@@ -82,7 +82,7 @@ export function watchOwnWrites(onWrite: (key: string, replaced: string | null, a
   };
 }
 
-function tellThisWindow(key: string, oldValue: string | null, newValue: string | null) {
+export function tellThisWindow(key: string, oldValue: string | null, newValue: string | null) {
   if (typeof window === "undefined" || typeof StorageEvent !== "function") return;
   window.dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue, storageArea: window.localStorage }));
 }

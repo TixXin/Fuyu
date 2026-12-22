@@ -5,7 +5,7 @@ import { agentsError, focusParams, fromRust, reportEntry, sessionEntry, usageRep
 import { provideApprovalsService } from "./approvalsHost.mjs";
 import { provideControlService } from "./controlHost.mjs";
 import { normalizeReportEntry, normalizeSessionEntry, normalizeUsageReport } from "./sources.mjs";
-import { isRestrictedCaller, transcriptAccess } from "./transcriptGate.mjs";
+import { erasesRecordedSessions, isRestrictedCaller, transcriptAccess } from "./transcriptGate.mjs";
 import { provideTranscriptService } from "./transcriptHost.mjs";
 
 export { activityKey, CHANGE_SETTLE_MS, changeKey, changedEvent, createAgentsFeed, focusParams, fromRust, reportEntry, sessionEntry, usageReport };
@@ -186,6 +186,7 @@ export function apply(ctx) {
   const provider = ctx.services.provide(agentsV1, {
     sessions: async (_params, caller) => {
       const result = await readSessions();
+      if (erasesRecordedSessions(ctx, caller)) return { ...result, sessions: [], others: [] };
       return (await transcriptAccess(ctx, caller)) === "allowed" ? result : withoutContents(result);
     },
     usage: async (params, caller) => {

@@ -1,4 +1,5 @@
 import { isBackupKey, type BackupKey } from "./backup.ts";
+import { ROLLBACK_HOLD_KEY, settingsHeld } from "./rollbackHold.ts";
 import { mergeFields, sameSetting, unsavedChanges, type SettingChange } from "./settingsChanges.ts";
 import { currentKeys, fileKeys, fingerprint, settingsToApply, type SettingsKeys } from "./settingsFile.ts";
 
@@ -31,9 +32,17 @@ export function createSettingsClient(options: SettingsClientOptions) {
   let applying: ReadonlyMap<BackupKey, string | null> = new Map();
   let originalKept = false;
   let reconcileNeeded = false;
+  let fileWins = false;
   let failures = 0;
   let timer: Timer | null = null;
   let running: Promise<void> | null = null;
+
+  const held = () => {
+    if (!settingsHeld(options.read)) return false;
+    reconcileNeeded = true;
+    fileWins = true;
+    return true;
+  };
 
   const remember = (key: BackupKey, value: string | null) => {
     if (value !== null && value.length > MAX_REMEMBERED_LENGTH) seen.delete(key);
@@ -67,6 +76,7 @@ export function createSettingsClient(options: SettingsClientOptions) {
   };
 
   const settle = (file: SettingsKeys, sent: readonly SettingChange[]) => {
+    if (held()) return;
     const updates = new Map<BackupKey, string | null>();
     for (const { key, before, after } of sent) {
       if (pending.has(key)) continue;
@@ -89,6 +99,7 @@ export function createSettingsClient(options: SettingsClientOptions) {
       settle(saved, changes);
       return;
     }
+    if (held()) return;
     if (complete) throw new Error("The settings file changed while it was being created.");
     const everything = unsavedChanges(currentKeys(options.read), {});
     const created = await options.save(everything, true);
@@ -98,12 +109,13 @@ export function createSettingsClient(options: SettingsClientOptions) {
 
   const catchUp = async () => {
     const file = fileKeys(await options.readFile());
+    if (held()) return;
     if (!file) {
       pending = new Map();
       await submit(unsavedChanges(currentKeys(options.read), {}), true);
       return;
     }
-    const newer = settingsToApply(file, options.readSynced());
+    const newer = fileWins ? file : settingsToApply(file, options.readSynced());
     if (newer) {
       const updates = new Map<BackupKey, string | null>();
       for (const [name, value] of Object.entries(newer)) {
@@ -122,15 +134,23 @@ export function createSettingsClient(options: SettingsClientOptions) {
   };
 
   const attempt = async () => {
+    if (held()) return;
     if (!originalKept) {
       await options.keepOriginal();
       originalKept = true;
     }
     if (reconcileNeeded) {
-      await catchUp();
       reconcileNeeded = false;
+      try {
+        await catchUp();
+      } catch (error) {
+        reconcileNeeded = true;
+        throw error;
+      }
+      if (held()) return;
+      fileWins = false;
     }
-    while (pending.size > 0) {
+    while (pending.size > 0 && !held()) {
       const batch = [...pending.values()];
       pending = new Map();
       sending = new Set(batch.map(({ key }) => key));
@@ -173,14 +193,17 @@ export function createSettingsClient(options: SettingsClientOptions) {
       remember(key, after);
       if (applying.has(key) && applying.get(key) === after) return;
       if (before === after && replaced === after && !pending.has(key)) return;
+      if (held()) return;
       const earlier = pending.get(key);
       pending.set(key, { key, before: earlier ? earlier.before : before, after });
       schedule(SAVE_DELAY_MS);
     },
     onStorage(event: { key: string | null; newValue: string | null }) {
       if (event.key !== null && isBackupKey(event.key)) remember(event.key, event.newValue);
+      if (event.key === ROLLBACK_HOLD_KEY && event.newValue === null && reconcileNeeded) schedule(SAVE_DELAY_MS);
     },
     async onApplied(applied: AppliedSettings) {
+      if (held()) return;
       const updates = new Map<BackupKey, string | null>();
       for (const [key, value] of Object.entries(applied.keys)) {
         if (!isBackupKey(key) || typeof value !== "string") continue;

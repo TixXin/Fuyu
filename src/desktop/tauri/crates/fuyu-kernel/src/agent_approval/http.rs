@@ -2,7 +2,8 @@ use std::io::{BufRead, Read, Write};
 
 use super::{
     config::remote_token,
-    hook_auth::{body_hash, same_secret, valid_nonce, verify, ReplyKey, SeenNonces, SignedRequest, NONCE_HEADER, REPLY_SIGNATURE_HEADER, SIGNATURE_HEADER, TIME_HEADER},
+    hook_auth::{body_hash, same_secret, valid_nonce, verify, Rejection, ReplyKey, SeenNonces, SignedRequest, NONCE_HEADER, REPLY_SIGNATURE_HEADER, SIGNATURE_HEADER, TIME_HEADER},
+    remote_hooks,
 };
 
 pub(super) const REMOTE_HEADER: &str = "x-fuyu-remote";
@@ -176,7 +177,12 @@ pub(super) fn check_access(request: &HttpRequest, token: &str, port: u16, seen: 
             path: &request.path,
             body: &request.body,
         };
-        verify(&signed, &expected, now, seen).map_err(|_| error(401, "Missing or wrong signature."))?;
+        verify(&signed, &expected, now, seen).map_err(|rejection| {
+            if let (Rejection::Stale, Some(host)) = (rejection, &remote) {
+                remote_hooks::note_clock_off(host);
+            }
+            error(401, "Missing or wrong signature.")
+        })?;
     } else {
         let presented = request.header("authorization").and_then(|value| value.strip_prefix("Bearer ")).unwrap_or_default();
         if !same_secret(presented.trim().as_bytes(), expected.as_bytes()) {

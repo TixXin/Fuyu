@@ -25,11 +25,20 @@ struct ToggleParams {
     purpose: Option<Purpose>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CancelParams {
+    #[serde(default)]
+    purpose: Option<Purpose>,
+    #[serde(default)]
+    recording: Option<u64>,
+}
+
 pub fn delete_model(root: &std::path::Path) -> Result<VoiceModelStatus, UserError> {
     if download::is_downloading() {
         return Err(UserError::new("voiceInput.downloadBusy", "The speech model is already downloading."));
     }
-    let _ = session::stop(false);
+    session::cancel(None, None);
     engine::unload();
     model::remove(root)?;
     Ok(model::status(root, false))
@@ -47,8 +56,9 @@ pub fn register(table: &mut CommandTable, home: PathBuf, events: Arc<dyn EventSi
             .map_err(CommandError::from)
     })?;
 
-    table.register_typed("voice_input_cancel", |_: EmptyParams, _| {
-        session::stop(false).map_err(CommandError::from)
+    table.register_typed("voice_input_cancel", |params: CancelParams, _| {
+        session::cancel(params.purpose, params.recording);
+        Ok(())
     })?;
 
     let status_root = root.clone();

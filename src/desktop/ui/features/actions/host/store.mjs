@@ -87,6 +87,7 @@ function parseState(raw) {
 export function createActionStore(dataDir, { log = () => {}, now = Date.now } = {}) {
   const dir = join(dataDir, ACTIONS_DIR);
   const stateFile = join(dataDir, STATE_FILE);
+  let stateRev = null;
 
   const readAll = async () => {
     let names;
@@ -155,13 +156,14 @@ export function createActionStore(dataDir, { log = () => {}, now = Date.now } = 
       log(`could not read ${stateFile}: ${found.problem?.message ?? found.problem}`);
       throw actionError("state-unreadable", "the saved choices about actions cannot be read right now, so nothing was changed");
     }
+    stateRev = found.rev;
     if (found.problem) log(describeRestore(stateFile, found));
     return found.value ?? parseState({});
   };
 
   const writeState = async (state) => {
     await mkdir(dataDir, { recursive: true });
-    writeDataFile(stateFile, serialize(state), parseState, { now });
+    stateRev = writeDataFile(stateFile, serialize(state), parseState, { now, rev: stateRev });
   };
 
   const pruneTemps = async (options) => {

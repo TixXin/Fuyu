@@ -11,10 +11,6 @@ export function canOpenOnIsland(entry: InstalledEntry, stale: boolean): boolean 
   return entry.places.includes("page") && entry.enabled && !stale && !interfaceHeld(entry.plugin);
 }
 
-export function desktopWidgetIdFor(pluginId: string): string {
-  return pluginId === "@fuyu/weather" ? "weather" : pluginId;
-}
-
 export function hasDesktopWidgetSlot(entry: InstalledEntry): boolean {
   const slots = entry.reach?.slots ?? [];
   if (slots.includes("desktop.widget/v1") || slots.includes("island.widget/v1")) return true;
@@ -63,14 +59,13 @@ export function PluginPlaceTags({ entry, stale, onOpenSettings }: { entry: Insta
 export function PluginWhereLine({ entry, stale, onOpenSettings }: { entry: InstalledEntry; stale: boolean; onOpenSettings: () => void }) {
   const text = useTranslation().settings.pluginHost.page;
   const desktopWidgets = useDesktopWidgetsBridge();
-  const widgetId = desktopWidgetIdFor(entry.id);
   const canPinDesktop = desktopWidgets.available
     && entry.enabled
     && !stale
     && !interfaceHeld(entry.plugin)
     && entry.revocation?.level !== "disable"
     && hasDesktopWidgetSlot(entry);
-  const pinnedOnDesktop = desktopWidgets.enabled && desktopWidgets.widgetIds.includes(widgetId);
+  const pinnedOnDesktop = desktopWidgets.enabled && desktopWidgets.pluginIds.includes(entry.id);
   if (entry.places.length === 0 && !canPinDesktop) return null;
   return (
     <div className="plugin-where" data-where={entry.id}>
@@ -88,7 +83,7 @@ export function PluginWhereLine({ entry, stale, onOpenSettings }: { entry: Insta
             type="button"
             data-action="add-to-desktop"
             title={text.detail.addToDesktopTitle(entry.title)}
-            onClick={() => desktopWidgets.pinWidget(widgetId, entry.id)}
+            onClick={() => desktopWidgets.pinPlugin(entry.id)}
           >
             <LayoutGrid size={13} strokeWidth={2.2} aria-hidden="true" />
             {pinnedOnDesktop ? text.detail.addedToDesktop : text.detail.addToDesktop}

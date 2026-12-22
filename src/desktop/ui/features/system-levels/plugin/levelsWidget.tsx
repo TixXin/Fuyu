@@ -68,7 +68,7 @@ export function LevelsWidget() {
           volumeHold.touch();
           setLevels((current) => (current ? { ...current, volume: next } : current));
         }}
-        onSend={(next) => void setSystemVolume(next).catch((failure: unknown) => console.error("Failed to set the volume", failure))}
+        onSend={(next, from) => void setSystemVolume(next, from).catch((failure: unknown) => console.error("Failed to set the volume", failure))}
       >
         <VolumeIcon size={13} strokeWidth={2.2} aria-hidden="true" />
       </LevelSlider>

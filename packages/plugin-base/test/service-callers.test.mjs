@@ -182,29 +182,55 @@ test("a hand-installed plugin cannot listen to other plugins' view updates", asy
 
 test("the single-process host holds a hand-installed plugin to the same service limits", async () => {
   const space = workspace({
-    "packages/@ann/hand/package.json": manifest("@ann/hand", {}),
+    "packages/@ann/hand/package.json": manifest("@ann/hand", {
+      permissions: ["system:read", "system:audio", "system:power", "system:radio"],
+    }),
     "packages/@ann/hand/icon.png": "",
-    "packages/@ann/hand/host.mjs": `import { commandsV1 } from "@fuyu/plugin-base/services";
+    "packages/@ann/hand/host.mjs": `import { commandsV1, defineService } from "@fuyu/plugin-base/services";
+const sysV1 = defineService("system-control/v1", {
+  methods: { levels: {}, setVolume: {}, power: {}, setRadio: {} },
+  events: { changed: true },
+});
 export function apply(ctx) {
-  const codes = {};
-  for (const event of ["viewUpdated", "changed"]) {
-    try {
-      ctx.services.get(commandsV1).on(event, () => {});
-      codes[event] = "allowed";
-    } catch (error) {
-      codes[event] = error.code;
+  globalThis.runHandSysProbe = async () => {
+    const codes = {};
+    for (const event of ["viewUpdated", "changed"]) {
+      try {
+        ctx.services.get(commandsV1).on(event, () => {});
+        codes[event] = "allowed";
+      } catch (error) {
+        codes[event] = error.code;
+      }
     }
-  }
-  globalThis.singleProcessProbe = codes;
+    const sys = ctx.services.get(sysV1);
+    for (const [key, call] of [["levels", () => sys.levels()], ["setVolume", () => sys.setVolume({ level: 0.5 })], ["power", () => sys.power({ action: "lock" })], ["setRadio", () => sys.setRadio({ wifi: true })]]) {
+      codes[key] = await call().then(() => "allowed", (error) => error.code);
+    }
+    return codes;
+  };
 }
 `,
     "plugins.yml": config([{ id: '"@ann/hand"', name: "./hand.mjs", extra: "  source: manual\n" }]),
   });
-  cleanup.push(space.remove, () => delete globalThis.singleProcessProbe);
+  cleanup.push(space.remove, () => delete globalThis.runHandSysProbe);
   const host = await startHost({ dir: space.dir, tier: "all", enableWorkerPool: false });
   cleanup.push(() => host.stop());
   await host.settle();
-  assert.deepEqual(globalThis.singleProcessProbe, { viewUpdated: "forbidden", changed: "allowed" });
+  const { defineService } = await import("@fuyu/plugin-base/services");
+  host.serviceHub.provideBuiltin(
+    host.ctx,
+    defineService("system-control/v1", { methods: { levels: {}, setVolume: {}, power: {}, setRadio: {} }, events: { changed: true } }),
+    { levels: () => ({ volume: 0.5 }), setVolume: () => ({ ok: true }), power: () => ({ ok: true }), setRadio: () => ({ ok: true }) },
+  );
+  assert.deepEqual(await globalThis.runHandSysProbe(), {
+    viewUpdated: "forbidden",
+    changed: "allowed",
+    levels: "allowed",
+    setVolume: "forbidden",
+    power: "forbidden",
+    setRadio: "forbidden",
+  });
+  await assert.rejects(from(host, "main", HAND)("system-control/v1", "setVolume", { level: 0.5 }), { code: "forbidden" });
   for (const service of RESTRICTED_BLOCKED_SERVICE_SET) {
     assert.throws(() => host.serviceHub.allowed({ plugin: HAND, window: "main" }, service), { message: new RegExp(service.replaceAll(".", "\\.")) }, service);
   }

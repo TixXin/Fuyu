@@ -5,7 +5,7 @@ use objc2_core_audio::{
     kAudioHardwarePropertyProcessObjectList, kAudioProcessPropertyIsRunningInput, kAudioProcessPropertyIsRunningOutput,
     kAudioProcessPropertyPID, kAudioDevicePropertyTransportType,
     kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE, kAudioDeviceTransportTypeUSB,
-    kAudioHardwarePropertyDevices, kAudioObjectPropertyElementMain, kAudioObjectPropertyName, kAudioObjectPropertyScopeGlobal,
+    kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDevices, kAudioObjectPropertyElementMain, kAudioObjectPropertyName, kAudioObjectPropertyScopeGlobal,
     kAudioObjectPropertyScopeInput, kAudioObjectPropertyScopeOutput, kAudioObjectSystemObject, AudioObjectGetPropertyData,
     AudioObjectGetPropertyDataSize, AudioObjectID, AudioObjectPropertyAddress,
 };
@@ -112,6 +112,16 @@ pub fn playing_pids() -> Option<Vec<i32>> {
     )
 }
 
+pub(super) fn default_input_uid() -> Option<String> {
+    let system = AudioObjectID::try_from(kAudioObjectSystemObject).ok()?;
+    let device = global_u32(system, kAudioHardwarePropertyDefaultInputDevice).filter(|&device| device != 0)?;
+    text(device, kAudioDevicePropertyDeviceUID)
+}
+
+pub(super) fn has_input(uid: &str) -> bool {
+    devices().into_iter().any(|device| has_streams(device, kAudioObjectPropertyScopeInput) && text(device, kAudioDevicePropertyDeviceUID).is_some_and(|found| found == uid))
+}
+
 pub fn any_input_running() -> bool {
     devices().into_iter().any(|device| {
         has_streams(device, kAudioObjectPropertyScopeInput) && global_u32(device, kAudioDevicePropertyDeviceIsRunningSomewhere).is_some_and(|running| running != 0)
@@ -175,7 +185,15 @@ pub fn set_default_output_by_uid(uid: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{outputs, Transport};
+    use super::{default_input_uid, has_input, outputs, Transport};
+
+    #[test]
+    fn the_default_microphone_is_found_and_an_unknown_one_is_not() {
+        if let Some(uid) = default_input_uid() {
+            assert!(has_input(&uid), "{uid}");
+        }
+        assert!(!has_input("fuyu-no-such-microphone"));
+    }
 
     #[test]
     fn output_devices_have_a_uid_and_a_name() {

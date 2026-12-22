@@ -176,6 +176,16 @@ test("in this repo, changing builtins.json runs the plugin_kernel tests (0.3.12 
   assert.deepEqual(rustFilters(["src/desktop/ui/features/builtins.json"], rustReaders(REPO)), ["builtins::", "plugin_kernel::"]);
   assert.deepEqual(rustFilters(["packages/vscode-extension/package.json"], rustReaders(REPO)), ["agent_status::"]);
   assert.ok(rustFilters(["packages/plugin-base/src/client/shims/ui.js"], rustReaders(REPO)).includes("plugin_kernel::"));
+  for (const [file, unitTest, rust] of [
+    ["packages/plugin-base/test/fixtures/proxy-bypass.json", "packages/plugin-base/test/proxy.test.mjs", "system::"],
+    ["packages/plugin-base/test/fixtures/switch-recovery.json", "packages/plugin-base/test/switch-recovery.test.mjs", "builtins::"],
+  ]) {
+    const picked = select({ changed: [file], pages: [], unitTests: [path.join(REPO, unitTest)], root: REPO, readers: rustReaders(REPO) });
+    assert.deepEqual(picked.tests, [unitTest], file);
+    assert.deepEqual(picked.rust, [rust], file);
+  }
+  const everyRust = SCAN_TESTS.find(({ test: name }) => name === "tests/scripts/mq/ci-scope.test.mjs");
+  assert.ok(everyRust && matchesScanRule("src/desktop/tauri/crates/fuyu-kernel/src/builtins/recovery_tests.rs", everyRust));
 });
 
 test("ESLint gets the changed scripts that still exist, not Rust, styles or deleted files", () => {

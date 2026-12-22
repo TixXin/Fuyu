@@ -1,8 +1,10 @@
-import { luminanceSpread } from "../../lib/theme/wallpaperSlice";
+import { luminanceSpread } from "../../lib/theme/wallpaperSlice.ts";
 
 const SAMPLE_WIDTH = 64;
 
-export type Frosted = { source: string; url: string; width: number; height: number; pixels: Uint8ClampedArray | null };
+export type PixelSample = { width: number; height: number; pixels: Uint8ClampedArray | null };
+
+export type Frosted = PixelSample & { source: string; url: string };
 
 export function loadImage(source: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -36,6 +38,17 @@ function padded(image: CanvasImageSource, width: number, height: number, pad: nu
   return out;
 }
 
+export function samplePixels(image: CanvasImageSource, width: number, height: number): PixelSample {
+  const sampleHeight = Math.max(1, Math.round((height * SAMPLE_WIDTH) / Math.max(width, 1)));
+  const context = canvas(SAMPLE_WIDTH, sampleHeight).getContext("2d", { willReadFrequently: true });
+  context?.drawImage(image, 0, 0, SAMPLE_WIDTH, sampleHeight);
+  return {
+    width: SAMPLE_WIDTH,
+    height: sampleHeight,
+    pixels: context ? context.getImageData(0, 0, SAMPLE_WIDTH, sampleHeight).data : null,
+  };
+}
+
 export async function frostImage(image: HTMLImageElement, source: string, blur: number, saturation: number): Promise<Frosted> {
   const scale = Math.min(1, 6 / Math.max(blur, 1));
   const width = Math.max(1, Math.round(image.naturalWidth * scale));
@@ -50,23 +63,18 @@ export async function frostImage(image: HTMLImageElement, source: string, blur: 
     context.filter = `blur(${radius}px) saturate(${saturation})`;
     context.drawImage(padded(small, width, height, pad), -pad, -pad);
   }
-  const sampleHeight = Math.max(1, Math.round((height * SAMPLE_WIDTH) / Math.max(width, 1)));
-  const sample = canvas(SAMPLE_WIDTH, sampleHeight);
-  const sampleContext = sample.getContext("2d", { willReadFrequently: true });
-  sampleContext?.drawImage(out, 0, 0, SAMPLE_WIDTH, sampleHeight);
+  const sample = samplePixels(out, width, height);
   const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, "image/jpeg", 0.9));
   return {
     source,
     url: blob ? URL.createObjectURL(blob) : out.toDataURL("image/jpeg", 0.9),
-    width: SAMPLE_WIDTH,
-    height: sampleHeight,
-    pixels: sampleContext ? sampleContext.getImageData(0, 0, SAMPLE_WIDTH, sampleHeight).data : null,
+    ...sample,
   };
 }
 
 const linear = (channel: number) => (channel / 255) ** 2.2;
 
-export function regionLuminance(frosted: Frosted, box: { left: number; top: number; right: number; bottom: number }) {
+export function regionLuminance(frosted: PixelSample, box: { left: number; top: number; right: number; bottom: number }) {
   if (!frosted.pixels) return null;
   const x0 = Math.floor(box.left * frosted.width);
   const x1 = Math.min(frosted.width, Math.max(x0 + 1, Math.ceil(box.right * frosted.width)));

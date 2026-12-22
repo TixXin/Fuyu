@@ -9,7 +9,7 @@ use super::hook_auth::{
     body_hash, hmac_sha256, reply_signature, request_signature, unix_seconds, verify, Rejection, SeenNonces, SignedRequest,
 };
 use super::http::{check_access, HttpRequest};
-use super::remote_hooks::outdated;
+use super::remote_hooks::{clock_off, outdated};
 use super::server::listen;
 use super::tests::TOKEN;
 
@@ -54,6 +54,7 @@ fn only_a_fresh_request_signed_with_the_token_is_accepted_once() {
     assert_eq!(verify(&signed(&good, &time, "/claude/activity", BODY), TOKEN, now, &seen), Err(Rejection::WrongSignature));
     assert_eq!(verify(&signed(&good, &time, PATH, b"{}"), TOKEN, now, &seen), Err(Rejection::WrongSignature));
     assert_eq!(verify(&signed(&good, &time, PATH, BODY), TOKEN, now + 301, &seen), Err(Rejection::Stale));
+    assert_eq!(verify(&signed(&other_key, &time, PATH, BODY), TOKEN, now + 301, &seen), Err(Rejection::WrongSignature), "only the key holder learns about the clock");
     assert_eq!(verify(&signed(&good, "soon", PATH, BODY), TOKEN, now, &seen), Err(Rejection::Malformed));
     let short = SignedRequest { nonce: "abc", ..signed(&good, &time, PATH, BODY) };
     assert_eq!(verify(&short, TOKEN, now, &seen), Err(Rejection::Malformed));
@@ -140,4 +141,38 @@ fn a_remote_host_counts_as_outdated_until_its_hooks_sign() {
     let signature = request_signature(&token, NONCE, &time, PATH, BODY);
     assert!(post(format!("X-Fuyu-Nonce: {NONCE}\r\nX-Fuyu-Time: {time}\r\nX-Fuyu-Signature: {signature}\r\n")).starts_with("HTTP/1.1 200"));
     assert!(!outdated(HOST));
+}
+
+#[test]
+fn a_remote_host_with_a_clock_far_off_is_pointed_out_until_a_request_gets_in() {
+    const HOST: &str = "clock-test-box";
+    let key = super::config::remote_token(TOKEN, HOST);
+    let seen = SeenNonces::default();
+    let now = 1_700_000_000;
+    let (_shared, port) = listen(0, TOKEN.into(), Duration::from_secs(5), Arc::new(|_| {})).unwrap();
+    let send = |key: &str, time: u64| {
+        let time = time.to_string();
+        let signature = request_signature(key, NONCE, &time, PATH, BODY);
+        let headers = [("x-fuyu-remote", HOST), ("x-fuyu-nonce", NONCE), ("x-fuyu-time", &time), ("x-fuyu-signature", &signature)];
+        check_access(&request(&headers, BODY), TOKEN, 47830, &seen, now).map(|access| access.remote).map_err(|error| error.status)
+    };
+    assert_eq!(send(&"f".repeat(64), now - 301), Err(401));
+    assert!(!clock_off(HOST), "a request without the host's token says nothing about its clock");
+    assert_eq!(send(&key, now - 301), Err(401));
+    assert!(clock_off(HOST));
+
+    let time = unix_seconds().to_string();
+    let signature = request_signature(&key, NONCE, &time, PATH, BODY);
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    write!(
+        stream,
+        "POST {PATH} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Fuyu-Remote: {HOST}\r\nX-Fuyu-Nonce: {NONCE}\r\nX-Fuyu-Time: {time}\r\nX-Fuyu-Signature: {signature}\r\nContent-Length: {}\r\n\r\n",
+        BODY.len()
+    )
+    .unwrap();
+    stream.write_all(BODY).unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    assert!(!clock_off(HOST));
 }

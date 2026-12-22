@@ -29,16 +29,20 @@ export function useIslandVoiceInput({ openSettings, takeClickFocus }: Host) {
   const voice = useVoiceInput();
 
   const errorText = useErrorText();
-  const saving = useRef(false);
+  const savingAt = useRef(-1);
 
-  const { draft, notify, complain } = voice;
+  const { draft, stamp, saving, notify, complain } = voice;
   const save = useCallback((work: () => Promise<unknown>, done: string) => {
-    if (saving.current) return;
-    saving.current = true;
+    const at = stamp();
+    if (savingAt.current === at) return;
+    savingAt.current = at;
+    saving();
     work()
-      .then(() => notify(done), (error: unknown) => complain(isTodosOff(error) ? t.todosOff : errorText(error)))
-      .finally(() => { saving.current = false; });
-  }, [complain, errorText, notify, t]);
+      .then(() => notify(done, at), (error: unknown) => complain(isTodosOff(error) ? t.todosOff : errorText(error), at))
+      .finally(() => {
+        if (savingAt.current === at) savingAt.current = -1;
+      });
+  }, [complain, errorText, notify, saving, stamp, t]);
   const actions = useMemo<VoiceDraftActions>(() => ({
     saveTodo: () => {
       const { title, project } = splitProjectPrefix(draft);
@@ -50,12 +54,13 @@ export function useIslandVoiceInput({ openSettings, takeClickFocus }: Host) {
       save(() => todos.note({}).then(({ note }) => todos.setNote({ note: appendToNote(note, draft) })), t.savedNote);
     },
     copy: () => {
-      navigator.clipboard.writeText(draft).then(() => notify(t.copied), (error: unknown) => complain(errorText(error)));
+      if (!draft.trim()) return;
+      save(() => navigator.clipboard.writeText(draft), t.copied);
     },
     openSettings: () => openSettings("voiceInput"),
     openPrivacy: () => { void openDevicePrivacySettings("microphone").catch(logError); },
     requestFocus: () => { void takeClickFocus().catch(logError); },
-  }), [complain, draft, errorText, notify, openSettings, save, t, takeClickFocus]);
+  }), [draft, openSettings, save, t, takeClickFocus]);
 
   if (!voice.view) return null;
   return {

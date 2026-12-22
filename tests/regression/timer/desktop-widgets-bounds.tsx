@@ -97,6 +97,20 @@ export async function runDesktopWidgetBoundsChecks({
     const plain = latest.get("bounds-plain")!.requestBounds({ x: 640 });
     check(!plain.applied && plain.reason === "permission-undeclared", "没声明 desktop:bounds 的插件请求被拒");
 
+    const beforeRename = stored();
+    await act(async () => {
+      saveSettings({ ...beforeRename, widgets: [...beforeRename.widgets.filter((entry) => entry.id !== "bounds-plain"), { id: "@ann/plain", pluginId: "@ann/plain", size: "m", x: 928, y: 400 }] });
+    });
+    await until(() => item("@ann/plain")?.widgetId === "bounds-plain" && latest.has("@ann/plain"));
+    check(
+      item("@ann/plain")?.widgetId === "bounds-plain"
+        && latest.has("@ann/plain")
+        && item("@ann/plain")?.x === 928
+        && item("@ann/plain")?.y === 400,
+      "按包名存下的旧卡片在插件登记后认回真正的组件，位置不变",
+    );
+    await act(async () => { saveSettings(beforeRename); });
+
     await act(async () => {
       saveSettings({ ...stored(), locked: true });
     });

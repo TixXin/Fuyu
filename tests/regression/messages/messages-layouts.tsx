@@ -21,7 +21,7 @@ const test = params.get("test") === "1";
 const startLayout = params.get("layout");
 const width = Number(params.get("width")) || 560;
 const light = params.get("theme") === "light";
-const now = Date.now();
+const now = Math.floor(Date.now() / 60_000) * 60_000;
 const keys = ["fuyu-message-handled", "fuyu-qq-mail-settings", "fuyu-qq-notifications-enabled", "fuyu-wechat-reminders-enabled", "fuyu-qq-notification-access-requested"];
 const original = keys.map((key) => localStorage.getItem(key));
 keys.forEach((key) => localStorage.removeItem(key));

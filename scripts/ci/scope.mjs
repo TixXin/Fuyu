@@ -16,7 +16,11 @@ const DOC_ONLY_EXCEPTIONS_IN_RUST = new Set([
 const RUST_EXACT_FILES = new Set([
   "rust-toolchain.toml",
   "src/desktop/ui/features/builtins.json",
+  "packages/plugin-base/src/app/renamed-builtins.json",
+  "packages/plugin-base/test/fixtures/proxy-bypass.json",
+  "packages/plugin-base/test/fixtures/switch-recovery.json",
   "scripts/ci/windows-release-smoke.ps1",
+  "tests/fixtures/plugin-config-keys.json",
 ]);
 
 const RUST_PREFIXES = [
@@ -25,6 +29,7 @@ const RUST_PREFIXES = [
   "plugins/",
   "packages/plugin-base/src/client/shims/",
   "packages/vscode-extension/",
+  "src/desktop/ui/assets/sounds/thumb-piano/",
 ];
 
 const MACOS_RUST_EXACT_FILES = new Set([

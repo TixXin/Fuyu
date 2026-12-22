@@ -86,15 +86,17 @@ fn seen_before(line: &ReadLine, lines: &[ReadLine]) -> bool {
 }
 
 fn follows(line: &ReadLine, other: &ReadLine) -> bool {
-    let gap = other.words.last().zip(line.words.first()).map(|(last, first)| first.x - right(last));
-    same_row(&other.words, &line.words) && gap.is_some_and(|gap| gap < height(&line.words) * 2.0)
+    let near = height(&line.words);
+    let continues = |(last, first): (&OcrWord, &OcrWord)| first.x > last.x - near && first.x - right(last) < near * 2.0;
+    same_row(&other.words, &line.words) && other.words.last().zip(line.words.first()).is_some_and(continues)
 }
 
-fn join_across(lines: &mut Vec<ReadLine>, line: ReadLine) {
-    let Some(other) = lines.iter_mut().find(|other| follows(&line, other)) else {
+fn join_across(lines: &mut Vec<ReadLine>, open: &mut Vec<usize>, line: ReadLine) {
+    let Some(place) = open.iter().position(|&index| follows(&line, &lines[index])) else {
         lines.push(line);
         return;
     };
+    let other = &mut lines[open[place]];
     let end = other.words.last().map_or(0.0, right);
     let total = line.words.len();
     let words: Vec<OcrWord> = line.words.into_iter().filter(|word| word.x + word.width / 2.0 > end).collect();
@@ -104,6 +106,7 @@ fn join_across(lines: &mut Vec<ReadLine>, line: ReadLine) {
     let text = if words.len() == total { line.text } else { joined(&words) };
     other.text = format!("{} {text}", other.text);
     other.words.extend(words);
+    open.swap_remove(place);
 }
 
 pub fn read_in_tiles(width: u32, height: u32, max: u32, mut read: impl FnMut(Tile) -> Option<Vec<ReadLine>>) -> Option<Vec<ReadLine>> {
@@ -113,11 +116,12 @@ pub fn read_in_tiles(width: u32, height: u32, max: u32, mut read: impl FnMut(Til
         let mut lines: Vec<ReadLine> = Vec::new();
         for (index, column) in columns.iter().enumerate() {
             let found = read(Tile { x: column.start, y: row.start, width: column.length, height: row.length })?;
+            let mut open: Vec<usize> = (0..lines.len()).collect();
             for line in found.into_iter().filter_map(|line| placed(line, *column, row)) {
                 if index == 0 {
                     lines.push(line);
                 } else {
-                    join_across(&mut lines, line);
+                    join_across(&mut lines, &mut open, line);
                 }
             }
         }
@@ -213,6 +217,26 @@ mod tests {
         let words = [word("left", 700, 40), word("right", 1_100, 40)];
         let lines = read(1_500, 100, &words);
         assert_eq!(lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>(), ["left", "right"]);
+    }
+
+    #[test]
+    fn blocks_in_the_same_tile_stay_apart_and_none_is_lost_whatever_order_they_come_in() {
+        for (middle, right) in [(900, 1_200), (900, 985)] {
+            let words = [word("left", 100, 40), word("middle", middle, 40), word("right", right, 40)];
+            for reversed in [false, true] {
+                let lines = read_in_tiles(1_500, 100, MAX, |tile| {
+                    let mut lines = page(&words, tile);
+                    if reversed {
+                        lines.reverse();
+                    }
+                    Some(lines)
+                })
+                .unwrap();
+                let mut texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+                texts.sort_unstable();
+                assert_eq!(texts, ["left", "middle", "right"], "right block at {right}, reversed: {reversed}");
+            }
+        }
     }
 
     #[test]

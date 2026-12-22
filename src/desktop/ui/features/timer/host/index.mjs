@@ -87,6 +87,10 @@ export function apply(ctx) {
       timers = next;
       save();
       provider.emit("changed", { timers, at: now });
+      if (missed) {
+        tellKernel(false);
+        schedule();
+      }
     }
     return now;
   }
@@ -104,7 +108,7 @@ export function apply(ctx) {
   function schedule() {
     if (alarm) void alarm();
     alarm = null;
-    if (!store.waiting() && !timers.some((timer) => timer.runningSince !== null && !timer.alerted)) return;
+    if (!store.waiting() && !store.unsaved() && !timers.some((timer) => timer.runningSince !== null && !timer.alerted)) return;
     alarm = ctx.setTimeout(ring, Math.min(RECHECK_MS, nextDueIn(timers, Date.now()) ?? RECHECK_MS));
   }
 
@@ -112,8 +116,9 @@ export function apply(ctx) {
     alarm = null;
     const now = settled();
     const rung = ringDue(timers, now);
-    if (rung.due.length > 0) commit(rung.timers, now, rung.due);
-    else schedule();
+    if (rung.due.length > 0) return commit(rung.timers, now, rung.due);
+    if (store.unsaved()) save();
+    schedule();
   }
 
   function nextId(now) {
@@ -147,15 +152,17 @@ export function apply(ctx) {
     resume: (params, caller) => change("resume", params, caller),
     extend: (params, caller) => change("extend", params, caller),
     remove: (params, caller) => {
+      const now = settled();
       const next = removeTimer(timers, params, actorOf(ctx, caller));
       if (next.length === timers.length) return { removed: false };
-      commit(next, Date.now());
+      commit(next, now);
       return { removed: true };
     },
     dismissRinging: (params, caller) => {
+      const now = settled();
       const next = dismissRung(timers, actorOf(ctx, caller));
       const removed = timers.length - next.length;
-      if (removed > 0) commit(next, Date.now());
+      if (removed > 0) commit(next, now);
       return { removed };
     },
     adopt: (params, caller) => {
@@ -202,4 +209,14 @@ export function apply(ctx) {
   if (timers !== loaded.timers) save();
   tellKernel(false);
   schedule();
+  if (typeof ctx.effect === "function") {
+    ctx.effect(() => () => {
+      if (store.unsaved()) save();
+      if (!store.waiting()) return;
+      const missed = store.missed(timers);
+      if (!missed) return;
+      timers = clock.settle(missed.length ? [...timers, ...missed] : timers).timers;
+      save();
+    }, "timer.flush");
+  }
 }

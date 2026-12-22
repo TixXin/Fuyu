@@ -1,9 +1,19 @@
 use std::{collections::BTreeMap, path::{Path, PathBuf}};
 
-use fuyu_kernel::system::update_backup::{self as backup, store, BackupList, BackupSummary};
+use fuyu_kernel::system::update_backup::{
+    self as backup, rollback, startup_reminder, store, AtStartup, BackupList, BackupSummary, Rollback, RollbackState,
+};
+use serde::Deserialize;
 use tauri::AppHandle;
 
 use crate::{clipboard_history::settle_clipboard_history_for_backup, user_error::UserError};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RollbackRequest {
+    to_version: String,
+    local_storage: String,
+}
 
 fn internal(error: impl std::fmt::Display) -> UserError {
     UserError::new("internal", "Something went wrong inside the island.").detail(error)
@@ -31,9 +41,26 @@ pub async fn update_backup_list(app: AppHandle) -> Result<BackupList, UserError>
 }
 
 #[tauri::command]
-pub async fn update_backup_restore(app: AppHandle, id: String) -> Result<BTreeMap<String, String>, UserError> {
+pub async fn update_backup_restore(
+    app: AppHandle,
+    id: String,
+    rollback: Option<RollbackRequest>,
+) -> Result<BTreeMap<String, String>, UserError> {
     let home = home(&app)?;
-    blocking(move || store::prepare_restore(&home, &id)).await
+    let from_version = app.package_info().version.to_string();
+    blocking(move || match rollback {
+        Some(RollbackRequest { to_version, local_storage }) => {
+            rollback::prepare(&home, &id, &Rollback { from_version, to_version }, &local_storage)
+        }
+        None => store::prepare_restore(&home, &id),
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn update_backup_rollback_state(app: AppHandle) -> Result<RollbackState, UserError> {
+    let home = home(&app)?;
+    blocking(move || Ok(rollback::state(&home))).await
 }
 
 #[tauri::command]
@@ -51,8 +78,21 @@ pub(crate) fn create_before_sync(home: &Path, app_version: &str) -> Result<(), S
     backup::create_before_sync(home, app_version, settle_clipboard_history_for_backup)
 }
 
-pub(crate) fn apply_pending_restore() {
-    if let Some(home) = crate::home_dir::current() {
-        backup::apply_pending_restore(home);
+pub(crate) fn apply_pending_restore(app: &AppHandle) -> AtStartup {
+    match crate::home_dir::current() {
+        Some(home) => backup::apply_pending_restore(home, &app.package_info().version.to_string()),
+        None => AtStartup::Nothing,
+    }
+}
+
+pub(crate) fn rollback_failed(app: &AppHandle) {
+    if let Ok(home) = home(app) {
+        rollback::give_up(&home);
+    }
+}
+
+pub(crate) fn tell_outcome(outcome: &AtStartup) {
+    if let Some(reminder) = startup_reminder(outcome, crate::kernel::locale()) {
+        crate::kernel::outlet::push(reminder);
     }
 }

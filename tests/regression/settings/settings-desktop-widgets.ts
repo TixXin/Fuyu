@@ -1,5 +1,6 @@
 import { act, createElement, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
+import { emit, listen } from "@tauri-apps/api/event";
 import { saveDesktopWidgetsSettings, useDesktopWidgetsSettings } from "../../../src/desktop/ui/features/desktop-widgets/storage";
 import { DESKTOP_WIDGETS_STORAGE_KEY, type DesktopWidgetsSettings } from "../../../src/desktop/ui/features/desktop-widgets/types";
 import { useDesktopWidgetsBridge } from "../../../src/desktop/ui/features/plugin-kernel/desktopWidgetsBridge";
@@ -85,15 +86,48 @@ export async function checkDesktopWidgetsSettings(
     check(placedApart(), "A widget switched on in settings is not placed on top of one already on the main display");
     await act(async () => { saveDesktopWidgetsSettings({ ...storedDesktopWidgets(), widgets: occupied }); });
     const probe = createRoot(document.createElement("div"));
-    let pin: ((widgetId: string) => void) | null = null;
+    let pin: ((pluginId: string) => void) | null = null;
+    let pinned: readonly string[] = [];
     const Probe = () => {
-      pin = useDesktopWidgetsBridge().pinWidget;
+      const bridge = useDesktopWidgetsBridge();
+      pin = bridge.pinPlugin;
+      pinned = bridge.pluginIds;
       return null;
     };
     await act(async () => { probe.render(createElement(Probe)); });
-    await act(async () => { pin!("weather"); });
+    await act(async () => { pin!("@fuyu/weather"); });
     await until(() => storedDesktopWidgets().widgets.some((item) => item.id === "weather"));
     check(placedApart(), "A widget pinned from a plugin page is not placed on top of one already on the main display");
+
+    const clock = "@fuyu/world-clock";
+    const clockWidgets = ["world-clock-desktop", "world-clock-strip"].map((id) => ({ id, owner: clock, name: id, plugin: "世界时钟", sizes: ["m"] }));
+    const report = () => emit("plugin-bar-usage-report", { id: 1, collapsed: false, barWidth: null, items: [], desktopWidgets: clockWidgets });
+    const stopReporting = await listen("plugin-bar-usage-request", () => { void report(); });
+    const clockToggle = (title: string) => rowInGroup(title)?.querySelector<HTMLInputElement>("input[type='checkbox']");
+    await act(async () => { await report(); });
+    await until(() => Boolean(clockToggle("world-clock-desktop")));
+    await act(async () => { saveDesktopWidgetsSettings({ ...storedDesktopWidgets(), widgets: [] }); });
+    await act(async () => { pin!(clock); });
+    await until(() => storedDesktopWidgets().widgets.length === 1);
+    await until(() => clockToggle("world-clock-desktop")?.checked === true);
+    check(
+      storedDesktopWidgets().widgets[0].id === "world-clock-desktop"
+        && storedDesktopWidgets().widgets[0].pluginId === clock
+        && clockToggle("world-clock-strip")?.checked === false
+        && pinned.includes(clock),
+      "Putting a plugin on the desktop stores the first widget it registered, and its page and switch both show it",
+    );
+    await act(async () => { saveDesktopWidgetsSettings({ ...storedDesktopWidgets(), widgets: [{ id: clock, pluginId: clock, size: "m", x: 64, y: 96 }] }); });
+    check(clockToggle("world-clock-desktop")?.checked === true && pinned.includes(clock), "A card stored under the package name shows as on");
+    await act(async () => { pin!(clock); });
+    await until(() => storedDesktopWidgets().widgets[0]?.widgetId === "world-clock-desktop");
+    check(
+      storedDesktopWidgets().widgets.length === 1 && storedDesktopWidgets().widgets[0].x === 64,
+      "Putting it on the desktop again repairs that card in place and adds no second one",
+    );
+    await act(async () => { clockToggle("world-clock-desktop")!.click(); });
+    check(storedDesktopWidgets().widgets.length === 0, "Switching a repaired card off removes it");
+    stopReporting();
     await act(async () => { probe.unmount(); });
 
     const monitors = desktopMonitors.value;

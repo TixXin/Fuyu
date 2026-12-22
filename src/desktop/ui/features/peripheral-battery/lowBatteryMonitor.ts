@@ -73,8 +73,9 @@ export class PeripheralLowBatteryMonitor {
     return [];
   }
 
-  setShown(shown: boolean): PeripheralLowBatteryAlert[] {
+  setShown(shown: boolean, unseen: readonly string[] = []): PeripheralLowBatteryAlert[] {
     if (shown === this.shown) return [];
+    for (const id of unseen) this.warned.delete(id);
     this.shown = shown;
     return shown && this.enabled && this.latestSamples !== null ? this.evaluate(this.latestSamples) : [];
   }

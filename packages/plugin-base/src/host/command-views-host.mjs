@@ -51,6 +51,7 @@ export class CommandViews {
     this.open = new Map();
     this.remoteViews = new Map();
     this.openers = new Map();
+    this.stoppedEpochs = new Map();
     this.prefix = `view-${randomUUID()}`;
     this.next = 0;
   }
@@ -68,7 +69,12 @@ export class CommandViews {
     return () => offs.forEach((off) => off());
   }
 
+  epochOf(plugin) {
+    return this.stoppedEpochs.get(plugin) ?? 0;
+  }
+
   pluginGone(plugin) {
+    this.stoppedEpochs.set(plugin, this.epochOf(plugin) + 1);
     for (const [viewId, owner] of [...this.remoteViews]) if (owner === plugin) this.forget(viewId);
     for (const [viewId, opener] of [...this.openers]) if (opener === plugin) this.openers.delete(viewId);
   }
@@ -172,8 +178,9 @@ export class CommandViews {
     if (!provider) {
       const forwarded = this.commands.remoteView?.("command.view", plugin, params);
       if (forwarded) {
+        const epoch = this.epochOf(plugin);
         const answer = await forwarded;
-        if (typeof answer?.viewId === "string") this.openedRemotely(answer.viewId, plugin, caller);
+        if (this.epochOf(plugin) === epoch && typeof answer?.viewId === "string") this.openedRemotely(answer.viewId, plugin, caller);
         return answer;
       }
       throw this.missing(plugin, command);
@@ -215,9 +222,10 @@ export class CommandViews {
     assertMayDrive(this.commands.ctx, caller, plugin, command);
     const remote = this.remoteOwner(params.viewId, plugin);
     if (remote) {
+      const epoch = this.epochOf(remote);
       const answer = await this.forward("command.action", remote, params);
       if (answer?.push?.plugin) assertMayDrive(this.commands.ctx, { plugin: remote }, answer.push.plugin, answer.push.command);
-      if (typeof answer?.push?.viewId === "string") this.openedRemotely(answer.push.viewId, remote, caller);
+      if (this.epochOf(remote) === epoch && typeof answer?.push?.viewId === "string") this.openedRemotely(answer.push.viewId, remote, caller);
       return answer;
     }
     const slot = this.open.get(params.viewId);
@@ -257,7 +265,7 @@ export class CommandViews {
       await runChosenBy(this.commands.ctx, plugin, () => resolveCommandViewHandoff(handler.ctx, result));
     }
     if (result.replace && this.open.get(params.viewId) === slot) slot.view = result.replace;
-    if (result.push?.view) {
+    if (result.push?.view && this.open.has(params.viewId)) {
       const viewId = this.newId();
       this.open.set(viewId, { plugin, command, controller: new AbortController(), query: "", view: result.push.view });
       this.opened(viewId, caller);

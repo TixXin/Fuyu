@@ -19,6 +19,7 @@ Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 applyDocumentSkin("onyx");
 
 const now = Date.now();
+Date.now = () => now;
 const MINUTE = 60_000;
 
 mockIPC((command) => {

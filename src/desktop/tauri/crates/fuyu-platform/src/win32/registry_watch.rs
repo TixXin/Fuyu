@@ -43,6 +43,7 @@ struct Watch {
     key: HKEY,
     event: HANDLE,
     fallback: bool,
+    armed: bool,
 }
 
 impl Watch {
@@ -72,17 +73,24 @@ fn open_key(root: HKEY, path: &str) -> Option<HKEY> {
 
 fn open_watch(root: HKEY, subkey: &str, spec: usize) -> Option<Watch> {
     let event = unsafe { CreateEventW(None, false, false, None) }.ok()?;
-    let candidates = [Some((subkey, false)), subkey.rsplit_once('\\').map(|(parent, _)| (parent, true))];
-    for (path, fallback) in candidates.into_iter().flatten() {
-        let Some(key) = open_key(root, path) else { continue };
-        let watch = Watch { spec, key, event, fallback };
+    let arm = |path: &str, fallback: bool| {
+        let watch = Watch { spec, key: open_key(root, path)?, event, fallback, armed: true };
         if watch.rearm() {
             return Some(watch);
         }
-        let _ = unsafe { RegCloseKey(key) };
+        let _ = unsafe { RegCloseKey(watch.key) };
+        None
+    };
+    let found = arm(subkey, false).or_else(|| {
+        let parent = arm(subkey.rsplit_once('\\')?.0, true)?;
+        let Some(created_meanwhile) = arm(subkey, false) else { return Some(parent) };
+        let _ = unsafe { RegCloseKey(parent.key) };
+        Some(created_meanwhile)
+    });
+    if found.is_none() {
+        let _ = unsafe { CloseHandle(event) };
     }
-    let _ = unsafe { CloseHandle(event) };
-    None
+    found
 }
 
 impl RegistryWatch {
@@ -100,7 +108,27 @@ impl RegistryWatch {
         self.wake.clone()
     }
 
+    fn renew(&mut self, index: usize) -> bool {
+        let watch = &mut self.watches[index];
+        watch.armed = !watch.fallback && watch.rearm();
+        if watch.armed {
+            return true;
+        }
+        let Some(next) = open_watch(self.root, &self.subkeys[watch.spec], watch.spec) else {
+            return false;
+        };
+        watch.close();
+        *watch = next;
+        true
+    }
+
     pub fn wait(&mut self, timeout: Duration) {
+        let lost: Vec<usize> = (0..self.watches.len()).filter(|index| !self.watches[*index].armed).collect();
+        let renewed = lost.iter().filter(|index| self.renew(**index)).count();
+        if renewed > 0 {
+            return;
+        }
+        let timeout = if lost.is_empty() { timeout } else { timeout.min(RETRY_PAUSE) };
         let mut handles = vec![self.wake.0];
         handles.extend(self.watches.iter().map(|watch| watch.event));
         let millis = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX - 1);
@@ -109,18 +137,7 @@ impl RegistryWatch {
         if index == 0 || index >= handles.len() {
             return;
         }
-        let fired = index - 1;
-        if self.watches[fired].fallback {
-            let spec = self.watches[fired].spec;
-            if let Some(next) = open_watch(self.root, &self.subkeys[spec], spec) {
-                self.watches[fired].close();
-                self.watches[fired] = next;
-                return;
-            }
-        }
-        if !self.watches[fired].rearm() {
-            std::thread::sleep(RETRY_PAUSE);
-        }
+        self.renew(index - 1);
     }
 }
 
@@ -172,5 +189,60 @@ mod tests {
         writer.join().unwrap();
         let _ = std::process::Command::new("reg").args(["delete", r"HKCU\Software\FuyuRegWatchTest", "/f"]).status();
         assert!(waited < Duration::from_secs(10), "waited {waited:?}");
+    }
+
+    #[test]
+    fn recovers_after_the_watched_key_is_deleted_and_recreated() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let root_subkey = format!(r"Software\FuyuRegWatchRecover-{}", std::process::id());
+        let target_subkey = format!(r"{root_subkey}\Parent\Target");
+        let root_key = format!(r"HKCU\{root_subkey}");
+        let target_key = format!(r"HKCU\{target_subkey}");
+        let reg = |args: &[&str]| {
+            let _ = std::process::Command::new("reg").args(args).creation_flags(0x0800_0000).status();
+        };
+        reg(&["add", &target_key, "/v", "x", "/d", "0", "/f"]);
+
+        let (ready, watching) = std::sync::mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_flag = stop.clone();
+        let read_subkey = target_subkey.clone();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let mut watch = RegistryWatch::open(HKEY_CURRENT_USER, &[&read_subkey]).expect("key exists");
+            let _ = ready.send(watch.waker());
+            let mut last = crate::win32::registry::read_string(HKEY_CURRENT_USER, &read_subkey, "x");
+            while !stop_flag.load(Ordering::SeqCst) {
+                watch.wait(Duration::MAX);
+                let next = crate::win32::registry::read_string(HKEY_CURRENT_USER, &read_subkey, "x");
+                if next != last {
+                    last = next.clone();
+                    if let Some(value) = next {
+                        let _ = sender.send(value);
+                    }
+                }
+            }
+        });
+
+        let waker = watching.recv_timeout(Duration::from_secs(10)).expect("the watch opened");
+
+        reg(&["delete", &target_key, "/f"]);
+        std::thread::sleep(Duration::from_millis(700));
+        reg(&["add", &target_key, "/v", "x", "/d", "1", "/f"]);
+        let first = receiver.recv_timeout(Duration::from_secs(4));
+
+        reg(&["delete", &root_key, "/f"]);
+        std::thread::sleep(Duration::from_millis(700));
+        reg(&["add", &target_key, "/v", "x", "/d", "2", "/f"]);
+        let second = receiver.recv_timeout(Duration::from_secs(4));
+
+        stop.store(true, Ordering::SeqCst);
+        waker.signal();
+        let _ = worker.join();
+        reg(&["delete", &root_key, "/f"]);
+
+        assert_eq!(first.as_deref(), Ok("1"), "lost changes after the watched key was deleted");
+        assert_eq!(second.as_deref(), Ok("2"), "lost changes after the parent key was deleted too");
     }
 }

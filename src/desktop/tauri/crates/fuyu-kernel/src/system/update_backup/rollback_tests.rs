@@ -1,0 +1,240 @@
+use std::{
+    fs,
+    panic::{catch_unwind, AssertUnwindSafe},
+    path::{Path, PathBuf},
+};
+
+use serde::Deserialize;
+use serde_json::json;
+
+use super::{
+    rollback::{self, AtStartup, Rollback},
+    store::{self, Request, BACKUP_DIR, PENDING},
+};
+use crate::locale::Locale;
+
+const OLD: &str = "pre-update-0.4.0-20261201-100000";
+const PROGRESS: &str = "restore-progress.json";
+
+fn temp_home(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("fuyu-rollback-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn backup(home: &Path, from: &str, to: &str, at: i64, stamp: &str, snapshot: &str) {
+    store::create(home, &Request { from_version: from, to_version: to, snapshot, now_millis: at, stamp }).unwrap();
+}
+
+fn home_with_an_old_and_a_kept_backup(name: &str) -> PathBuf {
+    let home = temp_home(name);
+    fs::write(home.join("settings.json"), "old settings").unwrap();
+    fs::write(home.join("todos.json"), "old todos").unwrap();
+    backup(&home, "0.4.0", "0.4.1", 1, "20261201-100000", r#"{"fuyu-daily-widgets":"old"}"#);
+    fs::write(home.join("settings.json"), "current settings").unwrap();
+    fs::write(home.join("todos.json"), "current todos").unwrap();
+    backup(&home, "0.4.1", "0.4.0", 2, "20261222-100000", r#"{"fuyu-daily-widgets":"current"}"#);
+    home
+}
+
+fn going_back(to: &str) -> Rollback {
+    Rollback { from_version: "0.4.1".into(), to_version: to.into() }
+}
+
+const PAGE: &str = r#"{"fuyu-daily-widgets":"written while downloading","other":"x"}"#;
+
+fn prepare(home: &Path, to: &str) {
+    rollback::prepare(home, OLD, &going_back(to), PAGE).unwrap();
+}
+
+fn todos(home: &Path) -> String {
+    fs::read_to_string(home.join("todos.json")).unwrap()
+}
+
+fn marker(home: &Path) -> PathBuf {
+    home.join(BACKUP_DIR).join(PENDING)
+}
+
+fn shown_as_pending(home: &Path) -> serde_json::Value {
+    serde_json::to_value(store::list(home)).unwrap()["pendingRestore"].clone()
+}
+
+fn note_progress(home: &Path, attempts: u32, settled: bool) {
+    let text = fs::read_to_string(marker(home)).unwrap();
+    let progress = json!({ "marker": text, "attempts": attempts, "settled": settled });
+    fs::write(home.join(BACKUP_DIR).join(PROGRESS), progress.to_string()).unwrap();
+}
+
+#[test]
+fn a_rollback_whose_installer_never_finished_keeps_the_current_data() {
+    let home = home_with_an_old_and_a_kept_backup("unfinished");
+    prepare(&home, "0.4.0");
+    assert!(rollback::state(&home).pending);
+
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::RollbackUnfinished("0.4.0".into()));
+
+    assert_eq!(todos(&home), "current todos");
+    assert_eq!(fs::read_to_string(home.join("settings.json")).unwrap(), "current settings");
+    assert!(!marker(&home).exists());
+    let state = rollback::state(&home);
+    assert!(!state.pending);
+    let unfinished = state.unfinished.expect("the page can put its own data back");
+    assert_eq!(unfinished.to_version, "0.4.0");
+    assert_eq!(unfinished.local_storage.unwrap()["fuyu-daily-widgets"], "written while downloading");
+
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Nothing);
+    assert_eq!(todos(&home), "current todos");
+
+    prepare(&home, "0.4.0");
+    let again = rollback::state(&home);
+    assert!(again.pending && again.unfinished.is_none(), "a new try forgets the earlier one");
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_failed_install_can_be_settled_by_any_window_without_a_restart() {
+    let home = home_with_an_old_and_a_kept_backup("failed-install");
+    assert_eq!(rollback::give_up(&home), None);
+    assert!(rollback::state(&home).unfinished.is_none());
+    prepare(&home, "0.4.0");
+    assert_eq!(rollback::give_up(&home).as_deref(), Some("0.4.0"));
+    assert!(!marker(&home).exists());
+    let state = rollback::state(&home);
+    assert!(!state.pending);
+    assert_eq!(state.unfinished.unwrap().local_storage.unwrap()["fuyu-daily-widgets"], "written while downloading");
+    store::cancel_restore(&home).unwrap();
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Nothing);
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn an_ordinary_update_after_a_stuck_rollback_marker_keeps_the_current_data() {
+    let home = home_with_an_old_and_a_kept_backup("stuck");
+    prepare(&home, "0.4.0");
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.2"), AtStartup::RollbackUnfinished("0.4.0".into()));
+    assert_eq!(todos(&home), "current todos");
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn the_version_that_was_asked_for_restores_the_backup() {
+    for (name, wanted) in [("target", "0.4.0"), ("target-v", "v0.4.0")] {
+        let home = home_with_an_old_and_a_kept_backup(name);
+        prepare(&home, wanted);
+        assert_eq!(rollback::apply_at_startup(&home, "0.4.0"), AtStartup::Restored(OLD.into()));
+        assert_eq!(todos(&home), "old todos");
+        let state = rollback::state(&home);
+        assert!(!state.pending && state.unfinished.is_none());
+        let _ = fs::remove_dir_all(&home);
+    }
+}
+
+#[test]
+fn versions_that_only_know_the_id_can_read_the_marker() {
+    #[derive(Deserialize)]
+    struct IdOnly {
+        id: String,
+    }
+
+    let home = home_with_an_old_and_a_kept_backup("id-only");
+    prepare(&home, "0.4.0");
+    let text = fs::read_to_string(marker(&home)).unwrap();
+    assert_eq!(serde_json::from_str::<IdOnly>(&text).unwrap().id, OLD);
+    let written: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!((&written["fromVersion"], &written["toVersion"]), (&json!("0.4.1"), &json!("0.4.0")));
+
+    fs::write(marker(&home), json!({ "id": OLD }).to_string()).unwrap();
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Restored(OLD.into()));
+    assert_eq!(todos(&home), "old todos");
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn restoring_without_going_back_a_version_works_on_any_version() {
+    let home = home_with_an_old_and_a_kept_backup("plain");
+    store::prepare_restore(&home, OLD).unwrap();
+    assert!(!rollback::state(&home).pending);
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Restored(OLD.into()));
+    assert_eq!(todos(&home), "old todos");
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_restore_cut_off_halfway_is_finished_on_the_next_start() {
+    let home = home_with_an_old_and_a_kept_backup("cut-off");
+    store::prepare_restore(&home, OLD).unwrap();
+    let mut replaced = 0;
+    let cut_off = catch_unwind(AssertUnwindSafe(|| {
+        store::apply_watched(&home, &mut |_| {
+            replaced += 1;
+            assert!(replaced < 2, "the power goes out");
+        })
+    }));
+    assert!(cut_off.is_err());
+    assert_eq!(fs::read_to_string(home.join("settings.json")).unwrap(), "old settings");
+    assert_eq!(todos(&home), "current todos");
+
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Restored(OLD.into()));
+    assert_eq!(todos(&home), "old todos");
+    assert!(!marker(&home).exists());
+    assert!(!home.join(BACKUP_DIR).join(PROGRESS).exists());
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_finished_restore_is_not_repeated_when_its_marker_could_not_be_removed() {
+    let home = home_with_an_old_and_a_kept_backup("settled");
+    store::prepare_restore(&home, OLD).unwrap();
+    note_progress(&home, 1, true);
+    assert!(shown_as_pending(&home).is_null());
+    fs::write(home.join("todos.json"), "written after the restore").unwrap();
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Nothing);
+    assert_eq!(todos(&home), "written after the restore");
+    assert!(!marker(&home).exists());
+
+    store::prepare_restore(&home, OLD).unwrap();
+    assert_eq!(shown_as_pending(&home), OLD);
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Restored(OLD.into()));
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_restore_that_keeps_being_cut_off_is_given_up() {
+    let home = home_with_an_old_and_a_kept_backup("given-up");
+    store::prepare_restore(&home, OLD).unwrap();
+    note_progress(&home, 3, false);
+    assert!(matches!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Failed(_)));
+    assert_eq!(todos(&home), "current todos");
+    assert!(!marker(&home).exists());
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Nothing);
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_file_that_cannot_be_replaced_ends_the_restore_and_is_reported_once() {
+    let home = home_with_an_old_and_a_kept_backup("blocked");
+    store::prepare_restore(&home, OLD).unwrap();
+    fs::remove_file(home.join("todos.json")).unwrap();
+    fs::create_dir_all(home.join("todos.json/in-the-way")).unwrap();
+    assert!(matches!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Failed(_)));
+    assert!(!marker(&home).exists());
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Nothing);
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn the_user_is_told_when_going_back_or_restoring_did_not_finish() {
+    let unfinished = AtStartup::RollbackUnfinished("0.4.0".into());
+    let zh = rollback::startup_reminder(&unfinished, Locale::Chinese).expect("reminder");
+    assert!(zh.title.contains("0.4.0"));
+    assert!(zh.detail.unwrap().contains("没有换成旧备份"));
+    let en = rollback::startup_reminder(&unfinished, Locale::English).expect("reminder");
+    assert!(en.title.contains("0.4.0") && en.title.is_ascii());
+    let failed = rollback::startup_reminder(&AtStartup::Failed("disk full".into()), Locale::Chinese).expect("reminder");
+    assert!(failed.title.contains("恢复"));
+    assert_ne!(failed.id, zh.id);
+    for quiet in [AtStartup::Nothing, AtStartup::Restored(OLD.into())] {
+        assert!(rollback::startup_reminder(&quiet, Locale::English).is_none());
+    }
+}

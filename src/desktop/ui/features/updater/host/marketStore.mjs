@@ -19,7 +19,7 @@ import { installedSignatureView } from "./marketPackageSignature.mjs";
 import { readState } from "./marketState.mjs";
 import { pauseNotices } from "./marketUpdatePause.mjs";
 
-export { STATE_FILE, normalizeTrustedAuthors, readState, writeState } from "./marketState.mjs";
+export { STATE_FILE, applyMapDiff, normalizeTrustedAuthors, readState, updateState, writeState } from "./marketState.mjs";
 
 export const INDEX_FILE = "index.v3.json";
 export const INDEX_SIG_FILE = "index.v3.json.sig";

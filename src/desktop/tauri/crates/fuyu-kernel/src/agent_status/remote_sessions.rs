@@ -22,6 +22,7 @@ pub const MIRROR_DIR: &str = "remote-sessions";
 const REFRESH_MS: i64 = 3_000;
 const RETRY_AFTER_ERROR_MS: i64 = 60_000;
 pub const HOOKS_OUTDATED: &str = "The approval hooks on the remote host are outdated";
+pub const CLOCK_OFF: &str = "The clock on the remote host is more than 5 minutes off";
 
 #[derive(Default)]
 struct HostState {
@@ -124,6 +125,7 @@ pub fn statuses(app_dir: &Path) -> Vec<RemoteHostStatus> {
                 sessions: state.map_or(0, |state| state.sessions),
                 approval_error: state
                     .and_then(|state| state.approval_error.clone())
+                    .or_else(|| remote_hooks::clock_off(&host).then(|| CLOCK_OFF.to_string()))
                     .or_else(|| remote_hooks::outdated(&host).then(|| HOOKS_OUTDATED.to_string())),
                 host,
             }

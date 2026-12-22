@@ -2,6 +2,7 @@ import { LIMITS, catalogItemOf, kindOf, queryItemOf, runResultOf, searchError, s
 
 export const CATALOG_WAIT_MS = 1500;
 export const FIRST_WAIT_MS = 250;
+export const LATE_KEEP_MS = 5000;
 export const RUN_TIMEOUT_MS = 10_000;
 export const REMEMBERED_RESULTS = 500;
 
@@ -96,7 +97,7 @@ export function createSearchRegistry({ schedule, onChange = () => {}, onResults 
 
   function load(entry, locale) {
     const cache = entry.cache;
-    if (cache && !cache.stale && cache.locale === locale && (cache.late || now() - cache.at < entry.source.cacheMs)) {
+    if (cache && !cache.stale && cache.locale === locale && now() - cache.at < (cache.late ? Math.max(LATE_KEEP_MS, entry.source.cacheMs) : entry.source.cacheMs)) {
       cache.late = false;
       return Promise.resolve(cache);
     }
@@ -120,11 +121,12 @@ export function createSearchRegistry({ schedule, onChange = () => {}, onResults 
           if (version < entry.version) {
             const next = newer();
             if (next) return next;
-            if (entry.cache?.locale === locale && !entry.cache.stale) return entry.cache;
           }
           const late = entry.loading?.promise === promise && entry.loading.late;
           if (entries.get(entry.source.id) !== entry) return entry.cache;
-          entry.cache = { items, byId, locale, at: now(), stale: version < entry.version, late };
+          const loaded = { items, byId, locale, at: now(), stale: version < entry.version, late, version };
+          if (entry.cache && entry.cache.version > version) return entry.cache.locale === locale ? entry.cache : loaded;
+          entry.cache = loaded;
           if (late) onChange();
           return entry.cache;
         },
@@ -167,9 +169,9 @@ export function createSearchRegistry({ schedule, onChange = () => {}, onResults 
     return { sources: sources(), items };
   }
 
-  function ask(entry, text, locale, signal) {
+  function ask(entry, text, locale, signal, id) {
     const started = now();
-    const task = Promise.resolve().then(() => entry.source.search({ text, locale }, { signal, limit: LIMITS.queryItems }));
+    const task = Promise.resolve().then(() => entry.source.search(id === undefined ? { text, locale } : { text, locale, id }, { signal, limit: LIMITS.queryItems }));
     return wait(task, entry.source.timeoutMs).then(
       (raw) => {
         if (raw === TIMEOUT) {
@@ -230,8 +232,8 @@ export function createSearchRegistry({ schedule, onChange = () => {}, onResults 
     if (!entry) throw searchError("not-found", `no search source ${source}`);
     await entry.source.access?.(caller);
     let raw = handedOut(entry, id);
-    if (raw === undefined && entry.source.search && title.length >= Math.max(1, entry.source.minLength)) {
-      await ask(entry, title, localeOf(locale), new AbortController().signal);
+    if (raw === undefined && entry.source.search && title !== "") {
+      await ask(entry, title, localeOf(locale), new AbortController().signal, id);
       raw = handedOut(entry, id);
     }
     if (raw === undefined) throw searchError("not-found", `${source} gave no result ${id} lately`);

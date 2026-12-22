@@ -15,6 +15,7 @@ import {
   normalizeQuery,
   normalizeSettings,
   openSpec,
+  splitPath,
   type FileHit,
   type FileSearchSettings,
   type FileSearchState,
@@ -36,6 +37,8 @@ const SEARCH_TIMEOUT_MS = 4000;
 const REMEMBERED_PATHS = 500;
 const START_WAIT_MS = 1500;
 const RECENT_LIMIT = 8;
+const LOCATE_TIMEOUT_MS = SOURCE_TIMEOUT_MS - SETTLE_MS;
+const LOCATE_LIMIT = 200;
 const DOWNLOAD_PAGE = "https://www.voidtools.com/downloads/";
 const COMMAND_TITLE = { "zh-CN": "打开文件搜索", en: "Open File search" };
 const DEFAULT_KEYBINDING = "Ctrl+Alt+F";
@@ -207,6 +210,18 @@ export function apply(ctx: Context) {
     return result;
   }
 
+  async function locate(path: string): Promise<FileHit | null> {
+    const { name: file, folder } = splitPath(path, platform);
+    if (!file || !folder) return null;
+    const run = { timeoutMs: LOCATE_TIMEOUT_MS, schedule };
+    let hits: readonly FileHit[] = [];
+    if (backend === "everything") hits = (await searchEverything(file, run, undefined, LOCATE_LIMIT, customPaths(), folder)).hits;
+    else if (backend === "spotlight") hits = (await searchSpotlight(file, run, { limit: LOCATE_LIMIT, folder })).hits;
+    const hit = hits.find((item) => item.path === path) ?? null;
+    if (hit) rememberHits([hit]);
+    return hit;
+  }
+
   ctx.clients.handle(METHODS.search, async (params?: { query?: unknown }) => {
     const query = normalizeQuery(params?.query);
     if (settings.rememberQuery) lastQuery = query;
@@ -235,6 +250,7 @@ export function apply(ctx: Context) {
       async (text) => (await find(normalizeQuery(text), SOURCE_TIMEOUT_MS - SETTLE_MS - 100, SEARCH_LIMIT)).hits,
       (path) => openKnown(false)({ path }),
       () => new Promise<void>((resolve) => schedule(resolve, SETTLE_MS)),
+      locate,
     ),
   ));
   ctx.clients.handle(METHODS.reveal, openKnown(true));

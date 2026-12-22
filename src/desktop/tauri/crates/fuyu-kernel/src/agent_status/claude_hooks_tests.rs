@@ -69,18 +69,28 @@ fn windows_commands_run_from_folders_with_shell_characters_in_their_name() {
 
     let root = std::env::temp_dir().join(format!("fuyu-claude-quoting-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
-    for name in ["O'Neil", "O\u{2019}Neil", "\u{2018}a\u{201a}\u{201b}", "a$b", "a`b", "a & (b) [中文]", "a%TEMP%b", "a$b %TEMP% & c!d^e"] {
+    for name in ["O'Neil", "O\u{2019}Neil", "\u{2018}a\u{201a}\u{201b}", "a$b", "a`b", "a & (b) [中文]", "a%TEMP%b", "a$b %TEMP% & c!d^e", "a%TEMP%b c;d,e=f"] {
         let dir = root.join(name);
         fs::create_dir_all(&dir).unwrap();
         let script = dir.join("fuyu-agent-running.cmd");
         fs::write(&script, "@echo ran %1 %2\r\n").unwrap();
+        if let Some((before_space, _)) = name.split_once(' ') {
+            fs::write(root.join(format!("{before_space}.cmd")), "@echo wrong program\r\n").unwrap();
+        }
         let command = claude_code_running_command(&script, &["claudeCode", "notification"]);
         let line = json!({ "Stop": [command_hook_entry(command.clone(), 5)] });
         assert!(value_contains_island_hook_signature(&line) && !has_unguarded_windows_hooks(&line));
         let out = Command::new("powershell.exe").args(["-NoProfile", "-Command", &command]).output().unwrap();
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "ran claudeCode notification", "{command}: {out:?}");
         assert!(!command.contains('$') && !command.contains('`'), "a POSIX shell would expand {command}");
+        let git_bash = Path::new(r"C:\Program Files\Git\bin\bash.exe");
+        if git_bash.is_file() {
+            let out = Command::new(git_bash).args(["-c", &command]).output().unwrap();
+            assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "ran claudeCode notification", "Git Bash: {command}: {out:?}");
+        }
     }
+    let shared = claude_code_running_command(Path::new(r"\\server\a%TEMP%b\fuyu-agent-running.cmd"), &["claudeCode"]);
+    assert!(!shared.contains('\\'), "Git Bash turns two backslashes into one: {shared}");
     fs::remove_dir_all(&root).unwrap();
 }
 

@@ -4,7 +4,7 @@ use serde_json::Value;
 use crate::commands::CommandTable;
 
 use super::{
-    memory_apps::{build_snapshot, TopMemoryAppsSnapshot, DEFAULT_TOP_LIMIT},
+    memory_apps::{snapshot_top_apps, TopMemoryAppsSnapshot, DEFAULT_TOP_LIMIT},
     read_stats,
 };
 
@@ -14,12 +14,7 @@ pub fn empty_top_memory_apps() -> TopMemoryAppsSnapshot {
 
 pub fn register(table: &mut CommandTable) -> Result<(), String> {
     table.register_typed("get_system_stats", |_: Value, _| Ok(read_stats()))?;
-    table.register_typed("get_top_memory_apps", |_: Value, _| {
-        let self_pid = std::process::id();
-        let processes = memory_processes::list_processes();
-        let protection = memory_processes::window_protection(self_pid);
-        Ok(build_snapshot(&processes, self_pid, &protection, DEFAULT_TOP_LIMIT, memory_processes::trim_supported()))
-    })?;
+    table.register_typed("get_top_memory_apps", |_: Value, _| Ok(snapshot_top_apps(DEFAULT_TOP_LIMIT)))?;
     Ok(())
 }
 

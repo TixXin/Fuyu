@@ -6,11 +6,13 @@ import {
   RESTRICTED_BLOCKED_SERVICES,
   RESTRICTED_BLOCKED_SERVICE_SET,
   RESTRICTED_REASON,
+  RESTRICTED_SYSTEM_CONTROL_WRITE_SET,
   TIER,
   TIERS,
   UNAVAILABLE,
   restrictedEntry,
   restrictedServiceError,
+  restrictedSystemControlWriteError,
   unavailableError,
   withTier,
 } from "./tiers.mjs";
@@ -34,6 +36,17 @@ function mergeUndeclared(a, b) {
   if (!b) return a;
   const net = [...new Set([...(a.network ?? []), ...(b.network ?? [])])];
   return { ...a, ...b, ...(net.length ? { network: net } : {}) };
+}
+
+const STARTING = new Set(["loading", "waiting"]);
+
+function instanceEnded(last, current) {
+  const before = last?.state;
+  const now = current?.state;
+  if (before === now) return before === "running" && last.usage?.starts !== current.usage?.starts;
+  if (before === "running") return true;
+  if (now === "dormant") return STARTING.has(before);
+  return now !== "running" && !STARTING.has(now);
 }
 
 export class PeerHub {
@@ -215,7 +228,7 @@ export class PeerHub {
     this.bindServiceHub(serviceHub ?? this.serviceHub);
     if (method === "peer.hello") return { remoteServices: this.hostServiceNames() };
     if (method === "peer.state") {
-      const ran = [...this.statuses.keys()].filter((id) => this.running(id));
+      const before = new Map(this.statuses);
       if (scope !== null) {
         const list = Array.isArray(params?.plugins) ? params.plugins : [];
         if (list.some((item) => item?.id && item.id !== scope)) {
@@ -234,7 +247,8 @@ export class PeerHub {
         this.failure = null;
       }
       this.serviceHub?.root?.emit?.("plugin-base/peer-state", this.statuses);
-      for (const id of ran) if (!this.running(id)) this.serviceHub?.root?.emit?.("plugin-base/peer-plugin-stopped", id);
+      const seen = new Set([...before.keys(), ...this.statuses.keys()]);
+      for (const id of seen) if (instanceEnded(before.get(id), this.statusOf(id))) this.serviceHub?.root?.emit?.("plugin-base/peer-plugin-stopped", id);
       this.changed();
       return true;
     }
@@ -261,11 +275,8 @@ export class PeerHub {
     if (method === "service.call") {
       if (!allowedForScope(params?.plugin)) throw serviceError("forbidden", `the restricted plugin host cannot call for ${String(params?.plugin)}`);
       if (RESTRICTED_BLOCKED_SERVICE_SET.has(params?.service)) throw restrictedServiceError(params.service);
-      if (
-        params?.service === "system-control/v1" &&
-        ["setVolume", "setMuted", "setAudioOutput", "setBrightness", "setKeepAwake", "launchApp", "trimMemoryApps"].includes(params?.method)
-      ) {
-        throw serviceError("forbidden", "a plugin installed by hand cannot write via system-control/v1; install it from the market or trust it on the plugins page", { service: "system-control/v1", method: params.method });
+      if (params?.service === "system-control/v1" && RESTRICTED_SYSTEM_CONTROL_WRITE_SET.has(params?.method)) {
+        throw restrictedSystemControlWriteError(params.method);
       }
       return serviceHub.callFromWindow(params, PEER_WINDOW, params.plugin);
     }

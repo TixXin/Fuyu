@@ -262,12 +262,13 @@ pub fn run() {
             startup_trace::attach_home(app.handle());
             #[cfg(debug_assertions)]
             emit_diagnostics::start(app.handle());
-            startup_trace::measure("rust.setup", "update_backup.apply_pending_restore", || {
-                system::update_backup::apply_pending_restore();
+            let restore = startup_trace::measure("rust.setup", "update_backup.apply_pending_restore", || {
+                system::update_backup::apply_pending_restore(app.handle())
             });
             startup_trace::measure("rust.setup", "kernel.init", || {
                 kernel::init(app.handle());
             });
+            system::update_backup::tell_outcome(&restore);
             startup_trace::measure("rust.setup", "system.base_init", || {
                 system::power_mode::init(app.handle());
                 system::keep_awake::init();

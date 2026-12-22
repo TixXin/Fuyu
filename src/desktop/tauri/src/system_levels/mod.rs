@@ -43,6 +43,10 @@ impl LevelSink for AppLevels {
     }
 }
 
+fn percent_of(level: f32) -> u32 {
+    (level.clamp(0.0, 1.0) * 100.0).round() as u32
+}
+
 static BRIGHTNESS_WRITES: Mutex<()> = Mutex::new(());
 
 pub(crate) fn set_brightness_value(level: f32) -> bool {
@@ -55,8 +59,22 @@ pub(crate) fn set_brightness_value(level: f32) -> bool {
     }
 }
 
-pub(crate) fn set_volume_value(level: f32) -> bool {
-    if level.is_finite() && set_volume_now(level.clamp(0.0, 1.0)) {
+fn change_volume(level: f32, from: Option<f32>, before: Option<(u32, bool)>, set: impl FnOnce(f32) -> bool, unmute: impl FnOnce() -> bool) -> bool {
+    let level = level.clamp(0.0, 1.0);
+    if !level.is_finite() || !set(level) {
+        return false;
+    }
+    let percent = percent_of(level);
+    let from = from.filter(|level| level.is_finite()).map(percent_of);
+    let louder = |earlier: u32| percent > from.unwrap_or(earlier) || percent == 100;
+    if before.is_some_and(|(earlier, muted)| muted && louder(earlier)) && !unmute() {
+        eprintln!("the volume went up but the sound could not be unmuted");
+    }
+    true
+}
+
+pub(crate) fn set_volume_value(level: f32, from: Option<f32>) -> bool {
+    if change_volume(level, from, read_volume_now(), set_volume_now, || set_muted_now(false)) {
         crate::plugin_kernel::system_control::notify_change("levels");
         true
     } else {
@@ -113,11 +131,8 @@ pub async fn set_system_brightness(level: f32) -> Result<(), UserError> {
 }
 
 #[tauri::command]
-pub async fn set_system_volume(level: f32) -> Result<(), UserError> {
-    if set_volume_value(level) {
-        if level > 0.0 {
-            set_muted_value(false);
-        }
+pub async fn set_system_volume(level: f32, from: Option<f32>) -> Result<(), UserError> {
+    if set_volume_value(level, from) {
         Ok(())
     } else {
         Err(UserError::new("systemLevels.volume", "Could not change the system volume."))
@@ -219,7 +234,37 @@ pub(crate) use tauri_commands;
 
 #[cfg(test)]
 mod tests {
-    use super::{PLUGIN_ID, WATCHER};
+    use super::{change_volume, PLUGIN_ID, WATCHER};
+    use std::cell::Cell;
+
+    #[test]
+    fn turning_the_volume_up_unmutes_only_when_it_was_muted() {
+        let step = |level: f32, works: bool, from: Option<f32>, before: Option<(u32, bool)>| {
+            let unmuted = Cell::new(false);
+            let changed = change_volume(level, from, before, |_| works, || {
+                unmuted.set(true);
+                true
+            });
+            (changed, unmuted.get())
+        };
+        let turn = |level: f32, works: bool, before: Option<(u32, bool)>| step(level, works, None, before);
+        let muted_at = |percent: u32| Some((percent, true));
+        assert_eq!(turn(0.55, true, muted_at(50)), (true, true));
+        assert_eq!(turn(0.55, true, Some((50, false))), (true, false));
+        assert_eq!(turn(0.55, false, muted_at(50)), (false, false));
+        assert_eq!(turn(0.45, true, muted_at(50)), (true, false), "turned down");
+        assert_eq!(turn(0.5, true, muted_at(50)), (true, false), "unchanged");
+        assert_eq!(turn(0.07, true, muted_at(7)), (true, false), "unchanged after rounding");
+        assert_eq!(turn(0.0, true, muted_at(50)), (true, false));
+        assert_eq!(turn(1.4, true, muted_at(100)), (true, true), "turned up at the top");
+        assert_eq!(turn(1.0, true, Some((100, false))), (true, false));
+        assert_eq!(turn(0.95, true, muted_at(100)), (true, false), "turned down from the top");
+        assert_eq!(step(0.3, true, Some(0.5), muted_at(25)), (true, false), "a drag that went down and a little back up");
+        assert_eq!(step(0.55, true, Some(0.5), muted_at(25)), (true, true), "a drag that ended louder than it began");
+        assert_eq!(step(0.55, true, Some(f32::NAN), muted_at(50)), (true, true));
+        assert_eq!(turn(0.55, true, None), (true, false), "the level before is unknown");
+        assert_eq!(turn(f32::NAN, true, muted_at(50)), (false, false));
+    }
 
     #[test]
     fn the_watcher_is_the_background_listed_for_system_levels() {

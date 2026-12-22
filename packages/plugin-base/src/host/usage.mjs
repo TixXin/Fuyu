@@ -20,6 +20,7 @@ export class Usage {
     this.onFault = onFault;
     this.cpu = new Map();
     this.applyMs = new Map();
+    this.starts = new Map();
     this.frames = [];
     this.perf = null;
   }
@@ -93,6 +94,7 @@ export class Usage {
       const id = ownerOf(fiber);
       const entry = fiberEntry(fiber);
       const top = entry && fiberEntry(fiber.parent.fiber) !== entry;
+      if (top) usage.starts.set(id, (usage.starts.get(id) ?? 0) + 1);
       const start = performance.now();
       const done = (ok) => {
         if (!top) return;
@@ -149,6 +151,7 @@ export class Usage {
         cpuMs: round(cpu?.cpuMs ?? 0),
         calls: cpu?.calls ?? 0,
         applyMs: this.applyMs.get(id) ?? null,
+        starts: this.starts.get(id) ?? 0,
         ...(counts.get(id) ?? { timers: 0, listeners: 0, services: 0, clients: 0 }),
         errors: fault.total,
         ...(heap ?? {}),

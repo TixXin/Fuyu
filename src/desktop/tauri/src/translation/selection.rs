@@ -102,6 +102,13 @@ enum AccessibleSelection {
     Missing,
 }
 
+pub(crate) struct Before<Saved> {
+    pub(crate) original: Option<String>,
+    pub(crate) private: bool,
+    pub(crate) saved: Option<Saved>,
+    pub(crate) version: Option<u32>,
+}
+
 pub(crate) trait ClipboardPort {
     type Saved;
 
@@ -115,6 +122,17 @@ pub(crate) trait ClipboardPort {
 
     fn is_private(&mut self) -> bool {
         false
+    }
+
+    fn before(&mut self) -> Before<Self::Saved> {
+        let private = self.is_private();
+        let original = self.text();
+        let saved = self.snapshot();
+        Before { original, private, saved, version: self.version() }
+    }
+
+    fn keep_out_of_history(&mut self) {
+        suspend_clipboard_capture(CAPTURE_SUSPEND);
     }
 }
 
@@ -261,19 +279,18 @@ pub(crate) fn copy_through(
     wait: Duration,
     poll: Duration,
 ) -> CopiedSelection {
-    let original_private = port.is_private();
-    let original = port.text();
-    let Some(saved) = port.snapshot() else {
+    let Before { original, private: original_private, saved, version } = port.before();
+    let Some(saved) = saved else {
         eprintln!("the clipboard could not be saved, so the selection was not copied");
         return CopiedSelection { original, original_private, copied: None };
     };
-    let version = port.version();
+    port.keep_out_of_history();
     send_copy();
     let mut waited = Duration::ZERO;
     let (after, replaced) = loop {
         let replaced = version.is_some() && port.version() != version;
         let after = port.text();
-        let changed = text_changed(original.as_deref(), after.as_deref());
+        let changed = text_changed(original.as_deref(), after.as_deref()) && (version.is_none() || port.version() != version);
         if waited >= wait || changed || (replaced && after.is_some()) {
             break (after, replaced || changed);
         }

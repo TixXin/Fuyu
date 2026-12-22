@@ -7,7 +7,8 @@ import { createErrorReports } from "../../../src/desktop/ui/features/updater/hos
 import { readSources, writeSources } from "../../../src/desktop/ui/features/updater/host/marketSourceConfig.mjs";
 import { readState, writeState } from "../../../src/desktop/ui/features/updater/host/marketState.mjs";
 import { createHostFocusTracker } from "../../../src/desktop/ui/features/todos/host/focusTimer.mjs";
-import { makeKey } from "./market-v3-fixtures.mjs";
+import { DAY, createMarketWorld, makeKey } from "./market-v3-fixtures.mjs";
+import { makeTeam } from "./market-v3-team-fixtures.mjs";
 
 const cleanup = [];
 after(() => cleanup.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
@@ -103,4 +104,140 @@ test("a market state that cannot be read is not replaced, not even once it can b
   assert.throws(() => writeState(dir, read), { code: "file-unreadable" });
   writeState(dir, { ...readState(dir), updatedAt: 5 });
   assert.deepEqual([readState(dir).manualAllowed, readState(dir).updatedAt], [true, 5]);
+});
+
+test("refresh, autoUpdate and team refresh do not overwrite a market state that became readable mid-flight", async () => {
+  const world = createMarketWorld("fuyu-market-unread-race-");
+  cleanup.push(world.root);
+  const team = makeTeam(world);
+  const clockName = "@someone/clock";
+  const teamPlugin = "@acme/tool";
+  world.putIndex(1, [{ name: clockName, versions: [world.version({ name: clockName, version: "1.0.0" })] }]);
+  world.putRevoked(1, []);
+  await world.market.refresh();
+  await world.market.installMarket({ name: clockName });
+  team.publish(1, [{ name: teamPlugin, versions: [world.version({ name: teamPlugin, version: "1.0.0", packageBase: "https://acme.example/" })] }]);
+  team.revoke(1, []);
+  await team.add();
+  await world.market.installMarket({ name: teamPlugin, source: team.id });
+
+  const stateFile = join(world.dataDir, "market-state.json");
+  const bakFile = `${stateFile}.bak`;
+  const staleBackup = readFileSync(stateFile, "utf8");
+  writeState(world.dataDir, {
+    ...readState(world.dataDir),
+    manualAllowed: true,
+    trustedAuthors: { ...readState(world.dataDir).trustedAuthors, "@other/keep": { keyId: "keep-key", repository: "https://github.com/other/keep" } },
+    manualSignatures: { "@manual/pkg": { version: "1.0.0", status: "unverified", role: null, keyId: null, reason: "missing" } },
+    beta: { "@beta/pkg": true },
+    pluginSources: { ...readState(world.dataDir).pluginSources, "@other/pin": { id: team.id, name: team.name } },
+  });
+  const assertKept = () => {
+    const current = readState(world.dataDir);
+    assert.equal(current.manualAllowed, true);
+    assert.equal(current.trustedAuthors["@other/keep"]?.repository, "https://github.com/other/keep");
+    assert.equal(current.manualSignatures["@manual/pkg"]?.version, "1.0.0");
+    assert.equal(current.beta["@beta/pkg"], true);
+    assert.equal(current.pluginSources["@other/pin"]?.id, team.id);
+  };
+  let lockSeq = 0;
+  const lockUntilFetch = (url, withStaleBak = false) => {
+    const savedText = readFileSync(stateFile, "utf8");
+    const heldDir = `${stateFile}.held-${++lockSeq}`;
+    rmSync(stateFile, { force: true });
+    if (withStaleBak) writeFileSync(bakFile, staleBackup);
+    else rmSync(bakFile, { force: true });
+    mkdirSync(stateFile);
+    const prev = world.routes.get(url);
+    let unlocked = false;
+    world.routes.set(url, async () => {
+      if (!unlocked) {
+        unlocked = true;
+        renameSync(stateFile, heldDir);
+        writeFileSync(stateFile, savedText);
+      }
+      return prev();
+    });
+  };
+
+  world.clock.now += DAY;
+  const v11 = world.version({ name: clockName, version: "1.1.0" });
+  world.putIndex(2, [{ name: clockName, versions: [world.version({ name: clockName, version: "1.0.0" }), v11] }]);
+  lockUntilFetch(world.options.indexUrl, false);
+  await assert.rejects(() => world.market.refresh(), { code: "file-unreadable" });
+  assertKept();
+
+  world.clock.now += DAY;
+  const v12 = world.version({ name: clockName, version: "1.2.0" });
+  world.putIndex(3, [{ name: clockName, versions: [world.version({ name: clockName, version: "1.0.0" }), v12] }]);
+  await world.market.refresh({ autoUpdate: false });
+  lockUntilFetch(v12.url, false);
+  await assert.rejects(() => world.market.autoUpdate(), { code: "file-unreadable" });
+  assertKept();
+
+  world.clock.now += DAY;
+  const teamV11 = world.version({ name: teamPlugin, version: "1.1.0", packageBase: "https://acme.example/" });
+  team.publish(2, [{ name: teamPlugin, versions: [world.version({ name: teamPlugin, version: "1.0.0", packageBase: "https://acme.example/" }), teamV11] }]);
+  lockUntilFetch(teamV11.url, true);
+  await assert.rejects(() => world.market.refreshSource({ id: team.id }), { code: "file-unreadable" });
+  assertKept();
+});
+
+test("stopping while focus time is being credited keeps the sessions that are still open and credits each one once", async () => {
+  const { dir } = space();
+  const file = join(dir, "focus-sessions.json");
+  const onDisk = () => Object.keys(JSON.parse(readFileSync(file, "utf8")));
+  writeFileSync(file, JSON.stringify({ t1: { todoId: "first", minutes: 10 }, t2: { todoId: "running", minutes: 20 }, t3: { todoId: "third", minutes: 30 } }));
+  const listed = ["t1", "t2", "t3"].map((id) => ({ id, alerted: id !== "t2" }));
+  const credited = [];
+  const answers = [];
+  const open = () =>
+    createHostFocusTracker({
+      dataDir: dir,
+      timers: { on: () => () => {}, remove: () => {}, list: () => ({ at: 0, timers: listed }) },
+      creditFocus: (todoId) => (credited.push(todoId), new Promise((resolve) => answers.push(resolve))),
+    });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  const first = open();
+  const reconciling = first.reconcile();
+  await settle();
+  first.dispose();
+  assert.deepEqual([credited, onDisk()], [["first"], ["t2", "t3"]]);
+  answers.shift()();
+  await reconciling;
+  assert.deepEqual([credited, onDisk()], [["first"], ["t2", "t3"]]);
+
+  const second = open();
+  const again = second.reconcile();
+  await settle();
+  answers.shift()();
+  await again;
+  second.dispose();
+  assert.deepEqual([credited, onDisk()], [["first", "third"], ["t2"]]);
+});
+
+test("a finished focus session that could not be taken off the file is taken off a minute later", async () => {
+  const { dir } = space();
+  const file = join(dir, "focus-sessions.json");
+  writeFileSync(file, JSON.stringify({ t1: { todoId: "first", minutes: 25 }, t2: { todoId: "second", minutes: 25 } }));
+  let due;
+  const retries = [];
+  const credited = [];
+  const tracker = createHostFocusTracker({
+    dataDir: dir,
+    timers: { on: (_name, listener) => ((due = listener), () => {}), remove: () => {}, list: () => ({ at: 0, timers: [] }) },
+    creditFocus: (todoId) => void credited.push(todoId),
+    setTimer: (run) => (retries.push(run), run),
+    clearTimer: () => {},
+  });
+  const inTheWay = Array.from({ length: 200 }, (_, at) => join(dir, `focus-sessions.json.${process.pid}.${at + 1}.tmp`));
+  inTheWay.forEach((path) => mkdirSync(path));
+  due({ timer: { id: "t1" } });
+  assert.equal(retries.length, 1);
+  retries.shift()();
+  assert.equal(retries.length, 1);
+  inTheWay.forEach((path) => rmSync(path, { recursive: true }));
+  retries.shift()();
+  assert.deepEqual([credited, Object.keys(JSON.parse(readFileSync(file, "utf8"))), retries.length], [["first"], ["t2"], 0]);
+  tracker.dispose();
 });

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isRefusedWrite } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
 import { commandPreviews, confirmReason, contentPrint, resolveParams, shownPrint, trustOf, typedPreviews, typingReason } from "./gate.mjs";
 import { ACTION_TIMEOUT_MS, runSteps } from "./runner.mjs";
 import { actionError } from "./store.mjs";
@@ -117,10 +118,12 @@ export function createLauncher({ records, steps, secrets, state, authorOf = () =
 
 export const STATE_RETRY_MS = 60_000;
 
-export function createStateCache(store, { setTimer = setTimeout, onLate = () => {} } = {}) {
+export function createStateCache(store, { setTimer = setTimeout, onLate = () => {}, onJoined = () => {} } = {}) {
   let cached = null;
   let failure = null;
   let chain = Promise.resolve();
+  let queued = 0;
+  let joined = false;
   const retryLater = () => void setTimer(async () => {
     try {
       const saved = await store.readState();
@@ -142,11 +145,26 @@ export function createStateCache(store, { setTimer = setTimeout, onLate = () => 
     }
   };
   const update = (change) => {
+    queued += 1;
     const step = chain.catch(() => undefined).then(async () => {
-      const next = structuredClone(await read());
-      change(next);
-      await store.writeState(next);
-      cached = next;
+      const save = async (saved) => {
+        const next = structuredClone(saved);
+        change(next);
+        await store.writeState(next);
+        cached = next;
+      };
+      try {
+        await save(await read());
+      } catch (error) {
+        if (!isRefusedWrite(error)) throw error;
+        await save(await store.readState());
+        joined = true;
+      }
+    }).finally(() => {
+      queued -= 1;
+      if (queued > 0 || !joined) return;
+      joined = false;
+      onJoined(cached);
     });
     chain = step;
     return step;

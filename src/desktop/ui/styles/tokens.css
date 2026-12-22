@@ -84,6 +84,16 @@
   --space-xl: 12px;
   --space-2xl: 14px;
 
+  --ios-card-lift-color: #ffffff;
+  --ios-card-lift: 11%;
+  --ios-card-hairline: rgba(255, 255, 255, 0.09);
+  --ios-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 8px 20px -6px rgba(0, 0, 0, 0.28);
+  --ios-glass-rim: rgba(255, 255, 255, 0.62);
+  --ios-glass-rim-soft: rgba(255, 255, 255, 0.12);
+  --ios-glass-sheen: rgba(255, 255, 255, 0.16);
+  --ios-glass-depth: rgba(0, 0, 0, 0.26);
+  --ios-glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.16), 0 12px 28px -8px rgba(0, 0, 0, 0.34);
+
   --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --motion-ease-in-out: cubic-bezier(0.45, 0, 0.55, 1);
@@ -139,6 +149,14 @@
   --code-fill: rgba(24, 24, 30, 0.05);
   --panel-fill: rgba(255, 255, 255, 0.6);
   --popover-fill: rgba(252, 252, 254, 0.97);
+  --ios-card-lift: 85%;
+  --ios-card-hairline: rgba(24, 24, 30, 0.06);
+  --ios-card-shadow: 0 1px 2px rgba(24, 24, 30, 0.06), 0 8px 20px -6px rgba(24, 24, 30, 0.16);
+  --ios-glass-rim: rgba(255, 255, 255, 0.95);
+  --ios-glass-rim-soft: rgba(255, 255, 255, 0.36);
+  --ios-glass-sheen: rgba(255, 255, 255, 0.42);
+  --ios-glass-depth: rgba(24, 24, 30, 0.1);
+  --ios-glass-shadow: 0 1px 2px rgba(24, 24, 30, 0.08), 0 12px 28px -8px rgba(24, 24, 30, 0.24);
   --mint: #2fae74;
   --mint-text: #1f8a5b;
   --mint-border: rgba(47, 174, 116, 0.45);

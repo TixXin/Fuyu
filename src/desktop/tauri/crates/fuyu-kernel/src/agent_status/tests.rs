@@ -2066,12 +2066,63 @@ fn mac_hook_scripts_write_what_the_island_reads() {
 
     run(super::AGENT_RUNNING_SCRIPT_FILE_NAME, &["claudeCode"], "");
     assert!(dir.join("agent-claudeCode-running.flag").exists());
+    let other = serde_json::json!({
+        "phase": "running",
+        "name": "我的代理",
+        "title": "修复😀",
+        "cwd": "/Users/a/项目",
+        "sessionsDir": "/Users/a/会话",
+        "transcriptDir": "/Users/a/记录",
+        "updatedAt": 7
+    });
+    fs::write(
+        dir.join("agent-status.json"),
+        serde_json::json!({ "my-agent": other, "updatedAt": 7 }).to_string(),
+    )
+    .unwrap();
     run(super::AGENT_STATUS_SCRIPT_FILE_NAME, &["codex", "running", "t-1"], "");
     run(super::AGENT_STATUS_SCRIPT_FILE_NAME, &["claudeCode", "completed"], "");
     let status: super::PersistedAgentStatus = serde_json::from_str(&fs::read_to_string(dir.join("agent-status.json")).unwrap()).unwrap();
     assert_eq!(status.agents["codex"].phase, "running");
     assert_eq!(status.agents["claudeCode"].phase, "completed");
+    assert_eq!(status.third_party["my-agent"].name.as_deref(), Some("我的代理"));
+    assert_eq!(status.third_party["my-agent"].title.as_deref(), Some("修复😀"));
+    assert_eq!(status.third_party["my-agent"].cwd.as_deref(), Some("/Users/a/项目"));
+    assert_eq!(status.third_party["my-agent"].sessions_dir.as_deref(), Some("/Users/a/会话"));
+    assert_eq!(status.third_party["my-agent"].transcript_dir.as_deref(), Some("/Users/a/记录"));
     assert!(!dir.join("agent-claudeCode-running.flag").exists());
+
+    let pending_dir = dir.join("agent-status-pending");
+    fs::create_dir_all(&pending_dir).unwrap();
+    let future = super::snapshot::current_unix_millis() + 60_000;
+    let newer_codex = pending_dir.join(format!("codex-{future}-999.json"));
+    fs::write(&newer_codex, serde_json::json!({ "phase": "completed", "updatedAt": future }).to_string()).unwrap();
+    fs::write(pending_dir.join("my-agent-30-888.json"), serde_json::json!({ "phase": "completed", "updatedAt": 30 }).to_string()).unwrap();
+
+    let held = fs::File::create(dir.join("agent-status.json.flock")).unwrap();
+    held.lock().unwrap();
+    run(super::AGENT_STATUS_SCRIPT_FILE_NAME, &["codex", "failed"], "");
+    assert!(newer_codex.is_file());
+    assert_eq!(super::read_agent_status_in(&dir).agents["codex"].phase, "completed");
+
+    drop(held);
+    run(super::AGENT_STATUS_SCRIPT_FILE_NAME, &["codex", "running"], "");
+    let merged: super::PersistedAgentStatus = serde_json::from_str(&fs::read_to_string(dir.join("agent-status.json")).unwrap()).unwrap();
+    assert_eq!(merged.agents["codex"].phase, "completed");
+    assert_eq!(merged.agents["codex"].updated_at, future);
+    assert_eq!(merged.updated_at, future);
+    assert_eq!(merged.third_party["my-agent"].phase, "completed");
+    assert_eq!(merged.third_party["my-agent"].name.as_deref(), Some("我的代理"));
+    assert_eq!(merged.third_party["my-agent"].title.as_deref(), Some("修复😀"));
+    assert_eq!(merged.third_party["my-agent"].cwd.as_deref(), Some("/Users/a/项目"));
+    assert_eq!(merged.third_party["my-agent"].sessions_dir.as_deref(), Some("/Users/a/会话"));
+    assert_eq!(merged.third_party["my-agent"].transcript_dir.as_deref(), Some("/Users/a/记录"));
+    assert_eq!(fs::read_dir(&pending_dir).unwrap().count(), 0);
+
+    run(super::AGENT_STATUS_SCRIPT_FILE_NAME, &["codex", "failed"], "");
+    let after_clock_went_back: super::PersistedAgentStatus = serde_json::from_str(&fs::read_to_string(dir.join("agent-status.json")).unwrap()).unwrap();
+    assert_eq!(after_clock_went_back.agents["codex"].phase, "failed");
+    assert!(after_clock_went_back.updated_at < future);
 
     let start = r#"{"session_id":"s-1","cwd":"/Users/a/中文 \"q\"","source":"startup"}"#;
     run(super::AGENT_SESSION_SCRIPT_FILE_NAME, &["claudeCode", "start"], start);

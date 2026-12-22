@@ -16,6 +16,7 @@ import {
   type DesktopWidgetImageOrder,
   type DesktopWidgetItem,
   type DesktopWidgetMaterial,
+  type DesktopWidgetStylePreset,
   type DesktopWidgetRect,
   type DesktopWidgetSize,
   type DesktopWidgetsSettings,
@@ -37,6 +38,10 @@ export const VALID_DESKTOP_WIDGET_SIZES: ReadonlySet<DesktopWidgetSize> = new Se
   "xl",
 ]);
 
+const PRESET_MATERIALS: Readonly<Record<DesktopWidgetStylePreset, DesktopWidgetMaterial>> = {
+  "ios-solid": "solid",
+  "ios-glass": "liquid-glass",
+};
 const VALID_MATERIALS = new Set<DesktopWidgetMaterial>(["solid", "liquid-glass", "image", "frameless"]);
 const VALID_FITS = new Set<DesktopWidgetImageFit>(["cover", "contain", "fill"]);
 const VALID_ORDERS = new Set<DesktopWidgetImageOrder>(["sequential", "shuffle"]);
@@ -150,6 +155,9 @@ export function normalizeAppearance(raw: unknown): DesktopWidgetAppearance | und
   const out: DesktopWidgetAppearance = {};
   if (typeof raw.material === "string" && VALID_MATERIALS.has(raw.material as DesktopWidgetMaterial)) {
     out.material = raw.material as DesktopWidgetMaterial;
+  }
+  if ((raw.preset === "ios-solid" || raw.preset === "ios-glass") && PRESET_MATERIALS[raw.preset] === out.material) {
+    out.preset = raw.preset;
   }
   if (typeof raw.opacity === "number" && Number.isFinite(raw.opacity)) {
     out.opacity = clampDesktopOpacity(raw.opacity);

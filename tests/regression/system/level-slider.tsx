@@ -16,6 +16,7 @@ const results = document.getElementById("results")!;
 const messages: string[] = [];
 const sent: number[] = [];
 const dragging: boolean[] = [];
+const volumeCalls: { level: number; from?: number }[] = [];
 
 function check(condition: unknown, label: string) {
   if (!condition) throw new Error(label);
@@ -30,9 +31,10 @@ async function until(ready: () => unknown) {
   return Boolean(ready());
 }
 
-mockIPC((command) => {
+mockIPC((command, args) => {
   if (command === "get_system_levels") return { volume: 0.5, muted: false, brightness: 0.5, brightnessSettable: true };
   if (command === "get_audio_outputs") return [];
+  if (command === "set_system_volume") volumeCalls.push(args as { level: number; from?: number });
   return null;
 }, { shouldMockEvents: true });
 
@@ -100,6 +102,21 @@ async function runReportChecks() {
   await nextFrame();
   await nextFrame();
   check(shown() === 70 && muted(), `静音时调音量，仍显示静音（实际 ${shown()}%，静音 ${muted()}）`);
+
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  await emit("system-level-changed", { kind: "volume", level: 0.5, muted: true });
+  check(await until(() => shown() === 50), "静音时停在 50%");
+  volumeCalls.length = 0;
+  dispatch("pointerdown", 0.25);
+  await until(() => shown() === 25);
+  dispatch("pointermove", 0.3);
+  await until(() => shown() === 30);
+  dispatch("pointerup", 0.3);
+  check(volumeCalls.length >= 2 && volumeCalls.every((call) => call.from === 0.5), `一次拖动里每次都带着按下前的音量 50%（实际 ${JSON.stringify(volumeCalls)}）`);
+  await until(() => shown() === 30);
+  volumeCalls.length = 0;
+  slider.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowUp" }));
+  check(volumeCalls.length === 1 && volumeCalls[0].from === undefined, `按方向键不算拖动（实际 ${JSON.stringify(volumeCalls)}）`);
 
   const brightness = report.querySelectorAll<HTMLElement>("[role='slider']")[1];
   let brightnessCaptured = false;

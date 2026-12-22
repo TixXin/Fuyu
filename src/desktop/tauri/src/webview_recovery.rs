@@ -110,6 +110,9 @@ pub(crate) fn attach<R: Runtime>(webview: &Webview<R>) {
         });
         let crashed = label.clone();
         let watching = webview_crash::watch(watched, move |failure| {
+            if matches!(failure.kind, FailureKind::BrowserExited | FailureKind::RendererExited) {
+                crate::island::entry::page_gone(&crashed);
+            }
             let action = {
                 let mut guard = state();
                 match failure.kind {

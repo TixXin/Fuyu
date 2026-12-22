@@ -25,8 +25,23 @@ fn follow(path: &Path, remote: Remote, link: Link, shortcut: Shortcut) -> bool {
     !waiting.is_empty()
 }
 
+fn within_root(parts: std::path::Components<'_>) -> PathBuf {
+    let mut clean = PathBuf::new();
+    for part in parts {
+        match part {
+            Component::CurDir | Component::Prefix(_) | Component::RootDir => {}
+            Component::ParentDir => {
+                clean.pop();
+            }
+            Component::Normal(_) => clean.push(part),
+        }
+    }
+    clean
+}
+
 fn next_targets(path: &Path, remote: Remote, link: Link, shortcut: Shortcut) -> Option<Vec<PathBuf>> {
     let mut at = PathBuf::new();
+    let mut at_root = true;
     let mut parts = path.components();
     while let Some(part) = parts.next() {
         match part {
@@ -37,16 +52,29 @@ fn next_targets(path: &Path, remote: Remote, link: Link, shortcut: Shortcut) -> 
             }
             Component::Prefix(_) => {
                 at.push(part);
-                continue;
+                let mut rest = parts.clone();
+                if let Some(Component::RootDir) = rest.next() {
+                    at.push(Component::RootDir);
+                    parts = rest;
+                }
             }
-            Component::RootDir | Component::Normal(_) => at.push(part),
+            Component::RootDir => at.push(part),
+            Component::Normal(_) => {
+                at.push(part);
+                at_root = false;
+            }
         }
         if remote(&at) {
             return None;
         }
         if let Some(target) = link(&at) {
-            at.pop();
-            return Some(vec![at.join(target).join(parts.as_path())]);
+            let next = if at_root {
+                target.join(within_root(parts))
+            } else {
+                at.pop();
+                at.join(target).join(parts.as_path())
+            };
+            return Some(vec![next]);
         }
     }
     Some(shortcut(&at))
@@ -74,7 +102,7 @@ mod system {
     pub fn link(place: &Path) -> Option<PathBuf> {
         let mut parts = place.components();
         match (parts.next(), parts.next(), parts.next()) {
-            (Some(Component::Prefix(prefix)), Some(Component::RootDir), None) => match prefix.kind() {
+            (Some(Component::Prefix(prefix)), None | Some(Component::RootDir), None) => match prefix.kind() {
                 Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => drive::substituted(char::from(letter)),
                 _ => None,
             },
@@ -228,24 +256,48 @@ mod tests {
     #[test]
     fn a_substituted_drive_is_followed_through_the_links_in_its_target() {
         let link = |place: &Path| match place.to_string_lossy().as_ref() {
-            r"X:\" => Some(PathBuf::from(r"C:\tools")),
-            r"Y:\" => Some(PathBuf::from(r"C:\apps")),
-            r"C:\tools" => Some(PathBuf::from(r"\\server\share")),
+            "X:" | r"X:\" => Some(PathBuf::from(r"C:\dir\tools")),
+            "Y:" | r"Y:\" => Some(PathBuf::from(r"C:\dir\apps")),
+            r"C:\dir\tools" => Some(PathBuf::from(r"\\server\share")),
             _ => None,
         };
+        let shortcut = |place: &Path| match place.to_string_lossy().as_ref() {
+            r"C:\dir\apps\remote.lnk" => vec![PathBuf::from(r"\\server\share\tool.exe")],
+            _ => Vec::new(),
+        };
         let remote = |path: &Path| path.to_string_lossy().starts_with(r"\\");
-        assert!(follow(Path::new(r"X:\tool.exe"), &remote, &link, &|_| Vec::new()));
-        assert!(!follow(Path::new(r"Y:\tool.exe"), &remote, &link, &|_| Vec::new()));
+        assert!(follow(Path::new(r"X:\tool.exe"), &remote, &link, &shortcut));
+        assert!(!follow(Path::new(r"Y:\tool.exe"), &remote, &link, &shortcut));
+        let mock_cases = (
+            follow(Path::new("X:tool.exe"), &remote, &link, &shortcut),
+            follow(Path::new(r"Y:\sub\..\..\remote.lnk"), &remote, &link, &shortcut),
+            follow(Path::new(r"Y:sub\..\..\remote.lnk"), &remote, &link, &shortcut),
+        );
 
-        let dir = std::env::temp_dir();
+        let base = std::env::temp_dir().join(format!("fuyu-subst-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let dir = base.join("parent").join("root");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut lnk = vec![0u8; 0x4c + 0x1c];
+        lnk[0] = 0x4c;
+        lnk[0x14] = 0x02;
+        lnk[0x4c..0x50].copy_from_slice(&0x1cu32.to_le_bytes());
+        lnk[0x50..0x54].copy_from_slice(&0x1cu32.to_le_bytes());
+        lnk[0x54..0x58].copy_from_slice(&0x02u32.to_le_bytes());
+        std::fs::write(dir.join("remote.lnk"), &lnk).unwrap();
+
         let letter = ('G'..='Z').rev().find(|letter| !Path::new(&format!(r"{letter}:\")).exists()).unwrap();
         let subst = |args: &[&str]| std::process::Command::new("subst").args(args).status().unwrap().success();
-        assert!(subst(&[&format!("{letter}:"), dir.to_str().unwrap().trim_end_matches('\\')]));
+        assert!(subst(&[&format!("{letter}:"), dir.to_str().unwrap()]));
         let found = super::system::link(Path::new(&format!(r"{letter}:\")));
-        let remote = leads_to_network(Path::new(&format!(r"{letter}:\tool.exe")));
-        assert!(subst(&[&format!("{letter}:"), "/D"]));
+        let found_bare = super::system::link(Path::new(&format!("{letter}:")));
+        let local = leads_to_network(Path::new(&format!(r"{letter}:\tool.exe")));
+        let real_clamped = leads_to_network(Path::new(&format!(r"{letter}:\sub\..\..\remote.lnk")));
+        let _ = subst(&[&format!("{letter}:"), "/D"]);
+        let _ = std::fs::remove_dir_all(&base);
         assert_eq!(found.unwrap().components().collect::<PathBuf>(), dir.components().collect::<PathBuf>());
-        assert!(!remote);
+        assert!(!local);
+        assert_eq!((mock_cases, found_bare.is_some(), real_clamped), ((true, true, true), true, true));
     }
 
     #[cfg(windows)]

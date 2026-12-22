@@ -7,14 +7,14 @@ let snapshot: UpdateSnapshot = {
   revision: 0, stage: "idle", operation: "upgrade", channel: null, nextVersion: "", notes: "", downloaded: 0, total: 0,
   detail: "", lastCheckedAt: null, lastAttemptAt: null, startedAt: Date.now(), checkFailures: 0, errorKind: null,
 };
-let failNext: "check" | "install" | null = null;
-export function failNextUpdaterCall(kind: "check" | "install") {
+let failNext: "check" | "install" | "storage" | null = null;
+export function failNextUpdaterCall(kind: "check" | "install" | "storage") {
   failNext = kind;
 }
-async function fail(kind: "check" | "install", detail: string) {
+async function fail(kind: "check" | "install", detail: string, error: unknown = new Error(detail)) {
   failNext = null;
   await update({ stage: "error", detail, errorKind: kind, checkFailures: snapshot.checkFailures + (kind === "check" ? 1 : 0) });
-  throw new Error(detail);
+  throw error;
 }
 async function update(patch: Partial<UpdateSnapshot>) {
   snapshot = { ...snapshot, ...patch, revision: snapshot.revision + 1 };
@@ -55,6 +55,16 @@ export async function updateRuntimeMock(command: string, args: Record<string, un
   if (command === "updater_install") {
     if (args.expectedVersion !== snapshot.nextVersion || args.expectedChannel !== snapshot.channel) throw { code: "updater.targetChanged", message: "target changed" };
     await update({ stage: "downloading", downloaded: 0, total: 0, detail: "", errorKind: null });
+    if (failNext === "storage") {
+      const what = `Fuyu ${snapshot.nextVersion}`;
+      const detail = "GitHub: No space left on device";
+      return fail("install", `Could not save ${what} to disk: ${detail}`, {
+        code: "download.storage",
+        args: { what, tried: "GitHub" },
+        detail,
+        message: `Could not save ${what} to disk.`,
+      });
+    }
     if (failNext === "install") return fail("install", "failed to unpack");
     await playDemoDownload({ onmessage: (event: DownloadEvent) => {
       if (event.event === "Started") void update({ total: event.data.contentLength ?? 0 });

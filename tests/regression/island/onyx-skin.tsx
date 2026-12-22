@@ -28,6 +28,7 @@ applyDocumentSkin("onyx");
 
 const NO_PLUGIN_NOTIFICATIONS: PluginNotificationsController = { notification: null, dismiss: () => {}, runAction: () => {}, post: () => {} };
 const now = Date.now();
+Date.now = () => now;
 const MINUTE = 60_000;
 const USAGE: AgentUsage = {
   updatedAt: now - 2 * MINUTE,

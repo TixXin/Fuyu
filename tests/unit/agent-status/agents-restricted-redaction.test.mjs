@@ -160,20 +160,15 @@ test("agents/v1.usage ignores refresh: true from restricted callers while allowi
   assert.deepEqual(tierCalls, [null, { refresh: true }]);
 });
 
-test("agents/v1.sessions gives titles, folders and last replies only to a plugin the user let read conversations", async () => {
-  const granted = new Set(["granted-reader", "undeclared-reader"]);
-  const plugin = (id, permissions, source = "market") => ({
-    options: { id, [Symbol.for("fuyu.plugin-source")]: { source, declared: { permissions } } },
-  });
+const plugin = (id, permissions, source = "market") => ({
+  options: { id, [Symbol.for("fuyu.plugin-source")]: { source, declared: { permissions } } },
+});
+
+function provideAgents(entries, { granted = new Set(), sessions = [ENTRY], hiddenProviders } = {}) {
   let provided = null;
   applyAgents({
     loader: {
-      entries: () => [
-        plugin("granted-reader", ["agents:transcript"]),
-        plugin("ungranted-reader", ["agents:transcript"]),
-        plugin("undeclared-reader", []),
-        plugin("agents", [], "builtin"),
-      ],
+      entries: () => entries,
     },
     extensions: { define: () => ({ list: () => [], onChange: () => () => undefined, dispose: async () => undefined }) },
     services: {
@@ -185,7 +180,7 @@ test("agents/v1.sessions gives titles, folders and last replies only to a plugin
     rust: {
       call: async (method, params) => {
         if (method === "systemControl.grantStatus") return { transcript: granted.has(params.pluginId) };
-        return method === "agents.sessions" ? { sessions: [ENTRY], others: [] } : null;
+        return method === "agents.sessions" ? { sessions, others: [], ...(hiddenProviders ? { hiddenProviders } : {}) } : null;
       },
       on: () => {},
     },
@@ -193,6 +188,17 @@ test("agents/v1.sessions gives titles, folders and last replies only to a plugin
     on: () => () => {},
     commands: { register: () => {} },
   });
+  return provided;
+}
+
+test("agents/v1.sessions gives titles, folders and last replies only to a plugin the user let read conversations", async () => {
+  const granted = new Set(["granted-reader", "undeclared-reader"]);
+  const provided = provideAgents([
+    plugin("granted-reader", ["agents:transcript"]),
+    plugin("ungranted-reader", ["agents:transcript"]),
+    plugin("undeclared-reader", []),
+    plugin("agents", [], "builtin"),
+  ], { granted });
   const sessionsFor = async (caller) => (await provided.sessions(null, caller)).sessions;
   const hidden = [{ ...ENTRY, title: null, cwd: null, lastReply: null }];
   assert.deepEqual(await sessionsFor({ plugin: "ungranted-reader" }), hidden);
@@ -202,4 +208,13 @@ test("agents/v1.sessions gives titles, folders and last replies only to a plugin
   assert.deepEqual(await sessionsFor({ plugin: "granted-reader" }), [ENTRY]);
   assert.deepEqual(await sessionsFor({ plugin: "agents" }), [ENTRY]);
   assert.deepEqual(await sessionsFor({ window: "island" }), [ENTRY]);
+});
+
+test("an agent-history release that would erase its recorded titles gets no sessions, only the hidden agents", async () => {
+  const asked = (entries, caller = {}) => provideAgents(entries, { hiddenProviders: ["codex"] }).sessions(null, { plugin: "@fuyu/agent-history", ...caller });
+  const none = { sessions: [], others: [], hiddenProviders: ["codex"] };
+  assert.deepEqual(await asked([plugin("@fuyu/agent-history", [])]), none);
+  assert.deepEqual(await asked([plugin("@fuyu/agent-history", [])], { window: "peer" }), none);
+  assert.deepEqual(await asked([]), none);
+  assert.deepEqual((await asked([plugin("@fuyu/agent-history", ["agents:transcript"])])).sessions, [{ ...ENTRY, title: null, cwd: null, lastReply: null }]);
 });

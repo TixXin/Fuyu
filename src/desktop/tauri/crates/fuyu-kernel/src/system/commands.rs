@@ -9,7 +9,10 @@ use super::{
     keep_awake_service,
     power_mode::{self, PowerMode},
     settings_backup, todo_export,
-    update_backup::store as backup_store,
+    update_backup::{
+        rollback::{self, Rollback},
+        store as backup_store,
+    },
 };
 
 #[derive(Deserialize)]
@@ -60,8 +63,18 @@ struct KeepAwakePolicyParams {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RollbackParams {
+    #[serde(flatten)]
+    versions: Rollback,
+    local_storage: String,
+}
+
+#[derive(Deserialize)]
 struct RestoreBackupParams {
     id: String,
+    #[serde(default)]
+    rollback: Option<RollbackParams>,
 }
 
 pub fn register(table: &mut CommandTable, home: PathBuf) -> Result<(), String> {
@@ -128,8 +141,15 @@ pub fn register(table: &mut CommandTable, home: PathBuf) -> Result<(), String> {
         backup_store::cancel_restore(&cancel_home).map_err(CommandError::from)
     })?;
 
+    let state_home = home.clone();
+    table.register_typed("update_backup_rollback_state", move |_: EmptyParams, _| Ok(rollback::state(&state_home)))?;
+
     table.register_typed("update_backup_restore", move |params: RestoreBackupParams, _| {
-        backup_store::prepare_restore(&home, &params.id).map_err(CommandError::from)
+        match &params.rollback {
+            Some(asked) => rollback::prepare(&home, &params.id, &asked.versions, &asked.local_storage),
+            None => backup_store::prepare_restore(&home, &params.id),
+        }
+        .map_err(CommandError::from)
     })?;
 
     Ok(())

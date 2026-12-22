@@ -29,6 +29,7 @@ import {
   widgetIdOf,
   widgetsForMonitor,
 } from "../../../src/desktop/ui/features/desktop-widgets/layout.ts";
+import { parseDesktopWidgetsSettings as parseBasePluginSettings } from "../../../plugins/v3/official/base-desktop-widgets/src/model.ts";
 import { resolveDisplayByMonitorKey } from "../../../src/desktop/ui/features/desktop-widgets/serviceDisplays.ts";
 
 test("desktop widgets default to disabled with sensible starter layout and opacity", () => {
@@ -201,6 +202,24 @@ test("multi-instance cards, free resizing, per-card appearance, and config norma
   state = removeDesktopWidgetInstance(reparsed, "weather#2");
   assert.equal(state.widgets.some((item) => item.id === "weather#2"), false);
   assert.equal(state.widgets.some((item) => item.id === "weather"), true);
+});
+
+test("iOS style presets survive a save in the app and in the base plugin, and other values fall back to plain materials", () => {
+  const layout = (appearance) => JSON.stringify({ enabled: true, opacity: 84, widgets: [{ id: "todos", size: "m", x: 32, y: 32, appearance }] });
+  const savers = [
+    (appearance) => normalizeDesktopWidgetsSettings(JSON.parse(layout(appearance))).widgets[0].appearance,
+    (appearance) => parseBasePluginSettings(layout(appearance)).widgets[0].appearance,
+  ];
+  for (const save of savers) {
+    const solid = { material: "solid", preset: "ios-solid", opacity: 100 };
+    const glass = { material: "liquid-glass", preset: "ios-glass", opacity: 40, blur: 30 };
+    assert.deepEqual(save(solid), solid);
+    assert.deepEqual(save(glass), glass);
+    assert.deepEqual(save({ material: "solid", opacity: 84 }), { material: "solid", opacity: 84 });
+    assert.deepEqual(save({ ...solid, preset: "from-a-newer-version" }), { material: "solid", opacity: 100 });
+    assert.deepEqual(save({ ...solid, material: "frameless" }), { material: "frameless", opacity: 100 });
+    assert.equal(save(undefined), undefined);
+  }
 });
 
 test("computeResizedRect supports all 8 directions, keeps opposite edges pinned, and enforces bounds", () => {

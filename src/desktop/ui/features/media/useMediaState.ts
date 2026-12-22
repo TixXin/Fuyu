@@ -10,7 +10,8 @@ import { alignClock, clockPosition, hasTimeline, holdIntentTimeline, keepIslandT
 import { useMediaSessionChanges } from "./useMediaSessionChanges";
 import { followPlayed, pickEffectiveMediaTarget } from "./sourcePriority";
 import { createRefreshQueue } from "./refreshQueue.ts";
-import { loadLastPlayedSource, saveLastPlayedSource } from "./storage";
+import { loadLastPlayedSource } from "./storage";
+import { useLastPlayedSource } from "./useLastPlayedSource";
 import { useMusicSourcePriority } from "./useMusicSourcePriority";
 
 const FALLBACK_POLL_MS = 60_000;
@@ -35,16 +36,23 @@ export function useMediaState(enabled = true) {
   } | null>(null);
   const { musicSourcePriority, reorderMusicSource, removeMusicSource } =
     useMusicSourcePriority(mediaState.sessions);
+  const { lastPlayed, rememberPlayed, noteListSize, forgetEmptyList } = useLastPlayedSource();
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
+  const switchedOff = useRef(0);
 
   const [refreshMediaState] = useState(() => createRefreshQueue<MediaSessionChange>(async (change) => {
+    const askedAt = switchedOff.current;
     try {
       const nextMediaState = await getMediaState(
         mediaTargetRef.current ?? undefined,
       );
 
-      if (nextMediaState.sessions.length === 0) {
-        saveLastPlayedSource(null);
+      if (!enabledRef.current || askedAt !== switchedOff.current) {
+        return;
       }
+
+      noteListSize(nextMediaState.sessions.length);
 
       const now = Date.now();
       const intent = mediaPlaybackIntent.current;
@@ -240,6 +248,8 @@ export function useMediaState(enabled = true) {
 
   useEffect(() => {
     if (!enabled) {
+      switchedOff.current += 1;
+      forgetEmptyList();
       audioPeakStore.set(0);
       setMediaState(DEFAULT_MEDIA_STATE);
       return;
@@ -250,17 +260,20 @@ export function useMediaState(enabled = true) {
     return visibilityInterval(() => {
       void refreshMediaState();
     }, FALLBACK_POLL_MS);
-  }, [enabled, refreshMediaState]);
+  }, [enabled, forgetEmptyList, refreshMediaState]);
 
   const effectiveMediaTarget = useMemo(
-    () => pickEffectiveMediaTarget(mediaState.sessions, musicSourcePriority, loadLastPlayedSource()),
-    [musicSourcePriority, mediaState.sessions],
+    () => pickEffectiveMediaTarget(mediaState.sessions, musicSourcePriority, lastPlayed),
+    [lastPlayed, musicSourcePriority, mediaState.sessions],
   );
 
+  const seenSessions = useRef(mediaState.sessions);
   useEffect(() => {
+    const before = seenSessions.current;
+    seenSessions.current = mediaState.sessions;
     if (mediaState.sessions.length === 0) return;
-    saveLastPlayedSource(followPlayed(loadLastPlayedSource(), mediaState.sessions, effectiveMediaTarget));
-  }, [effectiveMediaTarget, mediaState.sessions]);
+    rememberPlayed(followPlayed(loadLastPlayedSource(), before, mediaState.sessions, effectiveMediaTarget));
+  }, [effectiveMediaTarget, mediaState.sessions, rememberPlayed]);
 
   useEffect(() => {
     if (!enabled || mediaTargetRef.current === effectiveMediaTarget) {

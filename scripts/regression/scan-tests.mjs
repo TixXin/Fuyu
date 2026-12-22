@@ -50,12 +50,15 @@ export const SCAN_TESTS = [
   { test: "packages/plugin-base/test/boundary.test.mjs", dirs: ["packages/plugin-base/src"], exts: [".mjs", ".mts", ".js"] },
   { test: "packages/plugin-base/test/minimal-app.test.mjs", dirs: ["packages/plugin-base/examples/minimal-app"], exts: [".mjs", ".js", ".ts", ".tsx"] },
   { test: "packages/plugin-base/test/protocol.test.mjs", dirs: ["packages/plugin-base/src"], exts: [".mjs", ".js"] },
+  { test: "packages/plugin-base/test/proxy.test.mjs", dirs: ["packages/plugin-base/test/fixtures"], names: ["proxy-bypass.json"] },
+  { test: "packages/plugin-base/test/switch-recovery.test.mjs", dirs: ["packages/plugin-base/test/fixtures"], names: ["switch-recovery.json"] },
   { test: "packages/plugin-cli/test/boundary.test.mjs", dirs: ["packages/plugin-cli/src"], exts: [".mjs", ".mts", ".js"] },
   { test: "packages/plugin-manifest/test/boundary.test.mjs", dirs: ["packages/plugin-manifest/src"], exts: [".mjs", ".mts"] },
   { test: "packages/plugin-market/test/boundary.test.mjs", dirs: ["packages/plugin-market/src"], exts: [".mjs", ".mts"] },
   { test: "packages/plugin-review/test/boundary.test.mjs", dirs: ["packages/plugin-review/src"], exts: [".mjs", ".mts"] },
   { test: "tests/unit/plugin/plugin-interfaces.test.mjs", dirs: ["packages/plugin-services/src/services"], exts: [".d.mts"] },
 
+  { test: "tests/scripts/mq/ci-scope.test.mjs", dirs: ["src/desktop/tauri/src", "src/desktop/tauri/crates"], exts: [".rs"] },
   { test: "tests/scripts/mq/ci-timeouts.test.mjs", dirs: [".github/workflows"], exts: [".yml", ".yaml"] },
 ];
 

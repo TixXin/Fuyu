@@ -84,8 +84,23 @@ export function listUpdateBackups() {
   return invoke<UpdateBackupList>("update_backup_list");
 }
 
+
 export function prepareUpdateBackupRestore(id: string) {
   return invoke<Record<string, string>>("update_backup_restore", { id });
+}
+
+export function prepareUpdateRollback(id: string, toVersion: string, current: Record<string, string>) {
+  const rollback = { toVersion, localStorage: JSON.stringify(current) };
+  return invoke<Record<string, string>>("update_backup_restore", { id, rollback });
+}
+
+export type UpdateRollbackState = {
+  pending: boolean;
+  unfinished: { toVersion: string; localStorage: Record<string, string> | null } | null;
+};
+
+export function readUpdateRollbackState() {
+  return invoke<UpdateRollbackState>("update_backup_rollback_state");
 }
 
 export function cancelUpdateBackupRestore() {

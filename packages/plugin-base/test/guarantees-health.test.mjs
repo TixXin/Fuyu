@@ -41,6 +41,9 @@ export default class Store extends Service {
 export const inject = ["store"];
 export function apply() {}
 `,
+  "quick.mjs": `export const name = "quick";
+export function apply() {}
+`,
   "flaky.mjs": `export const name = "flaky";
 export function apply(ctx) {
   ctx.on("probe/flaky", () => {
@@ -83,6 +86,18 @@ test("each plugin reports its timers, listeners, services, CPU and apply time", 
   assert.ok(byId(status, "slow").usage.applyMs >= 35, `slow took ${byId(status, "slow").usage.applyMs} ms`);
   assert.equal(byId(status, "store").usage.services, 1);
   assert.equal(byId(status, "store").kind, "third-party");
+  await running.stop();
+});
+
+test("a plugin that restarts within one state report shows one more start", async () => {
+  const entry = { id: "quick", name: "./quick.mjs", extra: "  config:\n    lang: en\n" };
+  const { host: running, space } = await host([entry], { watch: true });
+  assert.equal(byId(running.status(), "quick").usage.starts, 1);
+  space.write({ "plugins.yml": config([{ ...entry, extra: "  config:\n    lang: zh\n" }]) });
+  assert.ok(await until(() => byId(running.status(), "quick").usage.starts > 1));
+  await running.settle();
+  const quick = byId(running.status(), "quick");
+  assert.deepEqual([quick.state, quick.usage.starts], ["running", 2]);
   await running.stop();
 });
 

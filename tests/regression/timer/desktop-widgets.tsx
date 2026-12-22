@@ -11,6 +11,7 @@ import { DESKTOP_WIDGETS_STORAGE_KEY, type DesktopWidgetRect, type DesktopWidget
 import { DESKTOP_GRID_STEP } from "../../../src/desktop/ui/features/desktop-widgets/layout";
 import { DESKTOP_WIDGETS_VISIBILITY_EVENT } from "../../../src/desktop/ui/features/desktop-widgets/api";
 import { TodosGate } from "../../../src/desktop/ui/features/todos/TodosGate";
+import { followLightAudit } from "../shared/followLightAudit";
 import { until } from "../shared/pollUntil";
 import { runDesktopWidgetContainerChecks } from "./desktop-widgets-container";
 
@@ -50,7 +51,9 @@ const mockTopMemory = () => ({
   apps: [
     { key: "chrome", name: "chrome", memoryBytes: 1800 * 1024 * 1024, processCount: 12, protected: null, canTrim: mockTrimSupported },
     { key: "code", name: "Code", memoryBytes: 960 * 1024 * 1024, processCount: 4, protected: "foreground", canTrim: false },
+    { key: "fuyu", name: "fuyu", memoryBytes: 390 * 1024 * 1024, processCount: 8, protected: "selfApp", canTrim: false },
     { key: "explorer", name: "explorer", memoryBytes: 320 * 1024 * 1024, processCount: 1, protected: "system", canTrim: false },
+    { key: "gameviewer:webview2", name: "GameViewer (WebView2)", memoryBytes: 225 * 1024 * 1024, processCount: 6, protected: null, canTrim: mockTrimSupported },
   ],
   trimSupported: mockTrimSupported,
   reclaimableCount: mockTrimSupported ? 1 : 0,
@@ -272,6 +275,14 @@ async function run() {
         && !sysCard.querySelector("[data-memory-app='code'] [data-action='trim-app-memory']"),
       "高内存 Top 5 列表展示归并进程，受保护前台应用仅显示标签不可释放",
     );
+    const ownRow = sysCard.querySelector("[data-memory-app='fuyu']");
+    const otherWebView = sysCard.querySelector("[data-memory-app='gameviewer:webview2']");
+    check(
+      /^浮屿.*自身$/.test(ownRow?.textContent ?? "") && !ownRow?.querySelector("[data-action='trim-app-memory']")
+        && /^GameViewer \(WebView2\).*释放$/.test(otherWebView?.textContent ?? "")
+        && !otherWebView?.querySelector("[data-memory-protected-tag]"),
+      "浮屿单独一行标「自身」，其他程序的 WebView2 写明属于谁、不标「自身」、可以释放",
+    );
     await act(async () => { sysCard.querySelector<HTMLButtonElement>("[data-memory-app='chrome'] [data-action='trim-app-memory']")!.click(); });
     check(
       sysCard.querySelector("[data-memory-trim-confirm]")?.getAttribute("data-memory-trim-confirm") === "chrome"
@@ -291,6 +302,10 @@ async function run() {
     await act(async () => { sysCard.querySelector<HTMLButtonElement>("[data-action='refresh-memory-top']")!.click(); });
     await until(() => !sysCard.querySelector("[data-action='trim-all-memory']"));
     check(!sysCard.querySelector("[data-action='trim-app-memory']"), "macOS 模式下仅展示只读 Top 5 列表，不显示释放按钮");
+    check(
+      [...sysCard.querySelectorAll("[data-memory-protected-tag]")].map((tag) => tag.textContent).join() === "自身",
+      "macOS 模式下浮屿那一行仍标「自身」",
+    );
     mockTrimSupported = true;
     await act(async () => { sysCard.querySelector<HTMLButtonElement>("[data-action='close-memory-top']")!.click(); });
     check(Boolean(sysCard.querySelector("[data-action='open-memory-top']")), "返回按钮切回 CPU / 内存双环视图");
@@ -379,20 +394,6 @@ async function run() {
     results.textContent = `${messages.join("\n")}\nFAIL ${String(error)}`;
     results.dataset.result = "failed";
   }
-}
-
-function followLightAudit() {
-  const html = document.documentElement;
-  const observer = new MutationObserver(() => {
-    if (!html.classList.contains("island-light")) return;
-    observer.disconnect();
-    localStorage.setItem(
-      "fuyu-settings",
-      JSON.stringify({ ...DEFAULT_SETTINGS, islandMotion: "none", islandBackgroundColor: "#f2f2f5", appearanceMode: "classic" }),
-    );
-    window.dispatchEvent(new StorageEvent("storage", { key: "fuyu-settings" }));
-  });
-  observer.observe(html, { attributes: true, attributeFilter: ["class"] });
 }
 
 await run();

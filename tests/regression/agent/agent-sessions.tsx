@@ -260,6 +260,7 @@ async function runChecks() {
     await checkTrays({ root, fixture, sessions, chromeHeight: ISLAND_CHROME_HEIGHT }, check);
     await checkExpandByDefault({ root, fixture, sessions, check, chromeHeight: ISLAND_CHROME_HEIGHT });
     await checkAgeColumns({ root, fixture, sessions, chromeHeight: ISLAND_CHROME_HEIGHT }, check);
+    Date.now = () => now;
     await checkSubagentCards({ root, sessions, check });
     await checkContextMeter({ root, sessions, check });
     await checkGitActions({ root, sessions, check });

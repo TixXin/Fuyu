@@ -1,6 +1,6 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use super::{allowed_window_label, build_snapshot, execute_trim, ProtectionReason};
+use super::{adopt_parents, allowed_window_label, build_snapshot, execute_trim, ProtectionReason};
 use fuyu_platform::platform::memory_processes::{RawProcess, WindowProtection};
 
 const MB: u64 = 1024 * 1024;
@@ -58,12 +58,15 @@ fn aggregates_by_app_name_ranks_top_5_and_protects_self_system_foreground_and_fu
     assert_eq!(win.apps[3].protected, Some(ProtectionReason::System));
     assert!(!win.apps[3].can_trim);
 
-    assert_eq!(win.apps[4].key, "explorer");
-    assert_eq!(win.apps[4].protected, Some(ProtectionReason::System));
+    assert_eq!(win.apps[4].key, "fuyu");
+    assert_eq!(win.apps[4].protected, Some(ProtectionReason::SelfApp));
     assert!(!win.apps[4].can_trim);
 
     let all = build_snapshot(&processes, 100, &protection, 20, true);
-    assert_eq!(all.apps.iter().find(|a| a.key == "msedgewebview2").unwrap().protected, Some(ProtectionReason::SelfApp));
+    let own = all.apps.iter().find(|a| a.key == "fuyu").unwrap();
+    assert_eq!((own.memory_bytes, own.process_count, own.protected), (420 * MB, 2, Some(ProtectionReason::SelfApp)));
+    assert!(all.apps.iter().all(|a| a.key != "msedgewebview2"));
+    assert_eq!(all.apps.iter().find(|a| a.key == "explorer").unwrap().protected, Some(ProtectionReason::System));
     assert_eq!(all.apps.iter().find(|a| a.key == "otheruserapp").unwrap().protected, Some(ProtectionReason::System));
 
     let mac = build_snapshot(&processes, 100, &protection, 5, false);
@@ -125,6 +128,132 @@ fn single_app_trim_rejects_protected_apps_and_unsupported_platform() {
     assert_eq!(ok.trimmed_apps, 1);
     assert_eq!(ok.trimmed_processes, 1);
     assert_eq!(ok.freed_bytes, 180 * MB);
+}
+
+fn shared_runtimes() -> Vec<RawProcess> {
+    vec![
+        proc(100, 1, "fuyu.exe", 30, true),
+        proc(101, 100, "msedgewebview2.exe", 40, true),
+        proc(102, 101, "msedgewebview2.exe", 170, true),
+        proc(103, 100, "node.exe", 90, true),
+        proc(104, 103, "powershell.exe", 60, true),
+        proc(200, 1, "GameViewer.exe", 50, true),
+        proc(201, 200, "msedgewebview2.exe", 45, true),
+        proc(202, 201, "msedgewebview2.exe", 180, true),
+        proc(300, 9999, "msedgewebview2.exe", 75, true),
+        proc(400, 1, "cmd.exe", 5, true),
+        proc(401, 400, "node.exe", 400, true),
+    ]
+}
+
+#[test]
+fn fuyu_is_one_group_and_the_same_runtimes_of_other_apps_stay_apart_and_trimmable() {
+    let processes = shared_runtimes();
+    let snapshot = build_snapshot(&processes, 100, &WindowProtection::default(), 20, true);
+    let rows: Vec<_> = snapshot
+        .apps
+        .iter()
+        .map(|app| (app.name.as_str(), app.memory_bytes / MB, app.process_count, app.protected, app.can_trim))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("node", 400, 1, None, true),
+            ("fuyu", 390, 5, Some(ProtectionReason::SelfApp), false),
+            ("GameViewer (WebView2)", 225, 2, None, true),
+            ("msedgewebview2", 75, 1, None, true),
+            ("GameViewer", 50, 1, None, true),
+            ("cmd", 5, 1, None, true),
+        ]
+    );
+    let keys: HashSet<_> = snapshot.apps.iter().map(|app| app.key.as_str()).collect();
+    assert_eq!(keys.len(), snapshot.apps.len());
+}
+
+#[test]
+fn trimming_a_shared_runtime_never_touches_the_processes_of_fuyu() {
+    let processes = shared_runtimes();
+    let trimmed = |name: Option<&str>| {
+        let snapshot = build_snapshot(&processes, 100, &WindowProtection::default(), 20, true);
+        let key = name.map(|name| snapshot.apps.iter().find(|app| app.name == name).unwrap().key.clone());
+        let mut touched = Vec::new();
+        execute_trim(&processes, 100, &WindowProtection::default(), key.as_deref(), true, |pid| {
+            touched.push(pid);
+            Some((2 * MB, MB))
+        })
+        .unwrap();
+        touched.sort_unstable();
+        touched
+    };
+    assert_eq!(trimmed(Some("node")), [401]);
+    assert_eq!(trimmed(Some("GameViewer (WebView2)")), [201, 202]);
+    assert_eq!(trimmed(Some("msedgewebview2")), [300]);
+    assert_eq!(trimmed(None), [200, 201, 202, 300, 401]);
+}
+
+#[test]
+fn an_app_opened_from_fuyu_is_not_counted_as_fuyu() {
+    let processes = vec![
+        proc(100, 1, "fuyu.exe", 30, true),
+        proc(200, 100, "chrome.exe", 500, true),
+        proc(201, 200, "chrome.exe", 700, true),
+        proc(300, 100, "Notes.exe", 60, true),
+        proc(301, 300, "msedgewebview2.exe", 90, true),
+    ];
+    let snapshot = build_snapshot(&processes, 100, &WindowProtection::default(), 20, true);
+    let rows: Vec<_> = snapshot.apps.iter().map(|app| (app.name.as_str(), app.memory_bytes / MB, app.protected)).collect();
+    assert_eq!(
+        rows,
+        [
+            ("chrome", 1200, None),
+            ("Notes (WebView2)", 90, None),
+            ("Notes", 60, None),
+            ("fuyu", 30, Some(ProtectionReason::SelfApp)),
+        ]
+    );
+}
+
+#[test]
+fn a_second_running_fuyu_is_listed_apart_from_this_one() {
+    let processes = vec![
+        proc(100, 1, "fuyu.exe", 30, true),
+        proc(101, 100, "msedgewebview2.exe", 100, true),
+        proc(200, 1, "fuyu.exe", 40, true),
+        proc(201, 200, "msedgewebview2.exe", 200, true),
+    ];
+    let snapshot = build_snapshot(&processes, 100, &WindowProtection::default(), 20, true);
+    let own: Vec<_> = snapshot.apps.iter().filter(|app| app.protected == Some(ProtectionReason::SelfApp)).collect();
+    assert_eq!(own.len(), 1);
+    assert_eq!((own[0].memory_bytes, own[0].process_count), (130 * MB, 2));
+    let keys: HashSet<_> = snapshot.apps.iter().map(|app| app.key.as_str()).collect();
+    assert_eq!(keys.len(), 3);
+}
+
+#[test]
+fn webkit_processes_on_macos_go_to_the_app_responsible_for_them() {
+    let mut processes = vec![
+        proc(100, 1, "fuyu", 90, true),
+        proc(101, 1, "com.apple.WebKit.WebContent", 120, true),
+        proc(102, 1, "com.apple.WebKit.GPU", 60, true),
+        proc(200, 1, "Safari", 150, true),
+        proc(201, 1, "com.apple.WebKit.WebContent", 700, true),
+        proc(202, 1, "com.apple.WebKit.Networking", 40, true),
+        proc(300, 1, "com.apple.WebKit.WebContent", 30, true),
+        proc(1, 0, "launchd", 20, false),
+    ];
+    adopt_parents(&mut processes, &HashMap::from([(101, 100), (102, 100), (201, 200), (202, 200), (300, 1)]));
+    let snapshot = build_snapshot(&processes, 100, &WindowProtection::default(), 20, false);
+    let rows: Vec<_> = snapshot.apps.iter().map(|app| (app.name.as_str(), app.memory_bytes / MB, app.protected)).collect();
+    assert_eq!(
+        rows,
+        [
+            ("Safari (WebKit)", 740, None),
+            ("fuyu", 270, Some(ProtectionReason::SelfApp)),
+            ("Safari", 150, None),
+            ("com.apple.WebKit.WebContent", 30, None),
+            ("launchd", 20, Some(ProtectionReason::System)),
+        ]
+    );
 }
 
 #[test]

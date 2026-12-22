@@ -37,6 +37,7 @@
 - [动效约定：曲线、时长和减少动画](motion.md)
 - [标志：水母的定稿文件、几何和颜色](logo.md)
 - [收起条：插件槽位与中心图案](collapsed-bar.md)
+- [桌面组件：卡片外观与一键风格](desktop-widgets.md)
 - [设置窗口与插件市场页](settings.md)
 - [设置行说明与信息图标气泡规范](settings-row-hints.md)
 - [AI Agent：会话标题与 Agent 页](agent.md)
