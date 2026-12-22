@@ -62,6 +62,11 @@ export function useAskConversation(active: boolean) {
     setReadiness(null);
   }, [commitQueue, commitTurns]);
 
+  const restart = useCallback(() => {
+    reset();
+    check();
+  }, [check, reset]);
+
   useEffect(() => {
     if (active) check();
     else reset();
@@ -133,5 +138,5 @@ export function useAskConversation(active: boolean) {
   }, [commitQueue, startAsk]);
 
   const busy = turns.some((turn) => turn.state === "asking");
-  return { turns, queue, trimmed, readiness, busy, ask, editTurn, updateQueued, removeQueued, sendQueued, reset, check };
+  return { turns, queue, trimmed, readiness, busy, ask, editTurn, updateQueued, removeQueued, sendQueued, restart };
 }
