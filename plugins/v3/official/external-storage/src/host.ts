@@ -1,3 +1,4 @@
+import { basename } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { fileShelfV1, messagesV1 } from "@fuyu/plugin-services";
 import { readConfig, saveConfig } from "./configFile.ts";
@@ -125,12 +126,21 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
     }
     activeDriveId = drive.id;
     const target = currentPath && isInsideRoot(currentPath, drive.root, platform) ? currentPath : drive.root;
-    try {
-      const listed = listDirectory(drive, target, config, platform);
+    const show = (path: string) => {
+      const listed = listDirectory(drive, path, config, platform);
       currentPath = listed.currentPath;
       canGoUp = listed.canGoUp;
       breadcrumbs = listed.breadcrumbs;
       entries = listed.entries;
+    };
+    try {
+      show(target);
+      return;
+    } catch {
+      notice = textFor(currentLocale()).cannotRead(target === drive.root ? drive.name : basename(target));
+    }
+    try {
+      show(drive.root);
     } catch {
       currentPath = drive.root;
       canGoUp = false;

@@ -173,3 +173,17 @@ test("a drive plugged in during a scan is picked up by one more scan", async (t)
   await settled(60);
   assert.equal(host.published.at(-1).data.drives.length, 1);
 });
+
+test("a folder that cannot be read says so and falls back to the drive", async (t) => {
+  const usb = makeDrive("gone");
+  mkdirSync(join(usb.root, "Docs"));
+  writeFileSync(join(usb.root, "top.txt"), "x");
+  const host = start(t, { listDrives: async () => [usb] });
+  await host.call("getState");
+  await host.call("navigate", { path: join(usb.root, "Docs") });
+  rmSync(join(usb.root, "Docs"), { recursive: true });
+  const state = await host.call("refresh");
+  assert.match(state.notice, /Docs/);
+  assert.equal(state.currentPath, usb.root);
+  assert.deepEqual(state.entries.map((entry) => entry.name), ["top.txt"]);
+});
