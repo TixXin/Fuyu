@@ -129,3 +129,10 @@ test("github issues: a repository that comes back shows its issues again", async
   gone = false;
   assert.deepEqual(numbers(await host.call(METHODS.refresh)), [3]);
 });
+
+test("github issues: two repositories added at once are both kept", async (t) => {
+  const host = startIssues(t, { repos: ["a/b"] }, (url) => (url.pathname.endsWith("/issues") ? reply(200, []) : reply(200, { full_name: url.pathname.slice("/repos/".length) })));
+  await host.call(METHODS.refresh);
+  await Promise.all([host.call(METHODS.addRepo, { repo: "c/d" }), host.call(METHODS.addRepo, { repo: "e/f" })]);
+  assert.deepEqual((await host.call(METHODS.getState)).settings.repos, ["a/b", "c/d", "e/f"]);
+});

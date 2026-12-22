@@ -282,9 +282,13 @@ export function apply(ctx: Context) {
   ctx.clients.handle(METHODS.addRepo, async (params?: { repo?: unknown }): Promise<AddRepoResult> => {
     const parsed = typeof params?.repo === "string" ? parseRepo(params.repo) : null;
     if (!parsed) return { ok: false, reason: "format" };
-    const baseRepos = settings.sample ? [] : settings.repos;
-    if (baseRepos.some((repo) => sameRepo(repo, parsed))) return { ok: false, reason: "duplicate" };
-    if (baseRepos.length >= MAX_REPOS) return { ok: false, reason: "full" };
+    const refusal = (candidate: string): AddRepoResult | null => {
+      const listed = settings.sample ? [] : settings.repos;
+      if (listed.some((repo) => sameRepo(repo, candidate))) return { ok: false, reason: "duplicate" };
+      return listed.length >= MAX_REPOS ? { ok: false, reason: "full" } : null;
+    };
+    const early = refusal(parsed);
+    if (early) return early;
     let info;
     try {
       info = await fetchRepoInfo(parsed);
@@ -296,8 +300,9 @@ export function apply(ctx: Context) {
     if (isRateLimited(info.status, rate)) return { ok: false, reason: "rate" };
     if (info.status !== 200) return { ok: false, reason: "failed", message: info.errorMessage ?? `HTTP ${info.status}` };
     const repo = info.fullName && parseRepo(info.fullName) ? info.fullName : parsed;
-    if (baseRepos.some((item) => sameRepo(item, repo))) return { ok: false, reason: "duplicate" };
-    settings = { ...settings, repos: [...baseRepos, repo], sample: false };
+    const late = refusal(repo);
+    if (late) return late;
+    settings = { ...settings, repos: [...(settings.sample ? [] : settings.repos), repo], sample: false };
     persist();
     syncSchedule();
     publish();
