@@ -115,6 +115,9 @@ pub async fn set_system_brightness(level: f32) -> Result<(), UserError> {
 #[tauri::command]
 pub async fn set_system_volume(level: f32) -> Result<(), UserError> {
     if set_volume_value(level) {
+        if level > 0.0 {
+            set_muted_value(false);
+        }
         Ok(())
     } else {
         Err(UserError::new("systemLevels.volume", "Could not change the system volume."))
