@@ -204,17 +204,22 @@ static CHANGES_HEARD: AtomicUsize = AtomicUsize::new(0);
 #[test]
 fn a_network_change_is_passed_on_once_it_has_settled() {
     let _in_use = CACHE_IN_USE.lock().unwrap_or_else(PoisonError::into_inner);
-    super::state().lock().unwrap_or_else(PoisonError::into_inner).settings.mode = super::ProxyMode::Direct;
+    let set_mode = |mode: super::ProxyMode| std::mem::replace(&mut super::state().lock().unwrap_or_else(PoisonError::into_inner).settings.mode, mode);
+    let mode_before = set_mode(super::ProxyMode::Direct);
     super::set_change_listener(|| {
         CHANGES_HEARD.fetch_add(1, Ordering::SeqCst);
     });
+    let started = std::time::Instant::now();
     super::on_network_change();
     super::on_network_change();
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while CHANGES_HEARD.load(Ordering::SeqCst) == 0 && std::time::Instant::now() < deadline {
+    while CHANGES_HEARD.load(Ordering::SeqCst) == 0 && started.elapsed() < Duration::from_secs(10) {
         thread::sleep(Duration::from_millis(20));
     }
-    assert_eq!(CHANGES_HEARD.load(Ordering::SeqCst), 1);
+    let waited = started.elapsed();
+    thread::sleep(super::NETWORK_CHANGE_DEBOUNCE);
+    set_mode(mode_before);
+    assert!(waited >= super::NETWORK_CHANGE_DEBOUNCE, "passed on after {waited:?}, before the network settled");
+    assert_eq!(CHANGES_HEARD.load(Ordering::SeqCst), 1, "one burst of changes was passed on more than once");
 }
 
 fn fails_while_the_network_changes(_: &PacSource, _: &str) -> Result<String, String> {
