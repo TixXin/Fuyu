@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { mainCheckout, PUBLISH_DIR, targetDir } from "../build/build-dirs.mjs";
+import { ciRunTitle } from "./ci-artifact.mjs";
 import { findCiRun } from "./ci-build.mjs";
 import { MAC_WORKFLOW, startMacBuild } from "./mac-build.mjs";
 import { keepPrefetched, startPrefetch } from "./prefetch.mjs";
@@ -61,8 +62,9 @@ function writeRecord(record, file) {
   writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
 }
 
-export function rememberBuild(record, platform, runId, { version, dir = null, file = PREBUILD_FILE, root } = {}) {
+export function rememberBuild(record, platform, runId, { version, revision = null, dir = null, file = PREBUILD_FILE, root } = {}) {
   const next = { ...record, [platform]: runId, built: [...new Set([...(record.built ?? []), platform])] };
+  if (revision && revision !== record.revision) next.revisions = { ...record.revisions, [platform]: revision };
   writeRecord(next, file);
   if (dir) keepPrefetched(platform, { record: next, version, src: dir, root });
   return next;
@@ -103,7 +105,7 @@ function prebuild({ download }) {
   for (const [key, start, workflow] of [["windows", startWindowsBuild, WINDOWS_WORKFLOW], ["mac", startMacBuild, MAC_WORKFLOW]]) {
     const started = start(gh, { repo: REPO, revision, version });
     if (started.problem) throw new Error(started.problem);
-    const found = findCiRun(gh, { workflow, repo: REPO, since: started.since });
+    const found = findCiRun(gh, { workflow, repo: REPO, since: started.since, title: ciRunTitle(workflow, version, revision) });
     if (!found) throw new Error(`${workflow} was started but its run did not show up within a minute`);
     record[key] = found.databaseId;
     console.log(`✓ ${workflow}: ${found.url}`);

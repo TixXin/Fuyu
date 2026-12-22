@@ -64,7 +64,7 @@ export function buildMacHere(run, { version, dir, target, clock = releaseClock, 
   if (run("tar", ["-czf", files.archive, "-C", join(bundle, "macos"), "Fuyu.app"], { allowFailure: true }).status !== 0) return `could not pack ${app}`;
   copyFileSync(join(dmgDir, dmg), files.dmg);
   clock.done("macOS local build", `Built the macOS app and dmg on this machine, signed with "${identity}" and notarized by Apple.`);
-  if (!sign(files.archive) || !existsSync(files.signature)) return "could not sign the macOS update package with the updater key";
+  if (!sign(files.archive, version) || !existsSync(files.signature)) return "could not sign the macOS update package with the updater key";
   clock.done("macOS signing", "The macOS update package is signed for the updater.");
   return null;
 }

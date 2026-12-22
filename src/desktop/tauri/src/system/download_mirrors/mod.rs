@@ -3,7 +3,7 @@ use tauri::{AppHandle, Manager};
 use crate::user_error::UserError;
 
 pub(crate) use fuyu_kernel::system::download_mirrors::{
-    apply_to_endpoints, client, current_settings, fetch, first_success, sources, Exhausted, Failure, FailureKind,
+    client, current_settings, fetch, first_success, sources, Exhausted, Failure, FailureKind,
     CONNECT_TIMEOUT, READ_TIMEOUT,
 };
 pub use fuyu_kernel::system::download_mirrors::{GithubMirrorsView, SaveGithubMirrorsInput};

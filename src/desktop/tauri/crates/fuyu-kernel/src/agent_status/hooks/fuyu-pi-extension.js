@@ -1,3 +1,4 @@
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -154,7 +155,18 @@ async function post(configs, body, signal) {
   return null;
 }
 
+function digest(data) {
+  return createHash("sha256").update(data).digest("hex");
+}
+
+function sign(token, text) {
+  return createHmac("sha256", String(token)).update(text).digest("hex");
+}
+
 function postTo(config, body, signal) {
+  const nonce = randomBytes(16).toString("hex");
+  const time = String(Math.floor(Date.now() / 1000));
+  const bodyHash = digest(body);
   return new Promise((resolve) => {
     const req = httpRequest(
       {
@@ -165,9 +177,11 @@ function postTo(config, body, signal) {
         signal,
         timeout: WAIT_MS,
         headers: {
-          Authorization: `Bearer ${config.token}`,
           "Content-Type": "application/json",
           "Content-Length": Buffer.byteLength(body),
+          "X-Fuyu-Nonce": nonce,
+          "X-Fuyu-Time": time,
+          "X-Fuyu-Signature": sign(config.token, `fuyu-approval-request\n${nonce}\n${time}\n${ROUTE}\n${bodyHash}`),
         },
       },
       (res) => {
@@ -176,13 +190,18 @@ function postTo(config, body, signal) {
           resolve({ reached: false, answer: null });
           return;
         }
-        let raw = "";
-        res.setEncoding("utf8");
-        res.on("data", (chunk) => (raw += chunk));
+        const chunks = [];
+        res.on("data", (chunk) => chunks.push(chunk));
         res.on("error", () => resolve({ reached: true, answer: null }));
         res.on("end", () => {
+          const raw = Buffer.concat(chunks);
+          const wanted = sign(config.token, `fuyu-approval-response\n${nonce}\n${bodyHash}\n${digest(raw)}`);
+          if (res.headers["x-fuyu-signature"] !== wanted) {
+            resolve({ reached: false, answer: null });
+            return;
+          }
           try {
-            resolve({ reached: true, answer: JSON.parse(raw) });
+            resolve({ reached: true, answer: JSON.parse(raw.toString("utf8")) });
           } catch {
             resolve({ reached: true, answer: null });
           }

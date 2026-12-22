@@ -4,6 +4,7 @@ import { inspectPackage as inspectFuyuPackage, installPackage } from "../../../.
 import { readPackage, sha256Hex, verifyPackage } from "../../../../../../packages/plugin-manifest/src/index.mjs";
 import { isPublicKeyEntry } from "../../../../../../packages/plugin-market/src/index.mjs";
 import { missingRequiredPlugins } from "./marketDependencies.mjs";
+import { fileSignerChanged, forgetPluginGrants } from "./marketSignerChange.mjs";
 import { checkCachedRevocationFreshness, checkPackageRevocation, effectiveOfflineRevocations, readVerifiedCachedRevocations } from "./marketRevocations.mjs";
 import { decodeBase64, isKeyEndorsedBy, isObject, marketError, readInstalledPackages, readState, readVerifiedCachedIndex, readYmlEntries, writeState } from "./marketStore.mjs";
 
@@ -199,12 +200,13 @@ export function verifyManualPackageSignature({ buf, trust, doc = null, indexKeyI
   };
 }
 
-export function installedSignatureRecord(version, signature) {
+export function installedSignatureRecord(version, signature, sha256 = null) {
+  const bytes = typeof sha256 === "string" && sha256 ? { sha256: sha256.toLowerCase() } : {};
   if (signature?.status === "verified-market") {
-    return { version, status: "verified-market", role: "market", keyId: signature.keyId ?? null, reason: null };
+    return { version, status: "verified-market", role: "market", keyId: signature.keyId ?? null, reason: null, ...bytes };
   }
   if (signature?.status === "verified-author") {
-    return { version, status: "verified-author", role: "author", keyId: signature.keyId ?? null, reason: null };
+    return { version, status: "verified-author", role: "author", keyId: signature.keyId ?? null, reason: null, ...bytes };
   }
   return {
     version,
@@ -212,6 +214,7 @@ export function installedSignatureRecord(version, signature) {
     role: null,
     keyId: null,
     reason: signature?.status === "mismatch" ? "mismatch" : "missing",
+    ...bytes,
   };
 }
 
@@ -229,7 +232,7 @@ export function installedSignatureView(manualSignatures, id, version, source) {
   return { status: "unverified", role: null, keyId: null, reason: "missing" };
 }
 
-export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, trust, nowFn, announceInstalled }) {
+export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, trust, nowFn, announceInstalled, forgets = null }) {
   const inspectPackage = async (params) => {
     if (!isObject(params)) throw marketError("bad-params", "inspectPackage expects { base64 }");
     const buf = decodeBase64(params.base64);
@@ -239,8 +242,9 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
     const inspected = inspectFuyuPackage(buf, { source: "manual", allowManual: true, appVersion, official: signature.officialScope });
     const rev = checkPackageRevocation(revocations, inspected.id, inspected.version);
     const fuyu = isObject(inspected.manifest?.fuyu) ? inspected.manifest.fuyu : {};
-    const alreadyTrusted = signature.status !== "verified-market" && readYmlEntries(join(pluginsDir, "plugins.yml")).get(inspected.id)?.trusted === true;
     const installedById = new Map(readInstalledPackages(pluginsDir).map((item) => [item.id, item]));
+    const changed = fileSignerChanged({ installed: installedById.get(inspected.id), manualSignatures: state.manualSignatures, trustedAuthors: state.trustedAuthors, signature, sha256: inspected.sha256, id: inspected.id, doc });
+    const alreadyTrusted = !changed && signature.status !== "verified-market" && readYmlEntries(join(pluginsDir, "plugins.yml")).get(inspected.id)?.trusted === true;
     const missingRequired = missingRequiredPlugins(fuyu.requires, installedById);
     return {
       id: inspected.id,
@@ -254,6 +258,7 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
         official: signature.officialScope && signature.status === "verified-market",
         network: Array.isArray(fuyu.network) ? [...fuyu.network] : [],
         ...(alreadyTrusted ? { alreadyTrusted: true } : {}),
+        ...(changed ? { signerChanged: true } : {}),
         ...(missingRequired.length > 0 ? { requiredPlugins: missingRequired } : {}),
       },
     };
@@ -279,7 +284,10 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
     }
     const verified = signature.status === "verified-market";
     const official = signature.officialScope && verified;
-    const trusted = params.trusted === true ? true : undefined;
+    const previous = readInstalledPackages(pluginsDir).find((item) => item.id === id);
+    const changed = fileSignerChanged({ installed: previous, manualSignatures: state.manualSignatures, trustedAuthors: state.trustedAuthors, signature, sha256: sha256Hex(buf), id, doc });
+    const trusted = params.trusted === true ? true : changed ? false : undefined;
+    if (changed) await forgetPluginGrants(forgets, id, { strict: true });
     const installed = installPackage(buf, {
       dir: pluginsDir,
       source: "manual",
@@ -287,7 +295,7 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
       appVersion,
       official,
       verified,
-      ...(trusted ? { trusted: true } : {}),
+      ...(trusted !== undefined ? { trusted } : {}),
       expectedSha256: typeof params.expectedSha256 === "string" ? params.expectedSha256 : undefined,
       revocations,
     });
@@ -298,7 +306,7 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
     } catch {
       network = [];
     }
-    const nextManualSignatures = { ...state.manualSignatures, [installed.id]: installedSignatureRecord(installed.version, signature) };
+    const nextManualSignatures = { ...state.manualSignatures, [installed.id]: installedSignatureRecord(installed.version, signature, installed.sha256) };
     const nextTrustedAuthors = { ...state.trustedAuthors };
     if (signature.status === "verified-author" && signature.keyId) {
       const pluginEntry = doc?.plugins?.find((item) => item?.name === installed.id);
@@ -320,7 +328,7 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
       source: "manual",
       sha256: installed.sha256,
       signature,
-      confirmation: { ...installed.confirmation, unreviewed: signature.status !== "verified-market", official, network },
+      confirmation: { ...installed.confirmation, unreviewed: signature.status !== "verified-market", official, network, ...(changed ? { signerChanged: true } : {}) },
     };
   };
 

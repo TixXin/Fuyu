@@ -14,7 +14,7 @@ use tauri::{path::PathResolver, Runtime};
 pub(crate) use fuyu_base::home_dir::{
     app_data_dir, current, lock, portable_in, portable_marked, resolve, source, Portable, Source, ENV, POINTER_FILE,
 };
-use fuyu_kernel::home_dir::migration;
+use fuyu_kernel::home_dir::{migration, privacy};
 pub(crate) use fuyu_kernel::home_dir::migration::has_island_data;
 
 pub(crate) fn fuyu_home<R: Runtime>(paths: &PathResolver<R>) -> tauri::Result<PathBuf> {
@@ -90,14 +90,27 @@ pub(crate) fn init(identifier: &str) {
         Ok(()) => (home, source),
         Err(error) => {
             eprintln!("could not move the data to {} (staying in {} this time): {error}", home.display(), app_data.display());
-            (app_data, Source::AppData)
+            (app_data.clone(), Source::AppData)
         }
     };
+    keep_private(&chosen.0, chosen.1, &app_data);
     let _ = fuyu_base::home_dir::set_home(chosen.0, chosen.1);
     panic_log::install();
 }
 
+fn keep_private(home: &std::path::Path, source: Source, app_data: &std::path::Path) {
+    privacy::tighten_own_dir(app_data);
+    privacy::tighten_home(home, owns(source));
+}
+
+fn owns(source: Source) -> bool {
+    matches!(source, Source::Default | Source::AppData)
+}
+
 pub(crate) fn after_start(app: tauri::AppHandle) {
+    if let Some(home) = current() {
+        privacy::tighten_home(home, owns(source()));
+    }
     if let Some(home) = current().filter(|_| source() != Source::AppData) {
         lock::take(home);
     }

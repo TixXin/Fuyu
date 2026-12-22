@@ -148,11 +148,15 @@ fn make_keypair_and_signature(
 }
 
 fn serve_once(payload: Vec<u8>) -> (String, thread::JoinHandle<()>) {
+    serve_once_with(payload, true)
+}
+
+fn serve_once_with(payload: Vec<u8>, with_length: bool) -> (String, thread::JoinHandle<()>) {
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let url = format!("http://{}/update.tar.gz", server.server_addr());
     let handle = thread::spawn(move || {
         if let Ok(Some(request)) = server.recv_timeout(Duration::from_secs(10)) {
-            let threshold = payload.len() + 1;
+            let threshold = if with_length { payload.len() + 1 } else { 0 };
             let response = tiny_http::Response::from_data(payload).with_chunked_threshold(threshold);
             let _ = request.respond(response);
         }
@@ -217,6 +221,7 @@ fn streaming_download_writes_to_disk_incrementally_without_holding_full_package(
                 pubkey: &pubkey,
                 announced_version: "1.2.3",
                 require_signed_version: true,
+                max_bytes: MAX_PACKAGE_BYTES,
                 headers: &[],
                 timeout: Some(Duration::from_secs(10)),
                 proxy: None,
@@ -278,6 +283,7 @@ fn tampered_download_and_version_mismatch_fail_and_remove_temp_file() {
                 pubkey: &pubkey,
                 announced_version: "1.2.3",
                 require_signed_version: true,
+                max_bytes: MAX_PACKAGE_BYTES,
                 headers: &[],
                 timeout: Some(Duration::from_secs(10)),
                 proxy: None,
@@ -303,6 +309,7 @@ fn tampered_download_and_version_mismatch_fail_and_remove_temp_file() {
                 pubkey: &pubkey,
                 announced_version: "1.2.4",
                 require_signed_version: true,
+                max_bytes: MAX_PACKAGE_BYTES,
                 headers: &[],
                 timeout: Some(Duration::from_secs(10)),
                 proxy: None,
@@ -336,6 +343,7 @@ fn legacy_signature_verifies_and_read_verified_detects_disk_tampering() {
                 pubkey: &pubkey,
                 announced_version: "1.2.3",
                 require_signed_version: false,
+                max_bytes: MAX_PACKAGE_BYTES,
                 headers: &[],
                 timeout: Some(Duration::from_secs(10)),
                 proxy: None,
@@ -377,5 +385,84 @@ fn cleanup_staged_dir_removes_only_stale_part_files() {
     assert!(!stale.exists());
     assert!(keep.is_file());
     assert!(nested.is_dir());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+fn request<'a>(
+    url: &'a str,
+    signature: &'a str,
+    pubkey: &'a str,
+    announced_version: &'a str,
+    max_bytes: u64,
+    dir: &'a Path,
+) -> DownloadRequest<'a> {
+    DownloadRequest {
+        url,
+        signature,
+        pubkey,
+        announced_version,
+        require_signed_version: true,
+        max_bytes,
+        headers: &[],
+        timeout: Some(Duration::from_secs(10)),
+        proxy: None,
+        no_proxy: true,
+        dangerous_accept_invalid_certs: false,
+        dangerous_accept_invalid_hostnames: false,
+        staged_dir: dir,
+    }
+}
+
+#[test]
+fn a_signature_without_a_version_is_refused_before_downloading_when_one_is_required() {
+    let payload = make_payload(16 * 1024);
+    let (pubkey, signature) = make_keypair_and_signature(&payload, "timestamp:1700000000\tfile:old.tar.gz", true);
+    let dir = temp_staged_dir("unversioned");
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let err = rt
+        .block_on(download_to_disk(
+            request("http://127.0.0.1:9/never-contacted", &signature, &pubkey, "99.0.0", MAX_PACKAGE_BYTES, &dir),
+            |_, _| panic!("nothing may be downloaded"),
+            || {},
+        ))
+        .unwrap_err();
+    assert!(matches!(err, StageError::Signature(_)), "{err}");
+    assert!(part_file_sizes(&dir).is_empty());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_old_signed_package_announced_as_a_newer_version_is_refused_before_downloading() {
+    let payload = make_payload(16 * 1024);
+    let (pubkey, signature) = make_keypair_and_signature(&payload, "timestamp:1700000000\tfile:a.tar.gz\tversion:0.3.11", true);
+    let dir = temp_staged_dir("downgrade");
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let err = rt
+        .block_on(download_to_disk(
+            request("http://127.0.0.1:9/never-contacted", &signature, &pubkey, "99.0.0", MAX_PACKAGE_BYTES, &dir),
+            |_, _| panic!("nothing may be downloaded"),
+            || {},
+        ))
+        .unwrap_err();
+    assert!(matches!(err, StageError::Signature(_)), "{err}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_download_over_the_size_limit_stops_and_leaves_no_file() {
+    let payload = make_payload(256 * 1024);
+    let (pubkey, signature) = make_keypair_and_signature(&payload, "timestamp:1700000000\tversion:1.2.3", true);
+    let dir = temp_staged_dir("too-large");
+    for with_length in [true, false] {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let (url, server) = serve_once_with(payload.clone(), with_length);
+        let err = rt
+            .block_on(download_to_disk(request(&url, &signature, &pubkey, "1.2.3", 64 * 1024, &dir), |_, _| {}, || {}))
+            .unwrap_err();
+        drop(rt);
+        server.join().unwrap();
+        assert!(matches!(err, StageError::TooLarge(65536)), "with_length={with_length}: {err}");
+        assert!(part_file_sizes(&dir).is_empty(), "with_length={with_length}");
+    }
     let _ = fs::remove_dir_all(&dir);
 }

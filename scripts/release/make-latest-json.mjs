@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { msiNames } from "./msi-version.mjs";
+import { signedVersionProblem } from "./signed-version.mjs";
 
 const REPO = "TixXin/fuyu";
 const CONFIG = "src/desktop/tauri/tauri.conf.json";
@@ -86,6 +87,12 @@ const manifest = {
     ...(mac ? { "darwin-aarch64": mac, "darwin-aarch64-app": mac } : {}),
   },
 };
+
+const unbound = Object.entries(manifest.platforms).map(([platform, entry]) => signedVersionProblem(entry.signature, version, `the ${platform} signature`)).filter(Boolean);
+if (unbound.length) {
+  console.error(`Refusing to write latest.json: clients refuse an update whose signature is not bound to the version it announces.\n  ${unbound.join("\n  ")}`);
+  process.exit(1);
+}
 
 const target = join(BUNDLE_DIR, "latest.json");
 writeFileSync(target, `${JSON.stringify(manifest, null, 2)}\n`);

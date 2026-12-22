@@ -52,10 +52,10 @@ test("toggling categories and optional groups keeps canonical order without dupl
   assert.deepEqual(withClipFav, ["todos", "snippets", "links", "settings", "presets", "clipFavorites"]);
   assert.deepEqual(toggleCategoryList(withClipFav, "pluginSecrets", true), [...SYNC_CATEGORY_ITEMS]);
 
-  const opt1 = toggleOptionalGroupList([], "updateChannel", true);
+  const opt1 = toggleOptionalGroupList([], "collapsedItems", true);
   const opt2 = toggleOptionalGroupList(opt1, "translationProvider", true);
-  assert.deepEqual(opt2, ["translationProvider", "updateChannel"]);
-  assert.deepEqual(toggleOptionalGroupList(opt2, "translationProvider", false), ["updateChannel"]);
+  assert.deepEqual(opt2, ["translationProvider", "collapsedItems"]);
+  assert.deepEqual(toggleOptionalGroupList(opt2, "translationProvider", false), ["collapsedItems"]);
 });
 
 test("devices inactive for over 180 days are marked stale", () => {

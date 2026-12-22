@@ -340,9 +340,22 @@ fn track(event: &Event) {
                 if let Some(mut tracker) = tracker() {
                     tracker.healthy(generation);
                 }
+                retry_without_safe_mode(generation);
             });
         }
         _ => {}
+    }
+}
+
+fn retry_without_safe_mode(generation: u32) {
+    let Some(wait) = tracker().and_then(|tracker| tracker.retry_after(generation)) else { return };
+    std::thread::sleep(wait.saturating_sub(safe_mode::HEALTHY_AFTER));
+    if !tracker().is_some_and(|mut tracker| tracker.retry(generation)) {
+        return;
+    }
+    eprintln!("[plugins-v3] safe mode ran well for {} min; starting every plugin again", wait.as_secs() / 60);
+    if let Some(supervisor) = supervisor() {
+        supervisor.restart();
     }
 }
 

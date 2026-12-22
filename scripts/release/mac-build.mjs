@@ -50,9 +50,9 @@ export function handOver(local, { log = console.log } = {}) {
   return state;
 }
 
-export function finishMacBuild(run, { repo, version, since, runId, dir, clock = releaseClock, onBuilt = null, local = null, wait }) {
+export function finishMacBuild(run, { repo, version, revision, since, runId, dir, clock = releaseClock, onBuilt = null, local = null, wait }) {
   const fallback = handOver(local);
-  const problem = downloadCiBuild(run, { workflow: MAC_WORKFLOW, label: "macOS", repo, artifact: macArtifact(version), since, runId, dir, clock, onBuilt, shortage: fallback.shortage, wait });
+  const problem = downloadCiBuild(run, { workflow: MAC_WORKFLOW, label: "macOS", repo, artifact: macArtifact(version), since, runId, revision, version, dir, clock, onBuilt, shortage: fallback.shortage, wait });
   if (problem && fallback.handed) {
     console.log(`${clock.stamp()} GitHub had no macOS runner free and cancelled the build; building the Mac version on this machine instead.`);
     return local.build();
@@ -60,7 +60,7 @@ export function finishMacBuild(run, { repo, version, since, runId, dir, clock = 
   if (problem) return problem;
   const files = macFiles(dir, version);
   if (!existsSync(files.archive) || !existsSync(files.dmg)) return `the macOS build has no ${files.archive} or ${files.dmg}`;
-  if (!signUpdate(files.archive) || !existsSync(files.signature)) return "could not sign the macOS update package with the updater key";
+  if (!signUpdate(files.archive, version) || !existsSync(files.signature)) return "could not sign the macOS update package with the updater key";
   clock.done("macOS signing", "The macOS update package is signed for the updater.");
   return null;
 }

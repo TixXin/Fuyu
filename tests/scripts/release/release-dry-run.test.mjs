@@ -84,7 +84,7 @@ test("Windows dry-run workflow is manual-only, least-privilege, injection-safe, 
   assert.match(yml, /scripts\/release\/windows-build\.mjs collect/);
   assert.match(yml, /scripts\/release\/dry-run-check\.mjs verify out/);
   assert.match(yml, /Get-AuthenticodeSignature/);
-  assert.match(yml, /actions\/upload-artifact@v4/);
+  assert.match(yml, /actions\/upload-artifact@[0-9a-f]{40}\b/);
   assert.match(yml, /signpath_and_updater_manifest:/);
   assert.match(yml, /^\s+if:\s+false$/m);
   assert.match(yml, /make-latest-json\.mjs/);

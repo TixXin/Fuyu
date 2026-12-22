@@ -18,6 +18,7 @@ const WRITE_BUFFER_BYTES: usize = 64 * 1024;
 const PART_PREFIX: &str = "pkg-";
 const PART_SUFFIX: &str = ".part";
 const USER_AGENT: &str = "fuyu-updater/2";
+pub const MAX_PACKAGE_BYTES: u64 = 300 * 1024 * 1024;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct StagedPackage {
@@ -106,6 +107,7 @@ pub enum StageError {
     Reqwest(reqwest::Error),
     Status(String),
     Signature(String),
+    TooLarge(u64),
     Io(String),
     Config(String),
 }
@@ -116,6 +118,7 @@ impl StageError {
             Self::Reqwest(error) => Failure::from_reqwest(error),
             Self::Status(message) => Failure::new(FailureKind::Status, message.clone()),
             Self::Signature(message) => Failure::new(FailureKind::Invalid, message.clone()),
+            Self::TooLarge(_) => Failure::new(FailureKind::Invalid, self.to_string()),
             Self::Io(message) | Self::Config(message) => Failure::new(FailureKind::Unreachable, message.clone()),
         }
     }
@@ -125,6 +128,7 @@ impl std::fmt::Display for StageError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Reqwest(error) => write!(f, "{error}"),
+            Self::TooLarge(limit) => write!(f, "The update package is larger than the {limit}-byte limit."),
             Self::Status(message) | Self::Signature(message) | Self::Io(message) | Self::Config(message) => {
                 f.write_str(message)
             }
@@ -138,6 +142,7 @@ pub struct DownloadRequest<'a> {
     pub pubkey: &'a str,
     pub announced_version: &'a str,
     pub require_signed_version: bool,
+    pub max_bytes: u64,
     pub headers: &'a [(String, String)],
     pub timeout: Option<Duration>,
     pub proxy: Option<&'a str>,
@@ -313,6 +318,11 @@ where
         Err(minisign_verify::Error::UnsupportedLegacyMode) => None,
         Err(error) => return Err(StageError::Signature(error.to_string())),
     };
+    verify_signed_version(
+        signature.trusted_comment(),
+        request.announced_version,
+        request.require_signed_version,
+    )?;
 
     let headers = build_headers(request.headers)?;
     let client = build_client(&request)?;
@@ -335,6 +345,9 @@ where
         .get(reqwest::header::CONTENT_LENGTH)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<u64>().ok());
+    if content_length.is_some_and(|length| length > request.max_bytes) {
+        return Err(StageError::TooLarge(request.max_bytes));
+    }
 
     let (path, file) = create_staged_file(request.staged_dir, request.announced_version)?;
     let guard = TempFileGuard::new(path.clone());
@@ -343,6 +356,9 @@ where
     let mut total_written: u64 = 0;
 
     while let Some(chunk) = response.chunk().await.map_err(StageError::Reqwest)? {
+        if total_written.saturating_add(chunk.len() as u64) > request.max_bytes {
+            return Err(StageError::TooLarge(request.max_bytes));
+        }
         writer
             .write_all(&chunk)
             .map_err(|error| StageError::Io(format!("Could not write staged update chunk: {error}")))?;
@@ -372,12 +388,6 @@ where
             .map_err(|error| StageError::Signature(error.to_string()))?;
         VerificationMode::Legacy
     };
-
-    verify_signed_version(
-        signature.trusted_comment(),
-        request.announced_version,
-        request.require_signed_version,
-    )?;
 
     let digest: [u8; 32] = sha256.finalize().into();
     let package = guard.commit(total_written, digest)?;

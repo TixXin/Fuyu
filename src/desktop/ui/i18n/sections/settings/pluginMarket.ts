@@ -165,6 +165,8 @@ export type SettingsPluginMarketText = {
     freshUpdate: string;
     keyTitle: string;
     keyBody: string;
+    signerChangedTitle: string;
+    signerChangedBody: string;
     fileTitle: string;
     fileBody: (fileName: string) => string;
     fileBodyUnknown: string;
@@ -597,6 +599,8 @@ export const zhCN: SettingsPluginMarketText = {
     freshUpdate: "这个版本上架不到 3 天，平时会等 3 天再自动更新；现在更新就是立刻换上。",
     keyTitle: "作者换了签名密钥",
     keyBody: "新版本用的签名和你装的版本不一样。如果不确定是不是作者本人，可以先不更新，旧版本照常运行。",
+    signerChangedTitle: "签名与已装版本不同",
+    signerChangedBody: "这个文件会替换已安装的同名插件，但签名人和已装版本不一样。安装后按新插件对待：原有的信任、授权和保存的密钥都会清除。",
     fileTitle: "这个插件未签名，也没经过市场审核",
     fileBody: (fileName) => `它来自本地文件 ${fileName}，包内没有签名。只在你信任作者时安装，安装后会标为「未验证」。`,
     fileBodyUnknown: "它来自本地文件，包内没有签名。只在你信任作者时安装，安装后会标为「未验证」。",
@@ -1048,6 +1052,8 @@ export const en: SettingsPluginMarketText = {
     freshUpdate: "This version was listed less than 3 days ago and would normally update in 3 days; updating now switches right away.",
     keyTitle: "The author changed their signing key",
     keyBody: "The new version is signed with a different key than the one you have. If you're not sure it's really the author, skip this update; the current version keeps running.",
+    signerChangedTitle: "Signed differently from the installed version",
+    signerChangedBody: "This file replaces the installed plugin with the same name, but it isn't signed by the same signer. It's treated as a new plugin: its earlier trust, permissions and saved secrets are cleared.",
     fileTitle: "This plugin isn't signed or reviewed",
     fileBody: (fileName) => `It comes from the local file ${fileName} with no signature. Only install it if you trust the author; it will be marked Unverified.`,
     fileBodyUnknown: "It comes from a local file with no signature. Only install it if you trust the author; it will be marked Unverified.",

@@ -32,6 +32,8 @@ export type PluginInstallConfirmation = {
   requiredPlugins?: string[];
   /** The user already trusts the installed copy of this unreviewed plugin, and installing this version keeps that trust. */
   alreadyTrusted?: boolean;
+  /** Set for a file install whose signer differs from the installed copy's: the earlier trust, grants and secrets are cleared. */
+  signerChanged?: boolean;
   /** Set when the plugin comes from a team source; `unreviewed` is then always `true`. */
   origin?: MarketSourceRef;
 };

@@ -3,6 +3,7 @@ import { extname, isAbsolute, join, relative } from "node:path";
 import { VIEW_PROTOCOL_VERSION, adaptViewForSurface, resolveViewText, validateViewDocument } from "@fuyu/plugin-view";
 import { commandsV1, defineService } from "../services.mjs";
 import { SOURCE } from "../host/sources.mjs";
+import { setOwn } from "../host/object-keys.mjs";
 import { INTERNAL } from "../host/status.mjs";
 import { serviceError } from "../host/services.mjs";
 
@@ -85,7 +86,7 @@ function mapViewIcons(node, pluginRoot) {
       if (inlined !== undefined) next.icon = { url: inlined };
       continue;
     }
-    next[key] = mapViewIcons(value, pluginRoot);
+    setOwn(next, key, mapViewIcons(value, pluginRoot));
   }
   return next;
 }

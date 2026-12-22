@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 pub const FILE: &str = "safe-mode.json";
 pub const MODES: [&str; 3] = ["third-party", "foundation", "minimal"];
 pub const HEALTHY_AFTER: Duration = Duration::from_secs(60);
+pub const RETRY_AFTER: [Duration; 3] = [Duration::from_secs(10 * 60), Duration::from_secs(60 * 60), Duration::from_secs(6 * 60 * 60)];
 const CLOCK_GAP: Duration = Duration::from_secs(5);
 pub(super) const ASKED_TO_RESTART: &str = "asked to restart";
 const HEARTBEAT: &str = "heartbeat";
@@ -67,13 +68,14 @@ pub struct Tracker {
     failures: u32,
     started: Option<(u32, Instant, SystemTime)>,
     current: Option<SafeMode>,
+    retries: usize,
 }
 
 impl Tracker {
     pub fn new(dir: Option<&Path>, variable: Option<String>, shift: bool) -> Self {
         let path = dir.map(|dir| dir.join(FILE));
         let failures = path.as_deref().and_then(read).map(|record| record.failures).unwrap_or(0);
-        Self { path, variable, shift, failures, started: None, current: None }
+        Self { path, variable, shift, failures, started: None, current: None, retries: 0 }
     }
 
     pub fn starting(&mut self, generation: u32) -> Option<SafeMode> {
@@ -111,7 +113,24 @@ impl Tracker {
     pub fn healthy(&mut self, generation: u32) {
         if self.ran_for(generation).is_some_and(|ran| ran >= HEALTHY_AFTER) {
             self.set_failures(0);
+            if self.current.is_none() {
+                self.retries = 0;
+            }
         }
+    }
+
+    pub fn retry_after(&self, generation: u32) -> Option<Duration> {
+        let held = self.current.as_ref().is_some_and(|safe| safe.cause == Cause::Failures);
+        let running = self.started.is_some_and(|(started, ..)| started == generation);
+        RETRY_AFTER.get(self.retries).copied().filter(|_| held && running)
+    }
+
+    pub fn retry(&mut self, generation: u32) -> bool {
+        if self.retry_after(generation).is_none() {
+            return false;
+        }
+        self.retries += 1;
+        self.leave()
     }
 
     pub fn leave(&mut self) -> bool {

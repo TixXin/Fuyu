@@ -17,7 +17,7 @@ test("a backup holds the set settings keys and nothing else", () => {
     exportedAt: "2026-11-06T06:30:00.000Z",
     keys: { "fuyu-settings": '{"opacity":95}', "fuyu-locale": "en" },
   });
-  for (const key of ["fuyu-todos", "fuyu-position", "fuyu-todos-migrated-v1", "fuyu-settings-focus"]) {
+  for (const key of ["fuyu-todos", "fuyu-position", "fuyu-todos-migrated-v1", "fuyu-settings-focus", "fuyu-update-channel"]) {
     assert.ok(!BACKUP_KEYS.includes(key), key);
   }
 });

@@ -3,7 +3,7 @@ import { finishMacBuild, startMacBuild } from "./mac-build.mjs";
 import { buildWindowsRemote, windowsRemoteProblem } from "./windows-remote.mjs";
 import { finishWindowsBuild, startWindowsBuild } from "./windows-build.mjs";
 import { changedFiles, dropRun, matchingPrebuild, OUTSIDE_INSTALLER, readPrebuild, rememberBuild, reusedRuns } from "./prebuild.mjs";
-import { PLATFORMS, prefetchSummary, readyPrefetch, takePrefetched } from "./prefetch.mjs";
+import { builtRevision, PLATFORMS, prefetchSummary, readyPrefetch, takePrefetched } from "./prefetch.mjs";
 import { releaseClock } from "./timing.mjs";
 
 export const GITHUB = { startMacBuild, finishMacBuild, startWindowsBuild, finishWindowsBuild, readyPrefetch };
@@ -35,11 +35,11 @@ export function startBuilds({ run, fail, version, repo, options, macLocal, gh = 
     const reused = reusedRuns(prebuilt, { windows: !local, mac: withMac && !macHere }, repo);
     for (const line of reused.lines) console.log(line);
     if (withMac && !macHere) {
-      macBuild = reused.mac ?? gh.startMacBuild(run, { repo, revision, version });
+      macBuild = reused.mac ? { ...reused.mac, revision: builtRevision(record, "mac") } : { ...gh.startMacBuild(run, { repo, revision, version }), revision };
       if (macBuild.problem) fail(`${macBuild.problem}\nPass --no-mac to release Windows only.`);
     }
     if (!local) {
-      windowsBuild = reused.windows ?? gh.startWindowsBuild(run, { repo, revision, version });
+      windowsBuild = reused.windows ? { ...reused.windows, revision: builtRevision(record, "windows") } : { ...gh.startWindowsBuild(run, { repo, revision, version }), revision };
       if (windowsBuild.problem) fail(`${windowsBuild.problem}\nPass --local to build Windows on this machine.`);
     }
     const started = [windowsBuild?.since && "Windows", macBuild?.since && "macOS"].filter(Boolean);
@@ -56,7 +56,7 @@ export async function finishBuilds(started, { run, fail, version, repo, options,
 
   function keepBuild(kind, runId, dir) {
     try {
-      record = rememberBuild(record, kind, runId, { version, dir, file: paths.prebuild, root: paths.prefetch });
+      record = rememberBuild(record, kind, runId, { version, revision: { windows: windowsBuild, mac: macBuild }[kind]?.revision, dir, file: paths.prebuild, root: paths.prefetch });
     } catch (error) {
       console.error(`  Could not keep the ${PLATFORMS[kind].label} build for a rerun: ${error.message}`);
     }
@@ -92,7 +92,7 @@ export async function finishBuilds(started, { run, fail, version, repo, options,
   if (prebuilt) await gh.readyPrefetch(prebuilt, [windowsBuild && "windows", macBuild?.runId && "mac"].filter(Boolean), { version, root: paths.prefetch });
   const windowsAhead = windowsBuild && takeAhead("windows", releaseDir);
   if (windowsBuild && !windowsAhead) {
-    const problem = gh.finishWindowsBuild(run, { repo, version, since: windowsBuild.since, runId: windowsBuild.runId, releaseDir, onBuilt: succeeded("windows") });
+    const problem = gh.finishWindowsBuild(run, { repo, version, revision: windowsBuild.revision, since: windowsBuild.since, runId: windowsBuild.runId, releaseDir, onBuilt: succeeded("windows") });
     if (problem) failBuild("windows", `${problem}\nNothing was published. Fix it, or pass --local to build Windows on this machine${windowsBuild.runId ? ", or --no-prebuild to build again" : ""}.`);
   } else if (windowsRemote) {
     const problem = buildWindowsRemote({ version, releaseDir });
@@ -106,7 +106,7 @@ export async function finishBuilds(started, { run, fail, version, repo, options,
   const macAhead = macBuild && !macBuild.here && takeAhead("mac", macDir);
   if (macBuild && !macAhead) {
     rmSync(macDir, { recursive: true, force: true });
-    const problem = macBuild.here ? macLocal.build() : gh.finishMacBuild(run, { repo, version, since: macBuild.since, runId: macBuild.runId, dir: macDir, onBuilt: succeeded("mac"), local: platform === "darwin" ? macLocal : null });
+    const problem = macBuild.here ? macLocal.build() : gh.finishMacBuild(run, { repo, version, revision: macBuild.revision, since: macBuild.since, runId: macBuild.runId, dir: macDir, onBuilt: succeeded("mac"), local: platform === "darwin" ? macLocal : null });
     if (problem) failBuild("mac", `${problem}\nNothing was published${windowsBuild ? "; the Windows build is kept, so running pnpm release again reuses it instead of building it again" : ""}. Fix it, or pass --no-mac to release Windows only.`);
   }
   if (macBuild && !macBuild.here && record.built?.includes("mac")) keepBuild("mac", record.mac, macAhead ? null : macDir);

@@ -3,7 +3,7 @@ use std::{
     net::{TcpListener, TcpStream},
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Condvar, Mutex, MutexGuard, PoisonError,
+        Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError,
     },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -13,6 +13,7 @@ use super::{
     audience::Audience,
     compat::{claimed_elsewhere, user_home_dir},
     decision::{codex_reviews_its_own_approvals, permission_response, plan_response, question_reply, route, Activity, Agent, Decision, HookInput, Kind, ACTIVITY_PATH, PLAN_TOOL},
+    hook_auth::{unix_seconds, ReplyKey, SeenNonces},
     http::{check_access, read_request, write_response, HttpError},
     question::extract_questions,
     queue::{ApprovalRequest, CloseReason, DecidedBy, Outcome, Queue, SubmittedBy},
@@ -44,6 +45,8 @@ pub(super) struct Shared {
     wait_limit: Duration,
     notify: Notify,
     audience: Arc<dyn Audience>,
+    plaintext_seen: AtomicBool,
+    on_plaintext: OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +59,22 @@ enum Reception {
 impl Shared {
     fn queue(&self) -> MutexGuard<'_, Queue> {
         self.queue.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn on_plaintext(&self, note: Box<dyn Fn() + Send + Sync>) {
+        let _ = self.on_plaintext.set(note);
+    }
+
+    pub fn plaintext_seen(&self) -> bool {
+        self.plaintext_seen.load(Ordering::SeqCst)
+    }
+
+    fn note_plaintext(&self) {
+        if !self.plaintext_seen.swap(true, Ordering::SeqCst) {
+            if let Some(note) = self.on_plaintext.get() {
+                note();
+            }
+        }
     }
 
     pub fn set_enabled(&self, enabled: bool) {
@@ -209,6 +228,8 @@ pub(super) fn new_shared_for(audience: Arc<dyn Audience>, wait_limit: Duration, 
         wait_limit,
         notify,
         audience,
+        plaintext_seen: AtomicBool::new(false),
+        on_plaintext: OnceLock::new(),
     })
 }
 
@@ -224,6 +245,7 @@ pub(super) fn serve(shared: &Arc<Shared>, preferred_port: u16, fallback: bool, t
     let token: Arc<str> = Arc::from(token);
     let stopping = Arc::new(AtomicBool::new(false));
     let stopped = Arc::clone(&stopping);
+    let seen = Arc::new(SeenNonces::default());
     let thread = thread::Builder::new()
         .name("agent-approval".into())
         .spawn(move || {
@@ -234,9 +256,10 @@ pub(super) fn serve(shared: &Arc<Shared>, preferred_port: u16, fallback: bool, t
                 let Ok(stream) = stream else { continue };
                 let shared = Arc::clone(&accepting);
                 let token = Arc::clone(&token);
+                let seen = Arc::clone(&seen);
                 let _ = thread::Builder::new()
                     .name("agent-approval-request".into())
-                    .spawn(move || handle(shared, stream, port, &token));
+                    .spawn(move || handle(shared, stream, port, &token, &seen));
             }
         })
         .map_err(|error| format!("Could not start the approval endpoint thread: {error}"))?;
@@ -250,17 +273,25 @@ pub(super) fn listen(preferred_port: u16, token: String, wait_limit: Duration, n
     Ok((shared, port))
 }
 
-fn handle(shared: Arc<Shared>, stream: TcpStream, port: u16, token: &str) {
-    let (status, body) = match answer(&shared, &stream, port, token) {
+fn handle(shared: Arc<Shared>, stream: TcpStream, port: u16, token: &str, seen: &SeenNonces) {
+    let mut reply = None;
+    let (status, body) = match answer(&shared, &stream, port, token, seen, &mut reply) {
         Ok(Some(body)) => (200, body),
         Ok(None) => return,
         Err(error) => (error.status, serde_json::json!({ "error": error.message }).to_string()),
     };
     let _ = stream.set_nonblocking(false);
-    let _ = write_response(&mut &stream, status, &body);
+    let _ = write_response(&mut &stream, status, &body, reply.as_ref());
 }
 
-fn answer(shared: &Arc<Shared>, stream: &TcpStream, port: u16, token: &str) -> Result<Option<String>, HttpError> {
+fn answer(
+    shared: &Arc<Shared>,
+    stream: &TcpStream,
+    port: u16,
+    token: &str,
+    seen: &SeenNonces,
+    reply: &mut Option<ReplyKey>,
+) -> Result<Option<String>, HttpError> {
     let _ = stream.set_read_timeout(Some(READ_TIMEOUT));
     let request = read_request(&mut BufReader::new(stream))?;
     if request.method != "POST" {
@@ -270,7 +301,12 @@ fn answer(shared: &Arc<Shared>, stream: &TcpStream, port: u16, token: &str) -> R
     if route.is_none() && request.path != ACTIVITY_PATH {
         return Err(HttpError { status: 404, message: "Unknown path." });
     }
-    let remote_host = check_access(&request, token, port)?;
+    let access = check_access(&request, token, port, seen, unix_seconds())?;
+    if access.plaintext {
+        shared.note_plaintext();
+    }
+    *reply = access.reply;
+    let remote_host = access.remote;
     let claude_route = route.is_none_or(|(agent, _)| agent == Agent::ClaudeCode);
     if claude_route && claimed_elsewhere(&request.body, user_home_dir().ok().as_deref()).is_some() {
         return Ok(Some("{}".to_string()));

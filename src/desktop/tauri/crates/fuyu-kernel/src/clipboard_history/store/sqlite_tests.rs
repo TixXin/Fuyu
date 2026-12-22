@@ -380,3 +380,19 @@ fn a_frozen_v3_history_reads_survives_one_edit_and_every_other_field_stays() {
     expected["items"][1]["note"] = serde_json::json!("edited");
     assert_eq!(after, expected);
 }
+
+#[cfg(unix)]
+#[test]
+fn the_new_database_and_its_journal_are_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, json) = seeded("private", &[("a", 30)]);
+    let mut opened = open(&json, T0);
+    opened.sink.write(&history(&[("b", 40), ("a", 30)])).expect("write");
+    for name in [DB_FILE.to_string(), format!("{DB_FILE}-wal")] {
+        let path = dir.0.join(&name);
+        if path.exists() {
+            assert_eq!(fs::metadata(&path).expect("meta").permissions().mode() & 0o777, 0o600, "{name}");
+        }
+    }
+    assert!(dir.0.join(DB_FILE).exists());
+}

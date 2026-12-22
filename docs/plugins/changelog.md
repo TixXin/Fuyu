@@ -6,6 +6,7 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 
 ## 下一版
 
+- `commands/v1`（随下一个浮屿版本）：`setKeybinding` 只给浮屿自己的窗口用，插件调用回 `forbidden`，改快捷键请让用户在设置里改；手动安装、未信任的插件调 `run` 只能跑自己的命令。见 [服务、接缝与插槽参考](services-and-slots.md)。
 - `ctx.windows` 多屏混合缩放坐标空间（Windows）：以主显示器为根、沿物理邻接边把各屏逻辑矩形互不相交地拼接，共享整条边的屏之间跨屏拖动坐标连续不跳、逻辑空隙坐标钳进最近屏物理边界，且宿主保持插件设定的逻辑宽高（系统因 DPI 切换引起的缩放不改写逻辑尺寸）；单屏、同缩放多屏与 macOS 保持与旧版逐像素一致。跨屏定位优先传 `displayId` / `anchor`，不要直接把 `system-control/v1` `displays()` 的物理原点除以 `scaleFactor` 当作 `ctx.windows` 坐标。见 [服务、接缝与插槽参考](services-and-slots.md#十一独立窗口ctxwindows)。
 - `fuyu-plugin check` 新增告警 `undeclared-seam`：代码里用 `ctx.inject` 取了 `search.sources`、`translator.engines` 这类内置扩展点，`package.json` 的 `fuyu.inject` 却没写。内置扩展点只在主插件宿主里有，没写的插件会先在 Worker 里启动，再被搬到主宿主重启。写进 `fuyu.inject`（`optional` 或 `required`）即可；用扩展点的插件不要同时写 `fuyu.isolation: "process"`。见 [报错编号](errors.md#undeclared-seam)。
 - `fuyu.isolation` 和扩展点的关系（浮屿 0.3.18-beta.1 起）：`fuyu.inject` 里写了扩展点的第三方插件留在主宿主，不进 Worker 故障池；重计算的插件用 `"isolation": "process"` 跑在独立 Node 子进程。独立进程和受限进程里够不到扩展点。见 [清单和安装包](package.md) 的 `isolation` 一行和 [服务、接缝与插槽参考](services-and-slots.md) 的扩展接缝一节。

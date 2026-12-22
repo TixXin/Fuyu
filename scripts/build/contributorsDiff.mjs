@@ -200,7 +200,17 @@ export function listDataChanges(root, dataRelDirs = DATA_REL_DIR, spawn = spawnS
   return parsePorcelainZ(res.out);
 }
 
-export function commitDataChanges({ root, dataRelDir = DATA_REL_DIR, extraRelDirs = [], diff, spawn = spawnSync }) {
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+export function runGitPatiently(args, cwd, { spawn = spawnSync, tries = 6, waitMs = 5000, sleep = pause } = {}) {
+  for (let attempt = 1; ; attempt += 1) {
+    const result = runGit(args, cwd, spawn);
+    if (result.ok || attempt >= tries || !/index\.lock/.test(`${result.err}${result.out}`)) return result;
+    sleep(waitMs);
+  }
+}
+
+export function commitDataChanges({ root, dataRelDir = DATA_REL_DIR, extraRelDirs = [], diff, spawn = spawnSync, sleep = pause }) {
   const dirs = [dataRelDir, ...extraRelDirs].filter(Boolean);
   const changes = listDataChanges(root, dirs, spawn);
   if (changes.length === 0) {
@@ -208,7 +218,7 @@ export function commitDataChanges({ root, dataRelDir = DATA_REL_DIR, extraRelDir
   }
   const untracked = changes.filter((item) => item.status === "??").map((item) => item.file);
   if (untracked.length > 0) {
-    const added = runGit(["add", "--", ...untracked], root, spawn);
+    const added = runGitPatiently(["add", "--", ...untracked], root, { spawn, sleep });
     if (!added.ok) {
       throw new Error(`git add failed (${added.status}): ${added.err.trim()}`);
     }
@@ -220,7 +230,7 @@ export function commitDataChanges({ root, dataRelDir = DATA_REL_DIR, extraRelDir
   const args = ["commit", "-m", COMMIT_SUBJECT];
   if (body) args.push("-m", body);
   args.push("--", ...allFiles);
-  const committed = runGit(args, root, spawn);
+  const committed = runGitPatiently(args, root, { spawn, sleep });
   if (!committed.ok) {
     throw new Error(`git commit failed (${committed.status}): ${(committed.err || committed.out).trim()}`);
   }

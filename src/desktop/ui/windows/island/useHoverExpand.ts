@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { isIslandHeld, msSinceIslandRelease } from "./islandHold";
 import { listenIslandHover } from "./api";
+import { forgetHoverOpen, noteHoverOpen } from "./hoverOpenClick.ts";
 import {
   ACTION_ZONE_RECHECK_MS,
   advancePointerTrail,
@@ -111,6 +112,7 @@ export function useHoverExpand({ expandOnHover, collapseOnLeave, openedByHover =
     modeRef.current = mode;
     if (mode === "collapsed") {
       enteredRef.current = false;
+      forgetHoverOpen();
       if (isHoveringRef.current) armedRef.current = false;
     } else if (isHoveringRef.current || openedByHover) {
       enteredRef.current = true;
@@ -172,6 +174,7 @@ export function useHoverExpand({ expandOnHover, collapseOnLeave, openedByHover =
       }
       armedRef.current = false;
       enteredRef.current = true;
+      noteHoverOpen();
       onExpand();
     };
 

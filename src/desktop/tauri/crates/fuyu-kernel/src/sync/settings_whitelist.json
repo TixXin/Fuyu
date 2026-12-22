@@ -6,8 +6,7 @@
     "agentSoundOutput": ["fuyu-agent-sounds/volume", "fuyu-agent-sounds/pack"],
     "agentPushDelivery": ["fuyu-agent-push/enabled", "fuyu-agent-push/channel"],
     "qqMail": ["fuyu-qq-mail-settings"],
-    "collapsedItems": ["fuyu-collapsed-items", "fuyu-island-pages", "fuyu-side-docks", "fuyu-page-icons", "fuyu-custom-panels", "fuyu-collapsed-text"],
-    "updateChannel": ["fuyu-update-channel"]
+    "collapsedItems": ["fuyu-collapsed-items", "fuyu-island-pages", "fuyu-side-docks", "fuyu-page-icons", "fuyu-custom-panels", "fuyu-collapsed-text"]
   },
   "keys": {
     "fuyu-settings": {
@@ -398,7 +397,6 @@
       }
     },
     "fuyu-save-directory": "local",
-    "fuyu-update-channel": "optional",
     "fuyu-update-preferences": "local",
     "fuyu-agent-sounds": {
       "fields": {

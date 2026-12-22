@@ -228,47 +228,86 @@ fn mac_scripts_never_block_and_skip_claude_code_under_cursor() {
     fs::remove_dir_all(&dir).unwrap();
 }
 
-#[cfg(not(windows))]
 mod approval_script_finds_a_live_island {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
     use std::path::Path;
     use std::process::{Command, Stdio};
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::Arc;
     use std::time::{Duration, Instant};
     use std::{fs, thread};
 
+    use crate::agent_approval::hook_auth::{body_hash, reply_signature, request_signature};
+
     const DECISION: &str = r#"{"hookSpecificOutput":{"decision":{"behavior":"allow"}}}"#;
 
-    fn island(token: &'static str) -> (u16, Arc<AtomicUsize>) {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Reply {
+        Signed,
+        Unsigned,
+        SignedWith(&'static str),
+        HangUp,
+    }
+
+    struct Seen {
+        hits: AtomicUsize,
+        token_sent: AtomicBool,
+    }
+
+    fn island(token: &'static str) -> (u16, Arc<Seen>) {
+        island_answering(token, Reply::Signed)
+    }
+
+    fn island_answering(token: &'static str, reply: Reply) -> (u16, Arc<Seen>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        let hits = Arc::new(AtomicUsize::new(0));
-        let counted = Arc::clone(&hits);
+        let seen = Arc::new(Seen { hits: AtomicUsize::new(0), token_sent: AtomicBool::new(false) });
+        let counted = Arc::clone(&seen);
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                counted.fetch_add(1, Ordering::SeqCst);
                 let mut reader = BufReader::new(&stream);
-                let (mut length, mut authorized, mut line) = (0usize, false, String::new());
+                let (mut line, mut path, mut headers) = (String::new(), String::new(), Vec::new());
+                let header = |name: &str, all: &[(String, String)]| all.iter().find(|(key, _)| key == name).map(|(_, value)| value.clone()).unwrap_or_default();
                 loop {
                     line.clear();
                     if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim_end().is_empty() {
                         break;
                     }
-                    let header = line.trim_end();
-                    if let Some(value) = header.to_ascii_lowercase().strip_prefix("content-length:") {
-                        length = value.trim().parse().unwrap_or(0);
+                    let text = line.trim_end();
+                    if text.contains(token) {
+                        counted.token_sent.store(true, Ordering::SeqCst);
                     }
-                    authorized |= header == format!("Authorization: Bearer {token}");
+                    if path.is_empty() {
+                        counted.hits.fetch_add(1, Ordering::SeqCst);
+                        path = text.split(' ').nth(1).unwrap_or_default().to_string();
+                    } else if let Some((name, value)) = text.split_once(':') {
+                        headers.push((name.trim().to_ascii_lowercase(), value.trim().to_string()));
+                    }
                 }
+                let length = header("content-length", &headers).parse().unwrap_or(0);
                 let mut body = vec![0; length];
                 let _ = reader.read_exact(&mut body);
-                let (status, text) = if authorized { ("200 OK", DECISION) } else { ("401 Unauthorized", r#"{"error":"Missing or invalid token."}"#) };
-                let _ = write!(&stream, "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}", text.len());
+                if reply == Reply::HangUp {
+                    continue;
+                }
+                let (nonce, time) = (header("x-fuyu-nonce", &headers), header("x-fuyu-time", &headers));
+                let authorized = reply != Reply::Signed || header("x-fuyu-signature", &headers) == request_signature(token, &nonce, &time, &path, &body);
+                let (status, text) = if authorized { ("200 OK", DECISION) } else { ("401 Unauthorized", r#"{"error":"Missing or wrong signature."}"#) };
+                let key = match reply {
+                    Reply::Signed => Some(token),
+                    Reply::Unsigned => None,
+                    Reply::SignedWith(other) => Some(other),
+                    Reply::HangUp => None,
+                };
+                let signature = key
+                    .filter(|_| authorized)
+                    .map(|key| format!("X-Fuyu-Signature: {}\r\n", reply_signature(key, &nonce, &body_hash(&body), &body_hash(text.as_bytes()))))
+                    .unwrap_or_default();
+                let _ = write!(&stream, "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{signature}Connection: close\r\n\r\n{text}", text.len());
             }
         });
-        (port, hits)
+        (port, seen)
     }
 
     fn dead_port() -> u16 {
@@ -285,9 +324,17 @@ mod approval_script_finds_a_live_island {
 
     fn ask(dir: &Path) -> (String, Duration) {
         let started = Instant::now();
-        let mut child = Command::new("/bin/sh")
-            .arg(dir.join(super::super::super::AGENT_APPROVAL_SCRIPT_FILE_NAME))
+        let script = dir.join(super::super::super::AGENT_APPROVAL_SCRIPT_FILE_NAME);
+        #[cfg(windows)]
+        let mut command = Command::new("powershell.exe");
+        #[cfg(windows)]
+        command.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]);
+        #[cfg(not(windows))]
+        let mut command = Command::new("/bin/sh");
+        let mut child = command
+            .arg(script)
             .args(["codex", "permission"])
+            .env_remove("FUYU_AGENT_STATUS")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -327,7 +374,7 @@ mod approval_script_finds_a_live_island {
         point(&dir, "agent-approval.json", release, release_token);
         point(&dir, "agent-approval.lane-1.json", lane, lane_token);
         assert_eq!(ask(&dir).0, DECISION);
-        assert_eq!(lane_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(lane_hits.hits.load(Ordering::SeqCst), 0);
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -338,12 +385,13 @@ mod approval_script_finds_a_live_island {
         let (other, other_hits) = island(lane_token);
         point(&dir, "agent-approval.json", other, &token('a'));
         assert_eq!(ask(&dir).0, "", "a 401 body is not a decision");
-        assert_eq!(other_hits.load(Ordering::SeqCst), 1);
+        assert_eq!(other_hits.hits.load(Ordering::SeqCst), 1);
         point(&dir, "agent-approval.lane-2.json", other, lane_token);
         assert_eq!(ask(&dir).0, DECISION, "after a 401 the next island is tried");
         fs::remove_dir_all(&dir).unwrap();
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn with_no_island_running_the_agent_gets_its_own_prompt_at_once() {
         let dir = scripts("none");
@@ -352,6 +400,50 @@ mod approval_script_finds_a_live_island {
         let (output, took) = ask(&dir);
         assert_eq!(output, "");
         assert!(took < Duration::from_secs(3), "{took:?}");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_token_never_leaves_the_hook() {
+        let dir = scripts("secret");
+        let release_token: &'static str = Box::leak(token('c').into_boxed_str());
+        let (release, seen) = island_answering(release_token, Reply::Signed);
+        point(&dir, "agent-approval.json", release, release_token);
+        assert_eq!(ask(&dir).0, DECISION);
+        assert_eq!(seen.hits.load(Ordering::SeqCst), 1);
+        assert!(!seen.token_sent.load(Ordering::SeqCst), "the token went out with the request");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_answer_without_the_islands_signature_is_never_passed_on() {
+        let dir = scripts("unsigned");
+        let release_token: &'static str = Box::leak(token('d').into_boxed_str());
+        let lane_token: &'static str = Box::leak(token('e').into_boxed_str());
+        let (unsigned, unsigned_seen) = island_answering(release_token, Reply::Unsigned);
+        point(&dir, "agent-approval.json", unsigned, release_token);
+        assert_eq!(ask(&dir).0, "", "a reply with no signature is not a decision");
+        assert_eq!(unsigned_seen.hits.load(Ordering::SeqCst), 1);
+        let (forged, _) = island_answering(release_token, Reply::SignedWith(lane_token));
+        point(&dir, "agent-approval.json", forged, release_token);
+        assert_eq!(ask(&dir).0, "", "a reply signed with another key is not a decision");
+        let (lane, _) = island(lane_token);
+        point(&dir, "agent-approval.lane-1.json", lane, lane_token);
+        assert_eq!(ask(&dir).0, DECISION, "after an unsigned reply the next island is tried");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_island_that_hangs_up_does_not_keep_the_hook_from_the_next_one() {
+        let dir = scripts("hangup");
+        let release_token: &'static str = Box::leak(token('a').into_boxed_str());
+        let lane_token: &'static str = Box::leak(token('b').into_boxed_str());
+        let (hangs_up, seen) = island_answering(release_token, Reply::HangUp);
+        let (lane, _) = island(lane_token);
+        point(&dir, "agent-approval.json", hangs_up, release_token);
+        point(&dir, "agent-approval.lane-1.json", lane, lane_token);
+        assert_eq!(ask(&dir).0, DECISION);
+        assert_eq!(seen.hits.load(Ordering::SeqCst), 1);
         fs::remove_dir_all(&dir).unwrap();
     }
 }

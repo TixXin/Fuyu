@@ -60,7 +60,7 @@ function makeTempRepo(t, initialDataset) {
   writeFileSync(path.join(root, "README.md"), "# Fuyu\n");
   gitIn(root, "add", "-A");
   gitIn(root, "commit", "-qm", "chore: initial");
-  return { root, notesPath, dataDir, avatarsDir };
+  return { root, notesPath, dataDir, avatarsDir, stateDir: path.join(base, "dispatch") };
 }
 
 function baseDataset() {
@@ -230,6 +230,8 @@ test("runContributorsUpdate --commit commits only data/ changes with added names
   const failLogs = [];
   const ghFailed = await runContributorsUpdate({ commit: true }, {
     root: repo.root,
+    stateDir: repo.stateDir,
+    raiseAlert: () => {},
     notesPath: repo.notesPath,
     dataDir: repo.dataDir,
     today: () => "2026-12-21",
@@ -244,6 +246,8 @@ test("runContributorsUpdate --commit commits only data/ changes with added names
 
   const commitRes = await runContributorsUpdate({ commit: true }, {
     root: repo.root,
+    stateDir: repo.stateDir,
+    raiseAlert: () => {},
     notesPath: repo.notesPath,
     dataDir: repo.dataDir,
     today: () => "2026-12-21",
@@ -282,6 +286,8 @@ test("runContributorsUpdate --commit commits only data/ changes with added names
   const headBeforeNoop = gitIn(repo.root, "rev-parse", "HEAD");
   const noopRes = await runContributorsUpdate({ commit: true }, {
     root: repo.root,
+    stateDir: repo.stateDir,
+    raiseAlert: () => {},
     notesPath: repo.notesPath,
     dataDir: repo.dataDir,
     today: () => "2026-12-22",
@@ -306,6 +312,8 @@ test("runContributorsUpdate --commit commits only data/ changes with added names
   const dirtyErrors = [];
   const dirtyRes = await runContributorsUpdate({ commit: true }, {
     root: repo.root,
+    stateDir: repo.stateDir,
+    raiseAlert: () => {},
     notesPath: repo.notesPath,
     dataDir: repo.dataDir,
     log: () => {},

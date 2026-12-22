@@ -326,10 +326,6 @@ export const zhCN: SyncText = {
         title: "收起的岛项目、展开页面的顺序和自定义面板",
         description: "默认关闭：收起的岛和展开页面可能包含仅在某一台电脑安装的第三方插件或平台专属项。",
       },
-      updateChannel: {
-        title: "更新通道（稳定版 / 测试版）",
-        description: "默认关闭：便于在一台电脑尝鲜测试版，另一台主力机保持稳定版。",
-      },
     },
   },
   devices: {
@@ -581,10 +577,6 @@ export const en: SyncText = {
       collapsedItems: {
         title: "Collapsed bar items, page order and custom panels",
         description: "Off by default: the bar and the pages can include plugins or items only available on one computer.",
-      },
-      updateChannel: {
-        title: "Update channel (Stable / Beta)",
-        description: "Off by default: lets you test Beta builds on one computer while keeping another on Stable.",
       },
     },
   },

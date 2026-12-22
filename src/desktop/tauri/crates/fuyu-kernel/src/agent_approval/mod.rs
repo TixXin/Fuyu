@@ -9,6 +9,9 @@ pub mod grants;
 #[cfg(test)]
 mod grants_tests;
 pub mod host;
+pub(crate) mod hook_auth;
+#[cfg(test)]
+mod hook_auth_tests;
 mod http;
 pub mod lane_file;
 pub mod opencode;
@@ -155,6 +158,12 @@ pub fn init_service(env: ServiceEnv) -> Result<(), String> {
         }
     });
     let shared = server::new_shared_for(env.audience, WAIT_LIMIT, notify);
+    let exposed_path = path.clone();
+    shared.on_plaintext(Box::new(move || {
+        if let Err(error) = config::note_plaintext_use(&exposed_path) {
+            eprintln!("{error}");
+        }
+    }));
     if changed {
         config::save_config(&path, &saved)?;
     }
@@ -198,7 +207,11 @@ fn stays_quiet(service: &Service) -> bool {
 fn listen_on(service: &Service, listener: server::Listener) -> server::Listener {
     if listener.port() != service.port.load(Ordering::SeqCst) {
         service.port.store(listener.port(), Ordering::SeqCst);
-        let moved = config::ApprovalConfig { port: listener.port(), token: service.token.clone() };
+        let moved = config::ApprovalConfig {
+            port: listener.port(),
+            token: service.token.clone(),
+            signed_only: !service.shared.plaintext_seen(),
+        };
         if let Err(error) = config::save_config(&service.path, &moved) {
             eprintln!("{error}");
         }

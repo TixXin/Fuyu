@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { replyHeaders, signedRequest } from "./islandSignature.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const TEMPLATE_PATH = join(ROOT, "src/desktop/tauri/crates/fuyu-kernel/src/agent_status/hooks/fuyu-dsh-plugin.js");
@@ -90,10 +91,11 @@ async function loadGeneratedPlugin(fuyuDir) {
 test("fuyu-dsh-plugin handles allow, deny, hand-back, cancellation, and status files", async () => {
   const fuyuDir = await mkdtemp(join(tmpdir(), "fuyu-dsh-plugin-test-"));
   const requests = [];
-  let responder = (_req, res) => {
-    res.writeHead(200, { "Content-Type": "application/json" });
-    res.end("{}");
+  const respond = (text) => (req, res, raw) => {
+    res.writeHead(200, replyHeaders("secret-token", req, raw, text));
+    res.end(text);
   };
+  let responder = respond("{}");
 
   const server = createServer((req, res) => {
     let body = "";
@@ -102,10 +104,10 @@ test("fuyu-dsh-plugin handles allow, deny, hand-back, cancellation, and status f
     req.on("end", () => {
       requests.push({
         url: req.url,
-        auth: req.headers.authorization,
+        signed: signedRequest("secret-token", req, body),
         body: JSON.parse(body),
       });
-      responder(req, res);
+      responder(req, res, body);
     });
   });
 
@@ -133,10 +135,7 @@ test("fuyu-dsh-plugin handles allow, deny, hand-back, cancellation, and status f
       data: { callId: "call-1", name: "shell", arguments: JSON.stringify({ command: "pnpm test" }) },
     });
 
-    responder = (_req, res) => {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ outcome: "allowed-once" }));
-    };
+    responder = respond(JSON.stringify({ outcome: "allowed-once" }));
     let delegated = 0;
     const allowResult = await harness.approvalHandler(
       {
@@ -154,7 +153,7 @@ test("fuyu-dsh-plugin handles allow, deny, hand-back, cancellation, and status f
     assert.equal(delegated, 0);
     assert.equal(requests.length, 1);
     assert.equal(requests[0].url, "/dsh/permission");
-    assert.equal(requests[0].auth, "Bearer secret-token");
+    assert.ok(requests[0].signed, "the request is signed with the token and does not carry it");
     assert.deepEqual(requests[0].body, {
       session_id: "session-123",
       cwd: "/work/demo",
@@ -162,20 +161,14 @@ test("fuyu-dsh-plugin handles allow, deny, hand-back, cancellation, and status f
       tool_input: { command: "pnpm test", description: "Needs network access" },
     });
 
-    responder = (_req, res) => {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ outcome: "rejected", reason: "Denied in Fuyu" }));
-    };
+    responder = respond(JSON.stringify({ outcome: "rejected", reason: "Denied in Fuyu" }));
     const denyResult = await harness.approvalHandler(
       { agent: { session }, toolName: "write_file", reason: "Modify config" },
       async () => "unavailable",
     );
     assert.equal(denyResult, "rejected");
 
-    responder = (_req, res) => {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end("{}");
-    };
+    responder = respond("{}");
     const handBackResult = await harness.approvalHandler(
       { agent: { session }, toolName: "shell", reason: "ls -la" },
       async () => {
@@ -288,13 +281,15 @@ test("external JS plugins stay silent and never recreate a deleted FUYU_DIR", as
 test("fuyu-dsh-plugin skips a refusing or dead release endpoint and asks the development build's lane file", async () => {
   const fuyuDir = await mkdtemp(join(tmpdir(), "fuyu-dsh-plugin-lane-"));
   const hits = { release: 0, lane: 0 };
-  const listen = (name, status, body) =>
+  const listen = (name, status, body, token = name) =>
     new Promise((resolve) => {
       const server = createServer((req, res) => {
         hits[name] += 1;
-        req.resume();
+        let raw = "";
+        req.setEncoding("utf8");
+        req.on("data", (chunk) => (raw += chunk));
         req.on("end", () => {
-          res.writeHead(status, { "Content-Type": "application/json" });
+          res.writeHead(status, token ? replyHeaders(token, req, raw, body) : { "Content-Type": "application/json" });
           res.end(body);
         });
       });
@@ -325,6 +320,48 @@ test("fuyu-dsh-plugin skips a refusing or dead release endpoint and asks the dev
     await harness.dispose();
     await closeServer(release);
     await closeServer(lane);
+    await rm(fuyuDir, { recursive: true, force: true });
+  }
+});
+
+test("fuyu-dsh-plugin does not believe an answer that lacks the island's signature", async () => {
+  const fuyuDir = await mkdtemp(join(tmpdir(), "fuyu-dsh-plugin-forged-"));
+  const hits = { forged: 0, island: 0 };
+  const listen = (name, token, body) =>
+    new Promise((resolve) => {
+      const server = createServer((req, res) => {
+        hits[name] += 1;
+        let raw = "";
+        req.setEncoding("utf8");
+        req.on("data", (chunk) => (raw += chunk));
+        req.on("end", () => {
+          res.writeHead(200, token ? replyHeaders(token, req, raw, body) : { "Content-Type": "application/json" });
+          res.end(body);
+        });
+      });
+      server.listen(0, "127.0.0.1", () => resolve(server));
+    });
+  const forged = await listen("forged", null, JSON.stringify({ outcome: "allowed-once" }));
+  const island = await listen("island", "lane", JSON.stringify({ outcome: "rejected", reason: "No" }));
+  await writeFile(join(fuyuDir, "agent-approval.json"), JSON.stringify({ port: forged.address().port, token: "release" }), "utf8");
+  const harness = createMockCordisContext();
+
+  try {
+    const plugin = await loadGeneratedPlugin(fuyuDir);
+    plugin.apply(harness.ctx);
+    const session = { id: "session-forged", header: { id: "session-forged", cwd: "/work" } };
+    const ask = () => harness.approvalHandler({ agent: { session }, toolName: "shell", reason: "ls" }, async () => "handed-back");
+
+    assert.equal(await ask(), "handed-back", "an unsigned allow is not an answer");
+    assert.equal(hits.forged, 1);
+
+    await writeFile(join(fuyuDir, "agent-approval.lane-1.json"), JSON.stringify({ port: island.address().port, token: "lane", pid: 1 }), "utf8");
+    assert.equal(await ask(), "rejected", "after an unsigned reply the next island decides");
+    assert.deepEqual(hits, { forged: 2, island: 1 });
+  } finally {
+    await harness.dispose();
+    await closeServer(forged);
+    await closeServer(island);
     await rm(fuyuDir, { recursive: true, force: true });
   }
 });

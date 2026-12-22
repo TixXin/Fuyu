@@ -198,6 +198,7 @@ export function OnboardingOfflineFuyuCard({
                 {batchSummary.installable.map((item) => (
                   <li key={`${item.index}:${item.fileName}`} className="onboarding-offline__batch-item">
                     <span>{item.label}</span>
+                    {item.signerChanged && <span className="onboarding-offline__error" data-fuyu-signer-changed>{text.importFuyuSignerChanged}</span>}
                   </li>
                 ))}
               </ul>

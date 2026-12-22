@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { downloadCiBuild } from "../../../scripts/release/ci-build.mjs";
 import { clockText, createClock, sizeText } from "../../../scripts/release/timing.mjs";
+import { REVISION, withCiRun } from "./fakeCiRun.mjs";
+
+const VERSION = "0.4.0-beta.2";
 
 function fakeTime(...times) {
   return () => times.shift();
@@ -43,24 +46,23 @@ test("waiting for the CI run and downloading it are separate stages, and a faile
     const said = [];
     const clock = createClock({ now: fakeTime(0, 300_000, 300_000, 340_000), log: (line) => said.push(line) });
     const calls = [];
-    const run = (command, args) => {
+    const watched = (command, args) => {
       calls.push(args.slice(0, 2).join(" "));
-      if (args[1] === "download") {
-        mkdirSync(join(dir, "bundle", "nsis"), { recursive: true });
-        writeFileSync(join(dir, "bundle", "nsis", "setup.exe"), Buffer.alloc(20_000_000));
-      }
       return { status: 0, stdout: "", stderr: "" };
     };
-    const problem = downloadCiBuild(run, { workflow: "release-windows.yml", label: "Windows", repo: "o/r", artifact: "a", runId: 7, dir, clock, wait: () => {}, now: fakeTime(0, 100_000, 140_000), onBuilt: (found) => calls.push(`built ${found.databaseId}`) });
+    const ci = withCiRun(watched, { id: 7, workflow: "release-windows.yml", version: VERSION, artifact: "a", files: { "bundle/nsis/setup.exe": "x".repeat(20_000_000) }, calls });
+    const problem = downloadCiBuild(ci.run, { workflow: "release-windows.yml", label: "Windows", repo: "o/r", artifact: "a", runId: 7, revision: REVISION, version: VERSION, dir, clock, wait: () => {}, now: fakeTime(0, 100_000, 140_000), onBuilt: (found) => calls.push(`built ${found.databaseId}`), fetchZip: ci.fetchZip });
     assert.equal(problem, null);
-    assert.deepEqual(calls, ["run watch", "built 7", "run download"]);
+    assert.deepEqual(calls, ["run watch", "run view", "built 7", "fetch o/r#99"]);
     assert.deepEqual(clock.stages().map(({ stage, ms }) => [stage, ms]), [["Windows build", 300_000], ["Windows download", 40_000]]);
     assert.match(said.join("\n"), /The Windows build finished/);
 
-    const failing = (command, args) => ({ status: args[1] === "download" ? 1 : 0, stdout: "", stderr: "HTTP 500" });
+    const failing = withCiRun(watched, { id: 8, workflow: "release-macos.yml", version: VERSION, artifact: "a" });
     const waits = [];
-    const failed = downloadCiBuild(failing, { workflow: "w", label: "macOS", repo: "o/r", artifact: "a", runId: 8, dir, clock: createClock({ log: () => {} }), wait: (ms) => waits.push(ms) });
-    assert.match(failed, /could not download the macOS build: HTTP 500/);
+    const failed = downloadCiBuild(failing.run, { workflow: "release-macos.yml", label: "macOS", repo: "o/r", artifact: "a", runId: 8, revision: REVISION, version: VERSION, dir, clock: createClock({ log: () => {} }), wait: (ms) => waits.push(ms), fetchZip: () => {
+      throw new Error("HTTP 500");
+    } });
+    assert.match(failed, /could not download the macOS build: could not download the artifact a: HTTP 500/);
     assert.deepEqual(waits, [10_000, 10_000]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -73,13 +75,10 @@ test("the download stage reports the size and speed of the new files only", () =
     writeFileSync(join(dir, "old.bin"), Buffer.alloc(5_000_000));
     const said = [];
     const clock = createClock({ now: fakeTime(0, 1_000, 1_000, 41_000), log: (line) => said.push(line) });
-    const run = (command, args) => {
-      if (args[1] === "download") writeFileSync(join(dir, "setup.exe"), Buffer.alloc(20_000_000));
-      return { status: 0, stdout: "", stderr: "" };
-    };
-    downloadCiBuild(run, { workflow: "w", label: "Windows", repo: "o/r", artifact: "a", runId: 7, dir, clock, now: fakeTime(0, 1_000, 41_000) });
+    const ci = withCiRun(() => ({ status: 0, stdout: "", stderr: "" }), { id: 7, workflow: "release-windows.yml", version: VERSION, artifact: "a", files: { "setup.exe": "x".repeat(20_000_000) } });
+    downloadCiBuild(ci.run, { workflow: "release-windows.yml", label: "Windows", repo: "o/r", artifact: "a", runId: 7, revision: REVISION, version: VERSION, dir, clock, now: fakeTime(0, 1_000, 41_000), fetchZip: ci.fetchZip });
     assert.deepEqual(clock.stages().map(({ stage, ms }) => [stage, ms]), [["Windows build", 1_000], ["Windows download", 40_000]]);
-    assert.match(said[1], /^✓ \[\+0:41\] Downloaded the Windows build: 20\.0 MB in 0:40 \(0\.5 MB\/s\)\.$/);
+    assert.match(said[1], /^✓ \[\+0:41\] Downloaded the Windows build, its SHA-256 matches what GitHub recorded: 20\.0 MB in 0:40 \(0\.5 MB\/s\)\.$/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

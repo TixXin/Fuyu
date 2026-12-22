@@ -1,8 +1,8 @@
 export const SMOKE_WORKFLOW = "release-smoke.yml";
 
-export function dispatchedRun(runs, since) {
+export function dispatchedRun(runs, since, title = null) {
   return runs
-    .filter((run) => run.event === "workflow_dispatch" && Date.parse(run.createdAt) >= since - 5000)
+    .filter((run) => run.event === "workflow_dispatch" && Date.parse(run.createdAt) >= since - 5000 && (title === null || run.displayTitle === title))
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0] ?? null;
 }
 

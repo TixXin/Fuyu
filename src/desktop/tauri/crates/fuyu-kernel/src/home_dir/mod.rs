@@ -4,6 +4,7 @@ pub mod diagnostics;
 pub mod frontend_log;
 pub mod migration;
 pub mod panic_log;
+pub mod privacy;
 pub mod zorder_log;
 
 pub const WEBVIEW_CRASH_LOG: &str = "webview-crashes.log";

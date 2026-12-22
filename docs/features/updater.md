@@ -14,10 +14,10 @@
 
 ## 更新通道
 
-「关于 → 概览」的「更新通道」可选**稳定版**或**测试版（beta）**，保存在 `fuyu-update-channel`。没选过时，beta 版本的程序默认测试版（是用户特意装的），其他版本默认稳定版，所以**不主动选测试版的用户永远收不到 beta**：
+「关于 → 概览」的「更新通道」可选**稳定版**或**测试版（beta）**，保存在 `fuyu-update-channel`，只存本机：不随跨设备同步和设置备份走（D254 起；之前是同步里默认关闭的可选组 `updateChannel`，旧配置里留着它时读入时丢掉）。没选过时，beta 版本的程序默认测试版（是用户特意装的），其他版本默认稳定版，所以**不主动选测试版的用户永远收不到 beta**：
 
-- **稳定版**读 `plugins.updater.endpoints`：官网 `https://fuyu.tix.xin/api/update/stable/latest.json`（D63，2026-11-20 起）和 GitHub 的 `releases/latest/download/latest.json` 及它的两个加速前缀，两边同时查、取版本高的（见下面「检查与安装流程」）。GitHub 的 latest 永远不会是 Pre-release，而 beta 版都发成 Pre-release。0.3.0 及更早的客户端没有通道设置，也只读这里；0.3.12-beta.1 及更早的客户端只读 GitHub 的三个端点。
-- **测试版**读官网的 `https://fuyu.tix.xin/api/update/beta/latest.json`（正式版和测试版里版本号最新的那个）和同一组 GitHub 镜像下的 `releases/download/beta-channel/latest.json`（都由 `src/desktop/tauri/crates/fuyu-kernel/src/system/update/channel.rs` 从稳定端点换算：官网把结尾的 `/api/update/stable/latest.json` 换成 `/api/update/beta/latest.json`），全部取不到时再退回稳定版端点，所以 beta 清单缺失或下载失败时，测试版用户仍能收到正式版。`beta-channel` 是一个固定的 Pre-release，只放这份清单，**不要删除**。
+- **稳定版**读 `plugins.updater.endpoints`：官网 `https://fuyu.tix.xin/api/update/stable/latest.json`（D63，2026-11-20 起）和 GitHub 直连的 `releases/latest/download/latest.json`，两边同时查、取版本高的；配置里那两个加速前缀的清单端点从 D254 起不再读（见下面「清单只认官方来源」）（见下面「检查与安装流程」）。GitHub 的 latest 永远不会是 Pre-release，而 beta 版都发成 Pre-release。0.3.0 及更早的客户端没有通道设置，也只读这里；0.3.12-beta.1 及更早的客户端只读 GitHub 的三个端点。
+- **测试版**读官网的 `https://fuyu.tix.xin/api/update/beta/latest.json`（正式版和测试版里版本号最新的那个）和 GitHub 直连的 `releases/download/beta-channel/latest.json`（都由 `src/desktop/tauri/crates/fuyu-kernel/src/system/update/channel.rs` 从稳定端点换算：官网把结尾的 `/api/update/stable/latest.json` 换成 `/api/update/beta/latest.json`），全部取不到时再退回稳定版端点，所以 beta 清单缺失或下载失败时，测试版用户仍能收到正式版。`beta-channel` 是一个固定的 Pre-release，只放这份清单，**不要删除**。
 - 每次 `pnpm release`（正式版和 beta 版都算）发布后会刷新 `beta-channel` 上的清单，除非它已经指向更新的版本。所以测试版用户也会收到正式版；从测试版切回稳定版不会降级，要等稳定版追上当前版本才收到更新。
 - 官网的两份清单由官网数据库生成，`pnpm release` 在刷新 `beta-channel` 之后调官网仓库（默认 `../fuyu-desktop`，`FUYU_SITE_DIR` 可改）的 `pnpm releases:import <tag>`，从 GitHub 下载这一版、核对 SHA-256 后导入，再读回两个通道（`scripts/release/site-import.mjs`）。导入在公开后马上开始，和换本机程序、刷新 `beta-channel`、读回通道、issue 留言、分享图同时跑，最后才等它（D121.8）。失败时重试 3 次，仍不行就在最后报错、退出码 1，并给出手动导入的命令；`--no-site` 跳过。0.3.12-beta.3 及更早的客户端先读官网、读到就不再看 GitHub，漏导入时它们收不到这一版（0.3.12-beta.2、beta.3 就是这样漏的）；之后的客户端两边都查，官网落后时仍从 GitHub 拿到新版，但官网用户多、下载快，照样要导入。
 
@@ -35,9 +35,9 @@
 
 ## 检查与安装流程
 
-1. 设置页调用 `updater_check`（按通道选端点，`src/desktop/tauri/src/system/update_channel.rs`），端点分成官网和 GitHub 两组同时查：每组内按顺序尝试（GitHub 组是直连、`ghfast.top`、`gh-proxy.com`），第一个能取到清单的代表这一组；两组都有结果时取版本高的，版本相同取官网的；一组连不上不算失败，两组都连不上才报错（`source_groups`、`pick_newest`）。
-2. 清单里的 `version` 高于当前版本时，界面显示「发现新版本 vX.Y.Z」。
-3. 点「下载并安装」后，安装包下载到本地临时目录，边下边用清单里的 `signature` 校验。
+1. 设置页调用 `updater_check`（按通道选端点，`src/desktop/tauri/src/system/update_channel.rs`），端点分成官网和 GitHub 两组同时查：每组内按顺序尝试，第一个能取到清单的代表这一组（D254 起 GitHub 组只有直连）；两组都有结果时取版本高的，版本相同取官网的；一组连不上不算失败，两组都连不上才报错（`source_groups`、`pick_newest`）。
+2. 清单里的 `version` 高于当前版本、并且通道收得下（稳定版通道不收带预发布段的版本号，如 `0.4.0-beta.1`）时，界面显示「发现新版本 vX.Y.Z」（`crates/fuyu-kernel/src/system/update/policy.rs` 的 `offered_on_channel`，作为 updater 插件的 `version_comparator`）。下载和安装前再核对一次版本比当前新；回到旧版只能走下面带确认的「版本回退」。
+3. 点「下载并安装」后，先看签名的受信注释：升级时必须带 `version:` 且和清单的 `version` 一致（D254 起由代码强制，不看 `requireSignedVersion` 配置；发布时 `tauri signer sign` 要带 `--app-version`），不一致就不下载；再把安装包下载到本地临时目录，边下边用清单里的 `signature` 校验。安装包超过 300 MiB（`Content-Length` 或实际累计，`staged.rs` 的 `MAX_PACKAGE_BYTES`）就中止并删掉临时文件。
 4. Windows 走 NSIS 安装模式 `passive`：显示安装进度条，装完由安装器拉起新版本，旧进程自动退出；macOS 由 updater 直接替换当前 `.app` 包（需对 `.app` 所在目录有写入权限，例如放在「应用程序」文件夹下），装完由 `updater_install` 稍等 1.5 秒后自动重启。从已公证的 Developer ID 版本继续更新时，辅助功能、屏幕录制、自动化等系统权限会跨版本保留。
 
 便携版（`fuyu.exe` 旁边有 `fuyu-portable.txt`，见 [家目录](/docs/features/data-home.md)「便携模式」）照常检查（2026-12-03 起，D139），但不下载、不安装：更新包是安装程序，会装到别处、用回 `~\.fuyu`。发现新版本时按钮换成「下载便携版」，打开那个版本的 Release 页，下面写着退出浮屿、把新压缩包里的文件覆盖到程序文件夹；「自动下载或安装」那一项不显示。`updater_download`、`updater_install` 在便携版里直接拒绝，前端（`updaterController.ts` 的 `portable`）也不会调用。
@@ -69,7 +69,7 @@
 在「设置 → 关于 → 概览」的「更新设置」里，以及「关于 → 更新日志」中展开的近期旧版本说明里，可以把程序回退到旧版本：
 
 - **可回退范围**：目标版本必须严格低于当前版本，且不低于 `0.3.11`（涵盖升级前备份恢复与插件平台第 3 版的兼容底线）。概览页优先识别最近一次升级前的备份并给出「一键回退到 vX.Y.Z」，也可切换选择最近 5 个构建或最近 2 个正式版；更新日志里对这些范围内的旧版本提供「回退到 vX.Y.Z」入口。
-- **下载与验签**：由 `src/desktop/tauri/src/system/update_rollback.rs`（`updater_rollback_prepare`、`updater_rollback_install`）从 `releases/download/v<目标版本>/latest.json` 读取该版本的签名清单，走现有的 GitHub 下载镜像池与系统代理，通过 `tauri-plugin-updater` 的 `version_comparator` 精确匹配目标版本与当前平台包，并用同一内置公钥校验 minisign 签名。与升级共用 `update_runtime.rs` 的状态锁（`operation: "rollback"`）。
+- **下载与验签**：由 `src/desktop/tauri/src/system/update_rollback.rs`（`updater_rollback_prepare`、`updater_rollback_install`）从 `releases/download/v<目标版本>/latest.json` 读取该版本的签名清单，走现有的 GitHub 下载镜像池与系统代理，通过 `tauri-plugin-updater` 的 `version_comparator` 精确匹配目标版本与当前平台包，并用同一内置公钥校验 minisign 签名。旧版本的签名里没有版本号，所以回退不要求签名带版本（带了就必须和目标一致）；回退的清单仍可走镜像，因为目标版本是用户自己选、确认过的，且受上面的范围限制。与升级共用 `update_runtime.rs` 的状态锁（`operation: "rollback"`）。
 - **执行顺序与防反复升级**：先为当前版本打一份保护性数据备份，再下载并验签目标安装包；只有安装包验签通过后，才把当前版本自动写入 `skippedVersion`（避免重启后立刻被自动更新升回去，后续发布更新版本仍照常推送），如果用户勾选了「同时恢复升级前的数据备份」则把 `skippedVersion`（以及从测试版退回正式版时勾选的切回稳定版通道）合并进恢复快照后落盘 `restore-pending.json`，最后安装并重启。
 - **受限形态**：便携版不自动覆盖，改为给出对应版本 Release 页的便携包下载链接；开发版照常展示回退入口以便预览，点击开始回退时提示开发版不支持应用内回退；商店版（MSIX）不显示应用内回退入口。
 
@@ -77,7 +77,8 @@
 
 GitHub 的 `github.com` 在国内经常连不上（`api.github.com` 往往还能通），所以检查更新做了两层兜底：
 
-- **多端点**：`tauri.conf.json` 里先配官网 `fuyu.tix.xin` 的接口（D63），再配 GitHub 直连和两个公共加速前缀，官网和 GitHub 两组同时查、取版本高的，组内按顺序尝试、任一成功即代表这一组。官网清单和 GitHub 上的 `latest.json` 格式相同，安装包地址是 `https://fuyu.tix.xin/files/<哈希>/<文件名>`，签名和 GitHub 上的是同一份。面板失败时会显示「原因：…」方便判断是网络问题还是清单缺失。
+- **多端点**：`tauri.conf.json` 里先配官网 `fuyu.tix.xin` 的接口（D63），再配 GitHub 直连和两个公共加速前缀，官网和 GitHub 两组同时查、取版本高的，组内按顺序尝试、任一成功即代表这一组。
+- **清单只认官方来源**（D254）：清单决定装哪个版本，所以只从官网和 GitHub 直连读；配置里带加速前缀的端点去掉前缀、和直连合并（`policy.rs` 的 `manifest_endpoints`），用户的镜像设置也不用于清单。镜像只用于下载安装包，下回来照样验签。GitHub 直连不通时由官网兜底；两边都不通就报检查失败。官网清单和 GitHub 上的 `latest.json` 格式相同，安装包地址是 `https://fuyu.tix.xin/files/<哈希>/<文件名>`，签名和 GitHub 上的是同一份。面板失败时会显示「原因：…」方便判断是网络问题还是清单缺失。
 - **安装包换源**（D57）：清单里的安装包地址只有一个（默认 GitHub 直连）。下载失败时（连不上、超时、返回错误状态或签名对不上），`system/update_channel.rs` 把地址套上和清单端点相同的两个前缀（`system/download_mirrors.rs` 的 `MIRROR_PREFIXES`，有测试保证和 `tauri.conf.json` 一致）依次重下，顺序是「直连 → ghfast.top → gh-proxy.com」。官网清单里的安装包在 `fuyu.tix.xin` 上，只直连、不套前缀，下载源显示为 `fuyu.tix.xin`；它下载失败就报错，不会再换到 GitHub（清单是哪个端点给的，安装包就从哪里下）。三个源下回来的都是同一个文件，都用内置公钥验同一份 minisign 签名，换源不放松校验。每个源连接超时 10 秒、30 秒没收到数据算卡住（`configure_client` 设到 updater 插件的 HTTP 客户端上），整次下载上限仍是 10 分钟。正在用 / 最后成功的源写进更新状态快照的 `downloadSource`（`"GitHub"`、`"ghfast.top"`、`"gh-proxy.com"`），关于页的更新面板在下载中、待安装、安装中和装完时显示「本次下载源」。
 - **InfLink-rs 和插件市场**：网易云插件 InfLink-rs 的一键安装（`lyrics/inflink.rs`，D53）和第 3 版插件市场的索引、插件包与主题数据共用同一组国内加速镜像（`system/download_mirrors.rs`）：GitHub 地址（`github.com`、`raw.githubusercontent.com` 等）按同样顺序重试，sha256 / 签名校验不变，镜像返回的文件对不上就换下一个源。`api.github.com` 不走前缀（公共前缀不代理它），InfLink-rs 查最新版本失败时直接报「连不上 GitHub（api.github.com）」。
 - **系统代理**：`updater_check` 每次检查时在 Rust 里读代理（`src/desktop/tauri/src/system/updater.rs` 的 `get_updater_proxy`），先看「设置 → 通用 → 网络代理」里的模式；默认「跟随系统」时依次读 `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` 环境变量和系统代理（Windows 走 WinHTTP / `Internet Settings\ProxyServer`，macOS 走 `/usr/sbin/scutil --proxy`，支持手动代理、PAC / WPAD 与例外列表），设到这次检查上，下载和安装沿用。开了 Clash 之类的系统代理时，更新自动走代理。代理地址里可能写着账号密码，所以只在 Rust 里用，不交给窗口（E36.3.13，2026-11-15 起；之前前端启动时取一次再传回 `updater_check`）；地址解析不了时报 `net.proxy`，错误里也不带地址。歌词、日历、cc-connect 和换源下载用同一个代理（`reqwest_proxy()`），报错方式一样。
@@ -237,7 +238,7 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
 先用 `--no-mac` 发了 Windows 之后，把 Mac 包补进**同一个版本**，不另发版本号。还没有现成命令（`pnpm release` 见到同名 Release 就拒绝），照 0.3.18-beta.1 那次的步骤手动做，在持有 updater 私钥的 Mac 上：
 
 1. **编**：`gh workflow run release-macos.yml --repo TixXin/fuyu --ref main -f revision=<这一版的完整提交号> -f version=<版本号>`。提交号必须是 Windows 包用的那一个，不能换新的。公证要跑两次，整个任务可能超过一小时。
-2. **下载、签名、核对**：`gh run download` 取产物（名字由 `scripts/release/mac-build.mjs` 的 `macArtifact(<版本号>)` 给出），用 `release-signing.mjs` 的 `loadSigningEnvironment` 加 `ci-build.mjs` 的 `signUpdate` 给 `Fuyu_<版本>_aarch64.app.tar.gz` 签出 `.sig`（`mac-build.mjs` 的 `finishMacBuild` 传 `runId` 可以把下载和签名一次做完，命令行没有这个子命令，要写几行脚本调）。再跑 `xcrun stapler validate <dmg>` 和 `spctl -a -vv -t open --context context:primary-signature <dmg>`，两个都过才往下。
+2. **下载、签名、核对**：`gh run download` 取产物（名字由 `scripts/release/mac-build.mjs` 的 `macArtifact(<版本号>)` 给出），用 `release-signing.mjs` 的 `loadSigningEnvironment` 加 `ci-build.mjs` 的 `signUpdate` 给 `Fuyu_<版本>_aarch64.app.tar.gz` 签出 `.sig`（`mac-build.mjs` 的 `finishMacBuild` 传 `runId` 和派发时的 `revision`（完整提交号）可以把核对、下载和签名一次做完，运行要是本机 `gh` 账号派发的，见 [release-ci.md「签名前核对」](../architecture/release-ci.md)；命令行没有这个子命令，要写几行脚本调）。再跑 `xcrun stapler validate <dmg>` 和 `spctl -a -vv -t open --context context:primary-signature <dmg>`，两个都过才往下。
 3. **改清单**：下载这个 Release 现在的 `latest.json` 和 `SHA256SUMS.txt`，先各留一份原样。`latest.json` 的 `platforms` 加 `darwin-aarch64` 和 `darwin-aarch64-app`（内容相同：`.sig` 的文字和 `.app.tar.gz` 的下载地址），`notes` 换成带 Mac 下载链接的说明；`SHA256SUMS.txt` 加 dmg 一行。别的条目不动。
 4. **上传**：先传 dmg、`.app.tar.gz`、`.sig`，再用 `--clobber` 覆盖 `latest.json` 和 `SHA256SUMS.txt`，`gh release edit <tag> --notes-file <说明>` 换说明。顺序不能反：清单先指过去而文件还没到，用户会下载失败。已经发出去的 Windows 文件一个都不换。
 5. **通道**：测试版把同一份 `latest.json` 传到 `beta-channel`（`gh release upload beta-channel latest.json --clobber`）；正式版的稳定通道读的就是这个 Release，不用另传。

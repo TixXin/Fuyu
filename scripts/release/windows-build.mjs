@@ -88,15 +88,15 @@ export function checkWindowsBuild(releaseDir, version, { clock = releaseClock, s
     return "the Windows build has no MSIX package";
   }
   for (const path of [files.installer, files.msi]) {
-    if (!sign(path) || !existsSync(`${path}.sig`)) return `could not sign ${path} with the updater key`;
+    if (!sign(path, version) || !existsSync(`${path}.sig`)) return `could not sign ${path} with the updater key`;
   }
   clock.done("Windows signing", "The Windows installers are signed for the updater.");
   return null;
 }
 
-export function finishWindowsBuild(run, { repo, version, since, runId, releaseDir, clock = releaseClock, onBuilt = null }) {
+export function finishWindowsBuild(run, { repo, version, revision, since, runId, releaseDir, clock = releaseClock, onBuilt = null }) {
   clearWindowsBuild(releaseDir);
-  const problem = downloadCiBuild(run, { workflow: WINDOWS_WORKFLOW, label: "Windows", repo, artifact: windowsArtifact(version), since, runId, dir: releaseDir, clock, onBuilt });
+  const problem = downloadCiBuild(run, { workflow: WINDOWS_WORKFLOW, label: "Windows", repo, artifact: windowsArtifact(version), since, runId, revision, version, dir: releaseDir, clock, onBuilt });
   if (problem) return problem;
   return checkWindowsBuild(releaseDir, version, { clock });
 }

@@ -25,7 +25,6 @@ export const OPTIONAL_GROUP_ITEMS: readonly OptionalSyncGroup[] = [
   "agentPushDelivery",
   "qqMail",
   "collapsedItems",
-  "updateChannel",
 ];
 
 export const STALE_DEVICE_MS = 180 * 24 * 60 * 60 * 1000;
