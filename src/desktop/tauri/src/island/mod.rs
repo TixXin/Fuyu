@@ -48,7 +48,7 @@ mod plugin_requests;
 pub(crate) mod position_guard;
 pub(crate) mod screen;
 #[cfg(any(windows, target_os = "macos"))]
-mod screen_watch;
+pub(crate) mod screen_watch;
 #[cfg(target_os = "macos")]
 pub(crate) mod space_switch;
 pub(crate) mod stage_fit;

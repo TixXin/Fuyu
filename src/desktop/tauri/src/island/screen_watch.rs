@@ -95,7 +95,7 @@ static RECHECK: Mutex<ScreenRecheck> = Mutex::new(ScreenRecheck::new());
 
 #[cfg(any(windows, test))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct ScreenRecheck {
+pub(crate) struct ScreenRecheck {
     first: Option<Instant>,
     second: Option<Instant>,
     always: bool,
@@ -103,21 +103,21 @@ struct ScreenRecheck {
 
 #[cfg(any(windows, test))]
 impl ScreenRecheck {
-    const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self { first: None, second: None, always: false }
     }
 
-    fn note(&mut self, now: Instant, always: bool) {
+    pub(crate) fn note(&mut self, now: Instant, always: bool) {
         self.first = Some(now + FIRST_LOOK);
         self.second = Some(now + SECOND_LOOK);
         self.always |= always;
     }
 
-    fn remaining(&self, now: Instant) -> Option<Duration> {
+    pub(crate) fn remaining(&self, now: Instant) -> Option<Duration> {
         self.first.or(self.second).map(|due| due.saturating_duration_since(now))
     }
 
-    fn take_due(&mut self, now: Instant) -> Option<bool> {
+    pub(crate) fn take_due(&mut self, now: Instant) -> Option<bool> {
         let always = self.always;
         if self.first.is_some() {
             self.first.take_if(|due| *due <= now)?;
