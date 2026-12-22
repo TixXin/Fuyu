@@ -213,6 +213,14 @@ impl IslandWindowState {
         !self.position_hydrated && self.custom_position.is_none()
     }
 
+    pub(super) fn restored_position(self, saved: Option<IslandPosition>) -> Option<IslandPosition> {
+        if self.should_restore_custom_position() {
+            saved
+        } else {
+            self.custom_position
+        }
+    }
+
     pub(super) fn side(self) -> Option<Edge> {
         self.attached_edge.filter(|edge| matches!(edge, Edge::Left | Edge::Right))
     }

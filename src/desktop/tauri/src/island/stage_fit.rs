@@ -293,13 +293,20 @@ fn select_monitor(window: &WebviewWindow, state: IslandWindowState) -> Result<(M
     Ok((monitor, has_custom_monitor))
 }
 
+pub(super) fn state_on_monitor(state: IslandWindowState, has_custom_monitor: bool) -> IslandWindowState {
+    if has_custom_monitor || state.custom_position.is_none() {
+        return state;
+    }
+    IslandWindowState { custom_position: None, attached_edge: None, ..state }
+}
+
 pub(super) fn place_window_stage(
     window: &WebviewWindow,
     state: IslandWindowState,
     stage_height: f64,
 ) -> Result<StagePlacement, String> {
     let (monitor, has_custom_monitor) = select_monitor(window, state)?;
-    let state = notch::resolve(window, &monitor, state);
+    let state = notch::resolve(window, &monitor, state_on_monitor(state, has_custom_monitor));
     let scale = screen::monitor_scale(&monitor);
     let monitor_position = screen::monitor_origin(&monitor);
     let monitor_size = screen::monitor_size(&monitor);
@@ -319,9 +326,6 @@ pub(super) fn place_window_stage(
     let mut positioned_state = state;
     positioned_state.notch = settled_notch;
     positioned_state.top_tuck_clipped = !top_is_outer;
-    if !has_custom_monitor {
-        positioned_state.custom_position = None;
-    }
     let stage_size = (physical_width, (stage_height * scale).round() as i32);
     let on_taskbar = super::taskbar::stage_position(window, &monitor, positioned_state, stage_size);
     let placement = place_stage(

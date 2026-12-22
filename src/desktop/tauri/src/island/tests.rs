@@ -1075,6 +1075,36 @@ fn custom_position_restores_only_before_initial_hydration_or_reset() {
         ..initial
     };
     assert!(!already_docked.should_restore_custom_position());
+
+    let on_a_sleeping_display = Some(IslandPosition::at(4200, 60));
+    assert_eq!(initial.restored_position(on_a_sleeping_display), on_a_sleeping_display);
+    assert_eq!(after_reset.restored_position(on_a_sleeping_display), None);
+    assert_eq!(already_docked.restored_position(on_a_sleeping_display), already_docked.custom_position);
+}
+
+#[test]
+fn an_island_whose_display_is_gone_fits_the_notch_on_the_home_screen() {
+    use super::{notch::wants_notch, stage_fit::state_on_monitor};
+
+    let dragged = IslandWindowState {
+        fit_notch: true,
+        under_menu_bar: false,
+        margin_y: 0.0,
+        custom_position: Some(IslandPosition::at(2400, 40)),
+        attached_edge: None,
+        ..IslandWindowState::default()
+    };
+    let beside = IslandWindowState {
+        custom_position: Some(IslandPosition { x: 4000, y: 300, edge: Some(Edge::Right), along: Some(0.5), taskbar: false }),
+        attached_edge: Some(Edge::Right),
+        ..dragged
+    };
+    for state in [dragged, beside] {
+        assert!(wants_notch(state_on_monitor(state, false)));
+        let still_there = state_on_monitor(state, true);
+        assert!(!wants_notch(still_there));
+        assert_eq!((still_there.custom_position, still_there.attached_edge), (state.custom_position, state.attached_edge));
+    }
 }
 
 mod stage_fit_tests {
