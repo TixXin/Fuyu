@@ -2,43 +2,66 @@ const FILE_ENDINGS = new Set([
   "txt", "json", "yaml", "yml", "toml", "ini", "cfg", "conf", "log", "csv", "tsv", "xml", "html", "htm", "css", "scss", "js", "mjs", "cjs", "ts", "tsx", "jsx", "vue", "rb", "go", "java", "kt", "swift", "lua", "sql", "cpp", "cs", "php", "bat", "cmd", "exe", "dll",
   "dmg", "pkg", "msi", "gz", "tar", "rar", "png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "bmp", "heic", "tiff", "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "epub", "wav", "ogg", "opus", "flac", "aac", "caf", "aiff", "mkv", "avi", "webm", "ttf", "otf", "woff", "db", "sqlite", "bak", "tmp",
 ]);
-const BUNDLE_ROOTS = new Set(["com", "org", "net"]);
-const PARTS = /^(?:\/\/)?(?:([^\s@/]{1,256})@)?(?:\*\.)?(\[[0-9a-f:.]+(?:%\w+)?\]|[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*)\.?(?::(\d{1,5}))?([/?#]\S*)?$/iu;
-const COPY_TARGET = /^[^\s@/:]{1,256}@([^\s@/:]+):[^\s:]+$/;
-const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
-const IPV6 = /^(?=.*::)(?=.*[0-9a-f])[0-9a-f:.]+(?:%\w+)?$|^(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}(?:%\w+)?$/i;
-const LAST_LABEL = /^(?:\p{L}\p{Ll}{1,23}|\p{Lu}{2,24}|\p{Lo}{1,24}|xn--[a-z0-9-]+)$/u;
-const DATE_FORMAT = /^(?:([dmyhs])\1*(?:\.|$))+$/i;
-const BARE_NAME = /^[\w-]*[a-z][\w-]*$/i;
+const MAX_WORD = 300;
+const MAX_TEXT = 4000;
+const PARTS = /^[\\/]*(?:\*\.)?(\[[0-9a-f:.]+(?:%\w+)?\]|[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*)\.?(?::(\d{1,5})(?!\d))?([:\\/?#]\S*)?$/iu;
+const SCHEME = /^([a-z][a-z0-9+.-]+):([\\/]*)(?!\d+$)(\S+)$/i;
+const NUMBER = /^(?:0x[0-9a-f]+|\d+)$/i;
+const IPV6 = /^(?=[^:]*:)(?=.*[0-9a-f])(?:[0-9a-f.]*:)+:?[0-9a-f:.]*(?:%\w+)?$/i;
+const LAST_LABEL = /^(?:\p{L}{2,24}|\p{Lo}|xn--[a-z0-9-]+|i2p)$/iu;
+const DATE_LETTERS = /^(?:d+|m+|y+|h+|s+)$/i;
+
+function isAddressNumber(text) {
+  const labels = text.split(".");
+  if (!labels.every((label) => NUMBER.test(label))) return false;
+  if (labels.length === 4) return labels.every((label) => Number(label) < 256 || /^0/.test(label));
+  return labels.length === 1 && (/^0x[0-9a-f]{7,8}$/i.test(text) || (/^\d{8,10}$/.test(text) && Number(text) < 2 ** 32));
+}
 
 function isDomain(host, addressed) {
   const labels = host.split(".");
   const last = labels.at(-1);
-  if (labels.length < 2 || !LAST_LABEL.test(last) || FILE_ENDINGS.has(last.toLowerCase()) || DATE_FORMAT.test(host)) return false;
-  return addressed || labels.length < 3 || !BUNDLE_ROOTS.has(labels[0]) || BUNDLE_ROOTS.has(last);
+  if (labels.length < 2 || !LAST_LABEL.test(last) || FILE_ENDINGS.has(last.toLowerCase())) return false;
+  return addressed || !labels.every((label) => DATE_LETTERS.test(label));
+}
+
+function isIpv6(text) {
+  return IPV6.test(text) && (text.includes("::") || text.split(":").length === 8);
+}
+
+function isPlainHost(text) {
+  if (isIpv6(text)) return true;
+  const [, host, port, rest] = PARTS.exec(text) ?? [];
+  if (host === undefined || Number(port ?? 0) > 65535) return false;
+  if (host.startsWith("[") || host.toLowerCase() === "localhost" || isAddressNumber(host)) return true;
+  if (isDomain(host, port !== undefined || rest !== undefined)) return true;
+  return /[a-z]/i.test(host) && !host.includes(".") && (Number(port) === 22 || Number(port) >= 80);
 }
 
 function isHost(text) {
-  if (IPV6.test(text)) return true;
-  const target = COPY_TARGET.exec(text);
-  if (target && isDomain(target[1], true)) return true;
-  const [, user, host, port, rest] = PARTS.exec(text) ?? [];
-  if (host === undefined || Number(port ?? 0) > 65535) return false;
-  if (host.startsWith("[") || host.toLowerCase() === "localhost" || IPV4.test(host)) return true;
-  const addressed = port !== undefined || rest !== undefined;
-  if (user !== undefined && !user.includes(":") && !addressed) return false;
-  return isDomain(host, addressed) || (BARE_NAME.test(host) && (Number(port) === 22 || Number(port) >= 80));
+  if (text.length > MAX_WORD || isPlainHost(text)) return true;
+  const at = text.lastIndexOf("@");
+  if (at > 0) {
+    const rest = text.slice(at + 1);
+    return (/[:/?#]/.test(rest) || text.slice(0, at).includes(":")) && (isPlainHost(rest) || isPlainHost(rest.replace(/:.*$/, "")));
+  }
+  const [, , slashes, rest] = SCHEME.exec(text) ?? [];
+  return rest !== undefined && (slashes !== "" || isPlainHost(rest));
 }
 
 const isPort = (text) => /^\d{2,5}$/.test(text) && Number(text) <= 65535;
 
+function plainWords(text) {
+  return text
+    .replace(/:\$?\{[^{}\s]*\}/g, "")
+    .replace(/\$?\{[^{}\s]*\}/g, "x")
+    .replace(/[\u3002\uff0e\uff61]/g, ".")
+    .replace(/["'<>`]/g, "");
+}
+
 export function readsLikeHost(text) {
-  let found = false;
-  for (const part of text.split(/[,;|\n，；、]/).map((piece) => piece.trim()).filter((piece) => piece !== "")) {
-    const words = part.split(/\s+/);
-    const hosts = words.filter(isHost).length;
-    if (hosts > 0 && words.every((word) => isHost(word) || isPort(word))) found = true;
-    else if (words.length > 1 || !(isPort(part) || BARE_NAME.test(part))) return false;
-  }
-  return found;
+  return text.length > MAX_TEXT || plainWords(text).split(/[,;|()\n\uff0c\uff1b\u3001\uff08\uff09]/).some((part) => {
+    const words = part.split(/\s+/).filter((word) => word !== "");
+    return words.some((word) => word.length > MAX_WORD || (word.includes("/") && isHost(word))) || (words.some(isHost) && words.every((word) => isHost(word) || isPort(word)));
+  });
 }

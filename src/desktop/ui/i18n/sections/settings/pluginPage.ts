@@ -194,7 +194,9 @@ export type SettingsPluginPageText = {
       manual: (names: string) => string;
       tooLarge: (names: string) => string;
       dismiss: string;
-      failed: (detail: string) => string;
+      failed: string;
+      retry: string;
+      closeFailed: string;
       settings: (count: number) => string;
       settingsBody: (names: string) => string;
       setAgain: (detail: string) => string;
@@ -643,7 +645,9 @@ export const zhCN: SettingsPluginPageText = {
       manual: (names) => `${names} 是从文件安装的，不会同步，要用安装包自己再装一次。`,
       tooLarge: (names) => `${names} 的设置太大，没有带过来，装好后要重新设置。`,
       dismiss: "不用了",
-      failed: (detail) => `没装上或没改成：${detail}`,
+      failed: "有的没装上或没改成",
+      retry: "重试",
+      closeFailed: "知道了",
       settings: (count) => `${count} 个插件的设置和另一台设备上的不一样`,
       settingsBody: (names) => `${names}。可以换成那边的设置，也可以保留这台设备上的；换设置时有的插件会重启一次。`,
       setAgain: (detail) => `这些要在这台电脑上重新设置：${detail}。`,
@@ -1108,7 +1112,9 @@ export const en: SettingsPluginPageText = {
       manual: (names) => `${names}: installed from a file, so it doesn't sync. Install it again from its package.`,
       tooLarge: (names) => `${names}: the settings were too large to bring over, so set it up again after installing.`,
       dismiss: "No thanks",
-      failed: (detail) => `Didn't go through: ${detail}`,
+      failed: "Some of it didn't go through",
+      retry: "Try again",
+      closeFailed: "Got it",
       settings: (count) => `${count} ${count === 1 ? "plugin has" : "plugins have"} different settings on another device`,
       settingsBody: (names) => `${names}. Take the settings from over there or keep the ones on this device; some plugins restart once when their settings are replaced.`,
       setAgain: (detail) => `Set these again on this computer: ${detail}.`,

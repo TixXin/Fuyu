@@ -273,7 +273,10 @@ const HOST_MOVES = {
   panel: ["1panel:8080", "2panel:8080"],
   any: ["*.a.example", "*.b.example"],
   onlyBefore: ["dav.a.example", "somewhere"],
-  onlyAfter: ["somewhere", "dav.a.example"],
+  bundle: ["com.a.example", "com.b.example"],
+  template: ["{user}.a.example", "{user}.b.example"],
+  api: ["v1", "v2"],
+  domain: ["{one}", "{two}"],
 };
 
 test("beside a key, a value that reads like a host is an address whatever its field is called", () => {
@@ -294,7 +297,7 @@ test("beside a key, a value that reads like a host is an address whatever its fi
 });
 
 test("ordinary text beside a key is not taken for a host", () => {
-  const texts = ["1.2.3", "v1.2.3", "1.2.3-beta.1", "0.4", "a.txt", "main.go", "main.ts:42", "chime.caf", "photo.final.png", "index.html", "Node.js", "10:30", "10:30:00", "dd.MM.yyyy", "yyyy.MM.dd", "node:20", "postgres:16", "2026-12-22T10:30", "2026-12-22", "16:9", "St. Paul", "me@example.com", "gpt-3.5-turbo", "gpt-4.1", "llama3:8b", "zh-CN", "Asia/Shanghai", "owner/repo", "com.example.notes", "editor.fontSize", "#ff00aa", "Hello, world", "好的。", "daily", "300.1.1.1", "1,234.50", "nas:99999"];
+  const texts = ["1.2.3", "v1.2.3", "1.2.3-beta.1", "0.4", "a.txt", "main.go", "main.ts:42", "chime.caf", "photo.final.png", "index.html", "Node.js", "10:30", "10:30:00", "dd.MM.yyyy", "yyyy.MM.dd", "node:20", "postgres:16", "2026-12-22T10:30", "2026-12-22", "16:9", "St. Paul", "me@example.com", "gpt-3.5-turbo", "gpt-4.1", "llama3:8b", "zh-CN", "Asia/Shanghai", "owner/repo", "#ff00aa", "Hello, world", "好的。", "daily", "300.1.1.1", "1,234.50", "nas:99999"];
   for (const text of texts) {
     assert.deepEqual(planConfig({ label: text }, { values: { label: "before", token: "x" }, hasSecrets: true }), { values: { label: text }, held: [], kept: [] }, text);
   }
@@ -349,5 +352,38 @@ test("the rows shown before an address changes carry both real values and never 
     const rows = moves({ one: { url: A, ...secret }, list: [{ url: A, ...secret }] }, { one: { url: B, ...secret }, list: [{ url: B }] });
     assert.equal(JSON.stringify(rows).includes(Object.values(secret)[0]), false);
     assert.equal(rows.some(([, value]) => value === B), true);
+  }
+});
+
+test("an address filled in for the first time waits, however it is written", () => {
+  const spellings = ["dav.b.example", "dav.b.example/x;v=1", "dav.b.example/x?a=1,2", "b.CoM", "b.CoM:443", "https:b.example", "https:/b.example", "{r}.b.example", "${r}.b.example", "b\u3002example", "3232235777", "0300.0250.1.1", "com.b.example", "nas:8080", "b.example (home)"];
+  for (const webdav of spellings) {
+    for (const before of ["", "plain"]) {
+      for (const here of [{ values: { webdav: before, token: "x" }, hasSecrets: false }, { values: { webdav: before }, hasSecrets: true }]) {
+        assert.deepEqual(planConfig({ webdav }, here), { values: {}, held: ["webdav"], kept: [] }, `${webdav} after "${before}"`);
+      }
+    }
+  }
+  for (const key of ["gateway", "address", "domain", "api"]) {
+    assert.deepEqual(planConfig({ [key]: "anything at all" }, { values: { [key]: "", token: "x" }, hasSecrets: false }).held, [key]);
+  }
+});
+
+test("a host used as a field name is an address", () => {
+  const held = (values, wanted, hasSecrets = false) => planConfig(wanted, { values, hasSecrets }).held;
+  assert.deepEqual(held({ servers: { "a.example": { on: true } }, token: "x" }, { servers: { "b.example": { on: true } } }), ["servers"]);
+  assert.deepEqual(held({ servers: { "a.example": { on: true } } }, { servers: { "b.example": { on: true } } }, true), ["servers"]);
+  assert.deepEqual(held({ hosts: { "a.example": "main" }, token: "x" }, { hosts: { "b.example": "main" } }), ["hosts"]);
+  assert.deepEqual(held({ servers: { "a.example": { on: true } }, token: "x" }, { servers: { "a.example": { on: false } } }), []);
+  assert.deepEqual(held({ servers: { "a.example": { token: "x" } } }, { servers: { "a.example": {}, "b.example": { on: true } } }), [], "its key stays under its own host");
+  assert.deepEqual(addressMoves({ servers: { "a.example": {} } }, { servers: { "b.example": {} } }, true).map(({ current, value }) => [current, value]), [[null, "b.example"], ["a.example", ""]]);
+});
+
+test("a very long value waits instead of being read, and is shown shortened", () => {
+  for (const text of [`${"a".repeat(15000)}=`, "word ".repeat(200000), `${"a.".repeat(100000)}=`]) {
+    const start = performance.now();
+    assert.deepEqual(planConfig({ icon: text }, { values: { icon: "q", token: "x" }, hasSecrets: false }).held, ["icon"]);
+    assert.ok(performance.now() - start < 2000, "a long value is not read through");
+    assert.ok(addressMoves({ icon: "q" }, { icon: text }, true)[0].value.length < 200);
   }
 });

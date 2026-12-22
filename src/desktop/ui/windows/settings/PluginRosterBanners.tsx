@@ -6,7 +6,7 @@ import { loadRoster, loadRosterLocal, saveRoster, saveRosterLocal } from "../../
 import { PluginBanner } from "./PluginPageBanners";
 import { marketClient } from "./pluginMarketActions";
 import { localized } from "./pluginMarketModel";
-import { applyRosterConfig, installRosterItem, planMissing, writeFailure, type RosterClients } from "./pluginRosterModel";
+import { applyRosterConfig, installRosterItem, planMissing, RosterWriteError, writeFailure, type RosterClients } from "./pluginRosterModel";
 import { addressMoves } from "../../utils/pluginConfigMerge.mjs";
 import { rosterConfigClient, usePluginRoster } from "./usePluginRoster";
 import { usePluginMarketCatalog } from "./usePluginMarketCatalog";
@@ -18,6 +18,8 @@ const clients: RosterClients = {
   setEnabled: (id, enabled) => marketClient.setEnabled({ id, enabled }),
 };
 
+type Failure = { detail: string; retry: RosterItem[]; moveAddresses: boolean };
+
 type Busy = { kind: "install" | "settings"; done: number; total: number };
 
 export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: string) => void }) {
@@ -28,7 +30,7 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
   const { snapshot } = catalog;
   const { gaps, installed, plans, reload } = usePluginRoster(snapshot);
   const [busy, setBusy] = useState<Busy | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
   if (!snapshot) return null;
 
   const titleOf = (id: string) => localized(snapshot.plugins.find((plugin) => plugin.name === id)?.displayName ?? snapshot.installed.find((plugin) => plugin.id === id)?.displayName, locale, id);
@@ -37,22 +39,29 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
   const tooLarge = gaps.missing.filter((item) => item.configOmitted === "tooLarge");
   const spinner = <LoaderCircle className="plugin-spin" size={13} strokeWidth={2.2} aria-hidden="true" />;
 
+  const noteFailure = (failed: readonly string[], retry: RosterItem[], moveAddresses = false) =>
+    setFailure(failed.length > 0 ? { detail: failed.join(locale === "en" ? "; " : "；"), retry, moveAddresses } : null);
+
   const installAll = async () => {
     setFailure(null);
     setBusy({ kind: "install", done: 0, total: plan.install.length });
     const failed: string[] = [];
+    const unwritten: RosterItem[] = [];
     try {
       const fresh = snapshot.updatedAt === null ? await marketClient.refresh() : snapshot;
       const ready = planMissing(gaps.missing, fresh.plugins, true).install;
       for (const [index, item] of ready.entries()) {
         setBusy({ kind: "install", done: index, total: ready.length });
-        await installRosterItem(clients, item).catch((error: unknown) => failed.push(`${titleOf(item.id)}: ${writeFailure(error, errorText)}`));
+        await installRosterItem(clients, item).catch((error: unknown) => {
+          failed.push(`${titleOf(item.id)}: ${writeFailure(error, errorText)}`);
+          if (error instanceof RosterWriteError) unwritten.push(item);
+        });
       }
     } catch (error) {
       failed.push(errorText(error));
     }
     catalog.reload();
-    setFailure(failed.length > 0 ? failed.join(locale === "en" ? "; " : "；") : null);
+    noteFailure(failed, unwritten);
     setBusy(null);
   };
 
@@ -63,12 +72,12 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
     saveRoster(keepLocalConfig(loadRoster(), plugins, items.map((item) => item.id)));
   };
 
-  const takeTheirs = async (moveAddresses = false) => {
+  const takeTheirs = async (moveAddresses = false, items: readonly RosterItem[] = gaps.differing) => {
     setFailure(null);
     const failed: string[] = [];
     const applied: RosterItem[] = [];
-    const ids = gaps.differing.map((item) => item.id);
-    for (const [index, item] of gaps.differing.entries()) {
+    const ids = items.map((item) => item.id);
+    for (const [index, item] of items.entries()) {
       setBusy({ kind: "settings", done: index, total: ids.length });
       const running = installed.find((plugin) => plugin.id === item.id)?.enabled === true;
       await applyRosterConfig(clients, item, running, moveAddresses).then(
@@ -80,7 +89,7 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
     keepMine(applied, now);
     reload();
     catalog.reload();
-    setFailure(failed.length > 0 ? failed.join(locale === "en" ? "; " : "；") : null);
+    noteFailure(failed, items.filter((item) => !applied.includes(item)), moveAddresses);
     setBusy(null);
   };
 
@@ -121,7 +130,6 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
           {gaps.manual.length > 0 ? <span data-roster="manual">{text.manual(names(gaps.manual))} </span> : null}
           {tooLarge.length > 0 ? <span data-roster="too-large">{text.tooLarge(names(tooLarge))} </span> : null}
           {setAgain.length > 0 ? <span data-roster="set-again">{text.setAgain(setAgain.map((item) => `${titleOf(item.id)} (${item.configLocal?.join(", ")})`).join(locale === "en" ? "; " : "；"))} </span> : null}
-          {failure && busy === null ? <span className="plugin-banner__error" role="alert">{text.failed(failure)}</span> : null}
         </PluginBanner>
       ) : null}
       {gaps.differing.length > 0 ? (
@@ -143,11 +151,23 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
           {text.settingsBody(names(gaps.differing))}
           {held.length > 0 ? <span data-roster="held"> {text.held(heldText)}</span> : null}
           {kept.length > 0 ? <span data-roster="set-again"> {text.setAgain(kept.map((plan) => `${titleOf(plan.item.id)} (${plan.kept.join(", ")})`).join(locale === "en" ? "; " : "；"))}</span> : null}
-          {failure && busy === null && missingCount === 0 ? <span className="plugin-banner__error" role="alert"> {text.failed(failure)}</span> : null}
         </PluginBanner>
       ) : null}
-      {failure && busy === null && missingCount === 0 && gaps.differing.length === 0 ? (
-        <PluginBanner name="roster-failed" tone="bad" icon={<SlidersHorizontal size={16} strokeWidth={2.2} />} title={<span role="alert">{text.failed(failure)}</span>} />
+      {failure && busy === null ? (
+        <PluginBanner
+          name="roster-failed"
+          tone="bad"
+          icon={<SlidersHorizontal size={16} strokeWidth={2.2} />}
+          title={text.failed}
+          actions={
+            <>
+              {failure.retry.length > 0 ? <button className="plugin-btn" type="button" data-action="roster-retry" onClick={() => void takeTheirs(failure.moveAddresses, failure.retry)}>{text.retry}</button> : null}
+              <button className="plugin-btn plugin-btn--ghost" type="button" data-action="roster-close-failed" onClick={() => setFailure(null)}>{text.closeFailed}</button>
+            </>
+          }
+        >
+          <span role="alert">{failure.detail}</span>
+        </PluginBanner>
       ) : null}
     </>
   );
