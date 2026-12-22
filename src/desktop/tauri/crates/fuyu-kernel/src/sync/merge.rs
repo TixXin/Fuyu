@@ -49,12 +49,13 @@ fn last_known<'a>(id: &str, docs: [Option<&'a Doc>; 2]) -> Option<(&'a Hlc, Opti
         .max_by(|(left, _), (right, _)| left.cmp(right))
 }
 
-pub fn restamp_edits(local: &mut Doc, base: &Doc, uploaded: Option<&Doc>, device: &str) {
+pub fn restamp_edits(local: &mut Doc, base: &Doc, uploaded: Option<&Doc>, device: &str, now_ms: u64) {
     let docs = [Some(base), uploaded];
     let made_here = |stamp: &Hlc, known: &Hlc| stamp.device == device && stamp < known;
     for (id, entry) in &mut local.entries {
         let Some((known, value)) = last_known(id, docs) else { continue };
-        if value != Some(&entry.value) && made_here(&entry.updated_at, known) {
+        let reset_not_carried_out = value.is_none() && id.starts_with("key:") && known.ms <= now_ms;
+        if value != Some(&entry.value) && !reset_not_carried_out && made_here(&entry.updated_at, known) {
             entry.updated_at = known.just_after(device);
         }
     }

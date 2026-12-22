@@ -366,7 +366,7 @@ impl Round<'_> {
         let uploaded = self.uploaded(kind, files, cipher);
         let mut merged = local.clone();
         if let Some(base) = &base {
-            merge::restamp_edits(&mut merged, base, uploaded.as_ref().map(|file| &file.doc), &self.me.device_id);
+            merge::restamp_edits(&mut merged, base, uploaded.as_ref().map(|file| &file.doc), &self.me.device_id, self.clock.now_ms());
         }
         {
             let clock = &mut *self.clock;

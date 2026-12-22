@@ -577,6 +577,27 @@ fn a_layout_put_back_to_the_default_stays_that_way_on_both_devices() {
 }
 
 #[test]
+fn a_reset_that_an_older_version_did_not_carry_out_is_not_undone_after_the_upgrade() {
+    let (folder, mut a, mut b) = pair("reset-older-version");
+    let key = "fuyu-collapsed-items";
+    a.set_settings(with_layout("dark", None));
+    b.set_settings(with_layout("dark", Some(json!({ "order": ["music", "timer"] }))));
+    for device in [&mut a, &mut b] {
+        device.settings.groups = vec!["collapsedItems".into()];
+    }
+    settle(&folder, &mut b, &mut a);
+    let kept_by_the_older_version = b.settings.local.clone();
+    a.clock.wall += 60_000;
+    a.set_settings(with_layout("dark", None));
+    settle(&folder, &mut a, &mut b);
+    b.settings.local = kept_by_the_older_version;
+    b.clock.wall = a.clock.wall + 60_000;
+    settle(&folder, &mut b, &mut a);
+    assert!(!b.settings.local.keys.contains_key(key), "the old layout stayed");
+    assert!(!a.settings.local.keys.contains_key(key), "the old layout came back");
+}
+
+#[test]
 fn a_reset_of_a_group_that_is_not_shared_stays_on_this_device() {
     let (folder, mut a, mut b) = pair("reset-closed");
     let key = "fuyu-collapsed-items";
