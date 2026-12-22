@@ -1,5 +1,6 @@
 import { MOBILE_GATEWAY_PLUGIN } from "@fuyu/plugin-services";
 import { SOURCE, TIER, trustedGatewayEntry } from "../../plugin-kernel/host/callerLayer.mjs";
+import { pluginGrants } from "./writeGate.mjs";
 
 export const READ_PERMISSION = "clipboard:read";
 export const PASTE_PERMISSION = "computer:control";
@@ -29,7 +30,7 @@ export async function clipboardGrantAccess(ctx, caller, permission) {
   if (entry.options?.[SOURCE]?.source === "builtin") return "allowed";
   if (pluginId === MOBILE_GATEWAY_PLUGIN && trustedGatewayEntry(entry)) return "allowed";
   if (!declaredPermissions(entry).includes(permission)) return "undeclared";
-  const status = await ctx.rust.call("systemControl.grantStatus", { pluginId }).catch(() => null);
+  const status = await pluginGrants(ctx, pluginId);
   return status?.[GRANT_FIELDS[permission]] === true ? "allowed" : "denied";
 }
 
