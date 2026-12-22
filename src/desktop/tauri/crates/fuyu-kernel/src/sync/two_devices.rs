@@ -2,7 +2,7 @@ use serde_json::{json, Map, Value};
 use std::fs;
 
 use super::{
-    backend::{is_ignored_name, is_safe_path, Backend},
+    backend::{is_ignored_name, is_safe_path, Backend, BackendError, Listed},
     backend_folder::FolderBackend,
     base,
     config::SyncCategory,
@@ -96,6 +96,119 @@ fn an_edit_made_after_one_from_a_computer_whose_clock_is_days_ahead_still_counts
 }
 
 #[test]
+fn an_edit_made_since_the_last_sync_beats_the_time_taken_over_then_whatever_the_clock_did_meanwhile() {
+    const HOUR: u64 = 60 * 60 * 1000;
+    for (name, ahead, wait, back) in [("woke-a-day-later", 48, 25, 0), ("clock-set-back", 0, 0, 72), ("set-back-within-a-day", 20, 0, 10)] {
+        let (folder, mut a, mut b) = pair(name);
+        let stamps = [a.stamp(), a.stamp(), a.stamp(), a.stamp()];
+        a.todos.data["todos"] = json!([todo("t1", "Draft", &stamps[0]), todo("t2", "Two", &stamps[1])]);
+        a.snippets.items = vec![record("s1", "text", "draft", &stamps[2])];
+        a.links.items = vec![json!({ "id": "l1", "url": "https://example.com/", "title": "Draft", "sortKey": "m", "updatedAt": stamps[3].to_string(), "deviceId": "deva" })];
+        settle(&folder, &mut a, &mut b);
+        b.clock.wall += ahead * HOUR;
+        let later = [b.stamp(), b.stamp(), b.stamp(), b.stamp()];
+        b.todos.data["todos"] = json!([todo("t1", "From B", &later[0]), todo("t2", "Two, from B", &later[1])]);
+        b.snippets.items = vec![record("s1", "text", "from b", &later[2])];
+        b.links.items[0]["title"] = json!("From B");
+        b.links.items[0]["updatedAt"] = json!(later[3].to_string());
+        done(&b.sync(&folder));
+        settle(&folder, &mut a, &mut b);
+        assert_eq!(a.todos.data["todos"][0]["title"], "From B", "{name}");
+
+        a.restart_at(a.clock.wall + wait * HOUR - back * HOUR);
+        let edits = [a.stamp(), a.stamp(), a.stamp(), a.stamp()];
+        assert!(edits.iter().zip(&later).all(|(edit, seen)| edit < seen), "{name}: the edit is stamped below what it replaces");
+        a.todos.data["todos"] = json!([todo("t1", "Edited on A", &edits[0])]);
+        a.todos.data["tombstones"] = serde_json::to_value(vec![Tombstone::new("t2", edits[1].clone())]).expect("tombstones");
+        a.snippets.items = vec![record("s1", "text", "edited on a", &edits[2])];
+        a.links.items = Vec::new();
+        a.links.tombstones = vec![Tombstone::new("l1", edits[3].clone())];
+        settle(&folder, &mut a, &mut b);
+        settle(&folder, &mut a, &mut b);
+        for device in [&a, &b] {
+            assert_eq!(device.todo_ids(), vec!["t1"], "{name}");
+            assert_eq!(device.todos.data["todos"][0]["title"], "Edited on A", "{name}");
+            assert_eq!(device.snippets.items[0]["text"], "edited on a", "{name}");
+            assert!(device.links.items.is_empty(), "{name}");
+        }
+    }
+}
+
+struct AnswerLost<'a>(&'a FolderBackend);
+
+impl Backend for AnswerLost<'_> {
+    fn check(&self) -> Result<(), BackendError> {
+        self.0.check()
+    }
+
+    fn list(&self, dir: &str) -> Result<Vec<Listed>, BackendError> {
+        self.0.list(dir)
+    }
+
+    fn read(&self, path: &str) -> Result<Option<Vec<u8>>, BackendError> {
+        self.0.read(path)
+    }
+
+    fn write(&self, path: &str, bytes: &[u8]) -> Result<(), BackendError> {
+        self.0.write(path, bytes)?;
+        Err(BackendError::Unavailable("timed out".into()))
+    }
+
+    fn delete(&self, path: &str) -> Result<(), BackendError> {
+        self.0.delete(path)
+    }
+}
+
+#[test]
+fn an_edit_after_an_upload_whose_answer_was_lost_gets_a_later_time_than_the_upload() {
+    const DAY: u64 = 24 * 60 * 60 * 1000;
+    for (name, seen_before, second_title) in [("seen", true, "Second"), ("unseen", false, "Second"), ("back-to-first", true, "Draft")] {
+        let (folder, mut a, mut b) = pair(&format!("lost-answer-{name}"));
+        a.clock.wall += 3 * DAY;
+        let ahead = [a.stamp(), a.stamp()];
+        a.todos.data["todos"] = json!([todo("t1", "Draft", &ahead[0]), todo("t2", "Two", &ahead[1])]);
+        settle(&folder, &mut a, &mut b);
+
+        let edits = [b.stamp(), b.stamp()];
+        b.todos.data["todos"] = json!([todo("t1", "First", &edits[0]), todo("t2", "Two, edited", &edits[1])]);
+        let backend = FolderBackend::new(folder.clone());
+        assert!(matches!(b.sync_backend(&AnswerLost(&backend), Options::default()), RoundResult::FolderMissing(_)));
+        if seen_before {
+            done(&a.sync(&folder));
+            assert_eq!(a.todos.data["todos"][0]["title"], "First", "{name}");
+        }
+        let (again, gone) = (b.stamp(), b.stamp());
+        b.todos.data["todos"] = json!([todo("t1", second_title, &again)]);
+        b.todos.data["tombstones"] = serde_json::to_value(vec![Tombstone::new("t2", gone)]).expect("tombstones");
+        settle(&folder, &mut b, &mut a);
+        settle(&folder, &mut b, &mut a);
+        for device in [&a, &b] {
+            assert_eq!(device.todo_ids(), vec!["t1"], "{name}");
+            assert_eq!(device.todos.data["todos"][0]["title"], second_title, "{name}");
+        }
+    }
+}
+
+#[test]
+fn an_older_copy_of_the_other_computers_item_is_not_taken_for_an_edit() {
+    let (folder, mut a, mut b) = pair("older-copy");
+    let first = b.stamp();
+    b.todos.data["todos"] = json!([todo("t1", "First", &first)]);
+    done(&b.sync(&folder));
+    settle(&folder, &mut a, &mut b);
+    let kept = a.todos.data.clone();
+    let second = b.stamp();
+    b.todos.data["todos"] = json!([todo("t1", "Second", &second)]);
+    done(&b.sync(&folder));
+    done(&a.sync(&folder));
+    a.todos.data = kept;
+    settle(&folder, &mut a, &mut b);
+    for device in [&a, &b] {
+        assert_eq!(device.todos.data["todos"][0]["title"], "Second");
+    }
+}
+
+#[test]
 fn when_both_edit_the_same_todo_the_later_edit_wins_everywhere() {
     let (folder, mut a, mut b) = pair("concurrent");
     let first = a.stamp();
@@ -143,7 +256,7 @@ fn a_note_edited_on_one_side_only_is_simply_taken() {
     let local = layout::Doc { notes: [("d".to_string(), base.clone())].into(), ..Default::default() };
     let remote = layout::Doc { notes: [("d".to_string(), Note { text: "x y".into(), updated_at: Hlc::from_millis(2, "devb") })].into(), ..Default::default() };
     let pinned = |_: &str| false;
-    let rules = merge::Rules { first: false, pinned: &pinned };
+    let rules = merge::Rules { first: false, keeps_pinned: false, pinned: &pinned };
     let merged = merge::merge(&local, &remote, Some(&local), &rules, &mut || panic!("no conflict"));
     assert_eq!(merged.notes["d"].text, "x y");
 }
@@ -386,7 +499,7 @@ fn old_tombstones_are_pruned_and_a_changed_folder_starts_fresh() {
     let dir = temp("forget");
     base::save(&dir, "todos", &doc).expect("save base");
     assert_eq!(base::load(&dir, "todos"), Some(doc));
-    base::forget(&dir);
+    base::clear(&dir).expect("clear");
     assert_eq!(base::load(&dir, "todos"), None);
 }
 
@@ -461,6 +574,27 @@ fn a_layout_put_back_to_the_default_stays_that_way_on_both_devices() {
     b.set_settings(with_layout("dark", layout()));
     settle(&folder, &mut b, &mut a);
     assert!(a.settings.local.keys.contains_key(key), "a layout made after the reset has to come through");
+}
+
+#[test]
+fn a_reset_that_an_older_version_did_not_carry_out_is_not_undone_after_the_upgrade() {
+    let (folder, mut a, mut b) = pair("reset-older-version");
+    let key = "fuyu-collapsed-items";
+    a.set_settings(with_layout("dark", None));
+    b.set_settings(with_layout("dark", Some(json!({ "order": ["music", "timer"] }))));
+    for device in [&mut a, &mut b] {
+        device.settings.groups = vec!["collapsedItems".into()];
+    }
+    settle(&folder, &mut b, &mut a);
+    let kept_by_the_older_version = b.settings.local.clone();
+    a.clock.wall += 60_000;
+    a.set_settings(with_layout("dark", None));
+    settle(&folder, &mut a, &mut b);
+    b.settings.local = kept_by_the_older_version;
+    b.clock.wall = a.clock.wall + 60_000;
+    settle(&folder, &mut b, &mut a);
+    assert!(!b.settings.local.keys.contains_key(key), "the old layout stayed");
+    assert!(!a.settings.local.keys.contains_key(key), "the old layout came back");
 }
 
 #[test]
@@ -588,7 +722,7 @@ fn same_stamp_entries_with_as_many_fields_keep_the_local_one_as_before() {
     local.put("k", json!({ "theme": "dark" }), stamp.clone());
     remote.put("k", json!({ "theme": "light" }), stamp);
     let pinned = |_: &str| false;
-    let rules = merge::Rules { first: false, pinned: &pinned };
+    let rules = merge::Rules { first: false, keeps_pinned: false, pinned: &pinned };
     let merged = merge::merge(&local, &remote, None, &rules, &mut || panic!("no conflict"));
     assert_eq!(merged.entries["k"].value, json!({ "theme": "dark" }));
     let merged = merge::merge(&remote, &local, None, &rules, &mut || panic!("no conflict"));

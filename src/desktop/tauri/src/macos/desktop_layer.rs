@@ -28,7 +28,7 @@ fn desktop_collection_behavior() -> NSWindowCollectionBehavior {
 }
 
 fn desktop_level() -> i64 {
-    desktop_window_level(CGWindowLevelForKey(CGWindowLevelKey::DesktopWindowLevelKey))
+    desktop_window_level(CGWindowLevelForKey(CGWindowLevelKey::DesktopIconWindowLevelKey))
 }
 
 pub(crate) fn attach_to_desktop(window: &WebviewWindow) -> Result<(), String> {
@@ -98,9 +98,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn desktop_level_sits_one_above_cg_desktop_window_level() {
-        let base = CGWindowLevelForKey(CGWindowLevelKey::DesktopWindowLevelKey);
-        assert_eq!(desktop_level(), i64::from(base) + 1);
+    fn desktop_level_is_above_the_finder_icons_that_take_the_clicks_and_below_every_app_window() {
+        assert!(desktop_level() > i64::from(CGWindowLevelForKey(CGWindowLevelKey::DesktopIconWindowLevelKey)));
         assert!(desktop_level() < i64::from(CGWindowLevelForKey(CGWindowLevelKey::NormalWindowLevelKey)));
     }
 

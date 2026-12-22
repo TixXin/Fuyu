@@ -75,14 +75,14 @@ export function SyncStatusSection({
     ? text.status.lastSynced(new Date(status.lastSyncAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }))
     : active ? text.status.neverSynced : null;
   const location = isLan ? null : isWebdav ? status.webdav?.url ?? null : status.folder;
-  const encrypted = (status.encryption?.state ?? "off") !== "off";
+  const confirm = status.confirm;
+  const encryptionRemoved = confirm?.reason === "encryptionRemoved";
+  const encrypted = !encryptionRemoved && (status.encryption?.state ?? "off") !== "off";
   const errorDetail = actionError !== null
     ? errorText(actionError)
     : status.error != null
       ? errorText(status.error)
       : status.lastError;
-  const confirm = status.confirm;
-  const encryptionRemoved = confirm?.reason === "encryptionRemoved";
   const confirmSummary = confirm
     ? encryptionRemoved
       ? text.confirm.encryptionRemoved

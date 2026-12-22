@@ -36,6 +36,7 @@ impl Category for Snippets {
     fn load(&mut self) -> Result<Option<Doc>, String> {
         let Ok(history) = (self.history)() else { return Ok(None) };
         let (snippets, tombstones) = history.snippets_for_sync()?;
+        history.flush()?;
         let doc = to_doc(&snippets, &tombstones, &self.device);
         self.loaded = Some((snippets, tombstones));
         Ok(Some(doc))
@@ -44,6 +45,8 @@ impl Category for Snippets {
     fn store(&mut self, merged: &Doc) -> Result<(), String> {
         let (snippets, tombstones) = self.loaded.as_ref().ok_or("The snippets were not loaded.")?;
         let (next, next_tombstones) = apply(snippets, merged);
-        (self.history)()?.replace_snippets_from_sync((snippets, tombstones), next, next_tombstones)
+        let history = (self.history)()?;
+        history.replace_snippets_from_sync((snippets, tombstones), next, next_tombstones)?;
+        history.flush()
     }
 }

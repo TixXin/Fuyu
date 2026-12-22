@@ -68,6 +68,31 @@ function bridgeWindowToHost(services) {
   };
 }
 
+function openWindows(host, labels) {
+  const windows = new Map();
+  const connected = new Set();
+  host.serviceHub.attachWindows({
+    connected: () => [...connected],
+    publish: (name, data) => {
+      if (name !== "service") return;
+      for (const label of connected) windows.get(label).proxy.deliver(data);
+    },
+  });
+  for (const label of labels) {
+    const calls = [];
+    const proxy = createServiceProxy((method, params) => {
+      calls.push(params.method ?? params.event);
+      return Promise.resolve().then(() => host.serviceHub.windowCall(method, params, label));
+    });
+    const services = createWindowServices();
+    services.attach(proxy);
+    windows.set(label, { proxy, services, calls });
+    connected.add(label);
+    proxy.update(host.services());
+  }
+  return (label) => windows.get(label);
+}
+
 function fakeMigration(initialLegacy = null) {
   let raw = initialLegacy === null ? null : JSON.stringify(initialLegacy);
   let migrated = false;
@@ -191,4 +216,50 @@ export function apply(ctx) {
   assert.equal(await controller.startCountdown(1000), "ok");
   assert.ok(await until(() => rings === 1, 3000), "the user's own countdown did not ring");
   assert.equal(controller.getSnapshot().timers.filter((timer) => timer.alerted).length, 1);
+});
+
+test("a card that only shows timers follows what the island does, and only the island rings", async () => {
+  const host = await openHost(makeSpace());
+  const windowOf = openWindows(host, ["main", "desktop-widgets"]);
+  const rings = { island: 0, card: 0 };
+  const island = createTimerController({ services: windowOf("main").services, migration: fakeMigration().migration, onRing: () => { rings.island += 1; } });
+  const card = createTimerController({ services: windowOf("desktop-widgets").services, migration: fakeMigration().migration, onRing: () => { rings.card += 1; } });
+  const shown = () => card.getSnapshot().timers.map((timer) => [timer.kind, timer.runningSince !== null]);
+  island.configure(true, true);
+
+  assert.equal(await island.startCountdown(10 * MINUTE), "ok");
+  const leaveCard = card.subscribe(() => undefined);
+  assert.ok(await until(() => shown().length === 1), "a card opened later does not show the countdown that is already running");
+
+  assert.equal(await card.startCountdown(5 * MINUTE), "ok");
+  assert.ok(await until(() => island.getSnapshot().timers.length === 2));
+  for (const timer of island.getSnapshot().timers) island.cancelTimer(timer.id);
+  assert.ok(await until(() => shown().length === 0), "the card keeps counting after the island cancelled the timer");
+
+  assert.equal(await island.startStopwatch(), "ok");
+  assert.ok(await until(() => shown().length === 1 && shown()[0][0] === "stopwatch"), "the card misses a stopwatch started on the island");
+  island.pauseTimer(island.getSnapshot().timers[0].id);
+  assert.ok(await until(() => shown()[0]?.[1] === false), "the card misses the pause");
+
+  assert.equal(await island.startCountdown(1000), "ok");
+  assert.ok(await until(() => card.getSnapshot().timers.some((timer) => timer.alerted), 3000), "the card misses that time is up");
+  assert.deepEqual(rings, { island: 1, card: 0 });
+
+  leaveCard();
+  assert.ok(await until(() => windowOf("desktop-widgets").proxy.subscriptions() === 0), "a window without timer cards stays subscribed");
+  assert.equal(windowOf("main").proxy.subscriptions(), 2);
+});
+
+test("a card leaves the old timers for the island to move over", async () => {
+  const host = await openHost(makeSpace());
+  const windowOf = openWindows(host, ["desktop-widgets"]);
+  const { proxy, services, calls } = windowOf("desktop-widgets");
+  proxy.update([]);
+  const store = fakeMigration([{ id: "legacy", kind: "countdown", durationMs: 10 * MINUTE, elapsedMs: 0, runningSince: Date.now(), alerted: false }]);
+  const card = createTimerController({ services, migration: store.migration, onRing: () => undefined });
+  const leave = card.subscribe(() => undefined);
+  assert.ok(await until(() => calls.includes("list")), "the card did not ask for the timers");
+  assert.equal(calls.includes("adopt"), false);
+  assert.equal(store.isMarked(), false);
+  leave();
 });

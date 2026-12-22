@@ -10,6 +10,7 @@ import { until } from "../shared/pollUntil";
 import { runDesktopWidgetArrangeChecks } from "./desktop-widgets-arrange";
 import { runDesktopWidgetBoundsChecks } from "./desktop-widgets-bounds";
 import { runDesktopWidgetOverlayChecks } from "./desktop-widgets-overlay";
+import { runDesktopWidgetTimerChecks } from "./desktop-widgets-timers";
 
 type CheckFn = (condition: unknown, label: string) => void;
 
@@ -185,4 +186,5 @@ export async function runDesktopWidgetContainerChecks({
   await runDesktopWidgetOverlayChecks({ stage, stored, rectHistory, check });
   await runDesktopWidgetArrangeChecks({ stage, stored, check });
   await runDesktopWidgetBoundsChecks({ stage, stored, check });
+  await runDesktopWidgetTimerChecks({ stage, stored, check });
 }

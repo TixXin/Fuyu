@@ -30,6 +30,15 @@ impl FolderBackend {
     }
 }
 
+fn placeholder(path: &Path) -> Option<PathBuf> {
+    let name = path.file_name()?.to_str()?;
+    Some(path.with_file_name(format!(".{name}.icloud")))
+}
+
+fn placeholder_of(name: &str) -> Option<&str> {
+    name.strip_prefix('.')?.strip_suffix(".icloud")
+}
+
 fn write_synced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut file = OpenOptions::new().write(true).create(true).truncate(true).open(path)?;
     file.write_all(bytes)?;
@@ -56,11 +65,13 @@ impl Backend for FolderBackend {
             .flatten()
             .filter_map(|entry| {
                 let name = entry.file_name().to_str()?.to_string();
+                let name = placeholder_of(&name).map(str::to_string).unwrap_or(name);
                 let is_dir = entry.file_type().ok()?.is_dir();
                 (!is_ignored_name(&name)).then_some(Listed { name, is_dir })
             })
             .collect();
         listed.sort_by(|left, right| left.name.cmp(&right.name));
+        listed.dedup_by(|left, right| left.name == right.name);
         Ok(listed)
     }
 
@@ -70,6 +81,9 @@ impl Backend for FolderBackend {
             Ok(bytes) => Ok(Some(bytes)),
             Err(error) if error.kind() == ErrorKind::NotFound => {
                 self.check()?;
+                if placeholder(&full).is_some_and(|path| path.exists()) {
+                    return Err(BackendError::Failed(format!("{} has not been downloaded from iCloud yet.", full.display())));
+                }
                 Ok(None)
             }
             Err(error) => Err(self.failed(&full, &error)),
@@ -96,6 +110,9 @@ impl Backend for FolderBackend {
 
     fn delete(&self, path: &str) -> Result<(), BackendError> {
         let full = self.resolve(path)?;
+        if let Some(placeholder) = placeholder(&full).filter(|path| path.exists()) {
+            fs::remove_file(&placeholder).map_err(|error| self.failed(&placeholder, &error))?;
+        }
         match fs::remove_file(&full) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),

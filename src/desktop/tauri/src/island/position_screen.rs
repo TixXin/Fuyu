@@ -109,7 +109,9 @@ fn marked(mark: PositionScreen, screens: &[Screen]) -> Option<usize> {
     if mark.id == 0 {
         return only(&|screen| screen.same_place(mark)).or_else(|| only(&|screen| is_changed_twin(screen, mark, screens)));
     }
-    only(&|screen| screen.id == mark.id).or_else(|| only(&|screen| screen.id == mark.id && screen.same_place(mark)))
+    only(&|screen| screen.id == mark.id)
+        .or_else(|| only(&|screen| screen.id == mark.id && screen.same_place(mark)))
+        .or_else(|| only(&|screen| screen.id == mark.id && is_changed_twin(screen, mark, screens)))
 }
 
 fn screen_for(position: IslandPosition, screens: &[Screen], stage_width: f64) -> Option<usize> {

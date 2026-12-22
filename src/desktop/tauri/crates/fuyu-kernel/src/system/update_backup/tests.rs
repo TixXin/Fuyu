@@ -226,3 +226,28 @@ fn a_backup_before_a_background_install_or_sync_settles_the_clipboard_first_and_
     assert!(listed["backups"].as_array().unwrap().iter().any(|backup| backup["toVersion"] == "sync" && backup["fromVersion"] == "0.4.0"));
     let _ = fs::remove_dir_all(&home);
 }
+
+#[test]
+fn the_times_of_the_settings_go_back_together_with_the_settings() {
+    let home = temp_home("settings-times");
+    let times = home.join("settings-sync-meta.json");
+    seed(&home);
+    let id = "pre-update-0.3.9-20261115-100000";
+    for (stamp, id, with_times) in [("20261115-100000", id, true), ("20261116-100000", "pre-update-0.3.9-20261116-100000", false)] {
+        fs::write(home.join("settings.json"), "{\"a\":1}").unwrap();
+        if with_times {
+            fs::write(&times, "old times").unwrap();
+        } else {
+            fs::remove_file(&times).unwrap();
+        }
+        store::create(&home, &request(stamp, 1, "{}")).unwrap();
+        fs::write(home.join("settings.json"), "{\"a\":2}").unwrap();
+        fs::write(&times, "new times").unwrap();
+        store::prepare_restore(&home, id).unwrap();
+        assert_eq!(store::apply_pending(&home).unwrap().as_deref(), Some(id));
+        assert_eq!(fs::read_to_string(home.join("settings.json")).unwrap(), "{\"a\":1}");
+        assert_eq!(fs::read_to_string(&times).ok().as_deref(), with_times.then_some("old times"));
+        fs::write(&times, "new times").unwrap();
+    }
+    let _ = fs::remove_dir_all(&home);
+}

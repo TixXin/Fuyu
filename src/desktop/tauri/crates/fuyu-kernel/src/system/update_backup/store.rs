@@ -18,9 +18,12 @@ pub const KEEP: usize = 3;
 const MANIFEST: &str = "manifest.json";
 const LOCAL_STORAGE: &str = "local-storage.json";
 const FILES_DIR: &str = "files";
+const SETTINGS_FILE: &str = crate::settings_file::FILE_NAME;
+const SETTINGS_TIMES: &str = crate::sync::settings_meta::FILE_NAME;
 pub const PENDING: &str = "restore-pending.json";
 const PROGRESS: &str = "restore-progress.json";
 const MAX_ATTEMPTS: u32 = 3;
+const RESTORED: &str = "restored.json";
 const CLIPBOARD_DB: &str = "clipboard-history.db";
 const CLIPBOARD_JSON: &str = "clipboard-history.json";
 const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
@@ -74,6 +77,8 @@ pub struct Manifest {
     pub local_storage: Entry,
     pub files: Vec<Entry>,
     pub skipped: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings_times: Option<Entry>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -238,6 +243,10 @@ fn fill(home: &Path, dir: &Path, keys: &BTreeMap<String, String>, request: &Requ
     let snapshot = serde_json::to_vec_pretty(keys).map_err(failed)?;
     let mut local_storage = write_checked(&dir.join(LOCAL_STORAGE), &snapshot)?;
     local_storage.path = LOCAL_STORAGE.into();
+    let settings_times = match fs::read(home.join(SETTINGS_TIMES)) {
+        Ok(bytes) => Some(Entry { path: SETTINGS_TIMES.into(), ..write_checked(&dir.join(FILES_DIR).join(SETTINGS_TIMES), &bytes)? }),
+        Err(_) => None,
+    };
     let mut files = Vec::new();
     let mut skipped = Vec::new();
     let mut total = 0u64;
@@ -265,6 +274,7 @@ fn fill(home: &Path, dir: &Path, keys: &BTreeMap<String, String>, request: &Requ
         local_storage,
         files,
         skipped,
+        settings_times,
     };
     let text = serde_json::to_vec_pretty(&manifest).map_err(failed)?;
     write_checked(&dir.join(MANIFEST), &text)?;
@@ -281,6 +291,9 @@ fn check(path: &Path, entry: &Entry) -> Result<Vec<u8>, UserError> {
 
 pub fn verify(dir: &Path, manifest: &Manifest) -> Result<Vec<u8>, UserError> {
     let snapshot = check(&dir.join(LOCAL_STORAGE), &manifest.local_storage)?;
+    if let Some(entry) = &manifest.settings_times {
+        check(&dir.join(FILES_DIR).join(SETTINGS_TIMES), entry)?;
+    }
     for entry in &manifest.files {
         let relative = safe_relative(&entry.path).ok_or_else(|| corrupt(&entry.path))?;
         check(&dir.join(FILES_DIR).join(relative), entry)?;
@@ -467,6 +480,17 @@ fn settle_clipboard_db(home: &Path, manifest: &Manifest, now: i64) {
     }
 }
 
+pub fn restored_marker(home: &Path) -> PathBuf {
+    home.join(BACKUP_DIR).join(RESTORED)
+}
+
+fn drop_settings_times(home: &Path) -> Result<(), String> {
+    match fs::remove_file(home.join(SETTINGS_TIMES)) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(format!("{SETTINGS_TIMES}: {error}")),
+        _ => Ok(()),
+    }
+}
+
 pub fn apply_pending(home: &Path) -> Result<Option<String>, String> {
     apply_watched(home, &mut |_| {})
 }
@@ -505,7 +529,13 @@ fn note(root: &Path, progress: &Progress) -> Result<(), String> {
 fn put_back(home: &Path, dir: &Path, id: &str, replacing: &mut dyn FnMut(&str)) -> Result<(), String> {
     let manifest = read_manifest(dir).ok_or_else(|| format!("backup {id} is missing"))?;
     verify(dir, &manifest).map_err(|error| format!("backup {id} is damaged: {error}"))?;
+    let marker = serde_json::json!({ "id": id }).to_string();
+    fuyu_base::fs_write::replace_file(&restored_marker(home), marker.as_bytes()).map_err(|error| format!("could not note the restore for sync: {error}"))?;
     settle_clipboard_db(home, &manifest, chrono::Utc::now().timestamp_millis());
+    let settings_come_back = manifest.files.iter().any(|entry| entry.path == SETTINGS_FILE);
+    if settings_come_back {
+        drop_settings_times(home)?;
+    }
     for entry in &manifest.files {
         let Some(relative) = safe_relative(&entry.path) else { continue };
         replacing(&entry.path);
@@ -515,6 +545,10 @@ fn put_back(home: &Path, dir: &Path, id: &str, replacing: &mut dyn FnMut(&str)) 
             fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", entry.path))?;
         }
         fuyu_base::fs_write::replace_file(&target, &bytes).map_err(|error| format!("{}: {error}", entry.path))?;
+    }
+    if settings_come_back && manifest.settings_times.is_some() {
+        let bytes = fs::read(dir.join(FILES_DIR).join(SETTINGS_TIMES)).map_err(|error| format!("{SETTINGS_TIMES}: {error}"))?;
+        fuyu_base::fs_write::replace_file(&home.join(SETTINGS_TIMES), &bytes).map_err(|error| format!("{SETTINGS_TIMES}: {error}"))?;
     }
     Ok(())
 }

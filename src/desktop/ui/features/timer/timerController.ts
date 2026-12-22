@@ -82,7 +82,7 @@ export function createTimerController({
   async function sync() {
     const token = ++syncToken;
     try {
-      if (!services.has(timersV1.name) && !migration.isMigrated() && migration.hasLegacy()) {
+      if (enabled && !services.has(timersV1.name) && !migration.isMigrated() && migration.hasLegacy()) {
         const runMigration = async () => {
           if (migration.isMigrated() || !migration.hasLegacy()) return;
           const legacy = migration.loadLegacy();
@@ -119,15 +119,23 @@ export function createTimerController({
     const offDue = client.on("due", ({ timer }) => {
       if (enabled && sound && isShown(timer)) onRing();
     });
-    const offWatch = services.watch(() => {
-      if (enabled) void sync();
-    });
+    const offWatch = services.watch(() => void sync());
     void sync();
     return () => {
       offWatch();
       void Promise.resolve(offChanged()).catch(() => undefined);
       void Promise.resolve(offDue()).catch(() => undefined);
     };
+  }
+
+  function follow() {
+    const wanted = enabled || listeners.size > 0;
+    if (wanted && !stopSubscriptions) {
+      stopSubscriptions = connect();
+    } else if (!wanted && stopSubscriptions) {
+      stopSubscriptions();
+      stopSubscriptions = null;
+    }
   }
 
   async function start(params: { kind: "countdown"; durationMs: number } | { kind: "stopwatch" }): Promise<StartTimerResult> {
@@ -148,20 +156,18 @@ export function createTimerController({
     getSnapshot: () => snapshot,
     subscribe(listener: () => void) {
       listeners.add(listener);
+      follow();
       return () => {
         listeners.delete(listener);
+        follow();
       };
     },
     configure(on: boolean, withSound: boolean) {
       sound = withSound;
       if (on === enabled) return;
       enabled = on;
-      if (on) {
-        stopSubscriptions = connect();
-      } else {
-        stopSubscriptions?.();
-        stopSubscriptions = null;
-      }
+      if (on && stopSubscriptions) void sync();
+      else follow();
     },
     sync,
     startCountdown: (durationMs: number) => start({ kind: "countdown", durationMs }),

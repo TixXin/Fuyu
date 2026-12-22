@@ -11,7 +11,7 @@ import {
 import { CHANNEL_KEY, UPDATE_PREFERENCES_KEY } from "../../../src/desktop/ui/features/updater/storage.ts";
 import { createSettingsClient } from "../../../src/desktop/ui/lib/settings-backup/settingsClient.ts";
 import { fileKeys, fingerprint, settingsFileText, settingsToApply } from "../../../src/desktop/ui/lib/settings-backup/settingsFile.ts";
-import { SETTINGS_FILE_SYNCED_KEY, watchOwnWrites } from "../../../src/desktop/ui/lib/settings-backup/storage.ts";
+import { SETTINGS_FILE_SYNCED_KEY, SETTINGS_FILE_SYNCED_KEYS_KEY, watchOwnWrites } from "../../../src/desktop/ui/lib/settings-backup/storage.ts";
 import { errorText } from "../../../src/desktop/ui/i18n/nativeError.ts";
 import * as errors from "../../../src/desktop/ui/i18n/sections/errors.ts";
 import { runtime } from "./updaterTestRuntime.mjs";
@@ -208,7 +208,11 @@ test("a failed rollback never writes the old backup to settings.json through set
       },
       keepOriginal: async () => {},
       readSynced: () => native.storage.getItem(SETTINGS_FILE_SYNCED_KEY),
-      saveSynced: (print) => native.storage.setItem(SETTINGS_FILE_SYNCED_KEY, print),
+      readSyncedKeys: () => native.storage.getItem(SETTINGS_FILE_SYNCED_KEYS_KEY),
+      saveSynced: (print, keys) => {
+        native.storage.setItem(SETTINGS_FILE_SYNCED_KEYS_KEY, keys);
+        native.storage.setItem(SETTINGS_FILE_SYNCED_KEY, print);
+      },
       setTimer: (callback) => { timers.set(nextTimer, callback); return nextTimer++; },
       clearTimer: (id) => timers.delete(id),
     });

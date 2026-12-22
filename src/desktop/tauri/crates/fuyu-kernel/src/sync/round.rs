@@ -1,16 +1,17 @@
 use serde_json::Value;
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
 
 use super::{
     backend::{Backend, BackendError},
-    base::{self, State},
+    base::{self, Place, State},
     categories::Category,
     codec::{self, Cipher},
     config::SyncCategory,
-    crypto::DataKey,
+    crypto::{migrate::list_all_device_files, DataKey},
     device,
     layout::{self, DeviceInfo, Doc, DocFile, Meta, SCHEMA_VERSION},
     merge::{self, Rules},
+    read_ahead::ReadAhead,
     Hlc,
 };
 
@@ -27,6 +28,7 @@ pub struct Options {
     pub allow_deletions: bool,
     pub allow_reset: bool,
     pub allow_plain: bool,
+    pub key_unreadable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +60,7 @@ pub struct Round<'a> {
     pub backend: &'a dyn Backend,
     pub me: &'a DeviceInfo,
     pub state_dir: &'a Path,
+    pub place: Option<Place<'a>>,
     pub clock: &'a mut dyn Clockwork,
     pub options: Options,
     pub unlocked_key: Option<&'a DataKey>,
@@ -67,6 +70,18 @@ pub struct Round<'a> {
 enum Remote {
     Docs(Vec<Doc>),
     Newer,
+}
+
+enum Contents {
+    Plain { own_file: bool },
+    Unclear { own_file: bool },
+    Sealed,
+}
+
+struct Opened {
+    cipher: Cipher,
+    key_id: Option<String>,
+    ids: Vec<String>,
 }
 
 enum DecodedFile {
@@ -84,8 +99,15 @@ fn read_plain_meta(backend: &dyn Backend) -> Result<Option<Value>, BackendError>
     }
 }
 
-fn read_json(backend: &dyn Backend, path: &str, cipher: &Cipher) -> Result<DecodedFile, BackendError> {
-    let Some(bytes) = backend.read(path)? else {
+fn failed(error: BackendError) -> RoundResult {
+    match error {
+        BackendError::Unavailable(message) => RoundResult::FolderMissing(message),
+        BackendError::Failed(message) => RoundResult::Failed(message),
+    }
+}
+
+fn read_json(files: &ReadAhead, path: &str, cipher: &Cipher) -> Result<DecodedFile, BackendError> {
+    let Some(bytes) = files.read(path)? else {
         return Ok(DecodedFile::Missing);
     };
     if codec::peek_schema_version(&bytes).is_some_and(|version| version > u64::from(SCHEMA_VERSION)) {
@@ -99,61 +121,150 @@ fn read_json(backend: &dyn Backend, path: &str, cipher: &Cipher) -> Result<Decod
 }
 
 impl Round<'_> {
-    fn check_meta(&mut self, state: &State) -> Result<(Cipher, Option<String>), RoundResult> {
-        let failed = |error: BackendError| match error {
-            BackendError::Unavailable(message) => RoundResult::FolderMissing(message),
-            BackendError::Failed(message) => RoundResult::Failed(message),
-        };
-        let expects_encryption = !self.options.allow_plain && (state.encrypted_key_id.is_some() || (state.synced_once && !state.known_plain && self.unlocked_key.is_some()));
+    fn on_lan(&self) -> bool {
+        self.place.is_some_and(|place| place.target == base::LAN_TARGET)
+    }
+
+    fn encryption_removed(&self, state: &mut State) -> RoundResult {
+        if state.encrypted_key_id.is_none() {
+            state.encrypted_key_id = Some(self.unlocked_key.map_or_else(|| base::UNKNOWN_KEY_ID.to_owned(), DataKey::key_id));
+        }
+        state.known_plain = false;
+        state.plain_agreed = None;
+        RoundResult::EncryptionRemoved
+    }
+
+    fn open(&mut self, state: &mut State, files: &ReadAhead, kinds: &[SyncCategory]) -> Result<Opened, RoundResult> {
         let meta = match read_plain_meta(self.backend).map_err(failed)? {
             Some(value) if layout::schema_version(&value) > u64::from(SCHEMA_VERSION) => {
                 return Err(RoundResult::NewerVersion);
             }
-            Some(value) => serde_json::from_value::<Meta>(value)
-                .map_err(|error| RoundResult::Failed(format!("meta.json is not readable: {error}")))?,
-            None if expects_encryption => return Err(RoundResult::EncryptionRemoved),
-            None if state.synced_once && !self.options.allow_reset => {
-                return Err(RoundResult::RemoteCleared);
-            }
-            None => {
-                let fresh = Meta::new(self.clock.now_ms());
-                let raw = codec::encode_plain(layout::META_FILE, &fresh).map_err(RoundResult::Failed)?;
-                self.backend.write(layout::META_FILE, &raw).map_err(failed)?;
-                fresh
-            }
+            Some(value) => Some(
+                serde_json::from_value::<Meta>(value)
+                    .map_err(|error| RoundResult::Failed(format!("meta.json is not readable: {error}")))?,
+            ),
+            None => None,
         };
+        let missing = meta.is_none();
+        if let Some(enc) = meta.and_then(|meta| meta.encryption) {
+            let key_id = enc.key_id();
+            if let Some(key) = self.unlocked_key.filter(|key| key.key_check() == enc.key_check) {
+                state.encrypted_key_id = Some(key_id.clone());
+                state.known_plain = false;
+                state.plain_agreed = None;
+                return Ok(Opened { cipher: Cipher::Encrypted(key.clone()), key_id: Some(key_id), ids: self.device_ids().map_err(failed)? });
+            }
+            state.encrypted_key_id = Some(key_id.clone());
+            state.known_plain = false;
+            state.plain_agreed = None;
+            return Err(RoundResult::EncryptionLocked { key_id });
+        }
+        if self.options.allow_plain && !self.on_lan() {
+            state.encrypted_key_id = None;
+            state.known_plain = true;
+            state.plain_agreed = Some(BTreeSet::new());
+        } else if !self.on_lan() {
+            self.check_unencrypted(state, missing).map_err(failed)?.map_or(Ok(()), Err)?;
+        }
+        if missing && state.synced_once && !self.options.allow_reset {
+            return Err(RoundResult::RemoteCleared);
+        }
+        let ids = self.device_ids().map_err(failed)?;
+        if !self.on_lan() && self.sealed_files_stop(state, files, &ids, kinds).map_err(failed)? {
+            return Err(self.encryption_removed(state));
+        }
+        if missing {
+            let fresh = Meta::new(self.clock.now_ms());
+            let raw = codec::encode_plain(layout::META_FILE, &fresh).map_err(RoundResult::Failed)?;
+            self.backend.write(layout::META_FILE, &raw).map_err(failed)?;
+        }
+        Ok(Opened { cipher: Cipher::Plain, key_id: None, ids })
+    }
 
-        match meta.encryption {
-            None if expects_encryption => Err(RoundResult::EncryptionRemoved),
-            None => Ok((Cipher::Plain, None)),
-            Some(enc) => {
-                let key_id = enc.key_id();
-                match self.unlocked_key.filter(|key| key.key_check() == enc.key_check) {
-                    Some(key) => Ok((Cipher::Encrypted(key.clone()), Some(key_id))),
-                    None => Err(RoundResult::EncryptionLocked { key_id }),
+    fn sealed_files_stop(&self, state: &mut State, files: &ReadAhead, ids: &[String], kinds: &[SyncCategory]) -> Result<bool, BackendError> {
+        let mut stops = false;
+        let mut mine = BTreeSet::new();
+        let me = &self.me.device_id;
+        for id in ids.iter().filter(|id| *id != me).chain([me]) {
+            let docs = kinds.iter().filter(|kind| !kind.needs_encryption()).map(|kind| layout::category_path(id, kind.name()));
+            for path in docs.chain([layout::device_info_path(id)]) {
+                if !files.is_sealed(&path)? {
+                    continue;
+                }
+                stops |= state.plain_agreed.is_none();
+                if id == me {
+                    mine.insert(path);
                 }
             }
         }
+        if let Some(agreed) = &mut state.plain_agreed {
+            stops |= !self.options.allow_plain && !mine.is_subset(agreed);
+            *agreed = mine;
+        }
+        Ok(stops)
     }
 
-    fn others(
-        &self,
-        cipher: &Cipher,
-        skipped: &mut Vec<String>,
-    ) -> Result<(Vec<String>, Vec<DeviceInfo>), BackendError> {
-        let mut ids = Vec::new();
+    fn device_ids(&self) -> Result<Vec<String>, BackendError> {
+        let listed = self.backend.list(layout::DEVICES_DIR)?;
+        Ok(listed.into_iter().filter(|listed| listed.is_dir && device::is_valid_id(&listed.name)).map(|listed| listed.name).collect())
+    }
+
+    fn check_unencrypted(&self, state: &mut State, meta_missing: bool) -> Result<Option<RoundResult>, BackendError> {
+        if state.plain_agreed.is_some() {
+            return Ok(None);
+        }
+        let marked = state.encrypted_key_id.as_deref();
+        let in_doubt = marked == Some(base::UNKNOWN_KEY_ID) || (marked.is_none() && state.synced_once && !state.known_plain);
+        let was_encrypted = marked.is_some_and(|id| id != base::UNKNOWN_KEY_ID) || (in_doubt && self.unlocked_key.is_some());
+        let needs_proof = in_doubt && (marked.is_some() || self.options.key_unreadable);
+        if was_encrypted || (needs_proof && meta_missing) {
+            return Ok(Some(self.encryption_removed(state)));
+        }
+        if state.known_plain && !meta_missing {
+            return Ok(None);
+        }
+        Ok(match self.contents(meta_missing)? {
+            Contents::Sealed => Some(self.encryption_removed(state)),
+            Contents::Plain { own_file } if needs_proof && !own_file => Some(self.encryption_removed(state)),
+            Contents::Unclear { own_file } if !state.known_plain && (meta_missing || !own_file) => Some(RoundResult::EncryptionRemoved),
+            _ => None,
+        })
+    }
+
+    fn contents(&self, meta_missing: bool) -> Result<Contents, BackendError> {
+        let own_dir = format!("{}/{}/", layout::DEVICES_DIR, self.me.device_id);
+        let files = list_all_device_files(self.backend)?;
+        let mut own_file = false;
+        let mut unclear = files.is_empty() && (!self.device_ids()?.is_empty() || (meta_missing && self.has_devices_dir()?));
+        for path in files {
+            match self.backend.read(&path) {
+                Ok(Some(bytes)) if codec::is_sealed(&bytes) => return Ok(Contents::Sealed),
+                Ok(Some(bytes)) if codec::decode_plain(&path, &bytes).is_ok() => own_file |= path.starts_with(&own_dir),
+                Ok(_) | Err(BackendError::Failed(_)) => unclear = true,
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(if unclear { Contents::Unclear { own_file } } else { Contents::Plain { own_file } })
+    }
+
+    fn has_devices_dir(&self) -> Result<bool, BackendError> {
+        let Some((root, name)) = layout::DEVICES_DIR.rsplit_once('/') else { return Ok(false) };
+        Ok(self.backend.list(root)?.iter().any(|listed| listed.is_dir && listed.name == name))
+    }
+
+    fn record_encryption(&self, key_id: Option<&str>) {
+        if let Some(Err(error)) = self.place.map(|place| base::record_encryption(place, key_id)) {
+            eprintln!("could not update the list of encrypted sync locations: {error}");
+        }
+    }
+
+    fn devices(&self, ids: &[String], files: &ReadAhead, cipher: &Cipher, skipped: &mut Vec<String>) -> Result<Vec<DeviceInfo>, BackendError> {
         let mut devices = Vec::new();
-        for listed in self.backend.list(layout::DEVICES_DIR)? {
-            if !listed.is_dir || !device::is_valid_id(&listed.name) {
-                continue;
-            }
-            if listed.name != self.me.device_id {
-                ids.push(listed.name.clone());
-            }
-            let path = layout::device_info_path(&listed.name);
-            match read_json(self.backend, &path, cipher) {
+        for id in ids {
+            let path = layout::device_info_path(id);
+            match read_json(files, &path, cipher) {
                 Ok(DecodedFile::Value(value)) => match serde_json::from_value::<DeviceInfo>(value) {
-                    Ok(info) if info.device_id == listed.name => devices.push(info),
+                    Ok(info) if info.device_id == *id => devices.push(info),
                     _ => skipped.push(path),
                 },
                 Ok(DecodedFile::Missing) => {}
@@ -161,13 +272,14 @@ impl Round<'_> {
                 Err(error) => return Err(error),
             }
         }
-        Ok((ids, devices))
+        Ok(devices)
     }
 
     fn remote_docs(
         &self,
         category: SyncCategory,
         others: &[String],
+        files: &ReadAhead,
         cipher: &Cipher,
         state: &mut State,
         skipped: &mut Vec<String>,
@@ -175,7 +287,7 @@ impl Round<'_> {
         let mut docs = Vec::new();
         for other in others {
             let path = layout::category_path(other, category.name());
-            let value = match read_json(self.backend, &path, cipher) {
+            let value = match read_json(files, &path, cipher) {
                 Ok(DecodedFile::Value(value)) => value,
                 Ok(DecodedFile::Missing) => continue,
                 Ok(DecodedFile::Newer) => return Ok(Remote::Newer),
@@ -200,19 +312,19 @@ impl Round<'_> {
         Ok(Remote::Docs(docs))
     }
 
-    fn push(&mut self, category: SyncCategory, doc: &Doc, cipher: &Cipher) -> Result<bool, BackendError> {
-        let path = layout::category_path(&self.me.device_id, category.name());
-        let current = match read_json(self.backend, &path, cipher) {
-            Ok(DecodedFile::Value(value)) => serde_json::from_value::<DocFile>(value).ok(),
+    fn uploaded(&self, category: SyncCategory, files: &ReadAhead, cipher: &Cipher) -> Option<DocFile> {
+        match read_json(files, &layout::category_path(&self.me.device_id, category.name()), cipher) {
+            Ok(DecodedFile::Value(value)) => serde_json::from_value(value).ok(),
             _ => None,
-        };
-        if current
-            .as_ref()
-            .is_some_and(|file| file.doc == *doc && file.schema_version == SCHEMA_VERSION)
-        {
+        }
+    }
+
+    fn push(&mut self, category: SyncCategory, doc: &Doc, current: Option<&DocFile>, cipher: &Cipher) -> Result<bool, BackendError> {
+        let path = layout::category_path(&self.me.device_id, category.name());
+        if current.is_some_and(|file| file.doc == *doc && file.schema_version == SCHEMA_VERSION) {
             return Ok(false);
         }
-        let written_at = current.as_ref().map_or(0, |file| file.written_at.saturating_add(1)).max(self.clock.now_ms());
+        let written_at = current.map_or(0, |file| file.written_at.saturating_add(1)).max(self.clock.now_ms());
         let file = DocFile {
             schema_version: SCHEMA_VERSION,
             category: category.name().into(),
@@ -229,6 +341,7 @@ impl Round<'_> {
         &mut self,
         category: &mut dyn Category,
         others: &[String],
+        files: &ReadAhead,
         cipher: &Cipher,
         state: &mut State,
         skipped: &mut Vec<String>,
@@ -239,7 +352,7 @@ impl Round<'_> {
             Ok(None) => return Ok(Outcome::NotReady),
             Err(error) => return Ok(Outcome::Failed(error)),
         };
-        let remotes = match self.remote_docs(kind, others, cipher, state, skipped)? {
+        let remotes = match self.remote_docs(kind, others, files, cipher, state, skipped)? {
             Remote::Docs(docs) => docs,
             Remote::Newer => return Ok(Outcome::NewerVersion),
         };
@@ -249,10 +362,11 @@ impl Round<'_> {
         let base = base::load(self.state_dir, kind.name());
         let first = base.is_none();
         let pinned = |id: &str| category.pinned(id);
-        let rules = Rules { first, pinned: &pinned };
+        let rules = Rules { first, keeps_pinned: state.restarted.contains(kind.name()), pinned: &pinned };
+        let uploaded = self.uploaded(kind, files, cipher);
         let mut merged = local.clone();
         if let Some(base) = &base {
-            merge::follow_fast_clocks(&mut merged, base, self.clock.now_ms(), &self.me.device_id);
+            merge::restamp_edits(&mut merged, base, uploaded.as_ref().map(|file| &file.doc), &self.me.device_id, self.clock.now_ms());
         }
         {
             let clock = &mut *self.clock;
@@ -279,10 +393,11 @@ impl Round<'_> {
                 return Ok(Outcome::Failed(error));
             }
         }
-        let pushed = self.push(kind, &merged, cipher)?;
+        let pushed = self.push(kind, &merged, uploaded.as_ref(), cipher)?;
         if let Err(error) = base::save(self.state_dir, kind.name(), &category.base(&merged)) {
             return Ok(Outcome::Failed(error));
         }
+        state.restarted.remove(kind.name());
         Ok(Outcome::Synced { changed_local, pushed })
     }
 
@@ -315,25 +430,43 @@ impl Round<'_> {
         if let Err(error) = self.backend.check() {
             return RoundResult::FolderMissing(error.message().to_string());
         }
-        let mut state = base::load_state(self.state_dir);
-        let (cipher, encrypted_key_id) = match self.check_meta(&state) {
-            Ok(found) => found,
-            Err(result) => {
-                if let RoundResult::EncryptionLocked { key_id } = &result {
-                    state.encrypted_key_id = Some(key_id.clone());
-                    if let Err(error) = base::save_state(self.state_dir, &state) {
-                        return RoundResult::Failed(error);
-                    }
-                }
-                return result;
+        let opened = match self.place {
+            Some(place) => base::state_at(place, self.unlocked_key.map(DataKey::key_id).as_deref()),
+            None => base::read_state(self.state_dir),
+        };
+        let mut state = match opened {
+            Ok(state) => state,
+            Err(error) => return RoundResult::Failed(error),
+        };
+        if self.on_lan() {
+            state.encrypted_key_id = None;
+            state.known_plain = true;
+        }
+        let before = state.clone();
+        let kinds: Vec<SyncCategory> = categories.iter().map(|category| category.kind()).collect();
+        let files = ReadAhead::new(self.backend);
+        let opened = self.open(&mut state, &files, &kinds);
+        if let Ok(Opened { key_id: Some(key_id), .. }) | Err(RoundResult::EncryptionLocked { key_id }) = &opened {
+            self.record_encryption(Some(key_id));
+        }
+        if state != before || (opened.is_ok() && !state.synced_once) {
+            if let Err(error) = base::save_state(self.state_dir, &state) {
+                return RoundResult::Failed(error);
             }
+        }
+        if state.plain_agreed.is_some() && before.plain_agreed.is_none() {
+            self.record_encryption(None);
+        }
+        let Opened { cipher, key_id: encrypted_key_id, ids } = match opened {
+            Ok(opened) => opened,
+            Err(result) => return result,
         };
         let mut skipped = Vec::new();
-        let (others, mut devices) = match self.others(&cipher, &mut skipped) {
+        let mut devices = match self.devices(&ids, &files, &cipher, &mut skipped) {
             Ok(found) => found,
-            Err(BackendError::Unavailable(message)) => return RoundResult::FolderMissing(message),
-            Err(BackendError::Failed(message)) => return RoundResult::Failed(message),
+            Err(error) => return failed(error),
         };
+        let others: Vec<String> = ids.into_iter().filter(|id| *id != self.me.device_id).collect();
         let mut outcomes = Vec::new();
         for category in categories.iter_mut() {
             let kind = category.kind();
@@ -342,7 +475,7 @@ impl Round<'_> {
                 outcomes.push((kind, Outcome::NotReady));
                 continue;
             }
-            let outcome = match self.sync_one(&mut **category, &others, &cipher, &mut state, &mut skipped) {
+            let outcome = match self.sync_one(&mut **category, &others, &files, &cipher, &mut state, &mut skipped) {
                 Ok(outcome) => outcome,
                 Err(BackendError::Unavailable(message)) => return RoundResult::FolderMissing(message),
                 Err(BackendError::Failed(message)) => Outcome::Failed(message),
@@ -353,12 +486,15 @@ impl Round<'_> {
             let _ = self.backend.delete(&layout::category_path(&self.me.device_id, kind.name()));
         }
         self.write_device_info(&mut state, &mut devices, &cipher);
-        state.known_plain = encrypted_key_id.is_none() && (state.known_plain || !state.synced_once || self.options.allow_plain);
+        state.known_plain = encrypted_key_id.is_none();
         state.synced_once = true;
         state.encrypted_key_id.clone_from(&encrypted_key_id);
         state.last_sync_at = self.clock.now_ms();
         if let Err(error) = base::save_state(self.state_dir, &state) {
             return RoundResult::Failed(error);
+        }
+        if encrypted_key_id.is_none() && !before.known_plain {
+            self.record_encryption(None);
         }
         devices.sort_by(|left, right| left.device_id.cmp(&right.device_id));
         RoundResult::Done {

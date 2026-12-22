@@ -35,4 +35,39 @@ export async function checkPluginSecretsTile(root: HTMLElement, { check, settle,
   );
   await toggle();
   await setEncryption("off");
+  const encGroup = [...root.querySelectorAll<HTMLElement>(".settings-group")].find(
+    (group) => group.querySelector(".settings-group__title")?.textContent === zh.encryption.groupTitle,
+  );
+  const cancelInitialEnable = [...(encGroup?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
+    (btn) => btn.textContent === zh.encryption.cancelAction,
+  );
+  if (cancelInitialEnable) {
+    await act(async () => { cancelInitialEnable.click(); });
+    await settle();
+  }
+  const snapshotBefore = harness.getStatus();
+  await act(async () => {
+    await harness.emitStatus({
+      phase: "needsConfirm",
+      confirm: { reason: "encryptionRemoved", category: null, removed: 0, total: 0 },
+      encryption: { state: "unlocked", hasLocalKey: true, keyId: "9f8e7d6c5b4a" },
+    });
+  });
+  await settle();
+  const turnOnBtn = [...(encGroup?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
+    (btn) => btn.textContent?.includes(zh.encryption.openEnableAction),
+  );
+  check(
+    root.querySelector(".sync-status__facts")?.textContent?.includes(zh.status.notEncrypted)
+      && Boolean(turnOnBtn)
+      && !turnOnBtn?.disabled,
+    "When encryption information is missing while sync stays connected, status shows not encrypted and End-to-end encryption offers Turn on",
+  );
+  await act(async () => { turnOnBtn?.click(); });
+  await settle();
+  check(Boolean(encGroup?.querySelector("#sync-enc-passphrase")), "Clicking Turn on opens the passphrase setup form");
+  await act(async () => {
+    await harness.emitStatus(snapshotBefore);
+  });
+  await settle();
 }

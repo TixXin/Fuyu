@@ -1,5 +1,5 @@
 use super::geometry::{
-    canvas_url_for_monitor, clamp_frame, frame_payload, frame_to_physical, CanvasFrame, DesktopCursorTarget,
+    canvas_url_for_monitor, clamp_frame, frame_payload, frame_to_physical, plan_canvas_move, CanvasFrame, DesktopCursorTarget,
     desktop_window_level, encode_query_component, is_desktop_widgets_label, normalize_requested_keys,
     pick_monitor_index, point_in_widget_rects, rect_occludes_work_area, resolve_active_monitor_keys,
     resolve_cursor_target, suspend_due, window_label_for_slot, MonitorSample, WidgetRect,
@@ -126,6 +126,18 @@ fn multi_monitor_resolution_falls_back_on_unplug_and_restores_on_replug() {
 }
 
 #[test]
+fn a_moved_canvas_reports_where_it_goes_while_the_window_still_has_its_old_bounds() {
+    let work = (0, 30, 3008, 1587);
+    let asked = CanvasFrame { x: 0.0, y: 528.0, width: 480.0, height: 768.0 };
+    let shrink = plan_canvas_move(work, 1.0, asked, (480, 1296));
+    assert_eq!(shrink.target, (0, 558, 480, 768));
+    assert!(!shrink.growing);
+    let told = shrink.payload;
+    assert_eq!((told.x, told.y, told.width, told.height), (asked.x, asked.y, asked.width, asked.height));
+    assert!(plan_canvas_move(work, 1.0, asked, (480, 64)).growing);
+}
+
+#[test]
 fn canvas_labels_urls_and_macos_desktop_level_are_well_formed() {
     assert_eq!(window_label_for_slot(0), "desktop-widgets-0");
     assert_eq!(window_label_for_slot(2), "desktop-widgets-2");
@@ -137,7 +149,7 @@ fn canvas_labels_urls_and_macos_desktop_level_are_well_formed() {
         canvas_url_for_monitor("-1920,0:1920x1080"),
         "index.html?window=desktop-widgets&monitor=-1920%2C0%3A1920x1080"
     );
-    assert_eq!(desktop_window_level(-2_147_483_623), -2_147_483_622);
+    assert_eq!(desktop_window_level(-2_147_483_603), -2_147_483_602);
 }
 
 #[test]

@@ -3,7 +3,7 @@ import test from "node:test";
 import { applySnapshot } from "../../../src/desktop/ui/lib/settings-backup/localSnapshot.ts";
 import { createSettingsClient } from "../../../src/desktop/ui/lib/settings-backup/settingsClient.ts";
 import { fileKeys, fingerprint, settingsFileText } from "../../../src/desktop/ui/lib/settings-backup/settingsFile.ts";
-import { SETTINGS_FILE_SYNCED_KEY } from "../../../src/desktop/ui/lib/settings-backup/storage.ts";
+import { SETTINGS_FILE_SYNCED_KEY, SETTINGS_FILE_SYNCED_KEYS_KEY } from "../../../src/desktop/ui/lib/settings-backup/storage.ts";
 import { mergeFields } from "../../../src/desktop/ui/lib/settings-backup/settingsChanges.ts";
 import { runtime } from "./updaterTestRuntime.mjs";
 
@@ -82,7 +82,11 @@ function twoWindows({ install, restoreBackup = async () => ({ ...OLD_SNAPSHOT })
     },
     keepOriginal: async () => {},
     readSynced: () => storage.getItem(SETTINGS_FILE_SYNCED_KEY),
-    saveSynced: (print) => quietly(() => storage.setItem(SETTINGS_FILE_SYNCED_KEY, print)),
+    readSyncedKeys: () => storage.getItem(SETTINGS_FILE_SYNCED_KEYS_KEY),
+    saveSynced: (print, keys) => quietly(() => {
+      storage.setItem(SETTINGS_FILE_SYNCED_KEYS_KEY, keys);
+      storage.setItem(SETTINGS_FILE_SYNCED_KEY, print);
+    }),
     setTimer: (callback) => { timers.set(nextTimer, callback); return nextTimer++; },
     clearTimer: (id) => timers.delete(id),
   });

@@ -176,12 +176,15 @@ impl SyncConfig {
     pub fn target_key(&self) -> Option<String> {
         match self.active_backend() {
             SyncBackendKind::Off => None,
-            SyncBackendKind::Folder => self.folder.as_ref().map(|folder| format!("folder:{folder}")),
+            SyncBackendKind::Folder => self
+                .folder
+                .as_deref()
+                .map(super::target::folder_key),
             SyncBackendKind::Webdav => self
                 .webdav
                 .as_ref()
-                .map(|webdav| format!("webdav:{}|{}", webdav.url, webdav.username)),
-            SyncBackendKind::Lan => Some("lan".into()),
+                .map(|webdav| super::target::webdav_key(&webdav.url, &webdav.username)),
+            SyncBackendKind::Lan => Some(super::base::LAN_TARGET.into()),
         }
     }
 

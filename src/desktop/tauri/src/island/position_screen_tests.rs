@@ -322,3 +322,21 @@ fn a_main_screen_that_grows_up_to_the_far_edge_of_its_twin_does_not_take_the_twi
     assert_eq!(during.custom_position.and_then(|position| position.screen), Some(PositionScreen { id: 0, ..beside.mark() }));
     assert_eq!(settled(during, &[main, beside], W).placed_position(), docked.placed_position());
 }
+
+#[test]
+fn an_island_goes_back_to_its_screen_when_identical_screens_left_one_by_one_and_return_together() {
+    let main = Screen { id: 2, frame: (0, 0, 1920, 1080), work: (0, 0, 1920, 1080), scale: 1.0 };
+    let beside = Screen { frame: (1920, 0, 1920, 1080), work: (1920, 0, 1920, 1080), ..main };
+    let laptop_beside = Screen { id: 1, frame: (-1728, 0, 1728, 1117), work: (-1728, 0, 1728, 1117), scale: 1.0 };
+    let laptop_alone = Screen { frame: (0, 0, 1728, 1117), work: (0, 0, 1728, 1117), ..laptop_beside };
+
+    for center in [960, 1440] {
+        let docked = settled(at(bottom(main, center)), &[main, laptop_beside, beside], W);
+        let one_left = settled(docked, &[main, laptop_beside], W);
+        assert_eq!(one_left.custom_position.and_then(|position| position.screen), Some(main.mark()));
+        let unplugged = settled(one_left, &[laptop_alone], W);
+        let back = settled(unplugged, &[main, laptop_beside, beside], W);
+        assert_eq!(back.placed_position(), docked.placed_position());
+        assert!(back.placed_position().is_some());
+    }
+}

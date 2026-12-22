@@ -4,6 +4,7 @@ import { createSettingsClient } from "./settingsClient.ts";
 import {
   markSettingsOriginalKept,
   readSettingsFileSynced,
+  readSettingsFileSyncedKeys,
   removeSettings,
   restoreBackup,
   saveSettingsFileSynced,
@@ -30,6 +31,7 @@ export function connectSettingsClient() {
     save: saveSettingsChanges,
     keepOriginal: keepOriginalOnce,
     readSynced: readSettingsFileSynced,
+    readSyncedKeys: readSettingsFileSyncedKeys,
     saveSynced: saveSettingsFileSynced,
   });
   watchOwnWrites(client.onOwnWrite);

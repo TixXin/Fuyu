@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="UTF-8" />
+  <title>插件容器预设</title>
+  <style>
+    * { box-sizing: border-box; }
+    html body { margin: 0; background: #c5cfcc; font: 14px "Segoe UI", "Microsoft YaHei", sans-serif; }
+    #stage { display: grid; grid-template-columns: repeat(2, 420px); gap: 16px; justify-content: center; padding: 24px; }
+    .scene { padding: 20px; border-radius: 22px; }
+    .wallpaper { background: radial-gradient(circle at 18% 22%, #ffb36b 0 12%, transparent 13%), radial-gradient(circle at 82% 70%, #63e0c4 0 16%, transparent 17%), repeating-linear-gradient(45deg, #3558c9 0 14px, #6f47bd 14px 28px); }
+    .plain { background: #15161a; }
+    .plain.island-light { background: #f2f2f5; }
+    .on-white { background: #ffffff; }
+    .on-black { background: #000000; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .sample__title { font-size: 14px; font-weight: 600; }
+    .sample__note { margin-top: 4px; color: var(--fuyu-plugin-text-secondary); font-size: 12px; line-height: 1.5; }
+    #results { max-width: 860px; margin: 0 auto 24px; padding: 0 24px; color: #1b302a; font-size: 13px; line-height: 1.8; white-space: pre-wrap; }
+  </style>
+  <div id="stage"></div>
+  <pre id="results" role="status">准备检查…</pre>
+  <script type="module" src="./plugin-surfaces.tsx"></script>
+</html>

@@ -108,7 +108,7 @@ impl ClipDevice {
         } else {
             vec![SyncCategory::ClipFavorites]
         };
-        let mut round = Round { backend: &backend as &dyn Backend, me: &me, state_dir: &self.state, clock: &mut self.clock, options: Options::default(), unlocked_key: None, backup: &mut backup };
+        let mut round = Round { backend: &backend as &dyn Backend, me: &me, state_dir: &self.state, place: None, clock: &mut self.clock, options: Options::default(), unlocked_key: None, backup: &mut backup };
         round.run(&mut categories, &disabled)
     }
 }

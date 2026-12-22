@@ -1,6 +1,8 @@
 pub mod commands;
 pub mod migrate;
 #[cfg(test)]
+mod location_tests;
+#[cfg(test)]
 mod tests;
 
 use argon2::{Algorithm, Argon2, Params, Version};

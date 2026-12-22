@@ -25,7 +25,7 @@ const LEFT_OUT: [&str; 14] = [
     "clipboard-images",
     "screenshots",
 ];
-const LEFT_OUT_PREFIXES: [&str; 4] = ["agent-", "fuyu-agent-", "focusd-agent-", "clipboard-history.db"];
+const LEFT_OUT_PREFIXES: [&str; 5] = ["agent-", "fuyu-agent-", "focusd-agent-", "clipboard-history.db", "sync-encrypted.damaged-"];
 const LEFT_OUT_SUFFIXES: [&str; 4] = [".tmp", ".migrating", ".copying", "cache"];
 const SWITCHED_OFF: [&str; 4] = [
     "fuyu-qq-notifications-enabled",
@@ -164,7 +164,7 @@ mod tests {
             "agent-remote-hosts.json", "agent-sessions-seen.json", "agent-notifications", "agent-sessions", "agent-terminals",
             "fuyu-agent-status.ps1", "fuyu-agent-running.cmd", "focusd-agent-status.ps1", "ssh-tunnels.json", "ssh", "remote-sessions", "wechat-gate",
             "clipboard-history.json", "clipboard-history.db", "clipboard-history.db-wal", "clipboard-history.db.broken-1", "clipboard-images", "screenshots", "lyrics-cache", "todos.json.tmp", "x.migrating", "Fuyu.Lock",
-            "sync-device.json", "sync-config.json", "sync-state",
+            "sync-device.json", "sync-config.json", "sync-state", "sync-encrypted.json",
         ] {
             assert!(!carried(name), "{name}");
         }
