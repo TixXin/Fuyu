@@ -6,11 +6,12 @@ import { usePluginMarketCatalog } from "./usePluginMarketCatalog";
 export function RevocationUncheckedNote({ names }: { names: readonly string[] }) {
   const text = useTranslation().settings.pluginHost.marketPage.confirm;
   const { snapshot } = usePluginMarketCatalog(true);
-  if (!revocationsUnchecked(snapshot, names)) return null;
+  const unchecked = revocationsUnchecked(snapshot, names);
+  if (!unchecked) return null;
   return (
     <p className="plugin-callout" data-callout="revocations-unchecked">
       <Info size={15} strokeWidth={2.2} aria-hidden="true" />
-      <span>{names.length > 1 ? text.revocationsUncheckedMany : text.revocationsUnchecked}</span>
+      <span>{unchecked === "many" ? text.revocationsUncheckedMany : text.revocationsUnchecked}</span>
     </p>
   );
 }

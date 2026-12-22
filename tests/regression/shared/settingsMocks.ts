@@ -78,6 +78,8 @@ const replyMarker = () => ({
   remotes: [],
 });
 export const replyMarkerCalls: boolean[] = [];
+export const desktopMonitors = { value: [{ key: "0,0:1920x1080", name: "DISPLAY1", width: 1920, height: 1080, scaleFactor: 1.5, isPrimary: true },
+  { key: "1920,0:2560x1440", name: "DISPLAY2", width: 2560, height: 1440, scaleFactor: 1.25, isPrimary: false }] };
 export const desktopWidgetsCalls: { enabled: boolean; monitorKey: string | null }[] = [];
 export const openedUrls: string[] = [];
 export const islandNotch: { value: { width: number; height: number } | null } = { value: new URLSearchParams(location.search).has("notch") ? { width: 200, height: 32 } : null };
@@ -97,10 +99,7 @@ mockIPC((command, payload) => {
     case "take_pending_plugin_packages": return [];
     case "set_power_runtime_state": case "set_desktop_widget_rects": case "set_desktop_widgets_interactive": case "open_desktop_widget_island_page": return null;
     case "get_desktop_widgets_status": return { supported: true, open: false, visible: false, suspended: false, monitorKey: null, platform: "windows" };
-    case "list_desktop_widget_monitors": return [
-      { key: "0,0:1920x1080", name: "DISPLAY1", width: 1920, height: 1080, scaleFactor: 1.5, isPrimary: true },
-      { key: "1920,0:2560x1440", name: "DISPLAY2", width: 2560, height: 1440, scaleFactor: 1.25, isPrimary: false },
-    ];
+    case "list_desktop_widget_monitors": return desktopMonitors.value;
     case "set_desktop_widgets_enabled": {
       const monitorKey = typeof args.monitorKey === "string" ? args.monitorKey : null;
       desktopWidgetsCalls.push({ enabled: Boolean(args.enabled), monitorKey });

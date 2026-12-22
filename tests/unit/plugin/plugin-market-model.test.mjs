@@ -363,7 +363,7 @@ test("includeUpdatablePlugins preserves installed plugins with warned or unrevie
   assert.deepEqual(sortPlugins(merged, "newest").map((item) => item.name), ["@a/warned-owned", "@a/unreviewed-owned", "@fuyu/rss"]);
 });
 
-test("a plugin counts as unchecked when the list of its own source or of anything installed with it has a warning", () => {
+test("which versions count as unchecked follows the lists of their own sources, including what is installed along", () => {
   const team = { id: "team-1", name: "Acme" };
   const plugins = [
     plugin("@fuyu/weather"),
@@ -371,12 +371,14 @@ test("a plugin counts as unchecked when the list of its own source or of anythin
     plugin("@acme/plain", { origin: team }),
   ];
   const unchecked = (official, own, names) => revocationsUnchecked({ plugins, revocationWarning: official, sources: [{ id: "official" }, { id: "team-1", revocationWarning: own }] }, names);
-  assert.equal(unchecked(null, null, ["@acme/board", "@fuyu/weather"]), false);
-  assert.equal(unchecked("network", null, ["@fuyu/weather"]), true);
-  assert.equal(unchecked("network", null, ["@acme/plain"]), false);
-  assert.equal(unchecked("network", null, ["@acme/board"]), true);
-  assert.equal(unchecked(null, "behind", ["@acme/plain"]), true);
-  assert.equal(unchecked(null, "behind", ["@fuyu/weather"]), false);
-  assert.equal(unchecked("network", null, []), false);
-  assert.equal(revocationsUnchecked(null, ["@fuyu/weather"]), false);
+  assert.equal(unchecked(null, null, ["@acme/board", "@fuyu/weather"]), null);
+  assert.equal(unchecked("network", null, ["@fuyu/weather"]), "one");
+  assert.equal(unchecked("network", null, ["@acme/plain"]), null);
+  assert.equal(unchecked("network", null, ["@acme/board"]), "many");
+  assert.equal(unchecked(null, "behind", ["@acme/plain"]), "one");
+  assert.equal(unchecked(null, "behind", ["@acme/plain", "@fuyu/weather"]), "many");
+  assert.equal(unchecked(null, "behind", ["@fuyu/weather"]), null);
+  assert.equal(unchecked("network", "behind", ["@acme/gone"]), null);
+  assert.equal(unchecked("network", null, []), null);
+  assert.equal(revocationsUnchecked(null, ["@fuyu/weather"]), null);
 });

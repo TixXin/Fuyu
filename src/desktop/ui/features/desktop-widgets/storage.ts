@@ -100,7 +100,14 @@ export function subscribeDesktopWidgetsSettings(listener: (settings: DesktopWidg
 export function useDesktopWidgetsSettings() {
   const [settings, setSettings] = useState<DesktopWidgetsSettings>(loadDesktopWidgetsSettings);
 
-  useEffect(() => subscribeDesktopWidgetsSettings(setSettings), []);
+  useEffect(() => {
+    const stop = subscribeDesktopWidgetsSettings(setSettings);
+    setSettings((current) => {
+      const latest = loadDesktopWidgetsSettings();
+      return JSON.stringify(latest) === JSON.stringify(current) ? current : latest;
+    });
+    return stop;
+  }, []);
 
   const save = useCallback((next: DesktopWidgetsSettings | ((current: DesktopWidgetsSettings) => DesktopWidgetsSettings)) => {
     const resolved = typeof next === "function" ? next(loadDesktopWidgetsSettings()) : next;
