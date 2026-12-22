@@ -348,8 +348,7 @@ fn change_in(
 ) -> Result<Vec<AgentConfigDirEntry>, UserError> {
     require_settings_window(window_label)?;
     let home_dir = windows_home_dir().map_err(|error| UserError::new("internal", "Could not locate your home folder.").detail(error))?;
-    let _turn = hook_turn::take(&home_dir)
-        .map_err(|error| UserError::new("agentConfigDirs.busy", "Fuyu is still changing the agents' hooks.").detail(error))?;
+    let _turn = hook_turn::take(&home_dir).map_err(hook_turn::user_error)?;
     let current = {
         let mut guard = STORE.write().unwrap_or_else(PoisonError::into_inner);
         if !guard.loaded {

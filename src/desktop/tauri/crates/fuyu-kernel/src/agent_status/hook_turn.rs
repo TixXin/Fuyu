@@ -7,8 +7,10 @@ use std::{
     time::Duration,
 };
 
-const LONGEST_WAIT: Duration = Duration::from_secs(30);
-const BUSY: &str = "Fuyu is still changing the agents' hooks. Nothing was changed this time; try again in a moment";
+use fuyu_base::user_error::UserError;
+
+pub const LONGEST_WAIT: Duration = Duration::from_secs(30);
+pub const BUSY: &str = "Fuyu is still changing the agents' hooks. Nothing was changed this time; try again in a moment.";
 
 static TAKEN: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
 static FREED: Condvar = Condvar::new();
@@ -20,6 +22,14 @@ thread_local! {
 pub struct HookTurn {
     home: Option<PathBuf>,
     this_thread_only: PhantomData<*const ()>,
+}
+
+pub fn user_error(error: String) -> UserError {
+    if error == BUSY {
+        UserError::new("agentHooks.busy", error)
+    } else {
+        error.into()
+    }
 }
 
 pub fn take(home_dir: &Path) -> Result<HookTurn, String> {
