@@ -362,7 +362,7 @@ impl Round<'_> {
         let base = base::load(self.state_dir, kind.name());
         let first = base.is_none();
         let pinned = |id: &str| category.pinned(id);
-        let rules = Rules { first, pinned: &pinned };
+        let rules = Rules { first, keeps_pinned: state.restarted.contains(kind.name()), pinned: &pinned };
         let uploaded = self.uploaded(kind, files, cipher);
         let mut merged = local.clone();
         if let Some(base) = &base {
@@ -397,6 +397,7 @@ impl Round<'_> {
         if let Err(error) = base::save(self.state_dir, kind.name(), &category.base(&merged)) {
             return Ok(Outcome::Failed(error));
         }
+        state.restarted.remove(kind.name());
         Ok(Outcome::Synced { changed_local, pushed })
     }
 

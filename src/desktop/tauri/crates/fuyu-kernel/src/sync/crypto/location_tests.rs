@@ -16,11 +16,13 @@ use crate::sync::{
     backend::{Backend, BackendError, Listed},
     backend_folder::FolderBackend,
     base,
+    categories::settings::Local,
     codec,
     config::{self, SyncBackendKind, SyncCategory, SyncConfig},
     engine::SyncService,
     platform::SyncPlatform as _,
     round::{Options, RoundResult},
+    settings_meta::SettingsMeta,
     status::{ConfirmReason, SyncPhase, SyncStatus},
     test_devices::{temp, todo, Device},
 };
@@ -517,4 +519,39 @@ fn a_first_round_that_breaks_off_does_not_take_over_the_switches_twice() {
     mine.set_settings(switches(false, 1.2));
     assert!(matches!(mine.sync(&folder), RoundResult::Done { .. }));
     assert_eq!(setting(&mine, "musicEnabled"), json!(false), "turned off since");
+}
+
+#[test]
+fn a_restored_backup_keeps_this_computers_switches_and_takes_newer_settings() {
+    let root = temp("location-restore-settings");
+    let (folder, _) = cloud(&root, "cloud");
+    let mut other = Device::new("a1b2c3d4e5f60718", &root);
+    let mut mine = Device::new("b2c3d4e5f6071829", &root);
+    mine.set_settings(switches(false, 1.0));
+    assert!(matches!(mine.sync(&folder), RoundResult::Done { .. }));
+    assert!(matches!(other.sync(&folder), RoundResult::Done { .. }));
+    other.set_settings(switches(true, 1.0));
+    for device in [&mut other, &mut mine] {
+        assert!(matches!(device.sync(&folder), RoundResult::Done { .. }));
+    }
+    let old = mine.settings.local.clone();
+    other.clock.wall += 60_000;
+    other.set_settings(switches(true, 1.2));
+    for device in [&mut other, &mut mine] {
+        assert!(matches!(device.sync(&folder), RoundResult::Done { .. }));
+    }
+    assert_eq!((setting(&mine, "musicEnabled"), setting(&mine, "fontScale")), (json!(false), json!(1.2)));
+
+    for with_times in [true, false] {
+        mine.settings.local = Local { keys: old.keys.clone(), meta: if with_times { old.meta.clone() } else { SettingsMeta::default() } };
+        let marker = root.join("restored.json");
+        fs::write(&marker, "{}").expect("marker");
+        base::drop_docs_after_restore(&mine.state, &marker).expect("restore");
+        assert!(!marker.exists());
+        for device in [&mut mine, &mut other] {
+            assert!(matches!(device.sync(&folder), RoundResult::Done { .. }));
+        }
+        assert_eq!((setting(&mine, "musicEnabled"), setting(&mine, "fontScale")), (json!(false), json!(1.2)), "{with_times}");
+        assert_eq!((setting(&other, "musicEnabled"), setting(&other, "fontScale")), (json!(true), json!(1.2)), "{with_times}");
+    }
 }

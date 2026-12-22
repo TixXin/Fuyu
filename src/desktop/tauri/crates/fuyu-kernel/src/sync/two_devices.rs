@@ -256,7 +256,7 @@ fn a_note_edited_on_one_side_only_is_simply_taken() {
     let local = layout::Doc { notes: [("d".to_string(), base.clone())].into(), ..Default::default() };
     let remote = layout::Doc { notes: [("d".to_string(), Note { text: "x y".into(), updated_at: Hlc::from_millis(2, "devb") })].into(), ..Default::default() };
     let pinned = |_: &str| false;
-    let rules = merge::Rules { first: false, pinned: &pinned };
+    let rules = merge::Rules { first: false, keeps_pinned: false, pinned: &pinned };
     let merged = merge::merge(&local, &remote, Some(&local), &rules, &mut || panic!("no conflict"));
     assert_eq!(merged.notes["d"].text, "x y");
 }
@@ -701,7 +701,7 @@ fn same_stamp_entries_with_as_many_fields_keep_the_local_one_as_before() {
     local.put("k", json!({ "theme": "dark" }), stamp.clone());
     remote.put("k", json!({ "theme": "light" }), stamp);
     let pinned = |_: &str| false;
-    let rules = merge::Rules { first: false, pinned: &pinned };
+    let rules = merge::Rules { first: false, keeps_pinned: false, pinned: &pinned };
     let merged = merge::merge(&local, &remote, None, &rules, &mut || panic!("no conflict"));
     assert_eq!(merged.entries["k"].value, json!({ "theme": "dark" }));
     let merged = merge::merge(&remote, &local, None, &rules, &mut || panic!("no conflict"));

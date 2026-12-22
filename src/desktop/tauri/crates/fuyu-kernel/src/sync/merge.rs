@@ -11,6 +11,7 @@ pub const BRAKE_MIN_REMOVED: usize = 5;
 
 pub struct Rules<'a> {
     pub first: bool,
+    pub keeps_pinned: bool,
     pub pinned: &'a dyn Fn(&str) -> bool,
 }
 
@@ -69,7 +70,7 @@ fn merge_entries(local: &Doc, remote: &Doc, rules: &Rules, merged: &mut Doc) {
     let ids: BTreeSet<&String> = local.entries.keys().chain(remote.entries.keys()).chain(local.tombstones.keys()).chain(remote.tombstones.keys()).collect();
     for id in ids {
         let (kept, theirs) = (local.entries.get(id), remote.entries.get(id));
-        let entry = match ((rules.pinned)(id), rules.first) {
+        let entry = match ((rules.pinned)(id), rules.first && !rules.keeps_pinned) {
             (true, true) => theirs.or(kept),
             (true, false) => kept.or(theirs),
             (false, _) => pick(kept, theirs, rules.first),

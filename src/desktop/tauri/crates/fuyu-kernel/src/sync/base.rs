@@ -43,6 +43,8 @@ pub struct State {
     pub target: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plain_agreed: Option<BTreeSet<String>>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub restarted: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -303,6 +305,12 @@ pub fn clear(dir: &Path) -> Result<(), String> {
 pub fn drop_docs_after_restore(dir: &Path, marker: &Path) -> Result<(), String> {
     if !marker.exists() {
         return Ok(());
+    }
+    let synced = SyncCategory::ALL.iter().map(|category| category.name()).filter(|name| doc_path(dir, name).exists());
+    let synced: BTreeSet<String> = synced.map(str::to_owned).collect();
+    if let Some(mut state) = stored_state(dir)?.filter(|_| !synced.is_empty()) {
+        state.restarted.extend(synced);
+        save_state(dir, &state)?;
     }
     for category in SyncCategory::ALL {
         remove(&doc_path(dir, category.name()))?;
