@@ -3,6 +3,7 @@ import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync }
 import os from "node:os";
 import path from "node:path";
 import { PREPUSHED_SHA_ENV, prepushCommit, remoteConfig } from "../heavy/remote.mjs";
+import { formatPostmergeReport, runPostmergeCheck } from "./postmergeCheck.mjs";
 import { INTEGRATION_BRANCH, git, mainCheckoutOf, tryGit } from "./settings.mjs";
 import { runCi } from "./verifyCi.mjs";
 import { VERIFY_SUPERSEDED_EXIT, releaseOnExit, verifyLockFile, waitForVerifyLock } from "./verifyLock.mjs";
@@ -246,7 +247,7 @@ function runStep(step, dir, pages, logDir, running, { commands, extraEnv = {} })
   });
 }
 
-export async function verifyCommand(args) {
+export async function verifyCommand(args, { postmergeCheck = runPostmergeCheck } = {}) {
   const request = verifyRequest(args);
   if (request.error) {
     console.error(`[verify] ${request.error}`);
@@ -272,6 +273,15 @@ export async function verifyCommand(args) {
       ? `[verify] ${shortSha} 已经验证通过（${request.steps.join("、")}），跳过重复验证。`
       : `[verify] ${shortSha} 已被已验证通过的更新提交 ${shortCover} 覆盖（包含 ${request.steps.join("、")}），跳过重复验证；可直接 pnpm mq:land --yes --upto ${shortCover} --body <文件>。`;
   };
+  if (!args.includes("--only") && !request.pages.length) {
+    const checked = postmergeCheck({ cwd: main, base: `origin/${INTEGRATION_BRANCH}`, head: sha });
+    if (!checked.ok) {
+      console.error(formatPostmergeReport(checked));
+      console.error(`[verify] ${sha.slice(0, 9)} 还差：机械检查`);
+      console.error("  没排队、没占用测试机器。修好再提交，验新的提交；确认是误报就加 --only <项> 跳过这一步。");
+      return 1;
+    }
+  }
   const release = await waitForVerifyLock({
     file: verifyLockFile(commonDir(main)),
     sha,

@@ -3,6 +3,7 @@ import path from "node:path";
 import { countLines, INLINE_TEST_LIMIT, inlineTestLines, lineLimitFor, SCAN_ROOTS } from "../check/check-file-size.mjs";
 import { COMCTL32_V6_ONLY } from "../release/comctl32-check.mjs";
 import { checkI18n, checkPlugins, checkSettingsWhitelist } from "./postmergeRuntimeChecks.mjs";
+import { checkAppStyles } from "./postmergeStyles.mjs";
 import { INTEGRATION_BRANCH, tryGit } from "./settings.mjs";
 
 const DOC_IGNORED_PREFIXES = ["docs/tasks/0-archive/", "docs/releases/", "vendor/"];
@@ -311,6 +312,7 @@ export function runPostmergeCheck({ cwd = process.cwd(), base = `origin/${INTEGR
     ["i18n", checkI18n],
     ["settings-whitelist", checkSettingsWhitelist],
     ["comctl32", checkComctl32],
+    ["app-styles", checkAppStyles],
   ];
   const ran = [];
   for (const [name, fn] of checks) {
