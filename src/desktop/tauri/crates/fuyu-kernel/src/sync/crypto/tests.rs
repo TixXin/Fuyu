@@ -24,7 +24,7 @@ use crate::sync::{
     },
 };
 
-fn fast_kdf() -> KdfStrength {
+pub(super) fn fast_kdf() -> KdfStrength {
     KdfStrength {
         memory_kib: 8_192,
         iterations: 1,
@@ -172,7 +172,7 @@ fn changing_passphrase_rewraps_meta_without_rewriting_device_files() {
     );
 }
 
-fn all_device_files_are_sealed(backend: &dyn Backend) -> bool {
+pub(super) fn all_device_files_are_sealed(backend: &dyn Backend) -> bool {
     list_all_device_files(backend).expect("list").iter().all(|path| {
         let raw = backend.read(path).expect("read").expect("bytes");
         String::from_utf8_lossy(&raw).contains("\"fuyuEncrypted\"")
@@ -434,7 +434,7 @@ fn exercise_full_migration_and_sync(name: &str, backend_a: &dyn Backend, backend
     .expect("encrypted reset");
     assert!(list_all_device_files(backend_a).expect("empty after reset").is_empty());
 
-    base::forget(&a.state);
+    base::clear(&a.state).expect("clear");
     a.key = Some(reset_created.1.clone());
     assert!(matches!(
         a.sync_backend(
@@ -522,8 +522,8 @@ impl DeletePwGate {
     }
 }
 
-struct TestServicePlatform {
-    todos: std::sync::Arc<std::sync::Mutex<Value>>,
+pub(super) struct TestServicePlatform {
+    pub(super) todos: std::sync::Arc<std::sync::Mutex<Value>>,
     webdav_password: std::sync::Mutex<Option<String>>,
     data_key: std::sync::Mutex<Option<DataKey>>,
     fail_data_key_read: std::sync::atomic::AtomicBool,
@@ -531,7 +531,7 @@ struct TestServicePlatform {
 }
 
 impl TestServicePlatform {
-    fn new(secret_title: &str, device_id: &str) -> Self {
+    pub(super) fn new(secret_title: &str, device_id: &str) -> Self {
         let initial = json!({
             "date": "2026-12-22",
             "todos": [{
@@ -641,9 +641,23 @@ impl crate::sync::platform::SyncPlatform for TestServicePlatform {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         Ok(())
     }
+
+    fn start_lan(
+        &self,
+        home: &std::path::Path,
+        device_id: &str,
+        name: &str,
+        wake: crate::sync::lan::runtime::Wake,
+    ) -> Result<std::sync::Arc<crate::sync::lan::host::Host>, fuyu_base::user_error::UserError> {
+        use crate::sync::lan::{host::Host, identity::generate, store::StoreServe};
+        let serve = StoreServe::new(home, device_id, wake, std::sync::Arc::new(|_, _| Ok(())));
+        Ok(Host::new(generate().expect("identity"), device_id.into(), name.into(), home.to_path_buf(), std::sync::Arc::new(serve)))
+    }
+
+    fn stop_lan(&self) {}
 }
 
-fn make_sync_service(
+pub(super) fn make_sync_service(
     root: &std::path::Path,
     tag: &str,
     platform: std::sync::Arc<TestServicePlatform>,
@@ -711,6 +725,7 @@ fn upgrading_from_before_d255_with_missing_meta_keeps_asking_after_stopping_and_
                 encrypted_key_id: None,
                 known_plain: false,
                 seen_writes: Default::default(),
+                target: None,
             },
         )
         .expect("save pre-d255 state");
@@ -1058,7 +1073,7 @@ fn unreadable_encrypted_targets_file_keeps_other_entries_and_damaged_file_backs_
     let targets_path = home.join(base::ENCRYPTED_TARGETS_FILE);
     let saved_before: BTreeMap<String, String> =
         serde_json::from_slice(&std::fs::read(&targets_path).expect("read initial")).expect("parse initial");
-    assert_eq!(saved_before.len(), 2);
+    assert_eq!(saved_before.len(), 3);
 
     #[cfg(windows)]
     {
@@ -1223,7 +1238,7 @@ fn unreadable_encrypted_targets_file_keeps_other_entries_and_damaged_file_backs_
     let marked = |next: &str| {
         base::retarget(&damaged_home, None, Some(next)).expect("connect");
         let state = base::load_state(&damaged_home.join(base::DIR_NAME));
-        base::forget(&damaged_home.join(base::DIR_NAME));
+        base::clear(&damaged_home.join(base::DIR_NAME)).expect("clear");
         state.encrypted_key_id
     };
     assert_eq!(marked("folder:/kept").as_deref(), Some("kept-key"), "entries that can still be read are kept");
@@ -1266,6 +1281,7 @@ fn pre_d255_plain_store_keeps_syncing_when_keychain_errors_while_unproven_store_
         encrypted_key_id: None,
         known_plain: false,
         seen_writes: Default::default(),
+        target: None,
     };
     base::save_state(&home_plain.join(base::DIR_NAME), &legacy_state).expect("write pre-d255 state");
 

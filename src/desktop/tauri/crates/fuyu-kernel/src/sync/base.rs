@@ -1,5 +1,11 @@
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, io, path::Path, thread, time::Duration};
+use std::{
+    collections::BTreeMap,
+    fs, io,
+    path::{Path, PathBuf},
+    thread,
+    time::Duration,
+};
 
 use super::{
     layout::Doc,
@@ -12,7 +18,8 @@ pub const ENCRYPTED_TARGETS_FILE: &str = "sync-encrypted.json";
 pub const UNKNOWN_KEY_ID: &str = "unknown";
 const LOST_TARGETS: &str = "damaged";
 pub const LAN_TARGET: &str = "lan";
-const READ_RETRY_WAITS: [Duration; 3] = [Duration::from_millis(50), Duration::from_millis(100), Duration::from_millis(150)];
+const NO_TARGET: &str = "off";
+const RETRY_WAITS: [Duration; 3] = [Duration::from_millis(50), Duration::from_millis(100), Duration::from_millis(150)];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +38,14 @@ pub struct State {
     pub known_plain: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub seen_writes: BTreeMap<String, u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Place<'a> {
+    pub home: &'a Path,
+    pub target: &'a str,
 }
 
 fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -40,27 +55,55 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     fuyu_base::fs_write::replace_file(path, bytes).map_err(|error| format!("Could not write {}: {error}", path.display()))
 }
 
-fn read_when_free(path: &Path) -> Result<Option<Vec<u8>>, String> {
-    let mut waits = READ_RETRY_WAITS.iter();
+fn when_free<T>(mut step: impl FnMut() -> io::Result<T>) -> io::Result<Option<T>> {
+    let mut waits = RETRY_WAITS.iter();
     loop {
-        match fs::read(path) {
-            Ok(bytes) => return Ok(Some(bytes)),
+        match step() {
+            Ok(done) => return Ok(Some(done)),
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => match waits.next() {
                 Some(wait) => thread::sleep(*wait),
-                None => return Err(format!("Could not read {}: {error}", path.display())),
+                None => return Err(error),
             },
         }
     }
 }
 
-pub fn read_state(dir: &Path) -> Result<State, String> {
-    Ok(read_when_free(&dir.join(STATE_FILE))?.map_or_else(State::default, |bytes| {
+fn read_when_free(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    when_free(|| fs::read(path)).map_err(|error| format!("Could not read {}: {error}", path.display()))
+}
+
+fn remove(path: &Path) -> Result<(), String> {
+    when_free(|| if path.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) })
+        .map(|_| ())
+        .map_err(|error| format!("Could not remove {}: {error}", path.display()))
+}
+
+fn stored_state(dir: &Path) -> Result<Option<State>, String> {
+    Ok(read_when_free(&dir.join(STATE_FILE))?.map(|bytes| {
         serde_json::from_slice(&bytes).unwrap_or_else(|_| State {
             encrypted_key_id: Some(UNKNOWN_KEY_ID.into()),
             ..State::default()
         })
     }))
+}
+
+pub fn read_state(dir: &Path) -> Result<State, String> {
+    stored_state(dir).map(Option::unwrap_or_default)
+}
+
+pub fn state_at(place: Place, unexplained_key_id: Option<&str>) -> Result<State, String> {
+    if let Some(mut state) = stored_state(&place.home.join(DIR_NAME))? {
+        let here = state.target.as_deref().is_none_or(|target| {
+            target == place.target || same_target(target, place.target, &FolderIds::probe([target, place.target]))
+        });
+        if here {
+            state.target = Some(place.target.to_owned());
+            return Ok(state);
+        }
+    }
+    let ids = probe_with_records(place.home, [place.target]);
+    enter(place.home, Some(place.target), unexplained_key_id, &ids)
 }
 
 pub fn load_state(dir: &Path) -> State {
@@ -72,7 +115,7 @@ pub fn save_state(dir: &Path, state: &State) -> Result<(), String> {
     write(&dir.join(STATE_FILE), &bytes)
 }
 
-fn doc_path(dir: &Path, category: &str) -> std::path::PathBuf {
+fn doc_path(dir: &Path, category: &str) -> PathBuf {
     dir.join(format!("{category}.json"))
 }
 
@@ -122,67 +165,133 @@ pub fn encrypted_target_keys(home: &Path) -> Vec<String> {
     }
 }
 
-pub fn retarget(home: &Path, previous: Option<&str>, next: Option<&str>) -> Result<(), String> {
-    let stored = encrypted_target_keys(home);
-    let ids = FolderIds::probe(stored.iter().map(String::as_str).chain(previous).chain(next));
-    retarget_with_fallback(home, previous, next, None, &ids)
+fn probe_with_records<'a>(home: &Path, targets: impl IntoIterator<Item = &'a str>) -> FolderIds {
+    let mut keys = encrypted_target_keys(home);
+    keys.extend(targets.into_iter().map(str::to_owned));
+    FolderIds::probe(keys.iter().map(String::as_str))
 }
 
-pub fn retarget_with_fallback(
-    home: &Path,
-    previous: Option<&str>,
-    next: Option<&str>,
-    fallback_previous_key_id: Option<&str>,
-    ids: &FolderIds,
-) -> Result<(), String> {
+struct Records {
+    path: PathBuf,
+    keys: BTreeMap<String, String>,
+    changed: bool,
+    never_written: bool,
+}
+
+impl Records {
+    fn open(home: &Path) -> Result<Self, String> {
+        let path = home.join(ENCRYPTED_TARGETS_FILE);
+        let Some(bytes) = read_when_free(&path)? else {
+            return Ok(Self { path, keys: BTreeMap::new(), changed: false, never_written: true });
+        };
+        if let Some(keys) = parse_targets(&bytes) {
+            return Ok(Self { path, keys, changed: false, never_written: false });
+        }
+        write(&path.with_extension(format!("damaged-{}.json", super::clock::wall_ms())), &bytes)?;
+        let mut keys = salvage_targets(&bytes);
+        keys.insert(LOST_TARGETS.into(), UNKNOWN_KEY_ID.into());
+        Ok(Self { path, keys, changed: true, never_written: false })
+    }
+
+    fn find(&self, target: &str, ids: &FolderIds) -> Option<String> {
+        self.keys
+            .iter()
+            .find(|(stored, _)| same_target(stored, target, ids))
+            .or_else(|| self.keys.iter().find(|(stored, _)| may_be_same_target(stored, target, ids)))
+            .map(|(_, key_id)| key_id.clone())
+    }
+
+    fn set(&mut self, target: &str, key_id: Option<&str>, ids: &FolderIds) {
+        let before = self.keys.clone();
+        self.keys.retain(|stored, _| !same_target(stored, target, ids));
+        if let Some(key_id) = key_id {
+            self.keys.insert(target.to_owned(), key_id.to_owned());
+        }
+        self.changed |= self.keys != before;
+    }
+
+    fn save(self) -> Result<(), String> {
+        if !self.changed {
+            return Ok(());
+        }
+        write(&self.path, &serde_json::to_vec_pretty(&self.keys).map_err(|error| error.to_string())?)
+    }
+}
+
+pub fn record_encryption(place: Place, key_id: Option<&str>) -> Result<(), String> {
+    if place.target == LAN_TARGET {
+        return Ok(());
+    }
+    let mut records = Records::open(place.home)?;
+    if records.keys.get(place.target).map(String::as_str) != key_id || key_id.is_none() && !records.keys.is_empty() {
+        let ids = probe_with_records(place.home, [place.target]);
+        records.set(place.target, key_id, &ids);
+    }
+    records.save()
+}
+
+pub fn retarget(home: &Path, previous: Option<&str>, next: Option<&str>) -> Result<(), String> {
+    let ids = probe_with_records(home, previous.into_iter().chain(next));
+    leave(home, previous, None, &ids)?;
+    enter(home, next, None, &ids).map(|_| ())
+}
+
+pub fn leave(home: &Path, previous: Option<&str>, fallback_key_id: Option<&str>, ids: &FolderIds) -> Result<(), String> {
     let dir = home.join(DIR_NAME);
-    let path = home.join(ENCRYPTED_TARGETS_FILE);
-    let state = read_state(&dir)?;
-    let mut changed = false;
-    let mut encrypted = match read_when_free(&path)? {
-        None => BTreeMap::new(),
-        Some(bytes) => match parse_targets(&bytes) {
-            Some(targets) => targets,
-            None => {
-                write(&path.with_extension(format!("damaged-{}.json", super::clock::wall_ms())), &bytes)?;
-                changed = true;
-                let mut targets = salvage_targets(&bytes);
-                targets.insert(LOST_TARGETS.into(), UNKNOWN_KEY_ID.into());
-                targets
-            }
-        },
-    };
-    if let Some(previous) = previous.filter(|previous| *previous != LAN_TARGET) {
-        let before = encrypted.len();
-        encrypted.retain(|stored, _| !same_target(stored, previous, ids));
-        changed |= encrypted.len() != before;
-        if let Some(key_id) = state.encrypted_key_id.or_else(|| fallback_previous_key_id.map(str::to_owned)) {
-            encrypted.insert(previous.to_owned(), key_id);
-            changed = true;
+    let state = stored_state(&dir)?;
+    let mut records = Records::open(home)?;
+    let known = state.as_ref().filter(|state| {
+        state.target.as_deref().is_none_or(|target| previous.is_some_and(|previous| same_target(target, previous, ids)))
+    });
+    if let (Some(state), Some(previous)) = (known, previous.filter(|previous| *previous != LAN_TARGET)) {
+        records.set(previous, state.encrypted_key_id.as_deref().or(fallback_key_id), ids);
+    }
+    records.save()?;
+    match state {
+        Some(state) if state.target.is_none() => {
+            save_state(&dir, &State { target: Some(previous.unwrap_or(NO_TARGET).to_owned()), ..state })
+        }
+        _ => Ok(()),
+    }
+}
+
+pub fn enter(home: &Path, next: Option<&str>, unexplained_key_id: Option<&str>, ids: &FolderIds) -> Result<State, String> {
+    let dir = home.join(DIR_NAME);
+    let mut records = Records::open(home)?;
+    let mut state = State { target: next.map(str::to_owned), ..State::default() };
+    let mut lost = false;
+    if let Some(next) = next.filter(|next| *next != LAN_TARGET) {
+        state.encrypted_key_id = records.find(next, ids);
+        if state.encrypted_key_id.is_none() && records.never_written {
+            state.encrypted_key_id = unexplained_key_id.map(str::to_owned);
+        }
+        if state.encrypted_key_id.is_none() && records.keys.contains_key(LOST_TARGETS) {
+            state.encrypted_key_id = Some(UNKNOWN_KEY_ID.to_owned());
+            lost = true;
         }
     }
-    let restored_key_id = next.filter(|next| *next != LAN_TARGET).and_then(|next| {
-        let known = encrypted
-            .iter()
-            .find(|(stored, _)| same_target(stored, next, ids))
-            .or_else(|| encrypted.iter().find(|(stored, _)| may_be_same_target(stored, next, ids)))
-            .map(|(_, key_id)| key_id.clone());
-        known.or_else(|| {
-            let lost = encrypted.remove(LOST_TARGETS);
-            changed |= lost.is_some();
-            lost
-        })
-    });
-    if changed {
-        write(&path, &serde_json::to_vec_pretty(&encrypted).map_err(|error| error.to_string())?)?;
+    clear(&dir)?;
+    if state.encrypted_key_id.is_some() {
+        save_state(&dir, &state)?;
     }
-    forget(&dir);
-    match restored_key_id {
-        Some(key_id) => save_state(&dir, &State { encrypted_key_id: Some(key_id), ..State::default() }),
-        None => Ok(()),
+    if lost {
+        records.keys.remove(LOST_TARGETS);
+        records.changed = true;
     }
+    records.save()?;
+    Ok(state)
 }
 
-pub fn forget(dir: &Path) {
-    let _ = fs::remove_dir_all(dir);
+pub fn clear(dir: &Path) -> Result<(), String> {
+    let entries = match when_free(|| fs::read_dir(dir)) {
+        Ok(Some(entries)) => entries,
+        Ok(None) => return Ok(()),
+        Err(error) => return Err(format!("Could not read {}: {error}", dir.display())),
+    };
+    for entry in entries.flatten().filter(|entry| entry.file_name() != STATE_FILE) {
+        remove(&entry.path())?;
+    }
+    remove(&dir.join(STATE_FILE))?;
+    let _ = fs::remove_dir(dir);
+    Ok(())
 }

@@ -221,8 +221,23 @@ impl SyncService {
         })
     }
 
+    pub fn note_encryption(&self, key_id: Option<&str>) -> Result<(), String> {
+        if let Some(target) = config::load(&self.home).target_key() {
+            if let Err(error) = base::record_encryption(base::Place { home: &self.home, target: &target }, key_id) {
+                eprintln!("could not update the list of encrypted sync locations: {error}");
+            }
+        }
+        let dir = self.home.join(base::DIR_NAME);
+        match key_id {
+            Some(key_id) => base::remember_encryption(&dir, key_id),
+            None => base::forget_encryption(&dir),
+        }
+    }
+
     pub fn prepare_after_remote_reset(&self) {
-        base::forget(&self.home.join(base::DIR_NAME));
+        if let Err(error) = base::clear(&self.home.join(base::DIR_NAME)) {
+            eprintln!("could not clear the sync state: {error}");
+        }
         *guard(&self.options) = Options {
             allow_reset: true,
             ..Options::default()
@@ -377,8 +392,7 @@ impl SyncService {
                     }
                 };
                 let backend = LanBackend::new(&self.home, &device_id, Some(host));
-                let out =
-                    self.run_with_backend(&config, &backend, &me, options, unlocked_key.as_ref());
+                let out = self.run_with_backend(&config, &backend, &me, options, None);
                 if backend.wrote() {
                     backend.poke_peers();
                 }
@@ -391,7 +405,7 @@ impl SyncService {
             return;
         }
         let now = clock::wall_ms();
-        let dropped_key = options.allow_plain && matches!(result, RoundResult::Done { encrypted_key_id: None, .. }) && self.platform.delete_data_key().is_ok();
+        let dropped_key = options.allow_plain && active != SyncBackendKind::Lan && matches!(result, RoundResult::Done { encrypted_key_id: None, .. }) && self.platform.delete_data_key().is_ok();
         self.update(|status| {
             status.finish(result, user_error, &device_id, now);
             if dropped_key {
@@ -409,6 +423,7 @@ impl SyncService {
         unlocked_key: Option<&DataKey>,
     ) -> RoundResult {
         let state_dir = self.home.join(base::DIR_NAME);
+        let target = config.target_key();
         let device = me.device_id.as_str();
         let mut all =
             self.platform
@@ -431,6 +446,7 @@ impl SyncService {
             backend,
             me,
             state_dir: &state_dir,
+            place: target.as_deref().map(|target| base::Place { home: &self.home, target }),
             clock: &mut clock,
             options,
             unlocked_key,
@@ -522,17 +538,15 @@ impl SyncService {
         if !same {
             let state = base::read_state(&self.home.join(base::DIR_NAME)).map_err(UserError::from)?;
             let fallback = self.fallback_previous_key_id(&state);
-            base::retarget_with_fallback(
-                &self.home,
-                prev_target.as_deref(),
-                next_target.as_deref(),
-                fallback.as_deref(),
-                &ids,
-            )
-            .map_err(UserError::from)?;
-            *guard(&self.options) = Options::default();
+            base::leave(&self.home, prev_target.as_deref(), fallback.as_deref(), &ids).map_err(UserError::from)?;
         }
         config::save(&self.home, &next).map_err(UserError::from)?;
+        if !same {
+            if let Err(error) = base::enter(&self.home, next_target.as_deref(), None, &ids) {
+                eprintln!("could not clear the sync state, the next round tries again: {error}");
+            }
+            *guard(&self.options) = Options::default();
+        }
         drop(running);
         if next.active_backend() != SyncBackendKind::Lan {
             let _lan = guard(&self.lan_gate);

@@ -1,0 +1,305 @@
+use serde_json::json;
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use super::{
+    commands::enable_with_kdf,
+    migrate::{migrate_remote_to_encrypted_with, read_remote_meta},
+    tests::{all_device_files_are_sealed, fast_kdf, make_sync_service, TestServicePlatform},
+    DataKey,
+};
+use crate::sync::{
+    backend::Backend,
+    backend_folder::FolderBackend,
+    base, codec,
+    config::{self, SyncBackendKind, SyncCategory, SyncConfig},
+    engine::SyncService,
+    platform::SyncPlatform as _,
+    round::{Options, RoundResult},
+    status::{ConfirmReason, SyncPhase, SyncStatus},
+    test_devices::{temp, todo, Device},
+};
+
+const META: &str = "fuyu-sync/meta.json";
+const OTHER: &str = "fuyu-sync/devices/a1b2c3d4e5f60718";
+
+fn files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut found = BTreeMap::new();
+    for entry in fs::read_dir(root).expect("read dir").flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            found.extend(files(&path));
+        } else {
+            found.insert(path.clone(), fs::read(&path).expect("read"));
+        }
+    }
+    found
+}
+
+fn cloud(root: &Path, name: &str) -> (PathBuf, FolderBackend) {
+    let folder = root.join(name);
+    fs::create_dir_all(&folder).expect("cloud");
+    (folder.clone(), FolderBackend::new(folder))
+}
+
+fn device(root: &Path, id: &str, title: &str) -> Device {
+    let mut device = Device::new(id, root);
+    let stamp = device.stamp();
+    device.todos.data["todos"] = json!([todo(title, title, &stamp)]);
+    device
+}
+
+fn store_of_another_computer(root: &Path, name: &str, sealed: bool) -> (PathBuf, FolderBackend) {
+    let (folder, backend) = cloud(root, name);
+    let mut other = device(&root.join(name), "a1b2c3d4e5f60718", "theirs");
+    if sealed {
+        let (_, key) = migrate_remote_to_encrypted_with(&backend, 1_800_000_000_000, "their-passphrase", fast_kdf()).expect("encrypt");
+        other.key = Some(key);
+    }
+    assert!(matches!(other.sync_backend(&backend, Options::default()), RoundResult::Done { .. }));
+    let _ = fs::remove_dir_all(&other.state);
+    (folder, backend)
+}
+
+fn strip_header(backend: &FolderBackend) {
+    let mut meta = read_remote_meta(backend).expect("meta").expect("present");
+    meta.encryption = None;
+    backend.write(META, &codec::encode_plain(META, &meta).expect("encode")).expect("write meta");
+}
+
+#[test]
+fn a_first_connection_writes_nothing_next_to_encrypted_files_that_lost_their_header() {
+    let root = temp("location-first");
+    for (name, header_file_is_there) in [("no-meta", false), ("no-header", true)] {
+        let (folder, backend) = store_of_another_computer(&root, name, true);
+        if header_file_is_there {
+            strip_header(&backend);
+        } else {
+            backend.delete(META).expect("meta is not here yet");
+        }
+        let before = files(&folder.join("fuyu-sync"));
+        let mut fresh = device(&root.join(name), "b2c3d4e5f6071829", "mine");
+        for options in [Options::default(), Options { allow_reset: true, ..Options::default() }] {
+            assert_eq!(fresh.sync_backend(&backend, options), RoundResult::EncryptionRemoved, "{name}");
+            assert_eq!(files(&folder.join("fuyu-sync")), before, "{name}: nothing is written before the user answers");
+        }
+        assert!(all_device_files_are_sealed(&backend));
+        let agreed = Options { allow_plain: true, allow_reset: true, ..Options::default() };
+        assert!(matches!(fresh.sync_backend(&backend, agreed), RoundResult::Done { encrypted_key_id: None, .. }), "{name}");
+        assert!(matches!(fresh.sync_backend(&backend, Options::default()), RoundResult::Done { encrypted_key_id: None, .. }), "{name}: asked once");
+    }
+}
+
+#[test]
+fn a_first_connection_asks_while_the_files_there_cannot_be_judged_and_goes_on_once_they_can() {
+    let root = temp("location-unclear");
+    for (name, damage) in [("cut-off", Some(&b"{\"fuyuEncr"[..])), ("not-here-yet", None)] {
+        let (folder, backend) = store_of_another_computer(&root, name, false);
+        let kept = files(&folder.join("fuyu-sync"));
+        backend.delete(META).expect("meta is not here yet");
+        for path in kept.keys().filter(|path| path.starts_with(folder.join(OTHER))) {
+            match damage {
+                Some(bytes) => fs::write(path, bytes).expect("cut the file off"),
+                None => fs::remove_file(path).expect("the file is not here yet"),
+            }
+        }
+        let before = files(&folder.join("fuyu-sync"));
+        let mut fresh = device(&root.join(name), "b2c3d4e5f6071829", "mine");
+        assert_eq!(fresh.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved, "{name}");
+        assert_eq!(files(&folder.join("fuyu-sync")), before, "{name}");
+        for (path, bytes) in kept {
+            fs::write(path, bytes).expect("the download finished");
+        }
+        assert!(matches!(fresh.sync_backend(&backend, Options::default()), RoundResult::Done { encrypted_key_id: None, .. }), "{name}: plain files need no answer");
+        assert_eq!(fresh.todo_ids(), ["mine", "theirs"], "{name}");
+    }
+}
+
+#[test]
+fn a_file_that_is_still_in_icloud_is_not_taken_for_a_missing_one() {
+    let root = temp("location-icloud");
+    let (folder, backend) = store_of_another_computer(&root, "cloud", true);
+    let placeholder = folder.join("fuyu-sync/.meta.json.icloud");
+    fs::rename(folder.join(META), &placeholder).expect("evict meta");
+    let mut fresh = device(&root, "b2c3d4e5f6071829", "mine");
+    for options in [Options::default(), Options { allow_plain: true, allow_reset: true, ..Options::default() }] {
+        assert!(matches!(fresh.sync_backend(&backend, options), RoundResult::Failed(_)));
+        assert!(!folder.join(META).exists());
+        assert!(!folder.join("fuyu-sync/devices/b2c3d4e5f6071829").exists());
+    }
+    fs::remove_file(&placeholder).expect("drop placeholder");
+    fs::rename(folder.join(OTHER).join("todos.json"), folder.join(OTHER).join(".todos.json.icloud")).expect("evict todos");
+    fs::write(folder.join(OTHER).join("device.json"), b"{}").expect("plain device file");
+    assert_eq!(fresh.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved);
+    assert!(!folder.join(META).exists());
+}
+
+#[test]
+fn a_state_from_before_the_records_asks_about_encryption_before_it_writes_a_new_header() {
+    let root = temp("location-old-state");
+    let (folder, backend) = store_of_another_computer(&root, "cloud", true);
+    backend.delete(META).expect("meta is gone");
+    let mut old = device(&root, "b2c3d4e5f6071829", "mine");
+    base::save_state(&old.state, &base::State { synced_once: true, ..base::State::default() }).expect("old state");
+    for allow_reset in [false, true] {
+        assert_eq!(old.sync_backend(&backend, Options { allow_reset, ..Options::default() }), RoundResult::EncryptionRemoved);
+        assert!(!folder.join(META).exists());
+    }
+}
+
+struct Computer {
+    home: PathBuf,
+    platform: Arc<TestServicePlatform>,
+    service: Arc<SyncService>,
+}
+
+impl Computer {
+    fn new(root: &Path, tag: &str) -> Self {
+        let platform = Arc::new(TestServicePlatform::new("Private note", "a1b2c3d4e5f60718"));
+        let (home, service) = make_sync_service(root, tag, Arc::clone(&platform));
+        Self { home, platform, service }
+    }
+
+    fn connect(&self, folder: &Path) {
+        self.service.configure(Some(folder.to_string_lossy().into_owned()), vec![SyncCategory::Todos], Vec::new()).expect("connect");
+    }
+
+    fn round(&self) -> SyncStatus {
+        self.service.run_round_blocking().expect("round")
+    }
+
+    fn asks_about_encryption(&self) -> bool {
+        let status = self.round();
+        status.phase == SyncPhase::NeedsConfirm && status.confirm.map(|confirm| confirm.reason) == Some(ConfirmReason::EncryptionRemoved)
+    }
+
+    fn encrypt(&self, folder: &Path) {
+        self.connect(folder);
+        enable_with_kdf(&self.service, "private-passphrase-1".into(), fast_kdf()).expect("encrypt");
+    }
+
+    fn state_dir(&self) -> PathBuf {
+        self.home.join(base::DIR_NAME)
+    }
+
+    fn write_config(&self, backend: SyncBackendKind, folder: Option<&Path>) {
+        let config = SyncConfig { backend: Some(backend), folder: folder.map(|folder| folder.to_string_lossy().into_owned()), categories: vec![SyncCategory::Todos], ..SyncConfig::default() };
+        config::save(&self.home, &config).expect("config");
+    }
+}
+
+fn empty(folder: &Path) {
+    fs::remove_dir_all(folder.join("fuyu-sync")).expect("empty the folder");
+}
+
+#[test]
+fn an_encrypted_location_is_on_record_while_it_is_in_use() {
+    let root = temp("location-record");
+    let (folder, _) = cloud(&root, "cloud");
+    let computer = Computer::new(&root, "older-app");
+    computer.encrypt(&folder);
+    fs::remove_dir_all(computer.state_dir()).expect("an older app stopped syncing");
+    computer.write_config(SyncBackendKind::Off, None);
+    empty(&folder);
+    computer.connect(&folder);
+    assert!(computer.asks_about_encryption(), "an older app that stops syncing drops only sync-state");
+    assert!(!folder.join("fuyu-sync").exists());
+
+    let computer = Computer::new(&root, "lost-state");
+    let (folder, _) = cloud(&root, "second");
+    computer.encrypt(&folder);
+    fs::remove_dir_all(computer.state_dir()).expect("lose the state");
+    empty(&folder);
+    assert!(computer.asks_about_encryption(), "without a state the record decides");
+    assert!(!folder.join("fuyu-sync").exists());
+    computer.service.confirm();
+    assert_eq!(computer.round().phase, SyncPhase::Idle);
+    fs::remove_dir_all(computer.state_dir()).expect("lose the state again");
+    assert_eq!(computer.round().phase, SyncPhase::Idle, "the answer took the record away");
+}
+
+#[test]
+fn turning_encryption_off_or_starting_over_takes_the_record_away() {
+    let root = temp("location-off");
+    let (folder, _) = cloud(&root, "cloud");
+    let computer = Computer::new(&root, "off");
+    computer.encrypt(&folder);
+    super::commands::disable(&computer.service, "private-passphrase-1".into()).expect("turn off");
+    fs::remove_dir_all(computer.state_dir()).expect("lose the state");
+    assert_eq!(computer.round().phase, SyncPhase::Idle);
+    enable_with_kdf(&computer.service, "private-passphrase-2".into(), fast_kdf()).expect("encrypt again");
+    let status = super::commands::reset_remote_with_kdf(&computer.service, None, fast_kdf()).expect("start over");
+    assert_eq!(status.phase, SyncPhase::Idle);
+}
+
+#[test]
+fn a_state_left_over_from_another_location_is_not_used() {
+    let root = temp("location-left-over");
+    let (plain, _) = cloud(&root, "plain");
+    let (sealed, _) = cloud(&root, "sealed");
+    let computer = Computer::new(&root, "left-over");
+    computer.encrypt(&sealed);
+    computer.connect(&plain);
+    computer.platform.delete_data_key().expect("no key");
+    assert_eq!(computer.round().phase, SyncPhase::Idle);
+    assert!(base::load_state(&computer.state_dir()).known_plain);
+    empty(&sealed);
+    computer.write_config(SyncBackendKind::Folder, Some(&sealed));
+    assert!(computer.asks_about_encryption(), "the app closed after the new location was saved and before the old state was dropped");
+    assert!(!sealed.join("fuyu-sync").exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_switch_that_cannot_save_the_settings_keeps_the_state() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let root = temp("location-save-fails");
+    let (sealed, _) = cloud(&root, "sealed");
+    let (next, _) = cloud(&root, "next");
+    let computer = Computer::new(&root, "save-fails");
+    computer.encrypt(&sealed);
+    let before = files(&computer.state_dir());
+    let held = fs::OpenOptions::new().read(true).share_mode(1).open(computer.home.join(config::FILE_NAME)).expect("hold the settings");
+    assert!(computer.service.configure(Some(next.to_string_lossy().into_owned()), vec![SyncCategory::Todos], Vec::new()).is_err());
+    drop(held);
+    assert_eq!(files(&computer.state_dir()).keys().collect::<Vec<_>>(), before.keys().collect::<Vec<_>>());
+    empty(&sealed);
+    assert!(computer.asks_about_encryption());
+}
+
+#[test]
+fn a_key_that_no_record_explains_asks_once() {
+    let root = temp("location-stray-key");
+    let (folder, _) = cloud(&root, "cloud");
+    let computer = Computer::new(&root, "stray");
+    computer.platform.save_data_key(&DataKey::generate().expect("key")).expect("save key");
+    computer.connect(&folder);
+    assert!(computer.asks_about_encryption());
+    assert!(!folder.join("fuyu-sync").exists());
+    computer.service.confirm();
+    assert_eq!(computer.round().phase, SyncPhase::Idle);
+    let (second, _) = cloud(&root, "second");
+    computer.connect(&second);
+    assert_eq!(computer.round().phase, SyncPhase::Idle);
+}
+
+#[test]
+fn a_local_network_link_never_asks_about_encryption_and_keeps_the_key() {
+    let root = temp("location-lan");
+    let computer = Computer::new(&root, "lan");
+    let key = DataKey::generate().expect("key");
+    computer.platform.save_data_key(&key).expect("save key");
+    computer.service.enable_worker();
+    computer.write_config(SyncBackendKind::Lan, None);
+    base::save_state(&computer.state_dir(), &base::State { synced_once: true, ..base::State::default() }).expect("old state");
+    assert_ne!(computer.round().confirm.map(|confirm| confirm.reason), Some(ConfirmReason::EncryptionRemoved));
+    computer.service.confirm();
+    assert_eq!(computer.round().phase, SyncPhase::Idle);
+    assert!(computer.platform.read_data_key().expect("key") == Some(key), "the key belongs to a folder");
+    computer.service.disable_worker();
+}

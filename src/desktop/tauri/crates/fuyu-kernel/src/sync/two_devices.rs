@@ -444,7 +444,7 @@ fn old_tombstones_are_pruned_and_a_changed_folder_starts_fresh() {
     let dir = temp("forget");
     base::save(&dir, "todos", &doc).expect("save base");
     assert_eq!(base::load(&dir, "todos"), Some(doc));
-    base::forget(&dir);
+    base::clear(&dir).expect("clear");
     assert_eq!(base::load(&dir, "todos"), None);
 }
 

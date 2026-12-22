@@ -195,8 +195,8 @@ export const zhCN: SyncText = {
     approve: "确认继续",
     stopSync: "停止同步",
     encryptionRemovedTitle: "找不到加密信息",
-    encryptionRemoved: "这台电脑之前用这个同步位置加密同步过，现在那里看不到加密信息。确认之前不会读也不会写。",
-    encryptionRemovedHint: "可能是你在另一台电脑上关掉了端到端加密，也可能是加密说明文件（meta.json）不见了，比如目录被清空或替换过。是你自己关的，点「继续不加密同步」。不是的话点「停止同步」，检查目录里的文件和谁能改这个目录或账号；重新连接后会再问一次，选之前不会上传。要重新加密：目录是空的，就在「端到端加密」里开启；还留着加密过的文件，先找回 meta.json，或删掉 fuyu-sync 文件夹再开启。",
+    encryptionRemoved: "这个同步位置可能加密过，但现在那里看不到加密信息。确认之前不会往那里写，也不会合并那里的内容。",
+    encryptionRemovedHint: "刚连上的话，可能是网盘还没下载完，先等它下完。也可能是你在另一台电脑上关掉了端到端加密，或者加密说明文件（meta.json）不见了，比如目录被清空或替换过。是你自己关的，点「继续不加密同步」。不是的话点「停止同步」，检查目录里的文件和谁能改这个目录或账号；重新连接后会再问一次，选之前不会上传。要重新加密：目录是空的，就在「端到端加密」里开启；还留着加密过的文件，先找回 meta.json，或删掉 fuyu-sync 文件夹再开启。",
     encryptionRemovedApprove: "继续不加密同步",
   },
   backend: {
@@ -452,8 +452,8 @@ export const en: SyncText = {
     approve: "Confirm & continue",
     stopSync: "Stop sync",
     encryptionRemovedTitle: "Encryption information is missing",
-    encryptionRemoved: "This computer synced this location with encryption, but no encryption information is there now. Nothing is read or written until you confirm.",
-    encryptionRemovedHint: "Either you turned off end-to-end encryption on another computer, or the file that describes the encryption (meta.json) is gone, for example because the folder was emptied or replaced. If you turned it off, choose Continue unencrypted. If not, choose Stop sync and check the files and who can change this folder or account. Reconnecting asks again and uploads nothing until you choose. To encrypt again: if the folder is empty, turn it on under End-to-end encryption; if encrypted files are still there, restore meta.json first, or delete the fuyu-sync folder and then turn it on.",
+    encryptionRemoved: "This sync location may have been encrypted, but no encryption information is there now. Nothing is written there or merged from it until you confirm.",
+    encryptionRemovedHint: "If you just connected, your cloud drive may still be downloading: let it finish first. Otherwise, either you turned off end-to-end encryption on another computer, or the file that describes the encryption (meta.json) is gone, for example because the folder was emptied or replaced. If you turned it off, choose Continue unencrypted. If not, choose Stop sync and check the files and who can change this folder or account. Reconnecting asks again and uploads nothing until you choose. To encrypt again: if the folder is empty, turn it on under End-to-end encryption; if encrypted files are still there, restore meta.json first, or delete the fuyu-sync folder and then turn it on.",
     encryptionRemovedApprove: "Continue unencrypted",
   },
   backend: {
