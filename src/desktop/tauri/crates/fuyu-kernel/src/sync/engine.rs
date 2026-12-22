@@ -408,7 +408,11 @@ impl SyncService {
             return;
         }
         let now = clock::wall_ms();
-        let dropped_key = options.allow_plain && active != SyncBackendKind::Lan && matches!(result, RoundResult::Done { encrypted_key_id: None, .. }) && self.platform.delete_data_key().is_ok();
+        let dropped_key = options.allow_plain
+            && active != SyncBackendKind::Lan
+            && matches!(result, RoundResult::Done { encrypted_key_id: None, .. })
+            && !base::another_location_needs_key(&self.home, unlocked_key.as_ref().map(DataKey::key_id).as_deref())
+            && self.platform.delete_data_key().is_ok();
         self.update(|status| {
             status.finish(result, user_error, &device_id, now);
             if dropped_key {

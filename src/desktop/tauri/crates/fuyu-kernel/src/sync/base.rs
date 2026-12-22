@@ -236,6 +236,14 @@ pub fn record_encryption(place: Place, key_id: Option<&str>) -> Result<(), Strin
     records.save()
 }
 
+pub fn another_location_needs_key(home: &Path, key_id: Option<&str>) -> bool {
+    match read_when_free(&home.join(ENCRYPTED_TARGETS_FILE)) {
+        Ok(None) => false,
+        Ok(Some(bytes)) => parse_targets(&bytes).is_none_or(|keys| keys.values().any(|kept| kept == UNKNOWN_KEY_ID || key_id.is_none_or(|key_id| kept == key_id))),
+        Err(_) => true,
+    }
+}
+
 pub fn retarget(home: &Path, previous: Option<&str>, next: Option<&str>) -> Result<(), String> {
     let ids = probe_with_records(home, previous.into_iter().chain(next));
     leave(home, previous, None, &ids)?;

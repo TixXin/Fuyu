@@ -555,3 +555,23 @@ fn a_restored_backup_keeps_this_computers_switches_and_takes_newer_settings() {
         assert_eq!((setting(&other, "musicEnabled"), setting(&other, "fontScale")), (json!(true), json!(1.2)), "{with_times}");
     }
 }
+
+#[test]
+fn going_on_unencrypted_elsewhere_keeps_the_key_of_an_encrypted_location() {
+    let root = temp("location-key-elsewhere");
+    let (sealed, _) = cloud(&root, "sealed");
+    let (plain, backend) = store_of_another_computer(&root, "plain", false);
+    let computer = Computer::new(&root, "two-places");
+    computer.encrypt(&sealed);
+    for path in files(&plain.join(OTHER)).keys() {
+        fs::write(path, b"{\"cut").expect("a damaged file");
+    }
+    computer.connect(&plain);
+    assert!(computer.asks_about_encryption());
+    computer.service.confirm();
+    assert_eq!(computer.round().phase, SyncPhase::Idle);
+    assert!(read_remote_meta(&backend).expect("meta").is_some());
+    assert!(computer.platform.has_data_key());
+    computer.connect(&sealed);
+    assert_eq!(computer.round().phase, SyncPhase::Idle, "no passphrase is needed to go back");
+}
