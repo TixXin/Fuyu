@@ -122,7 +122,7 @@ test("on Windows, text that goes on right after a closing quote is asked about",
 });
 
 test("on Windows, names cmd fills in are asked about in any case and from two letters on", () => {
-  for (const command of ["dir %cd%", "dir %CD%", "echo %path%", "echo %cmdcmdline%", "dir \"a&b\" %CmdCmdLine%", "dir %ProgramFiles(x86)%", "echo %h%cd%"]) assert.equal(isReadOnly(command, "win32"), false, command);
+  for (const command of ["dir %cd%", "dir %CD%", "echo %path%", "echo %cmdcmdline%", "dir \"a&b\" %CmdCmdLine%", "dir %ProgramFiles(x86)%", "echo %h%cd%", "dir %=C:%", "dir \"a\" %=c:%"]) assert.equal(isReadOnly(command, "win32"), false, command);
   for (const command of ["git log --format=\"%h %s\"", "git log --format=%h%n%s", "date \"+%Y%m%d\""]) assert.equal(isReadOnly(command, "win32"), true, command);
   assert.equal(isReadOnly("dir %cd%", "darwin"), true);
 });

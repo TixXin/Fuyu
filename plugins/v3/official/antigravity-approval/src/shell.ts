@@ -50,7 +50,7 @@ const FOLDER_VARIABLE = /^\$(?:HOME|PWD|\{HOME\}|\{PWD\})(?=[/"])/;
 const ERRORS_TO_OUTPUT = /^2>&1(?=[\s;|&]|$)/;
 const ERRORS_DROPPED = /^2>\/dev\/null(?=[\s;|&]|$)/;
 const HISTORY = /^![^\s=("]/;
-const CMD_VARIABLE = /%(?:[A-Za-z_][\w() ]*:[^%]*|[A-Za-z_][^\s%:"'&|<>]+)%/;
+const CMD_VARIABLE = /%(?:[A-Za-z_][\w() ]*:[^%]*|[A-Za-z_][^\s%:"'&|<>]+|=[^%\s]*)%/;
 const AFTER_QUOTE = /^[\s;|&]?$/;
 const CMD_CARET = /^\^[&|<>"\r\n]/;
 

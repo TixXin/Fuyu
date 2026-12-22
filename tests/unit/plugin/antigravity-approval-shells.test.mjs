@@ -5,7 +5,7 @@ import { POSIX, POWERSHELL, readWords, scanCommand } from "../../../plugins/v3/o
 
 const ROUNDS = 60_000;
 const FOLDER = ["a.json", "ab.json", "-delete", "-ox", "--output=x"];
-const CMD_VARIABLES = { cd: "a&rm b", cmdcmdline: "\"&rm\" b" };
+const CMD_VARIABLES = { cd: "a&rm b", "=c:": "a&rm b", cmdcmdline: "\"&rm\" b" };
 const SELF_FILLING = new Set(["find", "sort", "uniq", "sed", "tree"]);
 const VARIABLES = { IFS: " ", X: "q -delete -ox --output=x" };
 const PROGRAMS = [
@@ -13,7 +13,7 @@ const PROGRAMS = [
   "git branch", "git branch --list", "git tag -l", "git tag", "git stash", "git stash list", "git config --get", "git reflog", "git worktree list", "git grep",
 ];
 const WORDS = [
-  ...PROGRAMS, "make", "rm", "-D", "-d", "-i", "-e", "-f", "-w", "-l", "-v", "-O", "/o", "--list", "--web", "--ext-diff", "--pre=x", "-exec", "list", "drop", "expire", "env", "1p", "1wx", "%cd%", "%CmdCmdLine%", "%h", "-[o]*",
+  ...PROGRAMS, "make", "rm", "-D", "-d", "-i", "-e", "-f", "-w", "-l", "-v", "-O", "/o", "--list", "--web", "--ext-diff", "--pre=x", "-exec", "list", "drop", "expire", "env", "1p", "1wx", "%cd%", "%CmdCmdLine%", "%=C:%", "%h", "-[o]*",
 
    ".", "a", "b", "x y", "-delete", "-o", "-ox", "-n", "-la", "--output=x", "-del", "ete", "--out", "put=x", "a*", "-*", "*.json", "$IFS", "${IFS}", "$X", "2>&1", "2>/dev/null",
 ];
@@ -154,7 +154,7 @@ function readAsPowerShell(command) {
 }
 
 function readAsCmd(given) {
-  const command = given.replace(/%(\w+)%/g, (all, name) => CMD_VARIABLES[name.toLowerCase()] ?? all);
+  const command = given.replace(/%(\w+|=\w:)%/g, (all, name) => CMD_VARIABLES[name.toLowerCase()] ?? all);
   const out = collector();
   let quoted = false;
   for (let i = 0; i < command.length; i += 1) {
