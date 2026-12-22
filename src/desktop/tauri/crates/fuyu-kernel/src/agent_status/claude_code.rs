@@ -49,6 +49,10 @@ pub fn prompt_files(home_dir: &Path) -> Vec<PathBuf> {
     vec![config_dir(home_dir).join("CLAUDE.md")]
 }
 
+fn default_dir(home_dir: &Path) -> PathBuf {
+    home_dir.join(".claude")
+}
+
 fn settings_path(home_dir: &Path) -> PathBuf {
     config_dir(home_dir).join("settings.json")
 }
@@ -62,7 +66,10 @@ fn install(env: &HookEnv) -> Result<(), String> {
         crate::agent_approval::hook_endpoint_unknown(),
     )?;
     match env.running_script.parent() {
-        Some(app_dir) => claude_statusline::install(&settings_path(env.home_dir), app_dir),
+        Some(app_dir) => {
+            claude_statusline::ORIGIN.adopt_default(app_dir, &default_dir(env.home_dir).join("settings.json"))?;
+            claude_statusline::install(&settings_path(env.home_dir), app_dir)
+        }
         None => Ok(()),
     }
 }
@@ -87,12 +94,14 @@ pub fn upgrade_exec_form_hooks(app_dir: &Path, home_dir: &Path) -> Result<bool, 
 
 fn uninstall(env: &HookEnv) -> Result<(), String> {
     let settings = settings_path(env.home_dir);
+    let default_dir = default_dir(env.home_dir);
     let had_settings = settings.exists();
-    if let Some(app_dir) = env.running_script.parent() {
-        claude_statusline::uninstall(&settings, app_dir)?;
-    }
+    let status_line = env.running_script.parent().map_or(Ok(()), |app_dir| {
+        claude_statusline::ORIGIN.adopt_default(app_dir, &default_dir.join("settings.json"))?;
+        claude_statusline::uninstall(&settings, app_dir)
+    });
     uninstall_claude_code_status_hooks(&settings)?;
-    let default_dir = env.home_dir.join(".claude");
+    status_line?;
     if had_settings && !settings.exists() && settings.parent() == Some(default_dir.as_path()) {
         super::uninstall::remove_empty_dirs(&default_dir, env.home_dir);
     }

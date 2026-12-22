@@ -365,13 +365,13 @@ fn backoff(state: &State) -> Duration {
 }
 
 fn wait_before_poll(state: &State, now: Instant) -> Duration {
-    let Some(last) = state.last_request else {
-        return Duration::ZERO;
-    };
     let cooldown = state
         .cooldown_until
         .map(|until| until.saturating_duration_since(now))
         .unwrap_or_default();
+    let Some(last) = state.last_request else {
+        return cooldown;
+    };
     backoff(state)
         .saturating_sub(now.saturating_duration_since(last))
         .max(cooldown)

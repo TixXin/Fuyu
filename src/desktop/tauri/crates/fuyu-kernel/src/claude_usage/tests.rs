@@ -515,3 +515,11 @@ fn switching_off_during_a_check_lets_the_next_start_ask_at_once() {
     state().last_request = None;
     assert_eq!(wait, Duration::ZERO, "the numbers were cleared, so the old request time says nothing");
 }
+
+#[test]
+fn a_restart_while_the_server_asked_to_wait_sleeps_until_then() {
+    let now = Instant::now();
+    let state = State { cooldown_until: Some(now + Duration::from_secs(900)), ..State::default() };
+    assert_eq!(wait_before_poll(&state, now), Duration::from_secs(900));
+    assert_eq!(wait_before_poll(&state, now + Duration::from_secs(901)), Duration::ZERO);
+}

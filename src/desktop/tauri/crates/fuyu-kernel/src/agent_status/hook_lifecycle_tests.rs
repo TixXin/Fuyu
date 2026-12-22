@@ -444,3 +444,85 @@ fn grok_rules_folder_goes_with_the_last_of_our_files() {
     set_local(&machine.home, false).unwrap();
     assert_eq!(fs::read_to_string(rules.join("own.md")).unwrap(), "# mine\n");
 }
+
+fn status_line_of(settings: &Path) -> Option<String> {
+    let text = fs::read_to_string(settings).ok()?;
+    let config: serde_json::Value = serde_json::from_str(&text).ok()?;
+    config["statusLine"]["command"].as_str().map(str::to_owned)
+}
+
+#[test]
+fn the_own_status_line_comes_back_after_the_claude_folder_changed() {
+    for recorded in [true, false] {
+        let machine = Machine::new(&format!("statusline-moved-{recorded}"));
+        machine.put(&[(".claude/settings.json", OWN_STATUSLINE), ("empty/keep.txt", "")]);
+        let mine = tree(&machine.home);
+        let settings = machine.home.join(".claude/settings.json");
+        let (hooks, env) = (hooks_of("claudeCode"), machine.env());
+        (hooks.install)(&env).unwrap();
+        assert_ne!(status_line_of(&settings).as_deref(), Some("my-line --short"));
+        if !recorded {
+            let marker = env.running_script.with_file_name(super::claude_statusline::INSTALLED_FILE_NAME);
+            fs::write(marker, "1").unwrap();
+        }
+        super::config_dirs::with_test_overrides(&[("claudeCode", &machine.home.join("empty"))], || (hooks.uninstall)(&env).unwrap());
+        assert_eq!(status_line_of(&settings).as_deref(), Some("my-line --short"), "recorded: {recorded}");
+        (hooks.uninstall)(&env).unwrap();
+        assert_eq!(tree(&machine.home), mine, "recorded: {recorded}");
+    }
+}
+
+#[test]
+fn two_claude_folders_keep_their_own_status_lines() {
+    let machine = Machine::new("statusline-two");
+    let other = OWN_STATUSLINE.replace("my-line --short", "other-line");
+    machine.put(&[(".claude/settings.json", OWN_STATUSLINE), ("work/settings.json", &other)]);
+    let mine = tree(&machine.home);
+    let (hooks, env) = (hooks_of("claudeCode"), machine.env());
+    let work = machine.home.join("work");
+    (hooks.install)(&env).unwrap();
+    super::config_dirs::with_test_overrides(&[("claudeCode", &work)], || {
+        (hooks.install)(&env).unwrap();
+        assert_eq!(status_line_of(&machine.home.join(".claude/settings.json")).as_deref(), Some("my-line --short"));
+        (hooks.uninstall)(&env).unwrap();
+        assert_eq!(status_line_of(&work.join("settings.json")).as_deref(), Some("other-line"));
+    });
+    (hooks.uninstall)(&env).unwrap();
+    assert_eq!(tree(&machine.home), mine);
+}
+
+#[test]
+fn a_status_line_nobody_can_place_is_kept_for_later() {
+    let machine = Machine::new("statusline-unplaced");
+    machine.put(&[("work/settings.json", OWN_STATUSLINE), ("empty/keep.txt", "")]);
+    let mine = tree(&machine.home);
+    let (hooks, env) = (hooks_of("claudeCode"), machine.env());
+    let (work, empty) = (machine.home.join("work"), machine.home.join("empty"));
+    super::config_dirs::with_test_overrides(&[("claudeCode", &work)], || (hooks.install)(&env).unwrap());
+    fs::write(env.running_script.with_file_name(super::claude_statusline::INSTALLED_FILE_NAME), "1").unwrap();
+    super::config_dirs::with_test_overrides(&[("claudeCode", &empty)], || (hooks.uninstall)(&env).unwrap());
+    super::config_dirs::with_test_overrides(&[("claudeCode", &work)], || (hooks.uninstall)(&env).unwrap());
+    assert_eq!(tree(&machine.home), mine);
+}
+
+#[test]
+fn grok_gets_the_reply_marker_again_after_its_hooks_were_removed() {
+    use super::reply_marker::set_local;
+    let machine = Machine::new("grok-marker-again");
+    machine.put(&[(".grok/keep.txt", "")]);
+    let mine = tree(&machine.home);
+    let (hooks, env) = (hooks_of("grok"), machine.env());
+    (hooks.install)(&env).unwrap();
+    set_local(&machine.home, true).unwrap();
+    (hooks.uninstall)(&env).unwrap();
+    set_local(&machine.home, false).unwrap();
+    assert_eq!(tree(&machine.home), mine);
+    set_local(&machine.home, true).unwrap();
+    assert!(machine.home.join(".grok/rules/fuyu-island.md").is_file());
+    set_local(&machine.home, false).unwrap();
+    assert_eq!(tree(&machine.home), mine);
+
+    let without_grok = Machine::new("grok-not-here");
+    set_local(&without_grok.home, true).unwrap();
+    assert!(!without_grok.home.join(".grok").exists());
+}

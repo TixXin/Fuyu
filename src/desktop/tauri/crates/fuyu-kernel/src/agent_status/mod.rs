@@ -102,6 +102,7 @@ mod windows_hook_scripts_tests;
 mod mac_hook_scripts_tests;
 pub mod third_party;
 pub mod tide;
+pub mod statusline_origin;
 pub mod title;
 pub mod tmux;
 pub mod todo_list;
