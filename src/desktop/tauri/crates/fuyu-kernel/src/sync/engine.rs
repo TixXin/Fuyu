@@ -327,6 +327,7 @@ impl SyncService {
             platform: std::env::consts::OS.into(),
             app_version: self.app_version.clone(),
             last_sync_at: 0,
+            older_until: None,
         };
         let options = Options {
             key_unreadable: key_error.is_some() && active != SyncBackendKind::Lan,

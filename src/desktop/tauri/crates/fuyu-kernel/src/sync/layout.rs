@@ -106,6 +106,8 @@ pub struct DeviceInfo {
     pub app_version: String,
     #[serde(default)]
     pub last_sync_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub older_until: Option<u64>,
 }
 
 pub fn schema_version(value: &Value) -> u64 {

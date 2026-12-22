@@ -11,6 +11,7 @@ use super::{
     device,
     layout::{self, DeviceInfo, Doc, DocFile, Meta, SCHEMA_VERSION},
     merge::{self, Rules},
+    older_versions::{self, Writers},
     read_ahead::ReadAhead,
     Hlc,
 };
@@ -68,8 +69,13 @@ pub struct Round<'a> {
 }
 
 enum Remote {
-    Docs(Vec<Doc>),
+    Docs(Vec<(String, Doc)>),
     Newer,
+}
+
+struct Others {
+    ids: Vec<String>,
+    writers: Writers,
 }
 
 enum Contents {
@@ -298,7 +304,7 @@ impl Round<'_> {
                         continue;
                     }
                     state.seen_writes.insert(path, file.written_at);
-                    docs.push(file.doc);
+                    docs.push((file.device_id, file.doc));
                 }
                 _ => skipped.push(path),
             }
@@ -334,7 +340,7 @@ impl Round<'_> {
     fn sync_one(
         &mut self,
         category: &mut dyn Category,
-        others: &[String],
+        others: &Others,
         files: &ReadAhead,
         cipher: &Cipher,
         state: &mut State,
@@ -346,11 +352,11 @@ impl Round<'_> {
             Ok(None) => return Ok(Outcome::NotReady),
             Err(error) => return Ok(Outcome::Failed(error)),
         };
-        let remotes = match self.remote_docs(kind, others, files, cipher, state, skipped)? {
+        let mut remotes = match self.remote_docs(kind, &others.ids, files, cipher, state, skipped)? {
             Remote::Docs(docs) => docs,
             Remote::Newer => return Ok(Outcome::NewerVersion),
         };
-        for stamp in remotes.iter().flat_map(Doc::stamps) {
+        for stamp in remotes.iter().flat_map(|(_, doc)| doc.stamps()) {
             self.clock.observe(stamp);
         }
         let base = base::load(self.state_dir, kind.name());
@@ -362,10 +368,11 @@ impl Round<'_> {
         if let Some(base) = &base {
             merge::restamp_edits(&mut merged, base, uploaded.as_ref().map(|file| &file.doc), &self.me.device_id, self.clock.now_ms());
         }
+        older_versions::keep_new_values(&mut merged, &mut remotes, &others.writers, &self.me.device_id);
         {
             let clock = &mut *self.clock;
             let mut tick = || clock.tick();
-            for remote in &remotes {
+            for (_, remote) in &remotes {
                 merged = merge::merge(&merged, remote, base.as_ref(), &rules, &mut tick);
             }
             category.tidy(&mut merged, &mut tick);
@@ -403,6 +410,7 @@ impl Round<'_> {
         let mut info = self.me.clone();
         info.last_sync_at = now;
         let known = devices.iter().find(|device| device.device_id == info.device_id);
+        info.older_until = older_versions::older_until(known, &info.app_version, || self.clock.tick());
         let stale = known.is_none_or(|known| {
             known.name != info.name || known.platform != info.platform || known.app_version != info.app_version
         });
@@ -464,7 +472,8 @@ impl Round<'_> {
             Ok(found) => found,
             Err(error) => return failed(error),
         };
-        let others: Vec<String> = ids.into_iter().filter(|id| *id != self.me.device_id).collect();
+        let ids: Vec<String> = ids.into_iter().filter(|id| *id != self.me.device_id).collect();
+        let others = Others { writers: Writers::new(&ids, &devices), ids };
         let mut outcomes = Vec::new();
         for category in categories.iter_mut() {
             let kind = category.kind();
