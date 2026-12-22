@@ -4,7 +4,7 @@ use tauri::{Emitter, Monitor, WebviewWindow};
 use super::bottom_edge;
 use super::geometry::{
     apply_stage_geometry, island_left_in_stage, island_top_in_stage, monitor_at,
-    monitor_for_island_position, nominal_position, resolve_stage_position, shown_custom_position,
+    nominal_position, resolve_stage_position, shown_custom_position,
     stage_width, tucked_top_offset,
 };
 #[cfg(test)]
@@ -12,6 +12,7 @@ use super::geometry::{island_rect, IslandOnScreen};
 use super::notch::{self, Notch};
 #[cfg(windows)]
 use super::position_guard;
+use super::position_screen;
 use super::screen;
 use super::side::{self, Rect};
 use super::state::{
@@ -275,29 +276,17 @@ pub(super) fn settle_drag_drop(
     }
 }
 
-fn select_monitor(window: &WebviewWindow, state: IslandWindowState) -> Result<(Monitor, bool), String> {
+fn select_monitor(window: &WebviewWindow, state: IslandWindowState) -> Result<Monitor, String> {
     let current_monitor = window.current_monitor().map_err(|error| error.to_string())?;
     let primary_monitor = window.primary_monitor().map_err(|error| error.to_string())?;
-    let custom_monitor = state
-        .custom_position
-        .and_then(|position| monitor_for_island_position(window, position).ok().flatten());
-    let has_custom_monitor = custom_monitor.is_some();
     let followed_monitor = match state.monitor_follow {
         MonitorFollow::Primary => None,
         _ => state.followed_monitor.and_then(|point| monitor_at(window, point).ok().flatten()),
     };
-    let monitor = custom_monitor
+    position_screen::placed_monitor(window, state)
         .or(followed_monitor)
         .or_else(|| primary_monitor.or(current_monitor))
-        .ok_or_else(|| "No monitor is available for island positioning.".to_string())?;
-    Ok((monitor, has_custom_monitor))
-}
-
-pub(super) fn state_on_monitor(state: IslandWindowState, has_custom_monitor: bool) -> IslandWindowState {
-    if has_custom_monitor || state.custom_position.is_none() {
-        return state;
-    }
-    IslandWindowState { custom_position: None, attached_edge: None, ..state }
+        .ok_or_else(|| "No monitor is available for island positioning.".to_string())
 }
 
 pub(super) fn place_window_stage(
@@ -305,8 +294,9 @@ pub(super) fn place_window_stage(
     state: IslandWindowState,
     stage_height: f64,
 ) -> Result<StagePlacement, String> {
-    let (monitor, has_custom_monitor) = select_monitor(window, state)?;
-    let state = notch::resolve(window, &monitor, state_on_monitor(state, has_custom_monitor));
+    let state = position_screen::settle(window, state);
+    let monitor = select_monitor(window, state)?;
+    let state = notch::resolve(window, &monitor, state);
     let scale = screen::monitor_scale(&monitor);
     let monitor_position = screen::monitor_origin(&monitor);
     let monitor_size = screen::monitor_size(&monitor);
@@ -460,8 +450,8 @@ pub(super) fn place_stage(state: IslandWindowState, screen: ScreenPlacementInput
     positioned.stage_logical_width = stage_lw;
     positioned.work_room = work_room;
 
-    let side = positioned.custom_position.and_then(side::stored_side);
-    let bottom = positioned.custom_position.filter(|pos| bottom_edge::is_bottom(*pos));
+    let side = positioned.placed_position().and_then(side::stored_side);
+    let bottom = positioned.placed_position().filter(|pos| bottom_edge::is_bottom(*pos));
     let bottom_tuck_clipped = bottom.is_some() && screen.on_taskbar.is_none() && !screen.bottom_is_outer;
     positioned.bottom_tuck_clipped = bottom_tuck_clipped;
 

@@ -300,7 +300,7 @@ mod tests {
 
     #[test]
     fn a_new_window_starts_collapsed_where_the_last_one_was() {
-        let position = IslandPosition { x: 40, y: 900, edge: None, along: None, taskbar: false };
+        let position = IslandPosition { x: 40, y: 900, edge: None, along: None, taskbar: false, screen: None };
         let left = IslandWindowState {
             mode: IslandMode::Expanded,
             is_tucked: true,

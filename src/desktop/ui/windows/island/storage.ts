@@ -2,18 +2,33 @@ import { readString, writeString } from "../../lib/storage.ts";
 import type { IslandEdge } from "./api.ts";
 import type { IslandPage } from "./types";
 
+export type IslandPositionScreen = { id: number; left: number; width: number; scale: number };
+
 export type IslandPosition = {
   x: number;
   y: number;
   edge?: IslandEdge;
   along?: number;
   taskbar?: true;
+  screen?: IslandPositionScreen;
 };
 
 const ISLAND_EDGES: readonly IslandEdge[] = ["top", "left", "right", "bottom"];
 
 export const ISLAND_POSITION_STORAGE_KEY = "fuyu-position";
 export const ISLAND_LAST_PAGE_STORAGE_KEY = "fuyu-last-page";
+
+function isIntegerBetween(value: unknown, min: number, max: number): value is number {
+  return Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
+}
+
+function readPositionScreen(value: unknown): IslandPositionScreen | null {
+  const { id, left, width, scale } = (value ?? {}) as Partial<IslandPositionScreen>;
+  if (!isIntegerBetween(id, 0, 0xffffffff) || !isIntegerBetween(left, -0x80000000, 0x7fffffff)) return null;
+  if (!isIntegerBetween(width, 1, 0x7fffffff)) return null;
+  if (typeof scale !== "number" || !Number.isFinite(scale) || scale <= 0) return null;
+  return { id, left, width, scale };
+}
 
 export function loadIslandPosition(): IslandPosition | null {
   const stored = window.localStorage.getItem(ISLAND_POSITION_STORAGE_KEY);
@@ -42,6 +57,10 @@ export function loadIslandPosition(): IslandPosition | null {
     }
     if (position.taskbar === true && loaded.edge === "bottom") {
       loaded.taskbar = true;
+    }
+    const screen = readPositionScreen(position.screen);
+    if (screen) {
+      loaded.screen = screen;
     }
     return loaded;
   } catch {

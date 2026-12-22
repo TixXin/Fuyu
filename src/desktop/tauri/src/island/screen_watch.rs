@@ -75,12 +75,16 @@ impl ScreenWatcher {
         let Some(screens) = read_screens(window) else {
             return;
         };
+        self.look(screens, always, || super::apply_stage_geometry(window, read_window_state(), false));
+    }
+
+    fn look(&mut self, screens: Screens, always: bool, place: impl FnOnce() -> Result<(), String>) {
         if !always && self.last.as_ref() == Some(&screens) {
             return;
         }
-        self.last = Some(screens);
-        if let Err(error) = super::apply_stage_geometry(window, read_window_state(), false) {
-            eprintln!("Failed to place the island after the screens changed: {error}");
+        match place() {
+            Ok(()) => self.last = Some(screens),
+            Err(error) => eprintln!("Failed to place the island after the screens changed: {error}"),
         }
     }
 }
@@ -99,18 +103,21 @@ pub(crate) struct ScreenRecheck {
     first: Option<Instant>,
     second: Option<Instant>,
     always: bool,
+    scale_after: bool,
 }
 
 #[cfg(any(windows, test))]
 impl ScreenRecheck {
     pub(crate) const fn new() -> Self {
-        Self { first: None, second: None, always: false }
+        Self { first: None, second: None, always: false, scale_after: false }
     }
 
     pub(crate) fn note(&mut self, now: Instant, always: bool) {
+        let moved_to_new_scale = self.second.is_none() && std::mem::take(&mut self.scale_after);
+        self.scale_after |= always;
         self.first = Some(now + FIRST_LOOK);
         self.second = Some(now + SECOND_LOOK);
-        self.always |= always;
+        self.always |= always || moved_to_new_scale;
     }
 
     pub(crate) fn remaining(&self, now: Instant) -> Option<Duration> {
@@ -152,7 +159,7 @@ pub(super) fn take_recheck(now: Instant) -> Option<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Display, ScreenRecheck, Screens, FIRST_LOOK, SECOND_LOOK};
+    use super::{Display, ScreenRecheck, ScreenWatcher, Screens, FIRST_LOOK, SECOND_LOOK};
     #[cfg(target_os = "macos")]
     use super::ScreenNotch;
     use std::time::{Duration, Instant};
@@ -190,6 +197,21 @@ mod tests {
     }
 
     #[test]
+    fn a_placement_that_failed_is_tried_again_on_the_next_look() {
+        let before = Screens::new(vec![BUILT_IN], vec![]);
+        let after = Screens::new(vec![BUILT_IN, EXTERNAL], vec![]);
+        let mut watcher = ScreenWatcher { last: Some(before) };
+        let mut tries = 0;
+        for outcome in [Err("not yet".to_string()), Ok(()), Ok(())] {
+            watcher.look(after.clone(), false, || {
+                tries += 1;
+                outcome
+            });
+        }
+        assert_eq!(tries, 2);
+    }
+
+    #[test]
     fn a_layout_change_is_looked_at_twice_and_then_the_thread_rests() {
         let start = Instant::now();
         let mut recheck = ScreenRecheck::new();
@@ -217,7 +239,7 @@ mod tests {
     }
 
     #[test]
-    fn a_scale_message_alone_only_compares_so_moving_between_displays_cannot_loop() {
+    fn a_scale_message_places_again_once_after_a_layout_change_and_then_only_compares() {
         let start = Instant::now();
         let mut recheck = ScreenRecheck::new();
         recheck.note(start, false);
@@ -228,7 +250,12 @@ mod tests {
         assert_eq!(recheck.take_due(start + SECOND_LOOK), Some(true));
         assert_eq!(recheck.take_due(start + SECOND_LOOK), Some(true));
 
-        recheck.note(start + SECOND_LOOK, false);
-        assert_eq!(recheck.take_due(start + SECOND_LOOK + FIRST_LOOK), Some(false));
+        let moved = start + SECOND_LOOK;
+        recheck.note(moved, false);
+        assert_eq!(recheck.take_due(moved + FIRST_LOOK), Some(true));
+        assert_eq!(recheck.take_due(moved + SECOND_LOOK), Some(true));
+
+        recheck.note(moved + SECOND_LOOK, false);
+        assert_eq!(recheck.take_due(moved + SECOND_LOOK + FIRST_LOOK), Some(false));
     }
 }

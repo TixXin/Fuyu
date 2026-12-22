@@ -12,7 +12,7 @@ fn can_shrink_tucked_stage(state: IslandWindowState, has_popup: bool) -> bool {
         && !has_popup
         && state.side().is_none()
         && state.attached_edge != Some(Edge::Bottom)
-        && !state.custom_position.is_some_and(super::bottom_edge::is_bottom)
+        && !state.placed_position().is_some_and(super::bottom_edge::is_bottom)
         && !super::taskbar::wanted(state)
         && !state.is_dragging
         && state.resize_reach.1 <= 0.0
@@ -31,8 +31,8 @@ pub(super) fn stage_height_for_with_popup(state: IslandWindowState, has_popup: b
     let free_floating = !state.is_tucked
         && state.side().is_none()
         && state.attached_edge.is_none()
-        && !state.custom_position.is_some_and(super::bottom_edge::is_bottom)
-        && (state.custom_position.is_some() || state.margin_y > 0.0);
+        && !state.placed_position().is_some_and(super::bottom_edge::is_bottom)
+        && (state.placed_position().is_some() || state.margin_y > 0.0);
     let expanded = if matches!(state.mode, IslandMode::Expanded) || state.resize_reach.1 > 0.0 || free_floating {
         (state.expanded_height.max(state.resize_reach.1) * state.expanded_scale).ceil() + STAGE_WINDOW_PADDING_Y
     } else {

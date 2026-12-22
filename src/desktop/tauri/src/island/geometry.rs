@@ -99,14 +99,14 @@ pub(super) fn stage_width_for(state: IslandWindowState) -> f64 {
     }
 }
 
-fn half_stage(width: f64, scale: f64) -> i32 {
+pub(super) fn half_stage(width: f64, scale: f64) -> i32 {
     (width * scale / 2.0).round() as i32
 }
 
 pub(super) fn shift_custom_position(state: IslandWindowState, shift: i32) -> IslandWindowState {
     let mut shifted = state;
-    if shift != 0 {
-        shifted.custom_position = state.custom_position.map(|position| shift_position(position, shift));
+    if let Some(position) = state.placed_position().filter(|_| shift != 0) {
+        shifted.custom_position = Some(shift_position(position, shift));
     }
     shifted
 }
@@ -120,7 +120,7 @@ fn shift_position(position: IslandPosition, shift: i32) -> IslandPosition {
 }
 
 pub(super) fn nominal_position(window: &WebviewWindow, position: IslandPosition) -> IslandPosition {
-    let scale = screen::window_scale(window).unwrap_or(1.0);
+    let scale = position.screen.map_or_else(|| screen::window_scale(window).unwrap_or(1.0), |screen| screen.scale);
     shift_position(position, half_stage(stage_width(), scale) - half_stage(STAGE_WINDOW_WIDTH, scale))
 }
 
@@ -134,7 +134,7 @@ fn commit_stage_width(window: &WebviewWindow, width: f64) -> i32 {
     if previous.to_bits() == width.to_bits() {
         return 0;
     }
-    let scale = screen::window_scale(window).unwrap_or(1.0);
+    let scale = super::position_screen::position_scale(window);
     let shift = half_stage(previous, scale) - half_stage(width, scale);
     if shift != 0 {
         mutate_window_state(|state| {
@@ -281,7 +281,7 @@ pub(super) fn stage_height_for(state: IslandWindowState) -> f64 {
 
 fn side_stage_height_key(state: IslandWindowState) -> Option<(Edge, u64)> {
     let edge = state
-        .custom_position
+        .placed_position()
         .and_then(|position| super::side::stored_side(position).map(|(edge, _)| edge))
         .or_else(|| state.side())?;
     let mut sided = state;
@@ -336,9 +336,9 @@ pub(crate) fn apply_stage_geometry(
     state: IslandWindowState,
     animate_position: bool,
 ) -> Result<(), String> {
+    let state = super::position_screen::settle(window, state);
     let stage_height = stage_height_for(state);
-    let anchored_below = state.attached_edge == Some(Edge::Bottom)
-        || state.custom_position.is_some_and(super::bottom_edge::is_bottom);
+    let anchored_below = anchored_below(state);
 
     let shift = resize_stage(window, LogicalSize::new(stage_width_for(state), stage_height), anchored_below, state.stage_shrink_delay())?;
     if state.is_dragging {
@@ -350,6 +350,10 @@ pub(crate) fn apply_stage_geometry(
         STAGE_GEOMETRY_SYNCED.store(true, Ordering::SeqCst);
     }
     result
+}
+
+pub(super) fn anchored_below(state: IslandWindowState) -> bool {
+    state.attached_edge == Some(Edge::Bottom) || state.placed_position().is_some_and(super::bottom_edge::is_bottom)
 }
 
 fn apply_stage_position(
@@ -529,7 +533,7 @@ pub(super) fn out_at_top_after(
 }
 
 pub(super) fn shown_custom_position(state: IslandWindowState, normal_y: i32) -> Option<IslandPosition> {
-    state.custom_position.map(|position| {
+    state.placed_position().map(|position| {
         if state.out_at_top && !state.is_tucked {
             IslandPosition::at(position.x, position.y.min(normal_y))
         } else {
@@ -544,7 +548,7 @@ pub(super) fn resolve_stage_position(
     normal_y: i32,
     tucked_y: i32,
 ) -> (i32, i32) {
-    match (state.custom_position, state.is_tucked) {
+    match (state.placed_position(), state.is_tucked) {
         (Some(position), true) => (position.x, tucked_y),
         (Some(position), false) => (position.x, position.y),
         (None, true) => (centered_x, tucked_y),

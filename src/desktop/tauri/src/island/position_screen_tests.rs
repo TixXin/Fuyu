@@ -1,0 +1,116 @@
+use super::super::geometry::{anchored_below, shift_custom_position, stage_height_for, STAGE_WINDOW_WIDTH};
+use super::super::state::IslandMode;
+use super::*;
+
+const W: f64 = STAGE_WINDOW_WIDTH;
+const LAPTOP: Screen = Screen { id: 1, frame: (0, 0, 1920, 1080), work: (0, 0, 1920, 1040), scale: 1.0 };
+const EXTERNAL: Screen = Screen { id: 2, frame: (1920, 0, 2560, 1440), work: (1920, 0, 2560, 1400), scale: 1.0 };
+
+fn free(x: i32, y: i32) -> IslandPosition {
+    IslandPosition::at(x, y)
+}
+
+fn bottom(screen: Screen, center: i32) -> IslandPosition {
+    let y = screen.work.1 + screen.work.3 - (STAGE_WINDOW_HEIGHT * screen.scale).round() as i32;
+    let x = center - half_stage(W, screen.scale);
+    IslandPosition { edge: Some(Edge::Bottom), screen: Some(screen.mark()), ..free(x, y) }
+}
+
+fn right(screen: Screen, along: f64) -> IslandPosition {
+    let stage = (W * screen.scale).round() as i32;
+    let x = screen.work.0 + screen.work.2 - stage;
+    let y = screen.work.1 + (along * f64::from(screen.work.3)) as i32;
+    IslandPosition { edge: Some(Edge::Right), along: Some(along), screen: Some(screen.mark()), ..free(x, y) }
+}
+
+fn at(position: IslandPosition) -> IslandWindowState {
+    IslandWindowState { custom_position: Some(position), attached_edge: position.edge, ..IslandWindowState::default() }
+}
+
+fn center_x(position: IslandPosition, scale: f64) -> f64 {
+    position.center(W, scale).0
+}
+
+#[test]
+fn an_island_whose_screen_is_away_is_judged_as_if_it_sat_at_home() {
+    let home = IslandWindowState { is_tucked: true, mode: IslandMode::Collapsed, ..IslandWindowState::default() };
+    let docked = [bottom(EXTERNAL, 3200), IslandPosition { taskbar: true, ..bottom(EXTERNAL, 3200) }, right(EXTERNAL, 0.5)];
+    for position in docked {
+        let away = settled(IslandWindowState { is_tucked: true, ..at(position) }, &[LAPTOP], W);
+        assert_eq!((away.placed_position(), away.attached_edge), (None, None));
+        assert!(!anchored_below(away));
+        assert!(!super::super::taskbar::wanted(away));
+        assert_eq!(stage_height_for(away), stage_height_for(home));
+        assert_eq!(away.custom_position, Some(position));
+    }
+}
+
+#[test]
+fn a_saved_place_is_not_touched_while_its_screen_is_away_and_lands_right_when_it_is_back() {
+    let half = Screen { scale: 0.5, ..EXTERNAL };
+    let saved = free(2400, 300);
+    let away = settled(at(saved), &[LAPTOP], W);
+    let widened = shift_custom_position(away, -180);
+    assert_eq!(widened.custom_position, Some(saved));
+
+    let back = settled(settled(widened, &[LAPTOP], 1180.0), &[LAPTOP, half], 1180.0);
+    let landed = back.placed_position().expect("the screen is back");
+    assert_eq!(landed.center(1180.0, 0.5).0, center_x(saved, 0.5));
+    assert_eq!(landed.y, saved.y);
+}
+
+#[test]
+fn a_docked_island_stays_on_its_edge_when_its_screen_changes() {
+    let larger_text = Screen { scale: 1.5, ..LAPTOP };
+    let smaller = Screen { frame: (0, 0, 1280, 720), work: (0, 0, 1280, 680), ..LAPTOP };
+    for changed in [larger_text, smaller] {
+        for position in [bottom(LAPTOP, 480), IslandPosition { taskbar: true, along: Some(0.3), ..bottom(LAPTOP, 480) }] {
+            let after = settled(at(position), &[changed], W);
+            let placed = after.placed_position().expect("still docked");
+            assert_eq!((after.attached_edge, placed.taskbar, placed.along), (Some(Edge::Bottom), position.taskbar, position.along));
+            assert!((center_x(placed, changed.scale) / f64::from(changed.frame.2) - 0.25).abs() < 0.001);
+            assert_eq!(after.custom_position, settled(after, &[changed], W).custom_position);
+            let restored = settled(after, &[LAPTOP], W).placed_position().expect("still docked");
+            assert!((restored.x - position.x).abs() <= 1);
+        }
+        let after = settled(at(right(LAPTOP, 0.8)), &[changed], W);
+        assert_eq!((after.attached_edge, after.placed_position().and_then(side::stored_side)), (Some(Edge::Right), Some((Edge::Right, 0.8))));
+    }
+}
+
+#[test]
+fn a_docked_island_follows_its_own_screen_when_another_becomes_the_main_one() {
+    let external_main = Screen { frame: (0, 0, 2560, 1440), work: (0, 0, 2560, 1400), ..EXTERNAL };
+    let laptop_beside = Screen { frame: (-1920, 0, 1920, 1080), work: (-1920, 0, 1920, 1040), ..LAPTOP };
+    let screens = [laptop_beside, external_main];
+    let on_external = settled(at(bottom(EXTERNAL, 1920 + 640)), &screens, W).placed_position().expect("still docked");
+    assert_eq!(center_x(on_external, 1.0), 640.0);
+    let on_laptop = settled(at(bottom(LAPTOP, 480)), &screens, W).placed_position().expect("still docked");
+    assert_eq!(center_x(on_laptop, 1.0), -1440.0);
+}
+
+#[test]
+fn an_island_docked_on_an_unplugged_main_screen_goes_back_to_it() {
+    let main = Screen { frame: LAPTOP.frame, work: LAPTOP.work, ..EXTERNAL };
+    let beside = Screen { frame: (1920, 0, 1920, 1080), work: (1920, 0, 1920, 1040), ..LAPTOP };
+    let alone = settled(at(bottom(main, 1280)), &[LAPTOP], W);
+    assert_eq!(alone.attached_edge, Some(Edge::Bottom));
+    let back = settled(alone, &[beside, main], W).placed_position().expect("docked on its own screen");
+    assert_eq!(center_x(back, 1.0), 1280.0);
+}
+
+#[test]
+fn one_of_two_identical_screens_going_away_does_not_dock_the_island_on_the_other() {
+    let twin = Screen { frame: (4480, 0, 2560, 1440), work: (4480, 0, 2560, 1400), ..EXTERNAL };
+    let docked = settled(at(bottom(twin, 5760)), &[LAPTOP, EXTERNAL, twin], W);
+    assert_eq!(docked.placed_position().map(|position| center_x(position, 1.0)), Some(5760.0));
+    assert_eq!(settled(docked, &[LAPTOP, EXTERNAL], W).placed_position(), None);
+}
+
+#[test]
+fn a_place_saved_before_screens_were_recorded_is_found_by_its_coordinates() {
+    let old = IslandPosition { screen: None, ..bottom(EXTERNAL, 3200) };
+    let placed = settled(at(old), &[LAPTOP, EXTERNAL], W).placed_position().expect("on the external screen");
+    assert_eq!((placed.x, placed.y, placed.screen), (old.x, old.y, Some(EXTERNAL.mark())));
+    assert_eq!(settled(at(old), &[LAPTOP], W).placed_position(), None);
+}

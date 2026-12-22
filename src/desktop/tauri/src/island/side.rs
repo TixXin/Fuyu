@@ -6,6 +6,7 @@ use super::geometry::{
     apply_stage_geometry, island_rect, monitor_for_island_position, stage_width, SIDE_COLUMN_MAX_HEIGHT,
     SIDE_COLUMN_MIN_HEIGHT,
 };
+use super::position_screen::mark_of;
 use super::screen;
 use super::state::{mutate_window_state, read_window_state, Edge, IslandMode, IslandPosition, IslandWindowState};
 use super::top_edge;
@@ -56,7 +57,7 @@ pub(super) fn placed_on(window: &WebviewWindow, monitor: &Monitor, edge: Edge, a
     placed.attached_edge = Some(edge);
     let stage_width = (stage_width() * scale).round() as i32;
     let (x, y) = stage_position(edge, along, screen::monitor_work_rect(monitor), stage_width, island_height(placed, scale));
-    Some(IslandPosition { x, y, edge: Some(edge), along: Some(along), taskbar: false })
+    Some(IslandPosition { x, y, edge: Some(edge), along: Some(along), taskbar: false, screen: Some(mark_of(monitor)) })
 }
 
 #[tauri::command]
@@ -149,7 +150,7 @@ fn snap_to_side(window: &WebviewWindow, position: IslandPosition, state: IslandW
         return None;
     }
     edge::set_attached(window, Some(edge));
-    Some(IslandPosition { x, y, edge: Some(edge), along: Some(along), taskbar: false })
+    Some(IslandPosition { x, y, edge: Some(edge), along: Some(along), taskbar: false, screen: Some(mark_of(&monitor)) })
 }
 
 fn leave_side(window: &WebviewWindow, position: IslandPosition, state: IslandWindowState) -> IslandPosition {

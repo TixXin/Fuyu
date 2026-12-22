@@ -139,9 +139,12 @@ mod tests {
     use super::*;
     use windows::{
         core::w,
-        Win32::UI::WindowsAndMessaging::{
-            CreateWindowExW, DestroyWindow, SendMessageW, SET_WINDOW_POS_FLAGS, SWP_NOZORDER,
-            WINDOW_EX_STYLE, WS_POPUP,
+        Win32::{
+            Foundation::RECT,
+            UI::WindowsAndMessaging::{
+                CreateWindowExW, DestroyWindow, SendMessageW, SET_WINDOW_POS_FLAGS, SWP_NOZORDER,
+                WINDOW_EX_STYLE, WS_POPUP,
+            },
         },
     };
 
@@ -236,8 +239,16 @@ mod tests {
         for (message, wparam) in [(WM_DISPLAYCHANGE, 32), (WM_SETTINGCHANGE, work_area), (WM_SETTINGCHANGE, 0)] {
             let _ = unsafe { SendMessageW(hwnd, message, Some(WPARAM(wparam)), Some(LPARAM(0))) };
         }
-        assert_eq!(*SEEN.lock().unwrap(), vec![ScreenChange::Layout, ScreenChange::Layout]);
-        assert_eq!(screen_change(WM_DPICHANGED, 0), Some(ScreenChange::Scale));
+        let mut suggested = RECT { left: 0, top: 0, right: 16, bottom: 16 };
+        let _ = unsafe {
+            SendMessageW(
+                hwnd,
+                WM_DPICHANGED,
+                Some(WPARAM(144 | (144 << 16))),
+                Some(LPARAM((&mut suggested as *mut RECT) as isize)),
+            )
+        };
+        assert_eq!(*SEEN.lock().unwrap(), vec![ScreenChange::Layout, ScreenChange::Layout, ScreenChange::Scale]);
 
         let _ = unsafe { DestroyWindow(hwnd) };
         assert!(!position_guard_entries().lock().unwrap().contains_key(&key));

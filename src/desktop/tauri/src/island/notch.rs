@@ -59,7 +59,7 @@ impl Notch {
 pub(super) fn wants_notch(state: IslandWindowState) -> bool {
     state.fit_notch
         && !state.under_menu_bar
-        && state.custom_position.is_none()
+        && state.placed_position().is_none()
         && state.margin_y <= 0.0
         && state.side().is_none()
 }
