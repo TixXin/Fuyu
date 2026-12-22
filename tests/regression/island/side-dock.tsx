@@ -1,4 +1,4 @@
-import { act } from "react";
+import { act, Profiler } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { CalendarDays, ClipboardList, FolderOpen, NotebookPen, NotebookText, type LucideIcon } from "lucide-react";
@@ -85,6 +85,7 @@ mockWindows("side-right", "side-left");
 const { pageSlot } = await import("../../../src/desktop/ui/windows/island/slots/pageSlot");
 const { sideDockActionSlot } = await import("../../../src/desktop/ui/windows/side-dock/sideDockActionSlot");
 const { SideDockWindow } = await import("../../../src/desktop/ui/windows/side-dock/SideDockWindow");
+const { islandContributions } = await import("../../../src/desktop/ui/features/plugin-kernel/useIslandContributions");
 const { ClipboardHistoryPanel } = await import("../../../src/desktop/ui/features/clipboard/ClipboardHistoryPanel");
 
 for (const id of [...PAGES.left, ...PAGES.right]) {
@@ -320,6 +321,41 @@ async function checkCollapsedHandleAgentDot() {
   }
 }
 
+async function checkQuietHandle() {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  let commits = 0;
+  history.replaceState(null, "", `${location.pathname}?${automated ? "test=1&" : ""}edge=right`);
+  try {
+    await act(async () => {
+      root.render(<I18nProvider><Profiler id="side-dock" onRender={() => { commits += 1; }}><SideDockWindow /></Profiler></I18nProvider>);
+    });
+    await until(() => host.querySelector<HTMLElement>(".side-dock-root")?.dataset.phase !== "preparing");
+    let last = -1;
+    await until(() => {
+      const still = commits === last;
+      last = commits;
+      return still;
+    });
+    for (const title of ["09:59", "09:58", "09:57"]) {
+      await act(async () => {
+        islandContributions.set("timer", "tick-probe", [{ kind: "hoverCard", id: "timer:probe", category: "timer", priority: 52, page: "timer", title, subtitle: "" }]);
+      });
+    }
+    check(commits === last, `计时每秒换悬停卡文字时，收着的侧边翼不跟着重画（多画了 ${commits - last} 次）`);
+    await act(async () => { islandContributions.set("agents", "status-probe", [{ kind: "status", state: "running", label: "运行中" }]); });
+    check(commits > last, "Agent 状态变了，收着的侧边翼照常更新");
+  } finally {
+    await act(async () => {
+      islandContributions.remove("timer", "tick-probe");
+      islandContributions.remove("agents", "status-probe");
+    });
+    await act(async () => root.unmount());
+    host.remove();
+  }
+}
+
 async function run() {
   for (const frame of frames) await mount(frame);
   const results = document.getElementById("results")!;
@@ -335,6 +371,7 @@ async function run() {
     }
     await checkPluginStops();
     await checkNarrowClipboardHeader();
+    await checkQuietHandle();
     await checkCollapsedHandleAgentDot();
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";
