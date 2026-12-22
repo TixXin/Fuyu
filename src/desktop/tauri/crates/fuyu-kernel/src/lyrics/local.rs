@@ -8,18 +8,19 @@ use std::{
 use encoding_rs::{Encoding, GB18030};
 
 use super::found::FoundLyrics;
-use super::matching::{clean_title, fold, same_artist};
+use super::matching::{clean_title, fold, same_artist, variant_conflict};
 use super::ttml;
 
 const MAX_FILE_BYTES: u64 = 512 * 1024;
 
 pub(super) fn stem_score(stem: &str, title: &str, artist: &str) -> u8 {
-    let title = clean_title(title);
+    let playing = title;
+    let title = clean_title(playing);
     if title.is_empty() {
         return 0;
     }
     let stem = fold(stem);
-    let named = |part: &str| clean_title(part) == title;
+    let named = |part: &str| clean_title(part) == title && !variant_conflict(playing, part);
     if let Some((left, right)) = stem.split_once(" - ") {
         if (named(right) && !artist.is_empty() && same_artist(left, artist))
             || (named(left) && !artist.is_empty() && same_artist(right, artist))
@@ -124,6 +125,15 @@ mod tests {
         assert_eq!(stem_score("晴天", "晴天", "周杰伦"), 1);
         assert_eq!(stem_score("别人 - 晴天", "晴天", "周杰伦"), 0);
         assert_eq!(stem_score("七里香", "晴天", "周杰伦"), 0);
+    }
+
+    #[test]
+    fn a_file_of_a_remix_or_backing_track_is_not_the_original() {
+        for stem in ["周杰伦 - 晴天 (伴奏)", "晴天 (伴奏) - 周杰伦", "晴天 (Remix Version)", "晴天 (純音樂 Version)", "晴天 - Instrumental Version"] {
+            assert_eq!(stem_score(stem, "晴天", "周杰伦"), 0, "{stem}");
+        }
+        assert_eq!(stem_score("周杰伦 - 晴天 (伴奏)", "晴天 (伴奏)", "周杰伦"), 2);
+        assert_eq!(stem_score("DJ Okawari - Flower Dance", "Flower Dance", "DJ Okawari"), 2);
     }
 
     #[test]
