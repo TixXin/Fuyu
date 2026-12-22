@@ -76,7 +76,7 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage, open
   });
 
   const executeEntry = useCallback(
-    (entry: Pick<RankedEntry, "source" | "id">, runText: string) => {
+    (entry: Pick<RankedEntry, "source" | "id" | "title">, runText: string) => {
       if (fallbacks.runMarketEntry(entry) || views.openEntry(entry)) return;
       void run(entry, runText);
     },

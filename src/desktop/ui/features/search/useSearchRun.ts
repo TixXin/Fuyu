@@ -31,12 +31,12 @@ export function useSearchRun({ locale, collapse, openPage, reset, ownerOf }: Run
   );
 
   const run = useCallback(
-    async (entry: Pick<SearchEntry, "source" | "id">, text: string) => {
+    async (entry: Pick<SearchEntry, "source" | "id" | "title">, text: string) => {
       if (running) return;
       setRunning(true);
       setMessage(null);
       try {
-        const result = await searchClient.run({ source: entry.source, id: entry.id, text, locale });
+        const result = await searchClient.run({ source: entry.source, id: entry.id, title: entry.title, text, locale });
         remember(entry);
         if (result.copy) await navigator.clipboard.writeText(result.copy).catch(() => undefined);
         const page = openablePage(result.page, ownerOf(entry.source));

@@ -220,12 +220,20 @@ export function createSearchRegistry({ schedule, onChange = () => {}, onResults 
     return { seq, items: [...answered.values()].flat(), pending: [...pending] };
   }
 
-  async function run({ source, id, text, locale }, caller = {}) {
+  const handedOut = (entry, id) => {
+    const kept = remembered.get(keyOf(entry.source.id, id));
+    return entry.cache?.byId.get(id) ?? (kept?.entry === entry ? kept.raw : undefined);
+  };
+
+  async function run({ source, id, title = "", text, locale }, caller = {}) {
     const entry = entries.get(source);
     if (!entry) throw searchError("not-found", `no search source ${source}`);
     await entry.source.access?.(caller);
-    const key = keyOf(source, id);
-    const raw = entry.cache?.byId.get(id) ?? (remembered.get(key)?.entry === entry ? remembered.get(key).raw : undefined);
+    let raw = handedOut(entry, id);
+    if (raw === undefined && entry.source.search && title.length >= Math.max(1, entry.source.minLength)) {
+      await ask(entry, title, localeOf(locale), new AbortController().signal);
+      raw = handedOut(entry, id);
+    }
     if (raw === undefined) throw searchError("not-found", `${source} gave no result ${id} lately`);
     if (!entry.source.run) {
       if (typeof raw?.copy === "string" && raw.copy !== "") return runResultOf({ copy: raw.copy });

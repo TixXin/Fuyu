@@ -164,10 +164,10 @@ export function queryParamsOf(params) {
 
 export function runParamsOf(params) {
   if (!isObject(params) || typeof params.source !== "string" || typeof params.id !== "string" || !params.source || !params.id) {
-    throw searchError("bad-params", "search/v1 run takes { source, id, text? }");
+    throw searchError("bad-params", "search/v1 run takes { source, id, title?, text? }");
   }
   const input = typeof params.text === "string" ? params.text.trim().slice(0, LIMITS.textLength) : "";
-  return { source: params.source, id: params.id, text: input, locale: params.locale };
+  return { source: params.source, id: params.id, title: text(params.title, LIMITS.titleLength), text: input, locale: params.locale };
 }
 
 export function openParamsOf(params) {

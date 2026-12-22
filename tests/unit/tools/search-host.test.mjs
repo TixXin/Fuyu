@@ -122,6 +122,28 @@ test("a source that answers after the catalog stopped waiting says so once and i
   assert.deepEqual([changes, loads], [1, 1]);
 });
 
+test("a pinned result of a query source runs after a restart by asking the source for its title again", async () => {
+  const asked = [];
+  let opened = null;
+  const registry = createSearchRegistry({ schedule });
+  registry.register({
+    id: "files",
+    label,
+    minLength: 2,
+    search: ({ text }) => {
+      asked.push(text);
+      return [{ id: "C:/a/report.pdf", title: "report.pdf" }, { id: "C:/b/report.pdf", title: "report.pdf" }];
+    },
+    run: (item) => {
+      opened = item.id;
+    },
+  });
+  await registry.run({ source: "files", id: "C:/b/report.pdf", title: "report.pdf", text: "", locale: "en" });
+  assert.deepEqual([asked, opened], [["report.pdf"], "C:/b/report.pdf"]);
+  await assert.rejects(registry.run({ source: "files", id: "C:/c/report.pdf", title: "report.pdf", text: "", locale: "en" }), { code: "not-found" });
+  await assert.rejects(registry.run({ source: "files", id: "C:/c/report.pdf", text: "", locale: "en" }), { code: "not-found" });
+});
+
 test("catalog keeps a source's items until it says they changed, and run only takes items it handed out", async () => {
   let version = 1;
   let ran = null;
