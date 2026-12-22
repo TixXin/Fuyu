@@ -1,3 +1,4 @@
+import { matchStylePreset } from "./stylePresets.ts";
 import type {
   DesktopWidgetAppearance,
   DesktopWidgetImageBackground,
@@ -49,6 +50,8 @@ export function normalizeAppearance(raw: unknown): DesktopWidgetAppearance | und
   if (typeof rec.material === "string" && VALID_MATERIALS.has(rec.material as DesktopWidgetMaterial)) {
     out.material = rec.material as DesktopWidgetMaterial;
   }
+  const preset = matchStylePreset(rec.preset, out.material);
+  if (preset) out.preset = preset;
   if (typeof rec.opacity === "number" && Number.isFinite(rec.opacity)) {
     out.opacity = clampDesktopOpacity(rec.opacity);
   }
