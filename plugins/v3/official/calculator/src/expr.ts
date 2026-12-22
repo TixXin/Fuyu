@@ -8,6 +8,10 @@ type Token =
 
 export class ExprError extends Error {}
 
+const settle = (value: number, scale: number) => (Math.abs(value) <= scale * 4 * Number.EPSILON ? 0 : value);
+const sine = (deg: number) => settle(Math.sin((deg * Math.PI) / 180), 1);
+const cosine = (deg: number) => settle(Math.cos((deg * Math.PI) / 180), 1);
+
 const FUNCTIONS: Record<string, (...args: number[]) => number> = {
   sqrt: Math.sqrt,
   cbrt: Math.cbrt,
@@ -17,9 +21,9 @@ const FUNCTIONS: Record<string, (...args: number[]) => number> = {
   lg: Math.log10,
   log2: Math.log2,
   exp: Math.exp,
-  sin: (deg: number) => Math.sin((deg * Math.PI) / 180),
-  cos: (deg: number) => Math.cos((deg * Math.PI) / 180),
-  tan: (deg: number) => Math.tan((deg * Math.PI) / 180),
+  sin: sine,
+  cos: cosine,
+  tan: (deg: number) => sine(deg) / cosine(deg) + 0,
   asin: (value: number) => (Math.asin(value) * 180) / Math.PI,
   acos: (value: number) => (Math.acos(value) * 180) / Math.PI,
   atan: (value: number) => (Math.atan(value) * 180) / Math.PI,
@@ -34,7 +38,7 @@ const CONSTANTS: Record<string, number> = { pi: Math.PI, π: Math.PI, e: Math.E 
 
 const NORMALIZE: [RegExp, string][] = [
   [/[×＊✕·]/g, "*"],
-  [/(\d)\s*[xX]\s*(?=[\d.(])/g, "$1*"],
+  [/(?<=[\d)%!π]|\bans|\bpi)\s*x\s*(?=[\d.(√a-zπ])/gi, "*"],
   [/[÷／]/g, "/"],
   [/[＋]/g, "+"],
   [/[－−—]/g, "-"],
@@ -43,13 +47,14 @@ const NORMALIZE: [RegExp, string][] = [
   [/，/g, ","],
   [/。/g, "."],
   [/\*\*/g, "^"],
-  [/√/g, "sqrt"],
+  [/√/g, "sqrt "],
 ];
 
 function tokenize(input: string): Token[] {
   let text = input;
   for (const [pattern, replacement] of NORMALIZE) text = text.replace(pattern, replacement);
   const tokens: Token[] = [];
+  const calls: boolean[] = [];
   let index = 0;
   while (index < text.length) {
     const char = text[index];
@@ -57,21 +62,29 @@ function tokenize(input: string): Token[] {
       index += 1;
       continue;
     }
-    const number = /^(\d[\d_]*\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(text.slice(index));
+    const rest = text.slice(index);
+    const grouped = calls.at(-1) ? null : /^\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d*)?(?:e[+-]?\d+)?/i.exec(rest);
+    const number = grouped ?? /^(\d[\d_]*\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(rest);
     if (number) {
-      tokens.push({ kind: "num", value: Number(number[0].replace(/_/g, "")) });
+      if (tokens.at(-1)?.kind === "num") throw new ExprError("two numbers in a row");
+      tokens.push({ kind: "num", value: Number(number[0].replace(/[_,]/g, "")) });
       index += number[0].length;
       continue;
     }
-    const name = /^[a-zπ][a-z0-9]*/i.exec(text.slice(index));
+    const name = /^[a-zπ][a-z0-9]*/i.exec(rest);
     if (name) {
       tokens.push({ kind: "name", value: name[0].toLowerCase() });
       index += name[0].length;
       continue;
     }
     if ("+-*/^%!".includes(char)) tokens.push({ kind: "op", value: char });
-    else if (char === "(") tokens.push({ kind: "lparen" });
-    else if (char === ")") tokens.push({ kind: "rparen" });
+    else if (char === "(") {
+      calls.push(tokens.at(-1)?.kind === "name");
+      tokens.push({ kind: "lparen" });
+    } else if (char === ")") {
+      calls.pop();
+      tokens.push({ kind: "rparen" });
+    }
     else if (char === ",") tokens.push({ kind: "comma" });
     else throw new ExprError(`unexpected "${char}"`);
     index += 1;
@@ -120,7 +133,7 @@ class Parser {
       const start = this.index;
       const right = this.term();
       const share = this.isBarePercent(start) ? value * right : right;
-      value = op === "+" ? value + share : value - share;
+      value = settle(op === "+" ? value + share : value - share, Math.max(Math.abs(value), Math.abs(share)));
     }
     return value;
   }

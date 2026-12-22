@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { tryEvaluate } from "../../../plugins/v3/official/calculator/src/expr.ts";
 import { formatMoney, formatNumber } from "../../../plugins/v3/official/calculator/src/format.ts";
 import { apply as applyCalculator } from "../../../plugins/v3/official/calculator/src/host.ts";
 import * as calculatorModel from "../../../plugins/v3/official/calculator/src/model.ts";
@@ -46,4 +47,30 @@ test("calculator: everyday unit words mean the everyday unit", () => {
   assert.equal(unit("miles"), "length:mi");
   assert.equal(unit("feet"), "length:ft");
   assert.equal(parseQuery("90 seconds to minutes")?.to.id, "min");
+});
+
+test("calculator: roots, thousands separators and x multiply where people write them", () => {
+  assert.equal(tryEvaluate("√9"), 3);
+  assert.equal(tryEvaluate("2√9+1"), 7);
+  assert.equal(tryEvaluate("√(16)"), 4);
+  assert.equal(tryEvaluate("1,234+1"), 1235);
+  assert.equal(tryEvaluate("1,234,567.5*2"), 2_469_135);
+  assert.equal(tryEvaluate("max(1,234)"), 234);
+  assert.equal(tryEvaluate("max((1,234),5)"), 1234);
+  assert.equal(parseQuery("1,234 km to m")?.value, 1234);
+  assert.equal(tryEvaluate("(1+2)x3"), 9);
+  assert.equal(tryEvaluate("50% x 4"), 2);
+  assert.equal(tryEvaluate("ans x 2", { ans: 21 }), 42);
+  assert.equal(tryEvaluate("3 x sqrt(4)"), 6);
+  assert.equal(tryEvaluate("exp(0)"), 1);
+});
+
+test("calculator: mistyped numbers are an error and rounding noise is gone", () => {
+  assert.equal(tryEvaluate("1.2.3"), null);
+  assert.equal(tryEvaluate("1 000 + 1"), null);
+  assert.equal(tryEvaluate("sin(180)"), 0);
+  assert.equal(tryEvaluate("cos(90)"), 0);
+  assert.equal(tryEvaluate("tan(180)"), 0);
+  assert.equal(tryEvaluate("0.1+0.2-0.3"), 0);
+  assert.equal(tryEvaluate("1e-20+1e-21") > 0, true);
 });
