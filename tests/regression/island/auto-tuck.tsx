@@ -39,6 +39,7 @@ let setDoNotDisturb: (value: boolean) => void;
 let setOpensPanel: (value: boolean) => void;
 let setSettings: (value: typeof idleOff) => void;
 let tuckings = 0;
+let handsFocusBack = false;
 
 function Harness() {
   const [enabled, changeEnabled] = useState(true);
@@ -52,7 +53,7 @@ function Harness() {
   const navigation = useIslandNavigation();
   island = navigation;
   const autoTucked = navigation.tuckSource === "auto";
-  useGameMode(
+  const game = useGameMode(
     { gameDoNotDisturb: doNotDisturb, gameAutoTuck: false, maximizedAutoTuck: enabled },
     {
       mode: navigation.mode,
@@ -66,6 +67,7 @@ function Harness() {
       revealIsland: navigation.revealIsland,
     },
   );
+  handsFocusBack = game.passthrough;
   useIslandTucking({ settings, navigation });
   useTuckedHoverOpen({
     opensPanel,
@@ -241,6 +243,18 @@ async function runChecks() {
     check(state() === "expanded/out", "另一块屏进全屏时，展开的岛不收起");
     await fullscreen(true, true);
     await settle("collapsed/out", "岛那块屏进全屏时，展开的岛收起");
+    await act(async () => island.openIslandPage("todo"));
+    await fullscreen(true, false);
+    await wait(50);
+    check(handsFocusBack, "全屏时又打开的岛，判断短暂变成不在这块屏，不会重新交还一次焦点");
+    await fullscreen(true, true);
+    await wait(100);
+    check(state() === "expanded/out", "全屏时又打开的岛，判断变回来也不会再收一次");
+    await fullscreen(false, false);
+    await wait(50);
+    check(!handsFocusBack, "退出全屏后恢复原样");
+    await fullscreen(true, true);
+    await settle("collapsed/out", "再次进全屏时，展开的岛照旧收起");
     await fullscreen(false, false);
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;

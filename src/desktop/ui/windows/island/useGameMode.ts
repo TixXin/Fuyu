@@ -78,6 +78,10 @@ export function useGameMode(
   );
   const effects = gameModeEffects(fullscreen, settings, app, { previewActive, onTaskbar });
   const hideTuckStrip = gameModeTuck(fullscreen, settings, app);
+  const [heldScreen, setHeldScreen] = useState(false);
+  const screenTaken = effects.quiet && (heldScreen || effects.passthrough);
+  if (screenTaken !== heldScreen) setHeldScreen(screenTaken);
+  const passthrough = screenTaken || effects.passthrough;
   const modeRef = useRef(mode);
   const tuckStateRef = useRef<GameTuckState>(INITIAL_GAME_TUCK_STATE);
   useEffect(() => {
@@ -85,8 +89,8 @@ export function useGameMode(
   }, [mode]);
 
   useEffect(() => {
-    if (effects.passthrough && modeRef.current === "expanded") collapseIsland();
-  }, [collapseIsland, effects.passthrough]);
+    if (passthrough && modeRef.current === "expanded") collapseIsland();
+  }, [collapseIsland, passthrough]);
 
   useEffect(() => {
     const { action, state } = nextGameTuckAction(tuckStateRef.current, {
@@ -100,5 +104,5 @@ export function useGameMode(
     else if (action === "reveal") revealIsland();
   }, [autoTuck, autoTucked, effects.tuck, isTucked, mode, revealIsland]);
 
-  return { ...effects, hideTuckStrip };
+  return { ...effects, passthrough, hideTuckStrip };
 }
