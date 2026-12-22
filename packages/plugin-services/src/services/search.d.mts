@@ -57,6 +57,7 @@ export type SearchMethods = {
   /** Opens search on the island with `query` in the box; at most 500 characters. */
   open(params?: { query?: string }): { opened: true };
   sources(): { sources: SearchSourceInfo[] };
+  /** Leaves clipboard entries out unless the calling plugin declares `clipboard:read` and the user has granted it. */
   catalog(params?: { locale?: SearchLocale }): { sources: SearchSourceInfo[]; items: SearchCatalogItem[] };
   query(params: { seq: number; text: string; source?: string; locale?: SearchLocale }): { seq: number; items: SearchQueryItem[]; pending: string[] };
   run(params: { source: string; id: string; text?: string; locale?: SearchLocale }): SearchRunResult;
@@ -68,7 +69,8 @@ export type SearchEvents = {
   open: { query: string; summoned?: boolean };
 };
 
-export type SearchErrorCode = "bad-params" | "not-found" | "timeout" | "failed";
+/** `permission-undeclared` and `forbidden` come from `run`: a clipboard entry needs `clipboard:read` declared and granted, and a plugin installed by hand can only run its own commands. */
+export type SearchErrorCode = "bad-params" | "permission-undeclared" | "forbidden" | "not-found" | "timeout" | "failed";
 
 /** @since 0.3.15-beta.3 */
 export const searchV1: ServiceDefinition<SearchMethods, SearchEvents, {}>;

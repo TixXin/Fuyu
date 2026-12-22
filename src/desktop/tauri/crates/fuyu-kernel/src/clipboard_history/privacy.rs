@@ -1,4 +1,4 @@
-use super::{ClipboardHistoryItem, ClipboardSource};
+use super::{ClipboardHistoryItem, ClipboardHistoryItemKind, ClipboardSource};
 #[cfg(test)]
 use super::settings::PrivacySettings;
 
@@ -31,7 +31,7 @@ pub fn should_forget(item: &ClipboardHistoryItem, last_capture_hash: Option<&str
 
 pub fn secret_expired(item: &ClipboardHistoryItem, expiry_minutes: u32, now: i64) -> bool {
     expiry_minutes > 0
-        && (item.masked || item.private)
+        && (item.private || (item.masked && item.kind != ClipboardHistoryItemKind::Image))
         && !item.favorite
         && now.saturating_sub(item.copied_at) >= i64::from(expiry_minutes) * MINUTE_MS
 }

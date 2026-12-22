@@ -32,6 +32,7 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 - `preview` 和 `shots --matrix` 也画插件的独立窗口（`plugin-window.view/v1`，入口 `fuyu.client["plugin-window"]`），每个视图一个带标题条的小窗口。
 - 桌面组件（要浮屿 0.3.17-beta.6）：`desktop.widget/v1` 多了 `defaultDimensions`（新加卡片的初始尺寸）和 `defaultAnchor`（第一次停靠的位置）；组件 props 多了 `x`、`y`、`locked` 和 `requestBounds({ x?, y?, width?, height? })`，插件可以改自己的位置和尺寸，要在 `fuyu.permissions` 写新权限 `"desktop:bounds"`。卡片之间不会重叠，落点压到别的卡片时浮屿挪到最近的空位。见 [服务、接缝与插槽参考](services-and-slots.md)。
 - `clipboard/v1`（随下一个浮屿版本）：`history` 和 `image` 要在 `fuyu.permissions` 声明新权限 `"clipboard:read"`，并由用户在插件详情打开「读取剪贴板历史」；`pasteText` 要声明并打开 `"computer:control"`。没声明回 `permission-undeclared`，没打开回 `forbidden`，`error.data.permission` 写明缺哪个；`copyText` 不变。手动安装、未信任的插件不能读剪贴板历史，也不能用 `file-shelf/v1`。
+- `search/v1`（随下一个浮屿版本）：`catalog` 只给声明了 `"clipboard:read"` 且用户已打开的插件带剪贴板条目，`run` 剪贴板条目同样要这个授权；手动安装、未信任的插件用 `run` 只能跑自己的命令；接管 `search.sources/v1` 的插件也要这个授权才读得到剪贴板来源。
 
 ## 2.4.0
 

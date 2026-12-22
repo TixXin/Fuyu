@@ -208,7 +208,7 @@ export function apply(ctx) {
         }),
     );
   ctx.inject(["search.sources"], (inner) => {
-    inner.searchSources.register(clipboardSearchSource(history));
+    inner.searchSources.register(clipboardSearchSource(history, (caller) => requireClipboardGrant(ctx, caller, READ_PERMISSION, "history")));
   });
 
   const clipboardProvider = ctx.services.provide(clipboardV1, {

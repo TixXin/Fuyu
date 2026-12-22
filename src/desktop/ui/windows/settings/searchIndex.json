@@ -5635,12 +5635,12 @@
       "zh-CN": {
         "group": "隐私与过滤",
         "title": "打码的条目自动删除",
-        "description": "按最后一次复制的时间算，收藏的不删。"
+        "description": "按最后一次复制的时间算；收藏的、因为图里有密钥而打码的图片不删。"
       },
       "en": {
         "group": "Privacy and filtering",
         "title": "Delete masked entries",
-        "description": "Counted from the last copy; starred entries are kept."
+        "description": "Counted from the last copy; starred entries and images masked for a key in the picture are kept."
       }
     },
     {

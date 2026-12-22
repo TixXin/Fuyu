@@ -175,6 +175,7 @@ sequenceDiagram
 - **查询型来源收到每次的输入**。第三方查询型来源由市场审核看它把输入拿去做什么（发到网络的要在说明里写明）；目录型来源收不到输入。
 - 宿主不记输入，日志只记来源 id、耗时和成败；`fuyu-search-usage` 只存来源 id 和条目 id，不存输入。
 - 剪贴板来源只给文字条目，跳过被打码的（`masked`）记录。
+- `search/v1` 看调用方（D259 的后续）：目录型来源可以带 `access(caller)`，抛错就不给这个调用方（剪贴板来源用它查 `clipboard:read` 授权；内置来源用，不写进公开文档），命令的限制在 `src/desktop/ui/features/search/host/callerGate.mjs`。剪贴板条目只给浮屿自己的窗口、内置插件、手机远控和有 `clipboard:read` 授权的插件，接管 `search.sources/v1` 的插件也一样；手动安装的插件不能经 `run` 跑别的插件的命令（和 `commands/v1` 一致）；插件经 `run` 启动的动作先问用户，由宿主的来源标记判断（D270，见 [actions.md](actions.md)）。待办、市场、应用、文件来源没有对应的权限，照旧给所有插件。
 
 ## 十、`search/v1` 服务
 
@@ -192,7 +193,7 @@ sequenceDiagram
 | `results` | `{ seq, source, items }`：晚到的查询结果 |
 | `open` | `{ query }`：要岛打开搜索页；快捷键触发时 `query` 是空字符串，岛已经开着搜索页时收起；带文字时填进搜索框 |
 
-错误码：`bad-params`、`conflict`（注册时 id 已被占用）、`not-found`、`timeout`、`failed`。
+错误码：`bad-params`、`permission-undeclared` / `forbidden`（`run`，见第九节）、`conflict`（注册时 id 已被占用）、`not-found`、`timeout`、`failed`。
 
 ## 十一、和动作对齐（E84.8）
 

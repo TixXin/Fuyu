@@ -126,10 +126,25 @@ export function createSearchRegistry({ schedule, onChange = () => {}, onResults 
     return promise;
   }
 
-  async function catalog(params = {}) {
+  async function openTo(entry, caller) {
+    try {
+      await entry.source.access?.(caller);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function reachable(list, caller) {
+    const open = await Promise.all(list.map((entry) => openTo(entry, caller)));
+    return list.filter((_, index) => open[index]);
+  }
+
+  async function catalog(params = {}, caller = {}) {
     const locale = localeOf(params?.locale);
+    const listed = await reachable([...entries.values()].filter((entry) => entry.source.items), caller);
     const loaded = await Promise.all(
-      [...entries.values()].filter((entry) => entry.source.items).map((entry) => wait(load(entry, locale), CATALOG_WAIT_MS).catch(() => null)),
+      listed.map((entry) => wait(load(entry, locale), CATALOG_WAIT_MS).catch(() => null)),
     );
     const items = loaded.flatMap((cache) => (cache && cache !== TIMEOUT ? cache.items : []));
     return { sources: sources(), items };
@@ -188,9 +203,10 @@ export function createSearchRegistry({ schedule, onChange = () => {}, onResults 
     return { seq, items: [...answered.values()].flat(), pending: [...pending] };
   }
 
-  async function run({ source, id, text, locale }) {
+  async function run({ source, id, text, locale }, caller = {}) {
     const entry = entries.get(source);
     if (!entry) throw searchError("not-found", `no search source ${source}`);
+    await entry.source.access?.(caller);
     const key = keyOf(source, id);
     const raw = entry.cache?.byId.get(id) ?? (remembered.get(key)?.entry === entry ? remembered.get(key).raw : undefined);
     if (raw === undefined) throw searchError("not-found", `${source} gave no result ${id} lately`);
