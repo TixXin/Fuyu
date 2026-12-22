@@ -93,6 +93,7 @@ export default function apply(ctx: Context) {
     useSyncExternalStore(onLocaleChange, currentLocale);
     const [state, setState] = useState<DigestState>(EMPTY_STATE);
     const [writing, setWriting] = useState(false);
+    const [timeDraft, setTimeDraft] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const now = useNow();
 
@@ -169,11 +170,13 @@ export default function apply(ctx: Context) {
               type="time"
               className="fuyu-todo-digest__time"
               aria-label={text.autoWrite}
-              value={settings.autoTime}
+              value={timeDraft ?? settings.autoTime}
               disabled={!settings.autoWrite}
               onChange={(event) => {
+                setTimeDraft(event.target.value);
                 if (isValidTime(event.target.value)) patch({ autoTime: event.target.value });
               }}
+              onBlur={() => setTimeDraft(null)}
             />
           </div>
         </Group>
