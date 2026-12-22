@@ -9,7 +9,7 @@ use serde_json::{json, Map, Value};
 
 use super::claude_hooks::read_json_config;
 use super::usage::{AgentUsage, UsageSource, UsageWindow};
-use super::write_text_file;
+use super::{write_private_text_file, write_text_file};
 
 #[cfg(windows)]
 pub const SCRIPT_FILE_NAME: &str = "fuyu-claude-statusline.ps1";
@@ -32,7 +32,7 @@ pub fn install(settings_path: &Path, app_dir: &Path) -> Result<(), String> {
         return Err("Claude Code settings.json must contain a JSON object.".to_string());
     };
     write_script(app_dir)?;
-    write_text_file(&app_dir.join(INSTALLED_FILE_NAME), "1")?;
+    write_private_text_file(&app_dir.join(INSTALLED_FILE_NAME), "1")?;
     let ours = command(&app_dir.join(SCRIPT_FILE_NAME));
     let current = root.get("statusLine").cloned();
     let previous = current.as_ref().and_then(|line| line["command"].as_str()).map(str::to_string);
@@ -40,8 +40,7 @@ pub fn install(settings_path: &Path, app_dir: &Path) -> Result<(), String> {
     match previous.as_deref() {
         Some(previous) if is_ours(previous) => {}
         Some(previous) => {
-            write_text_file(&next_path, previous)?;
-            let _ = fuyu_base::private_files::tighten(&next_path);
+            write_private_text_file(&next_path, previous)?;
         }
         None => {
             if next_path.exists() {

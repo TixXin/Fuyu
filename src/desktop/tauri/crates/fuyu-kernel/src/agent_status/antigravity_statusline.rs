@@ -6,7 +6,7 @@ use std::{
 
 use serde_json::{json, Map, Value};
 
-use super::{claude_hooks::read_json_config, write_text_file};
+use super::{claude_hooks::read_json_config, write_private_text_file, write_text_file};
 
 #[cfg(windows)]
 pub const SCRIPT_FILE_NAME: &str = "fuyu-antigravity-statusline.ps1";
@@ -51,7 +51,7 @@ pub fn install(gemini_dir: &Path, app_dir: &Path) -> Result<(), String> {
         return Err("Antigravity CLI settings.json must contain a JSON object.".to_string());
     };
     write_script(app_dir)?;
-    write_text_file(&app_dir.join(INSTALLED_FILE_NAME), "1")?;
+    write_private_text_file(&app_dir.join(INSTALLED_FILE_NAME), "1")?;
     let ours = command(&app_dir.join(SCRIPT_FILE_NAME));
     let current = root.get("statusLine").cloned();
     let previous = current.as_ref().and_then(|line| line["command"].as_str()).map(str::to_string);
@@ -59,8 +59,7 @@ pub fn install(gemini_dir: &Path, app_dir: &Path) -> Result<(), String> {
     match previous.as_deref() {
         Some(previous) if is_ours(previous) => {}
         Some(previous) => {
-            write_text_file(&next_path, previous)?;
-            let _ = fuyu_base::private_files::tighten(&next_path);
+            write_private_text_file(&next_path, previous)?;
         }
         None => {
             if next_path.exists() {

@@ -11,7 +11,7 @@ use super::{
     background::PLUGIN_ID,
     cached, cli, is_credential_error,
     source::{self, FetchError, Limits},
-    turn::{finished, Turn},
+    turn::{finished, Turn, Undo},
     ClaudeUsage, UsageError, UsageErrorKind,
 };
 
@@ -132,15 +132,21 @@ where
                 if !left.is_zero() {
                     return left;
                 }
-                Ok(begin(&mut state, now, login))
+                let before = (state.last_try, state.login.clone(), state.failures);
+                Ok((begin(&mut state, now, login), before))
             }
         }
     };
     match turn {
-        Ok(done) => {
+        Ok((done, before)) => {
+            let given_up = Undo::new(|| {
+                let mut state = lock(shared);
+                (state.last_try, state.login, state.failures) = before;
+            });
             let now_ms = source::unix_ms(SystemTime::now());
             let result = ask(now_ms).await;
             settle(&mut lock(shared), now, now_ms, result);
+            given_up.settled();
             drop(done);
         }
         Err(running) => finished(running).await,

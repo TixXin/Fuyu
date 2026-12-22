@@ -1,4 +1,5 @@
 #!/bin/sh
+umask 077
 [ "$FUYU_AGENT_STATUS" = off ] && exit 0
 provider=$1
 phase=$2

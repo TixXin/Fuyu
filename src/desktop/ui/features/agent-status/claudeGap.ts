@@ -21,13 +21,13 @@ export function claudeGap(usage: AgentUsage | null, now: number): ClaudeGap | nu
   return { reason: hasUsageNumbers(usage) ? "expired" : "noData", error };
 }
 
-export function watchesClaude(gap: ClaudeGap | null, askWhenStale: boolean): boolean {
-  return askWhenStale && gap !== null && gap.error !== "rateLimited";
+export function watchesClaude(gap: ClaudeGap | null, asks: boolean): boolean {
+  return asks && gap !== null && gap.error !== "rateLimited";
 }
 
 export type ClaudeReread = { claude: AgentUsage | null; askedAt: number; readAt: number };
 
 export function withClaudeReread(usages: AgentUsages, reread: ClaudeReread | null): AgentUsages {
-  if (!reread || usages.readAt === 0 || reread.askedAt < (usages.claudeAskedAt ?? usages.readAt)) return usages;
+  if (!reread || usages.readAt === 0 || reread.askedAt < (usages.claudeAskedAt ?? 0)) return usages;
   return { ...usages, claude: reread.claude, readAt: Math.max(usages.readAt, reread.readAt) };
 }

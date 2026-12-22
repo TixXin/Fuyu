@@ -183,7 +183,7 @@ fn save_to_disk(fuyu_home: &Path, overrides: &BTreeMap<String, PathBuf>) -> Resu
     };
     let json = serde_json::to_string_pretty(&persisted)
         .map_err(|error| UserError::new("agentConfigDirs.save", "Could not save Agent config folders.").detail(error))?;
-    super::write_text_file(&fuyu_home.join(FILE_NAME), &json)
+    super::write_private_text_file(&fuyu_home.join(FILE_NAME), &json)
         .map_err(|error| UserError::new("agentConfigDirs.save", "Could not save Agent config folders.").detail(error))
 }
 

@@ -162,14 +162,14 @@ pub fn without_codex_hook_trust(content: &str) -> String {
 }
 
 pub fn codex_hook_trust_in_block(content: &str) -> Vec<String> {
-    let Some(start) = content.find(ISLAND_HOOK_BLOCK_BEGIN) else {
-        return Vec::new();
-    };
-    let block = &content[start + ISLAND_HOOK_BLOCK_BEGIN.len()..];
-    let block = block.find(ISLAND_HOOK_BLOCK_END).map_or(block, |end| &block[..end]);
+    let block = content
+        .lines()
+        .skip_while(|line| line.trim() != ISLAND_HOOK_BLOCK_BEGIN)
+        .skip(1)
+        .take_while(|line| line.trim() != ISLAND_HOOK_BLOCK_END && !begins_island_block(line));
     let mut tables: Vec<Vec<&str>> = Vec::new();
     let mut in_trust = false;
-    for line in block.lines() {
+    for line in block {
         if is_codex_hook_trust_header(line) {
             in_trust = true;
             tables.push(vec![line.trim_end()]);
@@ -209,9 +209,9 @@ pub fn begins_island_block(line: &str) -> bool {
 pub fn remove_hook_blocks(content: &str, begin: &str, end: &str, others: impl Fn(&str) -> String) -> String {
     let mut next = String::new();
     let mut block: Option<String> = None;
-    let mut nested_end: Option<String> = None;
     let close = |next: &mut String, block: &str| {
         let kept = others(block);
+        let kept = kept.trim_start_matches(['\r', '\n']);
         if kept.trim().is_empty() {
             return;
         }
@@ -229,27 +229,19 @@ pub fn remove_hook_blocks(content: &str, begin: &str, end: &str, others: impl Fn
         let Some(inside) = block.as_mut() else {
             if mark == begin {
                 block = Some(String::new());
-            } else {
+            } else if mark != end {
                 next.push_str(line);
             }
             continue;
         };
-        if mark == end || mark == begin {
-            close(&mut next, inside);
-            block = (mark == begin).then(String::new);
-            nested_end = None;
-        } else if let Some(other_end) = &nested_end {
-            next.push_str(line);
-            if mark == other_end {
-                nested_end = None;
-            }
-        } else if begins_island_block(mark) {
-            close(&mut next, inside);
-            inside.clear();
-            next.push_str(line);
-            nested_end = Some(mark.replacen("# BEGIN", "# END", 1));
-        } else {
+        if mark != end && !begins_island_block(mark) {
             inside.push_str(line);
+            continue;
+        }
+        close(&mut next, inside);
+        block = (mark == begin).then(String::new);
+        if mark != begin && mark != end {
+            next.push_str(line);
         }
     }
     if let Some(rest) = block {
@@ -258,17 +250,22 @@ pub fn remove_hook_blocks(content: &str, begin: &str, end: &str, others: impl Fn
     next
 }
 
-pub fn tables_of_others(block: &str, is_ours: impl Fn(&str, &str) -> bool) -> String {
-    let mut tables: Vec<String> = Vec::new();
-    for line in block.split_inclusive('\n') {
-        if line.trim_start().starts_with('[') {
-            tables.push(line.to_string());
-        } else if let Some(table) = tables.last_mut() {
-            table.push_str(line);
-        }
+fn trailing_comments(lines: &[&str]) -> usize {
+    let is_loose = |line: &&str| line.trim().is_empty() || line.trim_start().starts_with('#');
+    let loose = lines.len() - lines.iter().rev().take_while(|line| is_loose(line)).count();
+    lines[loose..].iter().position(|line| line.trim_start().starts_with('#')).map_or(lines.len(), |at| loose + at)
+}
+
+pub fn tables_of_others(text: &str, is_ours: impl Fn(&str, &str) -> bool) -> String {
+    let lines = text.split_inclusive('\n').collect::<Vec<_>>();
+    let starts = (0..lines.len()).filter(|&at| lines[at].trim_start().starts_with('[')).collect::<Vec<_>>();
+    let mut kept = lines[..starts.first().copied().unwrap_or(lines.len())].concat();
+    for (at, &start) in starts.iter().enumerate() {
+        let table = &lines[start..starts.get(at + 1).copied().unwrap_or(lines.len())];
+        let ours = is_ours(table[0].trim(), &table.concat());
+        kept.push_str(&table[if ours { trailing_comments(table) } else { 0 }..].concat());
     }
-    tables.retain(|table| !is_ours(table.lines().next().unwrap_or_default().trim(), table));
-    tables.concat()
+    kept
 }
 
 pub fn remove_legacy_codex_focusd_hooks(content: &str) -> String {
@@ -290,6 +287,7 @@ pub fn remove_legacy_codex_focusd_hooks(content: &str) -> String {
             let metadata_end = index;
             let mut kept_child_ranges = Vec::new();
             let mut removed_managed_child = false;
+            let mut loose_comments: Vec<&str> = Vec::new();
 
             while index < lines.len() {
                 let candidate = lines[index].trim();
@@ -306,6 +304,8 @@ pub fn remove_legacy_codex_focusd_hooks(content: &str) -> String {
                 let child_block = lines[child_start..index].join("\n");
                 if super::is_island_hook_text(&child_block) {
                     removed_managed_child = true;
+                    let child = &lines[child_start..index];
+                    loose_comments.extend_from_slice(&child[trailing_comments(child)..]);
                 } else {
                     kept_child_ranges.push(child_start..index);
                 }
@@ -317,14 +317,13 @@ pub fn remove_legacy_codex_focusd_hooks(content: &str) -> String {
             }
 
             removed_any = true;
-            if kept_child_ranges.is_empty() {
-                continue;
+            if !kept_child_ranges.is_empty() {
+                next_lines.extend_from_slice(&lines[start..metadata_end]);
             }
-
-            next_lines.extend_from_slice(&lines[start..metadata_end]);
             for range in kept_child_ranges {
                 next_lines.extend_from_slice(&lines[range]);
             }
+            next_lines.extend(loose_comments);
             continue;
         }
 

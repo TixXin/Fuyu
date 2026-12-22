@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { claudeGap, watchesClaude, withClaudeReread } from "../../../src/desktop/ui/features/agent-status/claudeGap.ts";
+import { asksClaude } from "../../../src/desktop/ui/lib/agent-usage/staleCheck.ts";
 
 const NOW = 10_000_000;
 const empty = { updatedAt: null, fiveHour: null, sevenDay: null, models: [], plan: null };
@@ -36,6 +37,12 @@ test("the page looks again by itself only while something is missing and stale c
   assert.equal(watches(failed("network"), false), false);
 });
 
+test("Claude is asked again when either way of asking is on", () => {
+  assert.equal(asksClaude({}), true);
+  assert.equal(asksClaude({ askWhenStale: false }), false);
+  assert.equal(asksClaude({ askWhenStale: false, askAnthropic: true }), true);
+});
+
 test("a Claude reread replaces only Claude, and an answer asked earlier never covers a later one", () => {
   const codex = reading(NOW + 5);
   const usages = { claude: failed("noCredentials"), codex, others: {}, credits: {}, cost: null, claudeAskedAt: 100, readAt: 400 };
@@ -46,6 +53,7 @@ test("a Claude reread replaces only Claude, and an answer asked earlier never co
   assert.equal(shown.readAt, 400);
   assert.equal(withClaudeReread(usages, reread(50)), usages);
   assert.equal(withClaudeReread(usages, null), usages);
+  assert.equal(withClaudeReread({ ...usages, claudeAskedAt: undefined }, reread(200)).readAt, 400, "the request clock is not compared with the wall clock");
   const off = { ...usages, claude: null, claudeAskedAt: undefined, readAt: 0 };
   assert.equal(withClaudeReread(off, reread(200)), off, "usage that is switched off stays empty");
 });
