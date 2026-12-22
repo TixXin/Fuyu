@@ -73,6 +73,15 @@ mod tests {
     }
 
     #[test]
+    fn what_leaves_the_device_is_the_same_as_in_the_windows() {
+        let cases: Value = serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../tests/fixtures/plugin-config-keys.json"))).expect("cases");
+        for case in cases["sent"].as_array().expect("sent") {
+            let item = json!({ "id": "@fuyu/weather", "source": "market", "enabled": true, "config": case["config"] });
+            assert_eq!(syncable(&item)["config"], case["sent"]);
+        }
+    }
+
+    #[test]
     fn secrets_and_unknown_fields_never_leave_the_device() {
         let item = json!({
             "id": "@fuyu/weather",

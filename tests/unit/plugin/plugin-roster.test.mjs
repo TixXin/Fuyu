@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createRosterSync } from "../../../src/desktop/ui/features/updater/pluginRosterSync.ts";
 import { createHostRosterMirror, reconcileRoster as hostReconcileRoster } from "../../../src/desktop/ui/features/updater/host/rosterMirror.mjs";
@@ -203,6 +204,24 @@ test("upgrading does not count as a change made on this device", () => {
   assert.deepEqual(reconcileRoster(theirs, seenBefore, [weather({ ...mine.config, city: "Oslo" })]).roster[0].config, { city: "Oslo" });
 });
 
+test("prints written by 0.4.0-beta.3 are recognised after the upgrade", () => {
+  const config = { cliPath: "/opt/cc", Cookie: "sid=1", city: "Paris", launchers: [{ title: "Notes", run: { path: "/bin/sh" } }], apiKey: "k" };
+  const seen = { seen: { "@fuyu/weather": "1627c4d2:147" }, dismissed: [] };
+  const theirs = [weather({ city: "Rome" })];
+  for (const reconcile of [reconcileRoster, hostReconcileRoster]) {
+    assert.deepEqual(reconcile(theirs, seen, [weather(config)]).roster, theirs);
+    assert.equal(reconcile(theirs, seen, [weather({ ...config, city: "Oslo" })]).roster[0].config.city, "Oslo");
+  }
+});
+
+test("what leaves this device is the same as in the kernel", () => {
+  const cases = JSON.parse(readFileSync(new URL("../../fixtures/plugin-config-keys.json", import.meta.url), "utf8"));
+  for (const { config, sent } of cases.sent) {
+    assert.deepEqual(rosterItemOf(weather(config)).config, sent);
+    assert.deepEqual(hostReconcileRoster([], EMPTY, [weather(config)]).roster[0].config, sent);
+  }
+});
+
 test("another device's settings never replace this device's path, and a stored key keeps its address until the user agrees", async () => {
   const here = { schema: null, values: { cliPath: "/opt/cc", server: "https://mine.example", nested: { exe: "/bin/x", units: "c" } }, hasSecrets: true };
   const theirs = weather({ city: "Rome", cliPath: "/opt/theirs", server: "https://other.example", nested: { units: "f" } });
@@ -261,7 +280,8 @@ test("values that stay on this computer are not reported as differing", () => {
   assert.equal(differing({ sync: null }, { sync: { target: "/Users/me/notes" } }), 0);
   assert.equal(differing({ sync: null }, { sync: { Cookie: "a" } }), 0);
   assert.equal(differing({ sync: { every: 10 } }, { sync: { every: 10, editor: { path: "/bin/vi" } } }), 0);
-  assert.equal(differing({ accounts: [] }, { accounts: [{ name: "work", token: "a" }] }), 0);
+  assert.equal(differing({ accounts: [] }, { accounts: [{ name: "work", token: "a" }] }), 1, "a removed entry that held a key is worth a look");
+  assert.equal(differing({ accounts: [{ name: "work" }] }, { accounts: [{ token: "a", name: "work" }] }), 0);
   assert.equal(differing({ sync: { target: "cloud", every: 10 } }, { sync: { target: "/Users/me/notes", every: 10 } }), 0);
   assert.equal(differing({ sync: { target: "cloud", every: 10 } }, { sync: { target: "/Users/me/notes", every: 5 } }), 1);
   assert.equal(differing({ vault: "work", city: "Paris" }, { vault: "", city: "Paris" }, ["vault"]), 0);

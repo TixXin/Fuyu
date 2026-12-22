@@ -26,7 +26,7 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
   const errorText = useErrorText();
   const catalog = usePluginMarketCatalog(true);
   const { snapshot } = catalog;
-  const { gaps, installed, held, reload } = usePluginRoster(snapshot);
+  const { gaps, installed, plans, reload } = usePluginRoster(snapshot);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   if (!snapshot) return null;
@@ -80,7 +80,9 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
   const setAgain = gaps.missing.filter((item) => item.configLocal);
   const listed = (values: Record<string, unknown> | undefined, keys: readonly string[]) =>
     addressesOf(Object.fromEntries(keys.map((key) => [key, values?.[key]]))).map((address) => address.value).filter((value) => value !== "").join(" ") || text.noAddress;
-  const heldText = held.map(({ item, keys, here }) => `${titleOf(item.id)} ${listed(here, keys)} → ${listed(item.config, keys)}`).join(locale === "en" ? "; " : "；");
+  const held = plans.filter(({ keys }) => keys.length > 0);
+  const kept = plans.filter((plan) => plan.kept.length > 0);
+  const heldText = held.map(({ item, keys, here, there }) => `${titleOf(item.id)} ${listed(here, keys)} → ${listed(there, keys)}`).join(locale === "en" ? "; " : "；");
 
   const missingCount = gaps.missing.length + gaps.manual.length;
   return (
@@ -132,6 +134,7 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
         >
           {text.settingsBody(names(gaps.differing))}
           {held.length > 0 ? <span data-roster="held"> {text.held(heldText)}</span> : null}
+          {kept.length > 0 ? <span data-roster="set-again"> {text.setAgain(kept.map((plan) => `${titleOf(plan.item.id)} (${plan.kept.join(", ")})`).join(locale === "en" ? "; " : "；"))}</span> : null}
           {failure && busy === null && missingCount === 0 ? <span className="plugin-banner__error" role="alert"> {text.failed(failure)}</span> : null}
         </PluginBanner>
       ) : null}

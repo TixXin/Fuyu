@@ -1,4 +1,5 @@
-import { addressesOf, declaredLocalKeys, isBlank, listedKeys, planConfig, takeLocal, type PluginSettings } from "../../utils/pluginConfigKeys.mjs";
+import { addressEntries, declaredLocalKeys, isBlank, listedKeys, takeLocal, type AddressEntry, type PluginSettings } from "../../utils/pluginConfigKeys.mjs";
+import { planConfig } from "../../utils/pluginConfigMerge.mjs";
 
 export type ProfileScalar = string | number | boolean;
 
@@ -123,31 +124,37 @@ function valueAt(config: Record<string, unknown>, name: string): unknown {
   return name.split(".").reduce<unknown>((value, part) => (isRecord(value) && owns(value, part) ? value[part] : undefined), config);
 }
 
+function addressChanges(field: string, before: unknown, after: unknown, held: boolean): (AddressEntry & { current: string | null })[] {
+  const mine = addressEntries({ [field]: before });
+  const next = addressEntries({ [field]: after });
+  const has = (list: readonly AddressEntry[], entry: AddressEntry) => list.some((other) => other.key === entry.key && other.value === entry.value);
+  const replaced = (at: string) => mine.find((entry) => entry.at === at && !has(next, entry))?.value ?? null;
+  const added = next.filter((entry) => !has(mine, entry)).map(({ key, at, value }) => ({ key, value, current: replaced(at) }));
+  const cleared = mine
+    .filter((entry) => !next.some((other) => other.key === entry.key))
+    .map(({ key, value }) => {
+      const raw = valueAt({ [field]: after }, key);
+      return { key, value: typeof raw === "string" || typeof raw === "number" ? String(raw) : "", current: value };
+    });
+  if (added.length + cleared.length > 0 || !held) return [...added, ...cleared];
+  const valueThere = (list: typeof mine, at: string) => list.find((entry) => entry.at === at)?.value;
+  const moved = next.filter((entry) => valueThere(mine, entry.at) !== entry.value).map(({ key, at, value }) => ({ key, value, current: valueThere(mine, at) ?? null }));
+  const left = mine.filter((entry) => valueThere(next, entry.at) === undefined).map(({ key, value }) => ({ key, value: "", current: value }));
+  return [...moved, ...left];
+}
+
 function planPluginConfig(plugin: ProfilePlugin, here: LocalPluginConfig | undefined, plan: ProfilePlan) {
   if (plugin.source !== "market") return;
   const current = here?.values ?? {};
-  const { kept, local } = takeLocal(plugin.config ?? {}, declaredLocalKeys(here?.schema));
-  const keys = listedKeys(plugin.configLocal, local).filter((key) => isBlank(valueAt(current, key)));
+  const wanted = plugin.config ?? {};
+  const { local } = takeLocal(wanted, declaredLocalKeys(here?.schema));
+  const agreed = planConfig(wanted, here, true);
+  const { held } = planConfig(wanted, here);
+  const keys = [...listedKeys(plugin.configLocal, local).filter((key) => isBlank(valueAt(current, key))), ...agreed.kept];
   if (keys.length > 0) plan.setAgain.push({ id: plugin.id, keys });
-  const { held } = planConfig(plugin.config ?? {}, here);
-  for (const [field, value] of Object.entries(kept)) {
-    const mine = addressesOf({ [field]: current[field] }).filter((entry) => entry.value !== "");
-    const incoming = addressesOf({ [field]: value }).filter((entry) => entry.value !== "");
-    const next = incoming
-      .filter((address) => !mine.some((entry) => entry.key === address.key && entry.value === address.value))
-      .map((address) => ({ ...address, current: mine.find((entry) => entry.key === address.key)?.value ?? null }));
-    const cleared = !same(value, current[field])
-      ? mine
-          .filter((entry) => !incoming.some((address) => address.key === entry.key))
-          .map((entry) => {
-            const raw = valueAt({ [field]: value }, entry.key);
-            const replacement = typeof raw === "string" || typeof raw === "number" ? String(raw) : "";
-            return { key: entry.key, value: replacement, current: entry.value };
-          })
-      : [];
-    for (const address of [...next, ...cleared]) {
-      plan.addresses.push({ id: plugin.id, ...address, held: held.includes(field) });
-    }
+  for (const [field, value] of Object.entries(agreed.values)) {
+    const waits = held.includes(field);
+    for (const address of addressChanges(field, current[field], value, waits)) plan.addresses.push({ id: plugin.id, ...address, held: waits });
   }
 }
 

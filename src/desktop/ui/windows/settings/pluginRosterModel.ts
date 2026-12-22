@@ -1,6 +1,6 @@
 import type { MarketCatalogPlugin, PluginConfigSchema } from "@fuyu/plugin-services";
 import type { RosterConfig, RosterItem } from "../../lib/plugin-roster/roster.ts";
-import { planConfig } from "../../utils/pluginConfigKeys.mjs";
+import { planConfig } from "../../utils/pluginConfigMerge.mjs";
 
 export type MissingPlan = {
   install: RosterItem[];

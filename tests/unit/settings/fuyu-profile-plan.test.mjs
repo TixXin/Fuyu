@@ -161,3 +161,21 @@ test("values to fill in again are looked up inside objects, and empty ones count
   assert.deepEqual(keys({ editor: {}, folders: [] }), [{ id: "@fuyu/feeds", keys: ["editor.path", "folders"] }]);
   assert.deepEqual(keys({ editor: { path: null }, folders: null }), [{ id: "@fuyu/feeds", keys: ["editor.path", "folders"] }]);
 });
+
+test("the preview says an address is cleared only when it will be", () => {
+  const oauth = { authUrl: "https://a.example", tokenUrl: "https://b.example" };
+  assert.deepEqual(pluginPlan({ oauth: { authUrl: oauth.authUrl } }, { oauth }).addresses, []);
+  const accounts = [{ url: "https://a.example", token: "x" }, { url: "https://b.example", token: "y" }];
+  const removed = pluginPlan({ accounts: [{ url: "https://b.example" }] }, { accounts });
+  assert.deepEqual(removed.addresses, []);
+  assert.deepEqual(removed.setAgain, [{ id: "@fuyu/feeds", keys: ["accounts"] }]);
+  assert.deepEqual(pluginPlan({ accounts: [{ url: "https://b.example" }, { url: "https://a.example" }] }, { accounts }).addresses, []);
+});
+
+test("addresses that only trade places are shown when a key goes by position", () => {
+  const row = (value, current) => ({ id: "@fuyu/feeds", key: "urls", value, current, held: true });
+  assert.deepEqual(pluginPlan({ urls: ["https://b.example", "https://a.example"] }, { urls: ["https://a.example", "https://b.example"], tokens: ["x", "y"] }).addresses, [
+    row("https://b.example", "https://a.example"),
+    row("https://a.example", "https://b.example"),
+  ]);
+});

@@ -154,7 +154,7 @@ export const zhCN: SettingsBackupText = {
     moveAddress: (name) => `「${name}」在这台电脑上存着密钥，先保留本机的地址。勾上才换成配置包里的，之后密钥会发往新地址。`,
     addressesKept: (names) => `这些插件存着密钥，保留了本机的服务器地址：${names}`,
     setAgain: "这些要在这台电脑上重新设置",
-    setAgainHint: "路径、命令和程序位置只对原来那台电脑有效，配置包里没带。装好后到插件的设置里填。",
+    setAgainHint: "路径、命令和程序位置只对原来那台电脑有效，配置包里没带；存着密钥的列表和配置包里的对不上时，也保留本机的。请到插件的设置里填或改。",
     failed: (detail) => `有些没应用成功：${detail}`,
   },
 };
@@ -237,7 +237,7 @@ export const en: SettingsBackupText = {
     moveAddress: (name) => `${name} has keys stored on this computer, so its address here is kept. Tick to use the one from the profile; the keys will then be sent there.`,
     addressesKept: (names) => `These plugins have stored keys, so their server addresses on this computer were kept: ${names}`,
     setAgain: "Set these again on this computer",
-    setAgainHint: "Paths, commands and program locations belong to one computer, so the profile leaves them out. Fill them in in the plugin's settings.",
+    setAgainHint: "Paths, commands and program locations belong to one computer, so the profile leaves them out. A list that holds keys also stays as it is here when it does not match the profile. Fill in or change these in the plugin's settings.",
     failed: (detail) => `Some changes did not apply: ${detail}`,
   },
 };

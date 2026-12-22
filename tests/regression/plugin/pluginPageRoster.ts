@@ -78,6 +78,14 @@ export async function checkRoster({ check, click, settle, within, text }: Roster
   await click(settings()?.querySelector("[data-action='roster-move-addresses']"));
   await settle(200);
   check(configCalls.slice(calls).join() === "set:@someone/clock:{\"server\":\"https://theirs.example\"}", "The address changes only through its own button");
+  otherConfigs["@someone/clock"] = { accounts: [{ name: "work", token: "k" }] };
+  await put([{ id: "@someone/clock", source: "market", enabled: true, config: { accounts: [] } }]);
+  await refresh();
+  await settle();
+  check(settings()?.querySelector("[data-roster='set-again']")?.textContent?.includes("(accounts)") && !settings()?.querySelector("[data-roster='held']"), "A list with keys that the other device emptied stays here and is named in the banner");
+  await click(settings()?.querySelector("[data-action='roster-keep-mine']"));
+  await settle();
+  check(!settings(), "and keeping this device's settings closes the banner");
   configCalls.length = calls;
   delete otherConfigs["@someone/clock"];
   keyHolders.clear();

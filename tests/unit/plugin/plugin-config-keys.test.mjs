@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { addressesOf, declaredLocalKeys, keyWords, listedKeys, movedAddressKeys, planConfig, SECRET_WORDS, takeLocal } from "../../../src/desktop/ui/utils/pluginConfigKeys.mjs";
+import { addressesOf, declaredLocalKeys, keyWords, listedKeys, SECRET_WORDS, takeLocal } from "../../../src/desktop/ui/utils/pluginConfigKeys.mjs";
+import { planConfig } from "../../../src/desktop/ui/utils/pluginConfigMerge.mjs";
 
 const cases = JSON.parse(readFileSync(new URL("../../fixtures/plugin-config-keys.json", import.meta.url), "utf8"));
 
@@ -37,9 +38,9 @@ test("addresses are found by name or by how the value looks", () => {
     { key: "gateway", value: "gw.example:8443" },
     { key: "feeds.url", value: "https://f.example" },
   ]);
-  assert.deepEqual(movedAddressKeys({ server: "" }, { server: "https://a.example" }), ["server"], "clearing an address moves the plugin to its built-in one");
-  assert.deepEqual(movedAddressKeys({ feeds: [{ url: "https://a.example" }] }, { feeds: [{ url: "https://a.example" }, { url: "https://b.example" }] }), []);
-  assert.deepEqual(planConfig({ server: "https://b.example", city: "Paris" }, undefined), { values: { city: "Paris" }, held: ["server"] });
+  assert.deepEqual(planConfig({ server: "" }, { values: { server: "https://a.example" } }).held, ["server"], "clearing an address moves the plugin to its built-in one");
+  assert.deepEqual(planConfig({ feeds: [{ url: "https://a.example" }] }, { values: { feeds: [{ url: "https://a.example" }, { url: "https://b.example" }] } }).held, []);
+  assert.deepEqual(planConfig({ server: "https://b.example", city: "Paris" }, undefined), { values: { city: "Paris" }, held: ["server"], kept: [] });
 });
 
 test("the windows treat the same field names as secrets as the kernel does", () => {
@@ -61,7 +62,7 @@ test("secrets inside arrays are kept without attaching them to a different entry
     accounts: [{ name: "work", url: "https://mine.example", every: 10, token: "k" }],
   });
   assert.deepEqual(planConfig({ accounts: [{ name: "other", url: "https://mine.example", every: 10 }] }, { values: current }).values, current);
-  assert.deepEqual(planConfig({ accounts: [] }, { values: current, hasSecrets: false }), { values: {}, held: ["accounts"] });
+  assert.deepEqual(planConfig({ accounts: [] }, { values: current, hasSecrets: false }), { values: current, held: [], kept: ["accounts"] });
   assert.deepEqual(planConfig({ accounts: [] }, { values: current, hasSecrets: false }, true).values, current);
   assert.deepEqual(planConfig({ accounts: null }, { values: current, hasSecrets: false }, true).values, current);
   assert.deepEqual(planConfig({ accounts: [{ name: "work", url: "https://other.example", every: 10 }] }, { values: current, hasSecrets: false }).held, ["accounts"]);

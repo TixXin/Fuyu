@@ -1,4 +1,5 @@
-import { LEGACY_SECRET_WORDS, listedKeys, looksSecret, planConfig, takeLocal } from "../../utils/pluginConfigKeys.mjs";
+import { LEGACY_SECRET_WORDS, listedKeys, looksSecret, takeLocal } from "../../utils/pluginConfigKeys.mjs";
+import { planConfig } from "../../utils/pluginConfigMerge.mjs";
 
 export const ROSTER_KEY = "fuyu-market-plugins";
 export const ROSTER_LOCAL_KEY = "fuyu-market-plugins-local";
@@ -191,8 +192,8 @@ function sameValue(a: unknown, b: unknown): boolean {
 
 function configDiffers(wanted: RosterConfig, plugin: InstalledPlugin) {
   const current = plugin.config ?? {};
-  const { values } = planConfig(wanted, { values: current, localKeys: plugin.localKeys, hasSecrets: false }, true);
-  return Object.keys(values).some((field) => !sameValue(values[field], current[field]));
+  const { values, kept } = planConfig(wanted, { values: current, localKeys: plugin.localKeys, hasSecrets: false }, true);
+  return kept.length > 0 || Object.keys(values).some((field) => !sameValue(values[field], current[field]));
 }
 
 export function rosterGaps(roster: readonly RosterItem[], local: RosterLocal, installed: readonly InstalledPlugin[]): RosterGaps {
