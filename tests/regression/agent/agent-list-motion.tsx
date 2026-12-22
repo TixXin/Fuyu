@@ -18,6 +18,7 @@ mockIPC((command) => {
 });
 
 const now = Date.now();
+Date.now = () => now;
 const session = (id: string, minutes: number, phase: AgentSessionSummary["phase"] = "completed", extra: Partial<AgentSessionSummary> = {}): AgentSessionSummary => ({
   provider: "claudeCode", sessionId: id, cwd: `E:\\Projects\\${id}`, title: `会话 ${id}`, model: null, effort: null,
   phase, lastMessage: null, updatedAt: now - minutes * 60_000, host: null, turnStartedAt: null, ...extra,

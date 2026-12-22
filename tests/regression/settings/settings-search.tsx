@@ -257,6 +257,8 @@ try {
     );
     await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     check(!document.querySelector(".settings-info-hint__popover"), "Pressing Escape closes the hint popover");
+    const previewNow = Date.now();
+    Date.now = () => previewNow;
     await openPage("agentSessions");
     await type("外观");
     check(categories().includes("islandLayout"), "A page's name still finds the page");
