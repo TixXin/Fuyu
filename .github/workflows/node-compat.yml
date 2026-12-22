@@ -24,9 +24,7 @@ jobs:
     timeout-minutes: 10
     strategy:
       fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-        node: ['22.15.0', '22', '24', '26']
+      matrix: ${{ fromJSON(github.event_name == 'push' && '{"os":["windows-latest"],"node":["22.15.0","22","24","26"],"include":[{"os":"macos-latest","node":"22.15.0"}]}' || '{"os":["windows-latest","macos-latest"],"node":["22.15.0","22","24","26"]}') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -61,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'push' && '["windows-latest"]' || '["windows-latest","macos-latest"]') }}
         manager: [nvm, fnm, volta, user-dir]
     runs-on: ${{ matrix.os }}
     defaults:

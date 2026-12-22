@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   classifyFlakyRuns,
+  DEFAULT_TARGETS,
   formatSummaryMarkdown,
   parseTapResults,
   runFlakyDetection,
@@ -156,7 +157,7 @@ test("flaky on even runs", () => {
 });
 test("always fails", () => { assert.equal(1, 2); });
 `);
-    const live = runFlakyDetection({ runs: 5, timeoutMs: 30_000, files: [fakeTest], cwd: dir, log: () => {} });
+    const live = runFlakyDetection({ runs: 5, timeoutMs: 30_000, targets: [fakeTest], cwd: dir, log: () => {} });
     assert.equal(live.runs, 5);
     assert.equal(live.stablePasses, 1);
     assert.equal(live.flaky.length, 1);
@@ -165,6 +166,21 @@ test("always fails", () => { assert.equal(1, 2); });
     assert.deepEqual(live.flaky[0].failRuns, [2, 4]);
     assert.equal(live.consistentFailures.length, 1);
     assert.match(live.consistentFailures[0].name, /always fails/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("flaky detection finds nested tests by pattern and says why a run could not start", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "flaky-start-"));
+  try {
+    mkdirSync(path.join(dir, "tests/unit/deep"), { recursive: true });
+    writeFileSync(path.join(dir, "tests/unit/deep/a.test.mjs"), 'import test from "node:test";\ntest("nested one", () => {});\n');
+    const found = runFlakyDetection({ runs: 1, timeoutMs: 30_000, targets: [DEFAULT_TARGETS[0]], cwd: dir, log: () => {} });
+    assert.equal(found.stablePasses, 1);
+    assert.deepEqual(found.erroredRuns, []);
+    const blocked = runFlakyDetection({ runs: 1, cwd: dir, log: () => {}, spawn: () => ({ status: null, stdout: null, stderr: null, error: new Error("spawnSync node ENAMETOOLONG") }) });
+    assert.match(formatSummaryMarkdown(blocked), /Run #1 exited with code 1: spawnSync node ENAMETOOLONG/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

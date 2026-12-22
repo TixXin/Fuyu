@@ -1,24 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { appendFileSync, readdirSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const DEFAULT_FLAKY_RUNS = 5;
 export const DEFAULT_TEST_TIMEOUT_MS = 120_000;
+export const DEFAULT_TARGETS = ["tests/unit/**/*.test.mjs", "tests/scripts/**/*.test.mjs"];
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-
-export function collectTestFiles(dirs, root = ROOT) {
-  const files = [];
-  for (const rel of dirs) {
-    const abs = path.resolve(root, rel);
-    for (const entry of readdirSync(abs, { withFileTypes: true, recursive: true })) {
-      if (!entry.isFile() || !entry.name.endsWith(".test.mjs")) continue;
-      const full = path.join(entry.parentPath ?? entry.path, entry.name);
-      files.push(path.relative(root, full).split(path.sep).join("/"));
-    }
-  }
-  return files.sort();
-}
 
 export function parseTapResults(tapText) {
   const results = new Map();
@@ -84,7 +72,7 @@ export function classifyFlakyRuns(runRecords) {
       stats.set(name, entry);
     }
     if (record.exitCode !== 0 && !sawFailure) {
-      erroredRuns.push({ run: record.run, exitCode: record.exitCode });
+      erroredRuns.push({ run: record.run, exitCode: record.exitCode, ...(record.reason ? { reason: record.reason } : {}) });
     }
   }
 
@@ -152,7 +140,7 @@ export function formatSummaryMarkdown(report, { sha = "", runUrl = "", date = ne
   if (report.erroredRuns.length > 0) {
     lines.push("### Errored Runs Without Parsed Failures", "");
     for (const item of report.erroredRuns) {
-      lines.push(`- Run #${item.run} exited with code ${item.exitCode}`);
+      lines.push(`- Run #${item.run} exited with code ${item.exitCode}${item.reason ? `: ${item.reason}` : ""}`);
     }
     lines.push("");
   }
@@ -163,24 +151,27 @@ export function formatSummaryMarkdown(report, { sha = "", runUrl = "", date = ne
 export function runFlakyDetection({
   runs = DEFAULT_FLAKY_RUNS,
   timeoutMs = DEFAULT_TEST_TIMEOUT_MS,
-  files = collectTestFiles(["tests/unit", "tests/scripts"]),
+  targets = DEFAULT_TARGETS,
   cwd = ROOT,
   log = console.log,
+  spawn = spawnSync,
 } = {}) {
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   const records = [];
   for (let i = 1; i <= runs; i += 1) {
-    log(`[flaky] run ${i}/${runs} (${files.length} test files, timeout=${timeoutMs}ms)...`);
-    const proc = spawnSync(
+    log(`[flaky] run ${i}/${runs} (${targets.join(" ")}, timeout=${timeoutMs}ms)...`);
+    const proc = spawn(
       process.execPath,
-      ["--test", `--test-timeout=${timeoutMs}`, "--test-reporter=tap", ...files],
-      { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+      ["--test", `--test-timeout=${timeoutMs}`, "--test-reporter=tap", ...targets],
+      { cwd, env, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
     );
+    const lastError = String(proc.stderr ?? "").trim().split(/\r?\n/).at(-1);
+    const reason = proc.error?.message ?? (proc.status === 0 ? "" : lastError);
     const results = parseTapResults(proc.stdout);
     const failedCount = [...results.values()].filter((ok) => !ok).length;
-    log(`[flaky] run ${i}/${runs} done: exit=${proc.status ?? 1}, parsed=${results.size}, failed=${failedCount}`);
-    records.push({ run: i, exitCode: proc.status ?? 1, results });
+    log(`[flaky] run ${i}/${runs} done: exit=${proc.status ?? 1}, parsed=${results.size}, failed=${failedCount}${results.size === 0 && reason ? `, ${reason}` : ""}`);
+    records.push({ run: i, exitCode: proc.status ?? 1, results, reason });
   }
   return classifyFlakyRuns(records);
 }
@@ -207,8 +198,7 @@ function parseCliArgs(argv) {
 
 function main() {
   const options = parseCliArgs(process.argv.slice(2));
-  const files = options.targets.length > 0 ? options.targets : collectTestFiles(["tests/unit", "tests/scripts"]);
-  const report = runFlakyDetection({ runs: options.runs, timeoutMs: options.timeoutMs, files });
+  const report = runFlakyDetection({ runs: options.runs, timeoutMs: options.timeoutMs, targets: options.targets.length > 0 ? options.targets : DEFAULT_TARGETS });
   const runUrl = process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY && process.env.GITHUB_RUN_ID
     ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
     : "";
