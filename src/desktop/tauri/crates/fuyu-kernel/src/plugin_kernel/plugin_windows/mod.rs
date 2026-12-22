@@ -152,9 +152,12 @@ impl WindowManager {
             Some(kept) if placed => (kept.info.width, kept.info.height, kept.info.x, kept.info.y),
             _ => opened,
         };
+        let activatable = !non_activating && focusable;
+        let opens_focused = activatable && layer != "desktop" && kind == "overlay" && visible;
+        let comes_forward = kept.as_ref().is_some_and(|kept| kept.claimed && !kept.info.visible);
         let focused = match &kept {
-            Some(kept) => visible && kept.info.focused,
-            None => !non_activating && focusable && layer != "desktop" && kind == "overlay" && visible,
+            Some(kept) if !comes_forward => visible && kept.info.focused,
+            _ => opens_focused,
         };
 
         let mut giving_way = Vec::new();
@@ -301,7 +304,20 @@ impl WindowManager {
             let unchanged = placed && same_look(&kept.info, &info);
             let updated = if unchanged { Ok(()) } else { driver.update(&label, &patch) };
             updated.and_then(|()| match (kept.info.visible, visible) {
-                (false, true) => driver.show(&label, false),
+                (false, true) if comes_forward => {
+                    driver.show(&label, activatable)?;
+                    if focused {
+                        let _ = driver.focus(&label);
+                    }
+                    Ok(())
+                }
+                (false, true) => {
+                    driver.show(&label, false)?;
+                    if activatable {
+                        driver.update(&label, &WindowPatch::activation(&create_spec))?;
+                    }
+                    Ok(())
+                }
                 (true, false) => driver.hide(&label),
                 _ => Ok(()),
             })
@@ -309,7 +325,7 @@ impl WindowManager {
             let patch = WindowPatch::from_create(&create_spec);
             driver.update(&label, &patch).and_then(|()| {
                 if visible {
-                    driver.show(&label, !non_activating && focusable)?;
+                    driver.show(&label, activatable)?;
                     if focused {
                         let _ = driver.focus(&label);
                     }

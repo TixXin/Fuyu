@@ -31,6 +31,7 @@ impl Hold {
 pub(super) struct Kept {
     pub(super) info: PluginWindowInfo,
     pub(super) opened: Bounds,
+    pub(super) claimed: bool,
 }
 
 pub(super) enum Takeover {
@@ -129,8 +130,9 @@ impl WindowManager {
             return Takeover::Nothing;
         }
         if !settled && same && entry.info.kind == kind && exists {
+            let claimed = !entry.hold.is_parked();
             entry.hold = Hold::Claimed(now);
-            return Takeover::Keep(Box::new(Kept { info: entry.info.clone(), opened: entry.opened }));
+            return Takeover::Keep(Box::new(Kept { info: entry.info.clone(), opened: entry.opened, claimed }));
         }
         entries.remove(pair).map_or(Takeover::Nothing, |entry| Takeover::Replace(entry.info.label))
     }

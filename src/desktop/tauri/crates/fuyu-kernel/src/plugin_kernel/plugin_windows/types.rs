@@ -214,6 +214,27 @@ pub trait WindowDriver: Send + Sync {
 }
 
 impl WindowPatch {
+    pub fn activation(spec: &CreateWindow) -> Self {
+        Self {
+            title: None,
+            layer: None,
+            size: None,
+            position: None,
+            always_on_top: None,
+            above_fullscreen: None,
+            non_activating: None,
+            frameless: None,
+            content_protected: None,
+            opacity: None,
+            display_id: None,
+            anchor: None,
+            interactive_rects: None,
+            resizable: None,
+            click_through: None,
+            ..Self::from_create(spec)
+        }
+    }
+
     pub fn from_create(spec: &CreateWindow) -> Self {
         Self {
             title: Some(spec.title.clone()),

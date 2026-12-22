@@ -24,6 +24,8 @@ struct FakeDriver {
     open_labels: Mutex<BTreeSet<String>>,
     created: Mutex<usize>,
     updated: Mutex<usize>,
+    never_activates: Mutex<BTreeSet<String>>,
+    brought_forward: Mutex<Vec<String>>,
 }
 
 impl FakeDriver {
@@ -42,6 +44,14 @@ impl FakeDriver {
     fn updated_count(&self) -> usize {
         *self.updated.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    fn takes_focus_when_clicked(&self, label: &str) -> bool {
+        !self.never_activates.lock().unwrap_or_else(PoisonError::into_inner).contains(label)
+    }
+
+    fn brought_forward(&self) -> Vec<String> {
+        self.brought_forward.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
 }
 
 impl WindowDriver for FakeDriver {
@@ -58,15 +68,26 @@ impl WindowDriver for FakeDriver {
         Ok(())
     }
 
-    fn update(&self, label: &str, _patch: &WindowPatch) -> Result<(), String> {
+    fn update(&self, label: &str, patch: &WindowPatch) -> Result<(), String> {
         if !self.is_open(label) {
             return Err("missing".into());
+        }
+        if patch.focusable.is_some() || patch.non_activating.is_some() {
+            let mut never = self.never_activates.lock().unwrap_or_else(PoisonError::into_inner);
+            if patch.effective_focusable && !patch.effective_non_activating {
+                never.remove(label);
+            } else {
+                never.insert(label.to_owned());
+            }
         }
         *self.updated.lock().unwrap_or_else(PoisonError::into_inner) += 1;
         Ok(())
     }
 
-    fn show(&self, label: &str, _focusable: bool) -> Result<(), String> {
+    fn show(&self, label: &str, focusable: bool) -> Result<(), String> {
+        if !focusable {
+            self.never_activates.lock().unwrap_or_else(PoisonError::into_inner).insert(label.to_owned());
+        }
         self.is_open(label).then_some(()).ok_or_else(|| "missing".into())
     }
 
@@ -75,6 +96,7 @@ impl WindowDriver for FakeDriver {
     }
 
     fn focus(&self, label: &str) -> Result<(), String> {
+        self.brought_forward.lock().unwrap_or_else(PoisonError::into_inner).push(label.to_owned());
         self.is_open(label).then_some(()).ok_or_else(|| "missing".into())
     }
 
@@ -1600,4 +1622,37 @@ fn an_open_window_does_not_pass_to_another_version_of_its_plugin() {
     assert_eq!(outdated.iter().map(|info| info.label.as_str()).collect::<Vec<_>>(), [next.as_str()]);
     assert_eq!(manager.owner_of(&next), None);
     assert_eq!(manager.list(Some("@bob/clock")).len(), 1);
+}
+
+#[test]
+fn a_window_hidden_before_a_host_restart_can_be_typed_in_once_it_shows_again() {
+    let manager = WindowManager::new();
+    let driver = FakeDriver::default();
+    let now = Instant::now();
+    let label = manager.open(&driver, owned("@ann/notes", "pad", "1")).unwrap().label;
+    let hide = || {
+        let request = ControlRequest { plugin_id: "@ann/notes".into(), window_id: Some("pad".into()), action: "hide".into(), ..ControlRequest::default() };
+        manager.control(&driver, request).unwrap();
+    };
+    hide();
+    manager.park(now);
+    let shown = manager.open(&driver, owned("@ann/notes", "pad", "1")).unwrap();
+    assert!(shown.visible && !shown.focused);
+    assert!(driver.brought_forward().is_empty());
+    assert!(driver.takes_focus_when_clicked(&label));
+
+    hide();
+    manager.park(now);
+    assert_eq!(manager.claim("@ann/notes", "1", now).0.len(), 1);
+    let asked_for = manager.open(&driver, owned("@ann/notes", "pad", "1")).unwrap();
+    assert_eq!(asked_for.label, label);
+    assert!(asked_for.focused);
+    assert_eq!(driver.brought_forward(), [label.as_str()]);
+    assert!(driver.takes_focus_when_clicked(&label));
+
+    let quiet = PluginWindowOpenSpec { non_activating: Some(true), visible: Some(false), ..owned("@ann/notes", "quiet", "1") };
+    let quiet_label = manager.open(&driver, quiet.clone()).unwrap().label;
+    manager.park(now);
+    manager.open(&driver, PluginWindowOpenSpec { visible: Some(true), ..quiet }).unwrap();
+    assert!(!driver.takes_focus_when_clicked(&quiet_label));
 }
