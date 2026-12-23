@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { DEV_CONSOLE_FILE } from "../src/host/dev-console.mjs";
-import { DEV_LOG_DIAGNOSIS, DEV_LOG_DIR, WITHHELD, devLogFile } from "../src/host/dev-log.mjs";
+import { DevLog, DEV_LOG_DIAGNOSIS, DEV_LOG_DIR, WITHHELD, devLogFile } from "../src/host/dev-log.mjs";
 import { dispatchWorkerNotify } from "../src/host/worker-messages.mjs";
 import { WorkerSync } from "../src/host/worker-sync.mjs";
 import { cleanup, eventually, launch, manifest } from "./peer-harness.mjs";
@@ -157,4 +157,22 @@ test("a neighbour that never finishes starting does not hold back the state of a
     "plugins.yml": `${readFileSync(join(space.dir, "plugins.yml"), "utf8")}${config([{ id: '"@ann/stuck"', name: "./unused.mjs", extra: "  source: market\n" }])}`,
   });
   await eventually(() => records().slice(before).some((record) => record.kind === "status" && record.state === "running"), "the updated plugin", 20_000);
+});
+
+test("the development log keeps a development plugin's own words and leaves out those of the installed plugin it waits for", () => {
+  const space = workspace({ "plugins.yml": "[]\n" });
+  cleanup.push(space.remove);
+  const ctx = { loader: { entries: () => [{ options: { id: ID, source: "dev" } }, { options: { id: "@ann/leaky", source: "market" } }] } };
+  const log = new DevLog({ dir: space.dir, ctx });
+  const secret = "cannot open /Users/someone/secret with key sk-live-1234";
+  log.diagnosis([
+    { id: ID, state: "waiting", problems: [{ code: "service-provider-failed", level: "error", service: "ann.leaky/v1", provider: "@ann/leaky", reason: secret }, { code: "start-failed", level: "error", error: "my own mistake", detail: "at host.mjs:3" }] },
+    { id: "@ann/leaky", state: "failed", problems: [{ code: "start-failed", level: "error", error: secret, detail: secret }] },
+  ]);
+  const text = readFileSync(devLogFile(space.dir, ID), "utf8");
+  assert.ok(!/someone|sk-live/.test(text + readFileSync(join(space.dir, DEV_LOG_DIR, DEV_LOG_DIAGNOSIS), "utf8")));
+  assert.deepEqual(JSON.parse(text).problems, [
+    { code: "service-provider-failed", level: "error", service: "ann.leaky/v1", provider: "@ann/leaky", reason: WITHHELD },
+    { code: "start-failed", level: "error", error: "my own mistake", detail: "at host.mjs:3" },
+  ]);
 });

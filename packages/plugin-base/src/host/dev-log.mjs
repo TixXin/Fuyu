@@ -236,7 +236,8 @@ export class DevLog {
 
   diagnosis(list, extra = {}) {
     const dev = new Set(this.devIds());
-    for (const item of list) {
+    const written = list.map((item) => ({ ...item, problems: item.problems.map((entry) => (dev.has(entry.provider ?? item.id) ? entry : withoutWords(entry))) }));
+    for (const item of written) {
       if (!dev.has(item.id)) continue;
       const shown = item.problems.filter((entry) => entry.level !== "info");
       const key = JSON.stringify(shown);
@@ -245,7 +246,6 @@ export class DevLog {
       if (shown.length > 0) this.write(item.id, { kind: "diagnosis", level: shown.some((entry) => entry.level === "error") ? "error" : "warn", problems: shown });
     }
     const file = join(this.folder, DEV_LOG_DIAGNOSIS);
-    const written = list.map((item) => ({ ...item, problems: item.problems.map((entry) => (dev.has(entry.provider ?? item.id) ? entry : withoutWords(entry))) }));
     const text = dev.size > 0 ? JSON.stringify(written) : null;
     if (text === this.diagnosisText) return;
     this.diagnosisText = text;
