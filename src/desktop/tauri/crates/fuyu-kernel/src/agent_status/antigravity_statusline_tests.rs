@@ -198,7 +198,6 @@ fn unix_statusline_script_saves_snapshot_and_chains_original_command() {
     .to_string();
     let mut child = Command::new("/bin/sh")
         .arg(app.join(SCRIPT_FILE_NAME))
-        .env("FOCUSD_AGENT_STATUS_DIR", &app)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()

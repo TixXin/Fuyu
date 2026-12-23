@@ -1,5 +1,5 @@
 #!/bin/sh
-dir=${FOCUSD_AGENT_STATUS_DIR:-$(cd "$(dirname "$0")" && pwd)}
+dir=$(cd "$(dirname "$0")" && pwd)
 input=$(cat)
 
 case "$input" in

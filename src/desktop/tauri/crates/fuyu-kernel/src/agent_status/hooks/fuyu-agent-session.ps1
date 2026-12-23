@@ -14,11 +14,6 @@ if ($env:FUYU_AGENT_STATUS -eq "off") { exit 0 }
 
 if ($Provider -eq "claudeCode" -and $env:CURSOR_VERSION) { exit 0 }
 
-function Get-StatusDirectory {
-  if ($env:FOCUSD_AGENT_STATUS_DIR) { return $env:FOCUSD_AGENT_STATUS_DIR }
-  return $PSScriptRoot
-}
-
 function Find-AgentProcess {
   param([string]$Provider)
   $names = if ($Provider -eq "codex") { @("codex.exe", "node.exe") } else { @("claude.exe", "node.exe") }
@@ -39,7 +34,7 @@ try {
   $sessionId = [string]$hook.session_id
   if ($sessionId -notmatch '^[A-Za-z0-9_-]{1,128}$') { exit 0 }
 
-  $directory = Join-Path (Get-StatusDirectory) "agent-sessions"
+  $directory = Join-Path $PSScriptRoot "agent-sessions"
   New-Item -ItemType Directory -Force -Path $directory | Out-Null
   $path = Join-Path $directory "$sessionId.json"
   $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()

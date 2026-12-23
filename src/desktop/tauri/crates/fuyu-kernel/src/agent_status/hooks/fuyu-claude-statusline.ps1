@@ -1,7 +1,7 @@
 $ErrorActionPreference = "SilentlyContinue"
 $utf8 = New-Object System.Text.UTF8Encoding $false
 
-$directory = if ($env:FOCUSD_AGENT_STATUS_DIR) { $env:FOCUSD_AGENT_STATUS_DIR } else { $PSScriptRoot }
+$directory = $PSScriptRoot
 $text = (New-Object System.IO.StreamReader([Console]::OpenStandardInput(), $utf8)).ReadToEnd()
 
 if ($text -match '"rate_limits"' -and $text -match '"used_percentage"') {
@@ -42,7 +42,7 @@ if ($bash) {
   $start.FileName = $bash
   $start.Arguments = '-c "eval \"$FUYU_STATUSLINE_NEXT\""'
 } else {
-  $start.FileName = "cmd.exe"
+  $start.FileName = Join-Path ([Environment]::SystemDirectory) "cmd.exe"
   $start.Arguments = '/d /s /c "%FUYU_STATUSLINE_NEXT%"'
 }
 $start.UseShellExecute = $false

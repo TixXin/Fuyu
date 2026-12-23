@@ -499,7 +499,7 @@ last_reviewed: 2026-12-23
 - 浮屿家目录：脚本 `fuyu-agent-{running,status,session,approval}`、`fuyu-claude-statusline`、`fuyu-antigravity-statusline`；`claude-statusline.json`、`claude-statusline-{next.txt,installed,parked.json}` 和 `antigravity-` 同名一套；`agent-zcode-hooks-enabled.json`；`agent-status.json`、`agent-status-pending/`；钩子输入暂存在 `agent-notifications/`、`agent-antigravity/`、`agent-trae/`、`agent-traeCn/`、`agent-terminals/`、`agent-orca-chats/`；`agent-config-dirs.json`（`{version:1, overrides}`）；`uninstalled-hooks.json`（`{hooks, replyMarker}`）。
 - 命令：`install_agent_hooks(providers, automatic?)`、`uninstall_agent_hooks(provider)`、`install_agent_status_hooks`、`uninstall_agent_status_hooks`、`get_agent_hooks_state`、`get_agent_config_dirs`、`set_agent_config_dir`、`reset_agent_config_dirs`（后两个只有设置窗口能调）、`get_reply_marker_state`、`set_reply_marker`。
 - 命令行：`fuyu.exe --uninstall-cleanup [--delete-data]`。不带后者：清钩子、标记、MCP 条目和右键菜单等系统集成；原来装过钩子或标记的才留 `uninstalled-hooks.json`，重装后首次启动恢复，全部成功才删掉它，有一家失败就留到下次启动再试；恢复会装**所有**检测到的家，不只原来那几家。带后者：另删编辑器扩展、正式版凭据和家目录（自定义目录只删浮屿自己的文件）。
-- 环境变量 `FUYU_AGENT_STATUS=off`：四个 `fuyu-agent-*` 脚本直接退出 0，DSH、opencode、pi 的插件也不上报；两个状态栏脚本不认它。
+- 环境变量 `FUYU_AGENT_STATUS=off`：四个 `fuyu-agent-*` 脚本直接退出 0，DSH、opencode、pi 的插件也不上报；两个状态栏脚本不认它。所有脚本只读写自己所在的文件夹，没有环境变量能改到别处（0.4.2-beta.1 起）；`ORCA_AGENT_SESSION_ID`、`ORCA_TERMINAL_HANDLE` 只含字母、数字、`-`、`_`（后者还可以有 `.`）时才用来命名文件。
 
 ### 7. 能直接搬去当验收的现有测试
 

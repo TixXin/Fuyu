@@ -16,7 +16,7 @@ esac
 marker="agent-$provider-running.flag"
 hold="agent-$provider-running-hold.flag"
 
-dir=${FOCUSD_AGENT_STATUS_DIR:-$(cd "$(dirname "$0")" && pwd)}
+dir=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$dir" 2>/dev/null
 
 saved_dir="$dir/agent-notifications"
@@ -70,7 +70,7 @@ case "$mode" in
     cat > "$terminals/$ORCA_TERMINAL_HANDLE.tmp" 2>/dev/null && mv -f "$terminals/$ORCA_TERMINAL_HANDLE.tmp" "$terminals/$ORCA_TERMINAL_HANDLE.json"
     ;;
   activity)
-    /usr/bin/curl -s -o /dev/null --connect-timeout 1 -m 5 -H "Authorization: Bearer $4" -H "Content-Type: application/json" -H "X-Fuyu-Hook: fuyu-agent-activity" --data-binary @- "$3" >/dev/null 2>&1
+    /usr/bin/curl -q -s -o /dev/null --noproxy '*' --connect-timeout 1 -m 5 -H "Authorization: Bearer $4" -H "Content-Type: application/json" -H "X-Fuyu-Hook: fuyu-agent-activity" --data-binary @- "$3" >/dev/null 2>&1
     ;;
 esac
 exit 0

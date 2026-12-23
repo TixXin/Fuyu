@@ -98,6 +98,8 @@ mod hook_config_safety_tests;
 #[cfg(test)]
 mod hook_lifecycle_tests;
 #[cfg(test)]
+mod script_folder_tests;
+#[cfg(test)]
 #[cfg(windows)]
 mod windows_hook_scripts_tests;
 #[cfg(test)]
