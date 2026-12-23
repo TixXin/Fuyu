@@ -1,0 +1,16 @@
+== 插件进程先拦
+clips-whole Some(Running) in 2.3 ms leftovers=[]
+countdown 还在更新：True
+agents 还在更新：True
+会话页 agents Some(Off) in 0.4 ms leftovers=[] / agents Some(Running) in 2.0 ms leftovers=[]
+     1.957 plugin 5 is gone: answer too large: 833084 bytes
+     1.957      clips-whole view failed: peer-gone surface/v1 stopped1
+.957 watch ended: peer-gone surface/v1 stopped
+== 插件进程不拦，主程序拦
+clips-whole Some(Running) in 3.1 ms leftovers=[]
+countdown 还在更新：True
+agents 还在更新：True
+会话页 agents Some(Off) in 1.2 ms leftovers=[] / agents Some(Running) in 2.3 ms leftovers=[]
+     1.952 plugin 5 is gone: answer too large for the pipe
+         1. 9531 .clips-whole view failed: peer-gone surface/v1 stopped
+953 watch ended: peer-gone surface/v1 stopped
