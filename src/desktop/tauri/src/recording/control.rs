@@ -3,7 +3,7 @@ use std::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Mutex, PoisonError,
     },
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use fuyu_kernel::recording::{
@@ -18,12 +18,15 @@ use crate::user_error::UserError;
 const STATE_EVENT: &str = "recording-state";
 const FINISHED_EVENT: &str = "recording-finished";
 const COUNTDOWN: u32 = 3;
+const EXIT_LIMIT: Duration = Duration::from_secs(10);
+const EXIT_POLL: Duration = Duration::from_millis(20);
 
 static ACTIVE: Mutex<Option<Recording>> = Mutex::new(None);
 static STATE: Mutex<State> = Mutex::new(State { phase: Phase::Idle, countdown: 0, paused: false, elapsed_ms: 0, since_ms: 0, microphone_missing: false });
 static HIDDEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static HIDING_OWN_WINDOWS: AtomicBool = AtomicBool::new(false);
 static RECORDING_OWN_WINDOWS: AtomicBool = AtomicBool::new(false);
+static FINISHING: AtomicBool = AtomicBool::new(false);
 static RUN: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Debug, serde::Deserialize)]
@@ -228,15 +231,64 @@ fn resets_without_recording(phase: Phase) -> Result<bool, UserError> {
     }
 }
 
+fn take_active() -> Option<Recording> {
+    let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
+    let recording = active.take();
+    if recording.is_some() {
+        FINISHING.store(true, Ordering::SeqCst);
+    }
+    recording
+}
+
+fn finish(recording: Recording) -> Result<Summary, String> {
+    let result = recording.stop();
+    FINISHING.store(false, Ordering::SeqCst);
+    result
+}
+
+fn finish_within<T: Send + 'static>(active: Option<T>, finish: impl FnOnce(T) + Send + 'static, finishing: &AtomicBool, limit: Duration) -> bool {
+    if let Some(active) = active {
+        if std::thread::Builder::new().name("recording-exit".into()).spawn(move || finish(active)).is_err() {
+            return false;
+        }
+    }
+    let started = Instant::now();
+    while finishing.load(Ordering::SeqCst) {
+        if started.elapsed() >= limit {
+            return false;
+        }
+        std::thread::sleep(EXIT_POLL);
+    }
+    true
+}
+
+pub(crate) fn shutdown() {
+    RUN.fetch_add(1, Ordering::SeqCst);
+    let write = |recording| {
+        if let Err(error) = finish(recording) {
+            eprintln!("the recording was not finished before leaving: {error}");
+        }
+    };
+    if !finish_within(take_active(), write, &FINISHING, EXIT_LIMIT) {
+        eprintln!("left before the recording was finished");
+    }
+}
+
+pub(crate) fn stop_before_update(app: &AppHandle) {
+    if is_busy() {
+        let _ = stop(app);
+        finish_within(None::<Recording>, drop, &FINISHING, EXIT_LIMIT);
+    }
+}
+
 fn stop_active(app: &AppHandle) -> Result<Option<Summary>, UserError> {
-    let recording = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner).take();
-    let Some(recording) = recording else {
+    let Some(recording) = take_active() else {
         if resets_without_recording(state().phase)? {
             set(app, State::default());
         }
         return Ok(None);
     };
-    let result = recording.stop().map_err(failed);
+    let result = finish(recording).map_err(failed);
     restore_own_windows(app);
     set(app, State::default());
     let finished = match &result {
@@ -259,14 +311,43 @@ pub(crate) fn stop_in_background(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        sync::{
+            atomic::{AtomicBool, Ordering},
+            Arc, Mutex,
+        },
+        time::Duration,
+    };
+
     use fuyu_kernel::recording::state::Phase;
 
-    use super::resets_without_recording;
+    use super::{finish_within, resets_without_recording};
 
     #[test]
     fn stopping_again_while_the_file_is_being_finished_leaves_the_recording_busy() {
         assert!(!resets_without_recording(Phase::Recording).unwrap());
         assert!(resets_without_recording(Phase::Countdown).unwrap());
         assert_eq!(resets_without_recording(Phase::Idle).unwrap_err().code(), "recording.idle");
+    }
+
+    #[test]
+    fn leaving_waits_for_the_recording_to_be_written() {
+        static FINISHING: AtomicBool = AtomicBool::new(true);
+        let written = Arc::new(Mutex::new(Vec::new()));
+        let file = Arc::clone(&written);
+        let write = move |clip: &'static str| {
+            std::thread::sleep(Duration::from_millis(60));
+            file.lock().unwrap().push(clip);
+            FINISHING.store(false, Ordering::SeqCst);
+        };
+        assert!(finish_within(Some("clip"), write, &FINISHING, Duration::from_secs(5)));
+        assert_eq!(*written.lock().unwrap(), ["clip"]);
+    }
+
+    #[test]
+    fn leaving_gives_up_on_a_recording_that_never_finishes() {
+        let stuck = AtomicBool::new(true);
+        assert!(!finish_within(None::<()>, |()| (), &stuck, Duration::from_millis(40)));
+        assert!(finish_within(None::<()>, |()| (), &AtomicBool::new(false), Duration::ZERO));
     }
 }

@@ -108,7 +108,10 @@ pub async fn updater_rollback_install(app: AppHandle, window: WebviewWindow, exp
     let result = tauri::async_runtime::spawn(async move {
         let install_result = staged
             .read_verified()
-            .and_then(|bytes| update.install(bytes).map_err(|error| error.to_string()));
+            .and_then(|bytes| {
+                crate::recording::stop_before_update(&task_app);
+                update.install(bytes).map_err(|error| error.to_string())
+            });
         drop(staged);
         if install_result.is_err() {
             let closed = asking_window_closed.load(Ordering::SeqCst) || task_app.get_webview_window(&asked_in).is_none();

@@ -478,6 +478,7 @@ pub fn run() {
                 }
                 tauri::RunEvent::Exit => {
                     startup_trace::shutdown();
+                    recording::shutdown();
                     plugin_kernel::shutdown();
                     system_levels::shutdown();
                     ssh_tunnel::shutdown();
