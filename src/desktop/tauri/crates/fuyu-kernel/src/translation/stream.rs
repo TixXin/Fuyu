@@ -107,9 +107,16 @@ pub async fn read(mut response: reqwest::Response, provider: &Provider, on_chunk
     let name = provider.name;
     let unreadable = |error: reqwest::Error| UserError::new("net.unreadable", format!("Could not read {name}'s answer.")).arg("service", name).detail(error);
     let mut answer = Answer::new(name, on_chunk);
-    while let Some(chunk) = response.chunk().await.map_err(unreadable)? {
-        if !answer.feed(&chunk)? {
-            break;
+    loop {
+        match response.chunk().await {
+            Ok(Some(chunk)) => {
+                if !answer.feed(&chunk)? {
+                    break;
+                }
+            }
+            Ok(None) => break,
+            Err(_) if answer.complete => break,
+            Err(error) => return Err(unreadable(error)),
         }
     }
     answer.finish()

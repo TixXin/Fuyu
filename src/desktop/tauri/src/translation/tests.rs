@@ -119,6 +119,46 @@ fn a_stream_stops_reading_once_the_caller_stops_wanting_pieces() {
     assert_eq!(*pieces.lock().unwrap(), ["一"]);
 }
 
+fn paced_engine(head: &str, parts: Vec<(Duration, String)>) -> Url {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let address = listener.local_addr().unwrap();
+    let head = head.to_owned();
+    thread::spawn(move || {
+        let Ok((mut stream, _)) = listener.accept() else { return };
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let mut length = 0;
+        loop {
+            let mut line = String::new();
+            if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                break;
+            }
+            if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                length = value.trim().parse().unwrap_or(0);
+            }
+        }
+        let _ = reader.read_exact(&mut vec![0; length]);
+        for (wait, part) in std::iter::once((Duration::ZERO, head)).chain(parts) {
+            thread::sleep(wait);
+            if stream.write_all(part.as_bytes()).and_then(|()| stream.flush()).is_err() {
+                return;
+            }
+        }
+    });
+    Url::parse(&format!("http://{address}/chat/completions")).unwrap()
+}
+
+const BROKEN_OFF_STREAM: &str = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: 100000\r\nconnection: close\r\n\r\n";
+
+#[test]
+fn a_connection_that_breaks_after_the_last_piece_keeps_the_whole_answer() {
+    let piece = "data: {\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}\n\n".to_owned();
+    let stop = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n".to_owned();
+    let whole = paced_engine(BROKEN_OFF_STREAM, vec![(Duration::ZERO, piece.clone()), (Duration::ZERO, stop)]);
+    assert_eq!(ask(whole, Some(&|_| true)).unwrap().text, "你好");
+    let half = paced_engine(BROKEN_OFF_STREAM, vec![(Duration::ZERO, piece)]);
+    assert_eq!(ask(half, Some(&|_| true)).unwrap_err().code(), "net.unreadable");
+}
+
 #[test]
 fn a_slow_answer_gets_as_long_as_its_callers_wait_while_a_silent_service_is_dropped_sooner() {
     let seconds = Duration::from_secs;
