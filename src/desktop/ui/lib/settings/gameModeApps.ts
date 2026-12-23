@@ -1,6 +1,10 @@
 export type GameModeAppAction = "tuck" | "quiet" | "both";
 
-export type GameModeApp = { process: string; name: string; action: GameModeAppAction };
+export type GameModeApp = { process: string; name: string; action: GameModeAppAction; onlyWhenFilled?: true };
+
+export type FullscreenPlace = { active: boolean; onIslandMonitor: boolean };
+
+export type AppInFront = { process: string; onIslandMonitor: boolean; maximized?: boolean };
 
 export type AppToAddProblem = "unusable" | "listed" | "full";
 
@@ -45,6 +49,7 @@ export function normalizeGameModeApps(value: unknown): GameModeApp[] {
   return normalizeAppList(value, (app, raw) => ({
     ...app,
     action: GAME_MODE_APP_ACTIONS.includes(raw.action as GameModeAppAction) ? (raw.action as GameModeAppAction) : "both",
+    ...(raw.onlyWhenFilled === true ? { onlyWhenFilled: true as const } : {}),
   }));
 }
 
@@ -61,13 +66,23 @@ export function appToAddProblem(apps: readonly { process: string }[], written: s
   return apps.length >= MAX_GAME_MODE_APPS ? "full" : null;
 }
 
+export function waitsUntilFilled(app: GameModeApp) {
+  return app.onlyWhenFilled === true && app.action !== "quiet";
+}
+
+export function ruleInForce(apps: readonly GameModeApp[], app: AppInFront | null | undefined, fullscreen: FullscreenPlace): GameModeApp | null {
+  const listed = findGameModeApp(apps, app?.process);
+  if (!app || !listed) return null;
+  const filled = app.maximized === true || (fullscreen.active && fullscreen.onIslandMonitor === app.onIslandMonitor);
+  return waitsUntilFilled(listed) && !filled ? null : listed;
+}
+
 export function gameModeQuiet(
   fullscreenActive: boolean,
-  settings: { gameDoNotDisturb: boolean; gameModeApps?: readonly GameModeApp[] },
-  process: string | null | undefined,
+  settings: { gameDoNotDisturb: boolean },
+  rule: GameModeApp | null,
 ): boolean {
-  const listed = findGameModeApp(settings.gameModeApps ?? [], process);
-  return (fullscreenActive && settings.gameDoNotDisturb) || (listed !== null && listed.action !== "tuck");
+  return (fullscreenActive && settings.gameDoNotDisturb) || (rule !== null && rule.action !== "tuck");
 }
 
 export function addGameModeApp(apps: readonly GameModeApp[], process: string, name = ""): GameModeApp[] {

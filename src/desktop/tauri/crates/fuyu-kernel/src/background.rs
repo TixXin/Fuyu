@@ -32,10 +32,19 @@ pub enum GameModeAction {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct GameModeApp {
     process: String,
     name: String,
     action: GameModeAction,
+    #[serde(default)]
+    only_when_filled: bool,
+}
+
+impl GameModeApp {
+    fn waits_until_filled(&self) -> bool {
+        self.only_when_filled && self.action != GameModeAction::Quiet
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -109,14 +118,18 @@ impl BackgroundSettings {
         self.music_enabled && self.lyrics_taskbar
     }
 
-    pub fn quiets(&self, full_screen: bool, process: Option<&str>) -> bool {
+    pub fn quiets(&self, full_screen: bool, process: Option<&str>, filled: bool) -> bool {
         let front = process.map(process_key).filter(|key| !key.is_empty());
         let listed = front.and_then(|front| self.game_mode_apps.iter().find(|app| listed_key(&app.process) == front));
-        (full_screen && self.game_do_not_disturb) || listed.is_some_and(|app| app.action != GameModeAction::Tuck)
+        (full_screen && self.game_do_not_disturb) || listed.is_some_and(|app| app.action != GameModeAction::Tuck && (filled || !app.waits_until_filled()))
     }
 
     pub fn not_fullscreen_keys(&self) -> Vec<String> {
         self.not_fullscreen_apps.iter().map(|app| listed_key(&app.process)).filter(|key| !key.is_empty()).collect()
+    }
+
+    pub fn waits_for_filled_windows(&self) -> bool {
+        self.game_mode_apps.iter().any(GameModeApp::waits_until_filled)
     }
 
     pub fn needs_quiet_watch(&self) -> bool {
@@ -181,6 +194,7 @@ mod tests {
             process: "game.exe".into(),
             name: "Game".into(),
             action: GameModeAction::Tuck,
+            only_when_filled: false,
         });
         assert!(!settings.needs_quiet_watch());
 

@@ -132,7 +132,7 @@ export type FoundSwitch = { enabled: boolean | null, config: { [key in string]: 
 
 export type GameModeAction = "tuck" | "quiet" | "both";
 
-export type GameModeApp = { process: string, name: string, action: GameModeAction, };
+export type GameModeApp = { process: string, name: string, action: GameModeAction, onlyWhenFilled: boolean, };
 
 export type HolidayMark = "off" | "work";
 

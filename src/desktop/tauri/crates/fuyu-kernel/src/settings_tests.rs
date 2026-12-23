@@ -111,13 +111,29 @@ fn games_on_the_list_and_full_screen_with_do_not_disturb_are_quiet() {
         });
         file(json!({ "fuyu-settings": stored.to_string() })).read()
     };
-    assert!(settings(true).quiets(true, None));
-    assert!(!settings(false).quiets(true, None));
-    assert!(!settings(true).quiets(false, None));
-    assert!(settings(false).quiets(false, Some("game")));
-    assert!(settings(false).quiets(false, Some(" GAME.EXE ")));
-    assert!(!settings(false).quiets(false, Some("player.exe")));
-    assert!(!settings(false).quiets(false, Some("")));
+    assert!(settings(true).quiets(true, None, false));
+    assert!(!settings(false).quiets(true, None, false));
+    assert!(!settings(true).quiets(false, None, false));
+    assert!(settings(false).quiets(false, Some("game"), false));
+    assert!(settings(false).quiets(false, Some(" GAME.EXE "), false));
+    assert!(!settings(false).quiets(false, Some("player.exe"), false));
+    assert!(!settings(false).quiets(false, Some(""), false));
+}
+
+#[test]
+fn an_app_that_waits_until_it_fills_the_screen_is_quiet_only_then() {
+    let read = |action: &str| -> BackgroundSettings {
+        let app = json!([{ "process": "slides.exe", "name": "Slides", "action": action, "onlyWhenFilled": true }]);
+        file(json!({ "fuyu-settings": json!({ "gameDoNotDisturb": false, "gameModeApps": app }).to_string() })).read()
+    };
+    let slides = Some("slides.exe");
+    assert!(!read("both").quiets(false, slides, false));
+    assert!(read("both").quiets(false, slides, true));
+    assert!(read("both").waits_for_filled_windows());
+    assert!(!read("tuck").quiets(false, slides, true));
+    assert!(read("tuck").waits_for_filled_windows());
+    assert!(read("quiet").quiets(false, slides, false), "a row without that choice keeps working as before");
+    assert!(!read("quiet").waits_for_filled_windows());
 }
 
 #[test]
@@ -127,8 +143,8 @@ fn a_whole_path_saved_on_a_list_matches_the_program_file() {
         let stored = json!({ "gameDoNotDisturb": false, "gameModeApps": app, "notFullscreenApps": app });
         let read: BackgroundSettings = file(json!({ "fuyu-settings": stored.to_string() })).read();
         assert_eq!(read.not_fullscreen_keys(), ["player"], "{written}");
-        assert!(read.quiets(false, Some("player.exe")), "{written}");
-        assert!(!read.quiets(false, Some("apps")), "{written}");
+        assert!(read.quiets(false, Some("player.exe"), false), "{written}");
+        assert!(!read.quiets(false, Some("apps"), false), "{written}");
     }
 }
 
@@ -144,13 +160,13 @@ fn programs_listed_as_not_full_screen_are_read_and_leave_the_list_of_games_in_ch
     };
     let both = read(json!([{ "process": " Game.EXE ", "name": "Game" }, { "process": "player", "name": "Player" }, { "process": " ", "name": "" }]));
     assert_eq!(both.not_fullscreen_keys(), ["game", "player"]);
-    assert!(both.quiets(false, Some("game.exe")));
-    assert!(!both.quiets(false, Some("player.exe")));
+    assert!(both.quiets(false, Some("game.exe"), false));
+    assert!(!both.quiets(false, Some("player.exe"), false));
 
     for damaged in [Value::Null, json!("player.exe"), json!([{ "name": "Player" }])] {
         let read = read(damaged);
         assert!(read.not_fullscreen_keys().is_empty());
-        assert!(read.quiets(false, Some("game.exe")));
+        assert!(read.quiets(false, Some("game.exe"), false));
     }
 }
 

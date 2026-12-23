@@ -72,6 +72,12 @@ try {
   const close = await show("zh-CN", "0.4.1-beta.3");
   check(stage.querySelector(".version-rollback__title") && listed().length === 0, "A version that knows these settings lists nothing");
   await close();
+  localStorage.setItem("fuyu-settings", JSON.stringify({ gameModeApps: [{ process: "slides.exe", name: "Slides", action: "both", onlyWhenFilled: true }] }));
+  const closeTuck = await show("zh-CN", "0.4.1-beta.3");
+  check(listed().join() === TRANSLATIONS["zh-CN"].settings.project.update.rollback.lostSetting.tuckChoices, "An app that waits until it fills the screen is named");
+  check(stage.textContent?.includes(comesBack), "Its own copy outlives that version, so it comes back");
+  await closeTuck();
+  localStorage.setItem("fuyu-settings", JSON.stringify({ notFullscreenApps: [{ process: "tool.exe", name: "Tool" }] }));
   await show("zh-CN", "0.4.0");
   results.textContent = messages.join("\n");
   document.documentElement.dataset.testResult = "passed";

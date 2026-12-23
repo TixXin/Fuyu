@@ -31,7 +31,12 @@ impl crate::kernel::settings::Stored for WindowTuckSettings {
 
 pub(super) fn refresh_settings() {
     #[cfg(target_os = "macos")]
-    WATCH_MAXIMIZED.store(crate::kernel::settings().read::<WindowTuckSettings>().maximized_auto_tuck, Ordering::Relaxed);
+    {
+        let settings = crate::kernel::settings();
+        let watch = settings.read::<WindowTuckSettings>().maximized_auto_tuck
+            || settings.read::<crate::kernel::background::BackgroundSettings>().waits_for_filled_windows();
+        WATCH_MAXIMIZED.store(watch, Ordering::Relaxed);
+    }
 }
 
 struct Front {
@@ -140,6 +145,7 @@ pub(crate) fn poll(app: &AppHandle) {
             tracker.current.clone()
         };
         let _ = crate::island::entry::tell(app, FOREGROUND_APP_CHANGED_EVENT, updated);
+        crate::kernel::shell::world_changed();
         return;
     }
     let current = identify(next.pid).map(|(process, name, is_browser)| ForegroundApp {
@@ -161,10 +167,6 @@ pub(crate) fn poll(app: &AppHandle) {
         let _ = crate::island::entry::tell(app, FOREGROUND_APP_CHANGED_EVENT, current);
         crate::kernel::shell::world_changed();
     }
-}
-
-pub(crate) fn front_process() -> Option<String> {
-    TRACKER.lock().unwrap_or_else(|poison| poison.into_inner()).current.as_ref().map(|app| app.process.clone())
 }
 
 pub(super) fn clear_current() -> bool {

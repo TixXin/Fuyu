@@ -324,6 +324,72 @@ fn the_first_version_with_new_limits_does_not_know_the_not_full_screen_list() {
     assert_eq!(setting(&home, SHOTS), json!({ "historyDays": 7 }), "chosen on a version with the new limits");
 }
 
+fn tuck_settings(apps: Value) -> Value {
+    json!({ "gameAutoTuck": false, "appAutoTuck": false, "tuckScenesKept": ["fullscreen", "apps"], "gameModeApps": apps })
+}
+
+fn tuck_apps() -> Value {
+    json!([
+        { "process": "Slides.exe", "name": "Slides", "action": "both", "onlyWhenFilled": true },
+        { "process": "game.exe", "name": "Game", "action": "tuck" },
+    ])
+}
+
+fn tuck_apps_in_an_older_version() -> Value {
+    json!([
+        { "process": "slides", "name": "Slides", "action": "tuck" },
+        { "process": "game.exe", "name": "Game", "action": "tuck" },
+        { "process": "new.exe", "name": "New", "action": "both" },
+    ])
+}
+
+#[test]
+fn when_listed_apps_tuck_comes_back_after_an_older_version_dropped_it() {
+    let home = temp("tuck-choices");
+    set(&home, SETTINGS, &tuck_settings(tuck_apps()));
+    assert_eq!(put_back(&home), Ok(PutBack::default()), "nothing was dropped");
+    older_sets(&home, SETTINGS, &json!({ "gameAutoTuck": true, "gameModeApps": tuck_apps_in_an_older_version() }));
+    assert_eq!(put_back(&home), Ok(PutBack { tuck_choices: true, ..PutBack::default() }));
+    let mut apps = tuck_apps_in_an_older_version();
+    apps[0]["onlyWhenFilled"] = json!(true);
+    let mut expected = tuck_settings(apps);
+    expected["gameAutoTuck"] = json!(true);
+    assert_eq!(setting(&home, SETTINGS), expected, "what was changed there stays");
+    let settled = fs::read(home.join(FILE_NAME)).expect("settings");
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+    assert_eq!(fs::read(home.join(FILE_NAME)).expect("settings"), settled);
+}
+
+#[test]
+fn a_version_that_rewrites_the_other_copy_does_not_lose_when_listed_apps_tuck() {
+    let home = temp("tuck-choices-0-4-1");
+    let listed = json!([{ "process": "player.exe", "name": "Player" }]);
+    let mut settings = tuck_settings(tuck_apps());
+    settings["notFullscreenApps"] = listed.clone();
+    set(&home, SETTINGS, &settings);
+    older_sets(&home, SETTINGS, &json!({ "gameAutoTuck": false, "gameModeApps": tuck_apps_in_an_older_version(), "notFullscreenApps": listed }));
+    let mut now = file(&home);
+    let written = now["exportedAt"].clone();
+    now[FIELD]["exportedAt"] = written;
+    save_file(&home, &now);
+    assert_eq!(put_back(&home), Ok(PutBack { tuck_choices: true, ..PutBack::default() }));
+    assert_eq!(setting(&home, SETTINGS)["appAutoTuck"], json!(false));
+    assert_eq!(setting(&home, SETTINGS)["gameModeApps"][0]["onlyWhenFilled"], json!(true));
+}
+
+#[test]
+fn what_a_version_that_knows_the_choice_saved_is_not_overruled() {
+    let home = temp("tuck-choices-chosen");
+    set(&home, SETTINGS, &tuck_settings(tuck_apps()));
+    let mut apps = tuck_apps();
+    apps[0].as_object_mut().expect("an app").remove("onlyWhenFilled");
+    let chosen = json!({ "gameAutoTuck": true, "appAutoTuck": true, "tuckScenesKept": [], "gameModeApps": apps });
+    set(&home, SETTINGS, &chosen);
+    older_sets(&home, SHOTS, &json!({ "historyDays": 7 }));
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+    assert_eq!(setting(&home, SETTINGS), chosen);
+}
+
 fn older_reads(translation: &Value) -> Value {
     let builtin = |engine: &str| ["deepseek", "moonshot", "openai"].contains(&engine);
     let mut now = translation.clone();

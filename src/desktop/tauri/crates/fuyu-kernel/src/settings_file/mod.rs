@@ -5,6 +5,7 @@ pub mod original;
 mod plugin_engines;
 pub mod store;
 pub mod switches;
+mod tuck_choices;
 
 use std::{
     path::Path,

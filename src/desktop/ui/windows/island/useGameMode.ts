@@ -13,6 +13,7 @@ import {
   type GameModeSettings,
   type GameTuckState,
 } from "./gameMode";
+import { waitsUntilFilled } from "../../lib/settings/gameModeApps.ts";
 export { effectiveGameTuckStyle };
 import type { IslandMode } from "./types";
 
@@ -65,7 +66,7 @@ export function useGameMode(
 ): GameModeView {
   const watchWindow = settings.maximizedAutoTuck === true || settings.browserAutoTuck === true;
   const fullscreen = useWatched(
-    settings.gameDoNotDisturb || settings.gameAutoTuck || watchWindow,
+    settings.gameDoNotDisturb || settings.gameAutoTuck || watchWindow || (settings.gameModeApps ?? []).some(waitsUntilFilled),
     getForegroundFullscreen,
     listenForegroundFullscreen,
     NOT_FULLSCREEN,

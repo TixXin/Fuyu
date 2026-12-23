@@ -10,6 +10,7 @@ use super::{
     newer_values::{self, NewerValues},
     original,
     switches::Switches,
+    tuck_choices::{self, TuckChoices},
     FILE_NAME,
 };
 use crate::{
@@ -183,12 +184,18 @@ fn write(
             None => file.remove(newer_values::FIELD),
         };
     }
+    if put_back || !TuckChoices::in_file(&file).is_some_and(|kept| kept.older_wrote_since(&file)) {
+        match TuckChoices::of(&keys, &exported_at) {
+            Some(tuck) => file.insert(tuck_choices::FIELD.into(), json!(tuck)),
+            None => file.remove(tuck_choices::FIELD),
+        };
+    }
     file.insert("app".into(), json!("fuyu"));
     file.insert("version".into(), json!(1));
     file.insert("exportedAt".into(), json!(exported_at));
     file.insert("keys".into(), Value::Object(keys));
     let mut text = text_of(&file)?;
-    if !is_settings_file(&text) && file.remove(newer_values::FIELD).is_some() {
+    if !is_settings_file(&text) && [newer_values::FIELD, tuck_choices::FIELD].map(|copy| file.remove(copy).is_some()).contains(&true) {
         text = text_of(&file)?;
     }
     if !is_settings_file(&text) {

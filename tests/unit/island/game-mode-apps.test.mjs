@@ -86,6 +86,34 @@ test("the not-full-screen list survives bad data and keeps each app once", () =>
   assert.equal(normalizeNotFullscreenApps(many).length, MAX_GAME_MODE_APPS);
 });
 
+test("an app that waits until it fills the screen leaves a windowed island alone, quiet included", () => {
+  const settings = (action) => ({ ...off, gameModeApps: normalizeGameModeApps([{ process: "slides.exe", name: "Slides", action, onlyWhenFilled: true }]) });
+  const nothing = { quiet: false, tuck: false, passthrough: false };
+  const here = { active: true, onIslandMonitor: true };
+  const elsewhere = { active: true, onIslandMonitor: false };
+  const full = { quiet: true, tuck: true, passthrough: true };
+  assert.deepEqual(gameModeEffects(noFullscreen, settings("both"), front("slides.exe")), nothing);
+  assert.deepEqual(gameModeEffects(noFullscreen, settings("both"), front("slides.exe", true, { maximized: true })), full);
+  assert.deepEqual(gameModeEffects(here, settings("both"), front("slides.exe")), full);
+  assert.deepEqual(gameModeEffects(noFullscreen, settings("tuck"), front("slides.exe")), nothing);
+  assert.deepEqual(gameModeEffects(noFullscreen, settings("tuck"), front("slides.exe", true, { maximized: true })), { ...full, quiet: false });
+  assert.deepEqual(gameModeEffects(elsewhere, settings("both"), front("slides.exe")), nothing, "a video on the other screen is not this app");
+  assert.deepEqual(gameModeEffects(elsewhere, settings("both"), front("slides.exe", false)), { quiet: true, tuck: false, passthrough: false });
+  assert.deepEqual(gameModeEffects(noFullscreen, settings("quiet"), front("slides.exe")), { quiet: true, tuck: false, passthrough: true }, "only-quiet rows do not offer the choice");
+  assert.equal(effectiveGameTuckStyle("edge", gameModeTuck(noFullscreen, settings("both"), front("slides.exe", true, { maximized: true }))), "hidden");
+});
+
+test("the choice to wait is saved only when made, so lists saved before stay as they were", () => {
+  const app = { process: "slides.exe", name: "Slides", action: "both" };
+  assert.deepEqual(normalizeGameModeApps([{ ...app, onlyWhenFilled: true }]), [{ ...app, onlyWhenFilled: true }]);
+  for (const value of [undefined, false, "yes", 1]) assert.deepEqual(normalizeGameModeApps([{ ...app, onlyWhenFilled: value }]), [app]);
+});
+
+test("with the switch for listed apps off the list still keeps things quiet but does not tuck", () => {
+  const settings = { ...off, appAutoTuck: false, gameModeApps: [{ process: "game.exe", name: "Game", action: "both" }] };
+  assert.deepEqual(gameModeEffects(noFullscreen, settings, front("game.exe")), { quiet: true, tuck: false, passthrough: true });
+});
+
 test("each action does only what it says while the listed app is in front", () => {
   const settings = (action) => ({ ...off, gameModeApps: [{ process: "game.exe", name: "Game", action }] });
   assert.deepEqual(gameModeEffects(noFullscreen, settings("both"), front("game.exe")), { quiet: true, tuck: true, passthrough: true });
@@ -225,6 +253,17 @@ test("a todo system notification reads the screen when it is about to show, so a
   assert.deepEqual(await attempt({ gameDoNotDisturb: false, gameModeApps: apps }, false, "EldenRing"), { sent: false, shown: 0, reads: ["app"] });
   assert.deepEqual(await attempt({ gameDoNotDisturb: false, gameModeApps: apps }, true, "obs64.exe"), { sent: true, shown: 1, reads: ["app"] });
   assert.deepEqual(await attempt({ gameDoNotDisturb: false, gameModeApps: [] }, true, "EldenRing"), { sent: true, shown: 1, reads: [] });
+
+  const waiting = [{ process: "slides.exe", name: "Slides", action: "both", onlyWhenFilled: true }];
+  const slides = async (fullscreen, app) => {
+    let sent = false;
+    const reads = { fullscreen: async () => fullscreen, app: async () => ({ process: "slides.exe", onIslandMonitor: true, maximized: false, ...app }) };
+    await notifyUnlessGameQuiet({ gameDoNotDisturb: false, gameModeApps: waiting }, reads, async () => { sent = true; });
+    return sent;
+  };
+  assert.equal(await slides({ active: false, onIslandMonitor: false }, {}), true, "windowed slides do not hold a reminder back");
+  assert.equal(await slides({ active: false, onIslandMonitor: false }, { maximized: true }), false);
+  assert.equal(await slides({ active: true, onIslandMonitor: true }, {}), false);
 
   const broken = { fullscreen: () => Promise.reject(new Error("no window")), app: () => Promise.reject(new Error("no window")) };
   let shown = 0;

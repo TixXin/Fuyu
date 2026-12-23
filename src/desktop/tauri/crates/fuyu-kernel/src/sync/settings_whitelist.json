@@ -329,6 +329,8 @@
         "gameAutoTuck": "local",
         "maximizedAutoTuck": "local",
         "browserAutoTuck": "local",
+        "appAutoTuck": "local",
+        "tuckScenesKept": "local",
         "gameModeApps": "local",
         "notFullscreenApps": "local",
         "powerMode": "local",

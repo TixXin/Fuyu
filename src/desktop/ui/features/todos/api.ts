@@ -181,7 +181,7 @@ export type ForegroundFullscreen = {
   onIslandMonitor: boolean;
 };
 
-export type ForegroundApp = { process: string; name: string; onIslandMonitor: boolean };
+export type ForegroundApp = { process: string; name: string; onIslandMonitor: boolean; maximized: boolean };
 
 export function notifyTodo(tag: string, title: string, body: string) {
   return invoke<boolean>("todo_notify", { tag, title, body });

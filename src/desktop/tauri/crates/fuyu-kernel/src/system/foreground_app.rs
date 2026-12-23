@@ -1,5 +1,7 @@
 use serde::Serialize;
 
+use super::fullscreen::ForegroundFullscreen;
+
 pub const FOREGROUND_APP_CHANGED_EVENT: &str = "foreground-app-changed";
 pub const RECENT_LIMIT: usize = 12;
 
@@ -22,6 +24,12 @@ pub struct ForegroundApp {
     pub on_island_monitor: bool,
     pub maximized: bool,
     pub is_browser: bool,
+}
+
+impl ForegroundApp {
+    pub fn fills_its_screen(&self, fullscreen: ForegroundFullscreen) -> bool {
+        self.maximized || (fullscreen.active && fullscreen.on_island_monitor == self.on_island_monitor)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -115,6 +123,26 @@ mod tests {
         assert_eq!(file_name("/Applications/Steam.app/Contents/MacOS/steam_osx").as_deref(), Some("steam_osx"));
         assert_eq!(stem("Valorant-Win64-Shipping.EXE"), "Valorant-Win64-Shipping");
         assert_eq!(stem("Steam"), "Steam");
+    }
+
+    #[test]
+    fn an_app_fills_its_screen_when_maximized_or_full_screen_on_the_same_side() {
+        let app = |maximized, on_island_monitor| ForegroundApp {
+            process: "slides.exe".to_string(),
+            name: "Slides".to_string(),
+            on_island_monitor,
+            maximized,
+            is_browser: false,
+        };
+        let full = |on_island_monitor| ForegroundFullscreen { active: true, on_island_monitor };
+        let none = ForegroundFullscreen::default();
+        assert!(!app(false, true).fills_its_screen(none));
+        assert!(!app(false, false).fills_its_screen(none));
+        assert!(app(true, true).fills_its_screen(none));
+        assert!(app(false, true).fills_its_screen(full(true)));
+        assert!(app(false, false).fills_its_screen(full(false)));
+        assert!(!app(false, true).fills_its_screen(full(false)), "a video on the other screen is not this window");
+        assert!(!app(false, false).fills_its_screen(full(true)));
     }
 
     #[test]

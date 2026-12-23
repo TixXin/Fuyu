@@ -9,6 +9,7 @@ import type { NotchRimSettingValues } from "./notchRimSettings";
 import type { NotchRingSettingValues } from "./notchRingSettings";
 import type { NotFullscreenApp } from "./notFullscreenApps";
 import type { LyricsIntro, LyricsIslandPriority, LyricsKaraokeColor, LyricsKaraokeFallback, LyricsKaraokeFill, TaskbarLyricsContent, TaskbarLyricsIdle } from "./lyricsSettings";
+import type { TuckScene } from "./tuckMode";
 import type { TodoProject } from "../todo-projects/prefix";
 
 export type TranslationTarget = "window" | "island";
@@ -240,6 +241,8 @@ export type IslandSettings = CalendarSettingValues &
   gameAutoTuck: boolean;
   maximizedAutoTuck: boolean;
   browserAutoTuck: boolean;
+  appAutoTuck: boolean;
+  tuckScenesKept: TuckScene[];
   gameModeApps: GameModeApp[];
   notFullscreenApps: NotFullscreenApp[];
   powerMode: PowerMode;

@@ -79,7 +79,7 @@ export function VersionRollbackCard({
       <ul>
         {lostSettings.map((setting) => <li key={setting}>{text.lostSetting[setting]}</li>)}
       </ul>
-      {lostSettingsComeBack(targetVersion, !state.portable && restoreBackup && matchingBackup !== null) && <p>{text.lostSettingsComeBack}</p>}
+      {lostSettingsComeBack(targetVersion, !state.portable && restoreBackup && matchingBackup !== null, lostSettings) && <p>{text.lostSettingsComeBack}</p>}
     </div>
   );
 

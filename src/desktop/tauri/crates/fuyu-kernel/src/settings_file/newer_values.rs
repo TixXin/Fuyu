@@ -11,6 +11,7 @@ use super::{
     engine_plugins,
     plugin_engines::{PluginEngines, PROVIDER},
     store::{self, Stored},
+    tuck_choices::TuckChoices,
 };
 use crate::{
     settings::TRANSLATION_SETTINGS_KEY,
@@ -32,7 +33,7 @@ const DAYS_INSTEAD_OF_NONE: u64 = 7;
 const PUSH_KEY: &str = "fuyu-agent-push";
 const TITLE_ONLY: &str = "titleOnly";
 const WIDGETS_KEY: &str = "fuyu-desktop-widgets";
-const SETTINGS_KEY: &str = "fuyu-settings";
+pub(super) const SETTINGS_KEY: &str = "fuyu-settings";
 const NOT_FULLSCREEN: &str = "notFullscreenApps";
 const LOOK: [&str; 3] = ["material", "opacity", "blur"];
 
@@ -68,6 +69,7 @@ pub struct PutBack {
     pub widgets: usize,
     pub not_fullscreen_apps: usize,
     pub plugin_engines: Vec<&'static str>,
+    pub tuck_choices: bool,
 }
 
 impl PutBack {
@@ -92,6 +94,11 @@ pub(super) fn object(keys: &Map<String, Value>, key: &str) -> Option<Map<String,
         Value::Object(fields) => Some(fields),
         _ => None,
     }
+}
+
+pub(super) fn wrote_after(kept_at: &str, file: &Map<String, Value>) -> bool {
+    let written = file.get("exportedAt").and_then(Value::as_str).and_then(|at| DateTime::parse_from_rfc3339(at).ok());
+    written.zip(DateTime::parse_from_rfc3339(kept_at).ok()).is_some_and(|(written, kept)| written > kept)
 }
 
 fn id_of(item: &Value) -> Option<&str> {
@@ -152,8 +159,7 @@ impl NewerValues {
     }
 
     pub fn older_wrote_since(&self, file: &Map<String, Value>) -> bool {
-        let written = file.get("exportedAt").and_then(Value::as_str).and_then(|at| DateTime::parse_from_rfc3339(at).ok());
-        written.zip(DateTime::parse_from_rfc3339(&self.exported_at).ok()).is_some_and(|(written, kept)| written > kept)
+        wrote_after(&self.exported_at, file)
     }
 
     fn newer_versions_wrote_since(&self, home: &Path, running: &str) -> bool {
@@ -279,24 +285,26 @@ pub fn put_back(home: &Path, app_data: &Path) -> Result<PutBack, String> {
 pub(crate) fn put_back_as(home: &Path, app_data: &Path, me: &str, running: &str) -> Result<PutBack, String> {
     let _writing = super::lock();
     let Stored::Good { file, keys } = store::load(home)? else { return Ok(PutBack::default()) };
-    let kept = NewerValues::in_file(&file);
+    let (kept, tuck) = (NewerValues::in_file(&file), TuckChoices::in_file(&file));
     let meta = settings_meta::load(&home.join(settings_meta::FILE_NAME));
-    let Some(kept) = kept else {
-        if NewerValues::of(&keys, &meta, "").is_some() {
-            store::rewrite(home, file, keys, &meta)?;
-        }
-        return Ok(PutBack::default());
-    };
-    if !kept.older_wrote_since(&file) {
-        if NewerValues::of(&keys, &meta, &kept.exported_at).is_some_and(|now| now != kept) {
+    let dropped = kept.as_ref().filter(|kept| kept.older_wrote_since(&file));
+    let tuck_dropped = tuck.as_ref().filter(|tuck| tuck.older_wrote_since(&file));
+    if dropped.is_none() && tuck_dropped.is_none() {
+        let now = NewerValues::of(&keys, &meta, kept.as_ref().map_or("", |kept| &kept.exported_at));
+        let tuck_now = tuck.as_ref().map_or_else(|| TuckChoices::of(&keys, ""), |tuck| tuck.now(&keys));
+        if (now.is_some() && now != kept) || (tuck_now.is_some() && tuck_now != tuck) {
             store::rewrite(home, file, keys, &meta)?;
         }
         return Ok(PutBack::default());
     }
     let mut repaired = keys.clone();
+    let tuck_choices = tuck_dropped.is_some_and(|tuck| tuck.put_into(&mut repaired));
+    let nothing = NewerValues::default();
+    let kept = dropped.unwrap_or(&nothing);
     let syncing = config::load(app_data).active_backend() != SyncBackendKind::Off;
     let changed_here = |stamp: Option<&Hlc>, unknown: bool| !syncing || stamp.map_or(unknown, |stamp| stamp.device == me);
     let mut done = if kept.newer_versions_wrote_since(home, running) { PutBack::default() } else { kept.put_into(&mut repaired, &changed_here, &meta) };
+    done.tuck_choices = tuck_choices;
     done.not_fullscreen_apps = kept.put_not_fullscreen(&mut repaired);
     let engine_stamp = |name: &str| meta.fields.get(TRANSLATION_SETTINGS_KEY).and_then(|fields| fields.get(name));
     if !kept.plugin_engines.is_empty() && engine_plugins::may_be_running(home) {
@@ -304,7 +312,7 @@ pub(crate) fn put_back_as(home: &Path, app_data: &Path, me: &str, running: &str)
     }
     clock::observe(settings_meta::all(&meta));
     let mut dated = clock::with(|clock, wall| settings_meta::restamp(settings_meta::whitelist(), Some(&keys), &repaired, &meta, clock, wall));
-    date_right_after(&kept, &done, me, &meta, &mut dated);
+    date_right_after(kept, &done, me, &meta, &mut dated);
     store::rewrite(home, file, repaired, &dated)?;
     Ok(done)
 }
