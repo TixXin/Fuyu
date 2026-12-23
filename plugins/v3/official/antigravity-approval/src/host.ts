@@ -5,11 +5,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { aiV1, approvalsV1 } from "@fuyu/plugin-services";
-import { openOwnFile, storedObject } from "../../../../../packages/own-data-file/src/index.mjs";
+import { openOwnFile, storedObject, type LoadedFile } from "../../../../../packages/own-data-file/src/index.mjs";
 import { createRequestCheck, NONCE_HEADER, sameText, SIGNATURE_HEADER, signReply } from "./hookAuth.ts";
 import { antigravityPresent, install, installed, layoutOf, uninstall, type Layout } from "./install.ts";
 import { bindLocale, currentLocale } from "./locale.ts";
-import { DEFAULT_CONFIG, METHODS, normalizeConfig, remember, TOPICS, type AiState, type ApprovalConfig, type ApprovalState, type ProblemCode, type RecentCall, type Verdict } from "./model.ts";
+import { DEFAULT_CONFIG, METHODS, MODES, normalizeConfig, remember, STRICTEST_CONFIG, TOPICS, type AiState, type ApprovalConfig, type ApprovalMode, type ApprovalState, type ProblemCode, type RecentCall, type Verdict } from "./model.ts";
 import { cliDecidesAlone, isCliSession, parseCliRules, passesQuietly, parseToolCall, replyFor, toolInputFor, WATCHED_TOOL, type HookReply, type ToolCall } from "./policy.ts";
 import { screen, TRIAGE_SYSTEM, TRIAGE_TIMEOUT_MS, type Screen } from "./triage.ts";
 
@@ -22,6 +22,12 @@ export const inject = {
 
 const VERSION = "0.4.5";
 const MAX_BODY_BYTES = 64 * 1024;
+
+function configFrom(raw: unknown): ApprovalConfig {
+  const source = storedObject(raw, "allowPrefixes");
+  if (source.mode !== undefined && !MODES.includes(source.mode as ApprovalMode)) throw new Error("it has an unknown mode");
+  return normalizeConfig(source);
+}
 
 function readCliRules(home: string) {
   try {
@@ -56,16 +62,21 @@ export function apply(ctx: Context) {
   const home = homedir();
   const layout: Layout = layoutOf(home);
   bindLocale(ctx);
+  let settingsLost = false;
+  const configOf = ({ value, fresh }: LoadedFile<ApprovalConfig>): ApprovalConfig => {
+    settingsLost = value === null && !fresh;
+    return value ?? normalizeConfig(null, fresh ? DEFAULT_CONFIG : STRICTEST_CONFIG);
+  };
   const file = openOwnFile<ApprovalConfig>(join(ctx.dataDir, "config.json"), {
-    parse: (raw) => normalizeConfig(storedObject(raw, "allowPrefixes")),
+    parse: configFrom,
     locale: currentLocale,
     every: (run, ms) => ctx.setInterval(run, ms),
-    back: ({ value }) => {
-      if (value) config = value;
+    back: (loaded) => {
+      config = configOf(loaded);
       void restart();
     },
   });
-  let config = file.load().value ?? { ...DEFAULT_CONFIG, allowPrefixes: [] };
+  let config = configOf(file.load());
   let server: Server | null = null;
   let disposed = false;
   let problem: ProblemCode | null = null;
@@ -73,7 +84,7 @@ export function apply(ctx: Context) {
   let aiState: AiState | null = null;
   let chain: Promise<unknown> = Promise.resolve();
 
-  const snapshot = (): ApprovalState => ({ config, ai: aiState, installed: server !== null && installed(layout), problem, recent, updatedAt: Date.now() });
+  const snapshot = (): ApprovalState => ({ config, settingsLost, ai: aiState, installed: server !== null && installed(layout), problem, recent, updatedAt: Date.now() });
   const publish = () => ctx.clients.publish(TOPICS.state, snapshot());
   const note = (call: ToolCall, verdict: Verdict) => {
     recent = remember(recent, { at: Date.now(), command: call.command || call.toolName, verdict });
@@ -247,6 +258,7 @@ export function apply(ctx: Context) {
     const before = config;
     const next = normalizeConfig(patch, before);
     file.save(next);
+    settingsLost = false;
     config = next;
     if ((before.mode === "turbo") !== (config.mode === "turbo") || (config.mode !== "turbo" && server === null)) {
       await restart();

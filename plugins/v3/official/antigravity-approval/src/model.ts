@@ -16,6 +16,7 @@ export interface ApprovalConfig {
 }
 
 export const DEFAULT_CONFIG: ApprovalConfig = { mode: "turbo", skipReadOnly: true, followCliRules: true, allowPrefixes: [], allowCloudAi: false };
+export const STRICTEST_CONFIG: ApprovalConfig = { ...DEFAULT_CONFIG, mode: "strict", skipReadOnly: false, followCliRules: false };
 export const MAX_PREFIXES = 50;
 export const MAX_PREFIX_LENGTH = 200;
 
@@ -34,6 +35,7 @@ export interface AiState {
 
 export interface ApprovalState {
   config: ApprovalConfig;
+  settingsLost: boolean;
   ai: AiState | null;
   installed: boolean;
   problem: ProblemCode | null;

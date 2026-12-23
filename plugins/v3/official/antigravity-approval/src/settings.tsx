@@ -5,7 +5,7 @@ import { commitConfigPatch, DEFAULT_CONFIG, METHODS, MODES, normalizePrefixes, T
 import { TEXT } from "./text.ts";
 import "./styles.css";
 
-const INITIAL: ApprovalState = { config: DEFAULT_CONFIG, ai: null, installed: false, problem: null, recent: [], updatedAt: 0 };
+const INITIAL: ApprovalState = { config: DEFAULT_CONFIG, settingsLost: false, ai: null, installed: false, problem: null, recent: [], updatedAt: 0 };
 
 function Check({ label, hint, checked, disabled, radio, onChange }: { label: string; hint?: string; checked: boolean; disabled?: boolean; radio?: string; onChange: (on: boolean) => void }) {
   return (
@@ -79,6 +79,11 @@ export default function apply(ctx: Context) {
           <h3 className="fuyu-agy-approval__title">{copy.title}</h3>
           <p className="fuyu-agy-approval__hint">{copy.hint}</p>
           <p className={state.problem ? "fuyu-agy-approval__status is-error" : "fuyu-agy-approval__status"}>{status}</p>
+          {state.settingsLost && (
+            <p role="alert" className="fuyu-agy-approval__status is-error">
+              {copy.settingsLost}
+            </p>
+          )}
           {saveError && (
             <p role="alert" className="fuyu-agy-approval__status is-error">
               {copy.saveFailed(saveError)}
@@ -94,7 +99,7 @@ export default function apply(ctx: Context) {
                 radio="fuyu-agy-approval-mode"
                 label={copy.modes[mode].label}
                 hint={copy.modes[mode].hint}
-                checked={config.mode === mode}
+                checked={!state.settingsLost && config.mode === mode}
                 disabled={mode === "triage" && !aiReady && config.mode !== "triage"}
                 onChange={(on) => on && patch({ mode })}
               />

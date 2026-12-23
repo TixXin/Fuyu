@@ -3,8 +3,10 @@
 ## 0.4.5
 
 - 修复：文件一时读不出或损坏时，你选的模式和放行的命令会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+- 审批设置读不出或损坏、又没有备份时，先按最严的来（每条命令都在岛上问），设置页会提醒你重新选一次；以前会悄悄变回「不拦命令」。
 
 - Fixed: the mode and the allowed commands you set could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+- When the approval settings can't be read or are damaged and there is no backup, the strictest mode applies (every command asks on the island) and the settings page asks you to pick a mode again. Before, it silently went back to not stopping commands.
 
 ## 0.4.4
 
