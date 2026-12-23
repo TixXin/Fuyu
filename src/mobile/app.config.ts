@@ -32,7 +32,7 @@ const reasons = (type: string, ...codes: string[]) => ({ NSPrivacyAccessedAPITyp
 
 const release = {
   version: "0.2.0",
-  iosBuildNumber: 2,
+  iosBuildNumber: 3,
   androidVersionCode: 1,
 };
 
