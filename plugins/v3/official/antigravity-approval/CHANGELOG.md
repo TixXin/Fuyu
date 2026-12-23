@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.4.7
+
+- Windows 上的钩子命令改成写全路径。
+
+- On Windows, the hook command now uses the full program path.
+
 ## 0.4.6
 
 - 同时要审批的命令很多时也会一条条问；很长的命令也会问，卡片上显示开头和结尾，并写明总长。

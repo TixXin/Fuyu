@@ -22,7 +22,7 @@ export const inject = {
   "ai/v1": { required: false },
 };
 
-const VERSION = "0.4.6";
+const VERSION = "0.4.7";
 
 function configFrom(raw: unknown): ApprovalConfig {
   const source = storedObject(raw, "allowPrefixes");
@@ -275,7 +275,7 @@ export function apply(ctx: Context) {
       }
       const address = server.address();
       const port = typeof address === "object" && address ? address.port : 0;
-      install(layout, { node: process.execPath, platform: process.platform, version: VERSION, port, key });
+      install(layout, { node: process.execPath, platform: process.platform, systemRoot: process.env.SystemRoot, version: VERSION, port, key });
     } catch {
       problem = "start-failed";
       await stop();

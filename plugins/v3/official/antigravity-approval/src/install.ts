@@ -79,9 +79,13 @@ function quotePosix(path: string): string {
   return `'${path.replace(/'/g, "'\\''")}'`;
 }
 
-export function hookCommand(node: string, relay: string, platform: string): string {
+function windowsShell(systemRoot: string | undefined): string {
+  return systemRoot && /^[A-Za-z]:\\[\w.\\-]+$/.test(systemRoot) ? join(systemRoot, "System32", "cmd.exe") : "cmd.exe";
+}
+
+export function hookCommand(node: string, relay: string, platform: string, systemRoot?: string): string {
   if (platform === "win32") {
-    return `cmd.exe /d /s /c "if exist "${relay}" ("${node}" "${relay}") else exit /b 0"`;
+    return `${windowsShell(systemRoot)} /d /s /c "if exist "${relay}" ("${node}" "${relay}") else exit /b 0"`;
   }
   return `[ -f ${quotePosix(relay)} ] && [ -x ${quotePosix(node)} ] && exec ${quotePosix(node)} ${quotePosix(relay)} || true`;
 }
@@ -109,13 +113,13 @@ export function antigravityPresent(layout: Layout): boolean {
   return existsSync(layout.gemini);
 }
 
-export function install(layout: Layout, options: { node: string; platform: string; version: string; port: number; key: string }): void {
+export function install(layout: Layout, options: { node: string; platform: string; systemRoot?: string; version: string; port: number; key: string }): void {
   mkdirSync(layout.dir, { recursive: true });
   writeFileSync(join(layout.dir, "plugin.json"), `${JSON.stringify(pluginFile(options.version), null, 2)}\n`, "utf8");
   writeFileSync(layout.relay, relaySource(), "utf8");
   writeFileSync(layout.target, JSON.stringify({ port: options.port, key: options.key }), { encoding: "utf8", mode: 0o600 });
   if (options.platform !== "win32") chmodSync(layout.target, 0o600);
-  writeFileSync(join(layout.dir, "hooks.json"), `${JSON.stringify(hooksFile(hookCommand(options.node, layout.relay, options.platform)), null, 2)}\n`, "utf8");
+  writeFileSync(join(layout.dir, "hooks.json"), `${JSON.stringify(hooksFile(hookCommand(options.node, layout.relay, options.platform, options.systemRoot)), null, 2)}\n`, "utf8");
 }
 
 export function installed(layout: Layout): boolean {

@@ -158,6 +158,10 @@ test("the hook lives in its own Antigravity plugin folder and leaves when uninst
 test("hook commands exit 0 with empty stdout when the relay or node is gone", () => {
   assert.equal(hookCommand("/n/node", "/h/it's/relay.mjs", "darwin"), "[ -f '/h/it'\\''s/relay.mjs' ] && [ -x '/n/node' ] && exec '/n/node' '/h/it'\\''s/relay.mjs' || true");
   assert.equal(hookCommand("C:\\n\\node.exe", "C:\\h\\relay.mjs", "win32"), 'cmd.exe /d /s /c "if exist "C:\\h\\relay.mjs" ("C:\\n\\node.exe" "C:\\h\\relay.mjs") else exit /b 0"');
+  if (process.platform === "win32") {
+    assert.ok(hookCommand("n", "r", "win32", "D:\\WINNT").startsWith("D:\\WINNT\\System32\\cmd.exe /d /s /c "));
+    assert.ok(hookCommand("n", "r", "win32", "D:\\My Windows").startsWith("cmd.exe /d /s /c "));
+  }
   assert.deepEqual(Object.keys(hooksFile("x")), [PLUGIN_DIR_NAME]);
 });
 
