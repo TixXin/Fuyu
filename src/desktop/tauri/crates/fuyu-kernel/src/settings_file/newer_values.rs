@@ -27,6 +27,8 @@ const DAYS_INSTEAD_OF_NONE: u64 = 7;
 const PUSH_KEY: &str = "fuyu-agent-push";
 const TITLE_ONLY: &str = "titleOnly";
 const WIDGETS_KEY: &str = "fuyu-desktop-widgets";
+const SETTINGS_KEY: &str = "fuyu-settings";
+const NOT_FULLSCREEN: &str = "notFullscreenApps";
 const LOOK: [&str; 3] = ["material", "opacity", "blur"];
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -47,6 +49,8 @@ pub struct NewerValues {
     preset_times: BTreeMap<String, Hlc>,
     #[serde(skip_serializing_if = "Map::is_empty")]
     widget_presets: Map<String, Value>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    not_fullscreen_apps: Vec<Value>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -55,6 +59,7 @@ pub struct PutBack {
     pub title_only: bool,
     pub presets: Vec<String>,
     pub widgets: usize,
+    pub not_fullscreen_apps: usize,
 }
 
 impl PutBack {
@@ -124,6 +129,7 @@ impl NewerValues {
             preset_times: times.into_iter().flatten().collect(),
             presets: hidden.to_vec(),
             widget_presets: styled_widgets(keys),
+            not_fullscreen_apps: list(field(SETTINGS_KEY, NOT_FULLSCREEN)),
         };
         (kept != Self { exported_at: exported_at.to_owned(), ..Self::default() }).then_some(kept)
     }
@@ -152,6 +158,7 @@ impl NewerValues {
             title_only: self.title_only && put_title_only(keys),
             presets: self.put_presets(keys, &|id| changed_here(deleted(id), false)),
             widgets: self.put_widgets(keys),
+            ..PutBack::default()
         }
     }
 
@@ -172,6 +179,16 @@ impl NewerValues {
             keys.insert(PRESETS_KEY.into(), Value::String(Value::Array(items).to_string()));
         }
         put_back
+    }
+
+    fn put_not_fullscreen(&self, keys: &mut Map<String, Value>) -> usize {
+        if self.not_fullscreen_apps.is_empty() || !keys.contains_key(SETTINGS_KEY) {
+            return 0;
+        }
+        let Some(mut fields) = object(keys, SETTINGS_KEY).filter(|fields| !fields.contains_key(NOT_FULLSCREEN)) else { return 0 };
+        fields.insert(NOT_FULLSCREEN.into(), json!(self.not_fullscreen_apps));
+        keys.insert(SETTINGS_KEY.into(), Value::String(Value::Object(fields).to_string()));
+        self.not_fullscreen_apps.len()
     }
 
     fn put_widgets(&self, keys: &mut Map<String, Value>) -> usize {
@@ -260,7 +277,8 @@ pub(crate) fn put_back_as(home: &Path, app_data: &Path, me: &str, running: &str)
     let mut repaired = keys.clone();
     let syncing = config::load(app_data).active_backend() != SyncBackendKind::Off;
     let changed_here = |stamp: Option<&Hlc>, unknown: bool| !syncing || stamp.map_or(unknown, |stamp| stamp.device == me);
-    let done = if kept.newer_versions_wrote_since(home, running) { PutBack::default() } else { kept.put_into(&mut repaired, &changed_here, &meta) };
+    let mut done = if kept.newer_versions_wrote_since(home, running) { PutBack::default() } else { kept.put_into(&mut repaired, &changed_here, &meta) };
+    done.not_fullscreen_apps = kept.put_not_fullscreen(&mut repaired);
     clock::observe(settings_meta::all(&meta));
     let mut dated = clock::with(|clock, wall| settings_meta::restamp(settings_meta::whitelist(), Some(&keys), &repaired, &meta, clock, wall));
     date_right_after(&kept, &done, me, &meta, &mut dated);
