@@ -92,11 +92,7 @@ pub async fn updater_rollback_undo(app: AppHandle, asked_here: bool) -> Result<O
 
 #[tauri::command]
 pub async fn updater_rollback_undone(app: AppHandle) -> Result<(), UserError> {
-    at_home(app, |home, _| {
-        switched::forget_failed(home);
-        Ok(())
-    })
-    .await
+    at_home(app, |home, _| switched::forget_failed(home)).await
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use fuyu_base::fs_write;
+use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -25,8 +26,13 @@ pub struct Switched {
 }
 
 impl Switched {
+    fn is_not_older(&self, running: &str) -> bool {
+        let newer = || Some(Version::parse(running).ok()? > Version::parse(&self.from_version).ok()?);
+        self.from_version == running || newer().unwrap_or(false)
+    }
+
     pub fn is_unfinished(&self, running: &str, checked_at: Option<i64>) -> bool {
-        self.from_version == running && self.checked_at.contains(&checked_at)
+        self.is_not_older(running) && self.checked_at.contains(&checked_at)
     }
 }
 
@@ -66,15 +72,15 @@ pub fn failed(home: &Path) -> Option<Switched> {
     load(home, FAILED)
 }
 
-pub fn forget_failed(home: &Path) {
-    remove(home, FAILED);
+pub fn forget_failed(home: &Path) -> Result<(), String> {
+    fs_write::remove_file(&path(home, FAILED)).map_err(|error| format!("{FAILED}: {error}"))
 }
 
 pub fn judge(home: &Path, running: &str) {
     let Some(switched) = load(home, UNDER_WAY) else { return };
     match last_checked_at(home) {
         Ok(checked_at) if switched.is_unfinished(running, checked_at) => fail(home),
-        Err(error) if switched.from_version == running => eprintln!("cannot tell yet whether going back a version worked: {error}"),
+        Err(error) if switched.is_not_older(running) => eprintln!("cannot tell yet whether going back a version worked: {error}"),
         _ => remove(home, UNDER_WAY),
     }
 }

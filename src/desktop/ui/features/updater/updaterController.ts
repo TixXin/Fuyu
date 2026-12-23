@@ -42,6 +42,7 @@ const listeners = new Set<() => void>();
 const SETTINGS_FILE_REMADE_MS = 5_000;
 let ready: Promise<void> | null = null;
 let commandRunning = false;
+let earlierChoiceStillNoted = false;
 let disposed = false;
 let stopNativeListener: (() => void) | undefined;
 
@@ -114,10 +115,21 @@ async function undoUnfinishedRollback() {
     if (earlier.channel === null) window.localStorage.removeItem(CHANNEL_KEY);
     else saveUpdateChannel(earlier.channel);
     reloadPreferences();
-    await rollbackSwitchUndone();
+    earlierChoiceStillNoted = true;
+    await forgetEarlierChoice();
   } catch (error) {
     console.error("Failed to put the update settings back after going back a version failed", error);
   }
+}
+
+async function forgetEarlierChoice() {
+  if (!earlierChoiceStillNoted) return;
+  await rollbackSwitchUndone();
+  earlierChoiceStillNoted = false;
+}
+
+function keepWhatTheUserPicksNow() {
+  forgetEarlierChoice().catch((error: unknown) => console.error("Failed to forget the update settings from before going back a version", error));
 }
 
 async function tellBackgroundThePickedChannel(retry = true) {
@@ -180,6 +192,7 @@ export async function setUpdateChannel(channel: UpdateChannel) {
   if (await checkForUpdate(channel)) {
     saveUpdateChannel(channel);
     setState({ channel });
+    keepWhatTheUserPicksNow();
   }
 }
 
@@ -194,6 +207,7 @@ export function setReminderMode(reminderMode: UpdateReminderMode) {
 }
 export function skipVersion(version: string | null) {
   setState(saveUpdatePreferences({ skippedVersion: version }));
+  keepWhatTheUserPicksNow();
 }
 export function setAutoUpdate(autoUpdate: AutoUpdateMode) {
   setState(saveUpdatePreferences({ autoUpdate }));
