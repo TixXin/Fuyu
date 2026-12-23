@@ -20,6 +20,8 @@ export type IslandText = {
   resetPosition: string;
   resetPositionLabel: string;
   arrangeItems: string;
+  changeTheme: string;
+  openSettings: string;
   resize: {
     menu: string;
     reset: string;
@@ -174,6 +176,8 @@ export const zhCN: IslandText = {
   resetPosition: "复位",
   resetPositionLabel: "回到主屏顶部居中",
   arrangeItems: "排列…",
+  changeTheme: "换主题…",
+  openSettings: "设置…",
   resize: {
     menu: "调整大小…",
     reset: "恢复默认尺寸",
@@ -342,6 +346,8 @@ export const en: IslandText = {
   resetPosition: "Reset",
   resetPositionLabel: "Reset island to the top center of the primary screen",
   arrangeItems: "Arrange…",
+  changeTheme: "Change theme…",
+  openSettings: "Settings…",
   resize: {
     menu: "Resize…",
     reset: "Reset size",

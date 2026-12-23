@@ -376,7 +376,7 @@ export function listenTrayMenuOpenPage(handler: (page: string) => void) {
   return listenIslandEntry<string>(TRAY_MENU_OPEN_PAGE_EVENT, handler);
 }
 
-export type IslandMenuAction = { action: "toggle" | "arrange" | "resize" | "command"; id: string | null };
+export type IslandMenuAction = { action: "toggle" | "arrange" | "resize" | "theme" | "settings" | "command"; id: string | null };
 
 export function openIslandMenu(rows: { id: string; name: string; shown: boolean; command?: boolean }[], bounds: { left: number; top: number; width: number; height: number }) {
   return invoke("island_menu_open", { rows, bounds });

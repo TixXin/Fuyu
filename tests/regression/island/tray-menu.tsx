@@ -302,6 +302,10 @@ async function runChecks() {
     check(calls.slice(-1)[0] === 'island_menu_action:{"action":"command","id":"@ann/weather\\nrefresh"}', "点插件命令发 island_menu_action command，带插件和命令");
     await act(async () => $$<HTMLButtonElement>(".tray-card__menu-row", islandCard()!)[2].click());
     check(calls.slice(-1)[0] === 'island_menu_action:{"action":"resize","id":null}', "调整大小走 island_menu_action");
+    for (const [index, action] of [[3, "theme"], [4, "settings"]] as const) {
+      await act(async () => $$<HTMLButtonElement>(".tray-card__menu-row", islandCard()!)[index].click());
+      check(calls.slice(-1)[0] === `island_menu_action:{"action":"${action}","id":null}`, `右键菜单里的 ${action} 走 island_menu_action`);
+    }
     if (savedSettingsBeforeIslandMenu === null) localStorage.removeItem(STORAGE_KEY);
     else localStorage.setItem(STORAGE_KEY, savedSettingsBeforeIslandMenu);
     window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEY }));

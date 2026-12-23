@@ -2999,19 +2999,6 @@
       "page": "agentNoticeLook",
       "zh-CN": {
         "group": "停留多久",
-        "title": "没处理时再提醒",
-        "description": "等你确认或回答的会话过了这么久还在等，再弹一次并再响一次；每次等待只补一次"
-      },
-      "en": {
-        "group": "How long notices stay",
-        "title": "Remind again",
-        "description": "If a session is still waiting for your approval or answer this long, pop up and sound once more; once per wait"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "停留多久",
         "title": "等你回复的通知",
         "description": "看过 = 悬停过它，或切到了那个窗口"
       },
@@ -3041,6 +3028,19 @@
       "en": {
         "group": "How long notices stay",
         "title": "Failure notices"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "停留多久",
+        "title": "没处理时再提醒",
+        "description": "等你确认或回答的会话过了这么久还在等，再弹一次并再响一次；每次等待只补一次"
+      },
+      "en": {
+        "group": "How long notices stay",
+        "title": "Remind again",
+        "description": "If a session is still waiting for your approval or answer this long, pop up and sound once more; once per wait"
       }
     },
     {
@@ -3249,19 +3249,6 @@
       "page": "agentNoticeLook",
       "zh-CN": {
         "group": "通知的行为",
-        "title": "鼠标停着时最多留多久",
-        "description": "鼠标停着不动时，到这个时间也会收起；滚动或选字会重新计时"
-      },
-      "en": {
-        "group": "Notice behavior",
-        "title": "Max idle hover hold",
-        "description": "Safety cap when idle; scrolling or selecting text refreshes the hold automatically"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的行为",
         "title": "点通知",
         "description": "另一个去处放在右上角的小按钮",
         "options": [
@@ -3290,6 +3277,19 @@
         "group": "Notice behavior",
         "title": "Several sessions at once",
         "description": "Stacked shows the edges of the ones behind; hovering always expands them into a list"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "鼠标停着时最多留多久",
+        "description": "鼠标停着不动时，到这个时间也会收起；滚动或选字会重新计时"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Max idle hover hold",
+        "description": "Safety cap when idle; scrolling or selecting text refreshes the hold automatically"
       }
     },
     {

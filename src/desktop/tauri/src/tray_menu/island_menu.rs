@@ -83,6 +83,8 @@ fn parse_action(action: &str) -> Result<&'static str, String> {
         "toggle" => Ok("toggle"),
         "arrange" => Ok("arrange"),
         "resize" => Ok("resize"),
+        "theme" => Ok("theme"),
+        "settings" => Ok("settings"),
         "command" => Ok("command"),
         other => Err(format!("Unknown island menu action: {other}")),
     }
@@ -162,6 +164,8 @@ mod tests {
         assert_eq!(parse_action("toggle"), Ok("toggle"));
         assert_eq!(parse_action("arrange"), Ok("arrange"));
         assert_eq!(parse_action("resize"), Ok("resize"));
+        assert_eq!(parse_action("theme"), Ok("theme"));
+        assert_eq!(parse_action("settings"), Ok("settings"));
         assert_eq!(parse_action("command"), Ok("command"));
         assert!(parse_action("quit").is_err());
     }

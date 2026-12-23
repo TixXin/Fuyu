@@ -17,6 +17,8 @@ import { spotTarget } from "../../../src/desktop/ui/windows/settings/islandSpots
 import { saveSettingsLayout } from "../../../src/desktop/ui/windows/settings/island-first/storage";
 import { SettingsWindow } from "../../../src/desktop/ui/windows/settings/SettingsWindow";
 import { until } from "../shared/pollUntil";
+import { SETTINGS_FOCUS_STORAGE_KEY, requestSettingsFocus } from "../../../src/desktop/ui/windows/settings/storage";
+import { BUILTIN_THEME_IDS, builtinThemeInUse } from "../../../src/desktop/ui/lib/theme/builtinThemes";
 import "../shared/settingsMocks";
 import { openSettingsPageId, settingsPageSteps } from "./settingsPageSteps";
 import { unfoldSettingsSidebar } from "./unfoldSidebar";
@@ -108,7 +110,7 @@ async function checkHomeSearch() {
 }
 
 async function checkHome() {
-  check(all(".settings-overview__tile").length === 8, "Eight everyday settings sit on the home page");
+  check(all(".settings-overview__tile").length === 10, "Ten everyday settings sit on the home page");
   check(lineTitles().join() === zhCN.layout.autoTuck && localStorage.getItem(RECENT_SETTINGS_STORAGE_KEY) === '["autoTuck"]', "The setting just changed is listed as recent");
   const dnd = all(".settings-overview__tile").find((tile) => text(tile).includes(zhCN.gameMode.doNotDisturb))!.querySelector<HTMLInputElement>("input")!;
   await click(dnd);
@@ -120,6 +122,44 @@ async function checkHome() {
   check(getComputedStyle(one(".settings-sidebar__search")).visibility === "visible", "Other pages keep the sidebar search");
   await press(window, "k", PRIMARY);
   check(document.activeElement?.closest(".settings-sidebar__search"), "…and Ctrl+K reaches it");
+}
+
+async function checkLookTiles() {
+  await openPage("overview");
+  const swatches = () => all<HTMLButtonElement>(".home-look__swatch");
+  await click(swatches()[2]);
+  check(builtinThemeInUse(stored()) === BUILTIN_THEME_IDS[2] && swatches()[2].getAttribute("aria-pressed") === "true", "A swatch on the home page puts that theme on the island");
+  await click(swatches()[0]);
+  const size = () => all(".settings-overview__tile").find((tile) => text(tile).includes(zhCN.overview.size))!;
+  const choose = async (label: string) => {
+    await click(size().querySelector<HTMLElement>("button")!);
+    await until(() => all("[role='option']").some((option) => text(option) === label));
+    await click(all("[role='option']").find((option) => text(option) === label)!);
+  };
+  await choose(zhCN.overview.sizes.large);
+  check(stored().collapsedScale > 1 && stored().expandedScale > 1, "Large makes the collapsed and the open island bigger");
+  await choose(zhCN.overview.sizes.standard);
+  check(stored().collapsedScale === DEFAULT_SETTINGS.collapsedScale && stored().expandedScale === DEFAULT_SETTINGS.expandedScale, "Standard puts both back");
+  await click(one(".home-look__themes .settings-link-button"));
+  await until(() => openSettingsPageId() === "theme");
+  check(openSettingsPageId() === "theme", "More opens the theme page");
+  await openPage("overview");
+  await act(async () => {
+    requestSettingsFocus("theme");
+    window.dispatchEvent(new StorageEvent("storage", { key: SETTINGS_FOCUS_STORAGE_KEY, newValue: localStorage.getItem(SETTINGS_FOCUS_STORAGE_KEY) }));
+  });
+  await until(() => openSettingsPageId() === "theme");
+  check(openSettingsPageId() === "theme", "Change theme in the island's menu lands on the theme page");
+}
+
+async function checkFoldedRow() {
+  await openPage("overview");
+  await type(zhCN.agentNotice.afterHover);
+  await until(() => document.querySelector(".setting-line[data-field='agentNoticeAfterHoverSeconds'] .setting-line__locate"));
+  await click(line("agentNoticeAfterHoverSeconds").querySelector<HTMLButtonElement>(".setting-line__locate")!);
+  await until(() => document.querySelector(".settings-row--found"));
+  const found = one(".settings-row--found");
+  check(text(found.querySelector(".settings-row__title")) === zhCN.agentNotice.afterHover && found.closest("details")?.open, "Going to a setting under Advanced from the search opens the fold");
 }
 
 async function checkIslandTile() {
@@ -235,11 +275,13 @@ if (show === null) {
     check(count() === 0, "A fresh install has nothing changed");
     await checkHomeSearch();
     await checkHome();
-    await checkIslandTile();
     await checkChangedPage();
     await checkIslandSpots();
     await checkRowsMatchFields();
     await checkNoticePause();
+    await checkIslandTile();
+    await checkLookTiles();
+    await checkFoldedRow();
     await remount({});
     await act(async () => { root.unmount(); });
     document.documentElement.dataset.testResult = "passed";

@@ -194,24 +194,23 @@ export function NoticeLookGroups({
       </SettingsGroup>
       <SettingsGroup title={text.behaviorTitle}>
         <SettingsToggleRow title={text.hoverHold} hint={text.hoverHoldHint} checked={settings.agentNoticeHoverHold} onChange={(agentNoticeHoverHold) => onUpdate({ agentNoticeHoverHold })} />
-        {settings.agentNoticeHoverHold && (
-          <SettingsRow
-            indent
-            title={text.hoverMax}
-            hint={text.hoverMaxHint}
-            control={
-              <SettingsSelect
-                value={String(settings.agentNoticeHoverMaxSeconds)}
-                options={AGENT_NOTICE_HOVER_MAX_SECONDS.map((value) => ({ value: String(value), label: hoverMaxLabel(value) }))}
-                ariaLabel={text.hoverMax}
-                onChange={(value) => onUpdate({ agentNoticeHoverMaxSeconds: Number(value) })}
-              />
-            }
-          />
-        )}
         {segments("agentNoticeClick", text.click, AGENT_NOTICE_CLICKS, text.clickOptions, text.clickHint)}
         {cards("agentNoticeStack", text.stack, AGENT_NOTICE_STACKS, text.stackOptions, "stack", notch, text.stackHint)}
         <SettingsAdvanced>
+          {settings.agentNoticeHoverHold && (
+            <SettingsRow
+              title={text.hoverMax}
+              hint={text.hoverMaxHint}
+              control={
+                <SettingsSelect
+                  value={String(settings.agentNoticeHoverMaxSeconds)}
+                  options={AGENT_NOTICE_HOVER_MAX_SECONDS.map((value) => ({ value: String(value), label: hoverMaxLabel(value) }))}
+                  ariaLabel={text.hoverMax}
+                  onChange={(value) => onUpdate({ agentNoticeHoverMaxSeconds: Number(value) })}
+                />
+              }
+            />
+          )}
           <SettingsToggleRow title={text.resizable} hint={text.resizableHint} checked={settings.agentNoticeResizable} onChange={(agentNoticeResizable) => onUpdate({ agentNoticeResizable })} />
           {settings.agentNoticeResizable && (
             <SettingsToggleRow indent title={text.rememberSize} hint={text.rememberSizeHint} checked={settings.agentNoticeRememberSize} onChange={(agentNoticeRememberSize) => onUpdate({ agentNoticeRememberSize })} />

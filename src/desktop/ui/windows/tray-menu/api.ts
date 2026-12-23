@@ -65,7 +65,7 @@ export function hasIslandNotch() {
   return invoke<unknown>("get_island_notch").then((notch) => notch !== null, () => false);
 }
 
-export function islandMenuAction(action: "toggle" | "arrange" | "resize" | "command", id?: string) {
+export function islandMenuAction(action: "toggle" | "arrange" | "resize" | "theme" | "settings" | "command", id?: string) {
   return invoke("island_menu_action", { action, id: id ?? null });
 }
 
