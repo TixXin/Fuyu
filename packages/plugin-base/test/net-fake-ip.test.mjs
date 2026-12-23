@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { ControlledNetGateway } from "../src/host/net-gateway.mjs";
 import { sendDirectHop } from "../src/host/net-hop.mjs";
 import { isPublicUnicastIp, resolveVerifiedAddresses } from "../src/host/net-policy.mjs";
+import { createTrustedRoots } from "../src/host/trusted-roots.mjs";
 import { selfSigned } from "./self-signed.mjs";
 
 const v4 = (address) => ({ address, family: 4 });
@@ -128,7 +129,7 @@ test("an untrusted certificate is refused even when the environment turns certif
   });
   const { port } = server.address();
   const target = { url: new URL(`https://api.example.com:${port}/`), hostname: "api.example.com", port, isLocal: false };
-  await assert.rejects(sendDirectHop(target, { method: "GET", headers: {}, verifiedAddresses: [v4("127.0.0.1")] }), { code: "DEPTH_ZERO_SELF_SIGNED_CERT" });
+  await assert.rejects(sendDirectHop(target, { method: "GET", headers: {}, verifiedAddresses: [v4("127.0.0.1")], roots: createTrustedRoots({ read: async () => [] }) }), { code: "DEPTH_ZERO_SELF_SIGNED_CERT" });
   assert.equal(served, 0);
 });
 

@@ -10,6 +10,8 @@ import {
   resolveVerifiedAddresses,
   undeclaredNetworkError,
 } from "./net-policy.mjs";
+import { TRUSTED_ROOTS, shouldBypassProxy } from "./proxy.mjs";
+import { trustedRoots } from "./trusted-roots.mjs";
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const MAX_PROXY_BODY_BYTES = 32 * 1024 * 1024;
@@ -48,6 +50,7 @@ export class ControlledNetGateway {
     upstreamProxy = null,
     lookupImpl = undefined,
     resolveExternalToken = null,
+    roots = trustedRoots,
   } = {}) {
     this.rulesOf = rulesOf;
     this.blockedPorts = blockedPorts;
@@ -58,6 +61,7 @@ export class ControlledNetGateway {
     this.upstreamProxy = upstreamProxy;
     this.lookupImpl = lookupImpl;
     this.resolveExternalToken = resolveExternalToken;
+    this.roots = roots;
     this.tokens = new Map();
     this.tokensByPlugin = new Map();
     this.server = null;
@@ -97,6 +101,11 @@ export class ControlledNetGateway {
   allBlockedPorts() {
     const base = typeof this.blockedPorts === "function" ? this.blockedPorts() : this.blockedPorts;
     return this.port > 0 ? [...base, this.port] : [...base];
+  }
+
+  throughUpstreamProxy(hostname) {
+    const proxy = this.upstreamProxy?.getConfig?.();
+    return Boolean(proxy) && !shouldBypassProxy(hostname, proxy.bypass);
   }
 
   async execute({ plugin, input, init, url, method: explicitMethod, headers: explicitHeaders, body: explicitBody, redirect: explicitRedirect, signal: explicitSignal }) {
@@ -156,10 +165,10 @@ export class ControlledNetGateway {
         } else {
           response = await this.fetchImpl(verdict.url.toString(), { method, headers, body: bodyBuf ?? undefined, signal, redirect: "manual" });
         }
-      } else if (this.upstreamProxy?.getConfig?.() && this.fetchImpl) {
-        response = await this.fetchImpl(verdict.url.toString(), { method, headers, body: bodyBuf ?? undefined, signal, redirect: "manual" });
+      } else if (this.fetchImpl && this.throughUpstreamProxy(verdict.hostname)) {
+        response = await this.fetchImpl(verdict.url.toString(), { method, headers, body: bodyBuf ?? undefined, signal, redirect: "manual", [TRUSTED_ROOTS]: this.roots });
       } else {
-        response = await sendDirectHop(verdict, { method, headers, bodyBuf, signal, verifiedAddresses });
+        response = await sendDirectHop(verdict, { method, headers, bodyBuf, signal, verifiedAddresses, roots: this.roots });
       }
 
       const status = Number(response?.status ?? 200);

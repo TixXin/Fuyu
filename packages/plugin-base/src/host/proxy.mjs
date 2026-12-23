@@ -107,7 +107,9 @@ function collectHeaders(initHeaders, requestHeaders) {
   return out;
 }
 
-async function sendOnce(proxy, url, method, headers, bodyBuf, signal) {
+export const TRUSTED_ROOTS = Symbol("fuyu.trusted-roots");
+
+async function sendOnce(proxy, url, method, headers, bodyBuf, signal, checked = null) {
   if (signal?.aborted) throw abortError(signal);
   const isHttps = url.protocol === "https:";
   const targetPort = url.port ? Number(url.port) : isHttps ? 443 : 80;
@@ -137,7 +139,7 @@ async function sendOnce(proxy, url, method, headers, bodyBuf, signal) {
       : await openHttpConnectTunnel(proxy, targetHost, targetPort, signal);
     socket = isHttps
       ? await new Promise((resolve, reject) => {
-          const tlsSocket = tls.connect({ socket: rawSocket, servername: net.isIP(targetHost) ? undefined : targetHost });
+          const tlsSocket = tls.connect({ socket: rawSocket, servername: net.isIP(targetHost) ? undefined : targetHost, ...checked });
           const onAbort = () => {
             tlsSocket.destroy();
             reject(abortError(signal));
@@ -234,10 +236,16 @@ export function createProxyFetch(baseFetch = globalThis.fetch) {
       headers["content-length"] = String(bodyBuf.length);
     }
 
+    const roots = init?.[TRUSTED_ROOTS];
+    const send = (target) => {
+      const attempt = (checked) => sendOnce(proxy, target, method, headers, bodyBuf, signal, checked);
+      return roots && target.protocol === "https:" ? roots.connect(target.hostname, signal, attempt) : attempt();
+    };
+
     let currentUrl = url;
     for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
       noteHost(currentUrl.hostname);
-      const response = await outsidePlugins(() => sendOnce(proxy, currentUrl, method, headers, bodyBuf, signal));
+      const response = await outsidePlugins(() => send(currentUrl));
       const location = response.headers.get("location");
       const isRedirect = [301, 302, 303, 307, 308].includes(response.status) && Boolean(location);
       if (!isRedirect || redirectMode === "manual") {
