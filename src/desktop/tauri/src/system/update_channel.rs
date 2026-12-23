@@ -13,7 +13,7 @@ use fuyu_kernel::system::{
         channel::{channel_endpoints, newest_answer, source_groups, Answer},
         policy::{is_newer, manifest_endpoints, offered_on_channel},
         prefs::{normalize_update_channel, UPDATE_CHANNEL_KEY},
-        staged::{download_to_disk, DownloadRequest, StagedPackage, MAX_PACKAGE_BYTES},
+        staged::{download_to_disk, DownloadRequest, KeptPart, StageError, StagedPackage, MAX_PACKAGE_BYTES},
     },
 };
 
@@ -238,36 +238,40 @@ async fn download_from_sources(
     }
     let report = Mutex::new((on_source, on_chunk, on_finish));
     let lock = || report.lock().unwrap_or_else(PoisonError::into_inner);
+    let kept = KeptPart::default();
+    let kept = &kept;
     let disk_failed = |failure: &Failure| failure.kind == FailureKind::Storage;
     race(sources, hedge, disk_failed, |source, lane| async move {
-        let request = DownloadRequest {
-            url: &source.url,
-            signature: package.signature,
-            pubkey: package.pubkey,
-            announced_version: package.version,
-            require_signed_version: package.require_signed_version,
-            max_bytes: MAX_PACKAGE_BYTES,
-            headers: package.headers,
-            timeout: package.timeout,
-            proxy: package.proxy,
-            no_proxy: package.no_proxy,
-            dangerous_accept_invalid_certs: package.dangerous_accept_invalid_certs,
-            dangerous_accept_invalid_hostnames: package.dangerous_accept_invalid_hostnames,
-            staged_dir: package.staged_dir,
-        };
-        let mut first_chunk = true;
-        let on_chunk = |chunk_length, content_length| {
-            let mut report = lock();
-            let is_first = std::mem::replace(&mut first_chunk, false);
-            if is_first {
-                (report.0)(source.name);
+        loop {
+            let request = DownloadRequest {
+                url: &source.url,
+                signature: package.signature,
+                pubkey: package.pubkey,
+                announced_version: package.version,
+                require_signed_version: package.require_signed_version,
+                max_bytes: MAX_PACKAGE_BYTES,
+                headers: package.headers,
+                timeout: package.timeout,
+                proxy: package.proxy,
+                no_proxy: package.no_proxy,
+                dangerous_accept_invalid_certs: package.dangerous_accept_invalid_certs,
+                dangerous_accept_invalid_hostnames: package.dangerous_accept_invalid_hostnames,
+                staged_dir: package.staged_dir,
+            };
+            let mut first_chunk = true;
+            let on_chunk = |chunk_length, content_length| {
+                let mut report = lock();
+                let is_first = std::mem::replace(&mut first_chunk, false);
+                if is_first {
+                    (report.0)(source.name);
+                }
+                (report.1)(is_first, chunk_length, content_length);
+            };
+            match download_to_disk(request, &lane, kept, on_chunk, || (lock().2)()).await {
+                Err(StageError::Stale) => {}
+                done => return done.map(|staged| staged.package).map_err(|error| error.to_failure()),
             }
-            (report.1)(is_first, chunk_length, content_length);
-        };
-        download_to_disk(request, &lane, on_chunk, || (lock().2)())
-            .await
-            .map(|staged| staged.package)
-            .map_err(|error| error.to_failure())
+        }
     })
     .await
     .map(|(package, _)| package)

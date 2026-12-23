@@ -531,6 +531,49 @@ fn a_small_error_page_is_turned_away_before_it_reaches_the_file() {
 }
 
 #[test]
+fn the_model_download_carries_on_from_the_part_another_source_left() {
+    use super::download::{fetch, Progress};
+    use crate::system::download_mirrors::{Lane, Source};
+    let payload: Vec<u8> = (0..400_000u32).map(|at| (at * 7 % 251) as u8).collect();
+    let sha256: &'static str = Box::leak(super::model::sha256_hex(&sha2::Sha256::digest(&payload)).into_boxed_str());
+    let pack = super::packs::Pack { sha256, bytes: payload.len() as u64, ..NESTED };
+    let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(5)).build().unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    for (ranges, spoiled) in [(true, false), (false, false), (true, true), (false, true)] {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/pack", server.server_addr());
+        let body = payload.clone();
+        let serving = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            while let Ok(Some(request)) = server.recv_timeout(Duration::from_millis(1500)) {
+                let from = request.headers().iter().find(|header| header.field.equiv("Range")).map(|header| header.value.as_str()["bytes=".len()..].trim_end_matches('-').parse::<usize>().unwrap());
+                asked.push(from);
+                let _ = match from.filter(|_| ranges) {
+                    Some(from) => {
+                        let header = tiny_http::Header::from_bytes("Content-Range", format!("bytes {from}-{}/{}", body.len() - 1, body.len())).unwrap();
+                        request.respond(tiny_http::Response::from_data(&body[from..]).with_status_code(206).with_header(header))
+                    }
+                    None => request.respond(tiny_http::Response::from_data(body.clone())),
+                };
+            }
+            asked
+        });
+        let dir = scratch("carried-on");
+        let part = dir.join("part");
+        let mut start = payload[..250_000].to_vec();
+        if spoiled {
+            start[10] ^= 0xff;
+        }
+        fs::write(&part, start).unwrap();
+        let result = runtime.block_on(fetch(&Phases::default(), &client, &Source { name: "test", url }, &Lane::solo(), &part, &pack, &Progress { done: 0, total: 1 }));
+        assert!(result.is_ok(), "ranges={ranges} spoiled={spoiled}: {result:?}");
+        assert_eq!(fs::read(&part).unwrap(), payload, "ranges={ranges} spoiled={spoiled}");
+        assert_eq!(serving.join().unwrap(), if spoiled { vec![Some(250_000), None] } else { vec![Some(250_000)] });
+        let _ = fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
 fn shortcuts_is_the_background_listed_for_voice_input() {
     let catalog = crate::builtins::catalog();
     let voice = catalog.iter().find(|plugin| plugin.id == super::PLUGIN_ID).expect("voice-input is a built-in plugin");

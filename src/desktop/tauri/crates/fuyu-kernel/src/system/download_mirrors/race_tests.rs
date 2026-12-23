@@ -12,6 +12,9 @@ struct Shared {
     direct: String,
     silent_ms: u64,
     max_racing: usize,
+    watch_ms: u64,
+    slow_kb_per_second: u64,
+    patient_ms: u64,
     cases: Vec<Case>,
 }
 
@@ -58,6 +61,7 @@ async fn play(steps: Vec<(u64, String)>, name: &'static str, lane: Lane, cancell
         match what.as_str() {
             "moved" => lane.moved(),
             "claim" => lane.claim().await,
+            size if size.ends_with(" KB") => lane.received(size[..size.len() - 3].parse::<usize>().unwrap() * 1024),
             "fail" => {
                 note.ended = true;
                 return Err("failed".to_owned());
@@ -83,6 +87,9 @@ fn the_race_follows_the_cases_shared_with_the_plugin_market() {
     let shared = shared();
     assert_eq!(SILENT, Duration::from_millis(shared.silent_ms));
     assert_eq!(MAX_RACING, shared.max_racing);
+    assert_eq!(WATCH, Duration::from_millis(shared.watch_ms));
+    assert_eq!(SLOW_BYTES, shared.slow_kb_per_second * 1024);
+    assert_eq!(PATIENT, Duration::from_millis(shared.patient_ms));
     assert_eq!(shared.direct, DIRECT);
     assert!(!shared.cases.is_empty());
     for case in shared.cases {

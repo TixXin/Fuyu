@@ -1,7 +1,7 @@
 use std::{
     fs::{self, File},
     future::Future,
-    io::{BufReader, Write},
+    io::{self, BufReader, Write},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     events::{EventSink, Target},
-    system::download_mirrors::{self, claim_body, Lane, Source},
+    system::download_mirrors::{self, after_skipping, claim_body, send_from, Lane, Source},
 };
 
 use super::model;
@@ -42,6 +42,7 @@ pub struct VoiceModelProgress {
 #[derive(Debug)]
 pub(super) enum Failure {
     Cancelled,
+    Stale,
     Other(String),
 }
 
@@ -102,6 +103,7 @@ async fn run(root: &Path, user_agent: &str, events: &dyn EventSink) -> Result<()
 
 async fn get(events: &dyn EventSink, client: &reqwest::Client, root: &Path, pack: &'static Pack, progress: &Progress) -> Result<&'static str, UserError> {
     let part = model::archive_path(root, pack);
+    let _ = fs::remove_file(&part);
     let sources = download_mirrors::sources(pack.url);
     let cancelled = |failure: &Failure| matches!(failure, Failure::Cancelled);
     let attempts = download_mirrors::race(sources, download_mirrors::hedging(), cancelled, |source, lane| {
@@ -118,6 +120,7 @@ async fn get(events: &dyn EventSink, client: &reqwest::Client, root: &Path, pack
     for (source, failure) in failures {
         match failure {
             Failure::Cancelled => return Err(UserError::new("voiceInput.downloadCancelled", "The download was cancelled.")),
+            Failure::Stale => {}
             Failure::Other(message) => messages.push(format!("{source}: {message}")),
         }
     }
@@ -166,21 +169,43 @@ fn matches_pack(digest: &[u8], pack: &Pack) -> Result<(), Failure> {
 }
 
 pub(super) async fn fetch(events: &dyn EventSink, client: &reqwest::Client, source: &Source, lane: &Lane, part: &Path, pack: &Pack, progress: &Progress) -> Result<(), Failure> {
-    let mut response = unless_cancelled(client.get(&source.url).send()).await?.map_err(other)?.error_for_status().map_err(other)?;
+    loop {
+        match fetch_once(events, client, source, lane, part, pack, progress).await {
+            Err(Failure::Stale) => {}
+            done => return done,
+        }
+    }
+}
+
+async fn fetch_once(events: &dyn EventSink, client: &reqwest::Client, source: &Source, lane: &Lane, part: &Path, pack: &Pack, progress: &Progress) -> Result<(), Failure> {
+    let mut have = fs::metadata(part).map_or(0, |found| found.len());
+    let (response, start) = unless_cancelled(send_from(client.get(&source.url), have)).await?.map_err(other)?;
+    let mut response = response.error_for_status().map_err(other)?;
     lane.moved();
     let head = unless_cancelled(claim_body(&mut response, lane)).await?.map_err(other)?;
-    if head.whole {
+    if head.whole && start == 0 {
         matches_pack(&Sha256::digest(head.chunks.concat()), pack)?;
+    }
+    if head.whole {
         unless_cancelled(lane.claim()).await?;
+        have = start;
     }
     let limit = pack.bytes.saturating_mul(2);
-    let mut file = File::create(part).map_err(other)?;
     let mut hasher = Sha256::new();
-    let mut downloaded: u64 = 0;
+    let mut file = if have > 0 {
+        io::copy(&mut File::open(part).map_err(other)?, &mut hasher).map_err(other)?;
+        fs::OpenOptions::new().append(true).open(part).map_err(other)?
+    } else {
+        File::create(part).map_err(other)?
+    };
+    let mut downloaded: u64 = have;
+    let mut skip = have - start;
     let mut reported = Instant::now();
     let mut keep = |chunk: &[u8]| -> Result<(), Failure> {
+        let chunk = after_skipping(&mut skip, chunk);
         downloaded = downloaded.saturating_add(chunk.len() as u64);
         if downloaded > limit {
+            let _ = fs::remove_file(part);
             return Err(Failure::Other("The file is larger than expected.".to_string()));
         }
         hasher.update(chunk);
@@ -196,8 +221,17 @@ pub(super) async fn fetch(events: &dyn EventSink, client: &reqwest::Client, sour
         keep(chunk)?;
     }
     while let Some(chunk) = unless_cancelled(response.chunk()).await?.map_err(other)? {
+        lane.received(chunk.len());
         keep(&chunk)?;
     }
     file.flush().map_err(other)?;
-    matches_pack(&hasher.finalize(), pack)
+    drop(file);
+    matches_pack(&hasher.finalize(), pack).map_err(|failure| {
+        let _ = fs::remove_file(part);
+        if have > 0 {
+            Failure::Stale
+        } else {
+            failure
+        }
+    })
 }

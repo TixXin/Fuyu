@@ -55,7 +55,7 @@ export const zhCN: SettingsGithubMirrorsText = {
   timeout: "超时",
   httpError: (status) => `HTTP ${status}`,
   unreachable: "不可用",
-  footnote: "统一应用于应用更新、插件市场和语音/OCR 模型。下载全程保留签名与 SHA-256 校验。自动择优时，一个源 2 秒没动静就同时再问下一个，最多 3 个，大文件选定一个源后只从它下载；固定站点时一次只问一个。",
+  footnote: "统一应用于应用更新、插件市场和语音/OCR 模型。下载全程保留签名与 SHA-256 校验。自动择优时，一个源 2 秒没动静就同时再问下一个，最多 3 个，大文件一次只从一个源下载，太慢会换一个接着下；固定站点时一次只问一个。",
 };
 
 export const en: SettingsGithubMirrorsText = {
@@ -85,5 +85,5 @@ export const en: SettingsGithubMirrorsText = {
   timeout: "Timed out",
   httpError: (status) => `HTTP ${status}`,
   unreachable: "Unreachable",
-  footnote: "Shared by app updates, the plugin market and voice/OCR models. Signature and SHA-256 checks always apply. With Auto fastest, when a source stays silent for 2 seconds the next one is asked too, up to 3 at once, and a large file then comes from a single source. With a fixed mirror, sources are asked one at a time.",
+  footnote: "Shared by app updates, the plugin market and voice/OCR models. Signature and SHA-256 checks always apply. With Auto fastest, when a source stays silent for 2 seconds the next one is asked too, up to 3 at once, and a large file comes from one source at a time, moving on if it turns slow. With a fixed mirror, sources are asked one at a time.",
 };

@@ -188,3 +188,61 @@ test("when the signature fails, the same source's request for the file stops too
   });
   assert.deepEqual(stopped, [URL_A]);
 });
+
+test("a slow mirror gives way and the direct source carries on from what is already here", async () => {
+  const whole = Buffer.from(Uint8Array.from({ length: CLAIM_BYTES * 4 }, (_, at) => (at * 7) % 251));
+  for (const { ranges, spoiled } of [{ ranges: true, spoiled: false }, { ranges: false, spoiled: false }, { ranges: true, spoiled: true }, { ranges: false, spoiled: true }]) {
+    const asked = [];
+    const progress = [];
+    let stopped = false;
+    const had = whole.subarray(0, CLAIM_BYTES * 2);
+    const downloader = createMarketDownloader({
+      silentMs: SILENT,
+      pace: { watchMs: 100, patientMs: 400 },
+      fetchImpl: async (target, { signal, headers }) => {
+        asked.push([isMirror(target) ? "mirror" : "direct", headers?.Range ?? null]);
+        if (isMirror(target)) {
+          signal.addEventListener("abort", () => { stopped = true; });
+          const start = Buffer.from(had);
+          if (spoiled) start[10] ^= 0xff;
+          return streamed([start], signal, true);
+        }
+        if (asked.length === 1) return never(signal);
+        if (!headers?.Range || !ranges) return new Response(whole);
+        const from = Number.parseInt(headers.Range.slice("bytes=".length), 10);
+        return new Response(whole.subarray(from), { status: 206, headers: { "Content-Range": `bytes ${from}-${whole.length - 1}/${whole.length}` } });
+      },
+    });
+    const bytes = await downloader.run(URL_A, async (source) => {
+      const res = await source.get(URL_A, { timeoutMs: 5000, as: "bytes", onProgress: (received) => progress.push(received) });
+      if (!res.bytes.equals(whole)) throw Object.assign(new Error("mismatch"), { code: "bad-sha256" });
+      return res.bytes;
+    }, "pkg", { exclusive: true });
+    const label = JSON.stringify({ ranges, spoiled });
+    assert.ok(bytes.equals(whole), label);
+    assert.equal(stopped, true, label);
+    assert.deepEqual(asked, [["direct", null], ["mirror", null], ["direct", `bytes=${had.length}-`], ...(spoiled ? [["direct", null]] : [])], label);
+    assert.equal(downloader.last().name, DIRECT, label);
+    if (!spoiled) assert.deepEqual(progress, [...progress].sort((a, b) => a - b), label);
+  }
+});
+
+test("a server that cannot carry on is asked for the whole file", async () => {
+  const whole = Buffer.alloc(CLAIM_BYTES * 2, 5);
+  for (const status of [206, 416]) {
+    const asked = [];
+    const downloader = createMarketDownloader({
+      silentMs: SILENT,
+      pace: { watchMs: 100, patientMs: 400 },
+      fetchImpl: async (target, { signal, headers }) => {
+        asked.push(headers?.Range ?? null);
+        if (asked.length === 1) return streamed([whole.subarray(0, CLAIM_BYTES + 1)], signal, true);
+        if (headers?.Range) return new Response(status === 206 ? "elsewhere" : "", { status, headers: { "Content-Range": "bytes 0-8/9" } });
+        return new Response(whole);
+      },
+    });
+    const res = await downloader.run(URL_A, (source) => source.get(URL_A, { timeoutMs: 5000, as: "bytes" }), "pkg", { exclusive: true });
+    assert.ok(res.bytes.equals(whole));
+    assert.deepEqual(asked, [null, `bytes=${CLAIM_BYTES + 1}-`, null]);
+  }
+});

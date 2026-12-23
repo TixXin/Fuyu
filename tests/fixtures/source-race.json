@@ -3,6 +3,9 @@
   "direct": "GitHub",
   "silentMs": 2000,
   "maxRacing": 3,
+  "watchMs": 15000,
+  "slowKbPerSecond": 100,
+  "patientMs": 6000,
   "cases": [
     {"name": "a direct answer in time asks nobody else", "sources": {"GitHub": [[[300, "moved"], [900, "done"]]]}, "expect": {"winner": "GitHub", "at": 900, "launches": [["GitHub", 0]], "cancelled": []}},
     {"name": "a silent direct brings in the first mirror after two seconds", "sources": {"GitHub": [[]], "A": [[[300, "done"]]]}, "expect": {"winner": "A", "at": 2300, "launches": [["GitHub", 0], ["A", 2000]], "cancelled": ["GitHub"]}},
@@ -20,6 +23,17 @@
     {"name": "a mirror's missing counts once the direct source has failed", "sources": {"GitHub": [[[3000, "fail"]]], "A": [[[100, "missing"]]], "B": [[]]}, "expect": {"winner": "A", "at": 3000, "launches": [["GitHub", 0], ["A", 2000], ["B", 2100]], "cancelled": ["B"]}},
     {"name": "the direct source's missing is final", "sources": {"GitHub": [[[2500, "missing"]]], "A": [[]]}, "expect": {"winner": "GitHub", "at": 2500, "launches": [["GitHub", 0], ["A", 2000]], "cancelled": ["A"]}},
     {"name": "without racing the next source waits for a failure", "hedge": false, "sources": {"GitHub": [[[15000, "fail"]]], "A": [[[300, "done"]]]}, "expect": {"winner": "A", "at": 15300, "launches": [["GitHub", 0], ["A", 15000]], "cancelled": []}},
+    {"name": "a claimed mirror that turns slow gives way, and the direct source gets a longer second chance", "sources": {"GitHub": [[], [[3000, "claim"], [9000, "done"]]], "A": [[[200, "claim"], [10000, "900 KB"]]], "B": [[]]}, "expect": {"winner": "GitHub", "at": 26200, "launches": [["GitHub", 0], ["A", 2000], ["GitHub", 17200]], "cancelled": ["GitHub", "A"]}},
+    {"name": "a claimed download that is fast enough is left alone", "sources": {"GitHub": [[[400, "claim"], [10000, "1600 KB"], [25000, "1600 KB"], [40000, "done"]]], "A": [[]]}, "expect": {"winner": "GitHub", "at": 40000, "launches": [["GitHub", 0]], "cancelled": []}},
+    {"name": "a claimed download that slows down later gives way too", "sources": {"GitHub": [[[400, "claim"], [10000, "1600 KB"], [20000, "300 KB"]]], "A": [[[100, "claim"], [1000, "done"]]]}, "expect": {"winner": "A", "at": 31400, "launches": [["GitHub", 0], ["A", 30400]], "cancelled": ["GitHub"]}},
+    {"name": "when every source is slow each is tried once and the fastest finishes", "sources": {"GitHub": [[[500, "claim"], [5000, "300 KB"]]], "A": [[[500, "claim"], [5000, "900 KB"]], [[500, "claim"], [60000, "done"]]], "B": [[[500, "claim"], [5000, "600 KB"]]]}, "expect": {"winner": "A", "at": 106500, "launches": [["GitHub", 0], ["A", 15500], ["B", 31000], ["A", 46500]], "cancelled": ["GitHub", "A", "B"]}},
+    {"name": "the last source keeps going when it is the fastest of the slow ones", "sources": {"GitHub": [[[500, "claim"], [5000, "300 KB"]]], "A": [[[500, "claim"], [5000, "900 KB"], [60000, "done"]]]}, "expect": {"winner": "A", "at": 75500, "launches": [["GitHub", 0], ["A", 15500]], "cancelled": ["GitHub"]}},
+    {"name": "a slow source comes back when the others fail", "sources": {"GitHub": [[[500, "claim"], [5000, "300 KB"]], [[500, "claim"], [40000, "done"]]], "A": [[[200, "fail"]]]}, "expect": {"winner": "GitHub", "at": 55700, "launches": [["GitHub", 0], ["A", 15500], ["GitHub", 15700]], "cancelled": ["GitHub"]}},
+    {"name": "a slow source comes back when the others stay silent", "sources": {"GitHub": [[[500, "claim"], [5000, "300 KB"]], [[500, "claim"], [3000, "done"]]], "A": [[]]}, "expect": {"winner": "GitHub", "at": 24500, "launches": [["GitHub", 0], ["A", 15500], ["GitHub", 21500]], "cancelled": ["GitHub", "A"]}},
+    {"name": "a source that fails does not bring a slow one back while another is still answering", "sources": {"GitHub": [[], [[7000, "claim"], [8000, "done"]]], "A": [[[200, "claim"]]], "B": [[[100, "fail"]]]}, "expect": {"winner": "GitHub", "at": 25200, "launches": [["GitHub", 0], ["A", 2000], ["GitHub", 17200], ["B", 23200]], "cancelled": ["GitHub", "A"]}},
+    {"name": "a slow source with nobody else to ask keeps going", "sources": {"GitHub": [[[400, "claim"], [40000, "done"]]]}, "expect": {"winner": "GitHub", "at": 40000, "launches": [["GitHub", 0]], "cancelled": []}},
+    {"name": "without racing a slow source keeps going", "hedge": false, "sources": {"GitHub": [[[400, "claim"], [40000, "done"]]], "A": [[]]}, "expect": {"winner": "GitHub", "at": 40000, "launches": [["GitHub", 0]], "cancelled": []}},
+    {"name": "a trickle before the claim does not keep the others out", "sources": {"GitHub": [[[300, "moved"], [600, "5 KB"], [1600, "5 KB"], [2600, "5 KB"], [3500, "5 KB"], [4400, "5 KB"]]], "A": [[[200, "claim"], [1000, "done"]]]}, "expect": {"winner": "A", "at": 4600, "launches": [["GitHub", 0], ["A", 3600]], "cancelled": ["GitHub"]}},
     {"name": "every source failing has no winner", "sources": {"GitHub": [[[100, "fail"]]], "A": [[[100, "fail"]]], "B": [[[100, "fail"]]], "C": [[[100, "fail"]]]}, "expect": {"winner": null, "at": 400, "launches": [["GitHub", 0], ["A", 100], ["B", 200], ["C", 300]], "cancelled": []}}
   ]
 }

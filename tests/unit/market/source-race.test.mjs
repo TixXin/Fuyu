@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mock, test } from "node:test";
-import { MAX_RACING, raceSources, SILENT_MS } from "../../../src/desktop/ui/features/updater/host/sourceRace.mjs";
+import { MAX_RACING, PATIENT_MS, raceSources, SILENT_MS, SLOW_BYTES, WATCH_MS } from "../../../src/desktop/ui/features/updater/host/sourceRace.mjs";
 
 const shared = JSON.parse(readFileSync(new URL("../../fixtures/source-race.json", import.meta.url), "utf8"));
 const STEP_MS = 50;
 
-test("the race uses the wait and the limit written in the shared cases", () => {
+test("the race uses the waits and the limits written in the shared cases", () => {
   assert.equal(SILENT_MS, shared.silentMs);
   assert.equal(MAX_RACING, shared.maxRacing);
+  assert.equal(WATCH_MS, shared.watchMs);
+  assert.equal(SLOW_BYTES, shared.slowKbPerSecond * 1024);
+  assert.equal(PATIENT_MS, shared.patientMs);
 });
 
 for (const item of shared.cases) {
@@ -31,6 +34,7 @@ for (const item of shared.cases) {
             setTimeout(() => {
               if (lane.signal.aborted) return;
               if (what === "moved") lane.moved();
+              else if (what.endsWith(" KB")) lane.received(Number.parseInt(what, 10) * 1024);
               else if (what === "claim") assert.equal(lane.claim(), true);
               else if (what === "fail") {
                 ended = true;
@@ -51,7 +55,7 @@ for (const item of shared.cases) {
         result = value;
         endedAt = Date.now();
       });
-      for (let ms = 0; ms <= 20_000 && !result; ms += STEP_MS) {
+      for (let ms = 0; ms <= 120_000 && !result; ms += STEP_MS) {
         await new Promise((resolve) => setImmediate(resolve));
         if (!result) mock.timers.tick(STEP_MS);
       }
