@@ -39,6 +39,7 @@ const NETWORK_CHANGE_DEBOUNCE: Duration = Duration::from_secs(2);
 struct ProxyState {
     file_path: Option<PathBuf>,
     settings: ProxySettings,
+    unread: bool,
 }
 
 static STATE: OnceLock<Mutex<ProxyState>> = OnceLock::new();
@@ -53,16 +54,35 @@ fn state() -> &'static Mutex<ProxyState> {
         Mutex::new(ProxyState {
             file_path: None,
             settings: ProxySettings::default(),
+            unread: false,
         })
     })
 }
 
 pub fn init_at(home: PathBuf) {
-    let path = home.join(config::FILE_NAME);
-    let loaded = load_file(&path);
+    {
+        let mut guard = state().lock().unwrap_or_else(PoisonError::into_inner);
+        guard.file_path = Some(home.join(config::FILE_NAME));
+        guard.unread = true;
+    }
+    if let Err(error) = read_if_unread() {
+        eprintln!("[proxy] could not read the proxy settings: {error}");
+    }
+}
+
+fn read_if_unread() -> Result<(), UserError> {
+    let path = {
+        let guard = state().lock().unwrap_or_else(PoisonError::into_inner);
+        guard.file_path.clone().filter(|_| guard.unread)
+    };
+    let Some(path) = path else { return Ok(()) };
+    let loaded = load_file(&path)?;
     let mut guard = state().lock().unwrap_or_else(PoisonError::into_inner);
-    guard.file_path = Some(path);
-    guard.settings = loaded;
+    if guard.unread {
+        guard.settings = loaded;
+        guard.unread = false;
+    }
+    Ok(())
 }
 
 pub fn warm_samples() {
@@ -115,6 +135,7 @@ fn current_settings() -> ProxySettings {
 }
 
 pub fn resolve_current() -> Result<ResolvedProxy, UserError> {
+    let _ = read_if_unread();
     let settings = current_settings();
     let password = if settings.mode == ProxyMode::Manual && !settings.username.is_empty() {
         read_password().ok().flatten()
@@ -250,10 +271,9 @@ fn build_view(settings: &ProxySettings) -> NetworkProxyView {
 }
 
 pub async fn get_network_proxy() -> Result<NetworkProxyView, UserError> {
-    let settings = current_settings();
-    tokio::task::spawn_blocking(move || build_view(&settings))
+    tokio::task::spawn_blocking(|| read_if_unread().map(|()| build_view(&current_settings())))
         .await
-        .map_err(|error| UserError::new("internal", "Could not read proxy settings.").detail(error))
+        .map_err(|error| UserError::new("internal", "Could not read proxy settings.").detail(error))?
 }
 
 pub async fn save_network_proxy(
@@ -263,6 +283,7 @@ pub async fn save_network_proxy(
     let validated = validate_settings(&input)?;
     let password_update = input.password;
     tokio::task::spawn_blocking(move || -> Result<NetworkProxyView, UserError> {
+        read_if_unread()?;
         if validated.username.is_empty() {
             if matches!(password_update.as_deref(), Some("")) {
                 delete_password()?;

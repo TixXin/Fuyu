@@ -141,10 +141,14 @@ export function NetworkProxySection() {
     if (busy !== "idle") return;
     setBusy("saving");
     setFeedback(null);
-    void saveNetworkProxy(buildInput(nextDraft))
+    const { mode } = nextDraft;
+    const request = saved
+      ? saveNetworkProxy(buildInput(nextDraft))
+      : readNetworkProxy().then((view) => (mode === "manual" ? view : saveNetworkProxy(buildInput({ ...draftFromView(view), mode }))));
+    void request
       .then((view) => {
         setSaved(view);
-        setDraft(draftFromView(view));
+        setDraft({ ...draftFromView(view), mode });
         setRevealed(false);
         if (showSavedBanner) setFeedback({ kind: "ok", text: text.saved });
       })
@@ -158,7 +162,7 @@ export function NetworkProxySection() {
     const nextDraft = { ...draft, mode };
     setDraft(nextDraft);
     setFeedback(null);
-    if (mode !== "manual") {
+    if (mode !== "manual" || !saved) {
       commit(nextDraft, false);
     }
   };

@@ -130,7 +130,7 @@ fn persists_and_reloads_proxy_settings_file() {
         bypass: "localhost, .corp.local".into(),
     };
     save_file(&path, &expected).expect("save file");
-    assert_eq!(load_file(&path), expected);
+    assert_eq!(load_file(&path).expect("load file"), expected);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

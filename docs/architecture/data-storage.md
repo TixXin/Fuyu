@@ -103,7 +103,7 @@ Microsoft Store 商店版（D116，2026-11-20 起）：家目录和安装版一�
 | 日历后台去重状态（E113.11.6，2026-12-13 起：节假日前夜已提醒日期、已提示的日历源健康度签名） | 家目录的 `calendar-background.json`（`{ eveReminded, healthDismissed }`；首次加载兼容从 `settings.json` 里的 `fuyu-calendar-eve-reminded` 和 `fuyu-integration-health-dismissed` 的 `calendar:*` 迁移；不进备份与跨设备同步，卸载时一起清） | `calendar/background.rs` |
 | 消息后台去重状态（E113.11.9，2026-12-13 起：已提示的邮箱与聊天软件健康度签名） | 家目录的 `messages-background.json`（`{ healthDismissed }`；首次加载兼容从 `settings.json` 里的 `fuyu-integration-health-dismissed` 的 `mail:*` 与 `im:*` 迁移；不进备份与跨设备同步，卸载时一起清） | `messages_plugin/background.rs` |
 | 歌词缓存（找到的歌词和「没找到」的记录，最多 2000 首，「没找到」24 小时后重查） | 家目录的 `lyrics-cache/`；删掉不丢数据，下次重新查 | `lyrics` |
-| 网络代理（C181：跟随系统 / 手动 / 直连、PAC 地址） | 家目录的 `network-proxy.json`；代理密码在系统凭据（`com.tixxin.fuyu.network-proxy`） | `system/proxy` |
+| 网络代理（C181：跟随系统 / 手动 / 直连、PAC 地址） | 家目录的 `network-proxy.json`（0.4.2-beta.1 起，一时读不到就不保存、下次用到再读；内容坏了先改名成 `network-proxy.json.bad-<毫秒>` 留底）；代理密码在系统凭据（`com.tixxin.fuyu.network-proxy`） | `system/proxy` |
 | GitHub 加速镜像策略与最近测速结果（D162：开关、自动择优 / 固定站点、各站延迟） | 家目录的 `github-mirrors.json`（不进备份与跨设备同步；插件市场宿主按文件修改时间热读共用） | `system/download_mirrors`、`features/updater/host/marketSources.mjs` |
 | 上次从官方地址读到的主题列表、交流群列表和二维码（C347，2026-12-23 起）：连不上时先显示，界面写明上次更新的时间；只存 GitHub 官方地址和官网来的 | 主题列表在家目录的 `theme-market-copy.json`（`{ version: 1, savedAt, themes }`，坏了或删掉就当没有，下次读到时重写）；群列表和二维码在 `localStorage` 的 `fuyu-community-copy`；都不进备份与跨设备同步 | `theme_market`、`features/updater/community/communityCopy.ts` |
 | 定时动作调度规则与上次运行状态（C234：单次 / 间隔 / 每日每周 / 五段式 Cron、错过补跑与失败提醒开关） | 家目录的 `plugins-v3/data/actions/schedules.json`（同目录有 `.bak`，坏了的留底为 `.bad-<毫秒>`；`{ version: 1, lastTickAt, schedules }`，不进备份与跨设备同步） | `features/actions/host/scheduler.mjs`、`features/actions/schedule.ts` |
