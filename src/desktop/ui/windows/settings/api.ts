@@ -233,6 +233,10 @@ export function getRecentForegroundApps() {
   return invoke<RecentApp[]>("get_recent_foreground_apps");
 }
 
+export function getRunningApps() {
+  return invoke<RecentApp[]>("get_running_apps");
+}
+
 export function getAppUsage() {
   return invoke<ProcessUsage[]>("get_app_usage");
 }

@@ -178,6 +178,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   maximizedAutoTuck: false,
   browserAutoTuck: false,
   gameModeApps: [],
+  notFullscreenApps: [],
   powerMode: "smart",
   hoverTakesKeyboard: false,
   pageArrows: true,

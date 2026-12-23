@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addGameModeApp, findGameModeApp, MAX_GAME_MODE_APPS, normalizeGameModeApps } from "../../../src/desktop/ui/lib/settings/gameModeApps.ts";
+import { addGameModeApp, appToAddProblem, findGameModeApp, MAX_GAME_MODE_APPS, normalizeGameModeApps } from "../../../src/desktop/ui/lib/settings/gameModeApps.ts";
+import { addNotFullscreenApp, normalizeNotFullscreenApps } from "../../../src/desktop/ui/lib/settings/notFullscreenApps.ts";
 import { DEFAULT_SETTINGS, normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 import { STORAGE_KEY, loadSettings } from "../../../src/desktop/ui/lib/settings/storage.ts";
 import { notifyUnlessGameQuiet } from "../../../src/desktop/ui/features/todos/gameQuiet.ts";
@@ -37,6 +38,52 @@ test("adding an app already on the list leaves the list as it was", () => {
   assert.deepEqual(apps, [{ process: "Valorant-Win64-Shipping.exe", name: "VALORANT", action: "both" }]);
   assert.deepEqual(addGameModeApp(apps, "valorant-win64-shipping"), apps);
   assert.deepEqual(addGameModeApp(apps, "   "), apps);
+});
+
+test("a pasted path is saved as the name of the program, also when it was saved whole before", () => {
+  const add = (typed) => addNotFullscreenApp([], typed)[0];
+  for (const typed of ["C:\\Apps\\Player.exe", '"C:\\My Apps\\Player.exe"', "D:/Apps/Player.exe", '"C:\\My Apps\\Player.exe" /open "D:\\a.mkv"', "Player.exe /fullscreen", ` ${"C:\\deep".padEnd(200, "x")}\\Player.exe `]) {
+    assert.deepEqual(add(typed), { process: "Player.exe", name: "Player.exe" }, typed);
+  }
+  assert.deepEqual(addGameModeApp([], "C:\\Apps\\Player.exe"), [{ process: "Player.exe", name: "Player.exe", action: "both" }]);
+
+  const whole = "C:\\Apps\\Player.exe";
+  const old = [{ process: whole, name: whole }, { process: "player", name: "Again" }, { process: "C:\\Apps\\", name: "C:\\Apps\\" }, { process: "D:\\notes.exe", name: "Notes" }];
+  const kept = [{ process: "Player.exe", name: "Player.exe" }, { process: "notes.exe", name: "Notes" }];
+  assert.deepEqual(normalizeNotFullscreenApps(old), kept);
+  assert.deepEqual(normalizeGameModeApps(old), kept.map((app) => ({ ...app, action: "both" })));
+});
+
+test("what cannot be added is told apart", () => {
+  const apps = [{ process: "player.exe" }];
+  assert.equal(appToAddProblem(apps, "C:\\Apps\\other.exe"), null);
+  assert.equal(appToAddProblem(apps, "other"), null);
+  for (const typed of ["C:\\Apps\\", '""', "play*.exe", "C:\\Desktop\\Player.lnk", "/Applications/Player.app"]) assert.equal(appToAddProblem(apps, typed), "unusable", typed);
+  assert.equal(appToAddProblem(apps, "C:\\Apps\\PLAYER.exe"), "listed");
+  const full = Array.from({ length: MAX_GAME_MODE_APPS }, (_, index) => ({ process: `app${index}.exe` }));
+  assert.equal(appToAddProblem(full, "other.exe"), "full");
+  assert.equal(appToAddProblem(full, "app3.exe"), "listed");
+});
+
+test("the not-full-screen list is saved apart from the game list and starts empty", () => {
+  assert.deepEqual(normalizeSettings({}).notFullscreenApps, []);
+  assert.deepEqual(DEFAULT_SETTINGS.notFullscreenApps, []);
+  const player = { process: "player.exe", name: "Player" };
+  const saved = normalizeSettings({ gameModeApps: [{ ...player, action: "quiet" }], notFullscreenApps: [player] });
+  assert.deepEqual(saved.notFullscreenApps, [player]);
+  assert.deepEqual(saved.gameModeApps, [{ ...player, action: "quiet" }]);
+  assert.equal(gameModeEffects(noFullscreen, saved, front("player.exe")).quiet, true);
+});
+
+test("the not-full-screen list survives bad data and keeps each app once", () => {
+  assert.deepEqual(normalizeNotFullscreenApps({ process: "a.exe" }), []);
+  const apps = normalizeNotFullscreenApps([null, 3, { process: " " }, { process: "Player.exe", action: "both" }, { process: "player", name: "Again" }]);
+  assert.deepEqual(apps, [{ process: "Player.exe", name: "Player.exe" }]);
+  assert.deepEqual(addNotFullscreenApp(apps, "PLAYER"), apps);
+  assert.deepEqual(addNotFullscreenApp(apps, "  "), apps);
+  assert.deepEqual(addNotFullscreenApp(apps, "notes.exe", "Notes"), [...apps, { process: "notes.exe", name: "Notes" }]);
+  const many = Array.from({ length: MAX_GAME_MODE_APPS + 5 }, (_, index) => ({ process: `app${index}.exe` }));
+  assert.equal(normalizeNotFullscreenApps(many).length, MAX_GAME_MODE_APPS);
 });
 
 test("each action does only what it says while the listed app is in front", () => {

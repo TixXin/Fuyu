@@ -146,6 +146,30 @@
       }
     },
     {
+      "page": "behaviorPower",
+      "since": "next",
+      "zh-CN": {
+        "group": "不当全屏",
+        "title": "正在运行的程序"
+      },
+      "en": {
+        "group": "Not full screen",
+        "title": "Running apps"
+      }
+    },
+    {
+      "page": "behaviorPower",
+      "since": "next",
+      "zh-CN": {
+        "group": "不当全屏",
+        "title": "按进程名添加"
+      },
+      "en": {
+        "group": "Not full screen",
+        "title": "Add by process name"
+      }
+    },
+    {
       "page": "noticeCenter",
       "since": "0.3.18-beta.1",
       "zh-CN": {

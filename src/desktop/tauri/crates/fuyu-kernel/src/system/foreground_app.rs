@@ -58,6 +58,16 @@ pub fn remember(recent: &mut Vec<RecentApp>, app: RecentApp) {
     recent.truncate(RECENT_LIMIT);
 }
 
+pub fn running(apps: impl IntoIterator<Item = RecentApp>) -> Vec<RecentApp> {
+    let mut list: Vec<RecentApp> = Vec::new();
+    for app in apps {
+        if !is_shell(&app.process) && !list.iter().any(|item| item.process.eq_ignore_ascii_case(&app.process)) {
+            list.push(app);
+        }
+    }
+    list
+}
+
 pub fn update_same_window(current: &mut Option<ForegroundApp>, maximized: bool, on_island_monitor: bool) -> bool {
     let Some(app) = current.as_mut() else {
         return false;
@@ -91,6 +101,12 @@ mod tests {
         }
         assert_eq!(list.len(), RECENT_LIMIT);
         assert_eq!(list[0].process, "app19.exe");
+    }
+
+    #[test]
+    fn running_apps_are_listed_once_each_without_the_shell() {
+        let list = running(["player.exe", "explorer.exe", "Player.exe", "ApplicationFrameHost.exe", "notes.exe"].map(recent));
+        assert_eq!(list.iter().map(|item| item.process.as_str()).collect::<Vec<_>>(), ["player.exe", "notes.exe"]);
     }
 
     #[test]

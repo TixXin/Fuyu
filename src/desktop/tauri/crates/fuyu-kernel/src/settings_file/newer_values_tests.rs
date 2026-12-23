@@ -20,6 +20,7 @@ use crate::{
 const SHOTS: &str = "fuyu-screenshot-settings";
 const PUSH: &str = "fuyu-agent-push";
 const WIDGETS: &str = "fuyu-desktop-widgets";
+const SETTINGS: &str = "fuyu-settings";
 const PRESETS: &str = "fuyu-setting-presets";
 
 fn temp(name: &str) -> PathBuf {
@@ -103,7 +104,7 @@ fn what_an_older_version_drops_comes_back_once() {
     older_sets(&home, WIDGETS, &widgets(&look));
     older_sets(&home, PRESETS, &presets(&["p8", "p6", "p5", "p4", "p3"]));
     let older = meta(&home);
-    let done = PutBack { no_screenshot_history: true, title_only: true, presets: vec!["p2".into(), "p1".into()], widgets: 1 };
+    let done = PutBack { no_screenshot_history: true, title_only: true, presets: vec!["p2".into(), "p1".into()], widgets: 1, not_fullscreen_apps: 0 };
     assert_eq!(put_back(&home), Ok(done));
     assert_eq!(setting(&home, SHOTS), json!({ "historyDays": 0, "delaySeconds": 5 }));
     assert_eq!(setting(&home, PUSH), json!({ "enabled": true, "titleOnly": true }));
@@ -282,6 +283,44 @@ fn the_backups_before_updates_tell_which_version_wrote() {
         assert_eq!(setting(&home, SHOTS), json!({ "historyDays": if repaired { 0 } else { 7 } }), "{name}");
         assert_eq!(put_back_as(&home, &home.join("app-data"), "local", running), Ok(PutBack::default()), "{name}");
     }
+}
+
+#[test]
+fn the_not_full_screen_list_comes_back_when_the_field_is_gone() {
+    let listed = json!([{ "process": "player.exe", "name": "Player" }, { "process": "notes.exe", "name": "Notes" }]);
+    let home = temp("not-full-screen");
+    set(&home, SETTINGS, &json!({ "themeMode": "dark", "notFullscreenApps": listed }));
+    older_sets(&home, SETTINGS, &json!({ "themeMode": "light" }));
+    assert_eq!(put_back(&home), Ok(PutBack { not_fullscreen_apps: 2, ..PutBack::default() }));
+    assert_eq!(setting(&home, SETTINGS), json!({ "themeMode": "light", "notFullscreenApps": listed }), "its other changes stay");
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+
+    for left in [json!([]), json!([{ "process": "other.exe", "name": "Other" }])] {
+        older_sets(&home, SETTINGS, &json!({ "notFullscreenApps": left }));
+        assert_eq!(put_back(&home), Ok(PutBack::default()), "written by a version that knows the list");
+        assert_eq!(setting(&home, SETTINGS), json!({ "notFullscreenApps": left }));
+        set(&home, SETTINGS, &json!({ "notFullscreenApps": listed }));
+    }
+
+    set(&home, SETTINGS, &json!({ "notFullscreenApps": [] }));
+    older_sets(&home, SETTINGS, &json!({ "themeMode": "dark" }));
+    assert_eq!(put_back(&home), Ok(PutBack::default()), "an empty list is not worth a word");
+}
+
+#[test]
+fn the_first_version_with_new_limits_does_not_know_the_not_full_screen_list() {
+    let home = temp("not-full-screen-beta-1");
+    let listed = json!([{ "process": "player.exe", "name": "Player" }]);
+    set(&home, SHOTS, &json!({ "historyDays": 0 }));
+    set(&home, SETTINGS, &json!({ "notFullscreenApps": listed }));
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    crate::system::update_backup::create(&home, "0.4.1-beta.1", "0.4.1", "{}", None, || {}).expect("a backup");
+    older_sets(&home, SHOTS, &json!({ "historyDays": 7 }));
+    older_sets(&home, SETTINGS, &json!({ "themeMode": "light" }));
+    let done = put_back_as(&home, &home.join("app-data"), "local", "0.4.1");
+    assert_eq!(done, Ok(PutBack { not_fullscreen_apps: 1, ..PutBack::default() }));
+    assert_eq!(setting(&home, SETTINGS), json!({ "themeMode": "light", "notFullscreenApps": listed }));
+    assert_eq!(setting(&home, SHOTS), json!({ "historyDays": 7 }), "chosen on a version with the new limits");
 }
 
 #[test]

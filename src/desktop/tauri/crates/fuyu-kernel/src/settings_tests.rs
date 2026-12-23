@@ -121,6 +121,40 @@ fn games_on_the_list_and_full_screen_with_do_not_disturb_are_quiet() {
 }
 
 #[test]
+fn a_whole_path_saved_on_a_list_matches_the_program_file() {
+    for written in ["C:\\Apps\\Player.exe", " \"C:\\My Apps\\Player.exe\" ", "D:/Apps/Player.exe", "\"C:\\Player.exe\" \"D:\\a.mkv\""] {
+        let app = json!([{ "process": written, "name": written, "action": "quiet" }]);
+        let stored = json!({ "gameDoNotDisturb": false, "gameModeApps": app, "notFullscreenApps": app });
+        let read: BackgroundSettings = file(json!({ "fuyu-settings": stored.to_string() })).read();
+        assert_eq!(read.not_fullscreen_keys(), ["player"], "{written}");
+        assert!(read.quiets(false, Some("player.exe")), "{written}");
+        assert!(!read.quiets(false, Some("apps")), "{written}");
+    }
+}
+
+#[test]
+fn programs_listed_as_not_full_screen_are_read_and_leave_the_list_of_games_in_charge() {
+    let read = |listed: Value| -> BackgroundSettings {
+        let stored = json!({
+            "gameDoNotDisturb": false,
+            "gameModeApps": [{ "process": "Game.exe", "name": "Game", "action": "quiet" }],
+            "notFullscreenApps": listed,
+        });
+        file(json!({ "fuyu-settings": stored.to_string() })).read()
+    };
+    let both = read(json!([{ "process": " Game.EXE ", "name": "Game" }, { "process": "player", "name": "Player" }, { "process": " ", "name": "" }]));
+    assert_eq!(both.not_fullscreen_keys(), ["game", "player"]);
+    assert!(both.quiets(false, Some("game.exe")));
+    assert!(!both.quiets(false, Some("player.exe")));
+
+    for damaged in [Value::Null, json!("player.exe"), json!([{ "name": "Player" }])] {
+        let read = read(damaged);
+        assert!(read.not_fullscreen_keys().is_empty());
+        assert!(read.quiets(false, Some("game.exe")));
+    }
+}
+
+#[test]
 fn muted_plugins_are_read_from_the_settings_file() {
     let muted = |raw: &str| file(json!({ "fuyu-plugin-notice-mutes": raw })).list(NOTICE_MUTES_KEY);
     assert_eq!(muted(r#"["one"," two ",3,""]"#), ["one", "two"]);

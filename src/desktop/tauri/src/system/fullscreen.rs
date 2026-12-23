@@ -10,6 +10,10 @@ use tauri::AppHandle;
 
 #[cfg(windows)]
 use crate::win32;
+#[cfg(windows)]
+use fuyu_kernel::background::process_key;
+#[cfg(windows)]
+use fuyu_platform::fullscreen_match::{FullscreenReport, OnScreen};
 use crate::{
     island,
     kernel::{self, background::BackgroundSettings, settings::Stored},
@@ -24,6 +28,9 @@ static STATE: Mutex<ForegroundFullscreen> = Mutex::new(ForegroundFullscreen {
     active: false,
     on_island_monitor: false,
 });
+
+#[cfg(windows)]
+static NEVER_FULLSCREEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 struct Watcher {
     app: Option<AppHandle>,
@@ -78,20 +85,44 @@ fn should_watch(island_open: bool, needs_quiet_watch: bool) -> bool {
 }
 
 #[cfg(windows)]
+fn refresh_never_fullscreen() {
+    let keys = kernel::settings().read::<BackgroundSettings>().not_fullscreen_keys();
+    *NEVER_FULLSCREEN.lock().unwrap_or_else(PoisonError::into_inner) = keys;
+}
+
+#[cfg(windows)]
+fn applied_to(report: FullscreenReport, listed: Vec<String>) -> Vec<String> {
+    if report == FullscreenReport::Exclusive {
+        return Vec::new();
+    }
+    listed
+}
+
+#[cfg(windows)]
+fn is_listed(listed: &[String], path: impl FnOnce() -> Option<String>) -> bool {
+    !listed.is_empty()
+        && path()
+            .and_then(|path| fuyu_kernel::system::foreground_app::file_name(&path))
+            .is_some_and(|process| listed.contains(&process_key(&process)))
+}
+
+#[cfg(windows)]
 fn read(app: &AppHandle, cached: &mut Option<(u64, windows::Win32::Foundation::HWND)>) -> ForegroundFullscreen {
     let front = win32::window::foreground_window();
     let own_process = std::process::id();
     let report = win32::notification_state::fullscreen_report();
-    let shell = report != fuyu_platform::fullscreen_match::FullscreenReport::Nothing;
-    let window = win32::window::is_fullscreen_foreground_window(front, own_process);
-    let active = window || win32::window::reports_a_fullscreen_app(front, own_process, report);
+    let shell = report != FullscreenReport::Nothing;
+    let listed = applied_to(report, NEVER_FULLSCREEN.lock().unwrap_or_else(PoisonError::into_inner).clone());
+    let never_fullscreen = |process: u32| is_listed(&listed, || win32::process::image_path(process));
+    let window = win32::window::is_fullscreen_foreground_window(front, own_process, &never_fullscreen);
+    let active = window || win32::window::reports_a_fullscreen_app(front, own_process, report, &never_fullscreen);
     let on_island_monitor = active && {
         let generation = island::lifecycle::generation();
         if cached.is_none_or(|(of, _)| of != generation) {
             *cached = island::main_window(app).ok().and_then(|window| window.hwnd().ok()).map(|hwnd| (generation, hwnd));
         }
         cached.is_none_or(|(_, island)| {
-            win32::window::fullscreen_shares_monitor(front, island, own_process, report)
+            win32::window::fullscreen_shares_monitor(front, island, own_process, report, &never_fullscreen)
         })
     };
     let state = ForegroundFullscreen { active, on_island_monitor };
@@ -103,6 +134,20 @@ fn read(app: &AppHandle, cached: &mut Option<(u64, windows::Win32::Foundation::H
     };
     island::visibility_watch::note_fullscreen(app, signs, front);
     state
+}
+
+#[cfg(windows)]
+pub(crate) fn reports_a_fullscreen_app(report: FullscreenReport) -> bool {
+    let listed = applied_to(report, NEVER_FULLSCREEN.lock().unwrap_or_else(PoisonError::into_inner).clone());
+    win32::window::reports_a_fullscreen_app(win32::window::foreground_window(), std::process::id(), report, &|process| {
+        is_listed(&listed, || win32::process::image_path(process))
+    })
+}
+
+#[cfg(windows)]
+pub(crate) fn windows_filling_screens(report: FullscreenReport) -> Vec<OnScreen> {
+    let listed = applied_to(report, NEVER_FULLSCREEN.lock().unwrap_or_else(PoisonError::into_inner).clone());
+    win32::window::windows_filling_screens(std::process::id(), &|process| is_listed(&listed, || win32::process::image_path(process)))
 }
 
 #[cfg(windows)]
@@ -305,10 +350,14 @@ pub(crate) fn start(app: &AppHandle) {
         watcher.app = Some(app.clone());
     }
     super::foreground_app::refresh_settings();
+    #[cfg(windows)]
+    refresh_never_fullscreen();
     if !SETTINGS_LISTENING.swap(true, Ordering::SeqCst) {
         kernel::on_settings(|_, change| {
             if change.keys.contains(BackgroundSettings::KEY) {
                 super::foreground_app::refresh_settings();
+                #[cfg(windows)]
+                refresh_never_fullscreen();
                 sync();
             }
         });
@@ -354,6 +403,22 @@ mod tests {
         assert!(should_watch(true, false));
         assert!(should_watch(false, true));
         assert!(should_watch(true, true));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_list_matches_the_program_file_and_is_left_out_for_exclusive_full_screen() {
+        let listed = vec!["player".to_string()];
+        let at = |path: &str| Some(path.to_string());
+        assert!(is_listed(&listed, || at("C:\\Apps\\Player.EXE")));
+        assert!(!is_listed(&listed, || at("C:\\Player\\other.exe")));
+        assert!(!is_listed(&listed, || None));
+        assert!(!is_listed(&[], || panic!("an empty list needs no program name")));
+
+        for report in [FullscreenReport::Nothing, FullscreenReport::Busy, FullscreenReport::Presenting] {
+            assert_eq!(applied_to(report, listed.clone()), listed);
+        }
+        assert!(applied_to(FullscreenReport::Exclusive, listed).is_empty());
     }
 
     #[test]
