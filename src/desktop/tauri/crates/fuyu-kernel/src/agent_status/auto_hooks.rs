@@ -183,10 +183,14 @@ pub fn format_auto_hook_reminder(
             Locale::English => format!("Updated the connection for {}", names(&done)),
         }
     };
-    let detail = match locale {
-        Locale::Chinese => "重启后生效。".to_owned(),
-        Locale::English => "Restart to apply.".to_owned(),
-    };
+    let codex_changed = done.contains(&"codex") && hook_state_of(before, "codex") != Some(HookInstallState::Current);
+    let detail = match (locale, codex_changed) {
+        (Locale::Chinese, false) => "重启后生效。",
+        (Locale::English, false) => "Restart to apply.",
+        (Locale::Chinese, true) => "重启后生效。Codex 还要在 /hooks 里信任浮屿的新条目。",
+        (Locale::English, true) => "Restart to apply. In Codex, also trust Fuyu's new entries in /hooks.",
+    }
+    .to_owned();
     let suffix = done.join(",");
     Some(Reminder {
         id: format!("{AUTO_HOOK_REMINDER_PREFIX}{suffix}"),

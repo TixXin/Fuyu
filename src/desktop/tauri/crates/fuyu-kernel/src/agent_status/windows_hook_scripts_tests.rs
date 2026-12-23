@@ -336,3 +336,71 @@ fn hooks_run_from_a_folder_named_like_an_environment_variable() {
         fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+fn as_codex_runs_it(shell: &str, command: &str) -> Command {
+    let mut started = Command::new(shell);
+    if shell == "cmd.exe" {
+        started.raw_arg(format!("/C \"{command}\""));
+    } else {
+        started.args(["-NoProfile", "-Command", &format!("{command}\nif ($?) {{ exit 0 }}\nif ($LASTEXITCODE) {{ exit $LASTEXITCODE }}\nexit 1")]);
+    }
+    started
+}
+
+#[test]
+fn codex_and_cursor_hooks_run_in_every_shell_that_may_start_them() {
+    use super::codex_hooks::{any_shell_script_command, build_codex_hook_block};
+
+    let input = json!({ "session_id": "s-1", "cwd": "D:\\项目😀", "note": "a & b | \"c\" 'd' %TEMP%" }).to_string();
+    let root = std::env::temp_dir().join(format!("fuyu-any-shell-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let shells: Vec<&str> = ["cmd.exe", "powershell.exe", "pwsh.exe"]
+        .into_iter()
+        .filter(|shell| *shell != "pwsh.exe" || Command::new("where.exe").args(["/q", shell]).status().unwrap().success())
+        .collect();
+    for name in ["plain", "R&D$HOME", "a(1)b^c!d!", "R & D it's 中文 %TEMP% (1)"] {
+        let dir = root.join(name);
+        fs::create_dir_all(&dir).unwrap();
+        let running = dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME);
+        let status = dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
+        let echo = "[IO.File]::WriteAllText($env:FUYU_TEST_ARGS, $args -join ' ')\n$out = [Console]::OpenStandardOutput()\n[Console]::OpenStandardInput().CopyTo($out)\n$out.Flush()\n";
+        for script in [&status, &dir.join(super::AGENT_APPROVAL_SCRIPT_FILE_NAME)] {
+            fs::write(script, echo).unwrap();
+        }
+        fs::write(&running, "@echo off\r\n>\"%FUYU_TEST_ARGS%\" echo %*\r\nfindstr \"^\"\r\n").unwrap();
+        let block: toml::Table = build_codex_hook_block(&running, &status, false).parse().unwrap();
+        let hook = |event: &str, at: usize| block["hooks"][event][0]["hooks"][at]["command_windows"].as_str().unwrap().to_string();
+        let commands = [
+            (hook("UserPromptSubmit", 0), "codex"),
+            (hook("Stop", 0), "codex completed"),
+            (hook("PermissionRequest", 0), "codex notification"),
+            (hook("PermissionRequest", 1), "codex permission"),
+            (any_shell_script_command(&status, &["cursor", "running"]), "cursor running"),
+        ];
+        for shell in &shells {
+            let started: Vec<_> = commands
+                .iter()
+                .enumerate()
+                .map(|(at, (command, args))| {
+                    let saved = root.join(format!("{shell}-{at}.txt"));
+                    let _ = fs::remove_file(&saved);
+                    let mut run = as_codex_runs_it(shell, command);
+                    run.env("FUYU_TEST_ARGS", &saved);
+                    (feed(quiet(&mut run, CREATE_NO_WINDOW).spawn().unwrap(), &input), saved, command, args)
+                })
+                .collect();
+            for (child, saved, command, args) in started {
+                let out = child.wait_with_output().unwrap();
+                assert!(out.status.success(), "{shell}: {command}: {out:?}");
+                assert_eq!(fs::read_to_string(&saved).unwrap_or_default().trim(), *args, "{shell}: {command}: {out:?}");
+                assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), input, "{shell}: {command}");
+            }
+        }
+        fs::remove_file(&running).unwrap();
+        for shell in &shells {
+            let out = quiet(&mut as_codex_runs_it(shell, &commands[0].0), CREATE_NO_WINDOW).output().unwrap();
+            assert!(out.status.success() && out.stdout.is_empty() && out.stderr.is_empty(), "{shell}: a missing script stays silent: {out:?}");
+        }
+    }
+    fs::remove_dir_all(&root).unwrap();
+}

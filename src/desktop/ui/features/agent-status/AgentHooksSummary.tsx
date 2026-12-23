@@ -77,6 +77,9 @@ export function AgentHooksSummary({
           {text.done(names(done))}
         </span>
       ) : null}
+      {!busy && done.includes("codex") ? (
+        <span className="agent-hooks-message agent-hooks-message--attention">{text.tips.codex}</span>
+      ) : null}
       {dshBridge ? (
         <span className="agent-hooks-message agent-hooks-message--attention">
           <span>
