@@ -62,9 +62,18 @@ test("turning the plugin off while holidays are loading leaves no failed work be
   const gate = new Promise((resolve) => {
     release = resolve;
   });
-  const host = await createTestHost({ plugin, config: { useHolidays: false }, fetch: () => gate.then(offline) });
+  let started;
+  const loading = new Promise((resolve) => {
+    started = resolve;
+  });
+  const fetch = () => {
+    started();
+    return gate.then(offline);
+  };
+  const host = await createTestHost({ plugin, config: { useHolidays: false }, fetch });
   t.after(() => host.stop());
-  await host.call(METHODS.setSettings, { useHolidays: true });
+  host.call(METHODS.setSettings, { useHolidays: true }).catch(() => {});
+  await loading;
   const disabling = host.disable();
   await new Promise((resolve) => setTimeout(resolve, 50));
   release();
