@@ -231,7 +231,7 @@
       "desktopWidgets": [{ "id": "peripheral-battery" }]
     },
     { "id": "sync", "kind": "builtin", "layer": "foundation", "root": "sync", "host": "host/index.mjs", "background": ["worker"], "provides": [] },
-    { "id": "plugin-kernel", "kind": "essential", "root": "plugin-kernel", "host": "host/index.mjs", "background": [], "provides": ["system-context/v1", "system-control/v1", "pointer-monitor/v1", "selection/v1", "mobile-grants/v1", "computer-control/v1", "input/v1", "windows.manage/v1", "notifications/v1", "capture/v1", "ocr/v1", "drag/v1", "desktop.canvas/v1", "settings.kv/v1", "kernel.notices/v1"] },
+    { "id": "plugin-kernel", "kind": "essential", "root": "plugin-kernel", "host": "host/index.mjs", "background": [], "provides": ["system-context/v1", "system-control/v1", "pointer-monitor/v1", "selection/v1", "mobile-grants/v1", "computer-control/v1", "input/v1", "windows.manage/v1", "notifications/v1", "capture/v1", "ocr/v1", "drag/v1", "desktop.canvas/v1", "settings.kv/v1", "kernel.notices/v1", "kernel.countdowns/v1"] },
     { "id": "updater", "kind": "essential", "root": "updater", "host": "host/index.mjs", "background": [], "provides": ["market/v1"] }
   ]
 }

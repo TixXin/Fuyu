@@ -1,3 +1,4 @@
+import { kernelCountdownsV1 } from "../../plugin-kernel/host/countdownsHost.mjs";
 import { isShown, paused, remainingOf } from "../timers.ts";
 
 const ANSWER_MS = 3000;
@@ -29,6 +30,7 @@ export function mergeRecords(timers, records) {
 }
 
 export function createStandby(ctx, { logger, timers, take, ready }) {
+  let kernel = null;
   let told = null;
   let merged = [];
   let turn = 0;
@@ -45,6 +47,8 @@ export function createStandby(ctx, { logger, timers, take, ready }) {
   }
 
   function tell(failures = 0) {
+    if (!kernel) return;
+    const asked = kernel;
     const upcoming = upcomingOf(timers());
     const key = JSON.stringify(upcoming);
     if (key === told && merged.length === 0) return;
@@ -53,8 +57,9 @@ export function createStandby(ctx, { logger, timers, take, ready }) {
     const mine = ++turn;
     if (retry) void retry();
     retry = null;
-    void ctx.rust.call("timers.standby", { timers: upcoming, merged: acked }).then(
+    void asked.standby({ timers: upcoming, merged: acked }).then(
       (records) => {
+        if (asked !== kernel) return;
         merged = merged.filter((id) => !acked.includes(id));
         const fresh = Array.isArray(records) ? records.filter((record) => !merged.includes(record.id)) : [];
         if (fresh.length > 0 && take(fresh)) merged = [...merged, ...fresh.map((record) => record.id)];
@@ -62,6 +67,7 @@ export function createStandby(ctx, { logger, timers, take, ready }) {
         if (merged.length > 0) tell();
       },
       (error) => {
+        if (asked !== kernel) return;
         checkIn();
         if (mine !== turn || FINAL_CODES.has(error?.code)) return;
         logger.warn(`could not tell Fuyu which countdowns are running, trying again: ${error?.message ?? error}`);
@@ -73,6 +79,15 @@ export function createStandby(ctx, { logger, timers, take, ready }) {
       },
     ).catch(() => null);
   }
+
+  ctx.inject([kernelCountdownsV1.name], (inner) => {
+    kernel = inner.services.get(kernelCountdownsV1);
+    told = null;
+    inner.effect(() => () => {
+      kernel = null;
+    }, "timer.standby");
+    tell();
+  });
 
   return { tell, checkedIn: () => checkedIn };
 }

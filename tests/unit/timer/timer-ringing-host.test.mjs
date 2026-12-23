@@ -254,3 +254,40 @@ test("a reminder for a countdown the plugin does not know is taken back", async 
   assert.deepEqual(standby[1].merged, ["lost"]);
   assert.deepEqual(told, [{ timers: [], fresh: false }]);
 });
+
+const KERNEL_COUNTDOWNS = "kernel.countdowns/v1";
+
+test("only the timer's host part can tell the kernel about countdowns", async () => {
+  const { standby, host } = await open();
+  const params = { timers: [], merged: ["someone else's"] };
+  const callers = [{ plugin: "todos" }, { plugin: "@ann/countdown" }, { window: "main" }, { window: "worker", plugin: "timer" }, {}];
+  for (const caller of callers) {
+    await assert.rejects(host.serviceHub.invoke(KERNEL_COUNTDOWNS, "standby", params, caller), { code: "forbidden" }, JSON.stringify(caller));
+  }
+  assert.deepEqual(standby, [{ timers: [], merged: [] }]);
+});
+
+test("records that arrive after the timer stopped are left for the next start", async () => {
+  const old = overdue("old");
+  const { standby, dir, host } = await open({ version: 1, timers: [old] }, {
+    answerAfter: 300,
+    records: () => [{ id: "old", durationMs: 60_000, dueAt: old.runningSince + 60_000, outcome: "removed" }],
+  });
+  assert.ok(await until(() => standby.length === 1));
+  await [...host.ctx.loader.entries()].find((entry) => entry.options.id === "timer").dispose();
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  assert.equal(standby.length, 1);
+  assert.deepEqual(savedTimers(dir).map(({ id }) => id), ["old"]);
+});
+
+test("the kernel hears the countdowns again when its service comes back", async () => {
+  const { standby, call, host } = await open();
+  const { timer } = await call("start", { kind: "countdown", durationMs: 60_000 });
+  assert.ok(await until(() => standby.length === 2));
+  const kernel = [...host.ctx.loader.entries()].find((entry) => entry.options.id === "plugin-kernel");
+  await kernel.update({ disabled: true });
+  assert.ok(await until(() => !host.services().some(({ name }) => name === KERNEL_COUNTDOWNS)));
+  await kernel.update({ disabled: false });
+  assert.ok(await until(() => standby.length === 3));
+  assert.deepEqual(standby[2].timers.map(({ id }) => id), [timer.id]);
+});
