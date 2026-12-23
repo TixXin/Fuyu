@@ -93,11 +93,9 @@ export type SettingsLayoutText = {
   minimizeToTray: string;
   minimizeToMenuBar: string;
   minimizeToTop: string;
-  autoTuck: string;
   autoTuckSeconds: string;
   autoTuckRetract: string;
   autoTuckRetractDelay: string;
-  autoTuckHint: string;
   minimizeHint: string;
   minimizeHintMac: string;
   seconds: (value: number) => string;
@@ -204,11 +202,9 @@ export const zhCN: SettingsLayoutText = {
   minimizeToTray: "托盘",
   minimizeToMenuBar: "菜单栏",
   minimizeToTop: "贴边隐藏",
-  autoTuck: "闲置时贴边隐藏",
   autoTuckSeconds: "闲置多久后隐藏",
   autoTuckRetract: "鼠标移开后再次隐藏",
   autoTuckRetractDelay: "再次隐藏前等待",
-  autoTuckHint: "一段时间没有操作后，岛贴到屏幕顶部，只露出一条边。",
   minimizeHint: "点岛上的最小化按钮时，隐藏到托盘还是贴到屏幕顶部。",
   minimizeHintMac: "点岛上的最小化按钮时，隐藏到菜单栏还是贴到屏幕顶部。",
   seconds: (value) => `${value} 秒`,
@@ -315,11 +311,9 @@ export const en: SettingsLayoutText = {
   minimizeToTray: "Tray",
   minimizeToMenuBar: "Menu bar",
   minimizeToTop: "Tuck to edge",
-  autoTuck: "Tuck to the edge when idle",
   autoTuckSeconds: "Idle time",
   autoTuckRetract: "Tuck again when the pointer leaves",
   autoTuckRetractDelay: "Wait before tucking again",
-  autoTuckHint: "After a while without use, the island slides up to the top of the screen and shows only an edge.",
   minimizeHint: "Whether the island's minimize button hides it in the tray or tucks it to the top edge.",
   minimizeHintMac: "Whether the island's minimize button hides it in the menu bar or tucks it to the top edge.",
   seconds: (value) => `${value} s`,

@@ -72,7 +72,7 @@ export const zhCN: SettingsIslandFirstText = {
     display: "收起的岛上的文字、+N 和刘海屏的显示",
     look: "主题、配色、材质和圆角",
     place: "放在哪块屏幕、离顶部多远、多大",
-    motion: "怎么展开、怎么收起、闲置时贴边隐藏",
+    motion: "怎么展开、怎么收起、什么时候贴边隐藏",
     wings: "屏幕左右两侧的侧边翼",
   },
   featuresTitle: "全部功能",

@@ -1,7 +1,27 @@
 .game-apps__controls {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-xs);
+}
+
+.game-apps__row .settings-row__main {
+  flex-wrap: wrap;
+  row-gap: var(--space-sm);
+}
+
+.game-apps__row .settings-row__text {
+  flex: 1 1 160px;
+}
+
+.game-apps__row .settings-row__title {
+  overflow-wrap: anywhere;
+}
+
+.game-apps__row .settings-row__control {
+  max-width: 100%;
+  margin-left: auto;
 }
 
 .game-apps__icon {

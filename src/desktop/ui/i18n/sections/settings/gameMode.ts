@@ -15,10 +15,19 @@ export type SettingsGameModeText = {
     maximizedHint: string;
     browser: string;
     browserHint: string;
+    apps: string;
+    appsHint: string;
   };
   apps: {
     title: string;
     hint: string;
+    tuckTitle: string;
+    tuckHint: string;
+    timings: Record<"always" | "filled", string>;
+    timingLabel: (name: string) => string;
+    tuckOff: string;
+    tuckOffHint: string;
+    turnOn: string;
     empty: string;
     actions: Record<"both" | "tuck" | "quiet", string>;
     actionLabel: (name: string) => string;
@@ -50,8 +59,8 @@ export const zhCN: SettingsGameModeText = {
   hint: "前台是全屏程序时生效，比如游戏、全屏视频和演示。",
   doNotDisturb: "游戏勿扰",
   doNotDisturbHint: "不悬停展开，不抢键盘焦点，不弹消息预览。全屏程序在岛所在的屏幕时，已展开的面板会收起。消息照常接收。",
-  autoTuck: "游戏时贴边隐藏",
-  autoTuckHint: "全屏程序占住岛所在的屏幕时贴到顶部，退出后自动露出。",
+  autoTuck: "全屏时贴边隐藏",
+  autoTuckHint: "全屏程序（游戏、视频、演示）占住岛所在的屏幕时贴到顶部，退出后自动露出。",
   windowTuck: {
     title: "窗口自动贴边",
     hint: "仅贴边避让、不开启勿扰，移到顶边仍可悬停查看；有消息预览或已手动贴边时不会抢占。",
@@ -59,10 +68,19 @@ export const zhCN: SettingsGameModeText = {
     maximizedHint: "岛所在屏幕的前台窗口最大化时贴到顶部，取消最大化或切离后恢复。",
     browser: "浏览器在前台时自动贴边",
     browserHint: "浏览器窗口位于岛所在屏幕前台时贴到顶部，切离后恢复。",
+    apps: "指定的软件在前台时自动贴边",
+    appsHint: "名单里选了贴边的软件在岛所在的屏幕前台时贴到顶部，切离后恢复。",
   },
   apps: {
     title: "按应用",
-    hint: "名单里的应用在前台时生效，不用全屏；切到别的应用后恢复。和上面的全屏规则同时生效。",
+    hint: "和「贴边隐藏」页里的是同一份名单，在哪边改都一样。名单里的应用默认一到前台就生效，也可以改成只在它全屏、最大化时；切到别的应用后恢复。",
+    tuckTitle: "指定的软件",
+    tuckHint: "和「全屏与省电」页的「按应用」是同一份名单，在哪边改都一样。",
+    timings: { always: "在前台就生效", filled: "只在全屏、最大化时" },
+    timingLabel: (name) => `${name} 什么时候生效`,
+    tuckOff: "名单里的应用现在不会让岛贴边",
+    tuckOffHint: "「贴边隐藏」页里的「指定的软件在前台时自动贴边」没有打开。勿扰照常生效。",
+    turnOn: "打开",
     empty: "名单是空的。从下面最近用过的应用里点一个，或者手动输入。",
     actions: { both: "贴边并勿扰", tuck: "贴边隐藏", quiet: "只勿扰" },
     actionLabel: (name) => `${name} 在前台时`,
@@ -98,8 +116,8 @@ export const en: SettingsGameModeText = {
   hint: "Applies while a full-screen app is in front, such as a game, a full-screen video or slides.",
   doNotDisturb: "Do not disturb in games",
   doNotDisturbHint: "No opening on hover, no taking the keyboard focus, and no message pop-ups. An open panel closes when the full-screen app is on the island's screen. Messages still arrive.",
-  autoTuck: "Tuck away during games",
-  autoTuckHint: "Tucks to the top edge while a full-screen app fills the island's screen, and slides back out afterwards.",
+  autoTuck: "Tuck away in full screen",
+  autoTuckHint: "Tucks to the top edge while a full-screen app (a game, a video, slides) fills the island's screen, and slides back out afterwards.",
   windowTuck: {
     title: "Window auto-tuck",
     hint: "Tucks without do-not-disturb so top-edge hover still peeks; yields to full-screen games, message previews and manual tucking.",
@@ -107,10 +125,19 @@ export const en: SettingsGameModeText = {
     maximizedHint: "Tucks to the top edge while the foreground window on the island's screen is maximized, and restores afterwards.",
     browser: "Tuck while a browser is in front",
     browserHint: "Tucks to the top edge while a browser is active on the island's screen, and restores when you switch away.",
+    apps: "Tuck while a chosen app is in front",
+    appsHint: "Tucks to the top edge while an app set to tuck on the list is active on the island's screen, and restores when you switch away.",
   },
   apps: {
     title: "By app",
-    hint: "Applies while an app on the list is in front, full screen or not, and stops when you switch away. Works alongside the full-screen rules above.",
+    hint: "This is the same list as on the Tucking page. Applies as soon as an app on the list is in front, or only while it is full screen or maximized if you choose so, and stops when you switch away.",
+    tuckTitle: "Chosen apps",
+    tuckHint: "This is the same list as By app on the Full screen and power page. A change on either page counts for both.",
+    timings: { always: "Whenever in front", filled: "Only full screen or maximized" },
+    timingLabel: (name) => `When ${name} counts`,
+    tuckOff: "Apps on the list don't tuck the island now",
+    tuckOffHint: "“Tuck while a chosen app is in front” is off on the Tucking page. Do not disturb still works.",
+    turnOn: "Turn on",
     empty: "The list is empty. Pick a recently used app below or type a process name.",
     actions: { both: "Tuck and do not disturb", tuck: "Tuck away", quiet: "Do not disturb" },
     actionLabel: (name) => `While ${name} is in front`,

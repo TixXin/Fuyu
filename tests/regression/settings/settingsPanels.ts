@@ -1,3 +1,4 @@
+import { checkTuckModes, tuckModeButton } from "./settings-tuck-mode";
 import { act } from "react";
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
 import type { SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
@@ -65,10 +66,11 @@ export async function checkPanelSettings({ check, click, element, openPage, sett
   await openPage("behaviorTuck");
   const holdRow = (title: string) => settingRow(title)?.querySelector<HTMLInputElement>("input");
   const holdChip = (label: string) => [...(settingRow("这些时候不收起")?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((button) => button.textContent === label);
-  check(texts(".settings-group__title") === "隐藏后的样子|什么时候收起|露出" && texts(".tuck-settings__strip-row .settings-thumbs__label") === "标准露边|极简细线|贴边隐身" && Boolean(document.querySelector(".tuck-preview .tuck-mock__island")),
-    "Tuck opens on a live preview and picks the tucked edge from three thumbnails");
+  check(texts(".settings-group__title") === "什么时候收起|指定的软件|隐藏后的样子|露出" && texts(".tuck-settings__strip-row .settings-thumbs__label") === "标准露边|极简细线|贴边隐身" && Boolean(document.querySelector(".tuck-preview .tuck-mock__island")),
+    "Tuck starts with when to tuck and the apps, then a live preview and three thumbnails for the tucked edge");
+  await checkTuckModes(check);
   check(!settingRow("这些时候不收起"), "Idle tuck holds are hidden while idle tuck is off");
-  await act(async () => { holdRow("闲置时贴边隐藏")!.click(); });
+  await act(async () => { tuckModeButton("闲着就收")!.click(); });
   check(["待办", "Agent", "消息"].every((label) => holdChip(label)?.getAttribute("aria-pressed") === "true") && holdChip("音乐")?.getAttribute("aria-pressed") === "false",
     "Idle tuck holds are one row of chips: todo, agent and unread messages on, music off by default");
   check(!settingRow("这些时候不收起")?.closest("details") && [...document.querySelectorAll<HTMLElement>(".settings-group")].find((group) => group.querySelector(".settings-group__title")?.textContent === "露出")?.querySelector(".settings-row:last-child .settings-row__title")?.textContent === "最小化按钮" && settingRow("鼠标移到隐藏的岛上")?.checkVisibility(),
@@ -81,8 +83,8 @@ export async function checkPanelSettings({ check, click, element, openPage, sett
     && tuckedHoverButton("展开面板")?.getAttribute("aria-pressed") === "true",
     "Choosing to open the panel from a tucked island is saved");
   check(tuckedHover && tuckedHover.scrollWidth <= tuckedHover.clientWidth, "The tucked-hover choice fits its row");
-  const autoTuckTitles = ["游戏时贴边隐藏", "前台窗口最大化时自动贴边", "浏览器在前台时自动贴边"];
-  check(holdRow("游戏时贴边隐藏")?.checked === true && holdRow("前台窗口最大化时自动贴边")?.checked === false && holdRow("浏览器在前台时自动贴边")?.checked === false && autoTuckTitles.every((title) => { const row = settingRow(title); return Boolean(row && row.closest(".settings-group")?.querySelector(".settings-group__title")?.textContent === "什么时候收起" && row.scrollWidth <= row.clientWidth); }), "When-to-tuck lists game, maximized and browser auto-tuck switches without overflowing");
+  const autoTuckTitles = ["全屏时贴边隐藏", "前台窗口最大化时自动贴边", "浏览器在前台时自动贴边"];
+  check(holdRow("全屏时贴边隐藏")?.checked === true && holdRow("前台窗口最大化时自动贴边")?.checked === false && holdRow("浏览器在前台时自动贴边")?.checked === false && autoTuckTitles.every((title) => { const row = settingRow(title); return Boolean(row && row.closest(".settings-group")?.querySelector(".settings-group__title")?.textContent === "什么时候收起" && row.scrollWidth <= row.clientWidth); }), "When-to-tuck lists full-screen, maximized and browser auto-tuck switches without overflowing");
   await act(async () => { holdRow("前台窗口最大化时自动贴边")!.click(); }); await openPage("behaviorPower");
   check(holdRow("前台窗口最大化时自动贴边")?.checked === true && storedSettings().maximizedAutoTuck === true, "Tuck and Full-screen pages share the same maximizedAutoTuck switch");
   await act(async () => { holdRow("前台窗口最大化时自动贴边")!.click(); }); await openPage("behaviorTuck");

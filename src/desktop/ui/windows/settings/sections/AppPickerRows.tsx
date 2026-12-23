@@ -23,12 +23,14 @@ export function AppPickerRows({
   id,
   text,
   listed,
+  searchable = true,
   read,
   onAdd,
 }: {
   id: string;
   text: AppPickerText;
   listed: readonly { process: string }[];
+  searchable?: boolean;
   read: () => Promise<RecentApp[]>;
   onAdd: (process: string, name?: string) => void;
 }) {
@@ -55,6 +57,7 @@ export function AppPickerRows({
     <>
       <SettingsRow
         title={text.offered}
+        searchable={searchable}
         hint={text.offeredHint}
         control={
           <button className="game-apps__icon" type="button" aria-label={text.refresh} title={text.refresh} onClick={refresh}>
@@ -75,6 +78,7 @@ export function AppPickerRows({
       </SettingsRow>
       <SettingsRow
         title={text.manual}
+        searchable={searchable}
         hint={text.manualHint}
         description={problem ? <span role="alert">{text.problems[problem]}</span> : undefined}
         labelFor={`${id}-input`}

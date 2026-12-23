@@ -97,12 +97,12 @@ async function checkHomeSearch() {
   check(lineTitles().some((title) => title.includes("声音") || title.includes("提示音")), "A word that means the same finds the setting");
   await type("zzqxjv");
   check(document.querySelector(".home-results__empty"), "Nothing found says so");
-  await type("闲置时贴边隐藏");
-  const toggle = () => line("autoTuck").querySelector<HTMLInputElement>("input[role='switch']")!;
-  await until(() => document.querySelector(".setting-line[data-field='autoTuck']"));
-  check(!toggle().checked, "A switch shows its state in the results");
+  await type("有新消息时露出");
+  const toggle = () => line("revealOnMessage").querySelector<HTMLInputElement>("input[role='switch']")!;
+  await until(() => document.querySelector(".setting-line[data-field='revealOnMessage']"));
+  check(toggle().checked, "A switch shows its state in the results");
   await click(toggle());
-  check(toggle().checked && stored().autoTuck === true, "…and flips right there");
+  check(!toggle().checked && stored().revealOnMessage === false, "…and flips right there");
   await press(homeInput(), "ArrowDown");
   check(document.activeElement?.closest(".home-results"), "The down arrow moves into the results");
   await press(homeInput(), "Escape");
@@ -111,17 +111,34 @@ async function checkHomeSearch() {
 
 async function checkHome() {
   check(all(".settings-overview__tile").length === 10, "Ten everyday settings sit on the home page");
-  check(lineTitles().join() === zhCN.layout.autoTuck && localStorage.getItem(RECENT_SETTINGS_STORAGE_KEY) === '["autoTuck"]', "The setting just changed is listed as recent");
+  check(lineTitles().join() === zhCN.expand.revealOnMessage && localStorage.getItem(RECENT_SETTINGS_STORAGE_KEY) === '["revealOnMessage"]', "The setting just changed is listed as recent");
   const dnd = all(".settings-overview__tile").find((tile) => text(tile).includes(zhCN.gameMode.doNotDisturb))!.querySelector<HTMLInputElement>("input")!;
   await click(dnd);
   check(stored().gameDoNotDisturb === !DEFAULT_SETTINGS.gameDoNotDisturb && lineTitles()[0] === zhCN.gameMode.doNotDisturb, "A tile changes the setting and moves it to the top of the recent list");
-  await click(line("autoTuck").querySelector<HTMLButtonElement>(".setting-line__locate")!);
+  await click(line("revealOnMessage").querySelector<HTMLButtonElement>(".setting-line__locate")!);
   await until(() => document.querySelector(".settings-row--found"));
-  check(openSettingsPageId() === "behaviorTuck" && text(one(".settings-row--found .settings-row__title")) === zhCN.layout.autoTuck, "Go to opens the page and marks the row");
+  check(openSettingsPageId() === "behaviorTuck" && text(one(".settings-row--found .settings-row__title")) === zhCN.expand.revealOnMessage, "Go to opens the page and marks the row");
   check(all(".settings-row__changed").length === 1 && one(".settings-row__changed").closest(".settings-row")!.contains(one(".settings-row--found .settings-row__title")), "A changed setting has a dot next to its title, the others do not");
   check(getComputedStyle(one(".settings-sidebar__search")).visibility === "visible", "Other pages keep the sidebar search");
   await press(window, "k", PRIMARY);
   check(document.activeElement?.closest(".settings-sidebar__search"), "…and Ctrl+K reaches it");
+}
+
+async function checkTuckTile() {
+  await remount({ maximizedAutoTuck: true });
+  const trigger = () => one<HTMLButtonElement>(`.settings-overview__quick button[aria-label='${zhCN.expand.tuckMode}']`);
+  const pick = async (label: string) => {
+    await click(trigger());
+    await click((await until(() => all("[role='option']").find((option) => text(option) === label)))!);
+  };
+  check(text(trigger()) === zhCN.expand.tuckModes.scenes, "The tucking tile shows the way in use");
+  await pick(zhCN.expand.tuckModes.never);
+  check(text(trigger()) === zhCN.expand.tuckModes.never && !stored().gameAutoTuck && !stored().maximizedAutoTuck, "Never on the home page turns every case off");
+  await pick(zhCN.expand.tuckModes.scenes);
+  check(stored().gameAutoTuck && stored().maximizedAutoTuck && !stored().autoTuck, "…and going back restores the ones chosen before");
+  await pick(zhCN.expand.tuckModes.idle);
+  check(stored().autoTuck && lineTitles()[0] === zhCN.expand.tuckMode, "When idle is one pick away and listed as recent");
+  await remount({});
 }
 
 async function checkLookTiles() {
@@ -206,9 +223,9 @@ async function checkChangedPage() {
   check(count() === 2, "The home page counts what differs from the defaults");
   await openPage("changed");
   check(openSettingsPageId() === "changed" && text(one(".settings-page__crumb")) === `${zhCN.categories.overview}/${zhCN.categories.changed}`, "The button opens the list, one step below the home page");
-  check(text(line("autoTuck")).includes(zhCN.changed.original(zhCN.changed.off)) && all(".changed-settings .settings-group__title").map(text).every((title) => title.startsWith(`${zhCN.categories.entries.islandLayout} › `)), "Each setting says its default, under its entry and tab");
-  await click(line("autoTuck").querySelector<HTMLButtonElement>(".settings-link-button")!);
-  check(stored().autoTuck === DEFAULT_SETTINGS.autoTuck && !document.querySelector("[data-field='autoTuck']"), "Reset puts one setting back and takes it off the list");
+  check(text(line("revealOnMessage")).includes(zhCN.changed.original(zhCN.changed.on)) && all(".changed-settings .settings-group__title").map(text).every((title) => title.startsWith(`${zhCN.categories.entries.islandLayout} › `)), "Each setting says its default, under its entry and tab");
+  await click(line("revealOnMessage").querySelector<HTMLButtonElement>(".settings-link-button")!);
+  check(stored().revealOnMessage === DEFAULT_SETTINGS.revealOnMessage && !document.querySelector("[data-field='revealOnMessage']"), "Reset puts one setting back and takes it off the list");
   const resetAll = () => all<HTMLButtonElement>(".changed-settings__top .settings-link-button");
   await click(resetAll()[0]);
   check(stored().gameDoNotDisturb === !DEFAULT_SETTINGS.gameDoNotDisturb && resetAll().length === 2, "Resetting everything asks first, in place");
@@ -241,7 +258,7 @@ async function checkRowsMatchFields() {
     const other = item.choices && Object.keys(item.choices(zhCN)).find((value) => value !== DEFAULT_SETTINGS[item.key]);
     if (other) flipped[item.key] = other;
   }
-  await remount({ ...flipped, hoverSwitchPage: true, expandTrigger: "hover", appearanceMode: "liquidGlass", tuckStyle: "line" } as Partial<IslandSettings>);
+  await remount({ ...flipped, autoTuck: true, hoverSwitchPage: true, expandTrigger: "hover", appearanceMode: "liquidGlass", tuckStyle: "line" } as Partial<IslandSettings>);
   const now = stored();
   const pages = [...new Set(SETTING_FIELDS.filter((item) => isChanged(item, now)).map((item) => item.page))];
   const wrongDots: string[] = [];
@@ -310,6 +327,7 @@ if (show === null) {
     await checkRowsMatchFields();
     await checkNoticePause();
     await checkIslandTile();
+    await checkTuckTile();
     await checkCustomSwatch();
     await checkLookTiles();
     await checkOpacityCards();

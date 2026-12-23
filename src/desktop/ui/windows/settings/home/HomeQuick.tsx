@@ -6,6 +6,7 @@ import { SettingsSwitch } from "../../../components/settings/SettingsSwitch";
 import { LOCALE_CODES, LOCALE_LABELS, isLocaleCode, useErrorText, useTranslation, type LocaleCode } from "../../../i18n";
 import { isMacOS, useDevBuild } from "../../../lib/platform";
 import { THEME_MODES } from "../../../lib/theme/themeMode";
+import { TUCK_MODES, tuckModeOf, tuckModePatch } from "../../../lib/settings/tuckMode";
 import type { IslandSettings, ThemeMode } from "../../../lib/settings/types";
 import { fieldOf } from "../changed/settingFields";
 import type { SettingsLink } from "../categories";
@@ -69,6 +70,18 @@ export function HomeQuick({ settings, locale, onLocaleChange, onChange, onOpenPa
           const item = fieldOf(key);
           if (!item) return null;
           const label = key === "messageNotice" ? text.noticeTile : item.title(s);
+          if (key === "autoTuck") {
+            return (
+              <HomeTile key={key} icon={icon} label={s.expand.tuckTitle} title={s.expand.tuckModeHint}>
+                <SettingsSelect
+                  value={tuckModeOf(settings)}
+                  options={TUCK_MODES.map((mode) => ({ value: mode, label: s.expand.tuckModes[mode] }))}
+                  ariaLabel={s.expand.tuckMode}
+                  onChange={(mode) => onChange(tuckModePatch(settings, mode))}
+                />
+              </HomeTile>
+            );
+          }
           const labels = item.choices?.(s);
           const inputId = `${id}-${key}`;
           if (!labels) {

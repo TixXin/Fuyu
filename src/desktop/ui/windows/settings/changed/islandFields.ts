@@ -1,4 +1,5 @@
 import { isMacOS } from "../../../lib/platform.ts";
+import { tuckModeOf } from "../../../lib/settings/tuckMode.ts";
 import { tuckLipHeight } from "../../../lib/settings/tuckLip.ts";
 import { NOTCH_RIM_SETTING_KEYS, NOTCH_RING_SETTING_KEYS } from "./notchKeys.ts";
 import { amount, choice, delay, idle, other, percent, pixels, scale, toggle, type SettingField } from "./field.ts";
@@ -130,7 +131,8 @@ export const MOTION_FIELDS: readonly SettingField[] = [
   choice("tuckHintStyle", "behaviorTuck", (s) => s.expand.tuckHint, (s) => ({ none: s.expand.tuckHintNone, dot: s.expand.tuckHintDot, glow: s.expand.tuckHintGlow })),
   choice("tuckHintColor", "behaviorTuck", (s) => s.expand.tuckHintColor, (s) => ({ contrast: s.expand.tuckHintColorContrast, island: s.expand.tuckHintColorIsland, custom: s.expand.tuckHintColorCustom }), { also: ["tuckHintCustomColor"] }),
   toggle("tuckHintBreathe", "behaviorTuck", (s) => s.expand.tuckHintBreathe),
-  toggle("autoTuck", "behaviorTuck", (s) => s.layout.autoTuck),
+  other("autoTuck", "behaviorTuck", (s) => s.expand.tuckMode, {}, (settings, s) => s.expand.tuckModes[tuckModeOf(settings)]),
+  toggle("appAutoTuck", "behaviorTuck", (s) => s.gameMode.windowTuck.apps),
   amount("autoTuckSeconds", "behaviorTuck", (s) => s.layout.autoTuckSeconds, idle),
   other("autoTuckHoldTodo", "behaviorTuck", (s) => s.expand.holds, { also: ["autoTuckHoldAgent", "autoTuckHoldMusic", "autoTuckHoldMessages"] }),
   toggle("autoTuckRetract", "behaviorTuck", (s) => s.layout.autoTuckRetract),

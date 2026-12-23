@@ -542,15 +542,21 @@
                           </button>
                         </div>
                       </div>
-                      <div class="settings-overview__tile">
-                        <label class="settings-overview__tile-label" for="_id3_-autoTuck">
+                      <div class="settings-overview__tile" title="「只在这些时候」平时不收，只在选中的情况里贴边；「闲着就收」是一段时间没有操作就贴边。">
+                        <span class="settings-overview__tile-label">
                           <svg aria-hidden="true" class="lucide lucide-panel-top-close" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
-                          闲置时贴边隐藏
-                        </label>
-                        <span class="settings-switch">
-                          <input id="_id3_-autoTuck" role="switch" type="checkbox">
-                          <span aria-hidden="true" class="settings-switch__track"></span>
+                          贴边隐藏
                         </span>
+                        <div class="settings-select">
+                          <div class="select-control">
+                            <button aria-controls="_id6_" aria-expanded="false" aria-haspopup="listbox" aria-label="自动贴边隐藏" class="select-control__trigger" role="combobox" type="button">
+                              <span>
+                                只在这些时候
+                              </span>
+                              <svg aria-hidden="true" class="lucide lucide-chevron-down select-control__chevron" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                            </button>
+                          </div>
+                        </div>
                       </div>
                       <div class="settings-overview__tile">
                         <label class="settings-overview__tile-label" for="_id3_-gameDoNotDisturb">
@@ -590,34 +596,11 @@
                           <svg aria-hidden="true" class="lucide lucide-bot" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
                         </span>
                         <span class="settings-overview__feature-text">
-                          <label class="settings-overview__feature-name" for="_id6_">
+                          <label class="settings-overview__feature-name" for="_id7_">
                             AI Agent
                           </label>
                           <span class="settings-overview__feature-hint">
                             Claude Code、Codex 在干什么、在等你，岛上一眼看到
-                          </span>
-                        </span>
-                        <span class="settings-overview__feature-side">
-                          <span class="settings-switch">
-                            <input checked="" id="_id6_" role="switch" type="checkbox">
-                            <span aria-hidden="true" class="settings-switch__track"></span>
-                          </span>
-                          <button class="settings-overview__open" type="button">
-                            设置
-                            <svg aria-hidden="true" class="lucide lucide-chevron-right" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
-                          </button>
-                        </span>
-                      </li>
-                      <li class="settings-overview__feature settings-overview__feature--on" data-feature="todos">
-                        <span aria-hidden="true" class="settings-overview__feature-icon">
-                          <svg aria-hidden="true" class="lucide lucide-list-todo" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
-                        </span>
-                        <span class="settings-overview__feature-text">
-                          <label class="settings-overview__feature-name" for="_id7_">
-                            待办
-                          </label>
-                          <span class="settings-overview__feature-hint">
-                            岛上记今天要做的事，做完打勾
                           </span>
                         </span>
                         <span class="settings-overview__feature-side">
@@ -631,16 +614,16 @@
                           </button>
                         </span>
                       </li>
-                      <li class="settings-overview__feature settings-overview__feature--on" data-feature="calendar">
+                      <li class="settings-overview__feature settings-overview__feature--on" data-feature="todos">
                         <span aria-hidden="true" class="settings-overview__feature-icon">
-                          <svg aria-hidden="true" class="lucide lucide-calendar-days" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <svg aria-hidden="true" class="lucide lucide-list-todo" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
                         </span>
                         <span class="settings-overview__feature-text">
                           <label class="settings-overview__feature-name" for="_id8_">
-                            日历
+                            待办
                           </label>
                           <span class="settings-overview__feature-hint">
-                            看日程，会议开始前在岛上提醒
+                            岛上记今天要做的事，做完打勾
                           </span>
                         </span>
                         <span class="settings-overview__feature-side">
@@ -654,16 +637,16 @@
                           </button>
                         </span>
                       </li>
-                      <li class="settings-overview__feature settings-overview__feature--on" data-feature="music">
+                      <li class="settings-overview__feature settings-overview__feature--on" data-feature="calendar">
                         <span aria-hidden="true" class="settings-overview__feature-icon">
-                          <svg aria-hidden="true" class="lucide lucide-music" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <svg aria-hidden="true" class="lucide lucide-calendar-days" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
                         </span>
                         <span class="settings-overview__feature-text">
                           <label class="settings-overview__feature-name" for="_id9_">
-                            音乐
+                            日历
                           </label>
                           <span class="settings-overview__feature-hint">
-                            显示正在播放的歌和歌词，切歌暂停
+                            看日程，会议开始前在岛上提醒
                           </span>
                         </span>
                         <span class="settings-overview__feature-side">
@@ -677,16 +660,16 @@
                           </button>
                         </span>
                       </li>
-                      <li class="settings-overview__feature settings-overview__feature--on" data-feature="clipboard">
+                      <li class="settings-overview__feature settings-overview__feature--on" data-feature="music">
                         <span aria-hidden="true" class="settings-overview__feature-icon">
-                          <svg aria-hidden="true" class="lucide lucide-clipboard-list" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <svg aria-hidden="true" class="lucide lucide-music" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
                         </span>
                         <span class="settings-overview__feature-text">
                           <label class="settings-overview__feature-name" for="_id10_">
-                            剪贴板
+                            音乐
                           </label>
                           <span class="settings-overview__feature-hint">
-                            记住复制过的文字和图片，随时再贴
+                            显示正在播放的歌和歌词，切歌暂停
                           </span>
                         </span>
                         <span class="settings-overview__feature-side">
@@ -700,12 +683,35 @@
                           </button>
                         </span>
                       </li>
+                      <li class="settings-overview__feature settings-overview__feature--on" data-feature="clipboard">
+                        <span aria-hidden="true" class="settings-overview__feature-icon">
+                          <svg aria-hidden="true" class="lucide lucide-clipboard-list" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </span>
+                        <span class="settings-overview__feature-text">
+                          <label class="settings-overview__feature-name" for="_id11_">
+                            剪贴板
+                          </label>
+                          <span class="settings-overview__feature-hint">
+                            记住复制过的文字和图片，随时再贴
+                          </span>
+                        </span>
+                        <span class="settings-overview__feature-side">
+                          <span class="settings-switch">
+                            <input checked="" id="_id11_" role="switch" type="checkbox">
+                            <span aria-hidden="true" class="settings-switch__track"></span>
+                          </span>
+                          <button class="settings-overview__open" type="button">
+                            设置
+                            <svg aria-hidden="true" class="lucide lucide-chevron-right" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
+                      </li>
                       <li class="settings-overview__feature" data-feature="screenshot">
                         <span aria-hidden="true" class="settings-overview__feature-icon">
                           <svg aria-hidden="true" class="lucide lucide-crop" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
                         </span>
                         <span class="settings-overview__feature-text">
-                          <label class="settings-overview__feature-name" for="_id11_">
+                          <label class="settings-overview__feature-name" for="_id12_">
                             截图
                           </label>
                           <span class="settings-overview__feature-hint">
@@ -714,7 +720,7 @@
                         </span>
                         <span class="settings-overview__feature-side">
                           <span class="settings-switch">
-                            <input id="_id11_" role="switch" type="checkbox">
+                            <input id="_id12_" role="switch" type="checkbox">
                             <span aria-hidden="true" class="settings-switch__track"></span>
                           </span>
                         </span>
@@ -724,7 +730,7 @@
                           <svg aria-hidden="true" class="lucide lucide-languages" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
                         </span>
                         <span class="settings-overview__feature-text">
-                          <label class="settings-overview__feature-name" for="_id12_">
+                          <label class="settings-overview__feature-name" for="_id13_">
                             翻译
                           </label>
                           <span class="settings-overview__feature-hint">
@@ -733,7 +739,7 @@
                         </span>
                         <span class="settings-overview__feature-side">
                           <span class="settings-switch">
-                            <input checked="" id="_id12_" role="switch" type="checkbox">
+                            <input checked="" id="_id13_" role="switch" type="checkbox">
                             <span aria-hidden="true" class="settings-switch__track"></span>
                           </span>
                           <button class="settings-overview__open" type="button">
@@ -747,7 +753,7 @@
                           <svg aria-hidden="true" class="lucide lucide-mic" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
                         </span>
                         <span class="settings-overview__feature-text">
-                          <label class="settings-overview__feature-name" for="_id13_">
+                          <label class="settings-overview__feature-name" for="_id14_">
                             语音输入
                           </label>
                           <span class="settings-overview__feature-hint">
@@ -756,7 +762,7 @@
                         </span>
                         <span class="settings-overview__feature-side">
                           <span class="settings-switch">
-                            <input id="_id13_" role="switch" type="checkbox">
+                            <input id="_id14_" role="switch" type="checkbox">
                             <span aria-hidden="true" class="settings-switch__track"></span>
                           </span>
                         </span>
@@ -766,7 +772,7 @@
                           <svg aria-hidden="true" class="lucide lucide-inbox" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
                         </span>
                         <span class="settings-overview__feature-text">
-                          <label class="settings-overview__feature-name" for="_id14_">
+                          <label class="settings-overview__feature-name" for="_id15_">
                             文件中转
                           </label>
                           <span class="settings-overview__feature-hint">
@@ -775,7 +781,7 @@
                         </span>
                         <span class="settings-overview__feature-side">
                           <span class="settings-switch">
-                            <input checked="" id="_id14_" role="switch" type="checkbox">
+                            <input checked="" id="_id15_" role="switch" type="checkbox">
                             <span aria-hidden="true" class="settings-switch__track"></span>
                           </span>
                           <button class="settings-overview__open" type="button">
@@ -789,7 +795,7 @@
                           <svg aria-hidden="true" class="lucide lucide-timer" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="18" xmlns="http://www.w3.org/2000/svg"></svg>
                         </span>
                         <span class="settings-overview__feature-text">
-                          <label class="settings-overview__feature-name" for="_id15_">
+                          <label class="settings-overview__feature-name" for="_id16_">
                             计时器
                           </label>
                           <span class="settings-overview__feature-hint">
@@ -798,7 +804,7 @@
                         </span>
                         <span class="settings-overview__feature-side">
                           <span class="settings-switch">
-                            <input checked="" id="_id15_" role="switch" type="checkbox">
+                            <input checked="" id="_id16_" role="switch" type="checkbox">
                             <span aria-hidden="true" class="settings-switch__track"></span>
                           </span>
                           <button class="settings-overview__open" type="button">
