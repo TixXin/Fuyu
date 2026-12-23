@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-22 | Mac | #2437（0.4.1-beta.2） | 194 | 未统计 | 约 44 分（02:23Z 开 PR 到 03:07Z 合入；代码 9e16b1188 在 00:25Z 先验，等用户答复手机 App 的提交约 90 分） | 2 | 先验 9e16b1188 时 mq:verify 报全过却漏跑 cargo test：winrel 上所有任务共用一个 origin/main，被别的任务改成了要验的提交，差异是空的；单独补跑 3851 条全过，版本号提交再验一轮时跑到了。rust-macos 两次没排到 Mac 机器，自动重跑，第三次过 | 修 land-check 的比较基准（已报总管）；修好前每次验完 grep「no Rust inputs changed」；要让 rust-macos 真跑，release:open 目前只能加 --unverified，应有单独的参数 |
 | 2026-12-22 | Mac | #2410 | 22 | 未统计 | 约 135 分（18:55Z 开验 b37cf6e0c 到 21:09Z 合入） | 2 | 整组检查在 winrel 上排队约 20 分钟，跑两次各约 34 分钟，都没过：第一次挂 official-worker-ready、worker-security-review，第二次换成 peer-events、release-prebuild、actions-host、plugin-cli-seam-inject，没有一条重合；六个文件在 winrel 上单独各跑 3 遍全过，CI 全过（含 rust-macos）。总管定按 CI 合，用 --unverified 推 | 单独重跑要用 mode 为 remote-only 的 FUYU_HEAVY_REMOTE_CONFIG，不然 Mac 空闲时会排到 Mac 上，证明不了 Windows；winrel 忙时整组检查挂了，重跑整组多半换一批挂，先单独跑挂的文件 |
 | 2026-12-22 | Mac | #2407 | 1 | 未统计 | 约 10 分（18:25Z 开 PR 到 18:35Z 合入，含总管审查） | 1 | CI 一轮过；签名前核对用 gh api 取 compare，0.4.1-beta.1 的差异有 1.5 MB，超过 spawnSync 默认 1 MB 被截断，误拒了 Mac 包，改成只取 status | 改 scripts/release 会让已编好的预构建作废（只有 docs/、tests/、.claude/ 不算），PR 开着就先对它的提交跑 release:prebuild，合入后树一样能直接用 |
 | 2026-12-22 | Mac | #2403（0.4.1-beta.1） | 76 | 未统计 | 约 71 分（17:00Z 开 PR 到 18:11Z 合入） | 2 | 第一轮 CI 挂两项：滚轮音量页缺快照（1f3f3bae0，1211fc0e8 已补），plugin-cli 升级测试写死 >=0.4.0，版本升到 0.4.1 就不成立（补 5a5a1d29e）。第二轮 CI 全过；本机 verify 和 build:exe 在 winrel 排队约 15 分钟，回归页 3 页超时，同一提交补跑后全过 | 改版本号会让写死「还没发布的版本」的测试变红；回归页补跑要在同一次里过完上次挂的全部页，记录才算齐 |
