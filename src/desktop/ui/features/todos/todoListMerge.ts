@@ -1,7 +1,10 @@
 import { withoutStart } from "./activeTodos.ts";
 import { addedImages, applyNoteEdit, applyTitleEdit, editLoss, typedNote, type TodoEditLoss } from "./editMerge.ts";
 import { MAX_TODO_SUBTASKS } from "./normalize.ts";
-import type { TodoItem, TodoSubtask } from "./types.ts";
+import { sortScheduledTodos } from "./schedule.ts";
+import type { ScheduledTodo, TodoItem, TodoSubtask } from "./types.ts";
+
+export type TodoLists = { todos: TodoItem[]; scheduled: ScheduledTodo[] };
 
 type Entry = { id: string };
 type Listed = Pick<TodoItem, "id" | "title" | "note" | "subtasks"> & Partial<Pick<TodoItem, "completed" | "startedAt" | "activeSubtaskId">>;
@@ -143,4 +146,22 @@ export function mergeTodoLists<T extends Listed>(
     },
     onGone: tellGone,
   });
+}
+
+export function keepUndeleted(before: TodoLists, after: TodoLists, file: TodoLists, movedHere: ReadonlyMap<string, number>): TodoLists {
+  const kept = new Set([...after.todos, ...after.scheduled].map((item) => item.id));
+  const missing = new Set([...before.todos, ...before.scheduled].map((item) => item.id).filter((id) => !kept.has(id)));
+  if (missing.size === 0) return after;
+  let { todos, scheduled } = after;
+  for (const id of missing) {
+    const wanted = (item: { id: string }) => item.id === id;
+    const inFile = file.todos.some(wanted) || file.scheduled.some(wanted);
+    if (!inFile && !movedHere.has(id)) continue;
+    const from = inFile ? file : before;
+    const today = from.todos.find(wanted);
+    const later = from.scheduled.find(wanted);
+    if (today) todos = [...todos, today];
+    else if (later) scheduled = sortScheduledTodos([...scheduled, later]);
+  }
+  return { todos, scheduled };
 }
