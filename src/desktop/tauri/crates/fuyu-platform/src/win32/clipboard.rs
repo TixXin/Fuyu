@@ -1,7 +1,7 @@
 use std::{thread, time::Duration};
 
 use windows::{
-    core::{w, Result, PCWSTR},
+    core::{w, Param, Result, HSTRING, PCWSTR},
     Win32::{
         Foundation::{HGLOBAL, HWND},
         System::{
@@ -19,6 +19,7 @@ use windows::{
 
 const OPEN_ATTEMPTS: usize = 10;
 const OPEN_PAUSE: Duration = Duration::from_millis(10);
+const EMPTY_OBJECT: [&str; 2] = ["DataObject", "Ole Private Data"];
 
 pub fn add_format_listener(window: HWND) -> Result<()> {
     unsafe { AddClipboardFormatListener(window) }
@@ -38,7 +39,12 @@ pub fn empty() -> Result<()> {
 }
 
 pub fn is_empty() -> bool {
-    unsafe { CountClipboardFormats() == 0 }
+    let count = usize::try_from(unsafe { CountClipboardFormats() }).unwrap_or(0);
+    holds_nothing(count, |name| has_format(format_id(&HSTRING::from(name))))
+}
+
+fn holds_nothing(count: usize, has: impl Fn(&str) -> bool) -> bool {
+    count == EMPTY_OBJECT.into_iter().filter(|name| has(name)).count()
 }
 
 pub fn owner_window() -> Option<HWND> {
@@ -50,7 +56,7 @@ pub fn owner_answers(limit: Duration) -> bool {
     limit > 0 && owner_window().is_none_or(|owner| super::window::send_message_with_timeout(owner, WM_NULL, 0, 0, limit))
 }
 
-fn format_id(name: PCWSTR) -> u32 {
+fn format_id(name: impl Param<PCWSTR>) -> u32 {
     unsafe { RegisterClipboardFormatW(name) }
 }
 
@@ -142,6 +148,20 @@ mod tests {
         for mark in [None, Some(None), Some(Some(1))] {
             assert!(!is_only_unrecorded(false, || mark), "{mark:?}");
         }
+    }
+
+    fn is_nothing(names: &[&str]) -> bool {
+        holds_nothing(names.len(), |name| names.contains(&name))
+    }
+
+    #[test]
+    fn a_clipboard_cleared_with_an_empty_data_object_holds_nothing() {
+        assert!(is_nothing(&[]));
+        assert!(is_nothing(&["DataObject", "Ole Private Data"]));
+        assert!(is_nothing(&["DataObject"]));
+        assert!(!is_nothing(&["DataObject", "Text", "Ole Private Data"]));
+        assert!(!is_nothing(&["Text"]));
+        assert!(!is_nothing(&["Clipboard Viewer Ignore"]));
     }
 
     #[test]
