@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.0.6
+
+- 修复：文件一时读不出或损坏时，你填的存储地址会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+
+- Fixed: the storage address you entered could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+
 ## 1.0.5
 
 - 电脑时间差得太多被服务器拒绝时，直接提示校准系统时间，不再说成密钥不对。

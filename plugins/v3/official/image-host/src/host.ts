@@ -1,8 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context, PluginSetupState } from "@fuyu/plugin-base";
 import { clipboardV1, secretsV1 } from "@fuyu/plugin-services";
+import { openOwnFile, storedObject } from "../../../../../packages/own-data-file/src/index.mjs";
+import { bindLocale, currentLocale } from "./locale.ts";
 import {
   ACTION_ID,
   EMPTY_STATE,
@@ -62,42 +64,27 @@ export function apply(ctx: Context) {
   const secrets = ctx.services.get(secretsV1);
   const clipboard = ctx.services.get(clipboardV1);
   const settings = (ctx as unknown as SettingsApi).settings;
-  const file = join(ctx.dataDir, CONFIG_FILE);
-  const stored = readStored();
+  bindLocale(ctx);
+  const file = openOwnFile(join(ctx.dataDir, CONFIG_FILE), {
+    parse: (raw) => normalizeStored(storedObject(raw)),
+    locale: currentLocale,
+    every: (run, ms) => ctx.setInterval(run, ms),
+    back: ({ value }) => {
+      if (value) ({ config, last } = value);
+      reportSetup();
+      publish();
+    },
+  });
+  const stored = file.load().value ?? normalizeStored(null);
   let config: HostConfig = stored.config;
   let last: LastUpload | null = stored.last;
   let keys: SavedKeys = NO_KEYS;
   let busy = false;
   let state: HostState = { ...EMPTY_STATE, config, last };
-  let writeSeq = 0;
-
-  function readStored() {
-    try {
-      return normalizeStored(JSON.parse(readFileSync(file, "utf8")));
-    } catch {
-      return normalizeStored(null);
-    }
-  }
-
-  function saveStrict(nextConfig: HostConfig, nextLast: LastUpload | null) {
-    mkdirSync(ctx.dataDir, { recursive: true });
-    const temp = `${file}.${Date.now()}.${++writeSeq}.tmp`;
-    try {
-      writeFileSync(temp, `${JSON.stringify({ config: nextConfig, last: nextLast }, null, 2)}\n`, "utf8");
-      renameSync(temp, file);
-    } catch (error) {
-      try {
-        rmSync(temp, { force: true });
-      } catch {
-        void 0;
-      }
-      throw error;
-    }
-  }
 
   function saveQuietly() {
     try {
-      saveStrict(config, last);
+      file.save({ config, last });
     } catch {
       void 0;
     }
@@ -212,9 +199,9 @@ export function apply(ctx: Context) {
   }
 
   ctx.clients.handle(METHODS.state, () => loadKeys(state.error?.reason === "secrets" ? null : state.error));
-  ctx.clients.handle(METHODS.setConfig, (params?: unknown) => {
+  file.editing(ctx.clients)(METHODS.setConfig, (params?: unknown) => {
     const next = normalizeConfig(params, config);
-    saveStrict(next, last);
+    file.save({ config: next, last });
     config = next;
     reportSetup();
     return publish(null);
