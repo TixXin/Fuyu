@@ -2,7 +2,8 @@ import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { messagesV1 } from "@fuyu/plugin-services";
 import { EXTREME_QUIET_MS, extremeDecision } from "./alerts.ts";
-import { MAX_CITIES, initialConfig, normalizeConfig, sampleCityFor, type SavedCity, type WeatherConfig } from "./config.ts";
+import { MAX_CITIES, normalizeConfig, sampleCityFor, type SavedCity, type WeatherConfig } from "./config.ts";
+import { openConfig } from "./configFile.ts";
 import { problemFrom } from "./failures.ts";
 import { clockOfIso, convertForecastUnits, forecastFrom, formatClock, formatWind, systemUses12Hour, uses12Hour } from "./format.ts";
 import { searchPlacesMulti } from "./geocoding.ts";
@@ -21,7 +22,6 @@ import { registerWeatherService, reportSetup, resolveFetcher } from "./weatherSe
 export const name = "@fuyu/weather";
 export const inject = { clients: null, commands: null, "messages/v1": null, http: { required: false }, settings: { required: false } };
 
-const CONFIG_FILE = "config.json";
 const CACHE_FILE = "cache.json";
 const RETRY_MINUTES = [1, 2, 5, 10];
 
@@ -31,7 +31,12 @@ export function apply(ctx: Context) {
   const fetcher = resolveFetcher(ctx);
 
   const dataDir = ctx.dataDir;
-  let config = initialConfig(readJson<unknown>(join(dataDir, CONFIG_FILE)), currentLocale() === "zh-CN");
+  const file = openConfig(ctx, (next) => {
+    config = next;
+    start();
+  });
+  const { edit } = file;
+  let config = file.config;
   const store = loadCacheStore(readJson<unknown>(join(dataDir, CACHE_FILE)));
   let loading = false;
   let problem: WeatherProblem | null = null;
@@ -101,7 +106,7 @@ export function apply(ctx: Context) {
   const toPhone = shareOnPhone(ctx, snapshot);
   const toMacWidget = shareOnMacosWidget(ctx, snapshot);
   const saveConfigFile = () => {
-    if (!disposed) writeJson(dataDir, CONFIG_FILE, config);
+    if (!disposed) file.save(config);
   };
   const saveCacheFile = () => {
     if (!disposed) writeJson(dataDir, CACHE_FILE, store);
@@ -180,7 +185,7 @@ export function apply(ctx: Context) {
       store.entries[upgraded.id] = store.entries[oldId];
       delete store.entries[oldId];
     }
-    saveConfigFile();
+    if (!file.waiting()) saveConfigFile();
     return upgraded;
   }
 
@@ -283,9 +288,13 @@ export function apply(ctx: Context) {
 
   const reportCity = () => reportSetup(ctx, { needed: config.cities.length === 0, hint: SETUP_HINT });
 
-  syncSchedule();
-  reportCity();
-  if (config.cities.length > 0) void updateCity(activeCity(), false);
+  function start() {
+    syncSchedule();
+    reportCity();
+    if (config.cities.length > 0) void updateCity(activeCity(), false);
+  }
+
+  start();
 
   async function setConfig(patch: Partial<WeatherConfig> | undefined): Promise<WeatherState> {
     const prev = config;
@@ -423,7 +432,7 @@ export function apply(ctx: Context) {
   }
 
   ctx.clients.handle(METHODS.getState, async () => snapshot());
-  ctx.clients.handle(METHODS.setConfig, async (params?: Partial<WeatherConfig>) => setConfig(params));
+  edit(METHODS.setConfig, async (params?: Partial<WeatherConfig>) => setConfig(params));
   ctx.clients.handle(METHODS.refresh, async () => refreshAll());
   ctx.clients.handle(METHODS.searchCities, (params?: { query?: string }) =>
     searchPlacesMulti(String(params?.query ?? ""), fetcher).then(
@@ -431,10 +440,10 @@ export function apply(ctx: Context) {
       (error: unknown): CitySearch => ({ results: [], problem: problemFrom(error) }),
     ));
   ctx.clients.handle(METHODS.locateCity, async () => ({ place: await locateCurrentCity(fetcher) }));
-  ctx.clients.handle(METHODS.addCity, async (params?: { place?: WeatherPlace }) => addCity(params?.place));
-  ctx.clients.handle(METHODS.removeCity, async (params?: { id?: string }) => removeCity(params?.id));
-  ctx.clients.handle(METHODS.setPrimaryCity, async (params?: { id?: string }) => setPrimaryCity(params?.id));
-  ctx.clients.handle(METHODS.selectCity, async (params?: { id?: string }) => selectCity(params?.id));
-  ctx.clients.handle(METHODS.restoreSample, async () => restoreSample());
+  edit(METHODS.addCity, async (params?: { place?: WeatherPlace }) => addCity(params?.place));
+  edit(METHODS.removeCity, async (params?: { id?: string }) => removeCity(params?.id));
+  edit(METHODS.setPrimaryCity, async (params?: { id?: string }) => setPrimaryCity(params?.id));
+  edit(METHODS.selectCity, async (params?: { id?: string }) => selectCity(params?.id));
+  edit(METHODS.restoreSample, async () => restoreSample());
   ctx.commands.register("refresh", () => refreshAll(), { title: { "zh-CN": "立即刷新天气", en: "Refresh weather now" } });
 }
