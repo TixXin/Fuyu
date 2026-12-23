@@ -1,0 +1,24 @@
+{
+  "order": ["GitHub", "A", "B", "C"],
+  "direct": "GitHub",
+  "silentMs": 2000,
+  "maxRacing": 3,
+  "cases": [
+    {"name": "a direct answer in time asks nobody else", "sources": {"GitHub": [[[300, "moved"], [900, "done"]]]}, "expect": {"winner": "GitHub", "at": 900, "launches": [["GitHub", 0]], "cancelled": []}},
+    {"name": "a silent direct brings in the first mirror after two seconds", "sources": {"GitHub": [[]], "A": [[[300, "done"]]]}, "expect": {"winner": "A", "at": 2300, "launches": [["GitHub", 0], ["A", 2000]], "cancelled": ["GitHub"]}},
+    {"name": "another mirror joins every two silent seconds", "sources": {"GitHub": [[]], "A": [[]], "B": [[[500, "done"]]]}, "expect": {"winner": "B", "at": 4500, "launches": [["GitHub", 0], ["A", 2000], ["B", 4000]], "cancelled": ["GitHub", "A"]}},
+    {"name": "no more than three run at once, and a failure frees a place", "sources": {"GitHub": [[]], "A": [[]], "B": [[[5000, "fail"]]], "C": [[[100, "done"]]]}, "expect": {"winner": "C", "at": 9100, "launches": [["GitHub", 0], ["A", 2000], ["B", 4000], ["C", 9000]], "cancelled": ["GitHub", "A"]}},
+    {"name": "an error moves on at once", "sources": {"GitHub": [[[100, "fail"]]], "A": [[[200, "done"]]]}, "expect": {"winner": "A", "at": 300, "launches": [["GitHub", 0], ["A", 100]], "cancelled": []}},
+    {"name": "headers followed by silence count as silence", "sources": {"GitHub": [[[300, "moved"]]], "A": [[[200, "done"]]]}, "expect": {"winner": "A", "at": 2500, "launches": [["GitHub", 0], ["A", 2300]], "cancelled": ["GitHub"]}},
+    {"name": "steady data keeps the direct source alone", "sources": {"GitHub": [[[1500, "moved"], [3000, "moved"], [4500, "moved"], [6000, "moved"], [7000, "done"]]]}, "expect": {"winner": "GitHub", "at": 7000, "launches": [["GitHub", 0]], "cancelled": []}},
+    {"name": "a slow direct answer still wins when it is first", "sources": {"GitHub": [[[2500, "done"]]], "A": [[[3000, "done"]]]}, "expect": {"winner": "GitHub", "at": 2500, "launches": [["GitHub", 0], ["A", 2000]], "cancelled": ["A"]}},
+    {"name": "a result that fails its check does not win", "sources": {"GitHub": [[[5000, "done"]]], "A": [[[100, "fail"]]], "B": [[]]}, "expect": {"winner": "GitHub", "at": 5000, "launches": [["GitHub", 0], ["A", 2000], ["B", 2100]], "cancelled": ["B"]}},
+    {"name": "the first to claim downloads alone, and the others come back only after it fails", "sources": {"GitHub": [[], [[300, "done"]]], "A": [[[200, "claim"], [6000, "fail"]]], "B": [[]], "C": [[]]}, "expect": {"winner": "GitHub", "at": 12300, "launches": [["GitHub", 0], ["A", 2000], ["B", 8000], ["C", 10000], ["GitHub", 12000]], "cancelled": ["GitHub", "B", "C"]}},
+    {"name": "nothing joins while a claimed download pauses", "sources": {"GitHub": [[[300, "moved"], [400, "claim"], [9000, "done"]]]}, "expect": {"winner": "GitHub", "at": 9000, "launches": [["GitHub", 0]], "cancelled": []}},
+    {"name": "a mirror's missing waits for the direct source", "sources": {"GitHub": [[[5000, "done"]]], "A": [[[100, "missing"]]], "B": [[]]}, "expect": {"winner": "GitHub", "at": 5000, "launches": [["GitHub", 0], ["A", 2000], ["B", 2100]], "cancelled": ["B"]}},
+    {"name": "a mirror's missing counts once the direct source has failed", "sources": {"GitHub": [[[3000, "fail"]]], "A": [[[100, "missing"]]], "B": [[]]}, "expect": {"winner": "A", "at": 3000, "launches": [["GitHub", 0], ["A", 2000], ["B", 2100]], "cancelled": ["B"]}},
+    {"name": "the direct source's missing is final", "sources": {"GitHub": [[[2500, "missing"]]], "A": [[]]}, "expect": {"winner": "GitHub", "at": 2500, "launches": [["GitHub", 0], ["A", 2000]], "cancelled": ["A"]}},
+    {"name": "without racing the next source waits for a failure", "hedge": false, "sources": {"GitHub": [[[15000, "fail"]]], "A": [[[300, "done"]]]}, "expect": {"winner": "A", "at": 15300, "launches": [["GitHub", 0], ["A", 15000]], "cancelled": []}},
+    {"name": "every source failing has no winner", "sources": {"GitHub": [[[100, "fail"]]], "A": [[[100, "fail"]]], "B": [[[100, "fail"]]], "C": [[[100, "fail"]]]}, "expect": {"winner": null, "at": 400, "launches": [["GitHub", 0], ["A", 100], ["B", 200], ["C", 300]], "cancelled": []}}
+  ]
+}

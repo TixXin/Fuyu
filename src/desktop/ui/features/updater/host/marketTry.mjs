@@ -53,7 +53,7 @@ export function createMarketTry({ dataDir, downloader, context }) {
     if (res.bytes.length !== asset.size) throw marketError("invalid", "the try package file does not have the size in the index");
     if (createHash("sha256").update(res.bytes).digest("hex") !== asset.sha256) throw marketError("bad-sha256", "the try package file does not match the SHA-256 in the index");
     return res.bytes;
-  }, "the try package");
+  }, "the try package", { exclusive: true });
 
   const prune = (keep) => {
     let names = [];

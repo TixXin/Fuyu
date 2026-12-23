@@ -59,7 +59,7 @@ export function createMarketInstaller({ pluginsDir, appVersion, platform, downlo
           throw marketError("bad-sha256", `Package SHA-256 mismatch: expected ${step.versionEntry.sha256}, got ${sha256}`);
         }
         return res.bytes;
-      }, label, { stage: DOWNLOAD_STAGES.PACKAGE });
+      }, label, { stage: DOWNLOAD_STAGES.PACKAGE, exclusive: true });
       report?.(index, "download", buf.length);
       downloaded.push({ ...step, buf });
     }
