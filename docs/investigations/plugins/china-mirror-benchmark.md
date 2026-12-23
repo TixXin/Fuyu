@@ -19,11 +19,11 @@ last_reviewed: 2026-12-23
 4. **`ghproxy.net` 只能算勉强可用**：索引 10/15、插件包 11/15 成功，中位要 8–10 秒。
 5. **`ghfast.top` 已经不能用**：域名查不到地址，注册局把它标成了停用（`server hold`），换网络也没用。12-20 测到的「TLS 握手断开」是代理的假 IP 把这件事盖住了。
 
-### 建议（这次没改代码）
+### 后来怎么处理的
 
-- 镜像顺序改成 `hk.gh-proxy.org` → `gh-proxy.com` → `gh-proxy.org` → `ghproxy.net`，前后端两处一起改。
-- 去掉 `ghfast.top`。除了镜像列表，它还在发布说明的「国内镜像」下载链接（`scripts/release/notes-draft.mjs`）、更新端点（`tauri.conf.json`）和社群列表的备用地址里。发布说明里的链接用户点开就是打不开，应该最先换。
-- GitHub 直连是否还排第一，要另外定：放后面能省掉 15 秒等待，但会改变能直连用户的默认行为。
+- `ghfast.top` 已从应用、更新端点和发布说明脚本里去掉（[C337](/docs/tasks/0-archive/C/C337.md)）。更早的发布说明没改。
+- 镜像顺序是 `gh-proxy.org` → `gh-proxy.com` → `hk.gh-proxy.org` → `ghproxy.net`。`hk.gh-proxy.org` 最快，但它的域名解析转到第三方域名，所以没排到前面。
+- GitHub 直连仍排第一。不通时怎么少等，见 C338（#2448）。
 
 ### 怎么测的
 
