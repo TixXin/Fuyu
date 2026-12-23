@@ -34,6 +34,7 @@ type HostBridge = WindowContext["host"];
 
 function useBaseWidgetsState(host: HostBridge) {
   const [view, setView] = useState<BaseWidgetsViewState>(INITIAL_VIEW);
+  const [presetError, setPresetError] = useState<string | null>(null);
 
   const reload = useCallback(() => {
     void host
@@ -54,6 +55,7 @@ function useBaseWidgetsState(host: HostBridge) {
 
   const invoke = useCallback(
     async (method: string, params?: Record<string, unknown>): Promise<BaseWidgetsViewState | null> => {
+      setPresetError(null);
       try {
         const next = await host.call<BaseWidgetsViewState>(method, params);
         if (next && typeof next === "object") {
@@ -61,7 +63,8 @@ function useBaseWidgetsState(host: HostBridge) {
           return next;
         }
         return null;
-      } catch {
+      } catch (reason) {
+        if (method === "savePreset" || method === "deletePreset") setPresetError(reason instanceof Error ? reason.message : String(reason));
         reload();
         return null;
       }
@@ -69,7 +72,7 @@ function useBaseWidgetsState(host: HostBridge) {
     [host, reload],
   );
 
-  return { view, invoke };
+  return { view, presetError, invoke };
 }
 
 export default function apply(ctx: WindowContext) {
@@ -105,7 +108,7 @@ export default function apply(ctx: WindowContext) {
   function DesktopWidgetsFullSection() {
     const locale = useSyncExternalStore(onLocaleChange, currentLocale);
     const copy = TEXT[locale];
-    const { view, invoke } = useBaseWidgetsState(host);
+    const { view, presetError, invoke } = useBaseWidgetsState(host);
     const { settings, supported, displays, externalWidgets, presets } = view;
     const [presetName, setPresetName] = useState("");
     const [resetAtWidgetsKey, setResetAtWidgetsKey] = useState<string | null>(null);
@@ -279,13 +282,15 @@ export default function apply(ctx: WindowContext) {
                   onClick={() => {
                     const trimmed = presetName.trim();
                     if (!trimmed) return;
-                    setPresetName("");
-                    void invoke("savePreset", { name: trimmed });
+                    void invoke("savePreset", { name: trimmed }).then((next) => {
+                      if (next) setPresetName((current) => (current.trim() === trimmed ? "" : current));
+                    });
                   }}
                 >
                   {copy.savePresetAction}
                 </button>
               </div>
+              {presetError && <span role="alert" className="fuyu-base-dw__hint is-error">{presetError}</span>}
               {presets.length === 0 ? (
                 <span className="fuyu-base-dw__hint">{copy.noPresetsHint}</span>
               ) : (
