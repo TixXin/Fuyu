@@ -23,6 +23,7 @@ static ENABLED: AtomicBool = AtomicBool::new(false);
 static RESTORED: AtomicBool = AtomicBool::new(false);
 static PENDING: AtomicBool = AtomicBool::new(false);
 static FROZEN: AtomicBool = AtomicBool::new(false);
+static RESTORING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -89,15 +90,19 @@ pub(super) fn thaw() {
     FROZEN.store(false, Ordering::SeqCst);
 }
 
+fn saving_allowed() -> bool {
+    ENABLED.load(Ordering::SeqCst) && !FROZEN.load(Ordering::SeqCst) && !RESTORING.load(Ordering::SeqCst)
+}
+
 pub(super) fn request_save(app: &AppHandle) {
-    if !ENABLED.load(Ordering::SeqCst) || FROZEN.load(Ordering::SeqCst) || PENDING.swap(true, Ordering::SeqCst) {
+    if !saving_allowed() || PENDING.swap(true, Ordering::SeqCst) {
         return;
     }
     let app = app.clone();
     thread::spawn(move || {
         thread::sleep(SAVE_DELAY);
         PENDING.store(false, Ordering::SeqCst);
-        if ENABLED.load(Ordering::SeqCst) && !FROZEN.load(Ordering::SeqCst) {
+        if saving_allowed() {
             if let Err(error) = save(&app) {
                 eprintln!("failed to remember the pins: {error}");
             }
@@ -146,21 +151,44 @@ fn remove_unlisted(dir: &Path, pins: &[SavedPin]) {
     }
 }
 
+struct Restoring;
+
+impl Restoring {
+    fn begin() -> Self {
+        RESTORING.store(true, Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for Restoring {
+    fn drop(&mut self) {
+        RESTORING.store(false, Ordering::SeqCst);
+    }
+}
+
+fn bring_back(saved: Vec<SavedPin>, mut place: impl FnMut(SavedPin)) {
+    let _restoring = Restoring::begin();
+    for pin in saved {
+        place(pin);
+    }
+}
+
 fn restore(app: &AppHandle) {
     let Some(dir) = folder(app) else { return };
     let Ok(text) = fs::read_to_string(dir.join(LIST_FILE)) else { return };
     let saved = parse_list(&text);
     let app = app.clone();
     thread::spawn(move || {
-        for pin in saved {
-            let Ok(bytes) = fs::read(dir.join(&pin.file)) else { continue };
-            let Ok(image) = image::load_from_memory(&bytes) else { continue };
+        bring_back(saved, |pin| {
+            let Ok(bytes) = fs::read(dir.join(&pin.file)) else { return };
+            let Ok(image) = image::load_from_memory(&bytes) else { return };
             let image = image.to_rgba8();
             let picture = Picture { width: image.width(), height: image.height(), rgba: image.into_raw() };
             if let Err(error) = pin::restore(&app, picture, &pin) {
                 eprintln!("failed to bring a pin back: {error}");
             }
-        }
+        });
+        request_save(&app);
     });
 }
 
@@ -178,6 +206,16 @@ mod tests {
         let text = serde_json::to_string(&list).unwrap();
         assert!(text.contains("\"opacity\":0.6") && text.contains("\"x\":-1200"));
         assert_eq!(parse_list(&text), list.pins);
+    }
+
+    #[test]
+    fn the_list_is_not_rewritten_until_every_pin_is_back() {
+        ENABLED.store(true, Ordering::SeqCst);
+        let mut placed = Vec::new();
+        bring_back(vec![saved("a.png"), saved("b.png")], |pin| placed.push((pin.file, saving_allowed())));
+        assert_eq!(placed, [("a.png".to_string(), false), ("b.png".to_string(), false)]);
+        assert!(saving_allowed());
+        ENABLED.store(false, Ordering::SeqCst);
     }
 
     #[test]
