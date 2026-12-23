@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context, PluginSetupState } from "@fuyu/plugin-base";
 import { messagesV1 } from "@fuyu/plugin-services";
+import { openOwnFile, storedObject, type LoadedFile } from "../../../../../packages/own-data-file/src/index.mjs";
 import { fetchRepoInfo, fetchRepoIssues, type RateInfo } from "./github.ts";
 import {
   DEFAULT_SETTINGS,
@@ -22,7 +22,7 @@ import {
   type IssuesState,
   type RepoError,
 } from "./model.ts";
-import { bindLocale } from "./locale.ts";
+import { bindLocale, currentLocale } from "./locale.ts";
 import { SETUP_HINT, hostText } from "./text.ts";
 
 export const name = "@fuyu/github-issues";
@@ -41,20 +41,9 @@ interface CachedRepo {
   maxNumber: number;
 }
 
-function loadSettings(dir: string): IssuesSettings {
-  try {
-    const file = join(dir, CONFIG_FILE);
-    if (!existsSync(file)) return { ...DEFAULT_SETTINGS, repos: [...SAMPLE_REPOS], sample: true };
-    return normalizeSettings(JSON.parse(readFileSync(file, "utf8")));
-  } catch {
-    return { ...DEFAULT_SETTINGS };
-  }
-}
-
-function saveSettings(dir: string, settings: IssuesSettings): void {
-  mkdirSync(dir, { recursive: true });
-  const body = { ...settings, reposText: settings.repos.join(", ") };
-  writeFileSync(join(dir, CONFIG_FILE), `${JSON.stringify(body, null, 2)}\n`, "utf8");
+function settingsOf({ value, fresh }: LoadedFile<IssuesSettings>): IssuesSettings {
+  if (value) return value;
+  return fresh ? { ...DEFAULT_SETTINGS, repos: [...SAMPLE_REPOS], sample: true } : { ...DEFAULT_SETTINGS };
 }
 
 function isRateLimited(status: number, rate: RateInfo | null): boolean {
@@ -75,7 +64,18 @@ export function apply(ctx: Context) {
   bindLocale(ctx);
   const messages = ctx.services.get(messagesV1);
 
-  let settings = loadSettings(ctx.dataDir);
+  const file = openOwnFile<IssuesSettings>(join(ctx.dataDir, CONFIG_FILE), {
+    parse: (raw) => normalizeSettings(storedObject(raw, "repos")),
+    locale: currentLocale,
+    every: (run, ms) => ctx.setInterval(run, ms),
+    back: (loaded) => {
+      settings = settingsOf(loaded);
+      start();
+      publish();
+    },
+  });
+  const edit = file.editing(ctx.clients);
+  let settings = settingsOf(file.load());
   const cache = new Map<string, CachedRepo>();
   let rate: RateInfo | null = null;
   let loading = false;
@@ -117,8 +117,9 @@ export function apply(ctx: Context) {
 
   const reportRepos = () => reportSetup(ctx, { needed: settings.repos.length === 0, hint: SETUP_HINT });
 
-  const persist = () => {
-    saveSettings(ctx.dataDir, settings);
+  const persist = (next: IssuesSettings) => {
+    file.save({ ...next, reposText: next.repos.join(", ") });
+    settings = next;
     reportRepos();
   };
 
@@ -128,11 +129,15 @@ export function apply(ctx: Context) {
     const repos = exists
       ? settings.repos.filter((repo) => repo !== from)
       : settings.repos.map((repo) => (repo === from ? to : repo));
-    settings = { ...settings, repos };
+    const next = { ...settings, repos };
     const entry = cache.get(cacheKey(from));
     cache.delete(cacheKey(from));
     if (entry && !exists) cache.set(cacheKey(to), entry);
-    persist();
+    try {
+      persist(next);
+    } catch {
+      settings = next;
+    }
     return to;
   }
 
@@ -262,19 +267,22 @@ export function apply(ctx: Context) {
     }, effectiveMinutes(settings, ANONYMOUS_BUDGET_PER_HOUR) * 60_000);
   }
 
-  syncSchedule();
-  reportRepos();
-  if (settings.repos.length > 0) void refreshAll();
+  function start() {
+    syncSchedule();
+    reportRepos();
+    if (settings.repos.length > 0) void refreshAll();
+  }
+
+  start();
 
   ctx.clients.handle(METHODS.getState, async () => snapshot());
 
-  ctx.clients.handle(METHODS.setSettings, async (params?: unknown) => {
+  edit(METHODS.setSettings, async (params?: unknown) => {
     const patch = params && typeof params === "object" ? { ...(params as Record<string, unknown>) } : {};
     delete patch.repos;
     delete patch.reposText;
     const before = settings;
-    settings = normalizeSettings({ ...settings, ...patch }, settings);
-    persist();
+    persist(normalizeSettings({ ...settings, ...patch }, settings));
     if (settings.refreshMinutes !== before.refreshMinutes) syncSchedule();
     const missing = before.includePulls && !settings.includePulls && [...cache.values()].some(onlyHidden);
     if (missing || queryKey(settings) !== queryKey(before)) return refreshAll();
@@ -282,7 +290,7 @@ export function apply(ctx: Context) {
     return snapshot();
   });
 
-  ctx.clients.handle(METHODS.addRepo, async (params?: { repo?: unknown }): Promise<AddRepoResult> => {
+  edit(METHODS.addRepo, async (params?: { repo?: unknown }): Promise<AddRepoResult> => {
     const parsed = typeof params?.repo === "string" ? parseRepo(params.repo) : null;
     if (!parsed) return { ok: false, reason: "format" };
     const refusal = (candidate: string): AddRepoResult | null => {
@@ -305,8 +313,7 @@ export function apply(ctx: Context) {
     const repo = info.fullName && parseRepo(info.fullName) ? info.fullName : parsed;
     const late = refusal(repo);
     if (late) return late;
-    settings = { ...settings, repos: [...(settings.sample ? [] : settings.repos), repo], sample: false };
-    persist();
+    persist({ ...settings, repos: [...(settings.sample ? [] : settings.repos), repo], sample: false });
     syncSchedule();
     publish();
     void (async () => {
@@ -316,19 +323,17 @@ export function apply(ctx: Context) {
     return { ok: true, repo };
   });
 
-  ctx.clients.handle(METHODS.removeRepo, async (params?: { repo?: unknown }) => {
+  edit(METHODS.removeRepo, async (params?: { repo?: unknown }) => {
     const target = typeof params?.repo === "string" ? params.repo : "";
-    settings = { ...settings, repos: settings.repos.filter((repo) => repo !== target), sample: false };
+    persist({ ...settings, repos: settings.repos.filter((repo) => repo !== target), sample: false });
     cache.delete(cacheKey(target));
-    persist();
     syncSchedule();
     publish();
     return snapshot();
   });
 
-  ctx.clients.handle(METHODS.restoreSample, async () => {
-    settings = { ...settings, repos: [...SAMPLE_REPOS], sample: true };
-    persist();
+  edit(METHODS.restoreSample, async () => {
+    persist({ ...settings, repos: [...SAMPLE_REPOS], sample: true });
     syncSchedule();
     return refreshAll();
   });

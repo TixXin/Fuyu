@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.2.6
+
+- 修复：文件一时读不出或损坏时，你添加的仓库会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+
+- Fixed: the repositories you added could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+
 ## 1.2.5
 
 - 刷新途中改了排序、标签或仓库列表，会按新设置再刷一次，不再停在旧结果上。
