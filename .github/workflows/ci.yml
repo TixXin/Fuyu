@@ -180,6 +180,17 @@ jobs:
           mkdir -p src/desktop/ui/dist
           printf '<!doctype html><meta charset="utf-8"><title>Fuyu</title>\n' > src/desktop/ui/dist/index.html
 
+      # One Rust test starts the real plugin host, which needs these packages. A failed download must not hide the other results.
+      - uses: pnpm/action-setup@v4
+        continue-on-error: true
+        with:
+          version: 11
+
+      - name: Plugin host packages
+        continue-on-error: true
+        shell: bash
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@fuyu/plugin-base..."
+
       - name: Rust tests
         run: cargo nextest run --manifest-path src/desktop/tauri/Cargo.toml --no-fail-fast --retries 2
 
@@ -256,6 +267,17 @@ jobs:
           defaults write com.apple.universalaccess reduceTransparency -bool false ||
             echo "::warning title=Reduce transparency::The runner did not let this job turn it off."
           echo "reduceTransparency is now $(defaults read com.apple.universalaccess reduceTransparency || echo unknown)"
+
+      # One Rust test starts the real plugin host, which needs these packages. A failed download must not hide the other results.
+      - uses: pnpm/action-setup@v4
+        continue-on-error: true
+        with:
+          version: 11
+
+      - name: Plugin host packages
+        continue-on-error: true
+        shell: bash
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@fuyu/plugin-base..."
 
       - name: Rust tests
         run: cargo nextest run --manifest-path src/desktop/tauri/Cargo.toml --no-fail-fast --retries 2
