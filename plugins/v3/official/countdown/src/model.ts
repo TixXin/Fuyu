@@ -8,10 +8,12 @@ import {
   type Reading,
 } from "./days.ts";
 import { lunarToSolarKey, normalizeLunarDate, solarToLunar, type LunarDate } from "./lunar.ts";
+import { cleanRepeatRule, nextWeekday, type RepeatRule } from "./repeat.ts";
 
 export { daysDelta, effectiveDate, isValidDateKey, parseLocalDate, primaryCountdown, resolveLunarRef, sortCountdownItems, startOfLocalDay } from "./days.ts";
 export type { CalendarKind, CountdownKind, Reading } from "./days.ts";
 export type { LunarDate } from "./lunar.ts";
+export type { RepeatRule } from "./repeat.ts";
 
 export type CountdownItem = {
   id: string;
@@ -22,6 +24,7 @@ export type CountdownItem = {
   pinned: boolean;
   kind: CountdownKind;
   repeat: boolean;
+  repeatRule?: RepeatRule;
   bgRev: number | null;
 };
 
@@ -63,6 +66,7 @@ export type ItemDraft = {
   lunar?: unknown;
   kind?: unknown;
   repeat?: unknown;
+  repeatRule?: unknown;
 };
 
 export const MAX_ITEMS = 200;
@@ -168,6 +172,15 @@ export function resolveDateDraft(
   return { date };
 }
 
+export function withRepeat<T extends StoredItem>(item: T, repeat: boolean, rawRule: unknown): T {
+  const { repeatRule: _old, ...rest } = item;
+  const base = { ...rest, repeat } as T;
+  const rule = item.calendar === "lunar" ? null : cleanRepeatRule(rawRule);
+  if (!rule) return base;
+  const date = rule.every === "week" && item.kind === "countdown" ? nextWeekday(item.date, rule.weekdays) : item.date;
+  return { ...base, date, repeat: false, repeatRule: rule };
+}
+
 function normalizeItem(entry: unknown): StoredItem | null {
   if (!entry || typeof entry !== "object") return null;
   const raw = entry as Record<string, unknown>;
@@ -177,7 +190,7 @@ function normalizeItem(entry: unknown): StoredItem | null {
   if (!resolved) return null;
   const backgroundDataUrl = sanitizeBackground(raw.backgroundDataUrl);
   const rev = typeof raw.bgRev === "number" && Number.isFinite(raw.bgRev) ? raw.bgRev : 1;
-  return {
+  const item: StoredItem = {
     id: raw.id,
     title,
     date: resolved.date,
@@ -188,6 +201,7 @@ function normalizeItem(entry: unknown): StoredItem | null {
     bgRev: backgroundDataUrl ? rev : null,
     backgroundDataUrl,
   };
+  return withRepeat(item, item.repeat, raw.repeatRule);
 }
 
 export function normalizeStored(raw: unknown): StoredCountdown {
@@ -332,8 +346,9 @@ export function applyDraft<T extends StoredItem>(item: T, draft: ItemDraft): T {
     }
   }
   if (draft.kind !== undefined) next.kind = cleanKind(draft.kind, item.kind);
-  if (typeof draft.repeat === "boolean") next.repeat = draft.repeat;
-  return next;
+  const repeat = typeof draft.repeat === "boolean" ? draft.repeat : next.repeat;
+  const rule = draft.repeatRule !== undefined ? draft.repeatRule : typeof draft.repeat === "boolean" ? null : next.repeatRule;
+  return withRepeat(next, repeat, rule);
 }
 
 export type PageView<T> = { hero: T | null; rows: T[]; hidden: number };

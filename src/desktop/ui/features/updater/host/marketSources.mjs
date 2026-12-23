@@ -1,4 +1,5 @@
 import { readFileSync, statSync } from "node:fs";
+import { createKeptPart, requestFrom } from "./keptPart.mjs";
 import { CLAIM_BYTES, MAX_RACING, raceSources, SILENT_MS } from "./sourceRace.mjs";
 
 export const DIRECT = "GitHub";
@@ -137,7 +138,7 @@ function createPolicyReader(mirrorsFile, fixedPolicy) {
   };
 }
 
-export function createMarketDownloader({ fetchImpl, now = () => Date.now(), preferredForMs = PREFERRED_FOR_MS, mirrorsFile = null, policy = null, directOnly = null, silentMs = SILENT_MS } = {}) {
+export function createMarketDownloader({ fetchImpl, now = () => Date.now(), preferredForMs = PREFERRED_FOR_MS, mirrorsFile = null, policy = null, directOnly = null, silentMs = SILENT_MS, pace = {} } = {}) {
   const readPolicy = createPolicyReader(mirrorsFile, policy);
   let preferred = null;
   let last = null;
@@ -157,13 +158,53 @@ export function createMarketDownloader({ fetchImpl, now = () => Date.now(), pref
     return { list: known ? [known, ...list.filter((source) => source !== known)] : list, hedge: true, proven: Boolean(known) };
   };
 
-  const readStreamBytes = async (res, maxBytes, onProgress, onActivity, fail, lane) => {
+  const readKeptBytes = async (res, start, { maxBytes, onProgress, onActivity, fail, lane, kept }) => {
+    const reader = res.body?.getReader?.();
+    if (!reader) return { bytes: Buffer.from(await res.arrayBuffer()), streamed: null };
+    const head = [];
+    let streamed = 0;
+    let skip = kept.size() - start;
+    let claimed = false;
+    const keep = (chunk) => {
+      const cut = Math.min(skip, chunk.length);
+      skip -= cut;
+      if (cut < chunk.length) kept.add(chunk.subarray(cut));
+      onProgress?.(kept.size());
+    };
+    const claim = () => {
+      if (!lane.claim()) throw fail("network", "another source answered first");
+      claimed = true;
+      onProgress?.(kept.size());
+      for (const chunk of head.splice(0)) keep(chunk);
+    };
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      onActivity(value.byteLength);
+      streamed += value.byteLength;
+      if (typeof maxBytes === "number" && start + streamed > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw fail("too-large", `sent more than ${maxBytes} bytes`);
+      }
+      const chunk = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+      if (claimed) {
+        keep(chunk);
+        continue;
+      }
+      head.push(chunk);
+      if (streamed > CLAIM_BYTES) claim();
+    }
+    if (!claimed && start === 0) return { bytes: Buffer.concat(head, streamed), streamed };
+    if (!claimed) claim();
+    return { bytes: kept.bytes(), streamed };
+  };
+
+  const readStreamBytes = async (res, maxBytes, onProgress, onActivity, fail) => {
     const reader = res.body?.getReader?.();
     if (!reader) return Buffer.from(await res.arrayBuffer());
     const chunks = [];
     let received = 0;
-    let claimed = !lane;
-    if (claimed) onProgress?.(0);
+    onProgress?.(0);
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -174,17 +215,12 @@ export function createMarketDownloader({ fetchImpl, now = () => Date.now(), pref
         throw fail("too-large", `sent more than ${maxBytes} bytes`);
       }
       chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
-      if (!claimed && received > CLAIM_BYTES) {
-        if (!lane.claim()) throw fail("network", "another source answered first");
-        claimed = true;
-        onProgress?.(0);
-      }
-      if (claimed) onProgress?.(received);
+      onProgress?.(received);
     }
     return Buffer.concat(chunks, received);
   };
 
-  const get = async (source, url, { timeoutMs, stallTimeoutMs, as = "text", maxBytes, onProgress } = {}, lane = null, exclusive = false) => {
+  const get = async (source, url, { timeoutMs, stallTimeoutMs, as = "text", maxBytes, onProgress } = {}, lane = null, kept = null) => {
     const fail = (code, message, answered = false) => Object.assign(sourceError(code, message), { source: source.name, answered });
     if (typeof fetchImpl !== "function") throw fail("network", "no network access");
     const target = source.prefix && isGithubUrl(url) ? `${source.prefix}${url}` : url;
@@ -211,15 +247,17 @@ export function createMarketDownloader({ fetchImpl, now = () => Date.now(), pref
         stallTimer.unref?.();
       }
     };
-    const onActivity = () => {
+    const onActivity = (bytes) => {
       armStall();
-      lane?.moved();
+      if (kept && bytes) lane.received(bytes);
+      else lane?.moved();
     };
     const onLaneAbort = () => controller.abort();
     lane?.signal.addEventListener("abort", onLaneAbort, { once: true });
     armStall();
     try {
-      const res = await fetchImpl(target, { signal: controller.signal });
+      const request = (headers) => fetchImpl(target, { signal: controller.signal, ...(headers ? { headers } : {}) });
+      const { res, start } = kept ? await requestFrom(request, kept.size()) : { res: await request(null), start: 0 };
       onActivity();
       if (res?.status === 404) {
         lane?.missing();
@@ -227,14 +265,20 @@ export function createMarketDownloader({ fetchImpl, now = () => Date.now(), pref
       }
       if (!res?.ok) throw fail("network", `answered ${res?.status ?? "nothing"}`, Boolean(res));
       const expectedLen = expectedContentLength(res.headers);
+      if (as === "bytes" && kept) {
+        const { bytes, streamed } = await readKeptBytes(res, start, { maxBytes, onProgress, onActivity, fail, lane, kept });
+        if (typeof maxBytes === "number" && bytes.length > maxBytes) throw fail("too-large", `sent more than ${maxBytes} bytes`);
+        if (expectedLen !== null && (streamed ?? bytes.length) < expectedLen) throw fail("network", `stream truncated (${streamed ?? bytes.length}/${expectedLen} bytes)`, true);
+        return { missing: false, bytes };
+      }
       if (as === "bytes") {
-        const bytes = await readStreamBytes(res, maxBytes, onProgress, onActivity, fail, exclusive ? lane : null);
+        const bytes = await readStreamBytes(res, maxBytes, onProgress, onActivity, fail);
         if (typeof maxBytes === "number" && bytes.length > maxBytes) throw fail("too-large", `sent more than ${maxBytes} bytes`);
         if (expectedLen !== null && bytes.length < expectedLen) throw fail("network", `stream truncated (${bytes.length}/${expectedLen} bytes)`, true);
         return { missing: false, bytes };
       }
       if (res.body?.getReader) {
-        const bytes = await readStreamBytes(res, maxBytes, null, onActivity, fail, null);
+        const bytes = await readStreamBytes(res, maxBytes, null, onActivity, fail);
         if (expectedLen !== null && bytes.length < expectedLen) throw fail("network", `stream truncated (${bytes.length}/${expectedLen} bytes)`, true);
         return { missing: false, text: bytes.toString("utf8") };
       }
@@ -261,6 +305,19 @@ export function createMarketDownloader({ fetchImpl, now = () => Date.now(), pref
     }
   };
 
+  const attemptKeeping = async (source, lane, attempt, kept) => {
+    const once = () => attempt({ name: source.name, get: (target, options) => get(source, target, options, lane, kept) });
+    const before = kept?.size() ?? 0;
+    try {
+      return await once();
+    } catch (error) {
+      const holding = kept && error?.code !== "network" && lane.holding();
+      if (holding) kept.clear();
+      if (!holding || before === 0) throw error;
+      return once();
+    }
+  };
+
   const run = async (url, attempt, what = "the file", { mirrors = true, stage = null, singleSourceRetries = 1, exclusive = false, scout = false } = {}) => {
     const viaMirrors = mirrors && !(typeof directOnly === "function" && directOnly(url));
     const pick = () => (viaMirrors ? ordered(url, scout) : { list: [{ name: DIRECT, prefix: "" }], hedge: false, proven: true });
@@ -283,10 +340,11 @@ export function createMarketDownloader({ fetchImpl, now = () => Date.now(), pref
       }
     }
     let unreachable = null;
+    const kept = exclusive ? createKeptPart() : null;
     try {
       const outcome = list.length === 1
         ? await fromOnlySource(list[0], attempt, singleSourceRetries)
-        : await raceSources(list, (source, lane) => attempt({ name: source.name, get: (target, options) => get(source, target, options, lane, exclusive) }), { hedge, silentMs, maxRacing: scout ? 2 : MAX_RACING });
+        : await raceSources(list, (source, lane) => attemptKeeping(source, lane, attempt, kept), { ...pace, hedge, silentMs, maxRacing: scout ? 2 : MAX_RACING });
       if (outcome.ok) {
         const at = now();
         if (list.length > 1) preferred = { name: outcome.directLively ? DIRECT : outcome.source.name, at };

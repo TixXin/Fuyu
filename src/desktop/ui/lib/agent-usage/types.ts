@@ -60,6 +60,21 @@ export type DshWallet = {
 
 export type WorkbuddyEdition = "cn" | "ai";
 
+export type BalanceState = "ready" | "notRunning" | "signedOut" | "accessDenied" | "rateLimited" | "unrecognized" | "untrusted" | "unreported" | "failed";
+
+export type BalanceParts = { base: number; gift: number; purchased: number; reward: number };
+
+export type WorkbuddyBalance = {
+  state: BalanceState;
+  remaining: number | null;
+  total: number | null;
+  used: number | null;
+  unlimited: boolean;
+  parts: BalanceParts | null;
+  plan: string | null;
+  updatedAt: number | null;
+};
+
 export type HoverUsage = {
   provider: HoverProviderId | RelayProviderId;
   updatedAt: number | null;
@@ -69,6 +84,7 @@ export type HoverUsage = {
   wallets: DshWallet[];
   plan?: string | null;
   editions?: readonly WorkbuddyEdition[];
+  balance?: WorkbuddyBalance;
   error: AgentUsageError | null;
 };
 

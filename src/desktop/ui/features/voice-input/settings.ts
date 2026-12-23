@@ -30,13 +30,6 @@ export function formatMegabytes(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1_000_000))} MB`;
 }
 
-export function appendToNote(note: string, text: string): string {
-  const line = text.trim();
-  if (!line) return note;
-  if (!note.trim()) return line;
-  return note.endsWith("\n") ? `${note}${line}` : `${note}\n${line}`;
-}
-
 export type VoiceSwitchSeen = {
   stored: boolean;
   switched: boolean;

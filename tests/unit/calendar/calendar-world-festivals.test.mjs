@@ -52,7 +52,7 @@ test("CalendarPrefs defaults showInternationalFestivals to true and normalizes b
 });
 
 test("multi-region holiday links and subscription detection coexist without false positives", () => {
-  assert.equal(HOLIDAY_REGIONS.length, 13);
+  assert.equal(new Set(HOLIDAY_REGIONS.map((region) => holidayLinkFor(region.id))).size, HOLIDAY_REGIONS.length);
   assert.equal(holidayLinkFor("cn"), "https://calendars.icloud.com/holidays/cn_zh.ics");
   assert.equal(holidayLinkFor("us"), "https://calendars.icloud.com/holidays/us_en.ics");
   assert.equal(holidayLinkFor("jp"), "https://calendars.icloud.com/holidays/jp_ja.ics");

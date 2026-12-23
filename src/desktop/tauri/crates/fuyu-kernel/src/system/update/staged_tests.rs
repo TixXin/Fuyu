@@ -1,10 +1,12 @@
 use std::{
     fs,
+    future::Future,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc,
     },
+    task::Poll,
     thread,
     time::Duration,
 };
@@ -20,7 +22,7 @@ where
     C: FnMut(usize, Option<u64>),
     D: FnOnce(),
 {
-    super::download_to_disk(request, &Lane::solo(), on_chunk, on_finish).await
+    super::download_to_disk(request, &Lane::solo(), &KeptPart::default(), on_chunk, on_finish).await
 }
 
 const BLAKE2B_IV: [u64; 8] = [
@@ -534,14 +536,15 @@ fn a_source_that_stops_after_its_headers_gives_way_and_leaves_no_file_behind() {
     });
     let (good_url, good_server) = serve_once(payload.clone());
     let dir = temp_staged_dir("raced");
+    let kept = KeptPart::default();
     let sources = vec![Source { name: "GitHub", url: stuck_url }, Source { name: "gh-proxy.org", url: good_url }];
 
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     let (staged, name) = runtime
         .block_on(race(sources, true, |_: &StageError| false, |source, lane| {
-            let (signature, pubkey, dir) = (&signature, &pubkey, &dir);
+            let (signature, pubkey, dir, kept) = (&signature, &pubkey, &dir, &kept);
             async move {
-                super::download_to_disk(request(&source.url, signature, pubkey, "1.2.3", MAX_PACKAGE_BYTES, dir), &lane, |_, _| {}, || {}).await
+                super::download_to_disk(request(&source.url, signature, pubkey, "1.2.3", MAX_PACKAGE_BYTES, dir), &lane, kept, |_, _| {}, || {}).await
             }
         }))
         .unwrap();
@@ -577,16 +580,17 @@ fn a_small_error_page_does_not_push_a_slow_direct_download_aside() {
     let (direct_url, direct_asked) = serve_after(Duration::from_secs(3), payload.clone());
     let (page_url, page_asked) = serve_after(Duration::ZERO, b"<html>not found</html>".repeat(200));
     let dir = temp_staged_dir("error-page");
+    let kept = KeptPart::default();
     let sources = vec![Source { name: "GitHub", url: direct_url }, Source { name: "gh-proxy.org", url: page_url }];
     let reported = std::sync::Mutex::new(Vec::new());
 
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     let (staged, name) = runtime
         .block_on(race(sources, true, |_: &StageError| false, |source, lane| {
-            let (signature, pubkey, dir, reported) = (&signature, &pubkey, &dir, &reported);
+            let (signature, pubkey, dir, kept, reported) = (&signature, &pubkey, &dir, &kept, &reported);
             async move {
                 let on_chunk = |_, _| reported.lock().unwrap().push(source.name);
-                super::download_to_disk(request(&source.url, signature, pubkey, "1.2.3", MAX_PACKAGE_BYTES, dir), &lane, on_chunk, || {}).await
+                super::download_to_disk(request(&source.url, signature, pubkey, "1.2.3", MAX_PACKAGE_BYTES, dir), &lane, kept, on_chunk, || {}).await
             }
         }))
         .unwrap();
@@ -595,6 +599,135 @@ fn a_small_error_page_does_not_push_a_slow_direct_download_aside() {
     assert_eq!(staged.package.read_verified().unwrap(), payload);
     assert_eq!((direct_asked.load(Ordering::SeqCst), page_asked.load(Ordering::SeqCst)), (1, 1));
     assert!(reported.lock().unwrap().iter().all(|name| *name == "GitHub"), "the error page reported progress");
+    drop(staged);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+fn serve_ranges(payload: Vec<u8>, ranges: bool) -> (String, Arc<std::sync::Mutex<Vec<Option<String>>>>) {
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/update.tar.gz", server.server_addr());
+    let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = Arc::clone(&asked);
+    thread::spawn(move || {
+        while let Ok(Some(request)) = server.recv_timeout(Duration::from_secs(10)) {
+            let range = request.headers().iter().find(|header| header.field.equiv("Range")).map(|header| header.value.to_string());
+            seen.lock().unwrap().push(range.clone());
+            let from = range.and_then(|range| range.strip_prefix("bytes=")?.strip_suffix('-')?.parse::<usize>().ok()).filter(|_| ranges);
+            let _ = match from {
+                Some(from) if from >= payload.len() => request.respond(tiny_http::Response::from_data(Vec::new()).with_status_code(416)),
+                Some(from) => {
+                    let range = format!("bytes {from}-{}/{}", payload.len() - 1, payload.len());
+                    let header = tiny_http::Header::from_bytes("Content-Range", range).unwrap();
+                    request.respond(tiny_http::Response::from_data(&payload[from..]).with_chunked_threshold(usize::MAX).with_status_code(206).with_header(header))
+                }
+                None => request.respond(tiny_http::Response::from_data(payload.clone()).with_chunked_threshold(usize::MAX)),
+            };
+        }
+    });
+    (url, asked)
+}
+
+fn serve_start_then_hang(start: Vec<u8>, total: usize) -> String {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/update.tar.gz", listener.local_addr().unwrap());
+    thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let _ = stream.read(&mut [0u8; 4096]);
+        let _ = stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {total}\r\n\r\n").as_bytes());
+        let _ = stream.write_all(&start);
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(20)));
+        let _ = stream.read(&mut [0u8; 16]);
+    });
+    url
+}
+
+#[test]
+fn the_next_source_carries_on_from_what_a_dropped_one_left() {
+    const HAD: usize = 300 * 1024;
+    let payload = make_payload(512 * 1024);
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    for prehashed in [true, false] {
+        let (pubkey, signature) = make_keypair_and_signature(&payload, "timestamp:1700000000\tversion:1.2.3", prehashed);
+        for (ranges, spoiled, tail) in [(true, false, 0), (false, false, 0), (true, true, 0), (false, true, 0), (true, true, 300 * 1024), (true, false, 180 * 1024)] {
+            let label = format!("prehashed={prehashed} ranges={ranges} spoiled={spoiled} tail={tail}");
+            let dir = temp_staged_dir("carried-on");
+            let kept = KeptPart::default();
+            let had = HAD + tail;
+            let mut start = payload.iter().copied().cycle().take(had).collect::<Vec<u8>>();
+            if spoiled {
+                start[10] ^= 0xff;
+            }
+            let first = serve_start_then_hang(start, 700 * 1024);
+            let download = |url: String| {
+                let (signature, pubkey, dir, kept) = (&signature, &pubkey, &dir, &kept);
+                async move {
+                    let mut sizes = Vec::new();
+                    let done = super::download_to_disk(request(&url, signature, pubkey, "1.2.3", MAX_PACKAGE_BYTES, dir), &Lane::solo(), kept, |size, total| sizes.push((size, total)), || {}).await;
+                    (done, sizes)
+                }
+            };
+            runtime.block_on(async {
+                let received = std::cell::Cell::new(0);
+                let count = |size, _| received.set(received.get() + size);
+                let lane = Lane::solo();
+                let mut cut_off = std::pin::pin!(super::download_to_disk(request(&first, &signature, &pubkey, "1.2.3", MAX_PACKAGE_BYTES, &dir), &lane, &kept, count, || {}));
+                let all_of_it = std::future::poll_fn(|context| match cut_off.as_mut().poll(context) {
+                    Poll::Ready(done) => panic!("{label}: {done:?}"),
+                    Poll::Pending if received.get() == had => Poll::Ready(()),
+                    Poll::Pending => Poll::Pending,
+                });
+                tokio::time::timeout(Duration::from_secs(15), all_of_it).await.expect(&label);
+            });
+            assert_eq!(kept.len(), had as u64, "{label}");
+
+            let (url, asked) = serve_ranges(payload.clone(), ranges);
+            let (mut done, sizes) = runtime.block_on(download(url.clone()));
+            assert_eq!(sizes[0], (had, Some(payload.len() as u64)), "{label}");
+            assert_eq!(asked.lock().unwrap()[0], Some(format!("bytes={had}-")), "{label}");
+            if spoiled {
+                assert!(matches!(done, Err(StageError::Stale)), "{label}: {done:?}");
+                assert!(part_file_sizes(&dir).is_empty(), "{label}");
+                done = runtime.block_on(download(url)).0;
+                assert_eq!(asked.lock().unwrap().last(), Some(&None), "{label}");
+            }
+            let staged = done.unwrap();
+            assert_eq!(staged.package.read_verified().unwrap(), payload, "{label}");
+            assert_eq!(part_file_sizes(&dir), vec![payload.len() as u64], "{label}");
+            drop(staged);
+            let _ = fs::remove_dir_all(&dir);
+        }
+    }
+}
+
+#[test]
+fn a_whole_package_is_not_written_behind_a_part_left_while_it_was_asked_for() {
+    use std::io::{Read, Write};
+
+    const LEFT: usize = 200 * 1024;
+    let payload = make_payload(512 * 1024);
+    let (pubkey, signature) = make_keypair_and_signature(&payload, "timestamp:1700000000\tversion:1.2.3", true);
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let late_url = format!("http://{}/update.tar.gz", listener.local_addr().unwrap());
+    let dir = temp_staged_dir("left-behind");
+    let kept = KeptPart::default();
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let staged = thread::scope(|scope| {
+        scope.spawn(|| {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0u8; 4096]);
+            let (_, mut file) = kept.open(&dir, "1.2.3").unwrap();
+            file.write_all(&payload[..LEFT]).unwrap();
+            drop(file);
+            let _ = stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", payload.len()).as_bytes());
+            let _ = stream.write_all(&payload);
+        });
+        let lane = Lane::solo();
+        runtime.block_on(super::download_to_disk(request(&late_url, &signature, &pubkey, "1.2.3", MAX_PACKAGE_BYTES, &dir), &lane, &kept, |_, _| {}, || {}))
+    })
+    .unwrap();
+    assert_eq!(staged.package.read_verified().unwrap(), payload);
+    assert_eq!(part_file_sizes(&dir), vec![payload.len() as u64]);
     drop(staged);
     let _ = fs::remove_dir_all(&dir);
 }

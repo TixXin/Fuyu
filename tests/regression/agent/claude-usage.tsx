@@ -67,6 +67,7 @@ const hoverData: Record<string, HoverUsage> = {
     provider: "workbuddy",
     updatedAt: Date.now() - 2 * MINUTE,
     source: "workbuddy",
+    editions: ["cn"],
     available: null,
     credits: { today: 12.5, sevenDay: 40, total: 88, totalTokens: 20_000, sessions: 3 },
     wallets: [],
@@ -88,6 +89,7 @@ const planReads: string[] = [];
 const antigravityReads: boolean[] = [];
 const cursorReads: boolean[] = [];
 const hoverReads: string[] = [];
+const balanceAsks: boolean[] = [];
 const keyWrites: string[] = [];
 const savedKeys = new Map<string, string | null>();
 mockIPC((command, payload) => {
@@ -117,6 +119,11 @@ mockIPC((command, payload) => {
     const { provider, refresh } = payload as { provider: string; refresh: boolean };
     hoverReads.push(`${provider}:${refresh}`);
     return hoverData[provider];
+  }
+  if (command === "get_workbuddy_balance") {
+    balanceAsks.push((payload as { refresh: boolean }).refresh);
+    hoverData.workbuddy = { ...hoverData.workbuddy, balance: { state: "ready", remaining: 321, total: 500, used: 179, unlimited: false, parts: null, plan: null, updatedAt: Date.now() } };
+    return hoverData.workbuddy.balance;
   }
   if (command === "get_plan_usage") {
     const { provider, refresh } = payload as { provider: string; refresh: boolean };
@@ -299,8 +306,11 @@ async function runChecks() {
     await until(() => hoverReads.includes("workbuddy:false") && hoverReads.includes("dsh:false"));
     check(hoverBtn.dataset.provider === "hover" && hoverBtn.querySelectorAll(".mini-ring__arc").length === 0, "WorkBuddy 和 DSH 不画百分比圆环");
     const hoverAnchor = hoverBtn.parentElement!;
+    check(balanceAsks.length === 0, "收起条没被指着时，不去问 WorkBuddy 的可用积分");
     await act(async () => { hoverAnchor.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })); });
     await shownCard();
+    await until(() => cardLines().some((line) => line?.includes("可用积分 321")));
+    check(balanceAsks.join() === "false" && cardLines().includes("通过本机的 WorkBuddy 读取，可在设置里关掉"), `指着用量环时才问一次，并写明怎么读到的：${cardLines().join(" / ")}`);
     const hoverCardText = cardLines().join(" / ");
     check(hoverCardText.includes("WorkBuddy / 已用积分：今日 12.5") && hoverCardText.includes("DeepSeek Harness / 余额 ¥63.88"), `悬停卡片显示 WorkBuddy 积分和 DSH 余额：${hoverCardText}`);
     await act(async () => { hoverAnchor.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body })); });

@@ -2,7 +2,7 @@ use std::{
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Condvar, Mutex, OnceLock, PoisonError,
+        Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError,
     },
     time::Duration,
 };
@@ -15,7 +15,13 @@ const SLOT_WAIT: Duration = Duration::from_secs(5);
 
 static SUPERVISOR: OnceLock<(Mutex<Option<Arc<Supervisor>>>, Condvar)> = OnceLock::new();
 static STOPPING: AtomicBool = AtomicBool::new(false);
+static ENDING: Mutex<Ending> = Mutex::new(Ending { asked: false, for_good: false });
 static LAUNCH: OnceLock<PoolLaunch> = OnceLock::new();
+
+struct Ending {
+    asked: bool,
+    for_good: bool,
+}
 
 pub struct PoolLaunch {
     pub launch: Launch,
@@ -83,8 +89,34 @@ pub fn stopping() -> bool {
     STOPPING.load(Ordering::SeqCst)
 }
 
-pub fn mark_stopping() {
+fn ending() -> MutexGuard<'static, Ending> {
+    ENDING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn stop_for_good() -> bool {
+    let mut ending = ending();
+    ending.for_good = true;
+    !STOPPING.swap(true, Ordering::SeqCst)
+}
+
+pub fn session_end_asked() -> bool {
+    let mut ending = ending();
     STOPPING.store(true, Ordering::SeqCst);
+    !std::mem::replace(&mut ending.asked, true) && !ending.for_good
+}
+
+pub fn session_end_cancelled() -> bool {
+    let mut ending = ending();
+    std::mem::replace(&mut ending.asked, false) && !ending.for_good
+}
+
+pub fn resume() -> bool {
+    let ending = ending();
+    if ending.asked || ending.for_good {
+        return false;
+    }
+    STOPPING.store(false, Ordering::SeqCst);
+    true
 }
 
 pub fn wake_waiting() {

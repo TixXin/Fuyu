@@ -1,7 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
+import { openOwnFile, storedObject } from "../../../../../packages/own-data-file/src/index.mjs";
 import { islandApi } from "./island-api.ts";
+import { bindLocale, currentLocale } from "./locale.ts";
 import {
   METHODS,
   TOPICS,
@@ -32,18 +34,10 @@ interface Stored {
   settings: LauncherSettings;
 }
 
-function readStored(dataDir: string): Stored {
-  try {
-    const file = join(dataDir, STATE_FILE);
-    if (!existsSync(file)) return { usage: {}, settings: normalizeSettings(null) };
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown> | null;
-    if (parsed && typeof parsed === "object" && ("usage" in parsed || "settings" in parsed)) {
-      return { usage: normalizeUsageMap(parsed.usage), settings: normalizeSettings(parsed.settings) };
-    }
-    return { usage: normalizeUsageMap(parsed), settings: normalizeSettings(null) };
-  } catch {
-    return { usage: {}, settings: normalizeSettings(null) };
-  }
+function storedFrom(value: unknown): Stored {
+  const raw = storedObject(value);
+  if ("usage" in raw || "settings" in raw) return { usage: normalizeUsageMap(raw.usage), settings: normalizeSettings(raw.settings) };
+  return { usage: normalizeUsageMap(raw), settings: normalizeSettings(null) };
 }
 
 function isDirectory(dir: string): boolean {
@@ -56,31 +50,24 @@ function isDirectory(dir: string): boolean {
 }
 
 export function apply(ctx: Context) {
-  const stored = readStored(ctx.dataDir);
+  bindLocale(ctx);
+  const file = openOwnFile<Stored>(join(ctx.dataDir, STATE_FILE), {
+    parse: storedFrom,
+    locale: currentLocale,
+    every: (run, ms) => ctx.setInterval(run, ms),
+    back: ({ value }) => {
+      if (value) Object.assign(stored, value);
+      rescan();
+    },
+  });
+  const stored = file.load().value ?? { usage: {}, settings: normalizeSettings(null) };
+  const edit = file.editing(ctx.clients);
   let scannedApps: AppEntry[] = [];
   let scannedAt = 0;
-  let writeSeq = 0;
-
-  function saveStrict(data: Stored = stored): void {
-    mkdirSync(ctx.dataDir, { recursive: true });
-    const file = join(ctx.dataDir, STATE_FILE);
-    const temp = `${file}.${Date.now()}.${++writeSeq}.tmp`;
-    try {
-      writeFileSync(temp, `${JSON.stringify(data, null, 2)}\n`, "utf8");
-      renameSync(temp, file);
-    } catch (error) {
-      try {
-        rmSync(temp, { force: true });
-      } catch {
-        void 0;
-      }
-      throw error;
-    }
-  }
 
   function saveQuietly(): void {
     try {
-      saveStrict();
+      file.save(stored);
     } catch {
       void 0;
     }
@@ -170,17 +157,17 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.launch, launch);
 
-  ctx.clients.handle(METHODS.clearRecent, async () => {
-    saveStrict({ usage: {}, settings: stored.settings });
+  edit(METHODS.clearRecent, async () => {
+    file.save({ usage: {}, settings: stored.settings });
     stored.usage = {};
     return publish();
   });
 
-  ctx.clients.handle(METHODS.setSettings, async (params?: Partial<LauncherSettings>) => {
+  edit(METHODS.setSettings, async (params?: Partial<LauncherSettings>) => {
     const prev = stored.settings;
     const nextSettings = normalizeSettings({ ...prev, ...(params ?? {}) }, prev);
     const nextUsage = trimUsage(stored.usage, nextSettings.historyLimit);
-    saveStrict({ usage: nextUsage, settings: nextSettings });
+    file.save({ usage: nextUsage, settings: nextSettings });
     stored.settings = nextSettings;
     stored.usage = nextUsage;
     if (prev.extraDirs.join("\n") !== stored.settings.extraDirs.join("\n")) scan();
@@ -188,12 +175,12 @@ export function apply(ctx: Context) {
     return publish();
   });
 
-  ctx.clients.handle(METHODS.addExtraDir, async (params?: { dir?: string }) => {
+  edit(METHODS.addExtraDir, async (params?: { dir?: string }) => {
     const dir = typeof params?.dir === "string" ? params.dir.trim() : "";
     if (!dir || !isDirectory(expandHome(dir))) throw new Error("missing-dir");
     if (!stored.settings.extraDirs.includes(dir) && stored.settings.extraDirs.length < MAX_EXTRA_DIRS) {
       const nextSettings = { ...stored.settings, extraDirs: [...stored.settings.extraDirs, dir] };
-      saveStrict({ usage: stored.usage, settings: nextSettings });
+      file.save({ usage: stored.usage, settings: nextSettings });
       stored.settings = nextSettings;
       scan();
     }

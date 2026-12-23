@@ -44,7 +44,7 @@ test("ink is kept per set, defaults to auto and travels with themes", () => {
 });
 
 test("built-in themes carry full style sets, keep following the system, and detect tweaks", () => {
-  assert.equal(BUILTIN_THEME_IDS.length, 13);
+  assert.deepEqual([...BUILTIN_THEME_IDS].sort(), Object.keys(BUILTIN_THEMES).sort());
   for (const id of BUILTIN_THEME_IDS) {
     const theme = BUILTIN_THEMES[id];
     const start = { ...DEFAULT_SETTINGS, appearanceMode: theme.appearanceMode === "classic" ? "liquidGlass" : "classic", uiSkin: theme.uiSkin === "onyx" ? "default" : "onyx" };

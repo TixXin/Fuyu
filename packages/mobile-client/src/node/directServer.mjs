@@ -87,13 +87,13 @@ export function startDirectServer({ gateway, desktopId, host = "0.0.0.0", port =
       const message = parse(text);
       if (!message) return ws.close(4400, "bad json");
       if (!attached) {
-        if (message.type !== "join" || message.role !== "mobile" || !ID_PATTERN.test(message.deviceId ?? "") || message.roomId !== desktopId) {
+        if (message.type !== "join" || message.role !== "mobile" || !ID_PATTERN.test(message.deviceId ?? "") || !(desktopId === null ? ID_PATTERN.test(message.roomId ?? "") : message.roomId === desktopId)) {
           return ws.close(4400, "join required");
         }
         clearTimer(joinTimer);
         attached = gateway.attach(link);
         armHandshakeTimer();
-        ws.sendText(JSON.stringify({ type: "joined", deviceId: message.deviceId, role: "mobile", peers: [{ deviceId: desktopId, role: "desktop" }] }));
+        ws.sendText(JSON.stringify({ type: "joined", deviceId: message.deviceId, role: "mobile", peers: [{ deviceId: message.roomId, role: "desktop" }] }));
         return undefined;
       }
       if (message.type === "ping") return ws.sendText(JSON.stringify({ type: "pong", ts: Date.now() }));

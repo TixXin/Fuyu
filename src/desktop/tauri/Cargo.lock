@@ -1838,7 +1838,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu"
-version = "0.4.2-beta.1"
+version = "0.4.2-beta.2"
 dependencies = [
  "aes-gcm",
  "arboard",
@@ -1928,6 +1928,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "static_vcruntime",
 ]
 
 [[package]]

@@ -11,11 +11,12 @@ const MAX_PENDING_TOKENS = 4;
 export const MAX_SEEN_NONCES = 4096;
 
 export class DesktopGateway {
-  constructor({ identity, desktop, devices = [], handlers = {}, welcome = () => ({}), now = () => Date.now(), onDevicesChanged = () => {}, onSessionsChanged = () => {}, onPairRequest = null, onOutdatedPairRequest = null, maxSeenNonces = MAX_SEEN_NONCES, pairBackoffMs, pairWindowMs }) {
+  constructor({ identity, desktop, devices = [], handlers = {}, welcome = () => ({}), now = () => Date.now(), onDevicesChanged = () => {}, onSessionsChanged = () => {}, onPairRequest = null, onOutdatedPairRequest = null, refuse = null, maxSeenNonces = MAX_SEEN_NONCES, pairBackoffMs, pairWindowMs }) {
     this.identity = identity;
     this.desktop = desktop;
     this.devices = new Map(devices.map((device) => [device.id, { ...device }]));
     this.handlers = handlers;
+    this.refuse = refuse;
     this.welcome = welcome;
     this.now = now;
     this.onDevicesChanged = onDevicesChanged;
@@ -188,6 +189,7 @@ export class DesktopGateway {
   }
 
   authorize(hello, link = null) {
+    if (this.refuse) return { ok: false, reason: this.refuse };
     this.pruneTokens();
     if (this.seenNonces.has(hello.nonce)) {
       this.stats.replayed++;

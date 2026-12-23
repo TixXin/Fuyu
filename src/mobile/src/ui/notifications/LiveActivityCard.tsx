@@ -66,7 +66,7 @@ export function LiveActivityCard({
     <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
       <SwitchRow
         title={t("liveSwitchTitle")}
-        hint={t("liveSwitchHint")}
+        hint={t(Platform.OS === "android" ? "liveSwitchHintAndroid" : "liveSwitchHint")}
         accessibilityLabel={`${desktopName}，${t("liveSwitchTitle")}`}
         value={prefs.enabled}
         onChange={onToggle}

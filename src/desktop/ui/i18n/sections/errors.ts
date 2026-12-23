@@ -37,6 +37,8 @@ export type ErrorCode =
   | "net.proxyTestFailed"
   | "net.unreachable"
   | "net.unreadable"
+  | "net.timeout"
+  | "net.interrupted"
   | "net.status"
   | "net.said"
   | "net.tooLarge"
@@ -155,6 +157,7 @@ export type ErrorCode =
   | "home.inUse"
   | "home.copy"
   | "home.portable"
+  | "home.overlaps"
   | "calendar.linkExpired"
   | "calendar.notIcs"
   | "calendar.corrupt"
@@ -218,6 +221,12 @@ export type ErrorCode =
   | "translation.noKey"
   | "translation.keyAddressChanged"
   | "translation.status"
+  | "translation.keyRejected"
+  | "translation.rateLimited"
+  | "translation.inputTooLong"
+  | "translation.serviceDown"
+  | "translation.refused"
+  | "translation.pluginNotReady"
   | "planUsage.key"
   | "relayBalance.provider"
   | "relayBalance.url"
@@ -387,6 +396,8 @@ export type ErrorCode =
   | "sync.alreadyEncrypted"
   | "sync.badFolder"
   | "sync.badPassphrase"
+  | "sync.configDamaged"
+  | "sync.configUnreadable"
   | "sync.cryptoDeriveFailed"
   | "sync.cryptoInvalidMeta"
   | "sync.cryptoNewerVersion"
@@ -399,6 +410,8 @@ export type ErrorCode =
   | "sync.lanNoEncryption"
   | "sync.lanOff"
   | "sync.lanPairFailed"
+  | "sync.lanPeersDamaged"
+  | "sync.lanPeersUnreadable"
   | "sync.lanUnreachable"
   | "sync.lanWrongCode"
   | "sync.migrationIo"
@@ -556,6 +569,8 @@ export const zhCN: ErrorsText = {
     "net.proxyTestFailed": "无法通过当前代理访问网络，请检查代理地址、端口、认证或网络策略。",
     "net.unreachable": ({ service }) => `连不上 ${service}。`,
     "net.unreadable": ({ service }) => `${service} 的回答读不懂。`,
+    "net.timeout": ({ service }) => `等了太久，${service} 还没有回答，请稍后再试。`,
+    "net.interrupted": ({ service }) => `和 ${service} 的连接中途断开了，请检查网络后重试。`,
     "net.status": ({ service, status }) => `${service} 返回 ${status}。`,
     "net.said": ({ service }) => `${service} 返回了错误。`,
     "net.tooLarge": ({ service }) => `${service} 的内容太大，已放弃。`,
@@ -673,6 +688,7 @@ export const zhCN: ErrorsText = {
     "home.notAbsolute": "请填一个完整的文件夹路径，例如 D:\\Fuyu。",
     "home.inUse": ({ computer }) => `这个文件夹正在被电脑「${computer}」上的浮屿使用，先在那台电脑上退出浮屿。`,
     "home.copy": ({ path }) => `没能把数据复制到 ${path}。`,
+    "home.overlaps": "新文件夹和现在的数据文件夹是同一个，或者一个在另一个里面。请选一个完全分开的文件夹。",
     "home.portable": ({ home }) => `这是便携版，数据固定放在程序旁边的 ${home}，在这里改不了；要换位置，把整个程序文件夹搬过去。`,
     "calendar.linkExpired": "订阅链接已失效，或没有权限。",
     "calendar.notIcs": "这个链接不是日历（iCalendar）。",
@@ -737,6 +753,12 @@ export const zhCN: ErrorsText = {
     "translation.noKey": ({ service }) => `请先配置${service}的 API 密钥。`,
     "translation.keyAddressChanged": ({ service, origin }) => `${service}的地址改成了 ${origin}，和保存 API 密钥时的不一样。为了不把密钥发到别处，请在「设置 > AI 服务」里重新填一次密钥。`,
     "translation.status": ({ service, status }) => `${service} 返回 HTTP ${status}，请检查密钥、模型名称或额度。`,
+    "translation.keyRejected": ({ service }) => `${service} 没有接受 API 密钥，请在「设置 → AI 服务」里检查密钥和它的权限。`,
+    "translation.rateLimited": ({ service }) => `${service} 请求太频繁或额度用完了，请稍后再试。`,
+    "translation.inputTooLong": ({ service }) => `内容太长，超过了 ${service} 当前模型的上限，请缩短后再试。`,
+    "translation.serviceDown": ({ service }) => `${service} 的服务出了问题，请稍后再试。`,
+    "translation.refused": ({ service }) => `${service} 返回了错误。`,
+    "translation.pluginNotReady": "翻译插件还没准备好，请稍后再试。",
     "planUsage.key": "API Key 格式不对。",
     "relayBalance.provider": "不认识这个中转站。",
     "relayBalance.url": "填中转站的地址，例如 https://api.example.com。",
@@ -906,6 +928,8 @@ export const zhCN: ErrorsText = {
     "sync.alreadyEncrypted": "远端已经开启了端到端加密。",
     "sync.badFolder": ({ path }) => `${path} 不是可用于同步的文件夹。`,
     "sync.badPassphrase": "同步口令或恢复密钥不正确。",
+    "sync.configDamaged": "同步设置读不懂了（文件坏了，或是更新版本的浮屿写的），同步已停下。重新设置一次同步就能继续，原来的文件会另存一份。",
+    "sync.configUnreadable": "暂时读不到同步设置，现在先不同步，过几分钟会自动再试。",
     "sync.cryptoDeriveFailed": "派生同步加密密钥失败。",
     "sync.cryptoInvalidMeta": "远端加密元数据损坏或格式无效。",
     "sync.cryptoNewerVersion": "远端加密使用了更新的格式，请先更新浮屿。",
@@ -918,6 +942,8 @@ export const zhCN: ErrorsText = {
     "sync.lanNoEncryption": "局域网直连本身已加密，端到端加密只用于同步文件夹和 WebDAV。",
     "sync.lanOff": "请先打开局域网直连。",
     "sync.lanPairFailed": "配对没有完成，请再试一次。",
+    "sync.lanPeersDamaged": "已配对设备的名单坏了，请重新和其他设备配对。",
+    "sync.lanPeersUnreadable": "暂时读不到已配对设备的名单，现在先不同步，过几分钟会自动再试。",
     "sync.lanUnreachable": "连不上那台设备。请确认两台在同一个网络，并且防火墙允许浮屿。",
     "sync.lanWrongCode": "配对码不对，请核对另一台设备上的 6 位数字。",
     "sync.migrationIo": "读写远端同步文件失败，请检查同步目录或 WebDAV 连接后再试。",
@@ -1072,6 +1098,8 @@ export const en: ErrorsText = {
     "net.proxyTestFailed": "Could not reach the network through this proxy. Check the host, port, credentials or network policy.",
     "net.unreachable": ({ service }) => `Could not reach ${service}.`,
     "net.unreadable": ({ service }) => `Could not read ${service}'s answer.`,
+    "net.timeout": ({ service }) => `${service} took too long to answer; try again later.`,
+    "net.interrupted": ({ service }) => `The connection to ${service} broke off; check the network and try again.`,
     "net.status": ({ service, status }) => `${service} answered ${status}.`,
     "net.said": ({ service }) => `${service} answered with an error.`,
     "net.tooLarge": ({ service }) => `${service} sent more than expected; gave up.`,
@@ -1189,6 +1217,7 @@ export const en: ErrorsText = {
     "home.notAbsolute": "Enter a full folder path, such as D:\\Fuyu.",
     "home.inUse": ({ computer }) => `Fuyu on "${computer}" is using this folder. Quit Fuyu there first.`,
     "home.copy": ({ path }) => `Could not copy the data to ${path}.`,
+    "home.overlaps": "The new folder is the current data folder, or one is inside the other. Choose a completely separate folder.",
     "home.portable": ({ home }) => `This is the portable copy: its data always stays next to the program in ${home} and cannot be changed here. Move the whole program folder instead.`,
     "calendar.linkExpired": "The subscription link has expired, or does not allow access.",
     "calendar.notIcs": "This link is not a calendar (iCalendar).",
@@ -1253,6 +1282,12 @@ export const en: ErrorsText = {
     "translation.noKey": ({ service }) => `Set up the API key for ${service} first.`,
     "translation.keyAddressChanged": ({ service, origin }) => `The address of ${service} changed to ${origin} since its API key was saved. To keep the key from going elsewhere, enter it again in Settings > AI services.`,
     "translation.status": ({ service, status }) => `${service} answered HTTP ${status}; check the key, the model name or the quota.`,
+    "translation.keyRejected": ({ service }) => `${service} did not accept the API key; check the key and its permissions in Settings → AI services.`,
+    "translation.rateLimited": ({ service }) => `${service} is limiting requests, or the quota is used up; try again later.`,
+    "translation.inputTooLong": ({ service }) => `The content is too long for the current model of ${service}; shorten it and try again.`,
+    "translation.serviceDown": ({ service }) => `${service} is having problems right now; try again later.`,
+    "translation.refused": ({ service }) => `${service} answered with an error.`,
+    "translation.pluginNotReady": "The translation plugin is not ready yet; try again in a moment.",
     "planUsage.key": "That does not look like an API key.",
     "relayBalance.provider": "That relay is not supported.",
     "relayBalance.url": "Enter the relay address, for example https://api.example.com.",
@@ -1422,6 +1457,8 @@ export const en: ErrorsText = {
     "sync.alreadyEncrypted": "End-to-end encryption is already enabled on the remote store.",
     "sync.badFolder": ({ path }) => `${path} is not a folder that can be used for sync.`,
     "sync.badPassphrase": "The sync passphrase or recovery key is incorrect.",
+    "sync.configDamaged": "The sync settings can't be understood (the file is damaged, or a newer Fuyu wrote it), so sync has stopped. Set up sync again to go on; the old file is kept.",
+    "sync.configUnreadable": "The sync settings can't be read right now, so nothing is synced. Trying again in a few minutes.",
     "sync.cryptoDeriveFailed": "Could not derive the sync encryption key.",
     "sync.cryptoInvalidMeta": "The remote encryption metadata is invalid or corrupted.",
     "sync.cryptoNewerVersion": "Remote encryption uses a newer format; update Fuyu first.",
@@ -1434,6 +1471,8 @@ export const en: ErrorsText = {
     "sync.lanNoEncryption": "The local network link is already encrypted; end-to-end encryption is for sync folders and WebDAV.",
     "sync.lanOff": "Turn on the local network link first.",
     "sync.lanPairFailed": "Pairing did not finish. Try again.",
+    "sync.lanPeersDamaged": "The list of paired devices is damaged. Pair this computer with your other devices again.",
+    "sync.lanPeersUnreadable": "The list of paired devices can't be read right now, so nothing is synced. Trying again in a few minutes.",
     "sync.lanUnreachable": "Could not reach that device. Check that both are on the same network and the firewall allows Fuyu.",
     "sync.lanWrongCode": "The pairing code does not match. Check the 6 digits on the other device.",
     "sync.migrationIo": "Could not read or write remote sync files; check the sync folder or WebDAV connection and try again.",

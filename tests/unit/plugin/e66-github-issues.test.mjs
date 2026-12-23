@@ -162,6 +162,35 @@ test("host: add checks the repo exists, follows renames (301) and registers the 
   assert.equal(seen.length, soft, "opening the page right after a refresh does not fetch again");
 });
 
+test("host: requests go through ctx.http and give up when it never answers", async (t) => {
+  const dataDir = join(scratch, "through-http");
+  mkdirSync(dataDir, { recursive: true });
+  writeFileSync(join(dataDir, "config.json"), JSON.stringify({ repos: ["a/b"] }));
+  globalThis.fetch = async (input) => {
+    throw new Error(`global fetch used for ${input}`);
+  };
+  const seen = [];
+  let answers = true;
+  const { ctx, call } = fakeContext(dataDir);
+  ctx.http = {
+    fetch: async (input) => {
+      seen.push(new URL(String(input)).hostname);
+      return answers ? reply(200, [issue(3)]) : new Promise(() => {});
+    },
+  };
+  apply(ctx);
+  assert.deepEqual((await call(METHODS.refresh)).groups[0].items.map((item) => item.number), [3]);
+  assert.deepEqual([...new Set(seen)], ["api.github.com"]);
+
+  answers = false;
+  t.mock.method(AbortSignal, "timeout", () => {
+    const stop = new AbortController();
+    setImmediate(() => stop.abort(new DOMException("timed out", "TimeoutError")));
+    return stop.signal;
+  });
+  assert.ok((await call(METHODS.refresh)).groups[0].error, "a request that never answers is reported");
+});
+
 test("host: fresh install seeds a sample repository, replacing on add and asking once cleared", async () => {
   globalThis.fetch = async (input) => {
     const url = String(input);
@@ -197,13 +226,13 @@ test("host: fresh install seeds a sample repository, replacing on add and asking
   await new Promise((resolve) => setImmediate(resolve));
 });
 
-test("manifest: GitHub Issues in both languages, 1.2.5, refresh command wired, check passes", async () => {
+test("manifest: GitHub Issues in both languages, 1.2.6, refresh command wired, check passes", async () => {
   const manifest = JSON.parse(readFileSync(join(PLUGIN_DIR, "package.json"), "utf8"));
-  assert.equal(manifest.version, "1.2.5");
+  assert.equal(manifest.version, "1.2.6");
   assert.deepEqual(manifest.fuyu.displayName, { "zh-CN": "GitHub Issues", en: "GitHub Issues" });
   assert.equal(manifest.description, manifest.fuyu.description.en);
   assert.ok(manifest.fuyu.inject.required.includes("commands"));
-  assert.deepEqual(manifest.fuyu.inject.optional, ["settings"], "settings stays optional so older versions of Fuyu still start the plugin");
+  assert.deepEqual(manifest.fuyu.inject.optional, ["http", "settings"], "http and settings stay optional so older versions of Fuyu still start the plugin");
   assert.ok(manifest.fuyu.slots.includes("island.collapsed/v1"));
   assert.ok(manifest.fuyu.screenshots.length >= 1);
   const result = await check(PLUGIN_DIR, { official: true, allowExperimental: false });

@@ -18,6 +18,7 @@ mod drag_hint;
 mod drag_passthrough;
 pub(crate) mod entry;
 mod edge;
+mod edge_hover;
 #[cfg_attr(target_os = "macos", path = "expand_hotkey_macos.rs")]
 mod expand_hotkey;
 pub(crate) mod expand_shortcut;

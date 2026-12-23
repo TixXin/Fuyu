@@ -1,8 +1,9 @@
 use std::{
     fs::{self, File},
-    io::{BufWriter, Write},
+    io::{BufWriter, Read, Write},
     path::{Path, PathBuf},
     str::FromStr,
+    sync::{Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 
@@ -12,7 +13,7 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT};
 use semver::Version;
 use sha2::{Digest, Sha256};
 
-use crate::system::download_mirrors::{claim_body, Failure, FailureKind, Lane, CONNECT_TIMEOUT, READ_TIMEOUT};
+use crate::system::download_mirrors::{after_skipping, claim_body, send_from, Failure, FailureKind, Lane, CONNECT_TIMEOUT, READ_TIMEOUT};
 
 const WRITE_BUFFER_BYTES: usize = 64 * 1024;
 const PART_PREFIX: &str = "pkg-";
@@ -90,6 +91,40 @@ impl Drop for TempFileGuard {
     }
 }
 
+#[derive(Default)]
+pub struct KeptPart(Mutex<Option<TempFileGuard>>);
+
+impl KeptPart {
+    fn guard(&self) -> MutexGuard<'_, Option<TempFileGuard>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn path(&self) -> Option<PathBuf> {
+        self.guard().as_ref().and_then(|guard| guard.path.clone())
+    }
+
+    fn len(&self) -> u64 {
+        self.path().and_then(|path| fs::metadata(path).ok()).map_or(0, |found| found.len())
+    }
+
+    fn clear(&self) {
+        self.guard().take();
+    }
+
+    fn open(&self, staged_dir: &Path, version: &str) -> Result<(PathBuf, File), StageError> {
+        if let Some(path) = self.path() {
+            let file = fs::OpenOptions::new()
+                .append(true)
+                .open(&path)
+                .map_err(|error| StageError::Io(format!("Could not open staged update file: {error}")))?;
+            return Ok((path, file));
+        }
+        let (path, file) = create_staged_file(staged_dir, version)?;
+        *self.guard() = Some(TempFileGuard::new(path.clone()));
+        Ok((path, file))
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VerificationMode {
     Streaming,
@@ -110,6 +145,7 @@ pub enum StageError {
     TooLarge(u64),
     Io(String),
     Config(String),
+    Stale,
 }
 
 impl StageError {
@@ -118,7 +154,7 @@ impl StageError {
             Self::Reqwest(error) => Failure::from_reqwest(error),
             Self::Status(message) => Failure::new(FailureKind::Status, message.clone()),
             Self::Signature(message) => Failure::new(FailureKind::Invalid, message.clone()),
-            Self::TooLarge(_) => Failure::new(FailureKind::Invalid, self.to_string()),
+            Self::TooLarge(_) | Self::Stale => Failure::new(FailureKind::Invalid, self.to_string()),
             Self::Io(message) => Failure::new(FailureKind::Storage, message.clone()),
             Self::Config(message) => Failure::new(FailureKind::Unreachable, message.clone()),
         }
@@ -130,6 +166,7 @@ impl std::fmt::Display for StageError {
         match self {
             Self::Reqwest(error) => write!(f, "{error}"),
             Self::TooLarge(limit) => write!(f, "The update package is larger than the {limit}-byte limit."),
+            Self::Stale => f.write_str("The part kept from another source does not fit this package."),
             Self::Status(message) | Self::Signature(message) | Self::Io(message) | Self::Config(message) => {
                 f.write_str(message)
             }
@@ -301,6 +338,7 @@ fn build_client(request: &DownloadRequest<'_>) -> Result<reqwest::Client, StageE
 pub async fn download_to_disk<C, D>(
     request: DownloadRequest<'_>,
     lane: &Lane,
+    kept: &KeptPart,
     mut on_chunk: C,
     on_finish: D,
 ) -> Result<StagedDownload, StageError>
@@ -328,10 +366,8 @@ where
 
     let headers = build_headers(request.headers)?;
     let client = build_client(&request)?;
-    let mut response = client
-        .get(request.url)
-        .headers(headers)
-        .send()
+    let mut have = kept.len();
+    let (mut response, start) = send_from(client.get(request.url).headers(headers), have)
         .await
         .map_err(StageError::Reqwest)?;
     lane.moved();
@@ -347,26 +383,54 @@ where
         .headers()
         .get(reqwest::header::CONTENT_LENGTH)
         .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse::<u64>().ok());
+        .and_then(|value| value.parse::<u64>().ok())
+        .map(|length| length.saturating_add(start));
     if content_length.is_some_and(|length| length > request.max_bytes) {
         return Err(StageError::TooLarge(request.max_bytes));
     }
 
     let head = claim_body(&mut response, lane).await.map_err(StageError::Reqwest)?;
-    if head.whole {
+    if head.whole && start == 0 {
         public_key
             .verify(&head.chunks.concat(), &signature, true)
             .map_err(|error| StageError::Signature(error.to_string()))?;
         lane.claim().await;
+        have = 0;
+    } else if head.whole {
+        lane.claim().await;
     }
-    let (path, file) = create_staged_file(request.staged_dir, request.announced_version)?;
-    let guard = TempFileGuard::new(path.clone());
+    if have == 0 {
+        kept.clear();
+    }
+    let (path, file) = kept.open(request.staged_dir, request.announced_version)?;
     let mut writer = BufWriter::with_capacity(WRITE_BUFFER_BYTES, file);
     let mut sha256 = Sha256::new();
-    let mut total_written: u64 = 0;
+    let mut total_written: u64 = have;
+    let mut skip = have - start;
+    if have > 0 {
+        let unreadable = |error| StageError::Io(format!("Could not read the kept update file: {error}"));
+        let mut earlier = File::open(&path).map_err(unreadable)?;
+        let mut buffer = vec![0; WRITE_BUFFER_BYTES];
+        loop {
+            let read = earlier.read(&mut buffer).map_err(unreadable)?;
+            if read == 0 {
+                break;
+            }
+            if let Some(verifier) = stream_verifier.as_mut() {
+                verifier.update(&buffer[..read]);
+            }
+            sha256.update(&buffer[..read]);
+        }
+        on_chunk(usize::try_from(have).unwrap_or(usize::MAX), content_length);
+    }
 
     let mut keep = |chunk: &[u8]| -> Result<(), StageError> {
+        let chunk = after_skipping(&mut skip, chunk);
+        if chunk.is_empty() {
+            return Ok(());
+        }
         if total_written.saturating_add(chunk.len() as u64) > request.max_bytes {
+            kept.clear();
             return Err(StageError::TooLarge(request.max_bytes));
         }
         writer
@@ -384,6 +448,7 @@ where
         keep(chunk)?;
     }
     while let Some(chunk) = response.chunk().await.map_err(StageError::Reqwest)? {
+        lane.received(chunk.len());
         keep(&chunk)?;
     }
     writer
@@ -392,21 +457,28 @@ where
     drop(writer);
     on_finish();
 
+    let refused = |error: minisign_verify::Error| {
+        kept.clear();
+        if have > 0 {
+            StageError::Stale
+        } else {
+            StageError::Signature(error.to_string())
+        }
+    };
     let verification = if let Some(mut verifier) = stream_verifier {
-        verifier
-            .finalize()
-            .map_err(|error| StageError::Signature(error.to_string()))?;
+        verifier.finalize().map_err(refused)?;
         VerificationMode::Streaming
     } else {
         let legacy_bytes = fs::read(&path)
             .map_err(|error| StageError::Io(format!("Could not read staged update for verification: {error}")))?;
         public_key
             .verify(&legacy_bytes, &signature, true)
-            .map_err(|error| StageError::Signature(error.to_string()))?;
+            .map_err(refused)?;
         VerificationMode::Legacy
     };
 
     let digest: [u8; 32] = sha256.finalize().into();
+    let guard = kept.guard().take().ok_or_else(|| StageError::Io("Missing staged package path.".to_string()))?;
     let package = guard.commit(total_written, digest)?;
     Ok(StagedDownload { package, verification })
 }

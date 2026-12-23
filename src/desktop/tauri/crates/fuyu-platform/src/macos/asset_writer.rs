@@ -1,7 +1,7 @@
-use std::{path::Path, ptr::NonNull, sync::mpsc, time::Duration};
+use std::{panic::AssertUnwindSafe, path::Path, ptr::NonNull, sync::mpsc, time::Duration};
 
 use block2::RcBlock;
-use objc2::{rc::Retained, runtime::AnyObject, AllocAnyThread};
+use objc2::{exception::catch, rc::Retained, runtime::AnyObject, AllocAnyThread};
 use objc2_av_foundation::{
     AVAssetWriter, AVAssetWriterInput, AVAssetWriterStatus, AVFileTypeMPEG4, AVMediaTypeAudio, AVMediaTypeVideo, AVVideoAverageBitRateKey,
     AVVideoCodecKey, AVVideoCodecTypeH264, AVVideoCompressionPropertiesKey, AVVideoExpectedSourceFrameRateKey, AVVideoHeightKey,
@@ -205,24 +205,33 @@ impl AssetWriter {
             unsafe { self.writer.cancelWriting() };
             return Err("No frame was recorded.".to_string());
         }
-        if let Some(end) = end_nanos {
-            unsafe { self.writer.endSessionAtSourceTime(CMTime { value: end, timescale: 1_000_000_000, flags: CMTimeFlags::Valid, epoch: 0 }) };
-        }
-        unsafe { self.video.markAsFinished() };
-        if let Some(audio) = &self.audio {
-            unsafe { audio.markAsFinished() };
-        }
         let (sender, receiver) = mpsc::channel();
         let done = RcBlock::new(move || {
             let _ = sender.send(());
         });
-        unsafe { self.writer.finishWritingWithCompletionHandler(&done) };
+        let asked = catch(AssertUnwindSafe(|| unsafe {
+            if let Some(end) = end_nanos {
+                self.writer.endSessionAtSourceTime(CMTime { value: end, timescale: 1_000_000_000, flags: CMTimeFlags::Valid, epoch: 0 });
+            }
+            self.video.markAsFinished();
+            if let Some(audio) = &self.audio {
+                audio.markAsFinished();
+            }
+            self.writer.finishWritingWithCompletionHandler(&done);
+        }));
+        if asked.is_err() {
+            return Err(self.failure());
+        }
         receiver.recv_timeout(FINISH_WAIT).map_err(|_| "Finishing the video took too long.".to_string())?;
         if unsafe { self.writer.status() } == AVAssetWriterStatus::Completed {
             Ok(())
         } else {
-            Err(unsafe { self.writer.error() }.map_or_else(|| "The video file could not be finished.".to_string(), |error| error.localizedDescription().to_string()))
+            Err(self.failure())
         }
+    }
+
+    fn failure(&self) -> String {
+        unsafe { self.writer.error() }.map_or_else(|| "The video file could not be finished.".to_string(), |error| error.localizedDescription().to_string())
     }
 }
 

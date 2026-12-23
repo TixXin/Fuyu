@@ -1,6 +1,7 @@
 pub mod address;
 pub mod ask;
 pub mod engines;
+pub mod failures;
 pub mod local_models;
 pub mod provider;
 pub mod provider_models;

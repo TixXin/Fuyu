@@ -1,13 +1,15 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { aiV1, approvalsV1 } from "@fuyu/plugin-services";
+import { openOwnFile, storedObject, type LoadedFile } from "../../../../../packages/own-data-file/src/index.mjs";
 import { createRequestCheck, NONCE_HEADER, sameText, SIGNATURE_HEADER, signReply } from "./hookAuth.ts";
 import { antigravityPresent, install, installed, layoutOf, uninstall, type Layout } from "./install.ts";
-import { DEFAULT_CONFIG, METHODS, normalizeConfig, remember, TOPICS, type AiState, type ApprovalConfig, type ApprovalState, type ProblemCode, type RecentCall, type Verdict } from "./model.ts";
+import { bindLocale, currentLocale } from "./locale.ts";
+import { DEFAULT_CONFIG, METHODS, MODES, normalizeConfig, remember, STRICTEST_CONFIG, TOPICS, type AiState, type ApprovalConfig, type ApprovalMode, type ApprovalState, type ProblemCode, type RecentCall, type Verdict } from "./model.ts";
 import { cliDecidesAlone, isCliSession, parseCliRules, passesQuietly, parseToolCall, replyFor, toolInputFor, WATCHED_TOOL, type HookReply, type ToolCall } from "./policy.ts";
 import { screen, TRIAGE_SYSTEM, TRIAGE_TIMEOUT_MS, type Screen } from "./triage.ts";
 
@@ -18,33 +20,13 @@ export const inject = {
   "ai/v1": { required: false },
 };
 
-const VERSION = "0.4.4";
+const VERSION = "0.4.5";
 const MAX_BODY_BYTES = 64 * 1024;
-let writeSeq = 0;
 
-function readConfig(dir: string): ApprovalConfig {
-  try {
-    return normalizeConfig(JSON.parse(readFileSync(join(dir, "config.json"), "utf8")));
-  } catch {
-    return { ...DEFAULT_CONFIG, allowPrefixes: [] };
-  }
-}
-
-function writeConfig(dir: string, next: ApprovalConfig): void {
-  mkdirSync(dir, { recursive: true });
-  const file = join(dir, "config.json");
-  const temp = `${file}.${process.pid}.${++writeSeq}.tmp`;
-  try {
-    writeFileSync(temp, `${JSON.stringify(next, null, 2)}\n`, "utf8");
-    renameSync(temp, file);
-  } catch (error) {
-    try {
-      rmSync(temp, { force: true });
-    } catch {
-      void 0;
-    }
-    throw error;
-  }
+function configFrom(raw: unknown): ApprovalConfig {
+  const source = storedObject(raw, "allowPrefixes");
+  if (source.mode !== undefined && !MODES.includes(source.mode as ApprovalMode)) throw new Error("it has an unknown mode");
+  return normalizeConfig(source);
 }
 
 function readCliRules(home: string) {
@@ -79,7 +61,22 @@ export function apply(ctx: Context) {
   // eslint-disable-next-line fuyu/review-sensitive -- the plugin installs its Antigravity hook under ~/.gemini and reads the agy CLI permission rules there
   const home = homedir();
   const layout: Layout = layoutOf(home);
-  let config = readConfig(ctx.dataDir);
+  bindLocale(ctx);
+  let settingsLost = false;
+  const configOf = ({ value, fresh }: LoadedFile<ApprovalConfig>): ApprovalConfig => {
+    settingsLost = value === null && !fresh;
+    return value ?? normalizeConfig(null, fresh ? DEFAULT_CONFIG : STRICTEST_CONFIG);
+  };
+  const file = openOwnFile<ApprovalConfig>(join(ctx.dataDir, "config.json"), {
+    parse: configFrom,
+    locale: currentLocale,
+    every: (run, ms) => ctx.setInterval(run, ms),
+    back: (loaded) => {
+      config = configOf(loaded);
+      void restart();
+    },
+  });
+  let config = configOf(file.load());
   let server: Server | null = null;
   let disposed = false;
   let problem: ProblemCode | null = null;
@@ -87,7 +84,7 @@ export function apply(ctx: Context) {
   let aiState: AiState | null = null;
   let chain: Promise<unknown> = Promise.resolve();
 
-  const snapshot = (): ApprovalState => ({ config, ai: aiState, installed: server !== null && installed(layout), problem, recent, updatedAt: Date.now() });
+  const snapshot = (): ApprovalState => ({ config, settingsLost, ai: aiState, installed: server !== null && installed(layout), problem, recent, updatedAt: Date.now() });
   const publish = () => ctx.clients.publish(TOPICS.state, snapshot());
   const note = (call: ToolCall, verdict: Verdict) => {
     recent = remember(recent, { at: Date.now(), command: call.command || call.toolName, verdict });
@@ -256,11 +253,12 @@ export function apply(ctx: Context) {
     return snapshot();
   });
 
-  ctx.clients.handle(METHODS.setConfig, async (patch: unknown) => {
+  file.editing(ctx.clients)(METHODS.setConfig, async (patch: unknown) => {
     if (disposed) return snapshot();
     const before = config;
     const next = normalizeConfig(patch, before);
-    writeConfig(ctx.dataDir, next);
+    file.save(next);
+    settingsLost = false;
     config = next;
     if ((before.mode === "turbo") !== (config.mode === "turbo") || (config.mode !== "turbo" && server === null)) {
       await restart();

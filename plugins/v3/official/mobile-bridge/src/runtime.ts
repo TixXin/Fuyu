@@ -216,6 +216,12 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     try {
       port = await server.ready;
     } catch (error) {
+      stopped = true;
+      syncQuotaPush(false);
+      syncActivityPush(false);
+      notifier.stop();
+      usageMonitor.stop();
+      await server.close();
       const code = (error as { code?: string })?.code === "EADDRINUSE" ? "PORT_IN_USE" : "LISTEN_FAILED";
       throw new BridgeStartError(code, (error as Error)?.message ?? String(error));
     }

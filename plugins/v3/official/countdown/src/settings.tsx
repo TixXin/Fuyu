@@ -1,8 +1,8 @@
 import type { Context } from "@fuyu/plugin-base";
 import { useSyncExternalStore, type ReactNode } from "react";
-import { Segmented } from "./itemForm.tsx";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { AHEAD_DAYS, METHODS, type CountdownSettings } from "./model.ts";
+import { Segmented } from "./segmented.tsx";
 import { ItemList } from "./settingsItems.tsx";
 import { text } from "./text.ts";
 import { useCountdown, useToday } from "./useCountdown.ts";

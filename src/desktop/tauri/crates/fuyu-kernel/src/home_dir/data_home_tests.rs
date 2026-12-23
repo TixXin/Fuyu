@@ -91,10 +91,10 @@ fn a_failed_copy_leaves_the_pointer_and_the_old_data_alone() {
 
 #[test]
 fn the_target_is_refused_for_env_portable_and_relative_paths() {
-    let home = std::env::temp_dir();
-    let there = home.join("elsewhere").display().to_string();
+    let home = std::env::temp_dir().join("fuyu-data-home-now");
+    let there = std::env::temp_dir().join("elsewhere").display().to_string();
     assert_eq!(target(Some(&there), &home, Source::Env).unwrap_err().code(), "home.envSet");
     assert_eq!(target(Some(&there), &home, Source::Portable).unwrap_err().code(), "home.portable");
     assert_eq!(target(Some("relative"), &home, Source::Default).unwrap_err().code(), "home.notAbsolute");
-    assert_eq!(target(Some(&there), &home, Source::Default).unwrap(), home.join("elsewhere"));
+    assert_eq!(target(Some(&there), &home, Source::Default).unwrap(), std::env::temp_dir().join("elsewhere"));
 }

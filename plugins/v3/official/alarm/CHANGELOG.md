@@ -1,5 +1,15 @@
 # 更新记录 · Changelog
 
+## 1.2.6
+
+- 修复：文件一时读不出或损坏时，你的闹钟会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+- 「载入示例」不会再盖掉刚读回来的内容。
+- 闹钟没存上时，编辑框会留着你填的内容，不再直接关掉。
+
+- Fixed: your alarms could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+- “Load sample” no longer replaces what was just read back.
+- When an alarm can't be saved, the editor keeps what you entered instead of closing.
+
 ## 1.2.5
 
 - 闹钟弹窗上的按钮现在有用了：可以直接「贪睡」或「关闭响铃」。以前只有一个写着英文 snooze 的按钮，点了没有反应，闹钟继续响。

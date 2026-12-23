@@ -82,5 +82,7 @@ export function useTuckedHoverOpen(options: TuckedHoverOptions) {
     };
   }, [cancelPeek, scheduleOpen, startPeek]);
 
-  return startPeek;
+  return useCallback(() => {
+    if (hoveringRef.current) startPeek();
+  }, [startPeek]);
 }

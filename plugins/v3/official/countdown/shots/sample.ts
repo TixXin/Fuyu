@@ -17,6 +17,8 @@ const state: CountdownSnapshot = {
     { ...item("home", "春节回家", "2027-02-05"), pinned: true },
     item("proposal", "项目提案截止", "2026-11-27"),
     item("mom", "妈妈生日", "1968-12-03", "countdown", true),
+    { ...item("card", "信用卡还款", "2026-01-31"), repeatRule: { every: "month" } },
+    { ...item("stock", "检查库存", "2026-11-02"), repeatRule: { every: "week", weekdays: [1, 5] } },
     item("review", "年终述职", "2026-12-18"),
     item("passport", "护照到期", "2027-03-15"),
     item("together", "在一起", "2021-05-20", "anniversary"),

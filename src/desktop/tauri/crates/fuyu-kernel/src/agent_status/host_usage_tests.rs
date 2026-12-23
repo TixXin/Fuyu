@@ -75,6 +75,7 @@ fn sample_hover(provider: &str, source: &str, available: Option<bool>, wallets: 
         wallets,
         plan: None,
         editions: Vec::new(),
+        balance: None,
         error: None,
     }
 }
@@ -104,6 +105,7 @@ fn empty_shells_and_error_only_caches_are_omitted_from_extra_usages() {
         wallets: Vec::new(),
         plan: None,
         editions: Vec::new(),
+        balance: None,
         error: Some(UsageError {
             kind: UsageErrorKind::NoCredentials,
             message: "missing".into(),
@@ -504,4 +506,19 @@ fn read_extra_usages_caches_missing_plan_and_relay_keys_and_recovers_after_save(
     }
 
     claude_usage::set_extra_caches_for_test(claude_usage::ExtraUsageCaches::default());
+}
+
+#[test]
+fn a_phone_gets_the_credits_left_only_when_they_are_known() {
+    use claude_usage::{BalanceState, WorkbuddyBalance};
+    let balance = |remaining, unlimited, updated_at| WorkbuddyBalance { state: BalanceState::NotRunning, remaining, total: None, used: None, unlimited, parts: None, plan: None, updated_at };
+    let left = |balance| {
+        let credits = WorkbuddyCredits { today: 1.0, seven_day: 2.0, total: 3.0, total_tokens: 4, sessions: 1 };
+        let hover = HoverUsage { balance, ..sample_hover("workbuddy", "workbuddy", None, Vec::new(), Some(credits)) };
+        serde_json::to_value(report_hover_usage(hover).unwrap()).unwrap()["balance"].get("creditsLeft").cloned()
+    };
+    assert_eq!(left(Some(balance(Some(12.5), false, Some(9)))), Some(json!({ "remaining": 12.5, "unlimited": false, "updatedAt": 9 })));
+    assert_eq!(left(Some(balance(None, true, Some(9)))), Some(json!({ "unlimited": true, "updatedAt": 9 })));
+    assert_eq!(left(Some(balance(None, false, None))), None);
+    assert_eq!(left(None), None);
 }

@@ -18,7 +18,7 @@ use crate::sync::{
 };
 
 fn active_backend(service: &SyncService) -> Result<Box<dyn Backend>, UserError> {
-    let cfg = config::load(service.home_dir());
+    let cfg = config::load(service.home_dir()).map_err(config::load_failed)?;
     if cfg.active_backend() == SyncBackendKind::Off {
         return Err(UserError::new(
             "sync.needBackendFirst",

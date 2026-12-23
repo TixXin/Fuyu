@@ -23,12 +23,12 @@ pub struct LinkStore {
 }
 
 impl LinkStore {
-    pub fn open(env: KernelEnv, dir: &Path) -> Self {
+    pub fn open(env: KernelEnv, dir: &Path) -> Result<Self, String> {
         let path = dir.join(FILE_NAME);
-        let mut links = load(&path);
+        let mut links = load(&path)?;
         clock::with(|clock, _| fill_missing(&mut links, clock.device()));
         clock::observe(all_stamps(&links));
-        Self { env, path, state: Mutex::new(links) }
+        Ok(Self { env, path, state: Mutex::new(links) })
     }
 
     fn announce(&self, links: &ClipboardLinks) {
@@ -186,7 +186,7 @@ mod tests {
         fs::create_dir_all(&dir).expect("temp dir");
         let log = Log::default();
         let env = KernelEnv::new(Arc::new(log.clone()), Arc::new(MemorySettings::new()), Arc::new(RecordedReminders::default()), Arc::new(log.clone()));
-        let store = LinkStore::open(env.clone(), &dir);
+        let store = LinkStore::open(env.clone(), &dir).expect("open");
         assert!(store.notice_enabled());
         assert_eq!(store.add("not a link".into(), None).expect_err("refused").code(), "clipboard.notLink");
         assert!(log.take().is_empty());
@@ -205,7 +205,7 @@ mod tests {
         let (links, tombstones) = store.for_sync().expect("for sync");
         store.replace_from_sync((&links, &tombstones), links[..1].to_vec(), tombstones.clone()).expect("merge");
         assert_eq!(log.take(), [CHANGED_EVENT]);
-        assert_eq!(LinkStore::open(env, &dir).get().expect("reopened"), store.get().expect("links"));
+        assert_eq!(LinkStore::open(env, &dir).expect("open again").get().expect("reopened"), store.get().expect("links"));
         let _ = fs::remove_dir_all(&dir);
     }
 }

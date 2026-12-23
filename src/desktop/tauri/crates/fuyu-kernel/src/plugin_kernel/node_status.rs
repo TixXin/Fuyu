@@ -145,6 +145,10 @@ impl NodeGate {
         self.lock().stopping = true;
         self.wake.notify_all();
     }
+
+    pub fn resume(&self) {
+        self.lock().stopping = false;
+    }
 }
 
 static GATE: OnceLock<NodeGate> = OnceLock::new();

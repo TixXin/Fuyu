@@ -1,7 +1,10 @@
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
 
+use fuyu_base::user_error::UserError;
+
 use super::identity::is_fingerprint;
+use crate::sync::stored_file::{self, LoadError};
 
 pub const FILE_NAME: &str = "sync-lan-peers.json";
 const VERSION: u32 = 1;
@@ -43,12 +46,16 @@ fn usable(peer: &Peer) -> bool {
     is_fingerprint(&peer.fingerprint) && crate::sync::device::is_valid_id(&peer.device_id)
 }
 
-pub fn load(dir: &Path) -> Saved {
-    let Ok(text) = fs::read_to_string(dir.join(FILE_NAME)) else {
-        return Saved::default();
-    };
-    let Ok(file) = serde_json::from_str::<Saved>(text.trim_start_matches('\u{feff}')) else {
-        return Saved::default();
+pub fn load_failed(error: LoadError) -> UserError {
+    match error {
+        LoadError::Unreadable(why) => UserError::new("sync.lanPeersUnreadable", "The list of paired devices can't be read right now, so nothing is synced; Fuyu tries again in a few minutes.").detail(why),
+        LoadError::Damaged(why) => UserError::new("sync.lanPeersDamaged", "The list of paired devices is damaged. Pair the devices again.").detail(why),
+    }
+}
+
+pub fn load(dir: &Path) -> Result<Saved, LoadError> {
+    let Some(file) = stored_file::load::<Saved>(&dir.join(FILE_NAME))? else {
+        return Ok(Saved::default());
     };
     let mut peers: Vec<Peer> = Vec::new();
     for mut peer in file.peers.into_iter().filter(usable) {
@@ -57,7 +64,7 @@ pub fn load(dir: &Path) -> Saved {
             peers.push(peer);
         }
     }
-    Saved { version: VERSION, peers, clip_push: file.clip_push }
+    Ok(Saved { version: VERSION, peers, clip_push: file.clip_push })
 }
 
 pub fn save(dir: &Path, saved: &Saved) -> Result<(), String> {
@@ -95,7 +102,7 @@ mod tests {
     fn peers_round_trip_and_drop_broken_or_duplicate_rows() {
         let dir = std::env::temp_dir().join(format!("fuyu-lan-peers-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        assert!(load(&dir).peers.is_empty());
+        assert!(load(&dir).unwrap().peers.is_empty());
         let mut peers = vec![peer('a', "d1")];
         upsert(&mut peers, peer('b', "d2"));
         upsert(&mut peers, peer('c', "d1"));
@@ -106,14 +113,14 @@ mod tests {
         broken.push(Peer { fingerprint: "zz".into(), ..peer('d', "d3") });
         broken.push(peer('b', "d4"));
         save(&dir, &Saved { peers: broken, clip_push: true, ..Saved::default() }).unwrap();
-        let saved = load(&dir);
+        let saved = load(&dir).unwrap();
         assert!(saved.clip_push);
         let back = saved.peers;
         assert_eq!(back.len(), 2);
         assert_eq!(back[0].name, "Mac");
         assert_eq!(back[0].address.as_deref(), Some("192.168.1.5:47321"));
         fs::write(dir.join(FILE_NAME), "{oops").unwrap();
-        assert_eq!(load(&dir), Saved::default());
+        assert!(matches!(load(&dir), Err(LoadError::Damaged(_))));
         let _ = fs::remove_dir_all(&dir);
     }
 }

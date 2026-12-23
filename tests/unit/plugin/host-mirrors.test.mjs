@@ -81,7 +81,7 @@ test("host storage mirror pushes local plugin data and applies synced data witho
     writeKey: async (_before, after) => {
       stored = after;
     },
-    list: async () => hostItems,
+    list: async () => ({ items: hostItems }),
     replace: async (item) => {
       replaced.push(item);
       hostItems = [item];

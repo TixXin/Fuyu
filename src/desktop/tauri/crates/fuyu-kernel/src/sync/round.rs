@@ -13,6 +13,7 @@ use super::{
     merge::{self, Rules},
     older_versions::{self, Writers},
     read_ahead::ReadAhead,
+    stored_file::LoadError,
     Hlc,
 };
 
@@ -356,6 +357,15 @@ impl Round<'_> {
             Ok(None) => return Ok(Outcome::NotReady),
             Err(error) => return Ok(Outcome::Failed(error)),
         };
+        let (base, damaged) = match base::load(self.state_dir, kind.name()) {
+            Ok(base) => (base, false),
+            Err(LoadError::Damaged(error)) => {
+                eprintln!("{error}; comparing as if it were the first time");
+                state.restarted.insert(kind.name().to_owned());
+                (None, true)
+            }
+            Err(LoadError::Unreadable(error)) => return Ok(Outcome::Failed(error)),
+        };
         let mut remotes = match self.remote_docs(kind, &others.ids, files, cipher, state, skipped)? {
             Remote::Docs(docs) => docs,
             Remote::Newer => return Ok(Outcome::NewerVersion),
@@ -363,7 +373,6 @@ impl Round<'_> {
         for stamp in remotes.iter().flat_map(|(_, doc)| doc.stamps()) {
             self.clock.observe(stamp);
         }
-        let base = base::load(self.state_dir, kind.name());
         let first = base.is_none();
         let pinned = |id: &str| category.pinned(id);
         let rules = Rules { first, keeps_pinned: state.restarted.contains(kind.name()), pinned: &pinned };
@@ -403,7 +412,8 @@ impl Round<'_> {
         if pushed {
             state.no_longer_sealed(&layout::category_path(&self.me.device_id, kind.name()));
         }
-        if let Err(error) = base::save(self.state_dir, kind.name(), &category.base(&merged)) {
+        let kept = if damaged { base::keep_damaged(self.state_dir, kind.name()) } else { Ok(()) };
+        if let Err(error) = kept.and_then(|()| base::save(self.state_dir, kind.name(), &category.base(&merged))) {
             return Ok(Outcome::Failed(error));
         }
         state.restarted.remove(kind.name());

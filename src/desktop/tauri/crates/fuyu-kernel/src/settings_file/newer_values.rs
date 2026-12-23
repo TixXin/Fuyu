@@ -20,6 +20,7 @@ use crate::{
         config::{self, SyncBackendKind},
         older_versions::{cut_off, has_old_limits, PRESETS_KEPT},
         settings_meta::{self, SettingsMeta, PRESETS_KEY},
+        stored_file::LoadError,
         Hlc,
     },
     system::update_backup::{store::updates_since, SYNC},
@@ -325,7 +326,7 @@ pub fn confirm(home: &Path) -> Result<PutBack, String> {
     if stayed.is_empty() && tuck_stayed.is_empty() {
         return Ok(stayed);
     }
-    let meta = settings_meta::load(&home.join(settings_meta::FILE_NAME));
+    let meta = settings_meta::load(&home.join(settings_meta::FILE_NAME))?;
     let copy = if stayed.is_empty() { Copy::AsItIs } else { Copy::until_confirmed(lost.is_empty(), NewerValues { put_back: lost, ..kept }) };
     let tuck_copy = if tuck_stayed.is_empty() { Copy::AsItIs } else { Copy::until_confirmed(tuck_lost.is_empty(), tuck.waiting_for(tuck_lost)) };
     store::rewrite(home, file, keys, &meta, copy, tuck_copy)?;
@@ -340,7 +341,7 @@ pub(crate) fn put_back_as(home: &Path, app_data: &Path, me: &str, running: &str)
     let _writing = super::lock();
     let Stored::Good { file, keys } = store::load(home)? else { return Ok(PutBack::default()) };
     let (kept, tuck) = (NewerValues::in_file(&file), TuckChoices::in_file(&file));
-    let meta = settings_meta::load(&home.join(settings_meta::FILE_NAME));
+    let meta = settings_meta::load(&home.join(settings_meta::FILE_NAME))?;
     let waits = kept.as_ref().is_some_and(|kept| kept.waits(&file));
     let tuck_waits = tuck.as_ref().is_some_and(|tuck| tuck.waits(&file));
     if !waits && !tuck_waits {
@@ -355,7 +356,11 @@ pub(crate) fn put_back_as(home: &Path, app_data: &Path, me: &str, running: &str)
     let tuck = tuck.filter(|_| tuck_waits).unwrap_or_default();
     let mut repaired = keys.clone();
     let tuck_done = tuck.put_into(&mut repaired);
-    let syncing = config::load(app_data).active_backend() != SyncBackendKind::Off;
+    let syncing = match config::load(app_data) {
+        Ok(config) => config.active_backend() != SyncBackendKind::Off,
+        Err(LoadError::Unreadable(error)) => return Err(error),
+        Err(LoadError::Damaged(_)) => false,
+    };
     let changed_here = |stamp: Option<&Hlc>, unknown: bool| !syncing || stamp.map_or(unknown, |stamp| stamp.device == me);
     let mut done = if kept.newer_versions_wrote_since(home, running) { PutBack::default() } else { kept.put_into(&mut repaired, &changed_here, &meta) };
     done.not_fullscreen_apps = kept.put_not_fullscreen(&mut repaired);

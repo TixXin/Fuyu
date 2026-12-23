@@ -1,5 +1,13 @@
 # 更新记录 · Changelog
 
+## 1.6.5
+
+- 修复：文件一时读不出或损坏时，你的自选股会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+- 「载入示例」不会再盖掉刚读回来的内容。
+
+- Fixed: your watchlist could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+- “Load sample” no longer replaces what was just read back.
+
 ## 1.6.4
 
 - 修复断网、停牌或刚开盘拿不到走势图时，岛上页面和小组件不停重复请求行情接口的问题；现在每次行情更新后只再试一次。

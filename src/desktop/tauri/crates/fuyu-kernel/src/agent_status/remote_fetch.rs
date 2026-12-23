@@ -286,6 +286,48 @@ const LEFT_OUT: [&str; 21] = [
     "forwardagent", "forwardx11", "forwardx11trusted", "tunnel", "proxyjump", "loglevel",
 ];
 
+const ONE_VALUE: [&str; 8] = [
+    "identityfile", "certificatefile", "identityagent", "user",
+    "pkcs11provider", "xauthlocation", "revokedhostkeys", "setenv",
+];
+const SEVERAL_PATHS: [&str; 2] = ["userknownhostsfile", "globalknownhostsfile"];
+
+fn written_value(key: &str, value: &str) -> String {
+    if ONE_VALUE.contains(&key) {
+        return quoted_if_spaced(value);
+    }
+    if !SEVERAL_PATHS.contains(&key) {
+        return value.to_string();
+    }
+    let mut paths: Vec<String> = Vec::new();
+    for part in value.split(' ') {
+        match paths.last_mut() {
+            Some(path) if !starts_a_path(part) => {
+                path.push(' ');
+                path.push_str(part);
+            }
+            _ => paths.push(part.to_string()),
+        }
+    }
+    if !paths.first().is_some_and(|path| starts_a_path(path)) {
+        return value.to_string();
+    }
+    paths.iter().map(|path| quoted_if_spaced(path)).collect::<Vec<_>>().join(" ")
+}
+
+fn starts_a_path(text: &str) -> bool {
+    let drive = matches!(text.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic());
+    drive || text == "none" || ["/", "\\\\", "~", "%", "__PROGRAMDATA__"].iter().any(|start| text.starts_with(start))
+}
+
+fn quoted_if_spaced(value: &str) -> String {
+    if value.contains(char::is_whitespace) && !value.contains('"') {
+        format!("\"{}\"", value.replace("\\\\", "\\\\\\\\"))
+    } else {
+        value.to_string()
+    }
+}
+
 pub fn island_config(resolved: &str, forward_port: Option<u16>) -> String {
     let mut config = String::from("# Written by Fuyu from `ssh -G` each time it connects; changes here are lost.\nHost *\n");
     for line in resolved.lines().map(str::trim).filter(|line| !line.is_empty()) {
@@ -299,7 +341,7 @@ pub fn island_config(resolved: &str, forward_port: Option<u16>) -> String {
             config.push_str(&format!("  proxycommand ssh -o ClearAllForwardings=yes{jumps} -W %h:%p {last}\n"));
         }
         if !LEFT_OUT.contains(&key.as_str()) {
-            config.push_str(&format!("  {key} {value}\n"));
+            config.push_str(&format!("  {key} {}\n", written_value(&key, value)));
         }
     }
     if let Some(port) = forward_port {

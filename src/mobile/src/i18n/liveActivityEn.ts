@@ -2,9 +2,12 @@ import type { liveActivityZh } from "./liveActivityZh.ts";
 
 export const liveActivityEn: Record<keyof typeof liveActivityZh, string> = {
   liveSectionTitle: "Lock screen & live progress",
+  liveSectionTitleAndroid: "Lock screen & live progress",
   liveSectionHint: "Show live agent progress on the lock screen and Dynamic Island, and alert you when approval or a reply is needed.",
+  liveSectionHintAndroid: "Show live agent progress on the lock screen and in notifications, and alert you when approval or a reply is needed.",
   liveSwitchTitle: "Live lock-screen progress",
   liveSwitchHint: "Show agent progress for this computer on the lock screen",
+  liveSwitchHintAndroid: "Show agent progress for this computer on the lock screen and in notifications",
   liveLevelTitle: "Lock screen detail",
   liveLevelBasic: "Simple (default)",
   liveLevelBasicHint: "Show computer, agent, current action and timer only. No session title.",
@@ -20,6 +23,7 @@ export const liveActivityEn: Record<keyof typeof liveActivityZh, string> = {
   livePreviewStepRunning: "Step {step}/4 · {label}",
   livePreviewDone: "20-second preview finished.",
   livePreviewDemoNote: "Demo mode does not connect to a push server. You can still toggle settings and preview lock-screen live progress here.",
+  livePreviewDemoNoteAndroid: "Demo mode does not connect to a push server. You can still toggle settings and preview lock-screen live progress here.",
   liveStageStart: "Start",
   liveStageUpdate: "Update",
   liveStageWaiting: "Needs approval",

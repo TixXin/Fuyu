@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { DATA_DIR } from "../../../../../../packages/plugin-base/src/host/data.mjs";
 import { readDataFile, writeDataFile } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
 import { emptyRevocations } from "../../../../../../packages/plugin-market/src/index.mjs";
 import { normalizeAutoUpdated } from "./marketAutoUpdated.mjs";
@@ -117,4 +118,14 @@ export function updateState(dataDir, base, build) {
     return;
   }
   writeState(dataDir, { ...latest, ...build(latest), [STATE_REV]: latest[STATE_REV] });
+}
+
+export function installRecordsOf(pluginsDir) {
+  let state = null;
+  return (id, entry) => {
+    if (entry?.source) return { source: entry.source === "manual" ? "manual" : "market", unreviewed: entry.unreviewed === true };
+    state ??= readState(join(pluginsDir, DATA_DIR, "updater"));
+    const market = Object.hasOwn(state.trustedAuthors, id) && !Object.hasOwn(state.manualSignatures, id);
+    return { source: market ? "market" : "manual", unreviewed: market && Object.hasOwn(state.pluginSources, id) };
+  };
 }

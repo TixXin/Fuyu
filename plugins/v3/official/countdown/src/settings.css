@@ -127,6 +127,40 @@
   opacity: 0.5;
 }
 
+.fuyu-countdown-set__weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fuyu-countdown-set__weekday {
+  min-width: 28px;
+  padding: 3px 7px;
+  border: 1px solid var(--fuyu-plugin-border);
+  border-radius: 999px;
+  background: var(--fuyu-plugin-surface);
+  color: var(--fuyu-plugin-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.fuyu-countdown-set__weekday:hover {
+  background: var(--fuyu-plugin-surface-hover);
+}
+
+.fuyu-countdown-set__weekday.is-on {
+  border-color: var(--fuyu-plugin-accent);
+  background: var(--fuyu-plugin-accent);
+  color: var(--fuyu-plugin-on-accent);
+}
+
+.fuyu-countdown-set__weekday:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
 .fuyu-countdown-set__check {
   display: flex;
   align-items: center;

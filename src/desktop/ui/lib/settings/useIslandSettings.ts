@@ -167,7 +167,8 @@ export function useIslandSettings(options?: { coalesceInputFrames?: boolean }) {
   );
 
   const reloadSettings = useCallback(() => {
-    controller.syncExternal();
+    const before = controller.get();
+    return controller.syncExternal() !== before;
   }, [controller]);
 
   useEffect(() => {

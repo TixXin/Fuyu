@@ -145,8 +145,8 @@ fn the_meta_file_round_trips_and_a_broken_one_starts_over() {
     let mut clock = Clock::new("dev1");
     let meta = first(&mut clock);
     save(&path, &meta).unwrap();
-    assert_eq!(load(&path), meta);
+    assert_eq!(load(&path), Ok(meta));
     std::fs::write(&path, "{ broken").unwrap();
-    assert_eq!(load(&path), SettingsMeta::default());
+    assert_eq!(load(&path), Ok(SettingsMeta::default()));
     std::fs::remove_dir_all(&dir).unwrap();
 }

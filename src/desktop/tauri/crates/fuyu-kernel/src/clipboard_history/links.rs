@@ -1,5 +1,4 @@
 use std::{
-    fs,
     path::Path,
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -9,7 +8,10 @@ use reqwest::Url;
 use serde::{Deserialize, Serialize};
 
 use super::{current_unix_millis, links_order};
-use crate::sync::{clock, record, Clock, Hlc, Tombstone};
+use crate::{
+    sync::{clock, record, Clock, Hlc, Tombstone},
+    todos::recovery::set_aside,
+};
 
 pub const FILE_NAME: &str = "clipboard-links.json";
 pub const CHANGED_EVENT: &str = "clipboard-links-changed";
@@ -94,12 +96,19 @@ fn default_true() -> bool {
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
-pub fn load(path: &Path) -> ClipboardLinks {
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|content| serde_json::from_str::<ClipboardLinks>(&content).ok())
-        .map(normalized)
-        .unwrap_or_else(|| ClipboardLinks { version: VERSION, ..ClipboardLinks::default() })
+pub fn load(path: &Path) -> Result<ClipboardLinks, String> {
+    let empty = ClipboardLinks { version: VERSION, ..ClipboardLinks::default() };
+    let Some(content) = fuyu_base::fs_write::read_if_there(path).map_err(|error| format!("Could not read {}: {error}", path.display()))? else {
+        return Ok(empty);
+    };
+    match serde_json::from_str::<ClipboardLinks>(&content) {
+        Ok(links) => Ok(normalized(links)),
+        Err(error) => {
+            let kept = set_aside(path)?;
+            eprintln!("the bookmarks can't be read, kept as {}: {error}", kept.display());
+            Ok(empty)
+        }
+    }
 }
 
 pub fn save(path: &Path, links: &ClipboardLinks) -> Result<(), String> {

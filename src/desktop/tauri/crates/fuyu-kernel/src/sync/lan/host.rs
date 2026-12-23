@@ -11,6 +11,7 @@ use super::{
     peers::{self, Peer, Saved},
     wire::{reason, Entry},
 };
+use crate::{sync::stored_file::LoadError, todos::recovery::set_aside};
 
 pub trait Serve: Send + Sync {
     fn list(&self, dir: &str) -> Result<Vec<Entry>, String>;
@@ -27,6 +28,7 @@ pub struct Host {
     pub serve: Arc<dyn Serve>,
     peers_dir: PathBuf,
     saved: Mutex<Saved>,
+    problem: Mutex<Option<LoadError>>,
     pairing: Mutex<Option<Window>>,
     nearby: Mutex<BTreeMap<String, Nearby>>,
 }
@@ -43,7 +45,10 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Host {
     pub fn new(identity: Identity, device_id: String, name: String, peers_dir: PathBuf, serve: Arc<dyn Serve>) -> Arc<Self> {
-        let saved = peers::load(&peers_dir);
+        let (saved, problem) = match peers::load(&peers_dir) {
+            Ok(saved) => (saved, None),
+            Err(error) => (Saved::default(), Some(error)),
+        };
         Arc::new(Self {
             identity,
             device_id,
@@ -51,16 +56,45 @@ impl Host {
             serve,
             peers_dir,
             saved: Mutex::new(saved),
+            problem: Mutex::new(problem),
             pairing: Mutex::new(None),
             nearby: Mutex::new(BTreeMap::new()),
         })
     }
 
-    fn change(&self, edit: impl FnOnce(&mut Saved) -> bool) -> Result<bool, String> {
+    fn saved(&self) -> MutexGuard<'_, Saved> {
         let mut saved = locked(&self.saved);
+        let mut problem = locked(&self.problem);
+        if matches!(*problem, Some(LoadError::Unreadable(_))) {
+            *problem = match peers::load(&self.peers_dir) {
+                Ok(found) => {
+                    *saved = found;
+                    None
+                }
+                Err(error) => Some(error),
+            };
+        }
+        saved
+    }
+
+    pub fn problem(&self) -> Option<LoadError> {
+        drop(self.saved());
+        locked(&self.problem).clone()
+    }
+
+    fn change(&self, edit: impl FnOnce(&mut Saved) -> bool) -> Result<bool, String> {
+        let mut saved = self.saved();
+        let mut problem = locked(&self.problem);
+        if let Some(LoadError::Unreadable(error)) = &*problem {
+            return Err(error.clone());
+        }
         let mut next = saved.clone();
         if !edit(&mut next) {
             return Ok(false);
+        }
+        if problem.is_some() {
+            set_aside(&self.peers_dir.join(peers::FILE_NAME))?;
+            *problem = None;
         }
         peers::save(&self.peers_dir, &next)?;
         *saved = next;
@@ -68,15 +102,15 @@ impl Host {
     }
 
     pub fn peers(&self) -> Vec<Peer> {
-        locked(&self.saved).peers.clone()
+        self.saved().peers.clone()
     }
 
     pub fn peer(&self, fingerprint: &str) -> Option<Peer> {
-        locked(&self.saved).peers.iter().find(|peer| peer.fingerprint == fingerprint).cloned()
+        self.saved().peers.iter().find(|peer| peer.fingerprint == fingerprint).cloned()
     }
 
     pub fn clip_push(&self) -> bool {
-        locked(&self.saved).clip_push
+        self.saved().clip_push
     }
 
     pub fn set_clip_push(&self, on: bool) -> Result<(), String> {
@@ -101,7 +135,7 @@ impl Host {
     }
 
     pub fn remember_device(&self, device_id: &str, name: &str, address: &str) -> bool {
-        let fingerprint = locked(&self.saved).peers.iter().find(|peer| peer.device_id == device_id).map(|peer| peer.fingerprint.clone());
+        let fingerprint = self.saved().peers.iter().find(|peer| peer.device_id == device_id).map(|peer| peer.fingerprint.clone());
         let Some(fingerprint) = fingerprint else {
             locked(&self.nearby).insert(device_id.to_string(), Nearby { name: peers::clean_name(name), address: address.to_string() });
             return false;
@@ -152,6 +186,6 @@ impl Host {
     }
 
     pub fn admits(&self, fingerprint: &str) -> bool {
-        locked(&self.saved).peers.iter().any(|peer| peer.fingerprint == fingerprint) || locked(&self.pairing).is_some()
+        self.saved().peers.iter().any(|peer| peer.fingerprint == fingerprint) || locked(&self.pairing).is_some()
     }
 }

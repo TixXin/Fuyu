@@ -21,6 +21,7 @@ const NOTED_BY_FUYU_ITSELF: ReadonlySet<string> = new Set([
   "fuyu-plugin-notice-senders",
   "fuyu-onboarding-guide-version",
   "fuyu-onboarding-bundle",
+  "fuyu-onboarding-original",
   "fuyu-settings-whats-new",
   "fuyu-first-hints",
   "fuyu-unread-item-tip",

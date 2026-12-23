@@ -27,9 +27,9 @@ export function usePluginRoster(snapshot: MarketCatalogSnapshot | null) {
     let live = true;
     const ids = wanted.split("\n");
     const load = () =>
-      void Promise.all(ids.map(async (id) => [id, await rosterConfigClient.get({ id })] as const))
+      void Promise.all(ids.map(async (id) => [id, await rosterConfigClient.get({ id }).catch(() => null)] as const))
         .then((entries) => {
-          if (live) setConfigs(Object.fromEntries(entries));
+          if (live) setConfigs(Object.fromEntries(entries.filter((entry): entry is [string, HereConfig] => entry[1] !== null)));
         })
         .catch(() => undefined);
     load();

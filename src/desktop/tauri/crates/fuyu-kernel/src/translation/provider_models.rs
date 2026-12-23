@@ -6,6 +6,7 @@ use serde_json::Value;
 use std::collections::HashSet;
 use std::time::Duration;
 
+use super::failures::Service;
 use super::provider::{find_provider, is_loopback_url, models_url, Provider};
 use super::request::{check_key_origin, resolve_secret};
 use super::address;
@@ -14,6 +15,7 @@ use fuyu_base::user_error::UserError;
 const MAX_MODELS: usize = 300;
 const MAX_MODEL_LENGTH: usize = 200;
 const LIST_TIMEOUT: Duration = Duration::from_secs(15);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub struct ModelsTarget {
     provider: &'static Provider,
@@ -51,8 +53,8 @@ pub async fn list_provider_models(
 }
 
 pub async fn fetch_models(hooks: &dyn KernelHooks, target: &ModelsTarget, timeout: Duration) -> Result<Vec<String>, UserError> {
-    let name = target.provider.name;
-    let mut client = reqwest::Client::builder().timeout(timeout);
+    let service = Service { name: target.provider.name, secret: target.secret.as_deref() };
+    let mut client = reqwest::Client::builder().connect_timeout(CONNECT_TIMEOUT.min(timeout)).timeout(timeout);
     if is_loopback_url(&target.endpoint) {
         client = client.no_proxy();
     } else {
@@ -69,20 +71,11 @@ pub async fn fetch_models(hooks: &dyn KernelHooks, target: &ModelsTarget, timeou
     let response = request
         .send()
         .await
-        .map_err(|error| UserError::new("net.unreachable", format!("Could not reach {name}.")).arg("service", name).detail(error.without_url()))?;
+        .map_err(|error| service.unsent(error))?;
     if !response.status().is_success() {
-        let status = response.status().as_u16();
-        return Err(UserError::new(
-            "translation.status",
-            format!("{name} answered HTTP {status}; check the key, the model name or the quota."),
-        )
-        .arg("service", name)
-        .arg("status", status));
+        return Err(service.refused(response).await);
     }
-    let listed: Value = response
-        .json()
-        .await
-        .map_err(|error| UserError::new("net.unreadable", format!("Could not read {name}'s answer.")).arg("service", name).detail(error))?;
+    let listed = service.json(response).await?;
     Ok(parse_provider_models(&listed))
 }
 
@@ -174,6 +167,6 @@ mod tests {
         let (err_port, _) = serve_once("401 Unauthorized", r#"{"error":"bad key"}"#);
         let err_target = resolve_target(Some("custom"), Some(&format!("http://127.0.0.1:{err_port}/v1")), |_| Ok(None), || Ok(None)).unwrap();
         let err = tokio::runtime::Runtime::new().unwrap().block_on(fetch_models(&crate::runtime::DefaultHooks, &err_target, Duration::from_secs(5))).unwrap_err();
-        assert_eq!(err.code(), "translation.status");
+        assert_eq!(err.code(), "translation.keyRejected");
     }
 }

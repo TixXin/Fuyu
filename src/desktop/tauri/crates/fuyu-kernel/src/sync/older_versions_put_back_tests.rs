@@ -36,7 +36,7 @@ fn start(home: &Home, local: &mut Local) -> PutBack {
     assert_eq!(confirm(&home.data).as_ref(), Ok(&done));
     let file: Value = serde_json::from_str(&fs::read_to_string(home.data.join(FILE_NAME)).expect("settings")).expect("json");
     local.keys = file["keys"].as_object().expect("keys").clone();
-    local.meta = settings_meta::load(&home.data.join(settings_meta::FILE_NAME));
+    local.meta = settings_meta::load(&home.data.join(settings_meta::FILE_NAME)).expect("times");
     done
 }
 

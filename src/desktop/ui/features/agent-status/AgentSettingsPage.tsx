@@ -8,6 +8,7 @@ import { AgentMobileNewSessionSettings } from "./AgentMobileNewSessionSettings";
 import { AgentProviderSwitches } from "./AgentProviderSwitches";
 import { AgentCostSettings } from "./AgentCostSettings";
 import { AgentUsagePageSettings } from "./AgentUsagePageSettings";
+import { WorkbuddyBalanceSettings } from "./credits/WorkbuddyBalanceSettings";
 import { useAgentStatusSettings } from "./useAgentStatusSettings";
 import type { AgentTitleMode, IslandSettings } from "../../lib/settings/types";
 import { useTranslation } from "../../i18n";
@@ -78,6 +79,7 @@ sections.add({ id: "agents.mobile-new-session", category: "agents", order: 30, c
 sections.add({ id: "agentAppearance.session-title", category: "agentAppearance", order: 20, component: SessionTitleSection });
 sections.add({ id: "agentRings.page-usage", category: "agentRings", order: 30, component: AgentUsagePageSettings });
 sections.add({ id: "agentRings.cost", category: "agentRings", order: 35, component: AgentCostSettings });
+sections.add({ id: "agentRings.workbuddy-balance", category: "agentRings", order: 32, component: WorkbuddyBalanceSettings });
 
 export function AgentSettingsPage({ tab, ...props }: AgentSectionProps & { tab: AgentTab }) {
   return <SlotView slot={sections} group={tab} props={props} />;

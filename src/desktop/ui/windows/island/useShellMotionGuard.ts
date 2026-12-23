@@ -1,6 +1,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { isMacOS } from "../../lib/platform";
 import { MOTION_MEDIUM_MS } from "../../lib/theme/motionTokens";
+import { repaintStage } from "./repaintStage";
 
 const SHELL_PROPS = new Set([
   "--island-shell-width",
@@ -8,6 +9,8 @@ const SHELL_PROPS = new Set([
   "--island-shell-top-corner",
   "--island-shell-bottom-corner",
 ]);
+
+const REPAINT_AFTER_MS = 50;
 
 type ShellValues = Record<string, string>;
 
@@ -62,6 +65,7 @@ export function useShellMotionGuard(shellRef: RefObject<HTMLElement | null>, mod
     const element = shellRef.current;
     if (!element) return;
     let settle = 0;
+    let wipe = 0;
     const land = () => {
       for (const cover of covers.current) cover.cancel();
       covers.current = [];
@@ -89,12 +93,14 @@ export function useShellMotionGuard(shellRef: RefObject<HTMLElement | null>, mod
         }
       }
       const running = [...shellTransitions(element), ...covers.current];
-      if (running.length === 0) return;
-      settle = window.setTimeout(land, Math.max(...running.map(remainingMs)) + MOTION_MEDIUM_MS);
+      const left = Math.max(0, ...running.map(remainingMs));
+      if (!isMacOS && mode === "collapsed") wipe = window.setTimeout(() => repaintStage(element), left + REPAINT_AFTER_MS);
+      if (running.length > 0) settle = window.setTimeout(land, left + MOTION_MEDIUM_MS);
     });
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(settle);
+      window.clearTimeout(wipe);
     };
   }, [shellRef, mode]);
 }

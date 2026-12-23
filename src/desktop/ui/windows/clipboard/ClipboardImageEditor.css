@@ -177,7 +177,13 @@
 
 .clipboard-image-editor__message,
 .clipboard-image-editor__status {
+  display: -webkit-box;
+  flex: none;
   margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   color: rgba(var(--pop-ink), 0.62);
   font-size: 12px;
 }

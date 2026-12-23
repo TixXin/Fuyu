@@ -1,4 +1,5 @@
 import { execFile as nodeExecFile } from "node:child_process";
+import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createOutputEncoding, readOutput } from "./outputText.mjs";
@@ -18,17 +19,24 @@ export function expandHome(path) {
   return /^~[\\/]/.test(path) ? join(homedir(), path.slice(2)) : path;
 }
 
+const isFolder = (path) => stat(path).then((found) => found.isDirectory(), () => false);
+
+const badFolder = async (error, folder) => Boolean(folder) && String(error?.syscall).startsWith("spawn") && !(await isFolder(folder));
+
 export function runProgram({ program, args, cwd, stdin, timeoutMs = DEFAULT_RUN_TIMEOUT_MS, signal, execFile = nodeExecFile, env = process.env, outputEncoding = systemEncoding }) {
+  const folder = cwd ? expandHome(cwd) : undefined;
+  const noFolder = () => stepError("no-folder", `the working folder ${cwd} does not exist or cannot be opened`);
   return new Promise((resolve, reject) => {
     let child;
     try {
       child = execFile(
         expandHome(program),
         args,
-        { cwd: cwd ? expandHome(cwd) : undefined, env: cleanEnv(env), timeout: timeoutMs, maxBuffer: MAX_OUTPUT_BYTES, signal, windowsHide: true, shell: false, encoding: "buffer" },
+        { cwd: folder, env: cleanEnv(env), timeout: timeoutMs, maxBuffer: MAX_OUTPUT_BYTES, signal, windowsHide: true, shell: false, encoding: "buffer" },
         async (error, stdout, stderr) => {
           if (!error) return resolve(await readOutput(stdout, outputEncoding));
           if (signal?.aborted) return reject(signal.reason?.isStep ? signal.reason : stepError("canceled", "canceled"));
+          if (await badFolder(error, folder)) return reject(noFolder());
           if (error.code === "ENOENT") return reject(stepError("not-found", `${program} was not found`));
           if (error.code === "EINVAL" && /\.(?:bat|cmd)$/i.test(program)) return reject(stepError("bad-input", `${program} is a batch file, which runs only through a shell; actions never use one`));
           if (error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return reject(stepError("too-large", `the output is larger than ${MAX_OUTPUT_BYTES} bytes`));
@@ -38,7 +46,7 @@ export function runProgram({ program, args, cwd, stdin, timeoutMs = DEFAULT_RUN_
         },
       );
     } catch (error) {
-      reject(stepError("bad-input", String(error?.message ?? error)));
+      void badFolder(error, folder).then((bad) => reject(bad ? noFolder() : stepError("bad-input", String(error?.message ?? error))));
       return;
     }
     child.stdin?.on("error", () => undefined);

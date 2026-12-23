@@ -154,6 +154,12 @@ impl SyncStatus {
         status
     }
 
+    pub fn fail(&mut self, error: UserError) {
+        self.phase = SyncPhase::Error;
+        self.last_error = Some(error.to_string());
+        self.error = Some(error);
+    }
+
     pub fn configure(
         &mut self,
         config: &SyncConfig,

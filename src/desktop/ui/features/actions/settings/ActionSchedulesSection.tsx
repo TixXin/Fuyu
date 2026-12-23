@@ -33,13 +33,19 @@ function triggerSummary(
 }
 
 export function ActionSchedulesSection({ entries, quiet }: { entries: readonly ActionEntry[]; quiet: boolean }) {
-  const actions = useTranslation().settings.actions;
+  const translation = useTranslation();
+  const actions = translation.settings.actions;
   const t = actions.schedule;
   const errorText = useErrorText();
   const { locale } = useLocale();
   const lang = locale === "en" ? "en" : "zh-CN";
   const state = useActionSchedules();
   const [editing, setEditing] = useState<{ kind: "new" } | { kind: "edit"; entry: ActionScheduleEntry } | null>(null);
+
+  const toggle = async (schedule: ActionScheduleEntry, checked: boolean) => {
+    const saved = await state.toggle(schedule, checked);
+    if (checked && saved && !saved.enabled) setEditing({ kind: "edit", entry: saved });
+  };
 
   const unreadable = isNativeError(state.failure) && state.failure.code === "schedules-unreadable";
   const actionById = new Map(entries.map((entry) => [entry.id, entry]));
@@ -82,6 +88,7 @@ export function ActionSchedulesSection({ entries, quiet }: { entries: readonly A
                   <span className="actions-tag">{triggerSummary(schedule, t, locale)}</span>
                   {schedule.catchUpMissed ? <span className="actions-tag">{t.catchUpTag}</span> : null}
                   {!schedule.actionAvailable ? <span className="actions-tag actions-tag--warn">{t.actionUnavailable}</span> : null}
+                  {!schedule.enabled && schedule.offBy === "missed" ? <span className="actions-tag actions-tag--warn">{t.missed}</span> : null}
                   {last ? (
                     <span className={`actions-tag actions-tag--${lastTone}`}>
                       {t.lastRun(t.states[last.state], formatScheduleTime(last.at, locale))}
@@ -92,13 +99,13 @@ export function ActionSchedulesSection({ entries, quiet }: { entries: readonly A
                 {nextAt !== null ? (
                   <span className="action-schedules__sub">{t.nextRun(formatScheduleTime(nextAt, locale))}</span>
                 ) : null}
-                {last?.error ? <p className="actions-row__error">{last.error}</p> : null}
+                {last?.error ? <p className="actions-row__error">{last.code === "turned-off" ? translation.actions.error.codes["turned-off"] : last.error}</p> : null}
               </div>
               <SettingsSwitch
                 id={`action-schedule-${schedule.id}`}
                 checked={schedule.enabled}
                 ariaLabel={t.enable(title)}
-                onChange={(checked) => void state.toggle(schedule, checked)}
+                onChange={(checked) => void toggle(schedule, checked)}
               />
             </div>
 

@@ -147,6 +147,9 @@ test("note.get and note.set read, replace and append the daily note", () => {
   assert.equal(run("note.set", { note: "fresh" }).change.dailyNote, "fresh");
   assert.equal(run("note.set", { append: "line two" }).change.dailyNote, "line one\nline two");
   assert.equal(run("note.set", { append: "only" }, state({ dailyNote: "" })).change.dailyNote, "only");
+  assert.equal(run("note.set", { append: "next" }, state({ dailyNote: "line one\n" })).change.dailyNote, "line one\nnext", "a note that ends with a line break gets no empty line");
+  assert.equal(run("note.set", { append: "only" }, state({ dailyNote: "\n \n" })).change.dailyNote, "only", "a note of blank lines counts as empty");
+  assert.equal(run("note.set", { append: "" }).change.dailyNote, "line one");
   assert.equal(run("note.set", {}).result.status, 400);
   assert.equal(run("note.set", { note: "a", append: "b" }).result.status, 400);
 });

@@ -45,7 +45,7 @@ fn open(home: &Home) -> Result<(CommandTable, Arc<HistoryCore>, RecordedEvents),
         home.0.join(IMAGE_DIRECTORY_NAME),
         Duration::from_secs(60),
     );
-    let links = Arc::new(LinkStore::open(env, &home.0));
+    let links = Arc::new(LinkStore::open(env, &home.0).map_err(|_| "the bookmarks could not be opened".to_owned())?);
     let downloads = home.0.clone();
     let mut table = CommandTable::new();
     register(&mut table, Arc::clone(&history), links, Arc::new(move || Some(downloads.clone())))?;

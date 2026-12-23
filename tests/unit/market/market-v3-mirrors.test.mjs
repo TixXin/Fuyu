@@ -31,7 +31,7 @@ test("the market covers the shipped update mirrors and shares the expanded mirro
   const pool = sourcesFor(endpoints[0]).map((source) => `${source.prefix}${endpoints[0]}`);
   for (const shipped of endpoints) assert.ok(pool.includes(shipped), `missing shipped endpoint ${shipped}`);
   assert.deepEqual(sourcesFor(INDEX).map((source) => source.name), [DIRECT, "gh-proxy.org", "gh-proxy.com", "hk.gh-proxy.org", "ghproxy.net"]);
-  assert.equal(sourcesFor(`${PACKAGES}clock-1.0.0.fuyu`).length, 5);
+  assert.deepEqual(sourcesFor(`${PACKAGES}clock-1.0.0.fuyu`), sourcesFor(INDEX));
   assert.equal(sourcesFor("https://market.example/github.com/index.json").length, 1);
   assert.equal(sourcesFor("http://github.com/someone/market").length, 1);
   assert.equal(sourcesFor("https://api.github.com/repos/someone/market").length, 1);

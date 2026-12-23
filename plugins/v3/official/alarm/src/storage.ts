@@ -1,4 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Context } from "@fuyu/plugin-base";
+import { openOwnFile, storedObject, type LoadedFile } from "../../../../../packages/own-data-file/src/index.mjs";
+import { currentLocale } from "./locale.ts";
 import { normalizeAlarms, normalizeSnoozes, sampleAlarms, type AlarmItem, type SnoozedAlarm } from "./model.ts";
 import { settingsFromStored, type AlarmSettings } from "./settingsModel.ts";
 
@@ -10,24 +13,12 @@ export type StoredAlarms = {
   sample?: boolean;
 };
 
-export function readStored(file: string, zh: boolean): StoredAlarms {
-  if (!existsSync(file)) {
-    const settings = settingsFromStored(null);
-    return {
-      alarms: sampleAlarms(zh, settings.defaultTone),
-      settings,
-      snoozes: [],
-      lastSeenAt: null,
-      sample: true,
-    };
-  }
-  let raw: Record<string, unknown> | null = null;
-  try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
-    if (parsed && typeof parsed === "object") raw = parsed as Record<string, unknown>;
-  } catch {
-    raw = null;
-  }
+function firstAlarms(zh: boolean): StoredAlarms {
+  const settings = settingsFromStored(null);
+  return { alarms: sampleAlarms(zh, settings.defaultTone), settings, snoozes: [], lastSeenAt: null, sample: true };
+}
+
+export function alarmsFrom(raw: Record<string, unknown> | null): StoredAlarms {
   const settings = settingsFromStored(raw);
   const alarms = normalizeAlarms(raw?.alarms, settings.defaultTone);
   return {
@@ -39,20 +30,29 @@ export function readStored(file: string, zh: boolean): StoredAlarms {
   };
 }
 
-let writeSeq = 0;
+export function openAlarms(ctx: Context, back: (stored: StoredAlarms) => void) {
+  const storedOf = ({ value, fresh }: LoadedFile<StoredAlarms>) => value ?? (fresh ? firstAlarms(currentLocale() === "zh-CN") : alarmsFrom(null));
+  const file = openOwnFile<StoredAlarms>(join(ctx.dataDir, "alarms.json"), {
+    parse: (raw) => alarmsFrom(storedObject(raw, "alarms")),
+    locale: currentLocale,
+    every: (run, ms) => ctx.setInterval(run, ms),
+    back: (loaded) => back(storedOf(loaded)),
+  });
+  return {
+    stored: storedOf(file.load()),
+    edit: file.editing(ctx.clients),
+    save: (stored: StoredAlarms, light = false) => (light ? file.saveLight : file.save)({ ...stored, snoozed: stored.snoozes[0] ?? null }),
+  };
+}
 
-export function writeStored(dir: string, file: string, stored: StoredAlarms) {
-  mkdirSync(dir, { recursive: true });
-  const temp = `${file}.${Date.now()}.${++writeSeq}.tmp`;
-  try {
-    writeFileSync(temp, `${JSON.stringify({ ...stored, snoozed: stored.snoozes[0] ?? null }, null, 2)}\n`, "utf8");
-    renameSync(temp, file);
-  } catch (error) {
-    try {
-      rmSync(temp, { force: true });
-    } catch {
-      void 0;
-    }
-    throw error;
-  }
+export function mergeRung(before: StoredAlarms, next: StoredAlarms): AlarmItem[] {
+  const rung = new Map(before.alarms.map((alarm) => [alarm.id, alarm.lastFiredMinute]));
+  const snoozes = rung.size > 0 ? before.snoozes : next.snoozes;
+  Object.assign(before, { sample: undefined }, next, { snoozes });
+  return before.alarms.filter((alarm) => {
+    const at = rung.get(alarm.id);
+    if (!at || at <= (alarm.lastFiredMinute ?? "")) return false;
+    alarm.lastFiredMinute = at;
+    return true;
+  });
 }

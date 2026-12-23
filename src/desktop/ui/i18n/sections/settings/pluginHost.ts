@@ -117,6 +117,8 @@ export type SettingsPluginHostText = {
     secretPlaceholder: string;
     secretSave: string;
     clear: string;
+    unreadable: string;
+    damaged: string;
   };
   windowRules: {
     heading: string;
@@ -365,6 +367,8 @@ export const zhCN: SettingsPluginHostText = {
     secretPlaceholder: "输入新值",
     secretSave: "保存",
     clear: "清除",
+    unreadable: "现在读不出这个插件的设置文件，可能正被别的程序占用。原来的设置没有动，过一会儿再试。",
+    damaged: "这个插件的设置文件坏了，也没有可用的备份。坏的文件留在它的数据目录里。恢复默认设置后，把插件关掉再打开就能用。",
   },
   windowRules: {
     heading: "独立窗口",
@@ -655,6 +659,8 @@ export const en: SettingsPluginHostText = {
     secretPlaceholder: "Enter a new value",
     secretSave: "Save",
     clear: "Clear",
+    unreadable: "This plugin's settings file cannot be read right now; another program may be using it. Your settings were not changed. Try again in a moment.",
+    damaged: "This plugin's settings file is damaged and there is no usable backup. The damaged file is kept in the plugin's data folder. Reset to defaults, then turn the plugin off and on again.",
   },
   windowRules: {
     heading: "Separate windows",

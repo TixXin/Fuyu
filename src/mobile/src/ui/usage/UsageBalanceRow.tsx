@@ -6,6 +6,7 @@ import {
   type UsageBalance,
 } from "../../core/agentUsage.ts";
 import { useText } from "../../i18n/useText.ts";
+import { useAgo } from "../useAgo.ts";
 import type { Palette } from "../../theme/tokens.ts";
 
 type Props = {
@@ -17,9 +18,12 @@ type Props = {
 
 export function UsageBalanceRow({ balance, palette, provider, compact = false }: Props) {
   const t = useText();
+  const ago = useAgo();
   const depleted = isBalanceDepleted({ balance });
   const wallets = balance.wallets ?? [];
   const credits = balance.credits;
+  const left = balance.creditsLeft;
+  const leftText = left ? (left.unlimited ? t("usageCreditsUnlimited") : formatCreditNumber(left.remaining ?? 0)) : null;
 
   return (
     <View style={compact ? styles.compactWrap : styles.wrap}>
@@ -47,6 +51,12 @@ export function UsageBalanceRow({ balance, palette, provider, compact = false }:
       })}
       {credits ? (
         <View style={styles.walletBlock}>
+          {left && leftText !== null ? (
+            <View style={styles.topRow}>
+              <Text style={[styles.label, { color: palette.textMuted }]}>{t("usageCreditsLeft", { ago: ago(left.updatedAt) })}</Text>
+              <Text style={[styles.amount, { color: palette.text }]}>{leftText}</Text>
+            </View>
+          ) : null}
           <Text style={[styles.label, { color: palette.text }]}>
             {t("usageCreditsLine", {
               today: formatCreditNumber(credits.today),
@@ -58,7 +68,7 @@ export function UsageBalanceRow({ balance, palette, provider, compact = false }:
               {t("usageCreditsTotal", { total: formatCreditNumber(credits.total) })}
             </Text>
           ) : null}
-          {!compact && provider === "workbuddy" ? (
+          {!compact && provider === "workbuddy" && leftText === null ? (
             <Text style={[styles.sub, { color: palette.subtle }]}>{t("usageWorkbuddyHint")}</Text>
           ) : null}
         </View>

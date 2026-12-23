@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.2.7
+
+- 修复：文件一时读不出或损坏时，你隐藏的应用和附加文件夹会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+
+- Fixed: your hidden apps and extra folders could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+
 ## 1.2.6
 
 - 名字里带 uninstall、help 等字样的正常应用（如 Geek Uninstaller、HelpNDoc）不再被当成卸载程序或帮助文件藏起来。

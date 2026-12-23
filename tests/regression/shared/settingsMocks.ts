@@ -5,7 +5,7 @@ import { IM_SOURCE_IDS, type ImSourceId } from "../../../src/desktop/ui/features
 import type { MailSnapshot } from "../../../src/desktop/ui/features/messages/mail/api";
 import { BUILTIN_PLUGINS_CHANGED, type BuiltinPlugin } from "../../../src/desktop/ui/features/plugin-kernel/api";
 import { DEMO_CURRENT_VERSION } from "./updateDemo";
-import { claudeUsageMock, claudeUsageState } from "./claudeUsageMock";
+import { claudeUsageMock, claudeUsageState, workbuddyState } from "./claudeUsageMock";
 import { agentConfigDirsMock } from "./agentConfigDirsMock";
 import { githubMirrorsMock } from "./githubMirrorsMock";
 import { mobileNewSessionMock } from "./mobileNewSessionMock";
@@ -319,7 +319,7 @@ mockIPC((command, payload) => {
     case "get_antigravity_usage": return { updatedAt: Date.now(), plan: null, source: "antigravity", fiveHour: null, sevenDay: null, models: [{ name: "Gemini 3 Pro", used: 30, resetsAt: Date.now() + 4 * 3_600_000 + 1_800_000 }] };
     case "get_official_reset_feed": return { events: [], checkedAt: null, lastOkAt: null, source: null, error: null };
     case "check_official_reset_feed": return { snapshot: { events: [], checkedAt: Date.now(), lastOkAt: Date.now(), source: "allresets.com", error: null }, freshEvents: [], baselineInitialized: true };
-    case "get_hover_usage": return args.provider === "workbuddy" ? { provider: "workbuddy", updatedAt: Date.now(), source: null, available: true, credits: { today: 1240, sevenDay: 8930, total: 20000, totalTokens: 0, sessions: 3 }, wallets: [], error: null } : null;
+    case "get_hover_usage": return args.provider === "workbuddy" ? { provider: "workbuddy", updatedAt: Date.now(), source: null, available: true, credits: { today: 1240, sevenDay: 8930, total: 20000, totalTokens: 0, sessions: 3 }, wallets: [], ...(workbuddyState.editions ? { editions: workbuddyState.editions } : {}), error: null } : null; case "get_workbuddy_balance": return workbuddyState.answer;
     case "get_agent_cost": return {
       claude: { fiveHour: 6.4, blockStart: Date.now() - 3_600_000, blockEnd: Date.now() + 4 * 3_600_000, today: 12.35, week: 88.2, unpriced: [] },
       codex: { fiveHour: 0, blockStart: null, blockEnd: null, today: 0.42, week: 6.08, unpriced: ["gpt-9-preview"] },

@@ -57,7 +57,7 @@ sha2 = "0.10"
 sherpa-runtime = { path = "../sherpa-runtime" }
 spake2 = "0.4"
 tiny_http = "0.12"
-tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", features = ["io-util", "net", "rt", "rt-multi-thread", "sync", "time"] }
 toml = "0.8"
 zip = { version = "9.3.0", default-features = false, features = ["deflate"] }
 ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"], optional = true }

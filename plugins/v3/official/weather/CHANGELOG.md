@@ -1,5 +1,15 @@
 # 更新记录 · Changelog
 
+## 1.10.4
+
+- 修复：文件一时读不出或损坏时，你添加的城市会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+- 「载入示例城市」不会再盖掉刚读回来的内容。
+- 城市或设置没存上时，写明没有保存和原因，画面也回到原来的，不再说「天气插件没有回应」。
+
+- Fixed: the cities you added could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+- “Load sample” no longer replaces what was just read back.
+- When a city or setting can't be saved, the page says so and why, and shows what is really saved, instead of saying the plugin didn't answer.
+
 ## 1.10.3
 
 - 取不到天气时分清原因：没连上网、连不上数据源、联网被浮屿拦下、数据源出错，各有一句短说明和下一步。天气页、天气卡片和设置里写的一样。

@@ -14,7 +14,7 @@ fn store(app: &AppHandle) -> Result<&'static Arc<LinkStore>, String> {
     }
     let dir = crate::home_dir::fuyu_home(tauri::Manager::path(app))
         .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
-    let _ = STORE.set(Arc::new(LinkStore::open(super::kernel_env(), &dir)));
+    let _ = STORE.set(Arc::new(LinkStore::open(super::kernel_env(), &dir)?));
     STORE.get().ok_or_else(|| "The link bookmarks could not be loaded.".to_string())
 }
 

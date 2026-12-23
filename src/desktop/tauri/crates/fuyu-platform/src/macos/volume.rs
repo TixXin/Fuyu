@@ -32,14 +32,20 @@ pub fn mounts() -> Vec<Mount> {
         .collect()
 }
 
-pub fn is_local(path: &Path) -> Option<bool> {
+fn stat(path: &Path) -> Option<libc::statfs> {
     let raw = CString::new(path.as_os_str().as_bytes()).ok()?;
     let mut info: libc::statfs = unsafe { std::mem::zeroed() };
     let status = unsafe { libc::statfs(raw.as_ptr(), &mut info) };
-    if status != 0 {
-        return None;
-    }
-    Some(info.f_flags & (libc::MNT_LOCAL as u32) != 0)
+    (status == 0).then_some(info)
+}
+
+pub fn is_local(path: &Path) -> Option<bool> {
+    Some(stat(path)?.f_flags & (libc::MNT_LOCAL as u32) != 0)
+}
+
+pub fn free_bytes(folder: &Path) -> Option<u64> {
+    let info = stat(folder)?;
+    Some(info.f_bavail.saturating_mul(u64::from(info.f_bsize)))
 }
 
 #[cfg(test)]

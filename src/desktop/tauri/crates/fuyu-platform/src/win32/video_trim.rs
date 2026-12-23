@@ -8,9 +8,9 @@ use windows::{
             eAVEncCommonRateControlMode_UnconstrainedVBR, eAVEncH264VProfile_High, IMFAttributes, IMFMediaType,
             IMFSample, IMFSinkWriter, IMFSourceReader, MFCreateAttributes, MFCreateMediaType,
             MFCreateSinkWriterFromURL, MFCreateSourceReaderFromURL, MFMediaType_Audio,
-            MFMediaType_Video, MFAudioFormat_AAC, MFAudioFormat_PCM, MFShutdown, MFStartup,
+            MFMediaType_Video, MFAudioFormat_AAC, MFAudioFormat_PCM, MFShutdown,
             MFTranscodeContainerType_MPEG4, MFVideoFormat_H264, MFVideoFormat_RGB32, MFVideoInterlace_Progressive,
-            CODECAPI_AVEncCommonRateControlMode, CODECAPI_AVEncMPVGOPSize, MFSTARTUP_FULL,
+            CODECAPI_AVEncCommonRateControlMode, CODECAPI_AVEncMPVGOPSize,
             MF_MT_AUDIO_AVG_BYTES_PER_SECOND, MF_MT_AUDIO_BITS_PER_SAMPLE, MF_MT_AUDIO_BLOCK_ALIGNMENT,
             MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND, MF_MT_AVG_BITRATE, MF_MT_DEFAULT_STRIDE,
             MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE, MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE, MF_MT_MPEG2_PROFILE,
@@ -18,7 +18,6 @@ use windows::{
             MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED, MF_SOURCE_READERF_ENDOFSTREAM,
             MF_SOURCE_READER_ALL_STREAMS, MF_SOURCE_READER_ANY_STREAM, MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING,
             MF_SOURCE_READER_FIRST_AUDIO_STREAM, MF_SOURCE_READER_FIRST_VIDEO_STREAM, MF_TRANSCODE_CONTAINERTYPE,
-            MF_VERSION,
         },
         System::Com::StructuredStorage::PROPVARIANT,
     },
@@ -27,6 +26,7 @@ use windows::{
 use super::{
     audio_capture::{CHANNELS, SAMPLE_RATE},
     com::WinRtApartment,
+    media_foundation,
 };
 
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
@@ -40,7 +40,7 @@ struct MediaFoundation;
 
 impl MediaFoundation {
     fn start() -> windows::core::Result<Self> {
-        unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL) }?;
+        media_foundation::startup()?;
         Ok(Self)
     }
 }

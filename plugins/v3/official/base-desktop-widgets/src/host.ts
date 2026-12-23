@@ -22,7 +22,7 @@ import {
   toPublicDisplays,
 } from "./serviceLogic.ts";
 import { planAddWidget, planRemoveWidget, planUpdateWidget, validateAddParams } from "./widgetPlans.ts";
-import { createBaseStateSync, readPresets, writePresets, type ProviderLike } from "./stateSync.ts";
+import { createBaseStateSync, changePresets, readPresets, type ProviderLike } from "./stateSync.ts";
 
 const MAX_CAS_RETRIES = 4;
 const GRANT_WAIT_TIMEOUT_MS = 60_000;
@@ -324,10 +324,9 @@ export function apply(ctx: Context) {
       if (!presetName) throw logicError("bad-params", "preset name is required");
       const current = await stateSync.readState(true);
       const settings = parseDesktopWidgetsSettings(current.raw);
-      const existing = readPresets(ctx.dataDir);
       const id = `preset-${Date.now()}`;
       const preset = captureLayoutPreset(id, presetName.slice(0, 40), settings, current.displays, Date.now());
-      writePresets(ctx.dataDir, [preset, ...existing]);
+      changePresets(ctx.dataDir, currentLocale(), (presets) => [preset, ...presets]);
       publishChanged();
       return stateSync.buildViewState(currentLocale());
     });
@@ -340,8 +339,7 @@ export function apply(ctx: Context) {
     });
     ctx.clients.handle("deletePreset", async (params) => {
       const id = isPlainObject(params) && typeof params.id === "string" ? params.id.trim() : "";
-      const remaining = readPresets(ctx.dataDir).filter((item) => item.id !== id);
-      writePresets(ctx.dataDir, remaining);
+      changePresets(ctx.dataDir, currentLocale(), (presets) => presets.filter((item) => item.id !== id));
       publishChanged();
       return stateSync.buildViewState(currentLocale());
     });

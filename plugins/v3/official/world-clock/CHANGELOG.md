@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.4
+
+- 修复：文件一时读不出或损坏时，你添加的城市会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+
+- Fixed: the cities you added could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+
 ## 1.3.3
 
 - 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。

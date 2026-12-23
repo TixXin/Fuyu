@@ -18,6 +18,7 @@ export interface Copy {
   followCliRulesHint: string;
   statusOn: string;
   statusOff: string;
+  settingsLost: string;
   saveFailed: (reason: string) => string;
   problems: Record<ProblemCode, string>;
   limitsTitle: string;
@@ -50,6 +51,7 @@ export const TEXT: Record<"zh-CN" | "en", Copy> = {
     allowCloudAiHint: "「设置 › AI 服务」里选的是云端模型。打开后，规则之外的每条命令（含路径和参数）都会发给那家服务；不打开时这些命令一律交给 Antigravity。",
     statusOn: "已在 Antigravity 里装好钩子，正在等命令。",
     statusOff: "不拦命令：Antigravity 里没有这个钩子。",
+    settingsLost: "审批设置坏了，先按最严的来，请重新选一次。",
     saveFailed: (reason: string) => `没保存成功：${reason}`,
     problems: {
       "no-antigravity": "这台电脑上没找到 Antigravity（~/.gemini 不存在）。",
@@ -89,6 +91,7 @@ export const TEXT: Record<"zh-CN" | "en", Copy> = {
     allowCloudAiHint: "Settings › AI services points at a cloud model. With this on, every command the rules can't settle, paths and arguments included, goes to that service; with it off, those commands go to Antigravity.",
     statusOn: "The hook is in Antigravity and waiting for commands.",
     statusOff: "Not stopping commands: Antigravity has no hook from this plugin.",
+    settingsLost: "The approval settings are damaged, so the strictest mode is on for now. Please pick a mode again.",
     saveFailed: (reason: string) => `Couldn't save settings: ${reason}`,
     problems: {
       "no-antigravity": "Antigravity isn't on this computer (~/.gemini is missing).",

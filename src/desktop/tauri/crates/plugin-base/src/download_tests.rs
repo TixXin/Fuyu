@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicUsize, Ordering},
-        mpsc, Arc,
+        Arc,
     },
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -293,7 +293,21 @@ fn detects_trickling_downloads_only_after_grace_window() {
 }
 
 #[test]
-fn prepare_node_falls_back_on_5xx_timeout_truncated_and_tampered_mirrors() {
+fn prepare_node_moves_on_from_a_mirror_that_never_answers() {
+    let dir = TempDir::new("silent");
+    let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = silent.local_addr().unwrap();
+    let mut download = download_for_zip("node-v26.13.1-win-x64.zip", "a".repeat(64));
+    download.sources = vec![format!("http://{address}/first"), format!("http://{address}/second")];
+    download.read_timeout = Duration::from_millis(200);
+    let error = prepare_node(&dir.0.join("home"), &download, &mut |_| {}).unwrap_err();
+    let DownloadError::Sources(attempts) = error else { panic!("{error}") };
+    let tried: Vec<&str> = attempts.iter().map(|attempt| attempt.url.as_str()).collect();
+    assert_eq!(tried, [download.url(&download.sources[0]), download.url(&download.sources[1])]);
+}
+
+#[test]
+fn prepare_node_falls_back_on_5xx_truncated_and_tampered_mirrors() {
     let dir = TempDir::new("fallback");
     let archive_path = dir.0.join("good.zip");
     let sha = write_zip(&archive_path, &[("node-v26.13.1-win-x64/node.exe", b"good-node-binary-payload")]);
@@ -301,11 +315,6 @@ fn prepare_node_falls_back_on_5xx_timeout_truncated_and_tampered_mirrors() {
 
     let (bad_503, h_503) = spawn_mock_server(1, |_req, _idx, stream| {
         let _ = stream.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 4\r\nConnection: close\r\n\r\nbusy");
-    });
-
-    let (release_tx, release_rx) = mpsc::channel::<()>();
-    let (slow_timeout, h_timeout) = spawn_mock_server(1, move |_req, _idx, _stream| {
-        let _ = release_rx.recv_timeout(Duration::from_secs(5));
     });
 
     let half_bytes = good_bytes.clone();
@@ -335,9 +344,7 @@ fn prepare_node_falls_back_on_5xx_timeout_truncated_and_tampered_mirrors() {
     });
 
     let mut download = download_for_zip("node-v26.13.1-win-x64.zip", sha.clone());
-    download.sources = vec![bad_503, slow_timeout, truncated_no_resume, tampered, good_mirror];
-    download.connect_timeout = Duration::from_secs(2);
-    download.read_timeout = Duration::from_millis(200);
+    download.sources = vec![bad_503, truncated_no_resume, tampered, good_mirror];
 
     let data_dir = dir.0.join("home");
     let mut saw_progress = false;
@@ -345,8 +352,7 @@ fn prepare_node_falls_back_on_5xx_timeout_truncated_and_tampered_mirrors() {
         saw_progress = true;
     })
     .unwrap();
-    let _ = release_tx.send(());
-    for handle in [h_503, h_timeout, h_trunc, h_tampered, h_good] {
+    for handle in [h_503, h_trunc, h_tampered, h_good] {
         let _ = handle.join();
     }
     assert!(saw_progress);

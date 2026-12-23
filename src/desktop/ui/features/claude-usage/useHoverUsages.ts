@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { visibilityInterval } from "../../lib/useVisibilityInterval";
+import { getWorkbuddyBalance } from "../../lib/agent-usage/api";
+import { mayHaveBalance, readsBalance, withBalance } from "../../lib/agent-usage/balance";
+import { useBuiltinConfig } from "../plugin-kernel/useBuiltinPlugins";
+import { OWNER } from "./plugin/owner.ts";
 import { getHoverUsage, type HoverProviderId, type HoverUsage } from "./api";
 import type { HoverUsageProvider } from "./usageRing";
 
@@ -48,10 +52,26 @@ export function useHoverUsages(providers: readonly HoverUsageProvider[]) {
     };
   }, [key, nonce]);
 
+  const allowed = readsBalance(useBuiltinConfig(OWNER));
+  const asks = allowed && mayHaveBalance(items.workbuddy);
+  const ask = useCallback((manual: boolean) => {
+    if (!asks) return;
+    getWorkbuddyBalance(manual).then(
+      () => setNonce((value) => value + 1),
+      (error: unknown) => console.error("Failed to ask for the WorkBuddy credits left", error),
+    );
+  }, [asks]);
+  const askBalance = useCallback(() => ask(false), [ask]);
+
   const refresh = useCallback(() => {
     refreshNext.current = true;
     setNonce((value) => value + 1);
-  }, []);
+    ask(true);
+  }, [ask]);
 
-  return { items, now, refresh };
+  const shown = useMemo(
+    () => (items.workbuddy ? { ...items, workbuddy: withBalance(items.workbuddy, allowed) } : items),
+    [items, allowed],
+  );
+  return { items: shown, now, refresh, askBalance };
 }

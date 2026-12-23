@@ -1,5 +1,6 @@
 import type { AgentUsage, UsageWindow } from "../../lib/agent-usage/types";
 import { liveUsage, untilReset, USAGE_STALE_MS, usageSourceLines, walletAmount } from "../../lib/agent-usage/usage.ts";
+import { balanceView } from "../../lib/agent-usage/balance.ts";
 import { formatAge } from "../../components/list/formatAgo.ts";
 import type { HoverCardLine } from "../../components/IslandHoverCard";
 import type { MiniRingTrack } from "../../components/MiniRing";
@@ -152,7 +153,10 @@ export function hoverProviderLines(
     } else {
       lines.push({ text: text.noUsage.workbuddy, muted: true });
     }
-    if (item.plan || item.credits) lines.push({ text: text.workbuddyQuotaHint, muted: true });
+    if (item.balance) {
+      const left = balanceView(item.balance, text.balance).full;
+      lines.push({ text: (item.editions?.length ?? 0) > 1 ? `${text.balance.edition} · ${left}` : left, wrap: true }, { text: text.balance.via, muted: true, wrap: true });
+    } else if (item.plan || item.credits) lines.push({ text: text.workbuddyQuotaHint, muted: true });
     return lines;
   }
 

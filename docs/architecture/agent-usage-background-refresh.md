@@ -27,6 +27,7 @@ last_reviewed: 2026-12-17
 | GLM | 保存的密钥或 `~/.claude/settings.json` 里指向 bigmodel / z.ai 的令牌（`plan_config.rs`），打 `open.bigmodel.cn` 或 `api.z.ai` 的额度接口（`plan.rs`，15 秒超时） | 界面（`getPlanUsage("glm")`）；手机请求：缓存没有时若 用量环开了 `glm` 或 找到配置密钥 或 钥匙串里有保存的密钥就取（`read_plan_extra_with`） | `plan.rs`：`CACHE_MS` 60 秒，强制 10 秒；没有密钥的结果记 5 分钟（`MISSING_KEY_CACHE_MS`，`mod.rs:22`） | 钥匙串 `com.tixxin.fuyu.plan-usage`（用户名 `glm`，浮屿自己的条目），或 Claude Code 设置文件 |
 | Kimi | 同上，打 `api.kimi.com/coding/v1/usages`（`plan.rs`） | 同 GLM | 同 GLM | 同 GLM（用户名 `kimi`） |
 | WorkBuddy | 读本机会话文件（`workbuddy.rs`，最多 256 个、每个 4 MiB） | 手机请求每次都调 `get_hover_usage`（无前置条件，`read_local_hover_extra`） | `CACHE_MS` 30 秒，强制 2 秒；不联网 | 无 |
+| WorkBuddy 可用积分（B132） | 本机正在运行的 WorkBuddy 国内版（`workbuddy_balance/`） | 只有界面：Agent 页打开着，或收起条用量环的悬停卡片正显示它；手机请求不触发 | 5 分钟，强制 60 秒；失败翻倍退避到 1 小时 | 无 |
 | DeepSeek Harness（`dsh`） | 本机凭据文件 + `api.deepseek.com/user/balance`、`platform.deepseek.com/...get_user_summary`（`dsh.rs`、`dsh_credentials.rs`） | 同 WorkBuddy | `CACHE_MS` 60 秒，强制 10 秒 | 读 DSH 自己的目录 |
 | OpenRouter / New API / Sub2API | 保存的密钥打各自地址（`relay.rs`） | 手机请求：缓存没有时钥匙串里有保存的密钥才取（`read_relay_extra_with`） | `CACHE_MS` 5 分钟，强制 10 秒 | 钥匙串 `com.tixxin.fuyu.relay-balance`（`data-storage.md` 第 39 行） |
 
@@ -79,7 +80,7 @@ last_reviewed: 2026-12-17
 
 ### 5.1 哪几家
 
-- 后台口径节奏对：Antigravity、Cursor、GLM、Kimi、OpenRouter、New API、Sub2API、DeepSeek Harness 的联网部分。WorkBuddy 只读本机文件，不联网，保持现状（30 秒缓存，读文件便宜）。
+- 后台口径节奏对：Antigravity、Cursor、GLM、Kimi、OpenRouter、New API、Sub2API、DeepSeek Harness 的联网部分。WorkBuddy 只读本机文件，不联网，保持现状（30 秒缓存，读文件便宜）；国内版的可用积分（B132）不在后台查，手机请求也只带内存里已有的结果。
 - Claude Code 和 Codex 不动：它们已有自己的节奏和退避（`data-storage.md` 第 82、84 行，和 `claude-usage` 线程）。
 - **只对「已经有登录或密钥」的家联网**：沿用现在 `read_plan_extra_with`、`read_relay_extra_with` 的前置判断，不新增「去找别人的凭据」的路径。Cursor 现在是「缓存在或用量环开了」才取，建议改成「用量环开了，或手机桥设置里打开了『同步 Cursor 额度』，或上一次取成功过」；见拍板点 3。
 

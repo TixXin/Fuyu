@@ -1,7 +1,7 @@
 use std::{
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
-        Mutex, PoisonError,
+        Mutex, MutexGuard, PoisonError, TryLockError,
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -21,12 +21,14 @@ const COUNTDOWN: u32 = 3;
 const EXIT_LIMIT: Duration = Duration::from_secs(10);
 const EXIT_POLL: Duration = Duration::from_millis(20);
 
+static STARTING: Mutex<()> = Mutex::new(());
 static ACTIVE: Mutex<Option<Recording>> = Mutex::new(None);
 static STATE: Mutex<State> = Mutex::new(State { phase: Phase::Idle, countdown: 0, paused: false, elapsed_ms: 0, since_ms: 0, microphone_missing: false });
 static HIDDEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static HIDING_OWN_WINDOWS: AtomicBool = AtomicBool::new(false);
 static RECORDING_OWN_WINDOWS: AtomicBool = AtomicBool::new(false);
 static FINISHING: AtomicBool = AtomicBool::new(false);
+static LEAVING: AtomicBool = AtomicBool::new(false);
 static RUN: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Debug, serde::Deserialize)]
@@ -130,7 +132,6 @@ fn restore_own_windows(app: &AppHandle) {
     crate::clipboard_history::restore_capture_protection(app);
 }
 
-#[cfg(windows)]
 fn finish_when_it_ends(app: &AppHandle, mut recording: Recording) -> Recording {
     let run = RUN.load(Ordering::SeqCst);
     if let Some(ended) = recording.take_ended() {
@@ -146,8 +147,9 @@ fn finish_when_it_ends(app: &AppHandle, mut recording: Recording) -> Recording {
 }
 
 pub(crate) fn start_now(app: &AppHandle, request: Request) -> Result<String, UserError> {
-    let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
-    if active.is_some() || state().phase == Phase::Recording {
+    let _starting = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
+    let running = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner).is_some();
+    if running || state().phase == Phase::Recording {
         return Err(UserError::new("recording.busy", "A recording is already running."));
     }
     let videos = crate::system::videos_dir().ok_or_else(|| failed("The Videos folder is unavailable."))?;
@@ -172,15 +174,19 @@ pub(crate) fn start_now(app: &AppHandle, request: Request) -> Result<String, Use
     };
     early_stop::check_room(early_stop::room(&options.path, options.gif.as_deref()))?;
     prepare_own_windows(app, own_windows);
+    let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
+    if LEAVING.load(Ordering::SeqCst) {
+        return Err(idle());
+    }
     let microphone_missing = match Recording::start(options) {
         Ok(recording) => {
             let microphone_missing = recording.microphone_missing();
-            #[cfg(windows)]
             let recording = finish_when_it_ends(app, recording);
             *active = Some(recording);
             microphone_missing
         }
         Err(error) => {
+            drop(active);
             restore_own_windows(app);
             return Err(failed(error));
         }
@@ -215,6 +221,7 @@ pub(crate) fn begin(app: &AppHandle, request: Request) {
 }
 
 pub(crate) fn pause(app: &AppHandle, paused: bool) -> Result<(), UserError> {
+    let _starting = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
     let active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
     let recording = active.as_ref().ok_or_else(idle)?;
     recording.pause(paused);
@@ -235,8 +242,19 @@ fn resets_without_recording(phase: Phase) -> Result<bool, UserError> {
     }
 }
 
-fn take_active() -> Option<Recording> {
-    let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
+fn lock_within<T>(lock: &Mutex<T>, limit: Duration) -> Option<MutexGuard<'_, T>> {
+    let started = Instant::now();
+    loop {
+        match lock.try_lock() {
+            Ok(guard) => return Some(guard),
+            Err(TryLockError::Poisoned(poisoned)) => return Some(poisoned.into_inner()),
+            Err(TryLockError::WouldBlock) if started.elapsed() >= limit => return None,
+            Err(TryLockError::WouldBlock) => std::thread::sleep(EXIT_POLL),
+        }
+    }
+}
+
+fn take_active(mut active: MutexGuard<'_, Option<Recording>>) -> Option<Recording> {
     let recording = active.take();
     if recording.is_some() {
         FINISHING.store(true, Ordering::SeqCst);
@@ -267,13 +285,18 @@ fn finish_within<T: Send + 'static>(active: Option<T>, finish: impl FnOnce(T) + 
 }
 
 pub(crate) fn shutdown() {
+    let started = Instant::now();
+    LEAVING.store(true, Ordering::SeqCst);
     RUN.fetch_add(1, Ordering::SeqCst);
     let write = |recording| {
         if let Err(error) = finish(recording) {
             eprintln!("the recording was not finished before leaving: {error}");
         }
     };
-    if !finish_within(take_active(), write, &FINISHING, EXIT_LIMIT) {
+    let finished = lock_within(&ACTIVE, EXIT_LIMIT)
+        .map(take_active)
+        .is_some_and(|recording| finish_within(recording, write, &FINISHING, EXIT_LIMIT.saturating_sub(started.elapsed())));
+    if !finished {
         eprintln!("left before the recording was finished");
     }
 }
@@ -286,7 +309,11 @@ pub(crate) fn stop_before_update(app: &AppHandle) {
 }
 
 fn stop_active(app: &AppHandle) -> Result<Option<Summary>, UserError> {
-    let Some(recording) = take_active() else {
+    let recording = {
+        let _starting = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
+        take_active(ACTIVE.lock().unwrap_or_else(PoisonError::into_inner))
+    };
+    let Some(recording) = recording else {
         if resets_without_recording(state().phase)? {
             set(app, State::default());
         }

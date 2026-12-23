@@ -194,7 +194,7 @@ fn a_save_stamps_only_the_changed_setting_for_the_next_sync() {
     let home = temp("stamps");
     saved_by_the_old_version(&home, &json!({ "fuyu-locale": "en", "fuyu-agent-session-filters": "[]" }));
     commit(&home, &[SettingChange { key: "fuyu-locale".into(), before: Some("en".into()), after: Some("zh-CN".into()), ..SettingChange::default() }]);
-    let meta = settings_meta::load(&home.join(settings_meta::FILE_NAME));
+    let meta = settings_meta::load(&home.join(settings_meta::FILE_NAME)).unwrap();
     assert!(meta.keys["fuyu-locale"].ms > 0);
     assert_eq!(meta.keys["fuyu-agent-session-filters"].ms, 0);
 }

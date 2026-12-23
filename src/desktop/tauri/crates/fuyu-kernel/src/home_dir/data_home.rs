@@ -1,7 +1,7 @@
 use serde::Serialize;
 use std::{
     fs, io,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
 };
 
 use fuyu_base::{
@@ -15,10 +15,9 @@ use fuyu_base::{
 
 use super::{
     diagnostics::latest_crash_meta,
-    migration::{self, has_island_data, State, STATE_FILE},
+    migration::{self, copy_whole, holds_whole_data, State, STATE_FILE},
     panic_log::latest_crash_log,
 };
-use crate::rename_migration::data_dirs::copy_tree;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -45,7 +44,7 @@ pub fn describe(home: &Path) -> DataHome {
 }
 
 fn copy_into(from: &Path, to: &Path) -> io::Result<()> {
-    copy_tree(from, to)?;
+    copy_whole(from, to)?;
     for name in [LOCK_FILE, POINTER_FILE] {
         let _ = fs::remove_file(to.join(name));
     }
@@ -54,6 +53,32 @@ fn copy_into(from: &Path, to: &Path) -> io::Result<()> {
 
 fn typed(path: Option<&str>) -> Option<&str> {
     path.map(str::trim).filter(|value| !value.is_empty())
+}
+
+fn real_parts(path: &Path) -> Vec<String> {
+    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let found = path.ancestors().find_map(|existing| Some((fs::canonicalize(existing).ok()?, path.strip_prefix(existing).ok()?)));
+    let mut real = path.clone();
+    if let Some((existing, rest)) = found {
+        real = existing;
+        for part in rest.components() {
+            if part == Component::ParentDir {
+                real.pop();
+            } else {
+                real.push(part);
+            }
+        }
+    }
+    let ignores_case = cfg!(any(windows, target_os = "macos"));
+    real.components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .map(|part| if ignores_case { part.to_lowercase() } else { part })
+        .collect()
+}
+
+fn overlap(left: &Path, right: &Path) -> bool {
+    let (left, right) = (real_parts(left), real_parts(right));
+    left.starts_with(&right) || right.starts_with(&left)
 }
 
 pub fn target(path: Option<&str>, home: &Path, source: Source) -> Result<PathBuf, UserError> {
@@ -70,12 +95,15 @@ pub fn target(path: Option<&str>, home: &Path, source: Source) -> Result<PathBuf
     if !target.is_absolute() {
         return Err(UserError::new("home.notAbsolute", "Enter a full folder path."));
     }
+    if overlap(&target, home) {
+        return Err(UserError::new("home.overlaps", "The new folder is the current data folder, or one is inside the other."));
+    }
     Ok(target)
 }
 
 fn copy_and_point(from: &Path, app_data: &Path, target: &Path, path: Option<&str>) -> io::Result<()> {
     fs::create_dir_all(target)?;
-    if !has_island_data(target) {
+    if !holds_whole_data(target) {
         copy_into(from, target)?;
     }
     let mut state: State = fs::read_to_string(target.join(STATE_FILE))

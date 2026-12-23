@@ -6,7 +6,12 @@ use std::{
     sync::OnceLock,
 };
 
-use super::{record, Clock, Hlc, Tombstone};
+use super::{
+    record,
+    stored_file::{self, LoadError},
+    Clock, Hlc, Tombstone,
+};
+use crate::todos::recovery::set_aside;
 
 pub const FILE_NAME: &str = "settings-sync-meta.json";
 pub const FILE_VERSION: u32 = 1;
@@ -116,18 +121,17 @@ pub fn record_name(key: &str, field: Option<&str>) -> String {
     }
 }
 
-pub fn load(path: &Path) -> SettingsMeta {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return SettingsMeta::default();
+pub fn load(path: &Path) -> Result<SettingsMeta, String> {
+    let why = match stored_file::load::<SettingsMeta>(path) {
+        Ok(None) => return Ok(SettingsMeta::default()),
+        Ok(Some(meta)) if meta.version <= FILE_VERSION => return Ok(meta),
+        Ok(Some(meta)) => format!("{} has the newer format {}", path.display(), meta.version),
+        Err(LoadError::Unreadable(error)) => return Err(error),
+        Err(LoadError::Damaged(error)) => error,
     };
-    match serde_json::from_str::<SettingsMeta>(&text) {
-        Ok(meta) if meta.version <= FILE_VERSION => meta,
-        Ok(_) => SettingsMeta::default(),
-        Err(error) => {
-            eprintln!("could not read {}: {error}", path.display());
-            SettingsMeta::default()
-        }
-    }
+    let kept = set_aside(path)?;
+    eprintln!("{why}; kept as {}", kept.display());
+    Ok(SettingsMeta::default())
 }
 
 pub fn save(path: &Path, meta: &SettingsMeta) -> Result<(), String> {

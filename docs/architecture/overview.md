@@ -93,6 +93,7 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
   - `vscode-extension`：切到会话终端的 VS Code 扩展，不在 workspace 里，`pnpm dlx @vscode/vsce package --no-dependencies` 打包。
   - `mobile-relay`：手机远控的零依赖无状态 E2EE 盲中继与 Docker Compose 一键自托管部署包（E113.4），不在 workspace 里，单测由根 `pnpm test` 自动覆盖。
   - `mobile-client`：手机远控的共享协议包（E113.5）：ECDH 握手与 AES-256-GCM 防重放帧、一次性配对码、局域网 → Tailscale → 中继三路选路、桌面网关；只用 WebCrypto，手机 App 和桌面插件共用，`node` 子路径是桌面直连的 WebSocket 服务端。不在 workspace 里，官方插件 `@fuyu/mobile-bridge` 按相对路径打进自己的产物，单测由根 `pnpm test` 自动覆盖。
+  - `own-data-file`：官方插件读写自己数据目录里用户内容的那一份代码：一时读不出就不写、过一会儿再读，坏了改名留底、有备份用备份，写入先写临时文件再改名。只用 `node:fs`，插件按相对路径引用、打包时带进去；第三方插件的公开接口里没有它。
   - `jellyfish-pixel`：像素画风水母的造型、表情动作、上色和取格子（C177 的六种像素画风），只产出逐格颜色，不碰浏览器和画布。桌面岛（`src/desktop/ui/components/jellyfish/pixel/` 用画布画）和手机 App（用 SVG 画）按相对路径共用，不在 workspace 里，单测在 `tests/unit/island/`。
 - `plugins/`：插件市场，不进入发布产物。
   - `v3/official/` 第 3 版的官方插件。

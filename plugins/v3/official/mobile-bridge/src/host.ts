@@ -5,6 +5,7 @@ import { defineService } from "@fuyu/plugin-base/services";
 import { messagesV1, mobileGrantsV1, secretsV1 } from "@fuyu/plugin-services";
 import { fingerprint, PAIRING_TTL_MS, type PairedDevice } from "../../../../../packages/mobile-client/src/index.mjs";
 import { clipboardOriginals, clipboardSurface, clipboardUploads, forwardClipboard, type ClipboardClient } from "./clipboardSurface.ts";
+import { BookKeeper, startRefusing } from "./bookKeeper.ts";
 import { addBuiltinSurfaces } from "./builtinSurfaces.ts";
 import { bridgeServices } from "./handlers.ts";
 import { METHODS, TOPICS, normalizeConfig, pushGatewayOf, type BridgeConfig, type BridgeState } from "./model.ts";
@@ -16,7 +17,7 @@ import { ensureRoomController, type RoomController } from "./roomState.ts";
 import { startRuntime, type Runtime } from "./runtime.ts";
 import { ATTACHMENT_SWEEP_MS, SessionAttachmentStore } from "./sessionAttachments.ts";
 import { SurfaceHub, type GrantsClient } from "./surfaces.ts";
-import { ensureIdentity, readBook, readConfig, SECRET_ACCESS_CODE, writeBook, writeConfig, type SecretStore } from "./store.ts";
+import { ensureIdentity, readConfig, SECRET_ACCESS_CODE, writeBook, writeConfig, type DeviceBook, type SecretStore } from "./store.ts";
 import { bridgeVersions } from "./versionInfo.ts";
 import { waitUpTo } from "./waitUpTo.ts";
 
@@ -70,6 +71,7 @@ export function apply(ctx: Context) {
     originals.sweep();
     uploads.sweep();
     attachments.sweepUploads();
+    if (keeper.recover()) void restart();
   }, 15_000);
   const offAttachments = ctx.setInterval(() => {
     attachments.sweep();
@@ -78,7 +80,9 @@ export function apply(ctx: Context) {
   provideFuyuMobile(ctx, hub);
   const secrets = ctx.services.get(secretsV1) as unknown as SecretStore;
   let config = readConfig(ctx.dataDir);
-  const book = readBook(ctx.dataDir);
+  const warn = (message: string) => console.warn(`[mobile-bridge] ${message}`);
+  const keeper = new BookKeeper(ctx.dataDir, (ms) => ctx.sleep(ms), warn);
+  let stopRefusing: (() => Promise<void>) | null = null;
   let runtime: Runtime | null = null;
   let error: string | null = null;
   let pairing: { code: string; expiresAt: number } | null = null;
@@ -97,7 +101,7 @@ export function apply(ctx: Context) {
     port: runtime?.port ?? null,
     endpoints: runtime?.endpoints() ?? { lan: [], tailscale: [] },
     relay: runtime?.relay() ?? null,
-    devices: (runtime?.devices() ?? book.devices.map((device) => ({ ...device, link: null }))).map(
+    devices: (runtime?.devices() ?? (keeper.book?.devices ?? []).map((device) => ({ ...device, link: null }))).map(
       ({ id, name: label, pairedAt, lastSeenAt, link, pairedName, previousName, renamedAt }) => ({
         id,
         name: label,
@@ -125,18 +129,18 @@ export function apply(ctx: Context) {
   };
   const prompt = createPairPrompt(ctx, () => publish(), ctx.services.get(messagesV1) as unknown as PairNotices);
 
-  const saveDevices = (devices: PairedDevice[]) => {
+  const saveDevices = (book: DeviceBook, devices: PairedDevice[]) => {
     book.devices = devices;
     writeBook(ctx.dataDir, book);
   };
 
-  const loadRooms = (): Promise<RoomController> =>
+  const loadRooms = (book: DeviceBook): Promise<RoomController> =>
     ensureRoomController({
       secrets,
       book,
       saveBook: () => writeBook(ctx.dataDir, book),
       wait: (ms) => ctx.sleep(ms),
-      warn: (message) => console.warn(`[mobile-bridge] ${message}`),
+      warn,
     });
 
   const clearPairing = () => {
@@ -150,14 +154,25 @@ export function apply(ctx: Context) {
     clearPairing();
     const current = runtime;
     runtime = null;
+    const refusing = stopRefusing;
+    stopRefusing = null;
+    await refusing?.();
     if (current) {
-      book.devices = current.devices();
+      if (keeper.book) keeper.book.devices = current.devices();
       await current.stop();
     }
   }
 
+  async function refuse() {
+    if (!config.lan) return;
+    const identity = await ensureIdentity(secrets);
+    print = await fingerprint(identity.publicKey);
+    stopRefusing = await startRefusing({ identity, port: config.port, warn });
+  }
+
   async function start() {
-    const [identity, rooms] = await Promise.all([ensureIdentity(secrets), loadRooms()]);
+    const book = await keeper.open();
+    const [identity, rooms] = await Promise.all([ensureIdentity(secrets), loadRooms(book)]);
     print = await fingerprint(identity.publicKey);
     const accessCode = (await secrets.get({ name: SECRET_ACCESS_CODE }).catch(() => ({ value: null }))).value;
     hasAccessCode = Boolean(accessCode);
@@ -174,11 +189,11 @@ export function apply(ctx: Context) {
       hub,
       attachments,
       schedule: (fn, ms) => ctx.setTimeout(fn, ms),
-      saveDevices,
+      saveDevices: (devices) => saveDevices(book, devices),
       askToPair: (request) => prompt.ask(request),
       outdatedPairRequest: (request) => prompt.outdated(request),
       changed: publish,
-      warn: (message) => console.warn(`[mobile-bridge] ${message}`),
+      warn,
     });
   }
 
@@ -186,6 +201,7 @@ export function apply(ctx: Context) {
     chain = chain.then(async () => {
       await stop();
       error = null;
+      await keeper.open().catch(() => null);
       if (config.enabled && !disposed) {
         try {
           await start();
@@ -193,6 +209,8 @@ export function apply(ctx: Context) {
         } catch (failure) {
           error = errorCode(failure);
           await stop();
+          if (keeper.failure && !disposed) await refuse().catch((reason) => warn(String(reason)));
+          if (disposed) await stop();
         }
       }
       publish();
@@ -234,7 +252,7 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.startPairing, async () => {
     await chain;
-    if (!runtime) throw Object.assign(new Error("turn the bridge on first"), { code: "NOT_RUNNING" });
+    if (!runtime) throw Object.assign(new Error("turn the bridge on first"), { code: (config.enabled && keeper.failure?.code) || "NOT_RUNNING" });
     clearPairing();
     pairing = await runtime.pairingCode();
     stopPairingTimer = ctx.setTimeout(() => {
@@ -262,12 +280,13 @@ export function apply(ctx: Context) {
     await chain;
     const id = typeof params?.id === "string" ? params.id : "";
     if (runtime) await runtime.revoke(id);
-    else {
+    else if (keeper.book) {
+      const book = keeper.book;
       const before = book.devices.length;
-      saveDevices(book.devices.filter((device) => device.id !== id));
-      await forgetNewSessionDevice(services.control, id, (message) => console.warn(`[mobile-bridge] ${message}`));
+      saveDevices(book, book.devices.filter((device) => device.id !== id));
+      await forgetNewSessionDevice(services.control, id, warn);
       if (book.devices.length !== before) {
-        const rooms = await loadRooms();
+        const rooms = await loadRooms(book);
         await rooms.rotate(book.devices.map((device) => device.id));
       }
     }
@@ -292,5 +311,5 @@ export function apply(ctx: Context) {
     void waitUpTo(chain, DISPOSE_WAIT_MS).then(() => stop()).catch(() => undefined);
   });
 
-  if (config.enabled) void restart();
+  void restart();
 }

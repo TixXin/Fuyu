@@ -72,6 +72,7 @@ export const pairingZh = {
   errNO_ENDPOINT: "配对码里没有能连的地址，请在电脑上打开直连或配好中继。",
   errNO_LINK: "连不上电脑。确认手机和电脑在同一 Wi‑Fi，或者在电脑上配好中继。",
   errNOT_PAIRED: "电脑已经取消了这台手机的配对，请重新配对。",
+  errRECORDS_UNREADABLE: "电脑暂时读不到配对记录，不是取消了配对。稍后再试，或到电脑的「手机远控」设置里看看提示。",
   errREJECTED: "电脑上拒绝了这次连接。",
   errPAIR_SCAN: "这台电脑没打开局域网配对，或者手机远控插件太旧。请扫码配对。",
   errPAIR_LIMIT: "这台电脑最近的局域网配对尝试太多，暂时停用了。请扫码配对，或过一会儿再试。",

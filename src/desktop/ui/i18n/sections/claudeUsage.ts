@@ -1,3 +1,4 @@
+import { workbuddyBalanceEn, workbuddyBalanceZhCN, type WorkbuddyBalanceText } from "./workbuddyBalance.ts";
 import type { AgentUsageErrorKind } from "../../features/agent-status/api";
 import type { AgeText } from "../../components/list/formatAgo";
 import { en as commonEn, zhCN as commonZhCN } from "./common.ts";
@@ -40,6 +41,7 @@ export type ClaudeUsageText = {
   workbuddyPlan: (plan: string) => string;
   workbuddyPlans: Record<string, string>;
   workbuddyQuotaHint: string;
+  balance: WorkbuddyBalanceText;
   dshWallet: (currency: string, total: string, toppedUp: string, granted: string) => string;
   dshEmpty: string;
   planErrors: Record<AgentUsageErrorKind, string>;
@@ -201,6 +203,7 @@ export const zhCN: ClaudeUsageText = {
     enterprise: "企业版",
   },
   workbuddyQuotaHint: "读不到余额，请在 WorkBuddy 的账户里看",
+  balance: workbuddyBalanceZhCN,
   dshWallet: (currency, total, toppedUp, granted) => {
     const sym = currencySymbol(currency);
     return hasNonZeroAmount(granted)
@@ -293,7 +296,7 @@ export const zhCN: ClaudeUsageText = {
     allOff: "每一家都关掉了",
     allOffHint: "收起的岛上不再显示用量环，在下面打开任意一家就会回来",
     hint: "在收起的岛上给有额度窗口的 Agent 显示同心双环（外环 5 小时，内环 7 天或本月），悬停显示详情，点击刷新；用到 70% 和 90% 时统一变黄、变红。WorkBuddy 和 DeepSeek Harness 没有百分比窗口，不画圆环，只在悬停卡片中显示已用积分或账户余额。",
-    footer: "联网查询默认都关着，登录信息不保存、不上传。",
+    footer: "这里的联网查询默认都关着，登录信息不保存、不上传。",
     codexHint: "读本机 Codex 会话记录里的额度（CODEX_HOME 或 ~/.codex 下的 sessions），不联网。Codex 跑过一轮后才有数据。",
     antigravityHint: "优先查询本机运行中的 Antigravity 本地服务，未运行时只读 ~/.gemini 下的登录令牌向 Cloud Code 查询 Gemini 与 Claude / GPT 的 5 小时和每周额度。这是未公开的内部接口，随版本可能失效（失效时提示「接口失效」）。",
     glmHint: "每分钟最多一次直连 GLM Coding Plan 的用量接口，查询 5 小时、每周和 MCP 月度额度。手填的 Key 按下面选的平台查：智谱查 open.bigmodel.cn，Z.ai 查 api.z.ai。Claude Code 已配好 GLM（settings.json 里的 ANTHROPIC_BASE_URL 指向 bigmodel 或 z.ai）就直接用它的 Key、按那个地址选平台，不用手填；手动保存的 Key 优先，存在Windows 凭据管理器里。Key 只发给所选平台，不回到界面。",
@@ -301,7 +304,7 @@ export const zhCN: ClaudeUsageText = {
     kimiHint: "每分钟最多一次直连 api.kimi.com 查询 5 小时、每周或本月额度。Claude Code 已配好 Kimi（settings.json 里的 ANTHROPIC_BASE_URL 指向 kimi.com 或 moonshot.cn）就直接用它的 Key，不用手填；手动保存的 Key 优先，存在Windows 凭据管理器里。Key 只发给 Kimi，不回到界面。",
     kimiHintMac: "每分钟最多一次直连 api.kimi.com 查询 5 小时、每周或本月额度。Claude Code 已配好 Kimi（settings.json 里的 ANTHROPIC_BASE_URL 指向 kimi.com 或 moonshot.cn）就直接用它的 Key，不用手填；手动保存的 Key 优先，存在钥匙串里。Key 只发给 Kimi，不回到界面。",
     cursorHint: "只读本机 Cursor 保存的登录（state.vscdb，不刷新、不改写；macOS 上登录是加密的，第一次会弹窗请你允许读取钥匙串里的「Cursor Safe Storage」），最多每 5 分钟一次直连 api2.cursor.sh 查询本计费周期已用的比例（内环本月）。这是未公开的内部接口，随版本可能失效。没装 Cursor、没登录或查不到时不显示这个环。",
-    workbuddyHint: "只读本机 ~/.workbuddy 与 ~/.workbuddy-ai 会话记录中的积分消耗（不联网、不进圆环），在用量环悬停卡片中显示今日、近 7 天与累计已用积分，以及 WorkBuddy 本地记下的套餐（如体验版）。剩余额度要登录态联网才查得到，浮屿不读，请在 WorkBuddy 里看。",
+    workbuddyHint: "只读本机 ~/.workbuddy 与 ~/.workbuddy-ai 会话记录中的积分消耗（不联网、不进圆环），在用量环悬停卡片中显示今日、近 7 天与累计已用积分，以及 WorkBuddy 本地记下的套餐（如体验版）。国内版的可用积分由「显示 WorkBuddy 可用积分」管，国际版的请在 WorkBuddy 里看。",
     dshHint: "只读本机 DeepSeek Harness 的 .credentials.yaml（仅在官方默认路由下生效，凭据只在内存中使用，不进圆环），每分钟最多一次查询官方账户或 API 余额并在悬停卡片中显示。",
     show: "环和悬停卡片显示",
     used: "已用",
@@ -429,6 +432,7 @@ export const en: ClaudeUsageText = {
     enterprise: "Enterprise",
   },
   workbuddyQuotaHint: "Balance not available; check it in WorkBuddy",
+  balance: workbuddyBalanceEn,
   dshWallet: (currency, total, toppedUp, granted) => {
     const sym = currencySymbol(currency);
     return hasNonZeroAmount(granted)
@@ -521,7 +525,7 @@ export const en: ClaudeUsageText = {
     allOff: "Every agent is off",
     allOffHint: "The collapsed bar shows no usage rings. Turn any agent back on below to bring them back",
     hint: "Gives each agent with quota windows two rings on the collapsed bar (5 hours outside, 7 days or the month inside), with details on hover and a refresh on click; 70% and 90% turn yellow and red. WorkBuddy and DeepSeek Harness have no percentage windows, so they stay out of the rings and show credits or wallet balance on hover.",
-    footer: "Network lookups default to off, and your sign-in details are never saved or uploaded.",
+    footer: "The network lookups here default to off, and your sign-in details are never saved or uploaded.",
     codexHint: "Reads the limits in Codex's session logs on this computer (sessions under CODEX_HOME or ~/.codex), with no network access. Numbers appear after Codex has run a turn.",
     antigravityHint: "Queries the running local Antigravity server first, or falls back to ~/.gemini login tokens (read-only) to ask Cloud Code for Gemini and Claude / GPT 5-hour and weekly limits. Uses undocumented internal endpoints that may break across updates (reported as \"Endpoint changed\").",
     glmHint: "Asks the GLM Coding Plan usage endpoint directly, at most once a minute, for the 5-hour, weekly and monthly MCP limits. A key saved below is checked on the platform you pick: open.bigmodel.cn for Zhipu, api.z.ai for Z.ai. If Claude Code already runs on GLM (ANTHROPIC_BASE_URL in its settings.json points to bigmodel or z.ai), its key is used on that host and you don't need to paste one; a key saved below wins and lives in the Windows Credential Manager. The key goes to the chosen platform only and never back to the window.",
@@ -529,7 +533,7 @@ export const en: ClaudeUsageText = {
     kimiHint: "Asks api.kimi.com directly, at most once a minute, for the 5-hour, weekly or monthly limits. If Claude Code already runs on Kimi (ANTHROPIC_BASE_URL in its settings.json points to kimi.com or moonshot.cn), its key is used and you don't need to paste one; a key saved below wins and lives in the Windows Credential Manager. The key goes to Kimi only and never back to the window.",
     kimiHintMac: "Asks api.kimi.com directly, at most once a minute, for the 5-hour, weekly or monthly limits. If Claude Code already runs on Kimi (ANTHROPIC_BASE_URL in its settings.json points to kimi.com or moonshot.cn), its key is used and you don't need to paste one; a key saved below wins and lives in the keychain. The key goes to Kimi only and never back to the window.",
     cursorHint: "Reads the login Cursor saved on this computer (state.vscdb, read-only, never refreshed or rewritten; on macOS the login is encrypted, so the first time macOS asks you to allow reading “Cursor Safe Storage” from the Keychain) and asks api2.cursor.sh directly, at most every 5 minutes, how much of this billing cycle is used (inner ring: this month). Uses an undocumented internal endpoint that may break across updates. The ring stays hidden when Cursor isn't installed, isn't signed in or has no usage.",
-    workbuddyHint: "Reads credit consumption from local ~/.workbuddy and ~/.workbuddy-ai session logs (offline, not shown as a ring) and lists today's, 7-day and total credits in the hover card, plus the plan WorkBuddy saved locally (such as Free trial). Remaining credits need WorkBuddy's signed-in session, so Fuyu does not read them; check them in WorkBuddy.",
+    workbuddyHint: "Reads credit consumption from local ~/.workbuddy and ~/.workbuddy-ai session logs (offline, not shown as a ring) and lists today's, 7-day and total credits in the hover card, plus the plan WorkBuddy saved locally (such as Free trial). Credits left in the China edition follow \"Show WorkBuddy credits left\"; for the global edition, check them in WorkBuddy.",
     dshHint: "Reads DeepSeek Harness's local .credentials.yaml (official default routes only; credentials stay in Rust memory, not shown as a ring) to query the official wallet balance at most once a minute for the hover card.",
     show: "Rings and card show",
     used: "Used",

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context, HttpFetch } from "@fuyu/plugin-base";
+import { openOwnFile, storedObject } from "../../../../../packages/own-data-file/src/index.mjs";
 import {
   HOLIDAY_RECHECK_MS,
   HOLIDAY_RETRY_DELAYS_MS,
@@ -11,7 +12,7 @@ import {
   targetHolidayYears,
   type HolidayCacheStore,
 } from "./holidays.ts";
-import { bindLocale } from "./locale.ts";
+import { bindLocale, currentLocale } from "./locale.ts";
 import {
   DEFAULT_SETTINGS,
   METHODS,
@@ -75,10 +76,21 @@ function writeJsonFileQuietly(dir: string, file: string, data: unknown): void {
 export function apply(ctx: Context) {
   bindLocale(ctx);
   const fetcher = resolveFetcher(ctx);
-  const configFile = join(ctx.dataDir, CONFIG_FILE);
   const cacheFile = join(ctx.dataDir, CACHE_FILE);
 
-  let settings: OffWorkSettings = normalizeSettings(readJsonFile(configFile), DEFAULT_SETTINGS);
+  const file = openOwnFile<OffWorkSettings>(join(ctx.dataDir, CONFIG_FILE), {
+    parse: (raw) => normalizeSettings(storedObject(raw), DEFAULT_SETTINGS),
+    locale: currentLocale,
+    every: (run, ms) => ctx.setInterval(run, ms),
+    later: (run, ms) => ctx.setTimeout(run, ms),
+    back: ({ value }) => {
+      if (value) saved = settings = value;
+      publish();
+      void syncHolidays(false);
+    },
+  });
+  let settings: OffWorkSettings = file.load().value ?? normalizeSettings(null, DEFAULT_SETTINGS);
+  let saved = settings;
   const holidayCache: HolidayCacheStore = normalizeHolidayCache(readJsonFile(cacheFile));
   let holidaySync: HolidaySyncState = {
     status: Object.keys(holidayCache).length > 0 ? "ready" : "idle",
@@ -98,6 +110,7 @@ export function apply(ctx: Context) {
   const disposeController = new AbortController();
 
   (ctx as unknown as { effect: (run: () => () => void) => void }).effect(() => () => {
+    file.flush();
     disposed = true;
     disposeController.abort();
     cancelRetry?.();
@@ -192,19 +205,26 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.snapshot, () => snapshot());
 
-  ctx.clients.handle(METHODS.setSettings, (params?: Partial<OffWorkSettings>) => {
+  file.editing(ctx.clients)(METHODS.setSettings, async (params?: Partial<OffWorkSettings>) => {
     const prevHolidays = settings.useHolidays;
     const nextSettings = normalizeSettings(params, settings);
-    writeJsonFileStrict(ctx.dataDir, configFile, nextSettings);
     settings = nextSettings;
-    const next = publish();
+    publish();
     if (!prevHolidays && settings.useHolidays) {
       retryIndex = 0;
       void syncHolidays(false);
     } else if (!settings.useHolidays) {
       clearRetry();
     }
-    return next;
+    try {
+      await file.saveSoon(nextSettings);
+      saved = nextSettings;
+    } catch (error) {
+      settings = saved;
+      publish();
+      throw error;
+    }
+    return snapshot();
   });
 
   ctx.clients.handle(METHODS.refreshHolidays, () => {

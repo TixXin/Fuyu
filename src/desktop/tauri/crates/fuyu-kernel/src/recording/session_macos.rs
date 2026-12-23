@@ -1,6 +1,9 @@
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        mpsc::{self, Receiver, Sender},
+        Arc, Mutex, MutexGuard, PoisonError,
+    },
 };
 
 use fuyu_platform::macos::{
@@ -11,10 +14,11 @@ use fuyu_platform::macos::{
 };
 
 use super::{
-    early_stop::EarlyStop,
+    early_stop::{self, EarlyStop, Watch},
     format,
     gif::{GifOutput, Rgba, GIF_FPS, GIF_MAX_WIDTH},
     mixer::{Mixer, RATE},
+    pacing::TICKS_PER_SECOND,
     stereo::to_stereo,
     timeline::Timeline,
 };
@@ -62,6 +66,11 @@ struct Progress {
     frames: u64,
     dropped: u64,
     failed: Option<String>,
+    watch: Watch,
+    stopped: Option<EarlyStop>,
+    running: Option<Sender<()>>,
+    video_path: PathBuf,
+    gif_path: Option<PathBuf>,
 }
 
 fn progress(shared: &Mutex<Progress>) -> MutexGuard<'_, Progress> {
@@ -77,6 +86,17 @@ fn nanos_at(frames: i64) -> i64 {
 }
 
 impl Progress {
+    fn end_before_the_disk_is_full(&mut self, stamp: i64) {
+        if self.stopped.is_some() {
+            return;
+        }
+        let clock = stamp / (NANOS / TICKS_PER_SECOND);
+        self.stopped = self.watch.check(clock, || None, || early_stop::room(&self.video_path, self.gif_path.as_deref()));
+        if self.stopped.is_some() {
+            self.running = None;
+        }
+    }
+
     fn write_audio(&mut self, until: i64) {
         let (Some(start), Some(writer)) = (self.timeline.start(), self.writer.as_mut()) else {
             return;
@@ -135,6 +155,7 @@ fn take(shared: &Mutex<Progress>, buffer: &SampleBuffer, output: Output) {
         return;
     };
     let mut progress = progress(shared);
+    progress.end_before_the_disk_is_full(stamp);
     match output {
         Output::Screen => progress.video(buffer, stamp),
         Output::Audio => progress.audio(buffer, stamp, SYSTEM_TRACK),
@@ -149,6 +170,7 @@ pub struct Recording {
     summary: Summary,
     video_path: PathBuf,
     gif_path: Option<PathBuf>,
+    ended: Option<Receiver<()>>,
 }
 
 fn start_gif(path: PathBuf) -> Result<GifOutput<Pixels>, String> {
@@ -186,6 +208,7 @@ impl Recording {
                 return Err(error);
             }
         };
+        let (running, ended) = mpsc::channel();
         let shared = Arc::new(Mutex::new(Progress {
             writer: Some(writer),
             timeline: Timeline::default(),
@@ -195,6 +218,11 @@ impl Recording {
             frames: 0,
             dropped: 0,
             failed: None,
+            watch: Watch::new(None),
+            stopped: None,
+            running: Some(running),
+            video_path: options.path.clone(),
+            gif_path: options.gif.clone(),
         }));
         let mut spec = Spec {
             x: area.x,
@@ -241,7 +269,11 @@ impl Recording {
             microphone: spec.microphone,
             stopped: None,
         };
-        Ok(Self { stream, microphone_missing: options.microphone && !spec.microphone, shared, summary, video_path: options.path, gif_path: options.gif })
+        Ok(Self { stream, microphone_missing: options.microphone && !spec.microphone, shared, summary, video_path: options.path, gif_path: options.gif, ended: Some(ended) })
+    }
+
+    pub fn take_ended(&mut self) -> Option<Receiver<()>> {
+        self.ended.take()
     }
 
     pub fn microphone_missing(&self) -> bool {
@@ -269,6 +301,7 @@ impl Recording {
         let repeats = end.is_some_and(|end| writer.hold_last_frame_until(end));
         let (frames, mut dropped, failed, gif) = (progress.frames, progress.dropped, progress.failed.take(), progress.gif.take());
         let gif_last = progress.gif_last.take();
+        let stopped = progress.stopped;
         drop(progress);
         let finished = writer.finish(end);
         let result = failed.map_or(finished, Err);
@@ -288,6 +321,6 @@ impl Recording {
         } else {
             result?;
         }
-        Ok(Summary { seconds: duration as f64 / NANOS as f64, frames, repeats: u64::from(repeats), dropped, ..self.summary })
+        Ok(Summary { seconds: duration as f64 / NANOS as f64, frames, repeats: u64::from(repeats), dropped, stopped, ..self.summary })
     }
 }

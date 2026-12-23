@@ -1,6 +1,10 @@
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
 
+use fuyu_base::user_error::UserError;
+
+use super::stored_file::{self, LoadError};
+
 pub const FILE_NAME: &str = "sync-config.json";
 const VERSION: u32 = 1;
 
@@ -196,12 +200,30 @@ impl SyncConfig {
     }
 }
 
-pub fn load(home: &Path) -> SyncConfig {
-    fs::read(home.join(FILE_NAME))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<SyncConfig>(&bytes).ok())
-        .map(SyncConfig::normalized)
-        .unwrap_or_default()
+pub fn load(home: &Path) -> Result<SyncConfig, LoadError> {
+    let stored = stored_file::load::<SyncConfig>(&home.join(FILE_NAME))?;
+    Ok(stored.map(SyncConfig::normalized).unwrap_or_default())
+}
+
+pub fn load_to_change(home: &Path) -> Result<SyncConfig, UserError> {
+    match load(home) {
+        Err(LoadError::Damaged(_)) => Ok(SyncConfig::default()),
+        loaded => loaded.map_err(load_failed),
+    }
+}
+
+pub fn keep_damaged(home: &Path) -> Result<(), String> {
+    match load(home) {
+        Err(LoadError::Damaged(_)) => crate::todos::recovery::set_aside(&home.join(FILE_NAME)).map(|_| ()),
+        _ => Ok(()),
+    }
+}
+
+pub fn load_failed(error: LoadError) -> UserError {
+    match error {
+        LoadError::Unreadable(why) => UserError::new("sync.configUnreadable", "The sync settings can't be read right now, so nothing is synced; Fuyu tries again in a few minutes.").detail(why),
+        LoadError::Damaged(why) => UserError::new("sync.configDamaged", "The sync settings can't be understood, so sync has stopped. Set up sync again to go on.").detail(why),
+    }
 }
 
 pub fn save(home: &Path, config: &SyncConfig) -> Result<(), String> {

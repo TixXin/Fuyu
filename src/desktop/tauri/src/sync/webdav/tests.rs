@@ -11,7 +11,7 @@ fn legacy_folder_config_loads_compatibly_and_webdav_config_never_writes_password
         r#"{"version":1,"folder":"/Users/demo/Sync","categories":["todos"],"optionalGroups":[]}"#,
     )
     .unwrap();
-    let legacy = config::load(&dir);
+    let legacy = config::load(&dir).expect("config");
     assert_eq!(legacy.active_backend(), SyncBackendKind::Folder);
 
     let webdav_cfg = SyncConfig {
@@ -30,7 +30,7 @@ fn legacy_folder_config_loads_compatibly_and_webdav_config_never_writes_password
     config::save(&dir, &webdav_cfg).unwrap();
     let raw = std::fs::read_to_string(dir.join(config::FILE_NAME)).unwrap();
     assert!(!raw.contains("password"));
-    let loaded = config::load(&dir);
+    let loaded = config::load(&dir).expect("config");
     assert_eq!(loaded.active_backend(), SyncBackendKind::Webdav);
     assert_eq!(loaded.webdav.as_ref().unwrap().url, "https://dav.jianguoyun.com/dav/我的坚果云/");
 

@@ -58,7 +58,7 @@ fn loading_drops_broken_entries_and_fills_missing_fields() {
     std::fs::create_dir_all(&dir).expect("temp dir");
     let path = dir.join(FILE_NAME);
     std::fs::write(&path, r#"{"links":[{"id":"x","url":"https://a.com"},{"id":"x","url":"b.com"},{"id":"y","url":"bad"},{"id":"z","url":"https://a.com/"}],"settings":{"blockedSites":["WWW.X.com"]}}"#).expect("write");
-    let loaded = load(&path);
+    let loaded = load(&path).expect("load");
     assert_eq!(loaded.version, 2);
     assert!(links_order::is_ordered(loaded.links.iter().map(|link| link.sort_key.as_str())));
     assert!(loaded.settings.notice);
@@ -66,7 +66,7 @@ fn loading_drops_broken_entries_and_fills_missing_fields() {
     assert_eq!(loaded.links.iter().map(|link| link.url.as_str()).collect::<Vec<_>>(), ["https://a.com/", "https://b.com/"]);
     assert_ne!(loaded.links[0].id, loaded.links[1].id);
     std::fs::write(&path, "not json").expect("write");
-    assert_eq!(load(&path).links.len(), 0);
+    assert_eq!(load(&path).expect("damaged").links.len(), 0);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

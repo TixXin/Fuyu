@@ -101,7 +101,8 @@ test("nothing is started or written while the choices about actions cannot be re
   await wait();
   assert.equal(launched.length, 2);
   const after = Object.fromEntries(scheduler.list().map((item) => [item.id, [item.enabled, item.lastRun && [item.lastRun.state, item.lastRun.catchUp]]]));
-  assert.deepEqual(after, { sch_missed: [false, ["done", true]], sch_now: [false, ["done", false]], sch_skipped: [true, null] });
+  assert.deepEqual(after, { sch_missed: [false, ["done", true]], sch_now: [false, ["done", false]], sch_skipped: [false, null] });
+  assert.equal(scheduler.list().find((item) => item.id === "sch_skipped").offBy, "missed");
 });
 
 test("a first start has no schedules and nothing to report", async () => {

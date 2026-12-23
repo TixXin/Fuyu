@@ -38,6 +38,8 @@ pub(crate) mod pointer_monitor;
 pub(crate) mod protocol;
 pub(crate) mod restricted;
 mod safe_mode;
+#[cfg(windows)]
+mod session_end;
 pub(crate) mod secrets;
 pub(crate) mod selection;
 pub(crate) mod selection_grants;
@@ -78,6 +80,7 @@ const RELEASE_ORIGINS: [&str; 3] = ["tauri://localhost", "http://tauri.localhost
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static PLUGINS_DIR: OnceLock<PathBuf> = OnceLock::new();
+static HOST_START: OnceLock<HostStart> = OnceLock::new();
 static TRACKER: OnceLock<Mutex<safe_mode::Tracker>> = OnceLock::new();
 
 fn on_by_default(_development: bool, _version: &str) -> bool {
@@ -520,8 +523,35 @@ pub(crate) fn set_plugin_bisect(next: Option<&bisect::Bisect>) -> Result<bisect:
     bisect::apply(dir, next, send_bisect)
 }
 
-fn start(home: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>, development: bool, serve: plugin_base::Serve) -> Result<(), String> {
-    let serve = std::sync::Arc::new(serve);
+#[derive(Clone)]
+struct HostStart {
+    home: PathBuf,
+    dir: PathBuf,
+    files: HostFiles,
+    origins: Vec<String>,
+    development: bool,
+    serve: Arc<plugin_base::Serve>,
+}
+
+fn start_in_background() -> Result<(), String> {
+    std::thread::Builder::new()
+        .name("plugin-host-start".into())
+        .spawn(|| {
+            if let Err(error) = start() {
+                eprintln!("[plugins-v3] the plugin host did not start: {error}");
+            }
+        })
+        .map(|_| ())
+        .map_err(|error| format!("could not start the plugin host thread: {error}"))
+}
+
+fn start() -> Result<(), String> {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if main_host::stopping() || supervisor().is_some() {
+        return Ok(());
+    }
+    let Some(HostStart { home, dir, files, origins, development, serve }) = HOST_START.get().cloned() else { return Ok(()) };
     let node = loop {
         match choose_node(&home) {
             Ok(node) => break node,
@@ -587,19 +617,12 @@ pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
     let shift = crate::platform::input::is_shift_key_down();
     let serve = methods::table(app)?;
     let _ = TRACKER.set(Mutex::new(safe_mode::Tracker::new(Some(&dir), std::env::var(SAFE_SWITCH).ok(), shift)));
+    let _ = HOST_START.set(HostStart { home, dir, files, origins, development: cfg!(debug_assertions), serve: Arc::new(serve) });
     #[cfg(windows)]
-    if let Err(error) = crate::win32::session_end::watch(stop_for_session_end) {
+    if let Err(error) = crate::win32::session_end::watch(session_end::changed) {
         eprintln!("[plugins-v3] could not watch for the session ending: {error}");
     }
-    std::thread::Builder::new()
-        .name("plugin-host-start".into())
-        .spawn(move || {
-            if let Err(error) = start(home, dir, files, origins, cfg!(debug_assertions), serve) {
-                eprintln!("[plugins-v3] the plugin host did not start: {error}");
-            }
-        })
-        .map_err(|error| format!("could not start the plugin host thread: {error}"))?;
-    Ok(())
+    start_in_background()
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -753,17 +776,12 @@ macro_rules! tauri_commands {
 }
 pub(crate) use tauri_commands;
 
-#[cfg(windows)]
-fn stop_for_session_end() {
-    if main_host::stopping() {
-        return;
-    }
-    main_host::mark_stopping();
-    let _ = std::thread::Builder::new().name("plugin-host-session-end".into()).spawn(shutdown);
+pub(crate) fn shutdown() {
+    main_host::stop_for_good();
+    stop_host();
 }
 
-pub(crate) fn shutdown() {
-    main_host::mark_stopping();
+fn stop_host() {
     node_status::gate().stop();
     main_host::wake_waiting();
     restricted_pool::stop();

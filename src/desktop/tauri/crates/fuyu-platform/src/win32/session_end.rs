@@ -10,27 +10,37 @@ use super::message_window::{self, WindowMessages};
 
 const SHUTDOWN_LEVEL: u32 = 0x380;
 
-static ON_END: OnceLock<fn()> = OnceLock::new();
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SessionEnd {
+    Asked,
+    Confirmed,
+    Cancelled,
+}
 
-fn session_ending(message: u32, wparam: usize) -> bool {
-    message == WM_QUERYENDSESSION || (message == WM_ENDSESSION && wparam != 0)
+static ON_CHANGE: OnceLock<fn(SessionEnd)> = OnceLock::new();
+
+fn session_change(message: u32, wparam: usize) -> Option<SessionEnd> {
+    match message {
+        WM_QUERYENDSESSION => Some(SessionEnd::Asked),
+        WM_ENDSESSION if wparam != 0 => Some(SessionEnd::Confirmed),
+        WM_ENDSESSION => Some(SessionEnd::Cancelled),
+        _ => None,
+    }
 }
 
 struct SessionEndWindow;
 
 impl WindowMessages for SessionEndWindow {
     fn handle(_window: HWND, message: u32, wparam: WPARAM, _lparam: LPARAM) -> Option<LRESULT> {
-        if session_ending(message, wparam.0) {
-            if let Some(on_end) = ON_END.get() {
-                on_end();
-            }
+        if let (Some(change), Some(on_change)) = (session_change(message, wparam.0), ON_CHANGE.get()) {
+            on_change(change);
         }
         None
     }
 }
 
-pub fn watch(on_end: fn()) -> Result<(), String> {
-    ON_END.set(on_end).map_err(|_| "Session end is already watched.".to_string())?;
+pub fn watch(on_change: fn(SessionEnd)) -> Result<(), String> {
+    ON_CHANGE.set(on_change).map_err(|_| "Session end is already watched.".to_string())?;
     if let Err(error) = unsafe { SetProcessShutdownParameters(SHUTDOWN_LEVEL, 0) } {
         eprintln!("could not raise the shutdown level: {error}");
     }
@@ -56,13 +66,13 @@ pub fn watch(on_end: fn()) -> Result<(), String> {
 mod tests {
     use windows::Win32::UI::WindowsAndMessaging::{WM_CLOSE, WM_ENDSESSION, WM_QUERYENDSESSION};
 
-    use super::session_ending;
+    use super::{session_change, SessionEnd};
 
     #[test]
-    fn the_query_and_a_confirmed_end_count_as_the_session_ending() {
-        assert!(session_ending(WM_QUERYENDSESSION, 0));
-        assert!(session_ending(WM_ENDSESSION, 1));
-        assert!(!session_ending(WM_ENDSESSION, 0));
-        assert!(!session_ending(WM_CLOSE, 1));
+    fn the_query_a_confirmed_end_and_a_cancelled_end_are_told_apart() {
+        assert_eq!(session_change(WM_QUERYENDSESSION, 0), Some(SessionEnd::Asked));
+        assert_eq!(session_change(WM_ENDSESSION, 1), Some(SessionEnd::Confirmed));
+        assert_eq!(session_change(WM_ENDSESSION, 0), Some(SessionEnd::Cancelled));
+        assert_eq!(session_change(WM_CLOSE, 1), None);
     }
 }

@@ -53,7 +53,7 @@ export function ClipboardImageEditor({ item, onDone }: { item: ClipboardHistoryI
     remove: annotations.removeMany,
     notify: setTranslateNotice,
     errorText,
-    words: { translating: t.screenshot.inPlace.translating, nothing: t.clipboard.popup.preview.noOcr, notConfigured: t.screenshot.inPlace.notConfigured },
+    words: { translating: t.screenshot.inPlace.translating, nothing: t.clipboard.popup.preview.noOcr, notConfigured: t.screenshot.inPlace.notConfigured, partial: t.screenshot.inPlace.partial },
   });
   const stage = useRef<HTMLDivElement>(null);
   const picture = useRef<HTMLDivElement>(null);
@@ -219,7 +219,7 @@ export function ClipboardImageEditor({ item, onDone }: { item: ClipboardHistoryI
           </div>
         )}
       </div>
-      {(saving || failed || translateNotice) && <p className="clipboard-image-editor__status" role="status">{saving ? words.saving : failed ? words.failed : translateNotice}</p>}
+      {(saving || failed || translateNotice) && <p className="clipboard-image-editor__status" role="status" title={translateNotice ?? undefined}>{saving ? words.saving : failed ? words.failed : translateNotice}</p>}
       <div className="clipboard-editor__buttons">
         <button type="button" tabIndex={-1} className="clipboard-editor__primary" disabled={!base || saving} onClick={() => void save("replace")}>{actions.saveInPlace}<kbd>{PRIMARY_KEY} S</kbd></button>
         <button type="button" tabIndex={-1} disabled={!base || saving} onClick={() => void save("new")}>{actions.saveAsNew}<kbd>{PRIMARY_KEY} ⇧ S</kbd></button>

@@ -355,6 +355,11 @@ declare module "cordis" {
       /** From Fuyu 0.3.17-beta.6: change the view `viewId` while it is on screen; `false` once it has closed. */
       update?(viewId: string, patch: CommandViewPatch): Promise<boolean>;
     };
+    /**
+     * From Fuyu 0.4.2-beta.1 a `config.json` that cannot be read fails with `file-unreadable` (try again later) or
+     * `file-damaged` (no good copy; the user can reset the settings) instead of quietly returning the defaults.
+     * Fuyu never moves or writes over a damaged `config.json` of a plugin that declares no `fuyu.config` form.
+     */
     config: {
       get<T extends Record<string, any> = Record<string, Json>>(): T;
       set<T extends Record<string, any> = Record<string, Json>>(patch: Partial<T>, options?: PluginConfigSetOptions): Promise<T>;
@@ -370,6 +375,8 @@ declare module "cordis" {
      * user's other devices along with the settings. Keys are 1-128 characters, values are JSON, and one plugin keeps
      * at most 32 KB (`set` fails with `too-large` past it). Do not put secrets here: use `secrets/v1`. Files under
      * `ctx.dataDir` do not sync. Check `typeof ctx.storage?.get === "function"` to support older Fuyu.
+     * From Fuyu 0.4.2-beta.1 a file that cannot be read fails with `file-unreadable` (try again later) or
+     * `file-damaged` (no good copy; `clear()` starts empty) instead of quietly looking empty.
      */
     storage: PluginStorageApi;
     /**

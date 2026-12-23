@@ -1,9 +1,10 @@
 import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { threadId } from "node:worker_threads";
 
 export const STALE_TEMP_MAX_AGE_MS = 60 * 60 * 1000;
 
-let writeSeq = 0;
+let writeSeq = threadId * 1_000_000;
 
 function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

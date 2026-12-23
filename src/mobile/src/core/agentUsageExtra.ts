@@ -22,10 +22,17 @@ export type UsageCredits = {
   sessions: number;
 };
 
+export type UsageCreditsLeft = {
+  remaining?: number;
+  unlimited: boolean;
+  updatedAt: number;
+};
+
 export type UsageBalance = {
   available?: boolean;
   wallets?: UsageWallet[];
   credits?: UsageCredits;
+  creditsLeft?: UsageCreditsLeft;
 };
 
 export type SessionFailureReason = "quota" | "rateLimit" | "network" | "stopped" | "other";
@@ -153,6 +160,15 @@ function cleanText(value: unknown, maxLen: number): string | undefined {
   return trimmed ? trimmed.slice(0, maxLen) : undefined;
 }
 
+function cleanCreditsLeft(raw: unknown): UsageCreditsLeft | undefined {
+  if (!isRecord(raw)) return undefined;
+  const remaining = finiteNonNegative(raw.remaining);
+  const updatedAt = finiteNonNegative(raw.updatedAt);
+  const unlimited = raw.unlimited === true;
+  if (updatedAt === null || (!unlimited && remaining === null)) return undefined;
+  return { ...(remaining === null ? {} : { remaining: Math.round(remaining * 100) / 100 }), unlimited, updatedAt: Math.round(updatedAt) };
+}
+
 export function cleanUsageBalance(raw: unknown): UsageBalance | undefined {
   if (!isRecord(raw)) return undefined;
   const wallets: UsageWallet[] = [];
@@ -188,10 +204,12 @@ export function cleanUsageBalance(raw: unknown): UsageBalance | undefined {
     }
   }
   if (wallets.length === 0 && !credits) return undefined;
+  const creditsLeft = credits && cleanCreditsLeft(raw.creditsLeft);
   return {
     ...(typeof raw.available === "boolean" ? { available: raw.available } : {}),
     ...(wallets.length > 0 ? { wallets } : {}),
     ...(credits ? { credits } : {}),
+    ...(creditsLeft ? { creditsLeft } : {}),
   };
 }
 

@@ -721,12 +721,12 @@
       "zh-CN": {
         "group": "",
         "title": "WorkBuddy",
-        "description": "只读本机 ~/.workbuddy 与 ~/.workbuddy-ai 会话记录中的积分消耗（不联网、不进圆环），在用量环悬停卡片中显示今日、近 7 天与累计已用积分，以及 WorkBuddy 本地记下的套餐（如体验版）。剩余额度要登录态联网才查得到，浮屿不读，请在 WorkBuddy 里看。"
+        "description": "只读本机 ~/.workbuddy 与 ~/.workbuddy-ai 会话记录中的积分消耗（不联网、不进圆环），在用量环悬停卡片中显示今日、近 7 天与累计已用积分，以及 WorkBuddy 本地记下的套餐（如体验版）。国内版的可用积分由「显示 WorkBuddy 可用积分」管，国际版的请在 WorkBuddy 里看。"
       },
       "en": {
         "group": "",
         "title": "WorkBuddy",
-        "description": "Reads credit consumption from local ~/.workbuddy and ~/.workbuddy-ai session logs (offline, not shown as a ring) and lists today's, 7-day and total credits in the hover card, plus the plan WorkBuddy saved locally (such as Free trial). Remaining credits need WorkBuddy's signed-in session, so Fuyu does not read them; check them in WorkBuddy."
+        "description": "Reads credit consumption from local ~/.workbuddy and ~/.workbuddy-ai session logs (offline, not shown as a ring) and lists today's, 7-day and total credits in the hover card, plus the plan WorkBuddy saved locally (such as Free trial). Credits left in the China edition follow \"Show WorkBuddy credits left\"; for the global edition, check them in WorkBuddy."
       }
     },
     {
@@ -6973,6 +6973,20 @@
         "title": "Which agents and windows",
         "description": "Layout, style and reset time are set here too; the island below shows each change at once, and options a layout does not use are hidden."
       }
+    },
+    {
+      "page": "agentRings",
+      "zh-CN": {
+        "group": "WorkBuddy 可用积分",
+        "title": "显示 WorkBuddy 可用积分",
+        "description": "通过本机的 WorkBuddy 国内版查剩余积分。浮屿会读 WorkBuddy 留在本机的连接密钥，只用来查积分，不保存、不外传；不读取你的登录令牌。结果在电脑上只留在内存里；配对过手机的话，会发到手机上加密存一份；你装的插件里，能读用量的也看得到这个数。这不是 WorkBuddy 公开的接口，它更新后可能失效；也可能不符合它的用户协议，最重可能封号甚至注销账号，目前没查到有人因为只查积分被处理。默认开，在这里关掉后立刻不再连接。国际版不读。"
+      },
+      "en": {
+        "group": "WorkBuddy credits left",
+        "title": "Show WorkBuddy credits left",
+        "description": "Asks the WorkBuddy (China edition) on this computer how many credits are left. Fuyu reads the connection key WorkBuddy keeps on this computer, uses it only for this, and never saves it or sends it elsewhere; your sign-in token is not read. The result stays in memory on this computer; if you paired a phone, it is sent there and kept encrypted, and plugins you installed that can read your usage see this number too. This is not a public WorkBuddy interface: an update may break it. It may also not comply with WorkBuddy's terms, and in the worst case the account could be banned or even deleted; we have found no case of anyone being penalized just for checking credits. On by default; turning it off here disconnects at once. The global edition is not read."
+      },
+      "since": "0.4.2-beta.2"
     },
     {
       "page": "agentRings",

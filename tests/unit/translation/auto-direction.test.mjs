@@ -89,11 +89,62 @@ test("translateBlocksWithAutoDirection separates Chinese and English blocks whil
     { text: "系统设置 保存 取消", direction: "zh-en" },
     { text: "Enable automatic updates\n确定 取消 Save changes", direction: "en-zh" },
   ]);
-  assert.deepEqual(translated, [
-    "[zh-en]系统设置 保存 取消",
-    "[en-zh]Enable automatic updates",
-    "[en-zh]确定 取消 Save changes",
-  ]);
+  assert.deepEqual(translated, {
+    texts: ["[zh-en]系统设置 保存 取消", "[en-zh]Enable automatic updates", "[en-zh]确定 取消 Save changes"],
+    error: null,
+  });
+});
+
+test("a long page goes out in several requests, and one that fails leaves only its own blocks out", async () => {
+  const blocks = ["a", "b", "c", "d"].map((letter) => `${letter} `.repeat(1200).trim());
+  const sent = [];
+  const shout = async (text) => {
+    sent.push([...text].length);
+    if (text.startsWith("c")) throw new Error("busy");
+    return text.toUpperCase();
+  };
+  const { texts, error } = await translateBlocksWithAutoDirection(blocks, "en-zh", shout);
+  assert.deepEqual(sent, [4799, 4799]);
+  assert.deepEqual(texts, [blocks[0].toUpperCase(), blocks[1].toUpperCase(), null, null]);
+  assert.equal(error.message, "busy");
+  await assert.rejects(translateBlocksWithAutoDirection([blocks[2]], "en-zh", shout), /busy/);
+});
+
+test("requests take turns, and none goes out once the translation is no longer wanted", async () => {
+  const blocks = Array.from({ length: 6 }, (_, index) => `block ${index}`);
+  let running = 0;
+  let most = 0;
+  const slow = (answer) => async (text) => {
+    running += 1;
+    most = Math.max(most, running);
+    await new Promise((done) => setTimeout(done, 1));
+    running -= 1;
+    return answer(text);
+  };
+  const oneLine = slow((text) => text.replaceAll("\n", " "));
+  assert.deepEqual((await translateBlocksWithAutoDirection(blocks, "en-zh", oneLine)).texts, blocks);
+  assert.equal(most, 3);
+  most = 0;
+  await translateBlocksWithAutoDirection(blocks, "en-zh", oneLine, { parallel: 1 });
+  assert.equal(most, 1);
+  const sent = [];
+  const closing = slow((text) => {
+    sent.push(text);
+    return "one line";
+  });
+  await assert.rejects(translateBlocksWithAutoDirection(blocks, "en-zh", closing, { wanted: () => sent.length < 2, parallel: 1 }).then(({ error }) => { throw error; }), { code: "canceled" });
+  assert.deepEqual(sent, [blocks.join("\n"), "block 0"]);
+});
+
+test("one block over the limit is split where a word ends and joined back", async () => {
+  const sent = [];
+  const long = "word ".repeat(1500).trim();
+  const { texts } = await translateBlocksWithAutoDirection([long], "zh-en", async (text) => {
+    sent.push(text.length);
+    return text;
+  });
+  assert.ok(sent.length === 2 && sent.every((length) => length <= 5000));
+  assert.deepEqual(texts, [long]);
 });
 
 test("blank lines between Chinese and English paragraphs stay where they were", async () => {

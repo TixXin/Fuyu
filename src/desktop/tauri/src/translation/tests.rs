@@ -157,7 +157,28 @@ fn a_connection_that_breaks_after_the_last_piece_keeps_the_whole_answer() {
     let whole = paced_engine(BROKEN_OFF_STREAM, vec![(Duration::ZERO, piece.clone()), (Duration::ZERO, stop)]);
     assert_eq!(ask(whole, Some(&|_| true)).unwrap().text, "你好");
     let half = paced_engine(BROKEN_OFF_STREAM, vec![(Duration::ZERO, piece)]);
-    assert_eq!(ask(half, Some(&|_| true)).unwrap_err().code(), "net.unreadable");
+    assert_eq!(ask(half, Some(&|_| true)).unwrap_err().code(), "net.interrupted");
+}
+
+#[test]
+fn a_refusal_says_what_kind_it_is_and_why_even_inside_a_successful_answer() {
+    let refused = |status: &str, kind: &str, body: &str| {
+        let (endpoint, _seen) = engine(status, kind, body);
+        let shown = ask(endpoint, Some(&|_| true)).unwrap_err().into_serve_error();
+        (shown.code, shown.data.unwrap()["detail"].as_str().unwrap_or_default().to_owned())
+    };
+    let said = |code: &str, detail: &str| (code.to_owned(), detail.to_owned());
+    assert_eq!(refused("429 Too Many Requests", "application/json", r#"{"error":{"message":"slow down"}}"#), said("translation.rateLimited", "slow down"));
+    assert_eq!(refused("502 Bad Gateway", "text/html", "<html>nginx</html>"), said("translation.serviceDown", ""));
+    assert_eq!(refused("200 OK", "application/json", r#"{"error":{"message":"no such model"}}"#), said("translation.refused", "no such model"));
+    assert_eq!(refused("200 OK", "text/event-stream", "data: {\"error\":{\"code\":429,\"message\":\"slow down\"}}\n\n"), said("translation.rateLimited", "slow down"));
+    assert_eq!(refused("200 OK", "text/plain", "hello"), said("net.unreadable", "expected value at line 1 column 1"));
+}
+
+#[test]
+fn a_service_that_hangs_up_without_answering_is_not_called_unreachable() {
+    let silent = paced_engine("", Vec::new());
+    assert_eq!(ask(silent, None).unwrap_err().code(), "net.interrupted");
 }
 
 #[test]
@@ -229,11 +250,11 @@ fn a_conversation_goes_out_whole_and_streams_back_without_the_secret() {
 fn an_engine_error_keeps_its_code_and_args_for_the_host_but_not_the_secret() {
     let (endpoint, seen) = engine("401 Unauthorized", "application/json", &format!(r#"{{"error":"bad key {SECRET}"}}"#));
     let error = ask(endpoint, None).unwrap_err();
-    assert_eq!(error.code(), "translation.status");
+    assert_eq!(error.code(), "translation.keyRejected");
     assert!(!serde_json::to_string(&error).unwrap().contains(SECRET));
     let shown = error.into_serve_error();
-    assert_eq!(shown.code, "translation.status");
-    assert_eq!(shown.data, Some(serde_json::json!({ "args": { "service": "自定义接口", "status": 401 } })));
+    assert_eq!(shown.code, "translation.keyRejected");
+    assert_eq!(shown.data, Some(serde_json::json!({ "args": { "service": "自定义接口", "status": 401 }, "detail": "bad key ***" })));
     assert!(!format!("{} {:?}", shown.message, shown.data).contains(SECRET));
     only_in_the_header(&seen.recv().unwrap());
 }

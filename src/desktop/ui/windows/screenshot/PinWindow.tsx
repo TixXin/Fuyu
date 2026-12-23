@@ -5,6 +5,7 @@ import { toolForKey } from "../../features/screenshot/annotations";
 import { isDoubleClick, nextOpacity, nextScale, pinKeyCommand } from "../../features/screenshot/pin";
 import { readPinWords } from "../../features/screenshot/pins/api";
 import { useErrorText, useTranslation } from "../../i18n";
+import { noticeTime } from "../../lib/noticeTime";
 import { MOTION_BASE_MS } from "../../lib/theme/motionTokens";
 import { getErrorMessage } from "../../utils/error";
 import { PinAnnotateBar } from "./PinAnnotateBar";
@@ -18,6 +19,7 @@ import "./ScreenshotToolbar.css";
 import "./PinWindow.css";
 
 const NOTICE_MS = 1600;
+const NOTICE_FITS = 88;
 
 export function PinWindow() {
   const errorText = useErrorText();
@@ -40,7 +42,7 @@ export function PinWindow() {
 
   useEffect(() => {
     if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    const timer = window.setTimeout(() => setNotice(null), noticeTime(notice, NOTICE_MS));
     return () => window.clearTimeout(timer);
   }, [notice]);
 
@@ -59,7 +61,7 @@ export function PinWindow() {
     remove: annotations.removeMany,
     notify: setNotice,
     errorText,
-    words: { translating: t.inPlace.translating, nothing: t.inPlace.nothing, notConfigured: t.inPlace.notConfigured },
+    words: { translating: t.inPlace.translating, nothing: t.inPlace.nothing, notConfigured: t.inPlace.notConfigured, partial: t.inPlace.partial },
   });
 
   useEffect(() => {
@@ -142,7 +144,7 @@ export function PinWindow() {
         </div>
       )}
       {editing && <div className="pin-window__bar" style={{ top: `calc(var(--pin-margin) + ${editing.css.height + 6}px)` }}><PinAnnotateBar annotations={annotations} select={select} inPlace={inPlace} onDone={edit.done} onCancel={edit.cancel} /></div>}
-      {notice && <div className="pin-window__notice">{notice}</div>}
+      {notice && <div className="pin-window__notice" style={editing && editing.css.height >= NOTICE_FITS ? { bottom: "auto", top: `calc(var(--pin-margin) + ${editing.css.height - 8}px)`, transform: "translate(-50%, -100%)" } : undefined}>{notice}</div>}
     </div>
   );
 }

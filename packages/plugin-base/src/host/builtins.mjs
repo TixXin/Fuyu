@@ -93,10 +93,12 @@ export function readBuiltins(dir) {
     if (!BUILTIN_KINDS.includes(kind)) throw new Error(`${at}: kind must be ${BUILTIN_KINDS.join(" or ")}`);
     const layer = plugin.layer;
     if (layer !== undefined && !BUILTIN_LAYERS.includes(layer)) throw new Error(`${at}: layer must be ${BUILTIN_LAYERS.join(" or ")}`);
+    const offWhenUnread = readStringList(plugin.offWhenUnread, "offWhenUnread", at);
     const recovery = {
       ...(layer ? { layer } : {}),
       ...(plugin.guarded === true ? { guarded: true } : {}),
       ...(plugin.defaultOff === true ? { defaultOff: true } : {}),
+      ...(offWhenUnread?.length ? { offWhenUnread } : {}),
     };
     if (!safeRelative(plugin.root) || (plugin.host !== undefined && !safeRelative(plugin.host))) throw new Error(`${at}: root and host must be relative paths with "/" and no ".."`);
     const root = real(join(base, ...plugin.root.split("/")), "the folder");

@@ -8,6 +8,7 @@ use reqwest::Url;
 use serde::{Deserialize, Serialize};
 
 use super::pac::{PacSource, Wait};
+use crate::todos::recovery::set_aside;
 
 pub const FILE_NAME: &str = "network-proxy.json";
 const CREDENTIAL_SERVICE: &str = "com.tixxin.fuyu.network-proxy";
@@ -472,11 +473,17 @@ pub fn delete_password() -> Result<(), UserError> {
     }
 }
 
-pub fn load_file(path: &Path) -> ProxySettings {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return ProxySettings::default();
+pub fn load_file(path: &Path) -> Result<ProxySettings, UserError> {
+    let unreadable = |detail: String| {
+        UserError::new("file.read", format!("Could not read {}.", path.display())).arg("path", path.display().to_string()).detail(detail)
     };
-    serde_json::from_str::<ProxySettings>(&text).unwrap_or_default()
+    let Some(text) = fuyu_base::fs_write::read_if_there(path).map_err(|error| unreadable(error.to_string()))? else {
+        return Ok(ProxySettings::default());
+    };
+    match serde_json::from_str(&text) {
+        Ok(settings) => Ok(settings),
+        Err(_) => set_aside(path).map(|_| ProxySettings::default()).map_err(unreadable),
+    }
 }
 
 pub fn save_file(path: &Path, settings: &ProxySettings) -> Result<(), UserError> {

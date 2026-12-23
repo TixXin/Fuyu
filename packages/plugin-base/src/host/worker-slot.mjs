@@ -207,6 +207,14 @@ export async function pickOrSpawnDomainSlot(pool, plugin) {
   return fallback ?? pool.spawnSlot(domain);
 }
 
+export function askWorkerToStop(worker, waitMs) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, waitMs);
+    worker.once("exit", () => (clearTimeout(timer), resolve()));
+    worker.postMessage({ type: "call", id: 0, method: "stop", params: null });
+  });
+}
+
 const WORKER_SAFE_FLAGS = /^--(?:(?:no-)?experimental-(?:strip|transform)-types|enable-source-maps|disable-sigusr1)$/;
 
 export function workerExecArgv(execArgv = process.execArgv) {

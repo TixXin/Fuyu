@@ -24,6 +24,7 @@ pub(crate) fn with_store<T>(read: impl FnOnce(&mut Store) -> T) -> T {
         .get_or_init(|| Mutex::new(Store::load_with_service(store_path(), crate::dev_lane::service(VAULT_SERVICE))))
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
+    store.read_if_unread();
     read(&mut store)
 }
 

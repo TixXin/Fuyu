@@ -18,7 +18,7 @@ interface ScriptFormProps {
   initialTitle?: string;
   initialBody?: string;
   editing?: boolean;
-  onSave: (title: string, body: string) => void;
+  onSave: (title: string, body: string) => Promise<boolean>;
   onCancel: () => void;
   onError: (message: string) => void;
 }
@@ -33,13 +33,15 @@ function ScriptForm({
 }: ScriptFormProps) {
   const [title, setTitle] = useState(initialTitle);
   const [body, setBody] = useState(initialBody);
+  const [busy, setBusy] = useState(false);
 
-  const submit = () => {
+  const submit = async () => {
     if (!title.trim() && !body.trim()) {
       onError(text.needContent);
       return;
     }
-    onSave(title, body);
+    setBusy(true);
+    if (!(await onSave(title, body))) setBusy(false);
   };
 
   return (
@@ -64,7 +66,7 @@ function ScriptForm({
         <button type="button" className="fuyu-prompter-set__button" onClick={onCancel}>
           {text.cancel}
         </button>
-        <button type="button" className="fuyu-prompter-set__button is-primary" onClick={submit}>
+        <button type="button" className="fuyu-prompter-set__button is-primary" disabled={busy} onClick={() => void submit()}>
           {text.save}
         </button>
       </div>
@@ -76,7 +78,7 @@ interface ScriptListProps {
   scripts: readonly PrompterScript[];
   activeId: string | null;
   settings: PrompterSettings;
-  invoke: (method: string, params?: unknown) => void;
+  invoke: (method: string, params?: unknown) => Promise<boolean>;
   onError: (message: string | null) => void;
 }
 
@@ -169,10 +171,10 @@ export function ScriptList({ scripts, activeId, settings, invoke, onError }: Scr
                       onError(null);
                       setEditingId(null);
                     }}
-                    onSave={(title, body) => {
-                      onError(null);
-                      invoke(METHODS.update, { id: item.id, title, body });
-                      setEditingId(null);
+                    onSave={async (title, body) => {
+                      const saved = await invoke(METHODS.update, { id: item.id, title, body });
+                      if (saved) setEditingId((current) => (current === item.id ? null : current));
+                      return saved;
                     }}
                   />
                 )}
@@ -188,10 +190,10 @@ export function ScriptList({ scripts, activeId, settings, invoke, onError }: Scr
             onError(null);
             setAdding(false);
           }}
-          onSave={(title, body) => {
-            onError(null);
-            invoke(METHODS.add, { title, body });
-            setAdding(false);
+          onSave={async (title, body) => {
+            const saved = await invoke(METHODS.add, { title, body });
+            if (saved) setAdding(false);
+            return saved;
           }}
         />
       ) : (

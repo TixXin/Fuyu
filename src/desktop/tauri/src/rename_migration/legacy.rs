@@ -36,10 +36,18 @@ fn old_install_dir() -> Option<String> {
     Some(Path::new(exe).parent()?.to_string_lossy().into_owned())
 }
 
+fn is_own_dir(dir: &str) -> bool {
+    let own = std::env::current_exe().ok().and_then(|exe| exe.parent()?.canonicalize().ok());
+    own.is_some() && own == Path::new(dir).canonicalize().ok()
+}
+
 pub(super) fn uninstall_old() -> Result<bool, String> {
     let Some(dir) = old_install_dir() else {
         return Ok(false);
     };
+    if is_own_dir(&dir) {
+        return Ok(false);
+    }
     stop_old_island();
     let uninstaller = Path::new(&dir).join("uninstall.exe");
     let status = Command::new(&uninstaller)

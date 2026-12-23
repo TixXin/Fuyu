@@ -196,7 +196,7 @@ test("essential service proxy fails closed on missing entry, domain changes are 
       cpuRatio: 0,
       terminated: false,
       pending: new Map(),
-      worker: { terminate: async () => 0 },
+      worker: { once: (_event, done) => done(), postMessage: () => {}, terminate: async () => 0 },
       call: async () => true,
       notify: () => {},
     };

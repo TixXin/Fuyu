@@ -2,7 +2,8 @@ import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { messagesV1 } from "@fuyu/plugin-services";
 import { EXTREME_QUIET_MS, extremeDecision } from "./alerts.ts";
-import { MAX_CITIES, initialConfig, normalizeConfig, sampleCityFor, type SavedCity, type WeatherConfig } from "./config.ts";
+import { MAX_CITIES, normalizeConfig, sampleCityFor, type SavedCity, type WeatherConfig } from "./config.ts";
+import { openConfig } from "./configFile.ts";
 import { problemFrom } from "./failures.ts";
 import { clockOfIso, convertForecastUnits, forecastFrom, formatClock, formatWind, systemUses12Hour, uses12Hour } from "./format.ts";
 import { searchPlacesMulti } from "./geocoding.ts";
@@ -21,7 +22,6 @@ import { registerWeatherService, reportSetup, resolveFetcher } from "./weatherSe
 export const name = "@fuyu/weather";
 export const inject = { clients: null, commands: null, "messages/v1": null, http: { required: false }, settings: { required: false } };
 
-const CONFIG_FILE = "config.json";
 const CACHE_FILE = "cache.json";
 const RETRY_MINUTES = [1, 2, 5, 10];
 
@@ -31,7 +31,12 @@ export function apply(ctx: Context) {
   const fetcher = resolveFetcher(ctx);
 
   const dataDir = ctx.dataDir;
-  let config = initialConfig(readJson<unknown>(join(dataDir, CONFIG_FILE)), currentLocale() === "zh-CN");
+  const file = openConfig(ctx, (next) => {
+    config = next;
+    start();
+  });
+  const { edit } = file;
+  let config = file.config;
   const store = loadCacheStore(readJson<unknown>(join(dataDir, CACHE_FILE)));
   let loading = false;
   let problem: WeatherProblem | null = null;
@@ -100,8 +105,9 @@ export function apply(ctx: Context) {
   const weatherService = registerWeatherService(ctx, snapshot);
   const toPhone = shareOnPhone(ctx, snapshot);
   const toMacWidget = shareOnMacosWidget(ctx, snapshot);
-  const saveConfigFile = () => {
-    if (!disposed) writeJson(dataDir, CONFIG_FILE, config);
+  const keepConfig = (next: WeatherConfig) => {
+    if (!disposed) file.save(next);
+    config = next;
   };
   const saveCacheFile = () => {
     if (!disposed) writeJson(dataDir, CACHE_FILE, store);
@@ -180,7 +186,11 @@ export function apply(ctx: Context) {
       store.entries[upgraded.id] = store.entries[oldId];
       delete store.entries[oldId];
     }
-    saveConfigFile();
+    try {
+      if (!file.waiting()) keepConfig(config);
+    } catch (error) {
+      console.warn("[weather] could not save the city's place", error);
+    }
     return upgraded;
   }
 
@@ -283,14 +293,17 @@ export function apply(ctx: Context) {
 
   const reportCity = () => reportSetup(ctx, { needed: config.cities.length === 0, hint: SETUP_HINT });
 
-  syncSchedule();
-  reportCity();
-  if (config.cities.length > 0) void updateCity(activeCity(), false);
+  function start() {
+    syncSchedule();
+    reportCity();
+    if (config.cities.length > 0) void updateCity(activeCity(), false);
+  }
+
+  start();
 
   async function setConfig(patch: Partial<WeatherConfig> | undefined): Promise<WeatherState> {
     const prev = config;
-    config = normalizeConfig((patch ?? {}) as Record<string, unknown>, config);
-    saveConfigFile();
+    keepConfig(normalizeConfig((patch ?? {}) as Record<string, unknown>, config));
     reportCity();
 
     const prevPrimary = prev.cities[0]?.id ?? "";
@@ -340,13 +353,11 @@ export function apply(ctx: Context) {
     const baseCities = config.sample ? [] : config.cities;
     const existing = baseCities.find((item) => item.id === entry.id);
     if (existing) {
-      config = normalizeConfig({ activeCityId: existing.id, sample: false }, config);
-      saveConfigFile();
+      keepConfig(normalizeConfig({ activeCityId: existing.id, sample: false }, config));
       return updateCity(existing, false);
     }
     if (baseCities.length >= MAX_CITIES) return snapshot();
-    config = normalizeConfig({ cities: [...baseCities, entry], activeCityId: entry.id, sample: false }, config);
-    saveConfigFile();
+    keepConfig(normalizeConfig({ cities: [...baseCities, entry], activeCityId: entry.id, sample: false }, config));
     reportCity();
     syncSchedule();
     return updateCity(entry, true);
@@ -354,8 +365,7 @@ export function apply(ctx: Context) {
 
   async function removeCity(id: string | undefined): Promise<WeatherState> {
     if (!id) return snapshot();
-    config = normalizeConfig({ cities: config.cities.filter((item) => item.id !== id) }, config);
-    saveConfigFile();
+    keepConfig(normalizeConfig({ cities: config.cities.filter((item) => item.id !== id) }, config));
     if (pruneCacheEntries(store, config.cities)) saveCacheFile();
     reportCity();
     syncSchedule();
@@ -374,8 +384,7 @@ export function apply(ctx: Context) {
     if (!id) return snapshot();
     const picked = config.cities.find((item) => item.id === id);
     if (!picked) return snapshot();
-    config = normalizeConfig({ cities: [picked, ...config.cities.filter((item) => item.id !== id)] }, config);
-    saveConfigFile();
+    keepConfig(normalizeConfig({ cities: [picked, ...config.cities.filter((item) => item.id !== id)] }, config));
     syncSchedule();
     if (!lookupCityCache(store, picked)) return updateCity(picked, true);
     publish();
@@ -386,8 +395,7 @@ export function apply(ctx: Context) {
     if (!id) return snapshot();
     const picked = config.cities.find((item) => item.id === id);
     if (!picked) return snapshot();
-    config = normalizeConfig({ activeCityId: picked.id }, config);
-    saveConfigFile();
+    keepConfig(normalizeConfig({ activeCityId: picked.id }, config));
     if (!isFresh(picked)) return updateCity(picked, false);
     publish();
     return snapshot();
@@ -414,16 +422,16 @@ export function apply(ctx: Context) {
   }
 
   async function restoreSample(): Promise<WeatherState> {
+    if (config.cities.length > 0 && !config.sample) return snapshot();
     const city = sampleCityFor(currentLocale() === "zh-CN");
-    config = normalizeConfig({ cities: [city], activeCityId: city.id, sample: true }, config);
-    saveConfigFile();
+    keepConfig(normalizeConfig({ cities: [city], activeCityId: city.id, sample: true }, config));
     reportCity();
     syncSchedule();
     return updateCity(city, true);
   }
 
   ctx.clients.handle(METHODS.getState, async () => snapshot());
-  ctx.clients.handle(METHODS.setConfig, async (params?: Partial<WeatherConfig>) => setConfig(params));
+  edit(METHODS.setConfig, async (params?: Partial<WeatherConfig>) => setConfig(params));
   ctx.clients.handle(METHODS.refresh, async () => refreshAll());
   ctx.clients.handle(METHODS.searchCities, (params?: { query?: string }) =>
     searchPlacesMulti(String(params?.query ?? ""), fetcher).then(
@@ -431,10 +439,10 @@ export function apply(ctx: Context) {
       (error: unknown): CitySearch => ({ results: [], problem: problemFrom(error) }),
     ));
   ctx.clients.handle(METHODS.locateCity, async () => ({ place: await locateCurrentCity(fetcher) }));
-  ctx.clients.handle(METHODS.addCity, async (params?: { place?: WeatherPlace }) => addCity(params?.place));
-  ctx.clients.handle(METHODS.removeCity, async (params?: { id?: string }) => removeCity(params?.id));
-  ctx.clients.handle(METHODS.setPrimaryCity, async (params?: { id?: string }) => setPrimaryCity(params?.id));
-  ctx.clients.handle(METHODS.selectCity, async (params?: { id?: string }) => selectCity(params?.id));
-  ctx.clients.handle(METHODS.restoreSample, async () => restoreSample());
+  edit(METHODS.addCity, async (params?: { place?: WeatherPlace }) => addCity(params?.place));
+  edit(METHODS.removeCity, async (params?: { id?: string }) => removeCity(params?.id));
+  edit(METHODS.setPrimaryCity, async (params?: { id?: string }) => setPrimaryCity(params?.id));
+  edit(METHODS.selectCity, async (params?: { id?: string }) => selectCity(params?.id));
+  edit(METHODS.restoreSample, async () => restoreSample(), { whole: true });
   ctx.commands.register("refresh", () => refreshAll(), { title: { "zh-CN": "立即刷新天气", en: "Refresh weather now" } });
 }

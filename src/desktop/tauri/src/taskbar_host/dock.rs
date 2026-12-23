@@ -84,7 +84,7 @@ pub(crate) fn margin(bar: Rect, edge: BarEdge) -> i32 {
     (thickness / 6).max(4)
 }
 
-fn handle(window: &WebviewWindow) -> Option<HWND> {
+pub(crate) fn handle(window: &WebviewWindow) -> Option<HWND> {
     window.hwnd().ok().filter(|handle| !handle.is_invalid())
 }
 
@@ -125,10 +125,7 @@ pub(crate) fn dock(window: WebviewWindow, width: f64, order: u8) -> Result<(), S
     Ok(())
 }
 
-pub(crate) fn reserve(window: WebviewWindow, monitor: Option<Rect>, width: i32, order: u8, on_change: OnChange) {
-    let Some(hwnd) = handle(&window) else {
-        return;
-    };
+pub(crate) fn reserve(window: WebviewWindow, hwnd: HWND, monitor: Option<Rect>, width: i32, order: u8, on_change: OnChange) {
     let previous = take(&mut shared().docked, window.label()).and_then(|item| match item.kind {
         Kind::Reserved { slot, .. } => slot,
         Kind::Window { .. } => None,

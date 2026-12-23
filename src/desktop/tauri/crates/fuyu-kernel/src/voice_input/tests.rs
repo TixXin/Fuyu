@@ -179,6 +179,8 @@ fn a_recording_started_for_quick_ask_says_so_until_it_ends() {
 
 static RECORDER: Mutex<()> = Mutex::new(());
 
+static DOWNLOAD_SWITCH: Mutex<()> = Mutex::new(());
+
 #[derive(Default)]
 struct Phases(Mutex<Vec<String>>);
 
@@ -330,16 +332,22 @@ fn cancelling_while_speech_is_recognized_drops_the_result() {
     assert!(newer_kept);
 }
 
-#[derive(Default)]
-struct HandClock(Mutex<Moment>);
+struct HandClock {
+    now: Mutex<Moment>,
+    pausing: mpsc::Sender<()>,
+    turns: Mutex<mpsc::Receiver<Moment>>,
+}
 
 impl Clock for HandClock {
     fn now(&self) -> Moment {
-        *self.0.lock().unwrap()
+        *self.now.lock().unwrap()
     }
 
     fn pause(&self, _length: Duration) {
-        std::thread::sleep(Duration::from_millis(1));
+        let _ = self.pausing.send(());
+        if let Ok(next) = self.turns.lock().unwrap().recv() {
+            *self.now.lock().unwrap() = next;
+        }
     }
 }
 
@@ -348,19 +356,23 @@ fn a_recording_ends_after_sleep_or_two_minutes_even_without_any_sound() {
     let _one_at_a_time = RECORDER.lock().unwrap_or_else(PoisonError::into_inner);
     let seconds = Duration::from_secs;
     for (real, awake) in [(session::MAX_SECONDS, session::MAX_SECONDS), (5, 1)] {
-        let clock = Arc::new(HandClock::default());
+        let (pausing, paused) = mpsc::channel();
+        let (turn, turns) = mpsc::channel();
+        let clock = Arc::new(HandClock { now: Mutex::default(), pausing, turns: Mutex::new(turns) });
         let phases = Arc::new(Phases::default());
-        let used = Arc::clone(&clock);
         record(phases.clone(), None, |id, events| {
-            session::begin(id, PathBuf::from("absent"), events, used, |chunks| Ok((Box::new(chunks), 48_000)))
+            session::begin(id, PathBuf::from("absent"), events, clock, |chunks| Ok((Box::new(chunks), 48_000)))
         });
-        *clock.0.lock().unwrap() = Moment { real: seconds(session::MAX_SECONDS - 1), awake: seconds(session::MAX_SECONDS - 1) };
-        std::thread::sleep(Duration::from_millis(50));
-        let went_on = session::is_recording();
-        *clock.0.lock().unwrap() = Moment { real: seconds(real), awake: seconds(awake) };
-        let seen = phases.wait_for("result");
+        let watched = paused.recv().is_ok();
+        let _ = turn.send(Moment { real: seconds(session::MAX_SECONDS - 1), awake: seconds(session::MAX_SECONDS - 1) });
+        let went_on = paused.recv().is_ok() && session::is_recording();
+        let _ = turn.send(Moment { real: seconds(real), awake: seconds(awake) });
+        let ended = paused.recv().is_err();
+        let seen = phases.seen();
         session::cancel(None, None);
+        assert!(watched, "nobody watched the time");
         assert!(went_on, "ended before its time");
+        assert!(ended, "still recording after {real} s, {awake} s of them awake");
         assert_eq!(seen, ["recording", "result"], "after {real} s, {awake} s of them awake");
     }
 }
@@ -492,6 +504,7 @@ fn cancelling_a_download_does_not_wait_for_a_silent_server() {
             reset_cancel();
         }
     }
+    let _one_at_a_time = DOWNLOAD_SWITCH.lock().unwrap_or_else(PoisonError::into_inner);
     let _reset = ResetCancel;
     let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/pack", silent.local_addr().unwrap());
@@ -511,6 +524,7 @@ fn cancelling_a_download_does_not_wait_for_a_silent_server() {
 fn a_small_error_page_is_turned_away_before_it_reaches_the_file() {
     use super::download::{fetch, Failure, Progress};
     use crate::system::download_mirrors::{Lane, Source};
+    let _one_at_a_time = DOWNLOAD_SWITCH.lock().unwrap_or_else(PoisonError::into_inner);
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let url = format!("http://{}/pack", server.server_addr());
     let page = std::thread::spawn(move || {
@@ -528,6 +542,50 @@ fn a_small_error_page_is_turned_away_before_it_reaches_the_file() {
     assert!(matches!(&result, Err(Failure::Other(message)) if message.contains("Checksum")), "{result:?}");
     assert_eq!(fs::read(&part).unwrap(), b"from another source");
     let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_model_download_carries_on_from_the_part_another_source_left() {
+    use super::download::{fetch, Progress};
+    use crate::system::download_mirrors::{Lane, Source};
+    let _one_at_a_time = DOWNLOAD_SWITCH.lock().unwrap_or_else(PoisonError::into_inner);
+    let payload: Vec<u8> = (0..400_000u32).map(|at| (at * 7 % 251) as u8).collect();
+    let sha256: &'static str = Box::leak(super::model::sha256_hex(&sha2::Sha256::digest(&payload)).into_boxed_str());
+    let pack = super::packs::Pack { sha256, bytes: payload.len() as u64, ..NESTED };
+    let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(5)).build().unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    for (ranges, spoiled) in [(true, false), (false, false), (true, true), (false, true)] {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/pack", server.server_addr());
+        let body = payload.clone();
+        let serving = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            while let Ok(Some(request)) = server.recv_timeout(Duration::from_millis(1500)) {
+                let from = request.headers().iter().find(|header| header.field.equiv("Range")).map(|header| header.value.as_str()["bytes=".len()..].trim_end_matches('-').parse::<usize>().unwrap());
+                asked.push(from);
+                let _ = match from.filter(|_| ranges) {
+                    Some(from) => {
+                        let header = tiny_http::Header::from_bytes("Content-Range", format!("bytes {from}-{}/{}", body.len() - 1, body.len())).unwrap();
+                        request.respond(tiny_http::Response::from_data(&body[from..]).with_status_code(206).with_header(header))
+                    }
+                    None => request.respond(tiny_http::Response::from_data(body.clone())),
+                };
+            }
+            asked
+        });
+        let dir = scratch("carried-on");
+        let part = dir.join("part");
+        let mut start = payload[..250_000].to_vec();
+        if spoiled {
+            start[10] ^= 0xff;
+        }
+        fs::write(&part, start).unwrap();
+        let result = runtime.block_on(fetch(&Phases::default(), &client, &Source { name: "test", url }, &Lane::solo(), &part, &pack, &Progress { done: 0, total: 1 }));
+        assert!(result.is_ok(), "ranges={ranges} spoiled={spoiled}: {result:?}");
+        assert_eq!(fs::read(&part).unwrap(), payload, "ranges={ranges} spoiled={spoiled}");
+        assert_eq!(serving.join().unwrap(), if spoiled { vec![Some(250_000), None] } else { vec![Some(250_000)] });
+        let _ = fs::remove_dir_all(dir);
+    }
 }
 
 #[test]

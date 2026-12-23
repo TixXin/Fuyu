@@ -137,7 +137,7 @@ export function ScreenshotOverlay() {
     remove: annotations.removeMany,
     notify: setNotice,
     errorText,
-    words: { translating: t.inPlace.translating, nothing: t.inPlace.nothing, notConfigured: t.inPlace.notConfigured },
+    words: { translating: t.inPlace.translating, nothing: t.inPlace.nothing, notConfigured: t.inPlace.notConfigured, partial: t.inPlace.partial },
   });
 
   const quickMode = quickAction(session?.mode);

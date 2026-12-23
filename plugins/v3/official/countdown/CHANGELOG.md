@@ -1,5 +1,23 @@
 # 更新记录 · Changelog
 
+## 1.5.0
+
+- 「重复」多了两种：**每月**（例如每月 5 日还款）和**每周**（可以选几天，例如每周一、周五）。原来的「每年重复」勾选框换成「不重复 / 每年 / 每月 / 每周」，已有的日期不用重新设置。
+- 每月 29、30、31 日重复时，没有这一天的月份算在当月最后一天，下个月有这一天就回到原来的日子；设置里会写明。
+- 每月和每周重复只支持公历，农历日期仍可以每年重复。
+- 岛上页面、收起条和提醒都按下一次的日期算；`fuyu.countdown/v1` 的条目多了可选字段 `repeatRule`。
+- 退回 1.4.3 或更早的版本时，每月、每周重复的日期还在，但旧版当成不重复的日期，过了会显示「已过 N 天」；旧版保存过一次（改日期、改设置或弹过提醒）之后，重复方式会丢，再升级上来要重新选。
+- 修复：文件一时读不出或损坏时，你添加的日期会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+- 日期没存上时，表单会留着你填的内容，不再直接关掉或清空。
+
+- "Repeat" has two new choices: **monthly** (such as a card payment on the 5th) and **weekly** (on the days you pick, such as Monday and Friday). The "Repeat every year" checkbox is now Never / Yearly / Monthly / Weekly, and your existing dates need no changes.
+- When a monthly date is on the 29th, 30th or 31st, months without that day use their last day, and the next month that has it goes back to the day you chose; the settings say so.
+- Monthly and weekly repeats work with solar dates only. Lunar dates can still repeat every year.
+- The island page, the collapsed bar and reminders all follow the next date; entries of `fuyu.countdown/v1` have a new optional field, `repeatRule`.
+- If you go back to 1.4.3 or earlier, monthly and weekly dates are kept, but the older version treats them as dates that don't repeat and shows "N days ago" once they pass. After the older version saves anything (a date, a setting or a reminder it showed), the repeat is lost and has to be picked again when you update.
+- Fixed: the dates you added could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+- When a date can't be saved, the form keeps what you entered instead of closing or clearing.
+
 ## 1.4.3
 
 - 修复每年重复的日期提前提醒时，正文写的是最初那一年的日期。

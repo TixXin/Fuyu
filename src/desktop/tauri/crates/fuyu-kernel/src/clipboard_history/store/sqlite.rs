@@ -1,4 +1,4 @@
-use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
+use rusqlite::{params, Connection, ErrorCode, OpenFlags, OptionalExtension};
 use serde::{de::DeserializeOwned, Serialize};
 use std::{
     collections::HashMap,
@@ -32,8 +32,47 @@ fn failed(what: &str, error: impl std::fmt::Display) -> String {
     format!("clipboard history database: {what}: {error}")
 }
 
-fn tune(conn: &Connection) -> Result<(), String> {
-    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=OFF; PRAGMA secure_delete=ON;").map_err(|error| failed("set up", error))
+#[derive(Debug)]
+pub enum OpenError {
+    Unavailable(String),
+    Broken(String),
+}
+
+impl OpenError {
+    fn from_sqlite(what: &str, error: rusqlite::Error) -> Self {
+        let unavailable = matches!(
+            error.sqlite_error_code(),
+            Some(
+                ErrorCode::CannotOpen
+                    | ErrorCode::DatabaseBusy
+                    | ErrorCode::DatabaseLocked
+                    | ErrorCode::DiskFull
+                    | ErrorCode::FileLockingProtocolFailed
+                    | ErrorCode::OutOfMemory
+                    | ErrorCode::PermissionDenied
+                    | ErrorCode::ReadOnly
+                    | ErrorCode::SystemIoFailure
+            )
+        );
+        let message = failed(what, error);
+        if unavailable {
+            Self::Unavailable(message)
+        } else {
+            Self::Broken(message)
+        }
+    }
+}
+
+impl From<OpenError> for String {
+    fn from(error: OpenError) -> Self {
+        match error {
+            OpenError::Unavailable(message) | OpenError::Broken(message) => message,
+        }
+    }
+}
+
+fn tune(conn: &Connection) -> Result<(), OpenError> {
+    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=OFF; PRAGMA secure_delete=ON;").map_err(|error| OpenError::from_sqlite("set up", error))
 }
 
 pub fn create(path: &Path) -> Result<Connection, String> {
@@ -47,22 +86,26 @@ pub fn create(path: &Path) -> Result<Connection, String> {
     Ok(conn)
 }
 
-pub fn open_existing(path: &Path) -> Result<Connection, String> {
-    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(|error| failed("open", error))?;
+pub fn open_existing(path: &Path) -> Result<Connection, OpenError> {
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(|error| OpenError::from_sqlite("open", error))?;
     tune(&conn)?;
-    let schema = meta(&conn, key::SCHEMA)?;
+    let schema = meta_row(&conn, key::SCHEMA).map_err(|error| OpenError::from_sqlite("read meta", error))?;
     if schema.as_deref() != Some(SCHEMA) {
-        return Err(failed("check", format!("schema is {schema:?}, expected {SCHEMA}")));
+        return Err(OpenError::Broken(failed("check", format!("schema is {schema:?}, expected {SCHEMA}"))));
     }
-    let integrity: String = conn.query_row("PRAGMA quick_check", [], |row| row.get(0)).map_err(|error| failed("check", error))?;
+    let integrity: String = conn.query_row("PRAGMA quick_check", [], |row| row.get(0)).map_err(|error| OpenError::from_sqlite("check", error))?;
     if integrity != "ok" {
-        return Err(failed("check", integrity));
+        return Err(OpenError::Broken(failed("check", integrity)));
     }
     Ok(conn)
 }
 
+fn meta_row(conn: &Connection, key: &str) -> rusqlite::Result<Option<String>> {
+    conn.query_row("SELECT value FROM meta WHERE key = ?1", params![key], |row| row.get(0)).optional()
+}
+
 pub fn meta(conn: &Connection, key: &str) -> Result<Option<String>, String> {
-    conn.query_row("SELECT value FROM meta WHERE key = ?1", params![key], |row| row.get(0)).optional().map_err(|error| failed("read meta", error))
+    meta_row(conn, key).map_err(|error| failed("read meta", error))
 }
 
 pub fn meta_json<T: DeserializeOwned>(conn: &Connection, key: &str) -> Result<Option<T>, String> {

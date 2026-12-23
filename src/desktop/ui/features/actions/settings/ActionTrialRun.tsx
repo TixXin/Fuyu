@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, CircleDashed, LoaderCircle, Play, Square, X } from "lucide-react";
-import type { ActionRunParams } from "@fuyu/plugin-services";
+import type { ActionRunParams, ActionRunResult } from "@fuyu/plugin-services";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { useErrorText, useLocale, useTranslation } from "../../../i18n";
 import type { DraftStep } from "./draft.ts";
 import { TrialAsk } from "./TrialAsk";
+import { rowsOfTrace, rowsWhileRunning, topOf } from "./trialProgress.ts";
 import { useActionTrial } from "./useActionTrial.ts";
 
 type Extra = Pick<ActionRunParams, "params" | "confirmed" | "content">;
@@ -26,7 +27,8 @@ export function ActionTrialRun({
   focus: boolean;
   prepare: () => Promise<boolean>;
 }) {
-  const t = useTranslation().settings.actions;
+  const translation = useTranslation();
+  const t = translation.settings.actions;
   const errorText = useErrorText();
   const { locale } = useLocale();
   const lang = locale === "en" ? "en" : "zh-CN";
@@ -50,15 +52,13 @@ export function ActionTrialRun({
   };
 
   const result = state.phase === "finished" ? state.result : null;
-  const traced = new Map((result?.trace ?? []).map((item) => [item.step, item]));
+  const trace = result?.trace ?? [];
+  const rows = state.phase === "running" ? rowsWhileRunning(steps.length, state.step) : rowsOfTrace(steps.length, trace);
   const typeName = (type: string) => (type in t.steps ? t.steps[type as keyof typeof t.steps] : type);
-  const statusOf = (number: number) => {
-    if (state.phase === "running") return number < state.step ? "ok" : number === state.step ? "running" : "waiting";
-    const item = traced.get(number);
-    if (item) return item.ok ? "ok" : "failed";
-    return "waiting";
-  };
-  const showProgress = running || (result !== null && (result.trace?.length ?? 0) > 0);
+  const codes = translation.actions.error.codes;
+  const failureOf = ({ step, type, code, message }: NonNullable<ActionRunResult["error"]>) =>
+    code === "turned-off" ? codes[code] : t.trialFailed(topOf(step, trace), typeName(type), code === "no-folder" ? codes[code] : message);
+  const showProgress = running || (result !== null && trace.length > 0);
 
   return (
     <div ref={section} className="actions-trial" data-trial={state.phase === "finished" ? state.result.state : state.phase}>
@@ -90,8 +90,7 @@ export function ActionTrialRun({
             <ol className="actions-trial__steps">
               {steps.map((step, index) => {
                 const number = index + 1;
-                const status = statusOf(number);
-                const output = traced.get(number)?.output ?? null;
+                const { status, ran, ms, output } = rows[index];
                 return (
                   <li key={index} className={`actions-trial__step actions-trial__step--${status}`} data-status={status}>
                     <span className="actions-trial__icon" aria-hidden="true">
@@ -99,9 +98,9 @@ export function ActionTrialRun({
                     </span>
                     <span className="actions-trial__label">
                       {t.stepNumber(number)} · {typeName(step.type)}
-                      {traced.get(number) ? <span className="actions-trial__ms"> · {traced.get(number)?.ms} ms</span> : null}
+                      {ran ? <span className="actions-trial__ms"> · {ms} ms</span> : null}
                     </span>
-                    {status === "ok" && traced.has(number) ? output === null ? <span className="actions-trial__none">{t.trialNoOutput}</span> : <pre className="actions-trial__output">{clip(output)}</pre> : null}
+                    {status === "ok" && ran ? output === null ? <span className="actions-trial__none">{t.trialNoOutput}</span> : <pre className="actions-trial__output">{clip(output)}</pre> : null}
                   </li>
                 );
               })}
@@ -112,7 +111,7 @@ export function ActionTrialRun({
           ) : null}
           {result?.state === "failed" && result.error ? (
             <p className="actions-trial__error" role="alert">
-              {t.trialFailed(result.error.step, typeName(result.error.type), result.error.message)}
+              {failureOf(result.error)}
             </p>
           ) : null}
           {result && result.shown.length > 0 ? (

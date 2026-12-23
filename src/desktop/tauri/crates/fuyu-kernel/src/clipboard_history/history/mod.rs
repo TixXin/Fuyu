@@ -107,7 +107,7 @@ impl HistoryCore {
             let persisted = opened.history;
             let stored_enabled = persisted.settings.enabled;
             let referenced = store::referenced_image_names(&persisted.items);
-            if !referenced.is_empty() {
+            if opened.complete && !referenced.is_empty() {
                 let dir = self.image_dir.clone();
                 let before = self.started_at;
                 let _ = std::thread::Builder::new()

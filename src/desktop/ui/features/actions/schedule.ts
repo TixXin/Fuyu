@@ -11,10 +11,11 @@ export type ScheduleLastRun = {
   scheduledAt: number | null;
   state: ScheduleLastRunState;
   error: string | null;
+  code?: string;
   catchUp: boolean;
 };
 
-export type ScheduleOffBy = "run" | "user";
+export type ScheduleOffBy = "run" | "user" | "missed";
 
 export type ScheduleRecord = {
   id: string;
@@ -265,7 +266,7 @@ export function enabledAfterEdit(
   if (before.enabled) return true;
   if (before.trigger.kind !== "once" || before.offBy === "user") return false;
   const ranAt = before.lastRun?.scheduledAt;
-  const finished = before.offBy === "run" || (typeof ranAt === "number" && (ranAt === before.trigger.runAt || (before.updatedAt ?? 0) >= before.trigger.runAt));
+  const finished = before.offBy === "run" || before.offBy === "missed" || (typeof ranAt === "number" && (ranAt === before.trigger.runAt || (before.updatedAt ?? 0) >= before.trigger.runAt));
   return finished && nextOccurrence(trigger, nowMs) !== null;
 }
 

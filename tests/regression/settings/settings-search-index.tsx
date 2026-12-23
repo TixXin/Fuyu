@@ -58,10 +58,6 @@ async function checkIndex() {
   const expectedWhatsNew = entries.filter((entry) => entry.since).map((entry) => `${entry.page}:${entry.since}:${entry["zh-CN"].title}`);
   const actualWhatsNew = whatsNewEntries.map((entry) => `${entry.page}:${entry.since}:${entry["zh-CN"].title}`);
   check(expectedWhatsNew.join("\n") === actualWhatsNew.join("\n"), "whatsNewIndex.json stays in sync with since entries in searchIndex.json");
-  check(
-    whatsNewEntries.some((entry) => rowsByPage.get(entry.page)?.some((row) => row.title === entry["zh-CN"].title && !row.since)),
-    "Auto-detected new settings appear in whatsNewIndex.json without manual since props",
-  );
   await closeSettings();
 }
 

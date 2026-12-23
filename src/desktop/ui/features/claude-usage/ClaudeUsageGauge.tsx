@@ -12,6 +12,7 @@ type ClaudeUsageGaugeProps = {
   showRemaining?: boolean;
   extraLines?: readonly HoverCardLine[];
   onRefreshExtra?: () => void;
+  onOpen?: () => void;
 };
 
 export function ClaudeUsageGauge({
@@ -20,6 +21,7 @@ export function ClaudeUsageGauge({
   showRemaining = false,
   extraLines,
   onRefreshExtra,
+  onOpen,
 }: ClaudeUsageGaugeProps) {
   const t = useTranslation();
   const { usage, agentsOff, now, refresh } = useClaudeUsage(provider.id);
@@ -32,7 +34,7 @@ export function ClaudeUsageGauge({
   const label = t.claudeUsage.ringLabel(lines.map((line) => line.text).join("; "));
 
   return (
-    <IslandHoverCard lines={lines} suppressed={!islandHovered}>
+    <IslandHoverCard lines={lines} suppressed={!islandHovered} onOpen={onOpen}>
       <button
         className="claude-usage-gauge"
         type="button"

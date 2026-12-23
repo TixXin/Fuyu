@@ -8,6 +8,7 @@ use super::{
     config::{self, SyncBackendKind},
     engine::{guard, SyncService},
     lan::runtime::Wake as LanWake,
+    stored_file::LoadError,
 };
 
 const PUSH_DELAY: Duration = Duration::from_secs(5);
@@ -77,7 +78,10 @@ impl SyncService {
     }
 
     pub fn enable_worker(self: &Arc<Self>) {
-        let active = config::load(&self.home).active_backend() != SyncBackendKind::Off;
+        let active = match config::load(&self.home) {
+            Ok(config) => config.active_backend() != SyncBackendKind::Off,
+            Err(error) => matches!(error, LoadError::Unreadable(_)),
+        };
         let mut worker = guard(&self.worker);
         worker.allowed = true;
         worker.desired = active;

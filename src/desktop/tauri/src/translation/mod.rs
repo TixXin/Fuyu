@@ -430,6 +430,13 @@ pub async fn translate_text(
     translate(hooks(), text, direction, provider, base_url, model, reasoning_effort).await.map(|translated| translated.text)
 }
 
+#[tauri::command]
+pub async fn translate_with_plugin(text: String, direction: String, engine: String, model: Option<String>) -> Result<String, serde_json::Value> {
+    tauri::async_runtime::spawn_blocking(move || crate::plugin_kernel::host_service_call::translate(&text, &direction, &engine, model.as_deref()))
+        .await
+        .map_err(|error| serde_json::json!(UserError::new("internal", "Something went wrong inside the island.").detail(error)))?
+}
+
 #[host_service("translator.translate", timeout_ms = 120_000)]
 async fn translate_for_host(text: String, direction: String, provider: Option<String>, model: Option<String>) -> Result<Translated, UserError> {
     let choice = saved_settings::read().resolve_for_host_purpose(saved_settings::AiPurpose::Translate, provider.as_deref(), model.as_deref());
@@ -620,6 +627,7 @@ macro_rules! tauri_commands {
             crate::translation::delete_translation_secret,
             crate::translation::address::save_translation_custom_address,
             crate::translation::translate_text,
+            crate::translation::translate_with_plugin,
             crate::translation::rewrite::rewrite_text,
             crate::translation::ask::ask_ai,
             crate::translation::ask::stop_ai_request,

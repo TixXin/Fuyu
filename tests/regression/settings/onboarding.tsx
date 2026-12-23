@@ -12,7 +12,7 @@ import { setOnboardingLaunchMode } from "../../../src/desktop/ui/windows/onboard
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import { animationsDone, steady, until } from "../shared/pollUntil";
 import { SAMPLE_QR, stubCommunityFetch } from "./onboardingFetch";
-import { releaseNotesLoaded } from "./onboardingNotes";
+import { FIRST_UPGRADE, SPAN_UPGRADE } from "./onboardingReleases";
 
 const query = new URLSearchParams(location.search);
 const automated = query.has("test");
@@ -23,7 +23,7 @@ stubCommunityFetch();
 const commands: { command: string; args: Record<string, unknown> }[] = [];
 let clipboard: Record<string, unknown> = { enabled: true, winV: false, shortcut: "Ctrl+Shift+W", shortcutEnabled: true };
 let launchAtStartup = false;
-let appVersion = "0.3.14-beta.1";
+let appVersion = FIRST_UPGRADE.to;
 let marker = false;
 let shelfItems: { id: string; addedAt: number }[] = [{ id: "earlier", addedAt: 1 }];
 let builtins: BuiltinPlugin[] = catalog.plugins.map(({ id, kind }) => ({
@@ -133,7 +133,7 @@ const director = () => JSON.parse(localStorage.getItem("fuyu-onboarding-director
 
 if (!automated) {
   appVersion = query.get("version") ?? appVersion;
-  if (query.get("mode") === "whatsNew") setOnboardingLaunchMode("whatsNew", query.get("from") ?? "0.3.13");
+  if (query.get("mode") === "whatsNew") setOnboardingLaunchMode("whatsNew", query.get("from") ?? FIRST_UPGRADE.from);
   mount();
   setTimeout(() => void emit("onboarding-island", query.has("open") ? open : closed), 300);
   const target = Number(query.get("act") ?? 1);
@@ -347,12 +347,12 @@ if (!automated) {
     const focus = JSON.parse(localStorage.getItem("fuyu-settings-focus") ?? "{}") as { section?: string; bundle?: string; marketBundles?: string[] };
     check(focus.section === "pluginMarket" && focus.bundle === "persona-developer" && focus.marketBundles?.join() === "persona-developer,persona-ai" && opens() === before.opens + 1 && closes() === before.closes + 1, "Confirming cancellation opens Settings on the plugin market with picked bundles and finishes onboarding");
     await offer(null); await act(async () => { root.unmount(); });
-    await releaseNotesLoaded("0.3.13", appVersion); setOnboardingLaunchMode("whatsNew", "0.3.13");
+    setOnboardingLaunchMode("whatsNew", FIRST_UPGRADE.from);
     const whatsNewRoot = createRoot(document.getElementById("root")!);
     await act(async () => { whatsNewRoot.render(<StrictMode><I18nProvider><OnboardingWindow /></I18nProvider></StrictMode>); });
     await placeIsland(closed); await until(() => Boolean(document.querySelector(".whats-new__pill")));
     check(document.querySelector("main")?.getAttribute("data-mode") === "whatsNew", "What's New mode launches independently for upgraded users");
-    check(Boolean(document.querySelector(".whats-new__pill")?.textContent?.includes("0.3.14")), "What's New displays the current version badge in the visual hero header");
+    check(Boolean(document.querySelector(".whats-new__pill")?.textContent?.includes(FIRST_UPGRADE.to)), "What's New displays the current version badge in the visual hero header");
     check(document.querySelectorAll(".whats-new__card").length >= 3 && document.querySelectorAll(".whats-new__tab").length >= 2, "What's New renders categorized Bento highlight cards and interactive topic filter tabs");
     const beforeDockMaxH = parseFloat(card().style.maxHeight);
     await act(async () => { await emit("onboarding-insets", { top: 38, bottom: 90, left: 0, right: 0 }); }); await wait(10);
@@ -365,16 +365,16 @@ if (!automated) {
     check(title() === "在真岛上试试新形态与左右侧翼" && document.querySelectorAll("[data-island-form]").length === 7, "Second What's New act lets upgraded users try live island forms and side-dock split");
 
     await act(async () => { whatsNewRoot.unmount(); });
-    appVersion = "0.4.1-beta.3";
-    await releaseNotesLoaded("0.4.1-beta.1", appVersion); setOnboardingLaunchMode("whatsNew", "0.4.1-beta.1");
+    appVersion = SPAN_UPGRADE.to;
+    setOnboardingLaunchMode("whatsNew", SPAN_UPGRADE.from);
     const spanRoot = createRoot(document.getElementById("root")!);
     await act(async () => { spanRoot.render(<StrictMode><I18nProvider><OnboardingWindow /></I18nProvider></StrictMode>); });
     await placeIsland(closed);
     const shown = () => [...document.querySelectorAll<HTMLElement>("[data-whats-new-release]")].map((node) => node.dataset.whatsNewRelease).join();
     await until(() => shown() !== "");
-    check(shown() === "0.4.1-beta.3,0.4.1-beta.2", "Upgrading across versions lists every release since the last one seen, newest first");
-    await act(async () => { document.querySelector<HTMLButtonElement>('[data-whats-new-tab="0.4.1-beta.2"]')!.click(); });
-    check(shown() === "0.4.1-beta.2", "A version tab narrows the notes to that one release");
+    check(shown() === `${SPAN_UPGRADE.to},${SPAN_UPGRADE.between}`, "Upgrading across versions lists every release since the last one seen, newest first");
+    await act(async () => { document.querySelector<HTMLButtonElement>(`[data-whats-new-tab="${SPAN_UPGRADE.between}"]`)!.click(); });
+    check(shown() === SPAN_UPGRADE.between, "A version tab narrows the notes to that one release");
     check(Boolean(document.querySelector(".whats-new__next-hint")?.textContent?.includes("新加的")), "The footer points to the new settings on the next act");
     await press("下一步");
     await until(() => Boolean(document.querySelector("[data-whats-new-page]")));

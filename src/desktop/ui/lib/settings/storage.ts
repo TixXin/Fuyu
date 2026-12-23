@@ -1,6 +1,7 @@
 import type { Translations } from "../../i18n";
 import { carriedJellyfishStyle, createPresetId, DEFAULT_SETTINGS, getDefaultSettingPresets, mergeWithDefaultSettingPresets, normalizeSettings } from "./settings.ts";
 import { ISLAND_SETTINGS_KEY } from "./installState.ts";
+import { NOTCH_FLASH_MIGRATION_KEY } from "./collapsedText.ts";
 import { registerSettingTidying } from "../settings-backup/settingTidying.ts";
 import { readString, writeString } from "../storage.ts";
 import type { IslandPreset, IslandSettings } from "./types";
@@ -52,6 +53,10 @@ const ONE_TIME_MIGRATIONS: {
 
 function markMigrated(keys: string[]) {
   for (const key of keys) window.localStorage.setItem(key, "1");
+}
+
+export function skipOneTimeMigrations() {
+  markMigrated([...ONE_TIME_MIGRATIONS.map(({ key }) => key), NOTCH_FLASH_MIGRATION_KEY]);
 }
 
 export function loadSettings(): IslandSettings {

@@ -32,8 +32,8 @@ const reasons = (type: string, ...codes: string[]) => ({ NSPrivacyAccessedAPITyp
 
 const release = {
   version: "0.2.0",
-  iosBuildNumber: 2,
-  androidVersionCode: 1,
+  iosBuildNumber: 3,
+  androidVersionCode: 2,
 };
 
 const webBaseUrl = process.env.FUYU_WEB_BASE_URL;

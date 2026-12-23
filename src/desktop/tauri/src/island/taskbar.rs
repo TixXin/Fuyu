@@ -86,6 +86,9 @@ fn reapply(app: &AppHandle) {
 
 fn sync(window: &WebviewWindow, monitor: &Monitor, width: i32) {
     let next = Reservation { monitor: monitor_key(monitor), width };
+    let Some(hwnd) = taskbar_host::handle(window) else {
+        return;
+    };
     let mut reserved = RESERVED.lock().unwrap_or_else(PoisonError::into_inner);
     match *reserved {
         Some(current) if current == next => {}
@@ -94,7 +97,7 @@ fn sync(window: &WebviewWindow, monitor: &Monitor, width: i32) {
             let app = window.app_handle().clone();
             let (x, y, w, h) = next.monitor;
             let monitor = Rect::new(x, y, x + w as i32, y + h as i32);
-            taskbar_host::reserve(window.clone(), Some(monitor), width, ISLAND_ORDER, Arc::new(move || reapply(&app)));
+            taskbar_host::reserve(window.clone(), hwnd, Some(monitor), width, ISLAND_ORDER, Arc::new(move || reapply(&app)));
         }
     }
     *reserved = Some(next);

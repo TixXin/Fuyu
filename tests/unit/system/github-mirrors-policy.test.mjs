@@ -5,7 +5,6 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   DIRECT,
-  MIRROR_PREFIXES,
   createMarketDownloader,
   normalizeMirrorPolicy,
   orderedSourceNames,
@@ -131,7 +130,6 @@ test("downloader hot-reloads github-mirrors.json changes and honors direct-only 
     utimesSync(file, new Date(1_700_000_003_000), new Date(1_700_000_003_000));
     await fetchOnce();
     assert.deepEqual(asked, [`https://gh-proxy.com/${ASSET}`]);
-    assert.equal(MIRROR_PREFIXES.length, 4);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

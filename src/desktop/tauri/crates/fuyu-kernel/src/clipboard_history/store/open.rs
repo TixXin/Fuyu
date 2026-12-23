@@ -5,7 +5,7 @@ use std::{
 };
 
 use super::backup::{self, Backup, Recorded};
-use super::sqlite::{self, Writer};
+use super::sqlite::{self, OpenError, Writer};
 use super::{normalized_history, parse_history, HistoryStorage, PersistedClipboardHistory, StorageNotice};
 
 pub const DB_FILE: &str = "clipboard-history.db";
@@ -25,6 +25,7 @@ pub struct SqliteSink {
 pub struct Opened {
     pub history: PersistedClipboardHistory,
     pub sink: Sink,
+    pub complete: bool,
 }
 
 fn db_path(json_path: &Path) -> PathBuf {
@@ -84,7 +85,7 @@ fn migrate(json_path: &Path, json: Option<(&[u8], &PersistedClipboardHistory)>, 
     fs::OpenOptions::new().write(true).open(&tmp).and_then(|file| file.sync_all()).map_err(|error| format!("could not flush the new clipboard history database: {error}"))?;
     fs::rename(&tmp, &db).map_err(|error| format!("could not move the new clipboard history database into place: {error}"))?;
     sync_dir(db.parent());
-    sqlite::open_existing(&db)
+    Ok(sqlite::open_existing(&db)?)
 }
 
 fn json_sink(json_path: &Path, migrate: bool) -> Sink {
@@ -143,8 +144,11 @@ pub fn open_history(json_path: &Path, now: i64) -> Opened {
     let db = db_path(json_path);
     let _ = fs::remove_file(tmp_path(json_path));
     let mut notice = None;
-    if db.exists() {
-        let opened = sqlite::open_existing(&db).and_then(|conn| sqlite::read_history(&conn).map(|history| (conn, normalized_history(history))));
+    if db.try_exists().unwrap_or(true) {
+        let opened = sqlite::open_existing(&db).and_then(|conn| {
+            let history = sqlite::read_history(&conn).map_err(OpenError::Broken)?;
+            Ok((conn, normalized_history(history)))
+        });
         match opened {
             Ok((conn, mut history)) => {
                 let before = history.clone();
@@ -159,14 +163,19 @@ pub fn open_history(json_path: &Path, now: i64) -> Opened {
                     Ok(sink)
                 });
                 return match sink {
-                    Ok(sink) => Opened { history, sink },
+                    Ok(sink) => Opened { history, sink, complete: true },
                     Err(error) => {
                         eprintln!("{error}");
-                        Opened { history: before, sink: json_sink(json_path, false) }
+                        Opened { history: before, sink: json_sink(json_path, false), complete: true }
                     }
                 };
             }
-            Err(error) => {
+            Err(OpenError::Unavailable(error)) => {
+                eprintln!("clipboard history: the database can't be reached, leaving it alone and staying on JSON this time: {error}");
+                let history = read_json(json_path).and_then(|(_, parsed)| parsed).unwrap_or_default();
+                return Opened { history, sink: json_sink(json_path, false), complete: false };
+            }
+            Err(OpenError::Broken(error)) => {
                 eprintln!("clipboard history: the database can't be used, setting it aside: {error}");
                 notice = Some(set_aside(&db, now));
             }
@@ -176,7 +185,7 @@ pub fn open_history(json_path: &Path, now: i64) -> Opened {
     let parsed = json.as_ref().and_then(|(_, parsed)| parsed.clone());
     let mut history = parsed.clone().unwrap_or_default();
     if notice.is_none() && history.settings.storage == HistoryStorage::Json {
-        return Opened { history, sink: json_sink(json_path, true) };
+        return Opened { history, sink: json_sink(json_path, true), complete: true };
     }
     history.settings.storage = HistoryStorage::Sqlite;
     if let Some(broken_file) = notice {
@@ -187,11 +196,11 @@ pub fn open_history(json_path: &Path, now: i64) -> Opened {
         _ => None,
     };
     match migrate(json_path, source, &history, now).and_then(|conn| sqlite_sink(json_path, conn, &history)) {
-        Ok(sink) => Opened { history, sink },
+        Ok(sink) => Opened { history, sink, complete: true },
         Err(error) => {
             eprintln!("clipboard history: staying on JSON this time: {error}");
             let _ = fs::remove_file(tmp_path(json_path));
-            Opened { history, sink: json_sink(json_path, false) }
+            Opened { history, sink: json_sink(json_path, false), complete: true }
         }
     }
 }

@@ -1,5 +1,5 @@
 import { useRef, useState, type ChangeEvent } from "react";
-import { dateKeyOf } from "./days.ts";
+import { dateKeyOf, isValidDateKey } from "./days.ts";
 import {
   LUNAR_MAX_YEAR,
   LUNAR_MIN_YEAR,
@@ -20,9 +20,12 @@ import {
   type CountdownItem,
   type CountdownKind,
 } from "./model.ts";
+import { repeatModeOf, weekdayOf, type RepeatMode } from "./repeat.ts";
+import { RepeatPicker, ruleOf } from "./repeatPicker.tsx";
+import { Segmented } from "./segmented.tsx";
 import { text } from "./text.ts";
 
-export type Invoke = (method: string, params?: unknown) => void;
+export type Invoke = (method: string, params?: unknown) => Promise<boolean>;
 
 type Draft = {
   title: string;
@@ -30,7 +33,8 @@ type Draft = {
   calendar: CalendarKind;
   lunar: LunarDate;
   kind: CountdownKind;
-  repeat: boolean;
+  repeat: RepeatMode;
+  weekdays: number[];
 };
 
 const LUNAR_YEARS = Array.from({ length: LUNAR_MAX_YEAR - LUNAR_MIN_YEAR + 1 }, (_, i) => LUNAR_MIN_YEAR + i);
@@ -39,9 +43,11 @@ function fallbackLunar(dateKey: string): LunarDate {
   return solarToLunar(dateKey) ?? { year: new Date().getFullYear(), month: 1, day: 1 };
 }
 
+const defaultDate = () => dateKeyOf(Date.now() + 7 * 86_400_000);
+
 function blankDraft(): Draft {
-  const date = dateKeyOf(Date.now() + 7 * 86_400_000);
-  return { title: "", date, calendar: "solar", lunar: fallbackLunar(date), kind: "countdown", repeat: false };
+  const date = defaultDate();
+  return { title: "", date, calendar: "solar", lunar: fallbackLunar(date), kind: "countdown", repeat: "none", weekdays: [] };
 }
 
 function draftFromItem(item: CountdownItem): Draft {
@@ -51,7 +57,8 @@ function draftFromItem(item: CountdownItem): Draft {
     calendar: item.calendar ?? "solar",
     lunar: item.lunar ?? fallbackLunar(item.date),
     kind: item.kind,
-    repeat: item.repeat,
+    repeat: repeatModeOf(item),
+    weekdays: item.repeatRule?.every === "week" ? item.repeatRule.weekdays : [],
   };
 }
 
@@ -65,38 +72,6 @@ function monthOptionsFor(year: number): { value: string; month: number; leap: bo
     }
   }
   return list;
-}
-
-export function Segmented<T extends string | number>({
-  label,
-  value,
-  options,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  value: T;
-  options: readonly (readonly [T, string])[];
-  onChange: (value: T) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div className="fuyu-countdown-set__seg" role="radiogroup" aria-label={label}>
-      {options.map(([option, caption]) => (
-        <button
-          key={String(option)}
-          type="button"
-          role="radio"
-          aria-checked={value === option}
-          disabled={disabled}
-          className={value === option ? "fuyu-countdown-set__seg-item is-on" : "fuyu-countdown-set__seg-item"}
-          onClick={() => onChange(option)}
-        >
-          {caption}
-        </button>
-      ))}
-    </div>
-  );
 }
 
 const kinds = () =>
@@ -161,6 +136,7 @@ export function ItemForm({
   disabled?: boolean;
 }) {
   const [draft, setDraft] = useState<Draft>(() => (item ? draftFromItem(item) : blankDraft()));
+  const [busy, setBusy] = useState(false);
   const patch = (next: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...next }));
 
   function updateLunar(next: LunarDate) {
@@ -187,6 +163,17 @@ export function ItemForm({
     }
   }
 
+  function switchRepeat(repeat: RepeatMode) {
+    if (repeat !== "week") {
+      patch({ repeat });
+      return;
+    }
+    const date = !item && draft.date === defaultDate() ? dateKeyOf(Date.now()) : draft.date;
+    const weekday = weekdayOf(isValidDateKey(date) ? date : dateKeyOf(Date.now()));
+    patch({ repeat, date, weekdays: draft.weekdays.length > 0 ? draft.weekdays : [weekday] });
+  }
+
+  const rule = draft.calendar === "solar" ? ruleOf(draft.repeat, draft.weekdays) : null;
   const lunarSolarPreview =
     draft.calendar === "lunar"
       ? lunarToSolarKey(draft.lunar.year, draft.lunar.month, draft.lunar.day, Boolean(draft.lunar.leap), true)
@@ -194,21 +181,22 @@ export function ItemForm({
   const ready =
     draft.title.trim().length > 0 &&
     (draft.calendar === "lunar" ? lunarSolarPreview !== null : draft.date.length > 0) &&
+    (draft.repeat !== "week" || rule !== null) &&
     !disabled;
 
-  function submit() {
-    if (!ready) return;
+  async function submit() {
+    if (!ready || busy) return;
+    const shared = { title: draft.title, kind: draft.kind, repeat: draft.repeat === "year", repeatRule: rule };
     const payload =
       draft.calendar === "lunar"
-        ? { title: draft.title, date: lunarSolarPreview!, calendar: "lunar" as const, lunar: draft.lunar, kind: draft.kind, repeat: draft.repeat }
-        : { title: draft.title, date: draft.date, calendar: "solar" as const, kind: draft.kind, repeat: draft.repeat };
-    if (item) {
-      invoke(METHODS.update, { id: item.id, ...payload });
-      onDone?.();
-    } else {
-      invoke(METHODS.add, payload);
-      setDraft((prev) => ({ ...prev, title: "" }));
-    }
+        ? { ...shared, date: lunarSolarPreview!, calendar: "lunar" as const, lunar: draft.lunar }
+        : { ...shared, date: draft.date, calendar: "solar" as const };
+    setBusy(true);
+    const saved = await (item ? invoke(METHODS.update, { id: item.id, ...payload }) : invoke(METHODS.add, payload));
+    setBusy(false);
+    if (!saved) return;
+    if (item) onDone?.();
+    else setDraft((prev) => (prev.title === draft.title ? { ...prev, title: "" } : prev));
   }
 
   const months = monthOptionsFor(draft.lunar.year);
@@ -227,17 +215,24 @@ export function ItemForm({
           disabled={disabled}
           onChange={(e) => patch({ title: e.target.value })}
           onKeyDown={(e) => {
-            if (e.key === "Enter") submit();
+            if (e.key === "Enter") void submit();
             if (e.key === "Escape") onDone?.();
           }}
         />
-        <Segmented label={text.calendar} value={draft.calendar} options={calendars()} onChange={switchCalendar} disabled={disabled} />
+        <Segmented
+          label={text.calendar}
+          value={draft.calendar}
+          options={calendars()}
+          onChange={switchCalendar}
+          disabled={disabled}
+          unavailable={draft.repeat === "month" || draft.repeat === "week" ? { options: ["lunar"], reason: text.repeatSolarOnly } : undefined}
+        />
         {draft.calendar === "solar" && (
           <input
             type="date"
             className="fuyu-countdown-set__input fuyu-countdown-set__date"
             value={draft.date}
-            aria-label={text.dateLabel}
+            aria-label={draft.repeat === "week" ? text.startLabel : text.dateLabel}
             disabled={disabled}
             onChange={(e) => patch({ date: e.target.value })}
           />
@@ -294,11 +289,16 @@ export function ItemForm({
       )}
       <div className="fuyu-countdown-set__line">
         <Segmented label={text.kind} value={draft.kind} options={kinds()} onChange={(kind) => patch({ kind })} disabled={disabled} />
-        <label className="fuyu-countdown-set__check">
-          <input type="checkbox" checked={draft.repeat} disabled={disabled} onChange={(e) => patch({ repeat: e.target.checked })} />
-          <span>{text.repeat}</span>
-        </label>
       </div>
+      <RepeatPicker
+        mode={draft.repeat}
+        weekdays={draft.weekdays}
+        date={draft.date}
+        calendar={draft.calendar}
+        disabled={disabled}
+        onMode={switchRepeat}
+        onWeekdays={(weekdays) => patch({ weekdays })}
+      />
       {item && <BackgroundPicker item={item} invoke={invoke} onError={onError} />}
       <div className="fuyu-countdown-set__line fuyu-countdown-set__actions">
         {item && (
@@ -306,7 +306,7 @@ export function ItemForm({
             {text.cancel}
           </button>
         )}
-        <button type="button" className="fuyu-countdown-set__button is-primary" disabled={!ready} onClick={submit}>
+        <button type="button" className="fuyu-countdown-set__button is-primary" disabled={!ready || busy} onClick={() => void submit()}>
           {item ? text.save : text.add}
         </button>
       </div>

@@ -11,6 +11,7 @@ use super::{
     config::SyncCategory,
     layout::Doc,
     older_versions::OlderUntil,
+    stored_file::{self, LoadError},
     target::{may_be_same_target, same_target, FolderIds},
 };
 
@@ -135,9 +136,12 @@ fn doc_path(dir: &Path, category: &str) -> PathBuf {
     dir.join(format!("{category}.json"))
 }
 
-pub fn load(dir: &Path, category: &str) -> Option<Doc> {
-    let bytes = fs::read(doc_path(dir, category)).ok()?;
-    serde_json::from_slice(&bytes).ok()
+pub fn load(dir: &Path, category: &str) -> Result<Option<Doc>, LoadError> {
+    stored_file::load(&doc_path(dir, category))
+}
+
+pub fn keep_damaged(dir: &Path, category: &str) -> Result<(), String> {
+    crate::todos::recovery::set_aside(&doc_path(dir, category)).map(|_| ())
 }
 
 pub fn save(dir: &Path, category: &str, doc: &Doc) -> Result<(), String> {
@@ -146,7 +150,7 @@ pub fn save(dir: &Path, category: &str, doc: &Doc) -> Result<(), String> {
 }
 
 pub fn remember_encryption(dir: &Path, key_id: &str) -> Result<(), String> {
-    let mut state = load_state(dir);
+    let mut state = read_state(dir)?;
     state.encrypted_key_id = Some(key_id.to_owned());
     state.known_plain = false;
     state.plain_agreed = None;
@@ -154,7 +158,7 @@ pub fn remember_encryption(dir: &Path, key_id: &str) -> Result<(), String> {
 }
 
 pub fn forget_encryption(dir: &Path) -> Result<(), String> {
-    let mut state = load_state(dir);
+    let mut state = read_state(dir)?;
     if state.encrypted_key_id.take().is_none() && state.known_plain {
         return Ok(());
     }

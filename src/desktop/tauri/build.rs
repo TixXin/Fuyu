@@ -25,6 +25,8 @@ fn link_common_controls() {
     println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
     println!("cargo:rustc-link-arg=/MANIFESTINPUT:{}", manifest.display());
     println!("cargo:rustc-link-arg=/DELAYLOAD:comctl32.dll");
+    println!("cargo:rustc-link-arg=/DELAYLOAD:mfplat.dll");
+    println!("cargo:rustc-link-arg=/DELAYLOAD:mfreadwrite.dll");
     println!("cargo:rustc-link-arg=delayimp.lib");
     println!("cargo:rustc-link-arg=/IGNORE:4199");
 }

@@ -5,6 +5,7 @@ use reqwest::Url;
 use serde::Serialize;
 use std::time::Duration;
 
+use super::failures::Service;
 use super::provider::{completions_url, find_provider, is_loopback_url, parse_completion, resolve_model, Provider};
 use super::{address, stream};
 use fuyu_base::user_error::UserError;
@@ -166,7 +167,7 @@ pub async fn complete(
 
 pub async fn request(hooks: &dyn KernelHooks, target: &Target, messages: serde_json::Value, wait: Wait, on_chunk: Option<Pieces<'_>>) -> Result<Translated, UserError> {
     let provider = target.provider;
-    let name = provider.name;
+    let service = Service { name: provider.name, secret: target.secret.as_deref() };
     let local = is_loopback_url(&target.endpoint);
     let mut client = wait.limits(on_chunk.is_some(), local).client();
     if local {
@@ -194,22 +195,15 @@ pub async fn request(hooks: &dyn KernelHooks, target: &Target, messages: serde_j
         .json(&payload)
         .send()
         .await
-        .map_err(|error| UserError::new("net.unreachable", format!("Could not reach {name}.")).arg("service", name).detail(error))?;
+        .map_err(|error| service.unsent(error))?;
     if !response.status().is_success() {
-        let status = response.status().as_u16();
-        return Err(UserError::new("translation.status", format!("{name} answered HTTP {status}; check the key, the model name or the quota."))
-            .arg("service", name)
-            .arg("status", status));
+        return Err(service.refused(response).await);
     }
     let streamed = response.headers().get(reqwest::header::CONTENT_TYPE).and_then(|value| value.to_str().ok()).is_some_and(|kind| kind.starts_with("text/event-stream"));
     let text = if let (Some(on_chunk), true) = (on_chunk, streamed) {
-        stream::read(response, provider, on_chunk).await?
+        stream::read(response, service, on_chunk).await?
     } else {
-        let result: serde_json::Value = response
-            .json()
-            .await
-            .map_err(|error| UserError::new("net.unreadable", format!("Could not read {name}'s answer.")).arg("service", name).detail(error))?;
-        parse_completion(provider, &result)?
+        parse_completion(provider, &service.json(response).await?)?
     };
     Ok(Translated { text, engine: provider.id })
 }

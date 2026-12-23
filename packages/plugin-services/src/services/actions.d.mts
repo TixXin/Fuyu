@@ -72,6 +72,8 @@ export type ActionConfirmInfo = {
 
 export type ActionTraceStep = {
   step: number;
+  /** 1-based position in the action's own `steps`; the steps inside a branch have the position of that branch. */
+  top: number;
   type: string;
   ok: boolean;
   /** What the step gave the next ones, or `null` for a step without an output. */
@@ -128,6 +130,8 @@ export type ActionScheduleLastRun = {
   scheduledAt: number | null;
   state: ActionScheduleLastRunState;
   error: string | null;
+  /** `error.code` of a run that failed, for example `turned-off`. Missing on older data. */
+  code?: string;
   catchUp: boolean;
 };
 
@@ -145,8 +149,8 @@ export type ActionScheduleEntry = {
   id: string;
   actionId: string;
   enabled: boolean;
-  /** Why it is off: `run` when a one-time schedule finished, `user` when it was switched off. Missing on older data. */
-  offBy?: "run" | "user";
+  /** Why it is off: `run` when a one-time schedule finished, `user` when it was switched off, `missed` when its one time passed without a run. Missing on older data. */
+  offBy?: "run" | "user" | "missed";
   trigger: ActionScheduleTrigger;
   catchUpMissed: boolean;
   notifyOnFailure: boolean;
@@ -185,6 +189,8 @@ export type ActionRunEvent = {
   state: ActionRunState;
   /** 1-based step that is running, while `state` is `running`. */
   step?: number;
+  /** Position of that step in the action's own `steps`, as in `trace`. */
+  top?: number;
   result?: ActionRunResult;
   /** Present on `schedule` runs; `false` keeps failure notifications silent on the island. */
   notifyOnFailure?: boolean;

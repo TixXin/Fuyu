@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { apply } from "../../../plugins/v3/official/alarm/src/host.ts";
 import { normalizeSnoozes } from "../../../plugins/v3/official/alarm/src/model.ts";
-import { readStored } from "../../../plugins/v3/official/alarm/src/storage.ts";
+import { alarmsFrom } from "../../../plugins/v3/official/alarm/src/storage.ts";
 import { runOfficialHost } from "./officialHostHarness.mjs";
 
 const PLUGIN = "@fuyu/alarm";
@@ -99,7 +100,7 @@ test("two snoozed alarms both ring again, also after a restart", async (t) => {
   await alarm.call("alarm:snooze");
   await alarm.advance(3 * 60_000);
   await alarm.call("alarm:snooze");
-  const { snoozes } = readStored(join(alarm.dir, "alarms.json"), false);
+  const { snoozes } = alarmsFrom(JSON.parse(readFileSync(join(alarm.dir, "alarms.json"), "utf8")));
   assert.deepEqual(snoozes.map((item) => item.alarm.label), ["First", "Second"]);
   assert.equal((await alarm.state()).snoozed.alarm.label, "First");
   await alarm.advance(2 * 60_000);

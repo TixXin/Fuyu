@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.7
+
+- 修复：文件一时读不出或损坏时，你指定的 Everything 路径会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+
+- Fixed: the Everything paths you set could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+
 ## 1.3.6
 
 - 固定在统一搜索里的文件，重启后都能打开：同名文件很多、文件名只有一个字时，以前会提示找不到。

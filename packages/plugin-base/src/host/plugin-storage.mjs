@@ -1,11 +1,12 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { pluginStorageV1 } from "../services.mjs";
 import { isPlainObject } from "./config-schema.mjs";
 import { pluginId } from "./clients.mjs";
 import { dataDirOf } from "./data.mjs";
 import { setOwn } from "./object-keys.mjs";
 import { installInjectableAccessor } from "./owner.mjs";
+import { FILE_DAMAGED, loadPluginData, removePluginData, updatePluginData } from "./plugin-data-file.mjs";
 import { serviceError } from "./services.mjs";
 
 export const STORAGE_FILE = "storage.json";
@@ -13,7 +14,29 @@ export const MAX_STORAGE_BYTES = 32 * 1024;
 export const MAX_STORAGE_KEY_LENGTH = 128;
 const VERSION = 1;
 const HOST_CALLER = "root";
+const OWNED = { owned: true };
 
+function parseRecord(raw) {
+  if (!isPlainObject(raw) || (raw.values !== undefined && !isPlainObject(raw.values))) throw new Error("it is not a plugin storage file");
+  return { values: raw.values ?? {}, schemaVersion: Number.isInteger(raw.schemaVersion) && raw.schemaVersion >= 0 ? raw.schemaVersion : 0 };
+}
+
+function textOf({ values, schemaVersion }) {
+  if (Object.keys(values).length === 0 && schemaVersion === 0) return null;
+  const payload = schemaVersion > 0 ? { version: VERSION, schemaVersion, values } : { version: VERSION, values };
+  return `${JSON.stringify(payload, null, 2)}\n`;
+}
+
+function stampOf(file) {
+  try {
+    const { ino, size, mtimeNs } = statSync(file, { bigint: true });
+    return `${ino}:${size}:${mtimeNs}`;
+  } catch {
+    return null;
+  }
+}
+
+const isGone = (error) => error?.code === "ENOENT";
 const bytesOf = (text) => Buffer.byteLength(text, "utf8");
 
 function jsonOnly(value, path) {
@@ -108,7 +131,7 @@ export class PluginStorage {
           return had;
         },
         clear: async () => {
-          storage.write(id, {}, "plugin");
+          storage.clear(id);
         },
         getSchemaVersion: () => storage.readRecord(id).schemaVersion,
         setSchemaVersion: async (version) => storage.setSchemaVersion(id, version),
@@ -141,7 +164,7 @@ export class PluginStorage {
               reason: "schema-version-downgrade",
             };
           }
-          const written = this.write(id, values, "sync", incomingSchemaVersion);
+          const written = this.write(id, () => ({ values, schemaVersion: incomingSchemaVersion }), "sync");
           return incomingSchemaVersion > 0 ? { id, values: written, schemaVersion: incomingSchemaVersion } : { id, values: written };
         },
       });
@@ -184,22 +207,14 @@ export class PluginStorage {
   }
 
   readRecord(id) {
+    const file = this.fileOf(id);
+    const stamp = stampOf(file);
     const cached = this.cache.get(id);
-    if (cached) return cached;
-    let values = {};
-    let schemaVersion = 0;
-    try {
-      const raw = JSON.parse(readFileSync(this.fileOf(id), "utf8"));
-      if (isPlainObject(raw)) {
-        if (isPlainObject(raw.values)) values = raw.values;
-        if (Number.isInteger(raw.schemaVersion) && raw.schemaVersion >= 0) schemaVersion = raw.schemaVersion;
-      }
-    } catch {
-      values = {};
-      schemaVersion = 0;
-    }
-    const record = { values, schemaVersion };
-    this.cache.set(id, record);
+    if (cached && stamp !== null && cached.stamp === stamp) return cached.record;
+    this.cache.delete(id);
+    const { value, state } = loadPluginData(file, parseRecord, OWNED);
+    const record = value ?? { values: {}, schemaVersion: 0 };
+    if (state === "ok" && stamp !== null) this.cache.set(id, { record, stamp });
     return record;
   }
 
@@ -209,49 +224,66 @@ export class PluginStorage {
 
   setSchemaVersion(id, version) {
     const nextVersion = checkSchemaVersion(version);
-    const current = this.readRecord(id);
-    if (nextVersion === current.schemaVersion) return nextVersion;
-    this.write(id, current.values, "plugin", nextVersion);
+    this.write(id, () => ({ schemaVersion: nextVersion }), "plugin");
     return nextVersion;
   }
 
   patch(id, patch, origin) {
-    const next = { ...this.read(id) };
-    for (const [key, value] of Object.entries(patch)) {
-      if (value === undefined) delete next[key];
-      else setOwn(next, key, value);
-    }
-    return this.write(id, cleanValues(next), origin);
+    const build = (current) => {
+      const next = { ...current.values };
+      for (const [key, value] of Object.entries(patch)) {
+        if (value === undefined) delete next[key];
+        else setOwn(next, key, value);
+      }
+      return { values: cleanValues(next) };
+    };
+    return this.write(id, build, origin);
   }
 
-  write(id, values, origin, schemaVersion = this.readRecord(id).schemaVersion) {
-    const file = this.fileOf(id);
-    const current = this.readRecord(id);
-    const valuesChanged = JSON.stringify(values) !== JSON.stringify(current.values);
-    const versionChanged = schemaVersion !== current.schemaVersion;
-    if (!valuesChanged && !versionChanged) return structuredClone(values);
-    if (Object.keys(values).length === 0 && schemaVersion === 0) {
-      rmSync(file, { force: true });
-    } else {
-      mkdirSync(dirname(file), { recursive: true });
-      const temp = `${file}.tmp`;
-      const payload = schemaVersion > 0 ? { version: VERSION, schemaVersion, values } : { version: VERSION, values };
-      writeFileSync(temp, `${JSON.stringify(payload, null, 2)}\n`);
-      renameSync(temp, file);
+  clear(id) {
+    try {
+      this.write(id, () => ({ values: {} }), "plugin");
+    } catch (error) {
+      if (error?.code !== FILE_DAMAGED) throw error;
+      removePluginData(this.fileOf(id), parseRecord, OWNED);
+      this.cache.delete(id);
+      this.notify(id, {}, "plugin");
     }
-    this.cache.set(id, { values, schemaVersion });
-    if (valuesChanged) this.notify(id, values, origin);
-    return structuredClone(values);
+  }
+
+  write(id, build, origin) {
+    let next = null;
+    let valuesChanged = false;
+    updatePluginData(this.fileOf(id), parseRecord, {
+      ...OWNED,
+      build: (saved) => {
+        const current = saved ?? { values: {}, schemaVersion: 0 };
+        next = { ...current, ...build(current) };
+        valuesChanged = JSON.stringify(next.values) !== JSON.stringify(current.values);
+        return valuesChanged || next.schemaVersion !== current.schemaVersion ? textOf(next) : undefined;
+      },
+    });
+    this.cache.delete(id);
+    if (valuesChanged) this.notify(id, next.values, origin);
+    return structuredClone(next.values);
   }
 
   ids() {
     const found = [];
-    const has = (dir) => existsSync(join(dir, STORAGE_FILE));
+    const has = (dir) => {
+      try {
+        statSync(join(dir, STORAGE_FILE));
+        return true;
+      } catch (error) {
+        return !isGone(error);
+      }
+    };
     let top = [];
     try {
       top = readdirSync(this.dataRoot, { withFileTypes: true });
-    } catch {
-      return found;
+    } catch (error) {
+      if (isGone(error)) return found;
+      throw error;
     }
     for (const entry of top) {
       if (!entry.isDirectory()) continue;
@@ -262,8 +294,9 @@ export class PluginStorage {
       let inner = [];
       try {
         inner = readdirSync(join(this.dataRoot, entry.name), { withFileTypes: true });
-      } catch {
-        continue;
+      } catch (error) {
+        if (isGone(error)) continue;
+        throw error;
       }
       for (const child of inner) {
         if (child.isDirectory() && has(join(this.dataRoot, entry.name, child.name))) found.push(`${entry.name}/${child.name}`);
@@ -274,17 +307,22 @@ export class PluginStorage {
 
   list() {
     const items = [];
-    this.cache.clear();
+    const unreadable = [];
     for (const id of this.ids().sort()) {
       try {
         this.fileOf(id);
       } catch {
         continue;
       }
-      const record = this.readRecord(id);
-      if (Object.keys(record.values).length > 0 || record.schemaVersion > 0) items.push(storageEntry(id, record));
+      try {
+        const record = this.readRecord(id);
+        if (Object.keys(record.values).length > 0 || record.schemaVersion > 0) items.push(storageEntry(id, record));
+      } catch (error) {
+        this.ctx?.logger?.("plugin-storage").warn(error);
+        unreadable.push(id);
+      }
     }
-    return { items };
+    return unreadable.length > 0 ? { items, unreadable } : { items };
   }
 
   onChange(ctx, id, listener) {
