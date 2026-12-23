@@ -1,5 +1,6 @@
 import type { HttpFetch } from "@fuyu/plugin-base";
 import type { TemperatureUnit } from "./config.ts";
+import { httpError } from "./failures.ts";
 import { convertForecastUnits } from "./format.ts";
 import { REQUEST_TIMEOUT_MS } from "./openMeteo.ts";
 import type { WeatherDay, WeatherForecast, WeatherHour, WeatherPlace, WeatherSoon } from "./types.ts";
@@ -122,7 +123,7 @@ export async function fetchMetNo(
   };
   if (signal) init.signal = signal;
   const response = await fetcher(url, init);
-  if (!response.ok) throw new Error(`MET Norway HTTP ${response.status}`);
+  if (!response.ok) throw httpError("MET Norway", response.status);
   const body = (await response.json()) as MetNoResponse;
   const series = Array.isArray(body.properties?.timeseries) ? body.properties.timeseries : [];
   if (series.length === 0) throw new Error("MET Norway empty timeseries");

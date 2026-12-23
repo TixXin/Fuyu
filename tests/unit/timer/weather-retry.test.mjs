@@ -45,7 +45,7 @@ function start(label, network) {
     http: {
       fetch: async (url) => {
         requests.push(String(url));
-        if (!network.up) throw new Error("no route");
+        if (!network.up) throw Object.assign(new Error("no route"), { code: "ENETUNREACH" });
         const text = JSON.stringify(openMeteoBody());
         return { ok: true, status: 200, statusText: "OK", url: "", headers: {}, text: async () => text, json: async () => JSON.parse(text), arrayBuffer: async () => new ArrayBuffer(0) };
       },
@@ -64,7 +64,7 @@ test("weather tries again soon after a failure, waits longer each time, and stop
   const network = { up: false };
   const weather = start("retry", network);
   await settle();
-  assert.equal((await weather.call("getState")).problem.kind, "offline");
+  assert.equal((await weather.call("getState")).problem.kind, "unreachable");
   const waits = [];
   for (let round = 0; round < 5; round += 1) {
     waits.push(...weather.delays());

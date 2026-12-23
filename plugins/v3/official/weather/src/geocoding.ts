@@ -1,5 +1,6 @@
 import type { HttpFetch } from "@fuyu/plugin-base";
 import { coordsId } from "./config.ts";
+import { SourcesFailed, failureOf, httpError } from "./failures.ts";
 import { REQUEST_TIMEOUT_MS, geocodeLanguage } from "./openMeteo.ts";
 import type { WeatherPlace } from "./types.ts";
 
@@ -47,7 +48,7 @@ async function fetchJson<T>(url: URL, fetcher: HttpFetch, headers: Record<string
   };
   if (signal) init.signal = signal;
   const response = await fetcher(url, init);
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) throw httpError("", response.status);
   return (await response.json()) as T;
 }
 
@@ -168,7 +169,11 @@ export async function searchPlacesMulti(cityInput: string, fetcher: HttpFetch = 
 
   if (combined.length === 0) {
     if (omRes.status === "rejected" && photonRes.status === "rejected") {
-      throw omRes.reason;
+      const reason: unknown = omRes.reason;
+      throw new SourcesFailed(reason instanceof Error ? reason.message : String(reason), [
+        failureOf("Open-Meteo", reason),
+        failureOf("Photon", photonRes.reason),
+      ]);
     }
     return [];
   }

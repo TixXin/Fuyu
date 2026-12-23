@@ -1,7 +1,7 @@
 import type { ExtremeKind } from "./alerts.ts";
 import type { WeatherSourceId } from "./config.ts";
 import { currentLocale, type Locale } from "./locale.ts";
-import type { WeatherProblem } from "./types.ts";
+import type { FetchFailure, FetchFailureKind, WeatherProblem, WeatherProblemKind } from "./types.ts";
 
 const zhCN = {
   isZh: true,
@@ -12,7 +12,6 @@ const zhCN = {
   changeCity: "更换城市",
   loadSample: "载入示例城市",
   loading: "正在获取天气…",
-  widgetFailed: "没能获取天气",
   widgetNoPlace: "没找到这个城市",
   retry: "重试",
   emptyTitle: "还没有设置城市",
@@ -36,6 +35,16 @@ const zhCN = {
   stale: "显示的是上次的结果",
   noPlace: (city: string) => `没找到「${city}」，可以加上省份或国家，例如「${city}, 中国」`,
   offline: (err: string) => `没能获取天气：${err}`,
+  problems: {
+    offline: { short: "没连上网", hint: "看看网络，恢复后会自动重试" },
+    unreachable: { short: "连不上数据源", hint: "看看网络，或在设置里换个天气数据源" },
+    blocked: { short: "联网被拦下", hint: "浮屿的联网检查拦下了请求，看看代理或 DNS 设置" },
+    failed: { short: "没能获取天气", hint: "数据源暂时出错，稍后会自动重试" },
+    noAnswer: { short: "没能获取天气", hint: "天气插件没有回应，可以再试一次" },
+  } as Record<WeatherProblemKind | "noAnswer", { short: string; hint: string }>,
+  problemLine: (short: string, hint: string) => `${short}，${hint}`,
+  failureKinds: { noConnection: "没连上", blocked: "被拦下", source: "数据源出错" } as Record<FetchFailureKind, string>,
+  failureLine: (source: string, reason: string) => `${source}：${reason}`,
   rainTitle: "快要下雨了",
   rainBody: (place: string, time: string) => `${place} 预计 ${time} 前后开始下雨，记得带伞`,
   extremeTitle: "极端天气提醒",
@@ -141,7 +150,6 @@ const en: typeof zhCN = {
   changeCity: "Change city",
   loadSample: "Load sample",
   loading: "Fetching weather…",
-  widgetFailed: "Couldn't get the weather",
   widgetNoPlace: "City not found",
   retry: "Retry",
   emptyTitle: "No city yet",
@@ -165,6 +173,16 @@ const en: typeof zhCN = {
   stale: "Showing the last result",
   noPlace: (city: string) => `Couldn't find "${city}". Try adding a state or country, like "${city}, UK".`,
   offline: (err: string) => `Couldn't get the weather: ${err}`,
+  problems: {
+    offline: { short: "No connection", hint: "Check your network; it tries again by itself." },
+    unreachable: { short: "Can't reach the source", hint: "Check your network, or pick another weather source in settings." },
+    blocked: { short: "Request blocked", hint: "Fuyu's network check stopped it. Check your proxy or DNS settings." },
+    failed: { short: "Couldn't get the weather", hint: "The source had a problem; it tries again by itself." },
+    noAnswer: { short: "Couldn't get the weather", hint: "The plugin didn't answer. Try again." },
+  },
+  problemLine: (short: string, hint: string) => `${short}. ${hint}`,
+  failureKinds: { noConnection: "no connection", blocked: "blocked", source: "source error" },
+  failureLine: (source: string, reason: string) => `${source}: ${reason}`,
   rainTitle: "Rain on the way",
   rainBody: (place: string, time: string) => `Rain expected in ${place} around ${time}; bring an umbrella`,
   extremeTitle: "Severe weather alert",
@@ -270,7 +288,22 @@ export const PAGE_TITLE = { "zh-CN": zhCN.title, en: en.title };
 
 export const SETUP_HINT = { "zh-CN": zhCN.setupHint, en: en.setupHint };
 
-export function problemText(problem: WeatherProblem | null, copy: typeof zhCN): string | null {
-  if (!problem) return null;
-  return problem.kind === "noPlace" ? copy.noPlace(problem.city) : copy.offline(problem.reason);
+export interface ProblemText {
+  short: string;
+  text: string;
+  detail: string;
+}
+
+export function problemText(problem: WeatherProblem | null, error: string | null, copy: typeof zhCN): ProblemText | null {
+  if (problem?.kind === "noPlace") {
+    const text = copy.noPlace(problem.city);
+    return { short: copy.widgetNoPlace, text, detail: text };
+  }
+  if (!problem && !error) return null;
+  const { short, hint } = copy.problems[problem?.kind ?? "noAnswer"];
+  const text = copy.problemLine(short, hint);
+  const names: Record<string, string> = copy.sourceShort;
+  const line = (item: FetchFailure) =>
+    copy.failureLine(names[item.source] ?? item.source, `${copy.failureKinds[item.kind]}${item.code ? ` (${item.code})` : ""}`);
+  return { short, text, detail: [text, ...(problem ? problem.failures.map(line) : [error])].join("\n") };
 }

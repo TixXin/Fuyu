@@ -3,6 +3,7 @@ import type { Context } from "@fuyu/plugin-base";
 import { messagesV1 } from "@fuyu/plugin-services";
 import { EXTREME_QUIET_MS, extremeDecision } from "./alerts.ts";
 import { MAX_CITIES, initialConfig, normalizeConfig, sampleCityFor, type SavedCity, type WeatherConfig } from "./config.ts";
+import { SourcesFailed, problemKind } from "./failures.ts";
 import { clockOfIso, convertForecastUnits, forecastFrom, formatClock, formatWind, systemUses12Hour, uses12Hour } from "./format.ts";
 import { searchPlacesMulti } from "./geocoding.ts";
 import { locateCurrentCity } from "./ipLocation.ts";
@@ -237,7 +238,8 @@ export function apply(ctx: Context) {
       saveCacheFile();
       await maybeNotify(resolved.id, place, result.forecast).catch(() => {});
     } catch (error) {
-      problem = { kind: "offline", reason: error instanceof Error ? error.message : String(error) };
+      const failed = error instanceof SourcesFailed ? error.failures : [];
+      problem = { kind: problemKind(failed), failures: failed };
       retrySoon();
     } finally {
       loading = false;

@@ -1,5 +1,13 @@
 # 更新记录 · Changelog
 
+## 1.10.3
+
+- 取不到天气时分清原因：没连上网、连不上数据源、联网被浮屿拦下、数据源出错，各有一句短说明和下一步。天气页、天气卡片和设置里写的一样。
+- 自动换源全部失败时，鼠标停在提示上能看到每个数据源各自是怎么失败的。
+
+- When the weather can't be fetched, the plugin now says why: no connection, the source can't be reached, the request was blocked by Fuyu, or the source had a problem. The Weather page, the card and settings use the same wording, with what to do next.
+- When every source fails, hover over the message to see how each one failed.
+
 ## 1.10.2
 
 - 桌面和面板上的天气卡片取不到数据时，写明「没能获取天气」并给「重试」，不再一直显示「正在获取天气…」；城市查不到时给「更换城市」。

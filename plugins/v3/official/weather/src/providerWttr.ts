@@ -1,5 +1,6 @@
 import type { HttpFetch } from "@fuyu/plugin-base";
 import type { TemperatureUnit } from "./config.ts";
+import { httpError } from "./failures.ts";
 import { convertForecastUnits } from "./format.ts";
 import { REQUEST_TIMEOUT_MS } from "./openMeteo.ts";
 import { formatInTimezone } from "./providerMetNo.ts";
@@ -90,7 +91,7 @@ export async function fetchWttr(
   };
   if (signal) init.signal = signal;
   const response = await fetcher(url, init);
-  if (!response.ok) throw new Error(`wttr.in HTTP ${response.status}`);
+  if (!response.ok) throw httpError("wttr.in", response.status);
   const body = (await response.json()) as WttrResponse;
   const cur = body.current_condition?.[0];
   if (!cur) throw new Error("wttr.in empty current_condition");
