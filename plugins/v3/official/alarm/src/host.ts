@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { bindLocale, currentLocale } from "./locale.ts";
 import {
@@ -20,7 +19,7 @@ import {
 } from "./model.ts";
 import { alarmList, createNotices } from "./notices.ts";
 import { normalizeSettings } from "./settingsModel.ts";
-import { readStored, writeStored } from "./storage.ts";
+import { mergeRung, openAlarms } from "./storage.ts";
 import { text } from "./text.ts";
 
 export const name = "@fuyu/alarm";
@@ -40,9 +39,14 @@ export function apply(ctx: Context) {
       if (ringing) dismiss();
     },
   });
-  const stateFile = join(ctx.dataDir, "alarms.json");
   const zh = () => currentLocale() === "zh-CN";
-  const stored = readStored(stateFile, zh());
+  const file = openAlarms(ctx, (next) => {
+    mergeRung(stored, next).forEach(afterOnce);
+    startup();
+    schedule();
+    publish();
+  });
+  const { stored, edit } = file;
 
   let ringing: RingingAlarm | null = null;
   let lastRung: RingingAlarm | null = null;
@@ -52,13 +56,9 @@ export function apply(ctx: Context) {
   let cancelTimer: (() => Promise<void>) | null = null;
   let watchingClock = false;
 
-  function saveStrict() {
-    writeStored(ctx.dataDir, stateFile, stored);
-  }
-
   function save() {
     try {
-      saveStrict();
+      file.save(stored);
     } catch {
       void 0;
     }
@@ -304,7 +304,7 @@ export function apply(ctx: Context) {
     change();
     stored.lastSeenAt = hasScheduledWork() ? at : null;
     try {
-      saveStrict();
+      file.save(stored);
     } catch (error) {
       stored.alarms = before.alarms;
       stored.settings = before.settings;
@@ -325,7 +325,7 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.snapshot, () => snapshot());
 
-  ctx.clients.handle(METHODS.add, (params?: unknown) => {
+  edit(METHODS.add, (params?: unknown) => {
     const draft = normalizeDraft(params, stored.settings.defaultTone);
     if (!draft || stored.alarms.length >= MAX_ALARMS) return snapshot();
     return mutate(() => {
@@ -335,7 +335,7 @@ export function apply(ctx: Context) {
     });
   });
 
-  ctx.clients.handle(METHODS.update, (params?: unknown) => {
+  edit(METHODS.update, (params?: unknown) => {
     const id = idOf(params);
     const alarm = stored.alarms.find((item) => item.id === id);
     const draft = normalizeDraft(params, alarm?.tone ?? stored.settings.defaultTone);
@@ -352,7 +352,7 @@ export function apply(ctx: Context) {
     });
   });
 
-  ctx.clients.handle(METHODS.toggle, (params?: unknown) => {
+  edit(METHODS.toggle, (params?: unknown) => {
     const id = idOf(params);
     return mutate(() => {
       for (const alarm of stored.alarms) {
@@ -365,7 +365,7 @@ export function apply(ctx: Context) {
     });
   });
 
-  ctx.clients.handle(METHODS.remove, (params?: unknown) => {
+  edit(METHODS.remove, (params?: unknown) => {
     const id = idOf(params);
     return mutate(() => {
       stored.alarms = stored.alarms.filter((item) => item.id !== id);
@@ -374,7 +374,7 @@ export function apply(ctx: Context) {
     });
   });
 
-  ctx.clients.handle(METHODS.restoreSample, () =>
+  edit(METHODS.restoreSample, () =>
     mutate(() => {
       stored.alarms = sampleAlarms(zh(), stored.settings.defaultTone);
       stored.sample = true;
@@ -384,7 +384,7 @@ export function apply(ctx: Context) {
   ctx.clients.handle(METHODS.dismiss, dismiss);
   ctx.clients.handle(METHODS.snooze, () => snoozeAlarm(ringing));
 
-  ctx.clients.handle(METHODS.setSettings, (params?: unknown) =>
+  edit(METHODS.setSettings, (params?: unknown) =>
     mutate(() => {
       const patch = params && typeof params === "object" ? params : {};
       stored.settings = normalizeSettings({ ...stored.settings, ...patch }, stored.settings);
