@@ -2,6 +2,7 @@ use serde_json::{json, Map, Value};
 use std::path::Path;
 
 use super::codex_hooks::cmd_would_expand;
+use super::hook_shell::HookShell;
 use super::json_config::JsonConfig;
 use super::{
     AGENT_APPROVAL_SCRIPT_FILE_NAME, AGENT_RUNNING_NOTIFICATION_ARG, AGENT_SESSION_SCRIPT_FILE_NAME,
@@ -373,16 +374,16 @@ fn async_command_hook_entry(command: String, timeout: i64) -> Value {
 }
 
 pub fn turn_hook_entries(
+    shell: HookShell,
     running_script_path: &Path,
     status_script_path: &Path,
     provider: &str,
 ) -> Vec<(&'static str, Value)> {
-    use super::codex_hooks::{agent_running_command, agent_status_command};
-    let running = || command_hook_entry(agent_running_command(running_script_path, provider), 5);
+    let running = || shell.running(running_script_path, provider, 5);
     vec![
         ("UserPromptSubmit", running()),
         ("PreToolUse", claude_code_match_all_hook_entry(running())),
-        ("Stop", command_hook_entry(agent_status_command(status_script_path, provider, "completed"), 10)),
+        ("Stop", shell.status(status_script_path, provider, "completed", 10)),
     ]
 }
 

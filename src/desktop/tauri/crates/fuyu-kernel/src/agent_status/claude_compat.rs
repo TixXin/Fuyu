@@ -9,11 +9,11 @@ use std::{
 use serde_json::{json, Value};
 
 use super::claude_hooks::{
-    claude_code_match_all_hook_entry, command_hook_entry, install_claude_code_hook_events, turn_hook_entries,
+    claude_code_match_all_hook_entry, install_claude_code_hook_events, turn_hook_entries,
     uninstall_nested_json_hooks, APPROVAL_HOOK_TIMEOUT_SECONDS,
 };
-use super::codex_hooks::{agent_running_command_with, agent_status_command};
 use super::harness::{HookEnv, ScanRoots};
+use super::hook_shell::HookShell;
 use super::hooks_state::{hook_entries_state, HookInstallState};
 use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
 use super::session_files::{modified_ms, ListedFile, TreeListing};
@@ -57,6 +57,7 @@ pub struct Compat {
     pub prompt_file: &'static str,
     pub waiting: Waiting,
     pub hooks_file: &'static str,
+    pub shell: HookShell,
     pub reply: Reply,
     pub aliases: &'static [(&'static str, &'static str)],
 }
@@ -184,12 +185,9 @@ pub fn prompt_files(spec: &Compat, home_dir: &Path) -> Vec<PathBuf> {
 
 pub fn hook_entries(spec: &Compat, env: &HookEnv) -> Vec<(&'static str, Value)> {
     let approval_script = env.status_script.with_file_name(AGENT_APPROVAL_SCRIPT_FILE_NAME);
-    let notify = || command_hook_entry(agent_running_command_with(env.running_script, spec.provider, AGENT_RUNNING_NOTIFICATION_ARG), 5);
-    let mut entries = turn_hook_entries(env.running_script, env.status_script, spec.provider);
-    entries.push((
-        "StopFailure",
-        command_hook_entry(agent_status_command(env.status_script, spec.provider, "failed"), 10),
-    ));
+    let notify = || spec.shell.running_with(env.running_script, spec.provider, AGENT_RUNNING_NOTIFICATION_ARG, 5);
+    let mut entries = turn_hook_entries(spec.shell, env.running_script, env.status_script, spec.provider);
+    entries.push(("StopFailure", spec.shell.status(env.status_script, spec.provider, "failed", 10)));
     entries.push(match spec.waiting {
         Waiting::PermissionRequest => ("PermissionRequest", notify()),
         Waiting::PermissionPrompt => {
@@ -198,7 +196,7 @@ pub fn hook_entries(spec: &Compat, env: &HookEnv) -> Vec<(&'static str, Value)> 
             ("Notification", entry)
         }
     });
-    let approval = || command_hook_entry(agent_status_command(&approval_script, spec.provider, "permission"), APPROVAL_HOOK_TIMEOUT_SECONDS);
+    let approval = || spec.shell.status(&approval_script, spec.provider, "permission", APPROVAL_HOOK_TIMEOUT_SECONDS);
     match spec.reply {
         Reply::PermissionRequest | Reply::Behavior => entries.push(("PermissionRequest", approval())),
         Reply::PreToolUse(tools) => {

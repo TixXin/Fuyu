@@ -7,11 +7,11 @@ use std::{
 use serde_json::{json, Value};
 
 use super::claude_hooks::{
-    claude_code_match_all_hook_entry, command_hook_entry, install_claude_code_hook_events,
+    claude_code_match_all_hook_entry, install_claude_code_hook_events,
     uninstall_nested_json_hooks_with, APPROVAL_HOOK_TIMEOUT_SECONDS,
 };
-use super::codex_hooks::{agent_running_command_with, agent_status_command};
 use super::harness::{Harness, HookEnv, Hooks, ScanRoots, StatusLight};
+use super::hook_shell::HookShell;
 use super::hooks_state::{hook_entries_state, HookInstallState};
 use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
 use super::reply_text::reply_ending;
@@ -93,13 +93,12 @@ fn hooks_path(edition: &Edition, home_dir: &Path) -> PathBuf {
 
 pub fn hook_entries(edition: &Edition, env: &HookEnv) -> Vec<(&'static str, Value)> {
     let provider = edition.provider;
-    let save = |phase: &str| {
-        claude_code_match_all_hook_entry(command_hook_entry(agent_running_command_with(env.running_script, provider, phase), 5))
-    };
+    let shell = HookShell::Any;
+    let save = |phase: &str| claude_code_match_all_hook_entry(shell.running_with(env.running_script, provider, phase, 5));
     let approval_script = env.status_script.with_file_name(AGENT_APPROVAL_SCRIPT_FILE_NAME);
-    let mut approval = command_hook_entry(agent_status_command(&approval_script, provider, "permission"), APPROVAL_HOOK_TIMEOUT_SECONDS);
+    let mut approval = shell.status(&approval_script, provider, "permission", APPROVAL_HOOK_TIMEOUT_SECONDS);
     approval["matcher"] = json!(APPROVED_TOOLS);
-    let completed = claude_code_match_all_hook_entry(command_hook_entry(agent_status_command(env.status_script, provider, "completed"), 10));
+    let completed = claude_code_match_all_hook_entry(shell.status(env.status_script, provider, "completed", 10));
     vec![
         ("UserPromptSubmit", save("running")),
         ("PreToolUse", save("running")),

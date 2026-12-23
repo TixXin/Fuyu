@@ -212,6 +212,7 @@ const OTHER: Compat = Compat {
     prompt_file: "AGENTS.md",
     waiting: Waiting::PermissionPrompt,
     hooks_file: "hooks/fuyu-island.json",
+    shell: HookShell::Any,
     reply: Reply::PreToolUse("Bash"),
     aliases: &[("sessionId", "session_id"), ("conversation_id", "session_id")],
 };

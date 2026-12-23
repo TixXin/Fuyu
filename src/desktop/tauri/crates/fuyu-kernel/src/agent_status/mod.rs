@@ -45,6 +45,7 @@ pub mod grok;
 pub mod harness;
 pub mod hermes;
 pub mod hook_turn;
+pub mod hook_shell;
 pub mod hooks_state;
 pub mod host;
 pub mod host_icon;

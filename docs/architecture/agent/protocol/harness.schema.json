@@ -163,6 +163,13 @@
             "permissionPrompt"
           ]
         },
+        "windowsShell": {
+          "enum": [
+            "any",
+            "powershell"
+          ],
+          "description": "How this harness starts hook commands on Windows. any (default): the command has to work in cmd, PowerShell and Git Bash. powershell: also write shell: powershell into each hook, for harnesses whose default start breaks quoted commands"
+        },
         "inputAliases": {
           "type": "object",
           "additionalProperties": {

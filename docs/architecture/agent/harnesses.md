@@ -94,7 +94,7 @@ Claude Code 和 Codex 是最早接的，很多地方曾把「代理」写死成�
 
 ## WorkBuddy（B23.2、B37、B49）
 
-腾讯的 WorkBuddy 桌面版，id `workbuddy`。代码在 `workbuddy.rs`、`workbuddy_focus.rs`。国内版（`~/.workbuddy`）和 WorkBuddy AI（`~/.workbuddy-ai`）会话格式相同，都读，显示成同一家。只有会话格式用真实文件核对过（5.3.8、5.9.3，2026-11-13）；钩子路径、事件、`cmd.exe /d /s /c` 的命令形式和审批回包按社区实测和 WorkBuddy 源码写（官方文档写的是 `~/.codebuddy/settings.json`），钩子还没跟 WorkBuddy 一起跑过（#179）。
+腾讯的 WorkBuddy 桌面版，id `workbuddy`。代码在 `workbuddy.rs`、`workbuddy_focus.rs`。国内版（`~/.workbuddy`）和 WorkBuddy AI（`~/.workbuddy-ai`）会话格式相同，都读，显示成同一家。只有会话格式用真实文件核对过（5.3.8、5.9.3，2026-11-13）；钩子路径、事件、审批回包按社区实测和 WorkBuddy 源码写（官方文档写的是 `~/.codebuddy/settings.json`）；Windows 上它和 CodeBuddy Code 用同一份执行代码（2.191.6 的 npm 包，优先 Git Bash，没有才用 PowerShell），所以命令写成几种外壳都能跑的形式；钩子还没跟 WorkBuddy 一起跑过（#179）。
 
 | 层 | WorkBuddy |
 |---|---|
@@ -159,6 +159,7 @@ Qoder（含 Qoder CN）、CodeBuddy Code、Qwen Code 的钩子格式和会话目
 B56 起声明多了三项，给钩子格式相近、外壳不同的几家用（Grok CLI、Copilot CLI、Droid 用上了）：
 
 - `hooks_file`：钩子写进家目录下的哪个文件。上面三家是 `settings.json`；钩子目录是合并语义的（Grok 的 `~/.grok/hooks/`）就写岛自己的一个文件。
+- `shell`：Windows 上命令按哪种外壳写（`hook_shell.rs` 的 `HookShell`）。查实只用 cmd 的写 `Cmd`（Droid），别的写 `Any`：命令在 cmd、PowerShell、Git Bash 里都能跑。CodeBuddy Code（2.191.6）和 Qoder CLI（1.2.4）默认用 Git Bash，Grok CLI（1.0.116）在 PowerShell 和 Git Bash 里自己挑。Qwen Code（0.31.0）随启动它的终端变，从 cmd 启动时还会弄坏双引号，用 `NamedPowerShell`：每条多写 `"shell": "powershell"`（0.16.0 起认）。macOS 不受影响。
 - `reply`：岛上审批的回包。`PermissionRequest`（`hookSpecificOutput.decision.behavior`，上面三家）、`PreToolUse(工具)`（审批钩子挂 `PreToolUse`、只匹配这些工具，回 `permissionDecision`）、`Behavior`（Copilot 的 `{behavior, message, interrupt}`）、`None`（不装审批钩子，只做等你）。
 - `aliases`：钩子输入的字段别名（例如驼峰的 `sessionId` → `session_id`）。审批输入和 `agent-notifications/<来源>-*.json` 都先套别名再解析，已有的下划线字段不覆盖。
 
@@ -189,7 +190,7 @@ TRAE IDE 的国际版和 CN 版按用户的决定分成两家：`trae`（显示�
 | 层 | TRAE / TRAE CN |
 |---|---|
 | 配置 | `~/.trae/hooks.json` / `~/.trae-cn/hooks.json`；目录在才装；顶层没有 `version` 时补 `1`，用户写的版本号不动 |
-| 钩子 | UserPromptSubmit、PreToolUse、PostToolUse 存输入并亮灯，Stop 存输入并记完成，Notification 存进 `agent-notifications`；SessionStart 不装（CN 主会话不触发） |
+| 钩子 | UserPromptSubmit、PreToolUse、PostToolUse 存输入并亮灯，Stop 存输入并记完成，Notification 存进 `agent-notifications`；SessionStart 不装（CN 主会话不触发）。两个版本的官方文档都写 Windows 默认用 PowerShell 跑，命令按几种外壳都能跑的形式写 |
 | 会话 | 从 `agent-trae/`、`agent-traeCn/` 里存下的钩子输入按 `session_id` 拼：标题是第一句提问，最近提问、当前工具（`tool_name`、`tool_input.command` / 文件名）、最近回复（Stop 的 `last_assistant_message`）；每个会话只留第一次和最后一次提问、最近回复和最新一条，24 小时以上的删掉。装钩子之前的会话看不到。没有模型、权限模式、待办、上下文 token |
 | 状态灯 | ✓ `agent-trae-running.flag` / `agent-traeCn-running.flag` |
 | 等你 | Notification 的 `permission_prompt`、`ask_user_question`、`document_review`、`browser_interaction`；岛上审批挂起时也算 |
