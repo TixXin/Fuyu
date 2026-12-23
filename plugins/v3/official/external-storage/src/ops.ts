@@ -2,7 +2,7 @@ import { existsSync, lstatSync, readdirSync, realpathSync, renameSync, statSync 
 import { cp, rename, rm } from "node:fs/promises";
 import { basename, dirname, extname, join, parse, relative, resolve, sep } from "node:path";
 import type { ExternalStorageConfig } from "./config.ts";
-import { listTree } from "./moveTree.ts";
+import { listTree, removeCopied } from "./moveTree.ts";
 import type { Breadcrumb, ClipboardItem, ExternalDrive, FileKind, StorageEntry } from "./types.ts";
 
 const IGNORED_SYSTEM_NAMES = new Set([
@@ -175,9 +175,9 @@ function isSameEntry(a: string, b: string): boolean {
   return left.ino === right.ino && left.dev === right.dev;
 }
 
-async function copyAll(src: string, target: string): Promise<void> {
+async function copyAll(src: string, target: string, verbatimSymlinks = false): Promise<void> {
   try {
-    await cp(src, target, { recursive: true, force: false, errorOnExist: true });
+    await cp(src, target, { recursive: true, force: false, errorOnExist: true, verbatimSymlinks });
   } catch (error) {
     if (!String((error as { code?: string } | null)?.code).includes("EEXIST")) await rm(target, { recursive: true, force: true }).catch(() => undefined);
     throw error;
@@ -200,7 +200,7 @@ export async function pasteEntryOnDisk(
   destDir: string,
   drives: readonly ExternalDrive[],
   platform: string = process.platform,
-): Promise<string> {
+): Promise<{ path: string; left: number }> {
   const srcDrive = findOwningDrive(clipboard.path, drives, platform);
   const destDrive = findOwningDrive(destDir, drives, platform);
   if (!srcDrive || !destDrive) throw new Error("outside-drive");
@@ -214,21 +214,23 @@ export async function pasteEntryOnDisk(
   if (clipboard.mode === "cut") {
     requireOwnEntry(src, drives, platform);
     const directDest = join(dir, base);
-    if (normalizeForCompare(src, platform === "win32") === normalizeForCompare(directDest, platform === "win32")) return src;
+    if (normalizeForCompare(src, platform === "win32") === normalizeForCompare(directDest, platform === "win32")) return { path: src, left: 0 };
     const target = uniqueDestPath(dir, base, clipboard.isDir);
     try {
       await rename(src, target);
     } catch (error) {
       const code = (error as { code?: string } | null)?.code;
       if (code !== "EXDEV") throw error;
-      await copyAll(src, target);
-      await rm(src, { recursive: true, force: false });
+      const device = statSync(dirname(src)).dev;
+      const listed = await listTree(src, device);
+      await copyAll(src, target, true);
+      return { path: target, left: await removeCopied(src, target, listed, device) };
     }
-    return target;
+    return { path: target, left: 0 };
   }
   const target = uniqueDestPath(dir, base, clipboard.isDir);
   await copyAll(src, target);
-  return target;
+  return { path: target, left: 0 };
 }
 
 export async function deleteEntryOnDisk(

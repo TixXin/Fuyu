@@ -64,9 +64,18 @@ declare module "node:fs" {
 
 declare module "node:fs/promises" {
   import type { Stats } from "node:fs";
+  export interface FileHandle {
+    sync(): Promise<void>;
+    close(): Promise<void>;
+  }
+  export function chmod(path: string, mode: number): Promise<void>;
   export function lstat(path: string): Promise<Stats>;
+  export function open(path: string, flags: string): Promise<FileHandle>;
   export function readdir(path: string): Promise<string[]>;
-  export function cp(src: string, dest: string, options?: { recursive?: boolean; force?: boolean; errorOnExist?: boolean }): Promise<void>;
+  export function readlink(path: string): Promise<string>;
+  export function rmdir(path: string): Promise<void>;
+  export function unlink(path: string): Promise<void>;
+  export function cp(src: string, dest: string, options?: { recursive?: boolean; force?: boolean; errorOnExist?: boolean; verbatimSymlinks?: boolean }): Promise<void>;
   export function rename(oldPath: string, newPath: string): Promise<void>;
   export function rm(path: string, options?: { recursive?: boolean; force?: boolean }): Promise<void>;
 }

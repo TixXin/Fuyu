@@ -40,6 +40,7 @@ const zhCN = {
   copiedTip: (name: string) => `已复制「${name}」`,
   cutTip: (name: string) => `已剪切「${name}」`,
   pastedTip: (name: string) => `已粘贴「${name}」`,
+  pastedPartly: (name: string, left: number) => `已粘贴「${name}」，原处还留着 ${left} 项：复制期间有改动，或没能核对。请看过再删。`,
   renamedTip: (name: string) => `已重命名为「${name}」`,
   deletedTip: (name: string) => `已删除「${name}」`,
   dragUnavailable: "当前未开启文件中转服务，无法直接拖出，可点「在文件夹中显示」操作。",
@@ -106,6 +107,8 @@ const en: typeof zhCN = {
   copiedTip: (name: string) => `Copied "${name}"`,
   cutTip: (name: string) => `Cut "${name}"`,
   pastedTip: (name: string) => `Pasted "${name}"`,
+  pastedPartly: (name: string, left: number) =>
+    `Pasted "${name}". ${left === 1 ? "1 item is" : `${left} items are`} still in the old place: changed during the copy, or couldn't be checked. Look before deleting.`,
   renamedTip: (name: string) => `Renamed to "${name}"`,
   deletedTip: (name: string) => `Deleted "${name}"`,
   dragUnavailable: "File shelf service is off, so direct drag-out is unavailable. Use Show in folder instead.",

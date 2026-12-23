@@ -127,7 +127,9 @@ export function registerClientHandlers(ctx: Context, ctrl: HostController): void
       if (!clip || !dir) return;
       const done = await pasteEntryOnDisk(clip, dir, ctrl.getDrives(), ctrl.platform);
       if (clip.mode === "cut") ctrl.setClipboard(null);
-      ctrl.setNotice(textFor(currentLocale()).pastedTip(basename(done)));
+      const copy = textFor(currentLocale());
+      const itemName = basename(done.path);
+      ctrl.setNotice(done.left > 0 ? copy.pastedPartly(itemName, done.left) : copy.pastedTip(itemName));
     }),
   );
 
