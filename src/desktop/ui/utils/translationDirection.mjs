@@ -151,42 +151,72 @@ export async function translateWithEngineDirection(text, direction, run) {
   return translateWithAutoDirection(text, direction, (chunk, dir) => run(chunk, dir === "zh-en" ? "zh-en" : "auto"));
 }
 
-export async function translateBlocksWithAutoDirection(texts, direction, run) {
-  if (texts.length === 0) return [];
-  const translateBatch = async (batch, dir) => {
-    const together = splitNonEmptyLines(batch.length, await run(batch.join("\n"), dir));
-    if (together) return together;
-    return Promise.all(
-      batch.map((text) =>
-        run(text, dir).then((result) => result.replace(/\s*\n\s*/g, " ").trim()),
-      ),
-    );
-  };
-  if (direction !== "auto") {
-    return translateBatch(texts, direction);
+const MAX_REQUEST_LENGTH = 5000;
+const BREAK_RE = /[\s，。！？；,.!?;]/u;
+
+function splitLongText(text) {
+  const letters = [...text];
+  const parts = [];
+  let start = 0;
+  while (letters.length - start > MAX_REQUEST_LENGTH) {
+    const limit = start + MAX_REQUEST_LENGTH;
+    let end = limit;
+    while (end > start + MAX_REQUEST_LENGTH / 2 && !BREAK_RE.test(letters[end - 1])) end -= 1;
+    if (!BREAK_RE.test(letters[end - 1])) end = limit;
+    parts.push(letters.slice(start, end).join(""));
+    start = end;
   }
+  parts.push(letters.slice(start).join(""));
+  return parts.map((part) => part.trim()).filter((part) => part.length > 0);
+}
+
+async function translateBlock(text, direction, run) {
+  const parts = await Promise.all(splitLongText(text).map((part) => run(part, direction)));
+  return parts.map((part) => part.replace(/\s*\n\s*/g, " ").trim()).join(/-(zh|ja)/.test(direction) ? "" : " ");
+}
+
+function batchBlocks(entries) {
+  const batches = [];
+  let length = 0;
+  for (const entry of entries) {
+    const size = [...entry.text].length + 1;
+    const last = batches[batches.length - 1];
+    if (last && length + size <= MAX_REQUEST_LENGTH) {
+      last.push(entry);
+      length += size;
+    } else {
+      batches.push([entry]);
+      length = size;
+    }
+  }
+  return batches;
+}
+
+export async function translateBlocksWithAutoDirection(texts, direction, run) {
   const groups = new Map();
   texts.forEach((text, index) => {
-    const dir = resolveAutoSegmentDirection(text);
+    const dir = direction === "auto" ? resolveAutoSegmentDirection(text) : direction;
     const list = groups.get(dir) ?? [];
     list.push({ index, text });
     groups.set(dir, list);
   });
-  if (groups.size === 1) {
-    const [[onlyDirection]] = groups;
-    return translateBatch(texts, onlyDirection);
-  }
-  const outputs = new Array(texts.length);
-  await Promise.all(
-    [...groups.entries()].map(async ([dir, group]) => {
-      const translated = await translateBatch(
-        group.map((entry) => entry.text),
-        dir,
-      );
-      group.forEach((entry, offset) => {
-        outputs[entry.index] = translated[offset];
-      });
-    }),
-  );
-  return outputs;
+  const outputs = new Array(texts.length).fill(null);
+  const errors = [];
+  const translateBatch = async (batch, dir) => {
+    if (batch.length > 1) {
+      const together = splitNonEmptyLines(batch.length, await run(batch.map((entry) => entry.text).join("\n"), dir));
+      if (together) {
+        batch.forEach((entry, offset) => { outputs[entry.index] = together[offset]; });
+        return;
+      }
+    }
+    await Promise.all(batch.map((entry) =>
+      translateBlock(entry.text, dir, run).then((text) => { outputs[entry.index] = text; }, (error) => { errors.push(error); }),
+    ));
+  };
+  await Promise.all([...groups].flatMap(([dir, entries]) =>
+    batchBlocks(entries).map((batch) => translateBatch(batch, dir).catch((error) => { errors.push(error); })),
+  ));
+  if (errors.length > 0 && outputs.every((text) => text === null)) throw errors[0];
+  return { texts: outputs, error: errors[0] ?? null };
 }

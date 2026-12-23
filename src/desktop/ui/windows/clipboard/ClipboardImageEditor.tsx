@@ -53,7 +53,7 @@ export function ClipboardImageEditor({ item, onDone }: { item: ClipboardHistoryI
     remove: annotations.removeMany,
     notify: setTranslateNotice,
     errorText,
-    words: { translating: t.screenshot.inPlace.translating, nothing: t.clipboard.popup.preview.noOcr, notConfigured: t.screenshot.inPlace.notConfigured },
+    words: { translating: t.screenshot.inPlace.translating, nothing: t.clipboard.popup.preview.noOcr, notConfigured: t.screenshot.inPlace.notConfigured, partial: t.screenshot.inPlace.partial },
   });
   const stage = useRef<HTMLDivElement>(null);
   const picture = useRef<HTMLDivElement>(null);

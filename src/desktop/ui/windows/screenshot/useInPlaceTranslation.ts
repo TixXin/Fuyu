@@ -19,7 +19,7 @@ export type InPlaceDeps = {
   remove: (covers: readonly CoverAnnotation[]) => void;
   notify: (message: string | null) => void;
   errorText: (error: unknown) => string;
-  words: { translating: string; nothing: string; notConfigured: string };
+  words: { translating: string; nothing: string; notConfigured: string; partial: (count: number, reason: string) => string };
 };
 
 async function translateBlocks(blocks: readonly TranslationBlock[]) {
@@ -88,7 +88,10 @@ export function useInPlaceTranslation(scope: string, items: readonly Annotation[
         if (blocks.length === 0) return { message: words.nothing, made: [] };
         const translated = await translateBlocks(blocks);
         if (!translated) return { message: words.notConfigured, made: [] };
-        return { message: null, made: coversFor(blocks, translated, picture()) };
+        const { texts, error } = translated;
+        const missing = texts.filter((text) => text === null).length;
+        const message = missing > 0 ? words.partial(missing, errorText(error)) : null;
+        return { message, made: coversFor(blocks, texts.map((text) => text ?? ""), picture()) };
       })
       .then(({ message, made }) => {
         if (id !== run.current) return;

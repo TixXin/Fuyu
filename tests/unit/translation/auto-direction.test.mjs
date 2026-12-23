@@ -89,11 +89,36 @@ test("translateBlocksWithAutoDirection separates Chinese and English blocks whil
     { text: "系统设置 保存 取消", direction: "zh-en" },
     { text: "Enable automatic updates\n确定 取消 Save changes", direction: "en-zh" },
   ]);
-  assert.deepEqual(translated, [
-    "[zh-en]系统设置 保存 取消",
-    "[en-zh]Enable automatic updates",
-    "[en-zh]确定 取消 Save changes",
-  ]);
+  assert.deepEqual(translated, {
+    texts: ["[zh-en]系统设置 保存 取消", "[en-zh]Enable automatic updates", "[en-zh]确定 取消 Save changes"],
+    error: null,
+  });
+});
+
+test("a long page goes out in several requests, and one that fails leaves only its own blocks out", async () => {
+  const blocks = ["a", "b", "c", "d"].map((letter) => `${letter} `.repeat(1200).trim());
+  const sent = [];
+  const shout = async (text) => {
+    sent.push([...text].length);
+    if (text.startsWith("c")) throw new Error("busy");
+    return text.toUpperCase();
+  };
+  const { texts, error } = await translateBlocksWithAutoDirection(blocks, "en-zh", shout);
+  assert.deepEqual(sent, [4799, 4799]);
+  assert.deepEqual(texts, [blocks[0].toUpperCase(), blocks[1].toUpperCase(), null, null]);
+  assert.equal(error.message, "busy");
+  await assert.rejects(translateBlocksWithAutoDirection([blocks[2]], "en-zh", shout), /busy/);
+});
+
+test("one block over the limit is split where a word ends and joined back", async () => {
+  const sent = [];
+  const long = "word ".repeat(1500).trim();
+  const { texts } = await translateBlocksWithAutoDirection([long], "zh-en", async (text) => {
+    sent.push(text.length);
+    return text;
+  });
+  assert.ok(sent.length === 2 && sent.every((length) => length <= 5000));
+  assert.deepEqual(texts, [long]);
 });
 
 test("blank lines between Chinese and English paragraphs stay where they were", async () => {

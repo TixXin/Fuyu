@@ -33,4 +33,4 @@ export function translateBlocksWithAutoDirection(
   texts: readonly string[],
   direction: string,
   run: (text: string, direction: string) => Promise<string>,
-): Promise<string[]>;
+): Promise<{ texts: (string | null)[]; error: unknown }>;

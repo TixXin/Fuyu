@@ -50,6 +50,7 @@ export type ScreenshotText = {
     translating: string;
     nothing: string;
     notConfigured: string;
+    partial: (count: number, reason: string) => string;
   };
   beautify: {
     button: string;
@@ -268,6 +269,7 @@ export const zhCN: ScreenshotText = {
     translating: "正在识别文字并翻译…",
     nothing: "选区里没认出文字",
     notConfigured: "还没配好 AI 服务，先去「设置 → AI 服务」",
+    partial: (count, reason) => `有 ${count} 段没译出来，先保留原文：${reason}`,
   },
   beautify: {
     button: "美化（加背景、边距、圆角和阴影）",
@@ -548,6 +550,7 @@ export const en: ScreenshotText = {
     translating: "Reading the text and translating…",
     nothing: "No text found in the selection",
     notConfigured: "No AI service is set up yet; see Settings → AI services",
+    partial: (count, reason) => `${count} not translated and left as they were: ${reason}`,
   },
   beautify: {
     button: "Beautify (background, padding, corners and shadow)",

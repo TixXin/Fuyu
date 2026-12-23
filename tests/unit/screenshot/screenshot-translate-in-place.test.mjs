@@ -54,7 +54,7 @@ test("each translated block becomes a cover in its own place with readable text"
 
 test("in-place auto translation sends mixed Chinese and English blocks with explicit per-direction batches", async () => {
   const requests = [];
-  const out = await translateBlocksWithAutoDirection(
+  const { texts: out } = await translateBlocksWithAutoDirection(
     ["中文界面标题", "Error: timeout 一二三四", "Click to continue"],
     "auto",
     async (text, direction) => {

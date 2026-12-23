@@ -143,6 +143,7 @@ export function ClipboardPreviewWindow() {
       translating: t.screenshot.inPlace.translating,
       nothing: t.clipboard.popup.preview.noOcr,
       notConfigured: t.screenshot.inPlace.notConfigured,
+      partial: t.screenshot.inPlace.partial,
     },
   });
 
