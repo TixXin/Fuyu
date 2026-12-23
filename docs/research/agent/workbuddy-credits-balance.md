@@ -140,9 +140,9 @@ CodexBar、token-monitor 也明确写了不读、不解密桌面端的加密令�
 
 ## 顺带发现
 
-`src/desktop/tauri/crates/fuyu-kernel/src/agent_status/workbuddy.rs` 的 `EXES` 只有 `WorkBuddy.exe`、`WorkBuddyAI.exe`、`WorkBuddy AI.exe`，没有 5.12.1 起的 `WorkBuddy-app.exe`。新版 Windows 上「会话是否已退出」可能判断错。只看了代码和 cc-switch 的反馈，没有在真机上复现，建议另开任务。
+`src/desktop/tauri/crates/fuyu-kernel/src/agent_status/workbuddy.rs` 的 `EXES` 只有 `WorkBuddy.exe`、`WorkBuddyAI.exe`、`WorkBuddy AI.exe`，没有 5.12.1 起的 `WorkBuddy-app.exe`。新版 Windows 上「会话是否已退出」可能判断错。只看了代码和 cc-switch 的反馈，没有在真机上复现。**B130 已改**：`WorkBuddy-app.exe`、`WorkBuddyAI-app.exe` 都认，找窗口、来源名称和「在不在运行」用同一组名字。
 
-同一文件里 macOS 国内版的应用标识写的是 `com.tencent.workbuddy` 和 `com.workbuddy.workbuddy`，而 [OpenGUI 的实测记录](https://github.com/Core-Mate/OpenGUI/blob/main/workbuddy-plugin/docs/mcp-config-reload-verification.zh-CN.md)（2026-10-09，5.7.6）是 `com.tencent.workbuddy.mac`，可以一起核对。
+同一文件里 macOS 国内版的应用标识写的是 `com.tencent.workbuddy` 和 `com.workbuddy.workbuddy`，而 [OpenGUI 的实测记录](https://github.com/Core-Mate/OpenGUI/blob/main/workbuddy-plugin/docs/mcp-config-reload-verification.zh-CN.md)（2026-10-09，5.7.6）是 `com.tencent.workbuddy.mac`。Homebrew 的 [workbuddy-cn](https://github.com/Homebrew/homebrew-cask/blob/main/Casks/w/workbuddy-cn.rb) 和 cc-switch 也是这个，B130 已加上，旧的两个留着。
 
 ## 来源
 

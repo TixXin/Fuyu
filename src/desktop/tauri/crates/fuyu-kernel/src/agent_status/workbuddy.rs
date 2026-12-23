@@ -19,10 +19,11 @@ use super::{AGENT_APPROVAL_SCRIPT_FILE_NAME, AGENT_RUNNING_NOTIFICATION_ARG};
 pub const PROVIDER: &str = "workbuddy";
 const DIRS: [&str; 2] = [".workbuddy", ".workbuddy-ai"];
 #[cfg(not(target_os = "macos"))]
-pub const EXES: [&str; 3] = ["WorkBuddy.exe", "WorkBuddyAI.exe", "WorkBuddy AI.exe"];
+pub const EXES: [&str; 5] = ["WorkBuddy.exe", "WorkBuddy-app.exe", "WorkBuddyAI.exe", "WorkBuddyAI-app.exe", "WorkBuddy AI.exe"];
 #[cfg(target_os = "macos")]
-const BUNDLES: [(&str, &str); 3] = [
+const BUNDLES: [(&str, &str); 4] = [
     ("com.workbuddy.workbuddy-ai", "workbuddy ai"),
+    ("com.tencent.workbuddy.mac", "workbuddy"),
     ("com.tencent.workbuddy", "workbuddy"),
     ("com.workbuddy.workbuddy", "workbuddy"),
 ];
@@ -364,6 +365,23 @@ mod tests {
         let ai: Value = serde_json::from_str(&fs::read_to_string(home.join(".workbuddy-ai").join("settings.json")).unwrap()).unwrap();
         assert_eq!(ai["hooks"]["PermissionRequest"].as_array().unwrap().len(), 2);
         fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_app_counts_as_running_under_its_versioned_program_name() {
+        for name in ["WorkBuddy-app.exe", "WorkBuddyAI-app.exe"] {
+            let dir = std::env::temp_dir().join(format!("fuyu-workbuddy-running-{}-{name}", std::process::id()));
+            fs::create_dir_all(&dir).unwrap();
+            let exe = dir.join(name);
+            fs::copy(Path::new(&std::env::var("SystemRoot").unwrap()).join("System32").join("PING.EXE"), &exe).unwrap();
+            let mut child = std::process::Command::new(&exe).args(["-n", "30", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+            let running = app_running();
+            child.kill().unwrap();
+            child.wait().unwrap();
+            let _ = fs::remove_dir_all(&dir);
+            assert!(running, "{name}");
+        }
     }
 
     #[test]

@@ -32,8 +32,10 @@ const EDITORS: &[&str] = &[
     "antigravity ide",
     "antigravity-ide",
     "workbuddy",
+    "workbuddy-app",
     "workbuddy ai",
     "workbuddyai",
+    "workbuddyai-app",
     "zcode",
 ];
 const TERMINALS: &[&str] = &[
