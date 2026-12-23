@@ -271,7 +271,7 @@ last_reviewed: 2026-12-23
 | `data/actions/actions/*.fuyu-action.json`、`state.json`、`schedules.json` | 动作（文件名是 id 里的 `/` 换成 `~`，对不上的算坏，只列出不删）；`{ version: 1, confirmed, params, disabled, imported, revoked, pluginSaved, owners }`；`{ version: 1, lastTickAt, schedules: [{ id, enabled, offBy?, createdAt, updatedAt, lastRun }] }` | `state.json`、`schedules.json` 备份恢复；读不出时一个动作都不加载，也不写（`2e7c9b9a7`） |
 | `data/timer/timers.json` | `{ version: 1, timers: [] }` 计时器，≤12 | 备份恢复；读不出时不写，之后再合并 |
 | `data/@fuyu/mobile-bridge/devices.json` | `{ desktopId, room, devices: [{ id, name, publicKey, pairedAt, lastSeenAt, pairedName?, previousName?, renamedAt?, push? }] }`，≤16 台 | **坏了、或那一刻读不出：立刻换新的电脑 id 并盖掉原文件，手机全要重新配对**；别删 |
-| `data/@fuyu/countdown/countdown.json` | 官方倒数日插件的设置和 `items: [{ id, title, date, calendar?, lunar?, pinned, kind, repeat, repeatRule?, bgRev, backgroundDataUrl }]`，≤200 个。`repeat` 只表示每年重复；`repeatRule`（1.5.0 起）是 `{ every: "month" }` 或 `{ every: "week", weekdays }`（0 是周日，至少一天），有它时 `repeat` 是 `false`。每月按 `date` 的日子算，没有这天的月份落在当月最后一天，下个月回到原来的日子；每周从 `date` 起算；都只支持公历。1.4.3 及更早不认 `repeatRule`，当成不重复，保存一次后就丢 | 当空，下次写就盖掉 |
+| `data/@fuyu/countdown/countdown.json` | 官方倒数日插件的设置和 `items: [{ id, title, date, calendar?, lunar?, pinned, kind, repeat, repeatRule?, bgRev, backgroundDataUrl }]`，≤200 个。`repeat` 只表示每年重复；`repeatRule`（1.5.0 起）是 `{ every: "month" }` 或 `{ every: "week", weekdays }`（0 是周日，至少一天），有它时 `repeat` 是 `false`。每月按 `date` 的日子算，没有这天的月份落在当月最后一天，下个月回到原来的日子；每周从 `date` 起算；都只支持公历。1.4.3 及更早不认 `repeatRule`，当成不重复，保存一次后就丢 | 备份恢复；读不出时不写，之后再读（1.5.0 起，规则见第 46 条；更早的版本当空，下次写就盖掉） |
 | `data/` 下内置插件的 `focus-sessions.json`、`appearance.json` | 待办专注计时 `{ "<计时器>": { todoId, minutes } }`；主题市场的外观 `{ jellyfishStyle, themeMode, resolvedTheme, accentColor, appearanceMode, islandForm, at }` | 前一个备份恢复；后一个用默认 |
 
 JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<文件>.bad-<毫秒>`；读不出、或文件被别的程序改过，就拒绝写。
@@ -622,7 +622,7 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 **插件宿主不在时**
 
 45. 浮屿开着时，倒计时到点必须响，插件宿主没起来由内核顶上（`e0decd7de`）：断开 20 秒、或宿主起来 3 秒后计时插件还没好就接手。响过或等着的那些，用户晚点才处理也照样能再响（`3d3670a04`）。
-46. 插件自己存设置也要先写临时文件再改名，存不进要让用户知道（`b1d0c30bd`）。现在还直接写的：平台存的插件 `config.json`，和官方插件系统监控、Agent 历史。官方插件里用户自己写的内容（日期、闹钟、城市、自选股、仓库、讲稿、应用名单、布局预设、存储地址等）按「备份恢复」处理：一时读不出就不写，期间的编辑报错，每 15 秒再读一次，读到就换回原来的内容；内容坏了改名成 `<文件>.bad-<毫秒>`，有 `<文件>.bak` 用备份，没有才从空开始，不放示例；没有文件才当新装。手机远控的 `config.json` 不走这套，坏了仍当全关。
+46. 插件自己存设置也要先写临时文件再改名，存不进要让用户知道（`b1d0c30bd`）。现在还直接写的：官方插件系统监控（`config.json`、`thermal-zone.json`）、Agent 历史（`config.json`、`history/<日>.jsonl`）和天气的 `cache.json`；平台存的插件 `config.json`、`storage.json` 已经先写临时文件再改名，读不出就拒绝写（`06b17e1bd`）。官方插件里用户自己写的内容（日期、闹钟、城市、自选股、仓库、讲稿、应用名单、布局预设、存储地址等）按「备份恢复」处理：一时读不出就不写，每 15 秒再读一次，读到就换回原来的内容；期间来了改动就当场再读，读到了接着改，读不到才报错（改动是整张名单时，刚读回来的那次也报错，免得用旧画面的名单盖掉真的）；文件不在、备份又读不开，也按一时读不出处理。内容坏了改名成 `<文件>.bad-<毫秒>`，有 `<文件>.bak` 用备份并马上写回原文件，没有才从空开始，不放示例；没有文件、没有备份、也没有 `.bad-*` 才当新装。Antigravity 审批读不出或坏了又没有备份时按最严的一档，并让用户看到要重新选，不许退回「不拦命令」。没存上时，倒数日和提词器的表单要留着用户填的内容。手机远控的 `config.json` 不走这套，坏了仍当全关。
 
 **别的数据规则**
 
