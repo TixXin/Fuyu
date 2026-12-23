@@ -21,6 +21,10 @@ export function saveHandled(keys: readonly string[]) {
   writeJson(HANDLED_KEY, normalizeHandled(keys));
 }
 
+export function sameHandled(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((key, index) => key === b[index]);
+}
+
 export function withHandled(keys: readonly string[], add: readonly string[], keep?: ReadonlySet<string>): string[] {
   const base = keep ? keys.filter((key) => keep.has(key)) : [...keys];
   for (const key of add) if (!base.includes(key)) base.push(key);

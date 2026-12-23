@@ -4,7 +4,7 @@ import { useTranslation, type Translations } from "../../../i18n";
 import { useTrackArt } from "../../../lib/now-playing/trackArt";
 import { defineSlot, type IslandCollapsedMeta, type IslandHeaderMeta, type IslandPageMeta } from "../../plugin-kernel/slots";
 import { runIslandAction, useIslandContributed } from "../../plugin-kernel/useIslandContributions";
-import { firstPendingImSource, imUnreadTotal } from "../im-sources/imSourcesState";
+import { firstUnreadSource, NO_CHAT_UNREAD, otherChatUnread } from "../feed/chatUnread.ts";
 import { resolveMessageSource } from "../island/messageSource";
 import type { MessagesPanel as MessagesPanelComponent } from "../Messages";
 import { MessageSourceIcon } from "../MessageSourceIcon";
@@ -76,13 +76,10 @@ const headerSlot = defineSlot<HeaderContext, IslandHeaderMeta<HeaderContext>>("i
 function MessagesButton({ page, withShortcut }: HeaderContext) {
   const t = useTranslation();
   const messages = messagesIsland.use();
-  const qqNotificationCount = messages?.qq.snapshot.items.length ?? 0;
-  const wechatPending = messages?.wechat.snapshot.pending ?? false;
-  const extraCount = messages?.im ? imUnreadTotal(messages.im.snapshots) : 0;
-  const pendingIm = messages?.im ? firstPendingImSource(messages.im.snapshots) : null;
-  const messageBadgeLabel = t.messages.badge(qqNotificationCount, wechatPending, extraCount);
+  const { total, counts } = messages?.unread ?? NO_CHAT_UNREAD;
+  const messageBadgeLabel = t.messages.badge(counts.qq ?? 0, Boolean(counts.wechat), otherChatUnread(counts).count);
   const defaultSource = messages?.enabledSources ? resolveMessageSource("qq", messages.enabledSources) : "qq";
-  const target = qqNotificationCount > 0 ? "qq" : wechatPending ? "wechat" : pendingIm ?? defaultSource;
+  const target = firstUnreadSource(counts) ?? defaultSource;
   return (
     <button
       className={`icon-button island-message-button${page === "qq" ? " island-message-button--active" : ""}`}
@@ -92,7 +89,7 @@ function MessagesButton({ page, withShortcut }: HeaderContext) {
       onClick={() => messages?.open(target)}
     >
       <Bell size={16} strokeWidth={1.5} absoluteStrokeWidth />
-      {(qqNotificationCount > 0 || wechatPending || extraCount > 0) && <span className="island-message-button__dot" aria-hidden="true" />}
+      {total > 0 && <span className="island-message-button__dot" aria-hidden="true" />}
     </button>
   );
 }

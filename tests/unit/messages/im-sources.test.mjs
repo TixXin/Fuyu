@@ -2,11 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   createEmptyImSnapshots,
-  firstPendingImSource,
   IM_SOURCE_IDS,
   imSourceBadge,
   imSourceHealth,
-  imUnreadTotal,
   nextImPreviewState,
   sortImSourcesForSettings,
 } from "../../../src/desktop/ui/features/messages/im-sources/imSourcesState.ts";
@@ -90,7 +88,7 @@ test("nextImPreviewState merges a 2-second flash-to-toast replacement in place a
   assert.equal(hidden.timing, null);
 });
 
-test("imSourceBadge, imUnreadTotal, resolveMessageSource and hasUnreadMessages cover toast, flash and badge items", () => {
+test("imSourceBadge, resolveMessageSource and hasUnreadMessages cover toast, flash and badge items", () => {
   const snapshots = createEmptyImSnapshots();
   snapshots.telegram.enabled = true;
   snapshots.telegram.items = [{ id: "telegram:flash:1", kind: "flash", title: "Telegram", body: "", createdAt: 10 }];
@@ -105,8 +103,6 @@ test("imSourceBadge, imUnreadTotal, resolveMessageSource and hasUnreadMessages c
   assert.deepEqual(imSourceBadge(snapshots.telegram), { count: 0, dot: true });
   assert.deepEqual(imSourceBadge(snapshots.discord), { count: 2, dot: false });
   assert.deepEqual(imSourceBadge(snapshots.feishu), { count: 5, dot: false });
-  assert.equal(imUnreadTotal(snapshots), 8);
-  assert.equal(firstPendingImSource(snapshots), "telegram");
 
   assert.equal(resolveMessageSource("qq", { qq: false, wechat: false, qqMail: false, feishu: true }), "feishu");
   assert.equal(
@@ -114,7 +110,7 @@ test("imSourceBadge, imUnreadTotal, resolveMessageSource and hasUnreadMessages c
       qq: { enabled: false, count: 0 },
       wechat: { enabled: false, pending: false },
       mail: { enabled: false, newUnread: false },
-      im: { unread: imUnreadTotal(snapshots) },
+      im: { unread: 8 },
     }),
     true,
   );

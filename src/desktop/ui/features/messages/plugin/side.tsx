@@ -1,7 +1,8 @@
 import { Mail, MessageCircle } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import { defineSlot } from "../../plugin-kernel/slots";
-import { firstPendingImSource, imUnreadTotal } from "../im-sources/imSourcesState";
+import { firstUnreadSource, NO_CHAT_UNREAD } from "../feed/chatUnread.ts";
+import { isImSource } from "../im-sources/imSourcesState";
 import { messagesIsland } from "./islandState";
 import { OWNER } from "./owner.ts";
 
@@ -14,27 +15,24 @@ const sideSlot = defineSlot<SideContext>("island.side/v1");
 function UnreadRow({ onOpenPage }: SideContext) {
   const t = useTranslation();
   const messages = messagesIsland.use();
-  const qqCount = messages?.qq.snapshot.items.length ?? 0;
-  const wechatPending = messages?.wechat.snapshot.pending ?? false;
-  const extraCount = messages?.im ? imUnreadTotal(messages.im.snapshots) : 0;
-  const unreadCount = qqCount + Number(wechatPending) + extraCount;
-  const pendingIm = messages?.im ? firstPendingImSource(messages.im.snapshots) : null;
+  const { total, counts } = messages?.unread ?? NO_CHAT_UNREAD;
+  const first = firstUnreadSource(counts);
   return (
     <button
       type="button"
       className="island-side-cell"
-      aria-label={t.messages.unreadCount(unreadCount)}
+      aria-label={t.messages.unreadCount(total)}
       onClick={(event) => {
         event.stopPropagation();
-        if (qqCount === 0 && !wechatPending && pendingIm && messages) {
-          messages.open(pendingIm);
+        if (messages && first && isImSource(first)) {
+          messages.open(first);
           return;
         }
         onOpenPage("qq");
       }}
     >
       <MessageCircle size={16} strokeWidth={1.6} aria-hidden="true" />
-      <span className="island-side-cell__num">{unreadCount}</span>
+      <span className="island-side-cell__num">{total}</span>
     </button>
   );
 }

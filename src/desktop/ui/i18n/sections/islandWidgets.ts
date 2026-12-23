@@ -133,8 +133,6 @@ export type IslandWidgetsText = {
     translateNow: string;
     openTranslator: string;
     unreadSummary: (count: number) => string;
-    newMessages: string;
-    wechatPending: string;
     cpu: string;
     memory: string;
     charging: string;
@@ -288,8 +286,6 @@ export const zhCN: IslandWidgetsText = {
     translateNow: "翻译",
     openTranslator: "打开翻译",
     unreadSummary: (count) => `${count} 条未读`,
-    newMessages: "有新消息",
-    wechatPending: "微信有新消息",
     cpu: "CPU",
     memory: "内存",
     charging: "充电中",
@@ -443,8 +439,6 @@ export const en: IslandWidgetsText = {
     translateNow: "Translate",
     openTranslator: "Open the translator",
     unreadSummary: (count) => `${count} unread`,
-    newMessages: "New",
-    wechatPending: "New WeChat messages",
     cpu: "CPU",
     memory: "Memory",
     charging: "Charging",

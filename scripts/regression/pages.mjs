@@ -54,6 +54,7 @@ export const PAGES = [
   "messages/mail-reader.html?run=1",
   "messages/mail-reply.html",
   "messages/messages-layouts.html?test=1",
+  "messages/unread-on-island.html",
   "music/music-lyrics.html",
   "music/desktop-media-widgets.html?test=1",
   "island/cover-edge.html?test=1",

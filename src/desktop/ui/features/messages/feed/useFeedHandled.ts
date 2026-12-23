@@ -1,14 +1,7 @@
-import { useCallback, useState } from "react";
-import { loadHandled, saveHandled, withHandled } from "./storage";
+import { useSyncExternalStore } from "react";
+import { handledStore } from "./handledStore.ts";
 
 export function useFeedHandled() {
-  const [handled, setHandled] = useState<string[]>(loadHandled);
-  const mark = useCallback((keys: readonly string[], present: ReadonlySet<string>) => {
-    setHandled((previous) => {
-      const next = withHandled(previous, keys, present);
-      saveHandled(next);
-      return next;
-    });
-  }, []);
-  return { handled, mark };
+  const handled = useSyncExternalStore(handledStore.subscribe, handledStore.get, handledStore.get);
+  return { handled, mark: handledStore.mark };
 }

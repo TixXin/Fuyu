@@ -1,14 +1,14 @@
+import { otherChatUnread, type ChatUnread } from "../feed/chatUnread.ts";
 import type { MessageSource } from "../messagePreview";
 
-export type UnreadRow = { source: MessageSource; key: "qq" | "wechat" | "mail" | "other"; count: number | null };
+export type UnreadRow = { source: MessageSource; key: "qq" | "wechat" | "mail" | "other"; count: number };
 
-export type UnreadCounts = { qq: number; wechat: boolean; mail: number; other: number; pendingIm: MessageSource | null };
-
-export function unreadRows({ qq, wechat, mail, other, pendingIm }: UnreadCounts): { rows: UnreadRow[]; total: number } {
+export function unreadRows(counts: ChatUnread["counts"], mail: number): { rows: UnreadRow[]; total: number } {
   const rows: UnreadRow[] = [];
-  if (qq > 0) rows.push({ source: "qq", key: "qq", count: qq });
-  if (wechat) rows.push({ source: "wechat", key: "wechat", count: null });
+  const other = otherChatUnread(counts);
+  if (counts.qq) rows.push({ source: "qq", key: "qq", count: counts.qq });
+  if (counts.wechat) rows.push({ source: "wechat", key: "wechat", count: counts.wechat });
   if (mail > 0) rows.push({ source: "qqMail", key: "mail", count: mail });
-  if (pendingIm && other > 0) rows.push({ source: pendingIm, key: "other", count: other });
-  return { rows, total: rows.reduce((sum, row) => sum + (row.count ?? 0), 0) };
+  if (other.source) rows.push({ source: other.source, key: "other", count: other.count });
+  return { rows, total: rows.reduce((sum, row) => sum + row.count, 0) };
 }
