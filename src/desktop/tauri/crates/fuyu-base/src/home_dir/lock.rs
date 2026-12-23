@@ -1,15 +1,17 @@
 use serde::{Deserialize, Serialize};
 use std::{
-    fs,
+    fs, io,
     path::{Path, PathBuf},
     sync::OnceLock,
     thread,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 pub const LOCK_FILE: &str = "fuyu.lock";
 const REFRESH: Duration = Duration::from_secs(60);
 const STALE_MS: u64 = 3 * 60 * 1000;
+const WATCH: Duration = Duration::from_secs(90);
+const WATCH_POLL: Duration = Duration::from_secs(2);
 
 static HELD: OnceLock<PathBuf> = OnceLock::new();
 
@@ -69,7 +71,42 @@ fn write(path: &Path) {
 }
 
 pub fn conflict(home: &Path) -> Option<Lock> {
-    held_elsewhere(read(home), &this_computer(), now_ms())
+    let now = now_ms();
+    let lock = held_elsewhere(read(home), &this_computer(), now)?;
+    if lock.at <= now {
+        return Some(lock);
+    }
+    still_refreshed(home, lock, WATCH, WATCH_POLL)
+}
+
+fn stamp(path: &Path) -> io::Result<(Vec<u8>, Option<SystemTime>)> {
+    Ok((fs::read(path)?, fs::metadata(path)?.modified().ok()))
+}
+
+fn still_refreshed(home: &Path, lock: Lock, watch: Duration, poll: Duration) -> Option<Lock> {
+    let path = home.join(LOCK_FILE);
+    let mut first = None;
+    let until = Instant::now() + watch;
+    loop {
+        let readable = match stamp(&path) {
+            Ok(seen) if first.as_ref().is_some_and(|first| *first != seen) => {
+                return Some(read(home).unwrap_or(lock)).filter(|lock| !lock.computer.eq_ignore_ascii_case(&this_computer()));
+            }
+            Ok(seen) => {
+                first = Some(seen);
+                true
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                thread::sleep(poll);
+                return path.exists().then_some(lock);
+            }
+            Err(_) => false,
+        };
+        if Instant::now() >= until {
+            return if readable { None } else { Some(lock) };
+        }
+        thread::sleep(poll);
+    }
 }
 
 pub fn take(home: &Path) {
