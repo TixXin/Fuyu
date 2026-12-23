@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { httpRequest } from "../../../src/desktop/ui/features/actions/host/http.mjs";
 import { inputMatches, regexTest } from "../../../src/desktop/ui/features/actions/host/match.mjs";
+import { createOutputEncoding, encodingFromRegistry } from "../../../src/desktop/ui/features/actions/host/outputText.mjs";
 import { cleanEnv, runProgram } from "../../../src/desktop/ui/features/actions/host/program.mjs";
 import { runSteps } from "../../../src/desktop/ui/features/actions/host/runner.mjs";
 import { createSteps } from "../../../src/desktop/ui/features/actions/host/steps.mjs";
@@ -215,6 +216,32 @@ test("run passes input with spaces, quotes and semicolons as one argument, witho
   const slow = runProgram({ program: process.execPath, args: ["-e", "setTimeout(() => {}, 5000)"], signal: controller.signal });
   setTimeout(() => controller.abort(), 50);
   await assert.rejects(slow, { code: "canceled" });
+});
+
+test("a program that writes in the system code page is read in that code page, and UTF-8 stays UTF-8", async () => {
+  const print = (bytes, stream = "stdout", code = 0) => ["-e", `process.${stream}.write(Buffer.from(${JSON.stringify(bytes)}), () => process.exit(${code}))`];
+  const gbk = [0xd6, 0xd0, 0xce, 0xc4, 0x0d, 0x0a];
+  let asked = 0;
+  const outputEncoding = async () => ((asked += 1), "gbk");
+  assert.equal(await runProgram({ program: process.execPath, args: print([...Buffer.from("中文 ok")]), outputEncoding }), "中文 ok");
+  assert.equal(asked, 0, "the code page is only looked up for text that is not UTF-8");
+  assert.equal(await runProgram({ program: process.execPath, args: print(gbk), outputEncoding }), "中文\r\n");
+  await assert.rejects(runProgram({ program: process.execPath, args: print(gbk, "stderr", 3), outputEncoding }), (error) => error.code === "exit" && error.message.endsWith(": 中文"));
+  assert.equal(await runProgram({ program: process.execPath, args: print([0x61, 0xff]), outputEncoding: async () => null }), "a\ufffd", "without a known code page it reads as before");
+});
+
+test("the system code page comes from the registry on Windows, once, and is not looked up elsewhere", async () => {
+  const answer = (page) => `\r\nHKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage\r\n    OEMCP    REG_SZ    ${page}\r\n\r\n`;
+  const asked = [];
+  const registry = (page) => (program, args, options, done) => (asked.push([program, args]), done(null, answer(page)));
+  const chinese = createOutputEncoding({ platform: "win32", env: { SystemRoot: "C:\\Windows" }, execFile: registry(936) });
+  assert.deepEqual([await chinese(), await chinese()], ["gbk", "gbk"]);
+  assert.equal(asked.length, 1);
+  assert.match(asked[0][0], /System32.reg\.exe$/);
+  assert.equal(await createOutputEncoding({ platform: "win32", execFile: registry(65001) })(), null);
+  assert.equal(await createOutputEncoding({ platform: "win32", execFile: (program, args, options, done) => done(new Error("denied")) })(), null);
+  assert.equal(await createOutputEncoding({ platform: "darwin", execFile: () => assert.fail("no registry here") })(), null);
+  for (const page of [866, 874, 932, 936, 949, 950, 1258]) assert.ok(new TextDecoder(encodingFromRegistry(answer(page))), String(page));
 });
 
 test("transforms convert text and say why when the input does not fit", () => {
