@@ -1,0 +1,29 @@
+== synthetic, Edge (Edg/159.0.4402.78, leveldb)
+open: {"visibleOnDiskAfterMs":5262,"lastError":null}
+closed: total=10 same=10 missing=0 extra=0 different=0
+compacted: total=49 same=49 missing=0 extra=0 different=0
+killedAtOnce: total=50 same=49 missing=1 extra=0 different=0
+widgets: {"waterDays":2,"habitDays":1,"habitNames":2,"checkins":1,"noteLength":13,"launcherItems":2}
+files after compaction: 000041.log=781891 000042.ldb=50289 CURRENT=16 LOCK=0 LOG=766 LOG.old=266 MANIFEST-000039=668
+
+== synthetic, Chromium (Chrome/153.0.8010.12, sqlite)
+open: {"visibleOnDiskAfterMs":null,"lastError":"read failed: 另一个程序已锁定文件的一部分，进程无法访问。 (os error 33)"}
+closed: total=10 same=10 missing=0 extra=0 different=0
+compacted: total=49 same=49 missing=0 extra=0 different=0
+killedAtOnce: total=50 same=49 missing=1 extra=0 different=0
+widgets: {"waterDays":2,"habitDays":1,"habitNames":2,"checkins":1,"noteLength":13,"launcherItems":2}
+files after compaction: LocalStorage=28672
+
+== earlier Edge run, same script before the widgets check
+visibleOnDiskAfterMs=11225 (first look was at 8000) closed 10/10 compacted 49/49 killedAtOnce 50/50
+
+== real data copy, Edge/159.0.4402.78, run three times with the same counts
+keys total=87 same=87 missing=0 extra=0 different=0
+reader: tables=2 logs=1 droppedRecords=0 attempts=1 milliseconds=22.4..30.0
+widgetsIdentical=true waterDays=0 habitDays=0 habitNames=0 checkins=0 noteLength=0 countdowns=0 launcherItems=4 (defaults)
+presentKeys (fuyu-daily-widgets, fuyu-quick-launch): none
+
+== schema of the SQLite file written by Chromium 153
+journal_mode wal, meta version=1, storage_key = http://tauri.localhost/
+maps(row_id, storage_key, last_accessed, last_modified, total_size)
+map_entries(map_id, value_compression_type, key, value)  compression 0: 8 rows, 1 (zstd): 2 rows
