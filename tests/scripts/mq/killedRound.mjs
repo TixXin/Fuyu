@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { head } from "./twoMachines.mjs";
@@ -36,6 +36,15 @@ export function addHook(dir, name, body) {
   return () => rmSync(file, { force: true });
 }
 
+async function hookStopped(beat) {
+  const seen = () => statSync(beat, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  for (let last = seen(), quietSince = Date.now(); Date.now() - quietSince < 1_000; ) {
+    await sleep(50);
+    const now = seen();
+    if (now !== last) [last, quietSince] = [now, Date.now()];
+  }
+}
+
 export const refLocks = (dir) => ["HEAD.lock", "refs/heads/main.lock"].map((name) => path.join(dir, ".git", name));
 
 export async function killBeforeMainMoves(dir, script, { gitDies = false } = {}) {
@@ -43,7 +52,7 @@ export async function killBeforeMainMoves(dir, script, { gitDies = false } = {})
   const windows = process.platform === "win32";
   const reached = path.join(path.dirname(dir), "reached");
   const flag = reached.replaceAll("\\", "/");
-  const unhook = addHook(dir, "reference-transaction", `[ "$1" = prepared ] && grep -q " refs/heads/main$" || exit 0\n: > "${flag}"\nwhile [ -e "${flag}" ]; do sleep 0.1; done\nexit 1`);
+  const unhook = addHook(dir, "reference-transaction", `[ "$1" = prepared ] && grep -q " refs/heads/main$" || exit 0\n: > "${flag}"\nwhile [ -e "${flag}" ]; do : > "${flag}.beat"; sleep 0.1; done\nexit 1`);
   const child = spawn(process.execPath, ["--input-type=module", "-e", script], { stdio: "ignore", detached: gitDies && !windows });
   let running = true;
   const gone = new Promise((resolve) => child.once("exit", resolve)).then(() => {
@@ -55,6 +64,7 @@ export async function killBeforeMainMoves(dir, script, { gitDies = false } = {})
     if (gitDies && !windows) process.kill(-child.pid, "SIGKILL");
     else child.kill("SIGKILL");
     await gone;
+    if (gitDies) await hookStopped(`${reached}.beat`);
     rmSync(reached, { force: true });
     if (!gitDies) {
       if (windows) for (const file of refLocks(dir)) rmSync(file, { force: true });
