@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { refusalText } from "../../../../../packages/own-data-file/src/refusal.mjs";
 import { XIcon } from "./icons.tsx";
 import { MAX_REPOS, METHODS, type AddRepoResult } from "./model.ts";
 import { text } from "./text.ts";
@@ -29,7 +30,7 @@ export function RepoList({
       if (result.ok) setDraft("");
       else setProblem(text.addErrors[result.reason]);
     } catch (reason) {
-      setProblem(reason instanceof Error ? reason.message : String(reason));
+      setProblem(refusalText(reason) ?? text.addErrors.failed);
     } finally {
       setBusy(false);
     }

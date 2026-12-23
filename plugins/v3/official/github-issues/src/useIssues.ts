@@ -1,10 +1,12 @@
 import type { Context } from "@fuyu/plugin-base";
 import { useCallback, useEffect, useState } from "react";
+import { refusalText } from "../../../../../packages/own-data-file/src/refusal.mjs";
 import { DEFAULT_SETTINGS, METHODS, TOPICS, type AddRepoResult, type IssuesState } from "./model.ts";
+import { text } from "./text.ts";
 
 const EMPTY: IssuesState = { settings: DEFAULT_SETTINGS, groups: [], loading: false, at: 0 };
 
-const errorText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
+const errorText = (reason: unknown) => refusalText(reason) ?? text.addErrors.failed;
 
 export function useIssues(ctx: Context) {
   const [state, setState] = useState<IssuesState>(EMPTY);

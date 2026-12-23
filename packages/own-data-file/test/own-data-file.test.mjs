@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { mergeRung } from "../../../plugins/v3/official/alarm/src/storage.ts";
 import { mergeReminded } from "../../../plugins/v3/official/countdown/src/reminders.ts";
-import { openOwnFile, storedObject } from "../src/index.mjs";
+import { openOwnFile, refusedWrite, storedObject } from "../src/index.mjs";
+import { refusalText } from "../src/refusal.mjs";
 
 const cleanup = [];
 const warn = console.warn;
@@ -148,6 +149,13 @@ test("a method says itself whether it replaces everything", () => {
   put("x.json", text(1, 2));
   handlers.add({ days: [5] });
   assert.equal(at("x.json"), text(5));
+});
+
+test("only a refused or failed save has words of its own to show", () => {
+  assert.equal(refusalText(refusedWrite("en")), refusedWrite("en").message);
+  assert.match(refusalText({ code: "file-not-saved", message: "This change was not saved" }), /not saved/);
+  assert.equal(refusalText(Object.assign(new Error("plugin.call got no answer in 10000 ms"), { code: "timeout" })), null);
+  assert.equal(refusalText(undefined), null);
 });
 
 test("a light save leaves the backup alone", () => {

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { refusalText } from "../../../../../packages/own-data-file/src/refusal.mjs";
 import { ArrowIcon, CloseIcon } from "./icons.tsx";
 import { MAX_STOCKS, METHODS, displayCode, type AddResult, type StockItem } from "./model.ts";
 import { text } from "./text.ts";
@@ -56,7 +57,7 @@ export function StockList({
       const result = await addStock(stock);
       if (!result.ok) setProblem(text.addErrors[result.reason]);
     } catch (reason) {
-      setProblem(reason instanceof Error ? reason.message : String(reason));
+      setProblem(refusalText(reason) ?? text.addErrors.invalid);
     }
   }
 
