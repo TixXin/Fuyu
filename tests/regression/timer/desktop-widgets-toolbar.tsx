@@ -38,8 +38,12 @@ localStorage.setItem(LOCALE_STORAGE_KEY, "zh-CN");
 localStorage.setItem("fuyu-settings", JSON.stringify({ ...DEFAULT_SETTINGS, islandMotion: "none" }));
 localStorage.setItem(DESKTOP_WIDGETS_STORAGE_KEY, JSON.stringify(SETTINGS));
 
-mockIPC((command) => {
+let hitRects: { x: number; y: number; width: number; height: number }[] = [];
+mockIPC((command, args) => {
   switch (command) {
+    case "set_desktop_widget_rects":
+      hitRects = (args as { rects: typeof hitRects }).rects;
+      return null;
     case "get_plugin_host_connection":
       return { enabled: false, port: null, token: null, generation: 0 };
     case "list_plugin_views":
@@ -104,10 +108,29 @@ function checkReachable(when: string) {
   }
 }
 
+const clickable = (x: number, y: number) => hitRects.some((area) => x >= area.x && x < area.x + area.width && y >= area.y && y < area.y + area.height);
+const barCentres = (id: string) =>
+  [...card(id)!.querySelectorAll(".desktop-widget-card__bar button")].map((button) => button.getBoundingClientRect()).map((area) => [area.left + area.width / 2, area.top + area.height / 2] as const);
+
+async function checkHitArea() {
+  await until(() => hitRects.length >= SETTINGS.widgets.length);
+  check(SETTINGS.widgets.every(({ id }) => barCentres(id).every(([x, y]) => !clickable(x, y))), "没悬停时工具条那一条不在可点区里，下面的桌面点得到");
+  const node = card("todos#min")!;
+  await act(async () => { node.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })); });
+  await until(() => barCentres("todos#min").every(([x, y]) => clickable(x, y)));
+  const own = node.getBoundingClientRect();
+  const bar = node.querySelector(".desktop-widget-card__bar")!.getBoundingClientRect();
+  check(bar.bottom >= own.top && bar.left <= own.left && bar.right >= own.right, "悬停时工具条进可点区，并且和卡片接着，鼠标移过去不断");
+  await act(async () => { node.dispatchEvent(new PointerEvent("pointerout", { bubbles: true })); });
+  await until(() => barCentres("todos#min").every(([x, y]) => !clickable(x, y)));
+  check(true, "鼠标离开后工具条那一条退出可点区");
+}
+
 async function run() {
   try {
     await act(async () => { mount(); });
     await settled();
+    await checkHitArea();
     checkBars("中文");
     checkReachable("中文");
     check(["todos", "todos#min"].every((id) => card(id)!.querySelectorAll(".island-widget-open").length === 2), "两张待办卡片都有「+」和「↗」");
