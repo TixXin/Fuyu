@@ -70,6 +70,7 @@ test("the host bundles into one folder of ES modules with the createRequire bann
     "main.mjs",
     "plugins-file.mjs",
     "services.mjs",
+    "system-roots.mjs",
     "worker-child.mjs",
   ]);
   assert.ok(built.files.every((name) => name.endsWith(".mjs")));

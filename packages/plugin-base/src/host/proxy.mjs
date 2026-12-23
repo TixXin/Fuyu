@@ -4,6 +4,7 @@ import net from "node:net";
 import tls from "node:tls";
 import { noteHost, outsidePlugins } from "./access.mjs";
 import { abortError, authHeader, openHttpConnectTunnel, openSocks5Tunnel } from "./proxy-tunnel.mjs";
+import { beforeTheSite } from "./trusted-roots.mjs";
 
 const MAX_REDIRECTS = 10;
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
@@ -134,9 +135,10 @@ async function sendOnce(proxy, url, method, headers, bodyBuf, signal, checked = 
       agent: false,
     };
   } else {
-    const rawSocket = isSocks
-      ? await openSocks5Tunnel(proxy, targetHost, targetPort, signal)
-      : await openHttpConnectTunnel(proxy, targetHost, targetPort, signal);
+    const openTunnel = isSocks ? openSocks5Tunnel : openHttpConnectTunnel;
+    const rawSocket = await openTunnel(proxy, targetHost, targetPort, signal).catch((error) => {
+      throw beforeTheSite(error);
+    });
     socket = isHttps
       ? await new Promise((resolve, reject) => {
           const tlsSocket = tls.connect({ socket: rawSocket, servername: net.isIP(targetHost) ? undefined : targetHost, ...checked });

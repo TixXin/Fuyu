@@ -1,7 +1,9 @@
+import { execFile } from "node:child_process";
 import tls from "node:tls";
-import { Worker } from "node:worker_threads";
+import { fileURLToPath } from "node:url";
 import { outsidePlugins } from "./access.mjs";
 import { networkGatewayError } from "./net-policy.mjs";
+import { PRINT_SYSTEM_ROOTS } from "./system-roots.mjs";
 
 const UNKNOWN_ISSUER = new Set([
   "UNABLE_TO_GET_ISSUER_CERT",
@@ -12,17 +14,35 @@ const UNKNOWN_ISSUER = new Set([
   "CERT_UNTRUSTED",
 ]);
 const WAIT_MS = 15_000;
-const READ_SYSTEM_ROOTS = 'require("node:worker_threads").parentPort.postMessage(require("node:tls").getCACertificates("system"));';
+const READ_LIMIT_MS = 120_000;
+const RETRY_MS = 30 * 60_000;
+const MAX_OUTPUT = 32 * 1024 * 1024;
+const SYSTEM_ROOTS = fileURLToPath(new URL("./system-roots.mjs", import.meta.url));
 
-export function readSystemRoots() {
+const notFromTheSite = new WeakSet();
+
+export function beforeTheSite(error) {
+  if (error && typeof error === "object") notFromTheSite.add(error);
+  return error;
+}
+
+export function readSystemRoots({ file = SYSTEM_ROOTS, limitMs = READ_LIMIT_MS } = {}) {
   return outsidePlugins(
     () =>
       new Promise((resolve, reject) => {
-        const worker = new Worker(READ_SYSTEM_ROOTS, { eval: true, execArgv: [] });
-        worker.unref();
-        worker.once("message", resolve);
-        worker.once("error", reject);
-        worker.once("exit", () => reject(new Error("the system certificates were not read")));
+        const options = { timeout: limitMs, killSignal: "SIGKILL", maxBuffer: MAX_OUTPUT, windowsHide: true };
+        const child = execFile(process.execPath, [file, PRINT_SYSTEM_ROOTS], options, (error, output) => {
+          process.off("exit", stop);
+          if (error) return reject(error);
+          try {
+            resolve(JSON.parse(output));
+          } catch (unreadable) {
+            reject(unreadable);
+          }
+        });
+        const stop = () => child.kill("SIGKILL");
+        process.once("exit", stop);
+        for (const handle of [child, child.stdin, child.stdout, child.stderr]) handle?.unref?.();
       }),
   );
 }
@@ -32,9 +52,11 @@ function withoutCertificateNames(error, hostname) {
   return networkGatewayError(`the certificate received for ${hostname} was issued to another name`, error.code);
 }
 
-export function createTrustedRoots({ read = readSystemRoots, waitMs = WAIT_MS } = {}) {
+export function createTrustedRoots({ read = readSystemRoots, waitMs = WAIT_MS, retryMs = RETRY_MS, now = () => performance.now() } = {}) {
   let context = null;
   let reading = null;
+  let startedAt = 0;
+  let failedAt = -Infinity;
 
   const load = async () => {
     try {
@@ -45,21 +67,34 @@ export function createTrustedRoots({ read = readSystemRoots, waitMs = WAIT_MS } 
     } catch {
       context = null;
     }
+    if (!context) failedAt = now();
   };
 
   const loaded = (signal) => {
-    reading ??= load();
-    return new Promise((resolve) => {
-      const finish = () => {
+    if (!reading) {
+      if (now() - failedAt < retryMs) return null;
+      startedAt = now();
+      reading = load().then(() => {
+        reading = null;
+      });
+    }
+    const left = startedAt + waitMs - now();
+    if (left <= 0) return null;
+    return new Promise((resolve, reject) => {
+      const done = () => {
         clearTimeout(timer);
-        signal?.removeEventListener("abort", finish);
-        resolve(signal?.aborted ? null : context);
+        signal?.removeEventListener("abort", cancel);
+        resolve(context);
       };
-      const timer = setTimeout(finish, waitMs);
+      const cancel = () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      };
+      const timer = setTimeout(done, left);
       timer.unref?.();
-      signal?.addEventListener("abort", finish, { once: true });
-      if (signal?.aborted) finish();
-      else void reading.then(finish);
+      if (signal?.aborted) return cancel();
+      signal?.addEventListener("abort", cancel, { once: true });
+      void reading.then(done);
     });
   };
 
@@ -71,7 +106,7 @@ export function createTrustedRoots({ read = readSystemRoots, waitMs = WAIT_MS } 
         try {
           return await checked(null);
         } catch (error) {
-          if (!UNKNOWN_ISSUER.has(error?.code)) throw error;
+          if (!UNKNOWN_ISSUER.has(error?.code) || notFromTheSite.has(error)) throw error;
           const secureContext = await loaded(signal);
           if (!secureContext) throw error;
           return await checked(secureContext);

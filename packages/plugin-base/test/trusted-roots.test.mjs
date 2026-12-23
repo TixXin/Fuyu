@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { X509Certificate } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { promisify } from "node:util";
 import { ControlledNetGateway } from "../src/host/net-gateway.mjs";
 import { createProxyFetch } from "../src/host/proxy.mjs";
+import { thumbprintsIn, withoutDistrusted } from "../src/host/system-roots.mjs";
 import { createTrustedRoots, readSystemRoots } from "../src/host/trusted-roots.mjs";
+import { eventually } from "./peer-harness.mjs";
 import { selfSigned } from "./self-signed.mjs";
 
 const HOST = "api.example.com";
@@ -91,7 +99,7 @@ const ROUTES = {
   "through a SOCKS proxy": { proxy: socks },
 };
 
-async function open(t, route, port, read, options = {}) {
+async function open(t, route, port, read) {
   const proxyFetch = createProxyFetch(async () => assert.fail("a plugin request must not use the plain fetch"));
   const proxy = route.proxy ? await route.proxy(t, port) : null;
   if (proxy) proxyFetch.setConfig({ url: proxy.url, bypass: route.bypass ?? [] });
@@ -107,7 +115,7 @@ async function open(t, route, port, read, options = {}) {
     fetchImpl: proxyFetch.fetch,
     upstreamProxy: proxyFetch,
     lookupImpl: async () => [{ address: CHECKED, family: 4 }],
-    roots: createTrustedRoots({ read, ...options }),
+    roots: createTrustedRoots({ read }),
   });
   return { get: (init = {}) => gateway.execute({ plugin: "@ann/app", url: URL_, ...init }), pinned, asked: proxy?.asked ?? [] };
 }
@@ -151,32 +159,117 @@ for (const [name, route] of Object.entries(ROUTES)) {
   });
 }
 
-test("system certificates that cannot be read leave the first answer, and are not asked for again", async (t) => {
-  const { port } = await site(t);
-  for (const read of [async () => { throw new Error("locked"); }, async () => null, async () => ["not a certificate"], () => { throw new Error("no worker"); }]) {
+const unknownIssuer = async (checked) => {
+  if (checked.secureContext) return "trusted";
+  throw Object.assign(new Error("unknown issuer"), UNTRUSTED);
+};
+const settled = (promise) => Promise.race([promise.then(() => "answered", () => "answered"), new Promise((resolve) => setImmediate(() => resolve("waiting")))]);
+
+test("system certificates that cannot be read leave the first answer, and are read again after half an hour", async () => {
+  const { cert } = selfSigned(HOST);
+  for (const read of [async () => { throw new Error("busy"); }, async () => null, async () => [], () => { throw new Error("not started"); }]) {
     let reads = 0;
-    const { get } = await open(t, ROUTES["without a proxy"], port, () => { reads += 1; return read(); });
-    await assert.rejects(get(), UNTRUSTED);
-    await assert.rejects(get(), UNTRUSTED);
+    let clock = 0;
+    const roots = createTrustedRoots({ read: () => (++reads === 1 ? read() : [cert]), now: () => clock });
+    await assert.rejects(roots.connect(HOST, undefined, unknownIssuer), UNTRUSTED);
+    clock = 30 * 60_000 - 1;
+    await assert.rejects(roots.connect(HOST, undefined, unknownIssuer), UNTRUSTED);
     assert.equal(reads, 1);
-    t.mock.restoreAll();
+    clock += 1;
+    assert.equal(await roots.connect(HOST, undefined, unknownIssuer), "trusted");
+    assert.equal(reads, 2);
   }
 });
 
-test("slow system certificates hold a request up for a limited time, and count once they are there", async (t) => {
-  const { port, cert } = await site(t);
+test("slow system certificates are waited for once in all, not once per request, and count when they arrive", async () => {
+  let clock = 0;
   let arrive;
-  const { get } = await open(t, ROUTES["without a proxy"], port, () => new Promise((resolve) => { arrive = resolve; }), { waitMs: 50 });
-  await assert.rejects(get(), UNTRUSTED);
-  await assert.rejects(get({ signal: AbortSignal.timeout(10) }));
-  arrive([cert]);
-  assert.equal(await (await get()).text(), "page");
+  const roots = createTrustedRoots({ read: () => new Promise((resolve) => { arrive = resolve; }), waitMs: 30, now: () => clock });
+  await assert.rejects(roots.connect(HOST, undefined, unknownIssuer), UNTRUSTED);
+  clock = 30;
+  const second = roots.connect(HOST, undefined, unknownIssuer);
+  assert.equal(await settled(second), "answered");
+  await assert.rejects(second, UNTRUSTED);
+  arrive([selfSigned(HOST).cert]);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await roots.connect(HOST, undefined, unknownIssuer), "trusted");
 });
 
-test("requests that work never read the system certificates", async (t) => {
-  const roots = createTrustedRoots({ read: async () => assert.fail("not needed") });
+test("a request cancelled while waiting reports the cancellation, not the certificate", async () => {
+  const roots = createTrustedRoots({ read: () => new Promise(() => {}) });
+  const controller = new AbortController();
+  const request = roots.connect(HOST, controller.signal, unknownIssuer);
+  assert.equal(await settled(request), "waiting");
+  controller.abort(new Error("changed my mind"));
+  await assert.rejects(request, /changed my mind/);
+});
+
+test("the certificate of the proxy server itself does not make the system certificates be read", async (t) => {
+  const { port } = await site(t);
+  const proxy = https.createServer(selfSigned("proxy.example.com"));
+  proxy.on("tlsClientError", () => {});
+  const url = `https://127.0.0.1:${await listen(proxy)}`;
+  t.after(() => proxy.close());
+  let reads = 0;
+  const { get } = await open(t, { proxy: async () => ({ url, asked: [] }) }, port, async () => { reads += 1; return []; });
+  await assert.rejects(get(), UNTRUSTED);
+  assert.equal(reads, 0);
+});
+
+test("a certificate that Windows lists as distrusted is left out", () => {
+  const [kept, distrusted] = [selfSigned("kept.example.com").cert, selfSigned("distrusted.example.com").cert];
+  const thumbprint = new X509Certificate(distrusted).fingerprint.replaceAll(":", "");
+  const listing = `\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\SystemCertificates\\Disallowed\\Certificates\\${thumbprint.toLowerCase()}\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Other\\1234\r\n`;
+  assert.deepEqual([...thumbprintsIn(listing)], [thumbprint]);
+  assert.deepEqual(withoutDistrusted([kept, distrusted], thumbprintsIn(listing)), [kept]);
+  assert.deepEqual(withoutDistrusted([kept, distrusted], thumbprintsIn("")), [kept, distrusted]);
+});
+
+function stuckReader(t) {
+  const dir = mkdtempSync(join(tmpdir(), "fuyu-roots-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "stuck.mjs");
+  const pidFile = join(dir, "pid");
+  writeFileSync(file, `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nfor (;;) {}\n`);
+  const gone = async () => {
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    return eventually(() => {
+      try {
+        process.kill(pid, 0);
+        return false;
+      } catch {
+        return true;
+      }
+    }, "the stuck reader is gone");
+  };
+  return { file, pidFile, gone };
+}
+
+test("a reader that hangs is killed when its time is up", async (t) => {
+  const { file, gone } = stuckReader(t);
+  const alive = setInterval(() => {}, 1000);
+  t.after(() => clearInterval(alive));
+  await assert.rejects(readSystemRoots({ file, limitMs: 2000 }), { killed: true });
+  await gone();
+});
+
+test("a host that exits takes a hanging reader with it", async (t) => {
+  const { file, pidFile, gone } = stuckReader(t);
+  const module = new URL("../src/host/trusted-roots.mjs", import.meta.url).href;
+  const script = `import { existsSync } from "node:fs";
+import { readSystemRoots } from ${JSON.stringify(module)};
+readSystemRoots({ file: ${JSON.stringify(file)} }).catch(() => {});
+setInterval(() => existsSync(${JSON.stringify(pidFile)}) && process.exit(0), 20);`;
+  await promisify(execFile)(process.execPath, ["--input-type=module", "-e", script]);
+  await gone();
+});
+
+test("requests that work never read the system certificates", async () => {
+  let reads = 0;
+  const roots = createTrustedRoots({ read: async () => { reads += 1; return []; } });
   assert.equal(await roots.connect(HOST, undefined, async (checked) => checked.rejectUnauthorized), true);
   await assert.rejects(roots.connect(HOST, undefined, async () => { throw Object.assign(new Error("offline"), { code: "ECONNREFUSED" }); }), { code: "ECONNREFUSED" });
+  assert.equal(reads, 0);
 });
 
 test("the app's own requests through a proxy are not changed", async (t) => {
@@ -187,7 +280,9 @@ test("the app's own requests through a proxy are not changed", async (t) => {
   assert.equal(await (await proxyFetch.fetch(URL_)).text(), "page");
 });
 
-test("reading the system certificates gives PEM text and leaves the host responsive", async () => {
+const readsAKeychain = process.platform === "darwin" && !process.env.CI ? "reads the keychains of this Mac, so on a Mac it only runs on CI" : false;
+
+test("reading the system certificates gives PEM text and leaves the host responsive", { skip: readsAKeychain }, async () => {
   let ticks = 0;
   const timer = setInterval(() => (ticks += 1), 5);
   const certificates = await readSystemRoots();
