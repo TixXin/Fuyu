@@ -234,6 +234,15 @@ try {
   await click(list.element.querySelector("[data-action='run-schedule']"));
   await until(() => scheduleRuns.length === 1, "runSchedule");
   check(list.element.querySelector("[data-schedule-id]")?.textContent?.includes(t.schedule.states.done), "Schedule: running now updates the last-run state");
+  await click(list.element.querySelector("[data-schedule-id] [data-action='edit-schedule']"));
+  await until(() => list.element.querySelector("[data-schedule-editor='true']"), "the editor of the saved schedule");
+  await click(list.element.querySelector("[data-schedule-id] [role='switch'], [data-schedule-id] input[type='checkbox']"));
+  await until(() => list.element.querySelector("[data-schedule-id]")?.getAttribute("data-enabled") === "false", "the schedule to turn off");
+  await setValue(list.element.querySelector("[data-schedule-cron='true']"), "0 10 * * 1-5");
+  await click(list.element.querySelector("[data-action='save-schedule']"));
+  await until(() => !list.element.querySelector("[data-schedule-editor='true']"), "the edited schedule to save");
+  const edited = [...schedules.values()][0];
+  check(edited.trigger.kind === "cron" && edited.trigger.expr === "0 10 * * 1-5" && edited.enabled === false, "Schedule: switched off while its editor is open, it stays off after Save");
   const removeScheduleButton = [...list.element.querySelectorAll<HTMLButtonElement>("[data-schedule-id] .settings-link-button")].find((button) => button.textContent?.includes(t.schedule.remove));
   await click(removeScheduleButton);
   const confirmRemoveButton = [...list.element.querySelectorAll<HTMLButtonElement>("[data-schedule-id] .settings-inline-confirm .settings-link-button")].find((button) => button.textContent === t.schedule.removeConfirm);

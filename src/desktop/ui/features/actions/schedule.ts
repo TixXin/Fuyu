@@ -255,13 +255,17 @@ export function nextOccurrences(trigger: ScheduleTrigger, afterMs: number, count
 }
 
 export function enabledAfterEdit(
-  before: { enabled: boolean; trigger: ScheduleTrigger; lastRun?: { scheduledAt: number | null } | null },
+  before: { enabled: boolean; trigger: ScheduleTrigger; updatedAt?: number; lastRun?: { scheduledAt: number | null } | null },
   trigger: ScheduleTrigger,
   nowMs: number,
+  openedAtUpdate: number | undefined = before.updatedAt,
 ): boolean {
   if (before.enabled) return true;
-  const ranOnce = before.trigger.kind === "once" && typeof before.lastRun?.scheduledAt === "number";
-  return ranOnce && nextOccurrence(trigger, nowMs) !== null;
+  if (before.trigger.kind !== "once" || before.updatedAt !== openedAtUpdate) return false;
+  const ranAt = before.lastRun?.scheduledAt;
+  if (typeof ranAt !== "number") return false;
+  const finished = ranAt === before.trigger.runAt || (before.updatedAt ?? 0) >= before.trigger.runAt;
+  return finished && nextOccurrence(trigger, nowMs) !== null;
 }
 
 export function latestDueBefore(trigger: ScheduleTrigger, sinceMs: number, nowMs: number): number | null {

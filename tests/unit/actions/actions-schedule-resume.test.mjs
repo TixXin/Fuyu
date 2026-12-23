@@ -94,6 +94,19 @@ test("a one-time schedule that has run comes back on when it gets a new time", (
   assert.equal(enabledAfterEdit({ ...ran, trigger: daily.trigger }, daily.trigger, now), false);
 });
 
+test("a one-time schedule the user switched off stays off when its time changes, even if it ran before", () => {
+  const { enabledAfterEdit } = schedule;
+  const once = (runAt) => ({ kind: "once", runAt });
+  const ranThenMoved = { enabled: false, trigger: once(at(9, 9)), updatedAt: at(8, 10), lastRun: { scheduledAt: at(7, 9) } };
+  assert.equal(enabledAfterEdit(ranThenMoved, once(at(10, 9)), at(8, 12)), false, "switched off while the new time was still ahead");
+  const movedToThePast = { enabled: false, trigger: once(at(6, 9)), updatedAt: at(8, 10), lastRun: { scheduledAt: at(7, 9) } };
+  assert.equal(enabledAfterEdit(movedToThePast, once(at(10, 9)), at(8, 12)), true, "a time already passed when it was saved is not a switch-off");
+  const ran = { enabled: false, trigger: once(at(7, 9)), updatedAt: at(6, 9), lastRun: { scheduledAt: at(7, 9) } };
+  assert.equal(enabledAfterEdit(ran, once(at(10, 9)), at(8, 12), ran.updatedAt), true);
+  assert.equal(enabledAfterEdit({ ...ran, updatedAt: at(8, 11) }, once(at(10, 9)), at(8, 12), ran.updatedAt), false, "switched off while the editor was open");
+  assert.equal(enabledAfterEdit({ ...ran, enabled: true, updatedAt: at(8, 11) }, once(at(10, 9)), at(8, 12), ran.updatedAt), true);
+});
+
 test("a replace step in the editor can delete what it finds", () => {
   let doc = { format: 1, id: "local/abcd1234", title: "Strip", accepts: { input: "text" }, steps: [] };
   doc = { ...doc, steps: [defaultStep("transform", doc)] };
