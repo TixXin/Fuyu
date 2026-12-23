@@ -100,18 +100,22 @@ export function clearTrouble(dir, name = TROUBLE_FILE) {
   rmSync(path.join(dir, name), { force: true });
 }
 
-export function noteTrouble(dir, { key, summary, message, graceMs = 0, remindMs = REMIND_MS, name = TROUBLE_FILE, clears = "同步成功后" }, { now = Date.now(), wake = wakeLander, notifyUser = notify } = {}) {
+export function noteTrouble(dir, { key, summary, message, graceMs = 0, remindMs = REMIND_MS, name = TROUBLE_FILE, clears = "同步成功后" }, { now = Date.now(), env = process.env, wakeWith = {}, notifyUser = notify } = {}) {
   const file = path.join(dir, name);
   const before = readTrouble(file);
   const same = before?.key === key ? before : null;
-  const record = { key, since: same?.since ?? now, alertedAt: same?.alertedAt ?? null, summary, message };
+  const record = { key, since: same?.since ?? now, alertedAt: same?.alertedAt ?? null, at: same?.at ?? null, summary, message };
   const due = now - record.since >= graceMs && (record.alertedAt === null || now - record.alertedAt >= remindMs);
-  if (due) record.alertedAt = now;
+  const time = new Date(now);
+  if (due) record.at = time.toISOString();
+  const save = () => writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
+  save();
   if (!due) return false;
-  const woke = wake(dir, `[peer] ${summary}\n${message}\n这条不挡 autoland 推 PR；${clears} ${file} 会自己清掉。`, summary);
-  selfcheck(dir, `peer：${summary}；${wakeNote(woke)}`, new Date(now));
+  const woke = wakeLander(dir, `[peer] ${summary}\n${message}\n这条不挡 autoland 推 PR；${clears} ${file} 会自己清掉。`, summary, { env, ...wakeWith, ref: { file: name, at: record.at }, now: time });
+  record.alertedAt = now;
+  save();
+  selfcheck(dir, `peer：${summary}；${wakeNote(woke)}`, time);
   notifyUser("浮屿 两台同步", summary);
   return true;
 }

@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { head } from "./twoMachines.mjs";
 
 const PEER = new URL("../../../scripts/mq/peer.mjs", import.meta.url).href;
-export const runPeer = (dir, dispatch) => `const { peerSync } = await import(${JSON.stringify(PEER)}); peerSync({ cwd: ${JSON.stringify(dir)}, env: { FUYU_DISPATCH_DIR: ${JSON.stringify(dispatch)} }, wake: () => ({ ok: true }), notifyUser: () => {} });`;
+export const runPeer = (dir, dispatch) => `const { peerSync } = await import(${JSON.stringify(PEER)}); peerSync({ cwd: ${JSON.stringify(dir)}, env: { FUYU_DISPATCH_DIR: ${JSON.stringify(dispatch)} }, wakeWith: { byId: () => ({ ok: true, via: "test" }) }, notifyUser: () => {} });`;
 export const runFollow = (dir, target) => `const { follow } = await import(${JSON.stringify(PEER)}); follow(${JSON.stringify(dir)}, { target: ${JSON.stringify(target)}, claims: [] });`;
 
 export async function killWhileWriting(dir, script) {

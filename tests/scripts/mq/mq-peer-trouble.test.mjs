@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { retryAlerts } from "../../../scripts/mq/autolandAlert.mjs";
 import { commit, git, head, ids, lines, status, text, twoMachines, write } from "./twoMachines.mjs";
 
 test("a conflict leaves both machines alone, names the files, commits and claims, and wakes the lander once", () => twoMachines(({ mac, win, dispatch, sync, woken }) => {
@@ -25,6 +26,42 @@ test("a conflict leaves both machines alone, names the files, commits and claims
   assert.equal(head(win), head(mac));
   assert.equal(text(win, "f.txt"), lines({ 3: "both" }));
   assert.equal(existsSync(path.join(dispatch, "peer-trouble.json")), false);
+}));
+
+test("a conflict nobody could be woken for is sent again by later rounds, once, and dropped when it is solved", () => twoMachines(({ mac, win, dispatch, sync, woken, lander, wakeWith }) => {
+  const clash = (line) => {
+    commit(mac, "f.txt", lines({ [line]: "mac" }));
+    commit(win, "f.txt", lines({ [line]: "win" }));
+  };
+  const retry = () => retryAlerts(dispatch, { env: {}, log: () => {}, ...wakeWith });
+  const solve = () => {
+    git(["fetch", "-q", mac, "refs/remotes/peer/main"], mac);
+    git(["merge", "-q", "-X", "ours", "FETCH_HEAD"], mac);
+    assert.equal(sync().state, "synced");
+  };
+  clash(3);
+  lander.asleep = true;
+  for (let round = 0; round < 3; round += 1) {
+    assert.equal(sync().state, "conflict");
+    retry();
+  }
+  assert.equal(woken.length, 0);
+  lander.asleep = false;
+  sync();
+  retry();
+  sync();
+  retry();
+  assert.equal(woken.length, 1);
+  assert.match(woken[0], /f\.txt/);
+  solve();
+
+  clash(5);
+  lander.asleep = true;
+  sync();
+  solve();
+  lander.asleep = false;
+  retry();
+  assert.equal(woken.length, 1, "a solved conflict wakes nobody");
 }));
 
 test("uncommitted work in the way holds only that machine back, and it catches up once the file is committed", () => twoMachines(({ mac, win, sync, said, woken }) => {

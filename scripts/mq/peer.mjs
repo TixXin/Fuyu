@@ -176,7 +176,8 @@ export function peerSync({ cwd = process.cwd(), env = process.env, log = console
   const result = caught(() => attempt(root, timed, say));
   if (!timed.swapped && !result.halted && ["conflict", "failed", "blocked"].includes(result.state) && !peer.error) caught(() => tell(root, timed));
   const dir = dispatchDir(env);
-  for (const reported of [caught(() => reportUndone(root, timed, dir, say, deps)), caught(() => report(root, dir, result, say, deps))]) {
+  const noting = { ...deps, env };
+  for (const reported of [caught(() => reportUndone(root, timed, dir, say, noting)), caught(() => report(root, dir, result, say, noting))]) {
     if (reported?.state === "failed") say(reported.why);
   }
   return result;

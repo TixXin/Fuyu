@@ -62,11 +62,28 @@ test("trouble that lasts is announced once after its grace period, and again onl
   const dir = mkdtempSync(path.join(tmpdir(), "mq-peer-note-"));
   const hour = 60 * 60_000;
   const calls = [];
-  const deps = (now) => ({ now, notifyUser: () => {}, wake: () => (calls.push(now), { ok: true, via: "test", tried: [] }) });
+  const deps = (now) => ({ now, env: {}, notifyUser: () => {}, wakeWith: { byId: () => (calls.push(now), { ok: true, via: "test" }) } });
   const trouble = { key: "blocked", summary: "s", message: "m", graceMs: 2 * hour };
   try {
     for (const at of [0, 1, 2, 3, 7, 8]) noteTrouble(dir, trouble, deps(at * hour + 1));
     assert.deepEqual(calls, [2 * hour + 1, 8 * hour + 1]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("trouble whose alert broke off halfway is announced again the next round, not counted as announced", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "mq-peer-note-"));
+  const trouble = { key: "undone", summary: "s", message: "m", remindMs: Infinity };
+  const told = [];
+  const deps = (byId) => ({ env: {}, notifyUser: (_title, summary) => told.push(summary), wakeWith: { byId } });
+  try {
+    assert.throws(() => noteTrouble(dir, trouble, deps(() => {
+      throw new Error("broke off");
+    })), /broke off/);
+    assert.equal(noteTrouble(dir, trouble, deps(() => ({ ok: true, via: "test" }))), true);
+    assert.deepEqual(told, ["s"]);
+    assert.equal(noteTrouble(dir, trouble, deps(() => assert.fail("announced twice"))), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

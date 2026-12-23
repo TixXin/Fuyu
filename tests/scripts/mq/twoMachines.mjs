@@ -39,11 +39,18 @@ export async function twoMachines(work) {
     git(["config", "fuyu.peer", win], mac);
     const said = [];
     const woken = [];
+    const lander = { asleep: false };
+    const reach = (message) => {
+      if (lander.asleep) return { ok: false, why: "asleep" };
+      woken.push(message);
+      return { ok: true, via: "test" };
+    };
+    const wakeWith = { byId: reach, byName: reach, bark: () => false, login: () => false };
     const sync = (deps = {}) => {
       said.length = 0;
-      return peerSync({ cwd: mac, env: { FUYU_DISPATCH_DIR: dispatch }, log: (line) => said.push(line), wake: (_dir, message) => (woken.push(message), { ok: true, via: "test", tried: [] }), notifyUser: () => {}, ...deps });
+      return peerSync({ cwd: mac, env: { FUYU_DISPATCH_DIR: dispatch }, log: (line) => said.push(line), wakeWith, notifyUser: () => {}, ...deps });
     };
-    await work({ origin, mac, win, dispatch, sync, said, woken });
+    await work({ origin, mac, win, dispatch, sync, said, woken, lander, wakeWith });
   } finally {
     rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
   }
