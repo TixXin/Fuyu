@@ -46,7 +46,12 @@ fn free_bytes(folder: &Path) -> Option<u64> {
     fuyu_platform::win32::disk_space::free_bytes(folder)
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn free_bytes(folder: &Path) -> Option<u64> {
+    fuyu_platform::macos::volume::free_bytes(folder)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn free_bytes(_folder: &Path) -> Option<u64> {
     None
 }

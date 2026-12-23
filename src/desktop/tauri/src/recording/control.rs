@@ -132,7 +132,6 @@ fn restore_own_windows(app: &AppHandle) {
     crate::clipboard_history::restore_capture_protection(app);
 }
 
-#[cfg(windows)]
 fn finish_when_it_ends(app: &AppHandle, mut recording: Recording) -> Recording {
     let run = RUN.load(Ordering::SeqCst);
     if let Some(ended) = recording.take_ended() {
@@ -182,7 +181,6 @@ pub(crate) fn start_now(app: &AppHandle, request: Request) -> Result<String, Use
     let microphone_missing = match Recording::start(options) {
         Ok(recording) => {
             let microphone_missing = recording.microphone_missing();
-            #[cfg(windows)]
             let recording = finish_when_it_ends(app, recording);
             *active = Some(recording);
             microphone_missing
