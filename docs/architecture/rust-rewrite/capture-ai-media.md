@@ -161,7 +161,7 @@ last_reviewed: 2026-12-23
 16. 历史删除失败要告诉用户，哪怕用户已经改了选择（6bd5c6e02）。
 17. 旧版本同步来的「7 天」不能盖掉「不保留历史」（612ba4243）。
 18. 问 AI 聊久了丢掉旧的轮次，截图一直带着（4563ebc8f）。
-19. 截图窗口里的原位翻译能用插件提供的翻译引擎；贴图上的原位翻译只能用内置服务（e61b9a024）。
+19. 原位翻译能用插件提供的翻译引擎：截图窗口直接问插件宿主（e61b9a024）；贴图和剪贴板预览窗口不连宿主，由后台代问一次（C351）。
 20. 自动选方向时每段文字各判各的（c031ab806）。
 21. 截图关掉后，待办用的 `todos/v1` 照常提供（532cfb609）。
 
@@ -574,7 +574,7 @@ HDR 屏录出来不压亮度（提交说明里写的，没上机核实）。
 | 岛关掉 | 打开快捷键、托盘改开独立窗口。划词快捷键照样取字，但显示译文的监听在岛页面里，按代码看不到译文（真机没核实） |
 | 独立窗口 | 宽 480，高 380–640 随屏幕；置顶、无边框、透明。Windows 放在前台窗口所在屏幕中央，Mac 放在鼠标所在屏幕中央；之后留在用户放的位置，不存盘。关闭 = 隐藏，空闲 3 分钟销毁，销毁后再开又居中。每次打开清空内容（有交接除外） |
 | 小组件 | 最多取前 5000 字，点结果复制，打开翻译时带过去 |
-| 截图原位翻译 | 译文盖在原图上，可切回原文；字多时分几次发，部分失败时译好的照样显示；贴图和剪贴板预览窗口不连插件宿主，只能用内置服务 |
+| 截图原位翻译 | 译文盖在原图上，可切回原文；字多时分几次发，部分失败时译好的照样显示；选了插件的翻译引擎时也能用，贴图和剪贴板预览窗口不连插件宿主，经后台命令 `translate_with_plugin` 转一次；宿主没起来时说「翻译插件还没准备好」（`translation.pluginNotReady`） |
 | 功能关掉 | 窗口、岛页、小组件、两个快捷键都撤掉；AI 服务不受影响 |
 
 划词取字的时间上限：
@@ -823,6 +823,7 @@ HDR 屏录出来不压亮度（提交说明里写的，没上机核实）。
 |---|---|
 | 文件（家目录） | `network-proxy.json`：`{mode, scheme, host, port, username, bypass}`，`bypass` 是一个逗号分隔的字符串；`mcp-servers.json`：`{version: 1, servers: [{id, name, enabled, transport, command?, args, cwd?, env: [{name, value?, secret}], url?, headers, source?}], grants: {插件: [服务器]}}`；插件宿主从 `settings.json` 读 `fuyu-translation-settings` |
 | AI 命令 | `ask_ai`、`stop_ai_request`、`ai_status`、`rewrite_text`（summarize / polish / grammar / translate / custom；文字 ≤ 5000，自定义要求 ≤ 2000）、`detect_local_models`、`list_provider_models` |
+| 翻译转接 | `translate_with_plugin`（`text`、`direction`、`engine`、`model`）：替不连插件宿主的窗口调一次 `translator/v1` 的 `translate`，最多等 125 秒 |
 | 代理命令 | `get_network_proxy`、`save_network_proxy`、`test_network_proxy` |
 | MCP 命令 | `get_mcp_servers`、`save_mcp_server`、`delete_mcp_server`、`import_mcp_servers`、`set_mcp_server_grant`、`revoke_mcp_server_grants`、`get_mcp_audit` |
 | 宿主方法 | `translator.ask`（300 秒）、`translator.askStatus`、`mcpClient.servers`、`mcpClient.connect`（30 秒）、`mcpClient.record`；事件 `mcpClient.changed` |

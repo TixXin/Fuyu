@@ -468,6 +468,7 @@
   "translation.noKey",
   "translation.noModel",
   "translation.noResult",
+  "translation.pluginNotReady",
   "translation.provider",
   "translation.rateLimited",
   "translation.refused",

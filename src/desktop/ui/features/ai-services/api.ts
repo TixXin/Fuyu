@@ -17,6 +17,10 @@ export function translateText(text: string, direction: Direction | (string & {})
   return invoke<string>("translate_text", { text, direction, ...service });
 }
 
+export function translateWithPlugin(text: string, direction: string, engine: string, model: string | null) {
+  return invoke<string>("translate_with_plugin", { text, direction, engine, model });
+}
+
 export function saveTranslationSecret(secret: string, provider: TranslationProvider) {
   return invoke("save_translation_secret", { secret, provider });
 }

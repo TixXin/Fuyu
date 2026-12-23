@@ -18,6 +18,7 @@ paint.fillStyle = "#3366cc";
 paint.fillRect(0, 0, WIDTH, HEIGHT);
 const png = await new Promise<ArrayBuffer>((resolve) => source.toBlob((blob) => void blob!.arrayBuffer().then(resolve), "image/png"));
 
+let pluginAnswer = (): unknown => "您好";
 const calls: { command: string; payload: unknown }[] = [];
 mockIPC((command, payload) => {
   calls.push({ command, payload });
@@ -28,6 +29,7 @@ mockIPC((command, payload) => {
     case "screenshot_pin_words": return [[{ text: "Hello", x: 4, y: 4, width: 40, height: 14 }]];
     case "has_translation_secret": return true;
     case "translate_text": return "你好";
+    case "translate_with_plugin": return pluginAnswer();
     default: return null;
   }
 }, { shouldMockEvents: true });
@@ -137,6 +139,19 @@ async function runChecks() {
     check(called("screenshot_pin_words").length === 1 && JSON.stringify(called("translate_text")[0]?.payload).includes('"text":"Hello"') && cover[3] === 255 && Math.abs(cover[2] - 0xcc) < 4, "It reads the pin's words, sends only the text and covers them in the pin's own colour");
     await key({ key: "Enter" });
     check(called("screenshot_pin_replace").length === 2 && !pin().classList.contains("pin-window--editing"), "Enter burns the translation into the pin like any annotation");
+
+    localStorage.setItem("fuyu-translation-settings", JSON.stringify({ provider: "offline-dictionary", direction: "en-zh" }));
+    pluginAnswer = () => { throw { code: "engine-failed", message: "x", data: { reason: "translation.rateLimited", args: { service: "词典" }, detail: "slow down" } }; };
+    await key({ key: " " });
+    await act(async () => { inPlace()!.click(); });
+    await wait(100);
+    check(document.body.textContent?.includes("词典 请求太频繁") && document.body.textContent.includes("slow down"), "A plugin engine's failure says why on the pin");
+    pluginAnswer = () => "您好";
+    await act(async () => { inPlace()!.click(); });
+    for (let tries = 0; tries < 50 && inPlace()?.getAttribute("aria-label") !== "显示原图对照"; tries += 1) await wait(20);
+    check(inPlace()?.getAttribute("aria-label") === "显示原图对照" && JSON.stringify(called("translate_with_plugin")[1]?.payload) === JSON.stringify({ text: "Hello", direction: "en-zh", engine: "offline-dictionary", model: null }) && called("translate_text").length === 1, "With a plugin engine chosen, the pin asks it through the background");
+    await key({ key: "Escape" });
+    localStorage.removeItem("fuyu-translation-settings");
 
     const target = frame()!;
     await press(target, "pointerdown", 30, 30);

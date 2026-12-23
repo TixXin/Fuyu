@@ -226,6 +226,7 @@ export type ErrorCode =
   | "translation.inputTooLong"
   | "translation.serviceDown"
   | "translation.refused"
+  | "translation.pluginNotReady"
   | "planUsage.key"
   | "relayBalance.provider"
   | "relayBalance.url"
@@ -757,6 +758,7 @@ export const zhCN: ErrorsText = {
     "translation.inputTooLong": ({ service }) => `内容太长，超过了 ${service} 当前模型的上限，请缩短后再试。`,
     "translation.serviceDown": ({ service }) => `${service} 的服务出了问题，请稍后再试。`,
     "translation.refused": ({ service }) => `${service} 返回了错误。`,
+    "translation.pluginNotReady": "翻译插件还没准备好，请稍后再试。",
     "planUsage.key": "API Key 格式不对。",
     "relayBalance.provider": "不认识这个中转站。",
     "relayBalance.url": "填中转站的地址，例如 https://api.example.com。",
@@ -1285,6 +1287,7 @@ export const en: ErrorsText = {
     "translation.inputTooLong": ({ service }) => `The content is too long for the current model of ${service}; shorten it and try again.`,
     "translation.serviceDown": ({ service }) => `${service} is having problems right now; try again later.`,
     "translation.refused": ({ service }) => `${service} answered with an error.`,
+    "translation.pluginNotReady": "The translation plugin is not ready yet; try again in a moment.",
     "planUsage.key": "That does not look like an API key.",
     "relayBalance.provider": "That relay is not supported.",
     "relayBalance.url": "Enter the relay address, for example https://api.example.com.",
