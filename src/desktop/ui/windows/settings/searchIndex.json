@@ -2896,7 +2896,7 @@
         "description": "Click one to add it. Only apps with an open window show up, without Microsoft Store apps."
       },
       "os": "windows",
-      "since": "next"
+      "since": "0.4.1-beta.3"
     },
     {
       "page": "behaviorPower",
@@ -2911,7 +2911,7 @@
         "description": "Type the process name from the Details tab of Task Manager, such as cs2.exe, and press Enter. You can also paste the full path of the program."
       },
       "os": "windows",
-      "since": "next"
+      "since": "0.4.1-beta.3"
     },
     {
       "page": "behaviorPower",
