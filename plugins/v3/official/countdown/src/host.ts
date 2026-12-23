@@ -3,7 +3,6 @@ import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { messagesV1 } from "@fuyu/plugin-services";
 import { openOwnFile, storedObject, type LoadedFile } from "../../../../../packages/own-data-file/src/index.mjs";
-import { dateKeyOf } from "./days.ts";
 import { bindLocale, currentLocale } from "./locale.ts";
 import { registerCountdownService } from "./countdownService.ts";
 import {
@@ -27,7 +26,7 @@ import {
   type ItemDraft,
   type StoredCountdown,
 } from "./model.ts";
-import { dueReminders, markReminded, type DueReminder } from "./reminders.ts";
+import { dueReminders, markReminded, mergeReminded, type DueReminder } from "./reminders.ts";
 import { cleanRepeatRule } from "./repeat.ts";
 import { text } from "./text.ts";
 
@@ -61,9 +60,9 @@ export function apply(ctx: Context) {
     locale: currentLocale,
     every: (run, ms) => ctx.setInterval(run, ms),
     back: (loaded) => {
-      const { day, ids } = stored.reminded;
+      const { reminded } = stored;
       stored = storedOf(loaded);
-      if (day === dateKeyOf(Date.now())) stored.reminded = markReminded(stored.reminded, ids, Date.now());
+      stored.reminded = mergeReminded(reminded, stored.reminded, Date.now());
       reportSetup();
       publish();
     },

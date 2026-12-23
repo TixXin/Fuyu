@@ -1,11 +1,19 @@
-import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname } from "node:path";
 
 export const REREAD_MS = 15_000;
+export const SETTLE_MS = 500;
+
+const RETRY_WAITS = [50, 100, 150];
+const HELD = new Set(["EPERM", "EACCES", "EBUSY"]);
 
 const REFUSED = {
   "zh-CN": "原来保存的内容刚才读不出来，所以这次没有保存，原来的内容没有动。请再试一次。",
   en: "What you saved earlier couldn't be read just now, so this change was not saved and nothing was overwritten. Please try again.",
+};
+const NOT_SAVED = {
+  "zh-CN": "这次没有保存，原来的内容没有动：文件正被别的程序占用，或者写不进磁盘。请稍后再试。",
+  en: "This change was not saved and nothing was overwritten: another program is using the file, or the disk can't be written. Please try again later.",
 };
 
 let writeSeq = 0;
@@ -34,18 +42,30 @@ function readOne(path, parse) {
   }
 }
 
-function replaceFile(path, text) {
+function moveFile(from, to) {
+  for (let tries = 0; ; tries += 1) {
+    try {
+      renameSync(from, to);
+      return;
+    } catch (error) {
+      if (!HELD.has(error?.code) || tries >= RETRY_WAITS.length) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RETRY_WAITS[tries]);
+    }
+  }
+}
+
+function replaceFile(path, text, durable) {
   mkdirSync(dirname(path), { recursive: true });
   const temp = `${path}.${Date.now()}.${++writeSeq}.tmp`;
   try {
     const handle = openSync(temp, "w");
     try {
       writeFileSync(handle, text, "utf8");
-      fsyncSync(handle);
+      if (durable) fsyncSync(handle);
     } finally {
       closeSync(handle);
     }
-    renameSync(temp, path);
+    moveFile(temp, path);
   } catch (error) {
     try {
       rmSync(temp, { force: true });
@@ -56,9 +76,9 @@ function replaceFile(path, text) {
   }
 }
 
-function writeBackup(path, text) {
+function writeQuietly(path, text, durable) {
   try {
-    replaceFile(`${path}.bak`, text);
+    replaceFile(path, text, durable);
   } catch {
     return;
   }
@@ -66,17 +86,26 @@ function writeBackup(path, text) {
 
 function setAside(path) {
   const kept = `${path}.bad-${Date.now()}`;
-  renameSync(path, kept);
+  moveFile(path, kept);
   return kept;
+}
+
+function keepsDamaged(path) {
+  try {
+    return readdirSync(dirname(path)).some((name) => name.startsWith(`${basename(path)}.bad-`));
+  } catch (problem) {
+    return problem?.code !== "ENOENT";
+  }
 }
 
 export function readOwnFile(path, parse) {
   const main = readOne(path, parse);
   const saved = readOne(`${path}.bak`, parse);
   if (main.state === "ok") {
-    if (saved.text !== main.text) writeBackup(path, main.text);
-    return { state: "ok", value: main.value, restored: false, kept: null, problem: null };
+    if (saved.text !== main.text) writeQuietly(`${path}.bak`, main.text, false);
+    return { state: "ok", value: main.value, restored: false, fresh: false, kept: null, problem: null };
   }
+  const restored = saved.state === "ok";
   let kept = null;
   if (main.state === "damaged") {
     try {
@@ -85,29 +114,45 @@ export function readOwnFile(path, parse) {
       kept = null;
     }
   }
-  return { state: main.state, value: saved.value, restored: saved.state === "ok", kept, problem: main.state === "missing" ? null : main.problem };
+  if (restored && (kept || main.state === "missing")) writeQuietly(path, saved.text, true);
+  const state = saved.state === "unreadable" ? "unreadable" : main.state;
+  return {
+    state,
+    value: saved.value,
+    restored,
+    fresh: state === "missing" && saved.state === "missing" && !keepsDamaged(path),
+    kept,
+    problem: main.state === "missing" ? (state === "unreadable" ? saved.problem : null) : main.problem,
+  };
 }
 
-export function writeOwnFile(path, data, { parse, locale }) {
+export function writeOwnFile(path, data, { parse, locale, light = false }) {
   const { state } = readOne(path, parse);
   if (state === "unreadable") throw refusedWrite(locale);
-  if (state === "damaged") setAside(path);
   const text = `${JSON.stringify(data, null, 2)}\n`;
-  replaceFile(path, text);
-  writeBackup(path, text);
+  try {
+    if (state === "damaged") setAside(path);
+    replaceFile(path, text, !light);
+  } catch (cause) {
+    throw Object.assign(new Error(NOT_SAVED[locale] ?? NOT_SAVED.en, { cause }), { code: "file-not-saved" });
+  }
+  if (!light) writeQuietly(`${path}.bak`, text, false);
 }
 
-export function openOwnFile(path, { parse, locale, every, back }) {
+const replacesList = (params) => Boolean(params) && typeof params === "object" && Object.values(params).some(Array.isArray);
+
+export function openOwnFile(path, { parse, locale, every, later, back }) {
   let waiting = false;
   let stop = null;
+  let soon = null;
 
   function read() {
-    const { state, value, restored, kept, problem } = readOwnFile(path, parse);
+    const { state, value, restored, fresh, kept, problem } = readOwnFile(path, parse);
     if (problem && !(waiting && state === "unreadable")) {
       console.warn(`could not read ${path}, ${restored ? "using the last good copy" : "starting empty"}${kept ? `; the old file is kept as ${kept}` : ""}: ${problem.message}`);
     }
     waiting = state === "unreadable";
-    return { value, fresh: state === "missing" && !restored };
+    return { value, fresh };
   }
 
   function readAgain() {
@@ -119,10 +164,22 @@ export function openOwnFile(path, { parse, locale, every, back }) {
     back(loaded);
   }
 
-  function settle() {
-    if (!waiting) return;
-    readAgain();
-    throw refusedWrite(locale());
+  function save(data, light = false) {
+    if (waiting) throw refusedWrite(locale());
+    writeOwnFile(path, data, { parse, locale: locale(), light });
+  }
+
+  function flush() {
+    if (!soon) return;
+    const { data, cancel, resolve, reject } = soon;
+    soon = null;
+    void cancel();
+    try {
+      save(data);
+      resolve();
+    } catch (error) {
+      reject(error);
+    }
   }
 
   return {
@@ -132,13 +189,25 @@ export function openOwnFile(path, { parse, locale, every, back }) {
       return loaded;
     },
     waiting: () => waiting,
-    save(data) {
-      if (waiting) throw refusedWrite(locale());
-      writeOwnFile(path, data, { parse, locale: locale() });
+    save: (data) => save(data),
+    saveLight: (data) => save(data, true),
+    saveSoon(data) {
+      if (soon) void soon.cancel();
+      else {
+        soon = {};
+        soon.done = new Promise((resolve, reject) => Object.assign(soon, { resolve, reject }));
+      }
+      soon.data = data;
+      soon.cancel = later(flush, SETTLE_MS);
+      return soon.done;
     },
+    flush,
     editing: (clients) => (method, handler) =>
       clients.handle(method, (...args) => {
-        settle();
+        if (waiting) {
+          readAgain();
+          if (waiting || replacesList(args[0])) throw refusedWrite(locale());
+        }
         return handler(...args);
       }),
   };
