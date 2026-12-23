@@ -7,7 +7,7 @@ import https from "node:https";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { promisify } from "node:util";
 import { ControlledNetGateway } from "../src/host/net-gateway.mjs";
 import { createProxyFetch } from "../src/host/proxy.mjs";
@@ -20,6 +20,8 @@ const HOST = "api.example.com";
 const URL_ = `https://${HOST}/v1`;
 const CHECKED = "93.184.216.34";
 const UNTRUSTED = { code: "DEPTH_ZERO_SELF_SIGNED_CERT" };
+const alive = setInterval(() => {}, 1000);
+after(() => clearInterval(alive));
 const listen = (server) => new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
 
 function checksTurnedOff(t) {
@@ -195,6 +197,18 @@ test("slow system certificates are waited for once in all, not once per request,
   assert.equal(await roots.connect(HOST, undefined, unknownIssuer), "trusted");
 });
 
+test("a request that fails after the system certificates arrived uses them instead of reading again", async () => {
+  let reads = 0;
+  const roots = createTrustedRoots({ read: async () => { reads += 1; if (reads > 1) throw new Error("busy"); return [selfSigned(HOST).cert]; } });
+  let failLate;
+  const late = roots.connect(HOST, undefined, (checked) => (checked.secureContext ? unknownIssuer(checked) : new Promise((_resolve, reject) => { failLate = reject; })));
+  assert.equal(await roots.connect(HOST, undefined, unknownIssuer), "trusted");
+  failLate(Object.assign(new Error("unknown issuer"), UNTRUSTED));
+  assert.equal(await late, "trusted");
+  assert.equal(await roots.connect(HOST, undefined, unknownIssuer), "trusted");
+  assert.equal(reads, 1);
+});
+
 test("a request cancelled while waiting reports the cancellation, not the certificate", async () => {
   const roots = createTrustedRoots({ read: () => new Promise(() => {}) });
   const controller = new AbortController();
@@ -247,8 +261,6 @@ function stuckReader(t) {
 
 test("a reader that hangs is killed when its time is up", async (t) => {
   const { file, gone } = stuckReader(t);
-  const alive = setInterval(() => {}, 1000);
-  t.after(() => clearInterval(alive));
   await assert.rejects(readSystemRoots({ file, limitMs: 2000 }), { killed: true });
   await gone();
 });
@@ -280,7 +292,7 @@ test("the app's own requests through a proxy are not changed", async (t) => {
   assert.equal(await (await proxyFetch.fetch(URL_)).text(), "page");
 });
 
-const readsAKeychain = process.platform === "darwin" && !process.env.CI ? "reads the keychains of this Mac, so on a Mac it only runs on CI" : false;
+const readsAKeychain = process.platform === "darwin" && !process.env.GITHUB_ACTIONS ? "reads the keychains of this Mac, so on a Mac it only runs in node-compat.yml" : false;
 
 test("reading the system certificates gives PEM text and leaves the host responsive", { skip: readsAKeychain }, async () => {
   let ticks = 0;

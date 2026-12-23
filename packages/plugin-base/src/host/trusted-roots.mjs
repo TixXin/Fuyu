@@ -64,13 +64,12 @@ export function createTrustedRoots({ read = readSystemRoots, waitMs = WAIT_MS, r
       if (Array.isArray(system) && system.length > 0) {
         context = tls.createSecureContext({ ca: [...tls.getCACertificates("default"), ...system] });
       }
-    } catch {
-      context = null;
-    }
+    } catch {}
     if (!context) failedAt = now();
   };
 
   const loaded = (signal) => {
+    if (context) return context;
     if (!reading) {
       if (now() - failedAt < retryMs) return null;
       startedAt = now();
