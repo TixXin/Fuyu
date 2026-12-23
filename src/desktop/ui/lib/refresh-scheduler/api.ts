@@ -22,6 +22,10 @@ export function listenDisplaysAwake(onChange: (awake: boolean) => void): Promise
   return listen<{ awake?: boolean }>(DISPLAYS_AWAKE_EVENT, (event) => onChange(event.payload?.awake !== false));
 }
 
+export function listenAppSwitch(onSwitch: () => void): Promise<UnlistenFn> {
+  return listen("foreground-app-changed", () => onSwitch());
+}
+
 export function setPowerRuntimeState(mode: PowerMode, active: boolean): Promise<void> {
   return invoke<void>("set_power_runtime_state", { mode, active });
 }

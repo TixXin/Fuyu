@@ -11,7 +11,8 @@ import { DEFAULT_CONFIG, featuresFor, METHODS } from "../../../plugins/v3/offici
 import apply from "../../../plugins/v3/official/system-monitor/src/island";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
-mockIPC((command) => (command === "get_displays_awake" ? true : undefined), { shouldMockEvents: true });
+let awakeNow = true;
+mockIPC((command) => (command === "get_displays_awake" ? awakeNow : undefined), { shouldMockEvents: true });
 
 const PLUGIN = "@fuyu/system-monitor";
 const watching: boolean[] = [];
@@ -109,6 +110,19 @@ try {
   await hidesAndReturns("在屏幕侧边竖排", () => set({ side: "left" }), () => set({ side: null }));
   await hidesAndReturns("窗口隐藏", () => hidePage(true), () => hidePage(false));
   await hidesAndReturns("屏幕休眠", () => displays(false), () => displays(true));
+  const nudges: [string, () => unknown][] = [
+    ["鼠标在岛上动", () => window.dispatchEvent(new PointerEvent("pointermove"))],
+    ["用户换了前台应用", () => emit("foreground-app-changed", {})],
+  ];
+  for (const [name, nudge] of nudges) {
+    await displays(false);
+    awakeNow = false;
+    await turn(nudge);
+    check(watching.length === 0, `屏幕真的休眠时，${name}不算醒来`);
+    awakeNow = true;
+    await turn(nudge);
+    check(latest() === true, `漏了唤醒通知：${name}后重新查一次就恢复`);
+  }
   await set({ tucked: true });
   check(drawn(), "贴边隐藏时组件还在，露出来不闪空");
   results.textContent = messages.join("\n");

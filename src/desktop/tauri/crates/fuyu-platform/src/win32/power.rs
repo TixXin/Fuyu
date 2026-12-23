@@ -1,5 +1,5 @@
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU32, Ordering},
     OnceLock,
 };
 
@@ -14,25 +14,29 @@ use windows::{
             HPOWERNOTIFY, POWERBROADCAST_SETTING, SYSTEM_POWER_CAPABILITIES, SYSTEM_POWER_STATUS,
         },
         UI::WindowsAndMessaging::{
-            PBT_APMPOWERSTATUSCHANGE, PBT_POWERSETTINGCHANGE, REGISTER_NOTIFICATION_FLAGS,
-            WM_POWERBROADCAST,
+            PBT_APMPOWERSTATUSCHANGE, PBT_APMRESUMESUSPEND, PBT_POWERSETTINGCHANGE,
+            REGISTER_NOTIFICATION_FLAGS, WM_DISPLAYCHANGE, WM_POWERBROADCAST,
         },
     },
 };
 
-use super::message_window::{self, WindowMessages};
+use super::{
+    message_window::{self, WindowMessages},
+    session,
+};
 
 const CHARGING_FLAG: u8 = 8;
 const NO_SYSTEM_BATTERY: u8 = 128;
 const UNKNOWN: u8 = 255;
 const DEVICE_NOTIFY_WINDOW_HANDLE: REGISTER_NOTIFICATION_FLAGS = REGISTER_NOTIFICATION_FLAGS(0);
 const GUID_POWER_SAVING_STATUS: GUID = GUID::from_u128(0xe00958c0_c213_4ace_ac77_fecced2eeea5);
-const GUID_CONSOLE_DISPLAY_STATE: GUID = GUID::from_u128(0x6fe69556_704a_47a0_8f24_c28d936fda47);
+const GUID_SESSION_DISPLAY_STATUS: GUID = GUID::from_u128(0x2b84c20e_ad23_4ddf_93db_05ffbd7efca5);
 
 static ON_LOW_POWER_CHANGE: OnceLock<fn(bool)> = OnceLock::new();
 static LAST_LOW_POWER: AtomicBool = AtomicBool::new(false);
 static ON_DISPLAYS_CHANGE: OnceLock<fn(bool)> = OnceLock::new();
 static LAST_DISPLAYS_AWAKE: AtomicBool = AtomicBool::new(true);
+static DISPLAYS_OFF_AT: AtomicU32 = AtomicU32::new(0);
 static WATCH_THREAD: OnceLock<Result<(), String>> = OnceLock::new();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,17 +155,30 @@ fn low_power_from_setting_data(guid: &GUID, data: &[u8]) -> Option<bool> {
 }
 
 fn displays_awake_from_setting_data(guid: &GUID, data: &[u8]) -> Option<bool> {
-    if guid != &GUID_CONSOLE_DISPLAY_STATE || data.len() < 4 {
+    if guid != &GUID_SESSION_DISPLAY_STATUS || data.len() < 4 {
         return None;
     }
     Some(u32::from_le_bytes([data[0], data[1], data[2], data[3]]) != 0)
 }
 
+fn input_after(off_at: u32, last_input: u32) -> bool {
+    let since = last_input.wrapping_sub(off_at);
+    since != 0 && since < u32::MAX / 2
+}
+
 pub fn displays_awake() -> bool {
+    if !LAST_DISPLAYS_AWAKE.load(Ordering::SeqCst)
+        && session::last_input_tick().is_some_and(|tick| input_after(DISPLAYS_OFF_AT.load(Ordering::SeqCst), tick))
+    {
+        displays_changed(true);
+    }
     LAST_DISPLAYS_AWAKE.load(Ordering::SeqCst)
 }
 
 fn displays_changed(awake: bool) {
+    if !awake {
+        DISPLAYS_OFF_AT.store(session::tick(), Ordering::SeqCst);
+    }
     if LAST_DISPLAYS_AWAKE.swap(awake, Ordering::SeqCst) != awake {
         if let Some(callback) = ON_DISPLAYS_CHANGE.get() {
             callback(awake);
@@ -181,10 +198,16 @@ struct PowerSaverWindow;
 
 impl WindowMessages for PowerSaverWindow {
     fn handle(_window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
+        if message == WM_DISPLAYCHANGE {
+            displays_awake();
+        }
         if message != WM_POWERBROADCAST {
             return None;
         }
         let event = wparam.0 as u32;
+        if event == PBT_APMRESUMESUSPEND {
+            displays_awake();
+        }
         if event == PBT_POWERSETTINGCHANGE && lparam.0 != 0 {
             let ptr = lparam.0 as *const POWERBROADCAST_SETTING;
             let guid = unsafe { std::ptr::addr_of!((*ptr).PowerSetting).read_unaligned() };
@@ -253,7 +276,7 @@ fn start_watch_thread() -> Result<(), String> {
                     return;
                 }
             };
-            let registrations = [&GUID_POWER_SAVING_STATUS, &GUID_CONSOLE_DISPLAY_STATE].map(|setting| register_setting(window, setting));
+            let registrations = [&GUID_POWER_SAVING_STATUS, &GUID_SESSION_DISPLAY_STATUS].map(|setting| register_setting(window, setting));
             message_window::run_message_loop();
             drop(registrations);
             let _ = message_window::destroy_window(window);
@@ -267,14 +290,31 @@ fn start_watch_thread() -> Result<(), String> {
 mod tests {
     use windows::core::GUID;
 
-    use super::{displays_awake_from_setting_data, low_power_from_setting_data, GUID_CONSOLE_DISPLAY_STATE, GUID_POWER_SAVING_STATUS};
+    use super::{displays_awake_from_setting_data, input_after, low_power_from_setting_data, GUID_SESSION_DISPLAY_STATUS, GUID_POWER_SAVING_STATUS};
+
+    #[test]
+    fn only_the_display_of_this_session_counts() {
+        let this_session = GUID::from_u128(0x2b84c20e_ad23_4ddf_93db_05ffbd7efca5);
+        let console = GUID::from_u128(0x6fe69556_704a_47a0_8f24_c28d936fda47);
+        assert_eq!(displays_awake_from_setting_data(&this_session, &[0, 0, 0, 0]), Some(false));
+        assert_eq!(displays_awake_from_setting_data(&console, &[0, 0, 0, 0]), None);
+    }
+
+    #[test]
+    fn only_input_after_the_display_went_off_shows_that_it_is_on_again() {
+        assert!(!input_after(5_000, 4_000));
+        assert!(!input_after(5_000, 5_000));
+        assert!(input_after(5_000, 5_016));
+        assert!(input_after(u32::MAX - 10, 40), "the tick count starts over after 49 days");
+        assert!(!input_after(40, u32::MAX - 10));
+    }
 
     #[test]
     fn a_dimmed_display_is_still_on() {
-        assert_eq!(displays_awake_from_setting_data(&GUID_CONSOLE_DISPLAY_STATE, &[0, 0, 0, 0]), Some(false));
-        assert_eq!(displays_awake_from_setting_data(&GUID_CONSOLE_DISPLAY_STATE, &[1, 0, 0, 0]), Some(true));
-        assert_eq!(displays_awake_from_setting_data(&GUID_CONSOLE_DISPLAY_STATE, &[2, 0, 0, 0]), Some(true));
-        assert_eq!(displays_awake_from_setting_data(&GUID_CONSOLE_DISPLAY_STATE, &[0]), None);
+        assert_eq!(displays_awake_from_setting_data(&GUID_SESSION_DISPLAY_STATUS, &[0, 0, 0, 0]), Some(false));
+        assert_eq!(displays_awake_from_setting_data(&GUID_SESSION_DISPLAY_STATUS, &[1, 0, 0, 0]), Some(true));
+        assert_eq!(displays_awake_from_setting_data(&GUID_SESSION_DISPLAY_STATUS, &[2, 0, 0, 0]), Some(true));
+        assert_eq!(displays_awake_from_setting_data(&GUID_SESSION_DISPLAY_STATUS, &[0]), None);
         assert_eq!(displays_awake_from_setting_data(&GUID_POWER_SAVING_STATUS, &[0, 0, 0, 0]), None);
     }
 

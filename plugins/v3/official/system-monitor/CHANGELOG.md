@@ -2,10 +2,10 @@
 
 ## 1.4.3
 
-- 收起条看不见时（岛贴边隐藏、展开着别的页、屏幕休眠），不再按收起条的节奏采样，只留曲线要的那点；露出来马上刷新一次，曲线不断（需要会报告收起条看不看得见的浮屿版本，旧版本里照旧）。
+- 收起条看不见时（岛贴边隐藏、展开着别的页、屏幕休眠），不再按收起条的节奏采样，只留曲线要的那点；露出来马上刷新，网速先显示上次的数，约 0.6 秒后换成新的。从浮屿 0.4.1-beta.3 起有效，更早的版本里照旧。
 - 修复：侧边翼开着时关掉灵动岛，插件仍一直按收起条的节奏采样。
 
-- While nobody can see the collapsed bar (the island is tucked away or showing another page, or the displays are asleep), the plugin no longer samples at the bar's pace and only records what the charts need. It refreshes as soon as the bar is back, and the charts have no gap (needs a Fuyu version that tells plugins whether the bar can be seen; older versions behave as before).
+- While nobody can see the collapsed bar (the island is tucked away or showing another page, or the displays are asleep), the plugin no longer samples at the bar's pace and only records what the charts need. It refreshes as soon as the bar is back; network speed shows the last figure first and the new one about 0.6 seconds later. Works from Fuyu 0.4.1-beta.3; earlier versions behave as before.
 - Fixed: with a side wing open, turning the island off left the plugin sampling at the collapsed bar's pace.
 
 ## 1.4.2

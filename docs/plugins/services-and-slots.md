@@ -298,7 +298,7 @@ ctx.slots.add("side-dock.action/v1", {
 |---|---|---|
 | `island.page/v1` | `IslandPageSlotProps` | 无 |
 | `island.header/v1` | `IslandHeaderSlotProps` | `page`：岛当前展开的页面 |
-| `island.collapsed/v1` | `IslandCollapsedSlotProps` | `visible`：收起条现在看不看得见（0.4.1 起，见下） |
+| `island.collapsed/v1` | `IslandCollapsedSlotProps` | `visible`：收起条现在看不看得见（0.4.1-beta.3 起，见下） |
 | `island.collapsed-center/v1` | `IslandCollapsedCenterSlotProps` | `paused`、`size` |
 | `island.widget/v1` | `IslandWidgetSlotProps` | `size`、`width`、`height`，桌面画布上另有 `surface`、`visible`、`reducedMotion`、`powerMode` |
 | `desktop.widget/v1` | `DesktopWidgetSlotProps` | 见上表 `desktop.widget/v1` 一行 |
@@ -308,7 +308,7 @@ ctx.slots.add("side-dock.action/v1", {
 | `settings.layout/v1` | `SettingsLayoutSlotProps` | `SettingsLayoutProps`，见上表 |
 | `plugin-window.view/v1` | `PluginWindowViewSlotProps` | `windowId`、`kind`、`title` |
 
-**收起条看不见时停下来**（0.4.1 起）：`island.collapsed/v1` 的组件拿到 `visible`。岛展开、贴边隐藏、在屏幕侧边竖排、窗口隐藏、屏幕休眠时是 `false`。这时照常渲染同样的内容，但只为收起条做的事（采样、轮询、动画）停掉，变回 `true` 时马上刷新一次。旧版浮屿不传它，没有值就当作看得见：
+**收起条看不见时停下来**（0.4.1-beta.3 起）：`island.collapsed/v1` 的组件拿到 `visible`。岛展开、贴边隐藏、在屏幕侧边竖排、窗口隐藏、屏幕休眠时是 `false`；写了 `group: "gauges"` 的项在竖排里也画出来，那时仍是 `true`。这时照常渲染同样的内容，但只为收起条做的事（采样、轮询、动画）停掉，变回 `true` 时马上刷新一次。旧版浮屿不传它，没有值就当作看得见：
 
 ```tsx
 function Chip({ visible = true }: { visible?: boolean }) {

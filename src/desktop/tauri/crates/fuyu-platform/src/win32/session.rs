@@ -18,13 +18,17 @@ use super::registry;
 const NOTIFICATIONS_SETTINGS_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
 const PUSH_NOTIFICATIONS_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\PushNotifications";
 
-pub fn idle_seconds() -> Option<u32> {
+pub fn tick() -> u32 {
+    unsafe { GetTickCount() }
+}
+
+pub fn last_input_tick() -> Option<u32> {
     let mut info = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
-    if !unsafe { GetLastInputInfo(&mut info) }.as_bool() {
-        return None;
-    }
-    let now = unsafe { GetTickCount() };
-    Some(now.wrapping_sub(info.dwTime) / 1000)
+    unsafe { GetLastInputInfo(&mut info) }.as_bool().then_some(info.dwTime)
+}
+
+pub fn idle_seconds() -> Option<u32> {
+    Some(tick().wrapping_sub(last_input_tick()?) / 1000)
 }
 
 struct WtsBuffer(PWSTR);

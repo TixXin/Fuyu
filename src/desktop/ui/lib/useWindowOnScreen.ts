@@ -1,10 +1,13 @@
 import { useSyncExternalStore } from "react";
-import { getDisplaysAwake, listenDisplaysAwake } from "./refresh-scheduler/api";
+import { getDisplaysAwake, listenAppSwitch, listenDisplaysAwake } from "./refresh-scheduler/api";
 import { usePageHidden } from "./usePageHidden";
 
 const listeners = new Set<() => void>();
+let users = 0;
 let awake = true;
 let stop: (() => void) | null = null;
+
+const NUDGES = ["pointermove", "pointerdown", "keydown", "focus"] as const;
 
 function take(next: boolean) {
   if (next === awake) return;
@@ -12,10 +15,45 @@ function take(next: boolean) {
   for (const listener of [...listeners]) listener();
 }
 
+function askWhileAsleep(): () => void {
+  let asking = false;
+  let unlisten: (() => void) | null = null;
+  let over = false;
+  const ask = () => {
+    if (asking || over) return;
+    asking = true;
+    void getDisplaysAwake()
+      .then((now) => {
+        if (now === true && !over) take(true);
+      })
+      .catch(() => undefined)
+      .finally(() => (asking = false));
+  };
+  for (const name of NUDGES) window.addEventListener(name, ask, { passive: true });
+  document.addEventListener("visibilitychange", ask);
+  void listenAppSwitch(ask)
+    .then((off) => (over ? off() : (unlisten = off)))
+    .catch(() => undefined);
+  return () => {
+    over = true;
+    for (const name of NUDGES) window.removeEventListener(name, ask);
+    document.removeEventListener("visibilitychange", ask);
+    unlisten?.();
+  };
+}
+
 function watch(): () => void {
   let alive = true;
   let heard = false;
   let unlisten: (() => void) | null = null;
+  let stopAsking: (() => void) | null = null;
+  const follow = () => {
+    if (awake) {
+      stopAsking?.();
+      stopAsking = null;
+    } else stopAsking ??= askWhileAsleep();
+  };
+  listeners.add(follow);
   void listenDisplaysAwake((next) => {
     heard = true;
     if (alive) take(next);
@@ -30,16 +68,20 @@ function watch(): () => void {
     .catch(() => undefined);
   return () => {
     alive = false;
+    listeners.delete(follow);
+    stopAsking?.();
     unlisten?.();
   };
 }
 
 function subscribe(onChange: () => void): () => void {
   listeners.add(onChange);
+  users += 1;
   stop ??= watch();
   return () => {
     listeners.delete(onChange);
-    if (listeners.size > 0) return;
+    users -= 1;
+    if (users > 0) return;
     stop?.();
     stop = null;
     awake = true;

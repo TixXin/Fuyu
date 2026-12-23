@@ -214,7 +214,11 @@ fn observe(center: &AnyObject, name: &str, run: impl Fn() + 'static) -> Result<(
 }
 
 pub fn displays_awake() -> bool {
-    !CGDisplayIsAsleep(CGMainDisplayID())
+    let awake = !CGDisplayIsAsleep(CGMainDisplayID());
+    if awake {
+        displays_changed(true);
+    }
+    awake
 }
 
 fn displays_changed(awake: bool) {

@@ -25,8 +25,9 @@ export interface IslandHeaderSlotProps {
 export interface IslandCollapsedSlotProps {
   /**
    * `false` while nobody can see the collapsed bar: the island is expanded, tucked away, a column at the side of the
-   * screen or hidden, or the displays are asleep. Keep rendering the same thing, but stop work that only feeds it, and
-   * refresh when it turns `true` again. Fuyu before 0.4.1 leaves it out: treat a missing value as visible.
+   * screen or hidden, or the displays are asleep. An item with `group: "gauges"` is drawn in that column too, so there
+   * it stays `true`. Keep rendering the same thing, but stop work that only feeds it, and
+   * refresh when it turns `true` again. Fuyu before 0.4.1-beta.3 leaves it out: treat a missing value as visible.
    */
   readonly visible?: boolean;
 }
