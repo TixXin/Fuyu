@@ -66,7 +66,7 @@ export type ScreenshotText = {
   };
   textCopied: (line: string) => string;
   textCopiedWeakEnglish: string;
-  undelivered: Record<"copy" | "text", (kept: boolean) => string>;
+  undelivered: Record<"copy" | "save" | "text", (kept: boolean) => string>;
   noText: string;
   noTextLanguage: string;
   translateOff: string;
@@ -286,6 +286,7 @@ export const zhCN: ScreenshotText = {
   textCopiedWeakEnglish: "已复制。英文可能认错：Windows 没装英语的文字识别，解决办法在设置的「截图」里",
   undelivered: {
     copy: (kept) => `截图没复制上，剪贴板可能正被别的程序占着；${kept ? "图在截图历史里" : "请再截一次"}`,
+    save: (kept) => `长截图没保存成，请检查保存位置和磁盘空间${kept ? "；图在截图历史里" : ""}`,
     text: () => "认出的文字没复制上，剪贴板可能正被别的程序占着；点这里查看",
   },
   noText: "截图里没有识别到文字",
@@ -564,6 +565,7 @@ export const en: ScreenshotText = {
   textCopiedWeakEnglish: "Copied. English may be misread: Windows has no English text recognition. See Settings, Screenshot.",
   undelivered: {
     copy: (kept) => `Screenshot not copied: another program may be using the clipboard. ${kept ? "It is in the screenshot history." : "Please take it again."}`,
+    save: (kept) => `Long screenshot not saved: check the save folder and disk space.${kept ? " It is in the screenshot history." : ""}`,
     text: () => "Text not copied: another program may be using the clipboard. Click to see it.",
   },
   noText: "No text found in the screenshot",

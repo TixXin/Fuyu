@@ -175,6 +175,7 @@ async function runChecks() {
     for (const [payload, line] of [
       [{ missed: "copy", kept: true, text: null }, "截图没复制上，剪贴板可能正被别的程序占着；图在截图历史里"],
       [{ missed: "copy", kept: false, text: null }, "截图没复制上，剪贴板可能正被别的程序占着；请再截一次"],
+      [{ missed: "save", kept: true, text: null }, "长截图没保存成，请检查保存位置和磁盘空间；图在截图历史里"],
       [{ missed: "text", kept: false, text: " 一段\n文字 " }, "认出的文字没复制上，剪贴板可能正被别的程序占着；点这里查看"],
     ] as const) {
       await act(async () => { await emit("screenshot-undelivered", payload); });

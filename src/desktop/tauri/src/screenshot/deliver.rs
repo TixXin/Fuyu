@@ -12,7 +12,7 @@ const UNDELIVERED_EVENT: &str = "screenshot-undelivered";
 
 pub(super) enum Delivery {
     Copy,
-    Save { folder: Option<String>, name: String, format: SaveFormat, template: Option<String>, with_source: bool, copy: bool },
+    Save { folder: Option<String>, name: String, format: SaveFormat, template: Option<String>, with_source: bool, copy: bool, last_chance: bool },
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -28,6 +28,7 @@ struct Taken {
 #[serde(rename_all = "camelCase")]
 pub(super) enum Missed {
     Copy,
+    Save,
     Text,
 }
 
@@ -91,8 +92,8 @@ pub(super) fn deliver(outlets: &impl Outlets, picture: &Picture, png: Option<&[u
             changed(file.is_some());
             Ok(file)
         }
-        Delivery::Save { format, copy, .. } => {
-            let path = outlets.save(picture, png, &delivery)?;
+        Delivery::Save { format, copy, last_chance, .. } => {
+            let path = outlets.save(picture, png, &delivery).map_err(|error| Failure { error, kept: *last_chance && changed(outlets.keep(png).is_some()) })?;
             let kept = outlets.keep(png);
             if *copy {
                 outlets.copy(picture, png, kept.as_deref()).map_err(super::errors::failed)?;
@@ -158,10 +159,11 @@ mod tests {
     use std::{cell::RefCell, path::{Path, PathBuf}};
 
     use super::{deliver, Delivery, Missed, Outlets};
-    use crate::{screenshot::output::Picture, user_error::UserError};
+    use crate::{screenshot::{errors, output::Picture, save_format::SaveFormat}, user_error::UserError};
 
     #[derive(Default)]
     struct Desk {
+        disk_full: bool,
         clipboard_busy: bool,
         log: RefCell<Vec<String>>,
     }
@@ -178,7 +180,7 @@ mod tests {
 
     impl Outlets for Desk {
         fn save(&self, _: &Picture, _: &[u8], _: &Delivery) -> Result<PathBuf, UserError> {
-            Ok("saved.png".into())
+            if self.disk_full { Err(errors::failed("full")) } else { Ok("saved.png".into()) }
         }
 
         fn keep(&self, _: &[u8]) -> Option<PathBuf> {
@@ -201,6 +203,24 @@ mod tests {
         fn undelivered(&self, missed: Missed, kept: bool) {
             self.note(format!("missed {missed:?} kept={kept}"));
         }
+    }
+
+    fn save(last_chance: bool) -> Delivery {
+        Delivery::Save { folder: None, name: String::new(), format: SaveFormat::Png, template: None, with_source: false, copy: false, last_chance }
+    }
+
+    #[test]
+    fn a_long_picture_that_cannot_be_saved_stays_in_the_history() {
+        let desk = Desk { disk_full: true, ..Desk::default() };
+        assert_eq!(desk.run(save(true)), Err(true));
+        assert_eq!(*desk.log.borrow(), ["kept", "history"]);
+    }
+
+    #[test]
+    fn a_failed_save_that_can_be_tried_again_is_not_kept_each_time() {
+        let desk = Desk { disk_full: true, ..Desk::default() };
+        assert_eq!(desk.run(save(false)), Err(false));
+        assert!(desk.log.borrow().is_empty());
     }
 
     #[test]

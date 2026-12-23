@@ -221,7 +221,7 @@ export function listenScreenshotTranslate(handler: (text: string) => void) {
   return listenIslandEntry<string>(SCREENSHOT_TRANSLATE_EVENT, handler);
 }
 
-export type ScreenshotUndelivered = { missed: "copy" | "text"; kept: boolean; text: string | null };
+export type ScreenshotUndelivered = { missed: "copy" | "save" | "text"; kept: boolean; text: string | null };
 
 export function listenScreenshotUndelivered(handler: EventCallback<ScreenshotUndelivered>) {
   return listen<ScreenshotUndelivered>(SCREENSHOT_UNDELIVERED_EVENT, handler);
