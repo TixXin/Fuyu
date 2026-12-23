@@ -755,6 +755,7 @@ Windows N 版没装「媒体功能包」时没有 `mfplat.dll` 和 `mfreadwrite.
 
 - 系统代理含 PAC 和自动发现；本机地址永远不走代理。Windows 上网络变了，或系统代理的注册表设置变了，静 2 秒后重查并通知插件宿主；Mac 上没有监听，插件宿主只在启动和保存代理设置时得到代理。
 - 选「系统」时先看环境变量 `HTTPS_PROXY`、`HTTP_PROXY`、`ALL_PROXY`（例外名单 `NO_PROXY`），没有才看系统设置；系统里的先后是 PAC 脚本 → 手动代理 → 自动发现。
+- 插件宿主照用户的样子继承 `NODE_USE_ENV_PROXY`：浮屿发的 `proxy` 消息只管宿主主线程，插件 worker 和动作起的 Node 程序用 Node 自己的 `fetch`、`WebSocket`，靠它走代理。只有 `HTTP_PROXY` / `HTTPS_PROXY`（含小写）里有一个不是 `http://` 或 `https://` 开头的完整地址时才去掉它，不然 Node 在宿主脚本运行前就退出，插件全都起不来。
 - PAC 限 5 秒，自动发现限 3 秒且只在后台；结果缓存 5 分钟，过期后最多再用到 1 小时；脚本失败记 30 秒，自动发现失败记 30 分钟。
 - 「测试连接」依次试 4 个地址，每次请求限 6 秒，第一个回 500 以下的就算通；都不通回 `net.proxyTestFailed`。
 

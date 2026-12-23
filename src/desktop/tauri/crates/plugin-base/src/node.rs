@@ -182,10 +182,22 @@ pub fn probe(path: &Path) -> Result<NodeVersion, Unusable> {
 
 pub(crate) const NODE_ENV_NOT_INHERITED: [&str; 7] = ["NODE_OPTIONS", "NODE_PATH", "NODE_CHANNEL_FD", "NODE_CHANNEL_SERIALIZATION_MODE", "NODE_UNIQUE_ID", "NODE_V8_COVERAGE", "NODE_PRESERVE_SYMLINKS"];
 
+const NODE_USE_ENV_PROXY: &str = "NODE_USE_ENV_PROXY";
+const PROXY_ENV: [&str; 4] = ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"];
+
+fn proxy_stops_node(value: &str) -> bool {
+    let address = value.trim().to_ascii_lowercase();
+    let usable = ["http://", "https://"].iter().any(|scheme| address.strip_prefix(scheme).is_some_and(|rest| !rest.is_empty()));
+    !value.is_empty() && !usable
+}
+
 pub(crate) fn node_command(program: &Path) -> Command {
     let mut command = Command::new(program);
     for name in NODE_ENV_NOT_INHERITED {
         command.env_remove(name);
+    }
+    if PROXY_ENV.iter().filter_map(std::env::var_os).any(|value| proxy_stops_node(&value.to_string_lossy())) {
+        command.env_remove(NODE_USE_ENV_PROXY);
     }
     hide_window(&mut command);
     command
@@ -248,7 +260,7 @@ pub fn describe_failure(tried: &[TriedNode], minimum: NodeVersion) -> String {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{find_with, node_command, NodeSearch, NodeVersion, Unusable, NODE_ENV_NOT_INHERITED};
+    use super::{find_with, node_command, proxy_stops_node, NodeSearch, NodeVersion, Unusable, NODE_ENV_NOT_INHERITED, NODE_USE_ENV_PROXY};
 
     #[test]
     fn versions_parse_from_what_node_prints() {
@@ -359,12 +371,22 @@ mod tests {
     #[test]
     fn node_runs_without_the_users_node_options_and_module_paths() {
         let command = node_command(Path::new("node"));
-        let mut removed: Vec<String> = command.get_envs().filter(|(_, value)| value.is_none()).map(|(key, _)| key.to_string_lossy().into_owned()).collect();
+        let mut removed: Vec<String> = command.get_envs().filter(|(_, value)| value.is_none()).map(|(key, _)| key.to_string_lossy().into_owned()).filter(|key| key != NODE_USE_ENV_PROXY).collect();
         removed.sort();
         let mut expected: Vec<&str> = NODE_ENV_NOT_INHERITED.to_vec();
         expected.sort();
         assert_eq!(removed, expected);
         assert!(expected.contains(&"NODE_OPTIONS") && expected.contains(&"NODE_PATH"));
         assert!(command.get_envs().all(|(key, _)| key != "NODE_EXTRA_CA_CERTS"));
+    }
+
+    #[test]
+    fn only_a_proxy_address_node_cannot_read_turns_its_env_proxy_off() {
+        for value in ["127.0.0.1:7890", "localhost:7890", "socks5h://127.0.0.1:7890", "http://", " https:// ", " "] {
+            assert!(proxy_stops_node(value), "{value:?}");
+        }
+        for value in ["", "http://127.0.0.1:7890", "https://user:pass@proxy.example:8443", " HTTP://localhost:7890 "] {
+            assert!(!proxy_stops_node(value), "{value:?}");
+        }
     }
 }
