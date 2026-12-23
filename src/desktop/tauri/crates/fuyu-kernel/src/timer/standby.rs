@@ -212,31 +212,48 @@ impl Standby {
     }
 
     pub fn check_in(&mut self, timers: Vec<StandbyTimer>, merged: &[String], now: Now) -> Vec<StandbyRecord> {
-        if self.away.is_some() {
-            let due = self.alarms.iter().filter(|alarm| !alarm.missed && alarm.due <= now.clock.real);
-            self.owed_sound = due.map(|alarm| alarm.timer.id.clone()).collect();
-        }
-        self.heard = true;
-        self.away = None;
-        self.ready = None;
-        self.drawn_here.clear();
+        self.plugin_is_back();
         self.records.retain(|record| !merged.contains(&record.id));
-        self.alarms = timers.into_iter().take(MAX_TIMERS).map(|timer| Alarm { due: reached(timer.due_at, now), timer, missed: false }).collect();
+        let before = std::mem::take(&mut self.alarms);
+        for Alarm { timer, due, missed } in before {
+            if !missed && due <= now.clock.real && !self.ringing.iter().any(|ringing| ringing.id == timer.id) {
+                self.owed_sound.insert(timer.id);
+            }
+        }
+        for timer in timers.into_iter().take(MAX_TIMERS) {
+            let Some(timer) = self.as_recorded(timer) else { continue };
+            let due = reached(timer.due_at, now);
+            let missed = due <= now.clock.real && !self.owed_sound.contains(&timer.id);
+            self.alarms.push(Alarm { timer, due, missed });
+        }
         self.records.clone()
     }
 
-    pub fn plugin_rings(&mut self, timers: Vec<RingingTimer>, fresh: bool) -> Rung {
+    fn plugin_is_back(&mut self) {
         self.heard = true;
         self.away = None;
         self.ready = None;
         self.drawn_here.clear();
+    }
+
+    fn as_recorded(&mut self, timer: StandbyTimer) -> Option<StandbyTimer> {
+        let Some(at) = self.records.iter().position(|record| record.id == timer.id) else { return Some(timer) };
+        let record = &self.records[at];
+        if timer.duration_ms > record.duration_ms {
+            self.records.remove(at);
+            return Some(timer);
+        }
+        (record.outcome == StandbyOutcome::Snoozed).then_some(StandbyTimer { duration_ms: record.duration_ms, due_at: record.due_at, ..timer })
+    }
+
+    pub fn plugin_rings(&mut self, timers: Vec<RingingTimer>, fresh: bool) -> Rung {
+        self.plugin_is_back();
         let known: BTreeSet<&str> = self.ringing.iter().map(|timer| timer.id.as_str()).collect();
         let settled = |id: &str| self.records.iter().any(|record| record.id == id && record.outcome != StandbyOutcome::Rung);
+        let came_due = |id: &str| self.owed_sound.contains(id) || self.alarms.iter().any(|alarm| alarm.timer.id == id && !alarm.missed);
         let timers: Vec<RingingTimer> = timers.into_iter().filter(|timer| !settled(&timer.id)).collect();
-        let aloud = timers.iter().any(|timer| !known.contains(timer.id.as_str()) && (fresh || self.owed_sound.contains(&timer.id)));
-        for timer in &timers {
-            self.owed_sound.remove(&timer.id);
-        }
+        let aloud = timers.iter().any(|timer| !known.contains(timer.id.as_str()) && (fresh || came_due(&timer.id)));
+        self.owed_sound.clear();
         self.ringing.clone_from(&timers);
         Rung { timers, aloud }
     }
@@ -245,8 +262,8 @@ impl Standby {
         &self.drawn_here
     }
 
-    pub fn has_records(&self) -> bool {
-        !self.records.is_empty()
+    pub fn record_count(&self) -> usize {
+        self.records.len()
     }
 }
 

@@ -22,7 +22,7 @@ async function until(check, ms = 5000) {
   return check();
 }
 
-async function open(saved, { failures = 0, code = -32000, silent = false, records = () => [], silentStandby = false } = {}) {
+async function open(saved, { failures = 0, code = -32000, silent = false, records = () => [], silentStandby = false, answerAfter = 0 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "timer-ringing-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "plugins.yml"), "[]\n");
@@ -42,7 +42,9 @@ async function open(saved, { failures = 0, code = -32000, silent = false, record
     if (method === "timers.standby") {
       if (silentStandby) return;
       standby.push(params);
-      write({ id, result: records(params) });
+      const result = records(params);
+      if (answerAfter > 0 && standby.length === 1) setTimeout(() => write({ id, result }), answerAfter);
+      else write({ id, result });
       return;
     }
     if (id === undefined || (silent && method === "timers.ringing")) return;
@@ -219,7 +221,8 @@ test("a countdown closed or put off while the plugin was away stays that way", a
   assert.ok(await until(() => standby.length === 2));
   assert.deepEqual(standby[1], { timers: [{ id: "later", durationMs: 360_000, dueAt }], merged: ["closed", "later"] });
   assert.deepEqual((await call("list", null)).timers.map(({ id, alerted }) => [id, alerted]), [["later", false]]);
-  assert.deepEqual(told, []);
+  assert.ok(await until(() => told.length === 1));
+  assert.deepEqual(told, [{ timers: [], fresh: false }]);
 });
 
 test("a kernel that does not answer does not keep a countdown from ringing", async () => {
@@ -227,4 +230,27 @@ test("a kernel that does not answer does not keep a countdown from ringing", asy
   const { timer } = await call("start", { kind: "countdown", durationMs: 1000 });
   assert.ok(await until(() => told.length === 1, 6000));
   assert.deepEqual(told[0].timers.map(({ id }) => id), [timer.id]);
+});
+
+test("a countdown put off while the plugin was away still rings when the kernel answers late", async () => {
+  const dueAt = Date.now() + 5000;
+  let asked = 0;
+  const { told, call } = await open({ version: 1, timers: [overdue("later")] }, {
+    answerAfter: 3500,
+    records: () => (asked++ === 0 ? [{ id: "later", durationMs: 360_000, dueAt, outcome: "snoozed" }] : []),
+  });
+  const ringing = () => told[told.length - 1]?.timers.map(({ id, durationMs }) => [id, durationMs]).join();
+  assert.ok(await until(() => ringing() === "later,60000", 4000), "the plugin goes ahead with what it knows");
+  assert.ok(await until(() => ringing() === "", 2000), "the record takes the ring back");
+  assert.equal((await call("list", null)).timers[0].alerted, false);
+  assert.ok(await until(() => ringing() === "later,360000", 4000), "it did not ring again");
+  assert.ok(Date.now() >= dueAt);
+});
+
+test("a reminder for a countdown the plugin does not know is taken back", async () => {
+  let asked = 0;
+  const { told, standby } = await open(undefined, { records: () => (asked++ === 0 ? [{ id: "lost", durationMs: 60_000, dueAt: Date.now() - 1000, outcome: "rung" }] : []) });
+  assert.ok(await until(() => standby.length === 2));
+  assert.deepEqual(standby[1].merged, ["lost"]);
+  assert.deepEqual(told, [{ timers: [], fresh: false }]);
 });

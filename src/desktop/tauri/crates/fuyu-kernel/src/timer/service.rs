@@ -354,9 +354,9 @@ impl TimerService {
     pub fn countdown_plugin_checked_in(&self, timers: Vec<StandbyTimer>, merged: &[String]) -> Vec<StandbyRecord> {
         let now = self.now();
         let mut runtime = self.lock();
-        let had_records = runtime.standby.has_records();
+        let kept = runtime.standby.record_count();
         let records = runtime.standby.check_in(timers, merged, now);
-        if had_records && !merged.is_empty() {
+        if runtime.standby.record_count() != kept {
             self.save_standby(&runtime.standby);
         }
         self.env.reminders.draw_here(runtime.standby.drawn_here());
@@ -386,6 +386,12 @@ impl TimerService {
         self.env.reminders.draw_here(runtime.standby.drawn_here());
         self.wake_for_standby(runtime);
         true
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn standby_rings_in(&self) -> Option<Duration> {
+        let clock = self.host.clock();
+        Some(self.lock().standby.next()?.saturating_sub(clock.real))
     }
 
     pub fn worker_running(&self) -> bool {

@@ -82,10 +82,16 @@ export function apply(ctx) {
 
   function takeRecords(records) {
     const next = mergeRecords(timers, records);
-    if (next === timers) return !store.unsaved() && !store.waiting();
-    timers = next;
-    save();
-    provider.emit("changed", { timers, at: Date.now() });
+    if (next !== timers) {
+      timers = next;
+      save();
+      provider.emit("changed", { timers, at: Date.now() });
+    }
+    told = null;
+    if (standby.checkedIn()) {
+      tellKernel(false);
+      schedule();
+    }
     return !store.unsaved() && !store.waiting();
   }
 

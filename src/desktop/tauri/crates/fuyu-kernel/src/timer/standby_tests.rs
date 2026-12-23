@@ -89,7 +89,7 @@ fn a_host_that_comes_back_late_does_not_ring_again() {
         assert_eq!((rung.timers.len(), rung.aloud), (1, false));
     }
     assert!(standby.check_in(Vec::new(), &["tea".into()], at(301)).is_empty());
-    assert!(!standby.has_records());
+    assert_eq!(standby.record_count(), 0);
 }
 
 #[test]
@@ -194,4 +194,59 @@ fn records_survive_a_restart_of_fuyu() {
     restarted.write_records(&path).unwrap();
     assert!(!path.exists());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_countdown_that_comes_due_right_after_the_plugin_reported_is_heard() {
+    let mut standby = Standby::default();
+    standby.load(&saved(json!([running("tea", 60_000, WALL), running("old", 60_000, WALL - 3_600_000)])), at(0));
+    standby.plugin_away(at(0));
+    standby.check_in(vec![timer("tea", 60_000, WALL + MINUTE), timer("old", 60_000, WALL - 3_540_000)], &[], at(5));
+    assert!(!standby.plugin_rings(vec![ringing("old", 60_000)], false).aloud, "it was over before Fuyu started");
+    assert!(standby.plugin_rings(vec![ringing("old", 60_000), ringing("tea", 60_000)], false).aloud);
+
+    let mut unread = Standby::default();
+    unread.plugin_away(at(0));
+    unread.check_in(vec![timer("old", 60_000, WALL - MINUTE)], &[], at(5));
+    assert!(!unread.plugin_rings(vec![ringing("old", 60_000), ringing("rung before", 60_000)], false).aloud);
+}
+
+#[test]
+fn a_ring_the_plugin_could_not_save_is_not_repeated_when_its_host_goes_away_again() {
+    for (action, next) in [(None, None), (Some(ReminderAction::Dismiss), None), (Some(ReminderAction::Snooze), Some(at(400).clock.real))] {
+        let mut standby = checked_in(MINUTE);
+        standby.plugin_away(at(0));
+        standby.ring(at(60)).unwrap();
+        if let Some(action) = action {
+            assert!(standby.acted("tea", action, at(100)));
+        }
+        standby.check_in(vec![timer("tea", 300_000, WALL + MINUTE)], &[], at(110));
+        standby.plugin_away(at(111));
+        assert_eq!(standby.next(), next, "{action:?}");
+    }
+}
+
+#[test]
+fn a_countdown_the_plugin_put_off_later_counts_over_an_old_record() {
+    let mut standby = checked_in(MINUTE);
+    standby.plugin_away(at(0));
+    standby.ring(at(60)).unwrap();
+    let records = standby.check_in(vec![timer("tea", 600_000, WALL + 8 * MINUTE)], &[], at(180));
+    assert!(records.is_empty());
+    standby.plugin_away(at(181));
+    assert_eq!(standby.next(), Some(at(480).clock.real));
+}
+
+#[test]
+fn a_damaged_record_file_is_ignored() {
+    let path = std::env::temp_dir().join(format!("fuyu-timer-standby-damaged-{}.json", std::process::id()));
+    std::fs::write(&path, "[{\"id\":").unwrap();
+    let mut standby = Standby::default();
+    standby.read_records(&path);
+    assert_eq!(standby.record_count(), 0);
+    standby.load(&saved(json!([running("tea", 60_000, WALL)])), at(0));
+    standby.plugin_away(at(0));
+    assert_eq!(standby.next(), Some(at(60).clock.real));
+    standby.write_records(&path).unwrap();
+    assert!(!path.exists());
 }
