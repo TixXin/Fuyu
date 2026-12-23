@@ -11,6 +11,7 @@ export const SNAPSHOT_EXCLUDED_KEYS = [
   "fuyu-todo-project-edit",
   "fuyu-calendar-refresh-at",
   "fuyu-rollback-started",
+  "fuyu-community-copy",
 ] as const;
 
 export type StorageLike = {

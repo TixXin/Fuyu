@@ -32,6 +32,16 @@ struct ThemesFile {
     themes: Vec<Value>,
 }
 
+pub const THEMES_COPY_FILE: &str = "theme-market-copy.json";
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ThemesCopy {
+    version: u32,
+    saved_at: i64,
+    themes: Vec<Value>,
+}
+
 #[derive(Deserialize)]
 struct PluginPackageJson {
     name: Option<String>,
@@ -241,12 +251,33 @@ pub fn parse_themes(text: &str) -> Result<Vec<Value>, String> {
     if file.version != THEMES_VERSION {
         return Err(format!("themes.json has format {}; this Fuyu reads format {THEMES_VERSION}. Update Fuyu.", file.version));
     }
-    Ok(file
-        .themes
+    Ok(usable_themes(file.themes))
+}
+
+fn usable_themes(themes: Vec<Value>) -> Vec<Value> {
+    themes
         .into_iter()
         .filter(|theme| theme.get("id").is_some_and(is_theme_id) && theme.get("appearance").is_some_and(Value::is_object))
         .take(MAX_THEMES)
-        .collect())
+        .collect()
+}
+
+fn save_themes_copy(path: &Path, themes: &[Value], now: i64) {
+    let copy = ThemesCopy { version: THEMES_VERSION, saved_at: now, themes: themes.to_vec() };
+    let Ok(bytes) = serde_json::to_vec(&copy) else {
+        return;
+    };
+    if let Err(error) = fuyu_base::fs_write::replace_file(path, &bytes) {
+        eprintln!("Could not keep a copy of the theme list: {error}");
+    }
+}
+
+fn read_themes_copy(path: &Path) -> Option<ThemesCopy> {
+    if fs::metadata(path).ok()?.len() > MAX_THEMES_BYTES * 2 {
+        return None;
+    }
+    let copy: ThemesCopy = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
+    (copy.version == THEMES_VERSION).then(|| ThemesCopy { themes: usable_themes(copy.themes), ..copy })
 }
 
 pub fn merge_themes(mut remote: Vec<Value>, local: Vec<Value>) -> Vec<Value> {
@@ -262,16 +293,27 @@ pub fn merge_themes(mut remote: Vec<Value>, local: Vec<Value>) -> Vec<Value> {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ThemeMarket {
     pub themes: Vec<Value>,
     pub offline: bool,
+    pub saved_at: Option<i64>,
 }
 
-pub fn market_with_plugin_themes(downloaded: Result<Vec<Value>, String>, local: Vec<Value>) -> Result<ThemeMarket, String> {
-    match downloaded {
-        Ok(remote) => Ok(ThemeMarket { themes: merge_themes(remote, local), offline: false }),
-        Err(_) if !local.is_empty() => Ok(ThemeMarket { themes: local, offline: true }),
-        Err(error) => Err(error),
+pub fn market_with_plugin_themes(downloaded: Result<Vec<Value>, String>, local: Vec<Value>, copy: Option<&Path>, now: i64) -> Result<ThemeMarket, String> {
+    let error = match downloaded {
+        Ok(remote) => {
+            if let Some(path) = copy.filter(|_| !remote.is_empty()) {
+                save_themes_copy(path, &remote, now);
+            }
+            return Ok(ThemeMarket { themes: merge_themes(remote, local), offline: false, saved_at: None });
+        }
+        Err(error) => error,
+    };
+    match copy.and_then(read_themes_copy) {
+        Some(copy) => Ok(ThemeMarket { themes: merge_themes(copy.themes, local), offline: true, saved_at: Some(copy.saved_at) }),
+        None if local.is_empty() => Err(error),
+        None => Ok(ThemeMarket { themes: local, offline: true, saved_at: None }),
     }
 }
 
@@ -326,6 +368,9 @@ pub fn appearance_from_settings(
         island_form: island_form.to_owned(),
     }
 }
+
+#[cfg(test)]
+mod copy_tests;
 
 #[cfg(test)]
 mod tests {
@@ -411,10 +456,10 @@ mod tests {
     fn themes_from_plugins_show_without_a_connection_and_say_the_market_is_missing() {
         let theme = |id: &str| json!({ "id": id, "appearance": {} });
         let local = || vec![theme("acme.neon.cyber")];
-        let answer = market_with_plugin_themes(Ok(vec![theme("focusd.black")]), local()).unwrap();
+        let answer = market_with_plugin_themes(Ok(vec![theme("focusd.black")]), local(), None, 0).unwrap();
         assert_eq!((answer.themes.len(), answer.offline), (2, false));
-        assert_eq!(market_with_plugin_themes(Err("timed out".into()), local()).unwrap(), ThemeMarket { themes: local(), offline: true });
-        assert_eq!(market_with_plugin_themes(Err("timed out".into()), Vec::new()).unwrap_err(), "timed out");
+        assert_eq!(market_with_plugin_themes(Err("timed out".into()), local(), None, 0).unwrap(), ThemeMarket { themes: local(), offline: true, saved_at: None });
+        assert_eq!(market_with_plugin_themes(Err("timed out".into()), Vec::new(), None, 0).unwrap_err(), "timed out");
     }
 
     #[test]

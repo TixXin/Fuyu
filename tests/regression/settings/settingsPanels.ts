@@ -54,7 +54,7 @@ export async function checkPanelSettings({ check, click, element, openPage, sett
   await openPage("clipboardHistory"); await checkClipboardStorage(check);
 
   await openPage("theme");
-  await checkThemeMarket(check, () => openPage("overview"), (offline) => { themeMarket.offline = offline; });
+  await checkThemeMarket(check, () => openPage("overview"), (offline, savedAt) => { Object.assign(themeMarket, { offline, savedAt: savedAt ?? null }); });
 
   await openPage("music");
   const waveLink = () => settingRow("在收起的岛上显示音乐波形")?.querySelector<HTMLButtonElement>(".settings-link-button");

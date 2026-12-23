@@ -17,8 +17,9 @@ import "./ThemeMarketPage.css";
 const OFFICIAL = "TixXin";
 const SECTION = "themeMarket";
 
-let lastThemes: MarketTheme[] | null = null;
-let lastComplete = false;
+type Loaded = { themes: MarketTheme[]; complete: boolean; savedAt: number | null };
+
+let lastLoaded: Loaded | null = null;
 
 type Filter = "all" | "official" | "dual";
 
@@ -32,7 +33,9 @@ export function ThemeMarketPage({ settings, onSettingsChange, onSave }: {
   const { locale } = useLocale();
   const systemDark = useSystemDark();
   const defaultTone = activeTone(settings.themeMode, systemDark);
-  const [themes, setThemes] = useState<MarketTheme[] | null>(lastThemes);
+  const [loaded, setLoaded] = useState<Loaded | null>(lastLoaded);
+  const themes = loaded?.themes ?? null;
+  const savedAt = loaded?.savedAt ?? null;
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [offline, setOffline] = useState(false);
@@ -40,7 +43,7 @@ export function ThemeMarketPage({ settings, onSettingsChange, onSave }: {
   const [previewTones, setPreviewTones] = useState<Readonly<Record<string, ThemeTone>>>({});
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const [open, setOpen] = useState(lastThemes !== null);
+  const [open, setOpen] = useState(lastLoaded !== null);
   const [jumped, setJumped] = useState(false);
   const section = useRef<HTMLElement>(null);
 
@@ -51,10 +54,9 @@ export function ThemeMarketPage({ settings, onSettingsChange, onSave }: {
     try {
       const answer = await getThemeMarket();
       setOffline(answer.offline);
-      if (answer.offline && lastComplete) return;
-      lastThemes = readMarketThemes(answer.themes);
-      lastComplete = !answer.offline;
-      setThemes(lastThemes);
+      if (answer.offline && answer.savedAt === null && lastLoaded?.complete) return;
+      lastLoaded = { themes: readMarketThemes(answer.themes), complete: !answer.offline || answer.savedAt !== null, savedAt: answer.savedAt };
+      setLoaded(lastLoaded);
     } catch {
       setFailed(true);
     } finally {
@@ -127,7 +129,8 @@ export function ThemeMarketPage({ settings, onSettingsChange, onSave }: {
         </div>
       </div>
       {failed ? <p className="plugin-card__error" role="alert">{text.loadFailed}</p> : null}
-      {offline ? <p className="plugin-card__error" role="alert">{text.offline}</p> : null}
+      {offline && savedAt === null ? <p className="plugin-card__error" role="alert">{text.offline}</p> : null}
+      {offline && savedAt !== null ? <p className="theme-market__status" role="status">{text.savedAt(new Date(savedAt).toLocaleString(t.localeTag, { dateStyle: "medium", timeStyle: "short" }))}</p> : null}
       {themes === null && loading ? <p className="theme-market__status">{text.loading}</p> : null}
       {themes !== null && themes.length === 0 && !failed ? <p className="theme-market__status">{text.empty}</p> : null}
       {themes !== null && themes.length > 0 && shownLooks.length === 0 ? <p className="theme-market__status">{text.noMatches}</p> : null}

@@ -67,6 +67,7 @@ pub const EXCLUDED_KEYS: &[&str] = &[
     "fuyu-rollback-started",
     "fuyu-onboarding-welcome",
     "fuyu-caps-lock-demo",
+    "fuyu-community-copy",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

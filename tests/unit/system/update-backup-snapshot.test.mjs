@@ -14,11 +14,12 @@ function memoryStorage(entries) {
   };
 }
 
-test("the snapshot holds every fuyu key except one-shot requests", () => {
+test("the snapshot holds every fuyu key except one-shot requests and what can be downloaded again", () => {
   const storage = memoryStorage({
     "fuyu-settings": "{}",
     "fuyu-timers": "[]",
     "fuyu-settings-focus": "{\"section\":\"data\"}",
+    "fuyu-community-copy": "{}",
     "focusd-island-settings": "{}",
     "other": "x",
   });

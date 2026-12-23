@@ -48,6 +48,9 @@ function stubCommunity(firstReachable = 0) {
   return { written, asked, restore };
 }
 
+const COPY_KEY = "fuyu-community-copy";
+const keptImages = () => Object.keys((JSON.parse(localStorage.getItem(COPY_KEY) ?? "{}") as { images?: object }).images ?? {}).length;
+
 const viewer = () => document.querySelector<HTMLElement>("[data-community-viewer]");
 const zoom = (id: string) => document.querySelector<HTMLButtonElement>(`[data-community-qr='${id}']`);
 const press = (key: string) => act(async () => { viewer()!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); });
@@ -120,12 +123,37 @@ async function checkCommunityFromSite(check: (condition: unknown, message: strin
     const asked = [...stub.asked];
     check([...new Set(asked.map((url) => new URL(url).hostname))].join() === HOSTS.join() && image()?.naturalWidth, "With both GitHub addresses unreachable the groups and their QR codes come from our website");
     await act(async () => { image()!.dispatchEvent(new Event("error")); });
+    await until(() => card()?.textContent?.includes("二维码上次更新于"));
+    check(image()?.src.startsWith("data:") && card()?.textContent?.includes("二维码上次更新于"), "A QR code the website could not give falls back to the last one read, with its time");
+    await act(async () => { image()!.dispatchEvent(new Event("error")); });
     const reload = card()?.querySelector<HTMLButtonElement>(".community-card__failed button");
-    check(reload && stub.asked.length === asked.length, "A QR code the website could not give offers Reload and is not looked for on GitHub");
+    check(reload && stub.asked.slice(asked.length).every((url) => new URL(url).hostname === HOSTS[2]), "When that one cannot be shown either it offers Reload, and nothing is looked for on GitHub");
     await act(async () => { reload!.click(); });
     await until(() => image()?.naturalWidth);
     check(image()?.naturalWidth, "Reload asks the website again");
   } finally {
+    stub.restore();
+  }
+}
+
+async function checkCommunityOffline(check: (condition: unknown, message: string) => void) {
+  await until(() => keptImages() === 2);
+  check(keptImages() === 2, "The list and its usable QR codes are kept on this computer");
+  const kept = localStorage.getItem(COPY_KEY)!;
+  const stub = stubCommunity(HOSTS.length);
+  const help = () => document.querySelector<HTMLElement>(".community-saved");
+  try {
+    await openHelpAgain();
+    await until(() => help() && zoom("wechat-users")?.querySelector("img")?.naturalWidth);
+    check(help()?.textContent?.includes("上次更新于") && zoom("wechat-users") && zoom("qq-users"), "With nothing reachable the last list shows, with the time it was read");
+    check(document.querySelector("[data-community='old-group']")?.textContent?.includes("已过期") && !zoom("old-group"), "…and an expired QR code in it stays hidden");
+    check(stub.asked.every((url) => HOSTS.includes(new URL(url).hostname)), "…and no mirror was asked");
+    localStorage.removeItem(COPY_KEY);
+    await act(async () => { help()!.querySelector("button")!.click(); });
+    await until(() => settingRow("读不到群列表，可能是网络不通。"));
+    check(settingRow("读不到群列表，可能是网络不通。") && !help(), "Without a kept list the page says it could not be read");
+  } finally {
+    localStorage.setItem(COPY_KEY, kept);
     stub.restore();
   }
 }
@@ -148,6 +176,7 @@ async function checkCommunityFallback(check: (condition: unknown, message: strin
     stub.restore();
   }
   await checkCommunityFromSite(check);
+  await checkCommunityOffline(check);
   const again = stubCommunity();
   try {
     await openHelpAgain();

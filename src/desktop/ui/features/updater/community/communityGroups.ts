@@ -97,7 +97,7 @@ export function isExpired(group: CommunityGroup, now = new Date()) {
   return now.getTime() >= new Date(year, month - 1, day + 1).getTime();
 }
 
-type Fetcher = (url: string, init: RequestInit) => Promise<Pick<Response, "ok" | "json" | "blob">>;
+export type Fetcher = (url: string, init: RequestInit) => Promise<Pick<Response, "ok" | "json" | "blob">>;
 
 async function read<T>(fetcher: Fetcher, source: CommunitySource, file: string, timeoutMs: number, take: (response: Awaited<ReturnType<Fetcher>>) => Promise<T>) {
   const controller = new AbortController();
@@ -113,10 +113,10 @@ async function read<T>(fetcher: Fetcher, source: CommunitySource, file: string, 
   }
 }
 
-export async function loadCommunityImage(fetcher: Fetcher, file: string, timeoutMs = COMMUNITY_TIMEOUT_MS): Promise<Blob | null> {
+export async function loadCommunityImage(fetcher: Fetcher, file: string, source: CommunitySource = "api", timeoutMs = COMMUNITY_TIMEOUT_MS): Promise<Blob | null> {
   const extension = file.split(".").pop();
   const type = `image/${extension === "jpg" ? "jpeg" : extension}`;
-  return read(fetcher, "api", file, timeoutMs, async (response) => new Blob([await response.blob()], { type }));
+  return read(fetcher, source, file, timeoutMs, async (response) => new Blob([await response.blob()], { type }));
 }
 
 async function loadImages(fetcher: Fetcher, groups: CommunityGroup[]) {

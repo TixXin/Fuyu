@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settingsD
 
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
 
-export async function checkThemeMarket(check: (condition: unknown, message: string) => void, openOverview: () => Promise<void>, setOffline: (offline: boolean) => void) {
+export async function checkThemeMarket(check: (condition: unknown, message: string) => void, openOverview: () => Promise<void>, setOffline: (offline: boolean, savedAt?: number) => void) {
   const titles = [...document.querySelectorAll(".editor-panel .settings-group__title")].map((title) => title.textContent);
   check(titles.slice(0, 4).join("|") === `${titles[0]}|主题|样式预设|主题市场` && document.querySelector(".editor-panel .settings-group")?.textContent?.includes("深色"), "The theme page starts with light or dark, then the themes, the style presets and the theme market");
   const moreRow = [...document.querySelectorAll<HTMLElement>(".theme-market .settings-row")].find((row) => row.querySelector(".settings-row__title")?.textContent === "更多主题");
@@ -90,9 +90,14 @@ export async function checkThemeMarket(check: (condition: unknown, message: stri
   setOffline(true);
   await refresh();
   check(alert().includes("没连上主题市场") && document.querySelectorAll(".theme-market__item").length === 3, "Refreshing without a connection says so and keeps the themes already read");
+  const savedNote = () => [...document.querySelectorAll(".theme-market__status")].find((line) => line.textContent?.includes("上次更新于"))?.textContent ?? "";
+  check(savedNote() === "", "Without a kept list there is no last-updated note");
+  setOffline(true, new Date(2026, 11, 20, 9, 30).getTime());
+  await refresh();
+  check(savedNote().includes("2026") && alert() === "" && document.querySelectorAll(".theme-market__item").length === 3, "With a kept list the last themes show, with the time they were read");
   setOffline(false);
   await refresh();
-  check(alert() === "" && document.querySelectorAll(".theme-market__item").length === 3, "Refreshing with a connection again clears the note");
+  check(savedNote() === "" && alert() === "" && document.querySelectorAll(".theme-market__item").length === 3, "Refreshing with a connection again clears the note");
 
   const scrolled: Element[] = [];
   const scrollIntoView = Element.prototype.scrollIntoView;

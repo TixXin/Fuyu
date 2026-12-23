@@ -21,19 +21,22 @@ export function WechatCommunityCorner({
   onBoundsChange?: () => void;
 }) {
   const { locale } = useLocale();
-  const text = useTranslation().onboarding.community;
+  const { onboarding, localeTag } = useTranslation();
+  const text = onboarding.community;
   const { state } = useCommunityList();
   const [collapsed, setCollapsed] = useState(false);
-  const images = useCommunityImages(state.status === "ready" ? state.list : null);
+  const images = useCommunityImages(state.status === "ready" ? state.list : null, state.status === "ready" && state.savedAt !== null);
 
   const candidates = state.status === "ready" ? groupsFor(state.list.groups, locale) : [];
   const wechat = candidates.find((group) => group.platform === "wechat" && group.qr && !isExpired(group));
   const qrUrl = wechat ? images.srcOf(wechat) : null;
   const shown = visible && Boolean(qrUrl);
+  const savedAt = wechat ? images.savedAtOf(wechat) : null;
+  const savedNote = savedAt === null ? null : text.savedAt(new Date(savedAt).toLocaleString(localeTag, { dateStyle: "medium", timeStyle: "short" }));
 
   useLayoutEffect(() => {
     onBoundsChange?.();
-  }, [shown, collapsed, onBoundsChange]);
+  }, [shown, collapsed, savedNote, onBoundsChange]);
 
   if (!shown || !wechat || !qrUrl) return null;
 
@@ -87,6 +90,7 @@ export function WechatCommunityCorner({
               <CommunityQrImage src={qrUrl} alt={text.qrAlt} size={128} onError={() => images.fail(wechat)} onSlow={() => images.slow(wechat)} />
             </span>
             <span className="wechat-corner__sub">{text.sub}</span>
+            {savedNote && <span className="wechat-corner__sub">{savedNote}</span>}
           </>
         )}
       </div>
@@ -115,6 +119,7 @@ export function WechatCommunityCorner({
             <p className="wechat-lightbox__hint">
               {text.modalHint}
               {wechat.expiresAt ? ` · ${text.validUntil(wechat.expiresAt)}` : ""}
+              {savedNote ? ` · ${savedNote}` : ""}
             </p>
           </div>
         </div>

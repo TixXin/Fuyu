@@ -51,7 +51,8 @@ fn host_current_appearance() -> HostAppearance {
 pub async fn get_theme_market(app: AppHandle) -> Result<ThemeMarket, String> {
     let local = plugin_themes(&app);
     let downloaded = download_themes(concat!("Fuyu/", env!("CARGO_PKG_VERSION"))).await?;
-    market_with_plugin_themes(downloaded.map_err(|failed| format!("Could not download themes.json: {}", failed.summary())), local)
+    let copy = crate::home_dir::fuyu_home(app.path()).ok().map(|home| home.join(THEMES_COPY_FILE));
+    market_with_plugin_themes(downloaded.map_err(|failed| format!("Could not download themes.json: {}", failed.summary())), local, copy.as_deref(), chrono::Utc::now().timestamp_millis())
 }
 
 macro_rules! tauri_commands {

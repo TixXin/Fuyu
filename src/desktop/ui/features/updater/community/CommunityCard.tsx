@@ -9,6 +9,7 @@ import { CommunityQrImage } from "./CommunityQrImage.tsx";
 export function CommunityCard({
   group,
   src,
+  imageNote,
   onImageError,
   onImageSlow,
   onRetry,
@@ -16,6 +17,7 @@ export function CommunityCard({
 }: {
   group: CommunityGroup;
   src: string | null;
+  imageNote: string | null;
   onImageError: () => void;
   onImageSlow: () => void;
   onRetry: () => void;
@@ -69,6 +71,7 @@ export function CommunityCard({
           <h3 className="community-card__name">{name}</h3>
           <p className="community-card__meta">{group.note ? `${group.note[locale]} · ${details}` : details}</p>
           {group.qr && !expired && src && <p className="community-card__caption">{text.scanHint(app)} · {text.zoomHint}</p>}
+          {group.qr && !expired && src && imageNote && <p className="community-card__caption">{imageNote}</p>}
           {(group.number || group.link) && (
             <div className="community-card__actions">
               {group.number && <SettingsLinkButton onClick={() => void copyNumber()}>{copy ? text[copy] : text.copyNumber}</SettingsLinkButton>}

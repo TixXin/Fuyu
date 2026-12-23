@@ -81,6 +81,8 @@ export type SettingsProjectText = {
     zoom: (name: string) => string;
     zoomHint: string;
     reloadImage: string;
+    savedAt: (time: string) => string;
+    imageSavedAt: (time: string) => string;
     viewerHint: (app: string) => string;
     copyImage: string;
     imageCopied: string;
@@ -280,6 +282,8 @@ export const zhCN: SettingsProjectText = {
     zoom: (name) => `放大${name}的二维码`,
     zoomHint: "点击放大",
     reloadImage: "重新加载",
+    savedAt: (time) => `现在连不上，先显示上次读到的。上次更新于 ${time}`,
+    imageSavedAt: (time) => `二维码上次更新于 ${time}`,
     viewerHint: (app) => `用手机${app}扫一扫加入；手机不在手边，可以复制图片发到电脑版${app}里识别`,
     copyImage: "复制图片",
     imageCopied: "已复制图片",
@@ -486,6 +490,8 @@ export const en: SettingsProjectText = {
     zoom: (name) => `Enlarge the QR code for ${name}`,
     zoomHint: "Click to enlarge",
     reloadImage: "Reload",
+    savedAt: (time) => `Can't connect right now, so this is the last list we read. Last updated ${time}`,
+    imageSavedAt: (time) => `QR code last updated ${time}`,
     viewerHint: (app) => `Scan with ${app} on your phone to join. No phone at hand? Copy the image and open it in ${app} on your computer`,
     copyImage: "Copy image",
     imageCopied: "Image copied",

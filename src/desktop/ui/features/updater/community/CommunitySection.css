@@ -5,6 +5,17 @@
   min-width: 0;
 }
 
+.community-saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0 0 var(--space-md);
+  color: rgba(var(--overlay-rgb, 255, 255, 255), 0.6);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .community-card {
   min-width: 0;
   container-type: inline-size;
