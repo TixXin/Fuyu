@@ -22,7 +22,7 @@ use super::{
     config::{self, SyncBackendKind, SyncCategory, SyncConfig, WebdavConfig},
     crypto::DataKey,
     device,
-    lan::{host::Host, store::LanBackend},
+    lan::{host::Host, peers, store::LanBackend},
     layout::DeviceInfo,
     platform::SyncPlatform,
     round::{Clockwork, Options, Round, RoundResult},
@@ -407,6 +407,10 @@ impl SyncService {
                         return;
                     }
                 };
+                if let Some(problem) = host.problem() {
+                    self.fail_round(&config, has_pw, has_enc, peers::load_failed(problem));
+                    return;
+                }
                 let backend = LanBackend::new(&self.home, &device_id, Some(host));
                 let out = self.run_with_backend(&config, &backend, &me, options, None);
                 if backend.wrote() {

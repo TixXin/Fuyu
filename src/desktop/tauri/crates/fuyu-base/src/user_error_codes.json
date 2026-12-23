@@ -415,6 +415,8 @@
   "sync.lanNoEncryption",
   "sync.lanOff",
   "sync.lanPairFailed",
+  "sync.lanPeersDamaged",
+  "sync.lanPeersUnreadable",
   "sync.lanUnreachable",
   "sync.lanWrongCode",
   "sync.migrationIo",

@@ -402,6 +402,8 @@ export type ErrorCode =
   | "sync.lanNoEncryption"
   | "sync.lanOff"
   | "sync.lanPairFailed"
+  | "sync.lanPeersDamaged"
+  | "sync.lanPeersUnreadable"
   | "sync.lanUnreachable"
   | "sync.lanWrongCode"
   | "sync.migrationIo"
@@ -924,6 +926,8 @@ export const zhCN: ErrorsText = {
     "sync.lanNoEncryption": "局域网直连本身已加密，端到端加密只用于同步文件夹和 WebDAV。",
     "sync.lanOff": "请先打开局域网直连。",
     "sync.lanPairFailed": "配对没有完成，请再试一次。",
+    "sync.lanPeersDamaged": "已配对设备的名单坏了，请重新和其他设备配对。",
+    "sync.lanPeersUnreadable": "暂时读不到已配对设备的名单，现在先不同步，过几分钟会自动再试。",
     "sync.lanUnreachable": "连不上那台设备。请确认两台在同一个网络，并且防火墙允许浮屿。",
     "sync.lanWrongCode": "配对码不对，请核对另一台设备上的 6 位数字。",
     "sync.migrationIo": "读写远端同步文件失败，请检查同步目录或 WebDAV 连接后再试。",
@@ -1443,6 +1447,8 @@ export const en: ErrorsText = {
     "sync.lanNoEncryption": "The local network link is already encrypted; end-to-end encryption is for sync folders and WebDAV.",
     "sync.lanOff": "Turn on the local network link first.",
     "sync.lanPairFailed": "Pairing did not finish. Try again.",
+    "sync.lanPeersDamaged": "The list of paired devices is damaged. Pair this computer with your other devices again.",
+    "sync.lanPeersUnreadable": "The list of paired devices can't be read right now, so nothing is synced. Trying again in a few minutes.",
     "sync.lanUnreachable": "Could not reach that device. Check that both are on the same network and the firewall allows Fuyu.",
     "sync.lanWrongCode": "The pairing code does not match. Check the 6 digits on the other device.",
     "sync.migrationIo": "Could not read or write remote sync files; check the sync folder or WebDAV connection and try again.",
