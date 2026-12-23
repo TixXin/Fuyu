@@ -51,6 +51,7 @@ export function gameModeEffects(
   context: GameModeContext = {},
 ): GameModeEffects {
   const quiet = gameModeQuiet(fullscreen.active, settings, app?.process);
+  const quietHere = gameModeQuiet(fullscreen.active && fullscreen.onIslandMonitor, settings, app?.onIslandMonitor ? app.process : null);
   const gameTuck = gameModeTuck(fullscreen, settings, app);
   const windowTuck = !context.onTaskbar
     && !context.previewActive
@@ -59,7 +60,7 @@ export function gameModeEffects(
     && app.onIslandMonitor
     && ((settings.maximizedAutoTuck === true && app.maximized === true)
       || (settings.browserAutoTuck === true && app.isBrowser === true));
-  return { quiet, tuck: gameTuck || windowTuck, passthrough: quiet || gameTuck };
+  return { quiet, tuck: gameTuck || windowTuck, passthrough: quietHere || gameTuck };
 }
 
 export type GameTuckState = {

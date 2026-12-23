@@ -84,7 +84,7 @@ fn read(app: &AppHandle, cached: &mut Option<(u64, windows::Win32::Foundation::H
     let report = win32::notification_state::fullscreen_report();
     let shell = report != fuyu_platform::fullscreen_match::FullscreenReport::Nothing;
     let window = win32::window::is_fullscreen_foreground_window(front, own_process);
-    let active = shell || window;
+    let active = window || win32::window::reports_a_fullscreen_app(front, own_process, report);
     let on_island_monitor = active && {
         let generation = island::lifecycle::generation();
         if cached.is_none_or(|(of, _)| of != generation) {

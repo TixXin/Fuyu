@@ -13,6 +13,7 @@ struct Content {
     image: Option<Picture>,
     files: Vec<String>,
     is_private: bool,
+    is_only_unrecorded: bool,
 }
 
 fn text(text: &str) -> Content {
@@ -21,6 +22,10 @@ fn text(text: &str) -> Content {
 
 fn private(text: &str) -> Content {
     Content { text: Some(text.to_owned()), is_private: true, ..Content::default() }
+}
+
+fn unrecorded(text: &str) -> Content {
+    Content { is_only_unrecorded: true, ..private(text) }
 }
 
 #[derive(Clone, Default)]
@@ -47,6 +52,7 @@ struct FakeClipboard {
     slow_save: Duration,
     clock: FakeClock,
     is_front_kept: bool,
+    is_browser_in_front: bool,
     source: Source,
     is_own: bool,
     acted_at: Option<Duration>,
@@ -59,7 +65,7 @@ struct FakeClipboard {
 
 impl FakeClipboard {
     fn holding(now: Content, copies: Option<Content>) -> Self {
-        Self { now, copies, restored: 0, version: 1, is_counted: true, is_locked: false, busy_reads: 0, slow_save: Duration::ZERO, clock: FakeClock::default(), is_front_kept: true, source: Source::Target, is_own: false, acted_at: None, answered_at: Duration::ZERO, arrives_at: Duration::ZERO, busy_until: Duration::ZERO, then: None, history_paused_until: Rc::default() }
+        Self { now, copies, restored: 0, version: 1, is_counted: true, is_locked: false, busy_reads: 0, slow_save: Duration::ZERO, clock: FakeClock::default(), is_front_kept: true, is_browser_in_front: false, source: Source::Target, is_own: false, acted_at: None, answered_at: Duration::ZERO, arrives_at: Duration::ZERO, busy_until: Duration::ZERO, then: None, history_paused_until: Rc::default() }
     }
 
     fn ask(&mut self) -> (Copied, bool) {
@@ -156,6 +162,10 @@ impl ClipboardPort for Sent<'_> {
 
     fn is_private(&mut self) -> bool {
         self.clipboard.now.is_private
+    }
+
+    fn may_use_unrecorded(&mut self) -> bool {
+        self.clipboard.is_browser_in_front && self.clipboard.now.is_only_unrecorded
     }
 
     fn source(&mut self) -> Source {
@@ -506,6 +516,26 @@ fn a_copy_marked_private_is_not_used_and_the_old_clipboard_is_put_back() {
     let mut clipboard = FakeClipboard { acted_at: Some(POLL), arrives_at: POLL * 2, ..FakeClipboard::holding(text("kept"), Some(private("482913"))) };
     assert_eq!(clipboard.read(), CopiedSelection::default());
     assert_eq!((clipboard.now, clipboard.restored), (private("482913"), 0));
+}
+
+#[test]
+fn a_selection_a_browser_only_keeps_out_of_the_history_is_still_used() {
+    let mut clipboard = FakeClipboard { is_browser_in_front: true, ..FakeClipboard::holding(text("kept"), Some(unrecorded("picked"))) };
+    assert_eq!(clipboard.ask(), (copied(Some("kept"), Some("picked")), true));
+    assert_eq!((clipboard.now, clipboard.restored), (text("kept"), 1));
+
+    for (is_browser_in_front, copy) in [(true, private("482913")), (false, unrecorded("482913"))] {
+        let mut clipboard = FakeClipboard { is_browser_in_front, ..FakeClipboard::holding(text("kept"), Some(copy)) };
+        assert_eq!(clipboard.read(), CopiedSelection::default(), "{is_browser_in_front}");
+        assert_eq!((clipboard.now, clipboard.restored), (text("kept"), 1));
+    }
+}
+
+#[test]
+fn what_a_browser_kept_out_of_the_history_earlier_is_not_taken_for_the_selection() {
+    let mut clipboard = FakeClipboard { is_browser_in_front: true, ..FakeClipboard::holding(unrecorded("482913"), None) };
+    let CopiedSelection { original, original_private, copied } = clipboard.read();
+    assert_eq!(chosen_text(fallback_original(original, original_private), copied), None);
 }
 
 #[test]

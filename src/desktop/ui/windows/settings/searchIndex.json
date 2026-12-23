@@ -2811,12 +2811,12 @@
       "zh-CN": {
         "group": "全屏和游戏",
         "title": "游戏勿扰",
-        "description": "不悬停展开，不抢键盘焦点，不弹消息预览，已展开的面板会收起。消息照常接收。"
+        "description": "不悬停展开，不抢键盘焦点，不弹消息预览。全屏程序在岛所在的屏幕时，已展开的面板会收起。消息照常接收。"
       },
       "en": {
         "group": "Full screen and games",
         "title": "Do not disturb in games",
-        "description": "No opening on hover, no taking the keyboard focus, no message pop-ups, and an open panel closes. Messages still arrive."
+        "description": "No opening on hover, no taking the keyboard focus, and no message pop-ups. An open panel closes when the full-screen app is on the island's screen. Messages still arrive."
       }
     },
     {

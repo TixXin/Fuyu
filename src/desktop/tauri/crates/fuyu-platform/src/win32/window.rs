@@ -5,7 +5,9 @@ use std::{
         Mutex, OnceLock, PoisonError,
     },
 };
-use crate::fullscreen_match::{Cover, FrontWindow, FullscreenReport, StackedWindow};
+use crate::fullscreen_match::{
+    is_win32_maximized_window, win32_cover, Cover, FrontWindow, FullscreenReport, StackedWindow, Win32FullscreenCandidate,
+};
 use windows::{
     core::BOOL,
     Win32::{
@@ -195,18 +197,19 @@ pub fn is_fullscreen_foreground_window(window: HWND, skip_process: u32) -> bool 
 }
 
 fn cover_of(window: HWND, skip_process: u32) -> Cover {
-    if window.is_invalid() {
-        return Cover::Nothing;
-    }
     let pid = process_id(window);
     if pid == 0 || pid == skip_process {
         return Cover::Nothing;
     }
+    judge(window, skip_process, win32_cover)
+}
+
+fn judge<T>(window: HWND, skip_process: u32, read: impl FnOnce(Win32FullscreenCandidate<'_>) -> T) -> T {
     let style = unsafe { GetWindowLongPtrW(window, GWL_STYLE) } as u32;
     let ex_style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } as u32;
     let class = class_name(window);
-    let candidate = crate::fullscreen_match::Win32FullscreenCandidate {
-        pid,
+    read(Win32FullscreenCandidate {
+        pid: process_id(window),
         own_pid: skip_process,
         visible: is_visible(window),
         minimized: is_minimized(window),
@@ -218,8 +221,52 @@ fn cover_of(window: HWND, skip_process: u32) -> Cover {
         class_name: &class,
         window_rect: window_rect(window).map(to_int_rect),
         monitor_rect: monitor_rects(window).map(|(monitor, _)| to_int_rect(monitor)),
-    };
-    crate::fullscreen_match::win32_cover(candidate, (ex_style & WS_EX_TRANSPARENT.0) != 0)
+    })
+}
+
+fn is_ordinary(window: HWND) -> bool {
+    !has_owner(window) && !is_overlay_or_desktop(window)
+}
+
+fn front_program_window(front_window: HWND, own_process: u32) -> HWND {
+    if process_id(front_window) != own_process {
+        return front_window;
+    }
+    let mut behind = None;
+    let _ = for_each_top_level_window(|window| {
+        if behind.is_none()
+            && process_id(window) != own_process
+            && is_visible(window)
+            && !is_minimized(window)
+            && is_ordinary(window)
+            && (!super::z_order::is_topmost(window) || covers_its_monitor(window))
+            && !is_cloaked(window)
+        {
+            behind = Some(window);
+        }
+    });
+    behind.unwrap_or(front_window)
+}
+
+fn is_another_monitor_covered(front_window: HWND, own_process: u32) -> bool {
+    let mut is_covered = false;
+    let _ = for_each_top_level_window(|window| {
+        is_covered = is_covered
+            || (is_visible(window)
+                && !share_monitor(window, front_window)
+                && matches!(cover_of(window, own_process), Cover::Fullscreen | Cover::Filled));
+    });
+    is_covered
+}
+
+pub fn reports_a_fullscreen_app(front_window: HWND, own_process: u32, report: FullscreenReport) -> bool {
+    if report != FullscreenReport::Busy {
+        return report != FullscreenReport::Nothing;
+    }
+    let program = front_program_window(front_window, own_process);
+    judge(program, own_process, |window| {
+        crate::fullscreen_match::reports_a_fullscreen_app(report, window, || is_another_monitor_covered(program, own_process))
+    })
 }
 
 pub fn topmost_fullscreen_window(skip_process: u32) -> Option<HWND> {
@@ -252,16 +299,17 @@ pub fn fullscreen_shares_monitor(front_window: HWND, island: HWND, own_process: 
         program,
         on_island_monitor: share_monitor(front_window, island),
         fullscreen: program.is_some() && covers_its_monitor(front_window),
+        is_maximized: judge(front_window, own_process, is_win32_maximized_window),
     };
     let mut windows = Vec::new();
-    if !front.fullscreen {
+    if front.decides_alone(report).is_none() {
         let _ = for_each_top_level_window(|window| {
             let process = process_id(window);
             if process != own_process && is_visible(window) && !is_minimized(window) && !is_cloaked(window) {
                 windows.push(StackedWindow {
                     process,
                     on_island_monitor: share_monitor(window, island),
-                    is_ordinary: !has_owner(window) && !is_overlay_or_desktop(window),
+                    is_ordinary: is_ordinary(window),
                     is_floating: window != front_window && super::z_order::is_topmost(window) && !is_maximized(window),
                     cover: cover_of(window, own_process),
                 });

@@ -75,7 +75,7 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
     const handoff = takeTranslationHandoff();
     if (handoff) fillSource(handoff.source, handoff.output);
     else if (latest.current.pasteOnOpen && !latest.current.input.trim() && !latest.current.output.trim()) {
-      void readTranslationClipboard()
+      void readTranslationClipboard(true)
         .then((clip) => {
           if (!didCancel && clip && !latest.current.input.trim() && !latest.current.output.trim()) {
             fillSource(clip, "");
@@ -89,7 +89,7 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
 
   const paste = async () => {
     try {
-      const clip = await readTranslationClipboard();
+      const clip = await readTranslationClipboard(false);
       if (clip) fillSource(clip, "");
       else setError(t.translator.emptyClipboard);
       inputRef.current?.focus({ preventScroll: true });

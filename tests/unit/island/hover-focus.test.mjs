@@ -58,8 +58,8 @@ test("game mode only acts while a full-screen app is in front", () => {
   assert.deepEqual(gameModeEffects(here, { gameDoNotDisturb: false, gameAutoTuck: false }), { quiet: false, tuck: false, passthrough: false });
 });
 
-test("a game on another monitor keeps the island quiet but not tucked", () => {
-  assert.deepEqual(gameModeEffects(elsewhere, both), { quiet: true, tuck: false, passthrough: true });
+test("a game on another monitor keeps the island quiet but neither tucks it nor takes the focus from it", () => {
+  assert.deepEqual(gameModeEffects(elsewhere, both), { quiet: true, tuck: false, passthrough: false });
 });
 
 test("an auto-opened popup stays only while the cursor is on the island", () => {

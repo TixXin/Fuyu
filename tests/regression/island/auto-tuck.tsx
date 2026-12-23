@@ -7,6 +7,7 @@ import { setCollapseHold } from "../../../src/desktop/ui/lib/island-collapse-hol
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settingsDefaults";
 import {
   FOREGROUND_APP_CHANGED_EVENT,
+  FOREGROUND_FULLSCREEN_CHANGED_EVENT,
   ISLAND_HOVER_CHANGED_EVENT,
   ISLAND_POSITION_CHANGED_EVENT,
   setIslandBannerRect,
@@ -34,6 +35,7 @@ const idleOff = { ...DEFAULT_SETTINGS, autoTuck: false };
 const idleOn = { ...idleOff, autoTuck: true, autoTuckSeconds: 0.3 };
 let island: ReturnType<typeof useIslandNavigation>;
 let setEnabled: (value: boolean) => void;
+let setDoNotDisturb: (value: boolean) => void;
 let setOpensPanel: (value: boolean) => void;
 let setSettings: (value: typeof idleOff) => void;
 let tuckings = 0;
@@ -42,14 +44,16 @@ function Harness() {
   const [enabled, changeEnabled] = useState(true);
   const [opensPanel, changeOpensPanel] = useState(false);
   const [settings, changeSettings] = useState(idleOff);
+  const [doNotDisturb, changeDoNotDisturb] = useState(false);
   setEnabled = changeEnabled;
+  setDoNotDisturb = changeDoNotDisturb;
   setOpensPanel = changeOpensPanel;
   setSettings = changeSettings;
   const navigation = useIslandNavigation();
   island = navigation;
   const autoTucked = navigation.tuckSource === "auto";
   useGameMode(
-    { gameDoNotDisturb: false, gameAutoTuck: false, maximizedAutoTuck: enabled },
+    { gameDoNotDisturb: doNotDisturb, gameAutoTuck: false, maximizedAutoTuck: enabled },
     {
       mode: navigation.mode,
       isTucked: navigation.isTucked,
@@ -227,6 +231,17 @@ async function runChecks() {
       island.revealIsland();
     });
     await settle("collapsed/out");
+
+    const fullscreen = (active: boolean, onIslandMonitor: boolean) => send(FOREGROUND_FULLSCREEN_CHANGED_EVENT, { active, onIslandMonitor });
+    await act(async () => setDoNotDisturb(true));
+    await wait(50);
+    await act(async () => island.openIslandPage("todo"));
+    await fullscreen(true, false);
+    await wait(100);
+    check(state() === "expanded/out", "另一块屏进全屏时，展开的岛不收起");
+    await fullscreen(true, true);
+    await settle("collapsed/out", "岛那块屏进全屏时，展开的岛收起");
+    await fullscreen(false, false);
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";

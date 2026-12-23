@@ -20,7 +20,7 @@ mod selection_target;
 mod tests;
 
 use crate::user_error::UserError;
-use crate::clipboard_history::{parse_shortcut_binding, ShortcutBinding};
+use crate::clipboard_history::{clipboard_marked_private, parse_shortcut_binding, ShortcutBinding};
 use arboard::Clipboard;
 use plugin_base::host_service;
 use fuyu_kernel::runtime::KernelHooks;
@@ -189,10 +189,22 @@ pub fn hide_translation_window(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn read_translation_clipboard() -> Result<Option<String>, UserError> {
-    tauri::async_runtime::spawn_blocking(read_clipboard_text_or_image)
+pub async fn read_translation_clipboard(automatic: Option<bool>) -> Result<Option<String>, UserError> {
+    let is_automatic = automatic.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || read_for_panel(is_automatic, clipboard_marked_private, read_clipboard_text_or_image))
         .await
         .map_err(|error| UserError::new("clipboard.read", "Could not read the clipboard.").detail(error))?
+}
+
+fn read_for_panel(
+    is_automatic: bool,
+    is_private: impl Fn() -> bool,
+    read: impl FnOnce() -> Result<Option<String>, UserError>,
+) -> Result<Option<String>, UserError> {
+    if is_automatic && is_private() {
+        return Ok(None);
+    }
+    Ok(read()?.filter(|_| !is_automatic || !is_private()))
 }
 
 fn read_clipboard_text_or_image() -> Result<Option<String>, UserError> {

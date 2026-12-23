@@ -123,6 +123,18 @@ pub(super) fn copy_keys(_front: Front) -> CopyKeys {
     CopyKeys::Standard
 }
 
+#[cfg(windows)]
+pub(super) fn is_browser(front: Front) -> bool {
+    use fuyu_kernel::system::{browsers, foreground_app::file_name};
+    crate::win32::process::image_path(front.process)
+        .is_some_and(|path| file_name(&path).is_some_and(|process| browsers::is_browser(&path, &process)))
+}
+
+#[cfg(not(windows))]
+pub(super) fn is_browser(_front: Front) -> bool {
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::{is_same_program, keys_for, reach_of, CopyKeys, Reach};
