@@ -1,0 +1,108 @@
+== 四页插件加一个独立小窗，一起开关 500 轮
+[all] 0 : main_mb=69.5 main_threads=54 main_handles=553 gdi=39 user=13 windows=3 visible=1 main_cpu_ms=344 plugin_mb=2.6 plugin_threads=8 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=22.5
+[all] 1 : main_mb=76.5 main_threads=54 main_handles=561 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=516 plugin_mb=2.9 plugin_threads=10 plugin_handles=148 plugin_cpu_ms=31 gpu_mb=25.1
+[all] 50 : main_mb=81.8 main_threads=56 main_handles=570 gdi=39 user=18 windows=3 visible=1 main_cpu_ms=5531 plugin_mb=3.0 plugin_threads=11 plugin_handles=149 plugin_cpu_ms=1391 gpu_mb=25.1
+[all] 100 : main_mb=83.5 main_threads=55 main_handles=569 gdi=39 user=18 windows=3 visible=1 main_cpu_ms=10391 plugin_mb=3.0 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=2516 gpu_mb=25.1
+[all] 150 : main_mb=83.6 main_threads=52 main_handles=565 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=15391 plugin_mb=3.0 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=3672 gpu_mb=25.1
+[all] 200 : main_mb=84.2 main_threads=52 main_handles=565 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=19984 plugin_mb=3.0 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=4703 gpu_mb=25.1
+[all] 250 : main_mb=84.1 main_threads=52 main_handles=565 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=25469 plugin_mb=3.0 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=5891 gpu_mb=25.1
+[all] 300 : main_mb=84.5 main_threads=51 main_handles=561 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=30844 plugin_mb=3.0 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=7078 gpu_mb=25.1
+[all] 350 : main_mb=83.9 main_threads=51 main_handles=561 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=36047 plugin_mb=3.0 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=8375 gpu_mb=25.1
+[all] 400 : main_mb=84.0 main_threads=51 main_handles=561 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=41906 plugin_mb=3.0 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=9656 gpu_mb=25.1
+[all] 450 : main_mb=87.1 main_threads=51 main_handles=561 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=47109 plugin_mb=3.0 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=11062 gpu_mb=25.1
+[all] 500 : main_mb=83.7 main_threads=51 main_handles=561 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=51438 plugin_mb=3.0 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=12266 gpu_mb=25.1
+[all] 停一分钟后 : main_mb=79.0 main_threads=50 main_handles=561 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=51547 plugin_mb=2.7 plugin_threads=5 plugin_handles=147 plugin_cpu_ms=12266 gpu_mb=25.1
+
+== 四页插件开关，不开独立小窗，500 轮
+[island] 0 : main_mb=69.8 main_threads=54 main_handles=551 gdi=39 user=12 windows=3 visible=1 main_cpu_ms=328 plugin_mb=2.6 plugin_threads=8 plugin_handles=146 plugin_cpu_ms=0 gpu_mb=22.5
+[island] 1 : main_mb=73.3 main_threads=54 main_handles=559 gdi=39 user=15 windows=3 visible=1 main_cpu_ms=500 plugin_mb=2.9 plugin_threads=10 plugin_handles=148 plugin_cpu_ms=31 gpu_mb=22.5
+[island] 50 : main_mb=73.8 main_threads=56 main_handles=572 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=4219 plugin_mb=3.0 plugin_threads=11 plugin_handles=149 plugin_cpu_ms=938 gpu_mb=22.5
+[island] 100 : main_mb=74.0 main_threads=55 main_handles=569 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=8297 plugin_mb=2.9 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=1750 gpu_mb=22.5
+[island] 150 : main_mb=73.8 main_threads=52 main_handles=561 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=11938 plugin_mb=2.9 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=2688 gpu_mb=22.5
+[island] 200 : main_mb=73.8 main_threads=53 main_handles=565 gdi=39 user=20 windows=3 visible=1 main_cpu_ms=15594 plugin_mb=2.9 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=3781 gpu_mb=22.5
+[island] 250 : main_mb=74.0 main_threads=53 main_handles=565 gdi=39 user=20 windows=3 visible=1 main_cpu_ms=19328 plugin_mb=2.9 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=4688 gpu_mb=22.5
+[island] 300 : main_mb=73.9 main_threads=52 main_handles=561 gdi=39 user=20 windows=3 visible=1 main_cpu_ms=23328 plugin_mb=2.9 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=5797 gpu_mb=22.5
+[island] 350 : main_mb=73.9 main_threads=52 main_handles=561 gdi=39 user=20 windows=3 visible=1 main_cpu_ms=27250 plugin_mb=2.9 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=6688 gpu_mb=22.5
+[island] 400 : main_mb=73.9 main_threads=52 main_handles=561 gdi=39 user=20 windows=3 visible=1 main_cpu_ms=31297 plugin_mb=2.9 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=7797 gpu_mb=22.5
+[island] 450 : main_mb=73.9 main_threads=52 main_handles=561 gdi=39 user=20 windows=3 visible=1 main_cpu_ms=35266 plugin_mb=2.9 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=8766 gpu_mb=22.5
+[island] 500 : main_mb=74.0 main_threads=51 main_handles=557 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=39188 plugin_mb=3.0 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=9562 gpu_mb=22.5
+[island] 停一分钟后 : main_mb=73.7 main_threads=50 main_handles=557 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=39312 plugin_mb=2.6 plugin_threads=5 plugin_handles=147 plugin_cpu_ms=9562 gpu_mb=22.5
+
+== 只开关插件，不画页面，500 轮
+[plugins] 0 : main_mb=69.3 main_threads=54 main_handles=551 gdi=39 user=12 windows=3 visible=1 main_cpu_ms=312 plugin_mb=2.6 plugin_threads=8 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=20.1
+[plugins] 1 : main_mb=70.0 main_threads=54 main_handles=551 gdi=39 user=12 windows=3 visible=1 main_cpu_ms=391 plugin_mb=3.7 plugin_threads=9 plugin_handles=147 plugin_cpu_ms=16 gpu_mb=22.5
+[plugins] 50 : main_mb=69.9 main_threads=54 main_handles=551 gdi=39 user=12 windows=3 visible=1 main_cpu_ms=1016 plugin_mb=3.0 plugin_threads=9 plugin_handles=147 plugin_cpu_ms=500 gpu_mb=22.5
+[plugins] 100 : main_mb=69.9 main_threads=54 main_handles=551 gdi=39 user=12 windows=3 visible=1 main_cpu_ms=1641 plugin_mb=3.0 plugin_threads=9 plugin_handles=147 plugin_cpu_ms=1078 gpu_mb=22.5
+[plugins] 150 : main_mb=69.9 main_threads=54 main_handles=551 gdi=39 user=12 windows=3 visible=1 main_cpu_ms=2156 plugin_mb=3.1 plugin_threads=10 plugin_handles=148 plugin_cpu_ms=1609 gpu_mb=22.5
+[plugins] 200 : main_mb=70.0 main_threads=54 main_handles=551 gdi=39 user=12 windows=3 visible=1 main_cpu_ms=2516 plugin_mb=3.1 plugin_threads=10 plugin_handles=148 plugin_cpu_ms=2062 gpu_mb=22.5
+[plugins] 250 : main_mb=70.0 main_threads=54 main_handles=551 gdi=39 user=12 windows=3 visible=1 main_cpu_ms=2922 plugin_mb=3.1 plugin_threads=10 plugin_handles=148 plugin_cpu_ms=2484 gpu_mb=22.5
+[plugins] 300 : main_mb=70.1 main_threads=54 main_handles=552 gdi=39 user=12 windows=3 visible=1 main_cpu_ms=3328 plugin_mb=3.1 plugin_threads=10 plugin_handles=148 plugin_cpu_ms=3000 gpu_mb=22.5
+[plugins] 350 : main_mb=70.2 main_threads=54 main_handles=552 gdi=39 user=12 windows=3 visible=1 main_cpu_ms=3844 plugin_mb=3.2 plugin_threads=10 plugin_handles=148 plugin_cpu_ms=3500 gpu_mb=22.5
+[plugins] 400 : main_mb=70.3 main_threads=54 main_handles=552 gdi=39 user=12 windows=3 visible=1 main_cpu_ms=4266 plugin_mb=3.2 plugin_threads=10 plugin_handles=148 plugin_cpu_ms=4094 gpu_mb=22.5
+[plugins] 450 : main_mb=70.4 main_threads=54 main_handles=552 gdi=39 user=12 windows=3 visible=1 main_cpu_ms=5016 plugin_mb=3.3 plugin_threads=10 plugin_handles=148 plugin_cpu_ms=4703 gpu_mb=22.5
+[plugins] 500 : main_mb=70.3 main_threads=53 main_handles=549 gdi=39 user=12 windows=3 visible=1 main_cpu_ms=5547 plugin_mb=3.2 plugin_threads=8 plugin_handles=148 plugin_cpu_ms=5203 gpu_mb=22.5
+
+== 只开关页面，插件不停，500 轮；每 10 轮岛开合一次
+[pages] 0 : main_mb=70.8 main_threads=54 main_handles=555 gdi=39 user=14 windows=3 visible=1 main_cpu_ms=234 plugin_mb=5.7 plugin_threads=10 plugin_handles=148 plugin_cpu_ms=78 gpu_mb=22.5
+[pages] 1 : main_mb=74.0 main_threads=54 main_handles=561 gdi=39 user=15 windows=3 visible=1 main_cpu_ms=406 plugin_mb=6.3 plugin_threads=10 plugin_handles=148 plugin_cpu_ms=125 gpu_mb=22.5
+[pages] 50 : main_mb=73.6 main_threads=54 main_handles=569 gdi=39 user=18 windows=3 visible=1 main_cpu_ms=3391 plugin_mb=6.3 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=297 gpu_mb=22.5
+[pages] 100 : main_mb=74.2 main_threads=54 main_handles=567 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=6625 plugin_mb=6.3 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=453 gpu_mb=22.5
+[pages] 150 : main_mb=74.5 main_threads=52 main_handles=567 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=10234 plugin_mb=6.3 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=844 gpu_mb=22.5
+[pages] 200 : main_mb=74.0 main_threads=52 main_handles=567 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=14094 plugin_mb=6.3 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=953 gpu_mb=22.5
+[pages] 250 : main_mb=74.3 main_threads=51 main_handles=563 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=18812 plugin_mb=6.3 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=1281 gpu_mb=22.5
+[pages] 300 : main_mb=74.1 main_threads=51 main_handles=563 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=22547 plugin_mb=6.3 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=1578 gpu_mb=22.5
+[pages] 350 : main_mb=74.2 main_threads=51 main_handles=563 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=26203 plugin_mb=6.3 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=1891 gpu_mb=22.5
+[pages] 400 : main_mb=74.3 main_threads=51 main_handles=563 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=29625 plugin_mb=6.3 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=2109 gpu_mb=22.5
+[pages] 450 : main_mb=74.3 main_threads=51 main_handles=563 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=32859 plugin_mb=6.3 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=2281 gpu_mb=22.5
+[pages] 500 : main_mb=74.2 main_threads=51 main_handles=563 gdi=39 user=19 windows=3 visible=1 main_cpu_ms=36234 plugin_mb=6.3 plugin_threads=9 plugin_handles=149 plugin_cpu_ms=2516 gpu_mb=22.5
+[pages] 停一分钟后 : main_mb=74.0 main_threads=50 main_handles=561 gdi=39 user=18 windows=3 visible=1 main_cpu_ms=37328 plugin_mb=6.3 plugin_threads=11 plugin_handles=149 plugin_cpu_ms=2734 gpu_mb=22.5
+
+== 只开关独立小窗，1000 轮
+[window] 0 : main_mb=69.1 main_threads=54 main_handles=551 gdi=39 user=12 windows=3 visible=1 main_cpu_ms=297 plugin_mb=2.6 plugin_threads=8 plugin_handles=146 plugin_cpu_ms=0 gpu_mb=20.1
+[window] 1 : main_mb=77.0 main_threads=54 main_handles=557 gdi=39 user=14 windows=3 visible=1 main_cpu_ms=406 plugin_mb=2.8 plugin_threads=9 plugin_handles=147 plugin_cpu_ms=0 gpu_mb=24.9
+[window] 50 : main_mb=78.1 main_threads=54 main_handles=559 gdi=39 user=15 windows=3 visible=1 main_cpu_ms=1797 plugin_mb=2.8 plugin_threads=9 plugin_handles=147 plugin_cpu_ms=406 gpu_mb=25.0
+[window] 100 : main_mb=79.4 main_threads=54 main_handles=561 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=3047 plugin_mb=2.8 plugin_threads=9 plugin_handles=147 plugin_cpu_ms=734 gpu_mb=25.0
+[window] 150 : main_mb=79.3 main_threads=53 main_handles=559 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=4094 plugin_mb=2.7 plugin_threads=7 plugin_handles=147 plugin_cpu_ms=1047 gpu_mb=25.0
+[window] 200 : main_mb=79.5 main_threads=53 main_handles=559 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=5375 plugin_mb=2.7 plugin_threads=7 plugin_handles=147 plugin_cpu_ms=1312 gpu_mb=25.0
+[window] 250 : main_mb=79.7 main_threads=53 main_handles=559 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=6500 plugin_mb=2.7 plugin_threads=7 plugin_handles=147 plugin_cpu_ms=1656 gpu_mb=25.0
+[window] 300 : main_mb=79.8 main_threads=50 main_handles=551 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=7656 plugin_mb=2.7 plugin_threads=7 plugin_handles=147 plugin_cpu_ms=1969 gpu_mb=25.0
+[window] 350 : main_mb=79.8 main_threads=50 main_handles=551 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=8859 plugin_mb=2.7 plugin_threads=7 plugin_handles=147 plugin_cpu_ms=2312 gpu_mb=25.0
+[window] 400 : main_mb=85.3 main_threads=50 main_handles=551 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=9969 plugin_mb=2.7 plugin_threads=7 plugin_handles=147 plugin_cpu_ms=2641 gpu_mb=25.0
+[window] 450 : main_mb=79.9 main_threads=50 main_handles=551 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=11312 plugin_mb=2.7 plugin_threads=7 plugin_handles=147 plugin_cpu_ms=2938 gpu_mb=25.0
+[window] 500 : main_mb=79.6 main_threads=50 main_handles=551 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=12625 plugin_mb=2.7 plugin_threads=7 plugin_handles=147 plugin_cpu_ms=3250 gpu_mb=25.0
+[window] 550 : main_mb=79.9 main_threads=50 main_handles=551 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=13844 plugin_mb=2.7 plugin_threads=7 plugin_handles=147 plugin_cpu_ms=3469 gpu_mb=25.0
+[window] 600 : main_mb=80.0 main_threads=49 main_handles=547 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=15297 plugin_mb=2.7 plugin_threads=7 plugin_handles=147 plugin_cpu_ms=3734 gpu_mb=25.0
+[window] 650 : main_mb=81.1 main_threads=48 main_handles=547 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=17375 plugin_mb=2.7 plugin_threads=7 plugin_handles=147 plugin_cpu_ms=4094 gpu_mb=25.0
+[window] 700 : main_mb=79.5 main_threads=48 main_handles=547 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=18812 plugin_mb=2.7 plugin_threads=7 plugin_handles=147 plugin_cpu_ms=4453 gpu_mb=25.0
+[window] 750 : main_mb=80.4 main_threads=48 main_handles=547 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=20359 plugin_mb=2.7 plugin_threads=7 plugin_handles=147 plugin_cpu_ms=4625 gpu_mb=25.0
+[window] 800 : main_mb=80.3 main_threads=48 main_handles=547 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=21562 plugin_mb=2.7 plugin_threads=7 plugin_handles=147 plugin_cpu_ms=4969 gpu_mb=25.0
+[window] 850 : main_mb=80.3 main_threads=48 main_handles=547 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=22766 plugin_mb=2.7 plugin_threads=7 plugin_handles=147 plugin_cpu_ms=5297 gpu_mb=25.0
+[window] 900 : main_mb=80.7 main_threads=48 main_handles=547 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=23969 plugin_mb=2.7 plugin_threads=7 plugin_handles=147 plugin_cpu_ms=5594 gpu_mb=25.0
+[window] 950 : main_mb=80.8 main_threads=48 main_handles=547 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=25156 plugin_mb=2.7 plugin_threads=7 plugin_handles=147 plugin_cpu_ms=5875 gpu_mb=25.0
+[window] 1000 : main_mb=80.7 main_threads=48 main_handles=547 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=26469 plugin_mb=2.7 plugin_threads=7 plugin_handles=147 plugin_cpu_ms=6078 gpu_mb=25.0
+[window] 停一分钟后 : main_mb=76.6 main_threads=47 main_handles=547 gdi=39 user=16 windows=3 visible=1 main_cpu_ms=26562 plugin_mb=2.6 plugin_threads=6 plugin_handles=147 plugin_cpu_ms=6078 gpu_mb=25.0
+
+== 只开关一个空窗，没有插件，1000 轮
+[blank] 0 : main_mb=69.8 main_threads=54 main_handles=551 gdi=39 user=12 windows=3 visible=1 main_cpu_ms=250 plugin_mb=2.6 plugin_threads=8 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=20.1
+[blank] 1 : main_mb=75.5 main_threads=54 main_handles=553 gdi=39 user=13 windows=3 visible=1 main_cpu_ms=375 plugin_mb=2.6 plugin_threads=8 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 50 : main_mb=78.1 main_threads=54 main_handles=553 gdi=39 user=13 windows=3 visible=1 main_cpu_ms=1453 plugin_mb=2.6 plugin_threads=8 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 100 : main_mb=74.5 main_threads=54 main_handles=555 gdi=39 user=14 windows=3 visible=1 main_cpu_ms=2375 plugin_mb=2.6 plugin_threads=8 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 150 : main_mb=74.0 main_threads=53 main_handles=552 gdi=39 user=14 windows=3 visible=1 main_cpu_ms=3203 plugin_mb=2.5 plugin_threads=6 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 200 : main_mb=74.6 main_threads=53 main_handles=552 gdi=39 user=14 windows=3 visible=1 main_cpu_ms=4000 plugin_mb=2.5 plugin_threads=6 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 250 : main_mb=74.6 main_threads=53 main_handles=553 gdi=39 user=14 windows=3 visible=1 main_cpu_ms=5031 plugin_mb=2.5 plugin_threads=6 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 300 : main_mb=74.6 main_threads=50 main_handles=545 gdi=39 user=14 windows=3 visible=1 main_cpu_ms=5984 plugin_mb=2.5 plugin_threads=5 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 350 : main_mb=74.7 main_threads=50 main_handles=545 gdi=39 user=14 windows=3 visible=1 main_cpu_ms=6906 plugin_mb=2.5 plugin_threads=5 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 400 : main_mb=75.2 main_threads=50 main_handles=545 gdi=39 user=14 windows=3 visible=1 main_cpu_ms=8047 plugin_mb=2.5 plugin_threads=5 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 450 : main_mb=75.2 main_threads=50 main_handles=545 gdi=39 user=14 windows=3 visible=1 main_cpu_ms=8984 plugin_mb=2.5 plugin_threads=5 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 500 : main_mb=75.3 main_threads=50 main_handles=545 gdi=39 user=14 windows=3 visible=1 main_cpu_ms=9828 plugin_mb=2.5 plugin_threads=5 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 550 : main_mb=75.2 main_threads=50 main_handles=545 gdi=39 user=14 windows=3 visible=1 main_cpu_ms=10859 plugin_mb=2.5 plugin_threads=5 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 600 : main_mb=75.2 main_threads=49 main_handles=541 gdi=39 user=14 windows=3 visible=1 main_cpu_ms=11750 plugin_mb=2.5 plugin_threads=5 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 650 : main_mb=75.3 main_threads=48 main_handles=541 gdi=39 user=14 windows=3 visible=1 main_cpu_ms=13047 plugin_mb=2.5 plugin_threads=5 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 700 : main_mb=75.5 main_threads=48 main_handles=541 gdi=39 user=14 windows=3 visible=1 main_cpu_ms=14203 plugin_mb=2.5 plugin_threads=5 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 750 : main_mb=75.9 main_threads=48 main_handles=541 gdi=39 user=14 windows=3 visible=1 main_cpu_ms=15328 plugin_mb=2.5 plugin_threads=5 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 800 : main_mb=76.0 main_threads=48 main_handles=541 gdi=39 user=14 windows=3 visible=1 main_cpu_ms=16312 plugin_mb=2.5 plugin_threads=5 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 850 : main_mb=75.8 main_threads=48 main_handles=541 gdi=39 user=14 windows=3 visible=1 main_cpu_ms=17125 plugin_mb=2.5 plugin_threads=5 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 900 : main_mb=76.3 main_threads=49 main_handles=545 gdi=39 user=15 windows=3 visible=1 main_cpu_ms=18297 plugin_mb=2.5 plugin_threads=5 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 950 : main_mb=76.3 main_threads=49 main_handles=545 gdi=39 user=15 windows=3 visible=1 main_cpu_ms=19266 plugin_mb=2.5 plugin_threads=5 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 1000 : main_mb=75.8 main_threads=49 main_handles=545 gdi=39 user=15 windows=3 visible=1 main_cpu_ms=20281 plugin_mb=2.5 plugin_threads=5 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
+[blank] 停一分钟后 : main_mb=73.2 main_threads=48 main_handles=541 gdi=39 user=14 windows=3 visible=1 main_cpu_ms=20438 plugin_mb=2.5 plugin_threads=5 plugin_handles=146 plugin_cpu_ms=16 gpu_mb=21.4
