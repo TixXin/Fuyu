@@ -1,13 +1,15 @@
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use fuyu_base::user_error::{credential, UserError};
 use keyring::{Entry, Error as KeyringError};
 use serde::{Deserialize, Serialize};
+
+use crate::todos::recovery::set_aside;
 
 pub const FILE_NAME: &str = "mcp-servers.json";
 pub const VAULT_SERVICE: &str = "com.tixxin.fuyu.mcp";
@@ -222,7 +224,19 @@ pub struct Store {
     path: PathBuf,
     vault_service: String,
     file: StoredFile,
+    unread: bool,
     audit: VecDeque<McpAuditEntry>,
+}
+
+fn read_stored(path: &Path) -> Result<StoredFile, String> {
+    let empty = StoredFile { version: FILE_VERSION, ..StoredFile::default() };
+    let Some(raw) = fuyu_base::fs_write::read_if_there(path).map_err(|error| error.to_string())? else {
+        return Ok(empty);
+    };
+    match serde_json::from_str::<StoredFile>(&raw).ok().filter(|file| file.version == FILE_VERSION) {
+        Some(file) => Ok(file),
+        None => set_aside(path).map(|_| empty),
+    }
 }
 
 fn has_control(text: &str) -> bool {
@@ -296,15 +310,31 @@ impl Store {
     }
 
     pub fn load_with_service(path: PathBuf, vault_service: String) -> Self {
-        let file = fs::read_to_string(&path)
-            .ok()
-            .and_then(|raw| serde_json::from_str::<StoredFile>(&raw).ok())
-            .filter(|file| file.version == FILE_VERSION)
-            .unwrap_or(StoredFile { version: FILE_VERSION, ..StoredFile::default() });
-        Self { path, vault_service, file, audit: VecDeque::new() }
+        let mut store = Self { path, vault_service, file: StoredFile::default(), unread: true, audit: VecDeque::new() };
+        store.read_if_unread();
+        store
+    }
+
+    pub fn read_if_unread(&mut self) {
+        if !self.unread {
+            return;
+        }
+        match read_stored(&self.path) {
+            Ok(file) => {
+                self.file = file;
+                self.unread = false;
+            }
+            Err(error) => {
+                self.file = StoredFile { version: FILE_VERSION, ..StoredFile::default() };
+                eprintln!("could not read {}: {error}", self.path.display());
+            }
+        }
     }
 
     fn save(&self) -> Result<(), UserError> {
+        if self.unread {
+            return Err(UserError::new("file.read", format!("Could not read {}.", self.path.display())).arg("path", self.path.display().to_string()));
+        }
         let write_error = |error: &dyn std::fmt::Display| {
             UserError::new("file.write", format!("Could not write {}.", self.path.display())).arg("path", self.path.display().to_string()).detail(error)
         };
