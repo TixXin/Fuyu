@@ -37,6 +37,8 @@ export type ErrorCode =
   | "net.proxyTestFailed"
   | "net.unreachable"
   | "net.unreadable"
+  | "net.timeout"
+  | "net.interrupted"
   | "net.status"
   | "net.said"
   | "net.tooLarge"
@@ -219,6 +221,11 @@ export type ErrorCode =
   | "translation.noKey"
   | "translation.keyAddressChanged"
   | "translation.status"
+  | "translation.keyRejected"
+  | "translation.rateLimited"
+  | "translation.inputTooLong"
+  | "translation.serviceDown"
+  | "translation.refused"
   | "planUsage.key"
   | "relayBalance.provider"
   | "relayBalance.url"
@@ -561,6 +568,8 @@ export const zhCN: ErrorsText = {
     "net.proxyTestFailed": "无法通过当前代理访问网络，请检查代理地址、端口、认证或网络策略。",
     "net.unreachable": ({ service }) => `连不上 ${service}。`,
     "net.unreadable": ({ service }) => `${service} 的回答读不懂。`,
+    "net.timeout": ({ service }) => `等了太久，${service} 还没有回答，请稍后再试。`,
+    "net.interrupted": ({ service }) => `和 ${service} 的连接中途断开了，请检查网络后重试。`,
     "net.status": ({ service, status }) => `${service} 返回 ${status}。`,
     "net.said": ({ service }) => `${service} 返回了错误。`,
     "net.tooLarge": ({ service }) => `${service} 的内容太大，已放弃。`,
@@ -743,6 +752,11 @@ export const zhCN: ErrorsText = {
     "translation.noKey": ({ service }) => `请先配置${service}的 API 密钥。`,
     "translation.keyAddressChanged": ({ service, origin }) => `${service}的地址改成了 ${origin}，和保存 API 密钥时的不一样。为了不把密钥发到别处，请在「设置 > AI 服务」里重新填一次密钥。`,
     "translation.status": ({ service, status }) => `${service} 返回 HTTP ${status}，请检查密钥、模型名称或额度。`,
+    "translation.keyRejected": ({ service }) => `${service} 没有接受 API 密钥，请在「设置 → AI 服务」里检查密钥和它的权限。`,
+    "translation.rateLimited": ({ service }) => `${service} 请求太频繁或额度用完了，请稍后再试。`,
+    "translation.inputTooLong": ({ service }) => `内容太长，超过了 ${service} 当前模型的上限，请缩短后再试。`,
+    "translation.serviceDown": ({ service }) => `${service} 的服务出了问题，请稍后再试。`,
+    "translation.refused": ({ service }) => `${service} 返回了错误。`,
     "planUsage.key": "API Key 格式不对。",
     "relayBalance.provider": "不认识这个中转站。",
     "relayBalance.url": "填中转站的地址，例如 https://api.example.com。",
@@ -1082,6 +1096,8 @@ export const en: ErrorsText = {
     "net.proxyTestFailed": "Could not reach the network through this proxy. Check the host, port, credentials or network policy.",
     "net.unreachable": ({ service }) => `Could not reach ${service}.`,
     "net.unreadable": ({ service }) => `Could not read ${service}'s answer.`,
+    "net.timeout": ({ service }) => `${service} took too long to answer; try again later.`,
+    "net.interrupted": ({ service }) => `The connection to ${service} broke off; check the network and try again.`,
     "net.status": ({ service, status }) => `${service} answered ${status}.`,
     "net.said": ({ service }) => `${service} answered with an error.`,
     "net.tooLarge": ({ service }) => `${service} sent more than expected; gave up.`,
@@ -1264,6 +1280,11 @@ export const en: ErrorsText = {
     "translation.noKey": ({ service }) => `Set up the API key for ${service} first.`,
     "translation.keyAddressChanged": ({ service, origin }) => `The address of ${service} changed to ${origin} since its API key was saved. To keep the key from going elsewhere, enter it again in Settings > AI services.`,
     "translation.status": ({ service, status }) => `${service} answered HTTP ${status}; check the key, the model name or the quota.`,
+    "translation.keyRejected": ({ service }) => `${service} did not accept the API key; check the key and its permissions in Settings → AI services.`,
+    "translation.rateLimited": ({ service }) => `${service} is limiting requests, or the quota is used up; try again later.`,
+    "translation.inputTooLong": ({ service }) => `The content is too long for the current model of ${service}; shorten it and try again.`,
+    "translation.serviceDown": ({ service }) => `${service} is having problems right now; try again later.`,
+    "translation.refused": ({ service }) => `${service} answered with an error.`,
     "planUsage.key": "That does not look like an API key.",
     "relayBalance.provider": "That relay is not supported.",
     "relayBalance.url": "Enter the relay address, for example https://api.example.com.",

@@ -564,8 +564,9 @@ HDR 屏录出来不压亮度（提交说明里写的，没上机核实）。
 | 自动方向 | 中文译英，其他译简中。中英混合时按行分段分别翻，再按原来的行序和空行拼回。一行算中文：有汉字，且汉字数 × 2 ≥ 其他字母数，或者其他词只有 1–2 个且汉字数 ≥ 词数 × 3。两种行都有、但全文汉字数 × 4 < 其他字母数时，整篇译成中文，不拆 |
 | 打开时 | 先看有没有交接内容，再按设置填剪贴板。剪贴板是图片会先识字。带隐私标记的不自动填，手动粘贴照填 |
 | 没配密钥 | 显示「去设置」 |
-| 出错 | 显示原因、重试、打开设置；HTTP 失败带状态码 |
-| 断网 | 按 `net.unreachable` 显示连不上；离线引擎（如 `ecdict`）不联网 |
+| 出错 | 显示原因、重试、打开设置。按原因分开说（翻译、改写、问 AI、列模型都一样）：密钥不对或没权限（401、403）`translation.keyRejected`；太频繁或额度用完（429）`translation.rateLimited`；内容太长（413，或 400 且写明超过上下文）`translation.inputTooLong`；服务自己出错（5xx）`translation.serviceDown`；其他 HTTP 失败 `translation.status`，带状态码 |
+| 服务写了原因 | 接在提示后面，最多 200 字；网页不显示；密钥（含打码的半截）、网址参数、邮箱先去掉。HTTP 200 但正文或流里带非空 `error` 的当出错：能从里面的状态码或名字认出的按上一行分，认不出的是 `translation.refused` |
+| 断网 | 连不上（含 10 秒没连上）是 `net.unreachable`；连上后太久没回答是 `net.timeout`；中途断开是 `net.interrupted`；回答不是 JSON 才是 `net.unreadable`。离线引擎（如 `ecdict`）不联网 |
 | 中途换语言、换服务、清空 | 在途的结果作废，不会晚到覆盖 |
 | 划词 | 译文在收起条单行显示 8 秒，点开带着这一条进窗口或翻译页。普通窗口里没选中字时，翻译剪贴板里原有的文字；原内容带隐私标记、像密钥，或剪贴板没有文字时，才提示没有可翻译的文字。终端、敏感应用、管理员窗口不翻旧剪贴板。管理员窗口、剪贴板存不全各有各的提示。没配密钥时提示，并把原文留给面板 |
 | 岛展开 | 正在翻译页时再按打开快捷键 → 收起。岛内页草稿只在内存，收起再开还在 |
@@ -830,7 +831,7 @@ HDR 屏录出来不压亮度（提交说明里写的，没上机核实）。
 | `mcp.client/v1` | `servers`（60 秒）、`call`（300 秒，带进度），事件 `changed`；错误 forbidden、permission-undeclared、not-granted、bad-params、connect-failed、mcp-error、timeout、canceled |
 | 其他服务 | `text-actions/v1`（岛页文字 ≤ 20000）、`selection/v1`（≤ 100000 字） |
 | `ask_ai` 上限 | 40 条消息、20000 字、系统提示 4000 字 |
-| 错误码 | `ai.` 下 empty、messages、tooLong、image、noAnswer、cutOff、stopped；`translation.` 下 noKey、noAddress、urlEmpty、noModel、keyAddressChanged、status、cutOff、unfinished；`net.unreachable`、`net.unreadable`、`net.proxyTestFailed`；这里只列常见的。`ai/v1` 和 `translator/v1` 给插件的是换过的名字：`no-secret`、`no-address`、`empty-text`、`bad-params`、`engine-failed` 等，原码在 `data.reason` |
+| 错误码 | `ai.` 下 empty、messages、tooLong、image、noAnswer、cutOff、stopped；`translation.` 下 noKey、noAddress、urlEmpty、noModel、keyAddressChanged、status、keyRejected、rateLimited、inputTooLong、serviceDown、refused、cutOff、unfinished；`net.unreachable`、`net.timeout`、`net.interrupted`、`net.unreadable`、`net.proxyTestFailed`；这里只列常见的。`ai/v1` 和 `translator/v1` 给插件的是换过的名字：`no-secret`、`no-address`、`empty-text`、`bad-params`、`engine-failed` 等，原码在 `data.reason` |
 
 停止比请求先到也算数，最多记 32 个。
 

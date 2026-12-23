@@ -1,26 +1,28 @@
-use super::provider::Provider;
+use super::failures::Service;
 use super::request::Pieces;
 use fuyu_base::user_error::UserError;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub enum Event {
     Text(String),
     Last(String),
     Done,
     CutOff,
     Unfinished,
+    Failed(serde_json::Value),
     Nothing,
 }
 
 pub fn parse_line(line: &str) -> Event {
-    let Some(data) = line.trim().strip_prefix("data:") else { return Event::Nothing };
+    let line = line.trim();
+    let Some(data) = line.strip_prefix("data:").or_else(|| line.starts_with('{').then_some(line)) else { return Event::Nothing };
     let data = data.trim();
     if data == "[DONE]" {
         return Event::Done;
     }
     let Ok(value) = serde_json::from_str::<serde_json::Value>(data) else { return Event::Nothing };
     if value.get("error").is_some_and(|error| !error.is_null()) {
-        return Event::Unfinished;
+        return Event::Failed(value);
     }
     let choice = &value["choices"][0];
     let text = choice["delta"]["content"].as_str().unwrap_or_default().to_string();
@@ -34,7 +36,7 @@ pub fn parse_line(line: &str) -> Event {
 }
 
 pub struct Answer<'a> {
-    name: &'a str,
+    service: Service<'a>,
     on_chunk: Pieces<'a>,
     pending: Vec<u8>,
     text: String,
@@ -42,8 +44,8 @@ pub struct Answer<'a> {
 }
 
 impl<'a> Answer<'a> {
-    pub fn new(name: &'a str, on_chunk: Pieces<'a>) -> Self {
-        Self { name, on_chunk, pending: Vec::new(), text: String::new(), complete: false }
+    pub fn new(service: Service<'a>, on_chunk: Pieces<'a>) -> Self {
+        Self { service, on_chunk, pending: Vec::new(), text: String::new(), complete: false }
     }
 
     pub fn feed(&mut self, chunk: &[u8]) -> Result<bool, UserError> {
@@ -70,9 +72,10 @@ impl<'a> Answer<'a> {
             }
             Event::CutOff => Err(self.cut_off()),
             Event::Unfinished => {
-                let name = self.name;
+                let name = self.service.name;
                 Err(UserError::new("translation.unfinished", format!("{name} did not finish the translation.")).arg("service", name))
             }
+            Event::Failed(answer) => self.service.said(&answer).map_or(Ok(true), Err),
             Event::Nothing => Ok(true),
         }
     }
@@ -85,7 +88,7 @@ impl<'a> Answer<'a> {
     }
 
     fn cut_off(&self) -> UserError {
-        let name = self.name;
+        let name = self.service.name;
         UserError::new("translation.cutOff", format!("{name} did not finish the translation; try again or shorten the text.")).arg("service", name)
     }
 
@@ -94,7 +97,7 @@ impl<'a> Answer<'a> {
             let rest = std::mem::take(&mut self.pending);
             self.take(&rest)?;
         }
-        let name = self.name;
+        let name = self.service.name;
         let text = self.text.trim().to_string();
         if text.is_empty() {
             return Err(UserError::new("translation.noResult", format!("{name} returned no translation.")).arg("service", name));
@@ -103,10 +106,8 @@ impl<'a> Answer<'a> {
     }
 }
 
-pub async fn read(mut response: reqwest::Response, provider: &Provider, on_chunk: Pieces<'_>) -> Result<String, UserError> {
-    let name = provider.name;
-    let unreadable = |error: reqwest::Error| UserError::new("net.unreadable", format!("Could not read {name}'s answer.")).arg("service", name).detail(error);
-    let mut answer = Answer::new(name, on_chunk);
+pub async fn read(mut response: reqwest::Response, service: Service<'_>, on_chunk: Pieces<'_>) -> Result<String, UserError> {
+    let mut answer = Answer::new(service, on_chunk);
     loop {
         match response.chunk().await {
             Ok(Some(chunk)) => {
@@ -116,7 +117,7 @@ pub async fn read(mut response: reqwest::Response, provider: &Provider, on_chunk
             }
             Ok(None) => break,
             Err(_) if answer.complete => break,
-            Err(error) => return Err(unreadable(error)),
+            Err(error) => return Err(service.unread(error)),
         }
     }
     answer.finish()
@@ -126,9 +127,11 @@ pub async fn read(mut response: reqwest::Response, provider: &Provider, on_chunk
 mod tests {
     use super::*;
 
+    const ENGINE: Service<'_> = Service { name: "Engine", secret: None };
+
     fn answer(body: &str) -> Result<String, &'static str> {
         let keep = |_: String| true;
-        let mut answer = Answer::new("Engine", &keep);
+        let mut answer = Answer::new(ENGINE, &keep);
         for chunk in body.as_bytes().chunks(7) {
             match answer.feed(chunk) {
                 Ok(true) => {}
@@ -165,7 +168,8 @@ mod tests {
     #[test]
     fn an_answer_that_ends_early_is_not_passed_off_as_whole() {
         assert_eq!(answer(HALF), Err("translation.cutOff"));
-        assert_eq!(answer(&format!("{HALF}data: {{\"error\":{{\"message\":\"overloaded\"}}}}\n\n")), Err("translation.unfinished"));
+        assert_eq!(answer(&format!("{HALF}data: {{\"error\":{{\"message\":\"overloaded\"}}}}\n\n")), Err("translation.serviceDown"));
+        assert_eq!(answer("{\"error\":\"no such model\"}"), Err("translation.refused"));
         assert_eq!(answer(&format!("{HALF}data: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"content_filter\"}}]}}\n\ndata: [DONE]\n\n")), Err("translation.unfinished"));
         assert_eq!(answer("data: [DONE]\n\n"), Err("translation.noResult"));
     }
@@ -173,7 +177,7 @@ mod tests {
     #[test]
     fn a_caller_that_wants_no_more_keeps_what_it_got() {
         let first_only = |_: String| false;
-        let mut answer = Answer::new("Engine", &first_only);
+        let mut answer = Answer::new(ENGINE, &first_only);
         assert!(!answer.feed(HALF.as_bytes()).unwrap());
         assert_eq!(answer.finish().unwrap(), "你好");
     }
