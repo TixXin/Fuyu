@@ -129,11 +129,7 @@ fn wait(id: &str, timeout: Duration) -> Result<Value, ApiError> {
     let deadline = Instant::now() + timeout;
     let mut waiting = store();
     let turn = waiting.join(&Origin::LocalApi, id).ok_or_else(not_found)?;
-    let answer = wait_in_turn(waiting, id, turn, deadline);
-    if store().leave(&Origin::LocalApi, id, turn) {
-        CHANGED.notify_all();
-    }
-    Ok(answer)
+    Ok(wait_in_turn(waiting, id, turn, deadline))
 }
 
 fn wait_in_turn(mut store: MutexGuard<'static, Store>, id: &str, turn: u64, deadline: Instant) -> Value {
@@ -226,6 +222,6 @@ fn reap() {
 }
 
 #[cfg(test)]
-pub(super) fn waiting(id: &str) -> usize {
-    store().waiting(&Origin::LocalApi, id)
+pub(super) fn latest_wait(id: &str) -> u64 {
+    store().latest_wait(&Origin::LocalApi, id)
 }

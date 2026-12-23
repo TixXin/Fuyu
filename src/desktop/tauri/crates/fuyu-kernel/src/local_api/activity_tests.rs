@@ -202,54 +202,45 @@ fn each_plugin_has_its_own_limit() {
     assert_eq!(put(&mut store, "extra", json!({ "source": "cd", "title": "Build" }), now), Err(429));
 }
 
-fn wait_in_background(id: &str, seconds: u64, already: usize) -> thread::JoinHandle<serde_json::Value> {
+fn wait_in_background(id: &str, seconds: u64) -> thread::JoinHandle<serde_json::Value> {
     let params = json!({ "id": id, "timeout": seconds });
+    let before = activities::latest_wait(id);
     let handle = thread::spawn(move || activities::handle("activities.wait", &params).unwrap());
     let deadline = Instant::now() + Duration::from_secs(5);
-    while activities::waiting(id) != already + 1 {
+    while activities::latest_wait(id) == before {
         assert!(Instant::now() < deadline, "the request did not start waiting");
         thread::sleep(Duration::from_millis(5));
     }
     handle
 }
 
-fn put_with_a_button(id: &str) {
-    let activity = json!({ "source": "ci", "title": "Deploy", "buttons": [{ "id": "go", "label": "Go" }] });
-    activities::handle("activities.put", &json!({ "id": id, "activity": activity })).unwrap();
-}
-
-#[test]
-fn a_press_goes_to_the_latest_wait_not_to_one_whose_client_left() {
-    let id = "latest-wait";
-    put_with_a_button(id);
-    let mut left: Vec<_> = (0..6).map(|index| wait_in_background(id, 60, index)).collect();
-    let latest = wait_in_background(id, 60, 6);
-    activities::press("local-api/ci", id, "go").unwrap();
+fn finished(wait: &thread::JoinHandle<serde_json::Value>) -> bool {
     let deadline = Instant::now() + Duration::from_secs(5);
-    while !latest.is_finished() && Instant::now() < deadline {
+    while !wait.is_finished() && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(5));
     }
-    assert!(latest.is_finished(), "an older wait took the press");
-    assert_eq!(latest.join().unwrap(), json!({ "event": "pressed", "button": "go" }));
-    assert!(left.iter().all(|wait| !wait.is_finished()));
-    activities::press("local-api/ci", id, "go").unwrap();
-    let next = left.pop().unwrap();
-    assert_eq!(next.join().unwrap(), json!({ "event": "pressed", "button": "go" }), "with the latest gone the one before it is next");
-    activities::handle("activities.remove", &json!({ "id": id })).unwrap();
-    for wait in left {
-        assert_eq!(wait.join().unwrap()["event"], "ended");
-    }
+    wait.is_finished()
 }
 
 #[test]
-fn a_press_left_behind_by_a_finished_wait_reaches_the_one_still_waiting() {
-    let id = "press-left-behind";
-    put_with_a_button(id);
-    let older = wait_in_background(id, 60, 0);
-    let latest = wait_in_background(id, 60, 1);
+fn presses_go_to_the_latest_wait_and_never_to_one_whose_client_left() {
+    let id = "latest-wait";
+    let pressed = json!({ "event": "pressed", "button": "go" });
+    let activity = json!({ "source": "ci", "title": "Deploy", "buttons": [{ "id": "go", "label": "Go" }] });
+    activities::handle("activities.put", &json!({ "id": id, "activity": activity })).unwrap();
+    let left: Vec<_> = (0..6).map(|_| wait_in_background(id, 60)).collect();
+    let latest = wait_in_background(id, 60);
     activities::press("local-api/ci", id, "go").unwrap();
+    assert!(finished(&latest), "an older wait took the press");
+    assert_eq!(latest.join().unwrap(), pressed);
     activities::press("local-api/ci", id, "go").unwrap();
-    assert_eq!(latest.join().unwrap()["event"], "pressed");
-    assert_eq!(older.join().unwrap()["event"], "pressed");
+    thread::sleep(Duration::from_millis(200));
+    assert!(left.iter().all(|wait| !wait.is_finished()), "a second press with nobody new waiting is kept, not handed to an old wait");
+    let next = wait_in_background(id, 60);
+    assert!(finished(&next));
+    assert_eq!(next.join().unwrap(), pressed, "the next wait gets the press that was kept");
     activities::handle("activities.remove", &json!({ "id": id })).unwrap();
+    for wait in left {
+        assert_eq!(wait.join().unwrap()["event"], "ended", "older waits still hear that the activity ended");
+    }
 }

@@ -63,7 +63,7 @@ struct Entry {
     activity: Activity,
     touched: Instant,
     presses: VecDeque<String>,
-    waits: Vec<u64>,
+    latest_wait: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -149,7 +149,7 @@ impl Store {
             activity: activity.clone(),
             touched: now,
             presses: VecDeque::new(),
-            waits: Vec::new(),
+            latest_wait: 0,
         });
         entry.presses.retain(|button| activity.buttons.iter().any(|item| &item.id == button));
         entry.activity = activity.clone();
@@ -182,27 +182,21 @@ impl Store {
     pub fn join(&mut self, origin: &Origin, id: &str) -> Option<u64> {
         let entry = self.entries.get_mut(&(origin.clone(), id.to_string()))?;
         self.last_wait += 1;
-        entry.waits.push(self.last_wait);
+        entry.latest_wait = self.last_wait;
         Some(self.last_wait)
-    }
-
-    pub fn leave(&mut self, origin: &Origin, id: &str, wait: u64) -> bool {
-        let Some(entry) = self.entries.get_mut(&(origin.clone(), id.to_string())) else { return false };
-        entry.waits.retain(|other| *other != wait);
-        !entry.presses.is_empty() && !entry.waits.is_empty()
     }
 
     pub fn take_in_turn(&mut self, origin: &Origin, id: &str, wait: u64) -> Option<Pending> {
         let entry = self.entries.get(&(origin.clone(), id.to_string()))?;
-        if entry.waits.iter().any(|other| *other > wait) {
+        if entry.latest_wait > wait {
             return Some(Self::without_press(entry));
         }
         self.take(origin, id)
     }
 
     #[cfg(test)]
-    pub fn waiting(&self, origin: &Origin, id: &str) -> usize {
-        self.entries.get(&(origin.clone(), id.to_string())).map_or(0, |entry| entry.waits.len())
+    pub fn latest_wait(&self, origin: &Origin, id: &str) -> u64 {
+        self.entries.get(&(origin.clone(), id.to_string())).map_or(0, |entry| entry.latest_wait)
     }
 
     fn without_press(entry: &Entry) -> Pending {
