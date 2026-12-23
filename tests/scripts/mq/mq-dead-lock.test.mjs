@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { DEAD_LOCK_MS, runningGits, sinceElapsed } from "../../../scripts/mq/deadLock.mjs";
+import { DEAD_LOCK_MS, gitsListed, runningGits, sinceElapsed } from "../../../scripts/mq/deadLock.mjs";
 import { finishLeftover } from "../../../scripts/mq/sync.mjs";
-import { takeJournal } from "../../../scripts/mq/syncJournal.mjs";
+import { markTakenBack, takeJournal } from "../../../scripts/mq/syncJournal.mjs";
 import { killBeforeMainMoves, refLocks, runPeer } from "./killedRound.mjs";
 import { commit, git, head, lines, status, text, twoMachines } from "./twoMachines.mjs";
 
@@ -15,6 +15,7 @@ const quiet = { running: () => [] };
 const journalOf = (dir) => path.join(dir, ".git", "fuyu-sync-journal.json");
 const readJournal = (dir) => JSON.parse(readFileSync(journalOf(dir), "utf8"));
 const touch = (file, at) => utimesSync(file, new Date(at), new Date(at));
+const tryStop = (dir) => spawnSync("git", ["fsmonitor--daemon", "stop"], { cwd: dir });
 const gonePid = () => spawnSync(process.execPath, ["-e", ""]).pid;
 
 function age(dir, ms) {
@@ -43,8 +44,7 @@ test("locks left by a sync killed together with its git are kept while fresh, th
   commit(mac, "own.txt", "own\n");
 }));
 
-function leftBehind(dir, { lockAt = Date.now() - 10 * MINUTE, content, headLock = "", headAt = lockAt, pid = gonePid() } = {}) {
-  const target = git(["commit-tree", "-p", "HEAD", "-m", "incoming", "HEAD^{tree}"], dir);
+function leftBehind(dir, { lockAt = Date.now() - 10 * MINUTE, content, headLock = "", headAt = lockAt, pid = gonePid(), target = git(["commit-tree", "-p", "HEAD", "-m", "incoming", "HEAD^{tree}"], dir) } = {}) {
   const [headFile, mainFile] = refLocks(dir);
   writeFileSync(mainFile, content ?? `${target}\n`);
   touch(mainFile, lockAt);
@@ -71,12 +71,12 @@ for (const [what, left, deps] of [
   }));
 }
 
-for (const [what, left, deps, why] of [
-  ["the process that wrote the record is alive", { pid: process.ppid }, quiet, /还在/],
+for (const [what, left, deps, why, byHand] of [
+  ["the process that wrote the record is alive", { pid: process.ppid }, quiet, /还在/, true],
   ["it is fresh", { lockAt: Date.now() }, quiet, /分钟/],
-  ["a git that started before it still runs", {}, started(Date.now() - long), /4242/],
-  ["a git whose start time is unknown runs", {}, started(NaN), /4242/],
-  ["the running programs cannot be listed", {}, { running: () => { throw new Error("no list"); } }, /查不到/],
+  ["a git that started before it still runs", {}, started(Date.now() - long), /4242/, true],
+  ["a git whose start time is unknown runs", {}, started(NaN), /4242/, true],
+  ["the running programs cannot be listed", {}, { running: () => { throw new Error("no list"); } }, /查不到/, true],
 ]) {
   test(`main.lock stays, and so does the record, when ${what}`, () => twoMachines(({ mac }) => {
     const lock = leftBehind(mac, left);
@@ -84,6 +84,8 @@ for (const [what, left, deps, why] of [
     assert.equal(result.ok, false);
     assert.match(result.failed, /main\.lock/);
     assert.match(result.failed, why);
+    if (byHand) assert.match(result.failed, /手动[\s\S]*main\.lock[\s\S]*HEAD\.lock[\s\S]*一起删掉/);
+    else assert.doesNotMatch(result.failed, /手动/);
     assert.ok(existsSync(lock));
     assert.ok(existsSync(journalOf(mac)), "a later round can still tell whose lock it is");
   }));
@@ -102,6 +104,33 @@ for (const [what, left] of [
     assert.ok(existsSync(lock));
   }));
 }
+
+test("a file deleted after the half written round was undone is not put back again while the lock waits", () => twoMachines(({ mac }) => {
+  const target = commit(mac, "f.txt", lines({ 1: "incoming" }));
+  git(["reset", "-q", "--hard", "HEAD~1"], mac);
+  leftBehind(mac, { target });
+  const { pid, since } = readJournal(mac);
+  const waiting = started(Date.now() - long);
+  rmSync(path.join(mac, "f.txt"));
+  assert.equal(finishLeftover(mac, waiting).ok, false);
+  assert.equal(text(mac, "f.txt"), lines(), "what the round may have left half done is undone once");
+  rmSync(path.join(mac, "f.txt"));
+  assert.equal(finishLeftover(mac, waiting).ok, false);
+  assert.equal(status(mac), "D f.txt");
+  assert.deepEqual([readJournal(mac).pid, readJournal(mac).since], [pid, since], "the record still names the dead process and its time");
+  assert.equal(finishLeftover(mac, quiet).ok, true);
+  assert.equal(status(mac), "D f.txt");
+}));
+
+test("a record that changed meanwhile is not overwritten by the note that files were put back", () => twoMachines(({ mac }) => {
+  leftBehind(mac);
+  const record = readJournal(mac);
+  markTakenBack(mac, { ...record, since: record.since - 1 });
+  assert.deepEqual(readJournal(mac), record);
+  rmSync(journalOf(mac));
+  markTakenBack(mac, record);
+  assert.equal(existsSync(journalOf(mac)), false);
+}));
 
 test("a newer round's record is not taken in place of the dead one", () => twoMachines(({ mac }) => {
   leftBehind(mac);
@@ -124,6 +153,35 @@ test("a running git is listed with the time it started", async () => {
     child.stdin.end();
     await once(child, "exit");
   }
+});
+
+test("a resident file watcher is left out of the list", { skip: process.platform === "linux" }, () => twoMachines(async ({ mac }) => {
+  const child = spawn("git", ["fsmonitor--daemon", "run", "--ipc-threads=2"], { cwd: mac, stdio: "ignore" });
+  const gone = once(child, "exit");
+  await once(child, "spawn");
+  try {
+    const listed = runningGits();
+    assert.equal(child.exitCode, null, "the watcher ran the whole time");
+    assert.ok(!listed.some(({ pid }) => pid === child.pid));
+  } finally {
+    tryStop(mac);
+    child.kill();
+    await gone;
+  }
+}));
+
+test("only a git whose whole command is the file watcher is left out", () => {
+  const names = ["  1 01:00:00 git", "  2 01:00:00 /usr/bin/git", "  3 01:00:00 /Applications/My Tools/bin/git", "  4 01:00:00 git", "  5 01:00:00 git", "  6 01:00:00 git", "  7 01:00:00 /bin/zsh", "  8 01:00:00 git"].join("\n");
+  const commands = [
+    "  1 git fsmonitor--daemon run",
+    "  2 /usr/bin/git fsmonitor--daemon run --detach --ipc-threads=8",
+    "  3 /Applications/My Tools/bin/git fsmonitor--daemon run --detach",
+    "  4 git commit -m fsmonitor--daemon run",
+    "  5 git commit -m tools/git fsmonitor--daemon run",
+    "  6 git merge --ff-only main",
+    "  7 /bin/zsh -c git fsmonitor--daemon run",
+  ].join("\n");
+  assert.deepEqual(gitsListed(names, commands, 3_600_000), [4, 5, 6, 8].map((pid) => ({ pid, started: 0 })));
 });
 
 test("elapsed times from ps are read with hours and days", () => {
