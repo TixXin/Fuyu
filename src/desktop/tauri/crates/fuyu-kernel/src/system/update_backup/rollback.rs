@@ -60,7 +60,7 @@ pub struct UnfinishedRollback {
 
 pub fn prepare(home: &Path, id: &str, rollback: &Rollback, local_storage: &str) -> Result<BTreeMap<String, String>, UserError> {
     let page = serde_json::to_vec(&store::snapshot_keys(local_storage)?).map_err(store::failed)?;
-    fs_write::replace_file(&home.join(BACKUP_DIR).join(PAGE), &page).map_err(store::failed)?;
+    fs_write::replace_file_durably(&home.join(BACKUP_DIR).join(PAGE), &page).map_err(store::failed)?;
     let keys = store::prepare(home, id, Some(rollback))?;
     if let Err(error) = fs_write::remove_file(&home.join(BACKUP_DIR).join(UNFINISHED)) {
         eprintln!("could not forget the earlier unfinished rollback: {error}");
@@ -111,7 +111,7 @@ fn note_unfinished(home: &Path, rollback: &Rollback) {
     let note = Note { prepared_at: Some(chrono::Utc::now().timestamp_millis()), rollback: rollback.clone() };
     let noted = serde_json::to_vec(&note)
         .map_err(|error| error.to_string())
-        .and_then(|text| fs_write::replace_file(&home.join(BACKUP_DIR).join(UNFINISHED), &text).map_err(|error| error.to_string()));
+        .and_then(|text| fs_write::replace_file_durably(&home.join(BACKUP_DIR).join(UNFINISHED), &text).map_err(|error| error.to_string()));
     if let Err(error) = noted {
         eprintln!("could not note the unfinished rollback: {error}");
     }

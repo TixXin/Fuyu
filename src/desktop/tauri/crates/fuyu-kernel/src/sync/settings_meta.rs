@@ -132,7 +132,7 @@ pub fn load(path: &Path) -> SettingsMeta {
 
 pub fn save(path: &Path, meta: &SettingsMeta) -> Result<(), String> {
     let text = serde_json::to_vec_pretty(meta).map_err(|error| error.to_string())?;
-    fuyu_base::fs_write::replace_file(path, &text).map_err(|error| error.to_string())
+    fuyu_base::fs_write::replace_file_durably(path, &text).map_err(|error| error.to_string())
 }
 
 pub fn all(meta: &SettingsMeta) -> impl Iterator<Item = &Hlc> {

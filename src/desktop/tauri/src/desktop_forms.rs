@@ -49,7 +49,7 @@ fn save(app: &AppHandle, island: bool) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     }
-    crate::fs_write::replace_file(&path, json.as_bytes()).map_err(|error| error.to_string())
+    fuyu_base::fs_write::replace_file_durably(&path, json.as_bytes()).map_err(|error| error.to_string())
 }
 
 pub(crate) fn switch_island(app: &AppHandle, on: bool) -> Result<(), String> {

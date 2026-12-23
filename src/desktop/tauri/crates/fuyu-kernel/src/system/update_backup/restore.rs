@@ -133,7 +133,7 @@ pub(super) fn put_back(home: &Path, dir: &Path, id: &str, before_step: &mut dyn 
     store::verify(dir, &manifest).map_err(|error| RestoreFailure::Stopped(format!("backup {id} is damaged: {error}")))?;
     get_ready(home, dir, &manifest)?;
     let marker = serde_json::json!({ "id": id }).to_string();
-    fs_write::replace_file(&restored_marker(home), marker.as_bytes())
+    fs_write::replace_file_durably(&restored_marker(home), marker.as_bytes())
         .map_err(|error| RestoreFailure::Stopped(format!("could not note the restore for sync: {error}")))?;
     let swapping = Swapping { home, ready: ready_in(home), aside: aside_in(home), before_step: RefCell::new(before_step) };
     let mut left = Vec::new();
@@ -167,7 +167,7 @@ fn swap(swapping: &Swapping, entry: &Entry, relative: &Path) -> io::Result<()> {
     target.parent().map_or(Ok(()), fs::create_dir_all)?;
     let ready = swapping.ready.join(relative);
     match swapping.rename(&ready, &target) {
-        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => fs_write::replace_file(&target, &fs::read(&ready)?),
+        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => fs_write::replace_file_durably(&target, &fs::read(&ready)?),
         result => result,
     }
 }

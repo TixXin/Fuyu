@@ -3,7 +3,10 @@ use std::{collections::HashSet, fs, io::ErrorKind, path::Path};
 
 use super::{availability::Presence, FileShelfItem};
 use crate::todos::{recovery::set_aside, store::backup_path};
-use fuyu_base::{fs_write::replace_file, user_error::UserError};
+use fuyu_base::{
+    fs_write::{replace_file, replace_file_durably},
+    user_error::UserError,
+};
 
 pub const FILE_SHELF_FILE_NAME: &str = "file-shelf.json";
 
@@ -168,7 +171,7 @@ pub fn save_items(path: &Path, items: &[FileShelfItem]) -> Result<(), String> {
         fs::create_dir_all(parent)
             .map_err(|error| format!("Failed to create {}: {error}", parent.display()))?;
     }
-    replace_file(path, &content).map_err(|error| format!("Failed to replace {}: {error}", path.display()))?;
+    replace_file_durably(path, &content).map_err(|error| format!("Failed to replace {}: {error}", path.display()))?;
     keep_backup(path, &content);
     Ok(())
 }

@@ -205,7 +205,7 @@ fn write_checked(path: &Path, bytes: &[u8]) -> Result<Entry, UserError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(failed)?;
     }
-    fs::write(path, bytes).map_err(failed)?;
+    fuyu_base::fs_write::write_one_of_many(path, bytes).map_err(failed)?;
     let expected = sha256(bytes);
     let written = fs::read(path).map_err(failed)?;
     if sha256(&written) != expected {
@@ -237,10 +237,12 @@ pub fn create(home: &Path, request: &Request) -> Result<BackupSummary, UserError
         let _ = fs::remove_dir_all(&temp);
         failed("the copy did not match after writing")
     })?;
+    fuyu_base::fs_write::settle_folders([temp.as_path()]);
     fs::rename(&temp, root.join(&id)).map_err(|error| {
         let _ = fs::remove_dir_all(&temp);
         failed(error)
     })?;
+    fuyu_base::fs_write::settle_folders([root.as_path()]);
     prune(&root);
     Ok(summary(&id, &manifest))
 }
@@ -492,7 +494,7 @@ pub(super) fn prepare(home: &Path, id: &str, rollback: Option<&Rollback>) -> Res
     }
     let pending = Pending { id: id.into(), prepared_at: Some(chrono::Utc::now().timestamp_millis()), rollback: rollback.cloned() };
     let marked = serde_json::to_vec(&pending).map_err(|error| error.to_string()).and_then(|marker| {
-        fuyu_base::fs_write::replace_file(&root.join(PENDING), &marker).map_err(|error| error.to_string())
+        fuyu_base::fs_write::replace_file_durably(&root.join(PENDING), &marker).map_err(|error| error.to_string())
     });
     marked.map_err(|error| {
         restore::clear(home);
@@ -558,6 +560,6 @@ pub(super) fn apply_watched(home: &Path, before_step: &mut dyn FnMut(&str)) -> R
 fn note(root: &Path, progress: &Progress) -> Result<(), String> {
     serde_json::to_vec(progress)
         .map_err(|error| error.to_string())
-        .and_then(|text| fuyu_base::fs_write::replace_file(&root.join(PROGRESS), &text).map_err(|error| error.to_string()))
+        .and_then(|text| fuyu_base::fs_write::replace_file_durably(&root.join(PROGRESS), &text).map_err(|error| error.to_string()))
         .map_err(|error| format!("could not note how far the restore got: {error}"))
 }

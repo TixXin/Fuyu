@@ -9,6 +9,8 @@ last_reviewed: 2026-12-08
 
 macOS 上（G1.4，2026-11-13 起）：家目录同样是 `FUYU_HOME`、指针文件或默认的 `~/.fuyu`；应用数据目录（指针文件 `home.json` 所在处）是 `~/Library/Application Support/com.tixxin.fuyu`；锁文件 `fuyu.lock` 的 `computer` 取 `scutil --get ComputerName`。WebView 的数据（含 `localStorage`）在 `~/Library/WebKit/com.tixxin.fuyu`；没打包的调试版按进程名存在 `~/Library/WebKit/fuyu`，lane 预览在 `~/Library/WebKit/fuyu-lane-<N>`。凭据在登录钥匙串里，服务名和用户名与 Windows 相同。
 
+写文件（D284，2026-12-22 起）：都是先写临时文件再改名换上（`fuyu-base` 的 `fs_write`）。丢了找不回来的用 `replace_file_durably`，改名前先落盘，刚存完就断电也不会变空或残缺：`settings.json`、`settings-sync-meta.json`、`plugins.yml` 里的内置开关、中转站、剪贴板书签和没用数据库时的剪贴板历史、桌面组件样式、SSH 隧道和远程主机、日历订阅、MCP 服务器、同步设置、升级前的备份和它的标记；`todos.json` 和剪贴板数据库各自本来就会。用量、窗口位置、缓存、诊断这类能重建的用 `replace_file`，不落盘。一次写很多文件时逐个用 `write_one_of_many`、最后 `settle_folders` 一次，不要逐个 `sync_all`：Mac 上每次都是整盘落盘，500 个小文件要 1.9 秒，这样写是 36 毫秒。
+
 文件权限（D250，2026-12-21 起，只在 macOS / Linux 上生效）：浮屿自己的目录（默认 `~/.fuyu`、应用数据目录、lane 的数据目录）启动时设成只有本人可访问（0700，不跟随软链）；数据目录是用户自选的（`FUYU_HOME`、`home.json` 指针，或 `~/.fuyu` 是软链）时不改目录本身，只把里面属于浮屿的条目（卸载清单里的文件和子目录，加上状态栏接续命令、授权、手机端与待办这几类；`models`、`fonts`、`runtime`、`pets`、`plugins`、`sound-packs` 这类常见名字在自选目录里不动）去掉组和其他人的权限位。经 `fuyu_base::fs_write::replace_file` 整份替换的文件（令牌文件、设置、待办、授权等）每次都以 0600 新建临时文件再改名（先删掉残留的临时文件、不跟随软链），剪贴板库的临时文件也以 0600 新建，所以自选目录里写过的文件不会变回别人可读；状态栏接续命令写完补成 0600。Windows 不改：用户目录的 ACL 默认只给本人和系统。实现在 `crates/fuyu-base/src/private_files.rs`、`crates/fuyu-kernel/src/home_dir/privacy.rs`。
 
 Microsoft Store 商店版（D116，2026-11-20 起）：家目录和安装版一样（MSIX 不重定向 `%USERPROFILE%\.fuyu`），两个版本共用同一份待办、设置文件和 AI 钩子文件，家目录的锁让它们不能同时运行。应用数据目录 `%APPDATA%\com.tixxin.fuyu`（`home.json` 所在处）和 WebView2 的数据（含 `localStorage`）被重定向到 `%LOCALAPPDATA%\Packages\<包族名>\LocalCache\`，和安装版不是一份；凭据管理器两个版本共用。见 [microsoft-store.md](../features/microsoft-store.md)。
