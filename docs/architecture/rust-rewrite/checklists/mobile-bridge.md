@@ -388,3 +388,90 @@ last_reviewed: 2026-12-23
 | G148 | 推送载荷带版本号 `v`（现为 1），手机遇到不认识的版本只显示固定文案 | `docs/architecture/plugins/mobile-push.md`（格式和提醒规则不在本清单重复） |
 
 电脑上存的 `devices.json`、授权文件、`config.json` 的旧数据兼容见第 1 节和第 6 节；重写后要读得了现有文件，否则已配对的手机全得重配。
+
+## 11. 中英文、Windows 和 Mac、时间和睡眠
+
+- 中英文：电脑端设置页和配对提示见第 9.2 节；手机端文案归手机 App，这里没逐条核。
+- Mac 要辅助功能权限才能读界面文字、点按和代发（缺了给 `NO_ACCESSIBILITY`），控制终端要自动化权限（`NO_AUTOMATION`），截图要屏幕录制权限。这两个原因码只在 Mac 出现。
+- Windows 上给附件目录设的「只给本人读写」不起作用（见提交 `3baabe296` 的说明），靠插件数据目录本身的系统权限。
+- 时间：握手时间差超过 10 分钟拒；中转验房间超过 5 分钟拒；配对码过没过期按手机的钟判断（`C/pairing.mjs` 的 `decodePairing`），手机钟快出 5 分钟以上会一扫就说过期（推出来的）。
+- 睡眠和锁屏见第 7.6 节。
+
+## 12. 修过、必须保住的规则
+
+锁屏提醒的几条在 [agents-and-messages.md](../agents-and-messages.md)「AI 代理：手机推送」的「必须保住的规则」里（10–17），这里不重复。
+
+| 编号 | 必须保住 | 提交 |
+|---|---|---|
+| M1 | 已配对名单只有「文件不存在」才算第一次启动；读不出要重试和定时再读，内容坏了改名留底，任何情况下不能用空名单盖掉原文件 | `37340b982` |
+| M2 | 名单读不出时照样应答并回 `records-unreadable`，不能回 `not-paired`（手机会清掉配对） | `37340b982` |
+| M3 | 直连端口开不了、启动失败时，已经建好的推送、用量订阅和半开的服务都要收掉 | `f65917399` |
+| M4 | 中转房间读不出要报错，不能当空的新建一个（会把走中继的手机全断掉） | `2e279a929` |
+| M5 | 手机还认得的旧房间不能提前扔；换房间要先存盘再切换 | `2e279a929`、`701784421` |
+| M6 | 新配对房间在配对码生成出来之前不能被关掉 | `85c801c34` |
+| M7 | 扫码房间是临时的，长期房间号只在加密的 welcome 里给；中转不让手机顶掉在场的电脑 | `73b57ef09` |
+| M8 | 手机走了就不能再弹配对确认；手机取消配对要真取消干净 | `8f0fe803e`、`210dc18ff` |
+| M9 | 免扫码配对默认关；旧配置里分不清默认开还是手动开的，一律当关 | `7c12c0525` |
+| M10 | 没确认的局域网配对连接碰不到正常功能；公钥和名单对不上的会话立刻断 | `4a32e68db` |
+| M11 | 出核对码要限次，被拒后退避；握手超时 10 秒收掉，没认证的连接占不满名额 | `4a32e68db`、`ff3bb793e` |
+| M12 | 电脑在 welcome 里给的地址要和配对码走同一套检查和数量上限 | `f4503d161` |
+| M13 | 配对码里不带网卡地址 | `d628b22d4` |
+| M14 | 畸形的请求地址只能回 400，不能让服务崩掉或被停用 | `121ea3576` |
+| M15 | 没有批准权限的手机，不能靠 `acceptEdits` 让代理自动改文件 | `f2867d017` |
+| M16 | 传附件的四个方法和发话走同一道桌面控制开关，会话要在这台电脑上 | `94a134ff1` |
+| M17 | 附件扩展名按白名单，其余改 `.bin` | `080024bc7` |
+| M18 | 一台手机传附件不能挤掉别的手机的 | `3baabe296` |
+| M19 | 每台手机的实时订阅有上限，一台占不完 | `454e7d0cd` |
+| M20 | 剪贴板原图分块传，所有手机加起来占的内存有上限 40MB | `a0f221802`、`ba8c716cf` |
+| M21 | 收藏的剪贴板条目插件和手机删不掉 | `0edca8b61` |
+| M22 | 手机看窗口列表、读界面文字要记审计并提示 | `d799fee4a` |
+| M23 | 授权文件或 `config.json` 坏了按「关」处理且不改写 | `d799fee4a` |
+| M24 | 手机新建会话：每次都按现在的名单核指纹和配对时间；启动后再核一遍，撤了就把进程停掉 | `a31280430`、`221598959` |
+| M25 | 拒掉的发话不能换个通道再试；手机开的会话探能力时权限模式按上限过滤 | `a38359250` |
+| M26 | 老手机回复 Claude 桌面版会话照样能用 | `3d2f3b987` |
+| M27 | 电脑离开中继时手机要马上断开重连，不能一直显示「已连接」 | `9d98ed89e` |
+| M28 | 中继连接断开前把已收到的消息处理完（最多等 500 毫秒），坏消息不能卡住后面的；重进房间换新的握手随机数 | `0c4f3d48a`、`1b4d5dfd6` |
+| M29 | 电脑授权一改，防休眠马上重试，提示跟着消失 | `78f51c036` |
+| M30 | 插件重载关直连服务时，回调报错也要把端口放掉 | `b069eb510` |
+| M31 | 旧失败会话留在列表里，不能让锁屏进度卡反复结束再开始；重连后补发当前进度 | `906e27bf0`、`1a8ac31ee` |
+| M32 | 锁屏进度推送和审批提醒分开限额，不能挤占审批 | `45800164f` |
+| M33 | 手机见过的推送编号在 24 小时内都要记（上限 512） | `64c41d9f3` |
+
+只读查看改动（Git）的那组修复（`52894aa6f`、`a3f66457e`、`f84a8f4c6`）对应的功能已删（`a901b56de`），不列；`tests/unit/mobile/mobile-bridge-no-git.test.mjs` 守着「插件里不起子进程」这条，要保住。
+
+## 13. 能直接搬的现有测试
+
+看过文件名，没逐条读，也没跑。都在 `tests/unit/mobile/`，假手机和假桥在 `bridgeHarness.mjs`、`phoneRuntime.mjs`、`surface-harness.mjs`。
+
+| 规则 | 测试文件 |
+|---|---|
+| 配对和握手 | `mobile-pair-hardening`、`mobile-pair-stage`、`mobile-pairing-room-open`、`mobile-cancel-pairing`、`mobile-replace-pair`、`mobile-found-pair`、`mobile-welcome-endpoints`、`mobile-pairing-code-wake`、`mobile-hello-tracking`、`mobile-unpair` |
+| 加固和默认值 | `mobile-bridge-hardening`、`mobile-client-hardening`、`mobile-bad-urls`、`mobile-bridge-config-defaults`、`mobile-settings-audit`、`mobile-audit-l60-l74` |
+| 连接和中继 | `mobile-reconnect`、`mobile-relay-errors`、`mobile-room-rotation`、`mobile-room-controller`、`mobile-client-desktop-left`、`mobile-hosted-relay`、`mobile-hosted-bridge`、`mobile-self-host`、`mobile-wake-on-lan`、`mobile-keep-awake`、`mobile-keep-awake-blocked` |
+| 审批 | `mobile-edit-approval`、`mobile-session-allow`、`mobile-question-approval`、`mobile-approval-attendance`、`mobile-approval-detail` |
+| 会话和发话 | `mobile-desktop-reply`、`mobile-reply-reasons`、`mobile-reply-stop-only`、`mobile-steer-queue`、`mobile-transcript-paging`、`mobile-transcript-stream`、`mobile-transcript-subscription-quota`、`mobile-transcript-sync`、`mobile-tool-output` |
+| 附件和文件 | `mobile-session-attachments`、`mobile-session-attachments-security`、`mobile-attachment-owner-quota`、`mobile-file-transfer` |
+| 功能面板 | `mobile-surfaces`、`mobile-desktop-view`、`mobile-computer`、`mobile-desktop-reads-audited`、`mobile-clipboard`、`mobile-clipboard-original`、`mobile-clipboard-send-image`、`mobile-view-cards` |
+| 新建会话、版本信息 | `mobile-new-session-bridge`、`mobile-bridge-about`、`mobile-bridge-unload-while-starting` |
+
+主程序那边：`src/desktop/tauri/crates/fuyu-kernel/src/` 里手机功能授权、默认值、新建会话授权、桌面操控和审批放行的 Rust 测试。
+
+## 14. 看着像旧版的 bug
+
+读代码推出来的，没跑过复现；没改代码。
+
+| 现象 | 依据 |
+|---|---|
+| 电脑锁屏时，手机还能列窗口、要窗口截图：读界面文字和点按会查锁屏，列窗口和截图没查。插件说明写的是「电脑锁屏时不能用」。锁屏时系统实际给不给画面没核实 | `T/plugin_kernel/computer_control.rs:66-84,198-211` 对比 `:94,143`；`plugins/v3/official/mobile-bridge/README.md` |
+| 电脑身份密钥读出来解析不了时，直接删掉重新生成，不留原件、不提示：所有配过对的手机从此连不上。同样是坏文件，已配对名单会留原件并提示 | `M/store.ts:177-189` 对比 `M/bookKeeper.ts:68-77` |
+
+## 15. 没核实
+
+- 整份清单没编译、没跑测试、没真机连过。
+- 电脑连中继只发 ping，没看到收不到 pong 就断开重连的处理；睡醒后半开的连接多久能发现没核实。
+- 只用局域网时，电脑换了 IP 或端口后，手机能不能靠局域网发现自己找回来，还是要重新配对。
+- 手动那个「手机连着时不让电脑休眠」在用电池时照不照样生效。
+- 代码里官方中继地址是空的，「官方托管」现在实际能不能选没核实。
+- `mobile-v0.1.0`、`mobile-v0.2.0` 有多少人在用；第 10.2 节的表是按源码里的名字收的，没逐个追调用点，也没核对每个方法的参数和回应字段。
+- 第 9.3 节的错误码表不保证齐。
+- 系统、动作、媒体、计时器这几个面板只核了档位和主要上限，各字段没逐个核。
