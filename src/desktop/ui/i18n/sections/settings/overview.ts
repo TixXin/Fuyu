@@ -6,6 +6,7 @@ export type SettingsOverviewText = {
   noticeTile: string;
   theme: string;
   moreThemes: string;
+  customTheme: string;
   size: string;
   sizeHint: string;
   sizes: Record<"small" | "standard" | "large" | "custom", string>;
@@ -59,6 +60,7 @@ export const zhCN: SettingsOverviewText = {
   noticeTile: "消息提示方式",
   theme: "主题",
   moreThemes: "更多",
+  customTheme: "自定义（正在用）",
   size: "岛的大小",
   sizeHint: "收起和展开一起变。想分开调，去「岛 › 位置与尺寸」。",
   sizes: { small: "小", standard: "标准", large: "大", custom: "自定义" },
@@ -124,6 +126,7 @@ export const en: SettingsOverviewText = {
   noticeTile: "Show messages as",
   theme: "Theme",
   moreThemes: "More",
+  customTheme: "Custom (in use)",
   size: "Size of the island",
   sizeHint: "Changes the collapsed and the open island together. To set them apart, go to Island › Size and position.",
   sizes: { small: "Small", standard: "Standard", large: "Large", custom: "Custom" },

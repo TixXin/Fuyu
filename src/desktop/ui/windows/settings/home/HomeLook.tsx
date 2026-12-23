@@ -43,6 +43,17 @@ export function HomeLook({ settings, onChange, onOpenPage }: {
                 />
               );
             })}
+            {inUse === null ? (
+              <button
+                type="button"
+                className="home-look__swatch"
+                title={text.customTheme}
+                aria-label={text.customTheme}
+                aria-pressed="true"
+                style={{ "--swatch": settings.islandBackgroundColor || BUILTIN_THEMES.default.dark.islandBackgroundColor, "--swatch-accent": settings.pulseColor } as CSSProperties}
+                onClick={() => onOpenPage("theme")}
+              />
+            ) : null}
           </span>
           <SettingsLinkButton onClick={() => onOpenPage("theme")}>{text.moreThemes}</SettingsLinkButton>
         </div>

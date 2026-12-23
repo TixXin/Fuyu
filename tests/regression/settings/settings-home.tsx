@@ -152,6 +152,36 @@ async function checkLookTiles() {
   check(openSettingsPageId() === "theme", "Change theme in the island's menu lands on the theme page");
 }
 
+async function checkCustomSwatch() {
+  await remount({ darkBackgroundColor: "#203040", islandBackgroundColor: "#203040" });
+  await openPage("overview");
+  const pressed = () => all<HTMLButtonElement>(".home-look__swatch[aria-pressed='true']");
+  check(pressed().length === 1 && pressed()[0].title === zhCN.overview.customTheme, "Colours changed by hand show as a custom swatch in use");
+  await click(pressed()[0]);
+  await until(() => openSettingsPageId() === "theme");
+  check(openSettingsPageId() === "theme" && builtinThemeInUse(stored()) === null, "The custom swatch opens the theme page and changes nothing");
+  await remount({});
+}
+
+async function checkOpacityCards() {
+  await openPage("themeStyle");
+  const panel = one(".editor-panel");
+  for (const width of [620, 540, 480, 400]) {
+    panel.style.flex = "none";
+    panel.style.width = `${width}px`;
+    await frame();
+    const inside = all(".opacity-card").every((card) => {
+      const edge = card.getBoundingClientRect().right;
+      const title = card.querySelector(".settings-row__title")!.getBoundingClientRect();
+      const slider = card.querySelector(".settings-slider")!.getBoundingClientRect();
+      const value = card.querySelector(".settings-slider__value")!.getBoundingClientRect();
+      return slider.right <= edge && value.right <= edge && slider.top >= title.bottom;
+    });
+    check(all(".opacity-card").length === 2 && inside, `Both opacity sliders stay in their cards, under their names, at ${width}px`);
+  }
+  panel.removeAttribute("style");
+}
+
 async function checkFoldedRow() {
   await openPage("overview");
   await type(zhCN.agentNotice.afterHover);
@@ -280,7 +310,9 @@ if (show === null) {
     await checkRowsMatchFields();
     await checkNoticePause();
     await checkIslandTile();
+    await checkCustomSwatch();
     await checkLookTiles();
+    await checkOpacityCards();
     await checkFoldedRow();
     await remount({});
     await act(async () => { root.unmount(); });
