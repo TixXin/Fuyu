@@ -80,7 +80,8 @@
 |---|---|---|
 | `/v1/todos`、`/v1/todos/{id}`、`/v1/note` | 待办 `todos` | `Todos are switched off in Fuyu.` |
 | `/v1/agent-status/{source}` | AI Agent `agents` | `AI Agent is switched off in Fuyu.` |
-| `/v1/clipboard` | 剪贴板 `clipboard` | `The clipboard is switched off in Fuyu.` |
+| `/v1/clipboard`、`/v1/clipboard/{id}` | 剪贴板 `clipboard` | `The clipboard is switched off in Fuyu.` |
+| `/v1/clipboard/{id}` | AI Agent `agents`（要在岛上问用户，问题没地方显示） | `AI Agent is switched off in Fuyu, so nobody can be asked to allow clipboard changes.` |
 | `/v1/notify` | 消息 `messages` | `Messages are switched off in Fuyu.` |
 | `/v1/activities`、`/v1/activities/{id}`、`/v1/activities/{id}/wait` | 消息 `messages` | `Messages are switched off in Fuyu.` |
 
