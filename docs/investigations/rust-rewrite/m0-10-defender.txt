@@ -1,4 +1,4 @@
-file: fuyu.exe 375808 bytes, sha256 175287a360ace523ca2504844bf4c69e156677fb2da6a9df857784391579d0e5, signature: NotSigned
+file: fuyu.exe 378880 bytes, sha256 8d158a63da1b4bfe414045c0970166502c2be28854ceaee590aab5ea55896771, signature: NotSigned
 engine 1.1.26110.10, definitions 1.467.136.0, real-time protection: True
 MpCmdRun -Scan -ScanType 3 -File fuyu.exe -DisableRemediation
 Scan starting...
