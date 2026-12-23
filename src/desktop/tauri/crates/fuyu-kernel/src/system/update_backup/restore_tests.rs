@@ -212,6 +212,71 @@ fn a_program_that_is_only_reading_a_file_does_not_stop_the_restore() {
     let _ = fs::remove_dir_all(&home);
 }
 
+fn block_new_copies(home: &Path, names: &[&str]) {
+    for name in names {
+        let copy = staging(home).join("ready").join(name);
+        assert!(!copy.exists(), "{name} should have been swapped in already");
+        fs::create_dir_all(copy.join("no room")).unwrap();
+    }
+}
+
+#[test]
+fn a_restore_goes_on_without_room_once_the_settings_and_their_times_are_in_place() {
+    let home = home_with_a_backup("no-room-left");
+    store::prepare_restore(&home, ID).unwrap();
+    let cut_off = catch_unwind(AssertUnwindSafe(|| {
+        store::apply_watched(&home, &mut |file| assert!(!file.ends_with("todos.json"), "the power goes out"))
+    }));
+    assert!(cut_off.is_err());
+    assert_eq!(fs::read_to_string(home.join("settings-sync-meta.json")).unwrap(), "old settings-sync-meta.json");
+    block_new_copies(&home, &["settings.json", "settings-sync-meta.json"]);
+    assert_eq!(store::apply_pending(&home).unwrap().as_deref(), Some(ID));
+    all_are(&home, "old");
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn files_that_are_ready_are_still_swapped_in_when_another_one_cannot_be_written_again() {
+    let home = home_with_a_backup("one-missing");
+    store::prepare_restore(&home, ID).unwrap();
+    let cut_off = catch_unwind(AssertUnwindSafe(|| {
+        store::apply_watched(&home, &mut |file| assert!(!file.ends_with("clipboard-history.db-wal"), "the power goes out"))
+    }));
+    assert!(cut_off.is_err());
+    fs::write(home.join("todos.json"), "changed since").unwrap();
+    block_new_copies(&home, &["todos.json"]);
+    assert_eq!(store::apply_pending(&home), Err(RestoreFailure::Incomplete(vec!["todos.json".into()])));
+    assert_eq!(fs::read_to_string(home.join("todos.json")).unwrap(), "changed since");
+    assert_eq!(fs::read_to_string(home.join("clipboard-history.db")).unwrap(), "old clipboard-history.db");
+    assert_eq!(fs::read_to_string(home.join("plugins/demo/main.js")).unwrap(), "old plugins/demo/main.js");
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[cfg(windows)]
+#[test]
+fn many_files_that_cannot_be_replaced_do_not_hold_up_the_start() {
+    use std::time::{Duration, Instant};
+    const BLOCKED: usize = 100;
+    let home = home_with_a_backup("many-blocked");
+    let names: Vec<String> = (0..BLOCKED).map(|n| format!("plugins/demo/{n}.js")).collect();
+    for name in &names {
+        fs::write(home.join(name), "old").unwrap();
+    }
+    let request =
+        Request { from_version: "0.4.0", to_version: "0.4.1", snapshot: "{}", now_millis: 2, stamp: "20261202-100000", keep_id: None };
+    store::create(&home, &request).unwrap();
+    store::prepare_restore(&home, "pre-update-0.4.0-20261202-100000").unwrap();
+    for name in &names {
+        fs::remove_file(home.join(name)).unwrap();
+        fs::create_dir_all(home.join(name).join("inside")).unwrap();
+    }
+    let started = Instant::now();
+    let Err(RestoreFailure::Incomplete(left)) = store::apply_pending(&home) else { panic!("they were in the way") };
+    assert_eq!(left.len(), BLOCKED);
+    assert!(started.elapsed() < Duration::from_secs(15), "{:?}", started.elapsed());
+    let _ = fs::remove_dir_all(&home);
+}
+
 #[test]
 fn files_made_ready_do_not_pile_up() {
     let home = home_with_a_backup("leftovers");

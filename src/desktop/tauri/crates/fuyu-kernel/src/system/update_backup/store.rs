@@ -487,7 +487,10 @@ pub(super) fn prepare(home: &Path, id: &str, rollback: Option<&Rollback>) -> Res
     let snapshot = verify(&dir, &manifest)?;
     let keys: BTreeMap<String, String> = serde_json::from_slice(&snapshot).map_err(|_| corrupt(LOCAL_STORAGE))?;
     restore::clear(home);
-    restore::get_ready(home, &dir, &manifest, false).map_err(not_ready)?;
+    restore::get_ready(home, &dir, &manifest, false).map_err(|failure| {
+        restore::clear(home);
+        not_ready(failure)
+    })?;
     if rollback.is_some() {
         restore::clear(home);
     }

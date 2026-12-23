@@ -51,7 +51,16 @@ pub fn write_one_of_many(path: &Path, content: &[u8]) -> io::Result<()> {
 }
 
 pub fn reach_disk(file: &fs::File) -> io::Result<()> {
-    file.sync_all().or_else(|error| if cfg!(target_os = "macos") { hand_to_drive(file) } else { Err(error) })
+    file.sync_all().or_else(|error| if cfg!(target_os = "macos") && full_flush_is_unsupported(&error) { hand_to_drive(file) } else { Err(error) })
+}
+
+fn full_flush_is_unsupported(error: &io::Error) -> bool {
+    const EINVAL: i32 = 22;
+    const ENOTTY: i32 = 25;
+    const ENOTSUP: i32 = 45;
+    const ENOSYS: i32 = 78;
+    const EOPNOTSUPP: i32 = 102;
+    matches!(error.raw_os_error(), Some(EINVAL | ENOTTY | ENOTSUP | ENOSYS | EOPNOTSUPP))
 }
 
 #[cfg(target_os = "macos")]
@@ -127,6 +136,17 @@ mod tests {
             assert!(!dir.join("history.json.tmp").exists());
         }
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn only_a_drive_that_cannot_flush_fully_gets_the_weaker_flush() {
+        const EIO: i32 = 5;
+        const ENOSPC: i32 = 28;
+        const ENOTSUP: i32 = 45;
+        assert!(full_flush_is_unsupported(&io::Error::from_raw_os_error(ENOTSUP)));
+        for real in [EIO, ENOSPC] {
+            assert!(!full_flush_is_unsupported(&io::Error::from_raw_os_error(real)), "{real}");
+        }
     }
 
     #[test]

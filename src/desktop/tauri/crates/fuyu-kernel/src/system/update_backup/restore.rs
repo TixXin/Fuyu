@@ -1,5 +1,5 @@
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::BTreeSet,
     fs, io,
     path::{Path, PathBuf},
@@ -17,6 +17,7 @@ pub(super) const STAGING: &str = ".tmp-restore";
 const STATE: &str = ".state";
 const MEGABYTE: u64 = 1024 * 1024;
 const RESERVED: usize = 1024 * 1024;
+const PATIENCE: u32 = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RestoreFailure {
@@ -69,8 +70,12 @@ pub(super) fn free_reserved(home: &Path) {
     let _ = fs::remove_file(reserve_in(home));
 }
 
-fn move_file(from: &Path, to: &Path) -> io::Result<()> {
-    match fs_write::rename_file(from, to) {
+fn begun_in(home: &Path) -> PathBuf {
+    staging(home).join("begun")
+}
+
+fn move_file(from: &Path, to: &Path, patient: bool) -> io::Result<()> {
+    match if patient { fs_write::rename_file(from, to) } else { fs::rename(from, to) } {
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
             fs_write::replace_file_durably(to, &fs::read(from)?)?;
             fs_write::remove_file(from)
@@ -89,17 +94,24 @@ struct Swapping<'a> {
     ready: PathBuf,
     aside: PathBuf,
     before_step: RefCell<&'a mut dyn FnMut(&str)>,
+    patience: Cell<u32>,
 }
 
 impl Swapping<'_> {
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
         (self.before_step.borrow_mut())(&to.to_string_lossy());
-        move_file(from, to)
+        move_file(from, to, self.patience.get() > 0)
     }
 
     fn remove(&self, path: &Path) -> io::Result<()> {
         (self.before_step.borrow_mut())(&path.to_string_lossy());
-        fs_write::remove_file(path)
+        if self.patience.get() > 0 {
+            return fs_write::remove_file(path);
+        }
+        match fs::remove_file(path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
     }
 
     fn rename_if_there(&self, from: &Path, to: &Path) -> io::Result<()> {
@@ -119,10 +131,17 @@ fn holds(path: &Path, entry: &Entry) -> bool {
     fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() == entry.size) && check(path, entry).is_ok()
 }
 
+fn settings_are_in_place(home: &Path, manifest: &Manifest) -> bool {
+    let settings = manifest.files.iter().find(|entry| entry.path == SETTINGS_FILE);
+    let in_place = |entry: &Entry, name: &str| holds(&home.join(name), entry);
+    settings.is_some_and(|entry| in_place(entry, SETTINGS_FILE)) && manifest.settings_times.as_ref().is_some_and(|entry| in_place(entry, SETTINGS_TIMES))
+}
+
 pub(super) fn get_ready(home: &Path, dir: &Path, manifest: &Manifest, starting: bool) -> Result<(), RestoreFailure> {
     let ready = ready_in(home);
+    let settings_done = starting && settings_are_in_place(home, manifest);
     let in_place = |entry: &Entry, relative: &Path| {
-        let may_still_change = entry.path == SETTINGS_TIMES || (!starting && FILES.contains(&entry.path.as_str()));
+        let may_still_change = (entry.path == SETTINGS_TIMES && !settings_done) || (!starting && FILES.contains(&entry.path.as_str()));
         !may_still_change && holds(&home.join(relative), entry)
     };
     let missing: Vec<(&Entry, PathBuf)> = entries(manifest)
@@ -145,9 +164,8 @@ pub(super) fn get_ready(home: &Path, dir: &Path, manifest: &Manifest, starting: 
         }
         fs_write::write_one_of_many(&reserve_in(home), &vec![0; RESERVED]).map_err(|error| RestoreFailure::from_write(STAGING, &error, needed))
     });
-    match &written {
-        Ok(()) => fs_write::settle_folders([staging(home).as_path()]),
-        Err(_) => clear(home),
+    if written.is_ok() {
+        fs_write::settle_folders([staging(home).as_path()]);
     }
     written
 }
@@ -158,7 +176,7 @@ pub(super) fn clear(home: &Path) {
         let (kept, beside) = (aside.join(&name), home.join(&name));
         let untouched = fs::read_to_string(aside.join(format!("{main}{STATE}"))).is_ok_and(|state| state == state_of(&home.join(main)));
         if untouched && kept.exists() && !beside.exists() {
-            if let Err(error) = move_file(&kept, &beside) {
+            if let Err(error) = move_file(&kept, &beside, true) {
                 eprintln!("could not put {name} back where it was: {error}");
                 return;
             }
@@ -170,23 +188,33 @@ pub(super) fn clear(home: &Path) {
 pub(super) fn put_back(home: &Path, dir: &Path, id: &str, before_step: &mut dyn FnMut(&str)) -> Result<(), RestoreFailure> {
     let manifest = store::read_manifest(dir).ok_or_else(|| RestoreFailure::Unusable(format!("backup {id} is missing")))?;
     store::verify(dir, &manifest).map_err(|error| RestoreFailure::Unusable(format!("backup {id} is damaged: {error}")))?;
-    get_ready(home, dir, &manifest, true)?;
+    let begun = fs::read_to_string(begun_in(home)).is_ok_and(|begun| begun == id);
+    match get_ready(home, dir, &manifest, true) {
+        Err(failure) if begun => eprintln!("going on with the files that are ready: {failure}"),
+        result => result?,
+    }
     let marker = serde_json::json!({ "id": id }).to_string();
     let noted = fs::read_to_string(restored_marker(home)).is_ok_and(|noted| noted == marker);
     if noted { Ok(()) } else { fs_write::replace_file_durably(&restored_marker(home), marker.as_bytes()) }
         .map_err(|error| RestoreFailure::from_write("could not note the restore for sync", &error, 1))?;
-    let swapping = Swapping { home, ready: ready_in(home), aside: aside_in(home), before_step: RefCell::new(before_step) };
+    if !begun {
+        fs_write::replace_file_durably(&begun_in(home), id.as_bytes()).map_err(|error| RestoreFailure::from_write(STAGING, &error, 1))?;
+    }
+    let swapping =
+        Swapping { home, ready: ready_in(home), aside: aside_in(home), before_step: RefCell::new(before_step), patience: Cell::new(PATIENCE) };
     let mut left = Vec::new();
     let mut folders = BTreeSet::from([home.to_path_buf()]);
     for entry in &manifest.files {
         let Some(relative) = safe_relative(&entry.path) else { continue };
         let swapped = match entry.path.as_str() {
+            SETTINGS_FILE if settings_are_in_place(home, &manifest) => Ok(()),
             SETTINGS_FILE => swap_settings(&swapping, entry, manifest.settings_times.as_ref()),
             CLIPBOARD_DB => swap_clipboard_db(&swapping, entry),
             _ => swap(&swapping, entry, &relative),
         };
         if let Err(error) = swapped {
             eprintln!("could not put {} back: {error}", entry.path);
+            swapping.patience.set(swapping.patience.get().saturating_sub(1));
             left.push(if holds(&home.join(&relative), entry) { SETTINGS_TIMES.to_owned() } else { entry.path.clone() });
         }
         folders.extend(home.join(&relative).parent().map(Path::to_path_buf));
@@ -207,6 +235,9 @@ fn swap(swapping: &Swapping, entry: &Entry, relative: &Path) -> io::Result<()> {
     }
     target.parent().map_or(Ok(()), fs::create_dir_all)?;
     let ready = swapping.ready.join(relative);
+    if !ready.is_file() {
+        return Err(io::Error::new(io::ErrorKind::NotFound, "it could not be made ready"));
+    }
     swapping.rename(&ready, &target)
 }
 
