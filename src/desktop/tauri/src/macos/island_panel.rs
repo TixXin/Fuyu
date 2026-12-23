@@ -286,10 +286,16 @@ fn float_above_island(window: &WebviewWindow, panel: &PanelHandle<tauri::Wry>) -
 }
 
 pub(crate) fn forget_panel<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str) {
+    let Some(mtm) = objc2::MainThreadMarker::new() else {
+        let (handle, label) = (app.clone(), label.to_string());
+        let _ = app.run_on_main_thread(move || forget_panel(&handle, &label));
+        return;
+    };
     if let Ok(panel) = app.get_webview_panel(label) {
         swap_hover_key_look(panel_key(panel.as_panel()), false);
         panel.resign_key_window();
         panel.hide();
+        super::island_glass::detach_window_glass(panel.as_panel(), mtm);
         let mask = panel.as_panel().styleMask() & !objc2_app_kit::NSWindowStyleMask::NonactivatingPanel;
         let _ = panel.set_style_mask(mask);
         let _ = panel.to_window();

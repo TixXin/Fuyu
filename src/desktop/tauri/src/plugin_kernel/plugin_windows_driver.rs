@@ -746,6 +746,11 @@ fn attach_events(window: &WebviewWindow, plugin_id: String, window_id: String, l
                     })
                 })
             }
+            #[cfg(target_os = "macos")]
+            WindowEvent::CloseRequested { .. } => {
+                crate::macos::island_panel::forget_panel(tracked.app_handle(), &label);
+                None
+            }
             WindowEvent::Destroyed => {
                 hit_test::remove_target(&label);
                 bounds::forget_window(&label);
