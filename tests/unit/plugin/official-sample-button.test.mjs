@@ -59,3 +59,14 @@ for (const [name, [apply, method, fileName, mine, key]] of Object.entries(PLUGIN
     assert.match(readFileSync(`${path}.bak`, "utf8"), /mine/i);
   });
 }
+
+test("alarm: a new alarm with its days is added to the list that just became readable", async (t) => {
+  const dataDir = join(scratch, "alarm-days");
+  const path = join(dataDir, "alarms.json");
+  mkdirSync(path, { recursive: true });
+  const host = runOfficialHost(t, alarm, { dataDir, extras: offline, services: { "messages/v1": { notify: async () => {} }, "reminders/v1": {} } });
+  rmSync(path, { recursive: true });
+  writeFileSync(path, JSON.stringify(PLUGINS.alarm[3]));
+  await host.call(ALARM.add, { time: "09:10", label: "New", days: [2, 3], tone: "chime" });
+  assert.deepEqual(JSON.parse(readFileSync(path, "utf8")).alarms.map((item) => [item.label, item.days]), [["Mine", [1]], ["New", [2, 3]]]);
+});
