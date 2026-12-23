@@ -59,6 +59,16 @@ try {
   await send("translation-selection-blocked", "elevated");
   check(peek() === BLOCKED, "带原因的管理员提示不变");
 
+  const handedOver = () => JSON.parse(localStorage.getItem("fuyu-translation-handoff") ?? "null") as { source: string; output: string } | null;
+  await send("translation-selection", "first");
+  await until(() => translated.length === 2);
+  const finishFirst = finish;
+  await send("translation-selection", "second");
+  await until(() => translated.length === 3);
+  await act(async () => { finish("第二段"); await new Promise((done) => setTimeout(done, 50)); });
+  await act(async () => { finishFirst("第一段"); await new Promise((done) => setTimeout(done, 50)); });
+  check(peek() === "第二段" && handedOver()?.source === "second" && handedOver()?.output === "第二段", `先翻的那段晚到时，点开仍是岛上显示的这一段（${handedOver()?.source}）`);
+
   await send("translation-selection", "");
   check(peek() === "没有可翻译的文字", "普通窗口没有文字时仍是原来的提示");
 
