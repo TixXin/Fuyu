@@ -1,0 +1,18 @@
+{
+  "name": "@fuyu/own-data-file",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reads and writes a file an official plugin keeps in its data folder without losing what the user wrote",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.mts",
+      "default": "./src/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=22.15"
+  }
+}
