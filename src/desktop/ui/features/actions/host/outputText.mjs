@@ -48,9 +48,34 @@ function decodeAs(encoding, bytes, fatal) {
   }
 }
 
+function secondByteFits(lead, byte) {
+  if (byte < (lead === 0xe0 ? 0xa0 : lead === 0xf0 ? 0x90 : 0x80)) return false;
+  return byte <= (lead === 0xed ? 0x9f : lead === 0xf4 ? 0x8f : 0xbf);
+}
+
+export function looksLikeUtf8(bytes) {
+  let whole = 0;
+  let broken = 0;
+  for (let at = 0; at < bytes.length; ) {
+    const lead = bytes[at];
+    if (lead < 0x80) {
+      at += 1;
+      continue;
+    }
+    const size = lead >= 0xc2 && lead <= 0xdf ? 2 : lead >= 0xe0 && lead <= 0xef ? 3 : lead >= 0xf0 && lead <= 0xf4 ? 4 : 0;
+    let fits = 1;
+    while (fits < size && at + fits < bytes.length && (fits === 1 ? secondByteFits(lead, bytes[at + 1]) : (bytes[at + fits] & 0xc0) === 0x80)) fits += 1;
+    if (size > 0 && fits === size) whole += 1;
+    else if (size === 0 || at + fits < bytes.length) broken += 1;
+    at += size > 0 && fits === size ? size : 1;
+  }
+  return whole > broken * 2;
+}
+
 export async function readOutput(bytes, outputEncoding) {
   const text = decodeAs("utf-8", bytes, true);
   if (text !== null) return text;
+  if (looksLikeUtf8(bytes)) return bytes.toString("utf8");
   const encoding = await outputEncoding();
   return (encoding ? decodeAs(encoding, bytes, false) : null) ?? bytes.toString("utf8");
 }

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { httpRequest } from "../../../src/desktop/ui/features/actions/host/http.mjs";
 import { inputMatches, regexTest } from "../../../src/desktop/ui/features/actions/host/match.mjs";
-import { createOutputEncoding, encodingFromRegistry } from "../../../src/desktop/ui/features/actions/host/outputText.mjs";
+import { createOutputEncoding, encodingFromRegistry, readOutput } from "../../../src/desktop/ui/features/actions/host/outputText.mjs";
 import { cleanEnv, runProgram } from "../../../src/desktop/ui/features/actions/host/program.mjs";
 import { runSteps } from "../../../src/desktop/ui/features/actions/host/runner.mjs";
 import { createSteps } from "../../../src/desktop/ui/features/actions/host/steps.mjs";
@@ -228,6 +228,19 @@ test("a program that writes in the system code page is read in that code page, a
   assert.equal(await runProgram({ program: process.execPath, args: print(gbk), outputEncoding }), "中文\r\n");
   await assert.rejects(runProgram({ program: process.execPath, args: print(gbk, "stderr", 3), outputEncoding }), (error) => error.code === "exit" && error.message.endsWith(": 中文"));
   assert.equal(await runProgram({ program: process.execPath, args: print([0x61, 0xff]), outputEncoding: async () => null }), "a\ufffd", "without a known code page it reads as before");
+});
+
+test("UTF-8 output with a cut or stray byte stays UTF-8, and code page text of any length does not pass for it", async () => {
+  const read = (bytes) => readOutput(Buffer.from(bytes), async () => "gbk");
+  const text = Buffer.from("你好,世界。构建完成,共 3 个文件");
+  for (const cut of [1, 2]) assert.equal(await read(text.subarray(0, text.length - cut)), "你好,世界。构建完成,共 3 个文\ufffd");
+  assert.equal(await read([...text, 0x0a, 0xff, 0x0a, ...text]), `${text}\n\ufffd\n${text}`);
+  const chinese = [0xd6, 0xd0, 0xce, 0xc4];
+  assert.match(await read([...text, 0x0a, ...text, 0x0a, ...chinese]), /^你好,世界。.*\n你好,世界。.*\n/, "one line in the code page does not garble the rest");
+  assert.equal(await read(chinese), "中文");
+  assert.equal(await read([...Buffer.from("ok "), 0xe4, 0xbd]), "ok 浣", "two bytes alone say nothing about UTF-8");
+  const line = [0xb2, 0xbb, 0xca, 0xc7, 0xc4, 0xda, 0xb2, 0xbf, 0xbb, 0xf2, 0xcd, 0xe2, 0xb2, 0xbf, 0xc3, 0xfc, 0xc1, 0xee];
+  assert.equal(await read(line), "不是内部或外部命令");
 });
 
 test("the system code page comes from the registry on Windows, once, and is not looked up elsewhere", async () => {
