@@ -485,6 +485,7 @@ fn an_abandoned_open_finishing_late_leaves_a_newer_recording_running() {
 #[test]
 fn cancelling_a_download_does_not_wait_for_a_silent_server() {
     use super::download::{cancel, fetch, reset_cancel, Failure, Progress};
+    use crate::system::download_mirrors::{Lane, Source};
     struct ResetCancel;
     impl Drop for ResetCancel {
         fn drop(&mut self) {
@@ -501,7 +502,7 @@ fn cancelling_a_download_does_not_wait_for_a_silent_server() {
         cancel();
     });
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    let result = runtime.block_on(fetch(&Phases::default(), &client, &url, &dir.join("part"), &NESTED, "test", &Progress { done: 0, total: 1 }));
+    let result = runtime.block_on(fetch(&Phases::default(), &client, &Source { name: "test", url }, &Lane::solo(), &dir.join("part"), &NESTED, &Progress { done: 0, total: 1 }));
     assert!(matches!(result, Err(Failure::Cancelled)), "{result:?}");
     let _ = fs::remove_dir_all(dir);
 }

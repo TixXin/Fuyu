@@ -12,7 +12,7 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT};
 use semver::Version;
 use sha2::{Digest, Sha256};
 
-use crate::system::download_mirrors::{Failure, FailureKind, CONNECT_TIMEOUT, READ_TIMEOUT};
+use crate::system::download_mirrors::{claim_body, Failure, FailureKind, Lane, CONNECT_TIMEOUT, READ_TIMEOUT};
 
 const WRITE_BUFFER_BYTES: usize = 64 * 1024;
 const PART_PREFIX: &str = "pkg-";
@@ -300,6 +300,7 @@ fn build_client(request: &DownloadRequest<'_>) -> Result<reqwest::Client, StageE
 
 pub async fn download_to_disk<C, D>(
     request: DownloadRequest<'_>,
+    lane: &Lane,
     mut on_chunk: C,
     on_finish: D,
 ) -> Result<StagedDownload, StageError>
@@ -333,6 +334,7 @@ where
         .send()
         .await
         .map_err(StageError::Reqwest)?;
+    lane.moved();
 
     if !response.status().is_success() {
         return Err(StageError::Status(format!(
@@ -350,25 +352,33 @@ where
         return Err(StageError::TooLarge(request.max_bytes));
     }
 
+    let head = claim_body(&mut response, lane).await.map_err(StageError::Reqwest)?;
     let (path, file) = create_staged_file(request.staged_dir, request.announced_version)?;
     let guard = TempFileGuard::new(path.clone());
     let mut writer = BufWriter::with_capacity(WRITE_BUFFER_BYTES, file);
     let mut sha256 = Sha256::new();
     let mut total_written: u64 = 0;
 
-    while let Some(chunk) = response.chunk().await.map_err(StageError::Reqwest)? {
+    let mut keep = |chunk: &[u8]| -> Result<(), StageError> {
         if total_written.saturating_add(chunk.len() as u64) > request.max_bytes {
             return Err(StageError::TooLarge(request.max_bytes));
         }
         writer
-            .write_all(&chunk)
+            .write_all(chunk)
             .map_err(|error| StageError::Io(format!("Could not write staged update chunk: {error}")))?;
         if let Some(verifier) = stream_verifier.as_mut() {
-            verifier.update(&chunk);
+            verifier.update(chunk);
         }
-        sha256.update(&chunk);
+        sha256.update(chunk);
         total_written = total_written.saturating_add(chunk.len() as u64);
         on_chunk(chunk.len(), content_length);
+        Ok(())
+    };
+    for chunk in &head {
+        keep(chunk)?;
+    }
+    while let Some(chunk) = response.chunk().await.map_err(StageError::Reqwest)? {
+        keep(&chunk)?;
     }
     writer
         .flush()

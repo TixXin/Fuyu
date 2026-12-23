@@ -13,6 +13,15 @@ use base64::Engine;
 use ring::signature::{Ed25519KeyPair, KeyPair};
 
 use super::*;
+use crate::system::download_mirrors::{race, Source};
+
+async fn download_to_disk<C, D>(request: DownloadRequest<'_>, on_chunk: C, on_finish: D) -> Result<StagedDownload, StageError>
+where
+    C: FnMut(usize, Option<u64>),
+    D: FnOnce(),
+{
+    super::download_to_disk(request, &Lane::solo(), on_chunk, on_finish).await
+}
 
 const BLAKE2B_IV: [u64; 8] = [
     0x6a09e667f3bcc908,
@@ -505,5 +514,43 @@ fn a_download_over_the_size_limit_stops_and_leaves_no_file() {
         assert!(matches!(err, StageError::TooLarge(65536)), "with_length={with_length}: {err}");
         assert!(part_file_sizes(&dir).is_empty(), "with_length={with_length}");
     }
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_source_that_stops_after_its_headers_gives_way_and_leaves_no_file_behind() {
+    use std::io::{Read, Write};
+
+    let payload = make_payload(512 * 1024);
+    let (pubkey, signature) = make_keypair_and_signature(&payload, "timestamp:1700000000\tversion:1.2.3", true);
+    let stuck = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let stuck_url = format!("http://{}/update.tar.gz", stuck.local_addr().unwrap());
+    let stuck_server = thread::spawn(move || {
+        let (mut stream, _) = stuck.accept().unwrap();
+        let _ = stream.read(&mut [0u8; 4096]);
+        let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 524288\r\n\r\nonly the start");
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(20)));
+        let _ = stream.read(&mut [0u8; 16]);
+    });
+    let (good_url, good_server) = serve_once(payload.clone());
+    let dir = temp_staged_dir("raced");
+    let sources = vec![Source { name: "GitHub", url: stuck_url }, Source { name: "gh-proxy.org", url: good_url }];
+
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let (staged, name) = runtime
+        .block_on(race(sources, true, |_: &StageError| false, |source, lane| {
+            let (signature, pubkey, dir) = (&signature, &pubkey, &dir);
+            async move {
+                super::download_to_disk(request(&source.url, signature, pubkey, "1.2.3", MAX_PACKAGE_BYTES, dir), &lane, |_, _| {}, || {}).await
+            }
+        }))
+        .unwrap();
+    good_server.join().unwrap();
+    stuck_server.join().unwrap();
+
+    assert_eq!(name, "gh-proxy.org");
+    assert_eq!(staged.package.read_verified().unwrap(), payload);
+    assert_eq!(part_file_sizes(&dir), vec![payload.len() as u64]);
+    drop(staged);
     let _ = fs::remove_dir_all(&dir);
 }
