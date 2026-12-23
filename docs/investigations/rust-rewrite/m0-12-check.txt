@@ -1,0 +1,18 @@
+writer: 15 cases, 14 written (over-length is meant to be rejected). reader: CredReadW only
+same 15/15, never-written reports missing: true
+ascii-key             written=true  read=found   same=true
+custom-address        written=true  read=found   same=true
+plugin-scoped         written=true  read=found   same=true
+chinese-value         written=true  read=found   same=true
+chinese-user          written=true  read=found   same=true
+emoji                 written=true  read=found   same=true
+email-user            written=true  read=found   same=true
+slash-user            written=true  read=found   same=true
+empty                 written=true  read=found   same=true
+nul-inside            written=true  read=found   same=true
+base64-like           written=true  read=found   same=true
+max-length            written=true  read=found   same=true
+max-length-chinese    written=true  read=found   same=true
+over-length           written=false read=missing same=true
+chunked               written=true  read=found   same=true
+cleanup: 19 removed, 0 m0fake-* entries left
