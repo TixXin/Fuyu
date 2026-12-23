@@ -7,7 +7,7 @@ use tauri::WebviewWindow;
 
 use crate::{user_error::UserError, win32::taskbar_shell};
 
-pub(crate) use dock::{current, reserve, resize_reserved, set_preferred, set_raised, undock, DockState, DockStatus};
+pub(crate) use dock::{current, handle, reserve, resize_reserved, set_preferred, set_raised, undock, DockState, DockStatus};
 pub(crate) use layout::{BarEdge, Rect};
 pub(crate) use preview::{drop_at, forget as forget_preview, DropSpot};
 pub use snapshot::TaskbarLayout;
