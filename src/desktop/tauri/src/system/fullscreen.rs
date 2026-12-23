@@ -137,6 +137,14 @@ fn read(app: &AppHandle, cached: &mut Option<(u64, windows::Win32::Foundation::H
 }
 
 #[cfg(windows)]
+pub(crate) fn reports_a_fullscreen_app(report: FullscreenReport) -> bool {
+    let listed = applied_to(report, NEVER_FULLSCREEN.lock().unwrap_or_else(PoisonError::into_inner).clone());
+    win32::window::reports_a_fullscreen_app(win32::window::foreground_window(), std::process::id(), report, &|process| {
+        is_listed(&listed, || win32::process::image_path(process))
+    })
+}
+
+#[cfg(windows)]
 fn own_cover_in_front() -> bool {
     let front = win32::window::foreground_window();
     win32::window::process_id(front) == std::process::id() && win32::window::covers_its_monitor(front)

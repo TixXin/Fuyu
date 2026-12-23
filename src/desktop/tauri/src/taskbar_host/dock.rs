@@ -5,6 +5,7 @@ use std::{
 };
 
 use serde::Serialize;
+use fuyu_platform::fullscreen_match::FullscreenReport;
 use tauri::{Emitter, WebviewWindow};
 use windows::Win32::Foundation::{HWND, RECT};
 
@@ -12,7 +13,10 @@ use super::{
     layout::{self, BarEdge, Rect},
     snapshot::{self, Bar},
 };
-use crate::win32::{notification_state, taskbar_shell, taskbar_slot, window};
+use crate::{
+    system::fullscreen,
+    win32::{notification_state, taskbar_shell, taskbar_slot, window},
+};
 
 pub(crate) const DOCK_CHANGED_EVENT: &str = "taskbar-dock-changed";
 const TICK: Duration = Duration::from_millis(500);
@@ -249,8 +253,12 @@ fn want_of(item: &Docked, bar: &Bar) -> layout::Want {
     }
 }
 
+fn hides_for_fullscreen(report: FullscreenReport, is_fullscreen_app: impl FnOnce(FullscreenReport) -> bool) -> bool {
+    report != FullscreenReport::Nothing && is_fullscreen_app(report)
+}
+
 fn tick(bars: &[Bar]) {
-    let fullscreen = notification_state::fullscreen_app_in_front();
+    let fullscreen = hides_for_fullscreen(notification_state::fullscreen_report(), fullscreen::reports_a_fullscreen_app);
     let light = taskbar_shell::uses_light_theme();
     let mut shared = shared();
     let docked = &mut shared.docked;
@@ -348,6 +356,7 @@ fn apply(item: &mut Docked, taskbar: Option<HWND>, state: DockState) -> Option<C
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fuyu_platform::fullscreen_match::{reports_a_fullscreen_app, IntRect, Win32FullscreenCandidate};
 
     fn bar(monitor: Rect, primary: bool) -> Bar {
         Bar {
@@ -373,5 +382,34 @@ mod tests {
         let both = [bar(lower, true), bar(upper, false)];
         assert_eq!(bar_index(&both, Some(upper)), Some(1));
         assert_eq!(bar_index(&both, Some(lower)), Some(0));
+    }
+
+    #[test]
+    fn a_maximized_window_without_a_title_bar_keeps_the_taskbar_widgets() {
+        let screen = Some(IntRect { left: 0, top: 0, right: 1920, bottom: 1080 });
+        let bare = Win32FullscreenCandidate {
+            pid: 4200,
+            own_pid: 1000,
+            visible: true,
+            minimized: false,
+            maximized: true,
+            cloaked: false,
+            has_caption: false,
+            has_thick_frame: true,
+            tool_or_overlay_ex_style: false,
+            is_never_fullscreen: false,
+            class_name: "HwndWrapper[App;;]",
+            window_rect: screen,
+            monitor_rect: screen,
+        };
+        let page = Win32FullscreenCandidate { has_thick_frame: false, class_name: "Chrome_WidgetWin_1", ..bare };
+        let listed = Win32FullscreenCandidate { is_never_fullscreen: true, ..page };
+        let hides = |report, window| hides_for_fullscreen(report, |report| reports_a_fullscreen_app(report, window, || false));
+        assert!(hides(FullscreenReport::Busy, page));
+        assert!(!hides(FullscreenReport::Busy, bare));
+        assert!(!hides(FullscreenReport::Busy, listed));
+        assert!(hides(FullscreenReport::Exclusive, bare));
+        assert!(hides(FullscreenReport::Exclusive, listed));
+        assert!(!hides_for_fullscreen(FullscreenReport::Nothing, |_| panic!("nothing was reported")));
     }
 }
