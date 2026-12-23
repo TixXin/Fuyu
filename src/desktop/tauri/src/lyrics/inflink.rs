@@ -8,7 +8,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::system::download_mirrors::{self, Failure, FailureKind};
+use crate::system::download_mirrors::{self, Exhausted, Failure, FailureKind, Lane};
 use crate::user_error::UserError;
 
 const PLUGIN_NAME: &str = "InfLink-rs";
@@ -136,10 +136,8 @@ async fn latest_release(client: &reqwest::Client) -> Result<Release, UserError> 
     response.json().await.map_err(|error| release_error(&Failure::from_reqwest(&error)))
 }
 
-async fn download_from(client: &reqwest::Client, url: &str, hash: &str) -> Result<Vec<u8>, Failure> {
-    let package = download_mirrors::fetch(client, url, MAX_PACKAGE_BYTES)
-        .await?
-        .ok_or_else(|| Failure::new(FailureKind::Status, "answered 404 Not Found"))?;
+async fn download_from(client: &reqwest::Client, url: &str, hash: &str, lane: &Lane) -> Result<Vec<u8>, Failure> {
+    let package = download_mirrors::fetch_alone(client, url, MAX_PACKAGE_BYTES, lane).await?;
     if sha256_hex(&package) != hash {
         return Err(Failure::new(FailureKind::Invalid, "the file does not match GitHub's sha256"));
     }
@@ -150,10 +148,13 @@ async fn download(client: &reqwest::Client, asset: &Asset, hash: &str) -> Result
     if asset.size > MAX_PACKAGE_BYTES {
         return Err(format!("The InfLink-rs package is unexpectedly large ({} bytes)", asset.size).into());
     }
-    download_mirrors::first_success(&asset.browser_download_url, |source| async move { download_from(client, &source.url, hash).await })
-        .await
-        .map(|(package, _)| package)
-        .map_err(|failed| failed.to_user_error(PLUGIN_NAME))
+    let sources = download_mirrors::sources(&asset.browser_download_url);
+    download_mirrors::race(sources, download_mirrors::hedging(), |_| false, |source, lane| async move {
+        download_from(client, &source.url, hash, &lane).await
+    })
+    .await
+    .map(|(package, _)| package)
+    .map_err(|attempts| Exhausted { attempts }.to_user_error(PLUGIN_NAME))
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {

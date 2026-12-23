@@ -1,5 +1,6 @@
 pub mod config;
 pub mod probe;
+pub mod race;
 #[cfg(test)]
 mod tests;
 
@@ -17,6 +18,8 @@ pub use config::{
     build_view, is_github, load_file, normalize_settings, resolve_sources, save_file, strip_mirror_prefix,
     GithubMirrorSettings, GithubMirrorsView, MirrorMode, MirrorProbeResult, SaveGithubMirrorsInput, Source, FILE_NAME,
 };
+
+pub use race::{claim_body, fetch_alone, hedging, race, Lane};
 
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 pub const READ_TIMEOUT: Duration = Duration::from_secs(30);
