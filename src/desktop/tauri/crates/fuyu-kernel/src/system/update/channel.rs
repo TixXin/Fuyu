@@ -34,12 +34,18 @@ pub fn channel_endpoints(configured: &[Url], channel: &str) -> Result<Vec<Url>, 
     }
 }
 
-pub fn source_groups(endpoints: Vec<Url>) -> Vec<Vec<Url>> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    Site,
+    Github,
+}
+
+pub fn source_groups(endpoints: Vec<Url>) -> Vec<(Origin, Vec<Url>)> {
     let (site, github): (Vec<Url>, Vec<Url>) = endpoints.into_iter().partition(|endpoint| {
         let path = endpoint.path();
         path.ends_with(SITE_STABLE_MANIFEST) || path.ends_with(SITE_BETA_MANIFEST)
     });
-    [site, github].into_iter().filter(|group| !group.is_empty()).collect()
+    [(Origin::Site, site), (Origin::Github, github)].into_iter().filter(|(_, group)| !group.is_empty()).collect()
 }
 
 pub fn pick_newest<T>(results: Vec<Result<Option<T>, String>>, version: impl Fn(&T) -> &str) -> Result<Option<T>, String> {
@@ -73,22 +79,23 @@ pub fn pick_newest<T>(results: Vec<Result<Option<T>, String>>, version: impl Fn(
 
 pub const GRACE: Duration = Duration::from_secs(3);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Patience {
-    Asked,
-    Background,
+#[derive(Debug, PartialEq, Eq)]
+pub struct Answer<T> {
+    pub found: Option<T>,
+    pub complete: bool,
 }
 
-pub async fn newest_answer<T, F>(checks: Vec<F>, patience: Patience, version: impl Fn(&T) -> &str) -> Result<Option<T>, String>
+pub async fn newest_answer<T, F>(checks: Vec<(Origin, F)>, version: impl Fn(&T) -> &str) -> Result<Answer<T>, String>
 where
     F: Future<Output = Result<Option<T>, String>>,
 {
-    let mut running: Vec<Pin<Box<F>>> = checks.into_iter().map(Box::pin).collect();
-    let mut results: Vec<Result<Option<T>, String>> = Vec::new();
+    let mut results: Vec<Option<Result<Option<T>, String>>> = checks.iter().map(|_| None).collect();
+    let mut running: Vec<(usize, Origin, Pin<Box<F>>)> =
+        checks.into_iter().enumerate().map(|(slot, (origin, check))| (slot, origin, Box::pin(check))).collect();
     let mut grace: Option<Pin<Box<tokio::time::Sleep>>> = None;
     while !running.is_empty() {
         let ended = poll_fn(|cx| {
-            for (at, check) in running.iter_mut().enumerate() {
+            for (at, (_, _, check)) in running.iter_mut().enumerate() {
                 if let Poll::Ready(result) = check.as_mut().poll(cx) {
                     return Poll::Ready(Some((at, result)));
                 }
@@ -100,15 +107,15 @@ where
         })
         .await;
         let Some((at, result)) = ended else { break };
-        drop(running.swap_remove(at));
-        results.push(result);
-        let answered = results.iter().any(Result::is_ok);
-        let found = results.iter().any(|result| matches!(result, Ok(Some(_))));
-        if grace.is_none() && (found || (answered && patience == Patience::Background)) {
+        let (slot, origin, _) = running.swap_remove(at);
+        if origin == Origin::Site && matches!(result, Ok(Some(_))) {
             grace = Some(Box::pin(tokio::time::sleep(GRACE)));
         }
+        results[slot] = Some(result);
     }
-    pick_newest(results, version)
+    let complete = results.iter().all(|result| matches!(result, Some(Ok(_))));
+    let found = pick_newest(results.into_iter().flatten().collect(), version)?;
+    Ok(Answer { found, complete })
 }
 
 #[cfg(test)]
@@ -176,8 +183,8 @@ mod tests {
         ]);
         let groups = source_groups(endpoints.clone());
         assert_eq!(groups, vec![
-            vec![endpoints[0].clone(), endpoints[2].clone()],
-            vec![endpoints[1].clone(), endpoints[3].clone()],
+            (Origin::Site, vec![endpoints[0].clone(), endpoints[2].clone()]),
+            (Origin::Github, vec![endpoints[1].clone(), endpoints[3].clone()]),
         ]);
         assert_eq!(source_groups(urls(&["https://github.com/o/r/releases/latest/download/latest.json"])).len(), 1);
     }

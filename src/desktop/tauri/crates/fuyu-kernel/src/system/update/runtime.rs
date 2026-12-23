@@ -2,7 +2,7 @@ use serde::Serialize;
 
 use fuyu_base::user_error::UserError;
 
-use super::staged::StagedPackage;
+use super::{policy::is_newer, staged::StagedPackage};
 
 pub const STATE_EVENT: &str = "updater-state-changed";
 
@@ -126,13 +126,19 @@ impl<T> Runtime<T> {
         Ok(())
     }
 
-    pub fn complete_check(&mut self, found: Option<(T, String, String)>) {
+    pub fn complete_check(&mut self, found: Option<(T, String, String)>, complete: bool) {
         self.snapshot.channel = self.checking_channel.take();
+        let keeps_ready = !complete
+            && self.ready.is_some()
+            && self.pending_channel == self.snapshot.channel
+            && found.as_ref().is_none_or(|(_, version, _)| is_newer(version, &self.snapshot.next_version));
         self.snapshot.last_checked_at = Some(now());
         self.snapshot.check_failures = 0;
         self.snapshot.downloaded = 0;
         self.snapshot.total = 0;
-        if let Some((update, version, notes)) = found {
+        if keeps_ready {
+            self.snapshot.stage = Stage::Ready;
+        } else if let Some((update, version, notes)) = found {
             let same = self.ready.is_some()
                 && version == self.snapshot.next_version
                 && self.pending_channel == self.snapshot.channel;
@@ -164,6 +170,11 @@ impl<T> Runtime<T> {
             self.checking_channel = None;
             self.snapshot.check_failures = self.snapshot.check_failures.saturating_add(1);
         }
+    }
+
+    pub fn offered(&self) -> Option<(&str, &str)> {
+        matches!(self.snapshot.stage, Stage::Available | Stage::Ready)
+            .then_some((self.snapshot.next_version.as_str(), self.snapshot.notes.as_str()))
     }
 
     fn check_target(&self, version: Option<&str>, channel: Option<&str>) -> Result<(), UserError> {
