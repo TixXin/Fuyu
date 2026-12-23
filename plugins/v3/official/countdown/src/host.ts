@@ -242,7 +242,7 @@ export function apply(ctx: Context) {
       stored.items = sampleItems(currentLocale() === "zh-CN");
       stored.sample = true;
     });
-  });
+  }, { whole: true });
 
   reportSetup();
   ctx.setTimeout(() => void remind(), 5_000);

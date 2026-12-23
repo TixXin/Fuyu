@@ -202,11 +202,11 @@ export function openOwnFile(path, { parse, locale, every, later, back }) {
       return soon.done;
     },
     flush,
-    editing: (clients) => (method, handler) =>
+    editing: (clients) => (method, handler, { whole } = {}) =>
       clients.handle(method, (...args) => {
         if (waiting) {
           readAgain();
-          if (waiting || replacesList(args[0])) throw refusedWrite(locale());
+          if (waiting || (whole ?? replacesList(args[0]))) throw refusedWrite(locale());
         }
         return handler(...args);
       }),

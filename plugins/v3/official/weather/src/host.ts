@@ -427,6 +427,7 @@ export function apply(ctx: Context) {
   }
 
   async function restoreSample(): Promise<WeatherState> {
+    if (config.cities.length > 0 && !config.sample) return snapshot();
     const city = sampleCityFor(currentLocale() === "zh-CN");
     config = normalizeConfig({ cities: [city], activeCityId: city.id, sample: true }, config);
     saveConfigFile();
@@ -448,6 +449,6 @@ export function apply(ctx: Context) {
   edit(METHODS.removeCity, async (params?: { id?: string }) => removeCity(params?.id));
   edit(METHODS.setPrimaryCity, async (params?: { id?: string }) => setPrimaryCity(params?.id));
   edit(METHODS.selectCity, async (params?: { id?: string }) => selectCity(params?.id));
-  edit(METHODS.restoreSample, async () => restoreSample());
+  edit(METHODS.restoreSample, async () => restoreSample(), { whole: true });
   ctx.commands.register("refresh", () => refreshAll(), { title: { "zh-CN": "立即刷新天气", en: "Refresh weather now" } });
 }

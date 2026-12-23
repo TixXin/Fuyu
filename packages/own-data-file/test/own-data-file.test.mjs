@@ -135,6 +135,21 @@ test("a whole list made from the stale view does not replace the one that just c
   assert.equal(at("x.json"), text(1, 2, 9));
 });
 
+test("a method says itself whether it replaces everything", () => {
+  const { file, edit, handlers, put, at, block } = place({ "x.json": null });
+  file.load();
+  edit("sample", () => file.save({ items: [0] }), { whole: true });
+  edit("add", ({ days }) => file.save({ items: days }), { whole: false });
+  put("x.json", text(1, 2));
+  assert.throws(() => handlers.sample(), { code: "file-unreadable" });
+  assert.equal(at("x.json"), text(1, 2));
+  block("x.json");
+  file.load();
+  put("x.json", text(1, 2));
+  handlers.add({ days: [5] });
+  assert.equal(at("x.json"), text(5));
+});
+
 test("a light save leaves the backup alone", () => {
   const { file, at } = place();
   file.load();

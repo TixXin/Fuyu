@@ -374,12 +374,13 @@ export function apply(ctx: Context) {
     });
   });
 
-  edit(METHODS.restoreSample, () =>
-    mutate(() => {
+  edit(METHODS.restoreSample, () => {
+    if (stored.alarms.length > 0 && !stored.sample) return snapshot();
+    return mutate(() => {
       stored.alarms = sampleAlarms(zh(), stored.settings.defaultTone);
       stored.sample = true;
-    }),
-  );
+    });
+  }, { whole: true });
 
   ctx.clients.handle(METHODS.dismiss, dismiss);
   ctx.clients.handle(METHODS.snooze, () => snoozeAlarm(ringing));

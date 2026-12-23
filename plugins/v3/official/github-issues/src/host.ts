@@ -334,10 +334,11 @@ export function apply(ctx: Context) {
   });
 
   edit(METHODS.restoreSample, async () => {
+    if (settings.repos.length > 0 && !settings.sample) return snapshot();
     persist({ ...settings, repos: [...SAMPLE_REPOS], sample: true });
     syncSchedule();
     return refreshAll();
-  });
+  }, { whole: true });
 
   ctx.clients.handle(METHODS.refresh, async (params?: { soft?: unknown }) => refreshAll(params?.soft === true));
 

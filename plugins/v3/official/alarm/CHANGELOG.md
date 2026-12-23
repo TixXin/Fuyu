@@ -3,8 +3,10 @@
 ## 1.2.6
 
 - 修复：文件一时读不出或损坏时，你的闹钟会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+- 「载入示例」不会再盖掉刚读回来的内容。
 
 - Fixed: your alarms could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+- “Load sample” no longer replaces what was just read back.
 
 ## 1.2.5
 

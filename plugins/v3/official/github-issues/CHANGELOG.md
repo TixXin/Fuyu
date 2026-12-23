@@ -3,9 +3,11 @@
 ## 1.2.6
 
 - 修复：文件一时读不出或损坏时，你添加的仓库会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+- 「载入示例」不会再盖掉刚读回来的内容。
 - 修复：靠代理上网时刷不出 issue；现在按浮屿里设置的代理联网。
 
 - Fixed: the repositories you added could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+- “Load sample” no longer replaces what was just read back.
 - Fixed: issues could not be loaded when you need a proxy to get online. Requests now use the proxy set in Fuyu.
 
 ## 1.2.5
