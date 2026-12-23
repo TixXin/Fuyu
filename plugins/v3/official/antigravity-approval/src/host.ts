@@ -6,11 +6,13 @@ import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { aiV1, approvalsV1 } from "@fuyu/plugin-services";
 import { openOwnFile, storedObject, type LoadedFile } from "../../../../../packages/own-data-file/src/index.mjs";
+import { ANSWER_WITHIN_MS, createAsker } from "./askIsland.ts";
 import { createRequestCheck, NONCE_HEADER, sameText, SIGNATURE_HEADER, signReply } from "./hookAuth.ts";
-import { antigravityPresent, install, installed, layoutOf, uninstall, type Layout } from "./install.ts";
+import { antigravityPresent, install, installed, layoutOf, MAX_INPUT_BYTES, uninstall, type Layout } from "./install.ts";
 import { bindLocale, currentLocale } from "./locale.ts";
 import { DEFAULT_CONFIG, METHODS, MODES, normalizeConfig, remember, STRICTEST_CONFIG, TOPICS, type AiState, type ApprovalConfig, type ApprovalMode, type ApprovalState, type ProblemCode, type RecentCall, type Verdict } from "./model.ts";
-import { cliDecidesAlone, isCliSession, parseCliRules, passesQuietly, parseToolCall, replyFor, toolInputFor, WATCHED_TOOL, type HookReply, type ToolCall } from "./policy.ts";
+import { cliDecidesAlone, isCliSession, parseCliRules, passesQuietly, parseToolCall, replyFor, replyWithoutAnswer, WATCHED_TOOL, type HookReply, type NoAnswer, type ToolCall } from "./policy.ts";
+import { submissionFor } from "./submission.ts";
 import { screen, TRIAGE_SYSTEM, TRIAGE_TIMEOUT_MS, type Screen } from "./triage.ts";
 
 export const name = "@fuyu/antigravity-approval";
@@ -20,8 +22,7 @@ export const inject = {
   "ai/v1": { required: false },
 };
 
-const VERSION = "0.4.5";
-const MAX_BODY_BYTES = 64 * 1024;
+const VERSION = "0.4.6";
 
 function configFrom(raw: unknown): ApprovalConfig {
   const source = storedObject(raw, "allowPrefixes");
@@ -43,7 +44,7 @@ function readBody(req: IncomingMessage): Promise<string | null> {
     const chunks: Buffer[] = [];
     req.on("data", (chunk: Buffer) => {
       size += chunk.length;
-      if (size > MAX_BODY_BYTES) {
+      if (size > MAX_INPUT_BYTES) {
         resolve(null);
         req.destroy();
         return;
@@ -133,7 +134,20 @@ export function apply(ctx: Context) {
     return answer?.text ?? null;
   };
 
+  const askIsland = createAsker({
+    submit: (request: ReturnType<typeof submissionFor>) => approvals.submit(request),
+    later: (run, ms) => ctx.setTimeout(run, ms),
+    now: () => Date.now(),
+  });
+
+  const withoutAnswer = (call: ToolCall, why: NoAnswer): HookReply => {
+    const reply = replyWithoutAnswer(why, config.mode);
+    note(call, reply ? "unanswered" : "ask");
+    return reply;
+  };
+
   const judge = async (raw: string): Promise<HookReply> => {
+    const until = Date.now() + ANSWER_WITHIN_MS;
     let call: ToolCall | null = null;
     try {
       call = parseToolCall(JSON.parse(raw));
@@ -154,12 +168,15 @@ export function apply(ctx: Context) {
       }
     }
     try {
-      const outcome = await approvals.submit({ agent: "antigravity", sessionId: call.sessionId, toolName: call.toolName, toolInput: toolInputFor(call), ...(call.cwd ? { cwd: call.cwd } : {}) });
+      const result = await askIsland(submissionFor(call, currentLocale()), until);
+      if (result.kind !== "answered") return withoutAnswer(call, result.kind);
       if (problem === "no-approvals") problem = null;
-      note(call, outcome.decision);
-      return replyFor(outcome);
+      note(call, result.outcome.decision);
+      return replyFor(result.outcome);
     } catch (error) {
-      if ((error as { code?: unknown })?.code === "not-ready") problem = "no-approvals";
+      const code = (error as { code?: unknown } | null)?.code;
+      if (code !== "not-ready") return withoutAnswer(call, code === "timeout" ? "late" : "failed");
+      problem = "no-approvals";
       note(call, "ask");
       return null;
     }
@@ -187,7 +204,7 @@ export function apply(ctx: Context) {
           const nonce = req.headers[NONCE_HEADER];
           const bySignature = signed(nonce, req.headers[SIGNATURE_HEADER], raw);
           if (!bySignature && !sameText(req.headers["x-fuyu-key"], key)) return refuse(res);
-          const reply = await judge(raw).catch(() => null);
+          const reply = await judge(raw).catch(() => replyWithoutAnswer("failed", config.mode));
           answer(res, reply, (text) => (bySignature ? signReply(key, nonce as string, raw, text) : null));
         });
       });

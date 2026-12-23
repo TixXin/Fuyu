@@ -6,6 +6,8 @@ import { WATCHED_TOOL } from "./policy.ts";
 export const PLUGIN_DIR_NAME = "fuyu-antigravity-approval";
 export const HOOK_TIMEOUT_SECONDS = 150;
 export const RELAY_WAIT_MS = 145_000;
+export const MAX_INPUT_BYTES = 16 * 1024 * 1024;
+const TOO_LONG = JSON.stringify({ decision: "deny", reason: "Not run: this command is too long for Fuyu to show for approval." });
 
 export interface Layout {
   gemini: string;
@@ -40,6 +42,7 @@ export function relaySource(): string {
     'process.stdin.on("data", (chunk) => { input += chunk; });',
     'process.stdin.on("error", fallback);',
     'process.stdin.on("end", () => {',
+    `  if (Buffer.byteLength(input) > ${MAX_INPUT_BYTES}) return done(${JSON.stringify(TOO_LONG)});`,
     '  let target;',
     '  const here = dirname(fileURLToPath(import.meta.url));',
     '  try { target = JSON.parse(readFileSync(join(here, "relay.json"), "utf8")); } catch { return fallback(); }',

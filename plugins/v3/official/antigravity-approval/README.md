@@ -31,14 +31,22 @@ Antigravity 只有 `PreToolUse` 钩子、没有审批钩子，所以浮屿主程
 | 只读命令（`ls`、`cat`、`rg`、`git -C … status / diff / log`、`gh -R … list / view / status`、`npm ls`、`docker ps`、`cargo tree --locked`、PowerShell 常见只读查询与无脚本块管道 cmdlet、`node --version` 这类常见工具的查版本等，可关；拿不准的一律问） | 直接交给 Antigravity |
 | 命令按引号感知拆段（`;`、`&&`、`\|\|`、`\|`）后每一段都是只读命令或你填的放行开头（带命令替换或重定向的不算，只有 `2>&1` 和 `2>/dev/null` 这两种固定写法例外） | 直接交给 Antigravity |
 | `agy` CLI 设成 `always-proceed`，或命令命中它 `permissions` 的 allow / deny（可关；只对 agy CLI 的会话生效，桌面 App 和 IDE 不读） | 直接交给 Antigravity |
-| 浮屿没开、审批关着、2 分钟没处理、出错 | 返回空结果，Antigravity 照它自己的设置走，会话不会卡住（见下面「没有答案时」） |
+| 浮屿没开、审批关着 | 返回空结果，Antigravity 照它自己的设置走（见下面「没有答案时」） |
 | 岛上点「交回」 | 返回空结果，由 Antigravity 自己确认 |
 | AI 分诊：模型判为低风险 | 返回空结果，由 Antigravity 自己决定；模型只能让命令「不打扰」，**从不替你允许** |
 | AI 分诊：模型没配、是云端模型而你没允许、15 秒内没答或出错 | 返回空结果，交给 Antigravity，不卡会话 |
 
 ### 没有答案时
 
-没有明确的允许或拒绝时（浮屿没开、审批关着、2 分钟没处理、出错、应答核对不上），插件什么都不替你定，命令交回 Antigravity，由它自己的设置决定：它设成要确认，就在它那边问你；它设成自动执行（TURBO、`always-proceed`），命令会直接跑。想要「没人点就不跑」，请把 Antigravity 自己也设成要确认。
+同时要审批的命令很多时会排队，一条条问。很长的命令，卡片上只显示开头和结尾，并写明总长；要不要问，看的是整条命令。
+
+| 情况 | 严格 | AI 分诊 |
+|---|---|---|
+| 卡片弹了，2 分钟左右没人处理 | 拒绝，Antigravity 会看到原因 | 交回 Antigravity |
+| 排队太久没轮到，或者没能弹出卡片 | 拒绝，Antigravity 会看到原因 | 拒绝，Antigravity 会看到原因 |
+| 浮屿没开、审批关着、岛暂时不弹卡片（勿扰、游戏模式等）、应答核对不上 | 交回 Antigravity | 交回 Antigravity |
+
+交回以后由 Antigravity 自己的设置决定：它设成要确认，就在它那边问你；它设成自动执行（TURBO、`always-proceed`），命令会直接跑。想要「没人点就不跑」，请把 Antigravity 自己也设成要确认。
 
 ### 只读判断管到哪里
 
@@ -105,13 +113,21 @@ Disabling or uninstalling the plugin, or quitting Fuyu, removes the hook folder.
 - Read-only commands (`ls`, `cat`, `rg`, `git -C … status / diff / log`, `gh -R … list / view / status`, `npm ls`, `docker ps`, `cargo tree --locked`, common PowerShell read-only queries and script-block-free pipeline cmdlets, version checks of common tools such as `node --version` and so on; can be turned off) go straight to Antigravity. Anything it isn't sure about is asked.
 - A command whose every quote-aware part (split at `;`, `&&`, `||` and `|`) is read-only or starts with one of your own allowed starts goes straight to Antigravity; commands with command substitutions or redirects don't count, except the two fixed forms `2>&1` and `2>/dev/null`.
 - (agy CLI sessions only; the desktop App and the IDE don't read these) When the `agy` CLI is set to `always-proceed`, or a command matches its `permissions` allow or deny rules (can be turned off), Antigravity decides.
-- If Fuyu is off, approvals are off, nobody answers within 2 minutes or anything fails, the hook returns an empty result and Antigravity follows its own settings, so sessions never get stuck (see "When there is no answer").
+- If Fuyu or its approvals are off, the hook returns an empty result and Antigravity follows its own settings (see "When there is no answer").
 - Hand back on the island returns an empty result too.
 - In AI triage, a command the model calls low risk returns an empty result and Antigravity decides. The model can only let a command pass quietly, **never allow it for you**. With no model, a cloud model you haven't allowed, no answer within 15 seconds or an error, Antigravity decides too.
 
 ### When there is no answer
 
-Without a clear allow or deny (Fuyu is off, approvals are off, nobody answers within 2 minutes, something fails, or the answer can't be verified), the plugin decides nothing for you. The command goes back to Antigravity and its own settings apply: if it is set to ask, it asks you there; if it is set to run on its own (TURBO, `always-proceed`), the command runs. If you want "no answer means it doesn't run", set Antigravity itself to ask.
+When many commands need approval at once, they wait in line and are asked one by one. For a very long command the card shows only the start and the end, and says how long it is; whether to ask is decided on the whole command.
+
+| Case | Strict | AI triage |
+|---|---|---|
+| The card was shown and nobody answered within about 2 minutes | Denied, and Antigravity sees why | Handed back to Antigravity |
+| It waited in line too long, or the card could not be shown | Denied, and Antigravity sees why | Denied, and Antigravity sees why |
+| Fuyu or its approvals are off, the island isn't showing cards for now (Do Not Disturb, game mode and so on), or the answer can't be verified | Handed back to Antigravity | Handed back to Antigravity |
+
+Once handed back, Antigravity's own settings apply: if it is set to ask, it asks you there; if it is set to run on its own (TURBO, `always-proceed`), the command runs. If you want "no answer means it doesn't run", set Antigravity itself to ask.
 
 ### What the read-only check covers
 

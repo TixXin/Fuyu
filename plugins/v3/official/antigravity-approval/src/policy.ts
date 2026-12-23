@@ -1,3 +1,4 @@
+import type { ApprovalMode } from "./model.ts";
 import { joinedOnlyReads, partIsSensitive, partOnlyReads } from "./readOnly.ts";
 import { scanCommand, type CommandPart } from "./shell.ts";
 
@@ -22,11 +23,20 @@ export interface CliRules {
 
 export interface SubmitOutcome {
   decision: "allow" | "deny" | "ask";
+  reason?: string;
   message?: string;
 }
 
 export const WATCHED_TOOL = "run_command";
+export const MAX_READ_CHARS = 16 * 1024;
 const DENY_REASON = "Denied on the Fuyu island";
+
+export type NoAnswer = "unasked" | "late" | "failed";
+const NO_ANSWER_REASONS: Record<NoAnswer, string> = {
+  unasked: "Not run: too many commands were waiting for approval on the Fuyu island, so nobody could be asked about this one in time. Wait until the earlier ones are answered, then try again.",
+  late: "Not run: nobody answered on the Fuyu island in time. Tell the user it is waiting for their approval before trying again.",
+  failed: "Not run: Fuyu could not show this command for approval. Tell the user before trying again.",
+};
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const text = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value.trim() : null);
@@ -50,6 +60,7 @@ export function segments(command: string): string[] {
 }
 
 export function passesQuietly(command: string, options: { skipReadOnly: boolean; allowPrefixes: readonly string[] }, platform: string = process.platform): boolean {
+  if (command.length > MAX_READ_CHARS) return false;
   const { parts, joined, unsafe } = scanCommand(command, platform);
   if (unsafe || parts.length === 0) return false;
   const passes = (onlyReads: (part: CommandPart, platform: string) => boolean) => (part: CommandPart) =>
@@ -77,6 +88,7 @@ function startsWithRule(segment: string, prefix: string): boolean {
 
 export function cliDecidesAlone(command: string, rules: CliRules): boolean {
   if (rules.alwaysProceed) return true;
+  if (command.length > MAX_READ_CHARS) return false;
   const parts = segments(command);
   if (parts.length === 0) return false;
   if (parts.some((part) => rules.deny.some((prefix) => startsWithRule(part, prefix)))) return true;
@@ -91,6 +103,11 @@ export function toolInputFor(call: ToolCall): { command: string; cwd?: string } 
   const input: { command: string; cwd?: string } = { command: call.command };
   if (call.cwd) input.cwd = call.cwd;
   return input;
+}
+
+export function replyWithoutAnswer(why: NoAnswer, mode: ApprovalMode): HookReply {
+  if (mode === "turbo" || (mode === "triage" && why === "late")) return null;
+  return { decision: "deny", reason: NO_ANSWER_REASONS[why] };
 }
 
 export function replyFor(outcome: SubmitOutcome): HookReply {

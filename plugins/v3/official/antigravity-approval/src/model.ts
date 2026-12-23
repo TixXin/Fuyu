@@ -2,7 +2,7 @@ export const METHODS = { state: "state", setConfig: "setConfig" } as const;
 export const TOPICS = { state: "state" } as const;
 export const MAX_RECENT = 6;
 
-export type Verdict = "allow" | "deny" | "ask" | "skipped" | "low" | "no-ai";
+export type Verdict = "allow" | "deny" | "ask" | "skipped" | "low" | "no-ai" | "unanswered";
 
 export type ApprovalMode = "turbo" | "triage" | "strict";
 export const MODES: readonly ApprovalMode[] = ["turbo", "triage", "strict"];

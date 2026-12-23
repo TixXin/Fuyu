@@ -1,5 +1,13 @@
 # 更新记录 · Changelog
 
+## 0.4.6
+
+- 同时要审批的命令很多时也会一条条问；很长的命令也会问，卡片上显示开头和结尾，并写明总长。
+- 「严格」下没等到答案的命令改为拒绝，Antigravity 会看到原因；「AI 分诊」下没能弹出卡片的命令也一样。
+
+- Commands are still asked about one by one when many need approval at once. Very long commands are asked about too: the card shows the start and the end, and says how long the whole command is.
+- In Strict, a command that gets no answer is now denied and Antigravity is told why. In AI triage, the same goes for a command whose card could not be shown.
+
 ## 0.4.5
 
 - 修复：文件一时读不出或损坏时，你选的模式和放行的命令会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
