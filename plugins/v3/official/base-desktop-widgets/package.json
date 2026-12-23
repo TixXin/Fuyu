@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/base-desktop-widgets",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "description": "Pin Fuyu and plugin widget cards onto your desktop wallpaper with multi-display layouts and presets.",
   "keywords": [

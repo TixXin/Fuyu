@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
+import { readOwnFile, refusedWrite, writeOwnFile } from "../../../../../packages/own-data-file/src/index.mjs";
 import {
   BASE_PLUGIN_ID,
   BUILTIN_DESKTOP_WIDGETS_OWNER,
@@ -53,28 +53,24 @@ export type ProviderLike = {
   emitOwn(event: InstanceDiffEvent["type"], payload: unknown, targetPlugin: string): void;
 };
 
-export function readPresets(dataDir?: string | null): DesktopLayoutPreset[] {
-  if (!dataDir) return [];
-  const file = join(dataDir, PRESETS_FILE);
-  if (!existsSync(file)) return [];
-  try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((item): item is DesktopLayoutPreset => isPlainObject(item) && typeof item.id === "string" && typeof item.name === "string" && Array.isArray(item.items))
-      .slice(0, MAX_PRESETS);
-  } catch {
-    return [];
-  }
+function presetsFrom(raw: unknown): DesktopLayoutPreset[] {
+  if (!Array.isArray(raw)) throw new Error("it is not a list of layout presets");
+  return raw
+    .filter((item): item is DesktopLayoutPreset => isPlainObject(item) && typeof item.id === "string" && typeof item.name === "string" && Array.isArray(item.items))
+    .slice(0, MAX_PRESETS);
 }
 
-export function writePresets(dataDir: string | null | undefined, presets: readonly DesktopLayoutPreset[]): void {
+export function readPresets(dataDir?: string | null): DesktopLayoutPreset[] {
+  if (!dataDir) return [];
+  return readOwnFile(join(dataDir, PRESETS_FILE), presetsFrom).value ?? [];
+}
+
+export function changePresets(dataDir: string | null | undefined, locale: string, change: (presets: DesktopLayoutPreset[]) => DesktopLayoutPreset[]): void {
   if (!dataDir) return;
-  mkdirSync(dataDir, { recursive: true });
-  const target = join(dataDir, PRESETS_FILE);
-  const tmp = `${target}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(presets.slice(0, MAX_PRESETS), null, 2)}\n`, "utf8");
-  renameSync(tmp, target);
+  const file = join(dataDir, PRESETS_FILE);
+  const { state, value } = readOwnFile(file, presetsFrom);
+  if (state === "unreadable") throw refusedWrite(locale);
+  writeOwnFile(file, change(value ?? []).slice(0, MAX_PRESETS), { parse: presetsFrom, locale });
 }
 
 function readablePluginName(displayName: ContributorRecord["displayName"], fallback: string, locale: string): string {

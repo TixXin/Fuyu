@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.0.2
+
+- 修复：文件一时读不出或损坏时，你存的布局预设会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+
+- Fixed: the layout presets you saved could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+
 ## 1.0.1
 
 - 卡片套用的 iOS 风格预设会一直保留：增删组件、改设置、存取布局预设时不再退回普通的实底或液态玻璃。
