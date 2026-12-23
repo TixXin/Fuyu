@@ -77,31 +77,36 @@ fn put_on_clipboard(step: &SequenceStep) -> Result<(), String> {
     }
 }
 
+fn take_next(queue: &Mutex<Option<VecDeque<SequenceStep>>>) -> Option<SequenceStep> {
+    let mut queue = queue.lock().unwrap_or_else(PoisonError::into_inner);
+    let next = queue.as_mut().and_then(VecDeque::pop_front);
+    if queue.as_ref().is_some_and(VecDeque::is_empty) || next.is_none() {
+        *queue = None;
+    }
+    next
+}
+
+fn put_next(queue: &Mutex<Option<VecDeque<SequenceStep>>>, mut put: impl FnMut(&SequenceStep) -> Result<(), String>) {
+    while let Some(step) = take_next(queue) {
+        match put(&step) {
+            Ok(()) => return,
+            Err(error) => eprintln!("skipped a step of a paste sequence that could not be put on the clipboard: {error}"),
+        }
+    }
+}
+
 pub(super) fn advance() {
-    let next = {
-        let mut queue = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
-        let next = queue.as_mut().and_then(VecDeque::pop_front);
-        if queue.as_ref().is_some_and(VecDeque::is_empty) || next.is_none() {
-            *queue = None;
-        }
-        next
-    };
-    match next {
-        Some(step) => {
-            if let Err(error) = put_on_clipboard(&step) {
-                eprintln!("failed to put the next step of a paste sequence on the clipboard: {error}");
-            }
-            if !is_running() {
-                request_hotkey_refresh();
-            }
-        }
-        None => request_hotkey_refresh(),
+    put_next(&QUEUE, put_on_clipboard);
+    if !is_running() {
+        request_hotkey_refresh();
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{steps_of, SequenceStep, MAX_STEPS};
+    use std::sync::Mutex;
+
+    use super::{put_next, steps_of, SequenceStep, MAX_STEPS};
 
     #[test]
     fn old_callers_send_ids_and_new_ones_send_entries_and_text_pieces() {
@@ -111,5 +116,25 @@ mod tests {
         assert_eq!(steps_of(vec!["a".into()], Some(steps.clone())), Ok(steps));
         assert!(steps_of(Vec::new(), Some(vec![SequenceStep::Text { text: String::new() }])).is_err());
         assert!(steps_of((0..=MAX_STEPS).map(|index| index.to_string()).collect(), None).is_err());
+    }
+
+    #[test]
+    fn a_step_that_cannot_be_copied_is_skipped_so_the_last_one_is_not_pasted_twice() {
+        let entry = |id: &str| SequenceStep::Entry { id: id.into() };
+        let queue = Mutex::new(Some(["gone", "also gone", "b", "c", "gone"].map(entry).into()));
+        let mut copied = Vec::new();
+        let mut advance = || {
+            put_next(&queue, |step| match step {
+                SequenceStep::Entry { id } if id.contains("gone") => Err("The file for this entry is no longer there.".into()),
+                step => {
+                    copied.push(step.clone());
+                    Ok(())
+                }
+            });
+            (copied.last().cloned(), queue.lock().expect("queue").is_some())
+        };
+        assert_eq!(advance(), (Some(entry("b")), true));
+        assert_eq!(advance(), (Some(entry("c")), true));
+        assert_eq!(advance(), (Some(entry("c")), false));
     }
 }
