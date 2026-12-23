@@ -155,7 +155,7 @@ export function apply(ctx) {
           if (payload?.op === "items") return source.items ? await source.items({ locale: payload.locale }) : [];
           if (payload?.op === "search") {
             return source.search
-              ? await source.search({ text: payload.text, locale: payload.locale }, { signal: payload.signal, limit: payload.limit })
+              ? await source.search({ text: payload.text, locale: payload.locale, ...(payload.id === undefined ? {} : { id: payload.id }) }, { signal: payload.signal, limit: payload.limit })
               : [];
           }
           if (payload?.op === "run") {
