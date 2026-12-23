@@ -147,10 +147,18 @@ pub(crate) fn patch_json_key(
     key: &str,
     patch: impl FnOnce(&mut Map<String, Value>),
 ) -> Result<(), String> {
-    let home = home_dir(app)?;
+    patch_json_key_in(&home_dir(app)?, Some(app), key, patch)
+}
+
+pub(crate) fn patch_json_key_in(
+    home: &Path,
+    app: Option<&AppHandle>,
+    key: &str,
+    patch: impl FnOnce(&mut Map<String, Value>),
+) -> Result<(), String> {
     let writing = lock();
     let Some(KeyWrite { committed, previous, written }) =
-        patch_json_key_unlocked(&home, key, switches_for_settings().as_ref(), patch)?
+        patch_json_key_unlocked(home, key, switches_for_settings().as_ref(), patch)?
     else {
         return Ok(());
     };
@@ -159,7 +167,7 @@ pub(crate) fn patch_json_key(
     drop(writing);
     crate::sync::notify_local_change();
     crate::kernel::announce(change);
-    if let Some(value) = committed {
+    if let (Some(app), Some(value)) = (app, committed) {
         tell_a_window(app, &[(key.to_owned(), previous, Value::String(value))]);
     }
     Ok(())

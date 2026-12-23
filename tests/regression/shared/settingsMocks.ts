@@ -264,6 +264,8 @@ mockIPC((command, payload) => {
     case "updater_state":
     case "updater_check":
     case "updater_keep_channel":
+    case "updater_rollback_switch":
+    case "updater_rollback_undo":
     case "updater_install":
     case "updater_notify":
     case "updater_download":

@@ -90,7 +90,11 @@ pub(crate) fn create_before_sync(home: &Path, app_version: &str) -> Result<(), S
 
 pub(crate) fn apply_pending_restore(app: &AppHandle) -> AtStartup {
     match crate::home_dir::current() {
-        Some(home) => backup::apply_pending_restore(home, &app.package_info().version.to_string()),
+        Some(home) => {
+            let outcome = backup::apply_pending_restore(home, &app.package_info().version.to_string());
+            super::update_switched::settle_at_startup(app, home);
+            outcome
+        }
         None => AtStartup::Nothing,
     }
 }
@@ -98,6 +102,7 @@ pub(crate) fn apply_pending_restore(app: &AppHandle) -> AtStartup {
 pub(crate) fn rollback_failed(app: &AppHandle, asked_in: &str, to_version: &str) {
     if let Ok(home) = home(app) {
         rollback::give_up(&home);
+        super::update_switched::install_failed(app, &home);
     }
     if let Err(error) = app.emit(ROLLBACK_FAILED_EVENT, ()) {
         eprintln!("could not tell the windows that going back failed: {error}");
