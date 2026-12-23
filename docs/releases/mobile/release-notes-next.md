@@ -16,7 +16,7 @@
 • 局域网发现现在默认关闭，要在电脑「手机远控」里打开「让同一 Wi‑Fi 下的手机找到这台电脑」。
 
 新增
-• 锁屏和灵动岛实时进度：看到哪台电脑上的代理在做什么、做了多久、是否在等你。默认不显示会话标题；「锁屏提醒」页可以关掉，或点「预览 20 秒」先看看。手机锁屏或 App 不在前台时的远程更新，需要配好推送的中继。
+• 锁屏和灵动岛实时进度：看到哪台电脑上的代理在做什么、做了多久、是否在等你。默认不显示会话标题，可以在「锁屏提醒」页点「预览 20 秒」先看看。没配带推送的中继时，锁屏或切到别的 App 后，卡片会停在你离开浮屿那一刻的状态，重新打开才更新；不想看可以在「锁屏提醒」页关掉。
 • 发图前自动缩小到长边 2048，发送更快，超限时的提示更清楚。
 • 打开「操作电脑前用面容 ID / 指纹确认」后，发消息、改权限档和遥控桌面也会先确认本人；切到多任务界面时不再露出会话内容。
 • 「锁屏提醒」页新增「通知不显示正文」，打开后锁屏和横幅只写通用文案。更新后请先打开一次 App，推送才能重新显示内容。
@@ -39,7 +39,7 @@ Important: pairing over local Wi‑Fi now uses a new check code
 • Local network discovery is now off by default. Turn on "Let phones on the same Wi‑Fi find this computer" in Phone remote on your computer.
 
 New
-• Live progress on the Lock Screen and Dynamic Island: which computer, which agent, what it is doing, for how long, and whether it is waiting for you. Session titles are hidden by default; you can turn it off or preview it for 20 seconds under Lock screen alerts. Remote updates while your phone is locked or the app is in the background need a relay with push set up.
+• Live progress on the Lock Screen and Dynamic Island: which computer, which agent, what it is doing, for how long, and whether it is waiting for you. Session titles are hidden by default, and you can preview it for 20 seconds under Lock screen alerts. Without a relay that has push set up, the card stays as it was when you left the app or locked your phone, and updates when you open the app again; you can turn it off under Lock screen alerts.
 • Photos are resized to 2048 px on the longest side before sending, with clearer messages when a file is too large.
 • With "Confirm with Face ID / fingerprint before acting" on, sending messages, changing the permission mode and controlling the desktop also ask first, and the app switcher no longer shows session content.
 • New "Hide notification content" switch under Lock screen alerts: the Lock Screen and banners show only a generic line. After updating, open the app once so notifications can show their content again.
