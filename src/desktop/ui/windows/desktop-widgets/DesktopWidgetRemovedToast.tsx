@@ -6,11 +6,13 @@ import "./DesktopWidgetRemovedToast.css";
 
 const TOAST_MS = 5000;
 
+export type RemovedWidgetNotice = { id: number; name: string; undo: () => void };
+
 export function DesktopWidgetRemovedToast({
   notice,
   onDismiss,
 }: {
-  notice: { id: number; name: string } | null;
+  notice: RemovedWidgetNotice | null;
   onDismiss: () => void;
 }) {
   const copy = useTranslation().desktopWidgets.canvas;
@@ -33,6 +35,17 @@ export function DesktopWidgetRemovedToast({
       onClick={(event) => event.stopPropagation()}
     >
       <span className="desktop-widgets-toast__text">{copy.removedNotice(notice.name)}</span>
+      <button
+        type="button"
+        className="desktop-widgets-toast__action"
+        data-action="toast-undo"
+        onClick={() => {
+          onDismiss();
+          notice.undo();
+        }}
+      >
+        {copy.undoRemoveAction}
+      </button>
       <button
         type="button"
         className="desktop-widgets-toast__action"

@@ -95,7 +95,7 @@ export async function runDesktopWidgetContainerChecks({
 
     check(
       !el.querySelector("[data-action='appearance']")
-        && Boolean(el.querySelector(".desktop-widget-card__bar--external")),
+        && el.querySelector(".desktop-widget-card__bar")!.getBoundingClientRect().bottom <= el.getBoundingClientRect().top + 1.5,
       "无 configSchema 的 lockChrome 卡片隐藏外观按钮并将非锁定工具条外置到卡片上方",
     );
 

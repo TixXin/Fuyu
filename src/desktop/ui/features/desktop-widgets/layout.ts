@@ -176,6 +176,15 @@ export function removeDesktopWidgetInstance(
   return { ...settings, widgets: settings.widgets.filter((item) => item.id !== instanceId) };
 }
 
+export function restoreDesktopWidgetInstance(
+  settings: DesktopWidgetsSettings,
+  item: DesktopWidgetItem,
+  index: number,
+): DesktopWidgetsSettings {
+  if (settings.widgets.some((widget) => widget.id === item.id)) return settings;
+  return { ...settings, widgets: [...settings.widgets.slice(0, index), item, ...settings.widgets.slice(index)] };
+}
+
 export function toggleDesktopWidget(
   settings: DesktopWidgetsSettings,
   widgetId: string,

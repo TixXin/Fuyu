@@ -216,7 +216,7 @@ async function checkOldCards() {
   const glass = must(card("system-status"), "system-status");
   check(
     !plain.dataset.preset && !glass.dataset.preset
-      && [plain, glass].every((node) => getComputedStyle(node).borderTopLeftRadius === "18px" && getComputedStyle(node).padding === "12px 14px")
+      && [plain, glass].every((node) => getComputedStyle(node).borderTopLeftRadius === "18px" && getComputedStyle(node.querySelector(".desktop-widget-card__clip")!).padding === "12px 14px")
       && !stage.querySelector(".desktop-widget-backdrop__rim, .desktop-widget-backdrop__guard"),
     "老数据的卡片不套预设，圆角、内边距和玻璃层次不变",
   );

@@ -18,7 +18,7 @@ import { cardLiftCap, materialToChrome, resolveDesktopCardLook } from "./cardLoo
 import { cardScreenRect } from "./glassBackdrop";
 import { DesktopWidgetResizeHandles } from "./DesktopWidgetResizeHandles";
 
-const EXTERNAL_BAR_TOP_THRESHOLD = 28;
+const BAR_ABOVE_MIN_TOP = 28;
 
 type CardEntry = {
   slot: "desktop" | "desktop-island" | "island";
@@ -139,7 +139,7 @@ export function DesktopWidgetCard({
   const hasConfig = hasDesktopWidgetConfigSchema(entry?.desktopMeta?.configSchema);
   const showAppearanceBtn = !locked && (!chromeLocked || hasConfig);
   const showBar = !(locked && chromeLocked);
-  const externalBar = showBar && chromeLocked && !locked && y >= EXTERNAL_BAR_TOP_THRESHOLD;
+  const barBelow = y < BAR_ABOVE_MIN_TOP;
   const cardRect = cardScreenRect(screenOrigin, { x: x + dx, y: y + dy, width, height }, screenScale);
 
   const cardStyle = {
@@ -184,8 +184,8 @@ export function DesktopWidgetCard({
       data-chrome-locked={chromeLocked ? "true" : undefined}
       data-dragging={dragging || resizing ? true : undefined}
       onClickCapture={onCardClickCapture}
-      onPointerEnter={externalBar ? () => onHoverChange(true) : undefined}
-      onPointerLeave={externalBar ? () => onHoverChange(false) : undefined}
+      onPointerEnter={showBar ? () => onHoverChange(true) : undefined}
+      onPointerLeave={showBar ? () => onHoverChange(false) : undefined}
     >
       {allowCustomBackdrop ? (
         <DesktopWidgetBackdrop
@@ -202,7 +202,7 @@ export function DesktopWidgetCard({
         />
       ) : null}
       {showBar && (
-        <div className={`desktop-widget-card__bar${externalBar ? " desktop-widget-card__bar--external" : ""}`}>
+        <div className={`desktop-widget-card__bar${barBelow ? " desktop-widget-card__bar--below" : ""}`}>
           {!locked && (
             <button
               type="button"
@@ -299,65 +299,67 @@ export function DesktopWidgetCard({
           </div>
         </div>
       )}
-      <div
-        className="desktop-widget-card__body"
-        onPointerDown={handleBodyPointerDown}
-        onPointerMove={onMoveDrag}
-        onPointerUp={(event) => onEndDrag(true, event)}
-        onPointerCancel={() => onEndDrag(false)}
-      >
-        {entry ? (
-          entry.slot === "desktop" ? (
-            <SlotView
-              slot={desktopWidgetSlot}
-              props={{
-                instanceId: item.id,
-                size: renderSize,
-                width: contentWidth,
-                height: contentHeight,
-                surface: "desktop",
-                visible,
-                reducedMotion,
-                powerMode,
-                chrome: materialToChrome(material),
-                config: item.config ?? {},
-                updateConfig: onPatchConfig,
-                x,
-                y,
-                locked,
-                requestBounds,
-              }}
-              select={(items) => items.filter((candidate) => candidate.id === widgetId).slice(0, 1)}
-            />
+      <div className="desktop-widget-card__clip">
+        <div
+          className="desktop-widget-card__body"
+          onPointerDown={handleBodyPointerDown}
+          onPointerMove={onMoveDrag}
+          onPointerUp={(event) => onEndDrag(true, event)}
+          onPointerCancel={() => onEndDrag(false)}
+        >
+          {entry ? (
+            entry.slot === "desktop" ? (
+              <SlotView
+                slot={desktopWidgetSlot}
+                props={{
+                  instanceId: item.id,
+                  size: renderSize,
+                  width: contentWidth,
+                  height: contentHeight,
+                  surface: "desktop",
+                  visible,
+                  reducedMotion,
+                  powerMode,
+                  chrome: materialToChrome(material),
+                  config: item.config ?? {},
+                  updateConfig: onPatchConfig,
+                  x,
+                  y,
+                  locked,
+                  requestBounds,
+                }}
+                select={(items) => items.filter((candidate) => candidate.id === widgetId).slice(0, 1)}
+              />
+            ) : (
+              <SlotView
+                slot={entry.slot === "desktop-island" ? desktopIslandWidgetSlot : widgetSlot}
+                props={{
+                  size: islandSize,
+                  width: contentWidth,
+                  height: contentHeight,
+                  surface: "desktop",
+                  visible,
+                  reducedMotion,
+                  powerMode,
+                }}
+                select={(items) =>
+                  items.filter((candidate) => candidate.id === widgetId && candidate.sizes.includes(islandSize)).slice(0, 1)
+                }
+              />
+            )
+          ) : waking ? (
+            <div className="desktop-widget-card__empty" data-waking="true">
+              <Spinner size="sm" />
+            </div>
           ) : (
-            <SlotView
-              slot={entry.slot === "desktop-island" ? desktopIslandWidgetSlot : widgetSlot}
-              props={{
-                size: islandSize,
-                width: contentWidth,
-                height: contentHeight,
-                surface: "desktop",
-                visible,
-                reducedMotion,
-                powerMode,
-              }}
-              select={(items) =>
-                items.filter((candidate) => candidate.id === widgetId && candidate.sizes.includes(islandSize)).slice(0, 1)
-              }
-            />
-          )
-        ) : waking ? (
-          <div className="desktop-widget-card__empty" data-waking="true">
-            <Spinner size="sm" />
-          </div>
-        ) : (
-          <div className="desktop-widget-card__empty">
-            <span className="desktop-widget-card__empty-title">{copy.unavailableWidget(name)}</span>
-            {widgetId === "weather" && (
-              <span className="desktop-widget-card__empty-hint">{copy.weatherUnavailableHint}</span>
-            )}
-          </div>
-        )}
+            <div className="desktop-widget-card__empty">
+              <span className="desktop-widget-card__empty-title">{copy.unavailableWidget(name)}</span>
+              {widgetId === "weather" && (
+                <span className="desktop-widget-card__empty-hint">{copy.weatherUnavailableHint}</span>
+              )}
+            </div>
+          )}
+        </div>
       </div>
       {allowFreeResize && (
         <DesktopWidgetResizeHandles
