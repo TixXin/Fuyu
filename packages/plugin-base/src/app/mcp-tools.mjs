@@ -3,7 +3,7 @@ import { installInjectableAccessor } from "../host/owner.mjs";
 import { RpcError } from "../host/rpc.mjs";
 import { serviceError } from "../host/services.mjs";
 import { displayNameOf } from "./activities.mjs";
-import { agentLine, agentSchema, cutText } from "./agent-text.mjs";
+import { RefusedText, agentLine, agentSchema, cutText } from "./agent-text.mjs";
 
 export const MCP_TOOLS_LIST = "mcpToolsList";
 export const MCP_TOOL_CALL = "mcpToolCall";
@@ -37,7 +37,8 @@ function schemaOf(schema, name) {
   try {
     return agentSchema(schema);
   } catch (error) {
-    throw new TypeError(`ctx.mcp.tool(${name}): inputSchema ${error.message}`);
+    const Kind = error instanceof RefusedText ? RefusedText : TypeError;
+    throw new Kind(`ctx.mcp.tool(${name}): ${error.message}`);
   }
 }
 
@@ -122,7 +123,14 @@ export class PluginMcpTools {
   }
 
   register(caller, name, meta, handler) {
-    const spec = toolSpec(name, meta);
+    let spec;
+    try {
+      spec = toolSpec(name, meta);
+    } catch (error) {
+      if (!(error instanceof RefusedText)) throw error;
+      caller.logger("mcp").error(`${error.message}. The tool is left out; the rest of the plugin goes on`);
+      return () => {};
+    }
     if (typeof handler !== "function") throw new TypeError(`ctx.mcp.tool(${name}) needs a handler function`);
     const plugin = pluginId(caller);
     if (typeof plugin !== "string" || plugin === "") throw new TypeError(`ctx.mcp.tool(${name}) needs the id of the calling plugin`);

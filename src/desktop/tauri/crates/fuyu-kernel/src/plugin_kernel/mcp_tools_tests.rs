@@ -18,14 +18,13 @@ export function apply(ctx) {
   ctx.mcp.tool("half", {
     title: "t".repeat(79) + "\u{1F600}",
     description: "a".repeat(999) + "\u{1F600}",
-    inputSchema: { type: "object", properties: { city: { enum: ["b".repeat(499) + "\u{1F600}", "\ud83d"], default: "\ud83d" }, deep } },
+    inputSchema: { type: "object", properties: { city: { description: "b".repeat(499) + "\u{1F600}", enum: ["\u2600\ufe0f"] }, deep } },
   }, () => "c".repeat(99_999) + "\u{1F600}");
   ctx.mcp.tool("fails", { description: "Fails." }, () => { throw new Error("d".repeat(1_998) + "\u{1F600}"); });
   let deeper = { type: "string" };
   for (let level = 0; level < 200; level += 1) deeper = { not: deeper };
-  try {
-    ctx.mcp.tool("deep", { description: "Too deep.", inputSchema: { type: "object", properties: { deeper } } }, () => "");
-  } catch {}
+  ctx.mcp.tool("deep", { description: "Too deep.", inputSchema: { type: "object", properties: { deeper } } }, () => "");
+  ctx.mcp.tool("broken", { description: "Half a character.", inputSchema: { type: "object", properties: { city: { enum: ["\ud83d"] } } } }, () => "");
 }
 "#;
 const GOOD: &str = r#"
@@ -105,7 +104,9 @@ fn a_plugin_with_broken_text_takes_no_other_plugins_tools_with_it() {
     }
     let mut listed = names(&found);
     listed.sort();
-    assert_eq!(listed, ["@ann/bad/fails", "@ann/bad/half", "@ann/good/hello"], "only the tool nested too deeply is left out");
+    assert_eq!(listed, ["@ann/bad/fails", "@ann/bad/half", "@ann/good/hello"], "only the tools that cannot be shown as they are get left out");
+    let half = found.iter().find(|tool| tool["name"] == "half").unwrap();
+    assert_eq!(half["inputSchema"]["properties"]["city"]["enum"], json!(["\u{2600}\u{fe0f}"]));
     assert_eq!(names(&list(Some(host.supervisor.clone()), Some("@ann/good")).unwrap()), ["@ann/good/hello"]);
 
     let run = |plugin: &str, tool: &str, arguments: Value| call(Some(host.supervisor.clone()), plugin, tool, arguments, None);

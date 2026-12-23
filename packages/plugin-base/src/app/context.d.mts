@@ -66,7 +66,7 @@ export interface PluginMcpToolMeta {
   title?: string | { "zh-CN"?: string; en?: string };
   /** What the tool does and when an agent should use it, up to 1000 characters. Agents pick tools by this text. */
   description: string;
-  /** JSON Schema of the arguments, with `type: "object"`; up to 6000 characters as JSON, 32 levels deep, and 500 characters for each text in it. Defaults to no arguments. */
+  /** JSON Schema of the arguments, with `type: "object"`; up to 6000 characters as JSON, 32 levels deep, 500 characters for each text and 80 for each name. A tool with more, or with hidden characters outside titles and descriptions, is left out with an error in the log. Defaults to no arguments. */
   inputSchema?: Record<string, unknown> & { type: "object" };
   /** `true` when the tool only reads. Agents are told so for official plugins only, because some skip asking the user then. */
   readOnly?: boolean;
