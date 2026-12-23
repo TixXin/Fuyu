@@ -1,7 +1,7 @@
 use serde::Serialize;
 use std::{
     fs, io,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
 };
 
 use fuyu_base::{
@@ -55,6 +55,32 @@ fn typed(path: Option<&str>) -> Option<&str> {
     path.map(str::trim).filter(|value| !value.is_empty())
 }
 
+fn real_parts(path: &Path) -> Vec<String> {
+    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let found = path.ancestors().find_map(|existing| Some((fs::canonicalize(existing).ok()?, path.strip_prefix(existing).ok()?)));
+    let mut real = path.clone();
+    if let Some((existing, rest)) = found {
+        real = existing;
+        for part in rest.components() {
+            if part == Component::ParentDir {
+                real.pop();
+            } else {
+                real.push(part);
+            }
+        }
+    }
+    let ignores_case = cfg!(any(windows, target_os = "macos"));
+    real.components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .map(|part| if ignores_case { part.to_lowercase() } else { part })
+        .collect()
+}
+
+fn overlap(left: &Path, right: &Path) -> bool {
+    let (left, right) = (real_parts(left), real_parts(right));
+    left.starts_with(&right) || right.starts_with(&left)
+}
+
 pub fn target(path: Option<&str>, home: &Path, source: Source) -> Result<PathBuf, UserError> {
     if source == Source::Env {
         return Err(UserError::new("home.envSet", "The home folder is set by FUYU_HOME.").arg("home", home.display().to_string()));
@@ -68,6 +94,9 @@ pub fn target(path: Option<&str>, home: &Path, source: Source) -> Result<PathBuf
     };
     if !target.is_absolute() {
         return Err(UserError::new("home.notAbsolute", "Enter a full folder path."));
+    }
+    if overlap(&target, home) {
+        return Err(UserError::new("home.overlaps", "The new folder is the current data folder, or one is inside the other."));
     }
     Ok(target)
 }

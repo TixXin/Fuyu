@@ -150,6 +150,7 @@
   "home.envSet",
   "home.inUse",
   "home.notAbsolute",
+  "home.overlaps",
   "home.portable",
   "http.client",
   "im.permissionDenied",

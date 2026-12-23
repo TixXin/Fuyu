@@ -155,6 +155,7 @@ export type ErrorCode =
   | "home.inUse"
   | "home.copy"
   | "home.portable"
+  | "home.overlaps"
   | "calendar.linkExpired"
   | "calendar.notIcs"
   | "calendar.corrupt"
@@ -673,6 +674,7 @@ export const zhCN: ErrorsText = {
     "home.notAbsolute": "请填一个完整的文件夹路径，例如 D:\\Fuyu。",
     "home.inUse": ({ computer }) => `这个文件夹正在被电脑「${computer}」上的浮屿使用，先在那台电脑上退出浮屿。`,
     "home.copy": ({ path }) => `没能把数据复制到 ${path}。`,
+    "home.overlaps": "新文件夹和现在的数据文件夹是同一个，或者一个在另一个里面。请选一个完全分开的文件夹。",
     "home.portable": ({ home }) => `这是便携版，数据固定放在程序旁边的 ${home}，在这里改不了；要换位置，把整个程序文件夹搬过去。`,
     "calendar.linkExpired": "订阅链接已失效，或没有权限。",
     "calendar.notIcs": "这个链接不是日历（iCalendar）。",
@@ -1189,6 +1191,7 @@ export const en: ErrorsText = {
     "home.notAbsolute": "Enter a full folder path, such as D:\\Fuyu.",
     "home.inUse": ({ computer }) => `Fuyu on "${computer}" is using this folder. Quit Fuyu there first.`,
     "home.copy": ({ path }) => `Could not copy the data to ${path}.`,
+    "home.overlaps": "The new folder is the current data folder, or one is inside the other. Choose a completely separate folder.",
     "home.portable": ({ home }) => `This is the portable copy: its data always stays next to the program in ${home} and cannot be changed here. Move the whole program folder instead.`,
     "calendar.linkExpired": "The subscription link has expired, or does not allow access.",
     "calendar.notIcs": "This link is not a calendar (iCalendar).",
