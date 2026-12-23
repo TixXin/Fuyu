@@ -1,10 +1,13 @@
 mod legacy;
 
 use std::{
+    io,
     path::PathBuf,
-    time::{SystemTime, UNIX_EPOCH},
+    thread,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+use crate::win32::named_mutex;
 pub(crate) use fuyu_kernel::rename_migration::{
     data_dirs, renamed_credential, MigrationState, NEW_IDENTIFIER, OLD_IDENTIFIER,
 };
@@ -21,6 +24,43 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| elapsed.as_millis() as u64).unwrap_or(0)
 }
 
+const COPY_PATIENCE: Duration = Duration::from_secs(10);
+const COPY_PAUSE: Duration = Duration::from_millis(250);
+const COPYING_MUTEX: &str = "com.tixxin.fuyu.rename-copy";
+const TURN_PATIENCE: Duration = Duration::from_secs(15);
+const TURN_PAUSE: Duration = Duration::from_millis(100);
+
+fn takes_the_copy(identifier: &str) -> bool {
+    let island = format!("{identifier}-sim");
+    let deadline = Instant::now() + TURN_PATIENCE;
+    loop {
+        if let Some(held) = named_mutex::claim(COPYING_MUTEX) {
+            std::mem::forget(held);
+            return true;
+        }
+        if named_mutex::exists(&island) {
+            return false;
+        }
+        if Instant::now() >= deadline {
+            if named_mutex::exists(COPYING_MUTEX) {
+                std::process::exit(0);
+            }
+            return true;
+        }
+        thread::sleep(TURN_PAUSE);
+    }
+}
+
+fn copy_when_released(bases: &[PathBuf], identifier: &str, text: &str) -> io::Result<bool> {
+    let deadline = Instant::now() + COPY_PATIENCE;
+    loop {
+        match data_dirs::copy_data_dirs(bases, OLD_IDENTIFIER, identifier, text) {
+            Err(_) if Instant::now() < deadline => thread::sleep(COPY_PAUSE),
+            result => return result,
+        }
+    }
+}
+
 pub(crate) fn before_start() {
     if crate::system::msix::is_packaged() {
         return;
@@ -30,16 +70,16 @@ pub(crate) fn before_start() {
         return;
     };
     let bases = [roaming.clone(), local];
-    if roaming.join(identifier).exists() || !bases.iter().any(|base| base.join(OLD_IDENTIFIER).is_dir()) {
+    if !bases.iter().any(|base| base.join(OLD_IDENTIFIER).is_dir()) || !takes_the_copy(identifier) || roaming.join(identifier).exists() {
         return;
     }
     legacy::stop_old_island();
     let state = MigrationState { from: OLD_IDENTIFIER.into(), copied_at: now_ms(), ..Default::default() };
     let text = serde_json::to_string_pretty(&state).unwrap_or_default();
-    match data_dirs::copy_data_dirs(&bases, OLD_IDENTIFIER, identifier, &text) {
+    match copy_when_released(&bases, identifier, &text) {
         Ok(true) => eprintln!("copied the data of {OLD_IDENTIFIER} to {identifier}"),
         Ok(false) => {}
-        Err(error) => eprintln!("could not copy the data of {OLD_IDENTIFIER} (starting without it, trying again next time): {error}"),
+        Err(error) => eprintln!("could not copy the data of {OLD_IDENTIFIER} (starting without it): {error}"),
     }
 }
 
