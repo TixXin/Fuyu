@@ -3987,12 +3987,12 @@
       "zh-CN": {
         "group": "在岛上提示",
         "title": "外设电量显示在收起的岛上",
-        "description": "收起的岛上显示电量最低的那个外设"
+        "description": "收起的岛上显示电量最低的那个外设，超过 1 小时没应答的不算"
       },
       "en": {
         "group": "Shown on the island",
         "title": "Device batteries on the collapsed bar",
-        "description": "Shows the device with the lowest battery on the collapsed bar"
+        "description": "Shows the device with the lowest battery on the collapsed bar, leaving out devices that have not answered for an hour"
       }
     },
     {
