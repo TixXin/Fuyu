@@ -16,7 +16,7 @@ export function RepoList({
 }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<keyof typeof text.addErrors | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const full = repos.length >= MAX_REPOS;
 
   async function submit() {
@@ -27,9 +27,9 @@ export function RepoList({
     try {
       const result = await addRepo(value);
       if (result.ok) setDraft("");
-      else setProblem(result.reason);
-    } catch {
-      setProblem("failed");
+      else setProblem(text.addErrors[result.reason]);
+    } catch (reason) {
+      setProblem(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setBusy(false);
     }
@@ -61,7 +61,7 @@ export function RepoList({
           {busy ? text.checking : text.add}
         </button>
       </form>
-      {(problem || full) && <p className="fuyu-gh-set__hint is-warn">{text.addErrors[problem ?? "full"]}</p>}
+      {(problem || full) && <p className="fuyu-gh-set__hint is-warn">{problem ?? text.addErrors.full}</p>}
       {repos.length > 0 && (
         <ul className="fuyu-gh-set__repos">
           {repos.map((repo) => (

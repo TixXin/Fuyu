@@ -4,10 +4,6 @@ import { MAX_STOCKS, METHODS, displayCode, type AddResult, type StockItem } from
 import { text } from "./text.ts";
 
 type Invoke = (method: string, params?: unknown) => void;
-type Problem = "noResults" | "searchFailed" | keyof typeof text.addErrors;
-
-const problemText = (problem: Problem) =>
-  problem === "noResults" ? text.noResults : problem === "searchFailed" ? text.searchFailed : text.addErrors[problem];
 
 function Who({ stock }: { stock: StockItem }) {
   const meta = [displayCode(stock), stock.kind].filter(Boolean).join(" · ");
@@ -33,7 +29,7 @@ export function StockList({
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<StockItem[] | null>(null);
-  const [problem, setProblem] = useState<Problem | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const full = stocks.length >= MAX_STOCKS;
   const owned = new Set(stocks.map((stock) => stock.id));
 
@@ -45,10 +41,10 @@ export function StockList({
     try {
       const found = await search(value);
       setResults(found);
-      if (found.length === 0) setProblem("noResults");
+      if (found.length === 0) setProblem(text.noResults);
     } catch {
       setResults(null);
-      setProblem("searchFailed");
+      setProblem(text.searchFailed);
     } finally {
       setBusy(false);
     }
@@ -58,9 +54,9 @@ export function StockList({
     setProblem(null);
     try {
       const result = await addStock(stock);
-      if (!result.ok) setProblem(result.reason);
-    } catch {
-      setProblem("invalid");
+      if (!result.ok) setProblem(text.addErrors[result.reason]);
+    } catch (reason) {
+      setProblem(reason instanceof Error ? reason.message : String(reason));
     }
   }
 
@@ -91,7 +87,7 @@ export function StockList({
           {busy ? text.searching : text.search}
         </button>
       </form>
-      {(problem || full) && <p className="fuyu-stock-set__hint is-warn">{problemText(problem ?? "full")}</p>}
+      {(problem || full) && <p className="fuyu-stock-set__hint is-warn">{problem ?? text.addErrors.full}</p>}
       {results && results.length > 0 && (
         <ul className="fuyu-stock-set__results">
           {results.map((stock) => (
