@@ -1,12 +1,12 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { sizeTargets } from "../check/check-file-size.mjs";
 import { moduleOf, rustSourceRoots, sourceOwner, TAURI_DIR, workspaceMembers } from "../check/rust-roots.mjs";
 import { CHANGE_BASE_ENV, changesSince } from "../heavy/changeBase.mjs";
+import { changedPagesJobs } from "../heavy/browsers.mjs";
 import { HEAVY_ENV } from "../heavy/queue.mjs";
 import { remoteConfig } from "../heavy/remote.mjs";
 import { builtinsOffReached, featureOfFile, isBuiltinsOffPage } from "./builtins-off-pages.mjs";
@@ -19,7 +19,6 @@ import { SCAN_TESTS, scanTestsFor } from "./scan-tests.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const WINDOWS = process.platform === "win32";
-const REGRESSION_JOBS = Math.min(6, Math.max(3, Math.floor(os.availableParallelism() / 3)));
 
 export { closure, pathLiterals, resolveImport, specifiers, workspacePackages };
 
@@ -286,7 +285,7 @@ export function runPlan({ docs = [], size = [], lint, tsc = [], tests, pages, ru
     run(command.label, "pnpm", command.args, shell);
   }
   if (tests.length) run("单元测试", process.execPath, ["--test", "--test-timeout=120000", ...tests], inherit);
-  if (pages.length) run("回归页", "pnpm", ["test:regression", "--jobs", String(Math.min(REGRESSION_JOBS, pages.length)), ...pages], shell);
+  if (pages.length) run("回归页", "pnpm", ["test:regression", "--jobs", String(changedPagesJobs(pages.length)), ...pages], shell);
   if (distSmoke) run("生产构建窗口冒烟", process.execPath, ["scripts/regression/dist-window-smoke.mjs"], inherit);
   if (rust) heavy("Rust 单元测试", ["cargo", "test", "--manifest-path", "src/desktop/tauri/Cargo.toml", "--lib", "--", ...rust]);
   if (rustTests.length) heavy("Rust 集成测试", ["cargo", "test", "--manifest-path", "src/desktop/tauri/Cargo.toml", ...rustTests.flatMap((name) => ["--test", name])]);

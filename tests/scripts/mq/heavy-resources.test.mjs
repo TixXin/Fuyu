@@ -71,7 +71,7 @@ test("canRunWeighted admits concurrent light jobs within CPU/RAM budget and bloc
   assert.equal(canRunWeighted({ cpuBudget: 18, ramBudgetGB: 48, minFreeRamGB: 8, held, needCpu: 8, needRamGB: 6, freeRamGB: 30 }), false);
   assert.equal(canRunWeighted({ cpuBudget: 18, ramBudgetGB: 48, minFreeRamGB: 8, held, needCpu: 2, needRamGB: 1.5, freeRamGB: 5 }), false);
   assert.equal(canRunWeighted({ cpuBudget: 18, ramBudgetGB: 48, minFreeRamGB: 8, held: [], needCpu: 8, needRamGB: 6, freeRamGB: 2 }), true);
-  assert.equal(ramBrowserLimit(36, 4), 40);
+  assert.equal(ramBrowserLimit(36, 4), 21);
   assert.equal(ramBrowserLimit(5, 4), 1);
 });
 

@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { targetDir, TARGET_ROOT_ENV } from "../build/build-dirs.mjs";
 import { backgroundBuildEnv } from "../build/build-load.mjs";
 import { pruneMainTarget } from "../build/prune-build-cache.mjs";
-import { acquireBrowsers, browserCap, isRegression, wantedBrowsers, withBrowsers } from "./browsers.mjs";
+import { acquireBrowsers, browserCap, browserRuns, isRegression, wantedBrowsers, withBrowsers } from "./browsers.mjs";
+import { commitReader } from "./memory.mjs";
 import { acquire, DEFAULT_CARGO_TARGET_DIR, explicitCargoTargetDir, HEAVY_ENV, isCargoBuild, laneOf, loadLimit, queueDir, slotCount, targetRootOf } from "./queue.mjs";
 import { claimRelease, RELEASE_ENV, releaseJob } from "./releasePass.mjs";
 import { configFile, isTestCommand, LOCAL_TESTS_ENV, remoteConfig, runRemote } from "./remote.mjs";
@@ -155,19 +156,30 @@ export function run(argv, env = process.env, { afterJob = () => pruneMainTarget(
     const spec = resolveSpawnSpec(cmd, jobEnv);
     return spawn(spec.file, spec.args, { ...baseOptions, ...spec.options });
   };
-  if (env[HEAVY_ENV] === "1") return launch(command).status ?? 1;
+  const freeCommit = commitReader();
+  const openBrowsers = (endPass = null) => {
+    const want = wantedBrowsers(command, jobEnv);
+    const cap = browserCap(jobEnv);
+    const held = acquireBrowsers({ label, want, dir: queueDir(jobEnv), cap, release: Boolean(endPass), freeCommit, minFreeGB: hostBudget({ env: jobEnv }).minFreeRamGB, log });
+    log(`[heavy] 回归页开 ${held.granted} 个浏览器（要 ${want} 个，全机器最多 ${cap} 个，和 Rust 构建的名额分开）`);
+    return { job: withBrowsers(command, held.granted), release: held.release };
+  };
+  if (env[HEAVY_ENV] === "1") {
+    if (!isRegression(command)) return launch(command).status ?? 1;
+    const { job, release } = openBrowsers();
+    try {
+      return launch(job).status ?? 1;
+    } finally {
+      release();
+    }
+  }
   const kind = releaseOf(command, env, { log });
   const endPass = kind ? claimRelease({ dir: queueDir(jobEnv), kind, label }) : null;
   if (kind) log(endPass ? "[heavy] 发版任务，排在最前面；已经在跑的不停。" : `[heavy] 已经有一个发版的 ${kind} 任务，这个照常排队。`);
   let job = command;
   let release;
   if (isRegression(command)) {
-    const want = wantedBrowsers(command, jobEnv);
-    const cap = browserCap(jobEnv);
-    const held = acquireBrowsers({ label, want, dir: queueDir(jobEnv), cap, release: Boolean(endPass), log });
-    release = held.release;
-    job = withBrowsers(command, held.granted);
-    log(`[heavy] 回归页开 ${held.granted} 个浏览器（要 ${want} 个，全机器最多 ${cap} 个，和 Rust 构建的名额分开）`);
+    ({ job, release } = openBrowsers(endPass));
   } else {
     const explicitSlots = Number(jobEnv.FUYU_HEAVY_SLOTS);
     const useWeighted = !(Number.isInteger(explicitSlots) && explicitSlots > 0);
@@ -181,6 +193,8 @@ export function run(argv, env = process.env, { afterJob = () => pruneMainTarget(
       maxLoad: loadLimit(jobEnv),
       budget: useWeighted ? hostBudget({ env: jobEnv }) : null,
       cost: useWeighted ? { cpu: jobInfo.cpu, ramGB: jobInfo.ramGB } : null,
+      freeCommit,
+      browsers: (jobs) => browserRuns(queueDir(jobEnv), jobs),
       log,
     });
   }
