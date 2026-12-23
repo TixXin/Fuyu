@@ -112,13 +112,11 @@ const provider = windowServices.provide(actionsV1, {
     const entry: ActionScheduleEntry = {
       id,
       actionId: schedule.actionId,
-      enabled: schedule.enabled ?? true,
+      enabled: (schedule.enabled ?? true) && !(schedule.trigger.kind === "once" && schedule.trigger.runAt <= now),
       trigger: schedule.trigger,
-      catchUpMissed: schedule.catchUpMissed ?? false,
-      notifyOnFailure: schedule.notifyOnFailure ?? true,
+      catchUpMissed: schedule.catchUpMissed ?? false, notifyOnFailure: schedule.notifyOnFailure ?? true,
       ...(schedule.input ? { input: schedule.input } : {}),
-      createdAt: existing?.createdAt ?? now,
-      updatedAt: now,
+      createdAt: existing?.createdAt ?? now, updatedAt: now,
       lastRun: existing?.lastRun ?? null,
       nextRuns: (schedule.enabled ?? true) ? nextOccurrences(schedule.trigger, now, 3) : [],
       actionAvailable: docs.has(schedule.actionId) && (enabled.get(schedule.actionId) ?? true),
@@ -246,6 +244,12 @@ try {
   await until(() => !list.element.querySelector("[data-schedule-editor='true']"), "the edited schedule to save");
   const edited = [...schedules.values()][0];
   check(edited.trigger.kind === "cron" && edited.trigger.expr === "0 10 * * 1-5" && edited.enabled === false, "Schedule: switched off while its editor is open, it stays off after Save");
+  schedules.set(edited.id, { ...edited, trigger: { kind: "once", runAt: 60_000 }, enabled: false, offBy: "missed", nextRuns: [] });
+  await act(async () => { await provider.emit("changed", { ids: [] }); });
+  await until(() => list.element.querySelector("[data-schedule-id]")?.textContent?.includes(t.schedule.missed), "a missed schedule to say so");
+  await click(list.element.querySelector("[data-schedule-id] [role='switch'], [data-schedule-id] input[type='checkbox']"));
+  await until(() => list.element.querySelector("[data-schedule-editor='true'] input[type='datetime-local']"), "the editor instead of a switch that jumps back");
+  await click([...list.element.querySelectorAll("[data-schedule-editor='true'] button")].find((button) => button.textContent === t.schedule.cancel));
   const removeScheduleButton = [...list.element.querySelectorAll<HTMLButtonElement>("[data-schedule-id] .settings-link-button")].find((button) => button.textContent?.includes(t.schedule.remove));
   await click(removeScheduleButton);
   const confirmRemoveButton = [...list.element.querySelectorAll<HTMLButtonElement>("[data-schedule-id] .settings-inline-confirm .settings-link-button")].find((button) => button.textContent === t.schedule.removeConfirm);

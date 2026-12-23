@@ -145,8 +145,8 @@ export type ActionScheduleEntry = {
   id: string;
   actionId: string;
   enabled: boolean;
-  /** Why it is off: `run` when a one-time schedule finished, `user` when it was switched off. Missing on older data. */
-  offBy?: "run" | "user";
+  /** Why it is off: `run` when a one-time schedule finished, `user` when it was switched off, `missed` when its one time passed without a run. Missing on older data. */
+  offBy?: "run" | "user" | "missed";
   trigger: ActionScheduleTrigger;
   catchUpMissed: boolean;
   notifyOnFailure: boolean;

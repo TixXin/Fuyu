@@ -41,6 +41,11 @@ export function ActionSchedulesSection({ entries, quiet }: { entries: readonly A
   const state = useActionSchedules();
   const [editing, setEditing] = useState<{ kind: "new" } | { kind: "edit"; entry: ActionScheduleEntry } | null>(null);
 
+  const toggle = async (schedule: ActionScheduleEntry, checked: boolean) => {
+    const saved = await state.toggle(schedule, checked);
+    if (checked && saved && !saved.enabled) setEditing({ kind: "edit", entry: saved });
+  };
+
   const unreadable = isNativeError(state.failure) && state.failure.code === "schedules-unreadable";
   const actionById = new Map(entries.map((entry) => [entry.id, entry]));
 
@@ -82,6 +87,7 @@ export function ActionSchedulesSection({ entries, quiet }: { entries: readonly A
                   <span className="actions-tag">{triggerSummary(schedule, t, locale)}</span>
                   {schedule.catchUpMissed ? <span className="actions-tag">{t.catchUpTag}</span> : null}
                   {!schedule.actionAvailable ? <span className="actions-tag actions-tag--warn">{t.actionUnavailable}</span> : null}
+                  {!schedule.enabled && schedule.offBy === "missed" ? <span className="actions-tag actions-tag--warn">{t.missed}</span> : null}
                   {last ? (
                     <span className={`actions-tag actions-tag--${lastTone}`}>
                       {t.lastRun(t.states[last.state], formatScheduleTime(last.at, locale))}
@@ -98,7 +104,7 @@ export function ActionSchedulesSection({ entries, quiet }: { entries: readonly A
                 id={`action-schedule-${schedule.id}`}
                 checked={schedule.enabled}
                 ariaLabel={t.enable(title)}
-                onChange={(checked) => void state.toggle(schedule, checked)}
+                onChange={(checked) => void toggle(schedule, checked)}
               />
             </div>
 

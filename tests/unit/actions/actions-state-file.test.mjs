@@ -90,7 +90,7 @@ for (const copy of [null, JSON.stringify({ version: 1, confirmed: {}, params: {}
     const found = Object.fromEntries(schedules.map((item) => [item.actionId, [item.enabled, item.lastRun?.state ?? null]]));
     return found[COPY.id]?.[1] ? found : null;
   });
-  assert.deepEqual(runs, { [NOTE.id]: [true, null], [COPY.id]: [false, "done"] });
+  assert.deepEqual(runs, { [NOTE.id]: [false, null], [COPY.id]: [false, "done"] });
   await assert.rejects(actions.run({ id: NOTE.id, surface: "hotkey" }), { code: "unavailable" });
   assert.deepEqual(kept(), []);
 });

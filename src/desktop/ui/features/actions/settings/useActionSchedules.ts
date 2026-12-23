@@ -10,7 +10,7 @@ export type ActionSchedulesState = {
   runningId: string | null;
   save: (schedule: ActionScheduleInput) => Promise<boolean>;
   remove: (id: string) => Promise<boolean>;
-  toggle: (entry: ActionScheduleEntry, enabled: boolean) => Promise<void>;
+  toggle: (entry: ActionScheduleEntry, enabled: boolean) => Promise<ActionScheduleEntry | null>;
   runNow: (id: string) => Promise<void>;
 };
 
@@ -73,7 +73,7 @@ export function useActionSchedules(): ActionSchedulesState {
   const toggle = useCallback(async (entry: ActionScheduleEntry, enabled: boolean) => {
     setFailure(null);
     try {
-      await actionsClient.saveSchedule({
+      const saved = await actionsClient.saveSchedule({
         schedule: {
           id: entry.id,
           actionId: entry.actionId,
@@ -85,8 +85,10 @@ export function useActionSchedules(): ActionSchedulesState {
         },
       });
       refresh();
+      return saved;
     } catch (error: unknown) {
       setFailure(error);
+      return null;
     }
   }, [refresh]);
 
