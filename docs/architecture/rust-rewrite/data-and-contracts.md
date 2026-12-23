@@ -32,7 +32,7 @@ last_reviewed: 2026-12-23
 - 开发版（lane）不走上面的顺序，直接用自己的应用数据目录 `com.tixxin.fuyu.lane-<编号>`。
 - 来源是 `FUYU_HOME` 时，不自动改写用户机器上各家 Agent 的钩子（`760ba52d2`）。
 - 旧数据搬不动时，这一次留在应用数据目录跑，下次再搬。
-- 锁：家目录的 `fuyu.lock` `{ "computer": "PC-A", "pid": 1234, "at": 1766400000000 }`，每 60 秒刷新，3 分钟没刷新算失效。`at` 在未来（那台电脑的时钟超前）时不比时间，看 90 秒：内容或修改时间变了就当还在用，没变就当没人用，读不出按还在用算。**另一台电脑**持有新鲜的锁时退出：Windows 弹提示，Mac 只往标准错误写一行，没有弹窗；同一台电脑不拦（电脑名取 `COMPUTERNAME`，Mac 取 `scutil --get ComputerName`，不分大小写）。落到第 5 条（应用数据目录）时不查也不写锁。退出时只删自己的锁。
+- 锁：家目录的 `fuyu.lock` `{ "computer": "PC-A", "pid": 1234, "at": 1766400000000 }`，每 60 秒刷新，3 分钟没刷新算失效。`at` 在未来（那台电脑的时钟超前）时不比时间，看 3 分钟：内容或修改时间变了就当还在用，没变就当没人用，读不出按还在用算。**另一台电脑**持有新鲜的锁时退出：Windows 弹提示，Mac 只往标准错误写一行，没有弹窗；同一台电脑不拦（电脑名取 `COMPUTERNAME`，Mac 取 `scutil --get ComputerName`，不分大小写）。落到第 5 条（应用数据目录）时不查也不写锁。退出时只删自己的锁。
 - 写文件的统一做法：先写 `<文件>.tmp` 再改名；没权限或被别的程序占着时等 50/100/150 毫秒重试，写临时文件那一步也一样；Mac / Linux 上这样写的自己的文件权限 0600，不跟着软链走（`todos.json`、剪贴板图片、插件宿主写的文件不走这套，没设权限）；改别的程序的文件时保留它原来的权限。用户没法重做的数据改名前先落盘（`811d51f59`）。
 
 ## 2 settings.json
@@ -284,7 +284,7 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 |---|---|---|
 | `shell-integration.json` | `{ version, trees, values: [{ key, name }], extensions }`：往注册表写过什么，关掉功能和卸载照它清；空了就删 | **别删** |
 | `native-osd-state.json` | `{ active, records }`：系统音量浮层被藏时的恢复记录 | **别删** |
-| `home-migration.json`（直接写）、`rename-migration.json`、`dev-copy.json` | 搬家、改名、开发版复制做到哪。搬家时旧目录里有 `todos.json`、`settings.json`、`plugins`、`clipboard-history.json` 之一就算有数据，要复制（最后一个从 0.4.2-beta.1 起算，0.2.x 只写它）。改名复制时旧文件还被占着，每 250 毫秒重来一次，最多等 10 秒；还不行就弹窗写明旧文件夹在哪，让用户选：「重试」现在再复制；「继续」用空的开始，以后不再复制，旧文件夹不删；「取消」退出，什么都不建，下次启动接着复制。旧文件夹在时，启动先占命名互斥量 `com.tixxin.fuyu.rename-copy` 到进程结束；没占到的那个等前一个进到单实例检查（`com.tixxin.fuyu-sim` 出现）或退出，最多 15 秒，前一个还没忙完就自己退出，不会两个一起复制（0.4.2-beta.1 起） | 别删 |
+| `home-migration.json`（直接写）、`rename-migration.json`、`dev-copy.json` | 搬家、改名、开发版复制做到哪。搬家时旧目录里有 `todos.json`、`settings.json`、`plugins`、`clipboard-history.json` 之一就算有数据，要复制（最后一个从 0.4.2-beta.2 起算，0.2.x 只写它）。改名复制时旧文件还被占着，每 250 毫秒重来一次，最多等 10 秒；还不行就弹窗写明旧文件夹在哪，让用户选：「重试」现在再复制；「继续」用空的开始，以后不再复制，旧文件夹不删；「取消」退出，什么都不建，下次启动接着复制。旧文件夹在时，启动先占命名互斥量 `com.tixxin.fuyu.rename-copy` 到进程结束；没占到的那个等前一个进到单实例检查（`com.tixxin.fuyu-sim` 出现）或退出，最多 15 秒，前一个还没忙完就自己退出，不会两个一起复制（0.4.2-beta.2 起） | 别删 |
 | `calendar-background.json`、`messages-background.json` | `{ eveReminded, healthDismissed }`、`{ healthDismissed }`：节假日前一天提醒过哪天、关掉过哪些连接提示；坏了当空 | 能，可能重复提醒一次 |
 | `macos-widgets-bindings.json`（只有 Mac） | Mac 小组件的绑定 | 没核实 |
 | 用户目录的 `.fuyu/editor-bridges/`（家目录换了也在这里） | 编辑器扩展写的 `{ pid, port, bearer }`，浮屿只读，单个 ≤16 KiB，最多看 32 个 | 能，扩展重写 |

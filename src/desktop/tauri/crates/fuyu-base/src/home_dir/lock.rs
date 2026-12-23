@@ -10,7 +10,7 @@ use std::{
 pub const LOCK_FILE: &str = "fuyu.lock";
 const REFRESH: Duration = Duration::from_secs(60);
 const STALE_MS: u64 = 3 * 60 * 1000;
-const WATCH: Duration = Duration::from_secs(90);
+const WATCH: Duration = Duration::from_millis(STALE_MS);
 const WATCH_POLL: Duration = Duration::from_secs(2);
 
 static HELD: OnceLock<PathBuf> = OnceLock::new();

@@ -3,6 +3,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use fuyu_kernel::system::startup_command::launched_at_startup;
+
 use crate::win32::{message_box, named_mutex};
 
 const QUIT_WAIT: Duration = Duration::from_secs(2);
@@ -15,7 +17,9 @@ pub(crate) fn stop_if_running(identifier: &str) {
     let until = Instant::now() + QUIT_WAIT;
     while named_mutex::out_of_reach(&mutex) {
         if Instant::now() >= until {
-            message_box::show_warning("浮屿 Fuyu", MESSAGE);
+            if !launched_at_startup() {
+                message_box::show_warning("浮屿 Fuyu", MESSAGE);
+            }
             std::process::exit(0);
         }
         thread::sleep(POLL);

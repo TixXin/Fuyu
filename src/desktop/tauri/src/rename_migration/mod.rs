@@ -141,7 +141,7 @@ pub(crate) fn after_start(app: tauri::AppHandle) {
                 eprintln!("could not move launch at startup: {error}");
             }
         }
-        if release && legacy::is_installed_copy() {
+        if release && state.is_some() && legacy::is_installed_copy() {
             let outcome = match legacy::uninstall_old() {
                 Ok(true) => Some("removed".to_string()),
                 Ok(false) => None,
