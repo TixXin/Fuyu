@@ -31,11 +31,27 @@ export function questionOf(text: string): string {
 
 export const isTooLong = (text: string) => questionOf(text).length > MAX_QUESTION;
 
+type GraphemeSegmenter = new (locale: undefined, options: { granularity: "grapheme" }) => { segment: (text: string) => Iterable<{ index: number }> };
+const CUT_WINDOW = 64;
+
+function cutWhole(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const { Segmenter } = Intl as unknown as { Segmenter?: GraphemeSegmenter };
+  if (!Segmenter) return text.slice(0, max).replace(/[\ud800-\udbff]$/, "");
+  const from = Math.max(0, max - CUT_WINDOW);
+  let end = from;
+  for (const { index } of new Segmenter(undefined, { granularity: "grapheme" }).segment(text.slice(from, max + CUT_WINDOW))) {
+    if (from + index > max) break;
+    end = from + index;
+  }
+  return text.slice(0, end);
+}
+
 export function withPassage(typed: string, passage: string): { question: string; taken: number } {
   const question = questionOf(typed);
   if (!passage) return { question, taken: 0 };
   const lead = question ? `${question}\n\n` : "";
-  const cut = passage.slice(0, Math.max(0, MAX_QUESTION - lead.length)).replace(/[\ud800-\udbff]$/, "");
+  const cut = cutWhole(passage, Math.max(0, MAX_QUESTION - lead.length));
   return cut ? { question: `${lead}${cut}`, taken: cut.length } : { question, taken: 0 };
 }
 

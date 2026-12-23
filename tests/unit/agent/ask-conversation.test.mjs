@@ -150,5 +150,11 @@ test("a passage too long to send whole is cut to what still fits after the quest
   assert.equal(isTooLong(asked.question), false);
   const emoji = withPassage("", `${"a".repeat(MAX_QUESTION - 1)}😀`);
   assert.equal(emoji.question, "a".repeat(MAX_QUESTION - 1), "half a character is not sent");
+  for (const whole of ["👨‍👩‍👧", "🇨🇳", "é"]) {
+    const before = "a".repeat(MAX_QUESTION - whole.length + 1);
+    assert.equal(withPassage("", `${before}${whole}b`).question, before, `${whole} is left out whole`);
+    assert.equal(withPassage("", `${before.slice(1)}${whole}b`).question, `${before.slice(1)}${whole}`, `${whole} is kept whole when it fits`);
+  }
+  assert.deepEqual(withPassage("问".repeat(MAX_QUESTION - 1), passage), { question: "问".repeat(MAX_QUESTION - 1), taken: 0 });
   assert.equal(isTooLong(withPassage("问".repeat(MAX_QUESTION + 1), passage).question), true, "a question that is too long by itself is still refused");
 });
