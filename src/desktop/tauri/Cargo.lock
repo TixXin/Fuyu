@@ -1916,6 +1916,7 @@ name = "fuyu-base"
 version = "0.0.0"
 dependencies = [
  "keyring",
+ "libc",
  "plugin-base",
  "serde",
  "serde_json",

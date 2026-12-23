@@ -1,0 +1,204 @@
+use std::{
+    fs, io,
+    panic::{catch_unwind, AssertUnwindSafe},
+    path::{Path, PathBuf},
+};
+
+use serde_json::json;
+
+use super::{refused, RestoreFailure, STAGING};
+use crate::{
+    locale::Locale,
+    system::update_backup::{
+        rollback::{self, AtStartup, Rollback},
+        store::{self, Request, BACKUP_DIR, PENDING},
+    },
+};
+
+const ID: &str = "pre-update-0.4.0-20261201-100000";
+const FILES: [&str; 6] =
+    ["settings.json", "settings-sync-meta.json", "todos.json", "clipboard-history.db", "clipboard-history.db-wal", "plugins/demo/main.js"];
+
+fn write_all(home: &Path, version: &str) {
+    fs::create_dir_all(home.join("plugins/demo")).unwrap();
+    for name in FILES {
+        fs::write(home.join(name), format!("{version} {name}")).unwrap();
+    }
+}
+
+fn home_with_a_backup(name: &str) -> PathBuf {
+    let home = std::env::temp_dir().join(format!("fuyu-restore-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&home);
+    fs::create_dir_all(&home).unwrap();
+    write_all(&home, "old");
+    fs::remove_file(home.join("clipboard-history.db-wal")).unwrap();
+    let request =
+        Request { from_version: "0.4.0", to_version: "0.4.1", snapshot: "{}", now_millis: 1, stamp: "20261201-100000", keep_id: None };
+    store::create(&home, &request).unwrap();
+    write_all(&home, "current");
+    home
+}
+
+fn all_are(home: &Path, version: &str) {
+    for name in FILES {
+        let expected = (version == "current" || name != "clipboard-history.db-wal").then(|| format!("{version} {name}"));
+        assert_eq!(fs::read_to_string(home.join(name)).ok(), expected, "{name}");
+    }
+}
+
+fn staging(home: &Path) -> PathBuf {
+    home.join(BACKUP_DIR).join(STAGING)
+}
+
+fn lose_power_at(home: &Path, wanted: usize) -> bool {
+    let mut step = 0;
+    let cut_off = catch_unwind(AssertUnwindSafe(|| {
+        store::apply_watched(home, &mut |_| {
+            step += 1;
+            assert!(step != wanted, "the power goes out");
+        })
+    }));
+    cut_off.is_err()
+}
+
+#[test]
+fn nothing_is_replaced_when_a_file_cannot_be_made_ready() {
+    let home = home_with_a_backup("not-ready");
+    store::prepare_restore(&home, ID).unwrap();
+    let in_the_way = staging(&home).join("ready/todos.json");
+    let _ = fs::remove_file(&in_the_way);
+    fs::create_dir_all(in_the_way.join("inside")).unwrap();
+    assert!(matches!(store::apply_pending(&home), Err(RestoreFailure::Stopped(_))));
+    all_are(&home, "current");
+    assert!(!staging(&home).exists() && !home.join(BACKUP_DIR).join(PENDING).exists());
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_restore_cut_off_at_any_step_is_finished_at_the_next_start() {
+    for step in 1.. {
+        let home = home_with_a_backup("any-step");
+        store::prepare_restore(&home, ID).unwrap();
+        let cut_off = lose_power_at(&home, step);
+        if cut_off {
+            assert_eq!(store::apply_pending(&home).unwrap().as_deref(), Some(ID), "step {step}");
+        }
+        all_are(&home, "old");
+        assert!(!staging(&home).exists());
+        let _ = fs::remove_dir_all(&home);
+        if !cut_off {
+            assert!(step > FILES.len(), "only {step} steps were tried");
+            return;
+        }
+    }
+}
+
+#[test]
+fn a_clipboard_database_never_ends_up_beside_the_log_of_the_other_one() {
+    for step in 1.. {
+        let home = home_with_a_backup("given-up");
+        store::prepare_restore(&home, ID).unwrap();
+        let cut_off = lose_power_at(&home, step);
+        if cut_off {
+            let root = home.join(BACKUP_DIR);
+            let marker = fs::read_to_string(root.join(PENDING)).unwrap();
+            fs::write(root.join("restore-progress.json"), json!({ "marker": marker, "attempts": 3, "settled": false }).to_string()).unwrap();
+            assert!(matches!(store::apply_pending(&home), Err(RestoreFailure::Stopped(_))));
+        }
+        let database = fs::read_to_string(home.join("clipboard-history.db")).unwrap();
+        assert_eq!(home.join("clipboard-history.db-wal").exists(), database.starts_with("current"), "step {step}");
+        let _ = fs::remove_dir_all(&home);
+        if !cut_off {
+            return;
+        }
+    }
+}
+
+#[test]
+fn files_that_are_in_use_are_named_and_the_others_are_restored() {
+    let home = home_with_a_backup("in-use");
+    store::prepare_restore(&home, ID).unwrap();
+    for name in ["todos.json", "clipboard-history.db"] {
+        fs::remove_file(home.join(name)).unwrap();
+        fs::create_dir_all(home.join(name).join("inside")).unwrap();
+    }
+    let AtStartup::Failed(failure) = rollback::apply_at_startup(&home, "0.4.1") else { panic!("two files were in the way") };
+    let RestoreFailure::Incomplete(files) = &failure else { panic!("{failure}") };
+    assert_eq!(files.len(), 2);
+    assert_eq!(fs::read_to_string(home.join("settings.json")).unwrap(), "old settings.json");
+    assert_eq!(fs::read_to_string(home.join("plugins/demo/main.js")).unwrap(), "old plugins/demo/main.js");
+    assert_eq!(fs::read_to_string(home.join("clipboard-history.db-wal")).unwrap(), "current clipboard-history.db-wal");
+    for locale in [Locale::Chinese, Locale::English] {
+        let detail = rollback::startup_reminder(&AtStartup::Failed(failure.clone()), locale).unwrap().detail.unwrap();
+        assert!(files.iter().all(|file| detail.contains(file)), "{detail}");
+    }
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_file_another_program_keeps_open_is_the_only_one_left() {
+    use std::os::windows::fs::OpenOptionsExt;
+    const SHARE_READ_AND_WRITE: u32 = 3;
+    let home = home_with_a_backup("held");
+    store::prepare_restore(&home, ID).unwrap();
+    let held = fs::OpenOptions::new().read(true).share_mode(SHARE_READ_AND_WRITE).open(home.join("todos.json")).unwrap();
+    assert_eq!(store::apply_pending(&home), Err(RestoreFailure::Incomplete(vec!["todos.json".into()])));
+    drop(held);
+    assert_eq!(fs::read_to_string(home.join("todos.json")).unwrap(), "current todos.json");
+    assert_eq!(fs::read_to_string(home.join("settings.json")).unwrap(), "old settings.json");
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_program_that_is_only_reading_a_file_does_not_stop_the_restore() {
+    let home = home_with_a_backup("read");
+    store::prepare_restore(&home, ID).unwrap();
+    let reading = fs::File::open(home.join("todos.json")).unwrap();
+    assert_eq!(store::apply_pending(&home).unwrap().as_deref(), Some(ID));
+    assert_eq!(io::read_to_string(reading).unwrap(), "current todos.json");
+    all_are(&home, "old");
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn files_made_ready_do_not_pile_up() {
+    let home = home_with_a_backup("leftovers");
+    store::prepare_restore(&home, ID).unwrap();
+    assert!(staging(&home).join("ready/todos.json").is_file());
+    let later = Request { from_version: "0.4.1", to_version: "0.4.2", snapshot: "{}", now_millis: 2, stamp: "20261222-100000", keep_id: None };
+    store::create(&home, &later).unwrap();
+    assert!(staging(&home).join("ready/todos.json").is_file(), "a backup made before the restart leaves them alone");
+    store::cancel_restore(&home).unwrap();
+    assert!(!staging(&home).exists());
+
+    let going_back = Rollback { from_version: "0.4.1".into(), to_version: "0.4.0".into() };
+    rollback::prepare(&home, ID, &going_back, "{}").unwrap();
+    assert!(!staging(&home).exists(), "the older version restores by itself and needs the room");
+    store::cancel_restore(&home).unwrap();
+
+    fs::create_dir_all(staging(&home).join("ready")).unwrap();
+    fs::write(staging(&home).join("ready/todos.json"), "left by a power cut").unwrap();
+    assert_eq!(store::apply_pending(&home).unwrap(), None);
+    assert!(!staging(&home).exists());
+    all_are(&home, "current");
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_full_disk_is_told_apart_and_says_how_much_room_is_needed() {
+    let full = refused("todos.json", &io::Error::from(io::ErrorKind::StorageFull), 5 * 1024 * 1024 + 1);
+    assert_eq!(full, RestoreFailure::NoRoom { megabytes: 6 });
+    assert!(matches!(refused("todos.json", &io::Error::from(io::ErrorKind::PermissionDenied), 1), RestoreFailure::Stopped(_)));
+    for (locale, unchanged) in [(Locale::Chinese, "没有动过"), (Locale::English, "No data file was changed")] {
+        let detail = rollback::startup_reminder(&AtStartup::Failed(full.clone()), locale).unwrap().detail.unwrap();
+        assert!(detail.contains("6 MB") && detail.contains(unchanged), "{detail}");
+    }
+}
+
+#[test]
+fn a_long_list_of_files_is_cut_short() {
+    let files: Vec<String> = (1..=5).map(|n| format!("plugins/{n}.js")).collect();
+    let detail = rollback::startup_reminder(&AtStartup::Failed(RestoreFailure::Incomplete(files)), Locale::Chinese).unwrap().detail.unwrap();
+    assert!(detail.contains("plugins/3.js 等 5 个") && !detail.contains("plugins/4.js"), "{detail}");
+}

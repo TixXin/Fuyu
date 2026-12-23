@@ -31,6 +31,42 @@ pub fn replace_private_file(path: &Path, content: &[u8]) -> io::Result<()> {
     replace_file(path, content)
 }
 
+pub fn write_one_of_many(path: &Path, content: &[u8]) -> io::Result<()> {
+    retrying(|| hand_to_drive(&crate::private_files::written(path, content)?))
+}
+
+#[cfg(target_os = "macos")]
+fn hand_to_drive(file: &fs::File) -> io::Result<()> {
+    use std::os::fd::AsRawFd;
+    match unsafe { libc::fsync(file.as_raw_fd()) } {
+        0 => Ok(()),
+        _ => Err(io::Error::last_os_error()),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn hand_to_drive(file: &fs::File) -> io::Result<()> {
+    file.sync_all()
+}
+
+pub fn settle_folders<'a>(folders: impl IntoIterator<Item = &'a Path>) {
+    #[cfg(unix)]
+    {
+        let mut last = None;
+        for folder in folders {
+            match fs::File::open(folder).and_then(|open| hand_to_drive(&open).map(|()| open)) {
+                Ok(open) => last = Some(open),
+                Err(error) => eprintln!("could not settle {}: {error}", folder.display()),
+            }
+        }
+        if let Some(Err(error)) = last.map(|open| open.sync_all()) {
+            eprintln!("could not settle the last folder: {error}");
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = folders;
+}
+
 pub fn rename_file(from: &Path, to: &Path) -> io::Result<()> {
     retrying(|| fs::rename(from, to))
 }

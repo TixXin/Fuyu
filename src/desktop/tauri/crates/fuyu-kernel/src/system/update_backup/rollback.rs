@@ -4,7 +4,10 @@ use fuyu_base::{fs_write, user_error::UserError};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
-use super::store::{self, BACKUP_DIR};
+use super::{
+    restore::{self, RestoreFailure},
+    store::{self, BACKUP_DIR},
+};
 use crate::{
     locale::Locale,
     reminders::{Reminder, ReminderIcon},
@@ -13,6 +16,7 @@ use crate::{
 const UNFINISHED: &str = "rollback-unfinished.json";
 const PAGE: &str = "rollback-local-storage.json";
 const NOTE_LIFETIME_MS: u64 = 24 * 60 * 60 * 1_000;
+const NAMED_FILES: usize = 3;
 const REMINDER_SOURCE: &str = "updater";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,7 +41,7 @@ pub enum AtStartup {
     Nothing,
     Restored(String),
     RollbackUnfinished(String),
-    Failed(String),
+    Failed(RestoreFailure),
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -71,6 +75,7 @@ pub fn give_up(home: &Path) -> Option<String> {
         note_unfinished(home, &rollback);
         store::drop_marker(home);
     }
+    restore::clear(home);
     Some(rollback.to_version)
 }
 
@@ -149,32 +154,58 @@ pub fn startup_reminder(outcome: &AtStartup, locale: Locale) -> Option<Reminder>
         (AtStartup::RollbackUnfinished(version), Locale::Chinese) => (
             "update:rollback-unfinished",
             format!("没有回退到 {version}"),
-            "安装没有完成，还是原来的版本。数据没有换成旧备份。",
+            "安装没有完成，还是原来的版本。数据没有换成旧备份。".to_owned(),
         ),
         (AtStartup::RollbackUnfinished(version), Locale::English) => (
             "update:rollback-unfinished",
             format!("Did not go back to {version}"),
-            "The install didn't finish, so the version is unchanged. Your data was not replaced by the old backup.",
+            "The install didn't finish, so the version is unchanged. Your data was not replaced by the old backup.".to_owned(),
         ),
-        (AtStartup::Failed(_), Locale::Chinese) => (
-            "update:restore-failed",
-            "备份没有恢复完".to_owned(),
-            "有的数据可能还没换回来。可以在「设置 → 通用 → 升级前的备份」里再恢复一次。",
-        ),
-        (AtStartup::Failed(_), Locale::English) => (
-            "update:restore-failed",
-            "The backup was not fully restored".to_owned(),
-            "Some data may not be back yet. You can restore it again in Settings → General → Backups before updates.",
-        ),
+        (AtStartup::Failed(failure), locale) => failed_restore(failure, locale),
     };
     Some(Reminder {
         id: id.to_owned(),
         source: REMINDER_SOURCE.to_owned(),
         icon: ReminderIcon::Bell,
         title,
-        detail: Some(detail.to_owned()),
+        detail: Some(detail),
         snoozable: false,
         completable: true,
         owner_snoozes: false,
     })
+}
+
+fn failed_restore(failure: &RestoreFailure, locale: Locale) -> (&'static str, String, String) {
+    let (title, detail) = match (failure, locale) {
+        (RestoreFailure::NoRoom { megabytes }, Locale::Chinese) => (
+            "磁盘空间不够，没有恢复备份",
+            format!("大约要 {megabytes} MB 空闲空间。数据文件都没有动过，腾出空间后可以在「设置 → 通用 → 升级前的备份」里再恢复一次。"),
+        ),
+        (RestoreFailure::NoRoom { megabytes }, Locale::English) => (
+            "Not enough disk space to restore the backup",
+            format!("It needs about {megabytes} MB of free space. No data file was changed. Free up some space, then restore it again in Settings → General → Backups before updates."),
+        ),
+        (RestoreFailure::Incomplete(files), Locale::Chinese) => (
+            "备份没有恢复完",
+            format!("没换成：{}。可能正被别的程序占用，可以在「设置 → 通用 → 升级前的备份」里再恢复一次。", some_of(files, "、", |more| format!(" 等 {more} 个"))),
+        ),
+        (RestoreFailure::Incomplete(files), Locale::English) => (
+            "The backup was not fully restored",
+            format!("Not replaced: {}. Another program may be using them. You can restore the backup again in Settings → General → Backups before updates.", some_of(files, ", ", |all| format!(" and others, {all} in all"))),
+        ),
+        (RestoreFailure::Stopped(_), Locale::Chinese) => (
+            "备份没有恢复完",
+            "有的数据可能还没换回来。可以在「设置 → 通用 → 升级前的备份」里再恢复一次。".to_owned(),
+        ),
+        (RestoreFailure::Stopped(_), Locale::English) => (
+            "The backup was not fully restored",
+            "Some data may not be back yet. You can restore it again in Settings → General → Backups before updates.".to_owned(),
+        ),
+    };
+    ("update:restore-failed", title.to_owned(), detail)
+}
+
+fn some_of(files: &[String], separator: &str, all: impl FnOnce(usize) -> String) -> String {
+    let named = files.iter().take(NAMED_FILES).map(String::as_str).collect::<Vec<_>>().join(separator);
+    if files.len() > NAMED_FILES { named + &all(files.len()) } else { named }
 }
