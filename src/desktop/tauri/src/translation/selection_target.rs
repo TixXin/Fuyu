@@ -1,3 +1,8 @@
+#[cfg(any(windows, test))]
+use std::collections::VecDeque;
+#[cfg(windows)]
+use std::sync::{Mutex, PoisonError};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(super) enum CopyKeys {
@@ -49,6 +54,47 @@ impl Front {
     pub(super) fn has_been_left(self) -> Option<bool> {
         let now = Self::now();
         (now.window != 0).then(|| now.process != self.process && now.process != std::process::id())
+    }
+
+    #[cfg(windows)]
+    pub(super) fn remember_owner(self) {
+        if let Some(path) = crate::win32::process::image_path(self.process) {
+            OWNERS.lock().unwrap_or_else(PoisonError::into_inner).remember(path);
+        }
+    }
+
+    #[cfg(windows)]
+    pub(super) fn has_left_owner(self) -> bool {
+        crate::win32::process::image_path(self.process)
+            .is_some_and(|path| OWNERS.lock().unwrap_or_else(PoisonError::into_inner).has(&path))
+    }
+}
+
+#[cfg(any(windows, test))]
+const OWNERS_LIMIT: usize = 64;
+
+#[cfg(windows)]
+static OWNERS: Mutex<Owners> = Mutex::new(Owners::new());
+
+#[cfg(any(windows, test))]
+struct Owners(VecDeque<String>);
+
+#[cfg(any(windows, test))]
+impl Owners {
+    const fn new() -> Self {
+        Self(VecDeque::new())
+    }
+
+    fn remember(&mut self, path: String) {
+        self.0.retain(|known| !known.eq_ignore_ascii_case(&path));
+        if self.0.len() >= OWNERS_LIMIT {
+            self.0.pop_front();
+        }
+        self.0.push_back(path);
+    }
+
+    fn has(&self, path: &str) -> bool {
+        self.0.iter().any(|known| known.eq_ignore_ascii_case(path))
     }
 }
 
@@ -138,7 +184,7 @@ pub(super) fn is_browser(_front: Front) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_same_program, keys_for, reach_of, CopyKeys, Reach};
+    use super::{is_same_program, keys_for, reach_of, CopyKeys, Owners, Reach, OWNERS_LIMIT};
 
     #[test]
     fn a_helper_process_counts_as_the_same_program_only_when_both_paths_are_known() {
@@ -160,6 +206,27 @@ mod tests {
         for path in [r"C:\Program Files\Alacritty\alacritty.exe", r"C:\Program Files\WezTerm\wezterm-gui.exe"] {
             assert_eq!(keys_for("Window Class", path), CopyKeys::CtrlShiftC, "{path}");
         }
+    }
+
+    #[test]
+    fn a_program_that_left_an_owner_is_known_by_its_whole_path() {
+        let mut owners = Owners::new();
+        owners.remember(r"C:\Reader\Reader.exe".to_string());
+        assert!(owners.has(r"c:\reader\READER.EXE"));
+        assert!(!owners.has(r"D:\Portable\Reader.exe"));
+        assert!(!owners.has("Reader.exe"));
+    }
+
+    #[test]
+    fn only_the_programs_that_left_an_owner_most_recently_are_remembered() {
+        let path = |index: usize| format!(r"C:\Programs\{index}.exe");
+        let mut owners = Owners::new();
+        (0..OWNERS_LIMIT).for_each(|index| owners.remember(path(index)));
+        owners.remember(path(0));
+        owners.remember(path(OWNERS_LIMIT));
+        assert_eq!(owners.0.len(), OWNERS_LIMIT);
+        assert!(owners.has(&path(0)) && owners.has(&path(OWNERS_LIMIT)));
+        assert!(!owners.has(&path(1)));
     }
 
     #[test]
