@@ -22,7 +22,8 @@ window.addEventListener("beforeunload", () => {
   }
 });
 localStorage.setItem(LOCALE_STORAGE_KEY, "zh-CN");
-localStorage.removeItem("fuyu-actions-island");
+const DELETED = ["local/gone0001", "local/gone0002", "local/gone0003", "local/gone0004"];
+localStorage.setItem("fuyu-actions-island", JSON.stringify({ dock: DELETED, widget: DELETED }));
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 
 const builtin = (id: string) => ({ id, kind: "builtin", enabled: true, background: [], config: {} });
@@ -168,6 +169,7 @@ const emit = (event: Parameters<typeof provider.emit<"run">>[1]) => act(async ()
 
 try {
   check(await until(() => $$(".actions-page__row").length === 5), "动作页列出能放到岛上的动作");
+  check(text(".actions-page__count") === "侧边翼 0/4" && !$(".actions-page__row button:disabled"), "删掉的动作不占侧边翼的名额");
   check(text(".actions-widget__empty") === "还没选动作" && !!button("选动作"), "面板组件没选动作时提示去选");
 
   stateUnreadable = true;
@@ -259,7 +261,7 @@ try {
   for (const title of ["翻译成外语", "AI 总结", "拉代码", "发到服务器"]) await click(row(title)?.querySelector("[aria-label='放到侧边翼']"));
   check(text(".actions-page__count") === "侧边翼 4/4", "侧边翼最多选 4 个");
   check(row("今天日期")?.querySelector("button[aria-label='侧边翼最多放 4 个动作']")?.hasAttribute("disabled") === true, "满了以后第 5 个不能再放");
-  check(JSON.parse(localStorage.getItem("fuyu-actions-island") ?? "{}").dock.length === 4, "选择存进 fuyu-actions-island");
+  check(JSON.parse(localStorage.getItem("fuyu-actions-island") ?? "{}").dock.join() === "local/params01,local/aifail01,local/runcmd01,local/secret01", "选择存进 fuyu-actions-island，删掉的动作不再留着");
 
   await click(row("今天日期")?.querySelector("[aria-label='放进面板组件']"));
   await click(row("拉代码")?.querySelector("[aria-label='放进面板组件']"));

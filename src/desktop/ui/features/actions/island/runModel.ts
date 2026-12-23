@@ -127,6 +127,11 @@ export function normalizePicks(raw: unknown): IslandPicks {
   return { dock: idList(value.dock, DOCK_MAX), widget: idList(value.widget, WIDGET_MAX) };
 }
 
+export function livePicks(picks: IslandPicks, known: ReadonlySet<string>): IslandPicks {
+  if (known.size === 0) return picks;
+  return { dock: picks.dock.filter((id) => known.has(id)), widget: picks.widget.filter((id) => known.has(id)) };
+}
+
 export function togglePick(list: readonly string[], id: string, max: number): string[] | null {
   if (list.includes(id)) return list.filter((item) => item !== id);
   return list.length >= max ? null : [...list, id];
