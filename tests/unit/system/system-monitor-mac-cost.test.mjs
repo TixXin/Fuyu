@@ -72,6 +72,46 @@ test("macOS: a minute with the page closed and no bar only starts ioreg four tim
   assert.ok(points.every((point) => point.down === 2048 && point.up === 512 && point.gpu === 51));
 });
 
+test("macOS: a bar nobody can see costs no more than no bar and leaves no gap in the curves", async () => {
+  const { scheduler, run, count } = setup({ intervalMs: 2000 });
+  scheduler.setInterest(["connected", "bar"]);
+  scheduler.watchBar("bar-1", true);
+  await run(60, 2);
+  assert.equal(count().vmStat, 30);
+  scheduler.watchBar("bar-1", false);
+  await run(60, 5);
+  assert.deepEqual(count(), { ioreg: 4 });
+  const points = scheduler.historySnapshot().points.slice(1);
+  assert.ok(points.every((point) => point.down === 2048 && point.gpu === 51));
+  assert.ok(points.slice(1).every((point, index) => point.at - points[index].at < 10_000), "at most one reading late when the bar goes away");
+});
+
+test("macOS: an island window that is gone stops counting as a visible bar or page while another window stays", async () => {
+  const { scheduler, run, count } = setup({ intervalMs: 2000 });
+  scheduler.setInterest(["connected", "bar"]);
+  scheduler.watchBar("island-bar", true);
+  await run(4, 2);
+  count();
+  scheduler.setInterest(["connected"]);
+  assert.equal(scheduler.barWatching, false);
+  await run(60, 5);
+  assert.deepEqual(count(), { ioreg: 4 });
+
+  scheduler.setInterest(["connected", "page"]);
+  scheduler.watch("island-page", true);
+  scheduler.setInterest(["connected"]);
+  assert.equal(scheduler.pageOpen, false);
+  scheduler.setInterest([]);
+  assert.equal(scheduler.sampling, false);
+});
+
+test("a window that never says it is watching keeps working as before", () => {
+  const { scheduler } = setup({});
+  scheduler.watchBar("bar-1", true);
+  scheduler.setInterest(["connected"]);
+  assert.equal(scheduler.barWatching, true);
+});
+
 test("macOS: memory on the bar is still read at the bar interval", async () => {
   const { scheduler, run, count } = setup({ intervalMs: 2000 });
   scheduler.setConnected(true);

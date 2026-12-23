@@ -95,7 +95,7 @@ export const SLOT_SURFACES = Object.freeze({
 export const SLOT_PROPS = Object.freeze({
   "island.page/v1": Object.freeze([]),
   "island.header/v1": Object.freeze(["page"]),
-  "island.collapsed/v1": Object.freeze(["paused"]),
+  "island.collapsed/v1": Object.freeze(["paused", "visible"]),
   "island.collapsed-center/v1": Object.freeze(["paused", "size"]),
   "island.widget/v1": Object.freeze(["size", "width", "height", "surface", "visible", "reducedMotion", "powerMode"]),
   "desktop.widget/v1": Object.freeze([

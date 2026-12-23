@@ -298,7 +298,7 @@ ctx.slots.add("side-dock.action/v1", {
 |---|---|---|
 | `island.page/v1` | `IslandPageSlotProps` | 无 |
 | `island.header/v1` | `IslandHeaderSlotProps` | `page`：岛当前展开的页面 |
-| `island.collapsed/v1` | `IslandCollapsedSlotProps` | 无 |
+| `island.collapsed/v1` | `IslandCollapsedSlotProps` | `visible`：收起条现在看不看得见（0.4.1 起，见下） |
 | `island.collapsed-center/v1` | `IslandCollapsedCenterSlotProps` | `paused`、`size` |
 | `island.widget/v1` | `IslandWidgetSlotProps` | `size`、`width`、`height`，桌面画布上另有 `surface`、`visible`、`reducedMotion`、`powerMode` |
 | `desktop.widget/v1` | `DesktopWidgetSlotProps` | 见上表 `desktop.widget/v1` 一行 |
@@ -307,6 +307,19 @@ ctx.slots.add("side-dock.action/v1", {
 | `settings.category/v1`、`settings.section/v1`、`settings.runner/v1` | 同名 `XxxSlotProps` | 无 |
 | `settings.layout/v1` | `SettingsLayoutSlotProps` | `SettingsLayoutProps`，见上表 |
 | `plugin-window.view/v1` | `PluginWindowViewSlotProps` | `windowId`、`kind`、`title` |
+
+**收起条看不见时停下来**（0.4.1 起）：`island.collapsed/v1` 的组件拿到 `visible`。岛展开、贴边隐藏、在屏幕侧边竖排、窗口隐藏、屏幕休眠时是 `false`。这时照常渲染同样的内容，但只为收起条做的事（采样、轮询、动画）停掉，变回 `true` 时马上刷新一次。旧版浮屿不传它，没有值就当作看得见：
+
+```tsx
+function Chip({ visible = true }: { visible?: boolean }) {
+  useEffect(() => {
+    if (!visible) return;
+    void ctx.host.call("watch", { active: true });
+    return () => void ctx.host.call("watch", { active: false });
+  }, [visible]);
+  return <span>…</span>;
+}
+```
 
 - 「无」表示宿主不保证传任何 props：宿主为内置功能传的内部字段可能出现在组件的 props 里，但随时会改，不要读。状态从 `ctx`、插件自己的宿主方法或服务里拿。
 - 组件写了插槽不给的必填 props，`tsc` 会报错，例如给 `island.page/v1` 的组件要 `width`。

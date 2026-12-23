@@ -2,6 +2,7 @@ import type { Context } from "@fuyu/plugin-base";
 import { useRef } from "react";
 import type { Layout } from "../protocol.ts";
 import { TEXT } from "../text.ts";
+import type { HoldInterest } from "../presence.ts";
 import { useSystemMonitor } from "../useSystemMonitor.ts";
 import { ExtraLine, MemoryLine, NetworkLine, networkShown } from "./Lines.tsx";
 import { Programs, programsShown } from "./Programs.tsx";
@@ -16,8 +17,8 @@ export function columnsFor(layout: Layout, width: number): "single" | "double" {
   return width > 0 && width < SINGLE_COLUMN_BELOW ? "single" : "double";
 }
 
-export function MonitorPage({ host }: { host: Context["host"] }) {
-  const { state, locale, error } = useSystemMonitor(host, true);
+export function MonitorPage({ host, hold }: { host: Context["host"]; hold?: HoldInterest }) {
+  const { state, locale, error } = useSystemMonitor(host, true, hold);
   const copy = TEXT[locale];
   const rootRef = useRef<HTMLDivElement>(null);
   const { width } = useElementSize(rootRef);

@@ -9,6 +9,9 @@ import {
   type MonitorState,
 } from "./protocol.ts";
 import { currentLocale, onLocaleChange } from "./locale.ts";
+import type { HoldInterest } from "./presence.ts";
+
+const PAGE_KEY = Math.random().toString(36).slice(2);
 
 const initialState = (): MonitorState => ({
   config: { ...DEFAULT_CONFIG, locale: currentLocale() },
@@ -25,10 +28,10 @@ function errorText(reason: unknown): string {
 
 export type WatchMode = "page" | "bar" | "once";
 
-export function useSystemMonitor(host: Context["host"], watch: boolean | WatchMode = false) {
+export function useSystemMonitor(host: Context["host"], watch: boolean | WatchMode = false, hold?: HoldInterest) {
   const mode: WatchMode = watch === true ? "page" : watch === false ? "once" : watch;
   const locale = useSyncExternalStore(onLocaleChange, currentLocale);
-  const viewerId = useId();
+  const viewerId = `${PAGE_KEY}${useId()}`;
   const [state, setState] = useState<MonitorState>(initialState);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,6 +40,7 @@ export function useSystemMonitor(host: Context["host"], watch: boolean | WatchMo
       setState((prev) => (next.updatedAt >= prev.updatedAt ? next : prev));
     };
     const off = host.on(TOPICS.state, take);
+    const release = mode === "once" ? undefined : hold?.(mode);
     if (mode === "page" || mode === "bar") {
       const method = mode === "page" ? METHODS.watchPage : METHODS.watchBar;
       host
@@ -49,12 +53,13 @@ export function useSystemMonitor(host: Context["host"], watch: boolean | WatchMo
     }
     return () => {
       void off();
+      release?.();
       if (mode === "page" || mode === "bar") {
         const method = mode === "page" ? METHODS.watchPage : METHODS.watchBar;
         void host.call(method, { viewerId, active: false }).catch(() => {});
       }
     };
-  }, [host, viewerId, mode]);
+  }, [host, hold, viewerId, mode]);
 
   const updateConfig = useCallback(
     (patch: Partial<MonitorConfig>) => {

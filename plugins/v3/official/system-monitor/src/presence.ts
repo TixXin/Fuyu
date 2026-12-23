@@ -15,14 +15,27 @@ export function bindMonitorPresence(ctx: Context): void {
   }
 }
 
-export function watchMonitorPresence(ctx: Context, onChange: (connected: boolean) => void): void {
+export type MonitorInterest = "bar" | "page";
+export type HoldInterest = (interest: MonitorInterest) => () => void;
+
+export function interestHolder(ctx: Context): HoldInterest {
+  return (interest) => {
+    try {
+      const services = (ctx as unknown as { services?: { get?: Context["services"]["get"] } }).services;
+      const off = services?.get?.(MONITOR_SERVICE).on(interest, () => {});
+      return () => void off?.();
+    } catch {
+      return () => {};
+    }
+  };
+}
+
+export function watchMonitorPresence(ctx: Context, onChange: (interest: readonly string[]) => void): void {
   try {
     const services = (ctx as unknown as { services?: { provide?: Context["services"]["provide"] } }).services;
     if (typeof services?.provide !== "function") return;
     const provider = services.provide(MONITOR_SERVICE, {});
-    provider.onInterest?.((events) => {
-      onChange(events.includes("connected"));
-    });
+    provider.onInterest?.(onChange);
   } catch {
     return;
   }

@@ -1,5 +1,13 @@
 # 更新记录 · Changelog
 
+## 1.4.3
+
+- 收起条看不见时（岛贴边隐藏、展开着别的页、屏幕休眠），不再按收起条的节奏采样，只留曲线要的那点；露出来马上刷新一次，曲线不断（需要会报告收起条看不看得见的浮屿版本，旧版本里照旧）。
+- 修复：侧边翼开着时关掉灵动岛，插件仍一直按收起条的节奏采样。
+
+- While nobody can see the collapsed bar (the island is tucked away or showing another page, or the displays are asleep), the plugin no longer samples at the bar's pace and only records what the charts need. It refreshes as soon as the bar is back, and the charts have no gap (needs a Fuyu version that tells plugins whether the bar can be seen; older versions behave as before).
+- Fixed: with a side wing open, turning the island off left the plugin sampling at the collapsed bar's pace.
+
 ## 1.4.2
 
 - Mac 上后台少起很多系统程序：监控页关着、收起条没开时，每分钟从 36 次降到 4 次；收起条用默认设置时从约 50 次降到 34 次。网速和电量改向浮屿要，不再运行 `netstat` 和 `pmset`（更旧的浮屿照旧运行）；页关着时 GPU 曲线改为 15 秒记一次；没有地方显示内存时不再读内存。

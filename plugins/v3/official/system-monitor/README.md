@@ -50,7 +50,7 @@ CPU 温度：很多台式机主板的温区是写死的固定值（常见约 28�
 
 ## 开销
 
-- 岛或侧边翼开着、监控页关着、收起条也没开时，插件每 5 秒记一次 CPU 给曲线用：Windows 上不运行任何程序（勾了后台记录网速和 GPU 时除外），Mac 上每 15 秒运行一次 `ioreg` 记 GPU，网速向浮屿要。
+- 岛或侧边翼开着、监控页关着、收起条没开或看不见时（岛贴边隐藏、展开着别的页、屏幕休眠），插件每 5 秒记一次 CPU 给曲线用：Windows 上不运行任何程序（勾了后台记录网速和 GPU 时除外），Mac 上每 15 秒运行一次 `ioreg` 记 GPU，网速向浮屿要。
 - 岛、侧边翼等窗口全关时停止采样，15 秒后退掉 Windows 上的 PowerShell 助手（Mac 上什么都不再运行）；勾了后台记录网速和 GPU 时照旧记录。重新打开时立刻出 CPU 和内存。
 - 只在收起条看 CPU、内存、网速、电池电量和系统盘剩余：Windows 上不运行任何程序（网速和电量向浮屿要，系统盘直接走系统文件接口），Mac 上网速和电量同样向浮屿要，只有收起条勾了内存时每次刷新运行一次 `vm_stat`，GPU 曲线每 15 秒运行一次 `ioreg`，系统盘每 30 秒读一次系统文件接口、约每 5 分钟运行一次 `osascript` 核对可清除空间。
 - 监控页开着时每秒读一次；程序列表 3 秒、GPU 2 秒、电池 10 秒、系统盘 30 秒。
@@ -128,7 +128,7 @@ CPU temperature: on many desktops the motherboard thermal zone is a fixed placeh
 
 ### Cost
 
-- With the island or a side wing open, the page closed and nothing on the collapsed bar, the plugin records CPU every 5 seconds for the charts: no programs run on Windows (unless network and GPU background recording is on); on Mac, one `ioreg` every 15 seconds for the GPU chart, with network speed coming from Fuyu.
+- With the island or a side wing open, the page closed and nothing on the collapsed bar, or a bar nobody can see (island tucked away or showing another page, displays asleep), the plugin records CPU every 5 seconds for the charts: no programs run on Windows (unless network and GPU background recording is on); on Mac, one `ioreg` every 15 seconds for the GPU chart, with network speed coming from Fuyu.
 - With every window closed, sampling stops and the Windows PowerShell helper exits 15 seconds later (on Mac, nothing runs); recording continues if network and GPU background recording is on. Reopening shows CPU and memory right away.
 - CPU, memory, network speed, battery and system disk free space on the collapsed bar only: no programs run on Windows (network speed and battery come from Fuyu; disk space uses the OS filesystem API directly); on Mac, network speed and battery also come from Fuyu, `vm_stat` runs once per refresh only when memory is on the bar, `ioreg` runs every 15 seconds for the GPU chart, and disk space is read from the filesystem every 30 seconds with one `osascript` about every 5 minutes to check purgeable space.
 - With the page open: every second; programs every 3 seconds, GPU every 2, battery every 10, disk every 30.

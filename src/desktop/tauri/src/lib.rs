@@ -279,6 +279,7 @@ pub fn run() {
             system::update_backup::tell_put_back(&put_back);
             startup_trace::measure("rust.setup", "system.base_init", || {
                 system::power_mode::init(app.handle());
+                system::displays_awake::init(app.handle());
                 system::keep_awake::init();
                 system::download_mirrors::init(app.handle());
                 system::proxy::init(app.handle());

@@ -178,9 +178,9 @@ export const METHODS = {
   openTaskManager: "openTaskManager",
 } as const;
 
-export const MONITOR_SERVICE = defineService<Record<string, never>, { connected: null }>("fuyu.system-monitor/v1", {
+export const MONITOR_SERVICE = defineService<Record<string, never>, { connected: null; bar: null; page: null }>("fuyu.system-monitor/v1", {
   methods: {},
-  events: { connected: true },
+  events: { connected: true, bar: true, page: true },
 });
 
 export const TOPICS = {

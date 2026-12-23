@@ -21,6 +21,7 @@ export const PAGES = [
   "agent/onyx-views.html?test=1",
   "island/collapsed-message-animation.html?test=1",
   "island/collapsed-slots.html?test=1",
+  "island/collapsed-visible.html",
   "island/island-surface-ambient.html?test=1",
   "system/dev-build.html",
   "system/battery-chip.html",

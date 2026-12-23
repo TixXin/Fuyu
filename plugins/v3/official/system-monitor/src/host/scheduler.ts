@@ -58,6 +58,7 @@ export class Scheduler {
   private cancelIdleStop: (() => void) | null = null;
   private hasActivity = false;
   private period = 0;
+  private interest: readonly string[] = [];
   private memoryUsed: number | null = null;
   private running: Promise<MonitorSample | null> | null = null;
   private last: Record<Cadence, number> = { gpu: 0, programs: 0, battery: 0, disk: 0, bar: 0, background: 0 };
@@ -105,6 +106,14 @@ export class Scheduler {
 
   private barNetwork(config = this.config): boolean {
     return config.showOnBar && config.barNetwork && this.features.network;
+  }
+
+  setInterest(interest: readonly string[]): void {
+    const lost = (name: string) => this.interest.includes(name) && !interest.includes(name);
+    if (lost("bar")) for (const id of [...this.barViewers]) this.watchBar(id, false);
+    if (lost("page")) for (const id of [...this.viewers]) this.watch(id, false);
+    this.interest = [...interest];
+    this.setConnected(interest.includes("connected"));
   }
 
   setConnected(connected: boolean): void {

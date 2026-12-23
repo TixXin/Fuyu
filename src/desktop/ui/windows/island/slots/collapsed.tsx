@@ -6,6 +6,7 @@ import type { listenIslandHover } from "../api";
 import type { CollapsedSlots, IslandPage } from "../types";
 
 export type CollapsedBarContext = {
+  visible: boolean;
   t: Translations;
   statusLight: ReactNode;
   hints: ReadonlySet<string>;
@@ -16,6 +17,7 @@ export type CollapsedBarContext = {
 
 export type CollapsedGaugeContext = {
   paused: boolean;
+  visible: boolean;
   hints: ReadonlySet<string>;
   listenIslandHover: typeof listenIslandHover;
 };

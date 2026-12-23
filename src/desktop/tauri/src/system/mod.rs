@@ -1,6 +1,7 @@
 pub(crate) mod accent_color;
 pub(crate) mod agent_notifications;
 pub(crate) mod app_usage;
+pub(crate) mod displays_awake;
 pub(crate) mod download_mirrors;
 pub(crate) mod foreground_app;
 pub(crate) mod fullscreen;
@@ -62,6 +63,7 @@ macro_rules! tauri_commands {
             crate::system::keychain_access::get_keychain_access,
             crate::system::keychain_access::approve_keychain_access,
             crate::system::keychain_access::label_keychain_items,
+            crate::system::displays_awake::get_displays_awake,
             crate::system::power_mode::get_system_low_power_mode,
             crate::system::power_mode::set_power_runtime_state,
             crate::system::keep_awake::get_keep_awake_state,

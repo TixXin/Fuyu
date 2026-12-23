@@ -4,6 +4,7 @@ import { arrangeCollapsedItems, saveCollapsedOverflow, shelfIds, zoneIds, type C
 import { useCollapsedPlacements } from "../../lib/settings/useCollapsedPlacements";
 import type { CollapsedCenterConflict, CollapsedTextAlign, NotchWingAlign } from "../../lib/settings/types";
 import { useTranslation } from "../../i18n";
+import { useWindowOnScreen } from "../../lib/useWindowOnScreen";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { shownLine, visibleLines } from "../../features/plugin-kernel/islandContributions";
 import { runIslandAction, useIslandContributed } from "../../features/plugin-kernel/useIslandContributions";
@@ -41,6 +42,7 @@ type IslandCollapsedBarProps = {
   notice?: { content: ReactNode; actions: ReactNode } | null;
   onWindowDragStart: () => void;
   onTuck: () => void;
+  replaced?: boolean;
   slots?: CollapsedSlots;
   overflowMore?: boolean;
   notchWingMax?: number;
@@ -97,6 +99,7 @@ export function IslandCollapsedBar({
   onWindowDragStart,
   onTuck,
   slots = NO_SLOTS,
+  replaced = false,
   overflowMore = true,
   notchWingMax = MAX_NOTCH_WING,
   notchWingAlign = "in",
@@ -137,7 +140,9 @@ export function IslandCollapsedBar({
   };
   const { placements: saved, save: savePlacements } = useCollapsedPlacements();
   const openItemsMenu = useCollapsedContextMenu(!isExpanded && !isTucked, savePlacements);
+  const onScreen = useWindowOnScreen();
   const items = useCollapsedBarItems({
+    visible: onScreen && !isExpanded && !isTucked && !replaced,
     t,
     statusLight: slots.statusLight
       ? <span className="island__mark-light" {...{ [OPENS_BAR]: "" }}>{slots.statusLight}</span>

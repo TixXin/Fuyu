@@ -157,9 +157,9 @@ export function apply(ctx: Context) {
     }
   }
 
-  watchMonitorPresence(ctx, (connected) => {
+  watchMonitorPresence(ctx, (interest) => {
     if (disposed) return;
-    scheduler.setConnected(connected);
+    scheduler.setInterest(interest);
     publish();
   });
 

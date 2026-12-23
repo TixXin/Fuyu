@@ -196,6 +196,10 @@ test("externalSlotProps strips internal host/settings/features props while prese
     t: { island: {} },
   };
   assert.deepEqual(externalSlotProps("island.collapsed/v1", internalProps), { paused: false });
+  const shown = externalSlotProps("island.collapsed/v1", { visible: true, onOpenSettings: () => {} });
+  assert.deepEqual(shown, { visible: true });
+  assert.equal(externalSlotProps("island.collapsed/v1", { visible: true }), shown, "the same answer does not redraw the item");
+  assert.deepEqual(externalSlotProps("island.collapsed/v1", { visible: false }), { visible: false });
   assert.deepEqual(externalSlotProps("island.collapsed/v1", { onOpenSettings: () => {} }), {});
   assert.deepEqual(externalSlotProps("island.header/v1", internalProps), { page: "todo" });
   assert.deepEqual(externalSlotProps("island.collapsed-center/v1", internalProps), { paused: false, size: 22 });

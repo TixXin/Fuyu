@@ -5,6 +5,7 @@ use serde::Deserialize;
 use crate::commands::{CommandError, CommandTable};
 
 use super::{
+    displays_awake,
     download_mirrors::{self, SaveGithubMirrorsInput},
     keep_awake_service,
     power_mode::{self, PowerMode},
@@ -81,6 +82,8 @@ pub fn register(table: &mut CommandTable, home: PathBuf) -> Result<(), String> {
     table.register_typed("get_system_low_power_mode", |_: EmptyParams, _| {
         Ok(power_mode::read_system_low_power_mode())
     })?;
+
+    table.register_typed("get_displays_awake", |_: EmptyParams, _| Ok(displays_awake::displays_awake()))?;
 
     table.register_typed("set_power_runtime_state", |params: SetPowerRuntimeStateParams, _| {
         power_mode::apply_runtime(params.mode, params.active);

@@ -112,7 +112,7 @@ export function IslandApp() {
   const emptyGreeting = useFirstRunGuide(director, mode, isEmptyIsland);
   const demo = useOnboardingDemo();
   const decor = useIslandDecor();
-  const gauges = useCollapsedGauges(barMode !== "collapsed" || isTucked || game.quiet);
+  const gauges = useCollapsedGauges(barMode !== "collapsed" || isTucked || game.quiet, barMode === "collapsed" && !isTucked);
   const collapsedSlots = useMemo(() => mergeIslandDecor([decor, gauges]), [decor, gauges]);
 
   const firstHints = useIslandFirstHints({

@@ -12,6 +12,16 @@ export function getSystemLowPowerMode(): Promise<boolean> {
   return invoke<boolean>("get_system_low_power_mode");
 }
 
+export const DISPLAYS_AWAKE_EVENT = "displays-awake-changed";
+
+export function getDisplaysAwake(): Promise<boolean> {
+  return invoke<boolean>("get_displays_awake");
+}
+
+export function listenDisplaysAwake(onChange: (awake: boolean) => void): Promise<UnlistenFn> {
+  return listen<{ awake?: boolean }>(DISPLAYS_AWAKE_EVENT, (event) => onChange(event.payload?.awake !== false));
+}
+
 export function setPowerRuntimeState(mode: PowerMode, active: boolean): Promise<void> {
   return invoke<void>("set_power_runtime_state", { mode, active });
 }

@@ -27,9 +27,13 @@ const NO_SYSTEM_BATTERY: u8 = 128;
 const UNKNOWN: u8 = 255;
 const DEVICE_NOTIFY_WINDOW_HANDLE: REGISTER_NOTIFICATION_FLAGS = REGISTER_NOTIFICATION_FLAGS(0);
 const GUID_POWER_SAVING_STATUS: GUID = GUID::from_u128(0xe00958c0_c213_4ace_ac77_fecced2eeea5);
+const GUID_CONSOLE_DISPLAY_STATE: GUID = GUID::from_u128(0x6fe69556_704a_47a0_8f24_c28d936fda47);
 
 static ON_LOW_POWER_CHANGE: OnceLock<fn(bool)> = OnceLock::new();
 static LAST_LOW_POWER: AtomicBool = AtomicBool::new(false);
+static ON_DISPLAYS_CHANGE: OnceLock<fn(bool)> = OnceLock::new();
+static LAST_DISPLAYS_AWAKE: AtomicBool = AtomicBool::new(true);
+static WATCH_THREAD: OnceLock<Result<(), String>> = OnceLock::new();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PowerSource {
@@ -146,6 +150,25 @@ fn low_power_from_setting_data(guid: &GUID, data: &[u8]) -> Option<bool> {
     Some(value != 0)
 }
 
+fn displays_awake_from_setting_data(guid: &GUID, data: &[u8]) -> Option<bool> {
+    if guid != &GUID_CONSOLE_DISPLAY_STATE || data.len() < 4 {
+        return None;
+    }
+    Some(u32::from_le_bytes([data[0], data[1], data[2], data[3]]) != 0)
+}
+
+pub fn displays_awake() -> bool {
+    LAST_DISPLAYS_AWAKE.load(Ordering::SeqCst)
+}
+
+fn displays_changed(awake: bool) {
+    if LAST_DISPLAYS_AWAKE.swap(awake, Ordering::SeqCst) != awake {
+        if let Some(callback) = ON_DISPLAYS_CHANGE.get() {
+            callback(awake);
+        }
+    }
+}
+
 fn notify_low_power(next: bool) {
     if LAST_LOW_POWER.swap(next, Ordering::SeqCst) != next {
         if let Some(callback) = ON_LOW_POWER_CHANGE.get() {
@@ -166,7 +189,7 @@ impl WindowMessages for PowerSaverWindow {
             let ptr = lparam.0 as *const POWERBROADCAST_SETTING;
             let guid = unsafe { std::ptr::addr_of!((*ptr).PowerSetting).read_unaligned() };
             let len = unsafe { std::ptr::addr_of!((*ptr).DataLength).read_unaligned() };
-            if guid == GUID_POWER_SAVING_STATUS && len >= 4 {
+            if len >= 4 {
                 let mut bytes = [0u8; 4];
                 unsafe {
                     std::ptr::copy_nonoverlapping(
@@ -177,6 +200,9 @@ impl WindowMessages for PowerSaverWindow {
                 }
                 if let Some(next) = low_power_from_setting_data(&guid, &bytes) {
                     notify_low_power(next);
+                }
+                if let Some(awake) = displays_awake_from_setting_data(&guid, &bytes) {
+                    displays_changed(awake);
                 }
             }
         } else if event == PBT_APMPOWERSTATUSCHANGE {
@@ -189,6 +215,25 @@ impl WindowMessages for PowerSaverWindow {
 pub fn watch_low_power_mode(on_change: fn(bool)) -> Result<(), String> {
     ON_LOW_POWER_CHANGE.set(on_change).map_err(|_| "Low power mode is already watched.".to_string())?;
     LAST_LOW_POWER.store(is_low_power_mode(), Ordering::SeqCst);
+    WATCH_THREAD.get_or_init(start_watch_thread).clone()
+}
+
+pub fn watch_displays(on_change: fn(bool)) -> Result<(), String> {
+    ON_DISPLAYS_CHANGE.set(on_change).map_err(|_| "The displays are already watched.".to_string())?;
+    WATCH_THREAD.get_or_init(start_watch_thread).clone()
+}
+
+fn register_setting(window: HWND, setting: &GUID) -> Option<Owned<HPOWERNOTIFY>> {
+    match unsafe { RegisterPowerSettingNotification(HANDLE(window.0), setting, DEVICE_NOTIFY_WINDOW_HANDLE) } {
+        Ok(handle) => Some(unsafe { Owned::new(handle) }),
+        Err(error) => {
+            eprintln!("[power-mode] RegisterPowerSettingNotification failed: {error}");
+            None
+        }
+    }
+}
+
+fn start_watch_thread() -> Result<(), String> {
     std::thread::Builder::new()
         .name("power-saver-watch".into())
         .spawn(|| {
@@ -208,21 +253,9 @@ pub fn watch_low_power_mode(on_change: fn(bool)) -> Result<(), String> {
                     return;
                 }
             };
-            let registration: Option<Owned<HPOWERNOTIFY>> = match unsafe {
-                RegisterPowerSettingNotification(
-                    HANDLE(window.0),
-                    &GUID_POWER_SAVING_STATUS,
-                    DEVICE_NOTIFY_WINDOW_HANDLE,
-                )
-            } {
-                Ok(handle) => Some(unsafe { Owned::new(handle) }),
-                Err(error) => {
-                    eprintln!("[power-mode] RegisterPowerSettingNotification failed: {error}");
-                    None
-                }
-            };
+            let registrations = [&GUID_POWER_SAVING_STATUS, &GUID_CONSOLE_DISPLAY_STATE].map(|setting| register_setting(window, setting));
             message_window::run_message_loop();
-            drop(registration);
+            drop(registrations);
             let _ = message_window::destroy_window(window);
             let _ = message_window::unregister_class(instance, CLASS_NAME);
         })
@@ -234,7 +267,16 @@ pub fn watch_low_power_mode(on_change: fn(bool)) -> Result<(), String> {
 mod tests {
     use windows::core::GUID;
 
-    use super::{low_power_from_setting_data, GUID_POWER_SAVING_STATUS};
+    use super::{displays_awake_from_setting_data, low_power_from_setting_data, GUID_CONSOLE_DISPLAY_STATE, GUID_POWER_SAVING_STATUS};
+
+    #[test]
+    fn a_dimmed_display_is_still_on() {
+        assert_eq!(displays_awake_from_setting_data(&GUID_CONSOLE_DISPLAY_STATE, &[0, 0, 0, 0]), Some(false));
+        assert_eq!(displays_awake_from_setting_data(&GUID_CONSOLE_DISPLAY_STATE, &[1, 0, 0, 0]), Some(true));
+        assert_eq!(displays_awake_from_setting_data(&GUID_CONSOLE_DISPLAY_STATE, &[2, 0, 0, 0]), Some(true));
+        assert_eq!(displays_awake_from_setting_data(&GUID_CONSOLE_DISPLAY_STATE, &[0]), None);
+        assert_eq!(displays_awake_from_setting_data(&GUID_POWER_SAVING_STATUS, &[0, 0, 0, 0]), None);
+    }
 
     #[test]
     fn parses_power_saving_status_guid_payload() {
