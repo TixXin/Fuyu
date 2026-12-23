@@ -9,7 +9,7 @@ last_reviewed: 2026-12-23
 - 依据是 `1227b5094` 的代码，只写现状。没跑过任何东西，没连过任何云存储；「推出来的」是照代码读出的结果，「没核实」是代码和提交里看不出来的。
 - 路径缩写：`S/` = `plugins/v3/official/image-host/src/`。
 - 编号：G 是现状规则，M 是修过、必须保住的规则。
-- 新版的分法见 [features/capture-ai.md](../features/capture-ai.md)，搜「图床」。
+- 新版的分法见 [features/capture-ai.md](../features/capture-ai.md)「4.5 图床怎么算 S3 签名」，不重复。
 
 ## 1. 入口
 
