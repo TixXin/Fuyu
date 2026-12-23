@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.2.3
+
+- 修复：文件一时读不出或损坏时，你填的上下班时间、发薪日和月薪会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+
+- Fixed: your working hours, payday and salary could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+
 ## 0.2.2
 
 - 修复节假日数据只在启动时获取的问题：启动时没网、浮屿一直开着跨到 11 月或新的一年、来年放假安排公布得晚，都会把节假日当成工作日；现在每 6 小时检查一次，来年还没公布时每天再看一次。
