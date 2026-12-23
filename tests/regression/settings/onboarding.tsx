@@ -365,21 +365,21 @@ if (!automated) {
     check(title() === "在真岛上试试新形态与左右侧翼" && document.querySelectorAll("[data-island-form]").length === 7, "Second What's New act lets upgraded users try live island forms and side-dock split");
 
     await act(async () => { whatsNewRoot.unmount(); });
-    appVersion = "0.3.18-beta.2";
-    await releaseNotesLoaded("0.3.17", appVersion); setOnboardingLaunchMode("whatsNew", "0.3.17");
+    appVersion = "0.4.1-beta.3";
+    await releaseNotesLoaded("0.4.1-beta.1", appVersion); setOnboardingLaunchMode("whatsNew", "0.4.1-beta.1");
     const spanRoot = createRoot(document.getElementById("root")!);
     await act(async () => { spanRoot.render(<StrictMode><I18nProvider><OnboardingWindow /></I18nProvider></StrictMode>); });
     await placeIsland(closed);
     const shown = () => [...document.querySelectorAll<HTMLElement>("[data-whats-new-release]")].map((node) => node.dataset.whatsNewRelease).join();
     await until(() => shown() !== "");
-    check(shown() === "0.3.18-beta.2,0.3.18-beta.1", "Upgrading across versions lists every release since the last one seen, newest first");
-    await act(async () => { document.querySelector<HTMLButtonElement>('[data-whats-new-tab="0.3.18-beta.1"]')!.click(); });
-    check(shown() === "0.3.18-beta.1", "A version tab narrows the notes to that one release");
+    check(shown() === "0.4.1-beta.3,0.4.1-beta.2", "Upgrading across versions lists every release since the last one seen, newest first");
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-whats-new-tab="0.4.1-beta.2"]')!.click(); });
+    check(shown() === "0.4.1-beta.2", "A version tab narrows the notes to that one release");
     check(Boolean(document.querySelector(".whats-new__next-hint")?.textContent?.includes("新加的")), "The footer points to the new settings on the next act");
     await press("下一步");
     await until(() => Boolean(document.querySelector("[data-whats-new-page]")));
     const pages = [...document.querySelectorAll<HTMLElement>("[data-whats-new-page]")].map((node) => node.dataset.whatsNewPage).sort().join();
-    check(title() === "设置里新加了这些" && pages === "appearance,behavior,general,noticeCenter,pluginsV3,todos,translation", "The second act lists the settings added since the last version seen, by settings page");
+    check(title() === "设置里新加了这些" && pages === "agentSessions,behaviorPower", "The second act lists the settings added since the last version seen, by settings page");
     check(Boolean(document.querySelector(".side-dock-split")) && !document.querySelector("[data-island-form]"), "It offers the side-dock card because these notes change the wings, and leaves out the form picker they do not touch");
     const spanImg = document.querySelector<HTMLImageElement>(".wechat-corner__qr img");
     if (spanImg) spanImg.src = SAMPLE_QR;
