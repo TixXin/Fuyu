@@ -151,18 +151,54 @@ for (const [kind, count] of [["hang", 3], ["hang", 4], ["hang", 7], ["oom", 4]])
   });
 }
 
+function answersAtOnce(pool, domain) {
+  const slot = {
+    id: ++pool.nextSlotId,
+    domain,
+    worker: { terminate: async () => 0 },
+    sharedView: new Int32Array(new SharedArrayBuffer(64)),
+    heapUsedBytes: 0,
+    assigned: new Set(),
+    assignedKey: "",
+    round: 0,
+    builds: new Map(),
+    replacing: new Map(),
+    pending: new Map(),
+    terminated: false,
+    notify() {},
+    async call(method, params) {
+      if (method === "worker.assign") pool.handleWorkerNotify(slot, "worker.state", { round: params.round, plugins: params.plugins.map(({ id }) => ({ id, state: "running" })) });
+      return true;
+    },
+  };
+  pool.slots.set(slot.id, slot);
+  return slot;
+}
+
+function openWithoutThreads(t, ids, options) {
+  patchSpawn(t, () => async function spawnSlot(domain) {
+    return answersAtOnce(this, domain);
+  });
+  return openOfficial(t, ids.map((id) => ({ id, host: "export function apply() {}\n" })), options);
+}
+
+async function runAgain(host, active) {
+  await host.workerPool.requestSync();
+  assert.deepEqual(active().filter((id) => host.status().find((plugin) => plugin.id === id)?.state !== "running"), [], "every plugin still on runs again");
+}
+
 const slotOf = (host, id) => [...host.workerPool.slots.values()].find((slot) => slot.assigned.has(id));
 
 async function crashUnnamed(host, slot, active) {
   Atomics.store(slot.sharedView, 1, 0);
   host.workerPool.handleSlotCrash(slot, "crash", "simulated crash that names nobody");
-  await eventually(() => active().every((id) => host.status().find((plugin) => plugin.id === id)?.state === "running"), "every plugin still on to run again", 10_000);
+  await runAgain(host, active);
 }
 
 for (const count of [2, 3, 4, 7]) {
   test(`a crash that names nobody is narrowed down to the one plugin behind it among ${count}`, CASE, async (t) => {
     const calm = calmIds(count - 1);
-    const { host, stateOf } = await openOfficial(t, [...calm, FAULTY].map((id) => ({ id, host: "export function apply() {}\n" })));
+    const { host, stateOf } = await openWithoutThreads(t, [...calm, FAULTY]);
     const active = () => [...calm, FAULTY].filter((id) => stateOf(id) !== "auto-disabled");
     let crashes = 0;
     while (stateOf(FAULTY) !== "auto-disabled" && crashes < 8) {
@@ -178,7 +214,7 @@ for (const count of [2, 3, 4, 7]) {
 
 test("crashes that never settle on one plugin stop after a fixed number of restarts", CASE, async (t) => {
   const ids = calmIds(4);
-  const { host, stateOf } = await openOfficial(t, ids.map((id) => ({ id, host: "export function apply() {}\n" })), { officialMaxOldGenerationSizeMb: 64 });
+  const { host, stateOf } = await openWithoutThreads(t, ids, { officialMaxOldGenerationSizeMb: 64 });
   const active = () => ids.filter((id) => stateOf(id) !== "auto-disabled");
   let crashes = 0;
   while (active().length === ids.length && crashes < 15) {
@@ -191,18 +227,16 @@ test("crashes that never settle on one plugin stop after a fixed number of resta
   assert.equal(off.blocked.quotaMb, 64, "the message names the official quota");
 });
 
-const still = (ids) => ids.map((id) => ({ id, host: "export function apply() {}\n" }));
-
 async function runOutOfMemory(host, id, active) {
   const slot = slotOf(host, id);
   Atomics.store(slot.sharedView, 1, host.workerPool.indexOf(id));
   host.workerPool.handleSlotCrash(slot, "oom", "JS heap out of memory");
-  await eventually(() => active().every((item) => host.status().find((plugin) => plugin.id === item)?.state === "running"), "every plugin still on to run again", 10_000);
+  await runAgain(host, active);
 }
 
 test("a plugin whose memory check was cut short by other crashes is checked alone again before it is turned off", CASE, async (t) => {
   const ids = [...calmIds(3), FAULTY];
-  const { host, stateOf } = await openOfficial(t, still(ids));
+  const { host, stateOf } = await openWithoutThreads(t, ids);
   const active = () => ids.filter((id) => stateOf(id) !== "auto-disabled");
   await runOutOfMemory(host, FAULTY, active);
   assert.equal(slotOf(host, FAULTY).assigned.size, 1);
@@ -218,7 +252,7 @@ test("a plugin whose memory check was cut short by other crashes is checked alon
 
 test("turning off a third-party plugin that was checked alone keeps the crash count of the other workers", CASE, async (t) => {
   const ids = ["@ann/a", "@ann/b", "@ann/c", "@ann/d"];
-  const { host, stateOf } = await openOfficial(t, still(ids));
+  const { host, stateOf } = await openWithoutThreads(t, ids);
   const active = () => ids.filter((id) => stateOf(id) !== "auto-disabled");
   await runOutOfMemory(host, "@ann/d", active);
   await crashUnnamed(host, slotOf(host, "@ann/a"), active);
@@ -230,7 +264,7 @@ test("turning off a third-party plugin that was checked alone keeps the crash co
 
 test("crashes in one third-party worker leave another plugin's memory check alone and do not count on after a culprit is found", CASE, async (t) => {
   const ids = ["@ann/a", "@ann/b", "@ann/c", "@ann/d"];
-  const { host, stateOf } = await openOfficial(t, still(ids));
+  const { host, stateOf } = await openWithoutThreads(t, ids);
   const active = () => ids.filter((id) => stateOf(id) !== "auto-disabled");
   await runOutOfMemory(host, "@ann/d", active);
   await crashUnnamed(host, slotOf(host, "@ann/a"), active);
@@ -246,7 +280,7 @@ test("an official plugin that starts while the others are split joins one of the
   const ids = calmIds(4);
   const late = "@fuyu/late";
   let at = Date.now();
-  const { host, stateOf } = await openOfficial(t, still([...ids, late]), { now: () => at, quarantineTtlMs: 15_000 });
+  const { host, stateOf } = await openWithoutThreads(t, [...ids, late], { now: () => at, quarantineTtlMs: 15_000 });
   const pool = host.workerPool;
   const every = pool.activeIds;
   pool.activeIds = () => every().filter((id) => id !== late);
@@ -257,7 +291,7 @@ test("an official plugin that starts while the others are split joins one of the
   at += 10_000;
   pool.activeIds = every;
   await pool.requestSync();
-  await eventually(() => stateOf(late) === "running", "the late plugin to run", 10_000);
+  assert.equal(stateOf(late), "running");
   assert.equal(pool.workerCount("official"), 2);
   assert.notEqual(slotOf(host, late), suspects, "it stays away from the suspects under test");
   at += 5_000;
