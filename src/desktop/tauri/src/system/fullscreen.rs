@@ -13,7 +13,7 @@ use crate::win32;
 #[cfg(windows)]
 use fuyu_kernel::background::process_key;
 #[cfg(windows)]
-use fuyu_platform::fullscreen_match::FullscreenReport;
+use fuyu_platform::fullscreen_match::{FullscreenReport, OnScreen};
 use crate::{
     island,
     kernel::{self, background::BackgroundSettings, settings::Stored},
@@ -142,6 +142,12 @@ pub(crate) fn reports_a_fullscreen_app(report: FullscreenReport) -> bool {
     win32::window::reports_a_fullscreen_app(win32::window::foreground_window(), std::process::id(), report, &|process| {
         is_listed(&listed, || win32::process::image_path(process))
     })
+}
+
+#[cfg(windows)]
+pub(crate) fn windows_filling_screens(report: FullscreenReport) -> Vec<OnScreen> {
+    let listed = applied_to(report, NEVER_FULLSCREEN.lock().unwrap_or_else(PoisonError::into_inner).clone());
+    win32::window::windows_filling_screens(std::process::id(), &|process| is_listed(&listed, || win32::process::image_path(process)))
 }
 
 #[cfg(windows)]

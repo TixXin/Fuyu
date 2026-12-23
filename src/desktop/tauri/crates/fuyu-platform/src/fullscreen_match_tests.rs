@@ -1,9 +1,9 @@
 use super::{
     area_shares_display, covers, display_for_area, display_is_fullscreen_space, display_of_front, fills_work_area,
     front_window_is_maximized, fullscreen_display, fullscreen_on_island_monitor, is_win32_fullscreen_window,
-    is_win32_maximized_window, ns_visible_to_cg_area, pick_front_window, reports_a_fullscreen_app, win32_cover,
-    win32_covers_monitor, Area, Cover, DisplayInfo, FrontWindow, FullscreenReport,
-    IntRect, StackedWindow, Win32FullscreenCandidate, WindowInfo, WorkDisplay,
+    is_taskbar_covered, is_win32_maximized_window, ns_visible_to_cg_area, pick_front_window, reports_a_fullscreen_app, win32_cover,
+    win32_covers_monitor, win32_fill, Area, Cover, DisplayInfo, FrontWindow, FullscreenReport,
+    IntRect, OnScreen, StackedWindow, Win32FullscreenCandidate, WindowInfo, WorkDisplay,
 };
 
 fn win(pid: i64, x: f64, y: f64, width: f64, height: f64) -> WindowInfo {
@@ -670,4 +670,30 @@ fn macos_work_area_conversion_and_maximized_matching_handle_menubar_dock_margins
         win(700, 1576.0, 34.0, 1856.0, 1046.0),
     ];
     assert!(front_window_is_maximized(&detached_strip_immediately_above_content, 700, &screens));
+}
+
+#[test]
+fn a_taskbar_is_covered_by_the_first_window_that_fills_its_screen() {
+    let other = IntRect { left: SCREEN.right, right: SCREEN.right * 2, ..SCREEN };
+    let bare = maximized("HwndWrapper[App;;]", false, true, 8);
+    let titled = maximized("Chrome_WidgetWin_1", true, true, 9);
+    let page = maximized("Chrome_WidgetWin_1", false, false, 0);
+    let listed = Win32FullscreenCandidate { is_never_fullscreen: true, ..page };
+    let store_page = maximized("ApplicationFrameWindow", false, true, 0);
+    let beside_the_taskbar = Win32FullscreenCandidate { window_rect: Some(IntRect { bottom: SCREEN.bottom - 60, ..SCREEN }), ..bare };
+    let small = Win32FullscreenCandidate { maximized: false, window_rect: Some(IntRect { left: 320, top: 180, right: 1920, bottom: 1260 }), ..titled };
+    let watermark = Win32FullscreenCandidate { maximized: false, tool_or_overlay_ex_style: true, class_name: "Watermark", ..page };
+    let covered = |windows: &[Win32FullscreenCandidate<'_>]| {
+        let windows: Vec<OnScreen> = windows.iter().map(|window| OnScreen { monitor: SCREEN, fill: win32_fill(*window) }).collect();
+        assert!(!is_taskbar_covered(other, &windows));
+        is_taskbar_covered(SCREEN, &windows)
+    };
+    for window in [bare, listed, page, store_page] {
+        assert!(covered(&[window]), "{window:?}");
+        assert!(covered(&[small, watermark, window, titled]), "{window:?}");
+        assert!(!covered(&[titled, window]), "the taskbar shows below an ordinary maximized window, {window:?}");
+        assert!(!covered(&[Win32FullscreenCandidate { minimized: true, ..window }]), "{window:?}");
+    }
+    assert!(!covered(&[beside_the_taskbar]));
+    assert!(!covered(&[]));
 }

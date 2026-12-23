@@ -6,7 +6,8 @@ use std::{
     },
 };
 use crate::fullscreen_match::{
-    is_win32_maximized_window, win32_cover, Cover, FrontWindow, FullscreenReport, StackedWindow, Win32FullscreenCandidate,
+    is_win32_maximized_window, win32_cover, win32_fill, Cover, Fill, FrontWindow, FullscreenReport, OnScreen, StackedWindow,
+    Win32FullscreenCandidate,
 };
 use windows::{
     core::BOOL,
@@ -266,6 +267,21 @@ fn is_another_monitor_covered(front_window: HWND, own_process: u32, never_fullsc
                 && matches!(cover_of(window, own_process, never_fullscreen), Cover::Fullscreen | Cover::Filled));
     });
     is_covered
+}
+
+pub fn windows_filling_screens(own_process: u32, never_fullscreen: NeverFullscreen<'_>) -> Vec<OnScreen> {
+    let mut windows = Vec::new();
+    let _ = for_each_top_level_window(|window| {
+        if !is_visible(window) || is_minimized(window) {
+            return;
+        }
+        let Some((monitor, _)) = monitor_rects(window) else { return };
+        let fill = judge(window, own_process, never_fullscreen, win32_fill);
+        if fill != Fill::Nothing {
+            windows.push(OnScreen { monitor: to_int_rect(monitor), fill });
+        }
+    });
+    windows
 }
 
 pub fn reports_a_fullscreen_app(

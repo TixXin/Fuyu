@@ -395,6 +395,51 @@ pub fn win32_cover(candidate: Win32FullscreenCandidate<'_>) -> Cover {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fill {
+    Nothing,
+    Maximized,
+    Bare,
+    Fullscreen,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OnScreen {
+    pub monitor: IntRect,
+    pub fill: Fill,
+}
+
+fn is_maximized_over_the_taskbar(candidate: Win32FullscreenCandidate<'_>) -> bool {
+    is_win32_maximized_window(candidate)
+        && win32_covers_monitor(candidate)
+        && (!candidate.has_caption || candidate.is_never_fullscreen)
+}
+
+pub fn win32_fill(candidate: Win32FullscreenCandidate<'_>) -> Fill {
+    if !is_shown_program_window(candidate) {
+        return Fill::Nothing;
+    }
+    if is_maximized_over_the_taskbar(candidate) {
+        return Fill::Bare;
+    }
+    let is_layer = candidate.class_name.starts_with(MAGNIFIER_CLASS_PREFIX);
+    let is_overlay = candidate.tool_or_overlay_ex_style && !is_layer;
+    if win32_covers_monitor(candidate) && !is_win32_maximized_window(candidate) && !is_overlay {
+        Fill::Fullscreen
+    } else if candidate.maximized {
+        Fill::Maximized
+    } else {
+        Fill::Nothing
+    }
+}
+
+pub fn is_taskbar_covered(monitor: IntRect, front_to_back: &[OnScreen]) -> bool {
+    front_to_back
+        .iter()
+        .find(|window| window.monitor == monitor && window.fill != Fill::Nothing)
+        .is_some_and(|window| window.fill != Fill::Maximized)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FullscreenReport {
     Nothing,
     Busy,
