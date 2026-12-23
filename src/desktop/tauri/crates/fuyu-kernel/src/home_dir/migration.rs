@@ -10,6 +10,7 @@ use fuyu_base::home_dir::{allows_auto_hooks, current, default_home, source, Sour
 
 pub const STATE_FILE: &str = "home-migration.json";
 pub const TODO_DIR: &str = "todo";
+pub const COPYING_FILE: &str = "home-copying";
 const DATA_MARKERS: [&str; 3] = ["todos.json", "settings.json", "plugins"];
 
 #[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -33,6 +34,17 @@ pub fn hooks_point_elsewhere(state: &State, home: &Path, default_home: Option<&P
 
 pub fn has_island_data(dir: &Path) -> bool {
     DATA_MARKERS.iter().any(|name| dir.join(name).exists())
+}
+
+pub fn holds_whole_data(dir: &Path) -> bool {
+    has_island_data(dir) && !dir.join(COPYING_FILE).exists()
+}
+
+pub fn copy_whole(from: &Path, to: &Path) -> io::Result<()> {
+    let copying = to.join(COPYING_FILE);
+    fs::write(&copying, "")?;
+    copy_tree(from, to)?;
+    fuyu_base::fs_write::remove_file(&copying)
 }
 
 pub fn write_state(dir: &Path, state: &State) -> io::Result<()> {
@@ -61,14 +73,14 @@ pub fn before_start(app_data: &Path, home: &Path) -> io::Result<()> {
     if home == app_data || home.join(STATE_FILE).exists() {
         return Ok(());
     }
-    if has_island_data(home) || !has_island_data(app_data) {
+    if holds_whole_data(home) || !has_island_data(app_data) {
         fs::create_dir_all(home)?;
         let fresh = !has_island_data(app_data);
         return write_state(home, &State { at: now_ms(), hooks: fresh, todos: fresh, ..State::default() });
     }
     let state = State { from: Some(app_data.display().to_string()), at: now_ms(), ..State::default() };
     if home.exists() && !is_empty_dir(home) {
-        copy_tree(app_data, home)?;
+        copy_whole(app_data, home)?;
         let _ = fs::remove_file(home.join(POINTER_FILE));
         return write_state(home, &state);
     }

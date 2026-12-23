@@ -15,10 +15,9 @@ use fuyu_base::{
 
 use super::{
     diagnostics::latest_crash_meta,
-    migration::{self, has_island_data, State, STATE_FILE},
+    migration::{self, copy_whole, holds_whole_data, State, STATE_FILE},
     panic_log::latest_crash_log,
 };
-use crate::rename_migration::data_dirs::copy_tree;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -45,7 +44,7 @@ pub fn describe(home: &Path) -> DataHome {
 }
 
 fn copy_into(from: &Path, to: &Path) -> io::Result<()> {
-    copy_tree(from, to)?;
+    copy_whole(from, to)?;
     for name in [LOCK_FILE, POINTER_FILE] {
         let _ = fs::remove_file(to.join(name));
     }
@@ -75,7 +74,7 @@ pub fn target(path: Option<&str>, home: &Path, source: Source) -> Result<PathBuf
 
 fn copy_and_point(from: &Path, app_data: &Path, target: &Path, path: Option<&str>) -> io::Result<()> {
     fs::create_dir_all(target)?;
-    if !has_island_data(target) {
+    if !holds_whole_data(target) {
         copy_into(from, target)?;
     }
     let mut state: State = fs::read_to_string(target.join(STATE_FILE))
