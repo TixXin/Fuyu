@@ -24,7 +24,7 @@ Mac 上 launchd 每 10 分钟跑一次 `pnpm mq:autoland`，到了门槛就按�
 
 ## 顺序
 
-只在 Mac 上推：Windows 的提交已由 `mq:peer` 带过来，两台各推各的会抢着改同一处。在 Windows 上被 `mq:land` 拒绝时停下，用户说 Mac 用不了才加 `--peer-offline`。
+只在 Mac 上推：`git config fuyu.peer` 有值时 Windows 的提交由 `mq:peer` 带过来，没有值就是没配对，先问总管 Windows 上有没有要带的；两台各推各的会抢着改同一处。在 Windows 上被 `mq:land` 拒绝时停下，用户说 Mac 用不了才加 `--peer-offline`。
 
 1. **开工就记时间**（`date`），日志要算从开始验证到合入的用时。
 2. `pnpm mq:pending` 看这一批。`git diff --stat origin/main..<提交> -- .github scripts/mq scripts/heavy scripts/release scripts/gate scripts/githooks src/desktop/tauri '**/capabilities/**'` 判断要不要先验：这些路径有改动，或者要发版，就先 `pnpm mq:verify <提交>`，否则直接 `--unverified`。受保护路径先读 diff 再推（用户定）。

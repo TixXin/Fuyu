@@ -15,7 +15,7 @@
 
 ## 两台机器
 
-Mac 和 Windows 各有一份本地 `main`，由 Mac 发起、直接用 git 互相同步（`pnpm mq:peer`，F91），提交号不变，不经过 GitHub。没提交的文件只留在各自那台；认领和占用的编号没提交也看得到。
+Mac 和 Windows 各有一份本地 `main`，由 Mac 发起、直接用 git 互相同步（`pnpm mq:peer`，F91），提交号不变，不经过 GitHub。**配过对才会同步**：Mac 主工作区 `git config fuyu.peer` 没有输出就是没配对，这一节说的都不生效，Windows 的提交由总管用 `git fetch` 取到 Mac 的独立克隆里，编过再搬进主线。没提交的文件只留在各自那台；认领和占用的编号没提交也看得到。
 
 - **不用手动同步**：Mac 的 `mq:autoland` 每 10 分钟带一轮，`mq:sync`、`mq:wait` 合入后也各带一轮；自动带的一轮最多 2 分钟，做不完就放弃、下一轮再来。急着让对方看到，在 Mac 上跑 `pnpm mq:peer`。Windows 连不到 Mac，只能等 Mac 来取。
 - **PR 只从 Mac 推**：Windows 上提交到本地 `main` 就算完成，`mq:land` 和 `mq:autoland` 会拒绝并说明原因。Mac 长时间不在线又等不了时，在 Windows 上加 `--peer-offline`，从它自己的 land 分支推；Mac 回来后先同步再推。
