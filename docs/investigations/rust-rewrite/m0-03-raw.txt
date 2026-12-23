@@ -1,0 +1,24 @@
+== 存的图和屏幕逐点比
+没人碰键鼠 225 秒
+打开 screens=2 grabbed_ms=84.7 shown_ms=164.5 front=1
+存图 0 901x801 at 301,203 in 14.7 ms
+比对 0 一共 721701 点，不同 0 点，最大差 0
+存图 1 901x801 at 2221,203 in 18.3 ms
+比对 1 一共 721701 点，不同 0 点，最大差 0
+C:\Users\tixxin\fuyu-aitest\m0\03\out\shots\match.png
+状态 keys=0 escapes=0 uploaded_mb=44.3 repaint_ms n=8 p50=0.817 p95=7.732 p99=7.732 max=12.103 | opened_ms n=1 p50=164.454 p95=164.454 p99=164.454 max=164.454 fronts=1 | [hwnd=12192314 at=0,0 1920x2160 scale=1.25 chosen=Some([301, 203, 1202, 1004]) shapes=4][hwnd=1246356 at=1920,0 1920x2160 scale=1.5 chosen=Some([301, 203, 1202, 1004]) shapes=4]
+
+== 开关 25 次，两块前后脚出现（用户用手机录的那遍）
+没人碰键鼠 64 秒
+开了 25 次，用时 24 秒；没抢到前台 0 次；发键 1000 个（发时前台不是自己、没发的 0）
+状态 keys=1000 escapes=25 uploaded_mb=829.4 repaint_ms n=0 p50=0.000 p95=0.000 p99=0.000 max=0.000 | opened_ms n=25 p50=107.741 p95=140.329 p99=142.831 max=146.085 fronts=25 | 
+逐帧看：format=87 frames=3852 skipped=18 changes=108 seen={"104f8c 21623e 8c8c8c 0e0e0e": 2582, "104f8c 21623e 8c8c8c 8c7600": 109, "104f8c 21623e 8c8c8c ffffff": 43, "104f8c 21623e ffffff 191919": 102, "104f8c 21623e ffffff ffd700": 1, "1e90ff 3cb371 8c8c8c 0e0e0e": 7, "1e90ff 3cb371 ffffff 191919": 1007, "1e90ff 3cb371 ffffff ffd700": 1}
+
+== 开关 25 次，改成一起出现
+没人碰键鼠 1106 秒
+开了 25 次，用时 23 秒；没抢到前台 0 次；发键 1000 个（发时前台不是自己、没发的 0）
+状态 keys=1000 escapes=25 uploaded_mb=829.4 repaint_ms n=0 p50=0.000 p95=0.000 p99=0.000 max=0.000 | opened_ms n=25 p50=77.820 p95=89.913 p99=90.758 max=99.938 fronts=25 | 
+逐帧看：format=87 frames=3790 skipped=17 changes=57 seen={"104f8c 21623e 8c8c8c 0e0e56": 108, "104f8c 21623e 8c8c8c 838383": 2456, "104f8c 21623e 8c8c8c 8c7600": 103, "104f8c 21623e ffffff ffd700": 1, "1e90ff 3cb371 8c8c8c 0e0e56": 1, "1e90ff 3cb371 8c8c8c 838383": 3, "1e90ff 3cb371 8c8c8c 8c7600": 1, "1e90ff 3cb371 ffffff 19199c": 20, "1e90ff 3cb371 ffffff efefef": 1096, "1e90ff 3cb371 ffffff ffd700": 1}
+
+== 改完以后逐帧看屏幕，四个点依次在左屏两个、右屏两个
+format=87 frames=3790 skipped=17 changes=57 seen={"104f8c 21623e 8c8c8c 0e0e56": 108, "104f8c 21623e 8c8c8c 838383": 2456, "104f8c 21623e 8c8c8c 8c7600": 103, "104f8c 21623e ffffff ffd700": 1, "1e90ff 3cb371 8c8c8c 0e0e56": 1, "1e90ff 3cb371 8c8c8c 838383": 3, "1e90ff 3cb371 8c8c8c 8c7600": 1, "1e90ff 3cb371 ffffff 19199c": 20, "1e90ff 3cb371 ffffff efefef": 1096, "1e90ff 3cb371 ffffff ffd700": 1}
