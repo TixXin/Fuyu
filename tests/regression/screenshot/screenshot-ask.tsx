@@ -1,6 +1,7 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import { createServiceProxy } from "@fuyu/plugin-base/client";
 import { aiV1, todosV1, type AiMessage, type AiStatus } from "@fuyu/plugin-services";
 import "../../../src/desktop/ui/styles/tokens.css";
 import { I18nProvider } from "../../../src/desktop/ui/i18n";
@@ -244,6 +245,24 @@ async function runChecks() {
     await click($(".screenshot-ask__icon[aria-label='关闭']"));
     check(!panel(), "右上角可以关掉面板");
     check(signals[signals.length - 1]?.aborted === true, "关掉面板时停掉还没答完的请求");
+
+    const hostCalls: Array<{ service?: string; method?: string; params?: { text?: string; direction?: string; engine?: { engine?: string } } }> = [];
+    const host = createServiceProxy(async (_method, params) => {
+      const call = params as (typeof hostCalls)[number];
+      hostCalls.push(call);
+      return { text: "词典译文", engine: "ecdict" };
+    });
+    host.update([{ name: "translator/v1", plugin: "ai-services", methods: ["translate", "rewrite", "engines"], events: ["changed"] }]);
+    const leaveHost = windowServices.attach(host);
+    localStorage.setItem("fuyu-translation-settings", JSON.stringify({ provider: "ecdict" }));
+    words = [[word("Hello", 50)]];
+    const inPlace = () => document.querySelector<HTMLButtonElement>('.screenshot-overlay__toolbar button[aria-label^="原位翻译"], .screenshot-overlay__toolbar button[aria-label="显示原图对照"]');
+    await click(inPlace());
+    check(await until(() => inPlace()?.getAttribute("aria-label") === "显示原图对照"), "选了插件的翻译引擎时原位翻译也能用");
+    const sent = hostCalls.find((call) => call.method === "translate")?.params;
+    check(sent?.text === "Hello" && sent.engine?.engine === "ecdict" && sent.direction === "auto" && !calls.includes("translate_text"), "转给插件宿主里选中的引擎，不把原文说成一定是英文");
+    leaveHost();
+    localStorage.removeItem("fuyu-translation-settings");
 
     await unselect();
     localStorage.setItem("fuyu-screenshot-settings", JSON.stringify({ askAi: false, shortcutPanel: "off", version: 2 }));
