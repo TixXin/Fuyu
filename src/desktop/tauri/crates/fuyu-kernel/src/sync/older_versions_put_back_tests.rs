@@ -111,6 +111,10 @@ fn deepseek_chosen_on_another_computer_is_not_undone_by_the_upgrade() {
     for chosen_elsewhere in [true, false] {
         let (folder, mut a, mut b, _) = devices(&format!("put-back-engine-{chosen_elsewhere}"));
         let home = synced_home(&folder);
+        let package = home.data.join("plugins-v3/packages/@fuyu/ecdict");
+        fs::create_dir_all(&package).expect("a package");
+        fs::write(package.join("package.json"), r#"{ "fuyu": { "inject": ["translator.engines"] } }"#).expect("a manifest");
+        fs::write(home.data.join("plugins-v3/plugins.yml"), "- id: \"@fuyu/ecdict\"\n  source: market\n").expect("the list");
         for device in [&mut a, &mut b] {
             device.settings.groups = vec!["translationProvider".into()];
         }

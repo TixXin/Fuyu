@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use super::{
+    engine_plugins,
     plugin_engines::{PluginEngines, PROVIDER},
     store::{self, Stored},
 };
@@ -298,7 +299,9 @@ pub(crate) fn put_back_as(home: &Path, app_data: &Path, me: &str, running: &str)
     let mut done = if kept.newer_versions_wrote_since(home, running) { PutBack::default() } else { kept.put_into(&mut repaired, &changed_here, &meta) };
     done.not_fullscreen_apps = kept.put_not_fullscreen(&mut repaired);
     let engine_stamp = |name: &str| meta.fields.get(TRANSLATION_SETTINGS_KEY).and_then(|fields| fields.get(name));
-    done.plugin_engines = kept.plugin_engines.put_into(&mut repaired, &|name| changed_here(engine_stamp(name), true));
+    if !kept.plugin_engines.is_empty() && engine_plugins::may_be_running(home) {
+        done.plugin_engines = kept.plugin_engines.put_into(&mut repaired, &|name| changed_here(engine_stamp(name), true));
+    }
     clock::observe(settings_meta::all(&meta));
     let mut dated = clock::with(|clock, wall| settings_meta::restamp(settings_meta::whitelist(), Some(&keys), &repaired, &meta, clock, wall));
     date_right_after(&kept, &done, me, &meta, &mut dated);

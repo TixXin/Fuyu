@@ -155,6 +155,15 @@ pub fn disabled_ids(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
+pub fn enabled_entries(text: &str) -> Option<Vec<(String, Option<String>)>> {
+    if shape(text) == Shape::Other {
+        return None;
+    }
+    let rows = lines(text);
+    let enabled = items(&rows).into_iter().filter(|item| !item.get(DISABLED).is_some_and(|(_, _, value)| truthy(value)));
+    Some(enabled.filter_map(|item| Some((item.id()?.to_owned(), item.get(SOURCE).map(|(_, _, value)| value.clone())))).collect())
+}
+
 pub fn has_dev_plugins(text: &str) -> bool {
     if shape(text) != Shape::Block {
         return false;

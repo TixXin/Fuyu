@@ -336,6 +336,28 @@ fn older_reads(translation: &Value) -> Value {
     now
 }
 
+const DECLARED: &str = r#"{ "fuyu": { "host": "host.js", "inject": { "required": ["translator.engines"] } } }"#;
+const PLAIN: &str = r#"{ "fuyu": { "host": "host.js" } }"#;
+
+fn install(home: &Path, id: &str, manifest: &str, host: &str) {
+    let package = home.join("plugins-v3/packages").join(id);
+    fs::create_dir_all(&package).expect("a package");
+    fs::write(package.join("package.json"), manifest).expect("a manifest");
+    fs::write(package.join("host.js"), host).expect("host code");
+}
+
+fn list_plugins(home: &Path, text: &str) {
+    fs::create_dir_all(home.join("plugins-v3")).expect("a folder");
+    fs::write(home.join("plugins-v3/plugins.yml"), text).expect("the list");
+}
+
+fn with_dictionary(name: &str) -> PathBuf {
+    let home = temp(name);
+    install(&home, "@fuyu/ecdict", DECLARED, "");
+    list_plugins(&home, "- id: messages\n- id: \"@fuyu/ecdict\"\n  source: market\n");
+    home
+}
+
 fn dictionary() -> Value {
     json!({
         "direction": "auto",
@@ -348,7 +370,7 @@ fn dictionary() -> Value {
 
 #[test]
 fn an_engine_from_a_plugin_comes_back() {
-    let home = temp("engine");
+    let home = with_dictionary("engine");
     set(&home, TRANSLATION, &dictionary());
     let mut older = older_reads(&dictionary());
     older["direction"] = json!("toEnglish");
@@ -372,7 +394,7 @@ fn an_engine_from_a_plugin_comes_back() {
 
 #[test]
 fn an_engine_chosen_on_the_older_version_stays() {
-    let home = temp("engine-chosen");
+    let home = with_dictionary("engine-chosen");
     set(&home, TRANSLATION, &dictionary());
     let mut older = older_reads(&dictionary());
     older["provider"] = json!("openai");
@@ -383,6 +405,41 @@ fn an_engine_chosen_on_the_older_version_stays() {
     assert_eq!(now["provider"], json!("openai"));
     assert_eq!(now["models"], dictionary()["models"], "the model of an engine it does not know");
     assert_eq!(now["disabledProviders"], json!(["moonshot", "ollama", "deepseek"]));
+}
+
+#[test]
+fn an_engine_whose_plugin_is_gone_or_off_is_not_chosen_again() {
+    let market = "- id: \"@fuyu/ecdict\"\n  source: market\n";
+    let off = format!("{market}  disabled: true\n");
+    let others = "- id: messages\n- id: \"@fuyu/weather\"\n  source: market\n";
+    let undeclared = "ctx.translatorEngines.register(spec)";
+    for (name, list, package, there) in [
+        ("no-list", None, None, false),
+        ("off", Some(off.as_str()), Some((DECLARED, "")), false),
+        ("removed", Some(others), None, false),
+        ("files-gone", Some(market), None, false),
+        ("no-engine", Some(market), Some((PLAIN, "")), false),
+        ("declared", Some(market), Some((DECLARED, "")), true),
+        ("undeclared", Some(market), Some((PLAIN, undeclared)), true),
+        ("dev", Some("- id: \"@me/engine\"\n  source: dev\n  name: ../engine\n"), None, true),
+        ("unreadable", Some("{ broken: [\n"), None, true),
+    ] {
+        let home = temp(&format!("engine-plugin-{name}"));
+        install(&home, "@fuyu/weather", PLAIN, "");
+        if let Some((manifest, host)) = package {
+            install(&home, "@fuyu/ecdict", manifest, host);
+        }
+        if let Some(list) = list {
+            list_plugins(&home, list);
+        }
+        set(&home, TRANSLATION, &dictionary());
+        let older = older_reads(&dictionary());
+        older_sets(&home, TRANSLATION, &older);
+        let done = put_back(&home).expect("put back");
+        assert_eq!(done.translation_engine(), there, "{name}");
+        assert_eq!(done.is_empty(), !there, "{name}: nothing is said when nothing came back");
+        assert_eq!(setting(&home, TRANSLATION), if there { dictionary() } else { older }, "{name}");
+    }
 }
 
 #[test]
@@ -400,7 +457,7 @@ fn deepseek_and_the_other_built_in_engines_are_left_alone() {
 
 #[test]
 fn the_first_version_with_new_limits_does_not_know_plugin_engines() {
-    let home = temp("engine-beta-1");
+    let home = with_dictionary("engine-beta-1");
     set(&home, TRANSLATION, &dictionary());
     std::thread::sleep(std::time::Duration::from_millis(5));
     crate::system::update_backup::create(&home, "0.4.1-beta.1", "0.4.1", "{}", None, || {}).expect("a backup");
