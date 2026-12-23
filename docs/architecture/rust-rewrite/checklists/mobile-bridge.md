@@ -151,8 +151,8 @@ last_reviewed: 2026-12-23
 |---|---|---|
 | G67 | 看窗口列表、读界面结构、截图只要桌面视图面板的控制档（默认给），不另外弹授权；点控件和输入还要插件的系统级「电脑控制」权限 | `M/desktopSurface.ts:160-167`、`K/plugin_kernel/computer_control.rs:142-192`、`plugins/v3/official/mobile-bridge/README.md` |
 | G68 | 浮屿自己的窗口、密码管理器（1Password、Bitwarden、KeePass 等）、钥匙串、系统设置、系统凭据和锁屏界面：不给看结构、不给截图、不给点 | `K/computer_control/guards.rs:9-32,81-95`、`T/plugin_kernel/computer_control.rs:57-64` |
-| G69 | 锁屏时读界面结构和点控件一律拒。看窗口列表和截图没有锁屏检查（见旧 bug） | `T/plugin_kernel/computer_control.rs:66-84,94-96,143,198-211`、`K/plugin_kernel/computer_control.rs:142-176` |
-| G70 | 急停后 30 秒内拒绝点控件和输入，电脑端记录的控件引用全部作废；看列表和截图不受急停影响 | `K/plugin_kernel/computer_control.rs:14`、`T/plugin_kernel/computer_control.rs:213-236`、`M/desktopSurface.ts:136-153,155-159` |
+| G69 | 锁屏时读界面结构和点控件一律拒。桌面视图其余的锁屏和急停范围，见总管 | `T/plugin_kernel/computer_control.rs:94-96,143`、`K/plugin_kernel/computer_control.rs:142-176` |
+| G70 | 急停后 30 秒内拒绝点控件和输入，电脑端记录的控件引用全部作废 | `K/plugin_kernel/computer_control.rs:14`、`T/plugin_kernel/computer_control.rs:213-236`、`M/desktopSurface.ts:136-153,155-159` |
 | G71 | 密码类控件的值不发给手机 | `M/desktopSurface.ts:22,92` |
 
 ### 6.3 剪贴板
@@ -462,7 +462,7 @@ last_reviewed: 2026-12-23
 
 | 现象 | 依据 |
 |---|---|
-| 电脑锁屏时，手机还能列窗口、要窗口截图：读界面文字和点按会查锁屏，列窗口和截图没查。插件说明写的是「电脑锁屏时不能用」。锁屏时系统实际给不给画面没核实 | `T/plugin_kernel/computer_control.rs:66-84,198-211` 对比 `:94,143`；`plugins/v3/official/mobile-bridge/README.md` |
+| 桌面视图的锁屏和急停范围，见总管 | — |
 | 电脑身份密钥读出来解析不了时，直接删掉重新生成，不留原件、不提示：所有配过对的手机从此连不上。同样是坏文件，已配对名单会留原件并提示 | `M/store.ts:177-189` 对比 `M/bookKeeper.ts:68-77` |
 
 ## 15. 没核实
