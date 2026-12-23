@@ -51,18 +51,6 @@
     },
     {
       "page": "themeStyle",
-      "since": "0.3.17",
-      "zh-CN": {
-        "group": "字体",
-        "title": "电脑上的字体"
-      },
-      "en": {
-        "group": "Font",
-        "title": "Installed fonts"
-      }
-    },
-    {
-      "page": "themeStyle",
       "since": "0.3.19-beta.4",
       "zh-CN": {
         "group": "面板渐隐",
@@ -182,78 +170,6 @@
       }
     },
     {
-      "page": "agentNoticeLook",
-      "since": "0.3.17-beta.1",
-      "zh-CN": {
-        "group": "停留多久",
-        "title": "鼠标移开后再停留"
-      },
-      "en": {
-        "group": "How long notices stay",
-        "title": "Stay after pointer leaves"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "since": "0.3.17-beta.1",
-      "zh-CN": {
-        "group": "通知的样子",
-        "title": "通知弹窗宽度"
-      },
-      "en": {
-        "group": "Notice look",
-        "title": "Notice width"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "since": "0.3.17-beta.1",
-      "zh-CN": {
-        "group": "通知的样子",
-        "title": "通知最大高度"
-      },
-      "en": {
-        "group": "Notice look",
-        "title": "Maximum notice height"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "since": "0.3.17-beta.1",
-      "zh-CN": {
-        "group": "通知的样子",
-        "title": "悬停时展开至"
-      },
-      "en": {
-        "group": "Notice look",
-        "title": "Expand on hover to"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "since": "0.3.17-beta.1",
-      "zh-CN": {
-        "group": "通知的行为",
-        "title": "允许拖拽通知边缘调整大小"
-      },
-      "en": {
-        "group": "Notice behavior",
-        "title": "Allow dragging notice edges to resize"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "since": "0.3.17-beta.1",
-      "zh-CN": {
-        "group": "通知的行为",
-        "title": "在 Agent 页顶部保留最近通知"
-      },
-      "en": {
-        "group": "Notice behavior",
-        "title": "Keep recent notices at the top of the Agent page"
-      }
-    },
-    {
       "page": "todos",
       "since": "0.3.18-beta.1",
       "zh-CN": {
@@ -263,18 +179,6 @@
       "en": {
         "group": "Island display & sorting",
         "title": "Expand subtasks by default"
-      }
-    },
-    {
-      "page": "music",
-      "since": "0.3.17",
-      "zh-CN": {
-        "group": "在岛上",
-        "title": "反转滚轮拉进度的方向"
-      },
-      "en": {
-        "group": "Island",
-        "title": "Reverse the scroll direction for seeking"
       }
     },
     {
@@ -327,7 +231,7 @@
     },
     {
       "page": "agentSessions",
-      "since": "next",
+      "since": "0.4.1-beta.2",
       "zh-CN": {
         "group": "会话列表",
         "title": "列出 Orca 里的其他会话"

@@ -1113,8 +1113,7 @@
         "group": "Font",
         "title": "Installed fonts",
         "description": "Use a font already installed on this computer for the island and settings, without importing a file. On a computer without it, the island falls back to System."
-      },
-      "since": "0.3.17"
+      }
     },
     {
       "page": "themeStyle",
@@ -3055,8 +3054,7 @@
         "group": "How long notices stay",
         "title": "Stay after pointer leaves",
         "description": "Grace window after the pointer leaves the notice; move back in to keep reading"
-      },
-      "since": "0.3.17-beta.1"
+      }
     },
     {
       "page": "agentNoticeLook",
@@ -3091,8 +3089,7 @@
         "group": "Notice look",
         "title": "Notice width",
         "description": "Default width for agent notices; you can also drag the edges directly"
-      },
-      "since": "0.3.17-beta.1"
+      }
     },
     {
       "page": "agentNoticeLook",
@@ -3105,8 +3102,7 @@
         "group": "Notice look",
         "title": "Maximum notice height",
         "description": "\"Auto\" follows line limits and hover state; a custom height lets long replies fill up to it"
-      },
-      "since": "0.3.17-beta.1"
+      }
     },
     {
       "page": "agentNoticeLook",
@@ -3160,8 +3156,7 @@
           "36 lines",
           "Fill height"
         ]
-      },
-      "since": "0.3.17-beta.1"
+      }
     },
     {
       "page": "agentNoticeLook",
@@ -3308,8 +3303,7 @@
         "group": "Notice behavior",
         "title": "Allow dragging notice edges to resize",
         "description": "Drag left, right or bottom edges to resize an open notice; double-click an edge to reset"
-      },
-      "since": "0.3.17-beta.1"
+      }
     },
     {
       "page": "agentNoticeLook",
@@ -3335,8 +3329,7 @@
         "group": "Notice behavior",
         "title": "Keep recent notices at the top of the Agent page",
         "description": "Reopen a recently dismissed notice with one click instead of hunting through the list"
-      },
-      "since": "0.3.17-beta.1"
+      }
     },
     {
       "page": "agentNoticeLook",
@@ -5017,8 +5010,7 @@
         "group": "Island",
         "title": "Reverse the scroll direction for seeking",
         "description": "Scrolling over the progress bar on the music page skips through the song: by default up goes forward and down goes back; turn this on to swap them. A mouse wheel moves 5 seconds a notch, a trackpad or smooth wheel moves by how far you scroll, and the jump happens once you stop."
-      },
-      "since": "0.3.17"
+      }
     },
     {
       "page": "music",
@@ -6924,7 +6916,7 @@
         "title": "List other sessions from Orca",
         "description": "Also show agent sessions open in Orca that Fuyu does not list yet, such as agents that are not connected or not supported. Click one to jump to its chat or terminal in Orca. Read only: nothing in Orca is changed, and nothing runs while Orca is closed."
       },
-      "since": "next"
+      "since": "0.4.1-beta.2"
     },
     {
       "page": "agentSessions",
