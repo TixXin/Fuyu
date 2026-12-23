@@ -60,6 +60,12 @@ test("damaged settings without a backup clean nothing up and pause until the ret
   const lost = await host.call(METHODS.getState);
   assert.equal(lost.settingsLost, true);
   assert.deepEqual([host.has("2026-11-27"), host.has("2026-10-01"), host.has(TODAY)], [true, true, false]);
+  for (const other of [{ includeRemote: false }, { recordTitle: false }, { excludedProviders: ["codex"] }, { retentionDays: 365 }]) {
+    await assert.rejects(host.call(METHODS.setSettings, other), /how long to keep/);
+  }
+  await host.advance(60_000);
+  assert.equal((await host.call(METHODS.getState)).settingsLost, true);
+  assert.deepEqual([host.has("2026-11-27"), host.has(TODAY)], [true, false]);
   const chosen = await host.call(METHODS.setSettings, { retentionDays: 30 });
   assert.deepEqual([chosen.settingsLost, chosen.settings.retentionDays], [false, 30]);
   await host.advance(60_000);
@@ -104,6 +110,31 @@ test("a day that can't be read for a moment keeps its sessions and gets the new 
   assert.deepEqual(host.ids(TODAY), ["a", "b"]);
   await host.advance(20_000);
   assert.deepEqual(host.ids(TODAY), ["a", "b", "c"]);
+});
+
+test("a day that can't be written keeps its new sessions for later, and a settings change still goes through", async (t) => {
+  const dataDir = place('{ "retentionDays": 90 }', { "2026-10-20": line("old"), [TODAY]: line("a", "Secret plan") });
+  const host = start(t, dataDir, [entry("b")]);
+  const real = fs.renameSync;
+  const release = () => {
+    fs.renameSync = real;
+    syncBuiltinESMExports();
+  };
+  t.after(release);
+  fs.renameSync = (from, to) => {
+    if (String(to).endsWith(`${TODAY}.jsonl`)) throw Object.assign(new Error("full"), { code: "ENOSPC" });
+    return real(from, to);
+  };
+  syncBuiltinESMExports();
+  await host.advance(4_000);
+  assert.deepEqual(host.ids(TODAY), ["a"]);
+  const state = await host.call(METHODS.setSettings, { recordTitle: false, retentionDays: 30 });
+  assert.equal(state.settings.retentionDays, 30);
+  assert.equal(host.has("2026-10-20"), false);
+  release();
+  await host.advance(20_000);
+  assert.deepEqual(host.ids(TODAY), ["a", "b"]);
+  assert.doesNotMatch(readFileSync(join(dataDir, "history", `${TODAY}.jsonl`), "utf8"), /Secret plan/);
 });
 
 test("titles in a day that can't be read are removed once it can", async (t) => {

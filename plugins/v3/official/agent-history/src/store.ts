@@ -119,8 +119,12 @@ export class HistoryStore {
           updatedAt: record.updatedAt,
         });
       });
-      replaceFile(join(this.dir, `${day}.jsonl`), `${lines.join("\n")}\n`, false);
-      this.dirty.delete(day);
+      try {
+        replaceFile(join(this.dir, `${day}.jsonl`), `${lines.join("\n")}\n`, false);
+        this.dirty.delete(day);
+      } catch {
+        continue;
+      }
     }
     return this.dirty.size === 0;
   }

@@ -55,6 +55,7 @@ export default function apply(ctx: Context) {
               <label key={provider} className="fuyu-ah-set__chip">
                 <input
                   type="checkbox"
+                  disabled={state.settingsLost}
                   checked={!settings.excludedProviders.includes(provider)}
                   onChange={(event) => toggleProvider(provider, event.target.checked)}
                 />
@@ -63,16 +64,16 @@ export default function apply(ctx: Context) {
             ))}
           </div>
           <label className="fuyu-ah-set__check">
-            <input type="checkbox" checked={settings.includeRemote} onChange={(event) => patch({ includeRemote: event.target.checked })} />
+            <input type="checkbox" disabled={state.settingsLost} checked={settings.includeRemote} onChange={(event) => patch({ includeRemote: event.target.checked })} />
             <span>{text.includeRemote}</span>
           </label>
           <label className="fuyu-ah-set__check">
-            <input type="checkbox" checked={settings.recordTitle} onChange={(event) => patch({ recordTitle: event.target.checked })} />
+            <input type="checkbox" disabled={state.settingsLost} checked={settings.recordTitle} onChange={(event) => patch({ recordTitle: event.target.checked })} />
             <span>{text.recordTitle}</span>
           </label>
           <p className="fuyu-ah-set__hint">{text.recordTitleHint}</p>
           <label className="fuyu-ah-set__check">
-            <input type="checkbox" checked={settings.followHidden} onChange={(event) => patch({ followHidden: event.target.checked })} />
+            <input type="checkbox" disabled={state.settingsLost} checked={settings.followHidden} onChange={(event) => patch({ followHidden: event.target.checked })} />
             <span>{text.followHidden}</span>
           </label>
           <p className="fuyu-ah-set__hint">{text.followHiddenHint}</p>

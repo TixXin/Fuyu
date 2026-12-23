@@ -16,6 +16,7 @@ import {
   type HistoryState,
 } from "./model.ts";
 import { HistoryStore } from "./store.ts";
+import { text } from "./text.ts";
 
 export const name = "@fuyu/agent-history";
 export const inject = { clients: null, "agents/v1": null, settings: { required: false } };
@@ -142,11 +143,11 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
         changed = changed || done;
       }
       if (changed) publish();
-      if (scrubDue) scrubDue = !store.scrubTitles();
-      if (!store.flush() || scrubDue) retryLater();
     } catch {
       return;
     } finally {
+      if (scrubDue) scrubDue = !store.scrubTitles();
+      if (!store.flush() || scrubDue) retryLater();
       syncing = false;
       if (again) {
         again = false;
@@ -203,6 +204,7 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
   });
 
   file.editing(ctx.clients)(METHODS.setSettings, async (params?: unknown) => {
+    if (settingsLost && !RETENTION_OPTIONS.some((days) => days === (params as Partial<HistorySettings> | null)?.retentionDays)) throw new Error(text.settingsLost);
     const before: HistorySettings = settings;
     const next = normalizeSettings(params, before);
     file.save(next);
