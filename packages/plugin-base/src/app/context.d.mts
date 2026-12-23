@@ -57,7 +57,7 @@ export interface PluginActivity {
 }
 
 export interface PluginMcpToolCall {
-  /** Aborted when the agent cancels the call, the call runs out of time or the plugin stops. From Fuyu 0.4.1-beta.4. */
+  /** Aborted when the agent cancels the call, the call runs out of time or the plugin stops. From Fuyu 0.4.2-beta.1. */
   signal?: AbortSignal;
 }
 
@@ -370,10 +370,10 @@ export interface AppContext {
    * plugin; a plugin has at most 16 tools. `handler(args)` gets the arguments as an object and returns what the agent
    * reads: a string as it is, anything else as JSON, nothing as "Done."; at most 100000 characters. A thrown error
    * goes back to the agent as a failed call with its message. A call may take up to 120 seconds; from Fuyu
-   * 0.4.1-beta.4 the handler also gets `{ signal }`, aborted when the agent cancels, the time is up or the plugin
+   * 0.4.2-beta.1 the handler also gets `{ signal }`, aborted when the agent cancels, the time is up or the plugin
    * stops, and the agent hears back at once.
    *
-   * From Fuyu 0.4.1-beta.4 tools reach agents from every plugin the user installed; earlier versions listed none of
+   * From Fuyu 0.4.2-beta.1 tools reach agents from every plugin the user installed; earlier versions listed none of
    * them. The user sees every tool in Settings > Local API and can switch each one on or off: tools of official
    * plugins start on, tools of all other plugins, development plugins included, start off. The description an agent
    * reads starts with the plugin's name and id, and control characters are taken out. Tools work only while the local
