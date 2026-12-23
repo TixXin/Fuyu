@@ -724,3 +724,19 @@ fn copying_an_image_whose_files_are_gone_writes_them_again() {
     assert!(Path::new(&picture.original_path).exists());
     core.shutdown();
 }
+
+#[test]
+fn importing_the_original_of_an_edited_entry_gives_it_an_id_of_its_own() {
+    let home = Home::new("import-edited");
+    let (core, _) = home.open(LONG);
+    let id = add(&core, "before the edit");
+    let file = core.export(Some(home.0.clone())).expect("export");
+    core.edit_text(&id, "after the edit").expect("edit");
+    let report = core.import(&fs::read_to_string(file).expect("exported file")).expect("import");
+    assert_eq!(report.items, 1);
+    assert_eq!(ids_on_disk(&home.history_path()).len(), 2);
+    core.delete_items(&[id]).expect("delete");
+    let left: Vec<_> = items(&core).into_iter().map(|item| item.text).collect();
+    assert_eq!(left, [Some("before the edit".to_owned())]);
+    core.shutdown();
+}

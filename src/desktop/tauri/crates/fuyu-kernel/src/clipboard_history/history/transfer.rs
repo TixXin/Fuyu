@@ -3,7 +3,9 @@ use fuyu_base::user_error::UserError;
 use std::{collections::HashSet, fs, path::PathBuf};
 
 use super::super::{
-    current_unix_millis, favorites_sync, snippets,
+    current_unix_millis,
+    favorites_sync::{self, unique_item_id},
+    snippets,
     transfer::{free_path, parse_export, ExportFile, ExportedEntry, ImportReport, APP, MAX_IMPORT_BYTES, VERSION},
     ClipboardHistoryItemKind,
 };
@@ -86,6 +88,13 @@ impl HistoryCore {
                 }
             }
         });
+        let mut used: HashSet<String> = state_ref.items.iter().map(|item| item.id.clone()).collect();
+        for item in &mut added {
+            if used.contains(&item.id) {
+                item.id = unique_item_id(&used, item.created_at, &item.hash);
+            }
+            used.insert(item.id.clone());
+        }
         state_ref.items.extend(added);
         state_ref.items.sort_by_key(|item| std::cmp::Reverse(item.copied_at));
         self.enforce_limit_locked(&mut state);
