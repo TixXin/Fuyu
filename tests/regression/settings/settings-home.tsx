@@ -122,6 +122,15 @@ async function checkHome() {
   check(document.activeElement?.closest(".settings-sidebar__search"), "…and Ctrl+K reaches it");
 }
 
+async function checkIslandTile() {
+  await openPage("overview");
+  await click(all(".settings-overview__next-tile").find((tile) => text(tile).includes(zhCN.overview.look))!);
+  const rows = () => all(".settings-row__title").map(text);
+  const promised = [zhCN.layout.marginY, zhCN.layout.collapsedScale, zhCN.layout.expandedScale];
+  await until(() => promised.every((title) => rows().includes(title)));
+  check(openSettingsPageId() === "appearance" && promised.every((title) => rows().includes(title)), `The tile about the island opens the page with its size, place and distance from the top (${rows().join("、")})`);
+}
+
 async function checkChangedPage() {
   await openPage("overview");
   check(count() === 2, "The home page counts what differs from the defaults");
@@ -226,6 +235,7 @@ if (show === null) {
     check(count() === 0, "A fresh install has nothing changed");
     await checkHomeSearch();
     await checkHome();
+    await checkIslandTile();
     await checkChangedPage();
     await checkIslandSpots();
     await checkRowsMatchFields();

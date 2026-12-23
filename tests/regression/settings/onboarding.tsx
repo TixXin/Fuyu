@@ -273,6 +273,7 @@ if (!automated) {
 
     await press("下一步");
     check(title() === "浮屿已就绪" && Boolean(document.querySelector(".release-act__summary")), "The summary act renders the configured form/motion/modules summary");
+    check(document.querySelectorAll(".release-act__find-later li").length === 3, "The last act names three ways to change things later");
     check(Boolean(document.querySelector('[data-extension="agentSetup"]')), "Summary hub exposes the optional AI Agent setup extension when AI Agent is enabled");
 
     await act(async () => { document.querySelector<HTMLButtonElement>('[data-extension="agentSetup"]')!.click(); });
