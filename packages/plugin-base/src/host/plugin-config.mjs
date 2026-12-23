@@ -1,10 +1,10 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { pluginConfigV1 } from "../services.mjs";
 import { checkPropertyValue, defaultsOf, isPlainObject, isSecretField, propertiesOf, secretKeysOf, secretNameOf } from "./config-schema.mjs";
 import { pluginId } from "./clients.mjs";
 import { dataDirOf } from "./data.mjs";
 import { installInjectableAccessor } from "./owner.mjs";
+import { loadPluginData, removePluginData, updatePluginData } from "./plugin-data-file.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
 import { INTERNAL } from "./status.mjs";
@@ -12,6 +12,11 @@ import { INTERNAL } from "./status.mjs";
 export const CONFIG_FILE = "config.json";
 
 const HOST_CALLER = "root";
+
+function parseConfig(raw) {
+  if (!isPlainObject(raw)) throw new Error("it is not a JSON object");
+  return raw;
+}
 
 function scopedPlugin(caller, isPlugin) {
   const plugin = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
@@ -143,11 +148,15 @@ export class PluginConfig {
     return null;
   }
 
-  readRawObject(file) {
+  readRawObject(file, schema) {
+    return { ...(loadPluginData(file, parseConfig, { owned: schema !== null }).value ?? {}) };
+  }
+
+  rawForUpgrade(file, schema) {
     try {
-      const raw = JSON.parse(readFileSync(file, "utf8"));
-      return isPlainObject(raw) ? { ...raw } : {};
-    } catch {
+      return this.readRawObject(file, schema);
+    } catch (error) {
+      if (schema !== null) throw error;
       return {};
     }
   }
@@ -166,7 +175,7 @@ export class PluginConfig {
   }
 
   readValidOverrides(file, schema) {
-    return this.validOverridesFrom(this.readRawObject(file), schema);
+    return this.validOverridesFrom(this.readRawObject(file, schema), schema);
   }
 
   ignoredKeysFrom(raw, schema) {
@@ -180,7 +189,7 @@ export class PluginConfig {
     if (!schema) return [];
     try {
       const file = this.configFileOf(id);
-      return this.ignoredKeysFrom(this.readRawObject(file), schema);
+      return this.ignoredKeysFrom(this.readRawObject(file, schema), schema);
     } catch {
       return [];
     }
@@ -190,19 +199,25 @@ export class PluginConfig {
     const id = params?.id;
     const file = this.configFileOf(id);
     const schema = this.schemaOf(id);
-    const raw = this.readRawObject(file);
+    const raw = this.rawForUpgrade(file, schema);
     const ignoredKeys = this.ignoredKeysFrom(raw, schema);
     return { id, raw: structuredClone(raw), ignoredKeys };
   }
 
   list() {
     const items = [];
+    const unreadable = [];
     for (const entry of this.ctx?.loader?.entries() ?? []) {
       if (INTERNAL.has(entry.options.name)) continue;
       if (!entry.options[SOURCE]?.configSchema) continue;
-      items.push(this.get({ id: entry.options.id }));
+      try {
+        items.push(this.get({ id: entry.options.id }));
+      } catch (error) {
+        this.ctx?.logger?.("plugin-config").warn(error);
+        unreadable.push(entry.options.id);
+      }
     }
-    return { items };
+    return unreadable.length > 0 ? { items, unreadable } : { items };
   }
 
   get(params = {}) {
@@ -210,7 +225,7 @@ export class PluginConfig {
     const file = this.configFileOf(id);
     const schema = this.schemaOf(id);
     const defaults = defaultsOf(schema);
-    const raw = this.readRawObject(file);
+    const raw = this.readRawObject(file, schema);
     const overrides = this.validOverridesFrom(raw, schema);
     const ignoredKeys = this.ignoredKeysFrom(raw, schema);
     const values = { ...defaults, ...overrides };
@@ -239,14 +254,19 @@ export class PluginConfig {
       }
     }
     const defaults = defaultsOf(schema);
-    const nextRaw = this.readRawObject(file);
-    for (const key of clearKeys) delete nextRaw[key];
-    for (const [key, value] of Object.entries(patch)) {
-      if (value === undefined) delete nextRaw[key];
-      else nextRaw[key] = value;
-    }
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, `${JSON.stringify(nextRaw, null, 2)}\n`);
+    let nextRaw = {};
+    updatePluginData(file, parseConfig, {
+      owned: schema !== null,
+      build: (saved) => {
+        nextRaw = { ...(saved ?? {}) };
+        for (const key of clearKeys) delete nextRaw[key];
+        for (const [key, value] of Object.entries(patch)) {
+          if (value === undefined) delete nextRaw[key];
+          else nextRaw[key] = value;
+        }
+        return `${JSON.stringify(nextRaw, null, 2)}\n`;
+      },
+    });
     const overrides = this.validOverridesFrom(nextRaw, schema);
     const ignoredKeys = this.ignoredKeysFrom(nextRaw, schema);
     const values = { ...defaults, ...overrides };
@@ -257,8 +277,8 @@ export class PluginConfig {
   reset(params = {}) {
     const id = params?.id;
     const file = this.configFileOf(id);
-    rmSync(file, { force: true });
     const schema = this.schemaOf(id);
+    removePluginData(file, parseConfig, { owned: schema !== null });
     const defaults = defaultsOf(schema);
     const values = { ...defaults };
     this.notify(id, values);

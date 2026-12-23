@@ -355,6 +355,11 @@ declare module "cordis" {
       /** From Fuyu 0.3.17-beta.6: change the view `viewId` while it is on screen; `false` once it has closed. */
       update?(viewId: string, patch: CommandViewPatch): Promise<boolean>;
     };
+    /**
+     * From Fuyu 0.4.2-beta.1 a `config.json` that cannot be read fails with `file-unreadable` (try again later) or
+     * `file-damaged` (no good copy; the user can reset the settings) instead of quietly returning the defaults.
+     * Fuyu never moves or writes over a damaged `config.json` of a plugin that declares no `fuyu.config` form.
+     */
     config: {
       get<T extends Record<string, any> = Record<string, Json>>(): T;
       set<T extends Record<string, any> = Record<string, Json>>(patch: Partial<T>, options?: PluginConfigSetOptions): Promise<T>;

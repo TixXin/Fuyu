@@ -5,6 +5,7 @@ import { LEGACY_SECRET_WORDS, declaredLocalKeys, listedKeys, looksSecret, takeLo
 export const ROSTER_KEY = "fuyu-market-plugins";
 const ROSTER_LOCAL_FILE = "roster-local.json";
 const MAX_ROSTER_CONFIG_BYTES = 16 * 1024;
+const CONFIG_UNREAD = new Set(["file-unreadable", "file-damaged"]);
 const PLUGIN_ID = /^@[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 function isPlainObject(value) {
@@ -106,7 +107,7 @@ function localText(local) {
   return JSON.stringify([Object.keys(local.seen).sort().map((id) => [id, local.seen[id]]), [...local.dismissed].sort()]);
 }
 
-export function reconcileRoster(roster, local, installed) {
+export function reconcileRoster(roster, local, installed, unread = new Set()) {
   const next = new Map(roster.map((item) => [item.id, item]));
   const seen = {};
   const dismissed = new Set(local.dismissed);
@@ -123,6 +124,10 @@ export function reconcileRoster(roster, local, installed) {
   }
   for (const id of Object.keys(local.seen)) {
     if (id in seen) continue;
+    if (unread.has(id)) {
+      seen[id] = local.seen[id];
+      continue;
+    }
     next.delete(id);
     dismissed.add(id);
   }
@@ -162,11 +167,19 @@ export function createHostRosterMirror({ readKey, writeKey, installed, config, l
 
   const once = async () => {
     let plugins;
+    const unread = new Set();
     try {
       const list = await installed();
       plugins = [];
       for (const { id, source, enabled } of list) {
-        const entry = source === "market" ? await config(id) : null;
+        let entry = null;
+        try {
+          if (source === "market") entry = await config(id);
+        } catch (error) {
+          if (!CONFIG_UNREAD.has(error?.code)) throw error;
+          unread.add(id);
+          continue;
+        }
         plugins.push({ id, source, enabled, config: entry?.values ?? null, localKeys: declaredLocalKeys(entry?.schema) });
       }
     } catch {
@@ -179,7 +192,7 @@ export function createHostRosterMirror({ readKey, writeKey, installed, config, l
       return;
     }
     const local = loadLocal();
-    const next = reconcileRoster(parseRoster(before), local, plugins);
+    const next = reconcileRoster(parseRoster(before), local, plugins, unread);
     if (next.rosterChanged) {
       try {
         await writeKey(before, JSON.stringify(next.roster));

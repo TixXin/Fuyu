@@ -243,7 +243,8 @@ export type PluginConfigRaw = {
 };
 
 export type PluginConfigMethods = {
-  list(): { items: PluginConfigEntry[] };
+  /** From 0.4.2-beta.1 `unreadable` names the plugins whose `config.json` could not be read; they are left out of `items`. */
+  list(): { items: PluginConfigEntry[]; unreadable?: string[] };
   get(params: { id: string }): PluginConfigEntry;
   set(params: { id: string; values: PluginConfigValues; clearKeys?: string[] }): PluginConfigEntry;
   reset(params: { id: string }): PluginConfigEntry;
