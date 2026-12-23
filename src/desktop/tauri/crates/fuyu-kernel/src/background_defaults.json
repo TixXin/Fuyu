@@ -23,6 +23,7 @@
   "carryOverIncompleteTodos": false,
   "messageNotice": "banner",
   "gameModeApps": [],
+  "notFullscreenApps": [],
   "peripheralLowBatteryAlert": true,
   "peripheralLowBatteryThreshold": 20,
   "musicEnabled": true,

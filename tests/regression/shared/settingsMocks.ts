@@ -352,8 +352,8 @@ mockIPC((command, payload) => {
     case "get_v2_plugin_migration":
     case "dismiss_v2_plugin_migration":
       return { official: [], other: [], islandPending: false, settingsPending: false };
-    case "get_recent_foreground_apps":
-      return [{ process: "cs2.exe", name: "Counter-Strike 2" }, { process: "obs64.exe", name: "OBS Studio" }, { process: "notepad.exe", name: "notepad.exe" }];
+    case "get_running_apps": return [{ process: "notepad.exe", name: "notepad.exe" }, { process: "A-Very-Long-Player-Name-Win64-Shipping.exe", name: "A Player With A Very Long Name That Does Not Fit On One Line" }];
+    case "get_recent_foreground_apps": return [{ process: "cs2.exe", name: "Counter-Strike 2" }, { process: "obs64.exe", name: "OBS Studio" }, { process: "notepad.exe", name: "notepad.exe" }];
     case "get_app_usage":
       return [{ pid: 100, kind: "main", cpuMs: 1000, memoryBytes: 40 * 1024 * 1024 }, { pid: 101, kind: "webview", cpuMs: 5000, memoryBytes: 150 * 1024 * 1024 }];
     case "get_network_proxy":

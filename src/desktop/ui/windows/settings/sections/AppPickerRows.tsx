@@ -1,0 +1,83 @@
+import { useCallback, useEffect, useState } from "react";
+import { Plus, RefreshCw } from "lucide-react";
+import { isImeKey } from "../../../lib/imeKey";
+import { SettingsInput } from "../../../components/settings/SettingsInput";
+import { SettingsRow } from "../../../components/settings/SettingsRow";
+import { findGameModeApp, processKey } from "../../../lib/settings/gameModeApps";
+import type { RecentApp } from "../api";
+import "./GameModeAppsGroup.css";
+
+export type AppPickerText = {
+  offered: string;
+  offeredHint: string;
+  offeredEmpty: string;
+  refresh: string;
+  add: (name: string) => string;
+  manual: string;
+  manualHint: string;
+  manualPlaceholder: string;
+};
+
+export function AppPickerRows({
+  id,
+  text,
+  listed,
+  read,
+  onAdd,
+}: {
+  id: string;
+  text: AppPickerText;
+  listed: readonly { process: string }[];
+  read: () => Promise<RecentApp[]>;
+  onAdd: (process: string, name?: string) => void;
+}) {
+  const [found, setFound] = useState<RecentApp[]>([]);
+  const [typed, setTyped] = useState("");
+  const refresh = useCallback(() => {
+    void read().then((list) => setFound(list ?? [])).catch((error: unknown) => console.error("Failed to read apps to offer", error));
+  }, [read]);
+  useEffect(refresh, [refresh]);
+
+  const offered = found.filter((app) => !findGameModeApp(listed, app.process));
+  const submit = () => {
+    if (!processKey(typed)) return;
+    onAdd(typed.trim());
+    setTyped("");
+  };
+
+  return (
+    <>
+      <SettingsRow
+        title={text.offered}
+        hint={text.offeredHint}
+        control={
+          <button className="game-apps__icon" type="button" aria-label={text.refresh} title={text.refresh} onClick={refresh}>
+            <RefreshCw size={14} strokeWidth={2} aria-hidden="true" />
+          </button>
+        }
+      >
+        <div className="game-apps__recent" data-app-picker={id}>
+          {offered.length === 0 ? <span className="game-apps__none">{text.offeredEmpty}</span> : null}
+          {offered.map((app) => (
+            <button key={app.process} className="game-apps__chip" type="button" title={text.add(app.name)} aria-label={text.add(app.name)} onClick={() => onAdd(app.process, app.name)}>
+              <Plus size={12} strokeWidth={2} aria-hidden="true" />
+              <span className="game-apps__chip-name">{app.name}</span>
+              {app.name === app.process ? null : <span className="game-apps__chip-process">{app.process}</span>}
+            </button>
+          ))}
+        </div>
+      </SettingsRow>
+      <SettingsRow title={text.manual} hint={text.manualHint} labelFor={`${id}-input`}>
+        <SettingsInput
+          id={`${id}-input`}
+          value={typed}
+          placeholder={text.manualPlaceholder}
+          onChange={(event) => setTyped(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !isImeKey(event)) submit();
+          }}
+        />
+      </SettingsRow>
+    </>
+  );
+}

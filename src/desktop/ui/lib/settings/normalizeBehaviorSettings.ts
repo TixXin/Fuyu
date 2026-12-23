@@ -3,6 +3,7 @@ import { getColorSetting } from "../../utils/color.ts";
 import { normalizeLyricsSettings } from "./lyricsSettings.ts";
 import { normalizeCalendarSettings } from "./calendarSettings.ts";
 import { normalizeGameModeApps } from "./gameModeApps.ts";
+import { normalizeNotFullscreenApps } from "./notFullscreenApps.ts";
 import { normalizeHoverPreviewSettings } from "./hoverPreviewSettings.ts";
 import { normalizePeripheralBatterySettings } from "./peripheralBatterySettings.ts";
 import { normalizeTodoProjects } from "../todo-projects/prefix.ts";
@@ -181,6 +182,7 @@ export function normalizeBehaviorSettings(settings: LegacyIslandSettings | null 
     maximizedAutoTuck: settings?.maximizedAutoTuck === true,
     browserAutoTuck: settings?.browserAutoTuck === true,
     gameModeApps: normalizeGameModeApps(settings?.gameModeApps),
+    notFullscreenApps: normalizeNotFullscreenApps(settings?.notFullscreenApps),
     powerMode: oneOf(POWER_MODES, settings?.powerMode, DEFAULT_SETTINGS.powerMode),
     hoverTakesKeyboard: settings?.hoverTakesKeyboard === true,
     pageArrows: settings?.pageArrows !== false,

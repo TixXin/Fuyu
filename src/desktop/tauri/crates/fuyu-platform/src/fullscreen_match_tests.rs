@@ -229,6 +229,7 @@ fn win32_fullscreen_candidate_matches_borderless_and_f11_while_rejecting_ordinar
         has_caption: false,
         has_thick_frame: false,
         tool_or_overlay_ex_style: false,
+        is_never_fullscreen: false,
         class_name: "RiotWindowClass",
         window_rect: Some(monitor),
         monitor_rect: Some(monitor),
@@ -418,6 +419,7 @@ fn maximized(class_name: &str, has_caption: bool, has_thick_frame: bool, outset:
         has_caption,
         has_thick_frame,
         tool_or_overlay_ex_style: false,
+        is_never_fullscreen: false,
         class_name,
         window_rect: Some(IntRect { left: -outset, top: -outset, right: SCREEN.right + outset, bottom: SCREEN.bottom + outset }),
         monitor_rect: Some(SCREEN),
@@ -468,6 +470,7 @@ fn what_a_window_covers_tells_fullscreen_from_maximized_ones_and_magnifiers() {
         has_caption: false,
         has_thick_frame: false,
         tool_or_overlay_ex_style: false,
+        is_never_fullscreen: false,
         class_name: "UnrealWindow",
         window_rect: Some(monitor),
         monitor_rect: Some(monitor),
@@ -507,6 +510,7 @@ fn start_menu_and_search_filling_a_monitor_without_a_taskbar_are_not_fullscreen_
         has_caption: false,
         has_thick_frame: false,
         tool_or_overlay_ex_style: false,
+        is_never_fullscreen: false,
         class_name: "Windows.UI.Core.CoreWindow",
         window_rect: Some(monitor),
         monitor_rect: Some(monitor),
@@ -551,6 +555,37 @@ fn a_full_screen_page_and_the_frameless_windows_that_look_the_same_still_hide_th
         assert!(is_active(busy, window, false), "{window:?}");
         assert!(fullscreen_on_island_monitor(front_of(window), busy, &[]), "{window:?}");
     }
+}
+
+#[test]
+fn a_program_the_user_listed_counts_as_maximized_when_it_fills_the_screen() {
+    let busy = FullscreenReport::Busy;
+    for (maximized_state, has_caption) in [(true, false), (false, false), (true, true)] {
+        let looks_fullscreen = Win32FullscreenCandidate { maximized: maximized_state, ..maximized("Chrome_WidgetWin_1", has_caption, false, 0) };
+        let listed = Win32FullscreenCandidate { is_never_fullscreen: true, ..looks_fullscreen };
+        assert!(!is_active(busy, listed, false), "{listed:?}");
+        assert!(!is_active(FullscreenReport::Nothing, listed, false), "{listed:?}");
+        assert_eq!(win32_cover(listed), Cover::Nothing, "{listed:?}");
+        assert!(!fullscreen_on_island_monitor(front_of(listed), busy, &[here(BROWSER, win32_cover(listed))]), "{listed:?}");
+        assert!(!fullscreen_on_island_monitor(ISLAND_IN_FRONT, busy, &[here(BROWSER, win32_cover(listed))]), "{listed:?}");
+    }
+}
+
+#[test]
+fn a_listed_program_does_not_hide_another_full_screen_app_or_exclusive_full_screen() {
+    let busy = FullscreenReport::Busy;
+    let listed = Win32FullscreenCandidate { is_never_fullscreen: true, ..maximized("Chrome_WidgetWin_1", false, false, 0) };
+    assert!(is_active(busy, listed, true));
+    assert!(is_active(FullscreenReport::Exclusive, listed, false));
+    assert!(fullscreen_on_island_monitor(front_of(listed), FullscreenReport::Exclusive, &[]));
+
+    let elsewhere_in_front = FrontWindow { on_island_monitor: false, ..front_of(listed) };
+    assert!(fullscreen_on_island_monitor(elsewhere_in_front, busy, &[elsewhere(BROWSER, win32_cover(listed)), here(GAME, Cover::Fullscreen)]));
+
+    let small = Some(IntRect { left: 320, top: 180, right: 1920, bottom: 1260 });
+    let dialog = Win32FullscreenCandidate { maximized: false, window_rect: small, ..listed };
+    assert!(is_active(busy, dialog, false));
+    assert!(!is_win32_maximized_window(dialog));
 }
 
 #[test]

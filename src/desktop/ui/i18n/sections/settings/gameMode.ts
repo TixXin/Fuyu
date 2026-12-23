@@ -31,6 +31,16 @@ export type SettingsGameModeText = {
     manualHint: string;
     manualPlaceholder: string;
   };
+  notFullscreen: {
+    title: string;
+    titleHint: string;
+    hint: string;
+    empty: string;
+    running: string;
+    runningHint: string;
+    runningEmpty: string;
+    manual: string;
+  };
 };
 
 export const zhCN: SettingsGameModeText = {
@@ -64,6 +74,16 @@ export const zhCN: SettingsGameModeText = {
     manualHint: isMacOS ? "输入活动监视器里的进程名，回车加入。" : "输入任务管理器「详细信息」里的进程名，比如 cs2.exe，回车加入。",
     manualPlaceholder: isMacOS ? "steam_osx" : "cs2.exe",
   },
+  notFullscreen: {
+    title: "不当全屏",
+    titleHint: "给最大化以后岛就消失的程序用。独占全屏的游戏不受影响。",
+    hint: "名单里的应用铺满屏幕时按最大化窗口处理，岛留着，也不因此进入勿扰。同一个应用也在「按应用」里时，「按应用」选的做法照常生效。",
+    empty: "名单是空的。从下面正在运行的程序里点一个，或者输入进程名。",
+    running: "正在运行的程序",
+    runningHint: "点一下加进名单。只列开着窗口的程序，不含微软商店应用。",
+    runningEmpty: "没有可以加的程序。先打开要加的程序，再点刷新。",
+    manual: "按进程名添加",
+  },
 };
 
 export const en: SettingsGameModeText = {
@@ -96,5 +116,15 @@ export const en: SettingsGameModeText = {
     manual: "Add by name",
     manualHint: isMacOS ? "Type the process name from Activity Monitor and press Enter." : "Type the process name from the Details tab of Task Manager, such as cs2.exe, and press Enter.",
     manualPlaceholder: isMacOS ? "steam_osx" : "cs2.exe",
+  },
+  notFullscreen: {
+    title: "Not full screen",
+    titleHint: "For apps that make the island disappear when you maximize them. Games in exclusive full screen are not affected.",
+    hint: "When an app on this list fills the screen, it counts as a maximized window: the island stays and do not disturb does not turn on for it. If the app is also under By app, what you chose there still applies.",
+    empty: "The list is empty. Pick a running app below or type a process name.",
+    running: "Running apps",
+    runningHint: "Click one to add it. Only apps with an open window show up, without Microsoft Store apps.",
+    runningEmpty: "Nothing to add. Open the app you want, then click Refresh.",
+    manual: "Add by process name",
   },
 };

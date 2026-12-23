@@ -38,6 +38,7 @@ macro_rules! tauri_commands {
             crate::system::fullscreen::get_foreground_fullscreen,
             crate::system::foreground_app::get_foreground_app,
             crate::system::foreground_app::get_recent_foreground_apps,
+            crate::system::foreground_app::get_running_apps,
             crate::system::app_usage::get_app_usage,
             crate::system::accent_color::get_windows_accent_color,
             crate::system::startup::get_launch_at_startup,

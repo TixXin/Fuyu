@@ -14,10 +14,10 @@ function text(value: unknown) {
   return typeof value === "string" ? value.trim().slice(0, MAX_TEXT) : "";
 }
 
-export function normalizeGameModeApps(value: unknown): GameModeApp[] {
+export function normalizeAppList<T>(value: unknown, build: (app: { process: string; name: string }, raw: Record<string, unknown>) => T): T[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
-  const apps: GameModeApp[] = [];
+  const apps: T[] = [];
   for (const item of value) {
     if (!item || typeof item !== "object") continue;
     const raw = item as Record<string, unknown>;
@@ -25,14 +25,20 @@ export function normalizeGameModeApps(value: unknown): GameModeApp[] {
     const key = processKey(process);
     if (!key || seen.has(key)) continue;
     seen.add(key);
-    const action = GAME_MODE_APP_ACTIONS.includes(raw.action as GameModeAppAction) ? (raw.action as GameModeAppAction) : "both";
-    apps.push({ process, name: text(raw.name) || process, action });
+    apps.push(build({ process, name: text(raw.name) || process }, raw));
     if (apps.length >= MAX_GAME_MODE_APPS) break;
   }
   return apps;
 }
 
-export function findGameModeApp(apps: readonly GameModeApp[], process: string | null | undefined) {
+export function normalizeGameModeApps(value: unknown): GameModeApp[] {
+  return normalizeAppList(value, (app, raw) => ({
+    ...app,
+    action: GAME_MODE_APP_ACTIONS.includes(raw.action as GameModeAppAction) ? (raw.action as GameModeAppAction) : "both",
+  }));
+}
+
+export function findGameModeApp<T extends { process: string }>(apps: readonly T[], process: string | null | undefined) {
   if (!process) return null;
   const key = processKey(process);
   return key ? apps.find((app) => processKey(app.process) === key) ?? null : null;

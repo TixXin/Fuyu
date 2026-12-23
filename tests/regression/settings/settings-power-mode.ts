@@ -1,6 +1,6 @@
 import { act } from "react";
 import type { SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
-import { checkGameModeApps } from "./settings-game-apps";
+import { checkGameModeApps, checkNotFullscreenApps } from "./settings-game-apps";
 
 type Check = (condition: unknown, message: string) => void;
 type Helpers = {
@@ -102,6 +102,7 @@ export async function checkBehaviorAndPowerMode(check: Check, { openPage, texts,
 
   await openPage("behaviorPower");
   await checkGameModeApps(check);
+  await checkNotFullscreenApps(check);
 
   const button = (label: string) =>
     [...(settingRow("省电模式")?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((item) => item.textContent === label);

@@ -4,7 +4,7 @@ type Check = (condition: unknown, message: string) => void;
 
 export async function checkGameModeApps(check: Check) {
   const saved = () => (JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { gameModeApps?: { process: string; name: string; action: string }[] }).gameModeApps ?? [];
-  const chips = () => [...document.querySelectorAll<HTMLButtonElement>("[data-game-apps-recent] .game-apps__chip")];
+  const chips = () => [...document.querySelectorAll<HTMLButtonElement>("[data-app-picker='game-mode-app'] .game-apps__chip")];
   const chipNames = () => chips().map((chip) => chip.querySelector(".game-apps__chip-name")?.textContent).join("|");
   const listed = () => [...document.querySelectorAll<HTMLElement>("[data-game-app]")].map((item) => item.dataset.gameApp).join("|");
   const titles = [...document.querySelectorAll(".settings-group__title")].map((item) => item.textContent);
@@ -35,4 +35,30 @@ export async function checkGameModeApps(check: Check) {
     await act(async () => { document.querySelector<HTMLButtonElement>(`[data-game-app="${process}"] .game-apps__icon`)!.click(); });
   }
   check(saved().length === 0 && listed() === "" && chipNames() === "Counter-Strike 2|OBS Studio|notepad.exe", "Removing every app empties the saved list and offers the recent apps again");
+}
+
+export async function checkNotFullscreenApps(check: Check) {
+  const settings = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { gameModeApps?: unknown[]; notFullscreenApps?: { process: string; name: string }[] };
+  const saved = () => settings().notFullscreenApps ?? [];
+  const chips = () => [...document.querySelectorAll<HTMLButtonElement>("[data-app-picker='not-fullscreen-app'] .game-apps__chip")];
+  const listed = () => [...document.querySelectorAll<HTMLElement>("[data-not-fullscreen-app]")].map((item) => item.dataset.notFullscreenApp).join("|");
+  const titles = [...document.querySelectorAll(".settings-group__title")].map((item) => item.textContent);
+  check(titles.indexOf("不当全屏") === titles.indexOf("按应用") + 1 && titles.includes("按应用"), "The Not full screen group follows the By app group");
+  for (let tries = 0; tries < 40 && chips().length === 0; tries += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+  check(chips().length === 2, "Programs that are running are offered");
+
+  await act(async () => { chips()[1].click(); });
+  const added = "A-Very-Long-Player-Name-Win64-Shipping.exe";
+  check(listed() === added && saved()[0]?.process === added && !("action" in saved()[0]), "Clicking a running program saves it to its own list");
+  check((settings().gameModeApps ?? []).length === 0 && chips().length === 1, "The By app list stays as it was and the program is no longer offered");
+
+  const group = document.querySelector<HTMLElement>("[data-app-picker='not-fullscreen-app']")!.closest<HTMLElement>(".settings-group")!;
+  group.style.width = "300px";
+  const edge = group.getBoundingClientRect().right + 1;
+  const outside = [...group.querySelectorAll<HTMLElement>("button, input, .settings-row__title")].filter((item) => item.getBoundingClientRect().right > edge);
+  check(outside.length === 0, `Nothing sticks out of the group in a narrow window${outside.map((item) => ` ${item.className}`).join("")}`);
+  group.style.width = "";
+
+  await act(async () => { document.querySelector<HTMLButtonElement>(`[data-not-fullscreen-app="${added}"] .game-apps__icon`)!.click(); });
+  check(saved().length === 0 && listed() === "" && chips().length === 2, "Removing the program empties the list and offers it again");
 }
