@@ -7,7 +7,7 @@ last_reviewed: 2026-12-23
 
 重写后的程序按这份清单验收。写的是今天的浮屿实际怎么做，不写怎么重写。
 
-- 以代码为准，对应提交 `8350aaa57`。和现有文档对不上的地方列在最后。
+- 以代码为准，对应提交 `b49c50feb`。和现有文档对不上的地方列在最后。
 - 只读了代码、提交和测试，没有运行程序。**没核实**的地方都写明。
 - 「必须保住的规则」每条后面是修它的提交。
 - 收起条上的各个项目（音乐、待办、Agent、消息）自己的行为不在这里，见同目录的其他清单。
@@ -19,11 +19,12 @@ last_reviewed: 2026-12-23
 | 项 | 今天的做法 |
 |---|---|
 | 主存储 | 页面 `localStorage` 的 `fuyu-settings`，一个 JSON 对象，所有岛的设置都在里面 |
-| 镜像文件 | 数据目录的 `settings.json`：`{ app: "fuyu", version: 1, keys: { "fuyu-*": 字符串 } }`，可带顶层 `newerValues` |
+| 镜像文件 | 数据目录的 `settings.json`：`{ app: "fuyu", version: 1, keys: { "fuyu-*": 字符串 } }`，可带顶层 `newerValues`、`newerTuckChoices`（给退回旧版再升级时补设置用） |
 | 读坏了 | JSON 坏了用默认值；单个字段越界就夹回范围，不认识的值换成缺省，不报错 |
 | 改了通知谁 | 本窗口事件 `fuyu-settings-updated`，别的窗口靠 `storage` 事件，后台靠宿主事件 `settings.changed` |
-| 跨设备同步 | 按 `crates/fuyu-kernel/src/sync/settings_whitelist.json` 逐字段：`sync` 同步、`local` 只存本机、`firstMergeOnly` 只在第一次合并时带、`optional` 用户勾了才同步 |
+| 跨设备同步 | 按 `crates/fuyu-kernel/src/sync/settings_whitelist.json` 逐字段：`sync` 同步、`local` 只存本机、`firstMergeOnly` 只在第一次合并时带、`optional` 用户勾了才同步、`byId` 按条目的 id 逐条合并（`fuyu-setting-presets`、`todoProjects`、`fuyu-market-plugins`、`fuyu-actions`、`fuyu-plugin-storage`） |
 | 新装的判断 | 没有 `fuyu-settings` 就是新装 |
+| 写数据文件 | 先写临时文件再改名替换；被别的程序占着时等 50、100、150ms 各再试一次 |
 
 下面各表没写「存在哪」的，都在 `fuyu-settings`。「同步」一列：✓ 同步，本机 = 只存本机。
 
@@ -35,25 +36,40 @@ last_reviewed: 2026-12-23
 | `hoverExpandDelayMs` / `hoverCollapseDelayMs` | 0 / 0 | 300 / 400 |
 | `panelWidth` / `maxPanelHeight` | 800 / 320 | 560 / 490 |
 | `islandCornerRadius` | 24 | 30 |
-| `islandBackgroundColor` | `#030303` | `#000000` |
+| `islandBackgroundColor`、`darkBackgroundColor` | `#030303` | `#000000` |
 | `pulseBrightness` | 160 | 100 |
 | `autoTuckSeconds` | 120 | 30 |
 | `minimizeAction` | `tuck` | `tray` |
 | `messageNotice` | `banner` | `line` |
+| `collapseMode` | `leave` | 展开方式是 `hover` 或 `clickCollapseOnLeave` 开着是 `leave`，否则 `outside` |
+| `expandStartPage` | `last` | 看旧的 `rememberLastPage`：开 = `last`，关 = `home`，也没有就 `last` |
+| `translationTarget` | `island` | `window` |
+| `carryOverIncompleteTodos` | 关 | 开 |
+| `shelfRemoveMissing` / `shelfRemoveAfterDragOut` / `shelfShowCount` | 都开 | 都关 |
+| `agentAlertStarted` / `agentAlertSeconds` / `agentRemindSeconds` | `off` / 8 / 0 | `everyTurn` / 5 / 60 |
 
-一次性迁移，做过就记标记，之后用户手选旧值不再被改：
+还有几条读旧值的规则：
+
+- `uiSkin` 是 `onyx` 又没存过 `panelFade` 的，按渐隐开、着色 `custom`。
+- `collapsedScale` / `expandedScale` 正好是 0.81 / 0.88 时，读成 0.82 / 1.05；这两个键没有时用旧的 `sizeScale`。
+- 没有 `marginY` 时用旧的 `margin`；`topEdgeLayoutVersion` 缺或小于 1、顶部距离又是 31 或 12 时，读成 0。
+- `menuBarPlacement` 的旧值 `over` 当 `notch`；Windows 上存的是 `notch` 而 `topEdgeLayoutVersion` 小于 2 或没有时，读成 `below`。
+
+一次性迁移，做过就记标记，之后用户手选旧值不再被改。新装时前四个标记直接记上，不迁移：
 
 | 标记键 | 做什么 |
 |---|---|
 | `fuyu-glass-backdrop-default-v1` | `glassBackdrop` 从 `wallpaper` 改 `native` |
 | `fuyu-panel-fade-floor-default-v1` | `panelFadeFloor` 从 86 改 100 |
 | `fuyu-agent-light-jellyfish-v1` | `agentLightStyle` 从 `dot` 改 `mark` |
-| `fuyu-collapsed-text-default-v1` | 收起条文字的旧默认去处改成新默认 |
+| `fuyu-collapsed-text-default-v1` | `showCollapsedText` 改成开 |
+| `fuyu-collapsed-text-flash-v1` | `fuyu-collapsed-text` 里 Agent 和会议的去处从 `panel` 改 `flash` |
 
 必须保住的规则：
 
 - `settings.json` 读不出来时不能把它当空的，不清掉已有设置。`c077faa7e`
 - 退回旧版再升级，旧版不认识而丢掉的设置要补回来。`a18d2ec03` `0f99438bd` `e840c3607`
+- 补回来的设置，不能被页面自己填的默认值（比如空名单）清掉；等有窗口读到最新的 `settings.json`、确认还在，才提醒用户。没留住的下次启动再补。`3e644e758`
 - 另一台电脑恢复默认的设置，这台当时没开窗口，之后开窗口也不能用旧值写回去。`808c66be0`
 - 本机正在改的岛尺寸，不被同步来的旧值盖掉。`de961a198`
 
@@ -83,19 +99,23 @@ last_reviewed: 2026-12-23
 | `revealOnMessage` | 开 | 开关 | ✓ |
 | `messageNotice` / `messagePanelSeconds` | `banner` / 8 | `line` `banner` `panel` / 3 5 8 15 30 | ✓ |
 | `idleDim` / `idleDimSeconds` / `idleDimOpacity` | 关 / 30 / 35 | 秒 1–3600，% 5–90 | ✓ |
+| `hoverHaptic` / `hoverHapticStrength`（只在 Mac 显示） | 关 / `light` | 开关 / `light` `medium` `strong`；0.6 秒内不重复震 | ✓ |
 | `powerMode` | `smart` | `normal` / `smart` / `saver` | 本机 |
+| 小贴士 | 开 | 键 `fuyu-first-hints`：`{ dismissed, shown, lastShownAt, opens, off }` | 不在同步名单里 |
 
 ### 看得到的行为
 
 | 情形 | 表现 |
 |---|---|
 | 平常 | 收起条置顶、不进任务栏；岛以外的透明区域点击直接落到下面的窗口 |
-| 悬停 | `hover` 停满延迟展开；`preview` 先长出 86px 高的预览层；停在消息、邮件、音乐按钮上不展开 |
+| 悬停 | `hover` 停满延迟展开；`preview` 先长出预览层，高是收起条高度（至少 38）加 52，标准高度时 90px，宽至少 400（双栏 468），每 4 秒轮换；停在消息、邮件、音乐按钮上不展开 |
 | 展开 | 同一时间只看一页；上次那页、首页、固定页或活动页开头 |
 | 没内容 | 没装插件、没有组件时显示空岛的打招呼和引导入口；插件宿主出错时改显示宿主错误，不当成空岛 |
 | 闲置变淡 | 只在收起、没贴边、没消息、没菜单、没在拖时变淡，变淡后点击穿透；鼠标靠近就恢复 |
 | 断网 | 岛本身不依赖网络 |
 | 岛关掉 | 窗口销毁，后台照常跑；托盘图标强制显示。被叫出来时临时建岛，收起 10 秒后关，从没展开过的 60 秒后关 |
+| 岛关着时再次打开浮屿 | 不显示岛，打开设置的通用页 |
+| 小贴士 | 收起条上偶尔说一句用法，8 秒后消失，鼠标停在上面不消失也不展开岛。共 7 条，第一次用到 Agent、消息、贴边时各一条，展开满 5、12、25、40 次各一条；同一天最多一条，后四条和上一条至少隔 3 天，每条最多 2 或 3 次；勿扰、贴边、引导演示时不出 |
 | 页面还没准备好 | 发给岛的入口请求在 Rust 里排队，最多 16 条、30 秒 |
 
 ### Windows 和 Mac 不一样
@@ -113,7 +133,7 @@ last_reviewed: 2026-12-23
 
 点击和焦点：
 - 岛启动、显示、弹消息都不抢键盘焦点，显示后也不会又消失。`1e1f1c4dd` `3d923738a` `1c179ebc5`
-- 悬停刚展开，紧接着的那一下点击不收起。`f77274b1d`
+- 悬停刚展开 0.5 秒内，点空白的那一下不收起；这次保护只用一次，先按了别处也算用掉。`f77274b1d` `3b47c601d`
 - 快速连点每一下都切换。`94fa319d0`
 - 页头任意空白处能收起；点插件页里面不收岛。`09aa28921` `603152dcd`
 - 有菜单开着时，点空白先只关菜单；岛收起时所有菜单和弹层一起关。`a0bc1eddb` `825526fd3` `7a4db8ec3`
@@ -129,7 +149,9 @@ last_reviewed: 2026-12-23
 - 快速拖边改面板大小，松手时鼠标在外也不收。`faa8f592f`
 - 正在编辑、翻译有内容、设成只点按钮才收时，闲置不收。`a9031940d`
 - 滑动过程中保持悬停状态；隐藏时补发一次离开。`acce903a8`
-- 收起条正显示消息预览时，悬停不展开。`802a4f154`
+- 收起条正显示消息预览时，悬停不展开；插件消息自己带操作按钮的除外。`802a4f154`
+- 鼠标停在小贴士的正文上，不展开岛、小贴士也不消失；英文不截断。`66083c02c`
+- 把文件拖到收起的岛上，放下或移开后，拖放提示都要消失。`6a52ee730`
 - 自动弹出的面板只在悬停时留着，最多 30 秒。`cd775bc84`
 - 点自动弹出的卡片旁边算点外面；任务栏上方的面板算在岛里。`a3a2f0490` `3f1853cf3`
 
@@ -149,7 +171,7 @@ last_reviewed: 2026-12-23
 - 文件：`desktop-forms.json`、`island-zorder.log`、`island-visibility.log`（日志超 64 KB 删前一半）。
 - 命令：`set_island_layout`、`set_island_interaction`、`show_ready_island`、`minimize_island`、`take_island_hover_focus`、`take_island_click_focus`、`release_island_hover_focus`、`island_is_foreground`、`start_island_resize`、`set_island_banner_rect`、`set_island_overflow_rect`、`set_island_side_bubble_rect`、`set_island_outside_click_watch`、`set_island_cursor_tracking`、`set_island_file_drop_accepted`、`get_island_layer`、`toggle_island_layer`、`open_island_entry`、`take_island_entries`、`get_desktop_forms`、`set_island_enabled`。
 - 事件：`island-hover-changed`、`island-hold-changed`、`island-resize`、`island-banner-hover-changed`、`island-outside-click`、`island-dim-wake`、`island-cursor-moved`、`island-layer-changed`、`island-expand-shortcut`、`island-reveal-requested`、`desktop-forms-changed`。
-- 别的程序：再次启动浮屿会把参数交给已开着的那个；没有参数就显示岛。`fuyu://` 链接走同一条路。岛关着时，要岛页面回答的本地接口请求回 503。
+- 别的程序：再次启动浮屿会把参数交给已开着的那个；没有参数时：岛开着就显示岛，图标藏着的话再打开设置的通用页；岛关着只打开设置的通用页。`fuyu://` 链接走同一条路。岛关着时，要岛页面回答的本地接口请求回 503。
 - 环境变量 `FUYU_START_WITHOUT_ISLAND=1` 启动时不建岛。
 
 ### 能直接搬的测试
@@ -175,13 +197,15 @@ last_reviewed: 2026-12-23
 | `collapsedEdgeResize` / `collapsedResizeBadge` | `alt` / 开 | `alt` `hold` `hover` `off` | ✓ |
 | `notchWingMax` / `notchWingAlign` | 100 / `in` | 100–3720 / `in` `out` `center` | 本机 / ✓ |
 | `showTitle` / `showCollapsedText` / `collapsedOverflowMore` | 关 / 开 / 开 | 开关 | ✓ |
+| `collapsedShowQuietButton` / `fuyuTabIcon` | 开 / 关 | 开关 | ✓ |
 | `collapsedCenterConflict` / `collapsedTextAlign` | `coexist` / `left` | `hide` `left` `right` `coexist` / `left` `center` | ✓ |
 | `expandStartPage` + `expandStartPageId` | `last` | `home` / `last` / `fixed` / `active` | ✓ |
 | `hoverSwitchPage` + `hoverSwitchDelayMs` | 关，0 | 0–1000 | ✓ |
 | `wheelSwitchPage` / `panelWheelSwitchModifiers` | 关 / `off` | 后者 `off` `Alt` `Ctrl` `Shift` | ✓ |
 | `pageArrows` / `pageArrowKeys` / `pageSwipe` | 都开 | 开关 | ✓ |
-| `pageDigitModifiers` | `Alt` | 修饰键 | 本机 |
+| `pageDigitModifiers` | `Alt` | 只收 Ctrl、Alt、Shift | 本机 |
 | `pageNextShortcut` / `pagePreviousShortcut` | `Ctrl+Tab` / `Ctrl+Shift+Tab` | 不收 Alt+Tab、Win+Tab 及带 Shift 的 | 本机 |
+| 收起条的双击、中键、滚轮上、滚轮下 | 都是 `none` | 键 `fuyu-collapsed-gestures`：`{ doubleClick, middleClick, wheelUp, wheelDown }`；值 `none` `toggle-expand` `media-play-pause` `media-previous` `media-next` `open-search` `screenshot` `volume-up` `volume-down`，或 `command:<插件>:<命令>` | 不在同步名单里 |
 
 另有自己的键：`fuyu-island-pages`（页序、隐藏、图标、名字 ≤16 字、放左右侧）、`fuyu-collapsed-items`、`fuyu-collapsed-text`、`fuyu-page-icons`、`fuyu-custom-panels`（这五个和 `fuyu-side-docks` 同属可选同步组 `collapsedItems`）、`fuyu-last-page`。
 
@@ -189,7 +213,7 @@ last_reviewed: 2026-12-23
 
 | 情形 | 表现 |
 |---|---|
-| 平常 | 所有页一样大：面板宽 × 面板高，内容多了在页里滚；单独拖过的页记自己的尺寸 |
+| 平常 | 宽都是 `panelWidth`；高是 `maxPanelHeight`，下面几页各有自己的默认高（`maxPanelHeight` 是 320 时）：Agent（`agents`）427、`clipboard` 508、`todo` 381、`calendar` 395、`@fuyu/github-issues` 412、`@fuyu/system-monitor` 410、`@fuyu/stock` 382，`maxPanelHeight` 改多少它们就跟着加减多少，夹在 240–4320。内容多了在页里滚；单独拖过的页记自己的尺寸；`sharePageSize` 开着时所有页都用首页的尺寸 |
 | 收起条放不下 | 收进「+N」小面板；关掉 `collapsedOverflowMore` 就直接不显示 |
 | 条上没内容 | 默认只有状态灯；没内容的项目不占位 |
 | 插件休眠 | 先显示加载中，好了再换上 |
@@ -205,6 +229,9 @@ Mac 不一样：有刘海时条分成左右两翼，歌词、待办默认收进�
 - 快捷键、滚轮、设置预览的页序和页头从左到右一致。`9413366e4` `d09b7914f` `abbcbd806` `38813b37d`
 - 新装第一次展开落在首页。`a91b15916`
 - 触控板惯性滑过之后还能再滑。`b8ee58c6a`
+- 「面板宽度」对首页也生效，不会停在 6 列宽。现在列数和行数按面板大小算，组件整体缩放 0.85–1.2 倍。`d8682ac45`
+- 改大小的拉环上面盖着透明层也要能拖，光标跟着变。`a9ee57154`
+- 展开面板里的悬停卡片留在面板内，靠近底边就翻到上面；卡片不被鼠标箭头盖住。`d617be840` `7ee03cfb0`
 
 收起条：
 - 溢出时已有的项目不重挂，宽度不先缩后扩；放大缩放时不误收进「+N」。`80d58ed6f` `7dec72f68`
@@ -216,6 +243,8 @@ Mac 不一样：有刘海时条分成左右两翼，歌词、待办默认收进�
 - 刘海下滑出的文字停 4 秒；0 个待办不显示。`7fdcc0516` `d5a32f914`
 - 状态灯和「+N」并排，不互相盖。`f41b643de`
 - 休眠的插件先显示加载中再换。`e3b776202`
+- 有空的插件项目或固定收进「+N」的项目时，量宽度不能反复切换，否则岛会崩。`9cbe21cbb`
+- 滚轮设成调音量时，每次加减 5%；滚轮动作 220ms 内只算一次。`9c2d7a0e1`
 
 测试：`tests/unit/island/` 的 `page-hover-gate`、`wheel-page-switch`、`page-arrows`、`panel-paging`、`page-size`、`island-pages-layout`、`collapsed-items`、`collapsed-fit`、`collapsed-overflow`、`collapsed-center`、`collapsed-bare-width`、`collapsed-gestures`、`center-pattern`、`header-tab-fit`、`notch-text`、`notch-wing-width`、`notch-header-overflow`、`island-resize`。
 
@@ -243,7 +272,7 @@ Mac 不一样：有刘海时条分成左右两翼，歌词、待办默认收进�
 
 | 情形 | 表现 |
 |---|---|
-| 关窗口 | 剪贴板、翻译、预览只是藏起来；设置和引导真的关掉 |
+| 关窗口 | 剪贴板、翻译、预览先藏起来，一直没再开就销毁：翻译 3 分钟，剪贴板 3 分钟（开着「预热窗口」就一直留着，Windows 默认开，Mac 默认关），预览 2 分钟（剪贴板窗口关了的话 5 秒）；设置和引导真的关掉 |
 | 最后一个窗口关了 | 程序不退出，只有明确的退出才退出 |
 | 网页崩了 | 自动重载，60 秒内最多 3 次；显卡进程反复崩就切到兼容渲染并重启 |
 | 启动 | 岛的第一帧出来后，再跑不急的初始化；等不到最多 1.5 秒就开始 |
@@ -251,7 +280,7 @@ Mac 不一样：有刘海时条分成左右两翼，歌词、待办默认收进�
 ### Windows 和 Mac 不一样
 
 - Mac 上岛、托盘卡片、侧边翼是 NSPanel；平时不在 Dock 里，设置窗口开着时才有 Dock 图标。
-- Mac 上剪贴板和翻译窗口能盖在别的全屏 App 上。
+- Mac 上剪贴板和翻译窗口能盖在别的全屏 App 上，打开时不激活浮屿。`eba5ea044` `1c778dbd2`
 - `main` 收到关闭请求（比如 Alt+F4）：Windows 退出整个程序，Mac 忽略。
 - Windows 才有兼容渲染和「不跟系统文本大小」的处理。
 
@@ -307,17 +336,24 @@ Mac 不一样：有刘海时条分成左右两翼，歌词、待办默认收进�
 | `glassBlur` / `glassSaturation` / `glassNoise` | 24 / 180 / 3 | 0–60 / 100–250 / 0–12 |
 | `glassFlowSpeed` / `glassBlobScale` / `glassFlowWhen` | 100 / 100 / `expanded` | 0–200 / 60–160 / `always` `expanded` |
 | `glassRim` `glassSheen` / `glassSpecular` `glassContrastGuard` / `glassMorph` | 关 / 开 / `smooth` | `smooth` `soft` `liquid` |
-| `panelFade` | 关 | 起点 45（0–90）、终点 96（≥ 起点+5）、最淡处 100、玻璃最淡处 40、曲线 `smooth`、方向 `auto`、范围 `expanded` |
+| `glassRimWidth` / `glassColor1` `glassColor2` `glassColor3` | 1.5 / 空 | 1–3，每档 0.5 / 颜色 |
+| `taskbarLook` | `transparent` | `transparent` `theme` |
+| `panelFade` | 关 | 起点 45（0–90）、终点 96（起点+5 到 100）、最淡处 100（0–100）、玻璃最淡处 40、曲线 `smooth`（另有 `linear` `easeIn` `easeOut`）、方向 `auto`（另有 `down` `up`）、范围 `expanded`（另有 `expandedAndCollapsed` `all`） |
+| `panelFadeTint` / `panelFadeTintColor` / `panelFadeTintColorLight` | `follow` / `#181b23` / `#f5f8ff` | `follow` `custom` / 颜色 |
 | `notchRim{Island,Panel}Style` | `off` | `off` `hairline` `glow` `comet` `twin` `aurora` `under` |
-| `notchRingIslandStyle` / `notchRingPanelStyle` | `off` / Mac `hairline`，其他 `off` | 后者本机 |
+| `notchRim{Island,Panel}` 的 `Color` / `CustomColor` / `Width` / `Intensity` / `Motion` / `Status` | 岛 `accent` `#ffd60a` 1.5 70 开 关；面板 `white` `#ffd60a` 1 45 开 关 | `accent` `white` `violet` `pink` `mint` `custom` / 颜色 / 0.5–3 / 10–100 / 开关 / 开关 |
+| `notchRingIslandStyle` / `notchRingPanelStyle` | `off` / Mac `hairline`，其他 `off` | `off` `hairline` `glow` `scan` `drip` `progress` `beat` `ticks` `aurora`；后者本机 |
+| `notchRing{Island,Panel}` 的 `Color` / `CustomColor` / `Width` / `Gap` / `Intensity` / `Motion` / `Device` / `Status` | 岛 `white` `#ffd60a` 1 2 60 开 关 关；面板 `white` `#ffd60a` 1 3 45 开 开 关 | 颜色同上 / 0.5–3 / 0–6 / 10–100 / 开关 |
+| `notchRimPanelSame` / `notchRingPanelSame` / `notchRingIslandBottom` | 关 / 关 / `sides` | 开关 / 开关 / `sides` `full` |
+| `notchRingSpaceSwitch` / `notchRingSpaceNumber` | Mac 开，其他关 | 开关，本机 |
 
-另有 `fuyu-setting-presets`（预设，不限个数，按条同步）。
+另有 `fuyu-setting-presets`（预设，不限个数，按条同步），每条是 `{ id, name, settings, jellyfishStyle?, createdAt, isDefault }`。
 
 ### 看得到的行为
 
 | 情形 | 表现 |
 |---|---|
-| 换主题、套预设 | 只改外观的键，尺寸、行为、快捷键不动 |
+| 换主题、套预设 | 只改外观的键和水母画风 `jellyfishStyle`，尺寸、行为、快捷键不动；`notchRim*`、`notchRing*` 不在主题里 |
 | 恢复默认主题 | 要点两次，4 秒不点自动取消 |
 | 导入坏文件 | 分三种说明：不是 JSON、不是主题、版本太新 |
 | 玻璃拿不到桌面画面 | 退回普通玻璃，不留黑块 |
@@ -337,16 +373,20 @@ Mac 不一样：有刘海时条分成左右两翼，歌词、待办默认收进�
 - 面板渐隐时，卡片仍是实心的；渐隐不露出桌面；经典外观的底部是实心的。`e35711a61` `64ad193fb` `3d7069caa` `46f4c69c7`
 - 经典外观是纯平色，不带玻璃效果。`727e7ad41` `019fe0106`
 - 曜石主题贴顶时没有方角。`051c5cf84`
+- 岛离开屏幕边时，上面两个角和下面一样圆。`ac00713de`
+- 刘海内圈（`notchRing*`）只在有真刘海的屏上画，模拟刘海不画。`067c8c1ba`
+- 任务栏上的条和上面的面板共用一份实时玻璃画面，关掉一边不能让另一边也停。`e92ff2775`
 - 扫光没有黑线；玻璃阴影不被窗口边切断。`8d14fb910` `1be6ada66`
 - Mac 的模糊范围要和岛的轮廓、圆角一致。`7bd8bd81f` `594d992eb` `f7fe7b3f8`
 - 圆角对齐到设备像素。`1aad29af9` `8be98342f` `9278a9fd8`
 - 改亮点颜色要作用到真岛，不只是预览。`fe4939622`
 - 开着设置窗口不能改掉别的窗口的配色。`92c9a2700` `d14ea34c5`
+- 设置窗口自己的底色也跟深浅色走。`e84395c3e`
 
 ### 数据和接口
 
-- 主题文件：`{ app: "fuyu", kind: "theme", version: 1, name, exportedAt, appearance }`，也认旧名 `fly-island`；名字最长 60；文件名 `fuyu-theme-YYYY-MM-DD-HHMM.json`。
-- 命令：`get_windows_accent_color`、`sync_island_glass_frame`、`start_glass_capture`、`set_glass_capture_options`、`stop_glass_capture`。事件：`island-glass-status`。
+- 主题文件：`{ app: "fuyu", kind: "theme", version: 1, name, exportedAt, appearance }`，`appearance` 里可带 `jellyfishStyle`；也认旧名 `fly-island`；名字最长 60；文件名 `fuyu-theme-YYYY-MM-DD-HHMM.json`。
+- 命令：`get_windows_accent_color`、`sync_island_glass_frame`、`start_glass_capture`、`set_glass_capture_options`、`stop_glass_capture`。事件：`island-glass-status`、`island-glass-status-request`，两个都是页面之间发的，后台不发。
 
 测试：`tests/unit/settings/` 的 `appearance-theme`、`appearance`、`theme-mode`、`reset-settings`、`custom-font`；`tests/unit/island/` 的 `island-ink`、`glass-palette`、`glass-frame`、`panel-fade`、`island-outline`、`notch-rim`、`notch-ring`、`cover-color`；`tests/unit/core/color.test.mjs`。
 
@@ -371,7 +411,7 @@ Mac 不一样：有刘海时条分成左右两翼，歌词、待办默认收进�
 | `gameAutoTuck` / `appAutoTuck` | 开 / 开 | 全屏时收 / 名单里的软件在前台时收 | 本机 |
 | `maximizedAutoTuck` / `browserAutoTuck` | 关 / 关 | 开关 | 本机 |
 | `gameModeApps` | `[]` | 最多 50 个，动作 `tuck` `quiet` `both`，可加 `onlyWhenFilled` | 本机 |
-| `notFullscreenApps` | `[]` | 不当全屏的程序，只在 Windows 有效 | 本机 |
+| `notFullscreenApps` | `[]` | 不当全屏的程序，最多 50 个，只在 Windows 有效 | 本机 |
 | `tuckScenesKept` | `[]` | 选「从不」时记住原来开着的场景 | 本机 |
 
 设置页上的「从不 / 只在这些时候 / 闲着就收」不单独存，由上面的开关推出来。
@@ -400,7 +440,7 @@ Mac 不一样：有刘海时条分成左右两翼，歌词、待办默认收进�
 
 全屏怎么认：
 - 没铺满屏的全屏游戏（4:3、放大工具）也要让。`e4f768e3c`
-- 无标题栏或自绘标题栏的窗口最大化，算最大化，不算全屏。`cd9fbbf91` `9f4709638`
+- 无标题栏或自绘标题栏的窗口最大化，算最大化，不算全屏；自己把窗口拉满、但还留着可调边框的也不算。`cd9fbbf91` `9f4709638` `42af5da8d`
 - 开始菜单、搜索不算全屏；浮屿自己的截图选区不算游戏。`286fde89a` `b0043bc90`
 - 画中画这类置顶小窗不挡住判断。`322d3ecb7`
 - 「不当全屏」的程序在后面铺满时，切窗口不进勿扰。`3a26cd47f`
@@ -450,10 +490,10 @@ Mac 不一样：有刘海时条分成左右两翼，歌词、待办默认收进�
 | 开关类（岛、拉回最前、暂停剪贴板） | 点了卡片不关；其余点了就关 |
 | 功能关着 | 格子变灰，点了去设置里开 |
 | 没有插件命令 | 不显示那一段；最多 8 条命令、4 张插件卡片 |
-| 卡片打不开 | 弹系统菜单：显示 / 隐藏岛屿、设置、退出，Windows 多一项兼容渲染重启 |
+| 卡片打不开，或显卡进程不稳 | 弹系统菜单：有插件命令时先列命令（最多 8 条）和一条分隔线，再是显示 / 隐藏岛屿、设置、退出，Windows 多一项兼容渲染重启 |
 | 有新版本 | 卡片上显示，点了去更新页 |
 | 岛关着 | 图标一定显示，不管用户存的选择；点「显示岛屿」会把岛的开关打开 |
-| 图标藏着 | 再次打开浮屿：显示岛，并打开设置的通用页 |
+| 图标藏着（岛开着） | 再次打开浮屿：显示岛，并打开设置的通用页 |
 | `tray-icon.json` 坏了 | 按显示 |
 
 Mac 不一样：图标是 52×36 的单色模板图，跟着水母画风换，最后一次的图存在 `tray-mark.bin`；卡片是不激活的面板。提示文字「Fuyu」，开发版多「开发版」。
@@ -462,7 +502,7 @@ Mac 不一样：图标是 52×36 的单色模板图，跟着水母画风换，�
 
 - 左键右键都开卡片，不再弹系统右键菜单。`c65a230b7`
 - Mac 上点图标不激活浮屿、不崩。`1c0ec489b` `fec9ed290` `e0b74894b`
-- 混合缩放的多屏上，卡片大小和位置要对。`8f16e4f37` `ee969f01f` `0be3c80b6`
+- 混合缩放的多屏上，卡片大小和位置要对。`ee969f01f`
 - 从托盘能叫回拖过的、贴边的、退到后面的岛。`c419a8416` `9a6832153`
 
 接口：命令 `tray_menu_state`、`tray_menu_action`、`tray_menu_resize`、`tray_menu_set_commands`、`island_menu_open` / `close` / `rows` / `action`、`set_tray_language`、`set_tray_mark`、`get_tray_icon_visible`、`set_tray_icon_visible`；事件 `tray-menu-state`、`tray-menu-open`、`tray-menu-open-page`、`island-menu-action`。`tray_menu_action` 的动作名、可打开的页（`todo` `notes` `calendar` `file-shelf` `agent`）、截图延时（3 / 5 / 10）都有白名单，别的报错。
@@ -479,7 +519,7 @@ Mac 不一样：图标是 52×36 的单色模板图，跟着水母画风换，�
 | 项 | 默认 | 范围 | 存在哪 |
 |---|---|---|---|
 | 排法 | `classic` | `classic`、`island`、`fuyu:columns`、`fuyu:seven`，或插件给的 `<插件>:<id>`（最长 64） | `fuyu-settings-layout` |
-| 位置和大小 | 经典 980×720，以岛为中心 1120×760 | 每种排法各记一份，最多 16 份 | 数据目录 `settings-window.json`，`version: 2` |
+| 位置和大小 | 以岛为中心 1120×760，其他排法 980×720 | 大小每种排法各记一份，最多 16 份，`classic` 和 `island` 的不会被挤掉；位置只有一份 | 数据目录 `settings-window.json`：`{ version: 2, x, y, width, height, maximized, layout?, sizes: { <排法>: { width, height } } }` |
 | 最近改过 | 空 | 最多 5 个字段名 | `fuyu-settings-recent` |
 | 看过的更新提示 | — | — | `fuyu-settings-whats-new` |
 | 关于页上次的标签 | `overview` | 5 个标签 | `fuyu-about-tab` |
@@ -512,7 +552,7 @@ Mac 不一样：用系统红绿灯和半透明侧栏；开着时出现在 Dock �
 - 跳转停在对的页，从概览进去也对。`0717a8bd0` `982d3bd35`
 - 「全部重置」保留待办项目。`3c97f11ac`
 - 再次打开不越来越小。`67200bd3f`
-- 混合缩放的屏上尺寸要对。`8f16e4f37` `ee969f01f` `0be3c80b6`
+- 混合缩放的屏上尺寸要对。`8f16e4f37`
 - 窄窗口下按钮、标签、标题不溢出。`370f51ac6` `9246b4b13` `044c70f79`
 - 顶部能拖动窗口，并避开 Mac 的红绿灯。`ca319bbc8` `793e28581`
 - Mac 上设置开着时有 Dock 图标。`92cf739c5` `3a141579e`
@@ -533,18 +573,18 @@ Mac 不一样：用系统红绿灯和半透明侧栏；开着时出现在 Dock �
 **做什么**：新装第一次启动时在真岛旁边一步步带着选样子、开权限、装插件；升级后换成「这版有什么新」。
 **从哪进**：新装自动弹；版本比看过的新时自动弹；空岛的打招呼也能打开。
 
-步骤：`hello` → `shape` → `outfit` → `permissions`（只在 Mac、且有要开的权限时）→ `play` → `release`。版本更新走 `whatsNewNotes` → `whatsNewForms`。
+步骤：`hello` → `shape` → `outfit` → `permissions`（只在 Mac、且有要开的权限时）→ `play` → `release`。版本更新走 `whatsNewNotes` → `whatsNewForms`（可跳过）。`release` 这一步上有两个可选入口：`agentSetup`（选了 Agent 才有，进 `agentCards` → `agentConnect` → `push` 三步，都能跳过）和 `mail`（选了邮件才有，去设置）。
 
 没有可调的设置项。状态都只存本机：
 
 | 键 | 内容 | 有效期 |
 |---|---|---|
 | `fuyu-onboarding-guide-version` | 看过的版本 `{ seenVersion }` | 一直 |
-| `fuyu-onboarding-mode` | `firstRun` / `whatsNew` | 15 秒 |
+| `fuyu-onboarding-mode` | `{ mode, fromVersion, requestedAt }`，`mode` 是 `firstRun` / `whatsNew` | 15 秒，过期按 `firstRun` |
 | `fuyu-onboarding-director` | 指挥真岛：`expand` `collapse` `tuck` `reveal` `notify` | 5 秒 |
 | `fuyu-onboarding-welcome` | 让岛打招呼 | 5 秒 |
 | `fuyu-onboarding-demo` | 岛播演示内容，引导每 3 秒续一次 | 7 秒 |
-| `fuyu-onboarding-bundle` | 推荐套装 | 没核实 |
+| `fuyu-onboarding-bundle` | 推荐套装，JSON 数组 | 不过期；空了就删掉这个键 |
 
 | 情形 | 表现 |
 |---|---|
@@ -555,13 +595,14 @@ Mac 不一样：用系统红绿灯和半透明侧栏；开着时出现在 Dock �
 | 引导崩了或被杀 | 演示内容 7 秒后自己停 |
 | 前端没显示 | 2 秒后后台强制显示 |
 
-平台差异：第一次启动清桌面，Windows 是最小化全部窗口，Mac 是隐藏其他应用，关掉引导都还原。遮罩在 Windows 铺工作区，在 Mac 铺整块屏。
+平台差异：第一次启动清桌面，Windows 是最小化全部窗口，Mac 是隐藏其他应用；清过的，关掉引导时还原。遮罩在 Windows 铺工作区，在 Mac 铺整块屏。
 
 ### 必须保住的规则
 
 - 引导随时能关；正在装插件时先确认。`f76978785` `a85e310e5`
 - 只有第一次启动才清桌面；做过的选择能撤销。`4fea34575`
 - 小屏、高缩放下卡片和「下一步」都看得见，不被岛盖住。`9ab5f92fa` `26a44cc78` `3f701e94f`
+- Mac 混合缩放的多屏上，卡片避开菜单栏和 Dock 的边距要对。`0be3c80b6`
 - 离线装插件的计数要对。`c4aa7899f`
 - Mac 关掉引导后，第一下点岛就展开；焦点还给原来的应用，那个应用已退出就不还。`62a38a9fc` `445f3c444`
 
@@ -598,7 +639,7 @@ Mac 不一样：用系统红绿灯和半透明侧栏；开着时出现在 Dock �
 | 情形 | 表现 |
 |---|---|
 | 平常 | 只有把手；移开 0.36 秒后收回；钉住就不收 |
-| 没有页放在这边 | 没核实 |
+| 没有页放在这边 | 没有图标条，打开直接是抽屉，里面是空的提示和去设置「侧边翼」的按钮 |
 | 岛吸在同一侧 | 这一边不出现 |
 | 某一侧关了 | 放在那一侧的页回到岛的顶部 |
 | 全屏 | 默认隐藏；岛关着时侧边翼照常可用 |
@@ -634,13 +675,13 @@ Mac 不一样：是 NSPanel，显示时不拿键盘。
 | `marginY` | 0 | 0–160 | 本机 |
 | `dragGrid` | 开 | 拖动时画中线 | ✓ |
 | `sideHeightMode` / `sideHeight` | `panel` / 320 | `panel` `content` `custom` / 120–640 | ✓ / 本机 |
-| 位置 `fuyu-position` | 无 = 顶部正中 | `{ x, y, edge?, along?, … }` | 不在同步名单里 |
+| 位置 `fuyu-position` | 无 = 顶部正中 | `{ x, y, edge?, along?, taskbar?, screen? }`：`edge` 是 `top` `left` `right` `bottom`；`along` 0–1；`taskbar: true` 只和 `edge: "bottom"` 一起；`screen` 是 `{ id, left, top?, width, scale }` | 不在同步名单里 |
 
 | 情形 | 表现 |
 |---|---|
 | 拖动 | 按下移动 4px 或按住 300ms 开始；离边 16px 内吸附；离中线 12px 内吸到中线 |
-| 拖回顶部正中 ±40px | 清掉记住的位置，回到默认 |
-| 跟随鼠标 / 前台窗口 | 只有收起、没在拖时跟；目标停约 0.6 秒才移；屏幕布局刚变 2 秒内不跟 |
+| 拖回顶部正中 ±40px | 只在 Mac：清掉记住的位置，回到默认。要在默认那块屏上。Windows 照样记住新位置 |
+| 跟随鼠标 / 前台窗口 | 只有收起、没在拖时跟；每 0.3 秒看一次，连续两次都在同一块新屏才移（约 0.3–0.6 秒）；屏幕布局刚变 2 秒内不跟 |
 | 显示器变化 | Windows 收到系统消息后 0.4 秒和 2 秒各摆一次；Mac 每 2 秒比较一次 |
 | 记住的屏不在 | 临时放到主屏，原位置不删，屏回来再放回去 |
 | 岛的位置读坏 | 按没有处理，回顶部正中 |
@@ -659,11 +700,13 @@ Mac 不一样：是 NSPanel，显示时不拿键盘。
 - 最宽的面板要给顶部倒角留位置。`3f087d153`
 - Mac 用逻辑点算坐标。`57cbeea67`
 - 选「刘海」先换形再回正中，藏着时也生效；拖离刘海恢复普通样子。`1619c0d7f` `2d208241e` `7342a92ed` `0d2812ccd`
-- 旧的 Mac 设置里没有形态、又有真刘海的，按刘海。`f3f81c95c`
+- 旧的 Mac 设置里没有形态、又有真刘海的，按刘海。现在的做法是读成 `auto`；`menuBarPlacement` 存的是 `below` 时读成 `top`。`f3f81c95c`
 - 刘海岛 = 刘海宽 + 两翼；内容从刘海下面开始，页头不和刘海重叠。`dae700a5b` `15337736d` `e7830ff48` `bc13e55bd`
 - 任务栏上的岛：能拖回去、不带阴影、面板打开时那一条不变、遇到全屏不跳。`e4605e2d6` `762379eea` `22c21f7ee` `3a6b43b89`
+- 任务栏上的岛：收起时没有外阴影，`taskbarLook` 是 `transparent` 时也没有玻璃底和描边；悬停只变宽不变高，悬停卡片也不带阴影；展开时压在别的任务栏组件上面。`094a976e2` `13ed37f0f` `617761e54` `a6232026b`
+- Windows 任务栏在屏幕顶部时，岛放在任务栏下面，不被盖住。`1c9f1433d`
 - 任务栏上的东西：无标题栏窗口最大化不当全屏；每条任务栏各自看有没有被盖住。`8e9823e56` `77b51a0d0`
-- Mac 上拖岛不触发系统的窗口平铺；单独按住 Control 0.2 秒才进入拖动。`2fc4422f3` `7ffcab805`
+- Mac 上拖岛不触发系统的窗口平铺，拖动中不跳。拖动不用按修饰键，和 Windows 一样；早先「按住 Control 0.2 秒」（`7ffcab805`）的做法已经去掉。`2fc4422f3` `48ac0bdf6`
 - 拖动辅助线只有两条中线。`74535e609`
 
 接口：命令 `start_island_drag`、`reset_island_position`、`get_island_notch`、`get_island_auto_form`、`get_island_top_inset`、`get_island_top_attachment`、`get_island_stage_align`、`get_island_taskbar`、`start_` / `end_island_taskbar_drag`、`get_drag_grid_state`；事件 `island-position-changed`、`island-position-cleared`、`island-drag-edge-hint`、`drag-grid-state`、`island-notch-changed`、`island-auto-form-changed`、`island-stage-align-changed`、`island-taskbar-changed`、`island-space-switched`。
@@ -749,7 +792,7 @@ Mac 不一样：是 NSPanel，显示时不拿键盘。
 | 情形 | 表现 |
 |---|---|
 | 换语言 | 所有窗口、托盘、系统通知一起换，不用重启 |
-| 后台 | 启动时先读 `settings.json` 里的 `fuyu-locale`，之后岛窗口调 `set_tray_language` 或设置里的 `fuyu-locale` 变了都会改；后台只有这一个语言 |
+| 后台 | 启动时先读 `settings.json` 里的 `fuyu-locale`，没有就读数据目录 `ui-language.json`（页面上次用的语言），之后岛窗口调 `set_tray_language` 或设置里的 `fuyu-locale` 变了都会改；后台只有这一个语言 |
 | 出错 | 命令返回 `{ code, args?, detail?, message }`，按 `code` 显示中英文案；不认识的 `code` 显示英文 `message`；老命令返回的纯字符串也认 |
 | 系统或外部程序的原话 | 放在 `detail`，原样显示，不翻译 |
 | 用户自己写的内容 | 从不翻译 |
@@ -759,7 +802,7 @@ Mac 不一样：是 NSPanel，显示时不拿键盘。
 ### 必须保住的规则
 
 - 错误和提示都有中英两份，不漏一种。`71db83959` `396ae9bdc`
-- 岛只能用核心文案，设置和引导的文案按窗口加载；岛用到了没加载的文案会崩。`86d6cc411` `564aae57a` `ee6b486b4` `46408c1d3`
+- 岛只加载核心和引导两份文案；设置的文案只在设置、引导、插件试用窗口加载；岛用到了没加载的文案会崩。`86d6cc411` `564aae57a` `ee6b486b4` `46408c1d3`
 - 错误 `code` 发布后不改意思。（契约，不是某次修复）
 
 测试：`tests/unit/settings/i18n.test.mjs`、`tests/unit/system/native-error.test.mjs`、`tests/unit/island/island-core-copy.test.mjs`；`crates/fuyu-kernel/src/locale.rs` 的内联测试。
@@ -770,6 +813,7 @@ Mac 不一样：是 NSPanel，显示时不拿键盘。
 |---|---|---|
 | `docs/design/island.md`「顶边贴合」 | 展开方式默认「点击」，悬停延迟默认 300 / 400ms | 新装是悬停、0 / 0；文档的值只对老设置成立 |
 | 同上 | 面板高度 306–546（后面又写 360–640），默认 490；宽度 480–800，默认 560 | 新装 320 / 800，上限 4320 / 7680 |
+| 同上「所有页面统一尺寸」 | 每页都是面板宽度 × 面板高度 | 宽一样；Agent、剪贴板、待办、日历和三个官方插件页有自己的默认高 |
 | 同上 | 折叠宽度 −60 到 +180 | 上限 +7340 |
 | 同上 | 刘海两侧最宽 100–170 | 上限 3720 |
 | 同上 | 悬停效果默认「靠近就鼓」（同一篇另一处写「碰到弹一下」） | 新装是 `bounce` |
@@ -783,8 +827,6 @@ Mac 不一样：是 NSPanel，显示时不拿键盘。
 
 - 没有在真机上跑过，画面、手感、多屏插拔都是从代码和提交说明读出来的。
 - Mac 的行为只读了代码。
-- 侧边翼某一边没有任何页时显示什么。
-- `fuyu-onboarding-bundle` 的有效期。
-- 岛关着时换语言，托盘是否马上跟着换（代码里有设置变化这条路，没有跑过）。
+- 岛关着时换语言，托盘是否马上跟着换（代码里设置一变就会刷新托盘，没有跑过）。
 - 屏幕阅读器的实际朗读。
 - 上面列的测试没有跑，只确认文件在。
