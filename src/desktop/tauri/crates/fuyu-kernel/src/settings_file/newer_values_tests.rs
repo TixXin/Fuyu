@@ -1,0 +1,293 @@
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+use serde_json::{json, Map, Value};
+
+use super::{put_back_as, PutBack, FIELD};
+use crate::{
+    settings_file::{
+        store::{self, SettingChange},
+        FILE_NAME,
+    },
+    sync::{
+        clock,
+        settings_meta::{self, SettingsMeta},
+    },
+};
+
+const SHOTS: &str = "fuyu-screenshot-settings";
+const PUSH: &str = "fuyu-agent-push";
+const WIDGETS: &str = "fuyu-desktop-widgets";
+const PRESETS: &str = "fuyu-setting-presets";
+
+fn temp(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("fuyu-newer-values-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("home");
+    dir
+}
+
+fn put_back(home: &Path) -> Result<PutBack, String> {
+    super::put_back(home, &home.join("app-data"))
+}
+
+fn file(home: &Path) -> Map<String, Value> {
+    serde_json::from_str(&fs::read_to_string(home.join(FILE_NAME)).expect("settings")).expect("json")
+}
+
+fn save_file(home: &Path, file: &Map<String, Value>) {
+    fs::write(home.join(FILE_NAME), json!(file).to_string()).expect("settings");
+}
+
+fn setting(home: &Path, key: &str) -> Value {
+    serde_json::from_str(file(home)["keys"][key].as_str().expect("a setting")).expect("json")
+}
+
+fn set(home: &Path, key: &str, value: &Value) {
+    let change = SettingChange { key: key.into(), before: None, after: Some(value.to_string()) };
+    let first = !home.join(FILE_NAME).exists();
+    store::commit(home, &[change], first, None).expect("saved").saved.keys.expect("keys");
+}
+
+fn older_sets(home: &Path, key: &str, value: &Value) {
+    let mut now = file(home);
+    let old = now["keys"].as_object().expect("keys").clone();
+    let mut keys = old.clone();
+    keys.insert(key.into(), json!(value.to_string()));
+    let path = home.join(settings_meta::FILE_NAME);
+    let meta = settings_meta::load(&path);
+    clock::observe(settings_meta::all(&meta));
+    let mut next = clock::with(|clock, wall| settings_meta::restamp(settings_meta::whitelist(), Some(&old), &keys, &meta, clock, wall));
+    if let Some(stamps) = next.fields.get_mut(PUSH) {
+        stamps.remove("titleOnly");
+    }
+    settings_meta::save(&path, &next).expect("times");
+    now.insert("keys".into(), Value::Object(keys));
+    now.insert("exportedAt".into(), json!("2099-01-01T00:00:00.000Z"));
+    save_file(home, &now);
+}
+
+fn meta(home: &Path) -> SettingsMeta {
+    settings_meta::load(&home.join(settings_meta::FILE_NAME))
+}
+
+fn presets(ids: &[&str]) -> Value {
+    ids.iter().map(|id| json!({ "id": id, "name": id, "settings": { "themeMode": "dark" } })).collect()
+}
+
+fn preset_ids(home: &Path) -> Vec<String> {
+    setting(home, PRESETS).as_array().expect("presets").iter().map(|item| item["id"].as_str().expect("id").to_owned()).collect()
+}
+
+const EIGHT: [&str; 8] = ["p8", "p7", "p6", "p5", "p4", "p3", "p2", "p1"];
+
+#[test]
+fn what_an_older_version_drops_comes_back_once() {
+    let home = temp("all");
+    let look = json!({ "material": "liquid-glass", "opacity": 26, "blur": 20 });
+    let styled = json!({ "preset": "ios-glass", "material": "liquid-glass", "opacity": 26, "blur": 20 });
+    let widgets = |appearance: &Value| json!({ "enabled": true, "widgets": [{ "id": "w1", "appearance": appearance }, { "id": "w2" }] });
+    set(&home, SHOTS, &json!({ "historyDays": 0, "delaySeconds": 3 }));
+    set(&home, PUSH, &json!({ "enabled": true, "titleOnly": true }));
+    set(&home, WIDGETS, &widgets(&styled));
+    set(&home, PRESETS, &presets(&EIGHT));
+    let title_only_since = meta(&home).fields[PUSH]["titleOnly"].clone();
+    assert_eq!(put_back(&home), Ok(PutBack::default()), "nothing was dropped");
+    let kept = file(&home)[FIELD].clone();
+    assert_eq!(kept["presets"], presets(&["p3", "p2", "p1"]), "only what the older version cannot show, and the first it pushes out");
+
+    older_sets(&home, SHOTS, &json!({ "historyDays": 7, "delaySeconds": 5 }));
+    older_sets(&home, PUSH, &json!({ "enabled": true }));
+    older_sets(&home, WIDGETS, &widgets(&look));
+    older_sets(&home, PRESETS, &presets(&["p8", "p6", "p5", "p4", "p3"]));
+    let older = meta(&home);
+    let done = PutBack { no_screenshot_history: true, title_only: true, presets: vec!["p2".into(), "p1".into()], widgets: 1 };
+    assert_eq!(put_back(&home), Ok(done));
+    assert_eq!(setting(&home, SHOTS), json!({ "historyDays": 0, "delaySeconds": 5 }));
+    assert_eq!(setting(&home, PUSH), json!({ "enabled": true, "titleOnly": true }));
+    assert_eq!(setting(&home, WIDGETS), widgets(&styled));
+    assert_eq!(preset_ids(&home), ["p8", "p6", "p5", "p4", "p3", "p2", "p1"], "the one deleted there stays deleted");
+
+    let now = meta(&home);
+    let next = |stamp: &crate::sync::Hlc| stamp.just_after(&stamp.device);
+    assert_eq!(now.fields[SHOTS]["historyDays"], next(&older.fields[SHOTS]["historyDays"]));
+    assert_eq!(now.fields[PUSH]["titleOnly"], title_only_since);
+    let deleted = older.records[PRESETS].tombstones.iter().find(|tombstone| tombstone.id == "p1").expect("deleted there");
+    assert_eq!(now.records[PRESETS].items["p1"], next(&deleted.deleted_at));
+    assert!(now.records[PRESETS].tombstones.iter().any(|tombstone| tombstone.id == "p7"));
+
+    let settled = fs::read(home.join(FILE_NAME)).expect("settings");
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+    assert_eq!(fs::read(home.join(FILE_NAME)).expect("settings"), settled);
+}
+
+#[test]
+fn what_the_user_chose_on_the_older_version_stays() {
+    let home = temp("chosen");
+    let widget = |appearance: &Value| json!({ "widgets": [{ "id": "w1", "appearance": appearance }] });
+    set(&home, SHOTS, &json!({ "historyDays": 0 }));
+    set(&home, WIDGETS, &widget(&json!({ "preset": "ios-solid", "material": "solid", "opacity": 100 })));
+    set(&home, PRESETS, &presets(&EIGHT[..6]));
+    older_sets(&home, SHOTS, &json!({ "historyDays": 30 }));
+    older_sets(&home, WIDGETS, &widget(&json!({ "material": "solid", "opacity": 60 })));
+    older_sets(&home, PRESETS, &presets(&["p8", "p7"]));
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+    assert_eq!(setting(&home, SHOTS), json!({ "historyDays": 30 }));
+    assert_eq!(preset_ids(&home), ["p8", "p7"]);
+    set(&home, SHOTS, &json!({ "historyDays": 7 }));
+    assert_eq!(put_back(&home), Ok(PutBack::default()), "chosen on the newer version");
+    assert_eq!(setting(&home, SHOTS), json!({ "historyDays": 7 }));
+}
+
+#[test]
+fn opening_the_older_version_without_a_change_keeps_everything() {
+    let home = temp("opened");
+    set(&home, PRESETS, &presets(&EIGHT));
+    older_sets(&home, "fuyu-todo-prefs", &json!({ "sort": "manual" }));
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+    assert_eq!(preset_ids(&home), EIGHT);
+}
+
+#[test]
+fn a_file_from_elsewhere_is_taken_as_it_is() {
+    let seven = json!({ "historyDays": 7 });
+    let home = temp("elsewhere");
+    set(&home, SHOTS, &json!({ "historyDays": 0 }));
+    let mine = file(&home);
+
+    let exported = json!({ "app": "fuyu", "version": 1, "exportedAt": "2099-01-01T00:00:00.000Z", "keys": { SHOTS: seven.to_string() } });
+    save_file(&home, exported.as_object().expect("a backup"));
+    assert_eq!(put_back(&home), Ok(PutBack::default()), "a settings backup, or the file of an older version");
+    assert_eq!(setting(&home, SHOTS), seven);
+
+    let mut edited = mine.clone();
+    edited["keys"][SHOTS] = json!(seven.to_string());
+    save_file(&home, &edited);
+    assert_eq!(put_back(&home), Ok(PutBack::default()), "edited by hand or by a tool");
+    assert_eq!(setting(&home, SHOTS), seven);
+
+    for written in [json!("2001-01-01T00:00:00.000Z"), json!("yesterday"), Value::Null] {
+        edited.insert("exportedAt".into(), written);
+        save_file(&home, &edited);
+        assert_eq!(put_back(&home), Ok(PutBack::default()), "not a time an older version writes later");
+        assert_eq!(setting(&home, SHOTS), seven);
+    }
+
+    edited.insert(FIELD.into(), json!({ "presets": "?" }));
+    save_file(&home, &edited);
+    assert_eq!(put_back(&home), Ok(PutBack::default()), "a copy that cannot be read");
+}
+
+#[test]
+fn a_home_folder_shared_with_an_older_version_settles() {
+    let home = temp("shared");
+    set(&home, SHOTS, &json!({ "historyDays": 0, "delaySeconds": 3 }));
+    set(&home, PRESETS, &presets(&EIGHT));
+    for delay in [5, 10, 3] {
+        older_sets(&home, SHOTS, &json!({ "historyDays": 7, "delaySeconds": delay }));
+        older_sets(&home, PRESETS, &presets(&EIGHT[..6]));
+        assert!(put_back(&home).expect("put back").no_screenshot_history);
+        assert_eq!(setting(&home, SHOTS), json!({ "historyDays": 0, "delaySeconds": delay }), "its other changes stay");
+        assert_eq!(preset_ids(&home), EIGHT);
+        assert_eq!(put_back(&home), Ok(PutBack::default()));
+    }
+}
+
+#[test]
+fn the_first_start_keeps_a_copy_without_waiting_for_a_change() {
+    let home = temp("first");
+    let keys = json!({ SHOTS: json!({ "historyDays": 0 }).to_string() });
+    save_file(&home, json!({ "app": "fuyu", "version": 1, "exportedAt": "2026-12-22T00:00:00.000Z", "keys": keys }).as_object().expect("a file"));
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+    assert_eq!(file(&home)[FIELD]["noScreenshotHistory"], json!(true));
+    older_sets(&home, SHOTS, &json!({ "historyDays": 7 }));
+    assert!(put_back(&home).expect("put back").no_screenshot_history);
+}
+
+#[test]
+fn a_start_that_could_not_write_tries_again_and_a_save_in_between_keeps_the_copy() {
+    let home = temp("failed");
+    set(&home, SHOTS, &json!({ "historyDays": 0 }));
+    older_sets(&home, SHOTS, &json!({ "historyDays": 7 }));
+    let before = fs::read(home.join(FILE_NAME)).expect("settings");
+    let kept = home.join(super::super::ORIGINAL_DIR);
+    let _ = fs::remove_dir_all(&kept);
+    fs::write(&kept, b"in the way").expect("a file in the way");
+    fs::write(home.join(format!("{}.tmp", super::super::ORIGINAL_DIR)), b"in the way").expect("a file in the way");
+    assert!(put_back(&home).is_err());
+    assert_eq!(crate::system::update_backup::put_back_newer_values(&home, &home.join("app-data")), PutBack::default(), "the start goes on and nothing is said");
+    assert_eq!(fs::read(home.join(FILE_NAME)).expect("settings"), before);
+
+    fs::remove_file(&kept).expect("free again");
+    fs::remove_file(home.join(format!("{}.tmp", super::super::ORIGINAL_DIR))).expect("free again");
+    set(&home, "fuyu-todo-prefs", &json!({ "sort": "manual" }));
+    assert!(put_back(&home).expect("put back").no_screenshot_history);
+    assert_eq!(setting(&home, SHOTS), json!({ "historyDays": 0 }));
+}
+
+#[test]
+fn a_copy_that_does_not_fit_is_left_out() {
+    let home = temp("large");
+    let big = "x".repeat(crate::settings_file::MAX_BYTES * 2 / 5);
+    let mut items = presets(&EIGHT);
+    items[7]["name"] = json!(big);
+    set(&home, PRESETS, &items);
+    assert!(file(&home).contains_key(FIELD));
+    items[6]["name"] = json!("y".repeat(crate::settings_file::MAX_BYTES / 5));
+    set(&home, PRESETS, &items);
+    assert_eq!(setting(&home, PRESETS), items, "the settings themselves are saved");
+    assert!(!file(&home).contains_key(FIELD));
+}
+
+#[test]
+fn a_preset_pushed_out_by_a_new_one_comes_back() {
+    let home = temp("pushed-out");
+    set(&home, PRESETS, &presets(&EIGHT));
+    older_sets(&home, PRESETS, &presets(&["new", "p8", "p7", "p6", "p5", "p4"]));
+    assert_eq!(put_back(&home).expect("put back").presets, ["p3", "p2", "p1"]);
+    assert_eq!(preset_ids(&home), ["new", "p8", "p7", "p6", "p5", "p4", "p3", "p2", "p1"]);
+}
+
+#[test]
+fn more_presets_than_an_older_version_keeps_were_not_cut_by_one() {
+    let home = temp("too-many-left");
+    set(&home, PRESETS, &presets(&EIGHT));
+    older_sets(&home, PRESETS, &presets(&EIGHT[..7]));
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+    assert_eq!(preset_ids(&home), EIGHT[..7]);
+}
+
+#[test]
+fn the_backups_before_updates_tell_which_version_wrote() {
+    let running = "0.4.1";
+    for (name, updates, repaired) in [
+        ("beta-1", vec![("0.4.1", "0.4.1-beta.1"), ("0.4.1-beta.1", "0.4.1")], false),
+        ("beta-1-and-first-sync", vec![("0.4.1-beta.1", "sync"), ("0.4.1-beta.1", "0.4.1")], false),
+        ("beta-3", vec![("0.4.0-beta.3", "0.4.1")], true),
+        ("beta-3-then-beta-1", vec![("0.4.0-beta.3", "0.4.1-beta.1"), ("0.4.1-beta.1", "0.4.1")], true),
+        ("back-to-beta-3-by-the-updater-only", vec![("0.4.1", "0.4.0-beta.3")], true),
+        ("back-to-beta-1-by-the-updater-only", vec![("0.4.1", "0.4.1-beta.1")], true),
+        ("installers", vec![], true),
+    ] {
+        let home = temp(name);
+        set(&home, SHOTS, &json!({ "historyDays": 0 }));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        for (from, to) in updates {
+            crate::system::update_backup::create(&home, from, to, "{}", None, || {}).expect("a backup");
+        }
+        older_sets(&home, SHOTS, &json!({ "historyDays": 7 }));
+        assert_eq!(put_back_as(&home, &home.join("app-data"), "local", running).expect("put back").no_screenshot_history, repaired, "{name}");
+        assert_eq!(setting(&home, SHOTS), json!({ "historyDays": if repaired { 0 } else { 7 } }), "{name}");
+        assert_eq!(put_back_as(&home, &home.join("app-data"), "local", running), Ok(PutBack::default()), "{name}");
+    }
+}
+
+#[test]
+fn a_damaged_widget_does_not_stop_the_start() {
+    let home = temp("damaged-widget");
+    set(&home, WIDGETS, &json!({ "widgets": [{ "id": "w1", "appearance": { "preset": "ios-solid" } }] }));
+    older_sets(&home, WIDGETS, &json!({ "widgets": [{ "id": "w1", "appearance": "?" }] }));
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+}

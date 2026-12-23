@@ -16,7 +16,7 @@ const HISTORY_DAYS: &str = "field:fuyu-screenshot-settings/historyDays";
 const DAYS_INSTEAD_OF_NONE: u64 = 7;
 const PRESET: &str = "item:fuyu-setting-presets:";
 const PRESET_ORDER: &str = "order:fuyu-setting-presets";
-const PRESETS_KEPT: usize = 6;
+pub(crate) const PRESETS_KEPT: usize = 6;
 
 static NOTED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
@@ -47,7 +47,7 @@ pub struct Writers {
     by_device: BTreeMap<String, (Writer, Option<OlderUntil>)>,
 }
 
-fn has_old_limits(version: &str) -> bool {
+pub(crate) fn has_old_limits(version: &str) -> bool {
     let versions = Version::parse(version).and_then(|version| Ok((version, Version::parse(FIRST_WITH_NEW_LIMITS)?)));
     versions.map_or(true, |(version, first)| version < first)
 }
@@ -76,6 +76,16 @@ impl Writers {
 
     fn is_current(&self, device: &str) -> bool {
         !matches!(self.by_device.get(device), Some((Writer::Older | Writer::Unknown, _)))
+    }
+}
+
+pub fn take_later_content(local: &mut Doc, remotes: &[(String, Doc)], put_back_since: &BTreeMap<String, Hlc>, me: &str) {
+    for (id, since) in put_back_since {
+        let Some(mine) = local.entries.get(id) else { continue };
+        let later = remotes.iter().filter_map(|(_, doc)| doc.entries.get(id)).filter(|entry| entry.updated_at > *since).max_by(|left, right| left.updated_at.cmp(&right.updated_at));
+        let Some(later) = later.filter(|later| later.value != mine.value && later.updated_at <= mine.updated_at) else { continue };
+        let (value, stamp) = (later.value.clone(), mine.updated_at.just_after(me));
+        local.put(id.clone(), value, stamp);
     }
 }
 
@@ -114,7 +124,7 @@ fn order(doc: &Doc) -> Vec<&str> {
     doc.entries.get(PRESET_ORDER).and_then(|entry| entry.value.as_array()).map(|ids| ids.iter().filter_map(Value::as_str).collect()).unwrap_or_default()
 }
 
-fn cut_off(id: &str, order: &[&str], kept: &BTreeSet<&str>) -> bool {
+pub(crate) fn cut_off(id: &str, order: &[&str], kept: &BTreeSet<&str>) -> bool {
     let Some(at) = order.iter().position(|known| *known == id) else { return false };
     let last = !order[at + 1..].iter().any(|later| kept.contains(later));
     last && (at >= PRESETS_KEPT || kept.len() >= PRESETS_KEPT)

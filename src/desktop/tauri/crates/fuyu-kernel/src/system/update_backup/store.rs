@@ -338,6 +338,11 @@ fn backups(root: &Path) -> Vec<(String, Manifest)> {
     found
 }
 
+pub fn updates_since(home: &Path, since: i64) -> Vec<(String, String)> {
+    let made_since = backups(&home.join(BACKUP_DIR)).into_iter().filter(|(_, manifest)| manifest.created_at > since);
+    made_since.map(|(_, manifest)| (manifest.from_version, manifest.to_version)).collect()
+}
+
 fn remove_leftovers(root: &Path) {
     let Ok(entries) = fs::read_dir(root) else { return };
     for entry in entries.flatten() {

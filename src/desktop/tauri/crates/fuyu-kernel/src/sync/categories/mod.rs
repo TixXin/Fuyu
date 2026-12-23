@@ -24,6 +24,10 @@ pub trait Category {
         false
     }
 
+    fn put_back_since(&self) -> BTreeMap<String, Hlc> {
+        BTreeMap::new()
+    }
+
     fn tidy(&self, _doc: &mut Doc, _tick: &mut dyn FnMut() -> Hlc) {}
 
     fn base(&self, merged: &Doc) -> Doc {

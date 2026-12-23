@@ -1,4 +1,5 @@
 pub mod merge;
+pub mod newer_values;
 pub mod original;
 pub mod store;
 pub mod switches;

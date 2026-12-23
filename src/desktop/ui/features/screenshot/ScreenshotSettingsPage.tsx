@@ -215,7 +215,9 @@ function AfterSection({ screenshot, onScreenshotChange: setScreenshot, folderDra
         }
       />
       {history.asking && (
-        <SettingsConfirmBar message={text.historyClearAsk} confirmLabel={text.historyClear} cancelLabel={text.historyKeep} onConfirm={history.clear} onCancel={history.keep} />
+        <div ref={history.bar}>
+          <SettingsConfirmBar message={text.historyClearAsk} confirmLabel={text.historyClear} cancelLabel={text.historyKeep} onConfirm={history.clear} onCancel={history.keep} />
+        </div>
       )}
       {history.failed && <SettingsFootnote text={text.historyClearFailed} />}
       <SettingsToggleRow

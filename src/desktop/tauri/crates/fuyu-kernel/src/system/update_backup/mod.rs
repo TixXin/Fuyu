@@ -1,3 +1,4 @@
+mod put_back_reminder;
 pub mod rollback;
 pub mod store;
 
@@ -5,8 +6,13 @@ use std::path::Path;
 
 use fuyu_base::user_error::UserError;
 
+use crate::settings_file::newer_values::{self, PutBack};
+
+pub use put_back_reminder::put_back_reminder;
 pub use rollback::{startup_reminder, AtStartup, Rollback, RollbackState};
 pub use store::{BackupList, BackupSummary};
+
+pub const SYNC: &str = "sync";
 
 pub fn create(
     home: &Path,
@@ -40,7 +46,7 @@ pub fn create_from_settings_file(
 }
 
 pub fn create_before_sync(home: &Path, app_version: &str, settle_clipboard: impl FnOnce()) -> Result<(), String> {
-    create_from_settings_file(home, app_version, "sync", settle_clipboard)
+    create_from_settings_file(home, app_version, SYNC, settle_clipboard)
         .map(|_| ())
         .map_err(|error| format!("Could not back up before the first sync: {error}"))
 }
@@ -54,6 +60,13 @@ pub fn apply_pending_restore(home: &Path, running_version: &str) -> AtStartup {
         AtStartup::Failed(error) => eprintln!("could not restore the backup: {error}"),
     }
     outcome
+}
+
+pub fn put_back_newer_values(home: &Path, app_data: &Path) -> PutBack {
+    newer_values::put_back(home, app_data).unwrap_or_else(|error| {
+        eprintln!("could not put back the settings an older version dropped, trying again at the next start: {error}");
+        PutBack::default()
+    })
 }
 
 #[cfg(test)]

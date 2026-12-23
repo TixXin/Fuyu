@@ -80,6 +80,15 @@ pub struct RecordStamps {
     pub order: Option<Hlc>,
     #[serde(default)]
     pub tombstones: Vec<Tombstone>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub put_back: BTreeMap<String, Hlc>,
+}
+
+impl RecordStamps {
+    pub fn still_put_back(&self, items: &BTreeMap<String, Hlc>) -> BTreeMap<String, Hlc> {
+        let unchanged = |id: &String| items.contains_key(id) && items.get(id) == self.items.get(id);
+        self.put_back.iter().filter(|(id, _)| unchanged(id)).map(|(id, since)| (id.clone(), since.clone())).collect()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -175,7 +184,7 @@ fn restamp_records(stamper: &mut Stamper, previous: &RecordStamps, before: Optio
     let old_items = items_by_id(before);
     let new_items = items_by_id(after);
     let old_by_id: HashMap<&str, Value> = old_items.iter().map(|(id, item)| (id.as_str(), content(item))).collect();
-    let mut next = RecordStamps { items: BTreeMap::new(), order: None, tombstones: previous.tombstones.clone() };
+    let mut next = RecordStamps { tombstones: previous.tombstones.clone(), ..RecordStamps::default() };
     for (id, item) in &new_items {
         let stamp = stamper.stamp(previous.items.get(id), old_by_id.get(id.as_str()), Some(&content(item)));
         if let Some(stamp) = stamp {
@@ -194,6 +203,7 @@ fn restamp_records(stamper: &mut Stamper, previous: &RecordStamps, before: Optio
     }
     let order = |items: &[(String, &Value)]| Value::Array(items.iter().map(|(id, _)| Value::String(id.clone())).collect());
     let (old_order, new_order) = (before.map(|_| order(&old_items)), after.map(|_| order(&new_items)));
+    next.put_back = previous.still_put_back(&next.items);
     next.order = stamper.stamp(previous.order.as_ref(), old_order.as_ref(), new_order.as_ref());
     next
 }

@@ -15,7 +15,7 @@ Microsoft Store 商店版（D116，2026-11-20 起）：家目录和安装版一�
 
 | 数据 | 位置 | 负责方 |
 |---|---|---|
-| 设置、预设、各功能开关、语言 | WebView2 的 `localStorage`（页面读写的地方）；`BACKUP_KEYS` 里的设置存在应用数据目录的 `settings.json`（D30.2，格式同设置备份），2026-12-13 起（E113.11.2）只由内核写、以它为准，页面的 `localStorage` 当缓存；手动改了它，下次打开窗口生效；读它和恢复设置备份时不在 `BACKUP_KEYS` 里的键都跳过，第 2 版插件留下的 `fuyu-plugin-pages`、`fuyu-plugin-market-favorites` 在 E71（2026-11-19）删出 `BACKUP_KEYS`，旧文件里有也不报错 | 前端各 feature 的 `storage.ts`；`settings_file`（Rust）、`lib/settings-backup/settingsFile.ts` |
+| 设置、预设、各功能开关、语言 | WebView2 的 `localStorage`（页面读写的地方）；`BACKUP_KEYS` 里的设置存在应用数据目录的 `settings.json`（D30.2，格式同设置备份），2026-12-13 起（E113.11.2）只由内核写、以它为准，页面的 `localStorage` 当缓存；手动改了它，下次打开窗口生效；顶层的 `newerValues`（B128，2026-12-22 起）是旧版不认识的值的副本，退回旧版再升回来时用它补回，格式和规则见 `docs/features/updater.md`「退回旧版再升回来」；读它和恢复设置备份时不在 `BACKUP_KEYS` 里的键都跳过，第 2 版插件留下的 `fuyu-plugin-pages`、`fuyu-plugin-market-favorites` 在 E71（2026-11-19）删出 `BACKUP_KEYS`，旧文件里有也不报错 | 前端各 feature 的 `storage.ts`；`settings_file`（Rust）、`lib/settings-backup/settingsFile.ts` |
 | 托盘 / 菜单栏图标是否显示（设置 → 通用「在托盘显示图标」，默认显示；C82，2026-11-15） | 应用数据目录（`tray-icon.json`，`{"visible": false}`；文件不存在、读不出或不是布尔值都按显示）；放在原生侧是因为建托盘时页面还没加载 | `tray_visibility`（Rust） |
 | 这台电脑显不显示灵动岛（设置 → 通用「桌面上显示什么」，默认显示；E113.11.14，2026-12-13） | 应用数据目录（`desktop-forms.json`，`{"island": false}`；文件不存在、读不出或不是布尔值都按显示）；不同步到别的设备 | `desktop_forms`（Rust） |
 | 暂停提醒到什么时候（E113.11.3，2026-12-13 起；没有暂停时没有这个文件） | 应用数据目录（`notice-pause.json`，`{"choice":"hour","until":1765650000000}`；来源是页面的 `fuyu-notice-pause`，内核留一份，没有页面时也知道） | `kernel/notice_pause.rs`（Rust） |

@@ -1,8 +1,8 @@
 use std::{collections::BTreeMap, path::{Path, PathBuf}};
 
-use fuyu_kernel::system::update_backup::{
-    self as backup, rollback, startup_reminder, store, AtStartup, BackupList, BackupSummary, Rollback, RollbackState,
-};
+use fuyu_kernel::{settings_file::newer_values::PutBack, system::update_backup::{
+    self as backup, put_back_reminder, rollback, startup_reminder, store, AtStartup, BackupList, BackupSummary, Rollback, RollbackState,
+}};
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -107,8 +107,20 @@ pub(crate) fn rollback_failed(app: &AppHandle, asked_in: &str, to_version: &str)
     }
 }
 
+pub(crate) fn put_back_newer_values(app: &AppHandle) -> PutBack {
+    let app_data = crate::home_dir::app_data_dir(&app.config().identifier).or_else(|| app.path().app_data_dir().ok());
+    let folders = crate::home_dir::current().zip(app_data);
+    folders.map(|(home, app_data)| backup::put_back_newer_values(home, &app_data)).unwrap_or_default()
+}
+
 pub(crate) fn tell_outcome(outcome: &AtStartup) {
     if let Some(reminder) = startup_reminder(outcome, crate::kernel::locale()) {
+        crate::kernel::outlet::push(reminder);
+    }
+}
+
+pub(crate) fn tell_put_back(done: &PutBack) {
+    if let Some(reminder) = put_back_reminder(done, crate::kernel::locale()) {
         crate::kernel::outlet::push(reminder);
     }
 }
