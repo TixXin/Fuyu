@@ -83,6 +83,12 @@ last_reviewed: 2026-12-23
 
 读到坏 JSON、值不认识、被系统禁用时：一律用默认值，不报错，岛照常能用（`eeb40abf8`）。
 
+**新版从旧版搬时（Windows，[第 9 样小样](../../investigations/rust-rewrite/m0-09.md)定的）：**
+
+- LevelDB（`EBWebView\Default\Local Storage\leveldb`）和 SQLite（`EBWebView\Default\LocalStorage`）两种都要会读，有 SQLite 文件就读它。现在的 WebView2 用 LevelDB，Chromium 正在换成 SQLite。
+- SQLite 那种旧版开着时读不了（文件被锁），要等旧版退出后再读。
+- 旧版点「安装」时存一份完整的 `local-storage.json`，这一步保留：有这份文件时，存储换什么格式都读得到。
+
 ### 3.1 会进设置文件、备份和导出的 43 个键
 
 「同步」：同＝整键同步；本＝只在本机；选＝用户勾了那一组才同步；按 id＝逐条合并；字段＝逐字段定。「核」＝内核也读，岛关着时照样生效。
