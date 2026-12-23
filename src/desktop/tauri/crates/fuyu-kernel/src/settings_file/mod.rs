@@ -157,7 +157,7 @@ pub fn changed_keys(before: &Map<String, Value>, after: &Map<String, Value>) -> 
 pub fn load_for_sync_in(home: &Path) -> Result<Option<SyncedSettings>, String> {
     let _writing = lock();
     let Some(keys) = store::current_keys(home)? else { return Ok(None) };
-    Ok(Some((keys, settings_meta::load(&home.join(settings_meta::FILE_NAME)))))
+    Ok(Some((keys, settings_meta::load(&home.join(settings_meta::FILE_NAME))?)))
 }
 
 pub fn switches_for_settings() -> Option<Switches> {

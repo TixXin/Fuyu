@@ -326,7 +326,7 @@ pub fn confirm(home: &Path) -> Result<PutBack, String> {
     if stayed.is_empty() && tuck_stayed.is_empty() {
         return Ok(stayed);
     }
-    let meta = settings_meta::load(&home.join(settings_meta::FILE_NAME));
+    let meta = settings_meta::load(&home.join(settings_meta::FILE_NAME))?;
     let copy = if stayed.is_empty() { Copy::AsItIs } else { Copy::until_confirmed(lost.is_empty(), NewerValues { put_back: lost, ..kept }) };
     let tuck_copy = if tuck_stayed.is_empty() { Copy::AsItIs } else { Copy::until_confirmed(tuck_lost.is_empty(), tuck.waiting_for(tuck_lost)) };
     store::rewrite(home, file, keys, &meta, copy, tuck_copy)?;
@@ -341,7 +341,7 @@ pub(crate) fn put_back_as(home: &Path, app_data: &Path, me: &str, running: &str)
     let _writing = super::lock();
     let Stored::Good { file, keys } = store::load(home)? else { return Ok(PutBack::default()) };
     let (kept, tuck) = (NewerValues::in_file(&file), TuckChoices::in_file(&file));
-    let meta = settings_meta::load(&home.join(settings_meta::FILE_NAME));
+    let meta = settings_meta::load(&home.join(settings_meta::FILE_NAME))?;
     let waits = kept.as_ref().is_some_and(|kept| kept.waits(&file));
     let tuck_waits = tuck.as_ref().is_some_and(|tuck| tuck.waits(&file));
     if !waits && !tuck_waits {

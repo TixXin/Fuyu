@@ -72,7 +72,7 @@ fn older_sets(home: &Path, key: &str, value: &Value) {
     let mut keys = old.clone();
     keys.insert(key.into(), json!(value.to_string()));
     let path = home.join(settings_meta::FILE_NAME);
-    let meta = settings_meta::load(&path);
+    let meta = settings_meta::load(&path).expect("times");
     clock::observe(settings_meta::all(&meta));
     let mut next = clock::with(|clock, wall| settings_meta::restamp(settings_meta::whitelist(), Some(&old), &keys, &meta, clock, wall));
     if let Some(stamps) = next.fields.get_mut(PUSH) {
@@ -85,7 +85,7 @@ fn older_sets(home: &Path, key: &str, value: &Value) {
 }
 
 fn meta(home: &Path) -> SettingsMeta {
-    settings_meta::load(&home.join(settings_meta::FILE_NAME))
+    settings_meta::load(&home.join(settings_meta::FILE_NAME)).expect("times")
 }
 
 fn presets(ids: &[&str]) -> Value {

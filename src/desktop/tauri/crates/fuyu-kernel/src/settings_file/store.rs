@@ -125,7 +125,7 @@ pub fn commit(
             .map_err(|error| format!("Could not keep the damaged settings file: {error}"))?;
     }
     let meta_path = home.join(settings_meta::FILE_NAME);
-    let meta = settings_meta::load(&meta_path);
+    let meta = settings_meta::load(&meta_path)?;
     clock::observe(settings_meta::all(&meta));
     let next = clock::with(|clock, wall| {
         settings_meta::restamp(settings_meta::whitelist(), old.as_ref(), &keys, &meta, clock, wall)
