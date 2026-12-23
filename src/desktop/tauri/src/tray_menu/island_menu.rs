@@ -83,6 +83,8 @@ fn parse_action(action: &str) -> Result<&'static str, String> {
         "toggle" => Ok("toggle"),
         "arrange" => Ok("arrange"),
         "resize" => Ok("resize"),
+        "theme" => Ok("theme"),
+        "settings" => Ok("settings"),
         "command" => Ok("command"),
         other => Err(format!("Unknown island menu action: {other}")),
     }
@@ -110,6 +112,11 @@ pub async fn island_menu_rows() -> Option<Vec<IslandMenuRow>> {
     rows()
 }
 
+fn payload(action: &'static str, id: Option<String>) -> ActionPayload {
+    let id = id.filter(|_| matches!(action, "toggle" | "command"));
+    ActionPayload { action, id }
+}
+
 #[tauri::command]
 pub async fn island_menu_action(app: AppHandle, action: String, id: Option<String>) -> Result<(), String> {
     let action = parse_action(&action)?;
@@ -122,12 +129,12 @@ pub async fn island_menu_action(app: AppHandle, action: String, id: Option<Strin
     } else {
         super::hide(&app);
     }
-    island::entry::open(&app, island::entry::Reveal::AsIs, ACTION_EVENT, ActionPayload { action, id })
+    island::entry::open(&app, island::entry::Reveal::AsIs, ACTION_EVENT, payload(action, id))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{flip, forget, is_active, on_screen, parse_action, should_hide_on_island_transition, IslandMenuBounds, IslandMenuRow, Rect, ROWS};
+    use super::{flip, forget, is_active, on_screen, parse_action, payload, should_hide_on_island_transition, IslandMenuBounds, IslandMenuRow, Rect, ROWS};
 
     fn row(id: &str, shown: bool) -> IslandMenuRow {
         IslandMenuRow { id: id.to_string(), name: id.to_string(), shown, command: false }
@@ -141,6 +148,16 @@ mod tests {
         assert!(!flip(&mut rows, "missing"));
         let mut commands = vec![IslandMenuRow { command: true, ..row("@ann/give\nrefresh", false) }];
         assert!(!flip(&mut commands, "@ann/give\nrefresh"), "a plugin command is run, not switched");
+    }
+
+    #[test]
+    fn only_rows_and_commands_carry_an_id() {
+        for action in ["toggle", "command"] {
+            assert_eq!(payload(action, Some("mail".to_string())).id.as_deref(), Some("mail"));
+        }
+        for action in ["arrange", "resize", "theme", "settings"] {
+            assert_eq!(payload(action, Some("mail".to_string())).id, None, "{action} takes nothing from the page");
+        }
     }
 
     #[test]
@@ -162,6 +179,8 @@ mod tests {
         assert_eq!(parse_action("toggle"), Ok("toggle"));
         assert_eq!(parse_action("arrange"), Ok("arrange"));
         assert_eq!(parse_action("resize"), Ok("resize"));
+        assert_eq!(parse_action("theme"), Ok("theme"));
+        assert_eq!(parse_action("settings"), Ok("settings"));
         assert_eq!(parse_action("command"), Ok("command"));
         assert!(parse_action("quit").is_err());
     }

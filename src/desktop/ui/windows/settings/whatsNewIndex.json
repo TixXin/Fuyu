@@ -134,6 +134,18 @@
       }
     },
     {
+      "page": "behaviorTuck",
+      "since": "next",
+      "zh-CN": {
+        "group": "什么时候收起",
+        "title": "自动贴边隐藏"
+      },
+      "en": {
+        "group": "When to tuck",
+        "title": "Tuck automatically"
+      }
+    },
+    {
       "page": "behaviorPower",
       "since": "0.4.1-beta.3",
       "zh-CN": {

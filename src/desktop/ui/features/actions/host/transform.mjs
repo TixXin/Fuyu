@@ -68,9 +68,13 @@ function timestampToDate(text, unit = "auto") {
   return localDateTime(date);
 }
 
+const PLAIN_DATE = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2})(:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?))?$/;
+
 function dateToTimestamp(text, unit = "s") {
   const trimmed = text.trim();
-  const ms = Date.parse(/^\d{4}-\d{2}-\d{2} \d/.test(trimmed) ? trimmed.replace(" ", "T") : trimmed);
+  const found = PLAIN_DATE.exec(trimmed);
+  const [, year, month, day, hour = "0", rest = ":00"] = found ?? [];
+  const ms = Date.parse(found ? `${year}-${pad(month)}-${pad(day)}T${pad(hour)}${rest}` : trimmed);
   if (Number.isNaN(ms)) throw stepError("bad-input", "not a date");
   return String(unit === "ms" ? ms : Math.floor(ms / 1000));
 }

@@ -18,7 +18,7 @@ test("no english string puts a count of one in front of a plural noun", () => {
 test("the exempt strings are limits and decimal amounts, never counts of things", () => {
   assert.match(en.attachErrTooMany, /up to \{max\} items/);
   assert.match(en.quickReplyErrTooLong, /under \{max\} characters/);
-  assert.match(en.usageCreditsLine, /\{today\} credits/);
+  assert.match(en.usageCreditsLine, /^Used \{today\} credits/);
   assert.match(en.usageCreditsTotal, /\{total\} credits/);
 });
 

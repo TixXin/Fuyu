@@ -46,6 +46,9 @@ export type MessageFeedText = {
   notice: Record<"off" | "access" | "auth" | "setup" | "error", (name: string) => string>;
   noticeHint: Record<"off" | "access" | "auth" | "setup", string>;
   turnOn: string;
+  unreadTip: string;
+  unreadTipAdd: string;
+  unreadTipClose: string;
   grant: string;
   fixInSettings: string;
   chatReadHint: string;
@@ -295,6 +298,9 @@ export const zhCN: MessagesText = {
       setup: "在设置里添加后，新邮件会出现在这里",
     },
     turnOn: "打开",
+    unreadTip: "可以把未读数放到收起的岛上",
+    unreadTipAdd: "放上去",
+    unreadTipClose: "不再提示",
     grant: "去授权",
     fixInSettings: "去设置",
     chatReadHint: "只在岛上标为已读，聊天软件里不会变成已读",
@@ -462,6 +468,9 @@ export const en: MessagesText = {
       setup: "Add one in Settings and new mail shows up here",
     },
     turnOn: "Turn on",
+    unreadTip: "Keep the unread count on the collapsed island",
+    unreadTipAdd: "Add it",
+    unreadTipClose: "Don't show this again",
     grant: "Allow",
     fixInSettings: "Settings",
     chatReadHint: "Marked read on the island only; the chat app is unchanged",

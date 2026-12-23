@@ -85,8 +85,8 @@ export const DIAGNOSIS = Object.freeze({
   ),
   "service-provider-failed": code(
     "error",
-    { message: "Waits for the service {service}: {provider} provides it but did not start ({reason}).", fix: "Fix {provider} first; fuyu-plugin diag {provider} shows why it did not start." },
-    { message: "在等服务 {service}：提供它的 {provider} 没有启动（{reason}）。", fix: "先修好 {provider}；fuyu-plugin diag {provider} 能看到它为什么没启动。" },
+    { message: "Waits for the service {service}: {provider} provides it but did not start ({reason}).", fix: "Fix {provider} first; its details in Fuyu > Settings > Plugins show why it did not start." },
+    { message: "在等服务 {service}：提供它的 {provider} 没有启动（{reason}）。", fix: "先修好 {provider}；设置 → 插件里它的详情写明为什么没启动。" },
   ),
   "service-provider-waiting": code(
     "error",

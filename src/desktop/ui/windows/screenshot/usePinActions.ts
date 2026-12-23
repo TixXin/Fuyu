@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Menu } from "@tauri-apps/api/menu";
 import {
   beautifyPin,
@@ -11,6 +11,7 @@ import {
   togglePins,
   turnPin,
   zoomPin,
+  type PinInfo,
   type PinTurn,
 } from "../../features/screenshot/api";
 import type { PinCommand } from "../../features/screenshot/pin";
@@ -21,10 +22,14 @@ import { useTranslation } from "../../i18n";
 
 const TURNS: Partial<Record<PinCommand, PinTurn>> = { left: "left", right: "right", flipX: "flipX", flipY: "flipY" };
 
-export function usePinActions(say: (text: string) => void, report: (error: unknown) => void, close: () => void, annotate: () => void) {
+export function usePinActions(info: PinInfo | null, say: (text: string) => void, report: (error: unknown) => void, close: () => void, annotate: () => void) {
   const t = useTranslation().screenshot;
   const [scale, setScale] = useState(1);
   const [collapsed, setCollapsed] = useState(false);
+
+  useEffect(() => {
+    if (info?.scale !== undefined) setScale(info.scale);
+  }, [info]);
 
   const zoom = useCallback((next: number, anchor = { x: 0.5, y: 0.5 }) => {
     setScale(next);

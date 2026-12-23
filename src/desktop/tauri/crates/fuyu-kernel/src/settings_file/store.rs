@@ -10,6 +10,7 @@ use super::{
     newer_values::{self, NewerValues},
     original,
     switches::Switches,
+    tuck_choices::{self, TuckChoices},
     FILE_NAME,
 };
 use crate::{
@@ -23,13 +24,15 @@ use crate::{
 pub const DAMAGED_FILE: &str = "settings.json.damaged";
 const THIS_COMPUTER_KEYS: [&str; 1] = [UPDATE_CHANNEL_KEY];
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SettingChange {
     pub key: String,
     #[serde(default)]
     pub before: Option<String>,
     #[serde(default)]
     pub after: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tidied: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -97,7 +100,7 @@ pub fn commit(
     }
     let stored = load(home)?;
     let damaged = matches!(stored, Stored::Damaged);
-    let (file, old) = match stored {
+    let (mut file, old) = match stored {
         Stored::Good { file, keys } if !complete => (file, Some(keys)),
         Stored::Missing | Stored::Damaged if complete => (Map::new(), None),
         _ => return Ok(Commit::default()),
@@ -105,7 +108,7 @@ pub fn commit(
     let mut keys = old.clone().unwrap_or_default();
     for change in changes {
         let current = keys.get(&change.key).and_then(Value::as_str);
-        match merge(current, change.before.as_deref(), change.after.as_deref()) {
+        match merge(current, change.before.as_deref(), change.after.as_deref(), &change.tidied) {
             Some(value) => keys.insert(change.key.clone(), Value::String(value)),
             None => keys.remove(&change.key),
         };
@@ -127,7 +130,9 @@ pub fn commit(
     let next = clock::with(|clock, wall| {
         settings_meta::restamp(settings_meta::whitelist(), old.as_ref(), &keys, &meta, clock, wall)
     });
-    let written = write(home, file, keys, &next, false, || {
+    let seen = changes.iter().filter_map(|change| Some((change.key.clone(), Value::String(change.before.clone()?)))).collect();
+    newer_values::let_go(&mut file, &seen, &keys);
+    let written = write(home, file, keys, &next, (Copy::AsItIs, Copy::AsItIs), || {
         if next != meta || !meta_path.exists() {
             if let Err(error) = settings_meta::save(&meta_path, &next) {
                 eprintln!("could not save {}: {error}", meta_path.display());
@@ -144,17 +149,49 @@ pub fn store(
     keys: Map<String, Value>,
     meta: &SettingsMeta,
 ) -> Result<String, String> {
-    let file = match load(home)? {
+    let mut file = match load(home)? {
         Stored::Good { file, keys } if keys == *expected => file,
         Stored::Good { .. } => return Err("The settings changed while syncing; trying again later.".into()),
         Stored::Missing | Stored::Damaged => return Err(format!("{FILE_NAME} is not readable.")),
     };
     clock::observe(settings_meta::all(meta));
-    write(home, file, keys, meta, false, || settings_meta::save(&home.join(settings_meta::FILE_NAME), meta))
+    newer_values::let_go(&mut file, expected, &keys);
+    write(home, file, keys, meta, (Copy::AsItIs, Copy::AsItIs), || settings_meta::save(&home.join(settings_meta::FILE_NAME), meta))
 }
 
-pub(super) fn rewrite(home: &Path, file: Map<String, Value>, keys: Map<String, Value>, meta: &SettingsMeta) -> Result<String, String> {
-    write(home, file, keys, meta, true, || {
+pub(super) enum Copy<T> {
+    AsItIs,
+    Fresh,
+    Held(Box<T>),
+}
+
+impl<T> Copy<T> {
+    pub(super) fn until_confirmed(all_settled: bool, kept: T) -> Self {
+        if all_settled {
+            Self::Fresh
+        } else {
+            Self::Held(Box::new(kept))
+        }
+    }
+
+    fn held(self, waiting: Option<T>) -> Option<T> {
+        match self {
+            Self::AsItIs => waiting,
+            Self::Fresh => None,
+            Self::Held(kept) => Some(*kept),
+        }
+    }
+}
+
+pub(super) fn rewrite(
+    home: &Path,
+    file: Map<String, Value>,
+    keys: Map<String, Value>,
+    meta: &SettingsMeta,
+    copy: Copy<NewerValues>,
+    tuck_copy: Copy<TuckChoices>,
+) -> Result<String, String> {
+    write(home, file, keys, meta, (copy, tuck_copy), || {
         if let Err(error) = settings_meta::save(&home.join(settings_meta::FILE_NAME), meta) {
             eprintln!("could not save the times of the settings put back: {error}");
         }
@@ -171,24 +208,25 @@ fn write(
     mut file: Map<String, Value>,
     keys: Map<String, Value>,
     meta: &SettingsMeta,
-    put_back: bool,
+    (copy, tuck_copy): (Copy<NewerValues>, Copy<TuckChoices>),
     stamp: impl FnOnce() -> Result<(), String>,
 ) -> Result<String, String> {
     fs::create_dir_all(home).map_err(|error| error.to_string())?;
     let exported_at = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
-    let waiting = NewerValues::in_file(&file).filter(|kept| !put_back && kept.older_wrote_since(&file));
-    if waiting.is_none() {
-        match NewerValues::of(&keys, meta, &exported_at) {
-            Some(newer) => file.insert(newer_values::FIELD.into(), json!(newer)),
-            None => file.remove(newer_values::FIELD),
-        };
-    }
+    match copy.held(NewerValues::in_file(&file).filter(|kept| kept.waits(&file))).or_else(|| NewerValues::of(&keys, meta, &exported_at)) {
+        Some(newer) => file.insert(newer_values::FIELD.into(), json!(newer)),
+        None => file.remove(newer_values::FIELD),
+    };
+    match tuck_copy.held(TuckChoices::in_file(&file).filter(|kept| kept.waits(&file))).or_else(|| TuckChoices::of(&keys, &exported_at)) {
+        Some(tuck) => file.insert(tuck_choices::FIELD.into(), json!(tuck)),
+        None => file.remove(tuck_choices::FIELD),
+    };
     file.insert("app".into(), json!("fuyu"));
     file.insert("version".into(), json!(1));
     file.insert("exportedAt".into(), json!(exported_at));
     file.insert("keys".into(), Value::Object(keys));
     let mut text = text_of(&file)?;
-    if !is_settings_file(&text) && file.remove(newer_values::FIELD).is_some() {
+    if !is_settings_file(&text) && [newer_values::FIELD, tuck_choices::FIELD].map(|copy| file.remove(copy).is_some()).contains(&true) {
         text = text_of(&file)?;
     }
     if !is_settings_file(&text) {

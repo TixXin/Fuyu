@@ -63,6 +63,7 @@ struct Entry {
     activity: Activity,
     touched: Instant,
     presses: VecDeque<String>,
+    latest_wait: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,6 +77,7 @@ pub(super) enum Pending {
 pub(super) struct Store {
     entries: BTreeMap<Key, Entry>,
     updates: HashMap<Key, Vec<Instant>>,
+    last_wait: u64,
 }
 
 impl Store {
@@ -147,6 +149,7 @@ impl Store {
             activity: activity.clone(),
             touched: now,
             presses: VecDeque::new(),
+            latest_wait: 0,
         });
         entry.presses.retain(|button| activity.buttons.iter().any(|item| &item.id == button));
         entry.activity = activity.clone();
@@ -176,12 +179,40 @@ impl Store {
         Ok(key.0.clone())
     }
 
+    pub fn join(&mut self, origin: &Origin, id: &str) -> Option<u64> {
+        let entry = self.entries.get_mut(&(origin.clone(), id.to_string()))?;
+        self.last_wait += 1;
+        entry.latest_wait = self.last_wait;
+        Some(self.last_wait)
+    }
+
+    pub fn take_in_turn(&mut self, origin: &Origin, id: &str, wait: u64) -> Option<Pending> {
+        let entry = self.entries.get(&(origin.clone(), id.to_string()))?;
+        if entry.latest_wait > wait {
+            return Some(Self::without_press(entry));
+        }
+        self.take(origin, id)
+    }
+
+    #[cfg(test)]
+    pub fn latest_wait(&self, origin: &Origin, id: &str) -> u64 {
+        self.entries.get(&(origin.clone(), id.to_string())).map_or(0, |entry| entry.latest_wait)
+    }
+
+    fn without_press(entry: &Entry) -> Pending {
+        let state = entry.activity.state.clone();
+        if is_finished(&state) {
+            Pending::Ended(state)
+        } else {
+            Pending::Waiting(state)
+        }
+    }
+
     pub fn take(&mut self, origin: &Origin, id: &str) -> Option<Pending> {
         let entry = self.entries.get_mut(&(origin.clone(), id.to_string()))?;
         Some(match entry.presses.pop_front() {
             Some(button) => Pending::Pressed(button),
-            None if is_finished(&entry.activity.state) => Pending::Ended(entry.activity.state.clone()),
-            None => Pending::Waiting(entry.activity.state.clone()),
+            None => Self::without_press(entry),
         })
     }
 

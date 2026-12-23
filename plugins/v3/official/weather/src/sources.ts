@@ -1,10 +1,11 @@
 import type { HttpFetch } from "@fuyu/plugin-base";
 import type { TemperatureUnit, WeatherSourceId } from "./config.ts";
+import { SourcesFailed, failureOf } from "./failures.ts";
 import { FORECAST_DAYS, fetchOpenMeteo, fetchOpenMeteoCma } from "./openMeteo.ts";
 import { fetchMetNo } from "./providerMetNo.ts";
 import { fetchNmc } from "./providerNmc.ts";
 import { fetchWttr } from "./providerWttr.ts";
-import type { WeatherAirQuality, WeatherForecast, WeatherPlace } from "./types.ts";
+import type { FetchFailure, WeatherAirQuality, WeatherForecast, WeatherPlace } from "./types.ts";
 
 export type ConcreteSourceId = Exclude<WeatherSourceId, "auto">;
 
@@ -119,7 +120,8 @@ export async function fetchWeatherWithFallback(
   days: number = FORECAST_DAYS,
 ): Promise<MultiSourceResult> {
   const chain = sourceChain(preferred, place, autoFallback);
-  const errors: string[] = [];
+  const failures: FetchFailure[] = [];
+  let message = "All weather sources failed";
   for (let i = 0; i < chain.length; i += 1) {
     const source = chain[i];
     try {
@@ -134,8 +136,9 @@ export async function fetchWeatherWithFallback(
         nmcAqi: res.nmcAqi,
       };
     } catch (error) {
-      errors.push(`${source}: ${error instanceof Error ? error.message : String(error)}`);
+      if (failures.length === 0) message = `${source}: ${error instanceof Error ? error.message : String(error)}`;
+      failures.push(failureOf(source, error));
     }
   }
-  throw new Error(errors[0] ?? "All weather sources failed");
+  throw new SourcesFailed(message, failures);
 }

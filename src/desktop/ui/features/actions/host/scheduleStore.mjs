@@ -28,6 +28,7 @@ function normalizeStoredSchedule(raw) {
   return {
     ...checked.value,
     id: checked.value.id,
+    ...(!checked.value.enabled && (raw.offBy === "run" || raw.offBy === "user") ? { offBy: raw.offBy } : {}),
     createdAt,
     updatedAt,
     lastRun: normalizeLastRun(raw.lastRun),

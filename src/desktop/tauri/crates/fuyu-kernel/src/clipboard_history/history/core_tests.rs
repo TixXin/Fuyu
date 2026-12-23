@@ -667,3 +667,76 @@ fn a_sync_round_puts_snippets_on_disk_before_it_remembers_them_as_synced() {
     assert_eq!(on_disk.iter().map(|snippet| snippet.text.as_str()).collect::<Vec<_>>(), ["typed just now"]);
     core.shutdown();
 }
+
+#[test]
+fn the_limit_neither_removes_favorites_nor_keeps_new_copies_out() {
+    let home = Home::new("limit");
+    let (core, _) = home.open(LONG);
+    let starred: Vec<String> = (0..7).map(|index| add(&core, &format!("starred {index}"))).collect();
+    for id in &starred {
+        core.toggle_favorite(id).expect("favorite");
+    }
+    core.apply_settings(ClipboardHistorySettings { max_items: 5, ..ClipboardHistorySettings::default() }).expect("settings");
+    let plain: Vec<String> = (0..6).map(|index| add(&core, &format!("plain {index}"))).collect();
+    let expected: Vec<String> = plain[1..].iter().rev().chain(starred.iter().rev()).cloned().collect();
+    assert_eq!(ids(&core), expected);
+    core.shutdown();
+}
+
+#[test]
+fn an_image_copied_again_after_it_was_deleted_keeps_its_files() {
+    let home = Home::new("recopied");
+    let (core, _) = home.open(LONG);
+    let copy = || core.insert_capture(image(6, 90), None, false).expect("image").expect("stored").id;
+    let there = |id: &str| {
+        let picture = core.find_item(id).expect("item").image.expect("image");
+        Path::new(&picture.original_path).exists() && Path::new(&picture.thumbnail_path).exists()
+    };
+
+    let first = copy();
+    add(&core, "in between");
+    core.delete_items(&[first]).expect("delete");
+    std::thread::sleep(Duration::from_millis(5));
+    let second = copy();
+    core.forget_deleted(core.delete_generation.load(Ordering::SeqCst));
+    assert!(there(&second));
+
+    add(&core, "in between again");
+    core.delete_items(&[second]).expect("delete again");
+    std::thread::sleep(Duration::from_millis(5));
+    let third = copy();
+    let text = add(&core, "unrelated");
+    core.delete_items(&[text]).expect("delete something else");
+    assert!(there(&third));
+    core.shutdown();
+}
+
+#[test]
+fn copying_an_image_whose_files_are_gone_writes_them_again() {
+    let home = Home::new("repair");
+    let (core, _) = home.open(LONG);
+    let id = core.insert_capture(image(6, 90), None, false).expect("image").expect("stored").id;
+    let picture = core.find_item(&id).expect("item").image.expect("image");
+    fs::remove_file(&picture.original_path).expect("remove the image");
+    add(&core, "in between");
+    let again = core.insert_capture(image(6, 90), None, false).expect("image").expect("stored").id;
+    assert_eq!(again, id);
+    assert!(Path::new(&picture.original_path).exists());
+    core.shutdown();
+}
+
+#[test]
+fn importing_the_original_of_an_edited_entry_gives_it_an_id_of_its_own() {
+    let home = Home::new("import-edited");
+    let (core, _) = home.open(LONG);
+    let id = add(&core, "before the edit");
+    let file = core.export(Some(home.0.clone())).expect("export");
+    core.edit_text(&id, "after the edit").expect("edit");
+    let report = core.import(&fs::read_to_string(file).expect("exported file")).expect("import");
+    assert_eq!(report.items, 1);
+    assert_eq!(ids_on_disk(&home.history_path()).len(), 2);
+    core.delete_items(&[id]).expect("delete");
+    let left: Vec<_> = items(&core).into_iter().map(|item| item.text).collect();
+    assert_eq!(left, [Some("before the edit".to_owned())]);
+    core.shutdown();
+}

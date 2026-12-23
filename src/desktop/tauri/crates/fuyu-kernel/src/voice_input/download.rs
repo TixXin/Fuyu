@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     events::{EventSink, Target},
-    system::download_mirrors,
+    system::download_mirrors::{self, claim_body, Lane, Source},
 };
 
 use super::model;
@@ -102,19 +102,26 @@ async fn run(root: &Path, user_agent: &str, events: &dyn EventSink) -> Result<()
 
 async fn get(events: &dyn EventSink, client: &reqwest::Client, root: &Path, pack: &'static Pack, progress: &Progress) -> Result<&'static str, UserError> {
     let part = model::archive_path(root, pack);
-    let mut failures = Vec::new();
-    for download_mirrors::Source { name: source, url } in download_mirrors::sources(pack.url) {
-        match fetch(events, client, &url, &part, pack, source, progress).await {
-            Ok(()) => return Ok(source),
-            Err(Failure::Cancelled) => {
-                let _ = fs::remove_file(&part);
-                return Err(UserError::new("voiceInput.downloadCancelled", "The download was cancelled."));
-            }
-            Err(Failure::Other(message)) => failures.push(format!("{source}: {message}")),
+    let sources = download_mirrors::sources(pack.url);
+    let cancelled = |failure: &Failure| matches!(failure, Failure::Cancelled);
+    let attempts = download_mirrors::race(sources, download_mirrors::hedging(), cancelled, |source, lane| {
+        let part = &part;
+        async move { fetch(events, client, &source, &lane, part, pack, progress).await }
+    })
+    .await;
+    let failures = match attempts {
+        Ok(((), source)) => return Ok(source),
+        Err(failures) => failures,
+    };
+    let _ = fs::remove_file(&part);
+    let mut messages = Vec::new();
+    for (source, failure) in failures {
+        match failure {
+            Failure::Cancelled => return Err(UserError::new("voiceInput.downloadCancelled", "The download was cancelled.")),
+            Failure::Other(message) => messages.push(format!("{source}: {message}")),
         }
     }
-    let _ = fs::remove_file(&part);
-    Err(failed(failures.join("; ")))
+    Err(failed(messages.join("; ")))
 }
 
 async fn install(events: &dyn EventSink, root: &Path, pack: &'static Pack, source: &'static str, progress: &Progress) -> Result<(), UserError> {
@@ -149,30 +156,48 @@ async fn unless_cancelled<T>(work: impl Future<Output = T>) -> Result<T, Failure
     }
 }
 
-pub(super) async fn fetch(events: &dyn EventSink, client: &reqwest::Client, url: &str, part: &Path, pack: &Pack, source: &'static str, progress: &Progress) -> Result<(), Failure> {
-    let mut response = unless_cancelled(client.get(url).send()).await?.map_err(other)?.error_for_status().map_err(other)?;
+fn matches_pack(digest: &[u8], pack: &Pack) -> Result<(), Failure> {
+    let digest = model::sha256_hex(digest);
+    if digest == pack.sha256 {
+        Ok(())
+    } else {
+        Err(Failure::Other(format!("Checksum mismatch: {digest}")))
+    }
+}
+
+pub(super) async fn fetch(events: &dyn EventSink, client: &reqwest::Client, source: &Source, lane: &Lane, part: &Path, pack: &Pack, progress: &Progress) -> Result<(), Failure> {
+    let mut response = unless_cancelled(client.get(&source.url).send()).await?.map_err(other)?.error_for_status().map_err(other)?;
+    lane.moved();
+    let head = unless_cancelled(claim_body(&mut response, lane)).await?.map_err(other)?;
+    if head.whole {
+        matches_pack(&Sha256::digest(head.chunks.concat()), pack)?;
+        unless_cancelled(lane.claim()).await?;
+    }
     let limit = pack.bytes.saturating_mul(2);
     let mut file = File::create(part).map_err(other)?;
     let mut hasher = Sha256::new();
     let mut downloaded: u64 = 0;
     let mut reported = Instant::now();
-    while let Some(chunk) = unless_cancelled(response.chunk()).await?.map_err(other)? {
+    let mut keep = |chunk: &[u8]| -> Result<(), Failure> {
         downloaded = downloaded.saturating_add(chunk.len() as u64);
         if downloaded > limit {
             return Err(Failure::Other("The file is larger than expected.".to_string()));
         }
-        hasher.update(&chunk);
-        file.write_all(&chunk).map_err(other)?;
+        hasher.update(chunk);
+        file.write_all(chunk).map_err(other)?;
         if reported.elapsed() >= PROGRESS_EVERY {
             reported = Instant::now();
             let done = progress.done.saturating_add(downloaded.min(pack.bytes));
-            emit_progress(events, VoiceModelProgress { stage: "download", downloaded: done, total: progress.total, source });
+            emit_progress(events, VoiceModelProgress { stage: "download", downloaded: done, total: progress.total, source: source.name });
         }
+        Ok(())
+    };
+    for chunk in &head.chunks {
+        keep(chunk)?;
+    }
+    while let Some(chunk) = unless_cancelled(response.chunk()).await?.map_err(other)? {
+        keep(&chunk)?;
     }
     file.flush().map_err(other)?;
-    let digest = model::sha256_hex(&hasher.finalize());
-    if digest != pack.sha256 {
-        return Err(Failure::Other(format!("Checksum mismatch: {digest}")));
-    }
-    Ok(())
+    matches_pack(&hasher.finalize(), pack)
 }

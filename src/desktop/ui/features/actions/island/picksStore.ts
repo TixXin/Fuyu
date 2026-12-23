@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { MirrorItem } from "../mirror.ts";
 import { loadMirror, loadPicks, savePicks, subscribeIsland } from "../storage.ts";
-import { DOCK_MAX, togglePick, WIDGET_MAX, type IslandPicks } from "./runModel.ts";
+import { DOCK_MAX, livePicks, togglePick, WIDGET_MAX, type IslandPicks } from "./runModel.ts";
 
 let picks: IslandPicks | null = null;
 let mirror: MirrorItem[] | null = null;
@@ -29,7 +29,7 @@ function subscribe(listener: () => void) {
 }
 
 export function currentPicks(): IslandPicks {
-  picks ??= loadPicks();
+  picks ??= livePicks(loadPicks(), new Set(currentMirror().map((item) => item.id)));
   return picks;
 }
 

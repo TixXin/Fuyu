@@ -1,4 +1,4 @@
-import { findGameModeApp, gameModeQuiet, type GameModeApp } from "../../lib/settings/gameModeApps.ts";
+import { gameModeQuiet, ruleInForce, type GameModeApp } from "../../lib/settings/gameModeApps.ts";
 import type { IslandMode } from "./types.ts";
 
 export type GameModeSettings = {
@@ -6,6 +6,7 @@ export type GameModeSettings = {
   gameAutoTuck: boolean;
   maximizedAutoTuck?: boolean;
   browserAutoTuck?: boolean;
+  appAutoTuck?: boolean;
   gameModeApps?: readonly GameModeApp[];
 };
 
@@ -35,9 +36,9 @@ export function gameModeTuck(
   settings: GameModeSettings,
   app: ForegroundAppState | null = null,
 ): boolean {
-  const listed = app ? findGameModeApp(settings.gameModeApps ?? [], app.process) : null;
+  const rule = settings.appAutoTuck === false ? null : ruleInForce(settings.gameModeApps ?? [], app, fullscreen);
   return (fullscreen.active && fullscreen.onIslandMonitor && settings.gameAutoTuck)
-    || (listed !== null && listed.action !== "quiet" && app !== null && app.onIslandMonitor);
+    || (rule !== null && rule.action !== "quiet" && app !== null && app.onIslandMonitor);
 }
 
 export function effectiveGameTuckStyle<T extends string>(tuckStyle: T, hideTuckStrip: boolean): T | "hidden" {
@@ -50,8 +51,9 @@ export function gameModeEffects(
   app: ForegroundAppState | null = null,
   context: GameModeContext = {},
 ): GameModeEffects {
-  const quiet = gameModeQuiet(fullscreen.active, settings, app?.process);
-  const quietHere = gameModeQuiet(fullscreen.active && fullscreen.onIslandMonitor, settings, app?.onIslandMonitor ? app.process : null);
+  const rule = ruleInForce(settings.gameModeApps ?? [], app, fullscreen);
+  const quiet = gameModeQuiet(fullscreen.active, settings, rule);
+  const quietHere = gameModeQuiet(fullscreen.active && fullscreen.onIslandMonitor, settings, app?.onIslandMonitor ? rule : null);
   const gameTuck = gameModeTuck(fullscreen, settings, app);
   const windowTuck = !context.onTaskbar
     && !context.previewActive

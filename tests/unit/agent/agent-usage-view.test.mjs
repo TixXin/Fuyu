@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { availableLines, EMPTY_USAGES, expiredLines, formatCredit, rulerSpots, shownUsage, usageLines, usageWindows } from "../../../src/desktop/ui/features/agent-status/usage.ts";
+import { availableLines, creditEditions, EMPTY_USAGES, expiredLines, formatCredit, rulerSpots, shownUsage, usageLines, usageWindows } from "../../../src/desktop/ui/features/agent-status/usage.ts";
 import { creditRingActive, creditRingColor, creditRingSpec, ringArcColor, ringArcSpecs, ringExtraCount, ringGeometry } from "../../../src/desktop/ui/features/agent-status/usageRings.ts";
 import { emptyTide, normalizeTide, recordTide, tideArea, tideDayKey, tideMinutes, tideSlot } from "../../../src/desktop/ui/features/agent-status/tide.ts";
 
@@ -153,6 +153,9 @@ test("every source this computer can read gets a line, in a fixed order, and cre
   const lines = availableLines(usages);
   assert.deepEqual(lines.map((line) => line.source), ["codex", "antigravity", "cursor", "workbuddy", "dsh"], "a plan with no numbers has no line");
   assert.deepEqual(lines[3].credit, { kind: "credits", today: 5, sevenDay: 40 });
+  assert.deepEqual(creditEditions(lines[3].credit), ["cn", "ai"], "when the edition is unknown both sites are offered");
+  const global = credit({ credits: { today: 5, sevenDay: 40, total: 90, totalTokens: 0, sessions: 1 }, editions: ["ai"] });
+  assert.deepEqual(creditEditions(availableLines({ ...EMPTY_USAGES, credits: { workbuddy: global } })[0].credit), ["ai"]);
   assert.deepEqual(lines[4].credit, { kind: "balance", currency: "CNY", total: "32.10" });
   const longWallet = credit({ provider: "dsh", wallets: [{ currency: "CNY", total: "56.8285536000000000", toppedUp: "56.8285536000000000", granted: "0.00" }] });
   assert.deepEqual(availableLines({ ...EMPTY_USAGES, credits: { dsh: longWallet } }).at(-1).credit, { kind: "balance", currency: "CNY", total: "56.82" }, "a balance with many decimals is cut to cents, not rounded up");

@@ -60,6 +60,9 @@ export type SettingsLocalApiText = {
   sendersHint: string;
   pluginToolsTitle: string;
   pluginToolsHint: string;
+  pluginToolOfficial: string;
+  pluginToolThirdParty: string;
+  pluginToolSchema: (length: number) => string;
   senderOn: string;
   senderMuted: string;
   docs: string;
@@ -142,7 +145,10 @@ export const zhCN: SettingsLocalApiText = {
   shellWin: "PowerShell",
   sendersTitle: "消息来源",
   pluginToolsTitle: "插件提供的工具",
-  pluginToolsHint: "正在运行的插件通过 MCP 给 AI 代理提供的工具，关掉的代理就看不到、也调不了。代理一般在启动时读取工具列表，改动后重开代理才生效。",
+  pluginToolsHint: "正在运行的插件通过 MCP 给 AI 代理提供的工具，关掉的代理就看不到、也调不了。官方插件的默认打开，其他插件的默认关着，信得过再打开：工具的名字和说明由插件作者写，代理会照着读。代理一般在启动时读取工具列表，改动后重开代理才生效。",
+  pluginToolOfficial: "官方插件。",
+  pluginToolThirdParty: "第三方插件。",
+  pluginToolSchema: (length) => `参数说明另有 ${length} 字，代理也会读到。`,
   sendersHint: "弹过消息的来源都列在这里。关掉的来源照常回 200，只是不弹出。每个来源每分钟最多 10 条，同时最多 16 个来源。",
   senderOn: "照常弹出",
   senderMuted: "已静音，发来的消息不弹出",
@@ -224,7 +230,10 @@ export const en: SettingsLocalApiText = {
   shellWin: "PowerShell",
   sendersTitle: "Message sources",
   pluginToolsTitle: "Tools from plugins",
-  pluginToolsHint: "Tools that running plugins offer to AI agents through MCP. Agents cannot see or call a tool that is off. Agents usually read the list when they start, so restart the agent after a change.",
+  pluginToolsHint: "Tools that running plugins offer to AI agents through MCP. Agents cannot see or call a tool that is off. Tools of official plugins start on; tools of other plugins start off, so turn on the ones you trust: agents read the names and descriptions their authors wrote. Agents usually read the list when they start, so restart the agent after a change.",
+  pluginToolOfficial: "Official plugin.",
+  pluginToolThirdParty: "Third-party plugin.",
+  pluginToolSchema: (length) => `Its arguments are described in another ${length} characters, which agents read too.`,
   sendersHint: "Every source that has sent a message is listed here. A source that is off still gets 200, its messages just do not pop up. At most 10 messages a minute per source, and 16 sources at a time.",
   senderOn: "Pops up as usual",
   senderMuted: "Muted; its messages do not pop up",

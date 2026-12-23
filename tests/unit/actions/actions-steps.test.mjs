@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { httpRequest } from "../../../src/desktop/ui/features/actions/host/http.mjs";
 import { inputMatches, regexTest } from "../../../src/desktop/ui/features/actions/host/match.mjs";
+import { createOutputEncoding, encodingFromRegistry, readOutput } from "../../../src/desktop/ui/features/actions/host/outputText.mjs";
 import { cleanEnv, runProgram } from "../../../src/desktop/ui/features/actions/host/program.mjs";
 import { runSteps } from "../../../src/desktop/ui/features/actions/host/runner.mjs";
 import { createSteps } from "../../../src/desktop/ui/features/actions/host/steps.mjs";
@@ -217,6 +218,46 @@ test("run passes input with spaces, quotes and semicolons as one argument, witho
   await assert.rejects(slow, { code: "canceled" });
 });
 
+test("a program that writes in the system code page is read in that code page, and UTF-8 stays UTF-8", async () => {
+  const print = (bytes, stream = "stdout", code = 0) => ["-e", `process.${stream}.write(Buffer.from(${JSON.stringify(bytes)}), () => process.exit(${code}))`];
+  const gbk = [0xd6, 0xd0, 0xce, 0xc4, 0x0d, 0x0a];
+  let asked = 0;
+  const outputEncoding = async () => ((asked += 1), "gbk");
+  assert.equal(await runProgram({ program: process.execPath, args: print([...Buffer.from("中文 ok")]), outputEncoding }), "中文 ok");
+  assert.equal(asked, 0, "the code page is only looked up for text that is not UTF-8");
+  assert.equal(await runProgram({ program: process.execPath, args: print(gbk), outputEncoding }), "中文\r\n");
+  await assert.rejects(runProgram({ program: process.execPath, args: print(gbk, "stderr", 3), outputEncoding }), (error) => error.code === "exit" && error.message.endsWith(": 中文"));
+  assert.equal(await runProgram({ program: process.execPath, args: print([0x61, 0xff]), outputEncoding: async () => null }), "a\ufffd", "without a known code page it reads as before");
+});
+
+test("UTF-8 output with a cut or stray byte stays UTF-8, and code page text of any length does not pass for it", async () => {
+  const read = (bytes) => readOutput(Buffer.from(bytes), async () => "gbk");
+  const text = Buffer.from("你好,世界。构建完成,共 3 个文件");
+  for (const cut of [1, 2]) assert.equal(await read(text.subarray(0, text.length - cut)), "你好,世界。构建完成,共 3 个文\ufffd");
+  assert.equal(await read(Buffer.from("文件").subarray(0, 5)), "文\ufffd", "even when little is left of it");
+  assert.equal(await read([...text, 0x0a, 0xff, 0x0a, ...text]), `${text}\n\ufffd\n${text}`);
+  const chinese = [0xd6, 0xd0, 0xce, 0xc4];
+  assert.match(await read([...text, 0x0a, ...text, 0x0a, ...chinese]), /^你好,世界。.*\n你好,世界。.*\n/, "one line in the code page does not garble the rest");
+  assert.equal(await read(chinese), "中文");
+  assert.equal(await read([...Buffer.from("ok "), 0xe4, 0xbd]), "ok 浣", "two bytes alone say nothing about UTF-8");
+  const line = [0xb2, 0xbb, 0xca, 0xc7, 0xc4, 0xda, 0xb2, 0xbf, 0xbb, 0xf2, 0xcd, 0xe2, 0xb2, 0xbf, 0xc3, 0xfc, 0xc1, 0xee];
+  assert.equal(await read(line), "不是内部或外部命令");
+});
+
+test("the system code page comes from the registry on Windows, once, and is not looked up elsewhere", async () => {
+  const answer = (page) => `\r\nHKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage\r\n    OEMCP    REG_SZ    ${page}\r\n\r\n`;
+  const asked = [];
+  const registry = (page) => (program, args, options, done) => (asked.push([program, args]), done(null, answer(page)));
+  const chinese = createOutputEncoding({ platform: "win32", env: { SystemRoot: "C:\\Windows" }, execFile: registry(936) });
+  assert.deepEqual([await chinese(), await chinese()], ["gbk", "gbk"]);
+  assert.equal(asked.length, 1);
+  assert.match(asked[0][0], /System32.reg\.exe$/);
+  assert.equal(await createOutputEncoding({ platform: "win32", execFile: registry(65001) })(), null);
+  assert.equal(await createOutputEncoding({ platform: "win32", execFile: (program, args, options, done) => done(new Error("denied")) })(), null);
+  assert.equal(await createOutputEncoding({ platform: "darwin", execFile: () => assert.fail("no registry here") })(), null);
+  for (const page of [866, 874, 932, 936, 949, 950, 1258]) assert.ok(new TextDecoder(encodingFromRegistry(answer(page))), String(page));
+});
+
 test("transforms convert text and say why when the input does not fit", () => {
   const t = (op, text, extra = {}) => transformText({ op, ...extra }, text, extra.replacement ?? "");
   assert.equal(t("url-encode", "a b&c"), "a%20b%26c");
@@ -230,6 +271,12 @@ test("transforms convert text and say why when the input does not fit", () => {
   assert.equal(t("date-to-timestamp", "2026-01-02T00:00:00Z"), "1767312000");
   assert.equal(t("date-to-timestamp", "2026-01-02T00:00:00Z", { unit: "ms" }), "1767312000000");
   assert.equal(t("timestamp-to-date", "1767312000"), t("timestamp-to-date", "1767312000000"));
+  const local = (...parts) => String(new Date(...parts).getTime() / 1000);
+  assert.equal(t("date-to-timestamp", "2026-12-23"), local(2026, 11, 23));
+  assert.equal(t("date-to-timestamp", "2026/1/2"), local(2026, 0, 2));
+  assert.equal(t("date-to-timestamp", "2026-12-23 8:05"), local(2026, 11, 23, 8, 5));
+  assert.equal(t("date-to-timestamp", "2026-1-2 8:05:09"), local(2026, 0, 2, 8, 5, 9));
+  assert.equal(t("date-to-timestamp", "2026-01-02 8:00+08:00"), "1767312000");
   for (const [op, text, extra, code] of [
     ["json-get", "{}", { path: "a" }, "not-found"],
     ["json-format", "nope", {}, "bad-input"],

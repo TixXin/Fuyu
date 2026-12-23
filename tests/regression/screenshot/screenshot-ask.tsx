@@ -1,6 +1,7 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import { createServiceProxy } from "@fuyu/plugin-base/client";
 import { aiV1, todosV1, type AiMessage, type AiStatus } from "@fuyu/plugin-services";
 import "../../../src/desktop/ui/styles/tokens.css";
 import { I18nProvider } from "../../../src/desktop/ui/i18n";
@@ -36,6 +37,7 @@ mockWindows("screenshot-0");
 let status: AiStatus = { engine: "deepseek", ready: false, local: false, images: false };
 const statusEngines: unknown[] = [];
 const asked: Array<{ system?: string; messages: AiMessage[]; engine?: unknown }> = [];
+const signals: Array<AbortSignal | undefined> = [];
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 windowServices.provide(aiV1, {
   status: async ({ engine }) => {
@@ -44,6 +46,12 @@ windowServices.provide(aiV1, {
   },
   ask: async ({ messages, system, engine }, caller) => {
     asked.push({ system, messages, engine: engine ?? null });
+    signals.push(caller.signal);
+    if (messages[messages.length - 1].text === "说到一半") {
+      caller.progress({ piece: "前半段" });
+      await sleep(50);
+      throw Object.assign(new Error("cut"), { code: "engine-failed", data: { reason: "ai.cutOff", args: { service: "DeepSeek" } } });
+    }
     if (messages[messages.length - 1].text === "坏掉") throw Object.assign(new Error("no key"), { code: "no-secret" });
     const answer = "**重试**：稍后再试。";
     for (const piece of [answer.slice(0, 4), answer.slice(4)]) {
@@ -227,8 +235,34 @@ async function runChecks() {
     await press(box(), "Enter");
     check(await until(() => text().includes("还没配置模型")), "回答出错时说明原因");
 
+    await typeInto(box(), "说到一半");
+    await press(box(), "Enter");
+    check(await until(() => text().includes("没有答完")) && $(".screenshot-ask__turn:last-child .screenshot-ask__answer")?.textContent === "前半段", "答到一半出错时说明原因，已经出来的内容还在");
+    await typeInto(box(), "再讲讲");
+    await press(box(), "Enter");
+    await until(() => $(".screenshot-ask__turn:last-child")?.dataset.state === "asking");
+
     await click($(".screenshot-ask__icon[aria-label='关闭']"));
     check(!panel(), "右上角可以关掉面板");
+    check(signals[signals.length - 1]?.aborted === true, "关掉面板时停掉还没答完的请求");
+
+    const hostCalls: Array<{ service?: string; method?: string; params?: { text?: string; direction?: string; engine?: { engine?: string } } }> = [];
+    const host = createServiceProxy(async (_method, params) => {
+      const call = params as (typeof hostCalls)[number];
+      hostCalls.push(call);
+      return { text: "词典译文", engine: "ecdict" };
+    });
+    host.update([{ name: "translator/v1", plugin: "ai-services", methods: ["translate", "rewrite", "engines"], events: ["changed"] }]);
+    const leaveHost = windowServices.attach(host);
+    localStorage.setItem("fuyu-translation-settings", JSON.stringify({ provider: "ecdict" }));
+    words = [[word("Hello", 50)]];
+    const inPlace = () => document.querySelector<HTMLButtonElement>('.screenshot-overlay__toolbar button[aria-label^="原位翻译"], .screenshot-overlay__toolbar button[aria-label="显示原图对照"]');
+    await click(inPlace());
+    check(await until(() => inPlace()?.getAttribute("aria-label") === "显示原图对照"), "选了插件的翻译引擎时原位翻译也能用");
+    const sent = hostCalls.find((call) => call.method === "translate")?.params;
+    check(sent?.text === "Hello" && sent.engine?.engine === "ecdict" && sent.direction === "auto" && !calls.includes("translate_text"), "转给插件宿主里选中的引擎，不把原文说成一定是英文");
+    leaveHost();
+    localStorage.removeItem("fuyu-translation-settings");
 
     await unselect();
     localStorage.setItem("fuyu-screenshot-settings", JSON.stringify({ askAi: false, shortcutPanel: "off", version: 2 }));

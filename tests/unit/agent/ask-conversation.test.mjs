@@ -17,6 +17,7 @@ import {
   todoFrom,
   truncateForEdit,
   updateQueuedQuestion,
+  withPassage,
 } from "../../../src/desktop/ui/features/ask/conversation.ts";
 import { voiceViewOf } from "../../../src/desktop/ui/features/ask/voiceView.ts";
 
@@ -134,4 +135,28 @@ test("truncateForEdit keeps turns before the edited turn and drops the edited tu
   assert.deepEqual(truncateForEdit(turns, 11).map((turn) => turn.id), [10]);
   assert.deepEqual(truncateForEdit(turns, 10), []);
   assert.deepEqual(truncateForEdit(turns, 999).map((turn) => turn.id), [10, 11, 12]);
+});
+
+test("a passage too long to send whole is cut to what still fits after the question", () => {
+  assert.deepEqual(withPassage("总结一下", ""), { question: "总结一下", taken: 0 });
+  const passage = "长".repeat(MAX_QUESTION + 500);
+  const alone = withPassage("", passage);
+  assert.equal(alone.question, passage.slice(0, MAX_QUESTION));
+  assert.equal(alone.taken, MAX_QUESTION);
+  const asked = withPassage(" 总结一下 ", passage);
+  assert.ok(asked.question.startsWith("总结一下\n\n长"));
+  assert.equal(asked.question.length, MAX_QUESTION);
+  assert.equal(asked.taken, MAX_QUESTION - "总结一下\n\n".length);
+  assert.equal(isTooLong(asked.question), false);
+  const emoji = withPassage("", `${"a".repeat(MAX_QUESTION - 1)}😀`);
+  assert.equal(emoji.question, "a".repeat(MAX_QUESTION - 1), "half a character is not sent");
+  for (const whole of ["👨‍👩‍👧", "🇨🇳", "é"]) {
+    const before = "a".repeat(MAX_QUESTION - whole.length + 1);
+    assert.equal(withPassage("", `${before}${whole}b`).question, before, `${whole} is left out whole`);
+    assert.equal(withPassage("", `${before.slice(1)}${whole}b`).question, `${before.slice(1)}${whole}`, `${whole} is kept whole when it fits`);
+  }
+  const flags = "🇨🇳".repeat(20);
+  assert.equal(withPassage("", `${"a".repeat(MAX_QUESTION - 71)}${flags}`).question, `${"a".repeat(MAX_QUESTION - 71)}${"🇨🇳".repeat(17)}`, "a long row of flags is cut between two flags");
+  assert.deepEqual(withPassage("问".repeat(MAX_QUESTION - 1), passage), { question: "问".repeat(MAX_QUESTION - 1), taken: 0 });
+  assert.equal(isTooLong(withPassage("问".repeat(MAX_QUESTION + 1), passage).question), true, "a question that is too long by itself is still refused");
 });

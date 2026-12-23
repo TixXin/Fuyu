@@ -4,7 +4,7 @@ import { useTranslation } from "../../i18n";
 import { IslandHoverCard } from "../../components/IslandHoverCard";
 import type { AgentUsage } from "./api";
 import type { AgentUsageSource } from "./agentSettings";
-import { creditParts, SourceIcon, UsageMeter, UsageValue, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
+import { creditParts, InlineCreditsLink, SourceIcon, UsageMeter, UsageValue, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
 import { isStale, tightestWindow, untilReset, usageColumns, usageSourceLines, USAGE_SOURCE_LABELS, type CreditFigures, type UsageColumns, type UsageLine, type UsageView, type UsageWindowCell } from "./usage";
 
 const SINGLE_COLUMN: UsageColumns = { template: "14px auto minmax(0, 1fr) auto", of: () => 2, reset: 3, stale: 4 };
@@ -48,7 +48,10 @@ function CreditRow({ line, source, credit, now, show, onToggle }: { line: UsageL
     <IslandHoverCard lines={hover(line, now)} alignTo=":scope" anchorClassName="agent-usage__hover">
       <div className="agent-usage agent-usage--credit" role="status" aria-label={text.of(USAGE_SOURCE_LABELS[source])}>
         <SourceIcon source={source} onToggle={onToggle} />
-        <span className="agent-usage__credit" >{creditParts(credit, text, show).full}</span>
+        <span className="agent-usage__credit-line">
+          <span className="agent-usage__credit">{creditParts(credit, text, show).full}</span>
+          <InlineCreditsLink credit={credit} show={show} />
+        </span>
       </div>
     </IslandHoverCard>
   );

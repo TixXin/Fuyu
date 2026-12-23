@@ -1,4 +1,7 @@
+import type { TuckMode } from "../../../lib/settings/tuckMode";
 import type { CollapseMode, ExpandStartPage, HoverPreviewEmptyAction, HoverPreviewLayout, HoverPreviewSource, IslandHover, IslandMotion, PageSwitchEffect, PageSwitchIndicator, PageSwitchSpeed, PanelWheelSwitchModifiers, TuckHintStyle, TuckStyle, WidgetEntrance } from "../../../lib/settings/types";
+
+type TuckModeStatus = TuckMode | "nothing";
 
 export type TuckHold = "todo" | "agent" | "music" | "messages";
 
@@ -154,6 +157,11 @@ export type SettingsExpandText = {
   tuckedHoverDelayHint: string;
   pixels: (value: number) => string;
   tuckWhenTitle: string;
+  tuckMode: string;
+  tuckModeHint: string;
+  tuckModes: Record<TuckMode, string>;
+  tuckModeStatus: Record<TuckModeStatus, string>;
+  tuckScenesToo: string;
   tuckPreviewLabel: string;
   tuckTry: string;
   tuckTryHint: string;
@@ -368,6 +376,16 @@ export const zhCN: SettingsExpandText = {
   tuckedHoverDelayHint: "鼠标在隐藏的岛上停够这么久才滑出来，快速擦过不会弹出",
   pixels: (value) => `${value} 像素`,
   tuckWhenTitle: "什么时候收起",
+  tuckMode: "自动贴边隐藏",
+  tuckModeHint: "「只在这些时候」平时不收，只在选中的情况里贴边；「闲着就收」是一段时间没有操作就贴边。",
+  tuckModes: { never: "从不", scenes: "只在这些时候", idle: "闲着就收" },
+  tuckModeStatus: {
+    never: "岛一直留在屏幕上。手动贴边不受影响。",
+    scenes: "平时是胶囊。下面的情况出现时贴到屏幕边，离开就恢复。",
+    idle: "一段时间没有操作就贴到屏幕边，只露出一条边。",
+    nothing: "下面还没有会生效的情况，岛现在不会自己贴边。",
+  },
+  tuckScenesToo: "这些时候也收",
   tuckPreviewLabel: "屏幕顶边，按下面的设置画",
   tuckTry: "试一下",
   tuckTryHint: "演鼠标碰到顶边、岛滑出来再收回去，只在这里演",
@@ -611,6 +629,16 @@ export const en: SettingsExpandText = {
   tuckedHoverDelayHint: "The island slides out only after the pointer rests on it this long, so brushing past the edge doesn't open it.",
   pixels: (value) => `${value} px`,
   tuckWhenTitle: "When to tuck",
+  tuckMode: "Tuck automatically",
+  tuckModeHint: "“At chosen times” keeps the island out and tucks it only in the cases you pick. “When idle” tucks it after a while without use.",
+  tuckModes: { never: "Never", scenes: "At chosen times", idle: "When idle" },
+  tuckModeStatus: {
+    never: "The island stays on screen. Tucking it by hand still works.",
+    scenes: "The island stays out. It tucks to the edge in the cases below and comes back afterwards.",
+    idle: "The island tucks to the edge after a while without use and shows only a strip.",
+    nothing: "Nothing below applies yet, so the island does not tuck by itself.",
+  },
+  tuckScenesToo: "Also tuck at these times",
   tuckPreviewLabel: "The top of the screen, drawn with the settings below",
   tuckTry: "Try it",
   tuckTryHint: "Plays the pointer touching the top edge and the island sliding out and back, only here",

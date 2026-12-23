@@ -18,6 +18,7 @@ const STATE: &str = ".state";
 const MEGABYTE: u64 = 1024 * 1024;
 const RESERVED: usize = 1024 * 1024;
 const PATIENCE: u32 = 5;
+const MOST_COPIES_GIVEN_UP: usize = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RestoreFailure {
@@ -153,7 +154,15 @@ fn settings_are_in_place(home: &Path, manifest: &Manifest) -> bool {
     settings.is_some_and(|entry| in_place(entry, SETTINGS_FILE)) && manifest.settings_times.as_ref().is_some_and(|entry| in_place(entry, SETTINGS_TIMES))
 }
 
-pub(super) fn get_ready(home: &Path, dir: &Path, manifest: &Manifest, starting: bool, write: Write) -> Result<(), RestoreFailure> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Stage {
+    Asked,
+    Starting,
+    GoingOn,
+}
+
+pub(super) fn get_ready(home: &Path, dir: &Path, manifest: &Manifest, stage: Stage, write: Write) -> Result<(), RestoreFailure> {
+    let starting = stage != Stage::Asked;
     let ready = ready_in(home);
     let settings_done = starting && settings_are_in_place(home, manifest);
     let in_place = |entry: &Entry, relative: &Path| {
@@ -164,11 +173,20 @@ pub(super) fn get_ready(home: &Path, dir: &Path, manifest: &Manifest, starting: 
         .filter(|(entry, relative)| !in_place(entry, relative) && !holds(&ready.join(relative), entry))
         .collect();
     let needed = missing.iter().map(|(entry, _)| entry.size).sum::<u64>();
+    let copy = |entry: &Entry, relative: &Path| {
+        let bytes = check(&dir.join(FILES_DIR).join(relative), entry).map_err(|error| stopped(&entry.path, error))?;
+        make_ready(&ready.join(relative), &bytes, entry, write).map_err(|error| RestoreFailure::from_write(&entry.path, &error, needed))
+    };
     let written = fs::create_dir_all(aside_in(home)).map_err(|error| RestoreFailure::from_write(STAGING, &error, needed)).and_then(|()| {
-        missing.iter().try_for_each(|(entry, relative)| {
-            let bytes = check(&dir.join(FILES_DIR).join(relative), entry).map_err(|error| stopped(&entry.path, error))?;
-            make_ready(&ready.join(relative), &bytes, entry, write).map_err(|error| RestoreFailure::from_write(&entry.path, &error, needed))
-        })
+        let mut failures = Vec::new();
+        for failure in missing.iter().filter_map(|(entry, relative)| copy(entry, relative).err()) {
+            let full = matches!(failure, RestoreFailure::NoRoom { .. });
+            failures.push(failure);
+            if stage != Stage::GoingOn || full || failures.len() >= MOST_COPIES_GIVEN_UP {
+                break;
+            }
+        }
+        failures.into_iter().next().map_or(Ok(()), Err)
     });
     let written = written.and_then(|()| {
         if starting {
@@ -197,6 +215,15 @@ pub(super) fn clear(home: &Path) {
     let _ = fs::remove_dir_all(staging(home));
 }
 
+pub(super) fn settings_came_from(home: &Path, id: &str, this_restore: &str) -> bool {
+    let begun = fs::read_to_string(begun_in(home)).is_ok_and(|begun| begun == this_restore);
+    let in_place = |manifest: Manifest| {
+        let settings = manifest.files.iter().find(|entry| entry.path == SETTINGS_FILE);
+        settings.is_none_or(|entry| holds(&home.join(SETTINGS_FILE), entry))
+    };
+    begun && store::read_manifest(&home.join(BACKUP_DIR).join(id)).is_none_or(in_place)
+}
+
 pub(super) struct Attempt<'a> {
     pub id: &'a str,
     pub marker: &'a str,
@@ -210,38 +237,47 @@ pub(super) fn put_back(home: &Path, attempt: Attempt) -> Result<(), RestoreFailu
     let manifest = store::read_manifest(dir).ok_or_else(|| RestoreFailure::Unusable(format!("backup {id} is missing")))?;
     store::verify(dir, &manifest).map_err(|error| RestoreFailure::Unusable(format!("backup {id} is damaged: {error}")))?;
     let begun = fs::read_to_string(begun_in(home)).is_ok_and(|begun| begun == this_restore);
-    match get_ready(home, dir, &manifest, true, write) {
+    match get_ready(home, dir, &manifest, if begun { Stage::GoingOn } else { Stage::Starting }, write) {
         Err(failure) if begun => eprintln!("going on with the files that are ready: {failure}"),
         result => result?,
     }
     let marker = serde_json::json!({ "id": id }).to_string();
     let noted = fs::read_to_string(restored_marker(home)).is_ok_and(|noted| noted == marker);
+    before_step(&restored_marker(home).to_string_lossy());
     if noted { Ok(()) } else { fs_write::replace_file_durably(&restored_marker(home), marker.as_bytes()) }
         .map_err(|error| RestoreFailure::from_write("could not note the restore for sync", &error, 1))?;
     if !begun {
+        before_step(&begun_in(home).to_string_lossy());
         fs_write::replace_file_durably(&begun_in(home), this_restore.as_bytes()).map_err(|error| RestoreFailure::from_write(STAGING, &error, 1))?;
     }
     let swapping =
         Swapping { home, ready: ready_in(home), aside: aside_in(home), before_step: RefCell::new(before_step), patience: Cell::new(PATIENCE) };
-    let mut left = Vec::new();
-    let mut folders = BTreeSet::from([home.to_path_buf()]);
-    for entry in &manifest.files {
-        let Some(relative) = safe_relative(&entry.path) else { continue };
+    let is_left = |entry: &Entry, relative: &Path| {
         let swapped = match entry.path.as_str() {
             SETTINGS_FILE if settings_are_in_place(home, &manifest) => Ok(()),
             SETTINGS_FILE => swap_settings(&swapping, entry, manifest.settings_times.as_ref()),
             CLIPBOARD_DB => swap_clipboard_db(&swapping, entry),
-            _ => swap(&swapping, entry, &relative),
+            _ => swap(&swapping, entry, relative),
         };
-        if let Err(error) = swapped {
-            eprintln!("could not put {} back: {error}", entry.path);
-            if fs_write::held_by_another_program(&error) {
-                swapping.patience.set(swapping.patience.get().saturating_sub(1));
-            }
-            left.push(if holds(&home.join(&relative), entry) { SETTINGS_TIMES.to_owned() } else { entry.path.clone() });
+        let Err(error) = swapped else { return false };
+        eprintln!("could not put {} back: {error}", entry.path);
+        if fs_write::held_by_another_program(&error) {
+            swapping.patience.set(swapping.patience.get().saturating_sub(1));
         }
+        true
+    };
+    let mut remaining = Vec::new();
+    let mut folders = BTreeSet::from([home.to_path_buf()]);
+    for entry in &manifest.files {
+        let Some(relative) = safe_relative(&entry.path) else { continue };
         folders.extend(home.join(&relative).parent().map(Path::to_path_buf));
+        if is_left(entry, &relative) {
+            remaining.push((entry, relative));
+        }
     }
+    remaining.retain(|(entry, relative)| is_left(entry, relative));
+    let named = |(entry, relative): (&Entry, PathBuf)| if holds(&home.join(relative), entry) { SETTINGS_TIMES.to_owned() } else { entry.path.clone() };
+    let mut left: Vec<String> = remaining.into_iter().map(named).collect();
     let restores = |name: &str| manifest.files.iter().any(|entry| entry.path == name);
     let has_no_db = !restores(CLIPBOARD_DB) && !manifest.skipped.iter().any(|skipped| skipped == CLIPBOARD_DB);
     if restores(CLIPBOARD_JSON) && has_no_db && set_newer_db_aside(&swapping, chrono::Utc::now().timestamp_millis()).is_err() {

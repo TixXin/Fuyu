@@ -138,13 +138,15 @@ fn alerts_reach_the_island_as_tagged_json() {
 }
 
 mod peripherals {
+    use std::time::Duration;
+
     use super::super::{
-        peripherals::{kind_from_appearance, kind_from_minor_type, Peripheral, PeripheralKind, PeripheralTracker, QUIET_RECONNECT_POLLS},
+        peripherals::{kind_from_appearance, kind_from_minor_type, Peripheral, PeripheralKind, PeripheralTracker, QUIET_RECONNECT},
         tracker::DeviceAlert,
     };
 
     fn mouse(battery: Option<u8>) -> Peripheral {
-        Peripheral { device: "m".into(), name: "Magic Mouse".into(), kind: PeripheralKind::Mouse, battery }
+        Peripheral { device: "m".into(), name: "Magic Mouse".into(), kind: PeripheralKind::Mouse, battery, silent_for: None }
     }
 
     fn connected(battery: u8) -> DeviceAlert {
@@ -153,6 +155,25 @@ mod peripherals {
 
     fn low(battery: u8) -> DeviceAlert {
         DeviceAlert::BatteryLow { name: "Magic Mouse".into(), battery }
+    }
+
+    const POLL: Duration = Duration::from_secs(15);
+
+    #[derive(Default)]
+    struct Polled {
+        tracker: PeripheralTracker,
+        now: Duration,
+    }
+
+    impl Polled {
+        fn update(&mut self, peripherals: Vec<Peripheral>) -> Vec<DeviceAlert> {
+            self.update_after(POLL, peripherals)
+        }
+
+        fn update_after(&mut self, passed: Duration, peripherals: Vec<Peripheral>) -> Vec<DeviceAlert> {
+            self.now += passed;
+            self.tracker.update(peripherals, self.now)
+        }
     }
 
     #[test]
@@ -170,10 +191,10 @@ mod peripherals {
 
     #[test]
     fn devices_there_at_the_start_are_quiet_but_new_ones_say_their_battery() {
-        let mut tracker = PeripheralTracker::default();
+        let mut tracker = Polled::default();
         assert!(tracker.update(vec![mouse(Some(80))]).is_empty());
         assert!(tracker.update(vec![mouse(Some(80))]).is_empty());
-        let mut tracker = PeripheralTracker::default();
+        let mut tracker = Polled::default();
         assert!(tracker.update(Vec::new()).is_empty());
         assert_eq!(tracker.update(vec![mouse(Some(80))]), vec![connected(80)]);
         assert!(tracker.update(vec![mouse(Some(80))]).is_empty());
@@ -181,7 +202,7 @@ mod peripherals {
 
     #[test]
     fn a_device_without_a_battery_level_is_never_announced() {
-        let mut tracker = PeripheralTracker::default();
+        let mut tracker = Polled::default();
         tracker.update(Vec::new());
         for _ in 0..10 {
             assert!(tracker.update(vec![mouse(None)]).is_empty());
@@ -190,7 +211,7 @@ mod peripherals {
 
     #[test]
     fn a_late_battery_level_is_waited_for_a_little() {
-        let mut tracker = PeripheralTracker::default();
+        let mut tracker = Polled::default();
         tracker.update(Vec::new());
         assert!(tracker.update(vec![mouse(None)]).is_empty());
         assert_eq!(tracker.update(vec![mouse(Some(60))]), vec![connected(60)]);
@@ -198,7 +219,7 @@ mod peripherals {
 
     #[test]
     fn low_battery_warns_once_at_each_level_and_again_after_charging() {
-        let mut tracker = PeripheralTracker::default();
+        let mut tracker = Polled::default();
         tracker.update(Vec::new());
         assert_eq!(tracker.update(vec![mouse(Some(40))]), vec![connected(40)]);
         assert_eq!(tracker.update(vec![mouse(Some(19))]), vec![low(19)]);
@@ -211,23 +232,51 @@ mod peripherals {
 
     #[test]
     fn connecting_already_low_does_not_warn_twice() {
-        let mut tracker = PeripheralTracker::default();
+        let mut tracker = Polled::default();
         tracker.update(Vec::new());
         assert_eq!(tracker.update(vec![mouse(Some(15))]), vec![connected(15)]);
         assert!(tracker.update(vec![mouse(Some(14))]).is_empty());
     }
 
     #[test]
+    fn a_mouse_used_again_after_an_hour_asleep_is_not_a_new_connection() {
+        let mut tracker = Polled::default();
+        tracker.update(vec![mouse(Some(70))]);
+        for _ in 0..240 {
+            assert!(tracker.update(Vec::new()).is_empty());
+        }
+        assert!(tracker.update(vec![mouse(Some(70))]).is_empty());
+    }
+
+    #[test]
     fn a_short_sleep_and_wake_is_not_a_new_connection() {
-        let mut tracker = PeripheralTracker::default();
+        let mut tracker = Polled::default();
         tracker.update(Vec::new());
         assert_eq!(tracker.update(vec![mouse(Some(70))]), vec![connected(70)]);
         assert!(tracker.update(Vec::new()).is_empty());
         assert!(tracker.update(vec![mouse(Some(70))]).is_empty());
         assert!(tracker.update(Vec::new()).is_empty());
-        for _ in 0..QUIET_RECONNECT_POLLS {
-            tracker.update(Vec::new());
-        }
+        assert_eq!(tracker.update_after(QUIET_RECONNECT, vec![mouse(Some(70))]), vec![connected(70)]);
+    }
+
+    #[test]
+    fn a_mouse_that_ran_low_before_it_slept_warns_when_it_is_back_but_only_once_a_level() {
+        let mut tracker = Polled::default();
+        tracker.update(vec![mouse(Some(22))]);
+        tracker.update(Vec::new());
+        assert_eq!(tracker.update_after(POLL * 240, vec![mouse(Some(18))]), vec![low(18)]);
+        tracker.update(Vec::new());
+        assert!(tracker.update_after(POLL * 240, vec![mouse(Some(17))]).is_empty());
+        tracker.update(Vec::new());
+        assert_eq!(tracker.update_after(POLL * 240, vec![mouse(Some(10))]), vec![low(10)]);
+    }
+
+    #[test]
+    fn a_new_device_that_drops_out_before_its_battery_is_read_is_still_announced() {
+        let mut tracker = Polled::default();
+        tracker.update(Vec::new());
+        assert!(tracker.update(vec![mouse(None)]).is_empty());
+        assert!(tracker.update(Vec::new()).is_empty());
         assert_eq!(tracker.update(vec![mouse(Some(70))]), vec![connected(70)]);
     }
 }
@@ -237,7 +286,7 @@ fn battery_list_keeps_every_device_with_a_reading_once() {
     use super::batteries::collect;
     use super::peripherals::{Peripheral, PeripheralKind};
     let outputs = vec![output("buds-out", 3, "BTHENUM", "buds"), output("buds-mic", 5, "BTHENUM", "buds"), output("usb", 5, "USB", "usb")];
-    let peripheral = |device: &str, name: &str, battery| Peripheral { device: device.into(), name: name.into(), kind: PeripheralKind::Mouse, battery };
+    let peripheral = |device: &str, name: &str, battery| Peripheral { device: device.into(), name: name.into(), kind: PeripheralKind::Mouse, battery, silent_for: None };
     let list = collect(&outputs, &levels(&[("buds", 140), ("gone", 50)]), &[peripheral("m", "Mouse", Some(30)), peripheral("k", "Keys", None)]);
     let found: Vec<(&str, u8)> = list.iter().map(|item| (item.id.as_str(), item.battery)).collect();
     assert_eq!(found, vec![("m", 30), ("buds", 100)]);
@@ -261,7 +310,9 @@ fn battery_list_is_only_published_when_it_changes() {
 
 mod windows_matching {
     use super::super::{
-        batteries::{address_in_instance_id, bluetooth_address, is_device_root, kind_from_hid, merge_peripherals},
+        batteries::{
+            address_in_instance_id, bluetooth_address, is_device_root, kind_from_hid, logitech_product_in_instance_id, merge_peripherals,
+        },
         peripherals::{Peripheral, PeripheralKind},
     };
 
@@ -284,6 +335,14 @@ mod windows_matching {
     }
 
     #[test]
+    fn a_logitech_product_id_comes_from_the_instance_id() {
+        let service = r"BTHLEDEVICE\{0000180F-0000-1000-8000-00805F9B34FB}_Dev_VID&02046d_PID&b023_REV&0011_e1a2b3c4d5e6\9&2F1E&0&0016";
+        assert_eq!(logitech_product_in_instance_id(service), Some(0xB023));
+        assert_eq!(logitech_product_in_instance_id(r"BTHENUM\{0000111E-0000-1000-8000-00805F9B34FB}_VID&0001004C_PID&200E\7&2C6F1E5&0"), None);
+        assert_eq!(logitech_product_in_instance_id(r"BTHLE\DEV_E1A2B3C4D5E6\7&1A2B3C4D&0"), None);
+    }
+
+    #[test]
     fn the_device_root_node_carries_the_name() {
         assert!(is_device_root(r"BTHLE\Dev_e1a2b3c4d5e6\7&1&0&BluetoothDevice_e1a2b3c4d5e6"));
         assert!(is_device_root(r"BTHENUM\DEV_9C3E53A1B2C4\7&2&0&BLUETOOTHDEVICE_9C3E53A1B2C4"));
@@ -303,7 +362,7 @@ mod windows_matching {
 
     #[test]
     fn one_device_read_two_ways_is_listed_once_with_the_system_number() {
-        let item = |device: &str, battery| Peripheral { device: device.into(), name: device.into(), kind: PeripheralKind::Mouse, battery };
+        let item = |device: &str, battery| Peripheral { device: device.into(), name: device.into(), kind: PeripheralKind::Mouse, battery, silent_for: None };
         let merged = merge_peripherals(vec![item("A", Some(80)), item("B", None)], vec![item("A", Some(75)), item("B", Some(40)), item("C", Some(10))]);
         let found: Vec<(&str, Option<u8>)> = merged.iter().map(|p| (p.device.as_str(), p.battery)).collect();
         assert_eq!(found, vec![("A", Some(80)), ("B", Some(40)), ("C", Some(10))]);

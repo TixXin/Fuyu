@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{Map, Value};
 
-pub fn merge(current: Option<&str>, before: Option<&str>, after: Option<&str>) -> Option<String> {
+pub fn merge(current: Option<&str>, before: Option<&str>, after: Option<&str>, tidied: &[String]) -> Option<String> {
     let after = after?;
     let Some(current) = current else { return Some(after.to_owned()) };
     if current == after || before == Some(current) {
@@ -10,7 +10,7 @@ pub fn merge(current: Option<&str>, before: Option<&str>, after: Option<&str>) -
     }
     let parse = |text: &str| serde_json::from_str::<Value>(text).ok();
     let (Some(now), Some(next)) = (parse(current), parse(after)) else { return Some(after.to_owned()) };
-    let merged = merge_value(&now, before.and_then(parse).as_ref(), &next);
+    let merged = merge_value(&now, before.and_then(parse).as_ref(), &next, tidied);
     Some(if merged == next {
         after.to_owned()
     } else if merged == now {
@@ -20,22 +20,22 @@ pub fn merge(current: Option<&str>, before: Option<&str>, after: Option<&str>) -
     })
 }
 
-fn merge_value(current: &Value, before: Option<&Value>, after: &Value) -> Value {
+fn merge_value(current: &Value, before: Option<&Value>, after: &Value, tidied: &[String]) -> Value {
     match (current, after) {
         (Value::Object(current), Value::Object(after)) => {
             let empty = Map::new();
-            merge_fields(current, before.and_then(Value::as_object).unwrap_or(&empty), after)
+            merge_fields(current, before.and_then(Value::as_object).unwrap_or(&empty), after, tidied)
         }
         _ => merge_list(current, before, after).unwrap_or_else(|| after.clone()),
     }
 }
 
-fn merge_fields(current: &Map<String, Value>, before: &Map<String, Value>, after: &Map<String, Value>) -> Value {
+fn merge_fields(current: &Map<String, Value>, before: &Map<String, Value>, after: &Map<String, Value>, tidied: &[String]) -> Value {
     let mut merged = current.clone();
     let fields: BTreeSet<&String> = before.keys().chain(after.keys()).collect();
     for field in fields {
         let (old, new) = (before.get(field), after.get(field));
-        if old == new {
+        if old == new || (tidied.contains(field) && current.get(field) != old) {
             continue;
         }
         match (new, current.get(field)) {
@@ -47,9 +47,13 @@ fn merge_fields(current: &Map<String, Value>, before: &Map<String, Value>, after
     Value::Object(merged)
 }
 
+fn id_of(item: &Value) -> Option<&str> {
+    item.get("id").or_else(|| item.get("process"))?.as_str()
+}
+
 fn by_id(list: &Value) -> Option<Vec<(&str, &Value)>> {
     let items = list.as_array()?;
-    let listed: Vec<(&str, &Value)> = items.iter().filter_map(|item| Some((item.get("id")?.as_str()?, item))).collect();
+    let listed: Vec<(&str, &Value)> = items.iter().filter_map(|item| Some((id_of(item)?, item))).collect();
     let ids: BTreeSet<&str> = listed.iter().map(|(id, _)| *id).collect();
     (ids.len() == items.len()).then_some(listed)
 }

@@ -1,12 +1,13 @@
 import { useEffect, useRef } from "react";
 import { droppedNoteImages, unreferencedNoteImages, type TodoImageReferenceSources } from "./noteImages.ts";
-import { todoFileData } from "./todoStore.ts";
+import { todoFileData, todoNoticeImages } from "./todoStore.ts";
 import { discardTodoImages } from "./useTodoImageUpload";
 
 export function discardUnreferencedTodoImages(candidates: readonly string[], sources: TodoImageReferenceSources) {
   const file = todoFileData();
   const saved = file ? { ...file, dailyNote: sources.dailyNote ?? file.dailyNote, notes: sources.notes ?? file.notes } : {};
-  const orphans = unreferencedNoteImages(unreferencedNoteImages(candidates, sources), saved);
+  const told = todoNoticeImages();
+  const orphans = unreferencedNoteImages(unreferencedNoteImages(candidates, sources), saved).filter((path) => !told.includes(path));
   if (orphans.length > 0) discardTodoImages(orphans);
 }
 

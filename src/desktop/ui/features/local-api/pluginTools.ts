@@ -1,4 +1,5 @@
 export const TOOLS_OFF_KEY = "toolsOff";
+export const TOOLS_ON_KEY = "toolsOn";
 
 export type LocalApiPluginTool = {
   key: string;
@@ -8,6 +9,8 @@ export type LocalApiPluginTool = {
   title: { "zh-CN": string; en: string };
   description: string;
   readOnly: boolean;
+  official: boolean;
+  schemaLength: number;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -33,12 +36,14 @@ export function normalizePluginTools(payload: unknown): LocalApiPluginTool[] {
         title: titleOf(item.title, tool),
         description: typeof item.description === "string" ? item.description : "",
         readOnly: item.readOnly === true,
+        official: item.official === true,
+        schemaLength: typeof item.schemaLength === "number" ? item.schemaLength : 0,
       },
     ];
   });
 }
 
-export function toolsOffOf(value: unknown): string[] {
+export function toolKeysOf(value: unknown): string[] {
   if (typeof value !== "string") return [];
   try {
     const parsed: unknown = JSON.parse(value);
@@ -48,9 +53,30 @@ export function toolsOffOf(value: unknown): string[] {
   }
 }
 
-export function toolsOffValue(off: readonly string[], key: string, enabled: boolean): string | null {
-  const next = new Set(off);
-  if (enabled) next.delete(key);
-  else next.add(key);
+export function toolKeysValue(keys: readonly string[], key: string, listed: boolean): string | null {
+  const next = new Set(keys);
+  if (listed) next.add(key);
+  else next.delete(key);
   return next.size === 0 ? null : JSON.stringify([...next].sort());
+}
+
+export type ToolChoices = { off: readonly string[]; on: readonly string[] };
+
+export function toolEnabled(tool: Pick<LocalApiPluginTool, "key" | "official">, { off, on }: ToolChoices): boolean {
+  return !off.includes(tool.key) && (tool.official || on.includes(tool.key));
+}
+
+export function toolSwitch(tool: Pick<LocalApiPluginTool, "key" | "official">, choices: ToolChoices, enabled: boolean): [string, string | null][] {
+  const changes: [string, string | null][] = [];
+  if (tool.official || (enabled && choices.off.includes(tool.key))) changes.push([TOOLS_OFF_KEY, toolKeysValue(choices.off, tool.key, !enabled)]);
+  if (!tool.official) changes.push([TOOLS_ON_KEY, toolKeysValue(choices.on, tool.key, enabled)]);
+  return changes;
+}
+
+export function afterSwitch({ off, on }: ToolChoices, changes: readonly [string, string | null][]): ToolChoices {
+  const next = new Map(changes);
+  return {
+    off: next.has(TOOLS_OFF_KEY) ? toolKeysOf(next.get(TOOLS_OFF_KEY)) : off,
+    on: next.has(TOOLS_ON_KEY) ? toolKeysOf(next.get(TOOLS_ON_KEY)) : on,
+  };
 }

@@ -96,6 +96,15 @@ fn a_zoomed_pin_keeps_the_point_under_the_pointer() {
 }
 
 #[test]
+fn a_pin_brought_back_knows_how_far_it_was_zoomed() {
+    use super::pin::shown_scale;
+    assert_eq!(shown_scale((420, 220), 10, (200, 100)), 2.0);
+    assert_eq!(shown_scale((120, 220), 10, (200, 400)), 0.5);
+    assert_eq!(shown_scale((221, 121), 10, (200, 100)), 1.0, "a rounded pixel is still its own size");
+    assert_eq!(shown_scale((0, 0), 10, (0, 0)), 0.1);
+}
+
+#[test]
 fn only_the_newest_hundred_screenshots_within_the_kept_days_stay() {
     use super::output::stale;
     use std::{path::PathBuf, time::{Duration, SystemTime}};

@@ -6,31 +6,35 @@ use std::{
     time::{Duration, Instant},
 };
 
+use fuyu_platform::elapsed::{Clock, Moment, SystemClock};
 use serde_json::json;
 
 use super::{register, TimerHost, TimerService, POMODORO_FINISHED_EVENT};
 use crate::{
     commands::CommandTable,
     events::RecordedEvents,
-    reminders::{RecordedReminders, Reminder, ReminderSink},
+    reminders::{RecordedReminders, Reminder, ReminderAction, ReminderSink},
     runtime::KernelEnv,
     settings::MemorySettings,
     timer::{
         breaks::{self, Presence},
         pomodoro::{self, Pomodoro, PomodoroRound},
-        texts::POMODORO_SOURCE,
+        standby::{self, StandbyTimer},
+        texts::{POMODORO_SOURCE, TIMER_SOURCE},
     },
 };
 
 struct Host {
     home: std::path::PathBuf,
     played: Arc<AtomicUsize>,
+    asleep: Mutex<Duration>,
+    off: AtomicBool,
 }
 
 impl Host {
     fn new(home: std::path::PathBuf) -> (Arc<Self>, Arc<AtomicUsize>) {
         let played = Arc::new(AtomicUsize::new(0));
-        (Arc::new(Self { home, played: Arc::clone(&played) }), played)
+        (Arc::new(Self { home, played: Arc::clone(&played), asleep: Mutex::new(Duration::ZERO), off: AtomicBool::new(false) }), played)
     }
 }
 
@@ -45,6 +49,19 @@ impl TimerHost for Host {
 
     fn home(&self) -> Option<std::path::PathBuf> {
         Some(self.home.clone())
+    }
+
+    fn timers_file(&self) -> Option<std::path::PathBuf> {
+        Some(self.home.join("timers.json"))
+    }
+
+    fn countdowns_on(&self) -> bool {
+        !self.off.load(Ordering::SeqCst)
+    }
+
+    fn clock(&self) -> Moment {
+        let now = SystemClock.now();
+        Moment { real: now.real + *self.asleep.lock().unwrap_or_else(PoisonError::into_inner), ..now }
     }
 }
 
@@ -247,5 +264,75 @@ fn disabling_breaks_mid_iteration_clears_reminders_progress_and_last_tick() {
     assert!(reminders.breaks().is_empty(), "break reminders must be cleared when disabled mid-iteration");
     assert!(service.break_progress().is_empty(), "break progress must be cleared on disable");
     assert!(service.lock().last_tick.is_none(), "last_tick must be cleared on disable");
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+fn countdown_service(name: &str) -> (Arc<TimerService>, Arc<Host>, Arc<AtomicUsize>, RecordedReminders, std::path::PathBuf) {
+    let home = temp_home(name);
+    let reminders = RecordedReminders::default();
+    let env = KernelEnv::headless(Arc::new(RecordedEvents::default()), Arc::new(MemorySettings::new()), Arc::new(reminders.clone()));
+    let (host, played) = Host::new(home.clone());
+    (TimerService::new(env, Arc::clone(&host) as Arc<dyn TimerHost>), host, played, reminders, home)
+}
+
+fn due_in(ms: i64) -> StandbyTimer {
+    StandbyTimer { id: "tea".into(), duration_ms: 60_000, due_at: chrono::Utc::now().timestamp_millis() + ms }
+}
+
+fn rung(reminders: &RecordedReminders) -> Vec<String> {
+    reminders.take_replaced().into_iter().filter(|(source, _)| source == TIMER_SOURCE).flat_map(|(_, list)| list).map(|reminder| reminder.id).collect()
+}
+
+#[test]
+fn a_countdown_is_rung_without_the_plugin_host_and_only_then_needs_a_thread() {
+    let (service, host, played, reminders, home) = countdown_service("away");
+    service.watch_countdowns();
+    assert!(!service.worker_running(), "nothing runs when there is no countdown");
+    assert!(service.countdown_plugin_checked_in(vec![due_in(60_000)], &[]).is_empty());
+    assert!(!service.worker_running(), "nothing runs while the plugin keeps the time");
+
+    service.plugin_host_down();
+    assert!(wait_until(|| service.worker_running()));
+    *host.asleep.lock().unwrap() = Duration::from_secs(90);
+    service.refresh();
+    assert!(wait_until(|| played.load(Ordering::SeqCst) == 1));
+    assert_eq!(rung(&reminders), ["timer:tea"]);
+    assert!(wait_until(|| !service.worker_running()));
+    assert!(home.join(standby::FILE_NAME).is_file());
+
+    let records = service.countdown_plugin_checked_in(vec![due_in(-30_000)], &[]);
+    assert_eq!(records.len(), 1);
+    service.countdown_plugin_rings(vec![standby::RingingTimer { id: "tea".into(), duration_ms: 60_000 }], false);
+    service.countdown_plugin_checked_in(Vec::new(), &["tea".into()]);
+    assert_eq!(played.load(Ordering::SeqCst), 1, "a host that is back does not ring again");
+    assert!(!home.join(standby::FILE_NAME).exists());
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_timer_plugin_the_user_switched_off_stays_quiet() {
+    let (service, host, played, reminders, home) = countdown_service("away-off");
+    service.countdown_plugin_checked_in(vec![due_in(1)], &[]);
+    host.off.store(true, Ordering::SeqCst);
+    service.plugin_host_down();
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(service.worker_running(), "the switch is only looked at when the countdown is due");
+    *host.asleep.lock().unwrap() = Duration::from_secs(90);
+    service.refresh();
+    assert!(wait_until(|| !service.worker_running()));
+    assert_eq!((played.load(Ordering::SeqCst), rung(&reminders).len()), (0, 0));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_reminder_is_closed_here_only_while_the_plugin_host_is_away() {
+    let (service, host, _, _, home) = countdown_service("away-acted");
+    service.countdown_plugin_checked_in(vec![due_in(1)], &[]);
+    assert!(!service.countdown_acted("timer:tea", ReminderAction::Dismiss));
+    service.plugin_host_down();
+    *host.asleep.lock().unwrap() = Duration::from_secs(90);
+    service.refresh();
+    assert!(wait_until(|| service.countdown_acted("timer:tea", ReminderAction::Dismiss)));
+    assert!(!service.countdown_acted("todos:1", ReminderAction::Dismiss));
     let _ = std::fs::remove_dir_all(&home);
 }

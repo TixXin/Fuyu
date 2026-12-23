@@ -3,7 +3,7 @@ import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import Loader from "@cordisjs/loader";
 import { Context } from "cordis";
-import { APP_HOST_EXTENSIONS } from "../app/host.mjs";
+import { APP_HOST_EXTENSIONS, connectRemoteForwards } from "../app/host.mjs";
 import { HOST_SHARED_MODULES } from "../protocol.mjs";
 import { SAVE_AFTER_MS, noteHost } from "./access.mjs";
 import { recordAccess } from "./access-kernel.mjs";
@@ -151,8 +151,8 @@ export async function startHost({
     const lifecycle = new PluginLifecycle({ suspendTimeoutMs, maxSnapshotBytes, now });
     ctx.effect(() => lifecycle.install(ctx), "plugin lifecycle");
     if (initialSnapshots) for (const [pid, snap] of Object.entries(initialSnapshots)) if (snap) lifecycle.storeSnapshot(pid, snap);
-    const remoteFor = (kind, plugin, payload = {}) =>
-      peer?.forPlugin(kind, plugin, payload) ?? workerPool?.forPlugin(kind, plugin, payload) ?? isolated?.forPlugin(kind, plugin, payload) ?? null;
+    const remoteFor = (kind, plugin, payload = {}, options = {}) =>
+      peer?.forPlugin(kind, plugin, payload) ?? workerPool?.forPlugin(kind, plugin, payload, options) ?? isolated?.forPlugin(kind, plugin, payload, options) ?? null;
     if (!isWorker) {
       const { IdleUnload } = await import("./idle-unload.mjs");
       unloading = new IdleUnload({
@@ -261,19 +261,16 @@ export async function startHost({
     const unreachable = isSubHost && !isWorker ? trackUnreachableSeams(ctx) : null;
     const onClientMessage = (msg) => { for (const listener of ctx.clients.messages) listener(msg); };
     if (!isSubHost) {
-      if (extensionMap.pluginActivities) {
-        extensionMap.pluginActivities.forward = (plugin, params) => remoteFor("rpc.deliver", plugin, { method: "activityPressed", params }) ?? false;
-      }
-      if (pluginWindows) {
-        pluginWindows.forward = (plugin, params) => void remoteFor("rpc.deliver", plugin, { method: "windowEvent", params })?.catch?.(() => null);
-      }
+      const remotePlugins = () => [...(workerPool ? entriesForTier("worker") : []), ...(isolated ? entriesForTier("process") : [])];
+      connectRemoteForwards({ extensionMap, remoteFor, remotePlugins, entryOfId, unloading, locale: () => hostLocale.current() });
+      if (pluginWindows) pluginWindows.forward = (plugin, params) => void remoteFor("rpc.deliver", plugin, { method: "windowEvent", params })?.catch?.(() => null);
     }
     if (workerPool) {
-      workerPool.attach({ activeIds: () => entriesForTier("worker"), entryOfId, gate, moves: gate.moves, serviceHub: services, netGateway: http.gateway, lifecycle, logs, rpc, extensions: instances, onClientMessage });
+      workerPool.attach({ activeIds: () => entriesForTier("worker"), entryOfId, gate, moves: gate.moves, serviceHub: services, netGateway: http.gateway, lifecycle, logs, rpc, extensions: instances, onClientMessage, devLog });
       for (const event of ["plugin-base/gate", "loader/entry-init", "loader/partial-dispose"]) ctx.on(event, () => workerPool.syncInBackground());
     }
     if (isolated) {
-      isolated.attach({ activeIds: () => entriesForTier("process"), entryOfId, gate, serviceHub: services, netGateway: http.gateway, lifecycle, logs, rpc, extensions: instances, onClientMessage });
+      isolated.attach({ activeIds: () => entriesForTier("process"), entryOfId, gate, serviceHub: services, netGateway: http.gateway, lifecycle, logs, rpc, extensions: instances, onClientMessage, devLog });
     }
     ctx.clients.activate = (plugin) => activation.forPlugin(plugin);
     ctx.clients.using = (plugin) => unloading.using(plugin);
@@ -292,7 +289,10 @@ export async function startHost({
       watchBuiltins(ctx, catalog);
     }
     const statusFlushers = new Set();
-    if (devLog) ctx.effect(() => watchStatus(ctx, logs, (list) => devLog.statuses(list), { gate, flushers: statusFlushers }), "development plugin states");
+    const tierHubs = [peer, workerPool, isolated].filter(Boolean);
+    const mergeTiers = (list) => tierHubs.reduce((merged, hub) => hub.merge(merged), list);
+    const watchHubs = (listener) => tierHubs.map((hub) => hub.watch(listener));
+    if (devLog) ctx.effect(() => watchStatus(ctx, logs, (list) => devLog.statuses(list), { gate, merge: mergeTiers, subscribe: watchHubs, flushers: statusFlushers }), "development plugin states");
     const { includeSubtree, rereads, migrationWatchdog } = await loadPluginsInclude({
       isWorker, isSubHost, pluginsFileUrl: PLUGINS_FILE, config, catalog, dir, dataDir, appVersion, tier, onlyPlugin, workerPoolEnabled,
       mainHostOfficialAllowlist, migrationSpecs, migrationClock, migrationWatchdogMs, now, ctx, services, rpc, entryOfId, watch, watchConfig, devLog, devTools,
@@ -302,16 +302,11 @@ export async function startHost({
     if (rpc && !isSubHost) void commands.syncIfChanged();
     const sampleMemory = () => (memory && collectModuleRoots ? memory.sample(collectModuleRoots(ctx, INTERNAL)) : Promise.resolve(null));
     const report = () => usage.report(ctx, allTimers(), (plugin) => gate.report(plugin), rust.counts(), memory?.snapshot() ?? null);
-    const mergeTiers = (list) => {
-      const withPeer = peer ? peer.merge(list) : list;
-      const withWorker = workerPool ? workerPool.merge(withPeer) : withPeer;
-      return isolated ? isolated.merge(withWorker) : withWorker;
-    };
-    const extras = createStatusExtras({ gate, report, services, ctx, commands, http, activation, unloading, devLog, instances: unreachable ? [...instances, unreachable] : instances, peer, workerPool, isolated });
+    const extras = createStatusExtras({ gate, report, services, ctx, commands, http, activation, unloading, devLog, instances: unreachable ? [...instances, unreachable] : instances, peer, workerPool, isolated, merge: mergeTiers });
     const status = () => mergeTiers(pluginStatus(ctx, logs, extras));
     const diagnoseAll = () =>
       devTools ? devTools.diagnose(ctx, status(), { appVersion, ignoredConfig: (plugin) => pluginConfig.ignoredKeys(plugin) }) : [];
-    await installDevDiagnosis({ devLog, watch, dir, ctx, services, activities: extensionMap.pluginActivities ?? null, diagnoseAll, appVersion, watchStatus, logs, extras, delayMs: DIAGNOSIS_DELAY_MS, flushers: statusFlushers });
+    await installDevDiagnosis({ devLog, watch, dir, ctx, services, activities: extensionMap.pluginActivities ?? null, remoteFor, diagnoseAll, appVersion, watchStatus, logs, extras, delayMs: DIAGNOSIS_DELAY_MS, flushers: statusFlushers });
     const flushStatus = () => {
       for (let round = 0; round < 4; round += 1) {
         let flushed = false;
@@ -334,7 +329,7 @@ export async function startHost({
     return {
       ctx, logs, status,
       diagnose: (plugin) => (!devTools ? (typeof plugin === "string" ? null : []) : typeof plugin === "string" ? (diagnoseAll().find((item) => item.id === plugin) ?? null) : diagnoseAll()),
-      watchStatus: (onChange, tickMs = 0, tickWhen = null) => watchStatus(ctx, logs, (list) => onChange(mergeTiers(list)), { ...extras, tickMs, tickWhen }),
+      watchStatus: (onChange, tickMs = 0, tickWhen = null) => watchStatus(ctx, logs, onChange, { ...extras, tickMs, tickWhen }),
       info: () => hostInfo(startedAt, safe, dev, includeSubtree()?.configError ?? null),
       sampleMemory,
       builtins: () => catalog?.plugins.map(({ id: bid, kind }) => ({ id: bid, kind })) ?? [],

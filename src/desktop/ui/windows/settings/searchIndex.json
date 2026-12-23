@@ -142,12 +142,12 @@
       "zh-CN": {
         "group": "GitHub 加速",
         "title": "启用 GitHub 加速",
-        "description": "优先通过可用镜像加速 GitHub 下载，失败时按顺序回退到其他镜像和直连"
+        "description": "优先通过可用镜像加速 GitHub 下载，没动静或失败时换其他镜像和直连"
       },
       "en": {
         "group": "GitHub acceleration",
         "title": "Enable GitHub acceleration",
-        "description": "Accelerate GitHub downloads through available mirrors and fall back sequentially to other mirrors and direct access"
+        "description": "Accelerate GitHub downloads through available mirrors, moving on to other mirrors and direct access when one is silent or fails"
       }
     },
     {
@@ -2581,6 +2581,128 @@
     {
       "page": "behaviorTuck",
       "zh-CN": {
+        "group": "什么时候收起",
+        "title": "自动贴边隐藏",
+        "description": "一段时间没有操作就贴到屏幕边，只露出一条边。 「只在这些时候」平时不收，只在选中的情况里贴边；「闲着就收」是一段时间没有操作就贴边。",
+        "options": [
+          "从不",
+          "只在这些时候",
+          "闲着就收"
+        ]
+      },
+      "en": {
+        "group": "When to tuck",
+        "title": "Tuck automatically",
+        "description": "The island tucks to the edge after a while without use and shows only a strip. “At chosen times” keeps the island out and tucks it only in the cases you pick. “When idle” tucks it after a while without use.",
+        "options": [
+          "Never",
+          "At chosen times",
+          "When idle"
+        ]
+      },
+      "since": "next"
+    },
+    {
+      "page": "behaviorTuck",
+      "zh-CN": {
+        "group": "什么时候收起",
+        "title": "闲置多久后隐藏"
+      },
+      "en": {
+        "group": "When to tuck",
+        "title": "Idle time"
+      }
+    },
+    {
+      "page": "behaviorTuck",
+      "zh-CN": {
+        "group": "什么时候收起",
+        "title": "这些时候不收起",
+        "description": "有正在进行的待办、Agent 在等你、音乐播放中、有未读消息时，岛一直留在屏幕上；音乐这项和「音乐」页里的是同一个开关"
+      },
+      "en": {
+        "group": "When to tuck",
+        "title": "Stay out while",
+        "description": "While a todo is in progress, an agent waits for you, music plays or messages are unread, the island stays on screen; Music is the same switch as on the Music page"
+      }
+    },
+    {
+      "page": "behaviorTuck",
+      "zh-CN": {
+        "group": "什么时候收起",
+        "title": "鼠标移开后再次隐藏"
+      },
+      "en": {
+        "group": "When to tuck",
+        "title": "Tuck again when the pointer leaves"
+      }
+    },
+    {
+      "page": "behaviorTuck",
+      "zh-CN": {
+        "group": "什么时候收起",
+        "title": "再次隐藏前等待"
+      },
+      "en": {
+        "group": "When to tuck",
+        "title": "Wait before tucking again"
+      }
+    },
+    {
+      "page": "behaviorTuck",
+      "zh-CN": {
+        "group": "什么时候收起",
+        "title": "全屏时贴边隐藏",
+        "description": "全屏程序（游戏、视频、演示）占住岛所在的屏幕时贴到顶部，退出后自动露出。"
+      },
+      "en": {
+        "group": "When to tuck",
+        "title": "Tuck away in full screen",
+        "description": "Tucks to the top edge while a full-screen app (a game, a video, slides) fills the island's screen, and slides back out afterwards."
+      }
+    },
+    {
+      "page": "behaviorTuck",
+      "zh-CN": {
+        "group": "什么时候收起",
+        "title": "前台窗口最大化时自动贴边",
+        "description": "岛所在屏幕的前台窗口最大化时贴到顶部，取消最大化或切离后恢复。"
+      },
+      "en": {
+        "group": "When to tuck",
+        "title": "Tuck when the front window is maximized",
+        "description": "Tucks to the top edge while the foreground window on the island's screen is maximized, and restores afterwards."
+      }
+    },
+    {
+      "page": "behaviorTuck",
+      "zh-CN": {
+        "group": "什么时候收起",
+        "title": "浏览器在前台时自动贴边",
+        "description": "浏览器窗口位于岛所在屏幕前台时贴到顶部，切离后恢复。"
+      },
+      "en": {
+        "group": "When to tuck",
+        "title": "Tuck while a browser is in front",
+        "description": "Tucks to the top edge while a browser is active on the island's screen, and restores when you switch away."
+      }
+    },
+    {
+      "page": "behaviorTuck",
+      "zh-CN": {
+        "group": "什么时候收起",
+        "title": "指定的软件在前台时自动贴边",
+        "description": "名单里选了贴边的软件在岛所在的屏幕前台时贴到顶部，切离后恢复。"
+      },
+      "en": {
+        "group": "When to tuck",
+        "title": "Tuck while a chosen app is in front",
+        "description": "Tucks to the top edge while an app set to tuck on the list is active on the island's screen, and restores when you switch away."
+      }
+    },
+    {
+      "page": "behaviorTuck",
+      "zh-CN": {
         "group": "隐藏后的样子",
         "title": "露出样式",
         "description": "顶边和底边贴边隐藏后露出多少"
@@ -2641,104 +2763,6 @@
         "group": "When tucked",
         "title": "Breathing mark",
         "description": "Breathing hint: the mark slowly fades in and out; it stays steady when the system reduces motion"
-      }
-    },
-    {
-      "page": "behaviorTuck",
-      "zh-CN": {
-        "group": "什么时候收起",
-        "title": "闲置时贴边隐藏",
-        "description": "一段时间没有操作后，岛贴到屏幕顶部，只露出一条边。"
-      },
-      "en": {
-        "group": "When to tuck",
-        "title": "Tuck to the edge when idle",
-        "description": "After a while without use, the island slides up to the top of the screen and shows only an edge."
-      }
-    },
-    {
-      "page": "behaviorTuck",
-      "zh-CN": {
-        "group": "什么时候收起",
-        "title": "闲置多久后隐藏"
-      },
-      "en": {
-        "group": "When to tuck",
-        "title": "Idle time"
-      }
-    },
-    {
-      "page": "behaviorTuck",
-      "zh-CN": {
-        "group": "什么时候收起",
-        "title": "这些时候不收起",
-        "description": "有正在进行的待办、Agent 在等你、音乐播放中、有未读消息时，岛一直留在屏幕上；音乐这项和「音乐」页里的是同一个开关"
-      },
-      "en": {
-        "group": "When to tuck",
-        "title": "Stay out while",
-        "description": "While a todo is in progress, an agent waits for you, music plays or messages are unread, the island stays on screen; Music is the same switch as on the Music page"
-      }
-    },
-    {
-      "page": "behaviorTuck",
-      "zh-CN": {
-        "group": "什么时候收起",
-        "title": "鼠标移开后再次隐藏"
-      },
-      "en": {
-        "group": "When to tuck",
-        "title": "Tuck again when the pointer leaves"
-      }
-    },
-    {
-      "page": "behaviorTuck",
-      "zh-CN": {
-        "group": "什么时候收起",
-        "title": "再次隐藏前等待"
-      },
-      "en": {
-        "group": "When to tuck",
-        "title": "Wait before tucking again"
-      }
-    },
-    {
-      "page": "behaviorTuck",
-      "zh-CN": {
-        "group": "什么时候收起",
-        "title": "游戏时贴边隐藏",
-        "description": "全屏程序占住岛所在的屏幕时贴到顶部，退出后自动露出。"
-      },
-      "en": {
-        "group": "When to tuck",
-        "title": "Tuck away during games",
-        "description": "Tucks to the top edge while a full-screen app fills the island's screen, and slides back out afterwards."
-      }
-    },
-    {
-      "page": "behaviorTuck",
-      "zh-CN": {
-        "group": "什么时候收起",
-        "title": "前台窗口最大化时自动贴边",
-        "description": "岛所在屏幕的前台窗口最大化时贴到顶部，取消最大化或切离后恢复。"
-      },
-      "en": {
-        "group": "When to tuck",
-        "title": "Tuck when the front window is maximized",
-        "description": "Tucks to the top edge while the foreground window on the island's screen is maximized, and restores afterwards."
-      }
-    },
-    {
-      "page": "behaviorTuck",
-      "zh-CN": {
-        "group": "什么时候收起",
-        "title": "浏览器在前台时自动贴边",
-        "description": "浏览器窗口位于岛所在屏幕前台时贴到顶部，切离后恢复。"
-      },
-      "en": {
-        "group": "When to tuck",
-        "title": "Tuck while a browser is in front",
-        "description": "Tucks to the top edge while a browser is active on the island's screen, and restores when you switch away."
       }
     },
     {
@@ -2822,13 +2846,13 @@
       "page": "behaviorPower",
       "zh-CN": {
         "group": "全屏和游戏",
-        "title": "游戏时贴边隐藏",
-        "description": "全屏程序占住岛所在的屏幕时贴到顶部，退出后自动露出。"
+        "title": "全屏时贴边隐藏",
+        "description": "全屏程序（游戏、视频、演示）占住岛所在的屏幕时贴到顶部，退出后自动露出。"
       },
       "en": {
         "group": "Full screen and games",
-        "title": "Tuck away during games",
-        "description": "Tucks to the top edge while a full-screen app fills the island's screen, and slides back out afterwards."
+        "title": "Tuck away in full screen",
+        "description": "Tucks to the top edge while a full-screen app (a game, a video, slides) fills the island's screen, and slides back out afterwards."
       }
     },
     {
@@ -2999,19 +3023,6 @@
       "page": "agentNoticeLook",
       "zh-CN": {
         "group": "停留多久",
-        "title": "没处理时再提醒",
-        "description": "等你确认或回答的会话过了这么久还在等，再弹一次并再响一次；每次等待只补一次"
-      },
-      "en": {
-        "group": "How long notices stay",
-        "title": "Remind again",
-        "description": "If a session is still waiting for your approval or answer this long, pop up and sound once more; once per wait"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "停留多久",
         "title": "等你回复的通知",
         "description": "看过 = 悬停过它，或切到了那个窗口"
       },
@@ -3041,6 +3052,19 @@
       "en": {
         "group": "How long notices stay",
         "title": "Failure notices"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "停留多久",
+        "title": "没处理时再提醒",
+        "description": "等你确认或回答的会话过了这么久还在等，再弹一次并再响一次；每次等待只补一次"
+      },
+      "en": {
+        "group": "How long notices stay",
+        "title": "Remind again",
+        "description": "If a session is still waiting for your approval or answer this long, pop up and sound once more; once per wait"
       }
     },
     {
@@ -3249,19 +3273,6 @@
       "page": "agentNoticeLook",
       "zh-CN": {
         "group": "通知的行为",
-        "title": "鼠标停着时最多留多久",
-        "description": "鼠标停着不动时，到这个时间也会收起；滚动或选字会重新计时"
-      },
-      "en": {
-        "group": "Notice behavior",
-        "title": "Max idle hover hold",
-        "description": "Safety cap when idle; scrolling or selecting text refreshes the hold automatically"
-      }
-    },
-    {
-      "page": "agentNoticeLook",
-      "zh-CN": {
-        "group": "通知的行为",
         "title": "点通知",
         "description": "另一个去处放在右上角的小按钮",
         "options": [
@@ -3290,6 +3301,19 @@
         "group": "Notice behavior",
         "title": "Several sessions at once",
         "description": "Stacked shows the edges of the ones behind; hovering always expands them into a list"
+      }
+    },
+    {
+      "page": "agentNoticeLook",
+      "zh-CN": {
+        "group": "通知的行为",
+        "title": "鼠标停着时最多留多久",
+        "description": "鼠标停着不动时，到这个时间也会收起；滚动或选字会重新计时"
+      },
+      "en": {
+        "group": "Notice behavior",
+        "title": "Max idle hover hold",
+        "description": "Safety cap when idle; scrolling or selecting text refreshes the hold automatically"
       }
     },
     {
@@ -3963,12 +3987,12 @@
       "zh-CN": {
         "group": "在岛上提示",
         "title": "外设电量显示在收起的岛上",
-        "description": "收起的岛上显示电量最低的那个外设"
+        "description": "收起的岛上显示电量最低的那个外设，超过 1 小时没应答的不算"
       },
       "en": {
         "group": "Shown on the island",
         "title": "Device batteries on the collapsed bar",
-        "description": "Shows the device with the lowest battery on the collapsed bar"
+        "description": "Shows the device with the lowest battery on the collapsed bar, leaving out devices that have not answered for an hour"
       }
     },
     {

@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError},
     time::Duration,
 };
@@ -55,12 +56,13 @@ pub struct Outlet {
     queue: ReminderQueue,
     pause: Option<NoticePause>,
     published: Option<IslandReminders>,
+    drawn_here: BTreeSet<String>,
     rung: bool,
 }
 
 impl Outlet {
     pub const fn new() -> Self {
-        Self { queue: ReminderQueue::new(), pause: None, published: None, rung: false }
+        Self { queue: ReminderQueue::new(), pause: None, published: None, drawn_here: BTreeSet::new(), rung: false }
     }
 
     pub fn paused(&self, now: i64) -> bool {
@@ -78,7 +80,7 @@ impl Outlet {
     }
 
     pub fn view(&self, world: World, now: i64) -> IslandReminders {
-        let reminders: Vec<Reminder> = self.queue.shown().iter().filter(|reminder| !reminder.drawn_by_island()).cloned().collect();
+        let reminders: Vec<Reminder> = self.queue.shown().iter().filter(|reminder| !reminder.drawn_by_island() || self.drawn_here.contains(&reminder.id)).cloned().collect();
         IslandReminders { held: !reminders.is_empty() && (world.covered || self.paused(now)), reminders }
     }
 
@@ -173,6 +175,14 @@ impl OutletRunner {
         self.ring(outlet);
     }
 
+    pub fn draw_here(&self, ids: &BTreeSet<String>) {
+        let mut outlet = self.lock();
+        if outlet.drawn_here != *ids {
+            outlet.drawn_here.clone_from(ids);
+            self.ring(outlet);
+        }
+    }
+
     pub fn withdraw(&self, settled: &dyn Fn(&Reminder) -> bool) {
         let mut outlet = self.lock();
         if outlet.queue.withdraw(settled) {
@@ -241,6 +251,10 @@ impl ReminderSink for OutletRunner {
 
     fn paused(&self) -> bool {
         OutletRunner::paused(self)
+    }
+
+    fn draw_here(&self, ids: &BTreeSet<String>) {
+        OutletRunner::draw_here(self, ids);
     }
 }
 

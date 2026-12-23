@@ -134,7 +134,10 @@ pub fn apply_loaded(
         };
         store::save(&dir.join(FILE_NAME), &next)?;
         let old = std::mem::replace(&mut loaded.file, next);
-        saved = Some(change_payload(&old.data, &loaded.file, Vec::new()).1);
+        let (fields, payload) = change_payload(&old.data, &loaded.file, Vec::new());
+        let lists: Vec<&str> = fields.into_iter().filter(|field| matches!(*field, "todos" | "scheduled")).collect();
+        loaded.outside.record(&lists, loaded.file.revision);
+        saved = Some(payload);
     }
     let data = (!conflicts.is_empty() || !updated_fields.is_empty()).then(|| loaded.file.data.clone());
     Ok((

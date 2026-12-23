@@ -7,7 +7,7 @@ use super::*;
 fn available() -> Runtime<u8> {
     let mut runtime = Runtime::new();
     runtime.begin_check("stable").unwrap();
-    runtime.complete_check(Some((1, "1.2.0".into(), "Notes".into())));
+    runtime.complete_check(Some((1, "1.2.0".into(), "Notes".into())), true);
     runtime
 }
 
@@ -58,7 +58,7 @@ fn failures_preserve_success_and_candidates_and_success_resets_backoff() {
     assert_eq!(runtime.snapshot.channel.as_deref(), Some("stable"));
     assert!(runtime.begin_install(Some("1.2.0"), Some("beta")).is_err());
     runtime.begin_check("stable").unwrap();
-    runtime.complete_check(None);
+    runtime.complete_check(None, true);
     assert_eq!(runtime.snapshot.check_failures, 0);
     assert!(runtime.pending.is_none());
     assert!(runtime.snapshot.next_version.is_empty());
@@ -87,7 +87,7 @@ fn a_background_download_stages_its_installer_on_disk_until_installed() {
     assert_eq!(runtime.snapshot.stage, Stage::Ready);
     assert!(path.is_file());
     runtime.begin_check("stable").unwrap();
-    runtime.complete_check(Some((2, "1.2.0".into(), "Notes".into())));
+    runtime.complete_check(Some((2, "1.2.0".into(), "Notes".into())), true);
     assert_eq!(runtime.snapshot.stage, Stage::Ready);
     assert!(path.is_file());
     let (installed, taken) = runtime.begin_install(Some("1.2.0"), Some("stable")).unwrap();
@@ -108,7 +108,7 @@ fn a_newer_version_or_latest_cleans_up_the_previous_staged_file() {
     assert!(old_path.is_file());
 
     runtime.begin_check("stable").unwrap();
-    runtime.complete_check(Some((3, "1.3.0".into(), String::new())));
+    runtime.complete_check(Some((3, "1.3.0".into(), String::new())), true);
     assert_eq!(runtime.snapshot.stage, Stage::Available);
     assert!(runtime.ready.is_none());
     assert!(!old_path.exists());
@@ -123,9 +123,47 @@ fn a_newer_version_or_latest_cleans_up_the_previous_staged_file() {
     runtime.finish_download(update, staged2);
     assert!(path2.is_file());
     runtime.begin_check("stable").unwrap();
-    runtime.complete_check(None);
+    runtime.complete_check(None, true);
     assert_eq!(runtime.snapshot.stage, Stage::Latest);
     assert!(!path2.exists());
+}
+
+#[test]
+fn a_downloaded_update_stays_until_every_source_answered() {
+    let mut runtime = available();
+    let update = runtime.begin_download("1.2.0", "stable").unwrap();
+    let (staged, path) = make_staged("unanswered", b"installer");
+    runtime.finish_download(update, staged);
+    runtime.snapshot.download_source = Some("GitHub".into());
+
+    for found in [None, Some((5, "1.1.9".to_owned(), "Older".to_owned()))] {
+        runtime.begin_check("stable").unwrap();
+        runtime.complete_check(found, false);
+        assert_eq!(runtime.snapshot.stage, Stage::Ready);
+        assert_eq!(runtime.offered(), Some(("1.2.0", "Notes")));
+        assert_eq!(runtime.snapshot.download_source.as_deref(), Some("GitHub"));
+        assert_eq!(runtime.pending, Some(1));
+        assert!(path.is_file());
+    }
+
+    runtime.begin_check("stable").unwrap();
+    runtime.complete_check(Some((6, "1.3.0".into(), String::new())), false);
+    assert_eq!((runtime.snapshot.stage, runtime.offered()), (Stage::Available, Some(("1.3.0", ""))));
+    assert!(!path.exists());
+}
+
+#[test]
+fn a_downloaded_beta_is_not_kept_for_the_stable_channel() {
+    let mut runtime = Runtime::new();
+    runtime.begin_check("beta").unwrap();
+    runtime.complete_check(Some((1, "1.3.0-beta.1".into(), String::new())), true);
+    let update = runtime.begin_download("1.3.0-beta.1", "beta").unwrap();
+    let (staged, path) = make_staged("other-channel", b"installer");
+    runtime.finish_download(update, staged);
+    runtime.begin_check("stable").unwrap();
+    runtime.complete_check(None, false);
+    assert_eq!((runtime.snapshot.stage, runtime.offered()), (Stage::Latest, None));
+    assert!(!path.exists());
 }
 
 #[test]

@@ -3,6 +3,14 @@ import type { TodoStoreNotice } from "./todoStore";
 
 export function todoNoticeText(notice: TodoStoreNotice, t: Pick<Translations, "localeTag" | "notebook">): string {
   const texts = t.notebook.dataNotice;
+  if ("lost" in notice) {
+    const images = notice.images ?? [];
+    return [
+      texts[notice.kind](notice.title),
+      notice.lost ? texts.lostText(notice.lost) : "",
+      images.length > 0 ? texts.lostImages(images.length, images.join(" ")) : "",
+    ].filter(Boolean).join(" ");
+  }
   const date = (value: Date, time: boolean) =>
     new Intl.DateTimeFormat(t.localeTag, { dateStyle: "medium", ...(time ? { timeStyle: "short" } : {}) }).format(value);
   const text = () => {

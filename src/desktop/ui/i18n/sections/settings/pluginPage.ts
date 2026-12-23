@@ -70,6 +70,8 @@ export type SettingsPluginPageText = {
   notices: { label: string; hint: string; muted: string; aria: (name: string) => string; mutedTag: string; mutedTitle: string };
   openPageTitle: (name: string) => string;
   pageOffTitle: string;
+  pageRefused: string;
+  pageRefusedTitle: string;
   openSettingsTitle: string;
   versions: { localNewer: (version: string) => string; local: (version: string) => string };
   suggest: { title: string; all: (count: number) => string; browse: string; browseHint: string };
@@ -514,6 +516,8 @@ export const zhCN: SettingsPluginPageText = {
   },
   openPageTitle: (name) => `展开岛，切到「${name}」这一页`,
   pageOffTitle: "插件开着时才能在岛上打开",
+  pageRefused: "现在没有岛上页面",
+  pageRefusedTitle: "它可能在自己的设置里关掉了岛上页面",
   openSettingsTitle: "打开这个插件的设置",
   versions: { localNewer: (version) => `本地版本 v${version}（比市场新）`, local: (version) => `v${version}（本地）` },
   suggest: { title: "还可以装这些", all: (count) => `全部 ${count} 个 ›`, browse: "浏览插件市场", browseHint: "按分类看全部插件" },
@@ -986,6 +990,8 @@ export const en: SettingsPluginPageText = {
   },
   openPageTitle: (name) => `Expand the island and switch to “${name}”`,
   pageOffTitle: "Turn the plugin on to open it on the island",
+  pageRefused: "No island page right now",
+  pageRefusedTitle: "Its island page may be off in the plugin's own settings",
   openSettingsTitle: "Open this plugin's settings",
   versions: { localNewer: (version) => `Local version v${version} (newer than the market)`, local: (version) => `v${version} (local)` },
   suggest: { title: "More to try", all: (count) => `All ${count} ›`, browse: "Browse the plugin market", browseHint: "See every plugin by category" },

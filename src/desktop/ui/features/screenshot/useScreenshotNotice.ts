@@ -117,7 +117,7 @@ export function useScreenshotNotice(card: ScreenshotCardState, withSource: boole
     dragScreenshot(taken.path).then(() => card.dismiss(), report);
   };
 
-  const text = taken && message?.path === taken.path ? message.text : taken?.saved ? t.card.saved : t.card.copied;
+  const text = taken && message?.path === taken.path ? message.text : taken?.saved ? (taken.uncopied ? t.undelivered.copyAfterSave(true) : t.card.saved) : t.card.copied;
   const extraActions = useSyncExternalStore(subscribeCardActions, cardActions, cardActions);
 
   const runAction = (id: string) => {

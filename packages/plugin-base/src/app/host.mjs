@@ -15,6 +15,7 @@ import { PluginUriRouter } from "./uri.mjs";
 export { APP_RENAMED, APP_RENAMED_SPECS, STAGE_ENV_VAR } from "./renamedBuiltins.mjs";
 export { ACTIVITY_PRESSED } from "./activities.mjs";
 export { EXTENSIONS_BRIDGE_DEF, EXTENSIONS_BRIDGE_NAME, PluginExtensions, REMOTE_CALLBACK_PREFIX } from "./extensions.mjs";
+export { connectRemoteForwards } from "./remote-forwards.mjs";
 export { installRemoteExtensions, invokeRemoteCallback } from "./remote-extensions.mjs";
 export { LEGACY_SEAM_SUNSET_VERSION, installRemoteSeams } from "./remote-seams.mjs";
 export { INTENTS_MAX_INLINE_BYTES, INTENTS_MAX_PATHS, INTENTS_SERVICE_NAME, PluginIntents, checkSafePayloadFile, intentsDef, resolveCommandViewHandoff, sanitizeTypedPayload } from "./intents.mjs";
@@ -25,7 +26,7 @@ export {
   PluginMacosWidgets,
   macosWidgetsDef,
 } from "./macosWidgets.mjs";
-export { MCP_TOOL_CALL, MCP_TOOLS_LIST } from "./mcp-tools.mjs";
+export { MCP_TOOL_CALL, MCP_TOOL_CANCEL, MCP_TOOLS_LIST } from "./mcp-tools.mjs";
 export { ISLAND_NOTICE_TIMEOUT_MS, ISLAND_REQUEST_EVENT, ISLAND_TIMEOUT_MS, ISLAND_WINDOW } from "./island.mjs";
 export {
   ISLAND_SURFACE_ATTENTION_MAX,

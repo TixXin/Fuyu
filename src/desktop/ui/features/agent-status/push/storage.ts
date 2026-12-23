@@ -1,3 +1,4 @@
+import { registerSettingTidying } from "../../../lib/settings-backup/settingTidying.ts";
 import { readJson, writeJson } from "../../../lib/storage.ts";
 
 export const AGENT_PUSH_STORAGE_KEY = "fuyu-agent-push";
@@ -60,6 +61,8 @@ export function normalizeAgentPushSettings(value: unknown): AgentPushSettings {
     titleOnly: bool(raw.titleOnly, fallback.titleOnly),
   };
 }
+
+registerSettingTidying(AGENT_PUSH_STORAGE_KEY, normalizeAgentPushSettings);
 
 export function loadAgentPushSettings(): AgentPushSettings {
   return normalizeAgentPushSettings(readJson(AGENT_PUSH_STORAGE_KEY));

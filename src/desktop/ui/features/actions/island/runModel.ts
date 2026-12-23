@@ -54,7 +54,7 @@ export function iconOf(doc: unknown): string | null {
   return isObject(doc) && typeof doc.icon === "string" && doc.icon !== "" ? doc.icon : null;
 }
 
-function paramSpec(raw: unknown, lang: Lang): ParamSpec | null {
+export function paramSpec(raw: unknown, lang: Lang): ParamSpec | null {
   if (!isObject(raw) || typeof raw.id !== "string" || !PARAM_TYPES.has(String(raw.type))) return null;
   const type = raw.type as ParamSpec["type"];
   const options = Array.isArray(raw.options) ? raw.options.filter((item): item is string => typeof item === "string") : [];
@@ -125,6 +125,11 @@ function idList(raw: unknown, max: number): string[] {
 export function normalizePicks(raw: unknown): IslandPicks {
   const value = isObject(raw) ? raw : {};
   return { dock: idList(value.dock, DOCK_MAX), widget: idList(value.widget, WIDGET_MAX) };
+}
+
+export function livePicks(picks: IslandPicks, known: ReadonlySet<string>): IslandPicks {
+  if (known.size === 0) return picks;
+  return { dock: picks.dock.filter((id) => known.has(id)), widget: picks.widget.filter((id) => known.has(id)) };
 }
 
 export function togglePick(list: readonly string[], id: string, max: number): string[] | null {

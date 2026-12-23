@@ -157,7 +157,7 @@ test("memory that macOS can hand out counts, not only the pages that are wholly 
     acquire({ ...base, label: "second" })();
     first();
     const browsers = acquireBrowsers({ label: "pages", want: 3, dir, cap: 5, sleep: stop, log: () => {} });
-    assert.equal(browsers.granted, 3);
+    assert.equal(browsers.granted, 2);
     browsers.release();
   } finally {
     os.freemem = freemem;

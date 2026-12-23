@@ -216,6 +216,14 @@ impl KeepAwakeService {
         self.sync_agent_state(policy, Some(agent_busy), None, Some((self.on_battery)()))
     }
 
+    pub fn report_agent_busy(&self, agent_busy: bool, switched_on: impl Fn() -> bool) -> Result<KeepAwakeSnapshot, String> {
+        let snapshot = self.set_agent_busy(agent_busy && switched_on())?;
+        if agent_busy && !switched_on() {
+            return self.set_agent_busy(false);
+        }
+        Ok(snapshot)
+    }
+
     pub fn set_phone_connected(&self, connected: bool) -> Result<KeepAwakeSnapshot, String> {
         let policy = settings::try_global().map(|hub| policy_from_settings(&hub.settings()));
         self.sync_agent_state(policy, None, Some(connected), Some((self.on_battery)()))
@@ -323,6 +331,36 @@ mod tests {
         service.set_manual(true, Some(5)).unwrap();
         service.shutdown();
         assert_eq!(applied.0.lock().unwrap().last(), Some(&KeepAwakeLevel::Off));
+    }
+
+    #[test]
+    fn a_busy_agent_scan_follows_the_charger_without_any_power_event() {
+        let applied = Applied::default();
+        let battery = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let battery_reader = Arc::clone(&battery);
+        let service = KeepAwakeService::new_with_battery(
+            Box::new(applied.clone()),
+            Box::new(|_| {}),
+            Box::new(move || battery_reader.load(std::sync::atomic::Ordering::SeqCst)),
+        );
+        service.set_phone_connected(true).unwrap();
+        assert!(service.set_agent_busy(true).unwrap().active);
+        battery.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(!service.set_agent_busy(true).unwrap().active);
+        battery.store(false, std::sync::atomic::Ordering::SeqCst);
+        assert!(service.set_agent_busy(true).unwrap().active);
+        assert_eq!(*applied.0.lock().unwrap(), vec![KeepAwakeLevel::System, KeepAwakeLevel::Off, KeepAwakeLevel::System]);
+    }
+
+    #[test]
+    fn a_late_scan_cannot_keep_the_computer_awake_once_the_agents_are_off() {
+        let service = KeepAwakeService::new(Box::new(Applied::default()), Box::new(|_| {}));
+        service.set_phone_connected(true).unwrap();
+        assert!(service.report_agent_busy(true, || true).unwrap().active);
+        assert!(!service.report_agent_busy(true, || false).unwrap().active);
+        let switched_off_meanwhile = std::cell::Cell::new(true);
+        assert!(!service.report_agent_busy(true, || switched_off_meanwhile.replace(false)).unwrap().active);
+        assert!(!service.state().active);
     }
 
     #[test]

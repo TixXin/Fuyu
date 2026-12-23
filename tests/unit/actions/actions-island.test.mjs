@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cardOf, DOCK_MAX, isIslandAction, normalizePicks, paramValuesOf, promptOf, togglePick } from "../../../src/desktop/ui/features/actions/island/runModel.ts";
+import { cardOf, DOCK_MAX, isIslandAction, livePicks, normalizePicks, paramValuesOf, promptOf, togglePick } from "../../../src/desktop/ui/features/actions/island/runModel.ts";
 
 const result = (fields) => ({ runId: "r1", actionId: "local/abcd1234", state: "done", output: null, shown: [], ai: null, error: null, ...fields });
 
@@ -50,6 +50,12 @@ test("the side dock never holds more than four actions", () => {
   assert.deepEqual(normalizePicks({ dock: ["a", "b", "a", "c", "d", "e", 3], widget: "x" }), { dock: ["a", "b", "c", "d"], widget: [] });
   assert.equal(togglePick(["a", "b", "c", "d"], "e", DOCK_MAX), null);
   assert.deepEqual(togglePick(["a", "b", "c", "d"], "b", DOCK_MAX), ["a", "c", "d"]);
+});
+
+test("picks of deleted actions are dropped, but not while the actions are still unknown", () => {
+  const picks = { dock: ["a", "b"], widget: ["b", "c"] };
+  assert.deepEqual(livePicks(picks, new Set(["a", "c", "d"])), { dock: ["a"], widget: ["c"] });
+  assert.deepEqual(livePicks(picks, new Set()), picks);
 });
 
 test("only actions meant for the island, made for this computer and switched on can be picked", () => {

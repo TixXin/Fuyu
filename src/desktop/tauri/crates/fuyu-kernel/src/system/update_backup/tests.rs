@@ -4,6 +4,7 @@ use std::{
 };
 
 use super::{
+    rollback,
     store::{self, Request, BACKUP_DIR, KEEP, PENDING},
     RestoreFailure,
 };
@@ -87,7 +88,7 @@ fn restore_puts_files_back_on_the_next_start() {
     let id = "pre-update-0.3.9-20261115-100000";
     fs::write(home.join("todos.json"), "broken").unwrap();
     fs::remove_file(home.join("plugins-data/demo/state.json")).unwrap();
-    let keys = store::prepare_restore(&home, id).unwrap();
+    let keys = rollback::prepare_restore(&home, id, "0.4.1", None).unwrap();
     assert_eq!(keys.get("fuyu-locale").map(String::as_str), Some("\"en\""));
     assert_eq!(fs::read_to_string(home.join("todos.json")).unwrap(), "broken");
     assert_eq!(serde_json::to_value(store::list(&home)).unwrap()["pendingRestore"], id);
@@ -106,7 +107,7 @@ fn a_cancelled_restore_leaves_the_files_alone_on_the_next_start() {
     store::cancel_restore(&home).unwrap();
     store::create(&home, &request("20261115-100000", 1, "{}")).unwrap();
     fs::write(home.join("todos.json"), "[3]").unwrap();
-    store::prepare_restore(&home, "pre-update-0.3.9-20261115-100000").unwrap();
+    rollback::prepare_restore(&home, "pre-update-0.3.9-20261115-100000", "0.4.1", None).unwrap();
     store::cancel_restore(&home).unwrap();
     assert!(serde_json::to_value(store::list(&home)).unwrap()["pendingRestore"].is_null());
     assert_eq!(store::apply_pending(&home).unwrap(), None);
@@ -132,7 +133,7 @@ fn cancel_restore_waits_out_a_brief_lock_on_the_pending_marker() {
     let home = temp_home("cancel-held");
     seed(&home);
     store::create(&home, &request("20261115-100000", 1, "{}")).unwrap();
-    store::prepare_restore(&home, "pre-update-0.3.9-20261115-100000").unwrap();
+    rollback::prepare_restore(&home, "pre-update-0.3.9-20261115-100000", "0.4.1", None).unwrap();
     let marker = home.join(BACKUP_DIR).join(PENDING);
     let held = fs::OpenOptions::new().read(true).share_mode(0).open(&marker).unwrap();
     let release = std::thread::spawn(move || {
@@ -152,9 +153,9 @@ fn damaged_or_unknown_backups_are_refused() {
     store::create(&home, &request("20261115-100000", 1, "{}")).unwrap();
     let id = "pre-update-0.3.9-20261115-100000";
     fs::write(home.join(BACKUP_DIR).join(id).join("files/todos.json"), "tampered").unwrap();
-    assert_eq!(store::prepare_restore(&home, id).unwrap_err().code(), "updateBackup.corrupt");
-    assert_eq!(store::prepare_restore(&home, "../escape").unwrap_err().code(), "updateBackup.notFound");
-    assert_eq!(store::prepare_restore(&home, "pre-update-missing").unwrap_err().code(), "updateBackup.notFound");
+    assert_eq!(rollback::prepare_restore(&home, id, "0.4.1", None).unwrap_err().code(), "updateBackup.corrupt");
+    assert_eq!(rollback::prepare_restore(&home, "../escape", "0.4.1", None).unwrap_err().code(), "updateBackup.notFound");
+    assert_eq!(rollback::prepare_restore(&home, "pre-update-missing", "0.4.1", None).unwrap_err().code(), "updateBackup.notFound");
     let _ = fs::remove_dir_all(&home);
 }
 
@@ -171,7 +172,7 @@ fn broken_plugin_files_newer_than_the_backup_are_reported() {
 
 fn restore_latest(home: &Path) {
     let id = "pre-update-0.3.9-20261115-100000";
-    store::prepare_restore(home, id).unwrap();
+    rollback::prepare_restore(home, id, "0.4.1", None).unwrap();
     assert_eq!(store::apply_pending(home).unwrap().as_deref(), Some(id));
 }
 
@@ -230,6 +231,64 @@ fn a_backup_before_a_background_install_or_sync_settles_the_clipboard_first_and_
     let _ = fs::remove_dir_all(&home);
 }
 
+fn only_backup(home: &Path) -> serde_json::Value {
+    let id = serde_json::to_value(store::list(home)).unwrap()["backups"][0]["id"].as_str().unwrap().to_owned();
+    let dir = home.join(BACKUP_DIR).join(&id);
+    let read = |name: &str| serde_json::from_str::<serde_json::Value>(&fs::read_to_string(dir.join(name)).unwrap()).unwrap();
+    serde_json::json!({ "id": id, "manifest": read("manifest.json"), "page": read("local-storage.json") })
+}
+
+#[test]
+fn a_backup_made_while_the_settings_file_is_damaged_or_holds_nothing_leaves_the_settings_out() {
+    for content in ["damaged", r#"{"app":"fuyu","version":1,"keys":{}}"#] {
+        let home = temp_home("damaged-settings");
+        seed(&home);
+        fs::write(home.join("settings.json"), content).unwrap();
+        fs::write(home.join("settings-sync-meta.json"), "times").unwrap();
+        super::create_from_settings_file(&home, "0.4.0", "0.4.1", || ()).unwrap();
+        let backup = only_backup(&home);
+        let manifest = &backup["manifest"];
+        assert!(manifest["files"].as_array().unwrap().iter().all(|file| file["path"] != "settings.json"));
+        assert!(manifest["skipped"].as_array().unwrap().iter().any(|name| name == "settings.json"));
+        assert!(manifest.get("settingsTimes").is_none());
+
+        let kept = fs::read_to_string(home.join("todos.json")).unwrap();
+        for (name, content) in [("settings.json", "made again since"), ("settings-sync-meta.json", "times since"), ("todos.json", "changed since")] {
+            fs::write(home.join(name), content).unwrap();
+        }
+        rollback::prepare_restore(&home, backup["id"].as_str().unwrap(), "0.4.1", None).unwrap();
+        assert!(store::apply_pending(&home).unwrap().is_some());
+        assert_eq!(fs::read_to_string(home.join("settings.json")).unwrap(), "made again since");
+        assert_eq!(fs::read_to_string(home.join("settings-sync-meta.json")).unwrap(), "times since");
+        assert_eq!(fs::read_to_string(home.join("todos.json")).unwrap(), kept);
+        let _ = fs::remove_dir_all(&home);
+    }
+}
+
+#[test]
+fn a_settings_file_that_starts_with_a_mark_is_not_taken_for_a_damaged_one() {
+    let home = temp_home("marked-settings");
+    let settings = r#"{"app":"fuyu","version":1,"exportedAt":"2026-12-01T00:00:00.000Z","keys":{"fuyu-locale":"\"en\""}}"#;
+    fs::write(home.join("settings.json"), format!("\u{feff}{settings}")).unwrap();
+    super::create_from_settings_file(&home, "0.4.0", "0.4.1", || ()).unwrap();
+    let backup = only_backup(&home);
+    assert_eq!(backup["page"]["fuyu-locale"], "\"en\"");
+    assert_eq!(backup["manifest"]["files"][0]["path"], "settings.json");
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn no_backup_is_made_while_the_settings_file_cannot_be_read() {
+    let home = temp_home("unreadable-settings");
+    seed(&home);
+    let _ = fs::remove_file(home.join("settings.json"));
+    fs::create_dir_all(home.join("settings.json")).unwrap();
+    assert_eq!(super::create_from_settings_file(&home, "0.4.0", "0.4.1", || ()).unwrap_err().code(), "updateBackup.failed");
+    assert!(super::create_before_sync(&home, "0.4.0", || ()).is_err());
+    assert!(serde_json::to_value(store::list(&home)).unwrap()["backups"].as_array().unwrap().is_empty());
+    let _ = fs::remove_dir_all(&home);
+}
+
 #[test]
 fn the_times_of_the_settings_go_back_together_with_the_settings() {
     let home = temp_home("settings-times");
@@ -246,7 +305,7 @@ fn the_times_of_the_settings_go_back_together_with_the_settings() {
         store::create(&home, &request(stamp, 1, "{}")).unwrap();
         fs::write(home.join("settings.json"), "{\"a\":2}").unwrap();
         fs::write(&times, "new times").unwrap();
-        store::prepare_restore(&home, id).unwrap();
+        rollback::prepare_restore(&home, id, "0.4.1", None).unwrap();
         assert_eq!(store::apply_pending(&home).unwrap().as_deref(), Some(id));
         assert_eq!(fs::read_to_string(home.join("settings.json")).unwrap(), "{\"a\":1}");
         assert_eq!(fs::read_to_string(&times).ok().as_deref(), with_times.then_some("old times"));
@@ -267,7 +326,7 @@ fn the_settings_and_their_times_change_together_or_not_at_all_when_a_file_is_in_
         fs::write(&times, "new times").unwrap();
         fs::remove_file(home.join(blocked)).unwrap();
         fs::create_dir_all(home.join(blocked).join("in-the-way")).unwrap();
-        store::prepare_restore(&home, "pre-update-0.3.9-20261115-100000").unwrap();
+        rollback::prepare_restore(&home, "pre-update-0.3.9-20261115-100000", "0.4.1", None).unwrap();
         assert_eq!(store::apply_pending(&home).unwrap_err(), RestoreFailure::Incomplete(vec![blocked.to_owned()]));
         assert_eq!(fs::read_to_string(&times).unwrap(), times_after, "{blocked}");
         if blocked != "settings.json" {

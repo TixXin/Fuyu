@@ -271,3 +271,29 @@ fn agent_background_runner_starts_on_enable_exits_on_disable_and_restarts() {
     assert!(wait_until(&|| !super::is_running()));
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn switching_the_agents_off_lets_the_computer_sleep_before_this_loop_saw_them_busy() {
+    use crate::system::{
+        keep_awake::{AwakeBackend, KeepAwakeLevel},
+        keep_awake_service::KeepAwakeService,
+    };
+
+    struct Quiet;
+    impl AwakeBackend for Quiet {
+        fn apply(&self, _level: KeepAwakeLevel) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    let service = KeepAwakeService::new(Box::new(Quiet), Box::new(|_| {}));
+    service.set_phone_connected(true).unwrap();
+    super::lock().last_keep_awake = None;
+    assert!(service.set_agent_busy(true).unwrap().agent_active);
+    super::release_keep_awake(&service);
+    assert!(!service.state().agent_active);
+    assert!(!service.set_phone_connected(true).unwrap().agent_active);
+    service.set_manual(true, None).unwrap();
+    super::release_keep_awake(&service);
+    assert!(service.state().manual_active);
+}

@@ -9,7 +9,7 @@ use chrono::{Local, TimeZone, Utc};
 use serde_json::{json, Value};
 
 use super::*;
-use crate::calendar::{graph, graph_auth, ics::CalendarEvent};
+use crate::calendar::{graph, graph_auth, ics::CalendarEvent, sources::MAX_SOURCES};
 
 type Seen = (String, Option<String>, Option<String>);
 
@@ -416,6 +416,30 @@ fn a_new_account_is_added_and_the_same_account_is_refreshed_in_place() {
     assert_eq!(unnamed.name, "bob@contoso.com");
     let json = serde_json::to_string(&list).unwrap();
     assert!(json.contains("\"kind\":\"microsoftGraph\"") && !json.to_lowercase().contains("token"), "{json}");
+}
+
+#[test]
+fn what_changes_while_the_sign_in_is_stored_stays_changed() {
+    let dir = std::env::temp_dir().join(format!("fuyu-graph-keep-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    for id in ["gone", "stays"] {
+        sources::add(&dir, &saved(id, SourceKind::Ics, ""), "https://a").unwrap();
+    }
+    let keep = |new_id: &str, meanwhile: &dyn Fn()| {
+        keep_account(&dir, None, "ann@outlook.com", None, &[], new_id.into(), |_| {
+            meanwhile();
+            Ok(())
+        })
+    };
+    keep("cal-1", &|| {
+        sources::remove(&dir, "gone").unwrap();
+        sources::add(&dir, &saved("new", SourceKind::Ics, ""), "https://b").unwrap();
+    })
+    .unwrap();
+    assert_eq!(keep("cal-2", &|| {}).unwrap().id, "cal-1");
+    let ids: Vec<String> = sources::read(&dir).unwrap().into_iter().map(|source| source.id).collect();
+    assert_eq!(ids, ["stays", "new", "cal-1"]);
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

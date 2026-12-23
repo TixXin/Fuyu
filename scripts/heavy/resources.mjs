@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { inflateRawSync } from "node:zlib";
-import { isRegression } from "./browsers.mjs";
+import { browserCost, changedPagesJobs, isRegression, wantedBrowsers } from "./browsers.mjs";
 import { alive, isCargoBuild, readSlots } from "./queue.mjs";
 
 export const DEFAULT_LIGHT_WORKTREES = 4;
@@ -54,15 +54,17 @@ export function classifyJob(command) {
     return { tier: "rust-dev", pool: "rust", cpu: 6, ramGB: 4, localEligible: false };
   }
   if (isRegression(words)) {
-    return { tier: "regression", pool: "light", cpu: 3, ramGB: 2.5, localEligible: false };
+    return { tier: "regression", pool: "light", ...browserCost(wantedBrowsers(words)), localEligible: false };
   }
   const plan = decodeTestChangedPlan(words);
   if (plan) {
+    const pages = Array.isArray(plan.pages) ? plan.pages.length : 0;
+    const browsers = pages > 0 ? browserCost(changedPagesJobs(pages)) : { cpu: 0, ramGB: 0 };
     if (plan.rust !== null && plan.rust !== undefined) {
-      return { tier: "rust-dev", pool: "rust", cpu: 6, ramGB: 4, localEligible: false };
+      return { tier: "rust-dev", pool: "rust", cpu: Math.max(6, browsers.cpu), ramGB: Math.max(4, browsers.ramGB), localEligible: false };
     }
-    if (Array.isArray(plan.pages) && plan.pages.length > 0) {
-      return { tier: "regression", pool: "light", cpu: 3, ramGB: 2.5, localEligible: false };
+    if (pages > 0) {
+      return { tier: "regression", pool: "light", ...browsers, localEligible: false };
     }
     const testCount = Array.isArray(plan.tests) ? plan.tests.length : 0;
     if (testCount <= 20) {

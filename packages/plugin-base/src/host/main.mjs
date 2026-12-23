@@ -170,6 +170,10 @@ try {
     if (values.tier === "process") {
       const hello = await link.call("isolated.hello", {}).catch(() => null);
       link.setRemoteServices(hello?.remoteServices);
+      if (values.plugin && hello?.dev) {
+        const { forwardConsole } = await import("./dev-log.mjs");
+        forwardConsole((id) => id === values.plugin, (record) => void link.call("isolated.console", record).catch(() => null));
+      }
       if (values.plugin && hello?.snapshot) initialSnapshots = { [values.plugin]: hello.snapshot };
     } else {
       const hello = await link.call("peer.hello", {}).catch(() => null);

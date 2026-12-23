@@ -22,14 +22,15 @@
   order: -1;
 }
 
-.opacity-card .settings-row__main {
-  flex-direction: column;
+.settings-row.opacity-card .settings-row__main {
+  flex-flow: column nowrap;
   align-items: stretch;
   gap: var(--space-md);
 }
 
-.opacity-card .settings-row__control {
+.settings-row.opacity-card .settings-row__control {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-md);
 }

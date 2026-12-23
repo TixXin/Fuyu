@@ -1,15 +1,16 @@
 use std::{
     path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
-use super::download_mirrors::{self, Exhausted, FailureKind, CONNECT_TIMEOUT, READ_TIMEOUT};
+use super::download_mirrors::{self, race, Exhausted, Failure, FailureKind, CONNECT_TIMEOUT, READ_TIMEOUT};
 use super::update_runtime::{change, Stage};
 use crate::user_error::UserError;
 use fuyu_kernel::system::{
     download_mirrors::Source,
     update::{
-        channel::{channel_endpoints, pick_newest, source_groups},
+        channel::{channel_endpoints, newest_answer, source_groups, Answer},
         policy::{is_newer, manifest_endpoints, offered_on_channel},
         prefs::{normalize_update_channel, UPDATE_CHANNEL_KEY},
         staged::{download_to_disk, DownloadRequest, StagedPackage, MAX_PACKAGE_BYTES},
@@ -95,18 +96,14 @@ async fn check_group(app: AppHandle, endpoints: Vec<Url>, channel: String) -> Re
         .map_err(|error| error.to_string())
 }
 
-async fn check(app: &AppHandle, channel: &str) -> Result<Option<Update>, String> {
+async fn check(app: &AppHandle, channel: &str) -> Result<Answer<Update>, String> {
     let configured = manifest_endpoints(&configured_endpoints(app)?);
     let endpoints = channel_endpoints(&configured, channel)?;
-    let tasks: Vec<_> = source_groups(endpoints)
+    let checks = source_groups(endpoints)
         .into_iter()
-        .map(|group| tauri::async_runtime::spawn(check_group(app.clone(), group, channel.to_owned())))
+        .map(|(origin, group)| (origin, check_group(app.clone(), group, channel.to_owned())))
         .collect();
-    let mut results = Vec::with_capacity(tasks.len());
-    for task in tasks {
-        results.push(task.await.map_err(|error| error.to_string()).and_then(|result| result));
-    }
-    pick_newest(results, |update| update.version.as_str())
+    newest_answer(checks, |update| update.version.as_str()).await
 }
 
 fn is_channel(name: &str) -> bool {
@@ -122,21 +119,18 @@ pub(super) async fn check_channel(app: &AppHandle, channel: &str) -> Result<Opti
     let channel = channel.to_owned();
     let result = tauri::async_runtime::spawn(async move {
         match check(&task_app, &channel).await {
-            Ok(found) => {
-                let info = found.as_ref().map(|update| UpdateInfo {
-                    version: update.version.clone(),
-                    body: update.body.clone(),
+            Ok(Answer { found, complete }) => change(&task_app, |runtime| {
+                let found = found.map(|update| {
+                    let version = update.version.clone();
+                    let notes = update.body.clone().unwrap_or_default();
+                    (update, version, notes)
                 });
-                change(&task_app, |runtime| {
-                    runtime.complete_check(found.map(|update| {
-                        let version = update.version.clone();
-                        let notes = update.body.clone().unwrap_or_default();
-                        (update, version, notes)
-                    }));
-                    Ok(())
-                })?;
-                Ok(info)
-            }
+                runtime.complete_check(found, complete);
+                Ok(runtime.offered().map(|(version, notes)| UpdateInfo {
+                    version: version.to_owned(),
+                    body: (!notes.is_empty()).then(|| notes.to_owned()),
+                }))
+            }),
             Err(error) => {
                 change(&task_app, |runtime| {
                     runtime.fail(&error, true);
@@ -233,17 +227,21 @@ struct PackageDownload<'a> {
 async fn download_from_sources(
     sources: &[Source],
     package: &PackageDownload<'_>,
+    hedge: bool,
     mut on_source: impl FnMut(&'static str),
-    mut on_chunk: impl FnMut(bool, usize, Option<u64>),
-    mut on_finish: impl FnMut(),
+    on_chunk: impl FnMut(bool, usize, Option<u64>),
+    on_finish: impl FnMut(),
 ) -> Result<StagedPackage, UserError> {
-    let mut attempts = Vec::new();
-    for source in sources {
-        let Ok(url) = Url::parse(&source.url) else { continue };
-        on_source(source.name);
-        let mut first_chunk = true;
+    let sources: Vec<Source> = sources.iter().filter(|source| Url::parse(&source.url).is_ok()).cloned().collect();
+    if let Some(first) = sources.first() {
+        on_source(first.name);
+    }
+    let report = Mutex::new((on_source, on_chunk, on_finish));
+    let lock = || report.lock().unwrap_or_else(PoisonError::into_inner);
+    let disk_failed = |failure: &Failure| failure.kind == FailureKind::Storage;
+    race(sources, hedge, disk_failed, |source, lane| async move {
         let request = DownloadRequest {
-            url: url.as_str(),
+            url: &source.url,
             signature: package.signature,
             pubkey: package.pubkey,
             announced_version: package.version,
@@ -257,29 +255,23 @@ async fn download_from_sources(
             dangerous_accept_invalid_hostnames: package.dangerous_accept_invalid_hostnames,
             staged_dir: package.staged_dir,
         };
-        let result = download_to_disk(
-            request,
-            |chunk_length, content_length| {
-                let is_first = std::mem::replace(&mut first_chunk, false);
-                on_chunk(is_first, chunk_length, content_length);
-            },
-            &mut on_finish,
-        )
-        .await;
-        match result {
-            Ok(staged) => return Ok(staged.package),
-            Err(error) => {
-                let failure = error.to_failure();
-                let disk = failure.kind == FailureKind::Storage;
-                attempts.push((source.name, failure));
-                if disk {
-                    break;
-                }
+        let mut first_chunk = true;
+        let on_chunk = |chunk_length, content_length| {
+            let mut report = lock();
+            let is_first = std::mem::replace(&mut first_chunk, false);
+            if is_first {
+                (report.0)(source.name);
             }
-        }
-    }
-    let what = format!("Fuyu {}", package.version);
-    Err(Exhausted { attempts }.to_user_error(&what))
+            (report.1)(is_first, chunk_length, content_length);
+        };
+        download_to_disk(request, &lane, on_chunk, || (lock().2)())
+            .await
+            .map(|staged| staged.package)
+            .map_err(|error| error.to_failure())
+    })
+    .await
+    .map(|(package, _)| package)
+    .map_err(|attempts| Exhausted { attempts }.to_user_error(&format!("Fuyu {}", package.version)))
 }
 
 pub(super) async fn download(
@@ -319,6 +311,7 @@ pub(super) async fn download(
     download_from_sources(
         &sources,
         &package,
+        download_mirrors::hedging(),
         |source_name| {
             let _ = change(app, |runtime| {
                 runtime.snapshot.download_source = Some(source_name.to_string());
@@ -444,6 +437,7 @@ async fn install_internal(
                 Ok(())
             });
             let bytes = staged.read_verified()?;
+            crate::recording::stop_before_update(&task_app);
             let installed = update.install(bytes).map_err(|error| UserError::from(error.to_string()));
             drop(staged);
             installed
@@ -601,6 +595,7 @@ mod tests {
         let error = tauri::async_runtime::block_on(download_from_sources(
             &sources,
             &package,
+            true,
             |name| tried_sources.push(name),
             |_, _, _| {},
             || {},

@@ -300,7 +300,7 @@ fn parsed_tags(value: &Value, note: &str) -> (String, Vec<String>) {
     (clean_note, normalized_tags(&raw))
 }
 
-fn unique_item_id(existing: &HashSet<String>, created_at: i64, hash: &str) -> String {
+pub fn unique_item_id(existing: &HashSet<String>, created_at: i64, hash: &str) -> String {
     let base = create_item_id(created_at, hash);
     if !existing.contains(&base) {
         return base;

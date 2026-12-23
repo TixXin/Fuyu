@@ -3,7 +3,7 @@ import { act } from "react";
 type Check = (condition: unknown, message: string) => void;
 
 export async function checkGameModeApps(check: Check) {
-  const saved = () => (JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { gameModeApps?: { process: string; name: string; action: string }[] }).gameModeApps ?? [];
+  const saved = () => (JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { gameModeApps?: { process: string; name: string; action: string; onlyWhenFilled?: boolean }[] }).gameModeApps ?? [];
   const chips = () => [...document.querySelectorAll<HTMLButtonElement>("[data-app-picker='game-mode-app'] .game-apps__chip")];
   const chipNames = () => chips().map((chip) => chip.querySelector(".game-apps__chip-name")?.textContent).join("|");
   const listed = () => [...document.querySelectorAll<HTMLElement>("[data-game-app]")].map((item) => item.dataset.gameApp).join("|");
@@ -15,6 +15,27 @@ export async function checkGameModeApps(check: Check) {
   await act(async () => { chips()[0].click(); });
   check(listed() === "cs2.exe" && saved()[0]?.action === "both" && saved()[0]?.name === "Counter-Strike 2", "Clicking a recent app adds it to the list as tuck and do not disturb");
   check(chipNames() === "OBS Studio|notepad.exe", "An app on the list is no longer offered");
+
+  const timing = () => document.querySelector<HTMLButtonElement>("[data-game-app='cs2.exe'] button[aria-label='Counter-Strike 2 什么时候生效']");
+  const pick = async (trigger: HTMLButtonElement | null, label: string) => {
+    await act(async () => { trigger!.click(); });
+    await act(async () => { [...document.querySelectorAll<HTMLElement>("[role='option']")].find((option) => option.textContent?.trim() === label)!.click(); });
+  };
+  check(timing()?.textContent?.trim() === "在前台就生效" && !("onlyWhenFilled" in saved()[0]), "A listed app counts whenever it is in front unless told otherwise");
+  await pick(timing(), "只在全屏、最大化时");
+  check(saved()[0]?.onlyWhenFilled === true && timing()?.textContent?.trim() === "只在全屏、最大化时", "It can be told to count only while it is full screen or maximized");
+  await pick(timing(), "在前台就生效");
+  check(!saved()[0]?.onlyWhenFilled, "…and back");
+  const action = () => [...document.querySelectorAll<HTMLButtonElement>("[data-game-app='cs2.exe'] button[aria-label]")].find((button) => button !== timing() && button.getAttribute("aria-haspopup") !== null) ?? null;
+  await pick(action(), "只勿扰");
+  check(!timing(), "An app that only keeps things quiet has no such choice");
+  await pick(action(), "贴边并勿扰");
+  const group = document.querySelector<HTMLElement>("[data-app-picker='game-mode-app']")!.closest<HTMLElement>(".settings-group")!;
+  group.style.width = "360px";
+  const edge = group.getBoundingClientRect().right + 1;
+  const name = timing()!.closest(".settings-row")!.querySelector(".settings-row__title")!;
+  check([...group.querySelectorAll<HTMLElement>("button, input")].every((item) => item.getBoundingClientRect().right <= edge) && name.getClientRects().length === 1, "In a narrow window the two choices go below the name and stay inside the group");
+  group.style.width = "";
 
   const input = document.querySelector<HTMLInputElement>("#game-mode-app-input");
   const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -36,6 +57,27 @@ export async function checkGameModeApps(check: Check) {
     await act(async () => { document.querySelector<HTMLButtonElement>(`[data-game-app="${process}"] .game-apps__icon`)!.click(); });
   }
   check(saved().length === 0 && listed() === "" && chipNames() === "Counter-Strike 2|OBS Studio|notepad.exe", "Removing every app empties the saved list and offers the recent apps again");
+}
+
+export async function checkSharedAppList(check: Check, openPage: (page: "behaviorTuck" | "behaviorPower") => Promise<void>) {
+  const settings = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { appAutoTuck?: boolean; gameModeApps?: { process: string }[] };
+  const listed = () => [...document.querySelectorAll<HTMLElement>("[data-game-app]")].map((item) => item.dataset.gameApp).join("|");
+  const chip = () => document.querySelector<HTMLButtonElement>("[data-app-picker='game-mode-app'] .game-apps__chip");
+  const tuckSwitch = () => [...document.querySelectorAll<HTMLElement>(".settings-row")].find((row) => row.querySelector(".settings-row__title")?.textContent === "指定的软件在前台时自动贴边")?.querySelector<HTMLInputElement>("input");
+  await openPage("behaviorTuck");
+  for (let tries = 0; tries < 40 && !chip(); tries += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+  await act(async () => { chip()!.click(); });
+  const added = listed();
+  check(added !== "" && settings().gameModeApps?.length === 1, "An app can be added on the Tucking page");
+  await act(async () => { tuckSwitch()!.click(); });
+  check(listed() === "" && settings().gameModeApps?.length === 1, "Turning the switch off puts the list away and keeps the apps");
+  await openPage("behaviorPower");
+  const off = () => document.querySelector<HTMLElement>(".game-apps__off");
+  check(listed() === added && off(), "The Full screen page shows the same list and says it does not tuck now");
+  await act(async () => { off()!.querySelector<HTMLButtonElement>("button")!.click(); });
+  check(settings().appAutoTuck === true && !off(), "It can be turned on right there");
+  await act(async () => { document.querySelector<HTMLButtonElement>(`[data-game-app="${added}"] .game-apps__icon`)!.click(); });
+  check(settings().gameModeApps?.length === 0, "Removing the app empties the list for both pages");
 }
 
 export async function checkNotFullscreenApps(check: Check) {

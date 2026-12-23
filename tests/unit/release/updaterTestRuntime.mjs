@@ -45,6 +45,7 @@ export function runtime({
   channelInFile = null,
   keepChannel = async () => {},
   noteSwitch = async () => {},
+  forgetSwitch = async () => {},
 } = {}) {
   const subscribers = new Set();
   const windows = new Set();
@@ -91,6 +92,7 @@ export function runtime({
       return { channel: switched.channel, skippedVersion: switched.skippedVersion };
     }
     if (command === "updater_rollback_undone") {
+      await forgetSwitch();
       switched = null;
       return null;
     }

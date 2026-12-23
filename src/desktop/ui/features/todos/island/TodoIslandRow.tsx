@@ -1,4 +1,4 @@
-import type { PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { Check, FileText, GripVertical, Image, ListChecks, Play, Square, Trash2 } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import { activeSubtaskOf } from "../activeTodos.ts";
@@ -143,6 +143,9 @@ export function TodoIslandRow({
   onDragCancel: () => void;
 }) {
   const t = useTranslation();
+  const leaveEditRef = useRef<(() => void) | null>(null);
+  leaveEditRef.current = editable && isEditing ? onCommitEdit : null;
+  useEffect(() => () => leaveEditRef.current?.(), []);
   const trackElapsed = isActive && showElapsed && typeof todo.startedAt === "number";
   const now = useElapsedNow(trackElapsed);
   const elapsed = isActive ? todoElapsedLabel(todo.startedAt, now, showElapsed) : null;

@@ -6,6 +6,7 @@ import "../../../src/desktop/ui/styles/base.css";
 import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
 import "../../../src/desktop/ui/windows/settings/SettingsOnyx.css";
 import { marketV1 } from "@fuyu/plugin-services";
+import { forgetIslandPageRefusal, noteIslandPageRefusal } from "../../../src/desktop/ui/features/plugin-kernel/islandPageRefusals";
 import { ipc, locale, market, marketSnapshot, configCalls, windowServices, PLUGIN, NORMAL, HOST, MB, REASON, SKIPPED_NODES, held } from "./pluginPageMocks";
 import { I18nProvider, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
 import type { HostNodeStatus } from "../../../src/desktop/ui/features/plugin-kernel/api";
@@ -22,11 +23,9 @@ import { checkNodeImport } from "./pluginPageNodeImport";
 import { checkDependents } from "./pluginPageDependents";
 import { checkShellOpen } from "./pluginPageShellOpen";
 import type { PluginDetailRequest } from "../../../src/desktop/ui/windows/settings/pluginPageHandoff";
-
 const { PluginsView } = await import("../../../src/desktop/ui/windows/settings/PluginsSettingsPage");
 const { PluginPageActions } = await import("../../../src/desktop/ui/windows/settings/PluginPageActions");
 const { takeMarketViewRequest } = await import("../../../src/desktop/ui/windows/settings/pluginPageHandoff");
-
 const t = TRANSLATIONS[locale].settings.pluginHost.page;
 market.revocationCases = true;
 market.reach = true;
@@ -45,7 +44,6 @@ const NEEDS_STOCKS = requires("@someone/portfolio", { id: "@someone/stocks", off
 const NEEDS_CLOCK = requires("@someone/meetings", { id: "@someone/clock", off: true });
 const TODOS_ON = ipc.builtins.map((item) => ({ ...item, enabled: true }));
 const COUNTDOWN: PluginStatus = { id: "@fuyu/countdown", name: "Countdown", state: "running", kind: "third-party", source: "market" };
-
 interface Stage { key: string; title: string; view: PluginHostView; builtins?: typeof ipc.builtins; node?: HostNodeStatus | null; hostOff?: boolean; detail?: PluginDetailRequest; migration?: boolean; narrow?: boolean; head?: boolean; bar?: BarUsageView; shellUnsupported?: boolean }
 const STAGES: Stage[] = [
   { key: "settings", title: "插件设置 / Plugin settings", view: open(NORMAL), detail: { id: "@fuyu/weather", tab: "settings" } },
@@ -81,7 +79,6 @@ const STAGES: Stage[] = [
   ...devStages(open),
   { key: "shellUnsupported", title: "不支持系统右键 / Shell open unsupported", view: open(NORMAL), shellUnsupported: true },
 ];
-
 const opened: string[] = [];
 const messages: string[] = [];
 const check = (condition: unknown, message: string) => { if (!condition) throw new Error(message); messages.push(`PASS ${message}`); };
@@ -112,7 +109,6 @@ function LiveStage({ item }: { item: Stage }) {
   return <PluginsView view={view} hostOff={item.hostOff} node={item.node ?? null} builtins={item.builtins ?? ipc.builtins} snapshot={snap} initialDetail={item.detail ?? null} barUsage={item.bar} onOpenPage={(page) => opened.push(`${item.key}:${page}`)} />;
 }
 const showView = (key: string, view: PluginHostView) => act(async () => liveViews.get(key)!(view));
-
 async function mount(item: Stage) {
   const host = document.createElement("section");
   host.className = `gallery__stage settings-stage${item.narrow ? " gallery__stage--narrow" : ""}`;
@@ -191,6 +187,10 @@ try {
   check([...weatherRow.querySelectorAll<HTMLElement>("[data-place]")].map((item) => item.dataset.place).join() === "page,bar,alerts,settings" && !weatherRow.querySelector(".plugin-row__facts")?.textContent!.includes(locale === "en" ? "Plugin market" : "插件市场"), "The second line says where the plugin shows up on the island, not the market");
   await click(weatherRow.querySelector("button[data-place='page']"));
   check(ipc.calls.includes(`island:island-open-plugin-page:{"pluginId":"@fuyu/weather"}`), "Clicking Island page asks the island to expand on that plugin's page");
+  await act(async () => noteIslandPageRefusal("@fuyu/weather"));
+  check(weatherRow.querySelector("[data-refused]")?.textContent === t.pageRefused && !weatherRow.querySelector("button[data-place='page']") && !row("normal", "@me/gadget")?.querySelector("[data-refused]"), "When the island has no page for it, the tag says so; other plugins are unchanged");
+  await act(async () => forgetIslandPageRefusal("@fuyu/weather"));
+  check(weatherRow.querySelector("button[data-place='page']"), "and it can be clicked again afterwards");
   check(weatherRow.querySelector("[data-action='open-settings']") && !row("normal", "@someone/clock")?.querySelector("[data-action='open-settings']") && row("normal", "my-local-tool")?.querySelector("[data-action='open-settings']"), "A plugin with no settings has no gear; one we cannot read still has it");
   const gadgetRow = row("normal", "@me/gadget")!;
   check(gadgetRow.querySelector(".plugin-row__version")?.textContent === t.versions.localNewer("0.2.0") && gadgetRow.querySelector("[data-origin='manual']")?.textContent!.includes(t.sources.manual) && gadgetRow.querySelector("span[data-place='page']") && !gadgetRow.querySelector("button[data-place='page']"), "A file install newer than the market says so and where it came from; a switched-off plugin's page tag is not a link");

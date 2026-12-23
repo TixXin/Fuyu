@@ -146,7 +146,7 @@ npx fuyu-plugin diag --locale zh-CN      # 中文的原因和修法
 
 编号和中英文的原因、修法在 `fuyu-plugin` 包里（`DIAGNOSIS`，`explainProblem()`），自己的工具可以直接用。
 
-- `diag` 读的是浮屿写的 `dev-logs/diagnosis.json`：只要登记着开发中的插件（`npm run dev`），浮屿就把**所有**插件的诊断写在这里，浮屿退出时删掉。浮屿没在运行或没有开发中的插件时，`diag` 会说明，并给出开发日志里最后记下的状态和原因。
+- `diag` 读的是浮屿写的 `dev-logs/diagnosis.json`：只要登记着开发中的插件（`npm run dev`），浮屿就把**所有**插件的诊断写在这里，浮屿退出时删掉。已安装的插件只写状态和问题编号，不写它报错时的原话（里面可能有路径或密钥）；开发中的插件照写全文。浮屿没在运行或没有开发中的插件时，`diag` 会说明，并给出开发日志里最后记下的状态和原因。
 - `npm run dev` 的终端和 `logs` 里，开发中的插件出问题时多一行 `diag`，写着原因和修法。
 - 不开终端：设置 → 插件 → 插件详情 → **诊断**，内容和 `diag` 一样（措辞面向用户），提供方和依赖它的插件可以点过去，缺的服务市场里有时直接给出入口。这一页对所有插件都有，不需要开发中的插件。
 
@@ -351,7 +351,7 @@ claude mcp add --scope project fuyu-plugin -- npx fuyu-plugin dev-mcp
 }
 ```
 
-Claude Code 在项目文件夹里启动它，所以不用写路径；第一次用项目里的服务器时它会问一句。Windows 上（不是 WSL）`npx` 要经 `cmd /c`：`claude mcp add --scope project fuyu-plugin -- cmd /c npx fuyu-plugin dev-mcp`。
+Claude Code 在项目文件夹里启动它，所以不用写路径；第一次用项目里的服务器时它会问一句。Windows 上（不是 WSL）`npx` 要经 `cmd /c`：`claude mcp add --scope project fuyu-plugin -- cmd /c npx fuyu-plugin dev-mcp`。在 PowerShell 里后面还要带参数（例如 `--data-dir <文件夹>`）时，把开头的 `claude` 写成 `claude.cmd`：PowerShell 调 `claude.ps1` 会吃掉 `--`，报 `unknown option '--data-dir'`。
 
 **Codex**：写进 `~/.codex/config.toml`，`cwd` 写插件文件夹的绝对路径：
 

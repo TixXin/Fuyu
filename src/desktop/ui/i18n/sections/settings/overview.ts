@@ -4,6 +4,12 @@ export type SettingsOverviewText = {
   basicsTitle: string;
   recentTitle: string;
   noticeTile: string;
+  theme: string;
+  moreThemes: string;
+  customTheme: string;
+  size: string;
+  sizeHint: string;
+  sizes: Record<"small" | "standard" | "large" | "custom", string>;
   search: {
     placeholder: string;
     pages: string;
@@ -52,6 +58,12 @@ export const zhCN: SettingsOverviewText = {
   basicsTitle: "常用",
   recentTitle: "最近改过",
   noticeTile: "消息提示方式",
+  theme: "主题",
+  moreThemes: "更多",
+  customTheme: "自定义（正在用）",
+  size: "岛的大小",
+  sizeHint: "收起和展开一起变。想分开调，去「岛 › 位置与尺寸」。",
+  sizes: { small: "小", standard: "标准", large: "大", custom: "自定义" },
   search: {
     placeholder: "想改什么？搜设置，拼音首字母也行",
     pages: "页面",
@@ -112,6 +124,12 @@ export const en: SettingsOverviewText = {
   basicsTitle: "Common",
   recentTitle: "Recently changed",
   noticeTile: "Show messages as",
+  theme: "Theme",
+  moreThemes: "More",
+  customTheme: "Custom (in use)",
+  size: "Size of the island",
+  sizeHint: "Changes the collapsed and the open island together. To set them apart, go to Island › Size and position.",
+  sizes: { small: "Small", standard: "Standard", large: "Large", custom: "Custom" },
   search: {
     placeholder: "What would you like to change?",
     pages: "Pages",

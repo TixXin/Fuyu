@@ -77,6 +77,26 @@ fn a_cancelled_installer_gives_the_channel_back_before_the_background_checks() {
 }
 
 #[test]
+fn installing_a_newer_version_after_a_cancelled_installer_gives_the_channel_back_too() {
+    let home = home_on("cancelled-then-newer", Some("beta"));
+    go_back(&home, Some("beta"));
+    start(&home, "0.4.1");
+    assert_background(&home, BEFORE);
+    assert_eq!(put_back(&home, None), Some(earlier(Some("beta"))));
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_note_that_cannot_be_removed_is_reported_so_the_page_can_try_again() {
+    let home = home_on("note-in-use", Some("beta"));
+    fs::create_dir_all(home.join("backups/rollback-switch-failed.json/in-the-way")).unwrap();
+    assert!(switched::forget_failed(&home).is_err());
+    fs::remove_dir_all(home.join("backups/rollback-switch-failed.json")).unwrap();
+    assert!(switched::forget_failed(&home).is_ok());
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
 fn the_page_still_hears_about_it_after_a_check_and_an_update_and_until_it_says_so() {
     let home = home_on("late-page", Some("beta"));
     go_back(&home, Some("beta"));
@@ -85,14 +105,14 @@ fn the_page_still_hears_about_it_after_a_check_and_an_update_and_until_it_says_s
     start(&home, "0.4.1-beta.4");
     assert_eq!(put_back(&home, None), Some(earlier(Some("beta"))));
     assert_eq!(put_back(&home, None), Some(earlier(Some("beta"))), "a page that closed before writing asks again");
-    switched::forget_failed(&home);
+    switched::forget_failed(&home).unwrap();
     assert_eq!(put_back(&home, None), None);
     let _ = fs::remove_dir_all(&home);
 }
 
 #[test]
 fn going_back_that_worked_is_not_undone() {
-    for (name, running, checked_at) in [("older", "0.4.0", 1000), ("newer", "0.4.1", 1000), ("same-again", RUNNING, 5000)] {
+    for (name, running, checked_at) in [("older", "0.4.0", 1000), ("newer", "0.4.1", 5000), ("same-again", RUNNING, 5000)] {
         let home = home_on(name, Some("beta"));
         go_back(&home, Some("beta"));
         write_settings(&home, Some("stable"), RUNNING, checked_at);

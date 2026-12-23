@@ -5,12 +5,14 @@ import {
   filterCollapsedItemEntries,
   isCollapsedItemHidden,
   moveCollapsedItem,
+  placeCollapsedItem,
   setCollapsedItemHidden,
   setCollapsedItemShelf,
   setCollapsedItemZone,
   shelfIds,
   zoneIds,
 } from "../../../src/desktop/ui/lib/settings/collapsedItems.ts";
+import { anyChatSourceOn } from "../../../src/desktop/ui/features/messages/plugin/sourceSwitches.ts";
 
 const offered = ["status-light", "mail", "update", "plugin:dev.a/clock", "device-use", "shelf", "music", "usage:claudeCode", "usage:codex", "session-count"];
 const ids = (placements) => placements.map(({ id, zone }) => `${zone[0]}:${id}`);
@@ -113,4 +115,22 @@ test("items can be placed into the center zone and clock defaults to hidden in c
   assert.deepEqual(zoneIds(arranged, "center", withClock), []);
   const shown = setCollapsedItemHidden(arranged, "bar-clock", false);
   assert.deepEqual(zoneIds(shown, "center", withClock), ["bar-clock"]);
+});
+
+test("unread messages stay off the bar until they are put there, next to new mail", () => {
+  const all = ["status-light", "unread", "mail", "music"];
+  assert.ok(isCollapsedItemHidden([], "unread"));
+  assert.deepEqual(zoneIds(arrangeCollapsedItems(all, []), "right", all), ["mail", "music"]);
+  assert.deepEqual(zoneIds(arrangeCollapsedItems(all, placeCollapsedItem([], "unread")), "right", all), ["unread", "mail", "music"]);
+  const saved = setCollapsedItemHidden(arrangeCollapsedItems(all, []), "music", true);
+  const placed = placeCollapsedItem(saved, "unread");
+  assert.deepEqual(zoneIds(placed, "right", all), ["unread", "mail"]);
+  assert.ok(isCollapsedItemHidden(placed, "music"));
+});
+
+test("unread messages are not offered while every chat source is off", () => {
+  assert.deepEqual(filterCollapsedItemEntries([["unread", "Unread"]], ["messages"]), []);
+  assert.equal(anyChatSourceOn({}), true);
+  assert.equal(anyChatSourceOn({ qq: false, wechat: false, mail: true }), false);
+  assert.equal(anyChatSourceOn({ qq: false, wechat: false, telegram: true }), true);
 });

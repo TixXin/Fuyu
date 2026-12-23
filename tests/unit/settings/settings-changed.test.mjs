@@ -9,7 +9,7 @@ import { fieldAt, fieldOf, SETTING_FIELDS } from "../../../src/desktop/ui/window
 import { spotTarget } from "../../../src/desktop/ui/windows/settings/islandSpots.ts";
 
 const NOT_LISTED = {
-  internal: ["topEdgeLayoutVersion", "agentAlertWaiting", "todoProjects"],
+  internal: ["topEdgeLayoutVersion", "agentAlertWaiting", "todoProjects", "tuckScenesKept"],
   featureSwitches: ["todoEnabled", "musicEnabled", "agentStatusEnabled", "shelfEnabled", "translationEnabled", "screenshotEnabled", "calendarEnabled", "mailEnabled", "deviceUseIndicator", "levelPopup", "deviceAlerts"],
   setElsewhere: ["agentSessionSort", "agentSessionGroup", "agentHiddenProviders", "fuyuTabIcon", "lyricsIslandPriority"],
 };

@@ -56,14 +56,19 @@ export interface PluginActivity {
   updatedAt: number;
 }
 
+export interface PluginMcpToolCall {
+  /** Aborted when the agent cancels the call, the call runs out of time or the plugin stops. From Fuyu 0.4.2-beta.1. */
+  signal?: AbortSignal;
+}
+
 export interface PluginMcpToolMeta {
   /** Shown in Fuyu's settings and to agents that show titles; a string or per language. Defaults to the name. */
   title?: string | { "zh-CN"?: string; en?: string };
   /** What the tool does and when an agent should use it, up to 1000 characters. Agents pick tools by this text. */
   description: string;
-  /** JSON Schema of the arguments, with `type: "object"`; up to 16000 characters as JSON. Defaults to no arguments. */
+  /** JSON Schema of the arguments, with `type: "object"`; up to 6000 characters as JSON, 32 levels deep, 500 characters for each text and 80 for each name. A tool with more, or with hidden characters outside titles and descriptions, is left out with an error in the log. Defaults to no arguments. */
   inputSchema?: Record<string, unknown> & { type: "object" };
-  /** `true` when the tool only reads, so agents may call it without asking the user first. */
+  /** `true` when the tool only reads. Agents are told so for official plugins only, because some skip asking the user then. */
   readOnly?: boolean;
 }
 
@@ -356,22 +361,28 @@ export interface AppContext {
   };
   /**
    * Tools this plugin offers to AI agents through Fuyu's MCP server (`fuyu mcp`), next to Fuyu's own tools. An agent
-   * set up with Fuyu in Settings > Local API sees each tool as `<plugin>__<name>` (the plugin id in lowercase
-   * letters, digits and `_`, for example `fuyu_weather__forecast`) and calls it with arguments that match
+   * set up with Fuyu in Settings > Local API sees each tool as `<plugin>-<mark>__<name>`: the plugin id in
+   * lowercase letters, digits and `_`, and a mark made from the id so that no two plugins share a name (official
+   * plugins have no mark, for example `fuyu_weather__forecast`), and calls it with arguments that match
    * `inputSchema`. Host code only: list `mcp` in `inject`.
    *
    * `tool(name, meta, handler)` registers one; it goes away when the plugin stops, or when the returned function is
    * called. `name` is 1-40 lowercase letters, digits or `_`, starting with a letter, and different within this
    * plugin; a plugin has at most 16 tools. `handler(args)` gets the arguments as an object and returns what the agent
    * reads: a string as it is, anything else as JSON, nothing as "Done."; at most 100000 characters. A thrown error
-   * goes back to the agent as a failed call with its message. A call may take up to 120 seconds.
+   * goes back to the agent as a failed call with its message. A call may take up to 120 seconds; from Fuyu
+   * 0.4.2-beta.1 the handler also gets `{ signal }`, aborted when the agent cancels, the time is up or the plugin
+   * stops, and the agent hears back at once.
    *
-   * The user sees every tool in Settings > Local API and can switch each one off; tools work only while the local
+   * From Fuyu 0.4.2-beta.1 tools reach agents from every plugin the user installed; earlier versions listed none of
+   * them. The user sees every tool in Settings > Local API and can switch each one on or off: tools of official
+   * plugins start on, tools of all other plugins, development plugins included, start off. The description an agent
+   * reads starts with the plugin's name and id, and control characters are taken out. Tools work only while the local
    * API is on. Agents usually read the tool list when they start, so a tool registered later shows up the next time
    * the agent starts. Check the arguments yourself: agents can send anything.
    */
   mcp: {
-    tool(name: string, meta: PluginMcpToolMeta, handler: (args: Record<string, unknown>) => unknown): () => void;
+    tool(name: string, meta: PluginMcpToolMeta, handler: (args: Record<string, unknown>, call?: PluginMcpToolCall) => unknown): () => void;
   };
   /**
    * Experimental (list `"uri"` in `fuyu.experimental`): deep links to this plugin. Fuyu hands

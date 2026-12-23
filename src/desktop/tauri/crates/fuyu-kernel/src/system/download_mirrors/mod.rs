@@ -1,5 +1,6 @@
 pub mod config;
 pub mod probe;
+pub mod race;
 #[cfg(test)]
 mod tests;
 
@@ -17,6 +18,8 @@ pub use config::{
     build_view, is_github, load_file, normalize_settings, resolve_sources, save_file, strip_mirror_prefix,
     GithubMirrorSettings, GithubMirrorsView, MirrorMode, MirrorProbeResult, SaveGithubMirrorsInput, Source, FILE_NAME,
 };
+
+pub use race::{claim_body, fetch_alone, hedging, race, Lane};
 
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 pub const READ_TIMEOUT: Duration = Duration::from_secs(30);
@@ -156,13 +159,13 @@ pub fn apply_to_endpoints(configured: &[Url], settings: &GithubMirrorSettings) -
     expanded
 }
 
-pub async fn first_success<T, F, Fut>(url: &str, mut attempt: F) -> Result<(T, &'static str), Exhausted>
+pub async fn first_success_of<T, F, Fut>(sources: Vec<Source>, mut attempt: F) -> Result<(T, &'static str), Exhausted>
 where
     F: FnMut(Source) -> Fut,
     Fut: Future<Output = Result<T, Failure>>,
 {
     let mut attempts = Vec::new();
-    for source in sources(url) {
+    for source in sources {
         let name = source.name;
         match attempt(source).await {
             Ok(value) => return Ok((value, name)),
@@ -184,8 +187,8 @@ pub fn client(user_agent: &str, total: Duration) -> Result<reqwest::Client, Stri
     builder.build().map_err(|error| format!("Could not create the HTTP client: {error}"))
 }
 
-pub async fn fetch(client: &reqwest::Client, url: &str, limit: u64) -> Result<Option<Vec<u8>>, Failure> {
-    let response = client.get(url).send().await.map_err(|error| Failure::from_reqwest(&error))?;
+pub async fn read(request: reqwest::RequestBuilder, limit: u64) -> Result<Option<Vec<u8>>, Failure> {
+    let response = request.send().await.map_err(|error| Failure::from_reqwest(&error))?;
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
     }

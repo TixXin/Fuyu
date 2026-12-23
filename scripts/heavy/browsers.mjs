@@ -1,10 +1,14 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { bookedGB, settlingGB } from "./memory.mjs";
 import { alive, availableRamGB, readSlots, readTickets, refreshTicket, sleepSync, writeTicket } from "./queue.mjs";
 
 const NOTE_EVERY_MS = 30_000;
+const CHANGED_LABEL = "test:changed";
 const COLLECT_MS = 3 * 60_000;
+const BROWSER_RAM_GB = 1.5;
+const RUNNER_RAM_GB = 1;
 const RUNNER = /(^|[\\/])run-regression\.mjs$/;
 
 export function isRegression(command) {
@@ -17,9 +21,28 @@ export function browserCap(env = process.env, cpus = os.availableParallelism()) 
   return Math.max(2, Math.floor(cpus / 2));
 }
 
+export function browserCost(count) {
+  return { cpu: Math.max(2, count), ramGB: RUNNER_RAM_GB + BROWSER_RAM_GB * count };
+}
+
+export function changedPagesJobs(pages, cpus = os.availableParallelism()) {
+  return Math.min(6, Math.max(3, Math.floor(cpus / 3)), pages);
+}
+
 export function ramBrowserLimit(freeRamGB = availableRamGB(), reserveGB = 4) {
   if (!Number.isFinite(freeRamGB)) return Infinity;
-  return Math.max(1, Math.floor((freeRamGB - reserveGB) / 0.8));
+  return Math.max(1, Math.floor((freeRamGB - reserveGB) / BROWSER_RAM_GB));
+}
+
+export function browserRuns(dir, jobs = [], { isAlive = alive, now = Date.now } = {}) {
+  const runs = new Map();
+  for (const entry of readSlots(path.join(dir, "browsers"), { isAlive, now })) {
+    if (jobs.some((job) => job.label === CHANGED_LABEL && job.cwd === entry.cwd)) continue;
+    const key = entry.pid ?? entry.name;
+    const count = (runs.get(key)?.count ?? 0) + 1;
+    runs.set(key, { ...entry, count, ramGB: browserCost(count).ramGB });
+  }
+  return [...runs.values()];
 }
 
 function wholeNumber(value) {
@@ -42,7 +65,7 @@ export function withBrowsers(command, granted) {
 
 const minutes = (since, now) => Math.max(0, Math.round((now - since) / 60_000));
 
-export function browserNote({ cap, held, ahead, now }) {
+export function browserNote({ cap, held, ahead, now, commitGB = null, minFreeGB = 0 }) {
   const runs = new Map();
   for (const entry of held) {
     const key = entry.pid ?? entry.name;
@@ -50,7 +73,8 @@ export function browserNote({ cap, held, ahead, now }) {
     runs.set(key, { ...entry, count: (seen?.count ?? 0) + 1 });
   }
   const running = [...runs.values()].map((entry) => `${entry.label}（${entry.count} 个，${minutes(entry.since, now)} 分钟，pid ${entry.pid ?? "?"}）`).join("、") || "无";
-  return `[heavy] 这台机器同时最多开 ${cap} 个回归页浏览器（和 Rust 构建的名额分开）。正在用：${running}；你排在第 ${ahead + 1} 位，轮到了会自动开始。`;
+  const why = commitGB === null ? `你排在第 ${ahead + 1} 位` : `可提交内存 ${commitGB.toFixed(1)} GB 低于底线 ${minFreeGB} GB，等内存回落`;
+  return `[heavy] 这台机器同时最多开 ${cap} 个回归页浏览器（和 Rust 构建的名额分开）。正在用：${running}；${why}，轮到了会自动开始。`;
 }
 
 function claim(dir, cap, count, owner) {
@@ -75,6 +99,8 @@ export function acquireBrowsers({
   cap,
   release = false,
   freeRam = availableRamGB,
+  freeCommit = () => null,
+  minFreeGB = 4,
   isAlive = alive,
   now = Date.now,
   sleep = sleepSync,
@@ -96,10 +122,16 @@ export function acquireBrowsers({
       const ahead = readTickets(queue, isAlive).filter((entry) => entry.name < ticket).length;
       const free = cap - held.length;
       const collecting = release && free < Math.min(want, cap) && now() - owner.since < COLLECT_MS;
+      let shortOf = null;
       if (free > 0 && ahead === 0 && !collecting) {
-        const ramCap = ramBrowserLimit(freeRam());
+        const settling = settlingGB(held.map((entry) => ({ ...entry, ramGB: BROWSER_RAM_GB })), now());
+        const read = freeCommit();
+        const kept = release ? [] : readTickets(path.join(dir, "queue"), isAlive).filter((entry) => entry.release);
+        const commit = read === null ? Infinity : read - settling - bookedGB(kept);
+        const ramCap = Math.min(ramBrowserLimit(freeRam() - settling), ramBrowserLimit(commit, minFreeGB));
         const grant = Math.max(1, Math.min(want, free, ramCap));
-        const taken = claim(slotDir, cap, grant, { ...owner, since: now() });
+        if (held.length > 0 && commit < minFreeGB) shortOf = commit;
+        const taken = shortOf === null ? claim(slotDir, cap, grant, { ...owner, since: now() }) : [];
         if (taken.length) {
           return {
             granted: taken.length,
@@ -110,7 +142,7 @@ export function acquireBrowsers({
         }
       }
       if (now() - noted >= NOTE_EVERY_MS) {
-        log(browserNote({ cap, held, ahead, now: now() }));
+        log(browserNote({ cap, held, ahead, now: now(), commitGB: shortOf, minFreeGB }));
         noted = now();
       }
       sleep(pollMs);

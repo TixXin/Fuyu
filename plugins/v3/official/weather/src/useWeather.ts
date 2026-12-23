@@ -1,7 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
 import { useCallback, useEffect, useState } from "react";
 import { DEFAULT_CONFIG, type WeatherConfig } from "./config.ts";
-import { METHODS, TOPICS, type WeatherPlace, type WeatherState } from "./types.ts";
+import { METHODS, TOPICS, type CitySearch, type WeatherPlace, type WeatherState } from "./types.ts";
 
 const INITIAL: WeatherState = {
   config: { ...DEFAULT_CONFIG, cities: [] },
@@ -84,9 +84,9 @@ export function useWeather(ctx: Context) {
 
   const refresh = useCallback(() => callState(METHODS.refresh), [callState]);
 
-  const searchCities = useCallback(async (query: string): Promise<WeatherPlace[]> => {
-    const res = await ctx.host.call<{ results?: WeatherPlace[] }>(METHODS.searchCities, { query });
-    return Array.isArray(res?.results) ? res.results : [];
+  const searchCities = useCallback(async (query: string): Promise<CitySearch> => {
+    const res = await ctx.host.call<Partial<CitySearch>>(METHODS.searchCities, { query });
+    return { results: Array.isArray(res?.results) ? res.results : [], problem: res?.problem ?? null };
   }, [ctx]);
 
   const locateCity = useCallback(async (): Promise<WeatherPlace> => {

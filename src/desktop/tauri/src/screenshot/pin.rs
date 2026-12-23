@@ -26,6 +26,7 @@ const ASSIGNED_EVENT: &str = "screenshot-pin-assigned";
 pub(crate) const MARGIN: f64 = 10.0;
 const MIN_SCALE: f64 = 0.1;
 const MAX_SCALE: f64 = 8.0;
+const SAME_SIZE: f64 = 0.02;
 const MIN_SIDE: f64 = 16.0;
 const HANDOFF_TIMEOUT: Duration = Duration::from_millis(600);
 const SWAP_DELAY: Duration = Duration::from_millis(50);
@@ -39,6 +40,7 @@ struct Pin {
     density: f64,
     session: Option<u64>,
     opacity: f64,
+    scale: f64,
     stored: Option<String>,
     collapsed: Option<Frame>,
     reserved: Option<(u32, u32)>,
@@ -46,11 +48,11 @@ struct Pin {
 
 impl Pin {
     fn new(picture: Picture, margin: u32, density: f64, session: Option<u64>) -> Self {
-        Self { picture: Arc::new(picture), png: None, margin, density, session, opacity: 1.0, stored: None, collapsed: None, reserved: None }
+        Self { picture: Arc::new(picture), png: None, margin, density, session, opacity: 1.0, scale: 1.0, stored: None, collapsed: None, reserved: None }
     }
 
     fn info(&self) -> PinInfo {
-        PinInfo { width: self.picture.width, height: self.picture.height, opacity: self.opacity }
+        PinInfo { width: self.picture.width, height: self.picture.height, opacity: self.opacity, scale: self.scale }
     }
 }
 
@@ -60,6 +62,7 @@ pub(crate) struct PinInfo {
     width: u32,
     height: u32,
     opacity: f64,
+    scale: f64,
 }
 
 static PINS: Mutex<BTreeMap<String, Pin>> = Mutex::new(BTreeMap::new());
@@ -173,17 +176,17 @@ fn place(app: &AppHandle, picture: Picture, png: Option<Png>, at: (i32, i32), sc
         return Err(error);
     }
     let _ = app.emit_to(label.as_str(), ASSIGNED_EVENT, info);
-    pin_store::thaw();
     pin_store::request_save(app);
     Ok(())
 }
 
-pub(super) fn restore(app: &AppHandle, picture: Picture, saved: &SavedPin) -> Result<(), String> {
+pub(super) fn restore(app: &AppHandle, picture: Picture, saved: &SavedPin) -> Result<WebviewWindow, String> {
     let window = build(app)?;
     let label = window.label().to_string();
     let mut pin = Pin::new(picture, saved.margin, saved.density, None);
     pin.opacity = saved.opacity.clamp(0.0, 1.0);
     pin.stored = Some(saved.file.clone());
+    pin.scale = shown_scale((saved.width, saved.height), saved.margin, shown_size((pin.picture.width, pin.picture.height), saved.density));
     let info = pin.info();
     pins().insert(label.clone(), pin);
     let at = pin_frame::reachable((saved.x, saved.y, saved.width, saved.height), saved.margin, &monitor_frames(app));
@@ -193,7 +196,7 @@ pub(super) fn restore(app: &AppHandle, picture: Picture, saved: &SavedPin) -> Re
         return Err(error);
     }
     let _ = app.emit_to(label.as_str(), ASSIGNED_EVENT, info);
-    Ok(())
+    Ok(window)
 }
 
 pub(super) fn info(label: &str) -> Option<PinInfo> {
@@ -356,19 +359,21 @@ pub(super) fn set_opacity(app: &AppHandle, label: &str, opacity: f64) {
 }
 
 pub(super) fn store_items(app: &AppHandle) -> Vec<StoreItem> {
-    let guard = pins();
-    guard
+    let frames: Vec<(String, Frame)> = pin_windows(app)
         .iter()
-        .filter(|(_, pin)| pin.session.is_none())
-        .filter_map(|(label, pin)| {
-            let window = app.get_webview_window(label)?;
-            let (x, y, width, height) = frame(&window).ok()?;
+        .filter_map(|window| Some((window.label().to_string(), frame(window).ok()?)))
+        .collect();
+    let guard = pins();
+    frames
+        .into_iter()
+        .filter_map(|(label, (x, y, width, height))| {
+            let pin = guard.get(&label)?;
             let (width, height) = pin.collapsed.map(|before| (before.2, before.3)).or(pin.reserved).unwrap_or((width, height));
             Some(StoreItem {
-                label: label.clone(),
                 picture: Arc::clone(&pin.picture),
                 file: pin.stored.clone(),
                 saved: SavedPin { file: String::new(), x, y, width, height, margin: pin.margin, density: pin.density, opacity: pin.opacity },
+                label,
             })
         })
         .collect()
@@ -432,6 +437,13 @@ pub(super) fn shown_size((width, height): (u32, u32), density: f64) -> (u32, u32
     (units(width), units(height))
 }
 
+pub(super) fn shown_scale(frame: (u32, u32), margin: u32, original: (u32, u32)) -> f64 {
+    let wide = original.0 >= original.1;
+    let (outer, side) = if wide { (frame.0, original.0) } else { (frame.1, original.1) };
+    let scale = f64::from(outer.saturating_sub(margin * 2)) / f64::from(side.max(1));
+    if (scale - 1.0).abs() < SAME_SIZE { 1.0 } else { scale.clamp(MIN_SCALE, MAX_SCALE) }
+}
+
 pub(super) fn zoom(window: &WebviewWindow, scale: f64, anchor: (f64, f64)) -> Result<(), String> {
     let (picture, margin) = pins()
         .get(window.label())
@@ -444,12 +456,19 @@ pub(super) fn zoom(window: &WebviewWindow, scale: f64, anchor: (f64, f64)) -> Re
     let (x, y, width, height) = zoomed(inner, shown, picture, scale, anchor);
     screen::set_window_size(window, PhysicalSize::new(width + margin * 2, height + margin * 2))?;
     screen::set_window_position(window, PhysicalPosition::new(x - margin as i32, y - margin as i32))?;
+    if let Some(pin) = pins().get_mut(window.label()) {
+        pin.scale = usable_scale(scale);
+    }
     pin_store::request_save(window.app_handle());
     Ok(())
 }
 
+fn usable_scale(scale: f64) -> f64 {
+    if scale.is_finite() { scale.clamp(MIN_SCALE, MAX_SCALE) } else { 1.0 }
+}
+
 pub(super) fn zoomed(position: (i32, i32), size: (u32, u32), picture: (u32, u32), scale: f64, anchor: (f64, f64)) -> (i32, i32, u32, u32) {
-    let scale = if scale.is_finite() { scale.clamp(MIN_SCALE, MAX_SCALE) } else { 1.0 };
+    let scale = usable_scale(scale);
     let (fx, fy) = (anchor.0.clamp(0.0, 1.0), anchor.1.clamp(0.0, 1.0));
     let width = (f64::from(picture.0) * scale).round().max(MIN_SIDE);
     let height = (f64::from(picture.1) * scale).round().max(MIN_SIDE);
@@ -463,12 +482,8 @@ pub(super) fn click_through(window: &WebviewWindow, through: bool) -> Result<(),
 }
 
 fn pin_windows(app: &AppHandle) -> Vec<WebviewWindow> {
-    let pins = pins();
-    app.webview_windows()
-        .into_iter()
-        .filter(|(label, _)| label.starts_with(WINDOW_PREFIX) && pins.get(label).is_some_and(|pin| pin.session.is_none()))
-        .map(|(_, window)| window)
-        .collect()
+    let labels: Vec<String> = pins().iter().filter(|(_, pin)| pin.session.is_none()).map(|(label, _)| label.clone()).collect();
+    labels.iter().filter_map(|label| app.get_webview_window(label)).collect()
 }
 
 fn set_all_visible(app: &AppHandle, visible: bool) {
@@ -497,7 +512,10 @@ pub(super) fn close(window: &WebviewWindow) {
     let _ = window.destroy();
     pin_store::request_save(window.app_handle());
     #[cfg(target_os = "macos")]
-    super::pin_focus::give_back(window.app_handle(), !pins().is_empty());
+    {
+        let others = !pins().is_empty();
+        super::pin_focus::give_back(window.app_handle(), others);
+    }
 }
 
 pub(super) fn close_all(app: &AppHandle) {
@@ -508,7 +526,7 @@ pub(super) fn close_all(app: &AppHandle) {
 }
 
 pub(super) fn close_every(app: &AppHandle) {
-    pin_store::freeze();
+    pin_store::put_away(app);
     for (label, window) in app.webview_windows() {
         if label.starts_with(WINDOW_PREFIX) {
             close(&window);

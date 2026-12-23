@@ -242,19 +242,22 @@ export async function createWorkerSlot({ id, domain = "third-party", workerData,
     },
     assigned: new Set(),
     assignedKey: "",
+    round: 0,
+    builds: new Map(),
+    replacing: new Map(),
     pending,
     stall: null,
     probing: false,
     lastError: null,
     terminated: false,
-    call(method, params, onProgress = null) {
+    call(method, params, onProgress = null, waitMs = timeoutMs) {
       if (slot.terminated) return Promise.reject(serviceError("peer-gone", "the plugin worker terminated"));
       const callId = ++nextCall;
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           pending.delete(callId);
-          reject(serviceError("timeout", `worker did not answer ${method} within ${timeoutMs} ms`, { method }));
-        }, timeoutMs);
+          reject(serviceError("timeout", `worker did not answer ${method} within ${waitMs} ms`, { method }));
+        }, waitMs);
         timer.unref?.();
         pending.set(callId, {
           resolve: (v) => (clearTimeout(timer), resolve(v)),

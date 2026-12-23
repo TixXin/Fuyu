@@ -49,6 +49,7 @@ export type OnboardingText = {
     modalTitle: string;
     modalHint: string;
     validUntil: (date: string) => string;
+    savedAt: (time: string) => string;
     close: string;
     qrAlt: string;
   };
@@ -419,6 +420,7 @@ export const zhCN: OnboardingText = {
     modalTitle: "浮屿微信用户交流群",
     modalHint: "打开微信扫一扫加入交流群 · 点击空白处或按 Esc 关闭",
     validUntil: (date) => `当前群码有效至 ${date}`,
+    savedAt: (time) => `现在连不上，群码上次更新于 ${time}`,
     close: "关闭二维码",
     qrAlt: "浮屿微信交流群二维码",
   },
@@ -856,6 +858,7 @@ export const en: OnboardingText = {
     modalTitle: "Fuyu WeChat Community",
     modalHint: "Scan with WeChat to join · Click backdrop or press Esc to close",
     validUntil: (date) => `QR valid through ${date}`,
+    savedAt: (time) => `Can't connect right now. QR last updated ${time}`,
     close: "Close QR code",
     qrAlt: "Fuyu WeChat community QR code",
   },

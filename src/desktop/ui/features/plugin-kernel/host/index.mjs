@@ -1,5 +1,6 @@
 import { provideCaptureService } from "./captureHost.mjs";
 import { provideComputerControlService } from "./computerControlHost.mjs";
+import { provideKernelCountdownsService } from "./countdownsHost.mjs";
 import { provideDesktopCanvasService } from "./desktopCanvasHost.mjs";
 import { provideDragService } from "./dragHost.mjs";
 import { provideInputService } from "./inputHost.mjs";
@@ -32,6 +33,7 @@ const PROVIDERS = [
   ["desktop.canvas/v1", provideDesktopCanvasService],
   ["settings.kv/v1", provideSettingsKvService],
   ["kernel.notices/v1", provideKernelNoticesService],
+  ["kernel.countdowns/v1", provideKernelCountdownsService],
 ];
 
 export function apply(ctx) {

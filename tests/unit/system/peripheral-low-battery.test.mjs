@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { lowestBattery } from "../../../src/desktop/ui/features/peripheral-battery/batteryLook.ts";
 import {
   DEFAULT_PERIPHERAL_BATTERY_SETTINGS,
   DEFAULT_PERIPHERAL_LOW_BATTERY_THRESHOLD,
@@ -135,4 +136,13 @@ test("a device whose alert was still waiting when the island hid is announced on
   assert.deepEqual(monitor.setShown(true), [keyboard]);
   assert.deepEqual(monitor.setShown(false, []), []);
   assert.deepEqual(monitor.setShown(true), []);
+});
+
+test("the collapsed island leaves out a device that has not answered for an hour", () => {
+  const off = { id: "slot-1", name: "MX Master 3S", kind: "mouse", battery: 8, lastSeenMinutes: 60 };
+  const dozing = { id: "slot-2", name: "MX Keys", kind: "keyboard", battery: 40, lastSeenMinutes: 55 };
+  const awake = { id: "bt", name: "WH-1000XM5", kind: "headphones", battery: 72 };
+  assert.equal(lowestBattery([off, dozing, awake]), dozing);
+  assert.equal(lowestBattery([off, awake]), awake);
+  assert.equal(lowestBattery([off]), null);
 });

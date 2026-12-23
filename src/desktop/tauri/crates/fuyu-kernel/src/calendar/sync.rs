@@ -99,14 +99,15 @@ fn wait(round: &Round, limit: Duration) -> Option<CalendarSnapshot> {
 }
 
 fn save_discovered(dir: &Path, read: &[CalendarSource]) -> Option<Vec<CalendarSource>> {
-    let mut saved = sources::read(dir).ok()?;
-    for source in &mut saved {
-        if let Some(found) = read.iter().find(|found| found.id == source.id) {
-            source.calendars.clone_from(&found.calendars);
+    sources::change(dir, |saved| {
+        for source in saved.iter_mut() {
+            if let Some(found) = read.iter().find(|found| found.id == source.id) {
+                source.calendars.clone_from(&found.calendars);
+            }
         }
-    }
-    sources::write(dir, &saved).ok()?;
-    Some(saved)
+        Ok(saved.clone())
+    })
+    .ok()
 }
 
 fn remember_into(

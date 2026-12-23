@@ -3,6 +3,8 @@
   left: 16px;
   right: 16px;
   bottom: 10px;
+  box-sizing: border-box;
+  max-height: calc(100% - 20px);
   z-index: 2;
   display: flex;
   align-items: flex-start;
@@ -20,7 +22,12 @@
 .todo-data-notice span {
   flex: 1 1 auto;
   min-width: 0;
+  align-self: stretch;
+  overflow-y: auto;
   overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  user-select: text;
 }
 
 .todo-data-notice button {

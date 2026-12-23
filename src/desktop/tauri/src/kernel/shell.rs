@@ -57,9 +57,11 @@ pub(crate) fn island_open() -> bool {
 }
 
 pub(crate) fn world() -> World {
-    let covered = crate::system::fullscreen::get_foreground_fullscreen().active();
-    let front = crate::system::foreground_app::front_process();
-    let quiet = super::settings().read::<BackgroundSettings>().quiets(covered, front.as_deref());
+    let fullscreen = crate::system::fullscreen::get_foreground_fullscreen();
+    let covered = fullscreen.active();
+    let front = crate::system::foreground_app::get_foreground_app();
+    let filled = front.as_ref().is_some_and(|app| app.fills_its_screen(fullscreen));
+    let quiet = super::settings().read::<BackgroundSettings>().quiets(covered, front.as_ref().map(|app| app.process.as_str()), filled);
     World { island_open: island_open(), covered, quiet }
 }
 

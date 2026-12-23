@@ -507,7 +507,7 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 
 ## 代理运行时防休眠、状态标记与唤醒地址准备（E113.19.33）
 
-电脑端复用 `fuyu-kernel` 的 `system::keep_awake`（C243）实现：仅当代理会话处于活跃态（`running` / `waiting` / `approval`）且满足范围策略（默认「有手机连着时」，可在设置 → AI Agent → 防休眠切换为「只要有代理在跑」），且供电满足电池策略（笔记本用电池时默认不阻止，可在设置里开启「用电池时也保持唤醒」）时阻止系统睡眠（默认允许屏幕熄灭）。全程事件驱动，不新增轮询：代理状态由会话扫描同步，手机连接态复用审批在场登记（`@fuyu/mobile-bridge` 的 `approvals/v1 attend`），电源状态复用 `device_events` / `system_context` 的现有电源读取。浮屿正常退出或进程异常崩溃时，Windows `SetThreadExecutionState` 随线程释放、macOS `IOPMAssertion` 由 `powerd` 随进程回收，不会残留防休眠锁。
+电脑端复用 `fuyu-kernel` 的 `system::keep_awake`（C243）实现：仅当代理会话处于活跃态（`running` / `waiting` / `approval`）且满足范围策略（默认「有手机连着时」，可在设置 → AI Agent → 防休眠切换为「只要有代理在跑」），且供电满足电池策略（笔记本用电池时默认不阻止，可在设置里开启「用电池时也保持唤醒」）时阻止系统睡眠（默认允许屏幕熄灭）。全程事件驱动，不新增轮询：代理状态由会话扫描同步，手机连接态复用审批在场登记（`@fuyu/mobile-bridge` 的 `approvals/v1 attend`），电源状态在代理忙时随每次会话扫描现读（`agent_status/notices` 每 1–3 秒一次，只剩审批在等时最长 10 秒，经 `report_agent_busy`，AI 代理插件关着时不算忙），不依赖「耳机与充电」提醒开着；`device_events` / `system_context` 读到变化时也会告诉它。浮屿正常退出或进程异常崩溃时，Windows `SetThreadExecutionState` 随线程释放、macOS `IOPMAssertion` 由 `powerd` 随进程回收，不会残留防休眠锁。
 
 ### 协议字段与事件
 

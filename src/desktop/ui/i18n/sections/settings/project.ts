@@ -81,6 +81,8 @@ export type SettingsProjectText = {
     zoom: (name: string) => string;
     zoomHint: string;
     reloadImage: string;
+    savedAt: (time: string) => string;
+    imageSavedAt: (time: string) => string;
     viewerHint: (app: string) => string;
     copyImage: string;
     imageCopied: string;
@@ -173,7 +175,8 @@ export type SettingsProjectText = {
       confirmTitle: (from: string, to: string) => string;
       skipNotice: (version: string) => string;
       lostSettings: (version: string) => string;
-      lostSetting: Record<"screenshotHistory" | "titleOnly" | "presets" | "notFullscreen" | "pluginEngine", string>;
+      lostSetting: Record<"screenshotHistory" | "titleOnly" | "presets" | "notFullscreen" | "pluginEngine" | "tuckChoices", string>;
+      notFullscreenGone: string;
       lostSettingsComeBack: string;
       restoreBackup: (time: string) => string;
       restoreBackupHint: string;
@@ -280,6 +283,8 @@ export const zhCN: SettingsProjectText = {
     zoom: (name) => `放大${name}的二维码`,
     zoomHint: "点击放大",
     reloadImage: "重新加载",
+    savedAt: (time) => `现在连不上，先显示上次读到的。上次更新于 ${time}`,
+    imageSavedAt: (time) => `二维码上次更新于 ${time}`,
     viewerHint: (app) => `用手机${app}扫一扫加入；手机不在手边，可以复制图片发到电脑版${app}里识别`,
     copyImage: "复制图片",
     imageCopied: "已复制图片",
@@ -378,7 +383,9 @@ export const zhCN: SettingsProjectText = {
         presets: "样式预设只显示前 6 个，其余的可能会被删掉。",
         notFullscreen: "「不当全屏」名单不起作用，里面的程序铺满屏幕时，岛可能又会消失。",
         pluginEngine: "「AI 服务」里选的插件翻译引擎会变回 DeepSeek。",
+        tuckChoices: "贴边隐藏里指定的软件，不管开关和时机，一到前台岛就收起。",
       },
+      notFullscreenGone: "「不当全屏」名单会丢失，升回来也不会补回，要重新添加。里面的程序铺满屏幕时，岛可能又会消失。",
       lostSettingsComeBack: "之后再升回来，会自动补回这些设置。",
       restoreBackup: (time) => `同时恢复升级前的数据备份（${time}）`,
       restoreBackupHint: "会还原升级后改动过的设置、待办和本地数据；不勾选则保留当前数据，仅回退程序。",
@@ -485,6 +492,8 @@ export const en: SettingsProjectText = {
     zoom: (name) => `Enlarge the QR code for ${name}`,
     zoomHint: "Click to enlarge",
     reloadImage: "Reload",
+    savedAt: (time) => `Can't connect right now, so this is the last list we read. Last updated ${time}`,
+    imageSavedAt: (time) => `QR code last updated ${time}`,
     viewerHint: (app) => `Scan with ${app} on your phone to join. No phone at hand? Copy the image and open it in ${app} on your computer`,
     copyImage: "Copy image",
     imageCopied: "Image copied",
@@ -583,7 +592,9 @@ export const en: SettingsProjectText = {
         presets: "Only the first 6 style presets are shown. The others may be deleted.",
         notFullscreen: "The “Not full screen” list has no effect, so the island may disappear again when those programs fill the screen.",
         pluginEngine: "The plugin translation engine chosen under “AI services” goes back to DeepSeek.",
+        tuckChoices: "The apps chosen for tucking tuck the island whenever they are in front, whatever their switch and timing say.",
       },
+      notFullscreenGone: "The “Not full screen” list will be lost. Updating again does not bring it back, so you will have to add the programs again. The island may disappear when they fill the screen.",
       lostSettingsComeBack: "These settings are put back automatically when you update again.",
       restoreBackup: (time) => `Also restore the pre-update data backup (${time})`,
       restoreBackupHint: "Reverts settings, todos and local data changed since the update. Uncheck to keep your current data and only roll back the app.",

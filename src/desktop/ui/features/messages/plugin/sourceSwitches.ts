@@ -27,6 +27,10 @@ export function imSourceEnabled(config: SourceConfig, source: ImSourceId): boole
   return sourceSwitch(config, source) ?? false;
 }
 
+export function anyChatSourceOn(config: SourceConfig): boolean {
+  return sourceSwitch(config, "qq") !== false || sourceSwitch(config, "wechat") !== false || IM_SOURCE_IDS.some((source) => imSourceEnabled(config, source));
+}
+
 export function migrateSources(
   stored: Partial<SourceValues>,
   config: SourceConfig,

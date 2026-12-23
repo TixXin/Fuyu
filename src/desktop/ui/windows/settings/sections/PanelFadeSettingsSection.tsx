@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { SettingsAdvanced } from "../../../components/settings/SettingsAdvanced";
 import { SettingsChoice } from "../../../components/settings/SettingsChoice";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
@@ -94,139 +95,141 @@ export function PanelFadeSettingsSection({
                 />
               }
             />
-            <SettingsSliderRow
-              indent
-              title={text.start}
-              value={settings.panelFadeStart}
-              min={MIN_PANEL_FADE_START}
-              max={MAX_PANEL_FADE_START}
-              step={1}
-              format={percent}
-              defaultValue={DEFAULT_PANEL_FADE_SETTINGS.panelFadeStart}
-              resetLabel={resetLabel}
-              onChange={(panelFadeStart) =>
-                set({
-                  panelFadeStart,
-                  panelFadeEnd: Math.max(settings.panelFadeEnd, panelFadeStart + MIN_PANEL_FADE_SPAN),
-                })
-              }
-            />
-            <SettingsSliderRow
-              indent
-              title={text.end}
-              value={settings.panelFadeEnd}
-              min={settings.panelFadeStart + MIN_PANEL_FADE_SPAN}
-              max={MAX_PANEL_FADE_END}
-              step={1}
-              format={percent}
-              defaultValue={DEFAULT_PANEL_FADE_SETTINGS.panelFadeEnd}
-              resetLabel={resetLabel}
-              onChange={(panelFadeEnd) =>
-                set({ panelFadeEnd: Math.max(panelFadeEnd, settings.panelFadeStart + MIN_PANEL_FADE_SPAN) })
-              }
-            />
-            <SettingsSliderRow
-              indent
-              title={text.floor}
-              value={settings.panelFadeFloor}
-              min={MIN_PANEL_FADE_FLOOR}
-              max={MAX_PANEL_FADE_FLOOR}
-              step={1}
-              format={percent}
-              defaultValue={DEFAULT_PANEL_FADE_SETTINGS.panelFadeFloor}
-              resetLabel={resetLabel}
-              onChange={(panelFadeFloor) => set({ panelFadeFloor })}
-            />
-            <SettingsSliderRow
-              indent
-              title={text.floorGlass}
-              value={settings.panelFadeFloorGlass}
-              min={MIN_PANEL_FADE_FLOOR}
-              max={MAX_PANEL_FADE_FLOOR}
-              step={1}
-              format={percent}
-              defaultValue={DEFAULT_PANEL_FADE_SETTINGS.panelFadeFloorGlass}
-              resetLabel={resetLabel}
-              onChange={(panelFadeFloorGlass) => set({ panelFadeFloorGlass })}
-            />
-            <SettingsRow
-              indent
-              className="panel-fade-row"
-              title={text.curve}
-              control={
-                <SettingsChoice<PanelFadeCurve>
-                  value={settings.panelFadeCurve}
-                  options={PANEL_FADE_CURVES.map((value) => ({ value, label: text.curves[value] }))}
-                  ariaLabel={text.curve}
-                  onChange={(panelFadeCurve) => set({ panelFadeCurve })}
-                />
-              }
-            />
-            <SettingsRow
-              indent
-              className="panel-fade-row"
-              title={text.direction}
-              control={
-                <SettingsChoice<PanelFadeDirection>
-                  value={settings.panelFadeDirection}
-                  options={PANEL_FADE_DIRECTIONS.map((value) => ({ value, label: text.directions[value] }))}
-                  ariaLabel={text.direction}
-                  onChange={(panelFadeDirection) => set({ panelFadeDirection })}
-                />
-              }
-            />
-            <SettingsRow
-              indent
-              className="panel-fade-row panel-fade-tint-row"
-              title={text.tint}
-              control={
-                <>
-                  <SettingsChoice<PanelFadeTint>
-                    value={settings.panelFadeTint}
-                    options={PANEL_FADE_TINTS.map((value) => ({ value, label: text.tints[value] }))}
-                    ariaLabel={text.tint}
-                    onChange={(panelFadeTint) => set({ panelFadeTint })}
+            <SettingsAdvanced indent>
+              <SettingsSliderRow
+                indent
+                title={text.start}
+                value={settings.panelFadeStart}
+                min={MIN_PANEL_FADE_START}
+                max={MAX_PANEL_FADE_START}
+                step={1}
+                format={percent}
+                defaultValue={DEFAULT_PANEL_FADE_SETTINGS.panelFadeStart}
+                resetLabel={resetLabel}
+                onChange={(panelFadeStart) =>
+                  set({
+                    panelFadeStart,
+                    panelFadeEnd: Math.max(settings.panelFadeEnd, panelFadeStart + MIN_PANEL_FADE_SPAN),
+                  })
+                }
+              />
+              <SettingsSliderRow
+                indent
+                title={text.end}
+                value={settings.panelFadeEnd}
+                min={settings.panelFadeStart + MIN_PANEL_FADE_SPAN}
+                max={MAX_PANEL_FADE_END}
+                step={1}
+                format={percent}
+                defaultValue={DEFAULT_PANEL_FADE_SETTINGS.panelFadeEnd}
+                resetLabel={resetLabel}
+                onChange={(panelFadeEnd) =>
+                  set({ panelFadeEnd: Math.max(panelFadeEnd, settings.panelFadeStart + MIN_PANEL_FADE_SPAN) })
+                }
+              />
+              <SettingsSliderRow
+                indent
+                title={text.floor}
+                value={settings.panelFadeFloor}
+                min={MIN_PANEL_FADE_FLOOR}
+                max={MAX_PANEL_FADE_FLOOR}
+                step={1}
+                format={percent}
+                defaultValue={DEFAULT_PANEL_FADE_SETTINGS.panelFadeFloor}
+                resetLabel={resetLabel}
+                onChange={(panelFadeFloor) => set({ panelFadeFloor })}
+              />
+              <SettingsSliderRow
+                indent
+                title={text.floorGlass}
+                value={settings.panelFadeFloorGlass}
+                min={MIN_PANEL_FADE_FLOOR}
+                max={MAX_PANEL_FADE_FLOOR}
+                step={1}
+                format={percent}
+                defaultValue={DEFAULT_PANEL_FADE_SETTINGS.panelFadeFloorGlass}
+                resetLabel={resetLabel}
+                onChange={(panelFadeFloorGlass) => set({ panelFadeFloorGlass })}
+              />
+              <SettingsRow
+                indent
+                className="panel-fade-row"
+                title={text.curve}
+                control={
+                  <SettingsChoice<PanelFadeCurve>
+                    value={settings.panelFadeCurve}
+                    options={PANEL_FADE_CURVES.map((value) => ({ value, label: text.curves[value] }))}
+                    ariaLabel={text.curve}
+                    onChange={(panelFadeCurve) => set({ panelFadeCurve })}
                   />
-                  {settings.panelFadeTint === "custom" && (
-                    <span className="panel-fade-swatches">
-                      <label className="panel-fade-swatch" title={text.tintDarkAria}>
-                        <span className="panel-fade-swatch__dot" style={{ "--panel-fade-swatch": settings.panelFadeTintColor } as CSSProperties} />
-                        <span className="panel-fade-swatch__label">{text.tintDark}</span>
-                        <input
-                          type="color"
-                          value={settings.panelFadeTintColor}
-                          aria-label={text.tintDarkAria}
-                          onChange={(event) => set({ panelFadeTintColor: event.currentTarget.value })}
-                        />
-                      </label>
-                      <label className="panel-fade-swatch" title={text.tintLightAria}>
-                        <span className="panel-fade-swatch__dot" style={{ "--panel-fade-swatch": settings.panelFadeTintColorLight } as CSSProperties} />
-                        <span className="panel-fade-swatch__label">{text.tintLight}</span>
-                        <input
-                          type="color"
-                          value={settings.panelFadeTintColorLight}
-                          aria-label={text.tintLightAria}
-                          onChange={(event) => set({ panelFadeTintColorLight: event.currentTarget.value })}
-                        />
-                      </label>
-                    </span>
-                  )}
-                </>
-              }
-            />
-            <SettingsRow
-              indent
-              className="panel-fade-row"
-              title={text.scope}
-              control={
-                <SettingsChoice<PanelFadeScope>
-                  value={settings.panelFadeScope}
-                  options={PANEL_FADE_SCOPES.map((value) => ({ value, label: text.scopes[value] }))}
-                  ariaLabel={text.scope}
-                  onChange={(panelFadeScope) => set({ panelFadeScope })}
-                />
-              }
-            />
+                }
+              />
+              <SettingsRow
+                indent
+                className="panel-fade-row"
+                title={text.direction}
+                control={
+                  <SettingsChoice<PanelFadeDirection>
+                    value={settings.panelFadeDirection}
+                    options={PANEL_FADE_DIRECTIONS.map((value) => ({ value, label: text.directions[value] }))}
+                    ariaLabel={text.direction}
+                    onChange={(panelFadeDirection) => set({ panelFadeDirection })}
+                  />
+                }
+              />
+              <SettingsRow
+                indent
+                className="panel-fade-row panel-fade-tint-row"
+                title={text.tint}
+                control={
+                  <>
+                    <SettingsChoice<PanelFadeTint>
+                      value={settings.panelFadeTint}
+                      options={PANEL_FADE_TINTS.map((value) => ({ value, label: text.tints[value] }))}
+                      ariaLabel={text.tint}
+                      onChange={(panelFadeTint) => set({ panelFadeTint })}
+                    />
+                    {settings.panelFadeTint === "custom" && (
+                      <span className="panel-fade-swatches">
+                        <label className="panel-fade-swatch" title={text.tintDarkAria}>
+                          <span className="panel-fade-swatch__dot" style={{ "--panel-fade-swatch": settings.panelFadeTintColor } as CSSProperties} />
+                          <span className="panel-fade-swatch__label">{text.tintDark}</span>
+                          <input
+                            type="color"
+                            value={settings.panelFadeTintColor}
+                            aria-label={text.tintDarkAria}
+                            onChange={(event) => set({ panelFadeTintColor: event.currentTarget.value })}
+                          />
+                        </label>
+                        <label className="panel-fade-swatch" title={text.tintLightAria}>
+                          <span className="panel-fade-swatch__dot" style={{ "--panel-fade-swatch": settings.panelFadeTintColorLight } as CSSProperties} />
+                          <span className="panel-fade-swatch__label">{text.tintLight}</span>
+                          <input
+                            type="color"
+                            value={settings.panelFadeTintColorLight}
+                            aria-label={text.tintLightAria}
+                            onChange={(event) => set({ panelFadeTintColorLight: event.currentTarget.value })}
+                          />
+                        </label>
+                      </span>
+                    )}
+                  </>
+                }
+              />
+              <SettingsRow
+                indent
+                className="panel-fade-row"
+                title={text.scope}
+                control={
+                  <SettingsChoice<PanelFadeScope>
+                    value={settings.panelFadeScope}
+                    options={PANEL_FADE_SCOPES.map((value) => ({ value, label: text.scopes[value] }))}
+                    ariaLabel={text.scope}
+                    onChange={(panelFadeScope) => set({ panelFadeScope })}
+                  />
+                }
+              />
+            </SettingsAdvanced>
           </>
         )}
     </SettingsGroup>

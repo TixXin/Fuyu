@@ -32,6 +32,7 @@ export function useAskConversation(active: boolean) {
   const queueSeq = useRef(0);
   const editing = useRef<number | null>(null);
   const held = useRef(false);
+  const running = useRef<AbortController | null>(null);
 
   const commitTurns = useCallback((next: AskTurn[]) => {
     latest.current = next;
@@ -59,6 +60,7 @@ export function useAskConversation(active: boolean) {
 
   const reset = useCallback(() => {
     request.current += 1;
+    running.current?.abort();
     commitTurns([]);
     commitQueue([]);
     editing.current = null;
@@ -77,14 +79,19 @@ export function useAskConversation(active: boolean) {
     else reset();
   }, [active, check, reset]);
 
+  useEffect(() => () => running.current?.abort(), []);
+
   const startAsk = useCallback((question: string, baseTurns: readonly AskTurn[]) => {
     const id = ++request.current;
+    running.current?.abort();
+    const controller = new AbortController();
+    running.current = controller;
     held.current = false;
     const { messages, trimmed: cut } = messagesFor(baseTurns, question);
-    const next: AskTurn[] = [...baseTurns.filter((turn) => turn.state !== "failed"), { id, question, answer: "", state: "asking", failure: null }];
+    const next: AskTurn[] = [...baseTurns.filter((turn) => turn.state !== "failed" || turn.answer.trim()), { id, question, answer: "", state: "asking", failure: null }];
     commitTurns(next);
     setTrimmed(cut);
-    ai.ask({ messages }, { onProgress: ({ piece }) => update(id, (turn) => ({ ...turn, answer: turn.answer + piece })) }).then(
+    ai.ask({ messages }, { signal: controller.signal, onProgress: ({ piece }) => update(id, (turn) => ({ ...turn, answer: turn.answer + piece })) }).then(
       (answer) => {
         if (id !== request.current) return;
         const finished = latest.current.map((turn) => (turn.id === id ? { ...turn, answer: answer.text, state: "done" as const } : turn));

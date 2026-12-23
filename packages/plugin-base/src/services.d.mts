@@ -38,9 +38,12 @@ export interface Caller<Chunk = never> {
   readonly window?: string;
   readonly limited?: boolean;
   progress(chunk: Chunk): void;
+  /** Aborted when a caller in the same window cancels, the call runs out of time or the provider goes away. Only calls answered in that window have it. From Fuyu 0.4.2-beta.1. */
+  readonly signal?: AbortSignal;
 }
 
-export type CallOptions<Chunk = never> = { timeoutMs?: number } & ([Chunk] extends [never] ? { onProgress?: undefined } : { onProgress?: (chunk: Chunk) => void });
+/** `signal` cancels a call answered in the same window: it fails with `canceled` and the provider's `caller.signal` is aborted. Calls that go to the plugin host ignore it. From Fuyu 0.4.2-beta.1. */
+export type CallOptions<Chunk = never> = { timeoutMs?: number; signal?: AbortSignal } & ([Chunk] extends [never] ? { onProgress?: undefined } : { onProgress?: (chunk: Chunk) => void });
 
 /** What a provider writes: each declared method, given the params and who called. */
 export type ServiceImpl<S> = {

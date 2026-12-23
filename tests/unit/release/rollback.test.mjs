@@ -342,6 +342,18 @@ test("the channel kept from now does not make an older version doubt the setting
   assert.equal(native.storage.getItem("fuyu-update-channel"), "beta");
 });
 
+test("going back with a backup without any setting keeps the settings and still skips the version just left", async () => {
+  const native = runtime({
+    initialStorage: { "fuyu-locale": "\"zh-CN\"", "fuyu-daily-widgets": "{}", [SETTINGS_FILE_SYNCED_KEY]: "2:now" },
+    restoreBackup: async () => ({}),
+  });
+  const app = await native.controller({ version: "0.4.1" });
+  assert.equal(await app.rollbackToVersion("0.4.0", { restoreBackupId: "pre-update-0.4.0-20261201-100000", skipBackup: true }), true);
+  assert.equal(native.storage.getItem("fuyu-locale"), "\"zh-CN\"");
+  assert.equal(native.storage.getItem(SETTINGS_FILE_SYNCED_KEY), "2:now");
+  assert.equal(native.prefs().skippedVersion, "0.4.1");
+});
+
 test("the version just left stays skipped when the backup came from an install in the background", () => {
   const settings = {
     "fuyu-settings": "{\"v\":\"old\"}",

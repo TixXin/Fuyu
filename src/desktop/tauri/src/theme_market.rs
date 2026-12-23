@@ -3,8 +3,6 @@ use plugin_base::host_service;
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
-use crate::system::download_mirrors;
-
 fn plugin_themes(app: &AppHandle) -> Vec<Value> {
     let Ok(home) = crate::home_dir::fuyu_home(app.path()) else {
         return Vec::new();
@@ -50,22 +48,11 @@ fn host_current_appearance() -> HostAppearance {
 }
 
 #[tauri::command]
-pub async fn get_theme_market(app: AppHandle) -> Result<Vec<Value>, String> {
+pub async fn get_theme_market(app: AppHandle) -> Result<ThemeMarket, String> {
     let local = plugin_themes(&app);
-    let client = download_mirrors::client(concat!("Fuyu/", env!("CARGO_PKG_VERSION")), REQUEST_TIMEOUT)?;
-    let downloaded = download_mirrors::first_success(THEMES_URL, |source| {
-        let client = client.clone();
-        async move { download_mirrors::fetch(&client, &source.url, MAX_THEMES_BYTES).await }
-    })
-    .await
-    .map(|(bytes, _)| bytes);
-    let remote = match downloaded {
-        Ok(Some(bytes)) => parse_themes(&String::from_utf8_lossy(&bytes))?,
-        Ok(None) => Vec::new(),
-        Err(_) if !local.is_empty() => Vec::new(),
-        Err(failed) => return Err(format!("Could not download {THEMES_URL}: {}", failed.summary())),
-    };
-    Ok(merge_themes(remote, local))
+    let downloaded = download_themes(concat!("Fuyu/", env!("CARGO_PKG_VERSION"))).await?;
+    let copy = crate::home_dir::fuyu_home(app.path()).ok().map(|home| home.join(THEMES_COPY_FILE));
+    market_with_plugin_themes(downloaded.map_err(|failed| format!("Could not download themes.json: {}", failed.summary())), local, copy.as_deref(), chrono::Utc::now().timestamp_millis())
 }
 
 macro_rules! tauri_commands {

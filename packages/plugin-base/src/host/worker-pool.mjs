@@ -74,7 +74,7 @@ export class WorkerPoolHub {
       statuses: new Map(), timersByPlugin: new Map(), remoteProviders: new Map(), watchers: new Set(),
       activeIds: () => [], entryOfId: () => null, gate: null, moves: null, serviceHub: null, netGateway: null, lifecycle: null,
       departures: new Departures((id) => void (this.stopped || this.moves?.arrived(id))),
-      logs: null, onClientMessage: null, extensions: null, rpc: null, powerPolicy: null, pace: 1,
+      logs: null, devLog: null, onClientMessage: null, extensions: null, rpc: null, powerPolicy: null, pace: 1,
       offServicesWatch: null, offSeamsWatch: null, sync: new WorkerSync(this), starting: new Set(), adrift: new Set(), stopped: false, watchdog: null,
     });
     this.quarantined = new ExpiringQuarantine({
@@ -289,7 +289,7 @@ export class WorkerPoolHub {
     for (const gone of left) gone();
   }
 
-  forPlugin(kind, plugin, payload) {
+  forPlugin(kind, plugin, payload, { timeoutMs } = {}) {
     const slotId = this.pluginToSlot.get(plugin);
     const slot = slotId ? this.slots.get(slotId) : null;
     if (!slot) {
@@ -297,7 +297,7 @@ export class WorkerPoolHub {
         ? Promise.reject(serviceError("not-ready", `worker for ${plugin} is not ready`, { kind, plugin }))
         : null;
     }
-    return slot.call(kind, { plugin, ...payload });
+    return slot.call(kind, { plugin, ...payload }, null, timeoutMs);
   }
 
   setLocale(locale) {

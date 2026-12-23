@@ -64,6 +64,9 @@ ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"], o
 tar = "0.4"
 url = "2"
 
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 aes = "0.9"
 cbc = "0.2"

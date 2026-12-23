@@ -42,6 +42,12 @@ test("services the plugin injects and the abilities it declares become what it c
   assert.deepEqual(byKind.controls, { kind: "controls", detail: ["decideApprovals", "paste", "volume"], sensitive: true });
 });
 
+test("a plugin that can offer tools to AI agents says so before it is installed", () => {
+  for (const inject of [{ required: ["mcp"] }, { optional: ["mcp"] }]) {
+    assert.deepEqual(capabilityItems(caps({ inject })), [{ kind: "controls", detail: ["agentTools"], sensitive: true }]);
+  }
+});
+
 test("only harmless services and no declared abilities add nothing to see or do", () => {
   assert.deepEqual(capabilityItems(caps({ inject: { required: ["commands", "messages/v1", "timers/v1"], optional: ["island", "settings", "locale"] }, permissions: [] })), []);
   assert.deepEqual(capabilityItems(caps({ inject: null, permissions: null })), []);

@@ -94,6 +94,45 @@ test("a one-time schedule that has run comes back on when it gets a new time", (
   assert.equal(enabledAfterEdit({ ...ran, trigger: daily.trigger }, daily.trigger, now), false);
 });
 
+test("a one-time schedule the user switched off stays off when its time changes, even if it ran before", async () => {
+  const { enabledAfterEdit } = schedule;
+  const dir = mkdtempSync(join(tmpdir(), "actions-resume-"));
+  folders.push(dir);
+  const once = (day) => ({ ...daily, trigger: { kind: "once", runAt: at(day, 9) }, catchUpMissed: false });
+  const records = new Map([["local/a", { available: true, disabled: false, revoked: null }]]);
+  let run = setup(dir, records, at(7, 8));
+  await run.scheduler.start();
+  const { id } = await run.scheduler.save(once(7));
+  const now = () => run.scheduler.list().find((item) => item.id === id);
+  const move = (day) => run.scheduler.save({ ...once(day), id, enabled: enabledAfterEdit(now(), once(day).trigger, run.clock.ms) });
+
+  run.clock.ms = at(7, 9);
+  await run.scheduler.tick();
+  await settle();
+  assert.deepEqual([now().enabled, now().offBy], [false, "run"]);
+  run.clock.ms = at(7, 10);
+  assert.equal((await move(6)).enabled, false, "a time already passed keeps it off");
+  assert.equal((await move(8)).enabled, true, "and the next good time switches it on again");
+  assert.equal(now().offBy, undefined);
+
+  run.scheduler.stop();
+  run = setup(dir, records, at(8, 12));
+  await run.scheduler.start();
+  await settle();
+  assert.equal(now().enabled, true, "missed while the computer was off, so still on");
+  await run.scheduler.save({ ...once(8), id, enabled: false });
+  assert.equal(now().offBy, "user");
+  assert.equal((await move(10)).enabled, false, "switched off by hand after it was missed");
+  run.scheduler.stop();
+  run = setup(dir, records, at(8, 13));
+  await run.scheduler.start();
+  assert.equal(now().offBy, "user", "the reason survives a restart");
+  run.scheduler.stop();
+
+  const older = { enabled: false, trigger: { kind: "once", runAt: at(9, 9) }, updatedAt: at(8, 10), lastRun: { scheduledAt: at(7, 9) } };
+  assert.equal(enabledAfterEdit(older, { kind: "once", runAt: at(10, 9) }, at(8, 12)), false, "data without a reason: switched off while the new time was still ahead");
+});
+
 test("a replace step in the editor can delete what it finds", () => {
   let doc = { format: 1, id: "local/abcd1234", title: "Strip", accepts: { input: "text" }, steps: [] };
   doc = { ...doc, steps: [defaultStep("transform", doc)] };

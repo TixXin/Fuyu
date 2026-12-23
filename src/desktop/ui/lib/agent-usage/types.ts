@@ -58,6 +58,8 @@ export type DshWallet = {
   granted: string;
 };
 
+export type WorkbuddyEdition = "cn" | "ai";
+
 export type HoverUsage = {
   provider: HoverProviderId | RelayProviderId;
   updatedAt: number | null;
@@ -66,6 +68,7 @@ export type HoverUsage = {
   credits: WorkbuddyCredits | null;
   wallets: DshWallet[];
   plan?: string | null;
+  editions?: readonly WorkbuddyEdition[];
   error: AgentUsageError | null;
 };
 

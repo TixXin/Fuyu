@@ -4,6 +4,12 @@ export const HANDLED_KEY = "fuyu-message-handled";
 
 export const HANDLED_LIMIT = 500;
 
+export const UNREAD_TIP_KEY = "fuyu-unread-item-tip";
+
+export const isUnreadTipDone = () => readJson(UNREAD_TIP_KEY) === true;
+
+export const finishUnreadTip = () => writeJson(UNREAD_TIP_KEY, true);
+
 export function normalizeHandled(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const out: string[] = [];
@@ -19,6 +25,10 @@ export function loadHandled(): string[] {
 
 export function saveHandled(keys: readonly string[]) {
   writeJson(HANDLED_KEY, normalizeHandled(keys));
+}
+
+export function sameHandled(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((key, index) => key === b[index]);
 }
 
 export function withHandled(keys: readonly string[], add: readonly string[], keep?: ReadonlySet<string>): string[] {

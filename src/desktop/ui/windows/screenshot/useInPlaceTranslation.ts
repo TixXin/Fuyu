@@ -2,9 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Annotation, CoverAnnotation } from "../../features/screenshot/annotations";
 import type { OcrWord } from "../../features/screenshot/redact";
 import { coversFor, translationBlocks, type PicturePixels, type TranslationBlock } from "../../features/screenshot/translateInPlace";
+import { translatorV1 } from "@fuyu/plugin-services";
+import { windowServices } from "../../features/plugin-kernel/services";
 import { hasTranslationSecret, translateText } from "../../features/ai-services/api";
-import { isLoopbackCustomBaseUrl } from "../../lib/ai-services/providers";
+import { isBuiltinTranslationProvider, isLoopbackCustomBaseUrl } from "../../lib/ai-services/providers";
 import { loadSettings, reasoningEffortFor, resolvePurposeEngine } from "../../lib/ai-services/storage";
+import { unwrapTranslatorError } from "../../utils/aiErrors.mjs";
 import { translateBlocksWithAutoDirection } from "../../utils/translationDirection.mjs";
 
 export type InPlaceState = "idle" | "busy" | "shown" | "original";
@@ -22,6 +25,14 @@ export type InPlaceDeps = {
 async function translateBlocks(blocks: readonly TranslationBlock[]) {
   const settings = loadSettings();
   const { provider, model } = resolvePurposeEngine(settings, "translate");
+  const texts = blocks.map((block) => block.text);
+  const host = isBuiltinTranslationProvider(provider) ? null : windowServices.onHost(translatorV1);
+  if (host) {
+    return translateBlocksWithAutoDirection(texts, settings.direction, (text, resolved) => {
+      const direction = settings.direction === "auto" && resolved === "en-zh" ? "auto" : resolved;
+      return host.translate({ text, direction, engine: { engine: provider, model } }).then((answer) => answer.text, (error: unknown) => { throw unwrapTranslatorError(error); });
+    });
+  }
   const local = provider === "custom" && isLoopbackCustomBaseUrl(settings.customBaseUrl);
   if (!local && !(await hasTranslationSecret(provider))) return null;
   const service = {
@@ -30,7 +41,6 @@ async function translateBlocks(blocks: readonly TranslationBlock[]) {
     model,
     reasoningEffort: reasoningEffortFor(settings, provider, model),
   };
-  const texts = blocks.map((block) => block.text);
   return translateBlocksWithAutoDirection(texts, settings.direction, (chunk, direction) =>
     translateText(chunk, direction, service),
   );

@@ -22,6 +22,7 @@ export function stubCommunityFetch() {
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
+    if (url.includes("docs/assets/community/")) return new Response(null, { status: 404 });
     return originalFetch(input, init);
   }) as typeof window.fetch;
 }

@@ -2345,7 +2345,7 @@ mod phase4_notes_tests {
 }
 
 mod broadcast {
-    use serde_json::json;
+    use serde_json::{json, Value};
     use std::fs;
 
     use super::super::{
@@ -2364,6 +2364,66 @@ mod broadcast {
         assert_eq!(hearing(Some("main")), ["desktop-widgets-0", "desktop-widgets-1", "side-left", "side-right"]);
         assert_eq!(hearing(Some("desktop-widgets-1")), ["main", "desktop-widgets-0", "side-left", "side-right"]);
         assert_eq!(hearing(Some("settings")), hearing(None));
+    }
+
+    #[test]
+    fn a_window_that_has_not_seen_another_windows_todos_is_refused_and_told_what_they_are() {
+        let dir = temp_dir("two-windows-apply");
+        let file = sample();
+        save(&dir.join(FILE_NAME), &file).expect("save");
+        let mut loaded = Loaded { file, outside: OutsideChanges::default() };
+        let cfg = RecurrenceConfig::default();
+        let write = |base: u64, note: &str| -> TodosChange {
+            serde_json::from_value(json!({
+                "baseRevision": base,
+                "todos": [{ "id": "a", "title": "写报告", "completed": false, "createdAt": 1762300000000u64, "note": note }]
+            }))
+            .expect("change")
+        };
+
+        let (island, _) = apply_loaded(&mut loaded, &dir, &write(3, "typed on the island"), &cfg, 1_762_300_000_000).expect("island");
+        assert!(island.conflicts.is_empty());
+        let (card, saved) = apply_loaded(&mut loaded, &dir, &write(3, "from the desktop card"), &cfg, 1_762_300_000_100).expect("card");
+        assert_eq!(card.conflicts, vec!["todos"]);
+        assert!(saved.is_none());
+        assert_eq!(card.data.expect("latest").todos[0].note.as_deref(), Some("typed on the island"));
+
+        let (again, _) = apply_loaded(&mut loaded, &dir, &write(island.revision, "typed some more"), &cfg, 1_762_300_000_200).expect("again");
+        assert!(again.conflicts.is_empty(), "a window is never refused because of its own save");
+        assert_eq!(loaded.file.data.todos[0].note.as_deref(), Some("typed some more"));
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_window_that_saved_something_else_first_is_still_refused_for_the_lists_it_has_not_seen() {
+        let dir = temp_dir("two-windows-other-field");
+        let file = sample();
+        save(&dir.join(FILE_NAME), &file).expect("save");
+        let mut loaded = Loaded { file, outside: OutsideChanges::default() };
+        let cfg = RecurrenceConfig::default();
+        let mut apply = |change: Value| {
+            let change: TodosChange = serde_json::from_value(change).expect("change");
+            apply_loaded(&mut loaded, &dir, &change, &cfg, 1_762_300_000_000).expect("apply").0
+        };
+        let later = |id: &str| json!([{ "id": id, "title": id, "createdAt": 1762300000000u64, "date": "2030-01-01" }]);
+
+        assert!(apply(json!({ "baseRevision": 3, "todos": [], "scheduled": later("card") })).conflicts.is_empty());
+        let note = apply(json!({ "baseRevision": 3, "dailyNote": "typed on the island" }));
+        assert!(note.conflicts.is_empty());
+        let lists = apply(json!({
+            "baseRevision": note.revision,
+            "fieldRevisions": { "todos": 3, "scheduled": 3 },
+            "todos": [],
+            "scheduled": later("island"),
+            "dailyNote": "typed some more"
+        }));
+        assert_eq!(lists.conflicts, vec!["todos", "scheduled"]);
+        let latest = lists.data.expect("latest");
+        assert_eq!(latest.scheduled[0].id, "card");
+        assert_eq!(latest.daily_note, "typed some more");
+
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -2388,7 +2448,7 @@ mod broadcast {
         assert_eq!(payload["completed"], json!([]));
         assert_eq!(payload["data"]["todos"][0]["completed"], json!(true));
         assert_eq!(payload["data"]["dailyNote"], json!("今天"));
-        assert_eq!(loaded.outside, OutsideChanges::default(), "a window's own save is not an outside change");
+        assert_eq!(loaded.outside, OutsideChanges { todos: 4, ..OutsideChanges::default() });
 
         let again: TodosChange = serde_json::from_value(json!({ "baseRevision": 4, "todos": loaded.file.data.todos.clone() })).expect("same");
         let (unchanged, nothing) = apply_loaded(&mut loaded, &dir, &again, &cfg, 1_762_300_001_000).expect("apply again");

@@ -1,5 +1,6 @@
 import type { HttpFetch } from "@fuyu/plugin-base";
 import { coordsId, type TemperatureUnit } from "./config.ts";
+import { httpError } from "./failures.ts";
 import type { WeatherAirQuality, WeatherDay, WeatherForecast, WeatherHour, WeatherPlace } from "./types.ts";
 
 export const REQUEST_TIMEOUT_MS = 12_000;
@@ -80,7 +81,7 @@ async function getJson<T>(url: URL, fetcher: HttpFetch = defaultFetch): Promise<
   if (signal) init.signal = signal;
   const response = await fetcher(url, init);
   if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
+    throw httpError("", response.status);
   }
   return (await response.json()) as T;
 }

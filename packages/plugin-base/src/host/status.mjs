@@ -152,8 +152,8 @@ export function pluginStatus(ctx, logs = [], { gate, usage, services, clients, u
     });
 }
 
-export function watchStatus(ctx, logs, onChange, { delayMs = 20, tickMs = 0, tickWhen = null, gate, usage, services, clients, unreachableClients, undeclaredCommands, undeclaredNetwork, statusExtra, subscribe, flushers = null } = {}) {
-  const read = () => pluginStatus(ctx, logs, { gate, usage, services, clients, unreachableClients, undeclaredCommands, undeclaredNetwork, statusExtra });
+export function watchStatus(ctx, logs, onChange, { delayMs = 20, tickMs = 0, tickWhen = null, gate, usage, services, clients, unreachableClients, undeclaredCommands, undeclaredNetwork, statusExtra, subscribe, merge = (list) => list, flushers = null } = {}) {
+  const read = () => merge(pluginStatus(ctx, logs, { gate, usage, services, clients, unreachableClients, undeclaredCommands, undeclaredNetwork, statusExtra }));
   let last = JSON.stringify(read());
   let timer = null;
   const check = () => {

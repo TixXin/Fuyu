@@ -242,3 +242,47 @@ test("has() checks both local window providers and the attached host, including 
   assert.equal(services.has("demo.echo/v1"), false);
   assert.equal(services.has("demo.other/v1"), false);
 });
+
+test("a caller in the window can cancel, and the provider is told when nobody wants its answer any more", async () => {
+  const services = createWindowServices();
+  const signals = [];
+  const waits = () => ({
+    echo: (_params, caller) => {
+      signals.push(caller.signal);
+      return new Promise(() => {});
+    },
+    slow: (_params, caller) => {
+      signals.push(caller.signal);
+      return new Promise(() => {});
+    },
+    stream: (_params, caller) => {
+      signals.push(caller.signal);
+      return "done";
+    },
+  });
+  const provider = services.provide(echoV1, waits(), { owner: "timer" });
+  const echo = services.get(echoV1);
+
+  const controller = new AbortController();
+  const waiting = echo.echo({}, { signal: controller.signal });
+  assert.equal(signals[0].aborted, false);
+  controller.abort();
+  await assert.rejects(waiting, { code: "canceled" });
+  assert.equal(signals[0].aborted, true);
+
+  await assert.rejects(echo.echo({}, { signal: controller.signal }), { code: "canceled" });
+  assert.equal(signals.length, 1, "a call that was canceled before it started never reaches the provider");
+
+  await assert.rejects(echo.slow({}), { code: "timeout" });
+  assert.equal(signals[1].aborted, true, "running out of time tells the provider too");
+
+  const late = new AbortController();
+  assert.equal(await echo.stream({}, { signal: late.signal }), "done");
+  late.abort();
+  assert.equal(signals[2].aborted, false, "an answered call is not canceled afterwards");
+
+  const orphan = echo.echo({});
+  await provider.dispose();
+  await assert.rejects(orphan, { code: "peer-gone" });
+  assert.equal(signals[3].aborted, true);
+});

@@ -683,7 +683,7 @@ pub(super) fn set_cache_entry_for_test(
 }
 
 fn empty(provider: RelayProvider, failure: Option<UsageError>) -> HoverUsage {
-    HoverUsage { provider: provider.id().to_string(), updated_at: None, source: Some("api".to_string()), available: None, credits: None, wallets: Vec::new(), plan: None, error: failure }
+    HoverUsage { provider: provider.id().to_string(), updated_at: None, source: Some("api".to_string()), available: None, credits: None, wallets: Vec::new(), plan: None, editions: Vec::new(), error: failure }
 }
 
 #[cfg(test)]

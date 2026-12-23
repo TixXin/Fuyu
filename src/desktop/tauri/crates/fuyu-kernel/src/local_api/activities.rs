@@ -127,25 +127,25 @@ impl Drop for WaiterSlot {
 fn wait(id: &str, timeout: Duration) -> Result<Value, ApiError> {
     let _slot = WaiterSlot::take()?;
     let deadline = Instant::now() + timeout;
-    let mut store = store();
-    let mut state = match store.take(&Origin::LocalApi, id) {
-        None => return Err(not_found()),
-        Some(Pending::Pressed(button)) => return Ok(json!({ "event": "pressed", "button": button })),
-        Some(Pending::Ended(state)) => return Ok(json!({ "event": "ended", "state": state })),
-        Some(Pending::Waiting(state)) => state,
-    };
+    let mut waiting = store();
+    let turn = waiting.join(&Origin::LocalApi, id).ok_or_else(not_found)?;
+    Ok(wait_in_turn(waiting, id, turn, deadline))
+}
+
+fn wait_in_turn(mut store: MutexGuard<'static, Store>, id: &str, turn: u64, deadline: Instant) -> Value {
+    let mut state = String::new();
     loop {
-        let now = Instant::now();
-        if now >= deadline {
-            return Ok(json!({ "event": "timeout", "state": state }));
-        }
-        store = CHANGED.wait_timeout(store, deadline - now).unwrap_or_else(PoisonError::into_inner).0;
-        match store.take(&Origin::LocalApi, id) {
-            None => return Ok(json!({ "event": "ended", "state": state })),
-            Some(Pending::Pressed(button)) => return Ok(json!({ "event": "pressed", "button": button })),
-            Some(Pending::Ended(last)) => return Ok(json!({ "event": "ended", "state": last })),
+        match store.take_in_turn(&Origin::LocalApi, id, turn) {
+            None => return json!({ "event": "ended", "state": state }),
+            Some(Pending::Pressed(button)) => return json!({ "event": "pressed", "button": button }),
+            Some(Pending::Ended(last)) => return json!({ "event": "ended", "state": last }),
             Some(Pending::Waiting(last)) => state = last,
         }
+        let now = Instant::now();
+        if now >= deadline {
+            return json!({ "event": "timeout", "state": state });
+        }
+        store = CHANGED.wait_timeout(store, deadline - now).unwrap_or_else(PoisonError::into_inner).0;
     }
 }
 
@@ -219,4 +219,9 @@ fn reap() {
             }
         };
     }
+}
+
+#[cfg(test)]
+pub(super) fn latest_wait(id: &str) -> u64 {
+    store().latest_wait(&Origin::LocalApi, id)
 }

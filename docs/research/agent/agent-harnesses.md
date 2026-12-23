@@ -1,5 +1,7 @@
 # 接入更多 AI 代理：Antigravity、WorkBuddy、DeepSeek Harness、opencode
 
+> 2026-12-23 WorkBuddy 的可用积分重新查过（#2460）：除了拿令牌，还有一条不碰令牌的本机通道。下面「套餐与剩余额度」里「剩余额度只有联网接口」「不画圆环」的结论以 [workbuddy-credits-balance.md](workbuddy-credits-balance.md) 为准，接不接等用户定。
+
 > 2026-11-17 追加五家代理（Grok CLI、Factory Droid、Kimi Code、DeepSeek Harness、TRAE / TRAE CN）岛上审批全网调研与开源项目横向对比（issue #737），见文末「五家代理岛上审批复查与开源项目横向对比」一节。
 
 > 2026-11-15 追加豆包（issue #312，任务 B29），见下面「豆包」一节，结论在那一节开头。其他国内编程代理（Qoder、CodeBuddy Code、Qwen Code、ZCode、Kimi Code 等）见 [china-coding-agents.md](china-coding-agents.md)。

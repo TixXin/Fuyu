@@ -163,6 +163,17 @@ fn routes_to_a_switched_off_feature_answer_503() {
 }
 
 #[test]
+fn a_clipboard_change_needs_somewhere_to_ask_the_user() {
+    use super::switches::check_with;
+    let error = check_with("clipboard.change", |plugin| plugin != "agents").expect_err("nobody can be asked");
+    assert_eq!(error.status, 503);
+    assert!(error.message.contains("AI Agent is switched off"), "{}", error.message);
+    assert!(check_with("clipboard.change", |plugin| plugin != "clipboard").is_err());
+    assert!(check_with("clipboard.change", |_| true).is_ok());
+    assert!(check_with("clipboard.list", |plugin| plugin != "agents").is_ok());
+}
+
+#[test]
 fn the_server_is_the_background_listed_for_local_api() {
     use super::background::{PLUGIN_ID, SERVER};
     let catalog = crate::builtins::catalog();

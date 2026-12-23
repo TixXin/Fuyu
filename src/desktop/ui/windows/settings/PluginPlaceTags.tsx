@@ -1,5 +1,6 @@
 import { ArrowUpRight, LayoutGrid } from "lucide-react";
 import { requestIslandPluginPage } from "../../features/plugin-kernel/api";
+import { forgetIslandPageRefusal, useIslandPageRefused } from "../../features/plugin-kernel/islandPageRefusals";
 import { useDesktopWidgetsBridge } from "../../features/plugin-kernel/desktopWidgetsBridge";
 import { useTranslation } from "../../i18n";
 import { usePluginNoticeMutes } from "../../lib/plugin-notice-mutes/usePluginNoticeMutes";
@@ -18,18 +19,23 @@ export function hasDesktopWidgetSlot(entry: InstalledEntry): boolean {
 }
 
 export function openOnIsland(entry: InstalledEntry) {
+  forgetIslandPageRefusal(entry.id);
   void requestIslandPluginPage(entry.id).catch((error: unknown) => console.error(`Failed to open ${entry.id} on the island`, error));
 }
 
 export function PluginPlaceTags({ entry, stale, onOpenSettings }: { entry: InstalledEntry; stale: boolean; onOpenSettings: () => void }) {
   const text = useTranslation().settings.pluginHost.page;
   const { mutes } = usePluginNoticeMutes();
+  const refused = useIslandPageRefused(entry.id);
   if (entry.places.length === 0) return null;
   const canOpen = canOpenOnIsland(entry, stale);
   const muted = mutes.includes(entry.id);
   return (
     <span className="plugin-places" role="group" aria-label={text.placesLabel}>
       {entry.places.map((place) => {
+        if (place === "page" && refused) {
+          return <span key={place} className="plugin-place plugin-place--muted" role="status" data-place={place} data-refused="true" title={text.pageRefusedTitle}>{text.pageRefused}</span>;
+        }
         if (place === "page") {
           return canOpen ? (
             <button key={place} className="plugin-place plugin-place--go" type="button" data-place={place} title={text.openPageTitle(entry.title)} onClick={() => openOnIsland(entry)}>

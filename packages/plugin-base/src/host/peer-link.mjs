@@ -3,6 +3,7 @@ import WebSocket from "ws";
 import { PEER_ORIGIN, PEER_WINDOW, WINDOW_PROTOCOL } from "../protocol.mjs";
 import { createHttpProxySender, withUnrestrictedNet } from "./net-guard.mjs";
 import { installRemoteExtensions, invokeRemoteCallback } from "../app/host.mjs";
+import { answerDevRequest } from "./dev-listening.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources-key.mjs";
 import { RESTRICTED_BLOCKED_SERVICE_SET, unavailableError } from "./tiers.mjs";
@@ -298,6 +299,7 @@ export class PeerLink {
     }
     if (request.kind === "lifecycle.capture") return this.host.lifecycle.capture(request.plugin, request.context);
     if (request.kind === "access") return this.host.access(request.plugin);
+    if (request.kind === "dev.listening" || request.kind === "dev.emit") return answerDevRequest(this.host, request.kind, request);
     if (request.kind === "rpc.deliver") return this.rpcHandlers?.get(request.method)?.(request.params) ?? null;
     if (request.kind === "window.call") {
       for (const ext of this.host.extensions ?? []) {

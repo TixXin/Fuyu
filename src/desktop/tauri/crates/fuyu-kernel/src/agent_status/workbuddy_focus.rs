@@ -1,6 +1,6 @@
 use std::{path::Path, time::Duration};
 
-const APPS: [&str; 3] = ["workbuddy", "workbuddyai", "workbuddy ai"];
+const APPS: [&str; 5] = ["workbuddy", "workbuddy-app", "workbuddyai", "workbuddyai-app", "workbuddy ai"];
 const SCHEMES: [(&str, &str); 2] = [(".workbuddy", "workbuddy"), (".workbuddy-ai", "workbuddy-ai")];
 const WAKE_POLLS: usize = 15;
 const WAKE_POLL_INTERVAL: Duration = Duration::from_millis(200);
@@ -96,9 +96,10 @@ mod tests {
 
     #[test]
     fn tries_the_running_program_first_then_every_known_name() {
-        assert_eq!(apps(Some("workbuddy".into())), ["workbuddy", "workbuddyai", "workbuddy ai"]);
-        assert_eq!(apps(Some("workbuddy ai".into())), ["workbuddy ai", "workbuddy", "workbuddyai"]);
-        assert_eq!(apps(None), ["workbuddy", "workbuddyai", "workbuddy ai"]);
+        assert_eq!(apps(Some("workbuddy".into())), APPS);
+        assert_eq!(apps(Some("workbuddy-app".into())), ["workbuddy-app", "workbuddy", "workbuddyai", "workbuddyai-app", "workbuddy ai"]);
+        assert_eq!(apps(Some("workbuddy ai".into())), ["workbuddy ai", "workbuddy", "workbuddy-app", "workbuddyai", "workbuddyai-app"]);
+        assert_eq!(apps(None), APPS);
     }
 
     #[test]
@@ -108,6 +109,22 @@ mod tests {
         let hints = SessionHints { folder: Some("shop"), ..SessionHints::default() };
         assert_eq!(preferred_window(&windows, &hints, &apps(None)), Some(1));
         assert_eq!(preferred_window(&windows[..1], &hints, &apps(None)), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn finds_the_window_of_the_versioned_program_behind_the_launcher() {
+        use crate::agent_status::session_host::host_for_exe;
+        use crate::agent_status::window_focus::{app_name, best_window};
+
+        for exe in [r"C:\Apps\WorkBuddy\versions\5.12.1\WorkBuddy-app.exe", r"C:\Apps\WorkBuddyAI\versions\5.13.1\WorkBuddyAI-app.exe"] {
+            let host = host_for_exe(exe);
+            assert_eq!((host.name.as_str(), host.kind), ("WorkBuddy", "app"));
+            let window = |title: &str, app: String| WindowCandidate { title: title.into(), app };
+            let windows = [window("main.rs - shop - Visual Studio Code", "code".into()), window("shop - WorkBuddy", app_name(exe))];
+            assert_eq!(preferred_window(&windows, &SessionHints::default(), &apps(None)), Some(1));
+            assert_eq!(best_window(&windows[1..], &SessionHints { folder: Some("shop"), ..SessionHints::default() }), Some(0));
+        }
     }
 
     #[test]

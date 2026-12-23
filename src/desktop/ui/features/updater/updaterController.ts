@@ -10,7 +10,7 @@ import { backupBeforeUpdate, cancelUpdateBackupRestore, prepareUpdateRollback } 
 import { applySnapshot, takeSnapshot } from "../../lib/settings-backup/localSnapshot.ts";
 import { holdSettings, releaseSettings, settingsHeld } from "../../lib/settings-backup/rollbackHold.ts";
 import { withoutOwnWriteTracking } from "../../lib/settings-backup/storage.ts";
-import { wholePage } from "../../lib/settings-backup/wholePage.ts";
+import { settingsToPutBack, wholePage } from "../../lib/settings-backup/wholePage.ts";
 import { nextUpdateCheckAt } from "./checkSchedule";
 import { canRollbackTo, mergeRollbackPreferences } from "./rollback.ts";
 import {
@@ -42,6 +42,7 @@ const listeners = new Set<() => void>();
 const SETTINGS_FILE_REMADE_MS = 5_000;
 let ready: Promise<void> | null = null;
 let commandRunning = false;
+let earlierChoiceStillNoted = false;
 let disposed = false;
 let stopNativeListener: (() => void) | undefined;
 
@@ -114,10 +115,21 @@ async function undoUnfinishedRollback() {
     if (earlier.channel === null) window.localStorage.removeItem(CHANNEL_KEY);
     else saveUpdateChannel(earlier.channel);
     reloadPreferences();
-    await rollbackSwitchUndone();
+    earlierChoiceStillNoted = true;
+    await forgetEarlierChoice();
   } catch (error) {
     console.error("Failed to put the update settings back after going back a version failed", error);
   }
+}
+
+async function forgetEarlierChoice() {
+  if (!earlierChoiceStillNoted) return;
+  await rollbackSwitchUndone();
+  earlierChoiceStillNoted = false;
+}
+
+function keepWhatTheUserPicksNow() {
+  forgetEarlierChoice().catch((error: unknown) => console.error("Failed to forget the update settings from before going back a version", error));
 }
 
 async function tellBackgroundThePickedChannel(retry = true) {
@@ -180,6 +192,7 @@ export async function setUpdateChannel(channel: UpdateChannel) {
   if (await checkForUpdate(channel)) {
     saveUpdateChannel(channel);
     setState({ channel });
+    keepWhatTheUserPicksNow();
   }
 }
 
@@ -194,6 +207,7 @@ export function setReminderMode(reminderMode: UpdateReminderMode) {
 }
 export function skipVersion(version: string | null) {
   setState(saveUpdatePreferences({ skippedVersion: version }));
+  keepWhatTheUserPicksNow();
 }
 export function setAutoUpdate(autoUpdate: AutoUpdateMode) {
   setState(saveUpdatePreferences({ autoUpdate }));
@@ -297,7 +311,7 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
     if (options.restoreBackupId) {
       restorePending = true;
       const page = before;
-      const snapshot = await prepareUpdateRollback(options.restoreBackupId, targetVersion, page);
+      const snapshot = settingsToPutBack(await prepareUpdateRollback(options.restoreBackupId, targetVersion, page), page);
       const merged = mergeRollbackPreferences(snapshot, {
         targetVersion,
         skipVersion: currentVersion,

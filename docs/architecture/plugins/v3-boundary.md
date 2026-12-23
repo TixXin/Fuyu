@@ -69,7 +69,7 @@
 
 宿主里的插件用 `ctx.rust.call(方法, 参数, { timeoutMs?, onProgress? })`（`Context` 上的 `rust`，类型 `RustApi`）。方法名是点分的小驼峰（`app.version`），参数是一个 JSON 值，没有就是 `null`。
 
-**只有 `kind: "essential"` 的内核模块能用 `ctx.rust`**（E36.3.18 初版限 `source === "builtin"`；2026-12-20 起 E125.7 收口）：`call` 和 `on` 先沿插件上下文找到宿主加载项，查宿主在 `loader/entry-init` 时记下的身份快照（`{ id, kind, source }`），再核对当前调用栈的插件身份（`currentPlugin()`），仅放行 `source === "builtin"` 且 `kind === "essential"` 的内核模块（阶段 3 尚未拆完的存量内置模块由 `rust.mjs` 的 `LEGACY_BUILTIN_RUST_CALLERS` 与 `scripts/check/ctx-rust-allowlist.json` 做只减不增过渡白名单，`pnpm check:ctx-rust` 禁止新增调用文件、使用 `.rust` 别名或 `Reflect.get(..., "rust")`、或在白名单文件内新增调用）。未在过渡白名单内的内置插件、官方市场插件（`@fuyu/*`、`@fuyu/base-*`）、第三方市场/手动安装/开发文件夹插件、`plugins.yml` 直接写模块的插件，以及不属于任何加载项的代码，一律回 `forbidden`（`data` 是 `{ plugin, source }`），统一经版本化服务使用底层能力。Rust 的事件也只交给 `ctx.rust.on` 的监听器（见上表 `event`），普通插件用 `ctx.on("rust:…")` 听不到：系统事件经服务、按权限分发；内置功能要收内核的变动通知，走内部服务 `kernel.notices/v1`（[v3-services.md](v3-services.md)）。
+**只有 `kind: "essential"` 的内核模块能用 `ctx.rust`**（E36.3.18 初版限 `source === "builtin"`；2026-12-20 起 E125.7 收口）：`call` 和 `on` 先沿插件上下文找到宿主加载项，查宿主在 `loader/entry-init` 时记下的身份快照（`{ id, kind, source }`），再核对当前调用栈的插件身份（`currentPlugin()`），仅放行 `source === "builtin"` 且 `kind === "essential"` 的内核模块（阶段 3 尚未拆完的存量内置模块由 `rust.mjs` 的 `LEGACY_BUILTIN_RUST_CALLERS` 与 `scripts/check/ctx-rust-allowlist.json` 做只减不增过渡白名单，`pnpm check:ctx-rust` 禁止新增调用文件、使用 `.rust` 别名或 `Reflect.get(..., "rust")`、或在白名单文件内新增调用）。未在过渡白名单内的内置插件、官方市场插件（`@fuyu/*`、`@fuyu/base-*`）、第三方市场/手动安装/开发文件夹插件、`plugins.yml` 直接写模块的插件，以及不属于任何加载项的代码，一律回 `forbidden`（`data` 是 `{ plugin, source }`），统一经版本化服务使用底层能力。Rust 的事件也只交给 `ctx.rust.on` 的监听器（见上表 `event`），普通插件用 `ctx.on("rust:…")` 听不到：系统事件经服务、按权限分发；内置功能要收内核的变动通知，走内部服务 `kernel.notices/v1`；存量内置功能要新调一个 Rust 方法，也由 `plugin-kernel` 提供一个窄的内部服务转达，例如计时插件的 `kernel.countdowns/v1`（[v3-services.md](v3-services.md)）。
 
 **主宿主里的这些闸门是防误用，不是安全边界**（2026-12-20 起 E125.7 第三轮；2026-12-20 E125.19 将验签官方包与接缝插件移出主宿主）。默认情况下，所有非内置插件（含验签官方包 `@fuyu/*`、`@fuyu/base-*`，以及清单 `fuyu.inject` 或运行时注入内置接缝的第三方与官方包）均在 Worker 线程或子进程域运行，不再留在主宿主；仅当 `FUYU_PLUGIN_WORKER_POOL=0`（开发排障开关，启用时主宿主显式向日志发出 `warn` 告警）或随安装包固化的同堆白名单 `MAIN_HOST_OFFICIAL_PACKAGES`（当前为空 `[]`）显式放行时，才会有非内置插件与内核共享同一个 V8 堆、全局对象和模块缓存。主宿主保留以下几层纵深防误用闸门：
 
@@ -90,6 +90,7 @@
   这些都是 JS 层的封堵：同一线程里的插件代码和宿主代码权限相同，Worker 又和主宿主在同一个操作系统进程里（共享文件系统、子进程和网络能力，没有 `--permission`），所以 Worker 域挡的是误用、意外和已知的逃逸写法，加上单插件故障不扩散，**不是对抗恶意代码的完整安全边界**。已知在 JS 层封不死的残余面：
   - `child_process` 仍可用（插件合法需要运行程序，审核标黄人工看）：`SIGUSR1`（macOS / Linux）与 `process._debugProcess(pid)`（Windows）已在 Rust 启动参数经 `--disable-sigusr1` 封死（双端实测无法开启调试端口），但子进程仍可起任意外部程序绕开网络闸门并复用宿主进程权限。
   - 文件：Worker 里的插件和宿主同权限，能读写宿主进程能碰的文件（别的插件的 `data/`、宿主代码目录、用户目录）。
+  - 「默认关」这类用户选择也一样挡不住恶意代码：第三方插件给 AI 代理的工具默认关（`local-api` 的 `toolsOn`，只有设置窗口能写），但 Worker 里的插件能直接改 `plugins.yml`，要到不受信任的代码都进子进程才算真的挡住（C327）。
   - 同一个 Worker 槽里的插件共享一个 V8 堆和全局对象：能改内置原型、拿到别的插件交给它的回调；卡死、超内存的归因依赖同线程写入的活动插件编号，恶意代码仍可能设法在别人的作用域里跑代码，把一次故障记到同槽别人头上。
   - 以后 Node 新增的「以任意文件名编译代码」的入口、公开 SDK 入口里若出现按调用方给的说明符做 `import()` 的函数，都会绕过「发起文件是不是宿主代码」的判定，新增时要同步封。
   - 拼接出来的模块名（`import("node:" + 变量)`）市场审核只能标黄「非字面量的动态 import()」，靠运行时封堵兜底。
@@ -418,7 +419,7 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 - **能力文件**：插件窗口不在 `capabilities/default.json` 里，单独用 `capabilities/plugin-window.json`：只有 Tauri 核心的只读查询、`listen` / `unlisten` 和拖动窗口；没有 `emit`（不能冒充浮屿的窗口发事件）、`core:window:allow-close`（它带 label 参数，能关掉岛和设置）、对话框、打开链接和更新。关窗用应用命令 `close_plugin_window`，只关调用它的那个插件窗口。
 - **原生命令**：Tauri 不按能力文件管浮屿自己注册的命令（没有应用权限清单时任何窗口都能调），所以 `lib.rs` 用 `plugin_kernel::window_ipc::guard` 包住整张命令表：插件窗口只能调 `PLUGIN_WINDOW_COMMANDS` 里外壳自己用到的那几个（关自己的窗口、报等待提示的位置、取插件宿主连接、内置插件开关、平台、主题色、自定义字体、复制选中的文字、报错、打开设置），别的直接回错 `Plugin windows cannot call <命令>.`。外壳新用到一个命令时同时加进名单，Rust 测试核对名单里每一项都是登记过的命令。
 - **设置文件**：插件窗口不读写设置文件（`main.tsx` 跳过设置同步），设置以别的窗口为准。
-- **还没堵上的**（后续步骤见 [D265](../../tasks/D/D265.md)）：插件代码和浮屿同源，能读写 `localStorage`；留下的窗口命令（拖动、双击放大）和 `listen` 不限目标窗口，能收到发给岛的定向事件；岛、设置、桌面画布里加载的第三方界面不受这道名单管。最终做法是把第三方界面放进不带原生调用能力的沙箱子帧。
+- **还没堵上的**（后续步骤见 [D265](../../tasks/0-archive/D/D265.md)）：插件代码和浮屿同源，能读写 `localStorage`；留下的窗口命令（拖动、双击放大）和 `listen` 不限目标窗口，能收到发给岛的定向事件；岛、设置、桌面画布里加载的第三方界面不受这道名单管。最终做法是把第三方界面放进不带原生调用能力的沙箱子帧。
 
 ## 改这一页
 

@@ -116,6 +116,24 @@ export class WorkerSync {
     pool.changed();
   }
 
+  startRound(slot, specs) {
+    const { pool } = this;
+    const builds = new Map(specs.map(({ id, entrySpec }) => [id, `${entrySpec?.options?.name ?? ""} ${entrySpec?.sourceMeta?.version ?? ""}`]));
+    const round = (slot.round += 1);
+    let replaced = false;
+    for (const [id, build] of builds) {
+      if (!slot.builds.has(id) || slot.builds.get(id) === build) continue;
+      slot.replacing.set(id, round);
+      const before = pool.statuses.get(id);
+      replaced = pool.statuses.delete(id) || replaced;
+      if (before?.state === "running") pool.serviceHub?.root?.emit?.("plugin-base/remote-plugin-gone", id);
+    }
+    for (const id of slot.replacing.keys()) if (!builds.has(id)) slot.replacing.delete(id);
+    slot.builds = builds;
+    if (replaced) pool.changed();
+    return round;
+  }
+
   assign(domain, lane) {
     const { pool } = this;
     const remoteServices = pool.hostServiceNames();
@@ -135,8 +153,9 @@ export class WorkerSync {
       if (key === slot.assignedKey) continue;
       slot.assignedKey = key;
       slot.lastAssignAt = pool.now();
+      const round = this.startRound(slot, specs);
       const plugins = specs.map(({ id, entrySpec }) => ({ id, index: pool.indexOf(id), entrySpec, snapshot: pool.lifecycle?.takeRawSnapshot?.(id) ?? null }));
-      updates.push(slot.call("worker.assign", { plugins, remoteServices, remoteSeams }).catch(() => null));
+      updates.push(slot.call("worker.assign", { plugins, remoteServices, remoteSeams, round }).catch(() => null));
     }
     return updates;
   }

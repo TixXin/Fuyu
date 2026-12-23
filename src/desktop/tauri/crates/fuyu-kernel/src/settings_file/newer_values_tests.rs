@@ -5,7 +5,7 @@ use std::{
 
 use serde_json::{json, Map, Value};
 
-use super::{put_back_as, PutBack, FIELD};
+use super::{confirm, PutBack, FIELD};
 use crate::{
     settings_file::{
         store::{self, SettingChange},
@@ -31,8 +31,20 @@ fn temp(name: &str) -> PathBuf {
     dir
 }
 
-fn put_back(home: &Path) -> Result<PutBack, String> {
+fn start(home: &Path) -> Result<PutBack, String> {
     super::put_back(home, &home.join("app-data"))
+}
+
+fn put_back(home: &Path) -> Result<PutBack, String> {
+    let awaiting = start(home)?;
+    let stayed = confirm(home)?;
+    assert_eq!(stayed, awaiting);
+    Ok(stayed)
+}
+
+fn put_back_as(home: &Path, app_data: &Path, me: &str, running: &str) -> Result<PutBack, String> {
+    super::put_back_as(home, app_data, me, running)?;
+    confirm(home)
 }
 
 fn file(home: &Path) -> Map<String, Value> {
@@ -48,8 +60,9 @@ fn setting(home: &Path, key: &str) -> Value {
 }
 
 fn set(home: &Path, key: &str, value: &Value) {
-    let change = SettingChange { key: key.into(), before: None, after: Some(value.to_string()) };
     let first = !home.join(FILE_NAME).exists();
+    let before = if first { None } else { file(home)["keys"].get(key).and_then(Value::as_str).map(str::to_owned) };
+    let change = SettingChange { key: key.into(), before, after: Some(value.to_string()), ..SettingChange::default() };
     store::commit(home, &[change], first, None).expect("saved").saved.keys.expect("keys");
 }
 
@@ -105,7 +118,7 @@ fn what_an_older_version_drops_comes_back_once() {
     older_sets(&home, WIDGETS, &widgets(&look));
     older_sets(&home, PRESETS, &presets(&["p8", "p6", "p5", "p4", "p3"]));
     let older = meta(&home);
-    let done = PutBack { no_screenshot_history: true, title_only: true, presets: vec!["p2".into(), "p1".into()], widgets: 1, ..PutBack::default() };
+    let done = PutBack { no_screenshot_history: true, title_only: true, presets: vec!["p2".into(), "p1".into()], widgets: vec!["w1".into()], ..PutBack::default() };
     assert_eq!(put_back(&home), Ok(done));
     assert_eq!(setting(&home, SHOTS), json!({ "historyDays": 0, "delaySeconds": 5 }));
     assert_eq!(setting(&home, PUSH), json!({ "enabled": true, "titleOnly": true }));
@@ -219,7 +232,8 @@ fn a_start_that_could_not_write_tries_again_and_a_save_in_between_keeps_the_copy
     fs::write(&kept, b"in the way").expect("a file in the way");
     fs::write(home.join(format!("{}.tmp", super::super::ORIGINAL_DIR)), b"in the way").expect("a file in the way");
     assert!(put_back(&home).is_err());
-    assert_eq!(crate::system::update_backup::put_back_newer_values(&home, &home.join("app-data")), PutBack::default(), "the start goes on and nothing is said");
+    crate::system::update_backup::put_back_newer_values(&home, &home.join("app-data"));
+    assert_eq!(confirm(&home), Ok(PutBack::default()), "the start goes on and nothing is said");
     assert_eq!(fs::read(home.join(FILE_NAME)).expect("settings"), before);
 
     fs::remove_file(&kept).expect("free again");
@@ -292,7 +306,7 @@ fn the_not_full_screen_list_comes_back_when_the_field_is_gone() {
     let home = temp("not-full-screen");
     set(&home, SETTINGS, &json!({ "themeMode": "dark", "notFullscreenApps": listed }));
     older_sets(&home, SETTINGS, &json!({ "themeMode": "light" }));
-    assert_eq!(put_back(&home), Ok(PutBack { not_fullscreen_apps: 2, ..PutBack::default() }));
+    assert_eq!(put_back(&home), Ok(PutBack { not_fullscreen_apps: vec!["player.exe".into(), "notes.exe".into()], ..PutBack::default() }));
     assert_eq!(setting(&home, SETTINGS), json!({ "themeMode": "light", "notFullscreenApps": listed }), "its other changes stay");
     assert_eq!(put_back(&home), Ok(PutBack::default()));
 
@@ -319,9 +333,135 @@ fn the_first_version_with_new_limits_does_not_know_the_not_full_screen_list() {
     older_sets(&home, SHOTS, &json!({ "historyDays": 7 }));
     older_sets(&home, SETTINGS, &json!({ "themeMode": "light" }));
     let done = put_back_as(&home, &home.join("app-data"), "local", "0.4.1");
-    assert_eq!(done, Ok(PutBack { not_fullscreen_apps: 1, ..PutBack::default() }));
+    assert_eq!(done, Ok(PutBack { not_fullscreen_apps: vec!["player.exe".into()], ..PutBack::default() }));
     assert_eq!(setting(&home, SETTINGS), json!({ "themeMode": "light", "notFullscreenApps": listed }));
     assert_eq!(setting(&home, SHOTS), json!({ "historyDays": 7 }), "chosen on a version with the new limits");
+}
+
+fn tuck_settings(apps: Value) -> Value {
+    json!({ "gameAutoTuck": false, "appAutoTuck": false, "tuckScenesKept": ["fullscreen", "apps"], "gameModeApps": apps })
+}
+
+fn tuck_apps() -> Value {
+    json!([
+        { "process": "Slides.exe", "name": "Slides", "action": "both", "onlyWhenFilled": true },
+        { "process": "game.exe", "name": "Game", "action": "tuck" },
+    ])
+}
+
+fn tuck_apps_in_an_older_version() -> Value {
+    json!([
+        { "process": "slides", "name": "Slides", "action": "tuck" },
+        { "process": "game.exe", "name": "Game", "action": "tuck" },
+        { "process": "new.exe", "name": "New", "action": "both" },
+    ])
+}
+
+#[test]
+fn when_listed_apps_tuck_comes_back_after_an_older_version_dropped_it() {
+    let home = temp("tuck-choices");
+    set(&home, SETTINGS, &tuck_settings(tuck_apps()));
+    assert_eq!(put_back(&home), Ok(PutBack::default()), "nothing was dropped");
+    older_sets(&home, SETTINGS, &json!({ "gameAutoTuck": true, "gameModeApps": tuck_apps_in_an_older_version() }));
+    assert_eq!(start(&home), Ok(PutBack { tuck_choices: true, ..PutBack::default() }));
+    let mut apps = tuck_apps_in_an_older_version();
+    apps[0]["onlyWhenFilled"] = json!(true);
+    let mut expected = tuck_settings(apps);
+    expected["gameAutoTuck"] = json!(true);
+    assert_eq!(setting(&home, SETTINGS), expected, "what was changed there stays");
+    assert_eq!(confirm(&home), Ok(PutBack { tuck_choices: true, ..PutBack::default() }));
+    let settled = fs::read(home.join(FILE_NAME)).expect("settings");
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+    assert_eq!(fs::read(home.join(FILE_NAME)).expect("settings"), settled);
+}
+
+#[test]
+fn a_version_that_rewrites_the_other_copy_does_not_lose_when_listed_apps_tuck() {
+    let home = temp("tuck-choices-0-4-1");
+    let listed = json!([{ "process": "player.exe", "name": "Player" }]);
+    let mut settings = tuck_settings(tuck_apps());
+    settings["notFullscreenApps"] = listed.clone();
+    set(&home, SETTINGS, &settings);
+    older_sets(&home, SETTINGS, &json!({ "gameAutoTuck": false, "gameModeApps": tuck_apps_in_an_older_version(), "notFullscreenApps": listed }));
+    let mut now = file(&home);
+    let written = now["exportedAt"].clone();
+    now[FIELD]["exportedAt"] = written;
+    save_file(&home, &now);
+    assert_eq!(put_back(&home), Ok(PutBack { tuck_choices: true, ..PutBack::default() }));
+    assert_eq!(setting(&home, SETTINGS)["appAutoTuck"], json!(false));
+    assert_eq!(setting(&home, SETTINGS)["gameModeApps"][0]["onlyWhenFilled"], json!(true));
+}
+
+fn tuck_put_back(name: &str) -> (PathBuf, Value) {
+    let home = temp(name);
+    let chosen = json!({ "other": 1, "appAutoTuck": false, "tuckScenesKept": ["fullscreen"], "gameModeApps": tuck_apps() });
+    set(&home, SETTINGS, &chosen);
+    let mut older = json!({ "other": 1, "gameModeApps": tuck_apps() });
+    older["gameModeApps"][0].as_object_mut().expect("an app").remove("onlyWhenFilled");
+    older_sets(&home, SETTINGS, &older);
+    assert_eq!(start(&home), Ok(PutBack { tuck_choices: true, ..PutBack::default() }));
+    assert_eq!(setting(&home, SETTINGS), chosen);
+    assert_eq!(file(&home)["newerTuckChoices"]["putBack"], json!(["slides", "appsOff", "scenesKept"]));
+    (home, chosen)
+}
+
+#[test]
+fn a_page_that_only_filled_in_defaults_does_not_undo_when_listed_apps_tuck() {
+    let (home, chosen) = tuck_put_back("tuck-filled");
+    let mut stale = chosen.clone();
+    let fields = stale.as_object_mut().expect("settings");
+    fields.retain(|name, _| name == "other" || name == "gameModeApps");
+    stale["gameModeApps"][0].as_object_mut().expect("an app").remove("onlyWhenFilled");
+    let mut filled = stale.clone();
+    filled["appAutoTuck"] = json!(true);
+    filled["tuckScenesKept"] = json!([]);
+    page_saves(&home, SETTINGS, Some(&stale), &filled, &["appAutoTuck", "tuckScenesKept"]);
+    assert_eq!(setting(&home, SETTINGS), chosen);
+    assert_eq!(confirm(&home), Ok(PutBack { tuck_choices: true, ..PutBack::default() }));
+    assert!(file(&home)["newerTuckChoices"].get("putBack").is_none());
+    assert_eq!(confirm(&home), Ok(PutBack::default()), "said once");
+}
+
+#[test]
+fn tuck_choices_lost_before_a_window_had_them_come_back_at_the_next_start() {
+    let (home, chosen) = tuck_put_back("tuck-lost");
+    let mut lost = chosen.clone();
+    lost["appAutoTuck"] = json!(true);
+    lost["tuckScenesKept"] = json!([]);
+    lost["gameModeApps"][0].as_object_mut().expect("an app").remove("onlyWhenFilled");
+    let mut now = file(&home);
+    now["keys"][SETTINGS] = json!(lost.to_string());
+    save_file(&home, &now);
+    assert_eq!(confirm(&home), Ok(PutBack::default()), "nothing is said");
+    assert_eq!(put_back(&home), Ok(PutBack { tuck_choices: true, ..PutBack::default() }));
+    assert_eq!(setting(&home, SETTINGS), chosen);
+}
+
+#[test]
+fn tuck_choices_the_user_changes_back_are_not_put_back_again() {
+    let (home, chosen) = tuck_put_back("tuck-changed");
+    let mut now = chosen.clone();
+    now["appAutoTuck"] = json!(true);
+    now["tuckScenesKept"] = json!([]);
+    now["gameModeApps"][0].as_object_mut().expect("an app").remove("onlyWhenFilled");
+    page_saves(&home, SETTINGS, Some(&chosen), &now, &[]);
+    assert_eq!(setting(&home, SETTINGS), now);
+    assert_eq!(confirm(&home), Ok(PutBack::default()));
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+    assert_eq!(setting(&home, SETTINGS), now);
+}
+
+#[test]
+fn what_a_version_that_knows_the_choice_saved_is_not_overruled() {
+    let home = temp("tuck-choices-chosen");
+    set(&home, SETTINGS, &tuck_settings(tuck_apps()));
+    let mut apps = tuck_apps();
+    apps[0].as_object_mut().expect("an app").remove("onlyWhenFilled");
+    let chosen = json!({ "gameAutoTuck": true, "appAutoTuck": true, "tuckScenesKept": [], "gameModeApps": apps });
+    set(&home, SETTINGS, &chosen);
+    older_sets(&home, SHOTS, &json!({ "historyDays": 7 }));
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+    assert_eq!(setting(&home, SETTINGS), chosen);
 }
 
 fn older_reads(translation: &Value) -> Value {
@@ -377,13 +517,13 @@ fn an_engine_from_a_plugin_comes_back() {
     older_sets(&home, TRANSLATION, &older);
     let stamps = meta(&home).fields[TRANSLATION].clone();
     let done = put_back(&home).expect("put back");
-    assert_eq!(done, PutBack { plugin_engines: vec!["provider", "models", "disabledProviders"], ..PutBack::default() });
+    assert_eq!(done, PutBack { plugin_engines: ["provider", "models", "disabledProviders"].map(str::to_owned).to_vec(), ..PutBack::default() });
     let mut expected = dictionary();
     expected["direction"] = json!("toEnglish");
     assert_eq!(setting(&home, TRANSLATION), expected, "its other changes stay, and the overrides were never touched");
     let now = meta(&home).fields[TRANSLATION].clone();
     for name in done.plugin_engines {
-        assert_eq!(now[name], stamps[name].just_after(&stamps[name].device), "{name}");
+        assert_eq!(now[&name], stamps[&name].just_after(&stamps[&name].device), "{name}");
     }
     assert_eq!(now["direction"], stamps["direction"]);
     assert_eq!(put_back(&home), Ok(PutBack::default()));
@@ -486,4 +626,202 @@ fn a_damaged_widget_does_not_stop_the_start() {
     set(&home, WIDGETS, &json!({ "widgets": [{ "id": "w1", "appearance": { "preset": "ios-solid" } }] }));
     older_sets(&home, WIDGETS, &json!({ "widgets": [{ "id": "w1", "appearance": "?" }] }));
     assert_eq!(put_back(&home), Ok(PutBack::default()));
+}
+
+fn page_saves(home: &Path, key: &str, before: Option<&Value>, after: &Value, tidied: &[&str]) {
+    let tidied = tidied.iter().map(|field| (*field).to_owned()).collect();
+    let change = SettingChange { key: key.into(), before: before.map(Value::to_string), after: Some(after.to_string()), tidied };
+    store::commit(home, &[change], false, None).expect("saved");
+}
+
+struct Case {
+    name: &'static str,
+    key: &'static str,
+    newer: Value,
+    older: Value,
+    done: PutBack,
+}
+
+fn cases() -> Vec<Case> {
+    let widget = |appearance: Value| json!({ "widgets": [{ "id": "w1", "appearance": appearance }] });
+    let none = PutBack::default;
+    vec![
+        Case {
+            name: "list",
+            key: SETTINGS,
+            newer: json!({ "themeMode": "dark", "notFullscreenApps": [{ "process": "player.exe", "name": "Player" }] }),
+            older: json!({ "themeMode": "dark" }),
+            done: PutBack { not_fullscreen_apps: vec!["player.exe".into()], ..none() },
+        },
+        Case {
+            name: "titles",
+            key: PUSH,
+            newer: json!({ "enabled": true, "titleOnly": true }),
+            older: json!({ "enabled": true }),
+            done: PutBack { title_only: true, ..none() },
+        },
+        Case {
+            name: "history",
+            key: SHOTS,
+            newer: json!({ "historyDays": 0, "delaySeconds": 3 }),
+            older: json!({ "historyDays": 7, "delaySeconds": 3 }),
+            done: PutBack { no_screenshot_history: true, ..none() },
+        },
+        Case {
+            name: "presets",
+            key: PRESETS,
+            newer: presets(&EIGHT),
+            older: presets(&EIGHT[..6]),
+            done: PutBack { presets: vec!["p2".into(), "p1".into()], ..none() },
+        },
+        Case {
+            name: "widgets",
+            key: WIDGETS,
+            newer: widget(json!({ "preset": "ios-solid", "material": "solid" })),
+            older: widget(json!({ "material": "solid" })),
+            done: PutBack { widgets: vec!["w1".into()], ..none() },
+        },
+        Case {
+            name: "engine",
+            key: TRANSLATION,
+            newer: dictionary(),
+            older: older_reads(&dictionary()),
+            done: PutBack { plugin_engines: ["provider", "models", "disabledProviders"].map(str::to_owned).to_vec(), ..none() },
+        },
+    ]
+}
+
+fn upgraded(case: &Case, name: &str) -> PathBuf {
+    let home = with_dictionary(&format!("{name}-{}", case.name));
+    set(&home, case.key, &case.newer);
+    older_sets(&home, case.key, &case.older);
+    assert_eq!(start(&home), Ok(case.done.clone()), "{}", case.name);
+    assert_eq!(setting(&home, case.key), case.newer, "{}", case.name);
+    home
+}
+
+#[test]
+fn the_copy_stays_until_a_window_has_the_values() {
+    for case in cases() {
+        let home = upgraded(&case, "stays");
+        let waiting = fs::read(home.join(FILE_NAME)).expect("settings");
+        assert_eq!(start(&home), Ok(case.done.clone()), "{}: closed before a window opened", case.name);
+        assert_eq!(fs::read(home.join(FILE_NAME)).expect("settings"), waiting, "{}", case.name);
+        page_saves(&home, "fuyu-todo-prefs", None, &json!({ "sort": "manual" }), &[]);
+        assert!(file(&home)[FIELD].get("putBack").is_some(), "{}", case.name);
+
+        assert_eq!(confirm(&home), Ok(case.done.clone()), "{}", case.name);
+        assert!(file(&home)[FIELD].get("putBack").is_none(), "{}", case.name);
+        assert_eq!(confirm(&home), Ok(PutBack::default()), "{}: said once", case.name);
+        assert_eq!(start(&home), Ok(PutBack::default()), "{}", case.name);
+        assert_eq!(setting(&home, case.key), case.newer, "{}", case.name);
+    }
+}
+
+#[test]
+fn values_lost_before_a_window_had_them_are_not_announced_and_come_back_at_the_next_start() {
+    for case in cases() {
+        let home = upgraded(&case, "lost");
+        let mut stale = case.older.clone();
+        match case.name {
+            "list" => stale["notFullscreenApps"] = json!([]),
+            "titles" => stale["titleOnly"] = json!(false),
+            _ => {}
+        }
+        let mut now = file(&home);
+        now["keys"][case.key] = json!(stale.to_string());
+        save_file(&home, &now);
+        assert_eq!(confirm(&home), Ok(PutBack::default()), "{}: nothing is said", case.name);
+        page_saves(&home, "fuyu-todo-prefs", None, &json!({ "sort": "manual" }), &[]);
+        assert_eq!(start(&home), Ok(case.done.clone()), "{}", case.name);
+        assert_eq!(setting(&home, case.key), case.newer, "{}", case.name);
+        assert_eq!(confirm(&home), Ok(case.done.clone()), "{}", case.name);
+    }
+}
+
+#[test]
+fn only_what_stayed_is_announced() {
+    let home = temp("partly");
+    let app = |process: &str| json!({ "process": process, "name": process });
+    set(&home, SETTINGS, &json!({ "notFullscreenApps": [app("a.exe")] }));
+    set(&home, PUSH, &json!({ "titleOnly": true }));
+    older_sets(&home, SETTINGS, &json!({}));
+    older_sets(&home, PUSH, &json!({}));
+    start(&home).expect("put back");
+    let mut now = file(&home);
+    now["keys"][SETTINGS] = json!(json!({ "notFullscreenApps": [] }).to_string());
+    save_file(&home, &now);
+    assert_eq!(confirm(&home), Ok(PutBack { title_only: true, ..PutBack::default() }));
+    assert_eq!(confirm(&home), Ok(PutBack::default()), "a second window says nothing more");
+    let list = PutBack { not_fullscreen_apps: vec!["a.exe".into()], ..PutBack::default() };
+    assert_eq!(put_back(&home), Ok(list));
+}
+
+#[test]
+fn a_page_that_only_filled_in_defaults_does_not_undo_what_was_put_back() {
+    let app = json!([{ "process": "player.exe", "name": "Player" }]);
+    for (key, field, value, default) in [
+        (SETTINGS, "notFullscreenApps", app, json!([])),
+        (PUSH, "titleOnly", json!(true), json!(false)),
+        (SHOTS, "historyDays", json!(0), json!(7)),
+        (TRANSLATION, "provider", json!("ecdict"), json!("deepseek")),
+    ] {
+        let home = with_dictionary(&format!("filled-{field}"));
+        set(&home, key, &json!({ "other": 1, field: value }));
+        older_sets(&home, key, &if field == "provider" { json!({ "other": 1, field: "deepseek" }) } else { json!({ "other": 1 }) });
+        assert!(!start(&home).expect("put back").is_empty(), "{field}");
+        page_saves(&home, key, Some(&json!({ "other": 1 })), &json!({ "other": 2, field: default, "added": true }), &[field, "added"]);
+        assert_eq!(setting(&home, key), json!({ "other": 2, field: value, "added": true }), "{field}: the change made meanwhile is kept");
+        page_saves(&home, key, None, &json!({ "other": 1, field: default }), &["other", field]);
+        assert_eq!(setting(&home, key), json!({ "other": 2, field: value, "added": true }), "{field}: a page without any settings");
+        assert!(!confirm(&home).expect("confirmed").is_empty(), "{field}");
+    }
+}
+
+#[test]
+fn what_the_user_takes_out_after_seeing_it_is_not_put_back_again() {
+    for case in cases() {
+        let home = upgraded(&case, "removed");
+        page_saves(&home, case.key, Some(&case.newer), &case.older, &[]);
+        assert_eq!(setting(&home, case.key), case.older, "{}", case.name);
+        assert_eq!(confirm(&home), Ok(PutBack::default()), "{}", case.name);
+        assert_eq!(start(&home), Ok(PutBack::default()), "{}", case.name);
+        assert_eq!(setting(&home, case.key), case.older, "{}", case.name);
+    }
+    let home = temp("removed-one");
+    let app = |process: &str| json!({ "process": process, "name": process });
+    let both = json!({ "notFullscreenApps": [app("a.exe"), app("b.exe")] });
+    set(&home, SETTINGS, &both);
+    older_sets(&home, SETTINGS, &json!({}));
+    start(&home).expect("put back");
+    page_saves(&home, SETTINGS, Some(&both), &json!({ "notFullscreenApps": [app("b.exe")] }), &[]);
+    let left = PutBack { not_fullscreen_apps: vec!["b.exe".into()], ..PutBack::default() };
+    assert_eq!(start(&home), Ok(left.clone()));
+    assert_eq!(confirm(&home), Ok(left));
+}
+
+#[test]
+fn an_app_added_before_the_page_saw_the_list_joins_it() {
+    let app = |process: &str| json!({ "process": process, "name": process });
+    let home = temp("joined");
+    set(&home, SETTINGS, &json!({ "notFullscreenApps": [app("a.exe")] }));
+    older_sets(&home, SETTINGS, &json!({}));
+    start(&home).expect("put back");
+    page_saves(&home, SETTINGS, Some(&json!({})), &json!({ "notFullscreenApps": [app("b.exe")] }), &[]);
+    assert_eq!(setting(&home, SETTINGS)["notFullscreenApps"], json!([app("b.exe"), app("a.exe")]));
+    assert_eq!(confirm(&home), Ok(PutBack { not_fullscreen_apps: vec!["a.exe".into()], ..PutBack::default() }));
+}
+
+#[test]
+fn a_later_change_from_another_computer_is_not_undone_at_the_next_start() {
+    for case in cases().into_iter().filter(|case| case.name != "list") {
+        let home = upgraded(&case, "synced");
+        let expected = file(&home)["keys"].as_object().expect("keys").clone();
+        let mut keys = expected.clone();
+        keys.insert(case.key.into(), json!(case.older.to_string()));
+        store::store(&home, &expected, keys, &meta(&home)).expect("synced");
+        assert_eq!(confirm(&home), Ok(PutBack::default()), "{}", case.name);
+        assert_eq!(start(&home), Ok(PutBack::default()), "{}", case.name);
+        assert_eq!(setting(&home, case.key), case.older, "{}", case.name);
+    }
 }

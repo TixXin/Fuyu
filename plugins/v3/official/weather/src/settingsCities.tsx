@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MAX_CITIES, coordsId, type SavedCity } from "./config.ts";
 import { placeDetail } from "./format.ts";
 import { LocateIcon, StarIcon, XIcon } from "./icons.tsx";
-import type { textFor } from "./text.ts";
-import type { WeatherPlace } from "./types.ts";
+import { problemText, type textFor } from "./text.ts";
+import type { CitySearch, FetchProblem, WeatherPlace } from "./types.ts";
 
 type Copy = ReturnType<typeof textFor>;
 
@@ -26,7 +26,7 @@ export function CityManager({
 }: {
   cities: readonly SavedCity[];
   copy: Copy;
-  searchCities: (query: string) => Promise<WeatherPlace[]>;
+  searchCities: (query: string) => Promise<CitySearch>;
   locateCity: () => Promise<WeatherPlace>;
   addCity: (place: WeatherPlace) => void;
   removeCity: (id: string) => void;
@@ -36,7 +36,7 @@ export function CityManager({
   const [composing, setComposing] = useState(false);
   const [results, setResults] = useState<WeatherPlace[] | null>(null);
   const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchError, setSearchError] = useState<FetchProblem | "noAnswer" | null>(null);
   const [locating, setLocating] = useState(false);
   const [locateError, setLocateError] = useState<string | null>(null);
   const seqRef = useRef(0);
@@ -70,13 +70,14 @@ export function CityManager({
       setSearching(true);
       setSearchError(null);
       try {
-        const list = await searchCities(q);
+        const found = await searchCities(q);
         if (seq !== seqRef.current) return;
-        setResults(list);
-      } catch (err) {
+        setResults(found.problem ? null : found.results);
+        setSearchError(found.problem);
+      } catch {
         if (seq !== seqRef.current) return;
         setResults(null);
-        setSearchError(err instanceof Error ? err.message : String(err));
+        setSearchError("noAnswer");
       } finally {
         if (seq === seqRef.current) setSearching(false);
       }
@@ -104,6 +105,7 @@ export function CityManager({
     return clearDebounce;
   }, [clearDebounce, composing, draft, runSearch]);
 
+  const searchTrouble = searchError && problemText(searchError === "noAnswer" ? null : searchError, searchError === "noAnswer", copy, copy.searchProblems);
   const savedIds = new Set(cities.map((item) => item.id));
   const atLimit = cities.length >= MAX_CITIES;
 
@@ -181,7 +183,7 @@ export function CityManager({
       {locating && <Spinner size="sm" label={copy.locating} />}
       {locateError && <p className="fuyu-weather-set__hint">{locateError}</p>}
       {searching && <Spinner size="sm" label={copy.searching} />}
-      {searchError && <p className="fuyu-weather-set__hint">{copy.offline(searchError)}</p>}
+      {searchTrouble && <p className="fuyu-weather-set__hint" title={searchTrouble.detail}>{searchTrouble.text}</p>}
 
       {results && !searching && (
         <div className="fuyu-weather-set__candidates" role="group" aria-label={copy.cityLabel}>

@@ -5,13 +5,15 @@ use std::{
     time::Duration,
 };
 
+use fuyu_platform::elapsed::{Clock, Moment, SystemClock};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::{
     breaks::{self, BreakClock, BreakSettings, Presence},
     pomodoro::{self, Finished, Pomodoro, PomodoroRound},
-    texts::{self, POMODORO_SOURCE},
+    standby::{self, Now, RingingTimer, Rung, Standby, StandbyRecord, StandbyTimer},
+    texts::{self, POMODORO_SOURCE, TIMER_PREFIX, TIMER_SOURCE},
 };
 use crate::{
     commands::{CommandError, CommandTable},
@@ -28,6 +30,22 @@ pub trait TimerHost: Send + Sync {
     fn presence(&self) -> Presence;
     fn play_complete(&self);
     fn home(&self) -> Option<PathBuf>;
+
+    fn timers_file(&self) -> Option<PathBuf> {
+        None
+    }
+
+    fn countdowns_on(&self) -> bool {
+        true
+    }
+
+    fn sound_on(&self) -> bool {
+        true
+    }
+
+    fn clock(&self) -> Moment {
+        SystemClock.now()
+    }
 }
 
 struct Runtime {
@@ -40,6 +58,7 @@ struct Runtime {
     last_tick: Option<i64>,
     shown: Vec<Reminder>,
     pomodoro: Pomodoro,
+    standby: Standby,
     rung: bool,
 }
 
@@ -100,14 +119,18 @@ impl Runtime {
     }
 
     fn sync_desired(&mut self) -> bool {
-        self.desired = self.breaks_on || self.pomodoro.ends_at().is_some();
+        self.desired = self.breaks_on || self.pomodoro.ends_at().is_some() || self.standby.next().is_some();
         self.desired
     }
 
-    fn next_wait(&self, now: i64) -> Option<Duration> {
+    fn next_wait(&self, now: i64, clock: Moment) -> Option<Duration> {
         let tick = self.last_tick.map(|_| TICK_MS);
         let pomodoro = self.pomodoro.ends_at().map(|at| (at - now).clamp(0, LONGEST_WAIT_MS));
-        tick.into_iter().chain(pomodoro).min().map(|wait| Duration::from_millis(wait.unsigned_abs()))
+        let standby = self.standby.next().map(|due| {
+            let left = i64::try_from(due.saturating_sub(clock.real).as_millis()).unwrap_or(i64::MAX);
+            left.saturating_add(1).min(LONGEST_WAIT_MS)
+        });
+        tick.into_iter().chain(pomodoro).chain(standby).min().map(|wait| Duration::from_millis(wait.unsigned_abs()))
     }
 }
 
@@ -126,6 +149,7 @@ impl TimerService {
                 last_tick: None,
                 shown: Vec::new(),
                 pomodoro: Pomodoro::new(),
+                standby: Standby::default(),
                 rung: false,
             }),
             bell: Condvar::new(),
@@ -204,6 +228,7 @@ impl TimerService {
         loop {
             self.lock().rung = false;
             let settings = self.break_settings();
+            let countdowns_on = self.host.countdowns_on();
             let now = chrono::Utc::now().timestamp_millis();
             let mut runtime = self.lock();
             let presence = if runtime.breaks_on && settings.running() { self.host.presence() } else { Presence::default() };
@@ -214,8 +239,16 @@ impl TimerService {
             if finished.is_some() {
                 self.save(&runtime.pomodoro);
             }
+            let clock = self.now();
+            if !countdowns_on && runtime.standby.next().is_some_and(|due| due <= clock.clock.real) {
+                runtime.standby.forget();
+            }
+            let rung = runtime.standby.ring(clock);
+            if let Some(rung) = &rung {
+                self.show_rung(&runtime.standby, rung);
+            }
             runtime.sync_desired();
-            let wait = runtime.next_wait(now);
+            let wait = runtime.next_wait(now, clock.clock);
             let pushed_breaks = changed.as_ref().is_some_and(|reminders| !reminders.is_empty());
             drop(runtime);
             if let Some(reminders) = changed {
@@ -223,6 +256,9 @@ impl TimerService {
             }
             if let Some(finished) = &finished {
                 self.announce(finished);
+            }
+            if rung.is_some_and(|rung| rung.aloud) && self.host.sound_on() {
+                self.host.play_complete();
             }
             let mut runtime = self.lock();
             if !runtime.desired {
@@ -261,6 +297,101 @@ impl TimerService {
         }
         runtime.rung = true;
         self.spawn_locked(runtime);
+    }
+
+    fn now(&self) -> Now {
+        Now { clock: self.host.clock(), wall: chrono::Utc::now().timestamp_millis() }
+    }
+
+    fn show_rung(&self, standby: &Standby, rung: &Rung) {
+        let locale = self.env.settings.locale();
+        self.save_standby(standby);
+        self.env.reminders.draw_here(standby.drawn_here());
+        self.env.reminders.replace_source(TIMER_SOURCE, rung.timers.iter().map(|timer| texts::time_up(&timer.id, timer.duration_ms, locale)).collect());
+    }
+
+    fn save_standby(&self, standby: &Standby) {
+        let Some(path) = self.host.home().map(|home| home.join(standby::FILE_NAME)) else { return };
+        if let Err(error) = standby.write_records(&path) {
+            eprintln!("could not save {}: {error}", path.display());
+        }
+    }
+
+    fn wake_for_standby(self: &Arc<Self>, mut runtime: MutexGuard<'_, Runtime>) {
+        if runtime.sync_desired() {
+            runtime.rung = true;
+            self.spawn_locked(runtime);
+        }
+    }
+
+    pub fn watch_countdowns(self: &Arc<Self>) {
+        let now = self.now();
+        let mut runtime = self.lock();
+        if let Some(home) = self.host.home() {
+            runtime.standby.read_records(&home.join(standby::FILE_NAME));
+        }
+        if let Some(saved) = self.host.timers_file().and_then(|path| std::fs::read_to_string(path).ok()) {
+            runtime.standby.load(&saved, now);
+        }
+        runtime.standby.plugin_away(now);
+        self.wake_for_standby(runtime);
+    }
+
+    pub fn plugin_host_down(self: &Arc<Self>) {
+        let now = self.now();
+        let mut runtime = self.lock();
+        runtime.standby.plugin_away(now);
+        self.wake_for_standby(runtime);
+    }
+
+    pub fn plugin_host_ready(self: &Arc<Self>) {
+        let now = self.now();
+        let mut runtime = self.lock();
+        runtime.standby.host_ready(now);
+        self.wake_for_standby(runtime);
+    }
+
+    pub fn countdown_plugin_checked_in(&self, timers: Vec<StandbyTimer>, merged: &[String]) -> Vec<StandbyRecord> {
+        let now = self.now();
+        let mut runtime = self.lock();
+        let kept = runtime.standby.record_count();
+        let records = runtime.standby.check_in(timers, merged, now);
+        if runtime.standby.record_count() != kept {
+            self.save_standby(&runtime.standby);
+        }
+        self.env.reminders.draw_here(runtime.standby.drawn_here());
+        records
+    }
+
+    pub fn countdown_plugin_rings(&self, timers: Vec<RingingTimer>, fresh: bool) {
+        let locale = self.env.settings.locale();
+        let mut runtime = self.lock();
+        let rung = runtime.standby.plugin_rings(timers, fresh);
+        self.env.reminders.draw_here(runtime.standby.drawn_here());
+        self.env.reminders.replace_source(TIMER_SOURCE, rung.timers.iter().map(|timer| texts::time_up(&timer.id, timer.duration_ms, locale)).collect());
+        drop(runtime);
+        if rung.aloud && self.host.sound_on() {
+            self.host.play_complete();
+        }
+    }
+
+    pub fn countdown_acted(self: &Arc<Self>, reminder_id: &str, action: ReminderAction) -> bool {
+        let Some(id) = reminder_id.strip_prefix(TIMER_PREFIX) else { return false };
+        let now = self.now();
+        let mut runtime = self.lock();
+        if !runtime.standby.acted(id, action, now) {
+            return false;
+        }
+        self.save_standby(&runtime.standby);
+        self.env.reminders.draw_here(runtime.standby.drawn_here());
+        self.wake_for_standby(runtime);
+        true
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn standby_rings_in(&self) -> Option<Duration> {
+        let clock = self.host.clock();
+        Some(self.lock().standby.next()?.saturating_sub(clock.real))
     }
 
     pub fn worker_running(&self) -> bool {

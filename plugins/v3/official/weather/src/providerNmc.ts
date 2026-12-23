@@ -1,5 +1,6 @@
 import type { HttpFetch } from "@fuyu/plugin-base";
 import type { TemperatureUnit } from "./config.ts";
+import { httpError } from "./failures.ts";
 import { convertForecastUnits } from "./format.ts";
 import { REQUEST_TIMEOUT_MS } from "./openMeteo.ts";
 import type { WeatherAirQuality, WeatherDay, WeatherForecast, WeatherPlace } from "./types.ts";
@@ -62,7 +63,7 @@ async function nmcJson<T>(url: string, fetcher: HttpFetch): Promise<T> {
   const init: Record<string, unknown> = { headers: NMC_HEADERS };
   if (signal) init.signal = signal;
   const response = await fetcher(url, init);
-  if (!response.ok) throw new Error(`NMC HTTP ${response.status}`);
+  if (!response.ok) throw httpError("NMC", response.status);
   return (await response.json()) as T;
 }
 

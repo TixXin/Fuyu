@@ -68,15 +68,15 @@ export function useActionDraft(initial: DraftDoc, isNew: boolean) {
     try {
       const entry = await actionsClient.save({ doc: value });
       setSaved(serialize(entry.doc));
-      setDoc(toDraft(entry.doc));
-      if (mode === "json") setJsonText(serialize(entry.doc));
+      setDoc((now) => (now === doc ? toDraft(entry.doc) : now));
+      if (mode === "json") setJsonText((now) => (now === jsonText ? serialize(entry.doc) : now));
       setSave({ phase: "saved" });
       return entry;
     } catch (failure) {
       setSave({ phase: "failed", failure, problems: problemsOf(failure) });
       return null;
     }
-  }, [mode, value]);
+  }, [doc, jsonText, mode, value]);
 
   return { doc, value, check, dirty, mode, jsonText, jsonError, save, update, editJson, setMode, persist };
 }

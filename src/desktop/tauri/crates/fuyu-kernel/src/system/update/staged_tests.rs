@@ -13,6 +13,15 @@ use base64::Engine;
 use ring::signature::{Ed25519KeyPair, KeyPair};
 
 use super::*;
+use crate::system::download_mirrors::{race, Source};
+
+async fn download_to_disk<C, D>(request: DownloadRequest<'_>, on_chunk: C, on_finish: D) -> Result<StagedDownload, StageError>
+where
+    C: FnMut(usize, Option<u64>),
+    D: FnOnce(),
+{
+    super::download_to_disk(request, &Lane::solo(), on_chunk, on_finish).await
+}
 
 const BLAKE2B_IV: [u64; 8] = [
     0x6a09e667f3bcc908,
@@ -505,5 +514,87 @@ fn a_download_over_the_size_limit_stops_and_leaves_no_file() {
         assert!(matches!(err, StageError::TooLarge(65536)), "with_length={with_length}: {err}");
         assert!(part_file_sizes(&dir).is_empty(), "with_length={with_length}");
     }
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_source_that_stops_after_its_headers_gives_way_and_leaves_no_file_behind() {
+    use std::io::{Read, Write};
+
+    let payload = make_payload(512 * 1024);
+    let (pubkey, signature) = make_keypair_and_signature(&payload, "timestamp:1700000000\tversion:1.2.3", true);
+    let stuck = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let stuck_url = format!("http://{}/update.tar.gz", stuck.local_addr().unwrap());
+    let stuck_server = thread::spawn(move || {
+        let (mut stream, _) = stuck.accept().unwrap();
+        let _ = stream.read(&mut [0u8; 4096]);
+        let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 524288\r\n\r\nonly the start");
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(20)));
+        let _ = stream.read(&mut [0u8; 16]);
+    });
+    let (good_url, good_server) = serve_once(payload.clone());
+    let dir = temp_staged_dir("raced");
+    let sources = vec![Source { name: "GitHub", url: stuck_url }, Source { name: "gh-proxy.org", url: good_url }];
+
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let (staged, name) = runtime
+        .block_on(race(sources, true, |_: &StageError| false, |source, lane| {
+            let (signature, pubkey, dir) = (&signature, &pubkey, &dir);
+            async move {
+                super::download_to_disk(request(&source.url, signature, pubkey, "1.2.3", MAX_PACKAGE_BYTES, dir), &lane, |_, _| {}, || {}).await
+            }
+        }))
+        .unwrap();
+    good_server.join().unwrap();
+    stuck_server.join().unwrap();
+
+    assert_eq!(name, "gh-proxy.org");
+    assert_eq!(staged.package.read_verified().unwrap(), payload);
+    assert_eq!(part_file_sizes(&dir), vec![payload.len() as u64]);
+    drop(staged);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+fn serve_after(delay: Duration, payload: Vec<u8>) -> (String, Arc<AtomicUsize>) {
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/update.tar.gz", server.server_addr());
+    let asked = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&asked);
+    thread::spawn(move || {
+        while let Ok(Some(request)) = server.recv_timeout(Duration::from_secs(10)) {
+            seen.fetch_add(1, Ordering::SeqCst);
+            thread::sleep(delay);
+            let _ = request.respond(tiny_http::Response::from_data(payload.clone()));
+        }
+    });
+    (url, asked)
+}
+
+#[test]
+fn a_small_error_page_does_not_push_a_slow_direct_download_aside() {
+    let payload = make_payload(256 * 1024);
+    let (pubkey, signature) = make_keypair_and_signature(&payload, "timestamp:1700000000\tversion:1.2.3", true);
+    let (direct_url, direct_asked) = serve_after(Duration::from_secs(3), payload.clone());
+    let (page_url, page_asked) = serve_after(Duration::ZERO, b"<html>not found</html>".repeat(200));
+    let dir = temp_staged_dir("error-page");
+    let sources = vec![Source { name: "GitHub", url: direct_url }, Source { name: "gh-proxy.org", url: page_url }];
+    let reported = std::sync::Mutex::new(Vec::new());
+
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let (staged, name) = runtime
+        .block_on(race(sources, true, |_: &StageError| false, |source, lane| {
+            let (signature, pubkey, dir, reported) = (&signature, &pubkey, &dir, &reported);
+            async move {
+                let on_chunk = |_, _| reported.lock().unwrap().push(source.name);
+                super::download_to_disk(request(&source.url, signature, pubkey, "1.2.3", MAX_PACKAGE_BYTES, dir), &lane, on_chunk, || {}).await
+            }
+        }))
+        .unwrap();
+
+    assert_eq!(name, "GitHub");
+    assert_eq!(staged.package.read_verified().unwrap(), payload);
+    assert_eq!((direct_asked.load(Ordering::SeqCst), page_asked.load(Ordering::SeqCst)), (1, 1));
+    assert!(reported.lock().unwrap().iter().all(|name| *name == "GitHub"), "the error page reported progress");
+    drop(staged);
     let _ = fs::remove_dir_all(&dir);
 }

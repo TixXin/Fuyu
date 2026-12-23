@@ -143,10 +143,11 @@ export async function checkUsageLayouts({ root, sessions, usages, check }: Conte
 
   await show(panel({ show: "remaining", layout: "tiles" }));
   const tile = [...document.querySelectorAll<HTMLElement>(".agent-usage-tile")][3];
-  check(tile.querySelector(".agent-usage-tile__big")?.textContent === "8,930已用积分 · 7 天" && tile.querySelector(".agent-usage-tile__sub")?.textContent === "读不到余额", `剩余口径的小方块写已用积分和读不到余额：${tile.textContent}`);
+  check(tile.querySelector(".agent-usage-tile__big")?.textContent === "8,930已用积分 · 7 天" && tile.querySelector(".agent-usage-tile__sub > span")?.textContent === "读不到余额", `剩余口径的小方块写已用积分和读不到余额：${tile.textContent}`);
   await act(async () => { tile.parentElement!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, clientX: 10, clientY: 10 })); });
   await act(async () => { await wait(260); });
-  const hint = [...document.querySelectorAll<HTMLElement>(".island-hover-card__line > span:last-child")].pop();
+  const hint = [...document.querySelectorAll<HTMLElement>(".island-hover-card__line > span:last-child")].find((line) => line.textContent?.startsWith("读不到余额"));
   check(hint?.textContent === "读不到余额，请在 WorkBuddy 的账户里看" && hint.scrollWidth <= hint.clientWidth, `悬停说明余额去哪看，整句放得下：${hint?.textContent}`);
   await act(async () => { tile.parentElement!.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body })); });
+  await act(async () => { await wait(260); });
 }

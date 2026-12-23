@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import { createRunnerStore } from "../../plugin-kernel/runnerStore";
 import type { MessageBanner } from "../banner/MessageBanner";
+import type { ChatUnread } from "../feed/chatUnread.ts";
 import type { ImSourcesController } from "../im-sources/useImSources";
 import type { useIslandMessagePanel } from "../island/useIslandMessagePanel";
 import type { PluginNotificationsController } from "../island/usePluginNotifications";
@@ -17,6 +18,7 @@ export type MessagesIsland = {
   plugin: PluginNotificationsController;
   im?: ImSourcesController;
   enabledSources?: Readonly<Record<MessageSource, boolean>>;
+  unread: ChatUnread;
   preview: MessagePreview | null;
   source: MessageView;
   open: (source: MessageSource) => void;

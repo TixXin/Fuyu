@@ -3,13 +3,19 @@ import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settingsD
 
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
 
-export async function checkThemeMarket(check: (condition: unknown, message: string) => void, openOverview: () => Promise<void>) {
+export async function checkThemeMarket(check: (condition: unknown, message: string) => void, openOverview: () => Promise<void>, setOffline: (offline: boolean, savedAt?: number) => void) {
   const titles = [...document.querySelectorAll(".editor-panel .settings-group__title")].map((title) => title.textContent);
   check(titles.slice(0, 4).join("|") === `${titles[0]}|主题|样式预设|主题市场` && document.querySelector(".editor-panel .settings-group")?.textContent?.includes("深色"), "The theme page starts with light or dark, then the themes, the style presets and the theme market");
   const moreRow = [...document.querySelectorAll<HTMLElement>(".theme-market .settings-row")].find((row) => row.querySelector(".settings-row__title")?.textContent === "更多主题");
   check(moreRow && !document.querySelector(".theme-market__item"), "The market is one More themes row and loads nothing until asked");
   await act(async () => { moreRow!.querySelector<HTMLButtonElement>(".settings-row__control button")!.click(); });
   await settle();
+  const alert = () => document.querySelector(".theme-market [role='alert']")?.textContent ?? "";
+  const refresh = async () => {
+    await act(async () => { document.querySelector<HTMLButtonElement>(".theme-market .plugin-market__refresh")!.click(); });
+    await settle();
+  };
+  check(alert() === "", "Nothing is wrong when the market answers");
   const card = (id: string) => document.querySelector<HTMLElement>(`.theme-market__item[data-theme-id="${id}"]`)!;
   const cardButton = (id: string, label: string) => [...card(id).querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === label);
   const previewFill = (id: string) => card(id).querySelector<HTMLElement>(".island-preview__island--collapsed")?.style.getPropertyValue("--preview-fill") ?? "";
@@ -80,6 +86,18 @@ export async function checkThemeMarket(check: (condition: unknown, message: stri
   await act(async () => { themeCard("素灰陶瓷").click(); });
   await act(async () => { cardButton("someone.dusk", "应用")!.click(); });
   check(activeCard() === "自定义" && themeCards().length === 19, "Looks that match no theme card add a selected Custom card");
+
+  setOffline(true);
+  await refresh();
+  check(alert().includes("没连上主题市场") && document.querySelectorAll(".theme-market__item").length === 3, "Refreshing without a connection says so and keeps the themes already read");
+  const savedNote = () => [...document.querySelectorAll(".theme-market__status")].find((line) => line.textContent?.includes("上次更新于"))?.textContent ?? "";
+  check(savedNote() === "", "Without a kept list there is no last-updated note");
+  setOffline(true, new Date(2026, 11, 20, 9, 30).getTime());
+  await refresh();
+  check(savedNote().includes("2026") && alert() === "" && document.querySelectorAll(".theme-market__item").length === 3, "With a kept list the last themes show, with the time they were read");
+  setOffline(false);
+  await refresh();
+  check(savedNote() === "" && alert() === "" && document.querySelectorAll(".theme-market__item").length === 3, "Refreshing with a connection again clears the note");
 
   const scrolled: Element[] = [];
   const scrollIntoView = Element.prototype.scrollIntoView;

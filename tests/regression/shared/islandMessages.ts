@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import type { BannerShellStyle } from "../../../src/desktop/ui/lib/theme/bannerMotion";
 import type { MessageBanner } from "../../../src/desktop/ui/features/messages/banner/MessageBanner";
+import { useChatUnread } from "../../../src/desktop/ui/features/messages/feed/useChatUnread";
 import type { ImSourcesController } from "../../../src/desktop/ui/features/messages/im-sources/useImSources";
 import type { useIslandMessagePanel } from "../../../src/desktop/ui/features/messages/island/useIslandMessagePanel";
 import type { MailController } from "../../../src/desktop/ui/features/messages/mail/MailPanel";
@@ -30,12 +31,14 @@ const FLAGS = { showsMessage: false, hold: false, arrivalsHeight: null, maxPanel
 const NO_PAGES = { qq: false, wechat: false };
 
 export function useFixtureMessages(messages: FixtureMessages | null) {
+  const unread = useChatUnread({ qq: messages?.qq.snapshot ?? null, wechat: messages?.wechat.snapshot ?? null, im: messages?.im?.snapshots ?? null });
   const state = messages && {
     qq: messages.qq,
     wechat: messages.wechat,
     mail: messages.mail,
     plugin: messages.plugin ?? NO_PLUGIN_NOTIFICATIONS,
     im: messages.im,
+    unread,
     preview: messages.preview ?? null,
     source: "qq" as const,
     open: messages.open ?? ignoreOpen,

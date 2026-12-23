@@ -69,7 +69,7 @@ export function createMarketMedia({ dataDir, downloader, readDoc }) {
         if (res.bytes.length === 0) throw marketError("invalid", "the image is empty");
         if (createHash("sha256").update(res.bytes).digest("hex") !== sha256) throw marketError("bad-sha256", "the image does not match the SHA-256 in the index");
         return res.bytes;
-      }, "the image");
+      }, "the image", { scout: true });
       if (!buf) return false;
       mkdirSync(dir, { recursive: true });
       const temp = join(dir, `${sha256}.${process.pid}.tmp`);

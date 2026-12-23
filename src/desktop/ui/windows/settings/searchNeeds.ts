@@ -1,4 +1,5 @@
 import type { SettingsText } from "../../i18n/sections/settings/index.ts";
+import { tuckModeOf } from "../../lib/settings/tuckMode.ts";
 import type { IslandSettings } from "../../lib/settings/types.ts";
 import { loadAgentApprovalSettings } from "../../features/agent-status/approvals/storage.ts";
 import { loadAgentPushSettings } from "../../features/agent-status/push/storage.ts";
@@ -115,8 +116,16 @@ export const ROW_NEEDS: readonly RowNeed[] = [
   {
     page: "behaviorTuck",
     rows: (s) => [s.layout.autoTuckSeconds, s.expand.holds, s.layout.autoTuckRetract, s.layout.autoTuckRetractDelay],
-    parent: (s) => s.layout.autoTuck,
+    parent: (s) => tuck(s).tuckMode,
+    choice: (s) => tuck(s).tuckModes.idle,
     met: (settings) => settings.autoTuck,
+  },
+  {
+    page: "behaviorTuck",
+    rows: (s) => [s.gameMode.autoTuck, s.gameMode.windowTuck.maximized, s.gameMode.windowTuck.browser, s.gameMode.windowTuck.apps],
+    parent: (s) => tuck(s).tuckMode,
+    choice: (s) => tuck(s).tuckModes.scenes,
+    met: (settings) => tuckModeOf(settings) !== "never",
   },
   {
     page: "behaviorTuck",

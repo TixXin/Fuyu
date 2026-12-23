@@ -1,6 +1,7 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { creditsLinkIpc } from "./agent-credits-link";
 import "../../../src/desktop/ui/styles/tokens.css";
 import { I18nProvider } from "../../../src/desktop/ui/i18n";
 import { AgentSessionsPanel } from "../../../src/desktop/ui/features/agent-status/AgentSessionsPanel";
@@ -29,6 +30,8 @@ const params = new URLSearchParams(location.search);
 const now = Date.now();
 const focusCalls: Array<Record<string, unknown>> = [];
 mockIPC((command, payload) => {
+  const link = creditsLinkIpc(command, payload);
+  if (link !== undefined) return link;
   const git = gitIpc(command, payload);
   if (git !== undefined) return git;
   if (command === "focus_agent_window") {

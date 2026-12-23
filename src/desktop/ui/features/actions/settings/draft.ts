@@ -8,6 +8,7 @@ export const OUTPUT_STEPS: ReadonlySet<StepType> = new Set<StepType>(["transform
 const FORM_STEPS: ReadonlySet<StepType> = new Set<StepType>(["transform", "show", "copy", "paste", "openUrl", "todo", "note", "http", "ai", "command", "run"]);
 export const STEP_CHOICES: readonly StepType[] = STEP_TYPES.filter((type) => FORM_STEPS.has(type));
 
+const KEPT_WHEN_EMPTY: ReadonlySet<string> = new Set(["replacement", "prompt"]);
 const ID_LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -163,7 +164,7 @@ export function setStepField(doc: DraftDoc, index: number, field: string, value:
     steps: doc.steps.map((step, at) => {
       if (at !== index) return step;
       const next = { ...step };
-      if (value === undefined || (value === "" && field !== "replacement")) delete next[field];
+      if (value === undefined || (value === "" && !KEPT_WHEN_EMPTY.has(field))) delete next[field];
       else next[field] = value;
       if (field === "op" && value === "replace" && next.replacement === undefined) next.replacement = "";
       return next;

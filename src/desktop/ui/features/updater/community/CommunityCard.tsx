@@ -4,17 +4,22 @@ import { useFlash } from "../../../components/settings/useFlash";
 import { useLocale, useTranslation } from "../../../i18n";
 import { copyCommunityText, openCommunityLink } from "./communityActions.ts";
 import { isExpired, type CommunityGroup } from "./communityGroups.ts";
+import { CommunityQrImage } from "./CommunityQrImage.tsx";
 
 export function CommunityCard({
   group,
   src,
+  imageNote,
   onImageError,
+  onImageSlow,
   onRetry,
   onZoom,
 }: {
   group: CommunityGroup;
   src: string | null;
+  imageNote: string | null;
   onImageError: () => void;
+  onImageSlow: () => void;
   onRetry: () => void;
   onZoom: () => void;
 }) {
@@ -49,7 +54,7 @@ export function CommunityCard({
               <p className="community-card__notice" role="status">{text.expired}</p>
             ) : src ? (
               <button className="community-card__zoom" type="button" aria-label={text.zoom(name)} title={text.zoomHint} data-community-qr={group.id} onClick={onZoom}>
-                <img src={src} alt={text.qrAlt(name)} width={132} height={132} draggable={false} onError={onImageError} />
+                <CommunityQrImage src={src} alt={text.qrAlt(name)} size={132} draggable={false} onError={onImageError} onSlow={onImageSlow} />
                 <span className="community-card__zoom-badge" aria-hidden="true">
                   <Maximize2 size={12} strokeWidth={2.2} />
                 </span>
@@ -66,6 +71,7 @@ export function CommunityCard({
           <h3 className="community-card__name">{name}</h3>
           <p className="community-card__meta">{group.note ? `${group.note[locale]} · ${details}` : details}</p>
           {group.qr && !expired && src && <p className="community-card__caption">{text.scanHint(app)} · {text.zoomHint}</p>}
+          {group.qr && !expired && src && imageNote && <p className="community-card__caption">{imageNote}</p>}
           {(group.number || group.link) && (
             <div className="community-card__actions">
               {group.number && <SettingsLinkButton onClick={() => void copyNumber()}>{copy ? text[copy] : text.copyNumber}</SettingsLinkButton>}

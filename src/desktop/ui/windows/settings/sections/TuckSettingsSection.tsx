@@ -1,16 +1,11 @@
 import { useTranslation } from "../../../i18n";
-import type { TuckHold } from "../../../i18n/sections/settings/expand";
 import { isMacOS } from "../../../lib/platform";
-import { SettingsAdvanced } from "../../../components/settings/SettingsAdvanced";
 import { SettingsChoice } from "../../../components/settings/SettingsChoice";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
-import { SettingsMultiChoice } from "../../../components/settings/SettingsMultiChoice";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
-import { SettingsSelect } from "../../../components/settings/SettingsSelect";
 import { SettingsSliderRow } from "../../../components/settings/SettingsSliderRow";
 import { SettingsThumbStrip } from "../../../components/settings/SettingsThumbStrip";
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
-import { DEFAULT_AUTO_TUCK_RETRACT_DELAY_MS, MAX_AUTO_TUCK_RETRACT_DELAY_MS, MIN_AUTO_TUCK_RETRACT_DELAY_MS } from "../../../lib/settings/settings";
 import {
   DEFAULT_TUCKED_HOVER_DELAY_MS,
   MAX_TUCKED_HOVER_DELAY_MS,
@@ -21,6 +16,7 @@ import {
   tuckLipHeight,
 } from "../../../lib/settings/tuckLip";
 import { TuckHintRows } from "./TuckHintRows";
+import { TuckWhenGroups } from "./TuckWhenGroups";
 import { useThumbPointer } from "./useThumbPointer";
 import { TuckMock } from "./tuck/TuckMock";
 import { TuckPreview } from "./tuck/TuckPreview";
@@ -28,16 +24,8 @@ import { tuckHintPaint, tuckHintRing } from "./tuck/tuckHintPaint";
 import type { IslandSettings, MinimizeAction, TuckedHoverAction, TuckStyle } from "../../../lib/settings/types";
 import "./TuckSettingsSection.css";
 
-const IDLE_SECONDS = [5, 10, 15, 30, 60, 120, 300, 600];
 const TUCK_STYLES = ["edge", "line", "hidden"] as const satisfies readonly TuckStyle[];
 const FULL_WIDTH_STEP = TUCK_LIP_WIDTH_RANGE.max + TUCK_LIP_WIDTH_RANGE.step;
-const HOLDS = ["todo", "agent", "music", "messages"] as const satisfies readonly TuckHold[];
-const HOLD_KEYS = {
-  todo: "autoTuckHoldTodo",
-  agent: "autoTuckHoldAgent",
-  music: "autoTuckHoldMusic",
-  messages: "autoTuckHoldMessages",
-} as const satisfies Record<TuckHold, keyof IslandSettings>;
 
 export function TuckSettingsSection({
   settings,
@@ -50,13 +38,8 @@ export function TuckSettingsSection({
   const { pointed, handlers } = useThumbPointer();
   const layout = t.settings.layout;
   const expand = t.settings.expand;
-  const gameMode = t.settings.gameMode;
   const update = (patch: Partial<IslandSettings>) => onSettingsChange({ ...settings, ...patch });
   const delay = (ms: number) => (ms === 0 ? expand.instant : layout.seconds(Number((ms / 1000).toFixed(2))));
-  const idleLabel = (value: number) => (value >= 60 && value % 60 === 0 ? layout.minutes(value / 60) : layout.seconds(value));
-  const idleOptions = [...new Set([...IDLE_SECONDS, settings.autoTuckSeconds])]
-    .sort((a, b) => a - b)
-    .map((value) => ({ value: String(value), label: idleLabel(value) }));
   const tuckedHoverActions: { value: TuckedHoverAction; label: string }[] = [
     { value: "reveal", label: expand.tuckedHoverReveal },
     { value: "expand", label: expand.tuckedHoverExpand },
@@ -73,6 +56,8 @@ export function TuckSettingsSection({
 
   return (
     <>
+      <TuckWhenGroups settings={settings} onSettingsChange={onSettingsChange} />
+
       <SettingsGroup title={expand.tuckLookTitle}>
         <TuckPreview settings={settings} label={expand.tuckPreviewLabel} tryLabel={expand.tuckTry} tryHint={expand.tuckTryHint} />
         <SettingsRow className="tuck-settings__strip-row" title={expand.tuckStyle} hint={expand.tuckStyleHint}>
@@ -115,82 +100,6 @@ export function TuckSettingsSection({
           onChange={(value) => update({ tuckLipWidth: value >= FULL_WIDTH_STEP ? 0 : value })}
         />
         {settings.tuckStyle === "hidden" && <TuckHintRows settings={settings} update={update} />}
-      </SettingsGroup>
-
-      <SettingsGroup title={expand.tuckWhenTitle}>
-        <SettingsToggleRow
-          title={layout.autoTuck}
-          hint={layout.autoTuckHint}
-          checked={settings.autoTuck}
-          onChange={(autoTuck) => update({ autoTuck })}
-        />
-        {settings.autoTuck && (
-          <>
-            <SettingsRow
-              indent
-              title={layout.autoTuckSeconds}
-              control={
-                <SettingsSelect
-                  value={String(settings.autoTuckSeconds)}
-                  options={idleOptions}
-                  ariaLabel={layout.autoTuckSeconds}
-                  onChange={(value) => update({ autoTuckSeconds: Number(value) })}
-                />
-              }
-            />
-            <SettingsRow indent className="tuck-settings__holds" title={expand.holds} hint={expand.holdsHint}>
-              <SettingsMultiChoice<TuckHold>
-                values={HOLDS.filter((hold) => settings[HOLD_KEYS[hold]])}
-                options={HOLDS.map((value) => ({ value, label: expand.holdChips[value] }))}
-                ariaLabel={expand.holds}
-                onToggle={(hold, selected) => update({ [HOLD_KEYS[hold]]: selected } as Partial<IslandSettings>)}
-              />
-            </SettingsRow>
-            <SettingsAdvanced indent>
-              <SettingsToggleRow
-                indent
-                title={layout.autoTuckRetract}
-                checked={settings.autoTuckRetract}
-                onChange={(autoTuckRetract) => update({ autoTuckRetract })}
-              />
-              {settings.autoTuckRetract && (
-                <SettingsSliderRow
-                  indent
-                  title={layout.autoTuckRetractDelay}
-                  value={settings.autoTuckRetractDelayMs}
-                  min={MIN_AUTO_TUCK_RETRACT_DELAY_MS}
-                  max={MAX_AUTO_TUCK_RETRACT_DELAY_MS}
-                  step={100}
-                  format={delay}
-                  defaultValue={DEFAULT_AUTO_TUCK_RETRACT_DELAY_MS}
-                  resetLabel={layout.resetToDefault}
-                  onChange={(autoTuckRetractDelayMs) => update({ autoTuckRetractDelayMs })}
-                />
-              )}
-            </SettingsAdvanced>
-          </>
-        )}
-        <SettingsToggleRow
-          since="off"
-          title={gameMode.autoTuck}
-          hint={gameMode.autoTuckHint}
-          checked={settings.gameAutoTuck}
-          onChange={(gameAutoTuck) => update({ gameAutoTuck })}
-        />
-        <SettingsToggleRow
-          since="off"
-          title={gameMode.windowTuck.maximized}
-          hint={gameMode.windowTuck.maximizedHint}
-          checked={settings.maximizedAutoTuck}
-          onChange={(maximizedAutoTuck) => update({ maximizedAutoTuck })}
-        />
-        <SettingsToggleRow
-          since="off"
-          title={gameMode.windowTuck.browser}
-          hint={gameMode.windowTuck.browserHint}
-          checked={settings.browserAutoTuck}
-          onChange={(browserAutoTuck) => update({ browserAutoTuck })}
-        />
       </SettingsGroup>
 
       <SettingsGroup title={expand.revealTitle}>

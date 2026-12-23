@@ -37,12 +37,14 @@ export function formatScheduleTime(ms: number, locale: string): string {
 export function ActionScheduleEditor({
   entries,
   initial,
+  latest,
   busy,
   onSave,
   onCancel,
 }: {
   entries: readonly ActionEntry[];
   initial: ActionScheduleEntry | null;
+  latest: ActionScheduleEntry | null;
   busy: boolean;
   onSave: (input: ActionScheduleInput) => Promise<boolean>;
   onCancel: () => void;
@@ -118,7 +120,7 @@ export function ActionScheduleEditor({
   const handleSubmit = async () => {
     if (!built.trigger || !actionId) return;
     const saved = await onSave({
-      ...(initial ? { id: initial.id, enabled: enabledAfterEdit(initial, built.trigger, Date.now()) } : { enabled: true }),
+      ...(initial ? { id: initial.id, enabled: enabledAfterEdit(latest ?? initial, built.trigger, Date.now()) } : { enabled: true }),
       actionId,
       trigger: built.trigger,
       catchUpMissed,

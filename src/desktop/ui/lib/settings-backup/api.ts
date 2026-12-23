@@ -90,9 +90,8 @@ export function listUpdateBackups() {
   return invoke<UpdateBackupList>("update_backup_list");
 }
 
-
-export function prepareUpdateBackupRestore(id: string) {
-  return invoke<Record<string, string>>("update_backup_restore", { id });
+export function prepareUpdateBackupRestore(id: string, current: Record<string, string>) {
+  return invoke<Record<string, string>>("update_backup_restore", { id, localStorage: JSON.stringify(current) });
 }
 
 export function prepareUpdateRollback(id: string, toVersion: string, current: Record<string, string>) {
@@ -102,11 +101,24 @@ export function prepareUpdateRollback(id: string, toVersion: string, current: Re
 
 export type UpdateRollbackState = {
   pending: boolean;
-  unfinished: { toVersion: string; localStorage: Record<string, string> | null } | null;
+  unfinished: {
+    toVersion: string;
+    localStorage: Record<string, string> | null;
+    outdated?: boolean;
+    putInPlace?: Record<string, string>;
+  } | null;
 };
 
 export function readUpdateRollbackState() {
   return invoke<UpdateRollbackState>("update_backup_rollback_state");
+}
+
+export function sayPageWasNotPutBack() {
+  return invoke<void>("update_backup_page_not_put_back");
+}
+
+export function confirmSettingsPutBack() {
+  return invoke<void>("update_backup_confirm_put_back");
 }
 
 export function cancelUpdateBackupRestore() {

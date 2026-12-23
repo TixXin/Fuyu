@@ -43,11 +43,27 @@ test("settings that are not in use are not mentioned", () => {
 });
 
 test("the settings are only said to come back when the older version keeps the copy and no old backup replaces it", () => {
-  for (const target of ["0.4.1-beta.1", "0.4.0", "0.4.0-beta.3", "0.3.18"]) assert.equal(lostSettingsComeBack(target, false), true, target);
-  assert.equal(lostSettingsComeBack("0.4.0", true), false);
-  assert.equal(lostSettingsComeBack("0.3.17", false), false);
+  for (const target of ["0.4.1-beta.1", "0.4.0", "0.4.0-beta.3", "0.3.18"]) assert.equal(lostSettingsComeBack(target, false, ["notFullscreen", "tuckChoices"]), true, target);
+  assert.equal(lostSettingsComeBack("0.4.0", true, []), false);
+  assert.equal(lostSettingsComeBack("0.3.17", false, ["tuckChoices"]), false);
 });
 
 test("a version that writes the copy itself leaves out what it does not know, so nothing is said to come back", () => {
-  for (const target of ["0.4.1-beta.2", "0.4.1"]) assert.equal(lostSettingsComeBack(target, false), false, target);
+  for (const target of ["0.4.1-beta.2", "0.4.1"]) assert.equal(lostSettingsComeBack(target, false, ["notFullscreen"]), false, target);
+});
+
+test("when listed apps tuck is named for every version before 0.4.2, and comes back from its own copy", () => {
+  const app = { process: "slides.exe", name: "Slides", action: "both" };
+  const waiting = { "fuyu-settings": { gameModeApps: [{ ...app, onlyWhenFilled: true }] } };
+  const never = { "fuyu-settings": { appAutoTuck: false, gameModeApps: [app] } };
+  for (const saved of [waiting, never]) {
+    assert.deepEqual(lost("0.4.1", saved), ["tuckChoices"]);
+    assert.deepEqual(lost("0.4.2-beta.1", saved), []);
+  }
+  const quiet = { ...app, action: "quiet" };
+  for (const settings of [{ gameModeApps: [app] }, { appAutoTuck: false, gameModeApps: [] }, { appAutoTuck: false, gameModeApps: [quiet] }, { gameModeApps: [{ ...quiet, onlyWhenFilled: true }] }]) {
+    assert.deepEqual(lost("0.4.1", { "fuyu-settings": settings }), [], JSON.stringify(settings));
+  }
+  assert.equal(lostSettingsComeBack("0.4.1", false, ["tuckChoices"]), true);
+  assert.equal(lostSettingsComeBack("0.4.1-beta.2", false, ["notFullscreen", "tuckChoices"]), false, "not all of them come back");
 });

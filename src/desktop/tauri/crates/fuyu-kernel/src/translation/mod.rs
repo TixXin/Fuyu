@@ -7,6 +7,7 @@ pub mod provider_models;
 pub mod request;
 pub mod rewrite;
 pub mod saved_settings;
+pub mod stops;
 pub mod stream;
 pub mod translate;
 pub mod commands;

@@ -20,7 +20,7 @@ pub(crate) fn settings_changed(keys: &BTreeSet<&'static str>) {
 }
 
 pub(crate) fn sync_agent_busy(busy: bool) {
-    let _ = global().set_agent_busy(busy);
+    let _ = global().report_agent_busy(busy, fuyu_kernel::agent_status::env::agent_switched_on);
 }
 
 pub(crate) fn set_on_battery(on_battery: bool) {

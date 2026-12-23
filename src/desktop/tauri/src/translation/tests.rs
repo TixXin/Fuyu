@@ -9,6 +9,7 @@ use super::{
 use fuyu_kernel::translation::provider::{completions_url, find_provider};
 use fuyu_kernel::translation::request::{instruction_and_text, normalize_reasoning_effort, request, resolve_secret, Target, Translated, Wait};
 use fuyu_kernel::translation::saved_settings::{self, DefaultEngine, SavedSettings};
+use fuyu_kernel::translation::stops::{stop, stoppable};
 use super::{
     address::{self, save_translation_custom_address}, delete_translation_secret, engines, engines_with,
     has_translation_secret, parse_optional_shortcut, save_translation_secret, secret_store,
@@ -117,6 +118,83 @@ fn a_stream_stops_reading_once_the_caller_stops_wanting_pieces() {
     };
     assert_eq!(ask(endpoint, Some(&first_only)).unwrap().text, "一");
     assert_eq!(*pieces.lock().unwrap(), ["一"]);
+}
+
+fn paced_engine(head: &str, parts: Vec<(Duration, String)>) -> Url {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let address = listener.local_addr().unwrap();
+    let head = head.to_owned();
+    thread::spawn(move || {
+        let Ok((mut stream, _)) = listener.accept() else { return };
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let mut length = 0;
+        loop {
+            let mut line = String::new();
+            if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                break;
+            }
+            if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                length = value.trim().parse().unwrap_or(0);
+            }
+        }
+        let _ = reader.read_exact(&mut vec![0; length]);
+        for (wait, part) in std::iter::once((Duration::ZERO, head)).chain(parts) {
+            thread::sleep(wait);
+            if stream.write_all(part.as_bytes()).and_then(|()| stream.flush()).is_err() {
+                return;
+            }
+        }
+    });
+    Url::parse(&format!("http://{address}/chat/completions")).unwrap()
+}
+
+const BROKEN_OFF_STREAM: &str = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: 100000\r\nconnection: close\r\n\r\n";
+
+#[test]
+fn a_connection_that_breaks_after_the_last_piece_keeps_the_whole_answer() {
+    let piece = "data: {\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}\n\n".to_owned();
+    let stop = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n".to_owned();
+    let whole = paced_engine(BROKEN_OFF_STREAM, vec![(Duration::ZERO, piece.clone()), (Duration::ZERO, stop)]);
+    assert_eq!(ask(whole, Some(&|_| true)).unwrap().text, "你好");
+    let half = paced_engine(BROKEN_OFF_STREAM, vec![(Duration::ZERO, piece)]);
+    assert_eq!(ask(half, Some(&|_| true)).unwrap_err().code(), "net.unreadable");
+}
+
+#[test]
+fn a_stopped_request_ends_at_once_and_hangs_up_on_the_service() {
+    let piece = "data: {\"choices\":[{\"delta\":{\"content\":\"一\"}}]}\n\n".to_owned();
+    let (hung_up, seen) = mpsc::channel();
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let endpoint = Url::parse(&format!("http://{}/chat/completions", listener.local_addr().unwrap())).unwrap();
+    thread::spawn(move || {
+        let Ok((mut stream, _)) = listener.accept() else { return };
+        let _ = stream.read(&mut [0; 4096]);
+        let _ = stream.write_all(format!("HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n{piece}").as_bytes());
+        while !matches!(stream.read(&mut [0; 4096]), Ok(0) | Err(_)) {}
+        let _ = hung_up.send(());
+    });
+    let stop_after_one = |_: String| {
+        stop("window-closed");
+        true
+    };
+    let work = async {
+        let target = custom_target(endpoint, None);
+        request(&DefaultHooks, &target, instruction_and_text("Answer.", "hello"), Wait::Conversation, Some(&stop_after_one)).await
+    };
+    let error = tauri::async_runtime::block_on(stoppable(Some("window-closed".into()), work)).unwrap_err();
+    assert_eq!(error.code(), "ai.stopped");
+    seen.recv_timeout(Duration::from_secs(5)).unwrap();
+}
+
+#[test]
+fn a_slow_answer_gets_as_long_as_its_callers_wait_while_a_silent_service_is_dropped_sooner() {
+    let seconds = Duration::from_secs;
+    let cloud = Wait::Whole.limits(true, false);
+    assert_eq!((cloud.connect, cloud.silence, cloud.total), (seconds(10), Some(seconds(30)), seconds(120)));
+    assert_eq!(Wait::Whole.limits(false, false).silence, None, "an answer that comes in one piece is silent until it is done");
+    assert_eq!(Wait::Whole.limits(true, true).silence, Some(seconds(120)), "a model on this computer may have to load first");
+    let conversation = Wait::Conversation.limits(true, false);
+    assert_eq!((conversation.silence, conversation.total), (Some(seconds(30)), seconds(300)));
 }
 
 #[test]
@@ -634,6 +712,25 @@ fn host_methods_use_saved_settings_and_reasoning_effort() {
     let sent: Value = serde_json::from_str(&wire[wire.find("\r\n\r\n").unwrap() + 4..]).unwrap();
     assert_eq!(sent["model"], "qwen3.5:4b");
     assert_eq!(sent["reasoning_effort"], "none");
+}
+
+#[test]
+fn host_default_engine_follows_the_service_picked_for_the_purpose() {
+    let _scope = HostTestScope::new(Some(json!({
+        "provider": "deepl",
+        "models": { "deepl": "pro", "openai": "gpt-4.1" },
+        "overrides": {
+            "ask": { "provider": "openai", "model": "" },
+            "translate": { "provider": "siliconflow", "model": "Qwen/Qwen3-8B" }
+        }
+    })));
+    let mut host = Host::start();
+    let mut picked = |purpose: &str| host.ok("translator.defaultEngine", json!({ "purpose": purpose }));
+    assert_eq!(picked("ask"), json!({ "provider": "openai", "model": "gpt-4.1" }));
+    assert_eq!(picked("translate"), json!({ "provider": "siliconflow", "model": "Qwen/Qwen3-8B" }));
+    assert_eq!(picked("vision"), json!({ "provider": "deepl", "model": "pro" }));
+    assert_eq!(picked("something-new"), json!({ "provider": "deepl", "model": "pro" }));
+    assert_eq!(host.ok("translator.defaultEngine", Value::Null), json!({ "provider": "deepl", "model": "pro" }));
 }
 
 #[test]

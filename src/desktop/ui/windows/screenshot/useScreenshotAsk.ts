@@ -29,6 +29,7 @@ export function useScreenshotAsk(picture: RefObject<HTMLCanvasElement | null>, s
   const status = useRef<Status | null>(null);
   const run = useRef(0);
   const latest = useRef<AskTurn[]>([]);
+  const running = useRef<AbortController | null>(null);
   const capture = useRef({ picture, selection, items });
   capture.current = { picture, selection, items };
 
@@ -76,7 +77,10 @@ export function useScreenshotAsk(picture: RefObject<HTMLCanvasElement | null>, s
       },
       (error: unknown) => { if (id === run.current) setStage({ kind: "setup", failure: failureOf(error) }); },
     );
-    return () => { run.current += 1; };
+    return () => {
+      run.current += 1;
+      running.current?.abort();
+    };
   }, [readText, sendImage]);
 
   const allowImage = useCallback(() => {
@@ -105,7 +109,9 @@ export function useScreenshotAsk(picture: RefObject<HTMLCanvasElement | null>, s
     setTurns(next);
     const messages = screenshotMessages(source, kept, question);
     const engine = purposeEngineChoice(loadSettings(), "vision");
-    ai.ask({ messages, system: systemPrompt(source), ...(engine ? { engine } : {}) }, { onProgress: ({ piece }) => update(turnId, (turn) => ({ ...turn, answer: turn.answer + piece })) }).then(
+    const controller = new AbortController();
+    running.current = controller;
+    ai.ask({ messages, system: systemPrompt(source), ...(engine ? { engine } : {}) }, { signal: controller.signal, onProgress: ({ piece }) => update(turnId, (turn) => ({ ...turn, answer: turn.answer + piece })) }).then(
       (answer) => {
         update(turnId, (turn) => ({ ...turn, answer: answer.text, state: "done" }));
         setLocal(answer.local);

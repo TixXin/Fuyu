@@ -388,7 +388,7 @@ try {
   await runTodoSubtaskExpandChecks({ check });
   await runTodoSubtaskFocusChecks({ check });
   await runTodoDataNoticeChecks({ check });
-  await runTodoEditMergeChecks({ check });
+  await runTodoEditMergeChecks({ removedPaths: removedKept, check });
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";

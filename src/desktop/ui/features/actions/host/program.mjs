@@ -1,11 +1,13 @@
 import { execFile as nodeExecFile } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { createOutputEncoding, readOutput } from "./outputText.mjs";
 import { stepError } from "./transform.mjs";
 
 export const MAX_OUTPUT_BYTES = 1024 * 1024;
 export const DEFAULT_RUN_TIMEOUT_MS = 15_000;
 const HIDDEN_ENV = /TOKEN|KEY|SECRET|PASSWORD/i;
+const systemEncoding = createOutputEncoding();
 
 export function cleanEnv(env) {
   return Object.fromEntries(Object.entries(env).filter(([name]) => !HIDDEN_ENV.test(name)));
@@ -16,22 +18,22 @@ export function expandHome(path) {
   return /^~[\\/]/.test(path) ? join(homedir(), path.slice(2)) : path;
 }
 
-export function runProgram({ program, args, cwd, stdin, timeoutMs = DEFAULT_RUN_TIMEOUT_MS, signal, execFile = nodeExecFile, env = process.env }) {
+export function runProgram({ program, args, cwd, stdin, timeoutMs = DEFAULT_RUN_TIMEOUT_MS, signal, execFile = nodeExecFile, env = process.env, outputEncoding = systemEncoding }) {
   return new Promise((resolve, reject) => {
     let child;
     try {
       child = execFile(
         expandHome(program),
         args,
-        { cwd: cwd ? expandHome(cwd) : undefined, env: cleanEnv(env), timeout: timeoutMs, maxBuffer: MAX_OUTPUT_BYTES, signal, windowsHide: true, shell: false, encoding: "utf8" },
-        (error, stdout, stderr) => {
-          if (!error) return resolve(stdout);
+        { cwd: cwd ? expandHome(cwd) : undefined, env: cleanEnv(env), timeout: timeoutMs, maxBuffer: MAX_OUTPUT_BYTES, signal, windowsHide: true, shell: false, encoding: "buffer" },
+        async (error, stdout, stderr) => {
+          if (!error) return resolve(await readOutput(stdout, outputEncoding));
           if (signal?.aborted) return reject(signal.reason?.isStep ? signal.reason : stepError("canceled", "canceled"));
           if (error.code === "ENOENT") return reject(stepError("not-found", `${program} was not found`));
           if (error.code === "EINVAL" && /\.(?:bat|cmd)$/i.test(program)) return reject(stepError("bad-input", `${program} is a batch file, which runs only through a shell; actions never use one`));
           if (error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return reject(stepError("too-large", `the output is larger than ${MAX_OUTPUT_BYTES} bytes`));
           if (error.killed) return reject(stepError("timeout", `${program} did not finish within ${timeoutMs} ms`));
-          const said = String(stderr ?? "").trim().split(/\r?\n/).slice(-3).join(" ").slice(0, 300);
+          const said = (await readOutput(stderr, outputEncoding)).trim().split(/\r?\n/).slice(-3).join(" ").slice(0, 300);
           reject(stepError("exit", `${program} exited with ${error.code ?? error.signal}${said ? `: ${said}` : ""}`));
         },
       );

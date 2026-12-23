@@ -42,7 +42,7 @@ fn saved_by_the_old_version(home: &Path, keys: &Value) -> String {
 }
 
 fn change(key: &str, before: Option<&Value>, after: Option<&Value>) -> SettingChange {
-    SettingChange { key: key.into(), before: before.map(Value::to_string), after: after.map(Value::to_string) }
+    SettingChange { key: key.into(), before: before.map(Value::to_string), after: after.map(Value::to_string), ..SettingChange::default() }
 }
 
 fn commit(home: &Path, changes: &[SettingChange]) -> BTreeMap<String, String> {
@@ -55,7 +55,7 @@ fn on_disk(home: &Path, key: &str) -> Value {
 }
 
 fn merged(current: &Value, before: &Value, after: &Value) -> Value {
-    serde_json::from_str(&merge(Some(&current.to_string()), Some(&before.to_string()), Some(&after.to_string())).unwrap()).unwrap()
+    serde_json::from_str(&merge(Some(&current.to_string()), Some(&before.to_string()), Some(&after.to_string()), &[]).unwrap()).unwrap()
 }
 
 #[test]
@@ -76,7 +76,7 @@ fn a_huge_file_is_refused() {
 
     let home = temp("huge");
     let before = saved_by_the_old_version(&home, &json!({ "fuyu-locale": "en" }));
-    let huge = SettingChange { key: "fuyu-page-icons".into(), before: None, after: Some("a".repeat(super::MAX_BYTES)) };
+    let huge = SettingChange { key: "fuyu-page-icons".into(), before: None, after: Some("a".repeat(super::MAX_BYTES)), ..SettingChange::default() };
     assert!(store::commit(&home, &[huge], false, None).is_err());
     assert_eq!(fs::read_to_string(home.join(FILE_NAME)).unwrap(), before);
 }
@@ -97,9 +97,9 @@ fn two_windows_changing_different_settings_at_once_both_count() {
 fn a_field_taken_out_goes_and_one_added_elsewhere_stays() {
     let before = json!({ "a": 1, "b": 2 });
     assert_eq!(merged(&json!({ "a": 1, "b": 2, "c": 3 }), &before, &json!({ "a": 1 })), json!({ "a": 1, "c": 3 }));
-    assert_eq!(merge(Some("x"), Some("y"), None), None);
-    assert_eq!(merge(None, Some("{\"a\":1}"), Some("{\"a\":2}")).as_deref(), Some("{\"a\":2}"));
-    assert_eq!(merge(Some("en"), None, Some("zh-CN")).as_deref(), Some("zh-CN"));
+    assert_eq!(merge(Some("x"), Some("y"), None, &[]), None);
+    assert_eq!(merge(None, Some("{\"a\":1}"), Some("{\"a\":2}"), &[]).as_deref(), Some("{\"a\":2}"));
+    assert_eq!(merge(Some("en"), None, Some("zh-CN"), &[]).as_deref(), Some("zh-CN"));
 }
 
 #[test]
@@ -118,7 +118,7 @@ fn lists_with_ids_keep_what_each_window_added_changed_or_removed() {
 fn saving_keeps_the_format_the_old_version_reads_and_what_it_does_not_know() {
     let home = temp("format");
     saved_by_the_old_version(&home, &json!({ "fuyu-locale": "en", "fuyu-from-a-newer-version": "x" }));
-    let saved = store::commit(&home, &[SettingChange { key: "fuyu-locale".into(), before: Some("en".into()), after: Some("zh-CN".into()) }], false, None).unwrap().saved.keys.unwrap();
+    let saved = store::commit(&home, &[SettingChange { key: "fuyu-locale".into(), before: Some("en".into()), after: Some("zh-CN".into()), ..SettingChange::default() }], false, None).unwrap().saved.keys.unwrap();
     assert_eq!(saved, BTreeMap::from([("fuyu-locale".to_owned(), "zh-CN".to_owned())]));
     let text = fs::read_to_string(home.join(FILE_NAME)).unwrap();
     let file: Map<String, Value> = serde_json::from_str(&text).unwrap();
@@ -126,7 +126,7 @@ fn saving_keeps_the_format_the_old_version_reads_and_what_it_does_not_know() {
     assert_eq!((&file["app"], &file["version"]), (&json!("fuyu"), &json!(1)));
     assert_eq!(file["keys"], json!({ "fuyu-locale": "zh-CN", "fuyu-from-a-newer-version": "x" }));
     assert!(chrono::DateTime::parse_from_rfc3339(file["exportedAt"].as_str().unwrap()).is_ok());
-    assert!(store::commit(&home, &[SettingChange { key: "fuyu-todos".into(), before: None, after: Some("[]".into()) }], false, None).is_err());
+    assert!(store::commit(&home, &[SettingChange { key: "fuyu-todos".into(), before: None, after: Some("[]".into()), ..SettingChange::default() }], false, None).is_err());
     assert_eq!(fs::read_to_string(home.join(FILE_NAME)).unwrap(), text);
 }
 
@@ -193,7 +193,7 @@ fn a_missing_or_damaged_file_waits_for_every_setting_and_the_damaged_one_is_kept
 fn a_save_stamps_only_the_changed_setting_for_the_next_sync() {
     let home = temp("stamps");
     saved_by_the_old_version(&home, &json!({ "fuyu-locale": "en", "fuyu-agent-session-filters": "[]" }));
-    commit(&home, &[SettingChange { key: "fuyu-locale".into(), before: Some("en".into()), after: Some("zh-CN".into()) }]);
+    commit(&home, &[SettingChange { key: "fuyu-locale".into(), before: Some("en".into()), after: Some("zh-CN".into()), ..SettingChange::default() }]);
     let meta = settings_meta::load(&home.join(settings_meta::FILE_NAME));
     assert!(meta.keys["fuyu-locale"].ms > 0);
     assert_eq!(meta.keys["fuyu-agent-session-filters"].ms, 0);
@@ -308,4 +308,28 @@ fn the_channel_picked_on_this_computer_replaces_the_one_an_old_version_left_for_
 
     write_key_unlocked(&home, UPDATE_CHANNEL_KEY, Some("stable".into()), None, None).unwrap();
     assert!(!store::current_keys(&home).unwrap().unwrap().contains_key(UPDATE_CHANNEL_KEY));
+}
+
+#[test]
+fn a_field_the_page_only_tidied_is_written_when_nobody_else_changed_it() {
+    let tidied = |current: Option<&Value>, before: Option<&Value>, after: &Value| -> Value {
+        let text = |value: Option<&Value>| value.map(Value::to_string);
+        let saved = merge(text(current).as_deref(), text(before).as_deref(), Some(&after.to_string()), &["list".into(), "size".into()]);
+        serde_json::from_str(&saved.unwrap()).unwrap()
+    };
+    let before = json!({ "size": 900 });
+    let after = json!({ "size": 300, "list": [], "theme": "dark" });
+    assert_eq!(tidied(Some(&before), Some(&before), &after), after);
+    assert_eq!(tidied(Some(&json!({ "size": 900, "new": 1 })), Some(&before), &after), json!({ "size": 300, "list": [], "theme": "dark", "new": 1 }));
+    assert_eq!(tidied(Some(&json!({ "size": 200, "list": ["x"] })), Some(&before), &after), json!({ "size": 200, "list": ["x"], "theme": "dark" }));
+    assert_eq!(tidied(None, None, &after), after);
+}
+
+#[test]
+fn lists_of_programs_are_merged_by_program() {
+    let app = |process: &str, action: &str| json!({ "process": process, "action": action });
+    let before = json!({ "apps": [app("a.exe", "hide"), app("b.exe", "hide")] });
+    let other = json!({ "apps": [app("a.exe", "quiet"), app("b.exe", "hide"), app("c.exe", "hide")] });
+    let mine = json!({ "apps": [app("a.exe", "hide")] });
+    assert_eq!(merged(&other, &before, &mine), json!({ "apps": [app("a.exe", "quiet"), app("c.exe", "hide")] }));
 }

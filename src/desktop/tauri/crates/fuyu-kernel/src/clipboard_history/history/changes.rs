@@ -12,7 +12,7 @@ use super::super::{
     settings::WindowSettings,
     ClipboardHistoryImage, ClipboardHistoryItem, ClipboardHistorySettings,
 };
-use super::{remove_item_files, ClipboardHistorySnapshot, HistoryCore, UNDO_DELETE_WINDOW};
+use super::{ClipboardHistorySnapshot, HistoryCore, UNDO_DELETE_WINDOW};
 use crate::sync::clock;
 
 const MAX_ORDER_IDS: usize = 1_000;
@@ -81,10 +81,9 @@ impl HistoryCore {
 
     pub fn clear(&self) -> Result<ClipboardHistorySnapshot, String> {
         let mut state = self.lock()?;
-        for item in state.items.iter().filter(|item| !item.favorite) {
-            remove_item_files(item);
-        }
-        state.items.retain(|item| item.favorite);
+        let (kept, cleared): (Vec<_>, Vec<_>) = std::mem::take(&mut state.items).into_iter().partition(|item| item.favorite);
+        state.items = kept;
+        state.remove_unused_files(&cleared);
         self.persist_locked(&state)?;
         let snapshot = state.snapshot();
         drop(state);
@@ -104,9 +103,8 @@ impl HistoryCore {
         let mut sync_changed = false;
         if !removed.is_empty() {
             sync_changed = clock::with(|clock, wall| favorites_sync::on_items_removed(&removed, &state_ref.items, &mut state_ref.favorite_tombstones, clock, wall));
-            for (earlier, _) in std::mem::replace(&mut state_ref.recently_deleted, removed) {
-                remove_item_files(&earlier);
-            }
+            let earlier = std::mem::replace(&mut state_ref.recently_deleted, removed);
+            state_ref.remove_unused_files(earlier.iter().map(|(item, _)| item));
             self.persist_locked(&state)?;
             let generation = self.delete_generation.fetch_add(1, Ordering::SeqCst) + 1;
             let me = self.me.clone();
@@ -150,9 +148,8 @@ impl HistoryCore {
             return;
         }
         let Ok(mut state) = self.lock() else { return };
-        for (item, _) in std::mem::take(&mut state.recently_deleted) {
-            remove_item_files(&item);
-        }
+        let forgotten = std::mem::take(&mut state.recently_deleted);
+        state.remove_unused_files(forgotten.iter().map(|(item, _)| item));
     }
 
     pub fn edit_text(&self, id: &str, text: &str) -> Result<ClipboardHistorySnapshot, String> {
@@ -319,9 +316,8 @@ impl HistoryCore {
         let mut sync_changed = false;
         if !removed.is_empty() {
             sync_changed = clock::with(|clock, wall| favorites_sync::on_items_removed(&removed, &state_ref.items, &mut state_ref.favorite_tombstones, clock, wall));
-            for (earlier, _) in std::mem::replace(&mut state_ref.recently_deleted, removed) {
-                remove_item_files(&earlier);
-            }
+            let earlier = std::mem::replace(&mut state_ref.recently_deleted, removed);
+            state_ref.remove_unused_files(earlier.iter().map(|(item, _)| item));
             self.persist_locked(&state).map_err(|error| ServeError::new("failed", error))?;
             let generation = self.delete_generation.fetch_add(1, Ordering::SeqCst) + 1;
             let me = self.me.clone();

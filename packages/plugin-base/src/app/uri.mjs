@@ -28,6 +28,7 @@ export class PluginUriRouter {
   constructor({ activation = null } = {}) {
     this.activation = activation;
     this.ctx = null;
+    this.remote = null;
     this.listeners = new Map();
   }
 
@@ -67,9 +68,18 @@ export class PluginUriRouter {
     const url = params?.url;
     const target = this.target(url);
     if (target.status !== "ok" || params?.check === true) return target;
-    await this.activation?.forUri(target.plugin, target.path);
-    const { delivered } = await this.open(url);
+    if (params?.relayed !== true) await this.activation?.forUri(target.plugin, target.path);
+    const elsewhere = !this.listening(target.plugin) && Boolean(this.remote?.plugins().includes(target.plugin));
+    const delivered = elsewhere ? await this.relay(target.plugin, url) : (await this.open(url)).delivered;
     return { ...target, status: delivered > 0 ? "delivered" : "not-listening", delivered };
+  }
+
+  async relay(plugin, url) {
+    const answer = await this.remote.ask(plugin, PLUGIN_URI_OPEN, { url, relayed: true }).catch((error) => {
+      if (error?.code === "not-ready" || error?.code === "peer-gone") return null;
+      throw error;
+    });
+    return Number.isInteger(answer?.delivered) && answer.delivered > 0 ? answer.delivered : 0;
   }
 
   listen(plugin, listener) {

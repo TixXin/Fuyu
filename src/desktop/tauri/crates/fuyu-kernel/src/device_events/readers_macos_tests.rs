@@ -16,7 +16,7 @@ fn output(uid: &str, transport: Transport, has_input: bool) -> AudioOutput {
 }
 
 fn profiled(key: &str, name: &str, minor_type: &str, battery: Option<u8>) -> ConnectedDevice {
-    ConnectedDevice { key: key.into(), name: name.into(), minor_type: minor_type.into(), battery }
+    ConnectedDevice { key: key.into(), name: name.into(), minor_type: minor_type.into(), battery, logitech_product: None }
 }
 
 fn hid(key: &str, name: &str, usage: Option<(i64, i64)>, battery: u8) -> HidBattery {
@@ -30,7 +30,7 @@ fn hid(key: &str, name: &str, usage: Option<(i64, i64)>, battery: u8) -> HidBatt
 }
 
 fn peripheral(device: &str, name: &str, kind: PeripheralKind, battery: Option<u8>) -> Peripheral {
-    Peripheral { device: device.into(), name: name.into(), kind, battery }
+    Peripheral { device: device.into(), name: name.into(), kind, battery, silent_for: None }
 }
 
 #[test]

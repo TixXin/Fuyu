@@ -80,7 +80,8 @@
 |---|---|---|
 | `/v1/todos`、`/v1/todos/{id}`、`/v1/note` | 待办 `todos` | `Todos are switched off in Fuyu.` |
 | `/v1/agent-status/{source}` | AI Agent `agents` | `AI Agent is switched off in Fuyu.` |
-| `/v1/clipboard` | 剪贴板 `clipboard` | `The clipboard is switched off in Fuyu.` |
+| `/v1/clipboard`、`/v1/clipboard/{id}` | 剪贴板 `clipboard` | `The clipboard is switched off in Fuyu.` |
+| `/v1/clipboard/{id}` | AI Agent `agents`（要在岛上问用户，问题没地方显示） | `AI Agent is switched off in Fuyu, so nobody can be asked to allow clipboard changes.` |
 | `/v1/notify` | 消息 `messages` | `Messages are switched off in Fuyu.` |
 | `/v1/activities`、`/v1/activities/{id}`、`/v1/activities/{id}/wait` | 消息 `messages` | `Messages are switched off in Fuyu.` |
 
@@ -169,7 +170,7 @@ Invoke-RestMethod "$api/notify" -Method Post -Headers $headers -ContentType "app
 
 **等用户点按钮**：`GET /v1/activities/{id}/wait?timeout=60` 一直挂着，直到：
 
-- 用户点了按钮：回 `{ "event": "pressed", "button": "retry" }`。在没人等的时候点的按钮会排队（每项最多 8 次），下一次 `wait` 立刻拿到；
+- 用户点了按钮：回 `{ "event": "pressed", "button": "retry" }`。在没人等的时候点的按钮会排队（每项最多 8 次），下一次 `wait` 立刻拿到。同一个活动挂着几个 `wait` 时，点击只给最后来的那个，被顶替的不再拿点击，只等活动结束或超时：脚本中断后重跑，断开的旧请求不会把点击取走。服务端看不出请求断没断开，所以最后来的那个断开后、下一个 `wait` 之前点的那一下仍会丢；两个脚本同时等同一个活动时，点击也只给后来的；
 - 活动结束（状态变成 `success` / `failed`，或被删掉、到时清掉）：回 `{ "event": "ended", "state": "..." }`；
 - 到了 `timeout` 秒（默认 60，最长 300）：回 `{ "event": "timeout", "state": "..." }`，脚本自己决定再等还是放弃。
 
@@ -289,9 +290,10 @@ esac
 
 2026-12-01 起（C190.6）插件可以用 `ctx.mcp.tool(...)` 给 AI 代理提供自己的工具（写法见 [插件文档](../plugins/services-and-slots.md)「给 AI 代理提供工具」）。
 
-- **名字**：代理看到的是 `<插件 id>__<工具名>`，插件 id 转成小写字母、数字和 `_`（`@fuyu/weather` 的 `forecast` 是 `fuyu_weather__forecast`），总长不超过 64；浮屿自己的内置工具名字里没有 `__`，所以不会撞。两个插件的 id 转出来一样时，先列出的那个算数。
-- **链路**：`fuyu mcp` 回 `tools/list` 时先列自己的内置工具，再问 `GET /v1/mcp/tools` 补上插件的（接口没开、浮屿没在运行时就只有自己的内置工具）；名字带 `__` 的 `tools/call` 转成 `POST /v1/mcp/tools/call`，Rust 在这次请求自己的线程上把调用交给插件宿主执行，最长等 120 秒，不经过岛窗口。
-- **开关**：不另设总开关，本机接口开着就能用；插件工具默认开着。设置 → 本机接口最下面「插件提供的工具」列出每个正在运行的插件工具（本机接口关着或没有插件注册工具时这一组不显示），可以逐个关掉，关掉的记在 `plugins.yml` 里 `local-api` 的配置 `toolsOff`（`"插件 id/工具名"` 的 JSON 数组字符串）。关掉的不出现在 `tools/list`，直接调回 403。
+- **名字**：官方插件的工具是 `<插件 id>__<工具名>`，id 转成小写字母、数字和 `_`（`@fuyu/weather` 的 `forecast` 是 `fuyu_weather__forecast`）；其他插件的多一段由完整 id 算出来的标记：`<插件 id>-<12 位标记>__<工具名>`。所以第三方插件拿不到官方工具的名字，两个 id 只差标点的插件也不会同名；官方插件没装或停用时，它的名字空着，不会归别人。总长不超过 64。浮屿自己的内置工具名字里没有 `__`。
+- **说明**：代理读到的说明以 `[From the Fuyu plugin "<显示名>" (<插件 id>)]` 开头，最多 1000 字；非官方插件的标题后面带插件 id，也不转告它自称的「只读」（有的代理会因此不问用户）。标题和说明（参数说明里的也算）去掉控制字符和看不见的字符，按完整字符截断。参数名、可选值、正则这类要精确对上的，不改写：带隐藏字符、单段超过 500 字、参数名超过 80 字，或者整份超过 6000 字、32 层时，这个工具不登记，日志里写明是哪一处，插件和别的工具照常。工具属于哪个插件由主宿主认定，插件自己改不了。
+- **链路**：`fuyu mcp` 回 `tools/list` 时先列自己的内置工具，再问 `GET /v1/mcp/tools` 补上插件的（接口没开、浮屿没在运行时就只有自己的内置工具）；名字带 `__` 的 `tools/call` 转成 `POST /v1/mcp/tools/call`，Rust 在这次请求自己的线程上把调用交给插件宿主执行，最长等 120 秒，不经过岛窗口。插件跑在工作线程或独立进程里时由主宿主转过去（C327，0.4.2-beta.1 起；以前列不出来）：列工具时各插件同时问，每个最多等 2 秒，没答的这次不列。插件停用、重启或崩溃时，等着的调用马上回错误。代理发 `notifications/cancelled` 时，`fuyu mcp` 调 `POST /v1/mcp/tools/cancel` 把那次调用停掉。
+- **开关**：不另设总开关，本机接口开着就能用。官方插件的工具默认开，其他插件的（含开发中的）默认关，要用户逐个打开（C327，0.4.2-beta.1 起）。设置 → 本机接口最下面「插件提供的工具」列出每个正在运行的插件工具（本机接口关着或没有插件注册工具时这一组不显示），可以逐个开关：关掉的记在 `plugins.yml` 里 `local-api` 的配置 `toolsOff`，打开的第三方工具记在 `toolsOn`（都是 `"插件 id/工具名"` 的 JSON 数组字符串，两边都有时算关）。关掉的不出现在 `tools/list`，直接调回 403。 `toolsOn`、`toolsOff` 只有设置窗口能改；卸载插件时它的记录一起删掉。默认关防的是没留意就多出工具，不是安全屏障：工作线程里的插件和插件宿主权限相同，能改 `plugins.yml`（边界见 [v3-boundary.md](../architecture/plugins/v3-boundary.md)）。
 - **结果**：插件返回的字符串原样给代理，别的值转成 JSON，什么都没返回时是「Done.」；超过 10 万字截断。插件抛出的错误以 `isError` 的结果交给代理，带插件自己的错误信息。
 - 代理一般只在启动时读一次工具列表，插件装好、启用或开关改过之后要重开代理。
 

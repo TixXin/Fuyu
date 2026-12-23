@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use crate::rename_migration::data_dirs::copy_tree;
 
-const LEFT_OUT: [&str; 14] = [
+const LEFT_OUT: [&str; 15] = [
     "fuyu.lock",
     "home.json",
     "home-migration.json",
@@ -24,6 +24,7 @@ const LEFT_OUT: [&str; 14] = [
     "clipboard-history.json",
     "clipboard-images",
     "screenshots",
+    "backups",
 ];
 const LEFT_OUT_PREFIXES: [&str; 5] = ["agent-", "fuyu-agent-", "focusd-agent-", "clipboard-history.db", "sync-encrypted.damaged-"];
 const LEFT_OUT_SUFFIXES: [&str; 4] = [".tmp", ".migrating", ".copying", "cache"];
@@ -164,7 +165,7 @@ mod tests {
             "agent-remote-hosts.json", "agent-sessions-seen.json", "agent-notifications", "agent-sessions", "agent-terminals",
             "fuyu-agent-status.ps1", "fuyu-agent-running.cmd", "focusd-agent-status.ps1", "ssh-tunnels.json", "ssh", "remote-sessions", "wechat-gate",
             "clipboard-history.json", "clipboard-history.db", "clipboard-history.db-wal", "clipboard-history.db.broken-1", "clipboard-images", "screenshots", "lyrics-cache", "todos.json.tmp", "x.migrating", "Fuyu.Lock",
-            "sync-device.json", "sync-config.json", "sync-state", "sync-encrypted.json",
+            "sync-device.json", "sync-config.json", "sync-state", "sync-encrypted.json", "backups",
         ] {
             assert!(!carried(name), "{name}");
         }

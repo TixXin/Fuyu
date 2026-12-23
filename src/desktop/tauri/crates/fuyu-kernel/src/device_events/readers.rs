@@ -12,7 +12,9 @@ use fuyu_platform::win32::{
 };
 
 use super::{
-    batteries::{address_in_instance_id, bluetooth_address, is_device_root, kind_from_hid, merge_peripherals},
+    batteries::{
+        address_in_instance_id, bluetooth_address, is_device_root, kind_from_hid, logitech_product_in_instance_id, merge_peripherals,
+    },
     peripherals::{kind_from_appearance, Peripheral, PeripheralKind},
     tracker::{Output, OutputCache},
 };
@@ -115,9 +117,20 @@ impl Survey {
             }
             let name = self.name(node.container).unwrap_or_else(|| device.clone());
             let Some(kind) = self.hid_kind(node.container, &name) else { continue };
-            found.push(Peripheral { device, name, kind, battery: Some(battery) });
+            found.push(Peripheral { device, name, kind, battery: Some(battery), silent_for: None });
         }
         found
+    }
+
+    fn logitech_products(&self, connected: &[BleDevice]) -> Vec<(String, u16)> {
+        connected
+            .iter()
+            .filter_map(|device| {
+                let ids = self.nodes.iter().map(|node| node.instance_id.as_str());
+                let mut own = ids.filter(|id| address_in_instance_id(id).as_deref() == Some(device.address.as_str()));
+                own.find_map(logitech_product_in_instance_id).map(|product| (device.address.clone(), product))
+            })
+            .collect()
     }
 
     fn gatt_peripherals(&self, devices: Vec<BleDevice>) -> Vec<Peripheral> {
@@ -127,7 +140,7 @@ impl Survey {
                 let kind = kind_from_appearance(device.appearance).or_else(|| {
                     self.container(&device.address).and_then(|container| self.hid_kind(container, &device.name))
                 })?;
-                Some(Peripheral { device: device.address, name: device.name, kind, battery: Some(device.battery) })
+                Some(Peripheral { device: device.address, name: device.name, kind, battery: Some(device.battery), silent_for: None })
             })
             .collect()
     }
@@ -137,8 +150,9 @@ pub(super) fn read_peripherals() -> Vec<Peripheral> {
     let _apartment = ComApartment::multithreaded().ok();
     let gatt = ble_battery::connected_devices();
     let survey = Survey::take();
+    let on_bluetooth = survey.logitech_products(&gatt);
     let mut found = merge_peripherals(survey.system_peripherals(), survey.gatt_peripherals(gatt));
-    found.extend(super::logitech_peripherals());
+    super::receivers::add_logitech(&mut found, &on_bluetooth);
     found
 }
 

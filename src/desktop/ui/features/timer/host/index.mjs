@@ -8,13 +8,13 @@ import { isShown, nextDueIn } from "../timers.ts";
 import { describeRestore } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
 import { createTimerClock } from "./clock.mjs";
 import { DATA_FILE, openTimersFile } from "./dataFile.mjs";
+import { createStandby, FINAL_CODES, mergeRecords } from "./standby.mjs";
 import { adoptTimers, changeTimer, dismissRung, removeTimer, ringDue, startTimer, timersError } from "./rules.mjs";
 
 export const name = "timer";
 export const inject = { island: { required: false } };
 export const RECHECK_MS = 60_000;
 const RETELL_MS = [1000, 5000, 30_000, 60_000];
-const FINAL_CODES = new Set(["peer-gone", "forbidden", "bad-params", "no-method", "inactive"]);
 
 function islandOf(ctx) {
   const island = ctx.island;
@@ -80,6 +80,21 @@ export function apply(ctx) {
     }
   }
 
+  function takeRecords(records) {
+    const next = mergeRecords(timers, records);
+    if (next !== timers) {
+      timers = next;
+      save();
+      provider.emit("changed", { timers, at: Date.now() });
+    }
+    told = null;
+    if (standby.checkedIn()) {
+      tellKernel(false);
+      schedule();
+    }
+    return !store.unsaved() && !store.waiting();
+  }
+
   function settled() {
     const missed = store.missed(timers);
     const { now, timers: next } = clock.settle(missed?.length ? [...timers, ...missed] : timers);
@@ -87,6 +102,7 @@ export function apply(ctx) {
       timers = next;
       save();
       provider.emit("changed", { timers, at: now });
+      standby.tell();
       if (missed) {
         tellKernel(false);
         schedule();
@@ -102,12 +118,14 @@ export function apply(ctx) {
     provider.emit("changed", { timers, at: now });
     tellKernel(due.some(isShown) && !overdueAtStart);
     overdueAtStart = false;
+    standby.tell();
     schedule();
   }
 
   function schedule() {
     if (alarm) void alarm();
     alarm = null;
+    if (!standby.checkedIn()) return;
     if (!store.waiting() && !store.unsaved() && !timers.some((timer) => timer.runningSince !== null && !timer.alerted)) return;
     alarm = ctx.setTimeout(ring, Math.min(RECHECK_MS, nextDueIn(timers, Date.now()) ?? RECHECK_MS));
   }
@@ -198,6 +216,17 @@ export function apply(ctx) {
     },
   });
 
+  const standby = createStandby(ctx, {
+    logger,
+    timers: () => timers,
+    take: takeRecords,
+    ready: () => {
+      overdueAtStart = (nextDueIn(timers, Date.now()) ?? 1) <= 0;
+      tellKernel(false);
+      schedule();
+    },
+  });
+
   ctx.rust.on("timers.acted", (message) => {
     const now = settled();
     const timer = timers.find((entry) => entry.id === message?.id && entry.alerted);
@@ -207,8 +236,7 @@ export function apply(ctx) {
   });
 
   if (timers !== loaded.timers) save();
-  tellKernel(false);
-  schedule();
+  standby.tell();
   if (typeof ctx.effect === "function") {
     ctx.effect(() => () => {
       if (store.unsaved()) save();

@@ -11,6 +11,7 @@ use super::{
     power_mode::{self, PowerMode},
     settings_backup, todo_export,
     update_backup::{
+        self,
         rollback::{self, Rollback},
         store as backup_store,
     },
@@ -72,8 +73,13 @@ struct RollbackParams {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RestoreBackupParams {
     id: String,
+    #[serde(default)]
+    from_version: String,
+    #[serde(default)]
+    local_storage: Option<String>,
     #[serde(default)]
     rollback: Option<RollbackParams>,
 }
@@ -147,10 +153,22 @@ pub fn register(table: &mut CommandTable, home: PathBuf) -> Result<(), String> {
     let state_home = home.clone();
     table.register_typed("update_backup_rollback_state", move |_: EmptyParams, _| Ok(rollback::state(&state_home)))?;
 
+    let told_home = home.clone();
+    table.register_typed("update_backup_page_not_put_back", move |_: EmptyParams, _| {
+        update_backup::page_not_put_back(&told_home);
+        Ok(())
+    })?;
+
+    let confirmed_home = home.clone();
+    table.register_typed("update_backup_confirm_put_back", move |_: EmptyParams, _| {
+        update_backup::confirm_put_back(&confirmed_home);
+        Ok(())
+    })?;
+
     table.register_typed("update_backup_restore", move |params: RestoreBackupParams, _| {
         match &params.rollback {
             Some(asked) => rollback::prepare(&home, &params.id, &asked.versions, &asked.local_storage),
-            None => backup_store::prepare_restore(&home, &params.id),
+            None => rollback::prepare_restore(&home, &params.id, &params.from_version, params.local_storage.as_deref()),
         }
         .map_err(CommandError::from)
     })?;

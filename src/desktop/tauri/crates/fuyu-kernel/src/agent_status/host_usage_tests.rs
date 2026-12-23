@@ -74,6 +74,7 @@ fn sample_hover(provider: &str, source: &str, available: Option<bool>, wallets: 
         credits,
         wallets,
         plan: None,
+        editions: Vec::new(),
         error: None,
     }
 }
@@ -102,6 +103,7 @@ fn empty_shells_and_error_only_caches_are_omitted_from_extra_usages() {
         credits: None,
         wallets: Vec::new(),
         plan: None,
+        editions: Vec::new(),
         error: Some(UsageError {
             kind: UsageErrorKind::NoCredentials,
             message: "missing".into(),

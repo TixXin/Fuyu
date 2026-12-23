@@ -72,14 +72,14 @@ test("diag prints why a development plugin waits: the provider that failed, a se
   assert.equal(await run(["diag", "--data-dir", data], plain.io), 1, plain.stderr());
   const text = plain.stdout();
   assert.match(text, /^@ann\/dev \(1\.0\.0, dev\): waiting$/m);
-  assert.match(text, /error +Waits for the service ann\.weather\/v1: @ann\/weather provides it but did not start \(weather API key missing\)\. \[service-provider-failed\]/);
-  assert.match(text, /fix: Fix @ann\/weather first; fuyu-plugin diag @ann\/weather shows why it did not start\./);
+  assert.match(text, /error +Waits for the service ann\.weather\/v1: @ann\/weather provides it but did not start \(its details in Fuyu's plugin settings say why\)\. \[service-provider-failed\]/);
+  assert.match(text, /fix: Fix @ann\/weather first; its details in Fuyu > Settings > Plugins show why it did not start\./);
   assert.match(text, /Waits for the service bob\.calendar\/v1, and no installed plugin provides it\. \[service-missing\]\n +The market has @bob\/calendar, which provides it\./);
   assert.match(text, /depends on\n +ann\.weather\/v1 +from @ann\/weather \(failed\)\n +bob\.calendar\/v1 +nobody provides it/);
 
   const provider = capture(root);
   assert.equal(await run(["diag", "@ann/weather", "--data-dir", data, "--locale", "zh-CN"], provider.io), 1);
-  assert.match(provider.stdout(), /启动时出错：weather API key missing \[start-failed\]/);
+  assert.match(provider.stdout(), /启动时出错：its details in Fuyu's plugin settings say why \[start-failed\]/);
   assert.match(provider.stdout(), /used by\n +@ann\/dev +through ann\.weather\/v1/);
 
   const json = capture(root);
@@ -98,7 +98,7 @@ test("diag prints why a development plugin waits: the provider that failed, a se
 
   const all = capture(root);
   assert.equal(await run(["diag", "--all", "--data-dir", data], all.io), 1, "--all exits 1 while any plugin has an error");
-  assert.match(all.stdout(), /^@ann\/weather +failed +It failed while starting: weather API key missing$/m);
+  assert.match(all.stdout(), /^@ann\/weather +failed +It failed while starting: its details in Fuyu's plugin settings say why$/m);
   assert.match(all.stdout(), /^@ann\/cal +running$/m);
 });
 

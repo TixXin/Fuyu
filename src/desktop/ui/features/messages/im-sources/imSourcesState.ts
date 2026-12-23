@@ -146,15 +146,6 @@ export function imSourceBadge(snapshot: Pick<ImSourceSnapshot, "enabled" | "item
   return { count: snapshot.items.length, dot: false };
 }
 
-export function imUnreadTotal(snapshots: Readonly<Record<ImSourceId, Pick<ImSourceSnapshot, "enabled" | "items">>>): number {
-  let total = 0;
-  for (const id of IM_SOURCE_IDS) {
-    const badge = imSourceBadge(snapshots[id]);
-    total += badge.count > 0 ? badge.count : badge.dot ? 1 : 0;
-  }
-  return total;
-}
-
 export function imSourceHealth(snapshot: Pick<ImSourceSnapshot, "enabled" | "status" | "error" | "health">): IntegrationHealth | null {
   if (!snapshot.enabled) return null;
   if (snapshot.health && (snapshot.health.status !== "ok" || snapshot.status === "listening")) {
@@ -171,16 +162,6 @@ export function imSourceHealth(snapshot: Pick<ImSourceSnapshot, "enabled" | "sta
   }
   if (snapshot.status === "error" || snapshot.error) {
     return { status: "networkFailed", consecutiveFailures: 1, errorCode: "im.pollFailed" };
-  }
-  return null;
-}
-
-export function firstPendingImSource(
-  snapshots: Readonly<Record<ImSourceId, Pick<ImSourceSnapshot, "enabled" | "items">>>,
-): ImSourceId | null {
-  for (const id of IM_SOURCE_IDS) {
-    const s = snapshots[id];
-    if (s.enabled && s.items.length > 0) return id;
   }
   return null;
 }

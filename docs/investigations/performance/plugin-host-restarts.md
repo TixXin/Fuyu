@@ -1,6 +1,6 @@
 # 插件宿主在忙的机器上反复重启
 
-2026-12-13 查，现场记录在 [E113.11.15](../../tasks/E/E113.11.15.md)。规则写在 [v3-boundary.md](../../architecture/plugins/v3-boundary.md)「宿主的生命周期」和「反复出错与故障域自动停用」。
+2026-12-13 查，现场记录在 [E113.11.15](../../tasks/0-archive/E/E113.11.15.md)。规则写在 [v3-boundary.md](../../architecture/plugins/v3-boundary.md)「宿主的生命周期」和「反复出错与故障域自动停用」。
 
 ## 现象
 

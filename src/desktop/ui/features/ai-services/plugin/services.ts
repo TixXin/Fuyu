@@ -80,7 +80,7 @@ const provider = windowServices.provide(translatorV1, {
     }
     const service = builtinService(chosen.id, chosen.model);
     const onChunk = (piece: string) => caller.progress({ piece });
-    return { text: await rewriteText(text, task, service, { prompt, onChunk }).catch(failed), engine: service.provider };
+    return { text: await rewriteText(text, task, service, { prompt, onChunk, signal: caller.signal }).catch(failed), engine: service.provider };
   },
   engines: async () => {
     const customAddress = loadSettings().customBaseUrl;
@@ -106,7 +106,7 @@ windowServices.provide(aiV1, {
     const service = builtinService(chosen.id, chosen.model);
     const turns = messages.map((message) => ({ role: message.role, text: message.text ?? "", images: message.images }));
     const onChunk = (piece: string) => caller.progress({ piece });
-    return askAi(turns, service, { system, onChunk }).catch(failed);
+    return askAi(turns, service, { system, onChunk, signal: caller.signal }).catch(failed);
   },
   status: async ({ engine }) => {
     const chosen = chosenEngine(engine, "ask");

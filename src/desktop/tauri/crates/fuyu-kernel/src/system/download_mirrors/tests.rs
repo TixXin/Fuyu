@@ -187,7 +187,7 @@ fn site_downloads_stay_direct() {
 #[test]
 fn the_first_working_source_wins_and_failures_are_kept() {
     let url = "https://github.com/o/r/a";
-    let result = block_on(first_success(url, |source| async move {
+    let result = block_on(first_success_of(sources(url), |source| async move {
         if source.name == "gh-proxy.com" {
             Ok(source.url)
         } else if source.name == DIRECT {
@@ -201,7 +201,7 @@ fn the_first_working_source_wins_and_failures_are_kept() {
 
 #[test]
 fn exhaustion_reports_the_most_telling_failure() {
-    let failed = block_on(first_success::<(), _, _>("https://github.com/o/r/a", |source| async move {
+    let failed = block_on(first_success_of::<(), _, _>(sources("https://github.com/o/r/a"), |source| async move {
         let kind = if source.name == "ghproxy.net" { FailureKind::Invalid } else { FailureKind::Timeout };
         Err(Failure::new(kind, "x"))
     }))

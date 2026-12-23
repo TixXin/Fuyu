@@ -22,26 +22,31 @@ export function useTextActionRun(active: boolean, openedAt: number) {
   const [result, setResult] = useState<ActionResult | null>(null);
   const [readiness, setReadiness] = useState<AiReadiness>(null);
   const request = useRef(0);
+  const running = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const id = ++request.current;
     setResult(null);
     setReadiness(null);
-    if (!active) return;
+    if (!active) return undefined;
     ai.status({}).then(
       (status) => { if (id === request.current) setReadiness(status); },
       (error: unknown) => { if (id === request.current) setReadiness({ failure: failureOf(error) }); },
     );
+    return () => running.current?.abort();
   }, [active, openedAt]);
 
   const begin = useCallback((action: string, markdown: boolean) => {
     const id = ++request.current;
+    running.current?.abort();
+    const controller = new AbortController();
+    running.current = controller;
     setResult({ action, state: "running", text: "", markdown, local: null, failure: null });
     const update = (change: (current: ActionResult) => ActionResult | null) => {
       if (id === request.current) setResult((current) => (current ? change(current) : current));
     };
     const fail = (error: unknown) => update((current) => ({ ...current, state: "failed", failure: failureOf(error) }));
-    return { update, fail };
+    return { update, fail, signal: controller.signal };
   }, []);
 
   const translate = useCallback((text: string) => {
@@ -50,8 +55,8 @@ export function useTextActionRun(active: boolean, openedAt: number) {
   }, [begin]);
 
   const askAi = useCallback((action: AiActionId, text: string, locale: "zh" | "en") => {
-    const { update, fail } = begin(action, true);
-    ai.ask(aiRequestFor(action, text, locale), { onProgress: ({ piece }) => update((current) => ({ ...current, text: current.text + piece })) }).then(
+    const { update, fail, signal } = begin(action, true);
+    ai.ask(aiRequestFor(action, text, locale), { signal, onProgress: ({ piece }) => update((current) => ({ ...current, text: current.text + piece })) }).then(
       (answer) => update((current) => ({ ...current, state: "done", text: answer.text, local: answer.local })),
       fail,
     );
@@ -71,6 +76,7 @@ export function useTextActionRun(active: boolean, openedAt: number) {
 
   const clear = useCallback(() => {
     request.current += 1;
+    running.current?.abort();
     setResult(null);
   }, []);
 

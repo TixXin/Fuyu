@@ -15,6 +15,8 @@ use fuyu_kernel::{
 };
 use tauri::{AppHandle, Manager};
 
+use crate::user_error::UserError;
+
 pub fn init(app: &AppHandle) -> Result<(), String> {
     let home = crate::home_dir::fuyu_home(app.path())
         .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
@@ -71,6 +73,11 @@ pub fn close_local_api_ask(id: u64, declined: bool) -> Result<(), String> {
 #[tauri::command]
 pub async fn get_local_api_plugin_tools() -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(plugin_tools::for_settings).await.map_err(|error| error.to_string())?
+}
+
+#[plugin_base::host_service("localApi.forgetPluginTools")]
+fn host_forget_plugin_tools(plugin_id: String) -> Result<bool, UserError> {
+    plugin_tools::forget_plugin(plugin_id.trim())
 }
 
 macro_rules! tauri_commands {

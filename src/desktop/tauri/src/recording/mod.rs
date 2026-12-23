@@ -14,7 +14,7 @@ use tauri::{ipc::Response, AppHandle};
 
 use crate::user_error::UserError;
 pub(crate) use control::{
-    apply_to_window, begin, hides_own_windows, is_busy, records_own_windows, stop_in_background, Request,
+    apply_to_window, begin, hides_own_windows, is_busy, records_own_windows, shutdown, stop_before_update, stop_in_background, Request,
 };
 
 #[tauri::command]

@@ -4,7 +4,7 @@ import type { IslandNotice } from "../../../lib/island-notices/service";
 import type { BannerShellStyle } from "../../../lib/theme/bannerMotion";
 import { GLOW_PRIORITY, ISLAND_SIDE_ROW_HEIGHT, type IslandContribution } from "../../plugin-kernel/islandContributions";
 import { runIslandAction, useIslandAction, useIslandContributions } from "../../plugin-kernel/useIslandContributions";
-import { imUnreadTotal, isImSource } from "../im-sources/imSourcesState";
+import { isImSource } from "../im-sources/imSourcesState";
 import { messageGlowColor } from "../messageGlow";
 import { messagePreviewText } from "../messagePreview";
 import type { SummaryGrow } from "../island/summaryFit";
@@ -29,8 +29,7 @@ export function messageArrivalsPanelHeight(listHeight: number, maxPanelHeight: n
 }
 
 export function messagesContributions(state: MessagesIsland, flags: MessagesIslandFlags, t: Translations): IslandContribution[] {
-  const { qq, wechat, mail, im, preview } = state;
-  const extraUnread = im ? imUnreadTotal(im.snapshots) : 0;
+  const { qq, mail, unread, preview } = state;
   const list: IslandContribution[] = [{ kind: "summary", item: "messages.summary", ...(flags.grow && { grow: { width: flags.grow.width, height: flags.grow.height } }) }];
   const hasInlineActions = preview?.source === "plugin" && (state.plugin.notification?.actions.length ?? 0) > 0;
   if (flags.showsMessage) list.push({ kind: "reveal", reveal: "always", pauseIdle: true, pauseHover: !hasInlineActions }, { kind: "busy" }, { kind: "hint", key: "message" });
@@ -45,16 +44,16 @@ export function messagesContributions(state: MessagesIsland, flags: MessagesIsla
       ...(preview.source !== "plugin" && { open: "messages.open-preview" }),
     }, { kind: "glow", color: messageGlowColor(preview.source), priority: GLOW_PRIORITY.message, reason: `messages.${preview.source}` });
   }
-  if (qq.snapshot.items.length > 0 || wechat.snapshot.pending || extraUnread > 0) {
-    list.push({ kind: "side", item: "unread", height: ISLAND_SIDE_ROW_HEIGHT }, { kind: "hint", key: "side.badge" });
+  if (unread.total > 0) {
+    list.push({ kind: "side", item: "unread", height: ISLAND_SIDE_ROW_HEIGHT }, { kind: "hint", key: "side.badge" }, { kind: "hint", key: "messages.unread" });
   }
   if (mail.preview !== null) list.push({ kind: "side", item: "mail", height: ISLAND_SIDE_ROW_HEIGHT }, { kind: "hint", key: "messages.mail" });
-  const totalUnread = qq.snapshot.items.length + (wechat.snapshot.pending ? 1 : 0) + (mail.preview !== null ? 1 : 0) + extraUnread;
+  const totalUnread = unread.total + (mail.preview !== null ? 1 : 0);
   if (totalUnread > 0) {
     const latestTitle = preview
       ? messagePreviewText(preview, t.messages)
       : mail.preview?.subject?.trim()
-        || qq.snapshot.items[0]?.title?.trim()
+        || (unread.counts.qq ? qq.snapshot.items[0]?.title?.trim() : null)
         || t.island.hoverPreviewCard.unreadCount(totalUnread);
     list.push({
       kind: "hoverCard",

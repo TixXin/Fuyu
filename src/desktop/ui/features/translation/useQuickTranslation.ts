@@ -40,6 +40,10 @@ export function useQuickTranslation(enabled: boolean) {
       }, PEEK_MS);
     };
 
+    const keepForPanel = (id: number, source: string, output: string) => {
+      if (id === request) saveTranslationHandoff(source, output);
+    };
+
     const keep = (stop: () => void) => {
       if (didCancel) stop();
       else unlisten.push(stop);
@@ -72,7 +76,7 @@ export function useQuickTranslation(enabled: boolean) {
       void checkReady
         .then(async (saved) => {
           if (!saved) {
-            saveTranslationHandoff(text, "");
+            keepForPanel(id, text, "");
             show(id, t.translator.configureSecret);
             return;
           }
@@ -84,11 +88,11 @@ export function useQuickTranslation(enabled: boolean) {
               model,
             },
           });
-          saveTranslationHandoff(text, result.text);
+          keepForPanel(id, text, result.text);
           show(id, oneLine(result.text));
         })
         .catch((error) => {
-          saveTranslationHandoff(text, "");
+          keepForPanel(id, text, "");
           show(id, oneLine(errorText(unwrapTranslatorError(error))));
         });
     }).then(keep).catch(reportListenFailure);

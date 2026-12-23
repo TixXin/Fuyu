@@ -324,9 +324,11 @@ fn track(event: &Event) {
             if let Some(mut tracker) = tracker() {
                 tracker.went_down(*generation, reason);
             }
+            crate::timer::background::timers().service.plugin_host_down();
         }
         Event::State(HostState::Ready { generation, .. }) => {
             let generation = *generation;
+            crate::timer::background::timers().service.plugin_host_ready();
             crate::startup_trace::mark("plugin_host.ready", Some(format!("gen={generation}")));
             crate::startup_trace::flush();
             let _ = std::thread::Builder::new().name("plugin-host-bisect".into()).spawn(move || resend_bisect(generation));

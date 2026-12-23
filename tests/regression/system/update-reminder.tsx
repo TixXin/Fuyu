@@ -151,9 +151,9 @@ async function runChecks() {
     check(stage.dataset.feature === "clipboard" && stage.querySelector(".overview-stage__demo")?.textContent === "已复制 · 投喂给 AI 的提示词",
       "概览：鼠标移到功能卡片上，舞台上的小岛演示这个功能");
     await update(() => { clipboardCard.dispatchEvent(new MouseEvent("mouseout", { bubbles: true })); });
-    check(stage.dataset.feature !== undefined && document.querySelectorAll("#settings .settings-overview__tile").length === 8
+    check(stage.dataset.feature !== undefined && document.querySelectorAll("#settings .settings-overview__tile").length === 10
       && document.querySelectorAll("#settings .settings-overview__next-tile").length === 4 && /^已开 \d+ \/ \d+$/.test(document.querySelector("#settings .settings-overview__count")?.textContent ?? ""),
-      "概览：移开后舞台接着轮播开着的功能；常用是八块磁贴，接下来是四块，功能标题旁写开了几个");
+      "概览：移开后舞台接着轮播开着的功能；常用是十块磁贴，接下来是四块，功能标题旁写开了几个");
     const todosCard = document.querySelector<HTMLElement>("#settings .settings-overview__feature[data-feature='todos']")!;
     await update(() => { todosCard.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;

@@ -265,6 +265,11 @@
   text-overflow: ellipsis;
 }
 
+.agent-usage-tile__sub--credit {
+  flex-wrap: wrap;
+  gap: 3px 6px;
+}
+
 .agent-usage-tile__more {
   margin-left: auto;
   padding-left: 4px;

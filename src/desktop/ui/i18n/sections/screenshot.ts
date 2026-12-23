@@ -66,6 +66,7 @@ export type ScreenshotText = {
   };
   textCopied: (line: string) => string;
   textCopiedWeakEnglish: string;
+  undelivered: Record<"copy" | "save" | "copyAfterSave" | "text", (kept: boolean) => string>;
   noText: string;
   noTextLanguage: string;
   translateOff: string;
@@ -283,6 +284,12 @@ export const zhCN: ScreenshotText = {
   },
   textCopied: (line) => `已复制识别的文字：${line}`,
   textCopiedWeakEnglish: "已复制。英文可能认错：Windows 没装英语的文字识别，解决办法在设置的「截图」里",
+  undelivered: {
+    copy: (kept) => `截图没复制上，剪贴板可能正被别的程序占着；${kept ? "图在截图历史里" : "请再截一次"}`,
+    save: (kept) => `长截图没保存成，请检查保存位置和磁盘空间${kept ? "；图在截图历史里" : ""}`,
+    copyAfterSave: () => "截图已保存，但没复制上",
+    text: () => "认出的文字没复制上，剪贴板可能正被别的程序占着；点这里查看",
+  },
   noText: "截图里没有识别到文字",
   noTextLanguage: "认不了字：Windows 没装文字识别的语言，解决办法在设置的「截图」里",
   translateOff: "AI 服务当前不可用，暂时无法翻译截图",
@@ -557,6 +564,12 @@ export const en: ScreenshotText = {
   },
   textCopied: (line) => `Copied the text: ${line}`,
   textCopiedWeakEnglish: "Copied. English may be misread: Windows has no English text recognition. See Settings, Screenshot.",
+  undelivered: {
+    copy: (kept) => `Screenshot not copied: another program may be using the clipboard. ${kept ? "It is in the screenshot history." : "Please take it again."}`,
+    save: (kept) => `Long screenshot not saved: check the save folder and disk space.${kept ? " It is in the screenshot history." : ""}`,
+    copyAfterSave: () => "Screenshot saved, but not copied",
+    text: () => "Text not copied: another program may be using the clipboard. Click to see it.",
+  },
   noText: "No text found in the screenshot",
   noTextLanguage: "Text cannot be read: Windows has no text recognition language. See Settings, Screenshot.",
   translateOff: "AI services is unavailable, so screenshots can't be translated right now",

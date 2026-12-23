@@ -15,6 +15,7 @@ import {
   COLLAPSE_MODES, EXPAND_START_PAGES, JELLYFISH_STYLES, HOVER_HAPTIC_STRENGTHS, MESSAGE_NOTICES, MESSAGE_PANEL_SECONDS, POWER_MODES, SHELF_CLEANUP_DAYS, TUCK_HINT_COLORS, TUCK_HINT_STYLES, TUCK_STYLES, oneOf,
 } from "./settingsLimits.ts";
 import { PAGE_SWITCH_EFFECTS, PAGE_SWITCH_INDICATORS, PAGE_SWITCH_SPEEDS } from "../theme/pageSwitch.ts";
+import { normalizeTuckScenes } from "./tuckMode.ts";
 import { normalizeTuckedHoverDelay, normalizeTuckLip, TUCK_LIP_HEIGHT_RANGE, TUCK_LIP_WIDTH_RANGE } from "./tuckLip.ts";
 import type { CollapseMode, IslandSettings, LegacyIslandSettings, PageCollapseModes } from "./types";
 
@@ -181,6 +182,8 @@ export function normalizeBehaviorSettings(settings: LegacyIslandSettings | null 
     gameAutoTuck: typeof settings?.gameAutoTuck === "boolean" ? settings.gameAutoTuck : DEFAULT_SETTINGS.gameAutoTuck,
     maximizedAutoTuck: settings?.maximizedAutoTuck === true,
     browserAutoTuck: settings?.browserAutoTuck === true,
+    appAutoTuck: settings?.appAutoTuck !== false,
+    tuckScenesKept: normalizeTuckScenes(settings?.tuckScenesKept),
     gameModeApps: normalizeGameModeApps(settings?.gameModeApps),
     notFullscreenApps: normalizeNotFullscreenApps(settings?.notFullscreenApps),
     powerMode: oneOf(POWER_MODES, settings?.powerMode, DEFAULT_SETTINGS.powerMode),

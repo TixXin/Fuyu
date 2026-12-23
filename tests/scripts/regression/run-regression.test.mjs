@@ -60,6 +60,25 @@ test("profiles left by a killed run are removed after a day, fresh ones and othe
   }
 });
 
+test("removing a closed browser's profile lets the other pages go on while a file in it is still held", async () => {
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { spawn } = await import("node:child_process");
+  const { once } = await import("node:events");
+  const { tmpdir } = await import("node:os");
+  const { removeProfile } = await import("../../../scripts/regression/run-regression.mjs");
+  const profile = mkdtempSync(path.join(tmpdir(), "fly-regression-held-"));
+  const holder = spawn(process.execPath, ["-e", "process.stdout.write('held'); setInterval(() => {}, 1000)"], { cwd: profile, stdio: ["ignore", "pipe", "ignore"] });
+  try {
+    await once(holder.stdout, "data");
+    setTimeout(() => holder.kill(), 200);
+    await removeProfile(profile);
+    assert.equal(existsSync(profile), false);
+  } finally {
+    holder.kill();
+    rmSync(profile, { recursive: true, force: true });
+  }
+});
+
 test("DevTools pipe messages are split at NUL and a partial one waits for the rest", async () => {
   const { splitFrames } = await import("../../../scripts/regression/cdp.mjs");
   assert.deepEqual(splitFrames('{"id":1}\0{"id":2}\0{"id'), { frames: ['{"id":1}', '{"id":2}'], rest: '{"id' });

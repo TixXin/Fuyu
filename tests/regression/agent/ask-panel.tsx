@@ -7,6 +7,8 @@ import { aiV1, todosV1, type AiMessage } from "@fuyu/plugin-services";
 import { I18nProvider } from "../../../src/desktop/ui/i18n";
 import { windowServices } from "../../../src/desktop/ui/features/plugin-kernel/services";
 import { AskPanel } from "../../../src/desktop/ui/features/ask/AskPanel";
+import { checkHalfAnswers, HALF, HALF_ANSWER } from "./askPanelHalfChecks";
+import { checkLongPassage } from "./askPanelPassageChecks";
 import { checkTyping } from "./askPanelTypingChecks";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
@@ -37,6 +39,7 @@ mockIPC((command, payload) => {
 
 let ready = false;
 const asked: AiMessage[][] = [];
+const signals: Array<AbortSignal | undefined> = [];
 let answering: Promise<void> = Promise.resolve();
 function pauseAnswers() {
   let resume = () => undefined as void;
@@ -48,10 +51,16 @@ windowServices.provide(aiV1, {
   status: async () => ({ engine: ready ? "custom" : "deepseek", ready, local: ready, images: false }),
   ask: async ({ messages }, caller) => {
     asked.push(messages);
+    signals.push(caller.signal);
     const question = messages[messages.length - 1].text ?? "";
     if (question === "失败") {
       await sleep(250);
       throw Object.assign(new Error("401"), { code: "engine-failed", data: { reason: "translation.status", args: { service: "DeepSeek", status: 401 } } });
+    }
+    if (question === HALF) {
+      caller.progress({ piece: HALF_ANSWER });
+      await sleep(50);
+      throw Object.assign(new Error("cut"), { code: "engine-failed", data: { reason: "ai.cutOff", args: { service: "DeepSeek" } } });
     }
     const answer = question === "什么是 RAG" ? "检索增强生成。\n\n- 先查资料\n- 再回答" : `回答：${question}`;
     for (const piece of [answer.slice(0, 4), answer.slice(4)]) {
@@ -78,17 +87,20 @@ windowServices.provide(todosV1, {
 const settingsOpened: string[] = [];
 let setShown: (shown: boolean) => void = () => undefined;
 let setMounted: (mounted: boolean) => void = () => undefined;
+let setPrefill: (text: string) => void = () => undefined;
 
 function Page({ frame }: { frame: string }) {
   const [visible, setVisible] = useState(true);
   const [mounted, setPageMounted] = useState(true);
+  const [prefill, setText] = useState("");
   if (frame === "dark") {
     setShown = setVisible;
     setMounted = setPageMounted;
+    setPrefill = setText;
   }
   return (
     <div style={{ height: "100%" }}>
-      {mounted && <AskPanel visible={visible} openedAt={1} prefill="" openTranslationSettings={() => settingsOpened.push(frame)} />}
+      {mounted && <AskPanel visible={visible} openedAt={1} prefill={prefill} openTranslationSettings={() => settingsOpened.push(frame)} />}
     </div>
   );
 }
@@ -206,6 +218,9 @@ try {
   await until(() => $$(".ask-panel__action").length === 3);
 
   await checkTyping({ check, until, type, key, imeKey: (name) => press(name, 229), edit, click, voiceState, input, status, all: $$, asked, pauseAnswers });
+  await checkLongPassage({ check, until, type, key, click, input, all: $$, asked, open: (text) => act(async () => { setPrefill(text); }) });
+
+  await checkHalfAnswers({ check, until, type, key, click, edit, all: $$, asked, signals, pauseAnswers, setShown: (shown) => act(async () => { setShown(shown); }), settled: () => until(() => $$(".ask-panel__action").length === 3) });
 
   await type("草稿");
   check(await key("Escape") && input().value === "", "有字时 Esc 先清空");

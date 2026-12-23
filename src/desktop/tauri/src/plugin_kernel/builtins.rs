@@ -102,10 +102,12 @@ pub(crate) async fn set_builtin_plugin_enabled(id: String, enabled: bool) -> Res
 
 #[tauri::command]
 pub(crate) async fn set_builtin_plugin_config(
+    window: tauri::WebviewWindow,
     id: String,
     key: String,
     value: Option<Value>,
 ) -> Result<Vec<BuiltinPlugin>, UserError> {
+    fuyu_kernel::local_api::plugin_tools::authorize_choice(window.label(), &id, &key)?;
     tauri::async_runtime::spawn_blocking(move || match crate::todos::try_kernel() {
         Some(kernel) => kernel.foundation().set_builtin_plugin_config(&id, &key, value),
         None => configure(&id, &key, value),

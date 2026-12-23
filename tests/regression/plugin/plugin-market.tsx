@@ -9,6 +9,7 @@ import { ICON_SVG, MARKET_BUNDLES, MARKET_PLUGINS, marketFixture, REMOTE_ICON, R
 import { checkDetailLead, checkMarketDiscovery, checkUnifiedCardLayout } from "./pluginMarketCurationChecks";
 import { checkManualSignatureModals } from "./pluginMarketSignatureChecks";
 import { checkMarketDependents } from "./pluginMarketDependents";
+import { loadPinyin } from "../../../src/desktop/ui/lib/pinyin/pinyin";
 import { I18nProvider, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
 import type { PluginHostConnector } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
 import type { PluginMarketViewProps } from "../../../src/desktop/ui/windows/settings/PluginMarketView";
@@ -148,6 +149,7 @@ try {
   const pinyin = await view("search-pinyin", zh ? "搜索：拼音和关键词" : "Search: pinyin and keywords", { initialQuery: "hjy" });
   const input = pinyin.stage.querySelector<HTMLInputElement>(".market-toolbar input")!;
   const found = (query: string, expected: string) => type(input, query).then(() => waitFor(() => cards(pinyin.stage, "results").join() === expected, `"${query}" to find ${expected}`));
+  check(await type(input, "tianqi").then(() => act(async () => loadPinyin())), "Searching in Latin letters loads the pinyin dictionary");
   check(await found("tianqi", "@fuyu/weather") && await found("tq", "@fuyu/weather"), "Searching by full pinyin or by initials finds a plugin by its Chinese name");
   check(await found("forecast", "@fuyu/weather") && await found("环境音", "@nori/focus-sounds") && await found("hjy", "@nori/focus-sounds"), "Searching a manifest keyword, or its pinyin, finds the plugin even though the name and description do not say it");
   check(await found("天气预报怎么看", "@fuyu/weather"), "A longer query that contains the plugin's name still finds it");
@@ -354,7 +356,6 @@ try {
   const clock = await modal("[data-market-detail-modal='@someone/clock']");
   check(Boolean(await waitFor(() => clock.querySelector("[data-market-try-open]"), "the third-party 「试用」")), "A third-party plugin with a try package shows 「试用」 too");
   await press(clock, "Escape");
-
   await type(live.stage.querySelector<HTMLInputElement>(".market-toolbar input")!, "stocks");
   await click(card(live.stage, "@someone/stocks")?.querySelector("[data-action='market-install']"));
   const stocks = await modal("[data-install-modal='@someone/stocks']");
@@ -370,7 +371,6 @@ try {
   await click(card(live.stage, "@fuyu/weather")?.querySelector("[data-action='market-manage']"));
   check(opened.includes("market:pluginsV3"), "Manage goes to the plugin page");
   await live.unmount();
-
   requestMarketView({ detail: "@fuyu/countdown" });
   const deep = await mount("deep", "deep", <PluginMarketPage connect={connect} />);
   check(await modal("[data-market-detail-modal='@fuyu/countdown']"), "A market request from another page opens straight on that plugin");

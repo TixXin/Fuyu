@@ -51,6 +51,7 @@ mockIPC((command, payload) => {
     case "get_data_home": return { home: "C:\\Users\\demo\\.fuyu", defaultHome: "C:\\Users\\demo\\.fuyu", source: "default" };
     case "get_clipboard_history": return { settings: { enabled: true, captureImages: true, maxItems: 100, shortcut: "Ctrl+Shift+V", shortcutEnabled: true }, items: [] };
     case "list_agent_sessions": return [];
+    case "list_sound_packs": return [];
     case "list_plugin_views": return { views: [], status: [] };
     case "list_plugins": return PLUGINS_V2;
     case "get_agent_status": return { codex: { phase: "idle", updatedAt: 0 }, claudeCode: { phase: "idle", updatedAt: 0 }, updatedAt: 0, statusPath: "" };

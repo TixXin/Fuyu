@@ -9,6 +9,7 @@ use std::{
 
 use hidapi::{DeviceInfo, HidApi, HidDevice};
 
+use crate::platform::clocks;
 use hidpp::{Params, Reply};
 
 const LOGITECH: u16 = 0x046D;
@@ -18,6 +19,7 @@ const RECEIVER_PRODUCTS: &[u16] = &[0xC52B, 0xC532, 0xC534, 0xC539, 0xC53A, 0xC5
 const SLOTS: std::ops::RangeInclusive<u8> = 1..=6;
 const REPLY_WAIT: Duration = Duration::from_millis(250);
 const RETRY_MISSING: Duration = Duration::from_secs(120);
+const ASLEEP_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_NAME: usize = 48;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +35,8 @@ pub struct HidPeripheral {
     pub name: String,
     pub kind: HidDeviceKind,
     pub battery: u8,
+    pub silent_for: Option<Duration>,
+    pub bluetooth: Vec<u16>,
 }
 
 #[derive(Clone)]
@@ -41,11 +45,31 @@ struct Known {
     unified: bool,
     name: String,
     kind: HidDeviceKind,
+    bluetooth: Vec<u16>,
 }
 
-enum Slot {
-    Missing(Instant),
-    Known(Known),
+struct Answer {
+    known: Known,
+    battery: u8,
+    at: Duration,
+}
+
+struct Slot {
+    last: Option<Answer>,
+    retry_at: Option<Duration>,
+}
+
+impl Slot {
+    fn peripheral(&self, receiver: &str, slot: u8, now: Duration) -> Option<HidPeripheral> {
+        self.last.as_ref().map(|last| HidPeripheral {
+            device: format!("{receiver}-{slot}"),
+            name: last.known.name.clone(),
+            kind: last.known.kind,
+            battery: last.battery,
+            silent_for: self.retry_at.map(|_| now.saturating_sub(last.at)),
+            bluetooth: last.known.bluetooth.clone(),
+        })
+    }
 }
 
 struct Receiver {
@@ -141,7 +165,11 @@ fn probe(device: &HidDevice, slot: u8) -> Option<Known> {
     let name = naming.and_then(|index| read_name(device, slot, index));
     let kind = kind.unwrap_or(HidDeviceKind::Mouse);
     let name = name.unwrap_or_else(|| "Logitech".to_string());
-    Some(Known { battery, unified, name, kind })
+    let bluetooth = feature_index(device, slot, hidpp::DEVICE_INFO)
+        .and_then(|index| call(device, slot, index, hidpp::INFO_IDS, &[]))
+        .map(|reply| hidpp::bluetooth_products(&reply))
+        .unwrap_or_default();
+    Some(Known { battery, unified, name, kind, bluetooth })
 }
 
 fn level(device: &HidDevice, slot: u8, known: &Known) -> Option<u8> {
@@ -152,33 +180,38 @@ fn level(device: &HidDevice, slot: u8, known: &Known) -> Option<u8> {
     }
 }
 
-fn read_slot(device: &HidDevice, receiver: &str, slot: u8, cache: &mut HashMap<(String, u8), Slot>) -> Option<HidPeripheral> {
+fn ask(device: &HidDevice, slot: u8, known: Option<Known>) -> Option<(Known, u8)> {
+    let known = known.or_else(|| probe(device, slot))?;
+    let battery = level(device, slot, &known)?;
+    Some((known, battery))
+}
+
+fn read_slot(
+    receiver: &str,
+    slot: u8,
+    cache: &mut HashMap<(String, u8), Slot>,
+    now: Duration,
+    ask: impl FnOnce(Option<Known>) -> Option<(Known, u8)>,
+) -> Option<HidPeripheral> {
     let id = (receiver.to_string(), slot);
-    let now = Instant::now();
-    let known = match cache.get(&id) {
-        Some(Slot::Missing(retry_at)) if now < *retry_at => return None,
-        Some(Slot::Known(known)) => Some(known.clone()),
-        _ => None,
+    let before = cache.remove(&id);
+    let next = match before {
+        Some(resting) if resting.retry_at.is_some_and(|retry_at| now < retry_at) => resting,
+        before => {
+            let awake = before.as_ref().filter(|slot| slot.retry_at.is_none());
+            let known = awake.and_then(|slot| slot.last.as_ref()).map(|last| last.known.clone());
+            match ask(known) {
+                Some((known, battery)) => Slot { last: Some(Answer { known, battery, at: now }), retry_at: None },
+                None => Slot {
+                    last: before.and_then(|slot| slot.last).filter(|last| now.saturating_sub(last.at) < ASLEEP_FOR),
+                    retry_at: Some(now + RETRY_MISSING),
+                },
+            }
+        }
     };
-    let reading = known
-        .or_else(|| probe(device, slot))
-        .and_then(|known| level(device, slot, &known).map(|battery| (known, battery)));
-    match reading {
-        Some((known, battery)) => {
-            let peripheral = HidPeripheral {
-                device: format!("{receiver}-{slot}"),
-                name: known.name.clone(),
-                kind: known.kind,
-                battery,
-            };
-            cache.insert(id, Slot::Known(known));
-            Some(peripheral)
-        }
-        None => {
-            cache.insert(id, Slot::Missing(now + RETRY_MISSING));
-            None
-        }
-    }
+    let peripheral = next.peripheral(receiver, slot, now);
+    cache.insert(id, next);
+    peripheral
 }
 
 #[cfg(target_os = "macos")]
@@ -223,10 +256,74 @@ pub fn read_peripherals() -> Vec<HidPeripheral> {
             continue;
         };
         for slot in SLOTS {
-            if let Some(peripheral) = read_slot(&device, &receiver.key, slot, &mut cache) {
+            if let Some(peripheral) = read_slot(&receiver.key, slot, &mut cache, clocks::including_sleep(), |known| ask(&device, slot, known)) {
                 found.push(peripheral);
             }
         }
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MINUTE: Duration = Duration::from_secs(60);
+    const HOUR: Duration = Duration::from_secs(3600);
+
+    fn mouse() -> Known {
+        Known { battery: 6, unified: true, name: "MX Master 3S".into(), kind: HidDeviceKind::Mouse, bluetooth: vec![0xB034] }
+    }
+
+    fn battery(cache: &mut HashMap<(String, u8), Slot>, now: Duration, answer: Option<u8>) -> Option<u8> {
+        read_slot("receiver", 1, cache, now, |known| answer.map(|battery| (known.unwrap_or_else(mouse), battery)))
+            .map(|found| found.battery)
+    }
+
+    #[test]
+    fn a_device_that_stops_answering_keeps_its_last_battery_until_it_wakes() {
+        let mut cache = HashMap::new();
+        assert_eq!(battery(&mut cache, MINUTE, Some(70)), Some(70));
+        assert_eq!(battery(&mut cache, 2 * MINUTE, None), Some(70));
+        assert_eq!(battery(&mut cache, 3 * HOUR, None), Some(70));
+        assert_eq!(battery(&mut cache, 4 * HOUR, Some(64)), Some(64));
+    }
+
+    #[test]
+    fn a_kept_battery_says_how_long_ago_it_was_read() {
+        let mut cache = HashMap::new();
+        let mut silence = |now, answer: Option<u8>| {
+            read_slot("receiver", 1, &mut cache, now, |known| answer.map(|battery| (known.unwrap_or_else(mouse), battery)))
+                .map(|found| (found.silent_for, found.bluetooth))
+        };
+        assert_eq!(silence(HOUR, Some(70)), Some((None, vec![0xB034])));
+        assert_eq!(silence(HOUR + MINUTE, None), Some((Some(MINUTE), vec![0xB034])));
+        assert_eq!(silence(HOUR + 2 * MINUTE, None), Some((Some(2 * MINUTE), vec![0xB034])));
+        assert_eq!(silence(3 * HOUR, Some(64)), Some((None, vec![0xB034])));
+    }
+
+    #[test]
+    fn a_device_silent_for_a_day_is_gone() {
+        let mut cache = HashMap::new();
+        battery(&mut cache, HOUR, Some(70));
+        assert_eq!(battery(&mut cache, 24 * HOUR, None), Some(70));
+        assert_eq!(battery(&mut cache, 25 * HOUR, None), None);
+        assert_eq!(battery(&mut cache, 26 * HOUR, Some(64)), Some(64));
+    }
+
+    #[test]
+    fn a_silent_slot_is_left_alone_for_two_minutes_and_then_identified_again() {
+        let mut cache = HashMap::new();
+        assert_eq!(battery(&mut cache, HOUR, None), None);
+        battery(&mut cache, 2 * HOUR, Some(70));
+        battery(&mut cache, 2 * HOUR + MINUTE, None);
+        let resting = read_slot("receiver", 1, &mut cache, 2 * HOUR + 2 * MINUTE, |_| panic!("asked too soon"));
+        assert_eq!(resting.map(|found| found.battery), Some(70));
+        let keyboard = Known { battery: 4, unified: false, name: "MX Keys".into(), kind: HidDeviceKind::Keyboard, bluetooth: Vec::new() };
+        let woken = read_slot("receiver", 1, &mut cache, 2 * HOUR + 3 * MINUTE, |known| {
+            assert!(known.is_none());
+            Some((keyboard, 50))
+        });
+        assert_eq!(woken.map(|found| (found.name, found.battery)), Some(("MX Keys".into(), 50)));
+    }
 }

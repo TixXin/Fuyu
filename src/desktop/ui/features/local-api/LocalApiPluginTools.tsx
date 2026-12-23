@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
@@ -7,7 +7,9 @@ import { setBuiltinConfig } from "../plugin-kernel/builtinSwitches";
 import { useBuiltinPlugins } from "../plugin-kernel/useBuiltinPlugins";
 import { getLocalApiPluginTools } from "./api";
 import { OWNER } from "./plugin/owner.ts";
-import { normalizePluginTools, TOOLS_OFF_KEY, toolsOffOf, toolsOffValue, type LocalApiPluginTool } from "./pluginTools.ts";
+import { afterSwitch, normalizePluginTools, toolEnabled, toolKeysOf, TOOLS_OFF_KEY, TOOLS_ON_KEY, toolSwitch, type LocalApiPluginTool, type ToolChoices } from "./pluginTools.ts";
+
+const SHORT_SCHEMA = 200;
 
 export function LocalApiPluginTools({ disabled = false }: { disabled?: boolean }) {
   const t = useTranslation().settings.localApi;
@@ -16,7 +18,11 @@ export function LocalApiPluginTools({ disabled = false }: { disabled?: boolean }
   const plugins = useBuiltinPlugins();
   const [tools, setTools] = useState<LocalApiPluginTool[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
-  const off = toolsOffOf(plugins?.find((item) => item.id === OWNER)?.config[TOOLS_OFF_KEY]);
+  const config = plugins?.find((item) => item.id === OWNER)?.config;
+  const choices = { off: toolKeysOf(config?.[TOOLS_OFF_KEY]), on: toolKeysOf(config?.[TOOLS_ON_KEY]) };
+
+  const wanted = useRef<ToolChoices | null>(null);
+  const saving = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     let live = true;
@@ -39,9 +45,22 @@ export function LocalApiPluginTools({ disabled = false }: { disabled?: boolean }
 
   if (tools.length === 0) return null;
 
-  const save = (key: string, enabled: boolean) => {
+  const save = (tool: LocalApiPluginTool, enabled: boolean) => {
     setFailure(null);
-    void setBuiltinConfig(OWNER, TOOLS_OFF_KEY, toolsOffValue(off, key, enabled)).catch((reason: unknown) => setFailure(errorText(reason)));
+    const changes = toolSwitch(tool, wanted.current ?? choices, enabled);
+    const next = afterSwitch(wanted.current ?? choices, changes);
+    wanted.current = next;
+    saving.current = saving.current
+      .then(async () => {
+        for (const [field, value] of changes) await setBuiltinConfig(OWNER, field, value);
+      })
+      .catch((reason: unknown) => {
+        wanted.current = null;
+        setFailure(errorText(reason));
+      })
+      .finally(() => {
+        if (wanted.current === next) wanted.current = null;
+      });
   };
 
   return (
@@ -53,12 +72,14 @@ export function LocalApiPluginTools({ disabled = false }: { disabled?: boolean }
           description={
             <>
               {tool.description}
-              <span className="settings-row__mono"> {tool.name}</span>
+              <span> {tool.official ? t.pluginToolOfficial : t.pluginToolThirdParty}</span>
+              <span className="settings-row__mono"> {tool.plugin} · {tool.name}</span>
+              {tool.schemaLength > SHORT_SCHEMA ? <span> {t.pluginToolSchema(tool.schemaLength)}</span> : null}
             </>
           }
-          checked={!off.includes(tool.key)}
+          checked={toolEnabled(tool, choices)}
           searchable={false}
-          onChange={(checked) => save(tool.key, checked)}
+          onChange={(checked) => save(tool, checked)}
         />
       ))}
     </SettingsGroup>

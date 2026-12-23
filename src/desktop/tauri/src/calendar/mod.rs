@@ -37,7 +37,7 @@ use fuyu_kernel::calendar::{
     fetch::read_source,
     snapshot::{window, CalendarEvents, CalendarSnapshot, CalendarSources},
 };
-use sources::{CalendarSource, SourceKind, MAX_SOURCES};
+use sources::{CalendarSource, SourceKind};
 
 fn app_dir(app: &AppHandle) -> Result<std::path::PathBuf, UserError> {
     secrets::install();
@@ -81,10 +81,7 @@ pub async fn add_calendar_source(
     secret: String,
 ) -> Result<CalendarSource, UserError> {
     let dir = app_dir(&app)?;
-    let mut saved = sources::read(&dir)?;
-    if saved.len() >= MAX_SOURCES {
-        return Err(UserError::new("calendar.tooMany", format!("At most {MAX_SOURCES} calendars.")).arg("max", MAX_SOURCES));
-    }
+    sources::has_room(&sources::read(&dir)?)?;
     if kind == SourceKind::MicrosoftGraph {
         return Err(UserError::new("calendar.graphSignInOnly", "A Microsoft account is added by signing in."));
     }
@@ -120,13 +117,9 @@ pub async fn add_calendar_source(
     let (_, calendars) = read_source(&source, &secret, from, to).await?;
     source.calendars = calendars;
     let source_to_return = source.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        sources::save_secret(&source.id, &secret)?;
-        saved.push(source);
-        sources::write(&dir, &saved)
-    })
-    .await
-    .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))??;
+    tauri::async_runtime::spawn_blocking(move || sources::add(&dir, &source, &secret))
+        .await
+        .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))??;
     background::notify_sources_changed();
     Ok(source_to_return)
 }
@@ -135,9 +128,7 @@ pub async fn add_calendar_source(
 pub async fn remove_calendar_source(app: AppHandle, id: String) -> Result<(), UserError> {
     let dir = app_dir(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let mut saved = sources::read(&dir)?;
-        saved.retain(|source| source.id != id);
-        sources::write(&dir, &saved)?;
+        sources::remove(&dir, &id)?;
         graph_auth::forget_access(&id);
         sources::delete_secret(&id)
     })

@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use super::super::{
     capture::ClipboardCapture,
     current_unix_millis, file_image, privacy,
@@ -5,7 +7,7 @@ use super::super::{
     store::create_item_id,
     ClipboardFileImage, ClipboardHistoryItem, ClipboardHistoryItemKind, ClipboardSource, SecretHandling,
 };
-use super::{captured_event, remove_item_files, ClipboardHistorySnapshot, HistoryCore, SHORT_DUPLICATE_WINDOW_MS};
+use super::{captured_event, ClipboardHistorySnapshot, HistoryCore, SHORT_DUPLICATE_WINDOW_MS};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Inserted {
@@ -61,6 +63,15 @@ impl HistoryCore {
             item.from_sync = false;
             if private {
                 item.private = true;
+            }
+            if let ClipboardCapture::Image { hash, width, height, rgba } = capture {
+                let there = |path: &str| Path::new(path).is_file();
+                if !item.image.as_ref().is_some_and(|image| there(&image.original_path) && there(&image.thumbnail_path)) {
+                    match self.persist_image(&hash, width, height, rgba) {
+                        Ok(image) => item.image = Some(image),
+                        Err(error) => eprintln!("failed to write the files of a copied image again: {error}"),
+                    }
+                }
             }
             let id = item.id.clone();
             let ocr = (state.settings.ocr && item.ocr_text.is_none())
@@ -295,7 +306,7 @@ impl HistoryCore {
         }
         let item = state.items.remove(0);
         state.last_capture_hash = None;
-        remove_item_files(&item);
+        state.remove_unused_files([&item]);
         if let Err(error) = self.persist_locked(&state) {
             eprintln!("failed to forget the cleared clipboard entry: {error}");
         }
@@ -315,9 +326,7 @@ impl HistoryCore {
         }
         let (expired, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut state.items).into_iter().partition(|item| due(item));
         state.items = kept;
-        for item in &expired {
-            remove_item_files(item);
-        }
+        state.remove_unused_files(&expired);
         if let Err(error) = self.persist_locked(&state) {
             eprintln!("failed to remove expired secret clipboard entries: {error}");
         }

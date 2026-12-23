@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Copy, X } from "lucide-react";
 import { useFlash } from "../../../components/settings/useFlash";
@@ -63,6 +63,12 @@ export function CommunityQrViewer({
     }
   };
 
+  const closeFromBackdrop = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return;
+    event.preventDefault();
+    onClose();
+  };
+
   async function copyImage() {
     if (!src) return;
     try {
@@ -74,7 +80,7 @@ export function CommunityQrViewer({
   }
 
   return createPortal(
-    <div className="community-viewer" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="community-viewer" onMouseDown={closeFromBackdrop}>
       <div ref={viewerRef} className="community-viewer__card" role="dialog" aria-modal="true" aria-label={text.qrAlt(name)} data-community-viewer={group.id} onKeyDown={onKeyDown}>
         <div className="community-viewer__bar">
           <span className="community-viewer__position">{many ? text.position(index + 1, groups.length) : null}</span>

@@ -20,6 +20,10 @@ pub enum AiPurpose {
 }
 
 impl AiPurpose {
+    fn from_key(key: &str) -> Option<Self> {
+        [Self::Translate, Self::Ask, Self::Vision].into_iter().find(|purpose| purpose.as_key() == key)
+    }
+
     fn as_key(self) -> &'static str {
         match self {
             Self::Translate => "translate",
@@ -200,6 +204,16 @@ impl SavedSettings {
         let provider = self.provider.as_deref().unwrap_or(DEFAULT_PROVIDER_ID).to_owned();
         let model = self.models.get(&provider).cloned();
         DefaultEngine { provider, model }
+    }
+
+    pub fn engine_for(&self, purpose: Option<&str>) -> DefaultEngine {
+        match purpose.and_then(AiPurpose::from_key) {
+            Some(purpose) => {
+                let HostChoice { provider, model, .. } = self.resolve_for_host_purpose(purpose, None, None);
+                DefaultEngine { provider, model }
+            }
+            None => self.default_engine(),
+        }
     }
 
     pub fn can_see_images(&self, provider: &str, model: Option<&str>) -> bool {

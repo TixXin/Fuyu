@@ -20,6 +20,7 @@ export function builtinNames(t: Translations): Record<string, string> {
     "status-light": item.statusLight,
     center: item.center,
     "bar-clock": item.clock,
+    unread: item.unread,
     mail: item.mail,
     update: item.update,
     "device-use": item.deviceUse,
@@ -49,6 +50,8 @@ function openNativeMenu(rows: CollapsedMenuRow[], commands: IslandMenuCommandRow
       ...commands.map((row) => ({ id: `plugin-command:${row.id}`, text: row.name, action: () => runIslandMenuCommand(row.id) })),
       { id: "collapsed-items-arrange", text: t.island.arrangeItems, action: () => openSettingsWindow("islandLayout") },
       { id: "collapsed-resize", text: t.island.resize.menu, action: () => setResizeEditing(true) },
+      { id: "collapsed-theme", text: t.island.changeTheme, action: () => openSettingsWindow("theme") },
+      { id: "collapsed-settings", text: t.island.openSettings, action: () => openSettingsWindow() },
     ],
   })
     .then((menu) => menu.popup())
@@ -75,6 +78,8 @@ export function useCollapsedContextMenu(enabled: boolean, save: (next: Collapsed
       if (payload.action === "toggle" && payload.id) toggleRef.current(payload.id);
       if (payload.action === "arrange") openSettingsWindow("islandLayout");
       if (payload.action === "resize") setResizeEditing(true);
+      if (payload.action === "theme") openSettingsWindow("theme");
+      if (payload.action === "settings") openSettingsWindow();
       if (payload.action === "command" && payload.id) runIslandMenuCommand(payload.id);
     })
       .then((unlisten) => (cancelled ? unlisten() : (stop = unlisten)))

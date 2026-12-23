@@ -133,8 +133,6 @@ export type IslandWidgetsText = {
     translateNow: string;
     openTranslator: string;
     unreadSummary: (count: number) => string;
-    newMessages: string;
-    wechatPending: string;
     cpu: string;
     memory: string;
     charging: string;
@@ -145,6 +143,7 @@ export type IslandWidgetsText = {
     noBatteryHint: string;
     noPeripherals: string;
     peripheralLevel: (name: string, level: number) => string;
+    peripheralLast: (ago: string) => string;
     bluetoothAccessAsk: string;
     bluetoothAccessHint: string;
     bluetoothAccessDenied: string;
@@ -288,8 +287,6 @@ export const zhCN: IslandWidgetsText = {
     translateNow: "翻译",
     openTranslator: "打开翻译",
     unreadSummary: (count) => `${count} 条未读`,
-    newMessages: "有新消息",
-    wechatPending: "微信有新消息",
     cpu: "CPU",
     memory: "内存",
     charging: "充电中",
@@ -300,6 +297,7 @@ export const zhCN: IslandWidgetsText = {
     noBatteryHint: "长按可移除这一格",
     noPeripherals: "没有连着能读到电量的设备",
     peripheralLevel: (name, level) => `${name} 电量 ${level}%`,
+    peripheralLast: (ago) => `上次：${ago}`,
     bluetoothAccessAsk: "读取第三方蓝牙设备",
     bluetoothAccessHint: "允许浮屿使用蓝牙，读取第三方耳机、鼠标和键盘的电量",
     bluetoothAccessDenied: "浮屿没有蓝牙权限，读不到第三方设备的电量",
@@ -443,8 +441,6 @@ export const en: IslandWidgetsText = {
     translateNow: "Translate",
     openTranslator: "Open the translator",
     unreadSummary: (count) => `${count} unread`,
-    newMessages: "New",
-    wechatPending: "New WeChat messages",
     cpu: "CPU",
     memory: "Memory",
     charging: "Charging",
@@ -455,6 +451,7 @@ export const en: IslandWidgetsText = {
     noBatteryHint: "Long-press to remove",
     noPeripherals: "No connected device reports its battery",
     peripheralLevel: (name, level) => `${name} battery ${level}%`,
+    peripheralLast: (ago) => `Last: ${ago}`,
     bluetoothAccessAsk: "Read other Bluetooth devices",
     bluetoothAccessHint: "Let Fuyu use Bluetooth to read the battery of third-party headphones, mice and keyboards",
     bluetoothAccessDenied: "Fuyu has no Bluetooth access, so third-party devices are not shown",

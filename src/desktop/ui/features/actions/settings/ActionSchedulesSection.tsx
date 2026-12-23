@@ -140,6 +140,7 @@ export function ActionSchedulesSection({ entries, quiet }: { entries: readonly A
           key={editing.kind === "edit" ? editing.entry.id : "new"}
           entries={entries}
           initial={editing.kind === "edit" ? editing.entry : null}
+          latest={editing.kind === "edit" ? (state.schedules.find((item) => item.id === editing.entry.id) ?? null) : null}
           busy={state.busy}
           onSave={state.save}
           onCancel={() => setEditing(null)}

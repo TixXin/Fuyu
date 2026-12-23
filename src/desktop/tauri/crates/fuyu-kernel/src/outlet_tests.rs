@@ -167,3 +167,13 @@ fn catching_up_many_reminders_on_close_merges_excess_toasts_and_keeps_all_on_isl
 
     assert_eq!(outlet.step(CLOSED, 400).toasts, []);
 }
+
+#[test]
+fn a_countdown_is_drawn_from_the_queue_while_its_plugin_is_away() {
+    let mut outlet = Outlet::new();
+    let open = World { island_open: true, ..World::default() };
+    outlet.queue.push(reminder("timer:1", "@timer"));
+    assert!(outlet.view(open, 0).reminders.is_empty());
+    outlet.drawn_here.insert("timer:1".into());
+    assert_eq!(outlet.view(open, 0).reminders, [reminder("timer:1", "@timer")]);
+}

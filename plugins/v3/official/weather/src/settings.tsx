@@ -132,6 +132,7 @@ export default function apply(ctx: Context) {
     const copy = textFor();
     const patch: Patch = saveConfig;
     const anyAlert = config.rainAlert || config.extremeAlert;
+    const trouble = problemText(state.problem, Boolean(error), copy);
     return (
       <section className="fuyu-weather-set">
         <Group title={copy.placeTitle} hint={copy.placeHint}>
@@ -247,8 +248,8 @@ export default function apply(ctx: Context) {
             </>
           )}
         </Group>
-        {(state.problem || error) && (
-          <p className="fuyu-weather-set__hint">{problemText(state.problem, copy) ?? error}</p>
+        {trouble && (
+          <p className="fuyu-weather-set__hint" title={trouble.detail}>{trouble.text}</p>
         )}
       </section>
     );

@@ -19,7 +19,7 @@ function reasonOf(error: unknown): unknown {
 type Result =
   | { key: string; state: "loading"; text: string }
   | { key: string; state: "done"; text: string }
-  | { key: string; state: "failed"; error: string };
+  | { key: string; state: "failed"; text: string; error: string };
 
 export function ClipboardAiList({ item, prompts = [], copy = false, onPaste }: { item: ClipboardHistoryItem; prompts?: readonly ClipboardAiPrompt[]; copy?: boolean; onPaste: (text: string) => void }) {
   const t = useTranslation();
@@ -34,6 +34,9 @@ export function ClipboardAiList({ item, prompts = [], copy = false, onPaste }: {
   const [result, setResult] = useState<Result | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
   const request = useRef(0);
+  const running = useRef<AbortController | null>(null);
+
+  useEffect(() => () => running.current?.abort(), []);
 
   const run = (index: number) => {
     const choice = choices[index];
@@ -44,17 +47,20 @@ export function ClipboardAiList({ item, prompts = [], copy = false, onPaste }: {
     }
     if (result?.key === choice.key && result.state === "loading") return;
     const id = ++request.current;
+    running.current?.abort();
+    const controller = new AbortController();
+    running.current = controller;
     setSelected(index);
     setResult({ key: choice.key, state: "loading", text: "" });
     const onChunk = (piece: string) => {
       if (id === request.current) setResult((current) => (current?.state === "loading" ? { ...current, text: current.text + piece } : current));
     };
-    translator.rewrite({ text: item.text ?? item.preview, task: choice.task, ...(choice.prompt ? { prompt: choice.prompt } : {}) }, { onProgress: ({ piece }) => onChunk(piece) }).then(
+    translator.rewrite({ text: item.text ?? item.preview, task: choice.task, ...(choice.prompt ? { prompt: choice.prompt } : {}) }, { signal: controller.signal, onProgress: ({ piece }) => onChunk(piece) }).then(
       (answer) => { if (id === request.current) setResult({ key: choice.key, state: "done", text: answer.text }); },
       (error: unknown) => {
         if (id !== request.current) return;
         const off = (error as { code?: unknown } | null)?.code === "not-ready";
-        setResult({ key: choice.key, state: "failed", error: off ? text.aiOff : errorText(reasonOf(error)) });
+        setResult((current) => ({ key: choice.key, state: "failed", text: current?.text ?? "", error: off ? text.aiOff : errorText(reasonOf(error)) }));
       },
     );
   };
@@ -79,7 +85,7 @@ export function ClipboardAiList({ item, prompts = [], copy = false, onPaste }: {
     : result.state === "loading"
       ? result.text || text.aiLoading
       : result.state === "failed"
-        ? result.error
+        ? [result.text, result.error].filter(Boolean).join("\n\n")
         : result.text;
   return (
     <>

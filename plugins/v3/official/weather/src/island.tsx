@@ -98,7 +98,8 @@ export default function apply(ctx: Context) {
       typeof fetchedAt === "number"
         ? `${sameLocalDay(fetchedAt, now) ? "" : `${new Date(fetchedAt).getMonth() + 1}/${new Date(fetchedAt).getDate()} `}${formatClock(clockOfMs(fetchedAt), twelve, copy.isZh)}`
         : null;
-    const stale = Boolean(problem?.kind === "offline" && forecast);
+    const trouble = problemText(problem, Boolean(error), copy);
+    const stale = Boolean(problem && problem.kind !== "noPlace" && forecast);
     const stats = forecast ? heroStats(forecast, state, copy) : "";
     const today = forecast?.daily[0];
     const uvVal = forecast?.current.uv ?? today?.uvMax;
@@ -243,7 +244,7 @@ export default function apply(ctx: Context) {
                 </div>
               )}
 
-              {(problem || error) && <p className="fuyu-weather__note">{problemText(problem, copy) ?? error}</p>}
+              {trouble && <p className="fuyu-weather__note" title={trouble.detail}>{trouble.text}</p>}
               <span className="fuyu-weather__source">
                 {sourceUsed ? copy.sourceFooter(copy.sourceShort[sourceUsed], Boolean(fallbackFrom)) : copy.sourceNote}
               </span>
@@ -293,7 +294,7 @@ export default function apply(ctx: Context) {
           </div>
         )}
 
-        {!forecast && (problem || error) && <p className="fuyu-weather__note">{problemText(problem, copy) ?? error}</p>}
+        {!forecast && trouble && <p className="fuyu-weather__note" title={trouble.detail}>{trouble.text}</p>}
         {!forecast && (
           <span className="fuyu-weather__source">
             {sourceUsed ? copy.sourceFooter(copy.sourceShort[sourceUsed], Boolean(fallbackFrom)) : copy.sourceNote}

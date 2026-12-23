@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tauri::{Manager, Runtime, Webview, WindowEvent};
+use tauri::{AppHandle, Manager, Runtime, Webview, WindowEvent};
 
 use crate::{
     home_dir::panic_log::{self, append_capped, now_text},
@@ -29,6 +29,7 @@ static GPU_UNSTABLE: AtomicBool = AtomicBool::new(false);
 enum RecoveryAction {
     Reload,
     GiveUp,
+    Restart,
     SwitchToWarpAndRestart,
 }
 
@@ -73,6 +74,14 @@ impl GpuTracker {
     }
 }
 
+fn after_browser_exit(restart_scheduled: &mut bool, watched_for: Duration, exiting: bool) -> RecoveryAction {
+    if *restart_scheduled || exiting || watched_for < LIMIT_WINDOW {
+        return RecoveryAction::GiveUp;
+    }
+    *restart_scheduled = true;
+    RecoveryAction::Restart
+}
+
 #[derive(Default)]
 struct State {
     watched: HashMap<String, usize>,
@@ -89,8 +98,22 @@ pub(crate) fn gpu_unstable() -> bool {
     GPU_UNSTABLE.load(Ordering::Relaxed)
 }
 
+fn first_watched_at() -> Instant {
+    static FIRST: OnceLock<Instant> = OnceLock::new();
+    *FIRST.get_or_init(Instant::now)
+}
+
+fn restart_soon<R: Runtime>(app: &AppHandle<R>) {
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(RESTART_DELAY);
+        app.restart();
+    });
+}
+
 pub(crate) fn attach<R: Runtime>(webview: &Webview<R>) {
     panic_log::install();
+    first_watched_at();
     let label = webview.label().to_string();
     let window = webview.window();
     let app = webview.app_handle().clone();
@@ -116,7 +139,11 @@ pub(crate) fn attach<R: Runtime>(webview: &Webview<R>) {
             let action = {
                 let mut guard = state();
                 match failure.kind {
-                    FailureKind::BrowserExited => RecoveryAction::GiveUp,
+                    FailureKind::BrowserExited => after_browser_exit(
+                        &mut guard.gpu.restart_scheduled,
+                        first_watched_at().elapsed(),
+                        fuyu_kernel::plugin_kernel::main_host::stopping(),
+                    ),
                     FailureKind::GpuExited => {
                         let already_warp = webview_gpu::active_mode() == GpuMode::Warp;
                         let action = guard.gpu.record(&crashed, Instant::now(), already_warp);
@@ -142,13 +169,12 @@ pub(crate) fn attach<R: Runtime>(webview: &Webview<R>) {
                 if action == RecoveryAction::SwitchToWarpAndRestart {
                     let reason = failure_reason(failure);
                     if let Ok(true) = webview_gpu::enable_auto_warp(&home, &reason) {
-                        let restart_app = app.clone();
-                        thread::spawn(move || {
-                            thread::sleep(RESTART_DELAY);
-                            restart_app.restart();
-                        });
+                        restart_soon(&app);
                     }
                 }
+            }
+            if action == RecoveryAction::Restart {
+                restart_soon(&app);
             }
             action == RecoveryAction::Reload
         });
@@ -207,6 +233,7 @@ fn action_name(action: RecoveryAction) -> &'static str {
     match action {
         RecoveryAction::Reload => "reloaded",
         RecoveryAction::GiveUp => "gave-up",
+        RecoveryAction::Restart => "restarted",
         RecoveryAction::SwitchToWarpAndRestart => "switch-to-warp-restart",
     }
 }

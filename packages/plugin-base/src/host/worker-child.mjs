@@ -5,6 +5,8 @@ import { getHeapStatistics } from "node:v8";
 import { installRemoteSeams, invokeRemoteCallback } from "../app/host.mjs";
 import { currentPlugin, setScopeHooks } from "./access.mjs";
 import { blame } from "./blame.mjs";
+import { answerDevRequest } from "./dev-listening.mjs";
+import { forwardConsole } from "./dev-log.mjs";
 import { startHost } from "./kernel.mjs";
 import { installNetGuard, officialPlugin } from "./net-guard.mjs";
 import { serviceError } from "./services.mjs";
@@ -97,6 +99,9 @@ const childRpc = {
 };
 
 const assignedSet = new Set();
+const devPlugins = new Set();
+let offConsole = null;
+let round = 0;
 const localOwnedServices = new Set();
 const remoteServiceTokens = new Map();
 let lastRemoteServices = [];
@@ -150,6 +155,7 @@ function sampleLoad() {
 function reportState() {
   if (!host) return;
   notifyParent("worker.state", {
+    round,
     plugins: host.status().filter((s) => assignedSet.has(s.id)),
     timers: host.timers(),
     load: sampleLoad(),
@@ -160,12 +166,14 @@ async function handleParentRequest(method, params, sendProgress) {
   if (method === "worker.assign") {
     const entries = Array.isArray(params?.plugins) ? params.plugins : [];
     assignedSet.clear();
+    devPlugins.clear();
     pluginIndexMap.clear();
     localOwnedServices.clear();
     for (const item of entries) {
       if (typeof item?.id === "string" && Number.isInteger(item?.index)) {
         pluginIndexMap.set(item.id, item.index);
         assignedSet.add(item.id);
+        if (item.entrySpec?.options?.source === "dev") devPlugins.add(item.id);
       }
       const meta = item?.entrySpec?.sourceMeta;
       const owned = [
@@ -182,11 +190,18 @@ async function handleParentRequest(method, params, sendProgress) {
       const owner = key.split("\0", 1)[0];
       if (!assignedSet.has(owner)) remoteLink.extensionHandlers.delete(key);
     }
+    if (devPlugins.size > 0) offConsole ??= forwardConsole((id) => devPlugins.has(id), (record) => notifyParent("worker.console", record));
+    else offConsole = void offConsole?.();
     remoteSeams?.sync(params?.remoteSeams);
     syncRemoteServices(params?.remoteServices);
     const dropped = host ? [...host.ctx.loader.entries()].filter((entry) => !assignedSet.has(entry.options.id)) : [];
-    await host?.applyEntries?.(hydrateWorkerEntries(entries));
-    await disposed(dropped);
+    try {
+      await host?.applyEntries?.(hydrateWorkerEntries(entries));
+      await disposed(dropped);
+    } finally {
+      round = Math.max(round, params?.round ?? 0);
+      reportState();
+    }
     await host?.settle();
     await settleFibers();
     await remoteLink.flushInit();
@@ -221,6 +236,7 @@ async function handleParentRequest(method, params, sendProgress) {
     retimeBeats(params?.heartbeatMs);
     return true;
   }
+  if (method === "dev.listening" || method === "dev.emit") return answerDevRequest(host, method, params);
   if (method === "rpc.deliver") {
     const fn = rpcHandlers.get(params?.method);
     return fn ? fn(params?.params) : null;

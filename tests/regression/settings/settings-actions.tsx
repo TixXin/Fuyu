@@ -59,13 +59,17 @@ windowServices.provide(commandsV1, { list: () => ({ items: commands }), run: () 
 const listed = () => ({ actions: [...docs.values()].map(entryOf), broken: [{ file: "old.fuyu-action.json", id: null, errors: [{ path: "steps", message: "must have 1 to 20 steps" }] }] });
 
 let confirmed = false;
+let asksForNumber = false;
+let saveGate: Promise<void> | null = null;
+let openSaveGate = () => {};
 const provider = windowServices.provide(actionsV1, {
   list: () => {
     if (stateUnreadable) throw Object.assign(new Error("unreadable"), { code: "state-unreadable" });
     return listed();
   },
   get: ({ id }) => entryOf(docs.get(id)!),
-  save: ({ doc }) => {
+  save: async ({ doc }) => {
+    await saveGate;
     const entry = entryOf(doc as Doc);
     saves.push(doc as Doc);
     addDoc(doc as Doc);
@@ -83,6 +87,7 @@ const provider = windowServices.provide(actionsV1, {
   run: (params): ActionRunResult => {
     runs.push(params);
     const base: ActionRunResult = { runId: params.runId ?? "r", actionId: params.id, state: "done", output: null, shown: [], ai: null, error: null };
+    if (asksForNumber && !params.params) return { ...base, state: "needs-params", params: [{ id: "ratio", label: "Ratio", type: "number", default: 2 }] };
     if (params.id === "local/aisumm01" && !params.confirmed && !confirmed) {
       return { ...base, state: "needs-confirm", input: params.input, confirm: { risk: "medium", reason: "first", content: "shown-1", sentences: [{ "zh-CN": "会把你的文字交给 AI", en: "Gives your text to AI" }], commands: [], typed: [] } };
     }
@@ -232,6 +237,15 @@ try {
   await click(list.element.querySelector("[data-action='run-schedule']"));
   await until(() => scheduleRuns.length === 1, "runSchedule");
   check(list.element.querySelector("[data-schedule-id]")?.textContent?.includes(t.schedule.states.done), "Schedule: running now updates the last-run state");
+  await click(list.element.querySelector("[data-schedule-id] [data-action='edit-schedule']"));
+  await until(() => list.element.querySelector("[data-schedule-editor='true']"), "the editor of the saved schedule");
+  await click(list.element.querySelector("[data-schedule-id] [role='switch'], [data-schedule-id] input[type='checkbox']"));
+  await until(() => list.element.querySelector("[data-schedule-id]")?.getAttribute("data-enabled") === "false", "the schedule to turn off");
+  await setValue(list.element.querySelector("[data-schedule-cron='true']"), "0 10 * * 1-5");
+  await click(list.element.querySelector("[data-action='save-schedule']"));
+  await until(() => !list.element.querySelector("[data-schedule-editor='true']"), "the edited schedule to save");
+  const edited = [...schedules.values()][0];
+  check(edited.trigger.kind === "cron" && edited.trigger.expr === "0 10 * * 1-5" && edited.enabled === false, "Schedule: switched off while its editor is open, it stays off after Save");
   const removeScheduleButton = [...list.element.querySelectorAll<HTMLButtonElement>("[data-schedule-id] .settings-link-button")].find((button) => button.textContent?.includes(t.schedule.remove));
   await click(removeScheduleButton);
   const confirmRemoveButton = [...list.element.querySelectorAll<HTMLButtonElement>("[data-schedule-id] .settings-inline-confirm .settings-link-button")].find((button) => button.textContent === t.schedule.removeConfirm);
@@ -261,10 +275,17 @@ try {
   const url = step().querySelector<HTMLInputElement>("input.settings-input--mono")!;
   check(url.value === "https://github.com/search?q={{input|url}}", "Editor: picking GitHub from the common sites fills the address, no JSON needed");
   const title = create.element.querySelector<HTMLInputElement>(".actions-basics input")!;
-  await setValue(title, locale === "en" ? "Search GitHub" : "用 GitHub 搜");
+  const named = locale === "en" ? "Search GitHub" : "用 GitHub 搜";
+  await setValue(title, named);
   check(create.element.querySelector("[data-summary]")?.textContent?.includes("github.com"), "What it does updates as you edit and names github.com");
-  await click(create.element.querySelector("[data-action='save']"));
-  await until(() => saves.length === 1, "save");
+  const save = create.element.querySelector<HTMLButtonElement>("[data-action='save']")!;
+  saveGate = new Promise((done) => { openSaveGate = done; });
+  await click(save);
+  await setValue(title, `${named} 2`);
+  openSaveGate();
+  await until(() => saves.length === 1 && !save.textContent?.includes(t.saving), "save");
+  check(title.value === `${named} 2` && !save.disabled, "Typing while it saves is kept and can be saved next");
+  await setValue(title, named);
   check((saves[0].steps as { url: string }[])[0].url.startsWith("https://github.com/") && String(saves[0].id).startsWith("local/"), "Save sends a valid local action with the GitHub address");
 
   await setValue(url, "ftp://github.com/{{input}}");
@@ -325,6 +346,36 @@ try {
   check(lastRun?.confirmed === true && lastRun?.content === "shown-1" && lastRun?.trace === true && lastRun?.surface === "settings" && lastRun?.input === "很长的一段文字，需要总结成一句话。", "It runs again with the yes, the same input and trace on");
   check(trial.element.querySelectorAll("[data-status='ok']").length === 2 && trial.element.querySelector(".actions-trial__step pre")?.textContent === "一句话", "Each step shows its state and output");
   check(trial.element.querySelector(".actions-trial__shown") && trial.element.textContent?.includes(t.trialAiCloud), "What the island would show and where AI ran are listed");
+
+  asksForNumber = true;
+  await click(trial.element.querySelector("[data-action='trial']"));
+  await until(() => trial.element.querySelector("[data-ask='params'] input"), "the number to fill in");
+  const number = () => trial.element.querySelector<HTMLInputElement>("[data-ask='params'] input")!;
+  check(number().value === "2", "Trial: a number starts from its default");
+  for (const typed of ["-", "-1", "-1.", "-1.5"]) {
+    await setValue(number(), typed);
+    check(number().value === typed, `Trial: a number field keeps "${typed}" while typing`);
+  }
+  await setValue(number(), "-1.5x");
+  const runsBefore = runs.length;
+  await click(trial.element.querySelector("[data-ask='params'] [type='submit']"));
+  check(runs.length === runsBefore && number().getAttribute("aria-invalid") === "true", "Trial: something that is not a number is marked and not sent");
+  await setValue(number(), "-1.5");
+  await click(trial.element.querySelector("[data-ask='params'] [type='submit']"));
+  await until(() => runs.length === runsBefore + 1, "the run with the number");
+  check(runs[runs.length - 1].params?.ratio === -1.5, "Trial: the number goes out as a number");
+  asksForNumber = false;
+
+  const prompting = stage("prompting");
+  await prompting.render();
+  await until(() => prompting.element.querySelector("[data-action-id='local/aisumm01'] [data-action='edit']"), "the AI action");
+  await click(prompting.element.querySelector("[data-action-id='local/aisumm01'] [data-action='edit']"));
+  await until(() => prompting.element.querySelector("[data-step='1']"), "its steps");
+  await choose(prompting.element.querySelector("[data-step='1']")!, t.fields.aiMode, "custom");
+  const prompt = () => [...prompting.element.querySelectorAll<HTMLElement>("[data-step='1'] .actions-field")].find((field) => field.querySelector(".actions-field__label")?.textContent === t.fields.aiPrompt)?.querySelector("textarea");
+  await setValue(prompt(), "");
+  check(prompt()?.value === "", "Steps: clearing the custom prompt leaves its field open to type in");
+  prompting.element.remove();
 
   const market = stage("market");
   await market.render();

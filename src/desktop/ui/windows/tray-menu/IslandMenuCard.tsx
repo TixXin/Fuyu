@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import { ArrowDownUp, Play, Scaling } from "lucide-react";
+import { ArrowDownUp, Palette, Play, Scaling, Settings } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import type { IslandMenuRow } from "./api";
 import { handleCardKeys, markCardPointer } from "./cardKeys";
@@ -13,6 +13,8 @@ export type IslandMenuHandlers = {
   onCommand: (id: string) => void;
   onArrange: () => void;
   onResize: () => void;
+  onTheme: () => void;
+  onSettings: () => void;
   onClose: () => void;
 };
 
@@ -64,6 +66,14 @@ export function IslandMenuCard({
         <button type="button" className="tray-card__menu-row" onClick={handlers.onResize}>
           <Scaling size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
           <span>{t.island.resize.menu}</span>
+        </button>
+        <button type="button" className="tray-card__menu-row" onClick={handlers.onTheme}>
+          <Palette size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+          <span>{t.island.changeTheme}</span>
+        </button>
+        <button type="button" className="tray-card__menu-row" onClick={handlers.onSettings}>
+          <Settings size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+          <span>{t.island.openSettings}</span>
         </button>
       </div>
     </div>

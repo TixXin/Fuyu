@@ -1,4 +1,5 @@
 import type { MouseEvent } from "react";
+import { SettingsAdvanced } from "../../../components/settings/SettingsAdvanced";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { SettingsSelect } from "../../../components/settings/SettingsSelect";
@@ -64,12 +65,6 @@ export function NoticeStayGroup({
           control={<span className="agent-reminder-row__fixed">{text.stayHandled}</span>}
         />
         <SettingsRow
-          indent
-          title={alerts.remind}
-          hint={alerts.remindDescription}
-          control={seconds("agentRemindSeconds", alerts.remind, AGENT_REMIND_SECONDS, alerts.remindValue)}
-        />
-        <SettingsRow
           className={rowClass("yourTurn")}
           title={text.yourTurn}
           hint={text.yourTurnHint}
@@ -85,11 +80,18 @@ export function NoticeStayGroup({
           title={text.failed}
           control={seconds("agentNoticeFailedSeconds", text.failed, AGENT_NOTICE_FAILED_SECONDS, stay)}
         />
-        <SettingsRow
-          title={text.afterHover}
-          hint={text.afterHoverHint}
-          control={seconds("agentNoticeAfterHoverSeconds", text.afterHover, AGENT_NOTICE_AFTER_HOVER_SECONDS, text.secondsValue)}
-        />
+        <SettingsAdvanced>
+          <SettingsRow
+            title={alerts.remind}
+            hint={alerts.remindDescription}
+            control={seconds("agentRemindSeconds", alerts.remind, AGENT_REMIND_SECONDS, alerts.remindValue)}
+          />
+          <SettingsRow
+            title={text.afterHover}
+            hint={text.afterHoverHint}
+            control={seconds("agentNoticeAfterHoverSeconds", text.afterHover, AGENT_NOTICE_AFTER_HOVER_SECONDS, text.secondsValue)}
+          />
+        </SettingsAdvanced>
       </SettingsGroup>
     </div>
   );

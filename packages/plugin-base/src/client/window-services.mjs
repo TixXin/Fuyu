@@ -69,15 +69,25 @@ export function createWindowServices({ remote = null, owner: defaultOwner = "bui
     const askedMs = Number.isInteger(options?.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : Infinity;
     const limit = Math.min(declaredMs, askedMs);
     const streams = provider.definition.methods[method].progress === true && typeof options?.onProgress === "function";
+    const asked = options?.signal;
+    const canceled = () => serviceError("canceled", `the call to ${name} ${method} was canceled`, { service: name, method });
+    if (asked?.aborted) return Promise.reject(canceled());
     return new Promise((resolve, reject) => {
       let timer = null;
       const call = { method };
+      const controller = new AbortController();
+      const stop = () => call.fail(canceled());
       const finish = (settle, value) => {
-        if (!provider.pending.delete(call)) return;
+        if (!provider.pending.delete(call)) return false;
         clearTimeout(timer);
+        asked?.removeEventListener("abort", stop);
         settle(value);
+        return true;
       };
-      call.fail = (error) => finish(reject, error);
+      call.fail = (error) => {
+        if (finish(reject, error)) controller.abort(error);
+      };
+      asked?.addEventListener("abort", stop, { once: true });
       provider.pending.add(call);
       timer = setTimeout(() => call.fail(serviceError("timeout", `${name} ${method} did not answer within ${limit} ms`, { service: name, method, timeoutMs: limit })), limit);
       const progress = (chunk) => {
@@ -85,13 +95,13 @@ export function createWindowServices({ remote = null, owner: defaultOwner = "bui
       };
       let result;
       try {
-        result = Reflect.apply(provider.impl[method], provider.impl, [params, Object.freeze({ window: true, progress })]);
+        result = Reflect.apply(provider.impl[method], provider.impl, [params, Object.freeze({ window: true, progress, signal: controller.signal })]);
       } catch (error) {
-        return call.fail(failure(error));
+        return void finish(reject, failure(error));
       }
       Promise.resolve(result).then(
         (value) => finish(resolve, value),
-        (error) => call.fail(failure(error)),
+        (error) => finish(reject, failure(error)),
       );
     });
   }

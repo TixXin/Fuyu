@@ -1,4 +1,5 @@
 import { readFileSync, statSync } from "node:fs";
+import { CLAIM_BYTES, MAX_RACING, raceSources, SILENT_MS } from "./sourceRace.mjs";
 
 export const DIRECT = "GitHub";
 export const MIRROR_PREFIXES = Object.freeze([
@@ -136,33 +137,33 @@ function createPolicyReader(mirrorsFile, fixedPolicy) {
   };
 }
 
-export function createMarketDownloader({ fetchImpl, now = () => Date.now(), preferredForMs = PREFERRED_FOR_MS, mirrorsFile = null, policy = null, directOnly = null } = {}) {
+export function createMarketDownloader({ fetchImpl, now = () => Date.now(), preferredForMs = PREFERRED_FOR_MS, mirrorsFile = null, policy = null, directOnly = null, silentMs = SILENT_MS } = {}) {
   const readPolicy = createPolicyReader(mirrorsFile, policy);
   let preferred = null;
   let last = null;
   let lastPolicyKey = "";
+  let scouting = null;
 
-  const ordered = (url) => {
-    const activePolicy = readPolicy();
-    const normalized = normalizeMirrorPolicy(activePolicy);
+  const ordered = (url, keepPreferred) => {
+    const normalized = normalizeMirrorPolicy(readPolicy());
     const key = JSON.stringify(normalized);
     if (key !== lastPolicyKey) {
       lastPolicyKey = key;
       preferred = null;
     }
     const list = sourcesFor(url, normalized);
-    if (normalized.mode === "fixed" || !normalized.enabled) return list;
-    if (!preferred || now() - preferred.at > preferredForMs) return list;
-    const first = list.find((source) => source.name === preferred.name);
-    return first ? [first, ...list.filter((source) => source !== first)] : list;
+    if (normalized.mode === "fixed" || !normalized.enabled) return { list, hedge: false, proven: true };
+    const known = preferred && (keepPreferred || now() - preferred.at <= preferredForMs) ? list.find((source) => source.name === preferred.name) : null;
+    return { list: known ? [known, ...list.filter((source) => source !== known)] : list, hedge: true, proven: Boolean(known) };
   };
 
-  const readStreamBytes = async (res, maxBytes, onProgress, onActivity, fail) => {
+  const readStreamBytes = async (res, maxBytes, onProgress, onActivity, fail, lane) => {
     const reader = res.body?.getReader?.();
     if (!reader) return Buffer.from(await res.arrayBuffer());
     const chunks = [];
     let received = 0;
-    if (typeof onProgress === "function") onProgress(0);
+    let claimed = !lane;
+    if (claimed) onProgress?.(0);
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -173,13 +174,18 @@ export function createMarketDownloader({ fetchImpl, now = () => Date.now(), pref
         throw fail("too-large", `sent more than ${maxBytes} bytes`);
       }
       chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
-      if (typeof onProgress === "function") onProgress(received);
+      if (!claimed && received > CLAIM_BYTES) {
+        if (!lane.claim()) throw fail("network", "another source answered first");
+        claimed = true;
+        onProgress?.(0);
+      }
+      if (claimed) onProgress?.(received);
     }
     return Buffer.concat(chunks, received);
   };
 
-  const get = async (source, url, { timeoutMs, stallTimeoutMs, as = "text", maxBytes, onProgress } = {}) => {
-    const fail = (code, message) => Object.assign(sourceError(code, message), { source: source.name });
+  const get = async (source, url, { timeoutMs, stallTimeoutMs, as = "text", maxBytes, onProgress } = {}, lane = null, exclusive = false) => {
+    const fail = (code, message, answered = false) => Object.assign(sourceError(code, message), { source: source.name, answered });
     if (typeof fetchImpl !== "function") throw fail("network", "no network access");
     const target = source.prefix && isGithubUrl(url) ? `${source.prefix}${url}` : url;
     const controller = new AbortController();
@@ -205,63 +211,102 @@ export function createMarketDownloader({ fetchImpl, now = () => Date.now(), pref
         stallTimer.unref?.();
       }
     };
+    const onActivity = () => {
+      armStall();
+      lane?.moved();
+    };
+    const onLaneAbort = () => controller.abort();
+    lane?.signal.addEventListener("abort", onLaneAbort, { once: true });
     armStall();
     try {
       const res = await fetchImpl(target, { signal: controller.signal });
-      armStall();
-      if (res?.status === 404) return { missing: true };
-      if (!res?.ok) throw fail("network", `answered ${res?.status ?? "nothing"}`);
+      onActivity();
+      if (res?.status === 404) {
+        lane?.missing();
+        return { missing: true };
+      }
+      if (!res?.ok) throw fail("network", `answered ${res?.status ?? "nothing"}`, Boolean(res));
       const expectedLen = expectedContentLength(res.headers);
       if (as === "bytes") {
-        const bytes = await readStreamBytes(res, maxBytes, onProgress, armStall, fail);
+        const bytes = await readStreamBytes(res, maxBytes, onProgress, onActivity, fail, exclusive ? lane : null);
         if (typeof maxBytes === "number" && bytes.length > maxBytes) throw fail("too-large", `sent more than ${maxBytes} bytes`);
-        if (expectedLen !== null && bytes.length < expectedLen) throw fail("network", `stream truncated (${bytes.length}/${expectedLen} bytes)`);
+        if (expectedLen !== null && bytes.length < expectedLen) throw fail("network", `stream truncated (${bytes.length}/${expectedLen} bytes)`, true);
         return { missing: false, bytes };
       }
       if (res.body?.getReader) {
-        const bytes = await readStreamBytes(res, maxBytes, null, armStall, fail);
-        if (expectedLen !== null && bytes.length < expectedLen) throw fail("network", `stream truncated (${bytes.length}/${expectedLen} bytes)`);
+        const bytes = await readStreamBytes(res, maxBytes, null, onActivity, fail, null);
+        if (expectedLen !== null && bytes.length < expectedLen) throw fail("network", `stream truncated (${bytes.length}/${expectedLen} bytes)`, true);
         return { missing: false, text: bytes.toString("utf8") };
       }
       const text = await res.text();
-      if (expectedLen !== null && Buffer.byteLength(text, "utf8") < expectedLen) throw fail("network", `stream truncated (${Buffer.byteLength(text, "utf8")}/${expectedLen} bytes)`);
+      if (expectedLen !== null && Buffer.byteLength(text, "utf8") < expectedLen) throw fail("network", `stream truncated (${Buffer.byteLength(text, "utf8")}/${expectedLen} bytes)`, true);
       return { missing: false, text };
     } catch (error) {
       if (error?.source === source.name) throw error;
       throw fail("network", controller.signal.aborted ? (abortReason ?? "timed out") : `could not be reached (${String(error?.message ?? error)})`);
     } finally {
+      lane?.signal.removeEventListener("abort", onLaneAbort);
       if (totalTimer) clearTimeout(totalTimer);
       if (stallTimer) clearTimeout(stallTimer);
     }
   };
 
-  const run = async (url, attempt, what = "the file", { mirrors = true, stage = null, singleSourceRetries = 1 } = {}) => {
-    const failures = [];
-    const viaMirrors = mirrors && !(typeof directOnly === "function" && directOnly(url));
-    const list = viaMirrors ? ordered(url) : [{ name: DIRECT, prefix: "" }];
-    const maxAttemptsPerSource = list.length === 1 && singleSourceRetries > 0 ? 1 + singleSourceRetries : 1;
-    for (const source of list) {
-      for (let attemptIndex = 0; attemptIndex < maxAttemptsPerSource; attemptIndex += 1) {
-        try {
-          const value = await attempt({ name: source.name, get: (target, options) => get(source, target, options) });
-          const at = now();
-          preferred = { name: source.name, at };
-          last = { name: source.name, at };
-          return value;
-        } catch (error) {
-          const canRetry = attemptIndex + 1 < maxAttemptsPerSource && error?.code === "network";
-          if (!canRetry) {
-            failures.push({ source: source.name, error });
-            break;
-          }
-        }
+  const fromOnlySource = async (source, attempt, retries) => {
+    for (let left = retries; ; left -= 1) {
+      try {
+        return { ok: true, value: await attempt({ name: source.name, get: (target, options) => get(source, target, options) }), source };
+      } catch (error) {
+        if (left <= 0 || error?.code !== "network") return { ok: false, failures: [{ source: source.name, error }] };
       }
     }
+  };
+
+  const run = async (url, attempt, what = "the file", { mirrors = true, stage = null, singleSourceRetries = 1, exclusive = false, scout = false } = {}) => {
+    const viaMirrors = mirrors && !(typeof directOnly === "function" && directOnly(url));
+    const pick = () => (viaMirrors ? ordered(url, scout) : { list: [{ name: DIRECT, prefix: "" }], hedge: false, proven: true });
+    let { list, hedge, proven } = pick();
+    let release = null;
+    const scouts = scout && list.length > 1;
+    if (scouts && !proven) {
+      while (scouting && !proven) {
+        const outcome = await scouting;
+        if (outcome) throw outcome;
+        ({ list, hedge, proven } = pick());
+      }
+      if (!proven) {
+        scouting = new Promise((resolve) => {
+          release = (error) => {
+            scouting = null;
+            resolve(error);
+          };
+        });
+      }
+    }
+    let unreachable = null;
+    try {
+      const outcome = list.length === 1
+        ? await fromOnlySource(list[0], attempt, singleSourceRetries)
+        : await raceSources(list, (source, lane) => attempt({ name: source.name, get: (target, options) => get(source, target, options, lane, exclusive) }), { hedge, silentMs, maxRacing: scout ? 2 : MAX_RACING });
+      if (outcome.ok) {
+        const at = now();
+        if (list.length > 1) preferred = { name: outcome.directLively ? DIRECT : outcome.source.name, at };
+        last = { name: outcome.source.name, at };
+        return outcome.value;
+      }
+      const error = exhausted(outcome.failures, what, stage);
+      if (outcome.failures.every((failure) => failure.error?.code === "network" && !failure.error.answered)) unreachable = error;
+      throw error;
+    } finally {
+      release?.(unreachable);
+    }
+  };
+
+  const exhausted = (failures, what, stage) => {
     const telling = failures.find((failure) => typeof failure.error?.code === "string" && failure.error.code !== "network") ?? failures[0];
     const tried = failures.map((failure) => failure.source);
     const summary = failures.map((failure) => `${failure.source}: ${String(failure.error?.message ?? failure.error)}`).join("; ");
     const data = { ...(telling?.error?.data ?? {}), tried, ...(stage ? { stage } : {}) };
-    throw sourceError(typeof telling?.error?.code === "string" ? telling.error.code : "network", `Could not get ${what} (${summary})`, data);
+    return sourceError(typeof telling?.error?.code === "string" ? telling.error.code : "network", `Could not get ${what} (${summary})`, data);
   };
 
   return { run, last: () => last };

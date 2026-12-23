@@ -7,7 +7,7 @@ use std::{
 use plugin_base::{find_node, Event, HostSpec, HostState, NodeSearch, NodeVersion, Supervisor, Timing, MINIMUM_NODE};
 use serde_json::Value;
 
-use super::{bisect, builtins_file, containment, node_status::{self, FailureCause, NodeGate, NodeStatus}, safe_mode::{self, Cause, Tracker}, enabled, host_args, on_by_default, host_env, host_files, host_origins, host_script, inspect_enabled, memory_of, resolve_max_old_space_mb, spec_for, window_origins, without_verbatim_prefix, HostFiles, HostMode, MEMORY_MEASURE};
+use super::{bisect, builtins_file, containment, node_status::{self, FailureCause, NodeGate, NodeStatus}, safe_mode::{self, Cause, Tracker}, enabled, host_args, on_by_default, host_env, host_files, host_origins, host_script, inspect_enabled, memory_of, resolve_max_old_space_mb, spec_for, track, window_origins, without_verbatim_prefix, HostFiles, HostMode, MEMORY_MEASURE};
 
 #[test]
 fn node_gets_the_installed_host_path_without_the_verbatim_prefix_it_cannot_resolve() {
@@ -774,4 +774,24 @@ fn the_generated_typescript_for_rust_methods_is_up_to_date() {
         let written = std::fs::read_to_string(dir.join(name)).unwrap_or_default().replace("\r\n", "\n");
         assert!(&written == text, "packages/plugin-services/src/generated/{name} is out of date; run pnpm gen:rust-types\n--- expected ---\n{text}");
     }
+}
+
+#[test]
+fn the_timers_hear_when_the_plugin_host_goes_away_and_comes_back() {
+    use fuyu_kernel::timer::standby::StandbyTimer;
+
+    let service = &crate::timer::background::timers().service;
+    let due_at = chrono::Utc::now().timestamp_millis() + 1000;
+    service.countdown_plugin_checked_in(vec![StandbyTimer { id: "wiring".into(), duration_ms: 60_000, due_at }], &[]);
+    assert_eq!(service.standby_rings_in(), None);
+
+    track(&Event::State(HostState::Down { generation: 1, reason: "asked to restart".into(), retry_in: Duration::ZERO }));
+    let away = service.standby_rings_in().expect("the kernel stands in once the host is down");
+    assert!(away > Duration::from_secs(10), "{away:?}");
+    track(&Event::State(HostState::Ready { generation: 2, pid: 1, ready: Value::Null }));
+    let ready = service.standby_rings_in().expect("the timer plugin has not reported yet");
+    assert!(ready < Duration::from_secs(5), "{ready:?}");
+
+    service.countdown_plugin_checked_in(Vec::new(), &[]);
+    assert_eq!(service.standby_rings_in(), None);
 }

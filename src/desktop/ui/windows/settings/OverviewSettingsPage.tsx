@@ -77,7 +77,7 @@ export function OverviewSettingsPage({
     <div className="settings-overview" data-search="off">
       {search}
       {paused && <SettingsGroup><NoticePauseRow searchable={false} /></SettingsGroup>}
-      <HomeQuick settings={settings} locale={locale} onLocaleChange={onLocaleChange} onChange={change} />
+      <HomeQuick settings={settings} locale={locale} onLocaleChange={onLocaleChange} onChange={change} onOpenPage={onOpenPage} />
       <HomeRecent settings={settings} onChange={change} onOpenRow={onOpenRow} />
 
       <section className="settings-group">

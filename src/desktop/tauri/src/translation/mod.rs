@@ -382,8 +382,8 @@ fn engines() -> Result<TranslatorEngines, UserError> {
 }
 
 #[host_service("translator.defaultEngine")]
-fn default_engine() -> Result<DefaultEngine, UserError> {
-    Ok(saved_settings::read().default_engine())
+fn default_engine(purpose: Option<String>) -> Result<DefaultEngine, UserError> {
+    Ok(saved_settings::read().engine_for(purpose.as_deref()))
 }
 
 #[tauri::command]
@@ -430,7 +430,7 @@ pub async fn translate_text(
     translate(hooks(), text, direction, provider, base_url, model, reasoning_effort).await.map(|translated| translated.text)
 }
 
-#[host_service("translator.translate", timeout_ms = 60_000)]
+#[host_service("translator.translate", timeout_ms = 120_000)]
 async fn translate_for_host(text: String, direction: String, provider: Option<String>, model: Option<String>) -> Result<Translated, UserError> {
     let choice = saved_settings::read().resolve_for_host_purpose(saved_settings::AiPurpose::Translate, provider.as_deref(), model.as_deref());
     translate(hooks(), text, direction, Some(choice.provider), None, choice.model, choice.reasoning_effort).await
@@ -622,6 +622,7 @@ macro_rules! tauri_commands {
             crate::translation::translate_text,
             crate::translation::rewrite::rewrite_text,
             crate::translation::ask::ask_ai,
+            crate::translation::ask::stop_ai_request,
             crate::translation::ask::ai_status,
             crate::translation::local_models::detect_local_models,
             crate::translation::provider_models::list_provider_models,

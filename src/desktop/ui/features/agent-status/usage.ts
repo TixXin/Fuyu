@@ -1,5 +1,6 @@
 import { liveUsage, walletAmount } from "../../lib/agent-usage/usage.ts";
 import type { AgentCost, AgentUsage, CostTotals, HoverUsage, UsageWindow } from "./api";
+import type { WorkbuddyEdition } from "../../lib/agent-usage/types";
 import { AGENT_USAGE_SOURCES, type AgentUsageItem, type AgentUsageLayout, type AgentUsageReset, type AgentUsageRingStyle, type AgentUsageShow, type AgentUsageSource, type AgentUsageStyle } from "./agentSettings.ts";
 
 export { isStale, liveUsage, untilReset, USAGE_STALE_MS, usageSourceLines } from "../../lib/agent-usage/usage.ts";
@@ -60,7 +61,7 @@ export const USAGE_SOURCE_ICONS: Record<AgentUsageSource, string> = { ...Object.
 
 export const PLAN_SOURCES: readonly AgentUsageSource[] = ["glm", "kimi"];
 
-export type CreditFigures = { kind: "credits"; today: number; sevenDay: number; plan?: string | null } | { kind: "balance"; currency: string; total: string };
+export type CreditFigures = { kind: "credits"; today: number; sevenDay: number; plan?: string | null; editions?: readonly WorkbuddyEdition[] } | { kind: "balance"; currency: string; total: string };
 
 export type UsageLine = { source: AgentUsageSource; usage: AgentUsage; credit?: undefined; cost?: CostTotals } | { source: CreditSource; credit: CreditFigures; usage?: undefined; cost?: undefined };
 
@@ -71,9 +72,16 @@ export function costOf(usages: AgentUsages, source: AgentUsageSource): CostTotal
 
 export function creditFigures(usage: HoverUsage | undefined): CreditFigures | null {
   if (!usage) return null;
-  if (usage.credits) return { kind: "credits", today: usage.credits.today, sevenDay: usage.credits.sevenDay, ...(usage.plan ? { plan: usage.plan } : {}) };
+  if (usage.credits) return { kind: "credits", today: usage.credits.today, sevenDay: usage.credits.sevenDay, ...(usage.plan ? { plan: usage.plan } : {}), ...(usage.editions?.length ? { editions: usage.editions } : {}) };
   const wallet = usage.wallets[0];
   return wallet ? { kind: "balance", currency: wallet.currency, total: walletAmount(wallet.total) } : null;
+}
+
+const ALL_EDITIONS: readonly WorkbuddyEdition[] = ["cn", "ai"];
+
+export function creditEditions(credit: CreditFigures): readonly WorkbuddyEdition[] {
+  if (credit.kind !== "credits") return [];
+  return credit.editions?.length ? credit.editions : ALL_EDITIONS;
 }
 
 function percentOf(usages: AgentUsages, source: AgentUsageSource): AgentUsage | null {

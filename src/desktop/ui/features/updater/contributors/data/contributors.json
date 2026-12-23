@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-22",
+  "generatedAt": "2026-12-23",
   "stats": {
-    "stars": 604,
+    "stars": 613,
     "forks": 13,
     "officialPlugins": 28,
-    "totalCommits": 9754,
+    "totalCommits": 10278,
     "totalIssues": 120
   },
   "codeContributors": [
@@ -34,7 +34,7 @@
       "id": "TixXin",
       "login": "TixXin",
       "tier": "maintainer",
-      "commits": 9344,
+      "commits": 9868,
       "issues": 0,
       "firstDate": "2026-11-03",
       "avatar": "gh-TixXin.png",
@@ -421,6 +421,13 @@
       "avatar": "wx-g-8da59556fa3f.jpg"
     },
     {
+      "id": "g-b909d3818c04",
+      "name": "一路向北",
+      "feedback": 8,
+      "firstDate": "2026-12-23",
+      "avatar": "wx-g-b909d3818c04.jpg"
+    },
+    {
       "id": "g-a9066f896208",
       "name": "Wyy",
       "feedback": 6,
@@ -545,6 +552,13 @@
       "feedback": 1,
       "firstDate": "2026-12-01",
       "avatar": "wx-g-9dff40528b51.jpg"
+    },
+    {
+      "id": "g-a8b6f572141f",
+      "name": "海波",
+      "feedback": 1,
+      "firstDate": "2026-12-23",
+      "avatar": "wx-g-a8b6f572141f.jpg"
     },
     {
       "id": "g-e452d7fd2a94",

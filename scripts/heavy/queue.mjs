@@ -2,6 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync,
 import os from "node:os";
 import path from "node:path";
 import { TARGET_ROOT_ENV } from "../build/build-dirs.mjs";
+import { bookedGB, settlingGB } from "./memory.mjs";
 
 export const HEAVY_ENV = "FUYU_HEAVY";
 const NOTE_EVERY_MS = 30_000;
@@ -132,13 +133,15 @@ export function canRunWeighted({
   needCpu = 2,
   needRamGB = 1.5,
   freeRamGB = 16,
+  browserRamGB = 0,
   laneBusy = false,
 }) {
   if (laneBusy) return false;
-  if (held.length === 0) return true;
+  if (held.length === 0 && browserRamGB === 0) return true;
   if (freeRamGB < minFreeRamGB) return false;
+  if (held.length === 0) return true;
   const used = usedResources(held);
-  return used.cpu + needCpu <= cpuBudget && used.ramGB + needRamGB <= ramBudgetGB;
+  return used.cpu + needCpu <= cpuBudget && used.ramGB + browserRamGB + needRamGB <= ramBudgetGB;
 }
 
 export const STARVED_AFTER_MS = 5 * 60 * 1000;
@@ -204,7 +207,7 @@ export function sameLane(a, b) {
 
 const minutes = (since, now) => Math.max(0, Math.round((now - since) / 60_000));
 
-export function waitingNote({ slots, held, ahead, now, lane = null, laneBusy = false, budget = null, cost = null, freeRamGB = null, load = null, maxLoad = null, reserved = [] }) {
+export function waitingNote({ slots, held, ahead, now, lane = null, laneBusy = false, budget = null, cost = null, freeRamGB = null, commitGB = null, browserRamGB = 0, load = null, maxLoad = null, reserved = [] }) {
   const running = held.map((entry) => `${entry.label}（${minutes(entry.since, now)} 分钟，pid ${entry.pid ?? "?"}）`).join("、") || "无";
   const why = laneBusy
     ? `正在跑的任务里有一个和你用同一个构建目录（${lane}），cargo 只能一个一个编，等它结束`
@@ -212,13 +215,15 @@ export function waitingNote({ slots, held, ahead, now, lane = null, laneBusy = f
       ? `本机 1 分钟负载 ${load.toFixed(1)} 不低于上限 ${maxLoad}，等负载回落`
       : budget && freeRamGB !== null && freeRamGB < budget.minFreeRamGB
       ? `空闲内存 ${freeRamGB.toFixed(1)} GB 低于底线 ${budget.minFreeRamGB} GB，等内存回落`
+      : budget && commitGB !== null
+      ? `可提交内存 ${commitGB.toFixed(1)} GB 低于底线 ${budget.minFreeRamGB} GB，等内存回落`
       : reserved.length
       ? `发版的 ${reserved.map((entry) => entry.label).join("、")} 在等，空出来的先留给它`
       : `你排在第 ${ahead + 1} 位`;
   if (budget) {
     const used = usedResources(held);
     const need = cost ? `，本任务需 ${cost.cpu} CPU / ${cost.ramGB} GB` : "";
-    return `[heavy] 资源预算 ${used.cpu}/${budget.cpuBudget} CPU、${used.ramGB.toFixed(1)}/${budget.ramBudgetGB} GB${need}。正在跑：${running}；${why}，轮到了会自动开始。`;
+    return `[heavy] 资源预算 ${used.cpu}/${budget.cpuBudget} CPU、${(used.ramGB + browserRamGB).toFixed(1)}/${budget.ramBudgetGB} GB${need}。正在跑：${running}；${why}，轮到了会自动开始。`;
   }
   return `[heavy] 这台机器同时最多跑 ${slots} 个重任务。正在跑：${running}；${why}，轮到了会自动开始。`;
 }
@@ -265,6 +270,8 @@ export function acquire({
   budget = null,
   cost = null,
   freeRam = availableRamGB,
+  freeCommit = () => null,
+  browsers = () => [],
   maxLoad = null,
   readLoad = () => os.loadavg()[0],
   isAlive = alive,
@@ -297,15 +304,21 @@ export function acquire({
       const starved = budget ? starvedAhead({ earlier: earlier.filter((entry) => !entry.release), held: kept, now: now() }) : null;
       const load = maxLoad === null ? null : readLoad();
       const overloaded = load !== null && held.length > 0 && load >= maxLoad;
+      const pages = budget ? browsers(held) : [];
+      const browserRamGB = bookedGB(pages);
       const fits = !overloaded && (budget
-        ? canRunWeighted({ ...budget, held: starved ? [...kept, starved] : kept, needCpu, needRamGB, freeRamGB, laneBusy })
+        ? canRunWeighted({ ...budget, held: starved ? [...kept, starved] : kept, needCpu, needRamGB, freeRamGB, browserRamGB, laneBusy })
         : canRun({ slots, held: held.length, ahead, laneBusy }));
-      if (fits) {
+      const running = [...held, ...pages];
+      const commit = fits && budget && running.length ? freeCommit() : null;
+      const commitGB = commit === null ? null : commit - settlingGB(running, now()) - bookedGB(starved ? [...reserved, starved] : reserved);
+      const shortOfCommit = commitGB !== null && commitGB < budget.minFreeRamGB;
+      if (fits && !shortOfCommit) {
         const slot = claimSlot(slotDir, maxSlotFiles, { ...owner, since: now() });
         if (slot) return () => rmSync(slot, { recursive: true, force: true });
       }
       if (now() - noted >= NOTE_EVERY_MS) {
-        log(waitingNote({ slots, held, ahead, now: now(), lane, laneBusy, budget, cost: budget ? { cpu: needCpu, ramGB: needRamGB } : null, freeRamGB, load, maxLoad, reserved }));
+        log(waitingNote({ slots, held, ahead, now: now(), lane, laneBusy, budget, cost: budget ? { cpu: needCpu, ramGB: needRamGB } : null, freeRamGB, commitGB: shortOfCommit ? commitGB : null, browserRamGB, load, maxLoad, reserved }));
         noted = now();
       }
       sleep(pollMs);

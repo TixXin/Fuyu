@@ -3,6 +3,7 @@ import { useUnsupportedFeatures } from "../../../lib/platform";
 import type { IslandSettings } from "../../../lib/settings/types";
 import type { IslandHost } from "../../plugin-kernel/islandHost";
 import { defineSlot } from "../../plugin-kernel/slots";
+import { useChatUnread } from "../feed/useChatUnread";
 import { IM_SOURCE_IDS } from "../im-sources/imSourcesState";
 import { useArrivalsHeading } from "../island/useArrivalsHeading";
 import { useIslandBanner } from "../island/useIslandBanner";
@@ -59,10 +60,11 @@ function MessagesRunner({ settings, mode, page, isTucked, quiet, host, openIslan
     notices, mode, page, openIslandPage, collapseIsland, onOpenMessages: openMessages, host,
   });
   const mailOn = useMailEnabled(settings.mailEnabled);
-  const hold = useTuckHold({ ...settings, mailEnabled: mailOn }, { messagesOpen: mode === "expanded" && page === "qq", notices });
   useSourceReconcile(settings.mailEnabled);
   const qq = qqNotifications.snapshot.enabled && !unsupported.has("qq");
   const wechat = wechatReminders.snapshot.enabled && !unsupported.has("wechat");
+  const unread = useChatUnread({ qq: qq ? qqNotifications.snapshot : null, wechat: wechat ? wechatReminders.snapshot : null, im: imSources.snapshots });
+  const hold = useTuckHold({ ...settings, mailEnabled: mailOn }, { messagesOpen: mode === "expanded" && page === "qq", notices, unread });
   const enabledSources = useMemo<Record<MessageSource, boolean>>(() => ({
     qq,
     wechat,
@@ -105,6 +107,7 @@ function MessagesRunner({ settings, mode, page, isTucked, quiet, host, openIslan
     plugin: pluginNotifications,
     im: imSources,
     enabledSources,
+    unread,
     preview: barPreview,
     source: messageSource,
     open: openMessages,

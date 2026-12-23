@@ -101,6 +101,24 @@ test("the first question carries the screenshot, follow-ups carry the conversati
   assert.match(systemPrompt(image), /picture in the first message/);
 });
 
+test("a long conversation about a screenshot drops old turns instead of passing the limit of one conversation", () => {
+  const LIMIT = 20_000;
+  const size = (sent) => sent.reduce((sum, message) => sum + (message.text?.length ?? 0), 0);
+  const text = { kind: "text", text: "字".repeat(MAX_SCREENSHOT_TEXT) };
+  const turn = (index, length) => ({ question: `q${index}`, answer: "答".repeat(length) });
+  const long = screenshotMessages(text, Array.from({ length: 7 }, (_, index) => turn(index, 2500)), "问".repeat(MAX_QUESTION));
+  assert.ok(size(long) <= LIMIT, `sent ${size(long)}`);
+  assert.ok(long[0].text.includes(text.text) && long[0].text.endsWith("q0"), "the screenshot's words stay");
+  assert.equal(long.at(-3).text, "q6", "the newest turns are the ones that stay");
+  const hugeFirst = screenshotMessages(text, [turn(0, 15_000), turn(1, 200)], "last");
+  assert.ok(size(hugeFirst) <= LIMIT);
+  assert.deepEqual(hugeFirst.map((message) => message.role), ["user", "assistant", "user"]);
+  assert.ok(hugeFirst[0].text.includes(text.text) && hugeFirst[0].text.endsWith("q1"));
+  const onlyHuge = screenshotMessages(text, [turn(0, 15_000)], "last");
+  assert.equal(onlyHuge.length, 1);
+  assert.ok(onlyHuge[0].text.endsWith("last"));
+});
+
 test("an empty first question asks the default one, and questions have a limit", () => {
   assert.equal(questionFor("  ", "这是什么？"), "这是什么？");
   assert.equal(questionFor(" 为什么 ", "这是什么？"), "为什么");

@@ -3,6 +3,7 @@ const PAGE_MODULES = import.meta.glob([
   "../../../src/desktop/ui/features/*/*SettingsPage.tsx",
   "../../../src/desktop/ui/features/*/settings/*Page.tsx",
   "../../../src/desktop/ui/features/timer/*Group.tsx",
+  "../../../src/desktop/ui/features/updater/contributors/ContributorsSection.tsx",
   "../../../src/desktop/ui/features/agent-status/AgentRemoteHostsSettings.tsx",
   "../../../src/desktop/ui/features/agent-status/approvals/AgentApprovalSettings.tsx",
   "../../../src/desktop/ui/features/agent-status/sounds/SoundSettingsSection.tsx",

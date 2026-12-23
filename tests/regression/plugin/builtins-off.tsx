@@ -5,6 +5,8 @@ import { listen } from "@tauri-apps/api/event";
 import "../../../src/desktop/ui/styles/tokens.css";
 import { BUILTINS, FAKE, ledger, switchOff } from "./builtinsOffMocks";
 import { flush, ownersOfItems, residue, seenIn, waitUntil, walk, type Domains } from "./builtinsOffWalk";
+import { loadIslandPages } from "../island/islandPageModules";
+import { loadSettingsPages } from "../settings/settingsPageModules";
 import { classDomains, ipcDomains } from "../../../src/desktop/ui/features/plugin-kernel/featureDomains";
 import { defineSlot } from "../../../src/desktop/ui/features/plugin-kernel/slots";
 import { islandContributions, useIslandContributions } from "../../../src/desktop/ui/features/plugin-kernel/useIslandContributions";
@@ -76,7 +78,7 @@ async function offPass(id: string, table: Domains, fake = false) {
   await switchOff([id], fake);
   await mount();
   const before = ledger.snapshot().calls;
-  const places = await walk();
+  const places = await walk((place) => showProgress(`${id} is off, last seen: ${place}`));
   if (fake) {
     await waitUntil(() => (ledger.snapshot().calls["lab_leaky_poll"] ?? 0) > (before["lab_leaky_poll"] ?? 0));
   } else {
@@ -91,12 +93,16 @@ async function offPass(id: string, table: Domains, fake = false) {
 
 const results = document.getElementById("results")!;
 const messages: string[] = [];
+const showProgress = (now: string) => {
+  results.textContent = [...messages, now].join("\n");
+};
 const check = (condition: unknown, message: string) => {
   if (!condition) throw new Error(message);
   messages.push(`PASS ${message}`);
 };
 
 try {
+  await Promise.all([loadIslandPages(), loadSettingsPages()]);
   const owners = ownersOfItems();
   if (!only) await selfChecks();
   if (!selfOnly) await featureChecks(owners);
@@ -112,10 +118,10 @@ try {
 
 async function selfChecks() {
   await mount();
-  const baseline = await walk();
+  const baseline = await walk((place) => showProgress(`everything is on, last seen: ${place}`));
   await unmount();
   check(baseline.size > 20 && [...baseline.keys()].some((label) => label.startsWith("island page")) && [...baseline.keys()].some((label) => label.startsWith("settings")), `The walk reaches the collapsed island, its pages and the settings pages (${baseline.size} places)`);
-  check(seenIn(baseline, domains.classes, "timer").length > 0 && seenIn(baseline, domains.classes, "translation").length > 0, "With everything on, the walk sees the timer's and the translation's own classes");
+  check(["timer", "translation"].every((id) => seenIn(baseline, domains.classes, id).includes(`island page ${id}`)), "With everything on, the walk sees the timer's and the translation's own classes on their pages");
 
   const unregister = [
     defineSlot("island.dev/v1").add({ id: "lab-leaky", component: LeakyOwned }, FAKE),
