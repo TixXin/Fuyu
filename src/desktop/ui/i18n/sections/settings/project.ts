@@ -173,7 +173,7 @@ export type SettingsProjectText = {
       confirmTitle: (from: string, to: string) => string;
       skipNotice: (version: string) => string;
       lostSettings: (version: string) => string;
-      lostSetting: Record<"screenshotHistory" | "titleOnly" | "presets" | "notFullscreen", string>;
+      lostSetting: Record<"screenshotHistory" | "titleOnly" | "presets" | "notFullscreen" | "pluginEngine", string>;
       lostSettingsComeBack: string;
       restoreBackup: (time: string) => string;
       restoreBackupHint: string;
@@ -377,6 +377,7 @@ export const zhCN: SettingsProjectText = {
         titleOnly: "「只推标题」不起作用，发到聊天里的会话通知会带上回复内容。",
         presets: "样式预设只显示前 6 个，其余的可能会被删掉。",
         notFullscreen: "「不当全屏」名单不起作用，里面的程序铺满屏幕时，岛可能又会消失。",
+        pluginEngine: "「AI 服务」里选的插件翻译引擎会变回 DeepSeek。",
       },
       lostSettingsComeBack: "之后再升回来，会自动补回这些设置。",
       restoreBackup: (time) => `同时恢复升级前的数据备份（${time}）`,
@@ -581,6 +582,7 @@ export const en: SettingsProjectText = {
         titleOnly: "“Titles only” has no effect, so session notices sent to chats include the reply again.",
         presets: "Only the first 6 style presets are shown. The others may be deleted.",
         notFullscreen: "The “Not full screen” list has no effect, so the island may disappear again when those programs fill the screen.",
+        pluginEngine: "The plugin translation engine chosen under “AI services” goes back to DeepSeek.",
       },
       lostSettingsComeBack: "These settings are put back automatically when you update again.",
       restoreBackup: (time) => `Also restore the pre-update data backup (${time})`,
