@@ -8,11 +8,11 @@ function lines(text) {
   return (text ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
 }
 
-function statusOnMain(root, id) {
+function statusOnMain(root, id, base) {
   const old = [`${TASKS_DIR}/${id}.md`, `${TASKS_DIR}/archive/${id}.md`, `${TASKS_DIR}/archive/${groupOf(id)}/${id}.md`];
   const paths = [taskPath(id, false), taskPath(id, true), ...old];
   for (const file of paths) {
-    const text = tryGit(["show", `origin/main:${file}`], root);
+    const text = tryGit(["show", `${base}:${file}`], root);
     if (text !== null) {
       try {
         return parseTask(text).fields.status;
@@ -63,8 +63,8 @@ export function placeholderProblems(tasks, changed) {
     .map((task) => `${task.fields.id} 还是 pnpm tasks id 留下的占位文件，先用 pnpm tasks add ${task.fields.id} --title ... 补全，或删掉它`);
 }
 
-export function landingProblems(root) {
-  const changedFiles = lines(tryGit(["diff", "--name-only", "origin/main...HEAD", "--", TASKS_DIR], root));
+export function landingProblems(root, base = "origin/main") {
+  const changedFiles = lines(tryGit(["diff", "--name-only", `${base}...HEAD`, "--", TASKS_DIR], root));
   if (changedFiles.length === 0) return [];
   const changed = new Set(changedFiles.map((file) => path.basename(file, ".md")));
   const headTasks = tasksAt(root, "HEAD", changedFiles);
@@ -72,16 +72,16 @@ export function landingProblems(root) {
     ...placeholderProblems(headTasks, changed),
     ...doneProblems(headTasks, {
       changed,
-      landing: lines(tryGit(["log", "--format=%s", "origin/main..HEAD"], root)),
-      history: lines(tryGit(["log", "--format=%s", "origin/main"], root)),
+      landing: lines(tryGit(["log", "--format=%s", `${base}..HEAD`], root)),
+      history: lines(tryGit(["log", "--format=%s", base], root)),
       commitExists: (hash) => tryGit(["cat-file", "-e", `${hash}^{commit}`], root) !== null,
-      wasDone: (id) => statusOnMain(root, id) === "已完成",
+      wasDone: (id) => statusOnMain(root, id, base) === "已完成",
     }),
   ];
 }
 
-export function hostReminders(root, { host, aliases = [] }) {
-  const changed = lines(tryGit(["diff", "--name-only", "origin/main...HEAD"], root));
+export function hostReminders(root, { host, aliases = [], base = "origin/main" }) {
+  const changed = lines(tryGit(["diff", "--name-only", `${base}...HEAD`], root));
   if (!changed.some((file) => !file.startsWith(`${TASKS_DIR}/`))) return [];
   return readAll(root)
     .filter((task) => claimState(task, { host, aliases }) === "mine")

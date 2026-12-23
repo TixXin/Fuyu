@@ -302,10 +302,10 @@ function show(root, id) {
   return 0;
 }
 
-function landing(root) {
-  for (const line of hostReminders(root, thisMachine())) console.warn(`[tasks] ${line}`);
+function landing(root, base = "origin/main") {
+  for (const line of hostReminders(root, { ...thisMachine(), base })) console.warn(`[tasks] ${line}`);
   for (const line of orphanLines(orphanPlaceholders(root))) console.warn(`[tasks] ${line}`);
-  const problems = landingProblems(root);
+  const problems = landingProblems(root, base);
   for (const problem of problems) console.error(`[tasks] ${problem}`);
   return problems.length ? 1 : 0;
 }
@@ -381,7 +381,7 @@ async function main(argv) {
       return problems.length ? 1 : 0;
     }
     case "landing":
-      return landing(root);
+      return landing(root, options._[0]);
     default:
       throw new Error(`未知命令 ${command}；见 scripts/tasks/tasks.mjs 开头的说明`);
   }

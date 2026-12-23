@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { CHANGE_BASE_ENV, changesSince, ownBase } from "../heavy/changeBase.mjs";
 import { PREPUSHED_SHA_ENV, prepushCommit, remoteConfig } from "../heavy/remote.mjs";
 import { formatPostmergeReport, runPostmergeCheck } from "./postmergeCheck.mjs";
 import { INTEGRATION_BRANCH, git, mainCheckoutOf, tryGit } from "./settings.mjs";
@@ -323,16 +324,22 @@ async function runVerify(request, main, sha, { explicitOnly = false } = {}) {
     const bases = [...new Set(Object.values(carried).map((s) => s.slice(0, 9)))].join("、");
     console.log(`[verify] 对比上次已过提交 ${bases}：未改对应范围，自动沿用 ${carriedNames.join("、")}；本次只跑 ${runSteps.join("、") || "无"}（加 --full 可强制全跑）。`);
   }
+  const base = ownBase(main);
+  const { problem } = runSteps.includes("verify") ? changesSince(base, { cwd: main, head: sha }) : {};
+  if (problem) {
+    console.error(`[verify] ${sha.slice(0, 9)} ${problem}，没有可以验的改动。已经合入的不用再验；没合入就先 git fetch origin，看 origin/main 对不对。`);
+    return 1;
+  }
   const dir = verifyDirOf(main);
   const local = runSteps.filter((step) => step !== "ci");
   const remoteHost = remoteConfig();
-  const usePrepushed = Boolean(remoteHost && local.length > 0 && !request.pages.length && prepushCommit(sha, remoteHost, { cwd: main }));
+  const usePrepushed = Boolean(remoteHost && local.length > 0 && !request.pages.length && prepushCommit(sha, remoteHost, { cwd: main, env: { ...process.env, [CHANGE_BASE_ENV]: base } }));
   let stepCwd = dir;
-  let extraEnv = {};
+  const extraEnv = { [CHANGE_BASE_ENV]: base };
   if (usePrepushed) {
     console.log(`[verify] 已将 ${sha.slice(0, 9)} 一次性推到 ${remoteHost.host}，跳过本地验证目录安装，直接并行派发远程。`);
     stepCwd = main;
-    extraEnv = { [PREPUSHED_SHA_ENV]: sha };
+    extraEnv[PREPUSHED_SHA_ENV] = sha;
   } else if (local.length && !prepare(dir, sha, request.force)) {
     return 1;
   }

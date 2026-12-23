@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { sizeTargets } from "../check/check-file-size.mjs";
 import { moduleOf, rustSourceRoots, sourceOwner, TAURI_DIR, workspaceMembers } from "../check/rust-roots.mjs";
+import { CHANGE_BASE_ENV, changesSince } from "../heavy/changeBase.mjs";
 import { HEAVY_ENV } from "../heavy/queue.mjs";
 import { remoteConfig } from "../heavy/remote.mjs";
 import { builtinsOffReached, featureOfFile, isBuiltinsOffPage } from "./builtins-off-pages.mjs";
@@ -168,13 +169,23 @@ function testFiles(dir) {
   });
 }
 
-function changedFiles(since) {
-  const run = (args) => spawnSync("git", args, { cwd: ROOT, encoding: "utf8" }).stdout.split("\n").filter(Boolean);
-  return [...new Set([
-    ...(since ? run(["diff", "--name-only", `${since}...HEAD`]) : []),
-    ...run(["diff", "--name-only", "HEAD"]),
-    ...run(["ls-files", "--others", "--exclude-standard"]),
-  ])];
+export function changedFiles(since, root = ROOT) {
+  const run = (args) => {
+    const { status, stdout, stderr } = spawnSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    if (status !== 0) throw new Error(`git ${args[0]} 没跑成：${stderr?.trim().split("\n")[0]}`);
+    return stdout.split("\n").filter(Boolean);
+  };
+  const { files = [], problem } = since === null ? {} : changesSince(since || "（没写提交）", { cwd: root });
+  if (files === null) throw new Error(`--since ${problem}`);
+  const changed = [...new Set([...files, ...run(["diff", "--name-only", "HEAD"]), ...run(["ls-files", "--others", "--exclude-standard"])])];
+  if (problem && !changed.length) throw new Error(`--since ${problem}，也没有没提交的改动`);
+  return changed;
+}
+
+function pickChanged(explicit, since, env) {
+  if (explicit.length) return explicit;
+  if (env[HEAVY_ENV] === "1" && env[CHANGE_BASE_ENV]) throw new Error("这里是远程机器的副本，没提交的改动已经打成了提交，挑不出来。在发起的那台直接跑 pnpm test:changed，不要套 pnpm heavy");
+  return changedFiles(since);
 }
 
 export const lintable = (changed, exists = existsSync) => changed.filter((file) => /\.(ts|tsx|mjs|js)$/.test(file) && !file.startsWith("src/desktop/tauri/") && exists(path.join(ROOT, file)));
@@ -301,10 +312,16 @@ function main(args, env = process.env) {
   const planAt = args.indexOf("--plan");
   if (planAt >= 0) return report(runPlan(decodePlan(args[planAt + 1])));
   const at = args.indexOf("--since");
-  const since = at >= 0 ? args[at + 1] : null;
+  const since = at >= 0 ? args[at + 1] ?? "" : null;
   const dryRun = args.includes("--dry-run");
   const explicit = args.filter((arg, index) => !arg.startsWith("--") && args[index - 1] !== "--since");
-  const changed = explicit.length ? explicit : changedFiles(since);
+  let changed;
+  try {
+    changed = pickChanged(explicit, since, env);
+  } catch (error) {
+    console.error(`[test:changed] ${error.message}`);
+    return 1;
+  }
   if (!changed.length) {
     console.log("[test:changed] 没有改动（没提交的和 --since 之后的都没有）。");
     return 0;
