@@ -29,6 +29,8 @@ export type AiAskText = {
   queuedTag: string;
   queueFull: string;
   tooLong: (limit: number) => string;
+  passage: (count: number) => string;
+  passageRemove: string;
   editQueued: string;
   cancelQueued: string;
   sendQueued: string;
@@ -110,6 +112,8 @@ export const zhCN: AiText = {
     queuedTag: "排队中",
     queueFull: "追问队列已满",
     tooLong: (limit) => `最多 ${limit} 字，删短一点再发`,
+    passage: (count) => `选文太长，只带上前 ${count} 字；直接发送，或在上面写问题`,
+    passageRemove: "不带这段选文",
     editQueued: "编辑排队追问",
     cancelQueued: "取消排队",
     sendQueued: "立即发送",
@@ -182,6 +186,8 @@ export const en: AiText = {
     queuedTag: "Queued",
     queueFull: "Follow-up queue is full",
     tooLong: (limit) => `At most ${limit} characters; shorten it and send again`,
+    passage: (count) => `The selected text is too long, so only its first ${count} characters go along; send as is, or type a question above`,
+    passageRemove: "Leave the selected text out",
     editQueued: "Edit queued follow-up",
     cancelQueued: "Remove from queue",
     sendQueued: "Send now",

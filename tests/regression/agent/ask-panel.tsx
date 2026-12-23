@@ -7,6 +7,7 @@ import { aiV1, todosV1, type AiMessage } from "@fuyu/plugin-services";
 import { I18nProvider } from "../../../src/desktop/ui/i18n";
 import { windowServices } from "../../../src/desktop/ui/features/plugin-kernel/services";
 import { AskPanel } from "../../../src/desktop/ui/features/ask/AskPanel";
+import { checkLongPassage } from "./askPanelPassageChecks";
 import { checkTyping } from "./askPanelTypingChecks";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
@@ -78,17 +79,20 @@ windowServices.provide(todosV1, {
 const settingsOpened: string[] = [];
 let setShown: (shown: boolean) => void = () => undefined;
 let setMounted: (mounted: boolean) => void = () => undefined;
+let setPrefill: (text: string) => void = () => undefined;
 
 function Page({ frame }: { frame: string }) {
   const [visible, setVisible] = useState(true);
   const [mounted, setPageMounted] = useState(true);
+  const [prefill, setText] = useState("");
   if (frame === "dark") {
     setShown = setVisible;
     setMounted = setPageMounted;
+    setPrefill = setText;
   }
   return (
     <div style={{ height: "100%" }}>
-      {mounted && <AskPanel visible={visible} openedAt={1} prefill="" openTranslationSettings={() => settingsOpened.push(frame)} />}
+      {mounted && <AskPanel visible={visible} openedAt={1} prefill={prefill} openTranslationSettings={() => settingsOpened.push(frame)} />}
     </div>
   );
 }
@@ -206,6 +210,7 @@ try {
   await until(() => $$(".ask-panel__action").length === 3);
 
   await checkTyping({ check, until, type, key, imeKey: (name) => press(name, 229), edit, click, voiceState, input, status, all: $$, asked, pauseAnswers });
+  await checkLongPassage({ check, until, type, key, click, input, all: $$, asked, open: (text) => act(async () => { setPrefill(text); }) });
 
   await type("草稿");
   check(await key("Escape") && input().value === "", "有字时 Esc 先清空");

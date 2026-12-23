@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ArrowUp, Mic, RotateCcw, Square } from "lucide-react";
+import { ArrowUp, Mic, RotateCcw, Square, X } from "lucide-react";
 import { todosV1 } from "@fuyu/plugin-services";
 import { AiSourceBadge } from "../../components/ai-source/AiSourceBadge";
 import { useErrorText, useTranslation } from "../../i18n";
 import { windowServices } from "../plugin-kernel/services";
-import { isTooLong, MAX_QUESTION, noteFrom, todoFrom, withSpoken, type AskTurn } from "./conversation.ts";
+import { isTooLong, MAX_QUESTION, noteFrom, questionOf, todoFrom, withPassage, withSpoken, type AskTurn } from "./conversation.ts";
 import { AskQueueView } from "./AskQueueView";
 import { AskFailureView, AskTurnView, type AnswerActions } from "./AskTurnView";
 import { useAskConversation } from "./useAskConversation.ts";
@@ -29,6 +29,7 @@ export function AskPanel({ visible, openedAt, prefill, openTranslationSettings }
   const t = useTranslation().ai.ask;
   const errorText = useErrorText();
   const [text, setText] = useState("");
+  const [passage, setPassage] = useState("");
   const [note, setNote] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
@@ -43,12 +44,14 @@ export function AskPanel({ visible, openedAt, prefill, openTranslationSettings }
   useEffect(() => () => window.clearTimeout(noteTimer.current), []);
 
   const send = useCallback((value: string) => {
-    const outcome = ask(value);
-    if (outcome === "sent" || outcome === "queued") setText("");
-    else setText(value);
+    const outcome = ask(withPassage(value, passage).question);
+    if (outcome === "sent" || outcome === "queued") {
+      setText("");
+      setPassage("");
+    } else setText(value);
     if (outcome === "full") flash(t.queueFull);
     if (outcome === "long") flash(t.tooLong(MAX_QUESTION));
-  }, [ask, flash, t]);
+  }, [ask, flash, passage, t]);
   const fits = useCallback((value: string) => {
     if (isTooLong(value)) flash(t.tooLong(MAX_QUESTION));
     return !isTooLong(value);
@@ -61,10 +64,13 @@ export function AskPanel({ visible, openedAt, prefill, openTranslationSettings }
   useEffect(() => {
     if (!visible) {
       setText("");
+      setPassage("");
       setNote(null);
       return;
     }
-    setText(prefill);
+    const long = isTooLong(prefill);
+    setText(long ? "" : prefill);
+    setPassage(long ? questionOf(prefill) : "");
     inputRef.current?.focus();
     const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
     return () => window.cancelAnimationFrame(frame);
@@ -118,6 +124,7 @@ export function AskPanel({ visible, openedAt, prefill, openTranslationSettings }
         : voice.view?.kind === "error"
           ? errorText(voice.view.error)
           : null;
+  const ready = text.trim() !== "" || passage !== "";
   const status = voiceStatus ?? note ?? (trimmed ? t.turnsTrimmed : null);
 
   return (
@@ -150,16 +157,24 @@ export function AskPanel({ visible, openedAt, prefill, openTranslationSettings }
             {recording ? <Square size={13} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" /> : <Mic size={14} strokeWidth={1.9} absoluteStrokeWidth aria-hidden="true" />}
           </button>
         )}
-        {turns.length > 0 && !text ? (
+        {turns.length > 0 && !text && !passage ? (
           <button type="button" className="ask-panel__icon" aria-label={t.restart} title={t.restart} disabled={busy} onClick={() => { restart(); inputRef.current?.focus(); }}>
             <RotateCcw size={14} strokeWidth={1.9} absoluteStrokeWidth aria-hidden="true" />
           </button>
         ) : (
-          <button type="button" className="ask-panel__icon ask-panel__icon--send" aria-label={busy ? t.queueSend : t.send} title={busy ? t.queueSend : t.send} disabled={!text.trim()} onClick={() => send(text)}>
+          <button type="button" className="ask-panel__icon ask-panel__icon--send" aria-label={busy ? t.queueSend : t.send} title={busy ? t.queueSend : t.send} disabled={!ready} onClick={() => send(text)}>
             <ArrowUp size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
           </button>
         )}
       </label>
+      {passage && (
+        <div className="ask-panel__passage">
+          <span className="ask-panel__passage-text">{t.passage(withPassage(text, passage).taken)}</span>
+          <button type="button" className="ask-panel__mini-btn" aria-label={t.passageRemove} title={t.passageRemove} onClick={() => { setPassage(""); inputRef.current?.focus(); }}>
+            <X size={12} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
+          </button>
+        </div>
+      )}
       {turns.length === 0 && setupFailure && <AskFailureView failure={setupFailure} openTranslationSettings={openTranslationSettings} />}
       {turns.length > 0 && (
         <div className="ask-panel__thread" ref={threadRef}>

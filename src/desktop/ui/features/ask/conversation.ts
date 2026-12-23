@@ -31,6 +31,14 @@ export function questionOf(text: string): string {
 
 export const isTooLong = (text: string) => questionOf(text).length > MAX_QUESTION;
 
+export function withPassage(typed: string, passage: string): { question: string; taken: number } {
+  const question = questionOf(typed);
+  if (!passage) return { question, taken: 0 };
+  const lead = question ? `${question}\n\n` : "";
+  const cut = passage.slice(0, Math.max(0, MAX_QUESTION - lead.length)).replace(/[\ud800-\udbff]$/, "");
+  return cut ? { question: `${lead}${cut}`, taken: cut.length } : { question, taken: 0 };
+}
+
 export function withSpoken(typed: string, spoken: string): string {
   const before = typed.trim();
   return before ? `${before}${/[\x21-\x7e]$/.test(before) ? " " : ""}${spoken}` : spoken;
