@@ -1,12 +1,12 @@
 ---
-status: active
+status: implemented
 task: E113.19.20
 last_reviewed: 2026-12-20
 ---
 
 # 手机上新建会话的设计
 
-状态：已拍板并完成首版实现（2026-12-20 总管拍板：第八节七个待拍板点一律按文档推荐项执行；已本机核实 `~/.claude.json` 的 `projects.<abs-path>.hasTrustDialogAccepted` 字段存在并接入内核校验；手机端入口由 `NEW_SESSION_ENABLED = false` 门控，待独立安全审查与 Mac 真机实测通过后开启）。任务见 [E113.19.20](../tasks/E/E113.19.20.md)，协议总表见 [mobile-agent-protocol.md](plugins/mobile-agent-protocol.md)，已有安全复审见 [security-review.md](../investigations/mobile/security-review.md)。
+状态：已拍板并完成首版实现（2026-12-20 总管拍板：第八节七个待拍板点一律按文档推荐项执行；已本机核实 `~/.claude.json` 的 `projects.<abs-path>.hasTrustDialogAccepted` 字段存在并接入内核校验；手机端入口由 `NEW_SESSION_ENABLED = false` 门控，待独立安全审查与 Mac 真机实测通过后开启）。任务见 [E113.19.20](../tasks/0-archive/E/E113.19.20.md)，协议总表见 [mobile-agent-protocol.md](plugins/mobile-agent-protocol.md)，已有安全复审见 [security-review.md](../investigations/mobile/security-review.md)。
 
 这项能力等于让手机在电脑上启动一个能读写文件、能跑命令的程序，是整个手机远控里风险最高的一项。本方案的取舍一律先看安全，再看方便。
 

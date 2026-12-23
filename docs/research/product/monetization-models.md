@@ -2,7 +2,7 @@
 
 > 日期：2026-12-17（文中价格、费率、star 数都是这天查的，会变）。问题：用户问「AI 时代人人都能写软件，浮屿又是开源项目，它还能收哪些钱——订阅、买断、增值服务——各怎么定价、怎么收款、有什么法律和口碑风险，建议怎么走」。范围：四路联网调研——① 竞品和相似产品的定价（Mac / Windows 刘海岛、AI 代理伴侣与手机远控、启动器、国内单功能工具，V2EX / 少数派上的用户态度）；② 开源（GPL / AGPL）桌面软件的收费案例、公开收入数字、「vibe coding」后的护城河评论；③ 可收费的增值服务（中继与推送、云同步、AI 额度、插件市场、团队版、支持者权益）和成本；④ 大陆个人能用的收款渠道、税务、应用商店、AGPL 约束。来源是官网定价页、官方文档、GNU GPL FAQ、V2EX、Lemmy、Hacker News、行业博客；Reddit 没抓到。不是法律或税务意见。相关任务：D114
 >
-> 已有结论不重复：商业模式大方向见 [competitive-landscape.md](competitive-landscape.md) 结论 8；Mac 刘海应用价格见 [macos-notch-apps.md](../macos/macos-notch-apps.md)；手机 App 账号、苹果内购、ICP 证见 [mobile-app-accounts-and-costs.md](../platform/mobile-app-accounts-and-costs.md)；官方中继「先免费」见 [hosted-relay-checklist.md](../../releases/mobile/hosted-relay-checklist.md)；支持页与签名经费见 [D114](../../tasks/D/D114.md)；插件作者赞助见 [plugin-developer-gap-analysis.md](../plugin/plugin-developer-gap-analysis.md)。
+> 已有结论不重复：商业模式大方向见 [competitive-landscape.md](competitive-landscape.md) 结论 8；Mac 刘海应用价格见 [macos-notch-apps.md](../macos/macos-notch-apps.md)；手机 App 账号、苹果内购、ICP 证见 [mobile-app-accounts-and-costs.md](../platform/mobile-app-accounts-and-costs.md)；官方中继「先免费」见 [hosted-relay-checklist.md](../../releases/mobile/hosted-relay-checklist.md)；支持页与签名经费见 [D114](../../tasks/0-archive/D/D114.md)；插件作者赞助见 [plugin-developer-gap-analysis.md](../plugin/plugin-developer-gap-analysis.md)。
 
 ## 结论
 
@@ -97,7 +97,7 @@
 ### 6. 建议路线
 
 **现在（0–3 个月）：只收「支持」，不收服务**
-1. 做 [D114](../../tasks/D/D114.md) 的「支持」页：目标、收支、钱用在哪（苹果 99 美元/年，Windows 签名走免费的 SignPath）、支持者名单。
+1. 做 [D114](../../tasks/0-archive/D/D114.md) 的「支持」页：目标、收支、钱用在哪（苹果 99 美元/年，Windows 签名走免费的 SignPath）、支持者名单。
 2. 国内开爱发电，用 Webhook 自动发支持者码；海外开 Creem。支持者码只控制徽章和名单，离线验签，不联网校验。
 3. 在 README 和关于页写一段公开承诺：代码永远 AGPL、本地功能不锁、插件不限、BYOK 免费、免费额度只增不减。
 4. 申请「浮屿」「Fuyu」和图标商标，仓库加商标政策。

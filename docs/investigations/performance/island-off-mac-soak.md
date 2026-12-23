@@ -1,6 +1,6 @@
 # 岛关着时的 Mac 长跑实测（E113.11.15 Mac 半边）
 
-> 对应任务：[E113.11.15](../../tasks/E/E113.11.15.md)（issue #2048）。2026-12-20，MacBook Air（Mac16,12，24 GB）。Windows 半边由 winrel 另跑，24 小时长稳以那边为准。
+> 对应任务：[E113.11.15](../../tasks/0-archive/E/E113.11.15.md)（issue #2048）。2026-12-20，MacBook Air（Mac16,12，24 GB）。Windows 半边由 winrel 另跑，24 小时长稳以那边为准。
 
 ## 结论
 
