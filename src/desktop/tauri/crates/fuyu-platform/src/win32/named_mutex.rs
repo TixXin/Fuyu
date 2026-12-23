@@ -1,8 +1,8 @@
 use windows::{
     core::HSTRING,
     Win32::{
-        Foundation::{CloseHandle, HANDLE},
-        System::Threading::{CreateMutexW, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE},
+        Foundation::{CloseHandle, E_ACCESSDENIED, HANDLE},
+        System::Threading::{CreateMutexW, OpenMutexW, MUTEX_ALL_ACCESS, SYNCHRONIZATION_SYNCHRONIZE},
     },
 };
 
@@ -13,6 +13,16 @@ pub fn exists(name: &str) -> bool {
             true
         }
         Err(_) => false,
+    }
+}
+
+pub fn out_of_reach(name: &str) -> bool {
+    match unsafe { OpenMutexW(MUTEX_ALL_ACCESS, false, &HSTRING::from(name)) } {
+        Ok(handle) => {
+            let _ = unsafe { CloseHandle(handle) };
+            false
+        }
+        Err(error) => error.code() == E_ACCESSDENIED,
     }
 }
 

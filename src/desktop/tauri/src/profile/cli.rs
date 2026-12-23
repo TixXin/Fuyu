@@ -19,6 +19,12 @@ fn say(result: &Result<String, Failure>) {
     }
 }
 
+#[cfg(windows)]
+pub(crate) fn only_answers() -> bool {
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    parse(&args, None).is_some_and(|result| !matches!(result, Ok(fuyu_kernel::profile::cli::Command::Hand(_))))
+}
+
 pub(crate) fn run_from_args(home: Option<&Path>) -> Option<i32> {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let cwd = std::env::current_dir().ok();
