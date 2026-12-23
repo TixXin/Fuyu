@@ -39,14 +39,16 @@ export function apply(ctx: Context) {
     parse: (raw) => normalizePrefs(storedObject(raw)),
     locale: currentLocale,
     every: (run, ms) => ctx.setInterval(run, ms),
+    later: (run, ms) => ctx.setTimeout(run, ms),
     back: ({ value }) => {
-      if (value) prefs = value;
-      ctx.clients.publish(TOPICS.settings, prefs.settings);
+      if (value) saved = prefs = value;
+      ctx.clients.publish(TOPICS.prefs, prefs);
     },
   });
   const edit = file.editing(ctx.clients);
   const ratesFile = join(ctx.dataDir, "rates.json");
   let prefs: Prefs = file.load().value ?? defaultPrefs();
+  let saved = prefs;
   let rates = readRates(ratesFile);
   let fetching: Promise<RatesSnapshot> | null = null;
   let writeSeq = 0;
@@ -104,19 +106,26 @@ export function apply(ctx: Context) {
   }
 
   ctx.clients.handle(METHODS.prefs, () => ({ ...prefs, tab: openingTab(prefs) }));
-  edit(METHODS.setSettings, (patch: unknown) => {
-    const next = mergePrefs(prefs, { settings: patch });
-    file.save(next);
-    prefs = next;
-    ctx.clients.publish(TOPICS.settings, prefs.settings);
-    return prefs;
-  });
-  edit(METHODS.setPrefs, (patch: unknown) => {
+  const change = async (patch: unknown) => {
     const next = mergePrefs(prefs, patch);
-    file.save(next);
     prefs = next;
+    try {
+      await file.saveSoon(next);
+      saved = next;
+    } catch (error) {
+      prefs = saved;
+      ctx.clients.publish(TOPICS.settings, prefs.settings);
+      throw error;
+    }
     return prefs;
+  };
+  (ctx as unknown as { effect: (run: () => () => void) => void }).effect(() => () => file.flush());
+  edit(METHODS.setSettings, (patch: unknown) => {
+    const done = change({ settings: patch });
+    ctx.clients.publish(TOPICS.settings, prefs.settings);
+    return done;
   });
+  edit(METHODS.setPrefs, change);
   ctx.clients.handle(METHODS.rates, () => {
     void refresh(false);
     return rates;

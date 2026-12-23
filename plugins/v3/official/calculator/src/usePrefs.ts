@@ -21,6 +21,7 @@ export function usePrefs(ctx: Context): PrefsApi {
   useEffect(() => {
     let alive = true;
     const off = ctx.host.on(TOPICS.settings, (settings: CalculatorSettings) => setPrefs((current) => ({ ...current, settings })));
+    const offPrefs = ctx.host.on(TOPICS.prefs, (saved: Prefs) => setPrefs((current) => adoptSaved(current, saved)));
     ctx.host.call<Prefs>(METHODS.prefs).then(
       (next) => {
         if (alive) setPrefs(next);
@@ -30,8 +31,20 @@ export function usePrefs(ctx: Context): PrefsApi {
     return () => {
       alive = false;
       void off();
+      void offPrefs();
     };
   }, [ctx]);
+
+  const undo = useCallback(
+    (before: Prefs, reason: unknown) => {
+      setError(errorText(reason));
+      ctx.host.call<Prefs>(METHODS.prefs).then(
+        (saved) => setPrefs((current) => adoptSaved(current, saved)),
+        () => setPrefs(before),
+      );
+    },
+    [ctx],
+  );
 
   const update = useCallback(
     (patch: Partial<Prefs>) => {
@@ -44,12 +57,12 @@ export function usePrefs(ctx: Context): PrefsApi {
           if (turn === latest.current) setPrefs((current) => adoptSaved(current, saved));
         },
         (reason: unknown) => {
-          if (turn === latest.current) setPrefs(before);
-          setError(errorText(reason));
+          if (turn === latest.current) undo(before, reason);
+          else setError(errorText(reason));
         },
       );
     },
-    [ctx, prefs],
+    [ctx, prefs, undo],
   );
 
   const field = useCallback((key: string, fallback = "") => prefs.fields[key] ?? fallback, [prefs]);
@@ -62,13 +75,10 @@ export function usePrefs(ctx: Context): PrefsApi {
       setPrefs((current) => mergePrefs(current, { settings: patch }));
       ctx.host.call<Prefs>(METHODS.setSettings, patch).then(
         (saved) => setPrefs((current) => ({ ...current, settings: saved.settings })),
-        (reason: unknown) => {
-          setPrefs(before);
-          setError(errorText(reason));
-        },
+        (reason: unknown) => undo(before, reason),
       );
     },
-    [ctx, prefs],
+    [ctx, prefs, undo],
   );
 
   return { prefs, error, update, field, setField, setSettings };
