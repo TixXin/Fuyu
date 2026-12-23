@@ -2,9 +2,10 @@ import { isTauri } from "@tauri-apps/api/core";
 import { Menu } from "@tauri-apps/api/menu";
 import { useEffect, useRef, type RefObject } from "react";
 import { useTranslation } from "../../../i18n";
-import { setIslandOverflowRect, takeIslandClickFocus } from "../api";
+import { takeIslandClickFocus } from "../api";
 import { shouldOpenResizeContextMenu } from "./contextMenu.ts";
 import { setResizeEditing, useResizeState } from "./session.ts";
+import { useChipsPlacement } from "./useChipsPlacement";
 import type { IslandResizeModel } from "./useIslandResize";
 
 const STEP = 10;
@@ -72,15 +73,7 @@ export function useResizeEditing(
     };
   }, [editing, expanded, rootRef]);
 
-  useEffect(() => {
-    const chips = chipsRef.current;
-    if (!editing || expanded || !chips) return;
-    const rect = chips.getBoundingClientRect();
-    void setIslandOverflowRect({ x: rect.x, y: rect.y, width: rect.width, height: rect.height }).catch(() => undefined);
-    return () => {
-      void setIslandOverflowRect(null).catch(() => undefined);
-    };
-  }, [chipsRef, editing, expanded]);
+  useChipsPlacement(rootRef, chipsRef, editing && !expanded);
 
   useEffect(() => {
     const host = rootRef.current?.parentElement;

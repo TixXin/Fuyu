@@ -240,7 +240,7 @@
   padding: 4px;
   border-radius: var(--radius-pill);
   background: rgba(var(--overlay-rgb, 255, 255, 255), 0.1);
-  transform: translateX(-50%);
+  transform: translateX(calc(-50% + var(--chips-shift, 0px)));
   white-space: nowrap;
   pointer-events: auto;
   animation: island-resize-appear var(--motion-base) var(--motion-ease-out) backwards;
@@ -365,13 +365,24 @@
   transition: opacity var(--motion-base) var(--motion-ease);
 }
 
-.island-resize.is-editing .island-resize__badge {
+.island-resize--panel.is-editing .island-resize__badge {
   bottom: 76px;
 }
 
 .island-resize--bar .island-resize__badge {
   top: calc(100% + 6px);
   bottom: auto;
+}
+
+.island-resize--bar[data-chips="above"] .island-resize__chips {
+  top: auto;
+  bottom: calc(100% + 32px);
+}
+
+:root[data-island-edge="bottom"] .island-resize--bar .island-resize__badge,
+.island-resize--bar[data-chips="above"] .island-resize__badge {
+  top: auto;
+  bottom: calc(100% + 6px);
 }
 
 .island-resize__badge.is-shown {
