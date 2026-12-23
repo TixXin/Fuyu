@@ -177,7 +177,7 @@ function isSameEntry(a: string, b: string): boolean {
 
 async function copyAll(src: string, target: string, verbatimSymlinks = false): Promise<void> {
   try {
-    await cp(src, target, { recursive: true, force: false, errorOnExist: true, verbatimSymlinks });
+    await cp(src, target, { recursive: true, force: false, errorOnExist: true, preserveTimestamps: true, verbatimSymlinks });
   } catch (error) {
     if (!String((error as { code?: string } | null)?.code).includes("EEXIST")) await rm(target, { recursive: true, force: true }).catch(() => undefined);
     throw error;

@@ -1,6 +1,6 @@
-import { chmod, lstat, open, readdir, readlink, rmdir, unlink } from "node:fs/promises";
+import { chmod, lstat, open, readdir, readlink, rmdir, stat, unlink } from "node:fs/promises";
 import type { Stats } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 export interface ListedEntry {
   path: string;
@@ -57,16 +57,21 @@ async function flush(path: string): Promise<void> {
   }
 }
 
-async function removeOne(from: string, to: string, entry: ListedEntry): Promise<void> {
+async function removeOne(from: string, to: string, entry: ListedEntry): Promise<boolean> {
   if (entry.kind === "link") {
-    if ((await readlink(from)) === (await readlink(to))) await unlink(from);
-    return;
+    if ((await readlink(from)) !== (await readlink(to))) return false;
+    await unlink(from);
+    return true;
   }
   const copied = await lstat(to);
-  if (entry.kind !== "file" || !copied.isFile() || copied.size !== entry.size) return;
+  if (entry.kind !== "file" || !copied.isFile() || copied.size !== entry.size) return false;
   await flush(to);
   const now = await lstat(from);
-  if (now.isFile() && now.size === entry.size && now.mtimeMs === entry.mtimeMs) await unlink(from);
+  if (now.isFile() && now.size === entry.size && now.mtimeMs === entry.mtimeMs) {
+    await unlink(from);
+    return true;
+  }
+  return false;
 }
 
 async function removeEmptyDir(path: string): Promise<void> {
@@ -79,24 +84,39 @@ async function removeEmptyDir(path: string): Promise<void> {
   }
 }
 
-async function countLeft(source: string, device: number): Promise<number> {
+async function isGone(path: string, device: number): Promise<boolean> {
   try {
-    const left = await listTree(source, device);
-    return left.filter((entry) => entry.kind !== "dir").length || 1;
+    await lstat(path);
+    return false;
   } catch (error) {
-    return (error as { code?: string } | null)?.code === "ENOENT" ? 0 : 1;
+    if ((error as { code?: string } | null)?.code !== "ENOENT") return false;
   }
+  return stat(dirname(path)).then(
+    (parent) => parent.dev === device,
+    () => false,
+  );
+}
+
+async function countLeft(source: string, device: number, unmoved: number): Promise<number> {
+  if (await isGone(source, device)) return 0;
+  const left = await listTree(source, device).then(
+    (entries) => entries.filter((entry) => entry.kind !== "dir").length,
+    () => unmoved,
+  );
+  return Math.max(1, left);
 }
 
 export async function removeCopied(source: string, target: string, listed: readonly ListedEntry[], device: number): Promise<number> {
   const items = listed.filter((entry) => entry.kind !== "dir");
+  let unmoved = items.length;
   for (let start = 0; start < items.length; start += AT_ONCE) {
-    await Promise.all(
-      items.slice(start, start + AT_ONCE).map((entry) => removeOne(join(source, entry.path), join(target, entry.path), entry).catch(() => undefined)),
+    const moved = await Promise.all(
+      items.slice(start, start + AT_ONCE).map((entry) => removeOne(join(source, entry.path), join(target, entry.path), entry).catch(() => false)),
     );
+    unmoved -= moved.filter(Boolean).length;
   }
   for (const entry of listed.filter((item) => item.kind === "dir").reverse()) {
     await removeEmptyDir(join(source, entry.path)).catch(() => undefined);
   }
-  return countLeft(source, device);
+  return countLeft(source, device, unmoved);
 }

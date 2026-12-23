@@ -51,6 +51,7 @@
 - **macOS**：监听 `/Volumes` 挂载变化（辅以纯目录项名比对兜底，无变化时不调用 `diskutil`），仅在变化或打开页面时结合 `diskutil info -plist` 识别外置卷，通过 `diskutil eject` 安全弹出，用 `open` / `open -R` 打开或在访达中显示。
 - **文件拖出**：复用浮屿 `file-shelf/v1` 的原生拖出能力（Windows OLE 拖拽 / macOS 原生文件拖拽）；若文件中转被关闭，仍可通过「在文件夹中显示」操作。
 - **安全边界**：所有浏览、重命名、复制、剪切与删除均严格限制在当前已挂载的外部存储根目录内，拒绝路径穿越与修改根目录本身。按真实位置判断：盘上的文件夹链接指到盘外时，不能经过它重命名、剪切、粘贴或删除；删掉链接本身不动它指向的内容。
+- **Finder 标签**：剪切到别的盘不保留 Finder 标签。
 
 ---
 
@@ -107,6 +108,7 @@ Changes apply immediately without a Save button.
 - **macOS**: watches `/Volumes` (with lightweight directory-name comparison so `diskutil` is never called while idle), inspects mounts via `diskutil info -plist`, ejects via `diskutil eject`, and opens/reveals via `open` / `open -R`.
 - **Drag-out**: uses Fuyu's native `file-shelf/v1` drag service (Windows OLE / macOS native drag). If File shelf is disabled, Show in folder remains available.
 - **Safety**: every file operation is strictly confined inside currently mounted external drive roots, judged by where files really are: nothing is renamed, cut, pasted or deleted through a folder link that leads off the drive, and deleting the link itself leaves what it points at alone.
+- **Finder tags**: cutting to another drive does not keep Finder tags.
 
 ---
 

@@ -70,12 +70,13 @@ declare module "node:fs/promises" {
   }
   export function chmod(path: string, mode: number): Promise<void>;
   export function lstat(path: string): Promise<Stats>;
+  export function stat(path: string): Promise<Stats>;
   export function open(path: string, flags: string): Promise<FileHandle>;
   export function readdir(path: string): Promise<string[]>;
   export function readlink(path: string): Promise<string>;
   export function rmdir(path: string): Promise<void>;
   export function unlink(path: string): Promise<void>;
-  export function cp(src: string, dest: string, options?: { recursive?: boolean; force?: boolean; errorOnExist?: boolean; verbatimSymlinks?: boolean }): Promise<void>;
+  export function cp(src: string, dest: string, options?: { recursive?: boolean; force?: boolean; errorOnExist?: boolean; preserveTimestamps?: boolean; verbatimSymlinks?: boolean }): Promise<void>;
   export function rename(oldPath: string, newPath: string): Promise<void>;
   export function rm(path: string, options?: { recursive?: boolean; force?: boolean }): Promise<void>;
 }

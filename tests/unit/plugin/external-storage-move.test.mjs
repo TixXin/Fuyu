@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { listTree, removeCopied } from "../../../plugins/v3/official/external-storage/src/moveTree.ts";
+import { pasteEntryOnDisk } from "../../../plugins/v3/official/external-storage/src/ops.ts";
 import { TEXT } from "../../../plugins/v3/official/external-storage/src/text.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-ext-move-"));
@@ -47,6 +48,31 @@ test("files that did not arrive whole stay in the old place", async () => {
   rmSync(join(target, "sub", "c.txt"));
   assert.equal(await finish(), 2);
   assert.deepEqual([readdirSync(source).sort(), readdirSync(join(source, "sub"))], [["a.txt", "sub"], ["c.txt"]]);
+});
+
+test("a drive pulled out before the originals are gone never counts as done", async () => {
+  const { source, target, finish } = await copied("pulled");
+  rmSync(join(scratch, "pulled"), { recursive: true });
+  assert.equal(await finish(), 3);
+  const gone = await copied("deleted");
+  rmSync(gone.source, { recursive: true });
+  assert.equal(await gone.finish(), 0);
+  assert.deepEqual([existsSync(source), existsSync(target)], [false, false]);
+});
+
+test("copied files keep their modification date", async () => {
+  const root = join(scratch, "dates");
+  const taken = new Date("2020-05-04T03:02:00Z");
+  mkdirSync(join(root, "Photos", "sub"), { recursive: true });
+  mkdirSync(join(root, "to"));
+  for (const name of ["a.jpg", join("sub", "b.jpg")]) {
+    writeFileSync(join(root, "Photos", name), "photo");
+    utimesSync(join(root, "Photos", name), taken, taken);
+  }
+  chmodSync(join(root, "Photos", "a.jpg"), 0o444);
+  const drives = [{ id: "d", root, name: "d", totalBytes: 1, freeBytes: 1, removable: true }];
+  const done = await pasteEntryOnDisk({ mode: "copy", driveId: "d", path: join(root, "Photos"), name: "Photos", isDir: true }, join(root, "to"), drives);
+  for (const name of ["a.jpg", join("sub", "b.jpg")]) assert.equal(statSync(join(done.path, name)).mtimeMs, taken.getTime());
 });
 
 test("a link that was not copied as the same link stays, and its target is left alone", async () => {
