@@ -8,6 +8,7 @@ export type SettingsThemeMarketText = {
   refresh: string;
   loading: string;
   loadFailed: string;
+  offline: string;
   empty: string;
   searchPlaceholder: string;
   filterAll: string;
@@ -38,6 +39,7 @@ export const zhCN: SettingsThemeMarketText = {
   refresh: "刷新",
   loading: "正在读取主题市场…",
   loadFailed: "读不到主题市场，检查一下网络后点刷新。",
+  offline: "没连上主题市场，列表可能不全。检查一下网络后点刷新。",
   empty: "主题市场里还没有主题。",
   searchPlaceholder: "搜索主题或作者…",
   filterAll: "全部",
@@ -68,6 +70,7 @@ export const en: SettingsThemeMarketText = {
   refresh: "Refresh",
   loading: "Reading the theme market…",
   loadFailed: "Could not read the theme market. Check the network, then refresh.",
+  offline: "Could not reach the theme market, so some themes may be missing. Check the network, then refresh.",
   empty: "No themes in the market yet.",
   searchPlaceholder: "Search themes or authors…",
   filterAll: "All",

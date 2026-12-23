@@ -2,7 +2,7 @@ import { act } from "react";
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
 import type { SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
 import { until } from "../shared/pollUntil";
-import { commands, mailCalls, REPLY_MARKER, replyMarkerCalls } from "../shared/settingsMocks";
+import { commands, mailCalls, REPLY_MARKER, replyMarkerCalls, themeMarket } from "../shared/settingsMocks";
 import { checkGlassLooks } from "./settings-glass-looks";
 import { checkIdleDimSettings } from "./settings-idle-dim";
 import { checkPanelFadeSettings } from "./settings-panel-fade";
@@ -53,7 +53,7 @@ export async function checkPanelSettings({ check, click, element, openPage, sett
   await openPage("clipboardHistory"); await checkClipboardStorage(check);
 
   await openPage("theme");
-  await checkThemeMarket(check, () => openPage("overview"));
+  await checkThemeMarket(check, () => openPage("overview"), (offline) => { themeMarket.offline = offline; });
 
   await openPage("music");
   const waveLink = () => settingRow("在收起的岛上显示音乐波形")?.querySelector<HTMLButtonElement>(".settings-link-button");

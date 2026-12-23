@@ -260,6 +260,21 @@ pub fn merge_themes(mut remote: Vec<Value>, local: Vec<Value>) -> Vec<Value> {
     remote
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ThemeMarket {
+    pub themes: Vec<Value>,
+    pub offline: bool,
+}
+
+pub fn market_with_plugin_themes(downloaded: Result<Option<Vec<u8>>, String>, local: Vec<Value>) -> Result<ThemeMarket, String> {
+    let remote = downloaded.and_then(|bytes| bytes.map_or_else(|| Ok(Vec::new()), |bytes| parse_themes(&String::from_utf8_lossy(&bytes))));
+    match remote {
+        Ok(remote) => Ok(ThemeMarket { themes: merge_themes(remote, local), offline: false }),
+        Err(_) if !local.is_empty() => Ok(ThemeMarket { themes: local, offline: true }),
+        Err(error) => Err(error),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -385,6 +400,20 @@ mod tests {
     fn a_newer_format_is_an_error() {
         assert!(parse_themes(r#"{ "version": 2, "themes": [] }"#).is_err());
         assert!(parse_themes("nope").is_err());
+    }
+
+    #[test]
+    fn themes_from_plugins_show_without_a_connection_and_say_the_market_is_missing() {
+        let online = br##"{ "version": 1, "themes": [{ "id": "focusd.black", "appearance": {} }] }"##.to_vec();
+        let local = || vec![json!({ "id": "acme.neon.cyber", "appearance": {} })];
+        let answer = market_with_plugin_themes(Ok(Some(online)), local()).unwrap();
+        assert_eq!((answer.themes.len(), answer.offline), (2, false));
+        assert_eq!(market_with_plugin_themes(Ok(None), local()).unwrap(), ThemeMarket { themes: local(), offline: false });
+        let missing = ThemeMarket { themes: local(), offline: true };
+        assert_eq!(market_with_plugin_themes(Err("timed out".into()), local()).unwrap(), missing);
+        let sign_in_page = b"<html>Sign in to this network</html>".to_vec();
+        assert_eq!(market_with_plugin_themes(Ok(Some(sign_in_page)), local()).unwrap(), missing);
+        assert_eq!(market_with_plugin_themes(Err("timed out".into()), Vec::new()).unwrap_err(), "timed out");
     }
 
     #[test]

@@ -48,15 +48,10 @@ fn host_current_appearance() -> HostAppearance {
 }
 
 #[tauri::command]
-pub async fn get_theme_market(app: AppHandle) -> Result<Vec<Value>, String> {
+pub async fn get_theme_market(app: AppHandle) -> Result<ThemeMarket, String> {
     let local = plugin_themes(&app);
-    let remote = match download_themes(concat!("Fuyu/", env!("CARGO_PKG_VERSION"))).await? {
-        Ok(Some(bytes)) => parse_themes(&String::from_utf8_lossy(&bytes))?,
-        Ok(None) => Vec::new(),
-        Err(_) if !local.is_empty() => Vec::new(),
-        Err(failed) => return Err(format!("Could not download themes.json: {}", failed.summary())),
-    };
-    Ok(merge_themes(remote, local))
+    let downloaded = download_themes(concat!("Fuyu/", env!("CARGO_PKG_VERSION"))).await?;
+    market_with_plugin_themes(downloaded.map_err(|failed| format!("Could not download themes.json: {}", failed.summary())), local)
 }
 
 macro_rules! tauri_commands {

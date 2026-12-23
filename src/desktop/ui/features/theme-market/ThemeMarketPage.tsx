@@ -18,6 +18,7 @@ const OFFICIAL = "TixXin";
 const SECTION = "themeMarket";
 
 let lastThemes: MarketTheme[] | null = null;
+let lastComplete = false;
 
 type Filter = "all" | "official" | "dual";
 
@@ -34,6 +35,7 @@ export function ThemeMarketPage({ settings, onSettingsChange, onSave }: {
   const [themes, setThemes] = useState<MarketTheme[] | null>(lastThemes);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [offline, setOffline] = useState(false);
   const [saved, setSaved] = useState<ReadonlySet<string>>(new Set());
   const [previewTones, setPreviewTones] = useState<Readonly<Record<string, ThemeTone>>>({});
   const [query, setQuery] = useState("");
@@ -45,10 +47,14 @@ export function ThemeMarketPage({ settings, onSettingsChange, onSave }: {
   const refresh = useCallback(async () => {
     setLoading(true);
     setFailed(false);
+    setOffline(false);
     try {
-      const next = readMarketThemes(await getThemeMarket());
-      lastThemes = next;
-      setThemes(next);
+      const answer = await getThemeMarket();
+      setOffline(answer.offline);
+      if (answer.offline && lastComplete) return;
+      lastThemes = readMarketThemes(answer.themes);
+      lastComplete = !answer.offline;
+      setThemes(lastThemes);
     } catch {
       setFailed(true);
     } finally {
@@ -121,6 +127,7 @@ export function ThemeMarketPage({ settings, onSettingsChange, onSave }: {
         </div>
       </div>
       {failed ? <p className="plugin-card__error" role="alert">{text.loadFailed}</p> : null}
+      {offline ? <p className="plugin-card__error" role="alert">{text.offline}</p> : null}
       {themes === null && loading ? <p className="theme-market__status">{text.loading}</p> : null}
       {themes !== null && themes.length === 0 && !failed ? <p className="theme-market__status">{text.empty}</p> : null}
       {themes !== null && themes.length > 0 && shownLooks.length === 0 ? <p className="theme-market__status">{text.noMatches}</p> : null}

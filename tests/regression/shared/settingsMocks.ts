@@ -81,7 +81,7 @@ export const replyMarkerCalls: boolean[] = [];
 export const desktopMonitors = { value: [{ key: "0,0:1920x1080", name: "DISPLAY1", width: 1920, height: 1080, scaleFactor: 1.5, isPrimary: true, workWidth: 1280, workHeight: 688 },
   { key: "1920,0:2560x1440", name: "DISPLAY2", width: 2560, height: 1440, scaleFactor: 1.25, isPrimary: false, workWidth: 2048, workHeight: 1112 }] };
 export const desktopWidgetsCalls: { enabled: boolean; monitorKey: string | null }[] = [];
-export const openedUrls: string[] = [];
+export const openedUrls: string[] = [], themeMarket = { offline: false };
 export const islandNotch: { value: { width: number; height: number } | null } = { value: new URLSearchParams(location.search).has("notch") ? { width: 200, height: 32 } : null };
 export const islandTopInset: { value: boolean } = { value: new URLSearchParams(location.search).get("state") === "on" || new URLSearchParams(location.search).has("topBar") };
 mockIPC((command, payload) => {
@@ -273,7 +273,7 @@ mockIPC((command, payload) => {
     case "updater_diagnostics": return updateRuntimeMock(command, args, demoUpdate);
     case "get_cached_plugin_market": return null;
     case "list_plugin_views": return { views: [], status: [], statusItems: [{ pluginId: "dev.example.todo-sync", pluginName: { "zh-CN": "待办同步示例", en: "Todo sync example" }, itemId: "count" }] };
-    case "get_theme_market": return [{ id: "fuyu.midnight", name: { "zh-CN": "午夜蓝", en: "Midnight" }, author: "TixXin", appearance: { islandBackgroundColor: "#0f1a2e", islandCornerRadius: 28 } }, { id: "fuyu.polar", name: { "zh-CN": "极光霜", en: "Polar" }, description: { "zh-CN": "深浅两套配色", en: "Dark and light sets" }, author: "TixXin", appearance: { opacity: 92, dark: { islandBackgroundColor: "#141b26", taskTextColor: "#edf2fa", pulseColor: "#4ee0a0" }, light: { islandBackgroundColor: "#eef3fa", taskTextColor: "#18212e", pulseColor: "#188f59" } } }, { id: "someone.dusk", name: { "zh-CN": "黄昏", en: "Dusk" }, description: { "zh-CN": "一句话", en: "One line" }, author: "someone", appearance: { islandBackgroundColor: "#1b1020", collapsedScale: 1.3 } }];
+    case "get_theme_market": return { offline: themeMarket.offline, themes: [{ id: "fuyu.midnight", name: { "zh-CN": "午夜蓝", en: "Midnight" }, author: "TixXin", appearance: { islandBackgroundColor: "#0f1a2e", islandCornerRadius: 28 } }, { id: "fuyu.polar", name: { "zh-CN": "极光霜", en: "Polar" }, description: { "zh-CN": "深浅两套配色", en: "Dark and light sets" }, author: "TixXin", appearance: { opacity: 92, dark: { islandBackgroundColor: "#141b26", taskTextColor: "#edf2fa", pulseColor: "#4ee0a0" }, light: { islandBackgroundColor: "#eef3fa", taskTextColor: "#18212e", pulseColor: "#188f59" } } }, { id: "someone.dusk", name: { "zh-CN": "黄昏", en: "Dusk" }, description: { "zh-CN": "一句话", en: "One line" }, author: "someone", appearance: { islandBackgroundColor: "#1b1020", collapsedScale: 1.3 } }] };
     case "get_plugin_market_likes": return { "dev.example.new": { count: 12, url: "https://github.com/TixXin/fuyu-plugins/discussions/9" }, "dev.example.todo-sync": { count: 3, url: "https://github.com/TixXin/fuyu-plugins/discussions/8" } };
     case "get_plugin_market": return {
       indexUrl: "https://raw.githubusercontent.com/TixXin/fuyu-plugins/main/index.json",
