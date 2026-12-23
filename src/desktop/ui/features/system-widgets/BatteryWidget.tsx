@@ -1,8 +1,8 @@
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
-import { BatteryCharging, BatteryFull } from "lucide-react";
 import { WidgetEmpty, WidgetFrame } from "../../components/island-widget/WidgetFrame";
 import { useTranslation } from "../../i18n";
 import type { IslandWidgetProps } from "../plugin-kernel/slots";
+import { batteryIcon } from "./batteryIcon";
 import {
   batteryStateOf,
   formatWattHours,
@@ -135,7 +135,7 @@ export function BatteryWidget({ size }: IslandWidgetProps) {
   const powerText = battery?.rateMw && Math.abs(battery.rateMw) >= 100 ? formatWatts(battery.rateMw) : null;
 
   return (
-    <WidgetFrame icon={battery?.pluggedIn ? BatteryCharging : BatteryFull} title={t.widgets.battery} className={`sys-battery${detailed ? " sys-battery--detailed" : ""}`}>
+    <WidgetFrame icon={batteryIcon(battery)} title={t.widgets.battery} className={`sys-battery${detailed ? " sys-battery--detailed" : ""}`}>
       {battery && level !== null ? (
         detailed ? (
           <div className="sys-battery__detail">

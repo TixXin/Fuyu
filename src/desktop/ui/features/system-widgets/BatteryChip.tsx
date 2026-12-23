@@ -1,5 +1,5 @@
-import { BatteryCharging, BatteryFull } from "lucide-react";
 import { useTranslation } from "../../i18n";
+import { batteryIcon } from "./batteryIcon";
 import { batteryChipText } from "./batteryPrefs";
 import { useBarBattery } from "./statsStore";
 import { useBatteryPrefs } from "./useBatteryPrefs";
@@ -15,7 +15,7 @@ export function BatteryChip() {
   if (!battery) return null;
   const text = batteryChipText(battery, prefs.collapsedMode);
   if (!text) return null;
-  const Icon = battery.pluggedIn ? BatteryCharging : BatteryFull;
+  const Icon = batteryIcon(battery);
   const low = !battery.pluggedIn && typeof battery.level === "number" && battery.level <= 20;
   const minutes = battery.pluggedIn ? battery.timeToFullMinutes : battery.remainingMinutes;
   const extra = minutes ? (battery.pluggedIn ? bt.fullIn(bt.duration(minutes)) : bt.remaining(bt.duration(minutes))) : "";
