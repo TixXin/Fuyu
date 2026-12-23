@@ -8,6 +8,7 @@ last_reviewed: 2026-12-23
 范围：待办、每日笔记、日历、计时、剪贴板、动作、搜索、快捷启动、文件中转、跨设备同步、备份恢复。
 
 - 依据是 `8350aaa57` 的代码和修复提交。只写现在是什么样，不写怎么重写。
+- 2026-12-23 按 `b49c50feb` 的代码核对过：设置、限额、数据和接口对了代码；「必须保住的规则」的提交号都在主线上、标题对得上，正文和现在的代码只抽查了一部分。
 - 「没核实」表示没在代码里找到确证。没有真机跑过，也没有跑测试。
 - 「同步」指跨设备同步，「备份」指设置备份。「仅首次」指第一次并入时才带过来，之后各管各的（`firstMergeOnly`）。
 - 路径缩写：`ui/` = `src/desktop/ui/`，`kernel/` = `src/desktop/tauri/crates/fuyu-kernel/src/`，`shell/` = `src/desktop/tauri/src/`，`unit/` = `tests/unit/`。
@@ -28,13 +29,13 @@ last_reviewed: 2026-12-23
 | 情况 | 表现 |
 |---|---|
 | 岛开着 | 交给岛显示卡片 |
-| 岛关掉 | 发系统通知，按钮是「完成」「5 分钟后再提醒」「跳过」 |
-| 全屏或暂停提醒 | 先留着不显示（`held`） |
+| 岛关掉 | 发系统通知，「跳过」总有，「完成」「5 分钟后再提醒」只在这条提醒允许时才有；会议的主按钮是「立即加入」，日历出问题的是「前往设置」 |
+| 全屏或暂停提醒 | 岛开着：全屏盖住或暂停时先留着（`held`）；岛关着：游戏中或暂停时不发系统通知，结束后再发 |
 | 一次补发超过 3 条 | 最新两条单独发，更早的合成一条（`reminders:more`） |
 | 系统不许发通知 | 岛关着就收不到，设置里出现「去允许」 |
 
 - 同一条没处理的提醒只发一次系统通知，反复开关岛不重发（53af01b1f）。
-- 内核管的提醒在岛上也要有动作按钮，待办提醒要有「完成」（300fd1743、ebc467ebe）。
+- 内核管的提醒在岛上也要有动作按钮，定时和截止的待办提醒要有「完成」（300fd1743、ebc467ebe）。
 - 岛上按钮的文字和系统通知一致（d6485060e）。
 - 命令 `get_island_reminders`、`push_island_reminder`、`act_on_island_reminder`、`set_notice_pause`；事件 `island-reminders-changed`、`island-reminder-action`；文件 `notice-pause.json`。
 
@@ -73,14 +74,16 @@ last_reviewed: 2026-12-23
 
 | 别处的键 | 默认 | 取值 | 存哪、同步 |
 |---|---|---|---|
-| todoEnabled | true | 开关 | `fuyu-settings`，仅首次 |
+| todoEnabled | true | 开关 | `fuyu-settings`，仅首次；只是镜像，真正的开关见表下 |
 | carryOverIncompleteTodos | 新装 false；旧设置缺这项按 true | 开关 | `fuyu-settings`，同步 |
 | enableTodoReorder、rotateTodos | false | 开关 | 同上 |
 | todoRotationSeconds | 5 | 1–3600 | 同上 |
 | showIdleTodoCount | true | 开关 | 同上 |
 | todoProjects | [] | ≤50 个，名字 ≤20 字 | `fuyu-settings`，按条目同步 |
-| quickAddShortcut | 空（建议 `Alt+Shift+T`） | 快捷键 | 插件设置，本机 |
+| quickAddShortcut | 空（建议 `Alt+Shift+T`） | 快捷键 | 插件设置 `plugins-v3/plugins.yml`，不同步，不进设置备份 |
 | fuyu-save-directory | 家目录的 `todo` | 路径；空 = 不存 | 本机，进备份 |
+
+`todoEnabled`、`calendarEnabled`、`shelfEnabled` 是内置功能开关的镜像。真正的开关在 `plugins-v3/plugins.yml`，`builtin-switches.json` 是恢复用的副本；同步和备份时由 `kernel/settings_file/switches.rs`、`ui/lib/settings-backup/backup.ts` 两边对上。
 
 **看得到的行为**
 
@@ -94,11 +97,11 @@ last_reviewed: 2026-12-23
 | 岛关掉 | 照样跨天、照样提醒（改系统通知） |
 | 插件关掉 | 页、收起条、快捷键一起撤 |
 
-- 轻语法：多于一个词才解析。认 `#项目`、`!1`–`!3`、`p1`–`p3`、`@今天 / 明天 / 后天 / 下周X / MM-DD / YYYY-MM-DD`、`@每天 / 工作日 / 每周 / 每月 / 每年 / 农历每年` 和英文写法。全剥完没正文就保留原文。
-- 标题开头的 `HH:mm` 是提醒时刻，可带结束时间和全角冒号。
+- 轻语法：多于一个词才解析。认 `#项目`、`!1`–`!3`、`p1`–`p3`、`@今天 / 明天 / 后天 / 下周X / MM-DD / YYYY-MM-DD`、`@每天 / 工作日 / 每周 / 每月 / 每年 / 农历每年` 和英文写法。全剥完没正文就保留原文。`#项目` 只在开头、或后面只剩标记时才认；纯数字（`#123`）不算项目。`!` 和 `@` 也认全角。「后天」「下周X」没有英文写法。`MM-DD` 已经过了就算明年。
+- 标题开头的 `HH:mm` 是提醒时刻，可带结束时间和全角冒号；待办自己有 `timeOfDay` 时以它为准。
 - 跨天：到新的逻辑日把昨天归档；开了顺延就把没完成的带到今天并保留原 id；到期的以后待办并进今天；每日笔记换成模板。
 - 重复：每天、工作日（看调休）、每周（可选几天）、每月（夹到月底）、每年、农历每年；间隔 1–365，剩余次数 1–999。
-- 提醒：到点窗口 5 分钟，启动宽限 2 分钟，收尾提醒窗口 30 分钟。只有 strong 弹出，weak 只在岛里变色。
+- 提醒：到点窗口 5 分钟，启动宽限 2 分钟，收尾提醒窗口 30 分钟。只有 strong 弹出，weak 只在岛里变色。定时和截止的提醒能点「完成」；`todo-due:`、`todo-wrap-up:` 的只能稍后或跳过。
 
 **Windows / Mac**：数据和规则同一份。快捷键注册不同（`shell/todos/hotkey.rs`、`hotkey_macos.rs`）。
 
@@ -118,6 +121,7 @@ last_reviewed: 2026-12-23
 - 跨天或保存时不覆盖同步来的归档（a7f568a06）；不进 Markdown 的字段变了也更新归档（e380867ec）。
 - 启动失败后，不拿旧 `localStorage` 盖掉新数据；重新导入的留底只留 3 份（0905a3c26、e52809ba4、39899816f）。
 - 项目增删是明确的请求，不从两份表的差别里猜（98847fc6e）。
+- 「重置所有设置」要留住用户建的项目（`todoProjects`）（3c97f11ac）。
 - `localStorage` 被禁时岛仍能用（eeb40abf8）；截图关掉时 `todos/v1` 照常提供（532cfb609）。
 - 行高按标题折行算；结束按钮悬停不变尺寸（a1a60e710、c3bf01f58）。
 - 项目能置顶、拖动，待办能跨项目拖（85456962d）。
@@ -126,19 +130,19 @@ last_reviewed: 2026-12-23
 
 **数据和接口**
 
-- `todos.json`（`version` 2，不认识的字段原样保留，更新版本写的拒绝打开）、`.bak`、`.bad-<毫秒>`、`todos-migration-backup*.json`、`todos.before-reimport-<毫秒>.json`。
+- `todos.json`（`version` 2，不认识的字段原样保留，更新版本写的拒绝打开）、`.bak`、`.bad-<毫秒>`、`todos-migration-backup*.json`、`todos.before-reimport-<毫秒>.json`；`todo-reminder-seen.json` 记当天哪些提醒已经弹过（≤200 条）。
 - `<保存目录>/<日期>.md`：内容没变不重写；清理归档不删 `.md`。
 - 限额：标题 500 字、备注 1000 字、子任务 50、一次专注 ≤600 分钟、`externalId` ≤128 字。
-- 命令 `migrate_todos`、`get_todos_state`、`apply_todos_change`（带 `baseRevision`）、`rollover_todos_day`、`set_todo_holiday_marks`、`get_todo_shortcut_problem`。
-- 事件 `todos-changed`、`todo-quick-add-shortcut`、`todo-shortcut-status`；宿主事件 `todos.changed`、`note.changed`。
-- 别的程序：`GET / POST /v1/todos`、`GET /v1/todos/days`、`GET / PATCH / DELETE /v1/todos/{id}`、`fuyu mcp`；插件 `todos/v1`。`source` + `externalId` 成对给，重复添加变成更新。归档日只读，已完成的不能移到以后。
+- 命令 `migrate_todos`、`get_todos_state`、`apply_todos_change`（带 `baseRevision`）、`rollover_todos_day`、`set_todo_holiday_marks`、`get_todo_shortcut_problem`、`save_todo_markdown`、`get_default_todo_save_directory`、`get_legacy_todo_save_directory`。
+- 事件 `todos-changed`、`todo-quick-add-shortcut`、`todo-shortcut-status`；宿主事件 `todos.changed`、`note.changed`、`todos.focus`。
+- 别的程序：`GET / POST /v1/todos`、`GET /v1/todos/days`、`GET / PATCH / DELETE /v1/todos/{id}`、`GET / PUT /v1/note`、`fuyu mcp`；写入要先开本机接口的 `allowWrite`，待办关着时回 503。插件 `todos/v1`：方法 `list`、`days`、`add`、`update`、`remove`、`note`、`setNote`，事件 `changed`。`source` + `externalId` 成对给，重复添加变成更新。归档日只读，已完成的不能移到以后。
 - 提醒键 `todos:`、`todo-deadline:`、`todo-due:`、`todo-wrap-up:` 开头。
 
 **能搬的测试**：`shell/todos/tests.rs`（74 条）、`shell/todos/worker_tests.rs`、`kernel/todos/worker_tests.rs`；`unit/todo/` 的 `todo-recurrence-rollover`、`todo-recurrence-time`、`todo-recurrence-anchor-move`、`todo-yearly-recurrence`、`todo-deadline`、`todo-staged-reminders`、`todo-reminders`、`todo-two-windows`、`todo-save-conflict`、`todo-edit-merge`、`todo-focus-credit`、`todo-lifecycle-phase3`、`todo-lifecycle-phase4`、`todo-migration`、`todo-projects`、`todo-tags`、`todo-week-summary`、`todo-subtasks-and-focus`、`todo-defaults-and-export`、`todo-date-picker`、`todo-active`（都是 `.test.mjs`）。
 
 ## 2. 每日笔记
 
-**做什么**：每天一篇笔记，也能另建多篇、置顶、贴图。**入口**：待办页的笔记区、归档、动作的 `note` 步骤、插件；本机接口只读。
+**做什么**：每天一篇笔记，也能另建多篇、置顶、贴图。**入口**：待办页的笔记区、归档、动作的 `note` 步骤、插件、本机接口（能读能写）、`fuyu mcp` 和命令行（追加）。
 
 **设置**：只有待办里的 `noteTemplate`（新一天的模板）。
 
@@ -159,13 +163,13 @@ last_reviewed: 2026-12-23
 - 删图前先查 `todos.json`；已导出归档用到的图不删（cf9947ec8）。
 - 添加失败时留住草稿里的图；以后待办的备注同步后不丢（467b72539）。
 - 归档里能看到旧笔记和附图（95760fea3），列表不能压住笔记（9b302c9e1）。
-- 两台电脑同时改同一天的笔记，两份都留，中间加分隔线（`kernel/sync/merge.rs`）。
+- 两台电脑同时改同一天的笔记，两份都留，中间加一行 `——— <设备名> ———`；一份是空的、或一份已经包含另一份时不重复留（`kernel/sync/merge.rs`）。
 
 **数据和接口**
 
 - 存在 `todos.json` 的 `notes[]`；`dailyNote` 是当天那篇的投影，两边要一致。
 - 图片写成 `![截图](<路径>)`，文件在 `screenshots/kept/`。
-- 本机接口只能读：`GET /v1/note`（可带 `date`）。插件宿主 `note.get`、`note.set`；`note.set` 里 `note` 和 `append` 二选一。
+- 本机接口：`GET /v1/note` 读（可带 `date`）；`PUT /v1/note` 只写当天的，`note` 整篇替换、`append` 加一行，二选一，要先开 `allowWrite`。插件宿主 `note.get`、`note.set`；`note.set` 里 `note` 和 `append` 二选一。
 - 桌面组件「便签」是另一份数据：`fuyu-daily-widgets` 的 `note`，≤2000 字。
 
 **能搬的测试**：`unit/todo/todo-notes`、`todo-archive-note`、`todo-images-ocr`（`.test.mjs`）。
@@ -191,9 +195,9 @@ last_reviewed: 2026-12-23
 | weekStartsOn | auto | auto、monday、sunday |
 | customMeetingDomain | 空 | ≤200 字 |
 | hiddenCalendars、noCountdownCalendars | [] | ≤100 项，每项 ≤120 字 |
-| calendarColors | {} | 每个日历一个颜色 |
+| calendarColors | {} | 每个日历一个颜色，≤100 项 |
 
-`fuyu-settings`：`calendarEnabled`（true，仅首次）、`calendarRemindMinutes`（10；0、5、10、15、30、60，同步）、`calendarShowTitle`（true，同步）。插件设置 `joinShortcut` 默认空，建议 `Alt+Shift+J`，本机。
+`fuyu-settings`：`calendarEnabled`（true，仅首次）、`calendarRemindMinutes`（10；0、5、10、15、30、60，同步；0 时没有倒计时，入会快捷键也找不到会议）、`calendarShowTitle`（true，同步）。插件设置 `joinShortcut` 默认空，建议 `Alt+Shift+J`，存在 `plugins-v3/plugins.yml`，不同步，不进设置备份。`calendarEnabled` 是镜像，见待办一节。
 
 **看得到的行为**
 
@@ -201,14 +205,14 @@ last_reviewed: 2026-12-23
 |---|---|
 | 收起的岛 | 会前 N 分钟起显示倒计时，有链接带「加入」；开始后按 `holdMinutes` 保留 |
 | 展开 | 议程加月历；进行中的高亮，结束的变淡 |
-| 会前横幅 | 每场只弹一次；关了「显示会议标题」只写「会议」 |
+| 会前横幅 | 从会前 `bannerMinutes` 分钟到开始后 5 分钟（会先结束的到结束）之间弹；每场在浮屿一次运行里只弹一次，重启后不记得；关了「显示会议标题」只写「会议」 |
 | 前一晚 | 20 点后，明天是调休上班或假期第一天时提醒一次 |
 | 没加日历 | 「还没有日历」，不联网；仍能看月历和带时刻的待办 |
 | 断网或读不到 | 继续用上次读到的日程和提醒，同时写原因；整次失败写「这次没读到日历」 |
 | 第一轮没读完 | 「正在同步…」 |
 | 岛关掉 | 会前和前一晚提醒改系统通知 |
 
-- 每 15 分钟读一次，打开日历页或点刷新时马上读。读上个月 1 日到下下个月 1 日。
+- 每 15 分钟读一次，点刷新时马上读；打开日历页用现有的结果，不强制重读。读上个月 1 日到下下个月 1 日；`calendars.icloud.com` 的节假日订阅读今年和明年两整年。
 - 一个日历连着失败 3 次、又过了 30 分钟，才提醒日历出问题。
 
 **Windows / Mac**：凭据存凭据管理器 / 钥匙串，条目名相同（`com.tixxin.fuyu.calendar`）。入会快捷键的注册方式不同。Mac 读钥匙串会弹授权。
@@ -226,9 +230,10 @@ last_reviewed: 2026-12-23
 
 **数据和接口**
 
-- `calendar-sources.json`（≤8 个，不存密钥；读不出时不覆盖原文件）、`calendar-background.json`（记哪些会议提醒过）。日程只在内存里。
-- 限额：ICS 16 MB、重复展开 500 次、CalDAV 每账号 20 个日历、1000 条、每批 100 条；调用最多等 40 秒，卡 10 分钟作废重来。
-- 命令 `get_calendar_events`、`list_calendar_sources`、`add_calendar_source`、`remove_calendar_source`；事件 `calendar-events-updated`、`calendar-shortcut-status`；插件 `calendar/v1`。
+- `calendar-sources.json`（≤8 个，不存密钥；读不出时不覆盖原文件）、`calendar-background.json`（`eveReminded`：上次前一晚提醒的日期；`healthDismissed`：已经提醒过的日历故障）。日程和「哪些会议提醒过」只在内存里，后者满 256 条就清空。
+- 来源种类 `ics`、`caldav`、`microsoftGraph`。
+- 限额：ICS 16 MB、重复展开 500 次、CalDAV 每账号 20 个日历、1000 条、每批 100 条、一次回答 ≤8 MB；微软日历 20 个、1000 条、10 页；调用最多等 40 秒，卡 10 分钟作废重来。
+- 命令 `get_calendar_events`、`list_calendar_sources`、`add_calendar_source`、`remove_calendar_source`、`get_calendar_shortcut_problem`、`graph_calendar_configured`、`start_graph_calendar_auth`、`cancel_graph_calendar_auth`；事件 `calendar-events-updated`、`calendar-shortcut-status`；插件 `calendar/v1`。
 - 提醒键前缀 `calendar-meeting:`、`calendar.health.`。
 
 **能搬的测试**：`kernel/calendar/` 的 `ics/tests.rs`、`caldav_tests.rs`、`graph_tests.rs`、`alerts_tests.rs`、`evaluate_tests.rs`、`tests.rs`；`unit/calendar/` 除 `calendar-host` 外全部；`unit/timer/meeting-beats`、`meeting-line`。
@@ -242,7 +247,7 @@ last_reviewed: 2026-12-23
 
 | 键 | 默认 | 取值 | 存哪、同步 |
 |---|---|---|---|
-| sound | true | 开关 | 计时插件设置；同步没核实 |
+| sound | true | 开关 | 计时插件设置，在 `plugins-v3/plugins.yml`；不同步，不进设置备份，进配置包和升级前的备份 |
 | shortcut | `Ctrl+Alt+K` | 快捷键，可关 | 同上 |
 | layout | split | split、dial、grid、hub | 同上 |
 | `fuyu-timer-recents` | [] | ≤4 项，每项 1–1440 分钟 | 本机，不备份 |
@@ -263,7 +268,8 @@ last_reviewed: 2026-12-23
 | 插件关掉 | 页、小块、休息提醒、快捷键都撤；倒计时不响 |
 
 - 时长写法：`10`（分钟）、`2.5`、`10m`、`1h30m`、`90s`、`1:30`、`1:00:00`、`10 分钟`、`1小时30分`。最短 1 秒，最长 24 小时，最多 12 个。
-- 离开电脑 5 分钟算休息过，休息提醒重新数。
+- 锁屏或离开 5 分钟以上时，休息提醒停止计时，已经数到的留着，回来接着数；不会清零。电脑睡眠或一次隔了很久，最多算 1 分钟。
+- 全屏时等退出再提醒。「5 分钟后再提醒」过 5 分钟再来；跳过就重新数；没处理的一直算到点。
 - 番茄钟结束超过 10 分钟才发现的，不提醒也不响。
 
 **Windows / Mac**：快捷键注册不同；空闲和锁屏读法不同。
@@ -280,8 +286,8 @@ last_reviewed: 2026-12-23
 
 **数据和接口**
 
-- `plugins-v3/data/timer/timers.json`、`timer-standby.json`（兜底的结果，插件取走存好才删）、`pomodoro.json`；旧键 `fuyu-timers` 只搬一次。
-- 命令 `get_break_progress`、`reset_break_progress`、`report_pomodoro`、`get_finished_pomodoros`、`forget_finished_pomodoros`。
+- `plugins-v3/data/timer/timers.json`；数据目录根下的 `timer-standby.json`（兜底的结果，插件取走存好才删）、`pomodoro.json`。旧键 `fuyu-timers` 只搬一次，搬过记在 `fuyu-timers-migrated-v1`。
+- 命令 `get_break_progress`、`reset_break_progress`、`report_pomodoro`、`get_finished_pomodoros`、`forget_finished_pomodoros`、`get_timer_shortcut_problem`。
 - 事件 `pomodoro-finished`、`timer-shortcut`、`timer-shortcut-status`；宿主 `timers.ringing`、`timers.standby`、`timers.acted`；插件 `timers/v1`、`reminders/v1`。
 - 兜底先等 20 秒；宿主已起来而计时插件没报到时等 3 秒。
 
@@ -305,12 +311,12 @@ last_reviewed: 2026-12-23
 | secrets | mask | mask、skip、keep |
 | secretExpiryMinutes | 0 | 0、10、60、1440、10080 |
 | maxTextKb | 1024 | 256、1024、4096、0（不限） |
-| excludedApps / aiPrompts | [] | 应用列表 / ≤20 条，标题 24 字、内容 2000 字 |
+| excludedApps / aiPrompts | [] | 应用列表 ≤50 个 / ≤20 条，标题 24 字、内容 2000 字 |
 | winV、hideFromCapture、linkPreview、flattenTerminalCommands、localApiRead | false | 开关；winV 在 Mac 无效 |
 | popupPinned、popupPinX / Y | false、无 | Win 存物理像素，Mac 存点 |
 | copyCardSeconds | 3 | 0、3、5、8、15、30 |
 | pinFavorites、forgetCleared | true | 开关 |
-| previewSize | standard | standard、medium、full、custom |
+| previewSize | standard | standard、medium、full、custom（配 `previewWidth`、`previewHeight`，最小 320×240，最大 16384） |
 | prewarmWindow | Windows 开，Mac 关 | 开关 |
 | storage | sqlite | sqlite、json |
 
@@ -327,7 +333,8 @@ last_reviewed: 2026-12-23
 | 岛关掉 | 照常记录，独立窗口照常用；岛上页没有 |
 | 功能关掉 | 岛上不留小卡、页面和快捷键 |
 
-- 收藏不会被挤掉；清空后 2 分钟内可忘记系统剪贴板里那条（`forgetCleared`）。
+- 收藏不会被挤掉，也不按 `retentionDays`、`secretExpiryMinutes` 过期。
+- `forgetCleared`：别的程序（如密码管理器）清空系统剪贴板时，2 分钟内刚记下的最后一条自动从历史里删掉；收藏的不删；清空要持续 0.5 秒才算。
 - 固定键不能用 E、I、N、U。
 
 **Windows / Mac**
@@ -351,6 +358,8 @@ last_reviewed: 2026-12-23
 - 复制图片文件，里面有密钥也打码（406fe4d0e）。
 - 复制验证码不进系统历史，也不进自己的历史（5b39979db）。
 - 插件搜剪贴板要守用户给的授权（fea50a068）。
+- 本机接口改剪贴板时，没有地方可问（AI Agent 功能关着）就马上回 503，不干等 2 分钟（f6ad56965）。
+- 开了 `hideFromCapture`，共享屏幕时桌面组件只显示种类和时间，不显示内容（9e16b1188）。
 - Windows 上打开窗口不能打断文件改名和开始菜单，点完要正确恢复（9f31b526a、ba4c413a9、4a0be29d1、b42d36612、1e3d38aba、ca3ae3516、7da151bd3、ca0c7f039、aa48846eb）。
 - 第一次打开就按目标屏幕的缩放算大小（bfceec4e6）。
 - 空格预览不抢焦点，编辑时不消失（171b5c6a7、8a0abf8b4）；复制的图片文件显示图而不是路径（3decffa37、6cef4399f）。
@@ -369,7 +378,7 @@ last_reviewed: 2026-12-23
 - 短语 ≤100 条、标题 40 字、内容 20000 字；备注 80 字；图片 PNG ≤10 MB。
 - 导出 `fuyu-clipboard-<日期>.json`，`app` 为 `fuyu-clipboard`，也认 `fly-island-clipboard`；导入 ≤512 MB。
 - 命令、事件的完整清单在 [clipboard-media.md](../contracts/clipboard-media.md)。窗口 `clipboard`、`clipboard-preview`；`fuyu-clip://` 只认 id。
-- `GET /v1/clipboard` 要先开 `localApiRead`，否则 403；`POST /v1/clipboard/{id}` 每次在岛上问。
+- `GET /v1/clipboard` 要先开 `localApiRead`，否则 403；`POST /v1/clipboard/{id}`（copy、pin、unpin、delete）每次在岛上问，最多等 120 秒。
 - 插件 `clipboard/v1`、`clipboard.actions/v1`：一次最多 50 条，每条文字 4000 字。
 
 **能搬的测试**：`kernel/clipboard_history/` 的 `history/core_tests.rs`、`privacy_tests.rs`、`links_tests.rs`、`store/sqlite_tests.rs`、`persist_reopen_tests.rs`、`edit_image_tests.rs`，以及 `secrets.rs`、`transfer.rs`、`settings.rs`、`pins.rs`、`links_order.rs` 的内联测试；`unit/clipboard/` 里 `clipboard-*` 除 `clipboard-host`、`clipboard-write` 外全部。
@@ -400,7 +409,7 @@ last_reviewed: 2026-12-23
 | 中 | http、ai、command、service、intent |
 | 高 | run；以及 service 用到密钥、账号、输入、电脑控制、系统控制、审批、截屏、拖放、MCP 时 |
 
-- 中、高风险第一次要确认；用到的域名、插件、服务或内容变了再问；高风险没选「总是允许」每次都问。
+- 中、高风险第一次要确认；用到的域名、插件、服务或内容变了再问；高风险没选「总是允许」每次都问；插件发起的高风险动作，选了「总是允许」也每次都问。
 - 整个动作限 60 秒、最多执行 100 步。`http` 默认 10 秒、最长 30 秒、返回 ≤1 MB；`run` 默认 15 秒、最长 60 秒、输出 ≤1 MB。
 - 传给程序的环境变量去掉名字含 TOKEN、KEY、SECRET、PASSWORD 的。
 
@@ -408,7 +417,9 @@ last_reviewed: 2026-12-23
 
 - 缺参数、缺密钥、要确认时，岛展开到动作页问，问完接着运行。结果和出错显示成卡片。
 - 断网时 `http`、`ai` 步骤失败，卡片写原因。
-- 岛关掉时要确认的动作怎么表现：没核实。
+- 只有岛窗口会显示确认和结果。岛关掉时要确认的动作不运行，也没有任何提示；定时的记成 `blocked`，写在上次运行里。
+- 岛开着时，定时动作缺确认、参数或密钥，显示一张失败卡（`notifyOnFailure` 关了就不显示）。
+- 定时到点晚 60 秒以内仍算准时。单次定时运行后自己关掉（`offBy: "run"`）。
 
 **Windows / Mac**：打开网址用的系统程序不同；`run` 的输出在 Windows 先认 UTF-8，不是再按系统代码页读；动作可用 `platforms` 限定系统。
 
@@ -417,6 +428,7 @@ last_reviewed: 2026-12-23
 - 确认绑定实际要跑的步骤；插件不能替用户确认（fd1f35927、00f78891c）。
 - 插件的动作要往窗口里打字，先问（00f78891c）。
 - 插件只能改、删自己的动作（08b462e81）。
+- 插件借搜索、剪贴板动作、划词条运行动作，也按插件发起算，不能当成用户点的（8f3b755d9）。
 - 状态文件坏了留底并恢复；读不了时不运行（2e7c9b9a7）。
 - 文件被删、被改后仍能继续存（d1b3a7569）；坏的动作文件按真名处理，不分大小写（600bb67dc、3f7124ca7）。
 - 保存期间接着打的字不丢（b6873278e）；提示词框不消失，试运行能打数字（5ef48bc94）。
@@ -478,7 +490,7 @@ last_reviewed: 2026-12-23
 - 岛关着时第一次按就直接打开搜索（ab091d6ae）。
 - 接管搜索来源的插件，只能知道自己有没有权限（0a0d1b0b7）。
 
-**数据和接口**：`search/v1`（open、run、changed）、`search.sources/v1`。来源来自内置功能和官方插件（计算器、文件搜索、启动台）。
+**数据和接口**：`search/v1`（方法 `open`、`sources`、`catalog`、`query`、`run`；事件 `open`、`changed`、`results`）、`search.sources/v1`。来源来自内置功能和官方插件（计算器、文件搜索、启动台）。
 
 **能搬的测试**：`unit/tools/` 的 `search-match`、`search-selection`、`search-command-view`、`search-fallbacks`、`search-host-reload`、`search-caller-gate`（`.test.mjs`）。
 
@@ -510,16 +522,16 @@ last_reviewed: 2026-12-23
 - 打开失败在组件里写原因。断网只影响网络共享上的程序。
 - 岛关掉时，桌面组件里的快捷启动照常能用。
 
-**Windows / Mac**：Windows 扫开始菜单的 `.lnk`、`.url`，额外文件夹再认 `.exe`；Mac 只认 `.app`。终端在 Windows 先试 `wt`，没有用 `cmd`；Mac 用 Terminal。
+**Windows / Mac**：Windows 扫开始菜单的 `.lnk`、`.url`，额外文件夹再认 `.exe`；Mac 只认 `.app`。最多往下找 3 层。打开应用在 Windows 用 `explorer.exe`，Mac 用 `open -a`。终端在 Windows 先试 `wt`，没有用 `cmd`；Mac 用 Terminal。
 
 **必须保住的规则**
 
 - 网络共享上的程序第一次要问；插件不能打开网络共享上的程序（4703834c2）。
 - 输入法确认用的 Enter 不启动应用（10e04988b）。
-- 额外文件夹东西太多时，开始菜单的应用不能被挤掉（6fc22041b）。
+- 额外文件夹东西太多时，开始菜单的应用不能被挤掉（6fc22041b）；超过 500 个先丢额外文件夹里的。
 - 文件夹路径带引号、用正斜杠都认（0dc9fa66d）。
 - 不同文件夹里的同名应用都列出来（1a2c4f504）。
-- 名字里有 uninstall、help 的不隐藏（d4ae5d8ba）。
+- 名字中间带 uninstall、help 等词的不隐藏，如 Geek Uninstaller、HelpNDoc、网站助手（d4ae5d8ba）。仍然隐藏的是卸载程序和说明文件：以 uninstall、卸载开头或结尾，以 help、帮助、website、网站、license 结尾，以「帮助」、license 或 help and / for / file 开头，或带 readme 一词（`NOISE_NAME`）。
 - 岛服务不在时，「打开」命令照样注册（bc89cc3f5）；搜索框保持一行（4ffa9c0ad）。
 
 **数据和接口**：`quick-launch-network.json`（用户同意过的网络程序）；插件命令 `open`、`rescan`；接入 `search.sources`。
@@ -535,7 +547,7 @@ last_reviewed: 2026-12-23
 
 | 键 | 默认 | 取值 |
 |---|---|---|
-| shelfEnabled | true | 开关；仅首次 |
+| shelfEnabled | true | 开关；仅首次；镜像，见待办一节 |
 | shelfExpandOnDrop | true | 开关 |
 | shelfAutoCleanupDays | 0（从不） | 0、1、7、30 |
 | shelfRemoveMissing、shelfRemoveAfterDragOut、shelfShowCount | 新装 true；旧设置缺这几项按 false | 开关 |
@@ -555,12 +567,12 @@ last_reviewed: 2026-12-23
 | U 盘、共享连不上 | 「无法访问」，条目留着，不自动清掉 |
 | 列表文件读不了 | 页面说明原因，每分钟再读 |
 | 功能关掉 | 入口没了，列表留着 |
-| 岛关掉 | 没有投放区；桌面组件是否能拖入没核实 |
+| 岛关掉 | 没有投放区；桌面组件不接收拖入（只有岛窗口登记了拖放） |
 
-- 置顶的不清理，也不算进上限。每次最多加 20 个。
-- 拖出默认是复制，按住 Shift 是移动。
+- 置顶的不清理，也不算进上限。插件的 `add`、`drag` 一次最多 20 个路径；用户往岛上拖没有这个限制，只受上限约束。
+- 拖出默认是复制；Windows 上按住 Shift 是移动。
 
-**Windows / Mac**：快速查看（空格）只有 Mac 有；系统分享两边都有；拖出的实现不同。Windows 打包时链接不进压缩包，会点名。
+**Windows / Mac**：快速查看（空格）只有 Mac 有；系统分享两边都有；拖出的实现不同，Windows 允许复制、移动、链接，Mac 用 `drag` 库的默认选项（能不能移动没核实）。Windows 打包时链接不进压缩包，会点名。
 
 **必须保住的规则**
 
@@ -574,7 +586,7 @@ last_reviewed: 2026-12-23
 **数据和接口**
 
 - `file-shelf.json`（带 `.bak`、`.bad-`）。清理设置不写进文件，由界面用 `set_file_shelf_options` 告诉后端。
-- 命令：`get_file_shelf`、`add_file_shelf_paths`、`remove_file_shelf_items`、`toggle_file_shelf_pin`、`convert_file_shelf_image`（png / jpg / webp，≤50 MB）、`pack_file_shelf_zip`（≤2000 个、512 MB、32 层）、`start_file_shelf_drag`、`quick_look_file_shelf_item`、`share_file_shelf_items`，完整清单见 `ui/features/file-shelf/api.ts`。
+- 命令：`get_file_shelf`、`add_file_shelf_paths`、`remove_file_shelf_items`、`toggle_file_shelf_pin`、`convert_file_shelf_image`（png / jpg / webp，≤50 MB）、`pack_file_shelf_zip`（≤2000 个、512 MB、32 层）、`start_file_shelf_drag`、`quick_look_file_shelf_item`、`share_file_shelf_items`、`clear_file_shelf`、`copy_file_shelf_items`、`open_file_shelf_item`、`reveal_file_shelf_item`、`get_file_shelf_thumbnail`、`start_file_shelf_paths_drag`、`set_island_file_drop_accepted`，见 `ui/features/file-shelf/api.ts`。
 - 事件 `file-shelf-changed`；插件 `file-shelf/v1`（list、add、drag）。
 - 每个盘最多等 300 毫秒，没响应的 30 秒内不再查。
 
@@ -604,13 +616,13 @@ last_reviewed: 2026-12-23
 | 平时 | 启动后先等 2 秒；改动后 5 秒推，每 5 分钟拉一次 |
 | 断网、对方不在 | 本机照常用；局域网用上次取到的那份 |
 | 同步文件夹没了 | 按界面语言说明 |
-| 远端要删很多 | 停下，要用户确认 |
+| 远端要删很多 | 一类里要删至少 5 条、又超过一半时停下，要用户确认 |
 | 远端加密头没了 | 停下问，确认前不读不写 |
 | 岛关掉 | 照常同步 |
 
 - 加密口令至少 10 字；恢复密钥 `FUYU-` 开头，复制 60 秒后从剪贴板清掉。
 - 局域网配对码 6 位，2 分钟有效，错 5 次作废。
-- 冲突按条目比时间，后改的赢；删除记录留 90 天。
+- 冲突按条目比时间，后改的赢；时间相同时留字段多的那份；删除记录留 90 天。
 
 **Windows / Mac**：Windows 第一次监听会弹防火墙提示；Mac 要「本地网络」权限，只有签名的正式包才弹。凭据放各自的系统凭据库。
 
@@ -621,6 +633,9 @@ last_reviewed: 2026-12-23
 - 同一条的两个版本不能有同一个时间（b0e7dfc62）。
 - 恢复备份后，别的电脑上更新的改动仍然赢；本机的功能开关保持本机的（4453d228f、650ba15e1）。
 - 旧版本不能把「不留截图历史」改成 7 天，也不能删掉第 7 个以后的预设（612ba4243、e3d28d85c）。
+- 外观预设没有个数上限，读、存、导入、同步都不能裁成 6 个（0b86b16b2）。
+- 别处恢复成默认时这台没开窗口，下次开窗口不能把旧值写回去；还没存进文件的新改动要留（808c66be0）。
+- `settings.json` 缺了、坏了或读不了时要报错，不能当成「这个键没有」而去删动作等数据（c077faa7e）。
 - 曾经加密的位置变成明文，先问再写；升级、换写法、读失败都不能绕过（3c8dfafc1、9a27bf0d8、82531f101、1dfebc175、04994a571）。
 - `meta.json` 没了只问一次（7ee72d8d2）；要说清为什么怀疑没加密（324005696）。
 - 明文位置里出现加密文件，写之前就停（69a44d5ba、5de781995）。
@@ -644,12 +659,19 @@ last_reviewed: 2026-12-23
 
 | | 设置备份 | 升级前的备份 | 配置包 |
 |---|---|---|---|
-| 入口 | 设置 → 通用，手动导出、导入 | 装更新前自动做；设置 → 通用里恢复 | 设置、首次引导、双击文件、命令行 |
-| 内容 | `BACKUP_KEYS` 的 43 个键，加内置功能开关 | 设置加数据文件（待办、剪贴板、中转、插件等） | 设置、插件名单、快捷键；不带本机相关的 |
+| 入口 | 设置 → 通用，手动导出、导入 | 装更新前、第一次同步前、回退版本前自动做；设置 → 通用里恢复 | 设置、首次引导、双击文件、命令行 |
+| 内容 | `BACKUP_KEYS` 的 43 个键，加内置功能开关 | 设置加数据文件，清单见表下 | 设置、插件名单、快捷键；不带本机相关的 |
 | 格式 | `fuyu-settings-<日期>-<时分>.json`，version 1 | `backups/pre-update-<版本>-<时间>/`，每个文件核对 sha256 | `.fuyu-profile`，version 1，≤1 MB |
 | 数量 | 用户自己管 | 留 3 份；等着恢复的和回退选中的不删 | 用户自己管 |
 
 没有单独的设置项。
+
+升级前的备份带这些（`kernel/system/update_backup/store.rs` 的 `FILES`、`DIRS`）：
+
+- 页面的 `localStorage`（后台安装前和第一次同步前做的只有 `settings.json` 里的设置）、`settings-sync-meta.json`。
+- 文件：`settings.json`、`todos.json`、`plugins.json`、`dev-plugins.json`、`file-shelf.json`、`clipboard-history.json`、`clipboard-history.db`、`clipboard-links.json`、`settings-window.json`、`tray-icon.json`、`desktop-forms.json`、`ssh-tunnels.json`、`agent-remote-hosts.json`、`plugins-v3/plugins.yml`。
+- 目录：`plugins-data`、`plugins`、`sound-packs`、`pets`、`fonts`。
+- 不带：剪贴板的图片和长文本文件、`calendar-sources.json`、`plugins-v3/data/`（倒计时、动作文件、启动台等插件数据）。
 
 **看得到的行为**
 
@@ -671,13 +693,22 @@ last_reviewed: 2026-12-23
 - 插件设置一次写完（7c735e27a）；整份被拒而里面有地址时，一个都不写（80cf62f80）。
 - 写不进去的要点名（dfbf8d90c）；`%` 后面是两位十六进制才当编码（e9a359c9a）。
 - 恢复升级前的备份后，同步不能拿旧内容盖掉别处的新改动（4453d228f）。
+- 恢复前先把要换的文件全部备好，放不下就一个都不换（89d3cf557）；换上前再和备份比一次，对不上的不换（b56c7280e）。
+- 恢复到一半断电，重启时磁盘又满，也要把已经备好的换完；文件被占用时不逐个久等（7262e8b7a）。
+- 恢复或回退没成，页面的设置、更新通道、跳过的版本都要放回原样（a11aafe8f、73fd969af、489eab711）。
+- 回退时，只有旧版本真的启动了才换回旧备份；当前版本又启动，就取消并告诉用户（2b95f35f3）。
+- 从点了恢复到重启之间，各窗口不存设置，旧设置不能当成新改动同步出去（aea414561、644794804）。
+- `settings.json` 坏了或没有设置时，备份里不放它并列为跳过；恢复没有设置的备份不清空现在的设置（1f21e9e8d）。
+- 只有设置的备份只换属于设置的键，每日小组件、快捷启动等别的键不动（a43c3548e）。
+- 回退时选中的备份，不能被回退前新做的那份挤掉（63df2c803）。
+- 退回旧版本再升级，旧版本丢掉的设置要补回，不能又被页面的默认值清掉（a18d2ec03、3e644e758）。
 - 旧应用名 `fly-island` 和旧键名的备份仍能导入（`ui/lib/settings-backup/backup.ts`）。
 
 **数据和接口**
 
-- `settings.json` 和 `localStorage` 互相镜像，用指纹判断哪边新。
+- `settings.json` 和 `localStorage` 互相镜像，用指纹判断哪边新：`fuyu-settings-file-synced`、`fuyu-settings-file-synced-keys`。旧版本会丢的值另存在 `settings.json` 顶层的 `newerValues`。
 - `backups/` 里的 `restore-pending.json`、`restore-progress.json`、`restored.json`、`rollback-*.json`。单文件 ≤32 MB、总共 ≤256 MB。
-- 命令 `update_backup_create`、`update_backup_restore`、`export_profile`、`parse_profile`、`open_profile_file`、`take_pending_profile`；事件 `profile-open-requested`。
+- 命令 `update_backup_create`（可带 `keepId`）、`update_backup_list`、`update_backup_restore`、`update_backup_cancel_restore`、`update_backup_rollback_state`、`update_backup_page_not_put_back`、`update_backup_confirm_put_back`、`export_profile`、`parse_profile`、`open_profile_file`、`take_pending_profile`；事件 `profile-open-requested`。
 - 命令行 `fuyu profile export`、`fuyu profile apply`，退出码 0–4。
 
 **能搬的测试**：`kernel/system/update_backup/` 的 `tests.rs`、`restore_tests.rs`（27 条）、`rollback_tests.rs`、`put_back_reminder_tests.rs`；`kernel/profile/tests.rs`；`unit/settings/` 的 `settings-backup`、`settings-backup-home-path`、`fuyu-profile-plan`、`renamed-keys`（`.test.mjs`）。
@@ -696,9 +727,7 @@ last_reviewed: 2026-12-23
 
 ## 13. 没核实的
 
-- 计时插件设置和各功能快捷键在开了同步时的实际去向，只按名单和存放位置推断。
-- 岛关掉时需要确认的动作怎么表现。
-- 岛关掉时，桌面组件能不能接收拖入的文件。
+- 设置备份、升级前的备份和配置包只读过代码，没有实际导出、恢复过。
 - 桌面组件里喝水、习惯、连续打卡等小卡的规则没有逐个列。
 - 「能搬的测试」按文件有没有读写磁盘、起宿主来挑，没有逐条看过断言；也没有运行过。
 - Windows 和 Mac 的差别来自代码和 `platforms.md`，没有真机对照。
