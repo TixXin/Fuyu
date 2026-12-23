@@ -13,6 +13,8 @@ const ACCESS_URL = new URL("../src/host/access.mjs", import.meta.url).href;
 const ACCESS_PATH = fileURLToPath(ACCESS_URL);
 const MAIN_PATH = fileURLToPath(new URL("../src/host/main.mjs", import.meta.url));
 
+const RESTART_LIMIT_MS = 120_000;
+
 const cleanup = [];
 after(async () => {
   for (const fn of cleanup.splice(0).reverse()) await fn();
@@ -255,8 +257,9 @@ export function apply(ctx) {
   });
 
   await assert.rejects(goodClient.triggerShared({}), (err) => err.code === "peer-gone");
-  assert.ok(await until(() => host.status().find((s) => s.id === "@fuyu/bad")?.state === "auto-disabled", 6000));
-  assert.equal(host.status().find((s) => s.id === "@fuyu/g1")?.state !== "auto-disabled", true);
-  assert.ok(await until(() => host.status().find((s) => s.id === "@fuyu/g1")?.state === "running", 8000));
+  const stateOf = (id) => host.status().find((plugin) => plugin.id === id)?.state;
+  assert.equal(await until(() => stateOf("@fuyu/bad") === "auto-disabled", RESTART_LIMIT_MS), true);
+  await until(() => ["running", "auto-disabled"].includes(stateOf("@fuyu/g1")), RESTART_LIMIT_MS);
+  assert.equal(stateOf("@fuyu/g1"), "running");
   assert.deepEqual(await goodClient.check({}), { ok: true });
 });

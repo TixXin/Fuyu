@@ -31,6 +31,10 @@ pub fn replace_private_file(path: &Path, content: &[u8]) -> io::Result<()> {
     replace_file(path, content)
 }
 
+pub fn rename_file(from: &Path, to: &Path) -> io::Result<()> {
+    retrying(|| fs::rename(from, to))
+}
+
 pub fn remove_file(path: &Path) -> io::Result<()> {
     retrying(|| match fs::remove_file(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),

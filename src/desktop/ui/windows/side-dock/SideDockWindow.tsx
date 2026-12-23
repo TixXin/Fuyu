@@ -62,7 +62,7 @@ export function SideDockWindow() {
   const { settings: sideDocks, save: saveSideDocks } = useSideDocks();
   useWindowSkin(sideDocks.appearance === "follow" ? settings.uiSkin : "default");
   const { pageLabel } = usePageLabel();
-  const contributed = useIslandContributed();
+  const agentStatus = useIslandContributed((state) => state.status);
   const sideConfig = sideDocks[edge];
   const bodyRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLElement>(null);
@@ -234,7 +234,7 @@ export function SideDockWindow() {
     void focusSideDock(edge).catch(() => undefined);
   }, [edge]);
 
-  const handleStatus = contributed.status?.state === "waiting" ? "waiting" : contributed.status?.state === "running" ? "running" : "idle";
+  const handleStatus = agentStatus?.state === "waiting" ? "waiting" : agentStatus?.state === "running" ? "running" : "idle";
   const drawerGlassClass = surface.isGlass
     ? `island island--expanded island--appearance-liquidGlass island--glass-${nativeState} ${glass.className}`
     : "";

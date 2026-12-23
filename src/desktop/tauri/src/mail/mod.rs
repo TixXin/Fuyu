@@ -54,6 +54,10 @@ impl MailHost for MailShell {
         crate::messages_plugin::island_banner_visible(&self.app)
     }
 
+    fn computer_online(&self) -> bool {
+        crate::platform::network_status::status().is_none_or(|(online, ..)| online)
+    }
+
     fn emit(&self, event: &str, payload: Value) {
         let _ = self.app.emit(event, payload);
     }
@@ -188,8 +192,11 @@ pub async fn copy_message_text(text: String) -> Result<(), String> {
         return Ok(());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let mut clipboard = arboard::Clipboard::new().map_err(|error| format!("Could not open the clipboard: {error}"))?;
-        clipboard.set_text(text).map_err(|error| format!("Could not write the clipboard: {error}"))
+        let copy = || {
+            let mut clipboard = arboard::Clipboard::new().map_err(|error| format!("Could not open the clipboard: {error}"))?;
+            clipboard.set_text(text).map_err(|error| format!("Could not write the clipboard: {error}"))
+        };
+        fuyu_platform::clipboard_gate::exclusively(copy).unwrap_or_else(|| Err("Could not open the clipboard: it is in use.".to_string()))
     })
     .await
     .map_err(|error| format!("Could not finish copying text: {error}"))?

@@ -113,6 +113,7 @@ pub fn remove_legacy_approval_hooks_if(home_dir: &Path, allow_auto: bool) -> Res
     if !allow_auto {
         return Ok(false);
     }
+    let _turn = super::hook_turn::take(home_dir)?;
     let path = home(home_dir).join(HOOKS_FILE);
     let Ok(Some(mut config)) = JsonConfig::open_filled(&path, "Cursor hooks.json") else {
         return Ok(false);

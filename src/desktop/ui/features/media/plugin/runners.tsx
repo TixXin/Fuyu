@@ -1,4 +1,4 @@
-import { useCallback, useMemo, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "../../../i18n";
 import type { IslandSettings } from "../../../lib/settings/types";
 import { ISLAND_SIDE_COVER_HEIGHT, ISLAND_SIDE_ROW_HEIGHT, type IslandContribution } from "../../plugin-kernel/islandContributions";
@@ -32,18 +32,22 @@ type RunnerProps = {
   accent: string | null;
   openIslandPage: (page: "music") => void;
   openExternalPage?: (page: "music") => void;
+  widgetsOnly?: boolean;
+  covered?: boolean;
 };
 
 const runnerSlot = defineSlot<RunnerProps>("island.runner/v1");
 
-function MediaRunner({ mode, barMode = mode, isTucked, page, barText, settings, setSettings, features, demo, background, accent, openIslandPage, openExternalPage }: RunnerProps) {
+function MediaRunner({ mode, barMode = mode, isTucked, page, barText, settings, setSettings, features, demo, background, accent, openIslandPage, openExternalPage, widgetsOnly = false, covered = false }: RunnerProps) {
   const t = useTranslation();
   const live = useMediaState(settings.musicEnabled);
   const demoState = useMemo(() => (demo.active ? demoMediaState(t.onboarding.demo, demo.startedAt) : null), [demo.active, demo.startedAt, t]);
   const media = useMemo(() => (demoState && live.mediaState.playbackStatus !== "playing" ? { ...live, mediaState: demoState } : live), [demoState, live]);
   const { mediaState, runMediaCommand } = media;
   const lyricWidgets = useLyricWidgetsShown();
-  const { lyrics, lyricLine } = useIslandLyrics(settings, mediaState, { page, barShown: barMode === "collapsed" && !isTucked && barText, widget: lyricWidgets });
+  const [seen, setSeen] = useState(mediaState);
+  if (widgetsOnly && !covered && seen !== mediaState) setSeen(mediaState);
+  const { lyrics, lyricLine } = useIslandLyrics(settings, covered ? seen : mediaState, { page, barShown: barMode === "collapsed" && !isTucked && barText, widget: lyricWidgets, island: !widgetsOnly });
   const waveformVisible = !isTucked && (barMode === "collapsed" || (mode === "expanded" && page === "music" && !lyrics.lines));
   useAudioLevel(
     live.applyAudioLevel,
@@ -58,7 +62,7 @@ function MediaRunner({ mode, barMode = mode, isTucked, page, barText, settings, 
   const sideLyric = settings.sideHeightMode !== "content" && Boolean(lyricLine?.text);
   const centerLyric = settings.lyricsIslandCenter;
   usePublishTrackArt(live.mediaState, settings.musicEnabled);
-  const alignPosition = useTaskbarLyricsLink(settings, () => (openExternalPage ?? openIslandPage)("music"), media.alignPosition);
+  const alignPosition = useTaskbarLyricsLink(settings, openExternalPage ? () => openExternalPage("music") : null, media.alignPosition);
   const onLyricsViewChange = useCallback((patch: LyricsViewPatch) => {
     setSettings?.((current) => ({ ...current, ...patch }));
   }, [setSettings]);

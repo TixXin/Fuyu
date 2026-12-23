@@ -241,7 +241,7 @@ export function apply(ctx) {
   assert.equal(statusOf("plugin-kernel")?.state, "running");
 
   const providedByKernel = new Map(host.services().map((item) => [item.name, item.plugin]));
-  for (const svcName of [...L0_MOVED_SERVICES, "desktop.canvas/v1", "settings.kv/v1"]) {
+  for (const svcName of [...L0_MOVED_SERVICES, "desktop.canvas/v1", "settings.kv/v1", "kernel.notices/v1"]) {
     assert.equal(providedByKernel.get(svcName), "plugin-kernel", `${svcName} must be owned by plugin-kernel`);
   }
 

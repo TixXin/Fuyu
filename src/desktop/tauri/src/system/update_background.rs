@@ -26,10 +26,13 @@ const IDLE_CHECK_INTERVAL: Duration = Duration::from_secs(30);
 const MAX_WAIT: Duration = Duration::from_secs(60);
 
 pub(crate) fn handle_reminder_action(app: &AppHandle, id: &str, action: ReminderAction) {
-    if decide_reminder_action(id, action) == ReminderEffect::OpenUpdates {
-        if let Err(error) = crate::settings_window::open_section(app, "updates") {
-            eprintln!("could not open the update page from its reminder: {error}");
-        }
+    let section = match decide_reminder_action(id, action) {
+        ReminderEffect::OpenUpdates => "updates",
+        ReminderEffect::OpenScreenshotHistory => "screenshotHistory",
+        ReminderEffect::None => return,
+    };
+    if let Err(error) = crate::settings_window::open_section(app, section) {
+        eprintln!("could not open the {section} settings from a reminder: {error}");
     }
 }
 

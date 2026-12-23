@@ -11,6 +11,7 @@ use super::{
     device,
     layout::{self, DeviceInfo, Doc, DocFile, Meta, SCHEMA_VERSION},
     merge::{self, Rules},
+    older_versions::{self, Writers},
     read_ahead::ReadAhead,
     Hlc,
 };
@@ -68,8 +69,13 @@ pub struct Round<'a> {
 }
 
 enum Remote {
-    Docs(Vec<Doc>),
+    Docs(Vec<(String, Doc)>),
     Newer,
+}
+
+struct Others {
+    ids: Vec<String>,
+    writers: Writers,
 }
 
 enum Contents {
@@ -182,25 +188,23 @@ impl Round<'_> {
     }
 
     fn sealed_files_stop(&self, state: &mut State, files: &ReadAhead, ids: &[String], kinds: &[SyncCategory]) -> Result<bool, BackendError> {
-        let mut stops = false;
-        let mut mine = BTreeSet::new();
+        let mut sealed = BTreeSet::new();
+        let mut plain = BTreeSet::new();
         let me = &self.me.device_id;
         for id in ids.iter().filter(|id| *id != me).chain([me]) {
             let docs = kinds.iter().filter(|kind| !kind.needs_encryption()).map(|kind| layout::category_path(id, kind.name()));
             for path in docs.chain([layout::device_info_path(id)]) {
-                if !files.is_sealed(&path)? {
-                    continue;
-                }
-                stops |= state.plain_agreed.is_none();
-                if id == me {
-                    mine.insert(path);
-                }
+                match files.sealed(&path)? {
+                    Some(true) => sealed.insert(path),
+                    Some(false) => plain.insert(path),
+                    None => false,
+                };
             }
         }
-        if let Some(agreed) = &mut state.plain_agreed {
-            stops |= !self.options.allow_plain && !mine.is_subset(agreed);
-            *agreed = mine;
-        }
+        let Some(agreed) = &mut state.plain_agreed else { return Ok(!sealed.is_empty()) };
+        let stops = !self.options.allow_plain && !sealed.is_subset(agreed);
+        agreed.retain(|path| !plain.contains(path));
+        agreed.extend(sealed);
         Ok(stops)
     }
 
@@ -304,7 +308,7 @@ impl Round<'_> {
                         continue;
                     }
                     state.seen_writes.insert(path, file.written_at);
-                    docs.push(file.doc);
+                    docs.push((file.device_id, file.doc));
                 }
                 _ => skipped.push(path),
             }
@@ -340,7 +344,7 @@ impl Round<'_> {
     fn sync_one(
         &mut self,
         category: &mut dyn Category,
-        others: &[String],
+        others: &Others,
         files: &ReadAhead,
         cipher: &Cipher,
         state: &mut State,
@@ -352,11 +356,11 @@ impl Round<'_> {
             Ok(None) => return Ok(Outcome::NotReady),
             Err(error) => return Ok(Outcome::Failed(error)),
         };
-        let remotes = match self.remote_docs(kind, others, files, cipher, state, skipped)? {
+        let mut remotes = match self.remote_docs(kind, &others.ids, files, cipher, state, skipped)? {
             Remote::Docs(docs) => docs,
             Remote::Newer => return Ok(Outcome::NewerVersion),
         };
-        for stamp in remotes.iter().flat_map(Doc::stamps) {
+        for stamp in remotes.iter().flat_map(|(_, doc)| doc.stamps()) {
             self.clock.observe(stamp);
         }
         let base = base::load(self.state_dir, kind.name());
@@ -368,10 +372,12 @@ impl Round<'_> {
         if let Some(base) = &base {
             merge::restamp_edits(&mut merged, base, uploaded.as_ref().map(|file| &file.doc), &self.me.device_id, self.clock.now_ms());
         }
+        older_versions::take_later_content(&mut merged, &remotes, &category.put_back_since(), &self.me.device_id);
+        older_versions::keep_new_values(&mut merged, &mut remotes, &others.writers, &self.me.device_id);
         {
             let clock = &mut *self.clock;
             let mut tick = || clock.tick();
-            for remote in &remotes {
+            for (_, remote) in &remotes {
                 merged = merge::merge(&merged, remote, base.as_ref(), &rules, &mut tick);
             }
             category.tidy(&mut merged, &mut tick);
@@ -394,6 +400,9 @@ impl Round<'_> {
             }
         }
         let pushed = self.push(kind, &merged, uploaded.as_ref(), cipher)?;
+        if pushed {
+            state.no_longer_sealed(&layout::category_path(&self.me.device_id, kind.name()));
+        }
         if let Err(error) = base::save(self.state_dir, kind.name(), &category.base(&merged)) {
             return Ok(Outcome::Failed(error));
         }
@@ -406,8 +415,10 @@ impl Round<'_> {
         let mut info = self.me.clone();
         info.last_sync_at = now;
         let known = devices.iter().find(|device| device.device_id == info.device_id);
+        info.older_until = state.older_until.clone().or_else(|| older_versions::older_until(known, &info.app_version, || self.clock.tick()));
+        state.older_until.clone_from(&info.older_until);
         let stale = known.is_none_or(|known| {
-            known.name != info.name || known.platform != info.platform || known.app_version != info.app_version
+            known.name != info.name || known.platform != info.platform || known.app_version != info.app_version || known.older_until != info.older_until
         });
         if stale || now.saturating_sub(state.device_info_at) >= DEVICE_INFO_EVERY_MS {
             let path = layout::device_info_path(&info.device_id);
@@ -416,6 +427,7 @@ impl Round<'_> {
                 .is_some_and(|bytes| self.backend.write(&path, &bytes).is_ok())
             {
                 state.device_info_at = now;
+                state.no_longer_sealed(&path);
                 devices.retain(|device| device.device_id != info.device_id);
                 devices.push(info);
             }
@@ -466,7 +478,8 @@ impl Round<'_> {
             Ok(found) => found,
             Err(error) => return failed(error),
         };
-        let others: Vec<String> = ids.into_iter().filter(|id| *id != self.me.device_id).collect();
+        let ids: Vec<String> = ids.into_iter().filter(|id| *id != self.me.device_id).collect();
+        let others = Others { writers: Writers::new(&ids, &devices), ids };
         let mut outcomes = Vec::new();
         for category in categories.iter_mut() {
             let kind = category.kind();

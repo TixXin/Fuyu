@@ -65,6 +65,7 @@
         "agentHiddenProviders": "sync",
         "agentHideFinished": "sync",
         "agentHideClosed": "sync",
+        "agentOrcaSessions": "sync",
         "agentKeepAwake": "local",
         "agentKeepAwakeScope": "local",
         "agentKeepAwakeOnBattery": "local",

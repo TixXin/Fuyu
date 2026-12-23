@@ -64,7 +64,7 @@ pub(super) fn max_expanded_height(scale: f64, room_height: f64) -> f64 {
 }
 
 pub(super) fn stage_room(window: &WebviewWindow) -> (f64, f64) {
-    let Some(monitor) = window.current_monitor().ok().flatten() else {
+    let Some(monitor) = super::island_monitor::island_monitor(window) else {
         return (STAGE_WINDOW_WIDTH, DEFAULT_EXPANDED_ISLAND_HEIGHT + EXPANDED_ISLAND_HEIGHT_RANGE + STAGE_WINDOW_PADDING_Y);
     };
     let scale = screen::monitor_scale(&monitor).max(0.1);

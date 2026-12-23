@@ -227,20 +227,27 @@ export function createMarketService(options = {}) {
       const now = nowFn();
       const fetched = await fetchVerifiedIndex({ downloader, indexUrl, trust, lastSerial: state.lastIndexSerial ?? undefined, now });
       const opened = { doc: fetched.doc };
-      const indexText = fetched.text;
-      const indexSig = fetched.signature;
-
       const revoked = await refreshRevocations({ downloader, revokedUrl, trust, saved: state.revocations, now, index: opened.doc });
       const nextRevocations = revoked.revocations;
       const autoUpdating = shouldAutoUpdate && !revoked.warning;
 
       mkdirSync(dataDir, { recursive: true });
-      writeFileSync(join(dataDir, INDEX_FILE), indexText, "utf8");
-      writeFileSync(join(dataDir, INDEX_SIG_FILE), `${JSON.stringify(indexSig, null, 2)}\n`, "utf8");
+      writeFileSync(join(dataDir, INDEX_FILE), fetched.text, "utf8");
+      writeFileSync(join(dataDir, INDEX_SIG_FILE), `${JSON.stringify(fetched.signature, null, 2)}\n`, "utf8");
       if (revoked.text && revoked.signature) {
         writeFileSync(join(dataDir, REVOKED_FILE), revoked.text, "utf8");
         writeFileSync(join(dataDir, REVOKED_SIG_FILE), `${JSON.stringify(revoked.signature, null, 2)}\n`, "utf8");
       }
+      updateState(dataDir, state, (cur) => ({
+        lastIndexSerial: opened.doc.serial,
+        revocations: nextRevocations,
+        updatedAt: toTimestamp(now),
+        lastError: null,
+        revocationWarning: revoked.warning,
+        revocationWarningSince: warningSince(cur, revoked.warning, toTimestamp(now)),
+        lastSource: downloader.last() ?? cur.lastSource,
+      }));
+      if (state.updatedAt === null) notifyChanged();
       const migratedOfficial = reconcileOfficialMarketFlags({ pluginsDir, doc: opened.doc, trustedAuthors: state.trustedAuthors });
       await reconcileBuiltinMigrationsFromMarket({ pluginsDir, specs: options.migrationSpecs, doc: opened.doc, installOne: revoked.warning ? null : installOne, onConfigChanged, nowFn: () => toTimestamp(nowFn()) });
 
@@ -281,14 +288,8 @@ export function createMarketService(options = {}) {
       const actionUpgrades = await marketActions.sync(opened.doc, { now, revocations: nextRevocations, update: autoUpdating });
 
       updateState(dataDir, state, (cur) => ({
-        lastIndexSerial: opened.doc.serial,
-        revocations: nextRevocations,
         trustedAuthors: applyMapDiff(cur.trustedAuthors, state.trustedAuthors, nextTrustedAuthors),
         revokedDisabled: applyMapDiff(cur.revokedDisabled, state.revokedDisabled, nextRevokedDisabled),
-        updatedAt: toTimestamp(now),
-        lastError: null,
-        revocationWarning: revoked.warning,
-        revocationWarningSince: warningSince(cur, revoked.warning, toTimestamp(now)),
         lastSource: downloader.last() ?? cur.lastSource,
         autoUpdated: mergeAutoUpdated(cur.autoUpdated, [...upgraded, ...actionUpgrades], toTimestamp(now)),
       }));

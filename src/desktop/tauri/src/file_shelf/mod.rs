@@ -8,6 +8,7 @@ use serde::Deserialize;
 use std::{
     path::PathBuf,
     sync::OnceLock,
+    time::Duration,
 };
 use tauri::{AppHandle, Manager, WebviewWindow};
 
@@ -22,6 +23,7 @@ pub(crate) use fuyu_kernel::file_shelf::{
 #[cfg(test)]
 pub(crate) const PLUGIN_ID: &str = "file-shelf";
 const CHANGED_EVENT: &str = "file-shelf-changed";
+const READ_AGAIN: Duration = Duration::from_secs(60);
 
 static FILE_SHELF: OnceLock<FileShelfService> = OnceLock::new();
 
@@ -65,8 +67,15 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
         .join(FILE_SHELF_FILE_NAME);
     let _ = FILE_SHELF.set(FileShelfService::new(path));
     let _ = std::thread::Builder::new().name("file-shelf-load".into()).spawn(|| {
-        if let Ok(shelf) = service() {
-            shelf.preload();
+        let Ok(shelf) = service() else { return };
+        let mut late = false;
+        while let Err(error) = shelf.preload() {
+            eprintln!("the file shelf list was not read: {error}");
+            late = true;
+            std::thread::sleep(READ_AGAIN);
+        }
+        if late {
+            notify_island();
         }
     });
     let island = app.clone();
@@ -99,7 +108,7 @@ fn service() -> Result<&'static FileShelfService, String> {
 }
 
 #[tauri::command]
-pub async fn get_file_shelf() -> Result<FileShelfSnapshot, String> {
+pub async fn get_file_shelf() -> Result<FileShelfSnapshot, UserError> {
     service()?.update(|items| items)
 }
 
@@ -107,24 +116,24 @@ pub async fn get_file_shelf() -> Result<FileShelfSnapshot, String> {
 pub async fn set_file_shelf_options(
     app: AppHandle,
     options: FileShelfOptions,
-) -> Result<FileShelfSnapshot, String> {
+) -> Result<FileShelfSnapshot, UserError> {
     init(&app)?;
     let service = service()?;
     service.set_options(options);
     service.update(|items| items)
 }
 
-fn add_paths(paths: &[String]) -> Result<FileShelfSnapshot, String> {
+fn add_paths(paths: &[String]) -> Result<FileShelfSnapshot, UserError> {
     service()?.add_paths(paths)
 }
 
 #[tauri::command]
-pub async fn add_file_shelf_paths(paths: Vec<String>) -> Result<FileShelfSnapshot, String> {
+pub async fn add_file_shelf_paths(paths: Vec<String>) -> Result<FileShelfSnapshot, UserError> {
     add_paths(&paths)
 }
 
 #[tauri::command]
-pub async fn remove_file_shelf_items(ids: Vec<String>) -> Result<FileShelfSnapshot, String> {
+pub async fn remove_file_shelf_items(ids: Vec<String>) -> Result<FileShelfSnapshot, UserError> {
     service()?.update(|mut items| {
         items.retain(|item| !ids.contains(&item.id));
         items
@@ -132,7 +141,7 @@ pub async fn remove_file_shelf_items(ids: Vec<String>) -> Result<FileShelfSnapsh
 }
 
 #[tauri::command]
-pub async fn toggle_file_shelf_pin(id: String) -> Result<FileShelfSnapshot, String> {
+pub async fn toggle_file_shelf_pin(id: String) -> Result<FileShelfSnapshot, UserError> {
     service()?.update(|mut items| {
         if let Some(item) = items.iter_mut().find(|item| item.id == id) {
             item.pinned = !item.pinned;
@@ -142,51 +151,50 @@ pub async fn toggle_file_shelf_pin(id: String) -> Result<FileShelfSnapshot, Stri
 }
 
 #[tauri::command]
-pub async fn get_file_shelf_thumbnail(id: String) -> Result<Option<String>, String> {
+pub async fn get_file_shelf_thumbnail(id: String) -> Result<Option<String>, UserError> {
     let path = service()?.path_of(&id)?;
     if !thumbnail::is_previewable(&path) {
         return Ok(None);
     }
-    tauri::async_runtime::spawn_blocking(move || {
-        service().map(|service| service.thumbnails().preview(&path))
-    })
-    .await
-    .map_err(|error| format!("Failed to preview {error}"))?
+    let shelf = service()?;
+    tauri::async_runtime::spawn_blocking(move || shelf.thumbnails().preview(&path))
+        .await
+        .map_err(|error| UserError::from(format!("Failed to preview {error}")))
 }
 
 #[tauri::command]
-pub async fn clear_file_shelf() -> Result<FileShelfSnapshot, String> {
+pub async fn clear_file_shelf() -> Result<FileShelfSnapshot, UserError> {
     service()?.update(|_| Vec::new())
 }
 
 #[cfg(target_os = "macos")]
 #[tauri::command]
-pub async fn copy_file_shelf_items(ids: Vec<String>) -> Result<(), String> {
-    transfer_macos::copy(&service()?.existing_paths(&ids)?)
+pub async fn copy_file_shelf_items(ids: Vec<String>) -> Result<(), UserError> {
+    Ok(transfer_macos::copy(&service()?.existing_paths(&ids)?)?)
 }
 
 #[cfg(windows)]
 #[tauri::command]
-pub async fn copy_file_shelf_items(ids: Vec<String>) -> Result<(), String> {
+pub async fn copy_file_shelf_items(ids: Vec<String>) -> Result<(), UserError> {
     let paths = service()?.existing_paths(&ids)?;
     let _clipboard = clipboard_win::Clipboard::new_attempts(10)
         .map_err(|error| format!("Failed to open the clipboard: {error}"))?;
     clipboard_win::raw::set_file_list_with(&paths, clipboard_win::options::DoClear)
-        .map_err(|error| format!("Failed to copy the files: {error}"))
+        .map_err(|error| UserError::from(format!("Failed to copy the files: {error}")))
 }
 
 #[tauri::command]
-pub async fn open_file_shelf_item(id: String) -> Result<(), String> {
+pub async fn open_file_shelf_item(id: String) -> Result<(), UserError> {
     let path = service()?.path_of(&id)?;
     tauri_plugin_opener::open_path(&path, None::<&str>)
-        .map_err(|error| format!("Failed to open {path}: {error}"))
+        .map_err(|error| UserError::from(format!("Failed to open {path}: {error}")))
 }
 
 #[tauri::command]
-pub async fn reveal_file_shelf_item(id: String) -> Result<(), String> {
+pub async fn reveal_file_shelf_item(id: String) -> Result<(), UserError> {
     let path = service()?.path_of(&id)?;
     tauri_plugin_opener::reveal_item_in_dir(&path)
-        .map_err(|error| format!("Failed to show {path} in its folder: {error}"))
+        .map_err(|error| UserError::from(format!("Failed to show {path} in its folder: {error}")))
 }
 
 #[tauri::command]
@@ -194,7 +202,7 @@ pub async fn convert_file_shelf_image(
     id: String,
     format: String,
     quality: Option<u8>,
-) -> Result<FileShelfTransformResult, String> {
+) -> Result<FileShelfTransformResult, UserError> {
     let target = convert::TargetImageFormat::parse(&format)?;
     let source = PathBuf::from(service()?.path_of(&id)?);
     let created = tauri::async_runtime::spawn_blocking(move || {
@@ -208,25 +216,23 @@ pub async fn convert_file_shelf_image(
     Ok(FileShelfTransformResult {
         snapshot,
         created_path,
+        left_out: Vec::new(),
     })
 }
 
 #[tauri::command]
-pub async fn pack_file_shelf_zip(ids: Vec<String>) -> Result<FileShelfTransformResult, String> {
-    let paths: Vec<PathBuf> = service()?
-        .existing_paths(&ids)?
-        .into_iter()
-        .map(PathBuf::from)
-        .collect();
-    let created = tauri::async_runtime::spawn_blocking(move || convert::pack_paths_to_zip(&paths))
+pub async fn pack_file_shelf_zip(ids: Vec<String>) -> Result<FileShelfTransformResult, UserError> {
+    let paths = service()?.picked_paths(&ids)?;
+    let packed = tauri::async_runtime::spawn_blocking(move || convert::pack_paths_to_zip(&paths))
         .await
         .map_err(|error| format!("Failed to create ZIP archive: {error}"))??;
-    let created_path = created.to_string_lossy().into_owned();
+    let created_path = packed.path.to_string_lossy().into_owned();
     let snapshot = add_paths(std::slice::from_ref(&created_path))?;
     notify_island();
     Ok(FileShelfTransformResult {
         snapshot,
         created_path,
+        left_out: packed.left_out,
     })
 }
 
@@ -277,7 +283,7 @@ pub async fn start_file_shelf_drag(
     window: WebviewWindow,
     ids: Vec<String>,
     remove_after: bool,
-) -> Result<FileShelfSnapshot, String> {
+) -> Result<FileShelfSnapshot, UserError> {
     let dragged = service()?.existing_items(&ids)?;
     let paths = dragged.iter().map(|item| item.path.clone()).collect();
     let dropped = drag_paths_on_window(window, paths).await?;
@@ -290,7 +296,7 @@ pub async fn quick_look_file_shelf_item(
     window: WebviewWindow,
     id: String,
 ) -> Result<FileShelfActionResult, UserError> {
-    let paths = match service()?.resolve_paths_for_action(&[id]) {
+    let paths = match service()?.resolve_paths_for_action(&[id])? {
         ResolvedPaths::Ready(paths) => paths,
         ResolvedPaths::Missing => {
             notify_island();
@@ -327,7 +333,7 @@ pub async fn share_file_shelf_items(
     ids: Vec<String>,
     anchor: Option<ShareAnchor>,
 ) -> Result<FileShelfActionResult, UserError> {
-    let paths = match service()?.resolve_paths_for_action(&ids) {
+    let paths = match service()?.resolve_paths_for_action(&ids)? {
         ResolvedPaths::Ready(paths) => paths,
         ResolvedPaths::Missing => {
             notify_island();
@@ -352,7 +358,7 @@ pub async fn share_file_shelf_items(
     ids: Vec<String>,
     _anchor: Option<ShareAnchor>,
 ) -> Result<FileShelfActionResult, UserError> {
-    let paths = match service()?.resolve_paths_for_action(&ids) {
+    let paths = match service()?.resolve_paths_for_action(&ids)? {
         ResolvedPaths::Ready(paths) => paths,
         ResolvedPaths::Missing => {
             notify_island();

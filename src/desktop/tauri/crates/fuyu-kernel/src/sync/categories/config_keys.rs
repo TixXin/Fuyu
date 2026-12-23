@@ -47,10 +47,14 @@ fn is_local(key: &str, value: &Value) -> bool {
     !matches!(value, Value::Bool(_) | Value::Number(_)) && (names_local(key) || holds_local(value))
 }
 
+fn object_has_local(fields: &Map<String, Value>) -> bool {
+    fields.iter().any(|(key, inner)| is_local(key, inner) || inner.as_object().is_some_and(object_has_local))
+}
+
 fn holds_local(value: &Value) -> bool {
     match value {
         Value::String(text) => is_local_path(text),
-        Value::Array(items) => items.iter().any(|item| holds_local(item) || item.as_object().is_some_and(|fields| fields.iter().any(|(key, value)| is_local(key, value)))),
+        Value::Array(items) => items.iter().any(|item| holds_local(item) || item.as_object().is_some_and(object_has_local)),
         _ => false,
     }
 }

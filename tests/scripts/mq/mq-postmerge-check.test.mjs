@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { render } from "../../../packages/plugin-cli/scripts/gen-preview-styles.mjs";
 import { land } from "../../../scripts/mq/land.mjs";
 import { landRequest } from "../../../scripts/mq/mq.mjs";
 import { formatPostmergeReport, runPostmergeCheck } from "../../../scripts/mq/postmergeCheck.mjs";
+import { STYLES_FILE } from "../../../scripts/mq/postmergeStyles.mjs";
+import { verifyCommand } from "../../../scripts/mq/verify.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
 function git(args, cwd) {
   return execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], {
@@ -331,4 +337,28 @@ test("loads TypeScript sources from a temporary checkout when the repo has node_
   } finally {
     cleanup();
   }
+});
+
+test("plugin page styles changed without regenerating the preview file are caught before verification", async (t) => {
+  const css = "src/desktop/ui/features/plugin-kernel/PluginSlot.css";
+  const saved = JSON.parse(readFileSync(path.join(ROOT, STYLES_FILE), "utf8"));
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "postmerge-styles-")));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  git(["init", "-q", "-b", "main"], dir);
+  for (const file of saved.sources) writeRel(dir, file, readFileSync(path.join(ROOT, file), "utf8"));
+  writeRel(dir, STYLES_FILE, readFileSync(path.join(ROOT, STYLES_FILE), "utf8"));
+  const base = commitAll(dir, "base");
+  writeRel(dir, css, `${readFileSync(path.join(ROOT, css), "utf8")}\n.plugin-slot__late { color: red; }\n`);
+  commitAll(dir, "style: change the slot");
+  const stale = runPostmergeCheck({ cwd: dir, base, head: "HEAD" });
+  assert.deepEqual(stale.problems.map(({ check, file }) => [check, file]), [["app-styles", css]]);
+  writeRel(dir, STYLES_FILE, render((file) => readFileSync(path.join(dir, file), "utf8")));
+  commitAll(dir, "chore: regenerate");
+  assert.equal(runPostmergeCheck({ cwd: dir, base, head: "HEAD" }).ok, true);
+});
+
+test("a failed mechanical check stops mq:verify before it queues", async () => {
+  const head = git(["rev-parse", "HEAD"], ROOT);
+  const failing = () => ({ ok: false, base: "origin/main", head, changedCount: 1, ran: ["size"], problems: [{ check: "size", file: "a.mjs", commit: "x", message: "行数 403 超过上限 400" }] });
+  assert.equal(await verifyCommand([head], { postmergeCheck: failing }), 1);
 });

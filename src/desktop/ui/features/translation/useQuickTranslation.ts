@@ -46,9 +46,9 @@ export function useQuickTranslation(enabled: boolean) {
     };
     const reportListenFailure = (error: unknown) => console.error("Failed to listen for selection translation", error);
 
-    void listenTranslationSelectionBlocked(() => {
+    void listenTranslationSelectionBlocked((reason) => {
       window.clearTimeout(timer);
-      show(++request, t.translator.selectionElevated);
+      show(++request, reason === "unsaved" ? t.translator.selectionUnsaved : t.translator.selectionElevated);
     }).then(keep).catch(reportListenFailure);
 
     void listenTranslationSelection((event) => {

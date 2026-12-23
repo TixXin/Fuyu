@@ -29,13 +29,14 @@ function cpuMs() {
   return (user + system) / 1000;
 }
 
-export function regexTest(pattern, text, timeoutMs = REGEX_TIMEOUT_MS) {
-  const started = cpuMs();
-  for (let attempt = 0; attempt < REGEX_ATTEMPTS; attempt += 1) {
+export function regexTest(pattern, text, timeoutMs = REGEX_TIMEOUT_MS, { run = inSandbox, cpu = cpuMs } = {}) {
+  const started = cpu();
+  const limits = [...Array(REGEX_ATTEMPTS).fill(timeoutMs), Math.max(timeoutMs, TRANSFORM_REGEX_TIMEOUT_MS)];
+  for (const limit of limits) {
     try {
-      return inSandbox("new RegExp(p).test(t)", { p: pattern, t: text }, timeoutMs) === true;
+      return run("new RegExp(p).test(t)", { p: pattern, t: text }, limit) === true;
     } catch (error) {
-      if (error?.code !== "ERR_SCRIPT_EXECUTION_TIMEOUT" || cpuMs() - started >= timeoutMs / 2) return false;
+      if (error?.code !== "ERR_SCRIPT_EXECUTION_TIMEOUT" || cpu() - started >= timeoutMs / 2) return false;
     }
   }
   return false;

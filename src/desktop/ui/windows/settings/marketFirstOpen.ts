@@ -13,3 +13,11 @@ export function firstFetchStep(phase: FirstFetchPhase, snapshot: Pick<MarketCata
   if (phase === "pending") return "hold";
   return phase === "failed" ? "keep-failure" : "show";
 }
+
+export function settledFirstFetch(phase: FirstFetchPhase, snapshot: Pick<MarketCatalogSnapshot, "updatedAt" | "plugins">): FirstFetchPhase {
+  return phase === "pending" && !needsFirstFetch(snapshot) ? "done" : phase;
+}
+
+export function timedOutAfterShowing(started: FirstFetchPhase, now: FirstFetchPhase, error: unknown): boolean {
+  return started === "pending" && now === "done" && (error as { code?: unknown } | null)?.code === "timeout";
+}

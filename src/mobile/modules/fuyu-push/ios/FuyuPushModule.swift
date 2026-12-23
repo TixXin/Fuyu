@@ -3,10 +3,12 @@ import ActivityKit
 #endif
 import ExpoModulesCore
 import Foundation
+import UIKit
 import UserNotifications
 
 public class FuyuPushModule: Module {
   private var tokenTasks: [String: Task<Void, Never>] = [:]
+  private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
 
   public func definition() -> ModuleDefinition {
     Name("FuyuPush")
@@ -35,6 +37,20 @@ public class FuyuPushModule: Module {
     OnDestroy {
       for task in self.tokenTasks.values { task.cancel() }
       self.tokenTasks.removeAll()
+      DispatchQueue.main.async { self.endBackgroundTask() }
+    }
+
+    Function("holdBackgroundTime") {
+      DispatchQueue.main.async {
+        self.endBackgroundTask()
+        self.backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "FuyuLivePreview") { [weak self] in
+          self?.endBackgroundTask()
+        }
+      }
+    }
+
+    Function("releaseBackgroundTime") {
+      DispatchQueue.main.async { self.endBackgroundTask() }
     }
 
     Function("liveSupported") { () -> [String: Bool] in
@@ -157,6 +173,12 @@ public class FuyuPushModule: Module {
         return false
       }
     }
+  }
+
+  private func endBackgroundTask() {
+    guard backgroundTask != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(backgroundTask)
+    backgroundTask = .invalid
   }
 
   private var sharedGroup: String {

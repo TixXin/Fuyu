@@ -84,7 +84,7 @@ export function AgentSessionListSettings({
   const t = useTranslation();
   const text = t.settings.agent;
   const update = (patch: Partial<IslandSettings>) => onSettingsChange({ ...settings, ...patch });
-  type Toggle = "agentExpandChildren" | "agentHideFinished" | "agentHideClosed" | "agentShowElapsed" | "agentShowModel" | "agentShowActivity";
+  type Toggle = "agentExpandChildren" | "agentHideFinished" | "agentHideClosed" | "agentOrcaSessions" | "agentShowElapsed" | "agentShowModel" | "agentShowActivity";
   const toggle = (key: Toggle, title: string, description?: string) => (
     <SettingsToggleRow title={title} hint={description} checked={settings[key]} onChange={(value) => update({ [key]: value })} />
   );
@@ -199,6 +199,7 @@ export function AgentSessionListSettings({
         {toggle("agentExpandChildren", text.expandChildren, text.expandChildrenHint)}
         {toggle("agentHideFinished", text.hideFinished, text.hideFinishedHint)}
         {toggle("agentHideClosed", text.hideClosed, text.hideClosedHint)}
+        {toggle("agentOrcaSessions", text.orcaSessions, text.orcaSessionsHint)}
       </SettingsGroup>
     </>
   );

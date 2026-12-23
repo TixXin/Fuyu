@@ -407,7 +407,11 @@ declare module "cordis" {
        * user's Desktop Widgets switch keeps `visible: true` and carries read-only `suppressed: true`.
        */
       list(): PluginWindowState[];
-      /** Subscribes to window events (`focused`, `moved`, `resized`, `closed`, `suppressed`). */
+      /**
+       * Subscribes to window events (`focused`, `moved`, `resized`, `closed`, `suppressed`, `restored`).
+       * `restored` arrives after the plugin restarted and got back a window it opened before: the window is in
+       * `list()` again, so read state that depends on open windows from there.
+       */
       onEvent(listener: (event: PluginWindowEvent) => void): () => Promise<void>;
     };
     /**

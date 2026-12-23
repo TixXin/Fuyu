@@ -125,7 +125,7 @@ fn apply_native_overlay(
 }
 
 #[cfg(target_os = "macos")]
-fn apply_opacity(window: &WebviewWindow, opacity: f64) {
+pub(super) fn apply_opacity(window: &WebviewWindow, opacity: f64) {
     let target = window.clone();
     let _ = window.run_on_main_thread(move || {
         crate::macos::island_panel::set_window_opacity(&target, opacity);
@@ -133,7 +133,7 @@ fn apply_opacity(window: &WebviewWindow, opacity: f64) {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn apply_opacity(_window: &WebviewWindow, _opacity: f64) {}
+pub(super) fn apply_opacity(_window: &WebviewWindow, _opacity: f64) {}
 
 #[cfg(windows)]
 fn show_window(window: &WebviewWindow, activate: bool) -> Result<(), String> {

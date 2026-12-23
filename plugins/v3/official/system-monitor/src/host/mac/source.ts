@@ -1,4 +1,7 @@
+import { statfs as nodeStatfs } from "node:fs";
+import type { DiskReading } from "../../protocol.ts";
 import type { Exec } from "../exec.ts";
+import { NativeStats, type ReadStats } from "../nativeStats.ts";
 import { rankPrograms } from "../programs.ts";
 import { NetworkMeter } from "../rates.ts";
 import { ABSENT, PENDING, UNSUPPORTED, failed, ok, type Source } from "../source.ts";
@@ -35,8 +38,39 @@ export const MAC_COMMANDS = {
 
 type CommandName = keyof typeof MAC_COMMANDS;
 
-export function createMacSource(exec: Exec, cores: () => number, systemMemory: () => number): Source {
+export const PURGEABLE_REFRESH_MS = 5 * 60_000;
+export const PURGEABLE_DRIFT_BYTES = 1e9;
+
+export interface MacSourceOptions {
+  now?: () => number;
+  readStats?: ReadStats | null;
+  freeSpace?: () => Promise<number | null>;
+}
+
+interface MeasuredDisk {
+  at: number;
+  reading: DiskReading;
+  plainFree: number;
+}
+
+function defaultFreeSpace(): Promise<number | null> {
+  return new Promise((resolve) => {
+    nodeStatfs("/", (error, stats) => {
+      const free = error ? Number.NaN : Number(stats.bavail) * Number(stats.bsize);
+      resolve(Number.isFinite(free) && free >= 0 ? free : null);
+    });
+  });
+}
+
+export function createMacSource(
+  exec: Exec,
+  cores: () => number,
+  systemMemory: () => number,
+  { now = Date.now, readStats = null, freeSpace = defaultFreeSpace }: MacSourceOptions = {},
+): Source {
   const network = new NetworkMeter();
+  const native = readStats ? new NativeStats(readStats) : null;
+  let measured: MeasuredDisk | null = null;
   const run = (name: CommandName) => {
     const [file, args] = MAC_COMMANDS[name];
     return exec.run(file, args);
@@ -75,16 +109,25 @@ export function createMacSource(exec: Exec, cores: () => number, systemMemory: (
     },
     async network(at) {
       try {
+        const reading = native ? await native.network(at) : null;
+        if (reading) {
+          network.reset();
+          return reading;
+        }
         const counters = parseNetstat(await run("netstat"));
         if (!counters) return failed(new Error("netstat: unexpected output"));
         const rate = network.next({ at, ...counters });
         return rate ? ok(rate) : PENDING;
       } catch (error) {
+        network.reset();
+        native?.reset();
         return failed(error);
       }
     },
     async battery() {
       try {
+        const reading = native ? await native.battery() : null;
+        if (reading) return reading;
         const { battery } = parsePmset(await run("pmset"));
         return battery ? ok(battery) : ABSENT;
       } catch (error) {
@@ -92,7 +135,16 @@ export function createMacSource(exec: Exec, cores: () => number, systemMemory: (
       }
     },
     async disk() {
+      const plainFree = await freeSpace();
+      if (measured && plainFree !== null) {
+        const drift = plainFree - measured.plainFree;
+        if (now() - measured.at < PURGEABLE_REFRESH_MS && Math.abs(drift) < PURGEABLE_DRIFT_BYTES) {
+          const { mount, totalBytes, freeBytes } = measured.reading;
+          return ok({ mount, totalBytes, freeBytes: Math.max(0, Math.min(totalBytes, freeBytes + drift)) });
+        }
+      }
       const fromFoundation = await run("diskSpace").then(parseMacDisk, () => null);
+      measured = fromFoundation && plainFree !== null ? { at: now(), reading: fromFoundation, plainFree } : null;
       if (fromFoundation) return ok(fromFoundation);
       try {
         const reading = parseDf(await run("df"));
@@ -118,10 +170,12 @@ export function createMacSource(exec: Exec, cores: () => number, systemMemory: (
     },
     resetNetwork() {
       network.reset();
+      native?.reset();
     },
     resetPrograms() {},
     idle() {
       network.reset();
+      native?.reset();
     },
     dispose() {},
   };

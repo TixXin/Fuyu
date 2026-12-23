@@ -15,6 +15,8 @@ import "../../components/list/IslandListOnyx.css";
 import "./FileShelfPanel.css";
 import "./FileShelfOnyx.css";
 
+const LEFT_OUT_SHOWN = 3;
+
 function isEditableElement(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
@@ -40,7 +42,7 @@ export function FileShelfPanel({
   const [rawSelection, setSelection] = useState(EMPTY_SELECTION);
   const panelRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const { items, error, notice, recentDrop, refresh } = shelf;
+  const { items, error, notice, leftOut, recentDrop, refresh } = shelf;
   const recentIds = new Set(recentDrop?.ids ?? []);
   const visible = useMemo(
     () => filterShelfItems(view === "pinned" ? items.filter((item) => item.pinned) : items, query),
@@ -120,6 +122,11 @@ export function FileShelfPanel({
       {notice && (
         <p className="shelf-page__notice" role="status">
           {notice === "unreachable" ? t.fileShelf.noticeUnreachable : t.fileShelf.noticeMissing}
+        </p>
+      )}
+      {leftOut.length > 0 && (
+        <p className="shelf-page__notice" role="status" title={leftOut.join("\n")}>
+          {t.fileShelf.zipLeftOut(leftOut.slice(0, LEFT_OUT_SHOWN), leftOut.length)}
         </p>
       )}
       {items.length === 0 ? (

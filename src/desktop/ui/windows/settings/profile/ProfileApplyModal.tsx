@@ -18,7 +18,8 @@ import "./ProfileApplyModal.css";
 type Stage = { kind: "preview" } | { kind: "applying"; done: number } | { kind: "done"; outcome: ApplyOutcome };
 
 export function ProfileApplyModal({ pending, onClose, onOpenMarket }: { pending: PendingProfile; onClose: () => void; onOpenMarket: () => void }) {
-  const text = useTranslation().settings.backup.profile;
+  const { backup, pluginHost } = useTranslation().settings;
+  const text = backup.profile;
   const { locale } = useLocale();
   const errorText = useErrorText();
   const builtins = useBuiltinPlugins();
@@ -50,7 +51,7 @@ export function ProfileApplyModal({ pending, onClose, onOpenMarket }: { pending:
 
   const apply = () => {
     setStage({ kind: "applying", done: 0 });
-    void applyProfilePlan(plan, snapshot, errorText, (done) => setStage({ kind: "applying", done }), moved).then((outcome) => setStage({ kind: "done", outcome }));
+    void applyProfilePlan(plan, snapshot, errorText, (done) => setStage({ kind: "applying", done }), moved, pluginHost.page.banners.roster.nothingWritten).then((outcome) => setStage({ kind: "done", outcome }));
   };
 
   const toggleMoved = (id: string) =>

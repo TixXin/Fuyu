@@ -13,7 +13,8 @@
     { "vault": "~/Notes" },
     { "vault": "/Users/me/Notes" },
     { "vaults": ["work", "/Users/me/Notes"] },
-    { "launchers": [{ "title": "Notes", "command": "notes" }] }
+    { "launchers": [{ "title": "Notes", "command": "notes" }] },
+    { "launchers": [{ "title": "Notes", "run": { "path": "/bin/sh" } }] }
   ],
   "travels": [
     { "city": "Hangzhou" },
@@ -25,7 +26,18 @@
     { "profile": "work" },
     { "fileFormat": "png" },
     { "route": "/api/v1" },
-    { "feeds": [{ "title": "News", "url": "https://news.example.com/rss" }] }
+    { "feeds": [{ "title": "News", "url": "https://news.example.com/rss" }] },
+    { "accounts": [{ "name": "work", "url": "https://b.example" }, { "name": "home", "url": "https://a.example" }] }
+  ],
+  "sent": [
+    {
+      "config": { "accounts": [{ "url": "https://b.example", "token": "y" }, { "url": "https://a.example", "token": "x" }, { "token": "z" }] },
+      "sent": { "accounts": [{ "url": "https://b.example" }, { "url": "https://a.example" }, {}] }
+    },
+    {
+      "config": { "oauth": { "authUrl": "https://a.example", "tokenUrl": "https://b.example" }, "auth": { "Cookie": "a" }, "webhook": "https://c.example", "card": { "coverUrl": "file:///tmp/a.png" } },
+      "sent": { "oauth": { "authUrl": "https://a.example" }, "auth": {} }
+    }
   ],
   "parts": [
     {

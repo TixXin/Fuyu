@@ -1,5 +1,5 @@
-import type { BatteryReading, NetworkReading, Reading } from "../../protocol.ts";
-import { ABSENT, PENDING, ok } from "../source.ts";
+import type { BatteryReading, NetworkReading, Reading } from "../protocol.ts";
+import { ABSENT, PENDING, ok } from "./source.ts";
 
 export const RATE_SETTLE_MS = 500;
 

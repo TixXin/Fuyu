@@ -33,6 +33,19 @@ function failed(error: unknown): never {
   throw serviceError(error);
 }
 
+const HOST_LIST_MS = 3000;
+
+function hostTranslator(engine: string) {
+  const host = windowServices.onHost(translatorV1);
+  if (!host) throw Object.assign(new Error(`translation engine ${engine} comes from a plugin, and the plugin host is not connected`), { code: "not-ready" });
+  return host;
+}
+
+async function hostEngines() {
+  const listed = await windowServices.onHost(translatorV1)?.engines(undefined, { timeoutMs: HOST_LIST_MS }).catch(() => null);
+  return (listed?.engines ?? []).filter(({ engine }) => !isBuiltinTranslationProvider(engine) && !translationEngines.has(engine));
+}
+
 const provider = windowServices.provide(translatorV1, {
   translate: async ({ text, direction, engine }) => {
     const chosen = chosenEngine(engine, "translate");
@@ -48,7 +61,7 @@ const provider = windowServices.provide(translatorV1, {
       return { text: translated, engine: engineId };
     }
     if (!isBuiltinTranslationProvider(chosen.id)) {
-      throw Object.assign(new Error(`unknown translation engine ${chosen.id}`), { code: "bad-params" });
+      return hostTranslator(chosen.id).translate({ text, direction: resolvedDirection, engine: { engine: chosen.id, model: chosen.model } });
     }
     const service = builtinService(chosen.id, chosen.model);
     return { text: await translateText(text, resolvedDirection, service).catch(failed), engine: service.provider };
@@ -63,7 +76,7 @@ const provider = windowServices.provide(translatorV1, {
       return custom.rewrite({ text, task, prompt: prompt ?? null, model: chosen.model }, caller);
     }
     if (!isBuiltinTranslationProvider(chosen.id)) {
-      throw Object.assign(new Error(`unknown translation engine ${chosen.id}`), { code: "bad-params" });
+      return hostTranslator(chosen.id).rewrite({ text, task, prompt, engine: { engine: chosen.id, model: chosen.model } }, { onProgress: (chunk) => caller.progress(chunk) });
     }
     const service = builtinService(chosen.id, chosen.model);
     const onChunk = (piece: string) => caller.progress({ piece });
@@ -71,14 +84,15 @@ const provider = windowServices.provide(translatorV1, {
   },
   engines: async () => {
     const customAddress = loadSettings().customBaseUrl;
-    const [builtins, extra] = await Promise.all([
+    const [builtins, extra, fromPlugins] = await Promise.all([
       Promise.all(TRANSLATION_PROVIDERS.map(async (engine) => {
         const stored = await hasTranslationSecret(engine).catch(failed);
         return { engine, hasSecret: stored || (engine === "custom" && isLoopbackCustomBaseUrl(customAddress)) };
       })),
       translationEngines.entries(),
+      hostEngines(),
     ]);
-    return { engines: [...builtins, ...extra] };
+    return { engines: [...builtins, ...extra, ...fromPlugins] };
   },
 }, { owner: OWNER });
 
@@ -86,11 +100,8 @@ windowServices.provide(aiV1, {
   ask: async ({ messages, system, engine }, caller) => {
     const hasImages = messages.some((message) => Array.isArray(message.images) && message.images.length > 0);
     const chosen = chosenEngine(engine, hasImages ? "vision" : "ask");
-    if (translationEngines.get(chosen.id)) {
-      throw Object.assign(new Error(`translation engine ${chosen.id} does not support ask`), { code: "unsupported" });
-    }
     if (!isBuiltinTranslationProvider(chosen.id)) {
-      throw Object.assign(new Error(`unknown translation engine ${chosen.id}`), { code: "bad-params" });
+      throw Object.assign(new Error(`translation engine ${chosen.id} does not support ask`), { code: "unsupported" });
     }
     const service = builtinService(chosen.id, chosen.model);
     const turns = messages.map((message) => ({ role: message.role, text: message.text ?? "", images: message.images }));
@@ -99,10 +110,7 @@ windowServices.provide(aiV1, {
   },
   status: async ({ engine }) => {
     const chosen = chosenEngine(engine, "ask");
-    if (translationEngines.get(chosen.id)) return { engine: chosen.id, ready: false, local: false, images: false };
-    if (!isBuiltinTranslationProvider(chosen.id)) {
-      throw Object.assign(new Error(`unknown translation engine ${chosen.id}`), { code: "bad-params" });
-    }
+    if (!isBuiltinTranslationProvider(chosen.id)) return { engine: chosen.id, ready: false, local: false, images: false };
     const readiness = await getAiStatus(builtinService(chosen.id, chosen.model)).catch(failed);
     return { ...readiness, images: canSeeImages(loadSettings(), chosen.id, chosen.model) };
   },

@@ -220,7 +220,7 @@ fn health_notices_trigger_after_threshold_dedupe_and_recover() {
             status: IntegrationHealthStatus::NetworkFailed,
             last_success_at: None,
             first_failure_at: Some(1_000),
-            consecutive_failures: 2,
+            consecutive_failures: 11,
             error_code: Some("mail.connect".into()),
         },
     };
@@ -271,6 +271,63 @@ fn health_notices_trigger_after_threshold_dedupe_and_recover() {
         recovered.recovered_ids,
         vec![health_reminder_id(HealthSection::Mail, "mail:tester@example.invalid")]
     );
+}
+
+fn mail_failing(status: IntegrationHealthStatus, code: &str, failures: u32) -> HealthNoticeInput {
+    HealthNoticeInput {
+        source_key: "mail:tester@example.invalid".into(),
+        section: HealthSection::Mail,
+        label: "tester@example.invalid".into(),
+        health: IntegrationHealth {
+            status,
+            last_success_at: Some(0),
+            first_failure_at: Some(1_000),
+            consecutive_failures: failures,
+            error_code: Some(code.into()),
+        },
+    }
+}
+
+#[test]
+fn a_mail_server_out_of_reach_is_reported_once_and_only_after_a_while() {
+    use IntegrationHealthStatus::NetworkFailed;
+
+    let none = BTreeMap::new();
+    let notify = |entry: HealthNoticeInput, now: i64, seen: &BTreeMap<String, String>| evaluate_health_notices(&[entry], now, seen);
+    assert!(notify(mail_failing(NetworkFailed, "mail.dns", 3), 21_000, &none).to_notify.is_empty());
+    assert!(notify(mail_failing(NetworkFailed, "mail.dns", 9), 20 * 60_000, &none).to_notify.is_empty());
+    let after_sleep = notify(mail_failing(NetworkFailed, "mail.dns", 3), 8 * 60 * 60_000, &none);
+    assert!(after_sleep.to_notify.is_empty());
+
+    let long = notify(mail_failing(NetworkFailed, "mail.dns", 11), 1_000 + FAILURE_DURATION_MS, &none);
+    assert_eq!(long.to_notify.len(), 1);
+    let reworded = notify(mail_failing(NetworkFailed, "mail.portBlocked", 12), 2_000 + FAILURE_DURATION_MS, &long.next_dismissed);
+    assert!(reworded.to_notify.is_empty());
+}
+
+#[test]
+fn a_refused_mail_login_is_reported_at_once_because_it_is_not_tried_again() {
+    let refused = mail_failing(IntegrationHealthStatus::AuthFailed, "mail.imapRefused", 1);
+    let first = evaluate_health_notices(std::slice::from_ref(&refused), 1_000, &BTreeMap::new());
+    assert_eq!(first.to_notify.len(), 1);
+    assert!(evaluate_health_notices(&[refused], 60_000, &first.next_dismissed).to_notify.is_empty());
+}
+
+#[test]
+fn a_proxy_that_wants_a_login_is_reported_after_three_tries() {
+    let entry = |failures| mail_failing(IntegrationHealthStatus::AuthFailed, "mail.proxyAuth", failures);
+    assert!(evaluate_health_notices(&[entry(2)], 6_000, &BTreeMap::new()).to_notify.is_empty());
+    assert_eq!(evaluate_health_notices(&[entry(3)], 21_000, &BTreeMap::new()).to_notify.len(), 1);
+}
+
+#[test]
+fn chat_sources_that_cannot_be_read_keep_the_short_threshold() {
+    let chat = HealthNoticeInput {
+        source_key: "im:feishu".into(),
+        section: HealthSection::Messages,
+        ..mail_failing(IntegrationHealthStatus::NetworkFailed, "im.pollFailed", 3)
+    };
+    assert_eq!(evaluate_health_notices(&[chat], 121_000, &BTreeMap::new()).to_notify.len(), 1);
 }
 
 #[test]

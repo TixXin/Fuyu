@@ -8,6 +8,7 @@ const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const OFFICIAL = join(ROOT, "plugins", "v3", "official");
 const CACHE = join(ROOT, "node_modules", ".cache", "fuyu-window-part-tests");
 const esbuild = createRequire(join(ROOT, "packages", "plugin-cli", "package.json"))("esbuild");
+const UI = join(ROOT, "packages", "plugin-base", "src", "client", "ui.mjs");
 const EXTERNAL = ["react", "react/jsx-runtime", "react-dom"];
 
 let outDir = null;
@@ -24,6 +25,7 @@ export async function loadWindowPart(plugin, entry) {
     outfile,
     bundle: true,
     external: EXTERNAL,
+    alias: { "fuyu-plugin/ui": UI },
     platform: "node",
     format: "esm",
     target: "node22",

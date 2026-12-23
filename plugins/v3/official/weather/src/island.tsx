@@ -334,12 +334,14 @@ export default function apply(ctx: Context) {
 
   function WeatherWidgetSlot({ width, height }: { width: number; height: number }) {
     useSyncExternalStore(onLocaleChange, currentLocale);
-    const { state } = useWeather(ctx);
+    const { state, error, refresh } = useWeather(ctx);
     return (
       <WeatherWidget
         state={state}
+        error={error}
         width={width}
         height={height}
+        onRetry={refresh}
         onOpenPage={openPage}
         onOpenSettings={openSettings}
       />

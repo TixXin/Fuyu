@@ -64,10 +64,7 @@ fn hook_entries(env: &HookEnv) -> Vec<(&'static str, Value)> {
 
 fn install(env: &HookEnv) -> Result<(), String> {
     claude_compat::install_hooks_with(&SPEC, env, &hook_entries(env))?;
-    for home in claude_compat::home_dirs(&SPEC, env.home_dir).into_iter().filter(|home| home.is_dir()) {
-        fs::create_dir_all(home.join(RULES_DIR)).map_err(|error| format!("Failed to create Grok rules folder: {error}"))?;
-    }
-    Ok(())
+    prepare_prompt_dir(env.home_dir)
 }
 
 fn check(env: &HookEnv) -> HookInstallState {
@@ -83,6 +80,21 @@ fn uninstall(env: &HookEnv) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+pub fn prepare_prompt_dir(home_dir: &Path) -> Result<(), String> {
+    for home in claude_compat::home_dirs(&SPEC, home_dir).into_iter().filter(|home| home.is_dir()) {
+        fs::create_dir_all(home.join(RULES_DIR)).map_err(|error| format!("Failed to create Grok rules folder: {error}"))?;
+    }
+    Ok(())
+}
+
+pub fn drop_unused_rules_dir(rules_file: &Path) {
+    let Some(rules) = rules_file.parent() else { return };
+    let Some(home) = rules.parent() else { return };
+    if !home.join(SPEC.hooks_file).exists() {
+        super::uninstall::remove_empty_dirs(rules, home);
+    }
 }
 
 pub fn prompt_files(home_dir: &Path) -> Vec<PathBuf> {

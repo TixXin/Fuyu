@@ -141,12 +141,16 @@ const pluginPlan = (config, values, extra = {}) =>
   );
 
 test("emptying an address is shown and can be allowed, whatever the field is called", () => {
-  for (const [wanted, here, key] of [
+  for (const [wanted, here, key, value = ""] of [
     [{ mirror: "" }, { mirror: "https://m.example" }, "mirror"],
+    [{ mirror: "local" }, { mirror: "https://m.example" }, "mirror", "local"],
     [{ feeds: [] }, { feeds: ["https://m.example"] }, "feeds"],
+    [{ urls: [] }, { urls: ["", "https://m.example"] }, "urls"],
+    [{ urls: [""] }, { urls: ["", "https://m.example"] }, "urls"],
+    [{ feeds: [] }, { feeds: [{ url: "" }, { url: "https://m.example" }] }, "feeds.url"],
     [{ server: null }, { server: "https://m.example" }, "server"],
   ]) {
-    assert.deepEqual(pluginPlan(wanted, here).addresses, [{ id: "@fuyu/feeds", key, value: "", current: "https://m.example", held: true }]);
+    assert.deepEqual(pluginPlan(wanted, here).addresses, [{ id: "@fuyu/feeds", key, value, current: "https://m.example", held: true }]);
   }
   assert.deepEqual(pluginPlan({ mirror: "" }, { mirror: "" }).addresses, []);
 });
@@ -156,4 +160,30 @@ test("values to fill in again are looked up inside objects, and empty ones count
   assert.deepEqual(keys({ editor: { path: "/bin/vi" }, folders: ["a"] }), []);
   assert.deepEqual(keys({ editor: {}, folders: [] }), [{ id: "@fuyu/feeds", keys: ["editor.path", "folders"] }]);
   assert.deepEqual(keys({ editor: { path: null }, folders: null }), [{ id: "@fuyu/feeds", keys: ["editor.path", "folders"] }]);
+});
+
+test("the preview says an address is cleared only when it will be", () => {
+  const oauth = { authUrl: "https://a.example", tokenUrl: "https://b.example" };
+  assert.deepEqual(pluginPlan({ oauth: { authUrl: oauth.authUrl } }, { oauth }).addresses, []);
+  const accounts = [{ url: "https://a.example", token: "x" }, { url: "https://b.example", token: "y" }];
+  const removed = pluginPlan({ accounts: [{ url: "https://b.example" }] }, { accounts });
+  assert.deepEqual(removed.addresses, []);
+  assert.deepEqual(removed.setAgain, [{ id: "@fuyu/feeds", keys: ["accounts"] }]);
+  assert.deepEqual(pluginPlan({ accounts: [{ url: "https://b.example" }, { url: "https://a.example" }] }, { accounts }).addresses, []);
+});
+
+test("the preview shows where every address that waits would go", () => {
+  const rows = (wanted, here) => pluginPlan(wanted, here).addresses.map(({ key, value, current, held }) => [key, current, value, held]);
+  const [a, b, n] = ["https://a.example", "https://b.example", "https://n.example"];
+  const accounts = [{ name: "one", url: a, token: "x" }, { name: "two", url: b, token: "y" }];
+  assert.deepEqual(rows({ accounts: [{ name: "one", url: b }, { name: "two", url: n }] }, { accounts }), [["accounts.url", a, b, true], ["accounts.url", b, n, true]]);
+  assert.deepEqual(rows({ accounts: [{ name: "two", url: b }, { name: "one", url: n }] }, { accounts }), [["accounts.url", a, n, true]]);
+  assert.deepEqual(rows({ servers: [{ host: "a.example", port: 2 }, { host: "b.example", port: 1 }] }, { servers: [{ host: "a.example", port: 1 }, { host: "b.example", port: 2 }] }), [["servers.port", "1", "2", true], ["servers.port", "2", "1", true]]);
+  const servers = ["a.example", "b.example"];
+  assert.deepEqual(rows({ servers }, { servers }), []);
+  assert.deepEqual(rows({ servers: ["a.example", "c.example"] }, { servers }), [["servers", "b.example", "c.example", true]]);
+  for (const item of [{ name: "uno", url: a }, { id: 1, name: "one", url: a }]) assert.deepEqual(rows({ list: [item] }, { list: [{ name: "one", url: a }] }), []);
+  assert.deepEqual(rows({ webdav: "dav.b.example/x", label: "b" }, { webdav: "dav.a.example/x", label: "a" }), [["webdav", "dav.a.example/x", "dav.b.example/x", true]]);
+  const swapped = pluginPlan({ urls: [b, a] }, { urls: [a, b], tokens: ["x", "y"] });
+  assert.deepEqual([swapped.addresses, swapped.setAgain], [[], [{ id: "@fuyu/feeds", keys: ["urls"] }]]);
 });

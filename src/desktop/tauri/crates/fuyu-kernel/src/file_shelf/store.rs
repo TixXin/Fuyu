@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
-use std::{collections::HashSet, fs, path::Path};
+use std::{collections::HashSet, fs, io::ErrorKind, path::Path};
 
 use super::{availability::Presence, FileShelfItem};
+use crate::todos::{recovery::set_aside, store::backup_path};
+use fuyu_base::{fs_write::replace_file, user_error::UserError};
 
 pub const FILE_SHELF_FILE_NAME: &str = "file-shelf.json";
 
@@ -54,23 +56,64 @@ struct StoredFileShelfRef<'a> {
     items: &'a [FileShelfItem],
 }
 
-pub fn load_items(path: &Path) -> Vec<FileShelfItem> {
-    fs::read_to_string(path)
-        .map(|content| parse_items(&content))
-        .unwrap_or_default()
+#[derive(Debug)]
+enum Stored {
+    Items(Vec<FileShelfItem>, Vec<u8>),
+    Absent,
+    Damaged,
 }
 
-pub fn parse_items(content: &str) -> Vec<FileShelfItem> {
-    let Ok(stored) = serde_json::from_str::<StoredFileShelf>(content) else {
-        return Vec::new();
+fn read_stored(path: &Path) -> Result<Stored, UserError> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Stored::Absent),
+        Err(error) => return Err(unreadable(format!("{}: {error}", path.display()))),
     };
+    Ok(match parse_items(&bytes) {
+        Some(items) => Stored::Items(items, bytes),
+        None => Stored::Damaged,
+    })
+}
+
+fn unreadable(detail: String) -> UserError {
+    UserError::new("fileShelf.unreadable", "The file shelf list can't be read right now; Fuyu tries again every minute.").detail(detail)
+}
+
+pub fn load_items(path: &Path) -> Result<Vec<FileShelfItem>, UserError> {
+    let damaged = match read_stored(path)? {
+        Stored::Items(items, bytes) => {
+            keep_backup(path, &bytes);
+            return Ok(items);
+        }
+        Stored::Absent => false,
+        Stored::Damaged => true,
+    };
+    let backup = match read_stored(&backup_path(path))? {
+        Stored::Items(items, bytes) => Some((items, bytes)),
+        Stored::Absent | Stored::Damaged => None,
+    };
+    let kept = if damaged { Some(set_aside(path).map_err(unreadable)?) } else { None };
+    let Some((items, bytes)) = backup else {
+        return Ok(Vec::new());
+    };
+    if let Err(error) = replace_file(path, &bytes) {
+        if let Some(Err(problem)) = kept.map(|kept| fs::rename(kept, path)) {
+            eprintln!("failed to put {} back: {problem}", path.display());
+        }
+        return Err(unreadable(format!("{}: {error}", path.display())));
+    }
+    Ok(items)
+}
+
+pub fn parse_items(content: &[u8]) -> Option<Vec<FileShelfItem>> {
+    let stored = serde_json::from_slice::<StoredFileShelf>(content).ok()?;
     let items = stored
         .items
         .into_iter()
         .filter_map(|value| serde_json::from_value::<FileShelfItem>(value).ok())
         .filter(|item| !item.id.is_empty() && !item.path.is_empty())
         .collect();
-    normalize(items, MAX_MAX_ITEMS)
+    Some(normalize(items, MAX_MAX_ITEMS))
 }
 
 pub fn insert_items(
@@ -119,20 +162,23 @@ pub fn path_key(path: &str) -> String {
 }
 
 pub fn save_items(path: &Path, items: &[FileShelfItem]) -> Result<(), String> {
-    let content = serde_json::to_string_pretty(&StoredFileShelfRef { items })
+    let content = serde_json::to_vec_pretty(&StoredFileShelfRef { items })
         .map_err(|error| format!("Failed to encode the file shelf: {error}"))?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
             .map_err(|error| format!("Failed to create {}: {error}", parent.display()))?;
     }
+    replace_file(path, &content).map_err(|error| format!("Failed to replace {}: {error}", path.display()))?;
+    keep_backup(path, &content);
+    Ok(())
+}
 
-    let temporary_path = path.with_extension("tmp");
-    fs::write(&temporary_path, content)
-        .map_err(|error| format!("Failed to write {}: {error}", temporary_path.display()))?;
-    fs::rename(&temporary_path, path)
-        .or_else(|_| {
-            fs::remove_file(path).ok();
-            fs::rename(&temporary_path, path)
-        })
-        .map_err(|error| format!("Failed to replace {}: {error}", path.display()))
+fn keep_backup(path: &Path, content: &[u8]) {
+    let backup = backup_path(path);
+    if fs::read(&backup).is_ok_and(|saved| saved == content) {
+        return;
+    }
+    if let Err(error) = replace_file(&backup, content) {
+        eprintln!("failed to back up {}: {error}", path.display());
+    }
 }

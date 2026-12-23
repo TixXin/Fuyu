@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter};
 use crate::macos::dock_badges::{self, Badge, DockSource};
 use crate::messages_plugin::{self, SourceSwitch};
 use crate::user_error::UserError;
+use fuyu_kernel::im_sources::unread::UnreadBadge;
 
 const EVENT_NAME: &str = "wechat-reminder-changed";
 const BUNDLE_ID: &str = "com.tencent.xinWeChat";
@@ -66,7 +67,7 @@ impl Default for ReminderSnapshot {
 #[derive(Default)]
 struct ReminderState {
     snapshot: ReminderSnapshot,
-    unread: u32,
+    unread: UnreadBadge,
     auto_clear: bool,
 }
 
@@ -137,6 +138,7 @@ fn apply(state: &mut ReminderState, reading: Badge, now: u64) -> bool {
         return false;
     }
     let before = state.snapshot.clone();
+    let at = i64::try_from(now).unwrap_or(i64::MAX);
     match reading {
         Badge::NotAllowed => {
             state.snapshot.status = "permissionRequired";
@@ -145,19 +147,19 @@ fn apply(state: &mut ReminderState, reading: Badge, now: u64) -> bool {
         Badge::NotInDock => {
             state.snapshot.status = "listening";
             state.snapshot.pending = false;
-            state.unread = 0;
+            state.unread.out_of_sight();
         }
         Badge::Label(None) => {
             state.snapshot.status = "listening";
             state.snapshot.pending = false;
-            state.unread = 0;
+            state.unread.cleared(at);
             state.forget_seen(now);
         }
         Badge::Label(Some(label)) => {
             let unread = dock_badges::unread(&label);
             state.snapshot.status = "listening";
-            state.snapshot.pending |= unread > state.unread;
-            if unread > state.unread {
+            if state.unread.grew_to(unread, at) {
+                state.snapshot.pending = true;
                 state.snapshot.last_attention_at = Some(now);
                 state.snapshot.items.insert(
                     0,
@@ -170,7 +172,6 @@ fn apply(state: &mut ReminderState, reading: Badge, now: u64) -> bool {
                 );
                 state.snapshot.items.truncate(MAX_ITEMS);
             }
-            state.unread = unread;
         }
     }
     let changed = state.snapshot != before;
@@ -387,7 +388,20 @@ mod tests {
     fn enabled() -> ReminderState {
         let mut state = ReminderState::default();
         state.snapshot.enabled = true;
+        assert!(apply(&mut state, Badge::Label(None), 1));
         state
+    }
+
+    #[test]
+    fn old_unread_messages_are_only_a_baseline() {
+        let mut state = ReminderState::default();
+        state.snapshot.enabled = true;
+        assert!(apply(&mut state, Badge::Label(Some("3".into())), 5));
+        assert!(!state.snapshot.pending && state.snapshot.items.is_empty());
+        assert!(!apply(&mut state, Badge::NotInDock, 8));
+        assert!(!apply(&mut state, Badge::Label(Some("3".into())), 11));
+        assert!(apply(&mut state, Badge::Label(Some("4".into())), 14));
+        assert!(state.snapshot.pending);
     }
 
     #[test]
@@ -444,7 +458,7 @@ mod tests {
             2,
             "WeChat quitting is not a sign of reading"
         );
-        assert!(apply(&mut state, Badge::Label(Some("1".into())), 50));
+        assert!(apply(&mut state, Badge::Label(Some("3".into())), 50));
         assert!(apply(&mut state, Badge::Label(None), 45));
         let left: Vec<_> = state.snapshot.items.iter().map(|item| item.at).collect();
         assert_eq!(left, [50], "a message that arrived after the badge cleared stays");

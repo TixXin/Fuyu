@@ -5,7 +5,7 @@ import { useErrorText, useLocale, useTranslation } from "../../i18n";
 import type { BuiltinPlugin } from "../plugin-kernel/api.ts";
 import { isBuiltinEnabled, subscribeBuiltinPlugins } from "../plugin-kernel/builtinSwitches";
 import { windowServices } from "../plugin-kernel/services";
-import { builtInActions, isAiAction, searchQueryOf, todoOf, type BuiltInActionId } from "./actions.ts";
+import { builtInActions, isAiAction, isCut, MAX_SENT_TEXT, searchQueryOf, todoOf, type BuiltInActionId } from "./actions.ts";
 import { ActionResultView } from "./ActionResultView";
 import { useTextActionRun } from "./useTextActionRun.ts";
 import "../../components/list/IslandList.css";
@@ -35,6 +35,7 @@ type Item = { key: string; label: string; note: string | null; Icon: Icon; run: 
 type TextActionsPanelProps = {
   visible: boolean;
   openedAt: number;
+  isUnsaved?: boolean;
   text: string;
   openTranslationSettings: () => void;
 };
@@ -47,7 +48,7 @@ function useBuiltinPlugins() {
   return plugins;
 }
 
-export function TextActionsPanel({ visible, openedAt, text, openTranslationSettings }: TextActionsPanelProps) {
+export function TextActionsPanel({ visible, openedAt, text, isUnsaved = false, openTranslationSettings }: TextActionsPanelProps) {
   const t = useTranslation().ai;
   const errorText = useErrorText();
   const { locale: appLocale } = useLocale();
@@ -154,7 +155,7 @@ export function TextActionsPanel({ visible, openedAt, text, openTranslationSetti
       {selected ? (
         <blockquote className="text-actions__quote" aria-label={t.actions.selected} title={selected.slice(0, 600)}>{selected}</blockquote>
       ) : (
-        <p className="text-actions__empty" role="status">{t.actions.nothingSelected}</p>
+        <p className="text-actions__empty" role="status">{isUnsaved ? t.actions.selectionUnsaved : t.actions.nothingSelected}</p>
       )}
       {selected && (
         <div className="text-actions__bar" role="toolbar" aria-label={t.actions.actionsLabel}>
@@ -182,7 +183,7 @@ export function TextActionsPanel({ visible, openedAt, text, openTranslationSetti
         </div>
       )}
       {result && <ActionResultView result={result} label={resultLabel} copy={copy} openTranslationSettings={openTranslationSettings} />}
-      <p className="text-actions__status" role="status" aria-live="polite">{note ?? ""}</p>
+      <p className="text-actions__status" role="status" aria-live="polite">{note ?? (result?.state === "done" && isCut(result.action, selected) ? t.actions.cut(MAX_SENT_TEXT) : "")}</p>
       <p className="text-actions__hint">{t.actions.hint}</p>
     </div>
   );

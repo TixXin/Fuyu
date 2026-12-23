@@ -537,3 +537,27 @@ fn restore_after_reinstall_is_skipped_under_env_home() {
 
     fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn removing_everything_leaves_the_remotes_alone_when_it_has_to_give_up() {
+    let root = std::env::temp_dir().join(format!("fuyu-uninstall-turn-{}", std::process::id()));
+    let (home, app) = (root.join("home"), root.join("fuyu"));
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(&app).unwrap();
+    let reinstall_marker = app.join(UNINSTALLED_HOOKS_FILE_NAME);
+    std::fs::write(&reinstall_marker, "{}").unwrap();
+    let remove = |remotes: &std::sync::atomic::AtomicUsize| {
+        uninstall_everywhere(&app, &home, Duration::from_millis(50), || remotes.fetch_add(1, std::sync::atomic::Ordering::SeqCst)).map(|_| ())
+    };
+    let remotes = std::sync::atomic::AtomicUsize::new(0);
+    let stuck = hook_turn::take(&home).unwrap();
+    let error = std::thread::scope(|scope| scope.spawn(|| remove(&remotes)).join().unwrap());
+    assert_eq!(error, Err(hook_turn::BUSY.to_string()));
+    assert_eq!(remotes.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert!(reinstall_marker.exists());
+    drop(stuck);
+    assert_eq!(remove(&remotes), Ok(()));
+    assert_eq!(remotes.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert!(!reinstall_marker.exists());
+    std::fs::remove_dir_all(root).unwrap();
+}

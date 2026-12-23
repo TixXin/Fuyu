@@ -146,6 +146,10 @@ impl Category for MemSettings {
         settings::pinned(settings_meta::whitelist(), id)
     }
 
+    fn put_back_since(&self) -> std::collections::BTreeMap<String, Hlc> {
+        settings::put_back_since(&self.local.meta, self.part)
+    }
+
     fn tidy(&self, doc: &mut Doc, _tick: &mut dyn FnMut() -> Hlc) {
         settings::drop_closed(settings_meta::whitelist(), doc, &self.groups);
     }
@@ -163,6 +167,7 @@ pub(super) struct Device {
     pub key: Option<DataKey>,
     pub backups: usize,
     pub target: Option<String>,
+    pub version: &'static str,
 }
 
 pub(super) fn empty_todos(date: &str) -> Value {
@@ -185,6 +190,7 @@ impl Device {
             key: None,
             backups: 0,
             target: None,
+            version: "1.0.0",
         }
     }
 
@@ -198,7 +204,7 @@ impl Device {
     }
 
     pub(super) fn sync_backend(&mut self, backend: &dyn Backend, options: Options) -> RoundResult {
-        let me = DeviceInfo { device_id: self.id.clone(), name: format!("{} pc", self.id), platform: "test".into(), app_version: "1.0.0".into(), last_sync_at: 0 };
+        let me = DeviceInfo { device_id: self.id.clone(), name: format!("{} pc", self.id), platform: "test".into(), app_version: self.version.into(), last_sync_at: 0, older_until: None };
         let backups = &mut self.backups;
         let mut backup = || {
             *backups += 1;
@@ -229,6 +235,14 @@ impl Device {
         let next = settings_meta::restamp(settings_meta::whitelist(), Some(&old), &keys, &meta, &mut clock.clock, clock.wall);
         self.settings.local = Local { keys: keys.clone(), meta: next.clone() };
         self.presets.local = Local { keys, meta: next };
+    }
+
+    pub(super) fn set_presets(&mut self, keys: Map<String, Value>) {
+        let clock = &mut self.clock;
+        clock.wall += 1_000;
+        let Local { keys: old, meta } = &self.presets.local;
+        let meta = settings_meta::restamp(settings_meta::whitelist(), Some(old), &keys, meta, &mut clock.clock, clock.wall);
+        self.presets.local = Local { keys, meta };
     }
 
     pub(super) fn todo_ids(&self) -> Vec<String> {

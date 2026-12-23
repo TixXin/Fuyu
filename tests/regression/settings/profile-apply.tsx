@@ -33,9 +33,9 @@ const profile: FuyuProfile = {
   machineSpecific: ["plugins.@someone/clock.cliPath"],
 };
 
-async function open(exportedAt: string) {
+async function open(exportedAt: string, config = profile.plugins[0].config) {
   const root = createRoot(stage);
-  const shown = { source: "file", label: "work.fuyu-profile", profile: { ...profile, exportedAt } } as Parameters<typeof ProfileApplyModal>[0]["pending"];
+  const shown = { source: "file", label: "work.fuyu-profile", profile: { ...profile, exportedAt, plugins: [{ ...profile.plugins[0], config }] } } as Parameters<typeof ProfileApplyModal>[0]["pending"];
   await act(async () => root.render(<I18nProvider><ProfileApplyModal pending={shown} onClose={() => undefined} onOpenMarket={() => undefined} /></I18nProvider>));
   await settle();
   return root;
@@ -65,6 +65,15 @@ try {
   await apply();
   check(configCalls.join() === 'set:@someone/clock:{"server":"https://theirs.example","face":"round"}' && !find("[data-profile-kept]"), "After ticking, the address from the profile is used");
   await act(async () => root.unmount());
+
+  configCalls.length = 0;
+  otherConfigs["@someone/clock"] = { server: "https://theirs.example", face: "round", useTls: true };
+  root = await open("d", { face: "square", useTls: false });
+  check(find("[data-profile-address='@someone/clock'][data-held='true']")?.textContent?.includes(`${text.on} → ${text.off}`) && find("[data-profile-move='@someone/clock']")?.parentElement?.textContent === text.moveSecure(find("[data-profile-address] .profile-apply__name")!.textContent!.split(" · ")[0]), "With a stored key, turning encryption off is listed and needs a tick");
+  await apply();
+  check(configCalls.join() === 'set:@someone/clock:{"face":"square"}', "and is left out until then");
+  await act(async () => root.unmount());
+  otherConfigs["@someone/clock"] = { server: "https://mine.example" };
 
   configCalls.length = 0;
   keyHolders.clear();

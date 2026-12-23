@@ -273,6 +273,17 @@ export function isPublicUnicastIp(address) {
   return true;
 }
 
+function isProxyFakeIpv4(address) {
+  const octets = typeof address === "string" ? parseIpv4Octets(address) : null;
+  return Boolean(octets && octets[0] === 198 && (octets[1] === 18 || octets[1] === 19));
+}
+
+function isUniqueLocalIpv6(address) {
+  if (typeof address !== "string" || isIP(address) !== 6) return false;
+  const words = expandIpv6Words(address);
+  return Boolean(words && (words[0] & 0xfe00) === 0xfc00);
+}
+
 export async function resolveVerifiedAddresses(hostname, lookupImpl = dns.promises.lookup) {
   let records;
   try {
@@ -284,8 +295,10 @@ export async function resolveVerifiedAddresses(hostname, lookupImpl = dns.promis
   if (list.length === 0) {
     throw networkGatewayError(`DNS resolution returned no addresses for ${hostname}`, "dns-failed");
   }
-  for (const entry of list) {
-    if (!entry?.address || !isPublicUnicastIp(entry.address)) {
+  const behindFakeIpProxy = list.some((entry) => isProxyFakeIpv4(entry?.address));
+  const usable = behindFakeIpProxy ? list.filter((entry) => !isUniqueLocalIpv6(entry?.address)) : list;
+  for (const entry of usable) {
+    if (!entry?.address || !(isPublicUnicastIp(entry.address) || isProxyFakeIpv4(entry.address))) {
       throw Object.assign(new Error(`DNS resolution for ${hostname} pointed to non-public address ${entry?.address ?? "unknown"}`), {
         code: "undeclared-network",
         host: hostname,
@@ -293,5 +306,5 @@ export async function resolveVerifiedAddresses(hostname, lookupImpl = dns.promis
       });
     }
   }
-  return list;
+  return usable;
 }

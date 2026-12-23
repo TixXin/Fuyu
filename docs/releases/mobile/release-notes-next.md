@@ -19,6 +19,7 @@
 • 锁屏和灵动岛实时进度：看到哪台电脑上的代理在做什么、做了多久、是否在等你。默认不显示会话标题；「通知」页可以关掉，或点「预览 20 秒」先看看。手机锁屏或 App 不在前台时的远程更新，需要配好推送的中继。
 • 发图前自动缩小到长边 2048，发送更快，超限时的提示更清楚。
 • 打开「操作电脑前用面容 ID / 指纹确认」后，发消息、改权限档和遥控桌面也会先确认本人；切到多任务界面时不再露出会话内容。
+• 「通知」页新增「通知不显示正文」，打开后锁屏和横幅只写通用文案。更新后请先打开一次 App，推送才能重新显示内容。
 
 改进与修复
 • 配对码里的电脑和已配对的身份不一样时，先问你要不要替换，不再静默替换。
@@ -40,6 +41,7 @@ New
 • Live progress on the Lock Screen and Dynamic Island: which computer, which agent, what it is doing, for how long, and whether it is waiting for you. Session titles are hidden by default; you can turn it off or preview it for 20 seconds in Notifications. Remote updates while your phone is locked or the app is in the background need a relay with push set up.
 • Photos are resized to 2048 px on the longest side before sending, with clearer messages when a file is too large.
 • With "Confirm with Face ID / fingerprint before acting" on, sending messages, changing the permission mode and controlling the desktop also ask first, and the app switcher no longer shows session content.
+• New "Hide notification content" switch in Notifications: the Lock Screen and banners show only a generic line. After updating, open the app once so notifications can show their content again.
 
 Improvements and fixes
 • If a pairing code belongs to a computer whose identity changed, the app asks before replacing it.
@@ -60,6 +62,7 @@ Improvements and fixes
 • 通知按类型分开，可在系统设置里单独调。
 • 发图前自动缩小；修复底部标签在手势导航和大字号下被裁切。
 • 本人确认扩大到发消息、改权限档和遥控桌面。
+• 配对码、审批、剪贴板和电脑画面默认禁止截屏，可在设置里关掉。
 ```
 
 ### English
@@ -69,8 +72,9 @@ Improvements and fixes
 • Update the Phone remote plugin and turn on discovery on your computer.
 • New progress notification (Live Updates on Android 16).
 • Wake a sleeping computer (Wake-on-LAN).
-• Identity check now also covers sending and desktop control.
+• Identity check covers sending and desktop control.
 • Photos resized before sending; clipped tabs fixed.
+• Screenshots of codes and approvals are blocked.
 ```
 
 ## GitHub Release 正文补充（安卓安装包）
@@ -78,6 +82,7 @@ Improvements and fixes
 沿用 `mobile-v0.1.0` 的写法，加上面安卓的中英文两段，并写明：
 
 - 覆盖安装即可，用同一个正式签名，配对和设置保留。
+- 写一句「检查更新」修好了：0.1.0 里这个按钮查不到任何新版，请从本页或官网下载这一版，以后按钮就能用（E113.19.77）。
 - 发布时加 `--latest=false`，否则桌面版的备用更新源会断（见 [launch-status.md](launch-status.md)）。
 - `SHA-256` 和支持架构按实际安装包填。
 
@@ -92,5 +97,5 @@ Improvements and fixes
 
 ## 发版前还要看一眼
 
-- 网页版密钥存储那批（`E113.19.71`）已补进来；`E113.19.72`（扩展只拿推送密钥、锁屏隐藏正文、安卓防截屏）还没做，做了要再补。
+- 网页版密钥存储（`E113.19.71`）和推送密钥、通知隐藏正文、安卓防截屏（`E113.19.72`）两批都已补进来。
 - 上面的按钮名要和最终包里的界面对一遍。

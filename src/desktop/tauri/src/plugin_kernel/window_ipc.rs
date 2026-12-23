@@ -1,9 +1,13 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
+use plugin_base::Supervisor;
 use serde_json::{json, Value};
 use tauri::{ipc::Invoke, WebviewWindow, Wry};
 
-use super::{plugin_windows::WINDOW_PREFIX, HostConnection};
+use super::{
+    plugin_windows::{InteractiveRect, WINDOW_PREFIX},
+    HostConnection,
+};
 
 const ISSUE_METHOD: &str = "window.issue";
 const ISSUE_TIMEOUT: Duration = Duration::from_secs(3);
@@ -18,20 +22,21 @@ pub(crate) const PLUGIN_WINDOW_COMMANDS: &[&str] = &[
     "open_settings_window",
     "read_custom_font_file",
     "report_frontend_error",
+    "set_plugin_window_waiting",
 ];
 
 const MAIN_TOKEN_WINDOWS: &[&str] = &["main", "side-left", "side-right", "settings", "onboarding", "clipboard", "translation"];
 const SCREENSHOT_PREFIX: &str = "screenshot-";
 const DESKTOP_WINDOW: &str = "desktop";
 
-pub(super) fn takes_main_token(label: &str) -> bool {
+fn takes_main_token(label: &str) -> bool {
     let screenshot = label
         .strip_prefix(SCREENSHOT_PREFIX)
         .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_digit()));
     screenshot || MAIN_TOKEN_WINDOWS.contains(&label)
 }
 
-pub(super) fn token_request(label: &str, plugin_window: impl FnOnce(&str) -> Option<(String, String)>) -> Option<Value> {
+fn token_request(label: &str, plugin_window: impl FnOnce(&str) -> Option<(String, String)>) -> Option<Value> {
     if crate::desktop_widgets::geometry::is_desktop_widgets_label(label) {
         return Some(json!({ "window": DESKTOP_WINDOW, "windowId": label }));
     }
@@ -73,7 +78,15 @@ pub(crate) async fn close_plugin_window(window: WebviewWindow) -> Result<(), Str
     window.close().map_err(|error| error.to_string())
 }
 
-pub(super) fn bound_connection(
+#[tauri::command]
+pub(crate) async fn set_plugin_window_waiting(window: WebviewWindow, area: Option<InteractiveRect>) -> Result<(), String> {
+    if !is_plugin_window(window.label()) {
+        return Err(format!("{} is not a plugin window.", window.label()));
+    }
+    super::plugin_windows::set_waiting_area(&window, area)
+}
+
+fn bound_connection(
     connection: HostConnection,
     request: Option<Value>,
     issue: impl FnOnce(Value) -> Result<Value, String>,
@@ -99,15 +112,40 @@ pub(super) fn bound_connection(
     }
 }
 
-pub(super) async fn own_connection(label: String, connection: HostConnection) -> HostConnection {
+fn issued_for(before: Option<u32>, after: Option<u32>, still_owned: bool, answer: Value) -> Result<Value, String> {
+    if before.is_none() || before != after {
+        return Err("the plugin host restarted while it issued the token".to_owned());
+    }
+    if !still_owned {
+        return Err("the window no longer belongs to a running plugin".to_owned());
+    }
+    Ok(answer)
+}
+
+pub(super) fn plugin_window(label: &str) -> Option<(String, String)> {
+    super::plugin_windows::manager().owner_of(label)
+}
+
+pub(super) async fn window_connection(
+    label: String,
+    connection: HostConnection,
+    supervisor: Option<Arc<Supervisor>>,
+    plugin_window: impl Fn(&str) -> Option<(String, String)> + Send + 'static,
+) -> HostConnection {
+    if takes_main_token(&label) {
+        let safe_mode = super::tracker().and_then(|tracker| tracker.current());
+        return HostConnection { safe_mode, node: super::node_status::current(), ..connection };
+    }
     let fallback = HostConnection { enabled: connection.enabled, ..HostConnection::default() };
     tauri::async_runtime::spawn_blocking(move || {
-        let request = token_request(&label, |label| {
-            super::plugin_windows::manager().info_by_label(label).map(|info| (info.plugin_id, info.window_id))
-        });
+        let ask = || token_request(&label, &plugin_window);
+        let generation = connection.generation;
+        let request = ask();
+        let asked = request.clone();
         bound_connection(connection, request, |params| {
-            let supervisor = super::supervisor().ok_or_else(|| "the plugin host is not running".to_owned())?;
-            supervisor.call(ISSUE_METHOD, params, ISSUE_TIMEOUT).map_err(|error| error.to_string())
+            let supervisor = supervisor.ok_or_else(|| "the plugin host is not running".to_owned())?;
+            let answer = supervisor.call(ISSUE_METHOD, params, ISSUE_TIMEOUT).map_err(|error| error.to_string())?;
+            issued_for(generation, super::ready_generation(&supervisor), ask() == asked, answer)
         })
     })
     .await

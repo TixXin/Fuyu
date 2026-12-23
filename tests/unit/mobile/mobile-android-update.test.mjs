@@ -4,7 +4,6 @@ import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  GITHUB_RELEASES_API_URL,
   GITHUB_RELEASES_URL,
   checkAndroidUpdate,
   compareSemver,
@@ -116,6 +115,7 @@ test("isAllowedReleaseUrl strictly validates GitHub host and repository release 
   assert.equal(isAllowedReleaseUrl("https://github.com/TixXin/fuyu/releases"), true);
   assert.equal(isAllowedReleaseUrl("https://github.com/TixXin/fuyu/releases/tag/mobile-v0.2.0"), true);
   assert.equal(isAllowedReleaseUrl("https://github.com/TixXin/fuyu/releases/latest"), true);
+  assert.equal(isAllowedReleaseUrl("https://github.com/TixXin/Fuyu/releases/tag/mobile-v0.1.0"), true);
 
   for (const unsafe of [
     "",
@@ -136,62 +136,79 @@ test("isAllowedReleaseUrl strictly validates GitHub host and repository release 
   }
 });
 
-test("checkAndroidUpdate sends a clean anonymous GET request and handles updateAvailable and upToDate", async () => {
-  let seenUrl = "";
-  let seenInit = null;
-  const result = await checkAndroidUpdate({
-    currentVersion: "0.1.0",
-    fetchImpl: async (url, init) => {
-      seenUrl = String(url);
-      seenInit = init;
-      return jsonResponse([
-        {
-          tag_name: "mobile-v0.2.0-beta.1",
-          html_url: "https://github.com/TixXin/fuyu/releases/tag/mobile-v0.2.0-beta.1",
-          draft: false,
-          prerelease: true,
-        },
-        {
-          tag_name: "mobile-v0.1.2",
-          html_url: "https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.2",
-          draft: false,
-          prerelease: false,
-          body: "Fixes lock-screen alerts",
-        },
-      ]);
+function release(tag, extra = {}) {
+  return { tag_name: tag, html_url: `https://github.com/TixXin/Fuyu/releases/tag/${tag}`, draft: false, prerelease: false, ...extra };
+}
+
+function fakeGitHub({ tags, releases }) {
+  const seen = [];
+  const desktop = Array.from({ length: 20 }, (_, index) => release(`v0.4.${20 - index}`));
+  const fetchImpl = async (url, init) => {
+    seen.push({ url: String(url), init });
+    if (String(url).includes("/git/matching-refs/")) return jsonResponse(tags.map((tag) => ({ ref: `refs/tags/${tag}` })));
+    const byTag = String(url).match(/\/releases\/tags\/(.+)$/);
+    if (byTag) return releases[byTag[1]] ? jsonResponse(releases[byTag[1]]) : jsonResponse({ message: "Not Found" }, 404);
+    return jsonResponse(desktop);
+  };
+  return { fetchImpl, seen };
+}
+
+test("checkAndroidUpdate finds a mobile release that newer desktop releases pushed off the first page", async () => {
+  const github = fakeGitHub({
+    tags: ["mobile-v0.1.0", "mobile-v0.2.0"],
+    releases: { "mobile-v0.2.0": release("mobile-v0.2.0", { body: "Fixes lock-screen alerts" }) },
+  });
+  const result = await checkAndroidUpdate({ currentVersion: "0.1.0", fetchImpl: github.fetchImpl });
+
+  assert.equal(result.kind, "updateAvailable");
+  assert.equal(result.latestVersion, "0.2.0");
+  assert.equal(result.tagName, "mobile-v0.2.0");
+  assert.equal(result.releaseUrl, "https://github.com/TixXin/Fuyu/releases/tag/mobile-v0.2.0");
+  assert.equal(result.notes, "Fixes lock-screen alerts");
+  assert.deepEqual(github.seen.map((call) => call.url), [
+    "https://api.github.com/repos/TixXin/fuyu/git/matching-refs/tags/mobile-v",
+    "https://api.github.com/repos/TixXin/fuyu/releases/tags/mobile-v0.2.0",
+  ]);
+  for (const call of github.seen) {
+    assert.equal(call.init.method, "GET");
+    assert.deepEqual(call.init.headers, { Accept: "application/vnd.github+json" });
+  }
+});
+
+test("checkAndroidUpdate skips tags without a published stable release", async () => {
+  const github = fakeGitHub({
+    tags: ["mobile-v0.1.0", "mobile-v0.1.2", "mobile-v0.2.0", "mobile-v0.3.0", "mobile-v0.4.0-beta.1"],
+    releases: {
+      "mobile-v0.1.2": release("mobile-v0.1.2"),
+      "mobile-v0.2.0": release("mobile-v0.2.0", { prerelease: true }),
     },
   });
+  const result = await checkAndroidUpdate({ currentVersion: "0.1.0", fetchImpl: github.fetchImpl });
 
-  assert.equal(seenUrl, GITHUB_RELEASES_API_URL);
-  assert.equal(seenInit.method, "GET");
-  assert.deepEqual(seenInit.headers, { Accept: "application/vnd.github+json" });
   assert.equal(result.kind, "updateAvailable");
   assert.equal(result.latestVersion, "0.1.2");
-  assert.equal(result.releaseUrl, "https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.2");
-  assert.equal(result.notes, "Fixes lock-screen alerts");
+  assert.equal(github.seen.some((call) => call.url.includes("beta")), false);
+});
 
-  const upToDate = await checkAndroidUpdate({
-    currentVersion: "0.1.2",
-    fetchImpl: async () =>
-      jsonResponse([
-        {
-          tag_name: "mobile-v0.1.2",
-          html_url: "https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.2",
-          draft: false,
-          prerelease: false,
-        },
-      ]),
-  });
+test("checkAndroidUpdate reports upToDate after one request when no tag is newer", async () => {
+  const github = fakeGitHub({ tags: ["mobile-v0.1.0", "mobile-v0.1.2"], releases: {} });
+  const upToDate = await checkAndroidUpdate({ currentVersion: "0.1.2", fetchImpl: github.fetchImpl });
   assert.deepEqual(upToDate, { kind: "upToDate", currentVersion: "0.1.2", latestVersion: "0.1.2" });
+  assert.equal(github.seen.length, 1);
 
-  const noMobileTag = await checkAndroidUpdate({
-    currentVersion: "0.1.0",
-    fetchImpl: async () =>
-      jsonResponse([
-        { tag_name: "v0.3.9", html_url: "https://github.com/TixXin/fuyu/releases/tag/v0.3.9", draft: false, prerelease: false },
-      ]),
-  });
+  const noMobileTag = await checkAndroidUpdate({ currentVersion: "0.1.0", fetchImpl: fakeGitHub({ tags: [], releases: {} }).fetchImpl });
   assert.deepEqual(noMobileTag, { kind: "upToDate", currentVersion: "0.1.0", latestVersion: null });
+});
+
+test("checkAndroidUpdate reports a rate limit hit while reading the release", async () => {
+  const result = await checkAndroidUpdate({
+    currentVersion: "0.1.0",
+    fetchImpl: async (url) =>
+      String(url).includes("/git/matching-refs/")
+        ? jsonResponse([{ ref: "refs/tags/mobile-v0.2.0" }])
+        : jsonResponse({ message: "Too many requests" }, 429),
+  });
+  assert.deepEqual(result, { kind: "rateLimited", downloadUrl: GITHUB_RELEASES_URL });
 });
 
 test("checkAndroidUpdate handles rate limits, network errors, timeouts, and malformed payloads with safe fallback URL", async () => {

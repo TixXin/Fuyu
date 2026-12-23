@@ -67,6 +67,7 @@ export class Clients extends Service {
       this.ctx.on("internal/status", () => this.recheck()),
       this.ctx.on("internal/plugin", () => this.recheck()),
       this.ctx.on("plugin-base/gate", () => this.recheck()),
+      this.ctx.on("loader/entry-init", () => queueMicrotask(() => this.recheck())),
     ];
     return () => off.forEach((dispose) => dispose());
   }
@@ -89,6 +90,7 @@ export class Clients extends Service {
       this.dormantSlots(),
       this.slotPoints(),
       this.unreachable(),
+      this.heldFolders(),
     ]);
     if (key === this.declaredKey) return;
     this.declaredKey = key;
@@ -219,6 +221,14 @@ export class Clients extends Service {
     return this.declaredFiles()
       .filter(({ path }) => !path)
       .map(({ plugin, window, file }) => ({ plugin, window, file }));
+  }
+
+  heldFolders() {
+    return this.sources()
+      .filter((source) => source.held)
+      .map(({ dir }) => within(this.root, real(dir)))
+      .filter(Boolean)
+      .sort();
   }
 
   roots(entries = this.list()) {

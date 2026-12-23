@@ -85,7 +85,7 @@ export function selectLiveSnapshot(input: {
   desktopName: string;
   level: LiveActivityLevel;
   now: number;
-  wasActive?: boolean;
+  tracked?: Pick<LiveSessionInput, "provider" | "sessionId"> | null;
 }): LiveSnapshot | null {
   const approvals = input.approvals ?? [];
   const computer = cut(input.desktopName || "Fuyu", COMPUTER_LIMIT) || "Fuyu";
@@ -107,6 +107,7 @@ export function selectLiveSnapshot(input: {
     else if (session.light === "working") working.push(session);
   }
 
+  const trackedFailed = failed.find((item) => item.provider === input.tracked?.provider && item.sessionId === input.tracked?.sessionId);
   let picked: LiveSessionInput | null = null;
   let state: LiveActivityState | null = null;
   let approvalId: string | undefined;
@@ -116,8 +117,8 @@ export function selectLiveSnapshot(input: {
     picked = first.session;
     state = first.approval?.kind === "question" ? "question" : "waiting";
     if (first.approval) approvalId = String(first.approval.id);
-  } else if (input.wasActive && failed.length > 0) {
-    picked = failed[0];
+  } else if (trackedFailed) {
+    picked = trackedFailed;
     state = "error";
   } else if (yourTurn.length > 0) {
     picked = yourTurn[0];

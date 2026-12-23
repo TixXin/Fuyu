@@ -30,6 +30,10 @@ export function apply(ctx) {
   ctx.commands.register("go", async () => {
     seen("command");
     ctx.setTimeout(() => seen("command timer"), 0);
+    const commandTick = ctx.setInterval(() => {
+      seen("command interval");
+      commandTick();
+    }, 1);
     await ctx.sleep(30);
     seen("after sleep");
   });
@@ -44,12 +48,31 @@ export function apply(ctx) {
 }
 `;
 
+const RELOADED_HOST = `
+export function apply(ctx) {
+  globalThis.originProbe.push(["reloaded apply", ctx.services.startedByUser()]);
+  Promise.resolve().then(() => void globalThis.originProbe.push(["reloaded microtask", ctx.services.startedByUser()]));
+}
+`;
+
 async function open(rpc) {
   globalThis.originProbe = [];
+  const baseEntries = [
+    { id: `"${NOTES}"`, name: "./notes.mjs", extra: "  source: market\n" },
+    { id: `"${GALLERY}"`, name: "./gallery.mjs", extra: "  source: market\n" },
+  ];
   const space = workspace({
-    "app/builtins.json": JSON.stringify({ format: 1, plugins: [{ id: "shelf", kind: "builtin", root: "shelf", host: "index.mjs" }, { id: "sleeper", kind: "builtin", root: "sleeper", host: "index.mjs", activation: ["command:go"] }] }),
+    "app/builtins.json": JSON.stringify({
+      format: 1,
+      plugins: [
+        { id: "shelf", kind: "builtin", root: "shelf", host: "index.mjs" },
+        { id: "sleeper", kind: "builtin", root: "sleeper", host: "index.mjs", activation: ["command:go"] },
+        { id: "reloaded", kind: "builtin", root: "reloaded", host: "index.mjs" },
+      ],
+    }),
     "app/shelf/index.mjs": VIEW_HOST,
     "app/sleeper/index.mjs": SLEEPER_HOST,
+    "app/reloaded/index.mjs": RELOADED_HOST,
     [`data/packages/${NOTES}/package.json`]: manifest(NOTES, {
       surfaces: ["macos-widget"],
       commands: [{ id: "save", title: { "zh-CN": "保存", en: "Save" }, accepts: ["text/plain"], surfaces: ["macos-widget"] }],
@@ -59,17 +82,14 @@ async function open(rpc) {
     [`data/packages/${GALLERY}/package.json`]: manifest(GALLERY, { commands: [{ id: "pick", title: { "zh-CN": "挑选", en: "Pick" }, mode: "view" }] }),
     [`data/packages/${GALLERY}/icon.png`]: "",
     [`data/packages/${GALLERY}/host.mjs`]: VIEW_HOST,
-    "data/plugins.yml": config([
-      { id: `"${NOTES}"`, name: "./notes.mjs", extra: "  source: market\n" },
-      { id: `"${GALLERY}"`, name: "./gallery.mjs", extra: "  source: market\n" },
-    ]),
+    "data/plugins.yml": `${config(baseEntries)}- id: reloaded\n  disabled: true\n`,
   });
   cleanup.push(space.remove);
   const host = await startHost({ dir: join(space.dir, "data"), builtins: join(space.dir, "app"), tier: "main", enableWorkerPool: false, ...(rpc ? { rpc } : {}) });
   cleanup.push(() => host.stop());
   await host.settle();
   const calling = (caller) => (service, method, params) => host.serviceHub.invoke(service, method, params, caller);
-  return { host, asUser: calling({ window: "island" }), asPlugin: calling({ plugin: GALLERY }) };
+  return { host, space, baseEntries, asUser: calling({ window: "island" }), asPlugin: calling({ plugin: GALLERY }) };
 }
 
 const taken = () => globalThis.originProbe.splice(0);
@@ -107,7 +127,30 @@ test("a plugin the user's call wakes does not take the mark into its start or it
   const { asUser } = await open();
   await asUser("commands/v1", "run", { plugin: "sleeper", command: "go" });
   const seen = Object.fromEntries(taken());
-  assert.deepEqual(seen, { apply: false, "apply timer": false, interval: false, command: true, "command timer": false, "after sleep": true });
+  assert.deepEqual(seen, { apply: false, "apply timer": false, interval: false, command: true, "command timer": false, "command interval": false, "after sleep": true });
+});
+
+test("reloading the plugin list inside a user call does not hand the mark to a newly started plugin", async () => {
+  const { host, space, baseEntries, asUser } = await open();
+  const reloadV1 = defineService("ann.reload/v1", { methods: { reload: true } });
+  await host.ctx.plugin({
+    name: "reloader",
+    apply(ctx) {
+      ctx.services.provide(reloadV1, {
+        reload: async () => {
+          space.write({ "data/plugins.yml": config(baseEntries) });
+          for (const entry of host.ctx.loader.entries()) {
+            if (typeof entry?.subtree?.reapply === "function") await entry.subtree.reapply();
+          }
+          await host.settle();
+          return ctx.services.startedByUser();
+        },
+      });
+    },
+  });
+  taken();
+  assert.equal(await asUser(reloadV1.name, "reload", {}), true);
+  assert.deepEqual(Object.fromEntries(taken()), { "reloaded apply": false, "reloaded microtask": false });
 });
 
 test("calls that wait for the same plugin to wake each keep their own mark", async () => {

@@ -54,6 +54,10 @@ fn mime(path: &str) -> &'static str {
     }
 }
 
+fn runs_in_a_page(path: &str) -> bool {
+    mime(path).starts_with("text/")
+}
+
 fn decode(value: &str) -> Option<String> {
     let bytes = value.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -142,6 +146,7 @@ impl Mount {
 pub struct Allowed {
     pub listed: Listed,
     pub mounts: BTreeMap<String, Mount>,
+    pub held: BTreeSet<String>,
 }
 
 fn dev_prefix(prefix: &str) -> Option<String> {
@@ -155,7 +160,7 @@ fn inner_of<'a>(relative: &'a str, prefix: &str) -> Option<&'a str> {
 }
 
 impl Allowed {
-    const EMPTY: Self = Self { listed: Listed::EMPTY, mounts: BTreeMap::new() };
+    const EMPTY: Self = Self { listed: Listed::EMPTY, mounts: BTreeMap::new(), held: BTreeSet::new() };
 
     pub fn from_paths<'a>(paths: impl IntoIterator<Item = &'a str>) -> Self {
         Self::from_parts([], paths)
@@ -195,8 +200,15 @@ impl Allowed {
         Some((self.mounts.get(&prefix)?, inner))
     }
 
+    fn holds_back(&self, relative: &str) -> bool {
+        runs_in_a_page(relative)
+            && self.held.iter().any(|dir| {
+                relative.get(..dir.len()).is_some_and(|start| start.eq_ignore_ascii_case(dir)) && relative.as_bytes().get(dir.len()) == Some(&b'/')
+            })
+    }
+
     pub fn permits(&self, relative: &str) -> bool {
-        if denied(relative) {
+        if denied(relative) || self.holds_back(relative) {
             return false;
         }
         match relative.split_once('/') {
@@ -218,7 +230,8 @@ fn register(allowed: Allowed) {
 
 pub fn client_paths(params: &Value) -> Allowed {
     let roots = params["roots"].as_array().into_iter().flatten().filter_map(|root| Some((root["prefix"].as_str()?, root["dir"].as_str()?)));
-    Allowed::from_parts(roots, params["paths"].as_array().into_iter().flatten().filter_map(Value::as_str))
+    let held = params["held"].as_array().into_iter().flatten().filter_map(|dir| clean(dir.as_str()?.to_owned())).collect();
+    Allowed { held, ..Allowed::from_parts(roots, params["paths"].as_array().into_iter().flatten().filter_map(Value::as_str)) }
 }
 
 pub fn observe(event: &Event) {

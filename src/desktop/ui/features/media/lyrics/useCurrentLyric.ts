@@ -9,6 +9,7 @@ export type CurrentLyric = {
   longest: string;
   song?: boolean;
   intro?: boolean;
+  upcoming?: string | null;
   karaoke?: KaraokeLine;
 };
 
@@ -26,9 +27,12 @@ export type KaraokeOptions = LineKaraokeOptions<KaraokeLook> | null;
 const NONE: CurrentLyric = { text: null, index: -1, longest: "" };
 const LAST_LINE_MS = 12_000;
 
-export function useCurrentLyric(lines: LyricLine[] | null, mediaState: MediaState, offsetMs: number, active: boolean, karaoke: KaraokeOptions = null): CurrentLyric {
+const upcomingText = (lines: LyricLine[], index: number) => lines.slice(index + 1).find((line) => line.text.trim())?.text.trim() ?? null;
+
+export function useCurrentLyric(lines: LyricLine[] | null, mediaState: MediaState, offsetMs: number, active: boolean, karaoke: KaraokeOptions = null, holdPaused = false): CurrentLyric {
   const [now, setNow] = useState(() => Date.now());
-  const on = active && mediaState.playbackStatus === "playing" && lines !== null && lines.length > 0;
+  const playing = mediaState.playbackStatus === "playing";
+  const on = active && (playing || (holdPaused && mediaState.playbackStatus === "paused")) && lines !== null && lines.length > 0;
   const sampledAt = Math.max(now, mediaState.updatedAt);
   const position = playbackPosition(mediaState, sampledAt) - offsetMs;
   const rate = playbackRateOf(mediaState);
@@ -44,14 +48,14 @@ export function useCurrentLyric(lines: LyricLine[] | null, mediaState: MediaStat
   }, [mediaState.updatedAt, offsetMs, on]);
 
   useEffect(() => {
-    if (!on || nextAt === null) return;
+    if (!on || !playing || nextAt === null) return;
     const timer = window.setTimeout(() => setNow(Date.now()), Math.max(20, (nextAt - position) / rate + 20));
     return () => window.clearTimeout(timer);
-  }, [on, nextAt, position, rate]);
+  }, [on, playing, nextAt, position, rate]);
 
   const longest = useMemo(() => (lines ? longestLyric(lines) : ""), [lines]);
   if (!lines || (!at && !ended)) return NONE;
-  if (!at || at.index < 0 || !at.text) return { ...NONE, longest, intro: true };
+  if (!at || at.index < 0 || !at.text) return { ...NONE, longest, intro: true, upcoming: at ? upcomingText(lines, at.index) : null };
   const line = lineKaraoke(lines[at.index], at.nextAt, karaoke);
   return {
     text: at.text,

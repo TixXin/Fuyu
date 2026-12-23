@@ -1,5 +1,6 @@
 import { createWindowServices } from "@fuyu/plugin-base/client/window-services";
 import type { ServiceProxy } from "@fuyu/plugin-base/client";
+import type { ServiceClient, ServiceDefinitionLike } from "@fuyu/plugin-base/services";
 import { builtinPlugins, cachedDisabledBuiltinIds, disabledBuiltinIds, subscribeBuiltinPlugins } from "./builtinSwitches.ts";
 
 const raw = createWindowServices();
@@ -22,6 +23,7 @@ function settle() {
 
 export type LayeredWindowServices = Omit<typeof raw, "attach"> & {
   attach(proxy: ServiceProxy | null): () => void;
+  onHost<S extends ServiceDefinitionLike>(service: S): ServiceClient<S> | null;
 };
 
 export const windowServices: LayeredWindowServices = {
@@ -29,6 +31,10 @@ export const windowServices: LayeredWindowServices = {
   provide(service, impl, options) {
     ensureSync();
     return raw.provide(service, impl, options);
+  },
+  onHost(service) {
+    const proxy = layers[layers.length - 1];
+    return proxy?.has(service.name) ? proxy.get(service) : null;
   },
   attach(proxy) {
     ensureSync();

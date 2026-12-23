@@ -232,6 +232,23 @@ test("Windows: starts idle with no windows connected, stops helper after grace p
   assert.equal(published.length, 2);
 });
 
+test("Windows: with background recording, closing the page leaves no gap in the GPU curve", async () => {
+  const { clock, scheduler } = setup("windows", { backgroundHistory: true }, { "nvidia-smi": fixture("windows/nvidia-smi.txt") });
+  const step = (ms) => {
+    clock.advance(ms);
+    return scheduler.tick();
+  };
+  scheduler.watchBar("bar-1", true);
+  scheduler.watch("page", true);
+  for (let i = 0; i < 6; i += 1) await step(1000);
+  scheduler.watch("page", false);
+  const before = scheduler.historySnapshot().points.length;
+  for (let i = 0; i < 4; i += 1) await step(2000);
+  const { points } = scheduler.historySnapshot();
+  assert.ok(points.length > before, "recording goes on after the page closes");
+  assert.deepEqual([...new Set(points.map((point) => point.gpu))], [37]);
+});
+
 test("macOS: runs no commands with every window closed, and stops when the last one disconnects", async () => {
   const { exec, scheduler, live, clock } = setup("macos", {}, MAC_OUTPUTS);
   assert.equal(scheduler.sampling, false);

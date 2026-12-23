@@ -309,7 +309,7 @@ fn a_local_network_link_never_asks_about_encryption_and_keeps_the_key() {
 
 fn backup(home: &Path) {
     use crate::system::update_backup::store::{create, Request};
-    create(home, &Request { from_version: "0.3.9", to_version: "0.4.0", snapshot: "{}", now_millis: 1, stamp: "20261115-100000" }).expect("backup");
+    create(home, &Request { from_version: "0.3.9", to_version: "0.4.0", snapshot: "{}", now_millis: 1, stamp: "20261115-100000", keep_id: None }).expect("backup");
 }
 
 fn titles(platform: &TestServicePlatform) -> Vec<String> {
@@ -434,6 +434,60 @@ fn encrypted_files_that_turn_up_after_the_first_plain_round_stop_the_next_one() 
         assert_eq!(mine.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved, "{name}: somebody turned encryption on again");
         assert_eq!(files(&folder.join("fuyu-sync")), sealed_again, "{name}");
     }
+}
+
+#[test]
+fn after_an_agreement_any_file_that_becomes_encrypted_again_stops_the_next_round() {
+    let root = temp("location-sealed-again");
+    let (theirs, _) = store_of_another_computer(&root, "theirs", true);
+    let sealed = |name: &str| fs::read(theirs.join(OTHER).join(name)).expect("a sealed file");
+    let agreed = Options { allow_plain: true, allow_reset: true, ..Options::default() };
+    for (name, path) in [("another-computer", format!("{OTHER}/todos.json")), ("rewritten-here", "fuyu-sync/devices/b2c3d4e5f6071829/todos.json".to_owned())] {
+        let (folder, backend) = cloud(&root, name);
+        let mut mine = device(&root.join(name), "b2c3d4e5f6071829", "mine");
+        assert!(matches!(mine.sync_backend(&backend, Options::default()), RoundResult::Done { .. }));
+        fs::create_dir_all(folder.join(OTHER)).expect("their folder");
+        fs::write(folder.join(OTHER).join("links.json"), sealed("links.json")).expect("their file");
+        fs::write(folder.join("fuyu-sync/devices/b2c3d4e5f6071829/todos.json"), sealed("todos.json")).expect("my file");
+        assert_eq!(mine.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved, "{name}");
+        assert!(matches!(mine.sync_backend(&backend, agreed), RoundResult::Done { .. }), "{name}");
+        fs::write(folder.join(&path), sealed("todos.json")).expect("encrypted again");
+        let before = files(&folder.join("fuyu-sync"));
+        assert_eq!(mine.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved, "{name}");
+        assert_eq!(files(&folder.join("fuyu-sync")), before, "{name}");
+        assert!(matches!(mine.sync_backend(&backend, agreed), RoundResult::Done { .. }), "{name}");
+        assert!(matches!(mine.sync_backend(&backend, Options::default()), RoundResult::Done { .. }), "{name}: asked once more only");
+    }
+}
+
+#[test]
+fn an_agreed_file_that_cannot_be_read_for_a_while_is_not_asked_about_again() {
+    let root = temp("location-sealed-unreadable");
+    let (theirs, _) = store_of_another_computer(&root, "theirs", true);
+    let sealed = fs::read(theirs.join(OTHER).join("links.json")).expect("a sealed file");
+    let agreed = Options { allow_plain: true, allow_reset: true, ..Options::default() };
+    let (folder, backend) = cloud(&root, "mine-cloud");
+    let mut mine = device(&root.join("mine-home"), "b2c3d4e5f6071829", "mine");
+    assert!(matches!(mine.sync_backend(&backend, Options::default()), RoundResult::Done { .. }));
+    let links = folder.join(OTHER).join("links.json");
+    fs::create_dir_all(folder.join(OTHER)).expect("their folder");
+    fs::write(&links, &sealed).expect("their file");
+    assert_eq!(mine.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved);
+    assert!(matches!(mine.sync_backend(&backend, agreed), RoundResult::Done { .. }));
+
+    fs::write(&links, &sealed[..sealed.len() / 2]).expect("half downloaded");
+    assert!(matches!(mine.sync_backend(&backend, Options::default()), RoundResult::Done { .. }));
+    fs::write(&links, &sealed).expect("downloaded");
+    assert!(matches!(mine.sync_backend(&backend, Options::default()), RoundResult::Done { .. }), "was only cut short");
+    fs::remove_file(&links).expect("gone for a while");
+    assert!(matches!(mine.sync_backend(&backend, Options::default()), RoundResult::Done { .. }));
+    fs::write(&links, &sealed).expect("back");
+    assert!(matches!(mine.sync_backend(&backend, Options::default()), RoundResult::Done { .. }), "was only missing");
+
+    fs::write(&links, b"{}").expect("written unencrypted");
+    assert!(matches!(mine.sync_backend(&backend, Options::default()), RoundResult::Done { .. }));
+    fs::write(&links, &sealed).expect("encrypted again");
+    assert_eq!(mine.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved);
 }
 
 #[test]

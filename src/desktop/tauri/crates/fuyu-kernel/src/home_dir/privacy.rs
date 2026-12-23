@@ -3,8 +3,6 @@ use std::{fs, path::Path};
 use fuyu_base::private_files::{is_symlink, tighten};
 
 const EXTRA_PRIVATE_PREFIXES: &[&str] = &[
-    "claude-statusline",
-    "antigravity-statusline",
     "approval-plugin-grants",
     "plugin-secrets",
     "sync-lan-peers",

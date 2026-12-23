@@ -58,6 +58,20 @@ export async function checkAgentConfigDirs(check: (condition: unknown, message: 
     "Saving a valid custom config folder marks that agent as custom and updates the summary",
   );
 
+  await setInput(claudeInput, "D:\\stuck\\claude");
+  await act(async () => {
+    rowOf("claudeCode")!.querySelector<HTMLButtonElement>("[data-action='save-config-dir']")!.click();
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  check(
+    Boolean(document.querySelector("[data-config-dir-error]")?.textContent?.includes("D:\\work\\claude-alt"))
+      && rowOf("claudeCode")?.querySelector("code")?.textContent === "D:\\stuck\\claude"
+      && !rowOf("claudeCode")?.querySelector("[data-action='save-config-dir']"),
+    "Changing the folder while the old hooks stay behind names the old folder and shows the new one as saved",
+  );
+
   await act(async () => {
     root?.querySelector<HTMLButtonElement>("[data-action='reset-all-config-dirs']")?.click();
   });

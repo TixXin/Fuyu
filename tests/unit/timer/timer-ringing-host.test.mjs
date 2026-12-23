@@ -120,7 +120,10 @@ test("a call cut off because the timer stopped is not reported as a failure to t
   const { told, call, host, warned } = await open(undefined, { silent: true });
   await call("start", { kind: "countdown", durationMs: 1000 });
   assert.ok(await until(() => told.length === 1));
-  await host.stop();
+  const timerPlugin = [...host.ctx.loader.entries()].find((entry) => entry.options.id === "timer");
+  assert.ok(timerPlugin);
+  await timerPlugin.dispose();
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(warned().filter((line) => line.includes("trying again")), []);
 });
 

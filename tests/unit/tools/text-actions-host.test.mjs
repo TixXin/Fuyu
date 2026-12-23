@@ -51,10 +51,11 @@ test("the selection bar opens with the text its shortcut captured and lists and 
   assert.equal(listed?.defaultKeybinding, "Alt+Shift+S");
   await commands.run({ plugin: "text-actions", command: "open", args: { text: "selected words" } });
   await commands.run({ plugin: "text-actions", command: "open" });
+  await commands.run({ plugin: "text-actions", command: "open", args: { text: "", unsaved: true } });
   assert.deepEqual(await textActions.open({ text: "长".repeat(MAX_TEXT + 5) }), { opened: true });
-  assert.ok(await until(() => opened.length === 3));
-  assert.deepEqual(opened.slice(0, 2), [{ text: "selected words" }, { text: "" }]);
-  assert.equal(opened[2].text.length, MAX_TEXT);
+  assert.ok(await until(() => opened.length === 4));
+  assert.deepEqual(opened.slice(0, 3), [{ text: "selected words" }, { text: "" }, { text: "", unsaved: true }]);
+  assert.equal(opened[3].text.length, MAX_TEXT);
   await assert.rejects(textActions.open({ text: 7 }), { code: "bad-params" });
 
   const ran = [];

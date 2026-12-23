@@ -135,13 +135,16 @@ pub(crate) fn list_monitors(app: &AppHandle) -> Vec<DesktopMonitorInfo> {
         .map(|(index, monitor)| {
             let key = monitor_key_of(monitor);
             let size = screen::monitor_size(monitor);
+            let (scale, work) = (screen::monitor_scale(monitor), screen::monitor_work_rect(monitor));
             DesktopMonitorInfo {
                 is_primary: primary_key.as_deref() == Some(key.as_str()),
                 name: monitor_label(monitor, index),
                 key,
                 width: size.width,
                 height: size.height,
-                scale_factor: screen::monitor_scale(monitor),
+                scale_factor: scale,
+                work_width: f64::from(work.2.max(1)) / scale.max(0.1),
+                work_height: f64::from(work.3.max(1)) / scale.max(0.1),
             }
         })
         .collect()

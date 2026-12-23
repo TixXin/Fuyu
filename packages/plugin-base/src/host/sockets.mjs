@@ -191,6 +191,14 @@ export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose 
       }
       return true;
     },
+    revokeShells(matches) {
+      const groups = windowTokens.shellGroups(matches);
+      if (groups.size === 0) return;
+      windowTokens.revoke(({ group }) => groups.has(group));
+      for (const client of [...clients]) {
+        if (groups.has(client.group)) client.socket.close(CLOSE.badToken, "the plugin of this window is off");
+      }
+    },
     publish(name, data, options = {}) {
       const privilegedOnly = options.privilegedOnly === true;
       const peerOnly = options.peer === true;

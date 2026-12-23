@@ -5,6 +5,8 @@ import {
   failureOf,
   MAX_QUEUED,
   MAX_QUESTION,
+  isTooLong,
+  withSpoken,
   MAX_SENT_CHARACTERS,
   MAX_SENT_TURNS,
   messagesFor,
@@ -58,7 +60,12 @@ test("a long chat drops its oldest turns so the request stays inside the Rust li
 
 test("a question is trimmed and cut at the box limit", () => {
   assert.equal(questionOf("  hi \n"), "hi");
-  assert.equal(questionOf("x".repeat(MAX_QUESTION + 10)).length, MAX_QUESTION);
+  assert.equal(questionOf("x".repeat(MAX_QUESTION + 10)).length, MAX_QUESTION + 10, "a long question is never cut without saying so");
+  assert.deepEqual(["x".repeat(MAX_QUESTION), ` ${"x".repeat(MAX_QUESTION)} `, "x".repeat(MAX_QUESTION + 1)].map(isTooLong), [false, false, true]);
+  assert.deepEqual([withSpoken("", "明天"), withSpoken("翻译：", "明天"), withSpoken("Translate ", "tomorrow")], ["明天", "翻译：明天", "Translate tomorrow"]);
+  const queue = [{ id: 1, text: "a" }, { id: 2, text: "b" }];
+  assert.deepEqual(shiftQueuedQuestion(queue, 1), { next: null, rest: queue });
+  assert.deepEqual(shiftQueuedQuestion(queue, 2), { next: queue[0], rest: [queue[1]] });
   assert.equal(questionOf("   "), "");
 });
 

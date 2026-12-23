@@ -1,6 +1,7 @@
 import { act, createElement, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { emit, listen } from "@tauri-apps/api/event";
+import { defaultDesktopWidgetItems } from "../../../src/desktop/ui/features/desktop-widgets/layout";
 import { saveDesktopWidgetsSettings, useDesktopWidgetsSettings } from "../../../src/desktop/ui/features/desktop-widgets/storage";
 import { DESKTOP_WIDGETS_STORAGE_KEY, type DesktopWidgetsSettings } from "../../../src/desktop/ui/features/desktop-widgets/types";
 import { useDesktopWidgetsBridge } from "../../../src/desktop/ui/features/plugin-kernel/desktopWidgetsBridge";
@@ -24,6 +25,34 @@ function storedDesktopWidgets(): DesktopWidgetsSettings {
   return JSON.parse(localStorage.getItem(DESKTOP_WIDGETS_STORAGE_KEY) ?? "{}") as DesktopWidgetsSettings;
 }
 
+async function checkPlacedOnDisplaysOfThatMoment(check: (condition: unknown, message: string) => void, pin: (pluginId: string) => void) {
+  const displays = desktopMonitors.value;
+  const [main, ...others] = displays;
+  const todosX = () => storedDesktopWidgets().widgets.find((item) => item.id === "todos")?.x;
+  const start = (enabled: boolean) => act(async () => {
+    saveDesktopWidgetsSettings({ ...storedDesktopWidgets(), enabled, monitorKey: null, widgets: defaultDesktopWidgetItems() });
+  });
+  desktopMonitors.value = [{ ...main, scaleFactor: 1, workWidth: 1920, workHeight: 1032 }, ...others];
+  await start(false);
+  await act(async () => { pin("@fuyu/weather"); });
+  await until(() => storedDesktopWidgets().widgets.some((item) => item.id === "weather"));
+  const pinned = todosX();
+  await start(false);
+  await until(() => !rowInGroup("恢复默认排布"));
+  await act(async () => { rowInGroup("在桌面上显示组件")!.querySelector<HTMLInputElement>("input[type='checkbox']")!.click(); });
+  await until(() => todosX() === 1568);
+  const switchedOn = todosX();
+  await start(true);
+  await until(() => Boolean(rowInGroup("恢复默认排布")));
+  await act(async () => { rowInGroup("恢复默认排布")!.querySelector<HTMLButtonElement>("button")!.click(); });
+  await until(() => todosX() === 1568);
+  const reset = todosX();
+  desktopMonitors.value = displays;
+  check(pinned === 1568, `Putting a plugin on a desktop that was off moves the starter widgets to the right edge too (${pinned})`);
+  check(switchedOn === 1568, `Switching the desktop on goes by the displays of that moment (${switchedOn})`);
+  check(reset === 1568, `Resetting the layout goes by the displays of that moment (${reset})`);
+}
+
 export async function checkDesktopWidgetsSettings(
   check: (condition: unknown, message: string) => void,
   openPage: (category: SettingsCategory) => Promise<void>,
@@ -41,7 +70,7 @@ export async function checkDesktopWidgetsSettings(
   desktopWidgetsCalls.length = 0;
   try {
     await act(async () => { enableButton!.click(); });
-    await until(() => Boolean(rowInGroup("卡片不透明度") && rowInGroup("锁定桌面位置") && !rowInGroup("桌面组件已关闭")));
+    await until(() => Boolean(rowInGroup("卡片不透明度") && rowInGroup("锁定桌面位置") && !rowInGroup("桌面组件已关闭") && desktopWidgetsCalls.some((call) => call.enabled === true)));
     check(
       storedDesktopWidgets().enabled === true
         && desktopWidgetsCalls.some((call) => call.enabled === true)
@@ -82,6 +111,12 @@ export async function checkDesktopWidgetsSettings(
       const weather = storedDesktopWidgets().widgets.find((item) => item.id === "weather");
       return Boolean(weather) && (weather!.x !== added.x || weather!.y !== added.y);
     };
+    const [mainDisplay, secondDisplay] = desktopMonitors.value;
+    desktopMonitors.value = [{ ...mainDisplay, scaleFactor: 1, workWidth: 1920, workHeight: 1032 }, secondDisplay];
+    await switchOnWeather([]);
+    desktopMonitors.value = [mainDisplay, secondDisplay];
+    const wide = storedDesktopWidgets().widgets.find((item) => item.id === "weather")!;
+    check(wide.x - added.x === 640, "A widget switched on in settings goes to the right edge of the display it lands on, at any scaling");
     await switchOnWeather(occupied);
     check(placedApart(), "A widget switched on in settings is not placed on top of one already on the main display");
     await act(async () => { saveDesktopWidgetsSettings({ ...storedDesktopWidgets(), widgets: occupied }); });
@@ -128,6 +163,7 @@ export async function checkDesktopWidgetsSettings(
     await act(async () => { clockToggle("world-clock-desktop")!.click(); });
     check(storedDesktopWidgets().widgets.length === 0, "Switching a repaired card off removes it");
     stopReporting();
+    await checkPlacedOnDisplaysOfThatMoment(check, pin!);
     await act(async () => { probe.unmount(); });
 
     const monitors = desktopMonitors.value;

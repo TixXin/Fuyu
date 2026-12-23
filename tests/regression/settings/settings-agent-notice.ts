@@ -1,5 +1,5 @@
 import type { SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
-import { openSettingsPageId, settingsPageSteps } from "./settingsPageSteps";
+import { openSettingsPageId, settingsPageSteps, shownPageContent } from "./settingsPageSteps";
 import { act } from "react";
 import { emit } from "@tauri-apps/api/event";
 import { commands, islandEntries, islandNotch, islandWindow } from "../shared/settingsMocks";
@@ -34,6 +34,7 @@ export async function checkAgentNoticeSettings(check: (condition: unknown, messa
   const head = (index: number) => document.querySelectorAll<HTMLElement>(".agent-event-table thead th")[index];
   const tab = async (name: SettingsCategory) => {
     for (const step of settingsPageSteps(name)) await click(document.querySelector(step));
+    await until(() => shownPageContent(name));
   };
   const rowTitles = () => [...document.querySelectorAll(".agent-reminder .settings-row__title")].map((title) => title.textContent);
   const resetButton = () =>

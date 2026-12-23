@@ -1,9 +1,9 @@
 use super::{
-    desktop_window_suppressed, effective_desktop_window_visible,
+    clickable_area, desktop_window_suppressed, effective_desktop_window_visible,
     hit_test::{point_in_interactive_rects, InteractiveRect},
     plan_after_window_change, plan_desktop_layer_sync, plan_layer_change_visibility,
-    plan_reattach_desktop_window, should_allow_driver_focus, should_allow_driver_show,
-    AfterWindowChangeAction, LayerVisibilityAction, PluginWindowInfo, ReattachAction, WINDOW_PREFIX,
+    plan_reattach_desktop_window, plan_waiting, should_allow_driver_focus, should_allow_driver_show,
+    AfterWindowChangeAction, ClickableArea, LayerVisibilityAction, PluginWindowInfo, ReattachAction, WINDOW_PREFIX,
 };
 
 fn sample_window(label: &str, layer: &str, visible: bool) -> PluginWindowInfo {
@@ -35,6 +35,44 @@ fn sample_window(label: &str, layer: &str, visible: bool) -> PluginWindowInfo {
         focusable: layer != "desktop",
         owner_widget_instance_id: None,
     }
+}
+
+#[test]
+fn a_waiting_window_that_lets_clicks_through_can_still_be_closed() {
+    let rect = |x: f64| InteractiveRect { x, y: 0.0, width: 40.0, height: 20.0 };
+    let close = rect(100.0);
+    let plain = sample_window("plain", "normal", true);
+    assert_eq!(clickable_area(&plain, Some(close)), ClickableArea::WholeWindow);
+    let through = PluginWindowInfo { click_through: true, interactive_rects: vec![rect(0.0)], ..plain.clone() };
+    assert_eq!(clickable_area(&through, Some(close)), ClickableArea::Rects(vec![close]));
+    assert_eq!(clickable_area(&through, None), ClickableArea::Nothing);
+    let partly = PluginWindowInfo { interactive_rects: vec![rect(0.0)], ..plain };
+    assert_eq!(clickable_area(&partly, Some(close)), ClickableArea::Rects(vec![rect(0.0), close]));
+    assert_eq!(clickable_area(&partly, None), ClickableArea::Rects(vec![rect(0.0)]));
+}
+
+#[test]
+fn a_window_nobody_can_see_does_not_watch_the_mouse_while_it_waits() {
+    let area = Some(InteractiveRect { x: 0.0, y: 0.0, width: 40.0, height: 20.0 });
+    let partly = |layer: &str, visible: bool| PluginWindowInfo {
+        interactive_rects: vec![InteractiveRect { x: 5.0, y: 5.0, width: 10.0, height: 10.0 }],
+        ..sample_window("w", layer, visible)
+    };
+    for waiting in [area, None] {
+        assert_eq!(plan_waiting(&partly("desktop", true), waiting, false).clicks, None);
+        assert_eq!(plan_waiting(&partly("normal", false), waiting, true).clicks, None);
+        assert!(plan_waiting(&partly("desktop", true), waiting, true).clicks.is_some());
+        assert!(plan_waiting(&partly("normal", true), waiting, false).clicks.is_some());
+    }
+}
+
+#[test]
+fn a_see_through_window_is_solid_only_while_it_waits() {
+    let area = Some(InteractiveRect { x: 0.0, y: 0.0, width: 40.0, height: 20.0 });
+    let faint = |visible: bool| PluginWindowInfo { opacity: 0.15, ..sample_window("w", "normal", visible) };
+    assert_eq!(plan_waiting(&faint(true), area, true).opacity, 1.0);
+    assert_eq!(plan_waiting(&faint(true), None, true).opacity, 0.15);
+    assert_eq!(plan_waiting(&faint(false), None, true).opacity, 0.15, "hidden before the plugin came back");
 }
 
 fn capability(raw: &str) -> (Vec<String>, Vec<String>) {

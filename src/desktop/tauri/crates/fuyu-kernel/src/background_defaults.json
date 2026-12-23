@@ -11,6 +11,7 @@
   "agentCostBudgetDaily": 0,
   "agentCostBudgetWeekly": 0,
   "agentHiddenProviders": [],
+  "agentOrcaSessions": true,
   "agentHooksAutoInstall": true,
   "agentHooksAutoUpdate": true,
   "agentKeepAwake": true,

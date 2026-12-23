@@ -1,6 +1,6 @@
 import type { MarketCatalogPlugin, PluginConfigSchema } from "@fuyu/plugin-services";
 import type { RosterConfig, RosterItem } from "../../lib/plugin-roster/roster.ts";
-import { planConfig } from "../../utils/pluginConfigKeys.mjs";
+import { isSafeStep, planConfig, touchesAddress } from "../../utils/pluginConfigMerge.mjs";
 
 export type MissingPlan = {
   install: RosterItem[];
@@ -9,11 +9,31 @@ export type MissingPlan = {
 };
 
 export type RosterClients = {
-  getConfig: (id: string) => Promise<{ schema: PluginConfigSchema | null; values: RosterConfig; hasSecrets?: boolean }>;
+  getConfig: (id: string) => Promise<{ schema: PluginConfigSchema | null; values: RosterConfig; hasSecrets?: boolean; ignoredKeys?: readonly string[] }>;
   setConfig: (id: string, values: RosterConfig) => Promise<unknown>;
   install: (name: string) => Promise<unknown>;
   setEnabled: (id: string, enabled: boolean) => Promise<unknown>;
 };
+
+export class RosterWriteError extends Error {
+  fields: string[];
+  held: string[];
+  reason: unknown;
+  allOrNothing: boolean;
+
+  constructor(fields: string[], held: string[], reason: unknown, allOrNothing = false) {
+    super(`could not write ${fields.join(", ")}`);
+    this.reason = reason;
+    this.fields = fields;
+    this.held = held;
+    this.allOrNothing = allOrNothing;
+  }
+}
+
+export function writeFailure(error: unknown, describe: (error: unknown) => string, nothingWritten: string): string {
+  if (!(error instanceof RosterWriteError)) return describe(error);
+  return `${error.fields.join(", ")}: ${describe(error.reason)}${error.allOrNothing ? nothingWritten : ""}`;
+}
 
 export function planMissing(missing: readonly RosterItem[], plugins: readonly MarketCatalogPlugin[], indexLoaded: boolean): MissingPlan {
   const plan: MissingPlan = { install: [], review: [], unavailable: [] };
@@ -33,31 +53,50 @@ export function planMissing(missing: readonly RosterItem[], plugins: readonly Ma
 
 export async function installRosterItem(clients: RosterClients, item: RosterItem, moveAddresses = false): Promise<string[]> {
   let held: string[] = [];
+  const refused: RosterWriteError[] = [];
   if (item.config) {
     const plan = planConfig(item.config, await clients.getConfig(item.id).catch(() => undefined), moveAddresses);
     held = plan.held;
-    if (Object.keys(plan.values).length > 0) await clients.setConfig(item.id, plan.values).catch(() => undefined);
+    if (Object.keys(plan.values).length > 0) {
+      await clients.setConfig(item.id, plan.values).catch((error: unknown) => {
+        refused.push(new RosterWriteError(Object.keys(plan.values), plan.held, error));
+      });
+    }
   }
   await clients.install(item.id);
   if (!item.enabled) await clients.setEnabled(item.id, false);
+  if (refused.length > 0) throw refused[0];
   return held;
+}
+
+async function writeInSteps(clients: RosterClients, id: string, changed: RosterConfig): Promise<string[]> {
+  const left: string[] = [];
+  for (const [field, value] of Object.entries(changed)) {
+    const step = { [field]: value };
+    const written = await clients
+      .getConfig(id)
+      .then(async (now) => isSafeStep(step, now) && (await clients.setConfig(id, step).then(() => true)))
+      .catch(() => false);
+    if (!written) left.push(field);
+  }
+  return left;
 }
 
 export async function applyRosterConfig(clients: RosterClients, item: RosterItem, running: boolean, moveAddresses = false): Promise<string[]> {
   if (!item.config) return [];
   const entry = await clients.getConfig(item.id);
   const { values, held } = planConfig(item.config, entry, moveAddresses);
-  if (entry.schema) {
-    const fields = entry.schema.properties ?? {};
-    for (const [field, value] of Object.entries(values)) {
-      if (!(field in fields) || JSON.stringify(entry.values[field]) === JSON.stringify(value)) continue;
-      await clients.setConfig(item.id, { [field]: value }).catch(() => undefined);
-    }
-    return held;
+  const changed = Object.fromEntries(Object.entries(values).filter(([field, value]) => !entry.schema || JSON.stringify(entry.values[field]) !== JSON.stringify(value)));
+  const fields = Object.keys(changed);
+  if (fields.length === 0) return held;
+  const whole = await clients.setConfig(item.id, changed).then(() => null, (error: unknown) => ({ error }));
+  if (whole) {
+    const several = entry.schema !== null && fields.length > 1;
+    const together = several && touchesAddress(changed, entry);
+    const left = several && !together ? await writeInSteps(clients, item.id, changed) : fields;
+    if (left.length > 0) throw new RosterWriteError(left, held, whole.error, together);
   }
-  if (Object.keys(values).length === 0) return held;
-  await clients.setConfig(item.id, values);
-  if (!running) return held;
+  if (entry.schema || !running) return held;
   await clients.setEnabled(item.id, false);
   await clients.setEnabled(item.id, true);
   return held;

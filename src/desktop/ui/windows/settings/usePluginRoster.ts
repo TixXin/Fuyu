@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { pluginConfigV1, type MarketCatalogSnapshot } from "@fuyu/plugin-services";
 import { windowServices } from "../../features/plugin-kernel/services";
 import { rosterGaps, type InstalledPlugin } from "../../lib/plugin-roster/roster";
-import { declaredLocalKeys, planConfig } from "../../utils/pluginConfigKeys.mjs";
+import { declaredLocalKeys } from "../../utils/pluginConfigKeys.mjs";
+import { planConfig } from "../../utils/pluginConfigMerge.mjs";
 import { loadRoster, loadRosterLocal, subscribeRoster } from "../../lib/plugin-roster/storage";
 
 export const rosterConfigClient = windowServices.get(pluginConfigV1);
@@ -39,13 +40,16 @@ export function usePluginRoster(snapshot: MarketCatalogSnapshot | null) {
     };
   }, [wanted, snapshot, asked]);
   const installed = useMemo<InstalledPlugin[]>(
-    () => (snapshot?.installed ?? []).map(({ id, source, enabled }) => ({ id, source, enabled, config: configs[id]?.values ?? null, localKeys: declaredLocalKeys(configs[id]?.schema) })),
+    () => (snapshot?.installed ?? []).map(({ id, source, enabled }) => ({ id, source, enabled, config: configs[id]?.values ?? null, localKeys: declaredLocalKeys(configs[id]?.schema), schema: configs[id]?.schema, ignoredKeys: configs[id]?.ignoredKeys })),
     [configs, snapshot],
   );
   const gaps = useMemo(() => rosterGaps(snapshot ? roster : [], local, installed), [installed, local, roster, snapshot]);
-  const held = useMemo(
-    () => gaps.differing.map((item) => ({ item, keys: planConfig(item.config ?? {}, configs[item.id]).held, here: configs[item.id]?.values ?? {} })).filter(({ keys }) => keys.length > 0),
+  const plans = useMemo(
+    () => gaps.differing.map((item) => {
+      const agreed = planConfig(item.config ?? {}, configs[item.id], true);
+      return { item, keys: planConfig(item.config ?? {}, configs[item.id]).held, here: configs[item.id]?.values ?? {}, there: agreed.values, kept: agreed.kept };
+    }),
     [configs, gaps],
   );
-  return { gaps, installed, held, reload: () => setAsked((count) => count + 1) };
+  return { gaps, installed, plans, reload: () => setAsked((count) => count + 1) };
 }

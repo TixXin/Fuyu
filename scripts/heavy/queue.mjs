@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { TARGET_ROOT_ENV } from "../build/build-dirs.mjs";
@@ -6,6 +6,7 @@ import { TARGET_ROOT_ENV } from "../build/build-dirs.mjs";
 export const HEAVY_ENV = "FUYU_HEAVY";
 const NOTE_EVERY_MS = 30_000;
 const UNCLAIMED_SLOT_MS = 30_000;
+const SILENT_TICKET_MS = 60_000;
 
 export function queueDir(env = process.env) {
   return env.FUYU_HEAVY_DIR || path.join(os.homedir(), ".cache", "fuyu-heavy");
@@ -59,13 +60,21 @@ function list(dir) {
   }
 }
 
+function silent(file) {
+  try {
+    return Date.now() - statSync(file).mtimeMs > SILENT_TICKET_MS;
+  } catch {
+    return false;
+  }
+}
+
 export function readTickets(dir, isAlive = alive) {
   const tickets = [];
   for (const name of list(dir)) {
     const file = path.join(dir, name);
     const data = readJson(file);
     if (!data) continue;
-    if (!isAlive(data.pid)) {
+    if (!isAlive(data.pid) || (data.refreshed && silent(file))) {
       rmSync(file, { force: true });
       continue;
     }
@@ -195,7 +204,7 @@ export function sameLane(a, b) {
 
 const minutes = (since, now) => Math.max(0, Math.round((now - since) / 60_000));
 
-export function waitingNote({ slots, held, ahead, now, lane = null, laneBusy = false, budget = null, cost = null, freeRamGB = null, load = null, maxLoad = null }) {
+export function waitingNote({ slots, held, ahead, now, lane = null, laneBusy = false, budget = null, cost = null, freeRamGB = null, load = null, maxLoad = null, reserved = [] }) {
   const running = held.map((entry) => `${entry.label}（${minutes(entry.since, now)} 分钟，pid ${entry.pid ?? "?"}）`).join("、") || "无";
   const why = laneBusy
     ? `正在跑的任务里有一个和你用同一个构建目录（${lane}），cargo 只能一个一个编，等它结束`
@@ -203,6 +212,8 @@ export function waitingNote({ slots, held, ahead, now, lane = null, laneBusy = f
       ? `本机 1 分钟负载 ${load.toFixed(1)} 不低于上限 ${maxLoad}，等负载回落`
       : budget && freeRamGB !== null && freeRamGB < budget.minFreeRamGB
       ? `空闲内存 ${freeRamGB.toFixed(1)} GB 低于底线 ${budget.minFreeRamGB} GB，等内存回落`
+      : reserved.length
+      ? `发版的 ${reserved.map((entry) => entry.label).join("、")} 在等，空出来的先留给它`
       : `你排在第 ${ahead + 1} 位`;
   if (budget) {
     const used = usedResources(held);
@@ -213,11 +224,21 @@ export function waitingNote({ slots, held, ahead, now, lane = null, laneBusy = f
 }
 
 export function writeTicket(dir, ticket) {
-  const name = `${String(ticket.since).padStart(15, "0")}-${ticket.pid}.json`;
+  const since = ticket.release ? ticket.since - STARVED_AFTER_MS : ticket.since;
+  const name = `${ticket.release ? "!" : ""}${String(since).padStart(15, "0")}-${ticket.pid}.json`;
   const temp = path.join(dir, `.${name}`);
-  writeFileSync(temp, JSON.stringify(ticket));
+  writeFileSync(temp, JSON.stringify({ ...ticket, since, refreshed: true }));
   renameSync(temp, path.join(dir, name));
   return name;
+}
+
+export function refreshTicket(dir, name, ticket) {
+  const at = new Date();
+  try {
+    utimesSync(path.join(dir, name), at, at);
+  } catch (error) {
+    if (error.code === "ENOENT") writeTicket(dir, ticket);
+  }
 }
 
 function claimSlot(dir, slots, owner) {
@@ -238,6 +259,7 @@ export function acquire({
   label,
   lane = null,
   targetRoot = null,
+  release = false,
   dir = queueDir(),
   slots = slotCount(),
   budget = null,
@@ -258,29 +280,32 @@ export function acquire({
   mkdirSync(slotDir, { recursive: true });
   const needCpu = cost?.cpu ?? 4;
   const needRamGB = cost?.ramGB ?? 3;
-  const owner = { pid, label, lane, targetRoot, cpu: needCpu, ramGB: needRamGB, cwd: process.cwd(), since: now() };
+  const owner = { pid, label, lane, targetRoot, cpu: needCpu, ramGB: needRamGB, cwd: process.cwd(), since: now(), ...(release ? { release } : {}) };
   const ticket = writeTicket(queue, owner);
   const maxSlotFiles = budget ? Math.max(slots, Math.ceil(budget.cpuBudget / 2) + 2) : slots;
   let noted = 0;
   try {
     for (;;) {
+      refreshTicket(queue, ticket, owner);
       const held = readSlots(slotDir, { isAlive, now });
       const earlier = readTickets(queue, isAlive).filter((entry) => entry.name < ticket);
       const laneBusy = [...held, ...earlier].some((entry) => sameLane(entry, owner));
       const ahead = earlier.filter((entry) => !held.some((busy) => sameLane(busy, entry))).length;
       const freeRamGB = budget ? freeRam() : null;
-      const starved = budget ? starvedAhead({ earlier, held, now: now() }) : null;
+      const reserved = budget ? earlier.filter((entry) => entry.release) : [];
+      const kept = [...held, ...reserved];
+      const starved = budget ? starvedAhead({ earlier: earlier.filter((entry) => !entry.release), held: kept, now: now() }) : null;
       const load = maxLoad === null ? null : readLoad();
       const overloaded = load !== null && held.length > 0 && load >= maxLoad;
       const fits = !overloaded && (budget
-        ? canRunWeighted({ ...budget, held: starved ? [...held, starved] : held, needCpu, needRamGB, freeRamGB, laneBusy })
+        ? canRunWeighted({ ...budget, held: starved ? [...kept, starved] : kept, needCpu, needRamGB, freeRamGB, laneBusy })
         : canRun({ slots, held: held.length, ahead, laneBusy }));
       if (fits) {
         const slot = claimSlot(slotDir, maxSlotFiles, { ...owner, since: now() });
         if (slot) return () => rmSync(slot, { recursive: true, force: true });
       }
       if (now() - noted >= NOTE_EVERY_MS) {
-        log(waitingNote({ slots, held, ahead, now: now(), lane, laneBusy, budget, cost: budget ? { cpu: needCpu, ramGB: needRamGB } : null, freeRamGB, load, maxLoad }));
+        log(waitingNote({ slots, held, ahead, now: now(), lane, laneBusy, budget, cost: budget ? { cpu: needCpu, ramGB: needRamGB } : null, freeRamGB, load, maxLoad, reserved }));
         noted = now();
       }
       sleep(pollMs);

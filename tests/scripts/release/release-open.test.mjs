@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ensurePr, onlyVersionBump, skipsRustMacos } from "../../../scripts/release/open-pr.mjs";
+import { RELEASE_ENV } from "../../../scripts/heavy/releasePass.mjs";
+import { ensurePr, onlyVersionBump, skipsRustMacos, verifyHere } from "../../../scripts/release/open-pr.mjs";
 
 const cargoToml = (version, extra = "") => `[package]\nname = "fuyu"\nversion = "${version}"\nedition = "2021"\n\n[dependencies]\nserde = "1"\n${extra}`;
 const cargoLock = (fuyu, serde) => `[[package]]\nname = "fuyu"\nversion = "${fuyu}"\ndependencies = [\n "serde",\n]\n\n[[package]]\nname = "serde"\nversion = "${serde}"\n`;
@@ -93,4 +94,11 @@ test("a created PR is used as is, and an open one is updated with the label adde
   const open = fakeGh({ listed: [URL], create: { status: 1, stdout: "", stderr: "unused" } });
   assert.deepEqual(ensurePr({ ...request, label: false, gh: open.gh }), { url: URL, created: false });
   assert.deepEqual(open.verbs(), ["list", "edit", "edit --remove-label"]);
+});
+
+test("the verification of a release carries the mark that puts it first in the queue", () => {
+  const calls = [];
+  verifyHere("abc123", (command, args, env) => calls.push([command, args, env[RELEASE_ENV]]));
+  assert.deepEqual(calls, [["pnpm", ["mq:verify", "abc123", "--no-ci"], "1"]]);
+  assert.equal(process.env[RELEASE_ENV], undefined);
 });

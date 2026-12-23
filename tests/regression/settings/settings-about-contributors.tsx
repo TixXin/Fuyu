@@ -62,6 +62,18 @@ const typeSearch = async (value: string) => {
   });
 };
 
+const framesRequestedIn = async (ms: number) => {
+  const request = window.requestAnimationFrame;
+  let count = 0;
+  window.requestAnimationFrame = (callback) => {
+    count += 1;
+    return request.call(window, callback);
+  };
+  await new Promise((resolve) => setTimeout(resolve, ms));
+  window.requestAnimationFrame = request;
+  return count;
+};
+
 const pressOn = async (target: HTMLElement | null, key: string) => {
   if (!target) throw new Error(`Missing target for ${key}`);
   await act(async () => {
@@ -140,6 +152,22 @@ try {
         && localStorage.getItem(CONTRIBUTORS_VIEW_STORAGE_KEY) === "credits",
       "Clicking the switcher opens End Credits and persists view choice",
     );
+
+    const roll = document.querySelector<HTMLElement>(".contrib-credits__viewport")!;
+    const creditsButton = (label: string) =>
+      [...document.querySelectorAll<HTMLElement>(".contrib-credits__controls .contrib-mini-btn")].find((button) => button.textContent === label);
+    await until(() => roll.scrollTop > 2);
+    await click(creditsButton("暂停"));
+    const pausedAt = roll.scrollTop;
+    check(await framesRequestedIn(300) === 0 && roll.scrollTop === pausedAt, "Paused credits stand still and ask for no animation frames");
+    await click(creditsButton("继续"));
+    await until(() => roll.scrollTop > pausedAt + 2);
+    check(true, "Playing again continues from where the credits stopped");
+    await click(creditsButton("跳至尾声"));
+    check(await framesRequestedIn(300) === 0, "Finished credits ask for no animation frames");
+    await click(creditsButton("重播"));
+    check(roll.scrollTop < pausedAt + 2, "Replay starts from the top");
+    await until(() => roll.scrollTop > 2);
 
     await pressOn(viewPage(), "ArrowRight");
     await until(() => viewPage()?.dataset.contributorsView === "tideline");

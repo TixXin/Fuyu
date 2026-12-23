@@ -19,8 +19,8 @@ export function setTranslationSelectionShortcut(shortcut: string) {
   return invoke<string>("set_translation_selection_shortcut", { shortcut });
 }
 
-export function readTranslationClipboard() {
-  return invoke<string | null>("read_translation_clipboard");
+export function readTranslationClipboard(automatic: boolean) {
+  return invoke<string | null>("read_translation_clipboard", { automatic });
 }
 
 export function copyTranslationResult(text: string) {
@@ -47,8 +47,10 @@ export function listenTranslationSelection(handler: EventCallback<string>) {
   return listen<string>(TRANSLATION_SELECTION_EVENT, handler);
 }
 
-export function listenTranslationSelectionBlocked(handler: () => void) {
-  return listen(TRANSLATION_SELECTION_BLOCKED_EVENT, () => handler());
+export type SelectionBlockedReason = "elevated" | "unsaved";
+
+export function listenTranslationSelectionBlocked(handler: (reason: SelectionBlockedReason) => void) {
+  return listen<SelectionBlockedReason | null>(TRANSLATION_SELECTION_BLOCKED_EVENT, (event) => handler(event.payload ?? "elevated"));
 }
 
 export function listenTranslationIslandShortcut(handler: () => void) {

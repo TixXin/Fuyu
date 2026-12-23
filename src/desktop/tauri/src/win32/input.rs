@@ -203,6 +203,11 @@ fn send_key_event(key: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) {
     unsafe { keybd_event(key.0 as u8, 0, flags, 0) };
 }
 
+pub(crate) fn key_state(key: u8) -> (bool, bool) {
+    let state = unsafe { GetAsyncKeyState(i32::from(key)) };
+    (state < 0, state & 1 != 0)
+}
+
 fn is_key_down(key: VIRTUAL_KEY) -> bool {
     let state = unsafe { GetAsyncKeyState(i32::from(key.0)) };
     state < 0

@@ -10,7 +10,7 @@ import { assertPwshStarts, deadline, probePwsh, PWSH } from "./pwsh.mjs";
 const LOCK = fileURLToPath(new URL("../../../scripts/heavy/remote-lock.ps1", import.meta.url));
 const skip = PWSH.skip;
 
-const DRIVER = `param([string]$Lock, [string]$Mode, [string]$Dir, [int]$Count = 3, [int]$Rounds = 1, [int]$IntervalMs = 50)
+const DRIVER = `param([string]$Lock, [string]$Mode, [string]$Dir, [int]$Count = 3, [int]$Rounds = 1, [int]$IntervalMs = 50, [string]$Release = "")
 $ErrorActionPreference = "Stop"
 . $Lock
 function Invoke-IoRetry([scriptblock]$Action) {
@@ -47,7 +47,8 @@ if ($Mode -eq "race") {
   foreach ($item in $kept) { $item.held.Dispose() }
   exit 0
 }
-$taken = Enter-Checkout $Dir $Count
+$pass = if ($Release) { Open-ReleasePass $Dir $Release } else { $null }
+$taken = Enter-Checkout $Dir $Count "wt" ([bool]$pass)
 [Console]::Out.WriteLine("taken $($taken.n)")
 [void][Console]::In.ReadLine()
 Exit-Checkout $Dir $taken
@@ -80,8 +81,8 @@ function setUp() {
   return { dir, locks, start, cleanUp };
 }
 
-function take(start, locks, count) {
-  const child = start("-Mode", "take", "-Dir", locks, "-Count", count);
+function take(start, locks, count, release = null) {
+  const child = start("-Mode", "take", "-Dir", locks, "-Count", count, ...(release ? ["-Release", release] : []));
   const exited = new Promise((resolve) => child.on("close", resolve));
   const slot = new Promise((resolve, reject) => {
     let text = "";
@@ -232,6 +233,43 @@ test("jobs that wait for a checkout get it in the order they came", { skip }, as
     await third.slot;
     assert.deepEqual(order, ["second", "third"]);
     assert.equal(await third.finish(), 0);
+  } finally {
+    await cleanUp();
+  }
+});
+
+test("a release job gets the next checkout, one of each kind at a time, and nobody loses theirs", { skip }, async () => {
+  const { locks, start, cleanUp } = setUp();
+  const line = path.join(locks, "wt-line");
+  const waiting = async (count) => {
+    const by = deadline(20_000, `there were never ${count} jobs in line`);
+    while (!existsSync(line) || readdirSync(line).length !== count) {
+      by();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  };
+  try {
+    const running = take(start, locks, 1);
+    assert.equal(await running.slot, 1);
+    await waiting(0);
+    const order = [];
+    const jobs = {};
+    for (const [name, release] of [["ordinary", null], ["verify", "verify"], ["second verify", "verify"], ["build", "build"]]) {
+      jobs[name] = take(start, locks, 1, release);
+      void jobs[name].slot.then(() => order.push(name));
+      await waiting(Object.keys(jobs).length);
+    }
+    assert.deepEqual(order, [], "the job that runs keeps its checkout");
+    assert.equal(await running.finish(), 0);
+    const expected = ["verify", "build", "ordinary", "second verify"];
+    for (const [index, name] of expected.entries()) {
+      await jobs[name].slot;
+      assert.deepEqual(order, expected.slice(0, index + 1));
+      assert.equal(await jobs[name].finish(), 0);
+    }
+    const next = take(start, locks, 1, "verify");
+    assert.equal(await next.slot, 1);
+    assert.equal(await next.finish(), 0);
   } finally {
     await cleanUp();
   }

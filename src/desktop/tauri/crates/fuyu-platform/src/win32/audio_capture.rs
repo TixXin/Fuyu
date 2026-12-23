@@ -19,7 +19,7 @@ use windows::{
     },
 };
 
-use super::com::ComApartment;
+use super::{audio_outputs::device_id, com::ComApartment};
 
 pub const SAMPLE_RATE: u32 = 48_000;
 pub const CHANNELS: u16 = 2;
@@ -86,7 +86,15 @@ impl Drop for Silence {
     }
 }
 
+pub fn default_system_device() -> Option<String> {
+    let _apartment = ComApartment::multithreaded().ok()?;
+    let devices: IMMDeviceEnumerator = unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }.ok()?;
+    let device = unsafe { devices.GetDefaultAudioEndpoint(eRender, eConsole) }.ok()?;
+    device_id(&device).ok()
+}
+
 struct Stream {
+    device: String,
     client: IAudioClient,
     capture: IAudioCaptureClient,
     silence: Option<Silence>,
@@ -100,6 +108,7 @@ impl Stream {
             AudioSource::Microphone => (eCapture, 0),
         };
         let device = unsafe { devices.GetDefaultAudioEndpoint(flow, eConsole) }?;
+        let id = device_id(&device)?;
         let client: IAudioClient = unsafe { device.Activate(CLSCTX_ALL, None) }?;
         let format = float_format();
         let flags = loopback | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
@@ -110,7 +119,7 @@ impl Stream {
             AudioSource::Microphone => None,
         };
         unsafe { client.Start() }?;
-        Ok(Self { client, capture, silence })
+        Ok(Self { device: id, client, capture, silence })
     }
 
     fn drain(&self, on_packet: &mut impl FnMut(Vec<f32>, i64)) -> Result<()> {
@@ -141,6 +150,7 @@ impl Drop for Stream {
 }
 
 pub struct AudioCapture {
+    device: String,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -170,7 +180,7 @@ impl AudioCapture {
                         return;
                     }
                 };
-                let _ = ready.send(Ok(()));
+                let _ = ready.send(Ok(stream.device.clone()));
                 while !flag.load(Ordering::Relaxed) {
                     if stream.drain(&mut on_packet).is_err() {
                         break;
@@ -180,7 +190,7 @@ impl AudioCapture {
             })
             .map_err(|error| error.to_string())?;
         match started.recv() {
-            Ok(Ok(())) => Ok(Self { stop, thread: Some(thread) }),
+            Ok(Ok(device)) => Ok(Self { device, stop, thread: Some(thread) }),
             Ok(Err(error)) => {
                 let _ = thread.join();
                 Err(error)
@@ -190,6 +200,10 @@ impl AudioCapture {
                 Err("The audio thread stopped.".to_string())
             }
         }
+    }
+
+    pub fn device(&self) -> &str {
+        &self.device
     }
 }
 

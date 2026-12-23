@@ -180,10 +180,15 @@ function Invoke-MonitoredNode([string]$script, [object[]]$argv, [string]$workDir
 
 $code = 1
 $taken = $null
+$pass = $null
 $poolName = if ($p.pool -eq "light" -and $p.lightWorktrees -gt 0) { "wt-light" } else { "wt" }
 $poolCount = if ($poolName -eq "wt-light") { [int]$p.lightWorktrees } else { [int]$p.worktrees }
 try {
-  $taken = Enter-Checkout $locks $poolCount $poolName
+  if ($p.release) {
+    $pass = Open-ReleasePass $locks $p.release
+    if ($pass) { Write-Host "[heavy:remote] release job, first in line for a checkout" } else { Write-Host "[heavy:remote] a release $($p.release) job is already here; this one waits in the ordinary line" }
+  }
+  $taken = Enter-Checkout $locks $poolCount $poolName ([bool]$pass)
   $slot = $taken.n
   $wtDir = Join-Path $root $poolName
   $wtGitName = if ($poolName -eq "wt-light") { "light-$slot" } else { "$slot" }
@@ -206,6 +211,7 @@ try {
   }
   foreach ($name in $p.env.PSObject.Properties.Name) { Set-Item -Path "Env:$name" -Value $p.env.$name }
   $env:FUYU_HEAVY_REMOTE = "off"
+  if ($pass) { $env:FUYU_HEAVY_RELEASE = "1" } else { Remove-Item Env:FUYU_HEAVY_RELEASE -ErrorAction SilentlyContinue }
   if ($poolName -eq "wt") {
     $target = Initialize-CheckoutTarget $wt
     $env:FUYU_CARGO_TARGET_ROOT = $target
@@ -228,6 +234,7 @@ try {
   $code = 1
 } finally {
   if ($taken) { Exit-Checkout $locks $taken $poolName }
+  if ($pass) { $pass.Dispose() }
   $old = & git -C $main for-each-ref --sort=-committerdate --format="%(refname)" refs/fuyu-jobs/ | Select-Object -Skip 40
   foreach ($ref in $old) { & git -C $main update-ref -d $ref }
   Get-ChildItem -Path $out -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) } | Remove-Item -Force -ErrorAction SilentlyContinue

@@ -3,24 +3,15 @@ use std::sync::Arc;
 use super::{
     now_ms,
     specs::{ImSourceSpec, SOURCES},
-    state::BadgeReading,
     ImSourcesService,
 };
 use crate::{
     macos::{
         accessibility, apps,
-        dock_badges::{self, Badge, DockSource},
+        dock_badges::{self, DockSource},
     },
     messages_plugin::{self, SourceSwitch},
 };
-
-fn to_badge_reading(badge: Badge) -> BadgeReading {
-    match badge {
-        Badge::NotAllowed => BadgeReading::NotAllowed,
-        Badge::NotInDock => BadgeReading::NotInDock,
-        Badge::Label(label) => BadgeReading::Label(label),
-    }
-}
 
 pub(super) fn register_sources(service: &Arc<ImSourcesService>) {
     for (index, spec) in SOURCES.iter().enumerate() {
@@ -30,7 +21,7 @@ pub(super) fn register_sources(service: &Arc<ImSourcesService>) {
             source: spec.id,
             bundle_ids: spec.macos_bundle_ids,
             on_badge: Arc::new(move |reading| {
-                badged.on_badge(index, to_badge_reading(reading), now_ms());
+                badged.on_badge(index, reading, now_ms());
             }),
             on_activate: Arc::new(move || {
                 activated.on_foreground(index, now_ms());

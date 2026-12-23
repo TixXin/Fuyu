@@ -4,6 +4,9 @@ import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/styles/fonts.css";
 import "../../../src/desktop/ui/styles/base.css";
 import { SettingsWindow } from "../../../src/desktop/ui/windows/settings/SettingsWindow";
+import "../../../src/desktop/ui/windows/settings/GeneralSettingsPage";
+import "../../../src/desktop/ui/features/todos/TodosSettingsPage";
+import { ensureSettingsBuiltins } from "../../../src/desktop/ui/windows/settings/slots/featureSettings";
 import { SETTINGS_LAYOUT_STORAGE_KEY } from "../../../src/desktop/ui/windows/settings/island-first/storage";
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
 import { SETTINGS_FOCUS_STORAGE_KEY, requestSettingsFocus } from "../../../src/desktop/ui/windows/settings/storage";
@@ -92,6 +95,11 @@ const clearOfWindowButtons = (selector: string) => {
   return element(selector).getBoundingClientRect().right <= stage.getBoundingClientRect().right - (mac ? 0 : 146) + 1;
 };
 const stackPages = () => element(".settings-stack").dataset.stackPages;
+const shownFromTop = (page: string) => {
+  const box = element(".cols-detail__scroll");
+  const offset = element(`.settings-stack__page[data-stack-page='${page}']`).getBoundingClientRect().top - box.getBoundingClientRect().top;
+  return box.scrollTop > 0 && (Math.abs(offset) <= 1 || box.scrollTop >= box.scrollHeight - box.clientHeight - 1);
+};
 const leafSwitch = (leaf: string) => element(`.cols-list__leaf[data-leaf='${leaf}']`).parentElement!.querySelector<HTMLInputElement>("input[role='switch']");
 const checkColumnsLayout = async () => {
   await chooseLayout("fuyu:columns");
@@ -110,7 +118,7 @@ const checkColumnsLayout = async () => {
   await wait(60);
   check(pluginOn("todos") === true && stackPages() === "todos|todosArchive", "Switching it back on brings its pages back");
   await click(".settings-stack__jump button[data-stack-jump='todosArchive']");
-  check(element(".settings-stack__jump button[data-stack-jump='todosArchive']").getAttribute("aria-current") === "true" && element(".cols-detail__scroll").scrollTop > 0, "The jump links scroll to a page further down");
+  check(await until(() => element(".settings-stack__jump button[data-stack-jump='todosArchive']").getAttribute("aria-current") === "true" && shownFromTop("todosArchive")), "The jump links scroll to a page further down");
   await click(".cols-rail__item[data-area='notify']");
   check(text(".cols-detail .settings-page__title") === "总览" && Boolean(document.querySelector(".cols-list__leaf[data-leaf='noticeTodos']")), "Each area opens on its first page and lists the rest in the second column");
   await click(".cols-rail__item[data-area='features']");
@@ -119,13 +127,19 @@ const checkColumnsLayout = async () => {
   await wait(400);
   check(document.querySelectorAll(".cols-results button").length > 0 && !document.querySelector(".cols-list"), "Searching replaces the two right columns with the results");
   await click(".cols-results button");
-  check(stackPages() === "todos|todosArchive" && element<HTMLInputElement>("input[data-settings-search]").value === "" && Boolean(document.querySelector(".cols-detail .settings-row--found")), "Picking a result opens its page, marks the row and clears the box");
+  check(stackPages() === "todos|todosArchive" && element<HTMLInputElement>("input[data-settings-search]").value === "" && await until(() => Boolean(document.querySelector(".cols-detail .settings-row--found"))), "Picking a result opens its page, marks the row and clears the box");
   await act(async () => {
     requestSettingsFocus("savePath");
     window.dispatchEvent(new StorageEvent("storage", { key: SETTINGS_FOCUS_STORAGE_KEY, newValue: localStorage.getItem(SETTINGS_FOCUS_STORAGE_KEY) }));
   });
   await wait(60);
   check(stackPages() === "todos|todosArchive" && element(".settings-stack__jump button[data-stack-jump='todosArchive']").getAttribute("aria-current") === "true", "A link from the island lands on the right page in this layout too");
+  await act(async () => {
+    requestSettingsFocus("agentConnect");
+    window.dispatchEvent(new StorageEvent("storage", { key: SETTINGS_FOCUS_STORAGE_KEY, newValue: localStorage.getItem(SETTINGS_FOCUS_STORAGE_KEY) }));
+  });
+  await act(async () => { await Promise.all([import("../../../src/desktop/ui/features/agent-status/AgentSettingsPage"), import("../../../src/desktop/ui/features/agent-status/AgentConnectSettingsPage")]); });
+  check(await until(() => stackPages() === "agents|agentConnect" && shownFromTop("agentConnect")), "A link to a page further down still ends up there when the pages above it load late");
   await act(async () => { root.unmount(); });
   root = createRoot(host);
   await mount();
@@ -164,7 +178,7 @@ const checkSevenLayout = async () => {
   await wait(400);
   check(document.querySelectorAll(".seven-results button").length > 0 && !document.querySelector(".seven-content"), "Searching replaces the content with the results");
   await click(".seven-results button");
-  check(stackPages() === "todos|todosArchive" && element<HTMLInputElement>("input[data-settings-search]").value === "" && Boolean(document.querySelector(".seven-modules__detail .settings-row--found")), "Picking a result opens its module, marks the row and clears the box");
+  check(stackPages() === "todos|todosArchive" && element<HTMLInputElement>("input[data-settings-search]").value === "" && await until(() => Boolean(document.querySelector(".seven-modules__detail .settings-row--found"))), "Picking a result opens its module, marks the row and clears the box");
   await act(async () => { root.unmount(); });
   root = createRoot(host);
   await mount();
@@ -177,10 +191,12 @@ const type = async (value: string) => {
 };
 
 try {
+  await ensureSettingsBuiltins();
   await mount();
   check(document.querySelector(".settings-sidebar") && !document.querySelector(".isf"), "A fresh settings window opens in the classic sidebar layout");
   check(!document.querySelector(".settings-layout--enter") && lastLayoutCall()?.layout === "classic" && lastLayoutCall()?.animate === false, "Opening in the default layout sizes the window silently before showing it");
   check(text(".settings-page__header .layout-switch__button") === "经典侧栏" && clearOfWindowButtons(".settings-page__header .layout-switch__button"), "The classic layout keeps the layout menu at the top right of the page header, left of the window buttons");
+  await act(async () => { await import("../../../src/desktop/ui/windows/settings/GeneralSettingsPage"); });
   await openGeneral();
   check(text(".settings-page__header .layout-switch__button") === "经典侧栏", "The menu stays in the header on every page");
   check(await until(() => text(".editor-panel .layout-switch__button") === "经典侧栏"), "General has the layout menu, its button showing the layout in use");

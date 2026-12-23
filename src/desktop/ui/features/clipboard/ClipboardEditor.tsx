@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent } from "react";
 import { useTranslation } from "../../i18n";
 import type { ClipboardHistoryItem } from "./api";
 import { isPrimaryKey, PRIMARY_KEY } from "../../lib/shortcut/shortcut";
+import { isImeKey } from "../../lib/imeKey";
 
 export type ClipboardEditorActions = {
   onPasteOnce: (text: string) => void;
@@ -24,7 +25,7 @@ export function ClipboardEditor({ item, overlay, initial, className, onPasteOnce
 
   const onKeyDown = (event: KeyboardEvent) => {
     event.stopPropagation();
-    if (event.nativeEvent.isComposing) return;
+    if (isImeKey(event)) return;
     const primary = isPrimaryKey(event) && !event.altKey;
     if (event.key === "Escape") {
       event.preventDefault();

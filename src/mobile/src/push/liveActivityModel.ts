@@ -79,7 +79,7 @@ export function selectPhoneLiveState(input: {
   mutedSessions?: readonly MutedSessionRef[];
   level: LiveLevel;
   now: number;
-  wasActive?: boolean;
+  tracked?: Pick<PhoneLiveSession, "provider" | "sessionId"> | null;
 }): PhoneLiveSnapshot | null {
   const approvals = input.approvals ?? [];
   const mutedKeys = new Set((input.mutedSessions ?? []).map((item) => sessionMuteKey(item.provider, item.sessionId)));
@@ -102,6 +102,7 @@ export function selectPhoneLiveState(input: {
     else if (session.light === "working") working.push(session);
   }
 
+  const trackedFailed = failed.find((item) => item.provider === input.tracked?.provider && item.sessionId === input.tracked?.sessionId);
   let picked: PhoneLiveSession | null = null;
   let state: LiveNativePayload["state"] | null = null;
   let approvalId: string | undefined;
@@ -111,8 +112,8 @@ export function selectPhoneLiveState(input: {
     picked = first.session;
     state = first.approval?.kind === "question" ? "question" : "waiting";
     if (first.approval) approvalId = String(first.approval.id);
-  } else if (input.wasActive && failed.length > 0) {
-    picked = failed[0];
+  } else if (trackedFailed) {
+    picked = trackedFailed;
     state = "error";
   } else if (yourTurn.length > 0) {
     picked = yourTurn[0];

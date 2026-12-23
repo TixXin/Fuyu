@@ -84,6 +84,7 @@ export const AGENT_FIELDS: readonly SettingField[] = [
   toggle("agentExpandChildren", "agentSessions", (s) => s.agent.expandChildren),
   toggle("agentHideFinished", "agentSessions", (s) => s.agent.hideFinished),
   toggle("agentHideClosed", "agentSessions", (s) => s.agent.hideClosed),
+  toggle("agentOrcaSessions", "agentSessions", (s) => s.agent.orcaSessions),
   choice("agentEmptyStyle", "agentSessions", (s) => s.agent.emptyStyle, (s) => s.agent.emptyStyleOptions),
   toggle("agentShowUsage", "agentRings", (s) => s.agent.usagePageTitle, { offIndex: true }),
   other("agentUsageHidden", "agentRings", (s) => s.agent.usageShowTitle, { also: ["agentUsageTightest", "agentUsageReset", "agentUsageStyle", "agentUsageShow", "agentUsageLayout", "agentUsageRingStyle"] }),

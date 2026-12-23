@@ -6,6 +6,7 @@ import { useAgentApprovals, type AgentApprovals } from "../../../src/desktop/ui/
 import { AgentSessionsPanel } from "../../../src/desktop/ui/features/agent-status/AgentSessionsPanel";
 import { AgentAskCallers } from "../../../src/desktop/ui/features/agent-status/asks/AgentAskCallers";
 import { DEFAULT_AGENT_NOTICE_OPTIONS } from "../../../src/desktop/ui/features/agent-status/notice/noticeOptions";
+import { keepImeKeysFromApp } from "../../../src/desktop/ui/lib/imeKey";
 import { until } from "../shared/pollUntil";
 import "../../../src/desktop/ui/styles/tokens.css";
 
@@ -55,6 +56,7 @@ function Harness() {
 
 const results = document.getElementById("results")!;
 const messages: string[] = [];
+keepImeKeysFromApp();
 const check = (condition: unknown, label: string) => {
   if (!condition) throw new Error(label);
   messages.push(`PASS ${label}`);
@@ -135,6 +137,10 @@ try {
     enterInput.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await until(() => action("发送") && !action("发送")?.disabled);
+  await act(async () => {
+    enterInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true }));
+  });
+  check((last("answer_local_api_ask") as { id?: number } | undefined)?.id === 7 && enterInput.value === "回车直接发", "用输入法按回车上屏时，不把半截内容当回答交出去");
   await act(async () => {
     enterInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   });

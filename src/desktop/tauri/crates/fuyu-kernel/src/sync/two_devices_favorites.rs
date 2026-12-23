@@ -98,7 +98,7 @@ impl ClipDevice {
 
     fn sync(&mut self, folder: &Path) -> RoundResult {
         let backend = FolderBackend::new(folder.to_path_buf());
-        let me = DeviceInfo { device_id: self.id.clone(), name: format!("{} pc", self.id), platform: "test".into(), app_version: "1.0.0".into(), last_sync_at: 0 };
+        let me = DeviceInfo { device_id: self.id.clone(), name: format!("{} pc", self.id), platform: "test".into(), app_version: "1.0.0".into(), last_sync_at: 0, older_until: None };
         let mut backup = || Ok(());
         let favorites_on = self.favorites.enabled;
         let mut categories: Vec<&mut dyn Category> = Vec::new();

@@ -6,7 +6,7 @@ import { restoreBackup } from "../../../lib/settings-backup/storage.ts";
 import type { ProfilePlan, ProfilePlugin } from "../../../lib/profile/plan.ts";
 import type { RosterItem } from "../../../lib/plugin-roster/roster.ts";
 import { marketClient } from "../pluginMarketActions";
-import { applyRosterConfig, installRosterItem, planMissing, type RosterClients } from "../pluginRosterModel";
+import { applyRosterConfig, installRosterItem, planMissing, RosterWriteError, writeFailure, type RosterClients } from "../pluginRosterModel";
 import { rosterConfigClient } from "../usePluginRoster";
 
 const commandsClient = windowServices.get(commandsV1);
@@ -37,7 +37,8 @@ export async function applyProfilePlan(
   catalog: MarketCatalogSnapshot | null,
   describe: (error: unknown) => string,
   progress: (done: number) => void,
-  movedAddresses: ReadonlySet<string> = new Set(),
+  movedAddresses: ReadonlySet<string>,
+  nothingWritten: string,
 ): Promise<ApplyOutcome> {
   const outcome: ApplyOutcome = { review: [], unavailable: [], kept: [], failed: [] };
   let done = 0;
@@ -48,7 +49,8 @@ export async function applyProfilePlan(
     try {
       await run();
     } catch (error) {
-      outcome.failed.push(`${label}: ${describe(error)}`);
+      if (error instanceof RosterWriteError) noteHeld(label, error.held);
+      outcome.failed.push(`${label}: ${writeFailure(error, describe, nothingWritten)}`);
     }
     done += 1;
     progress(done);

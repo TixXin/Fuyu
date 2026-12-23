@@ -219,13 +219,15 @@ test("startExitGuard terminates a worker blocked in spawnSync when parent exits 
   try {
     const runner = join(dir, "blocked-worker.mjs");
     writeFileSync(runner, `
-import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { startExitGuard } from ${JSON.stringify(PREFETCH_URL)};
 const [pidFile, timeoutMs, parentPid] = process.argv.slice(2);
+const childScript = "const fs = require('node:fs'); fs.writeFileSync(" + JSON.stringify(pidFile + ".part") + ", String(process.pid)); fs.renameSync(" + JSON.stringify(pidFile + ".part") + ", " + JSON.stringify(pidFile) + "); setTimeout(() => {}, 60000);";
+spawn(process.execPath, ["-e", childScript], { stdio: "ignore", windowsHide: true });
+while (!existsSync(pidFile)) await new Promise((resolve) => setTimeout(resolve, 10));
 startExitGuard({ timeoutMs: Number(timeoutMs), parentPid: Number(parentPid), pollMs: 40 });
-const childScript = "const fs = require('node:fs'); fs.writeFileSync(" + JSON.stringify(pidFile) + ", String(process.pid)); setTimeout(() => {}, 60000);";
-spawnSync(process.execPath, ["-e", childScript], { stdio: "ignore", windowsHide: true });
+spawnSync(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore", windowsHide: true });
 `);
 
     const fakeParent = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore", windowsHide: true });

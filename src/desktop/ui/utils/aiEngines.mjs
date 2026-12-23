@@ -1,6 +1,10 @@
 const BUILTIN_ENGINES = new Set(["deepseek", "volcengine", "dashscope", "moonshot", "siliconflow", "openai", "custom"]);
 const ENGINE_ID = /^[a-z][a-z0-9._-]{0,62}$/;
 
+export function isEngineId(value) {
+  return typeof value === "string" && ENGINE_ID.test(value);
+}
+
 function isObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -37,7 +41,7 @@ export function createEngineRegistry() {
 
   return {
     register(spec) {
-      if (!isObject(spec) || typeof spec.engine !== "string" || !ENGINE_ID.test(spec.engine)) {
+      if (!isObject(spec) || !isEngineId(spec.engine)) {
         throw engineError("bad-params", "a translation engine needs an id matching /^[a-z][a-z0-9._-]{0,62}$/");
       }
       const { engine } = spec;

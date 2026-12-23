@@ -265,10 +265,14 @@ pub fn run() {
             let restore = startup_trace::measure("rust.setup", "update_backup.apply_pending_restore", || {
                 system::update_backup::apply_pending_restore(app.handle())
             });
+            let put_back = startup_trace::measure("rust.setup", "update_backup.put_back_newer_values", || {
+                system::update_backup::put_back_newer_values(app.handle())
+            });
             startup_trace::measure("rust.setup", "kernel.init", || {
                 kernel::init(app.handle());
             });
             system::update_backup::tell_outcome(&restore);
+            system::update_backup::tell_put_back(&put_back);
             startup_trace::measure("rust.setup", "system.base_init", || {
                 system::power_mode::init(app.handle());
                 system::keep_awake::init();

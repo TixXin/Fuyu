@@ -118,7 +118,7 @@ export function createBatch2Data(now: number) {
     error: null,
     busy: false,
     notice: null,
-    recentDrop: null,
+    leftOut: [], recentDrop: null,
     refresh: async () => {},
     addPaths: async () => {},
     startDrag: async () => {},

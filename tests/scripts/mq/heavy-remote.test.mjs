@@ -69,7 +69,7 @@ test("a host or root that could break out of the ssh or PowerShell command is re
 });
 
 test("only FUYU_ settings travel, and never the ones that would send the job on again", () => {
-  const env = { FUYU_WRITE_RUST_TYPES: "1", FUYU_HEAVY_BROWSERS: "4", FUYU_HEAVY: "1", FUYU_HEAVY_REMOTE: "winrel", FUYU_HEAVY_DIR: "/tmp/q", [TARGET_ROOT_ENV]: "/tmp/wt/src/desktop/tauri/target", PATH: "/usr/bin", CHROME_PATH: "/Applications/Chrome" };
+  const env = { FUYU_WRITE_RUST_TYPES: "1", FUYU_HEAVY_BROWSERS: "4", FUYU_HEAVY: "1", FUYU_HEAVY_REMOTE: "winrel", FUYU_HEAVY_DIR: "/tmp/q", FUYU_HEAVY_RELEASE: "1", [TARGET_ROOT_ENV]: "/tmp/wt/src/desktop/tauri/target", PATH: "/usr/bin", CHROME_PATH: "/Applications/Chrome" };
   assert.deepEqual(forwardedEnv(env), { FUYU_WRITE_RUST_TYPES: "1", FUYU_HEAVY_BROWSERS: "4" });
 });
 
@@ -332,8 +332,9 @@ test("remote-job.ps1 kills silent hung child after idleTimeoutSec and passes act
     const jobPs1 = readFileSync(path.resolve("scripts/heavy/remote-job.ps1"), "utf8");
     const fnStart = jobPs1.indexOf("function Get-LogSize");
     const fnEnd = jobPs1.indexOf("\n$code = 1", fnStart);
-    assert.ok(fnStart !== -1 && fnEnd > fnStart);
-    const helpers = jobPs1.slice(fnStart, fnEnd);
+    const setupEnd = jobPs1.indexOf("$root = $p.root");
+    assert.ok(setupEnd > 0 && fnStart > setupEnd && fnEnd > fnStart);
+    const helpers = `${jobPs1.slice(0, setupEnd)}\n${jobPs1.slice(fnStart, fnEnd)}`;
 
     const runHarness = (harness, logFile) => {
       const fd = openSync(logFile, "w");

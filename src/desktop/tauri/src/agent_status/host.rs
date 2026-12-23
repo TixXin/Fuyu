@@ -10,10 +10,12 @@ pub(super) use fuyu_kernel::agent_status::host::{notify_changed, session_window_
 use fuyu_kernel::agent_status::{
     codex_oauth_usage,
     host::{
-        dirs as kernel_dirs, is_watching, label, on_host_disconnected, read_extra_usages,
+        dirs as kernel_dirs, is_busy, is_watching, label, on_host_disconnected, read_extra_usages,
         mark_hidden, read_usage_prefs, report_usage, sessions_for_host_shared,
         set_watching_with_activity, switched_on as kernel_switched_on, HostServiceError,
     },
+    orca_sessions,
+    snapshot::current_unix_millis,
 };
 
 use super::{focus, merged_usage, remote_sessions, sessions::AgentSessionSummary};
@@ -35,7 +37,7 @@ pub(super) fn dirs() -> Result<(std::path::PathBuf, std::path::PathBuf), ServeEr
 }
 
 pub(super) fn observe_scan(raw_sessions: &[AgentSessionSummary], agent_dir: &Path, window_ms: i64) {
-    let busy = raw_sessions.iter().any(|session| matches!(session.phase, "running" | "waiting"))
+    let busy = orca_sessions::any_busy(raw_sessions, current_unix_millis())
         || fuyu_kernel::agent_approval::has_pending();
     crate::system::keep_awake::sync_agent_busy(busy);
     fuyu_kernel::agent_status::host::observe_scan(raw_sessions, agent_dir, window_ms);
@@ -67,8 +69,7 @@ fn sessions_for_host() -> Result<AgentSessions, ServeError> {
     let (app_dir, agent_dir) = dirs()?;
     let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
     let snapshot = mark_hidden(sessions_for_host_shared(&home_dir, &app_dir, &agent_dir, session_window_ms()), &hidden_providers());
-    let busy = snapshot.sessions.iter().any(|session| matches!(session.phase.as_str(), "running" | "waiting"))
-        || snapshot.others.iter().any(|other| matches!(other.phase.as_str(), "running" | "waiting"))
+    let busy = is_busy(&snapshot, current_unix_millis())
         || fuyu_kernel::agent_approval::has_pending();
     crate::system::keep_awake::sync_agent_busy(busy);
     Ok(snapshot)

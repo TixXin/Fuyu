@@ -93,6 +93,38 @@ async function checkWallpaperCache({ check }: Tools) {
   await changeWallpapers(original);
 }
 
+async function checkSlideshow({ check, card, showCards }: Tools) {
+  const original = desktopWallpapers.value!;
+  const slide = (image: string) => ({ ...original, monitors: original.monitors.map((monitor) => ({ ...monitor, image })) });
+  const drawn = () => layer(card("todos"), "wallpaper")?.style.backgroundImage ?? "";
+  const [first, second] = ["#101820", "#182028"].map(flatImage);
+  await showCards([GLASS]);
+  await changeWallpapers(slide(first));
+  await until(() => drawn().includes(first) && !layer(card("todos"), "guard"));
+  const RealImage = window.Image;
+  let decoded = 0;
+  window.Image = class extends RealImage {
+    constructor(width?: number, height?: number) {
+      super(width, height);
+      decoded += 1;
+    }
+  };
+  const gaps: string[] = [];
+  const observer = new MutationObserver(() => {
+    if (!drawn()) gaps.push("wallpaper");
+    if (layer(card("todos"), "guard")) gaps.push("guard");
+  });
+  observer.observe(card("todos")!, { childList: true, subtree: true, attributes: true });
+  await changeWallpapers(slide(second));
+  await until(() => drawn().includes(second));
+  observer.disconnect();
+  window.Image = RealImage;
+  check(gaps.length === 0, "壁纸轮播换图时，新图读好之前玻璃里一直是上一张");
+  check(decoded === 1, "换一次壁纸只读一遍新图");
+  await changeWallpapers(original);
+  await until(() => drawn().includes(original.monitors[0].image!));
+}
+
 async function checkScaledDesktop({ check, card, showCards }: Tools) {
   const original = desktopWallpapers.value!;
   const frame = { x: 0, y: 0, width: 1280, height: 680, workWidth: 1280, workHeight: 680, workX: 0, workY: 40 };
@@ -116,5 +148,6 @@ export async function runGlassChecks(tools: Tools) {
   await checkReducedTransparency(tools);
   await checkMidToneBase(tools);
   await checkWallpaperCache(tools);
+  await checkSlideshow(tools);
   await checkScaledDesktop(tools);
 }

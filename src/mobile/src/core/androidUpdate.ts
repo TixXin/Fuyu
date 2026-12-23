@@ -1,12 +1,15 @@
 export const GITHUB_RELEASES_URL = "https://github.com/TixXin/fuyu/releases";
-export const GITHUB_RELEASES_API_URL = "https://api.github.com/repos/TixXin/fuyu/releases?per_page=20";
+export const GITHUB_TAGS_API_URL = "https://api.github.com/repos/TixXin/fuyu/git/matching-refs/tags/mobile-v";
+export const GITHUB_RELEASE_BY_TAG_API_URL = "https://api.github.com/repos/TixXin/fuyu/releases/tags/";
 export const MOBILE_TAG_PREFIX = "mobile-v";
 export const DEFAULT_UPDATE_TIMEOUT_MS = 8000;
 
 const PLAY_STORE_INSTALLER = "com.android.vending";
 const ALLOWED_HOST = "github.com";
-const ALLOWED_PATH_PREFIX = "/TixXin/fuyu/releases";
+const ALLOWED_PATH_PREFIX = "/tixxin/fuyu/releases";
 const MAX_NOTES_LENGTH = 260;
+const TAG_REF_PREFIX = "refs/tags/";
+const MAX_RELEASE_LOOKUPS = 3;
 
 export interface Semver {
   major: number;
@@ -144,7 +147,7 @@ export function parseMobileReleaseTag(tagName: string): { version: string; semve
 
 export function isAllowedReleaseUrl(rawUrl: string): boolean {
   if (typeof rawUrl !== "string" || rawUrl.length === 0) return false;
-  if (!rawUrl.startsWith("https://github.com/TixXin/fuyu/releases")) return false;
+  if (!rawUrl.toLowerCase().startsWith(`https://${ALLOWED_HOST}${ALLOWED_PATH_PREFIX}`)) return false;
   if (rawUrl.includes("\\") || /%2e|%2f|%5c/i.test(rawUrl)) return false;
   let parsed: URL;
   try {
@@ -155,7 +158,7 @@ export function isAllowedReleaseUrl(rawUrl: string): boolean {
   if (parsed.protocol !== "https:") return false;
   if (parsed.username !== "" || parsed.password !== "" || parsed.port !== "") return false;
   if (parsed.hostname.toLowerCase() !== ALLOWED_HOST) return false;
-  const path = parsed.pathname;
+  const path = parsed.pathname.toLowerCase();
   if (path !== ALLOWED_PATH_PREFIX && !path.startsWith(`${ALLOWED_PATH_PREFIX}/`)) return false;
   const segments = path.split("/");
   if (segments.some((segment) => segment === "." || segment === "..")) return false;
@@ -209,6 +212,23 @@ async function isRateLimitedResponse(response: Response): Promise<boolean> {
   }
 }
 
+function listMobileTags(refs: readonly unknown[]) {
+  const tags: { tagName: string; version: string; semver: Semver }[] = [];
+  for (const item of refs) {
+    const ref = (item as { ref?: unknown } | null)?.ref;
+    if (typeof ref !== "string" || !ref.startsWith(TAG_REF_PREFIX)) continue;
+    const tagName = ref.slice(TAG_REF_PREFIX.length);
+    const parsedTag = parseMobileReleaseTag(tagName);
+    if (parsedTag) tags.push({ tagName, ...parsedTag });
+  }
+  return tags.sort((a, b) => compareSemver(b.semver, a.semver));
+}
+
+async function failedResult(response: Response): Promise<AndroidUpdateResult> {
+  const kind = (await isRateLimitedResponse(response)) ? "rateLimited" : "error";
+  return { kind, downloadUrl: GITHUB_RELEASES_URL };
+}
+
 export async function checkAndroidUpdate({
   currentVersion,
   fetchImpl = fetch,
@@ -216,27 +236,27 @@ export async function checkAndroidUpdate({
 }: CheckAndroidUpdateOptions): Promise<AndroidUpdateResult> {
   const controller = typeof AbortController === "function" ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
-  try {
-    const response = await fetchImpl(GITHUB_RELEASES_API_URL, {
+  const get = (url: string) =>
+    fetchImpl(url, {
       method: "GET",
       headers: { Accept: "application/vnd.github+json" },
       signal: controller?.signal,
     });
-    if (!response.ok) {
-      if (await isRateLimitedResponse(response)) {
-        return { kind: "rateLimited", downloadUrl: GITHUB_RELEASES_URL };
-      }
-      return { kind: "error", downloadUrl: GITHUB_RELEASES_URL };
-    }
+  try {
+    const response = await get(GITHUB_TAGS_API_URL);
+    if (!response.ok) return await failedResult(response);
     const payload: unknown = await response.json();
     if (!Array.isArray(payload)) {
       return { kind: "error", downloadUrl: GITHUB_RELEASES_URL };
     }
-    const latest = pickLatestMobileRelease(payload as GitHubReleaseItem[]);
-    if (!latest) {
-      return { kind: "upToDate", currentVersion, latestVersion: null };
-    }
-    if (isNewerVersion(currentVersion, latest.version)) {
+    const tags = listMobileTags(payload);
+    const newer = tags.filter((tag) => isNewerVersion(currentVersion, tag.version));
+    for (const tag of newer.slice(0, MAX_RELEASE_LOOKUPS)) {
+      const found = await get(`${GITHUB_RELEASE_BY_TAG_API_URL}${tag.tagName}`);
+      if (found.status === 404) continue;
+      if (!found.ok) return await failedResult(found);
+      const latest = pickLatestMobileRelease([(await found.json()) as GitHubReleaseItem]);
+      if (!latest) continue;
       return {
         kind: "updateAvailable",
         currentVersion,
@@ -246,7 +266,8 @@ export async function checkAndroidUpdate({
         notes: latest.notes,
       };
     }
-    return { kind: "upToDate", currentVersion, latestVersion: latest.version };
+    const latestVersion = tags.find((tag) => !isNewerVersion(currentVersion, tag.version))?.version ?? null;
+    return { kind: "upToDate", currentVersion, latestVersion };
   } catch {
     return { kind: "error", downloadUrl: GITHUB_RELEASES_URL };
   } finally {

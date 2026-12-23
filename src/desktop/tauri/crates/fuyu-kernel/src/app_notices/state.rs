@@ -116,14 +116,14 @@ impl Arrivals {
         self.baseline = None;
     }
 
-    pub fn take_new(&mut self, items: Vec<ToastItem>) -> Vec<ToastItem> {
+    pub fn take_new(&mut self, items: Vec<ToastItem>, covered: impl Fn(&ToastItem) -> bool) -> Vec<ToastItem> {
         let current: HashSet<(u32, i64)> = items.iter().map(|item| (item.id, item.ticks)).collect();
         let fresh = match &self.baseline {
             None => Vec::new(),
             Some(previous) => {
                 let mut fresh: Vec<ToastItem> = items
                     .into_iter()
-                    .filter(|item| !previous.contains(&(item.id, item.ticks)))
+                    .filter(|item| !previous.contains(&(item.id, item.ticks)) && !covered(item))
                     .collect();
                 fresh.sort_by_key(|item| (item.created_at, item.id));
                 fresh

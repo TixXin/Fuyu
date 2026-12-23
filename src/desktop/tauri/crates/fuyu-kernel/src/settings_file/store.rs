@@ -4,13 +4,24 @@ use chrono::{SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-use super::{is_settings_file, keys_of, merge::merge, original, switches::Switches, FILE_NAME};
-use crate::sync::{
-    clock,
-    settings_meta::{self, SettingsMeta},
+use super::{
+    is_settings_file, keys_of,
+    merge::merge,
+    newer_values::{self, NewerValues},
+    original,
+    switches::Switches,
+    FILE_NAME,
+};
+use crate::{
+    settings::UPDATE_CHANNEL_KEY,
+    sync::{
+        clock,
+        settings_meta::{self, SettingsMeta},
+    },
 };
 
 pub const DAMAGED_FILE: &str = "settings.json.damaged";
+const THIS_COMPUTER_KEYS: [&str; 1] = [UPDATE_CHANNEL_KEY];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SettingChange {
@@ -32,13 +43,13 @@ pub struct Commit {
     pub written: Option<String>,
 }
 
-enum Stored {
+pub(super) enum Stored {
     Missing,
     Damaged,
     Good { file: Map<String, Value>, keys: Map<String, Value> },
 }
 
-fn load(home: &Path) -> Result<Stored, String> {
+pub(super) fn load(home: &Path) -> Result<Stored, String> {
     let path = home.join(FILE_NAME);
     let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
@@ -81,7 +92,7 @@ pub fn commit(
     complete: bool,
     switches: Option<&Switches>,
 ) -> Result<Commit, String> {
-    if let Some(change) = changes.iter().find(|change| !known(&change.key)) {
+    if let Some(change) = changes.iter().find(|change| !known(&change.key) && !THIS_COMPUTER_KEYS.contains(&change.key.as_str())) {
         return Err(format!("{} is not a setting.", change.key));
     }
     let stored = load(home)?;
@@ -116,7 +127,7 @@ pub fn commit(
     let next = clock::with(|clock, wall| {
         settings_meta::restamp(settings_meta::whitelist(), old.as_ref(), &keys, &meta, clock, wall)
     });
-    let written = write(home, file, keys, || {
+    let written = write(home, file, keys, &next, false, || {
         if next != meta || !meta_path.exists() {
             if let Err(error) = settings_meta::save(&meta_path, &next) {
                 eprintln!("could not save {}: {error}", meta_path.display());
@@ -139,21 +150,47 @@ pub fn store(
         Stored::Missing | Stored::Damaged => return Err(format!("{FILE_NAME} is not readable.")),
     };
     clock::observe(settings_meta::all(meta));
-    write(home, file, keys, || settings_meta::save(&home.join(settings_meta::FILE_NAME), meta))
+    write(home, file, keys, meta, false, || settings_meta::save(&home.join(settings_meta::FILE_NAME), meta))
+}
+
+pub(super) fn rewrite(home: &Path, file: Map<String, Value>, keys: Map<String, Value>, meta: &SettingsMeta) -> Result<String, String> {
+    write(home, file, keys, meta, true, || {
+        if let Err(error) = settings_meta::save(&home.join(settings_meta::FILE_NAME), meta) {
+            eprintln!("could not save the times of the settings put back: {error}");
+        }
+        Ok(())
+    })
+}
+
+fn text_of(file: &Map<String, Value>) -> Result<String, String> {
+    Ok(serde_json::to_string_pretty(file).map_err(|error| error.to_string())? + "\n")
 }
 
 fn write(
     home: &Path,
     mut file: Map<String, Value>,
     keys: Map<String, Value>,
+    meta: &SettingsMeta,
+    put_back: bool,
     stamp: impl FnOnce() -> Result<(), String>,
 ) -> Result<String, String> {
     fs::create_dir_all(home).map_err(|error| error.to_string())?;
+    let exported_at = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+    let waiting = NewerValues::in_file(&file).filter(|kept| !put_back && kept.older_wrote_since(&file));
+    if waiting.is_none() {
+        match NewerValues::of(&keys, meta, &exported_at) {
+            Some(newer) => file.insert(newer_values::FIELD.into(), json!(newer)),
+            None => file.remove(newer_values::FIELD),
+        };
+    }
     file.insert("app".into(), json!("fuyu"));
     file.insert("version".into(), json!(1));
-    file.insert("exportedAt".into(), json!(Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true)));
+    file.insert("exportedAt".into(), json!(exported_at));
     file.insert("keys".into(), Value::Object(keys));
-    let text = serde_json::to_string_pretty(&Value::Object(file)).map_err(|error| error.to_string())? + "\n";
+    let mut text = text_of(&file)?;
+    if !is_settings_file(&text) && file.remove(newer_values::FIELD).is_some() {
+        text = text_of(&file)?;
+    }
     if !is_settings_file(&text) {
         return Err("The settings are too large to save.".into());
     }

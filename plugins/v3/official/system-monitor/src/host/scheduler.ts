@@ -1,4 +1,5 @@
 import {
+  BACKGROUND_GPU_INTERVAL_MS,
   BACKGROUND_INTERVAL_MS,
   BATTERY_INTERVAL_MS,
   DISK_INTERVAL_MS,
@@ -8,19 +9,14 @@ import {
   PROGRAMS_INTERVAL_MS,
   featuresFor,
   historyPoint,
-  type BatteryReading,
-  type DiskReading,
-  type GpuReading,
   type MonitorConfig,
   type MonitorFeatures,
   type MonitorHistory,
   type MonitorSample,
-  type NetworkReading,
-  type ProgramsReading,
-  type Reading,
 } from "../protocol.ts";
 import type { CpuReading } from "./cpu.ts";
 import { History } from "./history.ts";
+import { freshReadings, type Readings } from "./readings.ts";
 import { PENDING, UNSUPPORTED, type Source } from "./source.ts";
 
 const SLACK_MS = 100;
@@ -44,15 +40,6 @@ export interface SchedulerDeps {
   publish(sample: MonitorSample): void;
 }
 
-interface Readings {
-  cpuTemperatureC: Reading<number>;
-  gpu: Reading<GpuReading>;
-  network: Reading<NetworkReading>;
-  battery: Reading<BatteryReading>;
-  disk: Reading<DiskReading>;
-  programs: Reading<ProgramsReading>;
-}
-
 type Plan = { page: boolean; bar: boolean; background: boolean };
 
 type Cadence = "gpu" | "programs" | "battery" | "disk" | "bar" | "background";
@@ -71,6 +58,7 @@ export class Scheduler {
   private cancelIdleStop: (() => void) | null = null;
   private hasActivity = false;
   private period = 0;
+  private memoryUsed: number | null = null;
   private running: Promise<MonitorSample | null> | null = null;
   private last: Record<Cadence, number> = { gpu: 0, programs: 0, battery: 0, disk: 0, bar: 0, background: 0 };
 
@@ -78,7 +66,7 @@ export class Scheduler {
     this.deps = deps;
     this.config = deps.config;
     this.features = featuresFor(deps.source.platform);
-    this.readings = this.freshReadings();
+    this.readings = freshReadings(this.features);
   }
 
   get pageOpen(): boolean {
@@ -250,6 +238,17 @@ export class Scheduler {
     return this.config.backgroundHistory || (this.connected && this.source.cheapBackground);
   }
 
+  private backgroundGpuEvery(): number {
+    return this.config.backgroundHistory ? BACKGROUND_INTERVAL_MS : BACKGROUND_GPU_INTERVAL_MS;
+  }
+
+  private async readMemoryUsed(plan: Plan, force: boolean): Promise<number | null> {
+    const shown = plan.page || (plan.bar && this.config.barMemory);
+    if (!shown && !force && this.memoryUsed !== null) return this.memoryUsed;
+    this.memoryUsed = await this.source.memoryUsedBytes().catch(() => null);
+    return this.memoryUsed;
+  }
+
   private keepsNetwork(): boolean {
     return this.backgroundExtras() || (this.barDisplayed() && this.barNetwork());
   }
@@ -296,7 +295,7 @@ export class Scheduler {
         ),
       );
     };
-    const memory = source.memoryUsedBytes().catch(() => null);
+    const memory = this.readMemoryUsed(plan, force);
     const features = this.features;
     const config = this.config;
     if (plan.page) {
@@ -318,7 +317,8 @@ export class Scheduler {
       const extras = plan.background && this.backgroundExtras();
       if (features.network && (extras || barNetwork)) read("network", () => source.network(now));
       if (barCpuTemperature) read("cpuTemperatureC", () => source.cpuTemperature(cpu.percent));
-      if (features.gpu && (extras || barGpuTemperature || barVram) && this.due("gpu", now, GPU_INTERVAL_MS)) {
+      const gpuEvery = barGpuTemperature || barVram ? GPU_INTERVAL_MS : this.backgroundGpuEvery();
+      if (features.gpu && (extras || barGpuTemperature || barVram) && this.due("gpu", now, gpuEvery)) {
         this.last.gpu = now;
         read("gpu", () => source.gpu({ detail: false, memory: barVram }));
       }
@@ -365,22 +365,11 @@ export class Scheduler {
     };
   }
 
-  private freshReadings(): Readings {
-    const f = this.features;
-    return {
-      cpuTemperatureC: f.cpuTemperature ? PENDING : UNSUPPORTED,
-      gpu: f.gpu ? PENDING : UNSUPPORTED,
-      network: f.network ? PENDING : UNSUPPORTED,
-      battery: f.battery ? PENDING : UNSUPPORTED,
-      disk: f.disk ? PENDING : UNSUPPORTED,
-      programs: f.programs ? PENDING : UNSUPPORTED,
-    };
-  }
-
   private pageClosed(): void {
     const { battery, disk } = this.readings;
     this.source.resetPrograms();
-    this.readings = this.freshReadings();
+    this.readings = freshReadings(this.features);
+    this.last.gpu = 0;
     if (this.barDisplayed() && this.config.barBattery) this.readings.battery = battery;
     if (this.barDisplayed() && this.config.barDisk) this.readings.disk = disk;
     if (!this.keepsNetwork()) this.forgetNetwork();

@@ -312,6 +312,7 @@ test("macOS: records CPU, network and GPU every 5 s while a window is open, and 
   assert.equal(scheduler.historySnapshot().points.length, 7);
   scheduler.watch("page", false);
   await step(5000);
+  assert.equal(scheduler.historySnapshot().points[7].gpu, 51, "closing the page leaves no gap in the GPU curve");
   scheduler.watch("page", true);
   await step(1000);
   assert.equal(scheduler.historySnapshot().points.length, 9, "reopening the page continues the same curve");

@@ -41,6 +41,8 @@ export function runtime({
   metered = false,
   preferences = {},
   initialStorage = {},
+  channelInFile = null,
+  keepChannel = async () => {},
 } = {}) {
   const subscribers = new Set();
   const windows = new Set();
@@ -52,6 +54,7 @@ export function runtime({
     detail: "", lastCheckedAt: null, lastAttemptAt: null, startedAt: Date.now() - 30_000, checkFailures: 0,
   };
   const calls = [];
+  const timers = [];
   const emit = (patch) => {
     snapshot = { ...snapshot, ...patch, revision: snapshot.revision + 1 };
     for (const fn of subscribers) fn({ payload: { ...snapshot } });
@@ -62,6 +65,12 @@ export function runtime({
     if (command === "updater_state") return { ...snapshot };
     if (command === "updater_notify") return notify(args);
     if (command === "updater_metered") return metered;
+    if (command === "updater_keep_channel") {
+      await keepChannel(args);
+      const kept = channelInFile;
+      channelInFile = args.channel;
+      return kept;
+    }
     if (command === "updater_download") {
       if (snapshot.stage !== "available") throw { code: "updater.busy", message: "busy" };
       emit({ stage: "downloading", downloaded: 0, total: 0 });
@@ -139,6 +148,10 @@ export function runtime({
           const fromStore = localStorage.getItem(storage.CHANNEL_KEY);
           return storage.normalizeUpdateChannel(fromStore ?? channel, current);
         },
+        pickedUpdateChannel: () => {
+          const stored = localStorage.getItem(storage.CHANNEL_KEY);
+          return stored === "stable" || stored === "beta" ? stored : null;
+        },
         saveUpdateChannel: (next) => {
           channel = next;
           localStorage.setItem(storage.CHANNEL_KEY, next);
@@ -169,8 +182,8 @@ export function runtime({
       "../../lib/settings-backup/storage.ts": settingsBackupStorage,
       "../../lib/settings-backup/rollbackHold.ts": rollbackHold,
       "../../lib/settings-backup/api": {
-        backupBeforeUpdate: async (toVersion) => {
-          calls.push({ command: "update_backup_create", args: { toVersion } });
+        backupBeforeUpdate: async (toVersion, keepId = null) => {
+          calls.push({ command: "update_backup_create", args: { toVersion, keepId } });
           return backup(toVersion);
         },
         prepareUpdateRollback: async (id, toVersion, current) => {
@@ -191,6 +204,7 @@ export function runtime({
       exports, require: (name) => { assert.ok(mocks[name], name); return mocks[name]; },
       console: { error() {} }, window: {
         localStorage,
+        setTimeout: (fn) => timers.push(fn),
         addEventListener: (name, fn) => { handlers.set(name, fn); if (name === "storage") windows.add(fn); },
         removeEventListener: (name, fn) => { handlers.delete(name); if (name === "storage") windows.delete(fn); },
       },
@@ -198,12 +212,16 @@ export function runtime({
     await new Promise(setImmediate);
     return Object.assign(exports, { close: () => handlers.get("pagehide")?.() });
   }
-  return { controller, emit, calls, prefs: () => {
+  const runTimers = async () => {
+    for (const fn of timers.splice(0)) fn();
+    await new Promise(setImmediate);
+  };
+  return { controller, emit, calls, runTimers, prefs: () => {
     const raw = localStorage.getItem(storage.UPDATE_PREFERENCES_KEY);
     if (raw !== null) {
       try { return storage.normalizeUpdatePreferences(JSON.parse(raw)); } catch {}
     }
     return prefs;
-  }, channel: () => localStorage.getItem(storage.CHANNEL_KEY) ?? channel, storage: localStorage, snapshot: () => ({ ...snapshot }),
+  }, channel: () => localStorage.getItem(storage.CHANNEL_KEY) ?? channel, channelInFile: () => channelInFile, storage: localStorage, snapshot: () => ({ ...snapshot }),
     changePrefs: (patch) => { prefs = { ...prefs, ...patch }; localStorage.setItem(storage.UPDATE_PREFERENCES_KEY, JSON.stringify(prefs)); sync(); }, listenerCount: () => subscribers.size };
 }

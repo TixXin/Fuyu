@@ -123,7 +123,30 @@ async function open(dir) {
   host.serviceHub.attachWindows({ connected: () => ["main"], publish });
   host.serviceHub.windowCall("service.on", { service: "timers/v1", event: "changed" }, "main");
   host.serviceHub.windowCall("service.on", { service: "timers/v1", event: "due" }, "main");
-  return { stop, due, changed, call: (method, params) => host.serviceHub.windowCall("service.call", { service: "timers/v1", method, params }, "main") };
+  const waiting = () => host.status().find((plugin) => plugin.id === "timer").usage.timers;
+  return { stop, due, changed, waiting, call: (method, params) => host.serviceHub.windowCall("service.call", { service: "timers/v1", method, params }, "main") };
+}
+
+function watchMinutely(t) {
+  const real = globalThis.setTimeout;
+  const minutely = [];
+  const handles = new Set();
+  globalThis.setTimeout = (run, ms, ...args) => {
+    if (ms !== MINUTE) return real(run, ms, ...args);
+    const handle = real(run, ms, ...args);
+    handles.add(handle);
+    minutely.push(() => {
+      handles.delete(handle);
+      clearTimeout(handle);
+      run();
+    });
+    return handle;
+  };
+  t.after(() => {
+    globalThis.setTimeout = real;
+    for (const handle of handles) clearTimeout(handle);
+  });
+  return minutely;
 }
 
 const saved = (id) => `${JSON.stringify({ version: 1, timers: [newCountdown(id, HOUR, realNow())] })}\n`;
@@ -147,29 +170,23 @@ test("a start in the future is put right in the file at once", async () => {
 });
 
 test("a stopwatch running alone notices within a minute that the clock was set back", async (t) => {
-  const real = globalThis.setTimeout;
-  const minutely = [];
-  globalThis.setTimeout = (run, ms, ...args) => {
-    if (ms === MINUTE) minutely.push(run);
-    return real(run, ms, ...args);
-  };
-  t.after(() => {
-    globalThis.setTimeout = real;
-  });
+  const minutely = watchMinutely(t);
   const place = space();
   const host = await open(place.dir);
   minutely.length = 0;
   const { timer } = await host.call("start", { kind: "stopwatch" });
+  assert.equal(host.waiting(), 1);
   Date.now = () => realNow() - HOUR;
   minutely.splice(0).forEach((run) => run());
   const saved = JSON.parse(place.read()).timers[0].runningSince;
   assert.ok(Math.abs(timer.runningSince - HOUR - saved) < 5000, `${timer.runningSince} -> ${saved}`);
   assert.deepEqual(host.changed.at(-1)?.map((entry) => entry.runningSince), [saved]);
   assert.ok(minutely.length > 0, "it does not look again");
-  await host.call("pause", { id: timer.id });
+  assert.equal(host.waiting(), 1);
   minutely.length = 0;
-  await host.call("list", null);
+  await host.call("pause", { id: timer.id });
   assert.equal(minutely.length, 0);
+  assert.equal(host.waiting(), 0);
 });
 
 test("a damaged file is kept and the last good copy carries on", async () => {
@@ -203,15 +220,7 @@ test("a good file is read as before and leaves nothing behind", async () => {
 });
 
 for (const copy of [false, true]) test(`timers that cannot be read are not replaced, and join the new ones within a minute${copy ? ", also with a copy" : ""}`, async (t) => {
-  const real = globalThis.setTimeout;
-  const minutely = [];
-  globalThis.setTimeout = (run, ms, ...args) => {
-    if (ms === MINUTE) minutely.push(run);
-    return real(run, ms, ...args);
-  };
-  t.after(() => {
-    globalThis.setTimeout = real;
-  });
+  const minutely = watchMinutely(t);
   const timers = (...names) => `${JSON.stringify({ version: 1, timers: names.map((name) => newCountdown(name, HOUR, realNow())) })}\n`;
   const place = space(copy ? { "timers.json.bak": timers("seen") } : {});
   const file = join(place.data, "timers.json");

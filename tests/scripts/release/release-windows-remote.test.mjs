@@ -9,6 +9,7 @@ import { portableName } from "../../../scripts/release/portable-zip.mjs";
 import { RELEASE_USAGE } from "../../../scripts/release/release-args.mjs";
 import { createClock } from "../../../scripts/release/timing.mjs";
 import { checkWindowsBuild } from "../../../scripts/release/windows-build.mjs";
+import { RELEASE_ENV } from "../../../scripts/heavy/releasePass.mjs";
 import { buildWindowsRemote, copyBack, remoteArgs, remoteDest, windowsRemoteProblem } from "../../../scripts/release/windows-remote.mjs";
 
 const VERSION = "0.3.18-beta.1";
@@ -77,6 +78,7 @@ test("a remote build replaces stale installers, comes back and is signed here", 
     clock: quietClock(),
     remote: (argv, config, options) => {
       calls.push({ argv, host: config.host, cwd: options.cwd });
+      assert.equal(options.env[RELEASE_ENV], "1", "the build goes first in the queue");
       return 0;
     },
     copy: (config, dest, into) => {

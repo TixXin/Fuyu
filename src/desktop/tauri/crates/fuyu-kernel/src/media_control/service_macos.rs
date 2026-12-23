@@ -4,6 +4,8 @@ use fuyu_platform::macos::{accessibility, apps, audio, audio_devices};
 use serde_json::{Map, Value};
 
 use super::adapter_macos::{self as adapter, Snapshot};
+use super::adapter_messages::published;
+use super::adapter_messages::{millis, number, text};
 use super::applescript_macos::{self as applescript, Track};
 use super::players::{
     custom_players_snapshot, default_player_label, friendly_app_label,
@@ -15,53 +17,15 @@ use super::state::{
     current_unix_millis, effective_output_peak, is_audio_peak_active, MediaSessionInfo,
     SilenceGate,
 };
-use super::timeline_clock::{self, track_key, Published};
+use super::timeline_clock::{self, track_key};
 
 const MAX_ARTWORK_BASE64: usize = 5_400_000;
 const PLAYING_PEAK: f32 = 0.4;
 
 static SILENCE_GATE: Mutex<SilenceGate> = Mutex::new(SilenceGate::new());
 
-fn text(info: &Map<String, Value>, key: &str) -> Option<String> {
-    info.get(key)
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .map(str::to_string)
-}
-
-fn number(info: &Map<String, Value>, key: &str) -> Option<f64> {
-    info.get(key).and_then(Value::as_f64).filter(|value| value.is_finite())
-}
-
-fn millis(info: &Map<String, Value>, key: &str) -> Option<i64> {
-    number(info, &format!("{key}Micros"))
-        .map(|micros| micros / 1000.0)
-        .or_else(|| number(info, key).map(|seconds| seconds * 1000.0))
-        .map(|ms| ms.max(0.0) as i64)
-}
-
-fn timestamp_ms(info: &Map<String, Value>) -> Option<i64> {
-    if let Some(micros) = number(info, "timestampEpochMicros") {
-        return Some((micros / 1000.0) as i64);
-    }
-    let stamp = text(info, "timestamp")?;
-    chrono::DateTime::parse_from_rfc3339(&stamp)
-        .ok()
-        .map(|time| time.timestamp_millis())
-}
-
 fn halted(info: &Map<String, Value>) -> bool {
     number(info, "playbackRate") == Some(0.0)
-}
-
-pub(super) fn published(info: &Map<String, Value>, fallback_ms: i64) -> Published {
-    Published {
-        position_ms: millis(info, "elapsedTime").unwrap_or(0),
-        updated_ms: Some(timestamp_ms(info).unwrap_or(fallback_ms)),
-        rate: number(info, "playbackRate").unwrap_or(1.0),
-        duration_ms: millis(info, "duration").unwrap_or(0),
-    }
 }
 
 pub(super) fn repeat_label(mode: Option<f64>) -> &'static str {

@@ -83,14 +83,14 @@ windowServices.provide(textActionsV1, {
 }, { owner: "text-actions" });
 
 const settingsOpened: string[] = [];
-let show: (text: string) => void = () => undefined;
+let show: (text: string, isUnsaved?: boolean) => void = () => undefined;
 
 function Page({ frame }: { frame: string }) {
-  const [opened, setOpened] = useState({ at: 1, text: "RAG is retrieval-augmented generation" });
-  if (frame === "dark") show = (text) => setOpened({ at: Date.now(), text });
+  const [opened, setOpened] = useState({ at: 1, text: "RAG is retrieval-augmented generation", isUnsaved: false });
+  if (frame === "dark") show = (text, isUnsaved = false) => setOpened({ at: Date.now(), text, isUnsaved });
   return (
     <div style={{ height: "100%" }}>
-      <TextActionsPanel visible openedAt={opened.at} text={opened.text} openTranslationSettings={() => settingsOpened.push(frame)} />
+      <TextActionsPanel visible openedAt={opened.at} text={opened.text} isUnsaved={opened.isUnsaved} openTranslationSettings={() => settingsOpened.push(frame)} />
     </div>
   );
 }
@@ -137,7 +137,7 @@ const key = (name: string, repeat = false) => act(async () => {
 });
 const click = (element: HTMLElement | null | undefined) => act(async () => { element?.click(); });
 const action = (label: string) => $$(".text-actions__action").find((item) => item.querySelector("span")?.textContent === label) ?? null;
-const reopen = (text: string) => act(async () => { show(text); });
+const reopen = (text: string, isUnsaved = false) => act(async () => { show(text, isUnsaved); });
 const done = () => until(() => $(".text-actions__result")?.dataset.state === "done");
 
 try {
@@ -205,6 +205,9 @@ try {
 
   await reopen("   ");
   check(await until(() => $(".text-actions__empty")?.textContent?.includes("没取到选中的文字") === true) && !$(".text-actions__bar"), "没取到文字时说明原因，不出动作");
+
+  await reopen("", true);
+  check(await until(() => $(".text-actions__empty")?.textContent === "没有取选中的文字：会弄丢剪贴板里的内容"), "剪贴板存不下来时说明没有取，不说没选中");
 
   await reopen("RAG is retrieval-augmented generation");
   await click(action("解释"));

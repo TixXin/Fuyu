@@ -107,6 +107,9 @@ test("Agent page rows and the Agent settings", async () => {
   assert.equal(DEFAULT_SETTINGS.agentHideClosed, true);
   assert.equal(normalizeSettings({}).agentHideClosed, true);
   assert.equal(normalizeSettings({ agentHideClosed: false }).agentHideClosed, false);
+  assert.equal(DEFAULT_SETTINGS.agentOrcaSessions, true);
+  assert.equal(normalizeSettings({}).agentOrcaSessions, true);
+  assert.equal(normalizeSettings({ agentOrcaSessions: false }).agentOrcaSessions, false);
   assert.equal(DEFAULT_SETTINGS.agentSessionHours, 24);
 });
 

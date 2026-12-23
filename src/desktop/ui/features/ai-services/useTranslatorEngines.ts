@@ -90,6 +90,7 @@ export function useTranslatorEngines(provider: TranslationProvider, active = tru
     ...engines
       .filter((item) => !isBuiltinTranslationProvider(item.engine))
       .map((item) => ({ value: item.engine, label: item.label?.[locale] ?? item.engine })),
+    ...(builtin || matched ? [] : [{ value: provider, label }]),
   ];
 
   return {

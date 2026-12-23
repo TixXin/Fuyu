@@ -313,7 +313,16 @@ pub fn update_reminder(key: &str, version: &str, ready: bool, locale: Locale) ->
     }
 }
 
+pub const PUT_BACK: &str = "put-back";
+pub const PUT_BACK_SCREENSHOTS: &str = "put-back-screenshots";
+
 pub fn reminder_action_label(id: &str, locale: Locale) -> Option<&'static str> {
+    if id == reminder_id(PUT_BACK_SCREENSHOTS) {
+        return Some(match locale {
+            Locale::Chinese => "清理旧截图",
+            Locale::English => "Clean up screenshots",
+        });
+    }
     is_update_reminder(id).then_some(match locale {
         Locale::Chinese => "查看更新",
         Locale::English => "Open Updates",
@@ -327,14 +336,17 @@ pub fn opens_on_body_click(id: &str) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReminderEffect {
     OpenUpdates,
+    OpenScreenshotHistory,
     None,
 }
 
 pub fn decide_reminder_action(id: &str, action: ReminderAction) -> ReminderEffect {
-    if is_update_reminder(id) && action == ReminderAction::Complete {
-        ReminderEffect::OpenUpdates
-    } else {
+    if !is_update_reminder(id) || action != ReminderAction::Complete || id == reminder_id(PUT_BACK) {
         ReminderEffect::None
+    } else if id == reminder_id(PUT_BACK_SCREENSHOTS) {
+        ReminderEffect::OpenScreenshotHistory
+    } else {
+        ReminderEffect::OpenUpdates
     }
 }
 

@@ -19,6 +19,7 @@ export type ErrorCode =
   | "file.write"
   | "fileShelf.quickLookFailed"
   | "fileShelf.shareFailed"
+  | "fileShelf.unreadable"
   | "file.create"
   | "file.backup"
   | "updateBackup.failed"
@@ -341,8 +342,10 @@ export type ErrorCode =
   | "profile.download"
   | "agentConfigDirs.notAbsolute"
   | "agentConfigDirs.notDirectory"
+  | "agentConfigDirs.oldHooks"
   | "agentConfigDirs.save"
   | "agentConfigDirs.unknownProvider"
+  | "agentHooks.busy"
   | "notificationVerify.badId"
   | "notificationVerify.unisolated"
   | "notificationVerify.start"
@@ -530,6 +533,7 @@ export const zhCN: ErrorsText = {
     "file.write": ({ path }) => `无法写入 ${path}。`,
     "fileShelf.quickLookFailed": "打不开快速查看。",
     "fileShelf.shareFailed": "打不开系统分享菜单。",
+    "fileShelf.unreadable": "暂时读不到文件中转的列表，每分钟会再试一次。",
     "file.create": ({ path }) => `无法创建 ${path}。`,
     "file.backup": ({ path }) => `无法备份 ${path}。`,
     "updateBackup.failed": "安装前没能备份数据，这次没有安装。",
@@ -851,8 +855,10 @@ export const zhCN: ErrorsText = {
     "profile.noSettings": "还没有可导出的设置。打开一次浮屿后再导出。",
     "profile.download": ({ url }) => `没能下载配置包 ${url}。`,
     "agentConfigDirs.unknownProvider": ({ provider }) => `不认识这个 AI Agent：${provider}。`,
+    "agentHooks.busy": "浮屿还在处理钩子，这次没有改动。请稍后再试；一直这样的话，请检查配置文件夹所在的盘是不是断开了。",
     "agentConfigDirs.notAbsolute": "请填写完整的文件夹路径（例如 D:\\Accounts\\.claude 或 ~/claude-work）。",
     "agentConfigDirs.notDirectory": ({ path }) => `${path} 是一个文件，不是文件夹，请选择配置目录。`,
+    "agentConfigDirs.oldHooks": ({ path }) => `已换到新文件夹，但没能清掉旧文件夹里的浮屿钩子：${path}。请先确认旧文件夹能打开、里面的配置没有写坏，再换回去移除钩子。`,
     "agentConfigDirs.save": "没能保存自定义配置目录设置。",
     "notificationVerify.badId": "通知验收必须提供独立的 32 位十六进制运行标识。",
     "notificationVerify.unisolated": "通知验收未隔离应用数据目录。",
@@ -1038,6 +1044,7 @@ export const en: ErrorsText = {
     "file.write": ({ path }) => `Could not write ${path}.`,
     "fileShelf.quickLookFailed": "Could not open Quick Look.",
     "fileShelf.shareFailed": "Could not open the system share menu.",
+    "fileShelf.unreadable": "Can't read the file shelf list right now. Trying again every minute.",
     "file.create": ({ path }) => `Could not create ${path}.`,
     "file.backup": ({ path }) => `Could not back up ${path}.`,
     "updateBackup.failed": "Could not back up your data before installing, so the update was not installed.",
@@ -1359,8 +1366,10 @@ export const en: ErrorsText = {
     "profile.noSettings": "There are no settings to export yet. Open Fuyu once, then export again.",
     "profile.download": ({ url }) => `Could not download the profile from ${url}.`,
     "agentConfigDirs.unknownProvider": ({ provider }) => `Unknown AI Agent: ${provider}.`,
+    "agentHooks.busy": "Fuyu is still working on the agents' hooks, so nothing was changed. Try again in a moment; if it keeps happening, check whether the drive with the config folder is disconnected.",
     "agentConfigDirs.notAbsolute": "Enter a full folder path (for example D:\\Accounts\\.claude or ~/claude-work).",
     "agentConfigDirs.notDirectory": ({ path }) => `${path} is a file, not a folder. Pick a config folder instead.`,
+    "agentConfigDirs.oldHooks": ({ path }) => `The folder was changed, but Fuyu's hooks could not be cleared from the old one: ${path}. Make sure that folder can be opened and its config is valid, then switch back and remove the hooks.`,
     "agentConfigDirs.save": "Could not save the custom Agent config folders.",
     "notificationVerify.badId": "Notification verification requires an isolated 32-digit hex run ID.",
     "notificationVerify.unisolated": "Notification verification did not isolate the app data folder.",

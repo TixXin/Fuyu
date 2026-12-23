@@ -62,6 +62,10 @@ export function checkUpdate(channel: UpdateChannel) {
   return invoke<UpdateInfo | null>("updater_check", { channel });
 }
 
+export function keepUpdateChannel(channel: UpdateChannel | null) {
+  return invoke<UpdateChannel | null>("updater_keep_channel", { channel });
+}
+
 export function downloadAndInstallUpdate(expectedVersion: string, expectedChannel: UpdateChannel) {
   const channel = new Channel<DownloadEvent>();
   channel.onmessage = () => {};

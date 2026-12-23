@@ -29,6 +29,15 @@ fn is_value_stop_byte(b: u8) -> bool {
     b.is_ascii_whitespace() || matches!(b, b'&' | b';' | b',' | b')' | b']' | b'}' | b'"' | b'\'' | b'<' | b'>')
 }
 
+fn redacted_prefix_len(slice: &str) -> Option<usize> {
+    [REDACTED, REDACTED_EMAIL].into_iter().find_map(|marker| {
+        slice
+            .strip_prefix(marker)
+            .filter(|rest| rest.as_bytes().first().is_none_or(|&b| is_value_stop_byte(b)))
+            .map(|_| marker.len())
+    })
+}
+
 fn is_sensitive_key(raw: &str) -> bool {
     let lower = raw.to_ascii_lowercase();
     if matches!(
@@ -148,6 +157,11 @@ fn redact_auth_schemes(input: &str) -> String {
                 ws += 1;
             }
             if ws > after_scheme && ws < bytes.len() && !is_value_stop_byte(bytes[ws]) {
+                if let Some(len) = redacted_prefix_len(&input[ws..]) {
+                    out.push_str(&input[i..ws + len]);
+                    i = ws + len;
+                    continue;
+                }
                 let mut end = ws;
                 while end < bytes.len() && !is_value_stop_byte(bytes[end]) {
                     end += 1;
@@ -219,6 +233,11 @@ fn redact_key_values(input: &str) -> String {
                             }
                         }
                     } else if cur < bytes.len() && !is_value_stop_byte(bytes[cur]) {
+                        if let Some(len) = redacted_prefix_len(&input[cur..]) {
+                            out.push_str(&input[i..cur + len]);
+                            i = cur + len;
+                            continue;
+                        }
                         let val_start = cur;
                         let mut val_end = val_start;
                         while val_end < bytes.len() && !is_value_stop_byte(bytes[val_end]) {
@@ -246,7 +265,7 @@ fn redact_key_values(input: &str) -> String {
 }
 
 fn is_benign_literal(val: &str) -> bool {
-    matches!(val, "-" | "null" | "true" | "false" | "none" | "None" | "[REDACTED]" | "Bearer" | "Basic")
+    matches!(val, "-" | "null" | "true" | "false" | "none" | "None" | "[REDACTED]" | "[REDACTED_EMAIL]" | "Bearer" | "Basic")
 }
 
 fn redact_known_prefixes(input: &str) -> String {
@@ -394,5 +413,18 @@ mod tests {
             redact_sensitive(utf8),
             "中文报错：token=[REDACTED] 邮箱 [REDACTED_EMAIL] 路径 /Users/测试/.fuyu"
         );
+    }
+
+    #[test]
+    fn redacting_already_redacted_text_leaves_it_unchanged() {
+        for raw in [
+            "token=abc123 [token=xyz] Authorization: Bearer eyJ.secret [Basic dXNlcjpwdw==]",
+            "GET https://alice:pw@dav.example.com/cal?api_key=abc&token=xyz",
+            r#"{"password":"s3cr3t","auth":"alice@example.com"}"#,
+            "token=[REDACTED] [Bearer [REDACTED]] auth=\"[REDACTED_EMAIL]\"",
+        ] {
+            let once = redact_sensitive(raw);
+            assert_eq!(redact_sensitive(&once), once, "{raw} -> {once}");
+        }
     }
 }

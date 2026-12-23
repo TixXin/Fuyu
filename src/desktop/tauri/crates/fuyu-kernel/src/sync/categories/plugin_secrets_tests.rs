@@ -100,7 +100,7 @@ impl Side {
     }
 
     fn sync(&mut self, backend: &dyn Backend, key: Option<&DataKey>) -> RoundResult {
-        let me = DeviceInfo { device_id: self.id.clone(), name: self.id.clone(), platform: "test".into(), app_version: "1.0.0".into(), last_sync_at: 0 };
+        let me = DeviceInfo { device_id: self.id.clone(), name: self.id.clone(), platform: "test".into(), app_version: "1.0.0".into(), last_sync_at: 0, older_until: None };
         let mut category = self.category();
         let mut categories: Vec<&mut dyn Category> = vec![&mut category];
         let mut backup = || Ok(());

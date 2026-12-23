@@ -8,6 +8,7 @@ use super::{
 
 pub const ISLAND_HOOK_BLOCK_BEGIN: &str = "# BEGIN Fuyu Agent Status Hooks";
 pub const ISLAND_HOOK_BLOCK_END: &str = "# END Fuyu Agent Status Hooks";
+const HOOK_EVENTS: [&str; 5] = ["UserPromptSubmit", "Stop", "SessionStart", "SessionEnd", "PermissionRequest"];
 const LEGACY_HOOK_BLOCK: (&str, &str) = ("# BEGIN FocuSD Agent Status Hooks", "# END FocuSD Agent Status Hooks");
 
 pub fn install_codex_status_hooks(
@@ -27,7 +28,14 @@ pub fn install_codex_status_hooks(
         build_codex_hook_block(running_script_path, status_script_path, async_session_start),
         &trust,
     );
-    let next = append_hook_block(&remove_managed_codex_hook_block(content), &block, newline_of(content));
+    let cleaned = remove_managed_codex_hook_block(content);
+    let next = append_hook_block(&cleaned, &block, newline_of(content));
+    if refuses_hook_tables(&cleaned) {
+        if cleaned != content {
+            write_text_file(config_path, &cleaned)?;
+        }
+        return Err("Codex config.toml writes hooks as an inline table or array, and TOML does not allow [[hooks.*]] tables next to it. Move them to [[hooks.<event>]] tables first".to_string());
+    }
     if original.as_deref() == Some(next.as_str()) {
         return Ok(());
     }
@@ -45,6 +53,12 @@ pub fn uninstall_codex_status_hooks(config_path: &Path) -> Result<(), String> {
         return Ok(());
     }
     write_or_remove(config_path, &cleaned, config_path.parent().unwrap_or(config_path))
+}
+
+pub fn refuses_hook_tables(content: &str) -> bool {
+    let is_toml = |text: &str| toml::from_str::<toml::Table>(text.trim_start_matches('\u{feff}')).is_ok();
+    let tables: String = HOOK_EVENTS.iter().map(|event| format!("\n[[hooks.{event}]]")).collect();
+    is_toml(content) && !is_toml(&format!("{content}{tables}"))
 }
 
 pub fn newline_of(content: &str) -> &'static str {

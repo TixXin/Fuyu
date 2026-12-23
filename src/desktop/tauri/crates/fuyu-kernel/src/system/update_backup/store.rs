@@ -79,6 +79,8 @@ pub struct Manifest {
     pub skipped: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings_times: Option<Entry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keeps: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -107,6 +109,7 @@ pub struct Request<'a> {
     pub snapshot: &'a str,
     pub now_millis: i64,
     pub stamp: &'a str,
+    pub keep_id: Option<&'a str>,
 }
 
 pub(super) fn failed(error: impl std::fmt::Display) -> UserError {
@@ -234,7 +237,7 @@ pub fn create(home: &Path, request: &Request) -> Result<BackupSummary, UserError
         let _ = fs::remove_dir_all(&temp);
         failed(error)
     })?;
-    prune(&root, KEEP);
+    prune(&root);
     Ok(summary(&id, &manifest))
 }
 
@@ -275,6 +278,7 @@ fn fill(home: &Path, dir: &Path, keys: &BTreeMap<String, String>, request: &Requ
         files,
         skipped,
         settings_times,
+        keeps: request.keep_id.filter(|id| is_backup_id(id)).map(str::to_owned),
     };
     let text = serde_json::to_vec_pretty(&manifest).map_err(failed)?;
     write_checked(&dir.join(MANIFEST), &text)?;
@@ -334,6 +338,11 @@ fn backups(root: &Path) -> Vec<(String, Manifest)> {
     found
 }
 
+pub fn updates_since(home: &Path, since: i64) -> Vec<(String, String)> {
+    let made_since = backups(&home.join(BACKUP_DIR)).into_iter().filter(|(_, manifest)| manifest.created_at > since);
+    made_since.map(|(_, manifest)| (manifest.from_version, manifest.to_version)).collect()
+}
+
 fn remove_leftovers(root: &Path) {
     let Ok(entries) = fs::read_dir(root) else { return };
     for entry in entries.flatten() {
@@ -343,8 +352,15 @@ fn remove_leftovers(root: &Path) {
     }
 }
 
-pub fn prune(root: &Path, keep: usize) {
-    for (id, _) in backups(root).into_iter().skip(keep) {
+fn prune(root: &Path) {
+    let found = backups(root);
+    let mut wanted: Vec<String> = found.iter().take(KEEP).filter_map(|(_, manifest)| manifest.keeps.clone()).collect();
+    wanted.extend(waiting(root).map(|pending| pending.id));
+    remove_older(root, &found, &wanted);
+}
+
+fn remove_older(root: &Path, found: &[(String, Manifest)], wanted: &[String]) {
+    for (id, _) in found.iter().skip(KEEP).filter(|(id, _)| !wanted.contains(id)) {
         let _ = fs::remove_dir_all(root.join(id));
     }
 }
@@ -420,6 +436,13 @@ fn waiting(root: &Path) -> Option<Pending> {
 
 pub(super) fn pending_rollback(home: &Path) -> Option<Rollback> {
     waiting(&home.join(BACKUP_DIR))?.rollback
+}
+
+pub(super) fn rename_marker(home: &Path, name: &str) -> std::io::Result<()> {
+    let root = home.join(BACKUP_DIR);
+    fuyu_base::fs_write::rename_file(&root.join(PENDING), &root.join(name))?;
+    let _ = fuyu_base::fs_write::remove_file(&root.join(PROGRESS));
+    Ok(())
 }
 
 pub(super) fn drop_marker(home: &Path) {
@@ -516,6 +539,9 @@ pub(super) fn apply_watched(home: &Path, replacing: &mut dyn FnMut(&str)) -> Res
         eprintln!("{error}");
     }
     drop_marker(home);
+    if restored.is_ok() {
+        remove_older(&root, &backups(&root), &[]);
+    }
     restored.map(|()| Some(id))
 }
 
@@ -531,11 +557,9 @@ fn put_back(home: &Path, dir: &Path, id: &str, replacing: &mut dyn FnMut(&str)) 
     verify(dir, &manifest).map_err(|error| format!("backup {id} is damaged: {error}"))?;
     let marker = serde_json::json!({ "id": id }).to_string();
     fuyu_base::fs_write::replace_file(&restored_marker(home), marker.as_bytes()).map_err(|error| format!("could not note the restore for sync: {error}"))?;
+    let times_in_backup = manifest.settings_times.is_some().then(|| fs::read(dir.join(FILES_DIR).join(SETTINGS_TIMES)));
+    let settings_times = times_in_backup.transpose().map_err(|error| format!("{SETTINGS_TIMES}: {error}"))?;
     settle_clipboard_db(home, &manifest, chrono::Utc::now().timestamp_millis());
-    let settings_come_back = manifest.files.iter().any(|entry| entry.path == SETTINGS_FILE);
-    if settings_come_back {
-        drop_settings_times(home)?;
-    }
     for entry in &manifest.files {
         let Some(relative) = safe_relative(&entry.path) else { continue };
         replacing(&entry.path);
@@ -544,11 +568,32 @@ fn put_back(home: &Path, dir: &Path, id: &str, replacing: &mut dyn FnMut(&str)) 
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", entry.path))?;
         }
-        fuyu_base::fs_write::replace_file(&target, &bytes).map_err(|error| format!("{}: {error}", entry.path))?;
-    }
-    if settings_come_back && manifest.settings_times.is_some() {
-        let bytes = fs::read(dir.join(FILES_DIR).join(SETTINGS_TIMES)).map_err(|error| format!("{SETTINGS_TIMES}: {error}"))?;
-        fuyu_base::fs_write::replace_file(&home.join(SETTINGS_TIMES), &bytes).map_err(|error| format!("{SETTINGS_TIMES}: {error}"))?;
+        if entry.path == SETTINGS_FILE {
+            replace_settings(home, &bytes, settings_times.as_deref())?;
+        } else {
+            fuyu_base::fs_write::replace_file(&target, &bytes).map_err(|error| format!("{}: {error}", entry.path))?;
+        }
     }
     Ok(())
+}
+
+fn replace_settings(home: &Path, settings: &[u8], times: Option<&[u8]>) -> Result<(), String> {
+    let put = |name: &str, bytes: &[u8]| fuyu_base::fs_write::replace_file(&home.join(name), bytes).map_err(|error| format!("{name}: {error}"));
+    let earlier = read_if_there(&home.join(SETTINGS_TIMES))?;
+    drop_settings_times(home)?;
+    if let Err(error) = put(SETTINGS_FILE, settings) {
+        if let Some(Err(lost)) = earlier.map(|bytes| put(SETTINGS_TIMES, &bytes)) {
+            eprintln!("could not put the times of the settings back: {lost}");
+        }
+        return Err(error);
+    }
+    times.map_or(Ok(()), |bytes| put(SETTINGS_TIMES, bytes))
+}
+
+fn read_if_there(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
 }

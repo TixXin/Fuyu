@@ -10,6 +10,7 @@ use crate::macos::{
 };
 use crate::messages_plugin::{self, SourceSwitch};
 use crate::user_error::UserError;
+use fuyu_kernel::im_sources::unread::UnreadBadge;
 use fuyu_kernel::qq_notifications::{
     history::MAX_ITEMS, notification_diagnostics, NotificationEvent, NotificationSnapshot,
     NotificationStatus, QQNotification,
@@ -24,7 +25,7 @@ static SERVICE: OnceLock<Arc<NotificationService>> = OnceLock::new();
 #[derive(Default)]
 struct NotificationState {
     snapshot: NotificationSnapshot,
-    unread: u32,
+    unread: UnreadBadge,
     auto_clear: bool,
 }
 
@@ -94,17 +95,17 @@ fn apply(state: &mut NotificationState, reading: Badge, now: i64) -> Option<Opti
         Badge::NotAllowed => state.snapshot.status = NotificationStatus::PermissionRequired,
         Badge::NotInDock => {
             state.snapshot.status = NotificationStatus::Listening;
-            state.unread = 0;
+            state.unread.out_of_sight();
         }
         Badge::Label(None) => {
             state.snapshot.status = NotificationStatus::Listening;
-            state.unread = 0;
+            state.unread.cleared(now);
             state.forget_seen(now);
         }
         Badge::Label(Some(label)) => {
             let unread = dock_badges::unread(&label);
             state.snapshot.status = NotificationStatus::Listening;
-            if unread > state.unread {
+            if state.unread.grew_to(unread, now) {
                 let id = format!("qq-badge-{now}");
                 state.snapshot.items.insert(
                     0,
@@ -119,7 +120,6 @@ fn apply(state: &mut NotificationState, reading: Badge, now: i64) -> Option<Opti
                 state.snapshot.items.truncate(MAX_ITEMS);
                 newest = Some(id);
             }
-            state.unread = unread;
         }
     }
     if state.snapshot == before {
@@ -320,6 +320,7 @@ mod tests {
     fn each_rise_of_the_badge_is_one_new_item() {
         let mut state = NotificationState::default();
         state.snapshot.enabled = true;
+        assert_eq!(apply(&mut state, Badge::Label(None), 1), Some(None));
         assert_eq!(
             apply(&mut state, Badge::Label(Some("3".into())), 5),
             Some(Some("qq-badge-5".into()))
@@ -341,10 +342,22 @@ mod tests {
     }
 
     #[test]
+    fn old_unread_messages_are_only_a_baseline() {
+        let mut state = NotificationState::default();
+        state.snapshot.enabled = true;
+        assert_eq!(apply(&mut state, Badge::Label(Some("3".into())), 5), Some(None));
+        assert!(state.snapshot.items.is_empty());
+        assert_eq!(apply(&mut state, Badge::NotInDock, 8), None);
+        assert_eq!(apply(&mut state, Badge::Label(Some("3".into())), 11), None);
+        assert_eq!(apply(&mut state, Badge::Label(Some("4".into())), 14), Some(Some("qq-badge-14".into())));
+    }
+
+    #[test]
     fn a_cleared_badge_forgets_only_what_arrived_before_it_when_auto_clear_is_on() {
         let mut state = NotificationState::default();
         state.snapshot.enabled = true;
         state.auto_clear = true;
+        assert_eq!(apply(&mut state, Badge::Label(None), 1), Some(None));
         assert!(apply(&mut state, Badge::Label(Some("1".into())), 10).is_some());
         assert_eq!(
             apply(&mut state, Badge::NotInDock, 20),

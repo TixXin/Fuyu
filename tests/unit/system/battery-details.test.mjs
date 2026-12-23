@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   appendBatterySample,
   batteryChipText,
+  batteryStateOf,
   DEFAULT_BATTERY_PREFS,
   formatBatteryDuration,
   formatCompactDuration,
@@ -50,4 +51,9 @@ test("battery formatting and chip text handle percent, duration, watts and fallb
   assert.equal(batteryChipText({ level: 84, pluggedIn: false, remainingMinutes: 195 }, "time"), "3h15");
   assert.equal(batteryChipText({ level: 84, pluggedIn: true, timeToFullMinutes: 40 }, "time"), "40m");
   assert.equal(batteryChipText({ level: 100, pluggedIn: true, timeToFullMinutes: null }, "time"), "100%");
+});
+
+test("a laptop on power that is not charging does not say it is charging", () => {
+  const on = (more) => batteryStateOf({ level: 80, pluggedIn: true, charging: false, ...more });
+  assert.deepEqual([on({}), on({ charging: true }), on({ level: 100 }), on({ level: 100, charging: true }), on({ pluggedIn: false }), on({ level: null })], ["pluggedIn", "charging", "charged", "charging", "onBattery", "pluggedIn"]);
 });

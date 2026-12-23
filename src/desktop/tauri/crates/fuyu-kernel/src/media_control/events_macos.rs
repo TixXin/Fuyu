@@ -23,7 +23,7 @@ pub fn start(events: &Arc<dyn EventSink>) -> Result<(), String> {
     adapter::start(move |change| {
         let kind = match change {
             Change::Track => "track",
-            Change::Playback | Change::Artwork | Change::Other => "playback",
+            Change::Playback | Change::Artwork | Change::Position | Change::Other => "playback",
         };
         let change = SessionChange {
             kind,

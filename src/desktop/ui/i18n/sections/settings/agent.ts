@@ -121,6 +121,8 @@ export type SettingsAgentText = {
   hideFinishedHint: string;
   hideClosed: string;
   hideClosedHint: string;
+  orcaSessions: string;
+  orcaSessionsHint: string;
   showElapsed: string;
   showElapsedHint: string;
   showModel: string;
@@ -577,6 +579,8 @@ export const zhCN: SettingsAgentText = {
   hideFinishedHint: "隐藏已完成和失败的会话，只留正在运行、等待确认和可能中断的。",
   hideClosed: "隐藏已退出的会话",
   hideClosedHint: "Claude Code 或 Codex 已经退出的会话不再列出，SessionEnd hook 没触发也算：按进程是否还在判断，远程电脑上的 Claude Code 会话同样适用。",
+  orcaSessions: "列出 Orca 里的其他会话",
+  orcaSessionsHint: "开在 Orca 里、浮屿还没列出的 Agent 会话也显示，例如没连接的或不在支持名单里的，点一下跳到 Orca 里的那个聊天或终端。只读取，不改动 Orca；没开 Orca 时不运行。",
   showElapsed: "显示运行时长",
   showElapsedHint: "进行中的会话显示\"已运行多久\"，每秒更新；结束的显示这一轮\"用时多久\"。从最近一次提问开始算。",
   showModel: "显示模型和推理强度",
@@ -1046,6 +1050,8 @@ export const en: SettingsAgentText = {
   hideFinishedHint: "Hide finished and failed sessions; keep running, waiting and possibly stalled ones.",
   hideClosed: "Hide sessions that have quit",
   hideClosedHint: "Sessions whose Claude Code or Codex has quit are no longer listed, even when the SessionEnd hook did not run: told by whether the process still runs, for Claude Code sessions on remote computers too.",
+  orcaSessions: "List other sessions from Orca",
+  orcaSessionsHint: "Also show agent sessions open in Orca that Fuyu does not list yet, such as agents that are not connected or not supported. Click one to jump to its chat or terminal in Orca. Read only: nothing in Orca is changed, and nothing runs while Orca is closed.",
   showElapsed: "Show how long it has run",
   showElapsedHint: "A session in progress shows how long it has been running, updated every second; a finished one shows how long its last turn took. Counted from the latest prompt.",
   showModel: "Show the model and effort",

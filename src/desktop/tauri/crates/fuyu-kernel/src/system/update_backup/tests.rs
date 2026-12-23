@@ -13,7 +13,7 @@ fn temp_home(name: &str) -> PathBuf {
 }
 
 fn request<'a>(stamp: &'a str, at: i64, snapshot: &'a str) -> Request<'a> {
-    Request { from_version: "0.3.9", to_version: "0.4.0", snapshot, now_millis: at, stamp }
+    Request { from_version: "0.3.9", to_version: "0.4.0", snapshot, now_millis: at, stamp, keep_id: None }
 }
 
 fn seed(home: &Path) {
@@ -250,4 +250,26 @@ fn the_times_of_the_settings_go_back_together_with_the_settings() {
         fs::write(&times, "new times").unwrap();
     }
     let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn the_settings_and_their_times_change_together_or_not_at_all_when_a_file_is_in_the_way() {
+    for (blocked, times_after) in [("todos.json", "old times"), ("settings.json", "new times")] {
+        let home = temp_home(&format!("settings-times-{blocked}"));
+        let times = home.join("settings-sync-meta.json");
+        seed(&home);
+        fs::write(&times, "old times").unwrap();
+        store::create(&home, &request("20261115-100000", 1, "{}")).unwrap();
+        fs::write(home.join("settings.json"), "{\"a\":2}").unwrap();
+        fs::write(&times, "new times").unwrap();
+        fs::remove_file(home.join(blocked)).unwrap();
+        fs::create_dir_all(home.join(blocked).join("in-the-way")).unwrap();
+        store::prepare_restore(&home, "pre-update-0.3.9-20261115-100000").unwrap();
+        assert!(store::apply_pending(&home).unwrap_err().contains(blocked));
+        assert_eq!(fs::read_to_string(&times).unwrap(), times_after, "{blocked}");
+        if blocked != "settings.json" {
+            assert_eq!(fs::read_to_string(home.join("settings.json")).unwrap(), "{\"a\":1}");
+        }
+        let _ = fs::remove_dir_all(&home);
+    }
 }

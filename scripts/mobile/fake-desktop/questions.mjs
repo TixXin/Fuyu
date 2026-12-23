@@ -19,7 +19,7 @@ export const QUESTION_SAMPLES = {
     ];
     return {
       kind: "question",
-      agent: "claudeCode",
+      agent: "codex",
       sessionId: "s-ask",
       toolName: "AskUserQuestion",
       toolInput: { questions },
@@ -127,7 +127,7 @@ export const QUESTION_SAMPLES = {
     ];
     return {
       kind: "question",
-      agent: "claudeCode",
+      agent: "codex",
       sessionId: "s-ask",
       toolName: "AskUserQuestion",
       toolInput: { questions },

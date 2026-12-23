@@ -12,6 +12,7 @@ import { setOnboardingLaunchMode } from "../../../src/desktop/ui/windows/onboard
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import { animationsDone, steady, until } from "../shared/pollUntil";
 import { SAMPLE_QR, stubCommunityFetch } from "./onboardingFetch";
+import { releaseNotesLoaded } from "./onboardingNotes";
 
 const query = new URLSearchParams(location.search);
 const automated = query.has("test");
@@ -345,7 +346,7 @@ if (!automated) {
     const focus = JSON.parse(localStorage.getItem("fuyu-settings-focus") ?? "{}") as { section?: string; bundle?: string; marketBundles?: string[] };
     check(focus.section === "pluginMarket" && focus.bundle === "persona-developer" && focus.marketBundles?.join() === "persona-developer,persona-ai" && opens() === before.opens + 1 && closes() === before.closes + 1, "Confirming cancellation opens Settings on the plugin market with picked bundles and finishes onboarding");
     await offer(null); await act(async () => { root.unmount(); });
-    setOnboardingLaunchMode("whatsNew", "0.3.13");
+    await releaseNotesLoaded("0.3.13", appVersion); setOnboardingLaunchMode("whatsNew", "0.3.13");
     const whatsNewRoot = createRoot(document.getElementById("root")!);
     await act(async () => { whatsNewRoot.render(<StrictMode><I18nProvider><OnboardingWindow /></I18nProvider></StrictMode>); });
     await placeIsland(closed); await until(() => Boolean(document.querySelector(".whats-new__pill")));
@@ -364,7 +365,7 @@ if (!automated) {
 
     await act(async () => { whatsNewRoot.unmount(); });
     appVersion = "0.3.18-beta.2";
-    setOnboardingLaunchMode("whatsNew", "0.3.17");
+    await releaseNotesLoaded("0.3.17", appVersion); setOnboardingLaunchMode("whatsNew", "0.3.17");
     const spanRoot = createRoot(document.getElementById("root")!);
     await act(async () => { spanRoot.render(<StrictMode><I18nProvider><OnboardingWindow /></I18nProvider></StrictMode>); });
     await placeIsland(closed);

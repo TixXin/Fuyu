@@ -37,6 +37,9 @@ export function verifyRpcOwnership(method, params, allowedPlugins, entryOfId = n
     }
     return true;
   }
+  if (method === "pluginKernel.windowClaim") {
+    return typeof params?.pluginId === "string" && allowedPlugins.has(params.pluginId);
+  }
   if (method === "pluginKernel.windowControl") {
     const plugin = params?.pluginId;
     if (typeof plugin !== "string" || !allowedPlugins.has(plugin)) return false;
@@ -175,8 +178,8 @@ export async function pickOrSpawnDomainSlot(pool, plugin) {
   const maxForDomain = domain === "official" ? pool.maxOfficialWorkers : pool.maxWorkers;
   const maxExtra = domain === "official" ? (pool.maxOfficialQuarantineWorkers ?? 1) : (pool.maxQuarantineWorkers ?? 2);
   const limits = pool.slotSaturationLimits(domain);
-  const splitting = domain === "official" && [...pool.quarantined].some((id) => pool.domainOfEntry(id) === domain && pool.quarantined.bucketOf(id) !== null);
-  if (splitting && !pool.quarantined.has(plugin)) pool.quarantined.add(plugin, 1);
+  const split = domain === "official" ? [...pool.quarantined].find((id) => pool.domainOfEntry(id) === domain && pool.quarantined.bucketOf(id) !== null) : undefined;
+  if (split !== undefined && !pool.quarantined.has(plugin)) pool.quarantined.join(plugin, 1, split);
   if (!pool.quarantined.has(plugin)) {
     const { bestOpen, lightest, healthyCount } = selectHealthyWorkerSlot(pool.slots.values(), pool.quarantined, limits, domain);
     if (bestOpen) return bestOpen;

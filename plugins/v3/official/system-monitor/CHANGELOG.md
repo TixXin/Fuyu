@@ -1,5 +1,13 @@
 # 更新记录 · Changelog
 
+## 1.4.2
+
+- Mac 上后台少起很多系统程序：监控页关着、收起条没开时，每分钟从 36 次降到 4 次；收起条用默认设置时从约 50 次降到 34 次。网速和电量改向浮屿要，不再运行 `netstat` 和 `pmset`（更旧的浮屿照旧运行）；页关着时 GPU 曲线改为 15 秒记一次；没有地方显示内存时不再读内存。
+- Mac 上收起条的系统盘剩余空间不再每 30 秒运行一次 `osascript`：平时直接读系统文件接口，每 5 分钟或剩余空间变化超过 1 GB 时才重新核对可清除空间。显示的口径不变。
+
+- On Mac, far fewer system programs are started in the background: with the page closed and no collapsed bar, 4 a minute instead of 36; with the default collapsed bar, 34 instead of about 50. Network speed and battery now come from Fuyu instead of `netstat` and `pmset` (older Fuyu versions keep using them), the GPU chart is recorded every 15 seconds while the page is closed, and memory is not read when nothing shows it.
+- On Mac, system disk free space on the collapsed bar no longer runs `osascript` every 30 seconds: it reads the filesystem directly and checks purgeable space again every 5 minutes or after a change of more than 1 GB. The figure still matches System Settings.
+
 ## 1.4.1
 
 - Windows 上收起条显示网速、电池电量，或后台记录网速和 GPU 曲线时，不再常驻 PowerShell 进程（约 60–120 MB 内存）：这两样改向浮屿自己要，要浮屿 0.3.17 或更新的版本，更旧的浮屿照旧用 PowerShell。网速只算真实网卡，开着 VPN 时不再把同一份流量算两遍。清单因此多了一项「读系统状态」权限。

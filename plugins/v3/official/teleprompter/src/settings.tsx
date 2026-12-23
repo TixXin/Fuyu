@@ -131,7 +131,7 @@ export default function apply(ctx: Context) {
           <ScriptList
             scripts={scripts}
             activeId={playback.activeId}
-            speed={settings.speed}
+            settings={settings}
             invoke={invoke}
             onError={setError}
           />

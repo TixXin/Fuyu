@@ -47,7 +47,8 @@ fn layer_target(front: bool) -> &'static str {
 }
 
 fn format_class(raw: &str) -> String {
-    sanitize_single_line(raw, MAX_CLASS_CHARS).replace(' ', "_")
+    let kind = raw.split('[').next().unwrap_or_default();
+    sanitize_single_line(kind, MAX_CLASS_CHARS).replace(' ', "_")
 }
 
 pub fn format_line(time: &str, version: &str, event: ZOrderEvent<'_>) -> String {
@@ -135,7 +136,7 @@ mod tests {
                 "0.3.17",
                 ZOrderEvent::CoverRaise {
                     ok: true,
-                    class_name: "Chrome WidgetWin\n1",
+                    class_name: "Chrome WidgetWin\n1[report.exe;;1]",
                     ex_style: 0x0000_0008,
                 }
             ),

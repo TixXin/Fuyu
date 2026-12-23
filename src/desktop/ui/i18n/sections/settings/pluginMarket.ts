@@ -64,6 +64,7 @@ export type SettingsPluginMarketText = {
   downloadSource: (name: string, time: string) => string;
   settingsSearch: { heading: string; installed: string; open: (name: string) => string };
   loading: string;
+  loadingFirst: string;
   offline: { title: string; body: string; openPlugins: string };
   error: { cachedTitle: string; cachedBody: (time: string | null) => string; retry: string; title: string; body: string };
   emptyIndex: { title: string; body: string };
@@ -407,6 +408,7 @@ export const zhCN: SettingsPluginMarketText = {
   downloadSource: (name, time) => `最近一次下载走的是 ${name}（${time}）。连不上 GitHub 时会自动换镜像，签名照样校验。`,
   settingsSearch: { heading: "插件市场里有", installed: "已安装", open: (name) => `在插件市场查看「${name}」` },
   loading: "正在读取市场目录…",
+  loadingFirst: "第一次打开，正在下载市场目录…连不上 GitHub 时会自动换镜像，可能要等十几秒。",
   offline: {
     title: "插件功能没在运行",
     body: "插件功能开着并且启动好之后，才能逛市场和安装插件。去插件页看看是怎么回事。",
@@ -862,6 +864,7 @@ export const en: SettingsPluginMarketText = {
   downloadSource: (name, time) => `Last downloaded through ${name} (${time}). When GitHub can't be reached it switches to a mirror; signatures are still checked.`,
   settingsSearch: { heading: "In the plugin market", installed: "Installed", open: (name) => `See ${name} in the plugin market` },
   loading: "Loading the market…",
+  loadingFirst: "First visit: downloading the market list… If GitHub can't be reached, Fuyu switches to a mirror, which can take a little longer.",
   offline: {
     title: "Plugins aren't running",
     body: "Plugins need to be on and started before you can browse the market or install anything. Check the plugin page to see why.",

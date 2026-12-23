@@ -5,6 +5,10 @@ import "../../../src/desktop/ui/styles/tokens.css";
 import { I18nProvider } from "../../../src/desktop/ui/i18n";
 import { ScreenshotHistoryPanel } from "../../../src/desktop/ui/features/screenshot/ScreenshotHistoryPanel";
 import { ClipboardHistoryPanel } from "../../../src/desktop/ui/features/clipboard/ClipboardHistoryPanel";
+import { ScreenshotSettingsPage } from "../../../src/desktop/ui/features/screenshot/ScreenshotSettingsPage";
+import { saveScreenshotSettings, loadScreenshotSettings } from "../../../src/desktop/ui/features/screenshot/storage";
+import { focusSection } from "../../../src/desktop/ui/lib/settings/sectionFocus";
+import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
 import type { ClipboardHistorySnapshot } from "../../../src/desktop/ui/features/clipboard/api";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
@@ -20,6 +24,7 @@ let shots = [
   { path: `${DIR}b.png`, takenAt: recent - 30_000, thumbnail: THUMB, width: 3200, height: 1000, words: [[word("会议", 0.5, 0.5), word("纪要", 0.7, 0.5)]] },
   { path: `${DIR}a.png`, takenAt: today.getTime() - 86_400_000 * 3 + 3_600_000 * 9, thumbnail: null, width: 0, height: 0, words: null },
 ];
+const firstShot = shots[0];
 const calls: { command: string; payload: unknown }[] = [];
 mockIPC((command, payload) => {
   calls.push({ command, payload });
@@ -71,6 +76,40 @@ const clip = document.getElementById("clip")!;
 const tiles = () => [...page.querySelectorAll<HTMLElement>(".screenshot-history__item")];
 const days = () => [...page.querySelectorAll<HTMLElement>(".screenshot-history__day-title")].map((title) => title.textContent);
 const clock = (time: number) => `${String(new Date(time).getHours()).padStart(2, "0")}:${String(new Date(time).getMinutes()).padStart(2, "0")}`;
+
+async function checkSettingsJump() {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const asked = () => [...host.querySelectorAll("button")].find((button) => button.textContent === "删除历史");
+  const open = () => root.render(<I18nProvider><ScreenshotSettingsPage tab="screenshot" settings={DEFAULT_SETTINGS} onSettingsChange={() => {}} onOpenShortcuts={() => {}} /></I18nProvider>);
+  const kept = shots;
+  const old = [{ ...firstShot, path: `${DIR}old.png` }];
+  shots = old;
+  saveScreenshotSettings({ ...loadScreenshotSettings(), historyDays: 0 });
+  await act(async () => open());
+  await wait(20);
+  check(!asked(), "Opening the screenshot settings does not ask about old screenshots by itself");
+  await act(async () => focusSection("screenshotHistory"));
+  await wait(20);
+  check(asked(), "The reminder's button asks whether to delete the screenshots kept meanwhile");
+  await act(async () => asked()!.click());
+  await wait(20);
+  check(shots.length === 0 && !asked(), "Confirming deletes them");
+  await act(async () => focusSection("screenshotHistory"));
+  await wait(20);
+  check(!asked(), "With nothing left the page only opens");
+  await act(async () => root.unmount());
+  shots = old;
+  focusSection("screenshotHistory");
+  const again = createRoot(host);
+  await act(async () => again.render(<I18nProvider><ScreenshotSettingsPage tab="screenshot" settings={DEFAULT_SETTINGS} onSettingsChange={() => {}} onOpenShortcuts={() => {}} /></I18nProvider>));
+  await wait(20);
+  check(asked(), "It also asks when the page opens after the button was pressed");
+  await act(async () => again.unmount());
+  host.remove();
+  shots = kept;
+}
 
 async function runChecks() {
   try {
@@ -129,6 +168,8 @@ async function runChecks() {
       check(tiles().length === left - 1, `Delete removes it at once (${left - 1} left)`);
     }
     check(page.querySelector(".island-list-empty")?.textContent?.includes("还没有截图"), "With nothing left, it says how screenshots get here");
+
+    await checkSettingsJump();
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";

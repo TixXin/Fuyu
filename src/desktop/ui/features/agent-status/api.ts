@@ -64,7 +64,7 @@ export type AgentSessionSummary = {
   sessionId: string;
   cwd: string | null;
   title: string | null;
-  titleSource?: "rename" | "agent" | "prompt" | "folder" | null;
+  titleSource?: "rename" | "agent" | "prompt" | "folder" | "orca" | null;
   model: string | null;
   effort: string | null;
   phase: Exclude<AgentTaskPhase, "idle">;

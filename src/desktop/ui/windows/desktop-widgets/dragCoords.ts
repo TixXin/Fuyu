@@ -48,10 +48,13 @@ export function resolveResizeStageOffset(
   pending: CanvasFrame | null,
   innerWidth: number,
   innerHeight: number,
+  pixelRatio: number,
 ): { left: number; top: number } | null {
   if (!pending) return null;
   if (Math.abs(innerWidth - pending.width) > 2 || Math.abs(innerHeight - pending.height) > 2) {
     return null;
   }
-  return { left: -pending.x, top: -pending.y };
+  const ratio = Number.isFinite(pixelRatio) && pixelRatio > 0 ? pixelRatio : 1;
+  const onPixel = (start: number) => -(Math.round(Math.floor(start) * ratio) / ratio);
+  return { left: onPixel(pending.x), top: onPixel(pending.y) };
 }

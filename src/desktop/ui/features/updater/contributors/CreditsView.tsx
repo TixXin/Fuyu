@@ -34,55 +34,56 @@ export function CreditsView({ dataset }: { dataset: ContributorsDataset }) {
   const [finished, setFinished] = useState(false);
   const [wheelHolding, setWheelHolding] = useState(false);
 
-  const pausedRef = useRef(paused);
+  const running = !reducedMotion && !paused && !hovering && !finished && !wheelHolding;
   const speedRef = useRef(speed);
-  const hoveringRef = useRef(hovering);
-  const finishedRef = useRef(finished);
-  const wheelUntilRef = useRef(0);
+  const wheelTimerRef = useRef<number | null>(null);
   const scrollFloatRef = useRef(0);
 
-  pausedRef.current = paused;
   speedRef.current = speed;
-  hoveringRef.current = hovering;
-  finishedRef.current = finished;
 
   useEffect(() => {
-    if (reducedMotion) return;
+    if (!running) return;
     let rafId = 0;
     let lastTs = 0;
+    scrollFloatRef.current = viewportRef.current?.scrollTop ?? 0;
     const tick = (ts: number) => {
       const vp = viewportRef.current;
       if (!vp) return;
-      if (!lastTs) lastTs = ts;
-      const dt = Math.min(48, ts - lastTs);
+      const dt = lastTs ? Math.min(48, ts - lastTs) : 0;
       lastTs = ts;
       const maxScroll = Math.max(0, vp.scrollHeight - vp.clientHeight);
-      if (wheelUntilRef.current > 0 && ts >= wheelUntilRef.current) {
-        wheelUntilRef.current = 0;
-        scrollFloatRef.current = vp.scrollTop;
-        setWheelHolding(false);
-      }
-      const canRun = !pausedRef.current && !hoveringRef.current && ts >= wheelUntilRef.current && !finishedRef.current;
-      if (canRun && maxScroll > 0) {
+      if (maxScroll > 0) {
         scrollFloatRef.current += (dt / 1000) * BASE_SPEED_PX_PER_SEC * speedRef.current;
         if (scrollFloatRef.current >= maxScroll) {
           scrollFloatRef.current = maxScroll;
           vp.scrollTop = maxScroll;
-          finishedRef.current = true;
           setFinished(true);
-        } else {
-          vp.scrollTop = scrollFloatRef.current;
+          return;
         }
+        vp.scrollTop = scrollFloatRef.current;
       }
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [reducedMotion]);
+  }, [running]);
+
+  const releaseWheel = () => {
+    if (wheelTimerRef.current !== null) window.clearTimeout(wheelTimerRef.current);
+    wheelTimerRef.current = null;
+    setWheelHolding(false);
+  };
+
+  useEffect(
+    () => () => {
+      if (wheelTimerRef.current !== null) window.clearTimeout(wheelTimerRef.current);
+    },
+    [],
+  );
 
   const holdWheel = (ms: number) => {
-    wheelUntilRef.current = performance.now() + ms;
-    if (viewportRef.current) scrollFloatRef.current = viewportRef.current.scrollTop;
+    if (wheelTimerRef.current !== null) window.clearTimeout(wheelTimerRef.current);
+    wheelTimerRef.current = window.setTimeout(releaseWheel, ms);
     setWheelHolding(true);
     setFinished(false);
   };
@@ -90,20 +91,17 @@ export function CreditsView({ dataset }: { dataset: ContributorsDataset }) {
   const togglePlay = () => {
     if (finished) {
       if (viewportRef.current) viewportRef.current.scrollTop = 0;
-      scrollFloatRef.current = 0;
       setFinished(false);
       setPaused(false);
       return;
     }
-    if (viewportRef.current) scrollFloatRef.current = viewportRef.current.scrollTop;
     setPaused((prev) => !prev);
   };
 
   const replay = () => {
     if (viewportRef.current) viewportRef.current.scrollTop = 0;
     scrollFloatRef.current = 0;
-    wheelUntilRef.current = 0;
-    setWheelHolding(false);
+    releaseWheel();
     setFinished(false);
     setPaused(false);
   };
@@ -113,7 +111,6 @@ export function CreditsView({ dataset }: { dataset: ContributorsDataset }) {
     if (!vp) return;
     const maxScroll = Math.max(0, vp.scrollHeight - vp.clientHeight);
     vp.scrollTop = maxScroll;
-    scrollFloatRef.current = maxScroll;
     setFinished(true);
   };
 
@@ -123,7 +120,7 @@ export function CreditsView({ dataset }: { dataset: ContributorsDataset }) {
   const coders = dataset.codeContributors.filter((p) => p.tier === "code");
   const communityText = pickLocalized(dataset.community, locale);
 
-  const isStatusPaused = reducedMotion || finished || paused || hovering || wheelHolding;
+  const isStatusPaused = !running;
   const statusLabel = reducedMotion
     ? text.credits.reduced
     : finished
@@ -196,10 +193,7 @@ export function CreditsView({ dataset }: { dataset: ContributorsDataset }) {
           ref={viewportRef}
           className="contrib-credits__viewport"
           onMouseEnter={() => setHovering(true)}
-          onMouseLeave={() => {
-            setHovering(false);
-            if (viewportRef.current) scrollFloatRef.current = viewportRef.current.scrollTop;
-          }}
+          onMouseLeave={() => setHovering(false)}
           onWheel={() => holdWheel(1800)}
           onTouchStart={() => holdWheel(2400)}
         >

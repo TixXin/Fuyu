@@ -1,9 +1,10 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { alive, availableRamGB, readSlots, readTickets, sleepSync, writeTicket } from "./queue.mjs";
+import { alive, availableRamGB, readSlots, readTickets, refreshTicket, sleepSync, writeTicket } from "./queue.mjs";
 
 const NOTE_EVERY_MS = 30_000;
+const COLLECT_MS = 3 * 60_000;
 const RUNNER = /(^|[\\/])run-regression\.mjs$/;
 
 export function isRegression(command) {
@@ -72,6 +73,7 @@ export function acquireBrowsers({
   want,
   dir,
   cap,
+  release = false,
   freeRam = availableRamGB,
   isAlive = alive,
   now = Date.now,
@@ -84,15 +86,17 @@ export function acquireBrowsers({
   const slotDir = path.join(dir, "browsers");
   mkdirSync(queue, { recursive: true });
   mkdirSync(slotDir, { recursive: true });
-  const owner = { pid, label, cwd: process.cwd(), since: now() };
+  const owner = { pid, label, cwd: process.cwd(), since: now(), ...(release ? { release } : {}) };
   const ticket = writeTicket(queue, owner);
   let noted = 0;
   try {
     for (;;) {
+      refreshTicket(queue, ticket, owner);
       const held = readSlots(slotDir, { isAlive, now });
       const ahead = readTickets(queue, isAlive).filter((entry) => entry.name < ticket).length;
       const free = cap - held.length;
-      if (free > 0 && ahead === 0) {
+      const collecting = release && free < Math.min(want, cap) && now() - owner.since < COLLECT_MS;
+      if (free > 0 && ahead === 0 && !collecting) {
         const ramCap = ramBrowserLimit(freeRam());
         const grant = Math.max(1, Math.min(want, free, ramCap));
         const taken = claim(slotDir, cap, grant, { ...owner, since: now() });

@@ -194,13 +194,20 @@ export type SettingsPluginPageText = {
       manual: (names: string) => string;
       tooLarge: (names: string) => string;
       dismiss: string;
-      failed: (detail: string) => string;
+      failed: string;
+      retry: string;
+      closeFailed: string;
       settings: (count: number) => string;
       settingsBody: (names: string) => string;
       setAgain: (detail: string) => string;
       held: (detail: string) => string;
+      heldSecure: (detail: string) => string;
+      nothingWritten: string;
       noAddress: string;
+      on: string;
+      off: string;
       moveAddresses: string;
+      moveAll: string;
       useTheirs: string;
       keepMine: string;
       applying: string;
@@ -643,13 +650,20 @@ export const zhCN: SettingsPluginPageText = {
       manual: (names) => `${names} 是从文件安装的，不会同步，要用安装包自己再装一次。`,
       tooLarge: (names) => `${names} 的设置太大，没有带过来，装好后要重新设置。`,
       dismiss: "不用了",
-      failed: (detail) => `没装上或没改成：${detail}`,
+      failed: "有的没装上或没改成",
+      retry: "重试",
+      closeFailed: "知道了",
       settings: (count) => `${count} 个插件的设置和另一台设备上的不一样`,
       settingsBody: (names) => `${names}。可以换成那边的设置，也可以保留这台设备上的；换设置时有的插件会重启一次。`,
       setAgain: (detail) => `这些要在这台电脑上重新设置：${detail}。`,
       held: (detail) => `这些插件在这台电脑上存着密钥，换设置时先保留本机的服务器地址：${detail}。地址也换掉的话，密钥会发往新地址。`,
+      heldSecure: (detail) => `这些插件在这台电脑上存着密钥，换设置时先保留本机的加密设置：${detail}。换成那边的话，密钥可能不加密就发出去，或不再核对服务器的身份。`,
+      nothingWritten: "（为了不让密钥配错服务器，这次一个都没写；更新插件，或在插件设置里手动改）",
       noAddress: "（没填）",
+      on: "开",
+      off: "关",
       moveAddresses: "地址也一起换",
+      moveAll: "这些也一起换",
       useTheirs: "用那边的设置",
       keepMine: "保留本机的",
       applying: "正在应用…",
@@ -1108,13 +1122,20 @@ export const en: SettingsPluginPageText = {
       manual: (names) => `${names}: installed from a file, so it doesn't sync. Install it again from its package.`,
       tooLarge: (names) => `${names}: the settings were too large to bring over, so set it up again after installing.`,
       dismiss: "No thanks",
-      failed: (detail) => `Didn't go through: ${detail}`,
+      failed: "Some of it didn't go through",
+      retry: "Try again",
+      closeFailed: "Got it",
       settings: (count) => `${count} ${count === 1 ? "plugin has" : "plugins have"} different settings on another device`,
       settingsBody: (names) => `${names}. Take the settings from over there or keep the ones on this device; some plugins restart once when their settings are replaced.`,
       setAgain: (detail) => `Set these again on this computer: ${detail}.`,
       held: (detail) => `These plugins have keys stored on this computer, so their server addresses here are kept: ${detail}. If you change the addresses too, the keys will be sent to the new ones.`,
+      heldSecure: (detail) => `These plugins have keys stored on this computer, so their encryption settings here are kept: ${detail}. With the ones from over there, the keys may be sent unencrypted or without checking who the server is.`,
+      nothingWritten: " (none of these were written, so the key is not paired with the wrong server; update the plugin or change them in its settings)",
       noAddress: "(not set)",
+      on: "on",
+      off: "off",
       moveAddresses: "Change addresses too",
+      moveAll: "Change these too",
       useTheirs: "Use those settings",
       keepMine: "Keep mine",
       applying: "Applying…",

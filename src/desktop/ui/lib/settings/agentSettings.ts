@@ -79,6 +79,7 @@ export type AgentSettingValues = {
   agentHiddenProviders: string[];
   agentHideFinished: boolean;
   agentHideClosed: boolean;
+  agentOrcaSessions: boolean;
   agentShowElapsed: boolean;
   agentShowModel: boolean;
   agentShowActivity: boolean;
@@ -145,6 +146,7 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettingValues = {
   agentHiddenProviders: [],
   agentHideFinished: false,
   agentHideClosed: true,
+  agentOrcaSessions: true,
   agentShowElapsed: false,
   agentShowModel: true,
   agentShowActivity: true,
@@ -225,6 +227,7 @@ export function normalizeAgentSettings(settings: LegacyIslandSettings | null | u
     agentHiddenProviders: normalizeHiddenProviders(settings),
     agentHideFinished: settings?.agentHideFinished === true,
     agentHideClosed: settings?.agentHideClosed !== false,
+    agentOrcaSessions: settings?.agentOrcaSessions !== false,
     agentHooksAutoInstall: settings?.agentHooksAutoInstall !== false,
     agentHooksAutoUpdate: settings?.agentHooksAutoUpdate !== false,
     agentKeepAwake,

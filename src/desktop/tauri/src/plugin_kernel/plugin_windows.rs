@@ -1,6 +1,10 @@
 use std::{
-    sync::{mpsc, Arc, OnceLock},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc, OnceLock,
+    },
     thread,
+    time::{Duration, Instant},
 };
 
 use plugin_base::{host_service, ServeError};
@@ -25,6 +29,9 @@ static MANAGER: OnceLock<WindowManager> = OnceLock::new();
 static DRIVER: OnceLock<Arc<dyn WindowDriver>> = OnceLock::new();
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static EVENT_TX: OnceLock<mpsc::Sender<Value>> = OnceLock::new();
+static EXPIRING: AtomicBool = AtomicBool::new(false);
+const EXPIRE_EVERY: Duration = Duration::from_secs(1);
+const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
 
 pub(super) fn manager() -> &'static WindowManager {
     MANAGER.get_or_init(WindowManager::new)
@@ -264,6 +271,115 @@ fn after_window_change(
     }
 }
 
+fn drop_windows(windows: Vec<PluginWindowInfo>) {
+    let Some(driver) = DRIVER.get() else { return };
+    for info in windows {
+        driver.close(&info.label);
+        after_window_change(info.layer == "desktop", None, false);
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum ClickableArea {
+    WholeWindow,
+    Rects(Vec<InteractiveRect>),
+    Nothing,
+}
+
+pub(super) fn clickable_area(info: &PluginWindowInfo, waiting: Option<InteractiveRect>) -> ClickableArea {
+    if !info.click_through && info.interactive_rects.is_empty() {
+        return ClickableArea::WholeWindow;
+    }
+    let own = if info.click_through { &[] } else { info.interactive_rects.as_slice() };
+    let rects: Vec<InteractiveRect> = own.iter().copied().chain(waiting).collect();
+    if rects.is_empty() { ClickableArea::Nothing } else { ClickableArea::Rects(rects) }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct WaitingPlan {
+    pub(super) clicks: Option<ClickableArea>,
+    pub(super) opacity: f64,
+}
+
+pub(super) fn plan_waiting(info: &PluginWindowInfo, waiting: Option<InteractiveRect>, desktop_layer_enabled: bool) -> WaitingPlan {
+    WaitingPlan {
+        clicks: effective_desktop_window_visible(&info.layer, info.visible, desktop_layer_enabled)
+            .then(|| clickable_area(info, waiting)),
+        opacity: if waiting.is_some() { hit_test::MAX_OPACITY } else { info.opacity },
+    }
+}
+
+pub(super) fn set_waiting_area(window: &tauri::WebviewWindow, area: Option<InteractiveRect>) -> Result<(), String> {
+    let checked = fuyu_kernel::plugin_kernel::plugin_windows::hit_test::check_interactive_rects(
+        "set_plugin_window_waiting",
+        area.map(|rect| vec![rect]),
+    )
+    .map_err(|error| error.message)?;
+    let Some(info) = manager().info_by_label(window.label()) else { return Ok(()) };
+    let plan = plan_waiting(
+        &info,
+        checked.and_then(|rects| rects.first().copied()),
+        crate::desktop_widgets::is_desktop_layer_enabled(),
+    );
+    if info.opacity < hit_test::MAX_OPACITY {
+        super::plugin_windows_driver::apply_opacity(window, plan.opacity);
+    }
+    match plan.clicks {
+        None => {
+            hit_test::remove_target(window.label());
+            if info.click_through {
+                window.set_ignore_cursor_events(true).map_err(|error| error.to_string())?;
+            }
+            Ok(())
+        }
+        Some(ClickableArea::WholeWindow) => Ok(()),
+        Some(ClickableArea::Rects(rects)) => {
+            hit_test::sync_target(window.app_handle(), window.label(), rects);
+            Ok(())
+        }
+        Some(ClickableArea::Nothing) => {
+            hit_test::remove_target(window.label());
+            window.set_ignore_cursor_events(true).map_err(|error| error.to_string())
+        }
+    }
+}
+
+fn plugin_states() -> Value {
+    super::supervisor()
+        .filter(|supervisor| super::ready_generation(supervisor).is_some())
+        .and_then(|supervisor| supervisor.call("status", Value::Null, STATUS_TIMEOUT).ok())
+        .unwrap_or(Value::Null)
+}
+
+fn expire_parked() {
+    if !manager().has_parked() || EXPIRING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let started = thread::Builder::new().name("plugin-window-expiry".into()).spawn(|| loop {
+        thread::sleep(EXPIRE_EVERY);
+        let plugins = if manager().needs_plugin_states(Instant::now()) { plugin_states() } else { Value::Null };
+        drop_windows(manager().expire(Instant::now(), &plugins));
+        if !manager().has_parked() {
+            EXPIRING.store(false, Ordering::SeqCst);
+            if !manager().has_parked() || EXPIRING.swap(true, Ordering::SeqCst) {
+                return;
+            }
+        }
+    });
+    if started.is_err() {
+        EXPIRING.store(false, Ordering::SeqCst);
+    }
+}
+
+pub(crate) fn park_all() {
+    drop_windows(manager().park(Instant::now()));
+    expire_parked();
+}
+
+pub(crate) fn host_ready(plugins: &Value) {
+    drop_windows(manager().host_ready(Instant::now(), plugins));
+}
+
 pub(crate) fn close_all(app: &AppHandle) {
     hit_test::clear_all();
     let tracked = manager().drain_labels();
@@ -320,7 +436,9 @@ pub(crate) fn close_widget_plugin_windows(
 #[host_service("pluginKernel.windowOpen")]
 pub(crate) fn window_open(spec: PluginWindowOpenSpec) -> Result<PluginWindowInfo, ServeError> {
     let prev_was_desktop = manager().layer_of(&spec.plugin_id, &spec.window_id).as_deref() == Some("desktop");
-    let mut info = manager().open(driver()?, spec)?;
+    let opened = manager().open(driver()?, spec);
+    expire_parked();
+    let mut info = opened?;
     after_window_change(prev_was_desktop, Some(&info), true);
     info.suppressed = desktop_window_suppressed(
         &info.layer,
@@ -386,6 +504,7 @@ pub(crate) fn window_control(
             focusable,
         },
     )?;
+    expire_parked();
     for event in events {
         dispatch_window_event(event);
     }
@@ -400,18 +519,24 @@ pub(crate) fn window_control(
     Ok(info)
 }
 
+#[host_service("pluginKernel.windowClaim")]
+pub(crate) fn window_claim(plugin_id: String, revision: String) -> PluginWindowList {
+    let (kept, outdated) = manager().claim(&plugin_id, &revision, Instant::now());
+    drop_windows(outdated);
+    PluginWindowList { windows: with_suppression(kept) }
+}
+
 #[host_service("pluginKernel.windowList")]
 pub(crate) fn window_list(plugin_id: Option<String>) -> PluginWindowList {
+    PluginWindowList { windows: with_suppression(manager().list(plugin_id.as_deref())) }
+}
+
+fn with_suppression(mut windows: Vec<PluginWindowInfo>) -> Vec<PluginWindowInfo> {
     let desktop_layer_enabled = crate::desktop_widgets::is_desktop_layer_enabled();
-    let windows = manager()
-        .list(plugin_id.as_deref())
-        .into_iter()
-        .map(|mut item| {
-            item.suppressed = desktop_window_suppressed(&item.layer, item.visible, desktop_layer_enabled);
-            item
-        })
-        .collect();
-    PluginWindowList { windows }
+    for item in &mut windows {
+        item.suppressed = desktop_window_suppressed(&item.layer, item.visible, desktop_layer_enabled);
+    }
+    windows
 }
 
 #[cfg(test)]

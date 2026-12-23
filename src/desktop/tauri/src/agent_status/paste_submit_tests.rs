@@ -5,6 +5,7 @@ use super::{paste_and_submit_with, wait_until_landed_with, PasteSubmitOps};
 pub(crate) struct FakeOps<C = fn() -> Result<(), &'static str>> {
     pub(crate) locked: VecDeque<bool>,
     pub(crate) wait_result: Result<(), &'static str>,
+    pub(crate) save_ok: bool,
     pub(crate) write_ok: bool,
     pub(crate) count: isize,
     pub(crate) bump_count_after_paste: bool,
@@ -17,6 +18,7 @@ impl FakeOps<fn() -> Result<(), &'static str>> {
         Self {
             locked: locked.into_iter().collect(),
             wait_result: Ok(()),
+            save_ok: true,
             write_ok: true,
             count: 10,
             bump_count_after_paste: false,
@@ -34,6 +36,7 @@ where
         Self {
             locked: locked.into_iter().collect(),
             wait_result: Ok(()),
+            save_ok: true,
             write_ok: true,
             count: 10,
             bump_count_after_paste: false,
@@ -68,9 +71,9 @@ where
         self.events.push("suspend");
     }
 
-    fn save_pasteboard(&mut self) -> Self::Saved {
+    fn save_pasteboard(&mut self) -> Option<Self::Saved> {
         self.events.push("save");
-        "saved"
+        self.save_ok.then_some("saved")
     }
 
     fn write_transient_text(&mut self, _text: &str) -> bool {
@@ -106,6 +109,14 @@ fn aborts_with_screen_locked_before_paste_without_touching_clipboard_or_keys() {
     let mut ops = FakeOps::new([true]);
     assert_eq!(paste_and_submit_with(&mut ops, "hello"), Err("SCREEN_LOCKED"));
     assert_eq!(ops.events, vec!["check_lock"]);
+}
+
+#[test]
+fn a_clipboard_that_is_in_use_is_left_alone_and_nothing_is_pasted() {
+    let mut ops = FakeOps::new([false]);
+    ops.save_ok = false;
+    assert_eq!(paste_and_submit_with(&mut ops, "hello"), Err("PASTE_FAILED"));
+    assert_eq!(ops.events, vec!["check_lock", "suspend", "save"]);
 }
 
 #[test]

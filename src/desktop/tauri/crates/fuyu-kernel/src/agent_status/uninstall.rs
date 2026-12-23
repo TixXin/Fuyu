@@ -1,4 +1,4 @@
-use std::{fs, path::Path};
+use std::{fs, path::Path, time::Duration};
 
 use serde::{Deserialize, Serialize};
 
@@ -7,7 +7,7 @@ use crate::agent_status::env::windows_home_dir;
 use super::harness::{self, HookEnv};
 use super::snapshot::current_unix_millis;
 use super::{
-    install_agent_hook_scripts, may_auto_change_hooks, remote_setup, remove_legacy_hook_scripts,
+    hook_turn, install_agent_hook_scripts, may_auto_change_hooks, remote_setup, remove_legacy_hook_scripts,
     reply_marker, write_private_text_file, write_text_file, AGENT_RUNNING_SCRIPT_FILE_NAME, AGENT_STATUS_SCRIPT_FILE_NAME,
 };
 
@@ -123,6 +123,7 @@ pub fn remove_hook_scripts(app_dir: &Path) {
 }
 
 pub fn uninstall_local_hooks_in(app_dir: &Path, home_dir: &Path) -> Result<(), String> {
+    let _turn = hook_turn::take(home_dir)?;
     let running_script = app_dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME);
     let status_script = app_dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
     let env = HookEnv {
@@ -148,14 +149,20 @@ pub fn uninstall_agent_status_hooks_now(
     app_dir: &Path,
 ) -> Result<AgentHooksUninstallResult, String> {
     let home_dir = windows_home_dir()?;
-    let local = uninstall_local_hooks_in(app_dir, &home_dir);
-    let _ = remove_file_if_exists(&app_dir.join(UNINSTALLED_HOOKS_FILE_NAME));
-    let remotes = remote_setup::uninstall_hooks(app_dir);
-    local?;
+    let remotes = uninstall_everywhere(app_dir, &home_dir, hook_turn::LONGEST_WAIT, || remote_setup::uninstall_hooks(app_dir))?;
     Ok(AgentHooksUninstallResult {
         removed_at: current_unix_millis(),
         remotes,
     })
+}
+
+fn uninstall_everywhere<T>(app_dir: &Path, home_dir: &Path, longest_wait: Duration, from_remotes: impl FnOnce() -> T) -> Result<T, String> {
+    let turn = hook_turn::take_within(home_dir, longest_wait)?;
+    let local = uninstall_local_hooks_in(app_dir, home_dir);
+    let _ = remove_file_if_exists(&app_dir.join(UNINSTALLED_HOOKS_FILE_NAME));
+    drop(turn);
+    let remotes = from_remotes();
+    local.map(|()| remotes)
 }
 
 fn read_marker(app_dir: &Path) -> Option<UninstalledHooksMarker> {
@@ -231,6 +238,7 @@ pub fn restore_hooks_after_reinstall_if(
     if !allow_auto {
         return Ok(false);
     }
+    let _turn = hook_turn::take(home_dir)?;
     let marker_path = app_dir.join(UNINSTALLED_HOOKS_FILE_NAME);
     let content = match fs::read_to_string(&marker_path) {
         Ok(content) => content,

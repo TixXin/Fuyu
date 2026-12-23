@@ -2,7 +2,30 @@ import { SERVICE_CALLS } from "../protocol.mjs";
 
 export const PLUGIN_WINDOW = "plugin-window";
 
+const MAY_HAVE_WINDOWS = new Set(["running", "loading"]);
+const OFF = new Set(["disabled", "auto-disabled", "safe-mode", "bisect", "restricted"]);
+
 export const forbidden = (message) => Object.assign(new Error(message), { code: "forbidden" });
+
+export function windowAccess(statuses, plugin) {
+  const status = statuses.find(({ id }) => id === plugin);
+  if (!status || OFF.has(status.state) || status.tier === "restricted" || status.heldClients?.length > 0) return "off";
+  return MAY_HAVE_WINDOWS.has(status.state) ? "on" : "paused";
+}
+
+export const shownStatus = ({ id, state, displayName = null, icon = null }) => ({ id, state, displayName, icon });
+
+function controlAll(rpc, plugin, action) {
+  void rpc?.call("pluginKernel.windowControl", { pluginId: plugin, action })?.catch?.(() => null);
+}
+
+export function closePluginWindows(rpc, plugin) {
+  controlAll(rpc, plugin, "closeAll");
+}
+
+export function releasePluginWindows(rpc, plugin) {
+  controlAll(rpc, plugin, "release");
+}
 
 export function pluginWindowView(host, owner) {
   const points = host.slotPoints();
@@ -21,7 +44,7 @@ export function shellSnapshot(host, windows, { clients, dormantSlots, slotPoints
     plugins: host
       .status()
       .filter(({ id }) => plugins.has(id))
-      .map(({ id, state, displayName = null, icon = null }) => ({ id, state, displayName, icon })),
+      .map(shownStatus),
     clients: clients.map((entry) => ({ ...entry, token: windows.issueWindowToken({ ...binding, plugin: entry.plugin }) })),
     dormantSlots,
     slotPoints,
@@ -35,10 +58,13 @@ export function pluginWindowSnapshot(host, windows, { plugin: owner, windowId })
   return shellSnapshot(host, windows, pluginWindowView(host, owner), { window: PLUGIN_WINDOW, windowId, owner });
 }
 
-export function issuePluginWindowToken(windows, params) {
+export function issuePluginWindowToken(host, windows, params) {
   const { plugin, windowId } = params ?? {};
   if (typeof plugin !== "string" || !plugin || typeof windowId !== "string" || !windowId) {
     throw Object.assign(new Error("window.issue needs { plugin, windowId }"), { code: "bad-params" });
+  }
+  if (windowAccess(host.status(), plugin) !== "on") {
+    throw Object.assign(new Error(`${plugin} is not running, so its windows get no token`), { code: "not-ready" });
   }
   return { port: windows.port, token: windows.issueWindowToken({ window: PLUGIN_WINDOW, windowId, owner: plugin, shell: true }) };
 }

@@ -247,3 +247,22 @@ fn context_window_comes_with_its_session() {
     assert_eq!(parse_context_window(&json!({ "session_id": "4ad229b0" }).to_string()), None);
     assert_eq!(parse_context_window(&json!({ "context_window": { "context_window_size": 200_000 } }).to_string()), None);
 }
+
+#[test]
+fn uninstall_clears_our_files_when_the_settings_were_emptied_or_deleted() {
+    for emptied in [Some(""), Some("\u{feff} \r\n"), None] {
+        let dir = temp_dir("emptied");
+        let settings_path = dir.join("settings.json");
+        fs::write(&settings_path, json!({ "statusLine": { "type": "command", "command": "old" } }).to_string()).unwrap();
+        install(&settings_path, &dir).unwrap();
+        assert!(dir.join(NEXT_FILE_NAME).exists() && dir.join(INSTALLED_FILE_NAME).exists());
+        match emptied {
+            Some(text) => fs::write(&settings_path, text).unwrap(),
+            None => fs::remove_file(&settings_path).unwrap(),
+        }
+        uninstall(&settings_path, &dir).unwrap();
+        assert!(!dir.join(NEXT_FILE_NAME).exists(), "{emptied:?}");
+        assert!(!dir.join(INSTALLED_FILE_NAME).exists(), "{emptied:?}");
+        assert_eq!(fs::read_to_string(&settings_path).ok().as_deref(), emptied, "the user's file is not touched");
+    }
+}

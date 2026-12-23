@@ -400,10 +400,22 @@ fn cleanup_host_resources() {
     system_control::on_host_disconnected();
     pointer_monitor::on_host_disconnected();
     crate::clipboard_history::host::on_host_disconnected();
+}
+
+fn close_plugin_windows() {
     if let Some(app) = APP.get() {
         plugin_windows::close_all(app);
     } else {
         plugin_windows::clear();
+    }
+}
+
+fn settle_plugin_windows(event: &Event) {
+    match event {
+        Event::State(HostState::Starting { .. } | HostState::Down { .. }) if !main_host::stopping() => plugin_windows::park_all(),
+        Event::State(HostState::Ready { ready, .. }) => plugin_windows::host_ready(&ready["plugins"]),
+        Event::State(_) => close_plugin_windows(),
+        _ => {}
     }
 }
 
@@ -531,6 +543,7 @@ fn start(home: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>, de
             cleanup_host_resources();
             system_context::stop();
         }
+        settle_plugin_windows(&event);
         host_log::observe(&log_home, env!("CARGO_PKG_VERSION"), &event);
         track(&event);
         report(event);
@@ -622,10 +635,7 @@ fn connection_now(switched_on: bool, slot: Option<&Mutex<Option<Arc<Supervisor>>
 #[tauri::command]
 pub(crate) async fn get_plugin_host_connection(window: tauri::WebviewWindow) -> HostConnection {
     let connection = connection_now(switched_on(), main_host::slot());
-    if !window_ipc::takes_main_token(window.label()) {
-        return window_ipc::own_connection(window.label().to_owned(), connection).await;
-    }
-    HostConnection { safe_mode: tracker().and_then(|tracker| tracker.current()), node: node_status::current(), ..connection }
+    window_ipc::window_connection(window.label().to_owned(), connection, supervisor(), window_ipc::plugin_window).await
 }
 
 #[tauri::command]
@@ -714,6 +724,7 @@ macro_rules! tauri_commands {
             crate::plugin_kernel::system_control::get_plugin_system_audit,
             crate::plugin_kernel::plugin_windows::close_widget_plugin_windows,
             crate::plugin_kernel::window_ipc::close_plugin_window,
+            crate::plugin_kernel::window_ipc::set_plugin_window_waiting,
             crate::plugin_kernel::pointer_monitor::get_plugin_pointer_grants,
             crate::plugin_kernel::pointer_monitor::set_plugin_pointer_grant,
             crate::plugin_kernel::pointer_monitor::revoke_plugin_pointer_grants,
@@ -760,6 +771,7 @@ pub(crate) fn shutdown() {
         supervisor.stop();
     }
     cleanup_host_resources();
+    close_plugin_windows();
 }
 
 #[cfg(test)]

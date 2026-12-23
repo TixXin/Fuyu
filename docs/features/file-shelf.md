@@ -51,4 +51,4 @@
 | 拖入 | Tauri 的 `onDragDropEvent`，`src/desktop/ui/features/file-shelf/island/useFileShelfDrop.ts`，由 file-shelf 内置插件的 runner（`plugin/runners.tsx`）挂上，计数、侧边行和页面读 `plugin/islandState.ts` |
 | 页面 | `src/desktop/ui/features/file-shelf/` |
 
-列表保存在家目录（见 [data-home.md](data-home.md)）的 `file-shelf.json`。清理设置不写进这个文件：岛启动时通过 `set_file_shelf_options` 发给后端，之后每次读取或修改列表都会按它清理，所以不需要定时器。除添加外，命令只接收条目 id，只会把已在列表中的路径交给系统。
+列表保存在家目录（见 [data-home.md](data-home.md)）的 `file-shelf.json`。每次保存另写一份 `file-shelf.json.bak`；列表文件坏了会改名成 `file-shelf.json.bad-<毫秒>` 留底并用备份恢复，暂时读不了（没有权限、被占用）时不动它，中转页说明原因，每分钟再读一次。清理设置不写进这个文件：岛启动时通过 `set_file_shelf_options` 发给后端，之后每次读取或修改列表都会按它清理，所以不需要定时器。除添加外，命令只接收条目 id，只会把已在列表中的路径交给系统。

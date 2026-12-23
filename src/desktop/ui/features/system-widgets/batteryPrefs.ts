@@ -93,6 +93,14 @@ export function formatWatts(rateMw: number): string {
   return `${sign}${watts.toFixed(1)} W`;
 }
 
+export type BatteryState = "charged" | "charging" | "pluggedIn" | "onBattery";
+
+export function batteryStateOf(battery: BatteryStats): BatteryState {
+  if (!battery.pluggedIn) return "onBattery";
+  if (battery.charging !== false) return "charging";
+  return battery.level !== null && battery.level >= 100 ? "charged" : "pluggedIn";
+}
+
 export function batteryChipText(battery: BatteryStats, mode: BatteryCollapsedMode): string | null {
   if (mode === "time") {
     const minutes = battery.pluggedIn ? battery.timeToFullMinutes : battery.remainingMinutes;

@@ -125,7 +125,7 @@ test("manifestCatalog dynamically derives starter widgets, builtin widget IDs, a
   const starters = starterDesktopWidgetsFromManifest();
   assert.deepEqual(
     starters.map((s) => s.id),
-    ["todos", "next-meeting", "month-calendar", "weather", "timer", "system-status"],
+    ["todos", "next-meeting", "month-calendar", "weather", "timer", "system-status", "music", "lyrics"],
   );
   const allIds = builtinWidgetIdsFromManifest();
   assert.equal(allIds.has("todos"), true);

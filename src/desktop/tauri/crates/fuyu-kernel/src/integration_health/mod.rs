@@ -96,6 +96,12 @@ impl HealthTracker {
         self.record_failure(now_ms, classify_error_code(code), code);
     }
 
+    pub fn record_while_offline(&mut self, now_ms: i64, error: &UserError) {
+        self.record_user_error(now_ms, error);
+        self.health.first_failure_at = Some(now_ms);
+        self.health.consecutive_failures = 1;
+    }
+
     pub fn reset_failures(&mut self) {
         self.health.status = IntegrationHealthStatus::Ok;
         self.health.first_failure_at = None;

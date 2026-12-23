@@ -185,6 +185,11 @@ pub fn to_doc(whitelist: &Whitelist, local: &Local, part: Part, device: &str, gr
     doc
 }
 
+pub fn put_back_since(meta: &SettingsMeta, part: Part) -> BTreeMap<String, Hlc> {
+    let stamps = meta.records.get(PRESETS_KEY).filter(|_| part == Part::Presets);
+    stamps.into_iter().flat_map(|stamps| &stamps.put_back).map(|(id, since)| (format!("{}{id}", item_prefix(PRESETS_KEY)), since.clone())).collect()
+}
+
 pub fn pinned(whitelist: &Whitelist, id: &str) -> bool {
     if let Some(key) = id.strip_prefix("key:") {
         return matches!(whitelist.keys.get(key), Some(Rule::Whole(Mode::FirstMergeOnly)));
@@ -231,11 +236,15 @@ fn rebuild_record(merged: &Doc, local: &Local, spot: &RecordSpot) -> (Option<Val
             }
         })
         .collect();
-    let stamps = RecordStamps {
+    let mut stamps = RecordStamps {
         items: items.iter().map(|(id, (_, updated_at))| ((*id).to_string(), (*updated_at).clone())).collect(),
         order: order_entry.map(|entry| entry.updated_at.clone()),
         tombstones: merged.tombstones.iter().filter_map(|(id, deleted_at)| id.strip_prefix(&prefix).map(|id| Tombstone::new(id, deleted_at.clone()))).collect(),
+        put_back: BTreeMap::new(),
     };
+    if let Some(before) = local.meta.records.get(&name) {
+        stamps.put_back = before.still_put_back(&stamps.items);
+    }
     let had = record_value(&local.keys, spot).is_some();
     ((had || !array.is_empty()).then_some(Value::Array(array)), stamps)
 }

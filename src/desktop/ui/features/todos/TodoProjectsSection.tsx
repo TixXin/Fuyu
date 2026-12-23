@@ -9,6 +9,7 @@ import type { IslandSettings } from "../../lib/settings/types";
 import { MAX_TODO_PROJECTS, readProject, sortTodoProjects } from "./project.ts";
 import { requestTodoProjectEdit } from "./projectEdits.ts";
 import "./TodoProjectsSection.css";
+import { isImeKey } from "../../lib/imeKey";
 
 export function TodoProjectsSection({ projects }: { projects: IslandSettings["todoProjects"] }) {
   const text = useTranslation().settings.todo;
@@ -51,7 +52,7 @@ export function TodoProjectsSection({ projects }: { projects: IslandSettings["to
                     aria-label={text.projectName(project.name)}
                     onBlur={(event) => rename(event.currentTarget, project.id, project.name)}
                     onKeyDown={(event) => {
-                      if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur();
+                      if (event.key === "Enter" && !isImeKey(event)) event.currentTarget.blur();
                       if (event.key === "Escape") {
                         event.preventDefault();
                         event.currentTarget.value = project.name;
@@ -92,7 +93,7 @@ export function TodoProjectsSection({ projects }: { projects: IslandSettings["to
               maxLength={20}
               onChange={(event) => setDraft(event.currentTarget.value)}
               onKeyDown={(event) => {
-                if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                if (event.key !== "Enter" || isImeKey(event)) return;
                 event.preventDefault();
                 add();
               }}

@@ -4,13 +4,14 @@ import type { TodoItem } from "./types";
 export function useTodoNotebookEditing(
   isTodayMode: boolean,
   canReorderTodos: boolean,
-  onUpdateTodo: (id: string, title: string) => void,
+  onUpdateTodo: (id: string, title: string, from?: string) => void,
   onReorderTodo: (sourceId: string, targetId: string) => void,
   onMoveTodoProject?: (todoId: string, project: string | undefined) => void,
   canMoveProject = false,
 ) {
   const [editingTodoId, setEditingTodoId] = useState<string | null>(null);
   const [todoTitleDraft, setTodoTitleDraft] = useState("");
+  const titleFromRef = useRef("");
   const [draggedTodoId, setDraggedTodoId] = useState<string | null>(null);
   const [dragOverTodoId, setDragOverTodoId] = useState<string | null>(null);
   const [dragOverProject, setDragOverProject] = useState<string | null>(null);
@@ -23,6 +24,7 @@ export function useTodoNotebookEditing(
 
     setEditingTodoId(todo.id);
     setTodoTitleDraft(todo.title);
+    titleFromRef.current = todo.title;
   }, [isTodayMode]);
 
   const commitTodoTitleEdit = useCallback(() => {
@@ -32,8 +34,8 @@ export function useTodoNotebookEditing(
 
     const nextTitle = todoTitleDraft.trim();
 
-    if (nextTitle) {
-      onUpdateTodo(editingTodoId, nextTitle);
+    if (nextTitle && nextTitle !== titleFromRef.current) {
+      onUpdateTodo(editingTodoId, nextTitle, titleFromRef.current);
     }
 
     setEditingTodoId(null);

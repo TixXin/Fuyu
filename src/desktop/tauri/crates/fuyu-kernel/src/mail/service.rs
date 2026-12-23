@@ -99,7 +99,7 @@ impl MailState {
         Some((self.changed(), newest_id))
     }
 
-    pub(crate) fn fail(&mut self, generation: u64, failure: &MailFailure) -> Option<MailSnapshot> {
+    pub(crate) fn fail(&mut self, generation: u64, failure: &MailFailure, computer_online: bool) -> Option<MailSnapshot> {
         if generation != self.generation {
             return None;
         }
@@ -111,7 +111,11 @@ impl MailState {
         } else {
             MailStatus::Error
         };
-        self.health.record_user_error(now_ms(), &sanitized);
+        if computer_online || failure.authentication {
+            self.health.record_user_error(now_ms(), &sanitized);
+        } else {
+            self.health.record_while_offline(now_ms(), &sanitized);
+        }
         self.snapshot.health = self.health.snapshot();
         self.snapshot.error = Some(sanitized);
         self.failures = self.failures.saturating_add(1);
@@ -271,6 +275,7 @@ impl MailService {
         }
         connection.reset(generation);
         let result = connection.fetch(&self.host(), email, secret);
+        let computer_online = result.is_ok() || host().computer_online();
         let mut state = self.lock()?;
         if generation != state.generation || !state.snapshot.enabled {
             return Err(UserError::new("mail.cancelled", "The mail connection was cancelled."));
@@ -300,7 +305,7 @@ impl MailService {
                 Ok(snapshot)
             }
             Err(failure) => {
-                let snapshot = state.fail(generation, &failure);
+                let snapshot = state.fail(generation, &failure, computer_online);
                 drop(state);
                 if let Some(snapshot) = snapshot {
                     self.publish(snapshot, None);

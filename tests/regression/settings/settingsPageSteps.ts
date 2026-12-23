@@ -20,3 +20,8 @@ export function settingsPageSteps(page: SettingsCategory): string[] {
 }
 
 export const openSettingsPageId = () => document.querySelector<HTMLElement>(".settings-content")?.dataset.page as SettingsCategory | undefined;
+
+export function shownPageContent(page: SettingsCategory): HTMLElement | undefined {
+  if (openSettingsPageId() !== page) return undefined;
+  return [...document.querySelectorAll<HTMLElement>(".editor-panel :is(.settings-group, .settings-section, .plugin-page)")].find((element) => element.getClientRects().length > 0);
+}

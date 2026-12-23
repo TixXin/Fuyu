@@ -7,6 +7,7 @@ import {
 import { rootOfPluginPath } from "../../../features/plugin-kernel/builtinSlotLoader";
 import { builtinPlugins, builtinSwitchesSettled, cachedBuiltinSwitches } from "../../../features/plugin-kernel/builtinSwitches";
 import type { BuiltinWidget } from "../../../features/plugin-kernel/widgetCatalog";
+import type { Translations } from "../../../i18n";
 import { widgetSlot } from "./widget";
 
 const metaModules = import.meta.glob<{ islandWidgets: readonly BuiltinWidget[] }>(
@@ -19,6 +20,7 @@ export const widgetLoader = createCatalogModuleLoader(widgetModules, "widget");
 
 const compareStrings = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const rootByWidgetId = new Map<string, string>();
+const metaByWidgetId = new Map<string, BuiltinWidget>();
 let registered = false;
 
 export function registerBuiltinWidgets(): void {
@@ -31,6 +33,7 @@ export function registerBuiltinWidgets(): void {
   for (const { root, module } of entries) {
     for (const meta of module.islandWidgets) {
       rootByWidgetId.set(meta.id, root);
+      metaByWidgetId.set(meta.id, meta);
       const owner = meta.owner === BUILTIN ? null : meta.owner;
       const LazyWidget = createLazySlotComponent(
         owner,
@@ -40,6 +43,11 @@ export function registerBuiltinWidgets(): void {
       widgetSlot.add({ ...meta, component: LazyWidget }, meta.owner);
     }
   }
+}
+
+export function builtinWidgetLabel(widgetId: string, t: Translations): string | null {
+  registerBuiltinWidgets();
+  return metaByWidgetId.get(widgetId)?.label(t) ?? null;
 }
 
 export function widgetRootsForIds(widgetIds: readonly string[]): Set<string> {

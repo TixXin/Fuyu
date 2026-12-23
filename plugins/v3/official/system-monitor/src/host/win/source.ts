@@ -5,7 +5,7 @@ import { rankPrograms } from "../programs.ts";
 import { NetworkMeter } from "../rates.ts";
 import { ABSENT, PENDING, failed, ok, type Source } from "../source.ts";
 import type { PowerShellHelper } from "./helper.ts";
-import { NativeStats, type ReadStats } from "./nativeStats.ts";
+import { NativeStats, type ReadStats } from "../nativeStats.ts";
 import { ThermalZoneGuard, type FixedZoneStore } from "./thermalZone.ts";
 import { encodeUtf8Base64 } from "./helperScript.ts";
 import {

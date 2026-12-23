@@ -273,6 +273,22 @@ fn does_not_mangle_ordinary_prose_web_urls_or_relative_paths() {
 }
 
 #[test]
+fn includes_the_island_visibility_log_in_summary_without_flagging_new_crash() {
+    let root = std::env::temp_dir().join(format!("fuyu-diag-visibility-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("island-visibility.log"), "t v0.4.0 event=island shown=true tucked=true tuck_style=hidden\n").unwrap();
+
+    let summary = build_diagnostic_summary(&root, &sample_meta(None));
+    assert_eq!(summary.latest_crash_at_ms, None);
+    assert_eq!(panic_log::latest_crash_log(&root), None);
+    assert!(summary.markdown.contains("### island-visibility.log"));
+    assert!(summary.markdown.contains("tucked=true tuck_style=hidden"));
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn includes_island_zorder_log_tail_in_summary_without_flagging_new_crash() {
     let root = std::env::temp_dir().join(format!("fuyu-diag-zorder-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);

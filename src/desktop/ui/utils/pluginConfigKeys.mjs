@@ -1,3 +1,5 @@
+import { readsLikeHost } from "./hostValue.mjs";
+
 const MAX_LISTED = 32;
 const MAX_NAME = 128;
 
@@ -8,22 +10,22 @@ const LOCAL_WORDS = new Set([
 const LOCAL_ENDING = /(?:paths?|dir|folder|exe)$/;
 const LOCAL_PATH = /^(?:[A-Za-z]:[\\/]|\\\\|file:\/\/|~\/|\/(?:Users|home|Applications|Volumes|Library|opt|usr|bin|tmp|private|var|etc)\/)/;
 const FILE_URL = /^file:\/\//i;
-const ADDRESS_WORDS = new Set(["url", "urls", "uri", "uris", "endpoint", "endpoints", "host", "hosts", "hostname", "server", "servers", "proxy", "port"]);
+const ADDRESS_WORDS = new Set(["url", "urls", "uri", "uris", "endpoint", "endpoints", "host", "hosts", "hostname", "server", "servers", "homeserver", "proxy", "port"]);
 const ADDRESS_ENDING = /(?:url|uri)$/;
 const ADDRESS_VALUE = /^[a-z][a-z0-9+.-]*:\/\//i;
-const HOST_WORDS = new Set(["address", "addr", "domain", "origin", "gateway", "relay", "api", "base", "site"]);
+const HOST_WORDS = new Set(["address", "addr", "domain", "origin", "gateway", "relay", "api", "base", "site", "ip", "smtp", "imap", "instance"]);
+const NOT_HOST_WORDS = new Set(["timeout", "version", "size", "count", "limit", "interval", "delay", "retry", "retries", "currency", "language", "locale", "color", "font", "format", "width", "height", "rate"]);
 const HOST_VALUE = /^(?:localhost|\[[0-9a-f:]+\]|[a-z0-9-]+(?:\.[a-z0-9-]+)+)(?::\d+)?(?:\/\S*)?$/i;
 export const SECRET_WORDS = ["password", "passwd", "token", "secret", "authcode", "apikey", "credential", "cookie", "authorization", "bearer", "webhook", "privatekey", "accesskey"];
+export const LEGACY_SECRET_WORDS = SECRET_WORDS.slice(0, 7);
 
-function isPlainObject(value) {
+export function isPlainObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-
-export function looksSecret(field) {
+export function looksSecret(field, words = SECRET_WORDS) {
   const plain = field.toLowerCase().replace(/[-_]/g, "");
-  return SECRET_WORDS.some((word) => plain.includes(word));
+  return words.some((word) => plain.includes(word));
 }
 
 export function keyWords(key) {
@@ -41,13 +43,17 @@ function namesLocal(key) {
   return words.some((word) => LOCAL_WORDS.has(word) || LOCAL_ENDING.test(word)) || last === "file" || last === "files";
 }
 
-function holdsLocal(value) {
-  if (typeof value === "string") return LOCAL_PATH.test(value) || FILE_URL.test(value);
-  if (!Array.isArray(value)) return false;
-  return value.some((item) => holdsLocal(item) || (isPlainObject(item) && Object.entries(item).some(([key, inner]) => isLocal(key, inner))));
+function objectHasLocal(fields) {
+  return Object.entries(fields).some(([key, inner]) => isLocal(key, inner) || (isPlainObject(inner) && objectHasLocal(inner)));
 }
 
-function isLocal(key, value) {
+export function holdsLocal(value) {
+  if (typeof value === "string") return LOCAL_PATH.test(value) || FILE_URL.test(value);
+  if (!Array.isArray(value)) return false;
+  return value.some((item) => holdsLocal(item) || (isPlainObject(item) && objectHasLocal(item)));
+}
+
+export function isLocal(key, value) {
   return typeof value !== "boolean" && typeof value !== "number" && (namesLocal(key) || holdsLocal(value));
 }
 
@@ -95,57 +101,40 @@ function namesAddress(key) {
   return keyWords(key).some((word) => ADDRESS_WORDS.has(word) || ADDRESS_ENDING.test(word));
 }
 
-export function addressesOf(config) {
+function namesHostKey(key) {
+  const words = keyWords(key);
+  return words.some((word) => HOST_WORDS.has(word)) && !NOT_HOST_WORDS.has(words.at(-1));
+}
+
+function isAddress(name, text, besideKey) {
+  if (namesAddress(name) || ADDRESS_VALUE.test(text)) return true;
+  if (namesHostKey(name)) return besideKey || HOST_VALUE.test(text);
+  return besideKey && readsLikeHost(text);
+}
+
+export function openEntries(config, { labelOf = (_item, index) => index, besideKey = false } = {}) {
   const found = [];
-  const walk = (value, key, path) => {
+  const walk = (value, name, key, at) => {
     if (Array.isArray(value)) {
-      for (const item of value) walk(item, key, path);
+      for (const [index, item] of value.entries()) walk(item, name, key, `${at}[${labelOf(item, index, value, name, key)}]`);
     } else if (isPlainObject(value)) {
-      for (const [name, inner] of Object.entries(value)) walk(inner, name, path === "" ? name : `${path}.${name}`);
+      for (const [inner, next] of Object.entries(value).filter(([field]) => !looksSecret(field))) {
+        if (besideKey && key !== "" && readsLikeHost(inner)) found.push({ key, at: `${at}.${inner}:`, value: inner, address: true });
+        walk(next, inner, key === "" ? inner : `${key}.${inner}`, `${at}.${inner}`);
+      }
     } else if (typeof value === "string" || typeof value === "number") {
       const text = String(value);
-      const looksLike = ADDRESS_VALUE.test(text) || (HOST_VALUE.test(text) && keyWords(key).some((word) => HOST_WORDS.has(word)));
-      if (namesAddress(key) || looksLike) found.push({ key: path, value: text });
+      if (text !== "") found.push({ key, at, value: text, address: isAddress(name, text, besideKey && (typeof value === "string" || namesHostKey(name))) });
     }
   };
-  walk(config, "", "");
+  walk(config, "", "", "");
   return found;
 }
 
-export function movedAddressKeys(wanted, current) {
-  return Object.keys(wanted).filter((key) => {
-    const next = addressesOf({ [key]: wanted[key] });
-    const here = addressesOf({ [key]: current[key] });
-    if (next.length === 0) return here.length > 0 && !same(wanted[key], current[key]);
-    return next.some((entry) => !here.some((mine) => same(mine, entry)));
-  });
+export function addressEntries(config, besideKey = false) {
+  return openEntries(config, { besideKey }).filter((entry) => entry.address);
 }
 
-function keptHere(wanted, current) {
-  if (!isPlainObject(current)) return wanted;
-  if (!isPlainObject(wanted)) return takeLocal(current).local.length > 0 ? current : wanted;
-  const next = {};
-  for (const [key, value] of Object.entries(wanted)) next[key] = !isBlank(current[key]) && isLocal(key, current[key]) ? current[key] : keptHere(value, current[key]);
-  for (const [key, value] of Object.entries(current)) {
-    if (!Object.hasOwn(next, key) && (looksSecret(key) || isLocal(key, value))) next[key] = value;
-  }
-  return next;
-}
-
-function holdsSecret(value) {
-  if (Array.isArray(value)) return value.some(holdsSecret);
-  return isPlainObject(value) && Object.entries(value).some(([key, inner]) => (looksSecret(key) && !isBlank(inner)) || holdsSecret(inner));
-}
-
-export function planConfig(wanted, { values: current = {}, schema = null, hasSecrets = true } = {}, moveAddresses = false) {
-  const declared = declaredLocalKeys(schema);
-  const { kept } = takeLocal(wanted, declared);
-  const guarded = !moveAddresses && (hasSecrets || holdsSecret(current));
-  const held = guarded ? movedAddressKeys(kept, current) : [];
-  const values = {};
-  for (const [key, value] of Object.entries(kept)) {
-    if (held.includes(key) || (!isBlank(current[key]) && isLocal(key, current[key]))) continue;
-    values[key] = keptHere(value, current[key]);
-  }
-  return { values, held };
+export function addressesOf(config) {
+  return addressEntries(config).map(({ key, value }) => ({ key, value }));
 }

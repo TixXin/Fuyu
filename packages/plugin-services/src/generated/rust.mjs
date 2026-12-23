@@ -110,6 +110,7 @@ export const RUST_METHODS = Object.freeze([
   "pluginKernel.syncHotkeys",
   "pluginKernel.trayCardClear",
   "pluginKernel.trayCardSet",
+  "pluginKernel.windowClaim",
   "pluginKernel.windowControl",
   "pluginKernel.windowList",
   "pluginKernel.windowOpen",

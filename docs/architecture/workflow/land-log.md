@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-22 | Mac | #2410 | 22 | 未统计 | 约 135 分（18:55Z 开验 b37cf6e0c 到 21:09Z 合入） | 2 | 整组检查在 winrel 上排队约 20 分钟，跑两次各约 34 分钟，都没过：第一次挂 official-worker-ready、worker-security-review，第二次换成 peer-events、release-prebuild、actions-host、plugin-cli-seam-inject，没有一条重合；六个文件在 winrel 上单独各跑 3 遍全过，CI 全过（含 rust-macos）。总管定按 CI 合，用 --unverified 推 | 单独重跑要用 mode 为 remote-only 的 FUYU_HEAVY_REMOTE_CONFIG，不然 Mac 空闲时会排到 Mac 上，证明不了 Windows；winrel 忙时整组检查挂了，重跑整组多半换一批挂，先单独跑挂的文件 |
 | 2026-12-22 | Mac | #2407 | 1 | 未统计 | 约 10 分（18:25Z 开 PR 到 18:35Z 合入，含总管审查） | 1 | CI 一轮过；签名前核对用 gh api 取 compare，0.4.1-beta.1 的差异有 1.5 MB，超过 spawnSync 默认 1 MB 被截断，误拒了 Mac 包，改成只取 status | 改 scripts/release 会让已编好的预构建作废（只有 docs/、tests/、.claude/ 不算），PR 开着就先对它的提交跑 release:prebuild，合入后树一样能直接用 |
 | 2026-12-22 | Mac | #2403（0.4.1-beta.1） | 76 | 未统计 | 约 71 分（17:00Z 开 PR 到 18:11Z 合入） | 2 | 第一轮 CI 挂两项：滚轮音量页缺快照（1f3f3bae0，1211fc0e8 已补），plugin-cli 升级测试写死 >=0.4.0，版本升到 0.4.1 就不成立（补 5a5a1d29e）。第二轮 CI 全过；本机 verify 和 build:exe 在 winrel 排队约 15 分钟，回归页 3 页超时，同一提交补跑后全过 | 改版本号会让写死「还没发布的版本」的测试变红；回归页补跑要在同一次里过完上次挂的全部页，记录才算齐 |
 | 2026-12-22 | Mac | #2396 | 68 | 未统计 | 约 60 分（13:51Z 开验 8765733e5 到 14:51Z 合入） | 1 | 本地验证一轮全过（单测 6852 条）；CI 的 rust-macos 一次没排到机器被取消，mq:wait 自动重跑后过 | 按住 autoland 时报警文件不写 batch，写了的那批一合入就自动失效 |

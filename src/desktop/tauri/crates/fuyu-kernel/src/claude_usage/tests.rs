@@ -503,3 +503,23 @@ fn parses_cedar_ember_reset_grants_and_drops_malformed_block() {
     }"#;
     assert!(parse_api_usage(overflow).unwrap().reset_credits.is_empty());
 }
+
+#[test]
+fn switching_off_during_a_check_lets_the_next_start_ask_at_once() {
+    let now = Instant::now();
+    let before = Some(now - Duration::from_secs(60));
+    state().last_request = Some(now);
+    stop();
+    take_back_request(&mut state(), now, before);
+    let wait = wait_before_poll(&state(), now);
+    state().last_request = None;
+    assert_eq!(wait, Duration::ZERO, "the numbers were cleared, so the old request time says nothing");
+}
+
+#[test]
+fn a_restart_while_the_server_asked_to_wait_sleeps_until_then() {
+    let now = Instant::now();
+    let state = State { cooldown_until: Some(now + Duration::from_secs(900)), ..State::default() };
+    assert_eq!(wait_before_poll(&state, now), Duration::from_secs(900));
+    assert_eq!(wait_before_poll(&state, now + Duration::from_secs(901)), Duration::ZERO);
+}

@@ -17,6 +17,10 @@ pub trait MailHost: Send + Sync {
         false
     }
 
+    fn computer_online(&self) -> bool {
+        true
+    }
+
     fn emit(&self, _event: &str, _payload: Value) {}
 
     fn on_health(&self, _email: &str, _active: bool, _health: IntegrationHealth) {}

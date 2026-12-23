@@ -1,5 +1,15 @@
 # 更新记录 · Changelog
 
+## 1.10.2
+
+- 桌面和面板上的天气卡片取不到数据时，写明「没能获取天气」并给「重试」，不再一直显示「正在获取天气…」；城市查不到时给「更换城市」。
+- 取天气失败后，1、2、5 分钟后各自动再试一次，之后每 10 分钟一次，网络恢复后不用等下一次定时刷新。
+- 正在刷新时再点刷新，不再重复发起请求。
+
+- The weather card on the desktop and in panels now says when it couldn't get the weather and offers Retry, instead of showing "Fetching weather…" forever. If the city can't be found it offers Change city.
+- After a failed update the plugin tries again by itself after 1, 2 and 5 minutes, then every 10 minutes, instead of waiting for the next scheduled refresh.
+- Refreshing again while a refresh is running no longer sends the requests twice.
+
 ## 1.10.1
 
 - 修复天气来自 wttr.in 时把世界协调时当成当地时间的问题：逐小时预报的起点、昼夜图标和下雨提醒都会差几个小时。

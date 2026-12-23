@@ -11,6 +11,7 @@ export type PlayingLyrics = {
   failed: boolean;
   retrying: boolean;
   searching: boolean;
+  sourced: boolean;
   retry: () => void;
   songOffsetMs: number;
   setSongOffsetMs: (ms: number) => void;
@@ -28,7 +29,7 @@ export function usePlayingLyrics(
   settings: LyricsSettings & { lyricsOffsetMs: number; lyricsAdaptiveLead?: boolean },
   enabled = true,
 ): PlayingLyrics {
-  const { lines, notFound, failed, retrying, searching, retry } = useLyrics(mediaState, enabled ? settings : NO_SOURCES);
+  const { lines, notFound, failed, retrying, searching, sourced, retry } = useLyrics(mediaState, enabled ? settings : NO_SOURCES);
   const [songOffsetMs, setSongOffsetMs] = useSongOffset(lines ? trackKey(mediaState) : null);
   const sourceKey = lyricsSourceKey(mediaState);
   const [sourceOffsetMs, setSourceOffsetMs] = useSourceOffset(sourceKey);
@@ -49,6 +50,7 @@ export function usePlayingLyrics(
     failed,
     retrying,
     searching,
+    sourced,
     retry,
     songOffsetMs,
     setSongOffsetMs,

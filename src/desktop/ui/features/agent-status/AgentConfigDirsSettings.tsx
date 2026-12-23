@@ -170,6 +170,12 @@ export function AgentConfigDirsSettings() {
     return { primary: shown, rest: hidden, customCount: custom };
   }, [entries]);
 
+  const showFailure = async (reason: unknown) => {
+    setError(errorText(reason));
+    const current = await getAgentConfigDirs().catch(() => null);
+    if (current) setEntries(current);
+  };
+
   const handleSave = async (provider: string, path: string | null) => {
     setBusyProvider(provider);
     setError(null);
@@ -177,7 +183,7 @@ export function AgentConfigDirsSettings() {
       const next = await setAgentConfigDir(provider, path);
       setEntries(next);
     } catch (reason) {
-      setError(errorText(reason));
+      await showFailure(reason);
     } finally {
       setBusyProvider(null);
     }
@@ -191,7 +197,7 @@ export function AgentConfigDirsSettings() {
       const next = await resetAgentConfigDirs();
       setEntries(next);
     } catch (reason) {
-      setError(errorText(reason));
+      await showFailure(reason);
     } finally {
       setResettingAll(false);
     }

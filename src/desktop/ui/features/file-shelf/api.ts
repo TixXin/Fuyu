@@ -22,6 +22,7 @@ export type FileShelfSnapshot = {
 export type FileShelfTransformResult = {
   snapshot: FileShelfSnapshot;
   createdPath: string;
+  leftOut?: string[];
 };
 
 export type FileShelfOptions = {

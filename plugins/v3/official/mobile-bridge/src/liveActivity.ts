@@ -182,7 +182,6 @@ export function createLiveActivityController(deps: LiveDeliveryDeps) {
     }
     const at = deps.now();
     if (entry.backoffUntil > at) return;
-    const wasActive = entry.last !== null;
     const next = selectLiveSnapshot({
       sessions: lastSessions,
       approvals: lastApprovals,
@@ -190,11 +189,11 @@ export function createLiveActivityController(deps: LiveDeliveryDeps) {
       desktopName: deps.desktopName(),
       level: liveLevelFor(push),
       now: at,
-      wasActive,
+      tracked: entry.last,
     });
 
     if (!next) {
-      if (!wasActive || !entry.last) return;
+      if (!entry.last) return;
       clearTimer(entry);
       const finished: LiveSnapshot = { ...entry.last, state: "done", category: "working", count: 0, signature: `done|${entry.last.provider}|${entry.last.sessionId}` };
       await pushToDevice(device, push, finished, true);

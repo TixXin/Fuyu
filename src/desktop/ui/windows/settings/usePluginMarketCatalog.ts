@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { MarketCatalogSnapshot } from "@fuyu/plugin-services";
 import { windowServices } from "../../features/plugin-kernel/services";
 import { useErrorText } from "../../i18n";
-import { firstFetchStep, type FirstFetchPhase } from "./marketFirstOpen";
+import { firstFetchStep, settledFirstFetch, timedOutAfterShowing, type FirstFetchPhase } from "./marketFirstOpen";
 import { marketClient } from "./pluginMarketActions";
 
 export interface PluginMarketCatalog {
@@ -22,6 +22,7 @@ export function usePluginMarketCatalog(connected: boolean, { fetchWhenEmpty = fa
   const firstFetch = useRef<FirstFetchPhase>("idle");
   const refresh = useCallback(() => {
     if (!connected) return;
+    const started = firstFetch.current;
     setRefreshing(true);
     void marketClient
       .refresh()
@@ -31,6 +32,7 @@ export function usePluginMarketCatalog(connected: boolean, { fetchWhenEmpty = fa
         setFailure(null);
       })
       .catch((error: unknown) => {
+        if (timedOutAfterShowing(started, firstFetch.current, error)) return;
         if (firstFetch.current === "pending") firstFetch.current = "failed";
         setFailure(errorText(error));
       })
@@ -41,6 +43,7 @@ export function usePluginMarketCatalog(connected: boolean, { fetchWhenEmpty = fa
     void marketClient
       .catalog()
       .then((next) => {
+        firstFetch.current = settledFirstFetch(firstFetch.current, next);
         const step = fetchWhenEmpty ? firstFetchStep(firstFetch.current, next) : "show";
         if (step === "hold") return;
         if (step === "fetch") {

@@ -67,6 +67,9 @@ export function agentConfigDirsMock(command: string, args: Record<string, unknow
         exists: raw.includes("work"),
       };
     });
+    if (raw?.includes("stuck")) {
+      throw { code: "agentConfigDirs.oldHooks", message: "Old hooks left.", args: { path: "D:\\work\\claude-alt" } };
+    }
     return entries.map((item) => ({ ...item }));
   }
   if (command === "reset_agent_config_dirs") {

@@ -5,6 +5,8 @@ pub(crate) mod overlay;
 use std::{thread, time::Duration};
 use tauri::{AppHandle, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
+use crate::island::screen;
+
 pub const WINDOW_LABEL: &str = "onboarding";
 
 const SHOW_FALLBACK_DELAY: Duration = Duration::from_secs(2);
@@ -226,10 +228,10 @@ pub fn open(app: &AppHandle, clear: bool) -> Result<(), String> {
         .visible(false)
         .build()
         .map_err(|error| error.to_string())?;
-    if let Some(screen) = crate::settings_window::island_screen(app) {
-        let (position, size) = overlay_area(&screen);
-        let _ = window.set_position(position);
-        let _ = window.set_size(size);
+    if let Some(monitor) = crate::settings_window::island_screen(app) {
+        let (position, size) = overlay_area(&monitor);
+        let _ = screen::set_window_position(&window, position);
+        let _ = screen::set_window_size(&window, size);
     }
     let _ = window.set_ignore_cursor_events(true);
     #[cfg(target_os = "macos")]
@@ -292,13 +294,13 @@ fn clear_desktop(app: &AppHandle) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-fn overlay_area(screen: &Monitor) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
-    (*screen.position(), *screen.size())
+fn overlay_area(monitor: &Monitor) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
+    (screen::monitor_origin(monitor), screen::monitor_size(monitor))
 }
 
 #[cfg(not(target_os = "macos"))]
-fn overlay_area(screen: &Monitor) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
-    let area = screen.work_area();
+fn overlay_area(monitor: &Monitor) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
+    let area = monitor.work_area();
     (area.position, area.size)
 }
 

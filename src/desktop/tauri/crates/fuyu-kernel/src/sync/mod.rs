@@ -12,6 +12,7 @@ pub mod engine;
 pub mod lan;
 pub mod layout;
 pub mod merge;
+pub(crate) mod older_versions;
 pub mod platform;
 mod read_ahead;
 pub mod record;

@@ -749,3 +749,30 @@ fn classifies_codex_ide_extension_and_work_desktop_as_unsupported_gui_not_cli_or
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_session_known_only_from_orca_gets_no_channel() {
+    let dir = unique_temp_dir("orca-only");
+    let (home, app_dir, agent_dir, cwd) = (dir.join("home"), dir.join("app"), dir.join("agent"), dir.join("repo"));
+    for folder in [&home, &app_dir, &agent_dir, &cwd] {
+        fs::create_dir_all(folder).unwrap();
+    }
+    let now = crate::agent_status::snapshot::current_unix_millis();
+    let agents = json!({ "ok": true, "result": { "agents": [{
+        "orcaSessionId": "orca-chat-1",
+        "kind": "chat",
+        "agent": "claude",
+        "state": "done",
+        "hostId": "local",
+        "worktreeId": format!("repo-1::{}", cwd.to_string_lossy()),
+        "updatedAt": now,
+    }] } });
+    crate::agent_status::orca_sessions::pretend_orca_lists(&agents.to_string(), now);
+    let ctx = l1::resolve_context(&home, &app_dir, &agent_dir, "claudeCode", "orca-chat-1");
+    assert_eq!(ctx.cwd.as_deref(), Some(cwd.to_string_lossy().as_ref()));
+    let find_cli = |_: &std::path::Path, name: &str| Some(dir.join(name));
+    assert!(l1::resolve_l1_channel_with(&home, "claudeCode", "orca-chat-1", &ctx, find_cli).is_none());
+    let own = l1::SessionContext { remote: false, host_app: None, host_exe: None, ..ctx };
+    assert!(l1::resolve_l1_channel_with(&home, "claudeCode", "orca-chat-1", &own, find_cli).is_some());
+    fs::remove_dir_all(&dir).unwrap();
+}

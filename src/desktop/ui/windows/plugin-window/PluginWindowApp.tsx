@@ -11,7 +11,9 @@ import { useWindowAccent } from "../../lib/theme/useWindowAccent";
 import { useWindowLight } from "../../lib/theme/useWindowLight";
 import { useWindowSkin } from "../../lib/theme/useWindowSkin";
 import { closePluginWindow, listenPluginWindowChrome } from "./api";
+import { PluginWindowWaiting } from "./PluginWindowWaiting";
 import { filterHostedSlotEntries, resolvePluginWindowView, selectPluginWindowClients } from "./resolvePluginWindowView";
+import { usePluginWait } from "./usePluginWait";
 import "./PluginWindowApp.css";
 
 type WindowKind = "overlay" | "widget";
@@ -155,12 +157,14 @@ export function PluginWindowApp() {
     [query.windowId, query.kind, resolvedTitle],
   );
 
+  const waiting = usePluginWait(query.plugin);
   const showHeader = query.kind !== "widget" && !frameless;
   const windowClass = `plugin-window plugin-window--${query.kind}${frameless ? " plugin-window--frameless" : ""}`;
   const stageStyle = !isMacOS && opacity < 1 ? { opacity } : undefined;
 
   return (
-    <main className={`plugin-window-stage${light ? " island-light" : ""}`} style={stageStyle}>
+    <div className={light ? "island-light" : undefined}>
+    <main className="plugin-window-stage" style={stageStyle}>
       <div className={windowClass}>
         {showHeader && (
           <header className="plugin-window__header" data-tauri-drag-region>
@@ -184,5 +188,7 @@ export function PluginWindowApp() {
         </div>
       </div>
     </main>
+    {waiting && <PluginWindowWaiting onClose={closeWindow} />}
+    </div>
   );
 }

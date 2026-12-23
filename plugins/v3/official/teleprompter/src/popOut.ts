@@ -24,29 +24,30 @@ export interface PopOut {
 
 export function createPopOut(ctx: Context, onChange: () => void): PopOut {
   const windows = windowsOf(ctx);
-  let open = false;
-  const set = (next: boolean) => {
-    if (open === next) return;
-    open = next;
-    onChange();
+  const isOpen = () => windows?.list().some((item) => item.id === WINDOW_ID) ?? false;
+  const changing = async (change: () => Promise<unknown>) => {
+    const before = isOpen();
+    await change();
+    if (isOpen() !== before) onChange();
   };
 
   windows?.onEvent((event) => {
-    if (event.windowId === WINDOW_ID && event.type === "closed") set(false);
+    if (event.windowId === WINDOW_ID && (event.type === "closed" || event.type === "restored")) onChange();
   });
 
   return {
     available: windows !== null,
-    isOpen: () => open,
+    isOpen,
     async open(title) {
       if (!windows) throw new Error("Plugin windows are not available in this version of Fuyu.");
-      if (windows.list().some((item) => item.id === WINDOW_ID)) await windows.focus(WINDOW_ID);
-      else await windows.create({ id: WINDOW_ID, title, kind: "overlay", ...WINDOW_SIZE, alwaysOnTop: true, resizable: true });
-      set(true);
+      await changing(() =>
+        isOpen()
+          ? windows.focus(WINDOW_ID)
+          : windows.create({ id: WINDOW_ID, title, kind: "overlay", ...WINDOW_SIZE, alwaysOnTop: true, resizable: true }),
+      );
     },
     async close() {
-      if (windows && open) await windows.close(WINDOW_ID).catch(() => undefined);
-      set(false);
+      if (windows && isOpen()) await changing(() => windows.close(WINDOW_ID).catch(() => undefined));
     },
   };
 }

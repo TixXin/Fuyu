@@ -9,6 +9,7 @@ const EXPORT_CONDITIONS = ["default", "import", "node"];
 const PATH_LITERAL = /(["'`])((?:[\w.()@-]+\/)+[\w.()@-]+)\/?\1/g;
 const FILE_LITERAL = /(["'`])([\w.()-]+\.(?:tsx?|jsx?|mjs|mts|cjs|cts|json|css))\1/g;
 const CUSTOM_LOADER = /\b(?:transpileModule|runInNewContext|runInThisContext|vm\.Script|new\s+Script)\b|\bfrom\s*["']node:vm["']|\bimport\(\s*(?!["'])|\bpathToFileURL\b|\bnew\s+URL\([^)]*import\.meta\.url\)\.href\b/;
+const STARTS_PROCESS = /\b(?:spawn|spawnSync|execFile|execFileSync|fork)\s*\(/;
 
 export const rel = (root, file) => path.relative(root, file).split(path.sep).join("/");
 
@@ -126,6 +127,12 @@ export function testLiteralInfo(owner, text, root, exists = existsSync) {
       for (const name of fileLiterals(text)) {
         for (const dir of dirBases) add(resolveCandidate(path.join(root, dir, name), root, exists));
       }
+    }
+  } else if (STARTS_PROCESS.test(text)) {
+    for (const literal of new Set(rawPaths)) {
+      const base = /^\.\.?\//.test(literal) ? path.resolve(path.dirname(owner), literal) : path.join(root, literal);
+      const script = resolveCandidate(base, root, exists);
+      if (script && rel(root, script).startsWith("scripts/")) targets.push(script);
     }
   }
   return { dirs, targets };

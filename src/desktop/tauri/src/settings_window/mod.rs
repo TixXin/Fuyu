@@ -421,7 +421,7 @@ fn reveal_traced(app: &AppHandle, window: &WebviewWindow, via: &str) -> Result<(
 
 pub(crate) fn island_screen(app: &AppHandle) -> Option<Monitor> {
     app.get_webview_window(crate::island::WINDOW_LABEL)
-        .and_then(|island| island.current_monitor().ok().flatten())
+        .and_then(|island| crate::island::island_monitor::island_monitor(&island))
         .or_else(|| app.primary_monitor().ok().flatten())
 }
 

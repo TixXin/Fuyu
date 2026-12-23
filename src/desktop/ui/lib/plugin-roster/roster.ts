@@ -1,8 +1,10 @@
-import { listedKeys, looksSecret, takeLocal } from "../../utils/pluginConfigKeys.mjs";
+import { LEGACY_SECRET_WORDS, listedKeys, looksSecret, takeLocal } from "../../utils/pluginConfigKeys.mjs";
+import { planConfig } from "../../utils/pluginConfigMerge.mjs";
 
 export const ROSTER_KEY = "fuyu-market-plugins";
 export const ROSTER_LOCAL_KEY = "fuyu-market-plugins-local";
 export const MAX_ROSTER_CONFIG_BYTES = 16 * 1024;
+const MAX_SETTLED = 8;
 
 export type RosterSource = "market" | "manual";
 export type RosterConfig = Record<string, unknown>;
@@ -22,11 +24,14 @@ export type InstalledPlugin = {
   enabled: boolean;
   config: RosterConfig | null;
   localKeys?: readonly string[];
+  schema?: unknown;
+  ignoredKeys?: readonly string[];
 };
 
 export type RosterLocal = {
   seen: Record<string, string>;
   dismissed: string[];
+  settled?: Record<string, string[]>;
 };
 
 export type RosterGaps = {
@@ -45,27 +50,27 @@ export function isRosterId(id: unknown): id is string {
   return typeof id === "string" && PLUGIN_ID.test(id) && !id.split("/").some((part) => part.endsWith("."));
 }
 
-function tidy(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(tidy);
+function tidy(value: unknown, words?: readonly string[]): unknown {
+  if (Array.isArray(value)) return value.map((item) => tidy(item, words));
   if (!isPlainObject(value)) return value;
   const next: Record<string, unknown> = {};
   for (const field of Object.keys(value).sort()) {
-    if (!looksSecret(field) && value[field] !== undefined) next[field] = tidy(value[field]);
+    if (!looksSecret(field, words) && value[field] !== undefined) next[field] = tidy(value[field], words);
   }
   return next;
 }
 
-export function scrubConfig(config: RosterConfig): RosterConfig {
-  return tidy(config) as RosterConfig;
+export function scrubConfig(config: RosterConfig, words?: readonly string[]): RosterConfig {
+  return tidy(config, words) as RosterConfig;
 }
 
 function byteLength(text: string) {
   return new TextEncoder().encode(text).length;
 }
 
-function withConfig(item: RosterItem, config: unknown, declared: readonly string[] = [], stated?: unknown): RosterItem {
+function withConfig(item: RosterItem, config: unknown, declared: readonly string[] = [], stated?: unknown, words?: readonly string[]): RosterItem {
   if (item.source !== "market") return item;
-  const { kept, local } = takeLocal(isPlainObject(config) ? scrubConfig(config) : {}, declared);
+  const { kept, local } = takeLocal(isPlainObject(config) ? scrubConfig(config, words) : {}, declared);
   const names = listedKeys(stated, local);
   return { ...sized(item, kept), ...(names.length > 0 ? { configLocal: names } : {}) };
 }
@@ -82,8 +87,14 @@ export function rosterItemOf(plugin: InstalledPlugin): RosterItem {
   return withConfig(bare(plugin), plugin.config, plugin.localKeys);
 }
 
-function printBeforeLocalKeys(plugin: InstalledPlugin): string {
-  return rosterPrint(plugin.source === "market" && plugin.config ? sized(bare(plugin), scrubConfig(plugin.config)) : bare(plugin));
+function wasSeenBeforeUpgrade(known: string, plugin: InstalledPlugin): boolean {
+  const base = bare(plugin);
+  if (plugin.source !== "market" || !plugin.config) return known === rosterPrint(base);
+  return (
+    known === rosterPrint(sized(base, scrubConfig(plugin.config))) ||
+    known === rosterPrint(sized(base, scrubConfig(plugin.config, LEGACY_SECRET_WORDS))) ||
+    known === rosterPrint(withConfig(base, plugin.config, plugin.localKeys, undefined, LEGACY_SECRET_WORDS))
+  );
 }
 
 function withoutDeclared(item: RosterItem, declared: readonly string[] = []): RosterItem {
@@ -123,7 +134,14 @@ export function normalizeRosterLocal(value: unknown): RosterLocal {
     }
   }
   const dismissed = Array.isArray(raw.dismissed) ? [...new Set((raw.dismissed as unknown[]).filter(isRosterId))].sort() : [];
-  return { seen, dismissed };
+  return withSettled({ seen, dismissed }, Object.entries(isPlainObject(raw.settled) ? raw.settled : {}));
+}
+
+function withSettled(local: RosterLocal, entries: readonly (readonly [string, unknown])[]): RosterLocal {
+  const settled = entries
+    .map(([id, prints]) => [id, Array.isArray(prints) ? prints.filter((print) => typeof print === "string").slice(-MAX_SETTLED) : []] as const)
+    .filter(([id, prints]) => isRosterId(id) && prints.length > 0);
+  return { seen: local.seen, dismissed: local.dismissed, ...(settled.length > 0 ? { settled: Object.fromEntries(settled) } : {}) };
 }
 
 export function rosterPrint(item: RosterItem): string {
@@ -150,7 +168,7 @@ export function reconcileRoster(roster: readonly RosterItem[], local: RosterLoca
     const print = rosterPrint(item);
     const known = local.seen[plugin.id];
     const listed = next.get(plugin.id);
-    const changedHere = known !== undefined && known !== print && known !== printBeforeLocalKeys(plugin);
+    const changedHere = known !== undefined && known !== print && !wasSeenBeforeUpgrade(known, plugin);
     next.set(plugin.id, listed && !changedHere ? withoutDeclared(listed, plugin.localKeys) : item);
     seen[plugin.id] = print;
     dismissed.delete(plugin.id);
@@ -161,7 +179,7 @@ export function reconcileRoster(roster: readonly RosterItem[], local: RosterLoca
     dismissed.add(id);
   }
   const nextRoster = [...next.values()];
-  const nextLocal: RosterLocal = { seen, dismissed: [...dismissed].sort() };
+  const nextLocal = withSettled({ seen, dismissed: [...dismissed].sort() }, Object.entries(local.settled ?? {}).filter(([id]) => id in seen));
   return {
     roster: nextRoster,
     local: nextLocal,
@@ -171,29 +189,26 @@ export function reconcileRoster(roster: readonly RosterItem[], local: RosterLoca
 }
 
 function localText(local: RosterLocal) {
-  return JSON.stringify([Object.keys(local.seen).sort().map((id) => [id, local.seen[id]]), [...local.dismissed].sort()]);
+  return JSON.stringify([Object.keys(local.seen).sort().map((id) => [id, local.seen[id]]), [...local.dismissed].sort(), Object.entries(local.settled ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))]);
 }
 
-function without(config: RosterConfig, names: ReadonlySet<string>, prefix = ""): RosterConfig {
-  const next: RosterConfig = {};
-  for (const [key, value] of Object.entries(config)) {
-    const name = `${prefix}${key}`;
-    if (names.has(name)) continue;
-    if (!isPlainObject(value)) {
-      next[key] = value;
-      continue;
-    }
-    const inner = without(value, names, `${name}.`);
-    if (Object.keys(inner).length > 0 || Object.keys(value).length === 0) next[key] = inner;
-  }
-  return next;
+function differencePrint(item: RosterItem, plugin: InstalledPlugin) {
+  return `${rosterPrint({ ...item, enabled: true })}|${rosterPrint({ ...rosterItemOf(plugin), enabled: true })}`;
 }
 
-function configDiffers(wanted: RosterConfig, mine: RosterItem, declared: readonly string[] = []) {
-  const names = new Set([...(mine.configLocal ?? []), ...declared]);
-  const theirs = without(wanted, names);
-  const current = without(mine.config ?? {}, names);
-  return Object.keys(theirs).some((field) => JSON.stringify(theirs[field]) !== JSON.stringify(current[field]));
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((item, at) => sameValue(item, b[at]));
+  if (!isPlainObject(a) || !isPlainObject(b)) return false;
+  const keysA = Object.keys(a).filter((key) => a[key] !== undefined);
+  const keysB = Object.keys(b).filter((key) => b[key] !== undefined);
+  return keysA.length === keysB.length && keysA.every((key) => Object.prototype.hasOwnProperty.call(b, key) && sameValue(a[key], b[key]));
+}
+
+function configDiffers(wanted: RosterConfig, plugin: InstalledPlugin) {
+  const current = plugin.config ?? {};
+  const { values, kept } = planConfig(wanted, { values: current, localKeys: plugin.localKeys, schema: plugin.schema, ignoredKeys: plugin.ignoredKeys, hasSecrets: false }, true);
+  return kept.length > 0 || Object.keys(values).some((field) => !sameValue(values[field], current[field]));
 }
 
 export function rosterGaps(roster: readonly RosterItem[], local: RosterLocal, installed: readonly InstalledPlugin[]): RosterGaps {
@@ -207,13 +222,25 @@ export function rosterGaps(roster: readonly RosterItem[], local: RosterLocal, in
     }
     if (item.source !== "market" || plugin.source !== "market" || !item.config || plugin.config === null) continue;
     const mine = rosterItemOf(plugin);
-    if (mine.configOmitted !== "tooLarge" && configDiffers(item.config, mine, plugin.localKeys)) gaps.differing.push(item);
+    const looked = local.settled?.[item.id]?.includes(differencePrint(item, plugin));
+    if (mine.configOmitted !== "tooLarge" && !looked && configDiffers(item.config, plugin)) gaps.differing.push(item);
   }
   return gaps;
 }
 
 export function dismissRosterItems(local: RosterLocal, ids: readonly string[]): RosterLocal {
-  return { seen: local.seen, dismissed: [...new Set([...local.dismissed, ...ids.filter(isRosterId)])].sort() };
+  return { ...local, dismissed: [...new Set([...local.dismissed, ...ids.filter(isRosterId)])].sort() };
+}
+
+export function settleDifferences(local: RosterLocal, items: readonly RosterItem[], installed: readonly InstalledPlugin[]): RosterLocal {
+  const settled = { ...local.settled };
+  for (const item of items) {
+    const plugin = installed.find((entry) => entry.id === item.id);
+    if (!plugin) continue;
+    const print = differencePrint(item, plugin);
+    settled[item.id] = [...(settled[item.id] ?? []).filter((other) => other !== print), print];
+  }
+  return withSettled(local, Object.entries(settled).filter(([id]) => installed.some((plugin) => plugin.id === id)));
 }
 
 export function keepLocalConfig(roster: readonly RosterItem[], installed: readonly InstalledPlugin[], ids: readonly string[]): RosterItem[] {

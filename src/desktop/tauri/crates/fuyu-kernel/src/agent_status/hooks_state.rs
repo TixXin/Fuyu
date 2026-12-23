@@ -4,7 +4,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::claude_hooks::{claude_code_installed_entries, ApprovalHook};
-use super::codex_hooks::{build_codex_hook_block, without_codex_hook_trust};
+use super::codex_hooks::{build_codex_hook_block, refuses_hook_tables, remove_managed_codex_hook_block, without_codex_hook_trust};
 use super::{is_island_hook_text, json_text, normalize_windows_line_endings};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -77,6 +77,7 @@ pub fn codex_hooks_state(
     let Some(config) = config_toml else {
         return HookInstallState::NotInstalled;
     };
+    let broken = is_island_hook_text(config) && refuses_hook_tables(&remove_managed_codex_hook_block(config));
     let config = normalize_windows_line_endings(&without_codex_hook_trust(config)).replace(LEGACY_CODEX_STATUS_MESSAGE, CODEX_STATUS_MESSAGE);
     let holds = |async_start: bool| {
         let expected = build_codex_hook_block(running_script_path, status_script_path, async_start);
@@ -86,7 +87,7 @@ pub fn codex_hooks_state(
         Some(async_start) => holds(async_start),
         None => holds(false) || holds(true),
     };
-    if current {
+    if current && !broken {
         HookInstallState::Current
     } else if is_island_hook_text(&config) {
         HookInstallState::Outdated

@@ -126,6 +126,7 @@ export type IslandWidgetsText = {
     shelfMore: (count: number) => string;
     openClipboard: string;
     clipboardCopyHint: string;
+    clipboardText: string;
     openScreenshots: string;
     pinScreenshot: string;
     screenshotHint: string;
@@ -138,6 +139,7 @@ export type IslandWidgetsText = {
     memory: string;
     charging: string;
     charged: string;
+    pluggedIn: string;
     onBattery: string;
     noBattery: string;
     noBatteryHint: string;
@@ -279,6 +281,7 @@ export const zhCN: IslandWidgetsText = {
     shelfMore: (count) => `还有 ${count} 个`,
     openClipboard: "打开剪贴板历史",
     clipboardCopyHint: "点击复制",
+    clipboardText: "文字",
     openScreenshots: "打开截图历史",
     pinScreenshot: "贴到屏幕上",
     screenshotHint: "单击复制，拖出到别的应用",
@@ -291,6 +294,7 @@ export const zhCN: IslandWidgetsText = {
     memory: "内存",
     charging: "充电中",
     charged: "已充满",
+    pluggedIn: "已接电源",
     onBattery: "使用电池",
     noBattery: "这台电脑没有电池",
     noBatteryHint: "长按可移除这一格",
@@ -432,6 +436,7 @@ export const en: IslandWidgetsText = {
     shelfMore: (count) => `+${count} more`,
     openClipboard: "Open clipboard history",
     clipboardCopyHint: "Click to copy",
+    clipboardText: "Text",
     openScreenshots: "Open screenshot history",
     pinScreenshot: "Pin to screen",
     screenshotHint: "Click to copy, drag into another app",
@@ -444,6 +449,7 @@ export const en: IslandWidgetsText = {
     memory: "Memory",
     charging: "Charging",
     charged: "Fully charged",
+    pluggedIn: "Plugged in",
     onBattery: "On battery",
     noBattery: "No battery",
     noBatteryHint: "Long-press to remove",

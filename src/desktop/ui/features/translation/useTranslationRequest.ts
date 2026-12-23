@@ -5,6 +5,7 @@ import { windowServices } from "../plugin-kernel/services";
 import { copyTranslationResult } from "./api";
 import { resolvePurposeEngine, type TranslationSettings } from "../../lib/ai-services/storage";
 import { unwrapTranslatorError } from "../../utils/aiErrors.mjs";
+import { isImeKey } from "../../lib/imeKey.ts";
 
 const translator = windowServices.get(translatorV1);
 
@@ -65,7 +66,7 @@ export function useTranslationRequest({
   }, [input, onStart, requestId, setDidCopy, setError, setIsLoading, setOutput, settings, t, errorText]);
 
   const handleInputKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (event.key === "Enter" && !event.shiftKey && !isImeKey(event)) {
       event.preventDefault();
       void submit();
     }

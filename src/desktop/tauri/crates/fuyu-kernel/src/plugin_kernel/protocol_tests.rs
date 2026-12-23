@@ -69,6 +69,25 @@ fn registered_plugin_code_is_served_with_its_type_and_cors() {
 }
 
 #[test]
+fn a_package_the_host_holds_back_shows_its_pictures_but_hands_out_no_code() {
+    let dir = scratch("held");
+    std::fs::create_dir_all(dir.join("packages/@acme/clock-face")).unwrap();
+    for (file, text) in [("clock/dist/island.css", "a{}"), ("clock/icon.svg", "<svg/>"), ("clock-face/island.js", "export default 5;")] {
+        std::fs::write(dir.join("packages/@acme").join(file), text).unwrap();
+    }
+    let held = client_paths(&json!({ "paths": ["hello/island.js"], "held": ["packages/@acme/clock", "../up", 3] }));
+    for path in ["/packages/@acme/clock/dist/island.js", "/packages/@acme/clock/dist/island.css", "/packages/@ACME/Clock/dist/island.JS", "/packages/%40acme/clock/dist/island.js"] {
+        assert_eq!(status(&dir, &held, path), NOT_FOUND, "{path}");
+    }
+    for path in ["/packages/@acme/clock/icon.svg", "/packages/@acme/clock-face/island.js", "/hello/island.js"] {
+        assert_eq!(status(&dir, &held, path), OK, "{path}");
+    }
+    let trusted = client_paths(&json!({ "paths": ["hello/island.js"], "held": [] }));
+    assert_eq!(status(&dir, &trusted, "/packages/@acme/clock/dist/island.js"), OK);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn plugin_data_config_and_state_files_are_never_served() {
     let dir = scratch("private");
     let greedy = Allowed::from_paths(["data/timer/timers.json", "data/@acme/clock/state.json", "plugins.yml", "plugins.yml.bak", "safe-mode.json", "bisect.json", "Data/timer/timers.json", "PLUGINS.YML"]);
@@ -183,7 +202,7 @@ fn the_host_hands_over_its_window_code_and_a_restart_forgets_it() {
 fn private_files_stay_closed_even_when_the_list_names_them() {
     let dir = scratch("untrusted");
     let names = |items: &[&str]| items.iter().map(|item| (*item).to_owned()).collect();
-    let forged = Allowed { listed: Listed { dirs: names(&["data", "Data", "hello"]), files: names(&["plugins.yml", "plugins.yml.bak", "safe-mode.json", "bisect.json"]) }, mounts: Default::default() };
+    let forged = Allowed { listed: Listed { dirs: names(&["data", "Data", "hello"]), files: names(&["plugins.yml", "plugins.yml.bak", "safe-mode.json", "bisect.json"]) }, mounts: Default::default(), held: Default::default() };
     for path in ["/data/timer/timers.json", "/Data/timer/timers.json", "/plugins.yml", "/plugins.yml.bak", "/safe-mode.json", "/bisect.json"] {
         assert_eq!(status(&dir, &forged, path), NOT_FOUND, "{path}");
     }

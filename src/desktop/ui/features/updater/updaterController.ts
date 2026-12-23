@@ -2,18 +2,18 @@ import { isNativeError } from "../../i18n/nativeError.ts";
 import { isTauri } from "@tauri-apps/api/core";
 import {
   checkUpdate, downloadAndInstallUpdate, downloadUpdate, getAppVersion, getNativeUpdateState, installRollback,
-  isNetworkMetered, isPortableBuild, isUpdaterConfigured, listenUpdateState, notifyUpdate, prepareRollback,
+  isNetworkMetered, isPortableBuild, isUpdaterConfigured, keepUpdateChannel, listenUpdateState, notifyUpdate, prepareRollback,
   type UpdateOperation, type UpdateSnapshot,
 } from "./api";
 import { backupBeforeUpdate, cancelUpdateBackupRestore, prepareUpdateRollback } from "../../lib/settings-backup/api";
 import { applySnapshot, takeSnapshot } from "../../lib/settings-backup/localSnapshot.ts";
-import { holdSettings, releaseSettings } from "../../lib/settings-backup/rollbackHold.ts";
+import { holdSettings, releaseSettings, settingsHeld } from "../../lib/settings-backup/rollbackHold.ts";
 import { withoutOwnWriteTracking } from "../../lib/settings-backup/storage.ts";
 import { nextUpdateCheckAt } from "./checkSchedule";
 import { canRollbackTo, mergeRollbackPreferences } from "./rollback.ts";
 import {
   CHANNEL_KEY, UPDATE_PREFERENCES_KEY, loadUpdateChannel, loadUpdatePreferences,
-  normalizeCheckInterval, saveUpdateChannel, saveUpdatePreferences,
+  normalizeCheckInterval, pickedUpdateChannel, saveUpdateChannel, saveUpdatePreferences,
   type AutoUpdateMode, type UpdateChannel, type UpdatePreferences, type UpdateReminderMode,
 } from "./storage";
 
@@ -37,6 +37,7 @@ let state: UpdateState = {
   notificationUnavailable: false, commandError: null, backupFailed: null,
 };
 const listeners = new Set<() => void>();
+const SETTINGS_FILE_REMADE_MS = 5_000;
 let ready: Promise<void> | null = null;
 let commandRunning = false;
 let disposed = false;
@@ -91,12 +92,34 @@ async function loadBuildInfo() {
     const [version, configured, portable] = await Promise.all([getAppVersion(), isUpdaterConfigured(), isPortableBuild().catch(() => false)]);
     setState({ version, portable, channel: loadUpdateChannel(version), stage: configured ? state.stage : "disabled" });
     if (!configured) return;
+    void tellBackgroundThePickedChannel();
     const unlisten = await listenUpdateState(applyUpdateSnapshot);
     if (disposed) { unlisten(); return; }
     stopNativeListener = unlisten;
     applyUpdateSnapshot(await getNativeUpdateState());
   } catch (error) {
     setState({ stage: "error", commandError: error });
+  }
+}
+
+async function tellBackgroundThePickedChannel(retry = true) {
+  const picked = pickedUpdateChannel();
+  if (disposed || picked === null || settingsHeld((key) => window.localStorage.getItem(key))) return;
+  try {
+    await keepUpdateChannel(picked);
+  } catch (error) {
+    console.error("Failed to keep the update channel for the background check", error);
+    if (retry) window.setTimeout(() => void tellBackgroundThePickedChannel(false), SETTINGS_FILE_REMADE_MS);
+  }
+}
+
+async function keepStableForTheOlderVersion() {
+  try {
+    const before = await keepUpdateChannel("stable");
+    return () => keepUpdateChannel(before);
+  } catch (error) {
+    console.error("Failed to keep the stable channel for the older version", error);
+    return null;
   }
 }
 
@@ -247,7 +270,7 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
   setState({ commandError: null, backupFailed: null });
   if (!options.skipBackup) {
     try {
-      await backupBeforeUpdate(targetVersion);
+      await backupBeforeUpdate(targetVersion, options.restoreBackupId ?? null);
     } catch (error) {
       commandRunning = false;
       setState({ commandError: error, backupFailed: targetVersion });
@@ -258,6 +281,7 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
   let succeeded = false;
   let before: Record<string, string> | null = null;
   let restorePending = false;
+  let putChannelBack: (() => Promise<unknown>) | null = null;
   try {
     await prepareRollback(targetVersion);
     before = takeSnapshot(window.localStorage);
@@ -266,6 +290,7 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
       restorePending = true;
       const snapshot = await prepareUpdateRollback(options.restoreBackupId, targetVersion, before);
       const merged = mergeRollbackPreferences(snapshot, {
+        targetVersion,
         skipVersion: currentVersion,
         switchToStable,
         lastCheckedAt: state.lastCheckedAt,
@@ -275,7 +300,10 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
     } else {
       await cancelUpdateBackupRestore();
       saveUpdatePreferences({ skippedVersion: currentVersion });
-      if (switchToStable) saveUpdateChannel("stable");
+      if (switchToStable) {
+        putChannelBack = await keepStableForTheOlderVersion();
+        saveUpdateChannel("stable");
+      }
     }
     reloadPreferences();
     await installRollback(targetVersion);
@@ -288,6 +316,10 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
       if (restorePending) withoutOwnWriteTracking(putBack);
       else putBack();
       reloadPreferences();
+    }
+    if (putChannelBack) {
+      try { await putChannelBack(); }
+      catch (channelError) { console.error("Failed to put the update channel back", channelError); }
     }
     if (restorePending) {
       try { await cancelUpdateBackupRestore(); }

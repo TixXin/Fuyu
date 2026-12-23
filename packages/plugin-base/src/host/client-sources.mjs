@@ -2,7 +2,7 @@ import { TIER } from "./tiers.mjs";
 import { DEV_PREFIX, SOURCE } from "./sources.mjs";
 
 const ACTIVE = 2;
-const HELD = Object.freeze({ clients: [], slots: [], slotPoints: {}, desktopWidgets: null });
+const HELD = Object.freeze({ clients: [], slots: [], slotPoints: {}, desktopWidgets: null, held: true });
 
 export function sourcesOf(ctx, peer, gate, workerPool = null, isolated = null) {
   return () =>

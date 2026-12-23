@@ -8,6 +8,7 @@ import { backgroundBuildEnv } from "../build/build-load.mjs";
 import { pruneMainTarget } from "../build/prune-build-cache.mjs";
 import { acquireBrowsers, browserCap, isRegression, wantedBrowsers, withBrowsers } from "./browsers.mjs";
 import { acquire, DEFAULT_CARGO_TARGET_DIR, explicitCargoTargetDir, HEAVY_ENV, isCargoBuild, laneOf, loadLimit, queueDir, slotCount, targetRootOf } from "./queue.mjs";
+import { claimRelease, RELEASE_ENV, releaseJob } from "./releasePass.mjs";
 import { configFile, isTestCommand, LOCAL_TESTS_ENV, remoteConfig, runRemote } from "./remote.mjs";
 import { classifyJob, evaluateHybridRoute, hostBudget, tryClaimMacLightSlot, wrapWithTaskpolicy } from "./resources.mjs";
 
@@ -87,7 +88,7 @@ const HELP = new Set(["--help", "-h"]);
 const IDLE_ABORT_EXIT = 124;
 const RETRY_ON_IDLE = new Set(["verify", "build:exe", "test:regression"]);
 
-export function run(argv, env = process.env, { afterJob = () => pruneMainTarget({ quiet: true }), spawn = spawnSync, log = console.log, remote = runRemote, macHealth = null, hostOf = remoteConfig } = {}) {
+export function run(argv, env = process.env, { afterJob = () => pruneMainTarget({ quiet: true }), spawn = spawnSync, log = console.log, remote = runRemote, macHealth = null, hostOf = remoteConfig, releaseOf = releaseJob } = {}) {
   const split = argv.indexOf("--");
   if (argv.slice(0, split === -1 ? 1 : split).some((arg) => HELP.has(arg))) {
     log(USAGE);
@@ -148,18 +149,22 @@ export function run(argv, env = process.env, { afterJob = () => pruneMainTarget(
     ...backgroundBuildEnv(env),
     ...(defaultTarget ? { CARGO_TARGET_DIR: cargoTargetDir } : {}),
   };
+  delete jobEnv[RELEASE_ENV];
   const baseOptions = { stdio: "inherit", env: jobEnv };
   const launch = (cmd) => {
     const spec = resolveSpawnSpec(cmd, jobEnv);
     return spawn(spec.file, spec.args, { ...baseOptions, ...spec.options });
   };
   if (env[HEAVY_ENV] === "1") return launch(command).status ?? 1;
+  const kind = releaseOf(command, env, { log });
+  const endPass = kind ? claimRelease({ dir: queueDir(jobEnv), kind, label }) : null;
+  if (kind) log(endPass ? "[heavy] 发版任务，排在最前面；已经在跑的不停。" : `[heavy] 已经有一个发版的 ${kind} 任务，这个照常排队。`);
   let job = command;
   let release;
   if (isRegression(command)) {
     const want = wantedBrowsers(command, jobEnv);
     const cap = browserCap(jobEnv);
-    const held = acquireBrowsers({ label, want, dir: queueDir(jobEnv), cap, log });
+    const held = acquireBrowsers({ label, want, dir: queueDir(jobEnv), cap, release: Boolean(endPass), log });
     release = held.release;
     job = withBrowsers(command, held.granted);
     log(`[heavy] 回归页开 ${held.granted} 个浏览器（要 ${want} 个，全机器最多 ${cap} 个，和 Rust 构建的名额分开）`);
@@ -170,6 +175,7 @@ export function run(argv, env = process.env, { afterJob = () => pruneMainTarget(
       label,
       lane: lane ?? laneOf(command, jobEnv),
       targetRoot: targetRootOf(command, jobEnv),
+      release: Boolean(endPass),
       dir: queueDir(jobEnv),
       slots: slotCount(jobEnv),
       maxLoad: loadLimit(jobEnv),
@@ -184,6 +190,7 @@ export function run(argv, env = process.env, { afterJob = () => pruneMainTarget(
     return result.status ?? 1;
   } finally {
     release();
+    endPass?.();
     afterJob();
   }
 }

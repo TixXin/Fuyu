@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use super::{adopt_parents, allowed_window_label, build_snapshot, execute_trim, ProtectionReason};
+use super::{adopt_parents, allowed_window_label, build_snapshot, execute_trim, forget_reused_parents, ProtectionReason};
 use fuyu_platform::platform::memory_processes::{RawProcess, WindowProtection};
 
 const MB: u64 = 1024 * 1024;
@@ -254,6 +254,64 @@ fn webkit_processes_on_macos_go_to_the_app_responsible_for_them() {
             ("launchd", 20, Some(ProtectionReason::System)),
         ]
     );
+}
+
+#[test]
+fn a_program_that_got_the_number_of_an_exited_parent_does_not_own_its_children() {
+    let mut processes = vec![
+        proc(100, 1, "fuyu.exe", 30, true),
+        proc(101, 100, "msedgewebview2.exe", 40, true),
+        proc(102, 100, "node.exe", 400, true),
+        proc(103, 100, "powershell.exe", 70, true),
+        proc(104, 100, "fuyu.exe", 35, true),
+        proc(200, 1, "chrome.exe", 500, true),
+        proc(201, 200, "msedgewebview2.exe", 75, true),
+        proc(202, 201, "msedgewebview2.exe", 15, true),
+        proc(300, 1, "Notes.exe", 60, true),
+        proc(301, 300, "msedgewebview2.exe", 80, true),
+        proc(302, 301, "msedgewebview2.exe", 20, true),
+    ];
+    let started = HashMap::from([(100, 50), (101, 60), (102, 10), (103, 20), (104, 30), (200, 50), (201, 10), (202, 11), (301, 70), (302, 70)]);
+    forget_reused_parents(&mut processes, 100, |pid| started.get(&pid).copied());
+    let snapshot = build_snapshot(&processes, 100, &WindowProtection::default(), 20, true);
+    let rows: Vec<_> = snapshot.apps.iter().map(|app| (app.name.as_str(), app.memory_bytes / MB, app.protected)).collect();
+    assert_eq!(
+        rows,
+        [
+            ("chrome", 500, None),
+            ("node", 400, None),
+            ("Notes (WebView2)", 100, None),
+            ("msedgewebview2", 90, None),
+            ("fuyu", 70, Some(ProtectionReason::SelfApp)),
+            ("powershell", 70, None),
+            ("Notes", 60, None),
+            ("fuyu", 35, None),
+        ]
+    );
+}
+
+#[test]
+fn the_webview_of_a_system_program_is_protected_like_the_program() {
+    let processes = vec![
+        proc(100, 1, "fuyu.exe", 30, true),
+        proc(200, 1, "SearchHost.exe", 90, true),
+        proc(201, 200, "msedgewebview2.exe", 45, true),
+        proc(202, 201, "msedgewebview2.exe", 180, true),
+        proc(300, 1, "Notes.exe", 60, true),
+        proc(301, 300, "msedgewebview2.exe", 80, true),
+    ];
+    let snapshot = build_snapshot(&processes, 100, &WindowProtection::default(), 20, true);
+    let search = snapshot.apps.iter().find(|app| app.name == "SearchHost (WebView2)").unwrap();
+    assert_eq!((search.protected, search.can_trim), (Some(ProtectionReason::System), false));
+    assert_eq!(snapshot.reclaimable_count, 2);
+    let mut touched = Vec::new();
+    execute_trim(&processes, 100, &WindowProtection::default(), None, true, |pid| {
+        touched.push(pid);
+        Some((2 * MB, MB))
+    })
+    .unwrap();
+    touched.sort_unstable();
+    assert_eq!(touched, [300, 301]);
 }
 
 #[test]

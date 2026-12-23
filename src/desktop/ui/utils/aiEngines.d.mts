@@ -30,4 +30,5 @@ export type TranslationEngineRegistry = {
   subscribe(listener: () => void): () => void;
 };
 
+export function isEngineId(value: unknown): value is string;
 export function createEngineRegistry(): TranslationEngineRegistry;

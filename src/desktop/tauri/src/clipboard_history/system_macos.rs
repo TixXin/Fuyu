@@ -1,7 +1,7 @@
 use crate::macos::{apps, pasteboard};
 
 pub(super) fn is_marked_private() -> bool {
-    pasteboard::types().iter().any(|kind| pasteboard::is_private_type(kind))
+    pasteboard::types().is_none_or(|kinds| kinds.iter().any(|kind| pasteboard::is_private_type(kind)))
 }
 
 pub(super) fn write_concealed_text(text: &str) -> Result<(), String> {
@@ -13,11 +13,11 @@ pub(super) fn write_concealed_text(text: &str) -> Result<(), String> {
 }
 
 pub(super) fn is_empty() -> bool {
-    pasteboard::types().is_empty()
+    pasteboard::types().is_some_and(|kinds| kinds.is_empty())
 }
 
 pub(super) fn is_remote() -> bool {
-    pasteboard::types().iter().any(|kind| pasteboard::is_remote_type(kind))
+    pasteboard::types().is_none_or(|kinds| kinds.iter().any(|kind| pasteboard::is_remote_type(kind)))
 }
 
 pub(super) fn source_app_path() -> Option<String> {

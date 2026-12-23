@@ -108,6 +108,7 @@ export type TranslatorText = {
   emptyClipboard: string;
   nothingToTranslate: string;
   selectionElevated: string;
+  selectionUnsaved: string;
   panelPlaceholder: string;
   peekLabel: (text: string) => string;
   emptySource: string;
@@ -259,6 +260,7 @@ export const zhCN: TranslatorText = {
   emptyClipboard: "剪贴板中没有可粘贴的文本。",
   nothingToTranslate: "没有可翻译的文字",
   selectionElevated: "那个窗口以管理员身份运行，读不到选中的文字",
+  selectionUnsaved: "没有取选中的文字：会弄丢剪贴板里的内容",
   panelPlaceholder: "输入要翻译的文字，Enter 翻译",
   peekLabel: (text) => `译文：${text}`,
   emptySource: "请输入原文，或按 Tab 填入剪贴板内容。",
@@ -410,6 +412,7 @@ export const en: TranslatorText = {
   emptyClipboard: "The clipboard has no text to paste.",
   nothingToTranslate: "Nothing to translate",
   selectionElevated: "That window runs as administrator, so its selected text can't be read",
+  selectionUnsaved: "Selection not read: what's on your clipboard would be lost",
   panelPlaceholder: "Type text to translate; Enter translates",
   peekLabel: (text) => `Translation: ${text}`,
   emptySource: "Enter source text, or press Tab to paste from the clipboard.",

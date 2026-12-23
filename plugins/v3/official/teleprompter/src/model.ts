@@ -32,7 +32,10 @@ export interface PlaybackState {
   playing: boolean;
   progress: number;
   revision: number;
+  resumed?: boolean;
 }
+
+export type PlaybackResume = Pick<PlaybackState, "activeId" | "playing" | "progress">;
 
 export interface StoredTeleprompter {
   scripts: PrompterScript[];
@@ -48,6 +51,7 @@ export interface TeleprompterSnapshot {
   sample?: boolean;
   canPopOut?: boolean;
   windowOpen?: boolean;
+  instance?: string;
   at: number;
 }
 
@@ -96,6 +100,7 @@ export const METHODS = {
   setPlaying: "teleprompter:playing",
   setProgress: "teleprompter:progress",
   reset: "teleprompter:reset",
+  resume: "teleprompter:resume",
   restoreSample: "teleprompter:restore-sample",
   popOut: "teleprompter:pop-out",
   popIn: "teleprompter:pop-in",
@@ -233,6 +238,8 @@ export function splitScriptLines(body: string): string[] {
   return normalized.split("\n");
 }
 
+const TYPICAL_STAGE_PX = { width: 480, height: 230 } as const;
+const WIDE_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60]/gu;
 const CJK_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
 
 export function countScriptUnits(body: string): number {
@@ -245,12 +252,36 @@ export function countScriptUnits(body: string): number {
   return cjk + latin;
 }
 
-export function estimateDurationSec(body: string, speedPxPerSec: number): number {
-  const units = countScriptUnits(body);
-  if (units === 0) return 0;
-  const factor = clamp(speedPxPerSec, SPEED_MIN, SPEED_MAX) / DEFAULT_SETTINGS.speed;
-  const baseUnitsPerSec = 2.8 * factor;
-  return Math.max(1, Math.round(units / baseUnitsPerSec));
+export function scrollDurationSec(distancePx: number, speedPxPerSec: number): number {
+  if (!(distancePx > 0)) return 0;
+  return Math.max(1, Math.round(distancePx / clamp(speedPxPerSec, SPEED_MIN, SPEED_MAX)));
+}
+
+export function stagePaddingPx(viewportPx: number): { top: number; bottom: number } {
+  return { top: Math.round(viewportPx * 0.28), bottom: Math.round(viewportPx * 0.56) };
+}
+
+export function estimateScrollPx(body: string, settings: Pick<PrompterSettings, "fontSize" | "lineHeight" | "visibleLines">): number {
+  const lines = splitScriptLines(body);
+  if (lines.length === 0) return 0;
+  const rowPx = settings.fontSize * LINE_HEIGHT_RATIOS[settings.lineHeight];
+  const textPx = lines.reduce((total, line) => {
+    if (line.trim() === "") return total + settings.fontSize * 0.55;
+    const wide = line.match(WIDE_CHAR)?.length ?? 0;
+    const widthPx = (wide + (line.length - wide) * 0.5) * settings.fontSize;
+    return total + Math.ceil(widthPx / TYPICAL_STAGE_PX.width) * rowPx;
+  }, (lines.length - 1) * settings.fontSize * 0.35);
+  const viewportPx = viewportHeightPx(settings);
+  const padding = stagePaddingPx(viewportPx);
+  return Math.max(0, Math.round(padding.top + textPx + padding.bottom - Math.max(viewportPx, TYPICAL_STAGE_PX.height)));
+}
+
+export function estimateDurationSec(body: string, settings: Pick<PrompterSettings, "speed" | "fontSize" | "lineHeight" | "visibleLines">): number {
+  return scrollDurationSec(estimateScrollPx(body, settings), settings.speed);
+}
+
+export function fitsWithoutScrolling(body: string, scrollSeconds: number): boolean {
+  return body.trim() !== "" && scrollSeconds === 0;
 }
 
 export function formatDuration(seconds: number): string {

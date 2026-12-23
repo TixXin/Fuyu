@@ -1,5 +1,7 @@
 #[cfg(target_os = "macos")]
 mod adapter_macos;
+#[cfg(any(target_os = "macos", test))]
+mod adapter_messages;
 #[cfg(target_os = "macos")]
 mod applescript_macos;
 #[cfg(windows)]

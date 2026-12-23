@@ -18,7 +18,7 @@
 | 语音识别音频 | 优先设备端离线识别；若语言不支持离线，先弹同意框（`VoiceConsentModal`），用户同意后由系统框架直接发往 Apple（iOS）或 Google/系统服务（Android）；浮屿不保存也不经手音频 | `src/mobile/src/ui/session/speechNative.ts`、`VoiceConsentModal.tsx` |
 | 剪贴板敏感项 | 带 `masked` 标记的电脑剪贴板条目永不传给手机 | `docs/architecture/plugins/mobile-surface.md`（剪贴板适配器） |
 | 数据删除路径 | 手机内「取消配对」会调 `device.unpair` 通知电脑删记录并调网关 `/v1/push/revoke` 作废凭据；卸载 App / 清除存储清除全部本地密钥与偏好 | `src/mobile/src/core/pairStore.ts`、`src/mobile/app/(tabs)/settings.tsx`、`packages/mobile-relay/src/pushGateway.mjs` |
-| Android 手动检查更新 | 仅非 Google Play 安装的 Android 在「设置 › 关于」显示；只在用户主动点击时向 GitHub (`api.github.com`) 发一次不带用户信息的只读 GET，GitHub 可见请求方 IP；iOS 不包含 | `src/mobile/src/core/androidUpdate.ts`、`src/mobile/src/ui/settings/UpdateCheckRow.tsx` |
+| Android 手动检查更新 | 仅非 Google Play 安装的 Android 在「设置 › 关于」显示；只在用户主动点击时向 GitHub (`api.github.com`) 发不带用户信息的只读 GET（查版本标签，有新版时再读那条发布），GitHub 可见请求方 IP；iOS 不包含 | `src/mobile/src/core/androidUpdate.ts`、`src/mobile/src/ui/settings/UpdateCheckRow.tsx` |
 
 ---
 

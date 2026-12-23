@@ -7,10 +7,10 @@ import {
 import type { CanvasFrame } from "./canvasFrame";
 import { resolveCrossMonitorDrop, type DesktopCursorTarget } from "./dragCoords";
 import {
-  addDesktopWidgetInstance, clampDesktopWidgetPosition, cycleDesktopWidgetSize, desktopWidgetDimensions,
+  addDesktopWidgetInstance, clampDesktopWidgetPosition, cycleDesktopWidgetSize, desktopWidgetDimensions, moveDesktopWidgetToMonitor,
   removeDesktopWidgetInstance, updateDesktopWidgetAppearance, updateDesktopWidgetConfig, widgetIdOf,
 } from "../../features/desktop-widgets/layout";
-import { isOnHomeMonitor, monitorKeyForCopy, nextMonitorKey, resolveWidgetMonitorKey, setDesktopWidgetMonitor, widgetsForMonitor } from "../../features/desktop-widgets/monitors";
+import { isOnHomeMonitor, monitorKeyForCopy, nextMonitorKey, resolveWidgetMonitorKey, widgetsForMonitor } from "../../features/desktop-widgets/monitors";
 import { useDesktopWidgetsSettings } from "../../features/desktop-widgets/storage";
 import type { DesktopMonitorInfo, DesktopWidgetRect, DesktopWidgetSize } from "../../features/desktop-widgets/types";
 import type { DesktopWidgetSlotProps } from "../../features/plugin-kernel/slots";
@@ -37,6 +37,7 @@ import { useCanvasFramePlanner, useCanvasFrameState, useStageOriginSync } from "
 import { useDesktopCardTransform } from "./useDesktopCardTransform";
 import { useDesktopPluginRuntime } from "./useDesktopPluginRuntime";
 import { useDesktopWidgetBounds } from "./useDesktopWidgetBounds";
+import { useMissingWidgetName } from "./useMissingWidgetName";
 import { useOverlayHitRects } from "./useOverlayHitRects";
 import { useDesktopWallpapers } from "./useDesktopWallpapers";
 import { useDevicePixelRatio } from "./useDevicePixelRatio";
@@ -74,6 +75,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
   const isLight = isLightIsland(panelLook.islandBackgroundColor);
   const { settings, save } = useDesktopWidgetsSettings();
   const islandLibrary = useIslandWidgets();
+  const missingName = useMissingWidgetName();
   const canvasMonitorKey = propMonitorKey !== undefined
     ? propMonitorKey
     : new URLSearchParams(window.location.search).get("monitor");
@@ -189,10 +191,10 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
         const item = prev.widgets.find((entry) => entry.id === id);
         if (!item) return prev;
         const dropped = resolveCrossMonitorDrop(target, grabOffset, item);
-        return setDesktopWidgetMonitor(prev, id, dropped.monitorKey, target.workWidth, target.workHeight, { x: dropped.x, y: dropped.y });
+        return moveDesktopWidgetToMonitor(prev, id, dropped.monitorKey, monitors, { width: target.workWidth, height: target.workHeight }, dropped);
       });
     },
-    [save],
+    [monitors, save],
   );
   const { drag, resize, beginDrag, moveDrag, finishDrag, beginResize, moveResize, finishResize } = useDesktopCardTransform({
     locked: settings.locked, viewport, save, onStart: closePopover, arrange, stageRef,
@@ -297,6 +299,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
         accent={accent}
         settings={islandSettings}
         setSettings={setStoredSettings}
+        covered={!desktopVisible}
       />
       <div
         ref={stageRef}
@@ -337,6 +340,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
             baseBgHex={panelLook.islandBackgroundColor}
             inkColor={panelLook.inkColor}
             canMoveMonitor={canMoveMonitor}
+            missingName={missingName(item)}
             popoverOpen={popoverId === item.id}
             wallpapers={wallpapers}
             wallpaperSizes={wallpaperSizes}
@@ -363,12 +367,12 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
             onRemove={() => {
               if (popoverId === item.id) setPopoverId(null);
               void closeWidgetPluginWindows(item.id).catch(() => undefined);
-              setRemovedNotice((prev) => ({ id: (prev?.id ?? 0) + 1, name: entry?.name ?? wid }));
+              setRemovedNotice((prev) => ({ id: (prev?.id ?? 0) + 1, name: entry?.name ?? missingName(item) }));
               save((prev) => removeDesktopWidgetInstance(prev, item.id));
             }}
             onMoveMonitor={() => {
               const target = nextMonitorKey(effectiveMonitor, monitors);
-              if (target) save((prev) => setDesktopWidgetMonitor(prev, item.id, target));
+              if (target) save((prev) => moveDesktopWidgetToMonitor(prev, item.id, target, monitors));
             }}
             onTogglePopover={() => setPopoverId((current) => (current === item.id ? null : item.id))}
             onPatchAppearance={(patch) => save((prev) => updateDesktopWidgetAppearance(prev, item.id, patch))}

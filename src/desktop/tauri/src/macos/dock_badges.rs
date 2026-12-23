@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     process::Command,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -11,6 +11,8 @@ use std::{
 use objc2::rc::autoreleasepool;
 use objc2_app_kit::NSRunningApplication;
 use objc2_foundation::NSString;
+
+use fuyu_kernel::im_sources::dock_icon::{same_path, DockEntry, IconLabel, IconWatch};
 
 use super::{
     accessibility::{self, Element},
@@ -27,18 +29,7 @@ const PATH_REFRESH: Duration = Duration::from_secs(30);
 const PRIVACY_PAGE: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Badge {
-    NotAllowed,
-    NotInDock,
-    Label(Option<String>),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct DockEntry {
-    pub(crate) path: String,
-    pub(crate) label: Option<String>,
-}
+pub(crate) use fuyu_kernel::im_sources::state::BadgeReading as Badge;
 
 pub(crate) type BadgeCallback = Arc<dyn Fn(Badge) + Send + Sync>;
 pub(crate) type ActivateCallback = Arc<dyn Fn() + Send + Sync>;
@@ -54,7 +45,7 @@ struct RegisteredSource {
     source: &'static str,
     bundle_ids: &'static [&'static str],
     enabled: bool,
-    last_badge: Option<Badge>,
+    icon: IconWatch,
     was_front: bool,
     on_badge: BadgeCallback,
     on_activate: ActivateCallback,
@@ -81,7 +72,7 @@ impl DockPollState {
             source: spec.source,
             bundle_ids: spec.bundle_ids,
             enabled: false,
-            last_badge: None,
+            icon: IconWatch::default(),
             was_front: false,
             on_badge: spec.on_badge,
             on_activate: spec.on_activate,
@@ -93,7 +84,7 @@ impl DockPollState {
         if let Some(entry) = self.sources.iter_mut().find(|entry| entry.source == source) {
             if entry.enabled != enabled {
                 entry.enabled = enabled;
-                entry.last_badge = None;
+                entry.icon = IconWatch::default();
                 entry.was_front = false;
                 newly_enabled = enabled;
             }
@@ -123,26 +114,18 @@ impl DockPollState {
         &mut self,
         trusted: bool,
         dock: Option<&[DockEntry]>,
+        running: &HashSet<&'static str>,
         paths_by_source: &HashMap<&'static str, Vec<String>>,
     ) -> Vec<(BadgeCallback, Badge)> {
         let mut updates = Vec::new();
-        for entry in &mut self.sources {
-            if !entry.enabled {
-                continue;
-            }
-            let reading = if !trusted {
-                Badge::NotAllowed
-            } else if let Some(items) = dock {
-                let candidates = paths_by_source
-                    .get(entry.source)
-                    .map(Vec::as_slice)
-                    .unwrap_or(&[]);
-                match_candidate_paths(items, candidates)
+        for entry in self.sources.iter_mut().filter(|entry| entry.enabled) {
+            let reading = if trusted {
+                let paths = paths_by_source.get(entry.source).map(Vec::as_slice).unwrap_or(&[]);
+                entry.icon.look(running.contains(entry.source), dock, paths)
             } else {
-                Badge::NotInDock
+                entry.icon.not_allowed()
             };
-            if entry.last_badge.as_ref() != Some(&reading) {
-                entry.last_badge = Some(reading.clone());
+            if let Some(reading) = reading {
                 updates.push((entry.on_badge.clone(), reading));
             }
         }
@@ -175,28 +158,6 @@ impl DockPollState {
     }
 }
 
-fn same_path(a: &str, b: &str) -> bool {
-    a.trim_end_matches('/') == b.trim_end_matches('/')
-}
-
-fn match_candidate_paths(dock: &[DockEntry], candidate_paths: &[String]) -> Badge {
-    for candidate in candidate_paths {
-        if let Some(label) = dock
-            .iter()
-            .filter(|entry| same_path(&entry.path, candidate))
-            .find_map(|entry| entry.label.as_ref())
-        {
-            return Badge::Label(Some(label.clone()));
-        }
-    }
-    for candidate in candidate_paths {
-        if dock.iter().any(|entry| same_path(&entry.path, candidate)) {
-            return Badge::Label(None);
-        }
-    }
-    Badge::NotInDock
-}
-
 fn matches_frontmost(frontmost: Option<&str>, candidate_paths: &[String]) -> bool {
     frontmost.is_some_and(|front| {
         candidate_paths
@@ -219,6 +180,21 @@ fn resolve_source_paths(
     resolved
 }
 
+fn running_sources(sources: &[(&'static str, &'static [&'static str])]) -> HashSet<&'static str> {
+    sources
+        .iter()
+        .filter(|(_, bundle_ids)| bundle_ids.iter().any(|bundle_id| is_running(bundle_id)))
+        .map(|(source, _)| *source)
+        .collect()
+}
+
+fn is_running(bundle_id: &str) -> bool {
+    NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(bundle_id))
+        .iter()
+        .next()
+        .is_some()
+}
+
 fn read_dock_entries() -> Option<Vec<DockEntry>> {
     let running =
         NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(DOCK));
@@ -230,10 +206,9 @@ fn read_dock_entries() -> Option<Vec<DockEntry>> {
     for list in dock.children() {
         for item in list.children() {
             if let Some(path) = item.url_path("AXURL") {
-                let label = item
-                    .text("AXStatusLabel")
-                    .map(|value| value.trim().to_string())
-                    .filter(|value| !value.is_empty());
+                let label = item.read_text("AXStatusLabel").map_or(IconLabel::Unreadable, |text| {
+                    IconLabel::Read(text.map(|value| value.trim().to_string()).filter(|value| !value.is_empty()))
+                });
                 entries.push(DockEntry { path, label });
             }
         }
@@ -373,7 +348,7 @@ fn step_watcher(
             .state
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .apply_badges(trusted, dock.as_deref(), cached_paths);
+            .apply_badges(trusted, dock.as_deref(), &running_sources(&sources), cached_paths);
         for (callback, badge) in updates {
             callback(badge);
         }
@@ -442,7 +417,7 @@ mod tests {
     fn entry(path: &str, label: Option<&str>) -> DockEntry {
         DockEntry {
             path: path.into(),
-            label: label.map(Into::into),
+            label: IconLabel::Read(label.map(Into::into)),
         }
     }
 
@@ -463,28 +438,6 @@ mod tests {
         assert!(!should_refresh_paths(Some(base), base + Duration::from_secs(10), false));
         assert!(should_refresh_paths(Some(base), base + Duration::from_secs(10), true));
         assert!(should_refresh_paths(Some(base), base + PATH_REFRESH, false));
-    }
-
-    #[test]
-    fn candidate_paths_prefer_badged_dock_item_then_present_icon() {
-        let candidates = vec![
-            "/Applications/Telegram.app".to_string(),
-            "/Applications/Telegram Desktop.app".to_string(),
-        ];
-        let dock = vec![
-            entry("/Applications/Telegram.app/", None),
-            entry("/Applications/Telegram Desktop.app", Some("4")),
-        ];
-        assert_eq!(
-            match_candidate_paths(&dock, &candidates),
-            Badge::Label(Some("4".into()))
-        );
-        let cleared = vec![entry("/Applications/Telegram Desktop.app/", None)];
-        assert_eq!(
-            match_candidate_paths(&cleared, &candidates),
-            Badge::Label(None)
-        );
-        assert_eq!(match_candidate_paths(&[], &candidates), Badge::NotInDock);
     }
 
     #[test]
@@ -528,10 +481,11 @@ mod tests {
             entry("/Applications/QQ.app", Some("2")),
             entry("/Applications/Telegram Desktop.app", Some("5")),
         ];
-        for (cb, b) in state.apply_badges(true, Some(&dock), &paths) {
+        let running = HashSet::from(["qq", "telegram"]);
+        for (cb, b) in state.apply_badges(true, Some(&dock), &running, &paths) {
             cb(b);
         }
-        assert!(state.apply_badges(true, Some(&dock), &paths).is_empty());
+        assert!(state.apply_badges(true, Some(&dock), &running, &paths).is_empty());
         assert_eq!(qq_badges.lock().unwrap().len(), 1);
         assert_eq!(
             tg_badges.lock().unwrap().as_slice(),
@@ -546,7 +500,7 @@ mod tests {
             .is_empty());
         assert_eq!(tg_activates.load(Ordering::SeqCst), 1);
 
-        for (cb, b) in state.apply_badges(false, None, &paths) {
+        for (cb, b) in state.apply_badges(false, None, &running, &paths) {
             cb(b);
         }
         assert_eq!(qq_badges.lock().unwrap().last(), Some(&Badge::NotAllowed));

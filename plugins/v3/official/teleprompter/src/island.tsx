@@ -1,5 +1,5 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   ChevronIcon,
   PauseIcon,
@@ -18,8 +18,10 @@ import {
   SPEED_MIN,
   activeScriptOf,
   estimateDurationSec,
+  fitsWithoutScrolling,
   formatDuration,
   formatPercent,
+  scrollDurationSec,
 } from "./model.ts";
 import { PrompterView } from "./prompterView.tsx";
 import { PAGE_TITLE, text } from "./text.ts";
@@ -46,7 +48,12 @@ export default function apply(ctx: Context) {
       usePrompterControls(ctx);
     const { settings, playback, scripts } = state;
 
-    const estSec = active ? estimateDurationSec(active.body, settings.speed) : 0;
+    const [distancePx, setDistancePx] = useState<number | null>(null);
+    const estSec = !active
+      ? 0
+      : distancePx === null || state.windowOpen
+        ? estimateDurationSec(active.body, settings)
+        : scrollDurationSec(distancePx, settings.speed);
 
     return (
       <div className="fuyu-prompter">
@@ -80,7 +87,7 @@ export default function apply(ctx: Context) {
               )}
               <div className="fuyu-prompter__head-right">
                 <span className="fuyu-prompter__meta">
-                  {formatPercent(playback.progress)} · {formatDuration(estSec)}
+                  {fitsWithoutScrolling(active.body, estSec) ? text.noScroll : `${formatPercent(playback.progress)} · ${formatDuration(estSec)}`}
                 </span>
                 {state.canPopOut && !state.windowOpen && (
                   <button
@@ -123,6 +130,7 @@ export default function apply(ctx: Context) {
               onReset={handleReset}
               onStepSpeed={handleStepSpeed}
               onStepFont={handleStepFont}
+              onDistance={setDistancePx}
             />
             )}
             <div className="fuyu-prompter__controls">
