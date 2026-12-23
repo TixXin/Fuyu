@@ -5,14 +5,15 @@ import { currentLocale } from "./locale.ts";
 import { normalizeStored, type StoredPomodoro } from "./model.ts";
 
 export function mergeBack(before: StoredPomodoro, now: StoredPomodoro, loaded: StoredPomodoro): StoredPomodoro {
-  const added = (key: "rounds" | "streak") => (now.date !== loaded.date ? 0 : Math.max(0, now[key] - (before.date === now.date ? before[key] : 0)));
+  const grown = (key: "rounds" | "streak") => (now.date !== loaded.date ? 0 : now[key] - (before.date === now.date ? before[key] : 0));
   const started = now.activeTimerId !== null && now.activeTimerId !== before.activeTimerId;
   const run = started ? now : loaded;
-  const rounds = added("rounds");
+  const rounds = Math.max(0, grown("rounds"));
+  const tookLongBreak = grown("streak") < grown("rounds");
   return {
     ...loaded,
     rounds: loaded.rounds + rounds,
-    streak: loaded.streak + added("streak"),
+    streak: tookLongBreak ? now.streak : loaded.streak + Math.max(0, grown("streak")),
     phase: run.phase,
     activeTimerId: run.activeTimerId,
     activeTodoId: run.activeTodoId,
@@ -20,7 +21,7 @@ export function mergeBack(before: StoredPomodoro, now: StoredPomodoro, loaded: S
     plannedMs: run.plannedMs,
     awayPaused: run.awayPaused,
     timersHidden: run.timersHidden,
-    breakDue: started || rounds > 0 ? now.breakDue : loaded.breakDue,
+    breakDue: started || rounds > 0 || tookLongBreak ? now.breakDue : loaded.breakDue,
     lastTodoId: now.lastTodoId ?? loaded.lastTodoId,
   };
 }

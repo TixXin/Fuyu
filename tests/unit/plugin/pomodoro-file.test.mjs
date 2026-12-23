@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { apply } from "../../../plugins/v3/official/pomodoro/src/host.ts";
 import { METHODS, todayKey } from "../../../plugins/v3/official/pomodoro/src/model.ts";
+import { normalizeStored } from "../../../plugins/v3/official/pomodoro/src/model.ts";
+import { mergeBack } from "../../../plugins/v3/official/pomodoro/src/storage.ts";
 import { runOfficialHost, settled } from "./officialHostHarness.mjs";
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-pomodoro-file-"));
@@ -108,4 +110,20 @@ test("a running round is not removed while the file can't be read", async (t) =>
   await host.advance(16_000);
   const state = await host.call(METHODS.snapshot);
   assert.deepEqual([state.phase, state.activeLabel, state.timer?.id, state.rounds], ["focus", "Report", "run", 3]);
+});
+
+test("a long break taken while the file couldn't be read is not offered again", () => {
+  const state = (extra) => normalizeStored({ date: todayKey(), roundsBeforeLong: 4, ...extra });
+  const old = state({ rounds: 3, streak: 3 });
+  const after = (now, before = old, loaded = old) => {
+    const { rounds, streak, breakDue } = mergeBack(before, state(now), loaded);
+    return [rounds, streak, breakDue];
+  };
+  assert.deepEqual(after({ rounds: 4, streak: 0 }), [4, 0, null]);
+  assert.deepEqual(after({ rounds: 5, streak: 1, breakDue: "short" }), [5, 1, "short"]);
+  assert.deepEqual(after({ rounds: 4, streak: 4, breakDue: "long" }), [4, 4, "long"]);
+  assert.deepEqual(after({ rounds: 3, streak: 3 }), [3, 3, null]);
+  const due = state({ rounds: 4, streak: 4, breakDue: "long" });
+  assert.deepEqual(after({ rounds: 4, streak: 0 }, due, due), [4, 0, null]);
+  assert.deepEqual(after({ rounds: 1, streak: 1, breakDue: "short" }, state({})), [4, 4, "short"]);
 });
