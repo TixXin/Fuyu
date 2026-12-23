@@ -7,7 +7,7 @@ import { beautifyRequest, type BeautifyStyle } from "../beautify";
 
 export const PIN_ASSIGNED_EVENT = "screenshot-pin-assigned";
 
-export type PinInfo = { width: number; height: number; opacity?: number };
+export type PinInfo = { width: number; height: number; opacity?: number; scale?: number };
 
 export type PinTurn = "left" | "right" | "flipX" | "flipY";
 
