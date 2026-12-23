@@ -4,7 +4,7 @@ import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton
 import { useErrorText, useLocale, useTranslation } from "../../i18n";
 import { useDevBuild } from "../../lib/platform";
 import type { UpdateBackup } from "../../lib/settings-backup/api";
-import { settingsLostIn } from "./olderVersionSettings";
+import { lostSettingsComeBack, settingsLostIn } from "./olderVersionSettings";
 import { PROJECT_REPO_URL } from "./projectLinks";
 import { isPrerelease } from "./storage";
 import { useDownloadSource } from "./useDownloadSource";
@@ -79,6 +79,7 @@ export function VersionRollbackCard({
       <ul>
         {lostSettings.map((setting) => <li key={setting}>{text.lostSetting[setting]}</li>)}
       </ul>
+      {lostSettingsComeBack(targetVersion, !state.portable && restoreBackup && matchingBackup !== null) && <p>{text.lostSettingsComeBack}</p>}
     </div>
   );
 

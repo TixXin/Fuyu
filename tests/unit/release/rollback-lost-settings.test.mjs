@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { settingsLostIn } from "../../../src/desktop/ui/features/updater/olderVersionSettings.ts";
+import { lostSettingsComeBack, settingsLostIn } from "../../../src/desktop/ui/features/updater/olderVersionSettings.ts";
 
 const presets = (count) => Array.from({ length: count }, (_, index) => ({ id: `p${index}`, name: `P${index}` }));
 const allInUse = {
@@ -29,4 +29,10 @@ test("settings that are not in use are not mentioned", () => {
     { "fuyu-screenshot-settings": null, "fuyu-agent-push": "broken", "fuyu-setting-presets": { length: 9 } },
   ];
   for (const saved of untouched) assert.deepEqual(lost("0.4.0", saved), [], JSON.stringify(saved));
+});
+
+test("the settings are only said to come back when the older version keeps the copy and no old backup replaces it", () => {
+  for (const target of ["0.4.0", "0.4.0-beta.3", "0.3.18"]) assert.equal(lostSettingsComeBack(target, false), true, target);
+  assert.equal(lostSettingsComeBack("0.4.0", true), false);
+  assert.equal(lostSettingsComeBack("0.3.17", false), false);
 });
