@@ -123,7 +123,7 @@ last_reviewed: 2026-12-23
 | `fuyu-battery-prefs` / `fuyu-clock-prefs` | `{ showCurve: true, collapsedMode: "percent" }`（还有 `time`）/ `{ format: "24h", showSeconds: false, dateMode: "none", clickAction: "calendar", periodSize: "same" }`（`format` 还有 `system`、`12h`；`dateMode` 还有 `short`、`weekday`、`dateWeekday`；`clickAction` 还有 `none`；`periodSize` 还有 `medium`、`small`） | 同 | |
 | `fuyu-break-reminders` | `{ enabled: false, items }`，≤8 条，间隔 ≤480 分钟 | 本 | 核 |
 | `fuyu-shell-integration` | `{ enabled: false }`，系统右键和打开方式的总开关 | 本 | 核 |
-| `fuyu-market-plugins` | 已装市场插件名单 `[{ id, source, enabled, config?, configOmitted?, configLocal? }]`，每个 `config` ≤16 KiB | 按 id | 核 |
+| `fuyu-market-plugins` | 已装市场插件名单 `[{ id, source, enabled, config?, configOmitted?, configLocal? }]`，每个 `config` ≤16 KiB。由内置的 `updater` 在插件宿主里维护，本机的对账记录在 `data/updater/roster-local.json`，规则见第 23 条后面的「插件名单」 | 按 id | 核 |
 | `fuyu-actions` | 动作文件的镜像 `[{ id, doc }]` | 按 id | 核 |
 | `fuyu-plugin-storage` | 各插件存储的镜像 `[{ id, values }]`，每个插件 ≤32 KiB | 按 id | 核 |
 
@@ -266,8 +266,8 @@ last_reviewed: 2026-12-23
 | `v2-plugins-migration.json` | `{ format: 1, configChecked, configWritten, ymlGuided, islandDismissed, settingsDismissed }` | 重跑，不盖已有的 `config.json`；关掉的提示会再出现；别删 |
 | `builtin-migration.json` | `{ version: 1, entries: { "<旧 id>": { target, stage, phase, activeOwner } } }`，还有别的字段 | 这次启动仍用内置的，由插件宿主重写；能删 |
 | `packages/<作用域>/<名字>/` | 装好的插件 | 从市场重装 |
-| `data/<插件 id>/` | `config.json`（设置，直接写）、`storage.json`（`{ version: 1, schemaVersion?, values }`，≤32 KiB，先写临时文件）由宿主读写，别的文件归插件自己；卸载插件默认留着 | **这两份坏了或读不出都当空，下次写就盖掉，没有备份**；别的归各插件 |
-| `data/updater/` | 市场索引和签名的缓存；`market-state.json`（没有版本号，撤销名单、见过的最大序号、信任的作者、是否许可手动装等）；`market-sources.json`（用户加的市场，≤8）；`sources/<市场>/state.json`（那个市场的序号和撤销名单，直接写）；`error-reports.json`、`error-reports.jsonl`（≤256 KiB） | 缓存重下；`market-state.json` 备份恢复，**别删**，会忘掉撤销和锁定的作者；`sources/…/state.json` 当空，会忘掉那个市场的撤销名单 |
+| `data/<插件 id>/` | `config.json`（设置）、`storage.json`（`{ version: 1, schemaVersion?, values }`，≤32 KiB）由宿主读写，都先写临时文件再改名，别的文件归插件自己；卸载插件默认留着 | 这两份读不出就拒绝写；坏了从备份恢复，没有备份就不动它并报错（没有设置表单的插件，`config.json` 没有备份）（`06b17e1bd`）；别的归各插件，官方插件见第 46 条 |
+| `data/updater/` | `roster-local.json`：`{ version: 2, seen: { "<插件>": "<指纹>" }, dismissed: ["<插件>"] }`，插件名单的对账记录，0.4.2-beta.2 起带 `version`；市场索引和签名的缓存；`market-state.json`（没有版本号，撤销名单、见过的最大序号、信任的作者、是否许可手动装等）；`market-sources.json`（用户加的市场，≤8）；`sources/<市场>/state.json`（那个市场的序号和撤销名单，直接写）；`error-reports.json`、`error-reports.jsonl`（≤256 KiB） | 缓存重下；`roster-local.json` 坏了或没有 `version: 2` 时不信 `seen`，按第一次对账处理；`market-state.json` 备份恢复，**别删**，会忘掉撤销和锁定的作者；`sources/…/state.json` 当空，会忘掉那个市场的撤销名单 |
 | `data/actions/actions/*.fuyu-action.json`、`state.json`、`schedules.json` | 动作（文件名是 id 里的 `/` 换成 `~`，对不上的算坏，只列出不删）；`{ version: 1, confirmed, params, disabled, imported, revoked, pluginSaved, owners }`；`{ version: 1, lastTickAt, schedules: [{ id, enabled, offBy?, createdAt, updatedAt, lastRun }] }` | `state.json`、`schedules.json` 备份恢复；读不出时一个动作都不加载，也不写（`2e7c9b9a7`） |
 | `data/timer/timers.json` | `{ version: 1, timers: [] }` 计时器，≤12 | 备份恢复；读不出时不写，之后再合并 |
 | `data/@fuyu/mobile-bridge/devices.json` | `{ desktopId, room, devices: [{ id, name, publicKey, pairedAt, lastSeenAt, pairedName?, previousName?, renamedAt?, push? }] }`，≤16 台 | **坏了、或那一刻读不出：立刻换新的电脑 id 并盖掉原文件，手机全要重新配对**；别删 |
@@ -569,6 +569,19 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 21. 别的电脑时钟快了几天，本机后来的改动也要赢（`fb82f8ea8`、`c146ff84d`）；同一条的两个版本不许有相同的时间（`b0e7dfc62`）。
 22. 恢复默认也是一次改动，要传到别的电脑（`d2ab8f3bc`、`808c66be0`），升级后不许被撤销（`ebd6a7895`）。
 23. 旧版本不懂的新值，经它转一手不许丢（`612ba4243`、`e3d28d85c`）。现在只处理 0.4.1-beta.1 之前的版本写的两样：截图历史「不留」被改成 7 天、第 6 个以后的外观预设；别的照旧版本写的合并。
+    插件名单（`fuyu-market-plugins`）：0.3.18 到 0.4.2-beta.1 装了市场插件的电脑写不出名单（镜像读插件设置被自家的权限拒了），0.4.2-beta.2 起恢复。只有内置的 `updater`（按「随程序带的、必需的」认，不只看名字）能读别的插件的设置，只读不写。恢复后的第一次对账，哪边都不删、不盖：
+
+    | 名单里 | 本机 | 第一次对账 | 以后 |
+    |---|---|---|---|
+    | 没有 | 装着 | 补上本机这条 | 本机改了就更新 |
+    | 有，设置一样 | 装着 | 不动 | 同上 |
+    | 有，设置不同 | 装着 | 名单和本机都不动，插件页横幅让用户选 | 选了，或本机再改，才更新 |
+    | 有 | 没装 | 留着，插件页提示可以装 | 不删 |
+    | 有 | 没装，旧记录说装过 | 旧记录作废，留着 | 不删 |
+    | 有，设置不同 | 装着，旧记录和本机不同 | 旧记录作废，名单不动 | 同第三行 |
+    | 随便 | 有插件的设置读不出 | 那一条不动，别的照常 | 读得出再对 |
+
+    之后在本机卸载才从名单删掉那一条；别的电脑还装着的会再补回来，不会跟着卸载。一台新一台旧时，旧的那台只收不写，升级后按上表走。
 24. 加密过的位置，不问用户就不许传明文；换路径写法、升级、断开重连都一样（`3c8dfafc1`、`04994a571`、`9a27bf0d8`、`82531f101`、`69a44d5ba`）；记录文件读不出也一样（`1dfebc175`）。一件事只问一次（`7ee72d8d2`），那里又出现新的加密文件才再问。选「不加密继续」时，别的加密位置的密钥要留着（`d7e98bafb`）。局域网直连本身走加密连接，不问。
 
 **密钥和隐私**
@@ -669,6 +682,7 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 - `mcp-servers.json` 同样当空、同样会盖掉；同类的 SSH、日历列表是报错不覆盖。
 - 用户改的插件快捷键 `keybindings.json`、`window-rules.json` 也是读不出就当空，而且直接写，不先写临时文件。
 - 插件的 `config.json`、`storage.json` 坏了或读不出都当空，下次写就盖掉，没有备份；`config.json` 还是直接写。
+- **各插件存储的镜像 `fuyu-plugin-storage` 从 0.3.18 起一直不更新，也不把别的电脑来的写回**：内置的 `updater` 调 `plugin-storage/v1` 的 `list`、`replace` 都被拒。没修：放开以后，两台电脑各有各的存储时，后对账的会整份盖掉先对账的，要先定怎么合。
 - 手机配对 `devices.json` 只要有一次读不出，就换新的电脑 id 并盖掉原文件，所有手机要重新配对。
 - 内核的读取名单里有 `fuyu-calendar-eve-reminded`、`fuyu-integration-health-dismissed`，但没有谁把它们写进 settings.json。
 - 家目录是用户自选的文件夹时，卸载只删认识的名字，认识的名单里缺：`mcp-servers.json`、`github-mirrors.json`、`theme-market-copy.json`、`quick-launch-network.json`、`pomodoro.json`、`dev-priority.json`、`messages-background.json`、`todo-reminder-seen.json`、`quota-reset-subs.json`、`reset-feed-state.json`、`native-osd-state.json`、`startup-trace.*`、`screenshot-pins/`、`updates/`、`desktop-widget-media*`、`mobile-*.json`，`todo/`、`dev-copy.json`、`macos-widgets-bindings.json`，以及不以 `agent-` 开头的授权文件。

@@ -5,6 +5,7 @@ import { pluginId } from "./clients.mjs";
 import { dataDirOf } from "./data.mjs";
 import { installInjectableAccessor } from "./owner.mjs";
 import { loadPluginData, removePluginData, updatePluginData } from "./plugin-data-file.mjs";
+import { isRustCallerAllowed } from "./rust.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
 import { INTERNAL } from "./status.mjs";
@@ -12,6 +13,8 @@ import { INTERNAL } from "./status.mjs";
 export const CONFIG_FILE = "config.json";
 
 const HOST_CALLER = "root";
+const ROSTER_OWNER = "updater";
+const ESSENTIAL_ONLY = Object.freeze([]);
 
 function parseConfig(raw) {
   if (!isPlainObject(raw)) throw new Error("it is not a JSON object");
@@ -71,6 +74,7 @@ export class PluginConfig {
         },
         get: (params, caller) => {
           const plugin = this.scopedPlugin(caller);
+          if (plugin !== null && !caller.window && plugin === this.rosterOwner()) return this.get(params);
           const entry = this.get(ownParams("get", params, plugin));
           return plugin === null ? this.withStoredSecrets(entry) : this.withSecrets(entry);
         },
@@ -130,6 +134,11 @@ export class PluginConfig {
 
   scopedPlugin(caller) {
     return scopedPlugin(caller, (id) => [...(this.ctx?.loader?.entries() ?? [])].some((entry) => entry.options.id === id));
+  }
+
+  rosterOwner() {
+    const entry = [...(this.ctx?.loader?.entries() ?? [])].find((item) => item.options.id === ROSTER_OWNER);
+    return isRustCallerAllowed(entry, ESSENTIAL_ONLY) ? ROSTER_OWNER : null;
   }
 
   configFileOf(id) {
@@ -314,5 +323,7 @@ export class PluginConfig {
       }
     }
     this.handle?.emitOwn("changed", { id, values: structuredClone(values) }, id);
+    const owner = this.rosterOwner();
+    if (owner !== null && owner !== id) this.handle?.emit("changed", { id, values: structuredClone(values) }, owner);
   }
 }
