@@ -5,7 +5,7 @@ export type PluginMarketSurface = "island" | "desktop-widget" | "actions";
 export type PluginMarketDetailTab = "readme" | "changelog" | "versions";
 export type PluginCapabilityKind = "replaces" | "reads" | "controls" | "network" | "runPrograms" | "files" | "nodeSensitive" | "nodeApis";
 export type PluginAbility =
-  | "app" | "clipboard" | "paste" | "todos" | "editTodos" | "calendar" | "media" | "playback" | "agents" | "transcripts" | "promptAgents" | "accounts" | "fileShelf"
+  | "app" | "clipboard" | "paste" | "todos" | "editTodos" | "calendar" | "media" | "playback" | "agents" | "transcripts" | "promptAgents" | "agentTools" | "accounts" | "fileShelf"
   | "approvals" | "decideApprovals" | "submitApprovals" | "systemState" | "volume" | "brightness" | "keepAwake" | "apps" | "pointerRegion" | "pointerGlobal" | "windows" | "arrangeWindows" | "radios" | "typing" | "mcpServers" | "screenCapture" | "ocr" | "dragFiles" | "biometrics" | "islandSurfaceElevated" | "islandSurfaceForceReveal" | "islandSurfaceUrgentPage" | "islandSurfaceStatus";
 
 export type SettingsPluginMarketText = {
@@ -579,6 +579,7 @@ export const zhCN: SettingsPluginMarketText = {
       dragFiles: "把文件拖到其他应用",
       biometrics: "调系统 Touch ID 验证本人",
       mcpServers: "调用你允许的 MCP 服务器",
+      agentTools: "给 AI 代理提供工具（第三方插件的默认关）",
       islandSurfaceElevated: "在岛上使用高优先显示、下垂提示或紧急预览卡（需手动开启）",
       islandSurfaceForceReveal: "在岛贴边时请求强制探出（需手动开启）",
       islandSurfaceUrgentPage: "在紧急事件时自动弹起自己的岛页面（需手动开启）",
@@ -1035,6 +1036,7 @@ export const en: SettingsPluginMarketText = {
       dragFiles: "drag files to other apps",
       biometrics: "confirm it is you with Touch ID",
       mcpServers: "call the MCP servers you allow",
+      agentTools: "offer tools to AI agents (off by default for third-party plugins)",
       islandSurfaceElevated: "use high-priority island placement, drop-down rows, or urgent preview cards (off by default)",
       islandSurfaceForceReveal: "request forced peek-out when the island is tucked (off by default)",
       islandSurfaceUrgentPage: "pop up its own island page for urgent events (off by default)",

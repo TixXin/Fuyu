@@ -16,6 +16,7 @@ const BY_SERVICE = new Map<string, readonly PluginAbility[]>([
   ["agents.control/v1", ["promptAgents"]],
   ["accounts/v1", ["accounts"]],
   ["file-shelf/v1", ["fileShelf"]],
+  ["mcp", ["agentTools"]],
 ]);
 
 const BY_PERMISSION = new Map<string, readonly PluginAbility[]>([
@@ -48,7 +49,7 @@ const BY_PERMISSION = new Map<string, readonly PluginAbility[]>([
 ]);
 
 const READS: readonly PluginAbility[] = ["app", "windows", "screenCapture", "ocr", "pointerGlobal", "pointerRegion", "clipboard", "transcripts", "agents", "approvals", "systemState", "calendar", "todos", "media", "fileShelf"];
-const CONTROLS: readonly PluginAbility[] = ["decideApprovals", "accounts", "biometrics", "promptAgents", "paste", "dragFiles", "apps", "keepAwake", "volume", "brightness", "editTodos", "playback", "submitApprovals", "arrangeWindows", "radios", "typing", "mcpServers", "islandSurfaceElevated", "islandSurfaceForceReveal", "islandSurfaceUrgentPage", "islandSurfaceStatus"];
+const CONTROLS: readonly PluginAbility[] = ["decideApprovals", "accounts", "biometrics", "promptAgents", "agentTools", "paste", "dragFiles", "apps", "keepAwake", "volume", "brightness", "editTodos", "playback", "submitApprovals", "arrangeWindows", "radios", "typing", "mcpServers", "islandSurfaceElevated", "islandSurfaceForceReveal", "islandSurfaceUrgentPage", "islandSurfaceStatus"];
 
 export function pluginAbilities(inject: PluginInjectList | null | undefined, permissions: readonly string[] | null | undefined): { reads: PluginAbility[]; controls: PluginAbility[] } {
   const found = new Set<PluginAbility>();
