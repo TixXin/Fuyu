@@ -100,13 +100,17 @@ const ask = (request: () => void): Written => {
   return { key: ISLAND_POSITION_RESET_STORAGE_KEY, newValue: localStorage.getItem(ISLAND_POSITION_RESET_STORAGE_KEY) };
 };
 const wait = (ms: number) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
-const deliver = async (events: Written[]) => {
-  await act(async () => { events.forEach((event) => window.dispatchEvent(new StorageEvent("storage", event))); });
+const settle = async (arrived?: () => boolean) => {
+  if (arrived) await until(arrived, 10_000);
   await wait(QUIET_MS);
 };
-const comeBack = async () => {
+const deliver = async (events: Written[], arrived?: () => boolean) => {
+  await act(async () => { events.forEach((event) => window.dispatchEvent(new StorageEvent("storage", event))); });
+  await settle(arrived);
+};
+const comeBack = async (arrived?: () => boolean) => {
   await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
-  await wait(QUIET_MS);
+  await settle(arrived);
 };
 const count = (command: string) => calls.filter((name) => name === command).length;
 const shape = () => (native.autoForm ? "auto" : native.notch ? "notch" : native.fitNotch ? "notch-off-centre" : native.marginY >= 10 && native.underMenuBar ? "pill" : "top");
@@ -120,45 +124,45 @@ const check = (condition: unknown, message: string) => {
 
 async function runChecks() {
   try {
-    await until(() => native.hydrated && count("set_island_layout") > 0);
-    await wait(QUIET_MS);
+    await settle(() => native.hydrated && shape() === "pill");
     check(shape() === "pill" && native.customPosition !== null, "开始时是药丸，停在拖到的位置");
 
-    await deliver([write({ islandForm: "notch" }), ask(requestNotchRecenter), write({ islandForm: "pill" })]);
+    await deliver([write({ islandForm: "notch" }), ask(requestNotchRecenter), write({ islandForm: "pill" })], () => native.customPosition === null && shape() === "pill");
     check(loadSettings().islandForm === "pill" && shape() === "pill", "很快地换成刘海又换回药丸，三个事件挤在一起到，岛还是药丸");
     check(native.customPosition === null, "中间要过的回正中照样做");
 
-    await deliver([write({ islandForm: "notch" }), ask(requestNotchRecenter)]);
+    await deliver([write({ islandForm: "notch" }), ask(requestNotchRecenter)], () => shape() === "notch");
     check(shape() === "notch", "只选刘海时照样是刘海");
-    await deliver([write({ islandForm: "pill" }), ask(requestIslandPositionReset)]);
+    await deliver([write({ islandForm: "pill" }), ask(requestIslandPositionReset)], () => shape() === "pill");
     check(shape() === "pill", "从刘海换回药丸");
 
     for (const islandForm of ["top", "notch", "auto", "pill"] as const) {
       write({ islandForm });
-      await comeBack();
+      await comeBack(() => shape() === islandForm);
       check(shape() === islandForm, `漏掉了换成 ${islandForm} 的事件，窗口再次可见时补上`);
     }
 
     const other = { marginY: 24, collapsedScale: 1.1, tuckStyle: "hidden", tuckLipHeight: 9, tuckLipWidth: 90, islandMonitor: "cursor", dragGrid: false } as const;
     write(other);
-    await comeBack();
     const { islandMonitor, ...layout } = other;
-    check(Object.entries(layout).every(([key, value]) => native[key as keyof Native] === value) && native.monitorFollow === islandMonitor, "顶部间距、缩放、贴边样式、露边宽高、跟随的屏、中线漏掉了也一起补上");
+    const allThere = () => Object.entries(layout).every(([key, value]) => native[key as keyof Native] === value) && native.monitorFollow === islandMonitor;
+    await comeBack(allThere);
+    check(allThere(), "顶部间距、缩放、贴边样式、露边宽高、跟随的屏、中线漏掉了也一起补上");
 
     failing.add("set_island_layout");
-    await deliver([write({ islandForm: "top", marginY: 0 })]);
-    await comeBack();
+    await deliver([write({ islandForm: "top", marginY: 0 })], () => !failing.has("set_island_layout"));
+    await comeBack(() => shape() === "top");
     check(shape() === "top", "布局发失败过一次，之后补发");
 
     failing.add("set_island_interaction");
-    await deliver([write({ islandMonitor: "primary" })]);
-    await comeBack();
+    await deliver([write({ islandMonitor: "primary" })], () => !failing.has("set_island_interaction"));
+    await comeBack(() => native.monitorFollow === "primary");
     check(native.monitorFollow === "primary", "跟随的屏发失败过一次，之后补发");
 
     native.customPosition = DRAGGED;
     const resets = count("reset_island_position");
     write({ islandForm: "pill" });
-    await comeBack();
+    await comeBack(() => shape() === "pill");
     check(shape() === "pill" && native.customPosition === DRAGGED && count("reset_island_position") === resets, "岛拖离正中时只补形态，不动位置");
 
     const sent = count("set_island_layout") + count("set_island_interaction");
