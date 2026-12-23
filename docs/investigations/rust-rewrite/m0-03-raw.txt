@@ -1,12 +1,218 @@
-== 存的图和屏幕逐点比
-没人碰键鼠 225 秒
-打开 screens=2 grabbed_ms=84.7 shown_ms=164.5 front=1
-存图 0 901x801 at 301,203 in 14.7 ms
+2026-12-23 22:00–22:52Z 跑的，每遍之前没有别的格子板留在屏上。处理器占满的几遍，整机 CPU 都是 100%。
+看的是每一帧里 24 行、每 3 个点取 1 个，一共 30720 个点，和打开之前比。
+plain 是原样，dim 是变暗，mixed 是还有别的颜色；左边是第一块屏，右边是第二块。
+
+== 只开关不拖，空闲
+没人碰键鼠 63 秒
+格子板在前台：True
+开了 50 次，用时 24 秒；没抢到前台 0 次；关了以后前台没还给原来的窗 0 次；发键 0 个（发时前台不是自己、没发的 0）
+最后一次打开 screens=2 waits=0 failed=0 grabbed_ms=49.3 shown_ms=91.5 front=51
+状态 keys=0 escapes=50 uploaded_mb=1692.1 repaint_ms n=0 p50=0.000 p95=0.000 p99=0.000 max=0.000 | opened_ms n=51 p50=89.988 p95=103.667 p99=106.501 max=110.883 fronts=51 |
+逐帧看：
+format=87 frames=209 skipped=0 points=30720
+states {"dim|dim": 151, "plain|plain": 57}
+steps {"dim|dim -> plain|plain": 51, "plain|plain -> dim|dim": 50}
+most points of another color in one frame 0.000%
+colors []
+
+== 只开关不拖，处理器占满，第 1 遍
+没人碰键鼠 217 秒
+格子板在前台：True
+开了 25 次，用时 18 秒；没抢到前台 0 次；关了以后前台没还给原来的窗 0 次；发键 0 个（发时前台不是自己、没发的 0）
+最后一次打开 screens=2 waits=0 failed=0 grabbed_ms=145.3 shown_ms=295.0 front=26
+状态 keys=0 escapes=25 uploaded_mb=862.6 repaint_ms n=0 p50=0.000 p95=0.000 p99=0.000 max=0.000 | opened_ms n=26 p50=300.565 p95=318.091 p99=326.076 max=332.662 fronts=26 |
+逐帧看：
+format=87 frames=112 skipped=39 points=30720
+states {"dim|dim": 80, "dim|plain": 1, "plain|plain": 30}
+steps {"dim|dim -> plain|plain": 26, "dim|plain -> dim|dim": 1, "plain|plain -> dim|dim": 24, "plain|plain -> dim|plain": 1}
+most points of another color in one frame 0.000%
+colors []
+
+== 同上，第 2 遍
+没人碰键鼠 88 秒
+格子板在前台：True
+开了 25 次，用时 20 秒；没抢到前台 0 次；关了以后前台没还给原来的窗 0 次；发键 0 个（发时前台不是自己、没发的 0）
+最后一次打开 screens=2 waits=0 failed=0 grabbed_ms=152.8 shown_ms=289.1 front=26
+状态 keys=0 escapes=25 uploaded_mb=862.6 repaint_ms n=0 p50=0.000 p95=0.000 p99=0.000 max=0.000 | opened_ms n=26 p50=286.620 p95=302.947 p99=308.570 max=319.884 fronts=26 |
+逐帧看：
+format=87 frames=109 skipped=41 points=30720
+states {"dim|dim": 76, "dim|plain": 2, "plain|plain": 30}
+steps {"dim|dim -> plain|plain": 26, "dim|plain -> dim|dim": 2, "plain|plain -> dim|dim": 23, "plain|plain -> dim|plain": 2}
+most points of another color in one frame 0.000%
+colors []
+
+== 拖着选，连发 1000 个键
+没人碰键鼠 64 秒
+格子板在前台：True
+开了 25 次，用时 23 秒；没抢到前台 0 次；关了以后前台没还给原来的窗 0 次；发键 1000 个（发时前台不是自己、没发的 0）
+最后一次打开 screens=2 waits=0 failed=0 grabbed_ms=49.0 shown_ms=91.0 front=26
+状态 keys=1000 escapes=25 uploaded_mb=862.6 repaint_ms n=0 p50=0.000 p95=0.000 p99=0.000 max=0.000 | opened_ms n=26 p50=91.748 p95=103.765 p99=104.761 max=113.097 fronts=26 |
+逐帧看：
+format=87 frames=2565 skipped=16 points=30720
+states {"dim|dim": 149, "mixed|dim": 1233, "mixed|mixed": 1153, "plain|plain": 29}
+steps {"dim|dim -> mixed|dim": 25, "dim|dim -> plain|plain": 1, "mixed|dim -> mixed|mixed": 25, "mixed|mixed -> plain|plain": 25, "plain|plain -> dim|dim": 25}
+most points of another color in one frame 0.261%
+colors [("ffffff>4c9dff@0", 7515), ("ff6347>4c9dff@0", 5682), ("3cb371>4c9dff@0", 5051), ("3cb371>1c1c20@1", 3268), ("ffd700>1c1c20@1", 3247), ("ff6347>1c1c20@0", 3071), ("1e90ff>1c1c20@1", 3023), ("ff6347>4c9dff@1", 2680), ("ffffff>1c1c20@1", 2650), ("ffd700>1c1c20@0", 2636), ("3cb371>1c1c20@0", 2399), ("ff6347>1c1c20@1", 2141), ("3cb371>4c9dff@1", 2084), ("ffffff>1c1c20@0", 1996)]
+
+== 存的图和屏幕逐点比，底图换成 7 种字号的小字
+没人碰键鼠 64 秒
+打开 screens=2 waits=0 failed=0 grabbed_ms=60.5 shown_ms=107.4 front=0
+存图 0 901x801 at 301,203 in 11.2 ms
 比对 0 一共 721701 点，不同 0 点，最大差 0
-存图 1 901x801 at 2221,203 in 18.3 ms
+打码前后 0 一共 721701 点，不同 235426 点，最大差 255，范围 42,30-900,781
+存图 1 901x801 at 2221,203 in 10.6 ms
 比对 1 一共 721701 点，不同 0 点，最大差 0
-C:\Users\tixxin\fuyu-aitest\m0\03\out\shots\match.png
-状态 keys=0 escapes=0 uploaded_mb=44.3 repaint_ms n=8 p50=0.817 p95=7.732 p99=7.732 max=12.103 | opened_ms n=1 p50=164.454 p95=164.454 p99=164.454 max=164.454 fronts=1 | [hwnd=12192314 at=0,0 1920x2160 scale=1.25 chosen=Some([301, 203, 1202, 1004]) shapes=4][hwnd=1246356 at=1920,0 1920x2160 scale=1.5 chosen=Some([301, 203, 1202, 1004]) shapes=4]
+打码前后 1 一共 721701 点，不同 246487 点，最大差 255，范围 42,30-900,781
+状态 keys=0 escapes=0 uploaded_mb=53.3 repaint_ms n=8 p50=2.584 p95=5.285 p99=5.285 max=8.366 | opened_ms n=1 p50=107.436 p95=107.436 p99=107.436 max=107.436 fronts=0 | [hwnd=73273776 at=0,0 1920x2160 scale=1.25 chosen=Some([301, 203, 1202, 1004]) shapes=4][hwnd=25104250 at=1920,0 1920x2160 scale=1.5 chosen=Some([301, 203, 1202, 1004]) shapes=4]
+
+== 有窗开不出来（不是按快捷键开的，所以没拿到前台）
+没人碰键鼠 131 秒
+第二个开不出来 screens=2 waits=0 failed=1 grabbed_ms=45.7 shown_ms=79.6 front=0
+  当时：开着 1 个，看得见 1 个
+  再开 screens=2 waits=0 failed=0 grabbed_ms=44.4 shown_ms=88.1 front=0
+  再开：开着 2 个，看得见 2 个
+第一个开不出来 screens=2 waits=0 failed=1 grabbed_ms=43.4 shown_ms=70.1 front=0
+  当时：开着 1 个，看得见 1 个
+  再开 screens=2 waits=0 failed=0 grabbed_ms=41.3 shown_ms=80.8 front=0
+  再开：开着 2 个，看得见 2 个
+两个都开不出来 no window opened, failed=2
+  当时：开着 0 个，看得见 0 个
+  再开 screens=2 waits=0 failed=0 grabbed_ms=41.0 shown_ms=81.3 front=0
+  再开：开着 2 个，看得见 2 个
+
+== 对照：原来的做法，空闲
+没人碰键鼠 762 秒
+格子板在前台：True
+开了 25 次，用时 12 秒；没抢到前台 0 次；关了以后前台没还给原来的窗 0 次；发键 0 个（发时前台不是自己、没发的 0）
+最后一次打开 screens=2 waits=0 failed=0 grabbed_ms=45.1 shown_ms=73.0 front=26
+状态 keys=0 escapes=25 uploaded_mb=862.6 repaint_ms n=0 p50=0.000 p95=0.000 p99=0.000 max=0.000 | opened_ms n=26 p50=77.754 p95=85.992 p99=86.539 max=110.719 fronts=26 |
+逐帧看：
+format=87 frames=105 skipped=2 points=30720
+states {"dim|dim": 74, "dim|mixed": 1, "plain|plain": 29}
+steps {"dim|dim -> plain|plain": 26, "dim|mixed -> dim|dim": 1, "plain|plain -> dim|dim": 24, "plain|plain -> dim|mixed": 1}
+most points of another color in one frame 11.926%
+colors [("1e90ff>ffffff@1", 777), ("ff6347>ffffff@1", 767), ("ffd700>ffffff@1", 759), ("3cb371>ffffff@1", 754)]
+
+== 对照：原来的做法，处理器占满。这一遍的底图拍晚了，拍到的已经是变暗的样子，所以标签反了：plain 是变暗，mixed 是原样；右半边变成 ffffff 的 3 帧才是白帧
+没人碰键鼠 89 秒
+格子板在前台：True
+开了 25 次，用时 15 秒；没抢到前台 0 次；关了以后前台没还给原来的窗 0 次；发键 0 个（发时前台不是自己、没发的 0）
+最后一次打开 screens=2 waits=0 failed=0 grabbed_ms=51.8 shown_ms=86.4 front=26
+状态 keys=0 escapes=25 uploaded_mb=862.6 repaint_ms n=0 p50=0.000 p95=0.000 p99=0.000 max=0.000 | opened_ms n=26 p50=93.615 p95=279.422 p99=308.122 max=667.474 fronts=26 |
+逐帧看：
+format=87 frames=107 skipped=12 points=30720
+states {"mixed|mixed": 30, "plain|mixed": 3, "plain|plain": 73}
+steps {"mixed|mixed -> plain|mixed": 3, "mixed|mixed -> plain|plain": 22, "plain|mixed -> plain|plain": 3, "plain|plain -> mixed|mixed": 26}
+most points of another color in one frame 100.000%
+colors [("8c8c8c>ffffff@1", 78777), ("104f8c>1e90ff@0", 77760), ("104f8c>1e90ff@1", 77760), ("8c3627>ff6347@0", 77760), ("8c3627>ff6347@1", 77760), ("21623e>3cb371@0", 76320), ("21623e>3cb371@1", 76320), ("8c7600>ffd700@0", 76320), ("8c7600>ffd700@1", 76320), ("8c8c8c>ffffff@0", 76320), ("104f8c>ffffff@1", 2331), ("8c3627>ffffff@1", 2301), ("8c7600>ffffff@1", 2277), ("21623e>ffffff@1", 2262)]
+
+== 对照：只补画，空闲
+没人碰键鼠 64 秒
+格子板在前台：True
+开了 25 次，用时 12 秒；没抢到前台 0 次；关了以后前台没还给原来的窗 0 次；发键 0 个（发时前台不是自己、没发的 0）
+最后一次打开 screens=2 waits=0 failed=0 grabbed_ms=47.7 shown_ms=81.8 front=26
+状态 keys=0 escapes=25 uploaded_mb=862.6 repaint_ms n=0 p50=0.000 p95=0.000 p99=0.000 max=0.000 | opened_ms n=26 p50=79.342 p95=84.029 p99=84.256 max=84.594 fronts=26 |
+逐帧看：
+format=87 frames=107 skipped=0 points=30720
+states {"dim|dim": 76, "dim|plain": 1, "plain|plain": 29}
+steps {"dim|dim -> plain|plain": 26, "dim|plain -> dim|dim": 1, "plain|plain -> dim|dim": 24, "plain|plain -> dim|plain": 1}
+most points of another color in one frame 0.000%
+colors []
+
+== 对照：只等合成两次，空闲
+没人碰键鼠 63 秒
+格子板在前台：True
+开了 25 次，用时 12 秒；没抢到前台 0 次；关了以后前台没还给原来的窗 0 次；发键 0 个（发时前台不是自己、没发的 0）
+最后一次打开 screens=2 waits=0 failed=0 grabbed_ms=43.5 shown_ms=81.7 front=26
+状态 keys=0 escapes=25 uploaded_mb=862.6 repaint_ms n=0 p50=0.000 p95=0.000 p99=0.000 max=0.000 | opened_ms n=26 p50=90.920 p95=95.938 p99=101.492 max=102.034 fronts=26 |
+逐帧看：
+format=87 frames=109 skipped=0 points=30720
+states {"dim|dim": 76, "plain|plain": 32}
+steps {"dim|dim -> plain|plain": 26, "plain|plain -> dim|dim": 25}
+most points of another color in one frame 0.000%
+colors []
+
+下面六遍是改放窗顺序之前跑的：等完合成还要绕回界面线程才放。
+
+== 原来的做法，空闲
+没人碰键鼠 130 秒
+格子板在前台：True
+开了 25 次，用时 12 秒；没抢到前台 0 次；关了以后前台没还给原来的窗 0 次；发键 0 个（发时前台不是自己、没发的 0）
+最后一次打开 screens=2 waits=0 failed=0 grabbed_ms=43.8 shown_ms=71.9 front=26
+状态 keys=0 escapes=25 uploaded_mb=862.6 repaint_ms n=0 p50=0.000 p95=0.000 p99=0.000 max=0.000 | opened_ms n=26 p50=79.773 p95=83.842 p99=84.128 max=84.164 fronts=26 |
+逐帧看：
+format=87 frames=106 skipped=2 points=30720
+states {"dim|dim": 57, "dim|mixed": 18, "dim|plain": 1, "plain|plain": 29}
+steps {"dim|dim -> plain|plain": 25, "dim|mixed -> dim|dim": 15, "dim|mixed -> plain|plain": 1, "dim|plain -> dim|dim": 1, "plain|plain -> dim|dim": 9, "plain|plain -> dim|mixed": 15, "plain|plain -> dim|plain": 1}
+most points of another color in one frame 11.926%
+colors [("1e90ff>ffffff@1", 13986), ("ff6347>ffffff@1", 13806), ("ffd700>ffffff@1", 13662), ("3cb371>ffffff@1", 13572)]
+
+== 只补画，空闲
+没人碰键鼠 64 秒
+格子板在前台：True
+开了 25 次，用时 12 秒；没抢到前台 0 次；关了以后前台没还给原来的窗 0 次；发键 0 个（发时前台不是自己、没发的 0）
+最后一次打开 screens=2 waits=0 failed=0 grabbed_ms=48.9 shown_ms=79.9 front=26
+状态 keys=0 escapes=25 uploaded_mb=862.6 repaint_ms n=0 p50=0.000 p95=0.000 p99=0.000 max=0.000 | opened_ms n=26 p50=77.537 p95=87.966 p99=88.026 max=92.101 fronts=26 |
+逐帧看：
+format=87 frames=105 skipped=4 points=30720
+states {"dim|dim": 73, "dim|mixed": 1, "plain|plain": 30}
+steps {"dim|dim -> plain|plain": 25, "dim|mixed -> dim|dim": 1, "plain|plain -> dim|dim": 23, "plain|plain -> dim|mixed": 1}
+most points of another color in one frame 11.926%
+colors [("1e90ff>ffffff@1", 777), ("ff6347>ffffff@1", 767), ("ffd700>ffffff@1", 759), ("3cb371>ffffff@1", 754)]
+
+== 只补画，处理器占满
+没人碰键鼠 83 秒
+格子板在前台：True
+开了 25 次，用时 17 秒；没抢到前台 0 次；关了以后前台没还给原来的窗 0 次；发键 0 个（发时前台不是自己、没发的 0）
+最后一次打开 screens=2 waits=0 failed=0 grabbed_ms=140.0 shown_ms=255.4 front=26
+状态 keys=0 escapes=25 uploaded_mb=862.6 repaint_ms n=0 p50=0.000 p95=0.000 p99=0.000 max=0.000 | opened_ms n=26 p50=261.047 p95=273.280 p99=273.593 max=295.483 fronts=26 |
+逐帧看：
+format=87 frames=89 skipped=39 points=30720
+states {"dim|dim": 61, "plain|plain": 27}
+steps {"dim|dim -> plain|plain": 26, "plain|plain -> dim|dim": 25}
+most points of another color in one frame 0.000%
+colors []
+
+== 只等合成两次，空闲
+没人碰键鼠 64 秒
+格子板在前台：True
+开了 25 次，用时 12 秒；没抢到前台 0 次；关了以后前台没还给原来的窗 0 次；发键 0 个（发时前台不是自己、没发的 0）
+最后一次打开 screens=2 waits=0 failed=0 grabbed_ms=45.3 shown_ms=90.8 front=26
+状态 keys=0 escapes=25 uploaded_mb=862.6 repaint_ms n=0 p50=0.000 p95=0.000 p99=0.000 max=0.000 | opened_ms n=26 p50=88.008 p95=95.809 p99=96.320 max=108.141 fronts=26 |
+逐帧看：
+format=87 frames=104 skipped=0 points=30720
+states {"dim|dim": 76, "plain|plain": 27}
+steps {"dim|dim -> plain|plain": 26, "plain|plain -> dim|dim": 25}
+most points of another color in one frame 0.000%
+colors []
+
+== 两样都做，空闲
+没人碰键鼠 64 秒
+格子板在前台：True
+开了 50 次，用时 24 秒；没抢到前台 0 次；关了以后前台没还给原来的窗 0 次；发键 0 个（发时前台不是自己、没发的 0）
+最后一次打开 screens=2 waits=0 failed=0 grabbed_ms=45.3 shown_ms=82.2 front=51
+状态 keys=0 escapes=50 uploaded_mb=1692.1 repaint_ms n=0 p50=0.000 p95=0.000 p99=0.000 max=0.000 | opened_ms n=51 p50=88.205 p95=96.335 p99=107.270 max=109.052 fronts=51 |
+逐帧看：
+format=87 frames=213 skipped=0 points=30720
+states {"dim|dim": 151, "plain|plain": 61}
+steps {"dim|dim -> plain|plain": 51, "plain|plain -> dim|dim": 50}
+most points of another color in one frame 0.000%
+colors []
+
+== 两样都做，处理器占满
+没人碰键鼠 77 秒
+格子板在前台：True
+开了 25 次，用时 18 秒；没抢到前台 0 次；关了以后前台没还给原来的窗 0 次；发键 0 个（发时前台不是自己、没发的 0）
+最后一次打开 screens=2 waits=0 failed=0 grabbed_ms=159.1 shown_ms=297.3 front=26
+状态 keys=0 escapes=25 uploaded_mb=862.6 repaint_ms n=0 p50=0.000 p95=0.000 p99=0.000 max=0.000 | opened_ms n=26 p50=290.272 p95=308.680 p99=313.392 max=318.089 fronts=26 |
+逐帧看：
+format=87 frames=117 skipped=25 points=30720
+states {"dim|dim": 81, "dim|plain": 8, "plain|plain": 27}
+steps {"dim|dim -> plain|plain": 26, "dim|plain -> dim|dim": 8, "plain|plain -> dim|dim": 17, "plain|plain -> dim|plain": 8}
+most points of another color in one frame 0.000%
+colors []
+
+下面是第一版的旧输出，只看 4 个点，没看出白的那一帧，不再作数，留着对照。
 
 == 开关 25 次，两块前后脚出现（用户用手机录的那遍）
 没人碰键鼠 64 秒
