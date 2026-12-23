@@ -178,7 +178,7 @@ last_reviewed: 2026-12-23
 ### 能直接搬的测试
 
 - `tests/unit/island/`：`hover-open-click`、`hover-focus`、`hover-preview`、`hover-action-zone`、`blank-click`、`idle-dim`、`empty-island`、`island-entry`（`.test.mjs`）。
-- `src/desktop/tauri/src/island/`：`tests.rs`、`topmost_guard_tests.rs`，以及 `entry.rs`、`lifecycle.rs`、`hover_linger.rs`、`hover_report.rs`、`position_guard.rs`、`notch.rs`、`resize.rs`、`outside_click.rs`、`layer.rs` 里的内联测试。
+- `src/desktop/tauri/src/island/`：`tests.rs`、`topmost_guard_tests.rs`，以及 `entry.rs`、`lifecycle.rs`、`hover_linger.rs`、`hover_report.rs`、`edge_hover.rs`（测试在 `edge_hover_tests.rs`）、`position_guard.rs`、`notch.rs`、`resize.rs`、`outside_click.rs`、`layer.rs` 里的内联测试。
 
 ## 1b. 岛本身：尺寸、页面、收起条
 
@@ -456,6 +456,8 @@ Mac 不一样：有刘海时条分成左右两翼，歌词、待办默认收进�
 - 全屏期间，用户打开的岛只收一次。`575a29f43`
 - 全屏里叫出再收起，要立刻再贴边并点穿。`78d768d9a`
 - 自动贴边探出后，鼠标移开约 0.6 秒收回；滑回去之前鼠标又回来要能展开。`fb54bc499` `fe714bc60`
+- 被鼠标叫出来的岛，露边条原来的位置、它和岛之间的缝（岛宽范围内）都算在岛上，鼠标停在那里不收回；真的离开才按原来的延时收回。这段只判断鼠标在不在，不接点击。C352
+- 收回后鼠标一直没动过，不再滑出来，动一下才行；岛自己滑到鼠标底下不算鼠标进来。C352
 - 滑出完（至少 320ms）再展开。`807cc4a00`
 - 贴边时露出的那条不带内容，悬停只探出。`a5c5d1ebb`
 - 上下叠着的两块屏：贴边时原地裁剪，不伸进另一块屏；上面那块屏的底边也能停靠。`3cdd0da60` `bd298f0e0`

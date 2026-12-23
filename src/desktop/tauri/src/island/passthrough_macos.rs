@@ -13,6 +13,7 @@ use super::{
     banner_hit::{banner_rect, ISLAND_BANNER_HOVER_CHANGED_EVENT},
     drag_passthrough::{external_drag_passthrough, ExternalDragGuard},
     hover_haptic::{perform_strength, HoverHapticTracker},
+    edge_hover::EdgeHover,
     hover_linger::HoverLinger,
     hover_report::HoverReport,
     resize,
@@ -378,6 +379,7 @@ pub(super) fn start_cursor_passthrough_loop(window: WebviewWindow, generation: u
         let mut dim_wake = DimWakeTracker::default();
         let mut external_drag_guard = ExternalDragGuard::default();
         let mut linger = HoverLinger::default();
+        let mut edge_hover = EdgeHover::default();
         let mut hover_haptic = HoverHapticTracker::default();
 
         while super::lifecycle::alive(generation) {
@@ -391,6 +393,7 @@ pub(super) fn start_cursor_passthrough_loop(window: WebviewWindow, generation: u
                 dim_wake = DimWakeTracker::default();
                 external_drag_guard = ExternalDragGuard::default();
                 linger = HoverLinger::default();
+                edge_hover = EdgeHover::default();
                 hover_haptic.reset();
                 emit_hover(&window, hover.hidden());
                 thread::park_timeout(passthrough_sleep_duration(false, false));
@@ -425,7 +428,9 @@ pub(super) fn start_cursor_passthrough_loop(window: WebviewWindow, generation: u
             let is_inside = if drag_passthrough {
                 false
             } else {
-                linger.poll(state, hover_inside(state, raw_inside), panel, raw_cursor) || resize::is_resizing()
+                let hovered = linger.poll(state, hover_inside(state, raw_inside), panel, raw_cursor);
+                let stage = pointer.map(|p| (p.left, p.top, p.width, p.height));
+                edge_hover.poll(state, hovered, stage, raw_cursor) || resize::is_resizing()
             };
             let should_ignore = drag_passthrough || should_ignore_cursor(state, raw_inside, is_on_banner);
 
@@ -438,7 +443,7 @@ pub(super) fn start_cursor_passthrough_loop(window: WebviewWindow, generation: u
                     let _ = window.run_on_main_thread(move || perform_strength(strength));
                 }
             }
-            emit_hover(&window, (hover.inside(is_inside, sliding, is_near_island), hover.on_banner(is_on_banner, sliding)));
+            emit_hover(&window, (hover.inside(is_inside, sliding && !edge_hover.parked(), is_near_island), hover.on_banner(is_on_banner, sliding)));
 
             let held = resize::is_resizing();
             if held != was_held {
