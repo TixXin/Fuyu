@@ -37,7 +37,7 @@ fn number(value: &Value) -> Option<f64> {
 }
 
 fn amount(value: &Value) -> Option<f64> {
-    number(value).filter(|number| *number >= 0.0)
+    number(value).map(|number| number.max(0.0))
 }
 
 fn business_data(body: &[u8]) -> Result<Value, Fail> {
@@ -62,18 +62,14 @@ fn counts_credits(item: &Value) -> bool {
     }
 }
 
-fn below_zero(item: &Value) -> bool {
-    ["CycleRemainCapacity", "CycleTotalCapacity", "CycleUsedCapacity"].iter().any(|key| number(&item[*key]).is_some_and(|number| number < 0.0))
-}
-
 fn remaining_of(item: &Value) -> Option<f64> {
-    amount(&item["CycleRemainCapacity"]).or_else(|| Some(amount(&item["CycleTotalCapacity"])? - amount(&item["CycleUsedCapacity"])?)).filter(|left| *left >= 0.0)
+    amount(&item["CycleRemainCapacity"]).or_else(|| Some((amount(&item["CycleTotalCapacity"])? - amount(&item["CycleUsedCapacity"])?).max(0.0)))
 }
 
 fn parts_of(data: &Value, remaining: f64) -> Option<Parts> {
     let mut parts = Parts::default();
-    for group in data["CreditGroups"].as_array()? {
-        let left = remaining_of(group).filter(|_| counts_credits(group) && !below_zero(group))?;
+    for group in data["CreditGroups"].as_array()?.iter().filter(|group| counts_credits(group)) {
+        let left = remaining_of(group)?;
         match group["Kind"].as_str()? {
             "plan_base" => parts.base += left,
             "plan_bonus" => parts.gift += left,
@@ -98,14 +94,11 @@ fn plan_name(data: &Value) -> Option<String> {
 
 pub(super) fn summary(body: &[u8]) -> Result<Option<Reading>, Fail> {
     let data = business_data(body)?;
-    let packages = data["Packages"].as_array().ok_or(Fail::Unrecognized)?;
+    let packages: Vec<&Value> = data["Packages"].as_array().ok_or(Fail::Unrecognized)?.iter().filter(|package| counts_credits(package)).collect();
     if packages.is_empty() {
         return Ok(None);
     }
-    if packages.iter().any(|package| !counts_credits(package) || below_zero(package)) {
-        return Err(Fail::Unrecognized);
-    }
-    let remaining = packages.iter().map(remaining_of).sum::<Option<f64>>().ok_or(Fail::Unrecognized)?;
+    let remaining = packages.iter().map(|package| remaining_of(package)).sum::<Option<f64>>().ok_or(Fail::Unrecognized)?;
     let total = packages.iter().map(|package| amount(&package["CycleTotalCapacity"])).sum::<Option<f64>>();
     Ok(Some(Reading {
         remaining: Some(round2(remaining)),
