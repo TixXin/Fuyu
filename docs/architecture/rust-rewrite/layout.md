@@ -181,6 +181,8 @@ plugins/todos/
 | 一个包 | 平常不到 1 万行，过 2 万行要写理由 | 看过的 13 个项目里 8 个有大泥球，旧版的 `fuyu-kernel` 一个就占 63% |
 | 一个文件 | 照旧：`.rs` 生产代码 800 行 | `scripts/check/check-file-size.mjs` 本来就会扫到新目录 |
 
+`.wasm` 这一条由 `check-rust-crates.mjs --wasm` 查：每个插件默认按 300 KB；算大插件的登记进脚本里的 `BIG_PLUGINS`，每加一个在提交说明里写为什么，靠评审把关；1 MB 谁都不能过。插件现在还没设成能编出 `.wasm`，这一步只报「没有 .wasm 可量」、不变红。**M1 第一个插件编出 `.wasm` 后，要改成量不到东西就变红。**
+
 脚本只新写一个：`check-rust-crates.mjs`，放 `scripts/check/`，接进 `pnpm check` 和 CI，读 `Cargo.toml` 就行，不用装 Rust。现成的样子是 `tests/unit/settings/feature-boundaries.test.mjs`。
 
 **从旧代码抄进 `sdk` 要当心。** 旧版 Rust 目录里有 156 个提交是别人写的，那些是 AGPL，不能直接变成 MIT。旧的 `packages/plugin-services`、`packages/plugin-view` 本来就是 MIT，可以抄。
