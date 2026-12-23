@@ -282,7 +282,8 @@ export type PluginStorageReplaceResult = {
  * only its own (`get`); `list` and `replace` are for the host and Fuyu's own windows.
  */
 export type PluginStorageMethods = {
-  list(): { items: PluginStorageItem[] };
+  /** From 0.4.2-beta.1 `unreadable` names the plugins whose `storage.json` could not be read or is damaged with no good copy; they are left out of `items`, which does not mean the data was deleted. */
+  list(): { items: PluginStorageItem[]; unreadable?: string[] };
   get(params: { id: string }): PluginStorageItem;
   /** Fuyu's own windows only: puts in what sync brought; fails with `too-large` past 32 KB. Refuses downgrade when local `schemaVersion > 0` and remote `< local` unless `force: true`. */
   replace(params: { id: string; values: PluginStorageValues; schemaVersion?: number; force?: boolean }): PluginStorageReplaceResult;

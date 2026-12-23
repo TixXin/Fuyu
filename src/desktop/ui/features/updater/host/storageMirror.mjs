@@ -66,7 +66,8 @@ export function normalizeStorageLocal(value) {
   return { seen };
 }
 
-export function reconcileStorage(host, mirror, local) {
+export function reconcileStorage(host, mirror, local, unreadable = []) {
+  const unknown = new Set(unreadable);
   const hostById = new Map(host.filter((item) => Object.keys(item.values).length > 0).map((item) => [item.id, item.values]));
   const mirrorById = new Map(mirror.map((item) => [item.id, item.values]));
   const ids = [...new Set([...hostById.keys(), ...mirrorById.keys(), ...Object.keys(local.seen)])];
@@ -79,6 +80,11 @@ export function reconcileStorage(host, mirror, local) {
     const h = fromHost ? storagePrint(fromHost) : null;
     const m = fromMirror ? storagePrint(fromMirror) : null;
     const s = local.seen[id] ?? null;
+    if (unknown.has(id)) {
+      if (fromMirror) kept.set(id, fromMirror);
+      if (s !== null) seen[id] = s;
+      continue;
+    }
     if (fromMirror && m !== h && m !== s && (h === null || h === s)) {
       replace.push({ id, values: fromMirror });
       kept.set(id, fromMirror);
@@ -137,7 +143,7 @@ export function createHostStorageMirror({ readKey, writeKey, list, replace, load
       return;
     }
     const local = loadLocal();
-    const plan = reconcileStorage(host, parseStorageMirror(before), local);
+    const plan = reconcileStorage(host.items, parseStorageMirror(before), local, host.unreadable);
     const seen = { ...plan.seen };
     for (const item of plan.replace) {
       await replace(item).catch(() => {
@@ -194,7 +200,10 @@ export function startStorageMirror(ctx, pluginStorage) {
       }
       return response.value ?? null;
     },
-    list: async () => (await pluginStorage.list())?.items ?? [],
+    list: async () => {
+      const { items = [], unreadable } = (await pluginStorage.list()) ?? {};
+      return { items, unreadable };
+    },
     replace: (item) => pluginStorage.replace(item),
     loadLocal: () => readLocalFile(localFile),
     saveLocal: (local) => writeLocalFile(localFile, local),
