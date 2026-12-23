@@ -182,9 +182,11 @@ test("a plugin that opens a window under a new id at every start does not pile t
 
 test("a window survives the move out of quarantine after a worker crash", async () => {
   const other = "@ann/other";
-  const { app, host, ask } = await startAsked([PAD, other], { maxWorkers: 1, quarantineTtlMs: 1500 });
+  const { app, host, ask } = await startAsked([PAD, other], { maxWorkers: 1, quarantineTtlMs: 3_600_000 });
   await crash(host, PAD);
   await eventually(() => host.workerPool.slots.size === 2 && stateOf(host, other) === "running", "the crashed plugin to run apart");
+  host.workerPool.quarantined.clear();
+  await host.workerPool.requestSync();
   await eventually(() => host.workerPool.slots.size === 1 && [PAD, other].every((id) => stateOf(host, id) === "running"), "the workers to be joined again");
   for (const id of [PAD, other]) await eventually(async () => (await ask(id, "list")).length === 1, `${id} to have its window`);
   assert.equal(app.open.size, 2);

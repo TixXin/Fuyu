@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/styles/fonts.css";
 import "../../../src/desktop/ui/styles/base.css";
+import { loadPinyin } from "../../../src/desktop/ui/lib/pinyin/pinyin";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import { zhCN } from "../../../src/desktop/ui/i18n/sections/settings";
 import { isMacOS } from "../../../src/desktop/ui/lib/platform";
@@ -20,6 +21,7 @@ import { until } from "../shared/pollUntil";
 import { SETTINGS_FOCUS_STORAGE_KEY, requestSettingsFocus } from "../../../src/desktop/ui/windows/settings/storage";
 import { BUILTIN_THEME_IDS, builtinThemeInUse } from "../../../src/desktop/ui/lib/theme/builtinThemes";
 import "../shared/settingsMocks";
+import { loadSettingsPages } from "./settingsPageModules";
 import { openSettingsPageId, settingsPageSteps } from "./settingsPageSteps";
 import { unfoldSettingsSidebar } from "./unfoldSidebar";
 
@@ -89,6 +91,7 @@ async function checkHomeSearch() {
   await press(window, "k", PRIMARY);
   check(document.activeElement === homeInput(), "Ctrl+K puts the cursor in it");
   await type("tx");
+  check(await act(async () => loadPinyin()), "Searching in Latin letters loads the pinyin dictionary");
   await until(() => lineTitles().some((title) => title.includes("提醒")));
   const groups = all(".home-results .settings-group__title").map(text);
   check(lineTitles().some((title) => title.includes("提醒")) && groups.length > 0 && groups.some((title) => title.includes(" › ")), "Pinyin initials find settings, grouped by entry and tab");
@@ -318,6 +321,7 @@ async function checkNoticePause() {
 
 if (show === null) {
   try {
+    await loadSettingsPages();
     await mount();
     check(count() === 0, "A fresh install has nothing changed");
     await checkHomeSearch();

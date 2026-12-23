@@ -1,3 +1,4 @@
+import { loadPinyin } from "../../../src/desktop/ui/lib/pinyin/pinyin";
 import "../../../src/desktop/ui/styles/tokens.css";
 import { act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -171,6 +172,7 @@ try {
   check(status() === "输入几个字开始搜，拼音首字母也行" && titles().length === 0, "没用过任何结果时空框只给提示");
   check($(".search-panel__hint")?.textContent?.includes("回车执行"), "底部写明按键");
 
+  check(await act(async () => loadPinyin()), "拼音库加载完成");
   await type("wx");
   check(await until(() => titles()[0] === "微信"), "拼音首字母 wx 找到微信");
   await type("weixin");

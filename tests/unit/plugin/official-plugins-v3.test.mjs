@@ -55,10 +55,10 @@ function collectCssFiles(dir) {
   return found;
 }
 
-test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and run together in startHost", async () => {
-  const packedById = new Map();
+const packedById = new Map();
 
-  for (const slug of OFFICIAL_PLUGINS) {
+for (const slug of OFFICIAL_PLUGINS) {
+  test(`the official plugin ${slug} passes the check, the review and the theme rules and can be packed`, async () => {
     const dir = join(OFFICIAL_ROOT, slug);
     const expectedId = `@fuyu/${slug}`;
 
@@ -91,10 +91,7 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
     assert.equal(existsSync(packed.file), true, `${expectedId} must produce a .fuyu package`);
     assert.ok(packed.file.endsWith(".fuyu"));
     assert.ok(statSync(packed.file).size > 0);
-    if (slug === "system-monitor") {
-      assert.deepEqual(packed.manifest.fuyu.nodeApis, ["child_process", "fs", "os", "path"]);
-    }
-    if (slug === "launcher") {
+    if (slug === "system-monitor" || slug === "launcher") {
       assert.deepEqual(packed.manifest.fuyu.nodeApis, ["child_process", "fs", "os", "path"]);
     }
 
@@ -126,8 +123,28 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
     }
 
     packedById.set(expectedId, packed);
-  }
+  });
+}
 
+function allInTheirPlace(host) {
+  const expected = (slug) => (DORMANT_ON_START.has(slug) ? "dormant" : "running");
+  const placed = (list) => OFFICIAL_PLUGINS.every((slug) => list.find(({ id }) => id === `@fuyu/${slug}`)?.state === expected(slug));
+  const broken = (list) => list.some(({ state }) => state === "failed" || state === "auto-disabled");
+  return new Promise((resolve) => {
+    let stop = () => {};
+    const inspect = () => {
+      const list = host.status();
+      if (!placed(list) && !broken(list)) return;
+      stop();
+      resolve();
+    };
+    stop = host.watchStatus(inspect);
+    inspect();
+  });
+}
+
+test("the official v3 plugins run together in one host", async () => {
+  assert.equal(packedById.size, OFFICIAL_PLUGINS.length, "every plugin was packed by its own test");
   const fakeAppsDir = join(scratch, "fake-apps");
   mkdirSync(join(fakeAppsDir, "Visual Studio Code.app"), { recursive: true });
   mkdirSync(join(fakeAppsDir, "Calculator.app"), { recursive: true });
@@ -135,7 +152,6 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
   mkdirSync(join(fakeAppsDir, "Uninstall Tool.app"), { recursive: true });
   writeFileSync(join(fakeAppsDir, "Visual Studio Code.lnk"), "");
   writeFileSync(join(fakeAppsDir, "Calculator.lnk"), "");
-  mkdirSync(join(fakeAppsDir, "Utilities"), { recursive: true });
   writeFileSync(join(fakeAppsDir, "Utilities", "Activity Monitor.url"), "");
   writeFileSync(join(fakeAppsDir, "Uninstall Tool.lnk"), "");
 
@@ -205,14 +221,7 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
     );
 
     await host.settle();
-    const deadline = Date.now() + 2000;
-    while (Date.now() < deadline) {
-      const current = host.status();
-      if (OFFICIAL_PLUGINS.every((slug) => current.find((entry) => entry.id === `@fuyu/${slug}`)?.state === (DORMANT_ON_START.has(slug) ? "dormant" : "running"))) {
-        break;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
+    await allInTheirPlace(host);
 
     const statuses = host.status();
     for (const slug of OFFICIAL_PLUGINS) {

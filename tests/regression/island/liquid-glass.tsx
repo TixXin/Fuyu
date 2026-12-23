@@ -15,6 +15,7 @@ import { useQQNotifications } from "../../../src/desktop/ui/features/messages/qq
 import { useWeChatReminders } from "../../../src/desktop/ui/features/messages/wechat/WeChatReminders";
 import { useMail } from "../../../src/desktop/ui/features/messages/mail/MailPanel";
 import { useFixtureLines } from "../shared/islandLines";
+import { animationsFinished } from "../shared/pollUntil";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const automated = new URLSearchParams(location.search).has("test");
@@ -135,7 +136,7 @@ const results = document.getElementById("results")!;
 
 async function runChecks() {
   try {
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1400)); });
+    await animationsFinished();
     for (const island of islands()) {
       const tone = island.closest<HTMLElement>(".stage")!.dataset.tone;
       check(island.classList.contains("island--glass-style-flow") && island.classList.contains("island--glass-specular"), `${tone}：默认是慢流动加镜面高光`);
@@ -168,7 +169,7 @@ async function runChecks() {
     check(islands().every((island) => playState(island) === "paused"), "「只在展开时」下折叠岛不动");
     await set({ expanded: true });
     check(islands().every((island) => playState(island) === "running"), "展开后流动");
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 900)); });
+    await animationsFinished();
     check(islands().every((island) => outerShadow(island).blur === 46 && outerShadow(island).spread === 0), "窗口两侧和下方留够时，展开面板的外阴影照旧（模糊 46px、不收缩）");
 
     const scale = 1.15;
@@ -178,7 +179,7 @@ async function runChecks() {
       const saved = stage.getAttribute("style") ?? "";
       Object.assign(stage.style, { width: "820px", margin: "0 auto" });
       for (const [name, value] of [["--island-scale", scale], ["--island-expanded-scale", scale], ["--expanded-island-width", `${maxExpandedIslandWidth(scale, 820)}px`]] as const) stage.style.setProperty(name, String(value));
-      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 900)); });
+      await animationsFinished();
       const box = island.getBoundingClientRect();
       const room = stage.getBoundingClientRect();
       const fillet = (parseFloat(getComputedStyle(island, "::before").width) - box.width) / 2;
@@ -190,7 +191,7 @@ async function runChecks() {
       stage.setAttribute("style", saved);
     }
 
-    await settle(() => islands().every((island) => island.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity)));
+    await animationsFinished();
     for (const island of islands()) {
       const highlight = () => getComputedStyle(island.querySelector(".island__glass-highlight")!).getPropertyValue("--glass-pointer-x").trim();
       const box = island.getBoundingClientRect();
@@ -216,7 +217,7 @@ async function runChecks() {
     if (islands().every((island) => island.querySelector(".island__glass-shader") !== null)) {
       const flushFrames = () => act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))); });
       await flushFrames();
-      await settle(() => islands().every((island) => island.getAnimations({ subtree: true }).every((animation) => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity)));
+      await animationsFinished();
       await flushFrames();
       let collapsedRafCount = 0;
       const originalRaf = window.requestAnimationFrame.bind(window);
@@ -245,7 +246,7 @@ async function runChecks() {
       check(secondary >= 3, `${tone}：白壁纸上次要文字对比度 ${secondary.toFixed(2)} 过 3:1`);
     }
     await set({ expanded: false, nativeGlassState: "active", settings: { glassStyle: "static", glassBackdrop: "native", glassIntensity: 25 } });
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+    await animationsFinished();
     for (const island of islands()) {
       const tone = island.closest<HTMLElement>(".stage")!.dataset.tone;
       check(island.classList.contains("island--glass-active"), `${tone}：原生透出激活时挂上 island--glass-active`);
@@ -254,7 +255,7 @@ async function runChecks() {
       check(fill.includes("/") || fill.startsWith("rgba("), `${tone}：原生透出激活时主壳底色改为半透明（${fill}）`);
     }
     document.documentElement.dataset.islandNotch = "on";
-    await settle(() => islands().every((island) => getComputedStyle(island).backgroundColor === "rgb(0, 0, 0)"), 3000);
+    await animationsFinished();
     for (const island of islands()) {
       const cs = getComputedStyle(island);
       check(cs.backgroundColor === "rgb(0, 0, 0)" && cs.backgroundImage === "none", `原生透出在刘海折叠时仍保持纯黑 (${cs.backgroundColor} | ${cs.backgroundImage})`);
@@ -276,7 +277,7 @@ async function runChecks() {
       }
       await set({ expanded: false });
       document.documentElement.dataset.islandNotch = "on";
-      await settle(() => islands().every((island) => getComputedStyle(island.querySelector(".island__glass-live")!, "::after").backgroundColor === "rgb(0, 0, 0)"), 3000);
+      await animationsFinished();
       check(islands().every((island) => getComputedStyle(island.querySelector(".island__glass-live")!, "::after").backgroundColor === "rgb(0, 0, 0)"), "刘海折叠时透出层仍盖纯黑");
       delete document.documentElement.dataset.islandNotch;
       captureStart = { started: false, reason: "no-d3d" };
@@ -288,7 +289,7 @@ async function runChecks() {
     }
 
     await set({ expanded: true, nativeGlassState: "css-fallback", settings: { glassStyle: "static", glassBackdrop: "none", glassIntensity: DEFAULT_SETTINGS.glassIntensity } });
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 600)); });
+    await animationsFinished();
     check(islands().every((island) => !("glassWallpaper" in island.dataset) && !island.style.getPropertyValue("--glass-wallpaper")), "关掉后退回纯色玻璃");
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
