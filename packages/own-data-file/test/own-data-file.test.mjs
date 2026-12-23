@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { mergeRung } from "../../../plugins/v3/official/alarm/src/storage.ts";
 import { mergeReminded } from "../../../plugins/v3/official/countdown/src/reminders.ts";
-import { openOwnFile, refusedWrite, storedObject } from "../src/index.mjs";
+import { LONGEST_WAIT_MS, SETTLE_MS, openOwnFile, refusedWrite, storedObject } from "../src/index.mjs";
 import { refusalText } from "../src/refusal.mjs";
 
 const cleanup = [];
@@ -30,8 +30,8 @@ function place(files = {}) {
   const handlers = {};
   const backs = [];
   const timers = { every: [], later: [] };
-  const timer = (list) => (run) => {
-    const entry = { run };
+  const timer = (list) => (run, ms) => {
+    const entry = { run, ms };
     list.push(entry);
     return () => void list.splice(0, list.length, ...list.filter((other) => other !== entry));
   };
@@ -171,15 +171,26 @@ test("saves that wait for a pause write the last one, and tell everyone when it 
   const { file, at, names, block, timers } = place();
   file.load();
   const saves = [file.saveSoon({ items: [1] }), file.saveSoon({ items: [2] })];
-  assert.equal(timers.later.length, 1);
+  assert.deepEqual(timers.later.map((timer) => timer.ms), [LONGEST_WAIT_MS, SETTLE_MS]);
   assert.deepEqual(names(), []);
-  timers.later[0].run();
+  timers.later[1].run();
   await Promise.all(saves);
+  assert.equal(timers.later.length, 0);
   assert.equal(at("x.json"), text(2));
   block("x.json");
   const refused = [file.saveSoon({ items: [3] }), file.saveSoon({ items: [4] })];
   file.flush();
   for (const save of refused) await assert.rejects(save, { code: "file-unreadable" });
+});
+
+test("saves that keep coming are written once the longest wait is over", async () => {
+  const { file, at, timers } = place();
+  file.load();
+  const saves = [1, 2, 3].map((item) => file.saveSoon({ items: [item] }));
+  timers.later.find((timer) => timer.ms === LONGEST_WAIT_MS).run();
+  await Promise.all(saves);
+  assert.equal(at("x.json"), text(3));
+  assert.equal(timers.later.length, 0);
 });
 
 test("alarms that rang from the backup do not ring again after the file is back", () => {

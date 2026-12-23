@@ -4,9 +4,11 @@
 
 - 修复：文件一时读不出或损坏时，你的计算记录会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
 - 修复：靠代理上网时取不到汇率；现在按浮屿里设置的代理联网，一个地址 10 秒没回应就换备用地址。
+- 停手半秒后保存；一直输入时最多 2 秒也会存一次，不会误报没存上。
 
 - Fixed: your calculation history could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
 - Fixed: exchange rates could not be loaded when you need a proxy to get online. Requests now use the proxy set in Fuyu, and the backup source is tried when one does not answer within 10 seconds.
+- Changes are saved half a second after you stop typing, and at least every 2 seconds while you keep typing, so no false error appears.
 
 ## 1.3.7
 

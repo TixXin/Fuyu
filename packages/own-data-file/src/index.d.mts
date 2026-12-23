@@ -1,5 +1,6 @@
 export declare const REREAD_MS: number;
 export declare const SETTLE_MS: number;
+export declare const LONGEST_WAIT_MS: number;
 
 export interface ReadOwnFile<T> {
   state: "ok" | "missing" | "unreadable" | "damaged";

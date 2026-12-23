@@ -3,6 +3,7 @@ import { basename, dirname } from "node:path";
 
 export const REREAD_MS = 15_000;
 export const SETTLE_MS = 500;
+export const LONGEST_WAIT_MS = 2_000;
 
 const RETRY_WAITS = [50, 100, 150];
 const HELD = new Set(["EPERM", "EACCES", "EBUSY"]);
@@ -171,9 +172,10 @@ export function openOwnFile(path, { parse, locale, every, later, back }) {
 
   function flush() {
     if (!soon) return;
-    const { data, cancel, resolve, reject } = soon;
+    const { data, cancel, cancelLongest, resolve, reject } = soon;
     soon = null;
     void cancel();
+    void cancelLongest();
     try {
       save(data);
       resolve();
@@ -194,7 +196,7 @@ export function openOwnFile(path, { parse, locale, every, later, back }) {
     saveSoon(data) {
       if (soon) void soon.cancel();
       else {
-        soon = {};
+        soon = { cancelLongest: later(flush, LONGEST_WAIT_MS) };
         soon.done = new Promise((resolve, reject) => Object.assign(soon, { resolve, reject }));
       }
       soon.data = data;

@@ -3,8 +3,10 @@
 ## 0.2.3
 
 - 修复：文件一时读不出或损坏时，你填的上下班时间、发薪日和月薪会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+- 停手半秒后保存；一直改时最多 2 秒也会存一次，不会误报没存上。
 
 - Fixed: your working hours, payday and salary could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+- Changes are saved half a second after you stop, and at least every 2 seconds while you keep changing them, so no false error appears.
 
 ## 0.2.2
 
