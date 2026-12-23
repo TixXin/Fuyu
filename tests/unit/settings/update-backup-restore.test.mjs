@@ -83,6 +83,29 @@ test("a backup of only the settings leaves daily widgets, quick launch and migra
   assert.deepEqual(atRestart, { ...page, "fuyu-locale": "\"en\"", [HOLD]: ID });
 });
 
+test("a backup without any setting, made while settings.json was damaged, leaves the settings alone too", async () => {
+  const page = { ...CURRENT, "fuyu-daily-widgets": "{\"water\":3}", "fuyu-settings-file-synced": "2:now" };
+  const storage = storageOf(page);
+  let atRestart = null;
+  await restoreUpdateBackup(ID, storage, {
+    prepare: async () => ({}),
+    cancel: async () => assert.fail("nothing to cancel"),
+    restart: async () => { atRestart = storage.all(); },
+  });
+  assert.deepEqual(atRestart, { ...page, [HOLD]: ID });
+});
+
+test("a whole page with every setting at its default still puts the defaults back", async () => {
+  const storage = storageOf(CURRENT);
+  let atRestart = null;
+  await restoreUpdateBackup(ID, storage, {
+    prepare: async () => ({ "fuyu-settings-file-synced": "2:old" }),
+    cancel: async () => assert.fail("nothing to cancel"),
+    restart: async () => { atRestart = storage.all(); },
+  });
+  assert.deepEqual(atRestart, { "fuyu-settings-file-synced": "2:old", [HOLD]: ID });
+});
+
 test("what was last merged into the settings never outlives the settings it belongs to", async () => {
   const { ACTIONS_LOCAL_KEY } = await import("../../../src/desktop/ui/features/actions/storage.ts");
   const { ROSTER_LOCAL_KEY } = await import("../../../src/desktop/ui/lib/plugin-roster/roster.ts");

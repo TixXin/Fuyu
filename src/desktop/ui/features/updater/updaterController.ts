@@ -10,7 +10,7 @@ import { backupBeforeUpdate, cancelUpdateBackupRestore, prepareUpdateRollback } 
 import { applySnapshot, takeSnapshot } from "../../lib/settings-backup/localSnapshot.ts";
 import { holdSettings, releaseSettings, settingsHeld } from "../../lib/settings-backup/rollbackHold.ts";
 import { withoutOwnWriteTracking } from "../../lib/settings-backup/storage.ts";
-import { wholePage } from "../../lib/settings-backup/wholePage.ts";
+import { settingsToPutBack, wholePage } from "../../lib/settings-backup/wholePage.ts";
 import { nextUpdateCheckAt } from "./checkSchedule";
 import { canRollbackTo, mergeRollbackPreferences } from "./rollback.ts";
 import {
@@ -311,7 +311,7 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
     if (options.restoreBackupId) {
       restorePending = true;
       const page = before;
-      const snapshot = await prepareUpdateRollback(options.restoreBackupId, targetVersion, page);
+      const snapshot = settingsToPutBack(await prepareUpdateRollback(options.restoreBackupId, targetVersion, page), page);
       const merged = mergeRollbackPreferences(snapshot, {
         targetVersion,
         skipVersion: currentVersion,

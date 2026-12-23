@@ -14,6 +14,10 @@ export function holdsOnlySettings(snapshot: Record<string, string>) {
   return snapshot[SETTINGS_FILE_SYNCED_KEY] === undefined;
 }
 
+export function settingsToPutBack(snapshot: Record<string, string>, current: Record<string, string>) {
+  return holdsOnlySettings(snapshot) && !Object.keys(snapshot).some(isBackupKey) ? current : snapshot;
+}
+
 export function wholePage(snapshot: Record<string, string>, current: Record<string, string>, next = snapshot) {
   if (!holdsOnlySettings(snapshot)) return next;
   const leftOut = Object.entries(current).filter(([key]) => isSnapshotKey(key) && !isBackupKey(key) && !KEYS_TIED_TO_SETTINGS.includes(key));

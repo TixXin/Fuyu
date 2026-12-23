@@ -231,6 +231,64 @@ fn a_backup_before_a_background_install_or_sync_settles_the_clipboard_first_and_
     let _ = fs::remove_dir_all(&home);
 }
 
+fn only_backup(home: &Path) -> serde_json::Value {
+    let id = serde_json::to_value(store::list(home)).unwrap()["backups"][0]["id"].as_str().unwrap().to_owned();
+    let dir = home.join(BACKUP_DIR).join(&id);
+    let read = |name: &str| serde_json::from_str::<serde_json::Value>(&fs::read_to_string(dir.join(name)).unwrap()).unwrap();
+    serde_json::json!({ "id": id, "manifest": read("manifest.json"), "page": read("local-storage.json") })
+}
+
+#[test]
+fn a_backup_made_while_the_settings_file_is_damaged_or_holds_nothing_leaves_the_settings_out() {
+    for content in ["damaged", r#"{"app":"fuyu","version":1,"keys":{}}"#] {
+        let home = temp_home("damaged-settings");
+        seed(&home);
+        fs::write(home.join("settings.json"), content).unwrap();
+        fs::write(home.join("settings-sync-meta.json"), "times").unwrap();
+        super::create_from_settings_file(&home, "0.4.0", "0.4.1", || ()).unwrap();
+        let backup = only_backup(&home);
+        let manifest = &backup["manifest"];
+        assert!(manifest["files"].as_array().unwrap().iter().all(|file| file["path"] != "settings.json"));
+        assert!(manifest["skipped"].as_array().unwrap().iter().any(|name| name == "settings.json"));
+        assert!(manifest.get("settingsTimes").is_none());
+
+        let kept = fs::read_to_string(home.join("todos.json")).unwrap();
+        for (name, content) in [("settings.json", "made again since"), ("settings-sync-meta.json", "times since"), ("todos.json", "changed since")] {
+            fs::write(home.join(name), content).unwrap();
+        }
+        rollback::prepare_restore(&home, backup["id"].as_str().unwrap(), "0.4.1", None).unwrap();
+        assert!(store::apply_pending(&home).unwrap().is_some());
+        assert_eq!(fs::read_to_string(home.join("settings.json")).unwrap(), "made again since");
+        assert_eq!(fs::read_to_string(home.join("settings-sync-meta.json")).unwrap(), "times since");
+        assert_eq!(fs::read_to_string(home.join("todos.json")).unwrap(), kept);
+        let _ = fs::remove_dir_all(&home);
+    }
+}
+
+#[test]
+fn a_settings_file_that_starts_with_a_mark_is_not_taken_for_a_damaged_one() {
+    let home = temp_home("marked-settings");
+    let settings = r#"{"app":"fuyu","version":1,"exportedAt":"2026-12-01T00:00:00.000Z","keys":{"fuyu-locale":"\"en\""}}"#;
+    fs::write(home.join("settings.json"), format!("\u{feff}{settings}")).unwrap();
+    super::create_from_settings_file(&home, "0.4.0", "0.4.1", || ()).unwrap();
+    let backup = only_backup(&home);
+    assert_eq!(backup["page"]["fuyu-locale"], "\"en\"");
+    assert_eq!(backup["manifest"]["files"][0]["path"], "settings.json");
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn no_backup_is_made_while_the_settings_file_cannot_be_read() {
+    let home = temp_home("unreadable-settings");
+    seed(&home);
+    let _ = fs::remove_file(home.join("settings.json"));
+    fs::create_dir_all(home.join("settings.json")).unwrap();
+    assert_eq!(super::create_from_settings_file(&home, "0.4.0", "0.4.1", || ()).unwrap_err().code(), "updateBackup.failed");
+    assert!(super::create_before_sync(&home, "0.4.0", || ()).is_err());
+    assert!(serde_json::to_value(store::list(&home)).unwrap()["backups"].as_array().unwrap().is_empty());
+    let _ = fs::remove_dir_all(&home);
+}
+
 #[test]
 fn the_times_of_the_settings_go_back_together_with_the_settings() {
     let home = temp_home("settings-times");

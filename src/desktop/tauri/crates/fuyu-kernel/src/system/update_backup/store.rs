@@ -221,6 +221,10 @@ fn write_checked(path: &Path, bytes: &[u8]) -> Result<Entry, UserError> {
 }
 
 pub fn create(home: &Path, request: &Request) -> Result<BackupSummary, UserError> {
+    create_leaving_out(home, request, &[])
+}
+
+pub(super) fn create_leaving_out(home: &Path, request: &Request, left_out: &[&str]) -> Result<BackupSummary, UserError> {
     let keys = normalize_snapshot(request.snapshot)?;
     let root = home.join(BACKUP_DIR);
     fs::create_dir_all(&root).map_err(failed)?;
@@ -231,7 +235,7 @@ pub fn create(home: &Path, request: &Request) -> Result<BackupSummary, UserError
         .find(|id| !root.join(id).exists())
         .ok_or_else(|| failed("too many backups with the same name"))?;
     let temp = root.join(format!("{TEMP_PREFIX}{id}"));
-    let result = fill(home, &temp, &keys, request);
+    let result = fill(home, &temp, &keys, request, left_out);
     let manifest = match result {
         Ok(manifest) => manifest,
         Err(error) => {
@@ -253,20 +257,24 @@ pub fn create(home: &Path, request: &Request) -> Result<BackupSummary, UserError
     Ok(summary(&id, &manifest))
 }
 
-fn fill(home: &Path, dir: &Path, keys: &BTreeMap<String, String>, request: &Request) -> Result<Manifest, UserError> {
+fn fill(home: &Path, dir: &Path, keys: &BTreeMap<String, String>, request: &Request, left_out: &[&str]) -> Result<Manifest, UserError> {
     fs::create_dir(dir).map_err(failed)?;
     let snapshot = serde_json::to_vec_pretty(keys).map_err(failed)?;
     let mut local_storage = write_checked(&dir.join(LOCAL_STORAGE), &snapshot)?;
     local_storage.path = LOCAL_STORAGE.into();
     let settings_times = match fs::read(home.join(SETTINGS_TIMES)) {
-        Ok(bytes) => Some(Entry { path: SETTINGS_TIMES.into(), ..write_checked(&dir.join(FILES_DIR).join(SETTINGS_TIMES), &bytes)? }),
-        Err(_) => None,
+        Ok(bytes) if !left_out.contains(&SETTINGS_TIMES) => Some(Entry { path: SETTINGS_TIMES.into(), ..write_checked(&dir.join(FILES_DIR).join(SETTINGS_TIMES), &bytes)? }),
+        _ => None,
     };
     let mut files = Vec::new();
     let mut skipped = Vec::new();
     let mut total = 0u64;
     for relative in sources(home) {
         let text = relative_text(&relative);
+        if left_out.contains(&text.as_str()) {
+            skipped.push(text);
+            continue;
+        }
         let Ok(meta) = fs::metadata(home.join(&relative)) else { continue };
         if meta.len() > MAX_FILE_BYTES || total + meta.len() > MAX_TOTAL_BYTES {
             skipped.push(text);
