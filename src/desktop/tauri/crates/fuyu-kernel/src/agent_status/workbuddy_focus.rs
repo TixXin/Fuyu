@@ -92,8 +92,7 @@ pub fn wake_main_window() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent_status::session_host::host_for_exe;
-    use crate::agent_status::window_focus::{app_name, best_window, preferred_window, SessionHints, WindowCandidate};
+    use crate::agent_status::window_focus::{preferred_window, SessionHints, WindowCandidate};
 
     #[test]
     fn tries_the_running_program_first_then_every_known_name() {
@@ -115,6 +114,9 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn finds_the_window_of_the_versioned_program_behind_the_launcher() {
+        use crate::agent_status::session_host::host_for_exe;
+        use crate::agent_status::window_focus::{app_name, best_window};
+
         for exe in [r"C:\Apps\WorkBuddy\versions\5.12.1\WorkBuddy-app.exe", r"C:\Apps\WorkBuddyAI\versions\5.13.1\WorkBuddyAI-app.exe"] {
             let host = host_for_exe(exe);
             assert_eq!((host.name.as_str(), host.kind), ("WorkBuddy", "app"));
