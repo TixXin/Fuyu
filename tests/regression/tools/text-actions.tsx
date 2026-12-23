@@ -25,6 +25,11 @@ windowServices.provide(aiV1, {
   ask: async ({ messages, system }, caller) => {
     asked.push({ system, messages });
     if (messages[0].text === "坏掉的") throw Object.assign(new Error("no key"), { code: "no-secret" });
+    if (messages[0].text === "说到一半") {
+      caller.progress({ piece: "前半段" });
+      await sleep(50);
+      throw Object.assign(new Error("cut"), { code: "engine-failed", data: { reason: "ai.cutOff", args: { service: "DeepSeek" } } });
+    }
     const answer = system?.includes("总结") ? "- 第一点\n- 第二点" : "**RAG** 是检索增强生成。";
     for (const piece of [answer.slice(0, 3), answer.slice(3)]) {
       caller.progress({ piece });
@@ -202,6 +207,11 @@ try {
   check(await until(() => labels().includes("解释") && !$(".text-actions__result")), "换一段文字时结果清空");
   await click(action("解释"));
   check(await until(() => $(".text-actions__failure--setup")?.textContent?.includes("还没配置模型") === true), "缺密钥时在结果里给出配置引导");
+
+  await reopen("说到一半");
+  await until(() => labels().includes("解释"));
+  await click(action("解释"));
+  check(await until(() => $(".text-actions__failure")?.textContent?.includes("没有答完") === true) && $(".text-actions__answer")?.textContent === "前半段", "答到一半出错时说明原因，已经出来的内容还在");
 
   await reopen("   ");
   check(await until(() => $(".text-actions__empty")?.textContent?.includes("没取到选中的文字") === true) && !$(".text-actions__bar"), "没取到文字时说明原因，不出动作");

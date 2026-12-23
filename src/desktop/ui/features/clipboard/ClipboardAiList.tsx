@@ -19,7 +19,7 @@ function reasonOf(error: unknown): unknown {
 type Result =
   | { key: string; state: "loading"; text: string }
   | { key: string; state: "done"; text: string }
-  | { key: string; state: "failed"; error: string };
+  | { key: string; state: "failed"; text: string; error: string };
 
 export function ClipboardAiList({ item, prompts = [], copy = false, onPaste }: { item: ClipboardHistoryItem; prompts?: readonly ClipboardAiPrompt[]; copy?: boolean; onPaste: (text: string) => void }) {
   const t = useTranslation();
@@ -54,7 +54,7 @@ export function ClipboardAiList({ item, prompts = [], copy = false, onPaste }: {
       (error: unknown) => {
         if (id !== request.current) return;
         const off = (error as { code?: unknown } | null)?.code === "not-ready";
-        setResult({ key: choice.key, state: "failed", error: off ? text.aiOff : errorText(reasonOf(error)) });
+        setResult((current) => ({ key: choice.key, state: "failed", text: current?.text ?? "", error: off ? text.aiOff : errorText(reasonOf(error)) }));
       },
     );
   };
@@ -79,7 +79,7 @@ export function ClipboardAiList({ item, prompts = [], copy = false, onPaste }: {
     : result.state === "loading"
       ? result.text || text.aiLoading
       : result.state === "failed"
-        ? result.error
+        ? [result.text, result.error].filter(Boolean).join("\n\n")
         : result.text;
   return (
     <>

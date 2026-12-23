@@ -113,15 +113,13 @@ function TurnView({ turn, last, onCopy, onTodo, onEndScreenshot }: { turn: AskTu
   return (
     <div className="screenshot-ask__turn" data-state={turn.state}>
       <p className="screenshot-ask__question">{turn.question}</p>
-      {turn.state === "failed" && turn.failure ? (
-        <FailureLine failure={turn.failure} onEndScreenshot={onEndScreenshot} />
-      ) : turn.answer ? (
+      {turn.answer && (
         <div className="screenshot-ask__answer" aria-busy={turn.state === "asking"}>
           <Markdown text={turn.answer} onOpenLink={openAnswerLink} options={MARKDOWN_OPTIONS} />
         </div>
-      ) : (
-        <p className="screenshot-ask__status" role="status">{t.thinking}</p>
       )}
+      {turn.state === "asking" && !turn.answer && <p className="screenshot-ask__status" role="status">{t.thinking}</p>}
+      {turn.state === "failed" && turn.failure && <FailureLine failure={turn.failure} onEndScreenshot={onEndScreenshot} />}
       {turn.state === "done" && last && (
         <div className="screenshot-ask__row">
           <button type="button" className="screenshot-ask__button" onClick={() => onCopy(turn)}>

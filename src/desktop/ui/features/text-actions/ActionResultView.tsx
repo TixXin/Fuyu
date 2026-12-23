@@ -28,7 +28,13 @@ export function ActionResultView({ result, label, copy, openTranslationSettings 
           </button>
         )}
       </header>
-      {failure ? (
+      {result.text && (
+        <div className="text-actions__answer" aria-busy={result.state === "running"}>
+          {result.markdown ? <Markdown text={result.text} onOpenLink={openResultLink} options={MARKDOWN_OPTIONS} /> : <p className="text-actions__plain">{result.text}</p>}
+        </div>
+      )}
+      {result.state === "running" && !result.text && <p className="text-actions__working" role="status">{t.actions.working}</p>}
+      {failure && (
         failure.kind === "notConfigured" ? (
           <div className="text-actions__failure text-actions__failure--setup" role="alert">
             <span>{t.ask.notConfigured}</span>
@@ -37,12 +43,6 @@ export function ActionResultView({ result, label, copy, openTranslationSettings 
         ) : (
           <div className="text-actions__failure" role="alert">{failure.kind === "off" ? t.actions.translationOff : errorText(failure.error)}</div>
         )
-      ) : result.text ? (
-        <div className="text-actions__answer" aria-busy={result.state === "running"}>
-          {result.markdown ? <Markdown text={result.text} onOpenLink={openResultLink} options={MARKDOWN_OPTIONS} /> : <p className="text-actions__plain">{result.text}</p>}
-        </div>
-      ) : (
-        <p className="text-actions__working" role="status">{t.actions.working}</p>
       )}
     </section>
   );

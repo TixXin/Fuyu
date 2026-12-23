@@ -44,6 +44,11 @@ windowServices.provide(aiV1, {
   },
   ask: async ({ messages, system, engine }, caller) => {
     asked.push({ system, messages, engine: engine ?? null });
+    if (messages[messages.length - 1].text === "说到一半") {
+      caller.progress({ piece: "前半段" });
+      await sleep(50);
+      throw Object.assign(new Error("cut"), { code: "engine-failed", data: { reason: "ai.cutOff", args: { service: "DeepSeek" } } });
+    }
     if (messages[messages.length - 1].text === "坏掉") throw Object.assign(new Error("no key"), { code: "no-secret" });
     const answer = "**重试**：稍后再试。";
     for (const piece of [answer.slice(0, 4), answer.slice(4)]) {
@@ -226,6 +231,10 @@ async function runChecks() {
     await typeInto(box(), "坏掉");
     await press(box(), "Enter");
     check(await until(() => text().includes("还没配置模型")), "回答出错时说明原因");
+
+    await typeInto(box(), "说到一半");
+    await press(box(), "Enter");
+    check(await until(() => text().includes("没有答完")) && $(".screenshot-ask__turn:last-child .screenshot-ask__answer")?.textContent === "前半段", "答到一半出错时说明原因，已经出来的内容还在");
 
     await click($(".screenshot-ask__icon[aria-label='关闭']"));
     check(!panel(), "右上角可以关掉面板");

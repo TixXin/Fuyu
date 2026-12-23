@@ -94,15 +94,13 @@ export function AskTurnView({ turn, last, actions, openTranslationSettings }: {
           <p className="ask-panel__question">{turn.question}</p>
         </div>
       )}
-      {turn.state === "failed" && turn.failure ? (
-        <AskFailureView failure={turn.failure} openTranslationSettings={openTranslationSettings} />
-      ) : turn.answer ? (
+      {turn.answer && (
         <div className="ask-panel__answer" aria-label={t.answer} aria-busy={turn.state === "asking"}>
           <Markdown text={turn.answer} onOpenLink={openAnswerLink} options={MARKDOWN_OPTIONS} />
         </div>
-      ) : (
-        <p className="ask-panel__thinking" role="status">{t.thinking}</p>
       )}
+      {turn.state === "asking" && !turn.answer && <p className="ask-panel__thinking" role="status">{t.thinking}</p>}
+      {turn.state === "failed" && turn.failure && <AskFailureView failure={turn.failure} openTranslationSettings={openTranslationSettings} />}
       {turn.state === "done" && last && (
         <div className="ask-panel__actions">
           <button type="button" className="ask-panel__action" onClick={() => actions.saveTodo(turn)}>

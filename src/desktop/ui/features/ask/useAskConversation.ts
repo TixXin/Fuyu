@@ -81,7 +81,7 @@ export function useAskConversation(active: boolean) {
     const id = ++request.current;
     held.current = false;
     const { messages, trimmed: cut } = messagesFor(baseTurns, question);
-    const next: AskTurn[] = [...baseTurns.filter((turn) => turn.state !== "failed"), { id, question, answer: "", state: "asking", failure: null }];
+    const next: AskTurn[] = [...baseTurns.filter((turn) => turn.state !== "failed" || turn.answer.trim()), { id, question, answer: "", state: "asking", failure: null }];
     commitTurns(next);
     setTrimmed(cut);
     ai.ask({ messages }, { onProgress: ({ piece }) => update(id, (turn) => ({ ...turn, answer: turn.answer + piece })) }).then(
