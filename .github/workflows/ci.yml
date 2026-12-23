@@ -180,6 +180,17 @@ jobs:
           mkdir -p src/desktop/ui/dist
           printf '<!doctype html><meta charset="utf-8"><title>Fuyu</title>\n' > src/desktop/ui/dist/index.html
 
+      # One Rust test starts the real plugin host, which needs these packages. A failed download must not hide the other results.
+      - uses: pnpm/action-setup@v4
+        continue-on-error: true
+        with:
+          version: 11
+
+      - name: Plugin host packages
+        continue-on-error: true
+        shell: bash
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@fuyu/plugin-base..."
+
       - name: Rust tests
         run: cargo nextest run --manifest-path src/desktop/tauri/Cargo.toml --no-fail-fast --retries 2
 
@@ -257,15 +268,26 @@ jobs:
             echo "::warning title=Reduce transparency::The runner did not let this job turn it off."
           echo "reduceTransparency is now $(defaults read com.apple.universalaccess reduceTransparency || echo unknown)"
 
+      # One Rust test starts the real plugin host, which needs these packages. A failed download must not hide the other results.
+      - uses: pnpm/action-setup@v4
+        continue-on-error: true
+        with:
+          version: 11
+
+      - name: Plugin host packages
+        continue-on-error: true
+        shell: bash
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@fuyu/plugin-base..."
+
       - name: Rust tests
         run: cargo nextest run --manifest-path src/desktop/tauri/Cargo.toml --no-fail-fast --retries 2
 
-      # nextest only counts skipped tests; this prints each result and why a test was skipped.
+      # The step above only counts skipped tests; this one prints why. nextest again, because the window event loop works once per process.
       - name: Native glass on real windows
         if: ${{ !cancelled() }}
         shell: bash
         run: |
-          cargo test --manifest-path src/desktop/tauri/Cargo.toml -p fuyu --test macos_glass_windows | tee "$RUNNER_TEMP/glass.log"
+          cargo nextest run --manifest-path src/desktop/tauri/Cargo.toml -p fuyu --test macos_glass_windows --run-ignored all --no-capture | tee "$RUNNER_TEMP/glass.log"
           if reason=$(grep -m 1 -o 'ignored, .*' "$RUNNER_TEMP/glass.log"); then
             echo "::warning title=Native glass tests did not run::${reason#ignored, }"
           fi
