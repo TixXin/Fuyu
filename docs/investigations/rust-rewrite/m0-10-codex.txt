@@ -1,0 +1,12 @@
+real codex-cli 0.167.0-alpha.4.1, local fake model, isolated CODEX_HOME, --dangerously-bypass-hook-trust
+old = what the shipped app writes; its stub script appends one line to ran.txt when it runs
+
+none-none            exit=0 hooks=[] files=[] stubRan=0
+old-present          exit=0 hooks=[SessionStart Completed; UserPromptSubmit Completed; Stop Completed] files=[] stubRan=0
+old-deleted          exit=0 hooks=[SessionStart Completed; UserPromptSubmit Completed; Stop Completed] files=[] stubRan=0
+cmdOnly-present      exit=0 hooks=[SessionStart Failed; UserPromptSubmit Failed; Stop Failed] files=[] stubRan=0
+cmdOnly-deleted      exit=0 hooks=[SessionStart Failed; UserPromptSubmit Failed; Stop Failed] files=[] stubRan=0
+powershell-present   exit=0 hooks=[SessionStart Completed; UserPromptSubmit Completed; Stop Completed] files=[agent-codex-running-hold.flag, agent-sessions, agent-status.json] stubRan=0
+powershell-deleted   exit=0 hooks=[SessionStart Completed; UserPromptSubmit Completed; Stop Completed] files=[] stubRan=0
+both-present         exit=0 hooks=[SessionStart Completed; UserPromptSubmit Completed; Stop Completed] files=[agent-codex-running-hold.flag, agent-sessions, agent-status.json] stubRan=0
+both-deleted         exit=0 hooks=[SessionStart Completed; UserPromptSubmit Completed; Stop Completed] files=[] stubRan=0

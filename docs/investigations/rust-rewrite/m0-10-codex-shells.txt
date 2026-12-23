@@ -1,0 +1,12 @@
+three hook command forms, started the way Codex starts them. program present / deleted
+old = what the shipped app writes (stub .cmd stands in for the script)
+
+old under pwsh                plain=lost/ok       spaces=lost/ok      chinese=lost/ok     marks=lost/error    percent=lost/ok     
+old under powershell          plain=lost/ok       spaces=lost/ok      chinese=lost/ok     marks=lost/error    percent=lost/ok     
+old under cmd                 plain=ok/ok         spaces=ok/ok        chinese=ok/ok       marks=lost/error    percent=lost/ok     
+powershell under pwsh         plain=ok/ok         spaces=ok/ok        chinese=ok/ok       marks=ok/ok         percent=ok/ok       
+powershell under powershell   plain=ok/ok         spaces=ok/ok        chinese=ok/ok       marks=ok/ok         percent=ok/ok       
+powershell under cmd          plain=lost/error    spaces=lost/error   chinese=lost/error  marks=lost/error    percent=lost/error  
+both under pwsh               plain=ok/ok         spaces=ok/ok        chinese=ok/ok       marks=ok/ok         percent=lost/ok     
+both under powershell         plain=ok/ok         spaces=ok/ok        chinese=ok/ok       marks=ok/ok         percent=lost/ok     
+both under cmd                plain=ok/ok         spaces=ok/ok        chinese=ok/ok       marks=ok/ok         percent=lost/ok     

@@ -1,0 +1,39 @@
+real Claude Code 2.1.354, local fake model, isolated config dir. hook results per round
+
+none-none: exit=0 requests=2 result=success files=[]
+bash-present: exit=0 requests=2 result=success files=[agent-sessions, agent-status.json]
+    SessionStart exit=0 outcome=success
+    UserPromptSubmit exit=0 outcome=success
+    PreToolUse exit=0 outcome=success
+    PostToolUse exit=0 outcome=success
+    Stop exit=0 outcome=success
+bash-deleted: exit=0 requests=2 result=success files=[]
+    SessionStart exit=0 outcome=success
+    UserPromptSubmit exit=0 outcome=success
+    PreToolUse exit=0 outcome=success
+    PostToolUse exit=0 outcome=success
+    Stop exit=0 outcome=success
+powershell-present: exit=0 requests=2 result=success files=[agent-sessions, agent-status.json]
+    SessionStart exit=0 outcome=success
+    UserPromptSubmit exit=0 outcome=success
+    PreToolUse exit=0 outcome=success
+    PostToolUse exit=0 outcome=success
+    Stop exit=0 outcome=success
+powershell-deleted: exit=0 requests=2 result=success files=[]
+    SessionStart exit=0 outcome=success
+    UserPromptSubmit exit=0 outcome=success
+    PreToolUse exit=0 outcome=success
+    PostToolUse exit=0 outcome=success
+    Stop exit=0 outcome=success
+exec-present: exit=0 requests=2 result=success files=[agent-claudeCode-running-hold.flag, agent-sessions, agent-status.json]
+    SessionStart exit=0 outcome=success
+    UserPromptSubmit exit=0 outcome=success
+    PreToolUse exit=0 outcome=success
+    PostToolUse exit=0 outcome=success
+    Stop exit=0 outcome=success
+exec-deleted: exit=0 requests=2 result=success files=[]
+    SessionStart exit=1 outcome=error
+    UserPromptSubmit exit=1 outcome=error
+    PreToolUse exit=1 outcome=error
+    PostToolUse exit=1 outcome=error
+    Stop exit=1 outcome=error

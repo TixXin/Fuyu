@@ -1,0 +1,8 @@
+program present / program deleted. ok = exit 0, no output, data delivered only when present
+folders: plain | with spaces | 中文 目录 | it's & (1) !x! ^ | a%TEMP%b $x `y
+
+bash                          plain=ok/ok         spaces=ok/ok        chinese=ok/ok       marks=ok/ok         percent=ok/ok       
+powershell                    plain=ok/ok         spaces=ok/ok        chinese=ok/ok       marks=ok/ok         percent=ok/ok       
+pwsh                          plain=ok/ok         spaces=ok/ok        chinese=ok/ok       marks=ok/ok         percent=ok/ok       
+cmd                           plain=ok/ok         spaces=ok/ok        chinese=ok/ok       marks=ok/ok         percent=lost/ok     
+noShell                       plain=ok/error      spaces=ok/error     chinese=ok/error    marks=ok/error      percent=ok/error    

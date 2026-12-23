@@ -1,0 +1,19 @@
+old scripts vs fuyu relay: 18/18 same (exit code, stdout, files written; timestamps masked)
+same      running
+same      running-notification
+same      running-trae
+same      running-antigravity
+same      running-orca
+same      running-terminal
+same      running-off
+same      status-completed
+same      status-task
+same      status-keeps-others
+same      session
+same      statusline
+same      statusline-chain
+same      approval-allow
+same      approval-no-opinion
+same      approval-cursor-no-opinion
+same      approval-question
+same      approval-forged-reply
