@@ -1,13 +1,80 @@
 ---
 status: active
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-23
 ---
 
 # Node 与插件市场国内镜像实测与加固报告
 
 2026-12-20，会话 `agy-e125-13`，任务 [E125.13](/docs/tasks/0-archive/E/E125.13.md)（#2224）。依据 [micro-shell-plan.md](../../architecture/micro-shell-plan.md) 阶段 2.4 与 [micro-shell-and-foundation-plugins.md](../../research/plugin/micro-shell-and-foundation-plugins.md) 5.1 节。
 
-## 结论与建议默认顺序
+## 国内直连复测（2026-12-23）
+
+任务 [E125.23](/docs/tasks/E/E125.23.md)（#2398）第 1 步。这一节是绕开代理后的数字，和下面 2026-12-20 的数字对不上时以这一节为准。
+
+### 结论
+
+1. **Node 的默认顺序不用改**。三个源都能直连，5 次整包下载全部通过 SHA-256。`cdn.npmmirror.com` 最稳；腾讯云一样快，但有一次只有 2.1 MB/s；`nodejs.org` 直连也有 5–9 MB/s，当最后一个备用够用。
+2. **GitHub 直连时通时不通**。5 次测试里 2 次全部成功，3 次全部超时，前后只隔几分钟。它现在排在插件市场的第一位，没测过速的用户碰上不通的时候，要先等满 15 秒超时才换到镜像。
+3. **镜像里 `hk.gh-proxy.org` 最快最稳**，15 轮全部成功，索引和插件包的首字节都约 0.1 秒。`gh-proxy.com` 和 `gh-proxy.org` 也全部成功，但慢一些。
+4. **`ghproxy.net` 只能算勉强可用**：索引 10/15、插件包 11/15 成功，中位要 8–10 秒。
+5. **`ghfast.top` 已经不能用**：域名查不到地址，注册局把它标成了停用（`server hold`），换网络也没用。12-20 测到的「TLS 握手断开」是代理的假 IP 把这件事盖住了。
+
+### 建议（这次没改代码）
+
+- 镜像顺序改成 `hk.gh-proxy.org` → `gh-proxy.com` → `gh-proxy.org` → `ghproxy.net`，前后端两处一起改。
+- 去掉 `ghfast.top`。除了镜像列表，它还在发布说明的「国内镜像」下载链接（`scripts/release/notes-draft.mjs`）、更新端点（`tauri.conf.json`）和社群列表的备用地址里。发布说明里的链接用户点开就是打不开，应该最先换。
+- GitHub 直连是否还排第一，要另外定：放后面能省掉 15 秒等待，但会改变能直连用户的默认行为。
+
+### 怎么测的
+
+- 机器：macOS arm64，中国电信宽带，有线 4 次、Wi-Fi 1 次，每次 3 轮，都在北京时间 12:00–12:12 之间。没测晚高峰，也没测别的运营商。
+- 代理软件照常开着，没有改它，也没有改系统网络设置。脚本把连接绑到物理网卡上，并用这块网卡从路由器拿到的 DNS 查地址，所以不经过 TUN。
+- 确认绕开的办法：同一个地址，平常路径的出口在新加坡，绑定网卡后的出口在中国。脚本每次开跑前都会查，出口不在中国就直接停下。查到的域名地址里也没有代理的假 IP。
+
+```bash
+node scripts/plugins-v3/bench-china-mirrors.mjs --bind en4 --rounds 3
+node scripts/plugins-v3/bench-china-mirrors.mjs --bind en4 --rounds 3 --node-platform windows-x64
+```
+
+`en4` 换成自己的网卡名（`networksetup -listallhardwareports` 能查到）。`--bind` 只在 Mac 上能用。
+
+### 数据
+
+数字是中位数，括号里是最小和最大。
+
+#### Node.js（macOS 包 3 次，Windows 包 2 次）
+
+| 源 | 探测成功 | 首字节 | 整包 + SHA-256 | 每次速度（MB/s） |
+| --- | --- | --- | --- | --- |
+| `cdn.npmmirror.com` | 15/15 | 33 ms（12–234） | 5/5 | 27.0、22.4、31.2、45.7、45.1 |
+| `mirrors.cloud.tencent.com` | 15/15 | 26 ms（17–289） | 5/5 | 2.1、27.4、38.1、44.6、43.9 |
+| `nodejs.org` | 15/15 | 192 ms（181–577） | 5/5 | 5.4、9.2、6.7、7.1、8.1 |
+
+#### 市场索引和签名（共 890 KB）
+
+| 源 | 成功并验签 | 首字节 | 总耗时 |
+| --- | --- | --- | --- |
+| `hk.gh-proxy.org` | 15/15 | 100 ms（87–555） | 248 ms（214–1,156） |
+| `gh-proxy.com` | 15/15 | 244 ms（91–838） | 674 ms（230–5,645） |
+| `gh-proxy.org` | 15/15 | 236 ms（220–905） | 1,146 ms（533–3,086） |
+| `ghproxy.net` | 10/15 | 950 ms（226–9,337） | 10,494 ms（2,264–16,316） |
+| GitHub 直连 | 6/15 | 82 ms（76–437） | 2,417 ms（206–5,977） |
+| `ghfast.top` | 0/15 | - | 域名查不到 |
+
+#### 插件包（`@fuyu/weather@1.10.2`，150 KB）
+
+| 源 | 成功并通过 SHA-256 | 首字节 | 总耗时 |
+| --- | --- | --- | --- |
+| `hk.gh-proxy.org` | 15/15 | 100 ms（88–664） | 106 ms（94–850） |
+| `gh-proxy.com` | 15/15 | 222 ms（93–734） | 405 ms（100–1,049） |
+| `gh-proxy.org` | 15/15 | 508 ms（223–726） | 509 ms（238–727） |
+| `ghproxy.net` | 11/15 | 6,929 ms（5,791–14,265） | 7,673 ms（6,229–14,743） |
+| GitHub 直连 | 6/15 | 206 ms（188–1,291） | 552 ms（328–1,508） |
+| `ghfast.top` | 0/15 | - | 域名查不到 |
+
+耗时只算成功的那几轮。
+
+## 2026-12-20 的结论与默认顺序
 
 1. **Node.js 3 个官方/镜像源**（`v26.13.1`，实测 macOS arm64 `.tar.xz` 30.6 MB 与 Windows x64 `.zip` 41.2 MB）：
    - `cdn.npmmirror.com` 与 `mirrors.cloud.tencent.com` 连通率与 SHA-256 校验通过率均为 **100%**，首字节延迟 23–38 ms，整包下载速率 **7.9–10.1 MB/s**（3–5 秒下完），约为 `nodejs.org`（91 ms，2.9–3.0 MB/s，10–13 秒）的 **3 倍以上**。

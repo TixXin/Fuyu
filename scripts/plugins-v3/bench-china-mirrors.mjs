@@ -8,8 +8,11 @@ import { parseArgs } from "node:util";
 import { openIndex } from "../../packages/plugin-market/src/index.mjs";
 import { DEFAULT_INDEX_URL, DEFAULT_TRUST } from "../../src/desktop/ui/features/updater/host/market.mjs";
 import { DIRECT, MIRROR_PREFIXES } from "../../src/desktop/ui/features/updater/host/marketSources.mjs";
+import { bindNetwork } from "./bound-fetch.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+let network = { fetch: (url, init) => fetch(url, init), resolve: async (host) => (await lookup(host)).address };
+
 const RUNTIME_RS = new URL("../../src/desktop/tauri/crates/plugin-base/src/runtime.rs", import.meta.url);
 
 export function parseRuntimeNodeConfig(sourceText) {
@@ -65,7 +68,7 @@ export async function fetchDirect(url, { method = "GET", headers = {}, timeoutMs
   armStall();
 
   try {
-    const res = await fetch(url, {
+    const res = await network.fetch(url, {
       method,
       headers: { "user-agent": "fuyu-mirror-bench/1.0", ...headers },
       redirect: "follow",
@@ -130,8 +133,8 @@ async function resolveHosts(urls) {
   const map = {};
   for (const host of hosts) {
     try {
-      const info = await lookup(host);
-      map[host] = { address: info.address, fakeIp: isFakeIp(info.address) };
+      const address = await network.resolve(host);
+      map[host] = { address, fakeIp: isFakeIp(address) };
     } catch (error) {
       map[host] = { address: null, fakeIp: false, error: String(error?.message ?? error) };
     }
@@ -301,6 +304,7 @@ async function main() {
       "node-platform": { type: "string", default: "" },
       "skip-node-full": { type: "boolean", default: false },
       json: { type: "string", default: "" },
+      bind: { type: "string", default: "" },
     },
   });
   const rounds = Math.max(1, Number.parseInt(values.rounds, 10) || 3);
@@ -312,6 +316,8 @@ async function main() {
   const archive = runtimeCfg.archives[platformKey];
   if (!archive) throw new Error(`Unsupported --node-platform=${platformKey}. Available: ${Object.keys(runtimeCfg.archives).join(", ")}`);
 
+  if (values.bind) network = await bindNetwork(values.bind, network.fetch);
+  const { exit = null } = network;
   const proxyEnv = Object.fromEntries(
     ["http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"]
       .filter((k) => Boolean(process.env[k]))
@@ -338,6 +344,7 @@ async function main() {
       proxyBypassedByScript: true,
       fakeIpDetected: fakeIpHosts.length > 0,
       fakeIpHosts,
+      exit,
       dns,
     },
     params: { rounds, timeoutMs, downloadTimeoutMs, platformKey, skipNodeFull: values["skip-node-full"] },
@@ -351,6 +358,7 @@ async function main() {
 
   console.log(`# China Mirror Benchmark (${report.measuredAt})\n`);
   console.log(`- Fake-IP / TUN detected: ${report.network.fakeIpDetected ? `YES (${fakeIpHosts.join(", ")})` : "NO"}`);
+  if (exit) console.log(`- Bound to ${exit.interface}: exit country ${exit.bound} (usual path: ${exit.usual ?? "unknown"})`);
   console.log(`- Proxy env keys seen: ${report.network.proxyEnvKeys.join(", ") || "none"}\n`);
   console.log("## Node Sources\n");
   console.log(formatTable(node, [
