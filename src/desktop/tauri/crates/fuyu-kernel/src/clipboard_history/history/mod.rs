@@ -210,19 +210,18 @@ impl HistoryCore {
             }
             state.items = kept;
         }
-        while state.items.len() > state.settings.max_items {
-            let removal_index = state
-                .items
-                .iter()
-                .rposition(|item| !item.favorite)
-                .or_else(|| state.items.len().checked_sub(1));
-            let Some(removal_index) = removal_index else {
-                break;
-            };
-
-            let item = state.items.remove(removal_index);
-            remove_item_files(&item);
+        let mut room = state.settings.max_items;
+        let (kept, over): (Vec<_>, Vec<_>) = std::mem::take(&mut state.items).into_iter().partition(|item| {
+            let fits = item.favorite || room > 0;
+            if fits && !item.favorite {
+                room -= 1;
+            }
+            fits
+        });
+        for item in &over {
+            remove_item_files(item);
         }
+        state.items = kept;
     }
 
     pub fn persist_image(&self, hash: &str, width: usize, height: usize, rgba: Vec<u8>) -> Result<ClipboardHistoryImage, String> {

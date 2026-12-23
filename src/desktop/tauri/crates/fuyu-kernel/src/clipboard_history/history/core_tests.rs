@@ -667,3 +667,18 @@ fn a_sync_round_puts_snippets_on_disk_before_it_remembers_them_as_synced() {
     assert_eq!(on_disk.iter().map(|snippet| snippet.text.as_str()).collect::<Vec<_>>(), ["typed just now"]);
     core.shutdown();
 }
+
+#[test]
+fn the_limit_neither_removes_favorites_nor_keeps_new_copies_out() {
+    let home = Home::new("limit");
+    let (core, _) = home.open(LONG);
+    let starred: Vec<String> = (0..7).map(|index| add(&core, &format!("starred {index}"))).collect();
+    for id in &starred {
+        core.toggle_favorite(id).expect("favorite");
+    }
+    core.apply_settings(ClipboardHistorySettings { max_items: 5, ..ClipboardHistorySettings::default() }).expect("settings");
+    let plain: Vec<String> = (0..6).map(|index| add(&core, &format!("plain {index}"))).collect();
+    let expected: Vec<String> = plain[1..].iter().rev().chain(starred.iter().rev()).cloned().collect();
+    assert_eq!(ids(&core), expected);
+    core.shutdown();
+}
