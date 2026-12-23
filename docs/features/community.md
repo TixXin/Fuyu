@@ -9,7 +9,7 @@
 - `docs/assets/community/community.json`：群列表
 - `docs/assets/community/<图片>`：二维码图片
 
-只从 GitHub 自己的地址读，不走第三方镜像（C340）：这份列表没有签名，从镜像读到的内容没法核对。一次只问一个：先 `raw.githubusercontent.com`，3 秒没读完就换 `api.github.com`，后者最多等 6 秒。二维码图片也一样：列表从第一个地址读到时图片也从那里加载，加载失败或 3 秒没加载完再从 `api.github.com` 取。`api.github.com` 没登录时每个出口 IP 每小时 60 次。合入 `main` 后几分钟内生效，**不用发版**。以后要不要加官网来源或签名见 [方案](../architecture/community-list-signing.md)。全部连不上时显示「重试」和「去网页看」（打开 GitHub 上的这个目录）。
+只从 GitHub 和官网 `fuyu.tix.xin` 读，不走第三方镜像（C340、C345）：这份列表没有签名，从镜像读到的内容没法核对。一次只问一个：先 `raw.githubusercontent.com`，3 秒没读完就换 `api.github.com`，再过 3 秒没读完就换官网的 `https://fuyu.tix.xin/lists/community/community.json`，官网最多等 6 秒。有一个 GitHub 地址能答就不问官网。二维码跟着列表的来源走：列表从第一个地址读到时图片也从那里加载，加载失败或 3 秒没加载完再从 `api.github.com` 取；列表从官网读到时图片只从官网加载。官网每小时从仓库取一份，过期的二维码不提供，做法见[官网仓库的说明](https://github.com/TixXin/fuyu-desktop/blob/main/docs/self-hosted-data.md)；官网上还没有这份文件时（404）当作连不上。`api.github.com` 没登录时每个出口 IP 每小时 60 次。合入 `main` 后几分钟内生效，**不用发版**。官网的一份最多晚一小时。以后要不要加签名见 [方案](../architecture/community-list-signing.md)。全部连不上时显示「重试」和「去网页看」（打开 GitHub 上的这个目录）。
 
 这个地址、文件名和下面的格式已经被装好的应用在读，属于对外契约（见 [contracts.md](../architecture/contracts.md)），不要挪目录、不要改字段的含义。
 

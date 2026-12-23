@@ -1,5 +1,6 @@
 const RAW_BASE_URL = "https://raw.githubusercontent.com/TixXin/fuyu/main/docs/assets/community/";
 const API_BASE_URL = "https://api.github.com/repos/TixXin/fuyu/contents/docs/assets/community/";
+const SITE_BASE_URL = "https://fuyu.tix.xin/lists/community/";
 export const COMMUNITY_PAGE_URL = "https://github.com/TixXin/fuyu/tree/main/docs/assets/community";
 export const COMMUNITY_SWITCH_MS = 3_000;
 export const COMMUNITY_TIMEOUT_MS = 6_000;
@@ -19,11 +20,11 @@ export type CommunityGroup = {
   locales: CommunityLocale[] | null;
 };
 
-export type CommunitySource = "raw" | "api";
+export type CommunitySource = "raw" | "api" | "site";
 
 export type CommunityList = { groups: CommunityGroup[]; source: CommunitySource; images: Record<string, Blob> };
 
-export const COMMUNITY_SOURCES: readonly CommunitySource[] = ["raw", "api"];
+export const COMMUNITY_SOURCES: readonly CommunitySource[] = ["raw", "api", "site"];
 
 const PLATFORMS = new Set<CommunityPlatform>(["wechat", "qq", "discord", "telegram", "other"]);
 const LOCALES: CommunityLocale[] = ["zh-CN", "en"];
@@ -31,7 +32,8 @@ const IMAGE_NAME = /^[a-z0-9][a-z0-9-]*\.(png|jpe?g|webp)$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function communityUrl(source: CommunitySource, file: string) {
-  return source === "api" ? `${API_BASE_URL}${file}?ref=main` : `${RAW_BASE_URL}${file}`;
+  if (source === "api") return `${API_BASE_URL}${file}?ref=main`;
+  return `${source === "site" ? SITE_BASE_URL : RAW_BASE_URL}${file}`;
 }
 
 function text(value: unknown): Record<CommunityLocale, string> | null {
@@ -117,17 +119,17 @@ export async function loadCommunityImage(fetcher: Fetcher, file: string, timeout
   return read(fetcher, "api", file, timeoutMs, async (response) => new Blob([await response.blob()], { type }));
 }
 
-async function loadImages(fetcher: Fetcher, groups: CommunityGroup[], timeoutMs: number) {
+async function loadImages(fetcher: Fetcher, groups: CommunityGroup[]) {
   const files = [...new Set(groups.flatMap((group) => (group.qr && !isExpired(group) ? [group.qr] : [])))];
-  const loaded = await Promise.all(files.map(async (file) => [file, await loadCommunityImage(fetcher, file, timeoutMs)] as const));
+  const loaded = await Promise.all(files.map(async (file) => [file, await loadCommunityImage(fetcher, file)] as const));
   return Object.fromEntries(loaded.filter((entry): entry is [string, Blob] => entry[1] !== null));
 }
 
 export async function loadCommunityList(fetcher: Fetcher, switchMs = COMMUNITY_SWITCH_MS): Promise<CommunityList | null> {
   for (const source of COMMUNITY_SOURCES) {
-    const timeoutMs = source === "raw" ? switchMs : COMMUNITY_TIMEOUT_MS;
+    const timeoutMs = source === "site" ? COMMUNITY_TIMEOUT_MS : switchMs;
     const groups = await read(fetcher, source, "community.json", timeoutMs, async (response) => parseCommunityList(await response.json()));
-    if (groups) return { groups, source, images: source === "api" ? await loadImages(fetcher, groups, timeoutMs) : {} };
+    if (groups) return { groups, source, images: source === "api" ? await loadImages(fetcher, groups) : {} };
   }
   return null;
 }

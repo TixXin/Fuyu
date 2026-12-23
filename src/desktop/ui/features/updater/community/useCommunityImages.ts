@@ -31,17 +31,18 @@ export function useCommunityImages(list: CommunityList | null) {
       if (!list || !group.qr) return null;
       const known = shown[group.qr];
       if (known !== undefined) return known;
-      return list.source === "raw" ? communityUrl("raw", group.qr) : null;
+      return list.source === "api" ? null : communityUrl(list.source, group.qr);
     },
     [list, shown],
   );
 
   const load = useCallback(
     async (file: string) => {
+      if (list?.source === "site") return;
       const image = await loadCommunityImage((url, init) => fetch(url, init), file);
       if (image && alive.current) setShown((value) => ({ ...value, [file]: urlOf(image) }));
     },
-    [urlOf],
+    [list, urlOf],
   );
 
   const fail = useCallback(
@@ -59,8 +60,8 @@ export function useCommunityImages(list: CommunityList | null) {
     (group: CommunityGroup) => {
       const file = group.qr;
       if (!file) return;
-      if (list?.source === "raw") setShown(({ [file]: _dropped, ...rest }) => rest);
-      else void load(file);
+      if (list?.source === "api") void load(file);
+      else setShown(({ [file]: _dropped, ...rest }) => rest);
     },
     [list, load],
   );

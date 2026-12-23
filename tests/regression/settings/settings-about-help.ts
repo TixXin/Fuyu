@@ -11,11 +11,13 @@ const LIST = {
   ],
 };
 
-const isCommunityAsset = (url: string) => url.includes("docs/assets/community/");
+const HOSTS = ["raw.githubusercontent.com", "api.github.com", "fuyu.tix.xin"];
+const isCommunityAsset = (url: string) => /\/(docs\/assets|lists)\/community\//.test(url);
 
-function stubCommunity(rawReachable = true) {
+function stubCommunity(firstReachable = 0) {
   const originalFetch = window.fetch;
   const originalSetAttribute = Element.prototype.setAttribute;
+  const originalSrc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!;
   const clipboard = navigator.clipboard;
   const originalWrite = clipboard.write;
   const written: ClipboardItem[] = [];
@@ -23,7 +25,7 @@ function stubCommunity(rawReachable = true) {
   window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (isCommunityAsset(url)) asked.push(url);
-    if (isCommunityAsset(url) && !rawReachable && !url.startsWith("https://api.github.com/")) throw new TypeError("offline");
+    if (isCommunityAsset(url) && HOSTS.indexOf(new URL(url).hostname) < firstReachable) throw new TypeError("offline");
     if (/community\.json(\?|$)/.test(url)) return new Response(JSON.stringify(LIST), { status: 200 });
     if (isCommunityAsset(url)) return originalFetch(SAMPLE_QR);
     return originalFetch(input, init);
@@ -32,10 +34,15 @@ function stubCommunity(rawReachable = true) {
     const swapped = this instanceof HTMLImageElement && name === "src" && isCommunityAsset(value) ? SAMPLE_QR : value;
     originalSetAttribute.call(this, name, swapped);
   };
+  Object.defineProperty(HTMLImageElement.prototype, "src", {
+    ...originalSrc,
+    set(this: HTMLImageElement, value: string) { originalSrc.set!.call(this, isCommunityAsset(value) ? SAMPLE_QR : value); },
+  });
   clipboard.write = async (items: ClipboardItems) => { written.push(...items); };
   const restore = () => {
     window.fetch = originalFetch;
     Element.prototype.setAttribute = originalSetAttribute;
+    Object.defineProperty(HTMLImageElement.prototype, "src", originalSrc);
     clipboard.write = originalWrite;
   };
   return { written, asked, restore };
@@ -103,8 +110,28 @@ async function checkCommunity(check: (condition: unknown, message: string) => vo
   await checkCommunityFallback(check);
 }
 
+async function checkCommunityFromSite(check: (condition: unknown, message: string) => void) {
+  const stub = stubCommunity(2);
+  const image = () => zoom("wechat-users")?.querySelector<HTMLImageElement>("img");
+  const card = () => document.querySelector<HTMLElement>("[data-community='wechat-users']");
+  try {
+    await openHelpAgain();
+    await until(() => image()?.src.startsWith("data:") && image()!.naturalWidth);
+    const asked = [...stub.asked];
+    check([...new Set(asked.map((url) => new URL(url).hostname))].join() === HOSTS.join() && image()?.naturalWidth, "With both GitHub addresses unreachable the groups and their QR codes come from our website");
+    await act(async () => { image()!.dispatchEvent(new Event("error")); });
+    const reload = card()?.querySelector<HTMLButtonElement>(".community-card__failed button");
+    check(reload && stub.asked.length === asked.length, "A QR code the website could not give offers Reload and is not looked for on GitHub");
+    await act(async () => { reload!.click(); });
+    await until(() => image()?.naturalWidth);
+    check(image()?.naturalWidth, "Reload asks the website again");
+  } finally {
+    stub.restore();
+  }
+}
+
 async function checkCommunityFallback(check: (condition: unknown, message: string) => void) {
-  const stub = stubCommunity(false);
+  const stub = stubCommunity(1);
   const image = () => zoom("wechat-users")?.querySelector<HTMLImageElement>("img");
   try {
     await openHelpAgain();
@@ -120,6 +147,7 @@ async function checkCommunityFallback(check: (condition: unknown, message: strin
   } finally {
     stub.restore();
   }
+  await checkCommunityFromSite(check);
   const again = stubCommunity();
   try {
     await openHelpAgain();

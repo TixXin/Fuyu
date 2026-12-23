@@ -8,10 +8,11 @@ use std::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::system::download_mirrors::{self, Exhausted, Source};
+use crate::system::download_mirrors::{self, Exhausted, Failure, FailureKind, Source};
 
 const THEMES_URL: &str = "https://raw.githubusercontent.com/TixXin/fuyu-plugins/main/themes.json";
 const THEMES_API_URL: &str = "https://api.github.com/repos/TixXin/fuyu-plugins/contents/themes.json?ref=main";
+const THEMES_SITE_URL: &str = "https://fuyu.tix.xin/lists/themes.json";
 const RAW_CONTENT: &str = "application/vnd.github.raw+json";
 const THEMES_VERSION: u32 = 1;
 const MAX_THEMES_BYTES: u64 = 512 * 1024;
@@ -209,18 +210,29 @@ pub fn theme_sources() -> Vec<Source> {
     vec![
         Source { name: download_mirrors::config::DIRECT, url: THEMES_URL.to_owned() },
         Source { name: "api.github.com", url: THEMES_API_URL.to_owned() },
+        Source { name: download_mirrors::config::SITE, url: THEMES_SITE_URL.to_owned() },
     ]
 }
 
 pub async fn download_themes(user_agent: &str) -> Result<Result<Option<Vec<u8>>, Exhausted>, String> {
     let client = download_mirrors::client(user_agent, REQUEST_TIMEOUT)?;
-    let found = download_mirrors::first_success_of(theme_sources(), |source| {
-        let patience = if source.name == download_mirrors::config::DIRECT { SWITCH_AFTER } else { REQUEST_TIMEOUT };
+    Ok(read_first(&client, theme_sources(), SWITCH_AFTER).await)
+}
+
+async fn read_first(client: &reqwest::Client, sources: Vec<Source>, switch_after: Duration) -> Result<Option<Vec<u8>>, Exhausted> {
+    let found = download_mirrors::first_success_of(sources, |source| {
+        let on_site = source.name == download_mirrors::config::SITE;
+        let patience = if on_site { REQUEST_TIMEOUT } else { switch_after };
         let request = client.get(&source.url).header(reqwest::header::ACCEPT, RAW_CONTENT).timeout(patience);
-        download_mirrors::read(request, MAX_THEMES_BYTES)
+        async move {
+            match download_mirrors::read(request, MAX_THEMES_BYTES).await {
+                Ok(None) if on_site => Err(Failure::new(FailureKind::Status, "answered 404 Not Found")),
+                answer => answer,
+            }
+        }
     })
     .await;
-    Ok(found.map(|(bytes, _)| bytes))
+    found.map(|(bytes, _)| bytes)
 }
 
 pub fn parse_themes(text: &str) -> Result<Vec<Value>, String> {
@@ -319,10 +331,54 @@ mod tests {
         assert_eq!(themes[0]["id"], "focusd.black");
     }
 
+    fn answering(name: &'static str, reply: Option<&'static str>) -> Source {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/themes.json", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0; 4096];
+            let _ = stream.read(&mut buffer);
+            match reply {
+                Some(reply) => stream.write_all(reply.as_bytes()).unwrap(),
+                None => while stream.read(&mut buffer).is_ok_and(|count| count > 0) {},
+            }
+        });
+        Source { name, url }
+    }
+
+    fn read_from(replies: [Option<&'static str>; 3]) -> Result<Option<Vec<u8>>, Exhausted> {
+        let names = [download_mirrors::config::DIRECT, "api.github.com", download_mirrors::config::SITE];
+        let sources = names.into_iter().zip(replies).map(|(name, reply)| answering(name, reply)).collect();
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(read_first(&client, sources, Duration::from_millis(300)))
+    }
+
+    const FOUND: Option<&str> = Some("HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nsite");
+    const MISSING: Option<&str> = Some("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    const LIMITED: Option<&str> = Some("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+
     #[test]
-    fn themes_are_only_read_from_github_itself() {
+    fn the_website_answers_when_github_is_silent_or_refuses() {
+        assert_eq!(read_from([None, LIMITED, FOUND]).unwrap().unwrap(), b"site");
+        assert_eq!(read_from([LIMITED, None, FOUND]).unwrap().unwrap(), b"site");
+    }
+
+    #[test]
+    fn a_website_without_the_list_is_a_failure_and_not_an_empty_market() {
+        let failed = read_from([None, LIMITED, MISSING]).unwrap_err();
+        assert_eq!(failed.tried(), "GitHub, api.github.com, fuyu.tix.xin");
+        assert_eq!(read_from([MISSING, LIMITED, FOUND]).unwrap(), None);
+    }
+
+    #[test]
+    fn themes_are_only_read_from_github_and_our_website() {
         let hosts: Vec<_> = theme_sources().iter().map(|source| download_mirrors::config::https_host(&source.url).unwrap()).collect();
-        assert_eq!(hosts, ["raw.githubusercontent.com", "api.github.com"]);
+        assert_eq!(hosts, ["raw.githubusercontent.com", "api.github.com", "fuyu.tix.xin"]);
     }
 
     #[test]

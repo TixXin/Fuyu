@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import {
+  communityUrl,
   groupsFor,
   isExpired,
   loadCommunityList,
@@ -51,7 +52,8 @@ test("groups limited to one language only show in that language", () => {
 });
 
 const LIST = { version: 1, groups: [{ ...wechat, expiresAt: "2099-12-31" }, { ...wechat, id: "old", qr: "old-group.png", expiresAt: "2000-01-01" }] };
-const official = (url) => ["raw.githubusercontent.com", "api.github.com"].includes(new URL(url).hostname);
+const hosts = (urls) => urls.map((url) => new URL(url).hostname);
+const github = (url) => ["raw.githubusercontent.com", "api.github.com"].includes(new URL(url).hostname);
 
 test("the list comes from the repository itself, and its images are left to the page", async () => {
   const asked = [];
@@ -76,7 +78,20 @@ test("when that address cannot be reached, the list and its QR codes come from G
   assert.equal(list.images["wechat-group.png"].type, "image/png");
   assert.equal(await list.images["wechat-group.png"].text(), "png bytes");
   assert.equal(asked.length, 3);
-  assert.ok(asked.every(official), asked.join("\n"));
+  assert.ok(asked.every(github), asked.join("\n"));
+});
+
+test("when neither GitHub address answers, the list comes from our website and its QR codes stay with it", async () => {
+  const asked = [];
+  const list = await loadCommunityList(async (url) => {
+    asked.push(url);
+    if (github(url)) return new Response("rate limited", { status: 403 });
+    return Response.json({ version: 1, groups: [{ ...wechat, qr: "wechat-group-c2f82e08eb76c9e9.png", expiresAt: "2099-12-31" }] });
+  });
+  assert.deepEqual([list.source, list.images], ["site", {}]);
+  assert.deepEqual(hosts(asked), ["raw.githubusercontent.com", "api.github.com", "fuyu.tix.xin"]);
+  assert.equal(asked[2], "https://fuyu.tix.xin/lists/community/community.json");
+  assert.equal(communityUrl(list.source, list.groups[0].qr), "https://fuyu.tix.xin/lists/community/wechat-group-c2f82e08eb76c9e9.png");
 });
 
 test("an address that never answers is left for the next one, one at a time", async () => {
@@ -87,14 +102,14 @@ test("an address that never answers is left for the next one, one at a time", as
     open += 1;
     asked.push(new URL(url).hostname);
     try {
-      if (url.startsWith("https://api.github.com/")) return Response.json({ version: 1, groups: [{ ...wechat, expiresAt: "2000-01-01" }] });
+      if (!github(url)) return Response.json({ version: 1, groups: [{ ...wechat, expiresAt: "2000-01-01" }] });
       return await new Promise((_resolve, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
     } finally {
       open -= 1;
     }
   }, 20);
-  assert.equal(list.source, "api");
-  assert.deepEqual(asked, ["raw.githubusercontent.com", "api.github.com"]);
+  assert.equal(list.source, "site");
+  assert.deepEqual(asked, ["raw.githubusercontent.com", "api.github.com", "fuyu.tix.xin"]);
 });
 
 test("a QR code that does not arrive leaves the rest of the list usable", async () => {
@@ -109,9 +124,8 @@ test("when every source fails the list is null", async () => {
   const asked = [];
   const list = await loadCommunityList(async (url) => {
     asked.push(url);
-    return new Response("no", { status: 503 });
+    return new Response("no", { status: github(url) ? 503 : 404 });
   });
   assert.equal(list, null);
-  assert.equal(asked.length, 2);
-  assert.ok(asked.every(official), asked.join("\n"));
+  assert.deepEqual(hosts(asked), ["raw.githubusercontent.com", "api.github.com", "fuyu.tix.xin"]);
 });
