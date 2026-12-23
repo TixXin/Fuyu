@@ -136,8 +136,12 @@ export function useActionRuns(openPage: () => void): ActionsIsland {
   const rerun = useCallback((extra: Partial<ActionRunParams>) => {
     if (!prompt) return;
     setPrompt(null);
+    if (prompt.inputLost) {
+      showCard(failure({ code: "input-lost", message: "" }, prompt.actionId, prompt.title));
+      return;
+    }
     void launch({ id: prompt.actionId, surface: prompt.surface, ...(prompt.input !== undefined ? { input: prompt.input } : {}), ...(prompt.params ? { params: prompt.params } : {}), ...extra });
-  }, [launch, prompt]);
+  }, [launch, prompt, showCard]);
 
   const answerSecrets = useCallback((values: Record<string, string>) => {
     if (!prompt || prompt.kind !== "secrets") return;

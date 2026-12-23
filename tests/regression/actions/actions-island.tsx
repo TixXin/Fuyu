@@ -250,6 +250,12 @@ try {
   check(JSON.stringify(secretsSet[0]) === JSON.stringify({ id: "local/secret01", name: "token", value: "abc" }) && runs[runs.length - 1].input === "文字", "密钥按动作存，重跑带原样的输入");
   check(await until(() => text(".action-card__why") === "网站返回了错误" && text(".action-card__detail") === "401 Unauthorized"), "网站报错时写出状态");
 
+  const beforeFile = runs.length;
+  await emit({ runId: "fl-1", actionId: "local/runcmd01", surface: "hotkey", state: "needs-confirm", result: { ...base({ id: "local/runcmd01", runId: "fl-1" }), state: "needs-confirm", input: { type: "file", path: "C:/a.pdf" } as unknown as string, confirm: { risk: "medium", reason: "first", content: "shown-3", sentences: [], commands: [], typed: [] } } });
+  check(await until(() => !!$(".action-prompt[data-kind='confirm']")), "收到文件的动作也在岛上确认");
+  await click(button("运行"));
+  check(await until(() => !!text(".action-card__why")?.includes("请回到原来的地方重新运行")) && runs.length === beforeFile, "带不了原来的文件时说明原因，不空着重跑");
+
   await emit({ runId: "cb-3", actionId: "local/plain001", surface: "clipboard", state: "done", result: { ...base({ id: "local/plain001", runId: "cb-3" }), shown: [{ text: { "zh-CN": "剪贴板自己显示", en: "x" }, actions: [] }] } });
   check(text(".action-card__text") !== "剪贴板自己显示", "剪贴板里跑完的结果不再在岛上重复显示");
 
