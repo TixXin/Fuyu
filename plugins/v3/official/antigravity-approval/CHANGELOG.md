@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.4.5
+
+- 修复：文件一时读不出或损坏时，你选的模式和放行的命令会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+
+- Fixed: the mode and the allowed commands you set could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+
 ## 0.4.4
 
 - 只读判断更严格：只有能完整看懂、确定只是读取的命令才不问，拿不准的一律在岛上问。常见的只读命令照旧不打扰。
