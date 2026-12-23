@@ -151,7 +151,7 @@ mockIPC((command, payload) => {
     case "get_mcp_servers": return [];
     case "get_mcp_audit": return [];
     case "get_local_api_plugin_tools":
-      return { tools: [{ key: "@fuyu/weather/forecast", name: "fuyu_weather__forecast", plugin: "@fuyu/weather", pluginName: "天气", tool: "forecast", title: { "zh-CN": "天气预报", en: "Forecast" }, description: "Weather for a city.", readOnly: true, enabled: true }] };
+      return { tools: [{ key: "@fuyu/weather/forecast", name: "fuyu_weather__forecast", plugin: "@fuyu/weather", pluginName: "天气", tool: "forecast", title: { "zh-CN": "天气预报", en: "Forecast" }, description: "Weather for a city.", readOnly: true, official: true, enabled: true }, { key: "@ann/tools/run", name: "ann_tools__run", plugin: "@ann/tools", pluginName: "小工具", tool: "run", title: { "zh-CN": "跑一下", en: "Run" }, description: "Runs it.", readOnly: false, official: false, enabled: false }] };
     case "install_mcp_client": return mcpSetup(String(args.client));
     case "get_data_home": return { home: "C:\\Users\\demo\\.fuyu", defaultHome: "C:\\Users\\demo\\.fuyu", source: "default" };
     case "collect_diagnostic_summary": return { markdown: "`FuyuDiag v0.3.16-beta.10 windows-x86_64 gpu=auto safe=0`\n\n## Environment\n- App: Fuyu v0.3.16-beta.10", fingerprint: "FuyuDiag v0.3.16-beta.10 windows-x86_64 gpu=auto safe=0", latestCrashAtMs: null, latestLogFile: null, logFiles: [] };

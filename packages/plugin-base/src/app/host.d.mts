@@ -101,6 +101,7 @@ export const TRAY_CARD_SLOT: "tray-menu.card/v1";
 export const TRAY_CARD_DEBOUNCE_MS: number;
 export const MCP_TOOLS_LIST: "mcpToolsList";
 export const MCP_TOOL_CALL: "mcpToolCall";
+export const MCP_TOOL_CANCEL: "mcpToolCancel";
 export const SETTINGS_OPEN_METHOD: "settings.openPlugin";
 export const SETUP_HINT_MAX: number;
 export const PLUGIN_URI_PREFIX: "fuyu://plugin/";

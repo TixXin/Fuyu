@@ -135,7 +135,7 @@ fn answer(request: &mut Request, port: u16) -> Result<Value, ApiError> {
     if call.method == super::clipboard_change::METHOD {
         return super::clipboard_change::handle(&call.params);
     }
-    if call.method == plugin_tools::LIST || call.method == plugin_tools::CALL {
+    if matches!(call.method, plugin_tools::LIST | plugin_tools::CALL | plugin_tools::CANCEL) {
         return plugin_tools::handle(call.method, &call.params);
     }
     #[cfg(debug_assertions)]

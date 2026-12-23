@@ -7,7 +7,7 @@ import { setBuiltinConfig } from "../plugin-kernel/builtinSwitches";
 import { useBuiltinPlugins } from "../plugin-kernel/useBuiltinPlugins";
 import { getLocalApiPluginTools } from "./api";
 import { OWNER } from "./plugin/owner.ts";
-import { normalizePluginTools, TOOLS_OFF_KEY, toolsOffOf, toolsOffValue, type LocalApiPluginTool } from "./pluginTools.ts";
+import { normalizePluginTools, toolEnabled, toolKeysOf, TOOLS_OFF_KEY, TOOLS_ON_KEY, toolSwitch, type LocalApiPluginTool } from "./pluginTools.ts";
 
 export function LocalApiPluginTools({ disabled = false }: { disabled?: boolean }) {
   const t = useTranslation().settings.localApi;
@@ -16,7 +16,8 @@ export function LocalApiPluginTools({ disabled = false }: { disabled?: boolean }
   const plugins = useBuiltinPlugins();
   const [tools, setTools] = useState<LocalApiPluginTool[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
-  const off = toolsOffOf(plugins?.find((item) => item.id === OWNER)?.config[TOOLS_OFF_KEY]);
+  const config = plugins?.find((item) => item.id === OWNER)?.config;
+  const choices = { off: toolKeysOf(config?.[TOOLS_OFF_KEY]), on: toolKeysOf(config?.[TOOLS_ON_KEY]) };
 
   useEffect(() => {
     let live = true;
@@ -39,9 +40,13 @@ export function LocalApiPluginTools({ disabled = false }: { disabled?: boolean }
 
   if (tools.length === 0) return null;
 
-  const save = (key: string, enabled: boolean) => {
+  const save = async (tool: LocalApiPluginTool, enabled: boolean) => {
     setFailure(null);
-    void setBuiltinConfig(OWNER, TOOLS_OFF_KEY, toolsOffValue(off, key, enabled)).catch((reason: unknown) => setFailure(errorText(reason)));
+    try {
+      for (const [field, value] of toolSwitch(tool, choices, enabled)) await setBuiltinConfig(OWNER, field, value);
+    } catch (reason: unknown) {
+      setFailure(errorText(reason));
+    }
   };
 
   return (
@@ -56,9 +61,9 @@ export function LocalApiPluginTools({ disabled = false }: { disabled?: boolean }
               <span className="settings-row__mono"> {tool.name}</span>
             </>
           }
-          checked={!off.includes(tool.key)}
+          checked={toolEnabled(tool, choices)}
           searchable={false}
-          onChange={(checked) => save(tool.key, checked)}
+          onChange={(checked) => void save(tool, checked)}
         />
       ))}
     </SettingsGroup>

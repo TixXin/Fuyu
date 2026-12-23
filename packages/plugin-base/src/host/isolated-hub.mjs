@@ -21,7 +21,7 @@ export class IsolatedProcessHub {
       statuses: new Map(), timersByPlugin: new Map(), pending: new Map(), nextId: 0,
       remoteProviders: new Map(), watchers: new Set(),
       activeIds: () => [], entryOfId: () => null, gate: null, serviceHub: null,
-      netGateway: null, lifecycle: null, logs: null, onClientMessage: null,
+      netGateway: null, lifecycle: null, logs: null, devLog: null, onClientMessage: null,
       windows: null, extensions: null, rpc: null, pushRpc: null, offServicesWatch: null, stopped: false,
     });
   }
@@ -151,15 +151,15 @@ export class IsolatedProcessHub {
     this.windows?.publish(name, data, { peer: true, peerPlugin: plugin });
   }
 
-  request(kind, plugin, payload = {}) {
+  request(kind, plugin, payload = {}, { timeoutMs = this.timeoutMs } = {}) {
     if (!this.connected(plugin)) {
       return Promise.reject(serviceError("not-ready", `isolated plugin process for ${plugin} is not connected`, { kind, plugin }));
     }
     const id = `iso${++this.nextId}`;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
-        call.fail(serviceError("timeout", `isolated plugin process for ${plugin} did not answer ${kind} within ${this.timeoutMs} ms`, { kind, plugin }));
-      }, this.timeoutMs);
+        call.fail(serviceError("timeout", `isolated plugin process for ${plugin} did not answer ${kind} within ${timeoutMs} ms`, { kind, plugin }));
+      }, timeoutMs);
       timer.unref?.();
       const call = {
         plugin,
@@ -179,8 +179,8 @@ export class IsolatedProcessHub {
     });
   }
 
-  forPlugin(kind, plugin, payload) {
-    return this.isManaged(plugin) ? this.request(kind, plugin, payload) : null;
+  forPlugin(kind, plugin, payload, options) {
+    return this.isManaged(plugin) ? this.request(kind, plugin, payload, options) : null;
   }
 
   async handleCall(plugin, method, params) {
@@ -189,7 +189,7 @@ export class IsolatedProcessHub {
     const allowedSet = new Set([plugin]);
 
     if (method === "isolated.hello") {
-      return { snapshot: this.lifecycle?.takeRawSnapshot?.(plugin) ?? null, remoteServices: this.hostServiceNames(plugin) };
+      return { snapshot: this.lifecycle?.takeRawSnapshot?.(plugin) ?? null, remoteServices: this.hostServiceNames(plugin), dev: Boolean(this.devLog?.isDev(plugin)) };
     }
     if (method === "isolated.state") {
       const list = Array.isArray(params?.plugins) ? params.plugins : [];
@@ -214,8 +214,12 @@ export class IsolatedProcessHub {
       else call.done(params.value ?? null);
       return true;
     }
-    if (method === "isolated.log" && params?.entry) return (this.logs?.push(params.entry), true);
-    if (method === "isolated.fault") return (this.gate?.fault(plugin, new Error(String(params?.message ?? "isolated fault"))), true);
+    if (method === "isolated.log" && params?.entry) return (this.logs?.push(params.entry), this.devLog?.remoteLogger(plugin, params.entry), true);
+    if (method === "isolated.console") return (this.devLog?.remoteConsole(plugin, params ?? {}), true);
+    if (method === "isolated.fault") {
+      this.devLog?.fault(plugin, String(params?.message ?? "isolated fault"));
+      return (this.gate?.fault(plugin, new Error(String(params?.message ?? "isolated fault"))), true);
+    }
     if (method === "clients.publish") return (this.onClientMessage?.({ plugin, topic: params?.topic, data: params?.data }), true);
     if (method === "window.publish") {
       publishSubHostWindowEvent({

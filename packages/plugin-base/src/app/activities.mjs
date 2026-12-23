@@ -44,7 +44,10 @@ function callerIsChinese(caller) {
 }
 
 export function displayNameOf(caller, chinese = callerIsChinese(caller)) {
-  const name = entryOf(caller)?.options?.[SOURCE]?.displayName;
+  return displayNameFrom(entryOf(caller)?.options?.[SOURCE]?.displayName, chinese);
+}
+
+export function displayNameFrom(name, chinese) {
   if (typeof name === "string") return name || null;
   if (!isObject(name)) return null;
   const picked = chinese ? (name["zh-CN"] ?? name.en) : (name.en ?? name["zh-CN"]);

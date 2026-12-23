@@ -15,6 +15,7 @@ export function createNoopActivation(ctx) {
     forCommand: () => null,
     forPlugin: () => null,
     forWindow: () => null,
+    forUri: () => null,
   };
 }
 
@@ -199,19 +200,21 @@ export async function prepareAndWatchBuiltinMigration({
   return watchdog;
 }
 
-export async function installDevDiagnosis({ devLog, watch, dir, ctx, services, activities, diagnoseAll, appVersion, watchStatus, logs, extras, delayMs, flushers = null }) {
+const withoutUsage = (merge) => (list) => merge(list).map((status) => ({ ...status, usage: undefined }));
+
+export async function installDevDiagnosis({ devLog, watch, dir, ctx, services, activities, remoteFor, diagnoseAll, appVersion, watchStatus, logs, extras, delayMs, flushers = null }) {
   if (!devLog) return;
   let devConsole = null;
   if (watch) {
     const { DevConsole } = await import("./dev-console.mjs");
-    devConsole = new DevConsole({ dir, devLog, services, activities });
+    devConsole = new DevConsole({ dir, devLog, services, activities, remoteFor });
     ctx.effect(() => () => devConsole.close(), "development console");
   }
   const writeDiagnosis = () => {
     devConsole?.sync();
     devLog.diagnosis(devLog.devIds().length > 0 ? diagnoseAll() : [], { appVersion });
   };
-  ctx.effect(() => watchStatus(ctx, logs, writeDiagnosis, { ...extras, usage: undefined, delayMs, flushers }), "development diagnosis");
+  ctx.effect(() => watchStatus(ctx, logs, writeDiagnosis, { ...extras, usage: undefined, merge: withoutUsage(extras.merge), delayMs, flushers }), "development diagnosis");
   writeDiagnosis();
 }
 

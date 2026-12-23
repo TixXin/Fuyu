@@ -144,7 +144,7 @@ export function apply(ctx) {
 - **`selection/v1`**（权限 `"selection:read"`，默认关，用户在插件详情打开）：`get({ fallback? })` 读前台应用里选中的文字，返回 `{ text, truncated, source, app, at }`。先用系统的无障碍接口（Windows 的 UI Automation、Mac 的 AX，`source: "accessibility"`）；取不到且 `fallback` 不是 `false` 时模拟一次复制再读剪贴板（`source: "clipboard"`），读完把剪贴板还原。没选中东西时 `text` 是 `null`。超过 100000 个字符的截断并标 `truncated`。5 秒超时。宿主实现在 E119.10：每插件 10 秒最多 10 次（超出回 `rate-limited`），前台是密码管理器、系统授权窗或焦点在密码框时不读，返回 `text: null`；Mac 没开辅助功能时 `get` 回 `not-ready`。官方插件「选中文字问 AI」（`plugins/v3/official/selection-ask/`）是它的示例。
 - **`windows.manage/v1`**（读 `"windows:read"`、写 `"windows:write"`，写要同时声明读；两档都默认关，分开授权）：`list({ includeMinimized? })` 返回别的应用的顶层窗口 `{ id, title, app, pid, rect, display, focused, minimized, maximized }` 和显示器 `{ id, rect, workArea, scale, primary }`；坐标是逻辑像素、以主显示器左上角为原点，`id` 在窗口关掉之前不变。写方法 `focus({ id })`、`move({ id, x, y })`、`resize({ id, width, height })`、`minimize({ id })`、`snap({ id, layout, display? })` 都返回改完的窗口；`layout` 是 `SNAP_LAYOUTS` 之一（左右上下半屏、四角、`maximize`、`center`），`display` 写 `"current"`（默认）、`"next"`、`"previous"` 或显示器 `id`，按目标显示器的工作区摆。浮屿自己的窗口和系统窗口不在列表里，也不能被移动。
 - **`notifications/v1`**（权限 `"notifications:show"`，声明后默认开，用户能在插件详情关掉）：`show({ id?, title, body?, actions?, silent? })` 发一条系统通知，最多 3 个按钮（`{ id, title }`），返回 `{ id, shown }`；同一 `id` 再发就替换上一条。用户点通知或按钮时发 `action` 事件 `{ id, action, at }`，点通知本身时 `action` 是 `null`。`close({ id })` 收回。勿扰模式下系统不显示也算 `shown: true`；用户关了这个插件的通知时 `shown: false`，不报错。
-- **`ctx.uri`**（`ctx` 成员 `uri`，在 `inject` 里要它）：`fuyu://plugin/<作用域>/<名字>/<路径>?<参数>` 交给这个插件，`ctx.uri.onOpen((event) => ...)` 收到 `{ path, query, url }`。插件没装或停用时浮屿拒绝；外面第一次打开某个插件的链接要用户确认。`path`、`query` 是谁都能构造的输入，按不可信数据处理。
+- **`ctx.uri`**（`ctx` 成员 `uri`，在 `inject` 里要它）：`fuyu://plugin/<作用域>/<名字>/<路径>?<参数>` 交给这个插件，`ctx.uri.onOpen((event) => ...)` 收到 `{ path, query, url }`。插件没装或停用时浮屿拒绝，不会因为一条链接把它打开；休眠的插件只有写了对应 `uri:` 激活条件才会被叫起来；外面第一次打开某个插件的链接要用户确认；整条链接最长 2048 个字符。插件跑在工作线程或独立进程里时，0.4.1-beta.4 起才收得到。`path`、`query` 是谁都能构造的输入，按不可信数据处理。
 - **`fuyu.desktop-widgets/v1`**（导出常量 `fuyuDesktopWidgetsV1`，`0.3.18-beta.3` 起，由内置 `desktop-widgets` 提供，禁止第三方 `replaces`，须在 `fuyu.experimental` 与 `fuyu.inject` 声明 `"fuyu.desktop-widgets/v1"`，设计见 [desktop-widgets-service.md](../architecture/plugins/desktop-widgets-service.md)）：方法 `status()` 返回 `{ supported, enabled, visible, locked, displays? }`（仅在清单声明 `"system:read"` 时返回 `displays`，其显示器 `id` 与 `system-control/v1` 的 `displays()` 一致，无窗口或岛关闭时照常应答）、`list()` 返回 `{ instances }`、`add({ widgetId, size?, display?, anchor?, position?, dimensions?, config?, chrome? })` 返回 `{ placed: true, instanceId, instance }` 或 `{ placed: false, reason: "limit" | "no-space" | "denied" | "not-foreground" | "unknown-widget" }`、`update({ instanceId, bounds?, display?, config?, hidden? })` 返回 `{ updated, reason?, instance? }`（`reason` 为 `"locked" | "not-found" | "no-space"`；用户锁定桌面布局时拒绝改 `bounds` 与 `display` 并返回 `reason: "locked"`，`config` 与 `hidden` 仍可更新）、`remove({ instanceId })` 返回 `{ removed }`；事件 `instanceAdded`（`{ instanceId, widgetId, ownerPlugin, instance }`）、`instanceRemoved`（`{ instanceId, widgetId, ownerPlugin }`）、`instanceChanged`（`{ instanceId, instance, change: "bounds" | "display" | "config" | "visibility" }`）。调用方未声明 `"system:read"` 时，`list()`、`add()` / `update()` 返回值及 `instanceAdded` / `instanceChanged` 事件中的 `instance.display` 为同一显示器稳定的不透明 ID（不可反推分辨率和坐标，可原样传回 `add` / `update` 的 `display`）。默认无需额外权限即可查询、增删改和接收调用方自身实例的事件；声明 `"desktop:layout"`（审核标黄，受限宿主不生效）后可查看与调整全局桌面组件实例。`add()` 服务端仅按清单 `fuyu.desktopWidgets.widgets` 声明与画布/岛运行时槽位注册表登记校验 `widgetId` 属于调用方自身（第三方插件应在清单 `fuyu.desktopWidgets.widgets` 中声明自己的组件 `id`，否则要等画布或岛加载并登记了槽位后才能 `add()`；禁止内置 ID），不强制打开桌面组件总开关（保留用户当前 `enabled`），单卡 `config` 上限 16 KiB、单插件 `config` 总预算 32 KiB、整份布局上限 256 KiB（超限抛 `too-large`），单插件上限 8 个（超出回 `reason: "limit"`），无空位时绝不挤压已有卡片（回 `reason: "no-space"`）；首次投放需用户一次性同意（非阻塞异步确认框挂在前台聚焦的主/设置父窗口、注明第三方插件及包名 ID、清洗截断显示名，全应用最多单框，同一插件并发调用立即报 `pending-confirmation`；应用不在前台时回 `reason: "not-foreground"` 且不计冷却；用户拒绝或设置页撤权落盘并有 5 分钟冷却，设置页显式授予解除冷却；存 `<fuyuHome>/desktop-widgets-plugin-grants.json`，卸载自动清理授权与该插件的桌面卡片，受限宿主未获事先授权时静默回 `reason: "denied"`）。类型见 `packages/plugin-services/src/services/desktopWidgets.d.mts`，最小示例见 `packages/plugin-base/examples/desktop-widgets/`。
 - **激活条件**：`fuyu.activation` 加三种（见[清单和安装包](package.md#什么时候启动activation)）：`event:<服务>/v<n>#<事件>`（如 `event:system-context/v1#app`，服务发这个事件时启动，服务要写进 `inject`）、`uri:<路径>` 或 `uri:*`（打开指向这个插件、路径以它开头的深链时启动）、`cron:<分> <时> <日> <月> <周>`（本地时间，标准 5 段 cron，周日写 0 或 7）。类型见 `packages/plugin-services/src/services/selection.d.mts`、`windowsManage.d.mts`、`notifications.d.mts`、`desktopWidgets.d.mts` 和 `@fuyu/plugin-base` 的 `PluginUriOpenEvent`。
 
@@ -697,6 +697,8 @@ export function apply(ctx) {
 
 插件可以把自己的能力做成工具，交给 Claude Code、Codex、Cursor 这类 AI 代理调用：用户在设置 → 本机接口里把浮屿配给代理后，代理经 `fuyu mcp` 看到浮屿自己的工具，也看到各插件注册的工具（见 [本机接口](../features/local-api.md)「插件提供的工具」）。2026-12-01 起（C190.6）。
 
+**从 0.4.1-beta.4 起才真的对装进来的插件生效**：更早的版本里，市场插件、开发插件和手动信任的插件登记了也不会出现在代理的工具列表里（C327）。同时起：第三方插件的工具默认关，用户在设置 → 本机接口里逐个打开；官方插件的默认开。开发中的插件也算第三方，自己测的时候先去打开。
+
 ```ts
 // 宿主代码：inject 和 package.json 的 fuyu.inject 里写 "mcp"
 export const inject = ["mcp"];
@@ -720,12 +722,12 @@ export function apply(ctx) {
 
 - 代理看到的名字是 `<插件 id>__<工具名>`，插件 id 转成小写字母、数字和 `_`，例如 `@fuyu/weather` 的 `forecast` 是 `fuyu_weather__forecast`。
 - `name`：1–40 个小写字母、数字或 `_`，以字母开头，同一个插件里不重复；每个插件最多 16 个工具。
-- `description`（必填，最多 1000 字）：写清做什么、什么时候该用，代理靠它挑工具，用英文写效果最好。`title` 是设置里显示的名字，字符串或分语言。
+- `description`（必填，最多 1000 字）：写清做什么、什么时候该用，代理靠它挑工具，用英文写效果最好。代理读到的前面会加上 `[From the Fuyu plugin "<显示名>" (<插件 id>)]`；控制字符和看不见的字符会去掉，换行变成空格（参数说明里的也一样）。`title` 是设置里显示的名字，字符串或分语言。
 - `inputSchema`：参数的 JSON Schema，`type` 必须是 `"object"`，转成 JSON 后最多 16000 字；不写就是没有参数。代理什么都可能传，处理函数里自己检查。
 - `readOnly: true` 表示只读不改，代理可以不问用户就调。
-- 处理函数收到参数对象，返回字符串就原样交给代理，返回别的值转成 JSON，什么都不返回是「Done.」，最多 10 万字。抛出错误时代理收到一次失败的调用和错误信息。一次调用最多 120 秒。
+- 处理函数收到参数对象，返回字符串就原样交给代理，返回别的值转成 JSON，什么都不返回是「Done.」，最多 10 万字。抛出错误时代理收到一次失败的调用和错误信息。一次调用最多 120 秒。第二个参数 `{ signal }`（0.4.1-beta.4 起，老版本没有，写成 `(args, call) => …` 再用 `call?.signal`）在代理取消、超时或插件停用时触发，拿它停掉手上的请求；代理那边不等处理函数，马上收到结果。
 - `tool()` 返回撤销函数；插件停用时它注册的工具自动撤掉。代理一般只在启动时读一次工具列表，所以运行中新注册的工具要等代理重开才看得到。
-- 用户能在设置 → 本机接口「插件提供的工具」里逐个关掉；本机接口关着时所有插件工具都调不了。
+- 用户能在设置 → 本机接口「插件提供的工具」里逐个开关；本机接口关着时所有插件工具都调不了。
 - 只有宿主代码能用。老版本的浮屿没有 `ctx.mcp`：把 `mcp` 写进 `fuyu.inject.optional`，代码里写 `mcp: { required: false }`，用前判断 `ctx.mcp` 在不在。
 
 ## 九、界面组件（`fuyu-plugin/ui`）

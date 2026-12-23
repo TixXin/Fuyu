@@ -56,6 +56,11 @@ export interface PluginActivity {
   updatedAt: number;
 }
 
+export interface PluginMcpToolCall {
+  /** Aborted when the agent cancels the call, the call runs out of time or the plugin stops. From Fuyu 0.4.1-beta.4. */
+  signal?: AbortSignal;
+}
+
 export interface PluginMcpToolMeta {
   /** Shown in Fuyu's settings and to agents that show titles; a string or per language. Defaults to the name. */
   title?: string | { "zh-CN"?: string; en?: string };
@@ -364,14 +369,19 @@ export interface AppContext {
    * called. `name` is 1-40 lowercase letters, digits or `_`, starting with a letter, and different within this
    * plugin; a plugin has at most 16 tools. `handler(args)` gets the arguments as an object and returns what the agent
    * reads: a string as it is, anything else as JSON, nothing as "Done."; at most 100000 characters. A thrown error
-   * goes back to the agent as a failed call with its message. A call may take up to 120 seconds.
+   * goes back to the agent as a failed call with its message. A call may take up to 120 seconds; from Fuyu
+   * 0.4.1-beta.4 the handler also gets `{ signal }`, aborted when the agent cancels, the time is up or the plugin
+   * stops, and the agent hears back at once.
    *
-   * The user sees every tool in Settings > Local API and can switch each one off; tools work only while the local
+   * From Fuyu 0.4.1-beta.4 tools reach agents from every plugin the user installed; earlier versions listed none of
+   * them. The user sees every tool in Settings > Local API and can switch each one on or off: tools of official
+   * plugins start on, tools of all other plugins, development plugins included, start off. The description an agent
+   * reads starts with the plugin's name and id, and control characters are taken out. Tools work only while the local
    * API is on. Agents usually read the tool list when they start, so a tool registered later shows up the next time
    * the agent starts. Check the arguments yourself: agents can send anything.
    */
   mcp: {
-    tool(name: string, meta: PluginMcpToolMeta, handler: (args: Record<string, unknown>) => unknown): () => void;
+    tool(name: string, meta: PluginMcpToolMeta, handler: (args: Record<string, unknown>, call?: PluginMcpToolCall) => unknown): () => void;
   };
   /**
    * Experimental (list `"uri"` in `fuyu.experimental`): deep links to this plugin. Fuyu hands

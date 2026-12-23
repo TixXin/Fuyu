@@ -103,6 +103,18 @@ export async function checkLocalApiNotify(check: (condition: unknown, message: s
   });
   check(toggle(tool)?.checked === true && toolsOff() === null, "Switching it back on clears the setting instead of keeping an empty list");
 
+  const toolsOn = () => mockBuiltinPlugins().find((plugin) => plugin.id === "local-api")?.config.toolsOn;
+  const others = "跑一下 · 小工具";
+  check(toggle(others)?.checked === false && !toolsOn(), "A tool from a plugin that is not official starts off");
+  await act(async () => {
+    toggle(others)?.click();
+  });
+  check(toggle(others)?.checked === true && toolsOn() === '["@ann/tools/run"]', "Switching it on stores it in the toolsOn list");
+  await act(async () => {
+    toggle(others)?.click();
+  });
+  check(toggle(others)?.checked === false && toolsOn() === null, "and switching it off clears that list");
+
   const resetRow = () => row("重新生成令牌");
   const confirmReset = async (label: string) => {
     await act(async () => {
