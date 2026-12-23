@@ -363,7 +363,7 @@ fn when_listed_apps_tuck_comes_back_after_an_older_version_dropped_it() {
     set(&home, SETTINGS, &tuck_settings(tuck_apps()));
     assert_eq!(put_back(&home), Ok(PutBack::default()), "nothing was dropped");
     older_sets(&home, SETTINGS, &json!({ "gameAutoTuck": true, "gameModeApps": tuck_apps_in_an_older_version() }));
-    assert_eq!(put_back(&home), Ok(PutBack { tuck_choices: true, ..PutBack::default() }));
+    assert_eq!(start(&home), Ok(PutBack { tuck_choices: true, ..PutBack::default() }));
     let mut apps = tuck_apps_in_an_older_version();
     apps[0]["onlyWhenFilled"] = json!(true);
     let mut expected = tuck_settings(apps);
@@ -399,7 +399,7 @@ fn tuck_put_back(name: &str) -> (PathBuf, Value) {
     let mut older = json!({ "other": 1, "gameModeApps": tuck_apps() });
     older["gameModeApps"][0].as_object_mut().expect("an app").remove("onlyWhenFilled");
     older_sets(&home, SETTINGS, &older);
-    assert_eq!(put_back(&home), Ok(PutBack { tuck_choices: true, ..PutBack::default() }));
+    assert_eq!(start(&home), Ok(PutBack { tuck_choices: true, ..PutBack::default() }));
     assert_eq!(setting(&home, SETTINGS), chosen);
     assert_eq!(file(&home)["newerTuckChoices"]["putBack"], json!(["slides", "appsOff", "scenesKept"]));
     (home, chosen)
