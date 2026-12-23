@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -22,18 +22,18 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 
 test("all 4 official plugins pass strict official market checks with their read-only service declarations", async () => {
   const cases = [
-    ["pomodoro", "1.6.2", "fuyu.pomodoro/v1"],
-    ["countdown", "1.5.0", "fuyu.countdown/v1"],
-    ["world-clock", "1.3.4", "fuyu.world-clock/v1"],
-    ["stock", "1.6.5", "fuyu.stock/v1"],
+    ["pomodoro", "fuyu.pomodoro/v1"],
+    ["countdown", "fuyu.countdown/v1"],
+    ["world-clock", "fuyu.world-clock/v1"],
+    ["stock", "fuyu.stock/v1"],
   ];
-  for (const [folder, version, service] of cases) {
+  for (const [folder, service] of cases) {
     const dir = join(OFFICIAL_DIR, folder);
     const result = await check(dir, { official: true, market: true, allowExperimental: false });
     assert.deepEqual(result.errors, [], `${folder} check errors: ${JSON.stringify(result.errors)}`);
     assert.deepEqual(result.warnings, [], `${folder} check warnings: ${JSON.stringify(result.warnings)}`);
     const built = await build(dir, { official: true, allowExperimental: false, outDir: join(scratch, `check-${folder}`) });
-    assert.equal(built.manifest.version, version);
+    assert.equal(built.manifest.version, JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).version);
     assert.ok(built.manifest.fuyu.provides.includes(service), `${folder} should provide ${service}`);
   }
 });
