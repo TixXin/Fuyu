@@ -1,4 +1,5 @@
 import { isMacOS } from "../../../lib/platform.ts";
+import type { AppToAddProblem } from "../../../lib/settings/gameModeApps.ts";
 
 export type SettingsGameModeText = {
   title: string;
@@ -30,6 +31,7 @@ export type SettingsGameModeText = {
     manual: string;
     manualHint: string;
     manualPlaceholder: string;
+    problems: Record<AppToAddProblem, string>;
   };
   notFullscreen: {
     title: string;
@@ -71,8 +73,13 @@ export const zhCN: SettingsGameModeText = {
     refresh: "刷新",
     add: (name) => `把 ${name} 加进名单`,
     manual: "手动添加",
-    manualHint: isMacOS ? "输入活动监视器里的进程名，回车加入。" : "输入任务管理器「详细信息」里的进程名，比如 cs2.exe，回车加入。",
+    manualHint: isMacOS ? "输入活动监视器里的进程名，回车加入。" : "输入任务管理器「详细信息」里的进程名，比如 cs2.exe，回车加入。也可以粘贴程序的完整路径。",
     manualPlaceholder: isMacOS ? "steam_osx" : "cs2.exe",
+    problems: {
+      unusable: isMacOS ? "这不是进程名，没有加入。请填活动监视器里的名字，比如 steam_osx。" : "这不是程序的文件名，没有加入。请填 cs2.exe 这样的名字，或者 .exe 文件的完整路径。",
+      listed: "名单里已经有这个应用。",
+      full: "名单满了，最多 50 个。先移除一个再加。",
+    },
   },
   notFullscreen: {
     title: "不当全屏",
@@ -114,8 +121,13 @@ export const en: SettingsGameModeText = {
     refresh: "Refresh",
     add: (name) => `Add ${name} to the list`,
     manual: "Add by name",
-    manualHint: isMacOS ? "Type the process name from Activity Monitor and press Enter." : "Type the process name from the Details tab of Task Manager, such as cs2.exe, and press Enter.",
+    manualHint: isMacOS ? "Type the process name from Activity Monitor and press Enter." : "Type the process name from the Details tab of Task Manager, such as cs2.exe, and press Enter. You can also paste the full path of the program.",
     manualPlaceholder: isMacOS ? "steam_osx" : "cs2.exe",
+    problems: {
+      unusable: isMacOS ? "Not added: this is not a process name. Use the name in Activity Monitor, such as steam_osx." : "Not added: this is not a program file. Use a name such as cs2.exe, or the full path of an .exe file.",
+      listed: "This app is already on the list.",
+      full: "The list is full (50 apps). Remove one first.",
+    },
   },
   notFullscreen: {
     title: "Not full screen",

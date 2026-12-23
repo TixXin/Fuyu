@@ -23,13 +23,14 @@ export async function checkGameModeApps(check: Check) {
     input!.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await act(async () => { input!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
-  check(listed() === "cs2.exe", "Typing a process already on the list in another case adds nothing");
+  const manual = () => input!.closest(".settings-row")!.querySelector("[role='alert']")?.textContent ?? "";
+  check(listed() === "cs2.exe" && input!.value === "CS2" && manual() === "名单里已经有这个应用。", "Typing a process already on the list in another case adds nothing and says why");
   await act(async () => {
     setValue.call(input, "valorant.exe");
     input!.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await act(async () => { input!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
-  check(listed() === "cs2.exe|valorant.exe" && input!.value === "", "Typing a process name and pressing Enter adds it and clears the field");
+  check(listed() === "cs2.exe|valorant.exe" && input!.value === "" && manual() === "", "Typing a process name and pressing Enter adds it and clears the field");
 
   for (const process of ["cs2.exe", "valorant.exe"]) {
     await act(async () => { document.querySelector<HTMLButtonElement>(`[data-game-app="${process}"] .game-apps__icon`)!.click(); });
@@ -52,12 +53,32 @@ export async function checkNotFullscreenApps(check: Check) {
   check(listed() === added && saved()[0]?.process === added && !("action" in saved()[0]), "Clicking a running program saves it to its own list");
   check((settings().gameModeApps ?? []).length === 0 && chips().length === 1, "The By app list stays as it was and the program is no longer offered");
 
+  const input = document.querySelector<HTMLInputElement>("#not-fullscreen-app-input")!;
+  const enter = async (typed: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, typed);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+  };
+  const said = () => input.closest(".settings-row")!.querySelector("[role='alert']")?.textContent ?? "";
+  await enter('"C:\\My Apps\\player.exe"');
+  check(listed() === `${added}|player.exe` && saved()[1]?.name === "player.exe" && said() === "" && input.value === "", "A pasted path is added as the name of the program");
+  await act(async () => { document.querySelector<HTMLButtonElement>('[data-not-fullscreen-app="player.exe"] .game-apps__icon')!.click(); });
+  await enter("C:\\My Apps\\");
+  check(listed() === added && said() !== "" && input.value === "C:\\My Apps\\", "A folder is not added, stays in the field and is explained");
+
   const group = document.querySelector<HTMLElement>("[data-app-picker='not-fullscreen-app']")!.closest<HTMLElement>(".settings-group")!;
   group.style.width = "300px";
   const edge = group.getBoundingClientRect().right + 1;
   const outside = [...group.querySelectorAll<HTMLElement>("button, input, .settings-row__title")].filter((item) => item.getBoundingClientRect().right > edge);
   check(outside.length === 0, `Nothing sticks out of the group in a narrow window${outside.map((item) => ` ${item.className}`).join("")}`);
   group.style.width = "";
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  check(said() === "", "The explanation goes away once the text changes");
 
   await act(async () => { document.querySelector<HTMLButtonElement>(`[data-not-fullscreen-app="${added}"] .game-apps__icon`)!.click(); });
   check(saved().length === 0 && listed() === "" && chips().length === 2, "Removing the program empties the list and offers it again");

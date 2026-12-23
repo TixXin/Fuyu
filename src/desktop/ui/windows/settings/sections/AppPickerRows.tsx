@@ -3,7 +3,7 @@ import { Plus, RefreshCw } from "lucide-react";
 import { isImeKey } from "../../../lib/imeKey";
 import { SettingsInput } from "../../../components/settings/SettingsInput";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
-import { findGameModeApp, processKey } from "../../../lib/settings/gameModeApps";
+import { appToAddProblem, findGameModeApp, type AppToAddProblem } from "../../../lib/settings/gameModeApps";
 import type { RecentApp } from "../api";
 import "./GameModeAppsGroup.css";
 
@@ -16,6 +16,7 @@ export type AppPickerText = {
   manual: string;
   manualHint: string;
   manualPlaceholder: string;
+  problems: Record<AppToAddProblem, string>;
 };
 
 export function AppPickerRows({
@@ -33,16 +34,21 @@ export function AppPickerRows({
 }) {
   const [found, setFound] = useState<RecentApp[]>([]);
   const [typed, setTyped] = useState("");
+  const [problem, setProblem] = useState<AppToAddProblem | null>(null);
   const refresh = useCallback(() => {
     void read().then((list) => setFound(list ?? [])).catch((error: unknown) => console.error("Failed to read apps to offer", error));
   }, [read]);
   useEffect(refresh, [refresh]);
 
   const offered = found.filter((app) => !findGameModeApp(listed, app.process));
+  const add = (process: string, name?: string) => {
+    const found = appToAddProblem(listed, process);
+    setProblem(found);
+    if (!found) onAdd(process, name);
+    return !found;
+  };
   const submit = () => {
-    if (!processKey(typed)) return;
-    onAdd(typed.trim());
-    setTyped("");
+    if (typed.trim() && add(typed)) setTyped("");
   };
 
   return (
@@ -59,7 +65,7 @@ export function AppPickerRows({
         <div className="game-apps__recent" data-app-picker={id}>
           {offered.length === 0 ? <span className="game-apps__none">{text.offeredEmpty}</span> : null}
           {offered.map((app) => (
-            <button key={app.process} className="game-apps__chip" type="button" title={text.add(app.name)} aria-label={text.add(app.name)} onClick={() => onAdd(app.process, app.name)}>
+            <button key={app.process} className="game-apps__chip" type="button" title={text.add(app.name)} aria-label={text.add(app.name)} onClick={() => add(app.process, app.name)}>
               <Plus size={12} strokeWidth={2} aria-hidden="true" />
               <span className="game-apps__chip-name">{app.name}</span>
               {app.name === app.process ? null : <span className="game-apps__chip-process">{app.process}</span>}
@@ -67,12 +73,21 @@ export function AppPickerRows({
           ))}
         </div>
       </SettingsRow>
-      <SettingsRow title={text.manual} hint={text.manualHint} labelFor={`${id}-input`}>
+      <SettingsRow
+        title={text.manual}
+        hint={text.manualHint}
+        description={problem ? <span role="alert">{text.problems[problem]}</span> : undefined}
+        labelFor={`${id}-input`}
+      >
         <SettingsInput
           id={`${id}-input`}
           value={typed}
           placeholder={text.manualPlaceholder}
-          onChange={(event) => setTyped(event.currentTarget.value)}
+          aria-invalid={problem ? true : undefined}
+          onChange={(event) => {
+            setTyped(event.currentTarget.value);
+            setProblem(null);
+          }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !isImeKey(event)) submit();
           }}

@@ -98,6 +98,12 @@ pub fn process_key(process: &str) -> String {
     lower.strip_suffix(".exe").map(str::to_owned).unwrap_or(lower)
 }
 
+fn listed_key(written: &str) -> String {
+    let written = written.trim();
+    let path = written.strip_prefix('"').map_or(written, |quoted| quoted.split('"').next().unwrap_or(quoted));
+    process_key(path.rsplit(['/', '\\']).next().unwrap_or(path))
+}
+
 impl BackgroundSettings {
     pub fn wants_taskbar_lyrics(&self) -> bool {
         self.music_enabled && self.lyrics_taskbar
@@ -105,12 +111,12 @@ impl BackgroundSettings {
 
     pub fn quiets(&self, full_screen: bool, process: Option<&str>) -> bool {
         let front = process.map(process_key).filter(|key| !key.is_empty());
-        let listed = front.and_then(|front| self.game_mode_apps.iter().find(|app| process_key(&app.process) == front));
+        let listed = front.and_then(|front| self.game_mode_apps.iter().find(|app| listed_key(&app.process) == front));
         (full_screen && self.game_do_not_disturb) || listed.is_some_and(|app| app.action != GameModeAction::Tuck)
     }
 
     pub fn not_fullscreen_keys(&self) -> Vec<String> {
-        self.not_fullscreen_apps.iter().map(|app| process_key(&app.process)).filter(|key| !key.is_empty()).collect()
+        self.not_fullscreen_apps.iter().map(|app| listed_key(&app.process)).filter(|key| !key.is_empty()).collect()
     }
 
     pub fn needs_quiet_watch(&self) -> bool {

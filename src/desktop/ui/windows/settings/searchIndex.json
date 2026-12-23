@@ -2876,12 +2876,12 @@
       "zh-CN": {
         "group": "按应用",
         "title": "手动添加",
-        "description": "输入任务管理器「详细信息」里的进程名，比如 cs2.exe，回车加入。"
+        "description": "输入任务管理器「详细信息」里的进程名，比如 cs2.exe，回车加入。也可以粘贴程序的完整路径。"
       },
       "en": {
         "group": "By app",
         "title": "Add by name",
-        "description": "Type the process name from the Details tab of Task Manager, such as cs2.exe, and press Enter."
+        "description": "Type the process name from the Details tab of Task Manager, such as cs2.exe, and press Enter. You can also paste the full path of the program."
       }
     },
     {
@@ -2904,12 +2904,12 @@
       "zh-CN": {
         "group": "不当全屏",
         "title": "按进程名添加",
-        "description": "输入任务管理器「详细信息」里的进程名，比如 cs2.exe，回车加入。"
+        "description": "输入任务管理器「详细信息」里的进程名，比如 cs2.exe，回车加入。也可以粘贴程序的完整路径。"
       },
       "en": {
         "group": "Not full screen",
         "title": "Add by process name",
-        "description": "Type the process name from the Details tab of Task Manager, such as cs2.exe, and press Enter."
+        "description": "Type the process name from the Details tab of Task Manager, such as cs2.exe, and press Enter. You can also paste the full path of the program."
       },
       "os": "windows",
       "since": "next"
