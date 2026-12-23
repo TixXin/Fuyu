@@ -344,6 +344,7 @@ async function checkTimedTodoReminderComplete() {
 async function checkKernelReminderActions() {
   const cases = [
     ["update:beta:9.9.9", "前往设置"],
+    ["update:put-back-screenshots", "清理旧截图"],
     ["messages.health.mail:1", "前往设置"],
     ["agent-quota:claude:five-hour", "完成"],
     ["agent-reset:event-1", "完成"],

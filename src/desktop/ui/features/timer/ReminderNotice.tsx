@@ -5,6 +5,8 @@ import { actOnIslandReminder, canCompleteReminder } from "./reminders";
 import type { ShownReminder } from "./useIslandReminder";
 import "../../components/notice/IslandNotice.css";
 
+const PUT_BACK_SCREENSHOTS = "update:put-back-screenshots";
+
 export function ReminderNotice({ reminder }: { reminder: ShownReminder }) {
   const t = useTranslation().timer.breaks;
   const { current, more } = reminder;
@@ -28,6 +30,7 @@ export function ReminderNoticeActions({ reminder }: { reminder: ShownReminder })
   };
   const meetingAction = completable && id.startsWith("calendar-meeting:");
   const settingsAction = completable && ["calendar.health.", "messages.health.", "update:"].some((prefix) => id.startsWith(prefix));
+  const settingsLabel = id === PUT_BACK_SCREENSHOTS ? t.cleanUpScreenshots : text.settings.integrationHealth.openSettings;
   const calendarAction = meetingAction ? (
     <button
       className="screenshot-notice__action screenshot-notice__action--pill"
@@ -41,10 +44,10 @@ export function ReminderNoticeActions({ reminder }: { reminder: ShownReminder })
     <button
       className="screenshot-notice__action screenshot-notice__action--pill"
       type="button"
-      aria-label={text.settings.integrationHealth.openSettings}
+      aria-label={settingsLabel}
       onClick={stop(() => actOnIslandReminder(id, "complete"))}
     >
-      {text.settings.integrationHealth.openSettings}
+      {settingsLabel}
     </button>
   ) : null;
   if (calendarAction) {
