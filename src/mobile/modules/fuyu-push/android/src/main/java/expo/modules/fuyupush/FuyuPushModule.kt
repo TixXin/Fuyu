@@ -3,6 +3,8 @@ package expo.modules.fuyupush
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.view.WindowManager
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -53,6 +55,14 @@ class FuyuPushModule : Module() {
       val envelope = PushEnvelope.parse(raw)
       val found = envelope?.let { PushStore(context).keyFor(it.desktopId) }
       if (envelope == null || found == null) null else PushCipher.open(envelope, found.first, found.second)?.toString()
+    }
+
+    Function("displayName") { uri: String ->
+      runCatching {
+        context.contentResolver.query(Uri.parse(uri), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+          if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getString(0) else null
+        }
+      }.getOrNull()
     }
 
     Function("startKeepAlive") {

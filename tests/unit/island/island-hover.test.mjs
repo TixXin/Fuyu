@@ -7,6 +7,7 @@ import {
   shouldCollapseOnBlur,
   shouldCollapseOnLeave,
   shouldShowCollapseButton,
+  staysOpenWhenIdle,
 } from "../../../src/desktop/ui/windows/island/hoverCollapse.ts";
 import {
   hasCollapseHoldForPage,
@@ -151,6 +152,14 @@ test("collapseMode, per-page overrides, and holdOpen govern leave, blur, blank c
   assert.equal(shouldShowCollapseButton({ collapseMode: "manual", pageCollapseModes: {}, page: "calendar" }), true);
   assert.equal(shouldShowCollapseButton({ collapseMode: "leave", pageCollapseModes: overrides, page: "translation" }), true);
   assert.equal(shouldShowCollapseButton({ collapseMode: "leave", pageCollapseModes: {}, page: "translation", holdOpen: true }), true);
+
+  assert.equal(staysOpenWhenIdle({ expanded: true, collapseMode: "leave", pageCollapseModes: {}, page: "calendar" }), false);
+  assert.equal(staysOpenWhenIdle({ expanded: true, collapseMode: "outside", pageCollapseModes: {}, page: "calendar" }), false);
+  assert.equal(staysOpenWhenIdle({ expanded: true, collapseMode: "manual", pageCollapseModes: {}, page: "calendar" }), true);
+  assert.equal(staysOpenWhenIdle({ expanded: true, collapseMode: "leave", pageCollapseModes: overrides, page: "translation" }), true);
+  assert.equal(staysOpenWhenIdle({ expanded: true, collapseMode: "manual", pageCollapseModes: overrides, page: "music" }), false);
+  assert.equal(staysOpenWhenIdle({ expanded: true, collapseMode: "leave", pageCollapseModes: {}, page: "translation", holdOpen: true }), true);
+  assert.equal(staysOpenWhenIdle({ expanded: false, collapseMode: "manual", pageCollapseModes: {}, page: "calendar", holdOpen: true }), false);
 
   assert.equal(shouldAllowBlankCollapse({ collapseMode: "leave", pageCollapseModes: {}, page: "calendar" }), true);
   assert.equal(shouldAllowBlankCollapse({ collapseMode: "outside", pageCollapseModes: {}, page: "calendar" }), true);

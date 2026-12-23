@@ -1,4 +1,5 @@
 import { usageKey, type SearchEntry } from "./match.ts";
+import { isImeKey } from "../../lib/imeKey.ts";
 
 export const MAX_PINS = 9;
 const VERSION = 1;
@@ -144,7 +145,7 @@ export function resolvePinnedItems(pins: readonly PinnedSearchItem[], catalog: r
 }
 
 export function pinShortcutIndex(event: PinKeyEvent, mac: boolean): number | null {
-  if (event.repeat || event.isComposing) return null;
+  if (event.repeat || isImeKey(event)) return null;
   if (event.ctrlKey || event.shiftKey) return null;
   if (mac ? !event.metaKey || event.altKey : !event.altKey || event.metaKey) return null;
   const codeMatch = typeof event.code === "string" ? DIGIT_CODE.exec(event.code) : null;

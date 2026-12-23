@@ -15,6 +15,7 @@ import { resolvePurposeEngine } from "../../../lib/ai-services/storage";
 import { useTranslationSettings } from "../../../lib/ai-services/useTranslationSettings";
 import { unwrapTranslatorError } from "../../../utils/aiErrors.mjs";
 import "./translateWidget.css";
+import { isImeKey } from "../../../lib/imeKey";
 
 const translator = windowServices.get(translatorV1);
 
@@ -67,7 +68,7 @@ export function TranslateWidget() {
           onPointerDown={(event) => event.stopPropagation()}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            if (event.key !== "Enter" || isImeKey(event)) return;
             event.preventDefault();
             void submit();
           }}

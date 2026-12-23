@@ -40,7 +40,7 @@ export function useStageOriginSync(
     if (isMacOS) return undefined;
     const onResize = () => {
       const stage = stageRef.current;
-      const offset = resolveResizeStageOffset(pendingFrameRef.current, window.innerWidth, window.innerHeight);
+      const offset = resolveResizeStageOffset(pendingFrameRef.current, window.innerWidth, window.innerHeight, window.devicePixelRatio);
       if (!stage || !offset) return;
       stage.style.left = `${offset.left}px`;
       stage.style.top = `${offset.top}px`;

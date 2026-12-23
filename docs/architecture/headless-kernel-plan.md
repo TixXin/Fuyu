@@ -284,7 +284,7 @@ macOS 还没授权通知时，第一条会弹出授权框；15 秒内没人答�
 | 要做的事 | 写法 |
 |---|---|
 | 关掉、重建岛 | `island::lifecycle::close` / `open`，不要在主线程上调；从主线程触发的用 `entry::open` 或 `show_island`，它们会另起线程 |
-| 让岛留着，不自动关 | `island::lifecycle::keep()`。没调过它、又是被请求临时打开的岛，收起 10 秒后关掉 |
+| 让岛留着，不自动关 | `island::lifecycle::keep()`。没调过它、又是被请求临时打开的岛，收起 10 秒后关掉；那一刻正开着悬停预览或在拖岛，就每 10 秒再看一次 |
 | 给岛加后台循环 | 启动时拿到 `generation`，循环条件写 `lifecycle::alive(generation)`，窗口关了就退出 |
 | 缓存岛窗口的句柄 | 连同 `lifecycle::generation()` 一起存，编号变了就重取 |
 | 试一下 | 开发版 `PUT /v1/dev/island/window`；启动时不建岛用 `FUYU_START_WITHOUT_ISLAND=1` |

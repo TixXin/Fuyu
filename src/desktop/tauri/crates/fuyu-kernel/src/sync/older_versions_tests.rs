@@ -186,6 +186,31 @@ fn the_time_of_the_upgrade_is_known_again_after_the_device_file_was_damaged() {
 }
 
 #[test]
+fn putting_no_history_back_at_the_start_and_through_sync_agree() {
+    for answered_first in [false, true] {
+        let (folder, mut a, mut b, _) = devices(&format!("older-history-both-{answered_first}"));
+        set_screenshots(&mut a, 0, 3);
+        sync!(folder, a, b);
+        falls_back(&mut b);
+        sync!(folder, b);
+        b.version = NEW;
+        if answered_first {
+            sync!(folder, b, a);
+        }
+        let local = &mut b.settings.local;
+        let stamp = local.meta.fields.get_mut(SCREENSHOTS).and_then(|fields| fields.get_mut("historyDays")).expect("a time");
+        *stamp = stamp.just_after(&stamp.device);
+        local.keys.insert(SCREENSHOTS.into(), Value::String(json!({ "historyDays": 0, "delaySeconds": 3 }).to_string()));
+        sync!(folder, b, a, b, a);
+        assert_eq!((screenshots(&a), screenshots(&b)), ((0, 3), (0, 3)));
+        let all = |folder: &Path| ["deva", "devb"].map(|device| pushed(folder, device, "settings.json"));
+        let settled = all(&folder);
+        sync!(folder, b, a, b, a);
+        assert_eq!(all(&folder), settled);
+    }
+}
+
+#[test]
 fn the_time_of_the_upgrade_is_also_read_when_only_milliseconds_were_written() {
     let until: OlderUntil = serde_json::from_value(json!(5)).expect("milliseconds");
     let at = |ms, counter| Hlc { ms, counter, device: "devb".into() };
@@ -287,3 +312,6 @@ fn a_computer_that_does_not_tell_its_version_counts_as_older() {
     sync!(folder, a);
     assert_eq!(presets(&a), EIGHT);
 }
+
+#[path = "older_versions_put_back_tests.rs"]
+mod put_back;

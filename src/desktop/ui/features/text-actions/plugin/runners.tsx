@@ -15,10 +15,10 @@ const runnerSlot = defineSlot<RunnerProps>("island.runner/v1");
 const textActions = windowServices.get(textActionsV1);
 
 function TextActionsRunner({ openIslandPage, openSettings }: RunnerProps) {
-  const [opened, setOpened] = useState({ at: 0, text: "" });
+  const [opened, setOpened] = useState({ at: 0, text: "", isUnsaved: false });
   useEffect(() => {
     const off = textActions.on("open", (event) => {
-      setOpened({ at: Date.now(), text: typeof event?.text === "string" ? event.text : "" });
+      setOpened({ at: Date.now(), text: typeof event?.text === "string" ? event.text : "", isUnsaved: event?.unsaved === true });
       openIslandPage(TEXT_ACTIONS_PAGE);
     });
     return () => void off();
@@ -26,6 +26,7 @@ function TextActionsRunner({ openIslandPage, openSettings }: RunnerProps) {
   textActionsIsland.useProvide(useMemo(() => ({
     openedAt: opened.at,
     text: opened.text,
+    isUnsaved: opened.isUnsaved,
     openTranslationSettings: () => openSettings("aiServices"),
   }), [openSettings, opened]));
   return null;

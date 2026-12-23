@@ -41,15 +41,15 @@ fn a_finished_turn_sounds_by_its_reply_status_marker() {
 
 #[test]
 fn waking_a_background_turn_and_the_first_look_are_quiet_while_compacting_sounds() {
-    assert!(changes(None, &[session("a", "running")]).is_empty());
+    assert!(changes(None, &[session("a", "running")], 0).is_empty());
     let waiting = Looks::next(None, &[after("completed", None, Some("background"))], 0);
-    assert!(changes(Some(&waiting), &[session("a", "running")]).is_empty());
+    assert!(changes(Some(&waiting), &[session("a", "running")], 0).is_empty());
     let running = Looks::next(None, &[session("a", "running")], 0);
     let mut compacting = session("a", "running");
     compacting.compacting = true;
-    let sounds: Vec<SoundEvent> = changes(Some(&running), std::slice::from_ref(&compacting)).into_iter().map(|(event, _)| event).collect();
+    let sounds: Vec<SoundEvent> = changes(Some(&running), std::slice::from_ref(&compacting), 0).into_iter().map(|(event, _)| event).collect();
     assert_eq!(sounds, [SoundEvent::Compact]);
-    assert!(changes(Some(&Looks::next(None, std::slice::from_ref(&compacting), 0)), &[compacting]).is_empty());
+    assert!(changes(Some(&Looks::next(None, std::slice::from_ref(&compacting), 0)), &[compacting], 0).is_empty());
 }
 
 #[test]

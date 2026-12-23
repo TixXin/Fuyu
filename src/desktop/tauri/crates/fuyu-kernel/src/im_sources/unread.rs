@@ -1,4 +1,4 @@
-const SETTLE_MS: i64 = 60_000;
+const SETTLE_MS: i64 = 3 * 60_000;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UnreadBadge {
@@ -73,6 +73,28 @@ mod tests {
         badge.cleared(1_000);
         assert!(!badge.grew_to(5, 9_000));
         assert!(badge.grew_to(6, 12_000));
+    }
+
+    #[test]
+    fn old_messages_that_load_after_a_slow_login_are_not_news() {
+        let mut reopened = UnreadBadge::default();
+        reopened.grew_to(5, 0);
+        reopened.out_of_sight();
+        reopened.cleared(1_000);
+        assert!(!reopened.grew_to(5, 2 * 60_000));
+
+        let mut started_together = UnreadBadge::default();
+        started_together.out_of_sight();
+        started_together.cleared(1_000);
+        assert!(!started_together.grew_to(5, 2 * 60_000));
+    }
+
+    #[test]
+    fn the_first_message_three_minutes_after_an_empty_start_is_news() {
+        let mut started_together = UnreadBadge::default();
+        started_together.out_of_sight();
+        started_together.cleared(1_000);
+        assert!(started_together.grew_to(1, 1_000 + 3 * 60_000));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 import { BatteryCharging, BatteryFull } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import { batteryChipText } from "./batteryPrefs";
-import { useSystemStats } from "./statsStore";
+import { useBarBattery } from "./statsStore";
 import { useBatteryPrefs } from "./useBatteryPrefs";
 import "./batteryDetails.css";
 
@@ -10,7 +10,7 @@ export const BATTERY_CHIP_WIDTH = 56;
 export function BatteryChip() {
   const i18n = useTranslation();
   const bt = i18n.islandWidgets.system.battery;
-  const battery = useSystemStats().stats?.battery ?? null;
+  const battery = useBarBattery();
   const [prefs] = useBatteryPrefs();
   if (!battery) return null;
   const text = batteryChipText(battery, prefs.collapsedMode);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useRef, type RefObject } from "react";
 import { useTranslation } from "../../../i18n";
 import { featureOf, pluginOf, type SettingsCategory } from "../categories";
 import { pageTitle } from "../island-first/pageTitle";
@@ -6,6 +6,7 @@ import { pageWidthOf } from "../pageWidth";
 import { useBuiltinSettingsLayout } from "../slots/builtinLayoutContext";
 import { useFoundRow } from "../useFoundRow";
 import { shownStackPages } from "./stackPages";
+import { useStackPosition } from "./useStackPosition";
 import "./SettingsPageStack.css";
 
 export function SettingsPageStack({ pages, active, scroller, onSelect }: {
@@ -22,17 +23,8 @@ export function SettingsPageStack({ pages, active, scroller, onSelect }: {
   const many = list.length > 1;
   const key = list.join("|");
   const further = list.indexOf(active) > 0;
+  useStackPosition({ page: active, further, pages: key, rowFound: builtin.found?.page === active, section, scroller });
   useFoundRow(builtin.found, active, section);
-  useEffect(() => {
-    const box = scroller.current;
-    if (!box) return;
-    const target = further ? section.current : null;
-    if (!target) {
-      box.scrollTop = 0;
-      return;
-    }
-    box.scrollTop += target.getBoundingClientRect().top - box.getBoundingClientRect().top;
-  }, [active, further, key, scroller]);
   return (
     <div className="settings-stack" data-stack-pages={key}>
       {builtin.banners}

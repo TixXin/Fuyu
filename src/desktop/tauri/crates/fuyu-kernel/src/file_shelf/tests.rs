@@ -611,3 +611,40 @@ fn links_are_packed_as_links() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+#[test]
+fn links_that_lead_out_of_the_folder_are_named_and_a_picked_link_brings_its_content() {
+    use super::convert::pack_paths_to_zip;
+    use std::{io::Read, os::unix::fs::symlink};
+
+    let dir = temp_dir("zip-links-out");
+    let outside = dir.join("outside");
+    let folder = dir.join("folder");
+    std::fs::create_dir_all(&outside).expect("create folder");
+    std::fs::create_dir_all(&folder).expect("create folder");
+    std::fs::write(outside.join("report.txt"), b"report").expect("write file");
+    std::fs::write(folder.join("notes.txt"), b"notes").expect("write file");
+    symlink(outside.join("report.txt"), folder.join("absolute")).expect("link");
+    symlink("../outside/report.txt", folder.join("relative")).expect("link");
+    symlink("absolute", folder.join("twice")).expect("link");
+    symlink("notes.txt", folder.join("inside")).expect("link");
+    let picked = dir.join("picked.txt");
+    symlink(outside.join("report.txt"), &picked).expect("link");
+
+    let packed = pack_paths_to_zip(&[folder, picked.clone()]).expect("pack zip");
+
+    assert_eq!(packed.left_out, ["folder/absolute", "folder/relative", "folder/twice"]);
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(&packed.path).expect("open zip")).expect("read zip");
+    assert!(archive.by_name("folder/inside").expect("inside link").is_symlink());
+    let mut content = String::new();
+    let mut entry = archive.by_name("picked.txt").expect("picked link");
+    assert!(!entry.is_symlink());
+    entry.read_to_string(&mut content).expect("read content");
+    assert_eq!(content, "report");
+    drop(entry);
+
+    std::fs::remove_file(outside.join("report.txt")).expect("lose the target");
+    assert!(pack_paths_to_zip(&[picked]).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}

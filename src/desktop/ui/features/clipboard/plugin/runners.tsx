@@ -5,7 +5,8 @@ import { useIslandContributions } from "../../plugin-kernel/useIslandContributio
 import { matchesClipboardShortcut } from "../shortcut";
 import { useClipboardCopyCard } from "../useClipboardCopyCard";
 import { useClipboardHistory } from "../useClipboardHistory";
-import { clipboardIsland } from "./islandState";
+import { copyRecentClipboardItem, useClipboardRecent } from "../useClipboardRecent";
+import { clipboardDesktop, clipboardIsland } from "./islandState";
 import { OWNER } from "./owner.ts";
 
 type RunnerProps = {
@@ -14,9 +15,14 @@ type RunnerProps = {
   quiet: boolean;
   openIslandPage: (page: "clipboard") => void;
   collapseIsland: () => void;
+  ignoreShortcuts?: boolean;
+  widgetsOnly?: boolean;
+  covered?: boolean;
 };
 
 const runnerSlot = defineSlot<RunnerProps>("island.runner/v1");
+
+const ignore = () => undefined;
 
 function useToggle({ mode, page, openIslandPage, collapseIsland }: RunnerProps) {
   const toggledAt = useRef(0);
@@ -44,10 +50,10 @@ function useShortcutKey(enabled: boolean, shortcut: string, toggle: () => void) 
 
 function ClipboardRunner(props: RunnerProps) {
   const toggle = useToggle(props);
-  const clipboard = useClipboardHistory(toggle);
+  const clipboard = useClipboardHistory(props.ignoreShortcuts ? ignore : toggle);
   const copyCard = useClipboardCopyCard(!props.quiet);
   const { settings } = clipboard.clipboardHistory;
-  useShortcutKey(settings.enabled && settings.shortcutEnabled, settings.shortcut, toggle);
+  useShortcutKey(!props.ignoreShortcuts && settings.enabled && settings.shortcutEnabled, settings.shortcut, toggle);
   const { openIslandPage } = props;
   const openPage = useCallback(() => openIslandPage("clipboard"), [openIslandPage]);
   clipboardIsland.useProvide(useMemo(() => ({ clipboard, copyCard, openPage }), [clipboard, copyCard, openPage]));
@@ -56,4 +62,15 @@ function ClipboardRunner(props: RunnerProps) {
   return null;
 }
 
-runnerSlot.add({ id: "clipboard.runner", component: ClipboardRunner }, OWNER);
+function DesktopClipboardRunner({ covered = false, openIslandPage }: RunnerProps) {
+  const recent = useClipboardRecent(covered);
+  const openPage = useCallback(() => openIslandPage("clipboard"), [openIslandPage]);
+  clipboardDesktop.useProvide(useMemo(() => ({ recent, copy: copyRecentClipboardItem, openPage }), [recent, openPage]));
+  return null;
+}
+
+function ClipboardRunnerHost(props: RunnerProps) {
+  return props.widgetsOnly ? <DesktopClipboardRunner {...props} /> : <ClipboardRunner {...props} />;
+}
+
+runnerSlot.add({ id: "clipboard.runner", component: ClipboardRunnerHost }, OWNER);

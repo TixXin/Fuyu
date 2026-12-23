@@ -13,7 +13,7 @@ const pageSlot = defineSlot<TextActionsPageProps, IslandPageMeta<Readonly<Record
 function TextActionsPage({ mode, page }: TextActionsPageProps) {
   const island = textActionsIsland.use();
   if (!island) return null;
-  return <TextActionsPanel visible={mode === "expanded" && page === TEXT_ACTIONS_PAGE} openedAt={island.openedAt} text={island.text} openTranslationSettings={island.openTranslationSettings} />;
+  return <TextActionsPanel visible={mode === "expanded" && page === TEXT_ACTIONS_PAGE} openedAt={island.openedAt} text={island.text} isUnsaved={island.isUnsaved} openTranslationSettings={island.openTranslationSettings} />;
 }
 
 pageSlot.add({ ...islandPage, component: TextActionsPage }, OWNER);

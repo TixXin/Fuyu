@@ -3,16 +3,17 @@ import { isTauri } from "@tauri-apps/api/core";
 import type { IslandSettings } from "../../../lib/settings/types";
 import { listenTaskbarLyricsOpen, sendTaskbarLyricsAlign } from "./api";
 
-export function useTaskbarLyricsLink(settings: IslandSettings, openMusic: () => void, alignPosition: (positionMs: number) => void) {
+export function useTaskbarLyricsLink(settings: IslandSettings, openMusic: (() => void) | null, alignPosition: (positionMs: number) => void) {
   const wanted = settings.musicEnabled && settings.lyricsTaskbar && isTauri();
   const latest = useRef(openMusic);
   latest.current = openMusic;
+  const listens = openMusic !== null;
 
   useEffect(() => {
-    if (!wanted) return;
+    if (!wanted || !listens) return;
     let didCancel = false;
     let unlisten: (() => void) | null = null;
-    void listenTaskbarLyricsOpen(() => latest.current())
+    void listenTaskbarLyricsOpen(() => latest.current?.())
       .then((nextUnlisten) => {
         if (didCancel) nextUnlisten();
         else unlisten = nextUnlisten;
@@ -22,7 +23,7 @@ export function useTaskbarLyricsLink(settings: IslandSettings, openMusic: () => 
       didCancel = true;
       unlisten?.();
     };
-  }, [wanted]);
+  }, [wanted, listens]);
 
   return useCallback(
     (positionMs: number) => {

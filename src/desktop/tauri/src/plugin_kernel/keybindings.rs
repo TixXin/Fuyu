@@ -112,18 +112,22 @@ fn fire(binding: Binding) {
     let command = binding.command;
     if mode.capture_selection {
         let _ = thread::Builder::new().name("plugin-v3-selection".into()).spawn(move || {
-            let text = if mode.builtin_selection {
-                crate::translation::selection::capture_selection().into_text()
+            let args = if mode.builtin_selection {
+                match crate::translation::selection::capture_selection() {
+                    crate::translation::selection::Captured::Busy => return,
+                    crate::translation::selection::Captured::Unsaved => serde_json::json!({ "text": "", "unsaved": true }),
+                    captured => serde_json::json!({ "text": captured.into_text() }),
+                }
             } else {
-                let Ok(captured) = super::selection::capture_for_hotkey(&plugin_id) else {
+                let Ok(Some(captured)) = super::selection::capture_for_hotkey(&plugin_id) else {
                     return;
                 };
-                captured
+                serde_json::json!({ "text": captured })
             };
             if mode.focus_island {
                 focus_island();
             }
-            super::notify_hotkey(&plugin_id, &command, Some(serde_json::json!({ "text": text })));
+            super::notify_hotkey(&plugin_id, &command, Some(args));
         });
         return;
     }

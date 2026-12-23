@@ -4,10 +4,11 @@ use serde::Serialize;
 
 use crate::background::AgentStartedAlert;
 
-use super::super::sessions::AgentSessionSummary;
+use super::super::{orca_sessions, sessions::AgentSessionSummary};
 
 pub const RECENT_COMPLETION_MS: i64 = 15_000;
 const MAX_KNOWN: usize = 1000;
+const OLD_WAIT_MS: i64 = 5 * 60 * 1000;
 const QUESTION_TOOLS: [&str; 2] = ["AskUserQuestion", "ask_question"];
 
 pub fn session_key(session: &AgentSessionSummary) -> String {
@@ -138,6 +139,16 @@ impl Looks {
     }
 }
 
+pub fn phase_before(previous: &Looks, session: &AgentSessionSummary, now: i64) -> Option<&'static str> {
+    let key = session_key(session);
+    let waited_before = || {
+        orca_sessions::is_from_orca(session)
+            && session.phase == "waiting"
+            && (now - session.updated_at > OLD_WAIT_MS || previous.turn(&key).is_some_and(|turn| turn.ended_at == session.updated_at))
+    };
+    previous.phase(&key).or_else(|| waited_before().then_some("waiting"))
+}
+
 pub fn alert_kind(before: Option<&str>, after: &str, ending: Option<&str>) -> Option<AlertKind> {
     if after == "waiting" && before != Some("waiting") {
         return Some(AlertKind::Waiting);
@@ -173,7 +184,7 @@ pub fn detect<'a>(previous: Option<&Looks>, sessions: &'a [AgentSessionSummary],
             if previous.is_none() && !ended {
                 return None;
             }
-            let before = if ended { Some("running") } else { previous.and_then(|looks| looks.phase(&key)) };
+            let before = if ended { Some("running") } else { previous.and_then(|looks| phase_before(looks, session, now)) };
             let kind = alert_kind(before, session.phase, reply_ending(session))?;
             let on = match kind {
                 AlertKind::Started => match kinds.started {

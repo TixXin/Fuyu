@@ -2,8 +2,18 @@ use std::time::{Duration, Instant};
 
 use clipboard_win::raw;
 
-use super::selection::{read_text, Before, ClipboardPort, CAPTURE_SUSPEND};
-use crate::{clipboard_history::suspend_clipboard_capture, win32::clipboard::open_patiently};
+use super::{
+    selection::{read_text, Before, ClipboardPort, Front, Source, CAPTURE_SUSPEND},
+    selection_keys::{KeyState, KeyWatch},
+};
+use crate::{
+    clipboard_history::suspend_clipboard_capture,
+    win32::{
+        clipboard::{is_empty, is_only_kept_out_of_history, open_patiently, owner_answers, owner_window},
+        input::key_state,
+        process::window_process_id,
+    },
+};
 
 const TAKE_ATTEMPTS: usize = 3;
 const READ_BUDGET: Duration = Duration::from_millis(400);
@@ -27,6 +37,22 @@ const PRIVACY_MARKS: [&str; 4] = [
 ];
 const HIDDEN_MARKS: [&str; 2] = ["ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore"];
 const HISTORY_MARK: &str = "CanIncludeInClipboardHistory";
+const VIRTUAL_FILES: [&str; 3] = ["FileGroupDescriptorW", "FileGroupDescriptor", "FileContents"];
+const LINKS: [&str; 2] = ["UniformResourceLocatorW", "text/x-moz-url"];
+const FILE_CONTENTS: &str = "FileContents";
+const MAIN_NAMES: [&str; 2] = ["HTML Format", "PNG"];
+const EMBEDDED: [&str; 10] = [
+    "Embed Source",
+    "Embedded Object",
+    "Link Source",
+    "Custom Link Source",
+    "Object Descriptor",
+    "Link Source Descriptor",
+    "Link",
+    "Native",
+    "OwnerLink",
+    "ObjectLink",
+];
 const DETAILS: [&str; 5] = ["Preferred DropEffect", "Shell Object Offsets", "Object Descriptor", "Link Source Descriptor", "DropDescription"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,6 +64,14 @@ struct Format {
 impl Format {
     fn is(&self, names: &[&str]) -> bool {
         self.name.as_deref().is_some_and(|name| names.iter().any(|known| known.eq_ignore_ascii_case(name)))
+    }
+
+    fn is_main(&self) -> bool {
+        matches!(self.id, CF_TEXT | CF_OEMTEXT | CF_UNICODETEXT | CF_DIB | CF_DIBV5 | CF_HDROP) || self.is(&MAIN_NAMES)
+    }
+
+    fn is_extra(&self) -> bool {
+        self.is(&EMBEDDED) || self.is(&VIRTUAL_FILES)
     }
 
     fn is_detail(&self) -> bool {
@@ -61,17 +95,39 @@ fn worth_saving(formats: &[Format]) -> Vec<&Format> {
 }
 
 fn collect(formats: &[Format], mut read: impl FnMut(u32) -> Option<Vec<u8>>, mut is_late: impl FnMut(u32) -> bool) -> Option<Saved> {
+    let has_file_list = formats.iter().any(|format| format.is(&VIRTUAL_FILES));
+    if has_file_list && !formats.iter().any(|format| format.id == CF_HDROP || format.is(&LINKS)) {
+        return None;
+    }
     let wanted = worth_saving(formats);
     let mut order: Vec<usize> = (0..wanted.len()).collect();
-    order.sort_by_key(|&index| !(FIRST.contains(&wanted[index].id) || wanted[index].is(&PRIVACY_MARKS)));
-    let mut saved = Vec::new();
+    order.sort_by_key(|&index| match wanted[index] {
+        format if FIRST.contains(&format.id) || format.is(&PRIVACY_MARKS) => 0,
+        format if format.is_extra() => 2,
+        _ => 1,
+    });
+    let mut saved: Vec<(usize, (u32, Vec<u8>))> = Vec::new();
     for index in order {
         let format = wanted[index];
         let is_mark = format.is(&PRIVACY_MARKS);
-        let data = if !is_mark && is_late(format.id) { None } else { read(format.id).filter(|data| !data.is_empty()) };
+        if !is_mark && is_late(format.id) {
+            if format.is_extra() && saved.iter().any(|(index, _)| wanted[*index].is_main()) {
+                eprintln!("embedded objects on the clipboard took too long and were left out before copying a selection");
+                break;
+            }
+            return None;
+        }
+        let data = read(format.id).filter(|data| !data.is_empty());
         if let Some(data) = data.or_else(|| is_mark.then(|| vec![0; 4])) {
             saved.push((index, (format.id, data)));
         }
+    }
+    if has_file_list && !saved.iter().any(|(index, _)| wanted[*index].is_main()) {
+        return None;
+    }
+    let has_contents = saved.iter().any(|(index, _)| wanted[*index].is(&[FILE_CONTENTS]));
+    if !has_contents && formats.iter().any(|format| format.is(&[FILE_CONTENTS])) {
+        saved.retain(|(index, _)| !wanted[*index].is(&VIRTUAL_FILES));
     }
     saved.sort_by_key(|(index, _)| *index);
     let has_content = saved.iter().any(|(index, _)| !wanted[*index].is_detail());
@@ -116,23 +172,44 @@ fn sequence_number() -> Option<u32> {
 #[derive(Default)]
 struct Reading {
     started: Option<Instant>,
-    rendered: Vec<u32>,
 }
 
 impl Reading {
     fn take(&mut self) -> Option<Before<Saved>> {
         let _open = open_patiently()?;
+        let started = *self.started.get_or_insert_with(Instant::now);
+        let is_late = || !owner_answers(READ_BUDGET.saturating_sub(started.elapsed()));
+        if is_late() {
+            return None;
+        }
         let formats: Vec<Format> = raw::EnumFormats::new().map(|id| Format { id, name: raw::format_name_big(id) }).collect();
         let private = marked_private(&formats, read_format);
+        if is_late() {
+            return None;
+        }
         let original = read_open_text();
-        let started = *self.started.get_or_insert_with(Instant::now);
-        let saved = collect(&formats, read_format, |id| started.elapsed() > READ_BUDGET && !self.rendered.contains(&id));
-        self.rendered.extend(saved.iter().flatten().map(|(id, _)| *id));
+        let saved = collect(&formats, read_format, |_| is_late());
         Some(Before { original, private, saved, version: sequence_number() })
     }
 }
 
-pub(super) struct SystemClipboard;
+fn read_key(key: u8) -> KeyState {
+    let (is_down, was_pressed) = key_state(key);
+    KeyState { is_down, was_pressed }
+}
+
+pub(super) struct SystemClipboard {
+    front: Front,
+    takes_unrecorded: bool,
+    keys: Option<KeyWatch>,
+    has_left: bool,
+}
+
+impl SystemClipboard {
+    pub(super) fn new(front: Front, takes_unrecorded: bool) -> Self {
+        Self { front, takes_unrecorded, keys: None, has_left: false }
+    }
+}
 
 impl ClipboardPort for SystemClipboard {
     type Saved = Saved;
@@ -154,17 +231,52 @@ impl ClipboardPort for SystemClipboard {
         crate::clipboard_history::clipboard_marked_private()
     }
 
+    fn may_use_unrecorded(&mut self) -> bool {
+        self.takes_unrecorded && self.source() == Source::Target && is_only_kept_out_of_history()
+    }
+
+    fn source(&mut self) -> Source {
+        if is_empty() {
+            return Source::Cleared;
+        }
+        match owner_window().map(window_process_id) {
+            None | Some(0) => Source::Unknown,
+            Some(process) if self.front.owns(process) => Source::Target,
+            Some(_) => Source::Other,
+        }
+    }
+
+    fn keys_sent(&mut self) {
+        self.keys = Some(KeyWatch::start(read_key));
+    }
+
+    fn user_acted(&mut self) -> Option<bool> {
+        let has_pressed = self.keys.as_mut()?.has_pressed(read_key);
+        let has_left = self.front.has_been_left();
+        self.has_left |= has_left == Some(true);
+        if has_pressed || self.has_left {
+            return Some(true);
+        }
+        has_left
+    }
+
     fn put_back(&mut self, saved: &Saved) -> Result<(), String> {
-        suspend_clipboard_capture(CAPTURE_SUSPEND);
+        self.put_back_over(saved, None).map(|_| ())
+    }
+
+    fn put_back_over(&mut self, saved: &Saved, version: Option<u32>) -> Result<bool, String> {
         let _open = open_patiently().ok_or_else(|| "The clipboard is in use.".to_string())?;
+        if version.is_some() && sequence_number() != version {
+            return Ok(false);
+        }
+        suspend_clipboard_capture(CAPTURE_SUSPEND);
         raw::empty().map_err(|error| error.to_string())?;
-        let mut failed = None;
         for (id, data) in saved {
             if let Err(error) = raw::set_without_clear(*id, data) {
-                failed = Some(format!("format {id}: {error}"));
+                eprintln!("failed to restore clipboard format {id} after copying a selection: {error}");
             }
         }
-        failed.map_or(Ok(()), Err)
+        Ok(true)
     }
 
     fn version(&mut self) -> Option<u32> {
@@ -173,105 +285,5 @@ impl ClipboardPort for SystemClipboard {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn plain(id: u32) -> Format {
-        Format { id, name: None }
-    }
-
-    fn named(id: u32, name: &str) -> Format {
-        Format { id, name: Some(name.to_string()) }
-    }
-
-    fn ids(saved: Option<Saved>) -> Option<Vec<u32>> {
-        saved.map(|saved| saved.into_iter().map(|(id, _)| id).collect())
-    }
-
-    #[test]
-    fn copied_files_and_formatted_text_are_kept_whole_and_in_order() {
-        let files = [named(0xC001, "Shell IDList Array"), named(0xC002, "DataObject"), plain(CF_HDROP), named(0xC003, "Preferred DropEffect")];
-        assert_eq!(ids(collect(&files, |id| Some(vec![id as u8]), |_| false)), Some(vec![0xC001, CF_HDROP, 0xC003]));
-        let rich = [named(0xC010, "HTML Format"), plain(CF_UNICODETEXT), named(0xC011, "Rich Text Format"), plain(16), plain(CF_TEXT), plain(CF_OEMTEXT)];
-        assert_eq!(ids(collect(&rich, |id| Some(vec![id as u8]), |_| false)), Some(vec![0xC010, CF_UNICODETEXT, 0xC011, 16]));
-    }
-
-    #[test]
-    fn a_picture_is_saved_once_and_never_as_a_drawing_handle() {
-        let picture = [plain(2), plain(CF_DIBV5), named(0xC020, "PNG"), plain(CF_DIB), plain(14), plain(0x301)];
-        assert_eq!(ids(collect(&picture, |_| Some(vec![1]), |_| false)), Some(vec![CF_DIBV5, 0xC020]));
-    }
-
-    #[test]
-    fn a_private_mark_survives_even_without_data() {
-        let secret = [plain(CF_UNICODETEXT), named(0xC030, "Clipboard Viewer Ignore"), named(0xC031, "CanIncludeInClipboardHistory")];
-        let read = |id| (id == CF_UNICODETEXT).then(|| vec![65, 0, 0, 0]);
-        assert_eq!(collect(&secret, read, |_| false), Some(vec![(CF_UNICODETEXT, vec![65, 0, 0, 0]), (0xC030, vec![0; 4]), (0xC031, vec![0; 4])]));
-    }
-
-    #[test]
-    fn slow_formats_are_left_out_but_the_text_and_files_come_first() {
-        let formats = [named(0xC040, "Slow"), named(0xC041, "Slower"), plain(CF_UNICODETEXT)];
-        let reads = std::cell::Cell::new(0);
-        let read = |_| {
-            reads.set(reads.get() + 1);
-            Some(vec![1])
-        };
-        assert_eq!(ids(collect(&formats, read, |_| reads.get() > 0)), Some(vec![CF_UNICODETEXT]));
-    }
-
-    #[test]
-    fn a_clipboard_that_cannot_be_saved_is_told_apart_from_an_empty_one() {
-        assert_eq!(collect(&[], |_| None, |_| false), Some(Vec::new()));
-        assert_eq!(collect(&[plain(14)], |_| Some(vec![1]), |_| false), None);
-        assert_eq!(collect(&[plain(CF_DIB), named(0xC030, "Clipboard Viewer Ignore")], |_| None, |_| false), None);
-    }
-
-    #[test]
-    fn a_private_mark_is_known_however_its_name_is_spelled() {
-        let secret = [plain(CF_UNICODETEXT), named(0xC030, "clipboard viewer ignore"), named(0xC032, "dataobject")];
-        let read = |id| (id != 0xC030).then(|| vec![65, 0]);
-        assert_eq!(collect(&secret, read, |_| false), Some(vec![(CF_UNICODETEXT, vec![65, 0]), (0xC030, vec![0; 4])]));
-    }
-
-    #[test]
-    fn a_clipboard_whose_content_cannot_be_read_is_not_saved_as_its_leftover_details() {
-        let text = [plain(CF_UNICODETEXT), plain(CF_LOCALE), named(0xC050, "Preferred DropEffect")];
-        assert_eq!(collect(&text, |id| (id != CF_UNICODETEXT).then(|| vec![1]), |_| false), None);
-        assert_eq!(ids(collect(&[plain(CF_LOCALE)], |_| Some(vec![1]), |_| false)), Some(vec![CF_LOCALE]));
-    }
-
-    #[test]
-    fn a_history_mark_that_cannot_be_read_counts_as_private() {
-        let marked = [plain(CF_UNICODETEXT), named(0xC031, "CanIncludeInClipboardHistory")];
-        for (mark, private) in [(Some(vec![1, 0, 0, 0]), false), (Some(vec![0; 4]), true), (Some(vec![1]), true), (None, true)] {
-            assert_eq!(marked_private(&marked, |_| mark.clone()), private, "{mark:?}");
-        }
-        assert!(marked_private(&[named(0xC030, "clipboard viewer ignore")], |_| None));
-        assert!(!marked_private(&[plain(CF_UNICODETEXT)], |_| None));
-    }
-
-    fn taken(text: &str, private: bool, version: u32) -> Before<Saved> {
-        Before { original: Some(text.to_string()), private, saved: Some(Vec::new()), version: Some(version) }
-    }
-
-    #[test]
-    fn a_clipboard_that_changes_while_it_is_read_is_read_again() {
-        let mut takes = vec![taken("482913", true, 2), taken("hello", false, 1)];
-        let before = settled(|| takes.pop(), || Some(2));
-        assert_eq!((before.original.as_deref(), before.private, before.version), (Some("482913"), true, Some(2)));
-    }
-
-    #[test]
-    fn a_clipboard_that_cannot_be_read_in_one_go_is_private_and_not_saved() {
-        let mut now = 0;
-        let restless = settled(|| Some(taken("482913", false, 0)), || {
-            now += 1;
-            Some(now)
-        });
-        assert_eq!((restless.original, restless.private, restless.saved), (None, true, None));
-        assert_eq!(now, TAKE_ATTEMPTS as u32);
-        let busy = settled(|| None, || Some(1));
-        assert_eq!((busy.original, busy.private, busy.saved), (None, true, None));
-    }
-}
+#[path = "selection_clipboard_tests.rs"]
+mod tests;

@@ -75,6 +75,23 @@ test("custom-loader unit tests follow transitive imports of loaded files, while 
   assert.deepEqual(tests(["src/ui/Shell.tsx"]), ["tests/unit/loader.test.mjs", "tests/unit/mention-only.test.mjs"]);
 });
 
+test("a test that starts a script as a process is picked when a file that script imports changes", (t) => {
+  const root = fixture({
+    "scripts/mq/mq.mjs": 'import { verify } from "./verify.mjs";\nverify();',
+    "scripts/mq/verify.mjs": 'export const verify = () => {};',
+    "src/ui/Shell.ts": 'import "./leaf.ts";',
+    "src/ui/leaf.ts": "export const leaf = 1;",
+    "tests/scripts/starts.test.mjs": 'import { spawn } from "node:child_process";\nconst MQ = path.resolve(here, "../../scripts/mq/mq.mjs");\nspawn(process.execPath, [MQ, "verify"]);',
+    "tests/scripts/names-source.test.mjs": 'import { spawnSync } from "node:child_process";\nspawnSync("git", ["log", "--", "src/ui/Shell.ts"]);',
+    "tests/scripts/only-mentions.test.mjs": 'const file = "scripts/mq/mq.mjs";\nvoid file;',
+  });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const unitTests = ["starts", "names-source", "only-mentions"].map((name) => path.join(root, "tests/scripts", `${name}.test.mjs`));
+  const tests = (changed) => select({ changed, pages: [], unitTests, root }).tests;
+  assert.deepEqual(tests(["scripts/mq/verify.mjs"]), ["tests/scripts/starts.test.mjs"]);
+  assert.deepEqual(tests(["src/ui/leaf.ts"]), []);
+});
+
 test("custom-loader tests using base directory literals or imported test helpers follow loaded targets and their transitive imports", (t) => {
   const root = fixture({
     "src/desktop/ui/windows/island/shader.ts": 'import { palette } from "./palette";\nexport { palette };',

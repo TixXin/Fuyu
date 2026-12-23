@@ -74,6 +74,11 @@ impl Timing {
     pub fn stall_backoff(&self, stalls: u32) -> Duration {
         doubled(self.stall_backoff, stalls, self.max_stall_backoff)
     }
+
+    pub fn longest_outage(&self) -> Duration {
+        let start = self.busy_patience.max(self.ready_within) + self.ready_within / READY_CHECKS * 2;
+        self.max_stall_backoff.max(self.max_backoff) + start + self.stop_grace
+    }
 }
 
 pub trait Containment: Send + Sync {

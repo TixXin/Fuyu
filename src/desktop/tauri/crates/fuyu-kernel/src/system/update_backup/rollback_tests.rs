@@ -9,7 +9,8 @@ use serde_json::json;
 
 use super::{
     rollback::{self, AtStartup, Rollback},
-    store::{self, Request, BACKUP_DIR, PENDING},
+    store::{self, Request, BACKUP_DIR, KEEP, PENDING},
+    RestoreFailure,
 };
 use crate::locale::Locale;
 
@@ -24,7 +25,30 @@ fn temp_home(name: &str) -> PathBuf {
 }
 
 fn backup(home: &Path, from: &str, to: &str, at: i64, stamp: &str, snapshot: &str) {
-    store::create(home, &Request { from_version: from, to_version: to, snapshot, now_millis: at, stamp }).unwrap();
+    backup_keeping(home, from, to, at, stamp, snapshot, None);
+}
+
+fn backup_keeping(home: &Path, from: &str, to: &str, at: i64, stamp: &str, snapshot: &str, keep_id: Option<&str>) {
+    store::create(home, &Request { from_version: from, to_version: to, snapshot, now_millis: at, stamp, keep_id }).unwrap();
+}
+
+fn protective_backup(home: &Path, day: i64) {
+    backup_keeping(home, "0.4.1", "0.4.0", day, &format!("202612{day}-100000"), "{}", Some(OLD));
+}
+
+fn ordinary_backup(home: &Path, day: i64) {
+    backup(home, "0.4.1", "0.4.2", day, &format!("202612{day}-100000"), "{}");
+}
+
+fn home_whose_oldest_of_three_backups_is(name: &str) -> PathBuf {
+    let home = home_with_an_old_and_a_kept_backup(name);
+    ordinary_backup(&home, 23);
+    home
+}
+
+fn kept_ids(home: &Path) -> Vec<String> {
+    let list = serde_json::to_value(store::list(home)).unwrap();
+    list["backups"].as_array().unwrap().iter().map(|backup| backup["id"].as_str().unwrap().to_owned()).collect()
 }
 
 fn home_with_an_old_and_a_kept_backup(name: &str) -> PathBuf {
@@ -109,6 +133,69 @@ fn a_failed_install_can_be_settled_by_any_window_without_a_restart() {
 }
 
 #[test]
+fn a_full_disk_does_not_lose_what_the_page_held_before_going_back() {
+    let home = home_with_an_old_and_a_kept_backup("disk-full");
+    prepare(&home, "0.4.0");
+    fs::create_dir(home.join(BACKUP_DIR).join("rollback-unfinished.json.tmp")).unwrap();
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::RollbackUnfinished("0.4.0".into()));
+    assert!(!marker(&home).exists());
+    let state = rollback::state(&home);
+    assert!(!state.pending);
+    let unfinished = state.unfinished.expect("nothing new can be written, the note is still there");
+    assert_eq!(unfinished.to_version, "0.4.0");
+    assert_eq!(unfinished.local_storage.unwrap()["fuyu-daily-widgets"], "written while downloading");
+    let _ = fs::remove_dir_all(&home);
+}
+
+fn home_with_a_noted_rollback(name: &str) -> PathBuf {
+    let home = home_with_an_old_and_a_kept_backup(name);
+    prepare(&home, "0.4.0");
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::RollbackUnfinished("0.4.0".into()));
+    home
+}
+
+fn age_the_note(home: &Path, hours: i64) {
+    let path = home.join(BACKUP_DIR).join("rollback-unfinished.json");
+    let mut note: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    note["preparedAt"] = json!(note["preparedAt"].as_i64().unwrap() - hours * 3_600_000);
+    fs::write(&path, note.to_string()).unwrap();
+}
+
+#[test]
+fn an_unfinished_rollback_is_forgotten_after_other_versions_were_used() {
+    for (name, running, hours) in [("noted-other-version", "0.4.2", 0), ("noted-weeks-ago", "0.4.1", 21 * 24)] {
+        let home = home_with_a_noted_rollback(name);
+        age_the_note(&home, hours);
+        assert_eq!(rollback::apply_at_startup(&home, running), AtStartup::Nothing);
+        let state = rollback::state(&home);
+        assert!(!state.pending && state.unfinished.is_none(), "{name}: data saved since then must stay");
+        assert!(!home.join(BACKUP_DIR).join("rollback-local-storage.json").exists());
+        let _ = fs::remove_dir_all(&home);
+    }
+}
+
+#[test]
+fn an_unfinished_rollback_can_still_be_settled_after_starting_the_same_version_again() {
+    let home = home_with_a_noted_rollback("noted-same-version");
+    age_the_note(&home, 23);
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Nothing);
+    assert!(rollback::state(&home).unfinished.unwrap().local_storage.is_some());
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_rollback_found_unfinished_at_this_start_counts_however_old_it_is() {
+    let home = home_with_an_old_and_a_kept_backup("found-late");
+    prepare(&home, "0.4.0");
+    let mut pending: serde_json::Value = serde_json::from_str(&fs::read_to_string(marker(&home)).unwrap()).unwrap();
+    pending["preparedAt"] = json!(1);
+    fs::write(marker(&home), pending.to_string()).unwrap();
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::RollbackUnfinished("0.4.0".into()));
+    assert!(rollback::state(&home).unfinished.is_some());
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
 fn an_ordinary_update_after_a_stuck_rollback_marker_keeps_the_current_data() {
     let home = home_with_an_old_and_a_kept_backup("stuck");
     prepare(&home, "0.4.0");
@@ -164,12 +251,8 @@ fn restoring_without_going_back_a_version_works_on_any_version() {
 fn a_restore_cut_off_halfway_is_finished_on_the_next_start() {
     let home = home_with_an_old_and_a_kept_backup("cut-off");
     store::prepare_restore(&home, OLD).unwrap();
-    let mut replaced = 0;
     let cut_off = catch_unwind(AssertUnwindSafe(|| {
-        store::apply_watched(&home, &mut |_| {
-            replaced += 1;
-            assert!(replaced < 2, "the power goes out");
-        })
+        store::apply_watched(&home, &mut |file| assert!(!file.ends_with("todos.json"), "the power goes out"))
     }));
     assert!(cut_off.is_err());
     assert_eq!(fs::read_to_string(home.join("settings.json")).unwrap(), "old settings");
@@ -231,10 +314,56 @@ fn the_user_is_told_when_going_back_or_restoring_did_not_finish() {
     assert!(zh.detail.unwrap().contains("没有换成旧备份"));
     let en = rollback::startup_reminder(&unfinished, Locale::English).expect("reminder");
     assert!(en.title.contains("0.4.0") && en.title.is_ascii());
-    let failed = rollback::startup_reminder(&AtStartup::Failed("disk full".into()), Locale::Chinese).expect("reminder");
+    let failed = rollback::startup_reminder(&AtStartup::Failed(RestoreFailure::Stopped("cut off".into())), Locale::Chinese).expect("reminder");
     assert!(failed.title.contains("恢复"));
     assert_ne!(failed.id, zh.id);
     for quiet in [AtStartup::Nothing, AtStartup::Restored(OLD.into())] {
         assert!(rollback::startup_reminder(&quiet, Locale::English).is_none());
     }
+}
+
+#[test]
+fn the_backup_picked_for_going_back_outlives_the_one_made_to_protect_the_current_data() {
+    let home = home_whose_oldest_of_three_backups_is("picked");
+    protective_backup(&home, 24);
+    assert_eq!(kept_ids(&home).len(), KEEP + 1);
+    prepare(&home, "0.4.0");
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.0"), AtStartup::Restored(OLD.into()));
+    assert_eq!(todos(&home), "old todos");
+    assert_eq!(kept_ids(&home).len(), KEEP, "the extra one goes once the restore is done");
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn the_picked_backup_is_still_there_when_the_power_goes_out_before_it_is_marked() {
+    let home = home_whose_oldest_of_three_backups_is("unmarked");
+    protective_backup(&home, 24);
+    ordinary_backup(&home, 25);
+    protective_backup(&home, 26);
+    assert!(kept_ids(&home).contains(&OLD.to_owned()));
+    prepare(&home, "0.4.0");
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::RollbackUnfinished("0.4.0".into()));
+    assert!(kept_ids(&home).contains(&OLD.to_owned()), "going back can be tried again");
+    for day in 27..30 {
+        ordinary_backup(&home, day);
+    }
+    assert_eq!(kept_ids(&home).len(), KEEP, "a rollback that was dropped does not hold on to it for good");
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_backup_waiting_to_be_restored_is_not_cleared_by_newer_ones() {
+    let home = home_whose_oldest_of_three_backups_is("waiting");
+    store::prepare_restore(&home, OLD).unwrap();
+    for day in 24..28 {
+        ordinary_backup(&home, day);
+    }
+    assert_eq!(kept_ids(&home).len(), KEEP + 1);
+    let cut_off = catch_unwind(AssertUnwindSafe(|| store::apply_watched(&home, &mut |_| panic!("the power goes out"))));
+    assert!(cut_off.is_err());
+    ordinary_backup(&home, 28);
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Restored(OLD.into()));
+    assert_eq!(todos(&home), "old todos");
+    assert_eq!(kept_ids(&home).len(), KEEP);
+    let _ = fs::remove_dir_all(&home);
 }

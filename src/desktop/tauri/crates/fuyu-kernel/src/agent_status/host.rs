@@ -15,7 +15,7 @@ use crate::system::power_mode::{self, PowerMode, PowerRuntimeState};
 use super::{
     env::{self, windows_home_dir},
     failure_reason::SessionFailureReason,
-    notifications, remote_sessions, scan_hub, session_host, session_scan,
+    notifications, orca_sessions, remote_sessions, scan_hub, session_host, session_scan,
     sessions::AgentSessionSummary,
     snapshot::{self, AgentStatusSnapshot},
 };
@@ -465,15 +465,15 @@ fn observe_digest(next: HostDigest, now_ms: i64) -> bool {
     record_change_at(&mut seen, next, activity, &mut emitted, now_ms)
 }
 
-fn is_busy(answer: &AgentSessions) -> bool {
-    answer.sessions.iter().any(|session| matches!(session.phase.as_str(), "running" | "waiting"))
+pub fn is_busy(answer: &AgentSessions, now: i64) -> bool {
+    answer.sessions.iter().any(|session| orca_sessions::keeps_busy(&session.phase, &session.session_id, now))
         || answer.others.iter().any(|other| matches!(other.phase.as_str(), "running" | "waiting"))
 }
 
 fn observe(answer: &AgentSessions) {
     let now = snapshot::current_unix_millis();
     LAST_SCAN_MS.store(now, Ordering::Relaxed);
-    let busy = is_busy(answer);
+    let busy = is_busy(answer, now);
     BUSY.store(busy, Ordering::Relaxed);
     let changed = observe_digest(digest_of(answer), now);
     if busy || changed {

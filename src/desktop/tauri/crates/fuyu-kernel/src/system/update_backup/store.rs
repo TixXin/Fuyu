@@ -9,7 +9,10 @@ use std::{
 
 use fuyu_base::user_error::UserError;
 
-use super::rollback::Rollback;
+use super::{
+    restore::{self, RestoreFailure},
+    rollback::Rollback,
+};
 
 pub const BACKUP_DIR: &str = "backups";
 pub const PREFIX: &str = "pre-update-";
@@ -17,15 +20,15 @@ const TEMP_PREFIX: &str = ".tmp-";
 pub const KEEP: usize = 3;
 const MANIFEST: &str = "manifest.json";
 const LOCAL_STORAGE: &str = "local-storage.json";
-const FILES_DIR: &str = "files";
-const SETTINGS_FILE: &str = crate::settings_file::FILE_NAME;
-const SETTINGS_TIMES: &str = crate::sync::settings_meta::FILE_NAME;
+pub(super) const FILES_DIR: &str = "files";
+pub(super) const SETTINGS_FILE: &str = crate::settings_file::FILE_NAME;
+pub(super) const SETTINGS_TIMES: &str = crate::sync::settings_meta::FILE_NAME;
 pub const PENDING: &str = "restore-pending.json";
 const PROGRESS: &str = "restore-progress.json";
 const MAX_ATTEMPTS: u32 = 3;
 const RESTORED: &str = "restored.json";
-const CLIPBOARD_DB: &str = "clipboard-history.db";
-const CLIPBOARD_JSON: &str = "clipboard-history.json";
+pub(super) const CLIPBOARD_DB: &str = "clipboard-history.db";
+pub(super) const CLIPBOARD_JSON: &str = "clipboard-history.json";
 const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_SNAPSHOT_BYTES: usize = 64 * 1024 * 1024;
@@ -79,6 +82,8 @@ pub struct Manifest {
     pub skipped: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings_times: Option<Entry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keeps: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -107,6 +112,7 @@ pub struct Request<'a> {
     pub snapshot: &'a str,
     pub now_millis: i64,
     pub stamp: &'a str,
+    pub keep_id: Option<&'a str>,
 }
 
 pub(super) fn failed(error: impl std::fmt::Display) -> UserError {
@@ -186,7 +192,7 @@ fn relative_text(path: &Path) -> String {
     path.components().map(|part| part.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
 }
 
-fn safe_relative(text: &str) -> Option<PathBuf> {
+pub(super) fn safe_relative(text: &str) -> Option<PathBuf> {
     let path = PathBuf::from(text);
     let ok = !text.is_empty()
         && path.components().all(|part| matches!(part, std::path::Component::Normal(_)))
@@ -198,7 +204,7 @@ fn write_checked(path: &Path, bytes: &[u8]) -> Result<Entry, UserError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(failed)?;
     }
-    fs::write(path, bytes).map_err(failed)?;
+    fuyu_base::fs_write::write_one_of_many(path, bytes).map_err(failed)?;
     let expected = sha256(bytes);
     let written = fs::read(path).map_err(failed)?;
     if sha256(&written) != expected {
@@ -230,11 +236,13 @@ pub fn create(home: &Path, request: &Request) -> Result<BackupSummary, UserError
         let _ = fs::remove_dir_all(&temp);
         failed("the copy did not match after writing")
     })?;
+    fuyu_base::fs_write::settle_folders([temp.as_path()]);
     fs::rename(&temp, root.join(&id)).map_err(|error| {
         let _ = fs::remove_dir_all(&temp);
         failed(error)
     })?;
-    prune(&root, KEEP);
+    fuyu_base::fs_write::settle_folders([root.as_path()]);
+    prune(&root);
     Ok(summary(&id, &manifest))
 }
 
@@ -275,13 +283,14 @@ fn fill(home: &Path, dir: &Path, keys: &BTreeMap<String, String>, request: &Requ
         files,
         skipped,
         settings_times,
+        keeps: request.keep_id.filter(|id| is_backup_id(id)).map(str::to_owned),
     };
     let text = serde_json::to_vec_pretty(&manifest).map_err(failed)?;
     write_checked(&dir.join(MANIFEST), &text)?;
     Ok(manifest)
 }
 
-fn check(path: &Path, entry: &Entry) -> Result<Vec<u8>, UserError> {
+pub(super) fn check(path: &Path, entry: &Entry) -> Result<Vec<u8>, UserError> {
     let bytes = fs::read(path).map_err(|_| corrupt(&entry.path))?;
     if bytes.len() as u64 != entry.size || sha256(&bytes) != entry.sha256 {
         return Err(corrupt(&entry.path));
@@ -334,17 +343,31 @@ fn backups(root: &Path) -> Vec<(String, Manifest)> {
     found
 }
 
+pub fn updates_since(home: &Path, since: i64) -> Vec<(String, String)> {
+    let made_since = backups(&home.join(BACKUP_DIR)).into_iter().filter(|(_, manifest)| manifest.created_at > since);
+    made_since.map(|(_, manifest)| (manifest.from_version, manifest.to_version)).collect()
+}
+
 fn remove_leftovers(root: &Path) {
     let Ok(entries) = fs::read_dir(root) else { return };
+    let restoring = waiting(root).is_some();
     for entry in entries.flatten() {
-        if entry.file_name().to_string_lossy().starts_with(TEMP_PREFIX) {
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with(TEMP_PREFIX) && !(restoring && name == restore::STAGING) {
             let _ = fs::remove_dir_all(entry.path());
         }
     }
 }
 
-pub fn prune(root: &Path, keep: usize) {
-    for (id, _) in backups(root).into_iter().skip(keep) {
+fn prune(root: &Path) {
+    let found = backups(root);
+    let mut wanted: Vec<String> = found.iter().take(KEEP).filter_map(|(_, manifest)| manifest.keeps.clone()).collect();
+    wanted.extend(waiting(root).map(|pending| pending.id));
+    remove_older(root, &found, &wanted);
+}
+
+fn remove_older(root: &Path, found: &[(String, Manifest)], wanted: &[String]) {
+    for (id, _) in found.iter().skip(KEEP).filter(|(id, _)| !wanted.contains(id)) {
         let _ = fs::remove_dir_all(root.join(id));
     }
 }
@@ -422,6 +445,13 @@ pub(super) fn pending_rollback(home: &Path) -> Option<Rollback> {
     waiting(&home.join(BACKUP_DIR))?.rollback
 }
 
+pub(super) fn rename_marker(home: &Path, name: &str) -> std::io::Result<()> {
+    let root = home.join(BACKUP_DIR);
+    fuyu_base::fs_write::rename_file(&root.join(PENDING), &root.join(name))?;
+    let _ = fuyu_base::fs_write::remove_file(&root.join(PROGRESS));
+    Ok(())
+}
+
 pub(super) fn drop_marker(home: &Path) {
     let root = home.join(BACKUP_DIR);
     match fuyu_base::fs_write::remove_file(&root.join(PENDING)) {
@@ -430,6 +460,13 @@ pub(super) fn drop_marker(home: &Path) {
         }
         Err(error) => eprintln!("could not clear the restore marker: {error}"),
     }
+}
+
+fn not_ready(failure: RestoreFailure) -> UserError {
+    if let RestoreFailure::NoRoom { megabytes } = failure {
+        return UserError::new("updateBackup.noRoom", "There is not enough free disk space to restore this backup.").arg("megabytes", megabytes);
+    }
+    UserError::new("updateBackup.notReady", "Could not get this backup ready to restore.").detail(failure)
 }
 
 fn not_found() -> UserError {
@@ -449,9 +486,22 @@ pub(super) fn prepare(home: &Path, id: &str, rollback: Option<&Rollback>) -> Res
     let manifest = read_manifest(&dir).ok_or_else(not_found)?;
     let snapshot = verify(&dir, &manifest)?;
     let keys: BTreeMap<String, String> = serde_json::from_slice(&snapshot).map_err(|_| corrupt(LOCAL_STORAGE))?;
+    restore::clear(home);
+    restore::get_ready(home, &dir, &manifest, false).map_err(|failure| {
+        restore::clear(home);
+        not_ready(failure)
+    })?;
+    if rollback.is_some() {
+        restore::clear(home);
+    }
     let pending = Pending { id: id.into(), prepared_at: Some(chrono::Utc::now().timestamp_millis()), rollback: rollback.cloned() };
-    let marker = serde_json::to_vec(&pending).map_err(failed)?;
-    fuyu_base::fs_write::replace_file(&root.join(PENDING), &marker).map_err(failed)?;
+    let marked = serde_json::to_vec(&pending).map_err(|error| error.to_string()).and_then(|marker| {
+        fuyu_base::fs_write::replace_file_durably(&root.join(PENDING), &marker).map_err(|error| error.to_string())
+    });
+    marked.map_err(|error| {
+        restore::clear(home);
+        not_ready(RestoreFailure::Stopped(error))
+    })?;
     Ok(keys)
 }
 
@@ -461,113 +511,64 @@ pub fn cancel_restore(home: &Path) -> Result<(), UserError> {
         UserError::new("updateBackup.cancelFailed", "Could not clear the pending backup restore.").detail(error)
     })?;
     let _ = fuyu_base::fs_write::remove_file(&root.join(PROGRESS));
+    restore::clear(home);
     Ok(())
-}
-
-fn settle_clipboard_db(home: &Path, manifest: &Manifest, now: i64) {
-    let restores = |name: &str| manifest.files.iter().any(|entry| entry.path == name);
-    if restores(CLIPBOARD_DB) {
-        for side in ["-wal", "-shm"] {
-            let _ = fs::remove_file(home.join(format!("{CLIPBOARD_DB}{side}")));
-        }
-    } else if restores(CLIPBOARD_JSON) && home.join(CLIPBOARD_DB).exists() {
-        for side in ["", "-wal", "-shm"] {
-            let from = home.join(format!("{CLIPBOARD_DB}{side}"));
-            if from.exists() {
-                let _ = fs::rename(&from, home.join(format!("{CLIPBOARD_DB}{side}.before-restore-{now}")));
-            }
-        }
-    }
 }
 
 pub fn restored_marker(home: &Path) -> PathBuf {
     home.join(BACKUP_DIR).join(RESTORED)
 }
 
-fn drop_settings_times(home: &Path) -> Result<(), String> {
-    match fs::remove_file(home.join(SETTINGS_TIMES)) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(format!("{SETTINGS_TIMES}: {error}")),
-        _ => Ok(()),
-    }
-}
-
-pub fn apply_pending(home: &Path) -> Result<Option<String>, String> {
+pub fn apply_pending(home: &Path) -> Result<Option<String>, RestoreFailure> {
     apply_watched(home, &mut |_| {})
 }
 
-pub(super) fn apply_watched(home: &Path, replacing: &mut dyn FnMut(&str)) -> Result<Option<String>, String> {
+pub(super) fn apply_watched(home: &Path, before_step: &mut dyn FnMut(&str)) -> Result<Option<String>, RestoreFailure> {
     let root = home.join(BACKUP_DIR);
     let Some(Marked { text, pending: Pending { id, .. }, earlier }) = marked(&root) else {
         let _ = fs::remove_file(root.join(PENDING));
+        restore::clear(home);
         return Ok(None);
     };
     if earlier.settled {
         drop_marker(home);
+        restore::clear(home);
         return Ok(None);
     }
+    restore::free_reserved(home);
     let mut progress = Progress { marker: text, attempts: earlier.attempts + 1, settled: false };
     let restored = if earlier.attempts >= MAX_ATTEMPTS {
-        Err(format!("backup {id} was cut off {MAX_ATTEMPTS} times"))
+        Err(RestoreFailure::Stopped(format!("backup {id} was cut off {MAX_ATTEMPTS} times")))
     } else {
-        note(&root, &progress).and_then(|()| put_back(home, &root.join(&id), &id, replacing))
+        note(&root, &progress)
+            .or_else(|failure| {
+                if earlier.attempts == 0 {
+                    return Err(failure);
+                }
+                eprintln!("{failure}");
+                Ok(())
+            })
+            .and_then(|()| restore::put_back(home, &root.join(&id), &id, before_step))
+            .map_err(|failure| match failure {
+                RestoreFailure::NoRoom { .. } | RestoreFailure::Unusable(_) if earlier.attempts > 0 => RestoreFailure::Stopped(failure.to_string()),
+                other => other,
+            })
     };
     progress.settled = true;
     if let Err(error) = note(&root, &progress) {
         eprintln!("{error}");
     }
     drop_marker(home);
+    restore::clear(home);
+    if restored.is_ok() {
+        remove_older(&root, &backups(&root), &[]);
+    }
     restored.map(|()| Some(id))
 }
 
-fn note(root: &Path, progress: &Progress) -> Result<(), String> {
+fn note(root: &Path, progress: &Progress) -> Result<(), RestoreFailure> {
     serde_json::to_vec(progress)
-        .map_err(|error| error.to_string())
-        .and_then(|text| fuyu_base::fs_write::replace_file(&root.join(PROGRESS), &text).map_err(|error| error.to_string()))
-        .map_err(|error| format!("could not note how far the restore got: {error}"))
-}
-
-fn put_back(home: &Path, dir: &Path, id: &str, replacing: &mut dyn FnMut(&str)) -> Result<(), String> {
-    let manifest = read_manifest(dir).ok_or_else(|| format!("backup {id} is missing"))?;
-    verify(dir, &manifest).map_err(|error| format!("backup {id} is damaged: {error}"))?;
-    let marker = serde_json::json!({ "id": id }).to_string();
-    fuyu_base::fs_write::replace_file(&restored_marker(home), marker.as_bytes()).map_err(|error| format!("could not note the restore for sync: {error}"))?;
-    let times_in_backup = manifest.settings_times.is_some().then(|| fs::read(dir.join(FILES_DIR).join(SETTINGS_TIMES)));
-    let settings_times = times_in_backup.transpose().map_err(|error| format!("{SETTINGS_TIMES}: {error}"))?;
-    settle_clipboard_db(home, &manifest, chrono::Utc::now().timestamp_millis());
-    for entry in &manifest.files {
-        let Some(relative) = safe_relative(&entry.path) else { continue };
-        replacing(&entry.path);
-        let bytes = fs::read(dir.join(FILES_DIR).join(&relative)).map_err(|error| format!("{}: {error}", entry.path))?;
-        let target = home.join(&relative);
-        if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", entry.path))?;
-        }
-        if entry.path == SETTINGS_FILE {
-            replace_settings(home, &bytes, settings_times.as_deref())?;
-        } else {
-            fuyu_base::fs_write::replace_file(&target, &bytes).map_err(|error| format!("{}: {error}", entry.path))?;
-        }
-    }
-    Ok(())
-}
-
-fn replace_settings(home: &Path, settings: &[u8], times: Option<&[u8]>) -> Result<(), String> {
-    let put = |name: &str, bytes: &[u8]| fuyu_base::fs_write::replace_file(&home.join(name), bytes).map_err(|error| format!("{name}: {error}"));
-    let earlier = read_if_there(&home.join(SETTINGS_TIMES))?;
-    drop_settings_times(home)?;
-    if let Err(error) = put(SETTINGS_FILE, settings) {
-        if let Some(Err(lost)) = earlier.map(|bytes| put(SETTINGS_TIMES, &bytes)) {
-            eprintln!("could not put the times of the settings back: {lost}");
-        }
-        return Err(error);
-    }
-    times.map_or(Ok(()), |bytes| put(SETTINGS_TIMES, bytes))
-}
-
-fn read_if_there(path: &Path) -> Result<Option<Vec<u8>>, String> {
-    match fs::read(path) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!("{}: {error}", path.display())),
-    }
+        .map_err(std::io::Error::from)
+        .and_then(|text| fuyu_base::fs_write::replace_file_durably(&root.join(PROGRESS), &text))
+        .map_err(|error| RestoreFailure::from_write("could not note how far the restore got", &error, 1))
 }

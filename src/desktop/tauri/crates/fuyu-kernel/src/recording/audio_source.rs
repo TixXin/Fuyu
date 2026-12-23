@@ -4,12 +4,7 @@ use std::{
     time::Duration,
 };
 
-use fuyu_platform::win32::{
-    audio::AudioDevices,
-    audio_capture::{AudioCapture, AudioSource},
-    audio_outputs::default_output_id,
-    com::ComApartment,
-};
+use fuyu_platform::win32::audio_capture::{default_system_device, AudioCapture, AudioSource};
 
 const RETRY: Duration = Duration::from_millis(500);
 
@@ -32,9 +27,9 @@ impl Drop for Link {
 trait Input: Send + 'static {
     type Capture: Send;
 
-    fn open(&mut self, link: Link) -> Result<Self::Capture, String>;
+    fn open(&mut self, link: Link) -> Result<(Self::Capture, String), String>;
 
-    fn device(&mut self) -> Option<String>;
+    fn wanted_device(&mut self) -> Option<String>;
 }
 
 struct Device<F> {
@@ -48,28 +43,24 @@ where
 {
     type Capture = AudioCapture;
 
-    fn open(&mut self, link: Link) -> Result<AudioCapture, String> {
+    fn open(&mut self, link: Link) -> Result<(AudioCapture, String), String> {
         let on_packet = self.on_packet.clone();
-        AudioCapture::start(self.source, move |samples, qpc| {
+        let capture = AudioCapture::start(self.source, move |samples, qpc| {
             let _link = &link;
             on_packet(samples, qpc);
-        })
+        })?;
+        let device = capture.device().to_string();
+        Ok((capture, device))
     }
 
-    fn device(&mut self) -> Option<String> {
-        if self.source != AudioSource::System {
-            return None;
-        }
-        let _apartment = ComApartment::multithreaded().ok()?;
-        let devices = AudioDevices::open().ok()?;
-        default_output_id(&devices)
+    fn wanted_device(&mut self) -> Option<String> {
+        (self.source == AudioSource::System).then(default_system_device).flatten()
     }
 }
 
 struct Keeper<I: Input> {
     input: I,
-    capture: Option<I::Capture>,
-    device: Option<String>,
+    capture: Option<(I::Capture, String)>,
     id: u64,
     signals: Sender<Signal>,
 }
@@ -78,13 +69,13 @@ impl<I: Input> Keeper<I> {
     fn open(&mut self) -> Result<(), String> {
         self.capture = None;
         self.id += 1;
-        self.device = self.input.device();
         self.capture = Some(self.input.open(Link { id: self.id, signals: self.signals.clone() })?);
         Ok(())
     }
 
     fn is_stale(&mut self) -> bool {
-        self.capture.is_none() || self.input.device().is_some_and(|device| self.device.as_ref() != Some(&device))
+        let Some((_, device)) = &self.capture else { return true };
+        self.input.wanted_device().is_some_and(|wanted| wanted != *device)
     }
 
     fn run(mut self, received: Receiver<Signal>, every: Duration) {
@@ -118,7 +109,7 @@ impl Source {
 
     fn keep<I: Input>(input: I, every: Duration) -> Result<Self, String> {
         let (signals, received) = mpsc::channel();
-        let mut keeper = Keeper { input, capture: None, device: None, id: 0, signals: signals.clone() };
+        let mut keeper = Keeper { input, capture: None, id: 0, signals: signals.clone() };
         keeper.open()?;
         let thread = std::thread::Builder::new()
             .name("fuyu-recording-source".into())
@@ -147,7 +138,7 @@ mod tests {
         time::Duration,
     };
 
-    use super::{Input, Link, Source};
+    use super::{Input, Keeper, Link, Source};
 
     const EVERY: Duration = Duration::from_millis(10);
     const SOON: Duration = Duration::from_secs(5);
@@ -155,19 +146,21 @@ mod tests {
     struct Fake {
         opened: Sender<Link>,
         device: Arc<Mutex<Option<&'static str>>>,
+        plugged_in_while_opening: Option<&'static str>,
     }
 
     impl Input for Fake {
         type Capture = ();
 
-        fn open(&mut self, link: Link) -> Result<(), String> {
-            if self.device.lock().unwrap().is_none() {
-                return Err("no device".to_string());
-            }
-            self.opened.send(link).map_err(|error| error.to_string())
+        fn open(&mut self, link: Link) -> Result<((), String), String> {
+            let mut device = self.device.lock().unwrap();
+            *device = self.plugged_in_while_opening.take().or(*device);
+            let opened = device.ok_or("no device")?;
+            self.opened.send(link).map_err(|error| error.to_string())?;
+            Ok(((), opened.to_string()))
         }
 
-        fn device(&mut self) -> Option<String> {
+        fn wanted_device(&mut self) -> Option<String> {
             self.device.lock().unwrap().map(str::to_string)
         }
     }
@@ -175,7 +168,7 @@ mod tests {
     fn fake(device: Option<&'static str>) -> (Fake, Receiver<Link>, Arc<Mutex<Option<&'static str>>>) {
         let (opened, links) = mpsc::channel();
         let device = Arc::new(Mutex::new(device));
-        (Fake { opened, device: Arc::clone(&device) }, links, device)
+        (Fake { opened, device: Arc::clone(&device), plugged_in_while_opening: None }, links, device)
     }
 
     #[test]
@@ -192,6 +185,24 @@ mod tests {
         drop(source);
         drop(again);
         assert!(links.recv_timeout(SOON).is_err());
+    }
+
+    #[test]
+    fn a_device_plugged_in_while_it_is_being_opened_is_opened_once() {
+        let (mut input, _links, device) = fake(None);
+        input.plugged_in_while_opening = Some("headset");
+        let (signals, _received) = mpsc::channel();
+        let mut keeper = Keeper { input, capture: None, id: 0, signals };
+
+        keeper.open().unwrap();
+        assert!(!keeper.is_stale());
+
+        *device.lock().unwrap() = Some("speakers");
+        assert!(keeper.is_stale());
+        keeper.open().unwrap();
+        assert!(!keeper.is_stale());
+        *device.lock().unwrap() = None;
+        assert!(!keeper.is_stale());
     }
 
     #[test]

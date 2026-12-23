@@ -53,6 +53,9 @@ jobs:
       - name: Run the packaged host with every built-in plugin
         run: node scripts/plugins-v3/node-compat.mjs
 
+      - name: Read the certificates this system trusts
+        run: node --test packages/plugin-base/test/trusted-roots.test.mjs
+
   managers:
     name: find Node from ${{ matrix.manager }} (${{ matrix.os }})
     timeout-minutes: 15

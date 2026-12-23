@@ -4,6 +4,7 @@ import { Markdown } from "../../components/markdown/Markdown";
 import { useErrorText, useTranslation } from "../../i18n";
 import { openAnswerLink } from "./api.ts";
 import type { AskFailure, AskTurn } from "./conversation.ts";
+import { isImeKey } from "../../lib/imeKey";
 
 const MARKDOWN_OPTIONS = { breaks: true, autolink: true } as const;
 
@@ -11,7 +12,7 @@ export type AnswerActions = {
   saveTodo: (turn: AskTurn) => void;
   saveNote: (turn: AskTurn) => void;
   copy: (turn: AskTurn) => void;
-  edit: (turnId: number, text: string) => void;
+  edit: (turnId: number, text: string) => boolean;
 };
 
 export function AskFailureView({ failure, openTranslationSettings }: { failure: AskFailure; openTranslationSettings: () => void }) {
@@ -41,13 +42,11 @@ export function AskTurnView({ turn, last, actions, openTranslationSettings }: {
 
   const commit = () => {
     const trimmed = draft.trim();
-    if (!trimmed) return;
-    setEditing(false);
-    actions.edit(turn.id, trimmed);
+    if (trimmed && actions.edit(turn.id, trimmed)) setEditing(false);
   };
 
   const onEditKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
+    if (isImeKey(event)) return;
     if (event.key === "Enter") {
       event.preventDefault();
       commit();

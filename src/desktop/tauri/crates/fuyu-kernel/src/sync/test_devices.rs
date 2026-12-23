@@ -146,6 +146,10 @@ impl Category for MemSettings {
         settings::pinned(settings_meta::whitelist(), id)
     }
 
+    fn put_back_since(&self) -> std::collections::BTreeMap<String, Hlc> {
+        settings::put_back_since(&self.local.meta, self.part)
+    }
+
     fn tidy(&self, doc: &mut Doc, _tick: &mut dyn FnMut() -> Hlc) {
         settings::drop_closed(settings_meta::whitelist(), doc, &self.groups);
     }

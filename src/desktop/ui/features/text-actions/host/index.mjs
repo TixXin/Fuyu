@@ -85,5 +85,5 @@ export function apply(ctx) {
     },
   });
 
-  ctx.commands.register(OPEN_COMMAND, (args) => void provider?.emit("open", { text: textOf(args ?? {}, "open") }), { title: OPEN_TITLE, keybinding: OPEN_KEYBINDING });
+  ctx.commands.register(OPEN_COMMAND, (args) => void provider?.emit("open", { text: textOf(args ?? {}, "open"), ...(args?.unsaved === true && { unsaved: true }) }), { title: OPEN_TITLE, keybinding: OPEN_KEYBINDING });
 }

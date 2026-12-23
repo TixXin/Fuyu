@@ -6,7 +6,7 @@ import { I18nProvider } from "../../../src/desktop/ui/i18n";
 import type { CalendarEvent, CalendarSnapshot } from "../../../src/desktop/ui/features/calendar/api";
 import { CalendarPanel } from "../../../src/desktop/ui/features/calendar/CalendarPanel";
 import { MeetingLine } from "../../../src/desktop/ui/features/calendar/MeetingLine";
-import { runMeetingBannerChecks, runWeekViewChecks } from "./calendarExtraChecks";
+import { runMeetingBannerChecks, runTodoLinkChecks, runWeekViewChecks } from "./calendarExtraChecks";
 import { CalendarSourcesSection } from "../../../src/desktop/ui/features/calendar/CalendarSourcesSection";
 import { CalendarFilterSection } from "../../../src/desktop/ui/features/calendar/CalendarFilterSection";
 import { CalendarDemoSection } from "../../../src/desktop/ui/features/calendar/CalendarDemoSection";
@@ -252,6 +252,7 @@ try {
 
   const line = createRoot(document.getElementById("line")!);
   await runMeetingBannerChecks({ line, calls, check });
+  await runTodoLinkChecks({ line, check });
 
   const upcoming = { event: EVENTS[2], minutes: 8 };
   await act(async () => { line.render(<I18nProvider><MeetingLine meeting={upcoming} showTitle /></I18nProvider>); });

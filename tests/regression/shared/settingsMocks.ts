@@ -78,8 +78,8 @@ const replyMarker = () => ({
   remotes: [],
 });
 export const replyMarkerCalls: boolean[] = [];
-export const desktopMonitors = { value: [{ key: "0,0:1920x1080", name: "DISPLAY1", width: 1920, height: 1080, scaleFactor: 1.5, isPrimary: true },
-  { key: "1920,0:2560x1440", name: "DISPLAY2", width: 2560, height: 1440, scaleFactor: 1.25, isPrimary: false }] };
+export const desktopMonitors = { value: [{ key: "0,0:1920x1080", name: "DISPLAY1", width: 1920, height: 1080, scaleFactor: 1.5, isPrimary: true, workWidth: 1280, workHeight: 688 },
+  { key: "1920,0:2560x1440", name: "DISPLAY2", width: 2560, height: 1440, scaleFactor: 1.25, isPrimary: false, workWidth: 2048, workHeight: 1112 }] };
 export const desktopWidgetsCalls: { enabled: boolean; monitorKey: string | null }[] = [];
 export const openedUrls: string[] = [];
 export const islandNotch: { value: { width: number; height: number } | null } = { value: new URLSearchParams(location.search).has("notch") ? { width: 200, height: 32 } : null };
@@ -263,6 +263,7 @@ mockIPC((command, payload) => {
     case "plugin:app|version": return demoUpdate ? DEMO_CURRENT_VERSION : "0.0.0-test";
     case "updater_state":
     case "updater_check":
+    case "updater_keep_channel": case "updater_rollback_switch": case "updater_rollback_undo": case "updater_rollback_undone":
     case "updater_install":
     case "updater_notify":
     case "updater_download":

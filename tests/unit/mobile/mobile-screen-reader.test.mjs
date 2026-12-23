@@ -218,3 +218,26 @@ test("every mobile route exposes a header role and every modal manages accessibi
     assert.ok(en[key], `en missing ${key}`);
   }
 });
+
+test("no button wraps other controls, because iOS VoiceOver then only reads the outer button", () => {
+  const controls = new Set(["Pressable", "TextInput", "Switch", "TouchableOpacity"]);
+  const root = path.resolve("src/mobile");
+  const nested = [];
+  for (const file of [...listTsxFiles(path.join(root, "src/ui")), ...listTsxFiles(path.join(root, "app"))]) {
+    const sf = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const visit = (node, insideButton) => {
+      let inside = insideButton;
+      const opening = ts.isJsxElement(node) ? node.openingElement : ts.isJsxSelfClosingElement(node) ? node : null;
+      if (opening && controls.has(opening.tagName.getText())) {
+        if (insideButton) nested.push(`${path.relative(root, file).replace(/\\/g, "/")}:${sf.getLineAndCharacterOfPosition(node.getStart()).line + 1}`);
+        const notAccessible = opening.attributes.properties.some(
+          (prop) => ts.isJsxAttribute(prop) && prop.name.text === "accessible" && prop.initializer?.getText() === "{false}",
+        );
+        inside = insideButton || !notAccessible;
+      }
+      ts.forEachChild(node, (child) => visit(child, inside));
+    };
+    visit(sf, false);
+  }
+  assert.deepEqual(nested, []);
+});

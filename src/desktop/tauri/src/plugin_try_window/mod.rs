@@ -10,7 +10,7 @@ use tauri::{
     WindowEvent,
 };
 
-use crate::{plugin_kernel::plugin_windows::encode_query_component, settings_window};
+use crate::{island::screen, plugin_kernel::plugin_windows::encode_query_component, settings_window};
 
 pub const WINDOW_PREFIX: &str = "plugin-try-";
 const CLOSED_EVENT: &str = "plugin-try-window-closed";
@@ -50,18 +50,13 @@ fn close_current(app: &AppHandle) {
 }
 
 fn rect_of(window: &WebviewWindow) -> Option<(Rect, Rect, f64)> {
-    let position = window.outer_position().ok()?;
-    let size = window.outer_size().ok()?;
+    let position = screen::window_position(window).ok()?;
+    let size = screen::window_size(window).ok()?;
     let monitor = window.current_monitor().ok().flatten()?;
-    let area = monitor.work_area();
+    let (left, top, width, height) = screen::monitor_work_rect(&monitor);
     let parent = Rect { x: f64::from(position.x), y: f64::from(position.y), width: f64::from(size.width), height: f64::from(size.height) };
-    let work = Rect {
-        x: f64::from(area.position.x),
-        y: f64::from(area.position.y),
-        width: f64::from(area.size.width),
-        height: f64::from(area.size.height),
-    };
-    Some((parent, work, monitor.scale_factor()))
+    let work = Rect { x: f64::from(left), y: f64::from(top), width: f64::from(width), height: f64::from(height) };
+    Some((parent, work, screen::monitor_scale(&monitor)))
 }
 
 fn open(app: &AppHandle, id: &str, theme: &str, title: &str) -> Result<String, String> {
@@ -86,9 +81,9 @@ fn open(app: &AppHandle, id: &str, theme: &str, title: &str) -> Result<String, S
     }
     let window = builder.build().map_err(|error| error.to_string())?;
     if let Some((parent, work, _)) = geometry {
-        if let Ok(size) = window.outer_size() {
+        if let Ok(size) = screen::window_size(&window) {
             let (x, y) = place(parent, work, (f64::from(size.width), f64::from(size.height)));
-            let _ = window.set_position(PhysicalPosition::new(x, y));
+            let _ = screen::set_window_position(&window, PhysicalPosition::new(x, y));
         }
         let _ = window.show();
         let _ = window.set_focus();

@@ -1,6 +1,6 @@
 import type { AiMessage } from "@fuyu/plugin-services";
 
-export const MAX_QUESTION = 4000;
+export const MAX_QUESTION = 12_000;
 export const MAX_QUEUED = 5;
 export const MAX_SENT_TURNS = 38;
 export const MAX_SENT_CHARACTERS = 16_000;
@@ -26,7 +26,14 @@ export type QueuedQuestion = {
 };
 
 export function questionOf(text: string): string {
-  return text.trim().slice(0, MAX_QUESTION);
+  return text.trim();
+}
+
+export const isTooLong = (text: string) => questionOf(text).length > MAX_QUESTION;
+
+export function withSpoken(typed: string, spoken: string): string {
+  const before = typed.trim();
+  return before ? `${before}${/[\x21-\x7e]$/.test(before) ? " " : ""}${spoken}` : spoken;
 }
 
 export function enqueueQuestion(queue: readonly QueuedQuestion[], text: string, id: number): { queue: QueuedQuestion[]; added: boolean } {
@@ -45,8 +52,8 @@ export function removeQueuedQuestion(queue: readonly QueuedQuestion[], id: numbe
   return queue.filter((item) => item.id !== id);
 }
 
-export function shiftQueuedQuestion(queue: readonly QueuedQuestion[]): { next: QueuedQuestion | null; rest: QueuedQuestion[] } {
-  if (queue.length === 0) return { next: null, rest: [] };
+export function shiftQueuedQuestion(queue: readonly QueuedQuestion[], editing: number | null = null): { next: QueuedQuestion | null; rest: QueuedQuestion[] } {
+  if (queue.length === 0 || queue[0].id === editing) return { next: null, rest: [...queue] };
   return { next: queue[0], rest: queue.slice(1) };
 }
 

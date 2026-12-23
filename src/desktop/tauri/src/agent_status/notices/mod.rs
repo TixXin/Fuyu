@@ -30,6 +30,7 @@ use super::{
     sessions::AgentSessionSummary,
     snapshot::current_unix_millis,
 };
+use fuyu_kernel::agent_status::orca_sessions;
 use fuyu_kernel::agent_status::notices::{
     attention::{Attention, SeenTurns},
     detect::{session_key, AlertKinds},
@@ -347,7 +348,7 @@ fn run(app: &AppHandle, home: &Path, agent_dir: &Path, generation: u64) {
             desk.rung = false;
             (desk.desired, std::mem::take(&mut desk.rescan), desk.attention.clone())
         };
-        let busy = scanned.iter().any(|session| matches!(session.phase, "running" | "waiting"));
+        let busy = orca_sessions::any_busy(&scanned, now);
         let every = if busy {
             busy_interval_ms(power_mode::runtime_state())
         } else if now - active_at >= RESTS_AFTER_MS {
@@ -372,7 +373,7 @@ fn run(app: &AppHandle, home: &Path, agent_dir: &Path, generation: u64) {
                 read_at = now;
             }
         }
-        if rescan || scanned.iter().any(|session| matches!(session.phase, "running" | "waiting")) {
+        if rescan || orca_sessions::any_busy(&scanned, now) {
             active_at = now;
         }
 

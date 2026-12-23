@@ -65,6 +65,7 @@ pub mod notifications;
 pub mod opencode;
 pub mod orca;
 pub mod orca_focus;
+pub mod orca_sessions;
 pub mod pending_status;
 pub mod per_agent_hooks;
 pub mod pi;

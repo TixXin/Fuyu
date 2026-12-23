@@ -76,29 +76,29 @@ pub fn set_onboarding_card_rects(rects: Vec<Rect>) {
 }
 
 pub(crate) fn safe_insets_from_bounds(
-    overlay_pos: (i32, i32),
-    overlay_size: (u32, u32),
-    work_pos: (i32, i32),
-    work_size: (u32, u32),
-    scale: f64,
+    overlay_pos_px: (i32, i32),
+    overlay_size_px: (u32, u32),
+    work_pos_px: (i32, i32),
+    work_size_px: (u32, u32),
+    px_per_point: f64,
 ) -> SafeInsets {
-    let divisor = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
-    let overlay_right = overlay_pos.0.saturating_add(overlay_size.0 as i32);
-    let overlay_bottom = overlay_pos.1.saturating_add(overlay_size.1 as i32);
-    let work_right = work_pos.0.saturating_add(work_size.0 as i32);
-    let work_bottom = work_pos.1.saturating_add(work_size.1 as i32);
+    let divisor = if px_per_point.is_finite() && px_per_point > 0.0 { px_per_point } else { 1.0 };
+    let overlay_right_px = overlay_pos_px.0.saturating_add(overlay_size_px.0 as i32);
+    let overlay_bottom_px = overlay_pos_px.1.saturating_add(overlay_size_px.1 as i32);
+    let work_right_px = work_pos_px.0.saturating_add(work_size_px.0 as i32);
+    let work_bottom_px = work_pos_px.1.saturating_add(work_size_px.1 as i32);
     SafeInsets {
-        top: (f64::from((work_pos.1 - overlay_pos.1).max(0)) / divisor).ceil(),
-        bottom: (f64::from((overlay_bottom - work_bottom).max(0)) / divisor).ceil(),
-        left: (f64::from((work_pos.0 - overlay_pos.0).max(0)) / divisor).ceil(),
-        right: (f64::from((overlay_right - work_right).max(0)) / divisor).ceil(),
+        top: (f64::from((work_pos_px.1 - overlay_pos_px.1).max(0)) / divisor).ceil(),
+        bottom: (f64::from((overlay_bottom_px - work_bottom_px).max(0)) / divisor).ceil(),
+        left: (f64::from((work_pos_px.0 - overlay_pos_px.0).max(0)) / divisor).ceil(),
+        right: (f64::from((overlay_right_px - work_right_px).max(0)) / divisor).ceil(),
     }
 }
 
 pub(crate) fn compute_safe_insets(overlay: &WebviewWindow) -> Option<SafeInsets> {
-    let origin = screen::window_position(overlay).ok()?;
+    let origin = overlay.outer_position().ok()?;
     let size = overlay.outer_size().ok()?;
-    let scale = screen::window_scale(overlay).ok()?;
+    let scale = overlay.scale_factor().ok()?;
     let monitor = overlay.current_monitor().ok().flatten()?;
     let work = monitor.work_area();
     Some(safe_insets_from_bounds(

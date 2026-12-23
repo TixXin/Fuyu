@@ -23,4 +23,4 @@ pub use migration::{LocalTodoKeys, TodosSnapshot};
 pub use model::TodosData;
 pub use recurrence::HolidayMark;
 pub use rollover::{RolloverTodosRequest, RolloverTodosResult};
-pub use service::{AppliedTodosChange, TodoConfig, TodoService, CHANGED_EVENT, EVENT_GROUP, FOCUS_HOST_EVENT};
+pub use service::{AppliedTodosChange, TodoConfig, TodoService, CHANGED_EVENT, CHANGED_HOST_EVENT, EVENT_GROUP, FOCUS_HOST_EVENT};

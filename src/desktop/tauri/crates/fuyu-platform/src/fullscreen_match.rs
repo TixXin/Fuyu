@@ -3,6 +3,8 @@ const WORK_AREA_TOLERANCE: f64 = 12.0;
 const MIN_WINDOW_SIDE: f64 = 2.0;
 const MAX_CHROME_HEIGHT: f64 = 160.0;
 const MAX_CHROME_HEIGHT_RATIO: f64 = 0.25;
+const MAGNIFIER_CLASS_PREFIX: &str = "Window_Magpie_";
+const STORE_APP_CLASS: &str = "ApplicationFrameWindow";
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Area {
@@ -319,6 +321,7 @@ pub fn is_win32_desktop_or_shell_class(class_name: &str) -> bool {
             | "#32768"
             | "tooltips_class32"
             | "SysShadow"
+            | "Windows.UI.Core.CoreWindow"
     )
 }
 
@@ -331,15 +334,21 @@ pub fn rect_covers_monitor(window: IntRect, monitor: IntRect) -> bool {
         && window.bottom >= monitor.bottom
 }
 
+pub fn win32_covers_monitor(candidate: Win32FullscreenCandidate<'_>) -> bool {
+    candidate.window_rect.zip(candidate.monitor_rect).is_some_and(|(window, monitor)| rect_covers_monitor(window, monitor))
+}
+
+fn is_shown_program_window(candidate: Win32FullscreenCandidate<'_>) -> bool {
+    candidate.pid != 0
+        && candidate.pid != candidate.own_pid
+        && candidate.visible
+        && !candidate.minimized
+        && !candidate.cloaked
+        && !is_win32_desktop_or_shell_class(candidate.class_name)
+}
+
 pub fn is_win32_fullscreen_window(candidate: Win32FullscreenCandidate<'_>) -> bool {
-    if candidate.pid == 0
-        || candidate.pid == candidate.own_pid
-        || !candidate.visible
-        || candidate.minimized
-        || candidate.cloaked
-        || candidate.tool_or_overlay_ex_style
-        || is_win32_desktop_or_shell_class(candidate.class_name)
-    {
+    if !is_shown_program_window(candidate) || candidate.tool_or_overlay_ex_style {
         return false;
     }
     let (Some(window), Some(monitor)) = (candidate.window_rect, candidate.monitor_rect) else {
@@ -348,9 +357,110 @@ pub fn is_win32_fullscreen_window(candidate: Win32FullscreenCandidate<'_>) -> bo
     if !rect_covers_monitor(window, monitor) {
         return false;
     }
-    !candidate.maximized
-        && !candidate.has_thick_frame
-        && (!candidate.has_caption || window.top < monitor.top)
+    !candidate.has_thick_frame && (!candidate.has_caption || (!candidate.maximized && window.top < monitor.top))
+}
+
+pub fn is_win32_maximized_window(candidate: Win32FullscreenCandidate<'_>) -> bool {
+    is_shown_program_window(candidate)
+        && candidate.maximized
+        && candidate.has_thick_frame
+        && candidate.class_name != STORE_APP_CLASS
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cover {
+    Nothing,
+    Filled,
+    Fullscreen,
+    Layer,
+}
+
+pub fn win32_cover(candidate: Win32FullscreenCandidate<'_>) -> Cover {
+    let is_shown_program = is_shown_program_window(candidate);
+    if !is_shown_program || !win32_covers_monitor(candidate) {
+        Cover::Nothing
+    } else if candidate.class_name.starts_with(MAGNIFIER_CLASS_PREFIX) {
+        Cover::Layer
+    } else if is_win32_fullscreen_window(candidate) {
+        Cover::Fullscreen
+    } else if candidate.maximized || candidate.tool_or_overlay_ex_style {
+        Cover::Nothing
+    } else {
+        Cover::Filled
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FullscreenReport {
+    Nothing,
+    Busy,
+    Exclusive,
+    Presenting,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FrontWindow {
+    pub program: Option<u32>,
+    pub on_island_monitor: bool,
+    pub fullscreen: bool,
+    pub is_maximized: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StackedWindow {
+    pub process: u32,
+    pub on_island_monitor: bool,
+    pub is_ordinary: bool,
+    pub is_floating: bool,
+    pub cover: Cover,
+}
+
+pub fn reports_a_fullscreen_app(
+    report: FullscreenReport,
+    front: Win32FullscreenCandidate<'_>,
+    is_covered_elsewhere: impl FnOnce() -> bool,
+) -> bool {
+    match report {
+        FullscreenReport::Nothing => false,
+        FullscreenReport::Busy if is_win32_maximized_window(front) && !front.has_caption => is_covered_elsewhere(),
+        _ => true,
+    }
+}
+
+impl FrontWindow {
+    pub fn decides_alone(&self, report: FullscreenReport) -> Option<bool> {
+        if self.is_maximized && report != FullscreenReport::Exclusive {
+            return self.on_island_monitor.then_some(false);
+        }
+        self.fullscreen.then_some(self.on_island_monitor)
+    }
+}
+
+pub fn fullscreen_on_island_monitor(front: FrontWindow, report: FullscreenReport, windows: &[StackedWindow]) -> bool {
+    if let Some(is_covered) = front.decides_alone(report) {
+        return is_covered;
+    }
+    let any = |matches: &dyn Fn(&StackedWindow) -> bool| windows.iter().any(matches);
+    let has_fullscreen_of = |process| {
+        any(&|window| window.on_island_monitor && window.cover == Cover::Fullscreen && window.process == process)
+    };
+    if let Some(program) = front.program.filter(|_| front.on_island_monitor) {
+        let is_elsewhere = any(&|window| {
+            !window.on_island_monitor && matches!(window.cover, Cover::Fullscreen | Cover::Filled)
+        });
+        let is_magnified = report == FullscreenReport::Busy
+            && any(&|window| window.on_island_monitor && window.cover == Cover::Layer)
+            && !any(&|window| window.on_island_monitor && window.cover == Cover::Fullscreen);
+        let is_front_reported = report == FullscreenReport::Exclusive || is_magnified;
+        if has_fullscreen_of(program) || (is_front_reported && !is_elsewhere) {
+            return true;
+        }
+    }
+    windows
+        .iter()
+        .filter(|window| window.on_island_monitor && window.is_ordinary)
+        .find(|window| !window.is_floating || window.cover == Cover::Fullscreen)
+        .is_some_and(|window| window.cover == Cover::Fullscreen || has_fullscreen_of(window.process))
 }
 
 #[cfg(test)]

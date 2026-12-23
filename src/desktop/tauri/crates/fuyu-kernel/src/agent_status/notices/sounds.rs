@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::super::{quota_prefs::AgentSoundSettings, sessions::AgentSessionSummary};
-use super::detect::{asks_question, reply_ending, session_key, Looks};
+use super::detect::{asks_question, phase_before, reply_ending, session_key, Looks};
 
 pub const IDLE_SOUND_MS: i64 = 5 * 60_000;
 
@@ -67,14 +67,14 @@ pub fn reminder_sound(session: &AgentSessionSummary) -> SoundEvent {
 
 pub type Change<'a> = (SoundEvent, &'a AgentSessionSummary);
 
-pub fn changes<'a>(previous: Option<&Looks>, sessions: &'a [AgentSessionSummary]) -> Vec<Change<'a>> {
+pub fn changes<'a>(previous: Option<&Looks>, sessions: &'a [AgentSessionSummary], now: i64) -> Vec<Change<'a>> {
     let Some(previous) = previous else { return Vec::new() };
     sessions
         .iter()
         .filter_map(|session| {
             let key = session_key(session);
             let compacts = || (previous.was_compacting(&key) == Some(false) && session.compacting).then_some(SoundEvent::Compact);
-            sound_for(previous.phase(&key), session).or_else(compacts).map(|event| (event, session))
+            sound_for(phase_before(previous, session, now), session).or_else(compacts).map(|event| (event, session))
         })
         .collect()
 }

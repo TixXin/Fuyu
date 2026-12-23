@@ -7,6 +7,7 @@ import { aiV1, todosV1, type AiMessage } from "@fuyu/plugin-services";
 import { I18nProvider } from "../../../src/desktop/ui/i18n";
 import { windowServices } from "../../../src/desktop/ui/features/plugin-kernel/services";
 import { AskPanel } from "../../../src/desktop/ui/features/ask/AskPanel";
+import { checkTyping } from "./askPanelTypingChecks";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const copied: string[] = [];
@@ -36,6 +37,12 @@ mockIPC((command, payload) => {
 
 let ready = false;
 const asked: AiMessage[][] = [];
+let answering: Promise<void> = Promise.resolve();
+function pauseAnswers() {
+  let resume = () => undefined as void;
+  answering = new Promise<void>((done) => { resume = done; });
+  return () => resume();
+}
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 windowServices.provide(aiV1, {
   status: async () => ({ engine: ready ? "custom" : "deepseek", ready, local: ready, images: false }),
@@ -51,6 +58,7 @@ windowServices.provide(aiV1, {
       caller.progress({ piece });
       await sleep(250);
     }
+    await answering;
     return { text: answer, engine: "custom", local: true };
   },
 }, { owner: "translation" });
@@ -119,16 +127,17 @@ async function until(condition: () => boolean, ms = 3000) {
   for (let waited = 0; waited < ms && !condition(); waited += 50) await pause(50);
   return condition();
 }
-const type = (value: string) => act(async () => {
-  const field = input();
+const edit = (field: HTMLInputElement, value: string) => act(async () => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
   field.dispatchEvent(new Event("input", { bubbles: true }));
 });
-const key = (name: string) => act(async () => {
-  const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true });
+const type = (value: string) => edit(input(), value);
+const press = (name: string, keyCode = 0) => act(async () => {
+  const event = new KeyboardEvent("keydown", { key: name, keyCode, bubbles: true, cancelable: true });
   input().dispatchEvent(event);
   return event.defaultPrevented;
 });
+const key = (name: string) => press(name);
 const click = (element: HTMLElement | null | undefined) => act(async () => { element?.click(); });
 const button = (label: string) => $$("button").find((item) => item.textContent === label || item.getAttribute("aria-label") === label) ?? null;
 const reopen = async () => {
@@ -195,6 +204,8 @@ try {
   await voiceState({ phase: "result", text: " 明天天气 ", purpose: "ask" });
   check(await until(() => $$(".ask-panel__question").pop()?.textContent === "明天天气"), "识别结果直接作为问题发出");
   await until(() => $$(".ask-panel__action").length === 3);
+
+  await checkTyping({ check, until, type, key, imeKey: (name) => press(name, 229), edit, click, voiceState, input, status, all: $$, asked, pauseAnswers });
 
   await type("草稿");
   check(await key("Escape") && input().value === "", "有字时 Esc 先清空");

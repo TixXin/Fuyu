@@ -50,6 +50,23 @@ export function holdIntentTimeline<T extends Timeline>(next: T, current: Timelin
   return { ...next, positionMs: current.positionMs, updatedAt: current.updatedAt };
 }
 
+export type SeekHold = { title: string | null; artist: string | null; sourceApp: string | null; positionMs: number; at: number };
+
+const SEEK_HOLD_MS = 2000;
+const SEEK_SLACK_MS = 1500;
+
+export function holdSeekTimeline<T extends Timeline & { playbackStatus: string }>(next: T, seek: SeekHold | null, now: number): T {
+  if (!seek || now - seek.at >= SEEK_HOLD_MS) return next;
+  const same = next.title === seek.title && next.artist === seek.artist && next.sourceApp === seek.sourceApp;
+  if (!same || !hasTimeline(next) || next.positionEstimate) return next;
+  const playing = next.playbackStatus === "playing";
+  const rate = next.playbackRate ?? 1;
+  const latest = seek.positionMs + Math.max(0, now - seek.at) * rate;
+  const reported = next.positionMs + (playing ? Math.max(0, now - next.updatedAt) * rate : 0);
+  if (reported >= seek.positionMs - SEEK_SLACK_MS && reported <= latest + SEEK_SLACK_MS) return next;
+  return { ...next, positionMs: Math.round(playing ? latest : seek.positionMs), updatedAt: now };
+}
+
 export function alignClock(clock: TrackClock, positionMs: number, now: number): TrackClock {
   if (clock.key === null) return clock;
   return { ...clock, elapsedMs: Math.max(0, positionMs), runningSince: clock.runningSince === null ? null : now, fromStart: true };

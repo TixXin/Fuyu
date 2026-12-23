@@ -1,4 +1,5 @@
 import type { UpdateBackup } from "../../lib/settings-backup/api";
+import { BACKUP_KEYS } from "../../lib/settings-backup/backup.ts";
 import { fileKeys, fingerprint, settingsFileText } from "../../lib/settings-backup/settingsFile.ts";
 import { SETTINGS_FILE_SYNCED_KEY } from "../../lib/settings-backup/storage.ts";
 import { compareVersions, parseVersion, type ReleaseEntry } from "./releaseHistory.ts";
@@ -9,6 +10,7 @@ export const MAX_ROLLBACK_RECENT = 5;
 export const MAX_ROLLBACK_STABLE = 2;
 
 const MIN_PARSED = parseVersion(MIN_ROLLBACK_VERSION);
+const CHANNEL_LEFT_SETTINGS_FILE = parseVersion("0.4.0-beta.2");
 
 export function canRollbackTo(target: string, current: string): boolean {
   if (!MIN_PARSED) return false;
@@ -75,9 +77,23 @@ export function findPreviousVersionBackup(backups: readonly UpdateBackup[], curr
   return direct ?? eligible[0];
 }
 
+function listsChannelInSettingsFile(version: string) {
+  const parsed = parseVersion(version);
+  return parsed !== null && CHANNEL_LEFT_SETTINGS_FILE !== null && compareVersions(parsed, CHANNEL_LEFT_SETTINGS_FILE) < 0;
+}
+
+function fingerprintIn(version: string, snapshot: Record<string, string>): string | null {
+  const inFile = fileKeys(settingsFileText(snapshot, new Date(0)));
+  if (!inFile) return null;
+  const channel = snapshot[CHANNEL_KEY];
+  if (channel === undefined || !listsChannelInSettingsFile(version)) return fingerprint(inFile);
+  const at = BACKUP_KEYS.indexOf(UPDATE_PREFERENCES_KEY);
+  return fingerprint({ ...inFile, [CHANNEL_KEY]: channel }, [...BACKUP_KEYS.slice(0, at), CHANNEL_KEY, ...BACKUP_KEYS.slice(at)]);
+}
+
 export function mergeRollbackPreferences(
   snapshot: Record<string, string>,
-  options: { skipVersion: string; switchToStable: boolean; lastCheckedAt?: number | null },
+  options: { targetVersion: string; skipVersion: string; switchToStable: boolean; lastCheckedAt?: number | null },
 ): Record<string, string> {
   let parsed: unknown = null;
   const raw = snapshot[UPDATE_PREFERENCES_KEY];
@@ -98,8 +114,8 @@ export function mergeRollbackPreferences(
     [UPDATE_PREFERENCES_KEY]: JSON.stringify(nextPrefs),
   };
   if (snapshot[SETTINGS_FILE_SYNCED_KEY] === undefined) {
-    const inFile = fileKeys(settingsFileText(snapshot, new Date(0)));
-    if (inFile) merged[SETTINGS_FILE_SYNCED_KEY] = fingerprint(inFile);
+    const synced = fingerprintIn(options.targetVersion, snapshot);
+    if (synced !== null) merged[SETTINGS_FILE_SYNCED_KEY] = synced;
   }
   if (options.switchToStable) {
     merged[CHANNEL_KEY] = "stable";

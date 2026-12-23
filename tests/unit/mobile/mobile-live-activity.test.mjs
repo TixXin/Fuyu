@@ -66,14 +66,16 @@ test("selectPhoneLiveState prioritizes approvals over yourTurn and oldest workin
   assert.equal(approvalPick?.title, undefined);
 });
 
-test("selectPhoneLiveState emits error only when previously active and falls back unknown category to working", () => {
+test("selectPhoneLiveState emits error only for the session it was showing and falls back unknown category to working", () => {
   const now = 1_770_000_000_000;
   assert.equal(normalizeLiveCategory("editing"), "editing");
   assert.equal(normalizeLiveCategory("unknown_tool"), "working");
 
   const failedOnly = [{ provider: "claudeCode", sessionId: "s-fail", title: "Fail", light: "failed" }];
-  assert.equal(selectPhoneLiveState({ desktopName: "Mac", sessions: failedOnly, level: "basic", now, wasActive: false }), null);
-  const afterActive = selectPhoneLiveState({ desktopName: "Mac", sessions: failedOnly, level: "basic", now, wasActive: true });
+  assert.equal(selectPhoneLiveState({ desktopName: "Mac", sessions: failedOnly, level: "basic", now }), null);
+  const other = { provider: "claudeCode", sessionId: "s-other" };
+  assert.equal(selectPhoneLiveState({ desktopName: "Mac", sessions: failedOnly, level: "basic", now, tracked: other }), null);
+  const afterActive = selectPhoneLiveState({ desktopName: "Mac", sessions: failedOnly, level: "basic", now, tracked: failedOnly[0] });
   assert.equal(afterActive?.state, "error");
 });
 

@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use super::{allows, bound_connection, is_plugin_window, takes_main_token, token_request, PLUGIN_WINDOW_COMMANDS};
+use super::{allows, bound_connection, is_plugin_window, issued_for, takes_main_token, token_request, PLUGIN_WINDOW_COMMANDS};
 use crate::plugin_kernel::HostConnection;
 
 macro_rules! command_names {
@@ -53,6 +53,7 @@ fn every_allowed_command_is_a_registered_command() {
         crate::settings_window::open_settings_window,
         crate::custom_fonts::read_custom_font_file,
         crate::home_dir::commands::report_frontend_error,
+        crate::plugin_kernel::window_ipc::set_plugin_window_waiting,
     ];
     names.sort();
     let mut allowed = PLUGIN_WINDOW_COMMANDS.iter().map(|name| (*name).to_string()).collect::<Vec<_>>();
@@ -90,6 +91,15 @@ fn a_plugin_window_never_gets_the_main_token() {
 
     let starting = HostConnection { enabled: true, ..HostConnection::default() };
     assert_eq!(bound_connection(starting.clone(), owner(), |_| panic!("the host is not ready")), starting);
+}
+
+#[test]
+fn a_token_from_another_generation_or_for_a_released_window_is_thrown_away() {
+    let answer = || json!({ "port": 51234, "token": "window-token" });
+    assert_eq!(issued_for(Some(3), Some(3), true, answer()), Ok(answer()));
+    for (before, after, still_owned) in [(Some(3), Some(4), true), (Some(3), None, true), (None, None, true), (Some(3), Some(3), false)] {
+        assert!(issued_for(before, after, still_owned, answer()).is_err());
+    }
 }
 
 #[test]

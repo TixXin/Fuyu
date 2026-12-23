@@ -4,6 +4,7 @@ import { provideDesktopCanvasService } from "./desktopCanvasHost.mjs";
 import { provideDragService } from "./dragHost.mjs";
 import { provideInputService } from "./inputHost.mjs";
 import { provideMobileGrantsService } from "./mobileGrantsHost.mjs";
+import { provideKernelNoticesService } from "./noticesHost.mjs";
 import { provideNotificationsService } from "./notificationsHost.mjs";
 import { provideOcrService } from "./ocrHost.mjs";
 import { providePointerMonitorService } from "./pointerMonitorHost.mjs";
@@ -30,6 +31,7 @@ const PROVIDERS = [
   ["drag/v1", provideDragService],
   ["desktop.canvas/v1", provideDesktopCanvasService],
   ["settings.kv/v1", provideSettingsKvService],
+  ["kernel.notices/v1", provideKernelNoticesService],
 ];
 
 export function apply(ctx) {

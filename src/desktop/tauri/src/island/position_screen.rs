@@ -114,7 +114,7 @@ fn marked(mark: PositionScreen, screens: &[Screen]) -> Option<usize> {
         .or_else(|| only(&|screen| screen.id == mark.id && is_changed_twin(screen, mark, screens)))
 }
 
-fn screen_for(position: IslandPosition, screens: &[Screen], stage_width: f64) -> Option<usize> {
+pub(super) fn screen_for(position: IslandPosition, screens: &[Screen], stage_width: f64) -> Option<usize> {
     position
         .screen
         .filter(|_| is_docked(position))
@@ -221,7 +221,7 @@ pub(super) fn settled(state: IslandWindowState, screens: &[Screen], stage_width:
     }
 }
 
-fn screens(monitors: &[Monitor]) -> Vec<Screen> {
+pub(super) fn screens(monitors: &[Monitor]) -> Vec<Screen> {
     monitors.iter().map(Screen::of).collect()
 }
 

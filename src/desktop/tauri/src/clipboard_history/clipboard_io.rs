@@ -1,4 +1,5 @@
 use arboard::{Clipboard, ImageData};
+use fuyu_platform::clipboard_gate::exclusively;
 use image::RgbaImage;
 use std::{
     borrow::Cow,
@@ -6,6 +7,8 @@ use std::{
     thread,
     time::Duration,
 };
+
+const CLIPBOARD_IN_USE: &str = "The clipboard is in use.";
 
 pub(crate) use fuyu_kernel::clipboard_history::capture::ClipboardCapture;
 use super::store::{hash_bytes, preview_text};
@@ -42,6 +45,10 @@ pub(super) fn files_preview(paths: &[String]) -> String {
 }
 
 pub(super) fn read_clipboard_capture(kinds: CaptureKinds) -> Result<Option<ClipboardCapture>, String> {
+    exclusively(|| read_open_capture(kinds)).unwrap_or_else(|| Err(CLIPBOARD_IN_USE.to_string()))
+}
+
+fn read_open_capture(kinds: CaptureKinds) -> Result<Option<ClipboardCapture>, String> {
     let mut clipboard = Clipboard::new().map_err(|error| error.to_string())?;
 
     if kinds.files {
@@ -94,7 +101,7 @@ pub(super) fn read_clipboard_capture(kinds: CaptureKinds) -> Result<Option<Clipb
 }
 
 fn clipboard_image(clipboard: &mut Clipboard) -> Option<ImageData<'static>> {
-    clipboard.get_image().ok().or_else(super::bitmap::read)
+    exclusively(|| clipboard.get_image().ok().or_else(super::bitmap::read)).flatten()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -144,7 +151,7 @@ fn decode_clipboard_raw(
 
 pub(crate) fn read_image_for_paste() -> Result<Option<PastedImage>, crate::screenshot::kept::ImportError> {
     let Ok(mut clipboard) = Clipboard::new() else { return Ok(None) };
-    if let Ok(paths) = clipboard.get().file_list() {
+    if let Some(Ok(paths)) = exclusively(|| clipboard.get().file_list()) {
         if !paths.is_empty() {
             let [single] = paths.as_slice() else { return Ok(None) };
             if !super::file_image::is_image_file(&single.display().to_string()) {
@@ -163,7 +170,7 @@ pub(crate) fn read_image_for_paste() -> Result<Option<PastedImage>, crate::scree
 }
 
 pub(super) fn read_clipboard_text() -> Option<String> {
-    Clipboard::new().ok().and_then(|mut board| board.get_text().ok())
+    exclusively(|| Clipboard::new().ok().and_then(|mut board| board.get_text().ok())).flatten()
 }
 
 pub(super) fn write_clipboard_text(text: &str) -> Result<(), String> {
@@ -224,8 +231,12 @@ pub(super) fn write_clipboard_image(width: usize, height: usize, image: &RgbaIma
 
 pub(super) fn retry_clipboard_write(
     action: &str,
-    mut write: impl FnMut() -> Result<(), String>,
+    write: impl FnMut() -> Result<(), String>,
 ) -> Result<(), String> {
+    exclusively(|| write_until_done(action, write)).unwrap_or_else(|| Err(CLIPBOARD_IN_USE.to_string()))
+}
+
+fn write_until_done(action: &str, mut write: impl FnMut() -> Result<(), String>) -> Result<(), String> {
     let mut last_error = None;
 
     for attempt in 0..CLIPBOARD_WRITE_RETRY_ATTEMPTS {

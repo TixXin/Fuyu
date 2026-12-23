@@ -13,6 +13,7 @@ import { openSettingsWindow } from "../settings/api";
 import { hasLoadedI18n, preloadI18n, useErrorText, useLocale, useTranslation } from "../../i18n";
 import { useScreenshotAsk, type AskStage } from "./useScreenshotAsk";
 import "./ScreenshotAskPanel.css";
+import { isImeKey } from "../../lib/imeKey";
 
 const NOTE_MS = 2600;
 const MARKDOWN_OPTIONS = { breaks: true, autolink: true } as const;
@@ -166,7 +167,7 @@ function AskBody({ picture, selection, items, onClose, onEndScreenshot }: PanelP
     if (ask(questionFor(text, turns.length === 0 ? t.defaultQuestion : ""))) setText("");
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.nativeEvent.isComposing || event.key !== "Enter" || event.shiftKey) return;
+    if (isImeKey(event) || event.key !== "Enter" || event.shiftKey) return;
     event.preventDefault();
     send();
   };

@@ -8,7 +8,7 @@ import { FONT_SCALE_CAPSULE } from "../../../src/mobile/src/ui/fontScale.ts";
 
 const LAYOUT_PATH = path.resolve("src/mobile/app/(tabs)/_layout.tsx");
 const DEFAULT_NAV_TAB_BAR_HEIGHT = 49;
-const DEFAULT_NAV_ITEM_VERTICAL_PADDING = 10;
+const NAV_BUTTON_VERTICAL_PADDING = 10;
 
 function flattenStyle(style) {
   const out = {};
@@ -156,20 +156,17 @@ function measureContentFit(rendered, { bottomInset, fontScale }) {
       ? rendered.tabBarItemStyle.paddingVertical * 2
       : typeof rendered.tabBarItemStyle.padding === "number"
         ? rendered.tabBarItemStyle.padding * 2
-        : DEFAULT_NAV_ITEM_VERTICAL_PADDING;
+        : 0;
   const iconHeight = typeof rendered.iconStyle.height === "number" ? rendered.iconStyle.height : 28;
   const labelStyle = rendered.labelProps ? rendered.labelProps.style : rendered.tabBarLabelStyle;
   const labelFontSize = typeof labelStyle.fontSize === "number" ? labelStyle.fontSize : 11;
   const labelMarginTop = typeof labelStyle.marginTop === "number" ? labelStyle.marginTop : 0;
-  const maxMult =
-    rendered.labelProps && typeof rendered.labelProps.maxFontSizeMultiplier === "number"
-      ? rendered.labelProps.maxFontSizeMultiplier
-      : Infinity;
-  const effectiveScale = Math.min(maxMult, Math.max(1, fontScale));
+  const effectiveScale = rendered.labelProps?.allowFontScaling === false ? 1 : Math.max(1, fontScale);
   const baseLineHeight =
     typeof labelStyle.lineHeight === "number" ? labelStyle.lineHeight : Math.ceil(labelFontSize * 1.45);
   const scaledLabelHeight = Math.ceil(baseLineHeight * effectiveScale);
-  const requiredContentHeight = itemPaddingVertical + iconHeight + labelMarginTop + scaledLabelHeight;
+  const requiredContentHeight =
+    itemPaddingVertical + NAV_BUTTON_VERTICAL_PADDING + iconHeight + labelMarginTop + scaledLabelHeight;
   const availableContentHeight = totalHeight - paddingTop - paddingBottom;
   return {
     totalHeight,
@@ -210,11 +207,6 @@ test("Maximum Android system font scale caps label growth and expands tab bar he
   const rendered = renderTabsLayout({ bottomInset: 0, fontScale: 2.35, width: 390, os: "android" });
   assert.ok(rendered.labelProps, "expected custom single-line tabBarLabel renderer");
   assert.equal(rendered.labelProps.numberOfLines, 1);
-  assert.ok(
-    typeof rendered.labelProps.maxFontSizeMultiplier === "number" &&
-      rendered.labelProps.maxFontSizeMultiplier <= FONT_SCALE_CAPSULE,
-    `expected maxFontSizeMultiplier <= ${FONT_SCALE_CAPSULE}, got ${rendered.labelProps.maxFontSizeMultiplier}`,
-  );
   assert.equal(rendered.labelProps.style.includeFontPadding, false);
   const fit = measureContentFit(rendered, { bottomInset: 0, fontScale: 2.35 });
   assert.ok(
@@ -226,6 +218,11 @@ test("Maximum Android system font scale caps label growth and expands tab bar he
     fontScale: 1,
   });
   assert.ok(fit.totalHeight > normal.totalHeight, "tab bar height should grow with font scale");
+  assert.ok(fit.labelFontSize > normal.labelFontSize, "label should grow with the system font size");
+  assert.ok(
+    fit.labelFontSize * fit.effectiveScale <= normal.labelFontSize * FONT_SCALE_CAPSULE,
+    `label grows past the ${FONT_SCALE_CAPSULE}x cap: ${fit.labelFontSize * fit.effectiveScale}`,
+  );
 });
 
 test("Narrow screens keep labels on a single line with tighter horizontal padding and compact font size", () => {
@@ -238,7 +235,7 @@ test("Narrow screens keep labels on a single line with tighter horizontal paddin
     typeof rendered.tabBarItemStyle.paddingHorizontal === "number" && rendered.tabBarItemStyle.paddingHorizontal <= 2,
     `expected compact horizontal item padding on narrow screen, got ${rendered.tabBarItemStyle.paddingHorizontal}`,
   );
-  assert.ok(rendered.labelProps.style.fontSize <= 10, `expected compact font size on 320dp screen, got ${rendered.labelProps.style.fontSize}`);
+  assert.ok(rendered.labelProps.style.fontSize <= 10 * FONT_SCALE_CAPSULE, `expected compact font size on 320dp screen, got ${rendered.labelProps.style.fontSize}`);
   const fit = measureContentFit(rendered, { bottomInset: 0, fontScale: 1.5 });
   assert.ok(fit.availableContentHeight >= fit.requiredContentHeight);
 });

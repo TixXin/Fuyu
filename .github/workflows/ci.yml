@@ -180,19 +180,6 @@ jobs:
           mkdir -p src/desktop/ui/dist
           printf '<!doctype html><meta charset="utf-8"><title>Fuyu</title>\n' > src/desktop/ui/dist/index.html
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 26
-
-      - name: NSIS compiler
-        run: if (-not (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) { choco install nsis --yes --no-progress }
-
-      # The frontend job runs on Ubuntu, where these skip themselves.
-      - name: Windows installer tests
-        env:
-          FUYU_REQUIRE_NSIS_TEST: '1'
-        run: node --test --test-timeout=120000 tests/scripts/build/nsis-autostart.test.mjs tests/scripts/build/nsis-busy-replace.test.mjs
-
       - name: Rust tests
         run: cargo nextest run --manifest-path src/desktop/tauri/Cargo.toml --no-fail-fast --retries 2
 
@@ -205,6 +192,34 @@ jobs:
       # 结构重构后 clippy 为 0 告警（AGENTS.md），新告警直接让检查失败。
       - name: Clippy
         run: cargo clippy --manifest-path src/desktop/tauri/Cargo.toml --all-targets -- -D warnings
+
+      # Last, and even after a failure above: a download that fails here must not hide the Rust results.
+      - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 26
+
+      - name: NSIS compiler
+        id: nsis
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: |
+          $compiler = "C:\Program Files (x86)\NSIS\makensis.exe"
+          foreach ($attempt in 1..3) {
+            if (Test-Path $compiler) { exit 0 }
+            choco install nsis --yes --no-progress --force
+            if (-not (Test-Path $compiler)) { Start-Sleep -Seconds (15 * $attempt) }
+          }
+          if (Test-Path $compiler) { exit 0 }
+          Write-Output "::error::NSIS could not be installed, so the installer tests did not run."
+          exit 1
+
+      # The frontend job runs on Ubuntu, where these skip themselves.
+      - name: Windows installer tests
+        if: ${{ !cancelled() && steps.nsis.outcome == 'success' }}
+        env:
+          FUYU_REQUIRE_NSIS_TEST: '1'
+        run: node --test --test-timeout=120000 tests/scripts/build/nsis-autostart.test.mjs tests/scripts/build/nsis-busy-replace.test.mjs
 
   # macOS 适配（G1）：Mac 上暂不支持的模块用 *_unsupported.rs / unsupported.rs，这里保证它们编得过、测试能跑。
   # A release PR opened on a Mac carries the mac-verified label: pnpm release:open turns on auto-merge only after

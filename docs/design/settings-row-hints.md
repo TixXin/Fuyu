@@ -79,14 +79,14 @@
 
 ### 搜索索引
 
-- `tests/regression/settings/settings-search.tsx` 与 `pnpm settings:index` 在采集每行可搜索文本时，同时读取 `.settings-row__description` 与 `row.dataset.searchHint`（拼接或回退写入条目的 `description` 检索字段）。
+- `tests/regression/settings/settings-search-index.tsx` 与 `pnpm settings:index` 在采集每行可搜索文本时，同时读取 `.settings-row__description` 与 `row.dataset.searchHint`（拼接或回退写入条目的 `description` 检索字段）。
 - 修改、增删设置行的 `hint` 或 `description` 后，按 `src/desktop/ui/AGENTS.md` 要求运行 `pnpm settings:index` 同步更新 `src/desktop/ui/windows/settings/searchIndex.json`。
 
 ---
 
 ## 自动检查
 
-`tests/regression/settings/settings-search.tsx` 逐页打开设置窗口，以下情况直接判失败：
+`tests/regression/settings/settings-search-index.tsx` 逐页打开设置窗口，以下情况直接判失败：
 
 - 页面上能看到类名以 `__hint` 或 `__intro` 结尾、且有文字的元素。这两个后缀只留给静态说明用，静态说明应该收进 `ⓘ`。动态状态、警告、空状态改用 `__status`、`__warning`、`__empty` 这类说清用途的类名。
 - `SettingsFootnote` 超过 100 个字符。长的背景说明放进组标题旁的 `ⓘ`（`<SettingsGroup hint={...}>`），脚注只留一句必须一眼看到的话（隐私承诺、数据丢失、安全风险）。

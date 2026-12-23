@@ -3,7 +3,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use super::store::{self, Request, BACKUP_DIR, KEEP, PENDING};
+use super::{
+    store::{self, Request, BACKUP_DIR, KEEP, PENDING},
+    RestoreFailure,
+};
 
 fn temp_home(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("fuyu-update-backup-{name}-{}", std::process::id()));
@@ -13,7 +16,7 @@ fn temp_home(name: &str) -> PathBuf {
 }
 
 fn request<'a>(stamp: &'a str, at: i64, snapshot: &'a str) -> Request<'a> {
-    Request { from_version: "0.3.9", to_version: "0.4.0", snapshot, now_millis: at, stamp }
+    Request { from_version: "0.3.9", to_version: "0.4.0", snapshot, now_millis: at, stamp, keep_id: None }
 }
 
 fn seed(home: &Path) {
@@ -265,7 +268,7 @@ fn the_settings_and_their_times_change_together_or_not_at_all_when_a_file_is_in_
         fs::remove_file(home.join(blocked)).unwrap();
         fs::create_dir_all(home.join(blocked).join("in-the-way")).unwrap();
         store::prepare_restore(&home, "pre-update-0.3.9-20261115-100000").unwrap();
-        assert!(store::apply_pending(&home).unwrap_err().contains(blocked));
+        assert_eq!(store::apply_pending(&home).unwrap_err(), RestoreFailure::Incomplete(vec![blocked.to_owned()]));
         assert_eq!(fs::read_to_string(&times).unwrap(), times_after, "{blocked}");
         if blocked != "settings.json" {
             assert_eq!(fs::read_to_string(home.join("settings.json")).unwrap(), "{\"a\":1}");

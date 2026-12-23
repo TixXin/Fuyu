@@ -50,7 +50,7 @@ pub fn load_or_create(dir: &Path) -> Result<String, String> {
     let file = DeviceFile { device_id: generate()?, created_at: super::clock::wall_ms() };
     let text = serde_json::to_string_pretty(&file).map_err(|error| format!("Could not encode the device id: {error}"))?;
     fs::create_dir_all(dir).map_err(|error| format!("Could not create {}: {error}", dir.display()))?;
-    fuyu_base::fs_write::replace_file(&path, text.as_bytes()).map_err(|error| format!("Could not write {}: {error}", path.display()))?;
+    fuyu_base::fs_write::replace_file_durably(&path, text.as_bytes()).map_err(|error| format!("Could not write {}: {error}", path.display()))?;
     Ok(file.device_id)
 }
 

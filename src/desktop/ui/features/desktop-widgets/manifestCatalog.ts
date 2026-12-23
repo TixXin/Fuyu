@@ -7,7 +7,9 @@ export type StarterDesktopWidgetTextKey =
   | "monthCalendar"
   | "weather"
   | "timer"
-  | "systemStatus";
+  | "systemStatus"
+  | "nowPlaying"
+  | "lyrics";
 
 export type StarterDesktopWidgetEntry = {
   id: string;
@@ -40,6 +42,8 @@ const VALID_STARTER_KEYS = new Set<StarterDesktopWidgetTextKey>([
   "weather",
   "timer",
   "systemStatus",
+  "nowPlaying",
+  "lyrics",
 ]);
 
 const VALID_SIZES = new Set<DesktopWidgetSize>(["s", "m", "l", "w", "xl"]);

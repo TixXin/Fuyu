@@ -284,6 +284,6 @@ pub(super) fn set_entry_disabled(yml_file: &Path, id: &str, disabled: bool) -> R
     if next == raw {
         return Ok(false);
     }
-    fuyu_base::fs_write::replace_file(yml_file, next.as_bytes()).map_err(|e| e.to_string())?;
+    fuyu_base::fs_write::replace_file_durably(yml_file, next.as_bytes()).map_err(|e| e.to_string())?;
     Ok(true)
 }

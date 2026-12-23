@@ -99,6 +99,8 @@ pub struct DesktopMonitorInfo {
     pub height: u32,
     pub scale_factor: f64,
     pub is_primary: bool,
+    pub work_width: f64,
+    pub work_height: f64,
 }
 
 #[tauri::command]

@@ -34,6 +34,8 @@ export type DesktopWidgetsText = {
     weather: { label: string; description: string };
     timer: { label: string; description: string };
     systemStatus: { label: string; description: string };
+    nowPlaying: { label: string; description: string };
+    lyrics: { label: string; description: string };
   };
   canvas: {
     dragAria: (name: string) => string;
@@ -113,6 +115,8 @@ export const zhCN: DesktopWidgetsText = {
     weather: { label: "天气", description: "实时温度、天气状况与未来预报（需官方天气插件）" },
     timer: { label: "计时器", description: "查看运行中计时器或一键开启快捷倒计时" },
     systemStatus: { label: "系统监控", description: "实时 CPU 与内存占用，遮挡自动停采省电" },
+    nowPlaying: { label: "正在播放", description: "当前歌曲、封面和播放控制" },
+    lyrics: { label: "歌词", description: "跟着播放进度显示当前这句和下一句" },
   },
   canvas: {
     dragAria: (name) => `拖动「${name}」`,
@@ -192,6 +196,8 @@ export const en: DesktopWidgetsText = {
     weather: { label: "Weather", description: "Live temperature and forecast via official weather plugin" },
     timer: { label: "Timer", description: "Track active timers or start a quick countdown" },
     systemStatus: { label: "System status", description: "Live CPU and memory usage; pauses when covered" },
+    nowPlaying: { label: "Now playing", description: "The current song, its cover and playback controls" },
+    lyrics: { label: "Lyrics", description: "The current and next lyric line as the song plays" },
   },
   canvas: {
     dragAria: (name) => `Drag ${name}`,

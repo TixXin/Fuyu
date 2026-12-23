@@ -13,6 +13,7 @@ use windows::{
             },
             Memory::{GlobalLock, GlobalSize, GlobalUnlock},
         },
+        UI::WindowsAndMessaging::WM_NULL,
     },
 };
 
@@ -44,6 +45,11 @@ pub fn owner_window() -> Option<HWND> {
     unsafe { GetClipboardOwner() }.ok().filter(|window| !window.is_invalid())
 }
 
+pub fn owner_answers(limit: Duration) -> bool {
+    let limit = u32::try_from(limit.as_millis()).unwrap_or(u32::MAX);
+    limit > 0 && owner_window().is_none_or(|owner| super::window::send_message_with_timeout(owner, WM_NULL, 0, 0, limit))
+}
+
 fn format_id(name: PCWSTR) -> u32 {
     unsafe { RegisterClipboardFormatW(name) }
 }
@@ -52,14 +58,26 @@ fn has_format(format: u32) -> bool {
     format != 0 && unsafe { IsClipboardFormatAvailable(format) }.is_ok()
 }
 
-pub fn is_marked_private() -> bool {
-    if has_format(format_id(w!("ExcludeClipboardContentFromMonitorProcessing")))
+fn is_marked_hidden() -> bool {
+    has_format(format_id(w!("ExcludeClipboardContentFromMonitorProcessing")))
         || has_format(format_id(w!("Clipboard Viewer Ignore")))
-    {
-        return true;
-    }
+}
+
+fn history_mark() -> Option<Option<u32>> {
     let history = format_id(w!("CanIncludeInClipboardHistory"));
-    has_format(history) && keeps_out_of_history(read_dword(history))
+    has_format(history).then(|| read_dword(history))
+}
+
+pub fn is_marked_private() -> bool {
+    is_marked_hidden() || history_mark().is_some_and(keeps_out_of_history)
+}
+
+pub fn is_only_kept_out_of_history() -> bool {
+    is_only_unrecorded(is_marked_hidden(), history_mark)
+}
+
+fn is_only_unrecorded(is_hidden: bool, history_mark: impl FnOnce() -> Option<Option<u32>>) -> bool {
+    !is_hidden && history_mark() == Some(Some(0))
 }
 
 fn keeps_out_of_history(mark: Option<u32>) -> bool {
@@ -115,6 +133,15 @@ mod tests {
         assert!(keeps_out_of_history(None));
         assert!(keeps_out_of_history(Some(0)));
         assert!(!keeps_out_of_history(Some(1)));
+    }
+
+    #[test]
+    fn content_kept_out_of_the_history_is_told_from_content_that_is_hidden_or_cannot_be_read() {
+        assert!(is_only_unrecorded(false, || Some(Some(0))));
+        assert!(!is_only_unrecorded(true, || Some(Some(0))));
+        for mark in [None, Some(None), Some(Some(1))] {
+            assert!(!is_only_unrecorded(false, || mark), "{mark:?}");
+        }
     }
 
     #[test]

@@ -148,7 +148,7 @@ pub(crate) fn start_background(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub async fn install_agent_status_hooks(app: AppHandle) -> Result<AgentHooksInstallResult, String> {
+pub async fn install_agent_status_hooks(app: AppHandle) -> Result<AgentHooksInstallResult, crate::user_error::UserError> {
     tauri::async_runtime::spawn_blocking(move || {
         let app_dir = crate::home_dir::agent_home(app.path())
             .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
@@ -156,10 +156,11 @@ pub async fn install_agent_status_hooks(app: AppHandle) -> Result<AgentHooksInst
     })
     .await
     .map_err(|error| format!("Failed to join the agent hooks task: {error}"))?
+    .map_err(fuyu_kernel::agent_status::hook_turn::user_error)
 }
 
 #[tauri::command]
-pub async fn uninstall_agent_status_hooks(app: AppHandle) -> Result<AgentHooksUninstallResult, String> {
+pub async fn uninstall_agent_status_hooks(app: AppHandle) -> Result<AgentHooksUninstallResult, crate::user_error::UserError> {
     crate::dev_lane::refuse_in_preview("remove the agents' hooks")?;
     let app_dir = crate::home_dir::agent_home(app.path())
         .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
@@ -168,6 +169,7 @@ pub async fn uninstall_agent_status_hooks(app: AppHandle) -> Result<AgentHooksUn
     })
     .await
     .map_err(|error| format!("Failed to join the agent hooks task: {error}"))?
+    .map_err(fuyu_kernel::agent_status::hook_turn::user_error)
 }
 
 pub(crate) fn reinstall_hooks_after_rename(app: &AppHandle) -> Result<bool, String> {

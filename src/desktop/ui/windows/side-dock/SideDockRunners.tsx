@@ -108,6 +108,7 @@ export const SideDockRunners = memo(function SideDockRunners({
       barMode: "expanded",
       isTucked: false,
       quiet: true,
+      ignoreShortcuts: !pageIds.includes("clipboard"),
       barText: false,
       demo: DEMO_OFF,
       background: isLight ? "#f6f8fd" : "#0c0d12",
@@ -128,7 +129,7 @@ export const SideDockRunners = memo(function SideDockRunners({
       tuckIsland: onCollapse,
       revealIsland: onReveal,
     }),
-    [accent, activePage, effectiveSettings, expanded, features, isLight, onCollapse, onOpenPage, onReveal, onSelectPage, setSettings],
+    [accent, activePage, effectiveSettings, expanded, features, isLight, onCollapse, onOpenPage, onReveal, onSelectPage, pageIds, setSettings],
   );
 
   if (neededIds.size === 0) return null;

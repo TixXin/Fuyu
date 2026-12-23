@@ -14,6 +14,7 @@ import { useTodoPrefs } from "../useTodoPrefs";
 import { todosIsland } from "./islandState";
 import { OPEN_TODOS_ACTION, TODOS_WIDGET } from "./widgets.ts";
 import "./widget.css";
+import { isImeKey } from "../../../lib/imeKey";
 
 const ROW_PX = 24;
 const HEAD_PX = 22;
@@ -57,7 +58,7 @@ function TodosWidget({ height }: IslandWidgetProps) {
       close();
       return;
     }
-    if (event.key !== "Enter" || event.nativeEvent.isComposing || upload.reading || !island || !props) return;
+    if (event.key !== "Enter" || isImeKey(event) || upload.reading || !island || !props) return;
     event.preventDefault();
     const added = composer.consumeSubmission(text.todoIsland.imageLabel, (submission) =>
       island.addTodoOn(submission.title, props.currentDate, submission.note),

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { settleRollback } from "../../../src/desktop/ui/lib/settings-backup/unfinishedRollback.ts";
+import { settleFailedRollback, settleRollback } from "../../../src/desktop/ui/lib/settings-backup/unfinishedRollback.ts";
 
 const HOLD = "fuyu-rollback-started";
 
@@ -61,4 +61,32 @@ test("settings are not held forever when the app cannot answer", async (t) => {
   const storage = storageOf(old);
   await settleRollback(storage, async () => { throw new Error("no such command"); });
   assert.equal(storage.getItem(HOLD), null);
+});
+
+const failed = { pending: false, unfinished: { toVersion: "0.4.0", localStorage: { "fuyu-daily-widgets": "current" } } };
+
+test("a window left open after the install failed puts this version's own data back and shows it", async () => {
+  const storage = storageOf(old);
+  let reloads = 0;
+  await settleFailedRollback(storage, async () => failed, async () => {}, () => { reloads += 1; });
+  assert.deepEqual(storage.all(), { "fuyu-daily-widgets": "current" });
+  assert.equal(reloads, 1);
+});
+
+test("a failed install is left to the page that asked for it while that page is open", async () => {
+  const storage = storageOf(old);
+  const putBackByThePage = async () => {
+    storage.removeItem(HOLD);
+    storage.setItem("fuyu-daily-widgets", "put back by the page");
+  };
+  await settleFailedRollback(storage, async () => assert.fail("not asked"), putBackByThePage, () => assert.fail("not reloaded"));
+  assert.equal(storage.getItem("fuyu-daily-widgets"), "put back by the page");
+});
+
+test("only one of the open windows puts the data back", async () => {
+  const storage = storageOf(old);
+  let reloads = 0;
+  const inWindow = () => settleFailedRollback(storage, async () => failed, async () => {}, () => { reloads += 1; });
+  await Promise.all([inWindow(), inWindow()]);
+  assert.equal(reloads, 1);
 });

@@ -1,8 +1,53 @@
 import { act } from "react";
 import type { Root } from "react-dom/client";
+import { createServiceProxy } from "@fuyu/plugin-base/client";
+import { todosV1 } from "@fuyu/plugin-services";
 import { I18nProvider } from "../../../src/desktop/ui/i18n";
 import { MeetingBannerActions, MeetingBannerNotice } from "../../../src/desktop/ui/features/calendar/MeetingBannerNotice";
+import { useTodoLink } from "../../../src/desktop/ui/features/calendar/useTodoLink";
+import { windowServices } from "../../../src/desktop/ui/features/plugin-kernel/services";
 import { until } from "../shared/pollUntil";
+
+function TodoLinkProbe() {
+  const link = useTodoLink(true);
+  return <output data-todo-link>{link ? link.todos.map((todo) => todo.title).join("|") : "没有待办"}</output>;
+}
+
+export async function runTodoLinkChecks({ line, check }: { line: Root; check: (condition: unknown, label: string) => void }) {
+  const entry = { name: todosV1.name, plugin: "todos", methods: Object.keys(todosV1.methods), events: ["changed"] };
+  let connected = false;
+  let titles = ["15:00 周会"];
+  const proxy = createServiceProxy(async (method) => {
+    if (!connected) throw Object.assign(new Error("the host is not running"), { code: "peer-gone" });
+    if (method !== "service.call") return null;
+    return { date: "2026-12-22", scheduled: [], activeTodoId: null, todos: titles.map((title) => ({ id: title, title, completed: false, createdAt: 1 })) };
+  });
+  const shown = () => document.querySelector("#line [data-todo-link]")?.textContent;
+  const detach = windowServices.attach(proxy);
+  await act(async () => { line.render(<TodoLinkProbe />); });
+  check(shown() === "没有待办", "插件宿主还没连上时，日历先没有待办");
+
+  connected = true;
+  await act(async () => { proxy.update([entry]); });
+  await until(() => shown() === "15:00 周会");
+  check(shown() === "15:00 周会", "宿主晚连上，日历自己补读待办");
+
+  titles = ["16:00 周会"];
+  await act(async () => { proxy.deliver({ service: todosV1.name, event: "changed", data: { date: "2026-12-22" } }); });
+  await until(() => shown() === "16:00 周会");
+  check(shown() === "16:00 周会", "岛上改了待办，宿主一通知，日历马上跟着变");
+  await act(async () => { line.render(null); });
+
+  const heard: string[] = [];
+  const off = windowServices.get(todosV1).on("changed", ({ date }) => heard.push(date));
+  await import("../../../src/desktop/ui/features/todos/plugin/services");
+  const { announceTodosChanged } = await import("../../../src/desktop/ui/features/todos/plugin/todoApi");
+  proxy.deliver({ service: todosV1.name, event: "changed", data: { date: "host" } });
+  announceTodosChanged("island");
+  check(heard.join("|") === "island", "岛窗口只听自己发的待办变动，不会收到两遍");
+  void off();
+  detach();
+}
 
 export async function runMeetingBannerChecks({
   line,

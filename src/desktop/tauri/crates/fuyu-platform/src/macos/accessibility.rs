@@ -7,6 +7,8 @@ use objc2_foundation::NSURL;
 
 const MESSAGING_TIMEOUT_SECONDS: f32 = 0.5;
 const WINDOW_TIMEOUT_SECONDS: f32 = 0.15;
+const AX_ATTRIBUTE_UNSUPPORTED: i32 = -25_205;
+const AX_NO_VALUE: i32 = -25_212;
 
 #[link(name = "ApplicationServices", kind = "framework")]
 extern "C" {
@@ -41,14 +43,18 @@ pub fn can_post_keys() -> bool {
     CGPreflightPostEventAccess()
 }
 
-fn attribute(element: &CFType, name: &str) -> Option<CFRetained<CFType>> {
+fn read_attribute(element: &CFType, name: &str) -> Result<Option<CFRetained<CFType>>, i32> {
     let name = CFString::from_str(name);
     let mut value: *mut CFType = std::ptr::null_mut();
-    let status = unsafe { AXUIElementCopyAttributeValue(element, &*name, &mut value) };
-    if status != 0 {
-        return None;
+    match unsafe { AXUIElementCopyAttributeValue(element, &*name, &mut value) } {
+        0 => Ok(NonNull::new(value).map(|value| unsafe { CFRetained::from_raw(value) })),
+        AX_ATTRIBUTE_UNSUPPORTED | AX_NO_VALUE => Ok(None),
+        status => Err(status),
     }
-    NonNull::new(value).map(|value| unsafe { CFRetained::from_raw(value) })
+}
+
+fn attribute(element: &CFType, name: &str) -> Option<CFRetained<CFType>> {
+    read_attribute(element, name).ok().flatten()
 }
 
 pub fn ask_for_trust() -> bool {
@@ -116,6 +122,10 @@ impl Element {
 
     pub fn text(&self, name: &str) -> Option<String> {
         Some(attribute(&self.0, name)?.downcast_ref::<CFString>()?.to_string())
+    }
+
+    pub fn read_text(&self, name: &str) -> Result<Option<String>, i32> {
+        Ok(read_attribute(&self.0, name)?.and_then(|value| Some(value.downcast_ref::<CFString>()?.to_string())))
     }
 
     fn value<T: Default>(&self, name: &str, kind: u32) -> Option<T> {

@@ -61,8 +61,18 @@ function LyricsWidget() {
   const island = mediaIsland.use();
   const lines = island?.lyrics?.lines ?? null;
   const state = island?.media.mediaState;
-  const current = useCurrentLyric(lines, state ?? DEFAULT_MEDIA_STATE, island?.lyrics?.offsetMs ?? 0, state !== undefined);
+  const lyrics = island?.lyrics;
+  const current = useCurrentLyric(lines, state ?? DEFAULT_MEDIA_STATE, lyrics?.offsetMs ?? 0, state !== undefined, null, true);
   const next = lines && current.text ? lines[current.index + 1]?.text ?? null : null;
+  const inTrack = Boolean(state?.title) && (state?.playbackStatus === "playing" || state?.playbackStatus === "paused");
+  const missing = lines?.length === 0 || Boolean(lyrics && (!lyrics.sourced || lyrics.notFound || (lyrics.failed && !lyrics.retrying)));
+  const waiting = !inTrack
+    ? t.content.notPlaying
+    : missing
+      ? t.content.noLyrics
+      : lyrics?.searching
+        ? text.music.lyricsStatus.searching
+        : current.upcoming ?? state?.artist ?? "";
   return (
     <WidgetFrame icon={Music2} title={state?.title ?? t.widgets.lyrics} className="media-widget media-widget--lyrics" aside={<WidgetOpenButton label={text.music.openPage} onOpen={openMusic} />}>
       {current.text ? (
@@ -71,7 +81,7 @@ function LyricsWidget() {
           {next ? <span className="island-widget__sub">{next}</span> : null}
         </>
       ) : (
-        <WidgetEmpty>{state?.playbackStatus === "playing" ? t.content.noLyrics : t.content.notPlaying}</WidgetEmpty>
+        <WidgetEmpty>{waiting}</WidgetEmpty>
       )}
     </WidgetFrame>
   );

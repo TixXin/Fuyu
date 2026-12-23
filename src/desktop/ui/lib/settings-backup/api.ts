@@ -34,6 +34,12 @@ export function onSettingsSyncApplied(handler: (applied: SettingsSyncApplied) =>
   return listen<SettingsSyncApplied>(SETTINGS_SYNC_APPLIED_EVENT, (event) => handler(event.payload));
 }
 
+export const UPDATE_ROLLBACK_FAILED_EVENT = "update-rollback-failed";
+
+export function onUpdateRollbackFailed(handler: () => void): Promise<UnlistenFn> {
+  return listen<null>(UPDATE_ROLLBACK_FAILED_EVENT, () => handler());
+}
+
 export type DataHomeSource = "env" | "portable" | "pointer" | "default" | "appData";
 
 export type DataHome = { home: string; defaultHome: string; source: DataHomeSource; portableBlocked?: string | null };
@@ -75,9 +81,9 @@ export type UpdateBackupList = {
   pendingRestore: string | null;
 };
 
-export function backupBeforeUpdate(toVersion: string) {
+export function backupBeforeUpdate(toVersion: string, keepId: string | null = null) {
   const localStorage = JSON.stringify(takeSnapshot(window.localStorage));
-  return invoke<UpdateBackup>("update_backup_create", { toVersion, localStorage });
+  return invoke<UpdateBackup>("update_backup_create", { toVersion, localStorage, keepId });
 }
 
 export function listUpdateBackups() {

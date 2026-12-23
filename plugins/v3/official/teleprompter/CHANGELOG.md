@@ -1,10 +1,18 @@
 # 更新记录 · Changelog
 
+## 1.1.3
+
+- 修复：Mac 上正在用别的应用时，鼠标移到提词器的独立窗口上，讲稿不会按「鼠标悬停时自动暂停」停下，要先点一下窗口。现在移上去就暂停，移开继续；这时停在窗口里任何位置都算（需要会报告鼠标进出窗口的浮屿版本，旧版本里照旧）。
+
+- Fixed: on a Mac, with another app in front, moving the pointer over the teleprompter's own window did not pause the script although "Pause automatically while hovering the script" was on; the window had to be clicked first. It now pauses under the pointer and carries on afterwards, anywhere in the window in this case (needs a Fuyu version that reports the pointer entering and leaving a window; older versions behave as before).
+
 ## 1.1.2
 
 - 预计时长改为实际滚完要多久：岛上按讲稿真实高度和速度算，设置里按字号、行距和速度估。以前按朗读字数算，和实际能差好几倍。短到一屏放得下的讲稿写「不用滚动」。
+- 修复：讲稿在独立窗口里滚动时，如果插件在后台重新启动，窗口留着但讲稿跳回开头并停住，岛上那一页还显示「在独立窗口打开」。现在从原来的位置接着滚，不重新倒数；岛上那一页显示「收回到岛上」（这一项需要会报告窗口恢复的浮屿版本，旧版本里照旧）。
 
 - The estimated duration now tells how long the script takes to scroll: measured from the real script height on the island, and estimated from text size, spacing and speed in settings. It used to count words as if read aloud and could be off several times over. A script short enough to fit on screen says "No scrolling".
+- Fixed: when the plugin restarted in the background while the script was scrolling in its own window, the window stayed but the script jumped back to the start and stopped, and the island page offered "Open in its own window" again. The script now carries on from where it was, without a new countdown, and the island page shows "Bring it back to the island" (this last part needs a Fuyu version that reports restored windows; older versions behave as before).
 
 ## 1.1.1
 

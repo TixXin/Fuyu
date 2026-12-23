@@ -10,6 +10,7 @@ import type { SlotRegistry } from "@fuyu/plugin-base/client/slots";
 import { FALLBACK_LOCALE, getLoadedI18n, loadLocale } from "../../i18n";
 import { islandNoticesV1 } from "../../lib/island-notices/service";
 import { getPluginHostConnection } from "./api";
+import { createClientHold } from "./clientHold.ts";
 import { createDormantPlaceholderSync } from "./DormantSlotHost";
 import { registerClientWaker, subscribeDormantSlots, updateDormantSlots, wakePluginClient } from "./dormantSlots.ts";
 import { clientsSettled, islandClientsChanged, trackIslandClients } from "./islandClients.ts";
@@ -18,6 +19,7 @@ import { answerIslandRequest, attachIslandHost, islandControlFor } from "./islan
 import { PLUGIN_BASE } from "./pluginBase.ts";
 import { updatePluginNames, type PluginNameInput } from "./pluginNames.ts";
 import { openPluginSettings } from "./settingsOpener.ts";
+import { setShellOpen, setShellPlugins } from "./shellLink.ts";
 import { windowServices } from "./services.ts";
 import { selectWindowClients, slotSurfaceOf, subscribeSlotPoints, updateDeclaredSlotPoints, type DeclaredSlotPoint } from "./slotPointsRegistry.ts";
 import { allWindowRegistries, windowSlots, type SlotWindow } from "./slots";
@@ -110,6 +112,7 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
   };
   let clients: ClientEntry[] = [];
   let dormant: DormantSlotEntry[] = [];
+  let slotPoints: Record<string, Partial<DeclaredSlotPoint>> = {};
   let clientFilter: ClientFilter | null = options?.filter ?? null;
   const dormantPlaceholders = window === "island"
     ? createDormantPlaceholderSync(registry, (plugin) => wakePluginClient(plugin, window), { surfaces: ["island", "side-dock"], targetWindow: "island" })
@@ -158,8 +161,15 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
         },
       })
     : null;
+  const hold = createClientHold<Partial<DeclaredSlotPoint>>({ onExpire: () => sync(), waitWhileLoading: window === "plugin-window" });
+  const settle = () => {
+    const current = hold.with(clients, dormant);
+    updateDeclaredSlotPoints(hold.slotPoints(slotPoints), allWindowRegistries());
+    return current;
+  };
   const sync = () => {
-    const selected = clientFilter ? clientFilter(clients, dormant) : selectWindowClients(clients, window, registry);
+    const current = settle();
+    const selected = clientFilter ? clientFilter(current, dormant) : selectWindowClients(current, window, registry);
     void loader.sync(selected);
     dormantPlaceholders?.sync(dormant, clients, loader.status());
     if (isIsland) islandClientsChanged();
@@ -204,6 +214,7 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
     window,
     surface,
     onState: (nextState, detail) => {
+      if (window === "plugin-window") setShellOpen(nextState === "open");
       if (window !== "island") return;
       if (nextState === "open") {
         setIslandHostState({ phase: "connected", error: null });
@@ -213,15 +224,19 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
     },
     onSnapshot: (snapshot, { fresh }) => {
       if (typeof snapshot.locale === "string") localeStore.set(snapshot.locale);
+      if (fresh) hold.reconnected(clients, slotPoints);
+      if (snapshot.plugins) hold.plugins(snapshot.plugins, window !== "desktop" && window !== "plugin-window");
       clients = snapshot.clients ?? [];
       dormant = snapshot.dormantSlots ?? [];
-      updateDeclaredSlotPoints(snapshot.slotPoints ?? {}, allWindowRegistries());
+      slotPoints = snapshot.slotPoints ?? {};
+      settle();
       updateDormantSlots(dormant);
       services.update(snapshot.services ?? []);
       if (snapshot.plugins) {
         waitingMonitor?.update(snapshot.plugins);
         updatePluginNames(snapshot.plugins);
         if (window === "island") updateIslandHostPlugins(snapshot.plugins);
+        if (window === "plugin-window") setShellPlugins(snapshot.plugins);
       }
       if (fresh) {
         lastReportedSlotOwners = "";
@@ -240,12 +255,13 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
       }
       if (name === "island.request" && isIsland) void answerIslandRequest(data, callHost).catch((error: unknown) => console.error("Failed to answer an island request from the plugin host", error));
       if (name === "plugins" && Array.isArray(data)) {
+        if (hold.plugins(data as HostPluginSummary[], true)) sync();
         waitingMonitor?.update(data as WaitingPluginInput[]);
         updatePluginNames(data as PluginNameInput[]);
         if (window === "island") updateIslandHostPlugins(data as HostPluginSummary[]);
       }
       if (name === "slotPoints" && data && typeof data === "object" && !Array.isArray(data)) {
-        updateDeclaredSlotPoints(data as Record<string, Partial<DeclaredSlotPoint>>, allWindowRegistries());
+        slotPoints = data as Record<string, Partial<DeclaredSlotPoint>>;
         sync();
         return;
       }

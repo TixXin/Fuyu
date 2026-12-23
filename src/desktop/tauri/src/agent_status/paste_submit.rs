@@ -6,7 +6,7 @@ pub(super) trait PasteSubmitOps {
     fn wait_after_paste(&mut self, text: &str) -> Result<(), &'static str>;
     fn check_target(&mut self) -> Result<(), &'static str>;
     fn suspend_capture(&mut self);
-    fn save_pasteboard(&mut self) -> Self::Saved;
+    fn save_pasteboard(&mut self) -> Option<Self::Saved>;
     fn write_transient_text(&mut self, text: &str) -> bool;
     fn change_count(&mut self) -> isize;
     fn send_paste(&mut self);
@@ -20,7 +20,9 @@ pub(super) fn paste_and_submit_with<O: PasteSubmitOps>(ops: &mut O, text: &str) 
         return Err("SCREEN_LOCKED");
     }
     ops.suspend_capture();
-    let saved = ops.save_pasteboard();
+    let Some(saved) = ops.save_pasteboard() else {
+        return Err("PASTE_FAILED");
+    };
     if !ops.write_transient_text(text) {
         ops.restore_pasteboard(&saved);
         return Err("PASTE_FAILED");
@@ -116,7 +118,7 @@ pub(super) mod macos {
             crate::clipboard_history::suspend_clipboard_capture(CAPTURE_PAUSE);
         }
 
-        fn save_pasteboard(&mut self) -> Self::Saved {
+        fn save_pasteboard(&mut self) -> Option<Self::Saved> {
             pasteboard::save_contents()
         }
 

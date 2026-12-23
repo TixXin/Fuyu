@@ -4,6 +4,7 @@ import { WidgetEmpty, WidgetFrame } from "../../components/island-widget/WidgetF
 import { useTranslation } from "../../i18n";
 import type { IslandWidgetProps } from "../plugin-kernel/slots";
 import {
+  batteryStateOf,
   formatWattHours,
   formatWatts,
   type BatteryPoint,
@@ -114,11 +115,7 @@ export function BatteryWidget({ size }: IslandWidgetProps) {
   const level = battery?.level ?? null;
   const detailed = size === "m";
 
-  const state = !battery
-    ? null
-    : battery.pluggedIn
-      ? (level !== null && level >= 100 && !battery.charging ? t.content.charged : t.content.charging)
-      : t.content.onBattery;
+  const state = battery ? t.content[batteryStateOf(battery)] : null;
 
   const eta = !battery
     ? null

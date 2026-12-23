@@ -28,6 +28,18 @@
   overflow-wrap: anywhere;
 }
 
+.version-rollback__lost p,
+.version-rollback__lost ul {
+  margin: 0;
+}
+
+.version-rollback__lost ul {
+  display: grid;
+  gap: 2px;
+  margin-block: 2px;
+  padding-left: 18px;
+}
+
 .version-rollback__options {
   display: grid;
   gap: 8px;

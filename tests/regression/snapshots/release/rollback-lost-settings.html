@@ -1,0 +1,42 @@
+<body>
+  <main>
+    <div id="stage">
+      <div aria-label="将浮屿从 v0.4.1 回退到 v0.4.0" class="version-rollback__panel" role="region">
+        <p class="version-rollback__title">
+          将浮屿从 v0.4.1 回退到 v0.4.0
+        </p>
+        <p class="version-rollback__detail">
+          回退后会自动跳过 v0.4.1，不再反复提醒更新，直到发布更新的版本。
+        </p>
+        <div class="version-rollback__detail version-rollback__lost">
+          <p>
+            v0.4.0 不认识你正在用的这些设置：
+          </p>
+          <ul>
+            <li>
+              截图历史「不保留」会变回保留 7 天，并重新开始保存截图。
+            </li>
+            <li>
+              「只推标题」不起作用，发到聊天里的会话通知会带上回复内容。
+            </li>
+            <li>
+              样式预设只显示前 6 个，其余的可能会被删掉。
+            </li>
+          </ul>
+          <p>
+            之后再升回来，会自动补回这些设置。
+          </p>
+        </div>
+        <div class="version-rollback__actions">
+          <button class="settings-link-button" type="button">
+            取消
+          </button>
+          <button class="settings-link-button settings-link-button--danger" type="button">
+            <svg aria-hidden="true" class="lucide lucide-rotate-ccw" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+            开始回退
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+</body>

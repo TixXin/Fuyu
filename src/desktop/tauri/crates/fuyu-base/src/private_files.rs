@@ -9,6 +9,10 @@ const OWNER_ONLY_FILE: u32 = 0o600;
 const OTHERS_BITS: u32 = 0o077;
 
 pub fn write(path: &Path, content: &[u8]) -> io::Result<()> {
+    written(path, content).map(|_| ())
+}
+
+pub(crate) fn written(path: &Path, content: &[u8]) -> io::Result<fs::File> {
     match fs::remove_file(path) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
         _ => {}
@@ -17,7 +21,9 @@ pub fn write(path: &Path, content: &[u8]) -> io::Result<()> {
     options.write(true).create_new(true);
     #[cfg(unix)]
     options.mode(OWNER_ONLY_FILE);
-    options.open(path)?.write_all(content)
+    let mut file = options.open(path)?;
+    file.write_all(content)?;
+    Ok(file)
 }
 
 #[cfg(unix)]

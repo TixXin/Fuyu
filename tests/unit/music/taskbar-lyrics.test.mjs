@@ -55,7 +55,7 @@ test("clicking taskbar lyrics opens the music page and requests island click foc
     console,
     require: (spec) => {
       if (spec === "react") {
-        return { useMemo: (fn) => fn(), useCallback: (fn) => fn };
+        return { useMemo: (fn) => fn(), useCallback: (fn) => fn, useState: (value) => [value, noop] };
       }
       if (spec === "../../../i18n") {
         return { useTranslation: () => ({ onboarding: { demo: {} }, island: { music: "Music", hoverPreviewCard: { pause: "Pause", play: "Play", nextTrack: "Next" } } }) };
@@ -104,7 +104,7 @@ test("clicking taskbar lyrics opens the music page and requests island click foc
     focusCalls += 1;
     return true;
   };
-  runnerComponent({
+  const props = {
     mode: "collapsed",
     isTucked: false,
     page: "todo",
@@ -116,6 +116,12 @@ test("clicking taskbar lyrics opens the music page and requests island click foc
     accent: null,
     openIslandPage: (page) => opened.push(page),
     takeClickFocus,
+  };
+  runnerComponent(props);
+  assert.equal(openMusicHandler, null, "a window that is not the island answers the request");
+
+  runnerComponent({
+    ...props,
     openExternalPage: (page) => {
       opened.push(page);
       void takeClickFocus();

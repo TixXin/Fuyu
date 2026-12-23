@@ -26,6 +26,8 @@ export type ErrorCode =
   | "updateBackup.badSnapshot"
   | "updateBackup.corrupt"
   | "updateBackup.notFound"
+  | "updateBackup.noRoom"
+  | "updateBackup.notReady"
   | "updateBackup.cancelFailed"
   | "file.undo"
   | "http.client"
@@ -340,12 +342,12 @@ export type ErrorCode =
   | "profile.newerVersion"
   | "profile.noSettings"
   | "profile.download"
-  | "agentConfigDirs.busy"
   | "agentConfigDirs.notAbsolute"
   | "agentConfigDirs.notDirectory"
   | "agentConfigDirs.oldHooks"
   | "agentConfigDirs.save"
   | "agentConfigDirs.unknownProvider"
+  | "agentHooks.busy"
   | "notificationVerify.badId"
   | "notificationVerify.unisolated"
   | "notificationVerify.start"
@@ -540,6 +542,8 @@ export const zhCN: ErrorsText = {
     "updateBackup.badSnapshot": "页面交来的设置数据不完整，没能备份，这次没有安装。",
     "updateBackup.corrupt": ({ path }) => `这份备份已损坏（${path} 对不上），不能恢复。`,
     "updateBackup.notFound": "这份备份已经不在了。",
+    "updateBackup.noRoom": ({ megabytes }) => `磁盘空间不够，没有开始恢复，现在的数据没有变。大约要 ${megabytes} MB 空闲空间。`,
+    "updateBackup.notReady": "没能准备好这份备份，没有开始恢复，现在的数据没有变。",
     "updateBackup.cancelFailed": "回退没有完成，恢复备份的标记也没能清掉，可能正被别的程序占用。现在的数据没有变；但如果之前点过「恢复」，或者之后自己装回那个旧版本，下次启动时数据会换成旧备份。请过一会儿再试一次回退。",
     "file.undo": ({ path }) => `无法撤回 ${path}。`,
     "http.client": "无法建立网络连接。",
@@ -855,7 +859,7 @@ export const zhCN: ErrorsText = {
     "profile.noSettings": "还没有可导出的设置。打开一次浮屿后再导出。",
     "profile.download": ({ url }) => `没能下载配置包 ${url}。`,
     "agentConfigDirs.unknownProvider": ({ provider }) => `不认识这个 AI Agent：${provider}。`,
-    "agentConfigDirs.busy": "浮屿还在处理钩子，这次没有改动。请稍后再试。",
+    "agentHooks.busy": "浮屿还在处理钩子，这次没有改动。请稍后再试；一直这样的话，请检查配置文件夹所在的盘是不是断开了。",
     "agentConfigDirs.notAbsolute": "请填写完整的文件夹路径（例如 D:\\Accounts\\.claude 或 ~/claude-work）。",
     "agentConfigDirs.notDirectory": ({ path }) => `${path} 是一个文件，不是文件夹，请选择配置目录。`,
     "agentConfigDirs.oldHooks": ({ path }) => `已换到新文件夹，但没能清掉旧文件夹里的浮屿钩子：${path}。请先确认旧文件夹能打开、里面的配置没有写坏，再换回去移除钩子。`,
@@ -1051,6 +1055,8 @@ export const en: ErrorsText = {
     "updateBackup.badSnapshot": "The settings from the page were incomplete, so nothing was backed up and the update was not installed.",
     "updateBackup.corrupt": ({ path }) => `This backup is damaged (${path} doesn't match) and can't be restored.`,
     "updateBackup.notFound": "This backup no longer exists.",
+    "updateBackup.noRoom": ({ megabytes }) => `Not enough disk space, so the restore did not start and your data is unchanged. It needs about ${megabytes} MB of free space.`,
+    "updateBackup.notReady": "Could not get this backup ready, so the restore did not start and your data is unchanged.",
     "updateBackup.cancelFailed": "Going back didn't finish, and the mark to restore a backup could not be cleared; another program may be using it. Your data is unchanged, but if you chose Restore earlier, or install that older version yourself later, the backup replaces your data on the next start. Try going back again in a moment.",
     "file.undo": ({ path }) => `Could not undo ${path}.`,
     "http.client": "Could not set up the connection.",
@@ -1366,7 +1372,7 @@ export const en: ErrorsText = {
     "profile.noSettings": "There are no settings to export yet. Open Fuyu once, then export again.",
     "profile.download": ({ url }) => `Could not download the profile from ${url}.`,
     "agentConfigDirs.unknownProvider": ({ provider }) => `Unknown AI Agent: ${provider}.`,
-    "agentConfigDirs.busy": "Fuyu is still working on the agents' hooks, so nothing was changed. Try again in a moment.",
+    "agentHooks.busy": "Fuyu is still working on the agents' hooks, so nothing was changed. Try again in a moment; if it keeps happening, check whether the drive with the config folder is disconnected.",
     "agentConfigDirs.notAbsolute": "Enter a full folder path (for example D:\\Accounts\\.claude or ~/claude-work).",
     "agentConfigDirs.notDirectory": ({ path }) => `${path} is a file, not a folder. Pick a config folder instead.`,
     "agentConfigDirs.oldHooks": ({ path }) => `The folder was changed, but Fuyu's hooks could not be cleared from the old one: ${path}. Make sure that folder can be opened and its config is valid, then switch back and remove the hooks.`,

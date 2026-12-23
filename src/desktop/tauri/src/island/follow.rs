@@ -6,7 +6,7 @@ use super::{
     side,
     follow_point::followed_point,
     geometry::{apply_stage_geometry, monitor_at},
-    screen,
+    island_monitor::island_monitor,
     state::{mutate_window_state, read_window_state, Edge, IslandMode, IslandWindowState},
     ISLAND_POSITION_CHANGED_EVENT,
 };
@@ -82,10 +82,7 @@ fn usable(bounds: Bounds) -> bool {
 
 fn layout(window: &WebviewWindow) -> Vec<Bounds> {
     let monitors = window.available_monitors().unwrap_or_default();
-    sorted_layout(monitors.iter().map(|monitor| {
-        let (position, size) = (screen::monitor_origin(monitor), screen::monitor_size(monitor));
-        (position.x, position.y, size.width as i32, size.height as i32)
-    }))
+    sorted_layout(monitors.iter().map(side::full_rect))
 }
 
 fn sorted_layout(bounds: impl IntoIterator<Item = Bounds>) -> Vec<Bounds> {
@@ -107,14 +104,11 @@ pub(super) fn may_move(state: IslandWindowState) -> bool {
 
 fn monitor_bounds(window: &WebviewWindow, point: (i32, i32)) -> Option<Bounds> {
     let monitor = monitor_at(window, point).ok().flatten()?;
-    let (position, size) = (screen::monitor_origin(&monitor), screen::monitor_size(&monitor));
-    Some((position.x, position.y, size.width as i32, size.height as i32)).filter(|bounds| usable(*bounds))
+    Some(side::full_rect(&monitor)).filter(|bounds| usable(*bounds))
 }
 
 fn island_bounds(window: &WebviewWindow) -> Option<Bounds> {
-    let position = screen::window_position(window).ok()?;
-    let size = screen::window_size(window).ok()?;
-    monitor_bounds(window, (position.x + size.width as i32 / 2, position.y + size.height as i32 / 2))
+    island_monitor(window).map(|monitor| side::full_rect(&monitor)).filter(|bounds| usable(*bounds))
 }
 
 fn move_to(window: &WebviewWindow, point: (i32, i32)) {

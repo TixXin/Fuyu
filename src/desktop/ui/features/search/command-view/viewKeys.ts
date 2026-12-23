@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from "react";
 import type { CommandView, ViewAction } from "@fuyu/plugin-services";
 import { DEFAULT_GRID_COLUMNS, matchesShortcut, primaryOf } from "./viewModel.ts";
+import { isImeKey } from "../../../lib/imeKey.ts";
 
 type Options = {
   view: CommandView | null;
@@ -17,7 +18,7 @@ type Options = {
 
 export function viewKeyHandler({ view, mac, actions, rowCount, selected, setSelected, openActions, back, run, submit }: Options) {
   return (event: KeyboardEvent) => {
-    if (event.nativeEvent.isComposing || event.defaultPrevented) return;
+    if (isImeKey(event) || event.defaultPrevented) return;
     const mod = mac ? event.metaKey : event.ctrlKey;
     const key = event.key;
     if (mod && key.toLowerCase() === "k") {

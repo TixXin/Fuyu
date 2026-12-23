@@ -263,14 +263,20 @@ fn end_visit_after(app: &AppHandle, delay: Duration) {
     let visit = VISIT.fetch_add(1, Ordering::SeqCst) + 1;
     let app = app.clone();
     let spawned = thread::Builder::new().name("island-visit".into()).spawn(move || {
-        thread::sleep(delay);
-        let _changing = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
-        let over = visit_over(VISIT.load(Ordering::SeqCst) == visit, kept(), read_window_state());
-        let Some(window) = main_window(&app).ok().filter(|_| over) else {
-            return;
-        };
-        if let Err(error) = close_window(&app, window) {
-            eprintln!("could not close the island window: {error}");
+        let mut wait = delay;
+        loop {
+            thread::sleep(wait);
+            let _changing = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
+            match visit_now(VISIT.load(Ordering::SeqCst) == visit, kept(), read_window_state()) {
+                Visit::Kept => return,
+                Visit::Busy => wait = VISIT_OVER,
+                Visit::Over => {
+                    if let Some(Err(error)) = main_window(&app).ok().map(|window| close_window(&app, window)) {
+                        eprintln!("could not close the island window: {error}");
+                    }
+                    return;
+                }
+            }
         }
     });
     if let Err(error) = spawned {
@@ -278,13 +284,26 @@ fn end_visit_after(app: &AppHandle, delay: Duration) {
     }
 }
 
-fn visit_over(same_visit: bool, kept: bool, state: IslandWindowState) -> bool {
-    same_visit && !kept && matches!(state.mode, IslandMode::Collapsed) && !state.is_dragging
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Visit {
+    Over,
+    Busy,
+    Kept,
+}
+
+fn visit_now(same_visit: bool, kept: bool, state: IslandWindowState) -> Visit {
+    if !same_visit || kept || matches!(state.mode, IslandMode::Expanded) {
+        Visit::Kept
+    } else if matches!(state.mode, IslandMode::Preview) || state.is_dragging {
+        Visit::Busy
+    } else {
+        Visit::Over
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{alive, at_rest, starts_without_island, visit_over, GENERATION};
+    use super::{alive, at_rest, starts_without_island, visit_now, Visit, GENERATION};
     use crate::island::state::{IslandMode, IslandPosition, IslandWindowState};
     use std::sync::atomic::Ordering;
 
@@ -322,11 +341,22 @@ mod tests {
     fn an_island_opened_for_one_visit_closes_only_once_it_is_collapsed_again() {
         let collapsed = IslandWindowState::default();
         let expanded = IslandWindowState { mode: IslandMode::Expanded, ..collapsed };
-        assert!(visit_over(true, false, collapsed));
-        assert!(!visit_over(false, false, collapsed));
-        assert!(!visit_over(true, true, collapsed));
-        assert!(!visit_over(true, false, expanded));
-        assert!(!visit_over(true, false, IslandWindowState { is_dragging: true, ..collapsed }));
+        assert_eq!(visit_now(true, false, collapsed), Visit::Over);
+        assert_eq!(visit_now(false, false, collapsed), Visit::Kept);
+        assert_eq!(visit_now(true, true, collapsed), Visit::Kept);
+        assert_eq!(visit_now(true, false, expanded), Visit::Kept);
+    }
+
+    #[test]
+    fn a_visit_that_ends_during_a_preview_or_a_drag_is_looked_at_again() {
+        let collapsed = IslandWindowState::default();
+        let preview = IslandWindowState { mode: IslandMode::Preview, ..collapsed };
+        let dragged = IslandWindowState { is_dragging: true, ..collapsed };
+        for busy in [preview, dragged] {
+            assert_eq!(visit_now(true, false, busy), Visit::Busy);
+            assert_eq!(visit_now(false, false, busy), Visit::Kept);
+            assert_eq!(visit_now(true, true, busy), Visit::Kept);
+        }
     }
 
     #[test]

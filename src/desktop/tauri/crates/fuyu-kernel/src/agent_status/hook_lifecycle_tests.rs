@@ -1019,3 +1019,21 @@ fn every_way_of_changing_hooks_waits_for_its_turn() {
         }
     }
 }
+
+#[test]
+fn removing_again_from_a_folder_that_is_gone_is_not_an_error() {
+    for case in TwoFolders::all("gone") {
+        let away = case.machine.home.join("deleted");
+        case.install(WORK);
+        fs::rename(&case.folders[WORK], &away).unwrap();
+        assert!(case.at(WORK, |hooks, env| (hooks.uninstall)(env)).is_err(), "{}: says so once", case.id);
+        for _ in 0..2 {
+            case.uninstall(WORK);
+            assert!(case.parked().exists(), "{}: the command is still kept", case.id);
+        }
+        fs::rename(&away, &case.folders[WORK]).unwrap();
+        case.uninstall(WORK);
+        assert_eq!(status_line_of(&case.settings[WORK]).as_deref(), Some("other-line"), "{}", case.id);
+        assert!(!case.parked().exists(), "{}", case.id);
+    }
+}

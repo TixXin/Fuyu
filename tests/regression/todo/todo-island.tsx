@@ -21,6 +21,7 @@ import { runTodoStagedReminderChecks } from "./todoStagedReminderChecks";
 import { runTodoSubtaskExpandChecks } from "./todoSubtaskExpandChecks";
 import { runTodoSubtaskFocusChecks } from "./todoSubtaskFocusChecks";
 import { runTodoDataNoticeChecks } from "./todoDataNoticeChecks";
+import { runTodoEditMergeChecks } from "./todoEditMergeChecks";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const KEPT = "/kept/Fuyu_2026-11-20.png";
@@ -387,6 +388,7 @@ try {
   await runTodoSubtaskExpandChecks({ check });
   await runTodoSubtaskFocusChecks({ check });
   await runTodoDataNoticeChecks({ check });
+  await runTodoEditMergeChecks({ check });
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";

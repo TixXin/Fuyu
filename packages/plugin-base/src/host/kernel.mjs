@@ -374,6 +374,8 @@ export async function startHost({
       activation, unloading, lifecycle,
       saveAccess: () => recorded.access.save(),
       stop: async () => {
+        if (isolated) isolated.stopped = true;
+        if (pluginWindows) pluginWindows.stopped = true;
         try {
           await workerPool?.stop();
           await ctx.fiber.dispose();

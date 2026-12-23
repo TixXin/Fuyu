@@ -10,7 +10,7 @@ import { MAC_NAMES, WINDOWS_ONLY } from "../../src/desktop/ui/windows/settings/s
 
 const LOCALES = ["zh-CN", "en"];
 const STATES = ["on", "default", "ccConnect"];
-const PAGE = "settings/settings-search.html";
+const PAGE = "settings/settings-search-index.html";
 const NEXT_SINCE = "next";
 const OFF_SINCE = "off";
 const KEEP_BASES = 3;

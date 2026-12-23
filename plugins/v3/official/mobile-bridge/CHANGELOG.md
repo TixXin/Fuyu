@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.39.4
+
+- 会话列表里留着一条以前出错的会话时，手机锁屏的实时进度不再被当成「出错」结束：只有正在显示的那条会话自己出错才算。
+
+- An older failed session left in the list no longer ends the live progress on the phone's lock screen as an error: only a failure of the session being shown does.
+
 ## 0.39.3
 
 - 手机取电脑剪贴板原图时，所有手机同时在传的原图合起来最多 40 MB，超过时先提示稍后再试，免得几台手机一起取大图把官方插件共用的内存撑爆、连带其他官方插件重启。

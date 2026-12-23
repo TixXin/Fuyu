@@ -143,19 +143,24 @@ test("comments, plain strings, and non-seam ctx.inject calls do not trigger unde
   );
 });
 
-test("all official plugins and all create-plugin templates emit zero undeclared-seam warnings", async () => {
-  for (const entry of readdirSync(OFFICIAL_ROOT, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-    if (!entry.isDirectory() || !existsSync(join(OFFICIAL_ROOT, entry.name, "package.json"))) continue;
-    const dir = join(OFFICIAL_ROOT, entry.name);
-    const result = await check(dir, { official: true, allowExperimental: true });
-    assert.deepEqual(
-      result.warnings.filter((item) => item.code === "undeclared-seam"),
-      [],
-      `@fuyu/${entry.name} triggered undeclared-seam`,
-    );
-  }
+const noUndeclaredSeams = (result) => assert.deepEqual(result.warnings.filter((item) => item.code === "undeclared-seam"), []);
+const officialPlugins = readdirSync(OFFICIAL_ROOT, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && existsSync(join(OFFICIAL_ROOT, entry.name, "package.json")))
+  .map((entry) => entry.name)
+  .sort();
 
-  for (const template of TEMPLATES) {
+test("there are official plugins and templates to check", () => {
+  assert.ok(officialPlugins.length > 0 && TEMPLATES.length > 0);
+});
+
+for (const name of officialPlugins) {
+  test(`the official plugin ${name} emits no undeclared-seam warning`, async () => {
+    noUndeclaredSeams(await check(join(OFFICIAL_ROOT, name), { official: true, allowExperimental: true }));
+  });
+}
+
+for (const template of TEMPLATES) {
+  test(`the ${template} template emits no undeclared-seam warning`, async () => {
     const dir = join(scratch, `tpl-${template}`, "project");
     scaffold({
       dir,
@@ -172,11 +177,6 @@ test("all official plugins and all create-plugin templates emit zero undeclared-
       mkdirSync(dirname(target), { recursive: true });
       symlinkSync(realpathSync(source), target, "junction");
     }
-    const result = await check(dir, { allowExperimental: true });
-    assert.deepEqual(
-      result.warnings.filter((item) => item.code === "undeclared-seam"),
-      [],
-      `template ${template} triggered undeclared-seam`,
-    );
-  }
-});
+    noUndeclaredSeams(await check(dir, { allowExperimental: true }));
+  });
+}

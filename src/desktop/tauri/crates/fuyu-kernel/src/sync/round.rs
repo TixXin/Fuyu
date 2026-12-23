@@ -372,6 +372,7 @@ impl Round<'_> {
         if let Some(base) = &base {
             merge::restamp_edits(&mut merged, base, uploaded.as_ref().map(|file| &file.doc), &self.me.device_id, self.clock.now_ms());
         }
+        older_versions::take_later_content(&mut merged, &remotes, &category.put_back_since(), &self.me.device_id);
         older_versions::keep_new_values(&mut merged, &mut remotes, &others.writers, &self.me.device_id);
         {
             let clock = &mut *self.clock;

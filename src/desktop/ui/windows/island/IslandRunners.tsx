@@ -5,6 +5,7 @@ import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { defineSlot } from "../../features/plugin-kernel/slots";
 import { useIslandDropGateway } from "../../features/plugin-kernel/useIslandDropGateway";
 import { useNoticePause } from "../../lib/notice-pause/useNoticePause";
+import { effectivePageDockZone } from "../../lib/settings/islandPages";
 import type { IslandSettings } from "../../lib/settings/types";
 import type { openSettingsWindow } from "../settings/api";
 import type { takeIslandClickFocus } from "./api";
@@ -40,6 +41,9 @@ export type IslandRunnerProps = {
   features: IslandFeatures;
   openIslandPage: (page: IslandPage) => void;
   openExternalPage?: (page: IslandPage) => void;
+  widgetsOnly?: boolean;
+  ignoreShortcuts?: boolean;
+  covered?: boolean;
   setPage: (page: IslandPage) => void;
   isPeeking: boolean;
   minimizeToEdge: () => void;
@@ -61,6 +65,8 @@ const MATCHED_PAGE_RUNNERS: Readonly<Record<string, IslandPage>> = {
   "todos.runner": "todo",
   "translation.wiring": "translation",
 };
+
+const NO_DOCKS = { left: false, right: false };
 
 const MATCHED_PAGE_RUNNER_ENTRIES = Object.entries(MATCHED_PAGE_RUNNERS) as [string, IslandPage][];
 const LIVE_PAGE_RUNNER_IDS = new Set(["file-shelf.runner", "plugin-kernel.surface"]);
@@ -116,16 +122,22 @@ function logExternalFocusError(error: unknown) {
 export const IslandRunners = memo(function IslandRunners({ page, ...base }: IslandRunnerProps) {
   const cancelExternalFocus = useRef<(() => void) | null>(null);
   useEffect(() => () => cancelExternalFocus.current?.(), []);
+  const { features, openEnabledPage, openIslandPage, takeClickFocus } = base;
   const openExternalPage = useCallback((target: IslandPage) => {
     cancelExternalFocus.current?.();
+    const zone = effectivePageDockZone(features.pageLayout, target, features.enabledSides ?? NO_DOCKS);
+    if (zone === "left" || zone === "right") {
+      openEnabledPage(target);
+      return;
+    }
     cancelExternalFocus.current = openIslandPageWithFocus(target, {
       showIfHidden,
-      openPage: base.openIslandPage,
-      takeFocus: base.takeClickFocus,
+      openPage: openIslandPage,
+      takeFocus: takeClickFocus,
       onShowError: logExternalShowError,
       onError: logExternalFocusError,
     });
-  }, [base.openIslandPage, base.takeClickFocus]);
+  }, [features, openEnabledPage, openIslandPage, takeClickFocus]);
   const { paused } = useNoticePause();
   const runnerBase: BaseRunnerProps = { ...base, quiet: base.quiet || paused, openExternalPage };
   useCustomPanelPages();

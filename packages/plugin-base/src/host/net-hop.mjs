@@ -1,6 +1,7 @@
 import http from "node:http";
 import https from "node:https";
 import { networkGatewayError } from "./net-policy.mjs";
+import { trustedRoots } from "./trusted-roots.mjs";
 
 export const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 export const HOP_BY_HOP_HEADERS = new Set([
@@ -40,7 +41,12 @@ export function normalizeHeaders(raw) {
   return out;
 }
 
-export function sendDirectHop(target, { method, headers, bodyBuf, signal, verifiedAddresses, timeoutMs = 45_000 }) {
+export function sendDirectHop(target, { roots = trustedRoots, ...request }) {
+  if (target.url.protocol !== "https:" || target.isLocal) return sendHop(target, request, null);
+  return roots.connect(target.hostname, request.signal, (checked) => sendHop(target, request, checked));
+}
+
+function sendHop(target, { method, headers, bodyBuf, signal, verifiedAddresses, timeoutMs = 45_000 }, checked) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(signal.reason ?? new DOMException("The operation was aborted.", "AbortError"));
@@ -61,7 +67,7 @@ export function sendDirectHop(target, { method, headers, bodyBuf, signal, verifi
       path: `${target.url.pathname}${target.url.search}`,
       headers: reqHeaders,
       agent: false,
-      ...(isHttps && !target.isLocal ? { servername: target.hostname } : {}),
+      ...(checked ? { servername: target.hostname, ...checked } : {}),
       ...(pinned
         ? {
             lookup: (_hostname, lookupOpts, callback) => {

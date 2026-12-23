@@ -25,6 +25,7 @@ mod geometry;
 mod hover_haptic;
 mod hover_linger;
 mod hover_report;
+pub(crate) mod island_monitor;
 pub(crate) mod lifecycle;
 pub(crate) mod layer;
 #[cfg_attr(target_os = "macos", path = "layer_hotkey_macos.rs")]
@@ -62,6 +63,8 @@ mod taskbar_drag;
 pub(crate) mod top_edge;
 #[cfg(any(windows, test))]
 pub(crate) mod topmost_guard;
+#[cfg(windows)]
+pub(crate) mod visibility_watch;
 mod watch;
 
 #[cfg(test)]

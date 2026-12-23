@@ -1,12 +1,14 @@
 use std::{collections::BTreeMap, path::{Path, PathBuf}};
 
-use fuyu_kernel::system::update_backup::{
-    self as backup, rollback, startup_reminder, store, AtStartup, BackupList, BackupSummary, Rollback, RollbackState,
-};
+use fuyu_kernel::{settings_file::newer_values::PutBack, system::update_backup::{
+    self as backup, put_back_reminder, rollback, startup_reminder, store, AtStartup, BackupList, BackupSummary, Rollback, RollbackState,
+}};
 use serde::Deserialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{clipboard_history::settle_clipboard_history_for_backup, user_error::UserError};
+
+const ROLLBACK_FAILED_EVENT: &str = "update-rollback-failed";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -20,7 +22,7 @@ fn internal(error: impl std::fmt::Display) -> UserError {
 }
 
 fn home(app: &AppHandle) -> Result<PathBuf, UserError> {
-    crate::home_dir::fuyu_home(tauri::Manager::path(app)).map_err(internal)
+    crate::home_dir::fuyu_home(app.path()).map_err(internal)
 }
 
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, UserError> + Send + 'static) -> Result<T, UserError> {
@@ -28,10 +30,18 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, UserError>
 }
 
 #[tauri::command]
-pub async fn update_backup_create(app: AppHandle, to_version: String, local_storage: String) -> Result<BackupSummary, UserError> {
+pub async fn update_backup_create(
+    app: AppHandle,
+    to_version: String,
+    local_storage: String,
+    keep_id: Option<String>,
+) -> Result<BackupSummary, UserError> {
     let home = home(&app)?;
     let from_version = app.package_info().version.to_string();
-    blocking(move || backup::create(&home, &from_version, &to_version, &local_storage, settle_clipboard_history_for_backup)).await
+    blocking(move || {
+        backup::create(&home, &from_version, &to_version, &local_storage, keep_id.as_deref(), settle_clipboard_history_for_backup)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -80,19 +90,42 @@ pub(crate) fn create_before_sync(home: &Path, app_version: &str) -> Result<(), S
 
 pub(crate) fn apply_pending_restore(app: &AppHandle) -> AtStartup {
     match crate::home_dir::current() {
-        Some(home) => backup::apply_pending_restore(home, &app.package_info().version.to_string()),
+        Some(home) => {
+            let outcome = backup::apply_pending_restore(home, &app.package_info().version.to_string());
+            super::update_switched::settle_at_startup(app, home);
+            outcome
+        }
         None => AtStartup::Nothing,
     }
 }
 
-pub(crate) fn rollback_failed(app: &AppHandle) {
+pub(crate) fn rollback_failed(app: &AppHandle, asked_in: &str, to_version: &str) {
     if let Ok(home) = home(app) {
         rollback::give_up(&home);
+        super::update_switched::install_failed(app, &home);
     }
+    if let Err(error) = app.emit(ROLLBACK_FAILED_EVENT, ()) {
+        eprintln!("could not tell the windows that going back failed: {error}");
+    }
+    if app.get_webview_window(asked_in).is_none() {
+        tell_outcome(&AtStartup::RollbackUnfinished(to_version.to_owned()));
+    }
+}
+
+pub(crate) fn put_back_newer_values(app: &AppHandle) -> PutBack {
+    let app_data = crate::home_dir::app_data_dir(&app.config().identifier).or_else(|| app.path().app_data_dir().ok());
+    let folders = crate::home_dir::current().zip(app_data);
+    folders.map(|(home, app_data)| backup::put_back_newer_values(home, &app_data)).unwrap_or_default()
 }
 
 pub(crate) fn tell_outcome(outcome: &AtStartup) {
     if let Some(reminder) = startup_reminder(outcome, crate::kernel::locale()) {
+        crate::kernel::outlet::push(reminder);
+    }
+}
+
+pub(crate) fn tell_put_back(done: &PutBack) {
+    if let Some(reminder) = put_back_reminder(done, crate::kernel::locale()) {
         crate::kernel::outlet::push(reminder);
     }
 }

@@ -57,7 +57,7 @@ export const BUILTIN_CATEGORIES = [
   { id: "clipboard", icon: ClipboardList, group: "features", tabs: ["clipboard", "clipboardHistory", "clipboardSnippets"], feature: "clipboard", available: supports("clipboard") },
   { id: "clipboardHistory", icon: ClipboardList, aliases: ["clipboardData", "clipboardLinks"], feature: "clipboard", available: supports("clipboard") },
   { id: "clipboardSnippets", icon: ClipboardList, feature: "clipboard", available: supports("clipboard") },
-  { id: "screenshot", icon: Crop, group: "features", tabs: ["screenshot", "screenshotRecord"], feature: "screenshot", available: supports("screenshot") },
+  { id: "screenshot", icon: Crop, group: "features", tabs: ["screenshot", "screenshotRecord"], feature: "screenshot", available: supports("screenshot"), aliases: ["screenshotHistory"] },
   { id: "screenshotRecord", icon: Crop, feature: "screenshot", available: supports("screenshot") },
   { id: "translation", icon: Languages, group: "features", tabs: ["translation", "voiceInput"], feature: "translation", available: supports("translation") },
   { id: "voiceInput", icon: Mic, feature: "voiceInput" },

@@ -13,7 +13,11 @@ use super::{
     store::{self, SettingChange},
     write_key_unlocked, Switches, DAMAGED_FILE, FILE_NAME, ORIGINAL_DIR,
 };
-use crate::sync::settings_meta::{self, SettingsMeta};
+use crate::{
+    settings::UPDATE_CHANNEL_KEY,
+    sync::settings_meta::{self, SettingsMeta},
+    system::update::prefs::{read_prefs_and_channel, UpdateChannel},
+};
 
 fn temp(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("fuyu-settings-file-{name}-{}", std::process::id()));
@@ -283,4 +287,25 @@ fn a_synced_change_that_could_not_be_written_is_not_stamped_as_stored() {
     assert!(store::store(&home, &expected, synced, &SettingsMeta::default()).is_err());
     assert_eq!(store::current_keys(&home).unwrap().unwrap(), expected);
     assert!(!home.join(settings_meta::FILE_NAME).exists());
+}
+
+#[test]
+fn the_channel_picked_on_this_computer_replaces_the_one_an_old_version_left_for_the_background_check() {
+    let home = temp("update-channel");
+    saved_by_the_old_version(&home, &json!({ "fuyu-locale": "en", "fuyu-update-channel": "beta" }));
+    let channel = || {
+        let settings = crate::settings::Settings::parse(&fs::read_to_string(home.join(FILE_NAME)).unwrap());
+        read_prefs_and_channel(&settings, "0.4.1", 0).1
+    };
+    assert_eq!(channel(), UpdateChannel::Beta);
+
+    write_key_unlocked(&home, UPDATE_CHANNEL_KEY, None, Some("stable".into()), None).unwrap();
+    assert_eq!(channel(), UpdateChannel::Stable);
+
+    let page_sees = commit(&home, &[change("fuyu-locale", Some(&json!("en")), Some(&json!("zh-CN")))]);
+    assert_eq!(channel(), UpdateChannel::Stable);
+    assert!(!page_sees.contains_key(UPDATE_CHANNEL_KEY));
+
+    write_key_unlocked(&home, UPDATE_CHANNEL_KEY, Some("stable".into()), None, None).unwrap();
+    assert!(!store::current_keys(&home).unwrap().unwrap().contains_key(UPDATE_CHANNEL_KEY));
 }

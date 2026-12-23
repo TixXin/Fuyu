@@ -40,6 +40,7 @@ use crate::{
 };
 
 pub const CHANGED_EVENT: &str = "todos-changed";
+pub const CHANGED_HOST_EVENT: &str = "todos.changed";
 pub const FOCUS_HOST_EVENT: &str = "todos.focus";
 pub const EVENT_GROUP: &str = "todos";
 pub const TODO_PREFS_KEY: &str = "fuyu-todo-prefs";
@@ -85,6 +86,18 @@ pub struct TodoService {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn host_notice(payload: &Value) -> Option<Value> {
+    let fields = payload["fields"].as_array()?;
+    let date = &payload["data"]["date"];
+    if fields.iter().any(|field| field != "notes" && field != "dailyNote") {
+        return Some(json!({ "date": date }));
+    }
+    fields
+        .iter()
+        .any(|field| field == "dailyNote")
+        .then(|| json!({ "date": date, "noteOnly": true }))
 }
 
 fn snapshot(file: &TodosFile, notice: Option<&Notice>) -> TodosSnapshot {
@@ -661,6 +674,7 @@ impl TodoService {
     }
 
     fn announce(&self, payload: Value, caller: Option<&str>) {
+        let host_notice = host_notice(&payload);
         self.env.events.send(
             Target::Group {
                 name: EVENT_GROUP,
@@ -669,6 +683,9 @@ impl TodoService {
             CHANGED_EVENT,
             payload,
         );
+        if let Some(notice) = host_notice {
+            self.env.events.send(Target::PluginHost, CHANGED_HOST_EVENT, notice);
+        }
     }
 
     fn emit_focus_events(&self, old: &TodosData, new: &TodosData) {

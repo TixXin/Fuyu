@@ -53,6 +53,8 @@ export function aiRequestFor(action: AiActionId, text: string, locale: "zh" | "e
   return { system: SYSTEM[locale][action], messages: [{ role: "user", text: text.trim().slice(0, MAX_SENT_TEXT) }] };
 }
 
+export const isCut = (action: string, text: string) => isAiAction(action) && text.trim().length > MAX_SENT_TEXT;
+
 export function failureOf(error: unknown): ActionFailure {
   const code = (error as { code?: unknown } | null)?.code;
   if (code === "no-secret" || code === "no-address") return { kind: "notConfigured" };

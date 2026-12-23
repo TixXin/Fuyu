@@ -35,7 +35,10 @@ export function useWeather(ctx: Context) {
   useEffect(() => {
     let alive = true;
     let retry: ReturnType<typeof globalThis.setTimeout> | null = null;
-    const off = ctx.host.on(TOPICS.state, take);
+    const off = ctx.host.on(TOPICS.state, (next: WeatherState) => {
+      setError(null);
+      take(next);
+    });
     const load = (left: number) => {
       ctx.host.call<WeatherState>(METHODS.getState).then(
         (next) => {

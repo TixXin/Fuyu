@@ -35,6 +35,7 @@ type DesktopWidgetsRunnersProps = {
   accent: string | null;
   settings: IslandSettings;
   setSettings: Dispatch<SetStateAction<IslandSettings>>;
+  covered: boolean;
 };
 
 export const DesktopWidgetsRunners = memo(function DesktopWidgetsRunners({
@@ -43,6 +44,7 @@ export const DesktopWidgetsRunners = memo(function DesktopWidgetsRunners({
   accent,
   settings,
   setSettings,
+  covered,
 }: DesktopWidgetsRunnersProps) {
   const builtinPlugins = useBuiltinPlugins();
   const features = useMemo(() => islandFeaturesFromBuiltins(builtinPlugins), [builtinPlugins]);
@@ -59,6 +61,9 @@ export const DesktopWidgetsRunners = memo(function DesktopWidgetsRunners({
       mode: "expanded",
       isTucked: false,
       quiet: true,
+      widgetsOnly: true,
+      covered,
+      ignoreShortcuts: true,
       barText: false,
       demo: DEMO_OFF,
       background: isLight ? "#f6f8fd" : "#0c0d12",
@@ -79,7 +84,7 @@ export const DesktopWidgetsRunners = memo(function DesktopWidgetsRunners({
       tuckIsland: noop,
       revealIsland: noop,
     }),
-    [accent, features, isLight, openPageInIsland, setSettings, settings],
+    [accent, covered, features, isLight, openPageInIsland, setSettings, settings],
   );
 
   if (neededIds.size === 0) return null;

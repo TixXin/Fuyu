@@ -7,8 +7,10 @@ import {
 } from "../../features/plugin-kernel/islandSurfaceDismiss";
 import { useIslandContributed } from "../../features/plugin-kernel/useIslandContributions";
 import type { IslandSettings } from "../../lib/settings/types";
+import { isIslandHeld } from "./islandHold";
 import { useIdleTuck, useRevealOnMessage, useRevealOnRequest } from "./useIslandAutomation";
 import type { useIslandNavigation } from "./useIslandNavigation";
+import { useIslandCollapsePolicy } from "./useIslandCollapsePolicy";
 import { shouldRecallIdleTuck } from "./tuckRecall";
 import { useIslandOnTaskbar } from "./useIslandOnTaskbar";
 import { useTuckPeek } from "./useTuckPeek";
@@ -49,7 +51,9 @@ export function useIslandTucking({ settings, navigation }: IslandTuckingOptions)
   useEffect(() => {
     if (isTucked && tuckSource === "idle") notifyIslandIdleTucked();
   }, [isTucked, tuckSource]);
-  useIdleTuck(settings.autoTuck && !onTaskbar && !reveal.pauseIdle && !hold, settings.autoTuckSeconds, isTucked, `${mode}:${page}`, tuckWhenIdle);
+  const { staysOpenWhenIdle } = useIslandCollapsePolicy(settings, mode, page);
+  const canIdleTuck = settings.autoTuck && !onTaskbar && !reveal.pauseIdle && !hold && !staysOpenWhenIdle;
+  useIdleTuck(canIdleTuck, settings.autoTuckSeconds, isTucked, `${mode}:${page}`, tuckWhenIdle, isIslandHeld);
   useRevealOnMessage(reveal.always, isTucked, revealFromAlways);
   useRevealOnRequest(revealIsland);
   useRevealOnMessage(reveal.allowed, isTucked && settings.revealOnMessage, revealFromAllowed);

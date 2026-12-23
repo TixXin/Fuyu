@@ -209,3 +209,16 @@ fn what_is_remembered_about_old_sessions_stays_bounded() {
     assert!(previous.worked("claudeCode:4-0"));
     assert!(!previous.worked("claudeCode:0-0"));
 }
+
+#[test]
+fn an_orca_session_that_waited_before_it_came_into_view_is_quiet() {
+    let minute = 60_000;
+    let waiting = |minutes: i64| AgentSessionSummary { title_source: Some("orca"), updated_at: NOW - minutes * minute, ..session("a", "waiting") };
+    let empty = looks(&[]);
+    assert_eq!(found(Some(&empty), &[waiting(1)], &ALL).len(), 1, "a new wait");
+    assert!(found(Some(&empty), &[waiting(60)], &ALL).is_empty(), "an old wait");
+    let gone_again = Looks::next(Some(&looks(&[waiting(1)])), &[], NOW);
+    assert!(found(Some(&gone_again), &[waiting(1)], &ALL).is_empty(), "the same wait coming back");
+    let own = AgentSessionSummary { title_source: None, ..waiting(60) };
+    assert_eq!(found(Some(&empty), &[own], &ALL).len(), 1, "sessions Fuyu reads itself are not affected");
+}

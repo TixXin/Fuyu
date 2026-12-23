@@ -24,8 +24,8 @@ const openedPages: string[] = [];
 const enabledCalls: { enabled: boolean; monitorKey: string | null }[] = [];
 
 const MOCK_MONITORS = [
-  { key: "0,0:1920x1080", name: "DISPLAY1", width: 1920, height: 1080, scaleFactor: 1.5, isPrimary: true },
-  { key: "1920,0:2560x1440", name: "DISPLAY2", width: 2560, height: 1440, scaleFactor: 1.25, isPrimary: false },
+  { key: "0,0:1920x1080", name: "DISPLAY1", width: 1920, height: 1080, scaleFactor: 1.5, isPrimary: true, workWidth: 1280, workHeight: 688 },
+  { key: "1920,0:2560x1440", name: "DISPLAY2", width: 2560, height: 1440, scaleFactor: 1.25, isPrimary: false, workWidth: 2048, workHeight: 1112 },
 ];
 
 const INITIAL_DESKTOP_SETTINGS: DesktopWidgetsSettings = {

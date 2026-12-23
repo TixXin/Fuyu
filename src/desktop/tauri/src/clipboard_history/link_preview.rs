@@ -1,12 +1,14 @@
 use base64::{engine::general_purpose, Engine as _};
-use reqwest::Url;
+use super::link_guard::{allowed_url, Clients};
+use reqwest::{header, StatusCode, Url};
 use serde::Serialize;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const TIMEOUT: Duration = Duration::from_secs(6);
 const MAX_PAGE_BYTES: usize = 512 * 1024;
 const MAX_ICON_BYTES: usize = 128 * 1024;
 const MAX_TITLE_CHARS: usize = 200;
+const MAX_REDIRECTS: usize = 5;
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -17,18 +19,18 @@ pub struct LinkPreview {
 
 pub(super) async fn fetch(url: &str) -> Result<LinkPreview, String> {
     let url = Url::parse(url).map_err(|error| format!("Not a link: {error}"))?;
-    if !super::link_guard::allowed_url(&url) {
+    if !allowed_url(&url) {
         return Err("Only links to public websites are read.".into());
     }
-    let client = super::link_guard::client(TIMEOUT, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Fuyu")?;
-    let (page, final_url) = read(&client, url.clone(), MAX_PAGE_BYTES).await?;
+    let clients = Clients::new("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Fuyu")?;
+    let (page, final_url) = read(&clients, url, MAX_PAGE_BYTES).await?;
     let html = String::from_utf8_lossy(&page.0);
     let title = page_title(&html);
     let icon_url = icon_href(&html)
         .and_then(|href| final_url.join(&href).ok())
         .or_else(|| final_url.join("/favicon.ico").ok());
     let icon = match icon_url {
-        Some(icon_url) => read(&client, icon_url, MAX_ICON_BYTES)
+        Some(icon_url) => read(&clients, icon_url, MAX_ICON_BYTES)
             .await
             .ok()
             .and_then(|(icon, _)| icon.1.filter(|kind| kind.starts_with("image/")).map(|kind| format!("data:{kind};base64,{}", general_purpose::STANDARD.encode(&icon.0)))),
@@ -37,18 +39,40 @@ pub(super) async fn fetch(url: &str) -> Result<LinkPreview, String> {
     Ok(LinkPreview { title, icon })
 }
 
-async fn read(client: &reqwest::Client, url: Url, limit: usize) -> Result<((Vec<u8>, Option<String>), Url), String> {
-    if !super::link_guard::allowed_url(&url) {
+fn redirect_target(from: &Url, status: StatusCode, location: Option<&[u8]>) -> Result<Option<Url>, String> {
+    if !matches!(status.as_u16(), 301 | 302 | 303 | 307 | 308) {
+        return Ok(None);
+    }
+    let Some(location) = location.and_then(|value| std::str::from_utf8(value).ok()) else { return Ok(None) };
+    let next = from.join(location).map_err(|error| format!("Not a link: {error}"))?;
+    if !allowed_url(&next) {
         return Err("Only public websites are read.".into());
     }
-    let mut response = client.get(url).send().await.map_err(|error| error.to_string())?;
+    Ok(Some(next))
+}
+
+async fn read(clients: &Clients, mut url: Url, limit: usize) -> Result<((Vec<u8>, Option<String>), Url), String> {
+    if !allowed_url(&url) {
+        return Err("Only public websites are read.".into());
+    }
+    let deadline = Instant::now() + TIMEOUT;
+    let mut redirects = 0;
+    let mut response = loop {
+        let response = clients.for_url(&url).get(url.clone()).timeout(deadline.saturating_duration_since(Instant::now())).send().await.map_err(|error| error.to_string())?;
+        let location = response.headers().get(header::LOCATION).map(header::HeaderValue::as_bytes);
+        let Some(next) = redirect_target(&url, response.status(), location)? else { break response };
+        redirects += 1;
+        if redirects > MAX_REDIRECTS {
+            return Err("Too many redirects.".into());
+        }
+        url = next;
+    };
     if !response.status().is_success() {
         return Err(format!("HTTP {}", response.status().as_u16()));
     }
-    let final_url = response.url().clone();
     let kind = response
         .headers()
-        .get(reqwest::header::CONTENT_TYPE)
+        .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .map(|value| value.split(';').next().unwrap_or_default().trim().to_ascii_lowercase());
     let mut body = Vec::new();
@@ -59,7 +83,7 @@ async fn read(client: &reqwest::Client, url: Url, limit: usize) -> Result<((Vec<
             break;
         }
     }
-    Ok(((body, kind), final_url))
+    Ok(((body, kind), url))
 }
 
 fn attribute(tag: &str, name: &str) -> Option<String> {
@@ -131,7 +155,8 @@ pub(super) fn icon_href(html: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{icon_href, page_title};
+    use super::{icon_href, page_title, redirect_target};
+    use reqwest::{StatusCode, Url};
 
     #[test]
     fn titles_and_icons_come_from_the_page_head() {
@@ -141,5 +166,17 @@ mod tests {
         assert_eq!(page_title("<TITLE>A &amp; B</TITLE>").as_deref(), Some("A & B"));
         assert_eq!(page_title("<p>none</p>"), None);
         assert_eq!(icon_href("<link rel=stylesheet href=a.css>"), None);
+    }
+    #[test]
+    fn every_redirect_is_checked_like_a_link_of_its_own() {
+        let from = Url::parse("https://docs.example.com/a/b").expect("url");
+        let next = |status: u16, location: Option<&str>| redirect_target(&from, StatusCode::from_u16(status).expect("status"), location.map(str::as_bytes));
+        assert_eq!(next(200, Some("/c")), Ok(None));
+        assert_eq!(next(302, None), Ok(None));
+        assert_eq!(next(302, Some("../c")).expect("allowed").map(String::from).as_deref(), Some("https://docs.example.com/c"));
+        assert_eq!(next(301, Some("http://docs.example.com/")).expect("allowed").map(String::from).as_deref(), Some("http://docs.example.com/"));
+        for blocked in ["https://198.18.0.9/", "http://192.168.1.1/", "http://localhost/", "http://nas/", "file:///etc/hosts"] {
+            assert!(next(307, Some(blocked)).is_err(), "{blocked}");
+        }
     }
 }

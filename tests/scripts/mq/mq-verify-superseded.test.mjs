@@ -65,6 +65,7 @@ test("mq:verify on an older commit queues behind a running verify, then exits wi
     const run = runVerify(repo.root, repo.old);
     await until(() => existsSync(path.join(verifyWaitersDir(repo.file), `${run.child.pid}.json`)));
     assert.equal(run.child.exitCode, null, "it waits while another verify holds the lock");
+    assert.match(run.output(), /没法先做机械检查/, "a repo without origin/main says so and still queues");
     assert.equal(readFileSync(repo.file, "utf8"), holder, "the running verify's lock is left alone");
     rmSync(repo.file);
     const { code, output } = await run.done;

@@ -31,6 +31,7 @@ import {
   stepSpeed,
   viewportHeightPx,
 } from "../../../plugins/v3/official/teleprompter/src/model.ts";
+import { notePlayback, noteProgress } from "../../../plugins/v3/official/teleprompter/src/resume.ts";
 
 const PLUGIN_DIR = fileURLToPath(new URL("../../../plugins/v3/official/teleprompter", import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-teleprompter-test-"));
@@ -242,12 +243,100 @@ test("@fuyu/teleprompter pops the script out into its own window and back, and n
   assert.equal(window?.alwaysOnTop, true);
   host.expectPublished("teleprompter:changed", { windowOpen: true });
 
+  const pointerAfter = async (type, extra) => {
+    await host.windowEvent("prompter", type, extra);
+    await host.idle();
+    return (await host.call(METHODS.snapshot)).pointer;
+  };
+  assert.equal((await host.call(METHODS.snapshot)).pointer, undefined, "a Fuyu that never reports the pointer changes nothing");
+  await pointerAfter("focused", { focused: true });
+  assert.equal(await pointerAfter("pointer", { inside: true }), "inside", "the page sees the pointer itself while its window has focus");
+  assert.equal(await pointerAfter("focused", { focused: false }), "inside", "a pointer resting on the play button does not stop the script when another app comes to the front");
+  assert.equal(await pointerAfter("pointer", { inside: false }), "outside");
+  assert.equal(await pointerAfter("pointer", { inside: true }), "hovering");
+  assert.equal(await pointerAfter("focused", { focused: true }), "inside", "a click hands over to the page");
+  await pointerAfter("focused", { focused: false });
+  await pointerAfter("pointer", { inside: false });
+  await pointerAfter("pointer", { inside: true });
+
   await host.windowEvent("prompter", "closed");
   await host.idle();
   host.expectPublished("teleprompter:changed", { windowOpen: false });
+  assert.equal((await host.call(METHODS.snapshot)).pointer, undefined, "the next window starts fresh");
 
   await host.call(METHODS.popOut, null, { window: "island" });
   const back = await host.call(METHODS.popIn, null, { window: "island" });
   assert.equal(back.windowOpen, false);
   assert.deepEqual(await host.windows(), []);
+});
+
+test("@fuyu/teleprompter keeps its window and its place in the script when it starts again", async () => {
+  const id = "@fuyu/teleprompter";
+  const hostDir = join(scratch, "host-restart");
+  mkdirSync(hostDir, { recursive: true });
+  const packed = await pack(PLUGIN_DIR, { official: true, outDir: join(scratch, "built-restart"), packDir: join(scratch, "packed-restart") });
+  installPackage(packed.file, { dir: hostDir, source: "market", official: true, expectedSha256: packed.sha256 });
+  let parked = null;
+  let claimed = () => {};
+  const claiming = new Promise((resolve) => (claimed = resolve));
+  const handlers = new Map();
+  const rpc = {
+    handle: (method, answer) => handlers.set(method, answer),
+    notify() {},
+    async call(method, params) {
+      if (method === "pluginKernel.windowOpen") return ((parked = params.spec), { ...params.spec, interactiveRects: [] });
+      if (method === "pluginKernel.windowClaim" && parked) await claiming;
+      if (method === "pluginKernel.windowClaim") return { windows: parked?.revision === params.revision ? [{ ...parked, interactiveRects: [] }] : [] };
+      return {};
+    },
+  };
+  const run = async () => {
+    const host = await startHost({ dir: hostDir, appVersion: "0.4.0", rpc });
+    await host.settle();
+    const published = [];
+    host.ctx.clients.onMessage(({ topic, data }) => topic === "teleprompter:changed" && published.push(data));
+    return { host, published, call: (method, params) => host.ctx.clients.call(id, method, params, "plugin-window") };
+  };
+
+  const first = await run();
+  const popped = await first.call(METHODS.popOut);
+  await first.call(METHODS.setSettings, { countdownSec: 3 });
+  await first.call(METHODS.setPlaying, { playing: true });
+  const before = await first.call(METHODS.setProgress, { progress: 0.4 });
+  assert.equal(notePlayback(before.instance, before.playback), null);
+  noteProgress(0.42);
+  await first.host.stop();
+
+  const second = await run();
+  claimed();
+  try {
+    for (let round = 0; round < 100 && !(await second.call(METHODS.snapshot)).windowOpen; round += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+    const after = await second.call(METHODS.snapshot);
+    assert.equal(after.windowOpen, true, "the island page offers to bring the window back");
+    assert.equal(second.published.some(({ windowOpen }) => windowOpen), true, "the island page is told");
+    assert.notEqual(after.instance, popped.instance);
+
+    const told = async (event) => {
+      await handlers.get("windowEvent")({ pluginId: id, windowId: "prompter", ...event });
+      return (await second.call(METHODS.snapshot)).pointer;
+    };
+    await told({ type: "focused", focused: false });
+    assert.equal(await told({ type: "pointer", inside: true }), "hovering", "a pointer resting on the window still pauses the script");
+    await told({ type: "focused", focused: true });
+    assert.equal(await told({ type: "pointer", inside: true }), "inside", "a window that kept its focus can be played by clicking");
+
+    const lost = notePlayback(after.instance, after.playback);
+    assert.deepEqual(lost, { activeId: before.playback.activeId, playing: true, progress: 0.42 });
+    const resumed = await second.call(METHODS.resume, lost);
+    assert.deepEqual([resumed.playback.playing, resumed.playback.progress, resumed.playback.resumed], [true, 0.42, true]);
+    assert.ok(resumed.playback.revision > after.playback.revision);
+    assert.equal(notePlayback(resumed.instance, resumed.playback), null);
+
+    const again = await second.call(METHODS.resume, { ...lost, progress: 0.1 });
+    assert.equal(again.playback.progress, 0.42, "a script that already moved on is left alone");
+    assert.equal((await second.call(METHODS.setPlaying, { playing: true })).playback.resumed, false);
+    assert.equal((await second.call(METHODS.popIn)).windowOpen, false);
+  } finally {
+    await second.host.stop();
+  }
 });

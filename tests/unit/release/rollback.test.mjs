@@ -21,6 +21,8 @@ const backup = (id, fromVersion, toVersion, createdAt = 1000) => ({
   id, fromVersion, toVersion, createdAt, size: 100, files: 2, skipped: [],
 });
 
+const changesSomething = ({ command, args }) => command !== "updater_state" && !(command === "updater_rollback_undo" && !args.askedHere);
+
 test("canRollbackTo only accepts versions strictly older than current and not below the safety floor", () => {
   assert.equal(canRollbackTo("0.3.16-beta.11", "0.3.16-beta.12"), true);
   assert.equal(canRollbackTo("0.3.15", "0.3.16-beta.12"), true);
@@ -67,7 +69,7 @@ test("mergeRollbackPreferences preserves the skipped current version and optiona
     [UPDATE_PREFERENCES_KEY]: JSON.stringify({ autoCheck: true, skippedVersion: null, autoUpdate: "install" }),
     [CHANNEL_KEY]: "beta",
   };
-  const merged = mergeRollbackPreferences(restored, { skipVersion: "0.3.16-beta.12", switchToStable: true });
+  const merged = mergeRollbackPreferences(restored, { targetVersion: "0.3.15", skipVersion: "0.3.16-beta.12", switchToStable: true });
   assert.equal(merged["fuyu-settings"], "{\"opacity\":90}");
   assert.equal(merged[CHANNEL_KEY], "stable");
   assert.equal(JSON.parse(merged[UPDATE_PREFERENCES_KEY]).skippedVersion, "0.3.16-beta.12");
@@ -89,15 +91,18 @@ test("rollback backs up current data, verifies download before mutating local st
     switchToStable: true,
   });
   assert.equal(ok, true);
-  const actions = native.calls
-    .map((call) => call.command)
-    .filter((name) => name !== "updater_state");
+  const actions = native.calls.filter(changesSomething).map((call) => call.command);
   assert.deepEqual(actions, [
     "update_backup_create",
     "updater_rollback_prepare",
     "update_backup_restore",
     "updater_rollback_install",
   ]);
+  assert.equal(
+    native.calls.find((call) => call.command === "update_backup_create").args.keepId,
+    "pre-update-0.3.15-20261201-100000",
+    "the backup about to be restored is not cleared to make room",
+  );
   assert.equal(native.storage.getItem("fuyu-settings"), "{\"v\":\"old\"}");
   assert.equal(native.prefs().skippedVersion, "0.3.16-beta.12");
   assert.equal(native.channel(), "stable");
@@ -284,9 +289,10 @@ test("going back without a backup first clears a restore left over from an earli
   const native = runtime();
   const app = await native.controller({ version: "0.4.1" });
   assert.equal(await app.rollbackToVersion("0.4.0", { restoreBackupId: null }), true);
-  const actions = native.calls.map((call) => call.command).filter((name) => name !== "updater_state");
+  const actions = native.calls.filter(changesSomething).map((call) => call.command);
   assert.deepEqual(actions, [
-    "update_backup_create", "updater_rollback_prepare", "update_backup_cancel_restore", "updater_rollback_install",
+    "update_backup_create", "updater_rollback_prepare", "update_backup_cancel_restore", "updater_rollback_switch",
+    "updater_rollback_install",
   ]);
 });
 
@@ -318,12 +324,12 @@ test("the version just left stays skipped when the backup came from an install i
     "fuyu-settings": "{\"v\":\"old\"}",
     [UPDATE_PREFERENCES_KEY]: JSON.stringify({ autoCheck: true, skippedVersion: null }),
   };
-  const merged = mergeRollbackPreferences(settings, { skipVersion: "0.4.1", switchToStable: false });
+  const merged = mergeRollbackPreferences(settings, { targetVersion: "0.4.0-beta.3", skipVersion: "0.4.1", switchToStable: false });
   const settingsJson = fileKeys(settingsFileText(settings, new Date(0)));
   assert.equal(settingsToApply(settingsJson, merged[SETTINGS_FILE_SYNCED_KEY] ?? null), null, "the older version keeps what is in localStorage");
   assert.equal(JSON.parse(merged[UPDATE_PREFERENCES_KEY]).skippedVersion, "0.4.1");
 
-  const own = mergeRollbackPreferences({ ...settings, [SETTINGS_FILE_SYNCED_KEY]: "its-own" }, { skipVersion: "0.4.1", switchToStable: false });
+  const own = mergeRollbackPreferences({ ...settings, [SETTINGS_FILE_SYNCED_KEY]: "its-own" }, { targetVersion: "0.4.0-beta.3", skipVersion: "0.4.1", switchToStable: false });
   assert.equal(own[SETTINGS_FILE_SYNCED_KEY], "its-own");
 });
 
@@ -331,11 +337,11 @@ test("portable builds and out-of-range targets cannot start an in-app rollback",
   const portableNative = runtime();
   const portableApp = await portableNative.controller({ version: "0.3.16-beta.12", portable: true });
   assert.equal(await portableApp.rollbackToVersion("0.3.15"), false);
-  assert.deepEqual(portableNative.calls.filter((call) => call.command !== "updater_state"), []);
+  assert.deepEqual(portableNative.calls.filter(changesSomething), []);
 
   const normalNative = runtime();
   const normalApp = await normalNative.controller({ version: "0.3.16-beta.12" });
   assert.equal(await normalApp.rollbackToVersion("0.3.10"), false);
   assert.equal(await normalApp.rollbackToVersion("0.3.16-beta.12"), false);
-  assert.deepEqual(normalNative.calls.filter((call) => call.command !== "updater_state"), []);
+  assert.deepEqual(normalNative.calls.filter(changesSomething), []);
 });

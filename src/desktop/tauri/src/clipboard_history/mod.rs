@@ -58,7 +58,7 @@ use tauri::{AppHandle, Manager};
 use store::{HISTORY_FILE_NAME, IMAGE_DIRECTORY_NAME};
 
 pub(crate) use fuyu_kernel::clipboard_history::item::{ClipboardHistoryImage, ClipboardHistoryItem, ClipboardHistoryItemKind};
-pub(crate) use fuyu_kernel::clipboard_history::history::ClipboardHistorySnapshot;
+pub(crate) use fuyu_kernel::clipboard_history::history::{ClipboardHistorySnapshot, ClipboardRecent};
 pub(crate) use fuyu_kernel::clipboard_history::settings::{
     default_shortcut_binding, ClipboardHistorySettings, ClipboardSource, OpenIn, PopupLayout, PopupPosition, SecretHandling,
 };
@@ -142,6 +142,11 @@ fn kernel_env() -> KernelEnv {
 #[tauri::command]
 pub fn get_clipboard_history() -> Result<ClipboardHistorySnapshot, String> {
     history()?.snapshot()
+}
+
+#[tauri::command]
+pub fn get_clipboard_recent() -> Result<ClipboardRecent, String> {
+    history()?.recent()
 }
 
 #[tauri::command]
@@ -405,6 +410,7 @@ macro_rules! tauri_commands {
     ($next:ident [$($done:tt)*] $($rest:tt)*) => {
         $next!([$($done)*
             crate::clipboard_history::get_clipboard_history,
+            crate::clipboard_history::get_clipboard_recent,
             crate::clipboard_history::concealed::copy_concealed_text,
             crate::clipboard_history::host::get_clipboard_texts,
             crate::clipboard_history::host::get_clipboard_image,

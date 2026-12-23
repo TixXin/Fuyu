@@ -5,7 +5,7 @@ export const inject = { commands: null };
 
 export const OPEN_COMMAND = "open";
 export const OPEN_KEYBINDING = "Alt+Shift+A";
-export const MAX_OPEN_TEXT = 4000;
+export const MAX_OPEN_TEXT = 20_000;
 const OPEN_TITLE = Object.freeze({ "zh-CN": "快问", en: "Quick ask" });
 
 export function openTextOf(params) {

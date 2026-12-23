@@ -67,6 +67,9 @@ pub struct PluginWindowOpenSpec {
     #[serde(default)]
     #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
     pub owner_widget_instance_id: Option<String>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-rs", ts(optional = nullable))]
+    pub revision: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -208,9 +211,32 @@ pub trait WindowDriver: Send + Sync {
     fn hide(&self, label: &str) -> Result<(), String>;
     fn focus(&self, label: &str) -> Result<(), String>;
     fn close(&self, label: &str);
+    fn watch_pointer(&self, spec: &CreateWindow);
+    fn repeat_state(&self, info: &PluginWindowInfo);
 }
 
 impl WindowPatch {
+    pub fn activation(spec: &CreateWindow) -> Self {
+        Self {
+            title: None,
+            layer: None,
+            size: None,
+            position: None,
+            always_on_top: None,
+            above_fullscreen: None,
+            non_activating: None,
+            frameless: None,
+            content_protected: None,
+            opacity: None,
+            display_id: None,
+            anchor: None,
+            interactive_rects: None,
+            resizable: None,
+            click_through: None,
+            ..Self::from_create(spec)
+        }
+    }
+
     pub fn from_create(spec: &CreateWindow) -> Self {
         Self {
             title: Some(spec.title.clone()),

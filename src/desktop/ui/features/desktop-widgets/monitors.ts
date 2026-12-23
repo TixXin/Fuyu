@@ -14,6 +14,18 @@ export function resolveWidgetMonitorKey(
   return monitors.find((monitor) => monitor.isPrimary)?.key ?? monitors[0].key;
 }
 
+export type DesktopMonitorPlace = Pick<DesktopMonitorInfo, "key" | "isPrimary"> & Partial<Pick<DesktopMonitorInfo, "workWidth" | "workHeight">>;
+
+export function monitorCanvas(
+  monitorKey: string | null | undefined,
+  fallbackMonitorKey: string | null,
+  monitors: readonly DesktopMonitorPlace[],
+): { width: number; height: number } | null {
+  const key = resolveWidgetMonitorKey({ monitorKey: monitorKey ?? undefined }, fallbackMonitorKey, monitors);
+  const monitor = monitors.find((candidate) => candidate.key === key);
+  return monitor?.workWidth && monitor.workHeight ? { width: monitor.workWidth, height: monitor.workHeight } : null;
+}
+
 export function widgetsForMonitor(
   settings: DesktopWidgetsSettings,
   canvasMonitorKey: string | null,

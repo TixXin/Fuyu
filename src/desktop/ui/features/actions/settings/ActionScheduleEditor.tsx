@@ -5,7 +5,7 @@ import { SettingsInfoHint } from "../../../components/settings/SettingsInfoHint"
 import { SettingsSelect } from "../../../components/settings/SettingsSelect";
 import { SettingsSwitch } from "../../../components/settings/SettingsSwitch";
 import { useLocale, useTranslation } from "../../../i18n";
-import { MAX_INTERVAL_MINUTES, MIN_INTERVAL_MINUTES, nextOccurrences, parseCron } from "../schedule.ts";
+import { MAX_INTERVAL_MINUTES, MIN_INTERVAL_MINUTES, enabledAfterEdit, nextOccurrences, parseCron } from "../schedule.ts";
 import { textOf } from "./draft.ts";
 
 type TriggerKind = ActionScheduleTrigger["kind"];
@@ -118,7 +118,7 @@ export function ActionScheduleEditor({
   const handleSubmit = async () => {
     if (!built.trigger || !actionId) return;
     const saved = await onSave({
-      ...(initial ? { id: initial.id, enabled: initial.enabled } : { enabled: true }),
+      ...(initial ? { id: initial.id, enabled: enabledAfterEdit(initial, built.trigger, Date.now()) } : { enabled: true }),
       actionId,
       trigger: built.trigger,
       catchUpMissed,

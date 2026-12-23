@@ -12,18 +12,25 @@ use std::{
 
 use serde_json::Value;
 
-use super::title::tab_shows_title;
+use super::{
+    harness::HARNESSES,
+    third_party::{intern_provider, is_third_party_id},
+    title::tab_shows_title,
+    window_focus,
+};
 
 pub const AGENT_TERMINALS_DIR_NAME: &str = "agent-terminals";
 pub const CHATS_DIR_NAME: &str = "agent-orca-chats";
 pub const ORCA_APP: &str = "orca";
 const TERMINAL_HANDLE_VARIABLE: &str = "ORCA_TERMINAL_HANDLE";
 const CHAT_VARIABLE: &str = "ORCA_AGENT_SESSION_ID";
+const PANE_VARIABLE: &str = "ORCA_PANE_KEY";
 const WORKTREE_OPTION_PREFIX: &str = "worktree-list-option-";
 const PROJECT_OPTION_PREFIX: &str = "worktree-list-option-project";
 const SESSION_ID_FIELDS: [&str; 3] = ["session_id", "conversationId", "sessionId"];
 const SIDEBAR_TOGGLE_LABELS: [&str; 2] = ["Toggle Sidebar", "切换侧边栏"];
 const LIST_TIMEOUT: Duration = Duration::from_secs(6);
+const MAX_OUTPUT_BYTES: u64 = 4 * 1024 * 1024;
 const RECORD_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const CHAT_PLACE_CACHE_TTL: Duration = Duration::from_secs(30);
 const MAX_CACHED_PLACES: usize = 64;
@@ -65,6 +72,10 @@ pub fn terminal_handle_for(app_dir: &Path, session_id: &str) -> Option<String> {
 
 pub fn chat_for(app_dir: &Path, session_id: &str) -> Option<String> {
     newest_record_for(&app_dir.join(CHATS_DIR_NAME), session_id, is_chat_id)
+}
+
+pub fn has_chat_record(app_dir: &Path, chat_id: &str) -> bool {
+    is_chat_id(chat_id) && app_dir.join(CHATS_DIR_NAME).join(format!("{chat_id}.json")).is_file()
 }
 
 pub fn chat_records_map(app_dir: &Path) -> HashMap<String, String> {
@@ -142,6 +153,10 @@ pub fn chat_of_process(process_id: u32) -> Option<String> {
     fuyu_platform::platform::process_env::environment_variable(process_id, CHAT_VARIABLE).filter(|id| is_chat_id(id))
 }
 
+pub fn pane_of_process(process_id: u32) -> Option<String> {
+    fuyu_platform::platform::process_env::environment_variable(process_id, PANE_VARIABLE)
+}
+
 pub fn bot_of_folder(cwd: &str) -> Option<String> {
     let parts: Vec<&str> = cwd.trim_end_matches(['/', '\\']).split(['/', '\\']).collect();
     match parts.as_slice() {
@@ -153,6 +168,18 @@ pub fn bot_of_folder(cwd: &str) -> Option<String> {
 fn same_folder(a: &str, b: &str) -> bool {
     let normalize = |path: &str| path.replace('/', "\\").trim_end_matches('\\').to_lowercase();
     !a.is_empty() && normalize(a) == normalize(b)
+}
+
+pub fn terminal_in_pane(list_json: &str, pane: &str) -> Option<String> {
+    let (tab, leaf) = pane.split_once(':')?;
+    let list: Value = serde_json::from_str(list_json).ok()?;
+    list["result"]["terminals"]
+        .as_array()?
+        .iter()
+        .find(|terminal| terminal["tabId"] == tab && terminal["leafId"] == leaf && terminal["orphaned"] != true)
+        .and_then(|terminal| terminal["handle"].as_str())
+        .filter(|handle| is_terminal_handle(handle))
+        .map(str::to_string)
 }
 
 pub fn only_agent_terminal(list_json: &str, agent: &str, cwd: &str) -> Option<String> {
@@ -188,7 +215,7 @@ pub fn agent_names_for_provider(provider: &str) -> &'static [&'static str] {
         "antigravity" => &["antigravity"],
         "dsh" => &["dsh"],
         "grok" => &["grok"],
-        "opencode" => &["opencode"],
+        "opencode" => &["opencode", "opencode2"],
         "cursor" => &["cursor"],
         "droid" => &["droid"],
         "pi" => &["pi"],
@@ -196,8 +223,20 @@ pub fn agent_names_for_provider(provider: &str) -> &'static [&'static str] {
         "kimiCode" => &["kimi", "kimi-code"],
         "qwen" => &["qwen", "qwen-code"],
         "codebuddy" => &["codebuddy"],
-        "qoder" => &["qoder"],
+        "qoder" => &["qoder", "qoder-cn"],
+        "mimo" => &["mimo", "mimo-code"],
+        "hermes" => &["hermes"],
         _ => &[],
+    }
+}
+
+pub fn provider_for_agent(agent: &str) -> Option<&'static str> {
+    let known = HARNESSES.iter().find(|harness| {
+        harness.id.eq_ignore_ascii_case(agent) || agent_names_for_provider(harness.id).iter().any(|name| name.eq_ignore_ascii_case(agent))
+    });
+    match known {
+        Some(harness) => Some(harness.id),
+        None => is_third_party_id(agent).then(|| intern_provider(agent)),
     }
 }
 
@@ -264,6 +303,10 @@ fn reply_fingerprint(text: &str) -> String {
         .flat_map(char::to_lowercase)
         .take(64)
         .collect()
+}
+
+pub fn reply_says_enough(reply: &str) -> bool {
+    reply_fingerprint(reply).chars().count() >= MIN_REPLY_MATCH_CHARS
 }
 
 pub fn reply_snippet_matches(orca_reply: &str, session_reply: &str) -> bool {
@@ -537,7 +580,7 @@ fn run_cli_output(orca_exe: &Path, args: &[&str]) -> Option<String> {
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
-    let mut stdout = child.stdout.take()?;
+    let mut stdout = child.stdout.take()?.take(MAX_OUTPUT_BYTES);
     let reader = thread::spawn(move || {
         let mut text = String::new();
         let _ = stdout.read_to_string(&mut text);
@@ -556,6 +599,18 @@ fn run_cli_output(orca_exe: &Path, args: &[&str]) -> Option<String> {
         }
     }
     reader.join().ok()
+}
+
+pub fn first_with_cli(candidates: impl IntoIterator<Item = String>) -> Option<String> {
+    candidates.into_iter().find(|exe| cli_path(Path::new(exe)).is_file())
+}
+
+pub fn running_exe() -> Option<String> {
+    use fuyu_platform::platform::process;
+    first_with_cli(window_focus::open_app_exe(ORCA_APP)).or_else(|| {
+        let pids = if cfg!(windows) { process::pids_matching_name("orca.exe") } else { Vec::new() };
+        first_with_cli(pids.into_iter().filter_map(process::image_path).filter(|exe| window_focus::app_name(exe) == ORCA_APP))
+    })
 }
 
 pub fn cli_path(orca_exe: &Path) -> PathBuf {

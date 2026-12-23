@@ -348,3 +348,38 @@ test("real state change inside reconnect throttle window cancels pending resync 
   rig.controller.stop();
 });
 
+
+test("an old failed session in the list does not end live progress, only a failure of the session on screen does", async () => {
+  const stale = { provider: "gemini", sessionId: "s-old-fail", title: "Old", light: "failed", updatedAt: NOW - 3_600_000 };
+  const work = (activityKind) => ({ provider: "cursor", sessionId: "s-run", title: "Work", light: "working", turnStartedAt: NOW - 10_000, activityKind });
+  const rig = makeRig({ platform: "android" });
+  rig.setSessions([stale, work("reading")]);
+  await rig.prefs.load();
+  rig.controller.start();
+  await settle();
+  for (const kind of ["editing", "running", "searching"]) {
+    rig.setSessions([stale, work(kind)]);
+    rig.emitRpc("agents.changed");
+    await settle();
+  }
+  assert.deepEqual(rig.nativeCalls.map((c) => c.op), ["start", "update", "update", "update"]);
+  assert.equal(rig.nativeCalls.at(-1).payload.state, "working");
+
+  rig.setSessions([stale, { ...work("searching"), light: "failed" }]);
+  rig.emitRpc("agents.changed");
+  await settle();
+  assert.equal(rig.nativeCalls.at(-1).op, "end");
+  rig.controller.stop();
+
+  const ios = makeRig({ platform: "ios" });
+  ios.setSessions([stale, work("reading")]);
+  await ios.prefs.load();
+  ios.controller.start();
+  await settle();
+  ios.setSessions([stale, { ...work("reading"), light: "done" }]);
+  ios.emitRpc("agents.changed");
+  await settle();
+  assert.equal(ios.nativeCalls.at(-1).op, "end");
+  assert.equal(ios.nativeCalls.at(-1).payload.state, "done");
+  ios.controller.stop();
+});

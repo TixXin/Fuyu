@@ -1,4 +1,5 @@
 .media-widget__track {
+  container-type: inline-size;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -101,6 +102,12 @@
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@container (max-width: 151px) {
+  .media-widget .media-widget__cover {
+    display: none;
+  }
 }
 
 .media-widget--lyrics .island-widget__body {

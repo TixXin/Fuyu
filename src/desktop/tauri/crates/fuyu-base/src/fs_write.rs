@@ -3,19 +3,34 @@ use std::{fs, io, path::Path, thread, time::Duration};
 const RETRY_WAITS: [Duration; 3] = [Duration::from_millis(50), Duration::from_millis(100), Duration::from_millis(150)];
 
 pub fn replace_file(path: &Path, content: &[u8]) -> io::Result<()> {
-    replace_with_mode(path, content, None)
+    replace_with_mode(path, content, None, Reach::System)
+}
+
+pub fn replace_file_durably(path: &Path, content: &[u8]) -> io::Result<()> {
+    replace_with_mode(path, content, None, Reach::Disk)?;
+    settle_folders(path.parent());
+    Ok(())
 }
 
 pub fn replace_file_keeping_mode(path: &Path, content: &[u8]) -> io::Result<()> {
     let mode = if cfg!(unix) { fs::metadata(path).ok().map(|meta| meta.permissions()) } else { None };
-    replace_with_mode(path, content, mode)
+    replace_with_mode(path, content, mode, Reach::System)
 }
 
-fn replace_with_mode(path: &Path, content: &[u8], mode: Option<fs::Permissions>) -> io::Result<()> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    System,
+    Disk,
+}
+
+fn replace_with_mode(path: &Path, content: &[u8], mode: Option<fs::Permissions>, reach: Reach) -> io::Result<()> {
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(".tmp");
     let temporary = Path::new(&temporary);
-    retrying(|| crate::private_files::write(temporary, content))?;
+    retrying(|| {
+        let file = crate::private_files::written(temporary, content)?;
+        if reach == Reach::Disk { reach_disk(&file) } else { Ok(()) }
+    })?;
     let swap = || {
         if let Some(mode) = &mode {
             fs::set_permissions(temporary, mode.clone())?;
@@ -29,6 +44,55 @@ fn replace_with_mode(path: &Path, content: &[u8], mode: Option<fs::Permissions>)
 
 pub fn replace_private_file(path: &Path, content: &[u8]) -> io::Result<()> {
     replace_file(path, content)
+}
+
+pub fn write_one_of_many(path: &Path, content: &[u8]) -> io::Result<()> {
+    retrying(|| hand_to_drive(&crate::private_files::written(path, content)?))
+}
+
+pub fn reach_disk(file: &fs::File) -> io::Result<()> {
+    file.sync_all().or_else(|error| if cfg!(target_os = "macos") && full_flush_is_unsupported(&error) { hand_to_drive(file) } else { Err(error) })
+}
+
+fn full_flush_is_unsupported(error: &io::Error) -> bool {
+    const EINVAL: i32 = 22;
+    const ENOTTY: i32 = 25;
+    const ENOTSUP: i32 = 45;
+    const ENOSYS: i32 = 78;
+    const EOPNOTSUPP: i32 = 102;
+    matches!(error.raw_os_error(), Some(EINVAL | ENOTTY | ENOTSUP | ENOSYS | EOPNOTSUPP))
+}
+
+#[cfg(target_os = "macos")]
+fn hand_to_drive(file: &fs::File) -> io::Result<()> {
+    Ok(rustix::fs::fsync(file)?)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn hand_to_drive(file: &fs::File) -> io::Result<()> {
+    file.sync_all()
+}
+
+pub fn settle_folders<'a>(folders: impl IntoIterator<Item = &'a Path>) {
+    #[cfg(unix)]
+    {
+        let mut last = None;
+        for folder in folders {
+            match fs::File::open(folder).and_then(|open| hand_to_drive(&open).map(|()| open)) {
+                Ok(open) => last = Some(open),
+                Err(error) => eprintln!("could not settle {}: {error}", folder.display()),
+            }
+        }
+        if let Some(Err(error)) = last.map(|open| reach_disk(&open)) {
+            eprintln!("could not settle the last folder: {error}");
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = folders;
+}
+
+pub fn rename_file(from: &Path, to: &Path) -> io::Result<()> {
+    retrying(|| fs::rename(from, to))
 }
 
 pub fn remove_file(path: &Path) -> io::Result<()> {
@@ -66,10 +130,23 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("history.json");
         fs::write(&path, b"old").unwrap();
-        replace_file(&path, b"new").unwrap();
-        assert_eq!(fs::read(&path).unwrap(), b"new");
-        assert!(!dir.join("history.json.tmp").exists());
+        for (replace, content) in [(replace_file as fn(&Path, &[u8]) -> io::Result<()>, &b"new"[..]), (replace_file_durably, &b"kept"[..])] {
+            replace(&path, content).unwrap();
+            assert_eq!(fs::read(&path).unwrap(), content);
+            assert!(!dir.join("history.json.tmp").exists());
+        }
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn only_a_drive_that_cannot_flush_fully_gets_the_weaker_flush() {
+        const EIO: i32 = 5;
+        const ENOSPC: i32 = 28;
+        const ENOTSUP: i32 = 45;
+        assert!(full_flush_is_unsupported(&io::Error::from_raw_os_error(ENOTSUP)));
+        for real in [EIO, ENOSPC] {
+            assert!(!full_flush_is_unsupported(&io::Error::from_raw_os_error(real)), "{real}");
+        }
     }
 
     #[test]
@@ -78,7 +155,7 @@ mod tests {
         let path = dir.join("settings.json");
         fs::create_dir_all(&path).unwrap();
         fs::write(path.join("inside"), b"mine").unwrap();
-        for replace in [replace_file, replace_file_keeping_mode] {
+        for replace in [replace_file, replace_file_durably, replace_file_keeping_mode] {
             assert!(replace(&path, b"new").is_err());
             assert_eq!(fs::read(path.join("inside")).unwrap(), b"mine");
             assert!(!dir.join("settings.json.tmp").exists());

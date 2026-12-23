@@ -1,7 +1,9 @@
 use super::{
     area_shares_display, covers, display_for_area, display_is_fullscreen_space, display_of_front, fills_work_area,
-    front_window_is_maximized, fullscreen_display, is_win32_fullscreen_window, ns_visible_to_cg_area,
-    pick_front_window, Area, DisplayInfo, IntRect, Win32FullscreenCandidate, WindowInfo, WorkDisplay,
+    front_window_is_maximized, fullscreen_display, fullscreen_on_island_monitor, is_win32_fullscreen_window,
+    is_win32_maximized_window, ns_visible_to_cg_area, pick_front_window, reports_a_fullscreen_app, win32_cover,
+    win32_covers_monitor, Area, Cover, DisplayInfo, FrontWindow, FullscreenReport,
+    IntRect, StackedWindow, Win32FullscreenCandidate, WindowInfo, WorkDisplay,
 };
 
 fn win(pid: i64, x: f64, y: f64, width: f64, height: f64) -> WindowInfo {
@@ -242,14 +244,14 @@ fn win32_fullscreen_candidate_matches_borderless_and_f11_while_rejecting_ordinar
     };
     assert!(is_win32_fullscreen_window(borderless_popup_game));
 
-    let browser_f11_restored_from_maximized = Win32FullscreenCandidate {
-        maximized: false,
+    let browser_f11_from_maximized = Win32FullscreenCandidate {
+        maximized: true,
         has_caption: false,
         has_thick_frame: false,
         class_name: "Chrome_WidgetWin_1",
         ..base
     };
-    assert!(is_win32_fullscreen_window(browser_f11_restored_from_maximized));
+    assert!(is_win32_fullscreen_window(browser_f11_from_maximized));
 
     let custom_titlebar_pseudo_maximized = Win32FullscreenCandidate {
         maximized: false,
@@ -311,6 +313,267 @@ fn win32_fullscreen_candidate_matches_borderless_and_f11_while_rejecting_ordinar
     assert!(!is_win32_fullscreen_window(Win32FullscreenCandidate { tool_or_overlay_ex_style: true, ..base }));
     for shell_class in ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "MultitaskingViewFrame", "TaskSwitcherWnd"] {
         assert!(!is_win32_fullscreen_window(Win32FullscreenCandidate { class_name: shell_class, ..base }), "{shell_class}");
+    }
+}
+
+const GAME: u32 = 41;
+const BROWSER: u32 = 42;
+const TOOL: u32 = 43;
+const REPORTS: [FullscreenReport; 3] = [FullscreenReport::Busy, FullscreenReport::Exclusive, FullscreenReport::Presenting];
+
+fn front(program: u32) -> FrontWindow {
+    FrontWindow { program: Some(program), on_island_monitor: true, fullscreen: false, is_maximized: false }
+}
+
+const ISLAND_IN_FRONT: FrontWindow = FrontWindow { program: None, on_island_monitor: true, fullscreen: false, is_maximized: false };
+
+fn here(process: u32, cover: Cover) -> StackedWindow {
+    StackedWindow { process, on_island_monitor: true, is_ordinary: cover != Cover::Layer, is_floating: false, cover }
+}
+
+fn elsewhere(process: u32, cover: Cover) -> StackedWindow {
+    StackedWindow { on_island_monitor: false, ..here(process, cover) }
+}
+
+#[test]
+fn fullscreen_on_another_monitor_does_not_count_for_the_island_while_other_windows_are_in_front() {
+    let video_elsewhere = elsewhere(TOOL, Cover::Fullscreen);
+    let game_here = here(GAME, Cover::Fullscreen);
+    let browser_here = here(BROWSER, Cover::Nothing);
+    let game_in_front = FrontWindow { fullscreen: true, ..front(GAME) };
+    let video_in_front = FrontWindow { on_island_monitor: false, fullscreen: true, ..front(TOOL) };
+
+    for report in REPORTS {
+        assert!(fullscreen_on_island_monitor(game_in_front, report, &[]));
+        assert!(!fullscreen_on_island_monitor(video_in_front, report, &[browser_here]));
+
+        assert!(!fullscreen_on_island_monitor(ISLAND_IN_FRONT, report, &[video_elsewhere, browser_here]));
+        assert!(!fullscreen_on_island_monitor(ISLAND_IN_FRONT, report, &[video_elsewhere]));
+        assert!(fullscreen_on_island_monitor(ISLAND_IN_FRONT, report, &[video_elsewhere, game_here]));
+
+        assert!(!fullscreen_on_island_monitor(front(BROWSER), report, &[browser_here, video_elsewhere]));
+    }
+    assert!(!fullscreen_on_island_monitor(front(BROWSER), FullscreenReport::Busy, &[browser_here, game_here]));
+}
+
+#[test]
+fn an_exclusive_game_whose_window_is_smaller_than_the_monitor_covers_the_island() {
+    let game_here = here(GAME, Cover::Nothing);
+    assert!(fullscreen_on_island_monitor(front(GAME), FullscreenReport::Exclusive, &[game_here]));
+    let browser_behind = here(BROWSER, Cover::Fullscreen);
+    assert!(fullscreen_on_island_monitor(front(GAME), FullscreenReport::Exclusive, &[game_here, browser_behind]));
+
+    for report in [FullscreenReport::Busy, FullscreenReport::Presenting] {
+        assert!(!fullscreen_on_island_monitor(front(GAME), report, &[game_here]));
+    }
+    let game_elsewhere = FrontWindow { on_island_monitor: false, ..front(GAME) };
+    assert!(!fullscreen_on_island_monitor(game_elsewhere, FullscreenReport::Exclusive, &[elsewhere(GAME, Cover::Nothing)]));
+    assert!(!fullscreen_on_island_monitor(ISLAND_IN_FRONT, FullscreenReport::Exclusive, &[here(BROWSER, Cover::Nothing)]));
+}
+
+#[test]
+fn an_exclusive_game_on_another_monitor_leaves_the_island_alone_while_an_ordinary_window_is_in_front() {
+    for cover in [Cover::Fullscreen, Cover::Filled] {
+        let windows = [here(BROWSER, Cover::Nothing), elsewhere(GAME, cover)];
+        assert!(!fullscreen_on_island_monitor(front(BROWSER), FullscreenReport::Exclusive, &windows));
+    }
+}
+
+#[test]
+fn a_game_with_black_bars_from_a_second_window_covers_the_island() {
+    let picture = here(GAME, Cover::Nothing);
+    let bars = here(GAME, Cover::Fullscreen);
+    assert!(fullscreen_on_island_monitor(front(GAME), FullscreenReport::Busy, &[picture, bars]));
+    assert!(fullscreen_on_island_monitor(ISLAND_IN_FRONT, FullscreenReport::Busy, &[picture, bars]));
+
+    let video_elsewhere = elsewhere(BROWSER, Cover::Fullscreen);
+    assert!(!fullscreen_on_island_monitor(front(BROWSER), FullscreenReport::Busy, &[here(BROWSER, Cover::Nothing), video_elsewhere]));
+}
+
+#[test]
+fn a_game_enlarged_by_a_magnifier_covers_the_island() {
+    let layer = here(TOOL, Cover::Layer);
+    let game_here = here(GAME, Cover::Nothing);
+    assert!(fullscreen_on_island_monitor(front(GAME), FullscreenReport::Busy, &[layer, game_here]));
+
+    assert!(!fullscreen_on_island_monitor(front(GAME), FullscreenReport::Presenting, &[layer, game_here]));
+    assert!(!fullscreen_on_island_monitor(ISLAND_IN_FRONT, FullscreenReport::Busy, &[layer, game_here]));
+    assert!(!fullscreen_on_island_monitor(front(GAME), FullscreenReport::Busy, &[elsewhere(TOOL, Cover::Layer), game_here]));
+    for other in [elsewhere(BROWSER, Cover::Fullscreen), elsewhere(BROWSER, Cover::Filled), here(BROWSER, Cover::Fullscreen)] {
+        assert!(!fullscreen_on_island_monitor(front(GAME), FullscreenReport::Busy, &[layer, game_here, other]), "{other:?}");
+    }
+}
+
+const MAGNIFIER_CLASS: &str = "Window_Magpie_967EB565-6F73-4E94-AE53-00CC42592A22";
+const SCREEN: IntRect = IntRect { left: 0, top: 0, right: 3840, bottom: 2160 };
+
+fn maximized(class_name: &str, has_caption: bool, has_thick_frame: bool, outset: i32) -> Win32FullscreenCandidate<'_> {
+    Win32FullscreenCandidate {
+        pid: BROWSER,
+        own_pid: 1000,
+        visible: true,
+        minimized: false,
+        maximized: true,
+        cloaked: false,
+        has_caption,
+        has_thick_frame,
+        tool_or_overlay_ex_style: false,
+        class_name,
+        window_rect: Some(IntRect { left: -outset, top: -outset, right: SCREEN.right + outset, bottom: SCREEN.bottom + outset }),
+        monitor_rect: Some(SCREEN),
+    }
+}
+
+#[test]
+fn a_video_full_screen_from_a_maximized_browser_on_another_monitor_leaves_the_island_alone() {
+    let video = win32_cover(maximized("Chrome_WidgetWin_1", false, false, 0));
+    let watermark = win32_cover(Win32FullscreenCandidate { maximized: false, tool_or_overlay_ex_style: true, ..maximized("Watermark", false, false, 0) });
+    let windows = [here(TOOL, watermark), here(GAME, Cover::Nothing), elsewhere(BROWSER, video)];
+    assert!(!fullscreen_on_island_monitor(front(GAME), FullscreenReport::Busy, &windows));
+    assert!(!fullscreen_on_island_monitor(front(GAME), FullscreenReport::Busy, &windows[..2]));
+    let magnifier = win32_cover(maximized(MAGNIFIER_CLASS, false, false, 0));
+    assert!(!fullscreen_on_island_monitor(front(GAME), FullscreenReport::Busy, &[here(TOOL, magnifier), here(GAME, Cover::Nothing), elsewhere(BROWSER, video)]));
+
+    assert!(fullscreen_on_island_monitor(ISLAND_IN_FRONT, FullscreenReport::Busy, &[here(BROWSER, video)]));
+}
+
+#[test]
+fn a_small_window_kept_on_top_of_a_fullscreen_one_does_not_hide_it_from_the_island() {
+    let small = here(TOOL, Cover::Nothing);
+    let floating = StackedWindow { is_floating: true, ..small };
+    let game_here = here(GAME, Cover::Fullscreen);
+    assert!(fullscreen_on_island_monitor(ISLAND_IN_FRONT, FullscreenReport::Busy, &[floating, game_here]));
+
+    let game_on_top = StackedWindow { is_floating: true, ..game_here };
+    assert!(fullscreen_on_island_monitor(ISLAND_IN_FRONT, FullscreenReport::Busy, &[game_on_top, here(BROWSER, Cover::Nothing)]));
+
+    assert!(!fullscreen_on_island_monitor(ISLAND_IN_FRONT, FullscreenReport::Busy, &[small, game_here]));
+    assert!(!fullscreen_on_island_monitor(front(TOOL), FullscreenReport::Busy, &[small, game_here]));
+    let video_elsewhere = elsewhere(GAME, Cover::Fullscreen);
+    for windows in [&[floating, video_elsewhere][..], &[floating, here(BROWSER, Cover::Nothing), video_elsewhere], &[floating, here(BROWSER, Cover::Nothing), game_here]] {
+        assert!(!fullscreen_on_island_monitor(ISLAND_IN_FRONT, FullscreenReport::Busy, windows));
+    }
+}
+
+#[test]
+fn what_a_window_covers_tells_fullscreen_from_maximized_ones_and_magnifiers() {
+    let monitor = IntRect { left: 0, top: 0, right: 2560, bottom: 1440 };
+    let game = Win32FullscreenCandidate {
+        pid: 4200,
+        own_pid: 1000,
+        visible: true,
+        minimized: false,
+        maximized: false,
+        cloaked: false,
+        has_caption: false,
+        has_thick_frame: false,
+        tool_or_overlay_ex_style: false,
+        class_name: "UnrealWindow",
+        window_rect: Some(monitor),
+        monitor_rect: Some(monitor),
+    };
+    let layer = Win32FullscreenCandidate { tool_or_overlay_ex_style: true, class_name: MAGNIFIER_CLASS, ..game };
+    let small = Some(IntRect { left: 320, top: 180, right: 1920, bottom: 1260 });
+    assert_eq!(win32_cover(game), Cover::Fullscreen);
+    assert_eq!(win32_cover(Win32FullscreenCandidate { has_thick_frame: true, ..game }), Cover::Filled);
+    for tool_or_overlay_ex_style in [true, false] {
+        assert_eq!(win32_cover(Win32FullscreenCandidate { tool_or_overlay_ex_style, ..layer }), Cover::Layer);
+    }
+
+    assert_eq!(win32_cover(Win32FullscreenCandidate { class_name: "Watermark", ..layer }), Cover::Nothing);
+    assert_eq!(win32_cover(Win32FullscreenCandidate { maximized: true, has_thick_frame: true, ..game }), Cover::Nothing);
+    for hidden in [
+        Win32FullscreenCandidate { pid: 1000, ..layer },
+        Win32FullscreenCandidate { visible: false, ..layer },
+        Win32FullscreenCandidate { minimized: true, ..layer },
+        Win32FullscreenCandidate { cloaked: true, ..layer },
+        Win32FullscreenCandidate { class_name: "WorkerW", ..layer },
+        Win32FullscreenCandidate { window_rect: small, ..layer },
+    ] {
+        assert_eq!(win32_cover(hidden), Cover::Nothing, "{hidden:?}");
+    }
+}
+
+#[test]
+fn start_menu_and_search_filling_a_monitor_without_a_taskbar_are_not_fullscreen_apps() {
+    let monitor = IntRect { left: 0, top: 0, right: 2560, bottom: 1440 };
+    let start_menu = Win32FullscreenCandidate {
+        pid: 4200,
+        own_pid: 1000,
+        visible: true,
+        minimized: false,
+        maximized: false,
+        cloaked: false,
+        has_caption: false,
+        has_thick_frame: false,
+        tool_or_overlay_ex_style: false,
+        class_name: "Windows.UI.Core.CoreWindow",
+        window_rect: Some(monitor),
+        monitor_rect: Some(monitor),
+    };
+    assert!(!is_win32_fullscreen_window(start_menu));
+    assert!(is_win32_fullscreen_window(Win32FullscreenCandidate { class_name: "ApplicationFrameWindow", ..start_menu }));
+}
+
+fn front_of(window: Win32FullscreenCandidate<'_>) -> FrontWindow {
+    FrontWindow { fullscreen: win32_covers_monitor(window), is_maximized: is_win32_maximized_window(window), ..front(window.pid) }
+}
+
+fn is_active(report: FullscreenReport, window: Win32FullscreenCandidate<'_>, is_covered_elsewhere: bool) -> bool {
+    reports_a_fullscreen_app(report, window, || is_covered_elsewhere) || is_win32_fullscreen_window(window)
+}
+
+#[test]
+fn a_maximized_window_without_a_title_bar_is_maximized_and_not_full_screen() {
+    let busy = FullscreenReport::Busy;
+    for (name, class_name) in [("WPF None, also with transparency", "HwndWrapper[App;;]"), ("Qt frameless with a sizing border", "Qt6QWindowIcon")] {
+        let window = maximized(class_name, false, true, 8);
+        assert!(!is_active(busy, window, false), "{name}");
+        assert!(!fullscreen_on_island_monitor(front_of(window), busy, &[here(BROWSER, win32_cover(window))]), "{name}");
+        assert!(!fullscreen_on_island_monitor(front_of(window), busy, &[here(TOOL, Cover::Layer), here(BROWSER, Cover::Nothing)]), "{name}");
+        assert!(is_active(FullscreenReport::Presenting, window, false), "{name}");
+        assert!(is_active(FullscreenReport::Exclusive, window, false), "{name}");
+        assert!(fullscreen_on_island_monitor(front_of(window), FullscreenReport::Exclusive, &[]), "{name}");
+    }
+}
+
+#[test]
+fn a_full_screen_page_and_the_frameless_windows_that_look_the_same_still_hide_the_island() {
+    let busy = FullscreenReport::Busy;
+    for name in ["browser F11 or video from maximized", "WPF None with NoResize", "Electron without a thick frame", "Qt frameless"] {
+        let window = maximized("Chrome_WidgetWin_1", false, false, 0);
+        assert!(is_active(busy, window, false), "{name}");
+        assert!(fullscreen_on_island_monitor(front_of(window), busy, &[]), "{name}");
+    }
+    let store_app = maximized("ApplicationFrameWindow", false, true, 0);
+    let game_with_a_border = Win32FullscreenCandidate { maximized: false, ..maximized("UnrealWindow", false, true, 0) };
+    for window in [store_app, game_with_a_border] {
+        assert!(is_active(busy, window, false), "{window:?}");
+        assert!(fullscreen_on_island_monitor(front_of(window), busy, &[]), "{window:?}");
+    }
+}
+
+#[test]
+fn do_not_disturb_stays_on_while_another_app_is_full_screen_next_to_a_maximized_window() {
+    let busy = FullscreenReport::Busy;
+    let bare = maximized("HwndWrapper[App;;]", false, true, 8);
+    let titled = maximized("Chrome_WidgetWin_1", true, true, 9);
+    assert!(is_active(busy, bare, true));
+    assert!(is_active(busy, titled, false));
+    assert!(!is_active(FullscreenReport::Nothing, titled, false));
+    for window in [titled, bare] {
+        assert!(!fullscreen_on_island_monitor(front_of(window), busy, &[here(BROWSER, Cover::Nothing), elsewhere(GAME, Cover::Fullscreen)]));
+    }
+}
+
+#[test]
+fn a_maximized_window_in_front_on_another_monitor_leaves_a_video_on_the_islands_monitor_full_screen() {
+    let video_here = here(GAME, Cover::Fullscreen);
+    for window in [maximized("Chrome_WidgetWin_1", true, true, 9), maximized("HwndWrapper[App;;]", false, true, 8)] {
+        let front = FrontWindow { on_island_monitor: false, ..front_of(window) };
+        let in_front = elsewhere(BROWSER, Cover::Nothing);
+        assert!(fullscreen_on_island_monitor(front, FullscreenReport::Busy, &[in_front, video_here]));
+        assert!(!fullscreen_on_island_monitor(front, FullscreenReport::Busy, &[in_front, here(GAME, Cover::Nothing)]));
     }
 }
 

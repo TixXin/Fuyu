@@ -66,10 +66,22 @@ test("stagePointFromClient keeps drag deltas invariant when canvas frame expands
 });
 
 test("resolveResizeStageOffset aligns stage from pending frame without window.screenX drift", () => {
-  assert.deepEqual(resolveResizeStageOffset({ x: 0, y: 0, width: 1707, height: 1027 }, 1707, 1027), { left: -0, top: -0 });
-  assert.deepEqual(resolveResizeStageOffset({ x: 304, y: 204, width: 512, height: 368 }, 513, 367), { left: -304, top: -204 });
-  assert.equal(resolveResizeStageOffset({ x: 0, y: 0, width: 1707, height: 1027 }, 512, 368), null);
-  assert.equal(resolveResizeStageOffset(null, 1707, 1027), null);
+  assert.deepEqual(resolveResizeStageOffset({ x: 0, y: 0, width: 1707, height: 1027 }, 1707, 1027, 1), { left: -0, top: -0 });
+  assert.deepEqual(resolveResizeStageOffset({ x: 304, y: 204, width: 512, height: 368 }, 513, 367, 1), { left: -304, top: -204 });
+  assert.equal(resolveResizeStageOffset({ x: 0, y: 0, width: 1707, height: 1027 }, 512, 368, 1), null);
+  assert.equal(resolveResizeStageOffset(null, 1707, 1027, 1), null);
+});
+
+test("the stage keeps to whole device pixels after a resize at any display scaling", () => {
+  for (const ratio of [1, 1.25, 1.5, 1.75, 2, 2.25]) {
+    for (const start of [203, 204, 205, 207, 331]) {
+      const offset = resolveResizeStageOffset({ x: start, y: start + 2, width: 512, height: 368 }, 512, 368, ratio);
+      for (const value of [offset.left, offset.top]) {
+        assert.ok(Math.abs(value * ratio - Math.round(value * ratio)) < 1e-6, `${start} at ${ratio}: ${value}`);
+      }
+      assert.ok(Math.abs(offset.left + start) <= 0.5 / ratio + 1e-6);
+    }
+  }
 });
 
 test("cross-monitor drop maps physical cursor onto mixed-DPI target monitor preserving grab offset", () => {

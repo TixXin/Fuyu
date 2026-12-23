@@ -54,7 +54,7 @@
 
 规则在 `src/desktop/tauri/crates/fuyu-kernel/src/profile/rules.rs`，导出时去掉，读入时也再去一遍（防手改的文件把它们带进来）：
 
-- 整个键：`fuyu-save-directory`（本机路径）、`fuyu-desktop-widgets`（摆在哪块屏幕的哪里）、`fuyu-qq-mail-settings`（邮箱账号）、`fuyu-update-preferences`、`fuyu-market-plugins`（走 `plugins`）。
+- 整个键：`fuyu-save-directory`（本机路径）、`fuyu-desktop-widgets`（摆在哪块屏幕的哪里）、`fuyu-qq-mail-settings`（邮箱账号）、`fuyu-update-preferences`、`fuyu-update-channel`、`fuyu-market-plugins`（走 `plugins`）。
 - 字段：`fuyu-settings` 的 `islandMonitor`、`customFontId`（字体文件在本机）、`lyricsFolder`、`topEdgeLayoutVersion`、`agentHooksAutoInstall`、`agentHooksAutoUpdate`；`fuyu-screenshot-settings` 的 `saveFolder`、`version`；`fuyu-agent-push` 的 `server`、`mutedHosts`、`ccConnect`。
 - 名字像密钥的字段（`password`、`passwd`、`token`、`secret`、`authcode`、`apikey`、`credential`，不分大小写，忽略 `-` `_`，嵌套的也去），和同步用的是同一个函数。密钥本身在系统凭据里，从来不读。
 

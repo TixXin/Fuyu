@@ -13,6 +13,7 @@ export const DEFAULT_OUT = join(ROOT, "src", "desktop", "tauri", "target", "plug
 const ENTRIES = [
   { out: "main", in: "./src/host/main.mjs" },
   { out: "worker-child", in: "./src/host/worker-child.mjs" },
+  { out: "system-roots", in: "./src/host/system-roots.mjs" },
   { out: "index", in: "./src/index.mjs" },
   { out: "services", in: "./src/services.mjs" },
   { out: "plugins-file", in: "./src/host/plugins-file.mjs" },

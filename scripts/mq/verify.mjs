@@ -276,7 +276,9 @@ export async function verifyCommand(args, { postmergeCheck = runPostmergeCheck }
   };
   if (!args.includes("--only") && !request.pages.length) {
     const checked = postmergeCheck({ cwd: main, base: `origin/${INTEGRATION_BRANCH}`, head: sha });
-    if (!checked.ok) {
+    if (!checked.ok && checked.problems.every(({ check }) => check === "git")) {
+      console.log(`[verify] 没法先做机械检查（${checked.problems[0].message}），接着排队；mq:land 推之前还会查。`);
+    } else if (!checked.ok) {
       console.error(formatPostmergeReport(checked));
       console.error(`[verify] ${sha.slice(0, 9)} 还差：机械检查`);
       console.error("  没排队、没占用测试机器。修好再提交，验新的提交；确认是误报就加 --only <项> 跳过这一步。");

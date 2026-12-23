@@ -9,6 +9,7 @@ import {
   type PlaybackState,
   type PrompterScript,
   type PrompterSettings,
+  type WindowPointer,
 } from "./model.ts";
 import { text } from "./text.ts";
 
@@ -16,6 +17,7 @@ interface PrompterViewProps {
   script: PrompterScript;
   settings: PrompterSettings;
   playback: PlaybackState;
+  pointer?: WindowPointer;
   onTogglePlay: (progress: number) => void;
   onSyncProgress: (progress: number, playing?: boolean) => void;
   onReset: () => void;
@@ -28,6 +30,7 @@ export function PrompterView({
   script,
   settings,
   playback,
+  pointer,
   onTogglePlay,
   onSyncProgress,
   onReset,
@@ -41,7 +44,8 @@ export function PrompterView({
   const lastSyncRef = useRef(0);
   const lastRevisionRef = useRef(-1);
   const prevPlayingRef = useRef(false);
-  const [hovered, setHovered] = useState(false);
+  const [pageHovered, setPageHovered] = useState(false);
+  const hovered = pageHovered || pointer === "hovering";
   const [progress, setProgress] = useState(playback.progress);
   const [countdown, setCountdown] = useState(0);
 
@@ -50,6 +54,10 @@ export function PrompterView({
   const padding = stagePaddingPx(height);
   const lines = splitScriptLines(script.body);
   const ended = !playback.playing && progress >= 0.999;
+
+  useEffect(() => {
+    if (pointer === "outside") setPageHovered(false);
+  }, [pointer]);
 
   const readMaxScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -87,10 +95,10 @@ export function PrompterView({
       setCountdown(0);
       return;
     }
-    if (started && settings.countdownSec > 0) {
+    if (started && !playback.resumed && settings.countdownSec > 0) {
       setCountdown(settings.countdownSec);
     }
-  }, [playback.playing, settings.countdownSec]);
+  }, [playback.playing, playback.resumed, settings.countdownSec]);
 
   useEffect(() => {
     if (countdown <= 0 || !playback.playing) return;
@@ -210,8 +218,8 @@ export function PrompterView({
     <div
       className={viewportClass}
       style={{ height: `${height}px` }}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onMouseEnter={() => setPageHovered(true)}
+      onMouseLeave={() => setPageHovered(false)}
       onKeyDown={handleKeyDown}
       tabIndex={0}
       role="region"

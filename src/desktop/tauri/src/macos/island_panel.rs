@@ -251,6 +251,25 @@ pub(crate) fn set_window_opacity(window: &WebviewWindow, opacity: f64) {
     }
 }
 
+fn with_native_window<T>(window: &WebviewWindow, run: impl FnOnce(&objc2_app_kit::NSWindow) -> T) -> Result<T, String> {
+    let raw = window.ns_window().map_err(|error| error.to_string())?;
+    unsafe { raw.cast::<objc2_app_kit::NSWindow>().as_ref() }
+        .map(run)
+        .ok_or_else(|| format!("{} has no native window yet.", window.label()))
+}
+
+pub(crate) fn watch_pointer(window: &WebviewWindow, report: impl Fn(bool) + 'static) -> Result<(), String> {
+    with_native_window(window, |native| super::window_pointer::watch_window_pointer(native, report))?
+}
+
+pub(crate) fn recheck_pointer(window: &WebviewWindow) {
+    let _ = with_native_window(window, super::window_pointer::recheck_window_pointer);
+}
+
+pub(crate) fn repeat_pointer(window: &WebviewWindow) {
+    let _ = with_native_window(window, super::window_pointer::repeat_window_pointer);
+}
+
 fn float_above_island(window: &WebviewWindow, panel: &PanelHandle<tauri::Wry>) -> Result<(), String> {
     panel.set_level(PanelLevel::MainMenu.value() + LEVELS_ABOVE_MENU_BAR + POPUP_ABOVE_ISLAND);
     panel.set_hides_on_deactivate(false);

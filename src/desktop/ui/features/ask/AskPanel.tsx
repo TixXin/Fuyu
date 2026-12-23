@@ -4,13 +4,14 @@ import { todosV1 } from "@fuyu/plugin-services";
 import { AiSourceBadge } from "../../components/ai-source/AiSourceBadge";
 import { useErrorText, useTranslation } from "../../i18n";
 import { windowServices } from "../plugin-kernel/services";
-import { noteFrom, todoFrom, type AskTurn } from "./conversation.ts";
+import { isTooLong, MAX_QUESTION, noteFrom, todoFrom, withSpoken, type AskTurn } from "./conversation.ts";
 import { AskQueueView } from "./AskQueueView";
 import { AskFailureView, AskTurnView, type AnswerActions } from "./AskTurnView";
 import { useAskConversation } from "./useAskConversation.ts";
 import { useAskVoice } from "./useAskVoice.ts";
 import "../../components/list/IslandList.css";
 import "./AskPanel.css";
+import { isImeKey } from "../../lib/imeKey";
 
 const NOTE_MS = 2600;
 const todos = windowServices.get(todosV1);
@@ -32,7 +33,7 @@ export function AskPanel({ visible, openedAt, prefill, openTranslationSettings }
   const inputRef = useRef<HTMLInputElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const noteTimer = useRef(0);
-  const { turns, queue, trimmed, readiness, busy, ask, editTurn, updateQueued, removeQueued, sendQueued, restart } = useAskConversation(visible);
+  const { turns, queue, trimmed, readiness, busy, ask, editTurn, updateQueued, editQueued, removeQueued, sendQueued, restart } = useAskConversation(visible);
 
   const flash = useCallback((message: string) => {
     window.clearTimeout(noteTimer.current);
@@ -44,9 +45,18 @@ export function AskPanel({ visible, openedAt, prefill, openTranslationSettings }
   const send = useCallback((value: string) => {
     const outcome = ask(value);
     if (outcome === "sent" || outcome === "queued") setText("");
-    else if (outcome === "full") flash(t.queueFull);
-  }, [ask, flash, t.queueFull]);
-  const voice = useAskVoice(visible, send);
+    else setText(value);
+    if (outcome === "full") flash(t.queueFull);
+    if (outcome === "long") flash(t.tooLong(MAX_QUESTION));
+  }, [ask, flash, t]);
+  const fits = useCallback((value: string) => {
+    if (isTooLong(value)) flash(t.tooLong(MAX_QUESTION));
+    return !isTooLong(value);
+  }, [flash, t]);
+  const typed = useRef(text);
+  typed.current = text;
+  const sendSpoken = useCallback((spoken: string) => send(withSpoken(typed.current, spoken)), [send]);
+  const voice = useAskVoice(visible, sendSpoken);
 
   useEffect(() => {
     if (!visible) {
@@ -78,13 +88,15 @@ export function AskPanel({ visible, openedAt, prefill, openTranslationSettings }
     copy: (turn: AskTurn) => {
       navigator.clipboard.writeText(turn.answer).then(() => flash(t.copied), (error: unknown) => flash(errorText(error)));
     },
-    edit: (turnId: number, nextText: string) => {
-      editTurn(turnId, nextText);
-    },
-  }), [editTurn, errorText, flash, t]);
+    edit: (turnId: number, nextText: string) => fits(nextText) && editTurn(turnId, nextText),
+  }), [editTurn, errorText, fits, flash, t]);
+  const saveQueued = (id: number, value: string) => {
+    if (fits(value)) updateQueued(id, value);
+    return !isTooLong(value);
+  };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
+    if (isImeKey(event)) return;
     if (event.key === "Enter") {
       event.preventDefault();
       send(text);
@@ -156,7 +168,7 @@ export function AskPanel({ visible, openedAt, prefill, openTranslationSettings }
           ))}
         </div>
       )}
-      <AskQueueView queue={queue} busy={busy} onUpdate={updateQueued} onRemove={removeQueued} onSendNow={sendQueued} />
+      <AskQueueView queue={queue} busy={busy} onUpdate={saveQueued} onEdit={editQueued} onRemove={removeQueued} onSendNow={sendQueued} />
       {status && <p className="ask-panel__status" role="status">{status}</p>}
       <p className="ask-panel__hint">{t.hint}</p>
     </div>

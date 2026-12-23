@@ -16,7 +16,7 @@ pub fn serialize_compact(history: &PersistedClipboardHistory) -> Result<Vec<u8>,
 
 pub fn write_history(path: &Path, history: &PersistedClipboardHistory) -> Result<(), String> {
     let bytes = serialize_compact(history)?;
-    fuyu_base::fs_write::replace_private_file(path, &bytes)
+    fuyu_base::fs_write::replace_file_durably(path, &bytes)
         .map_err(|error| format!("Failed to write clipboard history: {error}"))
 }
 

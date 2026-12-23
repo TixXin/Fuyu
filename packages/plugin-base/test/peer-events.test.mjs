@@ -249,7 +249,7 @@ test("PeerLink.open rejects when the main host closes the socket before welcome"
 test("peer-harness launch absorbs EPIPE after early child exit and rejects calls with the exit reason", async () => {
   const space = workspace({
     "app/builtins.json": JSON.stringify({ format: 1, plugins: [{ id: "probe", kind: "essential", root: "probe", host: "index.mjs" }] }),
-    "app/probe/index.mjs": `export function apply(ctx) { void ctx.rust.call("probe.ping").catch(() => null); }\n`,
+    "app/probe/index.mjs": `export async function apply(ctx) { await ctx.rust.call("probe.ping"); }\n`,
     "plugins.yml": config([]),
   });
   cleanup.push(space.remove);

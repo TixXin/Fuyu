@@ -133,7 +133,7 @@ pub fn set_default_output(id: &str) -> Result<()> {
     Ok(())
 }
 
-fn device_id(device: &IMMDevice) -> Result<String> {
+pub(super) fn device_id(device: &IMMDevice) -> Result<String> {
     unsafe {
         let raw = device.GetId()?;
         let id = raw.to_string();

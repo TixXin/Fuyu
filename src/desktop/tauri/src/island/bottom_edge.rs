@@ -131,8 +131,7 @@ pub(crate) fn dock_to(app: &AppHandle, edge: &str) -> Result<(), String> {
 #[tauri::command]
 pub fn set_island_edge(app: AppHandle, edge: DockTarget) -> Result<(), String> {
     let window = super::main_window(&app)?;
-    let current = window.current_monitor().map_err(|error| error.to_string())?;
-    let monitor = match current {
+    let monitor = match super::island_monitor::island_monitor(&window) {
         Some(monitor) => monitor,
         None => window
             .primary_monitor()

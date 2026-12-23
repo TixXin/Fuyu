@@ -20,6 +20,7 @@ pub const BURST_LIMIT_MS: i64 = 10_000;
 pub const FAILURE_COUNT_THRESHOLD: u32 = 3;
 pub const FAILURE_DURATION_MS: i64 = 30 * 60_000;
 pub const UNREACHABLE_COUNT_THRESHOLD: u32 = 8;
+const MAIL_STOPPED: [&str; 2] = ["mail.imapRefused", "mail.readCode"];
 const MAX_MAIL_ACCOUNTS: usize = 5;
 const MAX_TARGETS: usize = 64;
 
@@ -486,7 +487,9 @@ fn exceeds_failure_threshold(entry: &HealthNoticeInput, now_ms: i64) -> bool {
     if mail_out_of_reach(entry) {
         return lasted && health.consecutive_failures >= UNREACHABLE_COUNT_THRESHOLD;
     }
-    lasted || health.consecutive_failures >= FAILURE_COUNT_THRESHOLD
+    lasted
+        || health.consecutive_failures >= FAILURE_COUNT_THRESHOLD
+        || health.error_code.as_deref().is_some_and(|code| MAIL_STOPPED.contains(&code))
 }
 
 fn failure_notice_signature(entry: &HealthNoticeInput) -> String {

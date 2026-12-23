@@ -9,7 +9,7 @@ import { sealLivePush, openLivePush } from "../../../packages/mobile-client/src/
 import { addApproval, createHandlers, createState } from "../../../scripts/mobile/fake-desktop/handlers.mjs";
 import { runLiveCommand } from "../../../scripts/mobile/fake-desktop/liveActivity.mjs";
 
-const { acceptLiveOrder } = await import("../../../src/mobile/src/push/liveActivityModel.ts");
+const { acceptLiveOrder, selectPhoneLiveState } = await import("../../../src/mobile/src/push/liveActivityModel.ts");
 
 const NOW = 1_770_000_000_000;
 
@@ -258,6 +258,21 @@ test("after switching protagonist and clearing all sessions, restarting the prev
   assert.equal(sent[3].payload.open?.sessionId, "1");
 });
 
+test("an old failed session in the list does not end remote live progress, only a failure of the session on screen does", async () => {
+  const stale = { key: "g:old", provider: "gemini", sessionId: "old", title: null, light: "failed", updatedAt: NOW - 3_600_000 };
+  const { controller, sent, advance } = makeController();
+  await controller.sync([stale, ...working("reading")], []);
+  advance(301_000);
+  await controller.sync([stale, ...working("editing")], []);
+  assert.deepEqual(sent.map((item) => [item.meta.event, item.payload.state]), [["update", "working"], ["update", "working"]]);
+
+  advance(1_000);
+  await controller.sync([stale, { ...working("editing")[0], light: "failed" }], []);
+  assert.equal(sent.at(-1).meta.event, "end");
+  assert.equal(sent.at(-1).payload.state, "error");
+  assert.equal(sent.at(-1).payload.open?.sessionId, "1");
+});
+
 test("fake-desktop live done and error end every active session without throwing", async () => {
   const state = createState("normal", "Fake Mac");
   let emitted = 0;
@@ -283,4 +298,17 @@ test("fake-desktop live done and error end every active session without throwing
     afterError.sessions.some((item) => item.light === "working" || item.light === "needs" || item.light === "yourTurn"),
     false,
   );
+});
+
+test("fake-desktop live question asks from the session it is attached to, so the phone shows a question instead of an approval", async () => {
+  const state = createState("normal", "Fake Mac");
+  const events = { sessions: () => undefined };
+  const handlers = createHandlers(state, events);
+  runLiveCommand(state, events, addApproval, "clear");
+  runLiveCommand(state, events, addApproval, "question");
+  const { sessions } = await handlers["agents.sessions"]();
+  const { approvals } = await handlers["approvals.list"]();
+  const shown = selectPhoneLiveState({ desktopName: "Fake Mac", sessions, approvals, level: "basic", now: Date.now() });
+  assert.equal(shown?.sessionId, "s-ask");
+  assert.equal(shown?.state, "question");
 });

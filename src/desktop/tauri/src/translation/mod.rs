@@ -12,15 +12,21 @@ pub(crate) mod rewrite;
 pub(crate) mod selection;
 #[cfg(windows)]
 mod selection_clipboard;
+#[cfg(target_os = "macos")]
+mod selection_clipboard_macos;
+#[cfg(windows)]
+mod selection_keys;
+mod selection_lane;
 mod selection_target;
 #[cfg(test)]
 mod tests;
 
 use crate::user_error::UserError;
-use crate::clipboard_history::{parse_shortcut_binding, ShortcutBinding};
+use crate::clipboard_history::{clipboard_marked_private, parse_shortcut_binding, ShortcutBinding};
 use arboard::Clipboard;
 use plugin_base::host_service;
 use fuyu_kernel::runtime::KernelHooks;
+use fuyu_platform::clipboard_gate::exclusively;
 use fuyu_kernel::translation::{
     engines::{engines_with, TranslatorEngines},
     provider::{find_provider, Provider},
@@ -100,8 +106,12 @@ fn capture_and_emit_selection() {
         thread::spawn(move || {
             match selection::capture_selection() {
                 selection::Captured::Elevated => {
-                    let _ = app.emit(TRANSLATION_SELECTION_BLOCKED_EVENT, ());
+                    let _ = app.emit(TRANSLATION_SELECTION_BLOCKED_EVENT, "elevated");
                 }
+                selection::Captured::Unsaved => {
+                    let _ = app.emit(TRANSLATION_SELECTION_BLOCKED_EVENT, "unsaved");
+                }
+                selection::Captured::Busy => {}
                 captured => {
                     let _ = app.emit(TRANSLATION_SELECTION_EVENT, captured.into_text());
                 }
@@ -182,20 +192,32 @@ pub fn hide_translation_window(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn read_translation_clipboard() -> Result<Option<String>, UserError> {
-    tauri::async_runtime::spawn_blocking(read_clipboard_text_or_image)
+pub async fn read_translation_clipboard(automatic: Option<bool>) -> Result<Option<String>, UserError> {
+    let is_automatic = automatic.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || read_for_panel(is_automatic, clipboard_marked_private, read_clipboard_text_or_image))
         .await
         .map_err(|error| UserError::new("clipboard.read", "Could not read the clipboard.").detail(error))?
 }
 
+fn read_for_panel(
+    is_automatic: bool,
+    is_private: impl Fn() -> bool,
+    read: impl FnOnce() -> Result<Option<String>, UserError>,
+) -> Result<Option<String>, UserError> {
+    if is_automatic && is_private() {
+        return Ok(None);
+    }
+    Ok(read()?.filter(|_| !is_automatic || !is_private()))
+}
+
 fn read_clipboard_text_or_image() -> Result<Option<String>, UserError> {
     let mut clipboard = Clipboard::new().map_err(|error| UserError::new("clipboard.read", "Could not read the clipboard.").detail(error))?;
-    if let Ok(text) = clipboard.get_text() {
+    if let Some(Ok(text)) = exclusively(|| clipboard.get_text()) {
         if !text.trim().is_empty() {
             return Ok(Some(text));
         }
     }
-    let Ok(image) = clipboard.get_image() else {
+    let Some(Ok(image)) = exclusively(|| clipboard.get_image()) else {
         return Ok(None);
     };
     let (width, height) = (u32::try_from(image.width).unwrap_or(0), u32::try_from(image.height).unwrap_or(0));
@@ -223,10 +245,13 @@ fn read_clipboard_text_or_image() -> Result<Option<String>, UserError> {
 
 #[tauri::command]
 pub fn copy_translation_result(text: String) -> Result<(), UserError> {
-    Clipboard::new()
-        .map_err(|error| UserError::new("clipboard.open", "Could not open the clipboard.").detail(error))?
-        .set_text(text)
-        .map_err(|error| UserError::new("translation.copy", "Could not copy the translation.").detail(error))
+    let copy = || {
+        Clipboard::new()
+            .map_err(|error| UserError::new("clipboard.open", "Could not open the clipboard.").detail(error))?
+            .set_text(text)
+            .map_err(|error| UserError::new("translation.copy", "Could not copy the translation.").detail(error))
+    };
+    exclusively(copy).unwrap_or_else(|| Err(UserError::new("clipboard.open", "Could not open the clipboard.")))
 }
 
 #[cfg(not(test))]

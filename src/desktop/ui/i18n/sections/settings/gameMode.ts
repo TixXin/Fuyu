@@ -37,7 +37,7 @@ export const zhCN: SettingsGameModeText = {
   title: "全屏和游戏",
   hint: "前台是全屏程序时生效，比如游戏、全屏视频和演示。",
   doNotDisturb: "游戏勿扰",
-  doNotDisturbHint: "不悬停展开，不抢键盘焦点，不弹消息预览，已展开的面板会收起。消息照常接收。",
+  doNotDisturbHint: "不悬停展开，不抢键盘焦点，不弹消息预览。全屏程序在岛所在的屏幕时，已展开的面板会收起。消息照常接收。",
   autoTuck: "游戏时贴边隐藏",
   autoTuckHint: "全屏程序占住岛所在的屏幕时贴到顶部，退出后自动露出。",
   windowTuck: {
@@ -70,7 +70,7 @@ export const en: SettingsGameModeText = {
   title: "Full screen and games",
   hint: "Applies while a full-screen app is in front, such as a game, a full-screen video or slides.",
   doNotDisturb: "Do not disturb in games",
-  doNotDisturbHint: "No opening on hover, no taking the keyboard focus, no message pop-ups, and an open panel closes. Messages still arrive.",
+  doNotDisturbHint: "No opening on hover, no taking the keyboard focus, and no message pop-ups. An open panel closes when the full-screen app is on the island's screen. Messages still arrive.",
   autoTuck: "Tuck away during games",
   autoTuckHint: "Tucks to the top edge while a full-screen app fills the island's screen, and slides back out afterwards.",
   windowTuck: {

@@ -3,7 +3,7 @@ use crate::sync::{config::SyncCategory, layout::Doc, settings_meta, Hlc};
 
 #[allow(unused_imports)]
 pub(crate) use fuyu_kernel::sync::categories::settings::{
-    apply, drop_closed, pinned, to_doc, Local, Part,
+    apply, drop_closed, pinned, put_back_since, to_doc, Local, Part,
 };
 
 pub(crate) struct Settings {
@@ -47,6 +47,10 @@ impl Category for Settings {
 
     fn pinned(&self, id: &str) -> bool {
         pinned(settings_meta::whitelist(), id)
+    }
+
+    fn put_back_since(&self) -> std::collections::BTreeMap<String, Hlc> {
+        self.loaded.as_ref().map(|local| put_back_since(&local.meta, self.part)).unwrap_or_default()
     }
 
     fn tidy(&self, doc: &mut Doc, _tick: &mut dyn FnMut() -> Hlc) {

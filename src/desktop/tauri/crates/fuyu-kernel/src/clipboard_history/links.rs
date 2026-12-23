@@ -104,9 +104,7 @@ pub fn load(path: &Path) -> ClipboardLinks {
 
 pub fn save(path: &Path, links: &ClipboardLinks) -> Result<(), String> {
     let content = serde_json::to_string_pretty(links).map_err(|error| format!("Failed to write the bookmarks: {error}"))?;
-    let temporary = path.with_extension("json.tmp");
-    fs::write(&temporary, content).map_err(|error| format!("Could not write {}: {error}", temporary.display()))?;
-    fs::rename(&temporary, path).map_err(|error| format!("Could not write {}: {error}", path.display()))
+    fuyu_base::fs_write::replace_file_durably(path, content.as_bytes()).map_err(|error| format!("Could not write {}: {error}", path.display()))
 }
 
 pub fn normalized(mut links: ClipboardLinks) -> ClipboardLinks {

@@ -33,5 +33,5 @@ pub fn keep_page(home: &Path, stored: &str) -> Result<(), String> {
     if page.exists() {
         return Ok(());
     }
-    fuyu_base::fs_write::replace_file(&page, stored.as_bytes()).map_err(|error| error.to_string())
+    fuyu_base::fs_write::replace_file_durably(&page, stored.as_bytes()).map_err(|error| error.to_string())
 }

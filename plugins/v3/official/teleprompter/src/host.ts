@@ -15,6 +15,7 @@ import {
   normalizeSettings,
   normalizeStored,
   sampleScripts,
+  type PlaybackResume,
   type PlaybackState,
   type PrompterSettings,
   type ScriptDraft,
@@ -92,6 +93,7 @@ export function apply(ctx: Context) {
     progress: 0,
     revision: 0,
   };
+  const instance = randomUUID();
   let seq = 0;
   const popOut = createPopOut(ctx, () => emit());
 
@@ -128,6 +130,8 @@ export function apply(ctx: Context) {
       sample: Boolean(stored.sample),
       canPopOut: popOut.available,
       windowOpen: popOut.isOpen(),
+      pointer: popOut.pointer(),
+      instance,
       at: seq,
     };
   }
@@ -260,6 +264,7 @@ export function apply(ctx: Context) {
     playback = {
       ...playback,
       playing,
+      resumed: false,
       progress: restarting ? 0 : nextProgress,
       revision: restarting ? playback.revision + 1 : playback.revision,
     };
@@ -282,6 +287,19 @@ export function apply(ctx: Context) {
       playing: false,
       progress: 0,
       revision: playback.revision + 1,
+    };
+    return emit();
+  });
+
+  ctx.clients.handle(METHODS.resume, (params?: Partial<PlaybackResume>) => {
+    const untouched = playback.revision === 0 && !playback.playing && playback.progress === 0;
+    if (!untouched || !playback.activeId || params?.activeId !== playback.activeId) return snapshot();
+    playback = {
+      ...playback,
+      playing: params.playing === true,
+      progress: clampProgress(params.progress),
+      revision: 1,
+      resumed: true,
     };
     return emit();
   });
@@ -319,6 +337,7 @@ export function apply(ctx: Context) {
       playback = {
         ...playback,
         playing: nextPlaying,
+        resumed: false,
         progress: restarting ? 0 : playback.progress,
         revision: restarting ? playback.revision + 1 : playback.revision,
       };

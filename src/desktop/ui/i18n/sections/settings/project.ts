@@ -172,6 +172,9 @@ export type SettingsProjectText = {
       rollbackTo: (version: string) => string;
       confirmTitle: (from: string, to: string) => string;
       skipNotice: (version: string) => string;
+      lostSettings: (version: string) => string;
+      lostSetting: Record<"screenshotHistory" | "titleOnly" | "presets", string>;
+      lostSettingsComeBack: string;
       restoreBackup: (time: string) => string;
       restoreBackupHint: string;
       switchStable: string;
@@ -368,6 +371,13 @@ export const zhCN: SettingsProjectText = {
       rollbackTo: (version) => `回退到 v${version}`,
       confirmTitle: (from, to) => `将浮屿从 v${from} 回退到 v${to}`,
       skipNotice: (version) => `回退后会自动跳过 v${version}，不再反复提醒更新，直到发布更新的版本。`,
+      lostSettings: (version) => `v${version} 不认识你正在用的这些设置：`,
+      lostSetting: {
+        screenshotHistory: "截图历史「不保留」会变回保留 7 天，并重新开始保存截图。",
+        titleOnly: "「只推标题」不起作用，发到聊天里的会话通知会带上回复内容。",
+        presets: "样式预设只显示前 6 个，其余的可能会被删掉。",
+      },
+      lostSettingsComeBack: "之后再升回来，会自动补回这些设置。",
       restoreBackup: (time) => `同时恢复升级前的数据备份（${time}）`,
       restoreBackupHint: "会还原升级后改动过的设置、待办和本地数据；不勾选则保留当前数据，仅回退程序。",
       switchStable: "同时切换回稳定版通道",
@@ -564,6 +574,13 @@ export const en: SettingsProjectText = {
       rollbackTo: (version) => `Roll back to v${version}`,
       confirmTitle: (from, to) => `Roll Fuyu back from v${from} to v${to}`,
       skipNotice: (version) => `v${version} will be skipped automatically so you won't be nudged to install it again until a newer version comes out.`,
+      lostSettings: (version) => `v${version} doesn't know these settings you use:`,
+      lostSetting: {
+        screenshotHistory: "“Don't keep” for screenshot history goes back to 7 days, and screenshots are saved to it again.",
+        titleOnly: "“Titles only” has no effect, so session notices sent to chats include the reply again.",
+        presets: "Only the first 6 style presets are shown. The others may be deleted.",
+      },
+      lostSettingsComeBack: "These settings are put back automatically when you update again.",
       restoreBackup: (time) => `Also restore the pre-update data backup (${time})`,
       restoreBackupHint: "Reverts settings, todos and local data changed since the update. Uncheck to keep your current data and only roll back the app.",
       switchStable: "Also switch back to the Stable channel",

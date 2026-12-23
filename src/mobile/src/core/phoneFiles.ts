@@ -3,6 +3,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as Sharing from "expo-sharing";
 import { Platform } from "react-native";
 import type { Sink, Source } from "./fileTransfer.ts";
+import { pickedFileName } from "./pickedFileName.ts";
 
 const INBOX = "fuyu-shelf";
 const COPY_BYTES = 1024 * 1024;
@@ -53,7 +54,7 @@ export async function pickPhotos(): Promise<Source[]> {
 export async function pickFiles(): Promise<Source[]> {
   const result = await File.pickFileAsync({ multipleFiles: true });
   if (result.canceled) return [];
-  return result.result.map((file) => fileSource(file));
+  return result.result.map((file) => fileSource(file, pickedFileName(file)));
 }
 
 export async function cacheSink(name: string): Promise<Sink> {

@@ -2811,12 +2811,12 @@
       "zh-CN": {
         "group": "全屏和游戏",
         "title": "游戏勿扰",
-        "description": "不悬停展开，不抢键盘焦点，不弹消息预览，已展开的面板会收起。消息照常接收。"
+        "description": "不悬停展开，不抢键盘焦点，不弹消息预览。全屏程序在岛所在的屏幕时，已展开的面板会收起。消息照常接收。"
       },
       "en": {
         "group": "Full screen and games",
         "title": "Do not disturb in games",
-        "description": "No opening on hover, no taking the keyboard focus, no message pop-ups, and an open panel closes. Messages still arrive."
+        "description": "No opening on hover, no taking the keyboard focus, and no message pop-ups. An open panel closes when the full-screen app is on the island's screen. Messages still arrive."
       }
     },
     {
@@ -6881,6 +6881,20 @@
         "title": "Hide sessions that have quit",
         "description": "Sessions whose Claude Code or Codex has quit are no longer listed, even when the SessionEnd hook did not run: told by whether the process still runs, for Claude Code sessions on remote computers too."
       }
+    },
+    {
+      "page": "agentSessions",
+      "zh-CN": {
+        "group": "会话列表",
+        "title": "列出 Orca 里的其他会话",
+        "description": "开在 Orca 里、浮屿还没列出的 Agent 会话也显示，例如没连接的或不在支持名单里的，点一下跳到 Orca 里的那个聊天或终端。只读取，不改动 Orca；没开 Orca 时不运行。"
+      },
+      "en": {
+        "group": "Session list",
+        "title": "List other sessions from Orca",
+        "description": "Also show agent sessions open in Orca that Fuyu does not list yet, such as agents that are not connected or not supported. Click one to jump to its chat or terminal in Orca. Read only: nothing in Orca is changed, and nothing runs while Orca is closed."
+      },
+      "since": "next"
     },
     {
       "page": "agentSessions",

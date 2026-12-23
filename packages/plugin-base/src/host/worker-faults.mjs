@@ -35,9 +35,10 @@ export class ExpiringQuarantine {
     if (this.reclaimTimer || !this.onExpire || this.entries.size === 0) return;
     this.reclaimTimer = setTimeout(() => {
       this.reclaimTimer = null;
-      if (this.prune()) this.onExpire();
-      else if (this.entries.size > 0) this.armTimer();
-    }, this.ttlMs);
+      const expired = this.prune();
+      this.armTimer();
+      if (expired) this.onExpire();
+    }, Math.min(...this.entries.values()) - this.now());
     this.reclaimTimer.unref?.();
   }
 
@@ -53,6 +54,12 @@ export class ExpiringQuarantine {
     if (bucket === null) this.buckets.delete(plugin);
     else this.buckets.set(plugin, bucket);
     this.armTimer();
+    return this;
+  }
+
+  join(plugin, bucket, other) {
+    this.add(plugin, bucket);
+    if (this.entries.has(other)) this.entries.set(plugin, this.entries.get(other));
     return this;
   }
 
@@ -155,6 +162,12 @@ function forgetSuspects(pool, domain) {
   }
 }
 
+function endSplit(pool, domain) {
+  for (const id of [...pool.quarantined]) {
+    if (pool.domainOfEntry(id) === domain && pool.quarantined.bucketOf(id) !== null) pool.quarantined.delete(id);
+  }
+}
+
 export function recordUnattributedCrash(pool, domain, survivors, kind, detail) {
   const recent = recentCrashes(pool, domain);
   const narrowed = recent.suspects.filter((id) => survivors.includes(id));
@@ -198,6 +211,7 @@ export function handleWorkerSlotCrash(pool, slot, kind, detail) {
     });
   } else if (culprit && kind === "oom" && assigned.length > 1 && !pool.oomSuspects.has(culprit)) {
     pool.oomSuspects.add(culprit);
+    if (slot.domain === "official") endSplit(pool, slot.domain);
     pool.quarantined.add(culprit);
     pool.logs?.push({
       at: pool.now(),
@@ -211,7 +225,7 @@ export function handleWorkerSlotCrash(pool, slot, kind, detail) {
     pool.oomSuspects.delete(culprit);
     pool.quarantined.delete(culprit);
     if (slot.domain === "official") forgetSuspects(pool, slot.domain);
-    else pool.unattributedHistory.delete(slot.domain);
+    else if (pool.unattributedHistory.get(slot.domain)?.suspects.includes(culprit)) pool.unattributedHistory.delete(slot.domain);
     disableWorkerCulprit(pool, culprit, kind === "blocked" ? "hang" : kind, detail, quotaMb);
   } else if (assigned.length > 1) {
     recordUnattributedCrash(pool, slot.domain, assigned, kind, detail);
@@ -250,6 +264,7 @@ export async function consolidateExcessDomainSlots(pool, domain, remoteServices,
   for (const slot of sorted.slice(baseMax)) {
     if (slot.assigned.size === 0 || movedCount + slot.assigned.size > freeCapacity) continue;
     movedCount += slot.assigned.size;
+    slot.leaving = true;
     if (slot.assignedKey) {
       await slot.call("worker.assign", { plugins: [], remoteServices, remoteSeams }).catch(() => null);
     }

@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
   DESKTOP_WIDGETS_FRAME_EVENT,
   DESKTOP_WIDGETS_VISIBILITY_EVENT,
@@ -69,5 +70,5 @@ export function desktopMediaUrl(relativePath: string): string {
 export function listenDesktopWidgetsVisibility(
   handler: (payload: DesktopWidgetsVisibility) => void,
 ): Promise<UnlistenFn> {
-  return listen<DesktopWidgetsVisibility>(DESKTOP_WIDGETS_VISIBILITY_EVENT, ({ payload }) => handler(payload));
+  return getCurrentWebviewWindow().listen<DesktopWidgetsVisibility>(DESKTOP_WIDGETS_VISIBILITY_EVENT, ({ payload }) => handler(payload));
 }
