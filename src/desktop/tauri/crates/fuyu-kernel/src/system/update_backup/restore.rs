@@ -22,6 +22,7 @@ const RESERVED: usize = 1024 * 1024;
 pub enum RestoreFailure {
     NoRoom { megabytes: u64 },
     Incomplete(Vec<String>),
+    Unusable(String),
     Stopped(String),
 }
 
@@ -30,7 +31,7 @@ impl std::fmt::Display for RestoreFailure {
         match self {
             Self::NoRoom { megabytes } => write!(out, "the disk has no room for {megabytes} MB; no file was replaced"),
             Self::Incomplete(files) => write!(out, "could not replace {}", files.join(", ")),
-            Self::Stopped(error) => out.write_str(error),
+            Self::Unusable(error) | Self::Stopped(error) => out.write_str(error),
         }
     }
 }
@@ -167,11 +168,12 @@ pub(super) fn clear(home: &Path) {
 }
 
 pub(super) fn put_back(home: &Path, dir: &Path, id: &str, before_step: &mut dyn FnMut(&str)) -> Result<(), RestoreFailure> {
-    let manifest = store::read_manifest(dir).ok_or_else(|| RestoreFailure::Stopped(format!("backup {id} is missing")))?;
-    store::verify(dir, &manifest).map_err(|error| RestoreFailure::Stopped(format!("backup {id} is damaged: {error}")))?;
+    let manifest = store::read_manifest(dir).ok_or_else(|| RestoreFailure::Unusable(format!("backup {id} is missing")))?;
+    store::verify(dir, &manifest).map_err(|error| RestoreFailure::Unusable(format!("backup {id} is damaged: {error}")))?;
     get_ready(home, dir, &manifest, true)?;
     let marker = serde_json::json!({ "id": id }).to_string();
-    fs_write::replace_file_durably(&restored_marker(home), marker.as_bytes())
+    let noted = fs::read_to_string(restored_marker(home)).is_ok_and(|noted| noted == marker);
+    if noted { Ok(()) } else { fs_write::replace_file_durably(&restored_marker(home), marker.as_bytes()) }
         .map_err(|error| RestoreFailure::from_write("could not note the restore for sync", &error, 1))?;
     let swapping = Swapping { home, ready: ready_in(home), aside: aside_in(home), before_step: RefCell::new(before_step) };
     let mut left = Vec::new();
@@ -190,7 +192,8 @@ pub(super) fn put_back(home: &Path, dir: &Path, id: &str, before_step: &mut dyn 
         folders.extend(home.join(&relative).parent().map(Path::to_path_buf));
     }
     let restores = |name: &str| manifest.files.iter().any(|entry| entry.path == name);
-    if restores(CLIPBOARD_JSON) && !restores(CLIPBOARD_DB) && set_newer_db_aside(&swapping, chrono::Utc::now().timestamp_millis()).is_err() {
+    let has_no_db = !restores(CLIPBOARD_DB) && !manifest.skipped.iter().any(|skipped| skipped == CLIPBOARD_DB);
+    if restores(CLIPBOARD_JSON) && has_no_db && set_newer_db_aside(&swapping, chrono::Utc::now().timestamp_millis()).is_err() {
         left.push(CLIPBOARD_DB.to_owned());
     }
     fs_write::settle_folders(folders.iter().map(PathBuf::as_path));
@@ -211,7 +214,7 @@ fn swap_beside(swapping: &Swapping, main: &str, companion: &str, swap: impl FnOn
     let beside = swapping.home.join(companion);
     let kept = swapping.aside.join(companion);
     if beside.exists() {
-        fs_write::replace_file(&swapping.aside.join(format!("{main}{STATE}")), state_of(&swapping.home.join(main)).as_bytes())?;
+        fs_write::replace_file_durably(&swapping.aside.join(format!("{main}{STATE}")), state_of(&swapping.home.join(main)).as_bytes())?;
         swapping.rename(&beside, &kept)?;
     }
     let swapped = swap();
@@ -236,10 +239,15 @@ fn swap_clipboard_db(swapping: &Swapping, db: &Entry) -> io::Result<()> {
 }
 
 fn set_newer_db_aside(swapping: &Swapping, now: i64) -> io::Result<()> {
-    ["-wal", "-shm", ""].iter().try_for_each(|side| {
+    let places = ["-wal", "-shm", ""].map(|side| {
         let name = format!("{CLIPBOARD_DB}{side}");
-        swapping.rename_if_there(&swapping.home.join(&name), &swapping.home.join(format!("{name}.before-restore-{now}")))
-    })
+        (swapping.home.join(&name), swapping.home.join(format!("{name}.before-restore-{now}")))
+    });
+    let moved = places.iter().try_for_each(|(from, to)| swapping.rename_if_there(from, to));
+    if moved.is_err() {
+        places.iter().filter(|(from, to)| to.exists() && !from.exists()).try_for_each(|(from, to)| swapping.rename(to, from))?;
+    }
+    moved
 }
 
 #[cfg(test)]

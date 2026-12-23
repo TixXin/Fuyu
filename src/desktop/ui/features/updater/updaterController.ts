@@ -2,7 +2,8 @@ import { isNativeError } from "../../i18n/nativeError.ts";
 import { isTauri } from "@tauri-apps/api/core";
 import {
   checkUpdate, downloadAndInstallUpdate, downloadUpdate, getAppVersion, getNativeUpdateState, installRollback,
-  isNetworkMetered, isPortableBuild, isUpdaterConfigured, keepUpdateChannel, listenUpdateState, notifyUpdate, prepareRollback, switchForRollback, undoRollbackSwitch,
+  isNetworkMetered, isPortableBuild, isUpdaterConfigured, keepUpdateChannel, listenUpdateState, notifyUpdate, prepareRollback,
+  rollbackSwitchUndone, switchForRollback, undoRollbackSwitch,
   type UpdateOperation, type UpdateSnapshot,
 } from "./api";
 import { backupBeforeUpdate, cancelUpdateBackupRestore, prepareUpdateRollback } from "../../lib/settings-backup/api";
@@ -112,6 +113,7 @@ async function undoUnfinishedRollback() {
     if (earlier.channel === null) window.localStorage.removeItem(CHANNEL_KEY);
     else saveUpdateChannel(earlier.channel);
     reloadPreferences();
+    await rollbackSwitchUndone();
   } catch (error) {
     console.error("Failed to put the update settings back after going back a version failed", error);
   }
@@ -306,8 +308,7 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
       await cancelUpdateBackupRestore();
       switched = true;
       const { skippedVersion, lastCheckedAt } = loadUpdatePreferences();
-      await switchForRollback({ channel: pickedUpdateChannel(), skippedVersion, checkedAt: lastCheckedAt }, switchToStable)
-        .catch((error: unknown) => console.error("Failed to switch the background check for the older version", error));
+      await switchForRollback({ channel: pickedUpdateChannel(), skippedVersion, checkedAt: lastCheckedAt }, switchToStable);
       saveUpdatePreferences({ skippedVersion: currentVersion });
       if (switchToStable) {
         saveUpdateChannel("stable");
@@ -326,7 +327,7 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
       reloadPreferences();
     }
     if (switched) {
-      try { await undoRollbackSwitch(true); }
+      try { if (await undoRollbackSwitch(true)) await rollbackSwitchUndone(); }
       catch (switchError) { console.error("Failed to put the update channel back", switchError); }
     }
     if (restorePending) {

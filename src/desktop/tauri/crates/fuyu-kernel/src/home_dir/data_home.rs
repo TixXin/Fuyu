@@ -90,7 +90,7 @@ fn copy_and_point(from: &Path, app_data: &Path, target: &Path, path: Option<&str
     if typed(path).is_some() {
         fs::create_dir_all(app_data)?;
         let text = serde_json::to_string_pretty(&serde_json::json!({ "home": target.display().to_string() })).map_err(io::Error::other)?;
-        fuyu_base::fs_write::replace_file(&pointer, text.as_bytes())
+        fuyu_base::fs_write::replace_file_durably(&pointer, text.as_bytes())
     } else {
         match fs::remove_file(&pointer) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),

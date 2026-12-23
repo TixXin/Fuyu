@@ -193,6 +193,14 @@ fn failed_restore(failure: &RestoreFailure, locale: Locale) -> (&'static str, St
             "The backup was not fully restored",
             format!("Not replaced: {}. Another program may be using them, or they can't be changed. You can restore the backup again in Settings → General → Backups before updates.", some_of(files, ", ", |all| format!(" and others, {all} in all"))),
         ),
+        (RestoreFailure::Unusable(_), Locale::Chinese) => (
+            "没有恢复备份",
+            "这份备份已经损坏或不在了，数据文件都没有动过。可以在「设置 → 通用 → 升级前的备份」里换一份。".to_owned(),
+        ),
+        (RestoreFailure::Unusable(_), Locale::English) => (
+            "The backup was not restored",
+            "It is damaged or no longer there. No data file was changed. You can choose another one in Settings → General → Backups before updates.".to_owned(),
+        ),
         (RestoreFailure::Stopped(_), Locale::Chinese) => (
             "备份没有恢复完",
             "有的数据可能还没换回来。可以在「设置 → 通用 → 升级前的备份」里再恢复一次。".to_owned(),

@@ -94,6 +94,10 @@ export function undoRollbackSwitch(askedHere: boolean) {
   return invoke<EarlierChoice | null>("updater_rollback_undo", { askedHere });
 }
 
+export function rollbackSwitchUndone() {
+  return invoke<void>("updater_rollback_undone");
+}
+
 export function isNetworkMetered() {
   return invoke<boolean>("updater_metered");
 }

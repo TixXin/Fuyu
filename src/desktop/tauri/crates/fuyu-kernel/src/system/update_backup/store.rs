@@ -538,9 +538,16 @@ pub(super) fn apply_watched(home: &Path, before_step: &mut dyn FnMut(&str)) -> R
         Err(RestoreFailure::Stopped(format!("backup {id} was cut off {MAX_ATTEMPTS} times")))
     } else {
         note(&root, &progress)
+            .or_else(|failure| {
+                if earlier.attempts == 0 {
+                    return Err(failure);
+                }
+                eprintln!("{failure}");
+                Ok(())
+            })
             .and_then(|()| restore::put_back(home, &root.join(&id), &id, before_step))
             .map_err(|failure| match failure {
-                RestoreFailure::NoRoom { .. } if earlier.attempts > 0 => RestoreFailure::Stopped(failure.to_string()),
+                RestoreFailure::NoRoom { .. } | RestoreFailure::Unusable(_) if earlier.attempts > 0 => RestoreFailure::Stopped(failure.to_string()),
                 other => other,
             })
     };

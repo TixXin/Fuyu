@@ -29,7 +29,7 @@ fn replace_with_mode(path: &Path, content: &[u8], mode: Option<fs::Permissions>,
     let temporary = Path::new(&temporary);
     retrying(|| {
         let file = crate::private_files::written(temporary, content)?;
-        if reach == Reach::Disk { file.sync_all() } else { Ok(()) }
+        if reach == Reach::Disk { reach_disk(&file) } else { Ok(()) }
     })?;
     let swap = || {
         if let Some(mode) = &mode {
@@ -50,13 +50,13 @@ pub fn write_one_of_many(path: &Path, content: &[u8]) -> io::Result<()> {
     retrying(|| hand_to_drive(&crate::private_files::written(path, content)?))
 }
 
+pub fn reach_disk(file: &fs::File) -> io::Result<()> {
+    file.sync_all().or_else(|error| if cfg!(target_os = "macos") { hand_to_drive(file) } else { Err(error) })
+}
+
 #[cfg(target_os = "macos")]
 fn hand_to_drive(file: &fs::File) -> io::Result<()> {
-    use std::os::fd::AsRawFd;
-    match unsafe { libc::fsync(file.as_raw_fd()) } {
-        0 => Ok(()),
-        _ => Err(io::Error::last_os_error()),
-    }
+    Ok(rustix::fs::fsync(file)?)
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -74,7 +74,7 @@ pub fn settle_folders<'a>(folders: impl IntoIterator<Item = &'a Path>) {
                 Err(error) => eprintln!("could not settle {}: {error}", folder.display()),
             }
         }
-        if let Some(Err(error)) = last.map(|open| open.sync_all()) {
+        if let Some(Err(error)) = last.map(|open| reach_disk(&open)) {
             eprintln!("could not settle the last folder: {error}");
         }
     }

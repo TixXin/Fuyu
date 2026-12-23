@@ -45,9 +45,23 @@ fn go_back(home: &Path, channel: Option<&str>) {
         checked_at: vec![Some(1000)],
         ..Switched::default()
     };
-    switch(home, choice).unwrap();
-    assert_eq!(background(home).0, UpdateChannel::Stable);
-    write_settings(home, Some("stable"), RUNNING, 1000);
+    switch(home, None, choice).unwrap();
+}
+
+fn start(home: &Path, version: &str) {
+    switched::judge(home, version);
+    put_back(home, None);
+}
+
+fn earlier(channel: Option<&str>) -> EarlierChoice {
+    EarlierChoice { channel: channel.map(str::to_owned), skipped_version: Some("0.4.1-beta.3".into()) }
+}
+
+const STABLE: (UpdateChannel, Option<&str>) = (UpdateChannel::Stable, Some(RUNNING));
+const BEFORE: (UpdateChannel, Option<&str>) = (UpdateChannel::Beta, Some("0.4.1-beta.3"));
+
+fn assert_background(home: &Path, (channel, skipped): (UpdateChannel, Option<&str>)) {
+    assert_eq!(background(home), (channel, skipped.map(str::to_owned)));
 }
 
 #[test]
@@ -55,16 +69,25 @@ fn a_cancelled_installer_gives_the_channel_back_before_the_background_checks() {
     for channel in [Some("beta"), None] {
         let home = home_on("cancelled", channel);
         go_back(&home, channel);
-        settle(&home, None, RUNNING);
-        assert_eq!(background(&home), (UpdateChannel::Beta, Some("0.4.1-beta.3".into())));
-
-        write_settings(&home, channel, "0.4.1-beta.3", 9000);
-        settle(&home, None, RUNNING);
-        let earlier = take(&home, None, false).expect("the page still hears about it after a check and another start");
-        assert_eq!(earlier, EarlierChoice { channel: channel.map(str::to_owned), skipped_version: Some("0.4.1-beta.3".into()) });
-        assert_eq!(take(&home, None, false), None);
+        assert_background(&home, STABLE);
+        start(&home, RUNNING);
+        assert_background(&home, BEFORE);
         let _ = fs::remove_dir_all(&home);
     }
+}
+
+#[test]
+fn the_page_still_hears_about_it_after_a_check_and_an_update_and_until_it_says_so() {
+    let home = home_on("late-page", Some("beta"));
+    go_back(&home, Some("beta"));
+    start(&home, RUNNING);
+    write_settings(&home, Some("beta"), "0.4.1-beta.3", 9000);
+    start(&home, "0.4.1-beta.4");
+    assert_eq!(put_back(&home, None), Some(earlier(Some("beta"))));
+    assert_eq!(put_back(&home, None), Some(earlier(Some("beta"))), "a page that closed before writing asks again");
+    switched::forget_failed(&home);
+    assert_eq!(put_back(&home, None), None);
+    let _ = fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -73,24 +96,41 @@ fn going_back_that_worked_is_not_undone() {
         let home = home_on(name, Some("beta"));
         go_back(&home, Some("beta"));
         write_settings(&home, Some("stable"), RUNNING, checked_at);
-        settle(&home, None, running);
-        assert_eq!(background(&home), (UpdateChannel::Stable, Some(RUNNING.into())), "{name}");
-        assert_eq!(take(&home, None, false), None);
+        start(&home, running);
+        assert_background(&home, STABLE);
+        start(&home, RUNNING);
+        assert_eq!(put_back(&home, None), None, "{name}");
         let _ = fs::remove_dir_all(&home);
     }
 }
 
 #[test]
-fn an_install_that_failed_while_running_is_undone_at_once() {
-    let home = home_on("failed", Some("beta"));
-    go_back(&home, Some("beta"));
-    assert_eq!(take(&home, None, false), None, "the installer may still be running");
-    undo(&home, None);
-    assert_eq!(background(&home).0, UpdateChannel::Beta);
-    assert!(take(&home, None, true).is_some());
+fn a_settings_file_that_cannot_be_read_or_written_is_tried_again_later() {
+    let home = home_on("damaged", None);
+    go_back(&home, None);
+    let good = fs::read_to_string(home.join("settings.json")).unwrap();
+    fs::write(home.join("settings.json"), "damaged").unwrap();
+    start(&home, RUNNING);
+    assert_eq!(put_back(&home, None), None);
+    fs::write(home.join("settings.json"), &good).unwrap();
+    start(&home, RUNNING);
+    assert_background(&home, BEFORE);
 
-    go_back(&home, Some("beta"));
-    assert!(take(&home, None, true).is_some(), "the page that asked knows that it failed");
-    assert_eq!(background(&home).0, UpdateChannel::Beta);
+    go_back(&home, None);
+    switched::fail(&home);
+    fs::write(home.join("settings.json"), "damaged").unwrap();
+    assert_eq!(put_back(&home, None), None);
+    write_settings(&home, Some("stable"), RUNNING, 9000);
+    start(&home, RUNNING);
+    assert_background(&home, BEFORE);
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn nothing_is_changed_when_the_earlier_choice_cannot_be_noted() {
+    let home = home_on("no-note", Some("beta"));
+    fs::write(home.join("backups"), "in the way").unwrap();
+    assert!(switch(&home, None, Switched { from_version: RUNNING.into(), to_stable: true, ..Switched::default() }).is_err());
+    assert_background(&home, BEFORE);
     let _ = fs::remove_dir_all(&home);
 }

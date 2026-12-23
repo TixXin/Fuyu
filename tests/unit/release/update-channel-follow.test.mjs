@@ -62,11 +62,18 @@ test("staying on the beta channel leaves the background alone", async () => {
   assert.equal(native.channelInFile(), "beta");
 });
 
-test("a settings file that cannot be written does not stop someone from going back", async () => {
-  const native = runtime({ keepChannel: async () => { throw new Error("settings.json is damaged"); } });
+test("going back stops before anything changes when the earlier channel cannot be noted", async () => {
+  const native = runtime({
+    initialStorage: { [CHANNEL_KEY]: "beta" },
+    channelInFile: "beta",
+    noteSwitch: async () => { throw new Error("rollback-switched.json: no space"); },
+  });
   const app = await native.controller({ version: "0.4.1-beta.2" });
-  assert.equal(await app.rollbackToVersion("0.4.0", { restoreBackupId: null, switchToStable: true }), true);
-  assert.equal(native.channel(), "stable");
+  assert.equal(await app.rollbackToVersion("0.4.0", { restoreBackupId: null, switchToStable: true }), false);
+  assert.equal(native.calls.some((call) => call.command === "updater_rollback_install"), false);
+  assert.equal(native.storage.getItem(CHANNEL_KEY), "beta");
+  assert.equal(native.channelInFile(), "beta");
+  assert.notEqual(app.getUpdateState().commandError, null);
 });
 
 test("a picked channel is passed on again after the page has made a missing or damaged settings file anew", async () => {

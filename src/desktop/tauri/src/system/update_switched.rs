@@ -17,59 +17,41 @@ pub struct EarlierChoice {
     skipped_version: Option<String>,
 }
 
-fn switch(home: &Path, mut choice: Switched) -> Result<(), String> {
+fn skip_version(home: &Path, app: Option<&AppHandle>, version: Option<&str>) -> Result<(), String> {
+    crate::settings_file::patch_json_key_in(home, app, UPDATE_PREFERENCES_KEY, |prefs| {
+        prefs.insert("skippedVersion".into(), version.into());
+    })
+}
+
+fn switch(home: &Path, app: Option<&AppHandle>, mut choice: Switched) -> Result<(), String> {
     choice.background = crate::settings_file::read_key_in(home, UPDATE_CHANNEL_KEY).ok().flatten();
-    choice.checked_at.push(switched::last_checked_at(home));
-    let to_stable = choice.to_stable;
-    switched::save(home, &choice)?;
-    if to_stable {
-        keep_channel_in(home, Some("stable".into()))?;
+    choice.checked_at.extend(switched::last_checked_at(home));
+    switched::begin(home, &choice)?;
+    let channel = if choice.to_stable { keep_channel_in(home, Some("stable".into())).map(|_| ()) } else { Ok(()) };
+    for error in [channel, skip_version(home, app, Some(&choice.from_version))].into_iter().filter_map(Result::err) {
+        eprintln!("could not change the update settings for the older version: {error}");
     }
     Ok(())
 }
 
-fn put_back(home: &Path, app: Option<&AppHandle>, choice: &Switched) {
-    let channel = if choice.to_stable { keep_channel_in(home, choice.background.clone()).map(|_| ()) } else { Ok(()) };
-    let skipped = crate::settings_file::patch_json_key_in(home, app, UPDATE_PREFERENCES_KEY, |prefs| {
-        prefs.insert("skippedVersion".into(), choice.skipped_version.clone().into());
-    });
-    for error in [channel, skipped].into_iter().filter_map(Result::err) {
-        eprintln!("could not put the update settings back after going back a version failed: {error}");
+fn put_back(home: &Path, app: Option<&AppHandle>) -> Option<EarlierChoice> {
+    let Switched { channel, skipped_version, background, to_stable, .. } = switched::failed(home)?;
+    let kept = if to_stable { keep_channel_in(home, background).map(|_| ()) } else { Ok(()) };
+    if let Err(error) = kept.and_then(|()| skip_version(home, app, skipped_version.as_deref())) {
+        eprintln!("could not put the update settings back yet: {error}");
+        return None;
     }
-}
-
-fn undo(home: &Path, app: Option<&AppHandle>) {
-    let Some(choice) = switched::load(home).filter(|choice| !choice.undone) else { return };
-    put_back(home, app, &choice);
-    if let Err(error) = switched::save(home, &Switched { undone: true, ..choice }) {
-        eprintln!("could not note that the update settings were put back: {error}");
-    }
-}
-
-fn settle(home: &Path, app: Option<&AppHandle>, running: &str) {
-    let Some(choice) = switched::load(home).filter(|choice| !choice.undone || choice.from_version != running) else { return };
-    if choice.is_unfinished(running, switched::last_checked_at(home)) {
-        undo(home, app);
-    } else {
-        switched::forget(home);
-    }
-}
-
-fn take(home: &Path, app: Option<&AppHandle>, asked_here: bool) -> Option<EarlierChoice> {
-    if asked_here {
-        undo(home, app);
-    }
-    let Switched { channel, skipped_version, .. } = switched::load(home).filter(|choice| choice.undone)?;
-    switched::forget(home);
     Some(EarlierChoice { channel, skipped_version })
 }
 
 pub(super) fn settle_at_startup(app: &AppHandle, home: &Path) {
-    settle(home, Some(app), &app.package_info().version.to_string());
+    switched::judge(home, &app.package_info().version.to_string());
+    put_back(home, Some(app));
 }
 
 pub(super) fn install_failed(app: &AppHandle, home: &Path) {
-    undo(home, Some(app));
+    switched::fail(home);
+    put_back(home, Some(app));
 }
 
 async fn at_home<T: Send + 'static>(app: AppHandle, work: impl FnOnce(&Path, &AppHandle) -> Result<T, String> + Send + 'static) -> Result<T, UserError> {
@@ -92,14 +74,29 @@ pub async fn updater_rollback_switch(
 ) -> Result<(), UserError> {
     at_home(app, move |home, app| {
         let from_version = app.package_info().version.to_string();
-        switch(home, Switched { from_version, skipped_version, channel, to_stable, checked_at: vec![checked_at], ..Switched::default() })
+        switch(home, Some(app), Switched { from_version, skipped_version, channel, to_stable, checked_at: vec![checked_at], ..Switched::default() })
     })
     .await
 }
 
 #[tauri::command]
 pub async fn updater_rollback_undo(app: AppHandle, asked_here: bool) -> Result<Option<EarlierChoice>, UserError> {
-    at_home(app, move |home, app| Ok(take(home, Some(app), asked_here))).await
+    at_home(app, move |home, app| {
+        if asked_here {
+            switched::fail(home);
+        }
+        Ok(put_back(home, Some(app)))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn updater_rollback_undone(app: AppHandle) -> Result<(), UserError> {
+    at_home(app, |home, _| {
+        switched::forget_failed(home);
+        Ok(())
+    })
+    .await
 }
 
 #[cfg(test)]
