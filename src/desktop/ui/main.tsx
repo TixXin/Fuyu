@@ -242,7 +242,17 @@ const startup = rollbackSettled.then(() =>
         measureAsyncStage(traceBuffer, "window_font", () => import("./lib/theme/windowFont")),
       ]).then(([, content, , , fontModule]) => ({ content, applyFont: fontModule.installWindowFont })));
 
-void startup.then(({ content, applyFont }) => {
+const demoPutBack = startup.then(async (loaded) => {
+  if (windowKind === null && readString("fuyu-onboarding-original") !== null) {
+    await syncSettingsFile().catch((error: unknown) => console.error("Failed to read the settings file before undoing the demo", error));
+    await import("./windows/onboarding/demoOriginal")
+      .then((module) => module.putBackDemoOriginal())
+      .catch((error: unknown) => console.error("Failed to put the settings back after an interrupted demo", error));
+  }
+  return loaded;
+});
+
+void demoPutBack.then(({ content, applyFont }) => {
   applyFont?.();
   recordMilestone(traceBuffer, "react_render");
   renderWindow(content);

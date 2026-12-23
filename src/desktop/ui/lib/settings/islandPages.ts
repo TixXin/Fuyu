@@ -63,6 +63,10 @@ const compact = (layout: IslandPagesLayout): IslandPagesLayout => ({
   ...(hasPlacement(layout) ? { placement: layout.placement } : {}),
 });
 
+export function sameIslandPages(left: IslandPagesLayout, right: IslandPagesLayout) {
+  return JSON.stringify(compact(left)) === JSON.stringify(compact(right));
+}
+
 export function readIslandPages(raw: string | null): IslandPagesLayout {
   try {
     const value: unknown = JSON.parse(raw ?? "null");

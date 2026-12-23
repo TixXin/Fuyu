@@ -199,18 +199,18 @@ export function useIslandWindow({
     }
   }, []);
 
-  const resetIslandPosition = useCallback(async (keepSettings = false) => {
+  const resetIslandPosition = useCallback(async (keepSettings = false, marginY: number = DEFAULT_SETTINGS.marginY) => {
     try {
       const readFreshStored = () => (readSettingsText() !== null ? loadSettings() : null);
       const stored = readFreshStored();
       const nextSettings: IslandSettings = keepSettings === true
         ? { ...(stored ?? settings), islandForm: "notch" }
-        : resolvePositionResetSettings(settings, stored, DEFAULT_SETTINGS.marginY);
+        : resolvePositionResetSettings(settings, stored, marginY);
       islandPositionRef.current = null;
       setIsPositionDetached(false);
       clearIslandPosition();
       if (keepSettings !== true) {
-        setSettings((current) => resolvePositionResetSettings(current, readFreshStored(), DEFAULT_SETTINGS.marginY));
+        setSettings((current) => resolvePositionResetSettings(current, readFreshStored(), marginY));
       }
       await syncNativeLayout(nextSettings);
       await islandApi.resetIslandPosition();
