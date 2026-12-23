@@ -135,7 +135,7 @@
     },
     {
       "page": "behaviorPower",
-      "since": "next",
+      "since": "0.4.1-beta.3",
       "zh-CN": {
         "group": "不当全屏",
         "title": "正在运行的程序"
@@ -147,7 +147,7 @@
     },
     {
       "page": "behaviorPower",
-      "since": "next",
+      "since": "0.4.1-beta.3",
       "zh-CN": {
         "group": "不当全屏",
         "title": "按进程名添加"
