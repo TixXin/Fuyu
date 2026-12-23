@@ -2,42 +2,6 @@
   "version": 1,
   "entries": [
     {
-      "page": "general",
-      "since": "0.3.18-beta.1",
-      "zh-CN": {
-        "group": "桌面上显示什么",
-        "title": "灵动岛"
-      },
-      "en": {
-        "group": "What's on your desktop",
-        "title": "Island"
-      }
-    },
-    {
-      "page": "general",
-      "since": "0.3.18-beta.1",
-      "zh-CN": {
-        "group": "桌面上显示什么",
-        "title": "桌面组件"
-      },
-      "en": {
-        "group": "What's on your desktop",
-        "title": "Desktop widgets"
-      }
-    },
-    {
-      "page": "general",
-      "since": "0.3.18-beta.1",
-      "zh-CN": {
-        "group": "桌面上显示什么",
-        "title": "侧边翼"
-      },
-      "en": {
-        "group": "What's on your desktop",
-        "title": "Side docks"
-      }
-    },
-    {
       "page": "themeStyle",
       "since": "0.3.19-beta.2",
       "zh-CN": {
@@ -62,80 +26,8 @@
       }
     },
     {
-      "page": "appearance",
-      "since": "0.3.18-beta.2",
-      "zh-CN": {
-        "group": "展开的面板",
-        "title": "所有页面跟随首页尺寸"
-      },
-      "en": {
-        "group": "Expanded panel",
-        "title": "Use the Home size for all pages"
-      }
-    },
-    {
-      "page": "behavior",
-      "since": "0.3.18-beta.2",
-      "zh-CN": {
-        "group": "展开",
-        "title": "收起方式"
-      },
-      "en": {
-        "group": "Opening",
-        "title": "Close the island by"
-      }
-    },
-    {
-      "page": "behavior",
-      "since": "0.3.18-beta.1",
-      "zh-CN": {
-        "group": "收起条手势",
-        "title": "双击收起条"
-      },
-      "en": {
-        "group": "Collapsed bar gestures",
-        "title": "Double-click bar"
-      }
-    },
-    {
-      "page": "behavior",
-      "since": "0.3.18-beta.1",
-      "zh-CN": {
-        "group": "收起条手势",
-        "title": "中键点击收起条"
-      },
-      "en": {
-        "group": "Collapsed bar gestures",
-        "title": "Middle-click bar"
-      }
-    },
-    {
-      "page": "behavior",
-      "since": "0.3.18-beta.1",
-      "zh-CN": {
-        "group": "收起条手势",
-        "title": "滚轮向上"
-      },
-      "en": {
-        "group": "Collapsed bar gestures",
-        "title": "Scroll wheel up"
-      }
-    },
-    {
-      "page": "behavior",
-      "since": "0.3.18-beta.1",
-      "zh-CN": {
-        "group": "收起条手势",
-        "title": "滚轮向下"
-      },
-      "en": {
-        "group": "Collapsed bar gestures",
-        "title": "Scroll wheel down"
-      }
-    },
-    {
       "page": "behaviorTuck",
-      "since": "next",
+      "since": "0.4.2-beta.1",
       "zh-CN": {
         "group": "什么时候收起",
         "title": "自动贴边隐藏"
@@ -167,54 +59,6 @@
       "en": {
         "group": "Not full screen",
         "title": "Add by process name"
-      }
-    },
-    {
-      "page": "noticeCenter",
-      "since": "0.3.18-beta.1",
-      "zh-CN": {
-        "group": "",
-        "title": "暂停提醒"
-      },
-      "en": {
-        "group": "",
-        "title": "Pause alerts"
-      }
-    },
-    {
-      "page": "todos",
-      "since": "0.3.18-beta.1",
-      "zh-CN": {
-        "group": "岛上显示与排序",
-        "title": "默认展开子任务"
-      },
-      "en": {
-        "group": "Island display & sorting",
-        "title": "Expand subtasks by default"
-      }
-    },
-    {
-      "page": "translation",
-      "since": "0.3.18-beta.2",
-      "zh-CN": {
-        "group": "使用",
-        "title": "有翻译内容时不自动收起"
-      },
-      "en": {
-        "group": "Using it",
-        "title": "Keep island open with content"
-      }
-    },
-    {
-      "page": "agents",
-      "since": "0.3.18",
-      "zh-CN": {
-        "group": "防休眠",
-        "title": "有代理运行时保持电脑唤醒"
-      },
-      "en": {
-        "group": "Keep awake",
-        "title": "Keep computer awake while an agent is running"
       }
     },
     {
@@ -251,18 +95,6 @@
       "en": {
         "group": "Session list",
         "title": "List other sessions from Orca"
-      }
-    },
-    {
-      "page": "pluginsV3",
-      "since": "0.3.18-beta.1",
-      "zh-CN": {
-        "group": "系统右键与打开方式",
-        "title": "让插件处理系统里的文件"
-      },
-      "en": {
-        "group": "System context menu and Open with",
-        "title": "Let plugins handle files from the system"
       }
     }
   ]
