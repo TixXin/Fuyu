@@ -12,6 +12,7 @@ const SETTLE_SECONDS: f64 = 0.05;
 static WATCHER_KEY: u8 = 0;
 
 struct WatcherState {
+    mtm: MainThreadMarker,
     window: Weak<NSWindow>,
     inside: Cell<bool>,
     report: Box<dyn Fn(bool)>,
@@ -38,7 +39,7 @@ define_class!(
         #[unsafe(method(fuyuSettlePointer:))]
         fn settle_pointer(&self, _argument: Option<&AnyObject>) {
             let window = self.ivars().window.load();
-            self.set_inside(window.is_some_and(|window| pointer_is_on(&window, self.mtm())));
+            self.set_inside(window.is_some_and(|window| pointer_is_on(&window, self.ivars().mtm)));
         }
     }
 );
@@ -46,6 +47,7 @@ define_class!(
 impl PointerWatcher {
     fn new(window: &NSWindow, mtm: MainThreadMarker, report: Box<dyn Fn(bool)>) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(WatcherState {
+            mtm,
             window: Weak::new(window),
             inside: Cell::new(false),
             report,
