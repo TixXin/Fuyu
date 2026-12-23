@@ -170,7 +170,7 @@ Invoke-RestMethod "$api/notify" -Method Post -Headers $headers -ContentType "app
 
 **等用户点按钮**：`GET /v1/activities/{id}/wait?timeout=60` 一直挂着，直到：
 
-- 用户点了按钮：回 `{ "event": "pressed", "button": "retry" }`。在没人等的时候点的按钮会排队（每项最多 8 次），下一次 `wait` 立刻拿到；
+- 用户点了按钮：回 `{ "event": "pressed", "button": "retry" }`。在没人等的时候点的按钮会排队（每项最多 8 次），下一次 `wait` 立刻拿到。同一个活动挂着几个 `wait` 时，点击只给最后来的那个：脚本中断后重跑，断开的旧请求不会把点击取走（脚本断开到重跑之间点的那一下，仍可能被旧请求取走）；
 - 活动结束（状态变成 `success` / `failed`，或被删掉、到时清掉）：回 `{ "event": "ended", "state": "..." }`；
 - 到了 `timeout` 秒（默认 60，最长 300）：回 `{ "event": "timeout", "state": "..." }`，脚本自己决定再等还是放弃。
 

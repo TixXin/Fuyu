@@ -1,6 +1,10 @@
 use serde_json::json;
-use std::time::{Duration, Instant};
+use std::{
+    thread,
+    time::{Duration, Instant},
+};
 
+use super::activities;
 use super::activity_parse::{parse, Field};
 use super::activity_store::{Origin, Pending, Store, LINGER, MAX_ACTIVITIES, MAX_PLUGIN_ACTIVITIES, MAX_QUEUED_PRESSES, STALE};
 use super::routes::route;
@@ -196,4 +200,56 @@ fn each_plugin_has_its_own_limit() {
         put(&mut store, &format!("l{index}"), json!({ "source": "ci", "title": "Build" }), now).unwrap();
     }
     assert_eq!(put(&mut store, "extra", json!({ "source": "cd", "title": "Build" }), now), Err(429));
+}
+
+fn wait_in_background(id: &str, seconds: u64, already: usize) -> thread::JoinHandle<serde_json::Value> {
+    let params = json!({ "id": id, "timeout": seconds });
+    let handle = thread::spawn(move || activities::handle("activities.wait", &params).unwrap());
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while activities::waiting(id) != already + 1 {
+        assert!(Instant::now() < deadline, "the request did not start waiting");
+        thread::sleep(Duration::from_millis(5));
+    }
+    handle
+}
+
+fn put_with_a_button(id: &str) {
+    let activity = json!({ "source": "ci", "title": "Deploy", "buttons": [{ "id": "go", "label": "Go" }] });
+    activities::handle("activities.put", &json!({ "id": id, "activity": activity })).unwrap();
+}
+
+#[test]
+fn a_press_goes_to_the_latest_wait_not_to_one_whose_client_left() {
+    let id = "latest-wait";
+    put_with_a_button(id);
+    let mut left: Vec<_> = (0..6).map(|index| wait_in_background(id, 60, index)).collect();
+    let latest = wait_in_background(id, 60, 6);
+    activities::press("local-api/ci", id, "go").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !latest.is_finished() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(latest.is_finished(), "an older wait took the press");
+    assert_eq!(latest.join().unwrap(), json!({ "event": "pressed", "button": "go" }));
+    assert!(left.iter().all(|wait| !wait.is_finished()));
+    activities::press("local-api/ci", id, "go").unwrap();
+    let next = left.pop().unwrap();
+    assert_eq!(next.join().unwrap(), json!({ "event": "pressed", "button": "go" }), "with the latest gone the one before it is next");
+    activities::handle("activities.remove", &json!({ "id": id })).unwrap();
+    for wait in left {
+        assert_eq!(wait.join().unwrap()["event"], "ended");
+    }
+}
+
+#[test]
+fn a_press_left_behind_by_a_finished_wait_reaches_the_one_still_waiting() {
+    let id = "press-left-behind";
+    put_with_a_button(id);
+    let older = wait_in_background(id, 60, 0);
+    let latest = wait_in_background(id, 60, 1);
+    activities::press("local-api/ci", id, "go").unwrap();
+    activities::press("local-api/ci", id, "go").unwrap();
+    assert_eq!(latest.join().unwrap()["event"], "pressed");
+    assert_eq!(older.join().unwrap()["event"], "pressed");
+    activities::handle("activities.remove", &json!({ "id": id })).unwrap();
 }
