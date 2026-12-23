@@ -7,6 +7,7 @@ use serde_json::{json, Map, Value};
 
 use super::{devices, falls_back, presets, pushed, screenshots, set_presets, set_screenshots, EIGHT, NEW, OLD};
 use crate::{
+    settings::TRANSLATION_SETTINGS_KEY,
     settings_file::{
         newer_values::{put_back_as, PutBack},
         FILE_NAME,
@@ -83,6 +84,50 @@ fn seven_days_chosen_on_another_computer_are_not_undone_by_the_upgrade() {
         sync!(folder, b, a, b, a);
         let days = if chosen_elsewhere { 7 } else { 0 };
         assert_eq!((screenshots(&a), screenshots(&b)), ((days, 3), (days, 3)));
+        let all = |folder: &Path| ["deva", "devb"].map(|device| pushed(folder, device, "settings.json"));
+        let settled = all(&folder);
+        sync!(folder, b, a, b, a);
+        assert_eq!(all(&folder), settled);
+    }
+}
+
+fn set_engine(device: &mut Device, provider: &str) {
+    device.clock.wall += 60_000;
+    let mut keys = device.settings.local.keys.clone();
+    keys.insert(TRANSLATION_SETTINGS_KEY.into(), Value::String(json!({ "provider": provider, "models": {}, "disabledProviders": [] }).to_string()));
+    let (kept, meta) = (device.presets.local.keys.clone(), device.presets.local.meta.clone());
+    device.set_settings(keys);
+    device.presets.local.keys = kept;
+    device.presets.local.meta = meta;
+}
+
+fn engine(device: &Device) -> String {
+    let text = device.settings.local.keys[TRANSLATION_SETTINGS_KEY].as_str().expect("settings");
+    serde_json::from_str::<Value>(text).expect("json")["provider"].as_str().expect("an engine").to_owned()
+}
+
+#[test]
+fn deepseek_chosen_on_another_computer_is_not_undone_by_the_upgrade() {
+    for chosen_elsewhere in [true, false] {
+        let (folder, mut a, mut b, _) = devices(&format!("put-back-engine-{chosen_elsewhere}"));
+        let home = synced_home(&folder);
+        for device in [&mut a, &mut b] {
+            device.settings.groups = vec!["translationProvider".into()];
+        }
+        set_engine(&mut a, "ecdict");
+        sync!(folder, a, b);
+        assert_eq!(engine(&b), "ecdict");
+        goes_back(&home, &mut b.settings.local);
+        b.version = OLD;
+        let changed = if chosen_elsewhere { &mut a } else { &mut b };
+        set_engine(changed, "deepseek");
+        sync!(folder, a, b, a);
+        assert_eq!((engine(&a), engine(&b)), ("deepseek".into(), "deepseek".into()));
+        b.version = NEW;
+        assert_eq!(upgrades(&home, &mut b.settings.local).translation_engine(), !chosen_elsewhere);
+        sync!(folder, b, a, b, a);
+        let kept = if chosen_elsewhere { "deepseek" } else { "ecdict" };
+        assert_eq!((engine(&a), engine(&b)), (kept.into(), kept.into()));
         let all = |folder: &Path| ["deva", "devb"].map(|device| pushed(folder, device, "settings.json"));
         let settled = all(&folder);
         sync!(folder, b, a, b, a);

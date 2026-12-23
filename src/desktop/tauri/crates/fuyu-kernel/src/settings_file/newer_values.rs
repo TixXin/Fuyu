@@ -7,8 +7,12 @@ use chrono::DateTime;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-use super::store::{self, Stored};
+use super::{
+    plugin_engines::{PluginEngines, PROVIDER},
+    store::{self, Stored},
+};
 use crate::{
+    settings::TRANSLATION_SETTINGS_KEY,
     sync::{
         clock,
         config::{self, SyncBackendKind},
@@ -51,6 +55,8 @@ pub struct NewerValues {
     widget_presets: Map<String, Value>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     not_fullscreen_apps: Vec<Value>,
+    #[serde(skip_serializing_if = "PluginEngines::is_empty")]
+    plugin_engines: PluginEngines,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -60,11 +66,16 @@ pub struct PutBack {
     pub presets: Vec<String>,
     pub widgets: usize,
     pub not_fullscreen_apps: usize,
+    pub plugin_engines: Vec<&'static str>,
 }
 
 impl PutBack {
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
+    }
+
+    pub fn translation_engine(&self) -> bool {
+        self.plugin_engines.contains(&PROVIDER)
     }
 }
 
@@ -72,7 +83,7 @@ fn parsed(keys: &Map<String, Value>, key: &str) -> Option<Value> {
     serde_json::from_str(keys.get(key)?.as_str()?).ok()
 }
 
-fn object(keys: &Map<String, Value>, key: &str) -> Option<Map<String, Value>> {
+pub(super) fn object(keys: &Map<String, Value>, key: &str) -> Option<Map<String, Value>> {
     if !keys.contains_key(key) {
         return Some(Map::new());
     }
@@ -130,6 +141,7 @@ impl NewerValues {
             presets: hidden.to_vec(),
             widget_presets: styled_widgets(keys),
             not_fullscreen_apps: list(field(SETTINGS_KEY, NOT_FULLSCREEN)),
+            plugin_engines: PluginEngines::of(keys),
         };
         (kept != Self { exported_at: exported_at.to_owned(), ..Self::default() }).then_some(kept)
     }
@@ -243,6 +255,9 @@ fn date_right_after(kept: &NewerValues, done: &PutBack, me: &str, before: &Setti
     if done.title_only {
         field(PUSH_KEY, TITLE_ONLY, kept.title_only_since.clone());
     }
+    for name in &done.plugin_engines {
+        field(TRANSLATION_SETTINGS_KEY, name, next(before.fields.get(TRANSLATION_SETTINGS_KEY).and_then(|fields| fields.get(*name))));
+    }
     let Some((old, new)) = before.records.get(PRESETS_KEY).zip(after.records.get_mut(PRESETS_KEY)) else { return };
     for id in &done.presets {
         let deleted_at = old.tombstones.iter().find(|tombstone| tombstone.id == *id).map(|tombstone| &tombstone.deleted_at);
@@ -272,6 +287,9 @@ pub(crate) fn put_back_as(home: &Path, app_data: &Path, me: &str, running: &str)
         return Ok(PutBack::default());
     };
     if !kept.older_wrote_since(&file) {
+        if NewerValues::of(&keys, &meta, &kept.exported_at).is_some_and(|now| now != kept) {
+            store::rewrite(home, file, keys, &meta)?;
+        }
         return Ok(PutBack::default());
     }
     let mut repaired = keys.clone();
@@ -279,6 +297,8 @@ pub(crate) fn put_back_as(home: &Path, app_data: &Path, me: &str, running: &str)
     let changed_here = |stamp: Option<&Hlc>, unknown: bool| !syncing || stamp.map_or(unknown, |stamp| stamp.device == me);
     let mut done = if kept.newer_versions_wrote_since(home, running) { PutBack::default() } else { kept.put_into(&mut repaired, &changed_here, &meta) };
     done.not_fullscreen_apps = kept.put_not_fullscreen(&mut repaired);
+    let engine_stamp = |name: &str| meta.fields.get(TRANSLATION_SETTINGS_KEY).and_then(|fields| fields.get(name));
+    done.plugin_engines = kept.plugin_engines.put_into(&mut repaired, &|name| changed_here(engine_stamp(name), true));
     clock::observe(settings_meta::all(&meta));
     let mut dated = clock::with(|clock, wall| settings_meta::restamp(settings_meta::whitelist(), Some(&keys), &repaired, &meta, clock, wall));
     date_right_after(&kept, &done, me, &meta, &mut dated);

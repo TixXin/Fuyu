@@ -1,6 +1,7 @@
 pub mod merge;
 pub mod newer_values;
 pub mod original;
+mod plugin_engines;
 pub mod store;
 pub mod switches;
 

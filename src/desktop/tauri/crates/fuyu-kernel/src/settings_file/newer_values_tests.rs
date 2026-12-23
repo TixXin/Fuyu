@@ -21,6 +21,7 @@ const SHOTS: &str = "fuyu-screenshot-settings";
 const PUSH: &str = "fuyu-agent-push";
 const WIDGETS: &str = "fuyu-desktop-widgets";
 const SETTINGS: &str = "fuyu-settings";
+const TRANSLATION: &str = "fuyu-translation-settings";
 const PRESETS: &str = "fuyu-setting-presets";
 
 fn temp(name: &str) -> PathBuf {
@@ -104,7 +105,7 @@ fn what_an_older_version_drops_comes_back_once() {
     older_sets(&home, WIDGETS, &widgets(&look));
     older_sets(&home, PRESETS, &presets(&["p8", "p6", "p5", "p4", "p3"]));
     let older = meta(&home);
-    let done = PutBack { no_screenshot_history: true, title_only: true, presets: vec!["p2".into(), "p1".into()], widgets: 1, not_fullscreen_apps: 0 };
+    let done = PutBack { no_screenshot_history: true, title_only: true, presets: vec!["p2".into(), "p1".into()], widgets: 1, ..PutBack::default() };
     assert_eq!(put_back(&home), Ok(done));
     assert_eq!(setting(&home, SHOTS), json!({ "historyDays": 0, "delaySeconds": 5 }));
     assert_eq!(setting(&home, PUSH), json!({ "enabled": true, "titleOnly": true }));
@@ -321,6 +322,105 @@ fn the_first_version_with_new_limits_does_not_know_the_not_full_screen_list() {
     assert_eq!(done, Ok(PutBack { not_fullscreen_apps: 1, ..PutBack::default() }));
     assert_eq!(setting(&home, SETTINGS), json!({ "themeMode": "light", "notFullscreenApps": listed }));
     assert_eq!(setting(&home, SHOTS), json!({ "historyDays": 7 }), "chosen on a version with the new limits");
+}
+
+fn older_reads(translation: &Value) -> Value {
+    let builtin = |engine: &str| ["deepseek", "moonshot", "openai"].contains(&engine);
+    let mut now = translation.clone();
+    if !builtin(now["provider"].as_str().expect("an engine")) {
+        now["provider"] = json!("deepseek");
+    }
+    let provider = now["provider"].clone();
+    now["models"].as_object_mut().expect("models").retain(|engine, _| builtin(engine));
+    now["disabledProviders"].as_array_mut().expect("engines").retain(|engine| *engine != provider && builtin(engine.as_str().expect("an engine")));
+    now
+}
+
+fn dictionary() -> Value {
+    json!({
+        "direction": "auto",
+        "provider": "ecdict",
+        "models": { "ecdict": "full", "openai": "gpt" },
+        "disabledProviders": ["moonshot", "ollama", "deepseek"],
+        "overrides": { "translate": { "provider": "ollama", "model": "" }, "ask": { "provider": "openai", "model": "" } }
+    })
+}
+
+#[test]
+fn an_engine_from_a_plugin_comes_back() {
+    let home = temp("engine");
+    set(&home, TRANSLATION, &dictionary());
+    let mut older = older_reads(&dictionary());
+    older["direction"] = json!("toEnglish");
+    older_sets(&home, TRANSLATION, &older);
+    let stamps = meta(&home).fields[TRANSLATION].clone();
+    let done = put_back(&home).expect("put back");
+    assert_eq!(done, PutBack { plugin_engines: vec!["provider", "models", "disabledProviders"], ..PutBack::default() });
+    let mut expected = dictionary();
+    expected["direction"] = json!("toEnglish");
+    assert_eq!(setting(&home, TRANSLATION), expected, "its other changes stay, and the overrides were never touched");
+    let now = meta(&home).fields[TRANSLATION].clone();
+    for name in done.plugin_engines {
+        assert_eq!(now[name], stamps[name].just_after(&stamps[name].device), "{name}");
+    }
+    assert_eq!(now["direction"], stamps["direction"]);
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+    set(&home, TRANSLATION, &older_reads(&dictionary()));
+    assert_eq!(put_back(&home), Ok(PutBack::default()), "chosen on the newer version");
+    assert_eq!(setting(&home, TRANSLATION)["provider"], json!("deepseek"));
+}
+
+#[test]
+fn an_engine_chosen_on_the_older_version_stays() {
+    let home = temp("engine-chosen");
+    set(&home, TRANSLATION, &dictionary());
+    let mut older = older_reads(&dictionary());
+    older["provider"] = json!("openai");
+    older_sets(&home, TRANSLATION, &older);
+    let done = put_back(&home).expect("put back");
+    assert!(!done.translation_engine());
+    let now = setting(&home, TRANSLATION);
+    assert_eq!(now["provider"], json!("openai"));
+    assert_eq!(now["models"], dictionary()["models"], "the model of an engine it does not know");
+    assert_eq!(now["disabledProviders"], json!(["moonshot", "ollama", "deepseek"]));
+}
+
+#[test]
+fn deepseek_and_the_other_built_in_engines_are_left_alone() {
+    let home = temp("engine-built-in");
+    let built_in = json!({ "provider": "openai", "models": { "openai": "gpt" }, "disabledProviders": ["deepseek"] });
+    set(&home, TRANSLATION, &built_in);
+    assert!(!file(&home).contains_key(FIELD), "nothing to keep");
+    let changed = json!({ "provider": "deepseek", "models": {}, "disabledProviders": [] });
+    set(&home, SHOTS, &json!({ "historyDays": 0 }));
+    older_sets(&home, TRANSLATION, &changed);
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+    assert_eq!(setting(&home, TRANSLATION), changed);
+}
+
+#[test]
+fn the_first_version_with_new_limits_does_not_know_plugin_engines() {
+    let home = temp("engine-beta-1");
+    set(&home, TRANSLATION, &dictionary());
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    crate::system::update_backup::create(&home, "0.4.1-beta.1", "0.4.1", "{}", None, || {}).expect("a backup");
+    older_sets(&home, TRANSLATION, &older_reads(&dictionary()));
+    assert!(put_back_as(&home, &home.join("app-data"), "local", "0.4.1").expect("put back").translation_engine());
+}
+
+#[test]
+fn a_copy_from_before_a_field_was_added_is_filled_in_at_the_start() {
+    let home = temp("engine-old-copy");
+    set(&home, SHOTS, &json!({ "historyDays": 0 }));
+    set(&home, TRANSLATION, &dictionary());
+    let mut before = file(&home);
+    before[FIELD].as_object_mut().expect("a copy").remove("pluginEngines");
+    save_file(&home, &before);
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+    assert_eq!(file(&home)[FIELD]["pluginEngines"]["provider"], json!("ecdict"));
+    let settled = fs::read(home.join(FILE_NAME)).expect("settings");
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+    assert_eq!(fs::read(home.join(FILE_NAME)).expect("settings"), settled, "only once");
 }
 
 #[test]

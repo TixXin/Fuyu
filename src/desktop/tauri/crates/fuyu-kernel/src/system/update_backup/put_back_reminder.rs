@@ -19,6 +19,7 @@ pub fn put_back_reminder(done: &PutBack, locale: Locale) -> Option<Reminder> {
     if done.is_empty() {
         return None;
     }
+    let engines = !done.plugin_engines.is_empty();
     let (title, parts, screenshots) = match locale {
         Locale::Chinese => (
             "改回了旧版本丢掉的设置",
@@ -28,6 +29,7 @@ pub fn put_back_reminder(done: &PutBack, locale: Locale) -> Option<Reminder> {
                 (!done.presets.is_empty()).then(|| format!("{} 个外观方案", done.presets.len())),
                 (done.widgets > 0).then(|| format!("{} 张桌面卡片的样式", done.widgets)),
                 (done.not_fullscreen_apps > 0).then(|| format!("「不当全屏」名单里的 {} 个应用", done.not_fullscreen_apps)),
+                engines.then(|| if done.translation_engine() { "翻译用的插件引擎" } else { "插件翻译引擎的设置" }.to_owned()),
             ],
             "用旧版本时存下的截图还在，要不要删由你定。想继续保留，可以在截图设置里改。",
         ),
@@ -39,6 +41,7 @@ pub fn put_back_reminder(done: &PutBack, locale: Locale) -> Option<Reminder> {
                 counted(done.presets.len(), "appearance preset", "appearance presets"),
                 counted(done.widgets, "desktop widget style", "desktop widget styles"),
                 counted(done.not_fullscreen_apps, "app on the Not full screen list", "apps on the Not full screen list"),
+                engines.then(|| if done.translation_engine() { "the plugin engine used to translate" } else { "plugin translation engine settings" }.to_owned()),
             ],
             "Screenshots kept by the older version are still there; you decide whether to delete them. To keep a history, change it in the screenshot settings.",
         ),
