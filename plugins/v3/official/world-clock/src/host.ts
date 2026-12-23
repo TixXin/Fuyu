@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
-import { openOwnFile, storedObject } from "../../../../../packages/own-data-file/src/index.mjs";
+import { openOwnFile, storedObject, type LoadedFile } from "../../../../../packages/own-data-file/src/index.mjs";
 import { bindLocale, currentLocale } from "./locale.ts";
 import {
   MAX_CITIES,
@@ -29,18 +29,22 @@ function text(value: unknown, max: number): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
+function storedOf({ value, fresh }: LoadedFile<StoredWorldClock>): StoredWorldClock {
+  return value ?? normalizeStored(fresh ? null : { cities: [] });
+}
+
 export function apply(ctx: Context) {
   bindLocale(ctx);
   const file = openOwnFile<StoredWorldClock>(join(ctx.dataDir, "world-clock.json"), {
     parse: (raw) => normalizeStored(storedObject(raw, "cities")),
     locale: currentLocale,
     every: (run, ms) => ctx.setInterval(run, ms),
-    back: ({ value }) => {
-      stored = value ?? normalizeStored(null);
+    back: (loaded) => {
+      stored = storedOf(loaded);
       publish();
     },
   });
-  let stored = file.load().value ?? normalizeStored(null);
+  let stored = storedOf(file.load());
   const edit = file.editing(ctx.clients);
 
   function settings(): WorldClockSettings {
