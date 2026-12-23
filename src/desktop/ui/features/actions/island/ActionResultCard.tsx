@@ -19,7 +19,7 @@ export function failureText(card: Extract<ActionCard, { kind: "failed" }>, t: Tr
   if (card.code === "plugin-missing") return { where, why: t.error.pluginMissing(card.plugin ?? "?"), detail: null, fix: "pluginsV3" };
   const known = t.error.codes[card.code];
   if (!known) return { where, why: card.message, detail: null, fix: null };
-  const detail = card.code === "http-status" || card.code === "exit" ? card.message : null;
+  const detail = card.code === "http-status" || card.code === "exit" || card.code === "no-folder" ? card.message : null;
   return { where, why: known, detail, fix: card.code === "ai-not-set" ? "aiServices" : null };
 }
 

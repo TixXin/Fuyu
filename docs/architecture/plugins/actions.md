@@ -458,7 +458,7 @@
 - `needs-confirm`：多带 `confirm: { risk, reason, content, sentences, commands, typed }`，`reason` 是 `first`（第一次）、`changed`（多了域名、插件或用上 AI）、`command`（高风险每次都给看命令行）、`typing`（插件要它往当前窗口输入文字），`commands` 是这次要跑的完整命令行，`typed` 是这次要输入的文字，`by`（`{ plugin, name, changed }`）只在内容出自插件、用户还没同意过时有，确认框写「这个动作是「…」建的」或「内容被「…」改过」（D270），`content` 是所展示内容（步骤、输入、参数）的指纹；带 `confirmed` 和这个 `content` 再调一次。
 - 要文字的动作在这三种「还要问」的结果里带回 `input`，岛上重跑时原样交回。
 
-`code` 常见的：`timeout`、`canceled`、`bad-template`、`bad-input`、`no-match`、`not-found`、`too-large`、`http-status`、`redirect`、`network`、`ai-not-set`（没配 AI 或翻译插件关着）、`plugin-missing`（`command` 调的插件没在跑，`data.plugin` 是插件 id）、`unavailable`、`exit`（`run` 的程序非 0 退出，`message` 带 stderr 最后三行）。
+`code` 常见的：`timeout`、`canceled`、`bad-template`、`bad-input`、`no-match`、`not-found`、`too-large`、`http-status`、`redirect`、`network`、`ai-not-set`（没配 AI 或翻译插件关着）、`plugin-missing`（`command` 调的插件没在跑，`data.plugin` 是插件 id）、`unavailable`、`exit`（`run` 的程序非 0 退出，`message` 带 stderr 最后三行）、`no-folder`（`run` 的 `cwd` 不存在或不是文件夹，C350）。
 
 ### 限制
 
