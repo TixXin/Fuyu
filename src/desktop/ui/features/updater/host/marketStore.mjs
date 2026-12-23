@@ -16,7 +16,7 @@ import { normalizeDependencyMap, planRequiredDependencies } from "./marketDepend
 import { originOf, pinMismatch, pinnedOrigin, sourceIdOfPlugin } from "./marketSourcePins.mjs";
 import { firstPublishedAt, marketSince, packageIcon, packageReach, pluginCuration, pluginDesktopWidgets, pluginIcon, pluginKeywords, pluginKind, pluginScreenshots, pluginStats } from "./marketListing.mjs";
 import { installedSignatureView } from "./marketPackageSignature.mjs";
-import { readState } from "./marketState.mjs";
+import { installRecordsOf, readState } from "./marketState.mjs";
 import { pauseNotices } from "./marketUpdatePause.mjs";
 
 export { STATE_FILE, applyMapDiff, normalizeTrustedAuthors, readState, updateState, writeState } from "./marketState.mjs";
@@ -123,7 +123,7 @@ export function readYmlEntries(ymlFile) {
   return entries;
 }
 
-export function readInstalledPackages(pluginsDir) {
+export function readInstalledPackages(pluginsDir, recordOf = installRecordsOf(pluginsDir)) {
   const ymlMap = readYmlEntries(join(pluginsDir, "plugins.yml"));
   const packagesRoot = join(pluginsDir, PACKAGES_SUBDIR);
   if (!existsSync(packagesRoot)) return [];
@@ -145,9 +145,8 @@ export function readInstalledPackages(pluginsDir) {
         list.push({
           id: parsed.name,
           version: parsed.version,
-          source: yml?.source === "manual" ? "manual" : "market",
+          ...recordOf(parsed.name, yml),
           official: yml?.official === true,
-          unreviewed: yml?.unreviewed === true,
           verified: yml?.verified === true,
           trusted: yml?.trusted === true,
           enabled: yml ? !yml.disabled : false,
