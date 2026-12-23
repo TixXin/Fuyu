@@ -98,6 +98,7 @@ pub(super) fn start_cursor_passthrough_loop(window: WebviewWindow, generation: u
             );
             let drag_passthrough = external_drag_passthrough(state, external_drag);
             let is_inside = if drag_passthrough {
+                edge_hover.forget();
                 false
             } else {
                 let hovered = linger.poll(state, hover_inside(state, raw_inside), panel, raw_cursor);

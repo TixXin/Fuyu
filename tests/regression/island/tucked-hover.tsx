@@ -31,6 +31,7 @@ let dimmed = false;
 let enter: () => void;
 let setOpensPanel: (value: boolean) => void;
 let setHoverCollapseEnabled: (value: boolean) => void;
+let setExpandOnHover: (value: boolean) => void;
 let setClickCollapseOnLeave: (value: boolean) => void;
 let setDimEnabled: (value: boolean) => void;
 let setAutoTuckEnabled: (value: boolean) => void;
@@ -40,6 +41,7 @@ let setPeekDelay: (value: number) => void;
 function Harness() {
   const [opensPanel, changeOpensPanel] = useState(false);
   const [hoverCollapseEnabled, changeHoverCollapseEnabled] = useState(false);
+  const [expandOnHover, changeExpandOnHover] = useState(false);
   const [clickCollapseOnLeave, changeClickCollapseOnLeave] = useState(false);
   const [dimEnabled, changeDimEnabled] = useState(false);
   const [autoTuckEnabled, changeAutoTuckEnabled] = useState(false);
@@ -50,6 +52,7 @@ function Harness() {
   island = navigation;
   setOpensPanel = changeOpensPanel;
   setHoverCollapseEnabled = changeHoverCollapseEnabled;
+  setExpandOnHover = changeExpandOnHover;
   setClickCollapseOnLeave = changeClickCollapseOnLeave;
   setDimEnabled = changeDimEnabled;
   setAutoTuckEnabled = changeAutoTuckEnabled;
@@ -64,7 +67,7 @@ function Harness() {
   useIdleTuck(autoTuckEnabled, 0.28, navigation.isTucked, `${navigation.mode}:${navigation.page}`, () => navigation.idleTuck(RETRACT_MS));
   useIslandHoldListener();
   useHoverExpand({
-    expandOnHover: false,
+    expandOnHover,
     collapseOnLeave: hoverCollapseEnabled && (clickCollapseOnLeave || navigation.openedByHover),
     delayMs: HOVER_DELAY_MS,
     paused: false,
@@ -283,6 +286,21 @@ async function runChecks() {
       island.openIslandPage("todo");
     });
     check(state() === "expanded/out" && !dimmed, "关闭闲置变淡并展开面板后恢复常规态");
+
+    await hover(false);
+    await act(async () => {
+      setOpensPanel(false);
+      setHoverCollapseEnabled(false);
+      setExpandOnHover(true);
+      island.tuckIsland();
+    });
+    await hover(true);
+    await wait(500);
+    check(state() === "collapsed/out", "悬停展开 + 手动贴边：鼠标碰边叫出岛，鼠标没离开过就不展开面板");
+    await hover(false);
+    await hover(true);
+    await until(() => state() === "expanded/out");
+    check(state() === "expanded/out", "悬停展开 + 手动贴边：离开再回来后展开面板");
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";

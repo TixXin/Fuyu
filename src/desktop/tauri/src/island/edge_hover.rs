@@ -1,7 +1,7 @@
 use super::geometry::{cursor_on_island, island_rect};
 use super::state::IslandWindowState;
 
-const GAP_SLACK: f64 = 2.0;
+const GAP_REACH: f64 = 20.0;
 
 pub(super) type StageRect = (f64, f64, f64, f64);
 
@@ -20,12 +20,11 @@ impl Strip {
         let strip = island_rect(left, top, width, height, self.state);
         let shown = island_rect(stage.0, stage.1, stage.2, stage.3, state);
         let (strip_bottom, shown_bottom) = (strip.top + strip.height, shown.top + shown.height);
-        let widest_gap = (state.margin_y + GAP_SLACK) * stage.2 / state.effective_stage_width();
-        (shown.top - strip_bottom).max(strip.top - shown_bottom) <= widest_gap
-            && x >= shown.left
-            && x <= shown.left + shown.width
-            && y >= strip.top.min(shown.top)
-            && y <= strip_bottom.max(shown_bottom)
+        let reach = GAP_REACH * stage.2 / state.effective_stage_width();
+        let on_shown = y >= shown.top && y <= shown_bottom;
+        let between = y >= strip.top.min(shown.top) && y <= strip_bottom.max(shown_bottom);
+        let near_strip = y >= strip.top - reach && y <= strip_bottom + reach;
+        x >= shown.left && x <= shown.left + shown.width && (on_shown || (between && near_strip))
     }
 }
 
@@ -73,6 +72,11 @@ impl EdgeHover {
         self.was_tucked = state.is_tucked;
         self.on_island = on_island;
         self.hovering
+    }
+
+    pub(super) fn forget(&mut self) {
+        self.strip = None;
+        self.hovering = false;
     }
 
     pub(super) fn parked(&self) -> bool {
