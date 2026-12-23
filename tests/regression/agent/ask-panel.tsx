@@ -39,6 +39,7 @@ mockIPC((command, payload) => {
 
 let ready = false;
 const asked: AiMessage[][] = [];
+const signals: Array<AbortSignal | undefined> = [];
 let answering: Promise<void> = Promise.resolve();
 function pauseAnswers() {
   let resume = () => undefined as void;
@@ -50,6 +51,7 @@ windowServices.provide(aiV1, {
   status: async () => ({ engine: ready ? "custom" : "deepseek", ready, local: ready, images: false }),
   ask: async ({ messages }, caller) => {
     asked.push(messages);
+    signals.push(caller.signal);
     const question = messages[messages.length - 1].text ?? "";
     if (question === "失败") {
       await sleep(250);
@@ -218,7 +220,7 @@ try {
   await checkTyping({ check, until, type, key, imeKey: (name) => press(name, 229), edit, click, voiceState, input, status, all: $$, asked, pauseAnswers });
   await checkLongPassage({ check, until, type, key, click, input, all: $$, asked, open: (text) => act(async () => { setPrefill(text); }) });
 
-  await checkHalfAnswers({ check, until, type, key, all: $$, asked, settled: () => until(() => $$(".ask-panel__action").length === 3) });
+  await checkHalfAnswers({ check, until, type, key, click, edit, all: $$, asked, signals, pauseAnswers, setShown: (shown) => act(async () => { setShown(shown); }), settled: () => until(() => $$(".ask-panel__action").length === 3) });
 
   await type("草稿");
   check(await key("Escape") && input().value === "", "有字时 Esc 先清空");

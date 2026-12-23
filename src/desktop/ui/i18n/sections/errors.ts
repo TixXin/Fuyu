@@ -207,6 +207,7 @@ export type ErrorCode =
   | "ai.tooLong"
   | "ai.image"
   | "ai.noAnswer"
+  | "ai.stopped"
   | "ai.cutOff"
   | "translation.unfinished"
   | "translation.copy"
@@ -725,6 +726,7 @@ export const zhCN: ErrorsText = {
     "ai.tooLong": ({ max }) => `一段对话最多 ${max} 个字符，请重新提问或缩短内容。`,
     "ai.image": ({ max }) => `一段对话最多带 ${max} 张图片，只支持 PNG、JPEG、WebP。`,
     "ai.noAnswer": ({ service }) => `${service} 没有返回回答。`,
+    "ai.stopped": "已停止回答。",
     "ai.cutOff": ({ service }) => `${service} 没有答完，请再问一次或缩短问题。`,
     "translation.unfinished": ({ service }) => `${service} 未完成翻译。`,
     "translation.copy": "无法复制译文。",
@@ -1240,6 +1242,7 @@ export const en: ErrorsText = {
     "ai.tooLong": ({ max }) => `At most ${max} characters in one conversation; start again or shorten it.`,
     "ai.image": ({ max }) => `At most ${max} pictures in one conversation, as PNG, JPEG or WebP.`,
     "ai.noAnswer": ({ service }) => `${service} returned no answer.`,
+    "ai.stopped": "The answer was stopped.",
     "ai.cutOff": ({ service }) => `${service} stopped before finishing the answer; ask again or shorten the question.`,
     "translation.unfinished": ({ service }) => `${service} did not finish the translation.`,
     "translation.copy": "Could not copy the translation.",

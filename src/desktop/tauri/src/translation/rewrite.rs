@@ -1,4 +1,4 @@
-use fuyu_kernel::translation::{request::Translated, rewrite::rewrite, saved_settings};
+use fuyu_kernel::translation::{request::Translated, rewrite::rewrite, saved_settings, stops::stoppable};
 use plugin_base::{host_service, Call};
 use serde_json::json;
 use tauri::ipc::Channel;
@@ -16,12 +16,13 @@ pub async fn rewrite_text(
     model: Option<String>,
     reasoning_effort: Option<String>,
     on_chunk: Channel<String>,
+    request_id: Option<String>,
 ) -> Result<String, UserError> {
     let send = |piece: String| {
         let _ = on_chunk.send(piece);
         true
     };
-    rewrite(super::hooks(), text, task, prompt, provider, base_url, model, reasoning_effort, &send).await.map(|translated| translated.text)
+    stoppable(request_id, rewrite(super::hooks(), text, task, prompt, provider, base_url, model, reasoning_effort, &send)).await.map(|translated| translated.text)
 }
 
 #[host_service("translator.rewrite", timeout_ms = 120_000)]

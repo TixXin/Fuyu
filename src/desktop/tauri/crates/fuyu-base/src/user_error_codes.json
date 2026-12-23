@@ -13,6 +13,7 @@
   "ai.image",
   "ai.messages",
   "ai.noAnswer",
+  "ai.stopped",
   "ai.tooLong",
   "appNotices.open",
   "appNotices.unknownApp",

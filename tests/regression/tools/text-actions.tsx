@@ -18,12 +18,12 @@ mockIPC((command) => {
 }, { shouldMockEvents: true });
 
 let ready = false;
-const asked: Array<{ system?: string; messages: AiMessage[] }> = [];
+const asked: Array<{ system?: string; messages: AiMessage[]; signal?: AbortSignal }> = [];
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 windowServices.provide(aiV1, {
   status: async () => ({ engine: "custom", ready, local: ready, images: false }),
   ask: async ({ messages, system }, caller) => {
-    asked.push({ system, messages });
+    asked.push({ system, messages, signal: caller.signal });
     if (messages[0].text === "坏掉的") throw Object.assign(new Error("no key"), { code: "no-secret" });
     if (messages[0].text === "说到一半") {
       caller.progress({ piece: "前半段" });
@@ -212,6 +212,13 @@ try {
   await until(() => labels().includes("解释"));
   await click(action("解释"));
   check(await until(() => $(".text-actions__failure")?.textContent?.includes("没有答完") === true) && $(".text-actions__answer")?.textContent === "前半段", "答到一半出错时说明原因，已经出来的内容还在");
+
+  await reopen("RAG is retrieval-augmented generation");
+  await until(() => labels().includes("解释"));
+  await click(action("解释"));
+  await until(() => Boolean($(".text-actions__answer")));
+  await key("Escape");
+  check(asked[asked.length - 1].signal?.aborted === true, "清掉还没答完的结果时停掉请求");
 
   await reopen("   ");
   check(await until(() => $(".text-actions__empty")?.textContent?.includes("没取到选中的文字") === true) && !$(".text-actions__bar"), "没取到文字时说明原因，不出动作");

@@ -34,6 +34,9 @@ export function ClipboardAiList({ item, prompts = [], copy = false, onPaste }: {
   const [result, setResult] = useState<Result | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
   const request = useRef(0);
+  const running = useRef<AbortController | null>(null);
+
+  useEffect(() => () => running.current?.abort(), []);
 
   const run = (index: number) => {
     const choice = choices[index];
@@ -44,12 +47,15 @@ export function ClipboardAiList({ item, prompts = [], copy = false, onPaste }: {
     }
     if (result?.key === choice.key && result.state === "loading") return;
     const id = ++request.current;
+    running.current?.abort();
+    const controller = new AbortController();
+    running.current = controller;
     setSelected(index);
     setResult({ key: choice.key, state: "loading", text: "" });
     const onChunk = (piece: string) => {
       if (id === request.current) setResult((current) => (current?.state === "loading" ? { ...current, text: current.text + piece } : current));
     };
-    translator.rewrite({ text: item.text ?? item.preview, task: choice.task, ...(choice.prompt ? { prompt: choice.prompt } : {}) }, { onProgress: ({ piece }) => onChunk(piece) }).then(
+    translator.rewrite({ text: item.text ?? item.preview, task: choice.task, ...(choice.prompt ? { prompt: choice.prompt } : {}) }, { signal: controller.signal, onProgress: ({ piece }) => onChunk(piece) }).then(
       (answer) => { if (id === request.current) setResult({ key: choice.key, state: "done", text: answer.text }); },
       (error: unknown) => {
         if (id !== request.current) return;

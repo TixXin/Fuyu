@@ -36,6 +36,7 @@ mockWindows("screenshot-0");
 let status: AiStatus = { engine: "deepseek", ready: false, local: false, images: false };
 const statusEngines: unknown[] = [];
 const asked: Array<{ system?: string; messages: AiMessage[]; engine?: unknown }> = [];
+const signals: Array<AbortSignal | undefined> = [];
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 windowServices.provide(aiV1, {
   status: async ({ engine }) => {
@@ -44,6 +45,7 @@ windowServices.provide(aiV1, {
   },
   ask: async ({ messages, system, engine }, caller) => {
     asked.push({ system, messages, engine: engine ?? null });
+    signals.push(caller.signal);
     if (messages[messages.length - 1].text === "说到一半") {
       caller.progress({ piece: "前半段" });
       await sleep(50);
@@ -235,9 +237,13 @@ async function runChecks() {
     await typeInto(box(), "说到一半");
     await press(box(), "Enter");
     check(await until(() => text().includes("没有答完")) && $(".screenshot-ask__turn:last-child .screenshot-ask__answer")?.textContent === "前半段", "答到一半出错时说明原因，已经出来的内容还在");
+    await typeInto(box(), "再讲讲");
+    await press(box(), "Enter");
+    await until(() => $(".screenshot-ask__turn:last-child")?.dataset.state === "asking");
 
     await click($(".screenshot-ask__icon[aria-label='关闭']"));
     check(!panel(), "右上角可以关掉面板");
+    check(signals[signals.length - 1]?.aborted === true, "关掉面板时停掉还没答完的请求");
 
     await unselect();
     localStorage.setItem("fuyu-screenshot-settings", JSON.stringify({ askAi: false, shortcutPanel: "off", version: 2 }));

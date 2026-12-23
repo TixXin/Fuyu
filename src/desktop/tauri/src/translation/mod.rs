@@ -622,6 +622,7 @@ macro_rules! tauri_commands {
             crate::translation::translate_text,
             crate::translation::rewrite::rewrite_text,
             crate::translation::ask::ask_ai,
+            crate::translation::ask::stop_ai_request,
             crate::translation::ask::ai_status,
             crate::translation::local_models::detect_local_models,
             crate::translation::provider_models::list_provider_models,

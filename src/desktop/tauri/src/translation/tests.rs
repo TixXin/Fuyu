@@ -9,6 +9,7 @@ use super::{
 use fuyu_kernel::translation::provider::{completions_url, find_provider};
 use fuyu_kernel::translation::request::{instruction_and_text, normalize_reasoning_effort, request, resolve_secret, Target, Translated, Wait};
 use fuyu_kernel::translation::saved_settings::{self, DefaultEngine, SavedSettings};
+use fuyu_kernel::translation::stops::{stop, stoppable};
 use super::{
     address::{self, save_translation_custom_address}, delete_translation_secret, engines, engines_with,
     has_translation_secret, parse_optional_shortcut, save_translation_secret, secret_store,
@@ -157,6 +158,32 @@ fn a_connection_that_breaks_after_the_last_piece_keeps_the_whole_answer() {
     assert_eq!(ask(whole, Some(&|_| true)).unwrap().text, "你好");
     let half = paced_engine(BROKEN_OFF_STREAM, vec![(Duration::ZERO, piece)]);
     assert_eq!(ask(half, Some(&|_| true)).unwrap_err().code(), "net.unreadable");
+}
+
+#[test]
+fn a_stopped_request_ends_at_once_and_hangs_up_on_the_service() {
+    let piece = "data: {\"choices\":[{\"delta\":{\"content\":\"一\"}}]}\n\n".to_owned();
+    let (hung_up, seen) = mpsc::channel();
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let endpoint = Url::parse(&format!("http://{}/chat/completions", listener.local_addr().unwrap())).unwrap();
+    thread::spawn(move || {
+        let Ok((mut stream, _)) = listener.accept() else { return };
+        let _ = stream.read(&mut [0; 4096]);
+        let _ = stream.write_all(format!("HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n{piece}").as_bytes());
+        while !matches!(stream.read(&mut [0; 4096]), Ok(0) | Err(_)) {}
+        let _ = hung_up.send(());
+    });
+    let stop_after_one = |_: String| {
+        stop("window-closed");
+        true
+    };
+    let work = async {
+        let target = custom_target(endpoint, None);
+        request(&DefaultHooks, &target, instruction_and_text("Answer.", "hello"), Wait::Conversation, Some(&stop_after_one)).await
+    };
+    let error = tauri::async_runtime::block_on(stoppable(Some("window-closed".into()), work)).unwrap_err();
+    assert_eq!(error.code(), "ai.stopped");
+    seen.recv_timeout(Duration::from_secs(5)).unwrap();
 }
 
 #[test]

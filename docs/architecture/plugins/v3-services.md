@@ -58,7 +58,7 @@ export const timersV1 = defineService("timers/v1", {
 | 类型 | 是什么 |
 |---|---|
 | `ServiceImpl<typeof timersV1>` | 提供者要写的实现：每个方法 `(params, caller) => 结果 \| Promise<结果>`；`caller` 是 `{ plugin?, window?, progress(片段) }` |
-| `ServiceClient<typeof timersV1>` | 使用者拿到的客户端：每个方法 `(params, options?) => Promise<结果>`，**不管在哪调都是 Promise**；`on(事件, 监听器)` 返回撤销函数。`options` 是 `{ timeoutMs?, onProgress? }`，只有声明了 `progress` 的方法才能传 `onProgress` |
+| `ServiceClient<typeof timersV1>` | 使用者拿到的客户端：每个方法 `(params, options?) => Promise<结果>`，**不管在哪调都是 Promise**；`on(事件, 监听器)` 返回撤销函数。`options` 是 `{ timeoutMs?, onProgress?, signal? }`（`signal` 只对同一个窗口里的提供者有效，0.4.2-beta.1 起），只有声明了 `progress` 的方法才能传 `onProgress` |
 | `ServiceProvider<typeof timersV1>` | `provide` 返回的句柄：`emit(事件, 数据)`、`dispose()` |
 | `ServiceErrorShape` | `{ code, message, data? }`，边界规则 1 |
 
@@ -129,6 +129,7 @@ export async function apply(ctx) {
 - **先找本窗口，再找宿主**：本窗口有提供者就直接调；没有时经 `attach` 接上的宿主代理（`runtime.ts` 连上宿主后接）走 WebSocket；都没有回 `not-ready`。所以 `FUYU_PLUGINS_V3` 没开、宿主没起时，同一个窗口里的服务照常能用。同一个名字本窗口和宿主都有时，用本窗口的。
 - **跟着开关走**：`windowServices` 订阅了内置插件的开关表，拥有者被关掉时它提供的服务对调用方等于不存在（`not-ready`），正在等的调用回 `peer-gone`；打开后照常。提供者卸下（`dispose`）也一样。
 - 超时、流式进度（`onProgress`）、提供者抛出带 `code` 的错误原样传给调用方，和宿主一致；错误是 `HostCallError`（`code`、`message`、`data`）。
+- 取消（0.4.2-beta.1 起，C349）：调用时传 `signal`，中止后调用当场回 `canceled`；提供者从 `caller.signal` 得知调用方取消、超时或自己被卸下，好停掉手里的请求。发给宿主的调用不理 `signal`。
 - 事件：本窗口的提供者 `emit` 直接分给本窗口的监听器；接上宿主后，同名事件也从宿主转过来。
 - 测试 `packages/plugin-base/test/window-services.test.mjs`。
 

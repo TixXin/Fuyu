@@ -1,6 +1,7 @@
 use fuyu_kernel::translation::{
     ask::{ask, host_purpose, status_for_host as host_status, Answer, AskMessage, HostReadiness, Readiness},
     saved_settings,
+    stops::{stop, stoppable},
 };
 use plugin_base::{host_service, Call};
 use serde_json::json;
@@ -19,6 +20,12 @@ async fn status_for_host(provider: Option<String>, model: Option<String>) -> Res
 }
 
 #[tauri::command]
+pub fn stop_ai_request(request_id: String) {
+    stop(&request_id);
+}
+
+#[tauri::command]
+#[expect(clippy::too_many_arguments, reason = "IPC parameters match the frontend invoke contract")]
 pub async fn ask_ai(
     messages: Vec<AskMessage>,
     system: Option<String>,
@@ -27,9 +34,10 @@ pub async fn ask_ai(
     model: Option<String>,
     reasoning_effort: Option<String>,
     on_chunk: Channel<String>,
+    request_id: Option<String>,
 ) -> Result<Answer, UserError> {
     let send = |piece: String| on_chunk.send(piece).is_ok();
-    ask(super::hooks(), &messages, system.as_deref(), provider.as_deref(), base_url.as_deref(), model.as_deref(), reasoning_effort.as_deref(), &send).await
+    stoppable(request_id, ask(super::hooks(), &messages, system.as_deref(), provider.as_deref(), base_url.as_deref(), model.as_deref(), reasoning_effort.as_deref(), &send)).await
 }
 
 #[host_service("translator.ask", timeout_ms = 300_000)]
