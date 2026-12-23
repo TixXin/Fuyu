@@ -30,7 +30,7 @@ export const usageExtraEn: Record<keyof typeof usageExtraZh, string> = {
   usageBalanceLabel: "Balance",
   usageBalanceDepleted: "Out of balance",
   usageBalanceBreakdown: "Topped up {toppedUp} · Bonus {granted}",
-  usageCreditsLine: "Today {today} credits · 7-day {sevenDay}",
+  usageCreditsLine: "Used {today} credits today · {sevenDay} in 7 days",
   usageCreditsTotal: "Total used {total} credits",
   usageWorkbuddyHint: "Remaining credits are only shown inside the signed-in WorkBuddy app (Account → Credits); Fuyu cannot read them.",
   usageStaleCodexLocalOnly: "Official Codex usage is off on your computer, so this only updates after a Codex turn (turn it on in Settings → AI Agent → Usage ring).",
