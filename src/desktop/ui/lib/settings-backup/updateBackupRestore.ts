@@ -7,7 +7,7 @@ import { wholePage } from "./wholePage.ts";
 const native = { prepare: prepareUpdateBackupRestore, cancel: cancelUpdateBackupRestore, restart: restartIsland };
 
 export async function restoreUpdateBackup(id: string, storage: StorageLike, { prepare, cancel, restart } = native) {
-  const snapshot = await prepare(id);
+  const snapshot = await prepare(id, takeSnapshot(storage));
   const before = takeSnapshot(storage);
   holdSettings(storage, id);
   try {

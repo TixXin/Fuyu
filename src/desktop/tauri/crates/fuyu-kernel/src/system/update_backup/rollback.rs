@@ -6,15 +6,13 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     restore::{self, RestoreFailure},
-    store::{self, BACKUP_DIR},
+    store::{self, Asked, Pending, BACKUP_DIR, OUTDATED, PAGE, UNFINISHED},
 };
 use crate::{
     locale::Locale,
     reminders::{Reminder, ReminderIcon},
 };
 
-const UNFINISHED: &str = "rollback-unfinished.json";
-const PAGE: &str = "rollback-local-storage.json";
 const NOTE_LIFETIME_MS: u64 = 24 * 60 * 60 * 1_000;
 const NAMED_FILES: usize = 3;
 const REMINDER_SOURCE: &str = "updater";
@@ -25,15 +23,6 @@ pub struct Rollback {
     #[serde(default)]
     pub from_version: String,
     pub to_version: String,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Note {
-    #[serde(default)]
-    prepared_at: Option<i64>,
-    #[serde(flatten)]
-    rollback: Rollback,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,25 +45,24 @@ pub struct RollbackState {
 pub struct UnfinishedRollback {
     pub to_version: String,
     pub local_storage: Option<BTreeMap<String, String>>,
+    pub outdated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub put_in_place: Option<BTreeMap<String, String>>,
 }
 
 pub fn prepare(home: &Path, id: &str, rollback: &Rollback, local_storage: &str) -> Result<BTreeMap<String, String>, UserError> {
-    let page = serde_json::to_vec(&store::snapshot_keys(local_storage)?).map_err(store::failed)?;
-    fs_write::replace_file_durably(&home.join(BACKUP_DIR).join(PAGE), &page).map_err(store::failed)?;
-    let keys = store::prepare(home, id, Some(rollback))?;
-    if let Err(error) = fs_write::remove_file(&home.join(BACKUP_DIR).join(UNFINISHED)) {
-        eprintln!("could not forget the earlier unfinished rollback: {error}");
-    }
-    Ok(keys)
+    let asked = Asked { from_version: &rollback.from_version, to_version: Some(&rollback.to_version), page: Some(local_storage) };
+    store::prepare(home, id, &asked, &fs_write::write_one_of_many)
+}
+
+pub fn prepare_restore(home: &Path, id: &str, from_version: &str, local_storage: Option<&str>) -> Result<BTreeMap<String, String>, UserError> {
+    let asked = Asked { from_version, to_version: None, page: local_storage };
+    store::prepare(home, id, &asked, &fs_write::write_one_of_many)
 }
 
 pub fn give_up(home: &Path) -> Option<String> {
     let rollback = store::pending_rollback(home)?;
-    if let Err(error) = store::rename_marker(home, UNFINISHED) {
-        eprintln!("could not turn the restore marker into a note: {error}");
-        note_unfinished(home, &rollback);
-        store::drop_marker(home);
-    }
+    store::turn_marker_into_note(home);
     restore::clear(home);
     Some(rollback.to_version)
 }
@@ -96,56 +84,83 @@ pub fn apply_at_startup(home: &Path, running: &str) -> AtStartup {
         give_up(home);
         return AtStartup::RollbackUnfinished(rollback.to_version);
     }
-    forget_outdated_note(home, running);
+    set_outdated_note_aside(home, running);
     match store::apply_pending(home) {
-        Ok(Some(id)) => {
-            let _ = fs_write::remove_file(&home.join(BACKUP_DIR).join(PAGE));
-            AtStartup::Restored(id)
-        }
+        Ok(Some(id)) => AtStartup::Restored(id),
         Ok(None) => AtStartup::Nothing,
         Err(error) => AtStartup::Failed(error),
     }
 }
 
-fn note_unfinished(home: &Path, rollback: &Rollback) {
-    let note = Note { prepared_at: Some(chrono::Utc::now().timestamp_millis()), rollback: rollback.clone() };
-    let noted = serde_json::to_vec(&note)
-        .map_err(|error| error.to_string())
-        .and_then(|text| fs_write::replace_file_durably(&home.join(BACKUP_DIR).join(UNFINISHED), &text).map_err(|error| error.to_string()));
-    if let Err(error) = noted {
-        eprintln!("could not note the unfinished rollback: {error}");
-    }
+fn note(home: &Path, name: &str) -> Option<Pending> {
+    serde_json::from_str(&fs::read_to_string(home.join(BACKUP_DIR).join(name)).ok()?).ok()
 }
 
-fn note(home: &Path) -> Option<Note> {
-    let text = fs::read_to_string(home.join(BACKUP_DIR).join(UNFINISHED)).ok()?;
-    serde_json::from_str(&text).ok()
-}
-
-fn forget_outdated_note(home: &Path, running: &str) {
+fn set_outdated_note_aside(home: &Path, running: &str) {
     let now = chrono::Utc::now().timestamp_millis();
-    let outdated = |note: Note| {
-        !same_version(&note.rollback.from_version, running) || note.prepared_at.is_none_or(|at| now.abs_diff(at) > NOTE_LIFETIME_MS)
+    let outdated = |note: Pending| {
+        let same = note.from_version.is_some_and(|from| same_version(&from, running));
+        !same || note.prepared_at.is_none_or(|at| now.abs_diff(at) > NOTE_LIFETIME_MS)
     };
-    if !note(home).is_some_and(outdated) {
+    if !note(home, UNFINISHED).is_some_and(outdated) {
         return;
     }
-    for name in [UNFINISHED, PAGE] {
-        if let Err(error) = fs_write::remove_file(&home.join(BACKUP_DIR).join(name)) {
-            eprintln!("could not forget the outdated rollback in {name}: {error}");
-        }
+    let root = home.join(BACKUP_DIR);
+    if let Err(error) = fs_write::rename_file(&root.join(UNFINISHED), &root.join(OUTDATED)) {
+        eprintln!("could not set the outdated note of a rollback or restore aside: {error}");
     }
 }
 
-fn unfinished(home: &Path) -> Option<UnfinishedRollback> {
-    let Note { rollback, .. } = note(home)?;
+fn unfinished(home: &Path, name: &str) -> Option<UnfinishedRollback> {
+    let outdated = name == OUTDATED;
+    let Pending { id, to_version, .. } = note(home, name)?;
     let local_storage = fs::read_to_string(home.join(BACKUP_DIR).join(PAGE)).ok().and_then(|page| serde_json::from_str(&page).ok());
-    Some(UnfinishedRollback { to_version: rollback.to_version, local_storage })
+    let put_in_place = if outdated { store::page_of(home, &id) } else { None };
+    Some(UnfinishedRollback { to_version: to_version.unwrap_or(id), local_storage, outdated, put_in_place })
 }
 
 pub fn state(home: &Path) -> RollbackState {
-    let unfinished = unfinished(home);
-    RollbackState { pending: unfinished.is_none() && store::pending_rollback(home).is_some(), unfinished }
+    let unfinished = unfinished(home, UNFINISHED).or_else(|| unfinished(home, OUTDATED));
+    RollbackState { pending: unfinished.is_none() && store::is_waiting(home), unfinished }
+}
+
+pub fn drop_outdated(home: &Path, locale: Locale) -> Option<Reminder> {
+    let outdated = note(home, OUTDATED)?;
+    if let Err(error) = fs_write::remove_file(&home.join(BACKUP_DIR).join(OUTDATED)) {
+        eprintln!("could not forget the outdated rollback or restore: {error}");
+    }
+    let (title, detail) = match (outdated.to_version, locale) {
+        (Some(version), Locale::Chinese) => (
+            format!("上次没有回退到 {version}，部分界面数据没有换回"),
+            "每日小组件、快捷启动这类数据后来可能改过，所以没有动。要找回回退前的，可以在「设置 → 通用 → 升级前的备份」里恢复。",
+        ),
+        (Some(version), Locale::English) => (
+            format!("Going back to {version} did not finish, and some data was not put back"),
+            "Data such as daily widgets and quick launch may have changed since, so it was left alone. To get back what you had, use Settings → General → Backups before updates.",
+        ),
+        (None, Locale::Chinese) => (
+            "上次的备份没有恢复成，部分界面数据没有换回".to_owned(),
+            "每日小组件、快捷启动这类数据后来可能改过，所以没有动。需要的话，可以在「设置 → 通用 → 升级前的备份」里再恢复一次。",
+        ),
+        (None, Locale::English) => (
+            "The backup was not restored, and some data was not put back".to_owned(),
+            "Data such as daily widgets and quick launch may have changed since, so it was left alone. You can restore the backup again in Settings → General → Backups before updates.",
+        ),
+    };
+    Some(reminder("update:page-not-put-back", title, detail.to_owned()))
+}
+
+fn reminder(id: &str, title: String, detail: String) -> Reminder {
+    Reminder {
+        id: id.to_owned(),
+        source: REMINDER_SOURCE.to_owned(),
+        icon: ReminderIcon::Bell,
+        title,
+        detail: Some(detail),
+        snoozable: false,
+        completable: true,
+        owner_snoozes: false,
+    }
 }
 
 pub fn startup_reminder(outcome: &AtStartup, locale: Locale) -> Option<Reminder> {
@@ -163,16 +178,7 @@ pub fn startup_reminder(outcome: &AtStartup, locale: Locale) -> Option<Reminder>
         ),
         (AtStartup::Failed(failure), locale) => failed_restore(failure, locale),
     };
-    Some(Reminder {
-        id: id.to_owned(),
-        source: REMINDER_SOURCE.to_owned(),
-        icon: ReminderIcon::Bell,
-        title,
-        detail: Some(detail),
-        snoozable: false,
-        completable: true,
-        owner_snoozes: false,
-    })
+    Some(reminder(id, title, detail))
 }
 
 fn failed_restore(failure: &RestoreFailure, locale: Locale) -> (&'static str, String, String) {

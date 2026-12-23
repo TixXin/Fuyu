@@ -1,5 +1,10 @@
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
+
 use semver::Version;
-use tauri::{AppHandle, WebviewWindow};
+use tauri::{AppHandle, Manager, WebviewWindow, WindowEvent};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use super::download_mirrors::{self, CONNECT_TIMEOUT, READ_TIMEOUT};
@@ -90,13 +95,21 @@ pub async fn updater_rollback_install(app: AppHandle, window: WebviewWindow, exp
     let (update, staged) = change(&app, |runtime| runtime.begin_rollback_install(&expected_version))?;
     let task_app = app.clone();
     let asked_in = window.label().to_owned();
+    let asking_window_closed = Arc::new(AtomicBool::new(false));
+    let closed = Arc::clone(&asking_window_closed);
+    window.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Destroyed) {
+            closed.store(true, Ordering::SeqCst);
+        }
+    });
     let result = tauri::async_runtime::spawn(async move {
         let install_result = staged
             .read_verified()
             .and_then(|bytes| update.install(bytes).map_err(|error| error.to_string()));
         drop(staged);
         if install_result.is_err() {
-            super::update_backup::rollback_failed(&task_app, &asked_in, &update.version);
+            let closed = asking_window_closed.load(Ordering::SeqCst) || task_app.get_webview_window(&asked_in).is_none();
+            super::update_backup::rollback_failed(&task_app, closed, &update.version);
         }
         change(&task_app, |runtime| {
             match &install_result {

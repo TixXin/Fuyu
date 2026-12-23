@@ -27,6 +27,9 @@ pub const PENDING: &str = "restore-pending.json";
 const PROGRESS: &str = "restore-progress.json";
 const MAX_ATTEMPTS: u32 = 3;
 const RESTORED: &str = "restored.json";
+pub(super) const UNFINISHED: &str = "rollback-unfinished.json";
+pub(super) const OUTDATED: &str = "rollback-outdated.json";
+pub(super) const PAGE: &str = "rollback-local-storage.json";
 pub(super) const CLIPBOARD_DB: &str = "clipboard-history.db";
 pub(super) const CLIPBOARD_JSON: &str = "clipboard-history.json";
 const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
@@ -310,6 +313,12 @@ pub fn verify(dir: &Path, manifest: &Manifest) -> Result<Vec<u8>, UserError> {
     Ok(snapshot)
 }
 
+pub(super) fn page_of(home: &Path, id: &str) -> Option<BTreeMap<String, String>> {
+    let dir = home.join(BACKUP_DIR).join(Some(id).filter(|id| is_backup_id(id))?);
+    let snapshot = check(&dir.join(LOCAL_STORAGE), &read_manifest(&dir)?.local_storage).ok()?;
+    serde_json::from_slice(&snapshot).ok()
+}
+
 pub fn read_manifest(dir: &Path) -> Option<Manifest> {
     let text = fs::read_to_string(dir.join(MANIFEST)).ok()?;
     serde_json::from_str::<Manifest>(&text).ok().filter(|manifest| manifest.version == 1)
@@ -403,14 +412,24 @@ pub fn list(home: &Path) -> BackupList {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Pending {
-    id: String,
+pub(super) struct Pending {
+    #[serde(default)]
+    pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    prepared_at: Option<i64>,
-    #[serde(flatten, default)]
-    rollback: Option<Rollback>,
+    pub prepared_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_version: Option<String>,
+}
+
+impl Pending {
+    pub fn rollback(&self) -> Option<Rollback> {
+        let to_version = self.to_version.clone()?;
+        Some(Rollback { from_version: self.from_version.clone().unwrap_or_default(), to_version })
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -441,18 +460,43 @@ fn waiting(root: &Path) -> Option<Pending> {
     marked(root).filter(|marked| !marked.earlier.settled).map(|marked| marked.pending)
 }
 
+pub(super) fn is_waiting(home: &Path) -> bool {
+    waiting(&home.join(BACKUP_DIR)).is_some()
+}
+
 pub(super) fn pending_rollback(home: &Path) -> Option<Rollback> {
-    waiting(&home.join(BACKUP_DIR))?.rollback
+    waiting(&home.join(BACKUP_DIR))?.rollback()
 }
 
-pub(super) fn rename_marker(home: &Path, name: &str) -> std::io::Result<()> {
+pub(super) fn turn_marker_into_note(home: &Path) {
     let root = home.join(BACKUP_DIR);
-    fuyu_base::fs_write::rename_file(&root.join(PENDING), &root.join(name))?;
-    let _ = fuyu_base::fs_write::remove_file(&root.join(PROGRESS));
-    Ok(())
+    let Some(Marked { text, pending, earlier }) = marked(&root) else { return };
+    match fuyu_base::fs_write::rename_file(&root.join(PENDING), &root.join(UNFINISHED)) {
+        Ok(()) => {
+            fuyu_base::fs_write::settle_folders([root.as_path()]);
+            let _ = fuyu_base::fs_write::remove_file(&root.join(PROGRESS));
+        }
+        Err(error) => {
+            eprintln!("could not turn the restore marker into a note: {error}");
+            let noted = serde_json::to_vec(&pending)
+                .map_err(std::io::Error::from)
+                .and_then(|note| fuyu_base::fs_write::replace_file_durably(&root.join(UNFINISHED), &note));
+            if let Err(error) = noted {
+                eprintln!("could not note what did not finish: {error}");
+            }
+            settle(home, &Progress { marker: text, settled: true, ..earlier });
+        }
+    }
 }
 
-pub(super) fn drop_marker(home: &Path) {
+fn settle(home: &Path, progress: &Progress) {
+    if let Err(error) = note(&home.join(BACKUP_DIR), progress) {
+        eprintln!("{error}");
+    }
+    drop_marker(home);
+}
+
+fn drop_marker(home: &Path) {
     let root = home.join(BACKUP_DIR);
     match fuyu_base::fs_write::remove_file(&root.join(PENDING)) {
         Ok(()) => {
@@ -473,34 +517,58 @@ fn not_found() -> UserError {
     UserError::new("updateBackup.notFound", "This backup no longer exists.")
 }
 
-pub fn prepare_restore(home: &Path, id: &str) -> Result<BTreeMap<String, String>, UserError> {
-    prepare(home, id, None)
+pub(super) struct Asked<'a> {
+    pub from_version: &'a str,
+    pub to_version: Option<&'a str>,
+    pub page: Option<&'a str>,
 }
 
-pub(super) fn prepare(home: &Path, id: &str, rollback: Option<&Rollback>) -> Result<BTreeMap<String, String>, UserError> {
+fn keep_page(root: &Path, page: Option<&[u8]>) -> Result<(), RestoreFailure> {
+    for earlier in [UNFINISHED, OUTDATED] {
+        fuyu_base::fs_write::remove_file(&root.join(earlier)).map_err(|error| RestoreFailure::from_write(earlier, &error, 1))?;
+    }
+    match page {
+        Some(page) => fuyu_base::fs_write::replace_file_durably(&root.join(PAGE), page),
+        None => fuyu_base::fs_write::remove_file(&root.join(PAGE)),
+    }
+    .map_err(|error| RestoreFailure::from_write(PAGE, &error, page.map_or(1, |page| page.len() as u64)))
+}
+
+fn mark(root: &Path, pending: &Pending) -> Result<(), RestoreFailure> {
+    serde_json::to_vec(pending)
+        .map_err(std::io::Error::from)
+        .and_then(|marker| fuyu_base::fs_write::replace_file_durably(&root.join(PENDING), &marker))
+        .map_err(|error| RestoreFailure::from_write(PENDING, &error, 1))
+}
+
+pub(super) fn prepare(home: &Path, id: &str, asked: &Asked, write: restore::Write) -> Result<BTreeMap<String, String>, UserError> {
     if !is_backup_id(id) {
         return Err(not_found());
     }
+    let page = asked.page.map(snapshot_keys).transpose()?;
+    let page = page.map(|page| serde_json::to_vec(&page)).transpose().map_err(failed)?;
     let root = home.join(BACKUP_DIR);
     let dir = root.join(id);
     let manifest = read_manifest(&dir).ok_or_else(not_found)?;
     let snapshot = verify(&dir, &manifest)?;
     let keys: BTreeMap<String, String> = serde_json::from_slice(&snapshot).map_err(|_| corrupt(LOCAL_STORAGE))?;
     restore::clear(home);
-    restore::get_ready(home, &dir, &manifest, false, &fuyu_base::fs_write::write_one_of_many).map_err(|failure| {
+    let ready = restore::get_ready(home, &dir, &manifest, restore::Stage::Asked, write).and_then(|()| {
+        if asked.to_version.is_some() {
+            restore::clear(home);
+        }
+        keep_page(&root, page.as_deref())?;
+        let pending = Pending {
+            id: id.into(),
+            prepared_at: Some(chrono::Utc::now().timestamp_millis()),
+            from_version: Some(asked.from_version.into()),
+            to_version: asked.to_version.map(str::to_owned),
+        };
+        mark(&root, &pending)
+    });
+    ready.map_err(|failure| {
         restore::clear(home);
         not_ready(failure)
-    })?;
-    if rollback.is_some() {
-        restore::clear(home);
-    }
-    let pending = Pending { id: id.into(), prepared_at: Some(chrono::Utc::now().timestamp_millis()), rollback: rollback.cloned() };
-    let marked = serde_json::to_vec(&pending).map_err(|error| error.to_string()).and_then(|marker| {
-        fuyu_base::fs_write::replace_file_durably(&root.join(PENDING), &marker).map_err(|error| error.to_string())
-    });
-    marked.map_err(|error| {
-        restore::clear(home);
-        not_ready(RestoreFailure::Stopped(error))
     })?;
     Ok(keys)
 }
@@ -536,6 +604,7 @@ pub(super) fn apply_watched(home: &Path, before_step: &mut dyn FnMut(&str), writ
         return Ok(None);
     }
     restore::free_reserved(home);
+    before_step(&root.join(PROGRESS).to_string_lossy());
     let mut progress = Progress { marker: text, attempts: earlier.attempts + 1, settled: false };
     let restored = if earlier.attempts >= MAX_ATTEMPTS {
         Err(RestoreFailure::Stopped(format!("backup {id} was cut off {MAX_ATTEMPTS} times")))
@@ -548,17 +617,22 @@ pub(super) fn apply_watched(home: &Path, before_step: &mut dyn FnMut(&str), writ
                 eprintln!("{failure}");
                 Ok(())
             })
-            .and_then(|()| restore::put_back(home, restore::Attempt { id: &id, marker: &progress.marker, before_step, write }))
+            .and_then(|()| restore::put_back(home, restore::Attempt { id: &id, marker: &progress.marker, before_step: &mut *before_step, write }))
             .map_err(|failure| match failure {
                 RestoreFailure::NoRoom { .. } | RestoreFailure::Unusable(_) if earlier.attempts > 0 => RestoreFailure::Stopped(failure.to_string()),
                 other => other,
             })
     };
-    progress.settled = true;
-    if let Err(error) = note(&root, &progress) {
-        eprintln!("{error}");
+    if restored.is_err() && !restore::settings_came_from(home, &id, &progress.marker) {
+        before_step(&root.join(UNFINISHED).to_string_lossy());
+        turn_marker_into_note(home);
+    } else {
+        progress.settled = true;
+        before_step(&root.join(PENDING).to_string_lossy());
+        settle(home, &progress);
+        let _ = fuyu_base::fs_write::remove_file(&root.join(PAGE));
     }
-    drop_marker(home);
+    before_step(&root.join(restore::STAGING).to_string_lossy());
     restore::clear(home);
     if restored.is_ok() {
         remove_older(&root, &backups(&root), &[]);

@@ -321,7 +321,7 @@ fn titles(platform: &TestServicePlatform) -> Vec<String> {
 
 #[test]
 fn restoring_a_backup_does_not_bring_old_todos_back_over_newer_ones() {
-    use crate::system::update_backup::store::{apply_pending, prepare_restore};
+    use crate::system::update_backup::{rollback::prepare_restore, store::apply_pending};
 
     let root = temp("location-restore");
     for restore_breaks_off in [false, true] {
@@ -350,7 +350,7 @@ fn restoring_a_backup_does_not_bring_old_todos_back_over_newer_ones() {
         assert_eq!(computer.round().phase, SyncPhase::Idle);
         assert_eq!(titles(&computer.platform), ["Edited elsewhere"]);
 
-        prepare_restore(&data_home, "pre-update-0.3.9-20261115-100000").expect("prepare");
+        prepare_restore(&data_home, "pre-update-0.3.9-20261115-100000", "0.4.1", None).expect("prepare");
         if restore_breaks_off {
             fs::remove_file(data_home.join("tray-icon.json")).expect("drop");
             fs::create_dir_all(data_home.join("tray-icon.json/in-the-way")).expect("block");

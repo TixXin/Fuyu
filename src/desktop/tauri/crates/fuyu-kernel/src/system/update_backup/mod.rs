@@ -64,6 +64,13 @@ pub fn apply_pending_restore(home: &Path, running_version: &str) -> AtStartup {
     outcome
 }
 
+pub fn drop_outdated(home: &Path) {
+    let locale = crate::settings::try_global().map(|hub| hub.locale()).unwrap_or_default();
+    if let Some(reminder) = rollback::drop_outdated(home, locale) {
+        crate::outlet::push(reminder);
+    }
+}
+
 pub fn put_back_newer_values(home: &Path, app_data: &Path) -> PutBack {
     newer_values::put_back(home, app_data).unwrap_or_else(|error| {
         eprintln!("could not put back the settings an older version dropped, trying again at the next start: {error}");

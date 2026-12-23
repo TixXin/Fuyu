@@ -162,16 +162,71 @@ fn age_the_note(home: &Path, hours: i64) {
 }
 
 #[test]
-fn an_unfinished_rollback_is_forgotten_after_other_versions_were_used() {
+fn an_outdated_note_leaves_it_to_the_page_whether_anyone_used_it_since() {
     for (name, running, hours) in [("noted-other-version", "0.4.2", 0), ("noted-weeks-ago", "0.4.1", 21 * 24)] {
         let home = home_with_a_noted_rollback(name);
         age_the_note(&home, hours);
-        assert_eq!(rollback::apply_at_startup(&home, running), AtStartup::Nothing);
-        let state = rollback::state(&home);
-        assert!(!state.pending && state.unfinished.is_none(), "{name}: data saved since then must stay");
-        assert!(!home.join(BACKUP_DIR).join("rollback-local-storage.json").exists());
+        for _ in 0..2 {
+            assert_eq!(rollback::apply_at_startup(&home, running), AtStartup::Nothing);
+            let state = rollback::state(&home);
+            let unfinished = state.unfinished.expect("the page decides");
+            assert!(!state.pending && unfinished.outdated, "{name}");
+            assert_eq!(unfinished.to_version, "0.4.0");
+            assert_eq!(unfinished.local_storage.unwrap()["fuyu-daily-widgets"], "written while downloading");
+            assert_eq!(unfinished.put_in_place.unwrap()["fuyu-daily-widgets"], "old");
+        }
         let _ = fs::remove_dir_all(&home);
     }
+}
+
+#[test]
+fn an_outdated_note_without_its_backup_cannot_be_compared() {
+    let home = home_with_a_noted_rollback("noted-no-backup");
+    fs::remove_dir_all(home.join(BACKUP_DIR).join(OLD)).unwrap();
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.2"), AtStartup::Nothing);
+    assert!(rollback::state(&home).unfinished.is_some_and(|unfinished| unfinished.outdated && unfinished.put_in_place.is_none()));
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_page_that_was_used_since_is_left_alone_and_the_user_is_told_once() {
+    for locale in [Locale::Chinese, Locale::English] {
+        let home = home_with_a_noted_rollback("noted-used");
+        assert!(rollback::drop_outdated(&home, locale).is_none(), "nothing is dropped while it can still be put back");
+        assert_eq!(rollback::apply_at_startup(&home, "0.4.2"), AtStartup::Nothing);
+        let told = rollback::drop_outdated(&home, locale).expect("reminder");
+        assert!(told.title.contains("0.4.0"));
+        assert!(told.detail.unwrap().contains(if locale == Locale::Chinese { "升级前的备份" } else { "Backups before updates" }));
+        assert!(rollback::state(&home).unfinished.is_none());
+        assert!(rollback::drop_outdated(&home, locale).is_none());
+        let _ = fs::remove_dir_all(&home);
+    }
+}
+
+#[test]
+fn a_failed_restore_nobody_opened_a_window_after_is_outdated_the_same_way() {
+    let home = home_with_an_old_and_a_kept_backup("restore-outdated");
+    rollback::prepare_restore(&home, OLD, "0.4.1", Some(PAGE)).unwrap();
+    note_progress(&home, 3, false);
+    assert!(matches!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Failed(_)));
+    assert!(!rollback::state(&home).unfinished.unwrap().outdated);
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.2"), AtStartup::Nothing);
+    let unfinished = rollback::state(&home).unfinished.unwrap();
+    assert_eq!((unfinished.to_version.as_str(), unfinished.outdated), (OLD, true));
+    assert!(!rollback::drop_outdated(&home, Locale::Chinese).unwrap().title.contains(OLD));
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn asking_again_forgets_an_outdated_note() {
+    let home = home_with_a_noted_rollback("noted-then-asked");
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.2"), AtStartup::Nothing);
+    prepare(&home, "0.4.0");
+    let state = rollback::state(&home);
+    assert!(state.pending && state.unfinished.is_none());
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.0"), AtStartup::Restored(OLD.into()));
+    assert!(rollback::state(&home).unfinished.is_none());
+    let _ = fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -240,8 +295,8 @@ fn versions_that_only_know_the_id_can_read_the_marker() {
 #[test]
 fn restoring_without_going_back_a_version_works_on_any_version() {
     let home = home_with_an_old_and_a_kept_backup("plain");
-    store::prepare_restore(&home, OLD).unwrap();
-    assert!(!rollback::state(&home).pending);
+    rollback::prepare_restore(&home, OLD, "0.4.1", None).unwrap();
+    assert!(rollback::state(&home).pending, "a window opened before the restart keeps holding the settings");
     assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Restored(OLD.into()));
     assert_eq!(todos(&home), "old todos");
     let _ = fs::remove_dir_all(&home);
@@ -250,7 +305,7 @@ fn restoring_without_going_back_a_version_works_on_any_version() {
 #[test]
 fn a_restore_cut_off_halfway_is_finished_on_the_next_start() {
     let home = home_with_an_old_and_a_kept_backup("cut-off");
-    store::prepare_restore(&home, OLD).unwrap();
+    rollback::prepare_restore(&home, OLD, "0.4.1", None).unwrap();
     let cut_off = catch_unwind(AssertUnwindSafe(|| {
         store::apply_watched(&home, &mut |file| assert!(!file.ends_with("todos.json"), "the power goes out"), &fuyu_base::fs_write::write_one_of_many)
     }));
@@ -268,7 +323,7 @@ fn a_restore_cut_off_halfway_is_finished_on_the_next_start() {
 #[test]
 fn a_finished_restore_is_not_repeated_when_its_marker_could_not_be_removed() {
     let home = home_with_an_old_and_a_kept_backup("settled");
-    store::prepare_restore(&home, OLD).unwrap();
+    rollback::prepare_restore(&home, OLD, "0.4.1", None).unwrap();
     note_progress(&home, 1, true);
     assert!(shown_as_pending(&home).is_null());
     fs::write(home.join("todos.json"), "written after the restore").unwrap();
@@ -276,7 +331,7 @@ fn a_finished_restore_is_not_repeated_when_its_marker_could_not_be_removed() {
     assert_eq!(todos(&home), "written after the restore");
     assert!(!marker(&home).exists());
 
-    store::prepare_restore(&home, OLD).unwrap();
+    rollback::prepare_restore(&home, OLD, "0.4.1", None).unwrap();
     assert_eq!(shown_as_pending(&home), OLD);
     assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Restored(OLD.into()));
     let _ = fs::remove_dir_all(&home);
@@ -285,7 +340,7 @@ fn a_finished_restore_is_not_repeated_when_its_marker_could_not_be_removed() {
 #[test]
 fn a_restore_that_keeps_being_cut_off_is_given_up() {
     let home = home_with_an_old_and_a_kept_backup("given-up");
-    store::prepare_restore(&home, OLD).unwrap();
+    rollback::prepare_restore(&home, OLD, "0.4.1", None).unwrap();
     note_progress(&home, 3, false);
     assert!(matches!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Failed(_)));
     assert_eq!(todos(&home), "current todos");
@@ -297,7 +352,7 @@ fn a_restore_that_keeps_being_cut_off_is_given_up() {
 #[test]
 fn a_file_that_cannot_be_replaced_ends_the_restore_and_is_reported_once() {
     let home = home_with_an_old_and_a_kept_backup("blocked");
-    store::prepare_restore(&home, OLD).unwrap();
+    rollback::prepare_restore(&home, OLD, "0.4.1", None).unwrap();
     fs::remove_file(home.join("todos.json")).unwrap();
     fs::create_dir_all(home.join("todos.json/in-the-way")).unwrap();
     assert!(matches!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Failed(_)));
@@ -354,7 +409,7 @@ fn the_picked_backup_is_still_there_when_the_power_goes_out_before_it_is_marked(
 #[test]
 fn a_backup_waiting_to_be_restored_is_not_cleared_by_newer_ones() {
     let home = home_whose_oldest_of_three_backups_is("waiting");
-    store::prepare_restore(&home, OLD).unwrap();
+    rollback::prepare_restore(&home, OLD, "0.4.1", None).unwrap();
     for day in 24..28 {
         ordinary_backup(&home, day);
     }

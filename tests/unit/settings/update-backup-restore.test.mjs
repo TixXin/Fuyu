@@ -30,12 +30,14 @@ test("no window saves the old settings between putting the backup in place and t
     holdWhileWriting.push(storage.getItem(HOLD));
   };
   let atRestart = null;
+  let handedOver = null;
   await restoreUpdateBackup(ID, storage, {
-    prepare: async () => ({ ...OLD }),
+    prepare: async (id, page) => { handedOver = { id, page }; return { ...OLD }; },
     cancel: async () => assert.fail("nothing to cancel"),
     restart: async () => { atRestart = storage.all(); },
   });
   assert.deepEqual(atRestart, { ...OLD, [HOLD]: ID });
+  assert.deepEqual(handedOver, { id: ID, page: CURRENT });
   assert.ok(holdWhileWriting.every((held) => held === ID));
 });
 
@@ -63,7 +65,8 @@ test("a damaged backup changes nothing", async () => {
 
 test("the start after a restore does not bring back what an earlier unfinished rollback kept", async () => {
   const storage = storageOf({ ...OLD, [HOLD]: ID });
-  await settleRollback(storage, async () => ({ pending: false, unfinished: { toVersion: "0.4.0", localStorage: { "fuyu-locale": "\"ja\"" } } }));
+  const readState = async () => ({ pending: false, unfinished: { toVersion: "0.4.0", localStorage: { "fuyu-locale": "\"ja\"" } } });
+  await settleRollback(storage, { readState, dropOutdated: async () => assert.fail("nothing to tell") });
   assert.deepEqual(storage.all(), OLD);
 });
 
@@ -85,4 +88,17 @@ test("what was last merged into the settings never outlives the settings it belo
   const { ROSTER_LOCAL_KEY } = await import("../../../src/desktop/ui/lib/plugin-roster/roster.ts");
   const { STORAGE_MIRROR_LOCAL_KEY } = await import("../../../src/desktop/ui/lib/plugin-storage/mirror.ts");
   for (const key of [ACTIONS_LOCAL_KEY, ROSTER_LOCAL_KEY, STORAGE_MIRROR_LOCAL_KEY]) assert.ok(KEYS_TIED_TO_SETTINGS.includes(key), key);
+});
+
+test("a restore whose files were never replaced puts the page back at the next start", async () => {
+  const storage = storageOf(CURRENT);
+  let kept = null;
+  await restoreUpdateBackup(ID, storage, {
+    prepare: async (_, page) => { kept = page; return { ...OLD }; },
+    cancel: async () => assert.fail("nothing to cancel"),
+    restart: async () => {},
+  });
+  const readState = async () => ({ pending: false, unfinished: { toVersion: ID, localStorage: kept, outdated: false } });
+  assert.equal(await settleRollback(storage, { readState, dropOutdated: async () => assert.fail("nothing to tell") }), true);
+  assert.deepEqual(storage.all(), CURRENT);
 });

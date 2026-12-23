@@ -33,9 +33,9 @@ test("going back a version tells Rust which version it is for and what the page 
   }]);
 });
 
-test("restoring a backup from the settings carries no version, so it applies on any version", async () => {
-  const calls = await sentToRust(() => prepareUpdateBackupRestore(OLDEST));
-  assert.deepEqual(calls, [{ command: "update_backup_restore", args: { id: OLDEST } }]);
+test("restoring a backup from the settings carries no version, so it applies on any version, but what the page held", async () => {
+  const calls = await sentToRust(() => prepareUpdateBackupRestore(OLDEST, { "fuyu-settings": "{}" }));
+  assert.deepEqual(calls, [{ command: "update_backup_restore", args: { id: OLDEST, localStorage: "{\"fuyu-settings\":\"{}\"}" } }]);
 });
 
 test("the backup made before going back names the one that is about to be restored", async () => {

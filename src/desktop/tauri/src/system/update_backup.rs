@@ -54,6 +54,7 @@ pub async fn update_backup_list(app: AppHandle) -> Result<BackupList, UserError>
 pub async fn update_backup_restore(
     app: AppHandle,
     id: String,
+    local_storage: Option<String>,
     rollback: Option<RollbackRequest>,
 ) -> Result<BTreeMap<String, String>, UserError> {
     let home = home(&app)?;
@@ -62,7 +63,7 @@ pub async fn update_backup_restore(
         Some(RollbackRequest { to_version, local_storage }) => {
             rollback::prepare(&home, &id, &Rollback { from_version, to_version }, &local_storage)
         }
-        None => store::prepare_restore(&home, &id),
+        None => rollback::prepare_restore(&home, &id, &from_version, local_storage.as_deref()),
     })
     .await
 }
@@ -71,6 +72,16 @@ pub async fn update_backup_restore(
 pub async fn update_backup_rollback_state(app: AppHandle) -> Result<RollbackState, UserError> {
     let home = home(&app)?;
     blocking(move || Ok(rollback::state(&home))).await
+}
+
+#[tauri::command]
+pub async fn update_backup_drop_outdated(app: AppHandle) -> Result<(), UserError> {
+    let home = home(&app)?;
+    blocking(move || {
+        backup::drop_outdated(&home);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -99,7 +110,7 @@ pub(crate) fn apply_pending_restore(app: &AppHandle) -> AtStartup {
     }
 }
 
-pub(crate) fn rollback_failed(app: &AppHandle, asked_in: &str, to_version: &str) {
+pub(crate) fn rollback_failed(app: &AppHandle, asking_window_closed: bool, to_version: &str) {
     if let Ok(home) = home(app) {
         rollback::give_up(&home);
         super::update_switched::install_failed(app, &home);
@@ -107,7 +118,7 @@ pub(crate) fn rollback_failed(app: &AppHandle, asked_in: &str, to_version: &str)
     if let Err(error) = app.emit(ROLLBACK_FAILED_EVENT, ()) {
         eprintln!("could not tell the windows that going back failed: {error}");
     }
-    if app.get_webview_window(asked_in).is_none() {
+    if asking_window_closed {
         tell_outcome(&AtStartup::RollbackUnfinished(to_version.to_owned()));
     }
 }
