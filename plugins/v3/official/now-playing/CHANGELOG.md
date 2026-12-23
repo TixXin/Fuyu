@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.4
+
+- 修复：文件一时读不出或损坏时，你选的应用名单会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+
+- Fixed: the apps you picked could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+
 ## 1.3.3
 
 - 换到不提示的来源（比如浏览器）后，上一首还没弹出的提示会取消，不再补弹。

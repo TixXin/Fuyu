@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { mediaV1, messagesV1, type NowPlaying } from "@fuyu/plugin-services";
+import { openOwnFile, storedObject } from "../../../../../packages/own-data-file/src/index.mjs";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import {
   LAST_ONLY_WAIT_MS,
@@ -28,21 +28,6 @@ const CONFIG_FILE = "config.json";
 
 type MediaEvents = { on(event: "changed", listener: () => void): unknown };
 
-function readConfig(dir: string): NoticeConfig {
-  const file = join(dir, CONFIG_FILE);
-  if (!existsSync(file)) return readStoredConfig(null);
-  try {
-    return readStoredConfig(JSON.parse(readFileSync(file, "utf8")));
-  } catch {
-    return readStoredConfig(null);
-  }
-}
-
-function writeConfig(dir: string, config: NoticeConfig): void {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, CONFIG_FILE), `${JSON.stringify(config, null, 2)}\n`, "utf8");
-}
-
 type NoteKey = "nothingPlaying" | "shown" | "notShown";
 
 export function apply(ctx: Context) {
@@ -50,7 +35,17 @@ export function apply(ctx: Context) {
   const media = ctx.services.get(mediaV1);
   const messages = ctx.services.get(messagesV1);
 
-  let config = readConfig(ctx.dataDir);
+  const file = openOwnFile<NoticeConfig>(join(ctx.dataDir, CONFIG_FILE), {
+    parse: (raw) => readStoredConfig(storedObject(raw, "apps")),
+    locale: currentLocale,
+    every: (run, ms) => ctx.setInterval(run, ms),
+    back: ({ value }) => {
+      if (value) config = value;
+      schedulePoll();
+      publish();
+    },
+  });
+  let config = file.load().value ?? readStoredConfig(null);
   let current: NowPlaying | null = null;
   let noteKey: NoteKey | null = null;
   let lastKey: string | null = null;
@@ -64,7 +59,14 @@ export function apply(ctx: Context) {
   const text = () => TEXT[currentLocale()];
   const snapshot = (): NoticeState => ({ config, current, note: noteKey ? text()[noteKey] : null, updatedAt: Date.now() });
   const publish = () => ctx.clients.publish(TOPICS.state, snapshot());
-  const save = () => writeConfig(ctx.dataDir, config);
+
+  function saveQuietly() {
+    try {
+      file.save(config);
+    } catch {
+      void 0;
+    }
+  }
 
   async function read(): Promise<NowPlaying | null> {
     try {
@@ -74,7 +76,7 @@ export function apply(ctx: Context) {
       const remembered = rememberApp(config, next.sourceApp);
       if (remembered) {
         config = remembered;
-        save();
+        saveQuietly();
       }
       return next;
     } catch {
@@ -167,12 +169,13 @@ export function apply(ctx: Context) {
     return snapshot();
   });
 
-  ctx.clients.handle(METHODS.setConfig, async (patch?: Partial<NoticeConfig>) => {
+  file.editing(ctx.clients)(METHODS.setConfig, async (patch?: Partial<NoticeConfig>) => {
     const wasOn = config.autoNotify;
     const { seenApps } = config;
-    config = { ...normalizeConfig(patch, config), seenApps };
+    const nextConfig = { ...normalizeConfig(patch, config), seenApps };
+    file.save(nextConfig);
+    config = nextConfig;
     noteKey = null;
-    save();
     if (!config.autoNotify) cancelWait();
     if (config.autoNotify && !wasOn) await prime();
     schedulePoll();
