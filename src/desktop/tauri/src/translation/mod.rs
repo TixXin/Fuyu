@@ -430,7 +430,7 @@ pub async fn translate_text(
     translate(hooks(), text, direction, provider, base_url, model, reasoning_effort).await.map(|translated| translated.text)
 }
 
-#[host_service("translator.translate", timeout_ms = 60_000)]
+#[host_service("translator.translate", timeout_ms = 120_000)]
 async fn translate_for_host(text: String, direction: String, provider: Option<String>, model: Option<String>) -> Result<Translated, UserError> {
     let choice = saved_settings::read().resolve_for_host_purpose(saved_settings::AiPurpose::Translate, provider.as_deref(), model.as_deref());
     translate(hooks(), text, direction, Some(choice.provider), None, choice.model, choice.reasoning_effort).await

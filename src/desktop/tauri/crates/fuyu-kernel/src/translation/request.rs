@@ -112,12 +112,32 @@ pub enum Wait {
     Conversation,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    pub connect: Duration,
+    pub silence: Option<Duration>,
+    pub total: Duration,
+}
+
 impl Wait {
+    pub fn limits(self, streams: bool, local: bool) -> Limits {
+        Limits {
+            connect: Duration::from_secs(10),
+            silence: streams.then(|| Duration::from_secs(if local { 120 } else { 30 })),
+            total: Duration::from_secs(match self {
+                Self::Whole => 120,
+                Self::Conversation => 300,
+            }),
+        }
+    }
+}
+
+impl Limits {
     fn client(self) -> reqwest::ClientBuilder {
-        let client = reqwest::Client::builder();
-        match self {
-            Self::Whole => client.timeout(Duration::from_secs(30)),
-            Self::Conversation => client.connect_timeout(Duration::from_secs(10)).read_timeout(Duration::from_secs(30)).timeout(Duration::from_secs(300)),
+        let client = reqwest::Client::builder().connect_timeout(self.connect).timeout(self.total);
+        match self.silence {
+            Some(silence) => client.read_timeout(silence),
+            None => client,
         }
     }
 }
@@ -147,8 +167,9 @@ pub async fn complete(
 pub async fn request(hooks: &dyn KernelHooks, target: &Target, messages: serde_json::Value, wait: Wait, on_chunk: Option<Pieces<'_>>) -> Result<Translated, UserError> {
     let provider = target.provider;
     let name = provider.name;
-    let mut client = wait.client();
-    if is_loopback_url(&target.endpoint) {
+    let local = is_loopback_url(&target.endpoint);
+    let mut client = wait.limits(on_chunk.is_some(), local).client();
+    if local {
         client = client.no_proxy();
     } else {
         client = hooks.apply_proxy(client)?;

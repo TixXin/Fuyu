@@ -120,6 +120,17 @@ fn a_stream_stops_reading_once_the_caller_stops_wanting_pieces() {
 }
 
 #[test]
+fn a_slow_answer_gets_as_long_as_its_callers_wait_while_a_silent_service_is_dropped_sooner() {
+    let seconds = Duration::from_secs;
+    let cloud = Wait::Whole.limits(true, false);
+    assert_eq!((cloud.connect, cloud.silence, cloud.total), (seconds(10), Some(seconds(30)), seconds(120)));
+    assert_eq!(Wait::Whole.limits(false, false).silence, None, "an answer that comes in one piece is silent until it is done");
+    assert_eq!(Wait::Whole.limits(true, true).silence, Some(seconds(120)), "a model on this computer may have to load first");
+    let conversation = Wait::Conversation.limits(true, false);
+    assert_eq!((conversation.silence, conversation.total), (Some(seconds(30)), seconds(300)));
+}
+
+#[test]
 fn a_conversation_goes_out_whole_and_streams_back_without_the_secret() {
     let body = "data: {\"choices\":[{\"delta\":{\"content\":\"三\"}}]}\n\ndata: [DONE]\n\n";
     let (endpoint, seen) = engine("200 OK", "text/event-stream", body);
