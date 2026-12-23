@@ -166,10 +166,17 @@ export interface PhoneUsageCredits {
   sessions: number;
 }
 
+export interface PhoneUsageCreditsLeft {
+  remaining?: number;
+  unlimited: boolean;
+  updatedAt: number;
+}
+
 export interface PhoneUsageBalance {
   available?: boolean;
   wallets?: PhoneUsageWallet[];
   credits?: PhoneUsageCredits;
+  creditsLeft?: PhoneUsageCreditsLeft;
 }
 
 export interface PhoneUsagePrefs {

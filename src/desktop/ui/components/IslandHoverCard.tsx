@@ -4,7 +4,7 @@ import { CARD_EDGE, CARD_OFFSET, cardLeft, cardTop, type HorizontalBounds } from
 import { HIDE_TOOLTIP_EVENT } from "./IconButtonTooltip";
 import "./IslandHoverCard.css";
 
-export type HoverCardLine = { text: string; color?: string; muted?: boolean; content?: ReactNode };
+export type HoverCardLine = { text: string; color?: string; muted?: boolean; wrap?: boolean; content?: ReactNode };
 
 const LINGER_MS = 220;
 
@@ -17,6 +17,7 @@ type IslandHoverCardProps = {
   portalTo?: string;
   anchorClassName?: string;
   cardClassName?: string;
+  onOpen?: () => void;
 };
 
 type Place = {
@@ -38,6 +39,7 @@ export function IslandHoverCard({
   portalTo = ".stage",
   anchorClassName,
   cardClassName,
+  onOpen,
 }: IslandHoverCardProps) {
   const anchorRef = useRef<HTMLSpanElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -85,6 +87,7 @@ export function IslandHoverCard({
     const bounds = islandRect
       ? { left: Math.max(0, islandRect.left), right: Math.min(window.innerWidth, islandRect.right) }
       : undefined;
+    onOpen?.();
     setPos(null);
     setPlace({ top: rect.top, bottom: rect.bottom, limit, minTop, bounds, center: rect.left + rect.width / 2, root: anchor.closest(portalTo) ?? document.body });
   };
@@ -188,7 +191,7 @@ export function IslandHoverCard({
           style={{ top: pos?.top ?? place.bottom + CARD_OFFSET, left: pos?.left ?? place.center, visibility: pos === null ? "hidden" : undefined }}
         >
           {lines.map((line, index) => (
-            <div key={index} className={`island-hover-card__line${line.muted ? " island-hover-card__line--muted" : ""}`}>
+            <div key={index} className={`island-hover-card__line${line.muted ? " island-hover-card__line--muted" : ""}${line.wrap ? " island-hover-card__line--wrap" : ""}`}>
               {line.color && <span className="island-hover-card__dot" style={{ background: line.color }} aria-hidden="true" />}
               {line.content ?? <span>{line.text}</span>}
             </div>

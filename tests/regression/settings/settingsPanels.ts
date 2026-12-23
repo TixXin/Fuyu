@@ -15,6 +15,7 @@ import { checkAgentNoticeSettings } from "./settings-agent-notice";
 import { checkAgentConfigDirs } from "./settings-agent-config-dirs";
 import { checkClaudeGap } from "./settings-claude-gap";
 import { checkUsageRingsRecovery } from "./settings-usage-rings";
+import { checkWorkbuddyBalance } from "./settings-workbuddy-balance";
 import { checkCostBreakdown } from "./settings-cost-breakdown";
 import { checkMessageNotice, checkMessageSources } from "./settings-im-sources";
 import { checkThemeMarket } from "./settings-theme-market";
@@ -47,7 +48,7 @@ export async function checkPanelSettings({ check, click, element, openPage, sett
   await click(".appearance-reset"); await click(".appearance-reset--danger");
   check(storedSettings().opacity === DEFAULT_SETTINGS.opacity && storedSettings().carryOverIncompleteTodos === false, "Confirming resets the appearance and keeps todo settings");
   await openPage("themeStyle"); await checkPanelFadeSettings(check); await checkIdleDimSettings(check); await checkGlassLooks(check); await checkNotchPreview(check);
-  await openPage("agentRings"); await checkClaudeGap(check, openPage); await checkUsageRingsRecovery(check); await checkCostBreakdown(check);
+  await openPage("agentRings"); await checkClaudeGap(check, openPage); await checkUsageRingsRecovery(check); await checkCostBreakdown(check); await checkWorkbuddyBalance(check, settingRow);
   await openPage("agentAlerts"); await checkAgentNoticeSettings(check);
   await openPage("islandLayout"); await checkIslandLayout(check); await checkIslandPages(check); await checkCustomPanels(check);
   await checkCollapsedLanes(check);

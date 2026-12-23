@@ -664,6 +664,7 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 |---|---|---|---|---|
 | `claudeCode` | true | 布尔 | `claude-usage` 插件配置（plugins.yml，等于默认值不写） | 否（同步名单只收 `@作者/名字` 形式的插件 id，内置插件不进） |
 | `codex` `antigravity` `glm` `kimi` `cursor` `workbuddy` `dsh` | false | 布尔 | 同上 | 否 |
+| `workbuddyBalance` | true | 布尔：读 WorkBuddy 国内版的可用积分；只在关掉时写 `false`，写成别的值也算关；`plugins.yml` 里这一段读不出（写坏、写成一行、缩进认不出）时算关，存不进去时开关下面写原因 | 同上 | 否，也不随配置档走 |
 | `show` | used | used / remaining | 同上 | 否 |
 | `collapsedBar` / `collapsedBarThreshold` | off / 75 | off、high、always / 60、70、75、80、90 | 同上 | 否 |
 | `askWhenStale` | true | 布尔：本地数字旧了去补查 | 同上 | 否 |
@@ -697,9 +698,11 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 | GLM、Kimi | 存的 Key，或 Claude 配置 / 环境变量里的 Key | 60 秒 / 10 秒 | 15 秒 |
 | OpenRouter、New API、Sub2API | 用户填的 Key 和地址 | 5 分钟 / 10 秒 | 15 秒 |
 | DSH | 本机凭据，问 DeepSeek 余额或平台账户 | 60 秒 / 10 秒 | 8 秒 |
-| WorkBuddy | 只读本地日志，不联网；数字是最近 7 天用掉的积分，没有余额 | 30 秒 / 2 秒 | — |
+| WorkBuddy 已用积分 | 只读本地日志，不联网；数字是最近 7 天用掉的积分 | 30 秒 / 2 秒 | — |
+| WorkBuddy 国内版可用积分（B132，默认开） | 交给本机正在运行的 WorkBuddy 去查：`~/.workbuddy/wbipc/endpoint.json` 给的命名管道（Mac 是 Unix socket）。只查写死的 `/billing/meter/get-user-resource-summary`，结果是空的才查 `/v2/billing/meter/get-enterprise-user-usage` | 5 分钟 / 60 秒；没开、没登录、连不上等 60 秒，其他失败从 5 分钟翻倍到 1 小时 | 15 秒 |
 
 - **平常**：界面每 30 秒读一次，只在页面可见时读。已用 ≥70% 变黄、≥90% 变红；选「显示剩余」时颜色仍按已用算。环外圈 5 小时、内圈 7 天（没有周限额的用月）。
+- **WorkBuddy 可用积分**：只在 Agent 页打开着，或收起条用量环的悬停卡片正显示它时才查；后台和手机都不触发，手机只收到已有的结果，并和其他用量一起加密存在手机上。设置里的说明要写清：会读 WorkBuddy 留在本机的连接密钥、结果存在哪、可能不符合它的用户协议（最重可能封号甚至注销账号）。岛自己弹出的提醒卡、审批卡不算打开 Agent 页，不查；卡收起的那一下也不查。返回里有负数或不认识的单位时算「认不出」，不显示 0，也不跳过那一项。手机在数字旁写它自己的读取时间。选「剩余」时主数字是可用积分，选「已用」时写在悬停卡片里，不限额写「不限额」。读不到时写原因，不写 0；有上次的结果就留着并写明时间，最多留 24 小时。悬停卡片写明怎么读到的、能在设置里关掉。国际版不读，只给「查看积分」。
 - **过期**：数字超过 15 分钟算旧，环变灰，多一行「数据旧了」，写来源和原因。快照之后已过重置时间的窗口不再显示；全过期的那家写成「已过期」，不消失。
 - **空的**：没快照时环是灰底空轨道。Cursor 没装、没登录或没数字时，环整个不出现。会话环没有会话时不出现。`agents` 插件关掉时 Claude、Codex 没数字并说明原因。
 - **出错**：原因分开说（没登录、登录过期、被拒、限流、没代理、断网、接口变了等）。限流、断网、接口变了时保留上次的数字，再加一行原因。没登录、登录过期、被拒、自定义网关这几种，Antigravity、Cursor、GLM、Kimi、中转站、DSH 会清掉旧数字只写原因；Claude 一直保留。
@@ -749,12 +752,15 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 21. 单行超过 32 MiB 的日志只跳过那一行，其余照算；同一会话在两处只算一次。`1b6c50048`
 22. 用量环在浅色和深色下都看得清。`d04966027`（只核对了提交和颜色变量，没实际看画面）
 23. 把用量环或用量栏的来源全部关掉后，必须还留着能重新打开的地方。`011325393`
+24. WorkBuddy 可用积分：不读、不解登录令牌；两个查询地址写死，页面和插件都传不进地址；握手用的 `ticket` 不进日志、不给页面、不落盘。(B132)
+25. WorkBuddy 可用积分：发任何东西之前先确认管道另一头是当前用户的进程，再验过对方的证明才发自己的；认不出就停。(B132)
+26. WorkBuddy 可用积分：没有国内版会话记录的电脑完全不连；关掉开关立刻断开、清掉内存里的结果；`plugins.yml` 还没读出来、这一段读不出，或文件里没有这一项而 `builtin-switches.json` 记着「关」（恢复了旧备份、退回旧版再升上来）时，都不能当成默认开去连，设置里也显示成关。(B132)
 
 ### 6. 数据和对外接口
 
 - 数据目录文件：`agent-quota-state.json`（已提醒过的重置卡，≤200）、`quota-reset-subs.json`、`reset-feed-state.json`（≤500 个 id）、`agent-prices.json`（每 24 小时更新，失败 1 小时后再试）、`agent-token-history.json`（≤2 MiB、≤2000 条文件记录）。额度 / 预算「已提醒」只在内存：重启后额度先静默记一次，预算仍超就再提醒一次。
 - 只读别家：`~/.claude/projects`、`~/.config/claude/projects`、`CLAUDE_CONFIG_DIR`、Codex 的 `sessions` 与 `archived_sessions`、`~/.gemini/antigravity*/daemon`、Cursor `state.vscdb`、`.dsh*`、`~/.workbuddy*`。
-- 命令：`refresh_claude_usage`（返回 null 或剩余秒数）、`get_agent_usage`、`get_codex_usage`、`get_antigravity_usage`、`get_cursor_usage`、`get_plan_usage`、`get_hover_usage`、`set_plan_key`、`has_plan_key`、`get_plan_key`、`has_plan_config_key`、`set_relay_key`、`get_relay_key`、`get_agent_cost`、`get_agent_token_history`、`get_quota_reset_subs`、`set_quota_reset_subs`、`get_official_reset_feed`、`check_official_reset_feed`、`get_agent_tide`。
+- 命令：`refresh_claude_usage`（返回 null 或剩余秒数）、`get_agent_usage`、`get_codex_usage`、`get_antigravity_usage`、`get_cursor_usage`、`get_plan_usage`、`get_hover_usage`、`get_workbuddy_balance`（只收 `refresh`）、`set_plan_key`、`has_plan_key`、`get_plan_key`、`has_plan_config_key`、`set_relay_key`、`get_relay_key`、`get_agent_cost`、`get_agent_token_history`、`get_quota_reset_subs`、`set_quota_reset_subs`、`get_official_reset_feed`、`check_official_reset_feed`、`get_agent_tide`。
 - 事件：`quota-reset-subs-changed`、`official-reset-feed-updated`、`agent-tide-updated`。
 - 插件服务 `agents/v1` 的 `usage({ refresh? })` → `claude`、`codex`、`extra`、`prefs`；会话环用 `sessions()`。
 - 提醒 id 前缀 `agent-quota:`、`agent-reset:`；点提醒进 Agent 页，官网重置只开 https 链接。

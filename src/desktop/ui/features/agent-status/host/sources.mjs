@@ -90,15 +90,25 @@ const usageCredits = (credits) => {
   };
 };
 
+const usageCreditsLeft = (left) => {
+  if (!isObject(left)) return null;
+  const remaining = number(left.remaining);
+  const updatedAt = number(left.updatedAt);
+  if (updatedAt === null || (left.unlimited !== true && remaining === null)) return null;
+  return { ...(remaining === null ? {} : { remaining }), unlimited: left.unlimited === true, updatedAt };
+};
+
 const usageBalance = (balance) => {
   if (!isObject(balance)) return undefined;
   const wallets = Array.isArray(balance.wallets) ? balance.wallets.map(usageWallet).filter(Boolean) : [];
   const credits = usageCredits(balance.credits);
+  const creditsLeft = credits && usageCreditsLeft(balance.creditsLeft);
   if (wallets.length === 0 && !credits) return undefined;
   return {
     ...(typeof balance.available === "boolean" ? { available: balance.available } : {}),
     ...(wallets.length > 0 ? { wallets } : {}),
     ...(credits ? { credits } : {}),
+    ...(creditsLeft ? { creditsLeft } : {}),
   };
 };
 

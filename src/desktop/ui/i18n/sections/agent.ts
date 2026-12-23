@@ -1,3 +1,4 @@
+import { workbuddyBalanceEn, workbuddyBalanceZhCN, type WorkbuddyBalanceText } from "./workbuddyBalance.ts";
 export type AgentText = {
   running: (provider: string) => string;
   failed: (provider: string) => string;
@@ -168,6 +169,7 @@ export type AgentText = {
     creditsUnit: string;
     creditsToday: (today: string) => string;
     noBalance: string;
+    available: WorkbuddyBalanceText;
     viewCredits: string;
     viewCreditsOf: Record<"cn" | "ai", string>;
     viewCreditsHint: (site: string) => string;
@@ -549,6 +551,7 @@ export const zhCN: AgentText = {
     creditsUnit: "已用积分 · 7 天",
     creditsToday: (today) => `今日已用 ${today}`,
     noBalance: "读不到余额",
+    available: workbuddyBalanceZhCN,
     viewCredits: "查看积分",
     viewCreditsOf: { cn: "查看国内版积分", ai: "查看国际版积分" },
     viewCreditsHint: (site) => `在浏览器里打开 ${site} 的用量页，可能要先登录`,
@@ -936,6 +939,7 @@ export const en: AgentText = {
     creditsUnit: "used credits · 7d",
     creditsToday: (today) => `${today} used today`,
     noBalance: "Balance n/a",
+    available: workbuddyBalanceEn,
     viewCredits: "View credits",
     viewCreditsOf: { cn: "View credits (China)", ai: "View credits (global)" },
     viewCreditsHint: (site) => `Opens the usage page on ${site} in your browser; you may need to sign in`,

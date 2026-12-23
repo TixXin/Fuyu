@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.39.6
+
+- 电脑上读到 WorkBuddy 国内版的可用积分后，用量里一起带给手机；手机不会让电脑为此多查一次。
+
+- When the computer has read the credits left in WorkBuddy (China edition), they now reach the phone with the usage; the phone never makes the computer ask for them.
+
 ## 0.39.5
 
 - 已配对手机的记录有一次读不出时，不再换新的电脑编号、清空配对：先重试，仍读不出就保留原文件、不覆盖，能读到后自动恢复；文件损坏时改名留底，重启浮屿后可以重新配对。这段时间里走直连的手机会收到「电脑暂时读不到配对记录」，不会被当成取消了配对。

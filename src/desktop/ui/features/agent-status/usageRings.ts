@@ -1,4 +1,5 @@
-import type { AgentUsageRingStyle, AgentUsageSource } from "./agentSettings.ts";
+import { balanceShare } from "../../lib/agent-usage/balance.ts";
+import type { AgentUsageRingStyle, AgentUsageShow, AgentUsageSource } from "./agentSettings.ts";
 import type { CreditFigures } from "./usage.ts";
 
 export type RingGeometry = {
@@ -107,10 +108,15 @@ export function creditRingActive(credit: CreditFigures): boolean {
   return Number.isFinite(amount) && amount > 0;
 }
 
-export function creditRingSpec(credit: CreditFigures, style: AgentUsageRingStyle): RingArcSpec {
+export function creditRingSpec(credit: CreditFigures, style: AgentUsageRingStyle, show: AgentUsageShow = "used"): RingArcSpec {
   const { size, strokeWidth } = ringGeometry(style);
   const center = size / 2;
   const radius = (size - strokeWidth) / 2 - 0.3;
+  const balance = show === "remaining" && credit.kind === "credits" ? credit.balance : undefined;
+  if (balance && (balance.unlimited || balance.remaining !== null)) {
+    const share = balanceShare(balance);
+    return { kind: "circle", cx: center, cy: center, r: radius, strokeWidth, dash: share === null ? 0 : visibleDash(share * 100), used: share === null ? 0 : 100 - share * 100 };
+  }
   const active = creditRingActive(credit);
   return { kind: "circle", cx: center, cy: center, r: radius, strokeWidth, dash: active ? 100 : 0, used: active ? 50 : 0 };
 }

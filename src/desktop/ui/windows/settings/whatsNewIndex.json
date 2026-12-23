@@ -96,6 +96,18 @@
         "group": "Session list",
         "title": "List other sessions from Orca"
       }
+    },
+    {
+      "page": "agentRings",
+      "since": "next",
+      "zh-CN": {
+        "group": "WorkBuddy 可用积分",
+        "title": "显示 WorkBuddy 可用积分"
+      },
+      "en": {
+        "group": "WorkBuddy credits left",
+        "title": "Show WorkBuddy credits left"
+      }
     }
   ]
 }

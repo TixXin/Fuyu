@@ -54,6 +54,10 @@
   color: var(--text-3);
 }
 
+.island-hover-card__line--wrap {
+  white-space: normal;
+}
+
 .island-hover-card__dot {
   flex: 0 0 auto;
   width: 6px;

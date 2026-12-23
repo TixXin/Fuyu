@@ -13,7 +13,7 @@ type HoverOnlyUsageGaugeProps = {
 
 export function HoverOnlyUsageGauge({ providers, islandHovered = true }: HoverOnlyUsageGaugeProps) {
   const t = useTranslation();
-  const { items, now, refresh } = useHoverUsages(providers);
+  const { items, now, refresh, askBalance } = useHoverUsages(providers);
   const lines = useMemo(
     () => providers.flatMap((provider) => hoverProviderLines(items[provider.id], provider, now, t.claudeUsage)),
     [providers, items, now, t],
@@ -21,7 +21,7 @@ export function HoverOnlyUsageGauge({ providers, islandHovered = true }: HoverOn
   const label = t.claudeUsage.hoverOnlyLabel(lines.map((line) => line.text).join("; "));
 
   return (
-    <IslandHoverCard lines={lines} suppressed={!islandHovered}>
+    <IslandHoverCard lines={lines} suppressed={!islandHovered} onOpen={askBalance}>
       <button
         className="claude-usage-gauge"
         type="button"

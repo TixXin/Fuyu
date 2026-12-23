@@ -10,7 +10,9 @@ import { noticeOptionsOf } from "../../../src/desktop/ui/features/agent-status/n
 import type { PreviewEvent } from "../../../src/desktop/ui/features/agent-status/reminder-settings/previewEvents";
 import { previewSamples } from "../../../src/desktop/ui/features/agent-status/reminder-settings/previewSamples";
 import { DEFAULT_AGENT_SOUND_SETTINGS, saveAgentSoundSettings } from "../../../src/desktop/ui/features/agent-status/sounds/storage";
+import { useWorkbuddyBalance } from "../../../src/desktop/ui/features/agent-status/credits/useWorkbuddyBalance";
 import { isTestSession, testNoticeRequest } from "../../../src/desktop/ui/features/agent-status/testNotice";
+import type { AgentUsages } from "../../../src/desktop/ui/features/agent-status/usage";
 import { useIslandAgentAlerts } from "../../../src/desktop/ui/features/agent-status/useIslandAgentAlerts";
 import type { IslandHost } from "../../../src/desktop/ui/features/plugin-kernel/islandHost";
 import { zhCN } from "../../../src/desktop/ui/i18n/sections/settings/agentNotice";
@@ -24,7 +26,7 @@ saveAgentSoundSettings({ ...DEFAULT_AGENT_SOUND_SETTINGS, enabled: false });
 saveAgentApprovalSettings({ onIsland: true, whenInFront: true });
 
 const STAY_MS = 400;
-const SETTINGS: IslandSettings = { ...DEFAULT_SETTINGS, agentAlertSeconds: STAY_MS / 1000, agentAlertStarted: "off" };
+const SETTINGS: IslandSettings = { ...DEFAULT_SETTINGS, agentAlertSeconds: STAY_MS / 1000, agentAlertStarted: "off", agentStatusEnabled: true, agentShowUsage: true, agentHiddenProviders: [], agentUsageHidden: [] };
 const SAMPLE = zhCN.preview.sample;
 const samples = previewSamples(SAMPLE);
 const REAL: AgentApprovalRequest = {
@@ -35,6 +37,8 @@ const LISTED: AgentSessionSummary[] = [{
   provider: "claudeCode", sessionId: "real", cwd: "/Users/me/projects/Fuyu", title: "真的会话", model: null, effort: null,
   phase: "waiting", lastMessage: null, updatedAt: 0, host: null, turnStartedAt: null,
 }];
+const USAGES = { credits: { workbuddy: { editions: ["cn"] } } } as unknown as AgentUsages;
+const asked = () => calls.filter((command) => command === "get_workbuddy_balance").length;
 const NO_UNSEEN = new Set<string>();
 const never = async () => () => {};
 const host: IslandHost = { listenHover: never, listenOutsideClick: never, setOutsideClickWatch: async () => {}, listenBannerHover: never, setBannerRect: async () => {} };
@@ -80,6 +84,7 @@ function Harness() {
   const collapseIsland = useCallback(() => changeIsland((current) => ({ ...current, mode: "collapsed" })), []);
   const shown = useIslandAgentAlerts({ sessions: LISTED, unseen: NO_UNSEEN, settings: SETTINGS, enabled, mode: state.mode, page: state.page, openIslandPage, collapseIsland, host });
   live.alerts = shown;
+  useWorkbuddyBalance(USAGES, SETTINGS, { mode: state.mode, page: state.page, alertPopup: shown.alertPopup });
   if (state.mode !== "expanded" || state.page !== "agents") return null;
   return (
     <AgentSessionsPanel
@@ -163,6 +168,23 @@ try {
   check((await send("approval")) === "shown" && (await until(() => open() && title().includes(SAMPLE.approvalTitle))) && !card(), "「在岛上审批」关着时，等你确认显示成等你处理的通知");
   await act(async () => setIsland({ mode: "collapsed", page: "agents" }));
   check((await until(() => !live.alerts?.alertedSession)) && decisions.length === 1, "手动收起岛，测试通知跟着清掉");
+
+  await wait(700);
+  check(asked() === 0, "弹过的提醒卡和审批卡，连同它们收起的那一下，都没去查 WorkBuddy 积分");
+  await act(async () => setIsland({ mode: "expanded", page: "agents" }));
+  check(await until(() => asked() === 1), "自己打开 Agent 页才查一次");
+  await act(async () => setIsland({ mode: "collapsed", page: "agents" }));
+  saveAgentApprovalSettings({ onIsland: true, whenInFront: true });
+  await storage(AGENT_APPROVAL_STORAGE_KEY);
+  await act(async () => { await emit("agent-approval-requested", { ...REAL, id: 42 }); });
+  check((await until(() => open() && card() && live.alerts?.alertPopup)), "真的审批又弹出来");
+  await wait(700);
+  check(asked() === 1, "审批卡一直开着也不查");
+  await until(() => button("允许") && !button("允许")!.disabled);
+  await click(button("允许"));
+  await until(() => island.mode === "collapsed");
+  await wait(700);
+  check(asked() === 1, "审批处理完、岛收起时也不查");
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";
