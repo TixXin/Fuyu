@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -22,7 +22,7 @@ async function until(check, ms = 5000) {
   return check();
 }
 
-async function open(saved, { failures = 0, code = -32000, silent = false } = {}) {
+async function open(saved, { failures = 0, code = -32000, silent = false, records = () => [], silentStandby = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "timer-ringing-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "plugins.yml"), "[]\n");
@@ -33,11 +33,18 @@ async function open(saved, { failures = 0, code = -32000, silent = false } = {})
   const toHost = new PassThrough();
   const fromHost = new PassThrough();
   const told = [];
+  const standby = [];
   let left = failures;
   const write = (message) => toHost.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
   createInterface({ input: fromHost }).on("line", (line) => {
     const { id, method, params } = JSON.parse(line);
     if (method === "timers.ringing") told.push(params);
+    if (method === "timers.standby") {
+      if (silentStandby) return;
+      standby.push(params);
+      write({ id, result: records(params) });
+      return;
+    }
     if (id === undefined || (silent && method === "timers.ringing")) return;
     if (method === "timers.ringing" && left > 0) {
       left -= 1;
@@ -50,7 +57,7 @@ async function open(saved, { failures = 0, code = -32000, silent = false } = {})
   await host.settle();
   const call = (method, params) => host.serviceHub.windowCall("service.call", { service: "timers/v1", method, params }, "main");
   const waiting = () => host.status().find((plugin) => plugin.id === "timer").usage.timers;
-  return { told, call, waiting, host, warned: () => logged, act: (id, action) => write({ method: "event", params: { name: "timers.acted", data: { id, action } } }) };
+  return { told, standby, dir, call, waiting, host, warned: () => logged, act: (id, action) => write({ method: "event", params: { name: "timers.acted", data: { id, action } } }) };
 }
 
 test("the kernel hears a countdown ring once, and when it stops ringing", async () => {
@@ -170,4 +177,54 @@ test("timers unlocked on list immediately report ringing entries to the kernel a
     ],
     fresh: true,
   });
+});
+
+const overdue = (id) => ({ id, kind: "countdown", durationMs: 60_000, elapsedMs: 0, runningSince: Date.now() - 120_000, alerted: false });
+const savedTimers = (dir) => JSON.parse(readFileSync(join(dir, "data", "timer", "timers.json"), "utf8")).timers;
+
+test("the kernel always knows when the running countdowns are due", async () => {
+  const { standby, call } = await open();
+  assert.deepEqual(standby, [{ timers: [], merged: [] }]);
+  const { timer } = await call("start", { kind: "countdown", durationMs: 60_000 });
+  await call("start", { kind: "stopwatch" });
+  await call("start", { kind: "countdown", durationMs: 60_000, hidden: true });
+  assert.ok(await until(() => standby.length === 2));
+  assert.deepEqual(standby[1], { timers: [{ id: timer.id, durationMs: 60_000, dueAt: timer.runningSince + 60_000 }], merged: [] });
+  await call("pause", { id: timer.id });
+  assert.ok(await until(() => standby.length === 3));
+  assert.deepEqual(standby[2].timers, []);
+});
+
+test("a countdown the kernel rang meanwhile is not rung again, and the kernel hears it was taken over", async () => {
+  const old = overdue("old");
+  let asked = 0;
+  const records = () => (asked++ === 0 ? [{ id: "old", durationMs: 60_000, dueAt: old.runningSince + 60_000, outcome: "rung" }] : []);
+  const { told, standby, dir, call } = await open({ version: 1, timers: [old] }, { records });
+  assert.ok(await until(() => standby.length === 2));
+  assert.deepEqual(standby[1], { timers: [], merged: ["old"] });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual(told, [{ timers: [{ id: "old", durationMs: 60_000 }], fresh: false }]);
+  assert.deepEqual((await call("list", null)).timers.map(({ id, alerted }) => [id, alerted]), [["old", true]]);
+  assert.equal(savedTimers(dir)[0].alerted, true);
+});
+
+test("a countdown closed or put off while the plugin was away stays that way", async () => {
+  const dueAt = Date.now() + 240_000;
+  let asked = 0;
+  const answer = [
+    { id: "closed", durationMs: 60_000, dueAt: Date.now() - 30_000, outcome: "removed" },
+    { id: "later", durationMs: 360_000, dueAt, outcome: "snoozed" },
+  ];
+  const { told, standby, call } = await open({ version: 1, timers: [overdue("closed"), overdue("later")] }, { records: () => (asked++ === 0 ? answer : []) });
+  assert.ok(await until(() => standby.length === 2));
+  assert.deepEqual(standby[1], { timers: [{ id: "later", durationMs: 360_000, dueAt }], merged: ["closed", "later"] });
+  assert.deepEqual((await call("list", null)).timers.map(({ id, alerted }) => [id, alerted]), [["later", false]]);
+  assert.deepEqual(told, []);
+});
+
+test("a kernel that does not answer does not keep a countdown from ringing", async () => {
+  const { told, call } = await open(undefined, { silentStandby: true });
+  const { timer } = await call("start", { kind: "countdown", durationMs: 1000 });
+  assert.ok(await until(() => told.length === 1, 6000));
+  assert.deepEqual(told[0].timers.map(({ id }) => id), [timer.id]);
 });

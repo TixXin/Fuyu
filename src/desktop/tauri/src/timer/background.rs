@@ -15,7 +15,11 @@ use fuyu_kernel::{
 };
 use serde_json::{json, Value};
 
-use crate::plugin_kernel::notice_services;
+use super::PLUGIN_ID;
+use crate::plugin_kernel::{builtins, notice_services};
+
+const TIMERS_FILE: [&str; 4] = ["plugins-v3", "data", PLUGIN_ID, "timers.json"];
+const SOUND_KEY: &str = "sound";
 
 struct ShellTimerHost;
 
@@ -31,16 +35,28 @@ impl TimerHost for ShellTimerHost {
     fn home(&self) -> Option<PathBuf> {
         crate::home_dir::current().map(std::path::Path::to_path_buf)
     }
+
+    fn timers_file(&self) -> Option<PathBuf> {
+        Some(self.home()?.join(TIMERS_FILE.iter().collect::<PathBuf>()))
+    }
+
+    fn countdowns_on(&self) -> bool {
+        builtins::is_enabled(PLUGIN_ID)
+    }
+
+    fn sound_on(&self) -> bool {
+        builtins::config(PLUGIN_ID).get(SOUND_KEY) != Some(&Value::Bool(false))
+    }
 }
 
-struct Timers {
-    service: Arc<TimerService>,
+pub(crate) struct Timers {
+    pub(crate) service: Arc<TimerService>,
     table: CommandTable,
 }
 
 static TIMERS: OnceLock<Timers> = OnceLock::new();
 
-fn timers() -> &'static Timers {
+pub(crate) fn timers() -> &'static Timers {
     TIMERS.get_or_init(|| {
         let service = TimerService::new(crate::todos::shell_env(Arc::new(DefaultHooks)), Arc::new(ShellTimerHost));
         let mut table = CommandTable::new();
@@ -57,6 +73,7 @@ fn forward(name: &str, params: Value) -> Result<Value, CommandError> {
 
 pub(super) fn start() {
     timers().service.start();
+    timers().service.watch_countdowns();
 }
 
 pub(super) fn switch_breaks(on: bool) {

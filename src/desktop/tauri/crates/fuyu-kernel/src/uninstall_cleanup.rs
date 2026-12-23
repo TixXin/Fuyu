@@ -10,6 +10,7 @@ const MANAGED_HOME_ITEMS: &[&str] = &[
     crate::settings_file::ORIGINAL_DIR,
     crate::settings_file::DAMAGED_FILE,
     crate::ui_language::FILE_NAME,
+    crate::timer::standby::FILE_NAME,
     "settings-sync-meta.json",
     "settings-window.json",
     "tray-icon.json",

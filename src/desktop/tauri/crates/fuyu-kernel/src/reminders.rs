@@ -24,6 +24,8 @@ pub trait ReminderSink: Send + Sync {
     fn paused(&self) -> bool {
         false
     }
+
+    fn draw_here(&self, _ids: &BTreeSet<String>) {}
 }
 
 #[derive(Debug, Default)]
