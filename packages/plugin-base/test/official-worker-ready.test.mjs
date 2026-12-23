@@ -155,7 +155,7 @@ function answersAtOnce(pool, domain) {
   const slot = {
     id: ++pool.nextSlotId,
     domain,
-    worker: { terminate: async () => 0 },
+    worker: { once: (_event, done) => done(), postMessage: () => {}, terminate: async () => 0 },
     sharedView: new Int32Array(new SharedArrayBuffer(64)),
     heapUsedBytes: 0,
     assigned: new Set(),
