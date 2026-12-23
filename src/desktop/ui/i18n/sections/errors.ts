@@ -388,6 +388,8 @@ export type ErrorCode =
   | "sync.alreadyEncrypted"
   | "sync.badFolder"
   | "sync.badPassphrase"
+  | "sync.configDamaged"
+  | "sync.configUnreadable"
   | "sync.cryptoDeriveFailed"
   | "sync.cryptoInvalidMeta"
   | "sync.cryptoNewerVersion"
@@ -908,6 +910,8 @@ export const zhCN: ErrorsText = {
     "sync.alreadyEncrypted": "远端已经开启了端到端加密。",
     "sync.badFolder": ({ path }) => `${path} 不是可用于同步的文件夹。`,
     "sync.badPassphrase": "同步口令或恢复密钥不正确。",
+    "sync.configDamaged": "同步设置读不懂了（文件坏了，或是更新版本的浮屿写的），同步已停下。重新设置一次同步就能继续，原来的文件会另存一份。",
+    "sync.configUnreadable": "暂时读不到同步设置，现在先不同步，过几分钟会自动再试。",
     "sync.cryptoDeriveFailed": "派生同步加密密钥失败。",
     "sync.cryptoInvalidMeta": "远端加密元数据损坏或格式无效。",
     "sync.cryptoNewerVersion": "远端加密使用了更新的格式，请先更新浮屿。",
@@ -1425,6 +1429,8 @@ export const en: ErrorsText = {
     "sync.alreadyEncrypted": "End-to-end encryption is already enabled on the remote store.",
     "sync.badFolder": ({ path }) => `${path} is not a folder that can be used for sync.`,
     "sync.badPassphrase": "The sync passphrase or recovery key is incorrect.",
+    "sync.configDamaged": "The sync settings can't be understood (the file is damaged, or a newer Fuyu wrote it), so sync has stopped. Set up sync again to go on; the old file is kept.",
+    "sync.configUnreadable": "The sync settings can't be read right now, so nothing is synced. Trying again in a few minutes.",
     "sync.cryptoDeriveFailed": "Could not derive the sync encryption key.",
     "sync.cryptoInvalidMeta": "The remote encryption metadata is invalid or corrupted.",
     "sync.cryptoNewerVersion": "Remote encryption uses a newer format; update Fuyu first.",

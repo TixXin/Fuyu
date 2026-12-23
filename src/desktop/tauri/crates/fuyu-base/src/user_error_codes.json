@@ -401,6 +401,8 @@
   "sync.alreadyEncrypted",
   "sync.badFolder",
   "sync.badPassphrase",
+  "sync.configDamaged",
+  "sync.configUnreadable",
   "sync.cryptoDeriveFailed",
   "sync.cryptoInvalidMeta",
   "sync.cryptoNewerVersion",

@@ -1129,7 +1129,7 @@ fn unreadable_encrypted_targets_file_keeps_other_entries_and_damaged_file_backs_
             serde_json::from_slice(&std::fs::read(&targets_path).expect("read after held")).expect("parse after held");
         assert_eq!(after_held.len(), 3);
         assert_eq!(
-            crate::sync::config::load(&home).folder.as_deref(),
+            crate::sync::config::load(&home).expect("config").folder.as_deref(),
             Some(folder_a.to_string_lossy().as_ref())
         );
     }

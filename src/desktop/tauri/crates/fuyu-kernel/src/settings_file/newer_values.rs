@@ -20,6 +20,7 @@ use crate::{
         config::{self, SyncBackendKind},
         older_versions::{cut_off, has_old_limits, PRESETS_KEPT},
         settings_meta::{self, SettingsMeta, PRESETS_KEY},
+        stored_file::LoadError,
         Hlc,
     },
     system::update_backup::{store::updates_since, SYNC},
@@ -355,7 +356,11 @@ pub(crate) fn put_back_as(home: &Path, app_data: &Path, me: &str, running: &str)
     let tuck = tuck.filter(|_| tuck_waits).unwrap_or_default();
     let mut repaired = keys.clone();
     let tuck_done = tuck.put_into(&mut repaired);
-    let syncing = config::load(app_data).active_backend() != SyncBackendKind::Off;
+    let syncing = match config::load(app_data) {
+        Ok(config) => config.active_backend() != SyncBackendKind::Off,
+        Err(LoadError::Unreadable(error)) => return Err(error),
+        Err(LoadError::Damaged(_)) => false,
+    };
     let changed_here = |stamp: Option<&Hlc>, unknown: bool| !syncing || stamp.map_or(unknown, |stamp| stamp.device == me);
     let mut done = if kept.newer_versions_wrote_since(home, running) { PutBack::default() } else { kept.put_into(&mut repaired, &changed_here, &meta) };
     done.not_fullscreen_apps = kept.put_not_fullscreen(&mut repaired);

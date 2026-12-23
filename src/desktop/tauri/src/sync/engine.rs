@@ -273,8 +273,8 @@ pub(crate) async fn test_webdav(
     let resolved_password = tauri::async_runtime::spawn_blocking(move || {
         let saved_webdav = SERVICE
             .get()
-            .map(|service| config::load(service.home_dir()).webdav)
-            .unwrap_or(None);
+            .and_then(|service| config::load(service.home_dir()).ok())
+            .and_then(|config| config.webdav);
         resolve_webdav_password_for_saved(
             saved_webdav.as_ref(),
             &parsed_for_blocking,
