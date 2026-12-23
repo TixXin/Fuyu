@@ -23,17 +23,23 @@ export function useVoiceInput() {
   const timer = useRef(0);
   const version = useRef(0);
   const mounted = useRef(true);
+  const isDraftKept = useRef(false);
 
   const show = useCallback((next: VoiceInputView | null) => {
     viewRef.current = next;
     setView(next);
   }, []);
 
+  const leaveRecording = useCallback(() => {
+    show(isDraftKept.current ? { kind: "draft" } : null);
+    isDraftKept.current = false;
+  }, [show]);
+
   const dismiss = useCallback(() => {
     version.current += 1;
     window.clearTimeout(timer.current);
-    show(null);
-  }, [show]);
+    leaveRecording();
+  }, [leaveRecording]);
 
   const flash = useCallback((next: VoiceInputView, ms: number) => {
     if (!mounted.current) return;
@@ -41,9 +47,9 @@ export function useVoiceInput() {
     window.clearTimeout(timer.current);
     show(next);
     timer.current = window.setTimeout(() => {
-      if (mounted.current && version.current === at) show(null);
+      if (mounted.current && version.current === at) leaveRecording();
     }, ms);
-  }, [show]);
+  }, [leaveRecording, show]);
 
   const apply = useCallback((state: VoiceInputState) => {
     if (state.purpose !== undefined || !mounted.current) return;
@@ -51,20 +57,23 @@ export function useVoiceInput() {
       if (viewRef.current?.kind === "recording" || viewRef.current?.kind === "transcribing") {
         version.current += 1;
         window.clearTimeout(timer.current);
-        show(null);
+        leaveRecording();
       }
       return;
     }
     version.current += 1;
     window.clearTimeout(timer.current);
+    const current = viewRef.current;
+    if ((current?.kind === "draft" && !current.saving) || (current?.kind === "note" && current.draftBehind)) isDraftKept.current = true;
     if (state.phase === "recording") show({ kind: "recording", startedAtMs: state.startedAtMs });
     else if (state.phase === "transcribing") show({ kind: "transcribing" });
     else if (state.phase === "failed") flash({ kind: "error", error: state.error }, ERROR_MS);
     else if (state.phase === "result" && state.text.trim()) {
+      isDraftKept.current = false;
       setDraft(state.text);
       show({ kind: "draft" });
     } else flash({ kind: "note", text: "" }, NOTE_MS);
-  }, [flash, show]);
+  }, [flash, leaveRecording, show]);
 
   const latestApply = useRef(apply);
   useEffect(() => { latestApply.current = apply; });

@@ -117,6 +117,27 @@ try {
   await act(async () => { finishStaleSave(); });
   check(note() === "正在听", "上一轮草稿保存完成不会冲掉正在进行的录音");
 
+  const state = (payload: Record<string, unknown>) => act(async () => { await emit("voice-input-state", payload); });
+  const record = () => state({ phase: "recording", startedAtMs: Date.now(), limitSeconds: 120 });
+  await say("还没存的草稿");
+  await record();
+  await state({ phase: "idle" });
+  check(await until(() => input()?.value === "还没存的草稿"), "草稿没存时再录音又取消，草稿还在");
+  await record();
+  await state({ phase: "result", text: " " });
+  check(!input() && note() !== "", "没听清时先说明");
+  check(await until(() => input()?.value === "还没存的草稿", 5000), "没听清之后回到原来的草稿");
+  await record();
+  await state({ phase: "failed", error: { code: "voiceInput.micFailed", message: "Could not use the microphone." } });
+  check(!input() && note() !== "", "录音出错时先说明原因");
+  await act(async () => { page.querySelector<HTMLButtonElement>(".voice-notice__action[aria-label='关闭']")?.click(); });
+  check(input()?.value === "还没存的草稿", "关掉错误提示后回到原来的草稿");
+  await press("Escape");
+  check(!input(), "在草稿上按 Esc 才真的关掉");
+  await record();
+  await state({ phase: "idle" });
+  check(!input() && note() === "", "关掉过的草稿不会再冒出来");
+
   addTodo = async () => undefined;
   await say("准备评审报告");
   check(input()?.value === "准备评审报告" && page.querySelectorAll(".voice-notice__action").length === 4, "最后停在带操作按钮的草稿上");
