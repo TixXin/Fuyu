@@ -47,7 +47,8 @@ fn the_restricted_host_may_read_only_its_plugins_folders_write_only_their_data_a
     let write = |path: PathBuf| format!("--allow-fs-write={}", path.display());
     assert!(node.contains(&"--permission".to_owned()), "{node:?}");
     assert!(node.contains(&"--disable-sigusr1".to_owned()), "{node:?}");
-    assert!(node.contains(&read(app)), "the host reads its own code: {node:?}");
+    assert!(node.contains(&read(app.join("host"))), "the host reads its own code: {node:?}");
+    assert!(!node.contains(&read(app)), "the folder above can hold other plugins' data: {node:?}");
     assert!(node.contains(&read(dir.join("plugins.yml"))));
     assert!(node.contains(&read(dir.join("packages").join("@ann").join("hand"))));
     assert!(node.contains(&write(dir.join("data").join("@ann").join("hand"))));
@@ -175,8 +176,8 @@ fn aliased_host_and_data_folders_grant_both_given_and_canonical_paths() {
     let read = |path: PathBuf| format!("--allow-fs-read={}", path.display());
     let write = |path: PathBuf| format!("--allow-fs-write={}", path.display());
 
-    assert!(all.contains(&read(alias_app.join("plugins-v3"))), "{all:?}");
-    assert!(all.contains(&read(canon_app.clone())), "{all:?}");
+    assert!(all.contains(&read(alias_app.join("plugins-v3").join("host"))), "{all:?}");
+    assert!(all.contains(&read(canon_app.join("host"))), "{all:?}");
     assert!(all.contains(&read(alias_data.join("plugins-v3").join("packages").join("@ann").join("hand"))), "{all:?}");
     assert!(all.contains(&read(canon_data.join("packages").join("@ann").join("hand"))), "{all:?}");
     assert!(all.contains(&write(alias_data.join("plugins-v3").join("data").join("@ann").join("hand"))), "{all:?}");

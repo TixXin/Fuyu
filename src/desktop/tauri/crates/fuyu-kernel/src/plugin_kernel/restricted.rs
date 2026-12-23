@@ -63,7 +63,7 @@ fn under(root: &Path, id: &str) -> PathBuf {
 
 pub fn host_root(files: &HostFiles, dev_root: &Path) -> PathBuf {
     if files.bundled {
-        files.script.parent().and_then(Path::parent).map_or_else(|| files.script.clone(), Path::to_path_buf)
+        files.script.parent().map_or_else(|| files.script.clone(), Path::to_path_buf)
     } else {
         dev_root.to_path_buf()
     }
