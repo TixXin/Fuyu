@@ -237,3 +237,95 @@ last_reviewed: 2026-12-23
 | G110 | 锁屏和解锁推给手机（`desktop.lock`）；电脑保持唤醒的状态变化推 `desktop.keepAwake` | `M/handlers.ts` 的 `onLock`、`M/keepAwakeBridge.ts:69-114` |
 
 没找到电脑端「从睡眠醒来」的专门处理：直连靠探活断掉旧连接，中转靠连接出错后重连（推出来的）。
+
+## 8. 看会话、点审批、遥控
+
+### 8.1 看会话
+
+| 编号 | 规则 | 代码 |
+|---|---|---|
+| G111 | 会话列表带上每条待审批的个数；看对话、工具输出、用量、斜杠命令都不另设授权（配上了就能看） | `M/handlers.ts:231-262,306`、`M/sessionCounts.ts` |
+| G112 | 对话一页 1–200 条；`cursor`（往后）和 `before`（往前翻）不能同时用；旧电脑端不认 `before` 时退回普通一页 | `M/handlers.ts:242-255` |
+| G113 | 实时更新只发给订阅了那条会话的手机；每台手机最多订 8 条，再多丢最早的；断开就全退订 | `M/handlers.ts:83-135,343,366` |
+| G114 | 工具输出上限：直连 256KB，中转 32KB | `M/toolOutput.ts:1-7` |
+| G115 | 斜杠命令最多 100 个、说明 120 字；电脑端不支持时给空列表不报错 | `M/slashCommands.ts` |
+
+### 8.2 点审批
+
+授权和能不能放行见第 5.1、6.1 节。
+
+| 编号 | 规则 | 代码 |
+|---|---|---|
+| G116 | 新审批和关掉的审批实时推给手机，同时推一次会话变化 | `M/handlers.ts:330-338` |
+| G117 | 发给手机前按这台电脑的授权过滤：没到最高档就去掉「本会话允许」的范围；提问解析不出就标不可决定 | `M/approvalScope.ts:62-91` |
+| G118 | 决定有四种：`allow`、`deny`、`allowSession`、`answer`。`answer` 不能带附言，范围编号只能配 `allowSession`，答案只能配 `answer` | 同上 `:104-133` |
+| G119 | 电脑端错误原样换成手机错误码（见 9.3） | 同上 `:8-18,93-102` |
+
+### 8.3 发话和打断
+
+| 编号 | 规则 | 代码 |
+|---|---|---|
+| G120 | 文字最长 32768；带附件时可以没文字，拼上附件路径后仍不能超 32768 字节；最多 5 个附件 | `M/handlers.ts:61-81,281-298` |
+| G121 | 同一台手机同一个 `clientId`，24 小时内（最多记 500 个）只发一次；没发成功的可以重发 | `M/sendOnce.ts:1-37` |
+| G122 | 抢前台代为输入要电脑开着「允许远程控制电脑」，且手机要求了或这条会话只能这样发 | `M/handlers.ts:151-155,301` |
+| G123 | 会话在等人回应时不能发（`SESSION_BUSY`）；在跑时只有 `steer`（插话）能发，只有 Claude Code 和 Codex 支持 | `K/agent_status/control/mod.rs:62-78` |
+| G124 | 正文为空或带换行、制表以外的控制字符拒（`BAD_TEXT`） | 同上 `:50-61` |
+| G125 | 手机开的会话续聊时再查一遍：新建会话开关还开着、开它的手机还在名单且指纹没变、权限模式没超上限、同时运行不超过 2 个 | `K/agent_status/control/phone_follow_up.rs:188-300` |
+| G126 | 发不了时给原因码，手机按它说明（要装编辑器扩展、界面类会话不支持、没有可用通道、缺辅助功能权限等） | `K/agent_status/control/classify.rs:92-124`、`K/agent_status/control/l1.rs:586-640` |
+| G127 | 打断直接转给主程序，插件这层不另加条件 | `M/handlers.ts:305` |
+| G128 | 旧电脑端没有控制服务时，能力查询回「只能看」（`DESKTOP_TOO_OLD`） | 同上 `:263-280` |
+
+### 8.4 传附件给会话
+
+| 编号 | 规则 | 代码 |
+|---|---|---|
+| G129 | 要开着「允许远程控制电脑」，会话得在这台电脑上、而且能发话 | `M/handlers.ts:168-215` |
+| G130 | 单个上限：局域网和 Tailscale 20MB，中转 5MB；每会话 50 个、50MB，总共 200 个、200MB；每台手机同时传 3 个 | `M/sessionAttachmentRules.ts:3-12,75-77`、`M/sessionAttachments.ts:196-216` |
+| G131 | 扩展名白名单（图片、PDF、文本和数据类），不在名单的一律改成 `.bin`；文件名去路径、去非法字符 | `M/sessionAttachmentRules.ts:14-50` |
+| G132 | 存在插件数据目录，目录和文件只给本人读写；24 小时过期；额度不够只回收这台手机自己传的 | `M/sessionAttachments.ts:99-171,224-228` |
+| G133 | 别的手机不能接着传、不能引用别人的附件 | 同上 `:186-190,335-346` |
+
+### 8.5 功能面板里的遥控
+
+档位见第 5.2 节，桌面视图和剪贴板的禁区见第 6.2、6.3 节。
+
+| 编号 | 规则 | 代码 |
+|---|---|---|
+| G134 | 文件中转：直连单个 100MB、中转 3MB（中转上故意放慢），每台手机同时 3 个，闲置 60 秒作废；重名自动改名；收到后电脑上提示 | `M/shelfTransfer.ts:7-12,58-91,200`、`M/shelfNotices.ts` |
+| G135 | 剪贴板图片：原图上限直连 20MB、中转 5MB，大的分块传 | `M/clipboardSurface.ts:11-16,100-118` |
+| G136 | 动作的输出截 2000 字 | `M/actionsSurface.ts:35-37` |
+| G137 | 别的插件的面板：调用 15 秒没回应算超时；插件停了待回的调用全部失败 | `M/mobileService.ts:8,188-223` |
+| G138 | 待办、外观、用量另有直接方法（`todos.*`、`appearance.get`、`agents.usage`），不走面板授权 | `M/handlers.ts:239-241,309-326` |
+
+## 9. 出错时的提示
+
+### 9.1 电脑设置页
+
+| 代码 | 中文大意 |
+|---|---|
+| `PORT_IN_USE` | 端口被占，换一个 |
+| `LISTEN_FAILED` | 直连端口开不了，检查防火墙 |
+| `NO_ADDRESS` | 直连和中转都没开，手机连不上 |
+| `NOT_RUNNING` | 先打开手机远控 |
+| `START_FAILED` | 启动失败；认不出的错误码也显示这句 |
+| `BOOK_UNREADABLE` | 名单暂时读不出，读到会自动恢复，不用重配 |
+| `BOOK_DAMAGED` | 名单坏了，原文件留着没覆盖；重启浮屿后重新配对 |
+
+原文在 `M/text.ts`；`M/settings.tsx` 按代码取句子。中转另有状态：连接中、已连上、断开重连、拒绝连接、已停止，外加电脑时间差超过 5 分钟的专门提示。
+
+### 9.2 中英文
+
+设置页和配对提示两套文案一一对应（`M/text.ts`）。发给手机的错误多是「错误码加一句英文」，手机按错误码出自己的中英文。
+
+### 9.3 发给手机的错误码
+
+| 类别 | 错误码 |
+|---|---|
+| 握手被拒 | `replayed`、`pairing-expired`、`too-many-devices`、`not-paired`、`records-unreadable`、`pair-closed`、`upgrade-required`、`rejected`、`rate-limited`、`busy`、`timeout` |
+| 请求通用 | `UNKNOWN_METHOD`、`BAD_PARAMS`、`FAILED`、`UNSUPPORTED`、`UNAVAILABLE` |
+| 审批 | `PERMISSION_DENIED`、`NOT_PERMITTED`、`SCOPE_MISMATCH`、`NOT_FOUND`、`ALREADY_DECIDED`、`RATE_LIMITED`、`UNSUPPORTED_KIND` |
+| 功能面板 | `UNKNOWN_SURFACE`、`NOT_DECLARED`、`NOT_GRANTED`、`TIMEOUT`、`TOO_LARGE`、`BUSY`、`SYSTEM_NOT_GRANTED`、`COMPUTER_NOT_GRANTED`、`OS_NOT_ALLOWED`、`STOPPED`、`FAVORITE_PROTECTED`、`UNSUPPORTED_VIEW` |
+| 发话和附件 | `DESKTOP_CONTROL_NOT_GRANTED`、`DESKTOP_TOO_OLD`、`SESSION_BUSY`、`BAD_TEXT`、`DELIVERY_FAILED`、`QUOTA_EXCEEDED`、`ATTACHMENT_NOT_FOUND`、`ATTACHMENT_EXPIRED` |
+| 新建会话 | `NEW_SESSION_NOT_ALLOWED`、`DEVICE_NOT_ALLOWED`、`DIR_NOT_ALLOWED`、`DIR_GONE`、`DIR_CHANGED`、`DIR_NOT_TRUSTED`、`AGENT_NOT_ALLOWED`、`AGENT_NOT_INSTALLED`、`PERMISSION_MODE_NOT_ALLOWED`、`TOO_MANY_RUNNING`、`SPAWN_FAILED` |
+
+出处：`C/gateway.mjs:191-216,310-320`、`C/pairRequest.mjs`、`M/approvalScope.ts`、`M/surfaces.ts`、各面板文件、`K/agent_status/control/new_session.rs`。这张表是照代码收的，不保证一个不漏。
