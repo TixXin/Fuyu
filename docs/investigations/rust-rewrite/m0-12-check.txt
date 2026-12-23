@@ -1,3 +1,4 @@
+(cleaned up by hand from the program output, not verbatim)
 writer: 15 cases, 14 written (over-length is meant to be rejected). reader: CredReadW only
 same 15/15, never-written reports missing: true
 ascii-key             written=true  read=found   same=true
