@@ -12,6 +12,7 @@ pub const STATE_FILE: &str = "home-migration.json";
 pub const TODO_DIR: &str = "todo";
 pub const COPYING_FILE: &str = "home-copying";
 const DATA_MARKERS: [&str; 3] = ["todos.json", "settings.json", "plugins"];
+const DATA_BEFORE_0_3: &str = "clipboard-history.json";
 
 #[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -34,6 +35,10 @@ pub fn hooks_point_elsewhere(state: &State, home: &Path, default_home: Option<&P
 
 pub fn has_island_data(dir: &Path) -> bool {
     DATA_MARKERS.iter().any(|name| dir.join(name).exists())
+}
+
+fn has_old_data(app_data: &Path) -> bool {
+    has_island_data(app_data) || app_data.join(DATA_BEFORE_0_3).exists()
 }
 
 pub fn holds_whole_data(dir: &Path) -> bool {
@@ -73,9 +78,9 @@ pub fn before_start(app_data: &Path, home: &Path) -> io::Result<()> {
     if home == app_data || home.join(STATE_FILE).exists() {
         return Ok(());
     }
-    if holds_whole_data(home) || !has_island_data(app_data) {
+    if holds_whole_data(home) || !has_old_data(app_data) {
         fs::create_dir_all(home)?;
-        let fresh = !has_island_data(app_data);
+        let fresh = !has_old_data(app_data);
         return write_state(home, &State { at: now_ms(), hooks: fresh, todos: fresh, ..State::default() });
     }
     let state = State { from: Some(app_data.display().to_string()), at: now_ms(), ..State::default() };

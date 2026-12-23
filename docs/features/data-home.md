@@ -24,7 +24,7 @@ Rust 里取目录一律用 `home_dir::fuyu_home(app.path())`，不直接用 `app
 - 家目录和旧的数据目录 `%APPDATA%\com.tixxin.fuyu` 相同，什么也不做。
 - 家目录里已经有 `home-migration.json`，说明迁移过了，什么也不做。
 - 家目录里已经有浮屿的数据（`todos.json`、`settings.json` 或 `plugins`），比如指向了网盘里同步来的文件夹：直接用，不复制。
-- 旧目录里没有数据（新装）：建一个空的家目录。
+- 旧目录里没有数据（新装；`todos.json`、`settings.json`、`plugins` 和 0.2.x 就有的 `clipboard-history.json` 一样都没有）：建一个空的家目录。
 - 否则把旧目录整个复制到家目录：先复制到旁边的 `<家目录>.migrating`，成功后再改名，名字以 cache 结尾的文件夹不复制，指针文件不复制。**旧目录保留**，退回旧版本时它还在用旧目录里的数据，看到的是迁移那一刻的样子。复制失败的话，这次启动继续用旧目录，下次再试。
 
 窗口起来以后（`home_dir::after_start`，后台线程），只对真正换了位置的用户做：
