@@ -87,9 +87,10 @@
   - 和主宿主的通道（`parentPort`）、共享归因内存只存在 `worker-child` 的私有闭包里，`lockdownWorkerChild()` 只在第一次调用时交出，再调回 `null`。
   - Worker 的启动开关从主进程里只继承 `--(no-)experimental-strip-types`、`--(no-)experimental-transform-types`、`--enable-source-maps`、`--disable-sigusr1`（`worker-slot.mjs` 的 `workerExecArgv`），丢掉 `--expose-internals`、`--inspect*` 等；V8 开关（`--disallow-code-generation-from-strings`、堆大小）本来就对整个进程生效。Rust 侧拉起主宿主、受限子进程和 `isolation: "process"` 独立子进程时均传入 `--disable-sigusr1`（Node 22.14+ / 23.7+），在 macOS/Linux 上阻断 `SIGUSR1` 触发调试端口，在 Windows 上跳过调试信号线程使 `process._debugProcess(pid)` 直接失败；主宿主与独立子进程在 Node 26.9+ 同时带 `--permission-audit`（正式态不给 `--allow-inspector`），从 C++ 层禁用进程内 `V8::Inspector`（仅开发态带鉴权的 `DevConsole` 在启用 `--allow-inspector` 时仍可显式调用 `inspector.open()`）。
 
-  这些都是 JS 层的封堵：同一线程里的插件代码和宿主代码权限相同，Worker 又和主宿主在同一个操作系统进程里（共享文件系统、子进程和网络能力，没有 `--permission`），所以 Worker 域挡的是误用、意外和已知的逃逸写法，加上单插件故障不扩散，**不是对抗恶意代码的完整安全边界**。已知在 JS 层封不死的残余面： 「默认关」这类用户选择也一样挡不住恶意代码：第三方插件给 AI 代理的工具默认关（`local-api` 的 `toolsOn`，只有设置窗口能写），但 Worker 里的插件能直接改 `plugins.yml`，要到不受信任的代码都进子进程才算真的挡住（C327）。
+  这些都是 JS 层的封堵：同一线程里的插件代码和宿主代码权限相同，Worker 又和主宿主在同一个操作系统进程里（共享文件系统、子进程和网络能力，没有 `--permission`），所以 Worker 域挡的是误用、意外和已知的逃逸写法，加上单插件故障不扩散，**不是对抗恶意代码的完整安全边界**。已知在 JS 层封不死的残余面：
   - `child_process` 仍可用（插件合法需要运行程序，审核标黄人工看）：`SIGUSR1`（macOS / Linux）与 `process._debugProcess(pid)`（Windows）已在 Rust 启动参数经 `--disable-sigusr1` 封死（双端实测无法开启调试端口），但子进程仍可起任意外部程序绕开网络闸门并复用宿主进程权限。
   - 文件：Worker 里的插件和宿主同权限，能读写宿主进程能碰的文件（别的插件的 `data/`、宿主代码目录、用户目录）。
+  - 「默认关」这类用户选择也一样挡不住恶意代码：第三方插件给 AI 代理的工具默认关（`local-api` 的 `toolsOn`，只有设置窗口能写），但 Worker 里的插件能直接改 `plugins.yml`，要到不受信任的代码都进子进程才算真的挡住（C327）。
   - 同一个 Worker 槽里的插件共享一个 V8 堆和全局对象：能改内置原型、拿到别的插件交给它的回调；卡死、超内存的归因依赖同线程写入的活动插件编号，恶意代码仍可能设法在别人的作用域里跑代码，把一次故障记到同槽别人头上。
   - 以后 Node 新增的「以任意文件名编译代码」的入口、公开 SDK 入口里若出现按调用方给的说明符做 `import()` 的函数，都会绕过「发起文件是不是宿主代码」的判定，新增时要同步封。
   - 拼接出来的模块名（`import("node:" + 变量)`）市场审核只能标黄「非字面量的动态 import()」，靠运行时封堵兜底。

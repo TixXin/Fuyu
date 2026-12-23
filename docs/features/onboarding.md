@@ -36,7 +36,7 @@
 
 ## 左下角微信交流群二维码
 
-- 首次引导与版本更新引导左下角常驻 `WechatCommunityCorner`，直接复用 `src/desktop/ui/features/updater/community/` 的线上拉取机制（读 `community.json`、自动镜像源切换与过期判断）。
+- 首次引导与版本更新引导左下角常驻 `WechatCommunityCorner`，直接复用 `src/desktop/ui/features/updater/community/` 的线上拉取机制（读 `community.json`、GitHub 连不上时换官网、过期判断，见 [community.md](community.md)）。
 - 去掉独立放大按钮，默认展示 **`128 × 128px`** 清晰竖版二维码卡片（自动避让 macOS Dock），整个卡片任意位置点击即可弹出屏幕正中央的 `320 × 320px` 超大白底二维码灯箱，点击遮罩空白、关闭按钮或按 `Esc` 关闭；右上角提供「收起」折叠为小胶囊。
 - `useCardRect.ts` 通过 `requestAnimationFrame` 合帧并去重，将主卡片、右上角导演 HUD、左下角二维码卡片及打开时的居中灯箱矩形列表上报给 Rust 的 `set_onboarding_card_rects`，保证所有悬浮控件精准接鼠标、其余区域完全穿透到真岛和桌面。
 
