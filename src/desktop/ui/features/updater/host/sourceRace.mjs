@@ -47,7 +47,7 @@ export function raceSources(sources, attempt, { hedge = true, silentMs = SILENT_
 
     const measure = () => {
       const lane = holder;
-      const speed = perSecond(lane.watched, now() - lane.watchedFrom);
+      const speed = perSecond(lane.watched, lane.movedAt - lane.watchedFrom);
       lane.watchedFrom = now();
       lane.watched = 0;
       if (speed < slowBytes && now() - lane.movedAt < PAUSED_MS) {

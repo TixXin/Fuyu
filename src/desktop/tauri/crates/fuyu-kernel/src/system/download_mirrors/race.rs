@@ -220,7 +220,7 @@ where
                     let mut board = lock();
                     (std::mem::replace(&mut board.watched, (now, 0)), board.last_move)
                 };
-                let speed = per_second(bytes, now - since);
+                let speed = per_second(bytes, last_move.saturating_duration_since(since));
                 if speed >= SLOW_BYTES || now - last_move >= PAUSED {
                     continue;
                 }
