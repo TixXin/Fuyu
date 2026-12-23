@@ -277,7 +277,7 @@
 - 校验错误按路径分：`steps[i]…` 标在第 i 张卡上（卡变红、列出原话），其余放在「基本」和顶上的摘要里；有错时「保存」锁住。校验器的错误只有英文，原样显示。
 - 拖动只能从卡片左上角的把手开始（避免拖到输入框里的文字），另有上移、下移按钮给键盘用。
 - 「高级」切到 JSON 直接改，解析不了时留在 JSON 里并提示；切回表单前先解析。参数（`params`）、图标、平台这些表单里没有的字段只能在 JSON 里改，表单改动时原样保留。
-- 试运行：先保存（有改动且校验通过时），再以 `surface: "settings"`、`trace: true` 调 `run`；`needs-params`、`needs-secrets`、`needs-confirm` 在页里问完带 `params`、`confirmed` 和原样的输入重跑（确认会记进本机 `state.json`，和岛上确认一样）。运行中按 `run` 事件的 `step` 显示到第几步，结束后列出每一步的输出、岛上会显示的文字和 AI 在本机还是云端。
+- 试运行：先保存（有改动且校验通过时），再以 `surface: "settings"`、`trace: true` 调 `run`；`needs-params`、`needs-secrets`、`needs-confirm` 在页里问完带 `params`、`confirmed` 和原样的输入重跑（确认会记进本机 `state.json`，和岛上确认一样）。运行中按 `run` 事件的 `top` 显示到第几步（`top` 是动作自己 `steps` 里的位置，分支里的步骤用那个分支的位置，C350），结束后列出每一步的输出、岛上会显示的文字和 AI 在本机还是云端。
 - 列表每行：开关（`setEnabled`）、快捷键（有命令时经 `commands/v1.setKeybinding` 录制，`""` 是关掉；本地动作还没有命令时把 `keybinding` 写进动作文件）、试运行（打开编辑器并跳到试运行）、编辑或查看、导出文件和复制链接（E84.5，见第二十节）、删除（连密钥一起）。读不了的文件单列，写出错在哪。
 - 从市场装的动作（id 不是 `local/`）只读；「复制一份来改」去掉 `version`、`engines`，换新的本地 id，标题加「（副本）」，打开成新动作，保存后才写文件。
 
@@ -433,7 +433,7 @@
 | `save({ doc })` | → `ActionEntry`；同 id 覆盖。插件调用方不能带 `from`（市场插件 `updater` 只能带 `"market"`），它存的动作内容和原来不同时清掉确认记录；插件只能改自己建的动作，改用户的、别的插件的，或者 id 对应的文件读不了时，回 `not-owner`（D270） |
 | `remove({ id })` | → `{ removed }`；连带删掉它的密钥、确认记录和记住的参数；插件只能删自己建的，否则回 `not-owner`，没有这个动作回 `not-found`（D270） |
 | `setEnabled({ id, enabled })` | → `ActionEntry`；关掉的动作不进剪贴板、划词和快捷键，岛上和别的入口跑它回 `unavailable`，只有设置页（`surface: "settings"`）还能试运行；记在本机 `state.json` 的 `disabled`，不写进动作文件、不跟着同步（E84.4） |
-| `run({ id, input?, params?, surface?, runId?, confirmed?, trace? })` | → `ActionRunResult`（75 秒）；`confirmed` 是 `true` 或 `"always"`（高风险动作勾了「以后不再问」），只认浮屿自己窗口（调用方没有 `plugin`）带的，插件带的 `confirmed` 丢掉、`surface: "settings"` 改成 `island`，要确认的照常回 `needs-confirm`，由岛上的确认框问用户；插件发起的高风险动作（会起程序）就算用户选过「以后不再问」也每次回 `needs-confirm`（`reason: "command"`）（D257）；`confirmed` 要连同确认框里的 `confirm.content` 一起带回（参数 `content`），没带、或者动作、输入、参数和展示时不一样，就当没确认、重新回 `needs-confirm`（D269）；含 `paste` 步骤（或调 `clipboard/v1.pasteText` 的 `service` 步骤）的动作，插件存的或由插件发起的先回 `needs-confirm`（`reason: "typing"`），确认过的同一份内容不再问，但插件自己带文字或参数时每次都问，用户自己存、自己跑的不问（D269）；`trace: true` 时结果多一个 `trace`：跑过的每一步 `{ step, type, ok, output, ms }`，没有输出的步骤 `output` 是 `null`（设置页试运行用，E84.4） |
+| `run({ id, input?, params?, surface?, runId?, confirmed?, trace? })` | → `ActionRunResult`（75 秒）；`confirmed` 是 `true` 或 `"always"`（高风险动作勾了「以后不再问」），只认浮屿自己窗口（调用方没有 `plugin`）带的，插件带的 `confirmed` 丢掉、`surface: "settings"` 改成 `island`，要确认的照常回 `needs-confirm`，由岛上的确认框问用户；插件发起的高风险动作（会起程序）就算用户选过「以后不再问」也每次回 `needs-confirm`（`reason: "command"`）（D257）；`confirmed` 要连同确认框里的 `confirm.content` 一起带回（参数 `content`），没带、或者动作、输入、参数和展示时不一样，就当没确认、重新回 `needs-confirm`（D269）；含 `paste` 步骤（或调 `clipboard/v1.pasteText` 的 `service` 步骤）的动作，插件存的或由插件发起的先回 `needs-confirm`（`reason: "typing"`），确认过的同一份内容不再问，但插件自己带文字或参数时每次都问，用户自己存、自己跑的不问（D269）；`trace: true` 时结果多一个 `trace`：跑过的每一步 `{ step, top, type, ok, output, ms }`，没有输出的步骤 `output` 是 `null`（设置页试运行用，E84.4） |
 | `cancel({ runId })` | → `{ canceled }` |
 | `secrets({ id })`、`setSecret({ id, name, value })`、`removeSecret({ id, name })` | → `{ names, missing }`；`name` 必须是动作里用到的，值从不返回 |
 
@@ -447,7 +447,7 @@
 
 调用方：`setEnabled`、`setRevoked`、`setSecret`、`removeSecret`、`saveSchedule`、`removeSchedule`、`runSchedule` 只答浮屿自己的窗口，插件调回 `forbidden`（市场插件 `updater` 另可调 `setRevoked`，还能改、删任何市场动作）；插件能调 `list`、`get`、`run`、`cancel`、`secrets`、`listSchedules`，以及对自己建的动作 `save`、`remove`（`host/callers.mjs` 定谁能调，`host/ownership.mjs` 定归谁，D257、D270）。
 
-事件：`changed`（`{ ids }`，文件或密钥变了）、`run`（`{ runId, actionId, surface, state, step?, result? }`，开始每一步时 `state: "running"` 带 `step`，结束时带 `result`）。从剪贴板、快捷键触发的运行也发 `run`，岛上的结果卡、确认框就听它。
+事件：`changed`（`{ ids }`，文件或密钥变了）、`run`（`{ runId, actionId, surface, state, step?, top?, result? }`，开始每一步时 `state: "running"` 带 `step`（按执行顺序数）和 `top`（在动作自己 `steps` 里的位置），结束时带 `result`）。从剪贴板、快捷键触发的运行也发 `run`，岛上的结果卡、确认框就听它。
 
 `ActionRunResult` 是 `{ runId, actionId, state, output, shown, ai, error }`，`state`：
 

@@ -72,6 +72,8 @@ export type ActionConfirmInfo = {
 
 export type ActionTraceStep = {
   step: number;
+  /** 1-based position in the action's own `steps`; the steps inside a branch have the position of that branch. */
+  top: number;
   type: string;
   ok: boolean;
   /** What the step gave the next ones, or `null` for a step without an output. */
@@ -187,6 +189,8 @@ export type ActionRunEvent = {
   state: ActionRunState;
   /** 1-based step that is running, while `state` is `running`. */
   step?: number;
+  /** Position of that step in the action's own `steps`, as in `trace`. */
+  top?: number;
   result?: ActionRunResult;
   /** Present on `schedule` runs; `false` keeps failure notifications silent on the island. */
   notifyOnFailure?: boolean;

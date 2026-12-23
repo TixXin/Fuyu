@@ -93,9 +93,9 @@ const provider = windowServices.provide(actionsV1, {
     }
     if (params.id === "local/aisumm01") {
       confirmed = true;
-      return { ...base, output: "一句话", shown: [{ text: { "zh-CN": "一句话", en: "One line" }, actions: ["copy"] }], ai: { local: false }, trace: [{ step: 1, type: "ai", ok: true, output: "一句话", ms: 820 }, { step: 2, type: "show", ok: true, output: null, ms: 1 }] };
+      return { ...base, output: "一句话", shown: [{ text: { "zh-CN": "一句话", en: "One line" }, actions: ["copy"] }], ai: { local: false }, trace: [{ step: 1, top: 1, type: "ai", ok: true, output: "一句话", ms: 820 }, { step: 2, top: 2, type: "show", ok: true, output: null, ms: 1 }] };
     }
-    return { ...base, trace: [{ step: 1, type: "openUrl", ok: true, output: null, ms: 12 }] };
+    return { ...base, trace: [{ step: 1, top: 1, type: "openUrl", ok: true, output: null, ms: 12 }] };
   },
   cancel: () => ({ canceled: false }),
   secrets: () => ({ names: [], missing: [] }),

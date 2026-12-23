@@ -22,7 +22,7 @@ export function useActionTrial(actionId: string) {
     live.current = true;
     const off = actionsClient.on("run", (event) => {
       if (event.runId !== current.current || event.state !== "running" || typeof event.step !== "number") return;
-      const step = event.step;
+      const step = event.top ?? event.step;
       setState((now) => (now.phase === "running" && now.runId === event.runId ? { ...now, step } : now));
     });
     return () => {

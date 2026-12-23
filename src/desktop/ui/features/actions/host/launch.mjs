@@ -98,7 +98,7 @@ export function createLauncher({ records, steps, secrets, state, authorOf = () =
         now: now(),
         clock,
         log: (line) => log({ id, ...line }),
-        onStep: (step) => emit({ runId, actionId: id, surface, state: "running", step }),
+        onStep: (step, _type, top) => emit({ runId, actionId: id, surface, state: "running", step, top }),
         trace,
         confirmed: Boolean(confirmed || !reason),
         turnedOff: () => entry.turnedOff,
