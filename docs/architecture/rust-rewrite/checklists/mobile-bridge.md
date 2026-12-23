@@ -329,3 +329,62 @@ last_reviewed: 2026-12-23
 | 新建会话 | `NEW_SESSION_NOT_ALLOWED`、`DEVICE_NOT_ALLOWED`、`DIR_NOT_ALLOWED`、`DIR_GONE`、`DIR_CHANGED`、`DIR_NOT_TRUSTED`、`AGENT_NOT_ALLOWED`、`AGENT_NOT_INSTALLED`、`PERMISSION_MODE_NOT_ALLOWED`、`TOO_MANY_RUNNING`、`SPAWN_FAILED` |
 
 出处：`C/gateway.mjs:191-216,310-320`、`C/pairRequest.mjs`、`M/approvalScope.ts`、`M/surfaces.ts`、各面板文件、`K/agent_status/control/new_session.rs`。这张表是照代码收的，不保证一个不漏。
+
+## 10. 协议和版本兼容
+
+手机 App 和电脑分开发版，发出去的 App 收不回来。仓库里有两个标签：`mobile-v0.1.0`（`5b84942c1`，2026-12-17）和 `mobile-v0.2.0`（`226ab0cda`，2026-12-23）；两个版本装在多少手机上没核实。下表「0.1」「0.2」按这两个标签的源码判断。
+
+### 10.1 配对和握手（全部不能改）
+
+| 项 | 现在的样子 | 谁依赖 |
+|---|---|---|
+| 配对码 | 前缀 `fuyu-pair:1:`，体 `{v:1,id,pk,nm,lan,ts,tk,exp,rl?:{u,r,a?},wk?:[{m,b}]}` | 0.1、0.2；手机见 `v` 不是 1 就拒 |
+| 握手帧 | `alg` 为 `ecdh-p256-aes256gcm`，头 `{v:1,k:hello\|welcome\|denied,e,d,n}`，附加数据 `fuyu-mobile/1\|类型\|头` | 0.1、0.2 |
+| hello 体 | `{name≤64,pub,n(16 字节),ts, token \| req:2+pc \| req:1}` | 带码配对和重连：0.1、0.2；`req:1` 只有 0.1 发 |
+| 会话密钥 | 三次 ECDH，HKDF 标签 `fuyu-mobile/v1 session`、`fuyu-mobile/v1 hello` | 0.1、0.2 |
+| 加密帧 | `{type:"cipher",alg:"aes-256-gcm",seq,iv,data,aad?,to?}`，附加数据 `fuyu-mobile/1\|方向\|序号\|aad` | 0.1、0.2 |
+| welcome 体 | `{desktop{id,name},endpoints{lan,tailscale,relay},wake?,pair?{v,c}}`；手机收到后发 `{t:"ready"}` | 0.1、0.2（`pair` 只有 0.2 用） |
+| 拒绝原因和关闭码 | 原因见 9.3；关闭码 4400、4401、4403、4408、1001 | 0.1、0.2；手机按这些决定重试还是清配对 |
+| 配对核对码 | `fuyu-pair-commit/2`、`fuyu-pair-sas/2`，`PAIR_PROTOCOL` 为 2 | 0.2 |
+| 中继消息 | `join{roomId,deviceId,role,accessCode?,authToken?,roomProof?}`；`joined`、`peer-joined`、`peer-left`、`error{code,to}`、`ping`/`pong` | 0.1、0.2，还有自托管的旧中继 |
+| 局域网发现 | 服务 `_fuyu-remote._tcp`，TXT `v=1,id,n,pk` | 0.1、0.2 |
+
+出处：`C/handshake.mjs`、`C/pairing.mjs:44-90`、`C/channel.mjs`、`C/pairRequest.mjs`、`C/gateway.mjs`。
+
+### 10.2 请求和事件
+
+外层固定：请求 `{t:"req",id,m,p}`，回应 `{t:"res",id,ok,r|e{code≤64,message≤512}}`，事件 `{t:"evt",n,d}`。方法名只收 `^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)*$`。`desktop.about.protocol` 现在是 1（`M/handlers.ts` 的 `BRIDGE_VERSION`）。
+
+| 方法或事件 | 0.1 | 0.2 |
+|---|---|---|
+| `desktop.about`、`desktop.lock`、`desktop.keepAwake`、`device.unpair` | 用 | 用 |
+| `agents.sessions`、`agents.usage`、`agents.changed`、`agents.usageChanged`、`agents.quotaAlert` | 用 | 用 |
+| `agents.newSessionOptions`、`agents.newSession` | 不用 | 用 |
+| `transcript.tail` / `toolOutput` / `subscribe` / `unsubscribe` / `appended` / `stream` | 用 | 用 |
+| `control.capabilities` / `sendPrompt` / `interrupt` / `slashCommands` / `upload*` | 用 | 用 |
+| `approvals.list` / `decide` / `arrived` / `closed` | 用 | 用 |
+| `surfaces.list` / `call` / `subscribe` / `unsubscribe` / `audit` / `revoke` / `changed` | 用 | 用 |
+| `todos.list` / `add` / `update` / `remove` / `changed`、`appearance.get` / `changed` | 用 | 用 |
+| `push.register` / `unregister` / `setPrefs` / `presence` | 用 | 用 |
+| `pair.reveal` / `confirm` / `cancel` / `result`、`push.liveToken` / `liveOrder` | 不用 | 用 |
+
+所以：0.1 用到的方法名、参数名、回应字段、事件名一个都不能改或删。表是按源码里出现过的名字收的，没逐个追到调用点。
+
+内置功能面板的编号（`builtin:actions/actions`、`builtin:clipboard/clipboard`、`builtin:desktop/desktop`、`builtin:media/media`、`builtin:file-shelf/files`、`builtin:system/system`、`builtin:timers/timers`）和面板里的方法名同样当协议对待：手机代码按编号认面板，授权文件也按编号记。
+
+### 10.3 旧版本靠什么过得去
+
+| 编号 | 规则 | 依据 |
+|---|---|---|
+| G139 | 新字段一律可选，拿不到就不出现（不写 `null`）；老手机忽略不认识的字段和事件 | `docs/architecture/plugins/mobile-agent-protocol.md` 开头 |
+| G140 | 手机靠 `desktop.about.methods` 判断新功能有没有；`features` 只有两处在用：`transcript.before`、`agents.newSession`。这几个名字不能改 | 手机端 `src/mobile/src/core/`、`ui/newSession/newSessionState.ts:50-60` |
+| G141 | 手机靠错误码认旧电脑：`UNKNOWN_METHOD`、`METHOD_NOT_FOUND`、`NOT_DECLARED`、`DESKTOP_TOO_OLD`。没有的方法必须继续回 `UNKNOWN_METHOD` | 手机端 `ui/session/replyState.ts:54` 等 |
+| G142 | `control.capabilities` 没开桌面控制时，除了 `reasonCode` 还要给 `needsDesktopControl: true`（老 App 只认后者） | `docs/architecture/plugins/mobile-agent-protocol.md`「不能回复的原因码与锁屏排队补发（E113.19.27）」 |
+| G143 | 老手机发话不带 `allowForegroundFallback`：电脑开关开着且这条会话只能抢前台时，手机桥替它带上 | `M/handlers.ts:151-155`，提交 `3d2f3b987` |
+| G144 | 老手机不带 `clientId`：照旧每次都执行 | `M/sendOnce.ts` |
+| G145 | 手机版旧配对请求（`req:1`）一律回 `upgrade-required`，电脑上提示让它升级 | `C/pairRequest.mjs`、`M/text.ts` 的 `outdatedTitle` |
+| G146 | 手机不认识的原因码或错误码，照旧显示电脑给的 `message`，所以每个错误都要带能看懂的话 | `docs/architecture/plugins/mobile-agent-protocol.md`「回复 Claude 桌面版的会话（L2，E113.19.15）」 |
+| G147 | 第三方插件面板走 `fuyu.mobile/v1`；手机不认识的视图版本不渲染，老 App 不认的新字段当没有 | `M/viewCard.ts:51`、`docs/architecture/plugins/mobile-surface.md` |
+| G148 | 推送载荷带版本号 `v`（现为 1），手机遇到不认识的版本只显示固定文案 | `docs/architecture/plugins/mobile-push.md`（格式和提醒规则不在本清单重复） |
+
+电脑上存的 `devices.json`、授权文件、`config.json` 的旧数据兼容见第 1 节和第 6 节；重写后要读得了现有文件，否则已配对的手机全得重配。
