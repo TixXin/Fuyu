@@ -8,12 +8,24 @@ export async function copyCommunityText(value: string) {
   await navigator.clipboard.writeText(value);
 }
 
+async function decoded(url: string) {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  return createImageBitmap(image);
+}
+
 async function pngBlob(url: string): Promise<Blob> {
-  const response = await fetch(url, { cache: "force-cache" });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const blob = await response.blob();
-  if (blob.type === "image/png") return blob;
-  const bitmap = await createImageBitmap(blob);
+  let bitmap: ImageBitmap;
+  if (url.startsWith("blob:")) {
+    bitmap = await decoded(url);
+  } else {
+    const response = await fetch(url, { cache: "force-cache" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const blob = await response.blob();
+    if (blob.type === "image/png") return blob;
+    bitmap = await createImageBitmap(blob);
+  }
   const canvas = document.createElement("canvas");
   canvas.width = bitmap.width;
   canvas.height = bitmap.height;

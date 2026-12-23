@@ -1,20 +1,69 @@
-import { useCallback, useState } from "react";
-import { communityUrl, imageSourcesFrom, type CommunityGroup, type CommunitySource } from "./communityGroups.ts";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { communityUrl, loadCommunityImage, type CommunityGroup, type CommunityList } from "./communityGroups.ts";
 
-export function useCommunityImages(source: CommunitySource | null) {
-  const [tries, setTries] = useState<Record<string, number>>({});
+export function useCommunityImages(list: CommunityList | null) {
+  const [shown, setShown] = useState<Record<string, string | null>>({});
+  const made = useRef(new Set<string>());
+  const alive = useRef(false);
+
+  const urlOf = useCallback((image: Blob) => {
+    const url = URL.createObjectURL(image);
+    made.current.add(url);
+    return url;
+  }, []);
+
+  useLayoutEffect(() => {
+    setShown(Object.fromEntries(Object.entries(list?.images ?? {}).map(([file, image]) => [file, urlOf(image)])));
+  }, [list, urlOf]);
+
+  useEffect(() => {
+    const urls = made.current;
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      for (const url of urls) URL.revokeObjectURL(url);
+      urls.clear();
+    };
+  }, []);
 
   const srcOf = useCallback(
     (group: CommunityGroup) => {
-      if (!source || !group.qr) return null;
-      const candidate = imageSourcesFrom(source)[tries[group.id] ?? 0];
-      return candidate ? communityUrl(candidate, group.qr) : null;
+      if (!list || !group.qr) return null;
+      const known = shown[group.qr];
+      if (known !== undefined) return known;
+      return list.source === "raw" ? communityUrl("raw", group.qr) : null;
     },
-    [source, tries],
+    [list, shown],
   );
 
-  const fail = useCallback((group: CommunityGroup) => setTries((value) => ({ ...value, [group.id]: (value[group.id] ?? 0) + 1 })), []);
-  const retry = useCallback((group: CommunityGroup) => setTries((value) => ({ ...value, [group.id]: 0 })), []);
+  const load = useCallback(
+    async (file: string) => {
+      const image = await loadCommunityImage((url, init) => fetch(url, init), file);
+      if (image && alive.current) setShown((value) => ({ ...value, [file]: urlOf(image) }));
+    },
+    [urlOf],
+  );
+
+  const fail = useCallback(
+    (group: CommunityGroup) => {
+      const file = group.qr;
+      if (!file) return;
+      const tried = Boolean(shown[file]);
+      setShown((value) => ({ ...value, [file]: null }));
+      if (!tried) void load(file);
+    },
+    [load, shown],
+  );
+
+  const retry = useCallback(
+    (group: CommunityGroup) => {
+      const file = group.qr;
+      if (!file) return;
+      if (list?.source === "raw") setShown(({ [file]: _dropped, ...rest }) => rest);
+      else void load(file);
+    },
+    [list, load],
+  );
 
   return { srcOf, fail, retry };
 }

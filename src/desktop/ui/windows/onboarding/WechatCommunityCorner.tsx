@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
 import { X } from "lucide-react";
-import { communityUrl, groupsFor, imageSourcesFrom, isExpired } from "../../features/updater/community/communityGroups";
+import { groupsFor, isExpired } from "../../features/updater/community/communityGroups";
+import { useCommunityImages } from "../../features/updater/community/useCommunityImages";
 import { useCommunityList } from "../../features/updater/community/useCommunityList";
 import { useLocale, useTranslation } from "../../i18n";
 import "./WechatCommunityCorner.css";
@@ -22,21 +23,19 @@ export function WechatCommunityCorner({
   const text = useTranslation().onboarding.community;
   const { state } = useCommunityList();
   const [collapsed, setCollapsed] = useState(false);
-  const [imageTry, setImageTry] = useState(0);
+  const images = useCommunityImages(state.status === "ready" ? state.list : null);
 
   const candidates = state.status === "ready" ? groupsFor(state.list.groups, locale) : [];
   const wechat = candidates.find((group) => group.platform === "wechat" && group.qr && !isExpired(group));
-  const sources = state.status === "ready" ? imageSourcesFrom(state.list.source) : [];
-  const source = sources[imageTry];
-  const shown = visible && state.status === "ready" && Boolean(wechat?.qr) && Boolean(source);
+  const qrUrl = wechat ? images.srcOf(wechat) : null;
+  const shown = visible && Boolean(qrUrl);
 
   useLayoutEffect(() => {
     onBoundsChange?.();
   }, [shown, collapsed, onBoundsChange]);
 
-  if (!shown || !wechat?.qr || !source) return null;
+  if (!shown || !wechat || !qrUrl) return null;
 
-  const qrUrl = communityUrl(source, wechat.qr);
   const groupName = wechat.name[locale] || text.title;
 
   return (
@@ -84,7 +83,7 @@ export function WechatCommunityCorner({
               </button>
             </span>
             <span className="wechat-corner__qr">
-              <img src={qrUrl} alt={text.qrAlt} width={128} height={128} onError={() => setImageTry((value) => value + 1)} />
+              <img src={qrUrl} alt={text.qrAlt} width={128} height={128} onError={() => images.fail(wechat)} />
             </span>
             <span className="wechat-corner__sub">{text.sub}</span>
           </>
@@ -110,7 +109,7 @@ export function WechatCommunityCorner({
               {text.modalTitle}
             </div>
             <div className="wechat-lightbox__img">
-              <img src={qrUrl} alt={text.qrAlt} width={320} height={320} onError={() => setImageTry((value) => value + 1)} />
+              <img src={qrUrl} alt={text.qrAlt} width={320} height={320} onError={() => images.fail(wechat)} />
             </div>
             <p className="wechat-lightbox__hint">
               {text.modalHint}

@@ -1,4 +1,5 @@
-export const COMMUNITY_BASE_URL = "https://raw.githubusercontent.com/TixXin/fuyu/main/docs/assets/community/";
+const RAW_BASE_URL = "https://raw.githubusercontent.com/TixXin/fuyu/main/docs/assets/community/";
+const API_BASE_URL = "https://api.github.com/repos/TixXin/fuyu/contents/docs/assets/community/";
 export const COMMUNITY_PAGE_URL = "https://github.com/TixXin/fuyu/tree/main/docs/assets/community";
 export const COMMUNITY_TIMEOUT_MS = 6_000;
 
@@ -17,15 +18,11 @@ export type CommunityGroup = {
   locales: CommunityLocale[] | null;
 };
 
-export type CommunitySource = { name: string; prefix: string };
+export type CommunitySource = "raw" | "api";
 
-export type CommunityList = { groups: CommunityGroup[]; source: CommunitySource };
+export type CommunityList = { groups: CommunityGroup[]; source: CommunitySource; images: Record<string, Blob> };
 
-export const COMMUNITY_SOURCES: readonly CommunitySource[] = Object.freeze([
-  { name: "GitHub", prefix: "" },
-  { name: "gh-proxy.org", prefix: "https://gh-proxy.org/" },
-  { name: "gh-proxy.com", prefix: "https://gh-proxy.com/" },
-]);
+export const COMMUNITY_SOURCES: readonly CommunitySource[] = ["raw", "api"];
 
 const PLATFORMS = new Set<CommunityPlatform>(["wechat", "qq", "discord", "telegram", "other"]);
 const LOCALES: CommunityLocale[] = ["zh-CN", "en"];
@@ -33,11 +30,7 @@ const IMAGE_NAME = /^[a-z0-9][a-z0-9-]*\.(png|jpe?g|webp)$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function communityUrl(source: CommunitySource, file: string) {
-  return `${source.prefix}${COMMUNITY_BASE_URL}${file}`;
-}
-
-export function imageSourcesFrom(first: CommunitySource): CommunitySource[] {
-  return [first, ...COMMUNITY_SOURCES.filter((source) => source.name !== first.name)];
+  return source === "api" ? `${API_BASE_URL}${file}?ref=main` : `${RAW_BASE_URL}${file}`;
 }
 
 function text(value: unknown): Record<CommunityLocale, string> | null {
@@ -101,22 +94,38 @@ export function isExpired(group: CommunityGroup, now = new Date()) {
   return now.getTime() >= new Date(year, month - 1, day + 1).getTime();
 }
 
-type Fetcher = (url: string, init: { signal: AbortSignal; cache: RequestCache }) => Promise<{ ok: boolean; json: () => Promise<unknown> }>;
+type Fetcher = (url: string, init: RequestInit) => Promise<Pick<Response, "ok" | "json" | "blob">>;
+
+async function read<T>(fetcher: Fetcher, source: CommunitySource, file: string, timeoutMs: number, take: (response: Awaited<ReturnType<Fetcher>>) => Promise<T>) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const headers: Record<string, string> = source === "api" ? { Accept: "application/vnd.github.raw+json" } : {};
+    const response = await fetcher(communityUrl(source, file), { signal: controller.signal, cache: "no-cache", headers });
+    return response.ok ? await take(response) : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function loadCommunityImage(fetcher: Fetcher, file: string, timeoutMs = COMMUNITY_TIMEOUT_MS): Promise<Blob | null> {
+  const extension = file.split(".").pop();
+  const type = `image/${extension === "jpg" ? "jpeg" : extension}`;
+  return read(fetcher, "api", file, timeoutMs, async (response) => new Blob([await response.blob()], { type }));
+}
+
+async function loadImages(fetcher: Fetcher, groups: CommunityGroup[], timeoutMs: number) {
+  const files = [...new Set(groups.flatMap((group) => (group.qr && !isExpired(group) ? [group.qr] : [])))];
+  const loaded = await Promise.all(files.map(async (file) => [file, await loadCommunityImage(fetcher, file, timeoutMs)] as const));
+  return Object.fromEntries(loaded.filter((entry): entry is [string, Blob] => entry[1] !== null));
+}
 
 export async function loadCommunityList(fetcher: Fetcher, timeoutMs = COMMUNITY_TIMEOUT_MS): Promise<CommunityList | null> {
   for (const source of COMMUNITY_SOURCES) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const response = await fetcher(communityUrl(source, "community.json"), { signal: controller.signal, cache: "no-cache" });
-      if (!response.ok) continue;
-      const groups = parseCommunityList(await response.json());
-      if (groups) return { groups, source };
-    } catch {
-      continue;
-    } finally {
-      clearTimeout(timer);
-    }
+    const groups = await read(fetcher, source, "community.json", timeoutMs, async (response) => parseCommunityList(await response.json()));
+    if (groups) return { groups, source, images: source === "api" ? await loadImages(fetcher, groups, timeoutMs) : {} };
   }
   return null;
 }

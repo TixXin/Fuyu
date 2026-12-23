@@ -15,7 +15,7 @@ export function CommunitySection() {
   const text = useTranslation().settings.project.community;
   const { locale } = useLocale();
   const { state, retry } = useCommunityList();
-  const images = useCommunityImages(state.status === "ready" ? state.list.source : null);
+  const images = useCommunityImages(state.status === "ready" ? state.list : null);
   const [viewing, setViewing] = useState<string | null>(null);
   const groups = state.status === "ready" ? groupsFor(state.list.groups, locale) : [];
   const zoomable = groups.filter((group) => group.qr && !isExpired(group));

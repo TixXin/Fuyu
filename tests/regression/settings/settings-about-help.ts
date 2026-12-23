@@ -13,15 +13,18 @@ const LIST = {
 
 const isCommunityAsset = (url: string) => url.includes("docs/assets/community/");
 
-function stubCommunity() {
+function stubCommunity(rawReachable = true) {
   const originalFetch = window.fetch;
   const originalSetAttribute = Element.prototype.setAttribute;
   const clipboard = navigator.clipboard;
   const originalWrite = clipboard.write;
   const written: ClipboardItem[] = [];
+  const asked: string[] = [];
   window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (url.endsWith("community.json")) return new Response(JSON.stringify(LIST), { status: 200 });
+    if (isCommunityAsset(url)) asked.push(url);
+    if (isCommunityAsset(url) && !rawReachable && !url.startsWith("https://api.github.com/")) throw new TypeError("offline");
+    if (/community\.json(\?|$)/.test(url)) return new Response(JSON.stringify(LIST), { status: 200 });
     if (isCommunityAsset(url)) return originalFetch(SAMPLE_QR);
     return originalFetch(input, init);
   }) as typeof window.fetch;
@@ -35,7 +38,7 @@ function stubCommunity() {
     Element.prototype.setAttribute = originalSetAttribute;
     clipboard.write = originalWrite;
   };
-  return { written, restore };
+  return { written, asked, restore };
 }
 
 const viewer = () => document.querySelector<HTMLElement>("[data-community-viewer]");
@@ -53,11 +56,15 @@ export async function checkAboutHelp(check: (condition: unknown, message: string
   await checkCommunity(check);
 }
 
+async function openHelpAgain() {
+  await act(async () => { document.querySelector<HTMLElement>(".settings-tabs__tab[data-tab='aboutChangelog']")!.click(); });
+  await act(async () => { document.querySelector<HTMLElement>(".settings-tabs__tab[data-tab='aboutHelp']")!.click(); });
+}
+
 async function checkCommunity(check: (condition: unknown, message: string) => void) {
   const stub = stubCommunity();
   try {
-    await act(async () => { document.querySelector<HTMLElement>(".settings-tabs__tab[data-tab='aboutChangelog']")!.click(); });
-    await act(async () => { document.querySelector<HTMLElement>(".settings-tabs__tab[data-tab='aboutHelp']")!.click(); });
+    await openHelpAgain();
     await until(() => zoom("wechat-users") && zoom("qq-users"));
     const grid = document.querySelector<HTMLElement>(".community-grid")!;
     const boxes = () => [...grid.querySelectorAll<HTMLElement>(".community-card")].map((card) => card.getBoundingClientRect());
@@ -92,5 +99,32 @@ async function checkCommunity(check: (condition: unknown, message: string) => vo
     check(!viewer(), "Clicking outside the enlarged card closes it");
   } finally {
     stub.restore();
+  }
+  await checkCommunityFallback(check);
+}
+
+async function checkCommunityFallback(check: (condition: unknown, message: string) => void) {
+  const stub = stubCommunity(false);
+  const image = () => zoom("wechat-users")?.querySelector<HTMLImageElement>("img");
+  try {
+    await openHelpAgain();
+    await until(() => image()?.src.startsWith("blob:") && image()!.naturalWidth > 0);
+    check(image()?.src.startsWith("blob:") && image()!.naturalWidth > 0, "With the raw address unreachable the QR codes load through GitHub's API");
+    check(stub.asked.length > 2 && stub.asked.every((url) => /^https:\/\/(raw\.githubusercontent|api\.github)\.com\//.test(url)), "…and nothing is asked of a mirror");
+    await act(async () => { zoom("wechat-users")!.click(); });
+    await act(async () => { viewer()!.querySelector<HTMLButtonElement>("[data-community-copy-image]")!.click(); });
+    await until(() => stub.written.length === 1);
+    const png = await stub.written[0].getType("image/png");
+    check(png.type === "image/png" && png.size > 0, "A QR code loaded that way can be copied too");
+    await press("Escape");
+  } finally {
+    stub.restore();
+  }
+  const again = stubCommunity();
+  try {
+    await openHelpAgain();
+    await until(() => zoom("wechat-users") && zoom("qq-users"));
+  } finally {
+    again.restore();
   }
 }

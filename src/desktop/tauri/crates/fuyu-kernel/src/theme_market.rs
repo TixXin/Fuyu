@@ -8,13 +8,17 @@ use std::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-pub const THEMES_URL: &str = "https://raw.githubusercontent.com/TixXin/fuyu-plugins/main/themes.json";
+use crate::system::download_mirrors::{self, Exhausted, Source};
+
+const THEMES_URL: &str = "https://raw.githubusercontent.com/TixXin/fuyu-plugins/main/themes.json";
+const THEMES_API_URL: &str = "https://api.github.com/repos/TixXin/fuyu-plugins/contents/themes.json?ref=main";
+const RAW_CONTENT: &str = "application/vnd.github.raw+json";
 const THEMES_VERSION: u32 = 1;
-pub const MAX_THEMES_BYTES: u64 = 512 * 1024;
+const MAX_THEMES_BYTES: u64 = 512 * 1024;
 const MAX_PLUGIN_THEME_BYTES: u64 = 256 * 1024;
 const MAX_THEMES: usize = 500;
 const MAX_THEMES_PER_PLUGIN: usize = 16;
-pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 pub const PLUGINS_V3_DIR: &str = "plugins-v3";
 const PACKAGES_DIR: &str = "packages";
 pub const PLUGINS_YML: &str = "plugins.yml";
@@ -200,6 +204,23 @@ pub fn scan_plugin_themes_in(plugins_root: &Path, disabled: &BTreeSet<String>) -
     out
 }
 
+pub fn theme_sources() -> Vec<Source> {
+    vec![
+        Source { name: download_mirrors::config::DIRECT, url: THEMES_URL.to_owned() },
+        Source { name: "api.github.com", url: THEMES_API_URL.to_owned() },
+    ]
+}
+
+pub async fn download_themes(user_agent: &str) -> Result<Result<Option<Vec<u8>>, Exhausted>, String> {
+    let client = download_mirrors::client(user_agent, REQUEST_TIMEOUT)?;
+    let found = download_mirrors::first_success_of(theme_sources(), |source| {
+        let request = client.get(&source.url).header(reqwest::header::ACCEPT, RAW_CONTENT);
+        download_mirrors::read(request, MAX_THEMES_BYTES)
+    })
+    .await;
+    Ok(found.map(|(bytes, _)| bytes))
+}
+
 pub fn parse_themes(text: &str) -> Result<Vec<Value>, String> {
     let file: ThemesFile = serde_json::from_str(text).map_err(|error| format!("themes.json is not valid: {error}"))?;
     if file.version != THEMES_VERSION {
@@ -294,6 +315,12 @@ mod tests {
         .unwrap();
         assert_eq!(themes.len(), 1);
         assert_eq!(themes[0]["id"], "focusd.black");
+    }
+
+    #[test]
+    fn themes_are_only_read_from_github_itself() {
+        let hosts: Vec<_> = theme_sources().iter().map(|source| download_mirrors::config::https_host(&source.url).unwrap()).collect();
+        assert_eq!(hosts, ["raw.githubusercontent.com", "api.github.com"]);
     }
 
     #[test]

@@ -55,7 +55,7 @@ export const zhCN: SettingsGithubMirrorsText = {
   timeout: "超时",
   httpError: (status) => `HTTP ${status}`,
   unreachable: "不可用",
-  footnote: "统一应用于应用更新、插件市场、语音/OCR 模型和主题市场。下载全程保留签名与 SHA-256 校验，仅按顺序回退，不并发重复下载。",
+  footnote: "统一应用于应用更新、插件市场和语音/OCR 模型。下载全程保留签名与 SHA-256 校验，仅按顺序回退，不并发重复下载。",
 };
 
 export const en: SettingsGithubMirrorsText = {
@@ -85,5 +85,5 @@ export const en: SettingsGithubMirrorsText = {
   timeout: "Timed out",
   httpError: (status) => `HTTP ${status}`,
   unreachable: "Unreachable",
-  footnote: "Shared by app updates, the plugin market, voice/OCR models and the theme market. Signature and SHA-256 checks stay enforced with sequential fallback only.",
+  footnote: "Shared by app updates, the plugin market and voice/OCR models. Signature and SHA-256 checks stay enforced with sequential fallback only.",
 };

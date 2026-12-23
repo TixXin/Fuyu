@@ -156,13 +156,21 @@ pub fn apply_to_endpoints(configured: &[Url], settings: &GithubMirrorSettings) -
     expanded
 }
 
-pub async fn first_success<T, F, Fut>(url: &str, mut attempt: F) -> Result<(T, &'static str), Exhausted>
+pub async fn first_success<T, F, Fut>(url: &str, attempt: F) -> Result<(T, &'static str), Exhausted>
+where
+    F: FnMut(Source) -> Fut,
+    Fut: Future<Output = Result<T, Failure>>,
+{
+    first_success_of(sources(url), attempt).await
+}
+
+pub async fn first_success_of<T, F, Fut>(sources: Vec<Source>, mut attempt: F) -> Result<(T, &'static str), Exhausted>
 where
     F: FnMut(Source) -> Fut,
     Fut: Future<Output = Result<T, Failure>>,
 {
     let mut attempts = Vec::new();
-    for source in sources(url) {
+    for source in sources {
         let name = source.name;
         match attempt(source).await {
             Ok(value) => return Ok((value, name)),
@@ -185,7 +193,11 @@ pub fn client(user_agent: &str, total: Duration) -> Result<reqwest::Client, Stri
 }
 
 pub async fn fetch(client: &reqwest::Client, url: &str, limit: u64) -> Result<Option<Vec<u8>>, Failure> {
-    let response = client.get(url).send().await.map_err(|error| Failure::from_reqwest(&error))?;
+    read(client.get(url), limit).await
+}
+
+pub async fn read(request: reqwest::RequestBuilder, limit: u64) -> Result<Option<Vec<u8>>, Failure> {
+    let response = request.send().await.map_err(|error| Failure::from_reqwest(&error))?;
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
     }
