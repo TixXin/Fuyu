@@ -66,6 +66,16 @@ fn a_clipboard_that_cannot_be_saved_is_told_apart_from_an_empty_one() {
 }
 
 #[test]
+fn a_clipboard_cleared_with_an_empty_data_object_is_saved_as_an_empty_one() {
+    let cleared = [named(0xC002, "DataObject"), named(0xC003, "Ole Private Data")];
+    for formats in [&cleared[..], &cleared[..1]] {
+        assert_eq!(collect(formats, |_| Some(vec![1]), |_| false), Some(Vec::new()));
+    }
+    let unreadable = [cleared[0].clone(), plain(CF_UNICODETEXT), cleared[1].clone()];
+    assert_eq!(collect(&unreadable, |_| None, |_| false), None);
+}
+
+#[test]
 fn a_private_mark_is_known_however_its_name_is_spelled() {
     let secret = [plain(CF_UNICODETEXT), named(0xC030, "clipboard viewer ignore"), named(0xC032, "dataobject")];
     let read = |id| (id != 0xC030).then(|| vec![65, 0]);

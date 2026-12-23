@@ -50,6 +50,7 @@ export type DesktopWidgetsText = {
     openSettingsAria: string;
     removedNotice: (name: string) => string;
     openSettingsAction: string;
+    undoRemoveAction: string;
     dismissNotice: string;
     unavailableWidget: (name: string) => string;
     weatherUnavailableHint: string;
@@ -131,6 +132,7 @@ export const zhCN: DesktopWidgetsText = {
     openSettingsAria: "打开桌面组件设置",
     removedNotice: (name) => `已移除「${name}」，可在设置 → 外观 → 桌面组件或插件详情中加回`,
     openSettingsAction: "去设置",
+    undoRemoveAction: "撤销",
     dismissNotice: "关闭提示",
     unavailableWidget: (name) => `「${name}」暂未加载`,
     weatherUnavailableHint: "请先在插件市场安装并启用官方天气插件",
@@ -212,6 +214,7 @@ export const en: DesktopWidgetsText = {
     openSettingsAria: "Open desktop widget settings",
     removedNotice: (name) => `Removed “${name}”. Add it back in Settings › Appearance › Desktop widgets or Plugin details.`,
     openSettingsAction: "Settings",
+    undoRemoveAction: "Undo",
     dismissNotice: "Dismiss notice",
     unavailableWidget: (name) => `${name} is not loaded`,
     weatherUnavailableHint: "Install and enable the official Weather plugin in Plugin Market",

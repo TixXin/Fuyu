@@ -330,6 +330,7 @@
         "maximizedAutoTuck": "local",
         "browserAutoTuck": "local",
         "gameModeApps": "local",
+        "notFullscreenApps": "local",
         "powerMode": "local",
         "hoverTakesKeyboard": "local",
         "idleDim": "sync",

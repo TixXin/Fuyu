@@ -4,6 +4,7 @@ import net from "node:net";
 import tls from "node:tls";
 import { noteHost, outsidePlugins } from "./access.mjs";
 import { abortError, authHeader, openHttpConnectTunnel, openSocks5Tunnel } from "./proxy-tunnel.mjs";
+import { beforeTheSite } from "./trusted-roots.mjs";
 
 const MAX_REDIRECTS = 10;
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
@@ -107,7 +108,9 @@ function collectHeaders(initHeaders, requestHeaders) {
   return out;
 }
 
-async function sendOnce(proxy, url, method, headers, bodyBuf, signal) {
+export const TRUSTED_ROOTS = Symbol("fuyu.trusted-roots");
+
+async function sendOnce(proxy, url, method, headers, bodyBuf, signal, checked = null) {
   if (signal?.aborted) throw abortError(signal);
   const isHttps = url.protocol === "https:";
   const targetPort = url.port ? Number(url.port) : isHttps ? 443 : 80;
@@ -132,12 +135,13 @@ async function sendOnce(proxy, url, method, headers, bodyBuf, signal) {
       agent: false,
     };
   } else {
-    const rawSocket = isSocks
-      ? await openSocks5Tunnel(proxy, targetHost, targetPort, signal)
-      : await openHttpConnectTunnel(proxy, targetHost, targetPort, signal);
+    const openTunnel = isSocks ? openSocks5Tunnel : openHttpConnectTunnel;
+    const rawSocket = await openTunnel(proxy, targetHost, targetPort, signal).catch((error) => {
+      throw beforeTheSite(error);
+    });
     socket = isHttps
       ? await new Promise((resolve, reject) => {
-          const tlsSocket = tls.connect({ socket: rawSocket, servername: net.isIP(targetHost) ? undefined : targetHost });
+          const tlsSocket = tls.connect({ socket: rawSocket, servername: net.isIP(targetHost) ? undefined : targetHost, ...checked });
           const onAbort = () => {
             tlsSocket.destroy();
             reject(abortError(signal));
@@ -234,10 +238,16 @@ export function createProxyFetch(baseFetch = globalThis.fetch) {
       headers["content-length"] = String(bodyBuf.length);
     }
 
+    const roots = init?.[TRUSTED_ROOTS];
+    const send = (target) => {
+      const attempt = (checked) => sendOnce(proxy, target, method, headers, bodyBuf, signal, checked);
+      return roots && target.protocol === "https:" ? roots.connect(target.hostname, signal, attempt) : attempt();
+    };
+
     let currentUrl = url;
     for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
       noteHost(currentUrl.hostname);
-      const response = await outsidePlugins(() => sendOnce(proxy, currentUrl, method, headers, bodyBuf, signal));
+      const response = await outsidePlugins(() => send(currentUrl));
       const location = response.headers.get("location");
       const isRedirect = [301, 302, 303, 307, 308].includes(response.status) && Boolean(location);
       if (!isRedirect || redirectMode === "manual") {

@@ -95,6 +95,9 @@ fn worth_saving(formats: &[Format]) -> Vec<&Format> {
 }
 
 fn collect(formats: &[Format], mut read: impl FnMut(u32) -> Option<Vec<u8>>, mut is_late: impl FnMut(u32) -> bool) -> Option<Saved> {
+    if formats.iter().all(|format| format.is(&LIVE_OBJECTS)) {
+        return Some(Saved::new());
+    }
     let has_file_list = formats.iter().any(|format| format.is(&VIRTUAL_FILES));
     if has_file_list && !formats.iter().any(|format| format.id == CF_HDROP || format.is(&LINKS)) {
         return None;
@@ -240,10 +243,18 @@ impl ClipboardPort for SystemClipboard {
             return Source::Cleared;
         }
         match owner_window().map(window_process_id) {
-            None | Some(0) => Source::Unknown,
+            None | Some(0) => Source::Unowned,
             Some(process) if self.front.owns(process) => Source::Target,
             Some(_) => Source::Other,
         }
+    }
+
+    fn target_left_owner(&mut self) {
+        self.front.remember_owner();
+    }
+
+    fn has_target_left_owner(&mut self) -> bool {
+        self.front.has_left_owner()
     }
 
     fn keys_sent(&mut self) {

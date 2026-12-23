@@ -335,7 +335,7 @@ impl WindowManager {
                 }
             })
         } else {
-            driver.create(&create_spec)
+            driver.create(&create_spec).map(|()| driver.watch_pointer(&create_spec))
         };
 
         if let Err(error) = applied {
@@ -369,6 +369,10 @@ impl WindowManager {
         }
         let hold = if late { Hold::parked(Instant::now()) } else { Hold::Live };
         entries.insert(pair, Entry { info: info.clone(), creating: false, revision, opened, hold });
+        drop(entries);
+        if kept.is_some() && !late {
+            driver.repeat_state(&info);
+        }
         Ok(info)
     }
 

@@ -65,7 +65,7 @@ pub fn save(dir: &Path, saved: &Saved) -> Result<(), String> {
     let text = serde_json::to_string_pretty(&file).map_err(|error| format!("Could not encode the paired devices: {error}"))?;
     fs::create_dir_all(dir).map_err(|error| format!("Could not create {}: {error}", dir.display()))?;
     let path = dir.join(FILE_NAME);
-    fuyu_base::fs_write::replace_file(&path, text.as_bytes()).map_err(|error| format!("Could not write {}: {error}", path.display()))
+    fuyu_base::fs_write::replace_file_durably(&path, text.as_bytes()).map_err(|error| format!("Could not write {}: {error}", path.display()))
 }
 
 pub fn upsert(peers: &mut Vec<Peer>, peer: Peer) {

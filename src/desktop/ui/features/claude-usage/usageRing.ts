@@ -152,7 +152,7 @@ export function hoverProviderLines(
     } else {
       lines.push({ text: text.noUsage.workbuddy, muted: true });
     }
-    if (item.plan) lines.push({ text: text.workbuddyQuotaHint, muted: true });
+    if (item.plan || item.credits) lines.push({ text: text.workbuddyQuotaHint, muted: true });
     return lines;
   }
 

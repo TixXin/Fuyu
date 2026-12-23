@@ -61,7 +61,7 @@ export function OverviewSettingsPage({
     onBlur: () => setSpot(null),
   });
   const next: [LucideIcon, string, string, () => void][] = [
-    [SlidersHorizontal, text.look, text.lookHint, () => onOpenPage("islandLayout")],
+    [SlidersHorizontal, text.look, text.lookHint, () => onOpenPage("appearance")],
     ...(marketOn
       ? [[Palette, text.themes, text.themesHint, () => onOpenPage("themeMarket")] as [LucideIcon, string, string, () => void]]
       : []),

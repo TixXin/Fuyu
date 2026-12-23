@@ -39,7 +39,7 @@ export function AgentUsageRuler({ lines, now, view, onToggle }: { lines: readonl
       {credits.length > 0 && (
         <div className="agent-usage-ruler__cash">
           {credits.map((line) => {
-            const parts = line.credit ? creditParts(line.credit, text) : null;
+            const parts = line.credit ? creditParts(line.credit, text, show) : null;
             return (
               <IslandHoverCard key={line.source} lines={hover(line, now)} alignTo=":scope" anchorClassName="agent-usage-chip__hover">
                 <span className="agent-usage-chip" role="status" aria-label={`${text.of(USAGE_SOURCE_LABELS[line.source])} ${parts?.full ?? ""}`}>

@@ -1,4 +1,4 @@
-import { Bot, Check, ChevronRight, Mail, Settings } from "lucide-react";
+import { Bot, Check, ChevronRight, Mail, MousePointerClick, Search, Settings } from "lucide-react";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
 import { useTranslation } from "../../i18n";
@@ -57,6 +57,12 @@ export function ReleaseAct({
     settings.islandMotion in shapeText.motions
       ? shapeText.motions[settings.islandMotion as keyof typeof shapeText.motions]
       : settings.islandMotion;
+
+  const ways = [
+    [Settings, isMacOS ? text.findByGearMac : text.findByGear],
+    [Search, text.findBySearch],
+    [MousePointerClick, text.findByMenu],
+  ] as const;
 
   return (
     <>
@@ -156,12 +162,22 @@ export function ReleaseAct({
           </div>
         </section>
       )}
+      <section className="release-act__find-later" aria-label={text.findLater}>
+        <h2 className="release-act__section-title">{text.findLater}</h2>
+        <ul>
+          {ways.map(([Icon, way]) => (
+            <li key={way}>
+              <Icon size={14} strokeWidth={1.75} aria-hidden="true" />
+              <span>{way}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
       <div className="release-act__bottom">
         <button className="onboarding-release__link" type="button" onClick={() => onLeaveForSettings()}>
           <Settings size={15} aria-hidden="true" />
           {text.openSettings}
         </button>
-        <p className="release-act__find-later">{isMacOS ? text.findLaterMac : text.findLater}</p>
       </div>
     </>
   );

@@ -10,6 +10,7 @@ use serde_json::json;
 use super::{
     rollback::{self, AtStartup, Rollback},
     store::{self, Request, BACKUP_DIR, KEEP, PENDING},
+    RestoreFailure,
 };
 use crate::locale::Locale;
 
@@ -250,12 +251,8 @@ fn restoring_without_going_back_a_version_works_on_any_version() {
 fn a_restore_cut_off_halfway_is_finished_on_the_next_start() {
     let home = home_with_an_old_and_a_kept_backup("cut-off");
     store::prepare_restore(&home, OLD).unwrap();
-    let mut replaced = 0;
     let cut_off = catch_unwind(AssertUnwindSafe(|| {
-        store::apply_watched(&home, &mut |_| {
-            replaced += 1;
-            assert!(replaced < 2, "the power goes out");
-        })
+        store::apply_watched(&home, &mut |file| assert!(!file.ends_with("todos.json"), "the power goes out"), &fuyu_base::fs_write::write_one_of_many)
     }));
     assert!(cut_off.is_err());
     assert_eq!(fs::read_to_string(home.join("settings.json")).unwrap(), "old settings");
@@ -317,7 +314,7 @@ fn the_user_is_told_when_going_back_or_restoring_did_not_finish() {
     assert!(zh.detail.unwrap().contains("没有换成旧备份"));
     let en = rollback::startup_reminder(&unfinished, Locale::English).expect("reminder");
     assert!(en.title.contains("0.4.0") && en.title.is_ascii());
-    let failed = rollback::startup_reminder(&AtStartup::Failed("disk full".into()), Locale::Chinese).expect("reminder");
+    let failed = rollback::startup_reminder(&AtStartup::Failed(RestoreFailure::Stopped("cut off".into())), Locale::Chinese).expect("reminder");
     assert!(failed.title.contains("恢复"));
     assert_ne!(failed.id, zh.id);
     for quiet in [AtStartup::Nothing, AtStartup::Restored(OLD.into())] {
@@ -362,7 +359,7 @@ fn a_backup_waiting_to_be_restored_is_not_cleared_by_newer_ones() {
         ordinary_backup(&home, day);
     }
     assert_eq!(kept_ids(&home).len(), KEEP + 1);
-    let cut_off = catch_unwind(AssertUnwindSafe(|| store::apply_watched(&home, &mut |_| panic!("the power goes out"))));
+    let cut_off = catch_unwind(AssertUnwindSafe(|| store::apply_watched(&home, &mut |_| panic!("the power goes out"), &fuyu_base::fs_write::write_one_of_many)));
     assert!(cut_off.is_err());
     ordinary_backup(&home, 28);
     assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Restored(OLD.into()));

@@ -74,4 +74,5 @@ pub(crate) use fuyu_platform::macos::{
     top_space,
     tree_watch,
     webview_crash,
+    window_pointer,
 };

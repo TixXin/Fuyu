@@ -2,6 +2,15 @@ import { sanitizeSlotProps, type SlotRegistry } from "@fuyu/plugin-base/client/s
 import { slotPropsAllowlist } from "./slotPointsRegistry.ts";
 
 const EMPTY_PROPS: Readonly<Record<never, never>> = Object.freeze({});
+const COLLAPSED_PROPS = new Map<string, Readonly<{ paused?: boolean; visible?: boolean }>>();
+
+function collapsedProps({ paused, visible }: Record<string, unknown>) {
+  const props = { ...(typeof paused === "boolean" && { paused }), ...(typeof visible === "boolean" && { visible }) };
+  const key = JSON.stringify(props);
+  const known = COLLAPSED_PROPS.get(key) ?? Object.freeze(props);
+  COLLAPSED_PROPS.set(key, known);
+  return known;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -22,7 +31,7 @@ export function externalSlotProps(slot: string, props: unknown, registry?: SlotR
     return typeof filtered.page === "string" ? { page: filtered.page } : EMPTY_PROPS;
   }
   if (slot === "island.collapsed/v1") {
-    return typeof filtered.paused === "boolean" ? { paused: filtered.paused } : EMPTY_PROPS;
+    return collapsedProps(filtered);
   }
   if (slot === "island.runner/v1") {
     return typeof filtered.quiet === "boolean" ? { quiet: filtered.quiet } : EMPTY_PROPS;

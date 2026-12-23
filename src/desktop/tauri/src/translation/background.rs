@@ -1,7 +1,7 @@
 use std::{
     sync::{
         atomic::{AtomicU64, Ordering},
-        Arc,
+        Arc, Mutex, MutexGuard, PoisonError,
     },
     thread,
     time::Duration,
@@ -17,8 +17,15 @@ pub(super) const SHORTCUTS: &str = "shortcuts";
 pub(super) const WINDOW: &str = "window";
 
 const IDLE_DESTROY_DELAY: Duration = Duration::from_secs(3 * 60);
+const GONE_CHECK: Duration = Duration::from_millis(10);
+const GONE_CHECKS: u32 = 200;
 
 static IDLE_GENERATION: AtomicU64 = AtomicU64::new(0);
+static CHANGING: Mutex<()> = Mutex::new(());
+
+pub(super) fn changing() -> MutexGuard<'static, ()> {
+    CHANGING.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 struct Shortcuts(AppHandle);
 
@@ -95,15 +102,26 @@ pub(super) fn schedule_idle_destroy(app: &AppHandle) {
     let app = app.clone();
     thread::spawn(move || {
         thread::sleep(IDLE_DESTROY_DELAY);
+        let _changing = changing();
         if IDLE_GENERATION.load(Ordering::SeqCst) != generation {
             return;
         }
         if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
             if !window.is_visible().unwrap_or(false) {
                 close(&app, window);
+                wait_until_gone(&app);
             }
         }
     });
+}
+
+fn wait_until_gone(app: &AppHandle) {
+    for _ in 0..GONE_CHECKS {
+        if app.get_webview_window(WINDOW_LABEL).is_none() {
+            return;
+        }
+        thread::sleep(GONE_CHECK);
+    }
 }
 
 #[cfg(target_os = "macos")]

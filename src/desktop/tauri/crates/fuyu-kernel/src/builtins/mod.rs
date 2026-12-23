@@ -419,7 +419,7 @@ pub fn rewrite(file: &Path, failed: impl Fn(String) -> UserError, edit: impl FnO
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|error| failed(format!("{}: {error}", dir.display())))?;
     }
-    fuyu_base::fs_write::replace_file(file, next.as_bytes()).map_err(|error| failed(format!("{}: {error}", file.display())))
+    fuyu_base::fs_write::replace_file_durably(file, next.as_bytes()).map_err(|error| failed(format!("{}: {error}", file.display())))
 }
 
 pub fn write_switch(file: &Path, id: &str, enabled: bool) -> Result<(), UserError> {

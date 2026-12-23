@@ -2,7 +2,7 @@
   "name": "fuyu",
   "private": true,
   "license": "AGPL-3.0-only",
-  "version": "0.4.1-beta.2",
+  "version": "0.4.1-beta.3",
   "type": "module",
   "scripts": {
     "prepare": "node scripts/githooks/install-git-hooks.mjs",
@@ -34,6 +34,7 @@
     "check:motion": "node scripts/check/check-motion.mjs",
     "check:css": "node scripts/check/check-css-syntax.mjs",
     "check:secrets": "node scripts/check/check-secret-fields.mjs",
+    "check:window-commands": "node scripts/check/check-window-commands.mjs",
     "check:island-events": "node scripts/check/check-island-events.mjs",
     "check:i18n": "node scripts/check/check-i18n.mjs",
     "check:a11y": "node scripts/check/check-a11y.mjs",
@@ -61,7 +62,7 @@
     "settings:prune-since": "node scripts/release/since.mjs",
     "check:tests-types": "tsc -p tests/tsconfig.json",
     "lint": "eslint src packages/plugin-base/src/host",
-    "check": "tsc -p src/desktop/ui && pnpm run check:tests-types && pnpm run check:packages-types && pnpm run lint && pnpm run check:size && pnpm run check:colors && pnpm run check:plugins && pnpm run check:ctx-rust && pnpm run check:shell-imports && pnpm run check:motion && pnpm run check:css && pnpm run check:secrets && pnpm run check:island-events && pnpm run check:i18n && pnpm run check:a11y && pnpm run check:rust-types && pnpm run check:tasks && pnpm run check:doc-links && pnpm run check:doc-index && pnpm run check:doc-paths && pnpm run test",
+    "check": "tsc -p src/desktop/ui && pnpm run check:tests-types && pnpm run check:packages-types && pnpm run lint && pnpm run check:size && pnpm run check:colors && pnpm run check:plugins && pnpm run check:ctx-rust && pnpm run check:shell-imports && pnpm run check:motion && pnpm run check:css && pnpm run check:secrets && pnpm run check:window-commands && pnpm run check:island-events && pnpm run check:i18n && pnpm run check:a11y && pnpm run check:rust-types && pnpm run check:tasks && pnpm run check:doc-links && pnpm run check:doc-index && pnpm run check:doc-paths && pnpm run test",
     "check:packages-types": "tsc -p packages/tsconfig.json",
     "readme:assets": "node scripts/readme/assets.mjs",
     "readme:contributors": "node scripts/readme/contributors.mjs",
@@ -77,7 +78,9 @@
     "mq:commit-part": "node scripts/mq/mq.mjs commit-part",
     "mq:postmerge-check": "node scripts/mq/mq.mjs postmerge-check",
     "mq:autoland": "node scripts/mq/mq.mjs autoland",
-    "mq:bring": "node scripts/mq/mq.mjs bring"
+    "mq:bring": "node scripts/mq/mq.mjs bring",
+    "mq:peer": "node scripts/mq/mq.mjs peer",
+    "mq:peer-rewrite": "node scripts/mq/mq.mjs peer-rewrite"
   },
   "dependencies": {
     "@fuyu/plugin-base": "workspace:*",

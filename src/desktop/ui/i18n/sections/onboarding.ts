@@ -314,7 +314,10 @@ export type OnboardingText = {
     mailAction: string;
     openSettings: string;
     findLater: string;
-    findLaterMac: string;
+    findByGear: string;
+    findByGearMac: string;
+    findBySearch: string;
+    findByMenu: string;
     finish: string;
   };
   greeting: Record<"hello" | "ready", { title: string; body: string }>;
@@ -744,8 +747,11 @@ export const zhCN: OnboardingText = {
     mailDesc: "在岛上接收新邮件提醒与快速预览",
     mailAction: "去设置",
     openSettings: "打开全部设置",
-    findLater: "以后想改什么：右键托盘里的浮屿图标，选「设置」。",
-    findLaterMac: "以后想改什么：点菜单栏里的浮屿图标，选「设置」。",
+    findLater: "以后想改什么",
+    findByGear: "展开岛，点齿轮进设置；右键托盘里的浮屿图标也能进。",
+    findByGearMac: "展开岛，点齿轮进设置；点菜单栏里的浮屿图标也能进。",
+    findBySearch: "设置里有搜索框，想改什么直接搜。",
+    findByMenu: "右键收起的岛，选显示哪些内容、调整大小。",
     finish: "开始使用",
   },
   greeting: {
@@ -1185,8 +1191,11 @@ export const en: OnboardingText = {
     mailDesc: "Get incoming mail alerts and previews on the island",
     mailAction: "Open settings",
     openSettings: "Open all settings",
-    findLater: "To change anything later, right-click the Fuyu icon in the tray and pick Settings.",
-    findLaterMac: "To change anything later, click the Fuyu icon in the menu bar and pick Settings.",
+    findLater: "To change anything later",
+    findByGear: "Open the island and click the gear for Settings, or right-click the Fuyu icon in the tray.",
+    findByGearMac: "Open the island and click the gear for Settings, or click the Fuyu icon in the menu bar.",
+    findBySearch: "Settings has a search box. Type what you want to change.",
+    findByMenu: "Right-click the collapsed island to choose what it shows and to resize it.",
     finish: "Get started",
   },
   greeting: {

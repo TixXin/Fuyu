@@ -74,7 +74,7 @@ pub fn set(app_dir: &Path, host: &str, enabled: bool, remote_port: Option<u16>) 
             .arg("path", app_dir.display().to_string())
             .detail(error)
     })?;
-    fuyu_base::fs_write::replace_file(&app_dir.join(FILE_NAME), text.as_bytes())
+    fuyu_base::fs_write::replace_file_durably(&app_dir.join(FILE_NAME), text.as_bytes())
         .map_err(|error| UserError::new("sshTunnel.save", "Could not save the SSH tunnels.").detail(error))?;
     Ok(hosts)
 }

@@ -298,7 +298,7 @@ ctx.slots.add("side-dock.action/v1", {
 |---|---|---|
 | `island.page/v1` | `IslandPageSlotProps` | 无 |
 | `island.header/v1` | `IslandHeaderSlotProps` | `page`：岛当前展开的页面 |
-| `island.collapsed/v1` | `IslandCollapsedSlotProps` | 无 |
+| `island.collapsed/v1` | `IslandCollapsedSlotProps` | `visible`：收起条现在看不看得见（0.4.1-beta.3 起，见下） |
 | `island.collapsed-center/v1` | `IslandCollapsedCenterSlotProps` | `paused`、`size` |
 | `island.widget/v1` | `IslandWidgetSlotProps` | `size`、`width`、`height`，桌面画布上另有 `surface`、`visible`、`reducedMotion`、`powerMode` |
 | `desktop.widget/v1` | `DesktopWidgetSlotProps` | 见上表 `desktop.widget/v1` 一行 |
@@ -307,6 +307,19 @@ ctx.slots.add("side-dock.action/v1", {
 | `settings.category/v1`、`settings.section/v1`、`settings.runner/v1` | 同名 `XxxSlotProps` | 无 |
 | `settings.layout/v1` | `SettingsLayoutSlotProps` | `SettingsLayoutProps`，见上表 |
 | `plugin-window.view/v1` | `PluginWindowViewSlotProps` | `windowId`、`kind`、`title` |
+
+**收起条看不见时停下来**（0.4.1-beta.3 起）：`island.collapsed/v1` 的组件拿到 `visible`。岛展开、贴边隐藏、在屏幕侧边竖排、窗口隐藏、屏幕休眠时是 `false`；写了 `group: "gauges"` 的项在竖排里也画出来，那时仍是 `true`。这时照常渲染同样的内容，但只为收起条做的事（采样、轮询、动画）停掉，变回 `true` 时马上刷新一次。旧版浮屿不传它，没有值就当作看得见：
+
+```tsx
+function Chip({ visible = true }: { visible?: boolean }) {
+  useEffect(() => {
+    if (!visible) return;
+    void ctx.host.call("watch", { active: true });
+    return () => void ctx.host.call("watch", { active: false });
+  }, [visible]);
+  return <span>…</span>;
+}
+```
 
 - 「无」表示宿主不保证传任何 props：宿主为内置功能传的内部字段可能出现在组件的 props 里，但随时会改，不要读。状态从 `ctx`、插件自己的宿主方法或服务里拿。
 - 组件写了插槽不给的必填 props，`tsc` 会报错，例如给 `island.page/v1` 的组件要 `width`。
@@ -927,8 +940,9 @@ export default function apply(ctx) {
 | `update(id, patch)` | 改标题、层级（`layer`）、大小、位置、置顶、点击穿透、能否缩放、显隐 |
 | `show(id)`、`hide(id)`、`focus(id)`、`close(id)` | 显示、隐藏、拿焦点、关掉；`close` 返回 `{ closed }` |
 | `list()` | 本插件开着的窗口 |
-| `onEvent(listener)` | 窗口事件 `{ windowId, type, … }`：`focused`、`moved`（带 `x`、`y`）、`resized`（带 `width`、`height`）、`closed`（用户关掉了）、`suppressed`（桌面层总开关切换，带 `suppressed: boolean`）、`restored`（插件重新启动后领回了上次开的窗口，这时它又出现在 `list()` 里；2026-12-22 起）；用户拖动、缩放后的位置大小会记下 |
+| `onEvent(listener)` | 窗口事件 `{ windowId, type, … }`：`focused`、`moved`（带 `x`、`y`）、`resized`（带 `width`、`height`）、`closed`（用户关掉了）、`suppressed`（桌面层总开关切换，带 `suppressed: boolean`）、`restored`（插件重新启动后领回了上次开的窗口，这时它又出现在 `list()` 里，窗口当前的 `focused` 和 `pointer` 也会各补发一次，和 `restored` 不分先后；2026-12-22 起）、`pointer`（鼠标进出窗口，带 `inside: boolean`；只有 Mac 会发，2026-12-22 起，见下）；用户拖动、缩放后的位置大小会记下 |
 
+- **没有焦点时的鼠标悬停（Mac）**：Mac 上窗口没有焦点时，页面收不到鼠标移动，`mouseenter` 和 `:hover` 都不生效。要在这时响应悬停，用 `pointer` 事件：停留约 50 毫秒后发一次 `inside: true`，离开时发 `inside: false`，在窗口里移动不发。窗口隐藏、鼠标穿透或被别的窗口盖住时不算进入，已经在里面的会收到离开。它说的是整个窗口，不带位置。Windows 的页面本来就收得到悬停，不发这个事件。
 - 每个插件最多同时开 8 个，全部插件合计 24 个，超了报 `limit`。插件停用、卸载、收回信任、因出错被暂停或空闲卸载时，它开的窗口都会关掉。
 - **宿主重启后的旧窗口**：浮屿重启插件宿主时，窗口留在原处，`apply` 再跑一次。同一个版本用同一个 `id` 再 `create`，接着用留下的那个窗口。没有再 `create` 的旧窗口这样处理：
   - 插件启动时自己开过窗的，以它开的为准，其余旧窗口关掉。

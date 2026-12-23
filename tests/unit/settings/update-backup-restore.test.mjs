@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { settleRollback } from "../../../src/desktop/ui/lib/settings-backup/unfinishedRollback.ts";
 import { restoreUpdateBackup } from "../../../src/desktop/ui/lib/settings-backup/updateBackupRestore.ts";
+import { KEYS_TIED_TO_SETTINGS } from "../../../src/desktop/ui/lib/settings-backup/wholePage.ts";
 
 const HOLD = "fuyu-rollback-started";
 const ID = "pre-update-0.4.0-20261201-100000";
@@ -64,4 +65,24 @@ test("the start after a restore does not bring back what an earlier unfinished r
   const storage = storageOf({ ...OLD, [HOLD]: ID });
   await settleRollback(storage, async () => ({ pending: false, unfinished: { toVersion: "0.4.0", localStorage: { "fuyu-locale": "\"ja\"" } } }));
   assert.deepEqual(storage.all(), OLD);
+});
+
+test("a backup of only the settings leaves daily widgets, quick launch and migration marks alone", async () => {
+  const page = { "fuyu-daily-widgets": "{\"water\":3}", "fuyu-quick-launch": "{}", "fuyu-glass-backdrop-default-v1": "1" };
+  const tiedToSettings = Object.fromEntries(KEYS_TIED_TO_SETTINGS.map((key) => [key, "now"]));
+  const storage = storageOf({ ...CURRENT, ...page, ...tiedToSettings });
+  let atRestart = null;
+  await restoreUpdateBackup(ID, storage, {
+    prepare: async () => ({ "fuyu-locale": "\"en\"" }),
+    cancel: async () => assert.fail("nothing to cancel"),
+    restart: async () => { atRestart = storage.all(); },
+  });
+  assert.deepEqual(atRestart, { ...page, "fuyu-locale": "\"en\"", [HOLD]: ID });
+});
+
+test("what was last merged into the settings never outlives the settings it belongs to", async () => {
+  const { ACTIONS_LOCAL_KEY } = await import("../../../src/desktop/ui/features/actions/storage.ts");
+  const { ROSTER_LOCAL_KEY } = await import("../../../src/desktop/ui/lib/plugin-roster/roster.ts");
+  const { STORAGE_MIRROR_LOCAL_KEY } = await import("../../../src/desktop/ui/lib/plugin-storage/mirror.ts");
+  for (const key of [ACTIONS_LOCAL_KEY, ROSTER_LOCAL_KEY, STORAGE_MIRROR_LOCAL_KEY]) assert.ok(KEYS_TIED_TO_SETTINGS.includes(key), key);
 });

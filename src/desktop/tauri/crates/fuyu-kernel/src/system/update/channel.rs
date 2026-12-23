@@ -82,13 +82,13 @@ mod tests {
     fn beta_reads_the_beta_manifest_on_every_mirror_then_falls_back_to_stable() {
         let configured = urls(&[
             "https://github.com/o/r/releases/latest/download/latest.json",
-            "https://ghfast.top/https://github.com/o/r/releases/latest/download/latest.json",
+            "https://gh-proxy.org/https://github.com/o/r/releases/latest/download/latest.json",
         ]);
         let beta = urls(&[
             "https://github.com/o/r/releases/download/beta-channel/latest.json",
-            "https://ghfast.top/https://github.com/o/r/releases/download/beta-channel/latest.json",
+            "https://gh-proxy.org/https://github.com/o/r/releases/download/beta-channel/latest.json",
             "https://github.com/o/r/releases/latest/download/latest.json",
-            "https://ghfast.top/https://github.com/o/r/releases/latest/download/latest.json",
+            "https://gh-proxy.org/https://github.com/o/r/releases/latest/download/latest.json",
         ]);
         assert_eq!(channel_endpoints(&configured, "beta"), Ok(beta));
     }
@@ -121,7 +121,7 @@ mod tests {
             "https://fuyu.tix.xin/api/update/beta/latest.json",
             "https://github.com/o/r/releases/download/beta-channel/latest.json",
             "https://fuyu.tix.xin/api/update/stable/latest.json",
-            "https://ghfast.top/https://github.com/o/r/releases/latest/download/latest.json",
+            "https://gh-proxy.org/https://github.com/o/r/releases/latest/download/latest.json",
         ]);
         let groups = source_groups(endpoints.clone());
         assert_eq!(groups, vec![

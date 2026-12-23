@@ -84,6 +84,20 @@ export function installRollback(expectedVersion: string) {
   return invoke<void>("updater_rollback_install", { expectedVersion });
 }
 
+export type EarlierChoice = { channel: UpdateChannel | null; skippedVersion: string | null };
+
+export function switchForRollback(earlier: EarlierChoice & { checkedAt: number | null }, toStable: boolean) {
+  return invoke<void>("updater_rollback_switch", { ...earlier, toStable });
+}
+
+export function undoRollbackSwitch(askedHere: boolean) {
+  return invoke<EarlierChoice | null>("updater_rollback_undo", { askedHere });
+}
+
+export function rollbackSwitchUndone() {
+  return invoke<void>("updater_rollback_undone");
+}
+
 export function isNetworkMetered() {
   return invoke<boolean>("updater_metered");
 }

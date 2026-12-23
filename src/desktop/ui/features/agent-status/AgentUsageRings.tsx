@@ -68,7 +68,7 @@ export function AgentUsageRings({ lines, now, view, onToggle }: { lines: readonl
       {lines.map((line) => {
         const label = text.of(USAGE_SOURCE_LABELS[line.source]);
         if (!line.usage) {
-          const parts = creditParts(line.credit, text);
+          const parts = creditParts(line.credit, text, show);
           const arcs = [creditRingSpec(line.credit, ringStyle)];
           const itemClass = [
             "agent-usage-ring",

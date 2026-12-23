@@ -87,6 +87,7 @@ fn poll_once(app: &AppHandle, snapshot: &[(String, HitTestTarget)]) -> bool {
         }
         let pass_through = !hit;
         if target.last_pass_through != Some(pass_through) && window.set_ignore_cursor_events(pass_through).is_ok() {
+            super::pointer::recheck(&window);
             updates.push((label.clone(), pass_through));
         }
     }

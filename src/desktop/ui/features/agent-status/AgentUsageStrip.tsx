@@ -15,7 +15,7 @@ export function AgentUsageStrip({ lines, now, view, onToggle }: { lines: readonl
       {lines.map((line) => {
         const label = text.of(USAGE_SOURCE_LABELS[line.source]);
         if (!line.usage) {
-          const parts = creditParts(line.credit, text);
+          const parts = creditParts(line.credit, text, show);
           return (
             <IslandHoverCard key={line.source} lines={hover(line, now)} alignTo=":scope" anchorClassName="agent-usage-strip__hover">
               <span className="agent-usage-strip__item" role="status" aria-label={`${label} ${parts.full}`}>

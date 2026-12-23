@@ -8,7 +8,7 @@ import type { CanvasFrame } from "./canvasFrame";
 import { resolveCrossMonitorDrop, type DesktopCursorTarget } from "./dragCoords";
 import {
   addDesktopWidgetInstance, clampDesktopWidgetPosition, cycleDesktopWidgetSize, desktopWidgetDimensions, moveDesktopWidgetToMonitor,
-  removeDesktopWidgetInstance, updateDesktopWidgetAppearance, updateDesktopWidgetConfig, widgetIdOf,
+  removeDesktopWidgetInstance, restoreDesktopWidgetInstance, updateDesktopWidgetAppearance, updateDesktopWidgetConfig, widgetIdOf,
 } from "../../features/desktop-widgets/layout";
 import { isOnHomeMonitor, monitorKeyForCopy, nextMonitorKey, resolveWidgetMonitorKey, widgetsForMonitor } from "../../features/desktop-widgets/monitors";
 import { useDesktopWidgetsSettings } from "../../features/desktop-widgets/storage";
@@ -28,7 +28,7 @@ import { useIslandWidgets } from "../island/custom-panels/useIslandWidgets";
 import { ensureDesktopBuiltins } from "../island/slots/desktopBuiltins";
 import { DesktopArrangeOverlay } from "./DesktopArrangeOverlay";
 import { DesktopWidgetCard } from "./DesktopWidgetCard";
-import { DesktopWidgetRemovedToast } from "./DesktopWidgetRemovedToast";
+import { DesktopWidgetRemovedToast, type RemovedWidgetNotice } from "./DesktopWidgetRemovedToast";
 import { DesktopWidgetsRunners } from "./DesktopWidgetsRunners";
 import { canvasScreenOrigin } from "./glassBackdrop";
 import { combineHitRects, measureOverlayHits, sameHitRects } from "./overlayHitRects";
@@ -84,7 +84,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
   const { state: frameState, setState: setFrameState, viewport } = useCanvasFrameState();
   const [popoverId, setPopoverId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [removedNotice, setRemovedNotice] = useState<{ id: number; name: string } | null>(null);
+  const [removedNotice, setRemovedNotice] = useState<RemovedWidgetNotice | null>(null);
   const dismissRemovedNotice = useCallback(() => setRemovedNotice(null), []);
   const cardRefs = useRef(new Map<string, HTMLDivElement>());
   const rootRef = useRef<HTMLDivElement>(null);
@@ -223,9 +223,9 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
         rects.push({ x: box.left, y: box.top, width: box.width, height: box.height });
       }
       if (id === hoveredId || id === popoverId || drag?.id === id) {
-        const extBar = node.querySelector<HTMLElement>(".desktop-widget-card__bar--external");
-        if (extBar) {
-          const barBox = extBar.getBoundingClientRect();
+        const bar = node.querySelector<HTMLElement>(":scope > .desktop-widget-card__bar");
+        if (bar) {
+          const barBox = bar.getBoundingClientRect();
           if (barBox.width > 0 && barBox.height > 0) {
             rects.push({ x: barBox.left, y: barBox.top, width: barBox.width, height: barBox.height });
           }
@@ -270,6 +270,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
         ...inkVariables(panelLook),
         ...accentVariables(accent),
         "--desktop-card-bg": hexToRgba(panelLook.islandBackgroundColor, settings.opacity / 100),
+        "--desktop-bar-bg": hexToRgba(panelLook.islandBackgroundColor, 0.88),
       }) as CSSProperties,
     [accent, panelLook, settings.opacity],
   );
@@ -367,7 +368,10 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
             onRemove={() => {
               if (popoverId === item.id) setPopoverId(null);
               void closeWidgetPluginWindows(item.id).catch(() => undefined);
-              setRemovedNotice((prev) => ({ id: (prev?.id ?? 0) + 1, name: entry?.name ?? missingName(item) }));
+              const index = settings.widgets.findIndex((widget) => widget.id === item.id);
+              const removed = settings.widgets[index];
+              const undo = () => removed && save((prev) => restoreDesktopWidgetInstance(prev, removed, index));
+              setRemovedNotice((prev) => ({ id: (prev?.id ?? 0) + 1, name: entry?.name ?? missingName(item), undo }));
               save((prev) => removeDesktopWidgetInstance(prev, item.id));
             }}
             onMoveMonitor={() => {

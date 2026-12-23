@@ -9,9 +9,9 @@ mod bounds;
 use super::plugin_windows::{
     closed_payload, dispatch_window_event, effective_desktop_window_visible,
     hit_test,
-    manager, plan_desktop_layer_sync, plan_layer_change_visibility, should_allow_driver_focus,
+    manager, plan_desktop_layer_sync, plan_layer_change_visibility, pointer, should_allow_driver_focus,
     should_allow_driver_show, window_url_with_options, CreateWindow, LayerVisibilityAction,
-    WindowDriver, WindowPatch,
+    PluginWindowInfo, WindowDriver, WindowPatch,
 };
 
 #[cfg(windows)]
@@ -573,6 +573,7 @@ impl WindowDriver for TauriWindowDriver {
                     .map_err(|error| error.to_string())?;
             }
         }
+        pointer::recheck(&window);
         Ok(())
     }
 
@@ -650,6 +651,18 @@ impl WindowDriver for TauriWindowDriver {
             let _ = window.destroy();
         }
     }
+
+    fn watch_pointer(&self, spec: &CreateWindow) {
+        if let Ok(window) = self.get(&spec.label) {
+            pointer::watch(&window, spec.plugin_id.clone(), spec.window_id.clone(), spec.label.clone());
+        }
+    }
+
+    fn repeat_state(&self, info: &PluginWindowInfo) {
+        if let Ok(window) = self.get(&info.label) {
+            pointer::repeat_state(&window, info.plugin_id.clone(), info.window_id.clone(), info.label.clone());
+        }
+    }
 }
 
 fn attach_events(window: &WebviewWindow, plugin_id: String, window_id: String, label: String) {
@@ -665,13 +678,7 @@ fn attach_events(window: &WebviewWindow, plugin_id: String, window_id: String, l
         let payload = match event {
             WindowEvent::Focused(focused) => {
                 manager().on_focused(&plugin_id, &window_id, &label, *focused);
-                Some(json!({
-                    "pluginId": plugin_id,
-                    "windowId": window_id,
-                    "label": label,
-                    "type": "focused",
-                    "focused": *focused,
-                }))
+                Some(pointer::focused_payload(&plugin_id, &window_id, &label, *focused))
             }
             WindowEvent::Moved(position) => {
                 #[cfg(target_os = "macos")]
@@ -738,6 +745,11 @@ fn attach_events(window: &WebviewWindow, plugin_id: String, window_id: String, l
                         "height": height,
                     })
                 })
+            }
+            #[cfg(target_os = "macos")]
+            WindowEvent::CloseRequested { .. } => {
+                crate::macos::island_panel::forget_panel(tracked.app_handle(), &label);
+                None
             }
             WindowEvent::Destroyed => {
                 hit_test::remove_target(&label);

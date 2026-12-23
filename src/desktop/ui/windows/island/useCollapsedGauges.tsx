@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { usePageHidden } from "../../lib/usePageHidden";
+import { useWindowOnScreen } from "../../lib/useWindowOnScreen";
 import { isCollapsedItemHidden } from "../../lib/settings/collapsedItems";
 import { useCollapsedPlacements } from "../../lib/settings/useCollapsedPlacements";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
@@ -15,15 +15,16 @@ import { collapsedFit, fitFloor } from "./collapsedFitStore";
 
 const EMPTY: CollapsedSlots = {};
 
-export function useCollapsedGauges(paused: boolean): CollapsedSlots {
+export function useCollapsedGauges(paused: boolean, shown = !paused): CollapsedSlots {
   const { hints } = useIslandContributed();
   const { placements } = useCollapsedPlacements();
-  const hidden = usePageHidden();
-  const still = paused || hidden;
+  const onScreen = useWindowOnScreen();
+  const still = paused || !onScreen;
+  const visible = shown && onScreen;
   const entries = useSlotEntries(collapsedGaugeSlot);
   const gaugeContext = useMemo<CollapsedGaugeContext>(
-    () => ({ paused: still, hints, listenIslandHover }),
-    [still, hints],
+    () => ({ paused: still, visible, hints, listenIslandHover }),
+    [still, visible, hints],
   );
   const gauges = useMemo(
     () =>

@@ -182,3 +182,28 @@ pub fn get_foreground_app() -> Option<ForegroundApp> {
 pub fn get_recent_foreground_apps() -> Vec<RecentApp> {
     TRACKER.lock().unwrap_or_else(|poison| poison.into_inner()).recent.clone()
 }
+
+#[tauri::command]
+pub async fn get_running_apps() -> Vec<RecentApp> {
+    tauri::async_runtime::spawn_blocking(running_apps).await.unwrap_or_default()
+}
+
+#[cfg(windows)]
+fn running_apps() -> Vec<RecentApp> {
+    use crate::win32::window;
+
+    let mut processes = vec![std::process::id()];
+    let _ = window::for_each_top_level_window(|handle| {
+        let process = window::process_id(handle);
+        if process != 0 && !processes.contains(&process) && window::is_program_window(handle) {
+            processes.push(process);
+        }
+    });
+    let apps = processes.into_iter().skip(1).filter_map(identify).map(|(process, name, _)| RecentApp { process, name });
+    fuyu_kernel::system::foreground_app::running(apps)
+}
+
+#[cfg(not(windows))]
+fn running_apps() -> Vec<RecentApp> {
+    Vec::new()
+}

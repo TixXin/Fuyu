@@ -7,6 +7,7 @@ import type { HoverPreviewEmptyAction, HoverPreviewLayout, HoverPreviewSettingVa
 import type { PeripheralBatterySettingValues } from "./peripheralBatterySettings";
 import type { NotchRimSettingValues } from "./notchRimSettings";
 import type { NotchRingSettingValues } from "./notchRingSettings";
+import type { NotFullscreenApp } from "./notFullscreenApps";
 import type { LyricsIntro, LyricsIslandPriority, LyricsKaraokeColor, LyricsKaraokeFallback, LyricsKaraokeFill, TaskbarLyricsContent, TaskbarLyricsIdle } from "./lyricsSettings";
 import type { TodoProject } from "../todo-projects/prefix";
 
@@ -240,6 +241,7 @@ export type IslandSettings = CalendarSettingValues &
   maximizedAutoTuck: boolean;
   browserAutoTuck: boolean;
   gameModeApps: GameModeApp[];
+  notFullscreenApps: NotFullscreenApp[];
   powerMode: PowerMode;
   hoverTakesKeyboard: boolean;
   pageArrows: boolean;

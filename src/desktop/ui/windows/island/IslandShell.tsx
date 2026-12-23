@@ -318,7 +318,7 @@ export function IslandShell({
           )}
           {taskbarHandle && !isExpanded && part !== "panel" && <IslandTaskbarHandle show={taskbarHandle} />}
           {part !== "panel" && <IslandCollapsedBar
-            slots={collapsedSlots}
+            slots={collapsedSlots} replaced={side !== null}
             page={page}
             homePage={homePage}
             isExpanded={isExpanded}

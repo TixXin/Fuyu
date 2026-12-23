@@ -8,6 +8,7 @@ import * as rollback from "../../../src/desktop/ui/features/updater/rollback.ts"
 import * as localSnapshot from "../../../src/desktop/ui/lib/settings-backup/localSnapshot.ts";
 import * as rollbackHold from "../../../src/desktop/ui/lib/settings-backup/rollbackHold.ts";
 import * as settingsBackupStorage from "../../../src/desktop/ui/lib/settings-backup/storage.ts";
+import * as wholePage from "../../../src/desktop/ui/lib/settings-backup/wholePage.ts";
 import { isNativeError } from "../../../src/desktop/ui/i18n/nativeError.ts";
 
 class FakeStorage {
@@ -43,6 +44,7 @@ export function runtime({
   initialStorage = {},
   channelInFile = null,
   keepChannel = async () => {},
+  noteSwitch = async () => {},
 } = {}) {
   const subscribers = new Set();
   const windows = new Set();
@@ -54,6 +56,12 @@ export function runtime({
     detail: "", lastCheckedAt: null, lastAttemptAt: null, startedAt: Date.now() - 30_000, checkFailures: 0,
   };
   const calls = [];
+  let switched = null;
+  const putSwitchBack = () => {
+    if (!switched) return;
+    if (switched.toStable) channelInFile = switched.background;
+    switched.undone = true;
+  };
   const timers = [];
   const emit = (patch) => {
     snapshot = { ...snapshot, ...patch, revision: snapshot.revision + 1 };
@@ -70,6 +78,21 @@ export function runtime({
       const kept = channelInFile;
       channelInFile = args.channel;
       return kept;
+    }
+    if (command === "updater_rollback_switch") {
+      await noteSwitch(args);
+      switched = { ...args, background: channelInFile, undone: false };
+      if (args.toStable) channelInFile = "stable";
+      return null;
+    }
+    if (command === "updater_rollback_undo") {
+      if (args.askedHere) putSwitchBack();
+      if (!switched?.undone) return null;
+      return { channel: switched.channel, skippedVersion: switched.skippedVersion };
+    }
+    if (command === "updater_rollback_undone") {
+      switched = null;
+      return null;
     }
     if (command === "updater_download") {
       if (snapshot.stage !== "available") throw { code: "updater.busy", message: "busy" };
@@ -121,6 +144,7 @@ export function runtime({
         await rollbackInstall(args, emit);
         emit({ stage: "done", operation: "rollback" });
       } catch (error) {
+        putSwitchBack();
         emit({ stage: "error", operation: "rollback", errorKind: "install", detail: String(error) });
         throw error;
       }
@@ -181,6 +205,7 @@ export function runtime({
       "../../lib/settings-backup/localSnapshot.ts": localSnapshot,
       "../../lib/settings-backup/storage.ts": settingsBackupStorage,
       "../../lib/settings-backup/rollbackHold.ts": rollbackHold,
+      "../../lib/settings-backup/wholePage.ts": wholePage,
       "../../lib/settings-backup/api": {
         backupBeforeUpdate: async (toVersion, keepId = null) => {
           calls.push({ command: "update_backup_create", args: { toVersion, keepId } });
@@ -216,7 +241,7 @@ export function runtime({
     for (const fn of timers.splice(0)) fn();
     await new Promise(setImmediate);
   };
-  return { controller, emit, calls, runTimers, prefs: () => {
+  return { controller, emit, calls, runTimers, putSwitchBack, prefs: () => {
     const raw = localStorage.getItem(storage.UPDATE_PREFERENCES_KEY);
     if (raw !== null) {
       try { return storage.normalizeUpdatePreferences(JSON.parse(raw)); } catch {}

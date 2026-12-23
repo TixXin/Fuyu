@@ -116,6 +116,10 @@ macro_rules! collect_commands {
     };
 }
 
+fn context() -> tauri::Context {
+    tauri::generate_context!()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     home_dir::panic_log::install();
@@ -130,7 +134,7 @@ pub fn run() {
     if uninstall_cleanup::maybe_run_from_args() {
         std::process::exit(0);
     }
-    let mut context = tauri::generate_context!();
+    let mut context = context();
     if let Some(identifier) = notification_diagnostics::verification_identifier() {
         context.config_mut().identifier = identifier;
     }
@@ -275,6 +279,7 @@ pub fn run() {
             system::update_backup::tell_put_back(&put_back);
             startup_trace::measure("rust.setup", "system.base_init", || {
                 system::power_mode::init(app.handle());
+                system::displays_awake::init(app.handle());
                 system::keep_awake::init();
                 system::download_mirrors::init(app.handle());
                 system::proxy::init(app.handle());

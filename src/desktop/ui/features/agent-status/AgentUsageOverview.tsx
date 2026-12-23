@@ -140,7 +140,7 @@ export function AgentUsageOverview({
           <strong className="usage-overview__amount">{card.sevenDay}</strong>
           <span className="usage-overview__currency">{text.creditsUnit}</span>
         </div>
-        <span className="usage-overview__caption">{text.creditsToday(card.today)}</span>
+        <span className="usage-overview__caption">{show === "remaining" ? text.noBalance : text.creditsToday(card.today)}</span>
       </div>
     );
   };

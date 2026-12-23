@@ -12,7 +12,7 @@ use super::state::{
     IslandWindowState, TuckStyle,
 };
 use crate::macos::island_glass::{
-    sync_webview_window, GlassCornerShape, GlassEdge, NativeGlassDecision, NativeGlassSpec,
+    detach_webview_window_glass, sync_webview_window, GlassCornerShape, GlassEdge, NativeGlassDecision, NativeGlassSpec,
 };
 
 const MAIN_THREAD_WAIT: Duration = Duration::from_millis(200);
@@ -129,6 +129,18 @@ pub(super) fn ui_state_for(
     decision.state_name()
 }
 
+fn is_wanted(state: IslandWindowState) -> bool {
+    state.glass_enabled && state.glass_native
+}
+
+fn apply_spec(window: &WebviewWindow, spec: &NativeGlassSpec, mtm: MainThreadMarker) -> NativeGlassDecision {
+    if spec.enabled && is_wanted(read_window_state()) {
+        return sync_webview_window(window, spec, mtm);
+    }
+    detach_webview_window_glass(window, mtm);
+    NativeGlassDecision::Disabled
+}
+
 pub(super) fn apply_glass_material(
     window: &WebviewWindow,
     state: IslandWindowState,
@@ -145,14 +157,14 @@ pub(super) fn apply_glass_material(
     };
     let spec = spec_from_state(state, effective_frame);
     let decision = match MainThreadMarker::new() {
-        Some(mtm) => sync_webview_window(window, &spec, mtm),
+        Some(mtm) => apply_spec(window, &spec, mtm),
         None => {
             let (sender, receiver) = mpsc::sync_channel(1);
             let target = window.clone();
             window
                 .run_on_main_thread(move || {
                     if let Some(mtm) = MainThreadMarker::new() {
-                        let _ = sender.send(sync_webview_window(&target, &spec, mtm));
+                        let _ = sender.send(apply_spec(&target, &spec, mtm));
                     }
                 })
                 .map_err(|error| error.to_string())?;
@@ -172,12 +184,12 @@ pub(super) fn refresh_glass(window: &WebviewWindow) {
     }
     let spec = spec_from_state(state, None);
     if let Some(mtm) = MainThreadMarker::new() {
-        let _ = sync_webview_window(window, &spec, mtm);
+        let _ = apply_spec(window, &spec, mtm);
     } else {
         let target = window.clone();
         let _ = window.run_on_main_thread(move || {
             if let Some(mtm) = MainThreadMarker::new() {
-                let _ = sync_webview_window(&target, &spec, mtm);
+                let _ = apply_spec(&target, &spec, mtm);
             }
         });
     }
@@ -193,14 +205,14 @@ pub fn sync_island_glass_frame(app: AppHandle, frame: IslandGlassFrame) -> Resul
     let window = main_window(&app)?;
     let spec = spec_from_state(state, Some(frame));
     if let Some(mtm) = MainThreadMarker::new() {
-        let _ = sync_webview_window(&window, &spec, mtm);
+        let _ = apply_spec(&window, &spec, mtm);
         return Ok(());
     }
     let target = window.clone();
     window
         .run_on_main_thread(move || {
             if let Some(mtm) = MainThreadMarker::new() {
-                let _ = sync_webview_window(&target, &spec, mtm);
+                let _ = apply_spec(&target, &spec, mtm);
             }
         })
         .map_err(|error| error.to_string())

@@ -21,6 +21,8 @@ const backup = (id, fromVersion, toVersion, createdAt = 1000) => ({
   id, fromVersion, toVersion, createdAt, size: 100, files: 2, skipped: [],
 });
 
+const changesSomething = ({ command, args }) => command !== "updater_state" && !(command === "updater_rollback_undo" && !args.askedHere);
+
 test("canRollbackTo only accepts versions strictly older than current and not below the safety floor", () => {
   assert.equal(canRollbackTo("0.3.16-beta.11", "0.3.16-beta.12"), true);
   assert.equal(canRollbackTo("0.3.15", "0.3.16-beta.12"), true);
@@ -89,9 +91,7 @@ test("rollback backs up current data, verifies download before mutating local st
     switchToStable: true,
   });
   assert.equal(ok, true);
-  const actions = native.calls
-    .map((call) => call.command)
-    .filter((name) => name !== "updater_state");
+  const actions = native.calls.filter(changesSomething).map((call) => call.command);
   assert.deepEqual(actions, [
     "update_backup_create",
     "updater_rollback_prepare",
@@ -289,9 +289,10 @@ test("going back without a backup first clears a restore left over from an earli
   const native = runtime();
   const app = await native.controller({ version: "0.4.1" });
   assert.equal(await app.rollbackToVersion("0.4.0", { restoreBackupId: null }), true);
-  const actions = native.calls.map((call) => call.command).filter((name) => name !== "updater_state");
+  const actions = native.calls.filter(changesSomething).map((call) => call.command);
   assert.deepEqual(actions, [
-    "update_backup_create", "updater_rollback_prepare", "update_backup_cancel_restore", "updater_rollback_install",
+    "update_backup_create", "updater_rollback_prepare", "update_backup_cancel_restore", "updater_rollback_switch",
+    "updater_rollback_install",
   ]);
 });
 
@@ -318,6 +319,29 @@ test("what was written while the installer downloaded is kept for a rollback tha
   assert.equal(args.current["fuyu-daily-widgets"], "written while downloading");
 });
 
+test("going back with a backup of only the settings leaves daily widgets and migration marks alone", async () => {
+  const page = { "fuyu-daily-widgets": "{\"water\":3}", "fuyu-glass-backdrop-default-v1": "1" };
+  const native = runtime({
+    initialStorage: { ...page, "fuyu-locale": "\"zh-CN\"", [SETTINGS_FILE_SYNCED_KEY]: "2:now" },
+    restoreBackup: async () => ({ "fuyu-locale": "\"en\"" }),
+  });
+  const app = await native.controller({ version: "0.4.1" });
+  assert.equal(await app.rollbackToVersion("0.4.0", { restoreBackupId: "pre-update-0.4.0-20261201-100000", skipBackup: true }), true);
+  for (const [key, value] of Object.entries(page)) assert.equal(native.storage.getItem(key), value);
+  assert.equal(native.storage.getItem("fuyu-locale"), "\"en\"");
+  assert.notEqual(native.storage.getItem(SETTINGS_FILE_SYNCED_KEY), "2:now");
+});
+
+test("the channel kept from now does not make an older version doubt the settings file of the backup", async () => {
+  const snapshot = { "fuyu-locale": "\"en\"" };
+  const native = runtime({ initialStorage: { "fuyu-locale": "\"zh-CN\"", "fuyu-update-channel": "beta" }, restoreBackup: async () => ({ ...snapshot }) });
+  const app = await native.controller({ version: "0.4.1" });
+  assert.equal(await app.rollbackToVersion("0.4.0-beta.1", { restoreBackupId: "pre-update-0.4.0-beta.1-20261201-100000", skipBackup: true }), true);
+  const alone = mergeRollbackPreferences(snapshot, { targetVersion: "0.4.0-beta.1", skipVersion: "0.4.1", switchToStable: false });
+  assert.equal(native.storage.getItem(SETTINGS_FILE_SYNCED_KEY), alone[SETTINGS_FILE_SYNCED_KEY]);
+  assert.equal(native.storage.getItem("fuyu-update-channel"), "beta");
+});
+
 test("the version just left stays skipped when the backup came from an install in the background", () => {
   const settings = {
     "fuyu-settings": "{\"v\":\"old\"}",
@@ -336,11 +360,11 @@ test("portable builds and out-of-range targets cannot start an in-app rollback",
   const portableNative = runtime();
   const portableApp = await portableNative.controller({ version: "0.3.16-beta.12", portable: true });
   assert.equal(await portableApp.rollbackToVersion("0.3.15"), false);
-  assert.deepEqual(portableNative.calls.filter((call) => call.command !== "updater_state"), []);
+  assert.deepEqual(portableNative.calls.filter(changesSomething), []);
 
   const normalNative = runtime();
   const normalApp = await normalNative.controller({ version: "0.3.16-beta.12" });
   assert.equal(await normalApp.rollbackToVersion("0.3.10"), false);
   assert.equal(await normalApp.rollbackToVersion("0.3.16-beta.12"), false);
-  assert.deepEqual(normalNative.calls.filter((call) => call.command !== "updater_state"), []);
+  assert.deepEqual(normalNative.calls.filter(changesSomething), []);
 });

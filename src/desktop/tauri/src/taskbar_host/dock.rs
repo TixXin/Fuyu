@@ -5,6 +5,7 @@ use std::{
 };
 
 use serde::Serialize;
+use fuyu_platform::fullscreen_match::{is_taskbar_covered, FullscreenReport, IntRect, OnScreen};
 use tauri::{Emitter, WebviewWindow};
 use windows::Win32::Foundation::{HWND, RECT};
 
@@ -12,7 +13,10 @@ use super::{
     layout::{self, BarEdge, Rect},
     snapshot::{self, Bar},
 };
-use crate::win32::{notification_state, taskbar_shell, taskbar_slot, window};
+use crate::{
+    system::fullscreen,
+    win32::{notification_state, taskbar_shell, taskbar_slot, window},
+};
 
 pub(crate) const DOCK_CHANGED_EVENT: &str = "taskbar-dock-changed";
 const TICK: Duration = Duration::from_millis(500);
@@ -249,8 +253,39 @@ fn want_of(item: &Docked, bar: &Bar) -> layout::Want {
     }
 }
 
+enum CoveredBars {
+    None,
+    All,
+    Under(Vec<OnScreen>),
+}
+
+impl CoveredBars {
+    fn includes(&self, monitor: Rect) -> bool {
+        let Rect { left, top, right, bottom } = monitor;
+        match self {
+            Self::None => false,
+            Self::All => true,
+            Self::Under(windows) => is_taskbar_covered(IntRect { left, top, right, bottom }, windows),
+        }
+    }
+}
+
+fn covered_bars(
+    report: FullscreenReport,
+    is_fullscreen_app: impl FnOnce(FullscreenReport) -> bool,
+    windows: impl FnOnce(FullscreenReport) -> Vec<OnScreen>,
+) -> CoveredBars {
+    if report == FullscreenReport::Nothing {
+        CoveredBars::None
+    } else if is_fullscreen_app(report) {
+        CoveredBars::All
+    } else {
+        CoveredBars::Under(windows(report))
+    }
+}
+
 fn tick(bars: &[Bar]) {
-    let fullscreen = notification_state::fullscreen_app_in_front();
+    let covered = covered_bars(notification_state::fullscreen_report(), fullscreen::reports_a_fullscreen_app, fullscreen::windows_filling_screens);
     let light = taskbar_shell::uses_light_theme();
     let mut shared = shared();
     let docked = &mut shared.docked;
@@ -263,12 +298,13 @@ fn tick(bars: &[Bar]) {
         }
         let wants: Vec<layout::Want> = members.iter().map(|index| want_of(&docked[*index], bar)).collect();
         let gap = margin(bar.rect, bar.edge);
+        let is_covered = covered.includes(bar.monitor);
         let spans = layout::arrange(&bar.free(gap), bar.tray_start(), &wants, gap);
         for (slot, index) in members.iter().enumerate() {
             let rect = spans[slot].map(|span| layout::place(bar.rect, bar.edge.horizontal(), span));
             let status = match rect {
                 _ if bar.hidden => DockStatus::BarHidden,
-                _ if fullscreen => DockStatus::Fullscreen,
+                _ if is_covered => DockStatus::Fullscreen,
                 Some(_) => DockStatus::Shown,
                 None => DockStatus::NoRoom,
             };
@@ -348,6 +384,7 @@ fn apply(item: &mut Docked, taskbar: Option<HWND>, state: DockState) -> Option<C
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fuyu_platform::fullscreen_match::{reports_a_fullscreen_app, win32_fill, Win32FullscreenCandidate};
 
     fn bar(monitor: Rect, primary: bool) -> Bar {
         Bar {
@@ -373,5 +410,45 @@ mod tests {
         let both = [bar(lower, true), bar(upper, false)];
         assert_eq!(bar_index(&both, Some(upper)), Some(1));
         assert_eq!(bar_index(&both, Some(lower)), Some(0));
+    }
+
+    #[test]
+    fn a_maximized_window_without_a_title_bar_only_hides_the_widgets_on_the_taskbar_it_covers() {
+        let here = Rect::new(0, 0, 1920, 1080);
+        let other = Rect::new(1920, 0, 3840, 1080);
+        let on = |monitor: Rect| IntRect { left: monitor.left, top: monitor.top, right: monitor.right, bottom: monitor.bottom };
+        let screen = Some(on(here));
+        let bare = Win32FullscreenCandidate {
+            pid: 4200,
+            own_pid: 1000,
+            visible: true,
+            minimized: false,
+            maximized: true,
+            cloaked: false,
+            has_caption: false,
+            has_thick_frame: true,
+            tool_or_overlay_ex_style: false,
+            is_never_fullscreen: false,
+            class_name: "HwndWrapper[App;;]",
+            window_rect: screen,
+            monitor_rect: screen,
+        };
+        let page = Win32FullscreenCandidate { has_thick_frame: false, class_name: "Chrome_WidgetWin_1", ..bare };
+        let listed = Win32FullscreenCandidate { is_never_fullscreen: true, ..page };
+        let hidden = |report, window| {
+            let covered = covered_bars(
+                report,
+                |report| reports_a_fullscreen_app(report, window, || false, Vec::new),
+                |_| vec![OnScreen { monitor: on(here), fill: win32_fill(window) }],
+            );
+            (covered.includes(here), covered.includes(other))
+        };
+        assert_eq!(hidden(FullscreenReport::Busy, page), (true, true));
+        assert_eq!(hidden(FullscreenReport::Busy, bare), (true, false));
+        assert_eq!(hidden(FullscreenReport::Busy, listed), (true, false));
+        assert_eq!(hidden(FullscreenReport::Exclusive, bare), (true, true));
+        assert_eq!(hidden(FullscreenReport::Exclusive, listed), (true, true));
+        let nothing = covered_bars(FullscreenReport::Nothing, |_| panic!("nothing was reported"), |_| panic!("nothing was reported"));
+        assert!(!nothing.includes(here));
     }
 }

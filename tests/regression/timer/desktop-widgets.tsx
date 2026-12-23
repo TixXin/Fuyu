@@ -315,8 +315,8 @@ async function run() {
     check(
       stored().locked === true
         && stage.querySelector(".desktop-widgets-root")?.getAttribute("data-locked") === "true"
-        && !card("todos")?.querySelector(".desktop-widget-card__drag"),
-      "锁定位置后隐藏拖动与移除手柄",
+        && !card("todos")?.querySelector(".desktop-widget-card__drag") && [...card("todos")!.querySelectorAll(".island-widget-open")].map((button) => button.getBoundingClientRect()).every((area) => [card("todos")!.querySelector("[data-action='lock']")!.getBoundingClientRect()].every((lock) => area.right <= lock.left || area.left >= lock.right)),
+      "锁定位置后隐藏拖动与移除手柄，解锁按钮不压住右上角的按钮",
     );
     const unlockBtn = card("todos")!.querySelector<HTMLButtonElement>("[data-action='lock']")!;
     await act(async () => { unlockBtn.click(); });

@@ -25,11 +25,11 @@ export async function checkUsageLayouts({ root, sessions, usages, check }: Conte
   await show(panel({}));
   const chips = labels(".agent-usage-chip");
   check(document.querySelector(".agent-usage-box")?.getAttribute("data-layout") === "chips" && !document.querySelector(".agent-usage-table"), "默认布局是一行胶囊，不再是表格");
-  check(chips.join() === "Claude Code 用量 5 小时 27%,Codex 用量 7 天 91%,Antigravity 用量 Gemini 3 Pro 30%,WorkBuddy 用量 今日 1,240 · 7 天 8,930 积分", `每家一颗胶囊，只写最紧的那项，积分写数和单位：${chips}`);
+  check(chips.join() === "Claude Code 用量 5 小时 27%,Codex 用量 7 天 91%,Antigravity 用量 Gemini 3 Pro 30%,WorkBuddy 用量 已用积分：今日 1,240 · 7 天 8,930", `每家一颗胶囊，只写最紧的那项，积分写数和单位：${chips}`);
   const chipRows = new Set([...document.querySelectorAll<HTMLElement>(".agent-usage-chip")].map((chip) => Math.round(chip.getBoundingClientRect().top)));
   check(chipRows.size === 1, `四家的胶囊在一行里放得下：${chipRows.size} 行`);
   const workbuddy = [...document.querySelectorAll<HTMLElement>(".agent-usage-chip")][3];
-  check(workbuddy.querySelector(".agent-usage-chip__money")?.textContent === "8,930" && workbuddy.querySelector(".agent-usage-chip__label")?.textContent === "积分 · 7 天", "WorkBuddy 胶囊写 7 天的积分和单位");
+  check(workbuddy.querySelector(".agent-usage-chip__money")?.textContent === "8,930" && workbuddy.querySelector(".agent-usage-chip__label")?.textContent === "已用积分 · 7 天", "WorkBuddy 胶囊写明是 7 天已用的积分");
 
   await show(panel({ style: "ring" }));
   check(document.querySelectorAll(".agent-usage-chip .mini-ring").length === 3, "胶囊跟着额度样式：圆环样式每颗百分比胶囊带一个环");
@@ -41,7 +41,8 @@ export async function checkUsageLayouts({ root, sessions, usages, check }: Conte
   await show(panel({ layout: "lead" }));
   const lead = document.querySelector<HTMLElement>(".agent-usage-lead__main");
   check(lead?.getAttribute("aria-label") === "Codex 用量 7 天 91%" && lead.textContent?.includes("最紧 · Codex 7 天"), `最紧的领头：所有家里用得最多的那项单独一行：${lead?.textContent}`);
-  check(labels(".agent-usage-lead__item").join() === "Claude Code 用量 5 小时 27%,Antigravity 用量 Gemini 3 Pro 30%,WorkBuddy 用量 今日 1,240 · 7 天 8,930 积分", "其余几家排在第二行");
+  check(labels(".agent-usage-lead__item").join() === "Claude Code 用量 5 小时 27%,Antigravity 用量 Gemini 3 Pro 30%,WorkBuddy 用量 已用积分：今日 1,240 · 7 天 8,930", "其余几家排在第二行");
+  check([...document.querySelectorAll(".agent-usage-lead__item")].pop()?.textContent === "8,930已用积分 · 7 天", "最紧的领头里积分也写明已用，不只有一个数字");
   const toggle = document.querySelector<HTMLButtonElement>(".agent-usage-lead__toggle")!;
   await act(async () => { toggle.click(); await wait(20); });
   check(toggle.getAttribute("aria-expanded") === "true" && document.querySelectorAll(".agent-usage-lead__all .agent-usage").length === 4 && toggle.textContent === "收起", "点「全部额度」展开成表格，按钮变成收起");
@@ -131,4 +132,21 @@ export async function checkUsageLayouts({ root, sessions, usages, check }: Conte
   await show(panel({ show: "remaining" }));
   const remainingChips = labels(".agent-usage-chip");
   check(remainingChips[0] === "Claude Code 用量 5 小时 剩余 73%" && remainingChips[1] === "Codex 用量 7 天 剩余 9%", `切到剩余口径后各布局统一展示剩余比例：${remainingChips}`);
+  check(remainingChips[3] === "WorkBuddy 用量 已用积分：今日 1,240 · 7 天 8,930 · 读不到余额", `剩余口径下说明 WorkBuddy 的数是已用、读不到余额：${remainingChips[3]}`);
+
+  const columnLefts = () => [...document.querySelectorAll<HTMLElement>(".agent-usage__window, .agent-usage__reset")].map((cell) => Math.round(cell.getBoundingClientRect().left)).join();
+  await show(panel({ show: "remaining", layout: "table", hidden: ["workbuddy"] }));
+  const alone = columnLefts();
+  await show(panel({ show: "remaining", layout: "table" }));
+  const creditText = document.querySelector(".agent-usage__credit")?.textContent;
+  check(creditText === "已用积分：今日 1,240 · 7 天 8,930 · 读不到余额" && alone !== "" && columnLefts() === alone, `表格里积分那行再长也不推动别家的列：${alone} → ${columnLefts()}`);
+
+  await show(panel({ show: "remaining", layout: "tiles" }));
+  const tile = [...document.querySelectorAll<HTMLElement>(".agent-usage-tile")][3];
+  check(tile.querySelector(".agent-usage-tile__big")?.textContent === "8,930已用积分 · 7 天" && tile.querySelector(".agent-usage-tile__sub")?.textContent === "读不到余额", `剩余口径的小方块写已用积分和读不到余额：${tile.textContent}`);
+  await act(async () => { tile.parentElement!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, clientX: 10, clientY: 10 })); });
+  await act(async () => { await wait(260); });
+  const hint = [...document.querySelectorAll<HTMLElement>(".island-hover-card__line > span:last-child")].pop();
+  check(hint?.textContent === "读不到余额，请在 WorkBuddy 的账户里看" && hint.scrollWidth <= hint.clientWidth, `悬停说明余额去哪看，整句放得下：${hint?.textContent}`);
+  await act(async () => { tile.parentElement!.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body })); });
 }

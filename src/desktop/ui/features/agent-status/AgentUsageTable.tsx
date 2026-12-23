@@ -27,7 +27,7 @@ export function AgentUsageTable({ lines, now, view, onToggle, fold = true }: Tab
           {line.usage ? (
             <UsageRow line={line} source={line.source} usage={line.usage} now={now} columns={columns} view={view} onToggle={onToggle} />
           ) : (
-            <CreditRow line={line} source={line.source} credit={line.credit} now={now} columns={columns} onToggle={onToggle} />
+            <CreditRow line={line} source={line.source} credit={line.credit} now={now} show={view.show} onToggle={onToggle} />
           )}
         </div>
       ))}
@@ -41,14 +41,14 @@ export function AgentUsageTable({ lines, now, view, onToggle, fold = true }: Tab
   );
 }
 
-function CreditRow({ line, source, credit, now, columns, onToggle }: { line: UsageLine; source: AgentUsageSource; credit: CreditFigures; now: number; columns: UsageColumns; onToggle?: UsageToggle }) {
+function CreditRow({ line, source, credit, now, show, onToggle }: { line: UsageLine; source: AgentUsageSource; credit: CreditFigures; now: number; show: UsageView["show"]; onToggle?: UsageToggle }) {
   const text = useTranslation().agent.usage;
-  const hover = useLineHover();
+  const hover = useLineHover(show);
   return (
     <IslandHoverCard lines={hover(line, now)} alignTo=":scope" anchorClassName="agent-usage__hover">
       <div className="agent-usage agent-usage--credit" role="status" aria-label={text.of(USAGE_SOURCE_LABELS[source])}>
         <SourceIcon source={source} onToggle={onToggle} />
-        <span className="agent-usage__credit" style={{ gridColumn: `2 / ${columns.reset}` }}>{creditParts(credit, text).full}</span>
+        <span className="agent-usage__credit" >{creditParts(credit, text, show).full}</span>
       </div>
     </IslandHoverCard>
   );

@@ -3,10 +3,10 @@ use std::collections::HashMap;
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
-use objc2::{define_class, msg_send, sel, AnyThread, MainThreadOnly};
+use objc2::{define_class, msg_send, sel, AnyThread, ClassType, MainThreadOnly};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameVibrantDark,
-    NSAppearanceNameVibrantLight, NSColor, NSImage, NSImageResizingMode, NSView,
+    NSAppearanceNameVibrantLight, NSColor, NSImage, NSImageResizingMode, NSPanel, NSView,
     NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView,
     NSWindow, NSWindowOrderingMode, NSWorkspace,
 };
@@ -514,6 +514,25 @@ pub fn sync_webview_window(
     sync_window_glass(ns_window, spec, mtm)
 }
 
+pub fn detach_window_glass(window: &NSWindow, _mtm: MainThreadMarker) {
+    let mounted: Vec<MountedGlass> = MOUNTED.with(|slot| {
+        let is_on = |item: &MountedGlass| item.host.window().is_some_and(|host| std::ptr::eq(&*host, window));
+        slot.borrow_mut().extract_if(|_, item| is_on(item)).map(|(_, item)| item).collect()
+    });
+    for item in mounted {
+        item.host.removeFromSuperview();
+    }
+}
+
+pub fn detach_webview_window_glass(window: &WebviewWindow, mtm: MainThreadMarker) {
+    let Ok(raw) = window.ns_window() else {
+        return;
+    };
+    if let Some(ns_window) = unsafe { raw.cast::<NSWindow>().as_ref() } {
+        detach_window_glass(ns_window, mtm);
+    }
+}
+
 pub fn sync_window_glass(window: &NSWindow, spec: &NativeGlassSpec, mtm: MainThreadMarker) -> NativeGlassDecision {
     let decision = choose_backend(spec, should_reduce_transparency(), has_glass_effect_view());
     if matches!(decision, NativeGlassDecision::Disabled | NativeGlassDecision::CssFallback) {
@@ -535,7 +554,7 @@ pub fn sync_window_glass(window: &NSWindow, spec: &NativeGlassSpec, mtm: MainThr
         return decision;
     }
 
-    if ensure_mounted(window, mtm).is_none() {
+    if !window.isKindOfClass(NSPanel::class()) || ensure_mounted(window, mtm).is_none() {
         return NativeGlassDecision::CssFallback;
     }
 

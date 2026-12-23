@@ -1,62 +1,13 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { land } from "../../../scripts/mq/land.mjs";
 import { landRequest } from "../../../scripts/mq/mq.mjs";
 import { sync } from "../../../scripts/mq/sync.mjs";
 import { tryBranchName } from "../../../scripts/mq/try.mjs";
-
-const git = (args, cwd) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-const lines = (n, change = {}) => Array.from({ length: n }, (_, i) => change[i] ?? `line ${i}`).join("\n") + "\n";
-const text = (dir, file) => readFileSync(path.join(dir, file), "utf8").replace(/\r\n/g, "\n");
-
-async function quietly(work) {
-  const original = { log: console.log, error: console.error };
-  const said = [];
-  console.log = (...args) => said.push(args.join(" "));
-  console.error = (...args) => said.push(args.join(" "));
-  try {
-    await work();
-  } finally {
-    Object.assign(console, original);
-  }
-  return said.join("\n");
-}
-
-async function inRepos(work) {
-  const saved = Object.keys(process.env).filter((name) => name.startsWith("GIT_")).map((name) => [name, process.env[name]]);
-  for (const [name] of saved) delete process.env[name];
-  const cwd = process.cwd();
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "mq-sync-")));
-  const remote = path.join(root, "remote.git");
-  const main = path.join(root, "app");
-  const other = path.join(root, "other");
-  const commit = (dir, file, text, message) => {
-    writeFileSync(path.join(dir, file), text);
-    git(["add", file], dir);
-    git(["commit", "-q", "-m", message], dir);
-    return git(["rev-parse", "HEAD"], dir);
-  };
-  try {
-    git(["init", "-q", "--bare", "-b", "main", remote], root);
-    const identify = (dir) => ["user.email=t@t", "user.name=t"].forEach((pair) => git(["config", ...pair.split("=")], dir));
-    git(["clone", "-q", remote, main], root);
-    identify(main);
-    commit(main, "f.txt", lines(10), "base");
-    git(["push", "-q", "origin", "main"], main);
-    git(["clone", "-q", remote, other], root);
-    identify(other);
-    process.chdir(main);
-    await work({ remote, main, other, commit });
-  } finally {
-    process.chdir(cwd);
-    for (const [name, value] of saved) process.env[name] = value;
-    rmSync(root, { recursive: true, force: true });
-  }
-}
+import { git, inRepos, lines, quietly, text } from "./syncRepos.mjs";
 
 test("sync brings local main up even when another session's uncommitted file is in the way, keeping its edit on top", () => inRepos(async ({ main, other, commit }) => {
   commit(main, "mine.txt", "mine\n", "local work");
@@ -191,6 +142,28 @@ test("sync does not fast-forward over the source of a staged rename that origin 
   assert.match(said, /move\.txt: 暂存区里有它的改动/);
   assert.equal(git(["rev-parse", "HEAD"], main), head);
   assert.deepEqual(look(), before);
+}));
+
+test("sync still brings in renames, replaced folders and case-only renames of files nobody touched", () => inRepos(async ({ main, other, commit }) => {
+  commit(main, "keep.md", "keep\n", "add keep");
+  commit(main, "swap", "file\n", "add swap");
+  git(["push", "-q", "origin", "main"], main);
+  git(["pull", "-q", "--ff-only", "origin", "main"], other);
+  git(["mv", "keep.md", "Keep.md"], other);
+  git(["rm", "-q", "swap"], other);
+  mkdirSync(path.join(other, "swap"));
+  writeFileSync(path.join(other, "swap", "x.txt"), "x\n");
+  git(["add", "swap/x.txt"], other);
+  git(["commit", "-q", "-m", "origin renames and replaces"], other);
+  commit(other, "f.txt", lines(10, { 1: "origin" }), "origin edits f");
+  git(["push", "-q", "origin", "main"], other);
+  writeFileSync(path.join(main, "f.txt"), lines(10, { 8: "mine" }));
+  await quietly(() => sync(main));
+  assert.equal(git(["rev-parse", "HEAD"], main), git(["rev-parse", "origin/main"], main));
+  assert.equal(text(main, "Keep.md"), "keep\n");
+  assert.equal(text(main, "swap/x.txt"), "x\n");
+  assert.equal(text(main, "f.txt"), lines(10, { 1: "origin", 8: "mine" }));
+  assert.equal(git(["status", "--porcelain"], main), "M f.txt");
 }));
 
 test("land --upto carries local main up to a commit with the same commit ids, and leaves later commits and the work tree alone", () => inRepos(async ({ remote, main, other, commit }) => {

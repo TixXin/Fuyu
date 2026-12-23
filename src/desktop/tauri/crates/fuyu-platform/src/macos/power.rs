@@ -12,11 +12,15 @@ use objc2::{
     rc::Retained,
     runtime::{AnyClass, AnyObject},
 };
+use objc2_app_kit::NSWorkspace;
 use objc2_core_foundation::{CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType};
+use objc2_core_graphics::{CGDisplayIsAsleep, CGMainDisplayID};
 use objc2_foundation::{NSProcessInfo, NSString};
 
 static ON_LOW_POWER_CHANGE: OnceLock<fn(bool)> = OnceLock::new();
 static LAST_LOW_POWER: AtomicBool = AtomicBool::new(false);
+static ON_DISPLAYS_CHANGE: OnceLock<fn(bool)> = OnceLock::new();
+static LAST_DISPLAYS_AWAKE: AtomicBool = AtomicBool::new(true);
 
 #[link(name = "IOKit", kind = "framework")]
 extern "C" {
@@ -183,29 +187,54 @@ pub fn watch_low_power_mode(on_change: fn(bool)) -> Result<(), String> {
     let Some(center) = center else {
         return Err("Failed to get default NSNotificationCenter.".to_string());
     };
-    let name = NSString::from_str("NSProcessInfoPowerStateDidChangeNotification");
-    let handler = RcBlock::new(|_note: *mut AnyObject| {
+    observe(&center, "NSProcessInfoPowerStateDidChangeNotification", || {
         let next = is_low_power_mode();
         if LAST_LOW_POWER.swap(next, Ordering::SeqCst) != next {
             if let Some(callback) = ON_LOW_POWER_CHANGE.get() {
                 callback(next);
             }
         }
-    });
+    })
+}
+
+fn observe(center: &AnyObject, name: &str, run: impl Fn() + 'static) -> Result<(), String> {
+    let handler = RcBlock::new(move |_note: *mut AnyObject| run());
     let observer: Option<Retained<AnyObject>> = unsafe {
         objc2::msg_send![
-            &*center,
-            addObserverForName: &*name,
+            center,
+            addObserverForName: &*NSString::from_str(name),
             object: std::ptr::null::<AnyObject>(),
             queue: std::ptr::null::<AnyObject>(),
             usingBlock: &*handler
         ]
     };
-    let Some(observer) = observer else {
-        return Err("Failed to observe low power mode notifications.".to_string());
-    };
+    let observer = observer.ok_or_else(|| format!("Failed to observe {name}."))?;
     std::mem::forget(observer);
     Ok(())
+}
+
+pub fn displays_awake() -> bool {
+    let awake = !CGDisplayIsAsleep(CGMainDisplayID());
+    if awake {
+        displays_changed(true);
+    }
+    awake
+}
+
+fn displays_changed(awake: bool) {
+    if LAST_DISPLAYS_AWAKE.swap(awake, Ordering::SeqCst) != awake {
+        if let Some(callback) = ON_DISPLAYS_CHANGE.get() {
+            callback(awake);
+        }
+    }
+}
+
+pub fn watch_displays(on_change: fn(bool)) -> Result<(), String> {
+    ON_DISPLAYS_CHANGE.set(on_change).map_err(|_| "The displays are already watched.".to_string())?;
+    LAST_DISPLAYS_AWAKE.store(displays_awake(), Ordering::SeqCst);
+    let center = NSWorkspace::sharedWorkspace().notificationCenter();
+    observe(&center, "NSWorkspaceScreensDidSleepNotification", || displays_changed(false))?;
+    observe(&center, "NSWorkspaceScreensDidWakeNotification", || displays_changed(true))
 }
 
 #[cfg(test)]

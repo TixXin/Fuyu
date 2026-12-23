@@ -12,6 +12,8 @@ import { settingsUnreadable } from "../../../lib/settings-backup/localSnapshot.t
 import { restoreUpdateBackup } from "../../../lib/settings-backup/updateBackupRestore.ts";
 import "./SettingsBackupSection.css";
 
+const MADE_BEFORE_SYNC = "sync";
+
 export function UpdateBackupsSection() {
   const t = useTranslation();
   const { locale } = useLocale();
@@ -63,14 +65,14 @@ export function UpdateBackupsSection() {
         <SettingsRow
           key={backup.id}
           searchable={false}
-          title={text.item(backup.fromVersion, backup.toVersion)}
+          title={backup.toVersion === MADE_BEFORE_SYNC ? text.beforeSync(backup.fromVersion) : text.item(backup.fromVersion, backup.toVersion)}
           description={text.meta(time(backup.createdAt), formatBytes(backup.size), backup.files)}
           control={
             <SettingsInlineConfirm
               tone="accent"
               disabled={restoring !== null}
               confirmLabel={t.settings.backup.confirmRestoreAction}
-              hint={text.confirmRestore(backup.fromVersion, time(backup.createdAt))}
+              hint={backup.toVersion === MADE_BEFORE_SYNC ? text.confirmRestoreBeforeSync(time(backup.createdAt)) : text.confirmRestore(backup.fromVersion, time(backup.createdAt))}
               onConfirm={() => void restore(backup)}
             >
               <RotateCcw size={13} strokeWidth={2.2} aria-hidden="true" />

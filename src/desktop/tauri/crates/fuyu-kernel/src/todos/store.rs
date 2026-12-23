@@ -100,5 +100,5 @@ fn write_synced(path: &Path, bytes: &[u8], create_new: bool) -> Result<(), Strin
     }
     let mut file: File = options.open(path).map_err(fail)?;
     file.write_all(bytes).map_err(fail)?;
-    file.sync_all().map_err(fail)
+    fuyu_base::fs_write::reach_disk(&file).map_err(fail)
 }

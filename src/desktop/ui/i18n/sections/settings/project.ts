@@ -173,7 +173,8 @@ export type SettingsProjectText = {
       confirmTitle: (from: string, to: string) => string;
       skipNotice: (version: string) => string;
       lostSettings: (version: string) => string;
-      lostSetting: Record<"screenshotHistory" | "titleOnly" | "presets", string>;
+      lostSetting: Record<"screenshotHistory" | "titleOnly" | "presets" | "notFullscreen" | "pluginEngine", string>;
+      lostSettingsComeBack: string;
       restoreBackup: (time: string) => string;
       restoreBackupHint: string;
       switchStable: string;
@@ -375,7 +376,10 @@ export const zhCN: SettingsProjectText = {
         screenshotHistory: "截图历史「不保留」会变回保留 7 天，并重新开始保存截图。",
         titleOnly: "「只推标题」不起作用，发到聊天里的会话通知会带上回复内容。",
         presets: "样式预设只显示前 6 个，其余的可能会被删掉。",
+        notFullscreen: "「不当全屏」名单不起作用，里面的程序铺满屏幕时，岛可能又会消失。",
+        pluginEngine: "「AI 服务」里选的插件翻译引擎会变回 DeepSeek。",
       },
+      lostSettingsComeBack: "之后再升回来，会自动补回这些设置。",
       restoreBackup: (time) => `同时恢复升级前的数据备份（${time}）`,
       restoreBackupHint: "会还原升级后改动过的设置、待办和本地数据；不勾选则保留当前数据，仅回退程序。",
       switchStable: "同时切换回稳定版通道",
@@ -577,7 +581,10 @@ export const en: SettingsProjectText = {
         screenshotHistory: "“Don't keep” for screenshot history goes back to 7 days, and screenshots are saved to it again.",
         titleOnly: "“Titles only” has no effect, so session notices sent to chats include the reply again.",
         presets: "Only the first 6 style presets are shown. The others may be deleted.",
+        notFullscreen: "The “Not full screen” list has no effect, so the island may disappear again when those programs fill the screen.",
+        pluginEngine: "The plugin translation engine chosen under “AI services” goes back to DeepSeek.",
       },
+      lostSettingsComeBack: "These settings are put back automatically when you update again.",
       restoreBackup: (time) => `Also restore the pre-update data backup (${time})`,
       restoreBackupHint: "Reverts settings, todos and local data changed since the update. Uncheck to keep your current data and only roll back the app.",
       switchStable: "Also switch back to the Stable channel",

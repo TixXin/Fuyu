@@ -20,6 +20,8 @@ use crate::{
 const SHOTS: &str = "fuyu-screenshot-settings";
 const PUSH: &str = "fuyu-agent-push";
 const WIDGETS: &str = "fuyu-desktop-widgets";
+const SETTINGS: &str = "fuyu-settings";
+const TRANSLATION: &str = "fuyu-translation-settings";
 const PRESETS: &str = "fuyu-setting-presets";
 
 fn temp(name: &str) -> PathBuf {
@@ -103,7 +105,7 @@ fn what_an_older_version_drops_comes_back_once() {
     older_sets(&home, WIDGETS, &widgets(&look));
     older_sets(&home, PRESETS, &presets(&["p8", "p6", "p5", "p4", "p3"]));
     let older = meta(&home);
-    let done = PutBack { no_screenshot_history: true, title_only: true, presets: vec!["p2".into(), "p1".into()], widgets: 1 };
+    let done = PutBack { no_screenshot_history: true, title_only: true, presets: vec!["p2".into(), "p1".into()], widgets: 1, ..PutBack::default() };
     assert_eq!(put_back(&home), Ok(done));
     assert_eq!(setting(&home, SHOTS), json!({ "historyDays": 0, "delaySeconds": 5 }));
     assert_eq!(setting(&home, PUSH), json!({ "enabled": true, "titleOnly": true }));
@@ -282,6 +284,200 @@ fn the_backups_before_updates_tell_which_version_wrote() {
         assert_eq!(setting(&home, SHOTS), json!({ "historyDays": if repaired { 0 } else { 7 } }), "{name}");
         assert_eq!(put_back_as(&home, &home.join("app-data"), "local", running), Ok(PutBack::default()), "{name}");
     }
+}
+
+#[test]
+fn the_not_full_screen_list_comes_back_when_the_field_is_gone() {
+    let listed = json!([{ "process": "player.exe", "name": "Player" }, { "process": "notes.exe", "name": "Notes" }]);
+    let home = temp("not-full-screen");
+    set(&home, SETTINGS, &json!({ "themeMode": "dark", "notFullscreenApps": listed }));
+    older_sets(&home, SETTINGS, &json!({ "themeMode": "light" }));
+    assert_eq!(put_back(&home), Ok(PutBack { not_fullscreen_apps: 2, ..PutBack::default() }));
+    assert_eq!(setting(&home, SETTINGS), json!({ "themeMode": "light", "notFullscreenApps": listed }), "its other changes stay");
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+
+    for left in [json!([]), json!([{ "process": "other.exe", "name": "Other" }])] {
+        older_sets(&home, SETTINGS, &json!({ "notFullscreenApps": left }));
+        assert_eq!(put_back(&home), Ok(PutBack::default()), "written by a version that knows the list");
+        assert_eq!(setting(&home, SETTINGS), json!({ "notFullscreenApps": left }));
+        set(&home, SETTINGS, &json!({ "notFullscreenApps": listed }));
+    }
+
+    set(&home, SETTINGS, &json!({ "notFullscreenApps": [] }));
+    older_sets(&home, SETTINGS, &json!({ "themeMode": "dark" }));
+    assert_eq!(put_back(&home), Ok(PutBack::default()), "an empty list is not worth a word");
+}
+
+#[test]
+fn the_first_version_with_new_limits_does_not_know_the_not_full_screen_list() {
+    let home = temp("not-full-screen-beta-1");
+    let listed = json!([{ "process": "player.exe", "name": "Player" }]);
+    set(&home, SHOTS, &json!({ "historyDays": 0 }));
+    set(&home, SETTINGS, &json!({ "notFullscreenApps": listed }));
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    crate::system::update_backup::create(&home, "0.4.1-beta.1", "0.4.1", "{}", None, || {}).expect("a backup");
+    older_sets(&home, SHOTS, &json!({ "historyDays": 7 }));
+    older_sets(&home, SETTINGS, &json!({ "themeMode": "light" }));
+    let done = put_back_as(&home, &home.join("app-data"), "local", "0.4.1");
+    assert_eq!(done, Ok(PutBack { not_fullscreen_apps: 1, ..PutBack::default() }));
+    assert_eq!(setting(&home, SETTINGS), json!({ "themeMode": "light", "notFullscreenApps": listed }));
+    assert_eq!(setting(&home, SHOTS), json!({ "historyDays": 7 }), "chosen on a version with the new limits");
+}
+
+fn older_reads(translation: &Value) -> Value {
+    let builtin = |engine: &str| ["deepseek", "moonshot", "openai"].contains(&engine);
+    let mut now = translation.clone();
+    if !builtin(now["provider"].as_str().expect("an engine")) {
+        now["provider"] = json!("deepseek");
+    }
+    let provider = now["provider"].clone();
+    now["models"].as_object_mut().expect("models").retain(|engine, _| builtin(engine));
+    now["disabledProviders"].as_array_mut().expect("engines").retain(|engine| *engine != provider && builtin(engine.as_str().expect("an engine")));
+    now
+}
+
+const DECLARED: &str = r#"{ "fuyu": { "host": "host.js", "inject": { "required": ["translator.engines"] } } }"#;
+const PLAIN: &str = r#"{ "fuyu": { "host": "host.js" } }"#;
+
+fn install(home: &Path, id: &str, manifest: &str, host: &str) {
+    let package = home.join("plugins-v3/packages").join(id);
+    fs::create_dir_all(&package).expect("a package");
+    fs::write(package.join("package.json"), manifest).expect("a manifest");
+    fs::write(package.join("host.js"), host).expect("host code");
+}
+
+fn list_plugins(home: &Path, text: &str) {
+    fs::create_dir_all(home.join("plugins-v3")).expect("a folder");
+    fs::write(home.join("plugins-v3/plugins.yml"), text).expect("the list");
+}
+
+fn with_dictionary(name: &str) -> PathBuf {
+    let home = temp(name);
+    install(&home, "@fuyu/ecdict", DECLARED, "");
+    list_plugins(&home, "- id: messages\n- id: \"@fuyu/ecdict\"\n  source: market\n");
+    home
+}
+
+fn dictionary() -> Value {
+    json!({
+        "direction": "auto",
+        "provider": "ecdict",
+        "models": { "ecdict": "full", "openai": "gpt" },
+        "disabledProviders": ["moonshot", "ollama", "deepseek"],
+        "overrides": { "translate": { "provider": "ollama", "model": "" }, "ask": { "provider": "openai", "model": "" } }
+    })
+}
+
+#[test]
+fn an_engine_from_a_plugin_comes_back() {
+    let home = with_dictionary("engine");
+    set(&home, TRANSLATION, &dictionary());
+    let mut older = older_reads(&dictionary());
+    older["direction"] = json!("toEnglish");
+    older_sets(&home, TRANSLATION, &older);
+    let stamps = meta(&home).fields[TRANSLATION].clone();
+    let done = put_back(&home).expect("put back");
+    assert_eq!(done, PutBack { plugin_engines: vec!["provider", "models", "disabledProviders"], ..PutBack::default() });
+    let mut expected = dictionary();
+    expected["direction"] = json!("toEnglish");
+    assert_eq!(setting(&home, TRANSLATION), expected, "its other changes stay, and the overrides were never touched");
+    let now = meta(&home).fields[TRANSLATION].clone();
+    for name in done.plugin_engines {
+        assert_eq!(now[name], stamps[name].just_after(&stamps[name].device), "{name}");
+    }
+    assert_eq!(now["direction"], stamps["direction"]);
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+    set(&home, TRANSLATION, &older_reads(&dictionary()));
+    assert_eq!(put_back(&home), Ok(PutBack::default()), "chosen on the newer version");
+    assert_eq!(setting(&home, TRANSLATION)["provider"], json!("deepseek"));
+}
+
+#[test]
+fn an_engine_chosen_on_the_older_version_stays() {
+    let home = with_dictionary("engine-chosen");
+    set(&home, TRANSLATION, &dictionary());
+    let mut older = older_reads(&dictionary());
+    older["provider"] = json!("openai");
+    older_sets(&home, TRANSLATION, &older);
+    let done = put_back(&home).expect("put back");
+    assert!(!done.translation_engine());
+    let now = setting(&home, TRANSLATION);
+    assert_eq!(now["provider"], json!("openai"));
+    assert_eq!(now["models"], dictionary()["models"], "the model of an engine it does not know");
+    assert_eq!(now["disabledProviders"], json!(["moonshot", "ollama", "deepseek"]));
+}
+
+#[test]
+fn an_engine_whose_plugin_is_gone_or_off_is_not_chosen_again() {
+    let market = "- id: \"@fuyu/ecdict\"\n  source: market\n";
+    let off = format!("{market}  disabled: true\n");
+    let others = "- id: messages\n- id: \"@fuyu/weather\"\n  source: market\n";
+    let undeclared = "ctx.translatorEngines.register(spec)";
+    for (name, list, package, there) in [
+        ("no-list", None, None, false),
+        ("off", Some(off.as_str()), Some((DECLARED, "")), false),
+        ("removed", Some(others), None, false),
+        ("files-gone", Some(market), None, false),
+        ("no-engine", Some(market), Some((PLAIN, "")), false),
+        ("declared", Some(market), Some((DECLARED, "")), true),
+        ("undeclared", Some(market), Some((PLAIN, undeclared)), true),
+        ("dev", Some("- id: \"@me/engine\"\n  source: dev\n  name: ../engine\n"), None, true),
+        ("unreadable", Some("{ broken: [\n"), None, true),
+    ] {
+        let home = temp(&format!("engine-plugin-{name}"));
+        install(&home, "@fuyu/weather", PLAIN, "");
+        if let Some((manifest, host)) = package {
+            install(&home, "@fuyu/ecdict", manifest, host);
+        }
+        if let Some(list) = list {
+            list_plugins(&home, list);
+        }
+        set(&home, TRANSLATION, &dictionary());
+        let older = older_reads(&dictionary());
+        older_sets(&home, TRANSLATION, &older);
+        let done = put_back(&home).expect("put back");
+        assert_eq!(done.translation_engine(), there, "{name}");
+        assert_eq!(done.is_empty(), !there, "{name}: nothing is said when nothing came back");
+        assert_eq!(setting(&home, TRANSLATION), if there { dictionary() } else { older }, "{name}");
+    }
+}
+
+#[test]
+fn deepseek_and_the_other_built_in_engines_are_left_alone() {
+    let home = temp("engine-built-in");
+    let built_in = json!({ "provider": "openai", "models": { "openai": "gpt" }, "disabledProviders": ["deepseek"] });
+    set(&home, TRANSLATION, &built_in);
+    assert!(!file(&home).contains_key(FIELD), "nothing to keep");
+    let changed = json!({ "provider": "deepseek", "models": {}, "disabledProviders": [] });
+    set(&home, SHOTS, &json!({ "historyDays": 0 }));
+    older_sets(&home, TRANSLATION, &changed);
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+    assert_eq!(setting(&home, TRANSLATION), changed);
+}
+
+#[test]
+fn the_first_version_with_new_limits_does_not_know_plugin_engines() {
+    let home = with_dictionary("engine-beta-1");
+    set(&home, TRANSLATION, &dictionary());
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    crate::system::update_backup::create(&home, "0.4.1-beta.1", "0.4.1", "{}", None, || {}).expect("a backup");
+    older_sets(&home, TRANSLATION, &older_reads(&dictionary()));
+    assert!(put_back_as(&home, &home.join("app-data"), "local", "0.4.1").expect("put back").translation_engine());
+}
+
+#[test]
+fn a_copy_from_before_a_field_was_added_is_filled_in_at_the_start() {
+    let home = temp("engine-old-copy");
+    set(&home, SHOTS, &json!({ "historyDays": 0 }));
+    set(&home, TRANSLATION, &dictionary());
+    let mut before = file(&home);
+    before[FIELD].as_object_mut().expect("a copy").remove("pluginEngines");
+    save_file(&home, &before);
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+    assert_eq!(file(&home)[FIELD]["pluginEngines"]["provider"], json!("ecdict"));
+    let settled = fs::read(home.join(FILE_NAME)).expect("settings");
+    assert_eq!(put_back(&home), Ok(PutBack::default()));
+    assert_eq!(fs::read(home.join(FILE_NAME)).expect("settings"), settled, "only once");
 }
 
 #[test]

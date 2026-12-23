@@ -208,6 +208,7 @@
 }
 
 .agent-usage__credit {
+  grid-column: 2 / -1;
   min-width: 0;
   overflow: hidden;
   color: var(--text-2);

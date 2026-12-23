@@ -113,7 +113,7 @@ mod tests {
         let configured = urls(&[
             "https://fuyu.tix.xin/api/update/stable/latest.json",
             "https://github.com/TixXin/fuyu/releases/latest/download/latest.json",
-            "https://ghfast.top/https://github.com/TixXin/fuyu/releases/latest/download/latest.json",
+            "https://gh-proxy.org/https://github.com/TixXin/fuyu/releases/latest/download/latest.json",
         ]);
         let target = Version::parse("0.3.15").unwrap();
         let endpoints = rollback_endpoints(&configured, &target, &download_mirrors::GithubMirrorSettings::default()).unwrap();

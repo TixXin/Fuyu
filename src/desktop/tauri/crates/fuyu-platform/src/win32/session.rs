@@ -15,16 +15,29 @@ use windows::{
 
 use super::registry;
 
+const INPUT_AHEAD_MS: u32 = 60_000;
 const NOTIFICATIONS_SETTINGS_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
 const PUSH_NOTIFICATIONS_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\PushNotifications";
 
-pub fn idle_seconds() -> Option<u32> {
+pub fn tick() -> u32 {
+    unsafe { GetTickCount() }
+}
+
+pub fn last_input_tick() -> Option<u32> {
     let mut info = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
-    if !unsafe { GetLastInputInfo(&mut info) }.as_bool() {
-        return None;
+    unsafe { GetLastInputInfo(&mut info) }.as_bool().then_some(info.dwTime)
+}
+
+fn seconds_between(last_input: u32, now: u32) -> u32 {
+    if last_input.wrapping_sub(now) < INPUT_AHEAD_MS {
+        return 0;
     }
-    let now = unsafe { GetTickCount() };
-    Some(now.wrapping_sub(info.dwTime) / 1000)
+    now.wrapping_sub(last_input) / 1000
+}
+
+pub fn idle_seconds() -> Option<u32> {
+    let last_input = last_input_tick()?;
+    Some(seconds_between(last_input, tick()))
 }
 
 struct WtsBuffer(PWSTR);
@@ -90,11 +103,20 @@ pub fn lock_screen_shows_notification_content(app_id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{idle_seconds, is_locked, lock_screen_content_allowed};
+    use super::{idle_seconds, is_locked, lock_screen_content_allowed, seconds_between};
 
     #[test]
     fn idle_time_is_known() {
         assert!(idle_seconds().is_some());
+    }
+
+    #[test]
+    fn input_that_arrives_while_the_clock_is_read_is_not_a_long_absence() {
+        assert_eq!(seconds_between(10_000, 9_984), 0);
+        assert_eq!(seconds_between(5, u32::MAX), 0, "the tick count starts over after 49 days");
+        assert_eq!(seconds_between(u32::MAX - 999, 1_000), 2);
+        assert_eq!(seconds_between(1_000, 61_500), 60);
+        assert_eq!(seconds_between(0, 40 * 86_400_000), 40 * 86_400, "a machine nobody touched for weeks stays idle");
     }
 
     #[test]

@@ -12,6 +12,7 @@ const LAPTOP = {
 
 function setup(readStats, config = BAR) {
   let now = 1_000_000;
+  let timers = [];
   const asked = [];
   const helper = {
     request: async (kind) => {
@@ -31,7 +32,13 @@ function setup(readStats, config = BAR) {
     config: { ...DEFAULT_CONFIG, ...config },
     now: () => now,
     every: () => () => {},
-    after: () => () => {},
+    after: (callback, ms) => {
+      const timer = { at: now + ms, callback };
+      timers.push(timer);
+      return () => {
+        timers = timers.filter((item) => item !== timer);
+      };
+    },
     readCpu: () => ({ percent: 10, cores: [10], model: "Test CPU" }),
     readMemory: () => ({ totalBytes: 1024, freeBytes: 512 }),
     info: () => ({ uptimeSec: 1, hostname: "test", arch: "x64" }),
@@ -41,7 +48,15 @@ function setup(readStats, config = BAR) {
     now += ms;
     return scheduler.tick();
   };
-  return { asked, scheduler, step };
+  const pass = async (ms) => {
+    now += ms;
+    const due = timers.filter((timer) => timer.at <= now);
+    timers = timers.filter((timer) => timer.at > now);
+    for (const timer of due) timer.callback();
+    await new Promise((resolve) => setImmediate(resolve));
+    return scheduler.sample;
+  };
+  return { asked, scheduler, step, pass };
 }
 
 test("Windows: network speed and battery on the bar come from Fuyu and never start PowerShell", async () => {
@@ -53,6 +68,62 @@ test("Windows: network speed and battery on the bar come from Fuyu and never sta
   const second = await step(2000);
   assert.deepEqual(second.network, { status: "ok", value: { downBytesPerSec: 2048, upBytesPerSec: 512 } });
   assert.deepEqual(asked, []);
+});
+
+test("Windows: the network cell stays while the bar is out of sight and is fresh again soon after it returns", async () => {
+  let stats = LAPTOP;
+  const { scheduler, step, pass } = setup(async () => stats);
+  scheduler.setConnected(true);
+  scheduler.watchBar("bar-1", true);
+  await step(2000);
+  const shown = (await step(2000)).network;
+  assert.equal(shown.value.downBytesPerSec, 2048);
+
+  scheduler.watchBar("bar-1", false);
+  assert.deepEqual((await step(5000)).network, shown, "the bar keeps its width while nobody sees it");
+  assert.equal(scheduler.historySnapshot().points.at(-1).down, null, "an old speed is not recorded as a new one");
+
+  stats = { ...LAPTOP, network: { down: 9000, up: 900 } };
+  await pass(60_000);
+  scheduler.watchBar("bar-1", true);
+  assert.deepEqual((await scheduler.tick(true)).network, shown);
+  scheduler.watchBar("bar-1", false);
+  scheduler.watchBar("bar-1", true);
+  assert.deepEqual((await scheduler.tick(true)).network, shown, "hidden again before the new speed was in");
+  assert.deepEqual((await pass(600)).network, { status: "ok", value: { downBytesPerSec: 9000, upBytesPerSec: 900 } });
+});
+
+test("Windows: the network cell is there when the island goes from the page to another one and then collapses", async () => {
+  const { scheduler, step, pass } = setup(async () => LAPTOP);
+  scheduler.setConnected(true);
+  scheduler.watch("page", true);
+  await step(1000);
+  assert.equal((await step(1000)).network.status, "ok");
+  scheduler.watch("page", false);
+  scheduler.watchBar("bar-1", true);
+  assert.equal((await scheduler.tick(true)).network.status, "ok");
+  assert.equal((await pass(600)).network.status, "ok");
+});
+
+test("Windows: an old network speed is not shown on the page, or after every window was closed", async () => {
+  const { scheduler, step } = setup(async () => LAPTOP);
+  const watched = async () => {
+    scheduler.setConnected(true);
+    scheduler.watchBar("bar-1", true);
+    await step(2000);
+    await step(2000);
+    scheduler.watchBar("bar-1", false);
+  };
+  await watched();
+  scheduler.watch("page", true);
+  assert.equal((await scheduler.tick(true)).network.status, "pending");
+  scheduler.watch("page", false);
+
+  await watched();
+  scheduler.setConnected(false);
+  scheduler.setConnected(true);
+  scheduler.watchBar("bar-1", true);
+  assert.equal((await scheduler.tick(true)).network.status, "pending");
 });
 
 test("Windows: background recording keeps the network curve without PowerShell", async () => {

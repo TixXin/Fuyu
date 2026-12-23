@@ -1,4 +1,5 @@
 mod put_back_reminder;
+pub mod restore;
 pub mod rollback;
 pub mod store;
 
@@ -9,6 +10,7 @@ use fuyu_base::user_error::UserError;
 use crate::settings_file::newer_values::{self, PutBack};
 
 pub use put_back_reminder::put_back_reminder;
+pub use restore::RestoreFailure;
 pub use rollback::{startup_reminder, AtStartup, Rollback, RollbackState};
 pub use store::{BackupList, BackupSummary};
 

@@ -207,6 +207,6 @@ pub fn load(home: &Path) -> SyncConfig {
 pub fn save(home: &Path, config: &SyncConfig) -> Result<(), String> {
     let bytes = serde_json::to_vec_pretty(config).map_err(|error| error.to_string())?;
     fs::create_dir_all(home).map_err(|error| format!("Could not create {}: {error}", home.display()))?;
-    fuyu_base::fs_write::replace_file(&home.join(FILE_NAME), &bytes)
+    fuyu_base::fs_write::replace_file_durably(&home.join(FILE_NAME), &bytes)
         .map_err(|error| format!("Could not save the sync settings: {error}"))
 }

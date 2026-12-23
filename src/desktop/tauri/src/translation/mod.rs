@@ -20,6 +20,8 @@ mod selection_lane;
 mod selection_target;
 #[cfg(test)]
 mod tests;
+#[cfg(all(test, windows))]
+mod window_tests;
 
 use crate::user_error::UserError;
 use crate::clipboard_history::{clipboard_marked_private, parse_shortcut_binding, ShortcutBinding};
@@ -120,17 +122,28 @@ fn capture_and_emit_selection() {
     }
 }
 
+async fn off_the_main_thread(open: impl FnOnce() -> Result<(), String> + Send + 'static) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(open)
+        .await
+        .map_err(|error| format!("Could not open the translation window: {error}"))?
+}
+
 #[tauri::command]
-pub fn toggle_translation_window(app: AppHandle) -> Result<(), String> {
+pub async fn toggle_translation_window(app: AppHandle) -> Result<(), String> {
+    off_the_main_thread(move || toggle(&app)).await
+}
+
+fn toggle(app: &AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
-        if window.is_visible().map_err(|error| error.to_string())? {
-            return hide(&app, &window);
+        if window.is_visible().unwrap_or(false) {
+            return hide(app, &window);
         }
     }
-    show(&app)
+    show(app)
 }
 
 fn show(app: &AppHandle) -> Result<(), String> {
+    let _changing = background::changing();
     background::cancel_idle_destroy();
     let window = background::ensure_window(app)?;
     if !HAS_POSITIONED_WINDOW.load(Ordering::Relaxed) {
@@ -171,16 +184,20 @@ fn focus_translation_window(_: &AppHandle, window: &tauri::WebviewWindow) -> Res
 }
 
 #[tauri::command]
-pub fn present_translation_window(app: AppHandle) -> Result<(), String> {
+pub async fn present_translation_window(app: AppHandle) -> Result<(), String> {
+    off_the_main_thread(move || present(&app)).await
+}
+
+fn present(app: &AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
-        if window.is_visible().map_err(|error| error.to_string())? {
+        if window.is_visible().unwrap_or(false) {
             background::cancel_idle_destroy();
-            focus_translation_window(&app, &window)?;
+            focus_translation_window(app, &window)?;
             let _ = app.emit(TRANSLATION_WINDOW_OPENED_EVENT, ());
             return Ok(());
         }
     }
-    show(&app)
+    show(app)
 }
 
 #[tauri::command]
@@ -577,7 +594,12 @@ pub(crate) fn open_translator(app: &AppHandle) {
     if should_open_in_island(OPENS_IN_ISLAND.load(Ordering::SeqCst), crate::kernel::shell::island_open()) {
         let _ = crate::island::entry::open(app, crate::island::entry::Reveal::Shortcut, TRANSLATION_ISLAND_SHORTCUT_EVENT, ());
     } else {
-        let _ = toggle_translation_window(app.clone());
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            if let Err(error) = toggle(&app) {
+                eprintln!("could not open the translation window: {error}");
+            }
+        });
     }
 }
 

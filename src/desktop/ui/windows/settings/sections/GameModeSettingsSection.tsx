@@ -3,7 +3,9 @@ import { SettingsFootnote } from "../../../components/settings/SettingsFootnote"
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
 import type { IslandSettings } from "../../../lib/settings/types";
+import { isMacOS } from "../../../lib/platform";
 import { GameModeAppsGroup } from "./GameModeAppsGroup";
+import { NotFullscreenAppsGroup } from "./NotFullscreenAppsGroup";
 
 export function GameModeSettingsSection({
   settings,
@@ -46,6 +48,7 @@ export function GameModeSettingsSection({
       />
     </SettingsGroup>
     <GameModeAppsGroup apps={settings.gameModeApps} onChange={(gameModeApps) => onSettingsChange({ ...settings, gameModeApps })} />
+    {isMacOS ? null : <NotFullscreenAppsGroup apps={settings.notFullscreenApps} onChange={(notFullscreenApps) => onSettingsChange({ ...settings, notFullscreenApps })} />}
     </>
   );
 }

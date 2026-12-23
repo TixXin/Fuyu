@@ -16,7 +16,7 @@ export default function apply(ctx: Context) {
   function PrompterWindow() {
     useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, error, invokeQuiet, active, togglePlay, syncProgress, reset, stepSpeedBy, stepFontBy } = usePrompterControls(ctx);
-    const { settings, playback, instance } = state;
+    const { settings, playback, instance, pointer } = state;
     useEffect(() => {
       const lost = notePlayback(instance, playback);
       if (lost) invokeQuiet(METHODS.resume, lost);
@@ -64,6 +64,7 @@ export default function apply(ctx: Context) {
           script={active}
           settings={settings}
           playback={playback}
+          pointer={pointer}
           onTogglePlay={togglePlay}
           onSyncProgress={handleProgress}
           onReset={reset}

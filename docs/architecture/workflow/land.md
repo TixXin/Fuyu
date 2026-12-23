@@ -8,12 +8,14 @@ land 从 git 的 pre-push 钩子里跑检查，环境里带着 `GIT_DIR` 等变�
 
 ## 谁来推：每台一个推手
 
+两台机器配了对时，平时只有 Mac 推：Windows 的提交由 `mq:peer` 带到 Mac，跟 Mac 的一起推；Windows 上的 `mq:land`、`mq:autoland` 默认拒绝，例外加 `--peer-offline`（见 [tasks-and-machines.md](tasks-and-machines.md)「两台机器」）。
+
 用户定：干活的会话只在本地 `main` 上提交（提交前跑 `pnpm test:changed`），报提交号就停下；每台机器只有一个推手整批推。推手由总管指定（写在总管手册 `~/.fuyu-dispatch/coordinator-handbook.md`），没指定时总管自己推。原因：一台机器只有一条 land 分支（F84）和一把验证锁，几个会话各自 land 会互相顶掉 PR、排队等验证，会话都卡在「等合入」上。
 
 推手每攒到几个提交、或者有会话报了提交号就推一次：
 
 1. `pnpm mq:sync`，再 `pnpm mq:pending` 看这一批有哪些提交。
-2. 常规改动直接 `pnpm mq:land --yes --unverified --upto <这一批最后一个提交> --body <文件>`，靠 PR 的 CI 把关。这一批改了 Rust、Tauri 命令、窗口、托盘、注册表或受保护路径（`.github`、`scripts/mq|heavy|release|gate|githooks`、capabilities）时，先 `pnpm mq:verify <提交>`，过了再 land（不加 `--unverified`）；受保护路径的 PR 等总管读过 diff 再开自动合并。
+2. 常规改动直接 `pnpm mq:land --yes --unverified --upto <这一批最后一个提交> --body <文件>`，靠 PR 的 CI 把关。这一批改了 Rust、Tauri 命令、窗口、托盘、注册表或受保护路径（`.github`、`scripts/mq|heavy|release|gate|githooks`、capabilities）时，先 `pnpm mq:verify <提交>`，过了再 land（不加 `--unverified`）；受保护路径的 PR 等总管读过 diff 再开自动合并。 两台机器都有新提交、中间有合并时，按时间最后的提交可能只在一边的线上：`--upto` 写 `HEAD`（autoland 自己会判断）。
 3. `pnpm mq:wait` 在前台等合入（不放后台后结束回合）。CI 挂了：能当场修的修好提交后再推；修不了的按下一节 `--upto` 先把挂点之前的合进去，挂点找提交的作者会话修。
 4. 合入后对每个任务的 issue：作者会话已经写过完成回复的，核对后 `gh issue close`；没写的补一条再关。最后跑 `pnpm progress`，「任务已完成、issue 还开着」里应该没有这一批的编号。
 
@@ -23,7 +25,8 @@ land 从 git 的 pre-push 钩子里跑检查，环境里带着 `GIT_DIR` 等变�
 
 要总管审的批次（定义在 `scripts/mq/autolandPlan.mjs` 的 `GATED`，外加 `src/desktop/tauri/` 里含 `#[host_service]` 的改动文件：手机远控和插件权限闸门）：autoland 先挂 `kind: manual` 的报警，照常验证但不推。推手把提交号发给总管，拿到上限后手动推，再删报警。
 
-1. `~/.fuyu-dispatch/land-alert.json` 还在就什么都不做（报警没处理完不重复验证、不重复推）；例外：报警里的 `batch` 已经是 `origin/main` 的祖先（推手手动推了、或别的路径带进去了），报警过期，autoland 自己删掉它接着跑，不用等人（原因：推手手动推时漏删，曾让自动推停了一整晚）；本机已有 `mq:verify`、`mq:land` 或另一个 autoland 在跑（看 `.git` 里的锁文件）也退出。
+0. 先和另一台机器同步一轮（`mq:peer`，没配对就跳过），报警在不在都做；最多 2 分钟，做不完就先推；这一轮推的时候每 10 分钟再同步一次。冲突另写 `~/.fuyu-dispatch/peer-trouble.json` 并叫推手，不挡推 PR。
+1. `~/.fuyu-dispatch/land-alert.json` 还在就什么都不推（报警没处理完不重复验证、不重复推）；例外：报警里的 `batch` 已经是 `origin/main` 的祖先（推手手动推了、或别的路径带进去了），报警过期，autoland 自己删掉它接着跑，不用等人（原因：推手手动推时漏删，曾让自动推停了一整晚）；本机已有 `mq:verify`、`mq:land` 或另一个 autoland 在跑（看 `.git` 里的锁文件）也退出。
    - **要按住自动推送，用 `pnpm mq:autoland --hold "<原因>" --hours <1–12>`**（不写 `--hours` 是 2 小时），不手写报警文件；可以推了用 `--resume`。挂着的是失败报警时两个命令都不动它。
    - 到期不会自动推（按住多半是在等复审），而是叫醒推手决定续期还是恢复，之后每 4 小时再提醒一次。手写的 `manual` 报警没有 `until`、也没有 `batch` 的，按写下后 4 小时到期算。
    - 同一个报警每小时只记一行日志，换了报警马上记。
@@ -65,9 +68,9 @@ land 会推送、开 PR 并开启自动合并，所以要写 `--yes` 才执行�
 4. 看别的开着的 land PR（F59）：分支是本机的（历史遗留的 `-upto-`、别名主机或 `-only-` 分支；按整名比，不按前缀）、而且旧 PR 的提交都已经在新 head 里（旧 head 是新 head 的祖先，或者多出来的只有合并提交：`origin/main` 前进过时 land 推的是在仓库内部现做的合并，它不会进本地 `main`）的，`gh pr close --delete-branch` 关掉，新 PR 正文末尾写「取代 #N」。旧 PR 有新 PR 没有的提交、别的机器的、别的账号的都不动，只打印一行。
 5. `--wait` 时在前台等合入，否则提示接着在前台跑 `pnpm mq:wait`。
 
-合入用 merge commit，所以合完以后本地 `main` 一般能直接快进；land 之后又有了新提交时，`mq:wait` / `pnpm mq:sync` 在仓库内部把 `origin/main` 合进来（不改写本地提交，也不跑 `git merge`）。快进只在快进会改到的文件（rename 的两边都算）都没有没提交的改动时才用 `git merge --ff-only`，否则也走下面的做法。动索引前先等别的进程放开 `index.lock`（最多约 30 秒，等不到就什么都不动、停下）。
+合入用 merge commit，所以合完以后本地 `main` 一般能直接快进；land 之后又有了新提交时，`mq:wait` / `pnpm mq:sync` 先在仓库内部把 `origin/main` 合成一个提交（不改写本地提交），再快进到它。会改到的文件（rename 的两边都算）都没有没提交的改动时，用 `git merge --ff-only`：先写文件，最后才动 `main`；否则走下面的做法。动索引前先等别的进程放开 `index.lock`（最多约 30 秒，等不到就什么都不动、停下）。写文件出错时把已经写出的放回去，`main` 不动，退出码 1；放不回去或读不出来的文件会列出来。
 
-`mq:sync`（`mq:wait` 合入后也调它）被工作区里别的会话没提交的文件挡住时，不再整个放弃（F51）：先在仓库内部合并，对挡路的每个文件拿「它没提交的内容、本地 `main` 的版本、合并后的版本」做三方合并（`git merge-file`）。全都合得上，就让本地 `main` 前进，没挡路的文件直接检出，挡路的文件写回「合并后的版本加上它没提交的改动」，`git diff` 里仍只看得到那个会话自己的改动。有一个合不上（和 `origin/main` 改了同一处、暂存区里有它、一边新增或删除了它）就什么都不动，列出文件和原因，`pnpm tasks dirty` 看归谁。
+`mq:sync`（`mq:wait` 合入后也调它）被工作区里别的会话没提交的文件挡住时，不再整个放弃（F51）：先在仓库内部合并，对挡路的每个文件拿「它没提交的内容、本地 `main` 的版本、合并后的版本」做三方合并（`git merge-file`）。全都合得上，就让本地 `main` 前进，没挡路的文件直接检出，挡路的文件写回「合并后的版本加上它没提交的改动」，`git diff` 里仍只看得到那个会话自己的改动。有一个合不上（和 `origin/main` 改了同一处、暂存区里有它、一边新增或删除了它）就什么都不动，列出文件和原因，`pnpm tasks dirty` 看归谁。写回时先写临时文件，再核对一次内容、改名替换；这期间又被改了、或被别的程序占着写不进去的，留着那个会话写的内容，别的文件照样合完。这时 `main` 已经前移，退出码 1，会列出没合上的文件和取回两个版本的 `git cat-file` 命令：先别提交它们，再跑一次 `pnpm mq:sync` 会接着合。
 
 不在 `main` 上、在自己分支上的协作者也可以用 `pnpm mq:land`，做法一样。
 
@@ -123,7 +126,11 @@ land 会推送、开 PR 并开启自动合并，所以要写 `--yes` 才执行�
 
 已经合入 `main` 的提交不改写。唯一的例外是用户明确要求去掉已推送提交里的 Claude 署名行，做之前要用户同意：
 
-1. 先通知其他会话。
-2. 用 `git filter-branch --msg-filter` 按字节过滤（例如 Python 读 `sys.stdin.buffer`，否则 Windows 会把所有提交说明的换行改成 CRLF）。
-3. 改写后核对每个提交的 tree 不变，用 `git update-ref` 切换。
-4. `main` 用 `--force-with-lease=main:<原提交>` 强推一次，要设 `CLAUDE_CODE_MERGE_QUEUE_EMERGENCY_PUSH=1`。规则集不允许强推，所以先把 `main protection` 里管理员的绕过方式临时改回 `always`，推完立刻改回 `pull_request`。
+1. 先通知两台上的其他会话停下提交，在 Mac 上 `pnpm mq:peer` 同步到两边一样。
+2. 在独立克隆里用 `git filter-branch --msg-filter` 按字节过滤（例如 Python 读 `sys.stdin.buffer`，否则 Windows 会把所有提交说明的换行改成 CRLF）。改写后核对每个提交的 tree 不变，再在主工作区 `git fetch <克隆> <分支>` 取回来，先不切换。
+3. GitHub 的 `main` 用 `--force-with-lease=main:<原提交>` 强推一次，要设 `CLAUDE_CODE_MERGE_QUEUE_EMERGENCY_PUSH=1`。规则集不允许强推，所以先把 `main protection` 里管理员的绕过方式临时改回 `always`，推完立刻改回 `pull_request`。推完 `git fetch origin`。
+4. 本地 `main` 用 `pnpm mq:peer-rewrite <改好的提交>` 切换：先列出会去掉哪些提交、文件变没变，看清楚再加 `--yes`。它暂停同步，把两台的 `main` 和 `refs/remotes/peer/*` 换到同一个提交，没提交的改动留着，再恢复；不强推，也不碰 GitHub。只改一台的话，下一轮同步会把旧提交合回来。没配对时用 `git update-ref`。
+   - 中途停下会说停在第几步、为什么，处理完 `--continue` 接着做；两台都还没换过去时可以 `--abort`。
+   - 从旧历史分出去的克隆不要直接搬回，先 `git rebase --onto <新的提交> <原来的提交>`，不然旧提交又会带回来。
+
+去掉的内容如果是密钥，换掉密钥才算解决：旧提交在 GitHub 和各个克隆里还取得到。

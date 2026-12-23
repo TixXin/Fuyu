@@ -14,18 +14,17 @@ import {
   type MonitorHistory,
   type MonitorSample,
 } from "../protocol.ts";
+import { barHasCells, barHasNetwork } from "./barNeeds.ts";
 import type { CpuReading } from "./cpu.ts";
 import { History } from "./history.ts";
 import { freshReadings, type Readings } from "./readings.ts";
+import { HeldNetwork } from "./heldNetwork.ts";
+import { RATE_SETTLE_MS } from "./nativeStats.ts";
+import { sampleFrom, type SystemInfo } from "./sample.ts";
 import { PENDING, UNSUPPORTED, type Source } from "./source.ts";
 
 const SLACK_MS = 100;
-
-export interface SystemInfo {
-  uptimeSec: number;
-  hostname: string;
-  arch: string;
-}
+const NETWORK_SETTLE_MS = RATE_SETTLE_MS + 100;
 
 export interface SchedulerDeps {
   source: Source;
@@ -58,6 +57,9 @@ export class Scheduler {
   private cancelIdleStop: (() => void) | null = null;
   private hasActivity = false;
   private period = 0;
+  private interest: readonly string[] = [];
+  private readonly heldNetwork = new HeldNetwork();
+  private cancelSettle: (() => void) | null = null;
   private memoryUsed: number | null = null;
   private running: Promise<MonitorSample | null> | null = null;
   private last: Record<Cadence, number> = { gpu: 0, programs: 0, battery: 0, disk: 0, bar: 0, background: 0 };
@@ -86,25 +88,23 @@ export class Scheduler {
   }
 
   barActive(config = this.config): boolean {
-    if (!config.showOnBar) return false;
-    return (
-      config.barCpu ||
-      config.barMemory ||
-      (config.barCpuTemperature && this.features.cpuTemperature) ||
-      (config.barGpuTemperature && this.features.gpuTemperature) ||
-      (config.barVram && this.features.gpu) ||
-      (config.barDisk && this.features.disk) ||
-      (config.barBattery && this.features.battery) ||
-      this.barNetwork(config)
-    );
+    return barHasCells(config, this.features);
   }
 
   barDisplayed(config = this.config): boolean {
     return this.barViewers.size > 0 && this.barActive(config);
   }
 
-  private barNetwork(config = this.config): boolean {
-    return config.showOnBar && config.barNetwork && this.features.network;
+  private barNetwork(): boolean {
+    return barHasNetwork(this.config, this.features);
+  }
+
+  setInterest(interest: readonly string[]): void {
+    const lost = (name: string) => this.interest.includes(name) && !interest.includes(name);
+    if (lost("bar")) for (const id of [...this.barViewers]) this.watchBar(id, false);
+    if (lost("page")) for (const id of [...this.viewers]) this.watch(id, false);
+    this.interest = [...interest];
+    this.setConnected(interest.includes("connected"));
   }
 
   setConnected(connected: boolean): void {
@@ -115,6 +115,7 @@ export class Scheduler {
       this.viewers.clear();
       this.barViewers.clear();
       if (wasPageOpen) this.pageClosed();
+      if (this.heldNetwork.waiting) this.forgetNetwork();
     }
     if (keptNetwork && !this.keepsNetwork() && !this.pageOpen) this.forgetNetwork();
     this.sync();
@@ -135,7 +136,10 @@ export class Scheduler {
     if (active) this.viewers.add(viewerId);
     else this.viewers.delete(viewerId);
     if (wasOpen && !this.pageOpen) this.pageClosed();
-    if (!wasOpen && this.pageOpen) this.last = { ...this.last, gpu: 0, programs: 0, battery: 0 };
+    if (!wasOpen && this.pageOpen) {
+      this.last = { ...this.last, gpu: 0, programs: 0, battery: 0 };
+      if (this.heldNetwork.waiting) this.forgetNetwork();
+    }
     this.sync();
   }
 
@@ -143,7 +147,7 @@ export class Scheduler {
     const keptNetwork = this.keepsNetwork();
     if (active) this.barViewers.add(viewerId);
     else this.barViewers.delete(viewerId);
-    if (keptNetwork && !this.keepsNetwork() && !this.pageOpen) this.forgetNetwork();
+    if (keptNetwork && !this.keepsNetwork() && !this.pageOpen) this.forgetNetwork(this.heldNetwork.shown(this.readings.network));
     this.sync();
   }
 
@@ -160,6 +164,7 @@ export class Scheduler {
   }
 
   stop(): void {
+    this.cancelSettle?.();
     this.clearIdleStop();
     this.stopSampling();
   }
@@ -335,7 +340,8 @@ export class Scheduler {
     await Promise.all(jobs);
     const sample = this.buildSample(now, cpu, usedFromSource);
     this.sample = sample;
-    if (plan.page || plan.background) this.history.add(historyPoint(sample));
+    if (plan.page || plan.background) this.history.add(historyPoint({ ...sample, network: this.readings.network }));
+    if (plan.bar && this.heldNetwork.waiting) this.settleNetwork();
     this.deps.publish(sample);
     return sample;
   }
@@ -345,40 +351,48 @@ export class Scheduler {
   }
 
   private buildSample(now: number, cpu: CpuReading, usedFromSource: number | null): MonitorSample {
-    const { totalBytes, freeBytes } = this.deps.readMemory();
-    const total = Math.max(0, totalBytes);
-    const used = Math.max(0, Math.min(total, usedFromSource ?? total - Math.max(0, freeBytes)));
-    const info = this.deps.info();
-    return {
+    return sampleFrom({
       takenAt: now,
       platform: this.source.platform,
-      cpuPercent: cpu.percent,
-      cores: cpu.cores,
-      cpuModel: cpu.model,
-      memoryUsedBytes: used,
-      memoryTotalBytes: total,
-      memoryPercent: total > 0 ? Math.round((used / total) * 1000) / 10 : 0,
-      uptimeSec: info.uptimeSec,
-      hostname: info.hostname,
-      arch: info.arch,
-      ...this.readings,
-    };
+      cpu,
+      memory: this.deps.readMemory(),
+      usedFromSource,
+      info: this.deps.info(),
+      readings: { ...this.readings, network: this.heldNetwork.shown(this.readings.network) },
+    });
+  }
+
+  private settleNetwork(): void {
+    this.cancelSettle?.();
+    this.cancelSettle = this.deps.after?.(() => void this.readNetworkAgain(), NETWORK_SETTLE_MS) ?? null;
+  }
+
+  private async readNetworkAgain(): Promise<void> {
+    this.cancelSettle = null;
+    if (!this.heldNetwork.waiting || !this.keepsNetwork()) return;
+    const reading = await this.source.network(this.deps.now()).catch(() => PENDING);
+    if (reading.status === "pending" || !this.keepsNetwork()) return;
+    this.readings.network = reading;
+    if (!this.sample) return;
+    this.sample = { ...this.sample, network: this.heldNetwork.shown(reading) };
+    this.deps.publish(this.sample);
   }
 
   private pageClosed(): void {
-    const { battery, disk } = this.readings;
+    const { battery, disk, network } = this.readings;
     this.source.resetPrograms();
     this.readings = freshReadings(this.features);
     this.last.gpu = 0;
     if (this.barDisplayed() && this.config.barBattery) this.readings.battery = battery;
     if (this.barDisplayed() && this.config.barDisk) this.readings.disk = disk;
-    if (!this.keepsNetwork()) this.forgetNetwork();
+    if (!this.keepsNetwork()) this.forgetNetwork(this.barNetwork() ? network : null);
   }
 
-  private forgetNetwork(): void {
+  private forgetNetwork(hold: Readings["network"] | null = null): void {
     this.source.resetNetwork();
-    const next = this.features.network ? PENDING : UNSUPPORTED;
-    this.readings.network = next;
-    if (this.sample) this.sample = { ...this.sample, network: next };
+    this.readings.network = this.features.network ? PENDING : UNSUPPORTED;
+    this.heldNetwork.drop();
+    if (hold) this.heldNetwork.hold(hold);
+    if (this.sample) this.sample = { ...this.sample, network: this.heldNetwork.shown(this.readings.network) };
   }
 }

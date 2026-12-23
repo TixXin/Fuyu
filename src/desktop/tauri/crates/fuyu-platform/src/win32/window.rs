@@ -6,7 +6,8 @@ use std::{
     },
 };
 use crate::fullscreen_match::{
-    is_win32_maximized_window, win32_cover, Cover, FrontWindow, FullscreenReport, StackedWindow, Win32FullscreenCandidate,
+    is_win32_maximized_window, win32_cover, win32_fill, Cover, Fill, FrontWindow, FullscreenReport, OnScreen, StackedWindow,
+    Win32FullscreenCandidate,
 };
 use windows::{
     core::BOOL,
@@ -32,6 +33,8 @@ use windows::{
         },
     },
 };
+
+pub type NeverFullscreen<'a> = &'a dyn Fn(u32) -> bool;
 
 const MAX_CLASS_NAME_UNITS: usize = 256;
 
@@ -192,32 +195,39 @@ fn to_int_rect(rect: RECT) -> crate::fullscreen_match::IntRect {
     }
 }
 
-pub fn is_fullscreen_foreground_window(window: HWND, skip_process: u32) -> bool {
-    cover_of(window, skip_process) == Cover::Fullscreen
+pub fn is_fullscreen_foreground_window(window: HWND, skip_process: u32, never_fullscreen: NeverFullscreen<'_>) -> bool {
+    cover_of(window, skip_process, never_fullscreen) == Cover::Fullscreen
 }
 
-fn cover_of(window: HWND, skip_process: u32) -> Cover {
+pub fn is_program_window(window: HWND) -> bool {
+    is_visible(window) && is_ordinary(window) && !is_cloaked(window) && !window_text(window, 2).is_empty()
+}
+
+fn cover_of(window: HWND, skip_process: u32, never_fullscreen: NeverFullscreen<'_>) -> Cover {
     let pid = process_id(window);
     if pid == 0 || pid == skip_process {
         return Cover::Nothing;
     }
-    judge(window, skip_process, win32_cover)
+    judge(window, skip_process, never_fullscreen, win32_cover)
 }
 
-fn judge<T>(window: HWND, skip_process: u32, read: impl FnOnce(Win32FullscreenCandidate<'_>) -> T) -> T {
+fn judge<T>(window: HWND, skip_process: u32, never_fullscreen: NeverFullscreen<'_>, read: impl FnOnce(Win32FullscreenCandidate<'_>) -> T) -> T {
     let style = unsafe { GetWindowLongPtrW(window, GWL_STYLE) } as u32;
     let ex_style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } as u32;
     let class = class_name(window);
+    let pid = process_id(window);
+    let visible = is_visible(window);
     read(Win32FullscreenCandidate {
-        pid: process_id(window),
+        pid,
         own_pid: skip_process,
-        visible: is_visible(window),
+        visible,
         minimized: is_minimized(window),
         maximized: is_maximized(window),
         cloaked: is_cloaked(window),
         has_caption: (style & WS_CAPTION.0) == WS_CAPTION.0,
         has_thick_frame: (style & WS_THICKFRAME.0) == WS_THICKFRAME.0,
         tool_or_overlay_ex_style: (ex_style & (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0)) != 0,
+        is_never_fullscreen: visible && covers_its_monitor(window) && never_fullscreen(pid),
         class_name: &class,
         window_rect: window_rect(window).map(to_int_rect),
         monitor_rect: monitor_rects(window).map(|(monitor, _)| to_int_rect(monitor)),
@@ -248,24 +258,49 @@ fn front_program_window(front_window: HWND, own_process: u32) -> HWND {
     behind.unwrap_or(front_window)
 }
 
-fn is_another_monitor_covered(front_window: HWND, own_process: u32) -> bool {
+fn is_another_monitor_covered(front_window: HWND, own_process: u32, never_fullscreen: NeverFullscreen<'_>) -> bool {
     let mut is_covered = false;
     let _ = for_each_top_level_window(|window| {
         is_covered = is_covered
             || (is_visible(window)
                 && !share_monitor(window, front_window)
-                && matches!(cover_of(window, own_process), Cover::Fullscreen | Cover::Filled));
+                && matches!(cover_of(window, own_process, never_fullscreen), Cover::Fullscreen | Cover::Filled));
     });
     is_covered
 }
 
-pub fn reports_a_fullscreen_app(front_window: HWND, own_process: u32, report: FullscreenReport) -> bool {
+pub fn windows_filling_screens(own_process: u32, never_fullscreen: NeverFullscreen<'_>) -> Vec<OnScreen> {
+    let mut windows = Vec::new();
+    let _ = for_each_top_level_window(|window| {
+        if !is_visible(window) || is_minimized(window) {
+            return;
+        }
+        let Some((monitor, _)) = monitor_rects(window) else { return };
+        let fill = judge(window, own_process, never_fullscreen, win32_fill);
+        if fill != Fill::Nothing {
+            windows.push(OnScreen { monitor: to_int_rect(monitor), fill });
+        }
+    });
+    windows
+}
+
+pub fn reports_a_fullscreen_app(
+    front_window: HWND,
+    own_process: u32,
+    report: FullscreenReport,
+    never_fullscreen: NeverFullscreen<'_>,
+) -> bool {
     if report != FullscreenReport::Busy {
         return report != FullscreenReport::Nothing;
     }
     let program = front_program_window(front_window, own_process);
-    judge(program, own_process, |window| {
-        crate::fullscreen_match::reports_a_fullscreen_app(report, window, || is_another_monitor_covered(program, own_process))
+    judge(program, own_process, never_fullscreen, |window| {
+        crate::fullscreen_match::reports_a_fullscreen_app(
+            report,
+            window,
+            || is_another_monitor_covered(program, own_process, never_fullscreen),
+            || windows_filling_screens(own_process, never_fullscreen),
+        )
     })
 }
 
@@ -289,7 +324,13 @@ pub fn topmost_fullscreen_window(skip_process: u32) -> Option<HWND> {
     found
 }
 
-pub fn fullscreen_shares_monitor(front_window: HWND, island: HWND, own_process: u32, report: FullscreenReport) -> bool {
+pub fn fullscreen_shares_monitor(
+    front_window: HWND,
+    island: HWND,
+    own_process: u32,
+    report: FullscreenReport,
+    never_fullscreen: NeverFullscreen<'_>,
+) -> bool {
     let program = Some(process_id(front_window)).filter(|&process| {
         process != 0
             && process != own_process
@@ -299,7 +340,7 @@ pub fn fullscreen_shares_monitor(front_window: HWND, island: HWND, own_process: 
         program,
         on_island_monitor: share_monitor(front_window, island),
         fullscreen: program.is_some() && covers_its_monitor(front_window),
-        is_maximized: judge(front_window, own_process, is_win32_maximized_window),
+        is_maximized: judge(front_window, own_process, never_fullscreen, is_win32_maximized_window),
     };
     let mut windows = Vec::new();
     if front.decides_alone(report).is_none() {
@@ -311,7 +352,7 @@ pub fn fullscreen_shares_monitor(front_window: HWND, island: HWND, own_process: 
                     on_island_monitor: share_monitor(window, island),
                     is_ordinary: is_ordinary(window),
                     is_floating: window != front_window && super::z_order::is_topmost(window) && !is_maximized(window),
-                    cover: cover_of(window, own_process),
+                    cover: cover_of(window, own_process, never_fullscreen),
                 });
             }
         });
@@ -708,7 +749,7 @@ mod tests {
         assert_eq!(normal_position(HWND::default()).map(|_| ()), None);
         assert!(!is_visible(HWND::default()));
         assert!(!is_maximized(HWND::default()));
-        assert!(!is_fullscreen_foreground_window(HWND::default(), std::process::id()));
+        assert!(!is_fullscreen_foreground_window(HWND::default(), std::process::id(), &|_| false));
         assert!(!notify_icon_exists(HWND::default(), 1));
         assert!(focused_control_class_chain(HWND::default()).is_empty());
         assert_eq!(client_hit(HWND::default(), 0, 0), None);

@@ -130,6 +130,7 @@ pub(crate) struct Before<Saved> {
 pub(crate) enum Source {
     Target,
     Unknown,
+    Unowned,
     Other,
     Cleared,
 }
@@ -161,6 +162,12 @@ pub(crate) trait ClipboardPort {
 
     fn source(&mut self) -> Source {
         Source::Unknown
+    }
+
+    fn target_left_owner(&mut self) {}
+
+    fn has_target_left_owner(&mut self) -> bool {
+        false
     }
 
     fn keys_sent(&mut self) {}
@@ -278,8 +285,11 @@ fn or_accessible(captured: Captured, is_in_front: impl Fn() -> bool, read: impl 
     }
 }
 
+fn only(copied: Option<String>) -> Copied {
+    Copied::Done(CopiedSelection { copied, ..CopiedSelection::default() })
+}
+
 fn from_terminal(seen: AccessibleSelection, copy: impl FnOnce() -> Copied) -> Copied {
-    let only = |copied| Copied::Done(CopiedSelection { copied, ..CopiedSelection::default() });
     match seen {
         AccessibleSelection::Text(text) => only(Some(text)),
         AccessibleSelection::Protected | AccessibleSelection::Empty => only(None),
@@ -448,6 +458,9 @@ fn look(port: &mut impl ClipboardPort) -> Seen {
     let text = port.text();
     let is_withheld = port.is_private() && !port.may_use_unrecorded();
     let source = port.source();
+    if source == Source::Target {
+        port.target_left_owner();
+    }
     let version = port.version();
     Seen { text, is_withheld, source, version, is_settled: seen == version }
 }
@@ -469,7 +482,7 @@ pub(crate) fn copy_through<P: ClipboardPort>(
     poll: Duration,
 ) -> (Copied, Option<Unfinished<P::Saved>>) {
     let started = clock.now();
-    let (before, resumed) = match resumed {
+    let (mut before, resumed) = match resumed {
         Some(Unfinished { before, has_arrived, is_more_due }) => (before, Some((has_arrived, is_more_due))),
         None => (port.before(), None),
     };
@@ -487,13 +500,20 @@ pub(crate) fn copy_through<P: ClipboardPort>(
     port.keys_sent();
     let mut waited = Duration::ZERO;
     let mut is_let_go = false;
+    let mut is_replaced = false;
     let seen = loop {
         let is_touched = before.version.is_none() || port.version() != before.version;
-        let seen = is_touched
+        let mut seen = is_touched
             .then(|| look(port))
             .filter(|seen| before.version.is_some() || text_changed(before.original.as_deref(), seen.text.as_deref()));
         is_let_go |= before.private && seen.as_ref().is_some_and(|seen| seen.source == Source::Cleared);
-        if waited >= wait || seen.as_ref().is_some_and(|seen| seen.is_settled && (seen.text.is_some() || seen.source == Source::Other)) {
+        let is_unsigned = seen.as_ref().is_some_and(|seen| is_unsigned(port, seen));
+        if let Some(theirs) = seen.as_ref().filter(|_| is_unsigned).and_then(|seen| set_aside(port, seen)) {
+            before = theirs;
+            (seen, is_replaced, is_let_go) = (None, true, false);
+        }
+        let is_found = !is_unsigned && seen.as_ref().is_some_and(|seen| seen.is_settled && (seen.text.is_some() || seen.source == Source::Other));
+        if waited >= wait || is_found {
             break seen;
         }
         clock.pause(poll);
@@ -502,9 +522,9 @@ pub(crate) fn copy_through<P: ClipboardPort>(
     };
     let answer = |copied| Copied::Done(CopiedSelection { original: before.original.clone(), original_private: before.private, copied });
     let Some(seen) = seen else {
-        let copied = answer(None);
+        let copied = if is_replaced { only(before.original.clone().filter(|_| !before.private)) } else { answer(None) };
         let is_counted = before.version.is_some();
-        let has_arrived = resumed.is_some_and(|(has_arrived, _)| has_arrived);
+        let has_arrived = !is_replaced && resumed.is_some_and(|(has_arrived, _)| has_arrived);
         return (copied, is_counted.then_some(Unfinished { before, has_arrived, is_more_due: is_earlier_due || has_arrived }));
     };
     if matches!(seen.source, Source::Other | Source::Cleared) {
@@ -513,16 +533,27 @@ pub(crate) fn copy_through<P: ClipboardPort>(
         let unfinished = Unfinished { before: Before { version, ..before }, has_arrived: false, is_more_due: is_earlier_due };
         return (Copied::Done(CopiedSelection::default()), is_expected.then_some(unfinished));
     }
+    let is_unsigned = is_unsigned(port, &seen);
     let copied = if seen.is_withheld {
         Copied::Done(CopiedSelection::default())
+    } else if is_unsigned {
+        only(seen.text.filter(|_| seen.is_settled))
     } else {
         answer(seen.text.filter(|_| seen.is_settled))
     };
-    if is_let_go || port.user_acted() == Some(true) {
+    if is_unsigned || is_let_go || port.user_acted() == Some(true) {
         return (copied, None);
     }
     let unfinished = Unfinished { before: Before { version: seen.version, ..before }, has_arrived: true, is_more_due: is_earlier_due };
     (copied, put_back_once(port, unfinished))
+}
+
+fn is_unsigned(port: &mut impl ClipboardPort, seen: &Seen) -> bool {
+    seen.version.is_some() && seen.source == Source::Unowned && port.has_target_left_owner()
+}
+
+fn set_aside<P: ClipboardPort>(port: &mut P, seen: &Seen) -> Option<Before<P::Saved>> {
+    Some(port.before()).filter(|theirs| seen.is_settled && theirs.saved.is_some() && theirs.version == seen.version)
 }
 
 fn put_back_once<P: ClipboardPort>(port: &mut P, mut unfinished: Unfinished<P::Saved>) -> Option<Unfinished<P::Saved>> {

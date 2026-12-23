@@ -15,7 +15,7 @@ on:
       - .github/workflows/node-compat.yml
 
 concurrency:
-  group: node-compat-${{ github.ref }}
+  group: node-compat-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 10
     strategy:
       fail-fast: false
+      max-parallel: ${{ github.event_name == 'push' && 8 || 2 }}
       matrix: ${{ fromJSON(github.event_name == 'push' && '{"os":["windows-latest"],"node":["22.15.0","22","24","26"],"include":[{"os":"macos-latest","node":"22.15.0"}]}' || '{"os":["windows-latest","macos-latest"],"node":["22.15.0","22","24","26"]}') }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -53,11 +54,15 @@ jobs:
       - name: Run the packaged host with every built-in plugin
         run: node scripts/plugins-v3/node-compat.mjs
 
+      - name: Read the certificates this system trusts
+        run: node --test packages/plugin-base/test/trusted-roots.test.mjs
+
   managers:
     name: find Node from ${{ matrix.manager }} (${{ matrix.os }})
     timeout-minutes: 15
     strategy:
       fail-fast: false
+      max-parallel: ${{ github.event_name == 'push' && 8 || 2 }}
       matrix:
         os: ${{ fromJSON(github.event_name == 'push' && '["windows-latest"]' || '["windows-latest","macos-latest"]') }}
         manager: [nvm, fnm, volta, user-dir]
@@ -242,7 +247,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'push' && '["windows-latest"]' || '["windows-latest","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

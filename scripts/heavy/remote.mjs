@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { pushCommit, trackingRefspecs } from "./push.mjs";
+import { baseRefspecs, CHANGE_BASE_ENV, ownBase } from "./changeBase.mjs";
 import { RELEASE_ENV, releaseJob } from "./releasePass.mjs";
 import { classifyJob, DEFAULT_LIGHT_WORKTREES } from "./resources.mjs";
 import { TARGET_ROOT_ENV } from "../build/build-dirs.mjs";
@@ -131,7 +132,7 @@ function scp(config, from, to, log, retry) {
 }
 
 function push(config, job, log, retry) {
-  return retrySync((options) => pushCommit({ ...job, remote: `${config.host}:${config.root}/repo`, host: config.host, log, sshArgs: options, alsoRefs: trackingRefspecs(job.cwd) }), { host: config.host, log, ...retry });
+  return retrySync((options) => pushCommit({ ...job, remote: `${config.host}:${config.root}/repo`, host: config.host, log, sshArgs: options, alsoRefs: [...trackingRefspecs(job.cwd), ...baseRefspecs(job.base, job.ref)] }), { host: config.host, log, ...retry });
 }
 
 function giveUp(config, log) {
@@ -234,7 +235,7 @@ export function prepushCommit(sha, config, { cwd = process.cwd(), env = process.
   const prepared = ssh(config, jobScript({ step: "prepare", root: config.root, origin }, body), log, retry);
   if (prepared.status !== 0) return false;
   const id = `verify-${jobId()}`;
-  const pushed = push(config, { cwd, env, sha, ref: `refs/fuyu-jobs/${id}` }, log, retry);
+  const pushed = push(config, { cwd, env, sha, base: ownBase(cwd, env), ref: `refs/fuyu-jobs/${id}` }, log, retry);
   return pushed.status === 0;
 }
 
@@ -245,6 +246,7 @@ export function runRemote(argv, config, { cwd = process.cwd(), env = process.env
   const origin = git(cwd, ["remote", "get-url", "origin"]);
   const prepushed = env[PREPUSHED_SHA_ENV]?.trim();
   const id = jobId();
+  const base = ownBase(cwd, env);
   let snapshot;
   if (prepushed && /^[0-9a-f]{40}$/i.test(prepushed)) {
     snapshot = { sha: prepushed, dirty: false };
@@ -261,7 +263,7 @@ export function runRemote(argv, config, { cwd = process.cwd(), env = process.env
       log(`[heavy:remote] 打包本机改动失败：${error.message}`);
       return null;
     }
-    const pushed = push(config, { cwd, env, sha: snapshot.sha, ref: `refs/fuyu-jobs/${id}` }, log, retry);
+    const pushed = push(config, { cwd, env, sha: snapshot.sha, base, ref: `refs/fuyu-jobs/${id}` }, log, retry);
     if (pushed.status !== 0) {
       log(`[heavy:remote] 代码送不到 ${config.host}：${pushed.stderr.trim()}`);
       return pushed.transient ? giveUp(config, log) : null;
@@ -276,7 +278,7 @@ export function runRemote(argv, config, { cwd = process.cwd(), env = process.env
   log(`[heavy:remote] 转到 ${config.host} ${job.pool === "light" && lightWorktrees > 0 ? "轻池" : "重池"}跑（${snapshot.sha.slice(0, 9)}${snapshot.dirty ? "，含没提交的改动" : ""}）；本机不编译。${release ? "发版任务，在那边排在最前面。" : ""}`);
   const started = Date.now();
   const idleTimeoutSec = remoteIdleTimeoutSec(env);
-  const params = { step: "run", id, sha: snapshot.sha, argv, root: config.root, origin, worktrees: config.worktrees, lightWorktrees, pool: job.pool, subdir, idleTimeoutSec, release, env: forwardedEnv(env) };
+  const params = { step: "run", id, sha: snapshot.sha, argv, root: config.root, origin, worktrees: config.worktrees, lightWorktrees, pool: job.pool, subdir, idleTimeoutSec, release, env: { ...forwardedEnv(env), [CHANGE_BASE_ENV]: base } };
   const local = mkdtempSync(path.join(os.tmpdir(), "fuyu-heavy-job-"));
   const script = path.join(local, `${id}.ps1`);
   const helpers = [readPs1("remote-lock.ps1"), readPs1("remote-target.ps1")].join("\n");

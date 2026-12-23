@@ -25,7 +25,7 @@ export async function updateRuntimeMock(command: string, args: Record<string, un
   if (command === "updater_state") return { ...snapshot };
   if (command === "updater_notify") return true;
   if (command === "updater_metered") return false;
-  if (command === "updater_keep_channel") return null;
+  if (command === "updater_keep_channel" || command.startsWith("updater_rollback_und") || command === "updater_rollback_switch") return null;
   if (command === "updater_download") {
     await update({ stage: "downloading", downloaded: 0, total: 0 });
     await update({ stage: "ready" });

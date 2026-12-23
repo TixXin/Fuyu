@@ -197,7 +197,7 @@ pub async fn updater_keep_channel(app: AppHandle, channel: Option<String>) -> Re
     .map_err(UserError::from)
 }
 
-fn keep_channel_in(home: &Path, channel: Option<String>) -> Result<Option<String>, String> {
+pub(super) fn keep_channel_in(home: &Path, channel: Option<String>) -> Result<Option<String>, String> {
     let kept = crate::settings_file::read_key_in(home, UPDATE_CHANNEL_KEY)?;
     if kept != channel {
         crate::settings_file::write_key_in(home, None, UPDATE_CHANNEL_KEY, kept.clone(), channel)?;

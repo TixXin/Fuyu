@@ -179,7 +179,7 @@ Filled from a window part with `ctx.slots.add(name, item)`; a slot belongs to on
 |---|---|---|
 | `island.page/v1` | island | a page of the open island, with a button in the island's header (2 per plugin) |
 | `island.header/v1` | island | a button on the right of the open island's header |
-| `island.collapsed/v1` | island | an item on the collapsed bar, a few characters wide (2 per plugin); `opens: "<page id>"` opens your page on a click, `label` names it in the bar settings, `group` and `width` can be left out |
+| `island.collapsed/v1` | island | an item on the collapsed bar, a few characters wide (2 per plugin); `opens: "<page id>"` opens your page on a click, `label` names it in the bar settings, `group` and `width` can be left out; it gets `visible`, `false` while nobody can see the bar (missing before Fuyu 0.4.1-beta.3: treat as visible), so stop work that only feeds the bar then |
 | `island.collapsed-center/v1` | island | the picture in the middle of the collapsed bar |
 | `island.widget/v1` | island | a widget on the user's custom panel, in sizes `bar`, `s` (1×1), `m` (2×1), `l` (2×2), `w` (4×1) on a 120 px grid with 8 px gaps; lay out by `{ width, height }` in pixels rather than `size` alone |
 | `desktop.widget/v1` | island | a dedicated desktop widget card on the wallpaper canvas, supporting multi-instance, free 16px resizing, `card` / `glass` / `frameless` chrome, per-card configSchema, and `{ visible, reducedMotion, powerMode }` lifecycle |

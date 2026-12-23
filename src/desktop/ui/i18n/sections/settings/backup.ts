@@ -21,7 +21,9 @@ export type SettingsBackupText = {
     item: (from: string, to: string) => string;
     meta: (time: string, size: string, files: number) => string;
     restoreAction: string;
+    beforeSync: (from: string) => string;
     confirmRestore: (from: string, time: string) => string;
+    confirmRestoreBeforeSync: (time: string) => string;
     restoring: string;
     pending: string;
     broken: string;
@@ -105,7 +107,9 @@ export const zhCN: SettingsBackupText = {
     item: (from, to) => `${from} → ${to}`,
     meta: (time, size, files) => `${time} · ${size} · ${files} 个文件`,
     restoreAction: "恢复…",
-    confirmRestore: (from, time) => `把数据恢复到 ${time}（${from} 升级前）的样子？之后的设置和待办改动会丢失，浮屿会立即重启。`,
+    beforeSync: (from) => `${from} · 第一次同步前`,
+    confirmRestore: (from, time) => `把数据恢复到 ${time}（${from} 升级前）的样子？之后对设置、待办、剪贴板记录、插件数据等的改动会丢失，浮屿会立即重启。`,
+    confirmRestoreBeforeSync: (time) => `把数据恢复到 ${time}（第一次同步前）的样子？之后对设置、待办、剪贴板记录、插件数据等的改动会丢失，浮屿会立即重启。`,
     restoring: "正在恢复…",
     pending: "已恢复设置，重启浮屿后放回其余数据。",
     broken: "升级后有数据没读出来，可以从升级前的备份恢复。",
@@ -189,7 +193,9 @@ export const en: SettingsBackupText = {
     item: (from, to) => `${from} → ${to}`,
     meta: (time, size, files) => `${time} · ${size} · ${files} files`,
     restoreAction: "Restore…",
-    confirmRestore: (from, time) => `Put your data back as it was at ${time} (before updating from ${from})? Settings and todos changed since then will be lost, and the island restarts right away.`,
+    beforeSync: (from) => `${from} · before the first sync`,
+    confirmRestore: (from, time) => `Put your data back as it was at ${time} (before updating from ${from})? Changes made since then to settings, todos, clipboard history, plugin data and more will be lost, and the island restarts right away.`,
+    confirmRestoreBeforeSync: (time) => `Put your data back as it was at ${time} (before the first sync)? Changes made since then to settings, todos, clipboard history, plugin data and more will be lost, and the island restarts right away.`,
     restoring: "Restoring…",
     pending: "Settings restored; the rest of the data goes back when the island restarts.",
     broken: "Some data could not be read after the update. You can restore a backup made before it.",

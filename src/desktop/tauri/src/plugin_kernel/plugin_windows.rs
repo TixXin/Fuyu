@@ -15,6 +15,8 @@ use super::plugin_windows_driver::TauriWindowDriver;
 
 #[path = "plugin_windows_hit_test.rs"]
 pub(super) mod hit_test;
+#[path = "plugin_windows_pointer.rs"]
+pub(super) mod pointer;
 
 pub(crate) use fuyu_kernel::plugin_kernel::plugin_windows::{
     encode_query_component, InteractiveRect, PluginWindowInfo, PluginWindowList,
@@ -330,6 +332,7 @@ pub(super) fn set_waiting_area(window: &tauri::WebviewWindow, area: Option<Inter
             if info.click_through {
                 window.set_ignore_cursor_events(true).map_err(|error| error.to_string())?;
             }
+            pointer::recheck(window);
             Ok(())
         }
         Some(ClickableArea::WholeWindow) => Ok(()),
@@ -339,7 +342,9 @@ pub(super) fn set_waiting_area(window: &tauri::WebviewWindow, area: Option<Inter
         }
         Some(ClickableArea::Nothing) => {
             hit_test::remove_target(window.label());
-            window.set_ignore_cursor_events(true).map_err(|error| error.to_string())
+            window.set_ignore_cursor_events(true).map_err(|error| error.to_string())?;
+            pointer::recheck(window);
+            Ok(())
         }
     }
 }
@@ -520,10 +525,10 @@ pub(crate) fn window_control(
 }
 
 #[host_service("pluginKernel.windowClaim")]
-pub(crate) fn window_claim(plugin_id: String, revision: String) -> PluginWindowList {
-    let (kept, outdated) = manager().claim(&plugin_id, &revision, Instant::now());
+pub(crate) fn window_claim(plugin_id: String, revision: String) -> Result<PluginWindowList, ServeError> {
+    let (kept, outdated) = manager().claim(driver()?, &plugin_id, &revision, Instant::now());
     drop_windows(outdated);
-    PluginWindowList { windows: with_suppression(kept) }
+    Ok(PluginWindowList { windows: with_suppression(kept) })
 }
 
 #[host_service("pluginKernel.windowList")]

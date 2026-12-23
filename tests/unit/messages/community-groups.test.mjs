@@ -55,10 +55,10 @@ test("when GitHub cannot be reached the list comes from the next mirror, and ima
   const asked = [];
   const list = await loadCommunityList(async (url) => {
     asked.push(url);
-    if (!url.startsWith("https://ghfast.top/")) throw new Error("offline");
+    if (!url.startsWith("https://gh-proxy.org/")) throw new Error("offline");
     return { ok: true, json: async () => ({ version: 1, groups: [wechat] }) };
   });
-  assert.equal(list.source.name, "ghfast.top");
+  assert.equal(list.source.name, "gh-proxy.org");
   assert.equal(asked.length, 2);
   assert.ok(asked[0].startsWith("https://raw.githubusercontent.com/TixXin/fuyu/main/"));
 });

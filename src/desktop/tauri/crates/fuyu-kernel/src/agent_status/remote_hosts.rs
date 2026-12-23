@@ -71,7 +71,7 @@ fn save(app_dir: &Path, file: &RemoteHostsFile) -> Result<(), UserError> {
             .arg("path", app_dir.display().to_string())
             .detail(error)
     })?;
-    fuyu_base::fs_write::replace_file(&app_dir.join(FILE_NAME), text.as_bytes())
+    fuyu_base::fs_write::replace_file_durably(&app_dir.join(FILE_NAME), text.as_bytes())
         .map_err(|error| UserError::new("remoteHosts.save", "Could not save the remote computers.").detail(error))
 }
 

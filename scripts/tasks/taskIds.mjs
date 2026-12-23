@@ -4,6 +4,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { formatTask, isTaskId, placeholderTask } from "./taskFile.mjs";
 import { ghJson } from "./taskIssues.mjs";
+import { peerTasks } from "./taskPeers.mjs";
 import { TASKS_DIR, findTask, readEntries, taskPath } from "./taskRepo.mjs";
 
 const exec = promisify(execFile);
@@ -66,6 +67,7 @@ export async function usedIds(root, { git = runGit, gh = ghJson, warn = console.
     for (const id of ids) if (!used.has(id)) used.set(id, where);
   };
   note(readEntries(root).map((entry) => entry.id).filter((id) => isTaskId(id) && id !== skipLocalId), "本地");
+  note(peerTasks(root).map((task) => task.fields.id), "另一台机器");
   try {
     await git(root, [
       "fetch", "-q", "--prune", "origin",
@@ -80,7 +82,7 @@ export async function usedIds(root, { git = runGit, gh = ghJson, warn = console.
   try {
     refs = lines(await git(root, [
       "for-each-ref", "--format=%(refname:short)",
-      "refs/remotes/origin/main", "refs/remotes/origin/land/", "refs/remotes/origin/try/",
+      "refs/remotes/origin/main", "refs/remotes/origin/land/", "refs/remotes/origin/try/", "refs/remotes/peer/main",
     ]));
     refs.sort((a, b) => (a === "origin/main" ? -1 : b === "origin/main" ? 1 : a.localeCompare(b)));
   } catch (error) {

@@ -26,6 +26,7 @@ export const SCAN_TESTS = [
   { test: "tests/unit/settings/feature-domains.test.mjs", dirs: ["src/desktop/ui"], names: ["api.ts"] },
   { test: "tests/unit/settings/kernel-settings.test.mjs", dirs: ["src/desktop/tauri/src/kernel"], exts: [".rs"] },
   { test: "tests/scripts/check-shell-imports.test.mjs", dirs: ["src/desktop/ui"], exts: [".ts", ".tsx"] },
+  { test: "tests/scripts/check/check-window-commands.test.mjs", dirs: ["src/desktop/tauri/src", "src/desktop/tauri/crates"], exts: [".rs"] },
   { test: "tests/scripts/check/check-secret-fields.test.mjs", dirs: ["src/desktop/tauri/crates"], exts: [".rs", ".toml"] },
   {
     test: "tests/scripts/release/release-installer-paths.test.mjs",

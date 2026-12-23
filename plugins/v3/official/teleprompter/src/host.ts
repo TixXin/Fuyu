@@ -130,6 +130,7 @@ export function apply(ctx: Context) {
       sample: Boolean(stored.sample),
       canPopOut: popOut.available,
       windowOpen: popOut.isOpen(),
+      pointer: popOut.pointer(),
       instance,
       at: seq,
     };

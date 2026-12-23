@@ -16,6 +16,8 @@ mockIPC((command) => {
 
 localStorage.clear();
 localStorage.setItem("fuyu-screenshot-settings", JSON.stringify({ historyDays: 0, version: 2 }));
+localStorage.setItem("fuyu-settings", JSON.stringify({ notFullscreenApps: [{ process: "tool.exe", name: "Tool" }] }));
+localStorage.setItem("fuyu-translation-settings", JSON.stringify({ provider: "ecdict" }));
 localStorage.setItem("fuyu-agent-push", JSON.stringify({ enabled: true, channel: "ccConnect", titleOnly: true }));
 localStorage.setItem("fuyu-setting-presets", JSON.stringify(Array.from({ length: 7 }, (_, index) => ({ id: `p${index}`, name: `P${index}` }))));
 
@@ -30,11 +32,13 @@ const check = (condition: unknown, message: string) => {
   messages.push(`PASS ${message}`);
 };
 
-async function show(locale: LocaleCode, targetVersion: string) {
+const OLD_BACKUP = { id: "pre-update-0.4.0-20261201-100000", fromVersion: "0.4.0", toVersion: "0.4.1", createdAt: 0, size: 1, files: 1, skipped: [] };
+
+async function show(locale: LocaleCode, targetVersion: string, matchingBackup: typeof OLD_BACKUP | null = null) {
   localStorage.setItem(LOCALE_STORAGE_KEY, locale);
   const root = createRoot(stage);
   await act(async () => {
-    root.render(<I18nProvider><VersionRollbackCard targetVersion={targetVersion} currentVersion={CURRENT} matchingBackup={null} onCancel={() => {}} /></I18nProvider>);
+    root.render(<I18nProvider><VersionRollbackCard targetVersion={targetVersion} currentVersion={CURRENT} matchingBackup={matchingBackup} onCancel={() => {}} /></I18nProvider>);
   });
   return () => act(async () => root.unmount());
 }
@@ -46,11 +50,26 @@ try {
   for (const locale of ["zh-CN", "en"] as const) {
     const text = TRANSLATIONS[locale].settings.project.update.rollback;
     const close = await show(locale, "0.4.0");
-    check(listed().join("\n") === [text.lostSetting.screenshotHistory, text.lostSetting.titleOnly, text.lostSetting.presets].join("\n"), `${locale}: going back to 0.4.0 lists the settings in use that change`);
+    check(listed().join("\n") === [text.lostSetting.screenshotHistory, text.lostSetting.titleOnly, text.lostSetting.presets, text.lostSetting.notFullscreen, text.lostSetting.pluginEngine].join("\n"), `${locale}: going back to 0.4.0 lists the settings in use that change`);
+    check(stage.querySelector(".version-rollback__lost")?.textContent?.endsWith(text.lostSettingsComeBack), `${locale}: it says that they come back after updating again`);
     check(tooWide().length === 0, `${locale}: nothing overflows in a narrow window`);
     await close();
   }
-  const close = await show("zh-CN", "0.4.1-beta.1");
+  const comesBack = TRANSLATIONS["zh-CN"].settings.project.update.rollback.lostSettingsComeBack;
+  const closeRestoring = await show("zh-CN", "0.4.0", OLD_BACKUP);
+  check(!stage.textContent?.includes(comesBack), "Nothing is promised while the old backup is to be restored");
+  await act(async () => stage.querySelector<HTMLInputElement>("input[type='checkbox']")!.click());
+  check(stage.textContent?.includes(comesBack), "The promise shows again once the backup is unticked");
+  await closeRestoring();
+  const { notFullscreen, pluginEngine } = TRANSLATIONS["zh-CN"].settings.project.update.rollback.lostSetting;
+  const closeFirstBeta = await show("zh-CN", "0.4.1-beta.1");
+  check(listed().join() === [notFullscreen, pluginEngine].join() && stage.textContent?.includes(comesBack), "The first beta of 0.4.1 lists only the settings it does not know, and they come back");
+  await closeFirstBeta();
+  const closeBeta = await show("zh-CN", "0.4.1-beta.2");
+  check(listed().join() === notFullscreen, "The second beta knows plugin engines, so only the list is named");
+  check(!stage.textContent?.includes(comesBack), "It drops the copy of what it does not know, so nothing is promised");
+  await closeBeta();
+  const close = await show("zh-CN", "0.4.1-beta.3");
   check(stage.querySelector(".version-rollback__title") && listed().length === 0, "A version that knows these settings lists nothing");
   await close();
   await show("zh-CN", "0.4.0");

@@ -66,6 +66,6 @@ test("both halves of the release notes link to the portable zip the release uplo
   const name = basename(windowsFiles("release", VERSION).portable);
   const url = `https://github.com/TixXin/fuyu/releases/download/v${VERSION}/${name}`;
   const links = downloadLinks(VERSION);
-  assert.ok(links.zh.includes(`(${url})`) && links.zh.includes(`(https://ghfast.top/${url})`));
+  assert.ok(links.zh.includes(`(${url})`) && links.zh.includes(`(https://gh-proxy.org/${url})`));
   assert.ok(links.en.includes(`(${url})`));
 });

@@ -302,7 +302,7 @@ async function runChecks() {
     await act(async () => { hoverAnchor.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })); });
     await shownCard();
     const hoverCardText = cardLines().join(" / ");
-    check(hoverCardText.includes("WorkBuddy / 今日已用 12.5 积分") && hoverCardText.includes("DeepSeek Harness / 余额 ¥63.88"), `悬停卡片显示 WorkBuddy 积分和 DSH 余额：${hoverCardText}`);
+    check(hoverCardText.includes("WorkBuddy / 已用积分：今日 12.5") && hoverCardText.includes("DeepSeek Harness / 余额 ¥63.88"), `悬停卡片显示 WorkBuddy 积分和 DSH 余额：${hoverCardText}`);
     await act(async () => { hoverAnchor.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body })); });
 
     const compactBtn = document.querySelector<HTMLButtonElement>(".stage--compact-bar .compact-usage-bar")!;

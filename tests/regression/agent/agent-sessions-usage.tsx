@@ -90,7 +90,7 @@ export async function checkUsage({ root, fixture, sessions, check, chromeHeight 
   });
   const wideLines = [...document.querySelectorAll<HTMLElement>(".agent-usage")];
   check(wideLines.map((line) => line.getAttribute("aria-label")).join() === "Claude Code 用量,Codex 用量,Antigravity 用量,WorkBuddy 用量", `这台电脑上读得到额度的每家各占一行：${wideLines.map((line) => line.getAttribute("aria-label")).join()}`);
-  check(wideLines[3].querySelector(".agent-usage__credit")?.textContent === "今日 1,240 · 7 天 8,930 积分" && !wideLines[3].querySelector(".agent-usage__value"), "WorkBuddy 没有百分比，写今日和 7 天的积分");
+  check(wideLines[3].querySelector(".agent-usage__credit")?.textContent === "已用积分：今日 1,240 · 7 天 8,930" && !wideLines[3].querySelector(".agent-usage__value"), "WorkBuddy 没有百分比，写今日和 7 天已用的积分");
   await act(async () => {
     root.render(<StrictMode><I18nProvider><AgentSessionsPanel sort="recent" sessions={sessions} hostDisplay="both" showUsage usages={wide} usageView={{ ...table, agentsOff: ["antigravity"], hidden: ["workbuddy"] }} /></I18nProvider></StrictMode>);
   });

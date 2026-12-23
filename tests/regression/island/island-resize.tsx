@@ -13,6 +13,7 @@ import { islandPageSize } from "../../../src/desktop/ui/windows/island/pageSize"
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settingsDefaults";
 import type { IslandSettings } from "../../../src/desktop/ui/lib/settings/types";
 import { animationsDone, until } from "../shared/pollUntil";
+import { runChipsChecks, type ReportedRect } from "./resizeChipsChecks";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 Object.defineProperty(window.screen, "availWidth", { value: 1920 });
@@ -20,10 +21,12 @@ Object.defineProperty(window.screen, "availHeight", { value: 1080 });
 const automated = new URLSearchParams(location.search).has("test");
 const started: { widthSign: number; height: boolean; reach: { width: number; height: number } | null }[] = [];
 const menuCommands: string[] = [];
+let reportedRect: ReportedRect = null;
 mockIPC((command, args) => {
   if (command === "list_plugin_views") return { views: [], status: [] };
   if (command === "get_qq_mail_state") return [];
   if (command === "start_island_resize") started.push(args as (typeof started)[number]);
+  if (command === "set_island_overflow_rect") reportedRect = (args as { rect: ReportedRect }).rect;
   if (command.startsWith("plugin:menu|")) {
     menuCommands.push(command);
     if (command === "plugin:menu|new") return [1, "Menu"];
@@ -354,6 +357,7 @@ async function runChecks() {
     check(document.querySelectorAll(".island-resize__edge").length === 3 && q(".island-resize__grab"), "选关闭时展开面板的拖边和拉环不受影响");
     await act(async () => { setExpanded(false); applySettings({ ...latest, collapsedEdgeResize: "hover" }); });
     check(document.querySelectorAll(".island-resize__cap").length === 2, "改回悬停后两端拉环回来");
+    await runChipsChecks({ check, reported: () => reportedRect, settings: () => latest, applySettings: (next) => applySettings(next) });
 
     cover.remove();
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;

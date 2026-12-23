@@ -3,12 +3,14 @@ import { isTauri } from "@tauri-apps/api/core";
 import {
   checkUpdate, downloadAndInstallUpdate, downloadUpdate, getAppVersion, getNativeUpdateState, installRollback,
   isNetworkMetered, isPortableBuild, isUpdaterConfigured, keepUpdateChannel, listenUpdateState, notifyUpdate, prepareRollback,
+  rollbackSwitchUndone, switchForRollback, undoRollbackSwitch,
   type UpdateOperation, type UpdateSnapshot,
 } from "./api";
 import { backupBeforeUpdate, cancelUpdateBackupRestore, prepareUpdateRollback } from "../../lib/settings-backup/api";
 import { applySnapshot, takeSnapshot } from "../../lib/settings-backup/localSnapshot.ts";
 import { holdSettings, releaseSettings, settingsHeld } from "../../lib/settings-backup/rollbackHold.ts";
 import { withoutOwnWriteTracking } from "../../lib/settings-backup/storage.ts";
+import { wholePage } from "../../lib/settings-backup/wholePage.ts";
 import { nextUpdateCheckAt } from "./checkSchedule";
 import { canRollbackTo, mergeRollbackPreferences } from "./rollback.ts";
 import {
@@ -71,6 +73,7 @@ export function applyUpdateSnapshot(snapshot: UpdateSnapshot) {
   if (snapshot.lastCheckedAt !== null && preferences.lastCheckedAt !== snapshot.lastCheckedAt) {
     saveUpdatePreferences({ lastCheckedAt: snapshot.lastCheckedAt });
   }
+  if (!commandRunning && snapshot.operation === "rollback" && snapshot.stage === "error") void undoUnfinishedRollback();
   setState({
     ...snapshot,
     operation: snapshot.operation ?? "upgrade",
@@ -92,13 +95,28 @@ async function loadBuildInfo() {
     const [version, configured, portable] = await Promise.all([getAppVersion(), isUpdaterConfigured(), isPortableBuild().catch(() => false)]);
     setState({ version, portable, channel: loadUpdateChannel(version), stage: configured ? state.stage : "disabled" });
     if (!configured) return;
-    void tellBackgroundThePickedChannel();
     const unlisten = await listenUpdateState(applyUpdateSnapshot);
     if (disposed) { unlisten(); return; }
     stopNativeListener = unlisten;
     applyUpdateSnapshot(await getNativeUpdateState());
+    await undoUnfinishedRollback();
+    void tellBackgroundThePickedChannel();
   } catch (error) {
     setState({ stage: "error", commandError: error });
+  }
+}
+
+async function undoUnfinishedRollback() {
+  try {
+    const earlier = await undoRollbackSwitch(false);
+    if (!earlier) return;
+    saveUpdatePreferences({ skippedVersion: earlier.skippedVersion });
+    if (earlier.channel === null) window.localStorage.removeItem(CHANNEL_KEY);
+    else saveUpdateChannel(earlier.channel);
+    reloadPreferences();
+    await rollbackSwitchUndone();
+  } catch (error) {
+    console.error("Failed to put the update settings back after going back a version failed", error);
   }
 }
 
@@ -110,16 +128,6 @@ async function tellBackgroundThePickedChannel(retry = true) {
   } catch (error) {
     console.error("Failed to keep the update channel for the background check", error);
     if (retry) window.setTimeout(() => void tellBackgroundThePickedChannel(false), SETTINGS_FILE_REMADE_MS);
-  }
-}
-
-async function keepStableForTheOlderVersion() {
-  try {
-    const before = await keepUpdateChannel("stable");
-    return () => keepUpdateChannel(before);
-  } catch (error) {
-    console.error("Failed to keep the stable channel for the older version", error);
-    return null;
   }
 }
 
@@ -281,14 +289,15 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
   let succeeded = false;
   let before: Record<string, string> | null = null;
   let restorePending = false;
-  let putChannelBack: (() => Promise<unknown>) | null = null;
+  let switched = false;
   try {
     await prepareRollback(targetVersion);
     before = takeSnapshot(window.localStorage);
     const switchToStable = options.switchToStable === true;
     if (options.restoreBackupId) {
       restorePending = true;
-      const snapshot = await prepareUpdateRollback(options.restoreBackupId, targetVersion, before);
+      const page = before;
+      const snapshot = await prepareUpdateRollback(options.restoreBackupId, targetVersion, page);
       const merged = mergeRollbackPreferences(snapshot, {
         targetVersion,
         skipVersion: currentVersion,
@@ -296,12 +305,14 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
         lastCheckedAt: state.lastCheckedAt,
       });
       holdSettings(window.localStorage, targetVersion);
-      withoutOwnWriteTracking(() => applySnapshot(window.localStorage, merged));
+      withoutOwnWriteTracking(() => applySnapshot(window.localStorage, wholePage(snapshot, page, merged)));
     } else {
       await cancelUpdateBackupRestore();
+      switched = true;
+      const { skippedVersion, lastCheckedAt } = loadUpdatePreferences();
+      await switchForRollback({ channel: pickedUpdateChannel(), skippedVersion, checkedAt: lastCheckedAt }, switchToStable);
       saveUpdatePreferences({ skippedVersion: currentVersion });
       if (switchToStable) {
-        putChannelBack = await keepStableForTheOlderVersion();
         saveUpdateChannel("stable");
       }
     }
@@ -317,9 +328,9 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
       else putBack();
       reloadPreferences();
     }
-    if (putChannelBack) {
-      try { await putChannelBack(); }
-      catch (channelError) { console.error("Failed to put the update channel back", channelError); }
+    if (switched) {
+      try { if (await undoRollbackSwitch(true)) await rollbackSwitchUndone(); }
+      catch (switchError) { console.error("Failed to put the update channel back", switchError); }
     }
     if (restorePending) {
       try { await cancelUpdateBackupRestore(); }

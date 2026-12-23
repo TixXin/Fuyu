@@ -5,6 +5,7 @@ import { flakyReport } from "./flaky.mjs";
 import { MAX_SHORTAGE_RERUNS, rerunStarved } from "./runnerShortage.mjs";
 import { failedChecks, isNetworkError, github as realGitHub, landBranchName } from "./github.mjs";
 import { INTEGRATION_BRANCH, tryGit } from "./settings.mjs";
+import { peerSync } from "./peer.mjs";
 import { sync } from "./sync.mjs";
 
 const POLL_MS = 20_000;
@@ -17,6 +18,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function afterMerge(oid) {
   tryGit(["fetch", "origin", INTEGRATION_BRANCH, "--quiet"]);
   sync();
+  peerSync();
   const root = tryGit(["rev-parse", "--show-toplevel"]).out.trim();
   for (const line of await mergedReminder(root, oid)) console.log(line.startsWith(" ") ? line : `[wait] ${line}`);
   syncTaskIssues(root, doneIdsInMerge(root, oid));

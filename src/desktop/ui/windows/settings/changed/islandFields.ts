@@ -144,5 +144,6 @@ export const MOTION_FIELDS: readonly SettingField[] = [
   toggle("maximizedAutoTuck", "behaviorPower", (s) => s.gameMode.windowTuck.maximized),
   toggle("browserAutoTuck", "behaviorPower", (s) => s.gameMode.windowTuck.browser),
   other("gameModeApps", "behaviorPower", (s) => s.gameMode.apps.title, { offIndex: true }),
+  other("notFullscreenApps", "behaviorPower", (s) => s.gameMode.notFullscreen.title, { offIndex: true }),
   choice("powerMode", "behaviorPower", (s) => s.powerMode.label, (s) => ({ normal: s.powerMode.normal, smart: s.powerMode.smart, saver: s.powerMode.saver })),
 ];

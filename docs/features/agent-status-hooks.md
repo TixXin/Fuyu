@@ -301,7 +301,7 @@ WorkBuddy (Tencent's desktop agent) is listed on the Agent page with its own ico
 
 - **Hooks**: **安装/修复** adds Fuyu's hooks to each edition that is installed. WorkBuddy reads them only at start, so quit it completely and reopen it after installing. It then has its own status light row, shows when a session waits on you, and with approvals on its permission prompts can be allowed or denied on the island (with approvals off the prompt stays in WorkBuddy).
 - **Clicking a session** opens that conversation in WorkBuddy, starting it or bringing back a closed window if needed. Without a session file it brings up the WorkBuddy window; when WorkBuddy is not running, or is hidden in the tray and cannot be woken, the row says so. Tried with WorkBuddy AI on a Mac; Windows and the Chinese edition are not tried (A19).
-- **Usage** (B25, B75): switching **WorkBuddy** on under **Settings → AI Agent → Usage rings** (off by default) adds today's, 7-day and total credits and your plan to the usage hover card, without a ring. Remaining credits are only visible inside the signed-in WorkBuddy app.
+- **Usage** (B25, B75): switching **WorkBuddy** on under **Settings → AI Agent → Usage rings** (off by default) adds today's, 7-day and total credits used and your plan to the usage hover card, without a ring. These are always credits used, also when the Agent page shows what is **Remaining**; the page then says the balance is not available (B129). Remaining credits are only visible inside the signed-in WorkBuddy app.
 - Not done: SSH (WorkBuddy has only a desktop app).
 
 ## Antigravity

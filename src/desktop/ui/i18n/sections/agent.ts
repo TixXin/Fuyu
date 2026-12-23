@@ -167,6 +167,7 @@ export type AgentText = {
     balance: (total: string) => string;
     creditsUnit: string;
     creditsToday: (today: string) => string;
+    noBalance: string;
     balanceUnit: string;
     windowNames: Readonly<Record<string, string>>;
     layouts: Record<"strip" | "chips" | "rings" | "tiles" | "lead" | "ruler" | "table", string>;
@@ -537,10 +538,11 @@ export const zhCN: AgentText = {
   usage: {
     of: (name) => `${name} 用量`,
     hide: (name) => `隐藏 ${name} 的额度`,
-    credits: (today, sevenDay) => `今日 ${today} · 7 天 ${sevenDay} 积分`,
+    credits: (today, sevenDay) => `已用积分：今日 ${today} · 7 天 ${sevenDay}`,
     balance: (total) => `余额 ${total}`,
-    creditsUnit: "积分 · 7 天",
-    creditsToday: (today) => `今日 ${today}`,
+    creditsUnit: "已用积分 · 7 天",
+    creditsToday: (today) => `今日已用 ${today}`,
+    noBalance: "读不到余额",
     balanceUnit: "余额",
     windowNames: { day: "每日", month: "本月", cursorAuto: "Auto", cursorApi: "指定模型", mcpMonth: "MCP 本月", gemini5h: "Gemini 5 小时", gemini7d: "Gemini 7 天", "3p5h": "Claude / GPT 5 小时", "3p7d": "Claude / GPT 7 天" },
     layouts: { strip: "极简细条", chips: "一行胶囊", rings: "紧凑圆环", tiles: "小方块", lead: "最紧的领头", ruler: "刻度条", table: "表格" },
@@ -917,10 +919,11 @@ export const en: AgentText = {
   usage: {
     of: (name) => `${name} usage`,
     hide: (name) => `Hide ${name} usage`,
-    credits: (today, sevenDay) => `${today} today · ${sevenDay} credits in 7d`,
+    credits: (today, sevenDay) => `Used credits: today ${today} · 7d ${sevenDay}`,
     balance: (total) => `Balance ${total}`,
-    creditsUnit: "credits · 7d",
-    creditsToday: (today) => `${today} today`,
+    creditsUnit: "used credits · 7d",
+    creditsToday: (today) => `${today} used today`,
+    noBalance: "Balance n/a",
     balanceUnit: "balance",
     windowNames: { day: "Daily", month: "This month", cursorAuto: "Auto", cursorApi: "Named models", mcpMonth: "MCP this month", gemini5h: "Gemini 5h", gemini7d: "Gemini 7d", "3p5h": "Claude / GPT 5h", "3p7d": "Claude / GPT 7d" },
     layouts: { strip: "Minimal strip", chips: "Chips", rings: "Compact rings", tiles: "Tiles", lead: "Tightest first", ruler: "Ruler", table: "Table" },

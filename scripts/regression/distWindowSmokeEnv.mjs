@@ -325,6 +325,7 @@ export function buildInitScript({ catalog, windowLabel, storage = {}, focusSecti
         case "get_sync_lan_state": return { running: false, address: null, peers: [], pairing: null, clipPush: false };
         case "update_backup_list": return { backups: [], brokenFiles: [], pendingRestore: null };
         case "get_system_low_power_mode": return false;
+        case "get_displays_awake": return true;
         case "screenshot_session": return null;
         case "screenshot_frame": return new ArrayBuffer(16);
         case "screenshot_delay_status": return { active: false, remaining: 0, total: 0 };

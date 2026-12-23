@@ -1,4 +1,5 @@
 import type { Context } from "@fuyu/plugin-base";
+import type { HoldInterest } from "../presence.ts";
 import { useSystemMonitor } from "../useSystemMonitor.ts";
 import { barCells } from "./barCells.ts";
 
@@ -17,8 +18,8 @@ function NetworkCell({ rates }: { rates: { down: string; up: string } }) {
   );
 }
 
-export function CollapsedBar({ host }: { host: Context["host"] }) {
-  const { state, locale } = useSystemMonitor(host, "bar");
+export function CollapsedBar({ host, hold, visible }: { host: Context["host"]; hold: HoldInterest; visible: boolean }) {
+  const { state, locale } = useSystemMonitor(host, visible ? "bar" : "once", hold);
   const cells = barCells(state, locale);
   if (cells.length === 0) return null;
   return (

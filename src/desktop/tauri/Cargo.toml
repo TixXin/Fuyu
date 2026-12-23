@@ -1,6 +1,6 @@
 [package]
 name = "fuyu"
-version = "0.4.1-beta.2"
+version = "0.4.1-beta.3"
 description = "A compact floating island shell for Windows."
 authors = ["you"]
 edition = "2021"
@@ -8,6 +8,11 @@ license = "AGPL-3.0-only"
 default-run = "fuyu"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[[test]]
+name = "macos_glass_windows"
+path = "tests/macos_glass_windows.rs"
+harness = false
 
 [lib]
 # The `_lib` suffix may seem redundant but it is necessary
@@ -113,6 +118,9 @@ debug = false
 [dev-dependencies]
 fuyu-kernel = { path = "crates/fuyu-kernel", features = ["ts-rs", "test-support"] }
 ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+tauri = { version = "2", features = ["test"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 windows = { version = "0.62", features = ["ApplicationModel", "UI_Notifications_Management", "Win32_System_WinRT", "Win32_UI_Accessibility"] }

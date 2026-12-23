@@ -73,8 +73,8 @@ test("both halves of the notes open with links to the Windows and Mac installers
   const links = downloadLinks("0.3.4-beta.2");
   const base = "https://github.com/TixXin/fuyu/releases/download/v0.3.4-beta.2";
   assert.ok(links.zh.includes(`(${base}/Fuyu_0.3.4-beta.2_x64-setup.exe)`) && links.zh.includes(`(${base}/Fuyu_0.3.4-beta.2_aarch64.dmg)`));
-  assert.ok(links.zh.includes(`(https://ghfast.top/${base}/Fuyu_0.3.4-beta.2_aarch64.dmg)`));
-  assert.ok(links.en.includes(`(${base}/Fuyu_0.3.4-beta.2_x64-setup.exe)`) && !links.en.includes("ghfast"));
+  assert.ok(links.zh.includes(`(https://gh-proxy.org/${base}/Fuyu_0.3.4-beta.2_aarch64.dmg)`));
+  assert.ok(links.en.includes(`(${base}/Fuyu_0.3.4-beta.2_x64-setup.exe)`) && !links.en.includes("gh-proxy"));
   const notes = draftNotes("0.3.4-beta.2", "v0.3.4-beta.1", []);
   assert.ok(notes.includes(`## 关于这个版本\n\n${links.zh}\n\n`) && notes.includes(`## About this release\n\n${links.en}\n\n`));
   assert.ok(!links.zh.includes("apps.microsoft.com") && !links.en.includes("apps.microsoft.com"));

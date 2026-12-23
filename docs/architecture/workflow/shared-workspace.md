@@ -44,7 +44,7 @@ pnpm mq:commit-part -m "<标题>" [-F <说明文件>]
 1. 建克隆：`git clone --local <主工作区> ~/.fuyu-dispatch/clones/<名字>`，在里面 `pnpm install`。`origin` 就是主工作区，不要改。克隆不是 worktree，不占主工作区的分支，也不动它的索引。
 2. 读、改、提交、`pnpm heavy`、`pnpm test:changed` 都在克隆里跑；任务认领和 `pnpm tasks done` 的文件也在克隆里改，随提交搬回。开工和每次搬回前先 `git pull --rebase origin main`：克隆里可以 rebase 自己没搬回的提交，主工作区里不行。
 3. 一个模块做完、验过就搬回，不攒：在克隆里跑 `pnpm mq:bring`。它在主工作区只做快进，提交号不变，别人没提交的文件不会被碰；`--dry-run` 只列会搬哪些提交。
-   - 退出码 3：主工作区有新提交，先 `git pull --rebase origin main`，解决冲突、重新验证再搬。
+   - 退出码 3：主工作区有新提交，先 `git pull --rebase origin main`，解决冲突、重新验证再搬。克隆里有合并提交时换成 `git pull --no-rebase origin main`：变基会拆掉合并、换掉并进来的提交号。
    - 退出码 4：要改的文件在主工作区有别人没提交的改动，等它提交。
    - 退出码 75：别的克隆正在搬，过一分钟再试。
 4. 不从克隆里 `git push`：推 PR 仍由推手在主工作区推。

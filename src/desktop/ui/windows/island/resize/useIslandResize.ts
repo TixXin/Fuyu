@@ -253,10 +253,10 @@ export function useIslandResize(
   }, [applyCollapsed, savePanel, savePopup]);
 
   const snapshot = useCallback(() => {
-    const { pageSizes, collapsedWidthExtra, notchWingMax, agentNoticeWidth, agentNoticeMaxHeight } = latest.current.settings;
-    return { pageSizes, collapsedWidthExtra, notchWingMax, agentNoticeWidth, agentNoticeMaxHeight };
+    const { pageSizes, collapsedWidthExtra, collapsedFixedWidth, collapsedStripPercent, notchWingMax, agentNoticeWidth, agentNoticeMaxHeight } = latest.current.settings;
+    return { pageSizes, collapsedWidthExtra, collapsedFixedWidth, collapsedStripPercent, notchWingMax, agentNoticeWidth, agentNoticeMaxHeight };
   }, []);
-  const restore = useCallback((saved: Pick<IslandSettings, "pageSizes" | "collapsedWidthExtra" | "notchWingMax" | "agentNoticeWidth" | "agentNoticeMaxHeight">) => {
+  const restore = useCallback((saved: Pick<IslandSettings, "pageSizes" | BarKey | "agentNoticeWidth" | "agentNoticeMaxHeight">) => {
     latest.current.setSettings((current) => ({ ...current, ...saved }));
   }, []);
 

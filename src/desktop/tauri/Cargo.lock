@@ -1838,7 +1838,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu"
-version = "0.4.1-beta.2"
+version = "0.4.1-beta.3"
 dependencies = [
  "aes-gcm",
  "arboard",
@@ -1917,6 +1917,7 @@ version = "0.0.0"
 dependencies = [
  "keyring",
  "plugin-base",
+ "rustix",
  "serde",
  "serde_json",
 ]

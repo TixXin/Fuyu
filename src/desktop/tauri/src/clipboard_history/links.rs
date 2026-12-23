@@ -31,22 +31,22 @@ pub fn get_clipboard_links(app: AppHandle) -> Result<ClipboardLinks, UserError> 
     store(&app)?.get()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn add_clipboard_link(app: AppHandle, url: String, title: Option<String>) -> Result<ClipboardLinks, UserError> {
     store(&app)?.add(url, title)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn remove_clipboard_link(app: AppHandle, id: String) -> Result<ClipboardLinks, UserError> {
     store(&app)?.remove(&id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn move_clipboard_link(app: AppHandle, id: String, to: usize) -> Result<ClipboardLinks, UserError> {
     store(&app)?.move_to(&id, to)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_clipboard_link_settings(app: AppHandle, settings: ClipboardLinkSettings) -> Result<ClipboardLinks, UserError> {
     store(&app)?.set_settings(settings)
 }

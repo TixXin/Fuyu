@@ -6,7 +6,6 @@ export const MIRROR_PREFIXES = Object.freeze([
   "https://gh-proxy.com/",
   "https://hk.gh-proxy.org/",
   "https://ghproxy.net/",
-  "https://ghfast.top/",
 ]);
 export const PREFERRED_FOR_MS = 10 * 60 * 1000;
 export const DEFAULT_STALL_TIMEOUT_MS = 15 * 1000;

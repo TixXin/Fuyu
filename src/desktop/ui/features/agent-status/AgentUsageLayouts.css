@@ -106,7 +106,7 @@
 }
 
 .agent-usage-chip__label {
-  max-width: 88px;
+  max-width: 100px;
   overflow: hidden;
   color: var(--text-3);
   font-size: 11px;

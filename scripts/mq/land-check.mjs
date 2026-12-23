@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { mainCheckout, targetDir } from "../build/build-dirs.mjs";
 import { backgroundBuildEnv, lowerPriority } from "../build/build-load.mjs";
 import { pruneMainTarget } from "../build/prune-build-cache.mjs";
+import { CHANGE_BASE_ENV, changesSince } from "../heavy/changeBase.mjs";
 import { checkLandingReleaseNotes } from "../check/check-release-notes.mjs";
 import { readVersion, VERSION_FILES, writeVersion } from "../release/versions.mjs";
 
@@ -18,6 +19,8 @@ const DOCS_ASSETS = [
 ];
 
 const DOCS_CHECKS = ["pnpm run check:tasks", "pnpm run check:doc-links", "pnpm run check:doc-index", "pnpm run check:doc-paths", "node --test tests/scripts/release/readme-contributors.test.mjs"];
+
+const MAIN = "origin/main";
 
 const MAX_PASSES = 40;
 
@@ -80,19 +83,11 @@ function git(args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
 
-function changedFiles() {
-  try {
-    return git(["diff", "--name-only", "origin/main...HEAD"]).split("\n").filter(Boolean);
-  } catch {
-    return null;
-  }
-}
-
-function versionBumpOnly(file) {
+function versionBumpOnly(file, base) {
   let before = null;
   let after = null;
   try {
-    before = git(["show", `origin/main:${file}`]);
+    before = git(["show", `${base}:${file}`]);
     after = readFileSync(file, "utf8").trim();
   } catch {
     return false;
@@ -122,12 +117,12 @@ function readPasses() {
 
 function run(command, env = {}) {
   console.log(`[land-check] ${command}`);
-  return spawnSync(command, { shell: true, stdio: "inherit", env: { ...process.env, ...env } }).status ?? 1;
+  return spawnSync(command, { shell: true, stdio: "inherit", env: { ...process.env, [CHANGE_BASE_ENV]: undefined, ...env } }).status ?? 1;
 }
 
-function landingCommits() {
+function landingCommits(base) {
   try {
-    return git(["log", "origin/main..HEAD", "--format=%ae%x1f%s%x1f%B%x1e"])
+    return git(["log", `${base}..HEAD`, "--format=%ae%x1f%s%x1f%B%x1e"])
       .split("").map((entry) => entry.trim()).filter(Boolean)
       .map((entry) => {
         const [author, subject, body] = entry.split("");
@@ -148,15 +143,23 @@ function ownEmail() {
 
 function main(args = []) {
   lowerPriority("land-check");
-  const attributed = attributedCommits(landingCommits(), ownEmail());
+  const light = args.includes("--light");
+  const since = changesSince(process.env[CHANGE_BASE_ENV]?.trim() || MAIN);
+  if (since.problem && !light) {
+    console.error(`[land-check] ${since.problem}，算不出这一批改了什么，不当成没有改动。先提交要验的改动；都合入了就不用验。`);
+    return 1;
+  }
+  const base = since.base ?? MAIN;
+  const { files } = since;
+  if (!light) console.log(`[land-check] ${files.length} files changed since ${base.slice(0, 9)}`);
+  const attributed = attributedCommits(landingCommits(base), ownEmail());
   if (attributed.length) {
     console.error(`[land-check] remove the Claude attribution lines from: ${attributed.join("; ")}`);
     return 1;
   }
-  if (run("node scripts/tasks/tasks.mjs landing") !== 0) return 1;
-  for (const line of checkLandingReleaseNotes().lines) console.log(line);
-  const files = changedFiles();
-  const { frontend, rust } = checksFor(files, versionBumpOnly);
+  if (run(`node scripts/tasks/tasks.mjs landing ${base}`) !== 0) return 1;
+  for (const line of checkLandingReleaseNotes(`${base}..HEAD`).lines) console.log(line);
+  const { frontend, rust } = checksFor(files, (file) => versionBumpOnly(file, base));
   const tree = cleanTree();
   const passed = tree ? readPasses()[tree] ?? {} : {};
   const record = (kind) => {
@@ -178,7 +181,7 @@ function main(args = []) {
     for (const command of DOCS_CHECKS) if (run(command) !== 0) return 1;
     return 0;
   }
-  if (args.includes("--light")) {
+  if (light) {
     console.log("[land-check] pnpm check and cargo test are left to CI's check on the pull request; run pnpm verify to run them here");
     return 0;
   }

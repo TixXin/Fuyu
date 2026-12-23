@@ -62,6 +62,7 @@ fn headless_system_commands_manage_mirrors_power_and_todo_markdown() {
         .call("set_power_runtime_state", json!({ "mode": "smart", "active": true }))
         .expect("set power runtime");
     let _ = kernel.call("get_system_low_power_mode", json!({})).expect("get low power");
+    assert!(kernel.call("get_displays_awake", json!({})).expect("displays awake").is_boolean());
 
     let md_dir = dir.join("md");
     let md_res = kernel

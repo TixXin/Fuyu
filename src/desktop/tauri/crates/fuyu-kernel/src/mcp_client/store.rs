@@ -312,7 +312,7 @@ impl Store {
             fs::create_dir_all(parent).map_err(|error| write_error(&error))?;
         }
         let body = serde_json::to_vec_pretty(&self.file).map_err(|error| write_error(&error))?;
-        fuyu_base::fs_write::replace_file(&self.path, &body).map_err(|error| write_error(&error))
+        fuyu_base::fs_write::replace_file_durably(&self.path, &body).map_err(|error| write_error(&error))
     }
 
     pub fn server(&self, id: &str) -> Option<&StoredServer> {

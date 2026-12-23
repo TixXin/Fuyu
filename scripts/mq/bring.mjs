@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { alive } from "../heavy/queue.mjs";
+import { whyHalted } from "./headState.mjs";
 import { pause, retryOnLock, waitForIndex } from "./indexLock.mjs";
 import { INTEGRATION_BRANCH, git, tryGit } from "./settings.mjs";
 
@@ -50,7 +51,8 @@ function refuse(code, message) {
 }
 
 function move(clone, main, dryRun) {
-  if (tryGit(["rev-parse", "--abbrev-ref", "HEAD"], main).out !== INTEGRATION_BRANCH) return refuse(2, `${main} 不在 ${INTEGRATION_BRANCH} 上，不搬。`);
+  const halted = whyHalted(main);
+  if (halted) return refuse(2, `${halted}。没有搬。`);
   const fetched = tryGit(["fetch", "--quiet", main, INTEGRATION_BRANCH], clone);
   if (!fetched.ok) return refuse(1, `拿不到主工作区的最新提交：${fetched.out.trim()}`);
   const base = git(["rev-parse", "FETCH_HEAD"], clone);
@@ -60,7 +62,9 @@ function move(clone, main, dryRun) {
     return 0;
   }
   if (!tryGit(["merge-base", "--is-ancestor", base, head], clone).ok) {
-    return refuse(3, `主工作区有新提交。在克隆里跑 git pull --rebase origin ${INTEGRATION_BRANCH}，解决冲突、重新验证后再搬。`);
+    const merges = git(["rev-list", "--merges", "--count", `${base}..${head}`], clone) !== "0";
+    const how = merges ? `git pull --no-rebase origin ${INTEGRATION_BRANCH}（克隆里有合并提交，--rebase 会拆掉它、换掉并进来的提交号）` : `git pull --rebase origin ${INTEGRATION_BRANCH}`;
+    return refuse(3, `主工作区有新提交。在克隆里跑 ${how}，解决冲突、重新验证后再搬。`);
   }
   const files = list(git(["diff", "--no-renames", "--name-only", "-z", base, head], clone));
   const busy = busyFiles(main, files);

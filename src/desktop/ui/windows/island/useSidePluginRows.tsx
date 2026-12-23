@@ -84,7 +84,7 @@ export function useSidePluginRows(active: boolean, onOpenPage: (page: IslandPage
   }, []);
 
   const context = useMemo<CollapsedBarContext>(
-    () => ({ t, statusLight: null, hints, slots: {}, onOpenPage, onOpenSettings: openSettingsWindow }),
+    () => ({ visible: false, t, statusLight: null, hints, slots: {}, onOpenPage, onOpenSettings: openSettingsWindow }),
     [t, hints, onOpenPage],
   );
 

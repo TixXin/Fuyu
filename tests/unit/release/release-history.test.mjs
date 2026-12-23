@@ -44,7 +44,7 @@ test("history notes keep only the changes in the interface language", () => {
   assert.equal(en[0].kind, "item");
   assert.match(en[0].text, /dark/i);
   for (const lines of [zh, en]) {
-    assert.ok(!lines.some((line) => /关于这个版本|About this release|Downloads|ghfast|\.exe/.test(line.text)));
+    assert.ok(!lines.some((line) => /关于这个版本|About this release|Downloads|ghfast|gh-proxy|\.exe/.test(line.text)));
   }
 });
 

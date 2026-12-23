@@ -251,7 +251,7 @@ test("WorkBuddy and DSH format hover-only credits and wallet balances, and expla
     NOW,
     zhCN,
   );
-  assert.deepEqual(texts(wbLines), ["WorkBuddy", "今日已用 12.5 积分 · 7 天 42.75 积分（累计 50）", "2 分钟前更新 · 来自 WorkBuddy 会话记录"]);
+  assert.deepEqual(texts(wbLines), ["WorkBuddy", "已用积分：今日 12.5 · 7 天 42.75 · 累计 50", "2 分钟前更新 · 来自 WorkBuddy 会话记录", "读不到余额，请在 WorkBuddy 的账户里看"]);
 
   const wbNoLogs = hoverProviderLines(
     {

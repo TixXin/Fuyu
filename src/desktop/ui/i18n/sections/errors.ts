@@ -26,6 +26,8 @@ export type ErrorCode =
   | "updateBackup.badSnapshot"
   | "updateBackup.corrupt"
   | "updateBackup.notFound"
+  | "updateBackup.noRoom"
+  | "updateBackup.notReady"
   | "updateBackup.cancelFailed"
   | "file.undo"
   | "http.client"
@@ -540,6 +542,8 @@ export const zhCN: ErrorsText = {
     "updateBackup.badSnapshot": "页面交来的设置数据不完整，没能备份，这次没有安装。",
     "updateBackup.corrupt": ({ path }) => `这份备份已损坏（${path} 对不上），不能恢复。`,
     "updateBackup.notFound": "这份备份已经不在了。",
+    "updateBackup.noRoom": ({ megabytes }) => `磁盘空间不够，没有开始恢复，现在的数据没有变。大约要 ${megabytes} MB 空闲空间。`,
+    "updateBackup.notReady": "没能准备好这份备份，没有开始恢复，现在的数据没有变。",
     "updateBackup.cancelFailed": "回退没有完成，恢复备份的标记也没能清掉，可能正被别的程序占用。现在的数据没有变；但如果之前点过「恢复」，或者之后自己装回那个旧版本，下次启动时数据会换成旧备份。请过一会儿再试一次回退。",
     "file.undo": ({ path }) => `无法撤回 ${path}。`,
     "http.client": "无法建立网络连接。",
@@ -1051,6 +1055,8 @@ export const en: ErrorsText = {
     "updateBackup.badSnapshot": "The settings from the page were incomplete, so nothing was backed up and the update was not installed.",
     "updateBackup.corrupt": ({ path }) => `This backup is damaged (${path} doesn't match) and can't be restored.`,
     "updateBackup.notFound": "This backup no longer exists.",
+    "updateBackup.noRoom": ({ megabytes }) => `Not enough disk space, so the restore did not start and your data is unchanged. It needs about ${megabytes} MB of free space.`,
+    "updateBackup.notReady": "Could not get this backup ready, so the restore did not start and your data is unchanged.",
     "updateBackup.cancelFailed": "Going back didn't finish, and the mark to restore a backup could not be cleared; another program may be using it. Your data is unchanged, but if you chose Restore earlier, or install that older version yourself later, the backup replaces your data on the next start. Try going back again in a moment.",
     "file.undo": ({ path }) => `Could not undo ${path}.`,
     "http.client": "Could not set up the connection.",

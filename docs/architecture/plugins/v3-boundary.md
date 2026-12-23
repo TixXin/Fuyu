@@ -274,7 +274,7 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
    等多久跟着看管器算：上限是 `Timing::longest_outage()`（最长退避 + 忙着启动的耐心 + 就绪检查 + 停止宽限，现在约 10 分钟），看管器改时限它跟着变。宿主就绪过又断开，重新计时。就绪后插件还是 `loading`（或在等另一个 `loading` 的插件）时每 20 秒问一次，不关窗；问不到状态也按还在启动算。
 4. 领回来的窗口插件不一定认识（每次启动用新 id 开窗的插件）。`windows-carry.mjs` 按插件自己开的为准：领回时插件已经自己开过窗，其余的关掉；没开过的全部留下，之后 20 秒内插件又开新 id，就关掉它还没用 `update`、`show`、`hide`、`focus` 碰过的。满 8 个时，过了 20 秒没碰过的也让出最早一个。这样关掉的窗口不给插件发 `closed`。
 5. 等的时候用户看得出来，也关得掉：外壳等了 1.5 秒还没连上宿主，或插件不是 `running`，就在窗口底部显示「正在等插件恢复…」和关闭按钮（`PluginWindowWaiting.tsx`），插件的浮层和平台对话框盖不住它，也不受窗口自己的透明度影响（Mac 上透明度作用于整个窗口，等的时候临时设为不透明，恢复后还原）。外壳用 `set_plugin_window_waiting` 报这条提示的位置，点击穿透或只有一块能点的窗口在这期间也能点到它；看不见的窗口（自己隐藏，或桌面层总开关关着）不登记，不轮询鼠标。插件状态一变，宿主就给外壳重发快照。
-6. 领回一个窗口后，插件的 `ctx.windows.onEvent` 收到 `{ windowId, type: "restored" }`，这时它已经在 `list()` 里。插件启动时窗口还没领回，按「有没有窗口开着」显示的内容要在这时再读一次。
+6. 领回一个窗口后，插件的 `ctx.windows.onEvent` 收到 `{ windowId, type: "restored" }`，这时它已经在 `list()` 里。插件启动时窗口还没领回，按「有没有窗口开着」显示的内容要在这时再读一次。窗口当前的 `focused`（和 Mac 上的 `pointer`）也各补发一次，插件不用猜重启前的状态。
 
 旧一代的令牌和新一代的权限不会串：令牌由每个宿主进程随机生成、只存在它的内存里，旧进程先被结束才启动新的；窗口有了主人之后才能要到令牌，而且是新宿主按它现在认定的插件身份签发的，窗口自己报的插件名不算数；Rust 拿到令牌后再核对一次宿主还是同一代、窗口还归同一个插件，对不上就丢掉。
 
@@ -330,7 +330,7 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 | `island.page/v1` | 展开页 | list | 2 | 不限，页头圆点另有上限 | `title`（插件页面的标题，见 `docs/plugins/services-and-slots.md`「插件的岛页面」）、`icon`、`shortcutOrder`（Alt+数字的顺序）、`headerDot`（在页头出圆点；插件的页面默认出，写 `false` 不出）、`enabled(features)`、`fallback(features)`（这页关掉时回退到哪页）、`fold`（`{ into, when(features), label(t) }`：条件成立时这页不单独出现，作为 `into` 那页里的一个子视图，组件多拿一个 `embedded: true`；现在只有截图历史折进剪贴板） |
 | `island.widget/v1` | 展开的面板（自定义面板）里的组件，用户在「调整布局」里自己加 | list | 8 | 由用户的面板布局决定 | `sizes`、`label`、`group`、`icon`（见 `docs/plugins/services-and-slots.md`「面板里的组件」） |
 | `island.header/v1` | 页头右侧的按钮 | list | 1 | 不限 | `enabled(features)` |
-| `island.collapsed/v1` | 收起条 | list | 2 | 不限，用户的「收起条布局」照旧覆盖 | `group`（`gauges`：相邻的合进一个量表框，侧栏也显示）、`width`（收起条要加的宽度）、`hideable`（用户在布局里藏起来后整项撤掉，也不算宽度）、`shown(context)`（现在出不出现，不写就一直出现） |
+| `island.collapsed/v1` | 收起条 | list | 2 | 不限，用户的「收起条布局」照旧覆盖 | `group`（`gauges`：相邻的合进一个量表框，侧栏也显示）、`width`（收起条要加的宽度）、`hideable`（用户在布局里藏起来后整项撤掉，也不算宽度）、`shown(context)`（现在出不出现，不写就一直出现）；组件拿到 `visible`（收起条看不看得见） |
 | `island.collapsed-center/v1` | 收起条的中心图案 | single | 1 | 1 | `width`、`shown(context)` |
 | `island.alert/v1` | 刘海提醒 | list | 1 | 窗口只显示排在最前、`active(sources)` 为真的一项 | `active(sources)`、`trailing`（右半边的组件） |
 | `island.notice/v1` | 岛上的提示（录屏、计时响铃、截图卡片、复制卡片、提醒、语音输入、第一次提示这类，占收起条的位置，带一排操作按钮） | list | 1 | 窗口只显示排在最前、`active(sources)` 为真的一项 | `active(sources)`、`actions`（操作按钮的组件，和 `component` 拿同一包 props） |

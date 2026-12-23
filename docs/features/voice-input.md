@@ -16,7 +16,7 @@
 ## 隐私
 
 - 识别全在本机：录音、识别都在岛屿的 Rust 进程里，音频只在内存里，识别完就丢掉，不写盘、不经过 WebView，代码里没有上传音频的路。
-- 唯一的联网是用户在设置里点「下载」：识别组件和模型都只连写死的地址（GitHub Release，连不上时换 `ghfast.top`、`gh-proxy.com` 两个国内镜像），只下载，下载完核对写死的 SHA-256，对不上就丢掉。
+- 唯一的联网是用户在设置里点「下载」：识别组件和模型都只连写死的地址（GitHub Release，连不上时换 `gh-proxy.org` 等国内镜像），只下载，下载完核对写死的 SHA-256，对不上就丢掉。
 - 不做在线识别，不自动粘贴到当前输入框（用户 2026-11-15 定）。
 
 ## 识别组件和模型
@@ -31,7 +31,7 @@
 | 解压后 | `models/voice-input/sherpa-onnx-2.0.1/`，Mac 约 32 MB，Windows 约 22 MB | `models/voice-input/sense-voice-int8/`，约 230 MB |
 | 许可 | Apache-2.0（onnxruntime 是 MIT） | FunASR 模型许可（可商用，见 SenseVoice 仓库） |
 
-下载先识别组件、后模型，进度条按两样的总字节数走；源依次是 GitHub、`ghfast.top`、`gh-proxy.com`（共用 `system/download_mirrors.rs`，带更新设置里的代理）。下载中的文件是 `<目录名>.tar.bz2.part`，解压中是 `<目录名>.partial/`，完成或失败都删掉。
+下载先识别组件、后模型，进度条按两样的总字节数走；源依次是 GitHub、`gh-proxy.org`、`gh-proxy.com`、`hk.gh-proxy.org`、`ghproxy.net`（共用 `system/download_mirrors.rs`，带更新设置里的代理）。下载中的文件是 `<目录名>.tar.bz2.part`，解压中是 `<目录名>.partial/`，完成或失败都删掉。
 
 识别组件第一次识别时才加载（`libloading`），加载前每次都核对每个库文件写死的 SHA-256（不只是下载时），对不上就不加载，提示删除后重新下载；之后留在进程里；模型识别完空闲 2 分钟就卸载。关掉语音输入或删除时两样都卸载。
 

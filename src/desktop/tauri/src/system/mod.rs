@@ -1,6 +1,7 @@
 pub(crate) mod accent_color;
 pub(crate) mod agent_notifications;
 pub(crate) mod app_usage;
+pub(crate) mod displays_awake;
 pub(crate) mod download_mirrors;
 pub(crate) mod foreground_app;
 pub(crate) mod fullscreen;
@@ -19,6 +20,7 @@ pub(crate) mod update_background;
 pub(crate) mod update_backup;
 pub(crate) mod update_channel;
 pub(crate) mod update_rollback;
+pub(crate) mod update_switched;
 pub(crate) mod update_runtime;
 pub(crate) mod update_notifications;
 pub(crate) mod updater;
@@ -38,6 +40,7 @@ macro_rules! tauri_commands {
             crate::system::fullscreen::get_foreground_fullscreen,
             crate::system::foreground_app::get_foreground_app,
             crate::system::foreground_app::get_recent_foreground_apps,
+            crate::system::foreground_app::get_running_apps,
             crate::system::app_usage::get_app_usage,
             crate::system::accent_color::get_windows_accent_color,
             crate::system::startup::get_launch_at_startup,
@@ -49,6 +52,9 @@ macro_rules! tauri_commands {
             crate::system::update_channel::updater_download,
             crate::system::update_rollback::updater_rollback_prepare,
             crate::system::update_rollback::updater_rollback_install,
+            crate::system::update_switched::updater_rollback_switch,
+            crate::system::update_switched::updater_rollback_undo,
+            crate::system::update_switched::updater_rollback_undone,
             crate::system::network_cost::updater_metered,
             crate::system::permissions::get_system_permissions,
             crate::system::permissions::get_pasteboard_access,
@@ -57,6 +63,7 @@ macro_rules! tauri_commands {
             crate::system::keychain_access::get_keychain_access,
             crate::system::keychain_access::approve_keychain_access,
             crate::system::keychain_access::label_keychain_items,
+            crate::system::displays_awake::get_displays_awake,
             crate::system::power_mode::get_system_low_power_mode,
             crate::system::power_mode::set_power_runtime_state,
             crate::system::keep_awake::get_keep_awake_state,

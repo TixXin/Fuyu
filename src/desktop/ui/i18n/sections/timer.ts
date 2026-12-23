@@ -121,6 +121,7 @@ export type BreakText = {
   full: string;
   empty: string;
   complete: string;
+  cleanUpScreenshots: string;
   snooze: string;
   skip: string;
   more: (count: number) => string;
@@ -236,6 +237,7 @@ export const zhCN: TimerText = {
     full: "最多 8 项",
     empty: "还没有提醒项",
     complete: "完成",
+    cleanUpScreenshots: "清理旧截图",
     snooze: "5 分钟后再提醒",
     skip: "跳过",
     more: (count) => `还有 ${count} 条`,
@@ -364,6 +366,7 @@ export const en: TimerText = {
     full: "Up to 8",
     empty: "No reminders yet",
     complete: "Complete",
+    cleanUpScreenshots: "Clean up screenshots",
     snooze: "Remind me in 5 minutes",
     skip: "Skip",
     more: (count) => `${count} more`,

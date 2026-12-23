@@ -23,7 +23,7 @@ export type CommunityList = { groups: CommunityGroup[]; source: CommunitySource 
 
 export const COMMUNITY_SOURCES: readonly CommunitySource[] = Object.freeze([
   { name: "GitHub", prefix: "" },
-  { name: "ghfast.top", prefix: "https://ghfast.top/" },
+  { name: "gh-proxy.org", prefix: "https://gh-proxy.org/" },
   { name: "gh-proxy.com", prefix: "https://gh-proxy.com/" },
 ]);
 

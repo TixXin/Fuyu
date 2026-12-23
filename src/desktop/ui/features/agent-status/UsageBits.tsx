@@ -18,12 +18,16 @@ export function money(currency: string, total: string): string {
   return symbol ? `${symbol}${total}` : `${total} ${currency}`;
 }
 
-export function creditParts(credit: CreditFigures, text: Translations["agent"]["usage"]) {
+export function creditParts(credit: CreditFigures, text: Translations["agent"]["usage"], show: AgentUsageShow = "used") {
   if (credit.kind === "balance") {
     const value = money(credit.currency, credit.total);
     return { value, unit: text.balanceUnit, detail: "", full: text.balance(value) };
   }
-  return { value: formatCredit(credit.sevenDay), unit: text.creditsUnit, detail: text.creditsToday(formatCredit(credit.today)), full: text.credits(formatCredit(credit.today), formatCredit(credit.sevenDay)) };
+  const today = formatCredit(credit.today);
+  const value = formatCredit(credit.sevenDay);
+  const full = text.credits(today, value);
+  const remaining = show === "remaining";
+  return { value, unit: text.creditsUnit, detail: remaining ? text.noBalance : text.creditsToday(today), full: remaining ? `${full} · ${text.noBalance}` : full };
 }
 
 export function useWindowCells() {
@@ -49,7 +53,8 @@ export function useLineHover(show: AgentUsageShow = "used") {
     if (!line.usage) {
       const plan = line.credit.kind === "credits" ? line.credit.plan : null;
       const planLine = plan ? [{ text: t.claudeUsage.workbuddyPlan(t.claudeUsage.workbuddyPlans[plan] ?? plan), muted: true }] : [];
-      return [{ text: name }, { text: creditParts(line.credit, t.agent.usage).full, muted: true }, ...planLine];
+      const hintLine = line.credit.kind === "credits" ? [{ text: t.claudeUsage.workbuddyQuotaHint, muted: true }] : [];
+      return [{ text: name }, { text: creditParts(line.credit, t.agent.usage).full, muted: true }, ...planLine, ...hintLine];
     }
     const rows = cellsOf(line.usage).map((cell) => {
       const reset = untilReset(cell.window.resetsAt, now);

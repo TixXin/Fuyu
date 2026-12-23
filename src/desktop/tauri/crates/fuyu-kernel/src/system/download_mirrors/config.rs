@@ -9,12 +9,11 @@ use serde::{Deserialize, Serialize};
 pub const FILE_NAME: &str = "github-mirrors.json";
 pub const DIRECT: &str = "GitHub";
 pub const SITE: &str = "fuyu.tix.xin";
-pub const MIRROR_PREFIXES: [&str; 5] = [
+pub const MIRROR_PREFIXES: [&str; 4] = [
     "https://gh-proxy.org/",
     "https://gh-proxy.com/",
     "https://hk.gh-proxy.org/",
     "https://ghproxy.net/",
-    "https://ghfast.top/",
 ];
 const GITHUB_HOSTS: [&str; 5] = [
     "github.com",
