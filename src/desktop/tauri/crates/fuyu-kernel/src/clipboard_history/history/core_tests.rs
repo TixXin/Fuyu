@@ -710,3 +710,17 @@ fn an_image_copied_again_after_it_was_deleted_keeps_its_files() {
     assert!(there(&third));
     core.shutdown();
 }
+
+#[test]
+fn copying_an_image_whose_files_are_gone_writes_them_again() {
+    let home = Home::new("repair");
+    let (core, _) = home.open(LONG);
+    let id = core.insert_capture(image(6, 90), None, false).expect("image").expect("stored").id;
+    let picture = core.find_item(&id).expect("item").image.expect("image");
+    fs::remove_file(&picture.original_path).expect("remove the image");
+    add(&core, "in between");
+    let again = core.insert_capture(image(6, 90), None, false).expect("image").expect("stored").id;
+    assert_eq!(again, id);
+    assert!(Path::new(&picture.original_path).exists());
+    core.shutdown();
+}

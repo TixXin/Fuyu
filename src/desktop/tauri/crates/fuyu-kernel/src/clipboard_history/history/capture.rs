@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use super::super::{
     capture::ClipboardCapture,
     current_unix_millis, file_image, privacy,
@@ -61,6 +63,15 @@ impl HistoryCore {
             item.from_sync = false;
             if private {
                 item.private = true;
+            }
+            if let ClipboardCapture::Image { hash, width, height, rgba } = capture {
+                let there = |path: &str| Path::new(path).is_file();
+                if !item.image.as_ref().is_some_and(|image| there(&image.original_path) && there(&image.thumbnail_path)) {
+                    match self.persist_image(&hash, width, height, rgba) {
+                        Ok(image) => item.image = Some(image),
+                        Err(error) => eprintln!("failed to write the files of a copied image again: {error}"),
+                    }
+                }
             }
             let id = item.id.clone();
             let ocr = (state.settings.ocr && item.ocr_text.is_none())
