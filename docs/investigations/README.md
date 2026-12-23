@@ -16,6 +16,7 @@
 | `features/` | 具体功能的方案与实测：歌词、聊天来源、系统监控、微信白名单 |
 | `meta/` | 文档体检、改名清理、开发版问题清单 |
 | `mobile/` | 手机 App 的走查和实测 |
+| `rust-rewrite/` | 纯 Rust 版 M0 十二样小样的进度和结论，见 [README](rust-rewrite/README.md) |
 | `previews/` | 还在用或还没定的设计预览页（HTML）；设计落地后删，历史里能找回 |
 | `plugin-shots/` | 插件截图生成器和样例，被 `fuyu-plugin shots` 与 `docs/plugins/screenshots.md` 用 |
 | `assets/` | 排查文引用的图片，例如 GPUI 试验里输入法候选框的截图 |

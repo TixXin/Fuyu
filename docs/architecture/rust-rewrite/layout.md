@@ -1,11 +1,11 @@
 ---
-status: proposed
+status: accepted
 last_reviewed: 2026-12-23
 ---
 
 # 新版代码放哪：`src/fuyu/` 的目录结构
 
-> 状态：等你点头，是 [PRD](prd.md) 的一部分。**只看「一眼看懂」就够**，后面是给写代码的人看的。
+> 状态：**2026-12-23 已点头**，是 [PRD](prd.md) 的一部分。**只看「一眼看懂」就够**，后面是给写代码的人看的。
 >
 > 2026-12-23 对着 `main` 的 `1493e86c2` 核过。写「实测」的，是在仓库外搭了一棵同样的空目录让 Cargo 1.100.0 解析，或者直接跑了仓库里的判断脚本；没有编译任何东西。
 
@@ -35,7 +35,7 @@ src/
 
 ## 定法
 
-要你点头的是第 1、2、4 条，在 [PRD「要你定的」](prd.md#要你定的)里分别是第 1 条、第 2 条和第 9 条的 ①，在那边回就行。第 5 条到时候要你登录一次。第 3 条按推荐定了，不同意就说。
+五条都定了。第 1、2、4 条你 2026-12-23 点过头，在 [PRD「你定的」](prd.md#你定的)里分别是第 1 条、第 2 条和第 9 条的 ①。第 5 条到时候要你登录一次。
 
 1. **目录名用 `src/fuyu/`，里面分 `app`、`sdk`、`plugins`。** 旧版退役后不用再搬。比过的名字见[后面](#目录名叫什么)。
 2. **「旧版一行不动」只管旧版的产品代码。** 脚本、CI 和规则要改[下面 35 个文件](#要改的工具和检查)，不改，CI 会全绿，其实新版根本没编译；新旧两版编出来的东西会互相覆盖，构建缓存还会拖累旧版。单独一批、最先改，改完给旧版跑一次发版演练。
@@ -62,10 +62,10 @@ src/fuyu/
 │   ├── kit/                      GPUI 组件、声明表单、颜色、字体、动效，一个组件一个文件夹
 │   ├── render/                   把插件交来的界面树接到组件上
 │   ├── shell/                    core 岛的规则 · native 窗口的系统活 · ui 画面，开窗也归它 · settings 设置窗口
-│   ├── market/                   市场，装卸和更新插件、主题、字体，主程序自己的更新，安全模式
+│   ├── market/                   市场的下载和验签，第一次启动时把插件下齐，装卸和更新插件、主题、字体，主程序自己的更新，安全模式
 │   ├── migrate/                  第一次启动时从旧版搬数据，退回时写回去
 │   ├── assets/                   应用图标、托盘图标、字体
-│   ├── packaging/                安装包：windows mac store，和「默认装哪些插件」的名单
+│   ├── packaging/                安装包：windows mac store，里面没有插件；「默认下哪些插件」的名单也在这
 │   └── tests/                    整机测试：空壳、替换、旧插件还能不能跑，加量内存、CPU、启动的那条命令
 │
 ├── sdk/                          全部 MIT
@@ -165,7 +165,7 @@ plugins/todos/
 | `sdk` 不许引用插件和主程序 | 成了环 Cargo 直接报错（实测）；没成环的靠脚本 |
 | 插件不许引用别的插件，也不许引用 `app` | Cargo 不拦（实测能引上），靠脚本 |
 | GPUI 只许 `kit`、`render`、`shell/ui`、`shell/settings`、入口用。`shell/native` 不碰，所以选文件的系统窗口放 `shell/ui` | 脚本；再查一条：上层那份锁文件里不许出现 `gpui` |
-| `app` 的源码里不许出现插件名 | 脚本。只放行「默认装哪些」和旧设置对照表 |
+| `app` 的源码里不许出现插件名 | 脚本。只放行「默认下哪些」和旧设置对照表 |
 | 插件不许写 `unsafe` | 工作区统一的 lint |
 | 新版不许引用旧目录，`include_str!` 也算 | 脚本。只放行 `docs/releases/` |
 | `sdk` 用到的库，两份锁文件里版本要一样 | 脚本。不然同一份契约在两边编出来会不一样 |
@@ -192,7 +192,7 @@ plugins/todos/
 3. **主程序少几个人写。** `sdk`、内核、界面组件、每组系统能力各定一个负责的会话，别人要新能力就提需求。`sdk` 最要紧：它的 `Cargo.toml` 写坏，两个工作区一起停（实测）；改一个契约，用到它的插件都要重编。
 4. **先照原样搬，再改设计。** 行为以[五份清单](features.md#行为清单)为准，想改的记下来，换代以后再改。
 5. **同时写代码的先控制在 6–8 个会话。** 这是仓库现在的规定，编译也只排得下这么多：远程那台的预算是 18 个核，只编一个包的任务占 3 个，最多同时跑 6 个；编整个工作区的占 6 个，只能 3 个。所以提交前只编改到的那个包。
-6. **每个插件做完交三样**：清单逐条打勾、自动测试、组件预览程序出的图。真机由每台一个专职会话，每批末尾集中过一遍；量帧数、CPU、内存时，那台机器上不编译。
+6. **每个插件做完交三样**：清单逐条打勾、自动测试、组件预览程序出的图。Windows 真机由一个专职会话，每批末尾集中过一遍；量帧数、CPU、内存时，那台机器上不编译。非得在 Mac 真机上看的，记进 [Mac 清单](mac-queue.md)，不等它。
 
 **骨架由一个会话一次建齐**：所有文件夹、空包、两份锁文件，再加一个真插件 `system-indicators`。`plugins/` 空着时，上层工作区会直接报错（实测）。之后新建插件一律用 `fuyu plugin new`；它写好之前，头几个照 `system-indicators` 手建。
 
@@ -259,7 +259,7 @@ plugins/todos/
 |---|---|
 | 开头的就近规则、「目录总览」 | 加 `src/fuyu/`，先读它自己的 `AGENTS.md`；写明旧版只修重大 bug，新功能一律不进 |
 | 13 行「代码和脚本不写注释」 | 例外里加上：`sdk` 公开接口的 `///` |
-| 30 行「Rust 构建与重任务」 | 构建目录加上 `src/fuyu/target/agents`、`src/fuyu/app/target/agents`；Mac 例外那条命令，加上新版只编一个包的写法，见[先后](#先后)第 4 步 |
+| 30 行「Rust 构建与重任务」 | 构建目录加上 `src/fuyu/target/agents`、`src/fuyu/app/target/agents`；「改了 Mac 代码，提交前在 Mac 上跑一次 clippy」那条写明只指旧版，新版的 Mac 代码交给 GitHub 的 Mac 机器，见[先后](#先后)第 4 步 |
 | 36 行「改了 Rust……先跑 `pnpm mq:verify`」 | 写明 Rust 只指 `src/desktop/tauri/` |
 | 45 行，验证表的 Rust 那行 | 写明只指旧版；另加一行：改了 `src/fuyu/`，跑改到的包的测试和 clippy，其余交给 CI |
 
@@ -283,9 +283,11 @@ plugins/todos/
 |---|---|---|---|
 | `next` | Ubuntu | 改了 `src/fuyu/` 就跑。只动了 `app/` 时只查行数和依赖方向，不编译 | 行数、依赖方向、测试、clippy、改到的插件编成 wasm、`sdk` 要发的包一起试打包 |
 | `next-app` | Windows | 改了 `app/` 或 `sdk/` | 主程序的测试和 clippy；改了 `sdk/cli/` 时，再编、再测 `fuyu-command` |
-| `next-app-macos` | Mac | 只在改了 `mac.rs`、`mac/`、`sdk/cli/` 时，另外每晚一次 | 同上；每晚那次再出一个能打开的 Mac 包 |
+| `next-app-macos` | Mac | 改了 `mac.rs`、`mac/`、`sdk/cli/` 时跑编译、测试和 clippy；改了 `kit/`、`render/` 时跑截图比对；另外每晚全跑一次 | 主程序的编译、测试、clippy，插件进程也在这上面跑；界面截图比对；每晚那次再出一个能打开的 Mac 包，量一次内存 |
 
 命令行要走本机管道、认父进程，这些代码在 Linux 上一行都编不到，所以 Windows 和 Mac 也要编它。
+
+**新版的 Mac 那半只在 `next-app-macos` 里编和测**，用户的 Mac 不跑。这台机器是虚拟机，没有刘海、电池、蓝牙和第二块屏，要看这些的记进 [Mac 清单](mac-queue.md)。截图比对在 GPUI 的 Windows 版能后台出图以后，挪到 `next-app`。
 
 三项都并进总闸 `check`，没过不让合。要改 `scripts/ci/scope.mjs`（186 起的分类、209 的总闸）和 `.github/workflows/ci.yml`（26 的输出、331 的 `check`）；每晚那次全跑是现成的。守住五条：
 
@@ -306,10 +308,12 @@ plugins/todos/
 | Windows 代码签名 | 没有，安装包到今天都没签名 | 换代前把 SignPath 的申请办下来，只有你能申请 |
 | exe 的图标、版本号、清单 | `tauri-build` | 自己写 `build.rs`；`scripts/release/comctl32-check.mjs` 那项检查跟过来（`scripts/mq/postmergeCheck.mjs:265` 也写死了旧目录） |
 | Mac 的 `.app`、dmg、签名、公证 | `tauri build`，Developer ID 证书在 GitHub | 同样用 `tauri bundle`，证书和公证密钥不变。wasmi 不要额外授权 |
-| 更新器 | `tauri-plugin-updater` | 自己写，放 `app/market`。清单、地址、签名格式一个字不改 |
+| 更新器 | `tauri-plugin-updater` | 自己写，放 `app/market`。清单、地址、签名格式一个字不改。**先下好配套的插件，再换主程序** |
+| 官方插件 | 33 个内置功能编在程序里，28 个官方插件从市场装 | **安装包里一个都不带**，全从市场下。发版的先后：配套的插件先上架，再放主程序 |
+| 离线插件包 | 没有单独的一份 | 全部官方插件的 `.fuyu` 打成一份，跟每次发版一起出，单独下载，从文件装 |
 | 给更新包签名 | 本机跑 `tauri signer sign` | 照旧。它只是发版电脑上的工具，不进产品 |
 
-[小样](../../investigations/performance/gpui-spike.md)验过：Tauri 的打包工具能直接打 GPUI 程序，旧更新器能升上来，Windows 3 秒、Mac 2 秒，也能退回去。**没验过的**：用的是另一个应用名、默认模板、临时签名；浮屿自己的模板、正式签名、公证都没走过。这一步别留到最后，[M0 第 11 样](m0-spikes.md)就拿空岛走一遍，exe、MSI、便携版、dmg 各一次。
+[小样](../../investigations/performance/gpui-spike.md)验过：Tauri 的打包工具能直接打 GPUI 程序，旧更新器能升上来，Windows 3 秒、Mac 2 秒，也能退回去。**没验过的**：用的是另一个应用名、默认模板、临时签名；浮屿自己的模板、正式签名、公证都没走过。这一步别留到最后，[M0 第 11 样](m0-spikes.md)就拿空岛走一遍，exe、MSI、便携版在 Windows 那台，dmg 在 GitHub 的 Mac 机器上。
 
 打包工具不用 Node 也有：crates.io 上的 `tauri-cli`（12-13 是 2.13.1）。
 
@@ -323,6 +327,8 @@ plugins/todos/
 | 商店版 | 商店自动更新 | 没有人。旧文件一个字不改，原样留着 | 浮屿里没有回退入口，只能再交一个更高的版本号等审核。所以最后才交：等 exe 版全放开满 30 天 |
 | Mac dmg | 旧版自己的更新器直接换掉 `Fuyu.app` | 旧版，同 exe | 同 exe |
 
+**五种装法换完主程序，插件都还没有**，要等新版第一次启动时下。原来开着的都装好，才算搬完；下不全，写明还差哪几个，能重试、能从文件装、能退回旧版，见[平台那份](features/platform.md#第一次启动升级没联网)。
+
 旧版的备份不一定全，旧数据怎么搬、退回时写回哪几样、退回后又升上来听谁的，见[平台那份](features/platform.md#从旧版搬数据migrate)。
 
 ### 换代分三步放
@@ -331,7 +337,7 @@ plugins/todos/
 2. **正式版只在官网接口上放**，按 5%、25%、100%。GitHub 上先发成 Pre-release：旧更新器官网和 GitHub 都查、取版本高的那个，GitHub 上一设成 latest，就等于一次放给所有人。
 3. **全放开以后**，再设成 GitHub 的 latest。30 天后交商店版。
 
-哪一步出现丢数据或起不来，就停在那一步。官网接口在自己的仓库里，现在还不会按比例放，要先加；旧版一行不用动。
+哪一步出现丢数据、起不来，或者很多人的插件下不全，就停在那一步。官网接口在自己的仓库里，现在还不会按比例放，要先加；旧版一行不用动。
 
 ## 旧资源怎么用
 
@@ -384,7 +390,7 @@ plugins/todos/
 | 文件 | 放什么 |
 |---|---|
 | `src/fuyu/AGENTS.md`，人人先读 | 三个文件夹谁能引用谁；起名；测试和编译用什么命令（下面）；新建插件用 `fuyu plugin new`；改契约的顺序（先 `sdk`，再提供的，再用的；M5 之前可以改，谁改谁把用到的一起改掉，M5 起只加不改）；`sdk` 的公开接口写 `///`，别处不写注释；`CHECKLIST.md` 怎么填；公共依赖找谁改；从旧代码搬可以抄、不许引用；不碰旧目录；提交标题写 `feat(next/todos): …`，内部版期间不写 `Release note:` |
-| `src/fuyu/app/AGENTS.md`，改主程序才读 | 加系统能力的三问；GPUI 只许哪几个包用；界面线程不读文件、不联网、不等插件；`unsafe` 只许在 `win.rs`、`mac.rs`；没有全局变量；谁开的归谁；不许出现插件名；改了 `mac.rs`、`mac/` 的，提交前在 Mac 上编那一个包 |
+| `src/fuyu/app/AGENTS.md`，改主程序才读 | 加系统能力的三问；GPUI 只许哪几个包用；界面线程不读文件、不联网、不等插件；`unsafe` 只许在 `win.rs`、`mac.rs`；没有全局变量；谁开的归谁；不许出现插件名；改了 `mac.rs`、`mac/` 的，Windows 上编不到，要看 `next-app-macos` 的结果，红了自己修 |
 
 ```bash
 pnpm heavy -- cargo test --manifest-path src/fuyu/Cargo.toml -p <包名>
@@ -399,20 +405,21 @@ pnpm heavy -- cargo run --manifest-path src/fuyu/Cargo.toml -p fuyu-command -- p
 1. **先建任务。** `docs/tasks/README.md` 的分组表加一行「H 纯 Rust 重写」，开一个总 issue。M0 的每样小样、工具改动、骨架各建一条子任务，都挂在它下面，不逐个开 issue。总 issue 的标题里不写编号，不然子任务挂不上去（`scripts/tasks/taskIds.mjs:147` 会核对）。
 2. **改工具和 CI，单独一批。** 上面两张表里的都在这一批，只有 `scripts/check/check-doc-paths.mjs` 留给下一步。它碰了受保护的路径，要总管看过才能推。推完给旧版跑一次发版演练。
 3. **一个会话建骨架**，两份规则文件和 `check-doc-paths.mjs` 一起进。主程序工作区的调试配置里给 wasmi 开最高优化，不然调试版里插件会很慢（照抄 Zellij）。开发版找插件的路径运行时再定，不写死在编译时。
-4. **Mac 外壳由一个会话在这台 Mac 上编** `src/fuyu/app`，先清旧缓存腾出 40 GB：这台现在只剩约 20 GB，旧版的 `target` 占了 60 GB。别的会话用每晚出的 Mac 包。这和「全部在 Windows 那台开发和测试」不一样，要你点头，见 [PRD](prd.md#要你定的)。别的会话改了 `mac.rs`、`mac/`，照现有规矩，提交前在 Mac 上只编那一个包：
-
-   ```bash
-   FUYU_HEAVY_REMOTE=off pnpm heavy -- cargo clippy --manifest-path src/fuyu/app/Cargo.toml -p <包名> --all-targets -- -D warnings
-   ```
-
-5. **量一次** GPUI 从零编多久、`target` 多大，乘上远程那台的 7 份检出，看放不放得下。放不下、太慢，就装 sccache，它能跨工作区共用编好的依赖；或者少开几份检出。
+4. **Mac 那半在 Windows 上写，在 GitHub 的 Mac 机器上编。** 用户的 Mac 不开发、不编译、不跑测试。
+   - 改 `mac.rs`、`mac/` 的攒成一批再交，一批编一次。Mac 机器少，旧版的 Mac 任务也在排同一条队。
+   - 推手想在合入前先看结果，用现成的 `pnpm mq:try --wait`，它把提交推到试跑分支跑一遍 CI。
+   - 没有 Mac 真机盯着，更要把判断写进 `shell/core`：那里不分系统，在 Windows 上就能测。`mac.rs` 只剩调系统接口。
+   - 要真机看的，写进 [Mac 清单](mac-queue.md)，不停下来等。
+5. **量一次** GPUI 从零编多久、`target` 多大。Windows 那台 C 盘空着 890 GB，按旧版一份 15 GB 算，7 份检出放得下；要看的是编得慢不慢。太慢就装 sccache，它能跨工作区共用编好的依赖；或者少开几份检出。
 6. **先把开发包里的组件和 `sdk/libs` 做好，再铺官方插件。** Zellij 反着来，自带插件各画各的，后来回头统一，[改了 142 个文件](../../research/platform/rust-repo-layouts.md)。
 7. 分头写。
 
 ## 没核实的
 
 - 没编译过。两个工作区只验到「Cargo 能解析、跨工作区能引用、坏一边不影响另一边、该报错的会报错」。
-- GitHub 的 Windows 机器能不能编 GPUI、要多久。Linux 上跑插件测试也没试过。
+- GitHub 的 Windows 和 Mac 机器能不能编 GPUI、要多久；Mac 那台能不能后台出图。Linux 上跑插件测试也没试过。
+- Windows 先换代、Mac 版晚发的那段时间怎么办，没查。`latest.json` 里只有一个版本号：Mac 上的旧版会看到一个没有 Mac 包的新版本；这时要给 Mac 旧版单独发修复，也没有地方放。
+- 商店版装好是个空壳，插件全靠下载，商店审核让不让，没查。
 - MSI 的标记和退回、便携版先拷再搬、官网按比例放，都还只写在纸上。
 - `fuyu plugin build`、`fuyu plugin new` 都还没写，栈大小怎么带进去只在小样里用另一种写法做过；插件导出那两个函数的宏，会不会撞上「禁 `unsafe`」也没试。
 - 小样当时用的哪条打包命令，报告里没写；`tauri bundle` 是照它的说明选的。

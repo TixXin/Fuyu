@@ -1,11 +1,11 @@
 ---
-status: proposed
+status: accepted
 last_reviewed: 2026-12-23
 ---
 
 # 截图和 AI 怎么拆
 
-> 状态：等用户点头，是 [PRD](../prd.md) 的细节。只读代码得出，没有编译，也没有跑过。
+> 状态：2026-12-23 已点头。是 [PRD](../prd.md) 的细节。只读代码得出，没有编译，也没有跑过。
 >
 > 对着 2026-12-23 的 `1493e86c2` 核过。全部插件的总表在 [features.md](../features.md)；能力和组件的完整清单在 [system-capabilities.md](../system-capabilities.md) 和 [view-components.md](../view-components.md)；验收看[行为清单](../capture-ai-media.md)（下面叫「清单」）。
 
@@ -161,7 +161,7 @@ last_reviewed: 2026-12-23
 - **模型归插件管**：地址、大小（163,002,883 字节）、校验值写在插件里（`K/voice_input/packs.rs:25-31`），以后换模型只更新插件。
 - 下载用 `net` 的下大文件：几个来源抢着下、能取消、报进度、大过说好的两倍就停、下完核对 SHA-256（现有 `K/voice_input/download.rs`）。解压用 `archive`，只取名单里的文件。
 - Mac 要留着「能加载别人签名的库」这一项签名设置（`src/desktop/tauri/Entitlements.plist:7`），不然识别库加载不了。
-- 识别库是 C++ 写的，能不能留见 [PRD「要你定的」](../prd.md#要你定的)。
+- 识别库是 C++ 写的，能不能留见 [PRD「你定的」](../prd.md#你定的)。
 
 ### 4.4 AI 的流式回答和取消
 

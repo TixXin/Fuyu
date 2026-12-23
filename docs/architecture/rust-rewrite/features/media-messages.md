@@ -1,11 +1,11 @@
 ---
-status: proposed
+status: accepted
 last_reviewed: 2026-12-23
 ---
 
 # 媒体、消息、设备、桌面怎么拆
 
-> 状态：等用户点头，是 [PRD](../prd.md) 的细节，总表见 [features.md](../features.md)。
+> 状态：2026-12-23 已点头。是 [PRD](../prd.md) 的细节，总表见 [features.md](../features.md)。
 >
 > 只读代码得出，没有编译，也没有跑过，对着 `main` 的 `1493e86c2` 核过。写「估」的没有实测。
 
@@ -194,7 +194,7 @@ Windows 有「来了就通知我」的接口，但只给 MSIX 打包的程序用
 ### music 音乐：L，第 2 批
 
 - **现在（Windows）**：用系统媒体会话，一条专用线程，一次最多等 3 秒（`内核/media_control/session.rs:35`）。进度最多 5 秒发一次，跳了 1.2 秒以上马上发（`cache.rs:11`、12）。
-- **现在（Mac）**：没有公开接口。随包带一个 Objective-C 小框架，由系统自带的 perl 加载（`平台/macos/mediaremote.rs:8`；构建见 `scripts/macos/mediaremote-adapter.mjs`）。连坏 3 次改用 AppleScript（`内核/media_control/adapter_macos.rs:21`）。新版照带，见 [PRD「要你定的」](../prd.md#要你定的)。
+- **现在（Mac）**：没有公开接口。随包带一个 Objective-C 小框架，由系统自带的 perl 加载（`平台/macos/mediaremote.rs:8`；构建见 `scripts/macos/mediaremote-adapter.mjs`）。连坏 3 次改用 AppleScript（`内核/media_control/adapter_macos.rs:21`）。新版照带，见 [PRD「你定的」](../prd.md#你定的)。
 - **进插件**：78 个播放器的名字表（`players.rs:39`）、从窗口标题拆歌名（`players.rs:519`）、选哪个播放器、拖动后 2 秒内不回跳、换歌提示。
 - **留主程序**：读系统会话、发控制、采声音大小、封面。封面最大 4 MB（`session.rs:31`），只给编号；取主色也在主程序做。
 - **悬停卡**：封面、歌名、当前这句歌词或歌手，加「播放/暂停」「下一首」两个按钮（`界面/features/media/plugin/runners.tsx:91`）。
@@ -224,7 +224,7 @@ Windows 有「来了就通知我」的接口，但只给 MSIX 打包的程序用
 ### wechat-content 微信联系人和内容：M，第 4 批，默认不装
 
 - **现在**：微信默认不公开界面内容。打开这个开关后，浮屿在约 200 MB 的 `Weixin.dll` 里找一个字节，把运行中微信的它从 0 改成 1，再读会话列表（`docs/features/wechat-reminders.md`「微信公开界面时显示联系人和摘要」；`外壳/wechat_reminders/gate.rs:265`、292；`平台/win32/uia_list.rs:119`）。文档写明腾讯可能视为异常。现在默认关，只有 Windows 有。
-- **为什么单独拆**：要不要冒这个险由用户自己选，不该让整个消息插件一起背。做不做见 [PRD「要你定的」](../prd.md#要你定的)。
+- **为什么单独拆**：要不要冒这个险由用户自己选，不该让整个消息插件一起背。做不做见 [PRD「你定的」](../prd.md#你定的)。
 - **难点**：200 MB 的文件装不进 64 MB 的插件内存，找字节要在主程序里做。改了别人的内存，插件崩了也要能改回来，靠还原单。
 - **有三样能力到第 4 批再加**：读写别的进程的内存、在大文件里找一串字节、藏别的程序的任务栏按钮。名字没有业务词，也必须是原生代码，但目前只有它一家用，过不了「别的插件也用得上」这一问，所以不预先放进系统能力。读会话列表用现成的 `accessibility`。
 - **没有它的时候**：微信只提示「有新消息」，和现在的默认一样。

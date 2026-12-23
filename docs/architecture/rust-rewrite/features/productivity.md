@@ -1,11 +1,11 @@
 ---
-status: proposed
+status: accepted
 last_reviewed: 2026-12-23
 ---
 
 # 效率类功能怎么拆
 
-> 状态：等用户点头，是 [PRD](../prd.md) 的细节。只读代码得出，没跑构建、测试和真机；写「折算」「估」的没有实测。
+> 状态：2026-12-23 已点头。是 [PRD](../prd.md) 的细节。只读代码得出，没跑构建、测试和真机；写「折算」「估」的没有实测。
 >
 > 这份管计时、待办、日历、剪贴板、搜索、动作、同步这一类功能。每条要做到什么样，看行为清单 [productivity.md](../productivity.md)；全部插件的总表看 [features.md](../features.md)。
 >
@@ -357,7 +357,7 @@ Mac 没有变化通知，只能每 400 毫秒看一次计数（`listener_macos.r
 | 动作 | 只为同步写的 `fuyu-actions` 镜像 | 改走 `sync.data/v1` |
 | 动作 | 防「插件借别人的手跑动作」的来路检查（界面 `actions/host/` 的 `gate.mjs`、`ownership.mjs`、`callers.mjs`，258 行） | 不设权限，没有要防的对象。导入来的动作第一次运行仍要点一下 |
 | 启动台 | 网络共享上的程序第一次打开要问（内核 `system_widgets/` 的 `network_apps.rs`、`network_place.rs`、`shortcut_file.rs`） | 原来防的是插件替用户打开；点图标的就是用户自己 |
-| 文件搜索 | 替用户一键装 Everything（官方 `file-search/src/winget.ts`） | 为一个工具写一套安装流程不值，建议改成说明加链接，见 [PRD「要你定的」](../prd.md#要你定的) |
+| 文件搜索 | 替用户一键装 Everything（官方 `file-search/src/winget.ts`） | 为一个工具写一套安装流程不值，建议改成说明加链接，见 [PRD「你定的」](../prd.md#你定的) |
 | 文件中转 | 设置存在网页、再用命令告诉后端（外壳 `file_shelf/mod.rs:116`） | 新版设置只有一处 |
 | 同步 | 给 0.4.1 以前的版本让路的内核 `sync/older_versions.rs` | 它只管设置和外观预设，这两样不和旧版互通 |
 | 同步 | 455 行的设置名单 `settings_whitelist.json` | 每个设置在自己插件的清单里写「同步、只留本机、问用户」 |

@@ -5,7 +5,7 @@ last_reviewed: 2026-12-15
 
 # 极简主体改造：分步计划
 
-> **2026-12-23 起搁置，见 [E125](../tasks/0-archive/E/E125.md)。** 用户同日定下一代完全用 Rust、不留 Node，下面的「业务逻辑往 Node 搬」作废。功能全部移出主程序这一条留着，由[纯 Rust 版 PRD](rust-rewrite/prd.md) 接着做；「不带种子、首启空岛」要重新定，见那份的「要你定的」第 2 条。
+> **2026-12-23 起搁置，见 [E125](../tasks/0-archive/E/E125.md)。** 用户同日定下一代完全用 Rust、不留 Node，下面的「业务逻辑往 Node 搬」作废。功能全部移出主程序这一条留着，由[纯 Rust 版 PRD](rust-rewrite/prd.md) 接着做；「安装包不带功能」照旧，「首启空岛」改成跳过引导的自动下载默认那套，见那份的[「你定的」](rust-rewrite/prd.md#你定的)第 3、4 条。
 
 > 依据：[极简主体和基座插件调研](../research/plugin/micro-shell-and-foundation-plugins.md)。用户 2026-12-15 定了 6 项决策（A B C C A B），见调研开头。这份只写怎么分步做、每步怎么算完成，原因和数字看调研。
 
