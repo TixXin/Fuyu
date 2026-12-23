@@ -1,0 +1,140 @@
+import { withoutStart } from "./activeTodos.ts";
+import { applyNoteEdit, applyTitleEdit, typedNote, type TodoEditLoss } from "./editMerge.ts";
+import { MAX_TODO_SUBTASKS } from "./normalize.ts";
+import type { TodoItem, TodoSubtask } from "./types.ts";
+
+type Entry = { id: string };
+type Rules<T> = {
+  merge: (base: T | undefined, mine: T, latest: T) => T;
+  editedElsewhere: (base: T, latest: T) => boolean;
+  onGone: (base: T, mine: T) => void;
+};
+
+const LISTED = ["id", "title", "note", "subtasks", "updatedAt", "deviceId"];
+const JOINER = " · ";
+const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+const byId = <T extends Entry>(list: readonly T[]) => new Map(list.map((item) => [item.id, item]));
+
+function sameOrder(left: readonly Entry[], right: readonly Entry[]): boolean {
+  const inLeft = new Set(left.map((item) => item.id));
+  const inRight = new Set(right.map((item) => item.id));
+  return same(
+    left.filter((item) => inRight.has(item.id)).map((item) => item.id),
+    right.filter((item) => inLeft.has(item.id)).map((item) => item.id),
+  );
+}
+
+function mergeEntries<T extends Entry>(base: readonly T[], mine: readonly T[], latest: readonly T[], rules: Rules<T>): T[] {
+  const before = byId(base);
+  const here = byId(mine);
+  const there = byId(latest);
+  const kept = new Map<string, T>();
+  for (const item of mine) {
+    const from = before.get(item.id);
+    const other = there.get(item.id);
+    if (other) kept.set(item.id, rules.merge(from, item, other));
+    else if (from) rules.onGone(from, item);
+    else kept.set(item.id, item);
+  }
+  for (const item of latest) {
+    const from = before.get(item.id);
+    if (!here.has(item.id) && (!from || rules.editedElsewhere(from, item))) kept.set(item.id, item);
+  }
+  const [first, second] = sameOrder(base, latest) ? [mine, latest] : [latest, mine];
+  const order = first.filter((item) => kept.has(item.id)).map((item) => item.id);
+  const placed = new Set(order);
+  let after = -1;
+  for (const { id } of second) {
+    if (!kept.has(id)) continue;
+    if (placed.has(id)) {
+      after = order.indexOf(id);
+      continue;
+    }
+    after += 1;
+    order.splice(after, 0, id);
+    placed.add(id);
+  }
+  return order.map((id) => kept.get(id)!);
+}
+
+function mergeSubtasks(base: readonly TodoSubtask[], mine: readonly TodoSubtask[], latest: readonly TodoSubtask[]): TodoSubtask[] {
+  return mergeEntries(base, mine, latest, {
+    merge: (from, here, there) => ({
+      ...there,
+      title: here.title === from?.title ? there.title : here.title,
+      completed: here.completed === from?.completed ? there.completed : here.completed,
+    }),
+    editedElsewhere: (from, there) => from.title !== there.title,
+    onGone: () => undefined,
+  });
+}
+
+function mergeFields(base: TodoItem, mine: TodoItem, latest: TodoItem): TodoItem {
+  const before = base as Record<string, unknown>;
+  const here = mine as Record<string, unknown>;
+  const merged: Record<string, unknown> = { ...latest };
+  for (const key of new Set([...Object.keys(before), ...Object.keys(here)])) {
+    if (LISTED.includes(key) || same(before[key], here[key])) continue;
+    if (here[key] === undefined) delete merged[key];
+    else merged[key] = here[key];
+  }
+  return merged as TodoItem;
+}
+
+function mergeTodo(base: TodoItem, mine: TodoItem, latest: TodoItem, tell: (loss: TodoEditLoss) => void): TodoItem {
+  let merged = mergeFields(base, mine, latest);
+  const lost: string[] = [];
+  if (!same(base.subtasks, mine.subtasks)) {
+    const subtasks = mergeSubtasks(base.subtasks ?? [], mine.subtasks ?? [], latest.subtasks ?? []);
+    lost.push(...subtasks.slice(MAX_TODO_SUBTASKS).map((subtask) => subtask.title));
+    merged = { ...merged, subtasks: subtasks.slice(0, MAX_TODO_SUBTASKS) };
+    if (subtasks.length === 0) delete merged.subtasks;
+  }
+  if (base.note !== mine.note) {
+    const edit = applyNoteEdit(merged, mine.note ?? "", base.note ?? "");
+    merged = edit.todo;
+    lost.push(edit.lost);
+  }
+  const edit = applyTitleEdit(merged, mine.title, base.title);
+  lost.push(edit.lost);
+  const text = lost.filter(Boolean).join(JOINER);
+  if (text) tell({ kind: "noteFull", title: edit.todo.title, lost: text });
+  if (edit.todo.completed) return withoutStart(edit.todo);
+  const active = edit.todo.activeSubtaskId;
+  if (!active || edit.todo.subtasks?.some((subtask) => subtask.id === active && !subtask.completed)) return edit.todo;
+  const next = { ...edit.todo };
+  delete next.activeSubtaskId;
+  return next;
+}
+
+function typedText(from: TodoItem, todo: TodoItem): string {
+  const known = byId(from.subtasks ?? []);
+  return [
+    todo.title === from.title ? "" : todo.title,
+    typedNote(from.note ?? "", todo.note ?? ""),
+    ...(todo.subtasks ?? []).filter((subtask) => known.get(subtask.id)?.title !== subtask.title).map((subtask) => subtask.title),
+  ].filter(Boolean).join(JOINER);
+}
+
+export function mergeTodoLists(
+  base: readonly TodoItem[],
+  mine: readonly TodoItem[],
+  latest: readonly TodoItem[],
+  movedHere: ReadonlySet<string>,
+  tell: (loss: TodoEditLoss) => void,
+): TodoItem[] {
+  const tellGone = (from: TodoItem, todo: TodoItem) => {
+    const lost = typedText(from, todo);
+    if (lost) tell({ kind: "todoGone", title: from.title, lost });
+  };
+  return mergeEntries(base, mine, latest, {
+    merge: (from, here, there) => mergeTodo(from ?? there, here, there, tell),
+    editedElsewhere: (from, there) => {
+      if (!typedText(from, there)) return false;
+      if (!movedHere.has(there.id)) return true;
+      tellGone(from, there);
+      return false;
+    },
+    onGone: tellGone,
+  });
+}

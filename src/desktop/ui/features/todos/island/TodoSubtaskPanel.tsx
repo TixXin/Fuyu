@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, FileText, ImagePlus, Play, Plus, Square, X } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import { MAX_TODO_NOTE_LENGTH, MAX_TODO_SUBTASKS } from "../normalize.ts";
@@ -6,6 +6,7 @@ import {
   ACCEPTED_TODO_IMAGE_TYPES,
   composeTodoNote,
   extractOcrTodoFields,
+  formatNoteImage,
   noteImagePaths,
   stripNoteImages,
 } from "../noteImages.ts";
@@ -77,12 +78,18 @@ export function TodoSubtaskPanel({
   };
 
   const commitNote = () => {
-    if (!noteEdit) return;
+    const edit = noteEditRef.current;
+    if (!edit) return;
+    noteEditRef.current = null;
     setNoteEdit(null);
-    if (noteEdit.draft === noteEdit.from) return;
-    const compose = (value: string) => composeTodoNote(value, imagePaths, text.imageLabel);
-    onUpdateTodoNote?.(todo.id, compose(noteEdit.draft), compose(noteEdit.from));
+    if (edit.draft === edit.from) return;
+    const images = imagePaths.map((path) => formatNoteImage(path, text.imageLabel));
+    const whole = (value: string) => [value, ...images].filter(Boolean).join(" ");
+    onUpdateTodoNote?.(todo.id, whole(edit.draft), whole(edit.from));
   };
+  const commitNoteRef = useRef(commitNote);
+  commitNoteRef.current = commitNote;
+  useEffect(() => () => commitNoteRef.current(), []);
 
   const removeImage = (removedPath: string) => {
     const nextImages = imagePaths.filter((path) => path !== removedPath);

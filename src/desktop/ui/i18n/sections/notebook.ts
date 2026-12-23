@@ -10,6 +10,8 @@ export type NotebookText = {
     restoredMissing: (at: string | null) => string;
     restoredOld: (day: string | null) => string;
     keptFile: (path: string) => string;
+    noteFull: (title: string, lost: string) => string;
+    todoGone: (title: string, lost: string) => string;
   };
   dismissNotice: string;
   pickDate: string;
@@ -36,6 +38,8 @@ export const zhCN: NotebookText = {
     restoredMissing: (at) => `没有找到待办文件，已恢复到${at ? ` ${at} 的` : "上一份"}备份。`,
     restoredOld: (day) => `待办文件损坏，也没有备份，已改用旧版本${day ? `在 ${day} ` : ""}留下的数据，之后的待办可能不在里面。`,
     keptFile: (path) => `损坏的文件留在：${path}`,
+    noteFull: (title, lost) => `「${title}」放不下了，这些字没有存进去：${lost}`,
+    todoGone: (title, lost) => `「${title}」已经被删掉或移走，这些字没有存进去：${lost}`,
   },
   dismissNotice: "知道了",
   pickDate: "选择日期",
@@ -62,6 +66,8 @@ export const en: NotebookText = {
     restoredMissing: (at) => `The todo file was missing. Your todos were restored from ${at ? `the backup of ${at}` : "the last backup"}.`,
     restoredOld: (day) => `The todo file was damaged and there was no backup, so data left by an older version${day ? ` on ${day}` : ""} is used. Later todos may be missing.`,
     keptFile: (path) => ` The damaged file is kept at: ${path}`,
+    noteFull: (title, lost) => `“${title}” has no room left, so this text was not saved: ${lost}`,
+    todoGone: (title, lost) => `“${title}” was deleted or moved, so this text was not saved: ${lost}`,
   },
   dismissNotice: "Dismiss",
   pickDate: "Pick a date",

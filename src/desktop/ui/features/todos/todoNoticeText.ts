@@ -3,6 +3,7 @@ import type { TodoStoreNotice } from "./todoStore";
 
 export function todoNoticeText(notice: TodoStoreNotice, t: Pick<Translations, "localeTag" | "notebook">): string {
   const texts = t.notebook.dataNotice;
+  if ("lost" in notice) return texts[notice.kind](notice.title, notice.lost);
   const date = (value: Date, time: boolean) =>
     new Intl.DateTimeFormat(t.localeTag, { dateStyle: "medium", ...(time ? { timeStyle: "short" } : {}) }).format(value);
   const text = () => {

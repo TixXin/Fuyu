@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { adoptActiveTodo, isInProgress, latestStartedId, toggleStarted, toggleSubtaskStarted, withoutStart } from "./activeTodos.ts";
-import { editTodoNote, editTodoTitle } from "./editMerge.ts";
+import { editTodoNote, editTodoTitle, noteEditLoss, titleEditLoss } from "./editMerge.ts";
 import { addTodoSubtask, creditFocus, deleteTodoSubtask, normalizeTodoNote, toggleTodoSubtask } from "./normalize.ts";
 import { moveTodoToProject, reorderTodoItem, splitProjectPrefix } from "./project.ts";
 import { isDateString } from "./schedule.ts";
 import { createTodoId, loadActiveTodoId, loadTodos, saveActiveTodoId, saveTodos } from "./storage.ts";
 import { withTags, type TodoTags } from "./tags.ts";
 import { insertTodoItem, playTodoCompleteSound, type TodoInsertPosition } from "./todoPrefs.ts";
+import { setTodoStoreNotice } from "./todoStore.ts";
 import type { TodoItem, TodoPriority, TodoRecurrence } from "./types.ts";
 import { useTodoFileField } from "./useTodoFileField";
 import type { FocusCreditKind, FocusStopReason } from "./useTodoFocusTimer.ts";
@@ -34,7 +35,13 @@ export function useTodoList(
   const [draftTodo, setDraftTodo] = useState("");
   const activeTodoId = useMemo(() => latestStartedId(todos), [todos]);
   const todosRef = useRef(todos);
+  const earlierRef = useRef(todos);
+  if (todosRef.current !== todos) earlierRef.current = todosRef.current;
   todosRef.current = todos;
+  const findEdited = useCallback((id: string) => {
+    const wanted = (todo: TodoItem) => todo.id === id;
+    return [todosRef.current.find(wanted), earlierRef.current.find(wanted)] as const;
+  }, []);
   const adoptOutsideActive = useCallback((value: SetStateAction<string | null>) => {
     if (typeof value === "function") return;
     setTodos((currentTodos) => adoptActiveTodo(currentTodos, value, Date.now()));
@@ -113,8 +120,10 @@ export function useTodoList(
   const updateTodoTitle = useCallback((id: string, title: string, from?: string) => {
     const nextTitle = title.trim();
     if (!nextTitle) return;
+    const loss = titleEditLoss(...findEdited(id), nextTitle, from);
+    if (loss) setTodoStoreNotice(loss);
     setTodos((currentTodos) => currentTodos.map((todo) => (todo.id === id ? editTodoTitle(todo, nextTitle, from) : todo)));
-  }, []);
+  }, [findEdited]);
 
   const startTodo = useCallback(
     (id: string) => {
@@ -186,8 +195,10 @@ export function useTodoList(
   }, [onTodoStopped]);
 
   const updateNote = useCallback((todoId: string, note: string, from?: string) => {
+    const loss = noteEditLoss(...findEdited(todoId), note, from);
+    if (loss) setTodoStoreNotice(loss);
     setTodos((currentTodos) => currentTodos.map((todo) => (todo.id === todoId ? editTodoNote(todo, note, from) : todo)));
-  }, []);
+  }, [findEdited]);
 
   const addFocusMinutes = useCallback((todoId: string, minutes: number, kind: FocusCreditKind = "stopped") => {
     const now = Date.now();

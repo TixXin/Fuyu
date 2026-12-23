@@ -27,5 +27,6 @@ export async function runTodoDataNoticeChecks({ check }: { check: (condition: un
 
   const old = await show({ kind: "restoredOld", oldDate: "2026-11-03", keptFile: "/home/todos.json.bad-1" });
   check(old.host.textContent?.includes("2026年11月3日") && old.host.textContent.includes("/home/todos.json.bad-1"), `没有备份、改用旧数据时，提示写明旧数据是哪天的（${old.host.textContent}）`);
+  await act(async () => old.host.querySelector<HTMLElement>(".todo-data-notice button")!.click());
   await old.close();
 }
