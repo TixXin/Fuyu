@@ -594,7 +594,7 @@ export type RustMethods = {
   "todos.update": { params: { id?: JsonValue | null; title?: JsonValue | null; completed?: JsonValue | null; addFocusMinutes?: JsonValue | null }; result: JsonValue };
   "translator.ask": { params: { messages: Array<AskMessage>; system?: string | null; provider?: string | null; model?: string | null }; result: Answer };
   "translator.askStatus": { params: { provider?: string | null; model?: string | null }; result: HostReadiness };
-  "translator.defaultEngine": { params: Record<string, never> | null; result: DefaultEngine };
+  "translator.defaultEngine": { params: { purpose?: string | null }; result: DefaultEngine };
   "translator.engines": { params: Record<string, never> | null; result: TranslatorEngines };
   "translator.rewrite": { params: { text: string; task: string; prompt?: string | null; provider?: string | null; model?: string | null }; result: Translated };
   "translator.translate": { params: { text: string; direction: string; provider?: string | null; model?: string | null }; result: Translated };

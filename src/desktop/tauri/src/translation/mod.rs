@@ -382,8 +382,8 @@ fn engines() -> Result<TranslatorEngines, UserError> {
 }
 
 #[host_service("translator.defaultEngine")]
-fn default_engine() -> Result<DefaultEngine, UserError> {
-    Ok(saved_settings::read().default_engine())
+fn default_engine(purpose: Option<String>) -> Result<DefaultEngine, UserError> {
+    Ok(saved_settings::read().engine_for(purpose.as_deref()))
 }
 
 #[tauri::command]

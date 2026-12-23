@@ -637,6 +637,25 @@ fn host_methods_use_saved_settings_and_reasoning_effort() {
 }
 
 #[test]
+fn host_default_engine_follows_the_service_picked_for_the_purpose() {
+    let _scope = HostTestScope::new(Some(json!({
+        "provider": "deepl",
+        "models": { "deepl": "pro", "openai": "gpt-4.1" },
+        "overrides": {
+            "ask": { "provider": "openai", "model": "" },
+            "translate": { "provider": "siliconflow", "model": "Qwen/Qwen3-8B" }
+        }
+    })));
+    let mut host = Host::start();
+    let mut picked = |purpose: &str| host.ok("translator.defaultEngine", json!({ "purpose": purpose }));
+    assert_eq!(picked("ask"), json!({ "provider": "openai", "model": "gpt-4.1" }));
+    assert_eq!(picked("translate"), json!({ "provider": "siliconflow", "model": "Qwen/Qwen3-8B" }));
+    assert_eq!(picked("vision"), json!({ "provider": "deepl", "model": "pro" }));
+    assert_eq!(picked("something-new"), json!({ "provider": "deepl", "model": "pro" }));
+    assert_eq!(host.ok("translator.defaultEngine", Value::Null), json!({ "provider": "deepl", "model": "pro" }));
+}
+
+#[test]
 fn host_ask_status_uses_saved_non_deepseek_provider_without_deepseek_key() {
     let _scope = HostTestScope::new(Some(json!({
         "provider": "siliconflow",

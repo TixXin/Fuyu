@@ -61,7 +61,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function until(check, ms = 5000) {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
-    if (check()) return true;
+    if (await check()) return true;
     await sleep(10);
   }
   return check();
@@ -378,4 +378,23 @@ test("omitting engine routes to a plugin-registered engine when saved as default
   assert.deepEqual(rust.asked("translator.askStatus"), [{}]);
 
   await deeplFiber.dispose();
+});
+
+test("a service picked for one purpose is used even when the default service comes from a plugin", async () => {
+  const saved = { translate: "deepl", ask: "openai", vision: "deepl" };
+  const fromRust = (engine, more = {}) => () => ({ text: "from Rust", engine, ...more });
+  const { host, rust, translator, ai } = await open({
+    "translator.defaultEngine": (params) => ({ provider: saved[params?.purpose] ?? "deepl", model: null }),
+    "translator.translate": fromRust("siliconflow"),
+    "translator.rewrite": fromRust("openai"),
+    "translator.ask": fromRust("openai", { local: false }),
+  });
+  await host.ctx.plugin({ name: "deepl-default", inject: ["translator.engines"], apply: (ctx) => void ctx.translatorEngines.register({ engine: "deepl", translate: ({ text }) => ({ text: `deepl:${text}` }) }) });
+  assert.ok(await until(async () => (await translator.translate({ text: "hi" })).engine === "deepl"));
+  assert.deepEqual(await ai.ask({ messages: [{ role: "user", text: "2+2" }] }), { text: "from Rust", engine: "openai", local: false });
+  assert.equal(rust.asked("translator.ask")[0].provider, undefined, "Rust picks the saved service itself");
+  assert.equal((await translator.rewrite({ text: "hey", task: "polish" })).engine, "openai");
+  await assert.rejects(ai.ask({ messages: [{ role: "user", text: "what is this", images: ["data:image/png;base64,AA=="] }] }), { code: "unsupported" });
+  saved.translate = "siliconflow";
+  assert.equal((await translator.translate({ text: "hi" })).engine, "siliconflow");
 });

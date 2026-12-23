@@ -115,11 +115,17 @@ export function apply(ctx) {
       throw fromRust(error);
     });
 
+  const purposeOf = (method, params) => {
+    if (method === "translate") return "translate";
+    const seesImages = method === "ask" && Array.isArray(params.messages) && params.messages.some((message) => Array.isArray(message?.images) && message.images.length > 0);
+    return seesImages ? "vision" : "ask";
+  };
+
   const resolveEngine = async (method, params) => {
     const engine = engineOf(method, params);
     const list = seam.list();
     if (engine.provider || list.length === 0) return engine;
-    const saved = await call("defaultEngine", null).catch(() => null);
+    const saved = await call("defaultEngine", { purpose: purposeOf(method, params) }).catch(() => null);
     if (!saved?.provider || !list.some((entry) => entryEngineId(entry) === saved.provider)) return engine;
     return { provider: saved.provider, model: engine.model ?? saved.model ?? null };
   };
