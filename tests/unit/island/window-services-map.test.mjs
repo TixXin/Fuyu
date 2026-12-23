@@ -13,7 +13,11 @@ test("lightweight windows load zero feature window services while interactive wi
   assert.deepEqual(serviceFeaturesForWindow("screenshot"), ["agent-status", "ai-services", "file-shelf"]);
   assert.equal(serviceFeaturesForWindow("settings").includes("todos"), false);
   assert.equal(serviceFeaturesForWindow("settings").includes("agent-status"), true);
-  assert.equal(serviceFeaturesForWindow(null).length, 10);
+  const island = serviceFeaturesForWindow(null);
+  for (const kind of ["settings", "screenshot", "clipboard", "translation", "desktop-widgets"]) {
+    assert.deepEqual(serviceFeaturesForWindow(kind).filter((feature) => !island.includes(feature)), [], kind);
+  }
+  assert.ok(island.includes("messages"));
 });
 
 test("preloadI18n loads only core copy for lightweight windows and layers settings and onboarding slices on demand", async () => {

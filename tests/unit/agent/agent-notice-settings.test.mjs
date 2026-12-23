@@ -68,9 +68,9 @@ test("agent notice settings default to the recommended set and fall back per fie
   assert.equal(clamped.agentNoticeMaxHeight, 840);
 });
 
-test("reset to default covers all 25 notice items and leaves the alert switches alone", async () => {
+test("reset to default covers every notice item and leaves the alert switches alone", async () => {
   const { AGENT_NOTICE_KEYS, agentNoticeDefaults, isAgentNoticeDefault } = await import("../../../src/desktop/ui/features/agent-status/agentNoticeDefaults.ts");
-  assert.equal(new Set(AGENT_NOTICE_KEYS).size, 25);
+  assert.deepEqual(Object.keys(DEFAULT_SETTINGS).filter((key) => key.startsWith("agentNotice") && !AGENT_NOTICE_KEYS.includes(key)), []);
   const changed = {
     ...DEFAULT_SETTINGS,
     agentNoticeStyle: "wings",

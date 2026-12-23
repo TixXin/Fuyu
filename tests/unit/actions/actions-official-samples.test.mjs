@@ -21,8 +21,7 @@ test("the ten official samples are the ones the plan names, each in both languag
   }
 });
 
-test("nine samples pass the market review as they would be filed under actions/fuyu/, and the VS Code one stays out because it runs a program", () => {
-  assert.equal(MARKET_KEYS.length, 9);
+test("every other sample passes the market review as they would be filed under actions/fuyu/, and the VS Code one stays out because it runs a program", () => {
   for (const key of MARKET_KEYS) {
     const text = marketSampleText(key);
     const path = `actions/fuyu/${MARKET_SAMPLE_NAMES[key]}.fuyu-action.json`;

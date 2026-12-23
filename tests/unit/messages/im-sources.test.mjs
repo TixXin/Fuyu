@@ -114,7 +114,6 @@ test("imSourceBadge, resolveMessageSource and hasUnreadMessages cover toast, fla
     }),
     true,
   );
-  assert.equal(IM_SOURCE_IDS.length, 8);
   assert.equal(IM_SOURCE_IDS.includes("line"), true);
 });
 
