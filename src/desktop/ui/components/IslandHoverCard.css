@@ -25,6 +25,10 @@
   animation: island-hover-card-in var(--motion-base) var(--motion-ease-out) both;
 }
 
+.island-hover-card--interactive {
+  pointer-events: auto;
+}
+
 .island-light .island-hover-card {
   background: var(--island-background-color, var(--popover-fill, #ffffff));
 }

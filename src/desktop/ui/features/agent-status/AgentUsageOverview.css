@@ -210,6 +210,14 @@
   white-space: nowrap;
 }
 
+.usage-overview__foot {
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
 .usage-overview__legend {
   display: inline-flex;
   align-items: center;

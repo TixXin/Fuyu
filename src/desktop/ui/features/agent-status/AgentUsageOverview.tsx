@@ -5,7 +5,7 @@ import { useTranslation } from "../../i18n";
 import { useIslandBack } from "../../lib/island-back/useIslandBack";
 import { AgentProviderIcon } from "./AgentProviderIcon";
 import { AgentTokenHistory } from "./AgentTokenHistory";
-import { usagePercentLabel, useLineHover } from "./UsageBits";
+import { InlineCreditsLink, usagePercentLabel, useLineHover } from "./UsageBits";
 import { DEFAULT_USAGE_VIEW, USAGE_SOURCE_ICONS, USAGE_SOURCE_LABELS, type AgentUsages, type UsageView } from "./usage";
 import { buildOverviewCards, type OverviewCard, type QuotaTone } from "./usageOverview";
 import { useAgentTokenHistory } from "./useAgentTokenHistory";
@@ -140,7 +140,10 @@ export function AgentUsageOverview({
           <strong className="usage-overview__amount">{card.sevenDay}</strong>
           <span className="usage-overview__currency">{text.creditsUnit}</span>
         </div>
-        <span className="usage-overview__caption">{show === "remaining" ? text.noBalance : text.creditsToday(card.today)}</span>
+        <span className="usage-overview__foot">
+          <span className="usage-overview__caption">{show === "remaining" ? text.noBalance : text.creditsToday(card.today)}</span>
+          {card.line.credit && <InlineCreditsLink credit={card.line.credit} show={show} />}
+        </span>
       </div>
     );
   };

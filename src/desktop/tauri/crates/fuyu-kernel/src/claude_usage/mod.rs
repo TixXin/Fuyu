@@ -262,6 +262,8 @@ pub struct HoverUsage {
     pub credits: Option<WorkbuddyCredits>,
     pub wallets: Vec<DshWallet>,
     pub plan: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub editions: Vec<&'static str>,
     pub error: Option<UsageError>,
 }
 

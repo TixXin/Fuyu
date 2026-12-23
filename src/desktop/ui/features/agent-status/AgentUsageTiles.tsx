@@ -1,7 +1,7 @@
 import { RotateCcw } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import { IslandHoverCard } from "../../components/IslandHoverCard";
-import { creditParts, LEVEL_COLOR, peakCell, SourceIcon, usagePercentLabel, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
+import { creditParts, InlineCreditsLink, LEVEL_COLOR, peakCell, SourceIcon, usagePercentLabel, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
 import { isStale, shownUsagePercent, untilReset, usageLevel, USAGE_SOURCE_LABELS, type UsageLine, type UsageView } from "./usage";
 
 export function AgentUsageTiles({ lines, now, view, onToggle }: { lines: readonly UsageLine[]; now: number; view: UsageView; onToggle?: UsageToggle }) {
@@ -21,7 +21,7 @@ export function AgentUsageTiles({ lines, now, view, onToggle }: { lines: readonl
               <div className="agent-usage-tile" role="status" aria-label={`${text.of(name)} ${parts.full}`}>
                 <span className="agent-usage-tile__name"><SourceIcon source={line.source} size={12} onToggle={onToggle} /><span>{name}</span></span>
                 <span className="agent-usage-tile__big">{parts.value}<small>{parts.unit}</small></span>
-                <span className="agent-usage-tile__sub">{parts.detail}</span>
+                <span className="agent-usage-tile__sub agent-usage-tile__sub--credit"><span>{parts.detail}</span><InlineCreditsLink credit={line.credit} show={show} /></span>
               </div>
             </IslandHoverCard>
           );

@@ -5,6 +5,7 @@ import { AgentSessionsPanel } from "../../../src/desktop/ui/features/agent-statu
 import type { AgentSessionSummary } from "../../../src/desktop/ui/features/agent-status/api";
 import { getAgentPageExpandedHeight } from "../../../src/desktop/ui/features/agent-status/islandLayout";
 import { DEFAULT_USAGE_VIEW, type UsageView } from "../../../src/desktop/ui/features/agent-status/usage";
+import { checkCreditsLink } from "./agent-credits-link";
 import { checkUsageLayouts } from "./agent-usage-layouts";
 import { checkUsageAllHidden } from "./agent-usage-hidden";
 import { SessionLightStyleContext } from "../../../src/desktop/ui/features/agent-status/SessionLightMark";
@@ -96,6 +97,7 @@ export async function checkUsage({ root, fixture, sessions, check, chromeHeight 
   });
   check([...document.querySelectorAll(".agent-usage")].map((line) => line.getAttribute("aria-label")).join() === "Claude Code 用量,Codex 用量", "在「接入哪些 Agent」里关掉的和在额度里隐藏的都不占行");
   await checkUsageLayouts({ root, sessions, usages: wide, check });
+  await checkCreditsLink({ root, sessions, usages: wide, check });
   await checkUsageAllHidden({ root, sessions, usages, check });
 
   const host = document.createElement("div");

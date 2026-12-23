@@ -79,6 +79,7 @@ fn sample_hover_usage(provider: &str, updated_at: i64) -> HoverUsage {
         credits: None,
         wallets: vec![sample_wallet("USD", "12.50")],
         plan: None,
+        editions: Vec::new(),
         error: None,
     }
 }
@@ -209,6 +210,7 @@ fn dsh_antigravity_cursor_and_workbuddy_caches_respect_credentials_and_ttl() {
         }),
         wallets: Vec::new(),
         plan: None,
+        editions: Vec::new(),
         error: None,
     };
     workbuddy::set_cache_entry_for_test(now, Some(wb_usage.clone()));

@@ -16,6 +16,7 @@ const CACHE_MS: i64 = 30_000;
 const REFRESH_GAP_MS: i64 = 2_000;
 const MAX_SESSION_FILES: usize = 256;
 const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
+const EDITIONS: [(&str, &str); 2] = [(".workbuddy", "cn"), (".workbuddy-ai", "ai")];
 const SEVEN_DAYS_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
 fn now_ms() -> i64 {
@@ -46,6 +47,7 @@ fn empty(err: Option<UsageError>) -> HoverUsage {
         credits: None,
         wallets: Vec::new(),
         plan: None,
+        editions: Vec::new(),
         error: err,
     }
 }
@@ -139,6 +141,19 @@ fn collect_session_files(roots: &[PathBuf]) -> Vec<(SystemTime, PathBuf)> {
     files
 }
 
+fn editions(files: &[(SystemTime, PathBuf)]) -> Vec<&'static str> {
+    let mut found = Vec::new();
+    for (_, path) in files {
+        let root = path.ancestors().nth(3).and_then(Path::file_name);
+        if let Some((_, edition)) = EDITIONS.iter().find(|(folder, _)| root.is_some_and(|name| name == *folder)) {
+            if !found.contains(edition) {
+                found.push(*edition);
+            }
+        }
+    }
+    found
+}
+
 fn scan_local(now: i64) -> HoverUsage {
     let Some(home) = super::home_dir() else {
         return empty(Some(error(UsageErrorKind::NoSessions, "User home directory is unknown.")));
@@ -179,6 +194,7 @@ pub(super) fn scan_in_roots(roots: &[PathBuf], now: i64, day_start_ms: i64) -> H
             credits: Some(credits),
             wallets: Vec::new(),
             plan: None,
+            editions: editions(&files),
             error: None,
         },
         None => empty(Some(error(
@@ -322,6 +338,19 @@ mod tests {
         assert_eq!(credits.total, 50.0);
         assert_eq!(credits.total_tokens, 14_000);
         assert_eq!(credits.sessions, 2);
+
+        assert_eq!(serde_json::to_value(empty(None)).unwrap().get("editions"), None);
+        for (newest, expected) in [(&cn, ["cn", "ai"]), (&ai, ["ai", "cn"])] {
+            for (folder, file) in [(&cn, "s1.jsonl"), (&ai, "s2.jsonl")] {
+                let age = std::time::Duration::from_secs(if folder == newest { 60 } else { 600 });
+                fs::File::options().write(true).open(folder.join(file)).unwrap().set_modified(SystemTime::now() - age).unwrap();
+            }
+            let usage = scan_in_roots(&[dir.join(".workbuddy"), dir.join(".workbuddy-ai")], now, day_start);
+            assert_eq!(serde_json::to_value(&usage).unwrap()["editions"], serde_json::json!(expected));
+        }
+        let custom = dir.join("my-workbuddy");
+        fs::rename(dir.join(".workbuddy-ai"), &custom).unwrap();
+        assert!(scan_in_roots(&[custom], now, day_start).editions.is_empty());
 
         let empty_dir = dir.join("missing");
         let missing = scan_in_roots(&[empty_dir], now, day_start);

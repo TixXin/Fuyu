@@ -4,7 +4,9 @@ import { CARD_EDGE, CARD_OFFSET, cardLeft, cardTop, type HorizontalBounds } from
 import { HIDE_TOOLTIP_EVENT } from "./IconButtonTooltip";
 import "./IslandHoverCard.css";
 
-export type HoverCardLine = { text: string; color?: string; muted?: boolean };
+export type HoverCardLine = { text: string; color?: string; muted?: boolean; content?: ReactNode };
+
+const LINGER_MS = 220;
 
 type IslandHoverCardProps = {
   lines: readonly HoverCardLine[];
@@ -48,6 +50,7 @@ export function IslandHoverCard({
   placeRef.current = place;
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const pointerRef = useRef<number | null>(null);
+  const interactive = lines.some((line) => line.content !== undefined);
 
   const cancelMove = () => {
     if (moveFrameRef.current !== 0) {
@@ -92,13 +95,21 @@ export function IslandHoverCard({
     pointerRef.current = null;
     setPlace(null);
   };
+  const hideLater = () => {
+    window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(hide, LINGER_MS);
+  };
   const onPointerEnter = (event: PointerEvent) => {
+    if (interactive && placeRef.current) {
+      window.clearTimeout(timerRef.current);
+      return;
+    }
     pointerRef.current = event.clientX;
     schedule();
   };
   const onPointerMove = (event: PointerEvent) => {
     pointerRef.current = event.clientX;
-    if (!placeRef.current || cardWidthRef.current === null) return;
+    if (interactive || !placeRef.current || cardWidthRef.current === null) return;
     if (moveFrameRef.current === 0) {
       syncLeft(event.clientX);
       moveFrameRef.current = window.requestAnimationFrame(() => {
@@ -117,6 +128,7 @@ export function IslandHoverCard({
     timerRef.current = window.setTimeout(show, delayMs);
   };
   const onFocus = (event: FocusEvent) => {
+    if (interactive && placeRef.current) return;
     if (event.target instanceof Element && event.target.matches(":focus-visible")) show();
   };
 
@@ -148,10 +160,10 @@ export function IslandHoverCard({
     if (!place || !card) return;
     const size = card.getBoundingClientRect();
     cardWidthRef.current = size.width;
-    const left = cardLeft(place.center, size.width, window.innerWidth, pointerRef.current, place.bounds);
+    const left = cardLeft(place.center, size.width, window.innerWidth, interactive ? null : pointerRef.current, place.bounds);
     const top = cardTop(place.top, place.bottom, size.height, place.limit, place.minTop);
     setPos((prev) => (prev?.left === left && prev.top === top ? prev : { left, top }));
-  }, [place, lines]);
+  }, [place, lines, interactive]);
 
   const open = place !== null && !suppressed && lines.length > 0;
   return (
@@ -160,7 +172,7 @@ export function IslandHoverCard({
       className={anchorClassName ? `island-hover-card__anchor ${anchorClassName}` : "island-hover-card__anchor"}
       onPointerEnter={onPointerEnter}
       onPointerMove={onPointerMove}
-      onPointerLeave={hide}
+      onPointerLeave={interactive ? hideLater : hide}
       onPointerDown={hide}
       onFocus={onFocus}
       onBlur={hide}
@@ -169,14 +181,16 @@ export function IslandHoverCard({
       {open && createPortal(
         <div
           ref={cardRef}
-          className={cardClassName ? `island-hover-card ${cardClassName}` : "island-hover-card"}
-          role="tooltip"
+          className={["island-hover-card", interactive ? "island-hover-card--interactive" : "", cardClassName].filter(Boolean).join(" ")}
+          role={interactive ? "group" : "tooltip"}
+          onPointerDown={interactive ? (event) => event.stopPropagation() : undefined}
+          onClick={interactive ? (event) => event.stopPropagation() : undefined}
           style={{ top: pos?.top ?? place.bottom + CARD_OFFSET, left: pos?.left ?? place.center, visibility: pos === null ? "hidden" : undefined }}
         >
           {lines.map((line, index) => (
             <div key={index} className={`island-hover-card__line${line.muted ? " island-hover-card__line--muted" : ""}`}>
               {line.color && <span className="island-hover-card__dot" style={{ background: line.color }} aria-hidden="true" />}
-              <span>{line.text}</span>
+              {line.content ?? <span>{line.text}</span>}
             </div>
           ))}
         </div>,

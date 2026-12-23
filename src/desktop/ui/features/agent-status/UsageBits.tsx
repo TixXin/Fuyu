@@ -5,7 +5,8 @@ import { AgentProviderIcon } from "./AgentProviderIcon";
 import type { AgentUsageItem, AgentUsageShow, AgentUsageSource, AgentUsageStyle } from "./agentSettings";
 import type { AgentUsage } from "./api";
 import { formatUsd } from "./quotaAlerts";
-import { formatCredit, shownUsagePercent, tightestWindow, untilReset, usageLevel, usageSourceLines, usageWindows, USAGE_SOURCE_ICONS, USAGE_SOURCE_LABELS, type CreditFigures, type UsageLine, type UsageWindowCell } from "./usage";
+import { CreditsLink } from "./credits/CreditsLink";
+import { creditEditions, formatCredit, shownUsagePercent, tightestWindow, untilReset, usageLevel, usageSourceLines, usageWindows, USAGE_SOURCE_ICONS, USAGE_SOURCE_LABELS, type CreditFigures, type UsageLine, type UsageWindowCell } from "./usage";
 
 export const LEVEL_COLOR = { low: "var(--mint-text, var(--color-agent-idle))", medium: "var(--color-agent-waiting)", high: "var(--color-warning)" } as const;
 
@@ -28,6 +29,11 @@ export function creditParts(credit: CreditFigures, text: Translations["agent"]["
   const full = text.credits(today, value);
   const remaining = show === "remaining";
   return { value, unit: text.creditsUnit, detail: remaining ? text.noBalance : text.creditsToday(today), full: remaining ? `${full} · ${text.noBalance}` : full };
+}
+
+export function InlineCreditsLink({ credit, show }: { credit: CreditFigures; show?: AgentUsageShow }) {
+  const [edition] = creditEditions(credit);
+  return edition && show === "remaining" ? <CreditsLink edition={edition} /> : null;
 }
 
 export function useWindowCells() {
@@ -54,7 +60,13 @@ export function useLineHover(show: AgentUsageShow = "used") {
       const plan = line.credit.kind === "credits" ? line.credit.plan : null;
       const planLine = plan ? [{ text: t.claudeUsage.workbuddyPlan(t.claudeUsage.workbuddyPlans[plan] ?? plan), muted: true }] : [];
       const hintLine = line.credit.kind === "credits" ? [{ text: t.claudeUsage.workbuddyQuotaHint, muted: true }] : [];
-      return [{ text: name }, { text: creditParts(line.credit, t.agent.usage).full, muted: true }, ...planLine, ...hintLine];
+      const editions = creditEditions(line.credit);
+      const named = editions.length > 1;
+      const links = editions.map((edition) => ({
+        text: named ? t.agent.usage.viewCreditsOf[edition] : t.agent.usage.viewCredits,
+        content: <CreditsLink edition={edition} inCard named={named} />,
+      }));
+      return [{ text: name }, { text: creditParts(line.credit, t.agent.usage).full, muted: true }, ...planLine, ...hintLine, ...links];
     }
     const rows = cellsOf(line.usage).map((cell) => {
       const reset = untilReset(cell.window.resetsAt, now);

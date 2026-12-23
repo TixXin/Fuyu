@@ -207,8 +207,22 @@
   outline-offset: 2px;
 }
 
-.agent-usage__credit {
+.agent-usage__credit-line {
   grid-column: 2 / -1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.agent-usage--credit {
+  height: auto;
+  min-height: 22px;
+}
+
+.agent-usage__credit {
+  max-width: 100%;
   min-width: 0;
   overflow: hidden;
   color: var(--text-2);

@@ -84,9 +84,10 @@ CodexBar、token-monitor 也明确写了不读、不解密桌面端的加密令�
 ### 甲：查看积分按钮
 
 - 国内版打开 `https://www.workbuddy.cn/profile/plans-usage`。CodexBar 的文档写明这是官方的「套餐与用量」页。浏览器没登录时要先登录。
-- 国际版的对应地址推断是 `https://www.workbuddy.ai/profile/plans-usage`，**没核实**：两个网站对不存在的地址也返回 200，光看状态码判断不了，要登录后点一次。
+- 国际版打开 `https://www.workbuddy.ai/profile/plans-usage`。两个网站对不存在的地址也返回 200，光看状态码判断不了；依据是两个官网自己的公开脚本（2026-12-23 读取）：买完套餐都跳到本站的 `/profile/plans-usage`，国际版的路由表里也有 `/plans-usage`。登录后的页面没有看过。
 - 直接打开应用内的积分页：只找到 `workbuddy://settings`（Linux 打包文件里的设置入口）和 `workbuddy://settings/appearance`，没找到积分页的链接。真机上能用再换过去。
-- 文案从「读不到余额，请在 WorkBuddy 的账户里看」改成「可用积分请在 WorkBuddy 里看」，旁边放按钮，中英文都改。
+- 文案不改，「读不到余额」旁边放「查看积分」按钮，中英文都有。
+- **B130 已做**：Agent 页各布局、用量总览和 Agent 页的悬停卡片都有；浏览器打不开时按钮改成复制网址。收起条用量环的悬停卡片画在岛外、鼠标点不到，仍只有文字。
 
 ### 乙：可选显示可用积分
 

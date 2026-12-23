@@ -109,6 +109,7 @@ fn empty(err: Option<UsageError>) -> HoverUsage {
         credits: None,
         wallets: Vec::new(),
         plan: None,
+        editions: Vec::new(),
         error: err,
     }
 }
@@ -392,6 +393,7 @@ pub(super) fn parse_api_balance(text: &str, now: i64) -> Result<HoverUsage, Usag
         credits: None,
         wallets,
         plan: None,
+        editions: Vec::new(),
         error: None,
     })
 }
@@ -443,6 +445,7 @@ pub(super) fn parse_account_summary(text: &str, now: i64) -> Result<HoverUsage, 
         credits: None,
         wallets,
         plan: None,
+        editions: Vec::new(),
         error: None,
     })
 }
