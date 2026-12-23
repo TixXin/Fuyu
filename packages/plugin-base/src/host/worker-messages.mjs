@@ -11,7 +11,8 @@ export function dispatchWorkerNotify(pool, slot, method, params) {
   if (method === "worker.state") {
     if (typeof params?.load?.cpuRatio === "number") slot.cpuRatio = params.load.cpuRatio;
     for (const st of Array.isArray(params?.plugins) ? params.plugins : []) {
-      if (!slot.assigned.has(st?.id)) continue;
+      if (!slot.assigned.has(st?.id) || (slot.replacing?.get(st.id) ?? 0) > (params.round ?? 0)) continue;
+      slot.replacing?.delete(st.id);
       const prev = pool.statuses.get(st.id)?.state;
       pool.statuses.set(st.id, { ...st, tier: "worker" });
       if (prev === "running" && st.state !== "running") {
@@ -26,7 +27,11 @@ export function dispatchWorkerNotify(pool, slot, method, params) {
   } else if (method === "worker.log") {
     const cleanLog = sanitizeWorkerLog(slot, params, pool.entryOfId);
     if (cleanLog) pool.logs?.push(cleanLog);
+    if (cleanLog?.plugin) pool.devLog?.remoteLogger(cleanLog.plugin, cleanLog);
+  } else if (method === "worker.console" && slot.assigned.has(params?.plugin)) {
+    pool.devLog?.remoteConsole(params.plugin, params);
   } else if (method === "worker.fault" && slot.assigned.has(params?.plugin)) {
+    pool.devLog?.fault(params.plugin, params.message ?? "worker fault");
     pool.gate?.fault(params.plugin, new Error(params.message ?? "worker fault"));
   } else if (method === "clients.publish" && slot.assigned.has(params?.plugin)) {
     pool.onClientMessage?.(params);

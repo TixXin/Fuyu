@@ -351,7 +351,7 @@ claude mcp add --scope project fuyu-plugin -- npx fuyu-plugin dev-mcp
 }
 ```
 
-Claude Code 在项目文件夹里启动它，所以不用写路径；第一次用项目里的服务器时它会问一句。Windows 上（不是 WSL）`npx` 要经 `cmd /c`：`claude mcp add --scope project fuyu-plugin -- cmd /c npx fuyu-plugin dev-mcp`。
+Claude Code 在项目文件夹里启动它，所以不用写路径；第一次用项目里的服务器时它会问一句。Windows 上（不是 WSL）`npx` 要经 `cmd /c`：`claude mcp add --scope project fuyu-plugin -- cmd /c npx fuyu-plugin dev-mcp`。在 PowerShell 里后面还要带参数（例如 `--data-dir <文件夹>`）时，把开头的 `claude` 写成 `claude.cmd`：PowerShell 调 `claude.ps1` 会吃掉 `--`，报 `unknown option '--data-dir'`。
 
 **Codex**：写进 `~/.codex/config.toml`，`cwd` 写插件文件夹的绝对路径：
 

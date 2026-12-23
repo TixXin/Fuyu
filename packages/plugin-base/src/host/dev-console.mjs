@@ -5,11 +5,10 @@ import { createServer } from "node:http";
 import inspector from "node:inspector";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
-import { Context } from "cordis";
 import { MEMBER_NAME, SERVICE_NAME } from "../services.mjs";
-import { pluginId } from "./clients.mjs";
+import { emitTo, listeningIn, readListening } from "./dev-listening.mjs";
 import { DEV_LOG_DIR } from "./dev-log.mjs";
-import { eventKey, serviceError } from "./services.mjs";
+import { serviceError } from "./services.mjs";
 
 export const DEV_CONSOLE_FILE = "console.json";
 export const DEV_CONSOLE_PROTOCOL = 1;
@@ -54,12 +53,13 @@ function checkName(kind, value, pattern, example) {
 }
 
 export class DevConsole {
-  constructor({ dir, devLog, services, activities = null }) {
+  constructor({ dir, devLog, services, activities = null, remoteFor = null }) {
     this.folder = join(dir, DEV_LOG_DIR);
     this.file = join(this.folder, DEV_CONSOLE_FILE);
     this.devLog = devLog;
     this.services = services;
     this.activities = activities;
+    this.remoteFor = remoteFor;
     this.running = null;
   }
 
@@ -182,33 +182,30 @@ export class DevConsole {
     }
   }
 
-  emit(plugin, { service, event, data }) {
+  async emit(plugin, { service, event, data }) {
     checkName("a service name", service, SERVICE_NAME, '"timers/v1"');
     checkName("an event name", event, MEMBER_NAME, '"changed"');
-    const listening = this.listening(plugin);
+    const listening = await this.listening(plugin);
     const delivered = listening.services.filter((entry) => entry.service === service && entry.event === event).reduce((sum, entry) => sum + entry.count, 0);
-    if (delivered > 0) this.services.root.emit({ [Context.filter]: (ctx) => pluginId(ctx) === plugin }, eventKey(service, event), data ?? null);
+    if (delivered > 0) {
+      const sent = this.remoteFor?.("dev.emit", plugin, { service, event, data: data ?? null });
+      if (sent) await sent;
+      else emitTo(this.services, plugin, { service, event, data });
+    }
     return { delivered, listening };
   }
 
-  press(plugin, { id, button }) {
+  async press(plugin, { id, button }) {
     if (typeof id !== "string" || !id || typeof button !== "string" || !button) throw refused("bad-params", "press needs { id, button }: the activity and the button the user pressed", 400);
     if (!this.activities) throw refused("not-ready", "this plugin host has no activities", 409);
-    const listening = this.listening(plugin);
-    if (listening.activities > 0) this.activities.deliver({ plugin, id, button });
+    const listening = await this.listening(plugin);
+    if (listening.activities > 0) await this.activities.deliver({ plugin, id, button });
     return { delivered: listening.activities, listening };
   }
 
-  listening(plugin) {
-    const counts = new Map();
-    for (const [service, entries] of this.services.listening) {
-      for (const { ctx, event } of entries) {
-        if (pluginId(ctx) !== plugin) continue;
-        const key = `${service} ${event}`;
-        counts.set(key, (counts.get(key) ?? 0) + 1);
-      }
-    }
-    const services = [...counts].map(([key, count]) => ({ service: key.split(" ")[0], event: key.split(" ")[1], count })).sort((a, b) => `${a.service} ${a.event}`.localeCompare(`${b.service} ${b.event}`));
-    return { services, activities: this.activities?.listeners?.get(plugin)?.size ?? 0 };
+  async listening(plugin) {
+    const elsewhere = this.remoteFor?.("dev.listening", plugin);
+    if (elsewhere) return readListening(await elsewhere.catch(() => null));
+    return listeningIn(this, plugin);
   }
 }

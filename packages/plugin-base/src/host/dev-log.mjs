@@ -52,6 +52,18 @@ function unpatchConsole() {
   original = null;
 }
 
+export function forwardConsole(isDev, send) {
+  const sink = (plugin, level, args) => {
+    if (isDev(plugin)) send({ plugin, level, text: formatted(args).slice(0, WINDOW_TEXT_LIMIT) });
+  };
+  sinks.add(sink);
+  patchConsole();
+  return () => {
+    sinks.delete(sink);
+    unpatchConsole();
+  };
+}
+
 export class DevLog {
   constructor({ dir, ctx, limit = DEV_LOG_LIMIT, info = () => ({ pid: process.pid, node: process.versions.node }) }) {
     this.dir = dir;
@@ -166,6 +178,15 @@ export class DevLog {
     if (!plugin || (entry.type === "error" && this.faults.get(plugin) === entry.text)) return;
     const level = LEVELS.has(entry.type) ? entry.type : "info";
     this.write(plugin, { kind: "log", level, source: "logger", name: entry.name, text: entry.text });
+  }
+
+  remoteConsole(plugin, { level, text }) {
+    if (typeof text === "string") this.write(plugin, { kind: "log", level: LEVELS.has(level) ? level : "info", source: "console", text: text.slice(0, WINDOW_TEXT_LIMIT) });
+  }
+
+  remoteLogger(plugin, { type, name, text }) {
+    if (!plugin || (type === "error" && this.faults.get(plugin) === text)) return;
+    this.write(plugin, { kind: "log", level: LEVELS.has(type) ? type : "info", source: "logger", name, text });
   }
 
   windowRecords(plugin, window, records) {

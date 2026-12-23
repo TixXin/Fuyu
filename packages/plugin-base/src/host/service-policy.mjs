@@ -35,9 +35,10 @@ export function networkRulesOf(ctx) {
   };
 }
 
-export function createStatusExtras({ gate, report, services, ctx, commands, http, activation, unloading, devLog, instances, peer, workerPool, isolated = null }) {
+export function createStatusExtras({ gate, report, services, ctx, commands, http, activation, unloading, devLog, instances, peer, workerPool, isolated = null, merge }) {
   return {
     gate,
+    merge,
     usage: report,
     services: () => services.list(),
     clients: () => ctx.clients.list(),

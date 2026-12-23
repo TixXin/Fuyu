@@ -23,6 +23,7 @@
     "packages/plugin-base/test/activities.test.mjs",
     "packages/plugin-base/test/mcp-tools.test.mjs",
     "packages/plugin-base/test/mcp-tools-remote.test.mjs",
+    "packages/plugin-base/test/dev-worker.test.mjs",
     "packages/plugin-base/test/testing-app.test.mjs",
     "packages/plugin-cli/src/app/",
     "packages/plugin-cli/test/engines.test.mjs",
