@@ -10,7 +10,7 @@ import { createTestHost } from "@fuyu/plugin-base/testing";
 import { build, installPackage, pack } from "@fuyu/plugin-cli";
 import { aiV1, approvalsV1 } from "@fuyu/plugin-services";
 import { installed, layoutOf } from "../../../plugins/v3/official/antigravity-approval/src/install.ts";
-import { commitConfigPatch, DEFAULT_CONFIG, METHODS, STRICTEST_CONFIG } from "../../../plugins/v3/official/antigravity-approval/src/model.ts";
+import { commitConfigPatch, DEFAULT_CONFIG, mergePrefixes, METHODS, STRICTEST_CONFIG } from "../../../plugins/v3/official/antigravity-approval/src/model.ts";
 import { TEXT } from "../../../plugins/v3/official/antigravity-approval/src/text.ts";
 import { apply } from "../../../plugins/v3/official/antigravity-approval/src/host.ts";
 import { TRIAGE_TIMEOUT_MS } from "../../../plugins/v3/official/antigravity-approval/src/triage.ts";
@@ -79,7 +79,7 @@ test("damaged settings without a backup turn the strictest mode on and say so un
       const host = runOfficialHost(t, apply, { dataDir, services: { "approvals/v1": {}, "ai/v1": { status: async () => ({ ready: false, local: false }) } }, extras: { effect: (run) => disposers.push(run()) } });
       try {
         const opened = await host.call(METHODS.state);
-        assert.deepEqual([opened.settingsLost, opened.config.mode, opened.config.skipReadOnly, opened.config.followCliRules], lost ? [true, "strict", false, false] : [false, "turbo", true, true]);
+        assert.deepEqual([opened.settingsLost, opened.config.mode, opened.config.skipReadOnly, opened.config.followCliRules], lost ? [true, "strict", true, false] : [false, "turbo", true, true]);
         const picked = await host.call(METHODS.setConfig, { mode: "turbo" });
         assert.deepEqual([picked.settingsLost, picked.config.mode], [false, "turbo"]);
       } finally {
@@ -197,6 +197,13 @@ test("save failure throws back to caller without mutating active config, rolls b
     assert.equal(state.installed, false);
     assert.equal(installed(layout), false);
   });
+});
+
+test("lines typed against an old list are joined with the list that came back", () => {
+  assert.deepEqual(mergePrefixes([], ["pnpm test"], ["ls", "git status"]), ["ls", "git status", "pnpm test"]);
+  assert.deepEqual(mergePrefixes(["ls", "rm"], ["ls", "pnpm test"], ["ls", "rm", "git status"]), ["ls", "git status", "pnpm test"]);
+  assert.deepEqual(mergePrefixes(["ls"], ["ls", "du"], ["ls"]), ["ls", "du"]);
+  assert.deepEqual(mergePrefixes(["ls"], [], ["ls"]), []);
 });
 
 test("corrupted config files without a backup fall back to the strictest mode", async () => {

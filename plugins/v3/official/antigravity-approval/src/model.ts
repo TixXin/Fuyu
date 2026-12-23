@@ -16,7 +16,7 @@ export interface ApprovalConfig {
 }
 
 export const DEFAULT_CONFIG: ApprovalConfig = { mode: "turbo", skipReadOnly: true, followCliRules: true, allowPrefixes: [], allowCloudAi: false };
-export const STRICTEST_CONFIG: ApprovalConfig = { ...DEFAULT_CONFIG, mode: "strict", skipReadOnly: false, followCliRules: false };
+export const STRICTEST_CONFIG: ApprovalConfig = { ...DEFAULT_CONFIG, mode: "strict", followCliRules: false };
 export const MAX_PREFIXES = 50;
 export const MAX_PREFIX_LENGTH = 200;
 
@@ -53,6 +53,12 @@ export function normalizePrefixes(raw: unknown): string[] | null {
     if (seen.size >= MAX_PREFIXES) break;
   }
   return [...seen];
+}
+
+export function mergePrefixes(seen: readonly string[], typed: readonly string[], current: readonly string[]): string[] {
+  const removed = new Set(seen.filter((prefix) => !typed.includes(prefix)));
+  const added = typed.filter((prefix) => !seen.includes(prefix) && !current.includes(prefix));
+  return normalizePrefixes([...current.filter((prefix) => !removed.has(prefix)), ...added]) ?? [];
 }
 
 function modeOf(source: Record<string, unknown>, base: ApprovalMode): ApprovalMode {
