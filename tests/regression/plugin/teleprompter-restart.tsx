@@ -22,13 +22,14 @@ const share = () => {
   return el ? el.scrollTop / (el.scrollHeight - el.clientHeight) : 0;
 };
 
-function startPlugin(instance: string, first: Partial<PlaybackState>) {
+function startPlugin(instance: string, first: Partial<PlaybackState>, pauseOnHover = false) {
   let playback: PlaybackState = { activeId: script.id, playing: false, progress: 0, revision: 0, ...first };
   let alive = true;
+  let pointer: TeleprompterSnapshot["pointer"];
   let at = Date.now();
   const calls: string[] = [];
   const listeners = new Set<(next: TeleprompterSnapshot) => void>();
-  const snapshot = (): TeleprompterSnapshot => ({ scripts: [script], settings: { ...DEFAULT_SETTINGS, speed: 20, countdownSec: 3, pauseOnHover: false }, playback, instance, at: (at += 1) });
+  const snapshot = (): TeleprompterSnapshot => ({ scripts: [script], settings: { ...DEFAULT_SETTINGS, speed: 20, countdownSec: 3, pauseOnHover }, playback, instance, pointer, at: (at += 1) });
   const ctx = {
     host: {
       on: (_topic: string, listener: (next: TeleprompterSnapshot) => void) => {
@@ -52,7 +53,11 @@ function startPlugin(instance: string, first: Partial<PlaybackState>) {
   const View = component as unknown as ComponentType;
   const root = createRoot(document.getElementById("root")!);
   root.render(<View />);
-  return { calls, die: () => (alive = false), remove: () => root.unmount() };
+  const point = (next: TeleprompterSnapshot["pointer"]) => {
+    pointer = next;
+    for (const listener of listeners) listener(snapshot());
+  };
+  return { calls, point, die: () => (alive = false), remove: () => root.unmount() };
 }
 
 try {
@@ -74,6 +79,32 @@ try {
   await until(() => share() > back, "讲稿接着往下滚");
   check(second.calls.filter((method) => method === METHODS.resume).length === 1, "只交一次");
   second.remove();
+
+  const badge = () => document.querySelector(".fuyu-prompter__badge") !== null;
+  const stage = () => document.querySelector<HTMLElement>(".fuyu-prompter__stage")!;
+  const stands = async (text: string) => {
+    await until(badge, `${text}：显示悬停暂停`);
+    const at = share();
+    await wait(400);
+    check(share() === at, `${text}：讲稿停住`);
+  };
+  const rolls = async (text: string) => {
+    const at = share();
+    await until(() => !badge() && share() > at, text);
+  };
+  const third = startPlugin("third", { playing: true, revision: 1, resumed: true }, true);
+  await until(() => share() > 0, "鼠标不在窗口里时照常滚");
+  third.point("hovering");
+  await stands("窗口没有焦点，鼠标移进来");
+  third.point("outside");
+  await rolls("鼠标移走后接着滚");
+  third.point("inside");
+  await rolls("鼠标在窗口里但不算悬停时照常滚");
+  stage().dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+  await stands("窗口有焦点，鼠标移到讲稿上");
+  third.point("outside");
+  await rolls("网页没收到离开、但鼠标已经不在窗口里时接着滚");
+  third.remove();
   results.textContent = messages.join("\n");
   results.dataset.result = "passed";
 } catch (error) {

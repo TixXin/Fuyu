@@ -243,9 +243,26 @@ test("@fuyu/teleprompter pops the script out into its own window and back, and n
   assert.equal(window?.alwaysOnTop, true);
   host.expectPublished("teleprompter:changed", { windowOpen: true });
 
+  const pointerAfter = async (type, extra) => {
+    await host.windowEvent("prompter", type, extra);
+    await host.idle();
+    return (await host.call(METHODS.snapshot)).pointer;
+  };
+  assert.equal((await host.call(METHODS.snapshot)).pointer, undefined, "a Fuyu that never reports the pointer changes nothing");
+  await pointerAfter("focused", { focused: true });
+  assert.equal(await pointerAfter("pointer", { inside: true }), "inside", "the page sees the pointer itself while its window has focus");
+  assert.equal(await pointerAfter("focused", { focused: false }), "inside", "a pointer resting on the play button does not stop the script when another app comes to the front");
+  assert.equal(await pointerAfter("pointer", { inside: false }), "outside");
+  assert.equal(await pointerAfter("pointer", { inside: true }), "hovering");
+  assert.equal(await pointerAfter("focused", { focused: true }), "inside", "a click hands over to the page");
+  await pointerAfter("focused", { focused: false });
+  await pointerAfter("pointer", { inside: false });
+  await pointerAfter("pointer", { inside: true });
+
   await host.windowEvent("prompter", "closed");
   await host.idle();
   host.expectPublished("teleprompter:changed", { windowOpen: false });
+  assert.equal((await host.call(METHODS.snapshot)).pointer, undefined, "the next window starts fresh");
 
   await host.call(METHODS.popOut, null, { window: "island" });
   const back = await host.call(METHODS.popIn, null, { window: "island" });

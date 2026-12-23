@@ -98,6 +98,10 @@ export interface PluginWindowPatch {
 
 export interface PluginWindowEvent {
   windowId: string;
+  /**
+   * `"focused"`, `"moved"`, `"resized"`, `"closed"`, `"suppressed"`, `"restored"`, or `"pointer"`: on macOS, the pointer
+   * entered (`inside: true`) or left the window, with or without focus. Ignore types you do not know.
+   */
   type: string;
   [key: string]: unknown;
 }

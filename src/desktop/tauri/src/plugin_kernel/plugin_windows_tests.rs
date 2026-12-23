@@ -2,7 +2,8 @@ use super::{
     clickable_area, desktop_window_suppressed, effective_desktop_window_visible,
     hit_test::{point_in_interactive_rects, InteractiveRect},
     plan_after_window_change, plan_desktop_layer_sync, plan_layer_change_visibility,
-    plan_reattach_desktop_window, plan_waiting, should_allow_driver_focus, should_allow_driver_show,
+    plan_reattach_desktop_window, plan_waiting, pointer::pointer_payload, should_allow_driver_focus,
+    should_allow_driver_show,
     AfterWindowChangeAction, ClickableArea, LayerVisibilityAction, PluginWindowInfo, ReattachAction, WINDOW_PREFIX,
 };
 
@@ -73,6 +74,14 @@ fn a_see_through_window_is_solid_only_while_it_waits() {
     assert_eq!(plan_waiting(&faint(true), area, true).opacity, 1.0);
     assert_eq!(plan_waiting(&faint(true), None, true).opacity, 0.15);
     assert_eq!(plan_waiting(&faint(false), None, true).opacity, 0.15, "hidden before the plugin came back");
+}
+
+#[test]
+fn the_pointer_event_names_its_window_and_says_whether_the_pointer_is_inside() {
+    assert_eq!(
+        pointer_payload("@a/pad", "main", "plugin-window-1", true),
+        serde_json::json!({ "pluginId": "@a/pad", "windowId": "main", "label": "plugin-window-1", "type": "pointer", "inside": true })
+    );
 }
 
 fn capability(raw: &str) -> (Vec<String>, Vec<String>) {

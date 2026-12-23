@@ -9,7 +9,7 @@ mod bounds;
 use super::plugin_windows::{
     closed_payload, dispatch_window_event, effective_desktop_window_visible,
     hit_test,
-    manager, plan_desktop_layer_sync, plan_layer_change_visibility, should_allow_driver_focus,
+    manager, plan_desktop_layer_sync, plan_layer_change_visibility, pointer, should_allow_driver_focus,
     should_allow_driver_show, window_url_with_options, CreateWindow, LayerVisibilityAction,
     WindowDriver, WindowPatch,
 };
@@ -573,6 +573,7 @@ impl WindowDriver for TauriWindowDriver {
                     .map_err(|error| error.to_string())?;
             }
         }
+        pointer::recheck(&window);
         Ok(())
     }
 
@@ -653,6 +654,7 @@ impl WindowDriver for TauriWindowDriver {
 }
 
 fn attach_events(window: &WebviewWindow, plugin_id: String, window_id: String, label: String) {
+    pointer::watch(window, plugin_id.clone(), window_id.clone(), label.clone());
     let tracked = window.clone();
     window.on_window_event(move |event| {
         let scale = || {

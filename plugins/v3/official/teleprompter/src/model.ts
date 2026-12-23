@@ -44,6 +44,8 @@ export interface StoredTeleprompter {
   sample?: boolean;
 }
 
+export type WindowPointer = "hovering" | "inside" | "outside";
+
 export interface TeleprompterSnapshot {
   scripts: PrompterScript[];
   settings: PrompterSettings;
@@ -51,6 +53,7 @@ export interface TeleprompterSnapshot {
   sample?: boolean;
   canPopOut?: boolean;
   windowOpen?: boolean;
+  pointer?: WindowPointer;
   instance?: string;
   at: number;
 }
