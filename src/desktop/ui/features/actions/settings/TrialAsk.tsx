@@ -2,12 +2,10 @@ import { useId, useState } from "react";
 import type { ActionRunParams, ActionRunResult } from "@fuyu/plugin-services";
 import { SettingsInput } from "../../../components/settings/SettingsInput";
 import { useErrorText, useLocale, useTranslation } from "../../../i18n";
-import { authorLine } from "../island/runModel.ts";
-import { textOf } from "./draft.ts";
+import { authorLine, draftOf, paramSpec, paramValuesOf, type ParamSpec } from "../island/runModel.ts";
 import { actionsClient } from "./useActionList.ts";
 
 type Extra = Pick<ActionRunParams, "params" | "confirmed" | "content">;
-type ParamValue = string | number | boolean;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -19,51 +17,57 @@ export function TrialAsk({ actionId, result, extra, onContinue }: { actionId: st
   const { locale } = useLocale();
   const lang = locale === "en" ? "en" : "zh-CN";
   const base = useId();
-  const asked = (result.params ?? []).filter(isObject);
-  const [values, setValues] = useState<Record<string, ParamValue>>(() =>
-    Object.fromEntries(asked.map((param) => [String(param.id), (param.value ?? param.default ?? (param.type === "boolean" ? false : "")) as ParamValue])),
-  );
+  const [asked] = useState(() => (result.params ?? []).filter(isObject).map((param) => paramSpec({ ...param, value: param.value ?? param.default }, lang)).filter((field): field is ParamSpec => field !== null));
+  const [draft, setDraft] = useState(() => draftOf(asked));
+  const [bad, setBad] = useState<readonly string[]>([]);
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const [always, setAlways] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const set = (id: string, value: string | boolean) => {
+    setDraft((now) => ({ ...now, [id]: value }));
+    setBad((now) => now.filter((item) => item !== id));
+  };
 
   if (result.state === "needs-params") {
     return (
       <form className="actions-trial__ask" data-ask="params" onSubmit={(event) => {
         event.preventDefault();
-        onContinue({ ...extra, params: { ...(extra.params ?? {}), ...values } });
+        const checked = paramValuesOf(asked, draft);
+        setBad(checked.bad);
+        if (checked.bad.length === 0) onContinue({ ...extra, params: { ...(extra.params ?? {}), ...checked.values } });
       }}>
         <span className="actions-trial__ask-title">{t.trialParams}</span>
-        {asked.map((param) => {
-          const id = String(param.id);
-          const value = values[id];
-          const label = textOf(param.label, lang) || id;
-          if (param.type === "boolean") {
+        {asked.map(({ id, label, type, options }) => {
+          const value = draft[id];
+          if (type === "boolean") {
             return (
               <label key={id} className="actions-check">
-                <input type="checkbox" checked={value === true} onChange={(event) => setValues((now) => ({ ...now, [id]: event.target.checked }))} />
+                <input type="checkbox" checked={value === true} onChange={(event) => set(id, event.target.checked)} />
                 <span>{label}</span>
               </label>
             );
           }
-          if (param.type === "select" && Array.isArray(param.options)) {
+          if (type === "select") {
             return (
               <label key={id} className="actions-trial__param">
                 <span>{label}</span>
-                <select className="settings-input actions-trial__select" value={String(value ?? "")} onChange={(event) => setValues((now) => ({ ...now, [id]: event.target.value }))}>
-                  {param.options.map((option) => (
-                    <option key={String(option)} value={String(option)}>
-                      {String(option)}
+                <select className="settings-input actions-trial__select" value={String(value)} onChange={(event) => set(id, event.target.value)}>
+                  {options.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
                     </option>
                   ))}
                 </select>
               </label>
             );
           }
+          const invalid = bad.includes(id);
           return (
             <label key={id} className="actions-trial__param" htmlFor={`${base}-${id}`}>
               <span>{label}</span>
-              <SettingsInput id={`${base}-${id}`} value={String(value ?? "")} inputMode={param.type === "number" ? "decimal" : undefined} onChange={(event) => setValues((now) => ({ ...now, [id]: param.type === "number" ? Number(event.target.value) : event.target.value }))} />
+              <SettingsInput id={`${base}-${id}`} value={String(value)} inputMode={type === "number" ? "decimal" : undefined} aria-invalid={invalid || undefined} onChange={(event) => set(id, event.target.value)} />
+              {invalid ? <span className="actions-row__error" role="alert">{translation.actions.params.badNumber}</span> : null}
             </label>
           );
         })}

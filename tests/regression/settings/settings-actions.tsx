@@ -59,6 +59,7 @@ windowServices.provide(commandsV1, { list: () => ({ items: commands }), run: () 
 const listed = () => ({ actions: [...docs.values()].map(entryOf), broken: [{ file: "old.fuyu-action.json", id: null, errors: [{ path: "steps", message: "must have 1 to 20 steps" }] }] });
 
 let confirmed = false;
+let asksForNumber = false;
 const provider = windowServices.provide(actionsV1, {
   list: () => {
     if (stateUnreadable) throw Object.assign(new Error("unreadable"), { code: "state-unreadable" });
@@ -83,6 +84,7 @@ const provider = windowServices.provide(actionsV1, {
   run: (params): ActionRunResult => {
     runs.push(params);
     const base: ActionRunResult = { runId: params.runId ?? "r", actionId: params.id, state: "done", output: null, shown: [], ai: null, error: null };
+    if (asksForNumber && !params.params) return { ...base, state: "needs-params", params: [{ id: "ratio", label: "Ratio", type: "number", default: 2 }] };
     if (params.id === "local/aisumm01" && !params.confirmed && !confirmed) {
       return { ...base, state: "needs-confirm", input: params.input, confirm: { risk: "medium", reason: "first", content: "shown-1", sentences: [{ "zh-CN": "会把你的文字交给 AI", en: "Gives your text to AI" }], commands: [], typed: [] } };
     }
@@ -325,6 +327,36 @@ try {
   check(lastRun?.confirmed === true && lastRun?.content === "shown-1" && lastRun?.trace === true && lastRun?.surface === "settings" && lastRun?.input === "很长的一段文字，需要总结成一句话。", "It runs again with the yes, the same input and trace on");
   check(trial.element.querySelectorAll("[data-status='ok']").length === 2 && trial.element.querySelector(".actions-trial__step pre")?.textContent === "一句话", "Each step shows its state and output");
   check(trial.element.querySelector(".actions-trial__shown") && trial.element.textContent?.includes(t.trialAiCloud), "What the island would show and where AI ran are listed");
+
+  asksForNumber = true;
+  await click(trial.element.querySelector("[data-action='trial']"));
+  await until(() => trial.element.querySelector("[data-ask='params'] input"), "the number to fill in");
+  const number = () => trial.element.querySelector<HTMLInputElement>("[data-ask='params'] input")!;
+  check(number().value === "2", "Trial: a number starts from its default");
+  for (const typed of ["-", "-1", "-1.", "-1.5"]) {
+    await setValue(number(), typed);
+    check(number().value === typed, `Trial: a number field keeps "${typed}" while typing`);
+  }
+  await setValue(number(), "-1.5x");
+  const runsBefore = runs.length;
+  await click(trial.element.querySelector("[data-ask='params'] [type='submit']"));
+  check(runs.length === runsBefore && number().getAttribute("aria-invalid") === "true", "Trial: something that is not a number is marked and not sent");
+  await setValue(number(), "-1.5");
+  await click(trial.element.querySelector("[data-ask='params'] [type='submit']"));
+  await until(() => runs.length === runsBefore + 1, "the run with the number");
+  check(runs[runs.length - 1].params?.ratio === -1.5, "Trial: the number goes out as a number");
+  asksForNumber = false;
+
+  const prompting = stage("prompting");
+  await prompting.render();
+  await until(() => prompting.element.querySelector("[data-action-id='local/aisumm01'] [data-action='edit']"), "the AI action");
+  await click(prompting.element.querySelector("[data-action-id='local/aisumm01'] [data-action='edit']"));
+  await until(() => prompting.element.querySelector("[data-step='1']"), "its steps");
+  await choose(prompting.element.querySelector("[data-step='1']")!, t.fields.aiMode, "custom");
+  const prompt = () => [...prompting.element.querySelectorAll<HTMLElement>("[data-step='1'] .actions-field")].find((field) => field.querySelector(".actions-field__label")?.textContent === t.fields.aiPrompt)?.querySelector("textarea");
+  await setValue(prompt(), "");
+  check(prompt()?.value === "", "Steps: clearing the custom prompt leaves its field open to type in");
+  prompting.element.remove();
 
   const market = stage("market");
   await market.render();

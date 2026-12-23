@@ -54,7 +54,7 @@ export function iconOf(doc: unknown): string | null {
   return isObject(doc) && typeof doc.icon === "string" && doc.icon !== "" ? doc.icon : null;
 }
 
-function paramSpec(raw: unknown, lang: Lang): ParamSpec | null {
+export function paramSpec(raw: unknown, lang: Lang): ParamSpec | null {
   if (!isObject(raw) || typeof raw.id !== "string" || !PARAM_TYPES.has(String(raw.type))) return null;
   const type = raw.type as ParamSpec["type"];
   const options = Array.isArray(raw.options) ? raw.options.filter((item): item is string => typeof item === "string") : [];

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkAction } from "../../../packages/plugin-market/src/actions/index.mjs";
-import { copyAsLocal, defaultStep, groupProblems, insertAt, moveStep, newLocalId, setInput, variablesAt, variableToken, withStepId } from "../../../src/desktop/ui/features/actions/settings/draft.ts";
+import { copyAsLocal, defaultStep, groupProblems, insertAt, moveStep, newLocalId, setInput, setStepField, variablesAt, variableToken, withStepId } from "../../../src/desktop/ui/features/actions/settings/draft.ts";
 import { followSiteTitle, SEARCH_SITES, TEMPLATE_KEYS, templateDoc } from "../../../src/desktop/ui/features/actions/settings/templates.ts";
 
 const STEP_TYPES = ["transform", "show", "copy", "paste", "openUrl", "todo", "note", "http", "ai", "command", "run"];
@@ -125,4 +125,12 @@ test("picking another site renames a search action whose name the user has not c
   assert.equal(pick(templateDoc("search", "zh-CN"), "https://example.com/?q={{input|url}}").title, "用 Google 搜");
   const doc = templateDoc("search", "zh-CN");
   assert.equal(followSiteTitle(doc, 0, "text"), doc);
+});
+
+test("clearing the prompt of a custom AI step keeps the step custom and asks for a prompt", () => {
+  let doc = { format: 1, id: "local/abcd1234", title: "Ask", accepts: { input: "text" }, steps: [{ type: "ai", prompt: "Shorten it", text: "{{input}}" }] };
+  doc = setStepField(doc, 0, "prompt", "");
+  assert.equal(doc.steps[0].prompt, "");
+  assert.deepEqual(checkAction(doc).errors.map((error) => error.path), ["steps[0].prompt"]);
+  assert.equal("prompt" in setStepField(doc, 0, "prompt", undefined).steps[0], false, "going back to a ready-made task drops it");
 });
