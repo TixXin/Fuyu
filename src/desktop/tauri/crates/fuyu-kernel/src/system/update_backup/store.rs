@@ -60,7 +60,6 @@ pub const EXCLUDED_KEYS: &[&str] = &[
     "fuyu-onboarding-demo",
     "fuyu-todo-project-edit",
     "fuyu-rollback-started",
-    "fuyu-rollback-undo",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -488,7 +487,7 @@ pub(super) fn prepare(home: &Path, id: &str, rollback: Option<&Rollback>) -> Res
     let snapshot = verify(&dir, &manifest)?;
     let keys: BTreeMap<String, String> = serde_json::from_slice(&snapshot).map_err(|_| corrupt(LOCAL_STORAGE))?;
     restore::clear(home);
-    restore::get_ready(home, &dir, &manifest).map_err(not_ready)?;
+    restore::get_ready(home, &dir, &manifest, false).map_err(not_ready)?;
     if rollback.is_some() {
         restore::clear(home);
     }
@@ -533,12 +532,12 @@ pub(super) fn apply_watched(home: &Path, before_step: &mut dyn FnMut(&str)) -> R
         restore::clear(home);
         return Ok(None);
     }
+    restore::free_reserved(home);
     let mut progress = Progress { marker: text, attempts: earlier.attempts + 1, settled: false };
     let restored = if earlier.attempts >= MAX_ATTEMPTS {
         Err(RestoreFailure::Stopped(format!("backup {id} was cut off {MAX_ATTEMPTS} times")))
     } else {
         note(&root, &progress)
-            .map_err(RestoreFailure::Stopped)
             .and_then(|()| restore::put_back(home, &root.join(&id), &id, before_step))
             .map_err(|failure| match failure {
                 RestoreFailure::NoRoom { .. } if earlier.attempts > 0 => RestoreFailure::Stopped(failure.to_string()),
@@ -557,9 +556,9 @@ pub(super) fn apply_watched(home: &Path, before_step: &mut dyn FnMut(&str)) -> R
     restored.map(|()| Some(id))
 }
 
-fn note(root: &Path, progress: &Progress) -> Result<(), String> {
+fn note(root: &Path, progress: &Progress) -> Result<(), RestoreFailure> {
     serde_json::to_vec(progress)
-        .map_err(|error| error.to_string())
-        .and_then(|text| fuyu_base::fs_write::replace_file_durably(&root.join(PROGRESS), &text).map_err(|error| error.to_string()))
-        .map_err(|error| format!("could not note how far the restore got: {error}"))
+        .map_err(std::io::Error::from)
+        .and_then(|text| fuyu_base::fs_write::replace_file_durably(&root.join(PROGRESS), &text))
+        .map_err(|error| RestoreFailure::from_write("could not note how far the restore got", &error, 1))
 }

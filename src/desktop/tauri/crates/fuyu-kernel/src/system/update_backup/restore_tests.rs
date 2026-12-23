@@ -6,7 +6,7 @@ use std::{
 
 use serde_json::json;
 
-use super::{refused, RestoreFailure, STAGING};
+use super::{RestoreFailure, STAGING};
 use crate::{
     locale::Locale,
     system::update_backup::{
@@ -93,25 +93,76 @@ fn a_restore_cut_off_at_any_step_is_finished_at_the_next_start() {
     }
 }
 
+fn give_up_after_a_power_cut_at(home: &Path, step: usize) -> bool {
+    let cut_off = lose_power_at(home, step);
+    if cut_off {
+        let root = home.join(BACKUP_DIR);
+        let marker = fs::read_to_string(root.join(PENDING)).unwrap();
+        fs::write(root.join("restore-progress.json"), json!({ "marker": marker, "attempts": 3, "settled": false }).to_string()).unwrap();
+        assert!(matches!(store::apply_pending(home), Err(RestoreFailure::Stopped(_))));
+        assert!(!staging(home).exists());
+    }
+    cut_off
+}
+
 #[test]
-fn a_clipboard_database_never_ends_up_beside_the_log_of_the_other_one() {
+fn giving_up_never_leaves_a_file_beside_the_companion_of_another_one() {
     for step in 1.. {
         let home = home_with_a_backup("given-up");
         store::prepare_restore(&home, ID).unwrap();
-        let cut_off = lose_power_at(&home, step);
-        if cut_off {
-            let root = home.join(BACKUP_DIR);
-            let marker = fs::read_to_string(root.join(PENDING)).unwrap();
-            fs::write(root.join("restore-progress.json"), json!({ "marker": marker, "attempts": 3, "settled": false }).to_string()).unwrap();
-            assert!(matches!(store::apply_pending(&home), Err(RestoreFailure::Stopped(_))));
-        }
-        let database = fs::read_to_string(home.join("clipboard-history.db")).unwrap();
-        assert_eq!(home.join("clipboard-history.db-wal").exists(), database.starts_with("current"), "step {step}");
+        let cut_off = give_up_after_a_power_cut_at(&home, step);
+        let read = |name: &str| fs::read_to_string(home.join(name)).ok();
+        let database = read("clipboard-history.db").unwrap();
+        assert_eq!(read("clipboard-history.db-wal").is_some(), database.starts_with("current"), "step {step}");
+        let settings_are_old = read("settings.json").unwrap().starts_with("old");
+        assert!(read("settings-sync-meta.json").map_or(settings_are_old, |times| times.starts_with("old") == settings_are_old), "step {step}");
         let _ = fs::remove_dir_all(&home);
         if !cut_off {
             return;
         }
     }
+}
+
+#[test]
+fn giving_up_keeps_the_times_of_settings_that_already_match_the_backup() {
+    let home = home_with_a_backup("same-settings");
+    fs::write(home.join("settings.json"), "old settings.json").unwrap();
+    store::prepare_restore(&home, ID).unwrap();
+    assert!(give_up_after_a_power_cut_at(&home, 2));
+    assert_eq!(fs::read_to_string(home.join("settings-sync-meta.json")).unwrap(), "current settings-sync-meta.json");
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_log_set_aside_does_not_come_back_to_a_database_an_older_version_used_since() {
+    let home = home_with_a_backup("used-since");
+    store::prepare_restore(&home, ID).unwrap();
+    let mut moved = false;
+    let cut_off = catch_unwind(AssertUnwindSafe(|| {
+        store::apply_watched(&home, &mut |file| {
+            assert!(!moved, "the power goes out");
+            moved = file.ends_with("clipboard-history.db-wal");
+        })
+    }));
+    assert!(cut_off.is_err() && !home.join("clipboard-history.db-wal").exists());
+    fs::remove_file(home.join(BACKUP_DIR).join(PENDING)).unwrap();
+    fs::write(home.join("clipboard-history.db"), "written by the older version").unwrap();
+    assert_eq!(store::apply_pending(&home).unwrap(), None);
+    assert!(!home.join("clipboard-history.db-wal").exists() && !staging(&home).exists());
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn files_that_change_before_the_restart_need_no_more_room_then() {
+    let home = home_with_a_backup("changed-since");
+    fs::write(home.join("clipboard-history.db"), "old clipboard-history.db").unwrap();
+    store::prepare_restore(&home, ID).unwrap();
+    assert!(staging(&home).join("ready/clipboard-history.db").is_file());
+    assert_eq!(fs::metadata(staging(&home).join("reserved")).unwrap().len(), 1024 * 1024);
+    fs::write(home.join("clipboard-history.db"), "current clipboard-history.db").unwrap();
+    assert_eq!(store::apply_pending(&home).unwrap().as_deref(), Some(ID));
+    all_are(&home, "old");
+    let _ = fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -187,9 +238,9 @@ fn files_made_ready_do_not_pile_up() {
 
 #[test]
 fn a_full_disk_is_told_apart_and_says_how_much_room_is_needed() {
-    let full = refused("todos.json", &io::Error::from(io::ErrorKind::StorageFull), 5 * 1024 * 1024 + 1);
+    let full = RestoreFailure::from_write("todos.json", &io::Error::from(io::ErrorKind::StorageFull), 5 * 1024 * 1024 + 1);
     assert_eq!(full, RestoreFailure::NoRoom { megabytes: 6 });
-    assert!(matches!(refused("todos.json", &io::Error::from(io::ErrorKind::PermissionDenied), 1), RestoreFailure::Stopped(_)));
+    assert!(matches!(RestoreFailure::from_write("todos.json", &io::Error::from(io::ErrorKind::PermissionDenied), 1), RestoreFailure::Stopped(_)));
     for (locale, unchanged) in [(Locale::Chinese, "没有动过"), (Locale::English, "No data file was changed")] {
         let detail = rollback::startup_reminder(&AtStartup::Failed(full.clone()), locale).unwrap().detail.unwrap();
         assert!(detail.contains("6 MB") && detail.contains(unchanged), "{detail}");

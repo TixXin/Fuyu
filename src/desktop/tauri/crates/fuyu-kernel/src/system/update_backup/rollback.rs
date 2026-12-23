@@ -187,11 +187,11 @@ fn failed_restore(failure: &RestoreFailure, locale: Locale) -> (&'static str, St
         ),
         (RestoreFailure::Incomplete(files), Locale::Chinese) => (
             "备份没有恢复完",
-            format!("没换成：{}。可能正被别的程序占用，可以在「设置 → 通用 → 升级前的备份」里再恢复一次。", some_of(files, "、", |more| format!(" 等 {more} 个"))),
+            format!("没换成：{}。可能正被别的程序占用，或没有权限改动。可以在「设置 → 通用 → 升级前的备份」里再恢复一次。", some_of(files, "、", |more| format!(" 等 {more} 个"))),
         ),
         (RestoreFailure::Incomplete(files), Locale::English) => (
             "The backup was not fully restored",
-            format!("Not replaced: {}. Another program may be using them. You can restore the backup again in Settings → General → Backups before updates.", some_of(files, ", ", |all| format!(" and others, {all} in all"))),
+            format!("Not replaced: {}. Another program may be using them, or they can't be changed. You can restore the backup again in Settings → General → Backups before updates.", some_of(files, ", ", |all| format!(" and others, {all} in all"))),
         ),
         (RestoreFailure::Stopped(_), Locale::Chinese) => (
             "备份没有恢复完",

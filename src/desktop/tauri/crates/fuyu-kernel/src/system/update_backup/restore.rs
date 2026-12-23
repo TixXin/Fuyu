@@ -3,17 +3,20 @@ use std::{
     collections::BTreeSet,
     fs, io,
     path::{Path, PathBuf},
+    time::UNIX_EPOCH,
 };
 
 use fuyu_base::fs_write;
 
 use super::store::{
-    self, check, restored_marker, safe_relative, Entry, Manifest, BACKUP_DIR, CLIPBOARD_DB, CLIPBOARD_JSON, FILES_DIR, SETTINGS_FILE,
+    self, check, restored_marker, safe_relative, Entry, Manifest, BACKUP_DIR, CLIPBOARD_DB, CLIPBOARD_JSON, FILES, FILES_DIR, SETTINGS_FILE,
     SETTINGS_TIMES,
 };
 
 pub(super) const STAGING: &str = ".tmp-restore";
+const STATE: &str = ".state";
 const MEGABYTE: u64 = 1024 * 1024;
+const RESERVED: usize = 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RestoreFailure {
@@ -29,6 +32,15 @@ impl std::fmt::Display for RestoreFailure {
             Self::Incomplete(files) => write!(out, "could not replace {}", files.join(", ")),
             Self::Stopped(error) => out.write_str(error),
         }
+    }
+}
+
+impl RestoreFailure {
+    pub(super) fn from_write(path: &str, error: &io::Error, needed: u64) -> Self {
+        if matches!(error.kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded) {
+            return Self::NoRoom { megabytes: needed.div_ceil(MEGABYTE).max(1) };
+        }
+        stopped(path, error)
     }
 }
 
@@ -48,11 +60,27 @@ fn aside_in(home: &Path) -> PathBuf {
     staging(home).join("aside")
 }
 
-fn refused(path: &str, error: &io::Error, needed: u64) -> RestoreFailure {
-    if matches!(error.kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded) {
-        return RestoreFailure::NoRoom { megabytes: needed.div_ceil(MEGABYTE).max(1) };
+fn reserve_in(home: &Path) -> PathBuf {
+    staging(home).join("reserved")
+}
+
+pub(super) fn free_reserved(home: &Path) {
+    let _ = fs::remove_file(reserve_in(home));
+}
+
+fn move_file(from: &Path, to: &Path) -> io::Result<()> {
+    match fs_write::rename_file(from, to) {
+        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
+            fs_write::replace_file_durably(to, &fs::read(from)?)?;
+            fs_write::remove_file(from)
+        }
+        result => result,
     }
-    stopped(path, error)
+}
+
+fn state_of(file: &Path) -> String {
+    let changed = |meta: &fs::Metadata| meta.modified().ok()?.duration_since(UNIX_EPOCH).ok().map(|at| at.as_nanos());
+    fs::metadata(file).map_or_else(|_| "missing".into(), |meta| format!("{} {}", meta.len(), changed(&meta).unwrap_or_default()))
 }
 
 struct Swapping<'a> {
@@ -65,7 +93,7 @@ struct Swapping<'a> {
 impl Swapping<'_> {
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
         (self.before_step.borrow_mut())(&to.to_string_lossy());
-        fs_write::rename_file(from, to)
+        move_file(from, to)
     }
 
     fn remove(&self, path: &Path) -> io::Result<()> {
@@ -90,22 +118,31 @@ fn holds(path: &Path, entry: &Entry) -> bool {
     fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() == entry.size) && check(path, entry).is_ok()
 }
 
-pub(super) fn get_ready(home: &Path, dir: &Path, manifest: &Manifest) -> Result<(), RestoreFailure> {
+pub(super) fn get_ready(home: &Path, dir: &Path, manifest: &Manifest, starting: bool) -> Result<(), RestoreFailure> {
     let ready = ready_in(home);
-    let in_place = |entry: &Entry, relative: &Path| entry.path != SETTINGS_TIMES && holds(&home.join(relative), entry);
+    let in_place = |entry: &Entry, relative: &Path| {
+        let may_still_change = entry.path == SETTINGS_TIMES || (!starting && FILES.contains(&entry.path.as_str()));
+        !may_still_change && holds(&home.join(relative), entry)
+    };
     let missing: Vec<(&Entry, PathBuf)> = entries(manifest)
         .filter(|(entry, relative)| !in_place(entry, relative) && !holds(&ready.join(relative), entry))
         .collect();
     let needed = missing.iter().map(|(entry, _)| entry.size).sum::<u64>();
-    let written = fs::create_dir_all(aside_in(home)).map_err(|error| refused(STAGING, &error, needed)).and_then(|()| {
+    let written = fs::create_dir_all(aside_in(home)).map_err(|error| RestoreFailure::from_write(STAGING, &error, needed)).and_then(|()| {
         missing.iter().try_for_each(|(entry, relative)| {
             let bytes = check(&dir.join(FILES_DIR).join(relative), entry).map_err(|error| stopped(&entry.path, error))?;
             let copy = ready.join(relative);
             copy.parent()
                 .map_or(Ok(()), fs::create_dir_all)
                 .and_then(|()| fs_write::write_one_of_many(&copy, &bytes))
-                .map_err(|error| refused(&entry.path, &error, needed))
+                .map_err(|error| RestoreFailure::from_write(&entry.path, &error, needed))
         })
+    });
+    let written = written.and_then(|()| {
+        if starting {
+            return Ok(());
+        }
+        fs_write::write_one_of_many(&reserve_in(home), &vec![0; RESERVED]).map_err(|error| RestoreFailure::from_write(STAGING, &error, needed))
     });
     match &written {
         Ok(()) => fs_write::settle_folders([staging(home).as_path()]),
@@ -115,13 +152,14 @@ pub(super) fn get_ready(home: &Path, dir: &Path, manifest: &Manifest) -> Result<
 }
 
 pub(super) fn clear(home: &Path) {
-    let (aside, ready) = (aside_in(home), ready_in(home));
-    let wal = format!("{CLIPBOARD_DB}-wal");
-    for (name, swapped_with) in [(SETTINGS_TIMES, SETTINGS_FILE), (wal.as_str(), CLIPBOARD_DB)] {
-        let (kept, beside) = (aside.join(name), home.join(name));
-        if kept.exists() && !beside.exists() && ready.join(swapped_with).exists() {
-            if let Err(error) = fs_write::rename_file(&kept, &beside) {
+    let aside = aside_in(home);
+    for (name, main) in [(SETTINGS_TIMES.to_owned(), SETTINGS_FILE), (format!("{CLIPBOARD_DB}-wal"), CLIPBOARD_DB)] {
+        let (kept, beside) = (aside.join(&name), home.join(&name));
+        let untouched = fs::read_to_string(aside.join(format!("{main}{STATE}"))).is_ok_and(|state| state == state_of(&home.join(main)));
+        if untouched && kept.exists() && !beside.exists() {
+            if let Err(error) = move_file(&kept, &beside) {
                 eprintln!("could not put {name} back where it was: {error}");
+                return;
             }
         }
     }
@@ -131,10 +169,10 @@ pub(super) fn clear(home: &Path) {
 pub(super) fn put_back(home: &Path, dir: &Path, id: &str, before_step: &mut dyn FnMut(&str)) -> Result<(), RestoreFailure> {
     let manifest = store::read_manifest(dir).ok_or_else(|| RestoreFailure::Stopped(format!("backup {id} is missing")))?;
     store::verify(dir, &manifest).map_err(|error| RestoreFailure::Stopped(format!("backup {id} is damaged: {error}")))?;
-    get_ready(home, dir, &manifest)?;
+    get_ready(home, dir, &manifest, true)?;
     let marker = serde_json::json!({ "id": id }).to_string();
     fs_write::replace_file_durably(&restored_marker(home), marker.as_bytes())
-        .map_err(|error| RestoreFailure::Stopped(format!("could not note the restore for sync: {error}")))?;
+        .map_err(|error| RestoreFailure::from_write("could not note the restore for sync", &error, 1))?;
     let swapping = Swapping { home, ready: ready_in(home), aside: aside_in(home), before_step: RefCell::new(before_step) };
     let mut left = Vec::new();
     let mut folders = BTreeSet::from([home.to_path_buf()]);
@@ -147,7 +185,7 @@ pub(super) fn put_back(home: &Path, dir: &Path, id: &str, before_step: &mut dyn 
         };
         if let Err(error) = swapped {
             eprintln!("could not put {} back: {error}", entry.path);
-            left.push(entry.path.clone());
+            left.push(if holds(&home.join(&relative), entry) { SETTINGS_TIMES.to_owned() } else { entry.path.clone() });
         }
         folders.extend(home.join(&relative).parent().map(Path::to_path_buf));
     }
@@ -166,16 +204,16 @@ fn swap(swapping: &Swapping, entry: &Entry, relative: &Path) -> io::Result<()> {
     }
     target.parent().map_or(Ok(()), fs::create_dir_all)?;
     let ready = swapping.ready.join(relative);
-    match swapping.rename(&ready, &target) {
-        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => fs_write::replace_file_durably(&target, &fs::read(&ready)?),
-        result => result,
-    }
+    swapping.rename(&ready, &target)
 }
 
-fn swap_beside(swapping: &Swapping, companion: &str, swap: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
+fn swap_beside(swapping: &Swapping, main: &str, companion: &str, swap: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
     let beside = swapping.home.join(companion);
     let kept = swapping.aside.join(companion);
-    swapping.rename_if_there(&beside, &kept)?;
+    if beside.exists() {
+        fs_write::replace_file(&swapping.aside.join(format!("{main}{STATE}")), state_of(&swapping.home.join(main)).as_bytes())?;
+        swapping.rename(&beside, &kept)?;
+    }
     let swapped = swap();
     if swapped.is_ok() {
         let _ = swapping.remove(&kept);
@@ -186,12 +224,12 @@ fn swap_beside(swapping: &Swapping, companion: &str, swap: impl FnOnce() -> io::
 }
 
 fn swap_settings(swapping: &Swapping, settings: &Entry, times: Option<&Entry>) -> io::Result<()> {
-    swap_beside(swapping, SETTINGS_TIMES, || swap(swapping, settings, Path::new(SETTINGS_FILE)))?;
+    swap_beside(swapping, SETTINGS_FILE, SETTINGS_TIMES, || swap(swapping, settings, Path::new(SETTINGS_FILE)))?;
     times.map_or(Ok(()), |times| swap(swapping, times, Path::new(SETTINGS_TIMES)))
 }
 
 fn swap_clipboard_db(swapping: &Swapping, db: &Entry) -> io::Result<()> {
-    swap_beside(swapping, &format!("{CLIPBOARD_DB}-wal"), || {
+    swap_beside(swapping, CLIPBOARD_DB, &format!("{CLIPBOARD_DB}-wal"), || {
         swapping.remove(&swapping.home.join(format!("{CLIPBOARD_DB}-shm")))?;
         swap(swapping, db, Path::new(CLIPBOARD_DB))
     })
