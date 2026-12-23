@@ -110,7 +110,7 @@ src/desktop/tauri/src/
                              # capture_targets、taskbar、taskbar_shell / taskbar_uia（找任务栏、设所有者；UIA 读任务栏按钮和托盘的范围）、taskbar_slot（任务栏里的透明占位窗口，自带消息循环线程）、uia_list / uia_tabs、console_host（短暂附着到别的进程的控制台：找装着它的 Windows Terminal 窗口、临时换控制台标题认标签，A21）、brightness、
                              # notification_state（前台是否有全屏程序）、webview_crash（订阅 WebView2 的 ProcessFailed，D66）、webview_memory（MemoryUsageTargetLevel，D48）、webview_suspend（ICoreWebView2_3 TrySuspend / Resume / IsSuspended，D163）、webview_visibility（窗口隐藏、显示时设 IsVisible 与兜底 Resume，D117、D163）、webview_scale（读系统文本大小、关掉 WebView2 的缩放自动检测、设 RasterizationScale 和 ZoomFactor，D122）、webview_shared_buffer（PostSharedBufferToScript 共享内存投递截图帧）、
                              # job（插件宿主进程的作业对象与挂起启动）、known_folder（下载文件夹等已知文件夹）、managed_windows（windows.manage/v1 的窗口枚举、显示器 DPI 与移动缩放）、
-                             # session（是否锁屏与键鼠空闲时间，和 macos/session.rs 同签名）、session_end（关机注销时先收到 WM_QUERYENDSESSION，插件宿主据此停下、不再重启 node）、audio_outputs（在用的音频输出及类型）、
+                             # session（是否锁屏与键鼠空闲时间，和 macos/session.rs 同签名）、session_end（关机注销时先收到 WM_QUERYENDSESSION，插件宿主据此停下、不再重启 node；关机被取消时收到 WM_ENDSESSION 且 wparam 为 0，插件宿主重新启动，处理在 plugin_kernel/session_end.rs）、audio_outputs（在用的音频输出及类型）、
                              # devnode（设备节点属性：容器、蓝牙电量）、power（电源与电池）、display_config（DisplayConfig 查询显示器 HDR 状态与 SDR 白点倍率）、graphics_capture（D3D11 设备与 WGC 显示器/窗口采集，支持 HDR FP16 读回、长截图流复用与色彩校正）、
                              # video_writer（Media Foundation Sink Writer：硬件 H.264 写 MP4，失败换软件；可带 AAC 声音）、
                              # audio_capture（WASAPI 录系统声音和麦克风，系统声音同时开一路静音播放流，防止没声音时断包）、
