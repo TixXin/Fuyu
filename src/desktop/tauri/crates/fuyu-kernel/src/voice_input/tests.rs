@@ -179,6 +179,8 @@ fn a_recording_started_for_quick_ask_says_so_until_it_ends() {
 
 static RECORDER: Mutex<()> = Mutex::new(());
 
+static DOWNLOAD_SWITCH: Mutex<()> = Mutex::new(());
+
 #[derive(Default)]
 struct Phases(Mutex<Vec<String>>);
 
@@ -492,6 +494,7 @@ fn cancelling_a_download_does_not_wait_for_a_silent_server() {
             reset_cancel();
         }
     }
+    let _one_at_a_time = DOWNLOAD_SWITCH.lock().unwrap_or_else(PoisonError::into_inner);
     let _reset = ResetCancel;
     let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/pack", silent.local_addr().unwrap());
@@ -511,6 +514,7 @@ fn cancelling_a_download_does_not_wait_for_a_silent_server() {
 fn a_small_error_page_is_turned_away_before_it_reaches_the_file() {
     use super::download::{fetch, Failure, Progress};
     use crate::system::download_mirrors::{Lane, Source};
+    let _one_at_a_time = DOWNLOAD_SWITCH.lock().unwrap_or_else(PoisonError::into_inner);
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let url = format!("http://{}/pack", server.server_addr());
     let page = std::thread::spawn(move || {
@@ -534,6 +538,7 @@ fn a_small_error_page_is_turned_away_before_it_reaches_the_file() {
 fn the_model_download_carries_on_from_the_part_another_source_left() {
     use super::download::{fetch, Progress};
     use crate::system::download_mirrors::{Lane, Source};
+    let _one_at_a_time = DOWNLOAD_SWITCH.lock().unwrap_or_else(PoisonError::into_inner);
     let payload: Vec<u8> = (0..400_000u32).map(|at| (at * 7 % 251) as u8).collect();
     let sha256: &'static str = Box::leak(super::model::sha256_hex(&sha2::Sha256::digest(&payload)).into_boxed_str());
     let pack = super::packs::Pack { sha256, bytes: payload.len() as u64, ..NESTED };

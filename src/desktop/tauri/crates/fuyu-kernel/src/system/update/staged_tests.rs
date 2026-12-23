@@ -1,10 +1,12 @@
 use std::{
     fs,
+    future::Future,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc,
     },
+    task::Poll,
     thread,
     time::Duration,
 };
@@ -666,8 +668,16 @@ fn the_next_source_carries_on_from_what_a_dropped_one_left() {
                 }
             };
             runtime.block_on(async {
-                let dropped = tokio::time::timeout(Duration::from_millis(700), download(first)).await;
-                assert!(dropped.is_err(), "{label}");
+                let received = std::cell::Cell::new(0);
+                let count = |size, _| received.set(received.get() + size);
+                let lane = Lane::solo();
+                let mut cut_off = std::pin::pin!(super::download_to_disk(request(&first, &signature, &pubkey, "1.2.3", MAX_PACKAGE_BYTES, &dir), &lane, &kept, count, || {}));
+                let all_of_it = std::future::poll_fn(|context| match cut_off.as_mut().poll(context) {
+                    Poll::Ready(done) => panic!("{label}: {done:?}"),
+                    Poll::Pending if received.get() == had => Poll::Ready(()),
+                    Poll::Pending => Poll::Pending,
+                });
+                tokio::time::timeout(Duration::from_secs(15), all_of_it).await.expect(&label);
             });
             assert_eq!(kept.len(), had as u64, "{label}");
 
