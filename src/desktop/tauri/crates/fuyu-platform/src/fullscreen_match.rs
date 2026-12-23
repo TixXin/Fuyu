@@ -423,13 +423,22 @@ pub fn win32_fill(candidate: Win32FullscreenCandidate<'_>) -> Fill {
     }
     let is_layer = candidate.class_name.starts_with(MAGNIFIER_CLASS_PREFIX);
     let is_overlay = candidate.tool_or_overlay_ex_style && !is_layer;
-    if win32_covers_monitor(candidate) && !is_win32_maximized_window(candidate) && !is_overlay {
+    if fills_the_screen_itself(candidate) && !is_overlay {
         Fill::Fullscreen
     } else if candidate.maximized {
         Fill::Maximized
     } else {
         Fill::Nothing
     }
+}
+
+fn fills_the_screen_itself(candidate: Win32FullscreenCandidate<'_>) -> bool {
+    is_shown_program_window(candidate) && win32_covers_monitor(candidate) && !is_win32_maximized_window(candidate)
+}
+
+fn is_only_a_maximized_window(windows: &[OnScreen]) -> bool {
+    let has = |fill| windows.iter().any(|window| window.fill == fill);
+    has(Fill::Bare) && !has(Fill::Fullscreen)
 }
 
 pub fn is_taskbar_covered(monitor: IntRect, front_to_back: &[OnScreen]) -> bool {
@@ -468,6 +477,7 @@ pub fn reports_a_fullscreen_app(
     report: FullscreenReport,
     front: Win32FullscreenCandidate<'_>,
     is_covered_elsewhere: impl FnOnce() -> bool,
+    windows: impl FnOnce() -> Vec<OnScreen>,
 ) -> bool {
     match report {
         FullscreenReport::Nothing => false,
@@ -476,6 +486,7 @@ pub fn reports_a_fullscreen_app(
         {
             is_covered_elsewhere()
         }
+        FullscreenReport::Busy if !fills_the_screen_itself(front) => !is_only_a_maximized_window(&windows()),
         _ => true,
     }
 }

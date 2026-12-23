@@ -438,7 +438,7 @@ mod tests {
         let hidden = |report, window| {
             let covered = covered_bars(
                 report,
-                |report| reports_a_fullscreen_app(report, window, || false),
+                |report| reports_a_fullscreen_app(report, window, || false, Vec::new),
                 |_| vec![OnScreen { monitor: on(here), fill: win32_fill(window) }],
             );
             (covered.includes(here), covered.includes(other))

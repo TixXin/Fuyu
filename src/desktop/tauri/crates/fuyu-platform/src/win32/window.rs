@@ -295,9 +295,12 @@ pub fn reports_a_fullscreen_app(
     }
     let program = front_program_window(front_window, own_process);
     judge(program, own_process, never_fullscreen, |window| {
-        crate::fullscreen_match::reports_a_fullscreen_app(report, window, || {
-            is_another_monitor_covered(program, own_process, never_fullscreen)
-        })
+        crate::fullscreen_match::reports_a_fullscreen_app(
+            report,
+            window,
+            || is_another_monitor_covered(program, own_process, never_fullscreen),
+            || windows_filling_screens(own_process, never_fullscreen),
+        )
     })
 }
 

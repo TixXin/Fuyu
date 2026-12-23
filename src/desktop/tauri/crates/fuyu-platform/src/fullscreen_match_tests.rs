@@ -524,7 +524,7 @@ fn front_of(window: Win32FullscreenCandidate<'_>) -> FrontWindow {
 }
 
 fn is_active(report: FullscreenReport, window: Win32FullscreenCandidate<'_>, is_covered_elsewhere: bool) -> bool {
-    reports_a_fullscreen_app(report, window, || is_covered_elsewhere) || is_win32_fullscreen_window(window)
+    reports_a_fullscreen_app(report, window, || is_covered_elsewhere, Vec::new) || is_win32_fullscreen_window(window)
 }
 
 #[test]
@@ -586,6 +586,42 @@ fn a_listed_program_does_not_hide_another_full_screen_app_or_exclusive_full_scre
     let dialog = Win32FullscreenCandidate { maximized: false, window_rect: small, ..listed };
     assert!(is_active(busy, dialog, false));
     assert!(!is_win32_maximized_window(dialog));
+}
+
+#[test]
+fn a_maximized_window_behind_the_one_in_front_does_not_turn_on_do_not_disturb() {
+    let busy = FullscreenReport::Busy;
+    let bare = maximized("HwndWrapper[App;;]", false, true, 8);
+    let page = maximized("Chrome_WidgetWin_1", false, false, 0);
+    let listed = Win32FullscreenCandidate { is_never_fullscreen: true, ..page };
+    let titled = maximized("Chrome_WidgetWin_1", true, true, 9);
+    let small = Win32FullscreenCandidate { maximized: false, window_rect: Some(IntRect { left: 320, top: 180, right: 1920, bottom: 1260 }), ..titled };
+    let desktop = Win32FullscreenCandidate { maximized: false, class_name: "Progman", ..page };
+    let own = Win32FullscreenCandidate { pid: 1000, ..small };
+    let store_page = maximized("ApplicationFrameWindow", false, true, 0);
+    let game_with_a_border = Win32FullscreenCandidate { maximized: false, ..maximized("UnrealWindow", false, true, 0) };
+    let tool_game = Win32FullscreenCandidate { tool_or_overlay_ex_style: true, ..page };
+    let layer = Win32FullscreenCandidate { maximized: false, tool_or_overlay_ex_style: true, class_name: MAGNIFIER_CLASS, ..page };
+    let is_on = |report, front, behind: &[Win32FullscreenCandidate<'_>]| {
+        let windows = || behind.iter().map(|window| OnScreen { monitor: SCREEN, fill: win32_fill(*window) }).collect();
+        reports_a_fullscreen_app(report, front, || panic!("the window in front explains nothing"), windows)
+    };
+    for front in [small, titled, desktop, own] {
+        for behind in [bare, listed] {
+            assert!(!is_on(busy, front, &[front, behind]), "{front:?} {behind:?}");
+            for full in [page, store_page, game_with_a_border, layer] {
+                assert!(is_on(busy, front, &[front, behind, full]), "{front:?} {full:?}");
+            }
+            for report in [FullscreenReport::Exclusive, FullscreenReport::Presenting] {
+                assert!(is_on(report, front, &[front, behind]), "{front:?}");
+            }
+        }
+        assert!(is_on(busy, front, &[front, titled]), "nothing explains the report, {front:?}");
+    }
+    for front in [page, store_page, game_with_a_border, tool_game] {
+        let read_none = || -> Vec<OnScreen> { panic!("the window in front is full screen") };
+        assert!(reports_a_fullscreen_app(busy, front, || false, read_none), "{front:?}");
+    }
 }
 
 #[test]
