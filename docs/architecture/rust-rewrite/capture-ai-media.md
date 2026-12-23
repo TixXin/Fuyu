@@ -564,7 +564,7 @@ HDR 屏录出来不压亮度（提交说明里写的，没上机核实）。
 | 自动方向 | 中文译英，其他译简中。中英混合时按行分段分别翻，再按原来的行序和空行拼回。一行算中文：有汉字，且汉字数 × 2 ≥ 其他字母数，或者其他词只有 1–2 个且汉字数 ≥ 词数 × 3。两种行都有、但全文汉字数 × 4 < 其他字母数时，整篇译成中文，不拆 |
 | 打开时 | 先看有没有交接内容，再按设置填剪贴板。剪贴板是图片会先识字。带隐私标记的不自动填，手动粘贴照填 |
 | 没配密钥 | 显示「去设置」 |
-| 出错 | 显示原因、重试、打开设置。按原因分开说（翻译、改写、问 AI、列模型都一样）：密钥不对或没权限（401、403）`translation.keyRejected`；太频繁或额度用完（429）`translation.rateLimited`；内容太长（413，或 400 且写明超过上下文）`translation.inputTooLong`；服务自己出错（5xx）`translation.serviceDown`；其他 HTTP 失败 `translation.status`，带状态码 |
+| 出错 | 显示原因、重试、打开设置。按原因分开说（翻译、改写、问 AI、列模型都一样）：密钥不对（401，或 403 说的是密钥、没写原因）`translation.keyRejected`；太频繁或额度用完（429，或 403 说的是额度、余额、欠费）`translation.rateLimited`；403 说的是别的事（如地区不支持）`translation.refused`，照服务的话显示；内容太长（413，或 400 且写明超过上下文）`translation.inputTooLong`；服务自己出错（5xx）`translation.serviceDown`；其他 HTTP 失败 `translation.status`，带状态码 |
 | 服务写了原因 | 接在提示后面，最多 200 字；网页不显示；密钥（含打码的半截）、网址参数、邮箱先去掉。HTTP 200 但正文或流里带非空 `error` 的当出错：能从里面的状态码或名字认出的按上一行分，认不出的是 `translation.refused` |
 | 断网 | 连不上（含 10 秒没连上）是 `net.unreachable`；连上后太久没回答是 `net.timeout`；中途断开是 `net.interrupted`；回答不是 JSON 才是 `net.unreadable`。离线引擎（如 `ecdict`）不联网 |
 | 中途换语言、换服务、清空 | 在途的结果作废，不会晚到覆盖 |
