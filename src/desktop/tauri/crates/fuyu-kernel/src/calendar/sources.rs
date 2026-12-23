@@ -3,7 +3,7 @@ use std::{
     collections::BTreeMap,
     fs,
     path::Path,
-    sync::{Mutex, PoisonError},
+    sync::{Mutex, MutexGuard, PoisonError},
 };
 
 use serde::{Deserialize, Serialize};
@@ -56,11 +56,50 @@ pub fn read(app_dir: &Path) -> Result<Vec<CalendarSource>, UserError> {
     serde_json::from_str(text).map_err(|error| unreadable().detail(error))
 }
 
-pub fn write(app_dir: &Path, sources: &[CalendarSource]) -> Result<(), UserError> {
+fn write(app_dir: &Path, sources: &[CalendarSource]) -> Result<(), UserError> {
     let save = |error: std::io::Error| UserError::new("calendar.save", "Could not save the calendar settings.").detail(error);
     fs::create_dir_all(app_dir).map_err(save)?;
     let text = serde_json::to_string_pretty(sources).map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?;
     fuyu_base::fs_write::replace_file_durably(&app_dir.join(FILE_NAME), text.as_bytes()).map_err(save)
+}
+
+fn lock() -> MutexGuard<'static, ()> {
+    static CHANGING: Mutex<()> = Mutex::new(());
+    CHANGING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn change<T>(app_dir: &Path, edit: impl FnOnce(&mut Vec<CalendarSource>) -> Result<T, UserError>) -> Result<T, UserError> {
+    let _changing = lock();
+    let mut saved = read(app_dir)?;
+    let done = edit(&mut saved)?;
+    write(app_dir, &saved)?;
+    Ok(done)
+}
+
+pub fn has_room(saved: &[CalendarSource]) -> Result<(), UserError> {
+    if saved.len() < MAX_SOURCES {
+        return Ok(());
+    }
+    Err(UserError::new("calendar.tooMany", format!("At most {MAX_SOURCES} calendars.")).arg("max", MAX_SOURCES))
+}
+
+pub fn add(app_dir: &Path, source: &CalendarSource, secret: &str) -> Result<(), UserError> {
+    save_secret(&source.id, secret)?;
+    let added = change(app_dir, |saved| {
+        has_room(saved)?;
+        saved.push(source.clone());
+        Ok(())
+    });
+    added.inspect_err(|_| {
+        let _ = delete_secret(&source.id);
+    })
+}
+
+pub fn remove(app_dir: &Path, id: &str) -> Result<(), UserError> {
+    change(app_dir, |saved| {
+        saved.retain(|source| source.id != id);
+        Ok(())
+    })
 }
 
 type Remembered = BTreeMap<String, Result<Option<String>, UserError>>;
@@ -164,8 +203,65 @@ mod tests {
         assert_eq!(read(&dir).unwrap(), [source]);
         fs::write(dir.join(FILE_NAME), "[{\"id\": ").unwrap();
         assert_eq!(read(&dir).unwrap_err().code(), "calendar.sourcesUnreadable");
+        assert_eq!(add(&dir, &named("c2"), "https://b").unwrap_err().code(), "calendar.sourcesUnreadable");
+        assert_eq!(fs::read_to_string(dir.join(FILE_NAME)).unwrap(), "[{\"id\": ", "a list that cannot be read is never replaced");
         fs::write(dir.join(FILE_NAME), "").unwrap();
         assert!(read(&dir).unwrap().is_empty());
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn named(id: &str) -> CalendarSource {
+        CalendarSource { id: id.into(), kind: SourceKind::Ics, name: id.into(), url: String::new(), host: "a".into(), username: String::new(), calendars: Vec::new() }
+    }
+
+    fn fresh(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("fuyu-calendar-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        dir
+    }
+
+    #[test]
+    fn calendars_added_at_the_same_time_are_all_kept_up_to_the_limit() {
+        let dir = fresh("together");
+        let together = std::sync::Barrier::new(MAX_SOURCES + 2);
+        let refused = std::thread::scope(|scope| {
+            let adding: Vec<_> = (0..MAX_SOURCES + 2)
+                .map(|n| {
+                    let (dir, together) = (&dir, &together);
+                    scope.spawn(move || {
+                        together.wait();
+                        add(dir, &named(&format!("c{n}")), "https://a")
+                    })
+                })
+                .collect();
+            adding.into_iter().filter_map(|one| one.join().unwrap().err()).map(|error| error.code().to_owned()).collect::<Vec<_>>()
+        });
+        assert_eq!(refused, ["calendar.tooMany"; 2]);
+        assert_eq!(read(&dir).unwrap().len(), MAX_SOURCES);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn removing_one_while_others_are_added_neither_brings_it_back_nor_loses_them() {
+        for _ in 0..20 {
+            let dir = fresh("remove");
+            add(&dir, &named("gone"), "https://a").unwrap();
+            let together = std::sync::Barrier::new(3);
+            std::thread::scope(|scope| {
+                for id in ["c1", "c2"] {
+                    let (dir, together) = (&dir, &together);
+                    scope.spawn(move || {
+                        together.wait();
+                        add(dir, &named(id), "https://b").unwrap();
+                    });
+                }
+                together.wait();
+                remove(&dir, "gone").unwrap();
+            });
+            let mut left: Vec<String> = read(&dir).unwrap().into_iter().map(|source| source.id).collect();
+            left.sort();
+            assert_eq!(left, ["c1", "c2"]);
+            fs::remove_dir_all(&dir).unwrap();
+        }
     }
 }

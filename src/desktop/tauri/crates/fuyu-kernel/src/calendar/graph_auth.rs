@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 
 use super::{
     graph::{self, GRAPH_BASE},
-    sources::{self, CalendarSource, SourceKind, SubCalendar, MAX_SOURCES},
+    sources::{self, CalendarSource, SourceKind, SubCalendar},
 };
 use crate::plugin_kernel::accounts::{challenge, form, verifier};
 use fuyu_base::user_error::UserError;
@@ -271,13 +271,30 @@ pub fn merge_source(saved: &mut Vec<CalendarSource>, requested: Option<&str>, ac
         source.calendars = calendars;
         return Ok(source.clone());
     }
-    if saved.len() >= MAX_SOURCES {
-        return Err(UserError::new("calendar.tooMany", format!("At most {MAX_SOURCES} calendars.")).arg("max", MAX_SOURCES));
-    }
+    sources::has_room(saved)?;
     let name = name.map(|name| name.trim().chars().take(40).collect::<String>()).filter(|name| !name.is_empty()).unwrap_or_else(|| account.to_string());
     let source = CalendarSource { id: new_id, kind: SourceKind::MicrosoftGraph, name, url: String::new(), host: "graph.microsoft.com".into(), username: account.to_string(), calendars };
     saved.push(source.clone());
     Ok(source)
+}
+
+fn keep_account(
+    dir: &Path,
+    requested: Option<&str>,
+    account: &str,
+    name: Option<&str>,
+    calendars: &[SubCalendar],
+    new_id: String,
+    save_secret: impl FnOnce(&str) -> Result<(), UserError>,
+) -> Result<CalendarSource, UserError> {
+    let id = merge_source(&mut sources::read(dir)?, requested, account, name, calendars.to_vec(), new_id.clone())?.id;
+    save_secret(&id)?;
+    let kept = sources::change(dir, |saved| merge_source(saved, Some(&id), account, name, calendars.to_vec(), id.clone()));
+    kept.inspect_err(|_| {
+        if id == new_id {
+            let _ = sources::delete_secret(&id);
+        }
+    })
 }
 
 pub fn cancel() {
@@ -286,8 +303,8 @@ pub fn cancel() {
 
 pub async fn sign_in(open_url: impl FnOnce(String) -> Result<(), UserError>, dir: &Path, name: Option<String>, requested: Option<String>) -> Result<CalendarSource, UserError> {
     let client_id = client_id().ok_or_else(not_configured)?;
-    if requested.is_none() && sources::read(dir)?.len() >= MAX_SOURCES {
-        return Err(UserError::new("calendar.tooMany", format!("At most {MAX_SOURCES} calendars.")).arg("max", MAX_SOURCES));
+    if requested.is_none() {
+        sources::has_room(&sources::read(dir)?)?;
     }
     let _waiting = Waiting::take().ok_or_else(|| UserError::new("calendar.graphBusy", "Another Microsoft sign-in is already waiting for the browser."))?;
     CANCEL.store(false, Ordering::Release);
@@ -305,10 +322,7 @@ pub async fn sign_in(open_url: impl FnOnce(String) -> Result<(), UserError>, dir
     let keep = (finished.access.clone(), ends_at(Utc::now().timestamp_millis(), finished.lasts));
     let secret = secret_json(&finished.refresh);
     let source = tokio::task::spawn_blocking(move || {
-        let mut saved = sources::read(&dir)?;
-        let source = merge_source(&mut saved, requested.as_deref(), &finished.account, name.as_deref(), finished.calendars, id)?;
-        sources::save_secret(&source.id, &secret)?;
-        sources::write(&dir, &saved)?;
+        let source = keep_account(&dir, requested.as_deref(), &finished.account, name.as_deref(), &finished.calendars, id, |id| sources::save_secret(id, &secret))?;
         lock(&ACCESS).insert(source.id.clone(), keep);
         Ok::<_, UserError>(source)
     })

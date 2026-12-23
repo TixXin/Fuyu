@@ -93,6 +93,26 @@ fn hosts_keep_their_port_when_switched_off_and_lose_it_when_cleared() {
 }
 
 #[test]
+fn tunnels_switched_on_at_the_same_time_are_all_saved() {
+    let dir = temp_dir("together");
+    cleanup(&dir);
+    let together = std::sync::Barrier::new(8);
+    std::thread::scope(|scope| {
+        for n in 0..8u16 {
+            let (dir, together) = (&dir, &together);
+            scope.spawn(move || {
+                together.wait();
+                config::set(dir, &format!("host{n}"), true, Some(10_000 + n)).unwrap();
+            });
+        }
+    });
+    let mut ports: Vec<u16> = config::read(&dir).iter().map(|tunnel| tunnel.remote_port).collect();
+    ports.sort_unstable();
+    assert_eq!(ports, (10_000..10_008).collect::<Vec<_>>());
+    cleanup(&dir);
+}
+
+#[test]
 fn bad_hosts_and_ports_are_refused() {
     let dir = temp_dir("refuse");
     assert_eq!(config::set(&dir, "-oProxyCommand=calc", true, Some(10_089)).unwrap_err().code(), "remoteHosts.host");

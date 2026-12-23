@@ -1,4 +1,8 @@
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::Path,
+    sync::{Mutex, MutexGuard, PoisonError},
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -43,11 +47,17 @@ pub fn read(app_dir: &Path) -> Vec<HostTunnel> {
     hosts
 }
 
+fn lock() -> MutexGuard<'static, ()> {
+    static CHANGING: Mutex<()> = Mutex::new(());
+    CHANGING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 pub fn set(app_dir: &Path, host: &str, enabled: bool, remote_port: Option<u16>) -> Result<Vec<HostTunnel>, UserError> {
     let host = host.trim();
     if !is_valid_alias(host) {
         return Err(UserError::new("remoteHosts.host", format!("\"{host}\" is not an SSH host name.")).arg("host", host));
     }
+    let _changing = lock();
     let mut hosts = read(app_dir);
     let index = hosts.iter().position(|known| known.host == host);
     match (remote_port, index) {

@@ -1,4 +1,8 @@
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::Path,
+    sync::{Mutex, MutexGuard, PoisonError},
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -63,6 +67,11 @@ fn read_file(app_dir: &Path) -> RemoteHostsFile {
     file
 }
 
+fn lock() -> MutexGuard<'static, ()> {
+    static CHANGING: Mutex<()> = Mutex::new(());
+    CHANGING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 fn save(app_dir: &Path, file: &RemoteHostsFile) -> Result<(), UserError> {
     let text = serde_json::to_string_pretty(file)
         .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?;
@@ -118,6 +127,7 @@ pub fn write(app_dir: &Path, hosts: &[String]) -> Result<Vec<String>, UserError>
     if chosen.len() > MAX_HOSTS {
         return Err(UserError::new("remoteHosts.tooMany", format!("At most {MAX_HOSTS} computers.")).arg("max", MAX_HOSTS));
     }
+    let _changing = lock();
     let custom = read_file(app_dir).custom;
     save(app_dir, &RemoteHostsFile { hosts: chosen.clone(), custom })?;
     Ok(chosen)
@@ -151,6 +161,7 @@ fn check(custom: &CustomHost) -> Result<CustomHost, UserError> {
 
 pub fn add_custom(app_dir: &Path, custom: &CustomHost) -> Result<Vec<CustomHost>, UserError> {
     let custom = check(custom)?;
+    let _changing = lock();
     let mut file = read_file(app_dir);
     match file.custom.iter().position(|known| known.name == custom.name) {
         Some(index) => file.custom[index] = custom.clone(),
@@ -167,6 +178,7 @@ pub fn add_custom(app_dir: &Path, custom: &CustomHost) -> Result<Vec<CustomHost>
 }
 
 pub fn remove_custom(app_dir: &Path, name: &str) -> Result<Vec<CustomHost>, UserError> {
+    let _changing = lock();
     let mut file = read_file(app_dir);
     file.custom.retain(|custom| custom.name != name);
     file.hosts.retain(|host| host != name);
@@ -265,6 +277,36 @@ mod tests {
         assert_eq!(add_custom(&dir, &with(None, "host", Some(0))).unwrap_err().code(), "remoteHosts.port");
         assert_eq!(add_custom(&dir, &with(None, "fe80::1", None)).unwrap_err().code(), "remoteHosts.name");
         cleanup(&dir);
+    }
+
+    #[test]
+    fn computers_added_removed_and_chosen_at_the_same_time_are_all_kept() {
+        for round in 0..10 {
+            let dir = temp_dir("together");
+            cleanup(&dir);
+            let named = |name: String| CustomHost { name, user: None, host: "10.0.0.5".into(), port: None };
+            add_custom(&dir, &named("gone".into())).unwrap();
+            let together = std::sync::Barrier::new(6);
+            std::thread::scope(|scope| {
+                for n in 0..4 {
+                    let (dir, together) = (&dir, &together);
+                    scope.spawn(move || {
+                        together.wait();
+                        add_custom(dir, &named(format!("lab{n}"))).unwrap();
+                    });
+                }
+                scope.spawn(|| {
+                    together.wait();
+                    write(&dir, &["zcm6".into()]).unwrap();
+                });
+                together.wait();
+                remove_custom(&dir, "gone").unwrap();
+            });
+            let mut names: Vec<String> = custom(&dir).into_iter().map(|custom| custom.name).collect();
+            names.sort();
+            assert_eq!(names, ["lab0", "lab1", "lab2", "lab3"], "round {round}");
+            cleanup(&dir);
+        }
     }
 
     #[test]
