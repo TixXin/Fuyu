@@ -170,3 +170,21 @@ test("an image from another site neither holds up nor stops the GitHub images", 
   assert.equal(started, 2);
   assert.ok((await Promise.allSettled(elsewhere)).every((item) => item.status === "rejected"));
 });
+
+test("when the signature fails, the same source's request for the file stops too", async () => {
+  const stopped = [];
+  const downloader = createMarketDownloader({
+    silentMs: SILENT,
+    fetchImpl: async (target, { signal }) => {
+      if (isMirror(target)) return new Response("mirror");
+      if (target.endsWith(".sig")) return new Response("", { status: 503 });
+      signal.addEventListener("abort", () => stopped.push(target));
+      return never(signal);
+    },
+  });
+  await downloader.run(URL_A, async (source) => {
+    const [text] = await Promise.all([source.get(URL_A, { timeoutMs: 5000 }), source.get(`${URL_A}.sig`, { timeoutMs: 5000 })]);
+    return text;
+  });
+  assert.deepEqual(stopped, [URL_A]);
+});

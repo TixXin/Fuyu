@@ -22,14 +22,20 @@ for (const item of shared.cases) {
         const turn = tries.get(source.name) ?? 0;
         tries.set(source.name, turn + 1);
         launches.push([source.name, Date.now()]);
-        lane.signal.addEventListener("abort", () => cancelled.push(source.name));
+        let ended = false;
+        lane.signal.addEventListener("abort", () => {
+          if (!ended) cancelled.push(source.name);
+        });
         return new Promise((resolve, reject) => {
           for (const [at, what] of item.sources[source.name][turn]) {
             setTimeout(() => {
               if (lane.signal.aborted) return;
               if (what === "moved") lane.moved();
               else if (what === "claim") assert.equal(lane.claim(), true);
-              else if (what === "fail") reject(new Error("failed"));
+              else if (what === "fail") {
+                ended = true;
+                reject(new Error("failed"));
+              }
               else {
                 if (what === "missing") lane.missing();
                 resolve(source.name);

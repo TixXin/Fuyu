@@ -81,6 +81,7 @@ export function raceSources(sources, attempt, { hedge = true, silentMs = SILENT_
 
     const failed = (lane, error) => {
       if (!running.delete(lane)) return;
+      lane.controller.abort();
       if (holder === lane) holder = null;
       failures.push({ index: lane.index, source: lane.source.name, error });
       if (held && isDirect(lane)) {
