@@ -146,7 +146,7 @@ mod peripherals {
     };
 
     fn mouse(battery: Option<u8>) -> Peripheral {
-        Peripheral { device: "m".into(), name: "Magic Mouse".into(), kind: PeripheralKind::Mouse, battery }
+        Peripheral { device: "m".into(), name: "Magic Mouse".into(), kind: PeripheralKind::Mouse, battery, silent_for: None }
     }
 
     fn connected(battery: u8) -> DeviceAlert {
@@ -286,7 +286,7 @@ fn battery_list_keeps_every_device_with_a_reading_once() {
     use super::batteries::collect;
     use super::peripherals::{Peripheral, PeripheralKind};
     let outputs = vec![output("buds-out", 3, "BTHENUM", "buds"), output("buds-mic", 5, "BTHENUM", "buds"), output("usb", 5, "USB", "usb")];
-    let peripheral = |device: &str, name: &str, battery| Peripheral { device: device.into(), name: name.into(), kind: PeripheralKind::Mouse, battery };
+    let peripheral = |device: &str, name: &str, battery| Peripheral { device: device.into(), name: name.into(), kind: PeripheralKind::Mouse, battery, silent_for: None };
     let list = collect(&outputs, &levels(&[("buds", 140), ("gone", 50)]), &[peripheral("m", "Mouse", Some(30)), peripheral("k", "Keys", None)]);
     let found: Vec<(&str, u8)> = list.iter().map(|item| (item.id.as_str(), item.battery)).collect();
     assert_eq!(found, vec![("m", 30), ("buds", 100)]);
@@ -362,7 +362,7 @@ mod windows_matching {
 
     #[test]
     fn one_device_read_two_ways_is_listed_once_with_the_system_number() {
-        let item = |device: &str, battery| Peripheral { device: device.into(), name: device.into(), kind: PeripheralKind::Mouse, battery };
+        let item = |device: &str, battery| Peripheral { device: device.into(), name: device.into(), kind: PeripheralKind::Mouse, battery, silent_for: None };
         let merged = merge_peripherals(vec![item("A", Some(80)), item("B", None)], vec![item("A", Some(75)), item("B", Some(40)), item("C", Some(10))]);
         let found: Vec<(&str, Option<u8>)> = merged.iter().map(|p| (p.device.as_str(), p.battery)).collect();
         assert_eq!(found, vec![("A", Some(80)), ("B", Some(40)), ("C", Some(10))]);

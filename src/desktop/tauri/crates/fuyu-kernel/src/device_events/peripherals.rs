@@ -21,6 +21,7 @@ pub struct Peripheral {
     pub name: String,
     pub kind: PeripheralKind,
     pub battery: Option<u8>,
+    pub silent_for: Option<Duration>,
 }
 
 #[cfg(any(target_os = "macos", test))]

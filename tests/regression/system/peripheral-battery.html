@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="UTF-8" />
+  <title>外设电量：没应答的设备标明是上次的电量</title>
+  <style>
+    body { margin: 0; padding: 24px; background: #15161a; }
+    #page { display: flex; gap: 16px; align-items: flex-start; }
+    .cell { box-sizing: border-box; width: 120px; height: 120px; padding: 11px 12px; border: 1px solid transparent; }
+    #results { color: #e8e8ee; font-size: 13px; line-height: 1.8; white-space: pre-wrap; }
+    .island-light #results { color: #1b1c20; }
+  </style>
+  <div id="page"></div>
+  <pre id="results" role="status">准备检查…</pre>
+  <script type="module" src="./peripheral-battery.tsx"></script>
+</html>

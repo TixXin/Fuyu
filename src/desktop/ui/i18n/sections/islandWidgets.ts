@@ -143,6 +143,7 @@ export type IslandWidgetsText = {
     noBatteryHint: string;
     noPeripherals: string;
     peripheralLevel: (name: string, level: number) => string;
+    peripheralLast: (ago: string) => string;
     bluetoothAccessAsk: string;
     bluetoothAccessHint: string;
     bluetoothAccessDenied: string;
@@ -296,6 +297,7 @@ export const zhCN: IslandWidgetsText = {
     noBatteryHint: "长按可移除这一格",
     noPeripherals: "没有连着能读到电量的设备",
     peripheralLevel: (name, level) => `${name} 电量 ${level}%`,
+    peripheralLast: (ago) => `上次：${ago}`,
     bluetoothAccessAsk: "读取第三方蓝牙设备",
     bluetoothAccessHint: "允许浮屿使用蓝牙，读取第三方耳机、鼠标和键盘的电量",
     bluetoothAccessDenied: "浮屿没有蓝牙权限，读不到第三方设备的电量",
@@ -449,6 +451,7 @@ export const en: IslandWidgetsText = {
     noBatteryHint: "Long-press to remove",
     noPeripherals: "No connected device reports its battery",
     peripheralLevel: (name, level) => `${name} battery ${level}%`,
+    peripheralLast: (ago) => `Last: ${ago}`,
     bluetoothAccessAsk: "Read other Bluetooth devices",
     bluetoothAccessHint: "Let Fuyu use Bluetooth to read the battery of third-party headphones, mice and keyboards",
     bluetoothAccessDenied: "Fuyu has no Bluetooth access, so third-party devices are not shown",

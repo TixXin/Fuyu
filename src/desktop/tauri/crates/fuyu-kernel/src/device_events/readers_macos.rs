@@ -109,7 +109,7 @@ pub(super) fn merge_peripherals(profiled: Vec<ConnectedDevice>, readings: Vec<Re
             }
         }
         if let Some(kind) = kind {
-            found.push(Peripheral { device: device.key, name: device.name, kind, battery });
+            found.push(Peripheral { device: device.key, name: device.name, kind, battery, silent_for: None });
         }
     }
     for (reading, used) in readings.into_iter().zip(used) {
@@ -119,7 +119,7 @@ pub(super) fn merge_peripherals(profiled: Vec<ConnectedDevice>, readings: Vec<Re
         if let Some(known) = found.iter_mut().find(|known| known.device == reading.key) {
             known.battery = known.battery.or(reading.battery);
         } else if let Some(kind) = reading.kind {
-            found.push(Peripheral { device: reading.key, name: reading.name, kind, battery: reading.battery });
+            found.push(Peripheral { device: reading.key, name: reading.name, kind, battery: reading.battery, silent_for: None });
         }
     }
     found

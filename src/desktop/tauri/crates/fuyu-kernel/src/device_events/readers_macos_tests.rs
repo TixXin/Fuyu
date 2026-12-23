@@ -30,7 +30,7 @@ fn hid(key: &str, name: &str, usage: Option<(i64, i64)>, battery: u8) -> HidBatt
 }
 
 fn peripheral(device: &str, name: &str, kind: PeripheralKind, battery: Option<u8>) -> Peripheral {
-    Peripheral { device: device.into(), name: name.into(), kind, battery }
+    Peripheral { device: device.into(), name: name.into(), kind, battery, silent_for: None }
 }
 
 #[test]

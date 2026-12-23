@@ -8,6 +8,7 @@ export type PeripheralBattery = {
   kind: BatteryDeviceKind;
   battery: number;
   charging?: boolean;
+  lastSeenMinutes?: number;
 };
 
 export function getPeripheralBatteries() {

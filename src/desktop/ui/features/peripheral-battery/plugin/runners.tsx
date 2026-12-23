@@ -4,6 +4,7 @@ import { useCollapsedPlacements } from "../../../lib/settings/useCollapsedPlacem
 import type { IslandContribution } from "../../plugin-kernel/islandContributions";
 import { defineSlot } from "../../plugin-kernel/slots";
 import { useIslandContributions } from "../../plugin-kernel/useIslandContributions";
+import { lowestBattery } from "../batteryLook";
 import { usePeripheralBatteries } from "../batteryStore";
 import { usePeripheralLowBatteryAlert } from "../usePeripheralLowBatteryAlert";
 import {
@@ -29,7 +30,7 @@ const LOW_ALERT: readonly IslandContribution[] = [{ kind: "alert", item: PERIPHE
 
 function ChipWatcher() {
   const { list } = usePeripheralBatteries();
-  useIslandContributions(OWNER, "peripheral-battery.chip", list.length > 0 ? CHIP : NONE);
+  useIslandContributions(OWNER, "peripheral-battery.chip", lowestBattery(list) ? CHIP : NONE);
   return null;
 }
 

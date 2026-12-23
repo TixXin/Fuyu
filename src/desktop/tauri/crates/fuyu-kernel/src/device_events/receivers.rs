@@ -33,6 +33,7 @@ fn peripheral(item: HidPeripheral) -> Peripheral {
             HidDeviceKind::Trackpad => PeripheralKind::Trackpad,
         },
         battery: Some(item.battery),
+        silent_for: item.silent_for,
     }
 }
 
@@ -58,7 +59,7 @@ mod tests {
     fn listed(over_bluetooth: &[(&str, u16, Option<u8>)], behind: Vec<HidPeripheral>) -> Vec<String> {
         let mut found: Vec<Peripheral> = over_bluetooth
             .iter()
-            .map(|&(device, _, battery)| Peripheral { device: device.into(), name: "MX Master 3S".into(), kind: PeripheralKind::Mouse, battery })
+            .map(|&(device, _, battery)| Peripheral { device: device.into(), name: "MX Master 3S".into(), kind: PeripheralKind::Mouse, battery, silent_for: None })
             .collect();
         let products: Vec<(String, u16)> = over_bluetooth.iter().map(|&(device, product, _)| (device.into(), product)).collect();
         add_receiver_devices(&mut found, behind, &products);
@@ -89,5 +90,17 @@ mod tests {
         let pair = || vec![behind("slot-1", Some(3), &[MASTER]), behind("slot-2", Some(3), &[MASTER])];
         assert_eq!(listed(&[("bt", MASTER, Some(80))], pair()), ["bt", "slot-1", "slot-2"]);
         assert_eq!(listed(&[("bt", MASTER, Some(80)), ("bt2", MASTER, Some(70))], pair()), ["bt", "bt2"]);
+    }
+
+    #[test]
+    fn a_battery_read_earlier_is_listed_with_its_rough_age() {
+        let age = |silent_for: Option<u64>| {
+            let mut found = Vec::new();
+            add_receiver_devices(&mut found, vec![behind("slot-1", silent_for, &[])], &[]);
+            let list = crate::device_events::batteries::collect(&[], &std::collections::HashMap::new(), &found);
+            serde_json::to_value(&list).expect("serializes")[0]["lastSeenMinutes"].as_u64()
+        };
+        let ages: Vec<Option<u64>> = [None, Some(2), Some(17), Some(59), Some(60), Some(179)].into_iter().map(age).collect();
+        assert_eq!(ages, [None, Some(0), Some(15), Some(55), Some(60), Some(120)]);
     }
 }

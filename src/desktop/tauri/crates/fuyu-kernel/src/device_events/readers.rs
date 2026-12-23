@@ -117,7 +117,7 @@ impl Survey {
             }
             let name = self.name(node.container).unwrap_or_else(|| device.clone());
             let Some(kind) = self.hid_kind(node.container, &name) else { continue };
-            found.push(Peripheral { device, name, kind, battery: Some(battery) });
+            found.push(Peripheral { device, name, kind, battery: Some(battery), silent_for: None });
         }
         found
     }
@@ -140,7 +140,7 @@ impl Survey {
                 let kind = kind_from_appearance(device.appearance).or_else(|| {
                     self.container(&device.address).and_then(|container| self.hid_kind(container, &device.name))
                 })?;
-                Some(Peripheral { device: device.address, name: device.name, kind, battery: Some(device.battery) })
+                Some(Peripheral { device: device.address, name: device.name, kind, battery: Some(device.battery), silent_for: None })
             })
             .collect()
     }
