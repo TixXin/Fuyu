@@ -1,0 +1,68 @@
+# lines the plugin printed on purpose are left out
+## too much of everything
+    neighbour before: 67 calls, p50 388.90 us, p95 999.60 us, p99 2529.00 us, slowest 3.0259ms
+  one 6 MB line printed
+    [plugin 1] stdout: dropped 6029313 more bytes in this turn
+    ok   printing goes on: Ok(6144)
+    ok   neighbour meanwhile: 79 calls, p50 394.60 us, p95 1031.70 us, p99 2614.30 us, slowest 7.4542ms
+  50000 lines printed in one turn
+    [plugin 1] stdout: dropped 284998 more bytes in this turn
+    ok   printing goes on: Ok(50000)
+    ok   neighbour meanwhile: 79 calls, p50 398.20 us, p95 957.80 us, p99 2088.10 us, slowest 4.6487ms
+    ok   the log was cut: 1034 log lines in all
+    ok   the plugin itself still answers: Ok(1798056748735)
+  a 5 MB message to the plugin
+    ok   only that call fails: Err("too-large")
+    ok   neighbour meanwhile: 79 calls, p50 410.40 us, p95 888.20 us, p99 3387.90 us, slowest 4.896ms
+    ok   the plugin itself still answers: Ok(1798056749945)
+  a 4.3 MB answer from the plugin
+    [plugin 1] stopped: answer too large: 4505629 bytes, the limit is 4194304
+    ok   the caller hears about it: peer-gone: probe/v1 stopped
+    ok   the reason is the size: see the line above
+    ok   neighbour meanwhile: 79 calls, p50 398.80 us, p95 1127.40 us, p99 1809.90 us, slowest 2.6446ms
+    ok   the plugin itself still answers: Ok(1798056751158)
+  system calls with absurd lengths, plugin process at 3.7 MB
+    ok   read-long: errno-21, plugin process at 11.7 MB
+    ok   neighbour meanwhile: 80 calls, p50 383.00 us, p95 1046.90 us, p99 1823.20 us, slowest 4.4177ms
+    ok   read-many: 10, plugin process at 11.7 MB
+    ok   neighbour meanwhile: 78 calls, p50 357.60 us, p95 681.70 us, p99 1078.40 us, slowest 1.181ms
+    ok   write-many: 1048576, plugin process at 11.7 MB
+    ok   neighbour meanwhile: 79 calls, p50 395.90 us, p95 1028.50 us, p99 1214.70 us, slowest 1.4723ms
+    [plugin 3] stdout: dropped 786432 more bytes in this turn
+    ok   print-many: 1048576, plugin process at 11.7 MB
+    ok   neighbour meanwhile: 79 calls, p50 409.90 us, p95 918.10 us, p99 1938.00 us, slowest 2.2307ms
+    ok   pieces: errno-28, plugin process at 19.9 MB
+    ok   neighbour meanwhile: 79 calls, p50 411.30 us, p95 1653.60 us, p99 2090.40 us, slowest 2.1876ms
+    ok   the plugin itself still answers: Ok(1798056757191)
+## leaving
+  stopping a plugin that sleeps for an hour, five times
+    [plugin 3] still running after 1 s, inside: poll_oneoff  for 1010 ms
+    [plugin 3] came back after 1119 ms
+    ok   started again: 1.0160632s, the old call ended well: Some(false)
+    [plugin 4] still running after 1 s, inside: poll_oneoff  for 1013 ms
+    [plugin 4] came back after 1121 ms
+    ok   started again: 1.0114468s, the old call ended well: Some(false)
+    [plugin 5] still running after 1 s, inside: poll_oneoff  for 1007 ms
+    [plugin 5] came back after 1115 ms
+    ok   started again: 1.0165339s, the old call ended well: Some(false)
+    [plugin 6] still running after 1 s, inside: poll_oneoff  for 1010 ms
+    [plugin 6] came back after 1117 ms
+    ok   started again: 1.0190271s, the old call ended well: Some(false)
+    [plugin 7] still running after 1 s, inside: poll_oneoff  for 1014 ms
+    [plugin 7] came back after 1118 ms
+    ok   started again: 1.0093676s, the old call ended well: Some(false)
+    ok   no old thread is left: Some(5.8µs)
+  stopping with 20 calls still in the queue
+    ok   the queue was thrown away: 0 of 20 ran
+  stopping in the middle of writing a file
+    ok   the file was finished before the new one started: "done"
+0 checks failed
+
+## one plugin stopped and started 40 times, engine own
+    MB every 5 rounds: 3.2 3.6 3.8 4.0 4.0 4.0 4.0 4.0 4.0
+    ok   0.007 MB more per round after round 10
+    not ended: 0
+## one plugin stopped and started 40 times, engine shared
+    MB every 5 rounds: 3.2 6.1 9.1 12.0 14.6 18.0 21.2 23.2 25.7
+    ok   0.552 MB more per round after round 10
+    not ended: 0

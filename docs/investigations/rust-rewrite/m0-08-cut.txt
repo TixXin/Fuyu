@@ -1,198 +1,181 @@
-# 1. the other side goes silent (write asked for too much at once and failed by itself, see part 3)
-map: exit 0
-## cut: hole, then: wait
-   flow connections 1 passed 6509 held 0
-   hole connections 1 passed 6509 held 0
-   read
-     before  opened
-     0.00 s  begin
-     3.00 s  another thread read a local file in 0 ms
-     61.05 s  read returned after 61042 ms, error 121
-   write
-     before  opened
-     0.00 s  begin
-     0.00 s  write returned after 0 ms, error 87
-     3.00 s  another thread read a local file in 0 ms
-   sync
-     before  opened
-     0.00 s  begin
-     3.00 s  another thread read a local file in 0 ms
-     61.05 s  sync returned after 61042 ms, error 121
-   close
-     before  opened
-     0.00 s  begin
-     3.00 s  another thread read a local file in 0 ms
-     61.05 s  close returned after 61042 ms, error 0
-## cut: hole, then: cancel
-   flow connections 1 passed 11148 held 301
-   hole connections 1 passed 11148 held 301
-   read
-     before  opened
-     0.00 s  begin
-     3.01 s  another thread read a local file in 0 ms
-     68.49 s  cancel said True 0
-     68.49 s  read returned after 68490 ms, error 121
-   write
-     before  opened
-     0.00 s  begin
-     0.00 s  write returned after 0 ms, error 87
-     3.01 s  another thread read a local file in 0 ms
-     3.31 s  cancel said False 1168
-   sync
-     before  opened
-     0.00 s  begin
-     3.01 s  another thread read a local file in 0 ms
-     68.48 s  cancel said True 0
-     68.48 s  sync returned after 68475 ms, error 121
-   close
-     before  opened
-     0.00 s  begin
-     3.01 s  another thread read a local file in 0 ms
-     3.31 s  cancel said False 1168
-     68.48 s  close returned after 68475 ms, error 0
-   (cancel was sent at 3.31 s)
-## cut: hole, then: kill
-   flow connections 1 passed 15771 held 746
-   hole connections 1 passed 15771 held 746
-   read
-     before  opened
-     0.00 s  begin
-     3.01 s  another thread read a local file in 0 ms
-     68.79 s  OUTPUT PIPE ENDED
-     68.82 s  PROCESS GONE
-   write
-     before  opened
-     0.00 s  begin
-     0.00 s  write returned after 0 ms, error 87
-     3.01 s  another thread read a local file in 0 ms
-     3.32 s  OUTPUT PIPE ENDED
-     68.81 s  PROCESS GONE
-   sync
-     before  opened
-     0.00 s  begin
-     3.01 s  another thread read a local file in 0 ms
-     3.32 s  OUTPUT PIPE ENDED
-     68.81 s  PROCESS GONE
-   close
-     before  opened
-     0.00 s  begin
-     3.01 s  another thread read a local file in 0 ms
-     68.79 s  OUTPUT PIPE ENDED
-     68.82 s  PROCESS GONE
-   (kill was sent at 3.31 s)
-unmap: exit 0
-
-# 2. the connection is reset
-map: exit 0
-## cut: reset, then: wait
-   flow connections 1 passed 6517 held 0
-   reset connections 0 passed 6517 held 0
-   read
-     before  opened
-     0.00 s  begin
-     0.00 s  read returned after 0 ms, error 59
-     3.01 s  another thread read a local file in 0 ms
-   write
-     before  opened
-     0.00 s  begin
-     0.00 s  write returned after 0 ms, error 59
-     3.01 s  another thread read a local file in 0 ms
-   sync
-     before  opened
-     0.00 s  begin
-     0.00 s  sync returned after 0 ms, error 59
-     3.01 s  another thread read a local file in 0 ms
-   close
-     before  opened
-     0.00 s  begin
-     0.00 s  close returned after 0 ms, error 0
-     3.01 s  another thread read a local file in 0 ms
-## cut: reset, then: cancel
-   flow connections 1 passed 11164 held 0
-   reset connections 0 passed 11164 held 0
-   read
-     before  opened
-     0.00 s  begin
-     0.00 s  read returned after 0 ms, error 59
-     3.00 s  another thread read a local file in 0 ms
-   write
-     before  opened
-     0.00 s  begin
-     0.00 s  write returned after 0 ms, error 59
-     3.00 s  another thread read a local file in 0 ms
-   sync
-     before  opened
-     0.00 s  begin
-     0.00 s  sync returned after 0 ms, error 59
-     3.00 s  another thread read a local file in 0 ms
-   close
-     before  opened
-     0.00 s  begin
-     0.00 s  close returned after 0 ms, error 0
-     3.00 s  another thread read a local file in 0 ms
-   (cancel was sent at 3.31 s)
-## cut: reset, then: kill
-   flow connections 1 passed 15795 held 0
-   reset connections 0 passed 15795 held 0
-   read
-     before  opened
-     0.00 s  begin
-     0.00 s  read returned after 0 ms, error 59
-     3.01 s  another thread read a local file in 0 ms
-     3.32 s  OUTPUT PIPE ENDED
-     3.34 s  PROCESS GONE
-   write
-     before  opened
-     0.00 s  begin
-     0.00 s  write returned after 0 ms, error 59
-     3.01 s  another thread read a local file in 0 ms
-     3.32 s  OUTPUT PIPE ENDED
-     3.34 s  PROCESS GONE
-   sync
-     before  opened
-     0.00 s  begin
-     0.00 s  sync returned after 0 ms, error 59
-     3.01 s  another thread read a local file in 0 ms
-     3.32 s  OUTPUT PIPE ENDED
-     3.34 s  PROCESS GONE
-   close
-     before  opened
-     0.00 s  begin
-     0.00 s  close returned after 0 ms, error 0
-     3.01 s  another thread read a local file in 0 ms
-     3.32 s  OUTPUT PIPE ENDED
-     3.34 s  PROCESS GONE
-   (kill was sent at 3.31 s)
-unmap: exit 0
-
-# 3. the other side goes silent, write again with 8192 bytes
-map: exit 0
-## cut: hole, then: wait
-   flow connections 1 passed 4025 held 0
-   hole connections 1 passed 4025 held 0
-   write
-     before  opened
-     0.00 s  begin
-     3.02 s  another thread read a local file in 0 ms
-     69.31 s  write returned after 69306 ms, error 121
-## cut: hole, then: cancel
-   flow connections 1 passed 6415 held 8308
-   hole connections 1 passed 6415 held 8308
-   write
-     before  opened
-     0.00 s  begin
-     3.00 s  another thread read a local file in 0 ms
-     68.97 s  cancel said True 0
-     68.97 s  write returned after 68972 ms, error 121
-   (cancel was sent at 3.31 s)
-## cut: hole, then: kill
-   flow connections 1 passed 8801 held 16688
-   hole connections 1 passed 8801 held 16688
-   write
-     before  opened
-     0.00 s  begin
-     3.01 s  another thread read a local file in 0 ms
-     69.03 s  OUTPUT PIPE ENDED
-     69.04 s  PROCESS GONE
-   (kill was sent at 3.31 s)
-unmap: exit 0
+relay: listening 18445
+## hole, stuck in read, only that plugin is stopped
+    neighbour before: 66 calls, p50 305.60 us, p95 445.10 us, p99 485.80 us, slowest 705.1µs
+    relay: flow connections 0 passed 1639 held 0
+    relay: flow connections 1 passed 4025 held 0
+    relay: hole connections 1 passed 4025 held 0
+    [plugin 1] still running after 1 s, inside: fd_read  for 1012 ms
+    neighbour meanwhile: 262 calls, p50 325.70 us, p95 514.60 us, p99 654.10 us, slowest 886.7µs
+    stuck: true
+    stopped in 54.5µs, the waiting caller got (4.0073536s, Err("peer-gone: probe/v1 stopped"))
+    a fresh one read a local file after 1.5210002s: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 376.50 us, p95 495.00 us, p99 880.00 us, slowest 2.1729ms
+    [plugin 1] came back after 62220 ms
+    the old one had ended after Some(55.4964316s) more
+    relay: flow connections 0 passed 4025 held 189
+## hole, stuck in read, the whole plugin process is killed
+    relay: flow connections 0 passed 4025 held 189
+    relay: flow connections 1 passed 6411 held 189
+    relay: hole connections 1 passed 6411 held 189
+    [plugin 1] still running after 1 s, inside: fd_read  for 1013 ms
+    stuck: true
+    killed: the call took (2.0098954s, Err("peer-gone: probe/v1 stopped")), the caller heard 279.5µs after the kill
+    a new process read a local file 21.2811ms after the kill: Ok(1)
+    the old process was gone 60.1207687s after the kill: true
+    relay: flow connections 0 passed 6411 held 378
+## hole, stuck in write, only that plugin is stopped
+    neighbour before: 66 calls, p50 280.40 us, p95 472.60 us, p99 628.40 us, slowest 650.4µs
+    relay: flow connections 0 passed 6411 held 378
+    relay: flow connections 1 passed 8799 held 378
+    relay: hole connections 1 passed 8799 held 378
+    [plugin 1] still running after 1 s, inside: fd_write  for 1004 ms
+    neighbour meanwhile: 262 calls, p50 312.90 us, p95 466.60 us, p99 707.30 us, slowest 1.3075ms
+    stuck: true
+    stopped in 23µs, the waiting caller got (4.014283s, Err("peer-gone: probe/v1 stopped"))
+    a fresh one read a local file after 1.5086453s: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 262.40 us, p95 460.20 us, p99 552.00 us, slowest 686.8µs
+    [plugin 1] came back after 61086 ms
+    the old one had ended after Some(54.3721367s) more
+    relay: flow connections 0 passed 8799 held 8758
+## hole, stuck in write, the whole plugin process is killed
+    relay: flow connections 0 passed 8799 held 8758
+    relay: flow connections 1 passed 11187 held 8758
+    relay: hole connections 1 passed 11187 held 8758
+    [plugin 1] still running after 1 s, inside: fd_write  for 1000 ms
+    stuck: true
+    killed: the call took (2.0133404s, Err("peer-gone: probe/v1 stopped")), the caller heard 130.6µs after the kill
+    a new process read a local file 15.1022ms after the kill: Ok(1)
+    the old process was gone 60.0882144s after the kill: true
+    relay: flow connections 0 passed 11187 held 17138
+## hole, stuck in sync, only that plugin is stopped
+    neighbour before: 65 calls, p50 260.70 us, p95 389.40 us, p99 431.10 us, slowest 442.2µs
+    relay: flow connections 0 passed 11187 held 17138
+    relay: flow connections 1 passed 13573 held 17138
+    relay: hole connections 1 passed 13573 held 17138
+    [plugin 1] still running after 1 s, inside: fd_sync  for 1008 ms
+    neighbour meanwhile: 261 calls, p50 281.50 us, p95 481.10 us, p99 639.50 us, slowest 1.2867ms
+    stuck: true
+    stopped in 36.7µs, the waiting caller got (4.0147508s, Err("peer-gone: probe/v1 stopped"))
+    a fresh one read a local file after 1.5147597s: Ok(1)
+    neighbour while the old one is still leaving: 78 calls, p50 263.20 us, p95 440.70 us, p99 546.00 us, slowest 557.5µs
+    [plugin 1] came back after 61119 ms
+    the old one had ended after Some(54.3992118s) more
+    relay: flow connections 0 passed 13573 held 17302
+## hole, stuck in sync, the whole plugin process is killed
+    relay: flow connections 0 passed 13573 held 17302
+    relay: flow connections 1 passed 15959 held 17302
+    relay: hole connections 1 passed 15959 held 17302
+    [plugin 1] still running after 1 s, inside: fd_sync  for 1009 ms
+    stuck: true
+    killed: the call took (2.0167469s, Err("peer-gone: probe/v1 stopped")), the caller heard 122.5µs after the kill
+    a new process read a local file 14.0689ms after the kill: Ok(1)
+    the old process was gone 60.1443066s after the kill: true
+    relay: flow connections 0 passed 15959 held 17486
+## hole, stuck in close, only that plugin is stopped
+    neighbour before: 66 calls, p50 334.30 us, p95 470.70 us, p99 748.60 us, slowest 1.4741ms
+    relay: flow connections 0 passed 15959 held 17486
+    relay: flow connections 1 passed 18347 held 17486
+    relay: hole connections 1 passed 18347 held 17486
+    [plugin 1] still running after 1 s, inside: fd_close  for 1006 ms
+    neighbour meanwhile: 262 calls, p50 303.90 us, p95 460.00 us, p99 495.40 us, slowest 1.0245ms
+    stuck: true
+    stopped in 28µs, the waiting caller got (4.0077194s, Err("peer-gone: probe/v1 stopped"))
+    a fresh one read a local file after 1.5057442s: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 288.50 us, p95 443.20 us, p99 505.00 us, slowest 510.9µs
+    [plugin 1] came back after 61120 ms
+    the old one had ended after Some(54.4148529s) more
+    relay: flow connections 0 passed 18347 held 17578
+## hole, stuck in close, the whole plugin process is killed
+    relay: flow connections 0 passed 18347 held 17578
+    relay: flow connections 1 passed 20735 held 17578
+    relay: hole connections 1 passed 20735 held 17578
+    [plugin 1] still running after 1 s, inside: fd_close  for 1000 ms
+    stuck: true
+    killed: the call took (2.0103133s, Err("peer-gone: probe/v1 stopped")), the caller heard 135.7µs after the kill
+    a new process read a local file 19.5239ms after the kill: Ok(1)
+    the old process was gone 60.1440768s after the kill: true
+    relay: flow connections 0 passed 20735 held 17670
+## reset, stuck in read, only that plugin is stopped
+    neighbour before: 66 calls, p50 390.60 us, p95 599.50 us, p99 888.00 us, slowest 1.345ms
+    relay: flow connections 0 passed 20735 held 17670
+    relay: flow connections 1 passed 23121 held 17670
+    relay: reset connections 0 passed 23121 held 17670
+    neighbour meanwhile: 263 calls, p50 368.80 us, p95 479.50 us, p99 700.60 us, slowest 829.3µs
+    stuck: false
+    stopped in 21.1µs, the waiting caller got (1.0077ms, Err("io: I/O error (os error 29)"))
+    a fresh one read a local file after 4.5206ms: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 362.20 us, p95 466.00 us, p99 543.70 us, slowest 555.1µs
+    the old one had ended after Some(2.2µs) more
+    relay: flow connections 0 passed 23121 held 17670
+## reset, stuck in read, the whole plugin process is killed
+    relay: flow connections 0 passed 23121 held 17670
+    relay: flow connections 1 passed 25507 held 17670
+    relay: reset connections 0 passed 25507 held 17670
+    stuck: false
+    killed: the call took (650.7µs, Err("io: I/O error (os error 29)")), the caller heard 180.7µs after the kill
+    a new process read a local file 25.4882ms after the kill: Ok(1)
+    the old process was gone 25.7585ms after the kill: true
+    relay: flow connections 0 passed 25507 held 17670
+## reset, stuck in write, only that plugin is stopped
+    neighbour before: 66 calls, p50 360.80 us, p95 495.90 us, p99 756.60 us, slowest 2.7227ms
+    relay: flow connections 0 passed 25507 held 17670
+    relay: flow connections 1 passed 27895 held 17670
+    relay: reset connections 0 passed 27895 held 17670
+    neighbour meanwhile: 262 calls, p50 364.30 us, p95 751.00 us, p99 1976.40 us, slowest 5.5056ms
+    stuck: false
+    stopped in 35.4µs, the waiting caller got (880.3µs, Err("io: I/O error (os error 29)"))
+    a fresh one read a local file after 10.7508ms: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 434.40 us, p95 2560.70 us, p99 5185.80 us, slowest 6.3477ms
+    the old one had ended after Some(1.2µs) more
+    relay: flow connections 0 passed 27895 held 17670
+## reset, stuck in write, the whole plugin process is killed
+    relay: flow connections 0 passed 27895 held 17670
+    relay: flow connections 1 passed 30283 held 17670
+    relay: reset connections 0 passed 30283 held 17670
+    stuck: false
+    killed: the call took (4.5946ms, Err("io: I/O error (os error 29)")), the caller heard 124.7µs after the kill
+    a new process read a local file 19.4222ms after the kill: Ok(1)
+    the old process was gone 19.7137ms after the kill: true
+    relay: flow connections 0 passed 30283 held 17670
+## reset, stuck in sync, only that plugin is stopped
+    neighbour before: 66 calls, p50 371.70 us, p95 553.20 us, p99 567.40 us, slowest 795.7µs
+    relay: flow connections 0 passed 30283 held 17670
+    relay: flow connections 1 passed 32669 held 17670
+    relay: reset connections 0 passed 32669 held 17670
+    neighbour meanwhile: 262 calls, p50 319.90 us, p95 501.90 us, p99 1375.70 us, slowest 4.7002ms
+    stuck: false
+    stopped in 36µs, the waiting caller got (910.3µs, Err("io: I/O error (os error 29)"))
+    a fresh one read a local file after 4.4805ms: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 315.20 us, p95 439.40 us, p99 549.60 us, slowest 613µs
+    the old one had ended after Some(900ns) more
+    relay: flow connections 0 passed 32669 held 17670
+## reset, stuck in sync, the whole plugin process is killed
+    relay: flow connections 0 passed 32669 held 17670
+    relay: flow connections 1 passed 35055 held 17670
+    relay: reset connections 0 passed 35055 held 17670
+    stuck: false
+    killed: the call took (303.7µs, Err("io: I/O error (os error 29)")), the caller heard 147.1µs after the kill
+    a new process read a local file 14.9294ms after the kill: Ok(1)
+    the old process was gone 15.2141ms after the kill: true
+    relay: flow connections 0 passed 35055 held 17670
+## reset, stuck in close, only that plugin is stopped
+    neighbour before: 65 calls, p50 345.20 us, p95 531.80 us, p99 1114.20 us, slowest 1.5698ms
+    relay: flow connections 0 passed 35055 held 17670
+    relay: flow connections 1 passed 37443 held 17670
+    relay: reset connections 0 passed 37443 held 17670
+    neighbour meanwhile: 262 calls, p50 269.80 us, p95 451.80 us, p99 922.00 us, slowest 3.2315ms
+    stuck: false
+    stopped in 18.7µs, the waiting caller got (356.3µs, Ok(0))
+    a fresh one read a local file after 3.4055ms: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 265.50 us, p95 418.90 us, p99 632.10 us, slowest 640.3µs
+    the old one had ended after Some(500ns) more
+    relay: flow connections 0 passed 37443 held 17670
+## reset, stuck in close, the whole plugin process is killed
+    relay: flow connections 0 passed 37443 held 17670
+    relay: flow connections 1 passed 39831 held 17670
+    relay: reset connections 0 passed 39831 held 17670
+    stuck: false
+    killed: the call took (299.6µs, Ok(0)), the caller heard 91.5µs after the kill
+    a new process read a local file 16.4442ms after the kill: Ok(1)
+    the old process was gone 16.7392ms after the kill: true
+    relay: flow connections 0 passed 39831 held 17670

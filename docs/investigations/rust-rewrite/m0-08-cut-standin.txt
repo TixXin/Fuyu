@@ -1,0 +1,198 @@
+# 1. the other side goes silent (write asked for too much at once and failed by itself, see part 3)
+map: exit 0
+## cut: hole, then: wait
+   flow connections 1 passed 6509 held 0
+   hole connections 1 passed 6509 held 0
+   read
+     before  opened
+     0.00 s  begin
+     3.00 s  another thread read a local file in 0 ms
+     61.05 s  read returned after 61042 ms, error 121
+   write
+     before  opened
+     0.00 s  begin
+     0.00 s  write returned after 0 ms, error 87
+     3.00 s  another thread read a local file in 0 ms
+   sync
+     before  opened
+     0.00 s  begin
+     3.00 s  another thread read a local file in 0 ms
+     61.05 s  sync returned after 61042 ms, error 121
+   close
+     before  opened
+     0.00 s  begin
+     3.00 s  another thread read a local file in 0 ms
+     61.05 s  close returned after 61042 ms, error 0
+## cut: hole, then: cancel
+   flow connections 1 passed 11148 held 301
+   hole connections 1 passed 11148 held 301
+   read
+     before  opened
+     0.00 s  begin
+     3.01 s  another thread read a local file in 0 ms
+     68.49 s  cancel said True 0
+     68.49 s  read returned after 68490 ms, error 121
+   write
+     before  opened
+     0.00 s  begin
+     0.00 s  write returned after 0 ms, error 87
+     3.01 s  another thread read a local file in 0 ms
+     3.31 s  cancel said False 1168
+   sync
+     before  opened
+     0.00 s  begin
+     3.01 s  another thread read a local file in 0 ms
+     68.48 s  cancel said True 0
+     68.48 s  sync returned after 68475 ms, error 121
+   close
+     before  opened
+     0.00 s  begin
+     3.01 s  another thread read a local file in 0 ms
+     3.31 s  cancel said False 1168
+     68.48 s  close returned after 68475 ms, error 0
+   (cancel was sent at 3.31 s)
+## cut: hole, then: kill
+   flow connections 1 passed 15771 held 746
+   hole connections 1 passed 15771 held 746
+   read
+     before  opened
+     0.00 s  begin
+     3.01 s  another thread read a local file in 0 ms
+     68.79 s  OUTPUT PIPE ENDED
+     68.82 s  PROCESS GONE
+   write
+     before  opened
+     0.00 s  begin
+     0.00 s  write returned after 0 ms, error 87
+     3.01 s  another thread read a local file in 0 ms
+     3.32 s  OUTPUT PIPE ENDED
+     68.81 s  PROCESS GONE
+   sync
+     before  opened
+     0.00 s  begin
+     3.01 s  another thread read a local file in 0 ms
+     3.32 s  OUTPUT PIPE ENDED
+     68.81 s  PROCESS GONE
+   close
+     before  opened
+     0.00 s  begin
+     3.01 s  another thread read a local file in 0 ms
+     68.79 s  OUTPUT PIPE ENDED
+     68.82 s  PROCESS GONE
+   (kill was sent at 3.31 s)
+unmap: exit 0
+
+# 2. the connection is reset
+map: exit 0
+## cut: reset, then: wait
+   flow connections 1 passed 6517 held 0
+   reset connections 0 passed 6517 held 0
+   read
+     before  opened
+     0.00 s  begin
+     0.00 s  read returned after 0 ms, error 59
+     3.01 s  another thread read a local file in 0 ms
+   write
+     before  opened
+     0.00 s  begin
+     0.00 s  write returned after 0 ms, error 59
+     3.01 s  another thread read a local file in 0 ms
+   sync
+     before  opened
+     0.00 s  begin
+     0.00 s  sync returned after 0 ms, error 59
+     3.01 s  another thread read a local file in 0 ms
+   close
+     before  opened
+     0.00 s  begin
+     0.00 s  close returned after 0 ms, error 0
+     3.01 s  another thread read a local file in 0 ms
+## cut: reset, then: cancel
+   flow connections 1 passed 11164 held 0
+   reset connections 0 passed 11164 held 0
+   read
+     before  opened
+     0.00 s  begin
+     0.00 s  read returned after 0 ms, error 59
+     3.00 s  another thread read a local file in 0 ms
+   write
+     before  opened
+     0.00 s  begin
+     0.00 s  write returned after 0 ms, error 59
+     3.00 s  another thread read a local file in 0 ms
+   sync
+     before  opened
+     0.00 s  begin
+     0.00 s  sync returned after 0 ms, error 59
+     3.00 s  another thread read a local file in 0 ms
+   close
+     before  opened
+     0.00 s  begin
+     0.00 s  close returned after 0 ms, error 0
+     3.00 s  another thread read a local file in 0 ms
+   (cancel was sent at 3.31 s)
+## cut: reset, then: kill
+   flow connections 1 passed 15795 held 0
+   reset connections 0 passed 15795 held 0
+   read
+     before  opened
+     0.00 s  begin
+     0.00 s  read returned after 0 ms, error 59
+     3.01 s  another thread read a local file in 0 ms
+     3.32 s  OUTPUT PIPE ENDED
+     3.34 s  PROCESS GONE
+   write
+     before  opened
+     0.00 s  begin
+     0.00 s  write returned after 0 ms, error 59
+     3.01 s  another thread read a local file in 0 ms
+     3.32 s  OUTPUT PIPE ENDED
+     3.34 s  PROCESS GONE
+   sync
+     before  opened
+     0.00 s  begin
+     0.00 s  sync returned after 0 ms, error 59
+     3.01 s  another thread read a local file in 0 ms
+     3.32 s  OUTPUT PIPE ENDED
+     3.34 s  PROCESS GONE
+   close
+     before  opened
+     0.00 s  begin
+     0.00 s  close returned after 0 ms, error 0
+     3.01 s  another thread read a local file in 0 ms
+     3.32 s  OUTPUT PIPE ENDED
+     3.34 s  PROCESS GONE
+   (kill was sent at 3.31 s)
+unmap: exit 0
+
+# 3. the other side goes silent, write again with 8192 bytes
+map: exit 0
+## cut: hole, then: wait
+   flow connections 1 passed 4025 held 0
+   hole connections 1 passed 4025 held 0
+   write
+     before  opened
+     0.00 s  begin
+     3.02 s  another thread read a local file in 0 ms
+     69.31 s  write returned after 69306 ms, error 121
+## cut: hole, then: cancel
+   flow connections 1 passed 6415 held 8308
+   hole connections 1 passed 6415 held 8308
+   write
+     before  opened
+     0.00 s  begin
+     3.00 s  another thread read a local file in 0 ms
+     68.97 s  cancel said True 0
+     68.97 s  write returned after 68972 ms, error 121
+   (cancel was sent at 3.31 s)
+## cut: hole, then: kill
+   flow connections 1 passed 8801 held 16688
+   hole connections 1 passed 8801 held 16688
+   write
+     before  opened
+     0.00 s  begin
+     3.01 s  another thread read a local file in 0 ms
+     69.03 s  OUTPUT PIPE ENDED
+     69.04 s  PROCESS GONE
+   (kill was sent at 3.31 s)
+unmap: exit 0
