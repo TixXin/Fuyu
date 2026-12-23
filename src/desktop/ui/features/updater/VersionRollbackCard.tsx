@@ -4,7 +4,7 @@ import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton
 import { useErrorText, useLocale, useTranslation } from "../../i18n";
 import { useDevBuild } from "../../lib/platform";
 import type { UpdateBackup } from "../../lib/settings-backup/api";
-import { lostSettingsComeBack, settingsLostIn } from "./olderVersionSettings";
+import { lostSettingsComeBack, settingsLostIn, type SettingLostInOlderVersion } from "./olderVersionSettings";
 import { PROJECT_REPO_URL } from "./projectLinks";
 import { isPrerelease } from "./storage";
 import { useDownloadSource } from "./useDownloadSource";
@@ -71,13 +71,16 @@ export function VersionRollbackCard({
     });
   };
 
+  const lostText = (setting: SettingLostInOlderVersion) =>
+    setting === "notFullscreen" && !lostSettingsComeBack(targetVersion, false, [setting]) ? text.notFullscreenGone : text.lostSetting[setting];
+
   const panelClass = embedded ? "version-rollback__panel version-rollback__panel--embedded" : "version-rollback__panel";
 
   const lostNotice = lostSettings.length > 0 && (
     <div className="version-rollback__detail version-rollback__lost">
       <p>{text.lostSettings(targetVersion)}</p>
       <ul>
-        {lostSettings.map((setting) => <li key={setting}>{text.lostSetting[setting]}</li>)}
+        {lostSettings.map((setting) => <li key={setting}>{lostText(setting)}</li>)}
       </ul>
       {lostSettingsComeBack(targetVersion, !state.portable && restoreBackup && matchingBackup !== null, lostSettings) && <p>{text.lostSettingsComeBack}</p>}
     </div>
