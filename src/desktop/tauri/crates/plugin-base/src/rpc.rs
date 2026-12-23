@@ -10,6 +10,7 @@ use std::{
     time::Duration,
 };
 
+use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::{json, Value};
 
 use crate::serve::{self, Serve, Session};
@@ -200,6 +201,50 @@ fn request_id(message: &Value) -> Option<Value> {
     message.get("id").filter(|id| id.is_u64() || id.is_i64() || id.is_string()).cloned()
 }
 
+#[derive(Default)]
+struct Envelope {
+    id: Option<Value>,
+    asks: bool,
+}
+
+impl<'de> Deserialize<'de> for Envelope {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Fields;
+        impl<'de> Visitor<'de> for Fields {
+            type Value = Envelope;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a message")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<Envelope, A::Error> {
+                let mut envelope = Envelope::default();
+                while let Some(name) = fields.next_key::<String>()? {
+                    if name == "id" {
+                        envelope.id = Some(fields.next_value()?);
+                        continue;
+                    }
+                    envelope.asks |= name == "method";
+                    fields.next_value::<IgnoredAny>()?;
+                }
+                Ok(envelope)
+            }
+        }
+        deserializer.deserialize_map(Fields)
+    }
+}
+
+const UNREADABLE: &str = "a message held text that is not valid Unicode or was nested too deeply";
+
+fn refuse_unreadable(line: &str, rpc: &Rpc) {
+    let Ok(Envelope { id: Some(id), asks }) = serde_json::from_str::<Envelope>(line) else { return };
+    if asks {
+        serve::answer(rpc, &id, Err(serve::ServeError::new("bad-params", UNREADABLE)));
+    } else if let Some(reply) = id.as_u64().and_then(|id| lock(&rpc.shared.waiting).remove(&id)) {
+        let _ = reply.send(Err(RpcError::Remote { code: json!("unreadable"), message: UNREADABLE.into(), data: None }));
+    }
+}
+
 fn read(reader: impl Read, rpc: &Rpc, session: Option<&Session>, on_notification: &dyn Fn(&str, Value)) -> String {
     let shared = &rpc.shared;
     for line in BufReader::new(reader).lines() {
@@ -207,7 +252,10 @@ fn read(reader: impl Read, rpc: &Rpc, session: Option<&Session>, on_notification
             Ok(line) => line,
             Err(error) => return format!("reading its output failed: {error}"),
         };
-        let Ok(mut message) = serde_json::from_str::<Value>(&line) else { continue };
+        let Ok(mut message) = serde_json::from_str::<Value>(&line) else {
+            refuse_unreadable(&line, rpc);
+            continue;
+        };
         shared.heard.fetch_add(1, Ordering::Relaxed);
         if let Some(method) = message.get("method").and_then(Value::as_str).map(str::to_owned) {
             let params = message.get_mut("params").map(Value::take).unwrap_or(Value::Null);
@@ -287,6 +335,33 @@ mod tests {
         assert_eq!(notes.recv_timeout(Duration::from_secs(5)).unwrap(), ("ready".into(), json!({ "pid": 1 })));
         assert_eq!(rpc.call("ping", json!(42), Duration::from_secs(5)).unwrap(), json!({ "echo": 42 }));
         assert!(matches!(rpc.call("fail", Value::Null, Duration::from_secs(5)), Err(RpcError::Remote { message, .. }) if message == "nope"));
+        host.join().unwrap();
+    }
+
+    #[test]
+    fn an_answer_that_cannot_be_read_fails_its_call_at_once_and_no_other() {
+        let (host_reads, rust_writes) = pipe();
+        let (rust_reads, mut host_writes) = pipe();
+        let rpc = Rpc::start(rust_reads, rust_writes, |_, _| {});
+        let host = thread::spawn(move || {
+            let mut lines = BufReader::new(host_reads).lines();
+            for broken in [r#""half \ud83d""#.to_owned(), format!("{}{}", "[".repeat(200), "]".repeat(200))] {
+                let request: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+                writeln!(host_writes, r#"{{"jsonrpc":"2.0","id":{},"result":{{"tools":[{broken}]}}}}"#, request["id"]).unwrap();
+            }
+            writeln!(host_writes, r#"{{"jsonrpc":"2.0","id":"node-1","method":"note","params":"\ud83d"}}"#).unwrap();
+            let refused: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+            assert_eq!((&refused["id"], &refused["error"]["code"]), (&json!("node-1"), &json!("bad-params")));
+            let request: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+            writeln!(host_writes, "{}", json!({ "jsonrpc": "2.0", "id": request["id"], "result": "fine" })).unwrap();
+        });
+        let started = Instant::now();
+        for _ in 0..2 {
+            let result = rpc.call("list", Value::Null, Duration::from_secs(30));
+            assert!(matches!(&result, Err(RpcError::Remote { code, .. }) if code == "unreadable"), "{result:?}");
+        }
+        assert_eq!(rpc.call("ping", Value::Null, Duration::from_secs(30)).unwrap(), json!("fine"));
+        assert!(started.elapsed() < Duration::from_secs(10), "took {:?}", started.elapsed());
         host.join().unwrap();
     }
 
