@@ -5,6 +5,8 @@ last_reviewed: 2026-12-15
 
 # 极简主体改造：分步计划
 
+> **2026-12-23 起搁置，见 [E125](../tasks/0-archive/E/E125.md)。** 用户同日定下一代完全用 Rust、不留 Node，下面的「业务逻辑往 Node 搬」作废；功能要不要移出安装包，在[第 4 版插件平台方案](plugins/v4-rust-plugins.md)里重新定。
+
 > 依据：[极简主体和基座插件调研](../research/plugin/micro-shell-and-foundation-plugins.md)。用户 2026-12-15 定了 6 项决策（A B C C A B），见调研开头。这份只写怎么分步做、每步怎么算完成，原因和数字看调研。
 
 ## 一页结论

@@ -2,6 +2,8 @@
 
 > 日期：2026-11-26。问题：回顾之前「用 Rust + GPUI 重写」的结论；再查一遍：如果界面改成跨平台原生开发（Windows + macOS，不用 WebView），有没有架构能实现现在第 3 版这种插件系统。范围：GPUI（含 `gpui-component` / `gpui-kit`、GPUIX）、Makepad、Slint、Dioxus Native / Blitz、Freya、Xilem、Floem 的仓库、文档和发布记录；Zed、Lapce 的扩展接口；Raycast v1 / 2.0、Vicinae、Shopify remote-dom、Redwood、Valdi、Lynx、React Native 桌面、Vercel Native SDK、KDE Plasma 小部件、Adobe UXP、JetBrains JCEF、Zellij、Figma 的插件界面做法。**全部是读文档和源码，没有实测**。之前的框架对比见 [desktop-frameworks.md](../platform/desktop-frameworks.md)（原生界面类细项在 [desktop-frameworks-native.md](../platform/desktop-frameworks-native.md)），本文只补那两份没有的：第 3 版落地后的新前提，和 Rust 原生界面这一支的新进展。
 
+> 2026-12-23 补充：用户定下一代完全用 Rust、不留 Node，下面「Node 宿主不动」的建议作废。新的调研见[纯 Rust 的万物皆插件](rust-everything-plugin-systems.md)，方案见[第 4 版](../../architecture/plugins/v4-rust-plugins.md)。
+
 > 2026-12-12 补充：GPUI 已拆成独立仓库并发布 0.3.0，本文「crates.io 停在 0.2.2」已过时；GPUI 外壳做不做、做到哪一档，以 [gpui-desktop.md](../platform/gpui-desktop.md) 为准。
 
 ## 结论

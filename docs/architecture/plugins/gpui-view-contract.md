@@ -5,6 +5,8 @@ last_reviewed: 2026-12-13
 
 # GPUI 外壳 `fuyu-view/v1` 渲染对接契约
 
+> **2026-12-23 用户定：下一代完全用 Rust，不留 Node。** 视图树、降级和容错规则继续有效；数据从 Node 宿主来的部分改以[第 4 版插件平台方案](v4-rust-plugins.md)为准。
+
 > **定位**：定义未来 GPUI 原生外壳（`src/desktop/gpui/crates/plugin-view/`）与内核/插件宿主之间消费 `fuyu-view/v1` 声明式视图树的完整渲染、交互、降级与容错契约。
 > **关联文档**：[GPUI 版方案](../gpui-shell-plan.md)、[后台搬出岛计划](../headless-kernel-plan.md)、[万物皆插件演进计划](../history/everything-plugin-plan.md)、[插件作者视图协议指南](../../plugins/view-protocol.md)。
 > **当前实现基线**：JS 协议包 `@fuyu/plugin-view`（`packages/plugin-view/`）、Rust 零 Tauri 依赖 IR（`src/desktop/tauri/src/plugin_kernel/view_ir.rs`）、Rust 直调宿主 `service.call` 通道（`src/desktop/tauri/src/plugin_kernel/host_service_call.rs` + `packages/plugin-base/src/host/main.mjs`）。

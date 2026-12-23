@@ -10,6 +10,8 @@ last_reviewed: 2026-12-12
 >
 > 依据：[GPUI 外壳评估](../research/platform/gpui-desktop.md)、[GPUI 和 Slint 对比](../research/platform/gpui-vs-slint.md)、[631 个灵动岛的技术栈](../research/product/dynamic-island-desktop-projects.md)，加上这次新读的两个 GPUI 岛的源码。标「估计」的数字还没有在完整的岛上核实。
 
+> **2026-12-23 用户定：下一代完全用 Rust，不留 Node。** 文中「插件宿主（Node）」和「插件：万物皆插件怎么做」一节作废，以[第 4 版插件平台方案](plugins/v4-rust-plugins.md)为准（方案还在等拍板）。外壳和窗口的做法不变；那份方案另外提议改三处：设置窗口最后也改原生、旧插件不再开网页窗口、公开发布排在去掉 Node 之后。
+
 几个词先说明：
 
 - **GPUI**：Zed 编辑器团队做的 Rust 界面框架，直接用显卡画界面，不经过浏览器。
