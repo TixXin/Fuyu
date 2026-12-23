@@ -1659,7 +1659,7 @@ Windows N 版没装「媒体功能包」时没有 `mfplat.dll` 和 `mfreadwrite.
 
 | | Windows | Mac |
 |---|---|---|
-| 命令行位置 | 安装目录 `bin\fuyu.exe` | `Fuyu.app/Contents/MacOS/fuyu-cli` |
+| 命令行位置 | 安装目录 `bin\fuyu.exe`；和主程序一样静态带上 VC 运行库，不要求装 VC++ 运行库 | `Fuyu.app/Contents/MacOS/fuyu-cli` |
 | 旧路径副本 | `%APPDATA%\com.tixxin.fuyu\local-api.json` | `~/Library/Application Support/com.tixxin.fuyu/local-api.json` |
 | 复制令牌 | 标记为不进剪贴板历史 | 标记为隐藏内容 |
 
