@@ -155,6 +155,8 @@ test("a passage too long to send whole is cut to what still fits after the quest
     assert.equal(withPassage("", `${before}${whole}b`).question, before, `${whole} is left out whole`);
     assert.equal(withPassage("", `${before.slice(1)}${whole}b`).question, `${before.slice(1)}${whole}`, `${whole} is kept whole when it fits`);
   }
+  const flags = "🇨🇳".repeat(20);
+  assert.equal(withPassage("", `${"a".repeat(MAX_QUESTION - 71)}${flags}`).question, `${"a".repeat(MAX_QUESTION - 71)}${"🇨🇳".repeat(17)}`, "a long row of flags is cut between two flags");
   assert.deepEqual(withPassage("问".repeat(MAX_QUESTION - 1), passage), { question: "问".repeat(MAX_QUESTION - 1), taken: 0 });
   assert.equal(isTooLong(withPassage("问".repeat(MAX_QUESTION + 1), passage).question), true, "a question that is too long by itself is still refused");
 });

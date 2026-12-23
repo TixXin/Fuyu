@@ -65,8 +65,9 @@ export function looksLikeUtf8(bytes) {
     const size = lead >= 0xc2 && lead <= 0xdf ? 2 : lead >= 0xe0 && lead <= 0xef ? 3 : lead >= 0xf0 && lead <= 0xf4 ? 4 : 0;
     let fits = 1;
     while (fits < size && at + fits < bytes.length && (fits === 1 ? secondByteFits(lead, bytes[at + 1]) : (bytes[at + fits] & 0xc0) === 0x80)) fits += 1;
+    if (size > 0 && fits < size && at + fits === bytes.length) break;
     if (size > 0 && fits === size) whole += 1;
-    else if (size === 0 || at + fits < bytes.length) broken += 1;
+    else broken += 1;
     at += size > 0 && fits === size ? size : 1;
   }
   return whole > broken * 2;

@@ -234,6 +234,7 @@ test("UTF-8 output with a cut or stray byte stays UTF-8, and code page text of a
   const read = (bytes) => readOutput(Buffer.from(bytes), async () => "gbk");
   const text = Buffer.from("你好,世界。构建完成,共 3 个文件");
   for (const cut of [1, 2]) assert.equal(await read(text.subarray(0, text.length - cut)), "你好,世界。构建完成,共 3 个文\ufffd");
+  assert.equal(await read(Buffer.from("文件").subarray(0, 5)), "文\ufffd", "even when little is left of it");
   assert.equal(await read([...text, 0x0a, 0xff, 0x0a, ...text]), `${text}\n\ufffd\n${text}`);
   const chinese = [0xd6, 0xd0, 0xce, 0xc4];
   assert.match(await read([...text, 0x0a, ...text, 0x0a, ...chinese]), /^你好,世界。.*\n你好,世界。.*\n/, "one line in the code page does not garble the rest");

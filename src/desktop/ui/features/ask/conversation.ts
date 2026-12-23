@@ -32,7 +32,7 @@ export function questionOf(text: string): string {
 export const isTooLong = (text: string) => questionOf(text).length > MAX_QUESTION;
 
 type GraphemeSegmenter = new (locale: undefined, options: { granularity: "grapheme" }) => { segment: (text: string) => Iterable<{ index: number }> };
-const CUT_WINDOW = 64;
+const CUT_WINDOW = 256;
 
 function cutWhole(text: string, max: number): string {
   if (text.length <= max) return text;
