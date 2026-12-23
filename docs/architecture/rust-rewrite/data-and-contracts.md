@@ -284,7 +284,7 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 |---|---|---|
 | `shell-integration.json` | `{ version, trees, values: [{ key, name }], extensions }`：往注册表写过什么，关掉功能和卸载照它清；空了就删 | **别删** |
 | `native-osd-state.json` | `{ active, records }`：系统音量浮层被藏时的恢复记录 | **别删** |
-| `home-migration.json`（直接写）、`rename-migration.json`、`dev-copy.json` | 搬家、改名、开发版复制做到哪。搬家时旧目录里有 `todos.json`、`settings.json`、`plugins`、`clipboard-history.json` 之一就算有数据，要复制（最后一个从 0.4.2-beta.1 起算，0.2.x 只写它）。改名复制时旧文件还被占着，每 250 毫秒重来一次，最多等 10 秒。旧文件夹在时，启动先占命名互斥量 `com.tixxin.fuyu.rename-copy` 到进程结束；没占到的那个等前一个进到单实例检查（`com.tixxin.fuyu-sim` 出现）或退出，最多 15 秒，前一个还没忙完就自己退出，不会两个一起复制（0.4.2-beta.1 起） | 别删 |
+| `home-migration.json`（直接写）、`rename-migration.json`、`dev-copy.json` | 搬家、改名、开发版复制做到哪。搬家时旧目录里有 `todos.json`、`settings.json`、`plugins`、`clipboard-history.json` 之一就算有数据，要复制（最后一个从 0.4.2-beta.1 起算，0.2.x 只写它）。改名复制时旧文件还被占着，每 250 毫秒重来一次，最多等 10 秒；还不行就弹窗写明旧文件夹在哪，让用户选：「重试」现在再复制；「继续」用空的开始，以后不再复制，旧文件夹不删；「取消」退出，什么都不建，下次启动接着复制。旧文件夹在时，启动先占命名互斥量 `com.tixxin.fuyu.rename-copy` 到进程结束；没占到的那个等前一个进到单实例检查（`com.tixxin.fuyu-sim` 出现）或退出，最多 15 秒，前一个还没忙完就自己退出，不会两个一起复制（0.4.2-beta.1 起） | 别删 |
 | `calendar-background.json`、`messages-background.json` | `{ eveReminded, healthDismissed }`、`{ healthDismissed }`：节假日前一天提醒过哪天、关掉过哪些连接提示；坏了当空 | 能，可能重复提醒一次 |
 | `macos-widgets-bindings.json`（只有 Mac） | Mac 小组件的绑定 | 没核实 |
 | 用户目录的 `.fuyu/editor-bridges/`（家目录换了也在这里） | 编辑器扩展写的 `{ pid, port, bearer }`，浮屿只读，单个 ≤16 KiB，最多看 32 个 | 能，扩展重写 |
