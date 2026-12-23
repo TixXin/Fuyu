@@ -886,7 +886,7 @@ HDR 屏录出来不压亮度（提交说明里写的，没上机核实）。
 | 电脑睡眠 | 结束，醒来不续录 |
 | 待办关着 | 提示，草稿留着 |
 | 断网 | 识别照常；只有下载模型要联网 |
-| 下载 | 先试第一个来源（缺省 GitHub，测过速的按结果排），2 秒没动静再加一个，最多 3 个同时；谁先收到 64 KB 就留谁；留下的每 15 秒算一次平均速度，低于 100 KB/秒又还有没试过的来源就换（GitHub 优先，多等到 6 秒），已下好的接着下，试过一圈都慢就用最快的那个下完（C344）。镜像关掉时只用 GitHub，固定镜像时逐个试；进度每 250 毫秒更新；总限 60 分钟；校验 SHA-256，超过预期大小 2 倍就拒绝；下载中不能删 |
+| 下载 | 先试第一个来源（缺省 GitHub，测过速的按结果排），2 秒没动静再加一个，最多 3 个同时；谁先收到 64 KB 就留谁；留下的每 15 秒算一次平均速度，低于 100 KB/秒又还有没试过的来源就换（GitHub 优先，多等到 6 秒），已下好的接着下，试过一圈都慢就用最快的那个下完，最近 5 秒一点数据都没来的算断网、不算慢，交给 30 秒读超时（C344）。镜像关掉时只用 GitHub，固定镜像时逐个试；进度每 250 毫秒更新；总限 60 分钟；校验 SHA-256，超过预期大小 2 倍就拒绝；下载中不能删 |
 | 大小 | 模型 163,002,883 字节；运行库 Mac arm64 8,455,084、Mac x64 9,632,197、Windows x64 7,655,517、Windows arm64 7,310,187 字节 |
 | 内存 | 闲 120 秒卸下模型；识别最多用 4 个线程 |
 | 岛隐藏 | 快捷键开始的录音继续；快问的录音取消 |
@@ -1153,7 +1153,7 @@ HDR 屏录出来不压亮度（提交说明里写的，没上机核实）。
 | QQ 音乐 | `c.y.qq.com`（`smartbox_new.fcg`）、`u.y.qq.com/cgi-bin/musicu.fcg` |
 | AMLL 逐字库 | `raw.githubusercontent.com/amll-dev/amll-ttml-db/main/ncm-lyrics`（超时 4 秒，≤1MB） |
 | Apple Music | `music.apple.com/us/browse`、`amp-api.music.apple.com/v1` |
-| InfLink | `api.github.com/repos/apoint123/InfLink-rs/releases/latest`；下载走全应用共用的镜像表（`github-mirrors.json` 管开关和顺序）：`gh-proxy.org`、`gh-proxy.com`、`hk.gh-proxy.org`、`ghproxy.net`；校验 sha256，≤32MB |
+| InfLink | `api.github.com/repos/apoint123/InfLink-rs/releases/latest`；下载走全应用共用的镜像表（`github-mirrors.json` 管开关和顺序）：`gh-proxy.org`、`gh-proxy.com`、`hk.gh-proxy.org`、`ghproxy.net`；校验 sha256，≤32MB；不能接着下，所以选定来源后不因为慢换（C344） |
 
 ### 能直接搬的测试
 
