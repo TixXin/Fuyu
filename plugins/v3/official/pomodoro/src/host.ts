@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { messagesV1, timersV1, todosV1, type Timer } from "@fuyu/plugin-services";
 import { Heartbeat, WAKE_WAIT_MS, watchAway, type Beat } from "./away.ts";
@@ -10,7 +9,7 @@ import {
 import { bindLocale } from "./locale.ts";
 import { registerPomodoroService } from "./pomodoroService.ts";
 import { createPomodoroSurface } from "./surface.ts";
-import { readStored, writeStored, writeStoredStrict } from "./storage.ts";
+import { openPomodoro } from "./storage.ts";
 import { COMMAND_TITLES, NOTICE_ACTIONS, text } from "./text.ts";
 
 export const name = "@fuyu/pomodoro";
@@ -21,9 +20,12 @@ export function apply(ctx: Context) {
   const timers = ctx.services.get(timersV1);
   const todos = ctx.services.get(todosV1);
   const messages = ctx.services.get(messagesV1);
-  const stateFile = join(ctx.dataDir, "pomodoro.json");
+  const file = openPomodoro(ctx, () => stored, (merged) => {
+    stored = merged;
+    void timers.list().then(handleTimers, () => {});
+  });
 
-  let stored = readStored(stateFile);
+  let stored = file.stored;
   let activeTimer: Timer | null = null;
   let openTodos: OpenTodoItem[] = [];
   let stopTick: (() => Promise<void>) | null = null;
@@ -50,7 +52,7 @@ export function apply(ctx: Context) {
 
   function save() {
     rollDay();
-    writeStored(stateFile, stored);
+    file.saveQuietly(stored);
   }
 
   function snapshot(at = Date.now()): PomodoroSnapshot {
@@ -81,7 +83,7 @@ export function apply(ctx: Context) {
         const dayChanged = stored.date !== todayKey();
         const next = snapshot(now);
         if (dayChanged) {
-          writeStored(stateFile, stored);
+          file.saveQuietly(stored);
           ctx.clients.publish(TOPICS.snapshot, next);
           pomodoroService.notifyChanged(next);
         }
@@ -311,7 +313,7 @@ export function apply(ctx: Context) {
   }
 
   function sweepOrphans(list: Timer[]) {
-    if (starting > 0) return;
+    if (starting > 0 || file.waiting()) return;
     for (const timer of list) {
       if (timer.hidden === true && timer.owner === name && timer.id !== stored.activeTimerId) {
         void timers.remove({ id: timer.id }).catch(() => {});
@@ -388,10 +390,10 @@ export function apply(ctx: Context) {
   ctx.clients.handle(METHODS.pause, () => setPaused(true));
   ctx.clients.handle(METHODS.resume, () => setPaused(false));
   ctx.clients.handle(METHODS.stop, () => stop());
-  ctx.clients.handle(METHODS.setSettings, (params?: Partial<PomodoroSettings>) => {
+  file.edit(METHODS.setSettings, (params?: Partial<PomodoroSettings>) => {
     rollDay();
     const next = applySettings(stored, params);
-    writeStoredStrict(stateFile, next);
+    file.save(next);
     stored = next;
     return publish();
   });
