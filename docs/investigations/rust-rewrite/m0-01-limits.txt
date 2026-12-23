@@ -1,16 +1,16 @@
-== ²å¼ş½ø³ÌÏÈÀ¹
+== æ’ä»¶è¿›ç¨‹å…ˆæ‹¦
 clips-whole Some(Running) in 2.3 ms leftovers=[]
-countdown »¹ÔÚ¸üĞÂ£ºTrue
-agents »¹ÔÚ¸üĞÂ£ºTrue
-»á»°Ò³ agents Some(Off) in 0.4 ms leftovers=[] / agents Some(Running) in 2.0 ms leftovers=[]
+countdown è¿˜åœ¨æ›´æ–°ï¼šTrue
+agents è¿˜åœ¨æ›´æ–°ï¼šTrue
+ä¼šè¯é¡µ agents Some(Off) in 0.4 ms leftovers=[] / agents Some(Running) in 2.0 ms leftovers=[]
      1.957 plugin 5 is gone: answer too large: 833084 bytes
      1.957      clips-whole view failed: peer-gone surface/v1 stopped1
 .957 watch ended: peer-gone surface/v1 stopped
-== ²å¼ş½ø³Ì²»À¹£¬Ö÷³ÌĞòÀ¹
+== æ’ä»¶è¿›ç¨‹ä¸æ‹¦ï¼Œä¸»ç¨‹åºæ‹¦
 clips-whole Some(Running) in 3.1 ms leftovers=[]
-countdown »¹ÔÚ¸üĞÂ£ºTrue
-agents »¹ÔÚ¸üĞÂ£ºTrue
-»á»°Ò³ agents Some(Off) in 1.2 ms leftovers=[] / agents Some(Running) in 2.3 ms leftovers=[]
+countdown è¿˜åœ¨æ›´æ–°ï¼šTrue
+agents è¿˜åœ¨æ›´æ–°ï¼šTrue
+ä¼šè¯é¡µ agents Some(Off) in 1.2 ms leftovers=[] / agents Some(Running) in 2.3 ms leftovers=[]
      1.952 plugin 5 is gone: answer too large for the pipe
          1. 9531 .clips-whole view failed: peer-gone surface/v1 stopped
 953 watch ended: peer-gone surface/v1 stopped
