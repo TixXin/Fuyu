@@ -185,7 +185,7 @@ export const zhCN: ClaudeUsageText = {
     if (total === 0 && totalTokens > 0) {
       return `已用 0 积分（累计 ${formatTokenShort(totalTokens)} tokens）`;
     }
-    return `今日已用 ${formatCredit(today)} 积分 · 7 天 ${formatCredit(sevenDay)} 积分（累计 ${formatCredit(total)}）`;
+    return `已用积分：今日 ${formatCredit(today)} · 7 天 ${formatCredit(sevenDay)} · 累计 ${formatCredit(total)}`;
   },
   workbuddyPlan: (plan) => `套餐：${plan}`,
   workbuddyPlans: {
@@ -200,7 +200,7 @@ export const zhCN: ClaudeUsageText = {
     exclusive: "专属版",
     enterprise: "企业版",
   },
-  workbuddyQuotaHint: "剩余额度只在 WorkBuddy 客户端登录后可查（账户 → 积分），浮屿读不到",
+  workbuddyQuotaHint: "读不到余额，请在 WorkBuddy 的账户里看",
   dshWallet: (currency, total, toppedUp, granted) => {
     const sym = currencySymbol(currency);
     return hasNonZeroAmount(granted)
@@ -413,7 +413,7 @@ export const en: ClaudeUsageText = {
     if (total === 0 && totalTokens > 0) {
       return `0 credits used (${formatTokenShort(totalTokens)} tokens logged)`;
     }
-    return `Today ${formatCredit(today)} credits · 7d ${formatCredit(sevenDay)} (${formatCredit(total)} total)`;
+    return `Used credits: today ${formatCredit(today)} · 7d ${formatCredit(sevenDay)} · total ${formatCredit(total)}`;
   },
   workbuddyPlan: (plan) => `Plan: ${plan}`,
   workbuddyPlans: {
@@ -428,7 +428,7 @@ export const en: ClaudeUsageText = {
     exclusive: "Exclusive",
     enterprise: "Enterprise",
   },
-  workbuddyQuotaHint: "Remaining credits are only shown inside the signed-in WorkBuddy app (Account → Credits); Fuyu cannot read them",
+  workbuddyQuotaHint: "Balance not available; check it in WorkBuddy",
   dshWallet: (currency, total, toppedUp, granted) => {
     const sym = currencySymbol(currency);
     return hasNonZeroAmount(granted)

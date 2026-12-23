@@ -40,12 +40,12 @@ export function AgentUsageLead({ lines, now, view, onToggle }: { lines: readonly
         {rest.map((line) => {
           const label = text.of(USAGE_SOURCE_LABELS[line.source]);
           const peak = line.usage ? peakCell(cellsOf(line.usage), line.usage) : null;
-          const credit = line.credit ? creditParts(line.credit, text) : null;
+          const credit = line.credit ? creditParts(line.credit, text, show) : null;
           return (
             <IslandHoverCard key={line.source} lines={hover(line, now)} alignTo=":scope" anchorClassName="agent-usage-lead__hover">
               <span className="agent-usage-lead__item" role="status" aria-label={peak ? `${label} ${peak.label} ${usagePercentLabel(peak.window.used, show, text)}` : `${label} ${credit?.full ?? ""}`}>
                 <SourceIcon source={line.source} size={13} onToggle={onToggle} />
-                {peak ? <><UsageMeter used={peak.window.used} style="ring" size={13} show={show} /><UsageValue used={peak.window.used} show={show} /></> : <span>{credit?.value}</span>}
+                {peak ? <><UsageMeter used={peak.window.used} style="ring" size={13} show={show} /><UsageValue used={peak.window.used} show={show} /></> : <><span>{credit?.value}</span>{line.credit?.kind === "credits" && <span className="agent-usage-chip__label">{credit?.unit}</span>}</>}
               </span>
             </IslandHoverCard>
           );

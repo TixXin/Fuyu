@@ -15,7 +15,7 @@ export function AgentUsageTiles({ lines, now, view, onToggle }: { lines: readonl
       {lines.map((line) => {
         const name = USAGE_SOURCE_LABELS[line.source];
         if (!line.usage) {
-          const parts = creditParts(line.credit, text);
+          const parts = creditParts(line.credit, text, show);
           return (
             <IslandHoverCard key={line.source} lines={hover(line, now)} alignTo=":scope" anchorClassName="agent-usage-tile__hover">
               <div className="agent-usage-tile" role="status" aria-label={`${text.of(name)} ${parts.full}`}>
