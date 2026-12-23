@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
+import { openOwnFile, storedObject } from "../../../../../packages/own-data-file/src/index.mjs";
+import { bindLocale, currentLocale } from "./locale.ts";
 import {
   MAX_CITIES,
   METHODS,
@@ -24,38 +25,23 @@ export const inject = ["clients"];
 
 type AddParams = { timeZone?: string; labelZh?: string; labelEn?: string; shortCode?: string };
 
-function readStored(file: string): StoredWorldClock {
-  try {
-    return normalizeStored(JSON.parse(readFileSync(file, "utf8")));
-  } catch {
-    return normalizeStored(null);
-  }
-}
-
 function text(value: unknown, max: number): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
 export function apply(ctx: Context) {
-  const stateFile = join(ctx.dataDir, "world-clock.json");
-  let stored = readStored(stateFile);
-  let writeSeq = 0;
-
-  function save(nextStored: typeof stored) {
-    mkdirSync(ctx.dataDir, { recursive: true });
-    const temp = `${stateFile}.${Date.now()}.${++writeSeq}.tmp`;
-    try {
-      writeFileSync(temp, `${JSON.stringify(nextStored, null, 2)}\n`, "utf8");
-      renameSync(temp, stateFile);
-    } catch (error) {
-      try {
-        rmSync(temp, { force: true });
-      } catch {
-        void 0;
-      }
-      throw error;
-    }
-  }
+  bindLocale(ctx);
+  const file = openOwnFile<StoredWorldClock>(join(ctx.dataDir, "world-clock.json"), {
+    parse: (raw) => normalizeStored(storedObject(raw, "cities")),
+    locale: currentLocale,
+    every: (run, ms) => ctx.setInterval(run, ms),
+    back: ({ value }) => {
+      stored = value ?? normalizeStored(null);
+      publish();
+    },
+  });
+  let stored = file.load().value ?? normalizeStored(null);
+  const edit = file.editing(ctx.clients);
 
   function settings(): WorldClockSettings {
     const { cities: _cities, ...rest } = stored;
@@ -69,8 +55,12 @@ export function apply(ctx: Context) {
   const worldClockService = registerWorldClockService(ctx, snapshot);
 
   function commit(nextStored: typeof stored): WorldClockSnapshot {
-    save(nextStored);
+    file.save(nextStored);
     stored = nextStored;
+    return publish();
+  }
+
+  function publish(): WorldClockSnapshot {
     const next = snapshot();
     ctx.clients.publish(TOPICS.snapshot, next);
     worldClockService.notifyChanged(next);
@@ -84,7 +74,7 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.snapshot, () => snapshot());
 
-  ctx.clients.handle(METHODS.add, (params?: AddParams) => {
+  edit(METHODS.add, (params?: AddParams) => {
     const timeZone = text(params?.timeZone, 64);
     if (!isValidTimeZone(timeZone)) throw new Error(`Invalid timeZone: ${timeZone}`);
     const derived = deriveNames(timeZone);
@@ -102,24 +92,24 @@ export function apply(ctx: Context) {
     });
   });
 
-  ctx.clients.handle(METHODS.remove, (params?: { id?: string }) => {
+  edit(METHODS.remove, (params?: { id?: string }) => {
     const id = idOf(params);
     return commit({ ...stored, cities: stored.cities.filter((city) => city.id !== id) });
   });
 
-  ctx.clients.handle(METHODS.focus, (params?: { id?: string }) =>
+  edit(METHODS.focus, (params?: { id?: string }) =>
     commit({ ...stored, cities: focusCity(stored.cities, idOf(params)) }),
   );
 
-  ctx.clients.handle(METHODS.move, (params?: { id?: string; to?: number }) =>
+  edit(METHODS.move, (params?: { id?: string; to?: number }) =>
     commit({ ...stored, cities: moveCity(stored.cities, idOf(params), Number(params?.to)) }),
   );
 
-  ctx.clients.handle(METHODS.rename, (params?: { id?: string; name?: string }) =>
+  edit(METHODS.rename, (params?: { id?: string; name?: string }) =>
     commit({ ...stored, cities: renameCity(stored.cities, idOf(params), params?.name) }),
   );
 
-  ctx.clients.handle(METHODS.setSettings, (params?: Partial<WorldClockSettings>) =>
+  edit(METHODS.setSettings, (params?: Partial<WorldClockSettings>) =>
     commit({ ...normalizeSettings(params, settings()), cities: stored.cities }),
   );
 }
