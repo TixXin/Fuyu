@@ -2,7 +2,7 @@ export type Triage = "low" | "review";
 export type Screen = Triage | "no-ai";
 
 export const TRIAGE_TIMEOUT_MS = 15_000;
-const MAX_COMMAND_CHARS = 2_000;
+const MAX_COMMAND_CHARS = 4_000;
 
 const HIGH_RISK: RegExp[] = [
   /(^|[\s;&|(])rm\s+(-\S*\s+)*-\S*[rf]/i,
@@ -42,8 +42,7 @@ export const TRIAGE_SYSTEM = [
 ].join("\n");
 
 export function triagePrompt(command: string, cwd: string | null): string {
-  const clipped = command.length > MAX_COMMAND_CHARS ? `${command.slice(0, MAX_COMMAND_CHARS)}…` : command;
-  const body = clipped.replace(/<<<COMMAND|COMMAND>>>/g, "[marker]");
+  const body = command.replace(/<<<COMMAND|COMMAND>>>/g, "[marker]");
   const where = cwd ? `Working folder: ${cwd}\n` : "";
   return `${where}Command between the markers:\n<<<COMMAND\n${body}\nCOMMAND>>>\nAnswer LOW or REVIEW.`;
 }
@@ -54,7 +53,7 @@ export function parseTriage(answer: string): Triage {
 }
 
 export async function screen(command: string, cwd: string | null, ask: (prompt: string) => Promise<string | null>): Promise<Screen> {
-  if (isHighRisk(command)) return "review";
+  if (command.length > MAX_COMMAND_CHARS || isHighRisk(command)) return "review";
   let answer: string | null;
   try {
     answer = await ask(triagePrompt(command, cwd));

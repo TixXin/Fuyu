@@ -45,6 +45,7 @@ pub mod grok;
 pub mod harness;
 pub mod hermes;
 pub mod hook_turn;
+pub mod hook_shell;
 pub mod hooks_state;
 pub mod host;
 pub mod host_icon;
@@ -98,11 +99,15 @@ mod hook_config_safety_tests;
 #[cfg(test)]
 mod hook_lifecycle_tests;
 #[cfg(test)]
+mod script_folder_tests;
+#[cfg(test)]
 #[cfg(windows)]
 mod windows_hook_scripts_tests;
 #[cfg(test)]
 #[cfg(not(windows))]
 mod mac_hook_scripts_tests;
+#[cfg(windows)]
+mod system_programs;
 pub mod third_party;
 pub mod tide;
 pub mod statusline_origin;

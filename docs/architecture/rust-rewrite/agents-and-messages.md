@@ -426,7 +426,7 @@ last_reviewed: 2026-12-23
 | 平常 | 卡片显示「已连接」；有旧版时显示「修复」；没装显示「连接」 |
 | 一家都没连 | 顶上提示还没有连接任何 Agent；自动安装不动手 |
 | 代理里关了浮屿插件（Antigravity） | 显示「已在 Antigravity 里关闭」，不自动重装 |
-| 自动装 / 更新成功 | 出一条提醒（岛关着时走系统通知），写明哪几家、重启后生效；点开进连接设置 |
+| 自动装 / 更新成功 | 出一条提醒（岛关着时走系统通知），写明哪几家、重启后生效；Codex 的条目有变时加一句要在 `/hooks` 里信任新条目；点开进连接设置 |
 | 自动装失败 | 不弹提醒；整次装不了时写日志，只有某一家失败时连日志也没有 |
 | 手动装，一家失败 | 分别报「某家没连上：原因」，点「连接 / 修复」的其他家照装 |
 | 关掉一张已连接的卡 | 问「只关闭」还是「关闭并断开连接」；重新打开会马上装回 |
@@ -448,7 +448,9 @@ last_reviewed: 2026-12-23
 | | Windows | Mac |
 |---|---|---|
 | 脚本 | `fuyu-agent-running.cmd`，其余 `.ps1` | 同名 `.sh`，权限 755，LF 换行 |
-| Claude Code 命令 | `powershell.exe … -Command "if (Test-Path …) { & … }"` | `[ -f … ] && exec /bin/sh …` |
+| Claude Code、Codex、Cursor、CodeBuddy、WorkBuddy、Qoder、Qwen Code、Grok、TRAE 的命令 | `powershell.exe … -Command "if (Test-Path …) { & … }"`，cmd、PowerShell 5.1、PowerShell 7、Git Bash 都能跑；Qwen Code 的命令不带引号，直接写脚本路径。程序写全路径（Claude Code 的仍只写程序名） | `[ -f … ] && exec /bin/sh …` |
+| 其余各家的命令 | `cmd.exe /d /s /c "if exist … (…) else exit /b 0"`，只有 cmd 能跑 | 同上 |
+| Codex 两个只写标记的钩子的超时 | 5 秒 | 1 秒、2 秒 |
 | 用户原状态栏命令 | 找得到 Git Bash 就用它，否则 `cmd` | `sh` |
 | 状态文件锁 | 最多等 2 秒 | 最多 0.8 秒，用 perl 的 `flock` |
 | 卸载程序时 | 安装包先跑 `fuyu.exe --uninstall-cleanup`，更新和覆盖安装跳过 | 没有卸载程序，要用户自己先断开、关标记再删 App |
@@ -459,7 +461,7 @@ last_reviewed: 2026-12-23
 2. 配置读不出来（没权限、被占用、不是 UTF-8）时必须报错并一个字不写，不能当成空文件。`3a07fb56f` `4e7d44f0c`
 3. 带注释、末尾逗号的 JSON 必须能装；移除后逐字节还原；会丢注释的改动必须拒绝。`f4df1b740`
 4. Codex 的 `config.toml` 必须保持原来的换行符。`684f4f27e`
-5. Codex 写在标记块里的信任记录和其他表，检查时不能算过期，修复后必须还在。`91ea7c24f` `740527a47`
+5. Codex 写在标记块里的信任记录和其他表，检查时不能算过期，修复后必须还在。`91ea7c24f` `740527a47` 命令或超时变一个字，Codex 就当成没信任、跳过这个钩子，所以改了就必须告诉用户重新信任；没信任时审批留在 Codex 自己的界面里，不能放行。
 6. Codex 用行内写法写的钩子必须拒绝安装，文件不动。`a72440589`
 7. 移除后不能留下空文件、空文件夹；只装过浮屿内容的配置要整个删掉。`5ee3d08ac`
 8. 移除 ZCode 钩子后，`hooks.enabled` 必须回到安装前的值。`33c947338`
@@ -497,7 +499,7 @@ last_reviewed: 2026-12-23
 - 浮屿家目录：脚本 `fuyu-agent-{running,status,session,approval}`、`fuyu-claude-statusline`、`fuyu-antigravity-statusline`；`claude-statusline.json`、`claude-statusline-{next.txt,installed,parked.json}` 和 `antigravity-` 同名一套；`agent-zcode-hooks-enabled.json`；`agent-status.json`、`agent-status-pending/`；钩子输入暂存在 `agent-notifications/`、`agent-antigravity/`、`agent-trae/`、`agent-traeCn/`、`agent-terminals/`、`agent-orca-chats/`；`agent-config-dirs.json`（`{version:1, overrides}`）；`uninstalled-hooks.json`（`{hooks, replyMarker}`）。
 - 命令：`install_agent_hooks(providers, automatic?)`、`uninstall_agent_hooks(provider)`、`install_agent_status_hooks`、`uninstall_agent_status_hooks`、`get_agent_hooks_state`、`get_agent_config_dirs`、`set_agent_config_dir`、`reset_agent_config_dirs`（后两个只有设置窗口能调）、`get_reply_marker_state`、`set_reply_marker`。
 - 命令行：`fuyu.exe --uninstall-cleanup [--delete-data]`。不带后者：清钩子、标记、MCP 条目和右键菜单等系统集成；原来装过钩子或标记的才留 `uninstalled-hooks.json`，重装后首次启动恢复，全部成功才删掉它，有一家失败就留到下次启动再试；恢复会装**所有**检测到的家，不只原来那几家。带后者：另删编辑器扩展、正式版凭据和家目录（自定义目录只删浮屿自己的文件）。
-- 环境变量 `FUYU_AGENT_STATUS=off`：四个 `fuyu-agent-*` 脚本直接退出 0，DSH、opencode、pi 的插件也不上报；两个状态栏脚本不认它。
+- 环境变量 `FUYU_AGENT_STATUS=off`：四个 `fuyu-agent-*` 脚本直接退出 0，DSH、opencode、pi 的插件也不上报；两个状态栏脚本不认它。所有脚本只读写自己所在的文件夹，没有环境变量能改到别处（0.4.2-beta.1 起）；`ORCA_AGENT_SESSION_ID`、`ORCA_TERMINAL_HANDLE` 只含字母、数字、`-`、`_`（后者还可以有 `.`）时才用来命名文件。
 
 ### 7. 能直接搬去当验收的现有测试
 
@@ -554,7 +556,7 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 | 用户正在打字 | 先不展开，每 1 秒再试 |
 | 关了自动展开 | 收起的岛只亮灯和徽标，请求仍在等 |
 | 多个请求 | 一次一张，写「还有 N 个」；同一会话一个接一个 |
-| 2 分钟没处理 | 收回卡片，代理用自己的界面问 |
+| 2 分钟没处理 | 收回卡片，代理用自己的界面问；Antigravity 插件在「严格」下改为拒绝并写明原因 |
 | 点「到终端 / 回到某应用」 | 交回，并把那边窗口切到前面 |
 | 会话窗口在前台且 `whenInFront` 关 | 直接交回，不弹 |
 | 游戏模式、勿扰、岛不可用 | 已经在等的卡片留 3 秒，仍不可用就交回；这期间新来的请求马上交回 |
@@ -568,7 +570,7 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 - **提问**：只有一个单选题时点了就答；其他要全部答完才能提交。A–I 或 1–9 选项；打的字优先于选项。
 - **计划**：允许、允许并自动接受编辑、写意见退回。
 - **`ask_user`**：新调用方先问「拒绝 / 允许一次 / 总是允许」，按客户端 + 目录记。默认等 300 秒，最多 600 秒，最多排 8 个。排在审批后面。
-- **超时链**：岛 120 秒 < 脚本 140 秒 < 钩子 150 秒。Antigravity 插件：AI 判断 15 秒，转发等 145 秒，钩子 150 秒。
+- **超时链**：岛 120 秒 < 脚本 140 秒 < 钩子 150 秒。Antigravity 插件：AI 判断 15 秒，转发等 145 秒，钩子 150 秒；插件自己在收到请求后 138 秒内一定回话，剩不到 20 秒还没轮到的不再弹卡。
 - **远程会话**：请求经 SSH 转发到本机，卡片写主机名；签名不对、时间差超过 5 分钟、没有 openssl 时留在远程终端，设置里说明原因。
 - **敏感内容**：岛上卡片原样显示命令，没找到遮挡代码；只有推给手机的通知文字会脱敏。
 
@@ -597,7 +599,7 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 11. 勿扰只闪一下（3 秒内）不能丢掉正在等的卡片。`c9273fc19`
 12. Codex 设成自己审批时不能弹卡，直接交回。`3fb3ee275`
 13. 主程序不能在 Antigravity 上装拦命令的钩子；连续自动执行和只读命令不受打扰。`a556510de`
-14. Antigravity 的钩子放行、交回、出错时必须输出为空并退出 0，不能输出 `{}`。`afa829e32`
+14. Antigravity 的钩子放行、交回、连不上浮屿时必须输出为空并退出 0，不能输出 `{}`。`afa829e32`
 15. Antigravity 的钩子等待时间必须长过「AI 判断 + 岛上等人」。`2b3d77282`
 
 **作答**
@@ -625,7 +627,7 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 - **回空对象或空输出 = 交回**；TRAE、TRAE CN、Droid 在用户点交回或没人能回答时回 `ask`，超时、审批没开时回 `{}`。
 - **命令**：`set_agent_approval_enabled`、`agent_approval_decide`（`allow` / `deny` / `allowAlways` / `acceptEdits` / `terminal` / `answer`；`allowSession` 只有插件的决定能用）、`agent_approval_pending`、`get_plugin_approval_grants`、`set_plugin_approval_grant`、`get_plugin_approval_audit`、`set_agent_approval_hotkeys`。
 - **事件**：`agent-approval-requested`、`agent-approval-closed`（原因 `decided`、`timeout`、`disconnected`、`handedBack`、`shutdown`、`answeredElsewhere`）、`agent-approval-plugin-grants-changed`、`agent-approval-hotkey`。
-- **插件接口 `approvals/v1`**：手机插件靠它收请求和回决定，每 10 秒最多 5 次，记录留最近 50 条。提交审批只接受 Antigravity：每插件最多 4 个在等、每 10 秒 10 个、输入 16 KB。调高权限要先存盘成功才生效，撤销立刻生效。
+- **插件接口 `approvals/v1`**：手机插件靠它收请求和回决定，每 10 秒最多 5 次，记录留最近 50 条。提交审批只接受 Antigravity：每插件最多 4 个在等、每 10 秒 10 个、输入 16 KB。调高权限要先存盘成功才生效，撤销立刻生效。Antigravity 插件（0.4.6 起）在自己这边排队：同时最多提交 4 条，同一会话一次一条，被限流就每秒再试；太长的命令截成开头和结尾、写明总长再提交，判断用全文。没弹出卡片的、138 秒到了卡片还没等满 2 分钟的、等的时候插件停下或重启的，「严格」和「AI 分诊」都拒绝并写明原因；卡片等满 2 分钟没人处理的，「严格」拒绝、「AI 分诊」交回；对方先断开又还没提交的直接出队；审批关着时照旧交回。
 - **提问上限**（手机 / 插件作答）：32 题、每题 32 个选项、题目 4000 字、选项 500 字、选项说明 2000 字、回答 2000 字。题目或选项超出时手机不能答，岛上照样能答。
 - **`ask_user`**：`fuyu mcp` → 本机接口 `POST /v1/ask`。
 - **Antigravity 插件**：装在 `~/.gemini/config/plugins/fuyu-antigravity-approval/`，停用或卸载时删掉；每次启动换端口和密钥。

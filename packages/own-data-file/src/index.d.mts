@@ -38,6 +38,7 @@ export interface OwnFileOptions<T> {
 
 export declare function refusedWrite(locale: string): Error & { code: string };
 export declare function storedObject(raw: unknown, listKey?: string): Record<string, unknown>;
+export declare function replaceFile(path: string, text: string, durable: boolean): void;
 export declare function readOwnFile<T>(path: string, parse: (raw: unknown) => T): ReadOwnFile<T>;
 export declare function writeOwnFile<T>(path: string, data: unknown, options: { parse(raw: unknown): T; locale: string; light?: boolean }): void;
 export declare function openOwnFile<T>(path: string, options: OwnFileOptions<T> & { later(run: () => void, ms: number): () => unknown }): SettlingFile<T>;

@@ -192,7 +192,7 @@ export default function apply(ctx: Context) {
               <ul className="fuyu-ext__list">
                 {state.entries.map((entry) => (
                   <EntryRow
-                    key={entry.path}
+                    key={`${state.activeDriveId} ${entry.path}`}
                     entry={entry}
                     copy={copy}
                     canDragOut={state.canDragOut}

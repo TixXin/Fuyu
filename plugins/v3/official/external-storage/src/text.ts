@@ -40,6 +40,7 @@ const zhCN = {
   copiedTip: (name: string) => `已复制「${name}」`,
   cutTip: (name: string) => `已剪切「${name}」`,
   pastedTip: (name: string) => `已粘贴「${name}」`,
+  pastedPartly: (name: string, left: number) => `已粘贴「${name}」，原处还留着 ${left} 项：复制期间有改动，或没能核对。请看过再删。`,
   renamedTip: (name: string) => `已重命名为「${name}」`,
   deletedTip: (name: string) => `已删除「${name}」`,
   dragUnavailable: "当前未开启文件中转服务，无法直接拖出，可点「在文件夹中显示」操作。",
@@ -49,6 +50,7 @@ const zhCN = {
     if (code === "into-self") return "不能将文件夹移动或复制到自身内部。";
     if (code === "not-found") return "文件已不存在，请刷新。";
     if (code === "outside-drive") return "仅允许操作当前已挂载的外部存储内的文件。";
+    if (code === "drive-changed") return "这块盘刚才换过或拔掉了，没有动任何文件。看清现在是哪块盘再操作。";
     return `操作失败：${code}`;
   },
   freeSpace: (free: string, total: string) => `可用 ${free} / ${total}`,
@@ -106,6 +108,8 @@ const en: typeof zhCN = {
   copiedTip: (name: string) => `Copied "${name}"`,
   cutTip: (name: string) => `Cut "${name}"`,
   pastedTip: (name: string) => `Pasted "${name}"`,
+  pastedPartly: (name: string, left: number) =>
+    `Pasted "${name}". ${left === 1 ? "1 item is" : `${left} items are`} still in the old place: changed during the copy, or couldn't be checked. Look before deleting.`,
   renamedTip: (name: string) => `Renamed to "${name}"`,
   deletedTip: (name: string) => `Deleted "${name}"`,
   dragUnavailable: "File shelf service is off, so direct drag-out is unavailable. Use Show in folder instead.",
@@ -115,6 +119,7 @@ const en: typeof zhCN = {
     if (code === "into-self") return "Cannot copy or move a folder into itself.";
     if (code === "not-found") return "That item no longer exists. Try refreshing.";
     if (code === "outside-drive") return "Operations are restricted to mounted external drives.";
+    if (code === "drive-changed") return "This drive was just swapped or unplugged, so nothing was touched. Check which drive is in before trying again.";
     return `Action failed: ${code}`;
   },
   freeSpace: (free: string, total: string) => `${free} free / ${total}`,

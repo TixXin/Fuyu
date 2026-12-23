@@ -94,7 +94,7 @@ Claude Code 和 Codex 是最早接的，很多地方曾把「代理」写死成�
 
 ## WorkBuddy（B23.2、B37、B49）
 
-腾讯的 WorkBuddy 桌面版，id `workbuddy`。代码在 `workbuddy.rs`、`workbuddy_focus.rs`。国内版（`~/.workbuddy`）和 WorkBuddy AI（`~/.workbuddy-ai`）会话格式相同，都读，显示成同一家。只有会话格式用真实文件核对过（5.3.8、5.9.3，2026-11-13）；钩子路径、事件、`cmd.exe /d /s /c` 的命令形式和审批回包按社区实测和 WorkBuddy 源码写（官方文档写的是 `~/.codebuddy/settings.json`），钩子还没跟 WorkBuddy 一起跑过（#179）。
+腾讯的 WorkBuddy 桌面版，id `workbuddy`。代码在 `workbuddy.rs`、`workbuddy_focus.rs`。国内版（`~/.workbuddy`）和 WorkBuddy AI（`~/.workbuddy-ai`）会话格式相同，都读，显示成同一家。只有会话格式用真实文件核对过（5.3.8、5.9.3，2026-11-13）；钩子路径、事件、审批回包按社区实测和 WorkBuddy 源码写（官方文档写的是 `~/.codebuddy/settings.json`）；Windows 上它和 CodeBuddy Code 用同一份执行代码（2.191.6 的 npm 包，优先 Git Bash，没有才用 PowerShell），所以命令写成几种外壳都能跑的形式；钩子还没跟 WorkBuddy 一起跑过（#179）。
 
 | 层 | WorkBuddy |
 |---|---|
@@ -159,6 +159,7 @@ Qoder（含 Qoder CN）、CodeBuddy Code、Qwen Code 的钩子格式和会话目
 B56 起声明多了三项，给钩子格式相近、外壳不同的几家用（Grok CLI、Copilot CLI、Droid 用上了）：
 
 - `hooks_file`：钩子写进家目录下的哪个文件。上面三家是 `settings.json`；钩子目录是合并语义的（Grok 的 `~/.grok/hooks/`）就写岛自己的一个文件。
+- `shell`：Windows 上命令按哪种外壳写（`hook_shell.rs` 的 `HookShell`）。查实只用 cmd 的写 `Cmd`（Droid），别的写 `Any`：命令在 cmd、PowerShell、Git Bash 里都能跑。CodeBuddy Code（2.191.6）和 Qoder CLI（1.2.4）默认用 Git Bash，Grok CLI（1.0.116）在 PowerShell 和 Git Bash 里自己挑。Qwen Code（0.31.0）随启动它的终端变，从 cmd 启动时还会弄坏双引号，用 `Unquoted`：直接写脚本路径（`.ps1` 前面加 PowerShell 的 `-File`），不带引号；文件夹名有空格或符号时用它的 8.3 短名，取不到短名才退回 `Any`。脚本不见了时 Qwen Code 会显示一行警告，不影响使用。命令里的 `cmd.exe`、`powershell.exe` 都写安装时查到的全路径。macOS 不受影响。
 - `reply`：岛上审批的回包。`PermissionRequest`（`hookSpecificOutput.decision.behavior`，上面三家）、`PreToolUse(工具)`（审批钩子挂 `PreToolUse`、只匹配这些工具，回 `permissionDecision`）、`Behavior`（Copilot 的 `{behavior, message, interrupt}`）、`None`（不装审批钩子，只做等你）。
 - `aliases`：钩子输入的字段别名（例如驼峰的 `sessionId` → `session_id`）。审批输入和 `agent-notifications/<来源>-*.json` 都先套别名再解析，已有的下划线字段不覆盖。
 
@@ -189,7 +190,7 @@ TRAE IDE 的国际版和 CN 版按用户的决定分成两家：`trae`（显示�
 | 层 | TRAE / TRAE CN |
 |---|---|
 | 配置 | `~/.trae/hooks.json` / `~/.trae-cn/hooks.json`；目录在才装；顶层没有 `version` 时补 `1`，用户写的版本号不动 |
-| 钩子 | UserPromptSubmit、PreToolUse、PostToolUse 存输入并亮灯，Stop 存输入并记完成，Notification 存进 `agent-notifications`；SessionStart 不装（CN 主会话不触发） |
+| 钩子 | UserPromptSubmit、PreToolUse、PostToolUse 存输入并亮灯，Stop 存输入并记完成，Notification 存进 `agent-notifications`；SessionStart 不装（CN 主会话不触发）。两个版本的官方文档都写 Windows 默认用 PowerShell 跑，命令按几种外壳都能跑的形式写 |
 | 会话 | 从 `agent-trae/`、`agent-traeCn/` 里存下的钩子输入按 `session_id` 拼：标题是第一句提问，最近提问、当前工具（`tool_name`、`tool_input.command` / 文件名）、最近回复（Stop 的 `last_assistant_message`）；每个会话只留第一次和最后一次提问、最近回复和最新一条，24 小时以上的删掉。装钩子之前的会话看不到。没有模型、权限模式、待办、上下文 token |
 | 状态灯 | ✓ `agent-trae-running.flag` / `agent-traeCn-running.flag` |
 | 等你 | Notification 的 `permission_prompt`、`ask_user_question`、`document_review`、`browser_interaction`；岛上审批挂起时也算 |
@@ -333,7 +334,7 @@ Cursor 的 Agent（Composer），id `cursor`。代码在 `cursor.rs`。本机编
 | 层 | Cursor |
 |---|---|
 | 配置 | `~/.cursor` 在才装；「安装/修复」合并进 `~/.cursor/hooks.json`（补 `version: 1`，只增删 `command` 里含 `fuyu-agent-` 的条目，别人的钩子保留）；Cursor 保存后会自己重载 |
-| 钩子 | `sessionStart`、`beforeSubmitPrompt` 记运行中，`stop` 记完成，`sessionEnd` 记空闲。不再装 `beforeShellExecution`、`beforeMCPExecution`：启动时（非开发 lane 且家目录允许自动改钩子）和点「安装/修复」都会删掉以前写上的这两条浮屿条目（别人的钩子和浮屿状态钩子保留，写坏的文件不碰）。`ask` 在「全部运行」里会变成「钩子请求了批准」，盖掉 Cursor 自己的运行模式 |
+| 钩子 | `sessionStart`、`beforeSubmitPrompt` 记运行中，`stop` 记完成，`sessionEnd` 记空闲。不再装 `beforeShellExecution`、`beforeMCPExecution`：启动时（非开发 lane 且家目录允许自动改钩子）和点「安装/修复」都会删掉以前写上的这两条浮屿条目（别人的钩子和浮屿状态钩子保留，写坏的文件不碰）。`ask` 在「全部运行」里会变成「钩子请求了批准」，盖掉 Cursor 自己的运行模式。Windows 上 Cursor 用 PowerShell 跑钩子（3.32.25 的程序文件里 `hookCommandsArePowerShell`），命令和 Claude Code 用同一种写法；0.4.2-beta.2 及更早写的 `cmd.exe /d /s /c "if exist …"` 在 PowerShell 里不会执行 |
 | 会话 | `~/.cursor/projects/<工作区>/agent-transcripts/<id>/<id>.jsonl`（只认主转录，跳过子目录里的子代理和压缩记录）。标题先读 `conversation-search.db` 的 `conversations`，再被 `~/.cursor/ai-tracking/ai-code-tracking.db` 的 `conversation_summaries` 盖过；都没有时用第一句提问。模型和推理档读 `state.vscdb` 的 `cursorDiskKV` 里 `composerData:<id>` 的 `modelConfig`（`modelName` 为 `default` 的不算），上下文 token 读 `contextTokensUsed`。工作区目录名按真实路径逐段对上。阶段看转录末尾：`turn_ended` 的 `error` 算失败，其余 `turn_ended` 算完成，最后一条是用户或工具调用算运行中；`composerHeaders` 或 `composerData` 里有 `unfinishedRunAt` 时仍算运行中 |
 | 状态灯 | ✓ `agent-cursor-running.flag` |
 | 等你 | ✗ 没有等你事件。岛上审批挂起时算等你 |

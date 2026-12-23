@@ -183,10 +183,14 @@ pub fn format_auto_hook_reminder(
             Locale::English => format!("Updated the connection for {}", names(&done)),
         }
     };
-    let detail = match locale {
-        Locale::Chinese => "重启后生效。".to_owned(),
-        Locale::English => "Restart to apply.".to_owned(),
-    };
+    let codex_changed = done.contains(&"codex") && hook_state_of(before, "codex") != Some(HookInstallState::Current);
+    let detail = match (locale, codex_changed) {
+        (Locale::Chinese, false) => "重启后生效。",
+        (Locale::English, false) => "Restart to apply.",
+        (Locale::Chinese, true) => "重启后生效。Codex 重新打开后出现「Hooks need review」时，选「Trust all and continue」。",
+        (Locale::English, true) => "Restart to apply. When Codex then shows “Hooks need review”, choose “Trust all and continue”.",
+    }
+    .to_owned();
     let suffix = done.join(",");
     Some(Reminder {
         id: format!("{AUTO_HOOK_REMINDER_PREFIX}{suffix}"),

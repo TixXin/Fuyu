@@ -9,9 +9,8 @@ use std::{
 use serde_json::{json, Value};
 
 use super::claude_compat::{self, Compat, Home, Records, Reply, Waiting};
-use super::claude_hooks::command_hook_entry;
-use super::codex_hooks::agent_status_command;
 use super::harness::{Harness, HookEnv, Hooks, ScanRoots, StatusLight};
+use super::hook_shell::HookShell;
 use super::hooks_state::HookInstallState;
 use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
 use super::session_scan::{pick_title, read_tail};
@@ -35,6 +34,7 @@ pub const SPEC: Compat = Compat {
     prompt_file: "rules/fuyu-island.md",
     waiting: Waiting::PermissionPrompt,
     hooks_file: "hooks/fuyu-island.json",
+    shell: HookShell::Any,
     reply: Reply::None,
     aliases: &[
         ("sessionId", "session_id"),
@@ -56,9 +56,9 @@ pub const HARNESS: Harness = Harness {
     remote: None,
 };
 
-fn hook_entries(env: &HookEnv) -> Vec<(&'static str, Value)> {
+pub fn hook_entries(env: &HookEnv) -> Vec<(&'static str, Value)> {
     let mut entries = claude_compat::hook_entries(&SPEC, env);
-    entries.push(("StopCancelled", command_hook_entry(agent_status_command(env.status_script, PROVIDER, "completed"), 10)));
+    entries.push(("StopCancelled", SPEC.shell.status(env.status_script, PROVIDER, "completed", 10)));
     entries
 }
 

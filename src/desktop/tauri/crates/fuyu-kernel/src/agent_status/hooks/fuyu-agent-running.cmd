@@ -1,6 +1,11 @@
 @echo off
+setlocal EnableDelayedExpansion
+if /I "!FUYU_AGENT_STATUS!"=="off" exit /b 0
 setlocal DisableDelayedExpansion
-if /I "%FUYU_AGENT_STATUS%"=="off" exit /b 0
+set "DATE="
+set "TIME="
+set "RANDOM="
+set "FINDSTR=%SystemRoot%\System32\findstr.exe"
 
 set "PROVIDER=%~1"
 if /I "%PROVIDER%"=="codex" goto known
@@ -27,7 +32,7 @@ if /I "%PROVIDER%"=="" exit /b 1
 if /I "%PROVIDER%"=="updatedAt" exit /b 1
 if /I "%PROVIDER%"=="statusPath" exit /b 1
 if /I "%PROVIDER%"=="others" exit /b 1
-echo(%PROVIDER%| findstr /R "^[A-Za-z][A-Za-z0-9_-]*$" >nul
+echo(%PROVIDER%| "%FINDSTR%" /R "^[A-Za-z][A-Za-z0-9_-]*$" >nul
 if errorlevel 1 exit /b 1
 goto known
 
@@ -43,7 +48,6 @@ set "HOLD=agent-%PROVIDER%-running-hold.flag"
 
 set "STATUS_DIR=%~dp0"
 set "STATUS_DIR=%STATUS_DIR:~0,-1%"
-if defined FOCUSD_AGENT_STATUS_DIR set "STATUS_DIR=%FOCUSD_AGENT_STATUS_DIR%"
 
 if not exist "%STATUS_DIR%" mkdir "%STATUS_DIR%" >nul 2>nul
 
@@ -98,28 +102,32 @@ if exist "%SAVED%.json" (
   rmdir "%SAVED%.tmp" >nul 2>nul
   goto claim
 )
-findstr "^" > "%SAVED%.tmp\input" 2>nul
+"%FINDSTR%" "^" > "%SAVED%.tmp\input" 2>nul
 move /y "%SAVED%.tmp\input" "%SAVED%.json" >nul 2>nul
 rmdir "%SAVED%.tmp" >nul 2>nul
 if not defined ORCA_AGENT_SESSION_ID exit /b 0
-set "ORCA_CHAT=%ORCA_AGENT_SESSION_ID%"
-if not "%ORCA_CHAT:\=%"=="%ORCA_CHAT%" exit /b 0
-if not "%ORCA_CHAT:/=%"=="%ORCA_CHAT%" exit /b 0
-if not "%ORCA_CHAT::=%"=="%ORCA_CHAT%" exit /b 0
-if not "%ORCA_CHAT:.=%"=="%ORCA_CHAT%" exit /b 0
+call :plain ORCA_AGENT_SESSION_ID || exit /b 0
 set "CHATS_DIR=%STATUS_DIR%\agent-orca-chats"
 if not exist "%CHATS_DIR%" mkdir "%CHATS_DIR%" >nul 2>nul
-copy /y "%SAVED%.json" "%CHATS_DIR%\%ORCA_CHAT%.json" >nul 2>nul
+setlocal EnableDelayedExpansion
+copy /y "!SAVED!.json" "!CHATS_DIR!\!ORCA_AGENT_SESSION_ID!.json" >nul 2>nul
 exit /b 0
 
 :session
 if not defined ORCA_TERMINAL_HANDLE exit /b 0
+call :plain ORCA_TERMINAL_HANDLE . || exit /b 0
 set "TERMINALS_DIR=%STATUS_DIR%\agent-terminals"
 if not exist "%TERMINALS_DIR%" mkdir "%TERMINALS_DIR%" >nul 2>nul
-findstr "^" > "%TERMINALS_DIR%\%ORCA_TERMINAL_HANDLE%.tmp" 2>nul
-move /y "%TERMINALS_DIR%\%ORCA_TERMINAL_HANDLE%.tmp" "%TERMINALS_DIR%\%ORCA_TERMINAL_HANDLE%.json" >nul 2>nul
+setlocal EnableDelayedExpansion
+"!FINDSTR!" "^" > "!TERMINALS_DIR!\!ORCA_TERMINAL_HANDLE!.tmp" 2>nul
+move /y "!TERMINALS_DIR!\!ORCA_TERMINAL_HANDLE!.tmp" "!TERMINALS_DIR!\!ORCA_TERMINAL_HANDLE!.json" >nul 2>nul
 exit /b 0
 
 :activity
-curl.exe -s -o NUL --connect-timeout 1 -m 5 -H "Authorization: Bearer %~4" -H "Content-Type: application/json" -H "X-Fuyu-Hook: fuyu-agent-activity" --data-binary @- "%~3" >nul 2>nul
+"%SystemRoot%\System32\curl.exe" -q -s -o NUL --noproxy "*" --connect-timeout 1 -m 5 -H "Authorization: Bearer %~4" -H "Content-Type: application/json" -H "X-Fuyu-Hook: fuyu-agent-activity" --data-binary @- "%~3" >nul 2>nul
+exit /b 0
+
+:plain
+setlocal EnableDelayedExpansion
+for /f "eol=a delims=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-%~2" %%A in ("!%~1!") do exit /b 1
 exit /b 0

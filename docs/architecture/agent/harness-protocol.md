@@ -77,6 +77,7 @@ Schema 和示例在 [protocol/](protocol/)：
 | `file` | 钩子配置文件，相对 `home` |
 | `events` | 岛的事件对应这家的哪个事件名：`start`、`activity`、`stop`、`failed`、`waiting`、`approval`。没有的写 `null`。`claude-compatible` 的几家装的是固定的一组：`UserPromptSubmit`、`PreToolUse`、`Stop`、`StopFailure`，等授权是 `PermissionRequest`（`waitingKind` 为 `permissionRequest`）或带 `permission_prompt` 匹配的 `Notification`，审批是 `PermissionRequest`；`build.rs` 会核对描述文件写的和这组一致 |
 | `waitingKind` | `permissionRequest`（有单独的等授权事件）或 `permissionPrompt`（从 `Notification` 一类事件里认），对应 `Compat.waiting` |
+| `windowsShell` | Windows 上这家怎么跑钩子命令，对应 `Compat.shell`：`any`（默认，命令在 cmd、PowerShell、Git Bash 里都要能跑）或 `unquoted`（命令里还不能有双引号，给会弄坏双引号的 Qwen Code） |
 | `inputAliases` | 钩子输入的字段和 Claude Code 不同名时的对照，对应 `Compat.aliases` |
 | `restartRequired` | 改完配置要不要彻底退出再开才生效（WorkBuddy 要） |
 
@@ -249,7 +250,7 @@ harness 的 `focus.apps` 里写的 App（WorkBuddy、DSH 桌面版）也是跳�
 | 现在 | 协议里 |
 |---|---|
 | `harness.rs` 的 `Harness { id, hooks, status_light, sessions, remote }` | `id`、`hooks`、`signals`、`sessions`、`remote` |
-| `claude_compat.rs` 的 `Compat { homes, chats, records, prompt_file, waiting, hooks_file, reply, aliases }` | `forms.cli.home`、`sessions.chats`、`sessions.format`、`replyMarker.promptFiles`、`hooks.waitingKind`、`hooks.file`、`approval.reply`、`hooks.inputAliases` |
+| `claude_compat.rs` 的 `Compat { homes, chats, records, prompt_file, waiting, hooks_file, shell, reply, aliases }` | `forms.cli.home`、`sessions.chats`、`sessions.format`、`replyMarker.promptFiles`、`hooks.waitingKind`、`hooks.file`、`hooks.windowsShell`、`approval.reply`、`hooks.inputAliases` |
 | 各家模块的 `prompt_files()`、`reply_marker.rs` 的 `PROMPT_FILES` | `replyMarker.promptFiles` |
 | `StatusLight { running_marker, running_hold }` 的文件名 | 不写：一律按 `agent-<id>-running.flag` 生成 |
 | `RemoteFiles { find, session_dirs, files, checkpoint_dirs }` | `remote.pull` |

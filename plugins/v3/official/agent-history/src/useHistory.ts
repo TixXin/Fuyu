@@ -2,7 +2,7 @@ import type { Context } from "@fuyu/plugin-base";
 import { useCallback, useEffect, useState } from "react";
 import { DEFAULT_SETTINGS, METHODS, TOPICS, type HistorySettings, type HistoryState } from "./model.ts";
 
-const EMPTY: HistoryState = { settings: DEFAULT_SETTINGS, records: [], at: 0 };
+const EMPTY: HistoryState = { settings: DEFAULT_SETTINGS, settingsLost: false, records: [], at: 0 };
 
 const errorText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
 

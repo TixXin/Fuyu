@@ -36,5 +36,5 @@ last_reviewed: 2026-12-08
 还用着旧名、但不属于上表的（不要当成漏改）：
 
 - 第 2 版插件系统里的旧名（内置插件 id `focusd.*`、`FOCUSD_PLUGIN_*`、`focusd-plugin.json`、`--focusd-*`、`*.plugin.focusd.invalid`、示例插件 `dev.focusd.*` 等，见上面「插件改名」）：2026-11-18 随 E36.6.5、E36.6.6 删掉第 2 版时去掉。还留着的有意为之：`plugin_kernel/v2_migration.rs` 和它的测试要认 `dev.focusd.*`、`focusd.*` 和 `focusd-plugin.json` 才能帮老用户迁移；冻结的第 2 版市场文件（`plugins/index.json`、`plugins/packages/`）和包签名域串 `focusd-plugin-package/1` 旧岛屿还在读；`src/video/` 的宣传片素材不动。
-- 已装进用户机器、改了就要重装的：hook 脚本读的 `FOCUSD_AGENT_STATUS_DIR` / `FOCUSD_AGENT_STATUS_PATH`、互斥量 `FocuSD.AgentStatus`、远程审批令牌的盐 `focusd-remote:`。等 hook 本来就要升级时一起换。
+- 已装进用户机器、改了就要重装的：互斥量 `FocuSD.AgentStatus`、远程审批令牌的盐 `focusd-remote:`。等 hook 本来就要升级时一起换。
 - 旧仓库名 `TixXin/fly-island`、`TixXin/focusd-plugins`：旧版岛屿靠 GitHub 重定向拿更新和市场，见上面「仓库改名」；这两个名字不能再拿来建仓库。上游 `flyl1u/fly-island` 是别人的仓库。
