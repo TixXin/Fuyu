@@ -1,3 +1,10 @@
+use std::{
+    future::{poll_fn, Future},
+    pin::Pin,
+    task::Poll,
+    time::Duration,
+};
+
 use reqwest::Url;
 
 pub const STABLE_MANIFEST: &str = "releases/latest/download/latest.json";
@@ -63,6 +70,50 @@ pub fn pick_newest<T>(results: Vec<Result<Option<T>, String>>, version: impl Fn(
         Err(errors.join("; "))
     }
 }
+
+pub const GRACE: Duration = Duration::from_secs(3);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Patience {
+    Asked,
+    Background,
+}
+
+pub async fn newest_answer<T, F>(checks: Vec<F>, patience: Patience, version: impl Fn(&T) -> &str) -> Result<Option<T>, String>
+where
+    F: Future<Output = Result<Option<T>, String>>,
+{
+    let mut running: Vec<Pin<Box<F>>> = checks.into_iter().map(Box::pin).collect();
+    let mut results: Vec<Result<Option<T>, String>> = Vec::new();
+    let mut grace: Option<Pin<Box<tokio::time::Sleep>>> = None;
+    while !running.is_empty() {
+        let ended = poll_fn(|cx| {
+            for (at, check) in running.iter_mut().enumerate() {
+                if let Poll::Ready(result) = check.as_mut().poll(cx) {
+                    return Poll::Ready(Some((at, result)));
+                }
+            }
+            match grace.as_mut() {
+                Some(grace) => grace.as_mut().poll(cx).map(|()| None),
+                None => Poll::Pending,
+            }
+        })
+        .await;
+        let Some((at, result)) = ended else { break };
+        drop(running.swap_remove(at));
+        results.push(result);
+        let answered = results.iter().any(Result::is_ok);
+        let found = results.iter().any(|result| matches!(result, Ok(Some(_))));
+        if grace.is_none() && (found || (answered && patience == Patience::Background)) {
+            grace = Some(Box::pin(tokio::time::sleep(GRACE)));
+        }
+    }
+    pick_newest(results, version)
+}
+
+#[cfg(test)]
+#[path = "channel_answer_tests.rs"]
+mod answer_tests;
 
 #[cfg(test)]
 mod tests {

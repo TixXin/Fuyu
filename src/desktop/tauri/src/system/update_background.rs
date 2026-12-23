@@ -11,6 +11,7 @@ pub(crate) use fuyu_kernel::system::update::prefs::{
     opens_on_body_click, reminder_action_label, UPDATE_CHANNEL_KEY, UPDATE_PREFERENCES_KEY,
 };
 use fuyu_kernel::system::update::{
+    channel::Patience,
     prefs::{
         decide_reminder_action, next_update_check_at, read_prefs_and_channel, should_auto_download, should_auto_install,
         should_notify_update, update_reminder, AutoUpdateMode, IdleInstallCheck, ReminderEffect,
@@ -112,7 +113,7 @@ fn run_loop(app: AppHandle) {
 
         if let Some(deadline) = next_update_check_at(&prefs, &snapshot, now_ms) {
             if deadline <= now_ms {
-                let _ = tauri::async_runtime::block_on(update_channel::check_channel(&app, channel.as_str()));
+                let _ = tauri::async_runtime::block_on(update_channel::check_channel(&app, channel.as_str(), Patience::Background));
                 snapshot = updater_state();
                 if let Some(at) = snapshot.last_checked_at {
                     record_checked_at(&app, at);

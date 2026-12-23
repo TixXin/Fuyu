@@ -10,7 +10,7 @@ use crate::user_error::UserError;
 use fuyu_kernel::system::{
     download_mirrors::Source,
     update::{
-        channel::{channel_endpoints, pick_newest, source_groups},
+        channel::{channel_endpoints, newest_answer, source_groups, Patience},
         policy::{is_newer, manifest_endpoints, offered_on_channel},
         prefs::{normalize_update_channel, UPDATE_CHANNEL_KEY},
         staged::{download_to_disk, DownloadRequest, StagedPackage, MAX_PACKAGE_BYTES},
@@ -96,25 +96,18 @@ async fn check_group(app: AppHandle, endpoints: Vec<Url>, channel: String) -> Re
         .map_err(|error| error.to_string())
 }
 
-async fn check(app: &AppHandle, channel: &str) -> Result<Option<Update>, String> {
+async fn check(app: &AppHandle, channel: &str, patience: Patience) -> Result<Option<Update>, String> {
     let configured = manifest_endpoints(&configured_endpoints(app)?);
     let endpoints = channel_endpoints(&configured, channel)?;
-    let tasks: Vec<_> = source_groups(endpoints)
-        .into_iter()
-        .map(|group| tauri::async_runtime::spawn(check_group(app.clone(), group, channel.to_owned())))
-        .collect();
-    let mut results = Vec::with_capacity(tasks.len());
-    for task in tasks {
-        results.push(task.await.map_err(|error| error.to_string()).and_then(|result| result));
-    }
-    pick_newest(results, |update| update.version.as_str())
+    let checks = source_groups(endpoints).into_iter().map(|group| check_group(app.clone(), group, channel.to_owned())).collect();
+    newest_answer(checks, patience, |update| update.version.as_str()).await
 }
 
 fn is_channel(name: &str) -> bool {
     name == "stable" || name == "beta"
 }
 
-pub(super) async fn check_channel(app: &AppHandle, channel: &str) -> Result<Option<UpdateInfo>, UserError> {
+pub(super) async fn check_channel(app: &AppHandle, channel: &str, patience: Patience) -> Result<Option<UpdateInfo>, UserError> {
     if !is_channel(channel) {
         return Err(format!("Unknown update channel: {channel}").into());
     }
@@ -122,7 +115,7 @@ pub(super) async fn check_channel(app: &AppHandle, channel: &str) -> Result<Opti
     let task_app = app.clone();
     let channel = channel.to_owned();
     let result = tauri::async_runtime::spawn(async move {
-        match check(&task_app, &channel).await {
+        match check(&task_app, &channel, patience).await {
             Ok(found) => {
                 let info = found.as_ref().map(|update| UpdateInfo {
                     version: update.version.clone(),
@@ -163,7 +156,7 @@ pub(super) async fn check_channel(app: &AppHandle, channel: &str) -> Result<Opti
 
 #[tauri::command]
 pub async fn updater_check(app: AppHandle, channel: String) -> Result<Option<UpdateInfo>, UserError> {
-    let found = check_channel(&app, &channel).await?;
+    let found = check_channel(&app, &channel, Patience::Asked).await?;
     let remembered = tauri::async_runtime::spawn_blocking(move || remember_channel(&app, channel))
         .await
         .map_err(|error| error.to_string())
