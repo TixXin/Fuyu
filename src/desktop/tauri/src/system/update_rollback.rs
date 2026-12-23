@@ -4,8 +4,8 @@ use std::sync::{
 };
 
 use semver::Version;
-use tauri::{AppHandle, Manager, WebviewWindow, WindowEvent};
-use tauri_plugin_updater::{Update, UpdaterExt};
+use tauri::{AppHandle, Manager, Url, WebviewWindow, WindowEvent};
+use tauri_plugin_updater::{Error as UpdaterError, Update, UpdaterExt};
 
 use super::download_mirrors::{self, CONNECT_TIMEOUT, READ_TIMEOUT};
 use super::update_channel::{
@@ -13,30 +13,41 @@ use super::update_channel::{
 };
 use super::update_runtime::{change, Stage};
 use crate::user_error::UserError;
-use fuyu_kernel::system::update::rollback::{rollback_endpoints, unavailable_target, validate_rollback_target};
+use fuyu_kernel::system::update::rollback::{
+    first_manifest, rollback_endpoints, unavailable_target, validate_rollback_target, ManifestAnswer,
+};
 
-async fn fetch_target(app: &AppHandle, target: &Version) -> Result<Option<Update>, UserError> {
-    let configured = configured_endpoints(app).map_err(UserError::from)?;
-    let endpoints = rollback_endpoints(&configured, target, &download_mirrors::current_settings()).map_err(UserError::from)?;
-    let wanted = target.clone();
+async fn manifest_from(app: &AppHandle, endpoint: Url, target: Version, proxy: Option<Url>) -> tauri_plugin_updater::Result<Option<Update>> {
     let mut builder = app
         .updater_builder()
-        .endpoints(endpoints)
-        .map_err(|error| UserError::from(error.to_string()))?
+        .endpoints(vec![endpoint])?
         .timeout(CHECK_TIMEOUT)
         .configure_client(|client| client.connect_timeout(CONNECT_TIMEOUT).read_timeout(READ_TIMEOUT))
-        .version_comparator(move |_current, remote| remote.version == wanted);
-    if let Some(proxy) = super::updater::proxy_url()? {
+        .version_comparator(move |_current, remote| remote.version == target);
+    if let Some(proxy) = proxy {
         builder = builder.proxy(proxy);
     }
-    let updater = builder.build().map_err(|error| UserError::from(error.to_string()))?;
-    match updater.check().await {
-        Ok(found) => Ok(found),
-        Err(tauri_plugin_updater::Error::TargetNotFound(_) | tauri_plugin_updater::Error::ReleaseNotFound) => {
-            Err(unavailable_target(&target.to_string()))
+    builder.build()?.check().await
+}
+
+async fn fetch_target(app: &AppHandle, target: &Version) -> Result<Update, UserError> {
+    let configured = configured_endpoints(app).map_err(UserError::from)?;
+    let endpoints = rollback_endpoints(&configured, target, &download_mirrors::current_settings()).map_err(UserError::from)?;
+    let proxy = super::updater::proxy_url()?;
+    first_manifest(endpoints, target, |endpoint| {
+        let asked = manifest_from(app, endpoint, target.clone(), proxy.clone());
+        async move {
+            match asked.await {
+                Ok(Some(update)) => ManifestAnswer::Found(update),
+                Ok(None)
+                | Err(UpdaterError::TargetNotFound(_) | UpdaterError::TargetsNotFound(_) | UpdaterError::ReleaseNotFound) => {
+                    ManifestAnswer::Missing
+                }
+                Err(error) => ManifestAnswer::Failed(error.to_string()),
+            }
         }
-        Err(error) => Err(UserError::from(error.to_string())),
-    }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -53,15 +64,7 @@ pub async fn updater_rollback_prepare(app: AppHandle, target_version: String) ->
     let result = tauri::async_runtime::spawn(async move {
         let fetched = fetch_target(&task_app, &target).await;
         let mut update = match fetched {
-            Ok(Some(update)) => update,
-            Ok(None) => {
-                let error = unavailable_target(&normalized);
-                let _ = change(&task_app, |runtime| {
-                    runtime.fail(&error.to_string(), false);
-                    Ok(())
-                });
-                return Err(error);
-            }
+            Ok(update) => update,
             Err(error) => {
                 let _ = change(&task_app, |runtime| {
                     runtime.fail(&error.to_string(), false);

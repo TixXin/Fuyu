@@ -1,3 +1,5 @@
+use std::future::Future;
+
 use reqwest::Url;
 use semver::Version;
 
@@ -61,6 +63,36 @@ pub fn rollback_endpoints(
     Ok(download_mirrors::apply_to_endpoints(&[raw_url], settings))
 }
 
+pub enum ManifestAnswer<T> {
+    Found(T),
+    Missing,
+    Failed(String),
+}
+
+pub async fn first_manifest<T, F, Fut>(endpoints: Vec<Url>, target: &Version, mut ask: F) -> Result<T, UserError>
+where
+    F: FnMut(Url) -> Fut,
+    Fut: Future<Output = ManifestAnswer<T>>,
+{
+    let mut missing = false;
+    let mut errors = Vec::new();
+    for endpoint in endpoints {
+        let host = endpoint.host_str().unwrap_or_default().to_owned();
+        let official = download_mirrors::is_github(endpoint.as_str());
+        match ask(endpoint).await {
+            ManifestAnswer::Found(found) => return Ok(found),
+            ManifestAnswer::Missing if official => missing = true,
+            ManifestAnswer::Missing => errors.push(format!("{host}: no manifest for {target}")),
+            ManifestAnswer::Failed(error) => errors.push(format!("{host}: {error}")),
+        }
+    }
+    if missing || errors.is_empty() {
+        Err(unavailable_target(&target.to_string()))
+    } else {
+        Err(UserError::from(errors.join("; ")))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -121,6 +153,43 @@ mod tests {
             .iter()
             .any(|url| url.as_str() == "https://github.com/TixXin/fuyu/releases/download/v0.3.15/latest.json"));
         assert!(endpoints.iter().all(|url| url.as_str().ends_with("/releases/download/v0.3.15/latest.json")));
+    }
+
+    fn ask_all(answers: Vec<ManifestAnswer<&'static str>>) -> (Result<&'static str, UserError>, usize) {
+        let endpoints: Vec<Url> = (0..answers.len())
+            .map(|index| Url::parse(["https://github.com/o/r", "https://m1.example", "https://m2.example", "https://m3.example", "https://m4.example"][index]).unwrap())
+            .collect();
+        let target = Version::parse("0.3.15").unwrap();
+        let mut left = answers.into_iter();
+        let mut asked = 0;
+        let result = tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(first_manifest(
+            endpoints,
+            &target,
+            |_| {
+                asked += 1;
+                std::future::ready(left.next().unwrap())
+            },
+        ));
+        (result, asked)
+    }
+
+    #[test]
+    fn a_source_without_a_usable_manifest_hands_over_to_the_next_one() {
+        use ManifestAnswer::{Failed, Found, Missing};
+        let (found, asked) = ask_all(vec![Failed("timed out".into()), Failed("not JSON".into()), Missing, Found("0.3.15"), Found("late")]);
+        assert_eq!(found.unwrap(), "0.3.15");
+        assert_eq!(asked, 4);
+    }
+
+    #[test]
+    fn a_missing_version_and_unreachable_sources_are_told_apart() {
+        use ManifestAnswer::{Failed, Missing};
+        let (absent, asked) = ask_all(vec![Missing, Failed("not JSON".into())]);
+        assert_eq!((absent.unwrap_err().code(), asked), ("updater.rollbackUnavailable", 2));
+        let (down, _) = ask_all(vec![Failed("timed out".into()), Missing]);
+        let down = down.unwrap_err();
+        assert_ne!(down.code(), "updater.rollbackUnavailable");
+        assert!(down.to_string().contains("github.com: timed out; m1.example: no manifest for 0.3.15"), "{down}");
     }
 
     #[test]
