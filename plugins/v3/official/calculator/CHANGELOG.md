@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.8
+
+- 修复：文件一时读不出或损坏时，你的计算记录会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+
+- Fixed: your calculation history could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+
 ## 1.3.7
 
 - 固定在统一搜索里的计算结果，重启后点击也能复制。

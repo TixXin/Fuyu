@@ -1,8 +1,10 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
+import { openOwnFile, storedObject } from "../../../../../packages/own-data-file/src/index.mjs";
 import { fetchLatestRates } from "./currency.ts";
 import { islandApi } from "./island-api.ts";
+import { bindLocale, currentLocale } from "./locale.ts";
 import { EMPTY_RATES, METHODS, PAGE_ID, PLUGIN_NAME, TOPICS, defaultPrefs, mergePrefs, normalizePrefs, openingTab, type Prefs, type RatesSnapshot } from "./model.ts";
 import { calculatorSearchSource, withSearchSources } from "./searchSource.ts";
 import { COMMAND_TITLES } from "./text.ts";
@@ -32,10 +34,19 @@ function readRates(file: string): RatesSnapshot {
 const errorText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
 
 export function apply(ctx: Context) {
-  const prefsFile = join(ctx.dataDir, "prefs.json");
+  bindLocale(ctx);
+  const file = openOwnFile<Prefs>(join(ctx.dataDir, "prefs.json"), {
+    parse: (raw) => normalizePrefs(storedObject(raw)),
+    locale: currentLocale,
+    every: (run, ms) => ctx.setInterval(run, ms),
+    back: ({ value }) => {
+      if (value) prefs = value;
+      ctx.clients.publish(TOPICS.settings, prefs.settings);
+    },
+  });
+  const edit = file.editing(ctx.clients);
   const ratesFile = join(ctx.dataDir, "rates.json");
-  const storedPrefs = readJson(prefsFile);
-  let prefs: Prefs = storedPrefs ? normalizePrefs(storedPrefs) : defaultPrefs();
+  let prefs: Prefs = file.load().value ?? defaultPrefs();
   let rates = readRates(ratesFile);
   let fetching: Promise<RatesSnapshot> | null = null;
   let writeSeq = 0;
@@ -93,16 +104,16 @@ export function apply(ctx: Context) {
   }
 
   ctx.clients.handle(METHODS.prefs, () => ({ ...prefs, tab: openingTab(prefs) }));
-  ctx.clients.handle(METHODS.setSettings, (patch: unknown) => {
+  edit(METHODS.setSettings, (patch: unknown) => {
     const next = mergePrefs(prefs, { settings: patch });
-    writeStrict(prefsFile, next);
+    file.save(next);
     prefs = next;
     ctx.clients.publish(TOPICS.settings, prefs.settings);
     return prefs;
   });
-  ctx.clients.handle(METHODS.setPrefs, (patch: unknown) => {
+  edit(METHODS.setPrefs, (patch: unknown) => {
     const next = mergePrefs(prefs, patch);
-    writeStrict(prefsFile, next);
+    file.save(next);
     prefs = next;
     return prefs;
   });
