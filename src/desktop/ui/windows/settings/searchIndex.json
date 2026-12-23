@@ -142,12 +142,12 @@
       "zh-CN": {
         "group": "GitHub 加速",
         "title": "启用 GitHub 加速",
-        "description": "优先通过可用镜像加速 GitHub 下载，失败时按顺序回退到其他镜像和直连"
+        "description": "优先通过可用镜像加速 GitHub 下载，没动静或失败时换其他镜像和直连"
       },
       "en": {
         "group": "GitHub acceleration",
         "title": "Enable GitHub acceleration",
-        "description": "Accelerate GitHub downloads through available mirrors and fall back sequentially to other mirrors and direct access"
+        "description": "Accelerate GitHub downloads through available mirrors, moving on to other mirrors and direct access when one is silent or fails"
       }
     },
     {

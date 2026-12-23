@@ -159,14 +159,6 @@ pub fn apply_to_endpoints(configured: &[Url], settings: &GithubMirrorSettings) -
     expanded
 }
 
-pub async fn first_success<T, F, Fut>(url: &str, attempt: F) -> Result<(T, &'static str), Exhausted>
-where
-    F: FnMut(Source) -> Fut,
-    Fut: Future<Output = Result<T, Failure>>,
-{
-    first_success_of(sources(url), attempt).await
-}
-
 pub async fn first_success_of<T, F, Fut>(sources: Vec<Source>, mut attempt: F) -> Result<(T, &'static str), Exhausted>
 where
     F: FnMut(Source) -> Fut,
@@ -193,10 +185,6 @@ pub fn client(user_agent: &str, total: Duration) -> Result<reqwest::Client, Stri
         builder = builder.proxy(proxy);
     }
     builder.build().map_err(|error| format!("Could not create the HTTP client: {error}"))
-}
-
-pub async fn fetch(client: &reqwest::Client, url: &str, limit: u64) -> Result<Option<Vec<u8>>, Failure> {
-    read(client.get(url), limit).await
 }
 
 pub async fn read(request: reqwest::RequestBuilder, limit: u64) -> Result<Option<Vec<u8>>, Failure> {
