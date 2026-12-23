@@ -11,7 +11,7 @@ use std::{
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
 
-use super::codex_hooks::agent_status_command;
+use super::codex_hooks::any_shell_script_command;
 use super::harness::{Harness, HookEnv, Hooks, ScanRoots, StatusLight};
 use super::hooks_state::HookInstallState;
 use super::markers::{file_modified_unix_millis, AGENT_RUNNING_STALE_AFTER_MS};
@@ -57,7 +57,7 @@ pub fn home(home_dir: &Path) -> PathBuf {
 }
 
 fn entries(env: &HookEnv) -> Vec<(&'static str, Value)> {
-    let status = |phase| command_entry(agent_status_command(env.status_script, PROVIDER, phase), STATUS_TIMEOUT);
+    let status = |phase| command_entry(any_shell_script_command(env.status_script, &[PROVIDER, phase]), STATUS_TIMEOUT);
     vec![
         ("sessionStart", status("running")),
         ("beforeSubmitPrompt", status("running")),

@@ -333,7 +333,7 @@ Cursor 的 Agent（Composer），id `cursor`。代码在 `cursor.rs`。本机编
 | 层 | Cursor |
 |---|---|
 | 配置 | `~/.cursor` 在才装；「安装/修复」合并进 `~/.cursor/hooks.json`（补 `version: 1`，只增删 `command` 里含 `fuyu-agent-` 的条目，别人的钩子保留）；Cursor 保存后会自己重载 |
-| 钩子 | `sessionStart`、`beforeSubmitPrompt` 记运行中，`stop` 记完成，`sessionEnd` 记空闲。不再装 `beforeShellExecution`、`beforeMCPExecution`：启动时（非开发 lane 且家目录允许自动改钩子）和点「安装/修复」都会删掉以前写上的这两条浮屿条目（别人的钩子和浮屿状态钩子保留，写坏的文件不碰）。`ask` 在「全部运行」里会变成「钩子请求了批准」，盖掉 Cursor 自己的运行模式 |
+| 钩子 | `sessionStart`、`beforeSubmitPrompt` 记运行中，`stop` 记完成，`sessionEnd` 记空闲。不再装 `beforeShellExecution`、`beforeMCPExecution`：启动时（非开发 lane 且家目录允许自动改钩子）和点「安装/修复」都会删掉以前写上的这两条浮屿条目（别人的钩子和浮屿状态钩子保留，写坏的文件不碰）。`ask` 在「全部运行」里会变成「钩子请求了批准」，盖掉 Cursor 自己的运行模式。Windows 上 Cursor 用 PowerShell 跑钩子（3.32.25 的程序文件里 `hookCommandsArePowerShell`），命令和 Claude Code 用同一种写法；0.4.2-beta.2 及更早写的 `cmd.exe /d /s /c "if exist …"` 在 PowerShell 里不会执行 |
 | 会话 | `~/.cursor/projects/<工作区>/agent-transcripts/<id>/<id>.jsonl`（只认主转录，跳过子目录里的子代理和压缩记录）。标题先读 `conversation-search.db` 的 `conversations`，再被 `~/.cursor/ai-tracking/ai-code-tracking.db` 的 `conversation_summaries` 盖过；都没有时用第一句提问。模型和推理档读 `state.vscdb` 的 `cursorDiskKV` 里 `composerData:<id>` 的 `modelConfig`（`modelName` 为 `default` 的不算），上下文 token 读 `contextTokensUsed`。工作区目录名按真实路径逐段对上。阶段看转录末尾：`turn_ended` 的 `error` 算失败，其余 `turn_ended` 算完成，最后一条是用户或工具调用算运行中；`composerHeaders` 或 `composerData` 里有 `unfinishedRunAt` 时仍算运行中 |
 | 状态灯 | ✓ `agent-cursor-running.flag` |
 | 等你 | ✗ 没有等你事件。岛上审批挂起时算等你 |
