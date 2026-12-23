@@ -1,5 +1,6 @@
 import { rmSync } from "node:fs";
 import path from "node:path";
+import { clearDeadLock } from "./deadLock.mjs";
 import { whyHalted } from "./headState.mjs";
 import { waitForIndex } from "./indexLock.mjs";
 import { tryGit } from "./settings.mjs";
@@ -49,7 +50,7 @@ function survey(cwd, { head, merged, label, edits }) {
   return found;
 }
 
-export function resume(cwd) {
+export function resume(cwd, deps) {
   const journal = readJournal(cwd);
   if (!journal) return { ok: true };
   const halted = whyHalted(cwd);
@@ -64,6 +65,8 @@ export function resume(cwd) {
   if (!mainMoved()) {
     const back = takeBack(cwd, journal);
     if (!back.ok) return back;
+    const cleared = clearDeadLock(cwd, journal, deps);
+    if (!cleared.ok) return { undid: true, left: back.left, ...cleared };
     closeJournal(cwd);
     return { ok: true };
   }

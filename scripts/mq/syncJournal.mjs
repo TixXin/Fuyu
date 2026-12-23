@@ -62,6 +62,23 @@ function replaceJournal(cwd, entry) {
   renameSync(`${file}.${process.pid}`, file);
 }
 
+export function takeJournal(cwd, { pid, since }) {
+  const file = journalFile(cwd);
+  const taken = `${file}.${process.pid}`;
+  try {
+    renameSync(file, taken);
+  } catch {
+    return false;
+  }
+  const found = JSON.parse(readFileSync(taken, "utf8"));
+  if (found.pid !== pid || found.since !== since) {
+    renameSync(taken, file);
+    return false;
+  }
+  rmSync(taken, { force: true });
+  return true;
+}
+
 export function closeJournal(cwd) {
   rmSync(journalFile(cwd), { force: true });
 }

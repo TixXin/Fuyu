@@ -14,8 +14,10 @@ function lockFile(cwd, name = "index.lock") {
   return path.resolve(cwd, git(["rev-parse", "--git-path", name], cwd));
 }
 
-function heldMain(cwd) {
-  const files = ["HEAD.lock", `refs/heads/${INTEGRATION_BRANCH}.lock`].map((name) => lockFile(cwd, name));
+export const refLocks = (cwd) => ["HEAD.lock", `refs/heads/${INTEGRATION_BRANCH}.lock`].map((name) => lockFile(cwd, name));
+
+export function heldMain(cwd) {
+  const files = refLocks(cwd);
   const held = () => files.find((file) => existsSync(file));
   for (let i = 0; i < REF_LOCK_TRIES && held(); i += 1) pause(LOCK_WAIT.ms);
   return held();
