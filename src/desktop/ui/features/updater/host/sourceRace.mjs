@@ -64,7 +64,7 @@ export function raceSources(sources, attempt, { hedge = true, silentMs = SILENT_
         if (other === lane) continue;
         running.delete(other);
         other.controller.abort();
-        if (!other.again) queue.push({ source: other.source, index: other.index, again: true });
+        if (!other.again || isDirect(other)) queue.push({ source: other.source, index: other.index, again: true });
       }
       return true;
     };

@@ -353,6 +353,12 @@ where
     }
 
     let head = claim_body(&mut response, lane).await.map_err(StageError::Reqwest)?;
+    if head.whole {
+        public_key
+            .verify(&head.chunks.concat(), &signature, true)
+            .map_err(|error| StageError::Signature(error.to_string()))?;
+        lane.claim().await;
+    }
     let (path, file) = create_staged_file(request.staged_dir, request.announced_version)?;
     let guard = TempFileGuard::new(path.clone());
     let mut writer = BufWriter::with_capacity(WRITE_BUFFER_BYTES, file);
@@ -374,7 +380,7 @@ where
         on_chunk(chunk.len(), content_length);
         Ok(())
     };
-    for chunk in &head {
+    for chunk in &head.chunks {
         keep(chunk)?;
     }
     while let Some(chunk) = response.chunk().await.map_err(StageError::Reqwest)? {

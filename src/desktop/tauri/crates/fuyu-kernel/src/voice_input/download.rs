@@ -156,10 +156,23 @@ async fn unless_cancelled<T>(work: impl Future<Output = T>) -> Result<T, Failure
     }
 }
 
+fn matches_pack(digest: &[u8], pack: &Pack) -> Result<(), Failure> {
+    let digest = model::sha256_hex(digest);
+    if digest == pack.sha256 {
+        Ok(())
+    } else {
+        Err(Failure::Other(format!("Checksum mismatch: {digest}")))
+    }
+}
+
 pub(super) async fn fetch(events: &dyn EventSink, client: &reqwest::Client, source: &Source, lane: &Lane, part: &Path, pack: &Pack, progress: &Progress) -> Result<(), Failure> {
     let mut response = unless_cancelled(client.get(&source.url).send()).await?.map_err(other)?.error_for_status().map_err(other)?;
     lane.moved();
     let head = unless_cancelled(claim_body(&mut response, lane)).await?.map_err(other)?;
+    if head.whole {
+        matches_pack(&Sha256::digest(head.chunks.concat()), pack)?;
+        unless_cancelled(lane.claim()).await?;
+    }
     let limit = pack.bytes.saturating_mul(2);
     let mut file = File::create(part).map_err(other)?;
     let mut hasher = Sha256::new();
@@ -179,16 +192,12 @@ pub(super) async fn fetch(events: &dyn EventSink, client: &reqwest::Client, sour
         }
         Ok(())
     };
-    for chunk in &head {
+    for chunk in &head.chunks {
         keep(chunk)?;
     }
     while let Some(chunk) = unless_cancelled(response.chunk()).await?.map_err(other)? {
         keep(&chunk)?;
     }
     file.flush().map_err(other)?;
-    let digest = model::sha256_hex(&hasher.finalize());
-    if digest != pack.sha256 {
-        return Err(Failure::Other(format!("Checksum mismatch: {digest}")));
-    }
-    Ok(())
+    matches_pack(&hasher.finalize(), pack)
 }

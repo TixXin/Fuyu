@@ -143,7 +143,7 @@ where
             }
             Event::Claimed(at) => {
                 let holder = running.swap_remove(at);
-                let mut others: Vec<Entry> = running.drain(..).map(|one| one.entry).filter(|entry| !entry.again).collect();
+                let mut others: Vec<Entry> = running.drain(..).map(|one| one.entry).filter(|entry| !entry.again || entry.source.name == DIRECT).collect();
                 others.sort_by_key(|entry| entry.index);
                 queue.extend(others.into_iter().map(|entry| Entry { again: true, ..entry }));
                 running.push(holder);
@@ -188,17 +188,24 @@ where
     Err(failures.into_iter().map(|(_, name, error)| (name, error)).collect())
 }
 
-pub async fn claim_body(response: &mut reqwest::Response, lane: &Lane) -> Result<Vec<Vec<u8>>, reqwest::Error> {
-    let mut head = Vec::new();
+pub struct Head {
+    pub chunks: Vec<Vec<u8>>,
+    pub whole: bool,
+}
+
+pub async fn claim_body(response: &mut reqwest::Response, lane: &Lane) -> Result<Head, reqwest::Error> {
+    let mut chunks = Vec::new();
     let mut length = 0;
     while length <= CLAIM_BYTES {
-        let Some(chunk) = response.chunk().await? else { break };
+        let Some(chunk) = response.chunk().await? else {
+            return Ok(Head { chunks, whole: true });
+        };
         lane.moved();
         length += chunk.len();
-        head.push(chunk.to_vec());
+        chunks.push(chunk.to_vec());
     }
     lane.claim().await;
-    Ok(head)
+    Ok(Head { chunks, whole: false })
 }
 
 pub async fn fetch_alone(client: &reqwest::Client, url: &str, limit: u64, lane: &Lane) -> Result<Vec<u8>, Failure> {
@@ -212,7 +219,7 @@ pub async fn fetch_alone(client: &reqwest::Client, url: &str, limit: u64, lane: 
     if response.content_length().is_some_and(|length| length > limit) {
         return Err(too_large());
     }
-    let mut bytes = claim_body(&mut response, lane).await.map_err(failed)?.concat();
+    let mut bytes = claim_body(&mut response, lane).await.map_err(failed)?.chunks.concat();
     while let Some(chunk) = response.chunk().await.map_err(failed)? {
         bytes.extend_from_slice(&chunk);
         if bytes.len() as u64 > limit {

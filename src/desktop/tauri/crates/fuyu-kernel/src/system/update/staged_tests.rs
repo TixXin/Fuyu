@@ -554,3 +554,47 @@ fn a_source_that_stops_after_its_headers_gives_way_and_leaves_no_file_behind() {
     drop(staged);
     let _ = fs::remove_dir_all(&dir);
 }
+
+fn serve_after(delay: Duration, payload: Vec<u8>) -> (String, Arc<AtomicUsize>) {
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/update.tar.gz", server.server_addr());
+    let asked = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&asked);
+    thread::spawn(move || {
+        while let Ok(Some(request)) = server.recv_timeout(Duration::from_secs(10)) {
+            seen.fetch_add(1, Ordering::SeqCst);
+            thread::sleep(delay);
+            let _ = request.respond(tiny_http::Response::from_data(payload.clone()));
+        }
+    });
+    (url, asked)
+}
+
+#[test]
+fn a_small_error_page_does_not_push_a_slow_direct_download_aside() {
+    let payload = make_payload(256 * 1024);
+    let (pubkey, signature) = make_keypair_and_signature(&payload, "timestamp:1700000000\tversion:1.2.3", true);
+    let (direct_url, direct_asked) = serve_after(Duration::from_secs(3), payload.clone());
+    let (page_url, page_asked) = serve_after(Duration::ZERO, b"<html>not found</html>".repeat(200));
+    let dir = temp_staged_dir("error-page");
+    let sources = vec![Source { name: "GitHub", url: direct_url }, Source { name: "gh-proxy.org", url: page_url }];
+    let reported = std::sync::Mutex::new(Vec::new());
+
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let (staged, name) = runtime
+        .block_on(race(sources, true, |_: &StageError| false, |source, lane| {
+            let (signature, pubkey, dir, reported) = (&signature, &pubkey, &dir, &reported);
+            async move {
+                let on_chunk = |_, _| reported.lock().unwrap().push(source.name);
+                super::download_to_disk(request(&source.url, signature, pubkey, "1.2.3", MAX_PACKAGE_BYTES, dir), &lane, on_chunk, || {}).await
+            }
+        }))
+        .unwrap();
+
+    assert_eq!(name, "GitHub");
+    assert_eq!(staged.package.read_verified().unwrap(), payload);
+    assert_eq!((direct_asked.load(Ordering::SeqCst), page_asked.load(Ordering::SeqCst)), (1, 1));
+    assert!(reported.lock().unwrap().iter().all(|name| *name == "GitHub"), "the error page reported progress");
+    drop(staged);
+    let _ = fs::remove_dir_all(&dir);
+}

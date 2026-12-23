@@ -508,6 +508,29 @@ fn cancelling_a_download_does_not_wait_for_a_silent_server() {
 }
 
 #[test]
+fn a_small_error_page_is_turned_away_before_it_reaches_the_file() {
+    use super::download::{fetch, Failure, Progress};
+    use crate::system::download_mirrors::{Lane, Source};
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/pack", server.server_addr());
+    let page = std::thread::spawn(move || {
+        if let Ok(Some(request)) = server.recv_timeout(Duration::from_secs(5)) {
+            let _ = request.respond(tiny_http::Response::from_string("<html>not found</html>"));
+        }
+    });
+    let dir = scratch("error-page");
+    let part = dir.join("part");
+    fs::write(&part, b"from another source").unwrap();
+    let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(5)).build().unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let result = runtime.block_on(fetch(&Phases::default(), &client, &Source { name: "test", url }, &Lane::solo(), &part, &NESTED, &Progress { done: 0, total: 1 }));
+    page.join().unwrap();
+    assert!(matches!(&result, Err(Failure::Other(message)) if message.contains("Checksum")), "{result:?}");
+    assert_eq!(fs::read(&part).unwrap(), b"from another source");
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
 fn shortcuts_is_the_background_listed_for_voice_input() {
     let catalog = crate::builtins::catalog();
     let voice = catalog.iter().find(|plugin| plugin.id == super::PLUGIN_ID).expect("voice-input is a built-in plugin");
