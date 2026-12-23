@@ -55,7 +55,7 @@ last_reviewed: 2026-12-23
 - 没有 `marginY` 时用旧的 `margin`；`topEdgeLayoutVersion` 缺或小于 1、顶部距离又是 31 或 12 时，读成 0。
 - `menuBarPlacement` 的旧值 `over` 当 `notch`；Windows 上存的是 `notch` 而 `topEdgeLayoutVersion` 小于 2 或没有时，读成 `below`。
 
-一次性迁移，做过就记标记，之后用户手选旧值不再被改。新装时前四个标记直接记上，不迁移：
+一次性迁移，做过就记标记，之后用户手选旧值不再被改。新装时前四个标记直接记上，不迁移；网页存储是空的、`settings.json` 里已经有 `fuyu-settings` 时（装过普通版再第一次开商店版，或网页存储被清掉），五个标记都在放入设置之前记上，也不迁移（0.4.2-beta.1 起）：
 
 | 标记键 | 做什么 |
 |---|---|
