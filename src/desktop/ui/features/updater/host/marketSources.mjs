@@ -185,7 +185,7 @@ export function createMarketDownloader({ fetchImpl, now = () => Date.now(), pref
   };
 
   const get = async (source, url, { timeoutMs, stallTimeoutMs, as = "text", maxBytes, onProgress } = {}, lane = null, exclusive = false) => {
-    const fail = (code, message) => Object.assign(sourceError(code, message), { source: source.name });
+    const fail = (code, message, answered = false) => Object.assign(sourceError(code, message), { source: source.name, answered });
     if (typeof fetchImpl !== "function") throw fail("network", "no network access");
     const target = source.prefix && isGithubUrl(url) ? `${source.prefix}${url}` : url;
     const controller = new AbortController();
@@ -225,21 +225,21 @@ export function createMarketDownloader({ fetchImpl, now = () => Date.now(), pref
         lane?.missing();
         return { missing: true };
       }
-      if (!res?.ok) throw fail("network", `answered ${res?.status ?? "nothing"}`);
+      if (!res?.ok) throw fail("network", `answered ${res?.status ?? "nothing"}`, Boolean(res));
       const expectedLen = expectedContentLength(res.headers);
       if (as === "bytes") {
         const bytes = await readStreamBytes(res, maxBytes, onProgress, onActivity, fail, exclusive ? lane : null);
         if (typeof maxBytes === "number" && bytes.length > maxBytes) throw fail("too-large", `sent more than ${maxBytes} bytes`);
-        if (expectedLen !== null && bytes.length < expectedLen) throw fail("network", `stream truncated (${bytes.length}/${expectedLen} bytes)`);
+        if (expectedLen !== null && bytes.length < expectedLen) throw fail("network", `stream truncated (${bytes.length}/${expectedLen} bytes)`, true);
         return { missing: false, bytes };
       }
       if (res.body?.getReader) {
         const bytes = await readStreamBytes(res, maxBytes, null, onActivity, fail, null);
-        if (expectedLen !== null && bytes.length < expectedLen) throw fail("network", `stream truncated (${bytes.length}/${expectedLen} bytes)`);
+        if (expectedLen !== null && bytes.length < expectedLen) throw fail("network", `stream truncated (${bytes.length}/${expectedLen} bytes)`, true);
         return { missing: false, text: bytes.toString("utf8") };
       }
       const text = await res.text();
-      if (expectedLen !== null && Buffer.byteLength(text, "utf8") < expectedLen) throw fail("network", `stream truncated (${Buffer.byteLength(text, "utf8")}/${expectedLen} bytes)`);
+      if (expectedLen !== null && Buffer.byteLength(text, "utf8") < expectedLen) throw fail("network", `stream truncated (${Buffer.byteLength(text, "utf8")}/${expectedLen} bytes)`, true);
       return { missing: false, text };
     } catch (error) {
       if (error?.source === source.name) throw error;
@@ -266,7 +266,8 @@ export function createMarketDownloader({ fetchImpl, now = () => Date.now(), pref
     const pick = () => (viaMirrors ? ordered(url, scout) : { list: [{ name: DIRECT, prefix: "" }], hedge: false, proven: true });
     let { list, hedge, proven } = pick();
     let release = null;
-    if (scout && !proven) {
+    const scouts = scout && list.length > 1;
+    if (scouts && !proven) {
       while (scouting && !proven) {
         const outcome = await scouting;
         if (outcome) throw outcome;
@@ -293,7 +294,7 @@ export function createMarketDownloader({ fetchImpl, now = () => Date.now(), pref
         return outcome.value;
       }
       const error = exhausted(outcome.failures, what, stage);
-      if (outcome.failures.every((failure) => failure.error?.code === "network")) unreachable = error;
+      if (outcome.failures.every((failure) => failure.error?.code === "network" && !failure.error.answered)) unreachable = error;
       throw error;
     } finally {
       release?.(unreachable);

@@ -137,3 +137,36 @@ test("a mirror that beats a direct source still sending data does not become the
   assert.equal((await downloader.run(URL_A, (source) => source.get(URL_A, { timeoutMs: 5000 }))).text, "direct");
   assert.deepEqual(asked, [URL_A]);
 });
+
+const OTHER_HOST = "https://images.example/";
+
+test("an image every source refuses does not stop the images after it", async () => {
+  for (const status of [403, 429]) {
+    const downloader = createMarketDownloader({
+      silentMs: SILENT,
+      fetchImpl: async (target) => (target.includes("refused") ? new Response("", { status }) : new Response("png")),
+    });
+    const load = (url) => downloader.run(url, (source) => source.get(url, { timeoutMs: 5000 }), "the image", { scout: true });
+    const [refused, ...others] = await Promise.allSettled(["refused", "one", "two"].map((name) => load(`${URL_A}-${name}.png`)));
+    assert.equal(refused.reason?.code, "network");
+    assert.deepEqual(others.map((item) => item.value?.text), ["png", "png"]);
+  }
+});
+
+test("an image from another site neither holds up nor stops the GitHub images", async () => {
+  let started = 0;
+  const downloader = createMarketDownloader({
+    silentMs: SILENT,
+    fetchImpl: async (target, { signal }) => {
+      if (!target.startsWith(OTHER_HOST)) return new Response("png");
+      started += 1;
+      return never(signal);
+    },
+  });
+  const load = (url, timeoutMs) => downloader.run(url, (source) => source.get(url, { timeoutMs }), "the image", { scout: true, singleSourceRetries: 0 });
+  const elsewhere = ["a", "b"].map((name) => load(`${OTHER_HOST}${name}.png`, 300));
+  const github = await Promise.all(["one", "two", "three"].map((name) => load(`${URL_A}-${name}.png`, 5000)));
+  assert.deepEqual(github.map((item) => item.text), ["png", "png", "png"]);
+  assert.equal(started, 2);
+  assert.ok((await Promise.allSettled(elsewhere)).every((item) => item.status === "rejected"));
+});
