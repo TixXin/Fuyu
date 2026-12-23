@@ -66,6 +66,15 @@ fn pinned_origin(settings: &ClipboardHistorySettings, screens: &[(i32, i32, i32,
 }
 
 pub(super) fn toggle(app: &AppHandle, settings: &ClipboardHistorySettings) -> Result<(), String> {
+    if objc2::MainThreadMarker::new().is_some() && app.get_webview_window(WINDOW_LABEL).is_none() {
+        let (app, settings) = (app.clone(), settings.clone());
+        thread::spawn(move || {
+            if let Err(error) = toggle(&app, &settings) {
+                eprintln!("failed to open the clipboard window: {error}");
+            }
+        });
+        return Ok(());
+    }
     if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
         if window.is_visible().unwrap_or(false) {
             return hide(app);
