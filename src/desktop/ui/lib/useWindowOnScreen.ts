@@ -7,6 +7,7 @@ let users = 0;
 let awake = true;
 let stop: (() => void) | null = null;
 
+const MOVE_GAP_MS = 500;
 const NUDGES = ["pointermove", "pointerdown", "keydown", "focus"] as const;
 
 function take(next: boolean) {
@@ -17,11 +18,14 @@ function take(next: boolean) {
 
 function askWhileAsleep(): () => void {
   let asking = false;
+  let askedAt = -MOVE_GAP_MS;
   let unlisten: (() => void) | null = null;
   let over = false;
-  const ask = () => {
+  const ask = (event?: Event) => {
     if (asking || over) return;
+    if (event?.type === "pointermove" && performance.now() - askedAt < MOVE_GAP_MS) return;
     asking = true;
+    askedAt = performance.now();
     void getDisplaysAwake()
       .then((now) => {
         if (now === true && !over) take(true);
@@ -31,7 +35,7 @@ function askWhileAsleep(): () => void {
   };
   for (const name of NUDGES) window.addEventListener(name, ask, { passive: true });
   document.addEventListener("visibilitychange", ask);
-  void listenAppSwitch(ask)
+  void listenAppSwitch(() => ask())
     .then((off) => (over ? off() : (unlisten = off)))
     .catch(() => undefined);
   return () => {

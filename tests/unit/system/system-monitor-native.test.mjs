@@ -93,6 +93,18 @@ test("Windows: the network cell stays while the bar is out of sight and is fresh
   assert.deepEqual((await pass(600)).network, { status: "ok", value: { downBytesPerSec: 9000, upBytesPerSec: 900 } });
 });
 
+test("Windows: the network cell is there when the island goes from the page to another one and then collapses", async () => {
+  const { scheduler, step, pass } = setup(async () => LAPTOP);
+  scheduler.setConnected(true);
+  scheduler.watch("page", true);
+  await step(1000);
+  assert.equal((await step(1000)).network.status, "ok");
+  scheduler.watch("page", false);
+  scheduler.watchBar("bar-1", true);
+  assert.equal((await scheduler.tick(true)).network.status, "ok");
+  assert.equal((await pass(600)).network.status, "ok");
+});
+
 test("Windows: an old network speed is not shown on the page, or after every window was closed", async () => {
   const { scheduler, step } = setup(async () => LAPTOP);
   const watched = async () => {

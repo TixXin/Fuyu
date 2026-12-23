@@ -12,7 +12,12 @@ import apply from "../../../plugins/v3/official/system-monitor/src/island";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 let awakeNow = true;
-mockIPC((command) => (command === "get_displays_awake" ? awakeNow : undefined), { shouldMockEvents: true });
+let asked = 0;
+mockIPC((command) => {
+  if (command !== "get_displays_awake") return undefined;
+  asked += 1;
+  return awakeNow;
+}, { shouldMockEvents: true });
 
 const PLUGIN = "@fuyu/system-monitor";
 const watching: boolean[] = [];
@@ -119,6 +124,10 @@ try {
     awakeNow = false;
     await turn(nudge);
     check(watching.length === 0, `屏幕真的休眠时，${name}不算醒来`);
+    asked = 0;
+    for (let move = 0; move < 10; move += 1) await turn(nudges[0][1]);
+    check(asked <= 2, `鼠标一直在动时不反复查（0.6 秒多里查了 ${asked} 次）`);
+    await turn(() => new Promise((resolve) => setTimeout(resolve, 500)));
     awakeNow = true;
     await turn(nudge);
     check(latest() === true, `漏了唤醒通知：${name}后重新查一次就恢复`);

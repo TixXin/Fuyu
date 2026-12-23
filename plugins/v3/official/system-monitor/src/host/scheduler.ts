@@ -147,7 +147,7 @@ export class Scheduler {
     const keptNetwork = this.keepsNetwork();
     if (active) this.barViewers.add(viewerId);
     else this.barViewers.delete(viewerId);
-    if (keptNetwork && !this.keepsNetwork() && !this.pageOpen) this.forgetNetwork(true);
+    if (keptNetwork && !this.keepsNetwork() && !this.pageOpen) this.forgetNetwork(this.heldNetwork.shown(this.readings.network));
     this.sync();
   }
 
@@ -379,21 +379,20 @@ export class Scheduler {
   }
 
   private pageClosed(): void {
-    const { battery, disk } = this.readings;
+    const { battery, disk, network } = this.readings;
     this.source.resetPrograms();
     this.readings = freshReadings(this.features);
     this.last.gpu = 0;
     if (this.barDisplayed() && this.config.barBattery) this.readings.battery = battery;
     if (this.barDisplayed() && this.config.barDisk) this.readings.disk = disk;
-    if (!this.keepsNetwork()) this.forgetNetwork();
+    if (!this.keepsNetwork()) this.forgetNetwork(this.barNetwork() ? network : null);
   }
 
-  private forgetNetwork(hold = false): void {
-    const shown = this.heldNetwork.shown(this.readings.network);
+  private forgetNetwork(hold: Readings["network"] | null = null): void {
     this.source.resetNetwork();
     this.readings.network = this.features.network ? PENDING : UNSUPPORTED;
     this.heldNetwork.drop();
-    if (hold) this.heldNetwork.hold(shown);
+    if (hold) this.heldNetwork.hold(hold);
     if (this.sample) this.sample = { ...this.sample, network: this.heldNetwork.shown(this.readings.network) };
   }
 }
