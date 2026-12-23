@@ -5,7 +5,7 @@ last_reviewed: 2026-12-21
 
 # macOS WidgetKit 原型架构、打包签名顺序与 E125.18 接入清单
 
-> 对应任务：[E125.17](../../tasks/0-archive/E/E125.17.md)（#2228，开发原型与构建集成）与下游真机签名验收任务 [E125.18](../../tasks/E/E125.18.md)（#2229，`needs: user`）。依据 [极简主体改造计划](../micro-shell-plan.md) 阶段 2.6 与调研 [micro-shell-and-foundation-plugins.md](../../research/plugin/micro-shell-and-foundation-plugins.md) 4.6 节。
+> 对应任务：[E125.17](../../tasks/0-archive/E/E125.17.md)（#2228，开发原型与构建集成）与下游真机签名验收任务 [E125.18](../../tasks/0-archive/E/E125.18.md)（#2229，`needs: user`）。依据 [极简主体改造计划](../micro-shell-plan.md) 阶段 2.6 与调研 [micro-shell-and-foundation-plugins.md](../../research/plugin/micro-shell-and-foundation-plugins.md) 4.6 节。
 
 ## 一、架构与安全边界
 

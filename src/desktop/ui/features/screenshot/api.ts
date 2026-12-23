@@ -17,6 +17,7 @@ export const SCREENSHOT_TARGETS_EVENT = "screenshot-targets";
 export const SCREENSHOT_SELECTING_EVENT = "screenshot-selecting";
 export const SCREENSHOT_TAKEN_EVENT = "screenshot-taken";
 export const SCREENSHOT_TEXT_EVENT = "screenshot-text";
+export const SCREENSHOT_UNDELIVERED_EVENT = "screenshot-undelivered";
 export const SCREENSHOT_TRANSLATE_EVENT = "screenshot-translate";
 
 export type ScreenshotMode = "region" | "copy" | "text" | "translate" | "long" | "record" | "fullscreen" | "last";
@@ -220,10 +221,17 @@ export function listenScreenshotTranslate(handler: (text: string) => void) {
   return listenIslandEntry<string>(SCREENSHOT_TRANSLATE_EVENT, handler);
 }
 
+export type ScreenshotUndelivered = { missed: "copy" | "save" | "copyAfterSave" | "text"; kept: boolean; text: string | null };
+
+export function listenScreenshotUndelivered(handler: EventCallback<ScreenshotUndelivered>) {
+  return listen<ScreenshotUndelivered>(SCREENSHOT_UNDELIVERED_EVENT, handler);
+}
+
 export type ScreenshotTaken = {
   path: string;
   thumbnail: string | null;
   saved: boolean;
+  uncopied?: boolean;
   source?: ScreenshotSource | null;
 };
 

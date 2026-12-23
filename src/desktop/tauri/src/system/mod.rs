@@ -88,6 +88,7 @@ macro_rules! tauri_commands {
             crate::system::update_backup::update_backup_cancel_restore,
             crate::system::update_backup::update_backup_rollback_state,
             crate::system::update_backup::update_backup_page_not_put_back,
+            crate::system::update_backup::update_backup_confirm_put_back,
         ] $($rest)*)
     };
 }

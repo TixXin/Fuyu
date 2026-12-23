@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from "react";
+import { storedSinceRender } from "../storedState.ts";
 import { STORAGE_KEY, loadSettings, saveTranslationSettings, type TranslationSettings } from "./storage.ts";
 
 const CHANGED_HERE = "fuyu-translation-settings-changed";
 
 export function useTranslationSettings() {
   const [settings, setSettings] = useState<TranslationSettings>(loadSettings);
+  const atRender = useRef(settings);
   const self = useRef({});
 
   useEffect(() => {
+    const stored = storedSinceRender(settings, atRender.current, loadSettings);
+    if (stored) return setSettings(stored);
     saveTranslationSettings(settings);
     window.dispatchEvent(new CustomEvent(CHANGED_HERE, { detail: self.current }));
   }, [settings]);

@@ -84,6 +84,12 @@ async function runChecks() {
     const zoom = called("screenshot_pin_zoom").slice(-1)[0]?.payload as { scale: number; anchorX: number; anchorY: number } | undefined;
     check(zoom && Math.abs(zoom.scale - 1 / 1.1) < 1e-6 && Math.abs(zoom.anchorX - 0.25) < 0.01 && Math.abs(zoom.anchorY - 0.5) < 0.01, "The wheel zooms out about the pointer, measured on the picture, not the shadow margin");
 
+    await act(async () => { await emit("screenshot-pin-assigned", { width: WIDTH, height: HEIGHT, scale: 2 }); });
+    await wait(20);
+    await wheel({ deltaY: -100, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 });
+    const grown = called("screenshot_pin_zoom").slice(-1)[0]?.payload as { scale: number } | undefined;
+    check(grown && Math.abs(grown.scale - 2.2) < 1e-6, "A pin brought back at twice its size zooms on from there instead of jumping back to its own size");
+
     await wheel({ deltaY: 100, ctrlKey: true });
     check(frame()!.style.opacity === "0.9", "Ctrl + wheel fades it");
     check((called("screenshot_pin_opacity").slice(-1)[0]?.payload as { opacity: number } | undefined)?.opacity === 0.9, "…and tells the native side, so a restart brings the pin back as faint");

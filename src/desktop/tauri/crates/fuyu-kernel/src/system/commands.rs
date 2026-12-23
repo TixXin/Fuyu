@@ -159,6 +159,12 @@ pub fn register(table: &mut CommandTable, home: PathBuf) -> Result<(), String> {
         Ok(())
     })?;
 
+    let confirmed_home = home.clone();
+    table.register_typed("update_backup_confirm_put_back", move |_: EmptyParams, _| {
+        update_backup::confirm_put_back(&confirmed_home);
+        Ok(())
+    })?;
+
     table.register_typed("update_backup_restore", move |params: RestoreBackupParams, _| {
         match &params.rollback {
             Some(asked) => rollback::prepare(&home, &params.id, &asked.versions, &asked.local_storage),

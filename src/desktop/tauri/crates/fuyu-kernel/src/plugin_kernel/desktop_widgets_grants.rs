@@ -560,6 +560,7 @@ pub fn write_desktop_widgets_unlocked(
             key: DESKTOP_WIDGETS_KEY.to_owned(),
             before: current,
             after: Some(after),
+            ..SettingChange::default()
         }];
         let Commit { saved, written } = settings_file::store::commit(home, &changes, false, switches)?;
         let committed = saved
@@ -585,6 +586,7 @@ pub fn write_desktop_widgets_unlocked(
             key: DESKTOP_WIDGETS_KEY.to_owned(),
             before: None,
             after: Some(after),
+            ..SettingChange::default()
         }];
         let Commit { saved, written } = settings_file::store::commit(home, &changes, true, switches)?;
         let committed = saved

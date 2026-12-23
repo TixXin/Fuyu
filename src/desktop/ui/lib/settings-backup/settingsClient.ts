@@ -1,6 +1,6 @@
 import { isBackupKey, type BackupKey } from "./backup.ts";
 import { ROLLBACK_HOLD_KEY, settingsHeld } from "./rollbackHold.ts";
-import { mergeFields, sameSetting, unsavedChanges, type SettingChange } from "./settingsChanges.ts";
+import { mergeChange, mergeFields, mergeLaterChange, sameSetting, settingChange, unsavedChanges, type SettingChange } from "./settingsChanges.ts";
 import { currentKeys, fileKeys, fingerprint, settingsToApply, syncedKeys, syncedKeysText, type SettingsKeys } from "./settingsFile.ts";
 
 export const SAVE_DELAY_MS = 300;
@@ -18,6 +18,7 @@ export type SettingsClientOptions = {
   readSynced: () => string | null;
   readSyncedKeys: () => string | null;
   saveSynced: (print: string, keys: string) => void;
+  caughtUp?: () => Promise<void>;
   setTimer?: (callback: () => void, ms: number) => Timer;
   clearTimer?: (id: Timer) => void;
 };
@@ -34,6 +35,7 @@ export function createSettingsClient(options: SettingsClientOptions) {
   let originalKept = false;
   let reconcileNeeded = false;
   let fileWins = false;
+  let confirmNeeded = false;
   let failures = 0;
   let timer: Timer | null = null;
   let running: Promise<void> | null = null;
@@ -79,14 +81,15 @@ export function createSettingsClient(options: SettingsClientOptions) {
   const settle = (file: SettingsKeys, sent: readonly SettingChange[]) => {
     if (held()) return;
     const updates = new Map<BackupKey, string | null>();
-    for (const { key, before, after } of sent) {
+    for (const change of sent) {
+      const { key, after } = change;
       if (pending.has(key)) continue;
       const committed = file[key] ?? null;
       const local = options.read(key);
       if (sameSetting(key, local, committed)) continue;
       if (local === after) updates.set(key, committed);
       else if (local !== null) {
-        const merged = mergeFields(committed, before, local);
+        const merged = mergeLaterChange(committed, change, local);
         if (merged !== null && !sameSetting(key, merged, local)) updates.set(key, merged);
       }
     }
@@ -124,7 +127,7 @@ export function createSettingsClient(options: SettingsClientOptions) {
       for (const [name, value] of Object.entries(newer)) {
         const key = name as BackupKey;
         const own = pending.get(key);
-        const next = own ? (own.after === null ? null : (mergeFields(value, own.before, own.after) ?? own.after)) : value;
+        const next = own ? mergeChange(value, own) : value;
         if (options.read(key) !== next) updates.set(key, next);
       }
       for (const { key, before } of unsavedChanges(currentKeys(options.read), file)) {
@@ -155,6 +158,7 @@ export function createSettingsClient(options: SettingsClientOptions) {
       }
       if (held()) return;
       fileWins = false;
+      confirmNeeded = true;
     }
     while (pending.size > 0 && !held()) {
       const batch = [...pending.values()];
@@ -165,7 +169,7 @@ export function createSettingsClient(options: SettingsClientOptions) {
       } catch (error) {
         for (const change of batch) {
           const newer = pending.get(change.key);
-          pending.set(change.key, newer ? { ...newer, before: change.before } : change);
+          pending.set(change.key, newer ? settingChange(change.key, change.before, newer.after, change) : change);
         }
         throw error;
       } finally {
@@ -173,6 +177,9 @@ export function createSettingsClient(options: SettingsClientOptions) {
       }
     }
     failures = 0;
+    if (!confirmNeeded || held()) return;
+    confirmNeeded = false;
+    options.caughtUp?.().catch((error: unknown) => console.error("Failed to confirm the settings put back at startup", error));
   };
 
   function run(): Promise<void> {
@@ -201,7 +208,7 @@ export function createSettingsClient(options: SettingsClientOptions) {
       if (before === after && replaced === after && !pending.has(key)) return;
       if (held()) return;
       const earlier = pending.get(key);
-      pending.set(key, { key, before: earlier ? earlier.before : before, after });
+      pending.set(key, settingChange(key, earlier ? earlier.before : before, after, earlier));
       schedule(SAVE_DELAY_MS);
     },
     onStorage(event: { key: string | null; newValue: string | null }) {

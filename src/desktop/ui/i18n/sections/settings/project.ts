@@ -176,6 +176,7 @@ export type SettingsProjectText = {
       skipNotice: (version: string) => string;
       lostSettings: (version: string) => string;
       lostSetting: Record<"screenshotHistory" | "titleOnly" | "presets" | "notFullscreen" | "pluginEngine" | "tuckChoices", string>;
+      notFullscreenGone: string;
       lostSettingsComeBack: string;
       restoreBackup: (time: string) => string;
       restoreBackupHint: string;
@@ -384,6 +385,7 @@ export const zhCN: SettingsProjectText = {
         pluginEngine: "「AI 服务」里选的插件翻译引擎会变回 DeepSeek。",
         tuckChoices: "贴边隐藏里指定的软件，不管开关和时机，一到前台岛就收起。",
       },
+      notFullscreenGone: "「不当全屏」名单会丢失，升回来也不会补回，要重新添加。里面的程序铺满屏幕时，岛可能又会消失。",
       lostSettingsComeBack: "之后再升回来，会自动补回这些设置。",
       restoreBackup: (time) => `同时恢复升级前的数据备份（${time}）`,
       restoreBackupHint: "会还原升级后改动过的设置、待办和本地数据；不勾选则保留当前数据，仅回退程序。",
@@ -592,6 +594,7 @@ export const en: SettingsProjectText = {
         pluginEngine: "The plugin translation engine chosen under “AI services” goes back to DeepSeek.",
         tuckChoices: "The apps chosen for tucking tuck the island whenever they are in front, whatever their switch and timing say.",
       },
+      notFullscreenGone: "The “Not full screen” list will be lost. Updating again does not bring it back, so you will have to add the programs again. The island may disappear when they fill the screen.",
       lostSettingsComeBack: "These settings are put back automatically when you update again.",
       restoreBackup: (time) => `Also restore the pre-update data backup (${time})`,
       restoreBackupHint: "Reverts settings, todos and local data changed since the update. Uncheck to keep your current data and only roll back the app.",

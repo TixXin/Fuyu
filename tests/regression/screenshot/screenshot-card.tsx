@@ -5,6 +5,7 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import "../../../src/desktop/ui/styles/tokens.css";
 import { I18nProvider } from "../../../src/desktop/ui/i18n";
 import { agentsV1, screenshotActionsV1, translatorV1, type AgentSessionEntry } from "@fuyu/plugin-services";
+import { requestTranslationHandoffOpen, takeTranslationHandoff } from "../../../src/desktop/ui/lib/translation-handoff/storage";
 import { windowServices } from "../../../src/desktop/ui/features/plugin-kernel/services";
 import "../../../src/desktop/ui/features/file-shelf/plugin/services.ts";
 import { ScreenshotNotice, ScreenshotNoticeActions } from "../../../src/desktop/ui/features/screenshot/ScreenshotNotice";
@@ -165,12 +166,27 @@ async function runChecks() {
     await wait(10);
     check(card()?.textContent?.includes("截图已保存") && button("发给 Agent")?.disabled, "A saved one says so; without a session, sending is off");
 
+    await act(async () => { await emit("screenshot-taken", { path: `${PATH}2`, thumbnail: null, saved: true, uncopied: true }); });
+    check(card()?.textContent?.includes("截图已保存，但没复制上"), "Saved but not copied: the card says both");
+
     await act(async () => { button("关闭")!.click(); });
     check(!card(), "Close takes the card away");
 
     const peek = () => document.querySelector(".peek")?.textContent;
     await act(async () => { await emit("screenshot-text", " abc\n def "); });
     check(peek() === "已复制识别的文字：abc def", "Recognized text shows on one line");
+    for (const [payload, line] of [
+      [{ missed: "copy", kept: true, text: null }, "截图没复制上，剪贴板可能正被别的程序占着；图在截图历史里"],
+      [{ missed: "copy", kept: false, text: null }, "截图没复制上，剪贴板可能正被别的程序占着；请再截一次"],
+      [{ missed: "save", kept: true, text: null }, "长截图没保存成，请检查保存位置和磁盘空间；图在截图历史里"],
+      [{ missed: "copyAfterSave", kept: true, text: null }, "截图已保存，但没复制上"],
+      [{ missed: "text", kept: false, text: " 一段\n文字 " }, "认出的文字没复制上，剪贴板可能正被别的程序占着；点这里查看"],
+    ] as const) {
+      await act(async () => { await emit("screenshot-undelivered", payload); });
+      check(peek() === line, `What could not be delivered is said on the island: ${payload.missed}, kept ${payload.kept}`);
+    }
+    requestTranslationHandoffOpen();
+    check(takeTranslationHandoff()?.source === "一段\n文字", "Text that was not copied can still be opened from that line");
     const english = "The quick brown foxjumps ove r the lazy dog";
     await act(async () => { await emit("screenshot-text", english); });
     await wait(10);

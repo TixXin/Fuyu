@@ -3,6 +3,7 @@ pub mod merge;
 pub mod newer_values;
 pub mod original;
 mod plugin_engines;
+mod put_back;
 pub mod store;
 pub mod switches;
 mod tuck_choices;
@@ -104,7 +105,7 @@ pub fn write_key_unlocked(
     switches: Option<&Switches>,
 ) -> Result<KeyWrite, String> {
     let previous = store::current_keys(home)?.ok_or_else(unreadable)?.get(key).cloned();
-    let changes = [SettingChange { key: key.to_owned(), before, after }];
+    let changes = [SettingChange { key: key.to_owned(), before, after, ..SettingChange::default() }];
     let Commit { saved, written } = store::commit(home, &changes, false, switches)?;
     let committed = saved.keys.as_ref().and_then(|keys| keys.get(key).cloned());
     Ok(KeyWrite { committed, previous, written })
@@ -131,7 +132,7 @@ pub fn patch_json_key_unlocked(
     }
     let after = Value::Object(object).to_string();
     let previous = before.clone().map(Value::String);
-    let changes = [SettingChange { key: key.to_owned(), before, after: Some(after) }];
+    let changes = [SettingChange { key: key.to_owned(), before, after: Some(after), ..SettingChange::default() }];
     let Commit { saved, written } = store::commit(home, &changes, false, switches)?;
     let committed = saved.keys.as_ref().and_then(|keys| keys.get(key).cloned());
     Ok(Some(KeyWrite { committed, previous, written }))

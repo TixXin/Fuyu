@@ -79,11 +79,20 @@ fn plan_toggle(island_visible: bool, from_card: bool) -> ToggleStep {
 
 pub(crate) fn refresh_now(app: &AppHandle) {
     crate::tray_menu::push_state(app);
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || refresh_labels(&handle));
+}
+
+fn refresh_labels(app: &AppHandle) {
     let Some(menu) = app.try_state::<TrayMenu>() else { return };
     let visible = island_visible(app);
-    let mut shown = menu.shown.lock().unwrap_or_else(PoisonError::into_inner);
-    let Some(next) = next_shown_state(*shown, kernel::locale(), visible) else {
-        return;
+    let next = {
+        let mut shown = menu.shown.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(next) = next_shown_state(*shown, kernel::locale(), visible) else {
+            return;
+        };
+        *shown = next;
+        next
     };
     let [toggle, settings, quit] = labels(next.0, next.1);
     let _ = menu.toggle.set_text(toggle);
@@ -94,7 +103,6 @@ pub(crate) fn refresh_now(app: &AppHandle) {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_tooltip(Some(tooltip(next.0, crate::dev_lane::lane().is_some())));
     }
-    *shown = next;
 }
 
 fn run_toggle(app: &AppHandle, from_card: bool) {

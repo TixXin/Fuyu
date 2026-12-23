@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Settings that arrive while the page mounts</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { background: #15202d !important; }
+      #results { font: 12px/1.6 monospace; color: #d3eddf; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <pre id="results" role="status"></pre>
+    <script type="module" src="./settings-late-values.tsx"></script>
+  </body>
+</html>

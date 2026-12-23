@@ -117,6 +117,10 @@ export function sayPageWasNotPutBack() {
   return invoke<void>("update_backup_page_not_put_back");
 }
 
+export function confirmSettingsPutBack() {
+  return invoke<void>("update_backup_confirm_put_back");
+}
+
 export function cancelUpdateBackupRestore() {
   return invoke<void>("update_backup_cancel_restore");
 }

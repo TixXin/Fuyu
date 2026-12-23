@@ -1,6 +1,6 @@
 # 岛关着时的 Windows 长跑实测（E113.11.15 Windows 半边）
 
-> 对应任务：[E113.11.15](../../tasks/E/E113.11.15.md)（issue #2048）。2026-12-21 05:32Z 起，winrel（Windows 11，3840×2160，64 GB），`main` 的 `40ab3be6c`（0.3.19-beta.6）调试包，独立 lane 77，隔离的 `FUYU_HOME`，不复制真实数据。Mac 半边见 [island-off-mac-soak.md](island-off-mac-soak.md)。
+> 对应任务：[E113.11.15](../../tasks/0-archive/E/E113.11.15.md)（issue #2048）。2026-12-21 05:32Z 起，winrel（Windows 11，3840×2160，64 GB），`main` 的 `40ab3be6c`（0.3.19-beta.6）调试包，独立 lane 77，隔离的 `FUYU_HOME`，不复制真实数据。Mac 半边见 [island-off-mac-soak.md](island-off-mac-soak.md)。
 
 ## 结论
 

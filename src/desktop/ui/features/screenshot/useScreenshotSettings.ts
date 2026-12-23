@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { storedSinceRender } from "../../lib/storedState";
 import type { ScreenshotSettings } from "./settings";
 import { SCREENSHOT_SETTINGS_KEY, loadScreenshotSettings, saveScreenshotSettings } from "./storage";
 
@@ -6,9 +7,12 @@ const CHANGED_HERE = "fuyu-screenshot-settings-changed";
 
 export function useScreenshotSettings() {
   const [settings, setSettings] = useState<ScreenshotSettings>(loadScreenshotSettings);
+  const atRender = useRef(settings);
   const self = useRef({});
 
   useEffect(() => {
+    const stored = storedSinceRender(settings, atRender.current, loadScreenshotSettings);
+    if (stored) return setSettings(stored);
     saveScreenshotSettings(settings);
     window.dispatchEvent(new CustomEvent(CHANGED_HERE, { detail: self.current }));
   }, [settings]);

@@ -50,7 +50,7 @@ export function PinWindow() {
     window.setTimeout(() => void closePin().catch((error: unknown) => console.error("Failed to close the pin", getErrorMessage(error))), MOTION_BASE_MS);
   }, []);
   const edit = usePinEditing(info, frameRef, pictureRef, report);
-  const actions = usePinActions(setNotice, report, close, edit.start);
+  const actions = usePinActions(info, setNotice, report, close, edit.start);
   const { annotations, select } = edit;
   const inPlace = useInPlaceTranslation(String(edit.editing?.id ?? "none"), annotations.items, {
     readWords: readPinWords,

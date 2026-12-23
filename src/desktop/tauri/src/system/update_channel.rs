@@ -437,6 +437,7 @@ async fn install_internal(
                 Ok(())
             });
             let bytes = staged.read_verified()?;
+            crate::recording::stop_before_update(&task_app);
             let installed = update.install(bytes).map_err(|error| UserError::from(error.to_string()));
             drop(staged);
             installed
