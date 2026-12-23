@@ -18,7 +18,7 @@ use serde::Serialize;
 
 use fuyu_platform::platform::{power, system_stats};
 pub use battery::Battery;
-use stats::{cpu_share, network_rate, Counters};
+use stats::{counters, cpu_share, network_rate, Counters};
 
 const MIN_SPAN: Duration = Duration::from_millis(500);
 
@@ -67,7 +67,7 @@ pub fn read_stats() -> SystemStats {
             let now = Sample {
                 at: Instant::now(),
                 cpu: system_stats::cpu_times(),
-                network: system_stats::network_counters().into_iter().map(|(name, received, sent)| (name, (received, sent))).collect(),
+                network: counters(system_stats::network_counters()),
                 rates: (None, None),
             };
             let rates = match last.as_ref() {

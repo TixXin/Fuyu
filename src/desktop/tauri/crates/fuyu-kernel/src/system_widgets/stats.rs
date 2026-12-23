@@ -4,6 +4,27 @@ pub type Counters = HashMap<String, (u64, u64)>;
 
 const U32_SPAN: u64 = 1 << 32;
 const COUNTS_IN_32_BITS: bool = cfg!(target_os = "macos");
+const NAMES_TELL_THE_KIND: bool = cfg!(target_os = "macos");
+const MAC_NETWORK_CARDS: [&str; 3] = ["en", "awdl", "llw"];
+
+pub fn counters(found: Vec<(String, u64, u64)>) -> Counters {
+    counted(found, NAMES_TELL_THE_KIND)
+}
+
+fn counted(found: Vec<(String, u64, u64)>, names_tell_the_kind: bool) -> Counters {
+    found
+        .into_iter()
+        .filter(|(name, _, _)| !names_tell_the_kind || is_a_network_card(name))
+        .map(|(name, received, sent)| (name, (received, sent)))
+        .collect()
+}
+
+fn is_a_network_card(name: &str) -> bool {
+    MAC_NETWORK_CARDS
+        .iter()
+        .filter_map(|kind| name.strip_prefix(kind))
+        .any(|number| !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()))
+}
 
 pub fn cpu_share(before: (u64, u64), after: (u64, u64)) -> Option<f32> {
     let busy = after.0.checked_sub(before.0)?;
@@ -63,6 +84,18 @@ mod tests {
         assert_eq!(rate(&before, &after, 2.0, true), Some((100.0, 1_000.0)));
         assert_eq!(rate(&before, &after, 2.0, false), Some((0.0, 1_000.0)));
         assert_eq!(network_rate(&before, &after, 0.0), None);
+    }
+
+    #[test]
+    fn traffic_through_a_vpn_or_a_proxy_tunnel_counts_once_on_a_mac() {
+        let seen = |amount: u64| {
+            ["en0", "en4", "awdl0", "llw0", "utun1500", "ipsec0", "ppp0", "bridge0", "bridge100", "vmenet0", "vlan0", "bond0", "feth0", "ap1", "en", "enc0"]
+                .map(|name| (name.to_string(), amount, amount))
+                .to_vec()
+        };
+        assert_eq!(rate(&counted(seen(0), true), &counted(seen(100), true), 1.0, true), Some((400.0, 400.0)));
+        let by_index = |amount: u64| counted(vec![("7".into(), amount, amount), ("12".into(), amount, amount)], false);
+        assert_eq!(rate(&by_index(0), &by_index(100), 1.0, false), Some((200.0, 200.0)));
     }
 
     #[test]
