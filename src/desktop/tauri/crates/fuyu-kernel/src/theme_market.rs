@@ -214,25 +214,26 @@ pub fn theme_sources() -> Vec<Source> {
     ]
 }
 
-pub async fn download_themes(user_agent: &str) -> Result<Result<Option<Vec<u8>>, Exhausted>, String> {
+pub async fn download_themes(user_agent: &str) -> Result<Result<Vec<Value>, Exhausted>, String> {
     let client = download_mirrors::client(user_agent, REQUEST_TIMEOUT)?;
     Ok(read_first(&client, theme_sources(), SWITCH_AFTER).await)
 }
 
-async fn read_first(client: &reqwest::Client, sources: Vec<Source>, switch_after: Duration) -> Result<Option<Vec<u8>>, Exhausted> {
+async fn read_first(client: &reqwest::Client, sources: Vec<Source>, switch_after: Duration) -> Result<Vec<Value>, Exhausted> {
     let found = download_mirrors::first_success_of(sources, |source| {
         let on_site = source.name == download_mirrors::config::SITE;
         let patience = if on_site { REQUEST_TIMEOUT } else { switch_after };
         let request = client.get(&source.url).header(reqwest::header::ACCEPT, RAW_CONTENT).timeout(patience);
         async move {
-            match download_mirrors::read(request, MAX_THEMES_BYTES).await {
-                Ok(None) if on_site => Err(Failure::new(FailureKind::Status, "answered 404 Not Found")),
-                answer => answer,
+            match download_mirrors::read(request, MAX_THEMES_BYTES).await? {
+                Some(bytes) => parse_themes(&String::from_utf8_lossy(&bytes)).map_err(|error| Failure::new(FailureKind::Invalid, error)),
+                None if on_site => Err(Failure::new(FailureKind::Status, "answered 404 Not Found")),
+                None => Ok(Vec::new()),
             }
         }
     })
     .await;
-    found.map(|(bytes, _)| bytes)
+    found.map(|(themes, _)| themes)
 }
 
 pub fn parse_themes(text: &str) -> Result<Vec<Value>, String> {
@@ -266,9 +267,8 @@ pub struct ThemeMarket {
     pub offline: bool,
 }
 
-pub fn market_with_plugin_themes(downloaded: Result<Option<Vec<u8>>, String>, local: Vec<Value>) -> Result<ThemeMarket, String> {
-    let remote = downloaded.and_then(|bytes| bytes.map_or_else(|| Ok(Vec::new()), |bytes| parse_themes(&String::from_utf8_lossy(&bytes))));
-    match remote {
+pub fn market_with_plugin_themes(downloaded: Result<Vec<Value>, String>, local: Vec<Value>) -> Result<ThemeMarket, String> {
+    match downloaded {
         Ok(remote) => Ok(ThemeMarket { themes: merge_themes(remote, local), offline: false }),
         Err(_) if !local.is_empty() => Ok(ThemeMarket { themes: local, offline: true }),
         Err(error) => Err(error),
@@ -362,7 +362,7 @@ mod tests {
         Source { name, url }
     }
 
-    fn read_from(replies: [Option<&'static str>; 3]) -> Result<Option<Vec<u8>>, Exhausted> {
+    fn read_from(replies: [Option<&'static str>; 3]) -> Result<Vec<Value>, Exhausted> {
         let names = [download_mirrors::config::DIRECT, "api.github.com", download_mirrors::config::SITE];
         let sources = names.into_iter().zip(replies).map(|(name, reply)| answering(name, reply)).collect();
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
@@ -373,21 +373,26 @@ mod tests {
             .block_on(read_first(&client, sources, Duration::from_millis(300)))
     }
 
-    const FOUND: Option<&str> = Some("HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nsite");
+    const FOUND: Option<&str> = Some("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{ \"version\": 1, \"themes\": [{ \"id\": \"site\", \"appearance\": {} }] }");
+    const SIGN_IN_PAGE: Option<&str> = Some("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n<html>Sign in to this network</html>");
     const MISSING: Option<&str> = Some("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     const LIMITED: Option<&str> = Some("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
 
     #[test]
     fn the_website_answers_when_github_is_silent_or_refuses() {
-        assert_eq!(read_from([None, LIMITED, FOUND]).unwrap().unwrap(), b"site");
-        assert_eq!(read_from([LIMITED, None, FOUND]).unwrap().unwrap(), b"site");
+        assert_eq!(read_from([None, LIMITED, FOUND]).unwrap()[0]["id"], "site");
+        assert_eq!(read_from([LIMITED, None, FOUND]).unwrap()[0]["id"], "site");
     }
 
     #[test]
     fn a_website_without_the_list_is_a_failure_and_not_an_empty_market() {
-        let failed = read_from([None, LIMITED, MISSING]).unwrap_err();
-        assert_eq!(failed.tried(), "GitHub, api.github.com, fuyu.tix.xin");
-        assert_eq!(read_from([MISSING, LIMITED, FOUND]).unwrap(), None);
+        assert_eq!(read_from([None, LIMITED, MISSING]).unwrap_err().tried(), "GitHub, api.github.com, fuyu.tix.xin");
+        assert!(read_from([MISSING, LIMITED, FOUND]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_answer_that_is_not_the_theme_list_makes_the_next_address_answer() {
+        assert_eq!(read_from([SIGN_IN_PAGE, LIMITED, FOUND]).unwrap()[0]["id"], "site");
     }
 
     #[test]
@@ -404,15 +409,11 @@ mod tests {
 
     #[test]
     fn themes_from_plugins_show_without_a_connection_and_say_the_market_is_missing() {
-        let online = br##"{ "version": 1, "themes": [{ "id": "focusd.black", "appearance": {} }] }"##.to_vec();
-        let local = || vec![json!({ "id": "acme.neon.cyber", "appearance": {} })];
-        let answer = market_with_plugin_themes(Ok(Some(online)), local()).unwrap();
+        let theme = |id: &str| json!({ "id": id, "appearance": {} });
+        let local = || vec![theme("acme.neon.cyber")];
+        let answer = market_with_plugin_themes(Ok(vec![theme("focusd.black")]), local()).unwrap();
         assert_eq!((answer.themes.len(), answer.offline), (2, false));
-        assert_eq!(market_with_plugin_themes(Ok(None), local()).unwrap(), ThemeMarket { themes: local(), offline: false });
-        let missing = ThemeMarket { themes: local(), offline: true };
-        assert_eq!(market_with_plugin_themes(Err("timed out".into()), local()).unwrap(), missing);
-        let sign_in_page = b"<html>Sign in to this network</html>".to_vec();
-        assert_eq!(market_with_plugin_themes(Ok(Some(sign_in_page)), local()).unwrap(), missing);
+        assert_eq!(market_with_plugin_themes(Err("timed out".into()), local()).unwrap(), ThemeMarket { themes: local(), offline: true });
         assert_eq!(market_with_plugin_themes(Err("timed out".into()), Vec::new()).unwrap_err(), "timed out");
     }
 
