@@ -16,6 +16,7 @@ mockIPC((command) => {
 
 localStorage.clear();
 localStorage.setItem("fuyu-screenshot-settings", JSON.stringify({ historyDays: 0, version: 2 }));
+localStorage.setItem("fuyu-settings", JSON.stringify({ notFullscreenApps: [{ process: "tool.exe", name: "Tool" }] }));
 localStorage.setItem("fuyu-agent-push", JSON.stringify({ enabled: true, channel: "ccConnect", titleOnly: true }));
 localStorage.setItem("fuyu-setting-presets", JSON.stringify(Array.from({ length: 7 }, (_, index) => ({ id: `p${index}`, name: `P${index}` }))));
 
@@ -48,7 +49,7 @@ try {
   for (const locale of ["zh-CN", "en"] as const) {
     const text = TRANSLATIONS[locale].settings.project.update.rollback;
     const close = await show(locale, "0.4.0");
-    check(listed().join("\n") === [text.lostSetting.screenshotHistory, text.lostSetting.titleOnly, text.lostSetting.presets].join("\n"), `${locale}: going back to 0.4.0 lists the settings in use that change`);
+    check(listed().join("\n") === [text.lostSetting.screenshotHistory, text.lostSetting.titleOnly, text.lostSetting.presets, text.lostSetting.notFullscreen].join("\n"), `${locale}: going back to 0.4.0 lists the settings in use that change`);
     check(stage.querySelector(".version-rollback__lost")?.textContent?.endsWith(text.lostSettingsComeBack), `${locale}: it says that they come back after updating again`);
     check(tooWide().length === 0, `${locale}: nothing overflows in a narrow window`);
     await close();
@@ -59,7 +60,10 @@ try {
   await act(async () => stage.querySelector<HTMLInputElement>("input[type='checkbox']")!.click());
   check(stage.textContent?.includes(comesBack), "The promise shows again once the backup is unticked");
   await closeRestoring();
-  const close = await show("zh-CN", "0.4.1-beta.1");
+  const closeBeta = await show("zh-CN", "0.4.1-beta.1");
+  check(listed().join() === TRANSLATIONS["zh-CN"].settings.project.update.rollback.lostSetting.notFullscreen, "An earlier beta of 0.4.1 lists only the setting it does not know");
+  await closeBeta();
+  const close = await show("zh-CN", "0.4.1-beta.3");
   check(stage.querySelector(".version-rollback__title") && listed().length === 0, "A version that knows these settings lists nothing");
   await close();
   await show("zh-CN", "0.4.0");
