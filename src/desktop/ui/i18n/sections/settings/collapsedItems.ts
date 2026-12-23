@@ -23,6 +23,7 @@ export type SettingsCollapsedItemsText = {
     todoCount: string;
     statusLight: string;
     clock: string;
+    unread: string;
     mail: string;
     update: string;
     deviceUse: string;
@@ -176,6 +177,7 @@ export const zhCN: SettingsCollapsedItemsText = {
     todoCount: "剩余待办数",
     statusLight: "浮屿水母",
     clock: "时钟",
+    unread: "未读消息",
     mail: "新邮件提醒",
     update: "更新提醒",
     deviceUse: "摄像头 / 麦克风",
@@ -284,6 +286,7 @@ export const en: SettingsCollapsedItemsText = {
     todoCount: "Todos left",
     statusLight: "Fuyu jellyfish",
     clock: "Clock",
+    unread: "Unread messages",
     mail: "New mail",
     update: "Update available",
     deviceUse: "Camera / microphone",

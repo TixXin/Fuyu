@@ -45,7 +45,7 @@ export function messagesContributions(state: MessagesIsland, flags: MessagesIsla
     }, { kind: "glow", color: messageGlowColor(preview.source), priority: GLOW_PRIORITY.message, reason: `messages.${preview.source}` });
   }
   if (unread.total > 0) {
-    list.push({ kind: "side", item: "unread", height: ISLAND_SIDE_ROW_HEIGHT }, { kind: "hint", key: "side.badge" });
+    list.push({ kind: "side", item: "unread", height: ISLAND_SIDE_ROW_HEIGHT }, { kind: "hint", key: "side.badge" }, { kind: "hint", key: "messages.unread" });
   }
   if (mail.preview !== null) list.push({ kind: "side", item: "mail", height: ISLAND_SIDE_ROW_HEIGHT }, { kind: "hint", key: "messages.mail" });
   const totalUnread = unread.total + (mail.preview !== null ? 1 : 0);

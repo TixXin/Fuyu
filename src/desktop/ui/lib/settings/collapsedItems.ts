@@ -9,6 +9,7 @@ const DEFAULT_ORDER: readonly { id: string; zone: CollapsedZone }[] = [
   { id: "status-light", zone: "left" },
   { id: "center", zone: "center" },
   { id: "bar-clock", zone: "center" },
+  { id: "unread", zone: "right" },
   { id: "mail", zone: "right" },
   { id: "update", zone: "right" },
   { id: "plugin:", zone: "right" },
@@ -19,13 +20,14 @@ const DEFAULT_ORDER: readonly { id: string; zone: CollapsedZone }[] = [
   { id: "session-count", zone: "right" },
 ];
 
-const HIDDEN_BY_DEFAULT: ReadonlySet<string> = new Set(["bar-clock", "battery", "peripheral-battery"]);
+const HIDDEN_BY_DEFAULT: ReadonlySet<string> = new Set(["bar-clock", "battery", "peripheral-battery", "unread"]);
 
 export const COLLAPSED_ITEM_PLUGINS: Readonly<Record<string, string>> = {
   center: "center-pattern",
   "bar-clock": "system-widgets",
   battery: "system-widgets",
   "peripheral-battery": "peripheral-battery",
+  unread: "messages",
   mail: "messages",
   update: "updater",
   "device-use": "device-use",
@@ -148,6 +150,10 @@ export function setCollapsedItemZone(placements: readonly CollapsedPlacement[], 
 
 export function setCollapsedItemHidden(placements: readonly CollapsedPlacement[], id: string, hidden: boolean) {
   return placements.map((placement) => (placement.id !== id ? placement : hidden ? { ...placement, hidden: true } : { id: placement.id, zone: placement.zone, ...(placement.shelf ? { shelf: true } : {}) }));
+}
+
+export function placeCollapsedItem(placements: readonly CollapsedPlacement[], id: string) {
+  return setCollapsedItemHidden(arrangeCollapsedItems([id], placements), id, false);
 }
 
 export function setCollapsedItemShelf(placements: readonly CollapsedPlacement[], id: string, shelf: boolean) {

@@ -11,6 +11,7 @@ import type { FeedLayoutProps } from "./layoutProps";
 import { ReaderLayout } from "./ReaderLayout";
 import { StacksLayout } from "./StacksLayout";
 import { TimelineLayout } from "./TimelineLayout";
+import { UnreadItemTip } from "./UnreadItemTip";
 import "./MessageFeed.css";
 import "../MessagesOnyx.css";
 
@@ -37,6 +38,7 @@ export function MessageFeedView({ layout, hidden = false, controllers, onDetails
   const Layout = LAYOUTS[layout];
   return (
     <div className="feed-shell" data-layout={layout} hidden={hidden}>
+      <UnreadItemTip received={feed.items.some((item) => item.source !== "qqMail")} />
       <Layout
         feed={feed}
         chrome={{ layout, onLayout: saveLayout, onDetails }}

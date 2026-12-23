@@ -1,0 +1,37 @@
+.island-unread {
+  flex: 0 0 auto;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px 0 2px;
+  color: rgba(var(--island-ink-rgb, 241, 240, 246), 0.92);
+  background: rgba(var(--island-ink-rgb, 241, 240, 246), 0.1);
+  border: 0;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--motion-base) var(--motion-ease);
+}
+
+.island-unread:hover {
+  background: rgba(var(--island-ink-rgb, 241, 240, 246), 0.18);
+}
+
+.island-unread:focus-visible {
+  outline: 2px solid var(--color-focus-ring-soft);
+  outline-offset: 2px;
+}
+
+.island-unread__icon {
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  background: rgba(var(--island-ink-rgb, 241, 240, 246), 0.22);
+  border-radius: var(--radius-circle);
+}

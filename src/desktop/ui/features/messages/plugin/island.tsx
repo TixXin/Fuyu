@@ -11,6 +11,7 @@ import { MessageSourceIcon } from "../MessageSourceIcon";
 import { messagesIsland } from "./islandState";
 import { OWNER } from "./owner.ts";
 import { islandPage } from "./page.ts";
+import { UnreadItem } from "./UnreadItem";
 import { useMessageLayout } from "./useSourceSwitches";
 
 const MessageArrivalsPanel = lazy(() => import("../arrivals/MessageArrivalsPanel").then((m) => ({ default: m.MessageArrivalsPanel })));
@@ -114,4 +115,5 @@ function MailItem({ t }: CollapsedContext) {
   );
 }
 
+collapsedSlot.add({ id: "unread", order: 18, shown: ({ hints }) => hints.has("messages.unread"), component: UnreadItem }, OWNER);
 collapsedSlot.add({ id: "mail", order: 20, shown: ({ hints }) => hints.has("messages.mail"), component: MailItem }, OWNER);
