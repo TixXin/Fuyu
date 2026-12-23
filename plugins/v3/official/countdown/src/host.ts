@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { messagesV1 } from "@fuyu/plugin-services";
+import { openOwnFile, storedObject, type LoadedFile } from "../../../../../packages/own-data-file/src/index.mjs";
+import { dateKeyOf } from "./days.ts";
 import { bindLocale, currentLocale } from "./locale.ts";
 import { registerCountdownService } from "./countdownService.ts";
 import {
@@ -35,15 +36,9 @@ export const inject = { clients: null, settings: { required: false } };
 
 const SETUP_HINT = { "zh-CN": "添加一个日期", en: "Add a date" };
 
-function readStored(file: string): StoredCountdown {
-  if (!existsSync(file)) {
-    return { ...normalizeStored(null), items: sampleItems(currentLocale() === "zh-CN"), sample: true };
-  }
-  try {
-    return normalizeStored(JSON.parse(readFileSync(file, "utf8")));
-  } catch {
-    return normalizeStored(null);
-  }
+function storedOf({ value, fresh }: LoadedFile<StoredCountdown>): StoredCountdown {
+  if (value) return value;
+  return fresh ? { ...normalizeStored(null), items: sampleItems(currentLocale() === "zh-CN"), sample: true } : normalizeStored(null);
 }
 
 function requireRepeat(draft: ItemDraft | undefined) {
@@ -61,29 +56,24 @@ function notice(due: DueReminder): { title: string; body: string } {
 export function apply(ctx: Context) {
   bindLocale(ctx);
   const messages = ctx.services.get(messagesV1);
-  const stateFile = join(ctx.dataDir, "countdown.json");
-  let stored = readStored(stateFile);
-  let writeSeq = 0;
-
-  function saveStrict() {
-    mkdirSync(ctx.dataDir, { recursive: true });
-    const temp = `${stateFile}.${Date.now()}.${++writeSeq}.tmp`;
-    try {
-      writeFileSync(temp, `${JSON.stringify(stored, null, 2)}\n`, "utf8");
-      renameSync(temp, stateFile);
-    } catch (error) {
-      try {
-        rmSync(temp, { force: true });
-      } catch {
-        void 0;
-      }
-      throw error;
-    }
-  }
+  const file = openOwnFile<StoredCountdown>(join(ctx.dataDir, "countdown.json"), {
+    parse: (raw) => normalizeStored(storedObject(raw, "items")),
+    locale: currentLocale,
+    every: (run, ms) => ctx.setInterval(run, ms),
+    back: (loaded) => {
+      const { day, ids } = stored.reminded;
+      stored = storedOf(loaded);
+      if (day === dateKeyOf(Date.now())) stored.reminded = markReminded(stored.reminded, ids, Date.now());
+      reportSetup();
+      publish();
+    },
+  });
+  const edit = file.editing(ctx.clients);
+  let stored = storedOf(file.load());
 
   function saveQuietly() {
     try {
-      saveStrict();
+      file.save(stored);
     } catch {
       void 0;
     }
@@ -110,12 +100,16 @@ export function apply(ctx: Context) {
     const before = JSON.parse(JSON.stringify(stored)) as typeof stored;
     change();
     try {
-      saveStrict();
+      file.save(stored);
     } catch (error) {
       stored = before;
       throw error;
     }
     reportSetup();
+    return publish();
+  }
+
+  function publish(): CountdownSnapshot {
     const next = snapshot();
     ctx.clients.publish(TOPICS.snapshot, next);
     countdownService.notifyChanged(next);
@@ -152,7 +146,7 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.snapshot, () => snapshot());
 
-  ctx.clients.handle(METHODS.add, (params?: ItemDraft) => {
+  edit(METHODS.add, (params?: ItemDraft) => {
     const title = cleanTitle(params?.title);
     const resolved = resolveDateDraft(params ?? {});
     if (!title || !resolved) throw new Error("Invalid title or date");
@@ -183,7 +177,7 @@ export function apply(ctx: Context) {
     });
   });
 
-  ctx.clients.handle(METHODS.update, (params?: ItemDraft & { id?: string }) => {
+  edit(METHODS.update, (params?: ItemDraft & { id?: string }) => {
     const id = idOf(params);
     requireRepeat(params);
     return mutate(() => {
@@ -193,7 +187,7 @@ export function apply(ctx: Context) {
     });
   });
 
-  ctx.clients.handle(METHODS.remove, (params?: { id?: string }) => {
+  edit(METHODS.remove, (params?: { id?: string }) => {
     const id = idOf(params);
     return mutate(() => {
       stored.items = stored.items.filter((item) => item.id !== id);
@@ -201,21 +195,21 @@ export function apply(ctx: Context) {
     });
   });
 
-  ctx.clients.handle(METHODS.pin, (params?: { id?: string }) =>
+  edit(METHODS.pin, (params?: { id?: string }) =>
     mutate(() => {
       stored.items = togglePin(stored.items, idOf(params));
       delete stored.sample;
     }),
   );
 
-  ctx.clients.handle(METHODS.move, (params?: { id?: string; to?: number }) =>
+  edit(METHODS.move, (params?: { id?: string; to?: number }) =>
     mutate(() => {
       stored.items = moveItem(stored.items, idOf(params), Number(params?.to));
       delete stored.sample;
     }),
   );
 
-  ctx.clients.handle(METHODS.setBackground, (params?: { id?: string; backgroundDataUrl?: string | null }) => {
+  edit(METHODS.setBackground, (params?: { id?: string; backgroundDataUrl?: string | null }) => {
     const id = idOf(params);
     const bg = sanitizeBackground(params?.backgroundDataUrl);
     if (params?.backgroundDataUrl && !bg) throw new Error("Background image is too large or not an image");
@@ -232,7 +226,7 @@ export function apply(ctx: Context) {
     return { dataUrl: stored.items.find((item) => item.id === id)?.backgroundDataUrl ?? null };
   });
 
-  ctx.clients.handle(METHODS.setSettings, (params?: Partial<CountdownSettings>) =>
+  edit(METHODS.setSettings, (params?: Partial<CountdownSettings>) =>
     mutate(() => {
       stored = {
         ...normalizeSettings(params, settings()),
@@ -243,7 +237,7 @@ export function apply(ctx: Context) {
     }),
   );
 
-  ctx.clients.handle(METHODS.restoreSample, () => {
+  edit(METHODS.restoreSample, () => {
     if (stored.items.length > 0 && !stored.sample) return snapshot();
     return mutate(() => {
       stored.items = sampleItems(currentLocale() === "zh-CN");
