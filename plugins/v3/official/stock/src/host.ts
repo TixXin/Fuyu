@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context, PluginSetupState } from "@fuyu/plugin-base";
+import { openOwnFile, storedObject, type LoadedFile } from "../../../../../packages/own-data-file/src/index.mjs";
 import { bindLocale, currentLocale } from "./locale.ts";
 import { isSessionTime, looksLikeHoliday, nextOpenAt, watchedMarkets } from "./market.ts";
 import {
@@ -105,7 +106,21 @@ export function apply(ctx: Context) {
     return httpFetch ? httpFetch(input, init) : fetch(input, init);
   };
 
-  let settings: StockSettings = initialSettings(readJson(join(ctx.dataDir, CONFIG_FILE)), currentLocale() === "zh-CN");
+  const zh = () => currentLocale() === "zh-CN";
+  const settingsOf = ({ value, fresh }: LoadedFile<StockSettings>) => value ?? (fresh ? initialSettings(null, zh()) : normalizeSettings({ stocks: [] }));
+  const file = openOwnFile<StockSettings>(join(ctx.dataDir, CONFIG_FILE), {
+    parse: (raw) => initialSettings(storedObject(raw, "stocks"), zh()),
+    locale: currentLocale,
+    every: (run, ms) => ctx.setInterval(run, ms),
+    back: (loaded) => {
+      settings = settingsOf(loaded);
+      reportStocks();
+      publish();
+      void refresh();
+    },
+  });
+  const edit = file.editing(ctx.clients);
+  let settings: StockSettings = settingsOf(file.load());
   const quotes = loadCache(readJson(join(ctx.dataDir, CACHE_FILE)));
   const trends = new Map<string, TrendSeries>();
   const pendingTrends = new Map<string, Promise<TrendSeries | null>>();
@@ -165,10 +180,12 @@ export function apply(ctx: Context) {
     }
   };
 
+  const reportStocks = () => reportSetup(ctx, { needed: settings.stocks.length === 0, hint: SETUP_HINT });
+
   const persist = (nextSettings: StockSettings) => {
-    writeJsonStrict(ctx.dataDir, CONFIG_FILE, nextSettings);
+    file.save(nextSettings);
     settings = nextSettings;
-    reportSetup(ctx, { needed: settings.stocks.length === 0, hint: SETUP_HINT });
+    reportStocks();
   };
 
   function schedule() {
@@ -260,12 +277,12 @@ export function apply(ctx: Context) {
     return running;
   }
 
-  reportSetup(ctx, { needed: settings.stocks.length === 0, hint: SETUP_HINT });
+  reportStocks();
   void refresh();
 
   ctx.clients.handle(METHODS.getState, async () => snapshot());
 
-  ctx.clients.handle(METHODS.setSettings, async (params?: unknown) => {
+  edit(METHODS.setSettings, async (params?: unknown) => {
     const patch = params && typeof params === "object" ? { ...(params as Record<string, unknown>) } : {};
     delete patch.stocks;
     const before = settings.refreshSeconds;
@@ -280,7 +297,7 @@ export function apply(ctx: Context) {
     return searchStocks(fetcher, keyword);
   });
 
-  ctx.clients.handle(METHODS.addStock, async (params?: { stock?: unknown }): Promise<AddResult> => {
+  edit(METHODS.addStock, async (params?: { stock?: unknown }): Promise<AddResult> => {
     const stock = normalizeStock(params?.stock);
     if (!stock) return { ok: false, reason: "invalid" };
     if (settings.stocks.some((item) => item.id === stock.id)) return { ok: false, reason: "duplicate" };
@@ -290,7 +307,7 @@ export function apply(ctx: Context) {
     return { ok: true, stock };
   });
 
-  ctx.clients.handle(METHODS.removeStock, async (params?: { id?: unknown }) => {
+  edit(METHODS.removeStock, async (params?: { id?: unknown }) => {
     persist({ ...settings, stocks: settings.stocks.filter((stock) => stock.id !== params?.id), sample: false });
     quotes.delete(String(params?.id));
     schedule();
@@ -298,7 +315,7 @@ export function apply(ctx: Context) {
     return snapshot();
   });
 
-  ctx.clients.handle(METHODS.moveStock, async (params?: { from?: unknown; to?: unknown }) => {
+  edit(METHODS.moveStock, async (params?: { from?: unknown; to?: unknown }) => {
     const from = Number(params?.from);
     const to = Number(params?.to);
     if (Number.isInteger(from) && Number.isInteger(to)) {
@@ -308,8 +325,8 @@ export function apply(ctx: Context) {
     return snapshot();
   });
 
-  ctx.clients.handle(METHODS.restoreSample, async () => {
-    persist({ ...settings, stocks: sampleStocks(currentLocale() === "zh-CN"), sample: true });
+  edit(METHODS.restoreSample, async () => {
+    persist({ ...settings, stocks: sampleStocks(zh()), sample: true });
     return refresh();
   });
 

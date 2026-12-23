@@ -25,7 +25,7 @@ test("all 4 official plugins pass strict official market checks with their read-
     ["pomodoro", "1.6.2", "fuyu.pomodoro/v1"],
     ["countdown", "1.5.0", "fuyu.countdown/v1"],
     ["world-clock", "1.3.4", "fuyu.world-clock/v1"],
-    ["stock", "1.6.4", "fuyu.stock/v1"],
+    ["stock", "1.6.5", "fuyu.stock/v1"],
   ];
   for (const [folder, version, service] of cases) {
     const dir = join(OFFICIAL_DIR, folder);
