@@ -1,29 +1,77 @@
+generated from the program outputs in m0/09 (out/*.json, out/real.txt, test.log)
+
 == synthetic, Edge (Edg/159.0.4402.78, leveldb)
-open: {"visibleOnDiskAfterMs":5262,"lastError":null}
-closed: total=10 same=10 missing=0 extra=0 different=0
-compacted: total=49 same=49 missing=0 extra=0 different=0
-killedAtOnce: total=50 same=49 missing=1 extra=0 different=0
+open: {"visibleOnDiskAfterMs":5591,"lastError":null}
+closed: total=10 same=10 missing=[] extra=[] different=[]
+compacted: total=49 same=49 missing=[] extra=[] different=[]
+killedAtOnce: total=50 same=50 missing=[] extra=[] different=[]
+  copied: 000042.ldb=50289 000044.ldb=40158 000045.log=153 CURRENT=16 LOG=266 LOG.old=761 MANIFEST-000043=262
+browserReopened: total=50 same=50 missing=[] extra=[] different=[]
+readerAgainstReopened: total=50 same=50 missing=[] extra=[] different=[]
+killedAfterCommit: total=51 same=51 missing=[] extra=[] different=[]
+  copied: 000042.ldb=50289 000044.ldb=40158 000047.ldb=208 000050.ldb=154 000051.log=156 CURRENT=16 LOG=264 LOG.old=264 MANIFEST-000049=442
 widgets: {"waterDays":2,"habitDays":1,"habitNames":2,"checkins":1,"noteLength":13,"launcherItems":2}
-files after compaction: 000041.log=781891 000042.ldb=50289 CURRENT=16 LOCK=0 LOG=766 LOG.old=266 MANIFEST-000039=668
 
 == synthetic, Chromium (Chrome/153.0.8010.12, sqlite)
 open: {"visibleOnDiskAfterMs":null,"lastError":"read failed: 另一个程序已锁定文件的一部分，进程无法访问。 (os error 33)"}
-closed: total=10 same=10 missing=0 extra=0 different=0
-compacted: total=49 same=49 missing=0 extra=0 different=0
-killedAtOnce: total=50 same=49 missing=1 extra=0 different=0
+closed: total=10 same=10 missing=[] extra=[] different=[]
+compacted: total=49 same=49 missing=[] extra=[] different=[]
+killedAtOnce: total=50 same=49 missing=["just-before-kill"] extra=[] different=[]
+  copied: LocalStorage=28672 LocalStorage-wal=0
+browserReopened: total=50 same=49 missing=["just-before-kill"] extra=[] different=[]
+readerAgainstReopened: total=49 same=49 missing=[] extra=[] different=[]
+killedAfterCommit: total=50 same=50 missing=[] extra=[] different=[]
+  copied: LocalStorage=28672 LocalStorage-wal=8272
+sameWithoutWal: total=50 same=49 missing=["committed-then-kill"] extra=[] different=[]
 widgets: {"waterDays":2,"habitDays":1,"habitNames":2,"checkins":1,"noteLength":13,"launcherItems":2}
-files after compaction: LocalStorage=28672
 
-== earlier Edge run, same script before the widgets check
-visibleOnDiskAfterMs=11225 (first look was at 8000) closed 10/10 compacted 49/49 killedAtOnce 50/50
+== real data copy (counts only, copy deleted afterwards)
+{
+  "browser": "Edg/159.0.4402.78",
+  "reader": {
+    "origin": "http://tauri.localhost",
+    "keys": 87,
+    "tables": 2,
+    "logs": 1,
+    "tornTails": 0,
+    "attempts": 1,
+    "milliseconds": 23.8861
+  },
+  "keys": {
+    "total": 87,
+    "same": 87,
+    "missing": 0,
+    "extra": 0,
+    "different": 0
+  },
+  "unmatchedPrefixes": [],
+  "widgetsIdentical": true,
+  "counts": {
+    "waterDays": 0,
+    "habitDays": 0,
+    "habitNames": 0,
+    "checkins": 0,
+    "noteLength": 0,
+    "countdowns": 0,
+    "launcherItems": 4
+  },
+  "presentKeys": []
+}
 
-== real data copy, Edge/159.0.4402.78, run three times with the same counts
-keys total=87 same=87 missing=0 extra=0 different=0
-reader: tables=2 logs=1 droppedRecords=0 attempts=1 milliseconds=22.4..30.0
-widgetsIdentical=true waterDays=0 habitDays=0 habitNames=0 checkins=0 noteLength=0 countdowns=0 launcherItems=4 (defaults)
-presentKeys (fuyu-daily-widgets, fuyu-quick-launch): none
+== reader tests with damaged data (cargo test --release)
+test tests::a_piece_without_its_first_part_fails ... ok
+test tests::a_piece_without_its_last_part_fails ... ok
+test tests::empty_or_damaged_manifest_fails ... ok
+test tests::whole_data_is_read ... ok
+test tests::unfinished_last_record_is_counted ... ok
+test tests::wrong_origin_is_an_error ... ok
+test tests::damage_before_the_end_fails ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.97s
 
-== schema of the SQLite file written by Chromium 153
+== not kept
+an earlier Edge run saw the data on disk after 11225 ms; its output was not saved
+
+== schema of the SQLite file written by Chromium 153 (copied by hand from oracle/schema.mjs output)
 journal_mode wal, meta version=1, storage_key = http://tauri.localhost/
 maps(row_id, storage_key, last_accessed, last_modified, total_size)
 map_entries(map_id, value_compression_type, key, value)  compression 0: 8 rows, 1 (zstd): 2 rows
