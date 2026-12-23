@@ -16,6 +16,7 @@ import { useCollapseOnBlur } from "./useCollapseOnBlur";
 import { useIslandOnTaskbar } from "./useIslandOnTaskbar";
 import { useIslandPosition } from "./useIslandPosition";
 import { readIslandGlassFrame } from "./useNativeGlassSync";
+import { useNativeCatchUp } from "./useNativeCatchUp";
 import { useNativeLayout } from "./useNativeLayout";
 import { useSettingsPositionReset } from "./useSettingsPositionReset";
 import { createExternalResizeTracker, createSingleFlightFrameQueue, resolvePositionResetSettings } from "./windowSync";
@@ -58,6 +59,7 @@ type IslandWindowOptions = {
   hideTuckStrip?: boolean;
   settings: IslandSettings;
   setSettings: Dispatch<SetStateAction<IslandSettings>>;
+  reloadSettings?: () => boolean;
   backgroundColor?: string;
   expandedIslandHeight: number;
   expandedIslandWidth: number;
@@ -81,6 +83,7 @@ export function useIslandWindow({
   hideTuckStrip = false,
   settings,
   setSettings,
+  reloadSettings,
   backgroundColor,
   expandedIslandHeight,
   expandedIslandWidth,
@@ -92,7 +95,13 @@ export function useIslandWindow({
   collapseOnBlur = true,
   onCollapse,
 }: IslandWindowOptions) {
-  const syncNativeLayout = useNativeLayout(settings, hideTuckStrip);
+  const { syncNativeLayout, confirmNativeLayout } = useNativeLayout(settings, hideTuckStrip);
+  const interactionFailedRef = useRef(false);
+  const [interactionRetry, setInteractionRetry] = useState(0);
+  const catchUp = useNativeCatchUp(reloadSettings, () => {
+    confirmNativeLayout();
+    if (interactionFailedRef.current) setInteractionRetry((count) => count + 1);
+  });
   const { isPositionDetached, setIsPositionDetached, islandPositionRef, listeningRef, startIslandDrag } = useIslandPosition();
   const [reducedMotion, setReducedMotion] = useState(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -160,8 +169,10 @@ export function useIslandWindow({
           hoverHaptic: nextSettings.hoverHaptic,
           hoverHapticStrength: nextSettings.hoverHapticStrength,
         });
+        interactionFailedRef.current = false;
         setNativeGlassState(glassState);
       } catch (error) {
+        interactionFailedRef.current = true;
         console.error("Failed to sync island interaction", error);
         setNativeGlassState(glassEnabled ? "css-fallback" : "disabled");
       }
@@ -204,7 +215,7 @@ export function useIslandWindow({
       const readFreshStored = () => (readSettingsText() !== null ? loadSettings() : null);
       const stored = readFreshStored();
       const nextSettings: IslandSettings = keepSettings === true
-        ? { ...(stored ?? settings), islandForm: "notch" }
+        ? stored ?? settings
         : resolvePositionResetSettings(settings, stored, marginY);
       islandPositionRef.current = null;
       setIsPositionDetached(false);
@@ -216,8 +227,10 @@ export function useIslandWindow({
       await islandApi.resetIslandPosition();
     } catch (error) {
       console.error("Failed to reset island position", error);
+    } finally {
+      catchUp();
     }
-  }, [islandPositionRef, setIsPositionDetached, setSettings, settings, syncNativeLayout]);
+  }, [catchUp, islandPositionRef, setIsPositionDetached, setSettings, settings, syncNativeLayout]);
   useSettingsPositionReset(resetIslandPosition);
 
   useEffect(() => {
@@ -337,6 +350,7 @@ export function useIslandWindow({
     settings.hoverHaptic,
     settings.hoverHapticStrength,
     reducedMotion,
+    interactionRetry,
     showReadyIsland,
   ]);
 

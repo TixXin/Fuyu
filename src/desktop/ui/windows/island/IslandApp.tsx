@@ -85,7 +85,7 @@ export function IslandApp() {
   const { mode, isTucked, page, setPage, collapseIsland, tuckIsland, revealIsland, minimizeToEdge, openIslandPage, markHoverOpen } = navigation;
   const edge = useIslandEdge();
   const side = islandSideOf(edge);
-  const [storedSettings, setSettings] = useIslandSettings();
+  const [storedSettings, setSettings, reloadSettings] = useIslandSettings();
   useMigrateLegacySwitches(storedSettings);
   const settings = useResolvedTheme(useSettingsWithBuiltinSwitches(storedSettings));
   useWindowSkin(settings);
@@ -227,7 +227,7 @@ export function IslandApp() {
   const collapsePolicy = useIslandCollapsePolicy(settings, mode, page);
   const { isPositionDetached, nativeGlassState, minimizeIsland, startIslandDrag, resetIslandPosition } = useIslandWindow({
     mode, previewOpen: hoverPreview.previewOpen, previewWidth: hoverPreview.previewWidth, previewHeight: hoverPreview.previewHeight,
-    isTucked, isDimmed, gamePassthrough: game.passthrough, hideTuckStrip: game.hideTuckStrip, settings, setSettings, backgroundColor: look.islandBackgroundColor,
+    isTucked, isDimmed, gamePassthrough: game.passthrough, hideTuckStrip: game.hideTuckStrip, settings, setSettings, reloadSettings, backgroundColor: look.islandBackgroundColor,
     expandedIslandHeight, expandedIslandWidth, widestIslandWidth, collapsedIslandWidth, collapsedIslandHeight,
     notchRingExtra: ringExtra, ready: settled, collapseOnBlur: collapsePolicy.collapseOnBlur, onCollapse: collapseIsland,
   });
