@@ -130,14 +130,20 @@ impl Backup {
 
 pub fn merge(own: &mut PersistedClipboardHistory, older: &PersistedClipboardHistory, known: &HashSet<String>, known_snippets: &HashSet<String>) {
     let older_hashes = item_hashes(older);
-    own.items.retain(|item| !(known.contains(&item.hash) && !older_hashes.contains(&item.hash)));
+    let older_snippets = snippet_ids(&older.snippets);
+    let knows_snippets = !known_snippets.is_disjoint(&older_snippets);
+    if knows_snippets || !known.is_disjoint(&older_hashes) {
+        own.items.retain(|item| !(known.contains(&item.hash) && !older_hashes.contains(&item.hash)));
+    }
     for item in &older.items {
         match own.items.iter_mut().find(|mine| mine.hash == item.hash) {
             Some(mine) if item.copied_at > mine.copied_at => {
                 mine.copied_at = item.copied_at;
-                mine.favorite = item.favorite;
-                mine.note = item.note.clone();
-                mine.tags = item.tags.clone();
+                if known.contains(&item.hash) {
+                    mine.favorite = item.favorite;
+                    mine.note = item.note.clone();
+                    mine.tags = item.tags.clone();
+                }
             }
             Some(_) => {}
             None if !known.contains(&item.hash) => own.items.push(item.clone()),
@@ -145,10 +151,11 @@ pub fn merge(own: &mut PersistedClipboardHistory, older: &PersistedClipboardHist
         }
     }
     own.items.sort_by_key(|item| std::cmp::Reverse(item.copied_at));
-    let older_snippets = snippet_ids(&older.snippets);
     let own_ids = snippet_ids(&own.snippets);
-    let doomed: HashSet<String> = known_snippets.difference(&older_snippets).cloned().collect();
-    own.snippets.retain(|snippet| !snippet_ids(std::slice::from_ref(snippet)).iter().any(|id| doomed.contains(id)));
+    if knows_snippets {
+        let doomed: HashSet<String> = known_snippets.difference(&older_snippets).cloned().collect();
+        own.snippets.retain(|snippet| !snippet_ids(std::slice::from_ref(snippet)).iter().any(|id| doomed.contains(id)));
+    }
     for snippet in &older.snippets {
         let ids = snippet_ids(std::slice::from_ref(snippet));
         if ids.iter().all(|id| !own_ids.contains(id) && !known_snippets.contains(id)) {
