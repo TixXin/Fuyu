@@ -1,3 +1,4 @@
+import { registerSettingTidying } from "../../lib/settings-backup/settingTidying.ts";
 import { readJson, writeJson } from "../../lib/storage.ts";
 import { ANNOTATION_COLORS, FILLS, RECENT_COLORS, STROKE_LEVELS, isHexColor, type AnnotationStyle, type Fill, type StrokeLevel } from "./annotations.ts";
 import { normalizeScreenshotSettings, type ScreenshotSettings } from "./settings.ts";
@@ -25,6 +26,8 @@ export function saveAnnotationStyle(style: AnnotationStyle) {
 }
 
 export const SCREENSHOT_SETTINGS_KEY = "fuyu-screenshot-settings";
+
+registerSettingTidying(SCREENSHOT_SETTINGS_KEY, normalizeScreenshotSettings);
 
 export function loadScreenshotSettings(): ScreenshotSettings {
   return normalizeScreenshotSettings(readJson(SCREENSHOT_SETTINGS_KEY));

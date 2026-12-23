@@ -62,9 +62,6 @@ export function createSettingsSyncController(options: SettingsSyncControllerOpti
     writeImmediate(target);
   };
 
-  const syncInitial = () => {
-    writeImmediate(current);
-  };
 
   const scheduleGate = () => {
     frameId = requestFrame(() => {
@@ -126,6 +123,11 @@ export function createSettingsSyncController(options: SettingsSyncControllerOpti
       notify();
     }
     return current;
+  };
+
+  const syncInitial = () => {
+    syncExternal();
+    writeImmediate(current);
   };
 
   const subscribe = (listener: (next: IslandSettings) => void) => {

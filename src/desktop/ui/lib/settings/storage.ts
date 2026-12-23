@@ -1,6 +1,7 @@
 import type { Translations } from "../../i18n";
 import { carriedJellyfishStyle, createPresetId, DEFAULT_SETTINGS, getDefaultSettingPresets, mergeWithDefaultSettingPresets, normalizeSettings } from "./settings.ts";
 import { ISLAND_SETTINGS_KEY } from "./installState.ts";
+import { registerSettingTidying } from "../settings-backup/settingTidying.ts";
 import { readString, writeString } from "../storage.ts";
 import type { IslandPreset, IslandSettings } from "./types";
 
@@ -15,6 +16,8 @@ export const AGENT_LIGHT_JELLYFISH_MIGRATION_KEY =
 export const PANEL_FADE_FLOOR_DEFAULT_MIGRATION_KEY =
   "fuyu-panel-fade-floor-default-v1";
 export const SETTINGS_PRESETS_STORAGE_KEY = "fuyu-setting-presets";
+
+registerSettingTidying(STORAGE_KEY, (stored) => (stored === undefined ? DEFAULT_SETTINGS : normalizeSettings(stored as Partial<IslandSettings>)));
 
 const ONE_TIME_MIGRATIONS: {
   key: string;

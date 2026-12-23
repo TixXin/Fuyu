@@ -86,11 +86,21 @@ pub fn page_not_put_back(home: &Path) {
     }
 }
 
-pub fn put_back_newer_values(home: &Path, app_data: &Path) -> PutBack {
-    newer_values::put_back(home, app_data).unwrap_or_else(|error| {
+pub fn put_back_newer_values(home: &Path, app_data: &Path) {
+    if let Err(error) = newer_values::put_back(home, app_data) {
         eprintln!("could not put back the settings an older version dropped, trying again at the next start: {error}");
+    }
+}
+
+pub fn confirm_put_back(home: &Path) {
+    let stayed = newer_values::confirm(home).unwrap_or_else(|error| {
+        eprintln!("could not check the settings put back at startup, trying again when the next window opens: {error}");
         PutBack::default()
-    })
+    });
+    let locale = crate::settings::try_global().map(|hub| hub.locale()).unwrap_or_default();
+    if let Some(reminder) = put_back_reminder(&stayed, locale) {
+        crate::outlet::push(reminder);
+    }
 }
 
 #[cfg(test)]

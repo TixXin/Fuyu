@@ -9,7 +9,7 @@ use super::{devices, falls_back, presets, pushed, screenshots, set_presets, set_
 use crate::{
     settings::TRANSLATION_SETTINGS_KEY,
     settings_file::{
-        newer_values::{put_back_as, PutBack},
+        newer_values::{confirm, put_back_as, PutBack},
         FILE_NAME,
     },
     sync::{
@@ -33,6 +33,7 @@ fn write(home: &Path, local: &Local, at: &str) {
 
 fn start(home: &Home, local: &mut Local) -> PutBack {
     let done = put_back_as(&home.data, &home.app_data, "devb", NEW).expect("put back");
+    assert_eq!(confirm(&home.data).as_ref(), Ok(&done));
     let file: Value = serde_json::from_str(&fs::read_to_string(home.data.join(FILE_NAME)).expect("settings")).expect("json");
     local.keys = file["keys"].as_object().expect("keys").clone();
     local.meta = settings_meta::load(&home.data.join(settings_meta::FILE_NAME));

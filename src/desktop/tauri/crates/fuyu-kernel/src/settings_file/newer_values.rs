@@ -9,9 +9,9 @@ use serde_json::{json, Map, Value};
 
 use super::{
     engine_plugins,
-    plugin_engines::{PluginEngines, PROVIDER},
-    store::{self, Stored},
-    tuck_choices::TuckChoices,
+    plugin_engines::PluginEngines,
+    store::{self, Copy, Stored},
+    tuck_choices::{self, TuckChoices},
 };
 use crate::{
     settings::TRANSLATION_SETTINGS_KEY,
@@ -24,6 +24,8 @@ use crate::{
     },
     system::update_backup::{store::updates_since, SYNC},
 };
+
+pub use super::put_back::PutBack;
 
 pub const FIELD: &str = "newerValues";
 
@@ -59,27 +61,8 @@ pub struct NewerValues {
     not_fullscreen_apps: Vec<Value>,
     #[serde(skip_serializing_if = "PluginEngines::is_empty")]
     plugin_engines: PluginEngines,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct PutBack {
-    pub no_screenshot_history: bool,
-    pub title_only: bool,
-    pub presets: Vec<String>,
-    pub widgets: usize,
-    pub not_fullscreen_apps: usize,
-    pub plugin_engines: Vec<&'static str>,
-    pub tuck_choices: bool,
-}
-
-impl PutBack {
-    pub fn is_empty(&self) -> bool {
-        *self == Self::default()
-    }
-
-    pub fn translation_engine(&self) -> bool {
-        self.plugin_engines.contains(&PROVIDER)
-    }
+    #[serde(skip_serializing_if = "PutBack::is_empty")]
+    put_back: PutBack,
 }
 
 fn parsed(keys: &Map<String, Value>, key: &str) -> Option<Value> {
@@ -107,6 +90,10 @@ fn id_of(item: &Value) -> Option<&str> {
 
 fn ids(items: &[Value]) -> Vec<&str> {
     items.iter().filter_map(id_of).collect()
+}
+
+fn processes(apps: &[Value]) -> Vec<String> {
+    apps.iter().filter_map(|app| Some(app.get("process")?.as_str()?.to_lowercase())).collect()
 }
 
 fn list(value: Option<Value>) -> Vec<Value> {
@@ -150,6 +137,7 @@ impl NewerValues {
             widget_presets: styled_widgets(keys),
             not_fullscreen_apps: list(field(SETTINGS_KEY, NOT_FULLSCREEN)),
             plugin_engines: PluginEngines::of(keys),
+            put_back: PutBack::default(),
         };
         (kept != Self { exported_at: exported_at.to_owned(), ..Self::default() }).then_some(kept)
     }
@@ -160,6 +148,36 @@ impl NewerValues {
 
     pub fn older_wrote_since(&self, file: &Map<String, Value>) -> bool {
         wrote_after(&self.exported_at, file)
+    }
+
+    pub(super) fn waits(&self, file: &Map<String, Value>) -> bool {
+        !self.put_back.is_empty() || self.older_wrote_since(file)
+    }
+
+    fn still_in(&self, keys: &Map<String, Value>) -> PutBack {
+        let field = |key: &str, name: &str| object(keys, key).and_then(|fields| fields.get(name).cloned());
+        let presets = list(parsed(keys, PRESETS_KEY));
+        let (left, styled) = (ids(&presets), styled_widgets(keys));
+        let listed = processes(&list(field(SETTINGS_KEY, NOT_FULLSCREEN)));
+        PutBack {
+            no_screenshot_history: self.no_screenshot_history && field(SCREENSHOT_KEY, HISTORY_DAYS) == Some(json!(0)),
+            title_only: self.title_only && field(PUSH_KEY, TITLE_ONLY) == Some(Value::Bool(true)),
+            presets: ids(&self.presets).into_iter().filter(|id| left.contains(id)).map(str::to_owned).collect(),
+            widgets: self.widget_presets.keys().filter(|id| styled.contains_key(*id)).cloned().collect(),
+            not_fullscreen_apps: processes(&self.not_fullscreen_apps).into_iter().filter(|app| listed.contains(app)).collect(),
+            plugin_engines: self.plugin_engines.still_in(keys),
+            tuck_choices: false,
+        }
+    }
+
+    fn let_go(&mut self, gone: &PutBack) {
+        self.no_screenshot_history &= !gone.no_screenshot_history;
+        self.title_only &= !gone.title_only;
+        self.presets.retain(|preset| !id_of(preset).is_some_and(|id| gone.presets.iter().any(|gone| gone == id)));
+        self.widget_presets.retain(|id, _| !gone.widgets.contains(id));
+        self.not_fullscreen_apps.retain(|app| !processes(std::slice::from_ref(app)).iter().any(|process| gone.not_fullscreen_apps.contains(process)));
+        self.plugin_engines.let_go(&gone.plugin_engines);
+        self.put_back = self.put_back.not_in(gone);
     }
 
     fn newer_versions_wrote_since(&self, home: &Path, running: &str) -> bool {
@@ -174,7 +192,7 @@ impl NewerValues {
         let deleted = |id: &str| meta.records.get(PRESETS_KEY).and_then(|stamps| stamps.tombstones.iter().find(|tombstone| tombstone.id == id)).map(|tombstone| &tombstone.deleted_at);
         PutBack {
             no_screenshot_history: self.no_screenshot_history && changed_here(history_changed, true) && put_no_history(keys),
-            title_only: self.title_only && put_title_only(keys),
+            title_only: self.title_only && put_title_only(keys, self.put_back.title_only),
             presets: self.put_presets(keys, &|id| changed_here(deleted(id), false)),
             widgets: self.put_widgets(keys),
             ..PutBack::default()
@@ -200,21 +218,23 @@ impl NewerValues {
         put_back
     }
 
-    fn put_not_fullscreen(&self, keys: &mut Map<String, Value>) -> usize {
+    fn put_not_fullscreen(&self, keys: &mut Map<String, Value>) -> Vec<String> {
         if self.not_fullscreen_apps.is_empty() || !keys.contains_key(SETTINGS_KEY) {
-            return 0;
+            return Vec::new();
         }
-        let Some(mut fields) = object(keys, SETTINGS_KEY).filter(|fields| !fields.contains_key(NOT_FULLSCREEN)) else { return 0 };
+        let again = !self.put_back.not_fullscreen_apps.is_empty();
+        let dropped = |list: Option<&Value>| list.is_none_or(|list| again && list.as_array().is_some_and(Vec::is_empty));
+        let Some(mut fields) = object(keys, SETTINGS_KEY).filter(|fields| dropped(fields.get(NOT_FULLSCREEN))) else { return Vec::new() };
         fields.insert(NOT_FULLSCREEN.into(), json!(self.not_fullscreen_apps));
         keys.insert(SETTINGS_KEY.into(), Value::String(Value::Object(fields).to_string()));
-        self.not_fullscreen_apps.len()
+        processes(&self.not_fullscreen_apps)
     }
 
-    fn put_widgets(&self, keys: &mut Map<String, Value>) -> usize {
-        let Some(mut settings) = parsed(keys, WIDGETS_KEY) else { return 0 };
-        let mut put_back = 0;
+    fn put_widgets(&self, keys: &mut Map<String, Value>) -> Vec<String> {
+        let Some(mut settings) = parsed(keys, WIDGETS_KEY) else { return Vec::new() };
+        let mut put_back = Vec::new();
         for widget in settings.get_mut("widgets").and_then(Value::as_array_mut).into_iter().flatten() {
-            let Some(kept) = id_of(widget).and_then(|id| self.widget_presets.get(id)) else { continue };
+            let Some((id, kept)) = id_of(widget).and_then(|id| self.widget_presets.get_key_value(id)) else { continue };
             let Some(appearance) = widget.get("appearance").filter(|appearance| appearance.get("preset").is_none()) else { continue };
             if look(appearance) != look(kept) {
                 continue;
@@ -222,10 +242,10 @@ impl NewerValues {
             let style = kept.get("preset").cloned();
             if let Some((appearance, style)) = widget.get_mut("appearance").and_then(Value::as_object_mut).zip(style) {
                 appearance.insert("preset".into(), style);
-                put_back += 1;
+                put_back.push(id.clone());
             }
         }
-        if put_back > 0 {
+        if !put_back.is_empty() {
             keys.insert(WIDGETS_KEY.into(), Value::String(settings.to_string()));
         }
         put_back
@@ -242,8 +262,9 @@ fn put_no_history(keys: &mut Map<String, Value>) -> bool {
     true
 }
 
-fn put_title_only(keys: &mut Map<String, Value>) -> bool {
-    let Some(mut fields) = object(keys, PUSH_KEY).filter(|fields| !fields.contains_key(TITLE_ONLY)) else { return false };
+fn put_title_only(keys: &mut Map<String, Value>, again: bool) -> bool {
+    let dropped = |chosen: Option<&Value>| chosen.is_none_or(|chosen| again && *chosen == Value::Bool(false));
+    let Some(mut fields) = object(keys, PUSH_KEY).filter(|fields| dropped(fields.get(TITLE_ONLY))) else { return false };
     fields.insert(TITLE_ONLY.into(), Value::Bool(true));
     keys.insert(PUSH_KEY.into(), Value::String(Value::Object(fields).to_string()));
     true
@@ -263,7 +284,7 @@ fn date_right_after(kept: &NewerValues, done: &PutBack, me: &str, before: &Setti
         field(PUSH_KEY, TITLE_ONLY, kept.title_only_since.clone());
     }
     for name in &done.plugin_engines {
-        field(TRANSLATION_SETTINGS_KEY, name, next(before.fields.get(TRANSLATION_SETTINGS_KEY).and_then(|fields| fields.get(*name))));
+        field(TRANSLATION_SETTINGS_KEY, name, next(before.fields.get(TRANSLATION_SETTINGS_KEY).and_then(|fields| fields.get(name))));
     }
     let Some((old, new)) = before.records.get(PRESETS_KEY).zip(after.records.get_mut(PRESETS_KEY)) else { return };
     for id in &done.presets {
@@ -278,6 +299,39 @@ fn date_right_after(kept: &NewerValues, done: &PutBack, me: &str, before: &Setti
     }
 }
 
+pub(super) fn let_go(file: &mut Map<String, Value>, seen: &Map<String, Value>, now: &Map<String, Value>) {
+    tuck_choices::let_go(file, seen, now);
+    let Some(mut kept) = NewerValues::in_file(file).filter(|kept| !kept.put_back.is_empty()) else { return };
+    let gone = kept.still_in(seen).not_in(&kept.still_in(now));
+    if gone.is_empty() {
+        return;
+    }
+    kept.let_go(&gone);
+    if kept.put_back.is_empty() {
+        file.remove(FIELD);
+    } else {
+        file.insert(FIELD.into(), json!(kept));
+    }
+}
+
+pub fn confirm(home: &Path) -> Result<PutBack, String> {
+    let _writing = super::lock();
+    let Stored::Good { file, keys } = store::load(home)? else { return Ok(PutBack::default()) };
+    let kept = NewerValues::in_file(&file).unwrap_or_default();
+    let tuck = TuckChoices::in_file(&file).unwrap_or_default();
+    let stayed = kept.put_back.also_in(&kept.still_in(&keys));
+    let lost = kept.put_back.not_in(&stayed);
+    let (tuck_stayed, tuck_lost) = tuck.settled(&keys);
+    if stayed.is_empty() && tuck_stayed.is_empty() {
+        return Ok(stayed);
+    }
+    let meta = settings_meta::load(&home.join(settings_meta::FILE_NAME));
+    let copy = if stayed.is_empty() { Copy::AsItIs } else { Copy::until_confirmed(lost.is_empty(), NewerValues { put_back: lost, ..kept }) };
+    let tuck_copy = if tuck_stayed.is_empty() { Copy::AsItIs } else { Copy::until_confirmed(tuck_lost.is_empty(), tuck.waiting_for(tuck_lost)) };
+    store::rewrite(home, file, keys, &meta, copy, tuck_copy)?;
+    Ok(PutBack { tuck_choices: tuck_choices::worth_telling(&tuck_stayed), ..stayed })
+}
+
 pub fn put_back(home: &Path, app_data: &Path) -> Result<PutBack, String> {
     put_back_as(home, app_data, &clock::with(|clock, _| clock.device().to_owned()), crate::APP_VERSION)
 }
@@ -287,34 +341,43 @@ pub(crate) fn put_back_as(home: &Path, app_data: &Path, me: &str, running: &str)
     let Stored::Good { file, keys } = store::load(home)? else { return Ok(PutBack::default()) };
     let (kept, tuck) = (NewerValues::in_file(&file), TuckChoices::in_file(&file));
     let meta = settings_meta::load(&home.join(settings_meta::FILE_NAME));
-    let dropped = kept.as_ref().filter(|kept| kept.older_wrote_since(&file));
-    let tuck_dropped = tuck.as_ref().filter(|tuck| tuck.older_wrote_since(&file));
-    if dropped.is_none() && tuck_dropped.is_none() {
+    let waits = kept.as_ref().is_some_and(|kept| kept.waits(&file));
+    let tuck_waits = tuck.as_ref().is_some_and(|tuck| tuck.waits(&file));
+    if !waits && !tuck_waits {
         let now = NewerValues::of(&keys, &meta, kept.as_ref().map_or("", |kept| &kept.exported_at));
-        let tuck_now = tuck.as_ref().map_or_else(|| TuckChoices::of(&keys, ""), |tuck| tuck.now(&keys));
+        let tuck_now = TuckChoices::of(&keys, tuck.as_ref().map_or("", |tuck| tuck.exported_at()));
         if (now.is_some() && now != kept) || (tuck_now.is_some() && tuck_now != tuck) {
-            store::rewrite(home, file, keys, &meta)?;
+            store::rewrite(home, file, keys, &meta, Copy::AsItIs, Copy::AsItIs)?;
         }
         return Ok(PutBack::default());
     }
+    let kept = kept.filter(|_| waits).unwrap_or_default();
+    let tuck = tuck.filter(|_| tuck_waits).unwrap_or_default();
     let mut repaired = keys.clone();
-    let tuck_choices = tuck_dropped.is_some_and(|tuck| tuck.put_into(&mut repaired));
-    let nothing = NewerValues::default();
-    let kept = dropped.unwrap_or(&nothing);
+    let tuck_done = tuck.put_into(&mut repaired);
     let syncing = config::load(app_data).active_backend() != SyncBackendKind::Off;
     let changed_here = |stamp: Option<&Hlc>, unknown: bool| !syncing || stamp.map_or(unknown, |stamp| stamp.device == me);
     let mut done = if kept.newer_versions_wrote_since(home, running) { PutBack::default() } else { kept.put_into(&mut repaired, &changed_here, &meta) };
-    done.tuck_choices = tuck_choices;
     done.not_fullscreen_apps = kept.put_not_fullscreen(&mut repaired);
     let engine_stamp = |name: &str| meta.fields.get(TRANSLATION_SETTINGS_KEY).and_then(|fields| fields.get(name));
     if !kept.plugin_engines.is_empty() && engine_plugins::may_be_running(home) {
         done.plugin_engines = kept.plugin_engines.put_into(&mut repaired, &|name| changed_here(engine_stamp(name), true));
     }
+    let awaiting = kept.put_back.and(&done).also_in(&kept.still_in(&repaired));
+    let tuck_awaiting = tuck.awaiting(&tuck_done, &repaired);
+    let told = PutBack { tuck_choices: tuck_choices::worth_telling(&tuck_awaiting), ..awaiting.clone() };
+    let held = !waits || (!awaiting.is_empty() && awaiting == kept.put_back);
+    let tuck_held = !tuck_waits || (!tuck_awaiting.is_empty() && tuck_awaiting == tuck.put_back);
+    if repaired == keys && held && tuck_held {
+        return Ok(told);
+    }
     clock::observe(settings_meta::all(&meta));
     let mut dated = clock::with(|clock, wall| settings_meta::restamp(settings_meta::whitelist(), Some(&keys), &repaired, &meta, clock, wall));
-    date_right_after(kept, &done, me, &meta, &mut dated);
-    store::rewrite(home, file, repaired, &dated)?;
-    Ok(done)
+    date_right_after(&kept, &done, me, &meta, &mut dated);
+    let copy = if waits { Copy::until_confirmed(awaiting.is_empty(), NewerValues { put_back: awaiting, ..kept }) } else { Copy::AsItIs };
+    let tuck_copy = if tuck_waits { Copy::until_confirmed(tuck_awaiting.is_empty(), tuck.waiting_for(tuck_awaiting)) } else { Copy::AsItIs };
+    store::rewrite(home, file, repaired, &dated, copy, tuck_copy)?;
+    Ok(told)
 }
 
 #[cfg(test)]

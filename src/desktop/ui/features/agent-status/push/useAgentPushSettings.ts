@@ -1,10 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { storedSinceRender } from "../../../lib/storedState";
 import { AGENT_PUSH_STORAGE_KEY, loadAgentPushSettings, saveAgentPushSettings, type AgentPushSettings } from "./storage";
 
 export function useAgentPushSettings() {
   const [settings, setSettings] = useState<AgentPushSettings>(loadAgentPushSettings);
+  const atRender = useRef(settings);
 
-  useEffect(() => { saveAgentPushSettings(settings); }, [settings]);
+  useEffect(() => {
+    const stored = storedSinceRender(settings, atRender.current, loadAgentPushSettings);
+    if (stored) setSettings(stored);
+    else saveAgentPushSettings(settings);
+  }, [settings]);
 
   useEffect(() => {
     const syncFromOtherWindow = (event: StorageEvent) => {

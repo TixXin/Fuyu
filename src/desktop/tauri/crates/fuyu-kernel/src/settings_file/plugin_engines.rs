@@ -47,13 +47,34 @@ impl PluginEngines {
         *self == Self::default()
     }
 
-    pub fn put_into(&self, keys: &mut Map<String, Value>, changed_here: &dyn Fn(&str) -> bool) -> Vec<&'static str> {
+    pub fn still_in(&self, keys: &Map<String, Value>) -> Vec<String> {
+        let fields = object(keys, TRANSLATION_SETTINGS_KEY).unwrap_or_default();
+        let used = fields.get(PROVIDER).and_then(Value::as_str);
+        let models = fields.get(MODELS).and_then(Value::as_object);
+        let disabled = engine_ids(fields.get(DISABLED));
+        let provider = self.provider.is_some() && used == self.provider.as_deref();
+        let known = !self.models.is_empty() && self.models.keys().all(|engine| models.is_some_and(|models| models.contains_key(engine)));
+        let off = !self.disabled.is_empty() && self.disabled.iter().all(|engine| Some(engine.as_str()) == used || disabled.contains(engine));
+        [(PROVIDER, provider), (MODELS, known), (DISABLED, off)].into_iter().filter(|(_, there)| *there).map(|(name, _)| name.to_owned()).collect()
+    }
+
+    pub fn let_go(&mut self, names: &[String]) {
+        for name in names {
+            match name.as_str() {
+                PROVIDER => self.provider = None,
+                MODELS => self.models.clear(),
+                _ => self.disabled.clear(),
+            }
+        }
+    }
+
+    pub fn put_into(&self, keys: &mut Map<String, Value>, changed_here: &dyn Fn(&str) -> bool) -> Vec<String> {
         let Some(mut fields) = object(keys, TRANSLATION_SETTINGS_KEY).filter(|fields| !fields.is_empty() && !self.is_empty()) else { return Vec::new() };
         let mut put_back = Vec::new();
         let fell_back = fields.get(PROVIDER).and_then(Value::as_str) == Some(DEFAULT_PROVIDER_ID);
         if let Some(provider) = self.provider.as_ref().filter(|_| fell_back && changed_here(PROVIDER)) {
             fields.insert(PROVIDER.into(), json!(provider));
-            put_back.push(PROVIDER);
+            put_back.push(PROVIDER.to_owned());
         }
         let mut models = fields.get(MODELS).and_then(Value::as_object).cloned().unwrap_or_default();
         let known = models.len();
@@ -62,7 +83,7 @@ impl PluginEngines {
         }
         if models.len() > known && changed_here(MODELS) {
             fields.insert(MODELS.into(), Value::Object(models));
-            put_back.push(MODELS);
+            put_back.push(MODELS.to_owned());
         }
         let mut disabled = engine_ids(fields.get(DISABLED));
         let known = disabled.len();
@@ -70,7 +91,7 @@ impl PluginEngines {
         disabled.extend(self.disabled.iter().filter(|engine| Some(engine.as_str()) != used && !disabled.contains(engine)).cloned().collect::<Vec<_>>());
         if disabled.len() > known && changed_here(DISABLED) {
             fields.insert(DISABLED.into(), json!(disabled));
-            put_back.push(DISABLED);
+            put_back.push(DISABLED.to_owned());
         }
         if !put_back.is_empty() {
             keys.insert(TRANSLATION_SETTINGS_KEY.into(), Value::String(Value::Object(fields).to_string()));

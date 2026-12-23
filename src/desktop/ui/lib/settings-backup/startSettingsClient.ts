@@ -1,5 +1,5 @@
 import { readString } from "../storage.ts";
-import { keepOriginalSettings, onSettingsSyncApplied, onUpdateRollbackFailed, readSettingsFile, saveSettingsChanges } from "./api.ts";
+import { confirmSettingsPutBack, keepOriginalSettings, onSettingsSyncApplied, onUpdateRollbackFailed, readSettingsFile, saveSettingsChanges } from "./api.ts";
 import { createSettingsClient } from "./settingsClient.ts";
 import {
   markSettingsOriginalKept,
@@ -33,6 +33,7 @@ export function connectSettingsClient() {
     readSynced: readSettingsFileSynced,
     readSyncedKeys: readSettingsFileSyncedKeys,
     saveSynced: saveSettingsFileSynced,
+    caughtUp: confirmSettingsPutBack,
   });
   watchOwnWrites(client.onOwnWrite);
   window.addEventListener("storage", client.onStorage);

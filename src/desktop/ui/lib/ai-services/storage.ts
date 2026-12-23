@@ -11,6 +11,7 @@ import {
   type CustomAiProfile,
 } from "./profiles.ts";
 import { normalizeDirection, type Direction } from "./languages.ts";
+import { registerSettingTidying } from "../settings-backup/settingTidying.ts";
 
 export type { Direction };
 export type ReasoningEffort = "default" | "none" | "low" | "medium" | "high";
@@ -232,6 +233,8 @@ export function normalizeTranslationSettings(stored: unknown): TranslationSettin
     disabledProviders: normalizeDisabledProviders(value.disabledProviders, provider),
   };
 }
+
+registerSettingTidying(STORAGE_KEY, normalizeTranslationSettings);
 
 export function loadSettings(): TranslationSettings {
   try {
