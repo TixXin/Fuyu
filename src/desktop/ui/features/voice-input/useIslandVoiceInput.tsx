@@ -5,7 +5,6 @@ import { openDevicePrivacySettings } from "../../lib/system-permissions/api";
 import { splitProjectPrefix } from "../../lib/todo-projects/prefix.ts";
 import { getErrorMessage } from "../../utils/error";
 import { windowServices } from "../plugin-kernel/services";
-import { appendToNote } from "./settings";
 import { useVoiceInput } from "./useVoiceInput";
 import { VoiceInputNotice, VoiceInputNoticeActions, type VoiceDraftActions } from "./VoiceInputNotice";
 
@@ -51,7 +50,7 @@ export function useIslandVoiceInput({ openSettings, takeClickFocus }: Host) {
     },
     saveNote: () => {
       if (!draft.trim()) return;
-      save(() => todos.note({}).then(({ note }) => todos.setNote({ note: appendToNote(note, draft) })), t.savedNote);
+      save(() => todos.setNote({ append: draft.trim() }), t.savedNote);
     },
     copy: () => {
       if (!draft.trim()) return;

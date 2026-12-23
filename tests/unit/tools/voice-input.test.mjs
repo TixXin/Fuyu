@@ -3,7 +3,6 @@ import test from "node:test";
 import {
   DEFAULT_VOICE_INPUT_SETTINGS,
   DEFAULT_VOICE_SHORTCUT,
-  appendToNote,
   downloadPercent,
   formatMegabytes,
   normalizeVoiceInputSettings,
@@ -34,13 +33,6 @@ test("download progress stays between 0 and 100", () => {
   assert.equal(downloadPercent(5, 0), 0);
   assert.equal(formatMegabytes(165_783_878), "166 MB");
   assert.equal(formatMegabytes(0), "1 MB");
-});
-
-test("dictated text goes on a new line of the daily note", () => {
-  assert.equal(appendToNote("", "  买牛奶 "), "买牛奶");
-  assert.equal(appendToNote("早上开会", "买牛奶"), "早上开会\n买牛奶");
-  assert.equal(appendToNote("早上开会\n", "买牛奶"), "早上开会\n买牛奶");
-  assert.equal(appendToNote("早上开会", "   "), "早上开会");
 });
 
 test("the voice input switch migrates to plugins.yml once and stays mirrored without looping", () => {

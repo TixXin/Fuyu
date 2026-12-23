@@ -13,6 +13,7 @@ Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 mockIPC((command) => (command === "voice_input_state" ? { phase: "idle" } : null), { shouldMockEvents: true });
 
 const added: string[] = [];
+const noted: unknown[] = [];
 let addTodo: (title: string) => Promise<void> = async () => undefined;
 windowServices.provide(todosV1, {
   list: async () => ({ date: "2026-12-01", todos: [], scheduled: [], activeTodoId: null }),
@@ -24,8 +25,11 @@ windowServices.provide(todosV1, {
   },
   update: async () => { throw new Error("unused"); },
   remove: async ({ id }) => ({ id }),
-  note: async () => ({ date: "2026-12-01", note: "" }),
-  setNote: async () => ({ date: "2026-12-01", note: "" }),
+  note: async () => { throw new Error("unused"); },
+  setNote: async (params) => {
+    noted.push(params);
+    return { date: "2026-12-01", note: "" };
+  },
 }, { owner: "todos" });
 
 const openSettings = () => undefined;
@@ -62,6 +66,11 @@ try {
   check(input()?.value === "明天交周报", "输入法组字时按 Esc 只取消候选，草稿还在");
   await press("Escape");
   check(!input(), "不在组字时按 Esc 关掉草稿");
+
+  await say(" 带伞 ");
+  await act(async () => { page.querySelector<HTMLButtonElement>('button[aria-label="追加到今天的笔记"]')!.click(); });
+  check(await until(() => note() === "已追加到今天的笔记"), "追加到笔记后提示");
+  check(JSON.stringify(noted) === JSON.stringify([{ append: "带伞" }]), "只把新的一行交给待办去追加，不回写整篇笔记");
 
   let finish: () => void = () => undefined;
   addTodo = () => new Promise((done) => { finish = done; });
