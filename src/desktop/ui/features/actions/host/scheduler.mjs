@@ -144,7 +144,8 @@ export function createActionScheduler({
       const result = await launch(schedule.actionId, { surface: "schedule", input: schedule.input ?? "", notifyOnFailure: schedule.notifyOnFailure });
       const state = result.state === "done" || result.state === "canceled" || result.state === "failed" ? result.state : "blocked";
       const error = state === "failed" ? result.error?.message ?? "action failed" : state === "blocked" ? blockedMessage(result) : null;
-      recordRun({ at: runAt, scheduledAt, state, error, catchUp });
+      const code = state === "failed" ? result.error?.code : undefined;
+      recordRun({ at: runAt, scheduledAt, state, error, ...(code ? { code } : {}), catchUp });
       await persist().catch((cause) => log(`could not save schedules: ${cause?.message ?? cause}`));
       onChanged([schedule.actionId]);
       arm();

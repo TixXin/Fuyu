@@ -11,13 +11,18 @@ export const SURFACE_NAMES = new Set(["clipboard", "selection", "search", "islan
 export function createLauncher({ records, steps, secrets, state, authorOf = () => null, emit, log, now = () => new Date(), clock = performance, setTimer = setTimeout, clearTimer = clearTimeout }) {
   const runs = new Map();
 
-  const launch = async (id, options = {}) => {
-    const saved = await state.read();
+  const startable = (id, options) => {
     const record = records.get(id);
     if (!record) throw actionError("not-found", `there is no action ${id}`);
     if (!record.available) throw actionError("unavailable", `the action ${id} is not made for this computer`);
     if (record.revoked) throw actionError("revoked", `the market has revoked ${id} ${record.revoked.version}`, { reason: record.revoked.reason });
     if (record.disabled && !(Object.hasOwn(options, "surface") && options.surface === "settings")) throw actionError("unavailable", `the action ${id} is turned off`);
+    return record;
+  };
+
+  const launch = async (id, options = {}) => {
+    const saved = await state.read();
+    const record = startable(id, options);
     if (options.runId !== undefined && (typeof options.runId !== "string" || !RUN_ID.test(options.runId))) throw actionError("bad-params", "runId must be 1-64 letters, digits, - or _");
     const runId = options.runId ?? randomUUID();
     if (runs.has(runId)) throw actionError("busy", `the run ${runId} is still going`);
@@ -75,9 +80,11 @@ export function createLauncher({ records, steps, secrets, state, authorOf = () =
         if (Object.keys(resolved.keep).length > 0) next.params[id] = { ...(next.params[id] ?? {}), ...resolved.keep };
       });
     }
+    startable(id, options);
     const controller = new AbortController();
+    const entry = { id, controller, turnedOff: false };
     const trace = options.trace === true ? [] : null;
-    runs.set(runId, controller);
+    runs.set(runId, entry);
     const timer = setTimer(() => controller.abort(stepError("timeout", `the action took longer than ${ACTION_TIMEOUT_MS / 1000} s`)), ACTION_TIMEOUT_MS);
     try {
       const result = await runSteps({
@@ -90,10 +97,11 @@ export function createLauncher({ records, steps, secrets, state, authorOf = () =
         deadline: clock.now() + ACTION_TIMEOUT_MS,
         now: now(),
         clock,
-        log: (entry) => log({ id, ...entry }),
+        log: (line) => log({ id, ...line }),
         onStep: (step) => emit({ runId, actionId: id, surface, state: "running", step }),
         trace,
         confirmed: Boolean(confirmed || !reason),
+        turnedOff: () => entry.turnedOff,
       });
       return finish({ ...base, ...result, ...(trace ? { trace } : {}) });
     } finally {
@@ -103,17 +111,21 @@ export function createLauncher({ records, steps, secrets, state, authorOf = () =
   };
 
   const cancel = (runId, why = "canceled") => {
-    const controller = runs.get(runId);
-    if (!controller) return false;
-    controller.abort(stepError("canceled", why));
+    const entry = runs.get(runId);
+    if (!entry) return false;
+    entry.controller.abort(stepError("canceled", why));
     return true;
+  };
+
+  const finishStepAndStop = (id) => {
+    for (const entry of runs.values()) if (entry.id === id) entry.turnedOff = true;
   };
 
   const cancelAll = (why) => {
     for (const runId of [...runs.keys()]) cancel(runId, why);
   };
 
-  return { launch, cancel, cancelAll, running: () => runs.size };
+  return { launch, cancel, cancelAll, finishStepAndStop, running: () => runs.size };
 }
 
 export const STATE_RETRY_MS = 60_000;

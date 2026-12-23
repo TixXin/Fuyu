@@ -148,7 +148,7 @@
   - 参数是数组，不走 shell，所以 `{{input}}` 不管写成什么都只是一个参数，拼不出第二条命令。
   - 输出按 UTF-8 读；不是合法的 UTF-8 时，Windows 上改按系统代码页（注册表 `OEMCP`，中文 Windows 是 936）读。
   - 超时默认 15 秒、最多 60 秒；输出最多 1 MB；不继承浮屿的环境变量里含 `TOKEN`、`KEY`、`SECRET` 的项。
-- **整个动作**：总时长 60 秒，岛上随时可以取消。出错就停在那一步，岛上写明第几步、什么类型、为什么失败。
+- **整个动作**：总时长 60 秒，岛上随时可以取消。出错就停在那一步，岛上写明第几步、什么类型、为什么失败。运行中被删掉、关掉或被市场撤回时，正在执行的那一步做完就停（`turned-off`，C350）；这一种从剪贴板、选中文字启动的也在岛上出卡，别的结果仍不出。
 
 ## 六、出现在哪里（`surfaces`）
 
@@ -458,7 +458,7 @@
 - `needs-confirm`：多带 `confirm: { risk, reason, content, sentences, commands, typed }`，`reason` 是 `first`（第一次）、`changed`（多了域名、插件或用上 AI）、`command`（高风险每次都给看命令行）、`typing`（插件要它往当前窗口输入文字），`commands` 是这次要跑的完整命令行，`typed` 是这次要输入的文字，`by`（`{ plugin, name, changed }`）只在内容出自插件、用户还没同意过时有，确认框写「这个动作是「…」建的」或「内容被「…」改过」（D270），`content` 是所展示内容（步骤、输入、参数）的指纹；带 `confirmed` 和这个 `content` 再调一次。
 - 要文字的动作在这三种「还要问」的结果里带回 `input`，岛上重跑时原样交回。输入不是文字（文件、图片、JSON）时岛上交不回去，不重跑，出一张写明原因的卡（C350）；确认框的 `commands`、`typed` 里，这种输入换成步骤会收到的文字（路径、网址或 JSON）。
 
-`code` 常见的：`timeout`、`canceled`、`bad-template`、`bad-input`、`no-match`、`not-found`、`too-large`、`http-status`、`redirect`、`network`、`ai-not-set`（没配 AI 或翻译插件关着）、`plugin-missing`（`command` 调的插件没在跑，`data.plugin` 是插件 id）、`unavailable`、`exit`（`run` 的程序非 0 退出，`message` 带 stderr 最后三行）、`no-folder`（`run` 的 `cwd` 不存在或不是文件夹，C350）。
+`code` 常见的：`timeout`、`canceled`、`turned-off`（运行中动作被删掉、关掉或撤回，`step` 是最后做完的那一步，`state` 是 `failed`，C350）、`bad-template`、`bad-input`、`no-match`、`not-found`、`too-large`、`http-status`、`redirect`、`network`、`ai-not-set`（没配 AI 或翻译插件关着）、`plugin-missing`（`command` 调的插件没在跑，`data.plugin` 是插件 id）、`unavailable`、`exit`（`run` 的程序非 0 退出，`message` 带 stderr 最后三行）、`no-folder`（`run` 的 `cwd` 不存在或不是文件夹，C350）。
 
 ### 限制
 

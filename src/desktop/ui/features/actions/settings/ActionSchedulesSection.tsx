@@ -33,7 +33,8 @@ function triggerSummary(
 }
 
 export function ActionSchedulesSection({ entries, quiet }: { entries: readonly ActionEntry[]; quiet: boolean }) {
-  const actions = useTranslation().settings.actions;
+  const translation = useTranslation();
+  const actions = translation.settings.actions;
   const t = actions.schedule;
   const errorText = useErrorText();
   const { locale } = useLocale();
@@ -98,7 +99,7 @@ export function ActionSchedulesSection({ entries, quiet }: { entries: readonly A
                 {nextAt !== null ? (
                   <span className="action-schedules__sub">{t.nextRun(formatScheduleTime(nextAt, locale))}</span>
                 ) : null}
-                {last?.error ? <p className="actions-row__error">{last.error}</p> : null}
+                {last?.error ? <p className="actions-row__error">{last.code === "turned-off" ? translation.actions.error.codes["turned-off"] : last.error}</p> : null}
               </div>
               <SettingsSwitch
                 id={`action-schedule-${schedule.id}`}

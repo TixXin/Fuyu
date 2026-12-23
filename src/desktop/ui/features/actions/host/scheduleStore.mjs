@@ -16,6 +16,7 @@ function normalizeLastRun(raw) {
     scheduledAt,
     state,
     error: typeof raw.error === "string" ? raw.error : null,
+    ...(typeof raw.code === "string" ? { code: raw.code } : {}),
     catchUp: raw.catchUp === true,
   };
 }

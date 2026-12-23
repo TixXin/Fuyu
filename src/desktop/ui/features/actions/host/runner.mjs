@@ -1,5 +1,6 @@
 import { MAX_BRANCH_DEPTH, renderTemplate } from "../../../../../../packages/plugin-market/src/actions/index.mjs";
 import { stepTimeout, within } from "./steps.mjs";
+import { turnedOffError } from "./turnedOff.mjs";
 import { asText, localDate, stepError } from "./transform.mjs";
 import { evaluateBranchWhen, inputKindFor, isTypedValue, publicTypedValue, toTypedValue } from "./typedValue.mjs";
 
@@ -34,6 +35,7 @@ export async function runSteps({
   onStep = () => undefined,
   trace = null,
   confirmed = false,
+  turnedOff = () => false,
 }) {
   const v2 = doc?.format === 2;
   const initialInput = v2 || (input !== null && typeof input === "object") ? toTypedValue(input, inputKindFor(doc)) : input;
@@ -51,6 +53,7 @@ export async function runSteps({
   let output = null;
   let outputValue = null;
   let executed = 0;
+  let lastType = "start";
 
   const executeList = async (list, depth) => {
     if (depth > MAX_BRANCH_DEPTH) {
@@ -58,7 +61,9 @@ export async function runSteps({
     }
     for (let index = 0; index < list.length; index += 1) {
       const step = list[index];
+      if (turnedOff()) return { state: "failed", output, ...(outputValue ? { outputValue } : {}), shown: run.shown, ai: run.ai, error: turnedOffError(executed, lastType) };
       executed += 1;
+      lastType = step.type;
       if (executed > MAX_EXECUTED_STEPS) {
         throw stepError("too-many-steps", `exceeded maximum of ${MAX_EXECUTED_STEPS} executed steps`);
       }

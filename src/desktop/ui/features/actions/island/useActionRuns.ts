@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { actionsV1, type ActionRunParams, type ActionRunResult, type ActionSurfaceName } from "@fuyu/plugin-services";
-import { useLocale } from "../../../i18n";
+import { useLocale, useTranslation } from "../../../i18n";
 import { windowServices } from "../../plugin-kernel/services";
 import { docOf } from "./picksStore.ts";
 import { cardOf, langOf, promptOf, titleOf, type ActionCard, type ActionPrompt, type ParamValues } from "./runModel.ts";
@@ -43,6 +43,8 @@ export function useActionRuns(openPage: () => void): ActionsIsland {
   const lang = langOf(locale);
   const langRef = useRef(lang);
   langRef.current = lang;
+  const unnamedRef = useRef("");
+  unnamedRef.current = useTranslation().actions.error.unnamed;
   const [prompt, setPrompt] = useState<ActionPrompt | null>(null);
   const [running, setRunning] = useState<ActionRunning | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -52,7 +54,12 @@ export function useActionRuns(openPage: () => void): ActionsIsland {
   const openRef = useRef(openPage);
   openRef.current = openPage;
 
-  const titleFor = useCallback((id: string) => titleOf(docOf(id), langRef.current, id), []);
+  const titles = useRef(new Map<string, string>());
+  const titleFor = useCallback((id: string) => {
+    const title = titleOf(docOf(id), langRef.current);
+    if (title) titles.current.set(id, title);
+    return title || (titles.current.get(id) ?? unnamedRef.current);
+  }, []);
 
   const settle = useCallback((result: ActionRunResult, surface: ActionSurfaceName, params?: ParamValues) => {
     const title = titleFor(result.actionId);
@@ -87,7 +94,10 @@ export function useActionRuns(openPage: () => void): ActionsIsland {
     const off = actions.on("run", (event) => {
       if (event.surface === "settings") return;
       if (event.surface === "schedule") {
-        if (event.state === "running") return;
+        if (event.state === "running") {
+          titleFor(event.actionId);
+          return;
+        }
         const result = event.result;
         if (!result) return;
         if (result.state === "failed") {
@@ -118,7 +128,10 @@ export function useActionRuns(openPage: () => void): ActionsIsland {
         return;
       }
       if (event.state === "running") {
-        if (QUIET_SURFACES.has(event.surface) && !own.current.has(event.runId)) return;
+        if (QUIET_SURFACES.has(event.surface) && !own.current.has(event.runId)) {
+          titleFor(event.actionId);
+          return;
+        }
         const step = typeof event.step === "number" ? event.step : null;
         setRunning((now) => (now?.runId === event.runId ? { ...now, step } : { runId: event.runId, actionId: event.actionId, title: titleFor(event.actionId), step, surface: event.surface }));
         return;
@@ -127,7 +140,7 @@ export function useActionRuns(openPage: () => void): ActionsIsland {
       setRunning((now) => (now?.runId === event.runId ? null : now));
       const result = event.result;
       if (!result) return;
-      if (QUIET_SURFACES.has(event.surface) && !result.state.startsWith("needs-")) return;
+      if (QUIET_SURFACES.has(event.surface) && !result.state.startsWith("needs-") && result.error?.code !== "turned-off") return;
       settle(result, event.surface);
     });
     return () => void off();

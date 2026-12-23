@@ -128,6 +128,8 @@ export type ActionScheduleLastRun = {
   scheduledAt: number | null;
   state: ActionScheduleLastRunState;
   error: string | null;
+  /** `error.code` of a run that failed, for example `turned-off`. Missing on older data. */
+  code?: string;
   catchUp: boolean;
 };
 

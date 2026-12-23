@@ -11,6 +11,7 @@ export type ScheduleLastRun = {
   scheduledAt: number | null;
   state: ScheduleLastRunState;
   error: string | null;
+  code?: string;
   catchUp: boolean;
 };
 
