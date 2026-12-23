@@ -93,7 +93,7 @@ last_reviewed: 2026-12-08
 - 内置插件迁移，语音输入（E36.3.36，2026-11-17 起）：
   - `fuyu-voice-input` 的 `enabled` 改成开关表里 `voice-input` 的镜像（`fuyu-voice-input` 同时补进设置备份 `BACKUP_KEYS` 与同步白名单，`enabled` 为 `firstMergeOnly`、`shortcut` 为 `local`）：主窗口第一次见到时把旧值迁进 `plugins-v3/plugins.yml`（`enabled` 缺省 `false`，所以没开过语音输入的含新装都会把 `voice-input` 关掉，记入 `fuyu-legacy-switches`），之后开关表与 `fuyu-voice-input.enabled` 双向镜像（备份恢复或别的窗口写 `fuyu-voice-input` 时以新值为准）。
   - 后台由开关表起停：`builtins.json` 里 `voice-input` 的 `background` 是 `["shortcuts"]`（Windows 的隐藏消息窗口线程 `voice-input-hotkeys`，Mac 的 `global-hotkey` 注册）；关掉时撤掉快捷键、线程退出、销毁消息窗口并反注册窗口类，进行中的录音立即取消、模型卸载；快捷键直接从 `fuyu-voice-input` 读，打开时和设置变化时注册，不经过岛页面（2026-12-13 起，E113.11.14，命令 `voice_input_configure` 随之删掉，它只被岛页面和设置页调用）。以前快捷键在启动时无条件起、线程不退出。
-  - 识别结果的「存为待办」「追加到今天的笔记」改调窗口服务 `todos/v1`（`add`、`note` + `setNote`）；待办插件关着时提示「待办已关闭」。打开麦克风系统隐私设置移到 `lib/system-permissions/api.ts`，不依赖 `device-use` 插件。
+  - 识别结果的「存为待办」「追加到今天的笔记」改调窗口服务 `todos/v1`（`add`、`setNote({ append })`；0.4.2-beta.2 前先读 `note` 再整篇写回）；待办插件关着时提示「待办已关闭」。打开麦克风系统隐私设置移到 `lib/system-permissions/api.ts`，不依赖 `device-use` 插件。
 - 翻译「自定义接口」的地址交给 Rust（E36.3.20，2026-11-15 起）：
   - 新 Tauri 命令 `save_translation_custom_address`（参数 `address`，去掉首尾空白后存进凭据 `com.tixxin.fuyu.translation` / 用户名 `custom-address`；空串是删掉；超过 500 字节回 `translation.urlLong`；不检查格式，用的时候才查），没有读回的命令。
   - 用 `useTranslationSettings` 的窗口在打开时交一次 `fuyu-translation-settings` 的 `customBaseUrl`，改了再交（停 0.4 秒），所以旧版本填过的地址不用重填；localStorage 里的值照旧，翻译窗口自己请求时还传它。
