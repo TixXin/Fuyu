@@ -249,3 +249,12 @@ test("iOS keeps its home-indicator bottom inset and avoids clipping while hiding
   const hidden = renderTabsLayout({ bottomInset: 0, fontScale: 1, width: 390, os: "android", paired: false });
   assert.equal(hidden.tabBarStyle.display, "none");
 });
+
+test("Approval count stays inside the navigator's fixed-height badge at the largest system font", () => {
+  const NAVIGATOR_BADGE_LINE_HEIGHT = 17;
+  const rendered = renderTabsLayout({ fontScale: 2, width: 390, os: "android" });
+  const { tabBarAllowFontScaling, tabBarBadgeStyle } = rendered.screenOptions;
+  const drawn = tabBarBadgeStyle.fontSize * (tabBarAllowFontScaling === false ? 1 : 2);
+  assert.ok(drawn <= NAVIGATOR_BADGE_LINE_HEIGHT, `badge text ${drawn} is taller than ${NAVIGATOR_BADGE_LINE_HEIGHT}`);
+  assert.ok(drawn > renderTabsLayout({ fontScale: 1 }).screenOptions.tabBarBadgeStyle.fontSize, "badge should still grow with the system font size");
+});

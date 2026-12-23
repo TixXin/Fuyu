@@ -49,7 +49,7 @@ export default function NotificationsScreen() {
           <>
             {snap.demo ? (
               <View style={card}>
-                {note(t("livePreviewDemoNote"))}
+                {note(t(Platform.OS === "android" ? "livePreviewDemoNoteAndroid" : "livePreviewDemoNote"))}
               </View>
             ) : (
               <>
@@ -92,8 +92,8 @@ export default function NotificationsScreen() {
               </>
             )}
 
-            <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("liveSectionTitle")}</Text>
-            {note(t("liveSectionHint"))}
+            <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t(Platform.OS === "android" ? "liveSectionTitleAndroid" : "liveSectionTitle")}</Text>
+            {note(t(Platform.OS === "android" ? "liveSectionHintAndroid" : "liveSectionHint"))}
             {snap.computers.length ? (
               snap.computers.map((computer) => (
                 <LiveActivityCard

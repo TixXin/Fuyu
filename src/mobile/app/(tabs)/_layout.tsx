@@ -19,6 +19,7 @@ const TAB_LABEL_FONT_SIZE = 11;
 const TAB_LABEL_NARROW_FONT_SIZE = 10;
 const TAB_LABEL_LINE_HEIGHT = 16;
 const TAB_LABEL_NARROW_LINE_HEIGHT = 15;
+const TAB_BADGE_FONT_SIZE = 11;
 const NARROW_SCREEN_WIDTH = 360;
 
 function computeTabBarLayout(bottomInset: number, fontScale: number, width: number) {
@@ -35,6 +36,7 @@ function computeTabBarLayout(bottomInset: number, fontScale: number, width: numb
     paddingBottom,
     labelFontSize,
     labelLineHeight,
+    badgeFontSize: TAB_BADGE_FONT_SIZE * clampedScale,
     itemPaddingHorizontal: narrow ? 2 : 4,
   };
 }
@@ -102,7 +104,8 @@ export default function TabsLayout() {
             {children}
           </Text>
         ),
-        tabBarBadgeStyle: { backgroundColor: palette.wait, color: "#1a1400", fontSize: 11, fontWeight: "700" },
+        tabBarAllowFontScaling: false,
+        tabBarBadgeStyle: { backgroundColor: palette.wait, color: "#1a1400", fontSize: layout.badgeFontSize, fontWeight: "700" },
       }}
     >
       <Tabs.Screen name="index" options={{ title: t("tabSessions"), tabBarIcon: icon("chat") }} />
