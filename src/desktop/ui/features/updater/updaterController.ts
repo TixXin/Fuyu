@@ -11,6 +11,7 @@ import { holdSettings, releaseSettings, settingsHeld } from "../../lib/settings-
 import { withoutOwnWriteTracking } from "../../lib/settings-backup/storage.ts";
 import { nextUpdateCheckAt } from "./checkSchedule";
 import { canRollbackTo, mergeRollbackPreferences } from "./rollback.ts";
+import { forgetUndo, rememberForUndo, takeUndo, type RollbackUndo } from "./rollbackUndo.ts";
 import {
   CHANNEL_KEY, UPDATE_PREFERENCES_KEY, loadUpdateChannel, loadUpdatePreferences,
   normalizeCheckInterval, pickedUpdateChannel, saveUpdateChannel, saveUpdatePreferences,
@@ -67,6 +68,7 @@ function busy(stage: UpdateStage) {
 
 export function applyUpdateSnapshot(snapshot: UpdateSnapshot) {
   if (disposed || snapshot.revision <= state.revision) return;
+  undoUnfinishedRollback(snapshot);
   const preferences = loadUpdatePreferences();
   if (snapshot.lastCheckedAt !== null && preferences.lastCheckedAt !== snapshot.lastCheckedAt) {
     saveUpdatePreferences({ lastCheckedAt: snapshot.lastCheckedAt });
@@ -92,14 +94,28 @@ async function loadBuildInfo() {
     const [version, configured, portable] = await Promise.all([getAppVersion(), isUpdaterConfigured(), isPortableBuild().catch(() => false)]);
     setState({ version, portable, channel: loadUpdateChannel(version), stage: configured ? state.stage : "disabled" });
     if (!configured) return;
-    void tellBackgroundThePickedChannel();
     const unlisten = await listenUpdateState(applyUpdateSnapshot);
     if (disposed) { unlisten(); return; }
     stopNativeListener = unlisten;
     applyUpdateSnapshot(await getNativeUpdateState());
+    void tellBackgroundThePickedChannel();
   } catch (error) {
     setState({ stage: "error", commandError: error });
   }
+}
+
+function undoUnfinishedRollback(snapshot: UpdateSnapshot) {
+  const underWay = snapshot.operation === "rollback" && ["downloading", "ready", "installing", "done"].includes(snapshot.stage);
+  if (commandRunning || underWay || !state.version) return;
+  const undo = takeUndo(window.localStorage, state.version, loadUpdatePreferences().lastCheckedAt);
+  if (!undo) return;
+  saveUpdatePreferences({ skippedVersion: undo.skippedVersion });
+  if (undo.channel === null) window.localStorage.removeItem(CHANNEL_KEY);
+  else saveUpdateChannel(undo.channel);
+  if (undo.background !== undefined) {
+    void keepUpdateChannel(undo.background).catch((error: unknown) => console.error("Failed to put the update channel back", error));
+  }
+  reloadPreferences();
 }
 
 async function tellBackgroundThePickedChannel(retry = true) {
@@ -113,9 +129,10 @@ async function tellBackgroundThePickedChannel(retry = true) {
   }
 }
 
-async function keepStableForTheOlderVersion() {
+async function keepStableForTheOlderVersion(undo: RollbackUndo) {
   try {
     const before = await keepUpdateChannel("stable");
+    rememberForUndo(window.localStorage, { ...undo, background: before });
     return () => keepUpdateChannel(before);
   } catch (error) {
     console.error("Failed to keep the stable channel for the older version", error);
@@ -299,9 +316,12 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
       withoutOwnWriteTracking(() => applySnapshot(window.localStorage, merged));
     } else {
       await cancelUpdateBackupRestore();
+      const { skippedVersion, lastCheckedAt } = loadUpdatePreferences();
+      const undo = { from: currentVersion, lastCheckedAt, skippedVersion, channel: pickedUpdateChannel() };
+      rememberForUndo(window.localStorage, undo);
       saveUpdatePreferences({ skippedVersion: currentVersion });
       if (switchToStable) {
-        putChannelBack = await keepStableForTheOlderVersion();
+        putChannelBack = await keepStableForTheOlderVersion(undo);
         saveUpdateChannel("stable");
       }
     }
@@ -315,6 +335,7 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
       const putBack = () => applySnapshot(window.localStorage, settings);
       if (restorePending) withoutOwnWriteTracking(putBack);
       else putBack();
+      forgetUndo(window.localStorage);
       reloadPreferences();
     }
     if (putChannelBack) {

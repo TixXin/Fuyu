@@ -77,6 +77,7 @@
 - **跳过刚退掉的版本**：空闲自动安装前做的备份只有 `settings.json` 里的设置，没有 `fuyu-settings-file-synced`。回退时按这份设置补上它，旧版启动后才会保留 `localStorage` 里的 `skippedVersion`，不然会以备份里的 `settings.json` 为准，又自己升回去。指纹按目标版本当时的键清单算（0.4.0-beta.1 及更早还算 `fuyu-update-channel`）；以后从 `BACKUP_KEYS` 删键，要在 `features/updater/rollback.ts` 里补上从哪个版本起不算。
 - **回退期间所有窗口都不存设置**：换上旧快照之前在 `localStorage` 写 `fuyu-rollback-started`，每个窗口的 `settingsClient` 看到它就不提交、也不写回，删掉以后以 `settings.json` 为准重新对一遍。不然岛窗口收到旧快照后补上默认值写回 `localStorage`，会把旧设置存进 `settings.json`、同步出去。
 - **安装程序启动之后才失败**：Windows 上安装程序一拉起浮屿就退出，之后的失败页面收不到。所以待恢复标记里带着目标版本，启动时版本对不上就只删标记、不换数据，岛上（或系统通知）提示「没有回退到 X」，并把标记改名成 `backups/rollback-unfinished.json`（改名不占新空间，磁盘满时也记得住）；窗口打开时看到 `fuyu-rollback-started` 还在，就问 `update_backup_rollback_state`，用 `backups/rollback-local-storage.json`（换上旧快照前那一刻的 `localStorage`）换回来。发现没回退成的那次启动一定换回；之后再启动，版本不是当时那个，或者离点回退已过 24 小时的，这份记录作废，只放开停写，免得隔了几周把旧数据盖回来。安装在浮屿还开着时失败的，发事件 `update-rollback-failed`：设置窗口还在，由它自己写回；已经关掉的，还开着的窗口等 1 秒后这样收尾并重新载入，同时提示「没有回退到 X」；一个窗口都没开，由下一个打开的窗口收尾。旧版本只读标记里的 `id`，照常恢复。
+- **不恢复备份的回退没成时换回通道**：跳过的版本和切成的稳定版通道在安装前就写了，原来的值记在 `fuyu-rollback-undo`。安装失败时设置窗口还在就由它换回；窗口已关、或安装程序拉起后才取消的，由还开着的或下次启动的第一个窗口换回，`settings.json` 里的通道也一起。版本变了、或之后检查过更新（说明旧版用过），就不换。
 - **受限形态**：便携版不自动覆盖，改为给出对应版本 Release 页的便携包下载链接；开发版照常展示回退入口以便预览，点击开始回退时提示开发版不支持应用内回退；商店版（MSIX）不显示应用内回退入口。
 
 ## 退回旧版再升回来（B128，2026-12-22 起）

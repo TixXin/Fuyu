@@ -5,6 +5,7 @@ import ts from "typescript";
 import * as storage from "../../../src/desktop/ui/features/updater/storage.ts";
 import { nextUpdateCheckAt } from "../../../src/desktop/ui/features/updater/checkSchedule.ts";
 import * as rollback from "../../../src/desktop/ui/features/updater/rollback.ts";
+import * as rollbackUndo from "../../../src/desktop/ui/features/updater/rollbackUndo.ts";
 import * as localSnapshot from "../../../src/desktop/ui/lib/settings-backup/localSnapshot.ts";
 import * as rollbackHold from "../../../src/desktop/ui/lib/settings-backup/rollbackHold.ts";
 import * as settingsBackupStorage from "../../../src/desktop/ui/lib/settings-backup/storage.ts";
@@ -178,6 +179,7 @@ export function runtime({
       },
       "./checkSchedule": { nextUpdateCheckAt },
       "./rollback.ts": rollback,
+      "./rollbackUndo.ts": rollbackUndo,
       "../../lib/settings-backup/localSnapshot.ts": localSnapshot,
       "../../lib/settings-backup/storage.ts": settingsBackupStorage,
       "../../lib/settings-backup/rollbackHold.ts": rollbackHold,
