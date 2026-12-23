@@ -12,7 +12,9 @@ use fuyu_platform::win32::{
 };
 
 use super::{
-    batteries::{address_in_instance_id, bluetooth_address, is_device_root, kind_from_hid, merge_peripherals},
+    batteries::{
+        address_in_instance_id, bluetooth_address, is_device_root, kind_from_hid, logitech_product_in_instance_id, merge_peripherals,
+    },
     peripherals::{kind_from_appearance, Peripheral, PeripheralKind},
     tracker::{Output, OutputCache},
 };
@@ -120,6 +122,17 @@ impl Survey {
         found
     }
 
+    fn logitech_products(&self, connected: &[BleDevice]) -> Vec<(String, u16)> {
+        connected
+            .iter()
+            .filter_map(|device| {
+                let ids = self.nodes.iter().map(|node| node.instance_id.as_str());
+                let mut own = ids.filter(|id| address_in_instance_id(id).as_deref() == Some(device.address.as_str()));
+                own.find_map(logitech_product_in_instance_id).map(|product| (device.address.clone(), product))
+            })
+            .collect()
+    }
+
     fn gatt_peripherals(&self, devices: Vec<BleDevice>) -> Vec<Peripheral> {
         devices
             .into_iter()
@@ -137,8 +150,9 @@ pub(super) fn read_peripherals() -> Vec<Peripheral> {
     let _apartment = ComApartment::multithreaded().ok();
     let gatt = ble_battery::connected_devices();
     let survey = Survey::take();
+    let on_bluetooth = survey.logitech_products(&gatt);
     let mut found = merge_peripherals(survey.system_peripherals(), survey.gatt_peripherals(gatt));
-    found.extend(super::logitech_peripherals());
+    super::receivers::add_logitech(&mut found, &on_bluetooth);
     found
 }
 

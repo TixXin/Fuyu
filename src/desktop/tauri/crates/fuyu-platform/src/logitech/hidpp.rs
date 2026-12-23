@@ -10,6 +10,8 @@ const ERROR_V1: u8 = 0x8F;
 
 pub(super) const ROOT_FEATURE: u8 = 0x00;
 pub(super) const ROOT_GET_FEATURE: u8 = 0;
+pub(super) const DEVICE_INFO: u16 = 0x0003;
+pub(super) const INFO_IDS: u8 = 0;
 pub(super) const DEVICE_NAME: u16 = 0x0005;
 pub(super) const NAME_COUNT: u8 = 0;
 pub(super) const NAME_CHUNK: u8 = 1;
@@ -100,6 +102,18 @@ pub(super) fn kind_from_type(device_type: u8) -> Option<HidDeviceKind> {
     }
 }
 
+pub(super) fn bluetooth_products(params: &Params) -> Vec<u16> {
+    const TRANSPORTS: usize = 6;
+    const BLUETOOTH: [u8; 2] = [0x01, 0x02];
+    BLUETOOTH
+        .iter()
+        .filter(|&&transport| params[TRANSPORTS] & transport != 0)
+        .zip(params[TRANSPORTS + 1..].as_chunks::<2>().0)
+        .map(|(_, &id)| u16::from_be_bytes(id))
+        .filter(|&id| id != 0)
+        .collect()
+}
+
 pub(super) fn name_chunk(params: &Params, wanted: usize) -> &[u8] {
     let end = params.iter().position(|b| *b == 0).unwrap_or(PARAMS_LEN).min(wanted);
     &params[..end]
@@ -147,6 +161,19 @@ mod tests {
         assert_eq!(unified_battery(&params(&[0, 0])), None);
         assert_eq!(battery_status(&params(&[45, 20, 0])), Some(45));
         assert_eq!(battery_status(&params(&[0, 0, 0])), None);
+    }
+
+    #[test]
+    fn a_device_names_the_product_ids_it_uses_over_bluetooth() {
+        let reply = |transports: u8, ids: [u8; 6]| {
+            let mut bytes = vec![3, 0x6D, 0x8E, 0xE4, 0xB0, 0, transports];
+            bytes.extend(ids);
+            params(&bytes)
+        };
+        assert_eq!(bluetooth_products(&reply(0x06, [0xB0, 0x23, 0x40, 0x82, 0, 0])), vec![0xB023]);
+        assert_eq!(bluetooth_products(&reply(0x07, [0xB0, 0x12, 0xB0, 0x23, 0x40, 0x82])), vec![0xB012, 0xB023]);
+        assert_eq!(bluetooth_products(&reply(0x0C, [0x40, 0x82, 0xC0, 0x8B, 0, 0])), Vec::<u16>::new());
+        assert_eq!(bluetooth_products(&reply(0x06, [0; 6])), Vec::<u16>::new());
     }
 
     #[test]

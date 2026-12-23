@@ -67,6 +67,13 @@ pub fn address_in_instance_id(instance_id: &str) -> Option<String> {
 }
 
 #[cfg(any(windows, test))]
+pub fn logitech_product_in_instance_id(instance_id: &str) -> Option<u16> {
+    let upper = instance_id.to_ascii_uppercase();
+    let (_, rest) = upper.split_once("02046D_PID&")?;
+    u16::from_str_radix(rest.get(..4)?, 16).ok()
+}
+
+#[cfg(any(windows, test))]
 pub fn is_device_root(instance_id: &str) -> bool {
     instance_id.split('\\').nth(1).is_some_and(|segment| segment.to_ascii_uppercase().starts_with("DEV_"))
 }

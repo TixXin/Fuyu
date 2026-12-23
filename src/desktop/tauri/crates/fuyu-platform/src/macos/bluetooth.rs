@@ -9,6 +9,7 @@ use serde_json::Value;
 
 const ADDRESS_DIGITS: usize = 12;
 const LEVEL_KEYS: [&str; 3] = ["device_batteryLevelMain", "device_batteryLevelLeft", "device_batteryLevelRight"];
+const LOGITECH: u16 = 0x046D;
 const CACHE_TTL: Duration = Duration::from_secs(10);
 
 struct CachedDevices {
@@ -37,6 +38,12 @@ pub struct ConnectedDevice {
     pub name: String,
     pub minor_type: String,
     pub battery: Option<u8>,
+    pub logitech_product: Option<u16>,
+}
+
+fn hex_id(text: &str) -> Option<u16> {
+    let text = text.trim();
+    u16::from_str_radix(text.strip_prefix("0x").unwrap_or(text), 16).ok()
 }
 
 pub fn parse_devices(report: &Value) -> Vec<ConnectedDevice> {
@@ -48,7 +55,9 @@ pub fn parse_devices(report: &Value) -> Vec<ConnectedDevice> {
         let main = fields.get(LEVEL_KEYS[0]).and_then(Value::as_str).and_then(level);
         let buds = LEVEL_KEYS[1..].iter().filter_map(|name| fields.get(*name)?.as_str().and_then(level)).min();
         let minor_type = fields.get("device_minorType").and_then(Value::as_str).unwrap_or_default().to_string();
-        found.push(ConnectedDevice { key, name: name.clone(), minor_type, battery: main.or(buds) });
+        let id = |field: &str| fields.get(field).and_then(Value::as_str).and_then(hex_id);
+        let logitech_product = id("device_productID").filter(|_| id("device_vendorID") == Some(LOGITECH));
+        found.push(ConnectedDevice { key, name: name.clone(), minor_type, battery: main.or(buds), logitech_product });
     }
     found
 }
@@ -131,8 +140,8 @@ mod tests {
     fn connected_devices_keep_their_name_type_and_battery() {
         let report = json!({ "SPBluetoothDataType": [{
             "device_connected": [
-                { "Magic Mouse": { "device_address": "9A:02:CB:73:34:05", "device_minorType": "Mouse", "device_batteryLevelMain": "77%" } },
-                { "MX Keys": { "device_address": "D1:22:33:44:55:66", "device_minorType": "Keyboard" } }
+                { "Magic Mouse": { "device_address": "9A:02:CB:73:34:05", "device_minorType": "Mouse", "device_batteryLevelMain": "77%", "device_vendorID": "0x004C", "device_productID": "0x0269" } },
+                { "MX Keys": { "device_address": "D1:22:33:44:55:66", "device_minorType": "Keyboard", "device_vendorID": "0x046D", "device_productID": "0xB35B" } }
             ]
         }]});
         let devices = parse_devices(&report);
@@ -140,5 +149,6 @@ mod tests {
         let mouse = &devices[0];
         assert_eq!((mouse.key.as_str(), mouse.name.as_str(), mouse.minor_type.as_str(), mouse.battery), ("9A02CB733405", "Magic Mouse", "Mouse", Some(77)));
         assert_eq!(devices[1].battery, None);
+        assert_eq!((mouse.logitech_product, devices[1].logitech_product), (None, Some(0xB35B)));
     }
 }

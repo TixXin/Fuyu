@@ -310,7 +310,9 @@ fn battery_list_is_only_published_when_it_changes() {
 
 mod windows_matching {
     use super::super::{
-        batteries::{address_in_instance_id, bluetooth_address, is_device_root, kind_from_hid, merge_peripherals},
+        batteries::{
+            address_in_instance_id, bluetooth_address, is_device_root, kind_from_hid, logitech_product_in_instance_id, merge_peripherals,
+        },
         peripherals::{Peripheral, PeripheralKind},
     };
 
@@ -330,6 +332,14 @@ mod windows_matching {
             Some("E1A2B3C4D5E6".into())
         );
         assert_eq!(address_in_instance_id(r"BTHENUM\{0000111E-0000-1000-8000-00805F9B34FB}_LOCALMFG&0000\7&1&0&000000000000_00000000"), None);
+    }
+
+    #[test]
+    fn a_logitech_product_id_comes_from_the_instance_id() {
+        let service = r"BTHLEDEVICE\{0000180F-0000-1000-8000-00805F9B34FB}_Dev_VID&02046d_PID&b023_REV&0011_e1a2b3c4d5e6\9&2F1E&0&0016";
+        assert_eq!(logitech_product_in_instance_id(service), Some(0xB023));
+        assert_eq!(logitech_product_in_instance_id(r"BTHENUM\{0000111E-0000-1000-8000-00805F9B34FB}_VID&0001004C_PID&200E\7&2C6F1E5&0"), None);
+        assert_eq!(logitech_product_in_instance_id(r"BTHLE\DEV_E1A2B3C4D5E6\7&1A2B3C4D&0"), None);
     }
 
     #[test]

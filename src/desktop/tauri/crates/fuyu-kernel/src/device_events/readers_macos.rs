@@ -159,8 +159,11 @@ pub(super) fn read_peripherals() -> Vec<Peripheral> {
         );
         readings.extend(extra);
     }
-    let mut found = merge_peripherals(bluetooth::connected_devices(), readings);
-    found.extend(super::logitech_peripherals());
+    let profiled = bluetooth::connected_devices();
+    let on_bluetooth: Vec<(String, u16)> =
+        profiled.iter().filter_map(|device| Some((device.key.clone(), device.logitech_product?))).collect();
+    let mut found = merge_peripherals(profiled, readings);
+    super::receivers::add_logitech(&mut found, &on_bluetooth);
     found
 }
 

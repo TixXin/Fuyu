@@ -2,6 +2,7 @@ pub mod batteries;
 pub mod peripherals;
 #[cfg_attr(target_os = "macos", path = "readers_macos.rs")]
 mod readers;
+mod receivers;
 pub mod tracker;
 
 #[cfg(test)]
@@ -26,7 +27,7 @@ use crate::{
 use fuyu_platform::platform::clocks;
 
 use batteries::{collect, latest, publish, PeripheralBattery, Published};
-use peripherals::{Peripheral, PeripheralKind, PeripheralTracker};
+use peripherals::{Peripheral, PeripheralTracker};
 use readers::{power_source, read_batteries, read_outputs, read_peripherals, start_thread};
 use tracker::{DeviceAlert, OutputTracker, PowerTracker};
 
@@ -87,22 +88,6 @@ pub fn poll_intervals(state: PowerRuntimeState) -> PollIntervals {
             battery: Duration::from_secs(300),
         },
     }
-}
-
-fn logitech_peripherals() -> Vec<Peripheral> {
-    fuyu_platform::logitech::read_peripherals()
-        .into_iter()
-        .map(|item| Peripheral {
-            device: item.device,
-            name: item.name,
-            kind: match item.kind {
-                fuyu_platform::logitech::HidDeviceKind::Mouse => PeripheralKind::Mouse,
-                fuyu_platform::logitech::HidDeviceKind::Keyboard => PeripheralKind::Keyboard,
-                fuyu_platform::logitech::HidDeviceKind::Trackpad => PeripheralKind::Trackpad,
-            },
-            battery: Some(item.battery),
-        })
-        .collect()
 }
 
 struct PeripheralReader {
