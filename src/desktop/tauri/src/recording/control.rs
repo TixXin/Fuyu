@@ -87,10 +87,14 @@ pub(crate) fn apply_to_window(window: &tauri::WebviewWindow) {
         return;
     }
     if super::exclusion::exclude(window, true) {
-        let mut hidden = HIDDEN.lock().unwrap_or_else(PoisonError::into_inner);
-        if !hidden.iter().any(|item| item == label) {
-            hidden.push(label.to_string());
-        }
+        remember_hidden(label);
+    }
+}
+
+fn remember_hidden(label: &str) {
+    let mut hidden = HIDDEN.lock().unwrap_or_else(PoisonError::into_inner);
+    if !hidden.iter().any(|item| item == label) {
+        hidden.push(label.to_string());
     }
 }
 
@@ -101,13 +105,12 @@ fn prepare_own_windows(app: &AppHandle, own_windows: bool) {
         super::exclusion::show_clipboard(app);
         return;
     }
-    let mut hidden = HIDDEN.lock().unwrap_or_else(PoisonError::into_inner);
     for (label, window) in app.webview_windows() {
         if label.starts_with(crate::screenshot::WINDOW_PREFIX) || label.starts_with(crate::screenshot::PIN_PREFIX) {
             continue;
         }
         if super::exclusion::exclude(&window, true) {
-            hidden.push(label);
+            remember_hidden(&label);
         }
     }
 }
@@ -115,7 +118,8 @@ fn prepare_own_windows(app: &AppHandle, own_windows: bool) {
 fn restore_own_windows(app: &AppHandle) {
     HIDING_OWN_WINDOWS.store(false, Ordering::SeqCst);
     RECORDING_OWN_WINDOWS.store(false, Ordering::SeqCst);
-    for label in HIDDEN.lock().unwrap_or_else(PoisonError::into_inner).drain(..) {
+    let hidden = std::mem::take(&mut *HIDDEN.lock().unwrap_or_else(PoisonError::into_inner));
+    for label in hidden {
         if super::exclusion::is_clipboard(&label) {
             continue;
         }
