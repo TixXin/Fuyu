@@ -8,6 +8,7 @@ import * as rollback from "../../../src/desktop/ui/features/updater/rollback.ts"
 import * as localSnapshot from "../../../src/desktop/ui/lib/settings-backup/localSnapshot.ts";
 import * as rollbackHold from "../../../src/desktop/ui/lib/settings-backup/rollbackHold.ts";
 import * as settingsBackupStorage from "../../../src/desktop/ui/lib/settings-backup/storage.ts";
+import * as wholePage from "../../../src/desktop/ui/lib/settings-backup/wholePage.ts";
 import { isNativeError } from "../../../src/desktop/ui/i18n/nativeError.ts";
 
 class FakeStorage {
@@ -204,6 +205,7 @@ export function runtime({
       "../../lib/settings-backup/localSnapshot.ts": localSnapshot,
       "../../lib/settings-backup/storage.ts": settingsBackupStorage,
       "../../lib/settings-backup/rollbackHold.ts": rollbackHold,
+      "../../lib/settings-backup/wholePage.ts": wholePage,
       "../../lib/settings-backup/api": {
         backupBeforeUpdate: async (toVersion, keepId = null) => {
           calls.push({ command: "update_backup_create", args: { toVersion, keepId } });

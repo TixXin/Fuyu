@@ -319,6 +319,29 @@ test("what was written while the installer downloaded is kept for a rollback tha
   assert.equal(args.current["fuyu-daily-widgets"], "written while downloading");
 });
 
+test("going back with a backup of only the settings leaves daily widgets and migration marks alone", async () => {
+  const page = { "fuyu-daily-widgets": "{\"water\":3}", "fuyu-glass-backdrop-default-v1": "1" };
+  const native = runtime({
+    initialStorage: { ...page, "fuyu-locale": "\"zh-CN\"", [SETTINGS_FILE_SYNCED_KEY]: "2:now" },
+    restoreBackup: async () => ({ "fuyu-locale": "\"en\"" }),
+  });
+  const app = await native.controller({ version: "0.4.1" });
+  assert.equal(await app.rollbackToVersion("0.4.0", { restoreBackupId: "pre-update-0.4.0-20261201-100000", skipBackup: true }), true);
+  for (const [key, value] of Object.entries(page)) assert.equal(native.storage.getItem(key), value);
+  assert.equal(native.storage.getItem("fuyu-locale"), "\"en\"");
+  assert.notEqual(native.storage.getItem(SETTINGS_FILE_SYNCED_KEY), "2:now");
+});
+
+test("the channel kept from now does not make an older version doubt the settings file of the backup", async () => {
+  const snapshot = { "fuyu-locale": "\"en\"" };
+  const native = runtime({ initialStorage: { "fuyu-locale": "\"zh-CN\"", "fuyu-update-channel": "beta" }, restoreBackup: async () => ({ ...snapshot }) });
+  const app = await native.controller({ version: "0.4.1" });
+  assert.equal(await app.rollbackToVersion("0.4.0-beta.1", { restoreBackupId: "pre-update-0.4.0-beta.1-20261201-100000", skipBackup: true }), true);
+  const alone = mergeRollbackPreferences(snapshot, { targetVersion: "0.4.0-beta.1", skipVersion: "0.4.1", switchToStable: false });
+  assert.equal(native.storage.getItem(SETTINGS_FILE_SYNCED_KEY), alone[SETTINGS_FILE_SYNCED_KEY]);
+  assert.equal(native.storage.getItem("fuyu-update-channel"), "beta");
+});
+
 test("the version just left stays skipped when the backup came from an install in the background", () => {
   const settings = {
     "fuyu-settings": "{\"v\":\"old\"}",
