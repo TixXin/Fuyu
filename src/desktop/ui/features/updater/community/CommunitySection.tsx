@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
@@ -21,10 +21,17 @@ export function CommunitySection() {
   const zoomable = groups.filter((group) => group.qr && !isExpired(group));
   const viewIndex = zoomable.findIndex((group) => group.id === viewing);
 
+  const lastViewed = useRef<string | null>(null);
+
+  useLayoutEffect(() => {
+    if (viewing !== null || lastViewed.current === null) return;
+    document.querySelector<HTMLElement>(`[data-community-qr='${lastViewed.current}']`)?.focus();
+    lastViewed.current = null;
+  }, [viewing]);
+
   const close = () => {
-    const from = viewing;
+    lastViewed.current = viewing;
     setViewing(null);
-    if (from) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-community-qr='${from}']`)?.focus());
   };
 
   if (state.status !== "ready" || groups.length === 0) {

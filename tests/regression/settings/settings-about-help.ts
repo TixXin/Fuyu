@@ -98,12 +98,12 @@ async function checkCommunity(check: (condition: unknown, message: string) => vo
     const png = pngType ? await stub.written[0].getType("image/png") : null;
     check(png && png.type === "image/png" && png.size > 0 && viewer()!.textContent?.includes("已复制图片"), "Copy image puts the QR code on the clipboard as a PNG");
     await press("Escape");
-    await until(() => !viewer() && document.activeElement === zoom("qq-users"));
     check(!viewer() && document.activeElement === zoom("qq-users"), "Esc closes the enlarged view and returns focus to the QR code last shown");
     await act(async () => { zoom("wechat-users")!.click(); });
     const backdrop = document.querySelector<HTMLElement>(".community-viewer")!;
-    await act(async () => { backdrop.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
-    check(!viewer(), "Clicking outside the enlarged card closes it");
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    await act(async () => { backdrop.dispatchEvent(down); });
+    check(!viewer() && down.defaultPrevented && document.activeElement === zoom("wechat-users"), "Clicking outside the enlarged card closes it and the click does not take the focus from the QR code");
   } finally {
     stub.restore();
   }
