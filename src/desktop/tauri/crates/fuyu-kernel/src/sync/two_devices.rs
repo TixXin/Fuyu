@@ -498,9 +498,9 @@ fn old_tombstones_are_pruned_and_a_changed_folder_starts_fresh() {
     assert_eq!(doc.tombstones.keys().collect::<Vec<_>>(), vec!["new"]);
     let dir = temp("forget");
     base::save(&dir, "todos", &doc).expect("save base");
-    assert_eq!(base::load(&dir, "todos"), Some(doc));
+    assert_eq!(base::load(&dir, "todos"), Ok(Some(doc)));
     base::clear(&dir).expect("clear");
-    assert_eq!(base::load(&dir, "todos"), None);
+    assert_eq!(base::load(&dir, "todos"), Ok(None));
 }
 
 fn optional_keys(provider: &str) -> Map<String, Value> {

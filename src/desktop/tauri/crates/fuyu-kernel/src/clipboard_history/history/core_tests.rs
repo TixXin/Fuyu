@@ -662,7 +662,7 @@ fn a_sync_round_puts_snippets_on_disk_before_it_remembers_them_as_synced() {
         Arc::new(OnlySnippets(Arc::clone(&core))),
     );
     assert_eq!(service.run_round_blocking().expect("round").phase, SyncPhase::Idle);
-    assert!(base::load(&sync_home.join(base::DIR_NAME), "snippets").is_some());
+    assert!(base::load(&sync_home.join(base::DIR_NAME), "snippets").expect("base").is_some());
     let on_disk = open_history(&home.history_path(), current_unix_millis()).history.snippets;
     assert_eq!(on_disk.iter().map(|snippet| snippet.text.as_str()).collect::<Vec<_>>(), ["typed just now"]);
     core.shutdown();
