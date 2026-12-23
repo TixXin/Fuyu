@@ -1,0 +1,46 @@
+data/dense.jsonl: 9833 lines, 40.0 MB, mean 4068 bytes
+data/plain.jsonl: 10300 lines, 40.0 MB, mean 3883 bytes
+
+## check, dense
+  same native, any JSON value
+  same wasmi, one line at a time
+  same wasmi, 64 KB batches
+  same wasmi, trusted text
+  same wasmi, any JSON value
+  same wasmi, raw lines in the message
+  same wasmi, escaped lines in the message
+  same wasmi, typed straight from the message
+  same wasmi, long text cut by the host
+  same wasmi, fields picked by the host
+  same wasmtime, one line at a time
+  same wasmtime, 64 KB batches
+  same wasmtime, trusted text
+  same wasmtime, any JSON value
+  same wasmtime, raw lines in the message
+  same wasmtime, escaped lines in the message
+  same wasmtime, typed straight from the message
+  same wasmtime, long text cut by the host
+  same wasmtime, fields picked by the host
+3000 lines, 0 bad, 0 differences
+
+## check, plain
+  same native, any JSON value
+  same wasmi, one line at a time
+  same wasmi, 64 KB batches
+  same wasmi, trusted text
+  same wasmi, any JSON value
+  same wasmi, raw lines in the message
+  same wasmi, escaped lines in the message
+  same wasmi, typed straight from the message
+  same wasmi, long text cut by the host
+  same wasmi, fields picked by the host
+  same wasmtime, one line at a time
+  same wasmtime, 64 KB batches
+  same wasmtime, trusted text
+  same wasmtime, any JSON value
+  same wasmtime, raw lines in the message
+  same wasmtime, escaped lines in the message
+  same wasmtime, typed straight from the message
+  same wasmtime, long text cut by the host
+  same wasmtime, fields picked by the host
+3000 lines, 0 bad, 0 differences
