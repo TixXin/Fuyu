@@ -2367,6 +2367,35 @@ mod broadcast {
     }
 
     #[test]
+    fn a_window_that_has_not_seen_another_windows_todos_is_refused_and_told_what_they_are() {
+        let dir = temp_dir("two-windows-apply");
+        let file = sample();
+        save(&dir.join(FILE_NAME), &file).expect("save");
+        let mut loaded = Loaded { file, outside: OutsideChanges::default() };
+        let cfg = RecurrenceConfig::default();
+        let write = |base: u64, note: &str| -> TodosChange {
+            serde_json::from_value(json!({
+                "baseRevision": base,
+                "todos": [{ "id": "a", "title": "写报告", "completed": false, "createdAt": 1762300000000u64, "note": note }]
+            }))
+            .expect("change")
+        };
+
+        let (island, _) = apply_loaded(&mut loaded, &dir, &write(3, "typed on the island"), &cfg, 1_762_300_000_000).expect("island");
+        assert!(island.conflicts.is_empty());
+        let (card, saved) = apply_loaded(&mut loaded, &dir, &write(3, "from the desktop card"), &cfg, 1_762_300_000_100).expect("card");
+        assert_eq!(card.conflicts, vec!["todos"]);
+        assert!(saved.is_none());
+        assert_eq!(card.data.expect("latest").todos[0].note.as_deref(), Some("typed on the island"));
+
+        let (again, _) = apply_loaded(&mut loaded, &dir, &write(island.revision, "typed some more"), &cfg, 1_762_300_000_200).expect("again");
+        assert!(again.conflicts.is_empty(), "a window is never refused because of its own save");
+        assert_eq!(loaded.file.data.todos[0].note.as_deref(), Some("typed some more"));
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn a_saved_window_change_carries_the_new_revision_data_and_fields_and_an_unchanged_one_nothing() {
         let dir = temp_dir("broadcast-apply");
         let file = sample();
@@ -2388,7 +2417,7 @@ mod broadcast {
         assert_eq!(payload["completed"], json!([]));
         assert_eq!(payload["data"]["todos"][0]["completed"], json!(true));
         assert_eq!(payload["data"]["dailyNote"], json!("今天"));
-        assert_eq!(loaded.outside, OutsideChanges::default(), "a window's own save is not an outside change");
+        assert_eq!(loaded.outside, OutsideChanges { todos: 4, ..OutsideChanges::default() });
 
         let again: TodosChange = serde_json::from_value(json!({ "baseRevision": 4, "todos": loaded.file.data.todos.clone() })).expect("same");
         let (unchanged, nothing) = apply_loaded(&mut loaded, &dir, &again, &cfg, 1_762_300_001_000).expect("apply again");
