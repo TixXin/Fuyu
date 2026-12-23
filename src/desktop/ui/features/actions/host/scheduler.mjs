@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describeRestore } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
-import { latestDueBefore, nextOccurrences, validateScheduleInput } from "../schedule.ts";
+import { latestDueBefore, nextOccurrences, offByAfterSave, validateScheduleInput } from "../schedule.ts";
 import { SCHEDULES_FILE, createScheduleStore, schedulesUnreadable } from "./scheduleStore.mjs";
 import { actionError, pruneStaleTempFiles, tempPatternFor } from "./store.mjs";
 
@@ -133,7 +133,7 @@ export function createActionScheduler({
     if (running.has(schedule.id)) return null;
     running.add(schedule.id);
     const currentEntry = schedules.get(schedule.id) ?? schedule;
-    if (currentEntry.trigger.kind === "once" && scheduledAt !== null) currentEntry.enabled = false;
+    if (currentEntry.trigger.kind === "once" && scheduledAt !== null) Object.assign(currentEntry, { enabled: false, offBy: "run" });
     const runAt = now();
     const recordRun = (lastRun) => {
       const target = schedules.get(schedule.id) ?? schedule;
@@ -311,10 +311,12 @@ export function createActionScheduler({
         value.trigger.kind === "interval" && value.trigger.anchorAt === undefined
           ? { ...value.trigger, anchorAt: current }
           : value.trigger;
+      const offBy = offByAfterSave(existing, value.enabled);
       const item = {
         id,
         actionId: value.actionId,
         enabled: value.enabled,
+        ...(offBy ? { offBy } : {}),
         trigger,
         catchUpMissed: value.catchUpMissed,
         notifyOnFailure: value.notifyOnFailure,

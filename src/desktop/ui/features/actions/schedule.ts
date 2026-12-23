@@ -14,10 +14,13 @@ export type ScheduleLastRun = {
   catchUp: boolean;
 };
 
+export type ScheduleOffBy = "run" | "user";
+
 export type ScheduleRecord = {
   id: string;
   actionId: string;
   enabled: boolean;
+  offBy?: ScheduleOffBy;
   trigger: ScheduleTrigger;
   catchUpMissed: boolean;
   notifyOnFailure: boolean;
@@ -255,17 +258,20 @@ export function nextOccurrences(trigger: ScheduleTrigger, afterMs: number, count
 }
 
 export function enabledAfterEdit(
-  before: { enabled: boolean; trigger: ScheduleTrigger; updatedAt?: number; lastRun?: { scheduledAt: number | null } | null },
+  before: { enabled: boolean; trigger: ScheduleTrigger; offBy?: ScheduleOffBy; updatedAt?: number; lastRun?: { scheduledAt: number | null } | null },
   trigger: ScheduleTrigger,
   nowMs: number,
-  openedAtUpdate: number | undefined = before.updatedAt,
 ): boolean {
   if (before.enabled) return true;
-  if (before.trigger.kind !== "once" || before.updatedAt !== openedAtUpdate) return false;
+  if (before.trigger.kind !== "once" || before.offBy === "user") return false;
   const ranAt = before.lastRun?.scheduledAt;
-  if (typeof ranAt !== "number") return false;
-  const finished = ranAt === before.trigger.runAt || (before.updatedAt ?? 0) >= before.trigger.runAt;
+  const finished = before.offBy === "run" || (typeof ranAt === "number" && (ranAt === before.trigger.runAt || (before.updatedAt ?? 0) >= before.trigger.runAt));
   return finished && nextOccurrence(trigger, nowMs) !== null;
+}
+
+export function offByAfterSave(before: { enabled: boolean; offBy?: ScheduleOffBy } | null, enabled: boolean): ScheduleOffBy | undefined {
+  if (enabled) return undefined;
+  return before && !before.enabled ? before.offBy : "user";
 }
 
 export function latestDueBefore(trigger: ScheduleTrigger, sinceMs: number, nowMs: number): number | null {

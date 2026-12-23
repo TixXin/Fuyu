@@ -120,7 +120,7 @@ export function ActionScheduleEditor({
   const handleSubmit = async () => {
     if (!built.trigger || !actionId) return;
     const saved = await onSave({
-      ...(initial ? { id: initial.id, enabled: enabledAfterEdit(latest ?? initial, built.trigger, Date.now(), initial.updatedAt) } : { enabled: true }),
+      ...(initial ? { id: initial.id, enabled: enabledAfterEdit(latest ?? initial, built.trigger, Date.now()) } : { enabled: true }),
       actionId,
       trigger: built.trigger,
       catchUpMissed,
