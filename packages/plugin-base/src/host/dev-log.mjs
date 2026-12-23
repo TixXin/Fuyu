@@ -15,7 +15,7 @@ export const WINDOW_TEXT_LIMIT = 8000;
 export const WINDOW_BATCH_LIMIT = 200;
 export const RECENT_LINES = 200;
 const DIAGNOSIS_RETRY_MS = 200;
-export const WITHHELD = "(not written down for an installed plugin)";
+export const WITHHELD = "its details in Fuyu's plugin settings say why";
 export const CONSOLE_ONLY_KINDS = new Set(["call"]);
 
 export function devLogFile(dataDir, id) {
