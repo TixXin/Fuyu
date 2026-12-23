@@ -6,6 +6,7 @@ import { ACTIONS_CATEGORY } from "../../features/actions/settings/market/actionM
 import { ActionMarketDetail } from "../../features/actions/settings/market/ActionMarketDetail";
 import { ActionMarketSection } from "../../features/actions/settings/market/ActionMarketSection";
 import { requestIslandPluginPage } from "../../features/plugin-kernel/api";
+import { forgetIslandPageRefusal } from "../../features/plugin-kernel/islandPageRefusals";
 import { useDesktopWidgetsBridge } from "../../features/plugin-kernel/desktopWidgetsBridge";
 import { useLocale, useTranslation } from "../../i18n";
 import type { SettingsCategory } from "./categories";
@@ -171,7 +172,10 @@ export function PluginMarketView({ host, snapshot, hostedPluginIds, failure = nu
       : undefined,
     onGoUpdate: onOpenPage ? () => onOpenPage("about") : undefined,
     canOpenOnIsland: (plugin: MarketCatalogPlugin) => !marketPluginStage1Migration(plugin) && plugin.enabled && !plugin.revoked && islandPages.has(plugin.name),
-    onOpenOnIsland: (plugin: MarketCatalogPlugin) => void requestIslandPluginPage(plugin.name).catch((error: unknown) => console.error(`Failed to open ${plugin.name} on the island`, error)),
+    onOpenOnIsland: (plugin: MarketCatalogPlugin) => {
+      forgetIslandPageRefusal(plugin.name);
+      void requestIslandPluginPage(plugin.name).catch((error: unknown) => console.error(`Failed to open ${plugin.name} on the island`, error));
+    },
     canAddToDesktop: (plugin: MarketCatalogPlugin) => !marketPluginStage1Migration(plugin) && desktopWidgets.available && plugin.enabled && !plugin.revoked && isDesktopWidgetPlugin(plugin),
     isOnDesktop: (plugin: MarketCatalogPlugin) => desktopWidgets.enabled && desktopWidgets.pluginIds.includes(plugin.name),
     onAddToDesktop: pinPluginToDesktop,

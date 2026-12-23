@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
-import { listenIslandPluginPageRequest, listenIslandPluginRequest } from "../../features/plugin-kernel/api";
+import { listenIslandPluginPageRequest, listenIslandPluginRequest, reportIslandPageRefusal } from "../../features/plugin-kernel/api";
 import { dormantSlotOf, wakePluginClient } from "../../features/plugin-kernel/dormantSlots";
 import { answerIslandRequest, openOwnIslandPage } from "../../features/plugin-kernel/islandControl";
 import { pluginRuntime } from "../../features/plugin-kernel/runtime";
@@ -58,7 +58,10 @@ export function usePluginIslandRequests() {
     () =>
       follow(
         listenIslandPluginPageRequest(({ pluginId, page }) => {
-          void openPage(pluginId, page).catch((error: unknown) => console.error(`Failed to open ${pluginId} on the island`, error));
+          void openPage(pluginId, page).catch((error: unknown) => {
+            console.error(`Failed to open ${pluginId} on the island`, error);
+            return reportIslandPageRefusal(pluginId);
+          }).catch((error: unknown) => console.error("Failed to say that an island page did not open", error));
         }),
       ),
     [],

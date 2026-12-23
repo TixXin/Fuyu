@@ -75,6 +75,7 @@ const provider = windowServices.provide(searchV1, {
   },
   run: async ({ source: from, id, text }) => {
     runs.push(`${from}:${id}`);
+    if (id === pageOpener) leaveSearch(true);
     if (from === "actions") actionInputs.push(text ?? "");
     if (from === "actions" && id === "local/shout002" && /\d/.test(text ?? "")) return { keepOpen: true, message: "「大写」用不了这段文字", page: null, copy: null };
     if (from === "actions" && id === "local/shout002") return { keepOpen: true, message: null, page: null, copy: null };
@@ -95,14 +96,20 @@ windowServices.provide(askV1, {
   },
 }, { owner: "ask" });
 let reopen: () => void = () => undefined;
+let leaveSearch: (left: boolean) => void = () => undefined;
+let pageOpener: string | null = null;
 
 function Page({ frame }: { frame: string }) {
   const [openedAt, setOpenedAt] = useState(1);
-  if (frame === "dark") reopen = () => setOpenedAt((value) => value + 1);
+  const [left, setLeft] = useState(false);
+  if (frame === "dark") {
+    reopen = () => setOpenedAt((value) => value + 1);
+    leaveSearch = setLeft;
+  }
   return (
     <div style={{ height: "100%" }}>
       <SearchPanel
-        visible
+        visible={!left}
         openedAt={openedAt}
         query=""
         collapse={() => collapsed.push(frame)}
@@ -360,6 +367,18 @@ try {
     rows.find((row) => row.textContent?.includes("用 GitHub 搜"))?.querySelector<HTMLButtonElement>(".search-fallback__action")?.click();
   });
   check(await until(() => !titles().includes("用 GitHub 搜")), "兜底行按钮可移出自定义兜底项");
+
+  const collapsedBeforePage = collapsed.length;
+  const runsBeforePage = runs.length;
+  pageOpener = "weather#now";
+  await type("tianqi");
+  await until(() => titles()[0] === "查看天气");
+  await key("Enter");
+  await until(() => runs.length === runsBeforePage + 1);
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
+  check(runs[runs.length - 1] === "commands:weather#now" && collapsed.length === collapsedBeforePage, "命令自己把岛切到别的页面后，搜索不再把岛收起");
+  pageOpener = null;
+  await act(async () => { leaveSearch(false); });
 
   await type("wx");
   await until(() => titles()[0] === "微信");

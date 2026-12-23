@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Pin, Search, X } from "lucide-react";
 import { useLocale, useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
@@ -39,7 +39,14 @@ type MenuState = {
 const MENU_WIDTH_ESTIMATE = 160;
 const MENU_HEIGHT_ESTIMATE = 132;
 
-export function SearchPanel({ visible, openedAt, query, collapse, openPage, openMarket }: SearchPanelProps) {
+export function SearchPanel({ visible, openedAt, query, collapse: collapseIsland, openPage, openMarket }: SearchPanelProps) {
+  const shown = useRef(visible);
+  useLayoutEffect(() => {
+    shown.current = visible;
+  }, [visible]);
+  const collapse = useCallback(() => {
+    if (shown.current) collapseIsland();
+  }, [collapseIsland]);
   const t = useTranslation().search;
   const { locale } = useLocale();
   const [text, setText] = useState("");

@@ -235,6 +235,18 @@ export function listenIslandPluginPageRequest(handler: (request: IslandPluginPag
   });
 }
 
+const ISLAND_PLUGIN_PAGE_REFUSED_EVENT = "island-plugin-page-refused";
+
+export function reportIslandPageRefusal(pluginId: string): Promise<void> {
+  return emitTo("settings", ISLAND_PLUGIN_PAGE_REFUSED_EVENT, { pluginId });
+}
+
+export function listenIslandPageRefusals(handler: (pluginId: string) => void): Promise<UnlistenFn> {
+  return listen<{ pluginId?: unknown }>(ISLAND_PLUGIN_PAGE_REFUSED_EVENT, ({ payload }) => {
+    if (typeof payload?.pluginId === "string") handler(payload.pluginId);
+  });
+}
+
 export const ISLAND_PLUGIN_REQUEST_EVENT = "island-plugin-request";
 
 export function listenIslandPluginRequest(handler: (request: unknown) => void): Promise<UnlistenFn> {

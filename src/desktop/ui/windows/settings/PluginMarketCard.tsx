@@ -1,6 +1,7 @@
 import type { MouseEvent } from "react";
 import { ArrowUpRight, Check, LayoutGrid } from "lucide-react";
 import type { MarketCatalogPlugin } from "@fuyu/plugin-services";
+import { useIslandPageRefused } from "../../features/plugin-kernel/islandPageRefusals";
 import { useLocale, useTranslation } from "../../i18n";
 import { OfficialMark } from "./OfficialMark";
 import { builtinDisplayName, marketPluginStage1Migration } from "./pluginBuiltinMigration";
@@ -27,6 +28,8 @@ export function PluginMarketCardAction({ plugin, compact = false, onInstall, onM
   const { locale } = useLocale();
   const tHost = useTranslation().settings.pluginHost;
   const text = tHost.marketPage.card;
+  const page = tHost.page;
+  const refused = useIslandPageRefused(plugin.name);
   const title = localized(plugin.displayName, locale, plugin.name);
   const migration = marketPluginStage1Migration(plugin);
   const builtinLabel = migration ? builtinDisplayName(migration.builtinId, tHost.builtinNames, title) : null;
@@ -82,9 +85,9 @@ export function PluginMarketCardAction({ plugin, compact = false, onInstall, onM
           </button>
         ) : null}
         {onOpenOnIsland && canOpenOnIsland?.(plugin) ? (
-          <button className="plugin-btn plugin-btn--sm market-card__island" type="button" data-action="market-open-on-island" title={text.openOnIslandTitle(title)} aria-label={text.openOnIsland} onClick={(event) => stop(event, () => onOpenOnIsland(plugin))}>
+          <button className="plugin-btn plugin-btn--sm market-card__island" type="button" data-action="market-open-on-island" title={refused ? page.pageRefusedTitle : text.openOnIslandTitle(title)} aria-label={refused ? page.pageRefused : text.openOnIsland} onClick={(event) => stop(event, () => onOpenOnIsland(plugin))}>
             <ArrowUpRight size={13} strokeWidth={2.2} aria-hidden="true" />
-            <span className="market-card__island-label">{text.openOnIsland}</span>
+            <span className="market-card__island-label">{refused ? page.pageRefused : text.openOnIsland}</span>
           </button>
         ) : null}
       </>
