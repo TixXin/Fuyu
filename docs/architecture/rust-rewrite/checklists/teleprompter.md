@@ -9,7 +9,7 @@ last_reviewed: 2026-12-23
 - 依据是 `cd0473f85` 的代码，只写现状。没跑过任何东西，没实际录过屏；「推出来的」是照代码读出的结果，「没核实」是代码和提交里看不出来的。
 - 路径缩写：`S/` = `plugins/v3/official/teleprompter/src/`，`T/` = `src/desktop/tauri/src/`。
 - 编号：G 是现状规则，M 是修过、必须保住的规则。
-- 新版的分法见 [features/capture-ai.md](../features/capture-ai.md)，搜「提词」。
+- 新版的分法见 [features/capture-ai.md](../features/capture-ai.md)「teleprompter：提词器」，不重复。
 
 ## 1. 数据
 
@@ -93,7 +93,7 @@ last_reviewed: 2026-12-23
 
 | 编号 | 怎么录 | 结果 | 代码 |
 |---|---|---|---|
-| G44 | 浮屿自己的录屏，「录制浮屿自己的窗口」关（默认） | 岛和独立窗口都**不进**视频。Windows 逐个窗口排除，Mac 按浮屿进程整个排除 | `T/recording/control.rs:86-117,159`、`src/desktop/tauri/crates/fuyu-platform/src/macos/screen_stream.rs:138-150` |
+| G44 | 浮屿自己的录屏，「录制浮屿自己的窗口」关（默认） | 岛和独立窗口都**不进**视频。Windows 逐个窗口排除（录制中新开的窗口在页面载入后补上），Mac 按浮屿进程整个排除 | `T/recording/control.rs:86-117,159`、`T/lib.rs:207-209`、`src/desktop/tauri/crates/fuyu-platform/src/macos/screen_stream.rs:138-150` |
 | G45 | 浮屿录屏，该开关打开 | 进视频 | 同上 |
 | G46 | 别的软件录屏、会议共享屏幕 | **看得见**（推出来的：没有任何保护设置） | `S/popOut.ts:67` |
 
@@ -141,5 +141,5 @@ last_reviewed: 2026-12-23
 - 岛收起时岛页是否卸载（决定上面两条会不会出现）。
 - 用户能不能在浮屿里给这几条插件命令绑全局快捷键。
 - 独立窗口的位置和大小下次打开记不记得。
-- 浮屿录屏时才打开的独立窗口在 Windows 上是否同样被排除（代码上新窗口会套用）。
+- 录制中才打开独立窗口时，页面载入前那一瞬间会不会录进去。
 - 不同缩放的屏幕上 12–120 像素/秒看起来的快慢是否一致。
