@@ -1,3 +1,8 @@
+#[cfg(any(windows, test))]
+use std::collections::VecDeque;
+#[cfg(windows)]
+use std::sync::{Mutex, PoisonError};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(super) enum CopyKeys {
@@ -50,6 +55,47 @@ impl Front {
         let now = Self::now();
         (now.window != 0).then(|| now.process != self.process && now.process != std::process::id())
     }
+
+    #[cfg(windows)]
+    pub(super) fn remember_owner(self) {
+        if let Some(path) = crate::win32::process::image_path(self.process) {
+            OWNERS.lock().unwrap_or_else(PoisonError::into_inner).remember(path);
+        }
+    }
+
+    #[cfg(windows)]
+    pub(super) fn has_left_owner(self) -> bool {
+        crate::win32::process::image_path(self.process)
+            .is_some_and(|path| OWNERS.lock().unwrap_or_else(PoisonError::into_inner).has(&path))
+    }
+}
+
+#[cfg(any(windows, test))]
+const OWNERS_LIMIT: usize = 64;
+
+#[cfg(windows)]
+static OWNERS: Mutex<Owners> = Mutex::new(Owners::new());
+
+#[cfg(any(windows, test))]
+struct Owners(VecDeque<String>);
+
+#[cfg(any(windows, test))]
+impl Owners {
+    const fn new() -> Self {
+        Self(VecDeque::new())
+    }
+
+    fn remember(&mut self, path: String) {
+        self.0.retain(|known| !known.eq_ignore_ascii_case(&path));
+        if self.0.len() >= OWNERS_LIMIT {
+            self.0.pop_front();
+        }
+        self.0.push_back(path);
+    }
+
+    fn has(&self, path: &str) -> bool {
+        self.0.iter().any(|known| known.eq_ignore_ascii_case(path))
+    }
 }
 
 #[cfg(any(windows, test))]
@@ -101,26 +147,8 @@ const COPY_WITH_SHIFT_C: [&str; 7] =
     ["alacritty.exe", "ghostty.exe", "hyper.exe", "tabby.exe", "termius.exe", "warp.exe", "wezterm-gui.exe"];
 
 #[cfg(any(windows, test))]
-const COPY_WITHOUT_OWNER: [&str; 2] = ["alacritty.exe", "wezterm-gui.exe"];
-
-#[cfg(any(windows, test))]
-fn program_name(path: &str) -> String {
-    path.rsplit(['\\', '/']).next().unwrap_or_default().to_ascii_lowercase()
-}
-
-#[cfg(any(windows, test))]
-fn copies_without_owner(path: &str) -> bool {
-    COPY_WITHOUT_OWNER.contains(&program_name(path).as_str())
-}
-
-#[cfg(windows)]
-pub(super) fn leaves_no_owner(front: Front) -> bool {
-    crate::win32::process::image_path(front.process).is_some_and(|path| copies_without_owner(&path))
-}
-
-#[cfg(any(windows, test))]
 fn keys_for(class: &str, path: &str) -> CopyKeys {
-    let name = program_name(path);
+    let name = path.rsplit(['\\', '/']).next().unwrap_or_default().to_ascii_lowercase();
     if class == CONSOLE_CLASS || COPY_WITH_INSERT.contains(&name.as_str()) {
         CopyKeys::CtrlInsert
     } else if COPY_WITH_SHIFT_C.contains(&name.as_str()) {
@@ -156,7 +184,7 @@ pub(super) fn is_browser(_front: Front) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{copies_without_owner, is_same_program, keys_for, reach_of, CopyKeys, Reach};
+    use super::{is_same_program, keys_for, reach_of, CopyKeys, Owners, Reach, OWNERS_LIMIT};
 
     #[test]
     fn a_helper_process_counts_as_the_same_program_only_when_both_paths_are_known() {
@@ -181,13 +209,24 @@ mod tests {
     }
 
     #[test]
-    fn terminals_that_copy_without_an_owner_are_told_from_programs_that_leave_one() {
-        for path in [r"C:\Program Files\Alacritty\alacritty.exe", r"C:\Program Files\WezTerm\WezTerm-GUI.exe"] {
-            assert!(copies_without_owner(path), "{path}");
-        }
-        for path in [r"C:\Program Files\Tabby\Tabby.exe", r"C:\Windows\System32\notepad.exe", ""] {
-            assert!(!copies_without_owner(path), "{path}");
-        }
+    fn a_program_that_left_an_owner_is_known_by_its_whole_path() {
+        let mut owners = Owners::new();
+        owners.remember(r"C:\Reader\Reader.exe".to_string());
+        assert!(owners.has(r"c:\reader\READER.EXE"));
+        assert!(!owners.has(r"D:\Portable\Reader.exe"));
+        assert!(!owners.has("Reader.exe"));
+    }
+
+    #[test]
+    fn only_the_programs_that_left_an_owner_most_recently_are_remembered() {
+        let path = |index: usize| format!(r"C:\Programs\{index}.exe");
+        let mut owners = Owners::new();
+        (0..OWNERS_LIMIT).for_each(|index| owners.remember(path(index)));
+        owners.remember(path(0));
+        owners.remember(path(OWNERS_LIMIT));
+        assert_eq!(owners.0.len(), OWNERS_LIMIT);
+        assert!(owners.has(&path(0)) && owners.has(&path(OWNERS_LIMIT)));
+        assert!(!owners.has(&path(1)));
     }
 
     #[test]

@@ -164,7 +164,9 @@ pub(crate) trait ClipboardPort {
         Source::Unknown
     }
 
-    fn leaves_no_owner(&mut self) -> bool {
+    fn target_left_owner(&mut self) {}
+
+    fn has_target_left_owner(&mut self) -> bool {
         false
     }
 
@@ -456,6 +458,9 @@ fn look(port: &mut impl ClipboardPort) -> Seen {
     let text = port.text();
     let is_withheld = port.is_private() && !port.may_use_unrecorded();
     let source = port.source();
+    if source == Source::Target {
+        port.target_left_owner();
+    }
     let version = port.version();
     Seen { text, is_withheld, source, version, is_settled: seen == version }
 }
@@ -544,7 +549,7 @@ pub(crate) fn copy_through<P: ClipboardPort>(
 }
 
 fn is_unsigned(port: &mut impl ClipboardPort, seen: &Seen) -> bool {
-    seen.version.is_some() && seen.source == Source::Unowned && !port.leaves_no_owner()
+    seen.version.is_some() && seen.source == Source::Unowned && port.has_target_left_owner()
 }
 
 fn set_aside<P: ClipboardPort>(port: &mut P, seen: &Seen) -> Option<Before<P::Saved>> {

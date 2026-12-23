@@ -5,7 +5,6 @@ use clipboard_win::raw;
 use super::{
     selection::{read_text, Before, ClipboardPort, Front, Source, CAPTURE_SUSPEND},
     selection_keys::{KeyState, KeyWatch},
-    selection_target::leaves_no_owner,
 };
 use crate::{
     clipboard_history::suspend_clipboard_capture,
@@ -247,8 +246,12 @@ impl ClipboardPort for SystemClipboard {
         }
     }
 
-    fn leaves_no_owner(&mut self) -> bool {
-        leaves_no_owner(self.front)
+    fn target_left_owner(&mut self) {
+        self.front.remember_owner();
+    }
+
+    fn has_target_left_owner(&mut self) -> bool {
+        self.front.has_left_owner()
     }
 
     fn keys_sent(&mut self) {
