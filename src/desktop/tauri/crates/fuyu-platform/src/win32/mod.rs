@@ -39,6 +39,7 @@ pub mod notification_state;
 pub mod ole;
 pub mod parent_console;
 pub mod passive_click;
+pub mod pipe_peer;
 pub mod power;
 pub mod power_actions;
 pub mod private_memory;

@@ -40,6 +40,12 @@ pub async fn get_hover_usage(provider: String, refresh: bool) -> Result<HoverUsa
 }
 
 #[tauri::command]
+pub async fn get_workbuddy_balance(refresh: bool) -> Option<WorkbuddyBalance> {
+    crate::shell_hooks::install();
+    fuyu_kernel::claude_usage::get_workbuddy_balance(refresh).await
+}
+
+#[tauri::command]
 pub async fn set_plan_key(provider: String, key: String, platform: Option<String>) -> Result<bool, UserError> {
     crate::shell_hooks::install();
     fuyu_kernel::claude_usage::set_plan_key(provider, key, platform).await
@@ -83,6 +89,7 @@ macro_rules! tauri_commands {
             crate::claude_usage::get_antigravity_usage,
             crate::claude_usage::get_cursor_usage,
             crate::claude_usage::get_hover_usage,
+            crate::claude_usage::get_workbuddy_balance,
             crate::claude_usage::set_plan_key,
             crate::claude_usage::has_plan_key,
             crate::claude_usage::get_plan_key,

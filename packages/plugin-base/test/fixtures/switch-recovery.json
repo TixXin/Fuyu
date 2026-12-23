@@ -5,7 +5,10 @@
       "guarded": true
     },
     {
-      "id": "timer"
+      "id": "timer",
+      "offWhenUnread": [
+        "sound"
+      ]
     },
     {
       "id": "music"
@@ -361,6 +364,73 @@
         },
         "timer": {
           "enabled": true,
+          "config": {
+            "sound": false
+          }
+        },
+        "music": {
+          "enabled": true,
+          "config": {}
+        },
+        "ask": {
+          "enabled": true,
+          "config": {}
+        },
+        "core": {
+          "enabled": true,
+          "config": {}
+        }
+      }
+    },
+    {
+      "name": "a setting that must not come back on is off when its entry is unreadable and nothing is known",
+      "text": "- id: timer\n  disabled: false\n  config: [unclosed\n",
+      "known": null,
+      "intact": false,
+      "guessed": false,
+      "expect": {
+        "clipboard": {
+          "enabled": true,
+          "config": {}
+        },
+        "timer": {
+          "enabled": true,
+          "config": {
+            "sound": false
+          }
+        },
+        "music": {
+          "enabled": true,
+          "config": {}
+        },
+        "ask": {
+          "enabled": true,
+          "config": {}
+        },
+        "core": {
+          "enabled": true,
+          "config": {}
+        }
+      }
+    },
+    {
+      "name": "a setting that must not come back on keeps what was known when its entry is unreadable",
+      "text": "- id: timer\n  disabled: false\n  config: [unclosed\n",
+      "known": {
+        "timer": {
+          "enabled": true,
+          "config": {}
+        }
+      },
+      "intact": false,
+      "guessed": false,
+      "expect": {
+        "clipboard": {
+          "enabled": true,
+          "config": {}
+        },
+        "timer": {
+          "enabled": true,
           "config": {}
         },
         "music": {
@@ -448,7 +518,9 @@
         },
         "timer": {
           "enabled": true,
-          "config": {}
+          "config": {
+            "sound": false
+          }
         },
         "music": {
           "enabled": true,

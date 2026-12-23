@@ -6,7 +6,7 @@ use serde_json::Value;
 use crate::{
     background::BackgroundSettings,
     builtins,
-    claude_usage::{self, plan::PlanProvider, DshWallet, HoverUsage, UsageError, UsageErrorKind, WorkbuddyCredits, PLUGIN_ID as CLAUDE_USAGE_PLUGIN},
+    claude_usage::{self, plan::PlanProvider, DshWallet, HoverUsage, UsageError, UsageErrorKind, WorkbuddyBalance, WorkbuddyCredits, PLUGIN_ID as CLAUDE_USAGE_PLUGIN},
     settings::{self, Stored},
 };
 
@@ -52,6 +52,18 @@ pub struct AgentUsageCredits {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
+pub struct AgentUsageCreditsLeft {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub remaining: Option<f64>,
+    pub unlimited: bool,
+    #[cfg_attr(feature = "ts-rs", ts(type = "number"))]
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct AgentUsageBalance {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-rs", ts(optional))]
@@ -62,6 +74,9 @@ pub struct AgentUsageBalance {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-rs", ts(optional))]
     pub credits: Option<AgentUsageCredits>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub credits_left: Option<AgentUsageCreditsLeft>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -166,6 +181,11 @@ fn report_credits(credits: WorkbuddyCredits) -> AgentUsageCredits {
     }
 }
 
+fn report_credits_left(balance: WorkbuddyBalance) -> Option<AgentUsageCreditsLeft> {
+    let updated_at = balance.updated_at?;
+    (balance.unlimited || balance.remaining.is_some()).then_some(AgentUsageCreditsLeft { remaining: balance.remaining, unlimited: balance.unlimited, updated_at })
+}
+
 pub fn report_hover_usage(hover: HoverUsage) -> Option<AgentUsageReport> {
     let wallets: Vec<AgentUsageWallet> = hover.wallets.into_iter().filter_map(report_wallet).collect();
     let wallets = (!wallets.is_empty()).then_some(wallets);
@@ -185,6 +205,7 @@ pub fn report_hover_usage(hover: HoverUsage) -> Option<AgentUsageReport> {
             available: hover.available,
             wallets,
             credits,
+            credits_left: hover.balance.and_then(report_credits_left),
         }),
     })
 }

@@ -9,6 +9,7 @@ export type {
   AgentSessions,
   AgentUsageBalance,
   AgentUsageCredits,
+  AgentUsageCreditsLeft,
   AgentUsagePrefs,
   AgentUsageReport,
   AgentUsages,

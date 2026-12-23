@@ -12,9 +12,11 @@ export type AgentSessions = { sessions: Array<AgentSessionEntry>, others: Array<
 
 export type AgentStartedAlert = "everyTurn" | "newSession" | "off" | "hidden";
 
-export type AgentUsageBalance = { available?: boolean, wallets?: Array<AgentUsageWallet>, credits?: AgentUsageCredits, };
+export type AgentUsageBalance = { available?: boolean, wallets?: Array<AgentUsageWallet>, credits?: AgentUsageCredits, creditsLeft?: AgentUsageCreditsLeft, };
 
 export type AgentUsageCredits = { today: number, sevenDay: number, total: number, totalTokens: number, sessions: number, };
+
+export type AgentUsageCreditsLeft = { remaining?: number, unlimited: boolean, updatedAt: number, };
 
 export type AgentUsagePrefs = { warnPercent: number, show: string, hidden?: Array<string>, codexOfficialUsage?: boolean, };
 

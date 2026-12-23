@@ -13,6 +13,7 @@ pub mod relay;
 mod source;
 mod turn;
 mod workbuddy;
+mod workbuddy_balance;
 mod workbuddy_plan;
 #[cfg(test)]
 mod cache_tests;
@@ -175,6 +176,7 @@ pub(crate) fn set_extra_caches_for_test(caches: ExtraUsageCaches) {
 pub use background::{init, PLUGIN_ID};
 pub use cached::read as cached_usage;
 pub use fallback::usage as fallback_usage;
+pub use workbuddy_balance::{BalanceParts, BalanceState, WorkbuddyBalance};
 use serde::Serialize;
 use source::{FetchError, Limits};
 use std::{
@@ -264,6 +266,8 @@ pub struct HoverUsage {
     pub plan: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub editions: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub balance: Option<WorkbuddyBalance>,
     pub error: Option<UsageError>,
 }
 
@@ -492,6 +496,10 @@ pub async fn get_hover_usage(provider: String, refresh: bool) -> Result<HoverUsa
         "sub2api" => Ok(relay::read(relay::RelayProvider::Sub2Api, refresh).await),
         _ => Err(format!("Unknown hover usage provider {provider}.")),
     }
+}
+
+pub async fn get_workbuddy_balance(refresh: bool) -> Option<WorkbuddyBalance> {
+    workbuddy::read_balance(refresh).await
 }
 
 pub async fn set_plan_key(provider: String, key: String, platform: Option<String>) -> Result<bool, fuyu_base::user_error::UserError> {
