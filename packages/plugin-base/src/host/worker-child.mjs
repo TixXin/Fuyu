@@ -198,13 +198,14 @@ async function handleParentRequest(method, params, sendProgress) {
     try {
       await host?.applyEntries?.(hydrateWorkerEntries(entries));
       await disposed(dropped);
-      await host?.settle();
-      await settleFibers();
-      await remoteLink.flushInit();
     } finally {
       round = Math.max(round, params?.round ?? 0);
       reportState();
     }
+    await host?.settle();
+    await settleFibers();
+    await remoteLink.flushInit();
+    reportState();
     return true;
   }
   if (!host) throw serviceError("not-ready", "worker host is not ready");

@@ -14,6 +14,7 @@ const WINDOW_NAME = /^[a-z][a-z0-9-]{0,63}$/;
 export const WINDOW_TEXT_LIMIT = 8000;
 export const WINDOW_BATCH_LIMIT = 200;
 export const RECENT_LINES = 200;
+export const WITHHELD = "(not written down for an installed plugin)";
 export const CONSOLE_ONLY_KINDS = new Set(["call"]);
 
 export function devLogFile(dataDir, id) {
@@ -50,6 +51,13 @@ function unpatchConsole() {
   if (!original || sinks.size > 0) return;
   Object.assign(console, original);
   original = null;
+}
+
+function withoutWords(entry) {
+  const kept = { ...entry };
+  delete kept.detail;
+  for (const field of ["error", "reason"]) if (field in kept) kept[field] = WITHHELD;
+  return kept;
 }
 
 export function forwardConsole(isDev, send) {
@@ -237,13 +245,14 @@ export class DevLog {
       if (shown.length > 0) this.write(item.id, { kind: "diagnosis", level: shown.some((entry) => entry.level === "error") ? "error" : "warn", problems: shown });
     }
     const file = join(this.folder, DEV_LOG_DIAGNOSIS);
-    const text = dev.size > 0 ? JSON.stringify(list) : null;
+    const written = list.map((item) => ({ ...item, problems: item.problems.map((entry) => (dev.has(entry.provider ?? item.id) ? entry : withoutWords(entry))) }));
+    const text = dev.size > 0 ? JSON.stringify(written) : null;
     if (text === this.diagnosisText) return;
     this.diagnosisText = text;
     try {
       if (text === null) return void rmSync(file, { force: true });
       mkdirSync(this.folder, { recursive: true });
-      writeFileSync(`${file}.tmp`, `${JSON.stringify({ ...this.info(), ...extra, at: Date.now(), plugins: list }, null, 2)}\n`);
+      writeFileSync(`${file}.tmp`, `${JSON.stringify({ ...this.info(), ...extra, at: Date.now(), plugins: written }, null, 2)}\n`);
       renameSync(`${file}.tmp`, file);
     } catch {
       this.diagnosisText = null;

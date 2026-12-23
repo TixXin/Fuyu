@@ -124,7 +124,9 @@ export class WorkerSync {
     for (const [id, build] of builds) {
       if (!slot.builds.has(id) || slot.builds.get(id) === build) continue;
       slot.replacing.set(id, round);
+      const before = pool.statuses.get(id);
       replaced = pool.statuses.delete(id) || replaced;
+      if (before?.state === "running") pool.serviceHub?.root?.emit?.("plugin-base/remote-plugin-gone", id);
     }
     for (const id of slot.replacing.keys()) if (!builds.has(id)) slot.replacing.delete(id);
     slot.builds = builds;
