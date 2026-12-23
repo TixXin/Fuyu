@@ -326,6 +326,25 @@ mod tests {
     }
 
     #[test]
+    fn a_busy_agent_scan_follows_the_charger_without_any_power_event() {
+        let applied = Applied::default();
+        let battery = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let battery_reader = Arc::clone(&battery);
+        let service = KeepAwakeService::new_with_battery(
+            Box::new(applied.clone()),
+            Box::new(|_| {}),
+            Box::new(move || battery_reader.load(std::sync::atomic::Ordering::SeqCst)),
+        );
+        service.set_phone_connected(true).unwrap();
+        assert!(service.set_agent_busy(true).unwrap().active);
+        battery.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(!service.set_agent_busy(true).unwrap().active);
+        battery.store(false, std::sync::atomic::Ordering::SeqCst);
+        assert!(service.set_agent_busy(true).unwrap().active);
+        assert_eq!(*applied.0.lock().unwrap(), vec![KeepAwakeLevel::System, KeepAwakeLevel::Off, KeepAwakeLevel::System]);
+    }
+
+    #[test]
     fn service_gates_agent_keep_awake_on_phone_battery_and_legacy_settings() {
         let applied = Applied::default();
         let battery = Arc::new(std::sync::atomic::AtomicBool::new(false));
