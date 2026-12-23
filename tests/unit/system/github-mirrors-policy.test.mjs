@@ -33,7 +33,7 @@ test("auto mode orders reachable sources by latency, unprobed next, and failed l
     fixedId: null,
     probed: [
       { id: DIRECT, ok: true, latencyMs: 380 },
-      { id: "ghfast.top", ok: false, latencyMs: null },
+      { id: "gh-proxy.org", ok: false, latencyMs: null },
       { id: "gh-proxy.com", ok: true, latencyMs: 95 },
       { id: "hk.gh-proxy.org", ok: true, latencyMs: 160 },
     ],
@@ -42,9 +42,8 @@ test("auto mode orders reachable sources by latency, unprobed next, and failed l
     "gh-proxy.com",
     "hk.gh-proxy.org",
     DIRECT,
-    "gh-proxy.org",
     "ghproxy.net",
-    "ghfast.top",
+    "gh-proxy.org",
   ]);
 });
 
@@ -81,6 +80,17 @@ test("unknown fixedId is rejected and falls back to the first built-in mirror", 
   });
   assert.equal(normalized.fixedId, "gh-proxy.org");
   assert.deepEqual(normalized.probed, []);
+});
+
+test("a saved choice of the retired mirror moves to a working one, and its speed test result is dropped", () => {
+  const probed = [
+    { id: "ghfast.top", ok: true, latencyMs: 5 },
+    { id: "gh-proxy.com", ok: true, latencyMs: 90 },
+  ];
+  const fixed = { enabled: true, mode: "fixed", fixedId: "ghfast.top", probed };
+  assert.deepEqual(normalizeMirrorPolicy(fixed), { ...fixed, fixedId: "gh-proxy.org", probed: [probed[1]] });
+  assert.deepEqual(orderedSourceNames(fixed), ["gh-proxy.org", "gh-proxy.com", DIRECT, "hk.gh-proxy.org", "ghproxy.net"]);
+  assert.deepEqual(orderedSourceNames({ ...fixed, mode: "auto" }), ["gh-proxy.com", DIRECT, "gh-proxy.org", "hk.gh-proxy.org", "ghproxy.net"]);
 });
 
 test("downloader hot-reloads github-mirrors.json changes and honors direct-only and fixed strategies", async () => {
@@ -121,7 +131,7 @@ test("downloader hot-reloads github-mirrors.json changes and honors direct-only 
     utimesSync(file, new Date(1_700_000_003_000), new Date(1_700_000_003_000));
     await fetchOnce();
     assert.deepEqual(asked, [`https://gh-proxy.com/${ASSET}`]);
-    assert.equal(MIRROR_PREFIXES.length, 5);
+    assert.equal(MIRROR_PREFIXES.length, 4);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

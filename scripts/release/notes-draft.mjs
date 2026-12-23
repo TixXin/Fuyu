@@ -12,7 +12,7 @@ const MERGED_HINT = `
 The changes below are the betas' notes, newest beta first: merge duplicates, keep what
 changed later, put the most important first. The commits listed came after the last beta.`;
 const DOWNLOADS ="https://github.com/TixXin/fuyu/releases/download";
-const MIRROR = "https://ghfast.top/";
+const MIRROR = "https://gh-proxy.org/";
 const MS_STORE = "https://apps.microsoft.com/detail/9NBVDB94KX37";
 
 export function downloadLinks(version, { mac: withMac = true } = {}) {

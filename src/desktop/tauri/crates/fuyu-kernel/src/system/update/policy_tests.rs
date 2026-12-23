@@ -46,7 +46,7 @@ fn manifests_come_from_the_official_sources_only() {
     let configured = urls(&[
         "https://fuyu.tix.xin/api/update/stable/latest.json",
         "https://github.com/TixXin/fuyu/releases/latest/download/latest.json",
-        "https://ghfast.top/https://github.com/TixXin/fuyu/releases/latest/download/latest.json",
+        "https://gh-proxy.org/https://github.com/TixXin/fuyu/releases/latest/download/latest.json",
         "https://gh-proxy.com/https://github.com/TixXin/fuyu/releases/latest/download/latest.json",
     ]);
     assert_eq!(

@@ -2,9 +2,8 @@ const GITHUB_MIRROR_SITES = [
   { id: "GitHub", prefix: "", direct: true },
   { id: "gh-proxy.org", prefix: "https://gh-proxy.org/", direct: false },
   { id: "gh-proxy.com", prefix: "https://gh-proxy.com/", direct: false },
-  { id: "ghproxy.net", prefix: "https://ghproxy.net/", direct: false },
-  { id: "ghfast.top", prefix: "https://ghfast.top/", direct: false },
   { id: "hk.gh-proxy.org", prefix: "https://hk.gh-proxy.org/", direct: false },
+  { id: "ghproxy.net", prefix: "https://ghproxy.net/", direct: false },
 ];
 
 type ProbeEntry = {
@@ -78,7 +77,6 @@ export function githubMirrorsMock(command: string, args: Record<string, unknown>
       "gh-proxy.org": { ok: true, latencyMs: 68, status: 200, error: null, checkedAt: now },
       "hk.gh-proxy.org": { ok: true, latencyMs: 95, status: 200, error: null, checkedAt: now },
       "gh-proxy.com": { ok: true, latencyMs: 142, status: 200, error: null, checkedAt: now },
-      "ghfast.top": { ok: true, latencyMs: 210, status: 200, error: null, checkedAt: now },
       GitHub: { ok: true, latencyMs: 380, status: 200, error: null, checkedAt: now },
       "ghproxy.net": { ok: false, latencyMs: null, status: null, error: "timeout", checkedAt: now },
     },

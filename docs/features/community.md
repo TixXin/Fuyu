@@ -9,7 +9,7 @@
 - `docs/assets/community/community.json`：群列表
 - `docs/assets/community/<图片>`：二维码图片
 
-读取顺序和应用更新、插件市场一样：先 GitHub 直连（`raw.githubusercontent.com`），连不上再换 `ghfast.top`、`gh-proxy.com` 前缀镜像，每个源等 6 秒。二维码图片先用读到列表的那个源，加载失败再换下一个。三个源都会缓存 1–5 分钟，合入 `main` 后几分钟内生效，**不用发版**。全部连不上时显示「重试」和「去网页看」（打开 GitHub 上的这个目录）。
+读取顺序和应用更新、插件市场一样：先 GitHub 直连（`raw.githubusercontent.com`），连不上再换 `gh-proxy.org`、`gh-proxy.com` 前缀镜像，每个源等 6 秒。二维码图片先用读到列表的那个源，加载失败再换下一个。三个源都会缓存 1–5 分钟，合入 `main` 后几分钟内生效，**不用发版**。全部连不上时显示「重试」和「去网页看」（打开 GitHub 上的这个目录）。
 
 这个地址、文件名和下面的格式已经被装好的应用在读，属于对外契约（见 [contracts.md](../architecture/contracts.md)），不要挪目录、不要改字段的含义。
 
