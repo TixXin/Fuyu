@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
+import { openOwnFile, storedObject, type LoadedFile } from "../../../../../packages/own-data-file/src/index.mjs";
 import { bindLocale, currentLocale } from "./locale.ts";
 import {
   DEFAULT_SETTINGS,
@@ -42,51 +42,41 @@ const WINDOW_TITLE = { "zh-CN": "提词器", en: "Teleprompter" };
 
 type IslandHandle = { open?: (page?: string) => Promise<void> | void };
 
-function readJson(file: string): unknown {
-  if (!existsSync(file)) return null;
-  try {
-    return JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    return null;
-  }
-}
+type StoredScripts = Omit<StoredTeleprompter, "settings">;
 
-function readInitial(dir: string): StoredTeleprompter {
-  const configFile = join(dir, CONFIG_FILE);
-  const scriptsFile = join(dir, SCRIPTS_FILE);
-  const rawConfig = readJson(configFile);
-  const rawScripts = readJson(scriptsFile);
-  const settings = normalizeSettings(rawConfig, DEFAULT_SETTINGS);
-  if (!existsSync(scriptsFile)) {
-    const scripts = sampleScripts(currentLocale() === "zh-CN");
-    return { scripts, activeId: scripts[0]?.id ?? null, settings, sample: true };
-  }
-  const normalized = normalizeStored(rawScripts);
-  return { ...normalized, settings };
-}
-
-let writeSeq = 0;
-
-function writeJson(dir: string, file: string, data: unknown): void {
-  mkdirSync(dir, { recursive: true });
-  const target = join(dir, file);
-  const temp = `${target}.${Date.now()}.${++writeSeq}.tmp`;
-  try {
-    writeFileSync(temp, `${JSON.stringify(data, null, 2)}\n`, "utf8");
-    renameSync(temp, target);
-  } catch (error) {
-    try {
-      rmSync(temp, { force: true });
-    } catch {
-      void 0;
-    }
-    throw error;
-  }
+function scriptsOf({ value, fresh }: LoadedFile<StoredScripts>): StoredScripts {
+  if (value) return value;
+  if (!fresh) return { scripts: [], activeId: null };
+  const scripts = sampleScripts(currentLocale() === "zh-CN");
+  return { scripts, activeId: scripts[0]?.id ?? null, sample: true };
 }
 
 export function apply(ctx: Context) {
   bindLocale(ctx);
-  const stored = readInitial(ctx.dataDir);
+  const every = (run: () => void, ms: number) => ctx.setInterval(run, ms);
+  const configFile = openOwnFile<PrompterSettings>(join(ctx.dataDir, CONFIG_FILE), {
+    parse: (raw) => normalizeSettings(storedObject(raw), DEFAULT_SETTINGS),
+    locale: currentLocale,
+    every,
+    back: ({ value }) => {
+      if (value) stored.settings = value;
+      emit();
+    },
+  });
+  const scriptsFile = openOwnFile<StoredScripts>(join(ctx.dataDir, SCRIPTS_FILE), {
+    parse: (raw) => normalizeStored(storedObject(raw, "scripts")),
+    locale: currentLocale,
+    every,
+    back: (loaded) => {
+      const { scripts, activeId, sample } = scriptsOf(loaded);
+      Object.assign(stored, { scripts, activeId, sample });
+      if (!scripts.some((item) => item.id === playback.activeId)) playback = { ...playback, activeId, playing: false, progress: 0 };
+      reportSetup();
+      emit();
+    },
+  });
+  const edit = scriptsFile.editing(ctx.clients);
+  const stored: StoredTeleprompter = { ...scriptsOf(scriptsFile.load()), settings: configFile.load().value ?? normalizeSettings(null, DEFAULT_SETTINGS) };
   let playback: PlaybackState = {
     activeId: stored.activeId,
     playing: false,
@@ -98,7 +88,7 @@ export function apply(ctx: Context) {
   const popOut = createPopOut(ctx, () => emit());
 
   function saveScripts() {
-    writeJson(ctx.dataDir, SCRIPTS_FILE, {
+    scriptsFile.save({
       scripts: stored.scripts,
       activeId: stored.activeId,
       ...(stored.sample ? { sample: true } : {}),
@@ -177,7 +167,7 @@ export function apply(ctx: Context) {
     return snapshot();
   });
 
-  ctx.clients.handle(METHODS.add, (params?: ScriptDraft) => {
+  edit(METHODS.add, (params?: ScriptDraft) => {
     const title = cleanTitle(params?.title);
     const body = cleanBody(params?.body);
     if (!title && !body.trim()) throw new Error("Title or body is required");
@@ -198,7 +188,7 @@ export function apply(ctx: Context) {
     });
   });
 
-  ctx.clients.handle(METHODS.update, (params?: ScriptDraft & { id?: string }) => {
+  edit(METHODS.update, (params?: ScriptDraft & { id?: string }) => {
     const id = idOf(params);
     const current = stored.scripts.find((item) => item.id === id);
     if (!current) throw new Error("Script not found");
@@ -220,7 +210,7 @@ export function apply(ctx: Context) {
     });
   });
 
-  ctx.clients.handle(METHODS.remove, (params?: { id?: string }) => {
+  edit(METHODS.remove, (params?: { id?: string }) => {
     const id = idOf(params);
     return mutateScripts(() => {
       stored.scripts = stored.scripts.filter((item) => item.id !== id);
@@ -233,7 +223,7 @@ export function apply(ctx: Context) {
     });
   });
 
-  ctx.clients.handle(METHODS.select, (params?: { id?: string }) => {
+  edit(METHODS.select, (params?: { id?: string }) => {
     const id = idOf(params);
     if (!stored.scripts.some((item) => item.id === id)) return snapshot();
     return mutateScripts(() => {
@@ -242,16 +232,16 @@ export function apply(ctx: Context) {
     });
   });
 
-  ctx.clients.handle(METHODS.move, (params?: { id?: string; to?: number }) =>
+  edit(METHODS.move, (params?: { id?: string; to?: number }) =>
     mutateScripts(() => {
       stored.scripts = moveScript(stored.scripts, idOf(params), Number(params?.to));
       delete stored.sample;
     }),
   );
 
-  ctx.clients.handle(METHODS.setSettings, (params?: Partial<PrompterSettings>) => {
+  configFile.editing(ctx.clients)(METHODS.setSettings, (params?: Partial<PrompterSettings>) => {
     const nextSettings = normalizeSettings(params, stored.settings);
-    writeJson(ctx.dataDir, CONFIG_FILE, nextSettings);
+    configFile.save(nextSettings);
     stored.settings = nextSettings;
     return emit();
   });
@@ -304,7 +294,7 @@ export function apply(ctx: Context) {
     return emit();
   });
 
-  ctx.clients.handle(METHODS.restoreSample, () =>
+  edit(METHODS.restoreSample, () =>
     mutateScripts(() => {
       const samples = sampleScripts(currentLocale() === "zh-CN");
       stored.scripts = samples;

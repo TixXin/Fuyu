@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.1.4
+
+- 修复：文件一时读不出或损坏时，你的讲稿会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+
+- Fixed: your scripts could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+
 ## 1.1.3
 
 - 修复：Mac 上正在用别的应用时，鼠标移到提词器的独立窗口上，讲稿不会按「鼠标悬停时自动暂停」停下，要先点一下窗口。现在移上去就暂停，移开继续；这时停在窗口里任何位置都算（需要会报告鼠标进出窗口的浮屿版本，旧版本里照旧）。
