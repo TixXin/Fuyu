@@ -10,6 +10,7 @@ export type LocalApiPluginTool = {
   description: string;
   readOnly: boolean;
   official: boolean;
+  schemaLength: number;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -36,6 +37,7 @@ export function normalizePluginTools(payload: unknown): LocalApiPluginTool[] {
         description: typeof item.description === "string" ? item.description : "",
         readOnly: item.readOnly === true,
         official: item.official === true,
+        schemaLength: typeof item.schemaLength === "number" ? item.schemaLength : 0,
       },
     ];
   });
@@ -69,4 +71,12 @@ export function toolSwitch(tool: Pick<LocalApiPluginTool, "key" | "official">, c
   if (tool.official || (enabled && choices.off.includes(tool.key))) changes.push([TOOLS_OFF_KEY, toolKeysValue(choices.off, tool.key, !enabled)]);
   if (!tool.official) changes.push([TOOLS_ON_KEY, toolKeysValue(choices.on, tool.key, enabled)]);
   return changes;
+}
+
+export function afterSwitch({ off, on }: ToolChoices, changes: readonly [string, string | null][]): ToolChoices {
+  const next = new Map(changes);
+  return {
+    off: next.has(TOOLS_OFF_KEY) ? toolKeysOf(next.get(TOOLS_OFF_KEY)) : off,
+    on: next.has(TOOLS_ON_KEY) ? toolKeysOf(next.get(TOOLS_ON_KEY)) : on,
+  };
 }

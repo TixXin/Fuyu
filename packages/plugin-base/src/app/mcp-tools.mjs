@@ -1,7 +1,9 @@
 import { pluginId } from "../host/clients.mjs";
 import { installInjectableAccessor } from "../host/owner.mjs";
+import { RpcError } from "../host/rpc.mjs";
 import { serviceError } from "../host/services.mjs";
 import { displayNameOf } from "./activities.mjs";
+import { agentLine, agentSchema, cutText } from "./agent-text.mjs";
 
 export const MCP_TOOLS_LIST = "mcpToolsList";
 export const MCP_TOOL_CALL = "mcpToolCall";
@@ -15,32 +17,28 @@ const CALL_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const EARLY_CANCELS_MAX = 64;
 const TITLE_MAX = 80;
 const DESCRIPTION_MAX = 1000;
-const SCHEMA_MAX = 16_000;
+const FAILURE_MAX = 2000;
+const LISTED_MAX = MCP_TOOLS_PER_PLUGIN * 4;
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 function titleOf(title, name) {
   if (title === undefined || title === null) return { "zh-CN": name, en: name };
-  if (typeof title === "string" && title.trim() !== "") return { "zh-CN": title.trim().slice(0, TITLE_MAX), en: title.trim().slice(0, TITLE_MAX) };
-  if (isObject(title)) {
-    const zh = typeof title["zh-CN"] === "string" ? title["zh-CN"].trim().slice(0, TITLE_MAX) : "";
-    const en = typeof title.en === "string" ? title.en.trim().slice(0, TITLE_MAX) : "";
-    if (zh || en) return { "zh-CN": zh || en, en: en || zh };
-  }
+  const said = isObject(title) ? title : { en: title };
+  const zh = typeof said["zh-CN"] === "string" ? agentLine(said["zh-CN"], TITLE_MAX) : "";
+  const en = typeof said.en === "string" ? agentLine(said.en, TITLE_MAX) : "";
+  if (zh || en) return { "zh-CN": zh || en, en: en || zh };
   throw new TypeError(`ctx.mcp.tool(${name}): title must be a string or { "zh-CN", en }`);
 }
 
 function schemaOf(schema, name) {
   if (schema === undefined || schema === null) return { type: "object", properties: {} };
   if (!isObject(schema) || schema.type !== "object") throw new TypeError(`ctx.mcp.tool(${name}): inputSchema must be a JSON Schema with type "object"`);
-  let text;
   try {
-    text = JSON.stringify(schema);
-  } catch {
-    throw new TypeError(`ctx.mcp.tool(${name}): inputSchema must be plain JSON`);
+    return agentSchema(schema);
+  } catch (error) {
+    throw new TypeError(`ctx.mcp.tool(${name}): inputSchema ${error.message}`);
   }
-  if (text.length > SCHEMA_MAX) throw new TypeError(`ctx.mcp.tool(${name}): inputSchema is larger than ${SCHEMA_MAX} characters`);
-  return JSON.parse(text);
 }
 
 export function toolSpec(name, meta) {
@@ -48,12 +46,12 @@ export function toolSpec(name, meta) {
     throw new TypeError("ctx.mcp.tool needs a name of 1-40 lowercase letters, digits or '_', starting with a letter");
   }
   if (!isObject(meta)) throw new TypeError(`ctx.mcp.tool(${name}) needs { description }`);
-  const description = typeof meta.description === "string" ? meta.description.trim() : "";
+  const description = typeof meta.description === "string" ? agentLine(meta.description, DESCRIPTION_MAX) : "";
   if (description === "") throw new TypeError(`ctx.mcp.tool(${name}) needs a description that tells the agent when to use it`);
   return Object.freeze({
     name,
     title: titleOf(meta.title, name),
-    description: description.slice(0, DESCRIPTION_MAX),
+    description,
     inputSchema: schemaOf(meta.inputSchema, name),
     readOnly: meta.readOnly === true,
   });
@@ -70,11 +68,20 @@ export function resultText(value) {
       text = String(value);
     }
   }
-  return text.length > MCP_RESULT_MAX ? `${text.slice(0, MCP_RESULT_MAX)}\n[cut at ${MCP_RESULT_MAX} characters]` : text;
+  return text.length > MCP_RESULT_MAX ? `${cutText(text, MCP_RESULT_MAX)}\n[cut at ${MCP_RESULT_MAX} characters]` : text.toWellFormed();
 }
 
 const callIdOf = (params) => (typeof params?.callId === "string" && CALL_ID.test(params.callId) ? params.callId : null);
 const canceled = () => serviceError("canceled", "the call was canceled");
+const answering = (run) => async (params) => {
+  try {
+    return await run(params);
+  } catch (error) {
+    throw new RpcError(typeof error?.code === "string" ? error.code : "failed", cutText(String(error?.message ?? error), FAILURE_MAX, "…"));
+  }
+};
+
+const nameFor = (name, plugin) => agentLine(name ?? "", TITLE_MAX) || plugin;
 
 function unlessAborted(work, signal) {
   let stop;
@@ -109,9 +116,9 @@ export class PluginMcpTools {
   }
 
   attach(rpc) {
-    rpc.handle(MCP_TOOLS_LIST, (params) => this.list(params));
-    rpc.handle(MCP_TOOL_CALL, (params) => this.call(params));
-    rpc.handle(MCP_TOOL_CANCEL, (params) => this.cancel(params));
+    rpc.handle(MCP_TOOLS_LIST, answering((params) => this.list(params)));
+    rpc.handle(MCP_TOOL_CALL, answering((params) => this.call(params)));
+    rpc.handle(MCP_TOOL_CANCEL, answering((params) => this.cancel(params)));
   }
 
   register(caller, name, meta, handler) {
@@ -140,10 +147,10 @@ export class PluginMcpTools {
     const tools = [];
     for (const [plugin, bucket] of this.tools) {
       if (only && plugin !== only) continue;
-      for (const { spec, caller } of bucket.values()) tools.push({ plugin, pluginName: displayNameOf(caller) ?? plugin, ...spec });
+      for (const { spec, caller } of bucket.values()) tools.push({ plugin, pluginName: nameFor(displayNameOf(caller), plugin), ...spec });
     }
-    if (!this.remote || only) return { tools };
-    const elsewhere = this.remote.plugins().filter((plugin) => !this.tools.has(plugin));
+    if (!this.remote) return { tools };
+    const elsewhere = this.remote.plugins().filter((plugin) => !this.tools.has(plugin) && (!only || plugin === only));
     const lists = await Promise.all(elsewhere.map((plugin) => this.listFrom(plugin)));
     return { tools: [...tools, ...lists.flat()].map((tool) => ({ ...tool, official: this.remote.official(tool.plugin) })) };
   }
@@ -151,11 +158,11 @@ export class PluginMcpTools {
   async listFrom(plugin) {
     const answer = await this.remote.ask(plugin, MCP_TOOLS_LIST, { plugin }, this.listWaitMs).catch(() => null);
     const found = new Map();
-    for (const item of Array.isArray(answer?.tools) ? answer.tools : []) {
+    for (const item of Array.isArray(answer?.tools) ? answer.tools.slice(0, LISTED_MAX) : []) {
       if (found.size >= MCP_TOOLS_PER_PLUGIN) break;
       try {
         const spec = toolSpec(item?.name, item);
-        if (!found.has(spec.name)) found.set(spec.name, { plugin, pluginName: this.remote.nameOf(plugin) ?? plugin, ...spec });
+        if (!found.has(spec.name)) found.set(spec.name, { plugin, pluginName: nameFor(this.remote.nameOf(plugin), plugin), ...spec });
       } catch {
         continue;
       }

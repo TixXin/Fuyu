@@ -66,6 +66,7 @@ export const RUST_METHODS = Object.freeze([
   "inputControl.keyTap",
   "inputControl.typeText",
   "island.pluginRequest",
+  "localApi.forgetPluginTools",
   "lyrics.lookup",
   "mcpClient.connect",
   "mcpClient.record",

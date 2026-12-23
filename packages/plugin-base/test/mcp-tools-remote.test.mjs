@@ -171,6 +171,9 @@ test("the main host decides whose tool it is, and one plugin that does not answe
   assert.equal(found.filter((item) => item.plugin === "@ann/pretender").length, 1);
   assert.equal(found.filter((item) => item.plugin === "@ann/many").length, MCP_TOOLS_PER_PLUGIN);
   assert.ok(asked.every(({ timeoutMs }) => timeoutMs === 50));
+  asked.length = 0;
+  assert.deepEqual((await tools.list({ plugin: "@fuyu/weather" })).tools.map(({ plugin, official }) => [plugin, official]), [["@fuyu/weather", true]]);
+  assert.deepEqual(asked.map(({ plugin }) => plugin), ["@fuyu/weather"], "asking about one plugin does not wait for the others");
 });
 
 test("a cancel that arrives before its call still stops it", async () => {

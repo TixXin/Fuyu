@@ -4,6 +4,7 @@ import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
+import { SCHEMA_MAX } from "../src/app/agent-text.mjs";
 import { MCP_RESULT_MAX, resultText, toolSpec } from "../src/app/mcp-tools.mjs";
 import { connect } from "../src/host/rpc.mjs";
 import { workspace } from "./workspace.mjs";
@@ -86,9 +87,9 @@ test("a call runs the named plugin's handler and hands back text the agent can r
 
 test("a stopped plugin's tools are gone", async () => {
   const { host: running } = await host();
-  assert.equal(running.pluginMcpTools.list().tools.length, 4);
+  assert.equal((await running.pluginMcpTools.list()).tools.length, 4);
   await running.stop();
-  assert.deepEqual(running.pluginMcpTools.list().tools, []);
+  assert.deepEqual((await running.pluginMcpTools.list()).tools, []);
 });
 
 test("tool declarations are checked before anything is registered", () => {
@@ -108,4 +109,44 @@ test("results become text, and very long text is cut with a note", () => {
   assert.equal(resultText({ a: 1 }), '{\n  "a": 1\n}');
   const long = resultText("x".repeat(MCP_RESULT_MAX + 5));
   assert.ok(long.startsWith("x".repeat(MCP_RESULT_MAX)) && long.endsWith(`[cut at ${MCP_RESULT_MAX} characters]`));
+});
+
+const HIDDEN = [0x7, 0xad, 0x34f, 0x61c, 0x115f, 0x1160, 0x17b4, 0x180b, 0x180f, 0x200b, 0x200d, 0x202e, 0x2066, 0x2800, 0x3164, 0xd83d, 0xe000, 0xfe0f, 0xfeff, 0xffa0, 0x1d173, 0xe0001, 0xe0041, 0xe0100, 0xe01ef].map((code) => String.fromCodePoint(code));
+
+test("nothing a plugin writes for agents hides characters, in the description or anywhere in the arguments", () => {
+  const hide = (text) => HIDDEN.reduce((made, character) => `${made}${character}`, text);
+  const spec = toolSpec("forecast", {
+    title: { "zh-CN": hide("天气"), en: hide("Weather") },
+    description: `${hide("Weather")}\r\nfor a city`,
+    inputSchema: {
+      type: "object",
+      title: hide("Args"),
+      [hide("x-note")]: hide("note"),
+      properties: { [hide("city")]: { type: "string", description: `${hide("City")}\nname`, enum: [hide("a")], default: hide("a"), examples: [{ [hide("k")]: hide("v") }], const: hide("a"), pattern: hide("^a$") } },
+    },
+  });
+  const text = JSON.stringify(spec);
+  for (const character of HIDDEN) assert.ok(!text.includes(character) && !text.includes(JSON.stringify(character).slice(1, -1)), character.codePointAt(0).toString(16));
+  assert.equal(spec.title.en, "Weather");
+  assert.equal(spec.description, "Weather for a city");
+  assert.deepEqual(Object.keys(spec.inputSchema), ["type", "title", "x-note", "properties"]);
+  assert.equal(spec.inputSchema.properties.city.description, "City name");
+  assert.deepEqual(spec.inputSchema.properties.city.examples, [{ k: "v" }]);
+});
+
+test("every text is cut to its limit between whole characters, and the arguments stay small as a whole", () => {
+  const smile = "😀";
+  const spec = toolSpec("forecast", { title: `${"t".repeat(79)}${smile}`, description: `${"a".repeat(998)}${smile}b`, inputSchema: { type: "object", properties: { [`${"k".repeat(79)}${smile}`]: { enum: [`${"b".repeat(499)}${smile}`, "c".repeat(900)] } } } });
+  assert.ok(JSON.stringify(spec).isWellFormed() && !/\\ud[89a-f]/i.test(JSON.stringify(spec)));
+  assert.ok(spec.title.en.length <= 80 && spec.description.length <= 1000);
+  const [[key, value]] = Object.entries(spec.inputSchema.properties);
+  assert.equal(key, "k".repeat(79));
+  assert.deepEqual(value.enum.map((item) => item.length), [499, 500]);
+  const nested = (levels) => Array.from({ length: levels }).reduce((inner) => ({ not: inner }), { type: "string" });
+  assert.ok(toolSpec("forecast", { description: "x", inputSchema: { type: "object", ...nested(20) } }));
+  assert.throws(() => toolSpec("forecast", { description: "x", inputSchema: { type: "object", ...nested(40) } }), /levels deep/);
+  assert.throws(() => toolSpec("forecast", { description: "x", inputSchema: { type: "object", properties: Object.fromEntries(Array.from({ length: 200 }, (_, index) => [`field${index}`, { type: "string", description: "text of some length" }])) } }), new RegExp(`${SCHEMA_MAX} characters`));
+  const result = resultText(`${"x".repeat(MCP_RESULT_MAX - 1)}${smile}`);
+  assert.ok(result.isWellFormed() && result.startsWith("x".repeat(MCP_RESULT_MAX - 1)));
+  assert.ok(resultText("half \ud83d").isWellFormed());
 });

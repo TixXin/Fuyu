@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizePluginTools, toolEnabled, toolKeysOf, toolKeysValue, toolSwitch } from "../../../src/desktop/ui/features/local-api/pluginTools.ts";
+import { afterSwitch, normalizePluginTools, toolEnabled, toolKeysOf, toolKeysValue, toolSwitch } from "../../../src/desktop/ui/features/local-api/pluginTools.ts";
 
 test("the settings list keeps only tools it can switch, with a title in both languages", () => {
   const tools = normalizePluginTools({
@@ -42,4 +42,13 @@ test("official tools start on, other plugins' tools start off, and each switch i
   const once = { off: [other.key], on: [] };
   assert.equal(toolEnabled(other, { off: [other.key], on: [other.key] }), false);
   assert.deepEqual(toolSwitch(other, once, true), [["toolsOff", null], ["toolsOn", '["@ann/tools/run"]']], "one switched off by an earlier version can be switched on again");
+});
+
+test("two switches flipped in a row both stay, because the second starts from what the first will leave", () => {
+  const [first, second] = [{ key: "@ann/a/run", official: false }, { key: "@ann/b/run", official: false }];
+  const none = { off: [], on: [] };
+  const between = afterSwitch(none, toolSwitch(first, none, true));
+  assert.deepEqual(between, { off: [], on: ["@ann/a/run"] });
+  assert.deepEqual(toolSwitch(second, between, true), [["toolsOn", '["@ann/a/run","@ann/b/run"]']]);
+  assert.deepEqual(afterSwitch({ off: ["x"], on: ["y"] }, [["toolsOff", null]]), { off: [], on: ["y"] });
 });

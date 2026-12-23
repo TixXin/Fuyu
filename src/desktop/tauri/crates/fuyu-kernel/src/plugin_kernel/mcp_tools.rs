@@ -26,8 +26,8 @@ fn said(error: RpcError) -> String {
     }
 }
 
-pub fn list(host: Option<Arc<Supervisor>>) -> Result<Vec<Value>, String> {
-    let reply = ready(host)?.call("mcpToolsList", json!({}), LIST_TIMEOUT).map_err(said)?;
+pub fn list(host: Option<Arc<Supervisor>>, plugin: Option<&str>) -> Result<Vec<Value>, String> {
+    let reply = ready(host)?.call("mcpToolsList", json!({ "plugin": plugin }), LIST_TIMEOUT).map_err(said)?;
     Ok(reply.get("tools").and_then(Value::as_array).cloned().unwrap_or_default())
 }
 
@@ -48,3 +48,7 @@ pub fn cancel(host: Option<Arc<Supervisor>>, call_id: &str) -> Result<bool, Stri
     let reply = ready(host)?.call("mcpToolCancel", json!({ "callId": call_id }), CANCEL_TIMEOUT).map_err(said)?;
     Ok(reply.get("canceled").and_then(Value::as_bool).unwrap_or(false))
 }
+
+#[cfg(test)]
+#[path = "mcp_tools_tests.rs"]
+mod tests;

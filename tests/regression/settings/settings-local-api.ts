@@ -106,6 +106,7 @@ export async function checkLocalApiNotify(check: (condition: unknown, message: s
   const toolsOn = () => mockBuiltinPlugins().find((plugin) => plugin.id === "local-api")?.config.toolsOn;
   const others = "跑一下 · 小工具";
   check(toggle(others)?.checked === false && !toolsOn(), "A tool from a plugin that is not official starts off");
+  check((row(others)?.textContent ?? "").includes("第三方插件") && (row(others)?.textContent ?? "").includes("@ann/tools") && (row(tool)?.textContent ?? "").includes("官方插件"), "Each tool says which plugin it is from and whether that plugin is official");
   await act(async () => {
     toggle(others)?.click();
   });

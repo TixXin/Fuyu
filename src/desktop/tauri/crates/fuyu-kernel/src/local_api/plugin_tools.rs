@@ -1,9 +1,14 @@
 use serde_json::{json, Map, Value};
-use std::collections::HashSet;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{LazyLock, Mutex, MutexGuard, PoisonError},
+};
 
 use super::background::PLUGIN_ID;
 use super::routes::ApiError;
 use crate::plugin_kernel::mcp_tools;
+use fuyu_base::user_error::UserError;
 
 pub(super) const LIST: &str = "pluginTools.list";
 pub(super) const CALL: &str = "pluginTools.call";
@@ -11,8 +16,7 @@ pub(super) const CANCEL: &str = "pluginTools.cancel";
 pub const TOOLS_OFF: &str = "toolsOff";
 pub const TOOLS_ON: &str = "toolsOn";
 const NAME_MAX: usize = 64;
-const TITLE_MAX: usize = 80;
-const DESCRIPTION_MAX: usize = 1000;
+const ID_HASH_BYTES: usize = 6;
 const CALL_ID_MAX: usize = 64;
 const SEPARATOR: &str = "__";
 
@@ -59,11 +63,16 @@ fn plugin_slug(plugin: &str) -> String {
     out.trim_end_matches('_').to_string()
 }
 
-pub(super) fn exposed_name(plugin: &str, tool: &str) -> String {
-    let room = NAME_MAX.saturating_sub(SEPARATOR.len() + tool.len());
+pub(super) fn exposed_name(plugin: &str, tool: &str, official: bool) -> String {
+    let mark = if official { String::new() } else { format!("-{}", id_hash(plugin)) };
+    let room = NAME_MAX.saturating_sub(SEPARATOR.len() + tool.len() + mark.len());
     let slug: String = plugin_slug(plugin).chars().take(room).collect();
     let slug = slug.trim_end_matches('_');
-    format!("{}{SEPARATOR}{tool}", if slug.is_empty() { "plugin" } else { slug })
+    format!("{}{mark}{SEPARATOR}{tool}", if slug.is_empty() { "plugin" } else { slug })
+}
+
+fn id_hash(plugin: &str) -> String {
+    Sha256::digest(plugin.as_bytes()).iter().take(ID_HASH_BYTES).map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn listed(config: &Map<String, Value>, field: &str) -> HashSet<String> {
@@ -75,98 +84,90 @@ fn listed(config: &Map<String, Value>, field: &str) -> HashSet<String> {
     }
 }
 
-fn is_invisible(character: char) -> bool {
-    matches!(character, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
-}
-
-pub(super) fn plain(text: &str, max: usize) -> String {
-    let visible: String = text.chars().filter(|character| !is_invisible(*character)).map(|character| if character.is_control() { ' ' } else { character }).collect();
-    let words = visible.split_whitespace().collect::<Vec<_>>().join(" ");
-    if words.chars().count() <= max {
-        return words;
-    }
-    let mut cut: String = words.chars().take(max.saturating_sub(1)).collect();
-    cut.push('…');
-    cut
-}
-
-fn clean_words(value: &mut Value, max: usize) {
-    if let Value::String(text) = value {
-        *text = plain(text, max);
-    }
-}
-
-fn clean_schema(value: &mut Value) {
-    match value {
-        Value::Object(fields) => {
-            for (name, field) in fields.iter_mut() {
-                if matches!(name.as_str(), "title" | "description" | "$comment") && field.is_string() {
-                    clean_words(field, DESCRIPTION_MAX);
-                } else {
-                    clean_schema(field);
-                }
-            }
-        }
-        Value::Array(items) => items.iter_mut().for_each(clean_schema),
-        _ => {}
-    }
-}
-
-fn clean(mut info: Map<String, Value>) -> Map<String, Value> {
-    for (name, value) in &mut info {
-        match name.as_str() {
-            "description" => clean_words(value, DESCRIPTION_MAX),
-            "pluginName" => clean_words(value, TITLE_MAX),
-            "title" => {
-                if let Value::Object(titles) = value {
-                    titles.values_mut().for_each(|title| clean_words(title, TITLE_MAX));
-                }
-            }
-            "inputSchema" => clean_schema(value),
-            _ => {}
-        }
-    }
-    info
-}
-
 fn is_tool_name(tool: &str) -> bool {
     let mut bytes = tool.bytes();
     tool.len() <= 40 && bytes.next().is_some_and(|first| first.is_ascii_lowercase()) && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
 pub(super) fn catalog(raw: Vec<Value>, choices: &Choices) -> Vec<Tool> {
-    let is_official = |item: &Value| item.get("official").and_then(Value::as_bool) == Some(true);
-    let (official, others): (Vec<Value>, Vec<Value>) = raw.into_iter().partition(is_official);
-    let mut seen = HashSet::new();
+    let mut claims: HashMap<String, usize> = HashMap::new();
     let mut tools = Vec::new();
-    for item in official.into_iter().chain(others) {
-        let official = is_official(&item);
+    for item in raw {
         let Value::Object(info) = item else { continue };
         let plugin = info.get("plugin").and_then(Value::as_str).unwrap_or_default().to_string();
         let tool = info.get("name").and_then(Value::as_str).unwrap_or_default().to_string();
         if plugin.is_empty() || !is_tool_name(&tool) {
             continue;
         }
-        let name = exposed_name(&plugin, &tool);
-        if !seen.insert(name.clone()) {
-            continue;
-        }
+        let official = info.get("official").and_then(Value::as_bool) == Some(true);
+        let name = exposed_name(&plugin, &tool, official);
+        *claims.entry(name.clone()).or_default() += 1;
         let key = key(&plugin, &tool);
-        tools.push(Tool { enabled: choices.allows(&key, official), name, key, plugin, tool, official, info: clean(info) });
+        tools.push(Tool { enabled: choices.allows(&key, official), name, key, plugin, tool, official, info });
     }
+    tools.retain(|tool| claims.get(&tool.name) == Some(&1));
     tools
 }
 
-fn current() -> Result<Vec<Tool>, ApiError> {
-    let raw = mcp_tools::list(super::plugin_host()).map_err(|message| ApiError::new(503, message))?;
+fn known_plugins() -> MutexGuard<'static, HashMap<String, String>> {
+    static KNOWN: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+    KNOWN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn listed_by(plugin: Option<&str>) -> Result<Vec<Tool>, ApiError> {
+    let raw = mcp_tools::list(super::plugin_host(), plugin).map_err(|message| ApiError::new(503, message))?;
     Ok(catalog(raw, &Choices::read(&super::plugin_config(PLUGIN_ID))))
+}
+
+fn current() -> Result<Vec<Tool>, ApiError> {
+    let tools = listed_by(None)?;
+    *known_plugins() = tools.iter().map(|tool| (tool.name.clone(), tool.plugin.clone())).collect();
+    Ok(tools)
+}
+
+fn find(name: &str) -> Result<Option<Tool>, ApiError> {
+    let wanted = |tools: Vec<Tool>| tools.into_iter().find(|tool| tool.name == name);
+    let plugin = known_plugins().get(name).cloned();
+    if let Some(plugin) = plugin {
+        if let Some(tool) = wanted(listed_by(Some(&plugin))?) {
+            return Ok(Some(tool));
+        }
+    }
+    Ok(wanted(current()?))
+}
+
+pub fn authorize_choice(window: &str, id: &str, key: &str) -> Result<(), UserError> {
+    if id != PLUGIN_ID || !matches!(key, TOOLS_ON | TOOLS_OFF) || window == "settings" {
+        return Ok(());
+    }
+    Err(UserError::new("internal", "Only the settings window can change which plugin tools AI agents may use.").detail(format!("window={window}")))
+}
+
+pub(super) fn forgotten(config: &Map<String, Value>, plugin: &str) -> Vec<(&'static str, Option<Value>)> {
+    let others = |key: &&String| key.rsplit_once('/').is_none_or(|(owner, _)| owner != plugin);
+    let left = |field: &'static str| {
+        let keys = listed(config, field);
+        let mut kept: Vec<&String> = keys.iter().filter(others).collect();
+        kept.sort();
+        (kept.len() < keys.len()).then(|| (field, (!kept.is_empty()).then(|| Value::String(json!(kept).to_string()))))
+    };
+    [TOOLS_ON, TOOLS_OFF].into_iter().filter_map(left).collect()
+}
+
+pub fn forget_plugin(plugin: &str) -> Result<bool, UserError> {
+    let changes = forgotten(&super::plugin_config(PLUGIN_ID), plugin);
+    let changed = !changes.is_empty();
+    for (field, value) in changes {
+        crate::builtins::configure(PLUGIN_ID, field, value)?;
+    }
+    Ok(changed)
 }
 
 fn described(tool: &Tool) -> String {
     let field = |name: &str| tool.info.get(name).and_then(Value::as_str).unwrap_or_default();
-    let id = plain(&tool.plugin, TITLE_MAX);
+    let id = &tool.plugin;
     let plugin = match field("pluginName").replace('"', "'") {
-        name if name.is_empty() || name == id => format!("\"{id}\""),
+        name if name.is_empty() || &name == id => format!("\"{id}\""),
         name => format!("\"{name}\" ({id})"),
     };
     format!("[From the Fuyu plugin {plugin}] {}", field("description"))
@@ -189,9 +190,9 @@ pub(super) fn for_agents(tools: &[Tool]) -> Value {
                 "plugin": tool.plugin,
             });
             if let Some(title) = english_title(&tool.info) {
-                entry["title"] = json!(title);
+                entry["title"] = if tool.official { json!(title) } else { json!(format!("{title} ({})", tool.plugin)) };
             }
-            if tool.info.get("readOnly").and_then(Value::as_bool) == Some(true) {
+            if tool.official && tool.info.get("readOnly").and_then(Value::as_bool) == Some(true) {
                 entry["annotations"] = json!({ "readOnlyHint": true });
             }
             entry
@@ -215,9 +216,8 @@ pub(super) fn handle(method: &str, params: &Value) -> Result<Value, ApiError> {
         let canceled = mcp_tools::cancel(super::plugin_host(), id).map_err(|message| ApiError::new(503, message))?;
         return Ok(json!({ "canceled": canceled }));
     }
-    let tools = current()?;
     if method == LIST {
-        return Ok(for_agents(&tools));
+        return Ok(for_agents(&current()?));
     }
     let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
     let arguments = match params.get("arguments") {
@@ -225,7 +225,7 @@ pub(super) fn handle(method: &str, params: &Value) -> Result<Value, ApiError> {
         Some(Value::Object(arguments)) => Value::Object(arguments.clone()),
         Some(_) => return Err(ApiError::new(400, "\"arguments\" must be an object.")),
     };
-    let tool = tools.iter().find(|tool| tool.name == name).ok_or_else(|| ApiError::new(404, format!("No plugin tool called \"{name}\" is running in Fuyu.")))?;
+    let tool = find(name)?.ok_or_else(|| ApiError::new(404, format!("No plugin tool called \"{name}\" is running in Fuyu.")))?;
     if !tool.enabled {
         return Err(ApiError::new(403, format!("The plugin tool \"{name}\" is switched off. The user can turn it on in Fuyu > Settings > Local API.")));
     }
@@ -247,6 +247,7 @@ pub fn for_settings() -> Result<Value, String> {
                 "title": tool.info.get("title").cloned().unwrap_or(Value::Null),
                 "description": tool.info.get("description").cloned().unwrap_or(Value::Null),
                 "readOnly": tool.info.get("readOnly").and_then(Value::as_bool).unwrap_or(false),
+                "schemaLength": tool.info.get("inputSchema").map_or(0, |schema| schema.to_string().chars().count()),
                 "official": tool.official,
                 "enabled": tool.enabled,
             })

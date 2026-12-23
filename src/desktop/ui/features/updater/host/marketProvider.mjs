@@ -57,6 +57,7 @@ export function provideMarketService(ctx, options = {}) {
       rustCall("desktopWidgets.clearGrant", { pluginId: id }),
       rustCall("notifications.clearPlugin", { pluginId: id }),
       rustCall("pluginLink.clearApproval", { pluginId: id }),
+      rustCall("localApi.forgetPluginTools", { pluginId: id }),
     ]).then((results) => {
       const failed = results.filter((result) => result.status === "rejected").map((result) => String(result.reason?.message ?? result.reason));
       if (failed.length > 0) throw new Error(failed.join("; "));
