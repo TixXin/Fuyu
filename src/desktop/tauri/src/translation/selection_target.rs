@@ -101,8 +101,26 @@ const COPY_WITH_SHIFT_C: [&str; 7] =
     ["alacritty.exe", "ghostty.exe", "hyper.exe", "tabby.exe", "termius.exe", "warp.exe", "wezterm-gui.exe"];
 
 #[cfg(any(windows, test))]
+const COPY_WITHOUT_OWNER: [&str; 2] = ["alacritty.exe", "wezterm-gui.exe"];
+
+#[cfg(any(windows, test))]
+fn program_name(path: &str) -> String {
+    path.rsplit(['\\', '/']).next().unwrap_or_default().to_ascii_lowercase()
+}
+
+#[cfg(any(windows, test))]
+fn copies_without_owner(path: &str) -> bool {
+    COPY_WITHOUT_OWNER.contains(&program_name(path).as_str())
+}
+
+#[cfg(windows)]
+pub(super) fn leaves_no_owner(front: Front) -> bool {
+    crate::win32::process::image_path(front.process).is_some_and(|path| copies_without_owner(&path))
+}
+
+#[cfg(any(windows, test))]
 fn keys_for(class: &str, path: &str) -> CopyKeys {
-    let name = path.rsplit(['\\', '/']).next().unwrap_or_default().to_ascii_lowercase();
+    let name = program_name(path);
     if class == CONSOLE_CLASS || COPY_WITH_INSERT.contains(&name.as_str()) {
         CopyKeys::CtrlInsert
     } else if COPY_WITH_SHIFT_C.contains(&name.as_str()) {
@@ -138,7 +156,7 @@ pub(super) fn is_browser(_front: Front) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_same_program, keys_for, reach_of, CopyKeys, Reach};
+    use super::{copies_without_owner, is_same_program, keys_for, reach_of, CopyKeys, Reach};
 
     #[test]
     fn a_helper_process_counts_as_the_same_program_only_when_both_paths_are_known() {
@@ -159,6 +177,16 @@ mod tests {
         }
         for path in [r"C:\Program Files\Alacritty\alacritty.exe", r"C:\Program Files\WezTerm\wezterm-gui.exe"] {
             assert_eq!(keys_for("Window Class", path), CopyKeys::CtrlShiftC, "{path}");
+        }
+    }
+
+    #[test]
+    fn terminals_that_copy_without_an_owner_are_told_from_programs_that_leave_one() {
+        for path in [r"C:\Program Files\Alacritty\alacritty.exe", r"C:\Program Files\WezTerm\WezTerm-GUI.exe"] {
+            assert!(copies_without_owner(path), "{path}");
+        }
+        for path in [r"C:\Program Files\Tabby\Tabby.exe", r"C:\Windows\System32\notepad.exe", ""] {
+            assert!(!copies_without_owner(path), "{path}");
         }
     }
 

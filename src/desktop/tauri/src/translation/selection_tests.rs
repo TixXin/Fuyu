@@ -61,11 +61,13 @@ struct FakeClipboard {
     busy_until: Duration,
     then: Option<(Duration, Content, Source)>,
     history_paused_until: Rc<Cell<Duration>>,
+    leaves_no_owner: bool,
+    saves_left: usize,
 }
 
 impl FakeClipboard {
     fn holding(now: Content, copies: Option<Content>) -> Self {
-        Self { now, copies, restored: 0, version: 1, is_counted: true, is_locked: false, busy_reads: 0, slow_save: Duration::ZERO, clock: FakeClock::default(), is_front_kept: true, is_browser_in_front: false, source: Source::Target, is_own: false, acted_at: None, answered_at: Duration::ZERO, arrives_at: Duration::ZERO, busy_until: Duration::ZERO, then: None, history_paused_until: Rc::default() }
+        Self { now, copies, restored: 0, version: 1, is_counted: true, is_locked: false, busy_reads: 0, slow_save: Duration::ZERO, clock: FakeClock::default(), is_front_kept: true, is_browser_in_front: false, source: Source::Target, is_own: false, acted_at: None, answered_at: Duration::ZERO, arrives_at: Duration::ZERO, busy_until: Duration::ZERO, then: None, history_paused_until: Rc::default(), leaves_no_owner: false, saves_left: usize::MAX }
     }
 
     fn ask(&mut self) -> (Copied, bool) {
@@ -148,7 +150,9 @@ impl ClipboardPort for Sent<'_> {
     fn snapshot(&mut self) -> Option<Content> {
         let slow_save = self.clipboard.slow_save;
         self.clipboard.clock.pause(slow_save);
-        (!self.clipboard.is_locked).then(|| self.clipboard.now.clone())
+        let can_save = !self.clipboard.is_locked && self.clipboard.saves_left > 0;
+        self.clipboard.saves_left = self.clipboard.saves_left.saturating_sub(1);
+        can_save.then(|| self.clipboard.now.clone())
     }
 
     fn text(&mut self) -> Option<String> {
@@ -169,7 +173,11 @@ impl ClipboardPort for Sent<'_> {
     }
 
     fn source(&mut self) -> Source {
-        if self.clipboard.is_own { Source::Unknown } else { self.clipboard.source }
+        if self.clipboard.is_own { Source::Unowned } else { self.clipboard.source }
+    }
+
+    fn leaves_no_owner(&mut self) -> bool {
+        self.clipboard.leaves_no_owner
     }
 
     fn user_acted(&mut self) -> Option<bool> {
@@ -239,6 +247,60 @@ fn something_another_program_puts_on_the_clipboard_is_neither_the_selection_nor_
         assert_eq!((read.original, read.copied), (None, None), "{source:?}");
         assert_eq!((clipboard.now, clipboard.restored), (content, 0));
     }
+}
+
+fn unowned(content: Content) -> FakeClipboard {
+    FakeClipboard { source: Source::Unowned, arrives_at: POLL * 2, ..FakeClipboard::holding(text("kept"), Some(content)) }
+}
+
+#[test]
+fn a_copy_that_nobody_signed_is_used_but_not_replaced_by_the_old_clipboard() {
+    let picture = Content { image: Some((2, 1, vec![0; 8])), ..Content::default() };
+    for (content, answer) in [(text("482913"), Some("482913")), (picture, None), (private("482913"), None)] {
+        for saves_left in [usize::MAX, 1] {
+            let mut clipboard = FakeClipboard { saves_left, ..unowned(content.clone()) };
+            assert_eq!(clipboard.ask(), (copied(None, answer), true));
+            assert_eq!((clipboard.now, clipboard.restored, clipboard.answered_at), (content.clone(), 0, LIMIT), "{saves_left}");
+        }
+    }
+}
+
+#[test]
+fn the_selection_that_follows_a_copy_nobody_signed_is_used_and_that_copy_is_put_back() {
+    for foreign in [text("482913"), private("482913")] {
+        let then = Some((POLL * 5, text("picked"), Source::Target));
+        let mut clipboard = FakeClipboard { then, ..unowned(foreign.clone()) };
+        assert_eq!(clipboard.read().copied.as_deref(), Some("picked"));
+        assert_eq!((clipboard.now, clipboard.restored), (foreign, 1));
+    }
+}
+
+#[test]
+fn a_selection_that_comes_late_does_not_replace_a_copy_nobody_signed() {
+    let then = Some((LIMIT + POLL * 3, text("late"), Source::Target));
+    let mut clipboard = FakeClipboard { then, ..unowned(text("482913")) };
+    assert_eq!(clipboard.read().copied.as_deref(), Some("482913"));
+    assert_eq!((clipboard.now, clipboard.restored), (text("482913"), 1));
+}
+
+#[test]
+fn a_program_known_to_sign_none_of_its_copies_is_read_as_before() {
+    let mut clipboard = FakeClipboard { leaves_no_owner: true, ..unowned(text("picked")) };
+    assert_eq!(clipboard.ask(), (copied(Some("kept"), Some("picked")), true));
+    assert_eq!((clipboard.now, clipboard.restored, clipboard.answered_at), (text("kept"), 1, POLL * 2));
+}
+
+#[test]
+fn a_second_request_after_a_copy_nobody_signed_puts_that_copy_back() {
+    let mut clipboard = unowned(text("482913"));
+    let (_, _, unfinished) = clipboard.start(None);
+    let left = clipboard.finish(unfinished.unwrap(), true).unwrap();
+    let resumed = clipboard.resume(left);
+    clipboard.source = Source::Target;
+    clipboard.copies = Some(text("second"));
+    let (answer, _, _) = clipboard.start(resumed);
+    assert_eq!(answer, copied(Some("482913"), Some("second")));
+    assert_eq!((clipboard.now, clipboard.restored), (text("482913"), 1));
 }
 
 #[test]
