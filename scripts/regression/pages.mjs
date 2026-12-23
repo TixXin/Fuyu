@@ -139,6 +139,7 @@ export const PAGES = [
   "screenshot/screenshot-measure.html",
   "screenshot/screenshot-escape.html",
   "screenshot/screenshot-record.html",
+  "screenshot/screenshot-finish-once.html",
   "screenshot/recording-notice.html",
   "plugin/local-api-activities.html",
   "island/island-lab.html",

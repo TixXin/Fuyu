@@ -88,9 +88,10 @@ export function ScreenshotOverlay() {
   }, [choosing, resetAnnotations]);
 
   const { items } = annotations;
+  const finishing = useRef<number | null>(null);
   const finish = useCallback((action: ScreenshotAction, alsoCopy = false) => {
     const picture = canvasRef.current;
-    if (!chosen || !picture || (items.length > 0 && !drawn)) return;
+    if (leaving || !session || finishing.current === session.id || !chosen || !picture || (items.length > 0 && !drawn)) return;
     const area = annotationArea(items, chosen);
     const image = area ? composeArea(picture, area, chosen, items) : null;
     const patch = area && image ? { at: area, image } : null;
@@ -99,13 +100,19 @@ export function ScreenshotOverlay() {
     const save = action === "save" ? { ...saveTargetOf(loadScreenshotSettings(), t.saveFolderName), windowShadow: shadowId, alsoCopy, beautify: look }
       : action === "record" ? { folderName: t.recordFolderName, record: { ...loadScreenshotSettings().record, format: gif ? "gif" as const : "mp4" as const } }
       : { windowShadow: shadowId, beautify: look };
-    if (session) saveLastRegion({ window: overlayLabel(), width: session.width, height: session.height, rect: chosen });
+    saveLastRegion({ window: overlayLabel(), width: session.width, height: session.height, rect: chosen });
     if (action === "pin") setLeaving(true);
-    finishScreenshot(chosen, patch, action, save).catch((error: unknown) => {
-      setLeaving(false);
-      setNotice(errorText(error));
-    });
-  }, [chosen, items, drawn, canvasRef, errorText, gif, selectedWindow, windowShadow, beautify, session, t]);
+    finishing.current = session.id;
+    finishScreenshot(chosen, patch, action, save)
+      .catch((error: unknown) => {
+        if (finishing.current !== session.id) return;
+        setLeaving(false);
+        setNotice(errorText(error));
+      })
+      .finally(() => {
+        if (finishing.current === session.id) finishing.current = null;
+      });
+  }, [leaving, chosen, items, drawn, canvasRef, errorText, gif, selectedWindow, windowShadow, beautify, session, t]);
   const changeBeautify = useCallback((style: BeautifyStyle) => {
     setBeautify(style);
     saveBeautify(style);
