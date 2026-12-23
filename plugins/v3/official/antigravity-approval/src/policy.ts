@@ -31,10 +31,12 @@ export const WATCHED_TOOL = "run_command";
 export const MAX_READ_CHARS = 16 * 1024;
 const DENY_REASON = "Denied on the Fuyu island";
 
-export type NoAnswer = "unasked" | "late" | "failed";
+export type NoAnswer = "unasked" | "late" | "expired" | "failed" | "stopped";
 const NO_ANSWER_REASONS: Record<NoAnswer, string> = {
   unasked: "Not run: too many commands were waiting for approval on the Fuyu island, so nobody could be asked about this one in time. Wait until the earlier ones are answered, then try again.",
   late: "Not run: nobody answered on the Fuyu island in time. Tell the user it is waiting for their approval before trying again.",
+  expired: "Not run: the time to answer on the Fuyu island ran out. Tell the user it is waiting for their approval before trying again.",
+  stopped: "Not run: approval on the Fuyu island stopped or restarted before anyone answered. Try again, and tell the user if it happens again.",
   failed: "Not run: Fuyu could not show this command for approval. Tell the user before trying again.",
 };
 

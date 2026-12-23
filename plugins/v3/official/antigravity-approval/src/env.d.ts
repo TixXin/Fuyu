@@ -40,6 +40,7 @@ declare module "node:http" {
   export interface ServerResponse {
     writeHead(status: number, headers?: Record<string, string>): this;
     end(body?: string): void;
+    on(event: "close" | "finish", listener: () => void): this;
   }
   export interface Server {
     listen(port: number, host: string, callback: () => void): this;

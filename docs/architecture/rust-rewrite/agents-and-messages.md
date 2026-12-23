@@ -627,7 +627,7 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 - **回空对象或空输出 = 交回**；TRAE、TRAE CN、Droid 在用户点交回或没人能回答时回 `ask`，超时、审批没开时回 `{}`。
 - **命令**：`set_agent_approval_enabled`、`agent_approval_decide`（`allow` / `deny` / `allowAlways` / `acceptEdits` / `terminal` / `answer`；`allowSession` 只有插件的决定能用）、`agent_approval_pending`、`get_plugin_approval_grants`、`set_plugin_approval_grant`、`get_plugin_approval_audit`、`set_agent_approval_hotkeys`。
 - **事件**：`agent-approval-requested`、`agent-approval-closed`（原因 `decided`、`timeout`、`disconnected`、`handedBack`、`shutdown`、`answeredElsewhere`）、`agent-approval-plugin-grants-changed`、`agent-approval-hotkey`。
-- **插件接口 `approvals/v1`**：手机插件靠它收请求和回决定，每 10 秒最多 5 次，记录留最近 50 条。提交审批只接受 Antigravity：每插件最多 4 个在等、每 10 秒 10 个、输入 16 KB。调高权限要先存盘成功才生效，撤销立刻生效。Antigravity 插件（0.4.6 起）在自己这边排队：同时最多提交 4 条，同一会话一次一条，被限流就每秒再试；太长的命令截成开头和结尾、写明总长再提交，判断用全文。没弹出卡片的，「严格」和「AI 分诊」都拒绝并写明原因；弹了没人处理的，「严格」拒绝、「AI 分诊」交回；审批关着时照旧交回。
+- **插件接口 `approvals/v1`**：手机插件靠它收请求和回决定，每 10 秒最多 5 次，记录留最近 50 条。提交审批只接受 Antigravity：每插件最多 4 个在等、每 10 秒 10 个、输入 16 KB。调高权限要先存盘成功才生效，撤销立刻生效。Antigravity 插件（0.4.6 起）在自己这边排队：同时最多提交 4 条，同一会话一次一条，被限流就每秒再试；太长的命令截成开头和结尾、写明总长再提交，判断用全文。没弹出卡片的、138 秒到了卡片还没等满 2 分钟的、等的时候插件停下或重启的，「严格」和「AI 分诊」都拒绝并写明原因；卡片等满 2 分钟没人处理的，「严格」拒绝、「AI 分诊」交回；对方先断开又还没提交的直接出队；审批关着时照旧交回。
 - **提问上限**（手机 / 插件作答）：32 题、每题 32 个选项、题目 4000 字、选项 500 字、选项说明 2000 字、回答 2000 字。题目或选项超出时手机不能答，岛上照样能答。
 - **`ask_user`**：`fuyu mcp` → 本机接口 `POST /v1/ask`。
 - **Antigravity 插件**：装在 `~/.gemini/config/plugins/fuyu-antigravity-approval/`，停用或卸载时删掉；每次启动换端口和密钥。

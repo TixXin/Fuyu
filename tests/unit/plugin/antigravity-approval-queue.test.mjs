@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import fs, { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -36,7 +37,9 @@ function island() {
   };
 }
 
-async function start(t, approvals, mode) {
+const settledRequests = () => new Promise((resolve) => setTimeout(resolve, 60));
+
+async function start(t, approvals, mode, dataDir) {
   const home = mkdtempSync(join(tmpdir(), "fuyu-agy-queue-"));
   mkdirSync(join(home, ".gemini"));
   const before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
@@ -44,6 +47,7 @@ async function start(t, approvals, mode) {
   process.env.USERPROFILE = home;
   let dispose = async () => {};
   const host = runOfficialHost(t, apply, {
+    dataDir,
     services: { "approvals/v1": approvals, "ai/v1": { status: async () => ({ ready: false, local: false }) } },
     extras: { effect: (run) => (dispose = run()) },
   });
@@ -55,15 +59,16 @@ async function start(t, approvals, mode) {
     }
     rmSync(home, { recursive: true, force: true });
   });
-  await host.call(METHODS.setConfig, { mode });
+  if (mode) await host.call(METHODS.setConfig, { mode });
+  else await host.call(METHODS.state);
   const { port, key } = JSON.parse(readFileSync(layoutOf(home).target, "utf8"));
-  const ask = async (command, { session = "c", cwd } = {}) => {
+  const ask = async (command, { session = "c", cwd, signal } = {}) => {
     const body = JSON.stringify({ conversationId: session, ...(cwd ? { cwd } : {}), toolCall: { name: "run_command", args: { CommandLine: command } } });
-    const response = await fetch(`http://127.0.0.1:${port}/pre-tool-use`, { method: "POST", headers: { "x-fuyu-key": key }, body });
+    const response = await fetch(`http://127.0.0.1:${port}/pre-tool-use`, { method: "POST", headers: { "x-fuyu-key": key }, body, signal });
     const text = await response.text();
     return text ? JSON.parse(text) : null;
   };
-  return { host, ask };
+  return { host, ask, stop: () => dispose() };
 }
 
 async function until(check, what) {
@@ -154,21 +159,129 @@ test("without an answer each mode does what it says", async (t) => {
   }
 });
 
-test("a card nobody touches is answered before the hook stops waiting", async (t) => {
+test("a card that comes late is refused when the hook has to answer, in both modes", async (t) => {
+  for (const mode of ["strict", "triage"]) {
+    await t.test(mode, async (t) => {
+      const cards = island();
+      const { host, ask } = await start(t, cards, mode);
+      const first = ask("rm -rf one");
+      await until(() => cards.open.size === 1, "the first card shows");
+      const second = ask("rm -rf two");
+      await settledRequests();
+      await host.advance(60_000);
+      cards.answer({ decision: "allow" });
+      await first;
+      await until(() => cards.shown.length === 2, "the second card shows");
+      let done = false;
+      void second.then(() => (done = true));
+      await host.advance(58_000);
+      await host.advance(19_000);
+      await settledRequests();
+      assert.equal(done, false);
+      await host.advance(1_000);
+      const result = await second;
+      assert.equal(result.decision, "deny");
+      assert.match(result.reason, /ran out/);
+      assert.equal((await host.call(METHODS.state)).recent[0].verdict, "unanswered");
+    });
+  }
+});
+
+test("commands still waiting get an answer by the chosen mode when the plugin stops", async (t) => {
+  for (const mode of ["strict", "triage"]) {
+    await t.test(mode, async (t) => {
+      const cards = island();
+      const { ask, stop } = await start(t, cards, mode);
+      const replies = Array.from({ length: 6 }, (_, index) => ask(`rm -rf part-${index}`, { session: `s${index}` }));
+      await until(() => cards.open.size === 4, "the cards show");
+      await settledRequests();
+      await stop();
+      for (const result of await Promise.all(replies)) {
+        assert.equal(result?.decision, "deny");
+        assert.match(result.reason, /stopped or restarted/);
+      }
+      assert.equal(cards.shown.length, 4);
+    });
+  }
+});
+
+test("turning approval off hands the waiting commands back", async (t) => {
   const cards = island();
   const { host, ask } = await start(t, cards, "strict");
   const reply = ask("npm install");
   await until(() => cards.open.size === 1, "the card shows");
-  let done = false;
-  void reply.then(() => (done = true));
-  await host.advance(118_000);
-  await host.advance(19_000);
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.equal(done, false);
-  await host.advance(1_000);
-  const result = await reply;
-  assert.equal(result.decision, "deny");
-  assert.match(result.reason, /nobody answered/);
+  await host.call(METHODS.setConfig, { mode: "turbo" });
+  assert.equal(await reply, null);
+});
+
+test("reading the settings back does not cut off a command that is waiting", async (t) => {
+  const real = fs.readFileSync;
+  const release = () => {
+    fs.readFileSync = real;
+    syncBuiltinESMExports();
+  };
+  t.after(release);
+  t.mock.method(console, "warn", () => {});
+  const dataDir = mkdtempSync(join(tmpdir(), "fuyu-agy-back-"));
+  t.after(() => rmSync(dataDir, { recursive: true, force: true }));
+  for (const [mode, handedBack] of [["triage", false], ["turbo", true]]) {
+    writeFileSync(join(dataDir, "config.json"), JSON.stringify({ mode }));
+    fs.readFileSync = (path, ...rest) => {
+      if (String(path).startsWith(dataDir)) throw Object.assign(new Error("held"), { code: "EBUSY" });
+      return real(path, ...rest);
+    };
+    syncBuiltinESMExports();
+    const cards = island();
+    const { host, ask, stop } = await start(t, cards, null, dataDir);
+    const reply = ask("rm -rf dist");
+    await until(() => cards.open.size === 1, "the card shows");
+    release();
+    await host.advance(16_000);
+    assert.equal((await host.call(METHODS.state)).config.mode, mode);
+    if (!handedBack) cards.answer({ decision: "allow" });
+    assert.deepEqual(await reply, handedBack ? null : { decision: "allow" });
+    await stop();
+  }
+});
+
+test("a waiting command the other side gave up on leaves the line", async (t) => {
+  const cards = island();
+  const { ask } = await start(t, cards, "strict");
+  const first = ask("npm install one");
+  await until(() => cards.open.size === 1, "the first card shows");
+  const left = new AbortController();
+  const second = ask("npm install two", { signal: left.signal });
+  await settledRequests();
+  const third = ask("npm install three");
+  await settledRequests();
+  left.abort();
+  await assert.rejects(second);
+  await settledRequests();
+  cards.answer({ decision: "allow" });
+  await first;
+  await until(() => cards.shown.length === 2, "the next card shows");
+  assert.equal(cards.shown[1].toolInput.command, "npm install three");
+  cards.answer({ decision: "allow" });
+  assert.deepEqual(await third, { decision: "allow" });
+});
+
+test("a command given up while it is being retried makes room at once", async (t) => {
+  const tried = [];
+  const { ask } = await start(t, { submit: async ({ toolInput }) => {
+    tried.push(toolInput.command);
+    if (toolInput.command.endsWith("one")) throw rateLimited();
+    return { decision: "allow" };
+  } }, "strict");
+  const left = new AbortController();
+  const first = ask("npm install one", { signal: left.signal });
+  await until(() => tried.length === 1, "it is submitted");
+  const second = ask("npm install two");
+  await settledRequests();
+  left.abort();
+  await assert.rejects(first);
+  await until(() => tried.length === 2, "the next one is submitted");
+  assert.deepEqual(await second, { decision: "allow" });
+  assert.deepEqual(tried, ["npm install one", "npm install two"]);
 });
 
 test("a command whose turn never comes is refused with a reason", async (t) => {

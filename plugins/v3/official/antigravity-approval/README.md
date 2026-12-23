@@ -42,9 +42,12 @@ Antigravity 只有 `PreToolUse` 钩子、没有审批钩子，所以浮屿主程
 
 | 情况 | 严格 | AI 分诊 |
 |---|---|---|
-| 卡片弹了，2 分钟左右没人处理 | 拒绝，Antigravity 会看到原因 | 交回 Antigravity |
-| 排队太久没轮到，或者没能弹出卡片 | 拒绝，Antigravity 会看到原因 | 拒绝，Antigravity 会看到原因 |
+| 卡片在岛上等满 2 分钟没人处理 | 拒绝，Antigravity 会看到原因 | 交回 Antigravity |
+| 排队太久没轮到、轮到得晚等不满 2 分钟，或者没能弹出卡片 | 拒绝，Antigravity 会看到原因 | 拒绝，Antigravity 会看到原因 |
+| 等的时候插件更新、停用或重启 | 拒绝，Antigravity 会看到原因 | 拒绝，Antigravity 会看到原因 |
 | 浮屿没开、审批关着、岛暂时不弹卡片（勿扰、游戏模式等）、应答核对不上 | 交回 Antigravity | 交回 Antigravity |
+
+轮到得晚的命令已经拒绝以后，卡片可能还在岛上留一会儿，这时点什么都不再起作用。
 
 交回以后由 Antigravity 自己的设置决定：它设成要确认，就在它那边问你；它设成自动执行（TURBO、`always-proceed`），命令会直接跑。想要「没人点就不跑」，请把 Antigravity 自己也设成要确认。
 
@@ -123,9 +126,12 @@ When many commands need approval at once, they wait in line and are asked one by
 
 | Case | Strict | AI triage |
 |---|---|---|
-| The card was shown and nobody answered within about 2 minutes | Denied, and Antigravity sees why | Handed back to Antigravity |
-| It waited in line too long, or the card could not be shown | Denied, and Antigravity sees why | Denied, and Antigravity sees why |
+| The card was on the island for the full 2 minutes and nobody answered | Denied, and Antigravity sees why | Handed back to Antigravity |
+| It waited in line too long, its turn came too late for the full 2 minutes, or the card could not be shown | Denied, and Antigravity sees why | Denied, and Antigravity sees why |
+| The plugin was updated, turned off or restarted meanwhile | Denied, and Antigravity sees why | Denied, and Antigravity sees why |
 | Fuyu or its approvals are off, the island isn't showing cards for now (Do Not Disturb, game mode and so on), or the answer can't be verified | Handed back to Antigravity | Handed back to Antigravity |
+
+When a command whose turn came late has been denied, its card can stay on the island for a moment; clicking it then changes nothing.
 
 Once handed back, Antigravity's own settings apply: if it is set to ask, it asks you there; if it is set to run on its own (TURBO, `always-proceed`), the command runs. If you want "no answer means it doesn't run", set Antigravity itself to ask.
 

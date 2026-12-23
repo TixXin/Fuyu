@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { aiV1, approvalsV1 } from "@fuyu/plugin-services";
 import { openOwnFile, storedObject, type LoadedFile } from "../../../../../packages/own-data-file/src/index.mjs";
-import { ANSWER_WITHIN_MS, createAsker } from "./askIsland.ts";
+import { ANSWER_WITHIN_MS, createAsker, type Asked } from "./askIsland.ts";
 import { createRequestCheck, NONCE_HEADER, sameText, SIGNATURE_HEADER, signReply } from "./hookAuth.ts";
 import { antigravityPresent, install, installed, layoutOf, MAX_INPUT_BYTES, uninstall, type Layout } from "./install.ts";
 import { bindLocale, currentLocale } from "./locale.ts";
@@ -73,12 +73,14 @@ export function apply(ctx: Context) {
     locale: currentLocale,
     every: (run, ms) => ctx.setInterval(run, ms),
     back: (loaded) => {
+      const before = config.mode;
       config = configOf(loaded);
-      void restart();
+      void followMode(before);
     },
   });
   let config = configOf(file.load());
   let server: Server | null = null;
+  const pending = new Set<() => Promise<void>>();
   let disposed = false;
   let problem: ProblemCode | null = null;
   let recent: RecentCall[] = [];
@@ -146,7 +148,7 @@ export function apply(ctx: Context) {
     return reply;
   };
 
-  const judge = async (raw: string): Promise<HookReply> => {
+  const judge = async (raw: string, asker: Asked): Promise<HookReply> => {
     const until = Date.now() + ANSWER_WITHIN_MS;
     let call: ToolCall | null = null;
     try {
@@ -168,14 +170,15 @@ export function apply(ctx: Context) {
       }
     }
     try {
-      const result = await askIsland(submissionFor(call, currentLocale()), until);
+      const result = await askIsland(submissionFor(call, currentLocale()), until, asker);
+      if (result.kind === "dropped") return null;
       if (result.kind !== "answered") return withoutAnswer(call, result.kind);
       if (problem === "no-approvals") problem = null;
       note(call, result.outcome.decision);
       return replyFor(result.outcome);
     } catch (error) {
       const code = (error as { code?: unknown } | null)?.code;
-      if (code !== "not-ready") return withoutAnswer(call, code === "timeout" ? "late" : "failed");
+      if (code !== "not-ready") return withoutAnswer(call, code === "timeout" ? "expired" : "failed");
       problem = "no-approvals";
       note(call, "ask");
       return null;
@@ -188,6 +191,30 @@ export function apply(ctx: Context) {
     res.writeHead(200, { ...(text ? { "content-type": "application/json" } : {}), ...(signature ? { [SIGNATURE_HEADER]: signature } : {}) });
     res.end(text);
   };
+
+  const replyOnce = (raw: string, res: ServerResponse) =>
+    new Promise<HookReply>((resolve) => {
+      const asker: Asked = { gone: false, onGone: null };
+      const leave = () => {
+        asker.gone = true;
+        asker.onGone?.();
+      };
+      const sent = new Promise<void>((done) => {
+        res.on("finish", done);
+        res.on("close", done);
+      });
+      const stopNow = () => {
+        resolve(replyWithoutAnswer("stopped", config.mode));
+        leave();
+        return sent;
+      };
+      pending.add(stopNow);
+      void sent.then(() => {
+        pending.delete(stopNow);
+        leave();
+      });
+      judge(raw, asker).then(resolve, () => resolve(replyWithoutAnswer("failed", config.mode)));
+    });
 
   const refuse = (res: ServerResponse) => {
     res.writeHead(404);
@@ -204,7 +231,7 @@ export function apply(ctx: Context) {
           const nonce = req.headers[NONCE_HEADER];
           const bySignature = signed(nonce, req.headers[SIGNATURE_HEADER], raw);
           if (!bySignature && !sameText(req.headers["x-fuyu-key"], key)) return refuse(res);
-          const reply = await judge(raw).catch(() => replyWithoutAnswer("failed", config.mode));
+          const reply = await replyOnce(raw, res);
           answer(res, reply, (text) => (bySignature ? signReply(key, nonce as string, raw, text) : null));
         });
       });
@@ -225,10 +252,10 @@ export function apply(ctx: Context) {
     const current = server;
     server = null;
     if (current) {
-      await new Promise<void>((resolve) => {
-        current.close(() => resolve());
-        (current as Server & { closeAllConnections?: () => void }).closeAllConnections?.();
-      });
+      const closed = new Promise<void>((resolve) => current.close(() => resolve()));
+      while (pending.size > 0) await Promise.all([...pending].map((stopNow) => stopNow()));
+      (current as Server & { closeAllConnections?: () => void }).closeAllConnections?.();
+      await closed;
     }
   }
 
@@ -264,6 +291,11 @@ export function apply(ctx: Context) {
     return chain;
   };
 
+  const followMode = async (before: ApprovalMode) => {
+    if ((before === "turbo") !== (config.mode === "turbo") || (config.mode !== "turbo" && server === null)) await restart();
+    else publish();
+  };
+
   ctx.clients.handle(METHODS.state, async () => {
     await chain;
     await Promise.all([readAi(), recheckApprovals()]);
@@ -277,11 +309,7 @@ export function apply(ctx: Context) {
     file.save(next);
     settingsLost = false;
     config = next;
-    if ((before.mode === "turbo") !== (config.mode === "turbo") || (config.mode !== "turbo" && server === null)) {
-      await restart();
-    } else {
-      publish();
-    }
+    await followMode(before.mode);
     return snapshot();
   });
 

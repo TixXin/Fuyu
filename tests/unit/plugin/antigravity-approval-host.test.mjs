@@ -332,3 +332,28 @@ test("approval decisions, triage timeout, service errors and disconnects keep th
     assert.deepEqual(await runRelay(join(deadDir, "relay.mjs"), toolPayload("npm install")), { code: 0, out: "" });
   });
 });
+
+test("the real hook script gets a signed answer when the plugin host stops while a command waits", async () => {
+  const built = await build(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, "built-stop") });
+  await withFakeHome("stop", async (_home, layout) => {
+    let shown = 0;
+    const host = await createTestHost({
+      plugin: built.outDir,
+      services: [
+        [approvalsV1, { submit: () => { shown += 1; return new Promise(() => {}); } }],
+        [aiV1, { status: async () => ({ ready: false, local: false }) }],
+      ],
+    });
+    await host.call(METHODS.setConfig, { mode: "strict" }, { window: "settings" });
+    const waiting = runRelay(layout.relay, toolPayload("npm install"));
+    const deadline = Date.now() + 5000;
+    while (shown === 0 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(shown, 1);
+    await host.stop();
+    const { code, out } = await waiting;
+    assert.equal(code, 0);
+    assert.equal(JSON.parse(out).decision, "deny");
+    assert.match(JSON.parse(out).reason, /stopped or restarted/);
+    assert.equal(installed(layout), false);
+  });
+});
