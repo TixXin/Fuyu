@@ -174,8 +174,8 @@ fn a_changed_codex_connection_says_the_new_hooks_need_trust() {
         format_auto_hook_reminder(&of(before), &of(HookInstallState::Current), &targets, locale).unwrap().detail.unwrap()
     };
     for before in [HookInstallState::Outdated, HookInstallState::NotInstalled] {
-        assert!(detail(before, Locale::Chinese).contains("/hooks 里信任浮屿的新条目"));
-        assert!(detail(before, Locale::English).contains("trust Fuyu's new entries in /hooks"));
+        assert!(detail(before, Locale::Chinese).contains("「Hooks need review」时，选「Trust all and continue」"));
+        assert!(detail(before, Locale::English).contains("shows “Hooks need review”, choose “Trust all and continue”"));
     }
     assert_eq!(detail(HookInstallState::Current, Locale::Chinese), "重启后生效。");
 }

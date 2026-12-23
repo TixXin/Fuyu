@@ -187,8 +187,8 @@ pub fn format_auto_hook_reminder(
     let detail = match (locale, codex_changed) {
         (Locale::Chinese, false) => "重启后生效。",
         (Locale::English, false) => "Restart to apply.",
-        (Locale::Chinese, true) => "重启后生效。Codex 还要在 /hooks 里信任浮屿的新条目。",
-        (Locale::English, true) => "Restart to apply. In Codex, also trust Fuyu's new entries in /hooks.",
+        (Locale::Chinese, true) => "重启后生效。Codex 重新打开后出现「Hooks need review」时，选「Trust all and continue」。",
+        (Locale::English, true) => "Restart to apply. When Codex then shows “Hooks need review”, choose “Trust all and continue”.",
     }
     .to_owned();
     let suffix = done.join(",");
