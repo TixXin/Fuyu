@@ -50,6 +50,7 @@ const zhCN = {
     if (code === "into-self") return "不能将文件夹移动或复制到自身内部。";
     if (code === "not-found") return "文件已不存在，请刷新。";
     if (code === "outside-drive") return "仅允许操作当前已挂载的外部存储内的文件。";
+    if (code === "drive-changed") return "这块盘刚才换过或拔掉了，没有动任何文件。看清现在是哪块盘再操作。";
     return `操作失败：${code}`;
   },
   freeSpace: (free: string, total: string) => `可用 ${free} / ${total}`,
@@ -118,6 +119,7 @@ const en: typeof zhCN = {
     if (code === "into-self") return "Cannot copy or move a folder into itself.";
     if (code === "not-found") return "That item no longer exists. Try refreshing.";
     if (code === "outside-drive") return "Operations are restricted to mounted external drives.";
+    if (code === "drive-changed") return "This drive was just swapped or unplugged, so nothing was touched. Check which drive is in before trying again.";
     return `Action failed: ${code}`;
   },
   freeSpace: (free: string, total: string) => `${free} free / ${total}`,

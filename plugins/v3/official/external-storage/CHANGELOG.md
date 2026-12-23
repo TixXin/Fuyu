@@ -4,9 +4,11 @@
 
 - 盘上的文件夹链接指到别处时，不再能经过它删除、重命名或剪切那边的文件；删掉链接本身不动它指向的内容。
 - 剪切到另一块盘时，只删掉已经复制好、核对过大小并写进磁盘的文件；复制期间新写进来或改过的留在原处，并告诉你还剩几项。
+- 几秒内换了另一块盘时，之前留下的「确认删除」、剪切和复制不会作用到新盘；动手前会再核对一次是不是同一块盘。
 
 - A folder link on the drive that points elsewhere can no longer be used to delete, rename or cut the files there. Deleting the link itself leaves what it points at alone.
 - Cutting to another drive now removes only files that were copied, checked for size and written to disk. Anything added or changed during the copy stays where it was, and you are told how many items are left.
+- When another drive takes the place of the last one within seconds, a pending delete confirmation, cut or copy no longer applies to it: the drive is checked again right before anything is changed.
 
 ## 1.0.5
 
