@@ -6,6 +6,7 @@ export const MAX_SCREENSHOT_TEXT = 8000;
 export const MAX_IMAGE_SIDE = 1600;
 export const MAX_QUESTION = 2000;
 const MAX_SENT_TURNS = 8;
+export const MAX_SENT_CHARACTERS = 19_000;
 const MAX_CONSENTS = 32;
 
 export type ScreenshotSource = { kind: "image"; image: string } | { kind: "text"; text: string };
@@ -72,10 +73,22 @@ function opening(source: ScreenshotSource, question: string): AiMessage {
 }
 
 export function screenshotMessages(source: ScreenshotSource, done: readonly SentTurn[], question: string): AiMessage[] {
-  const answered = done.filter((turn) => turn.answer.trim());
-  if (answered.length === 0) return [opening(source, question)];
-  const [first, ...rest] = answered;
-  const kept = rest.slice(-(MAX_SENT_TURNS - 1));
+  const [opener, ...rest] = done.filter((turn) => turn.answer.trim());
+  let room = MAX_SENT_CHARACTERS - (opening(source, question).text ?? "").length;
+  const fits = (turn: SentTurn) => {
+    const size = turn.question.length + turn.answer.length;
+    if (size > room) return false;
+    room -= size;
+    return true;
+  };
+  const kept: SentTurn[] = [];
+  const isOpenerKept = opener !== undefined && fits(opener);
+  for (const turn of rest.slice(-(MAX_SENT_TURNS - 1)).reverse()) {
+    if (!fits(turn)) break;
+    kept.unshift(turn);
+  }
+  const first = isOpenerKept ? opener : kept.shift();
+  if (!first) return [opening(source, question)];
   return [
     opening(source, first.question),
     { role: "assistant", text: first.answer },
