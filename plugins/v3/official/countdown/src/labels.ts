@@ -3,7 +3,14 @@ import { formatLunarDate } from "./lunar.ts";
 import type { CountdownItem } from "./model.ts";
 import { text } from "./text.ts";
 
+export function repeatLabel(item: CountdownItem): string {
+  const rule = item.repeatRule;
+  if (!rule) return item.repeat ? text.repeatShort : "";
+  return rule.every === "month" ? text.monthlyShort(Number(item.date.slice(8))) : text.weeklyShort(rule.weekdays);
+}
+
 export function formatItemDate(item: CountdownItem, at: number, includeSolar = true): string {
+  if (item.repeatRule && item.kind !== "anniversary") return effectiveDate(item, at);
   if (item.calendar !== "lunar") return item.date;
   const lunar = resolveLunarRef(item);
   if (!lunar) return item.date;

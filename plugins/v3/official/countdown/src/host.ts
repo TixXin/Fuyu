@@ -5,7 +5,6 @@ import type { Context } from "@fuyu/plugin-base";
 import { messagesV1 } from "@fuyu/plugin-services";
 import { bindLocale, currentLocale } from "./locale.ts";
 import { registerCountdownService } from "./countdownService.ts";
-import { effectiveDate } from "./days.ts";
 import {
   MAX_ITEMS,
   METHODS,
@@ -21,12 +20,14 @@ import {
   sanitizeBackground,
   toView,
   togglePin,
+  withRepeat,
   type CountdownSettings,
   type CountdownSnapshot,
   type ItemDraft,
   type StoredCountdown,
 } from "./model.ts";
 import { dueReminders, markReminded, type DueReminder } from "./reminders.ts";
+import { cleanRepeatRule } from "./repeat.ts";
 import { text } from "./text.ts";
 
 export const name = "@fuyu/countdown";
@@ -45,9 +46,14 @@ function readStored(file: string): StoredCountdown {
   }
 }
 
-function notice(due: DueReminder, at: number): { title: string; body: string } {
+function requireRepeat(draft: ItemDraft | undefined) {
+  const rule = draft?.repeatRule;
+  if (rule !== undefined && rule !== null && !cleanRepeatRule(rule)) throw new Error("Invalid repeat");
+}
+
+function notice(due: DueReminder): { title: string; body: string } {
   const { item } = due;
-  if (due.type === "ahead") return { title: text.remindAheadTitle(item.title, due.days), body: text.remindAheadBody(effectiveDate(item, at)) };
+  if (due.type === "ahead") return { title: text.remindAheadTitle(item.title, due.days), body: text.remindAheadBody(due.date) };
   const title = due.years > 0 ? text.remindTodayYears(item.title, due.years) : text.remindTodayTitle(item.title);
   return { title, body: text.remindTodayBody };
 }
@@ -128,7 +134,7 @@ export function apply(ctx: Context) {
       const at = Date.now();
       for (const entry of dueReminders(stored.items.map(toView), settings(), stored.reminded, at)) {
         const sent = await messages
-          .notify({ source: name, pluginId: name, ...notice(entry, at), durationMs: 10_000 })
+          .notify({ source: name, pluginId: name, ...notice(entry), durationMs: 10_000 })
           .then(() => true, () => false);
         if (!sent) break;
         stored.reminded = markReminded(stored.reminded, [entry.item.id], at);
@@ -150,22 +156,27 @@ export function apply(ctx: Context) {
     const title = cleanTitle(params?.title);
     const resolved = resolveDateDraft(params ?? {});
     if (!title || !resolved) throw new Error("Invalid title or date");
+    requireRepeat(params);
     if (stored.items.length >= MAX_ITEMS) throw new Error(`At most ${MAX_ITEMS} dates`);
     const id = randomUUID();
     return mutate(() => {
       stored.items = [
         ...stored.items,
-        {
-          id,
-          title,
-          date: resolved.date,
-          ...(resolved.calendar === "lunar" && resolved.lunar ? { calendar: "lunar" as const, lunar: resolved.lunar } : {}),
-          pinned: stored.items.length === 0,
-          kind: cleanKind(params?.kind),
-          repeat: params?.repeat === true,
-          bgRev: null,
-          backgroundDataUrl: null,
-        },
+        withRepeat(
+          {
+            id,
+            title,
+            date: resolved.date,
+            ...(resolved.calendar === "lunar" && resolved.lunar ? { calendar: "lunar" as const, lunar: resolved.lunar } : {}),
+            pinned: stored.items.length === 0,
+            kind: cleanKind(params?.kind),
+            repeat: false,
+            bgRev: null,
+            backgroundDataUrl: null,
+          },
+          params?.repeat === true,
+          params?.repeatRule,
+        ),
       ];
       delete stored.sample;
       quiet(id);
@@ -174,6 +185,7 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.update, (params?: ItemDraft & { id?: string }) => {
     const id = idOf(params);
+    requireRepeat(params);
     return mutate(() => {
       stored.items = stored.items.map((item) => (item.id === id ? applyDraft(item, params ?? {}) : item));
       delete stored.sample;

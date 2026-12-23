@@ -1,5 +1,13 @@
 import { currentLocale, onLocaleChange } from "./locale.ts";
 
+function ordinal(day: number): string {
+  if (day > 10 && day < 14) return `${day}th`;
+  return `${day}${["th", "st", "nd", "rd"][day % 10] ?? "th"}`;
+}
+
+const EN_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const ZH_DAYS = ["日", "一", "二", "三", "四", "五", "六"];
+
 const en = {
   isZh: false,
   title: "Day counter",
@@ -41,8 +49,23 @@ const en = {
   lunarMonth: "Lunar month",
   lunarDay: "Lunar day",
   solarPreview: (date: string) => `Solar ${date}`,
-  repeat: "Repeat every year",
+  startLabel: "Start date",
+  repeat: "Repeat",
+  repeatNone: "Never",
+  repeatYear: "Yearly",
+  repeatMonth: "Monthly",
+  repeatWeek: "Weekly",
   repeatShort: "Yearly",
+  monthlyShort: (day: number) => `Monthly on the ${ordinal(day)}`,
+  weeklyShort: (days: readonly number[]) => (days.length === 7 ? "Every day" : `Weekly on ${days.map((day) => EN_DAYS[day]).join(", ")}`),
+  weekdays: "Days of the week",
+  weekdayNames: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+  weekdayChips: EN_DAYS,
+  weekdaysNeeded: "Pick at least one day of the week.",
+  weeklyHint: (next: string) => `Counts from the date you picked. Next: ${next}.`,
+  monthlyHint: (day: number, next: string) => `Repeats on the ${ordinal(day)} of every month. Next: ${next}.`,
+  monthEndHint: (day: number, next: string) => `Repeats on the ${ordinal(day)} of every month. Next: ${next}. Months without a ${ordinal(day)} use their last day.`,
+  repeatSolarOnly: "Monthly and weekly repeats work with solar dates only.",
   background: "Background",
   pickBg: "Choose image…",
   clearBg: "Remove",
@@ -124,8 +147,23 @@ const zhCN: typeof en = {
   lunarMonth: "农历月",
   lunarDay: "农历日",
   solarPreview: (date: string) => `公历 ${date}`,
-  repeat: "每年重复",
+  startLabel: "开始日期",
+  repeat: "重复",
+  repeatNone: "不重复",
+  repeatYear: "每年",
+  repeatMonth: "每月",
+  repeatWeek: "每周",
   repeatShort: "每年",
+  monthlyShort: (day: number) => `每月 ${day} 日`,
+  weeklyShort: (days: readonly number[]) => (days.length === 7 ? "每天" : `每周${days.map((day) => ZH_DAYS[day]).join("、")}`),
+  weekdays: "星期",
+  weekdayNames: ZH_DAYS.map((day) => `周${day}`),
+  weekdayChips: ZH_DAYS,
+  weekdaysNeeded: "至少选一天。",
+  weeklyHint: (next: string) => `从所选日期开始算，下次是 ${next}。`,
+  monthlyHint: (day: number, next: string) => `每月 ${day} 日重复，下次是 ${next}。`,
+  monthEndHint: (day: number, next: string) => `每月 ${day} 日重复，下次是 ${next}。没有 ${day} 日的月份，算在当月最后一天。`,
+  repeatSolarOnly: "每月和每周重复只支持公历。",
   background: "背景图",
   pickBg: "选择图片…",
   clearBg: "去掉",

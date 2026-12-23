@@ -9,6 +9,9 @@ export type FuyuCountdownLunarDate = {
   leap?: boolean;
 };
 
+/** `weekdays` uses 0 for Sunday to 6 for Saturday. */
+export type FuyuCountdownRepeatRule = { every: "month" } | { every: "week"; weekdays: number[] };
+
 export type FuyuCountdownEntry = {
   id: string;
   title: string;
@@ -21,7 +24,10 @@ export type FuyuCountdownEntry = {
   lunar?: FuyuCountdownLunarDate;
   pinned: boolean;
   kind: FuyuCountdownKind;
+  /** True only when the date repeats every year. */
   repeat: boolean;
+  /** Set when the date repeats monthly or weekly (@fuyu/countdown 1.5.0 and later); `effectiveDate` and `daysLeft` already follow it. */
+  repeatRule?: FuyuCountdownRepeatRule;
 };
 
 export type FuyuCountdownListResult = {

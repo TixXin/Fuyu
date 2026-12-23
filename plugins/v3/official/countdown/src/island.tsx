@@ -1,7 +1,7 @@
 import type { Context } from "@fuyu/plugin-base";
 import { useSyncExternalStore } from "react";
 import { CalendarIcon, ChevronIcon, SettingsIcon } from "./icons.tsx";
-import { barLabel, formatItemDate, heroLabel, rowLabel } from "./labels.ts";
+import { barLabel, formatItemDate, heroLabel, repeatLabel, rowLabel } from "./labels.ts";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { METHODS, barItem, pageView, readingOf, type CountdownItem, type CountdownSettings } from "./model.ts";
 import { PAGE_TITLE, text } from "./text.ts";
@@ -31,6 +31,7 @@ function Hero({
   onSettings: (() => unknown) | null;
 }) {
   const reading = readingOf(item, at);
+  const dateLine = [item.repeatRule ? repeatLabel(item) : "", formatItemDate(item, at)].filter(Boolean).join(" · ");
   const dim = reading.type === "past" && settings.pastMode === "dim";
   const className = ["fuyu-countdown__hero", background ? "fuyu-countdown__hero--image" : "", dim ? "is-dim" : ""]
     .filter(Boolean)
@@ -40,7 +41,7 @@ function Hero({
       <div className="fuyu-countdown__hero-shade">
         <div className="fuyu-countdown__hero-main">
           <span className="fuyu-countdown__hero-title">{item.title}</span>
-          {settings.showDate && <span className="fuyu-countdown__hero-date">{formatItemDate(item, at)}</span>}
+          {settings.showDate && <span className="fuyu-countdown__hero-date">{dateLine}</span>}
         </div>
         <div className="fuyu-countdown__hero-right">
           <span className="fuyu-countdown__hero-days">{heroLabel(reading)}</span>

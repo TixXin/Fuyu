@@ -23,6 +23,7 @@ function toPublicEntry(item: CountdownItem, at: number): FuyuCountdownEntry {
     pinned: item.pinned,
     kind: item.kind,
     repeat: item.repeat,
+    ...(item.repeatRule ? { repeatRule: item.repeatRule } : {}),
   };
 }
 

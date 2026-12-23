@@ -271,6 +271,7 @@ last_reviewed: 2026-12-23
 | `data/actions/actions/*.fuyu-action.json`、`state.json`、`schedules.json` | 动作（文件名是 id 里的 `/` 换成 `~`，对不上的算坏，只列出不删）；`{ version: 1, confirmed, params, disabled, imported, revoked, pluginSaved, owners }`；`{ version: 1, lastTickAt, schedules: [{ id, enabled, offBy?, createdAt, updatedAt, lastRun }] }` | `state.json`、`schedules.json` 备份恢复；读不出时一个动作都不加载，也不写（`2e7c9b9a7`） |
 | `data/timer/timers.json` | `{ version: 1, timers: [] }` 计时器，≤12 | 备份恢复；读不出时不写，之后再合并 |
 | `data/@fuyu/mobile-bridge/devices.json` | `{ desktopId, room, devices: [{ id, name, publicKey, pairedAt, lastSeenAt, pairedName?, previousName?, renamedAt?, push? }] }`，≤16 台 | **坏了、或那一刻读不出：立刻换新的电脑 id 并盖掉原文件，手机全要重新配对**；别删 |
+| `data/@fuyu/countdown/countdown.json` | 官方倒数日插件的设置和 `items: [{ id, title, date, calendar?, lunar?, pinned, kind, repeat, repeatRule?, bgRev, backgroundDataUrl }]`，≤200 个。`repeat` 只表示每年重复；`repeatRule`（1.5.0 起）是 `{ every: "month" }` 或 `{ every: "week", weekdays }`（0 是周日，至少一天），有它时 `repeat` 是 `false`。每月按 `date` 的日子算，没有这天的月份落在当月最后一天，下个月回到原来的日子；每周从 `date` 起算；都只支持公历。1.4.3 及更早不认 `repeatRule`，当成不重复，保存一次后就丢 | 当空，下次写就盖掉 |
 | `data/` 下内置插件的 `focus-sessions.json`、`appearance.json` | 待办专注计时 `{ "<计时器>": { todoId, minutes } }`；主题市场的外观 `{ jellyfishStyle, themeMode, resolvedTheme, accentColor, appearanceMode, islandForm, at }` | 前一个备份恢复；后一个用默认 |
 
 JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<文件>.bad-<毫秒>`；读不出、或文件被别的程序改过，就拒绝写。

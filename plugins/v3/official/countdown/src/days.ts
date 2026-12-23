@@ -1,4 +1,5 @@
 import { lunarToSolarKey, solarToLunar, type LunarDate } from "./lunar.ts";
+import { nextByRule, type RepeatRule } from "./repeat.ts";
 
 export type CountdownKind = "countdown" | "anniversary";
 export type CalendarKind = "solar" | "lunar";
@@ -11,6 +12,7 @@ export type Datable = {
   pinned: boolean;
   kind?: CountdownKind;
   repeat?: boolean;
+  repeatRule?: RepeatRule;
 };
 
 export type Reading =
@@ -60,7 +62,8 @@ export function resolveLunarRef(item: Pick<Datable, "date" | "calendar" | "lunar
   return item.lunar ?? solarToLunar(item.date);
 }
 
-export function effectiveDate(item: Pick<Datable, "date" | "repeat" | "calendar" | "lunar">, at: number): string {
+export function effectiveDate(item: Pick<Datable, "date" | "repeat" | "repeatRule" | "calendar" | "lunar">, at: number): string {
+  if (item.repeatRule) return nextByRule(item.date, item.repeatRule, dateKeyOf(at));
   if (!item.repeat || daysDelta(item.date, at) >= 0) return item.date;
   if (item.calendar === "lunar") {
     const lunar = resolveLunarRef(item);
@@ -78,10 +81,10 @@ export function effectiveDate(item: Pick<Datable, "date" | "repeat" | "calendar"
   return daysDelta(thisYear, at) >= 0 ? thisYear : occurrenceIn(item.date, year + 1);
 }
 
-export function readItem(item: Pick<Datable, "date" | "repeat" | "kind" | "calendar" | "lunar">, at: number): Reading {
+export function readItem(item: Pick<Datable, "date" | "repeat" | "repeatRule" | "kind" | "calendar" | "lunar">, at: number): Reading {
   const since = daysDelta(item.date, at);
   if (item.kind === "anniversary" && since <= 0) return { type: "day", n: 1 - since };
-  const delta = daysDelta(effectiveDate(item, at), at);
+  const delta = item.kind === "anniversary" ? since : daysDelta(effectiveDate(item, at), at);
   if (delta === 0) return { type: "today" };
   return delta > 0 ? { type: "left", days: delta } : { type: "past", days: -delta };
 }
@@ -101,7 +104,7 @@ function rank(item: Datable, at: number): [number, number] {
   if (reading.type === "today") return [0, 0];
   if (reading.type === "left") return [0, reading.days];
   if (reading.type === "day") {
-    if (item.repeat) return [0, daysDelta(effectiveDate(item, at), at)];
+    if (item.repeat || item.repeatRule) return [0, daysDelta(effectiveDate(item, at), at)];
     return [1, reading.n];
   }
   return [2, reading.days];
