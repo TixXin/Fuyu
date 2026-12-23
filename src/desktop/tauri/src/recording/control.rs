@@ -140,7 +140,7 @@ fn finish_when_it_ends(app: &AppHandle, mut recording: Recording) -> Recording {
 
 pub(crate) fn start_now(app: &AppHandle, request: Request) -> Result<String, UserError> {
     let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
-    if active.is_some() {
+    if active.is_some() || state().phase == Phase::Recording {
         return Err(UserError::new("recording.busy", "A recording is already running."));
     }
     let videos = crate::system::videos_dir().ok_or_else(|| failed("The Videos folder is unavailable."))?;
@@ -220,12 +220,21 @@ pub(crate) fn stop(app: &AppHandle) -> Result<Option<Summary>, UserError> {
     stop_active(app)
 }
 
+fn resets_without_recording(phase: Phase) -> Result<bool, UserError> {
+    match phase {
+        Phase::Countdown => Ok(true),
+        Phase::Recording => Ok(false),
+        Phase::Idle => Err(idle()),
+    }
+}
+
 fn stop_active(app: &AppHandle) -> Result<Option<Summary>, UserError> {
     let recording = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner).take();
     let Some(recording) = recording else {
-        let counting = state().phase == Phase::Countdown;
-        set(app, State::default());
-        return if counting { Ok(None) } else { Err(idle()) };
+        if resets_without_recording(state().phase)? {
+            set(app, State::default());
+        }
+        return Ok(None);
     };
     let result = recording.stop().map_err(failed);
     restore_own_windows(app);
@@ -246,4 +255,18 @@ pub(crate) fn stop_in_background(app: &AppHandle) {
     std::thread::spawn(move || {
         let _ = stop(&app);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use fuyu_kernel::recording::state::Phase;
+
+    use super::resets_without_recording;
+
+    #[test]
+    fn stopping_again_while_the_file_is_being_finished_leaves_the_recording_busy() {
+        assert!(!resets_without_recording(Phase::Recording).unwrap());
+        assert!(resets_without_recording(Phase::Countdown).unwrap());
+        assert_eq!(resets_without_recording(Phase::Idle).unwrap_err().code(), "recording.idle");
+    }
 }
