@@ -72,6 +72,7 @@ export const pairingEn = {
   errNO_ENDPOINT: "The code has no address to connect to. Turn on direct links or set up a relay on the computer.",
   errNO_LINK: "Can't reach the computer. Make sure both are on the same Wi‑Fi, or set up a relay.",
   errNOT_PAIRED: "The computer removed this phone. Pair again.",
+  errRECORDS_UNREADABLE: "The computer can't read its pairing records right now. It did not remove this phone. Try again later, or check the Phone remote settings on the computer.",
   errREJECTED: "The computer turned this connection down.",
   errPAIR_SCAN: "This computer has LAN pairing off, or its phone remote plugin is too old. Pair by scanning the code.",
   errPAIR_LIMIT: "This computer has had too many LAN pairing attempts lately and paused them. Pair by scanning the code, or try again later.",

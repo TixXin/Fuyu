@@ -1,5 +1,15 @@
 # 更新记录 · Changelog
 
+## 0.39.5
+
+- 已配对手机的记录有一次读不出时，不再换新的电脑编号、清空配对：先重试，仍读不出就保留原文件、不覆盖，能读到后自动恢复；文件损坏时改名留底，重启浮屿后可以重新配对。这段时间里走直连的手机会收到「电脑暂时读不到配对记录」，不会被当成取消了配对。
+- 配对记录和设置先写到磁盘上再替换旧文件，刚配对完就断电不再把记录变空。
+- 直连端口打不开、启动失败时，推送和用量检查跟着停掉，不再留在后台。
+
+- When the list of paired phones cannot be read once, the computer no longer takes a new id and drops every pairing: it retries, then keeps the original file without writing over it and recovers by itself once the list can be read. A damaged list is kept under another name, and phones can be paired again after restarting Fuyu. Meanwhile phones on a direct link are told that the pairing records cannot be read, not that they were removed.
+- The list of paired phones and the settings are written to the disk before they replace the old file, so a power cut right after pairing no longer empties the list.
+- When the direct port cannot be opened and the start fails, push and usage checks now stop too instead of staying in the background.
+
 ## 0.39.4
 
 - 会话列表里留着一条以前出错的会话时，手机锁屏的实时进度不再被当成「出错」结束：只有正在显示的那条会话自己出错才算。

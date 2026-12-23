@@ -3,7 +3,7 @@ import type { DesktopGateway, LinkKind, WakeTarget } from "../index.mjs";
 export declare function isTailscaleAddress(address: string): boolean;
 export declare function linkKind(remote: string | undefined): LinkKind;
 export declare function localEndpoints(port: number, interfaces?: Record<string, { address: string; family: string | number; internal: boolean }[] | undefined>): { lan: string[]; tailscale: string[] };
-export declare function startDirectServer(options: { gateway: DesktopGateway; desktopId: string; host?: string; port?: number; maxFrameBytes?: number; joinTimeoutMs?: number; handshakeTimeoutMs?: number }): {
+export declare function startDirectServer(options: { gateway: DesktopGateway; desktopId: string | null; host?: string; port?: number; maxFrameBytes?: number; joinTimeoutMs?: number; handshakeTimeoutMs?: number }): {
   ready: Promise<number>;
   connections(): number;
   close(): Promise<void>;

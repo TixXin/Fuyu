@@ -39,6 +39,7 @@ function relayFailureCode(error: unknown): string | null {
 export function errorCode(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   if (/not-paired|revoked/.test(message)) return "NOT_PAIRED";
+  if (/^records-unreadable$/.test(message)) return "RECORDS_UNREADABLE";
   if (/pairing-expired/.test(message)) return "EXPIRED";
   if (/too-many-devices/.test(message)) return "TOO_MANY";
   if (/^rejected$/.test(message)) return "REJECTED";

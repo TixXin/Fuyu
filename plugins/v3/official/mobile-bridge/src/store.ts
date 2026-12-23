@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createIdentity, loadIdentity, randomBytes, toBase64Url, type Identity, type PairedDevice } from "../../../../../packages/mobile-client/src/index.mjs";
 import { hostedAvailable } from "../../../../../packages/mobile-client/src/hostedRelay.mjs";
@@ -35,11 +35,18 @@ function readJson(dir: string, file: string): unknown {
 function writeJson(dir: string, file: string, value: unknown): void {
   mkdirSync(dir, { recursive: true });
   const path = join(dir, file);
-  writeFileSync(`${path}.tmp`, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+  const handle = openSync(`${path}.tmp`, "w");
+  try {
+    writeFileSync(handle, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+    fsyncSync(handle);
+  } finally {
+    closeSync(handle);
+  }
   renameSync(`${path}.tmp`, path);
 }
 
 export const CONFIG_VERSION = 2;
+const ID_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
 
 const OLD_DEFAULTS: BridgeConfig = { ...DEFAULT_CONFIG, ...LEGACY_DEFAULT_FLAGS };
 
@@ -101,15 +108,51 @@ function withDeviceExtras(device: PairedDevice): PairedDevice {
   };
 }
 
-export function readBook(dir: string): DeviceBook {
-  const stored = readJson(dir, BOOK_FILE) as Partial<DeviceBook> | null;
-  const id = /^[A-Za-z0-9_-]{8,128}$/;
+export class BookError extends Error {
+  readonly code: "BOOK_UNREADABLE" | "BOOK_DAMAGED";
+
+  constructor(code: "BOOK_UNREADABLE" | "BOOK_DAMAGED", message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+function parseBook(raw: string): Partial<DeviceBook> {
+  let stored: Partial<DeviceBook> | null;
+  try {
+    stored = JSON.parse(raw);
+  } catch (error) {
+    throw new BookError("BOOK_DAMAGED", (error as Error).message);
+  }
+  if (typeof stored?.desktopId !== "string" || !ID_PATTERN.test(stored.desktopId) || !Array.isArray(stored.devices)) {
+    throw new BookError("BOOK_DAMAGED", `${BOOK_FILE} has no computer id or no list of phones`);
+  }
+  return stored;
+}
+
+export function storedBook(dir: string): DeviceBook | null {
+  let raw: string;
+  try {
+    raw = readFileSync(join(dir, BOOK_FILE), "utf8");
+  } catch (error) {
+    if ((error as { code?: string }).code === "ENOENT") return null;
+    throw new BookError("BOOK_UNREADABLE", (error as Error).message);
+  }
+  const stored = parseBook(raw);
   const book: DeviceBook = {
-    desktopId: typeof stored?.desktopId === "string" && id.test(stored.desktopId) ? stored.desktopId : newId("desk-", 12),
-    room: typeof stored?.room === "string" && id.test(stored.room) ? stored.room : newId("room-", 18),
-    devices: Array.isArray(stored?.devices) ? stored.devices.filter(isDevice).slice(0, 16).map(withDeviceExtras) : [],
+    desktopId: stored.desktopId as string,
+    room: typeof stored.room === "string" && ID_PATTERN.test(stored.room) ? stored.room : newId("room-", 18),
+    devices: (stored.devices as unknown[]).filter(isDevice).slice(0, 16).map(withDeviceExtras),
   };
-  if (!stored || stored.desktopId !== book.desktopId || stored.room !== book.room) writeBook(dir, book);
+  if (stored.room !== book.room) writeBook(dir, book);
+  return book;
+}
+
+export function readBook(dir: string): DeviceBook {
+  const stored = storedBook(dir);
+  if (stored) return stored;
+  const book: DeviceBook = { desktopId: newId("desk-", 12), room: newId("room-", 18), devices: [] };
+  writeBook(dir, book);
   return book;
 }
 

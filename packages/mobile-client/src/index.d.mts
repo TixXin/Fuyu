@@ -286,6 +286,7 @@ export declare class DesktopGateway {
     onSessionsChanged?: (devices: DeviceStatus[]) => void;
     onPairRequest?: ((request: PairRequest) => boolean | Promise<boolean>) | null;
     onOutdatedPairRequest?: ((request: OutdatedPairRequest) => void) | null;
+    refuse?: string | null;
     pairWindowMs?: number;
     maxSeenNonces?: number;
     pairBackoffMs?: readonly number[];
