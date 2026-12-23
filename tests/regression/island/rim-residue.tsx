@@ -57,13 +57,22 @@ function Probe() {
 
 createRoot(document.getElementById("root")!).render(<Probe />);
 const island = () => document.querySelector<HTMLElement>(".island")!;
+function plant() {
+  const { right, top, height } = island().getBoundingClientRect();
+  const line = document.createElement("div");
+  line.id = "planted";
+  line.style.cssText = `position:fixed;left:${right}px;top:${top}px;width:1px;height:${height}px;background:var(--color-text)`;
+  island().parentElement!.append(line);
+}
 Object.assign(window, {
   rimProbe: {
     ready: () => Boolean(document.querySelector(".island")),
     mode: (mode: "expanded" | "collapsed") => flushSync(() => setMode(mode)),
     moving: () => island().getAnimations().some((animation) => animation instanceof CSSTransition && animation.playState === "running"),
     box: () => { const { x, y, width, height } = island().getBoundingClientRect(); return { x, y, width, height, dpr: devicePixelRatio, rim: getComputedStyle(island(), "::after").clipPath.slice(0, 6), fillet: getComputedStyle(island()).getPropertyValue("--island-top-fillet").slice(0, 60), animation: getComputedStyle(island(), "::after").animationName }; },
+    plant,
     repaint: () => new Promise<void>((done) => {
+      document.getElementById("planted")?.remove();
       const root = document.getElementById("root")!;
       root.style.display = "none";
       requestAnimationFrame(() => requestAnimationFrame(() => { root.style.display = ""; requestAnimationFrame(() => requestAnimationFrame(() => done())); }));

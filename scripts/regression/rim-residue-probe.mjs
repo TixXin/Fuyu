@@ -57,13 +57,29 @@ function leftovers(before, after, box) {
   return spots;
 }
 
+function lopsided(image, box) {
+  const right = Math.round((box.x + box.width) * box.dpr), left = Math.round(box.x * box.dpr);
+  const top = Math.round(box.y * box.dpr), bottom = Math.round((box.y + box.height) * box.dpr);
+  const spots = [];
+  for (let y = top - 4; y < bottom + 24; y++) for (let d = -14; d < 24; d++) {
+    if (d < 0 && y < bottom) continue;
+    const near = image.at(left - 1 - d, y)[3], far = image.at(right + d, y)[3];
+    if (Math.abs(far - near) > 24) spots.push({ dx: d + 1, dy: y - top, near, far });
+  }
+  return spots;
+}
+
 const browserPath = process.env.CHROME_PATH ?? EDGES.find(existsSync);
-const software = process.argv.includes("--software");
-const profile = mkdtempSync(path.join(tmpdir(), "fly-regression-"));
+const cases = (process.env.RIM_CASES ?? "1@,1@rim=0,1@motion=lively,1@motion=spring,1@motion=pop,1@width=81,1.25@,1.5@").split(",").map((entry) => { const [dpr, query = ""] = entry.split("@"); return { dpr: Number(dpr), query }; });
+const variants = (process.env.RIM_FLAGS ?? "").split("|").map((flags) => flags.trim());
+const parallel = Number(process.env.RIM_PARALLEL ?? 3);
 mkdirSync(out, { recursive: true });
 
-await withRegressionVite(root, "island/rim-residue.html", async (base) => {
-  const browser = spawn(browserPath, ["--headless=new", ...(software ? ["--disable-gpu"] : ["--enable-gpu-rasterization", "--ignore-gpu-blocklist"]), "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--remote-debugging-pipe", `--user-data-dir=${profile}`, "--window-size=900,600", "about:blank"], { stdio: PIPE_STDIO });
+async function probe(base, flags) {
+  const profile = mkdtempSync(path.join(tmpdir(), "fly-regression-"));
+  const software = flags.includes("--disable-gpu");
+  const browser = spawn(browserPath, ["--headless=new", ...(software ? [] : ["--enable-gpu-rasterization", "--ignore-gpu-blocklist"]), "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--remote-debugging-pipe", `--user-data-dir=${profile}`, "--window-size=900,600", ...flags.split(" ").filter(Boolean), "about:blank"], { stdio: PIPE_STDIO });
+  const label = flags || "default";
   let log = "";
   browser.stderr.on("data", (chunk) => { log = (log + chunk).slice(-3000); });
   const session = await connect(browser, () => log, 60_000);
@@ -74,42 +90,65 @@ await withRegressionVite(root, "island/rim-residue.html", async (base) => {
   };
   const shot = async () => (await session.send("Page.captureScreenshot", { format: "png", fromSurface: true, captureBeyondViewport: false })).data;
   try {
-    for (const dpr of [1, 1.25, 1.5]) for (const query of dpr === 1 ? ["", "rim=0", "motion=lively", "motion=spring", "motion=pop", "width=81"] : [""]) {
+    await session.freshPage();
+    await session.send("Page.navigate", { url: "chrome://gpu" });
+    await sleep(2500);
+    const gpu = await run("(function text(node) { return [...node.childNodes].map((child) => child.nodeType === 3 ? child.data : text(child.shadowRoot ?? child)).join(' '); })(document.documentElement)");
+    console.log(`[${label}] ${[...gpu.matchAll(/(Rasterization|Skia Graphite|Skia Backend|Direct Rendering Display Compositor|GPU0)\s*:?\s*([^\n]{1,70})/g)].slice(0, 6).map((match) => match[0].replace(/\s+/g, " ").trim()).join(" | ")}`);
+    for (const { dpr, query } of cases) {
       await session.freshPage();
       await session.send("Emulation.setDeviceMetricsOverride", { width: 820, height: 460, deviceScaleFactor: dpr, mobile: false });
       await session.send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
       await session.send("Page.navigate", { url: `${base}island/rim-residue.html?${query}` });
-      for (let i = 0; i < 100 && !(await run("Boolean(window.rimProbe?.ready())")); i++) await sleep(100);
-      if (dpr === 1 && query === "") console.log(await run("rimProbe.renderer()"));
+      const deadline = Date.now() + 90_000;
+      while (!(await run("Boolean(window.rimProbe?.ready())"))) {
+        if (Date.now() > deadline) throw new Error("the probe page did not get ready");
+        await sleep(100);
+      }
+      if (query === cases[0].query && dpr === cases[0].dpr) console.log(`[${label}] ${await run("rimProbe.renderer()")}`);
       await sleep(600);
-      let dirty = 0;
+      let dirty = 0, uneven = 0;
       const seen = new Map();
       for (let cycle = 0; cycle < cycles; cycle++) {
         await run('rimProbe.mode("expanded")');
-        await sleep(900);
+        await sleep(700);
         await run('rimProbe.mode("collapsed")');
-        await sleep(1500);
+        await sleep(700);
         const box = await run("rimProbe.box()");
-        if (!box.rim.startsWith("shape(")) throw new Error(`描边没画出来：${JSON.stringify(box)}`);
+        if (!box.rim.startsWith("shape(")) throw new Error(`rim missing: ${JSON.stringify(box)}`);
+        if (query.includes("plant=1")) await run("rimProbe.plant()");
         const before = await shot();
         await run("rimProbe.repaint()");
-        await sleep(200);
-        const spots = leftovers(decode(before), decode(await shot()), box);
-        if (cycle === 0 && query === "") console.log(`dpr ${dpr} box ${JSON.stringify(box)}`);
-        if (spots.length === 0) continue;
-        dirty += 1;
-        for (const { inside, dx, dy } of spots) { const key = inside ? `岛内角 ${dx},${dy}` : `岛外 ${dx},${dy}`; seen.set(key, (seen.get(key) ?? 0) + 1); }
-        const name = `${software ? "sw" : "gpu"}-${dpr}-${query.replace("=", "") || "aurora"}-${cycle}`;
-        writeFileSync(path.join(out, `${name}.png`), Buffer.from(before, "base64"));
-        if (dirty <= 1) console.log(`  ${name}: ${JSON.stringify(spots.slice(0, 6))}\nPNG ${name} ${before}`);
+        await sleep(100);
+        const image = decode(before);
+        const spots = leftovers(image, decode(await shot()), box), sides = lopsided(image, box);
+        if (cycle === 0) console.log(`[${label}] dpr ${dpr} ${query} box ${JSON.stringify([box.x, box.y, box.width, box.height])}`);
+        if (spots.length > 0) dirty += 1;
+        if (sides.length > 0) uneven += 1;
+        for (const { inside, dx, dy } of spots) { const key = `${inside ? "corner" : "outside"} ${dx},${dy}`; seen.set(key, (seen.get(key) ?? 0) + 1); }
+        if ((spots.length > 0 || sides.length > 0) && dirty + uneven <= 2) {
+          const name = `${label.replace(/[^a-z0-9]+/gi, "-")}-${dpr}-${query.replace("=", "") || "aurora"}-${cycle}`;
+          writeFileSync(path.join(out, `${name}.png`), Buffer.from(before, "base64"));
+          console.log(`  ${name}: ${JSON.stringify(spots.slice(0, 4))} ${JSON.stringify(sides.slice(0, 4))}`);
+        }
       }
-      console.log(`${software ? "software" : "gpu"} dpr=${dpr} ${query || "aurora"}: ${dirty}/${cycles} 次有残影 ${JSON.stringify(Object.fromEntries([...seen].sort((a, b) => b[1] - a[1]).slice(0, 12)))}`);
+      console.log(`RESULT [${label}] dpr=${dpr} ${query || "aurora"}: stale ${dirty}/${cycles} uneven ${uneven}/${cycles} ${JSON.stringify(Object.fromEntries([...seen].sort((a, b) => b[1] - a[1]).slice(0, 8)))}`);
     }
   } finally {
     session.close();
     browser.kill();
+    await sleep(300);
+    try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {}
   }
+}
+
+await withRegressionVite(root, "island/rim-residue.html", async (base) => {
+  const queue = [...variants];
+  await Promise.all(Array.from({ length: Math.min(parallel, queue.length) }, async () => {
+    while (queue.length > 0) {
+      const flags = queue.shift();
+      try { await probe(base, flags); } catch (error) { console.log(`FAILED [${flags || "default"}] ${String(error?.message ?? error).slice(0, 300)}`); }
+    }
+  }));
 });
-await sleep(300);
-try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {}
 process.exit(0);
