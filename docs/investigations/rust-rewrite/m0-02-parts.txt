@@ -1,0 +1,50 @@
+== 毛玻璃、窗口、托盘、弹窗
+没人碰键鼠 59 秒
+glass off -> ok
+glass accent -> ok
+glass accent+region -> ok
+glass layer -> hwnd=70322440 rect=809,0,1632,649 visible=true topmost=true foreground=false under_middle=73205884
+C:\Users\tixxin\fuyu-aitest\m0\02\out\shots\glass.png
+隐藏 hwnd=73205884 rect=800,0,1641,658 visible=false topmost=true foreground=false under_middle=18155352
+显示 hwnd=73205884 rect=800,0,1641,658 visible=true topmost=true foreground=false under_middle=73205884
+取消置顶 hwnd=73205884 rect=800,0,1641,658 visible=true topmost=false foreground=false under_middle=18155352
+置顶 hwnd=73205884 rect=800,0,1641,658 visible=true topmost=true foreground=false under_middle=73205884
+移动 hwnd=73205884 rect=1000,120,1841,778 visible=true topmost=true foreground=false under_middle=73205884
+移回 hwnd=73205884 rect=800,0,1641,658 visible=true topmost=true foreground=false under_middle=73205884
+托盘 rect=Some(Rect { size: PhysicalSize { width: 40, height: 60 }, position: PhysicalPosition { x: 3319.0, y: 2100.0 } }) window=70387976
+弹窗 hwnd=12978694 rect=1175,588,1366,746 visible=true topmost=true foreground=false under_middle=12978694
+C:\Users\tixxin\fuyu-aitest\m0\02\out\shots\menu.png
+接收窗：ready 18155352
+
+== 键盘、鼠标、拖文件、打字、选字
+没人碰键鼠 72 秒
+点菜单后 hotkeys=1 outside=0 activated=0 events=["hotkey registered on thread 101964", "menu 收藏"]
+点外面后 hotkeys=1 outside=1 activated=0 events=[]
+前台没变：True
+拖着的时候 renders=73
+拖文件 hotkeys=1 outside=1 activated=0 events=["payload asked"]
+拿焦点 hwnd=7341270 rect=800,0,1641,658 visible=true topmost=true foreground=false under_middle=7341270
+打进去的 plain="fuyu " base="fuyu "
+选中的 "岛的窗口比看得见的部分大一圈，形状由系"
+C:\Users\tixxin\fuyu-aitest\m0\02\out\shots\typed.png
+接收窗：ready 22090178 | enter FileDrop,FileNameW,FileName,InShellDragLoop,UsingDefaultDragImage,DragImageBits,DragContext | drop C:\Users\tixxin\AppData\Local\Temp\拖出去.txt
+
+== 玻璃跟不跟得上
+抓到移动中的画面 753 张；玻璃底边减边框底边（像素）：-2×742 1×5 2×2 4×1 5×2 6×1
+
+== 截自己、模糊、旋转
+截自己 823x649 in 3.41 ms, with upload object 3.43 ms
+截自己 823x649 in 2.33 ms, with upload object 2.35 ms
+截自己 823x649 in 4.66 ms, with upload object 4.67 ms
+截自己 823x649 in 1.56 ms, with upload object 1.57 ms
+blur 823x649 in 2.67 ms, with upload object 16.82 ms
+turn 823x649 in 1.26 ms, with upload object 16.59 ms
+C:\Users\tixxin\fuyu-aitest\m0\02\out\shots\snap.png
+
+== 水母
+jelly live : 8 种不同画面 / 8 张
+5 秒里用 CPU 250 毫秒
+school : 8 种不同画面 / 8 张
+5 秒里用 CPU 640.625 毫秒
+jelly still : 1 种不同画面 / 8 张
+5 秒里用 CPU 0 毫秒
