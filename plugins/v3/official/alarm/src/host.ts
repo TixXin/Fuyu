@@ -333,7 +333,7 @@ export function apply(ctx: Context) {
       delete stored.sample;
       sortAlarms(stored.alarms);
     });
-  });
+  }, { whole: false });
 
   edit(METHODS.update, (params?: unknown) => {
     const id = idOf(params);
@@ -350,7 +350,7 @@ export function apply(ctx: Context) {
       delete stored.sample;
       sortAlarms(stored.alarms);
     });
-  });
+  }, { whole: false });
 
   edit(METHODS.toggle, (params?: unknown) => {
     const id = idOf(params);
@@ -387,8 +387,7 @@ export function apply(ctx: Context) {
 
   edit(METHODS.setSettings, (params?: unknown) =>
     mutate(() => {
-      const patch = params && typeof params === "object" ? params : {};
-      stored.settings = normalizeSettings({ ...stored.settings, ...patch }, stored.settings);
+      stored.settings = normalizeSettings({ ...stored.settings, ...(params && typeof params === "object" ? params : {}) }, stored.settings);
     }),
   );
 
