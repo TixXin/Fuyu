@@ -85,8 +85,7 @@
         "group": "What's on your desktop",
         "title": "Island",
         "description": "Turning it off really closes the island window and frees its memory. Reminders, timers, sync and AI session tracking keep running in the background. This applies to this computer only and isn't synced."
-      },
-      "since": "0.3.18-beta.1"
+      }
     },
     {
       "page": "general",
@@ -97,8 +96,7 @@
       "en": {
         "group": "What's on your desktop",
         "title": "Desktop widgets"
-      },
-      "since": "0.3.18-beta.1"
+      }
     },
     {
       "page": "general",
@@ -111,8 +109,7 @@
         "group": "What's on your desktop",
         "title": "Side docks",
         "description": "Drawer panels at the left and right edges of the screen. Pick their pages, or turn on one side only, on the Side docks page."
-      },
-      "since": "0.3.18-beta.1"
+      }
     },
     {
       "page": "generalNetwork",
@@ -1832,8 +1829,7 @@
         "group": "Expanded panel",
         "title": "Use the Home size for all pages",
         "description": "Drag the edge of Home or any regular page to resize all pages together. Notification popups keep their own size. Turn this off to restore individual page sizes."
-      },
-      "since": "0.3.18-beta.2"
+      }
     },
     {
       "page": "appearance",
@@ -2208,8 +2204,7 @@
         "group": "Opening",
         "title": "Close the island by",
         "description": "Choose when the open island closes on its own. With When clicking outside, an island opened by hover that you never clicked still closes when the pointer leaves. With Only via button or shortcut, a close button appears at the top-right of the open island, and Esc or the open shortcut still closes it"
-      },
-      "since": "0.3.18-beta.2"
+      }
     },
     {
       "page": "behavior",
@@ -2319,8 +2314,7 @@
       "en": {
         "group": "Collapsed bar gestures",
         "title": "Double-click bar"
-      },
-      "since": "0.3.18-beta.1"
+      }
     },
     {
       "page": "behavior",
@@ -2331,8 +2325,7 @@
       "en": {
         "group": "Collapsed bar gestures",
         "title": "Middle-click bar"
-      },
-      "since": "0.3.18-beta.1"
+      }
     },
     {
       "page": "behavior",
@@ -2343,8 +2336,7 @@
       "en": {
         "group": "Collapsed bar gestures",
         "title": "Scroll wheel up"
-      },
-      "since": "0.3.18-beta.1"
+      }
     },
     {
       "page": "behavior",
@@ -2355,8 +2347,7 @@
       "en": {
         "group": "Collapsed bar gestures",
         "title": "Scroll wheel down"
-      },
-      "since": "0.3.18-beta.1"
+      }
     },
     {
       "page": "behaviorMotion",
@@ -2600,7 +2591,7 @@
           "When idle"
         ]
       },
-      "since": "next"
+      "since": "0.4.2-beta.1"
     },
     {
       "page": "behaviorTuck",
@@ -3005,8 +2996,7 @@
           "Until morning",
           "Always"
         ]
-      },
-      "since": "0.3.18-beta.1"
+      }
     },
     {
       "page": "agentNoticeLook",
@@ -4460,8 +4450,7 @@
         "group": "Island display & sorting",
         "title": "Expand subtasks by default",
         "description": "Open tasks with subtasks start expanded in the list; you can still collapse any task manually."
-      },
-      "since": "0.3.18-beta.1"
+      }
     },
     {
       "page": "todos",
@@ -6244,8 +6233,7 @@
         "group": "Using it",
         "title": "Keep island open with content",
         "description": "While the island translation page has source text or a translation, moving the pointer away or clicking outside will not close it; clearing restores the normal closing rule."
-      },
-      "since": "0.3.18-beta.2"
+      }
     },
     {
       "page": "translation",
@@ -6571,8 +6559,7 @@
         "group": "Keep awake",
         "title": "Keep computer awake while an agent is running",
         "description": "Prevents system sleep while any AI agent is running, waiting for your reply, or waiting for approval (the screen can still turn off), and releases automatically once idle."
-      },
-      "since": "0.3.18"
+      }
     },
     {
       "page": "agents",
@@ -7112,8 +7099,7 @@
         "group": "System context menu and Open with",
         "title": "Let plugins handle files from the system",
         "description": "When on, Fuyu adds the file types plugins declare to the system Open with list and puts one \"Handle with Fuyu…\" entry in the right-click menu; you then pick the plugin. It only writes the current user's registry and never changes the default program of a file type. Turning it off, removing a plugin or uninstalling Fuyu clears every entry."
-      },
-      "since": "0.3.18-beta.1"
+      }
     },
     {
       "page": "about",
