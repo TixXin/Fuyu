@@ -9,11 +9,11 @@ use windows::{
             eAVEncCommonRateControlMode_UnconstrainedVBR, eAVEncH264VProfile_High, IMF2DBuffer, IMFAttributes,
             IMFDXGIDeviceManager, IMFMediaType, IMFSinkWriter, MFCreateAttributes, MFCreateDXGIDeviceManager,
             MFCreateDXGISurfaceBuffer, MFCreateMediaType, MFCreateMemoryBuffer, MFCreateSample, MFCreateSinkWriterFromURL, MFMediaType_Audio, MFMediaType_Video, MFAudioFormat_AAC, MFAudioFormat_PCM, MF_MT_AUDIO_AVG_BYTES_PER_SECOND, MF_MT_AUDIO_BITS_PER_SAMPLE, MF_MT_AUDIO_BLOCK_ALIGNMENT, MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND,
-            MFShutdown, MFStartup, MFTranscodeContainerType_MPEG4, MFVideoFormat_H264, MFVideoFormat_RGB32,
+            MFShutdown, MFTranscodeContainerType_MPEG4, MFVideoFormat_H264, MFVideoFormat_RGB32,
             MFVideoInterlace_Progressive, CODECAPI_AVEncCommonRateControlMode, CODECAPI_AVEncMPVGOPSize,
-            MFSTARTUP_FULL, MF_MT_AVG_BITRATE, MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE,
+            MF_MT_AVG_BITRATE, MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE,
             MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE, MF_MT_MPEG2_PROFILE, MF_MT_PIXEL_ASPECT_RATIO, MF_MT_SUBTYPE,
-            MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, MF_SINK_WRITER_D3D_MANAGER, MF_TRANSCODE_CONTAINERTYPE, MF_VERSION,
+            MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, MF_SINK_WRITER_D3D_MANAGER, MF_TRANSCODE_CONTAINERTYPE,
         },
     },
 };
@@ -23,6 +23,7 @@ use crate::win32::video_trim::AAC_BYTES_PER_SECOND;
 use super::{
     audio_capture::{CHANNELS, SAMPLE_RATE},
     graphics_capture::{Gpu, GpuFrame},
+    media_foundation,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,7 +38,7 @@ struct MediaFoundation;
 
 impl MediaFoundation {
     fn start() -> Result<Self> {
-        unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL) }?;
+        media_foundation::startup()?;
         Ok(Self)
     }
 }

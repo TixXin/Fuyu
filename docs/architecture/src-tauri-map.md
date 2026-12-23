@@ -112,7 +112,7 @@ src/desktop/tauri/src/
                              # job（插件宿主进程的作业对象与挂起启动）、known_folder（下载文件夹等已知文件夹）、managed_windows（windows.manage/v1 的窗口枚举、显示器 DPI 与移动缩放）、
                              # session（是否锁屏与键鼠空闲时间，和 macos/session.rs 同签名）、session_end（关机注销时先收到 WM_QUERYENDSESSION，插件宿主据此停下、不再重启 node；关机被取消时收到 WM_ENDSESSION 且 wparam 为 0，插件宿主重新启动，处理在 plugin_kernel/session_end.rs）、audio_outputs（在用的音频输出及类型）、
                              # devnode（设备节点属性：容器、蓝牙电量）、power（电源与电池）、display_config（DisplayConfig 查询显示器 HDR 状态与 SDR 白点倍率）、graphics_capture（D3D11 设备与 WGC 显示器/窗口采集，支持 HDR FP16 读回、长截图流复用与色彩校正）、
-                             # video_writer（Media Foundation Sink Writer：硬件 H.264 写 MP4，失败换软件；可带 AAC 声音）、
+                             # media_foundation（用到前先确认 mfplat / mfreadwrite 能加载，再 MFStartup；N 版没有它们）、video_writer（Media Foundation Sink Writer：硬件 H.264 写 MP4，失败换软件；可带 AAC 声音）、
                              # audio_capture（WASAPI 录系统声音和麦克风，系统声音同时开一路静音播放流，防止没声音时断包）、
                              # input（键鼠状态、Caps Lock、发按键）、z_order（窗口上下层与置顶）、desktop（最小化全部窗口与撤销）、desktop_layer（桌面组件顶层窗口 Progman Owner + 锁 HWND_BOTTOM + MA_NOACTIVATE + TaskbarCreated 自愈 + 点击穿透与遮挡检测，C233）、desktop_duplication（DXGI 桌面复制，透出窗口的玻璃）、wallpaper（桌面壁纸与变化）、
                              # app_activation（激活应用、查链接协议）、url_protocol（注册 fuyu:// 链接）、browser_url（读浏览器地址栏）、uia_links / uia_orca（UIA 点链接、操作 Orca）、uia_selection（UIA 读焦点控件里选中的文字，密码框不读，给 selection/v1）、ble_battery（BLE 设备电量）、

@@ -12,10 +12,10 @@ use windows::{
             Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT, SND_PURGE},
             MediaFoundation::{
                 IMFMediaType, IMFSourceReader, MFCreateMediaType, MFCreateSourceReaderFromURL,
-                MFMediaType_Audio, MFAudioFormat_PCM, MFShutdown, MFStartup, MFSTARTUP_FULL,
+                MFMediaType_Audio, MFAudioFormat_PCM, MFShutdown,
                 MF_MT_AUDIO_BITS_PER_SAMPLE, MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND,
                 MF_MT_MAJOR_TYPE, MF_MT_SUBTYPE, MF_SOURCE_READERF_ENDOFSTREAM,
-                MF_SOURCE_READER_ALL_STREAMS, MF_SOURCE_READER_FIRST_AUDIO_STREAM, MF_VERSION,
+                MF_SOURCE_READER_ALL_STREAMS, MF_SOURCE_READER_FIRST_AUDIO_STREAM,
             },
         },
     },
@@ -23,7 +23,7 @@ use windows::{
 
 use crate::sound_wav::{encode_pcm_wav, scale_pcm_wav};
 
-use super::com::WinRtApartment;
+use super::{com::WinRtApartment, media_foundation};
 
 const MAX_DECODED_BYTES: usize = 32 * 1024 * 1024;
 const ALL_STREAMS: u32 = MF_SOURCE_READER_ALL_STREAMS.0 as u32;
@@ -35,7 +35,7 @@ struct MediaFoundation;
 
 impl MediaFoundation {
     fn start() -> windows::core::Result<Self> {
-        unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL) }?;
+        media_foundation::startup()?;
         Ok(Self)
     }
 }
