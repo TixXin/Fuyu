@@ -6986,7 +6986,7 @@
         "title": "Show WorkBuddy credits left",
         "description": "Asks the WorkBuddy (China edition) on this computer how many credits are left. Fuyu reads the connection key WorkBuddy keeps on this computer, uses it only for this, and never saves it or sends it elsewhere; your sign-in token is not read. The result stays in memory on this computer; if you paired a phone, it is sent there and kept encrypted, and plugins you installed that can read your usage see this number too. This is not a public WorkBuddy interface: an update may break it. It may also not comply with WorkBuddy's terms, and in the worst case the account could be banned or even deleted; we have found no case of anyone being penalized just for checking credits. On by default; turning it off here disconnects at once. The global edition is not read."
       },
-      "since": "next"
+      "since": "0.4.2-beta.2"
     },
     {
       "page": "agentRings",

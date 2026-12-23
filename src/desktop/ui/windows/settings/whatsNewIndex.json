@@ -99,7 +99,7 @@
     },
     {
       "page": "agentRings",
-      "since": "next",
+      "since": "0.4.2-beta.2",
       "zh-CN": {
         "group": "WorkBuddy 可用积分",
         "title": "显示 WorkBuddy 可用积分"
