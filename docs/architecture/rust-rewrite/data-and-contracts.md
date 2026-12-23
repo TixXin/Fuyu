@@ -318,10 +318,10 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 ```json
 { "version": 1, "fromVersion": "0.4.1", "toVersion": "0.4.2", "createdAt": 1766390400000,
   "localStorage": { "path": "local-storage.json", "size": 1200, "sha256": "…" },
-  "files": [{ "path": "files/todos.json", "size": 300, "sha256": "…" }], "skipped": [] }
+  "files": [{ "path": "todos.json", "size": 300, "sha256": "…" }], "skipped": [] }
 ```
 
-- 上面这份是 `manifest.json`；`createdAt` 是**毫秒整数**；`version` 不是 1 的备份不认。可省的还有 `settingsTimes`（`{ path, size, sha256 }`，对应 `settings-sync-meta.json`）和 `keeps`（用户选来恢复的那份的 id，防止被清掉）。
+- 上面这份是 `manifest.json`；文件本身放在备份的 `files/` 下，但 `path` 不带 `files/`，写错一个，整份作废；`createdAt` 是**毫秒整数**；`version` 不是 1 的备份不认。可省的还有 `settingsTimes`（`{ path, size, sha256 }`，对应 `settings-sync-meta.json`）和 `keeps`（用户选来恢复的那份的 id，防止被清掉）。
 - 留最新 3 份；正等着恢复的、和这 3 份里 `keeps` 指着的也留。
 - 单文件 ≤32 MB，总 ≤256 MB：超的、读不出的记进 `skipped`，别的照存（所以超过 32 MB 的 `clipboard-history.db` 不在备份里）。localStorage 快照 ≤64 MB，超了或内容不合法**整份备份失败**。
 - 备份的文件：`settings.json`、`todos.json`、`plugins.json`、`dev-plugins.json`、`file-shelf.json`、`clipboard-history.json`、`clipboard-history.db`、`clipboard-links.json`、`settings-window.json`、`tray-icon.json`、`desktop-forms.json`、`ssh-tunnels.json`、`agent-remote-hosts.json`、`plugins-v3/plugins.yml`。

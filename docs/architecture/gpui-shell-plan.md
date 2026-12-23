@@ -10,7 +10,7 @@ last_reviewed: 2026-12-12
 >
 > 依据：[GPUI 外壳评估](../research/platform/gpui-desktop.md)、[GPUI 和 Slint 对比](../research/platform/gpui-vs-slint.md)、[631 个灵动岛的技术栈](../research/product/dynamic-island-desktop-projects.md)，加上这次新读的两个 GPUI 岛的源码。标「估计」的数字还没有在完整的岛上核实。
 
-> **2026-12-23 用户定：下一代完全用 Rust，不留 Node。** 文中「插件宿主（Node）」和「插件：万物皆插件怎么做」一节作废，以[第 4 版插件平台方案](plugins/v4-rust-plugins.md)为准（方案还在等拍板）。外壳和窗口的做法不变；那份方案另外提议改三处：设置窗口最后也改原生、旧插件不再开网页窗口、公开发布排在去掉 Node 之后。
+> **2026-12-23 起由[纯 Rust 版 PRD](rust-rewrite/prd.md) 接手（等用户点头）。** 用户定：旧版一行不动，在 `src/` 下新开目录从头做；完全用 Rust，不留 Node；功能都做成插件。所以文中这几处作废：两版引用同一份内核、插件宿主（Node）、旧插件开网页窗口、设置窗口先留网页版、「插件：万物皆插件怎么做」一节。窗口、动效和 GPUI 的做法、实测仍然有效，[外壳怎么做](rust-rewrite/shell-framework.md)接着用。
 
 几个词先说明：
 
