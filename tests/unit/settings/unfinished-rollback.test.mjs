@@ -114,6 +114,7 @@ for (const [when, since] of [
   ["different only in what Fuyu writes by itself", {
     "fuyu-last-page": "\"home\"", "fuyu-first-hints": "{}", "fuyu-agent-hidden-sessions": "{}",
     "fuyu-update-channel": "stable", "fuyu-settings-file-synced": "2:abc", "fuyu-battery-history": "[]", "fuyu-glass-backdrop-default-v1": "1",
+    "fuyu-unread-item-tip": "true",
   }],
   ["different only in settings, which come from settings.json anyway", { "fuyu-update-preferences": "{}", "fuyu-locale": "\"ja\"" }],
 ]) {
