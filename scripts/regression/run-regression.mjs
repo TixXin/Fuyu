@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { constants, tmpdir } from "node:os";
 import path from "node:path";
@@ -154,6 +156,14 @@ export async function withRegressionVite(root, firstPage, use, extra) {
   }
 }
 
+export async function removeProfile(profile) {
+  try {
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  } catch (error) {
+    console.warn(`Could not remove ${profile}: ${error instanceof Error ? error.message : error}`);
+  }
+}
+
 export async function withBrowser(use) {
   const profile = mkdtempSync(path.join(tmpdir(), PROFILE_PREFIX));
   const language = process.env.REGRESSION_LANG ?? "zh-CN";
@@ -169,15 +179,12 @@ export async function withBrowser(use) {
     session.close();
     return result;
   } finally {
+    const exited = browser.exitCode === null && browser.signalCode === null ? once(browser, "exit") : null;
     browser.kill();
+    await exited;
     liveBrowsers.delete(entry);
     if (liveBrowsers.size === 0) for (const signal of EXIT_SIGNALS) process.off(signal, stopOnSignal);
-    await sleep(300);
-    try {
-      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-    } catch (error) {
-      console.warn(`Could not remove ${profile}: ${error instanceof Error ? error.message : error}`);
-    }
+    await removeProfile(profile);
   }
 }
 
