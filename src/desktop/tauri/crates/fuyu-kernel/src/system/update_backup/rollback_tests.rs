@@ -180,11 +180,21 @@ fn an_outdated_note_leaves_it_to_the_page_whether_anyone_used_it_since() {
 }
 
 #[test]
-fn an_outdated_note_without_its_backup_cannot_be_compared() {
-    let home = home_with_a_noted_rollback("noted-no-backup");
-    fs::remove_dir_all(home.join(BACKUP_DIR).join(OLD)).unwrap();
+fn an_outdated_note_can_be_compared_after_newer_backups_pushed_its_own_out() {
+    let home = home_with_an_old_and_a_kept_backup("noted-no-backup");
+    rollback::prepare_restore(&home, OLD, "0.4.1", Some(PAGE)).unwrap();
+    note_progress(&home, 3, false);
+    assert!(matches!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Failed(_)));
+    for day in 23..26 {
+        ordinary_backup(&home, day);
+    }
+    assert!(!kept_ids(&home).contains(&OLD.to_owned()));
     assert_eq!(rollback::apply_at_startup(&home, "0.4.2"), AtStartup::Nothing);
-    assert!(rollback::state(&home).unfinished.is_some_and(|unfinished| unfinished.outdated && unfinished.put_in_place.is_none()));
+    let unfinished = rollback::state(&home).unfinished.unwrap();
+    assert!(unfinished.outdated);
+    assert_eq!(unfinished.put_in_place.unwrap()["fuyu-daily-widgets"], "old");
+    fs::remove_file(home.join(BACKUP_DIR).join("rollback-put-in-place.json")).unwrap();
+    assert!(rollback::state(&home).unfinished.unwrap().put_in_place.is_none());
     let _ = fs::remove_dir_all(&home);
 }
 
@@ -192,13 +202,12 @@ fn an_outdated_note_without_its_backup_cannot_be_compared() {
 fn a_page_that_was_used_since_is_left_alone_and_the_user_is_told_once() {
     for locale in [Locale::Chinese, Locale::English] {
         let home = home_with_a_noted_rollback("noted-used");
-        assert!(rollback::drop_outdated(&home, locale).is_none(), "nothing is dropped while it can still be put back");
         assert_eq!(rollback::apply_at_startup(&home, "0.4.2"), AtStartup::Nothing);
-        let told = rollback::drop_outdated(&home, locale).expect("reminder");
+        let told = rollback::page_not_put_back(&home, locale).expect("reminder");
         assert!(told.title.contains("0.4.0"));
         assert!(told.detail.unwrap().contains(if locale == Locale::Chinese { "升级前的备份" } else { "Backups before updates" }));
         assert!(rollback::state(&home).unfinished.is_none());
-        assert!(rollback::drop_outdated(&home, locale).is_none());
+        assert!(rollback::page_not_put_back(&home, locale).is_none());
         let _ = fs::remove_dir_all(&home);
     }
 }
@@ -213,7 +222,66 @@ fn a_failed_restore_nobody_opened_a_window_after_is_outdated_the_same_way() {
     assert_eq!(rollback::apply_at_startup(&home, "0.4.2"), AtStartup::Nothing);
     let unfinished = rollback::state(&home).unfinished.unwrap();
     assert_eq!((unfinished.to_version.as_str(), unfinished.outdated), (OLD, true));
-    assert!(!rollback::drop_outdated(&home, Locale::Chinese).unwrap().title.contains(OLD));
+    assert!(!rollback::page_not_put_back(&home, Locale::Chinese).unwrap().title.contains(OLD));
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_kept_page_that_cannot_be_read_is_told_instead_of_passed_over() {
+    let home = home_with_a_noted_rollback("page-unreadable");
+    let page = home.join(BACKUP_DIR).join("rollback-local-storage.json");
+    fs::remove_file(&page).unwrap();
+    fs::create_dir(&page).unwrap();
+    assert!(rollback::state(&home).unfinished.unwrap().local_storage.is_none());
+    assert!(rollback::page_not_put_back(&home, Locale::Chinese).unwrap().title.contains("0.4.0"));
+    assert!(rollback::state(&home).unfinished.is_none());
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_marker_another_program_holds_is_given_up_now_and_not_restored_later() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let home = home_with_an_old_and_a_kept_backup("marker-held");
+    rollback::prepare_restore(&home, OLD, "0.4.1", Some(PAGE)).unwrap();
+    let held = fs::OpenOptions::new().read(true).share_mode(0).open(marker(&home)).unwrap();
+    assert!(matches!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Failed(RestoreFailure::Stopped(_))));
+    drop(held);
+    assert!(!rollback::state(&home).pending);
+    fs::write(home.join("todos.json"), "written since").unwrap();
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Nothing);
+    assert_eq!(todos(&home), "written since");
+    assert!(!marker(&home).exists());
+    rollback::prepare_restore(&home, OLD, "0.4.1", Some(PAGE)).unwrap();
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Restored(OLD.into()));
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_marker_held_for_a_moment_is_still_restored() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let home = home_with_an_old_and_a_kept_backup("marker-held-briefly");
+    rollback::prepare_restore(&home, OLD, "0.4.1", Some(PAGE)).unwrap();
+    let held = fs::OpenOptions::new().read(true).share_mode(0).open(marker(&home)).unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        drop(held);
+    });
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Restored(OLD.into()));
+    release.join().unwrap();
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn asking_again_without_success_does_not_bring_a_settled_marker_back() {
+    let home = home_with_an_old_and_a_kept_backup("settled-then-asked");
+    rollback::prepare_restore(&home, OLD, "0.4.1", Some(PAGE)).unwrap();
+    note_progress(&home, 1, true);
+    fs::create_dir_all(home.join(BACKUP_DIR).join("rollback-local-storage.json.tmp/in-the-way")).unwrap();
+    assert!(rollback::prepare_restore(&home, OLD, "0.4.1", Some(PAGE)).is_err());
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Nothing);
+    assert_eq!(todos(&home), "current todos");
     let _ = fs::remove_dir_all(&home);
 }
 

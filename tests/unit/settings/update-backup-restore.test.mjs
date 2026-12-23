@@ -7,7 +7,7 @@ import { KEYS_TIED_TO_SETTINGS } from "../../../src/desktop/ui/lib/settings-back
 const HOLD = "fuyu-rollback-started";
 const ID = "pre-update-0.4.0-20261201-100000";
 const CURRENT = { "fuyu-locale": "\"zh-CN\"", "fuyu-todo-prefs": "current" };
-const OLD = { "fuyu-locale": "\"en\"" };
+const OLD = { "fuyu-settings-file-synced": "2:old", "fuyu-locale": "\"en\"" };
 
 function storageOf(initial) {
   const store = new Map(Object.entries(initial));
@@ -66,7 +66,7 @@ test("a damaged backup changes nothing", async () => {
 test("the start after a restore does not bring back what an earlier unfinished rollback kept", async () => {
   const storage = storageOf({ ...OLD, [HOLD]: ID });
   const readState = async () => ({ pending: false, unfinished: { toVersion: "0.4.0", localStorage: { "fuyu-locale": "\"ja\"" } } });
-  await settleRollback(storage, { readState, dropOutdated: async () => assert.fail("nothing to tell") });
+  await settleRollback(storage, { readState, sayNotPutBack: async () => assert.fail("nothing to tell"), letOthersFinish: async () => {} });
   assert.deepEqual(storage.all(), OLD);
 });
 
@@ -99,6 +99,6 @@ test("a restore whose files were never replaced puts the page back at the next s
     restart: async () => {},
   });
   const readState = async () => ({ pending: false, unfinished: { toVersion: ID, localStorage: kept, outdated: false } });
-  assert.equal(await settleRollback(storage, { readState, dropOutdated: async () => assert.fail("nothing to tell") }), true);
+  assert.equal(await settleRollback(storage, { readState, sayNotPutBack: async () => assert.fail("nothing to tell"), letOthersFinish: async () => {} }), true);
   assert.deepEqual(storage.all(), CURRENT);
 });

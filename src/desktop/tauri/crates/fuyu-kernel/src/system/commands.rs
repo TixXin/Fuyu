@@ -153,9 +153,9 @@ pub fn register(table: &mut CommandTable, home: PathBuf) -> Result<(), String> {
     let state_home = home.clone();
     table.register_typed("update_backup_rollback_state", move |_: EmptyParams, _| Ok(rollback::state(&state_home)))?;
 
-    let drop_home = home.clone();
-    table.register_typed("update_backup_drop_outdated", move |_: EmptyParams, _| {
-        update_backup::drop_outdated(&drop_home);
+    let told_home = home.clone();
+    table.register_typed("update_backup_page_not_put_back", move |_: EmptyParams, _| {
+        update_backup::page_not_put_back(&told_home);
         Ok(())
     })?;
 

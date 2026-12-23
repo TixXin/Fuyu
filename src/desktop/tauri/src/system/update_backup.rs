@@ -75,10 +75,10 @@ pub async fn update_backup_rollback_state(app: AppHandle) -> Result<RollbackStat
 }
 
 #[tauri::command]
-pub async fn update_backup_drop_outdated(app: AppHandle) -> Result<(), UserError> {
+pub async fn update_backup_page_not_put_back(app: AppHandle) -> Result<(), UserError> {
     let home = home(&app)?;
     blocking(move || {
-        backup::drop_outdated(&home);
+        backup::page_not_put_back(&home);
         Ok(())
     })
     .await

@@ -444,7 +444,7 @@ fn a_disk_that_fills_up_at_any_file_when_asking_changes_nothing() {
 
 #[test]
 fn a_page_or_marker_that_cannot_be_written_when_asking_changes_nothing() {
-    for blocked in ["rollback-local-storage.json.tmp", "restore-pending.json.tmp", "rollback-unfinished.json", "rollback-outdated.json"] {
+    for blocked in ["rollback-local-storage.json.tmp", "restore-pending.json.tmp", "rollback-unfinished.json", "rollback-outdated.json", "rollback-put-in-place.json.tmp"] {
         let home = home_with_a_backup("no-marker");
         fs::create_dir_all(home.join(BACKUP_DIR).join(blocked).join("inside")).unwrap();
         assert_eq!(rollback::prepare_restore(&home, ID, "0.4.1", Some(PAGE)).unwrap_err().code(), "updateBackup.notReady", "{blocked}");

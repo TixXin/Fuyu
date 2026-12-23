@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{collections::BTreeMap, path::Path};
 
 use fuyu_base::{fs_write, user_error::UserError};
 use semver::Version;
@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     restore::{self, RestoreFailure},
-    store::{self, Asked, Pending, BACKUP_DIR, OUTDATED, PAGE, UNFINISHED},
+    store::{self, Asked, Pending, BACKUP_DIR, OUTDATED, PAGE, PUT_IN_PLACE, UNFINISHED},
 };
 use crate::{
     locale::Locale,
@@ -61,7 +61,7 @@ pub fn prepare_restore(home: &Path, id: &str, from_version: &str, local_storage:
 }
 
 pub fn give_up(home: &Path) -> Option<String> {
-    let rollback = store::pending_rollback(home)?;
+    let rollback = store::pending_rollback(home).ok().flatten()?;
     store::turn_marker_into_note(home);
     restore::clear(home);
     Some(rollback.to_version)
@@ -80,7 +80,11 @@ fn same_version(left: &str, right: &str) -> bool {
 }
 
 pub fn apply_at_startup(home: &Path, running: &str) -> AtStartup {
-    if let Some(rollback) = store::pending_rollback(home).filter(|rollback| !same_version(&rollback.to_version, running)) {
+    let pending = match store::pending_rollback(home) {
+        Ok(pending) => pending,
+        Err(error) => return AtStartup::Failed(store::give_up_unread(home, &error)),
+    };
+    if let Some(rollback) = pending.filter(|rollback| !same_version(&rollback.to_version, running)) {
         give_up(home);
         return AtStartup::RollbackUnfinished(rollback.to_version);
     }
@@ -93,7 +97,15 @@ pub fn apply_at_startup(home: &Path, running: &str) -> AtStartup {
 }
 
 fn note(home: &Path, name: &str) -> Option<Pending> {
-    serde_json::from_str(&fs::read_to_string(home.join(BACKUP_DIR).join(name)).ok()?).ok()
+    kept(home, name)
+}
+
+fn kept<T: serde::de::DeserializeOwned>(home: &Path, name: &str) -> Option<T> {
+    let text = fs_write::read_if_there(&home.join(BACKUP_DIR).join(name)).unwrap_or_else(|error| {
+        eprintln!("could not read {name}: {error}");
+        None
+    });
+    serde_json::from_str(&text?).ok()
 }
 
 fn set_outdated_note_aside(home: &Path, running: &str) {
@@ -114,9 +126,8 @@ fn set_outdated_note_aside(home: &Path, running: &str) {
 fn unfinished(home: &Path, name: &str) -> Option<UnfinishedRollback> {
     let outdated = name == OUTDATED;
     let Pending { id, to_version, .. } = note(home, name)?;
-    let local_storage = fs::read_to_string(home.join(BACKUP_DIR).join(PAGE)).ok().and_then(|page| serde_json::from_str(&page).ok());
-    let put_in_place = if outdated { store::page_of(home, &id) } else { None };
-    Some(UnfinishedRollback { to_version: to_version.unwrap_or(id), local_storage, outdated, put_in_place })
+    let put_in_place = if outdated { kept(home, PUT_IN_PLACE).or_else(|| store::page_of(home, &id)) } else { None };
+    Some(UnfinishedRollback { to_version: to_version.unwrap_or(id), local_storage: kept(home, PAGE), outdated, put_in_place })
 }
 
 pub fn state(home: &Path) -> RollbackState {
@@ -124,27 +135,29 @@ pub fn state(home: &Path) -> RollbackState {
     RollbackState { pending: unfinished.is_none() && store::is_waiting(home), unfinished }
 }
 
-pub fn drop_outdated(home: &Path, locale: Locale) -> Option<Reminder> {
-    let outdated = note(home, OUTDATED)?;
-    if let Err(error) = fs_write::remove_file(&home.join(BACKUP_DIR).join(OUTDATED)) {
-        eprintln!("could not forget the outdated rollback or restore: {error}");
+pub fn page_not_put_back(home: &Path, locale: Locale) -> Option<Reminder> {
+    let left = note(home, UNFINISHED).or_else(|| note(home, OUTDATED))?;
+    for name in [UNFINISHED, OUTDATED] {
+        if let Err(error) = fs_write::remove_file(&home.join(BACKUP_DIR).join(name)) {
+            eprintln!("could not forget {name}: {error}");
+        }
     }
-    let (title, detail) = match (outdated.to_version, locale) {
+    let (title, detail) = match (left.to_version, locale) {
         (Some(version), Locale::Chinese) => (
             format!("上次没有回退到 {version}，部分界面数据没有换回"),
-            "每日小组件、快捷启动这类数据后来可能改过，所以没有动。要找回回退前的，可以在「设置 → 通用 → 升级前的备份」里恢复。",
+            "每日小组件、快捷启动这类数据后来可能改过，或原来那份读不出，所以没有动。要找回回退前的，可以在「设置 → 通用 → 升级前的备份」里恢复。",
         ),
         (Some(version), Locale::English) => (
             format!("Going back to {version} did not finish, and some data was not put back"),
-            "Data such as daily widgets and quick launch may have changed since, so it was left alone. To get back what you had, use Settings → General → Backups before updates.",
+            "Data such as daily widgets and quick launch may have changed since, or the kept copy could not be read, so it was left alone. To get back what you had, use Settings → General → Backups before updates.",
         ),
         (None, Locale::Chinese) => (
             "上次的备份没有恢复成，部分界面数据没有换回".to_owned(),
-            "每日小组件、快捷启动这类数据后来可能改过，所以没有动。需要的话，可以在「设置 → 通用 → 升级前的备份」里再恢复一次。",
+            "每日小组件、快捷启动这类数据后来可能改过，或原来那份读不出，所以没有动。需要的话，可以在「设置 → 通用 → 升级前的备份」里再恢复一次。",
         ),
         (None, Locale::English) => (
             "The backup was not restored, and some data was not put back".to_owned(),
-            "Data such as daily widgets and quick launch may have changed since, so it was left alone. You can restore the backup again in Settings → General → Backups before updates.",
+            "Data such as daily widgets and quick launch may have changed since, or the kept copy could not be read, so it was left alone. You can restore the backup again in Settings → General → Backups before updates.",
         ),
     };
     Some(reminder("update:page-not-put-back", title, detail.to_owned()))

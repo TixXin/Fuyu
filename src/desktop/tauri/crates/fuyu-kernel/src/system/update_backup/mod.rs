@@ -64,9 +64,9 @@ pub fn apply_pending_restore(home: &Path, running_version: &str) -> AtStartup {
     outcome
 }
 
-pub fn drop_outdated(home: &Path) {
+pub fn page_not_put_back(home: &Path) {
     let locale = crate::settings::try_global().map(|hub| hub.locale()).unwrap_or_default();
-    if let Some(reminder) = rollback::drop_outdated(home, locale) {
+    if let Some(reminder) = rollback::page_not_put_back(home, locale) {
         crate::outlet::push(reminder);
     }
 }

@@ -25,11 +25,13 @@ pub(super) const SETTINGS_FILE: &str = crate::settings_file::FILE_NAME;
 pub(super) const SETTINGS_TIMES: &str = crate::sync::settings_meta::FILE_NAME;
 pub const PENDING: &str = "restore-pending.json";
 const PROGRESS: &str = "restore-progress.json";
+const ANY_MARKER: &str = "";
 const MAX_ATTEMPTS: u32 = 3;
 const RESTORED: &str = "restored.json";
 pub(super) const UNFINISHED: &str = "rollback-unfinished.json";
 pub(super) const OUTDATED: &str = "rollback-outdated.json";
 pub(super) const PAGE: &str = "rollback-local-storage.json";
+pub(super) const PUT_IN_PLACE: &str = "rollback-put-in-place.json";
 pub(super) const CLIPBOARD_DB: &str = "clipboard-history.db";
 pub(super) const CLIPBOARD_JSON: &str = "clipboard-history.json";
 const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
@@ -63,6 +65,8 @@ pub const EXCLUDED_KEYS: &[&str] = &[
     "fuyu-onboarding-demo",
     "fuyu-todo-project-edit",
     "fuyu-rollback-started",
+    "fuyu-onboarding-welcome",
+    "fuyu-caps-lock-demo",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -445,32 +449,42 @@ struct Marked {
     earlier: Progress,
 }
 
-fn marked(root: &Path) -> Option<Marked> {
-    let text = fs::read_to_string(root.join(PENDING)).ok()?;
-    let pending = serde_json::from_str::<Pending>(&text).ok().filter(|pending| is_backup_id(&pending.id))?;
-    let earlier = fs::read_to_string(root.join(PROGRESS))
+fn marked(root: &Path) -> std::io::Result<Option<Marked>> {
+    let Some(text) = fuyu_base::fs_write::read_if_there(&root.join(PENDING))? else { return Ok(None) };
+    let Some(pending) = serde_json::from_str::<Pending>(&text).ok().filter(|pending| is_backup_id(&pending.id)) else { return Ok(None) };
+    let earlier = fuyu_base::fs_write::read_if_there(&root.join(PROGRESS))
         .ok()
+        .flatten()
         .and_then(|noted| serde_json::from_str::<Progress>(&noted).ok())
-        .filter(|noted| noted.marker == text)
+        .filter(|noted| noted.marker == text || noted.marker == ANY_MARKER)
         .unwrap_or_default();
-    Some(Marked { text, pending, earlier })
+    Ok(Some(Marked { text, pending, earlier }))
 }
 
 fn waiting(root: &Path) -> Option<Pending> {
-    marked(root).filter(|marked| !marked.earlier.settled).map(|marked| marked.pending)
+    marked(root).ok().flatten().filter(|marked| !marked.earlier.settled).map(|marked| marked.pending)
 }
 
 pub(super) fn is_waiting(home: &Path) -> bool {
     waiting(&home.join(BACKUP_DIR)).is_some()
 }
 
-pub(super) fn pending_rollback(home: &Path) -> Option<Rollback> {
-    waiting(&home.join(BACKUP_DIR))?.rollback()
+pub(super) fn pending_rollback(home: &Path) -> std::io::Result<Option<Rollback>> {
+    let marked = marked(&home.join(BACKUP_DIR))?.filter(|marked| !marked.earlier.settled);
+    Ok(marked.and_then(|marked| marked.pending.rollback()))
+}
+
+pub(super) fn give_up_unread(home: &Path, error: &std::io::Error) -> RestoreFailure {
+    turn_marker_into_note(home);
+    if home.join(BACKUP_DIR).join(PENDING).exists() {
+        settle(home, &Progress { marker: ANY_MARKER.into(), attempts: 0, settled: true });
+    }
+    restore::clear(home);
+    RestoreFailure::Stopped(format!("{PENDING} could not be read: {error}"))
 }
 
 pub(super) fn turn_marker_into_note(home: &Path) {
     let root = home.join(BACKUP_DIR);
-    let Some(Marked { text, pending, earlier }) = marked(&root) else { return };
     match fuyu_base::fs_write::rename_file(&root.join(PENDING), &root.join(UNFINISHED)) {
         Ok(()) => {
             fuyu_base::fs_write::settle_folders([root.as_path()]);
@@ -478,6 +492,7 @@ pub(super) fn turn_marker_into_note(home: &Path) {
         }
         Err(error) => {
             eprintln!("could not turn the restore marker into a note: {error}");
+            let Ok(Some(Marked { text, pending, earlier })) = marked(&root) else { return drop_marker(home) };
             let noted = serde_json::to_vec(&pending)
                 .map_err(std::io::Error::from)
                 .and_then(|note| fuyu_base::fs_write::replace_file_durably(&root.join(UNFINISHED), &note));
@@ -523,15 +538,26 @@ pub(super) struct Asked<'a> {
     pub page: Option<&'a str>,
 }
 
-fn keep_page(root: &Path, page: Option<&[u8]>) -> Result<(), RestoreFailure> {
-    for earlier in [UNFINISHED, OUTDATED] {
+fn keep_page(root: &Path, page: Option<&[u8]>, put_in_place: &[u8]) -> Result<(), RestoreFailure> {
+    for earlier in [PENDING, PROGRESS, UNFINISHED, OUTDATED] {
         fuyu_base::fs_write::remove_file(&root.join(earlier)).map_err(|error| RestoreFailure::from_write(earlier, &error, 1))?;
     }
-    match page {
-        Some(page) => fuyu_base::fs_write::replace_file_durably(&root.join(PAGE), page),
-        None => fuyu_base::fs_write::remove_file(&root.join(PAGE)),
+    let Some(page) = page else {
+        forget_page(root);
+        return Ok(());
+    };
+    [(PAGE, page), (PUT_IN_PLACE, put_in_place)].into_iter().try_for_each(|(name, content)| {
+        let needed = (page.len() + put_in_place.len()) as u64;
+        fuyu_base::fs_write::replace_file_durably(&root.join(name), content).map_err(|error| RestoreFailure::from_write(name, &error, needed))
+    })
+}
+
+fn forget_page(root: &Path) {
+    for name in [PAGE, PUT_IN_PLACE] {
+        if let Err(error) = fuyu_base::fs_write::remove_file(&root.join(name)) {
+            eprintln!("could not remove {name}: {error}");
+        }
     }
-    .map_err(|error| RestoreFailure::from_write(PAGE, &error, page.map_or(1, |page| page.len() as u64)))
 }
 
 fn mark(root: &Path, pending: &Pending) -> Result<(), RestoreFailure> {
@@ -557,7 +583,7 @@ pub(super) fn prepare(home: &Path, id: &str, asked: &Asked, write: restore::Writ
         if asked.to_version.is_some() {
             restore::clear(home);
         }
-        keep_page(&root, page.as_deref())?;
+        keep_page(&root, page.as_deref(), &snapshot)?;
         let pending = Pending {
             id: id.into(),
             prepared_at: Some(chrono::Utc::now().timestamp_millis()),
@@ -593,7 +619,8 @@ pub fn apply_pending(home: &Path) -> Result<Option<String>, RestoreFailure> {
 
 pub(super) fn apply_watched(home: &Path, before_step: &mut dyn FnMut(&str), write: restore::Write) -> Result<Option<String>, RestoreFailure> {
     let root = home.join(BACKUP_DIR);
-    let Some(Marked { text, pending: Pending { id, .. }, earlier }) = marked(&root) else {
+    let marked = marked(&root).map_err(|error| give_up_unread(home, &error))?;
+    let Some(Marked { text, pending: Pending { id, .. }, earlier }) = marked else {
         let _ = fs::remove_file(root.join(PENDING));
         restore::clear(home);
         return Ok(None);
@@ -630,11 +657,11 @@ pub(super) fn apply_watched(home: &Path, before_step: &mut dyn FnMut(&str), writ
         progress.settled = true;
         before_step(&root.join(PENDING).to_string_lossy());
         settle(home, &progress);
-        let _ = fuyu_base::fs_write::remove_file(&root.join(PAGE));
     }
     before_step(&root.join(restore::STAGING).to_string_lossy());
     restore::clear(home);
     if restored.is_ok() {
+        forget_page(&root);
         remove_older(&root, &backups(&root), &[]);
     }
     restored.map(|()| Some(id))

@@ -113,8 +113,8 @@ export function readUpdateRollbackState() {
   return invoke<UpdateRollbackState>("update_backup_rollback_state");
 }
 
-export function dropOutdatedRollback() {
-  return invoke<void>("update_backup_drop_outdated");
+export function sayPageWasNotPutBack() {
+  return invoke<void>("update_backup_page_not_put_back");
 }
 
 export function cancelUpdateBackupRestore() {

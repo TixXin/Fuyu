@@ -91,6 +91,19 @@ pub fn settle_folders<'a>(folders: impl IntoIterator<Item = &'a Path>) {
     let _ = folders;
 }
 
+pub fn read_if_there(path: &Path) -> io::Result<Option<String>> {
+    let mut content = None;
+    retrying(|| match fs::read(path) {
+        Ok(bytes) => {
+            content = Some(String::from_utf8_lossy(&bytes).into_owned());
+            Ok(())
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    })?;
+    Ok(content)
+}
+
 pub fn rename_file(from: &Path, to: &Path) -> io::Result<()> {
     retrying(|| fs::rename(from, to))
 }
@@ -198,6 +211,17 @@ mod tests {
         assert!(!dir.join("local-api.json.tmp").exists());
         replace_private_file(&dir.join("fresh.json"), b"x").unwrap();
         assert_eq!(fs::metadata(dir.join("fresh.json")).unwrap().permissions().mode() & 0o777, 0o600);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_not_taken_for_a_missing_one() {
+        let dir = std::env::temp_dir().join(format!("fuyu-fs-write-read-{}", std::process::id()));
+        fs::create_dir_all(dir.join("folder")).unwrap();
+        fs::write(dir.join("note.json"), b"{}").unwrap();
+        assert_eq!(read_if_there(&dir.join("note.json")).unwrap().as_deref(), Some("{}"));
+        assert_eq!(read_if_there(&dir.join("missing.json")).unwrap(), None);
+        assert!(read_if_there(&dir.join("folder")).is_err());
         fs::remove_dir_all(&dir).unwrap();
     }
 
