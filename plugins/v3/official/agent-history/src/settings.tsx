@@ -14,6 +14,7 @@ export default function apply(ctx: Context) {
     useSyncExternalStore(onLocaleChange, currentLocale);
     const { state, error, patch } = useHistory(ctx);
     const { settings } = state;
+    const kept = state.settingsLost ? null : settings.retentionDays;
     const toggleProvider = (provider: string, on: boolean) => {
       const rest = settings.excludedProviders.filter((item) => item !== provider);
       patch({ excludedProviders: on ? rest : [...rest, provider] });
@@ -22,6 +23,11 @@ export default function apply(ctx: Context) {
       <section className="fuyu-ah-set">
         <div className="fuyu-ah-set__group">
           <h3 className="fuyu-ah-set__title">{text.setTitle}</h3>
+          {state.settingsLost && (
+            <p role="alert" className="fuyu-ah-set__hint is-warn">
+              {text.settingsLost}
+            </p>
+          )}
           <div className="fuyu-ah-set__row">
             <span className="fuyu-ah-set__label">{text.retention}</span>
             <div className="fuyu-ah-set__seg" role="radiogroup" aria-label={text.retention}>
@@ -30,8 +36,8 @@ export default function apply(ctx: Context) {
                   key={days}
                   type="button"
                   role="radio"
-                  aria-checked={days === settings.retentionDays}
-                  className={days === settings.retentionDays ? "fuyu-ah-set__seg-item is-on" : "fuyu-ah-set__seg-item"}
+                  aria-checked={days === kept}
+                  className={days === kept ? "fuyu-ah-set__seg-item is-on" : "fuyu-ah-set__seg-item"}
                   onClick={() => patch({ retentionDays: days })}
                 >
                   {days === 0 ? text.retentionOff : text.retentionDays(days)}

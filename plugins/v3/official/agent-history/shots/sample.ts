@@ -24,7 +24,7 @@ const records: HistoryRecord[] = rows.map(([provider, title, cwd, ago, remoteHos
   return { day, key: `${provider}:${index}`, provider, sessionId: `s${index}`, title, cwd, phase: "done", model: MODELS[provider] ?? null, remoteHost, firstSeen: updatedAt, updatedAt };
 });
 
-const state: HistoryState = { settings: DEFAULT_SETTINGS, records, at: NOW };
+const state: HistoryState = { settings: DEFAULT_SETTINGS, settingsLost: false, records, at: NOW };
 
 export default {
   now: NOW,

@@ -55,7 +55,7 @@ function moveFile(from, to) {
   }
 }
 
-function replaceFile(path, text, durable) {
+export function replaceFile(path, text, durable) {
   mkdirSync(dirname(path), { recursive: true });
   const temp = `${path}.${Date.now()}.${++writeSeq}.tmp`;
   try {
