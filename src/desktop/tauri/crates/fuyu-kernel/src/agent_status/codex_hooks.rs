@@ -2,9 +2,7 @@ use std::{fs, path::Path};
 
 use super::uninstall::write_or_remove;
 #[cfg(windows)]
-pub use super::claude_hooks::{
-    claude_code_powershell_command as any_shell_script_command, claude_code_running_command as any_shell_running_command,
-};
+use super::system_programs::SystemPrograms;
 use super::{
     claude_hooks::APPROVAL_HOOK_TIMEOUT_SECONDS, write_text_file, AGENT_APPROVAL_SCRIPT_FILE_NAME,
     AGENT_RUNNING_NOTIFICATION_ARG, AGENT_SESSION_SCRIPT_FILE_NAME,
@@ -431,28 +429,40 @@ pub fn cmd_would_expand(path: &str) -> bool {
 }
 
 #[cfg(windows)]
-fn guarded_cmd(script_path: &Path, runner: &str, args: &str) -> String {
+fn guarded_cmd(cmd: &str, script_path: &Path, runner: &str, args: &str) -> String {
     let script = script_path.to_string_lossy();
     if !cmd_would_expand(&script) {
-        return format!("cmd.exe /d /s /c \"if exist \"{script}\" ({runner}\"{script}\" {args}) else exit /b 0\"");
+        return format!("{cmd} /d /s /c \"if exist \"{script}\" ({runner}\"{script}\" {args}) else exit /b 0\"");
     }
     let script = script.replace('^', "^^").replace('!', "^!").replace('%', "!FUYU_PERCENT!");
-    format!("cmd.exe /d /v:on /s /c \"set \"FUYU_PERCENT=%\" & if exist \"{script}\" ({runner}\"{script}\" {args}) else exit /b 0\"")
+    format!("{cmd} /d /v:on /s /c \"set \"FUYU_PERCENT=%\" & if exist \"{script}\" ({runner}\"{script}\" {args}) else exit /b 0\"")
 }
 
 #[cfg(windows)]
 pub fn agent_running_command(script_path: &Path, provider: &str) -> String {
-    guarded_cmd(script_path, "", provider)
+    guarded_cmd(&SystemPrograms::installed().cmd, script_path, "", provider)
 }
 
 #[cfg(windows)]
 pub fn agent_running_command_with(script_path: &Path, provider: &str, arg: &str) -> String {
-    guarded_cmd(script_path, "", &format!("{provider} {arg}"))
+    guarded_cmd(&SystemPrograms::installed().cmd, script_path, "", &format!("{provider} {arg}"))
 }
 
 #[cfg(windows)]
 pub fn agent_status_command(script_path: &Path, provider: &str, phase: &str) -> String {
-    guarded_cmd(script_path, "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ", &format!("{provider} {phase}"))
+    let programs = SystemPrograms::installed();
+    let runner = format!("{} -NoProfile -ExecutionPolicy Bypass -File ", programs.powershell);
+    guarded_cmd(&programs.cmd, script_path, &runner, &format!("{provider} {phase}"))
+}
+
+#[cfg(windows)]
+pub fn any_shell_running_command(script_path: &Path, args: &[&str]) -> String {
+    super::claude_hooks::running_command_with(&SystemPrograms::installed().with_forward_slashes(), script_path, args)
+}
+
+#[cfg(windows)]
+pub fn any_shell_script_command(script_path: &Path, args: &[&str]) -> String {
+    super::claude_hooks::script_command_with(&SystemPrograms::installed().with_forward_slashes(), script_path, args)
 }
 
 #[cfg(not(windows))]
@@ -510,9 +520,10 @@ mod tests {
         assert!(background.contains("timeout = 15\nasync = true\n"));
         assert_eq!(background.matches("async = true").count(), 1, "only SessionStart runs in the background");
 
+        let powershell = SystemPrograms::installed().with_forward_slashes().powershell;
         let call = |script: &str, args: &str| {
             toml_basic_string(&format!(
-                "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"if (Test-Path -LiteralPath 'C:/a b/{script}') {{ & 'C:/a b/{script}' {args} }}\""
+                "{powershell} -NoProfile -ExecutionPolicy Bypass -Command \"if (Test-Path -LiteralPath 'C:/a b/{script}') {{ & 'C:/a b/{script}' {args} }}\""
             ))
         };
         for (script, args, timeout) in [
@@ -530,7 +541,7 @@ mod tests {
         assert!(block.contains("[[hooks.SessionStart]]") && block.contains("[[hooks.PermissionRequest]]"));
         assert_eq!(
             agent_running_command(Path::new(r"C:\s.cmd"), "codex"),
-            r#"cmd.exe /d /s /c "if exist "C:\s.cmd" ("C:\s.cmd" codex) else exit /b 0""#
+            format!(r#"{} /d /s /c "if exist "C:\s.cmd" ("C:\s.cmd" codex) else exit /b 0""#, SystemPrograms::installed().cmd)
         );
     }
 

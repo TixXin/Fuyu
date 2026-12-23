@@ -448,7 +448,7 @@ last_reviewed: 2026-12-23
 | | Windows | Mac |
 |---|---|---|
 | 脚本 | `fuyu-agent-running.cmd`，其余 `.ps1` | 同名 `.sh`，权限 755，LF 换行 |
-| Claude Code、Codex、Cursor、CodeBuddy、WorkBuddy、Qoder、Qwen Code、Grok、TRAE 的命令 | `powershell.exe … -Command "if (Test-Path …) { & … }"`，cmd、PowerShell 5.1、PowerShell 7、Git Bash 都能跑；Qwen Code 另写 `"shell": "powershell"` | `[ -f … ] && exec /bin/sh …` |
+| Claude Code、Codex、Cursor、CodeBuddy、WorkBuddy、Qoder、Qwen Code、Grok、TRAE 的命令 | `powershell.exe … -Command "if (Test-Path …) { & … }"`，cmd、PowerShell 5.1、PowerShell 7、Git Bash 都能跑；Qwen Code 的命令不带引号，直接写脚本路径。程序写全路径（Claude Code 的仍只写程序名） | `[ -f … ] && exec /bin/sh …` |
 | 其余各家的命令 | `cmd.exe /d /s /c "if exist … (…) else exit /b 0"`，只有 cmd 能跑 | 同上 |
 | Codex 两个只写标记的钩子的超时 | 5 秒 | 1 秒、2 秒 |
 | 用户原状态栏命令 | 找得到 Git Bash 就用它，否则 `cmd` | `sh` |

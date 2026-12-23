@@ -159,7 +159,7 @@ Qoder（含 Qoder CN）、CodeBuddy Code、Qwen Code 的钩子格式和会话目
 B56 起声明多了三项，给钩子格式相近、外壳不同的几家用（Grok CLI、Copilot CLI、Droid 用上了）：
 
 - `hooks_file`：钩子写进家目录下的哪个文件。上面三家是 `settings.json`；钩子目录是合并语义的（Grok 的 `~/.grok/hooks/`）就写岛自己的一个文件。
-- `shell`：Windows 上命令按哪种外壳写（`hook_shell.rs` 的 `HookShell`）。查实只用 cmd 的写 `Cmd`（Droid），别的写 `Any`：命令在 cmd、PowerShell、Git Bash 里都能跑。CodeBuddy Code（2.191.6）和 Qoder CLI（1.2.4）默认用 Git Bash，Grok CLI（1.0.116）在 PowerShell 和 Git Bash 里自己挑。Qwen Code（0.31.0）随启动它的终端变，从 cmd 启动时还会弄坏双引号，用 `NamedPowerShell`：每条多写 `"shell": "powershell"`（0.16.0 起认）。macOS 不受影响。
+- `shell`：Windows 上命令按哪种外壳写（`hook_shell.rs` 的 `HookShell`）。查实只用 cmd 的写 `Cmd`（Droid），别的写 `Any`：命令在 cmd、PowerShell、Git Bash 里都能跑。CodeBuddy Code（2.191.6）和 Qoder CLI（1.2.4）默认用 Git Bash，Grok CLI（1.0.116）在 PowerShell 和 Git Bash 里自己挑。Qwen Code（0.31.0）随启动它的终端变，从 cmd 启动时还会弄坏双引号，用 `Unquoted`：直接写脚本路径（`.ps1` 前面加 PowerShell 的 `-File`），不带引号；文件夹名有空格或符号时用它的 8.3 短名，取不到短名才退回 `Any`。脚本不见了时 Qwen Code 会显示一行警告，不影响使用。命令里的 `cmd.exe`、`powershell.exe` 都写安装时查到的全路径。macOS 不受影响。
 - `reply`：岛上审批的回包。`PermissionRequest`（`hookSpecificOutput.decision.behavior`，上面三家）、`PreToolUse(工具)`（审批钩子挂 `PreToolUse`、只匹配这些工具，回 `permissionDecision`）、`Behavior`（Copilot 的 `{behavior, message, interrupt}`）、`None`（不装审批钩子，只做等你）。
 - `aliases`：钩子输入的字段别名（例如驼峰的 `sessionId` → `session_id`）。审批输入和 `agent-notifications/<来源>-*.json` 都先套别名再解析，已有的下划线字段不覆盖。
 

@@ -77,7 +77,7 @@ Schema 和示例在 [protocol/](protocol/)：
 | `file` | 钩子配置文件，相对 `home` |
 | `events` | 岛的事件对应这家的哪个事件名：`start`、`activity`、`stop`、`failed`、`waiting`、`approval`。没有的写 `null`。`claude-compatible` 的几家装的是固定的一组：`UserPromptSubmit`、`PreToolUse`、`Stop`、`StopFailure`，等授权是 `PermissionRequest`（`waitingKind` 为 `permissionRequest`）或带 `permission_prompt` 匹配的 `Notification`，审批是 `PermissionRequest`；`build.rs` 会核对描述文件写的和这组一致 |
 | `waitingKind` | `permissionRequest`（有单独的等授权事件）或 `permissionPrompt`（从 `Notification` 一类事件里认），对应 `Compat.waiting` |
-| `windowsShell` | Windows 上这家怎么跑钩子命令，对应 `Compat.shell`：`any`（默认，命令在 cmd、PowerShell、Git Bash 里都要能跑）或 `powershell`（每条钩子再写一个 `shell: "powershell"`，给默认跑法会弄坏双引号的 Qwen Code） |
+| `windowsShell` | Windows 上这家怎么跑钩子命令，对应 `Compat.shell`：`any`（默认，命令在 cmd、PowerShell、Git Bash 里都要能跑）或 `unquoted`（命令里还不能有双引号，给会弄坏双引号的 Qwen Code） |
 | `inputAliases` | 钩子输入的字段和 Claude Code 不同名时的对照，对应 `Compat.aliases` |
 | `restartRequired` | 改完配置要不要彻底退出再开才生效（WorkBuddy 要） |
 

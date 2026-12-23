@@ -139,7 +139,7 @@ fn compat_harness(path: &Path, harness: &Value) -> String {
         &[("permissionRequest", "PermissionRequest"), ("permissionPrompt", "PermissionPrompt")],
     );
     let shell = match field("/hooks/windowsShell") {
-        Some(_) => one_of("/hooks/windowsShell", &[("any", "Any"), ("powershell", "NamedPowerShell")]),
+        Some(_) => one_of("/hooks/windowsShell", &[("any", "Any"), ("unquoted", "Unquoted")]),
         None => "Any".to_string(),
     };
     let reply = one_of(

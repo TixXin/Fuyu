@@ -494,19 +494,50 @@ fn hooks_of_agents_that_do_not_use_cmd_run_in_the_shells_they_use() {
         }
 
         let qwen = hooks(compat(&qwen::SPEC));
-        assert!(qwen.iter().all(|hook| hook["shell"] == "powershell"));
-        let with_powershell = |command: &str| {
-            let mut run = Command::new("powershell.exe");
-            run.args(["-Command", command]);
-            run
-        };
-        assert_each_runs(&root, "Qwen Code", &expected("qwen", &qwen), with_powershell);
+        assert!(qwen.iter().all(|hook| hook.get("shell").is_none()));
+        assert!(name != "plain" || qwen.iter().all(|hook| !text(hook).contains(['"', '\''])), "{qwen:?}");
+        for shell in &shells {
+            assert_each_runs(&root, shell, &expected("qwen", &qwen), |command| as_agents_run_it(shell, command));
+        }
 
         for hook in hooks(zcode::hook_entries(&env)).into_iter().chain(hooks(compat(&droid::SPEC))) {
-            assert!(text(&hook).starts_with("cmd.exe /d ") && hook.get("shell").is_none(), "{hook}");
+            assert!(text(&hook).contains(r"\cmd.exe /d ") && hook.get("shell").is_none(), "{hook}");
         }
-        fs::remove_file(&running).unwrap();
-        assert_silent("Qwen Code", with_powershell(&text(&qwen[0])));
     }
     fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn hook_commands_name_windows_programs_by_their_full_path() {
+    use super::harness::HookEnv;
+    use super::{antigravity_plugin, claude_compat, codebuddy, codex_hooks, cursor, droid_hooks, grok, kimi_hooks, qoder, qwen, trae, workbuddy, zcode};
+
+    for dir in [r"C:\data", r"C:\a%TEMP%b"].map(Path::new) {
+        let running = dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME);
+        let status = dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
+        let env = HookEnv { home_dir: dir, running_script: &running, status_script: &status };
+        let written = [
+            ("codex", codex_hooks::build_codex_hook_block(&running, &status, false)),
+            ("kimi", kimi_hooks::hook_block(&running, &status)),
+            ("antigravity", antigravity_plugin::hook_group(&env).to_string()),
+            ("cursor", json!(cursor::entries(&env)).to_string()),
+            ("zcode", json!(zcode::hook_entries(&env)).to_string()),
+            ("droid", json!(droid_hooks::hook_entries(&env)).to_string()),
+            ("workbuddy", json!(workbuddy::hook_entries(&env)).to_string()),
+            ("trae", json!(trae::hook_entries(&trae::TRAE, &env)).to_string()),
+            ("trae cn", json!(trae::hook_entries(&trae::TRAE_CN, &env)).to_string()),
+            ("grok", json!(grok::hook_entries(&env)).to_string()),
+            ("codebuddy", json!(claude_compat::hook_entries(&codebuddy::SPEC, &env)).to_string()),
+            ("qoder", json!(claude_compat::hook_entries(&qoder::SPEC, &env)).to_string()),
+            ("qwen", json!(claude_compat::hook_entries(&qwen::SPEC, &env)).to_string()),
+        ];
+        for (agent, text) in written {
+            for program in ["cmd.exe", "powershell.exe"] {
+                for (at, _) in text.match_indices(program) {
+                    assert!(text[..at].ends_with(['\\', '/']), "{agent}: {}", &text[at.saturating_sub(40)..at + 40]);
+                }
+            }
+            assert!(text.contains("powershell.exe"), "{agent}: {text}");
+        }
+    }
 }

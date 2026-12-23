@@ -56,7 +56,7 @@ pub fn home(home_dir: &Path) -> PathBuf {
     super::config_dirs::override_for(PROVIDER).unwrap_or_else(|| home_dir.join(HOME_DIR))
 }
 
-fn entries(env: &HookEnv) -> Vec<(&'static str, Value)> {
+pub fn entries(env: &HookEnv) -> Vec<(&'static str, Value)> {
     let status = |phase| command_entry(any_shell_script_command(env.status_script, &[PROVIDER, phase]), STATUS_TIMEOUT);
     vec![
         ("sessionStart", status("running")),

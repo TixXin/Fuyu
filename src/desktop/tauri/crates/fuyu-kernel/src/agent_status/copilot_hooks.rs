@@ -70,7 +70,7 @@ fn powershell_command(kind: Script, script: &Path, args: &[&str]) -> String {
     let quoted = powershell_literal(&path);
     if matches!(kind, Script::Running) && cmd_would_expand(&path) {
         let args = [PROVIDER].into_iter().chain(args.iter().copied()).collect::<Vec<_>>().join(" ");
-        let run = powershell_batch_call(&path, &args);
+        let run = powershell_batch_call("cmd.exe", &path, &args);
         return format!("if (Test-Path -LiteralPath {quoted}) {{ {run}; exit $LASTEXITCODE }} else {{ exit 0 }}");
     }
     let head = match kind {

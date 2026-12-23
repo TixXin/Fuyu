@@ -51,7 +51,7 @@ fn hooks_pass_the_waiting_notifications_and_phases() {
 
 #[test]
 fn windows_commands_run_through_powershell_only_when_the_script_exists() {
-    let guarded = |script: &str, rest: &[&str]| guarded_powershell_command(Path::new(script), rest);
+    let guarded = |script: &str, rest: &[&str]| guarded_powershell_command("powershell.exe", Path::new(script), rest);
     assert_eq!(
         guarded(r"C:\Users\a b\fuyu-agent-running.cmd", &["claudeCode"]),
         r#"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "if (Test-Path -LiteralPath 'C:/Users/a b/fuyu-agent-running.cmd') { & 'C:/Users/a b/fuyu-agent-running.cmd' claudeCode }""#
@@ -98,7 +98,7 @@ fn windows_commands_run_from_folders_with_shell_characters_in_their_name() {
 fn unguarded_windows_hooks_from_older_versions_are_found() {
     let old = json!({ "Stop": [{ "hooks": [{ "type": "command", "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"C:/u/fuyu-agent-status.ps1\" claudeCode completed" }] }] });
     let running = json!({ "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "\"C:/u/fuyu-agent-running.cmd\" claudeCode" }] }] });
-    let guarded = json!({ "Stop": [{ "hooks": [{ "type": "command", "command": guarded_powershell_command(Path::new("C:/u/fuyu-agent-status.ps1"), &["claudeCode", "completed"]) }] }] });
+    let guarded = json!({ "Stop": [{ "hooks": [{ "type": "command", "command": guarded_powershell_command("powershell.exe", Path::new("C:/u/fuyu-agent-status.ps1"), &["claudeCode", "completed"]) }] }] });
     let mac = json!({ "Stop": [{ "hooks": [{ "type": "command", "command": "[ -f '/u/fuyu-agent-status.sh' ] && exec /bin/sh '/u/fuyu-agent-status.sh' claudeCode completed || exit 0" }] }] });
     let user = json!({ "Stop": [{ "hooks": [{ "type": "command", "command": "my-own-hook" }] }] });
     assert!(has_unguarded_windows_hooks(&old) && has_unguarded_windows_hooks(&running));
