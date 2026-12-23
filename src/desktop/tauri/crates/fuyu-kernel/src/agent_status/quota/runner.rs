@@ -16,7 +16,7 @@ use crate::{
     reset_feed::{self, client, ResetFeedCheckResult},
     settings::{self, Stored},
     shell_hooks,
-    system::keep_awake_service,
+    system::keep_awake_service::{self, KeepAwakeService},
 };
 
 use super::super::{
@@ -85,7 +85,6 @@ struct Runtime {
     last_hook_ms: i64,
     last_tide_ms: i64,
     last_keep_awake: Option<(bool, bool)>,
-    was_enabled: bool,
     rung: bool,
 }
 
@@ -359,16 +358,15 @@ fn next_wait_ms(
     Some(Duration::from_millis(wait))
 }
 
-fn clear_disabled_effects(keep_display: bool) {
+fn clear_disabled_effects() {
     outlet::replace_source(QUOTA_REMINDER_SOURCE, Vec::new());
-    let need_release = {
-        let mut state = lock();
-        let release = state.last_keep_awake.is_some_and(|(active, _)| active);
-        state.last_keep_awake = Some((false, keep_display));
-        release
-    };
-    if need_release {
-        let _ = keep_awake_service::global().set_agent_policy(false, keep_display);
+    release_keep_awake(keep_awake_service::global());
+}
+
+fn release_keep_awake(service: &KeepAwakeService) {
+    lock().last_keep_awake = None;
+    if let Err(error) = service.set_agent_busy(false) {
+        eprintln!("failed to release the agents' keep-awake: {error}");
     }
 }
 
@@ -422,12 +420,10 @@ fn run_loop(fuyu_home: &Path, agent_dir: &Path, generation: u64) {
         let reset_interval_ms = i64::from(reset_settings.interval_minutes.max(5)) * 60_000;
         let auto_hooks_on = bg.agent_hooks_auto_install || bg.agent_hooks_auto_update;
 
-        let (enabled, need_usage, need_subs, need_reset_feed, need_hooks, was_enabled) = {
+        let (enabled, need_usage, need_subs, need_reset_feed, need_hooks) = {
             let mut state = lock();
             state.rung = false;
             let enabled = state.desired;
-            let was = state.was_enabled;
-            state.was_enabled = enabled;
             let need_usage = enabled && (state.last_usage_ms == 0 || now - state.last_usage_ms >= USAGE_POLL_MS);
             let need_subs = enabled && !state.subs.is_empty() && (state.last_sub_ms == 0 || now - state.last_sub_ms >= SUB_POLL_MS);
             let need_reset_feed = enabled
@@ -440,13 +436,11 @@ fn run_loop(fuyu_home: &Path, agent_dir: &Path, generation: u64) {
                 } else {
                     now - state.last_hook_ms >= HOOK_CHECK_EVERY_MS
                 };
-            (enabled, need_usage, need_subs, need_reset_feed, need_hooks, was)
+            (enabled, need_usage, need_subs, need_reset_feed, need_hooks)
         };
 
         if !enabled {
-            if was_enabled {
-                clear_disabled_effects(bg.agent_keep_awake_display);
-            }
+            clear_disabled_effects();
             let mut state = lock();
             if state.desired {
                 continue;
@@ -599,24 +593,15 @@ pub fn start() {
 }
 
 pub fn stop() {
-    let (running, was_enabled) = {
+    let running = {
         let mut state = lock();
         state.desired = false;
         state.rung = true;
-        let running = state.running;
-        let was_enabled = if running {
-            state.was_enabled
-        } else {
-            std::mem::replace(&mut state.was_enabled, false)
-        };
-        (running, was_enabled)
+        state.running
     };
     BELL.notify_all();
-    if !running && was_enabled {
-        let keep_display = settings::try_global()
-            .map(|hub| hub.settings().read::<BackgroundSettings>().agent_keep_awake_display)
-            .unwrap_or(false);
-        clear_disabled_effects(keep_display);
+    if !running {
+        clear_disabled_effects();
     }
 }
 
