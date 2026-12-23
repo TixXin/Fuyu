@@ -1,39 +1,24 @@
-real Claude Code 2.1.354, local fake model, isolated config dir. hook results per round
+real Claude Code 2.1.354, stream-json two-way mode, local fake model, isolated config dir
 
-none-none: exit=0 requests=2 result=success files=[]
-bash-present: exit=0 requests=2 result=success files=[agent-sessions, agent-status.json]
-    SessionStart exit=0 outcome=success
-    UserPromptSubmit exit=0 outcome=success
-    PreToolUse exit=0 outcome=success
-    PostToolUse exit=0 outcome=success
-    Stop exit=0 outcome=success
-bash-deleted: exit=0 requests=2 result=success files=[]
-    SessionStart exit=0 outcome=success
-    UserPromptSubmit exit=0 outcome=success
-    PreToolUse exit=0 outcome=success
-    PostToolUse exit=0 outcome=success
-    Stop exit=0 outcome=success
-powershell-present: exit=0 requests=2 result=success files=[agent-sessions, agent-status.json]
-    SessionStart exit=0 outcome=success
-    UserPromptSubmit exit=0 outcome=success
-    PreToolUse exit=0 outcome=success
-    PostToolUse exit=0 outcome=success
-    Stop exit=0 outcome=success
-powershell-deleted: exit=0 requests=2 result=success files=[]
-    SessionStart exit=0 outcome=success
-    UserPromptSubmit exit=0 outcome=success
-    PreToolUse exit=0 outcome=success
-    PostToolUse exit=0 outcome=success
-    Stop exit=0 outcome=success
-exec-present: exit=0 requests=2 result=success files=[agent-claudeCode-running-hold.flag, agent-sessions, agent-status.json]
-    SessionStart exit=0 outcome=success
-    UserPromptSubmit exit=0 outcome=success
-    PreToolUse exit=0 outcome=success
-    PostToolUse exit=0 outcome=success
-    Stop exit=0 outcome=success
-exec-deleted: exit=0 requests=2 result=success files=[]
-    SessionStart exit=1 outcome=error
-    UserPromptSubmit exit=1 outcome=error
-    PreToolUse exit=1 outcome=error
-    PostToolUse exit=1 outcome=error
-    Stop exit=1 outcome=error
+none-none code=1 turns=6 requests=15 results=success,success,success,success,success,success error files=[]
+  stream: 
+  invoked(notification files):  | sessionEndOnStderr: false | status phase: null | sessions: 
+bash-present code=1 turns=6 requests=15 results=success,success,success,success,success,success error files=[agent-claudeCode-running-hold.flag,agent-notifications,agent-sessions,agent-status.json]
+  stream: UserPromptSubmit:successx5 SessionStart:successx2 PreToolUse:successx5 PermissionRequest:successx6 PostToolUse:successx3 Stop:successx4 PostToolUseFailure:successx1 SubagentStop:successx3
+  invoked(notification files): PermissionRequest,PermissionRequest,PermissionRequest,PostCompact,PreCompact | sessionEndOnStderr: false | status phase: failed | sessions: source=compact ended=true reason=other
+bash-deleted code=1 turns=6 requests=15 results=success,success,success,success,success,success error files=[]
+  stream: SessionStart:successx2 UserPromptSubmit:successx5 PreToolUse:successx5 PermissionRequest:successx6 PostToolUse:successx3 Stop:successx4 PostToolUseFailure:successx1 SubagentStop:successx3
+  invoked(notification files):  | sessionEndOnStderr: false | status phase: null | sessions: 
+powershell-present code=1 turns=6 requests=15 results=success,success,success,success,success,success error files=[agent-claudeCode-running-hold.flag,agent-notifications,agent-sessions,agent-status.json]
+  stream: SessionStart:successx2 UserPromptSubmit:successx5 PreToolUse:successx5 PermissionRequest:successx6 Stop:successx4 PostToolUse:successx3 PostToolUseFailure:successx1 SubagentStop:successx3
+  invoked(notification files): PermissionRequest,PermissionRequest,PermissionRequest,PostCompact,PreCompact | sessionEndOnStderr: false | status phase: failed | sessions: source=compact ended=true reason=other
+powershell-deleted code=1 turns=6 requests=15 results=success,success,success,success,success,success error files=[]
+  stream: UserPromptSubmit:successx5 SessionStart:successx2 PreToolUse:successx5 PermissionRequest:successx6 PostToolUse:successx3 Stop:successx4 PostToolUseFailure:successx1 SubagentStop:successx3
+  invoked(notification files):  | sessionEndOnStderr: false | status phase: null | sessions: 
+exec-present code=1 turns=6 requests=15 results=success,success,success,success,success,success error files=[agent-claudeCode-running-hold.flag,agent-notifications,agent-sessions,agent-status.json]
+  stream: SessionStart:successx2 UserPromptSubmit:successx5 PreToolUse:successx5 PermissionRequest:successx6 PostToolUse:successx3 Stop:successx4 PostToolUseFailure:successx1 SubagentStop:successx3
+  invoked(notification files): PermissionRequest,PermissionRequest,PermissionRequest,PostCompact,PreCompact | sessionEndOnStderr: false | status phase: failed | sessions: source=compact ended=true reason=other
+exec-deleted code=1 turns=6 requests=15 results=success,success,success,success,success,success error files=[]
+  stream: SessionStart:errorx2 UserPromptSubmit:errorx5 PreToolUse:errorx5 PermissionRequest:errorx6 PostToolUse:errorx3 Stop:errorx4 PostToolUseFailure:errorx1 SubagentStop:errorx3
+  invoked(notification files):  | sessionEndOnStderr: true | status phase: null | sessions: 
+statusline {"present":{"code":0,"stdout":"user line {\"rate_limits\":{\"five_hour\":{\"used_percentage\":12}}}","stderr":"","usageSaved":true},"deleted":{"code":0,"stdout":"user line {\"rate_limits\":{\"five_hour\":{\"used_percentage\":12}}}","stderr":"","usageSaved":false},"deleted-no-original":{"code":0,"stdout":"","stderr":"","usageSaved":false}}

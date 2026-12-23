@@ -1,12 +1,15 @@
-three hook command forms, started the way Codex starts them. program present / deleted
-old = what the shipped app writes (stub .cmd stands in for the script)
+hook command forms under three shells, program present / deleted. ok = exit 0, no output, data delivered only when present
+old = the shipped app's cmd form (stub .cmd stands in for the script); folders are listed per column
 
-old under pwsh                plain=lost/ok       spaces=lost/ok      chinese=lost/ok     marks=lost/error    percent=lost/ok     
-old under powershell          plain=lost/ok       spaces=lost/ok      chinese=lost/ok     marks=lost/error    percent=lost/ok     
-old under cmd                 plain=ok/ok         spaces=ok/ok        chinese=ok/ok       marks=lost/error    percent=lost/ok     
-powershell under pwsh         plain=ok/ok         spaces=ok/ok        chinese=ok/ok       marks=ok/ok         percent=ok/ok       
-powershell under powershell   plain=ok/ok         spaces=ok/ok        chinese=ok/ok       marks=ok/ok         percent=ok/ok       
-powershell under cmd          plain=lost/error    spaces=lost/error   chinese=lost/error  marks=lost/error    percent=lost/error  
-both under pwsh               plain=ok/ok         spaces=ok/ok        chinese=ok/ok       marks=ok/ok         percent=lost/ok     
-both under powershell         plain=ok/ok         spaces=ok/ok        chinese=ok/ok       marks=ok/ok         percent=lost/ok     
-both under cmd                plain=ok/ok         spaces=ok/ok        chinese=ok/ok       marks=ok/ok         percent=lost/ok     
+old         pwsh        plain=lost(0)/ok  spaces=lost(0)/ok  chinese=lost(0)/ok  marks=lost(1)/bad(1)  percent=lost(0)/bad(0)  amp=lost(1)/bad(1)  dollar=lost(0)/ok  tick=lost(1)/bad(1)  onepercent=lost(0)/ok  twopercent=lost(0)/bad(0)  semi=lost(1)/bad(1)  caret=lost(0)/ok  paren=lost(0)/ok  quote=lost(0)/ok  joined=lost(0)/ok
+old         powershell  plain=lost(0)/ok  spaces=lost(0)/ok  chinese=lost(0)/ok  marks=lost(1)/bad(1)  percent=lost(0)/bad(0)  amp=lost(1)/bad(1)  dollar=lost(0)/ok  tick=lost(1)/bad(1)  onepercent=lost(0)/ok  twopercent=lost(0)/bad(0)  semi=lost(1)/bad(1)  caret=lost(0)/ok  paren=lost(0)/ok  quote=lost(0)/ok  joined=lost(0)/ok
+old         cmd         plain=ok/ok  spaces=ok/ok  chinese=ok/ok  marks=lost(1)/bad(1)  percent=ok/ok  amp=lost(1)/bad(1)  dollar=ok/ok  tick=ok/ok  onepercent=ok/ok  twopercent=ok/ok  semi=ok/ok  caret=lost(0)/ok  paren=ok/ok  quote=ok/ok  joined=ok/ok
+encoded     pwsh        plain=ok/ok  spaces=ok/ok  chinese=ok/ok  marks=ok/ok  percent=ok/ok  amp=ok/ok  dollar=ok/ok  tick=ok/ok  onepercent=ok/ok  twopercent=ok/ok  semi=ok/ok  caret=ok/ok  paren=ok/ok  quote=ok/ok  joined=ok/ok
+encoded     powershell  plain=ok/ok  spaces=ok/ok  chinese=ok/ok  marks=ok/ok  percent=ok/ok  amp=ok/ok  dollar=ok/ok  tick=ok/ok  onepercent=ok/ok  twopercent=ok/ok  semi=ok/ok  caret=ok/ok  paren=ok/ok  quote=ok/ok  joined=ok/ok
+encoded     cmd         plain=ok/ok  spaces=ok/ok  chinese=ok/ok  marks=ok/ok  percent=ok/ok  amp=ok/ok  dollar=ok/ok  tick=ok/ok  onepercent=ok/ok  twopercent=ok/ok  semi=ok/ok  caret=ok/ok  paren=ok/ok  quote=ok/ok  joined=ok/ok
+powershell  pwsh        plain=ok/ok  spaces=ok/ok  chinese=ok/ok  marks=ok/ok  percent=ok/ok  amp=ok/ok  dollar=ok/ok  tick=ok/ok  onepercent=ok/ok  twopercent=ok/ok  semi=ok/ok  caret=ok/ok  paren=ok/ok  quote=ok/ok  joined=ok/ok
+powershell  powershell  plain=ok/ok  spaces=ok/ok  chinese=ok/ok  marks=ok/ok  percent=ok/ok  amp=ok/ok  dollar=ok/ok  tick=ok/ok  onepercent=ok/ok  twopercent=ok/ok  semi=ok/ok  caret=ok/ok  paren=ok/ok  quote=ok/ok  joined=ok/ok
+powershell  cmd         plain=lost(1)/bad(1)  spaces=lost(1)/bad(1)  chinese=lost(1)/bad(1)  marks=lost(1)/bad(1)  percent=lost(1)/bad(1)  amp=lost(1)/bad(1)  dollar=lost(1)/bad(1)  tick=lost(1)/bad(1)  onepercent=lost(1)/bad(1)  twopercent=lost(1)/bad(1)  semi=lost(1)/bad(1)  caret=lost(1)/bad(1)  paren=lost(1)/bad(1)  quote=lost(1)/bad(1)  joined=lost(1)/bad(1)
+both        pwsh        plain=ok/ok  spaces=ok/ok  chinese=ok/ok  marks=ok/ok  percent=lost(0)/ok  amp=lost(1)/bad(1)  dollar=lost(0)/ok  tick=lost(1)/bad(1)  onepercent=ok/ok  twopercent=lost(0)/ok  semi=lost(0)/ok  caret=lost(0)/ok  paren=lost(1)/ok  quote=ok/ok  joined=ok/ok
+both        powershell  plain=ok/ok  spaces=ok/ok  chinese=ok/ok  marks=ok/ok  percent=lost(0)/ok  amp=lost(1)/bad(1)  dollar=lost(0)/ok  tick=lost(1)/bad(1)  onepercent=ok/ok  twopercent=lost(0)/ok  semi=lost(0)/ok  caret=lost(0)/ok  paren=lost(1)/ok  quote=ok/ok  joined=ok/ok
+both        cmd         plain=ok/ok  spaces=ok/ok  chinese=ok/ok  marks=ok/ok  percent=lost(0)/ok  amp=ok/ok  dollar=ok/ok  tick=ok/ok  onepercent=ok/ok  twopercent=lost(0)/ok  semi=ok/ok  caret=ok/ok  paren=ok/ok  quote=ok/ok  joined=ok/ok

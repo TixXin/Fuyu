@@ -1,7 +1,11 @@
-real codex-cli 0.167.0-alpha.4.1, local fake model, isolated CODEX_HOME, --dangerously-bypass-hook-trust
+real codex-cli 0.167.0-alpha.4.1 exec, local fake model, isolated CODEX_HOME, --dangerously-bypass-hook-trust
 old = what the shipped app writes; its stub script appends one line to ran.txt when it runs
 
 none-none            exit=0 hooks=[] files=[] stubRan=0
+probe-present        exit=0 hooks=[SessionStart Completed; UserPromptSubmit Completed; Stop Completed] files=[] stubRan=0
+probe-deleted        exit=0 hooks=[SessionStart Completed; UserPromptSubmit Completed; Stop Completed] files=[] stubRan=0
+encoded-present      exit=0 hooks=[SessionStart Completed; UserPromptSubmit Completed; Stop Completed] files=[agent-codex-running-hold.flag, agent-sessions, agent-status.json] stubRan=0
+encoded-deleted      exit=0 hooks=[SessionStart Completed; UserPromptSubmit Completed; Stop Completed] files=[] stubRan=0
 old-present          exit=0 hooks=[SessionStart Completed; UserPromptSubmit Completed; Stop Completed] files=[] stubRan=0
 old-deleted          exit=0 hooks=[SessionStart Completed; UserPromptSubmit Completed; Stop Completed] files=[] stubRan=0
 cmdOnly-present      exit=0 hooks=[SessionStart Failed; UserPromptSubmit Failed; Stop Failed] files=[] stubRan=0
@@ -10,3 +14,8 @@ powershell-present   exit=0 hooks=[SessionStart Completed; UserPromptSubmit Comp
 powershell-deleted   exit=0 hooks=[SessionStart Completed; UserPromptSubmit Completed; Stop Completed] files=[] stubRan=0
 both-present         exit=0 hooks=[SessionStart Completed; UserPromptSubmit Completed; Stop Completed] files=[agent-codex-running-hold.flag, agent-sessions, agent-status.json] stubRan=0
 both-deleted         exit=0 hooks=[SessionStart Completed; UserPromptSubmit Completed; Stop Completed] files=[] stubRan=0
+
+how this Codex starts a hook (command line of the hook process and its two parents):
+    powershell.exe: "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -EncodedCommand JABQAHIAbwBnAHIAZQBzAHM...
+    pwsh.exe: "C:\Program Files\PowerShell\7\pwsh.exe" -NoProfile -Command "powershell.exe -NoProfile -EncodedCommand JABQAH...
+    codex.exe: %USERPROFILE%\AppData\Local\OpenAI\Codex\bin\9e1da79431da526b\codex.exe exec --skip-git-repo-check --dangero...

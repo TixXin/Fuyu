@@ -1,0 +1,7 @@
+file: fuyu.exe 375808 bytes, sha256 175287a360ace523ca2504844bf4c69e156677fb2da6a9df857784391579d0e5, signature: NotSigned
+engine 1.1.26110.10, definitions 1.467.136.0, real-time protection: True
+MpCmdRun -Scan -ScanType 3 -File fuyu.exe -DisableRemediation
+Scan starting...
+Scan finished.
+Scanning <m0-10>\target\release\fuyu.exe found no threats.
+exit 0
