@@ -61,7 +61,7 @@ export default function apply(ctx: Context) {
 
   function WeatherPage() {
     useSyncExternalStore(onLocaleChange, currentLocale);
-    const { state, error, refresh, selectCity, restoreSample } = useWeather(ctx);
+    const { state, error, refused, refresh, selectCity, restoreSample } = useWeather(ctx);
     const locale = currentLocale();
     const copy = textFor(locale);
     const { config, activeCityId, place, forecast, aqi, sourceUsed, fallbackFrom, loading, problem, fetchedAt } = state;
@@ -89,6 +89,7 @@ export default function apply(ctx: Context) {
               </span>
             }
           />
+          {refused && <p className="fuyu-weather__note">{refused}</p>}
         </div>
       );
     }
@@ -98,7 +99,7 @@ export default function apply(ctx: Context) {
       typeof fetchedAt === "number"
         ? `${sameLocalDay(fetchedAt, now) ? "" : `${new Date(fetchedAt).getMonth() + 1}/${new Date(fetchedAt).getDate()} `}${formatClock(clockOfMs(fetchedAt), twelve, copy.isZh)}`
         : null;
-    const trouble = problemText(problem, Boolean(error), copy);
+    const trouble = refused ? { text: refused, detail: refused } : problemText(problem, Boolean(error), copy);
     const stale = Boolean(problem && problem.kind !== "noPlace" && forecast);
     const stats = forecast ? heroStats(forecast, state, copy) : "";
     const today = forecast?.daily[0];
