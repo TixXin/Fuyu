@@ -115,7 +115,7 @@ fn retrying(mut step: impl FnMut() -> io::Result<()>) -> io::Result<()> {
     }
 }
 
-fn held_by_another_program(error: &io::Error) -> bool {
+pub fn held_by_another_program(error: &io::Error) -> bool {
     const ERROR_SHARING_VIOLATION: i32 = 32;
     error.kind() == io::ErrorKind::PermissionDenied || error.raw_os_error() == Some(ERROR_SHARING_VIOLATION)
 }

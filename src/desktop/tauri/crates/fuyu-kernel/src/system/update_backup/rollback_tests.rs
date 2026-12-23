@@ -252,7 +252,7 @@ fn a_restore_cut_off_halfway_is_finished_on_the_next_start() {
     let home = home_with_an_old_and_a_kept_backup("cut-off");
     store::prepare_restore(&home, OLD).unwrap();
     let cut_off = catch_unwind(AssertUnwindSafe(|| {
-        store::apply_watched(&home, &mut |file| assert!(!file.ends_with("todos.json"), "the power goes out"))
+        store::apply_watched(&home, &mut |file| assert!(!file.ends_with("todos.json"), "the power goes out"), &fuyu_base::fs_write::write_one_of_many)
     }));
     assert!(cut_off.is_err());
     assert_eq!(fs::read_to_string(home.join("settings.json")).unwrap(), "old settings");
@@ -359,7 +359,7 @@ fn a_backup_waiting_to_be_restored_is_not_cleared_by_newer_ones() {
         ordinary_backup(&home, day);
     }
     assert_eq!(kept_ids(&home).len(), KEEP + 1);
-    let cut_off = catch_unwind(AssertUnwindSafe(|| store::apply_watched(&home, &mut |_| panic!("the power goes out"))));
+    let cut_off = catch_unwind(AssertUnwindSafe(|| store::apply_watched(&home, &mut |_| panic!("the power goes out"), &fuyu_base::fs_write::write_one_of_many)));
     assert!(cut_off.is_err());
     ordinary_backup(&home, 28);
     assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Restored(OLD.into()));

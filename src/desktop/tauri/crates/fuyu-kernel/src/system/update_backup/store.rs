@@ -487,7 +487,7 @@ pub(super) fn prepare(home: &Path, id: &str, rollback: Option<&Rollback>) -> Res
     let snapshot = verify(&dir, &manifest)?;
     let keys: BTreeMap<String, String> = serde_json::from_slice(&snapshot).map_err(|_| corrupt(LOCAL_STORAGE))?;
     restore::clear(home);
-    restore::get_ready(home, &dir, &manifest, false).map_err(|failure| {
+    restore::get_ready(home, &dir, &manifest, false, &fuyu_base::fs_write::write_one_of_many).map_err(|failure| {
         restore::clear(home);
         not_ready(failure)
     })?;
@@ -520,10 +520,10 @@ pub fn restored_marker(home: &Path) -> PathBuf {
 }
 
 pub fn apply_pending(home: &Path) -> Result<Option<String>, RestoreFailure> {
-    apply_watched(home, &mut |_| {})
+    apply_watched(home, &mut |_| {}, &fuyu_base::fs_write::write_one_of_many)
 }
 
-pub(super) fn apply_watched(home: &Path, before_step: &mut dyn FnMut(&str)) -> Result<Option<String>, RestoreFailure> {
+pub(super) fn apply_watched(home: &Path, before_step: &mut dyn FnMut(&str), write: restore::Write) -> Result<Option<String>, RestoreFailure> {
     let root = home.join(BACKUP_DIR);
     let Some(Marked { text, pending: Pending { id, .. }, earlier }) = marked(&root) else {
         let _ = fs::remove_file(root.join(PENDING));
@@ -548,7 +548,7 @@ pub(super) fn apply_watched(home: &Path, before_step: &mut dyn FnMut(&str)) -> R
                 eprintln!("{failure}");
                 Ok(())
             })
-            .and_then(|()| restore::put_back(home, &root.join(&id), &id, before_step))
+            .and_then(|()| restore::put_back(home, restore::Attempt { id: &id, marker: &progress.marker, before_step, write }))
             .map_err(|failure| match failure {
                 RestoreFailure::NoRoom { .. } | RestoreFailure::Unusable(_) if earlier.attempts > 0 => RestoreFailure::Stopped(failure.to_string()),
                 other => other,

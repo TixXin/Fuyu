@@ -50,10 +50,14 @@ fn staging(home: &Path) -> PathBuf {
     home.join(BACKUP_DIR).join(STAGING)
 }
 
+fn apply_watched(home: &Path, before_step: &mut dyn FnMut(&str)) -> Result<Option<String>, RestoreFailure> {
+    store::apply_watched(home, before_step, &fuyu_base::fs_write::write_one_of_many)
+}
+
 fn lose_power_at(home: &Path, wanted: usize) -> bool {
     let mut step = 0;
     let cut_off = catch_unwind(AssertUnwindSafe(|| {
-        store::apply_watched(home, &mut |_| {
+        apply_watched(home, &mut |_| {
             step += 1;
             assert!(step != wanted, "the power goes out");
         })
@@ -139,7 +143,7 @@ fn a_log_set_aside_does_not_come_back_to_a_database_an_older_version_used_since(
     store::prepare_restore(&home, ID).unwrap();
     let mut moved = false;
     let cut_off = catch_unwind(AssertUnwindSafe(|| {
-        store::apply_watched(&home, &mut |file| {
+        apply_watched(&home, &mut |file| {
             assert!(!moved, "the power goes out");
             moved = file.ends_with("clipboard-history.db-wal");
         })
@@ -224,10 +228,7 @@ fn block_new_copies(home: &Path, names: &[&str]) {
 fn a_restore_goes_on_without_room_once_the_settings_and_their_times_are_in_place() {
     let home = home_with_a_backup("no-room-left");
     store::prepare_restore(&home, ID).unwrap();
-    let cut_off = catch_unwind(AssertUnwindSafe(|| {
-        store::apply_watched(&home, &mut |file| assert!(!file.ends_with("todos.json"), "the power goes out"))
-    }));
-    assert!(cut_off.is_err());
+    cut_off_before(&home, "todos.json");
     assert_eq!(fs::read_to_string(home.join("settings-sync-meta.json")).unwrap(), "old settings-sync-meta.json");
     block_new_copies(&home, &["settings.json", "settings-sync-meta.json"]);
     assert_eq!(store::apply_pending(&home).unwrap().as_deref(), Some(ID));
@@ -239,10 +240,7 @@ fn a_restore_goes_on_without_room_once_the_settings_and_their_times_are_in_place
 fn files_that_are_ready_are_still_swapped_in_when_another_one_cannot_be_written_again() {
     let home = home_with_a_backup("one-missing");
     store::prepare_restore(&home, ID).unwrap();
-    let cut_off = catch_unwind(AssertUnwindSafe(|| {
-        store::apply_watched(&home, &mut |file| assert!(!file.ends_with("clipboard-history.db-wal"), "the power goes out"))
-    }));
-    assert!(cut_off.is_err());
+    cut_off_before(&home, "clipboard-history.db-wal");
     fs::write(home.join("todos.json"), "changed since").unwrap();
     block_new_copies(&home, &["todos.json"]);
     assert_eq!(store::apply_pending(&home), Err(RestoreFailure::Incomplete(vec!["todos.json".into()])));
@@ -250,6 +248,59 @@ fn files_that_are_ready_are_still_swapped_in_when_another_one_cannot_be_written_
     assert_eq!(fs::read_to_string(home.join("clipboard-history.db")).unwrap(), "old clipboard-history.db");
     assert_eq!(fs::read_to_string(home.join("plugins/demo/main.js")).unwrap(), "old plugins/demo/main.js");
     let _ = fs::remove_dir_all(&home);
+}
+
+fn cut_off_before(home: &Path, name: &str) {
+    let cut_off = catch_unwind(AssertUnwindSafe(|| {
+        apply_watched(home, &mut |file| assert!(!file.ends_with(name), "the power goes out"))
+    }));
+    assert!(cut_off.is_err());
+}
+
+#[test]
+fn a_copy_that_is_only_half_there_never_replaces_a_file() {
+    let home = home_with_a_backup("half-copies");
+    store::prepare_restore(&home, ID).unwrap();
+    cut_off_before(&home, "todos.json");
+    fs::write(home.join("settings.json"), "changed since").unwrap();
+    block_new_copies(&home, &["settings.json"]);
+    for name in ["todos.json", "clipboard-history.db", "plugins/demo/main.js"] {
+        fs::write(staging(&home).join("ready").join(name), "old").unwrap();
+    }
+    let Err(RestoreFailure::Incomplete(left)) = store::apply_pending(&home) else { panic!("half copies were taken for whole ones") };
+    for name in ["settings.json", "todos.json", "clipboard-history.db", "plugins/demo/main.js"] {
+        assert!(left.iter().any(|file| file == name), "{name} is missing in {left:?}");
+    }
+    assert_eq!(fs::read_to_string(home.join("settings.json")).unwrap(), "changed since");
+    for name in ["todos.json", "clipboard-history.db", "clipboard-history.db-wal", "plugins/demo/main.js"] {
+        assert_eq!(fs::read_to_string(home.join(name)).unwrap(), format!("current {name}"));
+    }
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_disk_that_fills_up_while_a_copy_is_written_again_leaves_the_file_as_it_was() {
+    for name in ["todos.json", "clipboard-history.db", "settings.json", "settings-sync-meta.json"] {
+        let home = home_with_a_backup("full-again");
+        store::prepare_restore(&home, ID).unwrap();
+        cut_off_before(&home, "settings-sync-meta.json");
+        fs::create_dir_all(staging(&home).join("ready/plugins/demo")).unwrap();
+        let _ = fs::remove_file(staging(&home).join("ready").join(name));
+        let full_halfway = |path: &Path, bytes: &[u8]| {
+            fs::write(path, &bytes[..bytes.len() / 2])?;
+            Err(io::Error::from(io::ErrorKind::StorageFull))
+        };
+        let result = store::apply_watched(&home, &mut |_| {}, &full_halfway);
+        let named = if name == "settings-sync-meta.json" { "settings.json" } else { name };
+        assert_eq!(result, Err(RestoreFailure::Incomplete(vec![named.to_owned()])), "{name}");
+        assert_eq!(fs::read_to_string(home.join(name)).unwrap(), format!("current {name}"));
+        assert_eq!(fs::read_to_string(home.join("plugins/demo/main.js")).unwrap(), "old plugins/demo/main.js", "the others are finished");
+        for (main, companion) in [("settings.json", "settings-sync-meta.json"), ("clipboard-history.db", "clipboard-history.db-wal")] {
+            let version = |file: &str| fs::read_to_string(home.join(file)).ok().map(|text| text.starts_with("current"));
+            assert_eq!(version(companion).unwrap_or(false), version(main).unwrap(), "{main} with {name} missing");
+        }
+        let _ = fs::remove_dir_all(&home);
+    }
 }
 
 #[cfg(windows)]
