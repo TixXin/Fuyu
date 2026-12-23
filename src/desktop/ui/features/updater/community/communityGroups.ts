@@ -1,6 +1,7 @@
 const RAW_BASE_URL = "https://raw.githubusercontent.com/TixXin/fuyu/main/docs/assets/community/";
 const API_BASE_URL = "https://api.github.com/repos/TixXin/fuyu/contents/docs/assets/community/";
 export const COMMUNITY_PAGE_URL = "https://github.com/TixXin/fuyu/tree/main/docs/assets/community";
+export const COMMUNITY_SWITCH_MS = 3_000;
 export const COMMUNITY_TIMEOUT_MS = 6_000;
 
 export type CommunityPlatform = "wechat" | "qq" | "discord" | "telegram" | "other";
@@ -122,8 +123,9 @@ async function loadImages(fetcher: Fetcher, groups: CommunityGroup[], timeoutMs:
   return Object.fromEntries(loaded.filter((entry): entry is [string, Blob] => entry[1] !== null));
 }
 
-export async function loadCommunityList(fetcher: Fetcher, timeoutMs = COMMUNITY_TIMEOUT_MS): Promise<CommunityList | null> {
+export async function loadCommunityList(fetcher: Fetcher, switchMs = COMMUNITY_SWITCH_MS): Promise<CommunityList | null> {
   for (const source of COMMUNITY_SOURCES) {
+    const timeoutMs = source === "raw" ? switchMs : COMMUNITY_TIMEOUT_MS;
     const groups = await read(fetcher, source, "community.json", timeoutMs, async (response) => parseCommunityList(await response.json()));
     if (groups) return { groups, source, images: source === "api" ? await loadImages(fetcher, groups, timeoutMs) : {} };
   }

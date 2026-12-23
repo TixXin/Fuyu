@@ -19,6 +19,7 @@ const MAX_PLUGIN_THEME_BYTES: u64 = 256 * 1024;
 const MAX_THEMES: usize = 500;
 const MAX_THEMES_PER_PLUGIN: usize = 16;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const SWITCH_AFTER: Duration = Duration::from_secs(3);
 pub const PLUGINS_V3_DIR: &str = "plugins-v3";
 const PACKAGES_DIR: &str = "packages";
 pub const PLUGINS_YML: &str = "plugins.yml";
@@ -214,7 +215,8 @@ pub fn theme_sources() -> Vec<Source> {
 pub async fn download_themes(user_agent: &str) -> Result<Result<Option<Vec<u8>>, Exhausted>, String> {
     let client = download_mirrors::client(user_agent, REQUEST_TIMEOUT)?;
     let found = download_mirrors::first_success_of(theme_sources(), |source| {
-        let request = client.get(&source.url).header(reqwest::header::ACCEPT, RAW_CONTENT);
+        let patience = if source.name == download_mirrors::config::DIRECT { SWITCH_AFTER } else { REQUEST_TIMEOUT };
+        let request = client.get(&source.url).header(reqwest::header::ACCEPT, RAW_CONTENT).timeout(patience);
         download_mirrors::read(request, MAX_THEMES_BYTES)
     })
     .await;

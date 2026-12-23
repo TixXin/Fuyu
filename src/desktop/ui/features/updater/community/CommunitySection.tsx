@@ -57,6 +57,7 @@ export function CommunitySection() {
             group={group}
             src={images.srcOf(group)}
             onImageError={() => images.fail(group)}
+            onImageSlow={() => images.slow(group)}
             onRetry={() => images.retry(group)}
             onZoom={() => setViewing(group.id)}
           />

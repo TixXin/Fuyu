@@ -65,5 +65,7 @@ export function useCommunityImages(list: CommunityList | null) {
     [list, load],
   );
 
-  return { srcOf, fail, retry };
+  const slow = useCallback((group: CommunityGroup) => void (group.qr && load(group.qr)), [load]);
+
+  return { srcOf, fail, retry, slow };
 }

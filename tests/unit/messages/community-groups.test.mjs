@@ -79,6 +79,24 @@ test("when that address cannot be reached, the list and its QR codes come from G
   assert.ok(asked.every(official), asked.join("\n"));
 });
 
+test("an address that never answers is left for the next one, one at a time", async () => {
+  const asked = [];
+  let open = 0;
+  const list = await loadCommunityList(async (url, init) => {
+    assert.equal(open, 0, "two addresses are never asked at once");
+    open += 1;
+    asked.push(new URL(url).hostname);
+    try {
+      if (url.startsWith("https://api.github.com/")) return Response.json({ version: 1, groups: [{ ...wechat, expiresAt: "2000-01-01" }] });
+      return await new Promise((_resolve, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
+    } finally {
+      open -= 1;
+    }
+  }, 20);
+  assert.equal(list.source, "api");
+  assert.deepEqual(asked, ["raw.githubusercontent.com", "api.github.com"]);
+});
+
 test("a QR code that does not arrive leaves the rest of the list usable", async () => {
   const list = await loadCommunityList(async (url) => {
     if (url.startsWith("https://api.github.com/") && url.includes("community.json")) return Response.json(LIST);

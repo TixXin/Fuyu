@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
 import { X } from "lucide-react";
+import { CommunityQrImage } from "../../features/updater/community/CommunityQrImage";
 import { groupsFor, isExpired } from "../../features/updater/community/communityGroups";
 import { useCommunityImages } from "../../features/updater/community/useCommunityImages";
 import { useCommunityList } from "../../features/updater/community/useCommunityList";
@@ -83,7 +84,7 @@ export function WechatCommunityCorner({
               </button>
             </span>
             <span className="wechat-corner__qr">
-              <img src={qrUrl} alt={text.qrAlt} width={128} height={128} onError={() => images.fail(wechat)} />
+              <CommunityQrImage src={qrUrl} alt={text.qrAlt} size={128} onError={() => images.fail(wechat)} onSlow={() => images.slow(wechat)} />
             </span>
             <span className="wechat-corner__sub">{text.sub}</span>
           </>
