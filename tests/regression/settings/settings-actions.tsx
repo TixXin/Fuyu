@@ -60,13 +60,16 @@ const listed = () => ({ actions: [...docs.values()].map(entryOf), broken: [{ fil
 
 let confirmed = false;
 let asksForNumber = false;
+let saveGate: Promise<void> | null = null;
+let openSaveGate = () => {};
 const provider = windowServices.provide(actionsV1, {
   list: () => {
     if (stateUnreadable) throw Object.assign(new Error("unreadable"), { code: "state-unreadable" });
     return listed();
   },
   get: ({ id }) => entryOf(docs.get(id)!),
-  save: ({ doc }) => {
+  save: async ({ doc }) => {
+    await saveGate;
     const entry = entryOf(doc as Doc);
     saves.push(doc as Doc);
     addDoc(doc as Doc);
@@ -272,10 +275,17 @@ try {
   const url = step().querySelector<HTMLInputElement>("input.settings-input--mono")!;
   check(url.value === "https://github.com/search?q={{input|url}}", "Editor: picking GitHub from the common sites fills the address, no JSON needed");
   const title = create.element.querySelector<HTMLInputElement>(".actions-basics input")!;
-  await setValue(title, locale === "en" ? "Search GitHub" : "用 GitHub 搜");
+  const named = locale === "en" ? "Search GitHub" : "用 GitHub 搜";
+  await setValue(title, named);
   check(create.element.querySelector("[data-summary]")?.textContent?.includes("github.com"), "What it does updates as you edit and names github.com");
-  await click(create.element.querySelector("[data-action='save']"));
-  await until(() => saves.length === 1, "save");
+  const save = create.element.querySelector<HTMLButtonElement>("[data-action='save']")!;
+  saveGate = new Promise((done) => { openSaveGate = done; });
+  await click(save);
+  await setValue(title, `${named} 2`);
+  openSaveGate();
+  await until(() => saves.length === 1 && !save.textContent?.includes(t.saving), "save");
+  check(title.value === `${named} 2` && !save.disabled, "Typing while it saves is kept and can be saved next");
+  await setValue(title, named);
   check((saves[0].steps as { url: string }[])[0].url.startsWith("https://github.com/") && String(saves[0].id).startsWith("local/"), "Save sends a valid local action with the GitHub address");
 
   await setValue(url, "ftp://github.com/{{input}}");
