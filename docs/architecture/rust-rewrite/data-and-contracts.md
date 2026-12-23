@@ -86,7 +86,7 @@ last_reviewed: 2026-12-23
 **新版从旧版搬时（Windows，[第 9 样小样](../../investigations/rust-rewrite/m0-09.md)定的）：**
 
 - LevelDB（`EBWebView\Default\Local Storage\leveldb`）和 SQLite（`EBWebView\Default\LocalStorage`）两种都要会读。现在的 WebView2 用 LevelDB，Chromium 正在换成 SQLite。两种同时在时按哪个定还没核实，核清之前不猜：用 `local-storage.json`，没有就请用户处理。
-- **先关旧版再读**，开着读只当退路：LevelDB 写入后 5 到 11 秒才落盘，这段时间读到旧内容也不报错；SQLite 开着时根本读不了。
+- **先关旧版再读**，开着读只当退路：LevelDB 新写的内容过十几秒都可能还没落盘，读到旧内容也不报错；SQLite 开着时根本读不了。
 - 一条都没读到、或数据中间坏了，要报错，不能当成空配置。
 - 旧版点「安装」时存一份完整的 `local-storage.json`，这一步保留：有这份文件时，存储换什么格式都读得到。
 

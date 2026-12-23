@@ -1,11 +1,11 @@
 generated from the program outputs in m0/09 (out/*.json, out/real.txt, test.log)
 
 == synthetic, Edge (Edg/159.0.4402.78, leveldb)
-open: {"visibleOnDiskAfterMs":5591,"lastError":null}
+open: {"visibleOnDiskAfterMs":5264,"lastError":null}
 closed: total=10 same=10 missing=[] extra=[] different=[]
 compacted: total=49 same=49 missing=[] extra=[] different=[]
 killedAtOnce: total=50 same=50 missing=[] extra=[] different=[]
-  copied: 000042.ldb=50289 000044.ldb=40158 000045.log=153 CURRENT=16 LOG=266 LOG.old=761 MANIFEST-000043=262
+  copied: 000042.ldb=50289 000044.ldb=40158 000045.log=153 CURRENT=16 LOG=266 LOG.old=770 MANIFEST-000043=262
 browserReopened: total=50 same=50 missing=[] extra=[] different=[]
 readerAgainstReopened: total=50 same=50 missing=[] extra=[] different=[]
 killedAfterCommit: total=51 same=51 missing=[] extra=[] different=[]
@@ -16,13 +16,13 @@ widgets: {"waterDays":2,"habitDays":1,"habitNames":2,"checkins":1,"noteLength":1
 open: {"visibleOnDiskAfterMs":null,"lastError":"read failed: 另一个程序已锁定文件的一部分，进程无法访问。 (os error 33)"}
 closed: total=10 same=10 missing=[] extra=[] different=[]
 compacted: total=49 same=49 missing=[] extra=[] different=[]
-killedAtOnce: total=50 same=49 missing=["just-before-kill"] extra=[] different=[]
-  copied: LocalStorage=28672 LocalStorage-wal=0
-browserReopened: total=50 same=49 missing=["just-before-kill"] extra=[] different=[]
-readerAgainstReopened: total=49 same=49 missing=[] extra=[] different=[]
-killedAfterCommit: total=50 same=50 missing=[] extra=[] different=[]
+killedAtOnce: total=50 same=50 missing=[] extra=[] different=[]
   copied: LocalStorage=28672 LocalStorage-wal=8272
-sameWithoutWal: total=50 same=49 missing=["committed-then-kill"] extra=[] different=[]
+browserReopened: total=50 same=50 missing=[] extra=[] different=[]
+readerAgainstReopened: total=50 same=50 missing=[] extra=[] different=[]
+killedAfterCommit: total=51 same=51 missing=[] extra=[] different=[]
+  copied: LocalStorage=28672 LocalStorage-wal=8272
+sameWithoutWal: total=51 same=50 missing=["committed-then-kill"] extra=[] different=[]
 widgets: {"waterDays":2,"habitDays":1,"habitNames":2,"checkins":1,"noteLength":13,"launcherItems":2}
 
 == real data copy (counts only, copy deleted afterwards)
@@ -35,7 +35,7 @@ widgets: {"waterDays":2,"habitDays":1,"habitNames":2,"checkins":1,"noteLength":1
     "logs": 1,
     "tornTails": 0,
     "attempts": 1,
-    "milliseconds": 23.8861
+    "milliseconds": 2.8987000000000003
   },
   "keys": {
     "total": 87,
@@ -60,13 +60,29 @@ widgets: {"waterDays":2,"habitDays":1,"habitNames":2,"checkins":1,"noteLength":1
 
 == reader tests with damaged data (cargo test --release)
 test tests::a_piece_without_its_first_part_fails ... ok
-test tests::a_piece_without_its_last_part_fails ... ok
 test tests::empty_or_damaged_manifest_fails ... ok
-test tests::whole_data_is_read ... ok
+test tests::a_piece_without_its_last_part_fails ... ok
 test tests::unfinished_last_record_is_counted ... ok
+test tests::whole_data_is_read ... ok
 test tests::wrong_origin_is_an_error ... ok
+test tests::unknown_sqlite_version_is_an_error ... ok
 test tests::damage_before_the_end_fails ... ok
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.97s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.97s
+
+== inside the installed test old app (copied by hand from the run output)
+test old app 0.4.2-beta.2 (installed, identity fuyum0, WebView2 159), node storage-check.mjs; ui = Object.entries(localStorage) read from the running island page
+open-at-once: keys 23/24 missing=1 extra=0 different=0 [m0-marker]
+open-at-once: widgets same=true waterDays=2 habitNames=2 noteLength=25 launcher=2
+open-after-15s: keys 23/24 missing=1 extra=0 different=0 [m0-marker]
+open-after-15s: widgets same=true waterDays=2 habitNames=2 noteLength=25 launcher=2
+just-quit: keys 24/24 missing=0 extra=0 different=0 []
+just-quit: widgets same=true waterDays=2 habitNames=2 noteLength=25 launcher=2
+closed-60s: keys 24/24 missing=0 extra=0 different=0 []
+closed-60s: widgets same=true waterDays=2 habitNames=2 noteLength=25 launcher=2
+
+on screen in the island home page (CDP screenshot of its own page, compared by eye with what was seeded):
+water 3/8; check-in streak 1 day; habits "M0 habit A" checked on Wed (today), "M0 habit B" not checked; sticky note "M0 note line one" / "line two"; quick launch two entries (Notepad icon, "M" tile)
+
 
 == not kept
 an earlier Edge run saw the data on disk after 11225 ms; its output was not saved
