@@ -12,6 +12,7 @@ import type { ClipboardPreviewReport, ClipboardPreviewSize, ClipboardPreviewSize
 import type { CoverAnnotation } from "../../features/screenshot/annotations";
 import type { PicturePixels } from "../../features/screenshot/translateInPlace";
 import { addBoundedSet } from "../../lib/boundedCache";
+import { noticeTime } from "../../lib/noticeTime";
 import { useWindowLight } from "../../lib/theme/useWindowLight";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
 import { useWindowSkin } from "../../lib/theme/useWindowSkin";
@@ -128,11 +129,11 @@ export function ClipboardPreviewWindow() {
 
   useEffect(() => {
     if (!translateNotice) return;
-    const timer = window.setTimeout(() => setTranslateNotice(null), NOTICE_MS);
+    const timer = window.setTimeout(() => setTranslateNotice(null), noticeTime(translateNotice, NOTICE_MS));
     return () => window.clearTimeout(timer);
   }, [translateNotice]);
 
-  const inPlace = useInPlaceTranslation(hasImage && !editing ? `${itemId}:${opened}` : "none", covers, {
+  const inPlace = useInPlaceTranslation(hasImage && !editing && !closing ? `${itemId}:${opened}` : "none", covers, {
     readWords: () => readClipboardImageWords(itemId),
     picture: () => samplePixels(imageRef.current),
     add: (next) => setCovers((current) => [...current, ...next]),

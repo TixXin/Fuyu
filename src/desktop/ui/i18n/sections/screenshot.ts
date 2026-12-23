@@ -46,7 +46,7 @@ export type ScreenshotText = {
   };
   readText: string;
   inPlace: {
-    labels: Record<"idle" | "busy" | "shown" | "original", string>;
+    labels: Record<"idle" | "busy" | "shown" | "partial" | "original", string>;
     translating: string;
     nothing: string;
     notConfigured: string;
@@ -265,11 +265,11 @@ export const zhCN: ScreenshotText = {
   },
   readText: "识别文字",
   inPlace: {
-    labels: { idle: "原位翻译（只发识别出的文字）", busy: "正在翻译…", shown: "显示原图对照", original: "显示译文" },
+    labels: { idle: "原位翻译（只发识别出的文字）", busy: "正在翻译…", shown: "显示原图对照", partial: "再译没译出来的几段", original: "显示译文" },
     translating: "正在识别文字并翻译…",
     nothing: "选区里没认出文字",
     notConfigured: "还没配好 AI 服务，先去「设置 → AI 服务」",
-    partial: (count, reason) => `有 ${count} 段没译出来，先保留原文：${reason}`,
+    partial: (count, reason) => `有 ${count} 段没译出来，先保留原文，再点一次翻译只补这几段。原因：${reason}`,
   },
   beautify: {
     button: "美化（加背景、边距、圆角和阴影）",
@@ -546,11 +546,11 @@ export const en: ScreenshotText = {
   },
   readText: "Read text",
   inPlace: {
-    labels: { idle: "Translate in place (sends only the recognised text)", busy: "Translating…", shown: "Show the original", original: "Show the translation" },
+    labels: { idle: "Translate in place (sends only the recognised text)", busy: "Translating…", shown: "Show the original", partial: "Translate the parts that failed", original: "Show the translation" },
     translating: "Reading the text and translating…",
     nothing: "No text found in the selection",
     notConfigured: "No AI service is set up yet; see Settings → AI services",
-    partial: (count, reason) => `${count} not translated and left as they were: ${reason}`,
+    partial: (count, reason) => `${count} not translated and left as they were; click translate again to retry only those. Reason: ${reason}`,
   },
   beautify: {
     button: "Beautify (background, padding, corners and shadow)",

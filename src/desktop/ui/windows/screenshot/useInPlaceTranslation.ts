@@ -10,7 +10,7 @@ import { loadSettings, reasoningEffortFor, resolvePurposeEngine } from "../../li
 import { unwrapTranslatorError } from "../../utils/aiErrors.mjs";
 import { translateBlocksWithAutoDirection } from "../../utils/translationDirection.mjs";
 
-export type InPlaceState = "idle" | "busy" | "shown" | "original";
+export type InPlaceState = "idle" | "busy" | "shown" | "partial" | "original";
 
 export type InPlaceDeps = {
   readWords: () => Promise<OcrWord[][]>;
@@ -22,7 +22,16 @@ export type InPlaceDeps = {
   words: { translating: string; nothing: string; notConfigured: string; partial: (count: number, reason: string) => string };
 };
 
-async function translateBlocks(blocks: readonly TranslationBlock[]) {
+type Part = { block: TranslationBlock; cover: CoverAnnotation | null; missing: boolean };
+
+const coversOf = (parts: readonly Part[]) => parts.flatMap((part) => part.cover ?? []);
+
+function stateOf(parts: readonly Part[]): InPlaceState {
+  if (coversOf(parts).length === 0) return "idle";
+  return parts.some((part) => part.missing) ? "partial" : "shown";
+}
+
+async function translateBlocks(blocks: readonly TranslationBlock[], wanted: () => boolean) {
   const settings = loadSettings();
   const { provider, model } = resolvePurposeEngine(settings, "translate");
   const texts = blocks.map((block) => block.text);
@@ -34,7 +43,7 @@ async function translateBlocks(blocks: readonly TranslationBlock[]) {
     return translateBlocksWithAutoDirection(texts, settings.direction, (text, resolved) => {
       const direction = settings.direction === "auto" && resolved === "en-zh" ? "auto" : resolved;
       return ask(text, direction).catch((error: unknown) => { throw unwrapTranslatorError(error); });
-    });
+    }, { wanted });
   }
   const local = provider === "custom" && isLoopbackCustomBaseUrl(settings.customBaseUrl);
   if (!local && !(await hasTranslationSecret(provider))) return null;
@@ -44,70 +53,85 @@ async function translateBlocks(blocks: readonly TranslationBlock[]) {
     model,
     reasoningEffort: reasoningEffortFor(settings, provider, model),
   };
-  return translateBlocksWithAutoDirection(texts, settings.direction, (chunk, direction) =>
-    translateText(chunk, direction, service),
-  );
+  return translateBlocksWithAutoDirection(texts, settings.direction, (chunk, direction) => translateText(chunk, direction, service), {
+    wanted,
+    parallel: local ? 1 : undefined,
+  });
 }
 
 export function useInPlaceTranslation(scope: string, items: readonly Annotation[], deps: InPlaceDeps) {
   const [state, setState] = useState<InPlaceState>("idle");
-  const covers = useRef<CoverAnnotation[]>([]);
+  const parts = useRef<Part[]>([]);
   const run = useRef(0);
   const latest = useRef(deps);
   latest.current = deps;
 
   useEffect(() => {
     run.current += 1;
-    covers.current = [];
+    parts.current = [];
     setState("idle");
+    return () => {
+      run.current += 1;
+    };
   }, [scope]);
 
   useEffect(() => {
-    if (state === "shown" && !covers.current.every((cover) => items.includes(cover))) {
-      covers.current = [];
-      setState("idle");
-    }
+    if (state !== "shown" && state !== "partial") return;
+    const gone = ({ cover }: Part) => cover !== null && !items.includes(cover);
+    if (!parts.current.some(gone)) return;
+    parts.current = parts.current.map((part) => (gone(part) ? { ...part, cover: null, missing: true } : part));
+    setState(stateOf(parts.current));
   }, [state, items]);
 
   const toggle = useCallback(() => {
     const { add, remove, readWords, picture, notify, errorText, words } = latest.current;
     if (state === "busy") return;
     if (state === "shown") {
-      remove(covers.current);
+      remove(coversOf(parts.current));
       setState("original");
       return;
     }
     if (state === "original") {
-      add(covers.current);
+      add(coversOf(parts.current));
       setState("shown");
       return;
     }
     const id = ++run.current;
+    const wanted = () => id === run.current;
+    const again = state === "partial";
+    if (!again) parts.current = [];
     setState("busy");
     notify(words.translating);
-    readWords()
-      .then(async (lines) => {
-        const blocks = translationBlocks(Array.isArray(lines) ? lines : []);
-        if (blocks.length === 0) return { message: words.nothing, made: [] };
-        const translated = await translateBlocks(blocks);
-        if (!translated) return { message: words.notConfigured, made: [] };
+    const read = async () => {
+      if (again) return parts.current.filter((part) => part.missing).map((part) => part.block);
+      const lines = await readWords();
+      return translationBlocks(Array.isArray(lines) ? lines : []);
+    };
+    const settle = (message: string | null) => {
+      if (!wanted()) return;
+      notify(message);
+      setState(stateOf(parts.current));
+    };
+    read()
+      .then(async (blocks) => {
+        if (blocks.length === 0) return words.nothing;
+        const translated = await translateBlocks(blocks, wanted);
+        if (!wanted()) return null;
+        if (!translated) return words.notConfigured;
         const { texts, error } = translated;
-        const missing = texts.filter((text) => text === null).length;
-        const message = missing > 0 ? words.partial(missing, errorText(error)) : null;
-        return { message, made: coversFor(blocks, texts.map((text) => text ?? ""), picture()) };
+        const pixels = picture();
+        const made = blocks.map((block, index) => ({
+          block,
+          cover: coversFor([block], [texts[index] ?? ""], pixels)[0] ?? null,
+          missing: texts[index] === null,
+        }));
+        parts.current = [...parts.current.filter((part) => !part.missing), ...made];
+        const covers = coversOf(made);
+        if (covers.length > 0) add(covers);
+        const left = made.filter((part) => part.missing).length;
+        return left > 0 ? words.partial(left, errorText(error)) : null;
       })
-      .then(({ message, made }) => {
-        if (id !== run.current) return;
-        notify(message);
-        covers.current = made;
-        if (made.length > 0) add(made);
-        setState(made.length > 0 ? "shown" : "idle");
-      })
-      .catch((error: unknown) => {
-        if (id !== run.current) return;
-        notify(errorText(error));
-        setState("idle");
-      });
+      .then(settle, (error: unknown) => settle(errorText(error)));
   }, [state]);
 
   return { state, toggle };

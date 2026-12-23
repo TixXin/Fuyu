@@ -180,10 +180,17 @@ body:has(.screenshot-overlay) {
 }
 
 .screenshot-overlay__notice {
+  box-sizing: border-box;
+  display: -webkit-box;
+  width: 0;
+  min-width: 100%;
   padding: 0 6px;
   font: 12px/1.5 var(--font-ui, system-ui, sans-serif);
   color: rgba(245, 245, 247, 0.8);
-  white-space: nowrap;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 .screenshot-overlay--long .screenshot-overlay__picture {
