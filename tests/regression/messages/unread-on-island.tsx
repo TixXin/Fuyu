@@ -5,6 +5,7 @@ import "../../../src/desktop/ui/styles/tokens.css";
 import { switchOff } from "../plugin/builtinsOffMocks";
 import { until } from "../shared/pollUntil";
 import { IslandApp } from "../../../src/desktop/ui/windows/island/IslandApp";
+import "../../../src/desktop/ui/features/messages/Messages";
 import { QQ_NOTIFICATIONS_CHANGED_EVENT, type QQNotificationSnapshot } from "../../../src/desktop/ui/features/messages/qq-notifications/api";
 import { WECHAT_REMINDER_CHANGED_EVENT, type ReminderSnapshot } from "../../../src/desktop/ui/features/messages/wechat/api";
 import { HANDLED_KEY, UNREAD_TIP_KEY } from "../../../src/desktop/ui/features/messages/feed/storage";
