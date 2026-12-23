@@ -115,6 +115,17 @@ impl PluginSecrets {
         }
         Ok(found)
     }
+
+    fn add_unlisted(&self, current: &mut BTreeMap<String, Secret>, stamps: &Stamps) -> Result<(), String> {
+        for id in stamps.entries.keys() {
+            let Some((plugin, name)) = id.split_once('#').filter(|_| !current.contains_key(id)) else { continue };
+            let value = self.vault.get(&secrets::service_of(plugin), name).map_err(|why| format!("Could not read the secret {name} of {plugin}: {why}"))?;
+            if let Some(value) = value.filter(|value| !value.is_empty()) {
+                current.insert(id.clone(), Secret { plugin: plugin.to_owned(), name: name.to_owned(), value });
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Category for PluginSecrets {
@@ -123,8 +134,9 @@ impl Category for PluginSecrets {
     }
 
     fn load(&mut self) -> Result<Option<Doc>, String> {
-        let current = self.current()?;
+        let mut current = self.current()?;
         let mut stamps = self.read_stamps()?;
+        self.add_unlisted(&mut current, &stamps)?;
         let before = stamps.clone();
         let salt = stamps.salt.clone();
         let mut doc = Doc::default();
