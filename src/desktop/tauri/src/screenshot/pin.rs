@@ -359,19 +359,21 @@ pub(super) fn set_opacity(app: &AppHandle, label: &str, opacity: f64) {
 }
 
 pub(super) fn store_items(app: &AppHandle) -> Vec<StoreItem> {
-    let guard = pins();
-    guard
+    let frames: Vec<(String, Frame)> = pin_windows(app)
         .iter()
-        .filter(|(_, pin)| pin.session.is_none())
-        .filter_map(|(label, pin)| {
-            let window = app.get_webview_window(label)?;
-            let (x, y, width, height) = frame(&window).ok()?;
+        .filter_map(|window| Some((window.label().to_string(), frame(window).ok()?)))
+        .collect();
+    let guard = pins();
+    frames
+        .into_iter()
+        .filter_map(|(label, (x, y, width, height))| {
+            let pin = guard.get(&label)?;
             let (width, height) = pin.collapsed.map(|before| (before.2, before.3)).or(pin.reserved).unwrap_or((width, height));
             Some(StoreItem {
-                label: label.clone(),
                 picture: Arc::clone(&pin.picture),
                 file: pin.stored.clone(),
                 saved: SavedPin { file: String::new(), x, y, width, height, margin: pin.margin, density: pin.density, opacity: pin.opacity },
+                label,
             })
         })
         .collect()
@@ -480,12 +482,8 @@ pub(super) fn click_through(window: &WebviewWindow, through: bool) -> Result<(),
 }
 
 fn pin_windows(app: &AppHandle) -> Vec<WebviewWindow> {
-    let pins = pins();
-    app.webview_windows()
-        .into_iter()
-        .filter(|(label, _)| label.starts_with(WINDOW_PREFIX) && pins.get(label).is_some_and(|pin| pin.session.is_none()))
-        .map(|(_, window)| window)
-        .collect()
+    let labels: Vec<String> = pins().iter().filter(|(_, pin)| pin.session.is_none()).map(|(label, _)| label.clone()).collect();
+    labels.iter().filter_map(|label| app.get_webview_window(label)).collect()
 }
 
 fn set_all_visible(app: &AppHandle, visible: bool) {
@@ -514,7 +512,10 @@ pub(super) fn close(window: &WebviewWindow) {
     let _ = window.destroy();
     pin_store::request_save(window.app_handle());
     #[cfg(target_os = "macos")]
-    super::pin_focus::give_back(window.app_handle(), !pins().is_empty());
+    {
+        let others = !pins().is_empty();
+        super::pin_focus::give_back(window.app_handle(), others);
+    }
 }
 
 pub(super) fn close_all(app: &AppHandle) {

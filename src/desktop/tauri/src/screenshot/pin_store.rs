@@ -21,6 +21,7 @@ const SAVE_DELAY: Duration = Duration::from_millis(800);
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static RESTORED: AtomicBool = AtomicBool::new(false);
+static LIST_KNOWN: AtomicBool = AtomicBool::new(false);
 static PENDING: AtomicBool = AtomicBool::new(false);
 static FROZEN: AtomicBool = AtomicBool::new(false);
 static RESTORING: AtomicUsize = AtomicUsize::new(0);
@@ -59,12 +60,11 @@ fn folder(app: &AppHandle) -> Option<PathBuf> {
     crate::home_dir::fuyu_home(app.path()).ok().map(|home| home.join(FOLDER))
 }
 
-fn parse_list(text: &str) -> Vec<SavedPin> {
+fn parse_list(text: &str) -> Option<Vec<SavedPin>> {
     serde_json::from_str::<SavedPins>(text)
         .ok()
         .filter(|list| list.version == VERSION)
         .map(|list| list.pins.into_iter().filter(valid).collect())
-        .unwrap_or_default()
 }
 
 fn valid(pin: &SavedPin) -> bool {
@@ -87,6 +87,9 @@ pub(super) fn set_enabled(app: &AppHandle, enabled: bool, asked_in: u64) {
             return;
         }
         let restoring = (enabled && !RESTORED.swap(true, Ordering::SeqCst)).then(Restoring::begin);
+        if restoring.is_some() {
+            LIST_KNOWN.store(false, Ordering::SeqCst);
+        }
         if enabled {
             FROZEN.store(false, Ordering::SeqCst);
         }
@@ -127,7 +130,7 @@ pub(super) fn put_away(app: &AppHandle) {
 }
 
 fn saving_allowed() -> bool {
-    ENABLED.load(Ordering::SeqCst) && !FROZEN.load(Ordering::SeqCst) && RESTORING.load(Ordering::SeqCst) == 0
+    ENABLED.load(Ordering::SeqCst) && !FROZEN.load(Ordering::SeqCst) && RESTORING.load(Ordering::SeqCst) == 0 && LIST_KNOWN.load(Ordering::SeqCst)
 }
 
 pub(super) fn request_save(app: &AppHandle) {
@@ -218,19 +221,36 @@ fn bring_back(saved: Vec<SavedPin>, mut place: impl FnMut(SavedPin)) {
     }
 }
 
+fn read_list(dir: &Path) -> Result<Vec<SavedPin>, String> {
+    match fs::read_to_string(dir.join(LIST_FILE)) {
+        Ok(text) => parse_list(&text).ok_or_else(|| "the list is damaged or from another version".to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+fn list_read(asked_in: u64, known: bool) {
+    let _switch = SWITCH.lock().unwrap_or_else(PoisonError::into_inner);
+    if turn() != asked_in {
+        return;
+    }
+    if known {
+        LIST_KNOWN.store(true, Ordering::SeqCst);
+    } else {
+        RESTORED.store(false, Ordering::SeqCst);
+    }
+}
+
 fn restore(app: &AppHandle, asked_in: u64, restoring: Restoring) {
-    let Some(dir) = folder(app) else { return };
-    let text = match fs::read_to_string(dir.join(LIST_FILE)) {
-        Ok(text) => text,
+    let read = folder(app).ok_or_else(|| "No home folder.".to_string()).and_then(|dir| Ok((read_list(&dir)?, dir)));
+    list_read(asked_in, read.is_ok());
+    let (saved, dir) = match read {
+        Ok(read) => read,
         Err(error) => {
-            drop(restoring);
-            if error.kind() == std::io::ErrorKind::NotFound {
-                request_save(app);
-            }
+            eprintln!("failed to read the remembered pins, leaving them as they are: {error}");
             return;
         }
     };
-    let saved = parse_list(&text);
     let app = app.clone();
     thread::spawn(move || {
         bring_back(saved, |pin| {
@@ -265,12 +285,13 @@ mod tests {
         let list = SavedPins { version: VERSION, pins: vec![saved("pin-3-1.png")] };
         let text = serde_json::to_string(&list).unwrap();
         assert!(text.contains("\"opacity\":0.6") && text.contains("\"x\":-1200"));
-        assert_eq!(parse_list(&text), list.pins);
+        assert_eq!(parse_list(&text), Some(list.pins));
     }
 
     #[test]
     fn the_list_is_not_rewritten_until_every_pin_is_back() {
         ENABLED.store(true, Ordering::SeqCst);
+        LIST_KNOWN.store(true, Ordering::SeqCst);
         let mut placed = Vec::new();
         bring_back(vec![saved("a.png"), saved("b.png")], |pin| placed.push((pin.file, saving_allowed())));
         assert_eq!(placed, [("a.png".to_string(), false), ("b.png".to_string(), false)]);
@@ -280,10 +301,10 @@ mod tests {
 
     #[test]
     fn broken_or_foreign_entries_are_skipped() {
-        assert!(parse_list("not json").is_empty());
-        assert!(parse_list(r#"{"version":99,"pins":[]}"#).is_empty());
+        assert!(parse_list("not json").is_none());
+        assert!(parse_list(r#"{"version":99,"pins":[]}"#).is_none());
         let list = SavedPins { version: VERSION, pins: vec![saved("../evil.png"), saved("a/b.png"), saved("note.txt"), SavedPin { width: 0, ..saved("x.png") }, saved("ok.png")] };
-        let kept = parse_list(&serde_json::to_string(&list).unwrap());
+        let kept = parse_list(&serde_json::to_string(&list).unwrap()).unwrap();
         assert_eq!(kept.into_iter().map(|pin| pin.file).collect::<Vec<_>>(), vec!["ok.png".to_string()]);
     }
 }
