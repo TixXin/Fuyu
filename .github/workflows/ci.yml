@@ -249,8 +249,26 @@ jobs:
         shell: bash
         run: mkdir -p src/desktop/ui/dist
 
+      # GitHub's macOS image turns on "Reduce transparency", and then no window gets native glass to test.
+      - name: Turn off Reduce transparency on the runner
+        shell: bash
+        run: |
+          defaults write com.apple.universalaccess reduceTransparency -bool false ||
+            echo "::warning title=Reduce transparency::The runner did not let this job turn it off."
+          echo "reduceTransparency is now $(defaults read com.apple.universalaccess reduceTransparency || echo unknown)"
+
       - name: Rust tests
         run: cargo nextest run --manifest-path src/desktop/tauri/Cargo.toml --no-fail-fast --retries 2
+
+      # nextest only counts skipped tests; this prints each result and why a test was skipped.
+      - name: Native glass on real windows
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          cargo test --manifest-path src/desktop/tauri/Cargo.toml -p fuyu --test macos_glass_windows | tee "$RUNNER_TEMP/glass.log"
+          if reason=$(grep -m 1 -o 'ignored, .*' "$RUNNER_TEMP/glass.log"); then
+            echo "::warning title=Native glass tests did not run::${reason#ignored, }"
+          fi
 
       - name: Rust doc tests
         run: cargo test --manifest-path src/desktop/tauri/Cargo.toml --doc
