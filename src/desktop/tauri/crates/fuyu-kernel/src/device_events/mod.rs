@@ -23,6 +23,8 @@ use crate::{
     system::power_mode::{self, PowerMode, PowerRuntimeState},
 };
 
+use fuyu_platform::platform::clocks;
+
 use batteries::{collect, latest, publish, PeripheralBattery, Published};
 use peripherals::{Peripheral, PeripheralKind, PeripheralTracker};
 use readers::{power_source, read_batteries, read_outputs, read_peripherals, start_thread};
@@ -379,7 +381,7 @@ pub(super) fn watch_with_source(
                 Some(reader) => reader.request(),
                 None => {
                     peripherals = source.read_peripherals();
-                    for alert in peripheral_tracker.update(peripherals.clone()) {
+                    for alert in peripheral_tracker.update(peripherals.clone(), clocks::including_sleep()) {
                         host.emit_alert(alert);
                     }
                 }
@@ -387,7 +389,7 @@ pub(super) fn watch_with_source(
         }
         if let Some(list) = reader.as_mut().and_then(PeripheralReader::answer) {
             peripherals = list;
-            for alert in peripheral_tracker.update(peripherals.clone()) {
+            for alert in peripheral_tracker.update(peripherals.clone(), clocks::including_sleep()) {
                 host.emit_alert(alert);
             }
         }

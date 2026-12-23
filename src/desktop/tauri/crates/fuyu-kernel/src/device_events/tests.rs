@@ -138,8 +138,10 @@ fn alerts_reach_the_island_as_tagged_json() {
 }
 
 mod peripherals {
+    use std::time::Duration;
+
     use super::super::{
-        peripherals::{kind_from_appearance, kind_from_minor_type, Peripheral, PeripheralKind, PeripheralTracker, QUIET_RECONNECT_POLLS},
+        peripherals::{kind_from_appearance, kind_from_minor_type, Peripheral, PeripheralKind, PeripheralTracker, QUIET_RECONNECT},
         tracker::DeviceAlert,
     };
 
@@ -153,6 +155,25 @@ mod peripherals {
 
     fn low(battery: u8) -> DeviceAlert {
         DeviceAlert::BatteryLow { name: "Magic Mouse".into(), battery }
+    }
+
+    const POLL: Duration = Duration::from_secs(15);
+
+    #[derive(Default)]
+    struct Polled {
+        tracker: PeripheralTracker,
+        now: Duration,
+    }
+
+    impl Polled {
+        fn update(&mut self, peripherals: Vec<Peripheral>) -> Vec<DeviceAlert> {
+            self.update_after(POLL, peripherals)
+        }
+
+        fn update_after(&mut self, passed: Duration, peripherals: Vec<Peripheral>) -> Vec<DeviceAlert> {
+            self.now += passed;
+            self.tracker.update(peripherals, self.now)
+        }
     }
 
     #[test]
@@ -170,10 +191,10 @@ mod peripherals {
 
     #[test]
     fn devices_there_at_the_start_are_quiet_but_new_ones_say_their_battery() {
-        let mut tracker = PeripheralTracker::default();
+        let mut tracker = Polled::default();
         assert!(tracker.update(vec![mouse(Some(80))]).is_empty());
         assert!(tracker.update(vec![mouse(Some(80))]).is_empty());
-        let mut tracker = PeripheralTracker::default();
+        let mut tracker = Polled::default();
         assert!(tracker.update(Vec::new()).is_empty());
         assert_eq!(tracker.update(vec![mouse(Some(80))]), vec![connected(80)]);
         assert!(tracker.update(vec![mouse(Some(80))]).is_empty());
@@ -181,7 +202,7 @@ mod peripherals {
 
     #[test]
     fn a_device_without_a_battery_level_is_never_announced() {
-        let mut tracker = PeripheralTracker::default();
+        let mut tracker = Polled::default();
         tracker.update(Vec::new());
         for _ in 0..10 {
             assert!(tracker.update(vec![mouse(None)]).is_empty());
@@ -190,7 +211,7 @@ mod peripherals {
 
     #[test]
     fn a_late_battery_level_is_waited_for_a_little() {
-        let mut tracker = PeripheralTracker::default();
+        let mut tracker = Polled::default();
         tracker.update(Vec::new());
         assert!(tracker.update(vec![mouse(None)]).is_empty());
         assert_eq!(tracker.update(vec![mouse(Some(60))]), vec![connected(60)]);
@@ -198,7 +219,7 @@ mod peripherals {
 
     #[test]
     fn low_battery_warns_once_at_each_level_and_again_after_charging() {
-        let mut tracker = PeripheralTracker::default();
+        let mut tracker = Polled::default();
         tracker.update(Vec::new());
         assert_eq!(tracker.update(vec![mouse(Some(40))]), vec![connected(40)]);
         assert_eq!(tracker.update(vec![mouse(Some(19))]), vec![low(19)]);
@@ -211,23 +232,51 @@ mod peripherals {
 
     #[test]
     fn connecting_already_low_does_not_warn_twice() {
-        let mut tracker = PeripheralTracker::default();
+        let mut tracker = Polled::default();
         tracker.update(Vec::new());
         assert_eq!(tracker.update(vec![mouse(Some(15))]), vec![connected(15)]);
         assert!(tracker.update(vec![mouse(Some(14))]).is_empty());
     }
 
     #[test]
+    fn a_mouse_used_again_after_an_hour_asleep_is_not_a_new_connection() {
+        let mut tracker = Polled::default();
+        tracker.update(vec![mouse(Some(70))]);
+        for _ in 0..240 {
+            assert!(tracker.update(Vec::new()).is_empty());
+        }
+        assert!(tracker.update(vec![mouse(Some(70))]).is_empty());
+    }
+
+    #[test]
     fn a_short_sleep_and_wake_is_not_a_new_connection() {
-        let mut tracker = PeripheralTracker::default();
+        let mut tracker = Polled::default();
         tracker.update(Vec::new());
         assert_eq!(tracker.update(vec![mouse(Some(70))]), vec![connected(70)]);
         assert!(tracker.update(Vec::new()).is_empty());
         assert!(tracker.update(vec![mouse(Some(70))]).is_empty());
         assert!(tracker.update(Vec::new()).is_empty());
-        for _ in 0..QUIET_RECONNECT_POLLS {
-            tracker.update(Vec::new());
-        }
+        assert_eq!(tracker.update_after(QUIET_RECONNECT, vec![mouse(Some(70))]), vec![connected(70)]);
+    }
+
+    #[test]
+    fn a_mouse_that_ran_low_before_it_slept_warns_when_it_is_back_but_only_once_a_level() {
+        let mut tracker = Polled::default();
+        tracker.update(vec![mouse(Some(22))]);
+        tracker.update(Vec::new());
+        assert_eq!(tracker.update_after(POLL * 240, vec![mouse(Some(18))]), vec![low(18)]);
+        tracker.update(Vec::new());
+        assert!(tracker.update_after(POLL * 240, vec![mouse(Some(17))]).is_empty());
+        tracker.update(Vec::new());
+        assert_eq!(tracker.update_after(POLL * 240, vec![mouse(Some(10))]), vec![low(10)]);
+    }
+
+    #[test]
+    fn a_new_device_that_drops_out_before_its_battery_is_read_is_still_announced() {
+        let mut tracker = Polled::default();
+        tracker.update(Vec::new());
+        assert!(tracker.update(vec![mouse(None)]).is_empty());
+        assert!(tracker.update(Vec::new()).is_empty());
         assert_eq!(tracker.update(vec![mouse(Some(70))]), vec![connected(70)]);
     }
 }
