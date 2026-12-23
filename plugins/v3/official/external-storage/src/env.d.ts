@@ -38,7 +38,10 @@ declare module "node:fs" {
     readonly mtimeMs: number;
     readonly ino: number;
     readonly dev: number;
+    readonly mode: number;
     isDirectory(): boolean;
+    isFile(): boolean;
+    isSymbolicLink(): boolean;
   }
   export interface FSWatcher {
     close(): void;
@@ -52,12 +55,17 @@ declare module "node:fs" {
   export function readdirSync(path: string): string[];
   export function readdirSync(path: string, options: { withFileTypes: true }): Dirent[];
   export function statSync(path: string): Stats;
+  export function lstatSync(path: string, options: { throwIfNoEntry: false }): Stats | undefined;
+  export function realpathSync(path: string): string;
   export function renameSync(oldPath: string, newPath: string): void;
   export function rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void;
   export function watch(filename: string, listener?: (eventType: string, filename: string | null) => void): FSWatcher;
 }
 
 declare module "node:fs/promises" {
+  import type { Stats } from "node:fs";
+  export function lstat(path: string): Promise<Stats>;
+  export function readdir(path: string): Promise<string[]>;
   export function cp(src: string, dest: string, options?: { recursive?: boolean; force?: boolean; errorOnExist?: boolean }): Promise<void>;
   export function rename(oldPath: string, newPath: string): Promise<void>;
   export function rm(path: string, options?: { recursive?: boolean; force?: boolean }): Promise<void>;

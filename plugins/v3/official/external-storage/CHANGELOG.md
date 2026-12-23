@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.0.6
+
+- 盘上的文件夹链接指到别处时，不再能经过它删除、重命名或剪切那边的文件；删掉链接本身不动它指向的内容。
+
+- A folder link on the drive that points elsewhere can no longer be used to delete, rename or cut the files there. Deleting the link itself leaves what it points at alone.
+
 ## 1.0.5
 
 - 修复 Windows 上一直显示「未检测到外部存储」；盘名是中文时也能正常显示。

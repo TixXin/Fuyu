@@ -1,7 +1,8 @@
-import { existsSync, readdirSync, renameSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, realpathSync, renameSync, statSync } from "node:fs";
 import { cp, rename, rm } from "node:fs/promises";
 import { basename, dirname, extname, join, parse, relative, resolve, sep } from "node:path";
 import type { ExternalStorageConfig } from "./config.ts";
+import { listTree } from "./moveTree.ts";
 import type { Breadcrumb, ClipboardItem, ExternalDrive, FileKind, StorageEntry } from "./types.ts";
 
 const IGNORED_SYSTEM_NAMES = new Set([
@@ -45,6 +46,24 @@ export function findOwningDrive(
     if (isInsideRoot(targetPath, drive.root, platform)) return drive;
   }
   return null;
+}
+
+function requireReallyInside(dir: string, drive: ExternalDrive, platform: string): void {
+  const real = realpathSync(dir);
+  const root = realpathSync(resolve(drive.root));
+  if (!isInsideRoot(real, root, platform) || statSync(real).dev !== statSync(root).dev) throw new Error("outside-drive");
+}
+
+function requireOwnEntry(targetPath: string, drives: readonly ExternalDrive[], platform: string): { full: string; drive: ExternalDrive } {
+  const drive = findOwningDrive(targetPath, drives, platform);
+  if (!drive) throw new Error("outside-drive");
+  const full = resolve(targetPath);
+  if (normalizeForCompare(full, platform === "win32") === normalizeForCompare(drive.root, platform === "win32")) {
+    throw new Error("cannot-modify-root");
+  }
+  if (!lstatSync(full, { throwIfNoEntry: false })) throw new Error("not-found");
+  requireReallyInside(dirname(full), drive, platform);
+  return { full, drive };
 }
 
 export function classifyKind(name: string, isDir: boolean): FileKind {
@@ -140,12 +159,7 @@ export function renameEntryOnDisk(
   drives: readonly ExternalDrive[],
   platform: string = process.platform,
 ): string {
-  const drive = findOwningDrive(targetPath, drives, platform);
-  if (!drive) throw new Error("outside-drive");
-  const full = resolve(targetPath);
-  if (normalizeForCompare(full, platform === "win32") === normalizeForCompare(drive.root, platform === "win32")) {
-    throw new Error("cannot-modify-root");
-  }
+  const { full, drive } = requireOwnEntry(targetPath, drives, platform);
   const clean = validateNewName(newName);
   const nextPath = join(dirname(full), clean);
   if (!isInsideRoot(nextPath, drive.root, platform)) throw new Error("outside-drive");
@@ -192,10 +206,13 @@ export async function pasteEntryOnDisk(
   if (!srcDrive || !destDrive) throw new Error("outside-drive");
   const src = resolve(clipboard.path);
   const dir = resolve(destDir);
-  if (!existsSync(src)) throw new Error("not-found");
-  if (clipboard.isDir && isInsideRoot(dir, src, platform)) throw new Error("into-self");
+  if (!lstatSync(src, { throwIfNoEntry: false })) throw new Error("not-found");
+  requireReallyInside(dir, destDrive, platform);
+  const real = join(realpathSync(dirname(src)), basename(src));
+  if (clipboard.isDir && (isInsideRoot(dir, src, platform) || isInsideRoot(realpathSync(dir), real, platform))) throw new Error("into-self");
   const base = basename(src);
   if (clipboard.mode === "cut") {
+    requireOwnEntry(src, drives, platform);
     const directDest = join(dir, base);
     if (normalizeForCompare(src, platform === "win32") === normalizeForCompare(directDest, platform === "win32")) return src;
     const target = uniqueDestPath(dir, base, clipboard.isDir);
@@ -219,13 +236,8 @@ export async function deleteEntryOnDisk(
   drives: readonly ExternalDrive[],
   platform: string = process.platform,
 ): Promise<void> {
-  const drive = findOwningDrive(targetPath, drives, platform);
-  if (!drive) throw new Error("outside-drive");
-  const full = resolve(targetPath);
-  if (normalizeForCompare(full, platform === "win32") === normalizeForCompare(drive.root, platform === "win32")) {
-    throw new Error("cannot-modify-root");
-  }
-  if (!existsSync(full)) throw new Error("not-found");
+  const { full } = requireOwnEntry(targetPath, drives, platform);
+  await listTree(full, statSync(dirname(full)).dev);
   await rm(full, { recursive: true, force: false });
 }
 
