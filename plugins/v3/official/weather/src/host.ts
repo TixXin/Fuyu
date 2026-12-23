@@ -185,7 +185,11 @@ export function apply(ctx: Context) {
       store.entries[upgraded.id] = store.entries[oldId];
       delete store.entries[oldId];
     }
-    if (!file.waiting()) saveConfigFile();
+    try {
+      if (!file.waiting()) saveConfigFile();
+    } catch (error) {
+      console.warn("[weather] could not save the city's place", error);
+    }
     return upgraded;
   }
 
