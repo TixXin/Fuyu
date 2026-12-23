@@ -53,6 +53,7 @@ const TRANSLATE_EVENT: &str = "screenshot-translate";
 const HISTORY_EVENT: &str = "screenshot-history-changed";
 const PASTE_TEXT_LIMIT: usize = 4000;
 
+use deliver::Outlets;
 use output::Picture;
 #[cfg(any(windows, test))]
 use fuyu_kernel::screenshot::blank;
@@ -362,7 +363,10 @@ pub async fn screenshot_finish(app: AppHandle, window: WebviewWindow, request: t
         }
         Action::Copy => {
             session::end(&app);
-            deliver_in_background(&app, Arc::new(picture), None, deliver::Delivery::Copy).await.inspect_err(|error| eprintln!("{error}"))?;
+            deliver_in_background(&app, Arc::new(picture), None, deliver::Delivery::Copy).await.inspect_err(|failure| {
+                eprintln!("{}", failure.error);
+                app.undelivered(deliver::Missed::Copy, failure.kept);
+            })?;
             timing::finished("copied", started);
             Ok(None)
         }
@@ -397,7 +401,10 @@ pub async fn screenshot_finish(app: AppHandle, window: WebviewWindow, request: t
                 let _ = crate::island::entry::open(&app, crate::island::entry::Reveal::AsIs, TRANSLATE_EVENT, text);
             } else {
                 if !text.is_empty() {
-                    clipboard::copy_text(&text)?;
+                    if let Err(error) = clipboard::copy_text(&text) {
+                        deliver::text_not_copied(&app, text);
+                        return Err(error.into());
+                    }
                 }
                 let _ = app.emit(TEXT_EVENT, text);
             }
@@ -406,7 +413,7 @@ pub async fn screenshot_finish(app: AppHandle, window: WebviewWindow, request: t
     }
 }
 
-async fn deliver_in_background(app: &AppHandle, picture: Arc<Picture>, png: Option<output::Png>, delivery: deliver::Delivery) -> Result<Option<std::path::PathBuf>, UserError> {
+async fn deliver_in_background(app: &AppHandle, picture: Arc<Picture>, png: Option<output::Png>, delivery: deliver::Delivery) -> Result<Option<std::path::PathBuf>, deliver::Failure> {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || deliver::deliver(&app, &picture, png.as_deref().map(Vec::as_slice), delivery))
         .await
@@ -420,8 +427,12 @@ fn deliver_long(app: &AppHandle, ending: long::Ending, picture: Picture) {
         long::Ending::Copy => deliver::Delivery::Copy,
         long::Ending::Save { folder, name, format, template } => deliver::Delivery::Save { folder, name, format, template, with_source: true, copy: false },
     };
-    if let Err(error) = deliver::deliver(app, &picture, None, delivery) {
-        eprintln!("the long screenshot was not delivered: {error}");
+    let copying = matches!(delivery, deliver::Delivery::Copy);
+    if let Err(failure) = deliver::deliver(app, &picture, None, delivery) {
+        eprintln!("the long screenshot was not delivered: {}", failure.error);
+        if copying {
+            app.undelivered(deliver::Missed::Copy, failure.kept);
+        }
     }
 }
 
@@ -626,7 +637,8 @@ pub fn screenshot_pin_click_through(window: WebviewWindow, through: bool) -> Res
 #[tauri::command]
 pub async fn screenshot_pin_copy(app: AppHandle, window: WebviewWindow) -> Result<(), UserError> {
     let (picture, png) = pin::picture_and_png(window.label()).ok_or_else(errors::pin_closed)?;
-    deliver_in_background(&app, picture, png, deliver::Delivery::Copy).await.map(|_| ())
+    deliver_in_background(&app, picture, png, deliver::Delivery::Copy).await?;
+    Ok(())
 }
 
 #[tauri::command]

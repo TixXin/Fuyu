@@ -6,7 +6,7 @@ import { isMacOS } from "../../lib/platform";
 import { saveTranslationHandoff } from "../../lib/translation-handoff/storage";
 import { planAutoTranslation, translateWithAutoDirection } from "../../utils/translationDirection.mjs";
 import { windowServices } from "../plugin-kernel/services";
-import { getOcrLanguageStatus, listenScreenshotText, listenScreenshotTranslate } from "./api";
+import { getOcrLanguageStatus, listenScreenshotText, listenScreenshotTranslate, listenScreenshotUndelivered } from "./api";
 import { looksEnglish } from "./ocrLanguage.ts";
 import { serviceFailed } from "./serviceErrors";
 
@@ -74,6 +74,12 @@ export function useScreenshotText() {
         (error: unknown) => console.error("Failed to read the text recognition languages", error),
       );
     }).then(keep).catch((error: unknown) => console.error("Failed to listen for screenshot text", error));
+
+    void listenScreenshotUndelivered(({ payload }) => {
+      const text = payload.text?.trim();
+      if (text) saveTranslationHandoff(text, "");
+      show(++request, t.screenshot.undelivered[payload.missed](payload.kept));
+    }).then(keep).catch((error: unknown) => console.error("Failed to listen for undelivered screenshots", error));
 
     void listenScreenshotTranslate((payload) => {
       const text = payload.trim();

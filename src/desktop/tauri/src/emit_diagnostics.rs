@@ -86,6 +86,7 @@ const KNOWN_EVENTS: &[&str] = &[
     "screenshot-targets",
     "screenshot-text",
     "screenshot-translate",
+    "screenshot-undelivered",
     "settings-sync-applied",
     "settings-window-reopened",
     "shortcut-captured",

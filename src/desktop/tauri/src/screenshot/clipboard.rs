@@ -5,12 +5,12 @@ use clipboard_win::{formats, options::NoClear, raw};
 use super::output::{dib, Picture};
 use crate::win32;
 
-const OPEN_ATTEMPTS: usize = 10;
+const CLIPBOARD_BUSY: &str = "Failed to open the clipboard: another program is using it.";
 const PASTE_DELAY: Duration = Duration::from_millis(220);
 
 pub(super) fn put_on_clipboard(picture: &Picture, png: &[u8], file: Option<&Path>) -> Result<(), String> {
     let dib = dib(picture);
-    let _open = clipboard_win::Clipboard::new_attempts(OPEN_ATTEMPTS).map_err(|error| format!("Failed to open the clipboard: {error}"))?;
+    let _open = win32::clipboard::open_patiently().ok_or(CLIPBOARD_BUSY)?;
     let failed = |error: clipboard_win::ErrorCode| format!("Failed to copy the screenshot: {error}");
     raw::empty().map_err(failed)?;
     raw::set_without_clear(formats::CF_DIB, &dib).map_err(failed)?;
@@ -25,7 +25,7 @@ pub(super) fn put_on_clipboard(picture: &Picture, png: &[u8], file: Option<&Path
 
 pub(super) fn paste_path(path: &Path, text: Option<&str>) -> Result<(), String> {
     {
-        let _open = clipboard_win::Clipboard::new_attempts(OPEN_ATTEMPTS).map_err(|error| format!("Failed to open the clipboard: {error}"))?;
+        let _open = win32::clipboard::open_patiently().ok_or(CLIPBOARD_BUSY)?;
         let failed = |error: clipboard_win::ErrorCode| format!("Failed to copy the screenshot: {error}");
         raw::empty().map_err(failed)?;
         raw::set_file_list_with(&[path.to_string_lossy()], NoClear).map_err(failed)?;
@@ -38,7 +38,7 @@ pub(super) fn paste_path(path: &Path, text: Option<&str>) -> Result<(), String> 
 }
 
 pub(super) fn copy_text(text: &str) -> Result<(), String> {
-    let _open = clipboard_win::Clipboard::new_attempts(OPEN_ATTEMPTS).map_err(|error| format!("Failed to open the clipboard: {error}"))?;
+    let _open = win32::clipboard::open_patiently().ok_or(CLIPBOARD_BUSY)?;
     raw::set_string(text).map_err(|error| format!("Failed to copy the text: {error}"))
 }
 
