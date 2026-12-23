@@ -1,5 +1,6 @@
 import type { AppliedTodosChange, RolloverTodosRequest, RolloverTodosResult, TodosChange, TodosData } from "./api";
 import type { TodoEditLoss } from "./editMerge.ts";
+import { sortScheduledTodos } from "./schedule.ts";
 import { mergeTodoLists } from "./todoListMerge.ts";
 import type { TodoItem } from "./types";
 
@@ -8,6 +9,7 @@ type RolloverWriter = (request: RolloverTodosRequest) => Promise<RolloverTodosRe
 type Listener = (data: Readonly<TodosData>, changed: ReadonlySet<keyof TodosData>) => void;
 type CompletionListener = (todo: TodoItem) => void;
 type Field = keyof TodosData;
+type Lists = Pick<TodosData, "todos" | "scheduled">;
 type Held = { revision: number; value: TodosData[Field] };
 export type TodoStoreNotice =
   | { kind: "migrationFailed" | "reimported" | "startedEmpty"; keptFile?: string }
@@ -16,6 +18,7 @@ export type TodoStoreNotice =
   | TodoEditLoss;
 
 const RETRY_MS = 2000;
+const LISTS = ["todos", "scheduled"] as const;
 
 let data: TodosData | null = null;
 let revision = 0;
@@ -29,7 +32,7 @@ let fieldRevisions: Partial<Record<Field, number>> = {};
 let held: Partial<Record<Field, Held>> = {};
 let writing = false;
 let flushPromise: Promise<void> | null = null;
-let savedTodos: readonly TodoItem[] = [];
+let saved: Lists = { todos: [], scheduled: [] };
 let notices: readonly TodoStoreNotice[] = [];
 const noticeListeners = new Set<() => void>();
 const listeners = new Set<Listener>();
@@ -42,7 +45,7 @@ export function switchToTodoFile(
   rollover?: RolloverWriter,
 ) {
   data = { ...initial };
-  savedTodos = initial.todos;
+  saved = { todos: initial.todos, scheduled: initial.scheduled };
   revision = initialRevision;
   loadedRevision = initialRevision;
   fieldRevisions = {};
@@ -76,6 +79,10 @@ export function setTodoStoreNotice(next: TodoStoreNotice) {
 
 export function currentTodoStoreNotice(): TodoStoreNotice | null {
   return notices[0] ?? null;
+}
+
+export function todoNoticeImages(): string[] {
+  return notices.flatMap((notice) => ("lost" in notice ? notice.images ?? [] : []));
 }
 
 export function takeTodoStoreNotice() {
@@ -157,6 +164,11 @@ function writeBase() {
   return base;
 }
 
+function olderLists(change: TodosChange, base: number): Pick<TodosChange, "fieldRevisions"> {
+  const older = LISTS.filter((key) => key in change && knownRevision(key) < base);
+  return older.length > 0 ? { fieldRevisions: Object.fromEntries(older.map((key) => [key, knownRevision(key)])) } : {};
+}
+
 function adopt(
   next: TodosData,
   nextRevision: number,
@@ -170,7 +182,7 @@ function adopt(
   for (const key of fields) {
     if (!(key in next)) continue;
     noteRevision(key, nextRevision);
-    if (key === "todos") savedTodos = next.todos;
+    if (key === "todos" || key === "scheduled") saved = { ...saved, [key]: next[key] };
     if (JSON.stringify(next[key]) === JSON.stringify(adopted[key])) continue;
     changed.add(key);
     adopted = { ...adopted, [key]: next[key] };
@@ -214,12 +226,21 @@ export async function flushTodoChanges(): Promise<void> {
 
 function keepBothSides(latest: TodosData, at: number, fields: readonly Field[]) {
   if (!data) return;
-  const moved = new Set(data.scheduled.map((todo) => todo.id));
-  const todos = mergeTodoLists(savedTodos, data.todos, latest.todos, moved, setTodoStoreNotice);
-  adoptTodoFileData({ ...latest, todos }, at, fields);
-  savedTodos = latest.todos;
-  if (JSON.stringify(todos) === JSON.stringify(latest.todos)) delete pending.todos;
-  else pending = { ...pending, todos };
+  const { todos, scheduled } = data;
+  const ids = (list: readonly { id: string }[]) => new Set(list.map((item) => item.id));
+  const merged: Partial<Lists> = {
+    ...(fields.includes("todos") ? { todos: mergeTodoLists(saved.todos, todos, latest.todos, ids(scheduled), setTodoStoreNotice) } : {}),
+    ...(fields.includes("scheduled")
+      ? { scheduled: sortScheduledTodos(mergeTodoLists(saved.scheduled, scheduled, latest.scheduled, ids(todos), setTodoStoreNotice)) }
+      : {}),
+  };
+  adoptTodoFileData({ ...latest, ...merged }, at, fields);
+  for (const key of LISTS) {
+    if (!merged[key]) continue;
+    saved = { ...saved, [key]: latest[key] };
+    if (JSON.stringify(merged[key]) === JSON.stringify(latest[key])) delete pending[key];
+    else pending = { ...pending, [key]: merged[key] };
+  }
   hasPending = Object.keys(pending).length > 0;
 }
 
@@ -233,7 +254,8 @@ function flush(): Promise<void> {
     inflight = change;
     let applied: AppliedTodosChange;
     try {
-      applied = await writer!({ ...change, baseRevision: writeBase() });
+      const base = writeBase();
+      applied = await writer!({ ...change, baseRevision: base, ...olderLists(change, base) });
     } catch (error) {
       console.error("Failed to save the todos; trying again", error);
       pending = { ...change, ...pending };
@@ -249,10 +271,10 @@ function flush(): Promise<void> {
     inflight = {};
     for (const key of Object.keys(change) as Field[]) noteRevision(key, applied.revision);
     for (const key of applied.conflicts) if ((held[key]?.revision ?? Infinity) <= applied.revision) delete held[key];
-    if (change.todos && !applied.conflicts.includes("todos")) savedTodos = change.todos;
+    for (const key of LISTS) if (change[key] && !applied.conflicts.includes(key)) saved = { ...saved, [key]: change[key] };
     const derivedFields = (applied.updatedFields ?? []).filter((field) => !(field in pending));
     const fieldsToAdopt = [...applied.conflicts, ...derivedFields.filter((field) => !applied.conflicts.includes(field))];
-    if (applied.data && applied.conflicts.includes("todos")) keepBothSides(applied.data, applied.revision, fieldsToAdopt);
+    if (applied.data && LISTS.some((key) => applied.conflicts.includes(key))) keepBothSides(applied.data, applied.revision, fieldsToAdopt);
     else if (applied.data && fieldsToAdopt.length > 0) adoptTodoFileData(applied.data, applied.revision, fieldsToAdopt);
     else revision = Math.max(revision, applied.revision);
     adoptHeld();

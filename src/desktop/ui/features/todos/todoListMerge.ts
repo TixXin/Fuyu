@@ -1,9 +1,11 @@
 import { withoutStart } from "./activeTodos.ts";
-import { applyNoteEdit, applyTitleEdit, typedNote, type TodoEditLoss } from "./editMerge.ts";
+import { addedImages, applyNoteEdit, applyTitleEdit, editLoss, typedNote, type TodoEditLoss } from "./editMerge.ts";
 import { MAX_TODO_SUBTASKS } from "./normalize.ts";
 import type { TodoItem, TodoSubtask } from "./types.ts";
 
 type Entry = { id: string };
+type Listed = Pick<TodoItem, "id" | "title" | "note" | "subtasks"> & Partial<Pick<TodoItem, "completed" | "startedAt" | "activeSubtaskId">>;
+type Tell = (loss: TodoEditLoss) => void;
 type Rules<T> = {
   merge: (base: T | undefined, mine: T, latest: T) => T;
   editedElsewhere: (base: T, latest: T) => boolean;
@@ -69,7 +71,7 @@ function mergeSubtasks(base: readonly TodoSubtask[], mine: readonly TodoSubtask[
   });
 }
 
-function mergeFields(base: TodoItem, mine: TodoItem, latest: TodoItem): TodoItem {
+function mergeFields<T extends Listed>(base: T, mine: T, latest: T): T {
   const before = base as Record<string, unknown>;
   const here = mine as Record<string, unknown>;
   const merged: Record<string, unknown> = { ...latest };
@@ -78,12 +80,13 @@ function mergeFields(base: TodoItem, mine: TodoItem, latest: TodoItem): TodoItem
     if (here[key] === undefined) delete merged[key];
     else merged[key] = here[key];
   }
-  return merged as TodoItem;
+  return merged as T;
 }
 
-function mergeTodo(base: TodoItem, mine: TodoItem, latest: TodoItem, tell: (loss: TodoEditLoss) => void): TodoItem {
+function mergeTodo<T extends Listed>(base: T, mine: T, latest: T, tell: Tell): T {
   let merged = mergeFields(base, mine, latest);
   const lost: string[] = [];
+  const images: string[] = [];
   if (!same(base.subtasks, mine.subtasks)) {
     const subtasks = mergeSubtasks(base.subtasks ?? [], mine.subtasks ?? [], latest.subtasks ?? []);
     lost.push(...subtasks.slice(MAX_TODO_SUBTASKS).map((subtask) => subtask.title));
@@ -94,11 +97,12 @@ function mergeTodo(base: TodoItem, mine: TodoItem, latest: TodoItem, tell: (loss
     const edit = applyNoteEdit(merged, mine.note ?? "", base.note ?? "");
     merged = edit.todo;
     lost.push(edit.lost);
+    images.push(...edit.images);
   }
   const edit = applyTitleEdit(merged, mine.title, base.title);
   lost.push(edit.lost);
-  const text = lost.filter(Boolean).join(JOINER);
-  if (text) tell({ kind: "noteFull", title: edit.todo.title, lost: text });
+  const loss = editLoss("noteFull", edit.todo.title, lost.filter(Boolean).join(JOINER), images);
+  if (loss) tell(loss);
   if (edit.todo.completed) return withoutStart(edit.todo);
   const active = edit.todo.activeSubtaskId;
   if (!active || edit.todo.subtasks?.some((subtask) => subtask.id === active && !subtask.completed)) return edit.todo;
@@ -107,7 +111,7 @@ function mergeTodo(base: TodoItem, mine: TodoItem, latest: TodoItem, tell: (loss
   return next;
 }
 
-function typedText(from: TodoItem, todo: TodoItem): string {
+function typedText(from: Listed, todo: Listed): string {
   const known = byId(from.subtasks ?? []);
   return [
     todo.title === from.title ? "" : todo.title,
@@ -116,21 +120,23 @@ function typedText(from: TodoItem, todo: TodoItem): string {
   ].filter(Boolean).join(JOINER);
 }
 
-export function mergeTodoLists(
-  base: readonly TodoItem[],
-  mine: readonly TodoItem[],
-  latest: readonly TodoItem[],
+export function mergeTodoLists<T extends Listed>(
+  base: readonly T[],
+  mine: readonly T[],
+  latest: readonly T[],
   movedHere: ReadonlySet<string>,
-  tell: (loss: TodoEditLoss) => void,
-): TodoItem[] {
-  const tellGone = (from: TodoItem, todo: TodoItem) => {
-    const lost = typedText(from, todo);
-    if (lost) tell({ kind: "todoGone", title: from.title, lost });
+  tell: Tell,
+): T[] {
+  const goneLoss = (from: T, todo: T) =>
+    editLoss("todoGone", from.title, typedText(from, todo), addedImages(from.note ?? "", todo.note ?? ""));
+  const tellGone = (from: T, todo: T) => {
+    const loss = goneLoss(from, todo);
+    if (loss) tell(loss);
   };
   return mergeEntries(base, mine, latest, {
     merge: (from, here, there) => mergeTodo(from ?? there, here, there, tell),
     editedElsewhere: (from, there) => {
-      if (!typedText(from, there)) return false;
+      if (!goneLoss(from, there)) return false;
       if (!movedHere.has(there.id)) return true;
       tellGone(from, there);
       return false;

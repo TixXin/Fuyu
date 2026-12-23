@@ -120,7 +120,7 @@ export function deleteTodoSubtask(todo: TodoItem, subtaskId: string): TodoItem {
   return stoppedActiveSubtask ? withoutStart(updated) : updated;
 }
 
-export function updateTodoNote(todo: TodoItem, rawNote: string): TodoItem {
+export function updateTodoNote<T extends Pick<TodoItem, "note">>(todo: T, rawNote: string): T {
   const normalized = normalizeTodoNote(rawNote);
   if (!normalized.note) {
     if (todo.note === undefined) return todo;

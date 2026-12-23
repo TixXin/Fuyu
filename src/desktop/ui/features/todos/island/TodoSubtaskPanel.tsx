@@ -10,6 +10,7 @@ import {
   noteImagePaths,
   stripNoteImages,
 } from "../noteImages.ts";
+import { keepSubtaskDraft, subtaskDraft as storedSubtaskDraft } from "../subtaskDrafts.ts";
 import type { TodoItem } from "../types";
 import { pruneOverflowTodoImages, useTodoImageUpload } from "../useTodoImageUpload";
 import { TodoNoteImages } from "./TodoNoteImages";
@@ -42,7 +43,11 @@ export function TodoSubtaskPanel({
   const subtasks = todo.subtasks ?? [];
   const imagePaths = useMemo(() => noteImagePaths(todo.note), [todo.note]);
   const cleanNote = useMemo(() => stripNoteImages(todo.note), [todo.note]);
-  const [subtaskDraft, setSubtaskDraft] = useState("");
+  const [subtaskDraft, setSubtaskDraft] = useState(() => storedSubtaskDraft(todo.id));
+  const changeSubtaskDraft = (value: string) => {
+    setSubtaskDraft(value);
+    keepSubtaskDraft(todo.id, value);
+  };
   const [noteEdit, setNoteEdit] = useState<{ from: string; draft: string } | null>(null);
   const noteEditRef = useRef(noteEdit);
   noteEditRef.current = noteEdit;
@@ -74,7 +79,7 @@ export function TodoSubtaskPanel({
     const trimmed = subtaskDraft.trim();
     if (!trimmed) return;
     onAddSubtask?.(todo.id, trimmed);
-    setSubtaskDraft("");
+    changeSubtaskDraft("");
   };
 
   const commitNote = () => {
@@ -171,7 +176,7 @@ export function TodoSubtaskPanel({
             value={subtaskDraft}
             placeholder={text.addSubtaskPlaceholder}
             aria-label={text.addSubtaskPlaceholder}
-            onChange={(event) => setSubtaskDraft(event.currentTarget.value)}
+            onChange={(event) => changeSubtaskDraft(event.currentTarget.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !isImeKey(event)) {
                 event.preventDefault();

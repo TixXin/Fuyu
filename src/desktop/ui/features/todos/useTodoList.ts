@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { adoptActiveTodo, isInProgress, latestStartedId, toggleStarted, toggleSubtaskStarted, withoutStart } from "./activeTodos.ts";
-import { editTodoNote, editTodoTitle, noteEditLoss, titleEditLoss } from "./editMerge.ts";
+import { editLoss, editTodoNote, editTodoTitle, noteEditLoss, titleEditLoss } from "./editMerge.ts";
 import { addTodoSubtask, creditFocus, deleteTodoSubtask, normalizeTodoNote, toggleTodoSubtask } from "./normalize.ts";
 import { moveTodoToProject, reorderTodoItem, splitProjectPrefix } from "./project.ts";
 import { isDateString } from "./schedule.ts";
 import { createTodoId, loadActiveTodoId, loadTodos, saveActiveTodoId, saveTodos } from "./storage.ts";
+import { keepSubtaskDraft, takeGoneSubtaskDrafts } from "./subtaskDrafts.ts";
 import { withTags, type TodoTags } from "./tags.ts";
 import { insertTodoItem, playTodoCompleteSound, type TodoInsertPosition } from "./todoPrefs.ts";
 import { setTodoStoreNotice } from "./todoStore.ts";
@@ -212,6 +213,7 @@ export function useTodoList(
 
   const deleteTodo = useCallback((id: string) => {
     onTodoStopped?.(id, "removed");
+    keepSubtaskDraft(id, "");
     setTodos((currentTodos) => currentTodos.filter((todo) => todo.id !== id));
   }, [onTodoStopped]);
 
@@ -224,6 +226,12 @@ export function useTodoList(
     setTodos((currentTodos) => moveTodoToProject(currentTodos, todoId, project));
   }, []);
 
+  useEffect(() => {
+    for (const [id, text] of takeGoneSubtaskDrafts(todos)) {
+      const loss = editLoss("todoGone", findEdited(id)[1]?.title ?? "", text.trim());
+      if (loss) setTodoStoreNotice(loss);
+    }
+  }, [findEdited, todos]);
   useEffect(() => { saveTodos(todos); }, [todos]);
   useEffect(() => { saveActiveTodoId(activeTodoId); }, [activeTodoId]);
 

@@ -2345,7 +2345,7 @@ mod phase4_notes_tests {
 }
 
 mod broadcast {
-    use serde_json::json;
+    use serde_json::{json, Value};
     use std::fs;
 
     use super::super::{
@@ -2391,6 +2391,37 @@ mod broadcast {
         let (again, _) = apply_loaded(&mut loaded, &dir, &write(island.revision, "typed some more"), &cfg, 1_762_300_000_200).expect("again");
         assert!(again.conflicts.is_empty(), "a window is never refused because of its own save");
         assert_eq!(loaded.file.data.todos[0].note.as_deref(), Some("typed some more"));
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_window_that_saved_something_else_first_is_still_refused_for_the_lists_it_has_not_seen() {
+        let dir = temp_dir("two-windows-other-field");
+        let file = sample();
+        save(&dir.join(FILE_NAME), &file).expect("save");
+        let mut loaded = Loaded { file, outside: OutsideChanges::default() };
+        let cfg = RecurrenceConfig::default();
+        let mut apply = |change: Value| {
+            let change: TodosChange = serde_json::from_value(change).expect("change");
+            apply_loaded(&mut loaded, &dir, &change, &cfg, 1_762_300_000_000).expect("apply").0
+        };
+        let later = |id: &str| json!([{ "id": id, "title": id, "createdAt": 1762300000000u64, "date": "2030-01-01" }]);
+
+        assert!(apply(json!({ "baseRevision": 3, "todos": [], "scheduled": later("card") })).conflicts.is_empty());
+        let note = apply(json!({ "baseRevision": 3, "dailyNote": "typed on the island" }));
+        assert!(note.conflicts.is_empty());
+        let lists = apply(json!({
+            "baseRevision": note.revision,
+            "fieldRevisions": { "todos": 3, "scheduled": 3 },
+            "todos": [],
+            "scheduled": later("island"),
+            "dailyNote": "typed some more"
+        }));
+        assert_eq!(lists.conflicts, vec!["todos", "scheduled"]);
+        let latest = lists.data.expect("latest");
+        assert_eq!(latest.scheduled[0].id, "card");
+        assert_eq!(latest.daily_note, "typed some more");
 
         let _ = fs::remove_dir_all(dir);
     }

@@ -21,7 +21,7 @@ export function latestStartedId(todos: readonly TodoItem[]) {
   return latest?.id ?? null;
 }
 
-export function withoutStart(todo: TodoItem): TodoItem {
+export function withoutStart<T extends Pick<TodoItem, "startedAt" | "activeSubtaskId">>(todo: T): T {
   if (todo.startedAt === undefined && todo.activeSubtaskId === undefined) return todo;
   const next = { ...todo };
   delete next.startedAt;

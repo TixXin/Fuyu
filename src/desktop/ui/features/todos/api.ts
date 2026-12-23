@@ -58,6 +58,7 @@ export type TodosSnapshot = {
 
 export type TodosChange = Partial<TodosData> & {
   baseRevision?: number;
+  fieldRevisions?: Partial<Record<keyof TodosData, number>>;
 };
 
 export type AppliedTodosChange = {

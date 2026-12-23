@@ -54,6 +54,8 @@ pub fn changed_fields(old: &TodosData, new: &TodosData) -> Vec<&'static str> {
 pub struct TodosChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_revision: Option<u64>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub field_revisions: HashMap<String, u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub date: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -135,35 +137,36 @@ pub fn without_conflicts(
     let Some(base) = change.base_revision else {
         return (change.clone(), Vec::new());
     };
+    let seen = |field: &str| change.field_revisions.get(field).map_or(base, |revision| base.min(*revision));
     let mut kept = change.clone();
     let mut conflicts = Vec::new();
-    if kept.date.is_some() && outside.date > base {
+    if kept.date.is_some() && outside.date > seen("date") {
         kept.date = None;
         conflicts.push("date");
     }
-    if kept.todos.is_some() && outside.todos > base {
+    if kept.todos.is_some() && outside.todos > seen("todos") {
         kept.todos = None;
         conflicts.push("todos");
     }
-    if kept.scheduled.is_some() && outside.scheduled > base {
+    if kept.scheduled.is_some() && outside.scheduled > seen("scheduled") {
         kept.scheduled = None;
         conflicts.push("scheduled");
     }
     if let Some(archives) = &change.archives {
-        if outside.archives > base {
+        if outside.archives > seen("archives") {
             kept.archives = Some(merge_archives(current_archives, archives));
             conflicts.push("archives");
         }
     }
-    if kept.daily_note.is_some() && outside.daily_note > base {
+    if kept.daily_note.is_some() && outside.daily_note > seen("dailyNote") {
         kept.daily_note = None;
         conflicts.push("dailyNote");
     }
-    if kept.notes.is_some() && outside.notes > base {
+    if kept.notes.is_some() && outside.notes > seen("notes") {
         kept.notes = None;
         conflicts.push("notes");
     }
-    if kept.active_todo_id.is_some() && outside.active_todo_id > base {
+    if kept.active_todo_id.is_some() && outside.active_todo_id > seen("activeTodoId") {
         kept.active_todo_id = None;
         conflicts.push("activeTodoId");
     }

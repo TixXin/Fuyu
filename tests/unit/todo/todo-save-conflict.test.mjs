@@ -18,21 +18,22 @@ Object.defineProperty(globalThis, "window", {
 const todo = (id, fields = {}) => ({ id, title: id, completed: false, createdAt: 1, ...fields });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function openFile(todos) {
+function openFile(todos, scheduled = []) {
   const file = {
     revision: 1,
-    todosRevision: 1,
-    data: { date: "2026-12-23", todos, scheduled: [], archives: [], dailyNote: "", activeTodoId: null },
+    changed: {},
+    data: { date: "2026-12-23", todos, scheduled, archives: [], dailyNote: "", activeTodoId: null },
   };
   const writes = [];
-  switchToTodoFile(file.data, 1, async ({ baseRevision, ...change }) => {
+  switchToTodoFile(file.data, 1, async ({ baseRevision, fieldRevisions = {}, ...change }) => {
     writes.push(change);
-    const conflicts = change.todos && file.todosRevision > baseRevision ? ["todos"] : [];
+    const conflicts = Object.keys(change).filter((key) => (file.changed[key] ?? 0) > Math.min(baseRevision, fieldRevisions[key] ?? baseRevision));
     const kept = { ...change };
     for (const key of conflicts) delete kept[key];
     if (Object.keys(kept).length > 0) {
       file.data = { ...file.data, ...kept };
       file.revision += 1;
+      for (const key of ["todos", "scheduled"]) if (key in kept) file.changed[key] = file.revision;
     }
     return { revision: file.revision, conflicts, data: conflicts.length > 0 ? file.data : null };
   });
@@ -42,8 +43,9 @@ function openFile(todos) {
     elsewhere: (change) => {
       file.data = { ...file.data, ...change };
       file.revision += 1;
-      file.todosRevision = file.revision;
-      return () => receiveTodoFileChange(file.data, file.revision, Object.keys(change));
+      for (const key of Object.keys(change)) file.changed[key] = file.revision;
+      const { data, revision } = file;
+      return () => receiveTodoFileChange(data, revision, Object.keys(change));
     },
   };
 }
@@ -136,4 +138,65 @@ test("subtasks from both sides are kept, up to the number a todo can hold", asyn
   assert.equal(saved.length, MAX_TODO_SUBTASKS);
   assert.equal(saved.find((item) => item.id === "s0").completed, true);
   assert.equal(new Set([...saved.map((item) => item.title), notice.lost]).size, MAX_TODO_SUBTASKS + 1);
+});
+
+const later = (id, fields = {}) => todo(id, { date: "2026-12-24", ...fields });
+
+for (const heard of [true, false]) {
+  test(`a todo moved to a later day while both lists change elsewhere is not lost (${heard ? "heard before" : "not heard until after"} the save returns)`, async () => {
+    const { file, writes, elsewhere } = openFile([todo("move me"), todo("repeat")]);
+    const announce = elsewhere({ todos: [todo("move me"), todo("repeat", { completed: true })], scheduled: [later("next repeat")] });
+    queueTodoChange({ todos: [todo("repeat")] });
+    queueTodoChange({ scheduled: [later("move me")] });
+    if (heard) announce();
+    for (let turn = 0; turn < 20; turn += 1) await settle();
+    if (!heard) announce();
+    await settle();
+
+    assert.deepEqual(file.data.todos, [todo("repeat", { completed: true })]);
+    assert.deepEqual(file.data.scheduled.map((item) => item.id).sort(), ["move me", "next repeat"]);
+    assert.deepEqual(todoFileData().todos, file.data.todos);
+    assert.deepEqual(todoFileData().scheduled, file.data.scheduled);
+    assert.ok(writes.length <= 5, `it keeps saving over and over (${writes.length})`);
+    assert.deepEqual(notices(), []);
+  });
+}
+
+test("two windows each move a todo to a later day: both are kept", async () => {
+  const { file, elsewhere } = openFile([todo("a"), todo("b")]);
+  elsewhere({ todos: [todo("b")], scheduled: [later("a")] });
+  queueTodoChange({ todos: [todo("a")] });
+  queueTodoChange({ scheduled: [later("b")] });
+  for (let turn = 0; turn < 20; turn += 1) await settle();
+  assert.deepEqual(file.data.todos, []);
+  assert.deepEqual(file.data.scheduled.map((item) => item.id).sort(), ["a", "b"]);
+});
+
+test("saving something else first does not make this window's older todos overwrite the text just written elsewhere", async () => {
+  const { file, elsewhere } = openFile([todo("milk"), todo("bread")]);
+  const announce = elsewhere({ todos: [todo("milk", { note: "刚写的" }), todo("bread")] });
+  queueTodoChange({ dailyNote: "今天的笔记" });
+  await settle();
+  queueTodoChange({ todos: [todo("milk"), todo("bread", { completed: true })] });
+  await settle();
+  announce();
+  await settle();
+  assert.deepEqual(file.data.todos, [todo("milk", { note: "刚写的" }), todo("bread", { completed: true })]);
+  assert.equal(file.data.dailyNote, "今天的笔记");
+  assert.deepEqual(todoFileData().todos, file.data.todos);
+});
+
+test("images from both sides that do not fit together are listed in the notice", async () => {
+  const images = (side, count) => Array.from({ length: count }, (_, at) => `/kept/${side}-${at}-${"x".repeat(80)}.png`);
+  const note = (paths) => paths.map((path) => `![截图](<${path}>)`).join(" ");
+  const [mine, theirs] = [images("mine", 7), images("theirs", 7)];
+  const { file, elsewhere } = openFile([todo("milk", { title: "买牛奶" })]);
+  elsewhere({ todos: [todo("milk", { title: "买牛奶", note: note(theirs) })] });
+  queueTodoChange({ todos: [todo("milk", { title: "买牛奶", note: note(mine) })] });
+  await settle();
+  const [notice] = notices();
+  assert.deepEqual([notice.kind, notice.title, notice.lost], ["noteFull", "买牛奶", ""]);
+  const kept = [...mine, ...theirs].filter((path) => file.data.todos[0].note.includes(path));
+  assert.ok(notice.images.length > 0);
+  assert.deepEqual([...kept, ...notice.images].sort(), [...mine, ...theirs].sort());
 });
