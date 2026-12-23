@@ -120,6 +120,7 @@ fn watch(window: &NSWindow, mtm: MainThreadMarker, report: Box<dyn Fn(bool)>) ->
         NSTrackingArea::initWithRect_options_owner_userInfo(NSTrackingArea::alloc(), NSRect::ZERO, options, Some(&watcher), None)
     };
     view.addTrackingArea(&area);
+    watcher.settle_soon();
     Ok(())
 }
 
@@ -132,10 +133,15 @@ pub fn recheck_window_pointer(window: &NSWindow) {
     let Some(watcher) = watcher_of(window) else {
         return;
     };
-    if takes_the_pointer(window) {
-        watcher.settle_soon();
-    } else {
+    if !takes_the_pointer(window) {
         watcher.set_inside(false);
+    }
+    watcher.settle_soon();
+}
+
+pub fn repeat_window_pointer(window: &NSWindow) {
+    if let Some(watcher) = watcher_of(window) {
+        (watcher.ivars().report)(watcher.ivars().inside.get());
     }
 }
 

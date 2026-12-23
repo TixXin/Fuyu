@@ -147,12 +147,12 @@ impl WindowManager {
         self.lock().values().any(|entry| entry.hold.is_parked())
     }
 
-    pub fn claim(&self, plugin_id: &str, revision: &str, now: Instant) -> (Vec<PluginWindowInfo>, Vec<PluginWindowInfo>) {
+    pub fn claim(&self, driver: &dyn WindowDriver, plugin_id: &str, revision: &str, now: Instant) -> (Vec<PluginWindowInfo>, Vec<PluginWindowInfo>) {
         let mut entries = self.lock();
         let outdated = remove_where(&mut entries, |entry| {
             entry.info.plugin_id == plugin_id && !entry.creating && entry.revision.as_deref() != Some(revision)
         });
-        let kept = entries
+        let kept: Vec<PluginWindowInfo> = entries
             .values_mut()
             .filter(|entry| entry.info.plugin_id == plugin_id && !entry.creating && entry.hold.is_parked())
             .map(|entry| {
@@ -160,6 +160,10 @@ impl WindowManager {
                 entry.info.clone()
             })
             .collect();
+        drop(entries);
+        for info in &kept {
+            driver.repeat_state(info);
+        }
         (kept, outdated)
     }
 

@@ -211,6 +211,8 @@ pub trait WindowDriver: Send + Sync {
     fn hide(&self, label: &str) -> Result<(), String>;
     fn focus(&self, label: &str) -> Result<(), String>;
     fn close(&self, label: &str);
+    fn watch_pointer(&self, spec: &CreateWindow);
+    fn repeat_state(&self, info: &PluginWindowInfo);
 }
 
 impl WindowPatch {

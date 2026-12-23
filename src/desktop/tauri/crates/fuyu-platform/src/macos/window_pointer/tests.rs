@@ -8,7 +8,7 @@ use objc2::{define_class, msg_send, AnyThread, DefinedClass, MainThreadMarker};
 use objc2_app_kit::{NSEvent, NSTrackingArea, NSTrackingAreaOptions, NSWindow};
 use objc2_foundation::{NSDate, NSPoint, NSRect, NSRunLoop, NSSize};
 
-use super::{frame_contains, recheck_window_pointer, watch, SETTLE_SECONDS};
+use super::{frame_contains, recheck_window_pointer, repeat_window_pointer, watch, SETTLE_SECONDS};
 
 #[derive(Default)]
 struct ViewState {
@@ -82,6 +82,14 @@ struct Watched {
 
 impl Watched {
     fn new() -> Self {
+        let watched = Self::under_the_pointer();
+        watched.window.ivars().covered.set(true);
+        settle();
+        watched.window.ivars().covered.set(false);
+        watched
+    }
+
+    fn under_the_pointer() -> Self {
         let view: Retained<FakeView> = unsafe { msg_send![super(FakeView::alloc().set_ivars(ViewState::default())), init] };
         let state = WindowState { view, visible: Cell::new(true), ignores: Cell::new(false), covered: Cell::new(false) };
         let window: Retained<FakeWindow> = unsafe { msg_send![super(FakeWindow::alloc().set_ivars(state)), init] };
@@ -186,6 +194,32 @@ fn a_window_that_stops_taking_the_pointer_is_left_at_once_and_entered_again_late
     watched.window.ivars().visible.set(false);
     watched.recheck();
     assert_eq!(watched.heard(), [false]);
+}
+
+#[test]
+fn a_window_that_opens_under_a_still_pointer_is_entered() {
+    let watched = Watched::under_the_pointer();
+    settle();
+    assert_eq!(watched.heard(), [true]);
+}
+
+#[test]
+fn a_window_that_takes_the_pointer_again_just_after_the_check_is_entered() {
+    let watched = Watched::new();
+    watched.window.ivars().ignores.set(true);
+    watched.recheck();
+    watched.window.ivars().ignores.set(false);
+    settle();
+    assert_eq!(watched.heard(), [true]);
+}
+
+#[test]
+fn the_current_state_can_be_reported_again() {
+    let watched = Watched::new();
+    repeat_window_pointer(watched.window());
+    watched.enter();
+    repeat_window_pointer(watched.window());
+    assert_eq!(watched.heard(), [false, true, true]);
 }
 
 #[test]

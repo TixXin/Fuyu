@@ -266,6 +266,10 @@ pub(crate) fn recheck_pointer(window: &WebviewWindow) {
     let _ = with_native_window(window, super::window_pointer::recheck_window_pointer);
 }
 
+pub(crate) fn repeat_pointer(window: &WebviewWindow) {
+    let _ = with_native_window(window, super::window_pointer::repeat_window_pointer);
+}
+
 fn float_above_island(window: &WebviewWindow, panel: &PanelHandle<tauri::Wry>) -> Result<(), String> {
     panel.set_level(PanelLevel::MainMenu.value() + LEVELS_ABOVE_MENU_BAR + POPUP_ABOVE_ISLAND);
     panel.set_hides_on_deactivate(false);

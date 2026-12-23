@@ -16,7 +16,7 @@ use super::{
         PhysicalMonitor,
     },
     hit_test::{resolve_window_position, DisplayWorkArea, InteractiveRect, MAX_INTERACTIVE_RECTS},
-    window_url, window_url_with_options, ControlRequest, CreateWindow, PluginWindowOpenSpec,
+    window_url, window_url_with_options, ControlRequest, CreateWindow, PluginWindowInfo, PluginWindowOpenSpec,
     WindowDriver, WindowManager, WindowPatch, MAX_PER_PLUGIN, MAX_TOTAL,
 };
 
@@ -27,6 +27,8 @@ struct FakeDriver {
     updated: Mutex<usize>,
     never_activates: Mutex<BTreeSet<String>>,
     brought_forward: Mutex<Vec<String>>,
+    watched: Mutex<Vec<String>>,
+    repeated: Mutex<Vec<String>>,
 }
 
 impl FakeDriver {
@@ -48,6 +50,14 @@ impl FakeDriver {
 
     fn takes_focus_when_clicked(&self, label: &str) -> bool {
         !self.never_activates.lock().unwrap_or_else(PoisonError::into_inner).contains(label)
+    }
+
+    fn watched(&self) -> Vec<String> {
+        self.watched.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn take_repeated(&self) -> Vec<String> {
+        std::mem::take(&mut self.repeated.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
     fn brought_forward(&self) -> Vec<String> {
@@ -103,6 +113,14 @@ impl WindowDriver for FakeDriver {
 
     fn close(&self, label: &str) {
         self.open_labels.lock().unwrap_or_else(PoisonError::into_inner).remove(label);
+    }
+
+    fn watch_pointer(&self, spec: &CreateWindow) {
+        self.watched.lock().unwrap_or_else(PoisonError::into_inner).push(spec.label.clone());
+    }
+
+    fn repeat_state(&self, info: &PluginWindowInfo) {
+        self.repeated.lock().unwrap_or_else(PoisonError::into_inner).push(info.label.clone());
     }
 }
 
@@ -525,6 +543,8 @@ fn hide_clears_logical_visibility_before_calling_driver_and_rolls_back_on_error(
             Ok(())
         }
         fn close(&self, _label: &str) {}
+        fn watch_pointer(&self, _spec: &CreateWindow) {}
+        fn repeat_state(&self, _info: &PluginWindowInfo) {}
     }
 
     let manager = Arc::new(WindowManager::new());
@@ -1225,6 +1245,8 @@ fn update_commits_new_logical_size_before_driver_update_and_rolls_back_on_error(
             Ok(())
         }
         fn close(&self, _label: &str) {}
+        fn watch_pointer(&self, _spec: &CreateWindow) {}
+        fn repeat_state(&self, _info: &PluginWindowInfo) {}
     }
 
     let manager = Arc::new(WindowManager::new());
@@ -1535,13 +1557,13 @@ fn a_window_waits_for_a_plugin_that_is_still_starting_and_not_for_one_that_settl
     };
     let step = Duration::from_secs(1);
 
-    let (manager, _driver) = started();
+    let (manager, driver) = started();
     assert!(!manager.needs_plugin_states(now + CLAIM_WAIT - step));
     assert!(manager.needs_plugin_states(now + CLAIM_WAIT));
     assert!(manager.expire(now + CLAIM_WAIT, &loading).is_empty());
     assert!(!manager.needs_plugin_states(now + CLAIM_WAIT + step));
     assert!(manager.expire(now + 2 * CLAIM_WAIT, &Value::Null).is_empty(), "a host too busy to answer closes nothing");
-    assert_eq!(manager.claim("@ann/notes", "1", now + 3 * CLAIM_WAIT).0.len(), 1);
+    assert_eq!(manager.claim(&driver, "@ann/notes", "1", now + 3 * CLAIM_WAIT).0.len(), 1);
 
     for state in ["running", "failed", "disabled"] {
         let (manager, _driver) = started();
@@ -1598,7 +1620,7 @@ fn a_window_the_plugin_does_not_reopen_is_handed_over_when_the_plugin_runs_again
     manager.park(now);
     manager.host_ready(now, &running(&["@ann/notes", "@bob/clock"]));
 
-    let (kept, outdated) = manager.claim("@ann/notes", "1.0.0", now);
+    let (kept, outdated) = manager.claim(&driver, "@ann/notes", "1.0.0", now);
     assert_eq!(kept.iter().map(|info| info.label.as_str()).collect::<Vec<_>>(), [pad.label.as_str()]);
     assert!(outdated.is_empty());
     let left: Vec<String> = manager.expire(now + CLAIM_WAIT, &settled(&["@ann/notes", "@bob/clock"])).into_iter().map(|info| info.plugin_id).collect();
@@ -1619,9 +1641,9 @@ fn a_window_waiting_for_the_next_host_belongs_to_nobody_until_its_plugin_takes_i
     assert_eq!(manager.owner_of(&label), None);
     manager.host_ready(now, &running(&["@ann/notes"]));
     assert_eq!(manager.owner_of(&label), None);
-    manager.claim("@bob/clock", "1.0.0", now);
+    manager.claim(&driver, "@bob/clock", "1.0.0", now);
     assert_eq!(manager.owner_of(&label), None);
-    manager.claim("@ann/notes", "1.0.0", now);
+    manager.claim(&driver, "@ann/notes", "1.0.0", now);
     assert_eq!(manager.owner_of(&label), owner);
 }
 
@@ -1632,7 +1654,7 @@ fn a_changed_plugin_never_takes_over_the_page_of_its_old_version() {
     let now = Instant::now();
     let old = manager.open(&driver, owned("@ann/notes", "pad", "1.0.0")).unwrap().label;
     manager.park(now);
-    let (kept, outdated) = manager.claim("@ann/notes", "1.1.0", now);
+    let (kept, outdated) = manager.claim(&driver, "@ann/notes", "1.1.0", now);
     assert!(kept.is_empty());
     assert_eq!(outdated.iter().map(|info| info.label.as_str()).collect::<Vec<_>>(), [old.as_str()]);
     assert_eq!(manager.owner_of(&old), None);
@@ -1694,8 +1716,8 @@ fn an_open_window_does_not_pass_to_another_version_of_its_plugin() {
     assert!(driver.is_open(&next));
 
     manager.open(&driver, owned("@bob/clock", "face", "1.1.0")).unwrap();
-    assert!(manager.claim("@ann/notes", "1.1.0", now).1.is_empty());
-    let (kept, outdated) = manager.claim("@ann/notes", "1.2.0", now);
+    assert!(manager.claim(&driver, "@ann/notes", "1.1.0", now).1.is_empty());
+    let (kept, outdated) = manager.claim(&driver, "@ann/notes", "1.2.0", now);
     assert!(kept.is_empty());
     assert_eq!(outdated.iter().map(|info| info.label.as_str()).collect::<Vec<_>>(), [next.as_str()]);
     assert_eq!(manager.owner_of(&next), None);
@@ -1721,7 +1743,7 @@ fn a_window_hidden_before_a_host_restart_can_be_typed_in_once_it_shows_again() {
 
     hide();
     manager.park(now);
-    assert_eq!(manager.claim("@ann/notes", "1", now).0.len(), 1);
+    assert_eq!(manager.claim(&driver, "@ann/notes", "1", now).0.len(), 1);
     let asked_for = manager.open(&driver, owned("@ann/notes", "pad", "1")).unwrap();
     assert_eq!(asked_for.label, label);
     assert!(asked_for.focused);
@@ -1778,13 +1800,43 @@ fn windows_of_a_plugin_that_starts_again_on_its_own_wait_for_it_and_then_go_back
 
     let later = Instant::now() + CLAIM_WAIT;
     assert!(manager.expire(later, &running(&["@ann/notes"])).is_empty(), "it is still starting");
-    let (kept, outdated) = manager.claim("@ann/notes", "1", later);
+    let (kept, outdated) = manager.claim(&driver, "@ann/notes", "1", later);
     assert_eq!(kept.iter().map(|info| info.label.as_str()).collect::<Vec<_>>(), [pad.label.as_str()]);
     assert!(outdated.is_empty());
     assert!(manager.owner_of(&pad.label).is_some());
 
     release(&manager, &driver, "@ann/notes");
     assert_eq!(manager.expire(Instant::now() + CLAIM_WAIT, &settled(&["@ann/notes"])).len(), 1, "nobody took it back");
+}
+
+#[test]
+fn every_new_window_has_its_pointer_watched_once() {
+    let manager = WindowManager::new();
+    let driver = FakeDriver::default();
+    let pad = manager.open(&driver, owned("@ann/notes", "pad", "1")).unwrap().label;
+    let desk = manager.open(&driver, PluginWindowOpenSpec { layer: Some("desktop".into()), ..owned("@ann/notes", "desk", "1") }).unwrap().label;
+    assert_eq!(driver.watched(), [pad.clone(), desk.clone()]);
+    manager.open(&driver, owned("@ann/notes", "pad", "1")).unwrap();
+    release(&manager, &driver, "@ann/notes");
+    manager.claim(&driver, "@ann/notes", "1", Instant::now());
+    assert_eq!(driver.watched(), [pad, desk], "a window that stays is still watched");
+}
+
+#[test]
+fn a_plugin_that_gets_a_window_back_is_told_its_focus_and_pointer_again() {
+    let manager = WindowManager::new();
+    let driver = FakeDriver::default();
+    let pad = manager.open(&driver, owned("@ann/notes", "pad", "1")).unwrap().label;
+    let clock = manager.open(&driver, owned("@bob/clock", "face", "1")).unwrap().label;
+    assert!(driver.take_repeated().is_empty(), "a new window reports for itself");
+
+    release(&manager, &driver, "@ann/notes");
+    manager.claim(&driver, "@ann/notes", "1", Instant::now());
+    assert_eq!(driver.take_repeated(), [pad], "only the windows handed back");
+
+    release(&manager, &driver, "@bob/clock");
+    assert_eq!(manager.open(&driver, owned("@bob/clock", "face", "1")).unwrap().label, clock);
+    assert_eq!(driver.take_repeated(), [clock], "opening it again takes it back as well");
 }
 
 struct ReleasesWhileOpening<'a> {
@@ -1798,7 +1850,7 @@ impl WindowDriver for ReleasesWhileOpening<'_> {
     }
     fn create(&self, spec: &CreateWindow) -> Result<(), String> {
         release(self.manager, &self.inner, &spec.plugin_id);
-        let handed_out = self.manager.claim(&spec.plugin_id, "1", Instant::now()).0;
+        let handed_out = self.manager.claim(self, &spec.plugin_id, "1", Instant::now()).0;
         assert!(handed_out.iter().all(|info| info.label != spec.label), "it is not ready to be handed out");
         self.inner.create(spec)
     }
@@ -1817,6 +1869,12 @@ impl WindowDriver for ReleasesWhileOpening<'_> {
     fn close(&self, label: &str) {
         self.inner.close(label);
     }
+    fn watch_pointer(&self, spec: &CreateWindow) {
+        self.inner.watch_pointer(spec);
+    }
+    fn repeat_state(&self, info: &PluginWindowInfo) {
+        self.inner.repeat_state(info);
+    }
 }
 
 #[test]
@@ -1825,7 +1883,7 @@ fn a_window_that_was_still_opening_when_its_plugin_crashed_waits_for_it_as_well(
     let driver = ReleasesWhileOpening { manager: &manager, inner: FakeDriver::default() };
     let pad = manager.open(&driver, owned("@ann/notes", "pad", "1")).unwrap();
     assert!(manager.owner_of(&pad.label).is_none());
-    assert_eq!(manager.claim("@ann/notes", "1", Instant::now()).0.len(), 1);
+    assert_eq!(manager.claim(&driver, "@ann/notes", "1", Instant::now()).0.len(), 1);
 
     assert_eq!(manager.open(&driver, spec("@ann/notes", "loose", "overlay")).unwrap_err().code, "peer-gone");
     assert_eq!(driver.inner.open_count(), 1);

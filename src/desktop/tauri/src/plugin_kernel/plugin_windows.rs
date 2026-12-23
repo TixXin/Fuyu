@@ -525,10 +525,10 @@ pub(crate) fn window_control(
 }
 
 #[host_service("pluginKernel.windowClaim")]
-pub(crate) fn window_claim(plugin_id: String, revision: String) -> PluginWindowList {
-    let (kept, outdated) = manager().claim(&plugin_id, &revision, Instant::now());
+pub(crate) fn window_claim(plugin_id: String, revision: String) -> Result<PluginWindowList, ServeError> {
+    let (kept, outdated) = manager().claim(driver()?, &plugin_id, &revision, Instant::now());
     drop_windows(outdated);
-    PluginWindowList { windows: with_suppression(kept) }
+    Ok(PluginWindowList { windows: with_suppression(kept) })
 }
 
 #[host_service("pluginKernel.windowList")]

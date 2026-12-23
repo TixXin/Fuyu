@@ -6,6 +6,23 @@ pub(super) fn pointer_payload(plugin_id: &str, window_id: &str, label: &str, ins
     json!({ "pluginId": plugin_id, "windowId": window_id, "label": label, "type": "pointer", "inside": inside })
 }
 
+pub(in crate::plugin_kernel) fn focused_payload(plugin_id: &str, window_id: &str, label: &str, focused: bool) -> Value {
+    json!({ "pluginId": plugin_id, "windowId": window_id, "label": label, "type": "focused", "focused": focused })
+}
+
+pub(in crate::plugin_kernel) fn repeat_state(window: &WebviewWindow, plugin_id: String, window_id: String, label: String) {
+    let target = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let Ok(focused) = target.is_focused() else {
+            return;
+        };
+        super::manager().on_focused(&plugin_id, &window_id, &label, focused);
+        super::dispatch_window_event(focused_payload(&plugin_id, &window_id, &label, focused));
+        #[cfg(target_os = "macos")]
+        crate::macos::island_panel::repeat_pointer(&target);
+    });
+}
+
 #[cfg(target_os = "macos")]
 pub(in crate::plugin_kernel) fn watch(window: &WebviewWindow, plugin_id: String, window_id: String, label: String) {
     let target = window.clone();
