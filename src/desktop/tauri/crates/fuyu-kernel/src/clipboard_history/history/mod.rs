@@ -14,7 +14,7 @@ use super::{
     edit::Edit,
     persist::HistoryWriter,
     store::{self, encode_png, make_thumbnail, PersistedClipboardHistory, MAX_IMAGE_PNG_BYTES},
-    ClipboardHistoryImage, ClipboardHistoryItem,
+    ClipboardHistoryImage,
 };
 use crate::{events::Target, runtime::KernelEnv};
 
@@ -205,10 +205,8 @@ impl HistoryCore {
             let (kept, expired): (Vec<_>, Vec<_>) = std::mem::take(&mut state.items)
                 .into_iter()
                 .partition(|item| item.favorite || !is_expired(item.copied_at, cutoff));
-            for item in &expired {
-                remove_item_files(item);
-            }
             state.items = kept;
+            state.remove_unused_files(&expired);
         }
         let mut room = state.settings.max_items;
         let (kept, over): (Vec<_>, Vec<_>) = std::mem::take(&mut state.items).into_iter().partition(|item| {
@@ -218,10 +216,8 @@ impl HistoryCore {
             }
             fits
         });
-        for item in &over {
-            remove_item_files(item);
-        }
         state.items = kept;
+        state.remove_unused_files(&over);
     }
 
     pub fn persist_image(&self, hash: &str, width: usize, height: usize, rgba: Vec<u8>) -> Result<ClipboardHistoryImage, String> {
@@ -252,13 +248,6 @@ impl HistoryCore {
             thumbnail_path: thumbnail_path.to_string_lossy().to_string(),
             thumbnail_data_url: None,
         })
-    }
-}
-
-fn remove_item_files(item: &ClipboardHistoryItem) {
-    if let Some(image) = &item.image {
-        let _ = fs::remove_file(&image.original_path);
-        let _ = fs::remove_file(&image.thumbnail_path);
     }
 }
 

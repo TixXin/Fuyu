@@ -682,3 +682,31 @@ fn the_limit_neither_removes_favorites_nor_keeps_new_copies_out() {
     assert_eq!(ids(&core), expected);
     core.shutdown();
 }
+
+#[test]
+fn an_image_copied_again_after_it_was_deleted_keeps_its_files() {
+    let home = Home::new("recopied");
+    let (core, _) = home.open(LONG);
+    let copy = || core.insert_capture(image(6, 90), None, false).expect("image").expect("stored").id;
+    let there = |id: &str| {
+        let picture = core.find_item(id).expect("item").image.expect("image");
+        Path::new(&picture.original_path).exists() && Path::new(&picture.thumbnail_path).exists()
+    };
+
+    let first = copy();
+    add(&core, "in between");
+    core.delete_items(&[first]).expect("delete");
+    std::thread::sleep(Duration::from_millis(5));
+    let second = copy();
+    core.forget_deleted(core.delete_generation.load(Ordering::SeqCst));
+    assert!(there(&second));
+
+    add(&core, "in between again");
+    core.delete_items(&[second]).expect("delete again");
+    std::thread::sleep(Duration::from_millis(5));
+    let third = copy();
+    let text = add(&core, "unrelated");
+    core.delete_items(&[text]).expect("delete something else");
+    assert!(there(&third));
+    core.shutdown();
+}

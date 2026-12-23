@@ -5,7 +5,7 @@ use super::super::{
     store::create_item_id,
     ClipboardFileImage, ClipboardHistoryItem, ClipboardHistoryItemKind, ClipboardSource, SecretHandling,
 };
-use super::{captured_event, remove_item_files, ClipboardHistorySnapshot, HistoryCore, SHORT_DUPLICATE_WINDOW_MS};
+use super::{captured_event, ClipboardHistorySnapshot, HistoryCore, SHORT_DUPLICATE_WINDOW_MS};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Inserted {
@@ -295,7 +295,7 @@ impl HistoryCore {
         }
         let item = state.items.remove(0);
         state.last_capture_hash = None;
-        remove_item_files(&item);
+        state.remove_unused_files([&item]);
         if let Err(error) = self.persist_locked(&state) {
             eprintln!("failed to forget the cleared clipboard entry: {error}");
         }
@@ -315,9 +315,7 @@ impl HistoryCore {
         }
         let (expired, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut state.items).into_iter().partition(|item| due(item));
         state.items = kept;
-        for item in &expired {
-            remove_item_files(item);
-        }
+        state.remove_unused_files(&expired);
         if let Err(error) = self.persist_locked(&state) {
             eprintln!("failed to remove expired secret clipboard entries: {error}");
         }
