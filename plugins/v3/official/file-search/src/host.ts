@@ -1,11 +1,12 @@
 // eslint-disable-next-line fuyu/review-sensitive -- opens a result with the system file manager and starts Everything
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
+import { openOwnFile, storedObject } from "../../../../../packages/own-data-file/src/index.mjs";
 import { esCandidates, findEverythingExe, resolveToolPaths, searchEverything, type CustomPaths } from "./everything.ts";
 import { islandApi } from "./island-api.ts";
+import { bindLocale, currentLocale } from "./locale.ts";
 import {
   IDLE_INSTALL,
   METHODS,
@@ -51,33 +52,6 @@ function detached(command: string, args: string[]): void {
   child.unref();
 }
 
-function readSettings(file: string): FileSearchSettings {
-  try {
-    return existsSync(file) ? normalizeSettings(JSON.parse(readFileSync(file, "utf8"))) : normalizeSettings(null);
-  } catch {
-    return normalizeSettings(null);
-  }
-}
-
-let writeSeq = 0;
-
-function saveSettings(dir: string, settings: FileSearchSettings): void {
-  mkdirSync(dir, { recursive: true });
-  const file = join(dir, CONFIG_FILE);
-  const temp = `${file}.${Date.now()}.${++writeSeq}.tmp`;
-  try {
-    writeFileSync(temp, `${JSON.stringify(settings, null, 2)}\n`, "utf8");
-    renameSync(temp, file);
-  } catch (error) {
-    try {
-      rmSync(temp, { force: true });
-    } catch {
-      void 0;
-    }
-    throw error;
-  }
-}
-
 export function apply(ctx: Context) {
   const platform = process.platform;
   const backend = backendFor(platform);
@@ -85,7 +59,17 @@ export function apply(ctx: Context) {
   const home = homedir();
   const known = new Map<string, FileHit>();
   const openedRecent: FileHit[] = [];
-  let settings = readSettings(join(ctx.dataDir, CONFIG_FILE));
+  bindLocale(ctx);
+  const file = openOwnFile<FileSearchSettings>(join(ctx.dataDir, CONFIG_FILE), {
+    parse: (raw) => normalizeSettings(storedObject(raw)),
+    locale: currentLocale,
+    every: (run, ms) => ctx.setInterval(run, ms),
+    back: ({ value }) => {
+      if (value) settings = value;
+      publish();
+    },
+  });
+  let settings = file.load().value ?? normalizeSettings(null);
   let lastQuery = "";
   let install: InstallState = IDLE_INSTALL;
   let installing = false;
@@ -188,9 +172,9 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.recent, async () => loadRecent());
 
-  ctx.clients.handle(METHODS.setSettings, async (params?: unknown) => {
+  file.editing(ctx.clients)(METHODS.setSettings, async (params?: unknown) => {
     const next = normalizeSettings(params, settings);
-    saveSettings(ctx.dataDir, next);
+    file.save(next);
     settings = next;
     if (!settings.rememberQuery) lastQuery = "";
     publish();
