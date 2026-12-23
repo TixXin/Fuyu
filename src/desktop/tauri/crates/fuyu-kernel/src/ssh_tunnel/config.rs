@@ -33,10 +33,17 @@ fn is_valid(tunnel: &HostTunnel) -> bool {
 }
 
 pub fn read(app_dir: &Path) -> Vec<HostTunnel> {
-    let file = fs::read_to_string(app_dir.join(FILE_NAME))
-        .ok()
-        .and_then(|text| serde_json::from_str::<TunnelsFile>(&text).ok())
-        .unwrap_or_default();
+    load(app_dir).unwrap_or_default()
+}
+
+fn load(app_dir: &Path) -> Result<Vec<HostTunnel>, UserError> {
+    let unreadable = || UserError::new("sshTunnel.unreadable", "Could not read the saved SSH tunnels; they are kept as they are.");
+    let text = fuyu_base::fs_write::read_if_there(&app_dir.join(FILE_NAME)).map_err(|error| unreadable().detail(error))?.unwrap_or_default();
+    let text = text.trim_start_matches('\u{feff}').trim();
+    if text.is_empty() {
+        return Ok(Vec::new());
+    }
+    let file = serde_json::from_str::<TunnelsFile>(text).map_err(|error| unreadable().detail(error))?;
     let mut hosts: Vec<HostTunnel> = Vec::new();
     for tunnel in file.hosts.into_iter().filter(is_valid) {
         if !hosts.iter().any(|known| known.host == tunnel.host) {
@@ -44,7 +51,7 @@ pub fn read(app_dir: &Path) -> Vec<HostTunnel> {
         }
     }
     hosts.truncate(MAX_HOSTS);
-    hosts
+    Ok(hosts)
 }
 
 fn lock() -> MutexGuard<'static, ()> {
@@ -58,7 +65,7 @@ pub fn set(app_dir: &Path, host: &str, enabled: bool, remote_port: Option<u16>) 
         return Err(UserError::new("remoteHosts.host", format!("\"{host}\" is not an SSH host name.")).arg("host", host));
     }
     let _changing = lock();
-    let mut hosts = read(app_dir);
+    let mut hosts = load(app_dir)?;
     let index = hosts.iter().position(|known| known.host == host);
     match (remote_port, index) {
         (None, _) if enabled => {

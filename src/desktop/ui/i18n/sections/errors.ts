@@ -373,12 +373,14 @@ export type ErrorCode =
   | "remoteHosts.port"
   | "remoteHosts.tooManyCustom"
   | "remoteHosts.unknown"
+  | "remoteHosts.unreadable"
   | "sshTunnel.notReady"
   | "sshTunnel.start"
   | "sshTunnel.needPort"
   | "sshTunnel.remotePort"
   | "sshTunnel.tooMany"
   | "sshTunnel.save"
+  | "sshTunnel.unreadable"
   | "sshTunnel.noPortTool"
   | "sshTunnel.portCheck"
   | "sync.alreadyEncrypted"
@@ -889,12 +891,14 @@ export const zhCN: ErrorsText = {
     "remoteHosts.port": "端口要是 1–65535。",
     "remoteHosts.tooManyCustom": ({ max }) => `最多添加 ${max} 台电脑。`,
     "remoteHosts.unknown": ({ host }) => `找不到 SSH 电脑「${host}」。`,
+    "remoteHosts.unreadable": "读不出已保存的远程电脑（数据目录里的 agent-remote-hosts.json），这次没有保存，原文件没动。请稍后再试；一直不行就把这个文件改名，再重新添加。",
     "sshTunnel.notReady": "SSH 代理隧道尚未准备好。",
     "sshTunnel.start": ({ host }) => `无法启动到 ${host} 的隧道。`,
     "sshTunnel.needPort": ({ host }) => `先填 ${host} 上的服务器端口。`,
     "sshTunnel.remotePort": ({ min }) => `服务器上的端口要是 ${min}–65535。`,
     "sshTunnel.tooMany": ({ max }) => `最多设置 ${max} 台主机。`,
     "sshTunnel.save": "没能保存 SSH 隧道设置。",
+    "sshTunnel.unreadable": "读不出已保存的 SSH 隧道（数据目录里的 ssh-tunnels.json），这次没有保存，原文件没动。请稍后再试；一直不行就把这个文件改名，再重新设置。",
     "sshTunnel.noPortTool": "服务器上既没有 ss 也没有 netstat。",
     "sshTunnel.portCheck": "检查服务器端口失败。",
     "sync.alreadyEncrypted": "远端已经开启了端到端加密。",
@@ -1402,12 +1406,14 @@ export const en: ErrorsText = {
     "remoteHosts.port": "The port must be 1–65535.",
     "remoteHosts.tooManyCustom": ({ max }) => `At most ${max} added computers.`,
     "remoteHosts.unknown": ({ host }) => `Unknown SSH computer ${host}.`,
+    "remoteHosts.unreadable": "Could not read the saved remote computers (agent-remote-hosts.json in the data folder). Nothing was saved and the file is left untouched. Try again later; if it keeps failing, rename the file and add the computers again.",
     "sshTunnel.notReady": "The SSH proxy tunnel is not set up yet.",
     "sshTunnel.start": ({ host }) => `Could not start the tunnel to ${host}.`,
     "sshTunnel.needPort": ({ host }) => `Set the port on ${host} first.`,
     "sshTunnel.remotePort": ({ min }) => `The port on the server must be ${min}–65535.`,
     "sshTunnel.tooMany": ({ max }) => `At most ${max} hosts.`,
     "sshTunnel.save": "Could not save the SSH tunnels.",
+    "sshTunnel.unreadable": "Could not read the saved SSH tunnels (ssh-tunnels.json in the data folder). Nothing was saved and the file is left untouched. Try again later; if it keeps failing, rename the file and set the tunnels up again.",
     "sshTunnel.noPortTool": "Neither ss nor netstat runs on the server.",
     "sshTunnel.portCheck": "Could not check the port on the server.",
     "sync.alreadyEncrypted": "End-to-end encryption is already enabled on the remote store.",

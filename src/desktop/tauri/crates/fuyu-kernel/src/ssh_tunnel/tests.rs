@@ -113,6 +113,24 @@ fn tunnels_switched_on_at_the_same_time_are_all_saved() {
 }
 
 #[test]
+fn tunnels_that_cannot_be_read_are_never_replaced() {
+    let dir = temp_dir("unreadable");
+    cleanup(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join(config::FILE_NAME);
+    let damaged = r#"{ "hosts": [{ "host": "zcm6", "enabled": true, "remotePo"#;
+    std::fs::write(&file, damaged).unwrap();
+    assert_eq!(config::set(&dir, "a6", true, Some(20_089)).unwrap_err().code(), "sshTunnel.unreadable");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), damaged);
+    assert!(config::read(&dir).is_empty());
+    std::fs::write(&file, "\u{feff}{ \"hosts\": [{ \"host\": \"zcm6\", \"enabled\": true, \"remotePort\": 10089 }] }").unwrap();
+    assert_eq!(config::set(&dir, "a6", true, Some(20_089)).unwrap().len(), 2);
+    std::fs::write(&file, "").unwrap();
+    assert_eq!(config::set(&dir, "a6", true, Some(20_089)).unwrap().len(), 1);
+    cleanup(&dir);
+}
+
+#[test]
 fn bad_hosts_and_ports_are_refused() {
     let dir = temp_dir("refuse");
     assert_eq!(config::set(&dir, "-oProxyCommand=calc", true, Some(10_089)).unwrap_err().code(), "remoteHosts.host");

@@ -56,15 +56,22 @@ fn is_valid_user(user: &str) -> bool {
 }
 
 fn read_file(app_dir: &Path) -> RemoteHostsFile {
-    let mut file = fs::read_to_string(app_dir.join(FILE_NAME))
-        .ok()
-        .and_then(|text| serde_json::from_str::<RemoteHostsFile>(&text).ok())
-        .unwrap_or_default();
+    load(app_dir).unwrap_or_default()
+}
+
+fn load(app_dir: &Path) -> Result<RemoteHostsFile, UserError> {
+    let unreadable = || UserError::new("remoteHosts.unreadable", "Could not read the saved remote computers; they are kept as they are.");
+    let text = fuyu_base::fs_write::read_if_there(&app_dir.join(FILE_NAME)).map_err(|error| unreadable().detail(error))?.unwrap_or_default();
+    let text = text.trim_start_matches('\u{feff}').trim();
+    if text.is_empty() {
+        return Ok(RemoteHostsFile::default());
+    }
+    let mut file = serde_json::from_str::<RemoteHostsFile>(text).map_err(|error| unreadable().detail(error))?;
     file.hosts.retain(|host| is_valid_alias(host));
     file.hosts.truncate(MAX_HOSTS);
     file.custom.retain(|custom| check(custom).is_ok());
     file.custom.truncate(MAX_CUSTOM);
-    file
+    Ok(file)
 }
 
 fn lock() -> MutexGuard<'static, ()> {
@@ -128,7 +135,7 @@ pub fn write(app_dir: &Path, hosts: &[String]) -> Result<Vec<String>, UserError>
         return Err(UserError::new("remoteHosts.tooMany", format!("At most {MAX_HOSTS} computers.")).arg("max", MAX_HOSTS));
     }
     let _changing = lock();
-    let custom = read_file(app_dir).custom;
+    let custom = load(app_dir)?.custom;
     save(app_dir, &RemoteHostsFile { hosts: chosen.clone(), custom })?;
     Ok(chosen)
 }
@@ -162,7 +169,7 @@ fn check(custom: &CustomHost) -> Result<CustomHost, UserError> {
 pub fn add_custom(app_dir: &Path, custom: &CustomHost) -> Result<Vec<CustomHost>, UserError> {
     let custom = check(custom)?;
     let _changing = lock();
-    let mut file = read_file(app_dir);
+    let mut file = load(app_dir)?;
     match file.custom.iter().position(|known| known.name == custom.name) {
         Some(index) => file.custom[index] = custom.clone(),
         None if file.custom.len() >= MAX_CUSTOM => {
@@ -179,7 +186,7 @@ pub fn add_custom(app_dir: &Path, custom: &CustomHost) -> Result<Vec<CustomHost>
 
 pub fn remove_custom(app_dir: &Path, name: &str) -> Result<Vec<CustomHost>, UserError> {
     let _changing = lock();
-    let mut file = read_file(app_dir);
+    let mut file = load(app_dir)?;
     file.custom.retain(|custom| custom.name != name);
     file.hosts.retain(|host| host != name);
     save(app_dir, &file)?;
@@ -307,6 +314,28 @@ mod tests {
             assert_eq!(names, ["lab0", "lab1", "lab2", "lab3"], "round {round}");
             cleanup(&dir);
         }
+    }
+
+    #[test]
+    fn a_list_that_cannot_be_read_is_never_replaced() {
+        let dir = temp_dir("unreadable");
+        cleanup(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let lab = CustomHost { name: "lab".into(), user: None, host: "10.0.0.5".into(), port: None };
+        for damaged in [r#"{ "hosts": ["zcm6"], "cus"#, r#"{ "hosts": 1 }"#] {
+            fs::write(dir.join(FILE_NAME), damaged).unwrap();
+            for error in [write(&dir, &["a6".into()]).unwrap_err(), add_custom(&dir, &lab).unwrap_err(), remove_custom(&dir, "lab").unwrap_err()] {
+                assert_eq!(error.code(), "remoteHosts.unreadable");
+            }
+            assert_eq!(fs::read_to_string(dir.join(FILE_NAME)).unwrap(), damaged);
+            assert!(read(&dir).is_empty());
+        }
+        fs::write(dir.join(FILE_NAME), "\u{feff}{ \"hosts\": [\"zcm6\"] }").unwrap();
+        add_custom(&dir, &lab).unwrap();
+        assert_eq!(read(&dir), ["zcm6", "lab"]);
+        fs::write(dir.join(FILE_NAME), "").unwrap();
+        assert_eq!(write(&dir, &["a6".into()]).unwrap(), ["a6"]);
+        cleanup(&dir);
     }
 
     #[test]
