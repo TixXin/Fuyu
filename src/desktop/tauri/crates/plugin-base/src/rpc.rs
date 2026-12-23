@@ -350,9 +350,10 @@ mod tests {
                 writeln!(host_writes, r#"{{"jsonrpc":"2.0","id":{},"result":{{"tools":[{broken}]}}}}"#, request["id"]).unwrap();
             }
             writeln!(host_writes, r#"{{"jsonrpc":"2.0","id":"node-1","method":"note","params":"\ud83d"}}"#).unwrap();
-            let refused: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
-            assert_eq!((&refused["id"], &refused["error"]["code"]), (&json!("node-1"), &json!("bad-params")));
-            let request: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+            let sent = [lines.next(), lines.next()].map(|line| serde_json::from_str::<Value>(&line.unwrap().unwrap()).unwrap());
+            let refused = sent.iter().find(|message| message["id"] == "node-1").unwrap();
+            assert_eq!(refused["error"]["code"], "bad-params");
+            let request = sent.iter().find(|message| message["method"] == "ping").unwrap();
             writeln!(host_writes, "{}", json!({ "jsonrpc": "2.0", "id": request["id"], "result": "fine" })).unwrap();
         });
         let started = Instant::now();

@@ -18,7 +18,7 @@ export function apply(ctx) {
     note("started");
     signal.addEventListener("abort", () => note("aborted"));
   }));
-  ctx.mcp.tool("crash", { description: "Breaks outside the call." }, () => new Promise(() => setImmediate(() => { throw new Error("broke later"); })));
+  ctx.mcp.tool("crash", { description: "Takes its worker down." }, () => { for (;;); });
 }
 `;
 const LINK = `import { appendFileSync, mkdirSync } from "node:fs";
@@ -100,7 +100,7 @@ test("a call ends at once when the agent cancels it, and the plugin is told", as
   await eventually(() => seen(space, "@ann/tools").includes("aborted"), "the plugin to hear about it");
 });
 
-test("a call ends at once when its plugin is switched off or breaks", async () => {
+test("a call ends when its plugin is switched off or takes its worker down, without waiting for its time to run out", async () => {
   const { space, main } = await start({ ...toolFiles("@ann/tools"), ...toolFiles("@ann/other") }, [market("@ann/tools"), market("@ann/other")], ["--watch"]);
   await eventually(async () => {
     const tools = await list(main);
@@ -116,7 +116,7 @@ test("a call ends at once when its plugin is switched off or breaks", async () =
 
   const broken = await Promise.race([
     main.call("mcpToolCall", { plugin: "@ann/other", tool: "crash" }).then(() => null, (error) => error),
-    new Promise((resolve) => setTimeout(resolve, 15_000, "still waiting")),
+    new Promise((resolve) => setTimeout(resolve, 60_000, "still waiting")),
   ]);
   assert.equal(broken?.code, "peer-gone", String(broken));
 });

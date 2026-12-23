@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { DEV_CONSOLE_FILE } from "../src/host/dev-console.mjs";
@@ -120,9 +120,10 @@ test("emit, press and the list of what a plugin listens to reach a development p
   await eventually(() => records().some((record) => record.kind === "error" && record.text.includes("boom in a listener")), "the error in the development log");
 });
 
-function fakePool(statuses) {
+function fakePool() {
+  const statuses = new Map();
   const gone = [];
-  const slot = { ...slotState(), assigned: new Set(statuses.keys()) };
+  const slot = { ...slotState(), assigned: new Set(["@ann/a", "@ann/b"]) };
   const pool = { statuses, timersByPlugin: new Map(), changed: () => {}, serviceHub: { root: { emit: (event, id) => event === "plugin-base/remote-plugin-gone" && gone.push(id) } } };
   const report = (round, plugins) => dispatchWorkerNotify(pool, slot, "worker.state", { round, plugins, timers: {} });
   return { gone, pool, slot, report, sync: new WorkerSync(pool) };
@@ -132,7 +133,7 @@ const spec = (id, version) => ({ id, entrySpec: { options: { name: `${id}/host.m
 
 test("an update tells the rest of the host once that the old plugin has left, however the new one turns out", () => {
   for (const outcome of ["running", "failed"]) {
-    const { gone, pool, slot, report, sync } = fakePool(new Map());
+    const { gone, pool, slot, report, sync } = fakePool();
     sync.startRound(slot, [spec("@ann/a", "1.0.0"), spec("@ann/b", "1.0.0")]);
     report(1, [{ id: "@ann/a", state: "running" }, { id: "@ann/b", state: "running" }]);
     assert.deepEqual(gone, [], "nothing left yet");
@@ -175,4 +176,15 @@ test("the development log keeps a development plugin's own words and leaves out 
     { code: "service-provider-failed", level: "error", service: "ann.leaky/v1", provider: "@ann/leaky", reason: WITHHELD },
     { code: "start-failed", level: "error", error: "my own mistake", detail: "at host.mjs:3" },
   ]);
+});
+
+test("a diagnosis that could not be written, because something had the file open, is written a moment later", async () => {
+  const space = workspace({ "plugins.yml": "[]\n" });
+  cleanup.push(space.remove);
+  const log = new DevLog({ dir: space.dir, ctx: { loader: { entries: () => [{ options: { id: ID, source: "dev" } }] } } });
+  const file = join(space.dir, DEV_LOG_DIR, DEV_LOG_DIAGNOSIS);
+  mkdirSync(join(file, "in the way"), { recursive: true });
+  log.diagnosis([{ id: ID, state: "failed", problems: [] }]);
+  rmSync(file, { recursive: true });
+  await eventually(() => existsSync(file) && JSON.parse(readFileSync(file, "utf8")).plugins[0].state === "failed", "the diagnosis");
 });

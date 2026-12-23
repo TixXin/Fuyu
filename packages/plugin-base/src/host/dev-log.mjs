@@ -14,6 +14,7 @@ const WINDOW_NAME = /^[a-z][a-z0-9-]{0,63}$/;
 export const WINDOW_TEXT_LIMIT = 8000;
 export const WINDOW_BATCH_LIMIT = 200;
 export const RECENT_LINES = 200;
+const DIAGNOSIS_RETRY_MS = 200;
 export const WITHHELD = "(not written down for an installed plugin)";
 export const CONSOLE_ONLY_KINDS = new Set(["call"]);
 
@@ -87,6 +88,7 @@ export class DevLog {
     this.problems = new Map();
     this.hostWritten = false;
     this.diagnosisText = null;
+    this.diagnosisRetry = null;
   }
 
   entries() {
@@ -235,6 +237,7 @@ export class DevLog {
   }
 
   diagnosis(list, extra = {}) {
+    clearTimeout(this.diagnosisRetry);
     const dev = new Set(this.devIds());
     const written = list.map((item) => ({ ...item, problems: item.problems.map((entry) => (dev.has(entry.provider ?? item.id) ? entry : withoutWords(entry))) }));
     for (const item of written) {
@@ -256,6 +259,7 @@ export class DevLog {
       renameSync(`${file}.tmp`, file);
     } catch {
       this.diagnosisText = null;
+      this.diagnosisRetry = setTimeout(() => this.diagnosis(list, extra), DIAGNOSIS_RETRY_MS).unref();
     }
   }
 
@@ -277,6 +281,7 @@ export class DevLog {
     return () => {
       sinks.delete(sink);
       unpatchConsole();
+      clearTimeout(this.diagnosisRetry);
       if (this.hostWritten) rmSync(join(this.folder, DEV_LOG_HOST), { force: true });
       if (this.diagnosisText !== null) rmSync(join(this.folder, DEV_LOG_DIAGNOSIS), { force: true });
     };
