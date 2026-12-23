@@ -3,7 +3,7 @@ import type { Context } from "@fuyu/plugin-base";
 import { messagesV1 } from "@fuyu/plugin-services";
 import { EXTREME_QUIET_MS, extremeDecision } from "./alerts.ts";
 import { MAX_CITIES, initialConfig, normalizeConfig, sampleCityFor, type SavedCity, type WeatherConfig } from "./config.ts";
-import { SourcesFailed, problemKind } from "./failures.ts";
+import { problemFrom } from "./failures.ts";
 import { clockOfIso, convertForecastUnits, forecastFrom, formatClock, formatWind, systemUses12Hour, uses12Hour } from "./format.ts";
 import { searchPlacesMulti } from "./geocoding.ts";
 import { locateCurrentCity } from "./ipLocation.ts";
@@ -15,7 +15,7 @@ import { RAIN_QUIET_MS, RAINING_QUIET_MS, rainDecision } from "./rain.ts";
 import { fetchWeatherWithFallback } from "./sources.ts";
 import { loadCacheStore, lookupCityCache, placeToSaved, pruneCacheEntries, readJson, savedToPlace, writeJson, type CityCache } from "./store.ts";
 import { SETUP_HINT, textFor } from "./text.ts";
-import { METHODS, TOPICS, type WeatherForecast, type WeatherPlace, type WeatherProblem, type WeatherState } from "./types.ts";
+import { METHODS, TOPICS, type CitySearch, type WeatherForecast, type WeatherPlace, type WeatherProblem, type WeatherState } from "./types.ts";
 import { registerWeatherService, reportSetup, resolveFetcher } from "./weatherService.ts";
 
 export const name = "@fuyu/weather";
@@ -238,8 +238,7 @@ export function apply(ctx: Context) {
       saveCacheFile();
       await maybeNotify(resolved.id, place, result.forecast).catch(() => {});
     } catch (error) {
-      const failed = error instanceof SourcesFailed ? error.failures : [];
-      problem = { kind: problemKind(failed), failures: failed };
+      problem = problemFrom(error);
       retrySoon();
     } finally {
       loading = false;
@@ -426,7 +425,11 @@ export function apply(ctx: Context) {
   ctx.clients.handle(METHODS.getState, async () => snapshot());
   ctx.clients.handle(METHODS.setConfig, async (params?: Partial<WeatherConfig>) => setConfig(params));
   ctx.clients.handle(METHODS.refresh, async () => refreshAll());
-  ctx.clients.handle(METHODS.searchCities, async (params?: { query?: string }) => ({ results: await searchPlacesMulti(String(params?.query ?? ""), fetcher) }));
+  ctx.clients.handle(METHODS.searchCities, (params?: { query?: string }) =>
+    searchPlacesMulti(String(params?.query ?? ""), fetcher).then(
+      (results): CitySearch => ({ results, problem: null }),
+      (error: unknown): CitySearch => ({ results: [], problem: problemFrom(error) }),
+    ));
   ctx.clients.handle(METHODS.locateCity, async () => ({ place: await locateCurrentCity(fetcher) }));
   ctx.clients.handle(METHODS.addCity, async (params?: { place?: WeatherPlace }) => addCity(params?.place));
   ctx.clients.handle(METHODS.removeCity, async (params?: { id?: string }) => removeCity(params?.id));

@@ -132,7 +132,7 @@ export default function apply(ctx: Context) {
     const copy = textFor();
     const patch: Patch = saveConfig;
     const anyAlert = config.rainAlert || config.extremeAlert;
-    const trouble = problemText(state.problem, error, copy);
+    const trouble = problemText(state.problem, Boolean(error), copy);
     return (
       <section className="fuyu-weather-set">
         <Group title={copy.placeTitle} hint={copy.placeHint}>

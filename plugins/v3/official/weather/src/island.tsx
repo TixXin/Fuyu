@@ -98,7 +98,7 @@ export default function apply(ctx: Context) {
       typeof fetchedAt === "number"
         ? `${sameLocalDay(fetchedAt, now) ? "" : `${new Date(fetchedAt).getMonth() + 1}/${new Date(fetchedAt).getDate()} `}${formatClock(clockOfMs(fetchedAt), twelve, copy.isZh)}`
         : null;
-    const trouble = problemText(problem, error, copy);
+    const trouble = problemText(problem, Boolean(error), copy);
     const stale = Boolean(problem && problem.kind !== "noPlace" && forecast);
     const stats = forecast ? heroStats(forecast, state, copy) : "";
     const today = forecast?.daily[0];

@@ -76,7 +76,17 @@ export interface FetchFailure {
 
 export type WeatherProblemKind = "offline" | "unreachable" | "blocked" | "failed";
 
-export type WeatherProblem = { kind: "noPlace"; city: string } | { kind: WeatherProblemKind; failures: FetchFailure[] };
+export interface FetchProblem {
+  kind: WeatherProblemKind;
+  failures: FetchFailure[];
+}
+
+export type WeatherProblem = { kind: "noPlace"; city: string } | FetchProblem;
+
+export interface CitySearch {
+  results: WeatherPlace[];
+  problem: FetchProblem | null;
+}
 
 export interface WeatherState {
   config: WeatherConfig;

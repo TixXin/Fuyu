@@ -136,3 +136,24 @@ test("the Weather page says the plugin did not answer in words, not with the raw
   assert.ok(page.find(".fuyu-weather__note").textContent.startsWith("没能获取天气"), page.text());
   assert.ok(!page.text().includes("10000 ms"), page.text());
 });
+
+test("a failed city search in settings gives the reason in words in both languages", async (t) => {
+  const plugin = await loadWindowPart("weather", "settings.tsx");
+  const blocked = { kind: "blocked", failures: [{ source: "Photon", kind: "blocked", code: "undeclared-network" }] };
+  const cases = [
+    [() => ({ results: [], problem: OFFLINE }), { "zh-CN": "没连上网，看看网络，再搜一次", en: "No connection. Check your network and search again." }],
+    [() => ({ results: [], problem: blocked }), { "zh-CN": "联网被拦下", en: "Request blocked" }],
+    [() => Promise.reject(new Error("searchCities got no answer in 10000 ms")), { "zh-CN": "没能搜索城市", en: "Couldn't search for cities" }],
+  ];
+  for (const locale of ["zh-CN", "en"]) {
+    for (const [answer, expected] of cases) {
+      const view = await renderSlot(plugin, { slot: "settings.section/v1", locale, calls: { [METHODS.getState]: () => base, [METHODS.searchCities]: answer } });
+      t.after(() => view.unmount());
+      await view.input("input[type='text'], input:not([type])", "杭州");
+      await view.click(view.getByText(locale === "en" ? "Search" : "搜索"));
+      assert.ok(view.text().includes(expected[locale]), view.text());
+      assert.ok(!view.html().includes("10000 ms"));
+      assert.ok(!view.text().includes(locale === "en" ? "No matching cities" : "没找到匹配的城市"), "a failed search is not an empty result");
+    }
+  }
+});

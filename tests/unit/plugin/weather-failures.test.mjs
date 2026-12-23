@@ -16,7 +16,7 @@ const PUBLIC = [{ address: "93.184.216.34", family: 4 }];
 const PRIVATE = [{ address: "192.168.1.1", family: 4 }];
 const noDns = async () => { throw Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" }); };
 
-async function refreshWith(label, { config = {}, lookup, send = async () => new Response("{}") }) {
+async function startWith(label, { config = {}, lookup, send = async () => new Response("{}") }) {
   const gateway = new ControlledNetGateway({ rulesOf: () => HOSTS, useRealTransport: false, lookupImpl: lookup, fetchImpl: async (url) => send(new URL(String(url)).hostname) });
   const dataDir = join(scratch, label);
   mkdirSync(dataDir, { recursive: true });
@@ -30,8 +30,10 @@ async function refreshWith(label, { config = {}, lookup, send = async () => new 
     setInterval: () => async () => {},
     http: { fetch: (input, init) => gateway.execute({ plugin: "@fuyu/weather", input, init }) },
   });
-  return (await handlers.get("refresh")()).problem;
+  return (method, params) => handlers.get(method)(params);
 }
+
+const refreshWith = async (label, options) => (await (await startWith(label, options))("refresh")).problem;
 
 const kinds = (problem) => problem.failures.map((item) => `${item.source}:${item.kind}`);
 
@@ -83,4 +85,13 @@ test("blocked wins only when it is the most common reason", () => {
   assert.equal(problemKind(list("blocked", "blocked", "noConnection")), "blocked");
   assert.equal(problemKind(list("noConnection", "noConnection", "blocked", "source")), "blocked");
   assert.equal(problemKind([]), "failed");
+});
+
+test("a city search that fails returns the reason, and one that finds nothing returns no problem", async () => {
+  const offline = await (await startWith("find-offline", { lookup: noDns }))("searchCities", { query: "杭州" });
+  assert.deepEqual([offline.results, offline.problem.kind, kinds(offline.problem)], [[], "offline", ["Open-Meteo:noConnection", "Photon:noConnection"]]);
+  const blocked = await (await startWith("find-blocked", { lookup: async () => PRIVATE }))("searchCities", { query: "杭州" });
+  assert.equal(blocked.problem.kind, "blocked");
+  const nothing = await (await startWith("find-nothing", { lookup: async () => PUBLIC }))("searchCities", { query: "杭州" });
+  assert.deepEqual(nothing, { results: [], problem: null });
 });

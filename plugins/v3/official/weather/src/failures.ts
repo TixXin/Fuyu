@@ -1,4 +1,4 @@
-import type { FetchFailure, FetchFailureKind, WeatherProblemKind } from "./types.ts";
+import type { FetchFailure, FetchFailureKind, FetchProblem, WeatherProblemKind } from "./types.ts";
 
 const BLOCKED_CODES = new Set(["undeclared-network", "ERR_ACCESS_DENIED"]);
 const NO_CONNECTION_CODES = new Set([
@@ -63,4 +63,9 @@ export function problemKind(failures: FetchFailure[]): WeatherProblemKind {
   if (main === "blocked") return "blocked";
   if (main === "source") return "failed";
   return failures.length > 1 ? "offline" : "unreachable";
+}
+
+export function problemFrom(error: unknown): FetchProblem {
+  const failures = error instanceof SourcesFailed ? error.failures : [];
+  return { kind: problemKind(failures), failures };
 }

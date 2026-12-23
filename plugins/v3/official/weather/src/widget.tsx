@@ -56,7 +56,7 @@ export function WeatherWidget({
 
   const problem = hasCity ? state.problem : null;
   const unknownCity = problem?.kind === "noPlace";
-  const failure = state.loading ? null : problemText(problem, error, copy);
+  const failure = state.loading ? null : problemText(problem, Boolean(error), copy);
   const recover = unknownCity ? onOpenSettings : onRetry;
 
   if (!forecast && failure) {
