@@ -69,10 +69,10 @@ pub(super) fn plugin_started(app: &AppHandle) {
 }
 
 fn remember_pins(app: &AppHandle, preferences: &Preferences) {
-    let (app, enabled) = (app.clone(), preferences.restore_pins);
+    let (app, enabled, asked_in) = (app.clone(), preferences.restore_pins, pin_store::turn());
     let spawned = thread::Builder::new().name("screenshot-pins".into()).spawn(move || {
         crate::startup_trace::wait_for_first_frame_or_timeout();
-        pin_store::set_enabled(&app, enabled);
+        pin_store::set_enabled(&app, enabled, asked_in);
     });
     if let Err(error) = spawned {
         eprintln!("could not set up restoring the pins: {error}");

@@ -176,12 +176,11 @@ fn place(app: &AppHandle, picture: Picture, png: Option<Png>, at: (i32, i32), sc
         return Err(error);
     }
     let _ = app.emit_to(label.as_str(), ASSIGNED_EVENT, info);
-    pin_store::thaw();
     pin_store::request_save(app);
     Ok(())
 }
 
-pub(super) fn restore(app: &AppHandle, picture: Picture, saved: &SavedPin) -> Result<(), String> {
+pub(super) fn restore(app: &AppHandle, picture: Picture, saved: &SavedPin) -> Result<WebviewWindow, String> {
     let window = build(app)?;
     let label = window.label().to_string();
     let mut pin = Pin::new(picture, saved.margin, saved.density, None);
@@ -197,7 +196,7 @@ pub(super) fn restore(app: &AppHandle, picture: Picture, saved: &SavedPin) -> Re
         return Err(error);
     }
     let _ = app.emit_to(label.as_str(), ASSIGNED_EVENT, info);
-    Ok(())
+    Ok(window)
 }
 
 pub(super) fn info(label: &str) -> Option<PinInfo> {
@@ -526,7 +525,7 @@ pub(super) fn close_all(app: &AppHandle) {
 }
 
 pub(super) fn close_every(app: &AppHandle) {
-    pin_store::freeze();
+    pin_store::put_away(app);
     for (label, window) in app.webview_windows() {
         if label.starts_with(WINDOW_PREFIX) {
             close(&window);

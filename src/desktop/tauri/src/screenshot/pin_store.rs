@@ -2,10 +2,10 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+        Arc, Mutex, PoisonError,
     },
-    thread,
+    thread::{self, JoinHandle},
     time::Duration,
 };
 
@@ -23,7 +23,11 @@ static ENABLED: AtomicBool = AtomicBool::new(false);
 static RESTORED: AtomicBool = AtomicBool::new(false);
 static PENDING: AtomicBool = AtomicBool::new(false);
 static FROZEN: AtomicBool = AtomicBool::new(false);
-static RESTORING: AtomicBool = AtomicBool::new(false);
+static RESTORING: AtomicUsize = AtomicUsize::new(0);
+static TURN: AtomicU64 = AtomicU64::new(0);
+static SWITCH: Mutex<()> = Mutex::new(());
+static FILES: Mutex<()> = Mutex::new(());
+static PUTTING_AWAY: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -68,30 +72,62 @@ fn valid(pin: &SavedPin) -> bool {
     file_ok && pin.width > 0 && pin.height > 0 && pin.density.is_finite() && pin.density > 0.0 && pin.opacity.is_finite()
 }
 
-pub(super) fn set_enabled(app: &AppHandle, enabled: bool) {
-    let was = ENABLED.swap(enabled, Ordering::SeqCst);
-    if enabled && !RESTORED.swap(true, Ordering::SeqCst) {
-        restore(app);
-    } else if enabled && !was {
-        request_save(app);
+pub(super) fn turn() -> u64 {
+    TURN.load(Ordering::SeqCst)
+}
+
+pub(super) fn set_enabled(app: &AppHandle, enabled: bool, asked_in: u64) {
+    let writing = PUTTING_AWAY.lock().unwrap_or_else(PoisonError::into_inner).take();
+    if let Some(writing) = writing {
+        let _ = writing.join();
     }
+    let (was, restoring) = {
+        let _switch = SWITCH.lock().unwrap_or_else(PoisonError::into_inner);
+        if enabled && turn() != asked_in {
+            return;
+        }
+        let restoring = (enabled && !RESTORED.swap(true, Ordering::SeqCst)).then(Restoring::begin);
+        if enabled {
+            FROZEN.store(false, Ordering::SeqCst);
+        }
+        (ENABLED.swap(enabled, Ordering::SeqCst), restoring)
+    };
     if !enabled {
+        let _files = FILES.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(dir) = folder(app) {
             let _ = fs::remove_dir_all(dir);
         }
+    } else if let Some(restoring) = restoring {
+        restore(app, asked_in, restoring);
+    } else if !was {
+        request_save(app);
     }
 }
 
-pub(super) fn freeze() {
-    FROZEN.store(true, Ordering::SeqCst);
-}
-
-pub(super) fn thaw() {
-    FROZEN.store(false, Ordering::SeqCst);
+pub(super) fn put_away(app: &AppHandle) {
+    let items = saving_allowed().then(|| pin::store_items(app));
+    {
+        let _switch = SWITCH.lock().unwrap_or_else(PoisonError::into_inner);
+        FROZEN.store(true, Ordering::SeqCst);
+        TURN.fetch_add(1, Ordering::SeqCst);
+        RESTORED.store(false, Ordering::SeqCst);
+    }
+    let Some(items) = items else { return };
+    let app = app.clone();
+    let writing = thread::spawn(move || {
+        let _files = FILES.lock().unwrap_or_else(PoisonError::into_inner);
+        if !ENABLED.load(Ordering::SeqCst) {
+            return;
+        }
+        if let Err(error) = write(&app, items) {
+            eprintln!("failed to remember the pins: {error}");
+        }
+    });
+    *PUTTING_AWAY.lock().unwrap_or_else(PoisonError::into_inner) = Some(writing);
 }
 
 fn saving_allowed() -> bool {
-    ENABLED.load(Ordering::SeqCst) && !FROZEN.load(Ordering::SeqCst) && !RESTORING.load(Ordering::SeqCst)
+    ENABLED.load(Ordering::SeqCst) && !FROZEN.load(Ordering::SeqCst) && RESTORING.load(Ordering::SeqCst) == 0
 }
 
 pub(super) fn request_save(app: &AppHandle) {
@@ -111,8 +147,17 @@ pub(super) fn request_save(app: &AppHandle) {
 }
 
 fn save(app: &AppHandle) -> Result<(), String> {
-    let dir = folder(app).ok_or_else(|| "No home folder.".to_string())?;
+    let started_in = turn();
     let items = pin::store_items(app);
+    let _files = FILES.lock().unwrap_or_else(PoisonError::into_inner);
+    if turn() != started_in || !saving_allowed() {
+        return Ok(());
+    }
+    write(app, items)
+}
+
+fn write(app: &AppHandle, items: Vec<StoreItem>) -> Result<(), String> {
+    let dir = folder(app).ok_or_else(|| "No home folder.".to_string())?;
     if items.is_empty() {
         let _ = fs::remove_dir_all(&dir);
         return Ok(());
@@ -155,14 +200,14 @@ struct Restoring;
 
 impl Restoring {
     fn begin() -> Self {
-        RESTORING.store(true, Ordering::SeqCst);
+        RESTORING.fetch_add(1, Ordering::SeqCst);
         Self
     }
 }
 
 impl Drop for Restoring {
     fn drop(&mut self) {
-        RESTORING.store(false, Ordering::SeqCst);
+        RESTORING.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -173,21 +218,36 @@ fn bring_back(saved: Vec<SavedPin>, mut place: impl FnMut(SavedPin)) {
     }
 }
 
-fn restore(app: &AppHandle) {
+fn restore(app: &AppHandle, asked_in: u64, restoring: Restoring) {
     let Some(dir) = folder(app) else { return };
-    let Ok(text) = fs::read_to_string(dir.join(LIST_FILE)) else { return };
+    let text = match fs::read_to_string(dir.join(LIST_FILE)) {
+        Ok(text) => text,
+        Err(error) => {
+            drop(restoring);
+            if error.kind() == std::io::ErrorKind::NotFound {
+                request_save(app);
+            }
+            return;
+        }
+    };
     let saved = parse_list(&text);
     let app = app.clone();
     thread::spawn(move || {
         bring_back(saved, |pin| {
+            if turn() != asked_in {
+                return;
+            }
             let Ok(bytes) = fs::read(dir.join(&pin.file)) else { return };
             let Ok(image) = image::load_from_memory(&bytes) else { return };
             let image = image.to_rgba8();
             let picture = Picture { width: image.width(), height: image.height(), rgba: image.into_raw() };
-            if let Err(error) = pin::restore(&app, picture, &pin) {
-                eprintln!("failed to bring a pin back: {error}");
+            match pin::restore(&app, picture, &pin) {
+                Ok(window) if turn() != asked_in => pin::close(&window),
+                Ok(_) => {}
+                Err(error) => eprintln!("failed to bring a pin back: {error}"),
             }
         });
+        drop(restoring);
         request_save(&app);
     });
 }
