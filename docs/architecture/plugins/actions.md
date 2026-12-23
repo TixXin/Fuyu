@@ -403,7 +403,7 @@
 - **`ai`**：`task` 是 `summarize`、`polish`、`grammar`、`translate`（`translator/v1.rewrite` 现有的任务，没有 `explain`），或写 `prompt`（执行时用 `custom`），两者只写一个。
 - **`command`**：`plugin` 是内置插件 id（如 `todos`）或 `@作者/名字`；不能调 `actions` 自己的命令，免得一个动作借另一个动作藏起风险。`args` 最多嵌套 8 层。
 - **`run`**：`program` 一行、写死；`args` 是最多 64 个字符串的数组，里面可以用模板；`cwd` 写死；`stdin` 可以用模板；`timeoutMs` 1–60000。
-- **`transform`**：所有 `op` 都要 `text`。`replace` 用 `pattern`、`replacement`、`ignoreCase?`，全部替换；`extract` 用 `pattern`、`group?`（不超过括号组数）、`ignoreCase?`；`json-get` 用 `path`；`timestamp-to-date` 的 `unit` 是 `auto`、`s`、`ms`；`date-to-timestamp` 的 `unit` 是 `s`、`ms`。
+- **`transform`**：所有 `op` 都要 `text`。`replace` 用 `pattern`、`replacement`、`ignoreCase?`，全部替换；`extract` 用 `pattern`、`group?`（不超过括号组数）、`ignoreCase?`；`json-get` 用 `path`；`timestamp-to-date` 的 `unit` 是 `auto`、`s`、`ms`；`date-to-timestamp` 的 `unit` 是 `s`、`ms`，没写时区的日期按本地时间算，只有日期时是当天 0 点（0.4.2-beta.1 起；之前只有日期的按 UTC 算）。
 - **`todo`**：`date` 写死时要是 `YYYY-MM-DD`，也可以用 `{{today}}` 这类模板。
 - **`show`**：`text` 是字符串或 `{ "zh-CN", "en" }`；`actions` 是 `copy`、`paste`、`todo` 里不重复的几个。
 

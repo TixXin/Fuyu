@@ -271,6 +271,12 @@ test("transforms convert text and say why when the input does not fit", () => {
   assert.equal(t("date-to-timestamp", "2026-01-02T00:00:00Z"), "1767312000");
   assert.equal(t("date-to-timestamp", "2026-01-02T00:00:00Z", { unit: "ms" }), "1767312000000");
   assert.equal(t("timestamp-to-date", "1767312000"), t("timestamp-to-date", "1767312000000"));
+  const local = (...parts) => String(new Date(...parts).getTime() / 1000);
+  assert.equal(t("date-to-timestamp", "2026-12-23"), local(2026, 11, 23));
+  assert.equal(t("date-to-timestamp", "2026/1/2"), local(2026, 0, 2));
+  assert.equal(t("date-to-timestamp", "2026-12-23 8:05"), local(2026, 11, 23, 8, 5));
+  assert.equal(t("date-to-timestamp", "2026-1-2 8:05:09"), local(2026, 0, 2, 8, 5, 9));
+  assert.equal(t("date-to-timestamp", "2026-01-02 8:00+08:00"), "1767312000");
   for (const [op, text, extra, code] of [
     ["json-get", "{}", { path: "a" }, "not-found"],
     ["json-format", "nope", {}, "bad-input"],
