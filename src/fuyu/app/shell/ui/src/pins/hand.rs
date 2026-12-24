@@ -99,7 +99,8 @@ impl Pin {
     pub(super) fn release(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.drag.take().is_some_and(|drag| drag.moved) {
             self.pressed = None;
-            if self.reach() {
+            let resized = self.bound();
+            if self.reach() || resized {
                 self.apply(window, cx);
             }
             self.settle(window, cx);
@@ -137,7 +138,7 @@ impl Pin {
             cx.notify();
         } else {
             let before = self.shown();
-            self.zoom = rules::next_zoom(self.zoom, up);
+            self.zoom = rules::next_zoom(self.scaled(), up).min(self.most);
             let about = (self.eyes.cursor)().unwrap_or(Point {
                 x: before.left + before.width() / 2,
                 y: before.top + before.height() / 2,

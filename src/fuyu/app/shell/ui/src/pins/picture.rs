@@ -20,7 +20,7 @@ fn texture(picture: &Picture) -> Option<Arc<RenderImage>> {
 impl Pin {
     fn needed(&self) -> (u32, u32) {
         let side = self.folded.then(|| self.size().0 as f32 * self.backing);
-        rules::decoded(self.natural, self.zoom, side)
+        rules::decoded(self.natural, self.scaled(), side)
     }
 
     pub(super) fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -15,7 +15,9 @@ use std::{
 };
 
 use app_kit::{context_menu::Menu, image_annotate::Picture};
-use app_shell_native::{Moment, Panel, Pixels, Point, Reason, Screen, cursor, screens};
+use app_shell_native::{
+    Moment, Panel, Pixels, Point, Reason, Screen, Spot, cursor, nearest, screens,
+};
 use fuyu_system_capture::pin_window::MenuEntry;
 use gpui::{Context, EventEmitter, FocusHandle, RenderImage, SharedString, Task, Window, px, size};
 
@@ -101,6 +103,7 @@ pub struct Pin {
     name: SharedString,
     entries: Vec<MenuEntry>,
     zoom: f32,
+    most: f32,
     opacity: f32,
     folded: bool,
     through: bool,
@@ -130,7 +133,7 @@ impl Pin {
     pub fn state(&self) -> PinState {
         PinState {
             at: self.origin,
-            zoom: self.zoom,
+            zoom: self.scaled(),
             opacity: self.opacity,
             folded: self.folded,
             scale: self.unit * self.backing,
@@ -162,8 +165,30 @@ impl Pin {
         rules::outset(self.shown(), self.margin())
     }
 
+    fn scaled(&self) -> f32 {
+        self.zoom.min(self.most)
+    }
+
     fn opened(&self) -> (i32, i32) {
-        rules::sized(self.natural, self.zoom, self.backing)
+        rules::sized(self.natural, self.scaled(), self.backing)
+    }
+
+    fn allow(&mut self, shown: Pixels) {
+        let screens = (self.eyes.screens)();
+        if let Some(screen) = nearest(&screens, Spot::Over(shown)) {
+            self.most = rules::most_zoom(screen, self.natural, self.backing);
+        }
+    }
+
+    fn bound(&mut self) -> bool {
+        let before = self.shown();
+        self.allow(before);
+        let size = self.size();
+        let changed = size != (before.width(), before.height());
+        if changed {
+            self.origin = rules::centred(before, size);
+        }
+        changed
     }
 
     fn size(&self) -> (i32, i32) {
@@ -230,7 +255,8 @@ impl Pin {
         self.settling = Some(cx.spawn_in(window, async move |pin, cx| {
             timer.await;
             drop(pin.update_in(cx, |pin, window, cx| {
-                if pin.reach() {
+                let resized = pin.bound();
+                if pin.reach() || resized {
                     pin.apply(window, cx);
                 }
                 pin.load(window, cx);
@@ -261,6 +287,7 @@ impl Pin {
             self.entries = menu;
             self.shut_menu(window, cx);
         }
+        self.bound();
         self.reach();
         self.apply(window, cx);
         self.load(window, cx);
@@ -276,6 +303,7 @@ impl Pin {
         self.leave(window, cx);
         let before = self.shown();
         (self.source, self.natural) = (source, natural);
+        self.allow(before);
         self.origin = rules::centred(before, self.size());
         self.wanted = (0, 0);
         self.reach();
@@ -366,7 +394,8 @@ impl Pin {
             _ => return,
         };
         self.drag = None;
-        let moved = self.reach();
+        let resized = self.bound();
+        let moved = self.reach() || resized;
         self.apply(window, cx);
         if moved {
             self.settle(window, cx);

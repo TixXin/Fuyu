@@ -422,3 +422,85 @@ fn on_a_screen_of_another_scale_the_margin_follows_and_the_picture_keeps_its_pix
     assert_eq!(bench.read(Pin::state).scale, 1.0);
     assert_eq!(bench.told(), []);
 }
+
+#[gpui::test]
+fn whatever_is_asked_it_is_never_fainter_than_a_fifth_nor_bigger_than_four_fifths_of_the_screen(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = open(
+        |spec| {
+            spec.zoom = 8.0;
+            spec.opacity = 0.0;
+        },
+        cx,
+    );
+    let state = bench.read(Pin::state);
+    assert_eq!((state.opacity, state.zoom), (0.2, 2.88));
+    assert_eq!(bench.read(Pin::shown), Pixels::new(100, 100, 1152, 864));
+    bench.turn(3.0, Modifiers::default());
+    assert_eq!(bench.read(Pin::state).zoom, 2.88);
+    bench.does(|pin, window, cx| {
+        pin.set(
+            PinChange {
+                zoom: Some(8.0),
+                opacity: Some(0.1),
+                ..PinChange::default()
+            },
+            window,
+            cx,
+        )
+    });
+    let state = bench.read(Pin::state);
+    assert_eq!((state.opacity, state.zoom), (0.2, 2.88));
+    let next = Arc::new(Drawn::default());
+    bench.does(move |pin, window, cx| pin.swap(next, (4000, 1000), window, cx));
+    let shown = bench.read(Pin::shown);
+    assert_eq!((shown.width(), shown.height()), (1536, 384));
+}
+
+#[gpui::test]
+fn a_smaller_screen_makes_it_smaller_and_a_bigger_one_gives_the_zoom_back(cx: &mut TestAppContext) {
+    let mut bench = open(|spec| spec.zoom = 2.0, cx);
+    assert_eq!(bench.read(Pin::shown), Pixels::new(100, 100, 800, 600));
+    *bench.screens.borrow_mut() = vec![screen(800, 600)];
+    bench.does(|pin, window, cx| pin.hear(Moment::ScreensChanged, window, cx));
+    bench.settle();
+    let state = bench.read(Pin::state);
+    assert_eq!((state.zoom, state.at), (1.6, Point { x: 180, y: 160 }));
+    assert_eq!(bench.told(), [PinDeed::Changed(state)]);
+    *bench.screens.borrow_mut() = vec![screen(1920, 1080)];
+    bench.does(|pin, window, cx| pin.hear(Moment::ScreensChanged, window, cx));
+    bench.settle();
+    let state = bench.read(Pin::state);
+    assert_eq!((state.zoom, state.at), (2.0, Point { x: 100, y: 100 }));
+}
+
+#[gpui::test]
+fn dragged_onto_a_smaller_screen_it_fits_there(cx: &mut TestAppContext) {
+    let mut bench = open(|spec| spec.zoom = 2.0, cx);
+    let small = Screen {
+        area: Pixels::new(1920, 0, 800, 600),
+        work: Pixels::new(1920, 0, 800, 600),
+        id: "two".to_owned(),
+        primary: false,
+        ..screen(800, 600)
+    };
+    bench.screens.borrow_mut().push(small);
+    let here = bench.inside();
+    bench
+        .cx
+        .simulate_mouse_down(here, MouseButton::Left, Modifiers::default());
+    bench.cursor.set(Point { x: 2100, y: 200 });
+    bench
+        .cx
+        .simulate_mouse_move(here, MouseButton::Left, Modifiers::default());
+    bench.cx.run_until_parked();
+    assert_eq!(bench.read(Pin::shown).width(), 800);
+    bench
+        .cx
+        .simulate_mouse_up(here, MouseButton::Left, Modifiers::default());
+    bench.settle();
+    let shown = bench.read(Pin::shown);
+    assert_eq!((shown.width(), shown.height()), (640, 480));
+    assert_eq!(bench.read(Pin::state).zoom, 1.6);
+}

@@ -67,7 +67,10 @@ impl Pin {
             (scale_at(near, &screens).max(0.1), 1.0)
         };
         let zoom = rules::zoom(spec.zoom);
-        let opened = rules::sized(spec.natural, zoom, backing);
+        let most = nearest(&screens, Spot::At(near)).map_or(f32::INFINITY, |screen| {
+            rules::most_zoom(screen, spec.natural, backing)
+        });
+        let opened = rules::sized(spec.natural, zoom.min(most), backing);
         let extent = if spec.folded {
             rules::folded(opened, unit)
         } else {
@@ -107,6 +110,7 @@ impl Pin {
             name: spec.name,
             entries: spec.menu,
             zoom,
+            most,
             opacity: rules::opacity(spec.opacity),
             folded: spec.folded,
             through: false,
@@ -151,6 +155,7 @@ impl Pin {
         if self.eyes.points && scale != self.backing {
             self.backing = scale;
             cx.defer_in(window, |pin, window, cx| {
+                pin.bound();
                 pin.reach();
                 pin.apply(window, cx);
                 pin.load(window, cx);

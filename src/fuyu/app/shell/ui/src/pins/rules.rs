@@ -1,7 +1,9 @@
 use std::time::Duration;
 
 use app_shell_native::{Pixels, Point, Screen, Spot, nearest};
-use fuyu_system_capture::pin_window::{FOLDED_SIDE, MAX_ZOOM, MIN_OPACITY, MIN_ZOOM, ZOOM_STEP};
+use fuyu_system_capture::pin_window::{
+    FOLDED_SIDE, MAX_SCREEN_SHARE, MAX_ZOOM, MIN_OPACITY, MIN_ZOOM, ZOOM_STEP,
+};
 
 const SMALLEST: i32 = 16;
 const LARGEST: f32 = 32_000.0;
@@ -25,7 +27,7 @@ pub fn zoom(zoom: f32) -> f32 {
 
 pub fn opacity(opacity: f32) -> f32 {
     if opacity.is_finite() {
-        opacity.clamp(0.0, 1.0)
+        opacity.clamp(MIN_OPACITY, 1.0)
     } else {
         1.0
     }
@@ -49,6 +51,13 @@ pub fn sized(natural: (u32, u32), zoom: f32, backing: f32) -> (i32, i32) {
     let side =
         |pixels: u32| whole((pixels as f32 * zoom / backing.max(0.1)).min(LARGEST)).max(SMALLEST);
     (side(natural.0), side(natural.1))
+}
+
+pub fn most_zoom(screen: &Screen, natural: (u32, u32), backing: f32) -> f32 {
+    let side = |room: i32, pixels: u32| {
+        (room as f32 * MAX_SCREEN_SHARE).floor() * backing.max(0.1) / pixels.max(1) as f32
+    };
+    side(screen.area.width(), natural.0).min(side(screen.area.height(), natural.1))
 }
 
 pub fn folded(open: (i32, i32), unit: f32) -> (i32, i32) {
@@ -270,7 +279,7 @@ mod tests {
                 opacity(f32::INFINITY),
                 opacity(-1.0)
             ),
-            (1.0, 8.0, 1.0, 0.0)
+            (1.0, 8.0, 1.0, 0.2)
         );
     }
 
@@ -282,6 +291,16 @@ mod tests {
         assert_eq!(folded((200, 100), 1.0), (56, 56));
         assert_eq!(folded((200, 100), 2.0), (100, 100));
         assert_eq!(folded((30, 80), 1.0), (30, 30));
+    }
+
+    #[test]
+    fn neither_side_takes_more_than_four_fifths_of_the_screen() {
+        let [one, _] = two();
+        assert_eq!(most_zoom(&one, (384, 100), 1.0), 4.0);
+        assert_eq!(most_zoom(&one, (100, 1728), 1.0), 0.5);
+        assert_eq!(most_zoom(&one, (3072, 100), 2.0), 1.0);
+        let zoom = most_zoom(&one, (30_720, 100), 1.0);
+        assert_eq!(sized((30_720, 100), zoom, 1.0), (1536, 16));
     }
 
     #[test]
