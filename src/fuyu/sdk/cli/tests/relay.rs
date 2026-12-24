@@ -147,3 +147,25 @@ fn the_status_line_runs_the_users_own_command() {
     assert!(quiet(&output));
     assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "mine");
 }
+
+#[test]
+fn a_report_leaves_by_itself_when_its_input_is_never_closed() {
+    let home = Home::new();
+    let mut child = Command::new(home.0.join("bin").join("fuyu.exe"))
+        .args(["relay", "running", "codex", "notification"])
+        .env_remove("FUYU_AGENT_STATUS")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let open = child.stdin.take().unwrap();
+    let started = std::time::Instant::now();
+    while child.try_wait().unwrap().is_none() {
+        assert!(started.elapsed() < Duration::from_secs(20), "the relay is still there");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    drop(open);
+    let output = child.wait_with_output().unwrap();
+    assert!(quiet(&output) && output.stdout.is_empty(), "{output:?}");
+}

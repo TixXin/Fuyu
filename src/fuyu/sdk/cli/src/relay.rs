@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::Path;
+use std::thread;
+use std::time::Duration;
 
 use fuyu_relay::{
     Client, Endpoint, MAX_BODY, Outcome, Request, VERSION, ancestors, home_of_program, new_id, store,
@@ -23,6 +25,8 @@ const KEPT: [&str; 13] = [
     "CLAUDE_CONFIG_DIR",
     "CODEX_HOME",
 ];
+const LIMIT: Duration = Duration::from_secs(8);
+const ANSWER_LIMIT: Duration = Duration::from_secs(145);
 const ASK_YOURSELF: &[u8] = br#"{"permission":"ask"}"#;
 
 pub fn run(args: &[String]) {
@@ -32,6 +36,10 @@ pub fn run(args: &[String]) {
     let agent = rest.first().map(String::as_str);
     if switched_off() || agent == Some("claudeCode") && set("CURSOR_VERSION") {
         return;
+    }
+    let wait = matches!(channel.as_str(), "approval" | "ask") && rest.get(1).is_none_or(|mode| mode != "activity");
+    if channel != "statusline" {
+        leave_after(if wait { ANSWER_LIMIT } else { LIMIT });
     }
     let mut body = Vec::new();
     if std::io::stdin().lock().take(MAX_BODY as u64 + 4).read_to_end(&mut body).is_err() {
@@ -49,7 +57,6 @@ pub fn run(args: &[String]) {
     if body.len() > MAX_BODY {
         return;
     }
-    let wait = matches!(channel.as_str(), "approval" | "ask") && rest.get(1).is_none_or(|mode| mode != "activity");
     let Some(request) = request(channel, rest, wait, body) else { return };
     match Client::new(Endpoint::new(&home)).send(&request) {
         Outcome::Answer(answer) => emit(&answer),
@@ -85,6 +92,15 @@ pub fn send_report(home: &Path, request: &Request) {
 pub fn emit(bytes: &[u8]) {
     let mut out = std::io::stdout().lock();
     out.write_all(bytes).and_then(|()| out.flush()).ok();
+}
+
+fn leave_after(limit: Duration) {
+    thread::Builder::new()
+        .spawn(move || {
+            thread::sleep(limit);
+            std::process::exit(0);
+        })
+        .ok();
 }
 
 fn set(name: &str) -> bool {
