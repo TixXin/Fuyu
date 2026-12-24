@@ -38,20 +38,22 @@ pub fn page(plugin: &MessagesPlugin, width: u32, env: &Env) -> Node {
     } else {
         let on = plugin.sources_on(env);
         blocks.push(head(plugin, &on, width, env));
-        blocks.extend(access::notice(plugin, env));
-        blocks.push(if on.is_empty() {
+        let access = access::notice(plugin, env);
+        let blocked = access.is_some();
+        blocks.extend(access);
+        if on.is_empty() {
             let settings = button(env.t("action.settings")).primary().on(Act::Settings);
-            empty(env.t("page.no-sources"))
-                .hint(env.t("page.no-sources-hint"))
-                .action(settings)
-                .into()
+            let none = empty(env.t("page.no-sources")).hint(env.t("page.no-sources-hint"));
+            blocks.push(none.action(settings).into());
         } else if plugin.book.is_empty() {
-            empty(env.t("page.empty")).hint(day(plugin, env)).into()
+            if !blocked {
+                blocks.push(empty(env.t("page.empty")).hint(day(plugin, env)).into());
+            }
         } else if is_inbox(env) {
-            feed(plugin, env)
+            blocks.push(feed(plugin, env));
         } else {
-            reader::reader(plugin, &on, width, env)
-        });
+            blocks.push(reader::reader(plugin, &on, width, env));
+        }
     }
     let note = plugin.note.as_ref().map(|(id, words)| {
         toast(id.to_string(), words.as_str())

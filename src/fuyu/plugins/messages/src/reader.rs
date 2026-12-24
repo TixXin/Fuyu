@@ -124,20 +124,27 @@ pub fn why(source: &str, env: &Env) -> String {
 
 fn words(item: &Item, said: &str, one_of_many: bool, env: &Env) -> Node {
     let at = || (item.source.clone(), item.id.clone());
-    let mut blocks: Vec<Node> = Vec::new();
-    if one_of_many {
-        blocks.push(time_text(clock(item.at_ms)).tone(Tone::Dim).into());
-    }
-    if !said.is_empty() {
-        blocks.push(body(said));
-    }
     let copy = at();
     let mut buttons =
         vec![Button::icon_only("copy", env.t("action.copy")).on(Act::Copy(copy.0, copy.1))];
     if let Some(button) = code_button(item, env) {
         buttons.insert(0, button);
     }
-    blocks.push(row(buttons).gap(Size::S).into());
+    let buttons = row(buttons).gap(Size::S);
+    let mut blocks: Vec<Node> = Vec::new();
+    if one_of_many {
+        let time = time_text(clock(item.at_ms)).tone(Tone::Dim);
+        let line = row([Node::from(time), buttons.into()]).align(Align::Between);
+        blocks.push(line.into());
+        if !said.is_empty() {
+            blocks.push(body(said));
+        }
+    } else {
+        if !said.is_empty() {
+            blocks.push(body(said));
+        }
+        blocks.push(buttons.into());
+    }
     column(blocks).gap(Size::S).into()
 }
 

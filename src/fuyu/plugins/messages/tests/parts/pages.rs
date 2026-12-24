@@ -30,7 +30,7 @@ fn without_a_source_it_points_to_the_settings() {
         fake.setting("qq", false).setting("wechat", false)
     });
     assert!(rig.shown().contains(&"还没有打开任何消息来源".to_owned()));
-    rig.fake.click(&page(), "去设置打开");
+    rig.fake.click(&page(), "打开设置");
     assert_eq!(rig.system.island.settings_asked(), [""]);
 }
 

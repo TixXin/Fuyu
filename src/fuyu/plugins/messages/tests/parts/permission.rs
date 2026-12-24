@@ -188,7 +188,7 @@ fn fifty_programs_are_the_most() {
         name: "再来一个".into(),
     }]);
     rig.act(&Act::Panel(true));
-    assert!(has(&mut rig, "最多勾 50 个") && !has(&mut rig, "再来一个"));
+    assert!(has(&mut rig, "最多打开 50 个") && !has(&mut rig, "再来一个"));
     rig.act_with(&Act::Pick("com.example.more".into()), json!(true));
     assert!(!rig.fake.stop().to_string().contains("com.example.more"));
 }

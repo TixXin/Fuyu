@@ -22,7 +22,7 @@ pub fn draw(plugin: &MessagesPlugin, thread: &Thread<'_>, room: usize, env: &Env
     let words = preview(thread, env);
     let long = words.chars().count() > LONG || newest.body.contains('\n') || thread.items.len() > 1;
     if !words.is_empty() {
-        made = made.extra(text(words).dim().lines(2));
+        made = made.extra(text(words).dim().lines(if long { 1 } else { 2 }));
     }
     if let Some(button) = code_button(newest, env) {
         made = made.button(button);
