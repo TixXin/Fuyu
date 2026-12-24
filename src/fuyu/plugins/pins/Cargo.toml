@@ -1,0 +1,73 @@
+[package]
+name = "pins"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-capture.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-capture.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-image.workspace = true
+fuyu-system-input.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/pins"
+title = { zh = "贴图", en = "Pins" }
+summary = { zh = "把截图或剪贴板里的图钉在屏幕最上层，重启后还在", en = "Keeps screenshots and copied pictures on top of everything, also after a restart" }
+icon = "assets/icon.svg"
+categories = ["productivity"]
+keywords = ["pin", "screenshot", "sticky", "reference", "贴图", "钉图", "置顶", "截图"]
+provides = ["pins/v1"]
+uses = ["pin-window/v1", "image/v1", "ocr/v1", "clipboard/v1", "fs/v1", "blob/v1"]
+points = [
+  { kind = "island.banner/v2", id = "notice", title = { zh = "贴图提示", en = "Pin notices" } },
+]
+commands = [
+  { id = "clipboard", title = { zh = "把剪贴板里的图贴到屏幕上", en = "Pin the copied picture" }, icon = "pin" },
+  { id = "toggle", title = { zh = "隐藏或显示所有贴图", en = "Hide or show all pins" }, icon = "eye-off" },
+  { id = "close-all", title = { zh = "关闭所有贴图", en = "Close all pins" }, icon = "x" },
+]
+settings = [
+  { key = "restorePins", kind = "toggle", title = { zh = "重启后把贴图放回来", en = "Bring pins back after a restart" }, default = true },
+  { key = "saveFolder", kind = "text", title = { zh = "保存到", en = "Save to" }, default = "", help = { zh = "写完整路径。空着是图片文件夹里的「浮屿截图」", en = "A full path. Empty: Fuyu Screenshots in your pictures" } },
+  { key = "saveFormat", kind = "choice", title = { zh = "保存格式", en = "Save as" }, default = "png", options = [
+    { value = "png", zh = "PNG", en = "PNG" },
+    { value = "jpeg", zh = "JPEG", en = "JPEG" },
+    { value = "webp", zh = "WebP", en = "WebP" },
+  ] },
+  { key = "fileName", kind = "text", title = { zh = "文件名", en = "File name" }, default = "", help = { zh = "可用 {date}、{time}。空着是 Fuyu_{date}_{time}", en = "You may use {date} and {time}. Empty: Fuyu_{date}_{time}" } },
+  { key = "beautifyBackground", kind = "choice", title = { zh = "美化背景", en = "Beautify background" }, default = "ocean", options = [
+    { value = "transparent", zh = "透明", en = "Clear" },
+    { value = "white", zh = "白色", en = "White" },
+    { value = "light", zh = "浅灰", en = "Light" },
+    { value = "dark", zh = "深色", en = "Dark" },
+    { value = "sunset", zh = "晚霞", en = "Sunset" },
+    { value = "ocean", zh = "海洋", en = "Ocean" },
+    { value = "grape", zh = "葡萄", en = "Grape" },
+    { value = "forest", zh = "森林", en = "Forest" },
+  ] },
+  { key = "beautifyPadding", kind = "slider", title = { zh = "美化留边", en = "Beautify padding" }, default = 48, min = 0, max = 120 },
+  { key = "beautifyRadius", kind = "slider", title = { zh = "美化圆角", en = "Beautify corners" }, default = 12, min = 0, max = 32 },
+  { key = "beautifyShadow", kind = "toggle", title = { zh = "美化时加阴影", en = "Beautify with a shadow" }, default = true },
+  { key = "beautifyRatio", kind = "choice", title = { zh = "美化后的比例", en = "Beautify ratio" }, default = "free", options = [
+    { value = "free", zh = "随图", en = "As it is" },
+    { value = "16:9", zh = "16:9", en = "16:9" },
+    { value = "4:3", zh = "4:3", en = "4:3" },
+    { value = "1:1", zh = "1:1", en = "1:1" },
+  ] },
+]

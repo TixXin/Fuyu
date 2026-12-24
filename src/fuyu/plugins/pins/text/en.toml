@@ -1,0 +1,40 @@
+[pin]
+name = "Pinned picture"
+
+[menu]
+copy = "Copy"
+save = "Save"
+actual = "Actual size"
+annotate = "Annotate"
+text = "Read text and copy"
+left = "Turn left 90°"
+right = "Turn right 90°"
+flipX = "Flip horizontally"
+flipY = "Flip vertically"
+beautify = "Add the beautify background"
+fold = "Shrink to an icon"
+unfold = "Restore"
+through = "Click through (until pins are hidden and shown)"
+hide = "Hide all pins"
+close = "Close"
+closeAll = "Close all pins"
+
+[say]
+copied = "Copied"
+saved = "Saved to {path}"
+reading = "Reading the text…"
+textCopied = "Text copied"
+noText = "No text found"
+noReader = "No text recognition language is installed"
+copyFailed = "Not copied"
+saveFailed = "Not saved"
+badFolder = "Write the folder as a full path"
+readFailed = "This picture cannot be read"
+changeFailed = "This picture cannot be changed"
+
+[banner]
+noPicture = "No picture on the clipboard"
+failed = "This picture cannot be pinned"
+
+[save]
+folder = "Fuyu Screenshots"
