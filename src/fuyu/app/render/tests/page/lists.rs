@@ -102,3 +102,14 @@ fn a_shortcut_on_a_row_button_is_not_bound(cx: &mut TestAppContext) {
     cx.keys("ctrl-r");
     assert_eq!(told.take(), [json!({ "action": "\"refresh\"" })]);
 }
+
+#[gpui::test]
+fn picking_many_and_dragging_by_key_reach_the_plugin(cx: &mut TestAppContext) {
+    let rows = [row_item("a", "第一条"), row_item("b", "第二条")];
+    let made = fuyu_view::List::of("history", rows).selection(fuyu_view::Selection::Multi, "pick").sorts("sort");
+    let (_, told, cx) = show(cx, column([made]));
+    cx.keys("tab ctrl-a");
+    assert_eq!(told.take(), [json!({ "action": "\"pick\"", "list": "history", "value": ["a", "b"] })]);
+    cx.keys("escape down alt-up");
+    assert!(told.take().contains(&json!({ "action": "\"sort\"", "list": "history", "row": "b", "value": "a" })));
+}

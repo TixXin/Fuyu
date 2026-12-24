@@ -1,7 +1,8 @@
 use std::{collections::{BTreeMap, HashSet}, rc::Rc};
 
-use app_kit::{Draw, Size, list::{Group, List, ListEvent, ListSpec, Row}, stack::Stack};
+use app_kit::{Draw, Size, list::{Group, List, ListDone, ListEvent, ListSpec, Row, Ways}, stack::Stack};
 use fuyu_view as view;
+use serde_json::Value as Json;
 use gpui::{AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, SharedString, Subscription, Window, div};
 
 use crate::{at::At, convert, draw, event::Event, page::Page, walk::{Found, stateful, walk}};
@@ -16,7 +17,18 @@ pub(crate) struct ListKept {
     pub rows: BTreeMap<usize, Held>,
     pub empty: Option<Rc<view::Node>>,
     spec: ListSpec,
-    _heard: Subscription,
+    wants: Wants,
+    _heard: [Subscription; 2],
+}
+
+struct Wants {
+    many: bool,
+    pick: view::Action,
+    sort: view::Action,
+}
+
+fn picked<'a>(ids: impl IntoIterator<Item = &'a SharedString>) -> Option<Json> {
+    Some(Json::Array(ids.into_iter().map(|id| Json::String(id.to_string())).collect()))
 }
 
 fn part(row: &Rc<view::Row>, at: &At, id: SharedString, pick: impl Fn(&view::Row) -> Option<&view::Node> + 'static) -> Draw {
@@ -97,7 +109,7 @@ impl Page {
                     .iter()
                     .map(|group| Group { id: group.id.clone().into(), title: group.title.clone().into(), count: group.count as usize, collapsed: group.collapsed })
                     .collect(),
-                picks: made.selection == view::Selection::Single,
+                picks: made.selection != view::Selection::None,
                 tallest: Some(self.tallest),
                 empty: empty.clone().map(|node| {
                     let at = top.clone();
@@ -106,17 +118,27 @@ impl Page {
                 }),
             };
             let total = spec.total;
+            let many = made.selection == view::Selection::Multi;
+            let ways = Ways { many, sorts: made.sorts, digits: made.digits.map(|first| first as usize) };
+            let wants = Wants { many, pick: made.on_pick.clone(), sort: made.on_sort.clone() };
             if let Some(kept) = self.kept.lists.get_mut(&made.id) {
                 kept.spec = spec.clone();
                 kept.empty = empty;
                 kept.rows.retain(|place, _| *place < total);
-                kept.entity.update(cx, |list, cx| list.respec(spec, cx));
+                kept.wants = wants;
+                kept.entity.update(cx, |list, cx| {
+                    list.respec(spec, cx);
+                    list.set_ways(ways, cx);
+                });
             } else {
                 let given = spec.clone();
                 let entity = cx.new(|cx| List::new(given, cx));
+                entity.update(cx, |list, cx| list.set_ways(ways, cx));
                 let id = name.clone();
                 let heard = cx.subscribe(&entity, move |page, _, event: &ListEvent, _| page.hear_list(&id, event));
-                self.kept.lists.insert(made.id.clone(), ListKept { entity, rows: BTreeMap::new(), empty, spec, _heard: heard });
+                let id = name.clone();
+                let done = cx.subscribe(&entity, move |page, _, event: &ListDone, _| page.hear_done(&id, event));
+                self.kept.lists.insert(made.id.clone(), ListKept { entity, rows: BTreeMap::new(), empty, spec, wants, _heard: [heard, done] });
             }
             if let Some(kept) = self.kept.lists.get_mut(&made.id)
                 && !made.rows.is_empty()
@@ -142,6 +164,19 @@ impl Page {
         true
     }
 
+    fn hear_done(&mut self, name: &SharedString, event: &ListDone) {
+        let Some(kept) = self.kept.lists.get(name.as_ref()) else { return };
+        let (at, list) = (At::top(&self.shared), Some(name.to_string()));
+        match event {
+            ListDone::Picks(ids) => at.tell(&kept.wants.pick, list, None, picked(ids)),
+            ListDone::Move { id, before, .. } => {
+                let before = before.as_ref().map_or(Json::Null, |before| Json::String(before.to_string()));
+                at.tell(&kept.wants.sort, list, Some(id.to_string()), Some(before));
+            }
+            _ => {}
+        }
+    }
+
     fn hear_list(&mut self, name: &SharedString, event: &ListEvent) {
         match event {
             ListEvent::Need(range) => {
@@ -160,7 +195,12 @@ impl Page {
                     at.act(&held.row.on, None);
                 }
             }
-            ListEvent::Pick { .. } | ListEvent::Fold { .. } | ListEvent::Open { .. } => {}
+            ListEvent::Pick { id, .. } => {
+                if let Some(kept) = self.kept.lists.get(name.as_ref()).filter(|kept| !kept.wants.many) {
+                    At::top(&self.shared).tell(&kept.wants.pick, Some(name.to_string()), None, picked([id]));
+                }
+            }
+            ListEvent::Fold { .. } | ListEvent::Open { .. } => {}
         }
     }
 }

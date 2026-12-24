@@ -256,6 +256,9 @@ List::of("todos", self.todos.iter().map(|todo| {
 - 一行有：`.lead`（左边一块）、标题、`.meta`（第二行）、`.extra`（第三行）、`.trail`（右边）、`.button`（移上去才出现）、`.on`（点整行）。
 - 分组用 `.group(组 id, 标题, 行数)`，各组行数加起来等于总行数。
 - 行多时只报总数：`list("log", self.log.len() as u32)`，再实现 `rows`，一次最多 60 行。只有行变了可以 `cx.rows_changed(&surface, "log")`。
+- `.selection(Selection::Multi, Act::Picked)` 多选（`Selection::Single` 是单选）。选中一变就发这个动作，`cx.value()` 是选中的行 id 数组。
+- `.sorts(Act::Moved)` 能在组里拖动排序。放下时 `cx.row()` 是拖的行，`cx.value()` 是现在排在它前面那一行的 id，排到组尾是 `null`。顺序要自己存，下次按新顺序给。
+- `.digits(0)` 按 1–9 直接按行，参数是“1”对应第几行（从 0 起）。
 
 ### 数字和进度
 
