@@ -5,10 +5,12 @@ use std::{
 
 pub const NAME: &str = "com.tixxin.fuyu-next.dev";
 pub const HOME: &str = "FUYU_NEXT_HOME";
+const PLUGINS: &str = "FUYU_NEXT_PLUGINS";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Places {
     pub data: PathBuf,
+    pub plugins: Option<PathBuf>,
 }
 
 impl Places {
@@ -21,7 +23,7 @@ impl Places {
                 folder("HOME").map(|home| home.join("Library").join("Application Support"))
             }
         };
-        folder(HOME).or_else(|| usual().map(|usual| usual.join(NAME))).map(|data| Self { data })
+        folder(HOME).or_else(|| usual().map(|usual| usual.join(NAME))).map(|data| Self { data, plugins: folder(PLUGINS) })
     }
 
     pub fn log(&self) -> PathBuf {
@@ -30,6 +32,14 @@ impl Places {
 
     pub fn crashes(&self) -> PathBuf {
         self.data.join("crashes.json")
+    }
+
+    pub fn engine(&self) -> PathBuf {
+        self.data.join("engine")
+    }
+
+    pub fn fresh_plugins(&self) -> Option<PathBuf> {
+        self.plugins.clone().filter(|_| cfg!(debug_assertions))
     }
 
     pub fn door(&self) -> String {
@@ -61,7 +71,7 @@ mod tests {
 
     #[test]
     fn two_folders_have_two_doors() {
-        let door = |data: &str| Places { data: data.into() }.door();
+        let door = |data: &str| Places { data: data.into(), plugins: None }.door();
         assert_eq!(door("C:\\A"), door("c:\\a"));
         assert_ne!(door("C:\\A"), door("C:\\B"));
     }

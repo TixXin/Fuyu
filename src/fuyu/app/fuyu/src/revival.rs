@@ -8,6 +8,13 @@ const SAFE_AT: usize = 3;
 const STOP_AT: usize = 4;
 const STOP_AT_A_DAY: usize = 10;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mood {
+    Usual,
+    Reopened,
+    Safe,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Next {
     Open,

@@ -95,7 +95,7 @@ mod tests {
     #[test]
     fn the_second_one_hands_over_what_it_was_asked() {
         let folder = tempfile::tempdir().unwrap();
-        let places = Places { data: folder.path().join("data") };
+        let places = Places { data: folder.path().join("data"), plugins: None };
         let mine = take_turn(&places, None, Duration::ZERO).unwrap();
         assert!(matches!(mine, Turn::Mine(_)));
         let (give, take) = mpsc::channel();
@@ -109,7 +109,7 @@ mod tests {
     #[test]
     fn one_that_was_reopened_waits_and_then_leaves_quietly() {
         let folder = tempfile::tempdir().unwrap();
-        let places = Places { data: folder.path().to_path_buf() };
+        let places = Places { data: folder.path().to_path_buf(), plugins: None };
         let mine = take_turn(&places, None, Duration::ZERO).unwrap();
         assert!(matches!(take_turn(&places, None, Duration::from_millis(120)).unwrap(), Turn::Taken));
         let ends = std::thread::spawn(move || {

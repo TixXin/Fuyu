@@ -203,13 +203,15 @@ dependencies = [
  "app-shell-ui",
  "app-system-all",
  "app-system-base",
+ "app-system-input",
+ "app-system-integration",
  "app-system-machine",
  "futures",
  "fuyu-api",
+ "fuyu-system-base",
  "fuyu-system-machine",
  "fuyu-view",
  "gpui",
- "gpui-base",
  "gpui_platform",
  "image",
  "jiff",
@@ -289,6 +291,10 @@ dependencies = [
 [[package]]
 name = "app-shell-core"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "app-shell-native"
@@ -327,6 +333,7 @@ dependencies = [
  "app-kit",
  "app-shell-core",
  "app-shell-native",
+ "futures",
  "gpui",
  "gpui_platform",
  "image",

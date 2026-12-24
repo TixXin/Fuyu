@@ -3,9 +3,10 @@
 mod app;
 mod crash;
 mod dialog;
-mod island;
+mod engine;
 mod journal;
 mod places;
+mod plugins;
 mod revival;
 mod single;
 mod start;
@@ -14,7 +15,6 @@ mod words;
 
 use std::{
     process::ExitCode,
-    rc::Rc,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -24,9 +24,8 @@ use futures::channel::mpsc;
 
 use crate::{
     app::{Boot, Event},
-    island::Mood,
     places::Places,
-    revival::Next,
+    revival::{Mood, Next},
     single::Turn,
     start::{Asks, PLUGINS, REVIVED, Start, Why},
     words::{Lang, Word},
@@ -55,11 +54,11 @@ fn mood(places: &Places, why: Why, safe: bool, lang: Lang) -> Option<Mood> {
     }
 }
 
-fn sandbox() -> std::io::Result<Rc<Sandbox>> {
+fn sandbox() -> std::io::Result<Arc<Sandbox>> {
     let program = std::env::current_exe()?;
     let reopen = Reopen { program: program.to_string_lossy().into_owned(), args: vec![REVIVED.to_owned()] };
     let note = Arc::new(|line: String| log::info!("plugins: {line}"));
-    Ok(Rc::new(Sandbox::new(Options { program, args: vec![PLUGINS.into()], reopen: Some(reopen), note })))
+    Ok(Arc::new(Sandbox::new(Options { program, args: vec![PLUGINS.into()], reopen: Some(reopen), note })))
 }
 
 fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
@@ -101,7 +100,7 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
     };
     log::info!("opening as {mood:?}");
     match sandbox() {
-        Ok(sandbox) => app::run(Boot { begun, mood, lang, asks, turn, sandbox, events, inbox }),
+        Ok(sandbox) => app::run(Boot { begun, mood, lang, asks, places, turn, sandbox, events, inbox }),
         Err(error) => log::error!("Fuyu does not know where it is: {error}"),
     }
     log::logger().flush();

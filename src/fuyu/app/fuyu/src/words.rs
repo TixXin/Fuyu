@@ -12,6 +12,20 @@ impl Lang {
     pub fn of_this_computer() -> Self {
         if os::speaks_chinese() { Self::Zh } else { Self::En }
     }
+
+    pub fn kit(self) -> app_kit::Lang {
+        match self {
+            Self::Zh => app_kit::Lang::Zh,
+            Self::En => app_kit::Lang::En,
+        }
+    }
+
+    pub fn locale(self) -> &'static str {
+        match self {
+            Self::Zh => "zh-CN",
+            Self::En => "en",
+        }
+    }
 }
 
 macro_rules! words {
@@ -38,8 +52,5 @@ words! {
     Stuck: "浮屿已经开着，但没有回应。它可能是用管理员身份打开的，也可能正在退出，等一会儿再试。", "Fuyu is already open but does not answer. It may be running as administrator, or it may be closing. Try again in a moment.";
     NoFolder: "找不到放数据的文件夹，浮屿打不开。", "Fuyu cannot open because there is no folder for its data.";
     Reopened: "浮屿刚才崩了，已经重新打开", "Fuyu crashed and has reopened";
-    Safe: "安全模式：短时间里崩了好几次", "Safe mode after several crashes";
-    Pretend: "这是假内容，用来试窗口", "Placeholder content for trying out the window";
-    TypeHere: "点这里打字", "Click here to type";
-    Fold: "收起", "Fold";
+    Safe: "安全模式：插件都停着", "Safe mode: plugins are off";
 }

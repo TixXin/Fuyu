@@ -40,7 +40,7 @@ fn moment(message: u32, w: WPARAM, l: LPARAM) -> Option<Moment> {
         WM_QUERYENDSESSION => Some(Moment::SessionEnding),
         WM_ENDSESSION if w.0 == 0 => Some(Moment::SessionStays),
         WM_ENDSESSION if l.0 as u32 & ENDSESSION_CLOSEAPP != 0 => Some(Moment::AskedToClose),
-        WM_ENDSESSION => Some(Moment::SessionEnding),
+        WM_ENDSESSION => Some(Moment::SessionOver),
         WM_CLOSE => Some(Moment::AskedToClose),
         WM_INPUT if pressed(l) => cursor().map(Moment::Pressed),
         _ => None,
@@ -108,8 +108,9 @@ mod tests {
         assert_eq!(send(WM_QUERYENDSESSION, 0, 0), LRESULT(1));
         send(WM_ENDSESSION, 0, 0);
         send(WM_ENDSESSION, 1, ENDSESSION_CLOSEAPP as isize);
+        send(WM_ENDSESSION, 1, 0);
         send(WM_CLOSE, 0, 0);
         assert!(unsafe { IsWindow(Some(signals.window)) }.as_bool());
-        assert_eq!(*heard.borrow(), [Moment::ScreensChanged, Moment::ScreensChanged, Moment::SessionEnding, Moment::SessionStays, Moment::AskedToClose, Moment::AskedToClose]);
+        assert_eq!(*heard.borrow(), [Moment::ScreensChanged, Moment::ScreensChanged, Moment::SessionEnding, Moment::SessionStays, Moment::AskedToClose, Moment::SessionOver, Moment::AskedToClose]);
     }
 }

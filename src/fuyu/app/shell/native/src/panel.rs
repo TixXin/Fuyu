@@ -24,6 +24,7 @@ pub enum Moment {
     ScreensChanged,
     SessionEnding,
     SessionStays,
+    SessionOver,
     Resumed,
     SpaceChanged,
     AskedToClose,

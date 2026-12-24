@@ -1,0 +1,232 @@
+use std::{
+    collections::BTreeSet,
+    io,
+    path::PathBuf,
+    sync::{
+        Arc, Mutex, PoisonError, Weak,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver},
+    },
+    time::Duration,
+};
+
+use app_kernel::{Kernel, Limits, News, Options, Patience, Status, Which};
+use app_sandbox::Sandbox;
+use app_system_all as system;
+#[cfg(target_os = "macos")]
+use app_system_base::main_thread::MainThread;
+use app_system_base::timer::DueSink;
+use app_system_input::hotkey::{OnShortcut, Shortcuts, Unheld};
+use app_system_integration::Shell;
+use fuyu_system_base::timer::{Due, Notice};
+use tokio::runtime::{Handle, Runtime};
+
+use crate::{places::Places, plugins::Teller, words::Lang};
+
+const WORKERS: usize = 2;
+const PARTING: Duration = Duration::from_secs(3);
+const AGENT: &str = concat!("fuyu/", env!("CARGO_PKG_VERSION"));
+
+pub struct Setup {
+    pub places: Places,
+    pub lang: Lang,
+    pub safe: bool,
+    pub sandbox: Arc<Sandbox>,
+    pub teller: Teller,
+    #[cfg(target_os = "macos")]
+    pub main: MainThread,
+}
+
+pub struct Engine {
+    kernel: Arc<Kernel>,
+    shell: Option<Shell>,
+    runtime: Mutex<Option<Runtime>>,
+    closed: AtomicBool,
+}
+
+struct NobodyShows;
+
+impl DueSink for NobodyShows {
+    fn due(&self, owner: &str, _: &Due, _: &Notice) {
+        log::info!("a timer of {owner} rang, nothing on the island shows it yet");
+    }
+
+    fn dismiss(&self, _: &str, _: &str) {}
+}
+
+fn utc_offset() -> i32 {
+    jiff::ZonedDateTime::now().offset().seconds() / 60
+}
+
+fn usable<T>(name: &str, made: Result<T, String>) -> Option<T> {
+    made.inspect_err(|error| log::error!("plugins have to do without {name}: {error}")).ok()
+}
+
+fn schemes(kernel: Weak<Kernel>) -> impl Fn(&str) -> Vec<String> + Send + Sync {
+    move |plugin| {
+        let plugins = kernel.upgrade().map(|kernel| kernel.plugins()).unwrap_or_default();
+        plugins.into_iter().find(|found| &*found.id == plugin).and_then(|found| found.manifest).map(|manifest| manifest.open_schemes.clone()).unwrap_or_default()
+    }
+}
+
+fn pressed(kernel: Weak<Kernel>, runtime: Handle) -> OnShortcut {
+    Arc::new(move |plugin, command| {
+        let (kernel, plugin, command) = (kernel.clone(), plugin.to_owned(), command.to_owned());
+        runtime.spawn(async move {
+            if let Some(kernel) = kernel.upgrade()
+                && let Err(error) = kernel.command(&plugin, &command, None).await
+            {
+                log::warn!("the shortcut for {command} of {plugin} did nothing: {error:?}");
+            }
+        });
+    })
+}
+
+fn write_down(news: &News) {
+    match news {
+        News::Status { plugin, status: Status::Broken { why } } => log::warn!("{plugin} is broken: {why}"),
+        News::Status { plugin, status } => log::info!("{plugin}: {status:?}"),
+        News::Plugins | News::Commands | News::Trouble { .. } | News::Changed { .. } | News::Placed { .. } | News::Edit { .. } | News::Log { .. } => {}
+    }
+}
+
+fn follow(news: &Receiver<News>, teller: &Teller, kernel: &Weak<Kernel>, shortcuts: Option<&Shortcuts>) {
+    let mut taken = Vec::new();
+    for news in news {
+        write_down(&news);
+        if let (News::Plugins | News::Commands | News::Status { .. }, Some(shortcuts)) = (&news, shortcuts) {
+            let Some(commands) = kernel.upgrade().map(|kernel| kernel.commands()) else { return };
+            let unheld = shortcuts.sync(&system::shortcuts(commands));
+            for unheld in unheld.iter().filter(|unheld| !taken.contains(*unheld)) {
+                let Unheld { shortcut, error } = unheld;
+                log::warn!("{} for {} of {} is not free: {}", shortcut.key, shortcut.command, shortcut.plugin, error.message);
+            }
+            taken = unheld;
+        }
+        teller.news(news);
+    }
+}
+
+impl Engine {
+    pub fn start(setup: Setup) -> io::Result<Self> {
+        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(WORKERS).thread_name("engine").enable_time().build()?;
+        let (tell, news) = mpsc::channel();
+        let tell = Mutex::new(tell);
+        let home = setup.places.engine();
+        let kernel = Arc::new(Kernel::new(Options {
+            home: home.clone(),
+            runner: setup.sandbox,
+            tells: Arc::new(move |news| drop(tell.lock().unwrap_or_else(PoisonError::into_inner).send(news))),
+            locale: setup.lang.locale().to_owned(),
+            utc_offset_min: Box::new(utc_offset),
+            fallback: BTreeSet::new(),
+            limits: Limits::default(),
+            runtime: runtime.handle().clone(),
+        }));
+        let me = Arc::downgrade(&kernel);
+        let root = home.join("data");
+        let folder = {
+            let root = root.clone();
+            Arc::new(move |plugin: &str| root.join(plugin))
+        };
+        usable("timers", system::timer(&kernel, home.join("timers.json"), Arc::new(NobodyShows)));
+        usable("databases", system::data(&kernel, folder.clone(), Arc::new(|_| Vec::new())));
+        usable("the network", system::net(&kernel, AGENT, folder));
+        usable("the machine", system::machine(&kernel));
+        usable("sound", system::sound(&kernel));
+        usable("screens", system::screen(&kernel));
+        usable("the focused field", system::desktop(&kernel));
+        let shell = usable("the desktop shell", system::integration(&kernel, root, Arc::new(schemes(me.clone()))));
+        let pressed = pressed(me.clone(), runtime.handle().clone());
+        #[cfg(windows)]
+        let shortcuts = system::input(&kernel, pressed);
+        #[cfg(target_os = "macos")]
+        let shortcuts = system::input(&kernel, setup.main, pressed);
+        let shortcuts = usable("shortcuts", shortcuts);
+        let teller = setup.teller.clone();
+        std::thread::Builder::new().name("news".into()).spawn({
+            let teller = setup.teller;
+            move || follow(&news, &teller, &me, shortcuts.as_ref())
+        })?;
+        let which = if setup.safe { Which::Nothing } else { Which::All };
+        runtime.block_on(kernel.start(which));
+        log::info!("{} plugins are installed, starting {which:?}", kernel.plugins().len());
+        teller.ready(Arc::clone(&kernel));
+        let engine = Self { kernel, shell, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false) };
+        if !setup.safe
+            && let Some(folder) = setup.places.fresh_plugins()
+        {
+            engine.take_in(&folder);
+        }
+        Ok(engine)
+    }
+
+    fn take_in(&self, folder: &std::path::Path) {
+        let Ok(found) = std::fs::read_dir(folder) else { return log::error!("there are no plugins in {}", folder.display()) };
+        let packages = found.flatten().map(|entry| entry.path()).filter(|path| path.join(app_kernel::MANIFEST).is_file()).collect::<Vec<PathBuf>>();
+        let kernel = Arc::clone(&self.kernel);
+        let work = async move {
+            for package in packages {
+                match kernel.install(package.clone(), true, Patience::Background).await {
+                    Ok(id) => log::info!("{id} is installed"),
+                    Err(error) => log::warn!("{} was not installed: {error}", package.display()),
+                }
+            }
+        };
+        if let Some(runtime) = &*self.runtime.lock().unwrap_or_else(PoisonError::into_inner) {
+            runtime.spawn(work);
+        }
+    }
+
+    pub fn close(&self) {
+        if self.closed.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        if let Some(runtime) = self.runtime.lock().unwrap_or_else(PoisonError::into_inner).take() {
+            let parted = runtime.block_on(async { tokio::time::timeout(PARTING, self.kernel.close()).await });
+            if parted.is_err() {
+                log::warn!("plugins took too long to stop");
+            }
+            runtime.shutdown_background();
+        }
+        if let Some(shell) = &self.shell {
+            shell.restore_all();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use app_sandbox::Options as Room;
+
+    use super::*;
+
+    fn setup(folder: &std::path::Path, safe: bool) -> Setup {
+        let sandbox = Sandbox::new(Room { program: PathBuf::from("no-such-program"), args: Vec::new(), reopen: None, note: Arc::new(|_| {}) });
+        Setup {
+            places: Places { data: folder.to_owned(), plugins: None },
+            lang: Lang::En,
+            safe,
+            sandbox: Arc::new(sandbox),
+            teller: crate::plugins::Bridge::new(false).1,
+            #[cfg(target_os = "macos")]
+            main: Arc::new(|work| work()),
+        }
+    }
+
+    #[test]
+    fn it_opens_in_an_empty_folder_and_closes_twice() {
+        let folder = tempfile::tempdir().unwrap();
+        for safe in [false, true] {
+            let engine = Engine::start(setup(folder.path(), safe)).unwrap();
+            assert!(engine.kernel.plugins().is_empty());
+            engine.close();
+            engine.close();
+        }
+    }
+
+    #[test]
+    fn a_plugin_may_open_only_what_its_manifest_names() {
+        assert_eq!(schemes(Weak::new())("@a/b"), Vec::<String>::new());
+    }
+}
