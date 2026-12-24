@@ -253,3 +253,56 @@ fn another_plugin_can_keep_a_text_and_bookmark_an_address() {
     show_links(&mut fake);
     assert_eq!(titles(&mut fake, LINK_LIST), ["A 站"]);
 }
+
+#[test]
+fn what_is_marked_private_is_not_filled_in() {
+    let world = World::new();
+    world.clipboard.copy(Content::text("密"), true);
+    let mut fake = world.start();
+    add_phrase(&mut fake, 1, "a", "<{clipboard}>");
+    let id = ids(&mut fake, PHRASE_LIST).remove(0);
+    fake.tap(&main_page(), &id);
+    assert_eq!(copied(&world).as_deref(), Some("<>"));
+}
+
+#[test]
+fn long_names_and_texts_are_cut_and_search_ignores_case() {
+    let world = World::new();
+    let mut fake = world.start();
+    call(&mut fake, "save", json!({ "title": "N".repeat(50), "text": "x".repeat(20_010) }));
+    assert_eq!(phrases(&mut fake), ["N".repeat(40)]);
+    let kept = world.kept();
+    let body = kept.iter().find(|(key, _)| key.starts_with("p:")).unwrap().1;
+    let body: serde_json::Value = serde_json::from_str(body).unwrap();
+    assert_eq!(body["text"].as_str().unwrap().len(), 20_000);
+    fake.type_into(&main_page(), "search", "nnn");
+    assert_eq!(phrases(&mut fake).len(), 1);
+}
+
+#[test]
+fn no_more_than_a_thousand_bookmarks_are_kept() {
+    let world = World::new();
+    let many: String = (0..1_001).map(|number| format!("https://a.com/{number}\n")).collect();
+    world.fs.put("C:/in/many.txt", many);
+    let mut fake = world.start();
+    show_links(&mut fake);
+    fake.drop_files(&main_page(), LINK_LIST, &["C:/in/many.txt"]);
+    assert!(shown(&mut fake).contains("导入了 1000 个书签"));
+    world.fs.put("C:/in/one.txt", "https://b.com");
+    fake.drop_files(&main_page(), LINK_LIST, &["C:/in/one.txt"]);
+    assert!(shown(&mut fake).contains("最多 1000 个书签"));
+}
+
+#[test]
+fn a_deletion_is_forgotten_after_ninety_days() {
+    let world = World::new();
+    let mut fake = world.start();
+    add_phrase(&mut fake, 1, "a", "1");
+    add_phrase(&mut fake, 2, "b", "2");
+    fake.click(&main_page(), "删除「a」");
+    let stones = |world: &World| world.kept().keys().filter(|key| key.starts_with("xp:")).count();
+    assert_eq!(stones(&world), 1);
+    fake.pass(91 * 24 * 60 * 60 * 1000);
+    fake.click(&main_page(), "删除「b」");
+    assert_eq!(stones(&world), 1);
+}

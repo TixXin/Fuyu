@@ -79,3 +79,23 @@ fn an_old_file_that_cannot_be_read_is_tried_again_and_never_written() {
     assert!(!world.kept().contains_key("imported"));
     assert_eq!(world.fs.file(&format!("{HOME}/clipboard-links.json")).unwrap(), b"not json");
 }
+
+#[test]
+fn what_was_deleted_stays_deleted_when_the_old_files_are_read_again() {
+    let world = World::new();
+    old_home(&world);
+    world.fs.put(&format!("{HOME}/clipboard-links.json"), "not json");
+    let mut fake = world.start();
+    fake.click(&main_page(), "删除「周报」");
+    let next = World::new();
+    let rows = world.kept().into_iter().map(|(key, value)| vec![key, value]).collect();
+    next.db.answer(page(&["key", "value"], rows));
+    next.legacy.set_home(HOME);
+    next.fs.put(&format!("{HOME}/clipboard-links.json"), LINKS);
+    next.fs.put(&format!("{HOME}/clipboard-history.db"), "database");
+    let meta = vec![vec!["schema".to_owned(), "1".to_owned()], vec!["snippets".to_owned(), PHRASES.to_owned()]];
+    next.db.answer(page(&["key", "value"], meta));
+    let mut again = next.start();
+    assert_eq!(both(&mut again), (vec!["祝好".to_owned()], vec!["A".to_owned(), "b.com".to_owned()]));
+    assert_eq!(next.kept()["imported"], "1");
+}
