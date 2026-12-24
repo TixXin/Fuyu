@@ -235,6 +235,10 @@ fn items(database: &Path) -> Result<LocalStorage, Error> {
     Ok(LocalStorage { items, stats: Stats { attempts, ..Stats::default() } })
 }
 
+pub(crate) fn found(root: &Path) -> Vec<PathBuf> {
+    databases(root).map(|stores| stores.named.into_values().flatten().collect()).unwrap_or_default()
+}
+
 pub fn read(root: &Path, origin: &str) -> Result<LocalStorage, Error> {
     items(settled_databases(root)?.only(origin)?)
 }

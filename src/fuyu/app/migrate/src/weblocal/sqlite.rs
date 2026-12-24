@@ -19,7 +19,12 @@ fn scratch_root() -> PathBuf {
 }
 
 pub fn clear_leftovers() {
-    let _ = fs::remove_dir_all(scratch_root());
+    let own = format!("{}-", std::process::id());
+    for entry in fs::read_dir(scratch_root()).into_iter().flatten().flatten() {
+        if !entry.file_name().to_string_lossy().starts_with(&own) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
 }
 
 impl Scratch {

@@ -19,6 +19,9 @@ pub struct Stores {
 
 impl Stores {
     pub fn under(webview_data: &Path) -> Stores {
+        if weblocal::is_webkit(webview_data) {
+            return Stores { leveldb: None, sqlite: Some(webview_data.to_path_buf()) };
+        }
         let profile = webview_data.join("Default");
         let leveldb = profile.join("Local Storage").join("leveldb");
         let sqlite = profile.join("LocalStorage");
@@ -96,6 +99,9 @@ fn modified(path: &Path) -> Option<u64> {
         let time = fs::metadata(path).ok()?.modified().ok()?;
         u64::try_from(time.duration_since(UNIX_EPOCH).ok()?.as_millis()).ok()
     };
+    if weblocal::is_webkit(path) {
+        return weblocal::webkit_databases(path).iter().filter_map(|database| modified(database)).max();
+    }
     if path.is_dir() {
         return fs::read_dir(path).ok()?.flatten().filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();

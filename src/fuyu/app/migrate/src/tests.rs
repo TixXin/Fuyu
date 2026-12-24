@@ -7,7 +7,7 @@ use crate::package::{self, Package};
 use crate::rollback::{self, Plan};
 use crate::settings::{self, State};
 use crate::source::{self, From, Old, Stores, Trouble};
-use crate::weblocal::storage::WINDOWS_ORIGIN;
+use crate::weblocal::storage::{MAC_ORIGIN, WINDOWS_ORIGIN};
 
 const NOW: &str = "2026-12-23T08:00:00Z";
 
@@ -20,7 +20,7 @@ fn write(path: &Path, text: &str) {
     fs::write(path, text).unwrap();
 }
 
-fn sqlite_store(file: &Path, pairs: &[(&str, &str)]) {
+pub(crate) fn sqlite_store(file: &Path, pairs: &[(&str, &str)]) {
     let connection = rusqlite::Connection::open(file).unwrap();
     connection
         .execute_batch(
@@ -212,6 +212,29 @@ fn going_back_keeps_new_edits_and_skips_the_new_version() {
     assert_eq!(page["fuyu-update-preferences"], "{\"skippedVersion\":\"0.5.0\"}");
     assert!(fs::read_to_string(folder.join(&id).join("files").join("settings.json")).unwrap().contains("skippedVersion"));
     assert_eq!(fs::read(root.join("settings.json")).unwrap(), live);
+}
+
+#[test]
+fn a_webkit_store_is_found_and_counts_as_changed_when_its_database_does() {
+    let home = tempfile::tempdir().unwrap();
+    let web = home.path().join("WebKit");
+    let own = web.join("WebsiteData").join("Default").join("a").join("b");
+    let text = |text: &str| [&u32::try_from(text.len()).unwrap().to_le_bytes()[..], &[1], text.as_bytes()].concat();
+    let origin = [text("tauri"), text("localhost"), vec![0]].concat();
+    fs::create_dir_all(own.join("LocalStorage")).unwrap();
+    fs::write(own.join("origin"), [origin.clone(), origin].concat()).unwrap();
+    let database = rusqlite::Connection::open(own.join("LocalStorage").join("localstorage.sqlite3")).unwrap();
+    database
+        .execute_batch("pragma journal_mode = wal; pragma wal_autocheckpoint = 0; create table ItemTable (key TEXT, value BLOB);")
+        .unwrap();
+    let value: Vec<u8> = "zh-CN".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    database.execute("insert into ItemTable values ('fuyu-locale', ?1)", [value]).unwrap();
+    let stores = Stores::under(&web);
+    assert_eq!((stores.leveldb.as_deref(), stores.sqlite.as_deref()), (None, Some(web.as_path())));
+    snapshot_of(home.path(), &[("fuyu-locale", "en")], 1_000);
+    let read = found(source::read_old(home.path(), &stores, MAC_ORIGIN, "0.5.0"));
+    assert_eq!(read, (map(&[("fuyu-locale", "zh-CN")]), From::Store));
+    drop(database);
 }
 
 #[test]

@@ -14,6 +14,7 @@ use std::io;
 
 pub use database::Stats;
 pub use sqlite::clear_leftovers;
+pub(crate) use webkit::{found as webkit_databases, is_store as is_webkit};
 
 #[derive(Debug)]
 pub enum Error {
