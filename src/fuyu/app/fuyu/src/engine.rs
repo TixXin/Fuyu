@@ -37,6 +37,7 @@ const WORKERS: usize = 2;
 const APPROVAL: Duration = Duration::from_secs(120);
 const UNCLAIMED: Duration = Duration::from_secs(20);
 const HANDING_BACK: Duration = Duration::from_secs(1);
+const COMMAND: &str = if cfg!(windows) { "fuyu.exe" } else { "fuyu" };
 const PARTING: Duration = Duration::from_secs(3);
 const AGENT: &str = concat!("fuyu/", env!("CARGO_PKG_VERSION"));
 
@@ -59,6 +60,7 @@ pub struct Engine {
     timer: Option<Arc<Timer>>,
     relay: Option<Relay>,
     clipboard: Option<Clipboard>,
+    passing: PathBuf,
     runtime: Mutex<Option<Runtime>>,
     closed: AtomicBool,
     teller: Teller,
@@ -73,9 +75,11 @@ fn usable<T>(name: &str, made: Result<T, String>) -> Option<T> {
     made.inspect_err(|error| log::error!("plugins have to do without {name}: {error}")).ok()
 }
 
-fn relay_setup(places: &Places) -> Result<RelaySetup, String> {
+fn relay_setup(places: &Places, safe: bool) -> Result<RelaySetup, String> {
     let program = std::env::current_exe().map_err(|error| error.to_string())?;
-    Ok(RelaySetup { home: places.data.clone(), program, bundled: None, patience: APPROVAL, grace: UNCLAIMED })
+    let bundled = program.parent().map(|folder| folder.join("bin").join(COMMAND)).filter(|command| command.is_file());
+    let grace = if safe { Duration::ZERO } else { UNCLAIMED };
+    Ok(RelaySetup { home: places.data.clone(), program, bundled, patience: APPROVAL, grace })
 }
 
 fn pressed(kernel: Weak<Kernel>, runtime: Handle) -> OnShortcut {
@@ -140,12 +144,13 @@ impl Engine {
         };
         let timer = usable("timers", system::timer(&kernel, home.join("timers.json"), setup.bells));
         usable("databases", system::data(&kernel, folder.clone()));
-        let blobs = usable("blobs", system::blob(&kernel, home.join("blobs"), folder.clone()));
+        let passing = home.join("blobs");
+        let blobs = usable("blobs", system::blob(&kernel, passing.clone(), folder.clone()));
         if let Some(blobs) = &blobs {
             usable("files", system::fs(&kernel, folder.clone(), blobs.clone()));
         }
         usable("passwords", system::secrets(&kernel, &home, &places::passwords()));
-        let relay = usable("agent hooks", relay_setup(&setup.places).and_then(|setup| system::relay(&kernel, setup)));
+        let relay = usable("agent hooks", relay_setup(&setup.places, setup.safe).and_then(|setup| system::relay(&kernel, setup)));
         let clipboard = blobs.clone().and_then(|blobs| usable("the clipboard", system::clipboard(&kernel, home.join("clipboard"), blobs)));
         usable("the network", system::net(&kernel, AGENT, folder));
         usable("the machine", system::machine(&kernel));
@@ -153,6 +158,7 @@ impl Engine {
             setup.chime.plays_on(audio);
         }
         usable("screens", system::screen_keeping(&kernel, blobs));
+        usable("pasting", system::paste(&kernel, Arc::new(|_| Box::pin(std::future::ready(true)))));
         usable("the focused field", system::desktop(&kernel));
         let shell = usable("the desktop shell", system::integration(&kernel, root));
         let pressed = pressed(me.clone(), runtime.handle().clone());
@@ -171,7 +177,7 @@ impl Engine {
         runtime.block_on(kernel.start(which));
         log::info!("{} plugins are installed, starting {which:?}", kernel.plugins().len());
         teller.ready(Arc::clone(&kernel));
-        let engine = Self { kernel, shell, timer, relay, clipboard, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe };
+        let engine = Self { kernel, shell, timer, relay, clipboard, passing, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe };
         if !setup.safe
             && let Some(folder) = setup.places.fresh_plugins()
         {
@@ -285,6 +291,7 @@ impl Engine {
         if let Some(clipboard) = &self.clipboard {
             clipboard.close();
         }
+        drop(std::fs::remove_dir_all(&self.passing));
     }
 }
 
