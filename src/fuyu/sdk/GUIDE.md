@@ -646,7 +646,7 @@ fuyu-system-base = { path = "<sdk>/system/base" }
 - 到点来一个 `due` 事件：`Due { id, seq, due_ms, fired_ms, missed }`，`due_ms` 是该响的时刻，`fired_ms` 是实际响的时刻。插件没在跑时会被叫起来。
 - 电脑睡过了、浮屿没开着：醒来或启动后**补响一次**，`fired_ms` 比 `due_ms` 晚。`every` 睡过去几轮也只补一次。
 - `missed` 只和 `notice` 有关：设了 `expires_after_ms`、晚得超过它时为 `true`，提醒也不弹。没带 `notice` 的永远是 `false`。
-- **别只靠 `due` 做“过点要做的事”**：在 `start` 里用同一个 `id` 重新登记，会把还没送到的那次响一起换掉。起来时自己按日期、时刻核对一遍。
+- 在 `start` 里用同一个 `id` 重新登记是安全的：到了点还没送到的那次响照样送到。但 `due` 送到过之后再用这个 `id` 登记，会撤掉还在显示的提示。
 
 ### 例子：每天零点清零
 
@@ -804,7 +804,7 @@ cx.send(async move { shell.open(Caller::default(), Open { target: url, ..Open::d
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
-| `open` | `Open { path: String, reset_if_damaged: bool, .. }`：`path` 相对数据目录，或 `:memory:` | `Opened { db: u64, set_aside: Option<String> }` |
+| `open` | `Open { path: String, read_only: bool, reset_if_damaged: bool }`：`path` 相对数据目录、绝对路径或 `:memory:`；开别的程序的库时设 `read_only` | `Opened { db: u64, set_aside: Option<String> }` |
 | `execute` | `Execute { db, statement: Statement { sql: String, params: Vec<Value> } }` | `Changes { changes: u64, last_insert_rowid: i64 }` |
 | `transaction` | `Transaction { db, statements: Vec<Statement> }`：全成或全不成 | `Vec<Changes>` |
 | `query` | `Query { db, statement, page_rows: u32 }`：每段行数，0 是 200，最多 2000 | 分段的 `Page { columns: Vec<String>, rows: Vec<Vec<Value>> }`，像联网那样用 `collect` 收 |
@@ -1096,6 +1096,7 @@ fake.expire(&page, "delete-a");
 | `systems` | 只支持一个系统时写 `["windows"]` 或 `["macos"]` |
 | `memory_mb` | 内存上限，默认 64 |
 | `points`、`commands`、`settings` | 见上面各节 |
+| `listens` | 浮屿一启动就要替插件听着的东西，插件没在跑也记得住。现在只有 `["clipboard"]` |
 
 版本、许可、仓库地址取 `[package]` 的 `version`、`license`、`repository`。
 
