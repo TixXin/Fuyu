@@ -1,3 +1,4 @@
+use fuyu_plugin::api::UserAct;
 use fuyu_plugin::fake::{Fake, assert_texts};
 use fuyu_plugin::{Plugin, Point, Surface};
 use fuyu_system_capture::screen::{Brightness, BrightnessState, ScreenV1};
@@ -118,4 +119,35 @@ fn a_marker_names_who_holds_the_camera_and_goes_when_they_let_go() {
     assert_eq!(name, "Zoom 正在使用摄像头，点击打开隐私设置 · 麦克风正在使用，点击打开隐私设置");
     fake.emit(DeviceV1::in_use(), &InUse::default());
     assert!(fake.trail(DEVICE_USE).is_none());
+}
+
+fn tap_marker(fake: &mut Fake<Indicators>) -> String {
+    let marker = fake.trail(DEVICE_USE).unwrap();
+    let surface = Surface::new(Point::Collapsed, DEVICE_USE);
+    fake.act(&surface, UserAct { action: marker.on, list: None, row: None, value: None });
+    asked(fake, "open").last().unwrap()["target"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn the_marker_opens_the_privacy_page_of_the_device_on_this_system() {
+    for (system, camera, microphone) in
+        [("windows", "ms-settings:privacy-webcam", "ms-settings:privacy-microphone"), ("macos", "Privacy_Camera", "Privacy_Microphone")]
+    {
+        let mut fake = Fake::<Indicators>::new().manifest(CARGO).system(system).start();
+        fake.emit(DeviceV1::in_use(), &InUse { camera: vec!["Zoom".into()], microphone: vec![String::new()] });
+        assert!(tap_marker(&mut fake).ends_with(camera));
+        fake.emit(DeviceV1::in_use(), &InUse { camera: Vec::new(), microphone: vec![String::new()] });
+        assert!(tap_marker(&mut fake).ends_with(microphone));
+    }
+}
+
+#[test]
+fn the_system_overlay_is_only_hidden_while_the_setting_is_on() {
+    let mut fake = start();
+    assert!(asked(&fake, "hide_system_osd").is_empty());
+    fake.change_settings([("hideNativeOsd".to_owned(), true.into())].into());
+    fake.change_settings([("offAlert".to_owned(), false.into())].into());
+    fake.change_settings([("hideNativeOsd".to_owned(), false.into())].into());
+    let asked: Vec<bool> = asked(&fake, "hide_system_osd").iter().map(|body| body["hidden"].as_bool().unwrap()).collect();
+    assert_eq!(asked, [true, false]);
 }

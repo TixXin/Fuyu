@@ -15,6 +15,7 @@ workspace = true
 [dependencies]
 fuyu-plugin.workspace = true
 fuyu-system-capture.workspace = true
+fuyu-system-integration.workspace = true
 fuyu-system-machine.workspace = true
 fuyu-system-sound.workspace = true
 serde.workspace = true
@@ -29,7 +30,7 @@ summary = { zh = "调音量、按大写、用摄像头时，岛上亮一下", en
 icon = "assets/icon.svg"
 categories = ["system"]
 keywords = ["volume", "brightness", "caps lock", "camera", "microphone", "音量", "亮度", "大写"]
-uses = ["audio/v1", "screen/v1", "device/v1"]
+uses = ["audio/v1", "screen/v1", "device/v1", "shell-integration/v1"]
 
 points = [
   { kind = "island.collapsed/v2", id = "caps-badge", title = { zh = "大写锁定角标", en = "Caps Lock badge" } },

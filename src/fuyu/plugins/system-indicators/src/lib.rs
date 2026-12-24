@@ -2,9 +2,10 @@ pub mod model;
 mod view;
 
 use fuyu_plugin::api::Caller;
-use fuyu_plugin::view::{IconSource, Level, Tone, Trail};
+use fuyu_plugin::view::{Action, IconSource, Level, Tone, Trail};
 use fuyu_plugin::{Cx, Env, Node, Plugin, Point, Surface, Texts, Watch};
 use fuyu_system_capture::screen::{BrightnessState, ScreenV1, SetBrightness};
+use fuyu_system_integration::shell::{HideOsd, Open, ShellIntegrationV1};
 use fuyu_system_machine::device::{Cause, DeviceV1, InUse, LockState};
 use fuyu_system_sound::audio::{AudioV1, SetVolume, Volume};
 use serde::{Deserialize, Serialize};
@@ -42,6 +43,8 @@ pub struct Indicators {
     #[serde(skip)]
     holders: Holders,
     #[serde(skip)]
+    osd_hidden: bool,
+    #[serde(skip)]
     widget_visible: bool,
     #[serde(skip)]
     volume_watch: Option<Watch>,
@@ -68,6 +71,7 @@ impl Default for Indicators {
             drag_from: 0,
             caps_on: false,
             holders: Holders::default(),
+            osd_hidden: false,
             widget_visible: false,
             volume_watch: None,
             brightness_watch: None,
@@ -92,6 +96,8 @@ pub enum Act {
     InUse(InUse),
     SlideVolume,
     SlideBrightness,
+    PrivacyCamera,
+    PrivacyMicrophone,
 }
 
 fn percent(level: f64) -> u8 {
@@ -109,6 +115,21 @@ fn follow(slot: &mut Option<Watch>, wanted: bool, cx: &mut Cx<Act>, open: impl F
         (None, false) => {}
     }
     false
+}
+
+fn privacy_page(device: Device, system: &str) -> &'static str {
+    match (system, device) {
+        ("macos", Device::Camera) => "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera",
+        ("macos", Device::Microphone) => "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
+        (_, Device::Camera) => "ms-settings:privacy-webcam",
+        (_, Device::Microphone) => "ms-settings:privacy-microphone",
+    }
+}
+
+fn open_privacy(device: Device, cx: &mut Cx<Act>) {
+    let target = privacy_page(device, cx.system()).to_owned();
+    let service = cx.service::<ShellIntegrationV1>();
+    cx.send(async move { service.open(Caller::default(), Open { target }).await });
 }
 
 fn config(env: &Env) -> Config {
@@ -161,6 +182,8 @@ impl Plugin for Indicators {
             }
             Act::SlideVolume => self.slide_volume(cx),
             Act::SlideBrightness => self.slide_brightness(cx),
+            Act::PrivacyCamera => open_privacy(Device::Camera, cx),
+            Act::PrivacyMicrophone => open_privacy(Device::Microphone, cx),
         }
     }
 }
@@ -177,6 +200,13 @@ impl Indicators {
         }
         if !popup {
             cx.hide_banner(LEVELS);
+        }
+
+        let hide: bool = cx.setting("hideNativeOsd");
+        if hide != self.osd_hidden {
+            self.osd_hidden = hide;
+            let service = cx.service::<ShellIntegrationV1>();
+            cx.send(async move { service.hide_system_osd(Caller::default(), HideOsd { hidden: hide }).await });
         }
 
         let caps: bool = cx.setting("capsLock");
@@ -306,6 +336,7 @@ impl Indicators {
             icon: Some(IconSource::Name(if *first == Device::Camera { "camera" } else { "mic" }.to_owned())),
             name: names.join(" · "),
             tone: if used.contains(&Device::Microphone) { Tone::Warn } else { Tone::Good },
+            on: Action::of(if *first == Device::Camera { &Act::PrivacyCamera } else { &Act::PrivacyMicrophone }),
             ..Trail::default()
         };
         cx.trail(DEVICE_USE, &trail);
