@@ -7,7 +7,7 @@ mod service;
 mod stitch;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     io::Write,
     sync::{Arc, Mutex, PoisonError},
 };
@@ -15,9 +15,9 @@ use std::{
 use app_system_base::{
     Error, Result,
     path::to_slash,
-    place::{self},
+    place::{self, DataDir, Places},
     replace,
-    trace::Touch,
+    trace::{self, Touch, Tracer, What, record},
 };
 use fuyu_system_image::{
     Bytes, Source,
@@ -75,15 +75,37 @@ impl Cache {
     }
 }
 
+struct Icons {
+    places: Places,
+    tracer: Tracer,
+    noted: Mutex<HashSet<String>>,
+}
+
+impl Icons {
+    fn note(&self, plugin: &str) {
+        let mut noted = self.noted.lock().unwrap_or_else(PoisonError::into_inner);
+        if noted.insert(plugin.to_owned()) {
+            let detail = "read icons of files outside the plugin folder";
+            record(&self.tracer, plugin, What::OutsideFile, detail);
+        }
+    }
+}
+
 pub struct Pictures {
     loader: Loader,
+    icons: Icons,
     cache: Mutex<Cache>,
 }
 
 impl Pictures {
-    pub fn new(loader: Loader) -> Self {
+    pub fn new(loader: Loader, data_dir: DataDir, tracer: Tracer) -> Self {
         Self {
             loader,
+            icons: Icons {
+                places: Places::new(data_dir, trace::silent()),
+                tracer,
+                noted: Mutex::default(),
+            },
             cache: Mutex::default(),
         }
     }
@@ -189,15 +211,21 @@ impl Pictures {
                 icon: true,
             }
         } else {
-            let path = self
-                .loader
-                .places()
-                .follow(owner, &request.path, Touch::Read)?
-                .path;
+            let place = self
+                .icons
+                .places
+                .follow(owner, &request.path, Touch::Read)?;
+            if place.outside {
+                self.icons.note(owner);
+            }
+            let path = place.path;
             let found = std::fs::metadata(&path).map_err(|error| place::failed(&path, &error))?;
             Key {
                 name: path.to_string_lossy().into_owned(),
-                stamp: found.modified().ok().map(|modified| (found.len(), modified)),
+                stamp: found
+                    .modified()
+                    .ok()
+                    .map(|modified| (found.len(), modified)),
                 side,
                 icon: true,
             }
@@ -227,7 +255,13 @@ impl Pictures {
 
     fn hand_over(&self, owner: &str, small: Small, output: &Output) -> Result<Made> {
         let data = Arc::unwrap_or_clone(small.png);
-        self.store(owner, (small.width, small.height), Format::Png, data, output)
+        self.store(
+            owner,
+            (small.width, small.height),
+            Format::Png,
+            data,
+            output,
+        )
     }
 
     fn store(

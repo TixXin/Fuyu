@@ -9,7 +9,7 @@ use app_system_base::{
     path::to_slash,
     place::{DataDir, Places},
     test_dir::TestDir,
-    trace::Trace,
+    trace::{Trace, Tracer},
 };
 use fuyu_system_image::{
     Bytes, Rect, Source,
@@ -41,13 +41,11 @@ fn desk() -> Desk {
         let root = dir.join("data");
         Arc::new(move |plugin: &str| root.join(plugin))
     };
-    let places = Places::new(
-        data,
-        Arc::new(move |trace: Trace| heard.lock().unwrap().push(trace.detail)),
-    );
+    let tracer: Tracer = Arc::new(move |trace: Trace| heard.lock().unwrap().push(trace.detail));
+    let places = Places::new(Arc::clone(&data), Arc::clone(&tracer));
     let blobs = Blobs::new(dir.join("blobs"), places.clone());
     Desk {
-        pictures: Pictures::new(Loader::new(places, blobs.clone())),
+        pictures: Pictures::new(Loader::new(places, blobs.clone()), data, tracer),
         blobs,
         traced,
         dir,
@@ -242,7 +240,10 @@ fn mosaic_and_blur_change_only_their_area() {
         })],
     );
     let beside = soft.get_pixel(3, 4).0;
-    assert!(beside[0] < 3 && beside[2] > 250 && beside[3] > 0, "{beside:?}");
+    assert!(
+        beside[0] < 3 && beside[2] > 250 && beside[3] > 0,
+        "{beside:?}"
+    );
     assert_eq!(
         desk.refused(
             inline(&stripes),
@@ -292,7 +293,11 @@ fn pictures_are_joined_and_scrolled_views_keep_each_row_once() {
         desk.run(
             inline(&turned(0)),
             vec![Step::Stitch(Stitch {
-                with: vec![inline(&turned(60)), inline(&turned(60)), inline(&turned(130))],
+                with: vec![
+                    inline(&turned(60)),
+                    inline(&turned(60)),
+                    inline(&turned(130)),
+                ],
                 direction,
                 overlap: true,
             })],
@@ -335,7 +340,11 @@ fn files_go_in_and_out_and_outside_ones_are_written_down() {
     assert!(written.ends_with("data/a/out.jpg"), "{written}");
     let white = read(fs::read(&written).unwrap());
     assert!(white.get_pixel(0, 0).0[..3].iter().all(|&c| c > 230));
-    assert_eq!(desk.traced.lock().unwrap().len(), 1, "only the file outside");
+    assert_eq!(
+        desk.traced.lock().unwrap().len(),
+        1,
+        "only the file outside"
+    );
 
     let info = desk
         .pictures
@@ -363,7 +372,11 @@ fn files_go_in_and_out_and_outside_ones_are_written_down() {
 #[test]
 fn what_is_not_a_picture_or_too_big_is_refused() {
     let desk = desk();
-    let info = |source| desk.pictures.info("a", Probe { source }).map_err(|e| e.code);
+    let info = |source| {
+        desk.pictures
+            .info("a", Probe { source })
+            .map_err(|e| e.code)
+    };
     assert_eq!(
         info(Source::Bytes(Bytes(b"hello there".to_vec()))).unwrap_err(),
         Code::Invalid
@@ -381,14 +394,22 @@ fn what_is_not_a_picture_or_too_big_is_refused() {
     }
     huge.extend_from_slice(&[1, 0, 24, 0]);
     huge.extend_from_slice(&[0; 24]);
-    assert_eq!(info(Source::Bytes(Bytes(huge.clone()))).unwrap().width, 20_000);
+    assert_eq!(
+        info(Source::Bytes(Bytes(huge.clone()))).unwrap().width,
+        20_000
+    );
     assert_eq!(
         desk.refused(Source::Bytes(Bytes(huge)), Vec::new()),
         Code::Invalid
     );
     let noise = RgbaImage::from_fn(600, 600, |x, y| {
         let mixed = x.wrapping_mul(2_654_435_761) ^ y.wrapping_mul(2_246_822_519);
-        Rgba([(mixed >> 7) as u8, (mixed >> 13) as u8, (mixed >> 19) as u8, 255])
+        Rgba([
+            (mixed >> 7) as u8,
+            (mixed >> 13) as u8,
+            (mixed >> 19) as u8,
+            255,
+        ])
     });
     let request = Run {
         source: inline(&noise),
@@ -459,6 +480,12 @@ fn a_program_has_an_icon_of_the_asked_size() {
     assert!(icon.pixels().any(|pixel| pixel[3] == 255));
     assert!(icon.pixels().any(|pixel| pixel[3] == 0));
     assert_eq!(ask(explorer).unwrap().width, 48);
+    ask(to_slash(&std::env::current_exe().unwrap())).unwrap();
+    assert_eq!(
+        *desk.traced.lock().unwrap(),
+        ["read icons of files outside the plugin folder"],
+        "one record however many icons"
+    );
     assert_eq!(
         ask("C:/does/not/exist.exe".into()).unwrap_err().code,
         Code::NotFound

@@ -11,8 +11,9 @@ use fuyu_system_image::{image::ImageV1, ocr::OcrV1};
 use crate::trace::tracer;
 
 pub fn image(kernel: &Kernel, data_dir: DataDir, blobs: Blobs) -> Result<(), String> {
-    let loader = Loader::new(Places::new(data_dir, tracer(kernel)), blobs);
-    let pictures = Arc::new(ImageService(Arc::new(Pictures::new(loader.clone()))));
+    let loader = Loader::new(Places::new(data_dir.clone(), tracer(kernel)), blobs);
+    let pictures = Pictures::new(loader.clone(), data_dir, tracer(kernel));
+    let pictures = Arc::new(ImageService(Arc::new(pictures)));
     let reader = Arc::new(OcrService(Arc::new(Reader::new(loader))));
     kernel.system(
         "image",
