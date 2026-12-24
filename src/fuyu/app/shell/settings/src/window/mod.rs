@@ -11,7 +11,7 @@ use std::{collections::HashSet, mem, sync::Arc};
 use app_kit::{
     Lang, Theme,
     form::{Form, FormBrowse, FormEvent, FormSpec, Value},
-    input::{Input, InputSent, InputSpec},
+    input::{Input, InputSent, InputSpec, SendWhen},
     list::{List, ListEvent, ListSpec},
 };
 use app_shell_core::settings::IslandSettings;
@@ -72,7 +72,11 @@ impl SettingsWindow {
         let lang = Theme::of(cx).lang;
         let form = cx.new(|cx| Form::new(FormSpec::default(), cx));
         let search = cx.new(|cx| Input::new(looks(lang), window, cx));
-        let found = cx.new(|cx| List::new(ListSpec::default(), cx));
+        let found = cx.new(|cx| {
+            let mut found = List::new(ListSpec::default(), cx);
+            found.fed_by(Some(&search), cx);
+            found
+        });
         let heard = vec![
             cx.subscribe_in(&form, window, Self::hear),
             cx.subscribe_in(&form, window, Self::browse),
@@ -140,6 +144,12 @@ impl SettingsWindow {
                 this.rebuild(window, cx);
             });
         });
+    }
+
+    fn keep_place(&mut self, source: &dyn Source) {
+        if let Some(place) = self.place.take() {
+            source.set_place(place);
+        }
     }
 
     fn read_island(&mut self) {
@@ -395,6 +405,7 @@ fn looks(lang: Lang) -> InputSpec {
     InputSpec {
         name: Word::Search.shared(lang),
         placeholder: Word::Search.shared(lang),
+        send: SendWhen::Every,
         max_chars: 100,
         before: Some(frame::glass()),
         ..InputSpec::default()

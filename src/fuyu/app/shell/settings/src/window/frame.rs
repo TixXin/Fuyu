@@ -312,15 +312,6 @@ impl SettingsWindow {
         }
         cx.stop_propagation();
     }
-
-    fn steer(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let down = event.keystroke.key == "down" && !event.keystroke.modifiers.modified();
-        if down && !self.hits.is_empty() && self.search.read(cx).is_focused(window, cx) {
-            let list = gpui::Focusable::focus_handle(self.found.read(cx), cx);
-            window.focus(&list, cx);
-            cx.stop_propagation();
-        }
-    }
 }
 
 impl Render for SettingsWindow {
@@ -352,7 +343,6 @@ impl Render for SettingsWindow {
         div()
             .id("window")
             .size_full()
-            .capture_key_down(cx.listener(Self::steer))
             .on_key_down(cx.listener(Self::key))
             .child(stage(theme, frame))
     }

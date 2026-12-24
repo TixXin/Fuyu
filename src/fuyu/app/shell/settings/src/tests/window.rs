@@ -3,8 +3,7 @@ use std::sync::Arc;
 use app_kernel::Status;
 use app_kit::{Lang, Spec, Theme, install};
 use gpui::{
-    Entity, Focusable, Modifiers, Role, TestAppContext, VisualTestContext, accesskit, point, px,
-    size,
+    Entity, Modifiers, Role, TestAppContext, VisualTestContext, accesskit, point, px, size,
 };
 use serde_json::json;
 
@@ -13,7 +12,7 @@ use super::{
     source::{Said, Told, card, facts},
 };
 use crate::{
-    Act, SettingsWindow, Target,
+    Act, OpenSettings, SettingsWindow, Target, open,
     pages::{CHANGED, OVERVIEW, PLUGIN_SETTINGS, PLUGINS, SHORTCUTS},
 };
 
@@ -196,18 +195,45 @@ fn searching_finds_either_language_and_enter_goes_there(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
-fn the_arrow_walks_from_the_box_into_what_was_found(cx: &mut TestAppContext) {
+fn the_arrow_walks_through_what_was_found_and_enter_goes_there(cx: &mut TestAppContext) {
     let (_, shown, cx) = show(cx, Target::Overview, 980.0);
     cx.simulate_keystrokes("ctrl-k");
-    cx.simulate_input("tuck");
-    wait(cx);
-    cx.simulate_keystrokes("down");
+    cx.simulate_input("page arrows");
+    cx.simulate_keystrokes("backspace down enter");
     cx.run_until_parked();
-    let is_there = cx.update(|window, cx| {
-        let list = shown.read(cx).found.focus_handle(cx);
-        list.contains_focused(window, cx)
-    });
-    assert!(is_there);
+    assert_eq!(page(&shown, cx), "keys");
+    assert!(shown.read_with(cx, |shown, _| shown.query.is_empty()));
+}
+
+#[gpui::test]
+async fn the_place_is_kept_when_the_window_closes_and_when_the_program_ends(
+    cx: &mut TestAppContext,
+) {
+    for ends in [false, true] {
+        let told = Arc::new(Told::default());
+        cx.update(|cx| install(Theme::new(&Spec::default()), cx));
+        let source = Arc::clone(&told);
+        let opening = cx.update(|cx| {
+            let target = Target::Overview;
+            open(OpenSettings { source, target }, cx)
+        });
+        let window = opening.await.expect("it is a window");
+        cx.simulate_window_resize(window.into(), size(px(1_000.0), px(800.0)));
+        cx.run_until_parked();
+        assert!(lock(&told.place).is_none());
+        if ends {
+            cx.update(|cx| cx.shutdown());
+        } else {
+            window
+                .update(cx, |_, window, _| window.remove_window())
+                .expect("it is open");
+        }
+        cx.run_until_parked();
+        assert_eq!(
+            lock(&told.place).map(|place| (place.width, place.height)),
+            Some((1_000.0, 800.0))
+        );
+    }
 }
 
 #[gpui::test]

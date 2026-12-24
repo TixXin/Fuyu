@@ -80,10 +80,12 @@ pub fn open(
                 this.place = Some(now(window));
             })
             .detach();
-            cx.on_release(move |this, _| {
-                if let Some(place) = this.place {
-                    kept.set_place(place);
-                }
+            let left = Arc::clone(&source);
+            cx.on_release(move |this, _| this.keep_place(kept.as_ref()))
+                .detach();
+            cx.on_app_quit(move |this, _| {
+                this.keep_place(left.as_ref());
+                async {}
             })
             .detach();
             SettingsWindow::new(source, target, window, cx)
