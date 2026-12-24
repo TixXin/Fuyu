@@ -85,11 +85,11 @@ fn a_search_hands_over_every_letter_and_a_command_only_on_enter(cx: &mut TestApp
 #[gpui::test]
 fn escape_empties_a_search_before_it_reaches_what_is_around_it(cx: &mut TestAppContext) {
     let out: Log<&str> = Log::default();
-    for (send, left, first) in [(SendWhen::Every, "", vec![]), (SendWhen::Pause, "ab", vec!["out"])] {
+    for (send, escape_leaves, left, first) in [(SendWhen::Every, false, "", vec![]), (SendWhen::Every, true, "ab", vec!["out"]), (SendWhen::Pause, false, "ab", vec!["out"])] {
         let made: Rc<RefCell<Option<Entity<Input>>>> = Rc::default();
         let (given, told) = (Rc::clone(&made), out.clone());
         let cx = show(cx, move |window, cx| {
-            let spec = InputSpec { name: "搜索".into(), send, ..InputSpec::default() };
+            let spec = InputSpec { name: "搜索".into(), send, escape_leaves, ..InputSpec::default() };
             let input = given.borrow_mut().get_or_insert_with(|| cx.new(|cx| Input::new(spec, window, cx))).clone();
             let told = told.clone();
             div()

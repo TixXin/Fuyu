@@ -52,6 +52,10 @@ pub struct Input {
     /// 打开这一页就把光标放进来。
     #[serde(default, skip_serializing_if = "is_default")]
     pub autofocus: bool,
+    /// 框里有字时按 Esc 也不清空，直接交给外面（关小窗、收起岛）。
+    /// 不写时，每个字都交的框（`SendWhen::Every`）先清空，空着再按才交给外面。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub escape_leaves: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub max_chars: u32,
     /// 按停手或每次改动交字时用。
@@ -89,6 +93,12 @@ impl Input {
 
     pub fn autofocus(mut self) -> Self {
         self.autofocus = true;
+        self
+    }
+
+    /// 有字时按一次 Esc 就离开，不先清空。
+    pub fn escape_leaves(mut self) -> Self {
+        self.escape_leaves = true;
         self
     }
 

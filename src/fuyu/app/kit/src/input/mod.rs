@@ -33,6 +33,7 @@ pub struct InputSpec {
     pub send: SendWhen,
     pub history: bool,
     pub autofocus: bool,
+    pub escape_leaves: bool,
     pub max_chars: usize,
     pub disabled: bool,
     pub before: Option<Draw>,
@@ -277,7 +278,7 @@ impl Input {
     }
 
     fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.spec.send != SendWhen::Every || self.spec.disabled || self.state.read(cx).is_composing() || self.text(cx).is_empty() {
+        if self.spec.send != SendWhen::Every || self.spec.escape_leaves || self.spec.disabled || self.state.read(cx).is_composing() || self.text(cx).is_empty() {
             return false;
         }
         self.put(String::new(), window, cx);

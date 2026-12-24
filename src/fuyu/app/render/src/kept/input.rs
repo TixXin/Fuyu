@@ -111,6 +111,7 @@ fn spec(made: &view::Input, at: &At) -> InputSpec {
         },
         history: made.history,
         autofocus: made.autofocus,
+        escape_leaves: made.escape_leaves,
         max_chars: made.max_chars as usize,
         disabled: false,
         before: slot(made.before.as_deref(), "before", at),
