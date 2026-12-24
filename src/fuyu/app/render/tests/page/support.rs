@@ -1,0 +1,113 @@
+use std::{cell::RefCell, rc::Rc, time::Duration};
+
+use app_kit::{Spec, Theme, install, stage};
+use app_render::{Event, Page};
+use fuyu_view::Node;
+use gpui::{
+    AppContext, Context, Entity, IntoElement, KeyUpEvent, Keystroke, Modifiers, Render, Role, TestAppContext, VisualTestContext, Window, accesskit,
+    point, px, size,
+};
+use serde_json::{Value, json};
+
+struct Root {
+    page: Entity<Page>,
+}
+
+impl Render for Root {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        stage(Theme::of(cx), self.page.clone())
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct Told(Rc<RefCell<Vec<Value>>>);
+
+impl Told {
+    pub fn take(&self) -> Vec<Value> {
+        std::mem::take(&mut self.0.borrow_mut())
+    }
+}
+
+fn plain(event: Event) -> Value {
+    match event {
+        Event::Act(act) => serde_json::to_value(act).expect("an act is json"),
+        Event::Rows { list, from, to } => json!({ "rows": list, "from": from, "to": to }),
+        Event::Drive { channel, value } => json!({ "drive": channel, "value": value }),
+        Event::Link(url) => json!({ "link": url }),
+    }
+}
+
+pub fn act(action: &str, value: impl Into<Value>) -> Value {
+    json!({ "action": format!("\"{action}\""), "value": value.into() })
+}
+
+pub fn show(cx: &mut TestAppContext, tree: impl Into<Node>) -> (Entity<Page>, Told, &mut VisualTestContext) {
+    let told = Told::default();
+    let given = told.clone();
+    cx.update(|cx| install(Theme::new(&Spec::default()), cx));
+    let (root, cx) = cx.add_window_view(|_, cx| Root { page: cx.new(|_| Page::new(move |event| given.0.borrow_mut().push(plain(event)))) });
+    cx.simulate_resize(size(px(420.0), px(800.0)));
+    cx.simulate_accessibility_activation();
+    let page = cx.update(|_, cx| root.read(cx).page.clone());
+    set(&page, cx, tree);
+    (page, told, cx)
+}
+
+pub fn set(page: &Entity<Page>, cx: &mut VisualTestContext, tree: impl Into<Node>) {
+    let tree = tree.into();
+    cx.update(|window, cx| page.update(cx, |page, cx| page.set(tree, window, cx)));
+    cx.run_until_parked();
+    cx.redraw();
+}
+
+pub trait Seen {
+    fn redraw(&mut self);
+    fn nodes(&mut self) -> Vec<accesskit::Node>;
+    fn node(&mut self, role: Role, label: &str) -> Option<accesskit::Node>;
+    fn press(&mut self, role: Role, label: &str);
+    fn wait(&mut self, millis: u64);
+    fn keys(&mut self, keys: &'static str);
+
+    fn need(&mut self, role: Role, label: &str) -> accesskit::Node {
+        let there: Vec<_> = self.nodes().iter().map(|node| format!("{:?} {:?}", node.role(), node.label())).collect();
+        self.node(role, label).unwrap_or_else(|| panic!("no {role:?} {label:?} in {there:?}"))
+    }
+}
+
+impl Seen for VisualTestContext {
+    fn redraw(&mut self) {
+        self.update(|window, _| window.refresh());
+        self.run_until_parked();
+    }
+
+    fn nodes(&mut self) -> Vec<accesskit::Node> {
+        self.redraw();
+        self.update(|window, _| window.last_a11y_tree_update().map(|tree| tree.nodes.iter().map(|(_, node)| node.clone()).collect()).unwrap_or_default())
+    }
+
+    fn node(&mut self, role: Role, label: &str) -> Option<accesskit::Node> {
+        self.nodes().into_iter().find(|node| node.role() == role && node.label() == Some(label))
+    }
+
+    fn press(&mut self, role: Role, label: &str) {
+        let bounds = self.need(role, label).bounds().expect("a drawn node has bounds");
+        let scale = self.update(|window, _| f64::from(window.scale_factor()));
+        let middle = point(px(((bounds.x0 + bounds.x1) / 2.0 / scale) as f32), px(((bounds.y0 + bounds.y1) / 2.0 / scale) as f32));
+        self.simulate_click(middle, Modifiers::default());
+        self.run_until_parked();
+    }
+
+    fn wait(&mut self, millis: u64) {
+        self.executor().advance_clock(Duration::from_millis(millis));
+        self.run_until_parked();
+    }
+
+    fn keys(&mut self, keys: &'static str) {
+        for key in keys.split(' ') {
+            self.simulate_keystrokes(key);
+            let keystroke = Keystroke::parse(key).unwrap_or_else(|_| panic!("no key {key}"));
+            self.simulate_event(KeyUpEvent { keystroke });
+            self.run_until_parked();
+        }
+    }
+}

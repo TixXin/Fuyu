@@ -1,0 +1,93 @@
+mod form;
+mod input;
+mod list;
+
+use std::{collections::{HashMap, HashSet}, ops::Range};
+
+use app_kit::Live;
+use gpui::{AppContext, Context, Entity, SharedString, Window};
+
+use crate::{at::At, page::Page, walk::{Found, walk, walk_row}};
+
+pub(crate) use form::{FormKept, FormKey};
+pub(crate) use input::InputKept;
+pub(crate) use list::ListKept;
+
+#[derive(Default)]
+pub(crate) struct Kept {
+    pub inputs: HashMap<String, InputKept>,
+    pub forms: HashMap<FormKey, FormKept>,
+    pub lists: HashMap<String, ListKept>,
+    pub lives: HashMap<String, Entity<Live>>,
+}
+
+pub(crate) enum Renew {
+    All,
+    Rows(SharedString, Range<usize>),
+}
+
+impl Page {
+    pub(crate) fn keep(&mut self, renew: &Renew, window: &mut Window, cx: &mut Context<Self>) {
+        let tree = self.tree.clone();
+        let all = matches!(renew, Renew::All);
+        let top = At::top(&self.shared);
+        let mut sources = Vec::new();
+        let mut rows = Vec::new();
+        let mut empties = Vec::new();
+        for (name, list) in &self.kept.lists {
+            empties.extend(list.empty.clone());
+            for (place, held) in list.rows.iter().filter(|(_, held)| held.stateful) {
+                let new = match renew {
+                    Renew::All => true,
+                    Renew::Rows(changed, range) => changed == name && range.contains(place),
+                };
+                rows.push((SharedString::from(name.clone()), held.row.clone(), new));
+            }
+        }
+        if let Some(tree) = &tree {
+            walk(tree, &mut |found| sources.push((found, None, all)));
+        }
+        for empty in &empties {
+            walk(empty, &mut |found| sources.push((found, None, all)));
+        }
+        for (list, row, new) in &rows {
+            let place = (list.clone(), SharedString::from(row.id.clone()));
+            walk_row(row, &mut |found| sources.push((found, Some(place.clone()), *new)));
+        }
+
+        let mut inputs = HashSet::new();
+        let mut forms = HashSet::new();
+        let mut lives = HashSet::new();
+        let mut counted = HashMap::<(Option<(SharedString, SharedString)>, String), usize>::new();
+        self.shared.drawn.borrow_mut().forms.clear();
+        for (found, row, new) in sources {
+            let at = At { row: row.clone(), ..top.clone() };
+            match found {
+                Found::Input(input) => {
+                    inputs.insert(input.key.clone());
+                    self.keep_input(input, at, new, window, cx);
+                }
+                Found::Form(form) => {
+                    let ordinal = counted.entry((row.clone(), form.on.0.clone())).or_default();
+                    let key = FormKey { row, action: form.on.0.clone(), ordinal: *ordinal };
+                    *ordinal += 1;
+                    forms.insert(key.clone());
+                    let entity = self.keep_form(key, form, &at, new, window, cx);
+                    self.shared.drawn.borrow_mut().forms.insert(std::ptr::from_ref(form).addr(), entity);
+                }
+                Found::Channel(channel) => {
+                    lives.insert(channel.to_owned());
+                    self.kept.lives.entry(channel.to_owned()).or_insert_with(|| cx.new(|_| Live::default()));
+                }
+                Found::List(_) => {}
+            }
+        }
+        self.kept.inputs.retain(|key, _| inputs.contains(key));
+        self.kept.forms.retain(|key, _| forms.contains(key));
+        self.kept.lives.retain(|channel, _| lives.contains(channel));
+        let mut drawn = self.shared.drawn.borrow_mut();
+        drawn.inputs = self.kept.inputs.iter().map(|(key, kept)| (key.clone(), kept.entity.clone())).collect();
+        drawn.lists = self.kept.lists.iter().map(|(name, kept)| (name.clone(), kept.entity.clone())).collect();
+        drawn.lives = self.kept.lives.clone();
+    }
+}

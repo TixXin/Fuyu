@@ -1,0 +1,88 @@
+use app_kit::{Opt, Size, Tone, badge::BadgeKind, icon::IconSource, text::Span, time_text::Clock};
+use fuyu_view as view;
+use gpui::SharedString;
+
+use crate::at::At;
+
+pub(crate) fn tone(tone: view::Tone) -> Tone {
+    match tone {
+        view::Tone::Plain => Tone::Plain,
+        view::Tone::Dim => Tone::Dim,
+        view::Tone::Accent => Tone::Accent,
+        view::Tone::Good => Tone::Good,
+        view::Tone::Warn => Tone::Warn,
+        view::Tone::Danger => Tone::Danger,
+        view::Tone::Info => Tone::Info,
+    }
+}
+
+pub(crate) fn size(size: view::Size) -> Size {
+    match size {
+        view::Size::None => Size::None,
+        view::Size::Xs => Size::Xs,
+        view::Size::S => Size::S,
+        view::Size::M => Size::M,
+        view::Size::L => Size::L,
+        view::Size::Xl => Size::Xl,
+    }
+}
+
+fn swatch(text: &str) -> Option<u32> {
+    let digits = text.strip_prefix('#').unwrap_or(text);
+    (digits.len() == 6 && digits.bytes().all(|byte| byte.is_ascii_hexdigit())).then(|| u32::from_str_radix(digits, 16).ok()).flatten()
+}
+
+pub(crate) fn icon(source: &view::IconSource, at: &At) -> IconSource {
+    let unknown = || IconSource::Name(SharedString::default());
+    match source {
+        view::IconSource::Name(name) => IconSource::Name(name.clone().into()),
+        view::IconSource::Emoji(emoji) => IconSource::Emoji(emoji.clone().into()),
+        view::IconSource::Asset(path) => at.svg(path).map_or_else(unknown, IconSource::Svg),
+        view::IconSource::FileType(ending) => IconSource::FileType(ending.clone().into()),
+        view::IconSource::Swatch(color) => swatch(color).map_or_else(unknown, IconSource::Swatch),
+    }
+}
+
+pub(crate) fn badge(kind: &view::BadgeKind) -> BadgeKind {
+    match kind {
+        view::BadgeKind::Text(text) => BadgeKind::Text(text.clone().into()),
+        view::BadgeKind::Count(count) => BadgeKind::Count(*count),
+        view::BadgeKind::Dot => BadgeKind::Dot,
+        view::BadgeKind::Key(keys) => BadgeKind::Key(keys.clone().into()),
+    }
+}
+
+pub(crate) fn span(span: &view::Span) -> Span {
+    Span {
+        text: span.text.clone().into(),
+        bold: span.bold,
+        mark: span.mark,
+        link: span.link.clone().into(),
+        tone: (span.tone != view::Tone::Plain).then(|| tone(span.tone)),
+    }
+}
+
+pub(crate) fn clock(clock: &view::Clock) -> Clock {
+    let zone = |zone: &String| (!zone.is_empty()).then(|| SharedString::from(zone.clone()));
+    match clock {
+        view::Clock::Countdown(until) => Clock::Countdown(*until),
+        view::Clock::Elapsed(from) => Clock::Elapsed(*from),
+        view::Clock::Ago(at) => Clock::Ago(*at),
+        view::Clock::At { at, zone: own } => Clock::At { at: *at, zone: zone(own) },
+        view::Clock::Now { zone: own } => Clock::Now { zone: zone(own) },
+        view::Clock::Held(millis) => Clock::Held(*millis),
+    }
+}
+
+pub(crate) fn options(options: &[view::Opt], at: &At) -> Vec<Opt> {
+    options
+        .iter()
+        .map(|option| Opt {
+            id: option.id.clone().into(),
+            label: option.label.clone().into(),
+            hint: option.hint.clone().into(),
+            icon: option.icon.as_ref().map(|source| icon(source, at)),
+            group: option.group.clone().into(),
+        })
+        .collect()
+}

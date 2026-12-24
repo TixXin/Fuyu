@@ -251,6 +251,13 @@ version = "0.1.0"
 [[package]]
 name = "app-render"
 version = "0.1.0"
+dependencies = [
+ "app-kit",
+ "fuyu-api",
+ "fuyu-view",
+ "gpui",
+ "serde_json",
+]
 
 [[package]]
 name = "app-sandbox"
