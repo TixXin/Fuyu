@@ -5,7 +5,11 @@ use std::{
 
 use app_kernel::home::Search;
 
-pub const NAME: &str = "com.tixxin.fuyu-next.dev";
+const DEVELOPING: &str = "com.tixxin.fuyu-next.dev";
+pub const NAME: &str = match option_env!("FUYU_RELEASE_NAME") {
+    Some(name) => name,
+    None => DEVELOPING,
+};
 pub const HOME: &str = "FUYU_NEXT_HOME";
 const PLUGINS: &str = "FUYU_NEXT_PLUGINS";
 
@@ -54,6 +58,10 @@ impl Places {
         self.data.join("crashes.json")
     }
 
+    pub fn sounds(&self) -> PathBuf {
+        self.data.join("sounds")
+    }
+
     pub fn engine(&self) -> PathBuf {
         self.data.join("engine")
     }
@@ -67,12 +75,22 @@ impl Places {
     }
 }
 
+pub fn passwords() -> String {
+    space(NAME)
+}
+
+fn space(name: &str) -> String {
+    format!("{name}.")
+}
+
 fn stamp(path: &Path) -> u64 {
     path.to_string_lossy().to_lowercase().bytes().fold(0xcbf2_9ce4_8422_2325, |sum, byte| (sum ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3))
 }
 
 #[cfg(test)]
 mod tests {
+    use app_system_machine::secrets::RELEASE_SPACE;
+
     use super::*;
 
     const HERE: &str = if cfg!(windows) { "C:\\here" } else { "/here" };
@@ -103,6 +121,14 @@ mod tests {
         std::fs::remove_dir_all(program.join("data")).unwrap();
         std::fs::write(program.join("data"), "a file where the folder should be").unwrap();
         assert_eq!(find(), Err(Missing::Blocked(program.join("data"))));
+    }
+
+    #[test]
+    fn a_development_build_never_reaches_the_passwords_of_the_installed_one() {
+        let ours = space(DEVELOPING);
+        assert!(!ours.starts_with(RELEASE_SPACE) && !RELEASE_SPACE.starts_with(&ours));
+        assert_eq!(space("com.tixxin.fuyu"), RELEASE_SPACE);
+        assert_eq!(passwords(), space(NAME));
     }
 
     #[test]

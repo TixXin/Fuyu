@@ -2,6 +2,7 @@
 
 mod app;
 mod bundled;
+mod chime;
 mod crash;
 mod dialog;
 mod engine;

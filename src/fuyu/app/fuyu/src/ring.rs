@@ -13,6 +13,7 @@ use gpui::{AnyElement, App, Pixels, Size, Window};
 
 use crate::{
     app::{Event, Running},
+    chime::Chime,
     words::{Lang, Word},
 };
 
@@ -27,16 +28,23 @@ pub enum Ring {
     Over { owner: String, id: String },
 }
 
-pub struct Bells(pub UnboundedSender<Event>);
+pub struct Bells {
+    pub events: UnboundedSender<Event>,
+    pub chime: Arc<Chime>,
+}
 
 impl DueSink for Bells {
     fn due(&self, owner: &str, due: &Due, notice: &Notice) {
+        if let Some(sound) = &notice.sound {
+            self.chime.ring(&key(owner, &due.id), sound, notice.repeat);
+        }
         let ring = Ring::Rang { owner: owner.to_owned(), id: due.id.clone(), at: due.fired_ms, notice: notice.clone() };
-        drop(self.0.unbounded_send(Event::Ring(ring)));
+        drop(self.events.unbounded_send(Event::Ring(ring)));
     }
 
     fn dismiss(&self, owner: &str, id: &str) {
-        drop(self.0.unbounded_send(Event::Ring(Ring::Over { owner: owner.to_owned(), id: id.to_owned() })));
+        self.chime.hush(&key(owner, id));
+        drop(self.events.unbounded_send(Event::Ring(Ring::Over { owner: owner.to_owned(), id: id.to_owned() })));
     }
 }
 

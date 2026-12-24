@@ -26,6 +26,7 @@ app-system-integration.workspace = true
 futures.workspace = true
 fuyu-api.workspace = true
 fuyu-system-base.workspace = true
+fuyu-system-sound.workspace = true
 fuyu-view.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
