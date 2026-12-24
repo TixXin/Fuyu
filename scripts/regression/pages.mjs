@@ -25,6 +25,7 @@ export const PAGES = [
   "island/island-surface-ambient.html?test=1",
   "system/dev-build.html",
   "system/battery-chip.html",
+  "system/memory-top.html",
   "system/peripheral-battery.html",
   "island/drag-grid.html?test=1",
   "island/panel-drag.html?test=1",
