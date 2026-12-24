@@ -14,7 +14,7 @@ use app_system_base::{
 use fuyu_system_integration::notify::{MAX_TEXT, Notices, Rule};
 use serde_json::{Value, from_value, json};
 
-use super::*;
+use super::{super::known::LOOKS_BETWEEN_READS, *};
 
 #[derive(Clone)]
 struct Toast {
@@ -197,11 +197,38 @@ fn it_is_sent_again_only_when_it_changed() {
     others.look();
     assert!(chat.take().is_empty());
     fake.state().toasts[0].texts = vec!["changed in place".into()];
-    others.look();
+    for _ in 1..LOOKS_BETWEEN_READS {
+        others.look();
+    }
     assert_eq!(last(&chat).notices[0].texts, ["changed in place"]);
     fake.state().toasts.clear();
     others.look();
     assert_eq!(ids(&last(&chat)), [0; 0]);
+}
+
+#[test]
+fn the_texts_of_a_known_notification_are_read_again_only_now_and_then() {
+    let fake = FakeCenter::holding(vec![toast(1, 100, "Chat", "one")]);
+    let others = Others::new(fake.clone(), NEVER_AGAIN);
+    let chat = Heard::default();
+    let _chat = others.watch(from("Chat"), chat.out());
+    assert_eq!(ids(&first(&chat)), [1]);
+    for _ in 1..LOOKS_BETWEEN_READS {
+        others.look();
+    }
+    assert_eq!(fake.counts(), (1, 1));
+    fake.state().toasts.push(toast(2, 200, "Chat", "two"));
+    others.look();
+    assert_eq!(last(&chat).notices[1].texts, ["two"]);
+    assert_eq!(fake.counts(), (2, 3));
+    let mut late = toast(3, 300, "Chat", "");
+    late.texts.clear();
+    fake.state().toasts.push(late);
+    others.look();
+    assert!(last(&chat).notices[2].texts.is_empty());
+    fake.state().toasts[2].texts = vec!["three".into()];
+    others.look();
+    assert_eq!(last(&chat).notices[2].texts, ["three"]);
 }
 
 #[test]

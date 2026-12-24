@@ -156,11 +156,12 @@ impl Others {
             if wanting.is_empty() {
                 return;
             }
+            let read = || shown.texts().into_iter().map(shortened).collect();
             let notice = Notice {
                 id: key.id,
                 sender,
                 at_ms: key.at_ms,
-                texts: shown.texts().into_iter().map(shortened).collect(),
+                texts: known.texts(key, read),
             };
             for index in wanting {
                 found[index].notices.push(notice.clone());
