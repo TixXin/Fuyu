@@ -1,6 +1,7 @@
 use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
+    path::PathBuf,
     rc::Rc,
     sync::Arc,
 };
@@ -9,6 +10,7 @@ use app_kernel::{Kernel, News};
 use app_render::{Event, Page};
 use app_shell_settings::{PAGE, SettingsPage};
 use app_shell_ui::{Deed, Host, Island, PageEntry};
+use app_system_base::blob::Blobs;
 use fuyu_api::{Point, Surface, UserAct};
 use fuyu_view::{Action, Node, Rows};
 use futures::{
@@ -27,6 +29,7 @@ pub enum Msg {
     Drawn { at: At, tree: Box<Node> },
     Rows { at: At, list: String, rows: Rows },
     Built { plugin: Arc<str>, failure: Option<String> },
+    Stores { blobs: Blobs, data: PathBuf },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -50,6 +53,11 @@ impl At {
 pub struct Teller(UnboundedSender<Msg>);
 
 impl Teller {
+    #[cfg_attr(test, allow(dead_code))]
+    pub fn stores(&self, blobs: Blobs, data: PathBuf) {
+        drop(self.0.unbounded_send(Msg::Stores { blobs, data }));
+    }
+
     pub fn ready(&self, kernel: Arc<Kernel>) {
         drop(self.0.unbounded_send(Msg::Ready(kernel)));
     }
@@ -76,6 +84,7 @@ pub struct Bridge {
     pub(super) room: Cell<(u32, u32)>,
     pub(super) popups: RefCell<HashMap<At, Held>>,
     pub(super) settings: RefCell<Option<Entity<SettingsPage>>>,
+    pub(super) data: RefCell<Option<PathBuf>>,
     pub(super) chinese: bool,
 }
 
@@ -95,6 +104,7 @@ impl Bridge {
             room: Cell::new((640, 360)),
             popups: RefCell::default(),
             settings: RefCell::default(),
+            data: RefCell::default(),
             chinese,
         };
         (Rc::new(bridge), Teller(inbox))
@@ -123,7 +133,7 @@ impl Bridge {
             return view;
         }
         let (inbox, told) = (self.inbox.clone(), at.clone());
-        let (assets, pictures) = (assets::following(kernel, at.plugin.clone()), pictures::given(assets::pictures(kernel, at.plugin.clone())));
+        let (assets, pictures) = (assets::following(kernel, at.plugin.clone()), pictures::given(assets::pictures(kernel, at.plugin.clone(), self.data.borrow().clone())));
         let tallest = self.tallest_list(at);
         let view = cx.new(|_| {
             let page = Page::new(move |event| drop(inbox.unbounded_send(Msg::Told { at: told.clone(), event }))).svgs(assets).pictures(pictures);

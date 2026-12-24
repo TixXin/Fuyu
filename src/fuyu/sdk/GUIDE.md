@@ -184,7 +184,8 @@ image("assets/cover.png", "封面").width(80).ratio(1.0).radius(Radius::Pill).on
 image("assets/shot.jpg", "截图").contain().tallest(200)
 ```
 
-- 第一个参数是**插件包里**的路径，和 `IconSource::Asset` 一样；只认 png、jpg、webp、gif（会动）、svg、bmp，一张最多 16 MB。数据目录里的文件、网上的图现在放不了。
+- 第一个参数是**插件包里**的路径，和 `IconSource::Asset` 一样；只认 png、jpg、webp、gif（会动）、svg、bmp，一张最多 16 MB。
+- 还认两种写法：`"data:thumbs/a.png"` 是插件自己数据目录里的文件；`"blob:7"` 是 `blob/v1` 里自己手上的 7 号（按内容认格式）。别的本机路径和网上的图放不了。
 - 第二个参数是读屏名字，必须填。
 - 不填 `.width` 就撑满给它的地方。**放在列表行里（`.lead`、`.trail`）要填宽**，不然没有地方可画。
 - 不填 `.ratio` 照图片本身的。默认铺满、多出来的裁掉；`.contain()` 整张放全。
@@ -193,7 +194,7 @@ image("assets/shot.jpg", "截图").contain().tallest(200)
 
 ### 看图框
 
-能缩放、拖动、旋转着看的一张图，图同样是包里的：
+能缩放、拖动、旋转着看的一张图，图的写法和上面一样：
 
 ```rust
 viewer("assets/map.png", "地图").height(360).on_turn(Act::Turned)

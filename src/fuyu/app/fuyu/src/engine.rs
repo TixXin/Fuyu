@@ -197,6 +197,9 @@ impl Engine {
         usable("databases", system::data(&kernel, folder.clone()));
         let passing = home.join("blobs");
         let blobs = usable("blobs", system::blob(&kernel, passing.clone(), folder.clone()));
+        if let Some(blobs) = &blobs {
+            setup.teller.stores(blobs.clone(), root.clone());
+        }
         usable("text", system::text(&kernel));
         if let Some(blobs) = &blobs {
             usable("files", system::fs(&kernel, folder.clone(), blobs.clone()));

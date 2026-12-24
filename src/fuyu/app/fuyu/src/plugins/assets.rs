@@ -6,6 +6,8 @@ use std::{
 use app_kernel::Kernel;
 use gpui::SharedString;
 
+use super::pictures;
+
 const MOST: u64 = 1 << 20;
 
 fn inside(folder: &Path, path: &str) -> Option<PathBuf> {
@@ -23,9 +25,21 @@ fn current(kernel: &Arc<Kernel>, plugin: Arc<str>) -> impl Fn() -> Option<PathBu
     move || folder(&*kernel.upgrade()?, &plugin)
 }
 
-pub fn pictures(kernel: &Arc<Kernel>, plugin: Arc<str>) -> impl Fn(&str) -> Option<SharedString> + 'static {
-    let folder = current(kernel, plugin);
-    move |path| inside(&folder()?, path)?.into_os_string().into_string().ok().map(SharedString::from)
+pub fn pictures(kernel: &Arc<Kernel>, plugin: Arc<str>, data: Option<PathBuf>) -> impl Fn(&str) -> Option<SharedString> + 'static {
+    let folder = current(kernel, plugin.clone());
+    let own = data.map(|root| root.join(&*plugin));
+    move |path| picture(&plugin, own.as_deref(), &folder, path)
+}
+
+fn picture(plugin: &str, data: Option<&Path>, package: &dyn Fn() -> Option<PathBuf>, path: &str) -> Option<SharedString> {
+    if let Some(id) = path.strip_prefix("blob:") {
+        return id.parse().ok().map(|id| pictures::of_blob(plugin, id));
+    }
+    let file = match path.strip_prefix("data:") {
+        Some(rest) => inside(data?, rest),
+        None => inside(&package()?, path),
+    };
+    file?.into_os_string().into_string().ok().map(SharedString::from)
 }
 
 pub fn of(kernel: &Kernel, plugin: &str) -> impl Fn(&str) -> Option<Arc<[u8]>> + 'static {
@@ -60,6 +74,20 @@ mod tests {
         assert_eq!(read("a.svg").as_deref(), Some(&b"old"[..]));
         at.replace(new.path().to_path_buf());
         assert_eq!(read("a.svg").as_deref(), Some(&b"new"[..]));
+    }
+
+    #[test]
+    fn a_picture_may_come_from_the_package_the_data_folder_or_a_blob() {
+        let package = || Some(PathBuf::from("package"));
+        let find = |path: &str| picture("@a/one", Some(Path::new("data")), &package, path);
+        let file = |folder: &str, rest: &str| Some(SharedString::from(Path::new(folder).join(rest).display().to_string()));
+        assert_eq!(find("a.png"), file("package", "a.png"));
+        assert_eq!(find("data:thumbs/a.png"), file("data", "thumbs/a.png"));
+        assert_eq!(find("blob:7"), Some(pictures::of_blob("@a/one", 7)));
+        for refused in ["data:../other/a.png", "data:C:/a.png", "blob:", "blob:x"] {
+            assert_eq!(find(refused), None, "{refused}");
+        }
+        assert_eq!(picture("@a/one", None, &package, "data:a.png"), None);
     }
 
     #[test]

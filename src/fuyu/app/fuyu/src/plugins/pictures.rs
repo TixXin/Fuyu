@@ -1,12 +1,29 @@
 use std::{cell::RefCell, collections::HashSet, path::Path, rc::Rc};
 
 use app_kit::image::{Decoded, Frame, Trouble, Wanted, serve_pictures};
+use app_system_base::blob::Blobs;
 use gpui::{App, Image, ImageFormat, SharedString, SvgRenderer, Task};
 
 const MOST_FILE: u64 = 16 << 20;
 const MOST_KEPT: usize = 64 << 20;
 
+const BLOB: &str = "blob\n";
+
 thread_local!(static GIVEN: RefCell<HashSet<SharedString>> = RefCell::default());
+thread_local!(static BLOBS: RefCell<Option<Blobs>> = RefCell::default());
+
+pub fn lend(blobs: Blobs) {
+    BLOBS.set(Some(blobs));
+}
+
+pub fn of_blob(plugin: &str, id: u64) -> SharedString {
+    format!("{BLOB}{id}\n{plugin}").into()
+}
+
+fn blob_of(key: &str) -> Option<(u64, &str)> {
+    let (id, plugin) = key.strip_prefix(BLOB)?.split_once('\n')?;
+    Some((id.parse().ok()?, plugin))
+}
 
 pub fn given(find: impl Fn(&str) -> Option<SharedString> + 'static) -> impl Fn(&str) -> Option<SharedString> + 'static {
     move |path| find(path).inspect(|key| GIVEN.with_borrow_mut(|given| { given.insert(key.clone()); }))
@@ -34,6 +51,18 @@ fn format(path: &Path) -> Option<ImageFormat> {
     })
 }
 
+fn sniffed(bytes: &[u8]) -> Option<ImageFormat> {
+    Some(match image::guess_format(bytes) {
+        Ok(image::ImageFormat::Png) => ImageFormat::PNG,
+        Ok(image::ImageFormat::Jpeg) => ImageFormat::JPEG,
+        Ok(image::ImageFormat::WebP) => ImageFormat::WEBP,
+        Ok(image::ImageFormat::Gif) => ImageFormat::GIF,
+        Ok(image::ImageFormat::Bmp) => ImageFormat::BMP,
+        _ if bytes.trim_ascii_start().starts_with(b"<") => ImageFormat::SVG,
+        _ => return None,
+    })
+}
+
 fn within(width: u32, height: u32, bgra: Vec<u8>, longest: Option<u32>) -> Option<(u32, u32, Vec<u8>)> {
     let long = width.max(height);
     let Some(most) = longest.filter(|most| long > *most) else { return Some((width, height, bgra)) };
@@ -50,6 +79,19 @@ fn decode(path: &Path, longest: Option<u32>, svg: SvgRenderer) -> Result<Decoded
     }
     let format = format(path).ok_or(Trouble::Broken)?;
     let bytes = std::fs::read(path).map_err(|_| Trouble::Missing)?;
+    unpack(format, bytes, longest, svg)
+}
+
+fn held(blobs: &Blobs, plugin: &str, id: u64, longest: Option<u32>, svg: SvgRenderer) -> Result<Decoded, Trouble> {
+    let bytes = blobs.bytes(plugin, id).map_err(|_| Trouble::Missing)?;
+    if bytes.len() as u64 > MOST_FILE {
+        return Err(Trouble::TooBig);
+    }
+    let format = sniffed(&bytes).ok_or(Trouble::Broken)?;
+    unpack(format, bytes.to_vec(), longest, svg)
+}
+
+fn unpack(format: ImageFormat, bytes: Vec<u8>, longest: Option<u32>, svg: SvgRenderer) -> Result<Decoded, Trouble> {
     let picture = Image::from_bytes(format, bytes).to_image_data(svg).map_err(|_| Trouble::Broken)?;
     let natural = picture.size(0);
     let side = |value: i32| u32::try_from(value).map_err(|_| Trouble::Broken);
@@ -71,7 +113,13 @@ fn load(wanted: Wanted, cx: &mut App) -> Task<Result<Decoded, Trouble>> {
         return Task::ready(Err(trouble));
     }
     let svg = cx.svg_renderer();
-    cx.background_executor().spawn(async move { decode(Path::new(wanted.key.as_ref()), wanted.longest, svg) })
+    let blobs = BLOBS.with_borrow(Clone::clone);
+    cx.background_executor().spawn(async move {
+        match blob_of(&wanted.key) {
+            Some((id, plugin)) => held(&blobs.ok_or(Trouble::Missing)?, plugin, id, wanted.longest, svg),
+            None => decode(Path::new(wanted.key.as_ref()), wanted.longest, svg),
+        }
+    })
 }
 
 pub fn serve(cx: &mut App) {
@@ -80,6 +128,9 @@ pub fn serve(cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use app_system_base::place::Places;
     use gpui::TestAppContext;
 
     use super::*;
@@ -93,6 +144,32 @@ mod tests {
         assert_eq!(find("a.png").as_deref(), Some("home/a.png"));
         assert_eq!(gate("home/a.png"), Ok(()));
         assert_eq!(gate(""), Err(Trouble::Missing));
+    }
+
+    #[test]
+    fn a_blob_key_names_its_owner_and_the_bytes_say_what_they_are() {
+        assert_eq!(blob_of(&of_blob("@a/one", 7)), Some((7, "@a/one")));
+        assert_eq!(blob_of("home/blob/7"), None);
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::new(1, 1).write_to(&mut png, image::ImageFormat::Png).expect("a png");
+        assert_eq!(sniffed(png.get_ref()), Some(ImageFormat::PNG));
+        assert_eq!(sniffed(b"  <svg/>"), Some(ImageFormat::SVG));
+        assert_eq!(sniffed(b"text"), None);
+    }
+
+    #[gpui::test]
+    fn a_blob_is_drawn_only_for_the_plugin_that_holds_it(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().expect("a folder");
+        let data = folder.path().to_path_buf();
+        let places = Places::new(Arc::new(move |plugin: &str| data.join(plugin)), Arc::new(|_| {}));
+        let blobs = Blobs::new(folder.path().join("spill"), places);
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::new(3, 2).write_to(&mut png, image::ImageFormat::Png).expect("a png");
+        let id = blobs.put("@a/one", png.into_inner()).expect("kept");
+        let svg = cx.update(|cx| cx.svg_renderer());
+        let own = held(&blobs, "@a/one", id, None, svg.clone()).expect("decoded");
+        assert_eq!((own.width, own.height), (3, 2));
+        assert_eq!(held(&blobs, "@b/two", id, None, svg).err(), Some(Trouble::Missing));
     }
 
     #[gpui::test]

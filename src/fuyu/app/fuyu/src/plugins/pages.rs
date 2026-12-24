@@ -10,6 +10,7 @@ use fuyu_api::{Frame, Point};
 use fuyu_view::{Node, Rows, Tone, check_rows};
 use gpui::{App, AppContext, Context, SharedString, Window};
 
+use super::pictures;
 use super::{
     assets, convert,
     bridge::{At, Bridge, Msg},
@@ -37,6 +38,10 @@ fn opens(url: &str) -> bool {
 impl Bridge {
     pub(super) fn take(&self, msg: Msg, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         match msg {
+            Msg::Stores { blobs, data } => {
+                pictures::lend(blobs);
+                *self.data.borrow_mut() = Some(data);
+            }
             Msg::Ready(kernel) => {
                 *self.settings.borrow_mut() = Some(cx.new(|cx| SettingsPage::new(kernel.clone(), window, cx)));
                 *self.kernel.borrow_mut() = Some(kernel);
