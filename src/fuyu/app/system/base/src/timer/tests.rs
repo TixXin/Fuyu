@@ -571,3 +571,27 @@ fn cancel_still_drops_what_was_not_heard() {
     rig.timer.resume();
     assert!(rig.events.take().is_empty());
 }
+
+#[test]
+fn ensure_sets_only_what_is_not_there_any_more() {
+    let rig = Rig::new("timer-ensure");
+    assert!(rig.timer.ensure("a", after("tea", MINUTE)).unwrap());
+    assert!(!rig.timer.ensure("a", after("tea", 10 * MINUTE)).unwrap());
+    assert_eq!(rig.pass(MINUTE), ["a tea"]);
+    assert!(rig.timer.ensure("a", after("tea", MINUTE)).unwrap());
+
+    let slip = At {
+        notice: notice("egg"),
+        ..at("egg", START + 3 * MINUTE)
+    };
+    rig.timer.at("a", slip).unwrap();
+    rig.events.refuse(true);
+    rig.clock.pass(10 * MINUTE);
+    rig.shown.take();
+    assert!(!rig.timer.ensure("a", after("egg", 20)).unwrap());
+    assert_eq!(rig.shown.take(), ["show a egg egg"]);
+    rig.events.refuse(false);
+    rig.timer.resume();
+    assert!(!rig.timer.ensure("a", after("egg", 20)).unwrap());
+    assert!(rig.shown.take().is_empty());
+}

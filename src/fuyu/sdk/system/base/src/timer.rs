@@ -146,6 +146,10 @@ service! {
         async fn at(At) -> ();
         /// Ring after a duration.
         async fn after(After) -> ();
+        /// Like `after`, but leaves a timer of this id alone while it is set, ringing or not yet
+        /// told. Answers whether it set one. For a plugin that starts again and cannot know
+        /// whether its countdown is still there.
+        async fn ensure(After) -> bool;
         /// Ring repeatedly.
         async fn every(Every) -> ();
         /// Remove a timer; answers whether there was one.
@@ -203,6 +207,16 @@ impl Timer for FakeTimer {
 
     fn after(&self, _caller: Caller, request: After) -> BoxFuture<'_, Result<(), Failure>> {
         Box::pin(async move { self.keep(request.id) })
+    }
+
+    fn ensure(&self, _caller: Caller, request: After) -> BoxFuture<'_, Result<bool, Failure>> {
+        Box::pin(async move {
+            let set = self.set_ids().contains(&request.id);
+            if !set {
+                self.keep(request.id)?;
+            }
+            Ok(!set)
+        })
     }
 
     fn every(&self, _caller: Caller, request: Every) -> BoxFuture<'_, Result<(), Failure>> {

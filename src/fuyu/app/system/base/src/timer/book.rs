@@ -217,6 +217,20 @@ impl Core {
         Ok(replaced)
     }
 
+    pub fn ensure(&mut self, owner: &str, after: After, now: Instant) -> Result<bool> {
+        check_id(&after.id)?;
+        let key = (owner.to_owned(), after.id.clone());
+        let there = self.slips.contains_key(&key)
+            || self.repeats.contains_key(&key)
+            || self.ringing.contains_key(&key)
+            || self.unheard(&key);
+        if there {
+            return Ok(false);
+        }
+        self.after(owner, after, now)?;
+        Ok(true)
+    }
+
     pub fn every(&mut self, owner: &str, every: Every, now: Instant) -> Result<bool> {
         if every.millis < MIN_EVERY_MS {
             return Err(Error::invalid(format!(
@@ -430,14 +444,17 @@ impl Core {
     fn replace(&mut self, key: &Key) -> bool {
         let slip = self.slips.remove(key).is_some();
         let repeat = self.repeats.remove(key).is_some();
-        let unheard = self.waiting.iter().any(|waiting| {
-            waiting.owner == key.0 && waiting.id == key.1 && waiting.event == event::DUE
-        });
-        if unheard {
+        if self.unheard(key) {
             return false;
         }
         let ringing = self.ringing.remove(key).is_some();
         slip || repeat || ringing
+    }
+
+    fn unheard(&self, key: &Key) -> bool {
+        self.waiting.iter().any(|waiting| {
+            waiting.owner == key.0 && waiting.id == key.1 && waiting.event == event::DUE
+        })
     }
 
     fn forget(&mut self, key: &Key) -> bool {

@@ -139,6 +139,12 @@ impl Timer {
         Ok(())
     }
 
+    pub fn ensure(&self, owner: &str, after: After) -> Result<bool> {
+        self.inner.step();
+        self.inner
+            .change(|core, now| core.ensure(owner, after, now))
+    }
+
     pub fn every(&self, owner: &str, every: Every) -> Result<()> {
         self.inner.step();
         let now = instant(self.inner.setup.clock.as_ref());

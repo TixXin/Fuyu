@@ -50,6 +50,14 @@ impl Contract for TimerService {
         answer(self.timer.after(owner(&caller), request))
     }
 
+    fn ensure(
+        &self,
+        caller: Caller,
+        request: After,
+    ) -> BoxFuture<'_, std::result::Result<bool, Failure>> {
+        answer(self.timer.ensure(owner(&caller), request))
+    }
+
     fn every(
         &self,
         caller: Caller,
