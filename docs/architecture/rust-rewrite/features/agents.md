@@ -222,7 +222,7 @@ last_reviewed: 2026-12-23
 | 开关、端口、推送设置 | 同目录 `config.json` |
 | 新建会话的文件夹白名单、手机能看哪些功能、手机的审批等级 | 主程序的授权文件（K `plugin_kernel/mobile_new_session_grants.rs`、`mobile_surface_grants.rs`，K `agent_approval/` 的 `approval-plugin-grants.json`） |
 
-[数据清单](../data-and-contracts.md)两处写「名单读不出一次就换电脑编号、盖掉原文件」，已经过时。`37340b982` 改成重试三次，仍不行就报错、不覆盖，坏文件改名留底（M `bookKeeper.ts:7`、`:49-65`）。新版照新的做。
+名单读不出时重试三次，仍不行就报错、不覆盖，坏文件改名留底（`37340b982`，M `bookKeeper.ts:7`、`:49-65`），见[数据清单](../data-and-contracts.md) 4.5。新版照做。
 
 ## 主程序要新做的能力
 

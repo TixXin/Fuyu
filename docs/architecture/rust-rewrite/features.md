@@ -253,8 +253,23 @@ last_reviewed: 2026-12-23
 
 - **按插件单独写的 17 份**，在 `checklists/`：[GitHub 问题](checklists/github-issues.md)、[闹钟和番茄钟](checklists/alarm-pomodoro.md)、[天气](checklists/weather.md)、[文件搜索](checklists/file-search.md)、[会话历史](checklists/agent-history.md)、[截图图床](checklists/image-host.md)、[提词器](checklists/teleprompter.md)、[窗口分屏](checklists/window-snap.md)、[自选股](checklists/stock.md)、[外部存储](checklists/external-storage.md)、[倒数日](checklists/countdown.md)、[下班倒计时](checklists/off-work-countdown.md)、[浏览器书签](checklists/bookmarks.md)、[全能计算器](checklists/calculator.md)、[世界时钟](checklists/world-clock.md)、[手机远控](checklists/mobile-bridge.md)、[Antigravity 审批](checklists/antigravity-approval.md)。
 - **还没有清单、开工前要先补的**：主程序里的三样：指纹验证，Mac 切桌面时的扫光，Mac 应用菜单和误按 ⌘Q。
-- **已经过时的几处**，以代码为准：插件设置、插件小存储、官方插件自己的文件读不出就被盖掉，已经修好（`06b17e1bd`、`a01d7657e`，和 `b419ef009` 起的一批）；手机名单读不出就换电脑编号，已经修好（`37340b982`）；倒数日多了按月、按周几重复（`1493e86c2`）；截图和录屏另有三处，见[截图和 AI](features/capture-ai.md)。
+- **清单跟到哪**：五份都补到了旧版的 `b2ed0c930`（和旧版分开以后的提交号，要到旧版仓库里查）。以前列在这里的过时处（插件设置和小存储、官方插件自己的文件、手机名单、倒数日的重复、截图和录屏三处）都已改进清单。旧版以后再修，修的那个提交要顺手改对应的一条，再并到这边。
 - **和「没有权限」冲突、要划掉或改写的**，各份细稿里单独列了表。
+
+## 旧版知道但没修的
+
+这些不是要保住的行为，新版别照搬。没写「实测」的都是看代码得出的。
+
+| 现在怎样 | 为什么会这样 | 新版要做到 | 旧代码 | 新版哪一步做 |
+|---|---|---|---|---|
+| 电脑时钟拨快几天再拨回来，待办停在未来那天：到那天之前不跨天，定时和收尾提醒不响，笔记记到未来的日期下，界面上改不回来 | 待办的日期只进不退，比今天晚就直接返回 | 时钟回来以后能退回今天，两边写的内容都不丢；差一两天的也要想好怎么办 | `src/desktop/tauri/crates/fuyu-kernel/src/todos/rollover.rs`、`src/desktop/tauri/crates/fuyu-kernel/src/todos/worker.rs` | `todos`，第 2 批（M3） |
+| 电脑换了时区，插件还按旧时区算，重启浮屿才好；影响闹钟、每天和 cron 定时动作、倒数日提醒、下班倒计时、待办摘要 | 官方插件跑在 Node 的 worker 里，开着的 worker 不跟着换时区（拿不准：只用小样改时区变量试过，没有真改系统时区） | 时区由主程序告诉插件，变了马上重排到点的事 | `packages/plugin-base/src/host/` | 主程序的 `timer` 第 1 批（M1）就管到点和改系统时间，换时区一起做进去；闹钟、定时动作第 3 批接，倒数日、下班倒计时第 4 批接，待办摘要随 `todos` 第 2 批 |
+| 插件存储不在几台电脑之间同步：镜像 `fuyu-plugin-storage` 从 0.3.18 起不更新，也不把别的电脑来的写回 | 内置的 `updater` 读写别的插件的存储被拒；直接放开的话，两台各有各的内容时，后对账的会整份盖掉先对账的 | 先定好两边都有内容时怎么合，再打开 | `src/desktop/ui/features/updater/host/storageMirror.mjs` | 存储归主程序的 `plugin-settings`（第 1 批）；同步和怎么合在 `sync`，第 3 批（M4） |
+| 数据文件夹在移动硬盘或网络盘上，盘没连上时浮屿照样打开，没有提示，看着像数据全没了 | 那个文件夹建不出来，就悄悄改用应用数据目录跑这一次，只在标准错误写一行；这期间新写的内容盘回来后也不会合并（拿不准：只读了代码，没跑过） | 先等一会儿；还不在就说明是哪个文件夹，让用户选重试、这次先用默认位置、退出 | `src/desktop/tauri/src/home_dir.rs` 的 `init` | 主程序的 `home-dir`，第 1 批（M1） |
+| 倒数日「当天提醒」和「提前提醒」在早上 9 点前都不响；9 点后没开过浮屿，那天就没有提醒 | 9 点写死在代码里，设置里也没写 | 时间能改，或在设置里写明 | `plugins/v3/official/countdown/src/reminders.ts` | `countdown`，第 4 批（M4） |
+| 下班倒计时里，下班时间不晚于上班时间时，两个时间一起退回原来的值，不说原因；所以夜班填不了，想先改上班再改下班也会被退回 | 存之前统一校正，不合格就整对换回；文件里就不合格的退回 09:00–18:00 | 允许跨过零点；真不能存时写明原因，留着用户填的 | `plugins/v3/official/off-work-countdown/src/model.ts` 的 `normalizeSettings` | `off-work-countdown`，第 4 批（M4） |
+| 图床的桶名带点（如 `a.b`）时传不上去，设置里却说可以用点 | 桶名默认拼在域名前面，带点就多了一级，HTTPS 证书对不上；打开「桶名放在路径里，不放在域名里」能绕开（拿不准：看代码推断的，没有实际传过） | 桶名带点时自动放进路径 | `plugins/v3/official/image-host/src/model.ts` 的 `objectUrl` | `image-host`，第 4 批（M4） |
+| 有些插件只有一个开关，没有设置可调：官方的书签搜索、离线词典、选中文字问 AI、窗口分屏没有设置页；内置的设备插拔、摄像头和麦克风提示在设置里只有一行开关（拿不准：只核到这六个，可能还有没查到的） | 当时就没做 | 迁移时按各自的细稿决定要不要给设置，不当成漏搬 | 各插件的 `package.json`、`src/desktop/ui/windows/settings/SystemAlertsGroup.tsx` | 随各自的插件：`system-indicators` 第 1 批；离线词典、划词、设备和电量第 3 批；书签、窗口分屏第 4 批 |
 
 ## 怎么数的
 
