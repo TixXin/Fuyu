@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use fuyu_system_base::{
     BoxFuture, Bytes, Caller, Failure,
-    blob::{Blob as Contract, Id, Read, Save, Saved},
+    blob::{Blob as Contract, Id, Lend, Read, Save, Saved},
 };
 
 use super::Blobs;
@@ -38,5 +38,13 @@ impl Contract for BlobService {
 
     fn release(&self, caller: Caller, request: Id) -> Answer<'_, bool> {
         reply(Ok(self.0.remove(owner(&caller), request.id)))
+    }
+
+    fn lend(&self, caller: Caller, request: Lend) -> Answer<'_, ()> {
+        let who = owner(&caller);
+        reply(
+            self.0
+                .lend(who, request.id, &request.plugin, request.seconds),
+        )
     }
 }

@@ -1,15 +1,18 @@
 use std::{
     fs,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicI64, Ordering},
+    },
 };
 
 use fuyu_system_base::{
     Bytes, Caller,
-    blob::{Blob, Id, MAX_READ, Read as Range, Save},
+    blob::{Blob, Id, MAX_BORROWERS, MAX_LEND_SECONDS, MAX_READ, Read as Range, Save},
 };
 
 use super::{quota::LEAST, *};
-use crate::{Code, oneshot::wait, path::to_slash, test_dir::TestDir, trace::Trace};
+use crate::{Code, clock::Clock, oneshot::wait, path::to_slash, test_dir::TestDir, trace::Trace};
 
 fn blobs(dir: &TestDir) -> (Blobs, Arc<Mutex<Vec<String>>>) {
     let seen = Arc::new(Mutex::new(Vec::new()));
@@ -288,4 +291,88 @@ fn memory_holds_only_so_much_and_the_rest_goes_to_files() {
     assert_eq!(spilled(&dir), 0);
     blobs.put("a", b"ten bytes!".to_vec()).unwrap();
     assert_eq!(spilled(&dir), 0);
+}
+
+struct Set(Arc<AtomicI64>);
+
+impl Clock for Set {
+    fn wall_ms(&self) -> i64 {
+        0
+    }
+
+    fn steady_ms(&self) -> i64 {
+        self.0.load(Ordering::SeqCst)
+    }
+
+    fn utc_offset_minutes(&self) -> i32 {
+        0
+    }
+}
+
+fn timed(dir: &TestDir) -> (Blobs, Arc<Mutex<Vec<String>>>, Arc<AtomicI64>) {
+    let (mut blobs, seen) = blobs(dir);
+    let time = Arc::new(AtomicI64::new(1000));
+    Arc::get_mut(&mut blobs.inner).unwrap().clock = Box::new(Set(Arc::clone(&time)));
+    (blobs, seen, time)
+}
+
+#[test]
+fn a_lent_blob_is_looked_at_and_copied_but_stays_the_owners() {
+    let dir = TestDir::new("blob-lend");
+    let (blobs, seen, time) = timed(&dir);
+    let id = blobs.put("a", b"picture".to_vec()).unwrap();
+    assert_eq!(blobs.size("b", id).unwrap_err().code, Code::NotFound);
+    blobs.lend("a", id, "b", 10).unwrap();
+    assert_eq!(*seen.lock().unwrap(), ["blob lent to b"]);
+
+    assert_eq!(blobs.size("b", id).unwrap(), 7);
+    assert_eq!(blobs.read("b", id, 1, Some(3)).unwrap(), b"ict");
+    assert_eq!(blobs.copy("b", id, 7).unwrap(), b"picture");
+    assert_eq!(blobs.copy("b", id, 6).unwrap_err().code, Code::Invalid);
+    for who in ["c", ""] {
+        assert_eq!(blobs.size(who, id).unwrap_err().code, Code::NotFound);
+        assert_eq!(blobs.copy(who, id, 7).unwrap_err().code, Code::NotFound);
+    }
+    assert_eq!(blobs.bytes("b", id).unwrap_err().code, Code::NotFound);
+    assert!(blobs.reader("b", id).is_err());
+    assert_eq!(blobs.save("b", id, "x").unwrap_err().code, Code::NotFound);
+    assert!(!blobs.remove("b", id));
+    assert_eq!(blobs.lend("b", id, "c", 10).unwrap_err().code, Code::NotFound);
+    blobs.release("b");
+    assert_eq!(blobs.size("a", id).unwrap(), 7);
+
+    time.store(10_999, Ordering::SeqCst);
+    assert_eq!(blobs.size("b", id).unwrap(), 7);
+    time.store(11_000, Ordering::SeqCst);
+    assert_eq!(blobs.size("b", id).unwrap_err().code, Code::NotFound);
+    assert_eq!(seen.lock().unwrap().len(), 1);
+
+    blobs.lend("a", id, "b", 10).unwrap();
+    assert!(blobs.remove("a", id));
+    assert_eq!(blobs.size("b", id).unwrap_err().code, Code::NotFound);
+    assert!(blobs.lock().lent.is_empty());
+}
+
+#[test]
+fn a_loan_has_a_limited_length_and_a_blob_limited_borrowers() {
+    let dir = TestDir::new("blob-lend-limits");
+    let (blobs, _, time) = timed(&dir);
+    let id = blobs.put("a", large()).unwrap();
+    for (to, seconds) in [("", 1), ("a", 1), ("b", 0), ("b", MAX_LEND_SECONDS + 1)] {
+        let refused = blobs.lend("a", id, to, seconds).unwrap_err();
+        assert_eq!(refused.code, Code::Invalid, "{to:?} {seconds}");
+    }
+    for at in 0..MAX_BORROWERS {
+        blobs.lend("a", id, &format!("p{at}"), 5).unwrap();
+    }
+    assert_eq!(blobs.lend("a", id, "more", 5).unwrap_err().code, Code::Busy);
+    blobs.lend("a", id, "p0", MAX_LEND_SECONDS).unwrap();
+    assert_eq!(blobs.copy("p1", id, u64::MAX).unwrap(), large());
+    time.store(6000, Ordering::SeqCst);
+    blobs.lend("a", id, "more", 5).unwrap();
+    assert_eq!(blobs.size("p1", id).unwrap_err().code, Code::NotFound);
+    assert!(blobs.size("p0", id).is_ok());
+    blobs.release("a");
+    assert_eq!(spilled(&dir), 0);
+    assert!(blobs.lock().lent.is_empty());
 }

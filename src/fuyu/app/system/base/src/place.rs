@@ -29,6 +29,10 @@ impl Places {
         Self { data_dir, trace }
     }
 
+    pub(crate) fn tracer(&self) -> &Tracer {
+        &self.trace
+    }
+
     pub fn data_folder(&self, owner: &str) -> Result<PathBuf> {
         if owner.is_empty() {
             return Err(Error::invalid("the main program has no data folder"));

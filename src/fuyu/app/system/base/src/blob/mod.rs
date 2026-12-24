@@ -1,3 +1,4 @@
+mod lend;
 mod quota;
 mod service;
 
@@ -16,6 +17,7 @@ use fuyu_system_base::blob::MAX_READ;
 
 use crate::{
     Error, Result,
+    clock::{Clock, SystemClock},
     path::to_slash,
     place::{self, Places},
     replace,
@@ -86,6 +88,7 @@ impl Data {
 #[derive(Default)]
 struct Book {
     held: HashMap<u64, (String, Data)>,
+    lent: HashMap<u64, HashMap<String, i64>>,
     used: Used,
     in_memory: u64,
 }
@@ -101,6 +104,7 @@ impl Book {
 
     fn take_out(&mut self, id: u64) -> Option<Data> {
         let (owner, data) = self.held.remove(&id)?;
+        self.lent.remove(&id);
         self.used.give_back(&owner, charge(data.size()));
         if let Data::Memory(_) = data {
             self.in_memory -= data.size();
@@ -147,6 +151,7 @@ struct Inner {
     folder: PathBuf,
     places: Places,
     limits: Limits,
+    clock: Box<dyn Clock>,
     next: AtomicU64,
     book: Mutex<Book>,
 }
@@ -167,6 +172,7 @@ impl Blobs {
             folder,
             places,
             limits,
+            clock: Box::new(SystemClock),
             next: AtomicU64::new(1),
             book: Mutex::default(),
         };
@@ -206,11 +212,11 @@ impl Blobs {
     }
 
     pub fn size(&self, owner: &str, id: u64) -> Result<u64> {
-        Ok(self.find(owner, id)?.size())
+        Ok(self.visible(owner, id)?.size())
     }
 
     pub fn read(&self, owner: &str, id: u64, offset: u64, length: Option<u64>) -> Result<Vec<u8>> {
-        let data = self.find(owner, id)?;
+        let data = self.visible(owner, id)?;
         let offset = offset.min(data.size());
         let rest = data.size() - offset;
         let length = length.map_or(rest, |wanted| wanted.min(rest));
@@ -320,7 +326,7 @@ impl Blobs {
     fn find(&self, owner: &str, id: u64) -> Result<Data> {
         match self.lock().held.get(&id) {
             Some((held_by, data)) if held_by == owner => Ok(data.clone()),
-            _ => Err(Error::not_found(format!("there is no blob {id}"))),
+            _ => Err(missing(id)),
         }
     }
 
@@ -330,6 +336,10 @@ impl Blobs {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+fn missing(id: u64) -> Error {
+    Error::not_found(format!("there is no blob {id}"))
 }
 
 fn unread(error: &io::Error) -> Error {

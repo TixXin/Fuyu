@@ -8,7 +8,7 @@ pub(crate) fn tracer(kernel: &Kernel) -> Tracer {
     Arc::new(move |trace| {
         let detail = trace.detail.as_str();
         let (did, what) = match trace.what {
-            What::OtherSecret => (Did::OtherSecret, detail),
+            What::OtherSecret | What::Lent => (Did::OtherSecret, detail),
             What::Clipboard => (Did::Clipboard, detail),
             What::Program => (Did::Program, detail),
             What::OutsideFile => Did::outside(detail),
