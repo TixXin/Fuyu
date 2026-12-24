@@ -18,29 +18,28 @@ const LOCAL_ENDINGS: [&str; 5] = [
 ];
 
 #[derive(Clone)]
-pub struct Reach {
-    pub local: Arc<dyn Fn(&str) -> bool + Send + Sync>,
+pub struct Local {
+    pub allows: Arc<dyn Fn(&str) -> bool + Send + Sync>,
     pub own_ports: Arc<dyn Fn() -> Vec<u16> + Send + Sync>,
 }
 
-impl Default for Reach {
-    fn default() -> Self {
-        Self {
-            local: Arc::new(|_| false),
-            own_ports: Arc::new(Vec::new),
-        }
-    }
+#[derive(Clone, Default)]
+pub struct Reach {
+    pub local: Option<Local>,
 }
 
 impl Reach {
     pub(crate) fn may_be_local(&self, owner: &str, url: &Url) -> bool {
-        if !(self.local)(owner) {
+        let Some(local) = &self.local else {
+            return false;
+        };
+        if !(local.allows)(owner) {
             return false;
         }
         owner.is_empty()
             || !url
                 .port_or_known_default()
-                .is_some_and(|port| (self.own_ports)().contains(&port))
+                .is_some_and(|port| (local.own_ports)().contains(&port))
     }
 }
 

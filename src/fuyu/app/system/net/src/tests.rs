@@ -96,11 +96,17 @@ fn net(dir: &TestDir) -> Net {
     let root = dir.path().to_owned();
     let sources = Arc::new(DataFolder(Arc::new(move |owner: &str| root.join(owner))));
     let net = Net::with_system("fuyu-test", sources, silent(), Arc::new(Untouched));
-    net.set_reach(Reach {
-        local: Arc::new(|_| true),
-        ..Reach::default()
-    });
+    net.set_reach(local_allowed(Vec::new()));
     net
+}
+
+fn local_allowed(own: Vec<u16>) -> Reach {
+    Reach {
+        local: Some(Local {
+            allows: Arc::new(|_| true),
+            own_ports: Arc::new(move || own.clone()),
+        }),
+    }
 }
 
 fn get(url: String) -> Request {
@@ -526,10 +532,7 @@ fn every_redirect_is_judged_again() {
     let (inside, reached) = counted("200 OK", String::new());
     let (outside, _) = counted("302 Found", format!("Location: {inside}/private\r\n"));
     let own = port_of(&inside);
-    net.set_reach(Reach {
-        local: Arc::new(|_| true),
-        own_ports: Arc::new(move || vec![own]),
-    });
+    net.set_reach(local_allowed(vec![own]));
     for url in [format!("{inside}/private"), format!("{outside}/start")] {
         let (result, _) = ask(&net, get(url));
         assert_eq!(result.unwrap_err().code, Code::Invalid);
