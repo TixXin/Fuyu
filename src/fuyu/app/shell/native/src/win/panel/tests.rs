@@ -211,6 +211,17 @@ fn a_pin_takes_the_keyboard_by_a_click_and_stays_out_of_the_taskbar() {
 }
 
 #[test]
+fn a_pin_has_no_frame_of_the_system_around_it() {
+    let window = Window::open();
+    unsafe { SetWindowLongPtrW(window.0, GWL_STYLE, (WS_CAPTION | WS_CLIPSIBLINGS | WS_VISIBLE).0 as isize) };
+    let panel = Panel::adopt_raw(window.0, Kind::Pin, heard().1).unwrap();
+    pump();
+    let style = WINDOW_STYLE(unsafe { GetWindowLongPtrW(window.0, GWL_STYLE) } as u32);
+    assert!(style.contains(WS_POPUP | WS_CLIPSIBLINGS | WS_VISIBLE) && !style.contains(WS_BORDER) && !style.contains(WS_DLGFRAME));
+    assert_eq!(panel.inside(), panel.frame());
+}
+
+#[test]
 fn a_strip_sits_on_its_bar_and_can_leave_it() {
     let (bar, strip) = (Window::open(), Window::open());
     let panel = Panel::adopt_raw(strip.0, Kind::Taskbar, Rc::new(|_| {})).unwrap();

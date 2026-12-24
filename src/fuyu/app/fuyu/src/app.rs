@@ -18,8 +18,9 @@ use app_shell_core::{
         desk::{Desk, Wishes},
     },
     open::session::OpenedBy,
+    tray::{Deed, IslandNow, IslandStep, MenuPick},
 };
-use app_shell_native::{Moment, Signals, Tray, TrayTold};
+use app_shell_native::{Moment, Signals, TrayTold};
 use app_shell_settings::{Desk as SettingsDesk, Target};
 use app_shell_ui::{Island, Notice, OpenIsland};
 use futures::{
@@ -49,7 +50,7 @@ use crate::{
     settings::Settings,
     start::{Asks, RESTARTED},
     tastes::Tastes,
-    tray::{self, Pick},
+    tray::Menu,
     words::{Lang, Word},
 };
 
@@ -106,7 +107,8 @@ struct Front {
     picking: Picking,
     pins: pins::Pins,
     events: UnboundedSender<Event>,
-    tray: RefCell<Option<Tray>>,
+    tray: RefCell<Option<Menu>>,
+    shown: Cell<IslandNow>,
 }
 
 fn guard(sandbox: &Sandbox) {
@@ -138,6 +140,24 @@ impl Front {
         drop(self.island.update(cx, |island, window, cx| island.unfold(OpenedBy::Click, window, cx)));
     }
 
+    fn step(&self, step: IslandStep, cx: &mut AsyncApp) {
+        let now = step.leads_to();
+        if self.shown.replace(now) != now {
+            drop(self.island.update(cx, |island, window, cx| island.show(now.is_shown(), window, cx)));
+            self.list_in_tray();
+        }
+        if step == (IslandStep::Show { focused: true }) {
+            self.unfold(cx);
+        }
+    }
+
+    fn list_in_tray(&self) {
+        let commands = self.engine.get().map(|engine| engine.kernel().commands()).unwrap_or_default();
+        if let Some(Err(error)) = self.tray.borrow_mut().as_mut().map(|tray| tray.set(commands, self.shown.get())) {
+            log::warn!("the tray menu stays as it was: {error}");
+        }
+    }
+
     fn leave(&self, cx: &mut AsyncApp) {
         if self.leaving.replace(true) {
             return;
@@ -161,10 +181,15 @@ impl Front {
         match event {
             Event::Moment(moment) => self.moment(moment, cx),
             Event::Tray(TrayTold::Clicked(_)) => {}
-            Event::Tray(TrayTold::Picked(id)) => match Pick::read(&id) {
-                Some(Pick::Show) => self.unfold(cx),
-                Some(Pick::Settings) => cx.update(|cx| self.settings.show(Target::Overview, cx)),
-                Some(Pick::Restart | Pick::Quit) => {}
+            Event::Tray(TrayTold::Picked(id)) => match MenuPick::read(&id).map(|pick| pick.deed(self.shown.get())) {
+                Some(Deed::Island(step)) => self.step(step, cx),
+                Some(Deed::Settings) => cx.update(|cx| self.settings.show(Target::Overview, cx)),
+                Some(Deed::Command { plugin, id }) => {
+                    if let Some(engine) = self.engine.get() {
+                        engine.press(&plugin, &id);
+                    }
+                }
+                Some(_) => {}
                 None => log::warn!("the tray has no row called {id}"),
             },
             Event::Handed(asks) if asks.only_developing() => {
@@ -174,7 +199,7 @@ impl Front {
             }
             Event::Handed(asks) => {
                 if asks.files.is_empty() {
-                    self.unfold(cx);
+                    self.step(IslandStep::Show { focused: true }, cx);
                 }
                 wanted(asks, self.lang, &self.engine, &self.events);
             }
@@ -195,7 +220,10 @@ impl Front {
             }
             Event::Offer(told) => self.offer(told, cx),
             Event::Pick(order) => self.picking.hear(order, cx),
-            Event::Plugins => cx.update(|cx| self.settings.reload(cx)),
+            Event::Plugins => {
+                cx.update(|cx| self.settings.reload(cx));
+                self.list_in_tray();
+            }
             Event::Settings(plugin) => cx.update(|cx| self.settings.show(Target::Plugin(plugin), cx)),
             Event::Overview => cx.update(|cx| self.settings.show(Target::Overview, cx)),
             Event::CardKey(key) => {
@@ -415,7 +443,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         drop(island.update(cx, |island, window, cx| island.notify_user(notice, window, cx)));
     }
     let picks = events.clone();
-    let tray = cx.update(|_| tray::show(lang, Arc::new(move |told| drop(picks.unbounded_send(Event::Tray(told))))));
+    let tray = cx.update(|_| Menu::show(lang, Arc::new(move |told| drop(picks.unbounded_send(Event::Tray(told))))));
     let tray = tray.inspect_err(|error| log::error!("there is no tray icon: {error}")).ok();
     log::info!("the island is up after {} ms", begun.elapsed().as_millis());
     wanted(asks, lang, &engine, &events);
@@ -435,6 +463,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         pins,
         events,
         tray: RefCell::new(tray),
+        shown: Cell::default(),
     };
     cx.spawn(async move |cx| {
         loop {

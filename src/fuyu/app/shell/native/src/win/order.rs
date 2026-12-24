@@ -34,6 +34,12 @@ pub(super) fn restyle(window: HWND, add: WINDOW_EX_STYLE, take: WINDOW_EX_STYLE)
     }
 }
 
+pub(super) fn without_frame(window: HWND) {
+    let old = WINDOW_STYLE(unsafe { GetWindowLongPtrW(window, GWL_STYLE) } as u32);
+    let new = WINDOW_STYLE(old.0 & !(WS_CAPTION.0 | WS_THICKFRAME.0 | WS_SYSMENU.0)) | WS_POPUP;
+    unsafe { SetWindowLongPtrW(window, GWL_STYLE, new.0 as isize) };
+}
+
 pub(super) fn frame(window: HWND) -> Option<Pixels> {
     let mut area = RECT::default();
     unsafe { GetWindowRect(window, &mut area) }.ok().map(|()| area.into())

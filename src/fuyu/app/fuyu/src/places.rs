@@ -10,6 +10,7 @@ pub const NAME: &str = match option_env!("FUYU_RELEASE_NAME") {
     Some(name) => name,
     None => DEVELOPING,
 };
+pub const BESIDE_THE_INSTALLED: bool = cfg!(debug_assertions) || option_env!("FUYU_RELEASE_NAME").is_none();
 pub const HOME: &str = "FUYU_NEXT_HOME";
 const PLUGINS: &str = "FUYU_NEXT_PLUGINS";
 

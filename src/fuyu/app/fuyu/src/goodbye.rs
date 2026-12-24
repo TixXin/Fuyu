@@ -4,9 +4,10 @@ use std::{
     time::Duration,
 };
 
+use app_shell_core::tray::MenuPick;
 use app_shell_native::{Moment, TrayTold};
 
-use crate::{app::Event, tray::Pick};
+use crate::app::Event;
 
 const LINGER: Duration = Duration::from_secs(1);
 
@@ -75,9 +76,9 @@ pub enum Ending {
 pub fn ending(event: &Event) -> Option<Ending> {
     match event {
         Event::WindowGone | Event::Moment(Moment::AskedToClose) => Some(Ending::Quit),
-        Event::Tray(TrayTold::Picked(id)) => match Pick::read(id) {
-            Some(Pick::Quit) => Some(Ending::Quit),
-            Some(Pick::Restart) => Some(Ending::Restart),
+        Event::Tray(TrayTold::Picked(id)) => match MenuPick::read(id) {
+            Some(MenuPick::Quit) => Some(Ending::Quit),
+            Some(MenuPick::Restart) => Some(Ending::Restart),
             _ => None,
         },
         _ => None,
@@ -114,7 +115,7 @@ mod tests {
         let picked = |id: &str| ending(&Event::Tray(TrayTold::Picked(id.to_owned())));
         assert_eq!(picked("quit"), Some(Ending::Quit));
         assert_eq!(picked("restart"), Some(Ending::Restart));
-        assert_eq!(picked("show"), None);
+        assert_eq!(picked("island"), None);
     }
 
     #[test]

@@ -1,32 +1,24 @@
 use std::sync::Arc;
 
+use app_kernel::Listed;
+use app_shell_core::tray::{Command, IslandNow};
 use app_shell_native::{Icon, Row, Tray, TrayTold};
+use app_shell_ui::tray::menu_rows;
 
 use crate::words::{Lang, Word};
 
 const PICTURE: &[u8] = include_bytes!("../icons/tray.png");
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pick {
-    Show,
-    Settings,
-    Restart,
-    Quit,
+pub struct Menu {
+    tray: Tray,
+    lang: Lang,
+    shown: Vec<Row>,
 }
 
-const PICKS: [(Pick, &str, Word); 4] =
-    [(Pick::Show, "show", Word::Show), (Pick::Settings, "settings", Word::Settings), (Pick::Restart, "restart", Word::Restart), (Pick::Quit, "quit", Word::Quit)];
-
-impl Pick {
-    pub fn read(id: &str) -> Option<Self> {
-        PICKS.iter().find(|(_, name, _)| *name == id).map(|(pick, ..)| *pick)
-    }
-}
-
-fn rows(lang: Lang) -> Vec<Row> {
-    let row = |(_, id, word): &(Pick, &str, Word)| Row::Command { id: (*id).to_owned(), label: word.text(lang).to_owned(), on: None, enabled: true };
-    let (first, rest) = PICKS.split_at(2);
-    first.iter().map(row).chain([Row::Line]).chain(rest.iter().map(row)).collect()
+pub fn rows(commands: Vec<Listed>, island: IslandNow, lang: Lang) -> Vec<Row> {
+    let wanted = commands.into_iter().filter(|listed| listed.command.in_tray);
+    let named = wanted.map(|Listed { plugin, command, .. }| Command { plugin: plugin.to_string(), id: command.id, name: command.title.get(lang.locale()).to_owned() });
+    menu_rows(&named.collect::<Vec<_>>(), island, lang.kit())
 }
 
 fn picture() -> std::io::Result<Icon> {
@@ -35,26 +27,41 @@ fn picture() -> std::io::Result<Icon> {
     Ok(Icon { rgba: picture.into_raw(), width, height })
 }
 
-pub fn show(lang: Lang, told: Arc<dyn Fn(TrayTold) + Send + Sync>) -> std::io::Result<Tray> {
-    let tray = Tray::show(picture()?, Word::Name.text(lang), told)?;
-    tray.rows(&rows(lang))?;
-    Ok(tray)
+impl Menu {
+    pub fn show(lang: Lang, told: Arc<dyn Fn(TrayTold) + Send + Sync>) -> std::io::Result<Self> {
+        let mut menu = Self { tray: Tray::show(picture()?, Word::Name.text(lang), told)?, lang, shown: Vec::new() };
+        menu.set(Vec::new(), IslandNow::Shown)?;
+        Ok(menu)
+    }
+
+    pub fn set(&mut self, commands: Vec<Listed>, island: IslandNow) -> std::io::Result<()> {
+        let rows = rows(commands, island, self.lang);
+        if rows != self.shown {
+            self.tray.rows(&rows)?;
+            self.shown = rows;
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use app_shell_core::tray::MenuPick;
+
     use super::*;
 
+    fn listed(id: &str, in_tray: bool) -> Listed {
+        let command = serde_json::json!({ "id": id, "title": { "zh": "收好", "en": "Tidy up" }, "in_tray": in_tray });
+        Listed { plugin: "@a/b".into(), command: serde_json::from_value(command).unwrap(), key: None, holds_key: false }
+    }
+
     #[test]
-    fn every_row_can_be_picked() {
-        for lang in [Lang::Zh, Lang::En] {
-            let picks = rows(lang).into_iter().filter_map(|row| match row {
-                Row::Command { id, .. } => Some(Pick::read(&id)),
-                Row::Line => None,
-            });
-            assert_eq!(picks.collect::<Vec<_>>(), [Some(Pick::Show), Some(Pick::Settings), Some(Pick::Restart), Some(Pick::Quit)]);
-        }
-        assert_eq!(Pick::read("else"), None);
+    fn only_the_commands_that_ask_are_above_the_fixed_rows_and_all_can_be_picked() {
+        let rows = rows(vec![listed("tidy", true), listed("other", false)], IslandNow::Shown, Lang::Zh);
+        assert!(matches!(&rows[..2], [Row::Command { label, .. }, Row::Line] if label == "收好"));
+        let picks = rows.iter().filter_map(|row| if let Row::Command { id, .. } = row { Some(MenuPick::read(id).unwrap()) } else { None });
+        let command = MenuPick::Command { plugin: "@a/b".into(), id: "tidy".into() };
+        assert_eq!(picks.collect::<Vec<_>>(), [command, MenuPick::Island, MenuPick::Settings, MenuPick::Restart, MenuPick::Quit]);
     }
 
     #[test]

@@ -142,7 +142,7 @@ fn beside_the_installed(mut listed: Listed) -> Listed {
 }
 
 fn keys(commands: Vec<Listed>) -> Vec<Shortcut> {
-    if cfg!(debug_assertions) { system::shortcuts(commands.into_iter().map(beside_the_installed).collect()) } else { system::shortcuts(commands) }
+    if places::BESIDE_THE_INSTALLED { system::shortcuts(commands.into_iter().map(beside_the_installed).collect()) } else { system::shortcuts(commands) }
 }
 
 fn pressed(kernel: Weak<Kernel>, runtime: Handle, events: UnboundedSender<Event>) -> OnShortcut {

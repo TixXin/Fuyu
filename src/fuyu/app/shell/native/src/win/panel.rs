@@ -225,6 +225,7 @@ impl Panel {
             order::restyle(window, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, WS_EX_APPWINDOW);
         } else {
             order::restyle(window, WS_EX_TOOLWINDOW, WS_EX_APPWINDOW | WS_EX_NOACTIVATE);
+            order::without_frame(window);
         }
         let about = Rc::into_raw(Rc::clone(&inner));
         if !unsafe { SetWindowSubclass(window, Some(watch), SUBCLASS, about as usize) }.as_bool() {
