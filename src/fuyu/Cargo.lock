@@ -32,6 +32,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "calendar"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "fuyu-contracts-planner",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-integration",
+ "fuyu-system-machine",
+ "fuyu-system-net",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
