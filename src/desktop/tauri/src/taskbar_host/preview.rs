@@ -54,10 +54,10 @@ pub(crate) fn over_bar(bar: Rect, (x, y): (i32, i32)) -> bool {
     bar.contains(x, y)
 }
 
-pub(crate) fn drop_at(point: (i32, i32), size: i32) -> Option<DropSpot> {
+pub(crate) fn drop_at(point: (i32, i32), size: i32, min: i32) -> Option<DropSpot> {
     let rooms = rooms();
     let room = rooms.iter().find(|room| over_bar(room.bar, point))?;
-    let want = Want { size: size.max(1), prefer: Some(point.0) };
+    let want = Want { size: size.max(1), min: min.max(1), prefer: Some(point.0) };
     let span = layout::arrange(&room.free, room.tray_start, &[want], room.gap).into_iter().next().flatten()?;
     Some(DropSpot { bar: room.bar, slot: layout::place(room.bar, true, span) })
 }

@@ -3,6 +3,8 @@ use tauri::{Monitor, WebviewWindow};
 
 use super::state::{IslandPosition, IslandWindowState};
 
+pub(super) const ICON_WIDTH: f64 = 44.0;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IslandTaskbar {

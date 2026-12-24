@@ -66,7 +66,7 @@ export type IslandShellProps = {
   showTitle: boolean;
   showCollapsedText: boolean;
   overflowMore?: boolean;
-  notchWingMax?: number; notchWingAlign?: NotchWingAlign; barCap?: number; collapsedWidthPx?: number;
+  notchWingMax?: number; notchWingAlign?: NotchWingAlign; barCap?: number; iconOnly?: boolean; collapsedWidthPx?: number;
   centerConflict?: CollapsedCenterConflict; textAlign?: CollapsedTextAlign; showQuietButton?: boolean;
   notchText?: boolean; notchRim?: NotchRimView | null; notchRing?: NotchRingView | null; noticePulse?: boolean;
   features: IslandFeatures;
@@ -163,7 +163,7 @@ export function IslandShell({
   tuckStyle = "edge", tuckLipHeight = 0, tuckLipWidth = 0, tuckHint,
   isDetached, side = null, sideHeight = null,
   showTitle, showCollapsedText, overflowMore = true,
-  notchWingMax, notchWingAlign, barCap, collapsedWidthPx, centerConflict, textAlign, showQuietButton, notchText = false, notchRim = null, notchRing = null, noticePulse = true,
+  notchWingMax, notchWingAlign, barCap, iconOnly, collapsedWidthPx, centerConflict, textAlign, showQuietButton, notchText = false, notchRim = null, notchRing = null, noticePulse = true,
   features,
   onOpenPage,
   onWindowDragStart,
@@ -326,7 +326,7 @@ export function IslandShell({
             showTitle={showTitle}
             showCollapsedText={showCollapsedText}
             overflowMore={overflowMore}
-            notchWingMax={notchWingMax} notchWingAlign={notchWingAlign} barCap={barCap} collapsedWidthPx={collapsedWidthPx}
+            notchWingMax={notchWingMax} notchWingAlign={notchWingAlign} barCap={barCap} iconOnly={iconOnly} collapsedWidthPx={collapsedWidthPx}
             centerConflict={centerConflict} textAlign={textAlign} showQuietButton={showQuietButton} notchText={notchText}
             collapsedLabel={collapsedLabel}
             agentVisualState={agentVisualState}

@@ -27,6 +27,7 @@ import { useSettledLineEntrance } from "./useSettledLineEntrance";
 import { COEXIST_MIN_BAR_WIDTH, resolveCenterUnits } from "./collapsedCenter";
 import { AlertPopup, NotchAlertLeading, NotchAlertTrailing, useActiveAlert } from "./NotchAlert";
 import { IslandSummary } from "./IslandSummary";
+import { IslandTaskbarIcon } from "./IslandTaskbarIcon";
 import "./IslandCollapsedBar.css";
 
 type IslandCollapsedBarProps = {
@@ -49,6 +50,7 @@ type IslandCollapsedBarProps = {
   notchWingAlign?: NotchWingAlign;
   notchText?: boolean;
   barCap?: number;
+  iconOnly?: boolean;
   collapsedWidthPx?: number;
   centerConflict?: CollapsedCenterConflict;
   textAlign?: CollapsedTextAlign;
@@ -105,6 +107,7 @@ export function IslandCollapsedBar({
   notchWingAlign = "in",
   notchText = false,
   barCap,
+  iconOnly = false,
   collapsedWidthPx,
   centerConflict = "hide",
   textAlign = "left",
@@ -141,25 +144,26 @@ export function IslandCollapsedBar({
   const { placements: saved, save: savePlacements } = useCollapsedPlacements();
   const openItemsMenu = useCollapsedContextMenu(!isExpanded && !isTucked, savePlacements);
   const onScreen = useWindowOnScreen();
+  const statusLight = slots.statusLight
+    ? <span className="island__mark-light" {...{ [OPENS_BAR]: "" }}>{slots.statusLight}</span>
+    : pluginStatus
+      ? (
+        <span
+          className={pulseClassName}
+          role="status"
+          data-status-source="plugin"
+          data-status-plugin={pluginStatus}
+          data-status-blink={pluginStatusBlink ? "true" : undefined}
+          title={contributed.status?.label}
+          aria-label={contributed.status?.label}
+          {...{ [OPENS_BAR]: "" }}
+        />
+      )
+      : <span className={pulseClassName} {...{ [OPENS_BAR]: "" }} />;
   const items = useCollapsedBarItems({
     visible: onScreen && !isExpanded && !isTucked && !replaced,
     t,
-    statusLight: slots.statusLight
-      ? <span className="island__mark-light" {...{ [OPENS_BAR]: "" }}>{slots.statusLight}</span>
-      : pluginStatus
-        ? (
-          <span
-            className={pulseClassName}
-            role="status"
-            data-status-source="plugin"
-            data-status-plugin={pluginStatus}
-            data-status-blink={pluginStatusBlink ? "true" : undefined}
-            title={contributed.status?.label}
-            aria-label={contributed.status?.label}
-            {...{ [OPENS_BAR]: "" }}
-          />
-        )
-        : <span className={pulseClassName} {...{ [OPENS_BAR]: "" }} />,
+    statusLight,
     hints: contributed.hints,
     slots,
     onOpenPage,
@@ -224,7 +228,7 @@ export function IslandCollapsedBar({
     { auto: overflowMore, forceChip, maxWing: notchWingMax },
   );
   const pillOverflow = usePillOverflow(
-    notch === null && overflowMore,
+    notch === null && overflowMore && !iconOnly,
     !isExpanded && !isTucked,
     { left: leftUnits, center: centerUnits, right: rightUnits },
     barRef,
@@ -233,7 +237,7 @@ export function IslandCollapsedBar({
   const overflow = notch !== null ? notchOverflow : pillOverflow;
   const visibleCenterUnits = centerUnits.filter((unit) => !unit.ids.every((id) => overflow.shelved.has(id)));
   const showCenter = notch === null && visibleCenterUnits.length > 0;
-  useCollapsedContent(barRef, notch === null);
+  useCollapsedContent(barRef, notch === null && !iconOnly);
   useSettledLineEntrance(barRef);
   useCenterClearance(barRef, showCenter && !resolved.coexist && !isExpanded && !isTucked);
   const overflowKey = [...overflow.shelved].join("\n");
@@ -335,6 +339,7 @@ export function IslandCollapsedBar({
         )}
     </>
   );
+  if (iconOnly) return <IslandTaskbarIcon mark={statusLight} label={collapsedLabel} isExpanded={isExpanded} onOpen={() => onOpenPage(openTarget)} />;
   return (
     <div
       ref={barRef}

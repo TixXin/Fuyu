@@ -1,0 +1,14 @@
+.island__taskbar-icon {
+  justify-content: center;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: default;
+}
+
+.island__taskbar-icon:focus-visible {
+  outline: 2px solid var(--color-focus-ring-soft);
+  outline-offset: -3px;
+  border-radius: var(--island-radius-collapsed, 22px);
+}

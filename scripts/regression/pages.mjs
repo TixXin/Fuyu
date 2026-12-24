@@ -35,6 +35,7 @@ export const PAGES = [
   "island/notch-settings.html",
   "island/island-forms.html?test=1",
   "island/bottom-island.html?test=1",
+  "island/taskbar-fit.html",
   "island/side-island.html?test=1",
   "island/side-dock.html?test=1",
   "timer/desktop-widgets.html?test=1",

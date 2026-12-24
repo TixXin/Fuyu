@@ -38,6 +38,9 @@ export function PositionSettingsSection({
     if (edge === "top") onResetPosition();
     else void dockIslandTo(edge).catch((error) => console.error("Failed to dock the island", error));
   };
+  const taskbarNote = dockEdge !== "taskbar" ? undefined
+    : taskbar.placed ? (taskbar.iconOnly ? t.settings.position.taskbarIconOnly : undefined)
+    : taskbar.reason ? t.settings.position.offTaskbar[taskbar.reason] : undefined;
   const onSide = dockEdge === "left" || dockEdge === "right";
   const sideHeightOptions = (["panel", "content", "custom"] as const).map((value) => ({ value, label: t.settings.position.sideHeightOptions[value] }));
   const topInset = useIslandTopInset();
@@ -61,7 +64,7 @@ export function PositionSettingsSection({
             onChange={changeEdge}
           />
         }
-        description={dockEdge === "taskbar" && !taskbar.placed && taskbar.reason ? t.settings.position.offTaskbar[taskbar.reason] : undefined}
+        description={taskbarNote}
       />
       {dockEdge === "taskbar" && (
         <SettingsRow

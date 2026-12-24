@@ -11,6 +11,7 @@ import { useMigrateLegacySwitches, useSettingsWithBuiltinSwitches } from "../../
 import { IslandShell } from "./IslandShell";
 import { IslandTaskbarParts, type IslandShellBase } from "./IslandTaskbarParts";
 import { useTaskbarBarWidth } from "./useTaskbarParts";
+import { useTaskbarFit } from "./useTaskbarFit";
 import { taskbarBarMode, taskbarBarStays } from "./taskbarBar";
 import { useIslandWindow } from "./useIslandWindow";
 import { useNativeGlassSync } from "./useNativeGlassSync";
@@ -153,9 +154,11 @@ export function IslandApp() {
     slots: collapsedSlots, cap: widthCap, growWidth: grow?.width ?? 0,
   });
   const baseCollapsedHeight = notch || onTaskbar.docked ? COLLAPSED_ISLAND_HEIGHT : COLLAPSED_HEIGHT_PX[settings.collapsedHeightPreset];
-  const collapsedIslandHeight = grownCollapsedHeight(Math.max(baseCollapsedHeight, grow?.height ?? baseCollapsedHeight), baseCollapsedHeight);
   const fullTopStrip = !notch && !onTaskbar.docked && side === null && settings.collapsedWidthMode === "strip" && settings.collapsedStripPercent >= 99 && islandMarginY(settings, autoForm) === 0;
-  const collapsedIslandWidth = useTaskbarBarWidth(notchFittedWidth(textWidth, notch, settings.collapsedScale, alerts.size > 0, activeNotchWing), barStays && mode === "expanded");
+  const naturalBarWidth = useTaskbarBarWidth(notchFittedWidth(textWidth, notch, settings.collapsedScale, alerts.size > 0, activeNotchWing), barStays && mode === "expanded");
+  const barFit = useTaskbarFit(onTaskbar, naturalBarWidth, settings.collapsedScale, barCap);
+  const collapsedIslandWidth = barFit.width;
+  const collapsedIslandHeight = grownCollapsedHeight(Math.max(baseCollapsedHeight, (barFit.iconOnly ? null : grow?.height) ?? baseCollapsedHeight), baseCollapsedHeight);
   useIslandTucking({ settings, navigation });
 
   const urgentPage = urgentPopupPage(popups) as IslandPage | null;
@@ -297,7 +300,8 @@ export function IslandApp() {
     overflowMore: settings.collapsedOverflowMore,
     notchWingMax: notchWingLimit,
     notchWingAlign: settings.notchWingAlign,
-    barCap,
+    barCap: barFit.cap,
+    iconOnly: barFit.iconOnly,
     collapsedWidthPx: collapsedIslandWidth,
     centerConflict: settings.collapsedCenterConflict,
     textAlign: settings.collapsedTextAlign,
