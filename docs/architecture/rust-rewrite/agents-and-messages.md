@@ -694,7 +694,7 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 | Claude Code | 先看 Magpie；否则在 claude-hud 快照、浮屿状态栏快照、`~/.claude.json` 自带缓存里取最新的 | 见下 | — |
 | Claude 补查 | 本机 `claude` 的 `get_usage`，不行再走 Anthropic 接口。本地数字满 30 分钟、窗口全过了重置时间或没有本地数字才查；开着 `askAnthropic` 时不走这条 | 自动 15 分钟，失败翻倍到 2 小时 / 手动 60 秒 | 30 秒 |
 | Claude 定时直查 | `api.anthropic.com/api/oauth/usage` | 5–120 分钟，失败最多翻到 60 分钟（间隔设得更长就按间隔；服务器说了等多久就按它等，手动也一样）/ 60 秒 | 20 秒 |
-| Codex | 本地会话日志；开了 `codexOfficialUsage` 再查官方，取较新的 | 5 分钟 / 30 秒，出错等 15 分钟 | 8 秒 |
+| Codex | 本地会话日志；开了 `codexOfficialUsage` 再查官方，取较新的。`config.toml` 的 `chatgpt_base_url` 只用 https 或本机（`127.0.0.1`、`localhost`、`[::1]`）的 http 地址，没填用默认地址，填了别的地址时不查官方用量；本机 http 地址不走代理（0.4.3-beta.3 起） | 5 分钟 / 30 秒，出错等 15 分钟 | 8 秒 |
 | Antigravity | 本机正在跑的语言服务；没有再问云端 | 60 秒 / 10 秒 | 本机 2 秒，云端 8 秒 |
 | Cursor | 本机 `state.vscdb` 的登录，问 `api2.cursor.sh` | 5 分钟 / 60 秒 | 15 秒 |
 | GLM、Kimi | 存的 Key，或 Claude 配置 / 环境变量里的 Key | 60 秒 / 10 秒 | 15 秒 |
