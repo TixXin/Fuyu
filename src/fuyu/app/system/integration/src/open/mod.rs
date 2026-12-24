@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use app_system_base::{Error, Result, path::from_slash};
 
 const MAX_TARGET: usize = 8192;
-const BLOCKED_SCHEMES: [&str; 7] = [
+const ALWAYS_ALLOWED: [&str; 3] = ["http", "https", "mailto"];
+const NEVER_ALLOWED: [&str; 7] = [
     "data",
     "file",
     "javascript",
@@ -87,13 +88,15 @@ impl Launcher for System {
     }
 }
 
-pub fn parse(target: &str) -> Result<Target> {
+pub fn parse(target: &str, declared: &[String]) -> Result<Target> {
     let target = target.trim();
     if target.is_empty() || target.len() > MAX_TARGET || target.chars().any(char::is_control) {
         return Err(Error::invalid("not something that can be opened"));
     }
     if let Some(scheme) = scheme_of(target) {
-        if BLOCKED_SCHEMES.contains(&scheme.as_str()) {
+        let allowed = ALWAYS_ALLOWED.contains(&scheme.as_str())
+            || declared.iter().any(|one| one.eq_ignore_ascii_case(&scheme));
+        if !allowed || NEVER_ALLOWED.contains(&scheme.as_str()) {
             return Err(Error::invalid(format!(
                 "{scheme}: addresses are not opened"
             )));
@@ -101,16 +104,38 @@ pub fn parse(target: &str) -> Result<Target> {
         return Ok(Target::Address(target.to_owned()));
     }
     let path = from_slash(target);
+    if is_remote(&path) {
+        return Err(remote());
+    }
     if !path.is_absolute() {
         return Err(Error::invalid("a file needs its absolute path"));
     }
     if !path.exists() {
         return Err(Error::not_found(format!("{target} does not exist")));
     }
-    if runs_code(&path) || path.canonicalize().is_ok_and(|real| runs_code(&real)) {
+    let real = path.canonicalize().ok();
+    if real.as_deref().is_some_and(is_remote) {
+        return Err(remote());
+    }
+    if runs_code(&path) || real.as_deref().is_some_and(runs_code) {
         return Err(Error::invalid("opening this would run a program"));
     }
     Ok(Target::File(path))
+}
+
+fn is_remote(path: &Path) -> bool {
+    if !cfg!(windows) {
+        return false;
+    }
+    let text = path.to_string_lossy().replace('/', "\\");
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) => !rest.chars().nth(1).is_some_and(|colon| colon == ':'),
+        None => text.starts_with(r"\\"),
+    }
+}
+
+fn remote() -> Error {
+    Error::invalid("network and device paths are not opened")
 }
 
 fn scheme_of(target: &str) -> Option<String> {

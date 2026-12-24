@@ -6,8 +6,11 @@ use crate::Shell;
 pub struct ShellService(pub Shell);
 
 impl Contract for ShellService {
-    fn open(&self, _caller: Caller, request: Open) -> BoxFuture<'_, Result<(), Failure>> {
-        Box::pin(async move { Ok(self.0.open(&request.target)?) })
+    fn open(&self, caller: Caller, request: Open) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async move {
+            let owner = caller.plugin().unwrap_or("").to_owned();
+            Ok(self.0.open(&owner, &request.target)?)
+        })
     }
 
     fn hide_system_osd(

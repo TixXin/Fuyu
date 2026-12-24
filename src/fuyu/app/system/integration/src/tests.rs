@@ -88,11 +88,16 @@ fn flyout(hwnd: isize) -> Candidate {
     }
 }
 
+fn nothing_declared() -> Schemes {
+    Arc::new(|_| Vec::new())
+}
+
 fn shell(dir: &TestDir, osd: Arc<FakeOsd>) -> Shell {
     let data_dir = dir.path().to_owned();
     Shell::new(Setup {
         data_dir,
         launcher: Arc::new(Opened::default()),
+        schemes: nothing_declared(),
         osd: Some(osd),
     })
 }
@@ -194,6 +199,7 @@ fn a_damaged_slip_still_sweeps_and_failures_leave_nothing_hidden() {
     let without = Shell::new(Setup {
         data_dir: dir.path().into(),
         launcher: Arc::new(Opened::default()),
+        schemes: nothing_declared(),
         osd: None,
     });
     assert_eq!(
@@ -216,6 +222,10 @@ fn addresses_and_documents_open_and_programs_do_not() {
     let shell = Shell::new(Setup {
         data_dir: dir.path().into(),
         launcher: opened.clone(),
+        schemes: Arc::new(|owner: &str| match owner {
+            "a" => vec!["MS-Settings".to_owned(), "javascript".to_owned()],
+            _ => Vec::new(),
+        }),
         osd: None,
     });
     let good = [
@@ -229,15 +239,30 @@ fn addresses_and_documents_open_and_programs_do_not() {
         .chain([file("读书笔记.pdf"), to_slash(dir.path())])
     {
         shell
-            .open(&target)
+            .open("a", &target)
             .unwrap_or_else(|error| panic!("{target}: {error}"));
     }
     assert_eq!(opened.0.lock().unwrap().len(), 5);
-    let refused = |target: &str| shell.open(target).unwrap_err().code;
+    let refused = |target: &str| shell.open("a", target).unwrap_err().code;
+    for target in ["ms-settings:sound", "ftp://example.com"] {
+        let code = shell.open("b", target).unwrap_err().code;
+        assert_eq!(code, Code::Invalid, "{target}");
+    }
+    #[cfg(windows)]
+    for target in [
+        r"\\server\share\a.txt",
+        "//server/share/a.txt",
+        r"\\?\UNC\server\share\a.txt",
+        r"\\.\pipe\x",
+    ] {
+        assert_eq!(refused(target), Code::Invalid, "{target}");
+    }
     for target in [
         "",
         "relative/a.txt",
         "javascript:alert(1)",
+        "ftp://example.com",
+        "steam://run/1",
         "FILE:///c:/x",
         "search-ms:query=x",
         "https://a\nb",
@@ -255,7 +280,7 @@ fn addresses_and_documents_open_and_programs_do_not() {
         let asked = format!("{path}{}", &name[name.trim_end_matches([' ', '.']).len()..]);
         assert!(
             matches!(
-                shell.open(&asked),
+                shell.open("a", &asked),
                 Err(Error {
                     code: Code::Invalid | Code::NotFound,
                     ..

@@ -15,9 +15,12 @@ use crate::{
     osd::{Candidate, Osd, Record, STATE_FILE, Slip, record_of},
 };
 
+pub type Schemes = Arc<dyn Fn(&str) -> Vec<String> + Send + Sync>;
+
 pub struct Setup {
     pub data_dir: PathBuf,
     pub launcher: Arc<dyn Launcher>,
+    pub schemes: Schemes,
     pub osd: Option<Arc<dyn Osd>>,
 }
 
@@ -30,6 +33,7 @@ struct State {
 struct Inner {
     file: PathBuf,
     launcher: Arc<dyn Launcher>,
+    schemes: Schemes,
     osd: Option<Arc<dyn Osd>>,
     watch: Mutex<Option<Subscription>>,
     state: Mutex<State>,
@@ -45,6 +49,7 @@ impl Shell {
         let inner = Inner {
             file: setup.data_dir.join(STATE_FILE),
             launcher: setup.launcher,
+            schemes: setup.schemes,
             osd: setup.osd,
             watch: Mutex::default(),
             state: Mutex::default(),
@@ -56,25 +61,32 @@ impl Shell {
     }
 
     #[cfg(windows)]
-    pub fn system(data_dir: PathBuf, messages: Arc<app_system_base::window::Messages>) -> Self {
+    pub fn system(
+        data_dir: PathBuf,
+        schemes: Schemes,
+        messages: Arc<app_system_base::window::Messages>,
+    ) -> Self {
         Self::new(Setup {
             data_dir,
+            schemes,
             launcher: Arc::new(crate::open::System),
             osd: Some(Arc::new(crate::osd::win::Flyouts::new(messages))),
         })
     }
 
     #[cfg(not(windows))]
-    pub fn system(data_dir: PathBuf) -> Self {
+    pub fn system(data_dir: PathBuf, schemes: Schemes) -> Self {
         Self::new(Setup {
             data_dir,
+            schemes,
             launcher: Arc::new(crate::open::System),
             osd: None,
         })
     }
 
-    pub fn open(&self, target: &str) -> Result<()> {
-        self.inner.launcher.launch(&parse(target)?)
+    pub fn open(&self, owner: &str, target: &str) -> Result<()> {
+        let declared = (self.inner.schemes)(owner);
+        self.inner.launcher.launch(&parse(target, &declared)?)
     }
 
     pub fn hide_system_osd(&self, owner: &str, hidden: bool) -> Result<()> {
