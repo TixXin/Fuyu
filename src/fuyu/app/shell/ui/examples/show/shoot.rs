@@ -249,6 +249,12 @@ pub async fn all(folder: &Path, cx: &mut AsyncApp) -> Done<()> {
             cx.update(|cx| {
                 draw(&island, cx)?;
                 save(picture(&island, cx)?, &file)?;
+                if *state == "panel-files" {
+                    cx.update_window(island.into(), |_, window, cx| {
+                        let left = PlatformInput::FileDrop(FileDropEvent::Exited);
+                        window.dispatch_event(left, cx);
+                    })?;
+                }
                 island.update(cx, |_, window, _| window.remove_window())?;
                 Done::Ok(())
             })?;
