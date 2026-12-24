@@ -13,6 +13,9 @@ impl Runner for NoPlugins {
 }
 
 #[cfg(windows)]
+type Register = fn(&Kernel) -> Result<(), String>;
+
+#[cfg(windows)]
 #[test]
 fn every_group_registers_once() {
     let home = std::env::temp_dir().join(format!("fuyu-system-all-{}", std::process::id()));
@@ -30,7 +33,8 @@ fn every_group_registers_once() {
         limits: Limits::default(),
         runtime: runtime.handle().clone(),
     });
-    let groups = [sound, screen, machine, input, desktop];
+    let keys: Register = |kernel| input(kernel, Arc::new(|_, _| {})).map(drop);
+    let groups: [Register; 5] = [sound, screen, machine, keys, desktop];
     for register in groups {
         assert_eq!(register(&kernel), Ok(()));
     }

@@ -1,27 +1,48 @@
 use std::sync::Arc;
 
-use app_kernel::Kernel;
+use app_kernel::{Kernel, Listed};
 #[cfg(target_os = "macos")]
 use app_system_base::main_thread::MainThread;
 use app_system_base::{poll::Poller, reply::owner};
-use app_system_input::hotkey::{HotkeyService, Hotkeys, Keyboard, System};
+use app_system_input::hotkey::{
+    HotkeyService, Hotkeys, Keyboard, OnShortcut, Shortcut, Shortcuts, System,
+};
 use fuyu_system_input::hotkey::HotkeyV1;
 
+pub fn shortcuts(commands: Vec<Listed>) -> Vec<Shortcut> {
+    let held = commands.into_iter().filter(|listed| listed.holds_key);
+    held.filter_map(|listed| {
+        Some(Shortcut {
+            plugin: listed.plugin.to_string(),
+            command: listed.command.id,
+            key: listed.key?,
+        })
+    })
+    .collect()
+}
+
 #[cfg(windows)]
-pub fn input(kernel: &Kernel) -> Result<(), String> {
+pub fn input(kernel: &Kernel, pressed: OnShortcut) -> Result<Shortcuts, String> {
     let poller = Poller::default();
     let system = System::new(Default::default(), poller.clone());
-    register(kernel, Arc::new(system), poller)
+    register(kernel, Arc::new(system), poller, pressed)
 }
 
 #[cfg(target_os = "macos")]
-pub fn input(kernel: &Kernel, main: MainThread) -> Result<(), String> {
-    register(kernel, Arc::new(System::new(main)), Poller::default())
+pub fn input(kernel: &Kernel, main: MainThread, pressed: OnShortcut) -> Result<Shortcuts, String> {
+    let keyboard = Arc::new(System::new(main));
+    register(kernel, keyboard, Poller::default(), pressed)
 }
 
-fn register(kernel: &Kernel, keyboard: Arc<dyn Keyboard>, poller: Poller) -> Result<(), String> {
+fn register(
+    kernel: &Kernel,
+    keyboard: Arc<dyn Keyboard>,
+    poller: Poller,
+    pressed: OnShortcut,
+) -> Result<Shortcuts, String> {
     let hotkeys = Arc::new(Hotkeys::new(keyboard, poller));
     let released = Arc::clone(&hotkeys);
+    let shortcuts = Shortcuts::new(Arc::clone(&hotkeys), pressed);
     kernel.system(
         "hotkey",
         move |plugin| released.release(plugin),
@@ -39,5 +60,6 @@ fn register(kernel: &Kernel, keyboard: Arc<dyn Keyboard>, poller: Poller) -> Res
                 });
             Ok(())
         },
-    )
+    )?;
+    Ok(shortcuts)
 }

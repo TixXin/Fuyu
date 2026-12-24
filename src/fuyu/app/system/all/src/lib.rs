@@ -11,7 +11,8 @@ mod trace;
 
 pub use data::data;
 pub use desktop::desktop;
-pub use input::input;
+pub use app_system_input::hotkey::{OnShortcut, Shortcut, Shortcuts, Unheld};
+pub use input::{input, shortcuts};
 pub use integration::integration;
 pub use machine::machine;
 pub use net::net;

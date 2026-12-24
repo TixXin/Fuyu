@@ -64,7 +64,7 @@ impl Accelerator {
                 "ctrl" | "control" => modifiers |= CONTROL,
                 "alt" | "option" => modifiers |= ALT,
                 "shift" => modifiers |= SHIFT,
-                "win" | "windows" | "meta" | "cmd" | "super" => modifiers |= WIN,
+                "win" | "windows" | "meta" | "cmd" | "command" | "super" => modifiers |= WIN,
                 _ => {
                     if key.replace(key_code(part)?).is_some() {
                         return None;

@@ -320,3 +320,56 @@ fn recording_gives_up_after_its_limit() {
         [event("a", "recorded", json!({"accelerator": null}))]
     );
 }
+
+fn shortcut(command: &str, key: &str) -> Shortcut {
+    Shortcut {
+        plugin: "@a/x".into(),
+        command: command.into(),
+        key: key.into(),
+    }
+}
+
+#[test]
+fn command_shortcuts_follow_the_list_and_run_on_key_down() {
+    let (hotkeys, fake, seen) = hotkeys();
+    let hotkeys = Arc::new(hotkeys);
+    let run = Arc::new(Mutex::new(Vec::new()));
+    let theirs = Arc::clone(&run);
+    let shortcuts = Shortcuts::new(
+        Arc::clone(&hotkeys),
+        Arc::new(move |plugin: &str, command: &str| {
+            lock(&theirs).push(format!("{plugin} {command}"));
+        }),
+    );
+    let first = [shortcut("one", "Ctrl+Alt+K"), shortcut("two", "Command+J")];
+    assert_eq!(shortcuts.sync(&first), []);
+    assert_eq!(fake.held(), ["Ctrl+Alt+K", "Win+J"]);
+    fake.press("Ctrl+Alt+K", Press::Down);
+    fake.press("Ctrl+Alt+K", Press::Up);
+    assert_eq!(*lock(&run), ["@a/x one"]);
+    assert!(seen.take().is_empty(), "the plugin is not told as well");
+    hotkeys.release("@a/x");
+    assert_eq!(fake.held().len(), 2);
+    let swapped = [shortcut("one", "Win+J"), shortcut("two", "Ctrl+Alt+K")];
+    assert_eq!(shortcuts.sync(&swapped), []);
+    lock(&run).clear();
+    fake.press("Win+J", Press::Down);
+    assert_eq!(*lock(&run), ["@a/x one"]);
+    assert_eq!(shortcuts.sync(&[]), []);
+    assert!(fake.held().is_empty());
+}
+
+#[test]
+fn a_command_shortcut_that_cannot_be_held_is_reported_and_tried_again() {
+    let (hotkeys, fake, _seen) = hotkeys();
+    let hotkeys = Arc::new(hotkeys);
+    assert_eq!(register(&hotkeys, "a", "mine", "Ctrl+Alt+K"), None);
+    let shortcuts = Shortcuts::new(Arc::clone(&hotkeys), Arc::new(|_: &str, _: &str| {}));
+    let wanted = [shortcut("one", "Ctrl+Alt+K"), shortcut("two", "K")];
+    let unheld = shortcuts.sync(&wanted);
+    let codes: Vec<_> = unheld.iter().map(|unheld| unheld.error.code).collect();
+    assert_eq!(codes, [Code::Busy, Code::Invalid]);
+    hotkeys.release("a");
+    assert_eq!(shortcuts.sync(&wanted).len(), 1);
+    assert_eq!(fake.held(), ["Ctrl+Alt+K"]);
+}

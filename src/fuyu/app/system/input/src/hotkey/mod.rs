@@ -1,6 +1,7 @@
 mod parse;
 mod rule;
 mod service;
+mod shortcuts;
 
 #[cfg(windows)]
 #[path = "hook/win.rs"]
@@ -35,6 +36,7 @@ use fuyu_system_input::hotkey::{
 
 pub use parse::Accelerator;
 pub use service::HotkeyService;
+pub use shortcuts::{OnShortcut, Shortcut, Shortcuts, Unheld};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Press {
@@ -115,12 +117,32 @@ impl Hotkeys {
         let accelerator = Accelerator::parse(&request.accelerator)
             .ok_or_else(|| Error::invalid("that is not a shortcut"))?;
         let force = request.force && rule::can_force(accelerator);
-        self.hold(owner, &request.id, accelerator, force)
+        let on = self.press(owner, &request.id);
+        self.hold(owner, &request.id, accelerator, force, on)
+    }
+
+    pub fn bind(
+        &self,
+        owner: &str,
+        id: &str,
+        accelerator: &str,
+        pressed: impl Fn() + Send + Sync + 'static,
+    ) -> Result<()> {
+        check_id(id)?;
+        let accelerator = Accelerator::parse(accelerator)
+            .ok_or_else(|| Error::invalid("that is not a shortcut"))?;
+        let on: OnPress = Arc::new(move |press| {
+            if press == Press::Down {
+                pressed();
+            }
+        });
+        self.hold(owner, id, accelerator, false, on)
     }
 
     pub fn grab(&self, owner: &str, request: Grab) -> Result<()> {
         check_id(&request.id)?;
-        self.hold(owner, &request.id, Accelerator::ESCAPE, false)
+        let on = self.press(owner, &request.id);
+        self.hold(owner, &request.id, Accelerator::ESCAPE, false, on)
     }
 
     pub fn unregister(&self, owner: &str, request: Unregister) -> Result<()> {
@@ -227,7 +249,14 @@ impl Hotkeys {
         drop(released);
     }
 
-    fn hold(&self, owner: &str, id: &str, accelerator: Accelerator, force: bool) -> Result<()> {
+    fn hold(
+        &self,
+        owner: &str,
+        id: &str,
+        accelerator: Accelerator,
+        force: bool,
+        on: OnPress,
+    ) -> Result<()> {
         let key = (owner.to_owned(), id.to_owned());
         let mut held = lock(&self.held);
         let same_keys = match held.get(&key) {
@@ -250,9 +279,7 @@ impl Hotkeys {
         if same_keys {
             drop(held.remove(&key));
         }
-        let claim = self
-            .keyboard
-            .claim(accelerator, force, self.press(owner, id))?;
+        let claim = self.keyboard.claim(accelerator, force, on)?;
         held.insert(
             key,
             Held {
