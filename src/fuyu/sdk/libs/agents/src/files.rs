@@ -1,0 +1,64 @@
+use fuyu_plugin::api::Caller;
+use fuyu_system_base::Content;
+use fuyu_system_data::fs::{At, Edit, Fs, Lasts, Read, Stat, State, Step};
+use serde::{Deserialize, Serialize};
+
+/// What the agent's configuration says about the hooks.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Found {
+    /// Not looked at yet.
+    #[default]
+    Unknown,
+    /// No hooks of this plugin.
+    Missing,
+    /// All of them, as they should be.
+    Ours,
+    /// Some are missing or point somewhere else.
+    Partial,
+    /// The hooks of an old Fuyu.
+    Old,
+    /// The file cannot be read or understood.
+    Broken,
+}
+
+/// `name` in the configuration folder: the chosen one, else the environment's, else `dir` in the home.
+pub fn config_file(configured: &str, from_env: &str, home: &str, dir: &str, name: &str) -> String {
+    let folder = [configured, from_env].into_iter().find(|folder| !folder.trim().is_empty());
+    let folder = match folder {
+        Some(folder) => folder.replace('\\', "/"),
+        None => format!("{}/{dir}", home.replace('\\', "/").trim_end_matches('/')),
+    };
+    format!("{}/{name}", folder.trim_end_matches('/'))
+}
+
+/// The text of a file, `None` when there is none. Anything that cannot be read as text is an error.
+pub async fn read(fs: &dyn Fs, path: &str) -> Result<Option<String>, String> {
+    let found = fs.stat(Caller::default(), Stat { paths: vec![path.to_owned()] }).await.map_err(|failure| failure.to_string())?;
+    match found.first().map(|status| status.state) {
+        Some(State::Missing) => return Ok(None),
+        Some(State::Present) => {}
+        _ => return Err(format!("{path} did not answer")),
+    }
+    let contents = fs
+        .read(Caller::default(), Read { path: path.to_owned(), ..Read::default() })
+        .await
+        .map_err(|failure| failure.to_string())?;
+    let bytes = match contents.content {
+        Content::Bytes(bytes) => bytes.0,
+        Content::Text(text) => text.into_bytes(),
+        Content::Blob(_) => return Err(format!("{path} is too big")),
+    };
+    String::from_utf8(bytes).map(Some).map_err(|_| format!("{path} is not UTF-8"))
+}
+
+/// Writes a file that is put back when the plugin is switched off.
+pub async fn edit(fs: &dyn Fs, path: &str, content: String, undo: Vec<Step>) -> Result<(), String> {
+    let edit = Edit { path: path.to_owned(), content, undo, lasts: Lasts::UntilOff };
+    fs.edit(Caller::default(), edit).await.map_err(|failure| failure.to_string())
+}
+
+/// Puts back what [`edit`] changed.
+pub async fn undo(fs: &dyn Fs, path: &str) -> Result<(), String> {
+    let undone = fs.undo(Caller::default(), At { path: path.to_owned() }).await;
+    undone.map(drop).map_err(|failure| failure.to_string())
+}

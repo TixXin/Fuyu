@@ -8,12 +8,13 @@ use fuyu_plugin::{
 };
 
 use crate::{
-    Act, Claude,
     card::{Card, Kind, Question, Verdict},
+    desk::{Act, Desk},
     detail::detail,
+    files::Found,
+    harness::Harness,
     hook::{cut, first_line, folder_name},
     sessions::ordered,
-    setup::Found,
 };
 
 const DELAY_MS: u32 = 500;
@@ -38,17 +39,17 @@ fn decide(env: &Env, key: &str, card: &Card, verdict: Verdict) -> Button {
     read_first(pressed, !matches!(verdict, Verdict::Deny | Verdict::HandBack))
 }
 
-pub fn working(claude: &Claude, now: u64) -> usize {
-    claude
+pub fn working<H: Harness>(desk: &Desk<H>, now: u64) -> usize {
+    desk
         .sessions
         .iter()
         .filter(|one| !one.ended && one.status == Status::Working && now.saturating_sub(one.updated_ms) < STALE_MS)
         .count()
 }
 
-pub fn trail(claude: &Claude, env: &Env) -> Option<Trail> {
-    let working = working(claude, env.now_ms());
-    let (text, tone, level) = if let Some(card) = claude.cards.first() {
+pub fn trail<H: Harness>(desk: &Desk<H>, env: &Env) -> Option<Trail> {
+    let working = working(desk, env.now_ms());
+    let (text, tone, level) = if let Some(card) = desk.cards.first() {
         let words = if matches!(card.kind, Kind::Question(_)) { "trail.waiting" } else { "trail.confirm" };
         (env.t(words).to_owned(), Tone::Warn, Level::Urgent)
     } else if working > 0 {
@@ -59,8 +60,8 @@ pub fn trail(claude: &Claude, env: &Env) -> Option<Trail> {
     Some(Trail { icon: icon("terminal").source.into(), name: text.clone(), text, tone, level, ..Trail::default() })
 }
 
-pub fn banner(claude: &Claude, env: &Env) -> Option<(String, Banner)> {
-    let card = claude.cards.first()?;
+pub fn banner<H: Harness>(desk: &Desk<H>, env: &Env) -> Option<(String, Banner)> {
+    let card = desk.cards.first()?;
     let folder = folder_name(&card.body.cwd);
     let (title, mut summary) = match &card.kind {
         Kind::Tool => {
@@ -72,7 +73,7 @@ pub fn banner(claude: &Claude, env: &Env) -> Option<(String, Banner)> {
             (env.tf("banner.question", &[("folder", &folder)]), first_line(&questions[0].question, SUMMARY))
         }
     };
-    let more = claude.cards.len() - 1;
+    let more = desk.cards.len() - 1;
     if more > 0 {
         summary = format!("{summary} · {}", env.tf("banner.more", &[("count", &more)]));
     }
@@ -186,11 +187,11 @@ fn card_view(env: &Env, card: &Card) -> Node {
     column(children).gap(Size::S).card().into()
 }
 
-fn setup_view(claude: &Claude, env: &Env) -> Node {
-    let install = |key: &str| button(env.t(key)).on(Act::Install).disabled(claude.busy);
+fn setup_view<H: Harness>(desk: &Desk<H>, env: &Env) -> Node {
+    let install = |key: &str| button(env.t(key)).on(Act::Install).disabled(desk.busy);
     let uninstall = button(env.t("hooks.uninstall")).ghost().confirm(env.t("hooks.uninstallConfirm")).on(Act::Uninstall);
-    let uninstall = uninstall.disabled(claude.busy);
-    let (words, buttons) = match claude.hooks {
+    let uninstall = uninstall.disabled(desk.busy);
+    let (words, buttons) = match desk.hooks {
         Found::Unknown => (env.t("hooks.checking"), Vec::new()),
         Found::Missing => (env.t("hooks.missing"), vec![install("hooks.install").primary()]),
         Found::Ours => (env.t("hooks.ours"), vec![uninstall]),
@@ -224,26 +225,26 @@ fn session_row(env: &Env, one: &Session) -> fuyu_plugin::Row {
     line
 }
 
-pub fn page(claude: &Claude, env: &Env) -> Node {
+pub fn page<H: Harness>(desk: &Desk<H>, env: &Env) -> Node {
     let mut children: Vec<Node> = Vec::new();
-    if claude.taken {
+    if desk.taken {
         children.push(text(env.t("hooks.taken")).tone(Tone::Warn).into());
     }
-    if !claude.trouble.is_empty() {
-        children.push(text(claude.trouble.clone()).tone(Tone::Warn).into());
+    if !desk.trouble.is_empty() {
+        children.push(text(desk.trouble.clone()).tone(Tone::Warn).into());
     }
-    children.extend(claude.cards.iter().take(CARDS).map(|card| card_view(env, card)));
-    if claude.cards.len() > CARDS {
-        let more = claude.cards.len() - CARDS;
+    children.extend(desk.cards.iter().take(CARDS).map(|card| card_view(env, card)));
+    if desk.cards.len() > CARDS {
+        let more = desk.cards.len() - CARDS;
         children.push(text(env.tf("banner.more", &[("count", &more)])).dim().into());
     }
-    children.push(setup_view(claude, env));
-    let rows = ordered(&claude.sessions).into_iter().map(|one| session_row(env, one));
+    children.push(setup_view(desk, env));
+    let rows = ordered(&desk.sessions).into_iter().map(|one| session_row(env, one));
     let sessions = List::of("sessions", rows)
         .name(env.t("sessions.title"))
         .empty(empty(env.t("sessions.empty")).hint(env.t("sessions.emptyHint")));
     children.push(sessions.into());
-    if claude.sessions.iter().any(|one| one.ended) {
+    if desk.sessions.iter().any(|one| one.ended) {
         children.push(button(env.t("sessions.clear")).ghost().on(Act::Clear).into());
     }
     column(children).gap(Size::M).padded().into()

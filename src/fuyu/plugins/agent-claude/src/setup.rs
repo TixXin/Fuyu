@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use fuyu_libs_agents::Found;
 use serde_json::{Value, json, value::RawValue};
 
 use crate::json::{self, Object};
@@ -12,17 +12,6 @@ pub struct Commands {
     pub approval: String,
     pub ask: String,
     pub bash: bool,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Found {
-    #[default]
-    Unknown,
-    Missing,
-    Ours,
-    Partial,
-    Old,
-    Broken,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

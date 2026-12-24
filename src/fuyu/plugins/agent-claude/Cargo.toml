@@ -13,10 +13,9 @@ crate-type = ["cdylib", "rlib"]
 workspace = true
 
 [dependencies]
-fuyu-contracts-agents.workspace = true
+fuyu-libs-agents.workspace = true
 fuyu-libs-edits.workspace = true
 fuyu-plugin.workspace = true
-fuyu-system-base.workspace = true
 fuyu-system-data.workspace = true
 fuyu-system-relay.workspace = true
 serde.workspace = true

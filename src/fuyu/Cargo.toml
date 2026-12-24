@@ -54,6 +54,7 @@ fuyu-contracts-info = { path = "sdk/contracts/info", version = "0.1.0" }
 fuyu-contracts-sync = { path = "sdk/contracts/sync", version = "0.1.0" }
 fuyu-plugin = { path = "sdk/plugin", version = "0.1.0" }
 fuyu-relay = { path = "sdk/relay", version = "0.1.0" }
+fuyu-libs-agents = { path = "sdk/libs/agents", version = "0.1.0" }
 fuyu-libs-edits = { path = "sdk/libs/edits", version = "0.1.0" }
 fuyu-libs-lunar = { path = "sdk/libs/lunar", version = "0.1.0" }
 fuyu-libs-sessions = { path = "sdk/libs/sessions", version = "0.1.0" }

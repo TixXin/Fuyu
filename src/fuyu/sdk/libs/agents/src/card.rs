@@ -38,13 +38,20 @@ pub enum Kind {
     Question(Vec<Question>),
 }
 
+/// The answer a button on a card stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Verdict {
+    /// Let it run once.
     Allow,
+    /// Let it run and add the rules the card lists.
     Always,
+    /// Approve the plan and accept edits.
     AcceptEdits,
+    /// Refuse, with the typed reason.
     Deny,
+    /// Leave it to the terminal.
     HandBack,
+    /// Send the answers to the questions.
     Answers,
 }
 

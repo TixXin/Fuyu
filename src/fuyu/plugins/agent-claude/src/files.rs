@@ -1,41 +1,13 @@
 use std::sync::Arc;
 
+use fuyu_libs_agents::{Found, edit, read, undo};
 use fuyu_libs_edits::json;
 use fuyu_plugin::api::Caller;
-use fuyu_system_base::Content;
-use fuyu_system_data::fs::{At, Edit, Fs, Lasts, Read, Stat, State, Step};
+use fuyu_system_data::fs::{Fs, Step};
 use fuyu_system_relay::{HookLine, Relay};
 use serde_json::Value;
 
-use crate::setup::{self, Commands, Found};
-
-pub fn settings_path(configured: &str, from_env: &str, home: &str) -> String {
-    let folder = [configured, from_env].into_iter().find(|folder| !folder.trim().is_empty());
-    let folder = match folder {
-        Some(folder) => folder.replace('\\', "/"),
-        None => format!("{}/.claude", home.replace('\\', "/").trim_end_matches('/')),
-    };
-    format!("{}/settings.json", folder.trim_end_matches('/'))
-}
-
-async fn read(fs: &dyn Fs, path: &str) -> Result<Option<String>, String> {
-    let found = fs.stat(Caller::default(), Stat { paths: vec![path.to_owned()] }).await.map_err(|failure| failure.to_string())?;
-    match found.first().map(|status| status.state) {
-        Some(State::Missing) => return Ok(None),
-        Some(State::Present) => {}
-        _ => return Err(format!("{path} did not answer")),
-    }
-    let contents = fs
-        .read(Caller::default(), Read { path: path.to_owned(), ..Read::default() })
-        .await
-        .map_err(|failure| failure.to_string())?;
-    let bytes = match contents.content {
-        Content::Bytes(bytes) => bytes.0,
-        Content::Text(text) => text.into_bytes(),
-        Content::Blob(_) => return Err(format!("{path} is too big")),
-    };
-    String::from_utf8(bytes).map(Some).map_err(|_| format!("{path} is not UTF-8"))
-}
+use crate::setup::{self, Commands};
 
 pub async fn check(fs: Arc<dyn Fs>, path: String, program: String) -> Found {
     match read(&*fs, &path).await {
@@ -61,16 +33,6 @@ async fn commands(relay: &dyn Relay) -> Result<Commands, String> {
 
 fn cut(words: &str) -> Step {
     Step::CutItems { under: vec!["hooks".to_owned()], words: words.to_owned() }
-}
-
-async fn edit(fs: &dyn Fs, path: &str, content: String, undo: Vec<Step>) -> Result<(), String> {
-    let edit = Edit { path: path.to_owned(), content, undo, lasts: Lasts::UntilOff };
-    fs.edit(Caller::default(), edit).await.map_err(|failure| failure.to_string())
-}
-
-async fn undo(fs: &dyn Fs, path: &str) -> Result<(), String> {
-    let undone = fs.undo(Caller::default(), At { path: path.to_owned() }).await;
-    undone.map(drop).map_err(|failure| failure.to_string())
 }
 
 pub async fn install(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String, program: String) -> Result<(), String> {
