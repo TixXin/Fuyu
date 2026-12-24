@@ -1,0 +1,194 @@
+use std::{cell::RefCell, rc::Rc, time::Duration};
+
+use app_kit::{Spec, Theme, install};
+use app_shell_core::popup::Anchor;
+use app_shell_native::Moment;
+use gpui::{
+    AnyElement, AnyWindowHandle, App, AppContext, Entity, FocusHandle, InteractiveElement,
+    IntoElement, KeyDownEvent, Styled, TestAppContext, VisualTestContext, Window, div, size,
+};
+
+use crate::{Popup, PopupDeed, PopupHost, PopupSpec};
+
+const KEEP: Duration = Duration::from_secs(180);
+
+struct Heard {
+    list: FocusHandle,
+    deeds: RefCell<Vec<PopupDeed>>,
+    menu: RefCell<bool>,
+}
+
+impl PopupHost for Rc<Heard> {
+    fn content(&self, _: &mut Window, _: &mut App) -> AnyElement {
+        let heard = Rc::clone(self);
+        div()
+            .size_full()
+            .track_focus(&self.list)
+            .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key == "escape" && heard.menu.replace(false) {
+                    cx.stop_propagation();
+                }
+            })
+            .into_any_element()
+    }
+
+    fn told(&self, deed: PopupDeed, window: &mut Window, cx: &mut App) {
+        if deed == PopupDeed::Seen(true) {
+            window.focus(&self.list, cx);
+        }
+        self.deeds.borrow_mut().push(deed);
+    }
+}
+
+struct Bench<'a> {
+    popup: Entity<Popup>,
+    heard: Rc<Heard>,
+    cx: &'a mut TestAppContext,
+}
+
+fn bench(pinned: Option<(i32, i32)>, cx: &mut TestAppContext) -> Bench<'_> {
+    let heard = Rc::new(Heard {
+        list: cx.update(|cx| cx.focus_handle()),
+        deeds: RefCell::default(),
+        menu: RefCell::default(),
+    });
+    let host = Rc::new(Rc::clone(&heard));
+    let popup = cx.update(|cx| {
+        install(Theme::new(&Spec::default()), cx);
+        let spec = PopupSpec {
+            name: "clipboard".into(),
+            size: size(380.0, 559.0),
+            anchor: Anchor::Pointer,
+            pinned,
+            keep: Some(KEEP),
+        };
+        cx.new(|cx| Popup::new(spec, host, cx))
+    });
+    Bench { popup, heard, cx }
+}
+
+impl Bench<'_> {
+    fn ask(&mut self, work: impl FnOnce(&mut Popup, &mut gpui::Context<Popup>)) {
+        self.cx.update(|cx| self.popup.update(cx, work));
+        self.cx.run_until_parked();
+    }
+
+    fn open(&mut self) -> bool {
+        self.cx.read(|cx| self.popup.read(cx).is_open())
+    }
+
+    fn deeds(&self) -> Vec<PopupDeed> {
+        self.heard.deeds.take()
+    }
+
+    fn window(&mut self) -> Option<AnyWindowHandle> {
+        self.cx.windows().first().copied()
+    }
+
+    fn key(&mut self, key: &str) {
+        let window = self.window().expect("no window");
+        let mut there = VisualTestContext::from_window(window, self.cx);
+        there.update(|window, _| window.refresh());
+        there.run_until_parked();
+        there.simulate_keystrokes(key);
+    }
+}
+
+#[gpui::test]
+fn the_shortcut_opens_it_and_the_same_shortcut_closes_it(cx: &mut TestAppContext) {
+    let mut bench = bench(None, cx);
+    bench.ask(Popup::press);
+    assert!(bench.open());
+    assert_eq!(bench.deeds(), [PopupDeed::Seen(true)]);
+    bench.ask(Popup::press);
+    assert!(!bench.open());
+    assert_eq!(bench.deeds(), [PopupDeed::Seen(false)]);
+}
+
+#[gpui::test]
+fn a_second_press_before_the_window_is_there_keeps_it_shut(cx: &mut TestAppContext) {
+    let mut bench = bench(None, cx);
+    bench.ask(|popup, cx| {
+        popup.press(cx);
+        popup.press(cx);
+    });
+    assert!(!bench.open());
+    assert_eq!(bench.deeds(), []);
+}
+
+#[gpui::test]
+fn escape_closes_it_once_nothing_inside_wants_the_key(cx: &mut TestAppContext) {
+    let mut bench = bench(None, cx);
+    bench.ask(Popup::press);
+    bench.heard.menu.replace(true);
+    bench.key("escape");
+    assert!(bench.open());
+    bench.key("escape");
+    assert!(!bench.open());
+}
+
+#[gpui::test]
+fn going_elsewhere_closes_it_but_not_when_pinned_or_held_open(cx: &mut TestAppContext) {
+    let mut bench = bench(None, cx);
+    bench.ask(Popup::press);
+    bench.ask(|popup, cx| popup.hold_open(true, cx));
+    bench.ask(|popup, cx| popup.hear(Moment::Deactivated, cx));
+    assert!(bench.open());
+    bench.ask(|popup, cx| popup.pin(true, cx));
+    bench.ask(|popup, cx| popup.hold_open(false, cx));
+    bench.ask(|popup, cx| popup.hear(Moment::Deactivated, cx));
+    assert!(bench.open());
+    bench.ask(|popup, cx| popup.pin(false, cx));
+    bench.ask(Popup::open);
+    assert!(bench.open());
+    bench.ask(|popup, cx| popup.hear(Moment::Deactivated, cx));
+    assert!(!bench.open());
+}
+
+#[gpui::test]
+fn it_opens_where_it_was_pinned_and_says_so_when_unpinned(cx: &mut TestAppContext) {
+    let mut bench = bench(Some((40, 60)), cx);
+    bench.ask(Popup::press);
+    assert!(
+        bench
+            .popup
+            .read_with(bench.cx, |popup, _| popup.is_pinned())
+    );
+    bench.deeds();
+    bench.ask(|popup, cx| popup.pin(false, cx));
+    assert_eq!(
+        bench.deeds(),
+        [PopupDeed::Pinned(None), PopupDeed::Seen(false)]
+    );
+}
+
+#[gpui::test]
+fn the_hidden_window_goes_after_a_while_unless_it_is_opened_again(cx: &mut TestAppContext) {
+    let mut bench = bench(None, cx);
+    bench.ask(Popup::press);
+    bench.ask(Popup::press);
+    bench.cx.executor().advance_clock(KEEP / 2);
+    bench.cx.run_until_parked();
+    bench.ask(Popup::press);
+    bench.cx.executor().advance_clock(KEEP);
+    bench.cx.run_until_parked();
+    assert!(bench.window().is_some());
+    bench.ask(Popup::press);
+    bench.cx.executor().advance_clock(KEEP);
+    bench.cx.run_until_parked();
+    assert!(bench.window().is_none());
+    bench.ask(Popup::press);
+    assert!(bench.open() && bench.window().is_some());
+}
+
+#[gpui::test]
+fn leaving_to_paste_hides_it_unless_it_is_pinned(cx: &mut TestAppContext) {
+    let mut bench = bench(None, cx);
+    bench.ask(Popup::press);
+    bench.ask(|popup, cx| popup.leave(cx).detach());
+    assert!(!bench.open());
+    bench.ask(Popup::press);
+    bench.ask(|popup, cx| popup.pin(true, cx));
+    bench.ask(|popup, cx| popup.leave(cx).detach());
+    assert!(bench.open());
+}

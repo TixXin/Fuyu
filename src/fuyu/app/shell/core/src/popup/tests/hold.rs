@@ -79,9 +79,11 @@ fn a_refused_keyboard_does_not_close_it_until_the_front_changes() {
 }
 
 #[test]
-fn only_what_the_system_does_not_announce_is_looked_at_again() {
-    assert!(looks_again(Hold::BesideFlyout));
-    assert!(looks_again(Hold::WhileRenaming { window: EXPLORER }));
-    assert!(!looks_again(Hold::Keyboard));
-    assert!(!looks_again(Hold::Without { window: NOTEPAD }));
+fn it_watches_the_front_only_while_losing_it_could_close_it() {
+    let without = Hold::Without { window: NOTEPAD };
+    assert!(looks_again(Hold::BesideFlyout, false));
+    assert!(looks_again(Hold::WhileRenaming { window: EXPLORER }, false));
+    assert!(looks_again(without, false));
+    assert!(!looks_again(Hold::Keyboard, false));
+    assert!(!looks_again(without, true));
 }

@@ -189,6 +189,7 @@ pub async fn all(folder: &Path, cx: &mut AsyncApp) -> Done<()> {
                 Done::Ok(())
             })?;
         }
+        crate::popup::shoot(folder, lang, name, cx).await?;
     }
     cx.update(|cx| cx.quit());
     Ok(())

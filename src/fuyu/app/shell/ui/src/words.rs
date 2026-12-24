@@ -26,6 +26,9 @@ words! {
     Island: "浮屿", "Fuyu";
     Pages: "页面", "Pages";
     Fold: "收起", "Close";
+    Close: "关闭", "Close";
+    Pin: "固定在桌面上", "Keep open";
+    Unpin: "取消固定", "Stop keeping open";
     Dismiss: "知道了", "Dismiss";
     Starting: "加载中", "Loading";
     Stuck: "没反应", "Not responding";

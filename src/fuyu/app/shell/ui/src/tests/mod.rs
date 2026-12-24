@@ -1,6 +1,7 @@
 mod banner;
 mod open;
 mod pages;
+mod popup;
 mod stage;
 
 use std::{cell::RefCell, rc::Rc, time::Duration};

@@ -62,6 +62,6 @@ pub fn stays(hold: Hold, now: Now) -> bool {
     }
 }
 
-pub fn looks_again(hold: Hold) -> bool {
-    matches!(hold, Hold::BesideFlyout | Hold::WhileRenaming { .. })
+pub fn looks_again(hold: Hold, pinned: bool) -> bool {
+    hold != Hold::Keyboard && !pinned
 }
