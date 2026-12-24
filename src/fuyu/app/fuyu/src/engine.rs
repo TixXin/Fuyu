@@ -29,6 +29,7 @@ use crate::{
     bundled,
     chime::Chime,
     offer::{Offer, Told},
+    old,
     pins,
     places::{self, Places},
     plugins::{Teller, popup_of},
@@ -211,6 +212,7 @@ impl Engine {
             usable("the local server", system::http_server(&kernel, blobs.clone(), SERVER_PORT));
         }
         let secrets = usable("passwords", system::secrets(&kernel, &home, &places::passwords()));
+        usable("the data of the old version", old::serve(&kernel, secrets.as_ref()));
         let relay = usable("agent hooks", relay_setup(&setup.places, setup.safe).and_then(|setup| system::relay(&kernel, setup)));
         let clipboard = blobs.clone().and_then(|blobs| usable("the clipboard", system::clipboard(&kernel, home.join("clipboard"), blobs)));
         usable("commands", system::plugins(&kernel));

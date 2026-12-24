@@ -197,6 +197,7 @@ dependencies = [
  "app-kernel",
  "app-kit",
  "app-market",
+ "app-migrate",
  "app-render",
  "app-sandbox",
  "app-shell-core",
