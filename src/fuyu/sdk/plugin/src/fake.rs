@@ -1,5 +1,6 @@
 //! 测试用的假主程序：消息照真的走一遍 JSON，别人的服务用假实现顶上。
 
+mod data;
 mod find;
 mod widgets;
 
@@ -444,7 +445,7 @@ impl<P: Plugin> Fake<P> {
         }
     }
 
-    /// 点列表的一整行。
+    /// 点列表、表格或时间线的一整行。
     pub fn tap(&mut self, surface: &Surface, row_id: &str) {
         let tree = self.render(surface);
         let mut hit = None;
@@ -454,6 +455,16 @@ impl<P: Plugin> Fake<P> {
                 hit = Some(UserAct { action: row.on.clone(), list: Some(list.to_owned()), row: Some(row.id.clone()), value: None });
             }
             Found::Other(Node::List(list)) if list.total as usize > list.rows.len() => long.push((list.id.clone(), list.total)),
+            Found::Other(Node::Table(table)) => {
+                if let Some(line) = table.rows.iter().find(|line| line.id == row_id) {
+                    hit = Some(UserAct { action: line.on.clone(), list: Some(table.id.clone()), row: Some(line.id.clone()), value: None });
+                }
+            }
+            Found::Other(Node::Timeline(timeline)) => {
+                if let Some(moment) = timeline.moments.iter().find(|moment| moment.id == row_id) {
+                    hit = Some(UserAct { action: moment.on.clone(), list: Some(timeline.id.clone()), row: Some(moment.id.clone()), value: None });
+                }
+            }
             _ => {}
         });
         for (list, total) in long {
@@ -691,6 +702,14 @@ fn read(found: Found<'_>, texts: &mut Vec<String>) {
         }
         Found::Other(Node::Menu(menu)) => texts.push(menu.label.clone()),
         Found::Other(Node::Toast(toast)) => texts.push(toast.text.clone()),
+        Found::Other(Node::Table(table)) => {
+            texts.extend(table.columns.iter().map(|column| column.title.clone()));
+            let cells = table.rows.iter().flat_map(|row| &row.cells).chain(&table.totals);
+            texts.extend(cells.filter(|cell| cell.node.is_none()).map(|cell| cell.text.clone()));
+        }
+        Found::Other(Node::Timeline(timeline)) => texts.extend(timeline.moments.iter().map(|moment| moment.title.iter().map(|span| span.text.as_str()).collect())),
+        Found::Other(Node::TimedText(timed)) => texts.extend(timed.lines.iter().map(|line| line.text.clone())),
+        Found::Other(Node::Preview(preview)) => walk(&preview.content, None, &mut |found| read(found, texts)),
         Found::Other(Node::Badge(badge)) => {
             if let fuyu_view::BadgeKind::Text(text) = &badge.kind {
                 texts.push(text.clone());

@@ -26,6 +26,20 @@ pub enum Control {
     /// 录一个快捷键。交回的写法和 `hotkey/v1` 一样，例如 `Ctrl+Alt+T`；空字符串是没设。
     /// 插件发现它被占了就把原因写进 `trouble`。
     Shortcut { value: String, #[serde(default, skip_serializing_if = "String::is_empty")] trouble: String },
+    /// 密码、令牌。不收现在的值，只说填没填过；按回车才交，交回字符串。
+    Secret { #[serde(default, skip_serializing_if = "is_default")] kept: bool, #[serde(default, skip_serializing_if = "String::is_empty")] placeholder: String },
+    /// 时间 `09:30`。
+    Time { value: String },
+    /// 日期 `2026-12-24`，点开是月历。空字符串是没设。
+    Date { value: String },
+    /// 颜色 `#rrggbb`。空字符串是没设。
+    Color { value: String },
+    /// 文件或文件夹。用户在系统的选择框里挑或拖进来，交回完整路径；空字符串是清掉了。
+    Path { value: String, #[serde(default, skip_serializing_if = "is_default")] folder: bool },
+    /// 能拖着排的一串开关。交回开着的那几个的 id，按现在的先后；`least` 是至少开几个。
+    Switches { options: Vec<Opt>, on: Vec<String>, #[serde(default, skip_serializing_if = "is_default")] least: u32 },
+    /// 星期几，1 是周一、7 是周日。交回数字数组。
+    Weekdays { values: Vec<u8> },
 }
 
 /// 表单里的一行。
@@ -67,7 +81,7 @@ pub struct Section {
 }
 
 /// 设置和表单。改了哪一行，事件里的 `row` 是行的 `key`，`value` 是新值：
-/// 开关是布尔，数字和滑条是数字，单选和文字是字符串，多选和小列表是字符串数组，按钮是 `null`。
+/// 开关是布尔，数字和滑条是数字，单选和文字是字符串，多选、小列表和一串开关是字符串数组，星期是数字数组，按钮是 `null`。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Form {
     pub sections: Vec<Section>,

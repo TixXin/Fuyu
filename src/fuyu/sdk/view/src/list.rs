@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::Node;
-use crate::base::{Action, is_default};
+use crate::base::{Action, Size, is_default};
 use crate::button::Button;
 use crate::menu::Menu;
 use crate::text::Span;
@@ -100,6 +100,52 @@ pub enum Selection {
     Multi,
 }
 
+/// 格子一排放几个。
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Columns {
+    /// 定死几列。
+    Count(u32),
+    /// 按宽度算，每列至少这么宽。
+    Least(f32),
+}
+
+impl Default for Columns {
+    fn default() -> Self {
+        Self::Least(140.0)
+    }
+}
+
+/// 格子的样子。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Look {
+    /// 图片格子：`lead` 放在上面撑满。
+    #[default]
+    Picture,
+    /// 图标、按键：居中的小卡片。
+    Tile,
+}
+
+/// 把列表画成一格一格。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Cells {
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub columns: Columns,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub look: Look,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub gap: Size,
+}
+
+/// 拖到了哪一组的哪里，[`List::crosses`] 带回来的值。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Moved {
+    pub group: String,
+    /// 现在排在它前面那一行的编号，排到组尾是 `None`。
+    pub before: Option<String>,
+}
+
 /// 列表。短的直接把行放进 `rows`；长的只报 `total`，主程序按范围要行。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct List {
@@ -141,6 +187,18 @@ pub struct List {
     /// 按住和松开空格：带回来的行是那一行，值是 `true`（开始看）或 `false`（看完了）。
     #[serde(default, skip_serializing_if = "is_default")]
     pub on_peek: Action,
+    /// 能不能拖到别的组。开着时 `on_sort` 带回来的值是 [`Moved`]。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub crosses: bool,
+    /// 能不能把别的程序里的文件拖进来。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub takes: bool,
+    /// 拖进了文件：值是完整路径的数组。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on_files: Action,
+    /// 填了就画成一格一格。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cells: Option<Cells>,
     /// `total` 是 0 时显示什么。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empty: Option<Box<Node>>,
@@ -185,6 +243,37 @@ impl List {
     pub fn sorts<T: Serialize>(mut self, on_sort: T) -> Self {
         self.sorts = true;
         self.on_sort = Action::of(&on_sort);
+        self
+    }
+
+    /// 能拖动排序，也能拖到别的组。放下时 `cx.value()` 是 [`Moved`]。
+    pub fn crosses<T: Serialize>(mut self, on_sort: T) -> Self {
+        self.crosses = true;
+        self.sorts(on_sort)
+    }
+
+    /// 能把文件拖进来，`cx.value::<Vec<String>>()` 是用户拖进来的完整路径。
+    pub fn takes<T: Serialize>(mut self, on_files: T) -> Self {
+        self.takes = true;
+        self.on_files = Action::of(&on_files);
+        self
+    }
+
+    /// 画成一格一格。行还是 [`Row`]，不能就地改名，也不能展开。
+    pub fn grid(mut self, columns: Columns) -> Self {
+        self.cells.get_or_insert_default().columns = columns;
+        self
+    }
+
+    /// 格子的样子，写了就画成一格一格。
+    pub fn look(mut self, look: Look) -> Self {
+        self.cells.get_or_insert_default().look = look;
+        self
+    }
+
+    /// 格子之间的间距。
+    pub fn gap(mut self, gap: Size) -> Self {
+        self.cells.get_or_insert_default().gap = gap;
         self
     }
 

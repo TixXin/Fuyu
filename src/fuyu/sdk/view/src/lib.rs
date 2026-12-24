@@ -5,6 +5,8 @@
 
 mod base;
 mod button;
+mod calendar;
+mod chart;
 mod check;
 mod code;
 mod control;
@@ -16,32 +18,44 @@ mod list;
 mod look;
 mod menu;
 mod popover;
+mod preview;
 mod slot;
 mod stack;
+mod table;
 mod text;
 mod textarea;
+mod timed;
+mod timeline;
 mod toast;
 mod viewer;
+mod waveform;
 
 pub use base::{Action, Opt, Size, Tone};
 pub use button::{Button, ButtonStyle, button};
-pub use check::{Broken, BYTE_LIMIT, DEPTH_LIMIT, LIST_LIMIT, MENU_LIMIT, NODE_LIMIT, ROWS_PER_ASK, check, check_rows};
+pub use calendar::{Calendar, DayMark, DayNote, WeekStart, calendar, day_note};
+pub use chart::{Chart, ChartKind, RefLine, Series, chart, ref_line, series};
+pub use check::{Broken, BYTE_LIMIT, DEPTH_LIMIT, LIST_LIMIT, MENU_LIMIT, NODE_LIMIT, ROWS_PER_ASK, TABLE_LIMIT, check, check_rows};
 pub use code::{Code, Diff, DiffRow, Markdown, code, diff, diff_rows, markdown};
 pub use control::{Choice, Select, Slider, Tab, Tabs, Toggle, choice, select, slider, tabs, toggle};
 pub use data::{Amount, Delta, Figure, Metric, Progress, ProgressStyle, metric, progress};
 pub use form::{Control, Field, Form, Section, form};
 pub use image::{Fit, Image, Radius, image};
 pub use input::{Input, InputKind, SendWhen, input};
-pub use list::{Group, List, Row, Rows, Selection, list, row_item};
+pub use list::{Cells, Columns, Group, List, Look, Moved, Row, Rows, Selection, list, row_item};
 pub use look::{Badge, BadgeKind, Empty, EmptyKind, Icon, IconSource, badge, empty, icon};
 pub use menu::{Menu, MenuGroup, MenuItem, menu, menu_item};
 pub use popover::{OpenOn, Popover, popover};
+pub use preview::{Preview, preview};
 pub use slot::{Banner, Level, Side, Trail};
 pub use stack::{Align, Fill, Stack, column, row};
+pub use table::{ColumnSide, ColumnWidth, Resized, Sort, Table, TableCell, TableColumn, TableRow, table, table_cell, table_column, table_row};
 pub use text::{Clock, Span, Text, TimeText, text, time_text};
 pub use textarea::{Textarea, textarea};
+pub use timed::{Playhead, TimedFill, TimedLine, TimedNow, TimedText, TimedWord, timed_line, timed_text, timed_word};
+pub use timeline::{Moment, Timeline, moment, timeline};
 pub use toast::{Toast, toast};
 pub use viewer::{Overlay, Viewer, viewer};
+pub use waveform::{Sound, WaveStyle, Waveform, waveform};
 
 use serde::{Deserialize, Serialize};
 
@@ -75,6 +89,13 @@ pub enum Node {
     Code(Code),
     Diff(Box<Diff>),
     Markdown(Markdown),
+    Table(Box<Table>),
+    Timeline(Box<Timeline>),
+    Calendar(Box<Calendar>),
+    Chart(Box<Chart>),
+    Waveform(Box<Waveform>),
+    TimedText(Box<TimedText>),
+    Preview(Box<Preview>),
 }
 
 macro_rules! into_node {
@@ -94,4 +115,4 @@ macro_rules! into_boxed_node {
 }
 
 into_node!(Stack Text TimeText Icon Badge Empty Button Toggle Choice Select Slider Form Tabs Image Code Markdown);
-into_boxed_node!(Input List Metric Progress Menu Popover Toast Textarea Viewer Diff);
+into_boxed_node!(Input List Metric Progress Menu Popover Toast Textarea Viewer Diff Table Timeline Calendar Chart Waveform TimedText Preview);

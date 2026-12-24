@@ -369,7 +369,19 @@ form([Section {
 .on(Act::Form)
 ```
 
-动作里 `cx.row()` 是改的那一行的 `key`，`cx.value()` 是新值。`Control` 还有 `Slider`、`Choice`、`Multi`、`Select`、`Text`、`Long`（多行文字）、`Shortcut`（录快捷键）、`List`、`Status`、`Button`。
+动作里 `cx.row()` 是改的那一行的 `key`，`cx.value()` 是新值。`Control` 还有 `Slider`、`Choice`、`Multi`、`Select`、`Text`、`Long`（多行文字）、`Shortcut`（录快捷键）、`List`、`Status`、`Button`，还有：
+
+| 控件 | 是什么 | `cx.value()` |
+|---|---|---|
+| `Secret { kept, placeholder }` | 密钥框。读不回已经存的值，`kept` 只说“存过没有”；按回车才交 | 字符串，空串是清掉 |
+| `Time { value }` | 时刻，`"09:30"` | `"时:分"`，空串是清掉 |
+| `Date { value }` | 日期，带月历，`"2026-12-24"` | 同样写法，空串是清掉 |
+| `Color { value }` | 颜色，色盘加输入框 | `"#RRGGBB"`，空串是清掉 |
+| `Path { value, folder }` | 选文件（`folder` 为真是选文件夹），系统的选择框 | 用户选中的完整路径，空串是清掉 |
+| `Switches { options, on, least }` | 一组开关，至少开着 `least` 个 | 开着的值的字符串数组 |
+| `Weekdays { values }` | 选星期几 | 数字数组，1 是周一、7 是周日 |
+
+`Path` 只把用户挑中的路径交给你，主程序不替插件读里面的东西。
 
 `Shortcut { value, trouble }` 交回的写法和 `hotkey/v1` 一样，空字符串是清掉了。被别的程序占了就把原因写进 `trouble`。自己注册了全局快捷键的插件，录键时要先撤掉，不然按到的键录不进来：
 
@@ -404,6 +416,16 @@ List::of("todos", self.todos.iter().map(|todo| {
 - `.digits(0)` 按 1–9 直接按行，参数是“1”对应第几行（从 0 起）。
 - `.renames(Act::Renamed)` 能就地改名（F2，或行菜单里带 `.renames()` 的项）。改完时 `cx.row()` 是那一行，`cx.value::<String>()` 是新名字；自己改状态，不改就还是旧名字。没改字、按了 Esc 都不发。
 - `.peeks(Act::Peek)` 能按住空格看一行。按住时发一次（`cx.value()` 是 `true`），松开或焦点离开再发一次（`false`），`cx.row()` 是那一行。看什么由插件画在页上。轻敲空格还是照常选或点这一行。
+- `.crosses(Act::Moved)` 能在组之间拖（自带 `.sorts`）。这时 `cx.value::<Moved>()` 是 `{ group, before }`：放进哪一组、排在哪一行前面（组尾是 `None`）。
+- `.takes(Act::Dropped)` 收从系统拖进来的文件。`cx.value::<Vec<String>>()` 是完整路径；行不够或没有行时也能拖进来。主程序只交路径，不替插件读文件。
+
+**宫格**：同一种列表，一格一格地排。
+
+```rust
+list("shots", total).grid(Columns::Least(140.0)).look(Look::Picture).gap(Size::S).selection(Selection::Multi, Act::Picked)
+```
+
+`Columns::Count(4)` 固定几列，`Columns::Least(140.0)` 是一格至少多宽、能放几列放几列。`Look::Picture`（默认）把 `.lead` 当图铺满、标题在下面；`Look::Tile` 是图标加名字的格子。分组、选中、拖动、收文件、行菜单和按行要数据都照列表的；宫格里没有就地改名、展开子内容和组头的自定义计数。
 
 ### 菜单
 
@@ -480,9 +502,112 @@ progress("专注", Amount::Span { from, until }).ring().center(Figure::Time(Cloc
 
 `Amount::Value` 是 0 到 1；`Span` 从一个时刻走到另一个，主程序自己走。
 
+### 表格
+
+```rust
+table("apps", [
+    table_column("name", "名字").sorts().share(2.0),
+    table_column("memory", "内存").end().sorts().fixed(96.0),
+])
+.rows(self.apps.iter().map(|app| {
+    table_row(app.id.as_str(), [TableCell::from(app.name.as_str()), TableCell::number(format!("{} MB", app.memory), app.memory as f64)])
+        .on(Act::Open(app.id.clone()))
+}))
+.sort("memory", true)
+.picks(Act::Picked)
+.on_sort(Act::Sorted)
+```
+
+- 一格可以是字、带排序用数字的字（`TableCell::number`），或者一个节点（`.node(button("停"))`，这时 `text` 只用来排序和读屏）。节点里不能放列表、表格、时间线、表单、输入框、看图框、弹层、提示条和预览。
+- 列：`.end()` / `.center()` 对齐，`.fixed(宽)` / `.share(份数)`，`.least(宽)`，`.sorts()` 点表头能排。`.totals([…])` 是钉在底下的合计行。
+- 排序是主程序做的。`.on_sort` 告诉你用户点了哪列（`cx.value::<Sort>()`）；你给的 `.sort` 没变时保留用户的选择。
+- `.picks(动作)` 能选一行，`cx.value::<Vec<String>>()` 是选中的行 id。行的 `.on` 是按这一行，`cx.row()` 是行 id。
+- `.on_width(动作)` 是拖完列宽（`cx.value::<Resized>()`，双击列边恢复默认时 `wide` 是 `None`）。要记住就存下来，下次用 `.wide(宽)` 给回去。
+- 一张表最多 1000 行，全部随树一起发，没有按行要数据。高度超过页面时自己滚。
+
+### 时间线
+
+```rust
+timeline("today", self.events.iter().map(|event| {
+    moment(event.id.as_str(), event.start_ms, event.title.as_str())
+        .until(event.end_ms)
+        .meta(text(event.place.as_str()).dim())
+        .button(button("完成").on(Act::Done(event.id.clone())))
+        .on(Act::Open(event.id.clone()))
+}))
+.empty(empty("今天没事"))
+```
+
+- 时刻是毫秒。默认按天分组、画一条“现在”的线；`.ungrouped()`、`.hide_now()` 关掉。`.all_day()` 是全天，`.tone(…)` 改点的颜色，`.inside(节点)` 是展开在下面的内容。
+- 动作里 `cx.row()` 是那一条的 id。
+- 内容一变，时间线会滚回顶上。每一条算进整棵树的 500 个节点。
+
+### 月历
+
+```rust
+calendar("日程")
+    .selected(&self.day)
+    .notes(self.days.iter().map(|day| day_note(&day.date, day.name.as_str()).mark(DayMark::Rest).dot(Tone::Accent)))
+    .week_start(WeekStart::Monday)
+    .on_pick(Act::Day)
+    .on_turn(Act::Month)
+```
+
+- 日子写成 `"2026-12-24"`，月写成 `"2026-12"`。`on_pick` 的 `cx.value::<String>()` 是日子，`on_turn` 的是翻到的月，这时可以按需取那个月的备注。
+- 翻到哪个月主程序记着；你改了 `.month` 或 `.selected` 到别的月它才跟着换。
+- `.weeks()` 显示周数，`.compact()` 不画备注文字（放进弹层时用），`.between(从, 到)` 之外的日子点不了。
+
+### 图表
+
+```rust
+chart("占用", ChartKind::Area)
+    .series(series("CPU", self.cpu.iter().copied()))
+    .series(series("内存", self.memory.iter().copied()))
+    .labels(self.times.clone())
+    .range(Some(0.0), Some(100.0))
+    .unit("%")
+    .on_pick(Act::Point)
+```
+
+- 种类：`Line`、`Area`、`Bars`、`Spark`（迷你线，没坐标）、`Heat`（按天的格子图：第一组数据是每天一个，配 `.first_day("2026-01-01")`）、`Share`（占比条：每组数据是一份，取它的和）。
+- 名字必填（读屏用），`.summary(…)` 补一句结论。缺的点给 `None`。`.reference(ref_line(80.0, "上限"))` 画参考线，`.stacked()`、`.no_axes()`、`.legend(…)`、`.height(…)`、`.digits(…)`、`.prefix(…)`。
+- `on_pick` 的 `cx.value::<usize>()` 是第几个点。
+
+### 波形
+
+```rust
+waveform("录音", Sound::Levels(self.levels.clone())).style(WaveStyle::Trace)
+```
+
+音量是 0 到 1。`Bars(根数)`、`Wave`、`Trace`（默认）。`Sound::Live(通道)` 是给跟着声音动的波形留的，插件现在还发不了活数据，见第 16 节。
+
+### 带时间的文字
+
+歌词、字幕、朗读稿：一句一句带开始毫秒，主程序跟着进度高亮、滚动。
+
+```rust
+timed_text("歌词", self.lines.iter().map(|line| timed_line(line.from_ms, line.text.as_str())), Playhead::Walking { millis: self.at_ms, at: self.sampled_ms, rate: 1.0 })
+    .rows(3)
+    .on_pick(Act::Seek)
+    .on_now(Act::Line)
+```
+
+- 进度：`Playhead::At(毫秒)` 是停在那儿；`Walking { millis, at, rate }` 是“在 `at` 这个时刻（`cx.now_ms()`）读到了第 `millis` 毫秒，按 `rate` 倍速往下走”，主程序自己走，不用每帧发。暂停、跳转、变速时重新给一次。
+- 逐字高亮用 `TimedLine::of_words([timed_word("一", 0, 300), …])`，`.translation(…)` 是译文。
+- `.rows(n)` 是显示几行的滚动版，不写是单行。`.offset(毫秒)`、`.fill(TimedFill::Words)`、`.even()`、`.center()`、`.untranslated()`、`.lead("♪")`。
+- `on_pick` 的 `cx.value::<u64>()` 是那一句开始的毫秒；`on_now` 在换句时给 `TimedNow`（`Before`、`Line(第几句)`、`Gap`、`Over`）。
+
+### 缩小预览
+
+```rust
+preview("岛的样子", 640, 120, column([…])).most(0.6)
+```
+
+把一段界面按给定的设计尺寸画好再缩小放进来，整个当一张图（名字必填）。里面的东西点不动、不发任何动作，也不能放列表、表格、时间线、输入框、表单、弹层这些带自己状态的节点。`.most(0.6)` 是最多占可用宽度的几成。它只画节点，不读文件。
+
 ### 画不出来的情况
 
-超过任何一条，整棵树不画（测试里直接失败）：500 个节点、12 层、同一棵树里列表或输入框（单行多行算一起）或提示条 id 重复、同一组选项或行或标签或菜单项 id 重复、一张菜单超过 100 项、列表的行里又放列表或提示条、能点的东西没有名字（图片、弹层、菜单项、提示条的字也要填）。树写成 JSON 最多 256 KB，列表最多 10 万行。
+超过任何一条，整棵树不画（测试里直接失败）：500 个节点、12 层、同一棵树里列表或输入框（单行多行算一起）或提示条 id 重复、同一组选项或行或标签或菜单项 id 重复、一张菜单超过 100 项、列表的行里又放列表或提示条、能点的东西没有名字（图片、弹层、菜单项、提示条的字、月历、图表、带时间的文字、预览也要填）、表格超过 1000 行、把上面各节写明不能放的节点放了进去、列表行里放表格或时间线。树写成 JSON 最多 256 KB，列表最多 10 万行。
 
 ## 5. 放在哪：页、收起条、横幅
 
@@ -654,7 +779,8 @@ let unit: String = env.setting("unit");
 ```
 
 - 没有这个键、类型对不上时，读到的是类型的默认值（`false`、`0`、空串），不报错。
-- 能改的 `kind`：`toggle`、`number`、`slider`（要写 `min`、`max`）、`choice`、`multi`、`select`、`text`、`list`。其余种类（`password`、`time`、`hotkey` 等）能写进清单，设置页上暂时改不了。
+- 能改的 `kind`：`toggle`、`number`、`slider`（要写 `min`、`max`）、`choice`、`multi`、`select`、`text`、`multiline`、`list`、`color`、`file`、`folder`、`hotkey`、`time`、`weekday`、`date`。只有 `password` 能写进清单但设置页上暂时改不了。
+- `weekday` 存的是数字数组，1 是周一、7 是周日，读成 `Vec<u8>`。
 - 可以写 `help = { zh, en }`、`min`、`max`、`systems = ["windows"]`。
 - 改了之后调 `settings_changed`；看得见的页自动重画。
 
@@ -806,7 +932,7 @@ let notice = Notice {
 3. 调方法的第一个参数固定是 `Caller::default()`。用 `cx.run`（要结果）或 `cx.send`（不要结果）跑。任务是 `async move`，要用到的数据先拷出来，不能借 `self`。
 4. 订阅在 `start` 里写 `cx.watch(某某V1::信号(), (), Act::某个)`。
 
-调用失败是 `Failure { code, message }`。一次调用最多 30 秒。主程序没提供的服务，调用失败，`code` 是 `not-ready`。
+调用失败是 `Failure { code, message }`。一次调用最多 30 秒；契约里写了 `, within <秒数>` 的方法照它写的（`NetV1` 的 `request`、`ProcessV1` 的 `run` 是一小时）。你自己的契约也能写：`async fn translate(Translate) -> Translated, within 120;`。在处理别人的调用时去调别的服务，两边的时限取短的。主程序没提供的服务，调用失败，`code` 是 `not-ready`。
 
 | 服务 | 组 | 契约 | 测试里的假实现 |
 |---|---|---|---|
@@ -1196,14 +1322,14 @@ fake.expire(&page, "delete-a");
 - `plugin dev` 只重编并打出错误。它的 `--app <主程序>` 用来把新包交给正在跑的浮屿，主程序那头还没接。
 - 桌面组件、页头、独立窗口、托盘、侧边翼、引导页、插件自己画的设置页等接入点：清单能写，主程序还不画。
 - 命令不能打开岛或某一页；没有命令列表。
-- 绑活数据（滑条的 `bind`、`Figure::Live`、`Amount::Live`）。
+- 绑活数据（滑条的 `bind`、`Figure::Live`、`Amount::Live`、`Sound::Live`、`Playhead::Live`）。
 - 提醒的声音（`Notice` 的 `sound`、`repeat`）。
-- 日期选择器；把输入框标红。
+- 页上单独的日期输入框（表单的 `Date` 和月历可以用）；把输入框标红。
 - 图片只能是包里的文件：数据目录里的、网上下的、`blob/v1` 里的都放不了；Markdown 里的图片画不出来。
 - 多行框里贴图片、拖图片。
 - 插件自己开关弹层（例如按住空格时弹一个预览）；整个岛共用的提示条（页面没开时也能冒）。
 - 右键点一块（不是列表行）弹菜单。
-- 设置页上改密码、颜色、文件、文件夹、快捷键、时间、日期；要让用户给令牌，只能自己在页上放输入框、存进状态。
+- 设置页上改密码；要让用户给令牌，在页上放表单的 `Secret` 行，拿到后自己存。
 - 插件改设置。
 - 通知、运行程序、选文件这些系统服务。
 - 插件之间互相调用的公开契约。

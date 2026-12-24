@@ -37,6 +37,28 @@ pub(super) fn walk<'a>(node: &'a Node, row: Option<(&'a str, &'a str)>, see: &mu
                 list.empty.iter().for_each(|child| walk(child, row, see));
             }
         }
+        Node::Table(table) => {
+            see(Found::Other(node));
+            for line in &table.rows {
+                let at = Some((table.id.as_str(), line.id.as_str()));
+                line.cells.iter().filter_map(|cell| cell.node.as_deref()).for_each(|child| walk(child, at, see));
+            }
+            table.totals.iter().filter_map(|cell| cell.node.as_deref()).for_each(|child| walk(child, row, see));
+            if table.rows.is_empty() {
+                table.empty.iter().for_each(|child| walk(child, row, see));
+            }
+        }
+        Node::Timeline(timeline) => {
+            see(Found::Other(node));
+            for moment in &timeline.moments {
+                let at = Some((timeline.id.as_str(), moment.id.as_str()));
+                moment.meta.iter().chain(&moment.inside).for_each(|child| walk(child, at, see));
+                moment.buttons.iter().for_each(|button| see(Found::Button(button, at)));
+            }
+            if timeline.moments.is_empty() {
+                timeline.empty.iter().for_each(|child| walk(child, row, see));
+            }
+        }
         Node::Popover(popover) => {
             walk(&popover.trigger, row, see);
             walk(&popover.content, row, see);

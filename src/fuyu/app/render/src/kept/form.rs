@@ -1,8 +1,8 @@
-use std::{collections::HashMap, mem::discriminant};
+use std::{collections::{HashMap, HashSet}, mem::discriminant};
 
-use app_kit::{Live, Tone, form::{Control, Field, Form, FormEvent, FormListening, FormMoved, FormSpec, FormTyped, Section, Value}, input::Limits};
+use app_kit::{Lang, Live, Theme, Tone, form::{Control, Field, Form, FormBrowse, FormEvent, FormListening, FormMoved, FormSpec, FormTyped, Section, Value}, input::Limits};
 use fuyu_view as view;
-use gpui::{AppContext, Context, Entity, SharedString, Subscription, Window};
+use gpui::{AppContext, Context, Entity, PathPromptOptions, SharedString, Subscription, Task, Window};
 use serde_json::Value as Json;
 
 use crate::{at::{At, Shared}, convert, page::Page};
@@ -21,7 +21,9 @@ pub(crate) struct FormKept {
     drives: HashMap<SharedString, String>,
     listening: view::Action,
     hearing: Option<SharedString>,
-    _heard: [Subscription; 4],
+    days: HashSet<SharedString>,
+    browsing: Option<Task<()>>,
+    _heard: [Subscription; 5],
 }
 
 pub(crate) struct Typed {
@@ -67,13 +69,25 @@ fn drives(made: &view::Form) -> HashMap<SharedString, String> {
         .collect()
 }
 
+fn days(made: &view::Form) -> HashSet<SharedString> {
+    let fields = made.sections.iter().flat_map(|section| &section.rows);
+    fields.filter(|field| matches!(field.control, view::Control::Weekdays { .. })).map(|field| field.key.clone().into()).collect()
+}
+
+fn weekdays(mut days: Vec<u64>) -> Vec<SharedString> {
+    days.retain(|day| (1..=7).contains(day));
+    days.sort_unstable();
+    days.dedup();
+    days.into_iter().map(|day| day.to_string().into()).collect()
+}
+
 fn shared(items: &[String]) -> Vec<SharedString> {
     items.iter().cloned().map(SharedString::from).collect()
 }
 
 type Lives = HashMap<String, Entity<Live>>;
 
-fn control(field: &view::Field, at: &At, lives: &Lives) -> Control {
+fn control(field: &view::Field, at: &At, lives: &Lives, lang: Lang) -> Control {
     match &field.control {
         view::Control::Toggle(value) => Control::Toggle(*value),
         view::Control::Number { value, min, max, step } => Control::Number { value: *value, limits: Limits { min: *min, max: *max, step: *step } },
@@ -90,6 +104,13 @@ fn control(field: &view::Field, at: &At, lives: &Lives) -> Control {
         view::Control::Button { label } => Control::Button { label: label.clone().into(), tone: Tone::Plain, confirm: None },
         view::Control::Long { value, placeholder, lines } => Control::Long { value: value.clone().into(), placeholder: placeholder.clone().into(), lines: *lines as usize },
         view::Control::Shortcut { value, trouble } => Control::Shortcut { value: value.clone().into(), trouble: trouble.clone().into() },
+        view::Control::Secret { kept, placeholder } => Control::Secret { kept: *kept, placeholder: placeholder.clone().into() },
+        view::Control::Time { value } => Control::Time { value: value.clone().into() },
+        view::Control::Date { value } => Control::Date { value: value.clone().into() },
+        view::Control::Color { value } => Control::Color { value: value.clone().into() },
+        view::Control::Path { value, folder } => Control::Path { value: value.clone().into(), folder: *folder },
+        view::Control::Switches { options, on, least } => Control::Switches { options: convert::options(options, at), on: shared(on), least: *least as usize },
+        view::Control::Weekdays { values } => Control::weekdays(weekdays(values.iter().map(|day| u64::from(*day)).collect()), lang),
     }
 }
 
@@ -103,18 +124,22 @@ fn value(json: &Json) -> Option<Value> {
     })
 }
 
-fn field(made: &view::Field, at: &At, lives: &Lives) -> Field {
-    let control = control(made, at, lives);
+fn field(made: &view::Field, at: &At, lives: &Lives, lang: Lang) -> Field {
+    let control = control(made, at, lives, lang);
     let shape = control.value();
-    let default = made.default.as_ref().and_then(value).filter(|default| shape.is_some_and(|shape| discriminant(&shape) == discriminant(default)));
+    let default = match (&made.control, made.default.as_ref()) {
+        (view::Control::Weekdays { .. }, Some(Json::Array(days))) => Some(Value::Many(weekdays(days.iter().filter_map(Json::as_u64).collect()))),
+        (_, default) => default.and_then(value),
+    };
+    let default = default.filter(|default| shape.is_some_and(|shape| discriminant(&shape) == discriminant(default)));
     Field { key: made.key.clone().into(), title: made.title.clone().into(), help: made.help.clone().into(), control, default, blocked: made.disabled.clone().into(), new: made.new }
 }
 
-fn spec(made: &view::Form, at: &At, lives: &Lives) -> FormSpec {
+fn spec(made: &view::Form, at: &At, lives: &Lives, lang: Lang) -> FormSpec {
     let sections = made.sections.iter().map(|section| Section {
         title: section.title.clone().into(),
         hint: section.hint.clone().into(),
-        fields: section.rows.iter().map(|row| field(row, at, lives)).collect(),
+        fields: section.rows.iter().map(|row| field(row, at, lives, lang)).collect(),
     });
     let name = made.sections.first().map_or_else(SharedString::default, |section| section.title.clone().into());
     FormSpec { name, sections: sections.collect(), search: false }
@@ -133,15 +158,16 @@ impl Page {
     pub(super) fn keep_form(&mut self, key: FormKey, made: &view::Form, at: &At, new: bool, window: &mut Window, cx: &mut Context<Self>) -> Entity<Form> {
         if let Some(kept) = self.kept.forms.get_mut(&key) {
             if new {
-                let spec = spec(made, at, &self.kept.lives);
+                let spec = spec(made, at, &self.kept.lives, Theme::of(cx).lang);
                 kept.entity.update(cx, |form, cx| form.respec(spec, window, cx));
                 kept.on = made.on.clone();
                 kept.drives = drives(made);
                 kept.listening = made.listening.clone();
+                kept.days = days(made);
             }
             return kept.entity.clone();
         }
-        let given = spec(made, at, &self.kept.lives);
+        let given = spec(made, at, &self.kept.lives, Theme::of(cx).lang);
         let entity = cx.new(|cx| Form::new(given, cx));
         let heard = {
             let key = key.clone();
@@ -159,9 +185,31 @@ impl Page {
             let key = key.clone();
             cx.subscribe(&entity, move |page, _, event: &FormTyped, _| page.note_typed(&key, event))
         };
-        let kept = FormKept { entity: entity.clone(), on: made.on.clone(), at: at.clone(), drives: drives(made), listening: made.listening.clone(), hearing: None, _heard: [heard, moved, listened, typed] };
+        let browsed = {
+            let key = key.clone();
+            cx.subscribe(&entity, move |page, _, event: &FormBrowse, cx| page.browse(&key, event, cx))
+        };
+        let kept = FormKept { entity: entity.clone(), on: made.on.clone(), at: at.clone(), drives: drives(made), listening: made.listening.clone(), hearing: None, days: days(made), browsing: None, _heard: [heard, moved, listened, typed, browsed] };
         self.kept.forms.insert(key, kept);
         entity
+    }
+
+    fn browse(&mut self, key: &FormKey, event: &FormBrowse, cx: &mut Context<Self>) {
+        let Some(kept) = self.kept.forms.get_mut(key) else { return };
+        if kept.at.still {
+            return;
+        }
+        let chosen = cx.prompt_for_paths(PathPromptOptions { files: !event.folder, directories: event.folder, multiple: false, prompt: None });
+        let (key, field) = (key.clone(), event.key.clone());
+        kept.browsing = Some(cx.spawn(async move |page, cx| {
+            let Ok(Ok(Some(paths))) = chosen.await else { return };
+            let Some(path) = paths.first().map(|path| path.to_string_lossy().into_owned()) else { return };
+            let _ = page.update(cx, |page, _| {
+                if let Some(kept) = page.kept.forms.get(&key) {
+                    kept.at.tell(&kept.on, None, Some(field.to_string()), Some(Json::String(path)));
+                }
+            });
+        }));
     }
 
     fn note_typed(&mut self, key: &FormKey, event: &FormTyped) {
@@ -202,6 +250,7 @@ impl Page {
             return;
         };
         let (row, value) = match event {
+            FormEvent::Change { key, value: Value::Many(days) } if kept.days.contains(key) => (key, Some(Json::Array(days.iter().filter_map(|day| day.parse::<u8>().ok()).map(Json::from).collect()))),
             FormEvent::Change { key, value } => (key, Some(json(value))),
             FormEvent::Press(key) => (key, None),
         };

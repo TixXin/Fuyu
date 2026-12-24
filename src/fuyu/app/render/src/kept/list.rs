@@ -1,9 +1,9 @@
 use std::{cell::RefCell, collections::{BTreeMap, HashMap, HashSet}, rc::Rc};
 
-use app_kit::{Draw, Size, list::{Group, List, ListDone, ListEvent, ListSpec, Row, RowMenu, Ways}, stack::Stack};
+use app_kit::{Draw, Size, grid::{Columns, Grid, GridSpec, Look}, list::{Group, List, ListDone, ListEvent, ListSpec, Row, RowMenu, Ways}, stack::Stack};
 use fuyu_view as view;
 use serde_json::Value as Json;
-use gpui::{AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, SharedString, Subscription, Window, div};
+use gpui::{AnyElement, App, AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, SharedString, Subscription, Window, div};
 
 use crate::{at::At, convert, draw, event::Event, page::Page, walk::{Found, pop, stateful, walk}};
 
@@ -25,8 +25,93 @@ fn row_menu(menus: Menus, at: At) -> RowMenu {
     })
 }
 
+#[derive(Clone)]
+pub(crate) enum Shown {
+    List(Entity<List>),
+    Grid(Entity<Grid>),
+}
+
+fn grid_spec(spec: ListSpec, cells: view::Cells) -> GridSpec {
+    GridSpec {
+        name: spec.name,
+        total: spec.total,
+        groups: spec.groups,
+        columns: match cells.columns {
+            view::Columns::Count(count) => Columns::Count(count as usize),
+            view::Columns::Least(least) => Columns::Least(least),
+        },
+        look: match cells.look {
+            view::Look::Picture => Look::Picture,
+            view::Look::Tile => Look::Tile,
+        },
+        gap: convert::size(cells.gap),
+        picks: spec.picks,
+        tallest: spec.tallest,
+        empty: spec.empty,
+    }
+}
+
+impl Shown {
+    pub fn element(&self) -> AnyElement {
+        match self {
+            Self::List(list) => list.clone().into_any_element(),
+            Self::Grid(grid) => grid.clone().into_any_element(),
+        }
+    }
+
+    pub fn list(&self) -> Option<Entity<List>> {
+        match self {
+            Self::List(list) => Some(list.clone()),
+            Self::Grid(_) => None,
+        }
+    }
+
+    pub fn grid(&self) -> Option<Entity<Grid>> {
+        match self {
+            Self::Grid(grid) => Some(grid.clone()),
+            Self::List(_) => None,
+        }
+    }
+
+    fn respec(&self, spec: ListSpec, cells: Option<view::Cells>, cx: &mut Context<Page>) {
+        match self {
+            Self::List(list) => list.update(cx, |list, cx| list.respec(spec, cx)),
+            Self::Grid(grid) => grid.update(cx, |grid, cx| grid.respec(grid_spec(spec, cells.unwrap_or_default()), cx)),
+        }
+    }
+
+    fn put_rows(&self, from: usize, rows: Vec<Row>, cx: &mut Context<Page>) {
+        match self {
+            Self::List(list) => list.update(cx, |list, cx| list.put_rows(from, rows, cx)),
+            Self::Grid(grid) => grid.update(cx, |grid, cx| grid.put_rows(from, rows, cx)),
+        }
+    }
+
+    fn set_ways(&self, ways: Ways, cx: &mut Context<Page>) {
+        match self {
+            Self::List(list) => list.update(cx, |list, cx| list.set_ways(ways, cx)),
+            Self::Grid(grid) => grid.update(cx, |grid, cx| grid.set_ways(ways, cx)),
+        }
+    }
+
+    fn set_badges(&self, badges: HashMap<SharedString, SharedString>, cx: &mut Context<Page>) {
+        if let Self::List(list) = self {
+            list.update(cx, |list, cx| list.set_badges(badges, cx));
+        }
+    }
+}
+
+fn hear<T: EventEmitter<ListEvent> + EventEmitter<ListDone> + 'static>(entity: &Entity<T>, name: &SharedString, window: &mut Window, cx: &mut Context<Page>) -> [Subscription; 2] {
+    let id = name.clone();
+    let heard = cx.subscribe(entity, move |page, _, event: &ListEvent, _| page.hear_list(&id, event));
+    let id = name.clone();
+    let done = cx.subscribe_in(entity, window, move |page, _, event: &ListDone, window, cx| page.hear_done(&id, event, window, cx));
+    [heard, done]
+}
+
 pub(crate) struct ListKept {
-    pub entity: Entity<List>,
+    pub entity: Shown,
+    cells: Option<view::Cells>,
     pub rows: BTreeMap<usize, Held>,
     pub empty: Option<Rc<view::Node>>,
     spec: ListSpec,
@@ -43,19 +128,20 @@ struct Wants {
     sort: view::Action,
     rename: view::Action,
     peek: view::Action,
+    files: view::Action,
 }
 
 fn picked<'a>(ids: impl IntoIterator<Item = &'a SharedString>) -> Option<Json> {
     Some(Json::Array(ids.into_iter().map(|id| Json::String(id.to_string())).collect()))
 }
 
-fn part(row: &Rc<view::Row>, at: &At, id: SharedString, pick: impl Fn(&view::Row) -> Option<&view::Node> + 'static) -> Draw {
+pub(super) fn part<T: 'static>(row: &Rc<T>, at: &At, id: SharedString, pick: impl Fn(&T) -> Option<&view::Node> + 'static) -> Draw {
     let (row, at) = (Rc::clone(row), at.clone());
     Rc::new(move |window, cx| pick(&row).map_or_else(|| div().into_any_element(), |node| draw::node(node, id.clone(), &at, window, cx)))
 }
 
-fn inside(row: &view::Row, at: &At, window: &mut Window, cx: &mut App) -> AnyElement {
-    let children: Vec<_> = draw::names("", &row.children).into_iter().zip(&row.children).map(|(id, child)| draw::node(child, id, at, window, cx)).collect();
+pub(super) fn inside(nodes: &[view::Node], at: &At, window: &mut Window, cx: &mut App) -> AnyElement {
+    let children: Vec<_> = draw::names("", nodes).into_iter().zip(nodes).map(|(id, child)| draw::node(child, id, at, window, cx)).collect();
     Stack::new("inside").gap(Size::S).children(children).into_any_element()
 }
 
@@ -81,7 +167,7 @@ fn row(list: &SharedString, made: &Rc<view::Row>, top: &At) -> Row {
         presses: !made.on.is_empty(),
         inside: (!made.children.is_empty()).then(|| {
             let (row, at) = (Rc::clone(made), at.clone());
-            let draw: Draw = Rc::new(move |window, cx| inside(&row, &at, window, cx));
+            let draw: Draw = Rc::new(move |window, cx| inside(&row.children, &at, window, cx));
             draw
         }),
     }
@@ -106,7 +192,7 @@ impl ListKept {
         if self.menued == self.menus.borrow().is_empty() {
             self.arm(top, cx);
         }
-        self.entity.update(cx, |list, cx| list.put_rows(from, drawn, cx));
+        self.entity.put_rows(from, drawn, cx);
         end
     }
 
@@ -116,7 +202,7 @@ impl ListKept {
         if self.menued {
             ways.menu = Some(row_menu(Rc::clone(&self.menus), top.clone()));
         }
-        self.entity.update(cx, |list, cx| list.set_ways(ways, cx));
+        self.entity.set_ways(ways, cx);
     }
 }
 
@@ -163,9 +249,13 @@ impl Page {
             };
             let total = spec.total;
             let many = made.selection == view::Selection::Multi;
-            let ways = Ways { many, sorts: made.sorts, digits: made.digits.map(|first| first as usize), renames: made.renames, peeks: made.peeks, ..Ways::default() };
+            let ways = Ways { many, sorts: made.sorts, digits: made.digits.map(|first| first as usize), renames: made.renames, peeks: made.peeks, crosses: made.crosses, takes: made.takes, ..Ways::default() };
             let badges: HashMap<SharedString, SharedString> = made.groups.iter().filter_map(|group| Some((group.id.clone().into(), group.badge.clone()?.into()))).collect();
-            let wants = Wants { many, pick: made.on_pick.clone(), sort: made.on_sort.clone(), rename: made.on_rename.clone(), peek: made.on_peek.clone() };
+            let wants = Wants { many, pick: made.on_pick.clone(), sort: made.on_sort.clone(), rename: made.on_rename.clone(), peek: made.on_peek.clone(), files: made.on_files.clone() };
+            let cells = made.cells;
+            if self.kept.lists.get(&made.id).is_some_and(|kept| kept.cells.is_some() != cells.is_some()) {
+                self.kept.lists.remove(&made.id);
+            }
             if let Some(kept) = self.kept.lists.get_mut(&made.id) {
                 kept.spec = spec.clone();
                 kept.empty = empty;
@@ -173,21 +263,27 @@ impl Page {
                 kept.wants = wants;
                 kept.ways = ways;
                 *kept.menus.borrow_mut() = kept.rows.values().filter(|held| held.row.menu.is_some()).map(|held| (held.row.id.clone().into(), Rc::clone(&held.row))).collect();
-                kept.entity.update(cx, |list, cx| list.respec(spec, cx));
-                kept.entity.update(cx, |list, cx| list.set_badges(badges, cx));
+                kept.cells = cells;
+                kept.entity.respec(spec, cells, cx);
+                kept.entity.set_badges(badges, cx);
                 kept.arm(&top, cx);
             } else {
                 let given = spec.clone();
-                let entity = cx.new(|cx| List::new(given, cx));
-                entity.update(cx, |list, cx| {
-                    list.set_ways(ways.clone(), cx);
-                    list.set_badges(badges, cx);
-                });
-                let id = name.clone();
-                let heard = cx.subscribe(&entity, move |page, _, event: &ListEvent, _| page.hear_list(&id, event));
-                let id = name.clone();
-                let done = cx.subscribe_in(&entity, window, move |page, list, event: &ListDone, window, cx| page.hear_done(&id, list, event, window, cx));
-                let kept = ListKept { entity, rows: BTreeMap::new(), empty, spec, wants, ways, menus: Menus::default(), menued: false, _heard: [heard, done] };
+                let (entity, heard) = match cells {
+                    Some(cells) => {
+                        let entity = cx.new(|cx| Grid::new(grid_spec(given, cells), cx));
+                        let heard = hear(&entity, &name, window, cx);
+                        (Shown::Grid(entity), heard)
+                    }
+                    None => {
+                        let entity = cx.new(|cx| List::new(given, cx));
+                        let heard = hear(&entity, &name, window, cx);
+                        (Shown::List(entity), heard)
+                    }
+                };
+                entity.set_ways(ways.clone(), cx);
+                entity.set_badges(badges, cx);
+                let kept = ListKept { entity, cells, rows: BTreeMap::new(), empty, spec, wants, ways, menus: Menus::default(), menued: false, _heard: heard };
                 self.kept.lists.insert(made.id.clone(), kept);
             }
             if let Some(kept) = self.kept.lists.get_mut(&made.id)
@@ -209,26 +305,35 @@ impl Page {
         let Some(kept) = self.kept.lists.get(list) else {
             return false;
         };
-        let spec = kept.spec.clone();
-        kept.entity.update(cx, |list, cx| list.respec(spec, cx));
+        kept.entity.respec(kept.spec.clone(), kept.cells, cx);
         true
     }
 
-    fn hear_done(&mut self, name: &SharedString, entity: &Entity<List>, event: &ListDone, window: &mut Window, cx: &mut Context<Self>) {
+    fn hear_done(&mut self, name: &SharedString, event: &ListDone, window: &mut Window, cx: &mut Context<Self>) {
         let Some(kept) = self.kept.lists.get(name.as_ref()) else { return };
         let (at, list) = (At::top(&self.shared), Some(name.to_string()));
         match event {
             ListDone::Picks(ids) => at.tell(&kept.wants.pick, list, None, picked(ids)),
-            ListDone::Move { id, before, .. } => {
-                let before = before.as_ref().map_or(Json::Null, |before| Json::String(before.to_string()));
-                at.tell(&kept.wants.sort, list, Some(id.to_string()), Some(before));
+            ListDone::Move { id, group, before } => {
+                let value = if kept.ways.crosses {
+                    serde_json::to_value(view::Moved { group: group.to_string(), before: before.as_ref().map(ToString::to_string) }).ok()
+                } else {
+                    Some(before.as_ref().map_or(Json::Null, |before| Json::String(before.to_string())))
+                };
+                at.tell(&kept.wants.sort, list, Some(id.to_string()), value);
+            }
+            ListDone::Files(paths) => {
+                let paths = paths.iter().map(|path| Json::String(path.to_string_lossy().into_owned())).collect();
+                at.tell(&kept.wants.files, list, None, Some(Json::Array(paths)));
             }
             ListDone::Menu { rows, item } => {
                 let Some(row) = owner(&kept.menus, rows) else { return };
                 let Some(item) = row.menu.as_ref().and_then(|menu| menu.find(|one| one.id == item.as_ref())) else { return };
                 if item.renames {
                     let id = SharedString::from(row.id.clone());
-                    entity.update(cx, |entity, cx| entity.rename(&id, window, cx));
+                    if let Some(entity) = kept.entity.list() {
+                        entity.update(cx, |entity, cx| entity.rename(&id, window, cx));
+                    }
                 } else {
                     at.tell(&item.on, list, rows.first().map(ToString::to_string), picked(rows));
                 }

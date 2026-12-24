@@ -15,7 +15,7 @@ fn pickable(item: &MenuItem) {
 }
 
 impl<P: Plugin> Fake<P> {
-    fn nodes<T>(&mut self, surface: &Surface, pick: impl Fn(&Node) -> Option<T>) -> Vec<T> {
+    pub(super) fn nodes<T>(&mut self, surface: &Surface, pick: impl Fn(&Node) -> Option<T>) -> Vec<T> {
         let tree = self.render(surface);
         let mut found = Vec::new();
         walk(&tree, None, &mut |one| {
@@ -37,12 +37,12 @@ impl<P: Plugin> Fake<P> {
         self.send_action(surface, found.on.clone(), None, None, value);
     }
 
-    fn list_at(&mut self, surface: &Surface, list: &str) -> List {
+    pub(super) fn list_at(&mut self, surface: &Surface, list: &str) -> List {
         let lists = self.nodes(surface, |node| if let Node::List(made) = node { Some((**made).clone()) } else { None });
         lists.into_iter().find(|one| one.id == list).unwrap_or_else(|| panic!("没有列表 {list}"))
     }
 
-    fn listed(&mut self, surface: &Surface, list: &str, row: &str) -> Row {
+    pub(super) fn listed(&mut self, surface: &Surface, list: &str, row: &str) -> Row {
         let total = self.list_at(surface, list).total;
         let mut from = 0;
         while from < total {
@@ -122,7 +122,7 @@ impl<P: Plugin> Fake<P> {
         self.send_action(surface, found.listening, None, Some(row), Some(on.into()));
     }
 
-    fn send_action(&mut self, surface: &Surface, action: Action, list: Option<&str>, row: Option<&str>, value: Option<Value>) {
+    pub(super) fn send_action(&mut self, surface: &Surface, action: Action, list: Option<&str>, row: Option<&str>, value: Option<Value>) {
         if !action.is_empty() {
             self.act(surface, UserAct { action, list: list.map(str::to_owned), row: row.map(str::to_owned), value });
         }

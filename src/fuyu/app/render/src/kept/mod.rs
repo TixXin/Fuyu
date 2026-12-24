@@ -2,6 +2,8 @@ mod area;
 mod form;
 mod input;
 mod list;
+mod table;
+mod timeline;
 mod toast;
 mod viewer;
 
@@ -10,11 +12,13 @@ use std::{collections::{HashMap, HashSet}, ops::Range, rc::Rc};
 use app_kit::Live;
 use gpui::{AppContext, Context, Entity, SharedString, Window};
 
-use crate::{at::At, page::Page, walk::{Found, pop, walk, walk_row}};
+use crate::{at::At, page::Page, walk::{Found, pop, walk, walk_moment, walk_row}};
 
 pub(crate) use form::{FormKept, FormKey, Typed};
 pub(crate) use input::{InputKept, Typing};
-pub(crate) use list::ListKept;
+pub(crate) use list::{ListKept, Shown};
+pub(crate) use table::TableKept;
+pub(crate) use timeline::TimelineKept;
 use area::AreaKept;
 use toast::Toasted;
 use viewer::{ViewerKept, ViewerKey};
@@ -24,6 +28,8 @@ pub(crate) struct Kept {
     pub inputs: HashMap<String, InputKept>,
     pub forms: HashMap<FormKey, FormKept>,
     pub lists: HashMap<String, ListKept>,
+    pub tables: HashMap<String, TableKept>,
+    pub timelines: HashMap<String, TimelineKept>,
     pub lives: HashMap<String, Entity<Live>>,
     pub toasts: Option<Toasted>,
     pub areas: HashMap<String, AreaKept>,
@@ -53,6 +59,12 @@ impl Page {
                 rows.push((SharedString::from(name.clone()), held.row.clone(), new));
             }
         }
+        let mut moments = Vec::new();
+        empties.extend(self.kept.tables.values().filter_map(|table| table.empty.clone()));
+        for (name, timeline) in &self.kept.timelines {
+            empties.extend(timeline.empty.clone());
+            moments.extend(timeline.moments.iter().map(|moment| (SharedString::from(name.clone()), moment.clone())));
+        }
         if let Some(tree) = &tree {
             walk(tree, &mut |found| sources.push((found, None, all)));
         }
@@ -62,6 +74,10 @@ impl Page {
         for (list, row, new) in &rows {
             let place = (list.clone(), SharedString::from(row.id.clone()));
             walk_row(row, &mut |found| sources.push((found, Some(place.clone()), *new)));
+        }
+        for (timeline, moment) in &moments {
+            let place = (timeline.clone(), SharedString::from(moment.id.clone()));
+            walk_moment(moment, &mut |found| sources.push((found, Some(place.clone()), all)));
         }
 
         let mut popped = Vec::new();
@@ -119,7 +135,7 @@ impl Page {
                     let entity = self.keep_viewer(key, viewer, &at, new, cx);
                     self.shared.drawn.borrow_mut().viewers.insert(std::ptr::from_ref(viewer).addr(), entity);
                 }
-                Found::List(_) | Found::Popover(_) | Found::Toast(_) => {}
+                Found::List(_) | Found::Table(_) | Found::Timeline(_) | Found::Popover(_) | Found::Toast(_) => {}
             }
         }
         self.keep_toasts(&toasts, cx);
@@ -139,6 +155,8 @@ impl Page {
         let mut drawn = self.shared.drawn.borrow_mut();
         drawn.inputs = self.kept.inputs.iter().map(|(key, kept)| (key.clone(), kept.entity.clone())).collect();
         drawn.lists = self.kept.lists.iter().map(|(name, kept)| (name.clone(), kept.entity.clone())).collect();
+        drawn.tables = self.kept.tables.iter().map(|(name, kept)| (name.clone(), kept.entity.clone())).collect();
+        drawn.timelines = self.kept.timelines.iter().map(|(name, kept)| (name.clone(), kept.entity.clone())).collect();
         drawn.lives = self.kept.lives.clone();
         drawn.popovers = popovers;
         drawn.areas = self.kept.areas.iter().map(|(key, kept)| (key.clone(), kept.entity.clone())).collect();

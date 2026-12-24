@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::{Button, Field, List, Menu, MenuGroup, Node, Row};
+use crate::{Button, Field, List, Menu, MenuGroup, Node, Row, Table, Timeline};
 
 /// 一棵树最多多少个节点。列表里直接带的行也算。
 pub const NODE_LIMIT: usize = 500;
@@ -9,6 +9,8 @@ pub const BYTE_LIMIT: usize = 256 * 1024;
 pub const DEPTH_LIMIT: usize = 12;
 /// 一个列表最多多少行。
 pub const LIST_LIMIT: u32 = 100_000;
+/// 一张表格最多多少行。
+pub const TABLE_LIMIT: usize = 1_000;
 /// 一次最多要多少行。
 pub const ROWS_PER_ASK: u32 = 60;
 /// 一个菜单最多多少项，子页里的也算。
@@ -29,6 +31,9 @@ pub enum Broken {
     TooManyItems,
     /// 列表的行里放了提示条。
     ToastInRow,
+    TooManyLines,
+    /// 这种节点不能放在那里：第一个是节点，第二个是那个地方。
+    Misplaced(&'static str, &'static str),
 }
 
 impl std::fmt::Display for Broken {
@@ -42,6 +47,8 @@ impl std::fmt::Display for Broken {
             Broken::Unnamed(kind) => write!(f, "能点的{kind}没有读屏名字"),
             Broken::TooManyItems => write!(f, "菜单超过 {MENU_LIMIT} 项"),
             Broken::ToastInRow => write!(f, "列表的行里不能放提示条"),
+            Broken::TooManyLines => write!(f, "表格超过 {TABLE_LIMIT} 行"),
+            Broken::Misplaced(kind, place) => write!(f, "{place}里不能放{kind}"),
         }
     }
 }
@@ -71,7 +78,27 @@ fn items<'a>(groups: &'a [MenuGroup], depth: usize, seen: &mut BTreeSet<&'a str>
     Ok(())
 }
 
+const ROW: &str = "列表的行";
+const CELL: &str = "表格的格子";
+const PREVIEW: &str = "预览";
+
+fn stateful(node: &Node) -> Option<&'static str> {
+    Some(match node {
+        Node::Input(_) | Node::Textarea(_) => "输入框",
+        Node::Form(_) => "表单",
+        Node::List(_) => "列表",
+        Node::Table(_) => "表格",
+        Node::Timeline(_) => "时间线",
+        Node::Viewer(_) => "看图框",
+        Node::Popover(_) => "弹层",
+        Node::Toast(_) => "提示条",
+        Node::Preview(_) => "预览",
+        _ => return None,
+    })
+}
+
 struct Walk {
+    inside: Option<&'static str>,
     nodes: usize,
     ids: BTreeSet<String>,
     toasts: BTreeSet<String>,
@@ -79,7 +106,7 @@ struct Walk {
 
 /// 检查一棵树能不能画。字节上限另在收到 JSON 时查。
 pub fn check(root: &Node) -> Result<(), Broken> {
-    Walk { nodes: 0, ids: BTreeSet::new(), toasts: BTreeSet::new() }.node(root, 1, false)
+    Walk { inside: None, nodes: 0, ids: BTreeSet::new(), toasts: BTreeSet::new() }.node(root, 1, false)
 }
 
 /// 检查按范围要回来的行。
@@ -87,7 +114,7 @@ pub fn check_rows(rows: &[Row]) -> Result<(), Broken> {
     if rows.len() > ROWS_PER_ASK as usize {
         return Err(Broken::TooManyRows);
     }
-    let mut walk = Walk { nodes: 0, ids: BTreeSet::new(), toasts: BTreeSet::new() };
+    let mut walk = Walk { inside: None, nodes: 0, ids: BTreeSet::new(), toasts: BTreeSet::new() };
     unique(rows.iter().map(|row| row.id.as_str()))?;
     rows.iter().try_for_each(|row| walk.row(row, 1))
 }
@@ -142,6 +169,51 @@ impl Walk {
         self.maybe(list.empty.as_deref(), depth + 1, false)
     }
 
+    fn within(&mut self, place: &'static str, node: &Node, depth: usize) -> Result<(), Broken> {
+        let before = self.inside.replace(place);
+        let made = self.node(node, depth, false);
+        self.inside = before;
+        made
+    }
+
+    fn table(&mut self, table: &Table, depth: usize, in_row: bool) -> Result<(), Broken> {
+        if in_row {
+            return Err(Broken::Misplaced("表格", ROW));
+        }
+        self.id(&table.id)?;
+        if table.rows.len() > TABLE_LIMIT {
+            return Err(Broken::TooManyLines);
+        }
+        if table.columns.iter().any(|column| column.title.is_empty()) {
+            return Err(Broken::Unnamed("表格列"));
+        }
+        unique(table.columns.iter().map(|column| column.id.as_str()))?;
+        unique(table.rows.iter().map(|row| row.id.as_str()))?;
+        let cells = table.rows.iter().flat_map(|row| &row.cells).chain(&table.totals);
+        for node in cells.filter_map(|cell| cell.node.as_deref()) {
+            self.within(CELL, node, depth + 1)?;
+        }
+        self.maybe(table.empty.as_deref(), depth + 1, false)
+    }
+
+    fn timeline(&mut self, timeline: &Timeline, depth: usize, in_row: bool) -> Result<(), Broken> {
+        if in_row {
+            return Err(Broken::Misplaced("时间线", ROW));
+        }
+        self.id(&timeline.id)?;
+        unique(timeline.moments.iter().map(|moment| moment.id.as_str()))?;
+        for moment in &timeline.moments {
+            self.count()?;
+            if !moment.on.is_empty() && moment.title.iter().all(|span| span.text.is_empty()) {
+                return Err(Broken::Unnamed("时刻"));
+            }
+            self.all(&moment.meta, depth + 1, true)?;
+            moment.buttons.iter().try_for_each(|button| self.button(button))?;
+            self.all(&moment.inside, depth + 1, true)?;
+        }
+        self.maybe(timeline.empty.as_deref(), depth + 1, false)
+    }
+
     fn count(&mut self) -> Result<(), Broken> {
         self.nodes += 1;
         if self.nodes > NODE_LIMIT { Err(Broken::TooManyNodes) } else { Ok(()) }
@@ -152,6 +224,11 @@ impl Walk {
             return Err(Broken::TooDeep);
         }
         self.count()?;
+        if let Some(place) = self.inside
+            && let Some(kind) = stateful(node)
+        {
+            return Err(Broken::Misplaced(kind, place));
+        }
         match node {
             Node::Stack(stack) => {
                 if !stack.on.is_empty() && stack.name.is_empty() {
@@ -206,6 +283,13 @@ impl Walk {
             Node::Toast(toast) => {
                 if self.toasts.insert(toast.id.clone()) { Ok(()) } else { Err(Broken::DuplicateId(toast.id.clone())) }
             }
+            Node::Table(table) => self.table(table, depth, in_row),
+            Node::Timeline(timeline) => self.timeline(timeline, depth, in_row),
+            Node::Calendar(calendar) if calendar.name.is_empty() => Err(Broken::Unnamed("月历")),
+            Node::Chart(chart) if chart.name.is_empty() => Err(Broken::Unnamed("图表")),
+            Node::TimedText(timed) if timed.name.is_empty() => Err(Broken::Unnamed("走字")),
+            Node::Preview(preview) if preview.name.is_empty() => Err(Broken::Unnamed("预览")),
+            Node::Preview(preview) => self.within(PREVIEW, &preview.content, depth + 1),
             _ => Ok(()),
         }
     }

@@ -1,6 +1,6 @@
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
-use app_kit::{Live, input::Input, list::List, toast::Toasts};
+use app_kit::{Live, grid::Grid, input::Input, list::List, table::Table, timeline::Timeline, toast::Toasts};
 use fuyu_api::Edit;
 use fuyu_view::{Node, Row};
 use gpui::{Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Window, div};
@@ -51,6 +51,7 @@ impl Page {
     pub fn set(&mut self, tree: Node, window: &mut Window, cx: &mut Context<Self>) {
         self.tree = Some(Rc::new(tree));
         self.keep_lists(window, cx);
+        self.keep_data(cx);
         self.keep(&Renew::All, window, cx);
         cx.notify();
     }
@@ -127,7 +128,19 @@ impl Page {
     }
 
     pub fn list(&self, id: &str) -> Option<Entity<List>> {
-        self.kept.lists.get(id).map(|kept| kept.entity.clone())
+        self.kept.lists.get(id).and_then(|kept| kept.entity.list())
+    }
+
+    pub fn grid(&self, id: &str) -> Option<Entity<Grid>> {
+        self.kept.lists.get(id).and_then(|kept| kept.entity.grid())
+    }
+
+    pub fn table(&self, id: &str) -> Option<Entity<Table>> {
+        self.kept.tables.get(id).map(|kept| kept.entity.clone())
+    }
+
+    pub fn timeline(&self, id: &str) -> Option<Entity<Timeline>> {
+        self.kept.timelines.get(id).map(|kept| kept.entity.clone())
     }
 }
 

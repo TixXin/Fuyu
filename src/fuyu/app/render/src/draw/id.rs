@@ -36,6 +36,13 @@ fn identity(node: &Node) -> String {
         Node::Code(_) => "code".to_owned(),
         Node::Diff(made) => format!("diff:{}", made.name),
         Node::Markdown(_) => "markdown".to_owned(),
+        Node::Table(made) => format!("table:{}", made.id),
+        Node::Timeline(made) => format!("timeline:{}", made.id),
+        Node::Calendar(made) => format!("calendar:{}", made.name),
+        Node::Chart(made) => format!("chart:{}", made.name),
+        Node::Waveform(made) => format!("waveform:{}", made.name),
+        Node::TimedText(made) => format!("timed:{}", made.name),
+        Node::Preview(made) => format!("preview:{}", made.name),
     }
 }
 

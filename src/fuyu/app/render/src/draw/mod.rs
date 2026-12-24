@@ -1,4 +1,5 @@
 mod control;
+mod data;
 mod id;
 mod menu;
 mod popover;
@@ -37,7 +38,7 @@ pub(crate) fn node(node: &Node, id: SharedString, at: &At, window: &mut Window, 
         Node::Tabs(made) => control::tabs(made, id, at, cx),
         Node::Input(made) => at.shared.drawn.borrow().inputs.get(&made.key).map_or_else(blank, |input| input.clone().into_any_element()),
         Node::Form(made) => at.shared.drawn.borrow().forms.get(&std::ptr::from_ref(made).addr()).map_or_else(blank, |form| form.clone().into_any_element()),
-        Node::List(made) if at.row.is_none() => at.shared.drawn.borrow().lists.get(&made.id).map_or_else(blank, |list| list.clone().into_any_element()),
+        Node::List(made) if at.row.is_none() => at.shared.drawn.borrow().lists.get(&made.id).map_or_else(blank, |list| list.element()),
         Node::List(_) => blank(),
         Node::Image(made) => show::image(made, id, at),
         Node::Menu(made) => menu::button(made, id, at),
@@ -48,5 +49,12 @@ pub(crate) fn node(node: &Node, id: SharedString, at: &At, window: &mut Window, 
         Node::Code(made) => words::code(made, id),
         Node::Diff(made) => words::diff(made, id),
         Node::Markdown(made) => words::markdown(made, id, at),
+        Node::Table(made) => at.shared.drawn.borrow().tables.get(&made.id).map_or_else(blank, |table| table.clone().into_any_element()),
+        Node::Timeline(made) => at.shared.drawn.borrow().timelines.get(&made.id).map_or_else(blank, |timeline| timeline.clone().into_any_element()),
+        Node::Calendar(made) => data::calendar(made, id, at),
+        Node::Chart(made) => data::chart(made, id, at),
+        Node::Waveform(made) => data::waveform(made, id, at),
+        Node::TimedText(made) => data::timed_text(made, id, at, window, cx),
+        Node::Preview(made) => data::preview(made, id, at),
     }
 }

@@ -1,4 +1,4 @@
-use app_kit::{Opt, Radius, Size, Tone, badge::BadgeKind, icon::IconSource, image::Fit, text::Span, time_text::Clock};
+use app_kit::{Opt, Paint, Radius, Size, Tone, badge::BadgeKind, calendar_month::WeekStart, icon::IconSource, image::Fit, text::Span, time_text::Clock};
 use fuyu_view as view;
 use gpui::SharedString;
 
@@ -13,6 +13,17 @@ pub(crate) fn tone(tone: view::Tone) -> Tone {
         view::Tone::Warn => Tone::Warn,
         view::Tone::Danger => Tone::Danger,
         view::Tone::Info => Tone::Info,
+    }
+}
+
+pub(crate) fn paint(given: view::Tone) -> Option<Paint> {
+    (given != view::Tone::Plain).then(|| tone(given).into())
+}
+
+pub(crate) fn week_start(start: view::WeekStart) -> WeekStart {
+    match start {
+        view::WeekStart::Monday => WeekStart::Monday,
+        view::WeekStart::Sunday => WeekStart::Sunday,
     }
 }
 
