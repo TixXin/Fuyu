@@ -11,7 +11,7 @@ const PLUGIN_NAMES_ALLOWED = ["app/packaging/", "app/migrate/", "app/tests/"];
 const OUTSIDE_ALLOWED = "docs/releases/";
 const REQUIRED_METADATA = ["id", "title", "summary", "icon", "categories"];
 export const WASM_LIMIT = 1024 * 1024;
-export const SMALL_WASM_LIMIT = 300 * 1024;
+export const SMALL_WASM_LIMIT = 600 * 1024;
 export const BIG_PLUGINS = [];
 
 const inNext = (dir) => dir.slice(NEXT_DIR.length + 1);
@@ -183,14 +183,14 @@ export function checkCrates(root) {
   return { checked: packages.length, problems };
 }
 
-const wasmNames = (dir) => readdirSync(dir).filter((name) => name.endsWith(".wasm"));
+const packaged = (dir) => (existsSync(dir) ? readdirSync(dir).filter((name) => existsSync(join(dir, name, "plugin.wasm"))) : []);
 
 export function wasmProblems(dir, big = BIG_PLUGINS) {
-  if (!existsSync(dir)) return [`${dir}: 没有编出来的 .wasm`];
-  const bigFiles = big.map((plugin) => `${plugin.replaceAll("-", "_")}.wasm`);
-  return wasmNames(dir).flatMap((name) => {
-    const { size } = statSync(join(dir, name));
-    const isBig = bigFiles.includes(name);
+  const plugins = packaged(dir);
+  if (!plugins.length) return [`${dir}: 一个 .wasm 也没量到，先用 fuyu plugin build 打包`];
+  return plugins.flatMap((name) => {
+    const { size } = statSync(join(dir, name, "plugin.wasm"));
+    const isBig = big.includes(name);
     const limit = isBig ? WASM_LIMIT : SMALL_WASM_LIMIT;
     if (size <= limit) return [];
     const hint = !isBig && size <= WASM_LIMIT ? "；确实是大插件的，先问过再登记进 BIG_PLUGINS" : "";
@@ -207,7 +207,7 @@ function main(args) {
     console.error(`[check:rust-crates] ${problems.length} 处不合规矩，规则见 src/fuyu/AGENTS.md。`);
     process.exitCode = 1;
   } else if (at < 0) console.log(`[check:rust-crates] ${checked} 个包，引用方向、起名、许可和清单都对。`);
-  else console.log(wasmNames(args[at + 1]).length ? "[check:rust-crates] .wasm 都没超上限。" : "[check:rust-crates] 没有 .wasm 可量。");
+  else console.log("[check:rust-crates] .wasm 都没超上限。");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));

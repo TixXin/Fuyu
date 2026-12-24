@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -58,13 +58,19 @@ test("new code does not reach into the old tree, name a plugin in the app, or us
   assert.match(check("src/fuyu/app/render/src/lib.rs", "let c = rgb(0xff0000);")[0], /颜色/);
 });
 
-test("a plugin's wasm stays under 300 KB unless it is listed as a big one, and never passes 1 MB", (context) => {
+test("a packaged plugin stays under 600 KB unless it is listed as a big one, never passes 1 MB, and nothing to measure fails", (context) => {
   const dir = mkdtempSync(join(tmpdir(), "fuyu-wasm-"));
   context.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(join(dir, "small_one.wasm"), Buffer.alloc(300 * 1024));
-  writeFileSync(join(dir, "big_one.wasm"), Buffer.alloc(300 * 1024 + 1));
+  const put = (name, size) => {
+    mkdirSync(join(dir, name), { recursive: true });
+    writeFileSync(join(dir, name, "plugin.wasm"), Buffer.alloc(size));
+  };
+  assert.match(wasmProblems(dir)[0], /没量到/);
+  assert.match(wasmProblems(join(dir, "absent"))[0], /没量到/);
+  put("small-one", 600 * 1024);
+  put("big-one", 600 * 1024 + 1);
   assert.deepEqual(wasmProblems(dir, ["big-one"]), []);
-  assert.match(wasmProblems(dir)[0], /big_one\.wasm.*BIG_PLUGINS/);
-  writeFileSync(join(dir, "big_one.wasm"), Buffer.alloc(1024 * 1024 + 1));
-  assert.match(wasmProblems(dir, ["big-one"])[0], /big_one\.wasm.*超过 1048576$/);
+  assert.match(wasmProblems(dir)[0], /big-one.*BIG_PLUGINS/);
+  put("big-one", 1024 * 1024 + 1);
+  assert.match(wasmProblems(dir, ["big-one"])[0], /big-one.*超过 1048576$/);
 });

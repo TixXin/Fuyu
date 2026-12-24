@@ -46,7 +46,7 @@ pnpm heavy -- cargo run --manifest-path src/fuyu/Cargo.toml -p fuyu-command -- p
 - 注释只有一种：`sdk/` 公开接口写 `///`（第三方在编辑器和 docs.rs 上靠它）。别处照根规则不写。
 - 插件不写 `unsafe`。
 - 用户可见的字放插件的 `text/zh.toml`、`text/en.toml`，两份的键一样。
-- 大小：小插件的 `.wasm` 300 KB、大的 1 MB（插件代码整份进内存）；一个包过 2 万行要写理由；一个 `.rs` 文件照根规则 800 行。
+- 大小：小插件的 `.wasm` 600 KB、大的 1 MB，量 `fuyu plugin build` 打出来的（插件代码整份进内存；数和来由见 `docs/architecture/rust-rewrite/layout.md`）；一个包过 2 万行要写理由；一个 `.rs` 文件照根规则 800 行。
 
 ## 插件
 

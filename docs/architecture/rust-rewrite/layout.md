@@ -177,11 +177,18 @@ plugins/todos/
 
 | 管什么 | 上限 | 为什么 |
 |---|---|---|
-| 一个插件的 `.wasm` | 小插件 300 KB，大的 1 MB | 插件的代码整份进内存。照小样倒推，每多 1 MB 约多占 2 MB 内存（只有一个数据点，M1 要实测）。Zellij 的开发包连着主程序的公共包，521 行的插件编出来也有 1.7 MB |
+| 一个插件的 `.wasm` | 小插件 600 KB，大的 1 MB | 插件的代码整份进内存，实测数见下。Zellij 的开发包连着主程序的公共包，521 行的插件编出来也有 1.7 MB |
 | 一个包 | 平常不到 1 万行，过 2 万行要写理由 | 看过的 13 个项目里 8 个有大泥球，旧版的 `fuyu-kernel` 一个就占 63% |
 | 一个文件 | 照旧：`.rs` 生产代码 800 行 | `scripts/check/check-file-size.mjs` 本来就会扫到新目录 |
 
-`.wasm` 这一条由 `check-rust-crates.mjs --wasm` 查：每个插件默认按 300 KB；算大插件的登记进脚本里的 `BIG_PLUGINS`，每加一个在提交说明里写为什么，靠评审把关；1 MB 谁都不能过。插件现在还没设成能编出 `.wasm`，这一步只报「没有 .wasm 可量」、不变红。**M1 第一个插件编出 `.wasm` 后，要改成量不到东西就变红。**
+`.wasm` 这一条由 `check-rust-crates.mjs --wasm <打包目录>` 查：量的是 `fuyu plugin build` 打出来的 `plugin.wasm`（裸 `cargo build` 带符号和 1 MB 的栈，体积和内存都偏大），一个也量不到就变红。每个插件默认按 600 KB；算大插件的登记进脚本里的 `BIG_PLUGINS`，每加一个在提交说明里写为什么，靠评审把关；1 MB 谁都不能过。
+
+这条线是这样来的：
+
+- 底子约 290 KB（`fuyu plugin new` 出来的空模板），每个插件都得背：协议类型、标准库、数字和文字格式化、`serde_json`、开发包，摊在一千多个小函数里，没有一块能整个砍掉。插件自己的代码平常不超过 300 KB。
+- 体积的编译开关（`opt-level="z"`、`lto`、单个编译单元、去符号、`panic="abort"`、128 KB 的栈）`fuyu plugin build` 已经全开；`wasm-opt` 要另装软件，不用。
+- 内存（`wasmi`，一个插件一个引擎，装起来、画一次页面）：空模板每个 1.09 MB，M1 的三个插件 1.22–1.65 MB；三种混着 40 个共多 55 MB。`.wasm` 每大 100 KB 约多占 0.15–0.27 MB。没算插件运行中自己攒的数据。整套的线是「默认那套全开，Windows 闲置内存不过 300 MB」。
+- 开发包每次加东西跑一遍空模板，比上次大 10 KB 以上就在提交说明里写原因。
 
 脚本只新写一个：`check-rust-crates.mjs`，放 `scripts/check/`，接进 `pnpm check` 和 CI，读 `Cargo.toml` 就行，不用装 Rust。现成的样子是 `tests/unit/settings/feature-boundaries.test.mjs`。
 

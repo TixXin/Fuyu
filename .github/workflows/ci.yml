@@ -381,8 +381,11 @@ jobs:
         env:
           PICKS: ${{ needs.scope.outputs.next_plugins }}
         run: |
-          cargo build --release --target wasm32-wasip1 --manifest-path src/fuyu/Cargo.toml $PICKS
-          node scripts/check/check-rust-crates.mjs --wasm src/fuyu/target/wasm32-wasip1/release
+          for name in $PICKS; do
+            [ "$name" = "-p" ] && continue
+            cargo run --manifest-path src/fuyu/Cargo.toml -p fuyu-command -- plugin build "src/fuyu/plugins/$name"
+          done
+          node scripts/check/check-rust-crates.mjs --wasm src/fuyu/target/fuyu
 
       - name: SDK packages can be published
         if: needs.scope.outputs.next_publish != ''
