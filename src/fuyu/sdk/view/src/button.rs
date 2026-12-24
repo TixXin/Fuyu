@@ -28,6 +28,9 @@ pub struct Button {
     pub busy: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub disabled: bool,
+    /// 内容超过一屏时，滚到底才能点；快捷键在此之前只翻页。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub after_reading: bool,
     /// 快捷键，例如 `Ctrl+Enter`；Mac 上主程序换成 ⌘。
     #[serde(default, skip_serializing_if = "is_default")]
     pub shortcut: String,
@@ -96,6 +99,12 @@ impl Button {
 
     pub fn confirm(mut self, label: impl Into<String>) -> Self {
         self.confirm = label.into();
+        self
+    }
+
+    /// 要用户看完才能点的按钮，见 `after_reading`。
+    pub fn after_reading(mut self) -> Self {
+        self.after_reading = true;
         self
     }
 }
