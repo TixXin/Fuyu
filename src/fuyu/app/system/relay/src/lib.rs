@@ -38,6 +38,8 @@ struct Inner {
     desk: Desk,
     events: Arc<dyn Events>,
     state: Mutex<State>,
+    opened: Instant,
+    grace: Duration,
 }
 
 impl Relay {
@@ -50,18 +52,18 @@ impl Relay {
         let (desk, received) = Desk::open(&endpoint, setup.patience).map_err(|error| format!("the relay pipe was not opened: {error}"))?;
         let mut state = State::default();
         for request in drain(&setup.home) {
-            state.keep_report(told(request));
+            state.keep_report(told(request, 0));
         }
-        let relay = Relay(Arc::new(Inner { home: setup.home, desk, events, state: Mutex::new(state) }));
+        let (opened, grace) = (Instant::now(), setup.grace);
+        let relay = Relay(Arc::new(Inner { home: setup.home, desk, events, state: Mutex::new(state), opened, grace }));
         let pumping = relay.clone();
         thread::Builder::new().name("relay-pump".to_owned()).spawn(move || pumping.pump(&received)).map_err(|error| error.to_string())?;
         let sweeping = relay.clone();
-        let grace = setup.grace;
         thread::Builder::new()
             .name("relay-unclaimed".to_owned())
             .spawn(move || loop {
                 thread::sleep(SWEEP);
-                sweeping.drop_unclaimed(grace);
+                sweeping.drop_unclaimed();
             })
             .map_err(|error| error.to_string())?;
         Ok(relay)
@@ -135,7 +137,7 @@ impl Relay {
         for event in received {
             match event {
                 Event::Card(card) => self.arrived(*card),
-                Event::Note(request) => self.reported(told(*request)),
+                Event::Note(request) => self.reported(told(*request, now_ms())),
                 Event::Closed(id) => self.closed(&id),
             }
         }
@@ -144,8 +146,15 @@ impl Relay {
     fn arrived(&self, card: Card) {
         let asked = asked(card);
         let owner = self.state().hold(asked.clone(), Instant::now());
-        if let Some(owner) = owner {
-            self.emit(&owner, event::ASKED, &asked);
+        match owner {
+            Some(owner) => {
+                self.emit(&owner, event::ASKED, &asked);
+            }
+            None if self.0.opened.elapsed() >= self.0.grace => {
+                self.state().remove(&asked.id);
+                self.hand_back(&asked.id, &asked.digest);
+            }
+            None => {}
         }
     }
 
@@ -164,8 +173,8 @@ impl Relay {
         }
     }
 
-    fn drop_unclaimed(&self, grace: Duration) {
-        let unclaimed = self.state().unclaimed(Instant::now(), grace);
+    fn drop_unclaimed(&self) {
+        let unclaimed = self.state().unclaimed(Instant::now(), self.0.grace);
         for asked in unclaimed {
             self.hand_back(&asked.id, &asked.digest);
         }
@@ -200,10 +209,11 @@ fn asked(card: Card) -> Asked {
     }
 }
 
-fn told(request: Request) -> Told {
-    let arrived_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as u64);
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_millis() as u64)
+}
+
+fn told(request: Request, arrived_ms: u64) -> Told {
     Told {
         channel: request.channel,
         args: request.args,

@@ -36,6 +36,7 @@ export function edgeProblem(from, to) {
   if (from === "app/fuyu") return null;
   if (from === "app/kit") return "kit 只认识 GPUI";
   if (from === "app/kernel") return target === "sdk" ? null : "内核只引用 sdk";
+  if (from === "app/system/relay" && to === "sdk/relay") return null;
   const group = systemGroup(from);
   if (group && group !== "all") {
     const other = systemGroup(to);

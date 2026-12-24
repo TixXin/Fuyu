@@ -90,7 +90,7 @@ pub struct Told {
     pub cwd: String,
     /// The few environment variables the relay keeps.
     pub env: BTreeMap<String, String>,
-    /// When it came.
+    /// When it came, or 0 when it came while Fuyu was closed.
     pub arrived_ms: u64,
 }
 

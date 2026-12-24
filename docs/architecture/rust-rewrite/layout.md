@@ -159,7 +159,7 @@ plugins/todos/
 2. `shell`、`market`、`migrate`、`sandbox`、`system/all`：引用 `kernel`，用它的接口，向它登记。
 3. `kernel`：只引用 `sdk`，不认识上面任何一个。所以换运行时、换实现，都不用动内核。
 4. 画面另走一条：`shell` → `render` → `kit`。`render` 认识界面树，`kit` 只认识 GPUI。
-5. `system/<组>`：只引用 `sdk/system` 和排在它下面的组（先后见[系统能力第 8 节](system-capabilities.md#8-分成几个-crate)），不碰 GPUI、外壳和内核。非要外壳帮忙的（到主线程去做、贴回前藏弹窗），由外壳启动时递一个入口进来。`shell/native`、`market`、`migrate` 可以直接用它。
+5. `system/<组>`：只引用 `sdk/system` 和排在它下面的组（先后见[系统能力第 8 节](system-capabilities.md#8-分成几个-crate)），不碰 GPUI、外壳和内核。非要外壳帮忙的（到主线程去做、贴回前藏弹窗），由外壳启动时递一个入口进来。`shell/native`、`market`、`migrate` 可以直接用它。`system/relay` 是审批管道在主程序这一头，另可引用 `sdk/relay`。
 
 | 规矩 | 谁拦 |
 |---|---|
