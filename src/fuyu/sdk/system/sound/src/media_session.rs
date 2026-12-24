@@ -112,6 +112,9 @@ pub struct Session {
     pub repeat: Option<Repeat>,
     /// It has a cover to ask for.
     pub artwork: bool,
+    /// Another number whenever the cover is another picture, also while the song stays the same: ask
+    /// for it again then. 0 without a cover.
+    pub artwork_version: u32,
 }
 
 /// Every player there is.
