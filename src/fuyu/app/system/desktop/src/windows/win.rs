@@ -1,6 +1,10 @@
 use std::mem::size_of;
 
-use app_system_base::{Error, OsResultExt, Result};
+use app_system_base::{
+    Error, OsResultExt, Result,
+    subscription::Subscription,
+    window::{Messages, Window as Listener},
+};
 use fuyu_system_desktop::windows::{Bounds, Window};
 use windows::{
     Win32::{
@@ -8,17 +12,18 @@ use windows::{
         Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute},
         System::Threading::{AttachThreadInput, GetCurrentThreadId},
         UI::WindowsAndMessaging::{
-            BringWindowToTop, EnumWindows, GW_OWNER, GWL_EXSTYLE, GetClassNameW,
-            GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect,
-            GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible,
-            IsZoomed, SW_RESTORE, SetForegroundWindow, ShowWindow, WINDOWPLACEMENT,
+            BringWindowToTop, DeregisterShellHookWindow, EnumWindows, GW_OWNER, GWL_EXSTYLE,
+            GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowPlacement,
+            GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, HSHELL_HIGHBIT, HSHELL_REDRAW,
+            IsIconic, IsWindow, IsWindowVisible, IsZoomed, RegisterShellHookWindow,
+            RegisterWindowMessageW, SW_RESTORE, SetForegroundWindow, ShowWindow, WINDOWPLACEMENT,
             WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
         },
     },
-    core::BOOL,
+    core::{BOOL, w},
 };
 
-use super::Desk;
+use super::{Desk, flash::Told};
 use crate::apps::{cloaked, process_of, program_of};
 
 const DESKTOP_CLASSES: [&str; 4] = [
@@ -32,6 +37,7 @@ const SHELL_PARTS: [&str; 3] = [
     "XamlExplorerHostIslandWindow",
     "TopLevelWindowForOverflowXamlIsland",
 ];
+const FLASH: u32 = HSHELL_REDRAW | HSHELL_HIGHBIT;
 const TITLE_UNITS: usize = 512;
 const SMALLEST_SIDE: i32 = 8;
 
@@ -68,6 +74,32 @@ impl Desk for System {
             Err(Error::failed("Windows did not let the window come forward"))
         }
     }
+
+    fn watch_flashes(&self, told: Told) -> Result<Subscription> {
+        let listener = Messages::default().open()?;
+        let heard = hear_flashes(&listener, told)?;
+        listener.run(|window| unsafe { RegisterShellHookWindow(window) }.ok().os())??;
+        Ok(Subscription::new(move || {
+            let _ = listener.run(|window| unsafe { DeregisterShellHookWindow(window) }.ok());
+            drop(heard);
+        }))
+    }
+}
+
+fn hear_flashes(listener: &Listener, told: Told) -> Result<Subscription> {
+    let hook = unsafe { RegisterWindowMessageW(w!("SHELLHOOK")) };
+    if hook == 0 {
+        return Err(Error::failed("Windows does not tell about the taskbar"));
+    }
+    Ok(listener.listen(hook, move |message| {
+        if message.wparam.0 as u32 == FLASH {
+            let window = HWND(message.lparam.0 as *mut _);
+            if unsafe { IsWindow(Some(window)) }.as_bool() {
+                told(describe(window, title(window)));
+            }
+        }
+        None
+    }))
 }
 
 fn bring_forward(window: HWND) -> bool {
@@ -185,17 +217,19 @@ mod tests {
 
     use windows::{
         Win32::{
+            Foundation::WPARAM,
             System::StationsAndDesktops::{
                 CreateDesktopW, DESKTOP_CONTROL_FLAGS, SetThreadDesktop,
             },
             UI::{
                 HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext},
                 WindowsAndMessaging::{
-                    CreateWindowExW, SW_SHOWMINNOACTIVE, SW_SHOWNA, WINDOW_EX_STYLE, WS_POPUP,
+                    CreateWindowExW, PostMessageW, SW_SHOWMINNOACTIVE, SW_SHOWNA, WINDOW_EX_STYLE,
+                    WS_POPUP,
                 },
             },
         },
-        core::{HSTRING, PCWSTR, w},
+        core::{HSTRING, PCWSTR},
     };
 
     use super::*;
@@ -300,6 +334,23 @@ mod tests {
         })
         .join()
         .unwrap();
+    }
+
+    #[test]
+    fn a_flash_names_its_window_and_other_news_of_the_taskbar_is_left_out() {
+        let listener = Messages::default().open().unwrap();
+        let (give, take) = std::sync::mpsc::channel();
+        let told: Told = Box::new(move |window| give.send(window.id).unwrap());
+        let heard = hear_flashes(&listener, told).unwrap();
+        let hook = unsafe { RegisterWindowMessageW(w!("SHELLHOOK")) };
+        let own = listener.handle();
+        for (what, about) in [(HSHELL_REDRAW, own), (FLASH, HWND::default()), (FLASH, own)] {
+            let (what, about) = (WPARAM(what as usize), LPARAM(about.0 as isize));
+            unsafe { PostMessageW(Some(own), hook, what, about) }.unwrap();
+        }
+        assert_eq!(take.recv_timeout(Duration::from_secs(5)), Ok(id(own)));
+        drop(heard);
+        assert!(take.recv_timeout(Duration::from_millis(50)).is_err());
     }
 
     #[test]

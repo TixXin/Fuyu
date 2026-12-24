@@ -4,13 +4,13 @@ use std::{
     ptr::NonNull,
 };
 
-use app_system_base::{Error, Result};
+use app_system_base::{Error, Result, subscription::Subscription};
 use fuyu_system_desktop::windows::{Bounds, Window};
 use objc2_core_foundation::{
     CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType,
 };
 
-use super::Desk;
+use super::{Desk, flash::Told};
 use crate::apps::{front_process, program};
 
 const ON_SCREEN_ONLY: u32 = 1;
@@ -254,5 +254,9 @@ impl Desk for System {
         } else {
             Err(Error::failed("macOS did not bring the window forward"))
         }
+    }
+
+    fn watch_flashes(&self, _: Told) -> Result<Subscription> {
+        Err(Error::unsupported("the Dock does not tell about its icons"))
     }
 }

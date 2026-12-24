@@ -1,3 +1,4 @@
+pub mod flash;
 mod service;
 
 #[cfg(windows)]
@@ -10,13 +11,17 @@ mod mac;
 #[cfg(target_os = "macos")]
 pub use mac::System;
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use app_system_base::{
     Error, Result,
     contract::Out,
     flow::{Flow, Latest, hold},
     poll::Poller,
+    subscription::Subscription,
 };
 use fuyu_system_desktop::{
     apps::App,
@@ -32,6 +37,7 @@ pub trait Desk: Send + Sync + 'static {
     fn list(&self) -> Result<Vec<Window>>;
     fn front(&self) -> Option<Window>;
     fn focus(&self, id: u64) -> Result<()>;
+    fn watch_flashes(&self, told: flash::Told) -> Result<Subscription>;
 }
 
 pub type Covering = Arc<dyn Fn() -> Vec<Bounds> + Send + Sync>;
@@ -81,6 +87,18 @@ impl Windows {
             Ok(poller.add(FRONT_POLL, move || {
                 look();
                 Some(FRONT_POLL)
+            }))
+        })
+    }
+
+    pub fn watch_flashed(&self, out: Out<Window>) -> Flow {
+        let desk = Arc::clone(&self.desk);
+        hold(move || {
+            let gate = flash::Gate::default();
+            desk.watch_flashes(Box::new(move |window| {
+                if gate.lets(window.id, Instant::now()) {
+                    let _ = out.send(&window);
+                }
             }))
         })
     }

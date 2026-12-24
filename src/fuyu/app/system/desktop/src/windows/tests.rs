@@ -36,6 +36,13 @@ impl Desk for Fake {
         let found = self.windows().iter().any(|window| window.id == id);
         found.then_some(()).ok_or_else(|| Error::gone("gone"))
     }
+
+    fn watch_flashes(&self, told: flash::Told) -> Result<Subscription> {
+        for window in self.windows().iter() {
+            told(window.clone());
+        }
+        Ok(Subscription::new(|| {}))
+    }
 }
 
 fn window(id: u64, title: &str) -> Window {
@@ -149,4 +156,23 @@ fn without_a_watcher_of_full_screen_it_is_unsupported() {
     assert_eq!(front.ok(), Some(Some(window(1, "a"))));
     let gone = oneshot::wait(service.focus(Caller::default(), Focus { id: 2 }));
     assert_eq!(gone.unwrap_err().code, "gone");
+}
+
+#[test]
+fn a_flashing_window_is_told_once_a_second() {
+    let fake = Fake::default();
+    fake.windows()
+        .extend([window(1, "a"), window(1, "a"), window(2, "b")]);
+    let windows = Windows::new(Arc::new(fake), None, Poller::default());
+    let heard = Heard::default();
+    let mut flow = windows.watch_flashed(heard.out());
+    assert!(begin(&mut flow).is_pending());
+    let ids: Vec<Value> = heard.take().iter().map(|one| one["id"].clone()).collect();
+    assert_eq!(ids, [1, 2]);
+
+    let gate = flash::Gate::default();
+    let start = Instant::now();
+    assert!(gate.lets(1, start));
+    assert!(!gate.lets(1, start + Duration::from_millis(999)));
+    assert!(gate.lets(1, start + Duration::from_millis(1000)));
 }

@@ -29,10 +29,14 @@ fn other_windows(kernel: &Kernel, covering: Option<Covering>) -> Result<(), Stri
         |_| {},
         move |ctx| {
             let (front, covered) = (Arc::clone(&windows), Arc::clone(&windows));
+            let flashed = Arc::clone(&windows);
             ctx.provide::<WindowsV1>(Arc::new(WindowsService(windows)))
                 .state(WindowsV1::front(), move |_, (), out| front.watch_front(out))
                 .state(WindowsV1::covered(), move |_, (), out| {
                     covered.watch_covered(out)
+                })
+                .event(WindowsV1::flashed(), move |_, (), out| {
+                    flashed.watch_flashed(out)
                 });
             Ok(())
         },
