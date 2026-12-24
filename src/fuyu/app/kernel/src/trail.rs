@@ -17,6 +17,7 @@ const DAYS_30: u64 = 30 * 24 * 3600 * 1000;
 #[serde(rename_all = "kebab-case")]
 pub enum Did {
     OtherSecret,
+    Lent,
     Clipboard,
     Program,
     OutsideRead,
