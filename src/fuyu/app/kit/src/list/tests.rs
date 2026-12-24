@@ -203,6 +203,23 @@ fn a_digit_presses_the_row_with_that_number(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_buttons_of_a_row_leave_its_digit_uncovered(cx: &mut TestAppContext) {
+    let place = |cx: &mut TestAppContext, digits: Option<usize>| {
+        let (list, _, cx) = filled(cx, ListSpec { name: "历史".into(), total: 1, ..ListSpec::default() }, Ways { digits, ..Ways::default() }, 0);
+        let pin: Draw = Rc::new(|_, _| Button::icon_only("pin", "pin", "收藏").size(Size::Xs).into_any_element());
+        let row = Row { buttons: vec![pin], ..Row::new("r0", "第 0 条") };
+        cx.update(|_, cx| list.update(cx, |list, cx| list.put_rows(0, vec![row], cx)));
+        cx.keys("down");
+        let row = cx.need(Role::ListItem, "第 0 条").bounds().expect("it has a place");
+        let pin = cx.need(Role::Button, "收藏").bounds().expect("it has a place");
+        assert!(((pin.y0 + pin.y1) - (row.y0 + row.y1)).abs() <= 4.0, "{pin:?} {row:?}");
+        row.x1 - pin.x1
+    };
+    let (plain, beside) = (place(cx, None), place(cx, Some(0)));
+    assert!(beside > plain + 30.0, "{plain} {beside}");
+}
+
+#[gpui::test]
 fn a_row_is_moved_with_the_keyboard_inside_its_group(cx: &mut TestAppContext) {
     let (list, log, cx) = filled(cx, ListSpec { name: "收藏".into(), total: 5, groups: vec![group("a", 3), group("b", 2)], ..ListSpec::default() }, Ways { sorts: true, ..Ways::default() }, 5);
     cx.keys("down alt-down alt-down alt-down");

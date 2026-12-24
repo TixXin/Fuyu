@@ -413,6 +413,19 @@ impl List {
             })
         });
 
+        let hover = (!buttons.is_empty() || more.is_some()).then(|| {
+            let made = div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .flex()
+                .items_center()
+                .child(div().flex().items_center().gap(unit(2.0)).p(unit(2.0)).rounded(theme.radius(Radius::Medium)).bg(ground).children(buttons).children(more));
+            let made = if digit.is_some() { made.right_full().mr(theme.space(Size::S)) } else { made.right(if folds { theme.space(Size::M) + theme.control_height(Size::Xs) } else { theme.space(Size::S) }) };
+            if shown { made } else { made.invisible().group_hover("row", |style| style.visible()) }
+        });
+        let (over_digit, over_row) = if digit.is_some() { (hover, None) } else { (None, hover) };
+
         let middle = div()
             .flex_1()
             .min_w_0()
@@ -436,7 +449,7 @@ impl List {
             .children(tick)
             .children(lead.map(|lead| div().flex_none().child(lead)))
             .child(middle)
-            .when(!trail.is_empty() || digit.is_some(), |made| made.child(div().flex_none().flex().items_center().gap(theme.space(Size::S)).sized(theme, Size::S).text_color(colors.dim).children(trail).children(digit)))
+            .when(!trail.is_empty() || digit.is_some(), |made| made.child(div().flex_none().flex().items_center().gap(theme.space(Size::S)).sized(theme, Size::S).text_color(colors.dim).children(trail).children(digit.map(|digit| div().relative().self_stretch().flex().items_center().child(digit).children(over_digit)))))
             .when(folds, |made| {
                 let this = cx.entity().downgrade();
                 let word = if open { Word::Less } else { Word::More };
@@ -444,17 +457,7 @@ impl List {
                     let _ = this.update(cx, |this, cx| this.unfold_row(item, !open, cx));
                 }))
             })
-            .when(!buttons.is_empty() || more.is_some(), |made| {
-                let made_of = div()
-                    .absolute()
-                    .right(if folds { theme.space(Size::M) + theme.control_height(Size::Xs) } else { theme.space(Size::S) })
-                    .top_0()
-                    .bottom_0()
-                    .flex()
-                    .items_center()
-                    .child(div().flex().items_center().gap(unit(2.0)).p(unit(2.0)).rounded(theme.radius(Radius::Medium)).bg(ground).children(buttons).children(more));
-                made.child(if shown { made_of } else { made_of.invisible().group_hover("row", |style| style.visible()) })
-            });
+            .children(over_row);
         div()
             .id(SharedString::from(format!("row-{}", row.id)))
             .role(Role::ListItem)
