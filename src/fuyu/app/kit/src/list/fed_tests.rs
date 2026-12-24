@@ -128,6 +128,17 @@ fn enter_waits_for_words_that_were_not_told_yet(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn words_given_by_the_program_start_the_list_again(cx: &mut TestAppContext) {
+    let (pair, cx) = pair(cx, SendWhen::Every, Ways::default(), Vec::new());
+    for words in ["词", "", ""] {
+        cx.keys("down down");
+        cx.update(|window, cx| pair.input.update(cx, |input, cx| input.set_text(words, window, cx)));
+        cx.keys("enter");
+        assert_eq!(pair.log.take(), [press(0)], "{words:?}");
+    }
+}
+
+#[gpui::test]
 fn heads_are_stepped_over(cx: &mut TestAppContext) {
     let group = |id: &'static str| Group { id: id.into(), title: id.into(), count: 2, collapsed: false };
     let (pair, cx) = pair(cx, SendWhen::Every, Ways::default(), vec![group("今天"), group("昨天")]);

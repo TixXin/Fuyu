@@ -45,7 +45,11 @@ pub enum InputSent {
     Entered(SharedString),
 }
 
-pub(crate) struct SpaceUp;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Told {
+    SpaceUp,
+    Reset,
+}
 
 pub struct Input {
     spec: InputSpec,
@@ -62,7 +66,7 @@ pub struct Input {
 
 impl EventEmitter<InputSent> for Input {}
 
-impl EventEmitter<SpaceUp> for Input {}
+impl EventEmitter<Told> for Input {}
 
 impl Focusable for Input {
     fn focus_handle(&self, cx: &gpui::App) -> FocusHandle {
@@ -126,6 +130,7 @@ impl Input {
         self.problem = None;
         self.sent = text.clone();
         self.state.update(cx, |state, cx| state.set_value(text, window, cx));
+        cx.emit(Told::Reset);
         cx.notify();
     }
 
@@ -335,7 +340,7 @@ impl Render for Input {
             }))
             .on_key_up(cx.listener(|_, event: &KeyUpEvent, _, cx| {
                 if event.keystroke.key == "space" {
-                    cx.emit(SpaceUp);
+                    cx.emit(Told::SpaceUp);
                 }
             }))
             .on_key_down(cx.listener(|this, event, _, cx| {

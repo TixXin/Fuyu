@@ -1,6 +1,6 @@
 use gpui::{Context, Entity, FocusHandle, Focusable, Keystroke, Subscription, WeakEntity, Window};
 
-use crate::{control::clock, input::{Input, InputSent, SpaceUp}, theme::Theme};
+use crate::{control::clock, input::{Input, InputSent, Told}, theme::Theme};
 
 use super::{List, ListDone, row_acts::Peek, rows::Item};
 
@@ -30,7 +30,10 @@ impl List {
                         this.restart(cx);
                     }
                 }),
-                cx.subscribe(input, |this, _, _: &SpaceUp, cx| this.fed_up(cx)),
+                cx.subscribe(input, |this, _, told: &Told, cx| match told {
+                    Told::SpaceUp => this.fed_up(cx),
+                    Told::Reset => this.restart(cx),
+                }),
                 cx.intercept_keystrokes(move |event, window, cx| {
                     let taken = this.update(cx, |this, cx| {
                         let taken = this.feed(&event.keystroke, window, cx);
