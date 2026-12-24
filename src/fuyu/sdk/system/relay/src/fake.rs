@@ -1,0 +1,76 @@
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use fuyu_api::{BoxFuture, Caller, Failure};
+
+use crate::{Asked, HookCommand, HookLine, Listen, Program, Relay, Respond, code};
+
+/// A relay for plugin tests: it keeps what was answered and never sends by itself.
+#[derive(Default)]
+pub struct FakeRelay {
+    listens: Mutex<Vec<Listen>>,
+    answered: Mutex<Vec<Respond>>,
+    waiting: Mutex<Vec<Asked>>,
+    refuse: Mutex<Option<&'static str>>,
+}
+
+impl FakeRelay {
+    /// What was listened to.
+    pub fn listens(&self) -> Vec<Listen> {
+        lock(&self.listens).clone()
+    }
+
+    /// Every accepted answer, oldest first.
+    pub fn answered(&self) -> Vec<Respond> {
+        lock(&self.answered).clone()
+    }
+
+    /// What `pending` answers.
+    pub fn set_waiting(&self, waiting: Vec<Asked>) {
+        *lock(&self.waiting) = waiting;
+    }
+
+    /// Fail the next answers with this code, such as [`code::AWAY`]; none accepts them again.
+    pub fn refuse(&self, code: Option<&'static str>) {
+        *lock(&self.refuse) = code;
+    }
+}
+
+impl Relay for FakeRelay {
+    fn listen(&self, _caller: Caller, request: Listen) -> BoxFuture<'_, Result<(), Failure>> {
+        lock(&self.listens).push(request);
+        Box::pin(async { Ok(()) })
+    }
+
+    fn pending(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Vec<Asked>, Failure>> {
+        let waiting = lock(&self.waiting).clone();
+        Box::pin(async { Ok(waiting) })
+    }
+
+    fn respond(&self, _caller: Caller, request: Respond) -> BoxFuture<'_, Result<(), Failure>> {
+        let refused = *lock(&self.refuse);
+        let done = match refused {
+            Some(code) => Err(Failure::new(code, "refused by the fake relay")),
+            None if lock(&self.answered).iter().any(|answer| answer.id == request.id) => {
+                Err(Failure::new(code::SETTLED, "answered already"))
+            }
+            None => {
+                lock(&self.answered).push(request);
+                Ok(())
+            }
+        };
+        Box::pin(async { done })
+    }
+
+    fn hook_line(&self, _caller: Caller, request: HookLine) -> BoxFuture<'_, Result<HookCommand, Failure>> {
+        let command = format!("'C:/fuyu-home/bin/fuyu.exe' relay {}", request.args.join(" "));
+        Box::pin(async { Ok(HookCommand { command, bash: true }) })
+    }
+
+    fn program(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Program, Failure>> {
+        Box::pin(async { Ok(Program { path: "C:/fuyu-home/bin/fuyu.exe".into(), installed: true }) })
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}

@@ -249,6 +249,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fuyu-system-relay"
+version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+]
+
+[[package]]
 name = "fuyu-system-sound"
 version = "0.1.0"
 dependencies = [

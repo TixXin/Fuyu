@@ -1,0 +1,14 @@
+[package]
+name = "fuyu-system-relay"
+description = "Fuyu system contracts: What AI agent hooks send to Fuyu"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+repository.workspace = true
+
+[dependencies]
+fuyu-api.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

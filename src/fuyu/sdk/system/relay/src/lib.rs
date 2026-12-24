@@ -1,0 +1,159 @@
+//! `relay/v1`: what `fuyu relay <channel> <args…>` hands in from AI agent hooks.
+//!
+//! A plugin says which channels of which agent it takes with `listen`. A request that waits
+//! comes as `asked` and is answered once with `respond`, bound to the digest of what was shown;
+//! a report comes as `told`. Call `pending` at start: what is still waiting comes back.
+
+mod fake;
+
+use std::collections::BTreeMap;
+
+use fuyu_api::service;
+use serde::{Deserialize, Serialize};
+
+pub use fake::FakeRelay;
+
+/// The service name.
+pub const SERVICE: &str = "relay/v1";
+
+/// Event names.
+pub mod event {
+    /// A hook waits for an answer.
+    pub const ASKED: &str = "asked";
+    /// A hook reported something.
+    pub const TOLD: &str = "told";
+    /// A request is over before it was answered here.
+    pub const GONE: &str = "gone";
+}
+
+/// Failure codes of `respond`.
+pub mod code {
+    /// Nothing of this id is waiting for this plugin.
+    pub const UNKNOWN: &str = "unknown";
+    /// The content is not what the digest was made of.
+    pub const CHANGED: &str = "changed";
+    /// The time to answer ran out.
+    pub const LATE: &str = "late";
+    /// It was answered already.
+    pub const SETTLED: &str = "settled";
+    /// The hook is not connected any more, so nobody would get the answer.
+    pub const AWAY: &str = "away";
+}
+
+/// Which hooks a plugin takes. The latest `listen` for a channel and agent wins.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Listen {
+    /// Such as `approval` and `status`.
+    pub channels: Vec<String>,
+    /// The first argument, such as `claudeCode`.
+    pub agent: String,
+}
+
+/// A hook that waits for an answer.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Asked {
+    /// Random, made by the hook's process and kept across reconnects.
+    pub id: String,
+    /// The channel.
+    pub channel: String,
+    /// The arguments after the channel.
+    pub args: Vec<String>,
+    /// The hook's input, as text.
+    pub body: String,
+    /// Where the agent runs.
+    pub cwd: String,
+    /// The few environment variables the relay keeps.
+    pub env: BTreeMap<String, String>,
+    /// When it came.
+    pub arrived_ms: u64,
+    /// After this the agent asks the user itself.
+    pub deadline_ms: u64,
+    /// Send it back with the answer.
+    pub digest: String,
+}
+
+/// A hook that only reports.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Told {
+    /// The channel.
+    pub channel: String,
+    /// The arguments after the channel.
+    pub args: Vec<String>,
+    /// The hook's input, as text.
+    pub body: String,
+    /// Where the agent runs.
+    pub cwd: String,
+    /// The few environment variables the relay keeps.
+    pub env: BTreeMap<String, String>,
+    /// When it came.
+    pub arrived_ms: u64,
+}
+
+/// Nobody waits for this request any more.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Gone {
+    /// The request.
+    pub id: String,
+}
+
+/// The answer to one request.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Respond {
+    /// The request.
+    pub id: String,
+    /// The digest that came with it.
+    pub digest: String,
+    /// What the hook prints; none lets the agent ask the user itself.
+    pub answer: Option<String>,
+}
+
+/// The arguments of a hook command, such as `approval claudeCode`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HookLine {
+    /// What follows `fuyu relay`.
+    pub args: Vec<String>,
+}
+
+/// A command line to put into an agent's configuration.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HookCommand {
+    /// The command.
+    pub command: String,
+    /// It is written for Git Bash, so the hook must say to run it with bash.
+    pub bash: bool,
+}
+
+/// The relay program hooks start.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Program {
+    /// Its full path with forward slashes; every hook command of Fuyu contains it.
+    pub path: String,
+    /// Whether the file is there.
+    pub installed: bool,
+}
+
+service! {
+    /// Requests and reports of AI agent hooks.
+    pub trait Relay as RelayV1 = "relay/v1" {
+        /// Take the hooks of one agent.
+        async fn listen(Listen) -> ();
+        /// The requests still waiting for this plugin.
+        async fn pending(()) -> Vec<Asked>;
+        /// Answer one request.
+        async fn respond(Respond) -> ();
+        /// The command line of one hook.
+        async fn hook_line(HookLine) -> HookCommand;
+        /// The relay program.
+        async fn program(()) -> Program;
+        /// A hook waits for an answer.
+        event asked -> Asked;
+        /// A hook reported something.
+        event told -> Told;
+        /// A request is over before it was answered here.
+        event gone -> Gone;
+    }
+}
