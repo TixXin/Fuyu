@@ -8,13 +8,14 @@ use fuyu_relay::{
 
 use crate::statusline;
 
-const KEPT: [&str; 6] = [
+const KEPT: [&str; 7] = [
     "CURSOR_VERSION",
     "ORCA_AGENT_SESSION_ID",
     "ORCA_TERMINAL_HANDLE",
     "WT_SESSION",
     "TERM_PROGRAM",
     "CLAUDE_PROJECT_DIR",
+    "CLAUDE_CONFIG_DIR",
 ];
 const ASK_YOURSELF: &[u8] = br#"{"permission":"ask"}"#;
 
