@@ -308,11 +308,12 @@ pub fn check(doc: &Value) -> Vec<Problem> {
             None => report.error("params", "must be a list of at most 4"),
         }
     }
-    if let Some(found) = doc.get("surfaces") {
-        if report.check(distinct(found, SURFACES), "surfaces", "must list some of clipboard, selection, search, island, hotkey, each once") && input == "none" {
-            let gives = found.as_array().is_some_and(|items| items.iter().any(|item| item == "clipboard" || item == "selection"));
-            report.check(!gives, "surfaces", "clipboard and selection give the action text, but accepts.input is \"none\"");
-        }
+    if let Some(found) = doc.get("surfaces")
+        && report.check(distinct(found, SURFACES), "surfaces", "must list some of clipboard, selection, search, island, hotkey, each once")
+        && input == "none"
+    {
+        let gives = found.as_array().is_some_and(|items| items.iter().any(|item| item == "clipboard" || item == "selection"));
+        report.check(!gives, "surfaces", "clipboard and selection give the action text, but accepts.input is \"none\"");
     }
     let scope = Scope { input: input != "none", params, steps: BTreeMap::new(), prev: false };
     let mut count = 0;

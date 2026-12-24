@@ -51,7 +51,7 @@ impl Via {
         matches!(self, Via::Island | Via::Trial)
     }
 
-    pub fn from_outside(self) -> bool {
+    pub fn outside(self) -> bool {
         matches!(self, Via::Hotkey | Via::Widget)
     }
 }
@@ -186,7 +186,7 @@ impl Actions {
         request.missing = steps::secrets_of(&entry.doc()).into_iter().filter(|name| !names.contains(&format!("{prefix}.{name}"))).collect();
         request.checked = true;
         let from = request.from;
-        if self.launch(request, cx) == Launched::Asking && from.from_outside() {
+        if self.launch(request, cx) == Launched::Asking && from.outside() {
             self.show_page(cx);
         }
     }
@@ -215,7 +215,7 @@ impl Actions {
         self.live.card = None;
         self.live.secret_drafts.clear();
         self.screen = Screen::Ask(Box::new(Asking { request, ticket: self.ticket, why, print, text, params, missing }));
-        if from.from_outside() {
+        if from.outside() {
             self.show_page(cx);
         }
         Launched::Asking
@@ -297,7 +297,7 @@ impl Actions {
         if card.shown.is_empty() && card.stopped.is_none() {
             return;
         }
-        if request.from == Via::Search || request.from.from_outside() || (request.from == Via::Schedule && card.stopped.is_none()) {
+        if request.from == Via::Search || request.from.outside() || (request.from == Via::Schedule && card.stopped.is_none()) {
             cx.banner(BANNER, &crate::page::result_banner(cx, &card));
         }
         self.live.card = Some(card);
