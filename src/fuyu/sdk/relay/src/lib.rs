@@ -8,6 +8,7 @@ mod message;
 mod pending;
 #[cfg(test)]
 mod tests;
+mod verdict;
 
 #[cfg(windows)]
 #[path = "win.rs"]
@@ -24,3 +25,4 @@ pub use inbox::{drain, store};
 pub use message::{Ancestor, MAX_BODY, Request, VERSION, new_id};
 pub use os::{ancestors, system_directory};
 pub use pending::{Card, Refusal, digest};
+pub use verdict::{Verdict, approvable, decision};
