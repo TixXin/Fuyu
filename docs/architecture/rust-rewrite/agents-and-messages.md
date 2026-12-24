@@ -426,7 +426,7 @@ last_reviewed: 2026-12-23
 | 平常 | 卡片显示「已连接」；有旧版时显示「修复」；没装显示「连接」 |
 | 一家都没连 | 顶上提示还没有连接任何 Agent；自动安装不动手 |
 | 代理里关了浮屿插件（Antigravity） | 显示「已在 Antigravity 里关闭」，不自动重装 |
-| 自动装 / 更新成功 | 出一条提醒（岛关着时走系统通知），写明哪几家、重启后生效；点开进连接设置 |
+| 自动装 / 更新成功 | 出一条提醒（岛关着时走系统通知），写明哪几家、重启后生效；Codex 的条目有变时加一句要在 `/hooks` 里信任新条目；点开进连接设置 |
 | 自动装失败 | 不弹提醒；整次装不了时写日志，只有某一家失败时连日志也没有 |
 | 手动装，一家失败 | 分别报「某家没连上：原因」，点「连接 / 修复」的其他家照装 |
 | 关掉一张已连接的卡 | 问「只关闭」还是「关闭并断开连接」；重新打开会马上装回 |
@@ -448,7 +448,9 @@ last_reviewed: 2026-12-23
 | | Windows | Mac |
 |---|---|---|
 | 脚本 | `fuyu-agent-running.cmd`，其余 `.ps1` | 同名 `.sh`，权限 755，LF 换行 |
-| Claude Code 命令 | `powershell.exe … -Command "if (Test-Path …) { & … }"` | `[ -f … ] && exec /bin/sh …` |
+| Claude Code、Codex、Cursor、CodeBuddy、WorkBuddy、Qoder、Qwen Code、Grok、TRAE 的命令 | `powershell.exe … -Command "if (Test-Path …) { & … }"`，cmd、PowerShell 5.1、PowerShell 7、Git Bash 都能跑；Qwen Code 的命令不带引号，直接写脚本路径。程序写全路径（Claude Code 的仍只写程序名） | `[ -f … ] && exec /bin/sh …` |
+| 其余各家的命令 | `cmd.exe /d /s /c "if exist … (…) else exit /b 0"`，只有 cmd 能跑 | 同上 |
+| Codex 两个只写标记的钩子的超时 | 5 秒 | 1 秒、2 秒 |
 | 用户原状态栏命令 | 找得到 Git Bash 就用它，否则 `cmd` | `sh` |
 | 状态文件锁 | 最多等 2 秒 | 最多 0.8 秒，用 perl 的 `flock` |
 | 卸载程序时 | 安装包先跑 `fuyu.exe --uninstall-cleanup`，更新和覆盖安装跳过 | 没有卸载程序，要用户自己先断开、关标记再删 App |
@@ -482,7 +484,7 @@ last_reviewed: 2026-12-23
 2. 配置读不出来（没权限、被占用、不是 UTF-8）时必须报错并一个字不写，不能当成空文件。`3a07fb56f` `4e7d44f0c`
 3. 带注释、末尾逗号的 JSON 必须能装；移除后逐字节还原；会丢注释的改动必须拒绝。`f4df1b740`
 4. Codex 的 `config.toml` 必须保持原来的换行符。`684f4f27e`
-5. Codex 写在标记块里的信任记录和其他表，检查时不能算过期，修复后必须还在。`91ea7c24f` `740527a47`
+5. Codex 写在标记块里的信任记录和其他表，检查时不能算过期，修复后必须还在。`91ea7c24f` `740527a47` 命令或超时变一个字，Codex 就当成没信任、跳过这个钩子，所以改了就必须告诉用户重新信任；没信任时审批留在 Codex 自己的界面里，不能放行。
 6. Codex 用行内写法写的钩子必须拒绝安装，文件不动。`a72440589`
 7. 移除后不能留下空文件、空文件夹；只装过浮屿内容的配置要整个删掉。`5ee3d08ac`
 8. 移除 ZCode 钩子后，`hooks.enabled` 必须回到安装前的值。`33c947338`
@@ -520,7 +522,7 @@ last_reviewed: 2026-12-23
 - 浮屿家目录：脚本 `fuyu-agent-{running,status,session,approval}`、`fuyu-claude-statusline`、`fuyu-antigravity-statusline`；`claude-statusline.json`、`claude-statusline-{next.txt,installed,parked.json}` 和 `antigravity-` 同名一套；`agent-zcode-hooks-enabled.json`；`agent-status.json`、`agent-status-pending/`；钩子输入暂存在 `agent-notifications/`、`agent-antigravity/`、`agent-trae/`、`agent-traeCn/`、`agent-terminals/`、`agent-orca-chats/`；`agent-config-dirs.json`（`{version:1, overrides}`）；`uninstalled-hooks.json`（`{hooks, replyMarker}`）。
 - 命令：`install_agent_hooks(providers, automatic?)`、`uninstall_agent_hooks(provider)`、`install_agent_status_hooks`、`uninstall_agent_status_hooks`、`get_agent_hooks_state`、`get_agent_config_dirs`、`set_agent_config_dir`、`reset_agent_config_dirs`（后两个只有设置窗口能调）、`get_reply_marker_state`、`set_reply_marker`。
 - 命令行：`fuyu.exe --uninstall-cleanup [--delete-data]`。不带后者：清钩子、标记、MCP 条目和右键菜单等系统集成；原来装过钩子或标记的才留 `uninstalled-hooks.json`，重装后首次启动恢复，全部成功才删掉它，有一家失败就留到下次启动再试；恢复会装**所有**检测到的家，不只原来那几家。带后者：另删编辑器扩展、正式版凭据和家目录（自定义目录只删浮屿自己的文件）。
-- 环境变量 `FUYU_AGENT_STATUS=off`：四个 `fuyu-agent-*` 脚本直接退出 0，DSH、opencode、pi 的插件也不上报；两个状态栏脚本不认它。
+- 环境变量 `FUYU_AGENT_STATUS=off`：四个 `fuyu-agent-*` 脚本直接退出 0，DSH、opencode、pi 的插件也不上报；两个状态栏脚本不认它。所有脚本只读写自己所在的文件夹，没有环境变量能改到别处（0.4.2-beta.1 起）；`ORCA_AGENT_SESSION_ID`、`ORCA_TERMINAL_HANDLE` 只含字母、数字、`-`、`_`（后者还可以有 `.`）时才用来命名文件。
 
 ### 7. 能直接搬去当验收的现有测试
 
@@ -577,7 +579,7 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 | 用户正在打字 | 先不展开，每 1 秒再试 |
 | 关了自动展开 | 收起的岛只亮灯和徽标，请求仍在等 |
 | 多个请求 | 一次一张，写「还有 N 个」；同一会话一个接一个 |
-| 2 分钟没处理 | 收回卡片，代理用自己的界面问 |
+| 2 分钟没处理 | 收回卡片，代理用自己的界面问；Antigravity 插件在「严格」下改为拒绝并写明原因 |
 | 点「到终端 / 回到某应用」 | 交回，并把那边窗口切到前面 |
 | 会话窗口在前台且 `whenInFront` 关 | 直接交回，不弹 |
 | 游戏模式、勿扰、岛不可用 | 已经在等的卡片留 3 秒，仍不可用就交回；这期间新来的请求马上交回 |
@@ -591,7 +593,7 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 - **提问**：只有一个单选题时点了就答；其他要全部答完才能提交。A–I 或 1–9 选项；打的字优先于选项。
 - **计划**：允许、允许并自动接受编辑、写意见退回。
 - **`ask_user`**：新调用方先问「拒绝 / 允许一次 / 总是允许」，按客户端 + 目录记。默认等 300 秒，最多 600 秒，最多排 8 个。排在审批后面。
-- **超时链**：岛 120 秒 < 脚本 140 秒 < 钩子 150 秒。Antigravity 插件：AI 判断 15 秒，转发等 145 秒，钩子 150 秒。
+- **超时链**：岛 120 秒 < 脚本 140 秒 < 钩子 150 秒。Antigravity 插件：AI 判断 15 秒，转发等 145 秒，钩子 150 秒；插件自己在收到请求后 138 秒内一定回话，剩不到 20 秒还没轮到的不再弹卡。
 - **远程会话**：请求经 SSH 转发到本机，卡片写主机名；签名不对、时间差超过 5 分钟、没有 openssl 时留在远程终端，设置里说明原因。
 - **敏感内容**：岛上卡片原样显示命令，没找到遮挡代码；只有推给手机的通知文字会脱敏。
 
@@ -620,7 +622,7 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 11. 勿扰只闪一下（3 秒内）不能丢掉正在等的卡片。`c9273fc19`
 12. Codex 设成自己审批时不能弹卡，直接交回。`3fb3ee275`
 13. 主程序不能在 Antigravity 上装拦命令的钩子；连续自动执行和只读命令不受打扰。`a556510de`
-14. Antigravity 的钩子放行、交回、出错时必须输出为空并退出 0，不能输出 `{}`。`afa829e32`
+14. Antigravity 的钩子放行、交回、连不上浮屿时必须输出为空并退出 0，不能输出 `{}`。`afa829e32`
 15. Antigravity 的钩子等待时间必须长过「AI 判断 + 岛上等人」。`2b3d77282`
 
 **作答**
@@ -648,7 +650,7 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 - **回空对象或空输出 = 交回**；TRAE、TRAE CN、Droid 在用户点交回或没人能回答时回 `ask`，超时、审批没开时回 `{}`。
 - **命令**：`set_agent_approval_enabled`、`agent_approval_decide`（`allow` / `deny` / `allowAlways` / `acceptEdits` / `terminal` / `answer`；`allowSession` 只有插件的决定能用）、`agent_approval_pending`、`get_plugin_approval_grants`、`set_plugin_approval_grant`、`get_plugin_approval_audit`、`set_agent_approval_hotkeys`。
 - **事件**：`agent-approval-requested`、`agent-approval-closed`（原因 `decided`、`timeout`、`disconnected`、`handedBack`、`shutdown`、`answeredElsewhere`）、`agent-approval-plugin-grants-changed`、`agent-approval-hotkey`。
-- **插件接口 `approvals/v1`**：手机插件靠它收请求和回决定，每 10 秒最多 5 次，记录留最近 50 条。提交审批只接受 Antigravity：每插件最多 4 个在等、每 10 秒 10 个、输入 16 KB。调高权限要先存盘成功才生效，撤销立刻生效。
+- **插件接口 `approvals/v1`**：手机插件靠它收请求和回决定，每 10 秒最多 5 次，记录留最近 50 条。提交审批只接受 Antigravity：每插件最多 4 个在等、每 10 秒 10 个、输入 16 KB。调高权限要先存盘成功才生效，撤销立刻生效。Antigravity 插件（0.4.6 起）在自己这边排队：同时最多提交 4 条，同一会话一次一条，被限流就每秒再试；太长的命令截成开头和结尾、写明总长再提交，判断用全文。没弹出卡片的、138 秒到了卡片还没等满 2 分钟的、等的时候插件停下或重启的，「严格」和「AI 分诊」都拒绝并写明原因；卡片等满 2 分钟没人处理的，「严格」拒绝、「AI 分诊」交回；对方先断开又还没提交的直接出队；审批关着时照旧交回。
 - **提问上限**（手机 / 插件作答）：32 题、每题 32 个选项、题目 4000 字、选项 500 字、选项说明 2000 字、回答 2000 字。题目或选项超出时手机不能答，岛上照样能答。
 - **`ask_user`**：`fuyu mcp` → 本机接口 `POST /v1/ask`。
 - **Antigravity 插件**：装在 `~/.gemini/config/plugins/fuyu-antigravity-approval/`，停用或卸载时删掉；每次启动换端口和密钥。
@@ -687,6 +689,7 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 |---|---|---|---|---|
 | `claudeCode` | true | 布尔 | `claude-usage` 插件配置（plugins.yml，等于默认值不写） | 否（同步名单只收 `@作者/名字` 形式的插件 id，内置插件不进） |
 | `codex` `antigravity` `glm` `kimi` `cursor` `workbuddy` `dsh` | false | 布尔 | 同上 | 否 |
+| `workbuddyBalance` | true | 布尔：读 WorkBuddy 国内版的可用积分；只在关掉时写 `false`，写成别的值也算关；`plugins.yml` 里这一段读不出（写坏、写成一行、缩进认不出）时算关，存不进去时开关下面写原因 | 同上 | 否，也不随配置档走 |
 | `show` | used | used / remaining | 同上 | 否 |
 | `collapsedBar` / `collapsedBarThreshold` | off / 75 | off、high、always / 60、70、75、80、90 | 同上 | 否 |
 | `askWhenStale` | true | 布尔：本地数字旧了去补查 | 同上 | 否 |
@@ -720,9 +723,11 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 | GLM、Kimi | 存的 Key，或 Claude 配置 / 环境变量里的 Key | 60 秒 / 10 秒 | 15 秒 |
 | OpenRouter、New API、Sub2API | 用户填的 Key 和地址 | 5 分钟 / 10 秒 | 15 秒 |
 | DSH | 本机凭据，问 DeepSeek 余额或平台账户 | 60 秒 / 10 秒 | 8 秒 |
-| WorkBuddy | 只读本地日志，不联网；数字是最近 7 天用掉的积分，没有余额 | 30 秒 / 2 秒 | — |
+| WorkBuddy 已用积分 | 只读本地日志，不联网；数字是最近 7 天用掉的积分 | 30 秒 / 2 秒 | — |
+| WorkBuddy 国内版可用积分（B132，默认开） | 交给本机正在运行的 WorkBuddy 去查：`~/.workbuddy/wbipc/endpoint.json` 给的命名管道（Mac 是 Unix socket）。只查写死的 `/billing/meter/get-user-resource-summary`，结果是空的才查 `/v2/billing/meter/get-enterprise-user-usage` | 5 分钟 / 60 秒；没开、没登录、连不上等 60 秒，其他失败从 5 分钟翻倍到 1 小时 | 15 秒 |
 
 - **平常**：界面每 30 秒读一次，只在页面可见时读。已用 ≥70% 变黄、≥90% 变红；选「显示剩余」时颜色仍按已用算。环外圈 5 小时、内圈 7 天（没有周限额的用月）。
+- **WorkBuddy 可用积分**：只在 Agent 页打开着，或收起条用量环的悬停卡片正显示它时才查；后台和手机都不触发，手机只收到已有的结果，并和其他用量一起加密存在手机上。设置里的说明要写清：会读 WorkBuddy 留在本机的连接密钥、结果存在哪、可能不符合它的用户协议（最重可能封号甚至注销账号）。岛自己弹出的提醒卡、审批卡不算打开 Agent 页，不查；卡收起的那一下也不查。个人积分里剩余是负数的按 0 算（透支就是没有剩余，和 WorkBuddy 自己的算法一致），单位不是积分的包（例如 GB）不计入；缺字段、格式不认识才算「认不出」，不显示 0。手机在数字旁写它自己的读取时间。选「剩余」时主数字是可用积分，选「已用」时写在悬停卡片里，不限额写「不限额」。读不到时写原因，不写 0；有上次的结果就留着并写明时间，最多留 24 小时。悬停卡片写明怎么读到的、能在设置里关掉。国际版不读，只给「查看积分」。
 - **过期**：数字超过 15 分钟算旧，环变灰，多一行「数据旧了」，写来源和原因。快照之后已过重置时间的窗口不再显示；全过期的那家写成「已过期」，不消失。
 - **空的**：没快照时环是灰底空轨道。Cursor 没装、没登录或没数字时，环整个不出现。会话环没有会话时不出现。`agents` 插件关掉时 Claude、Codex 没数字并说明原因。
 - **出错**：原因分开说（没登录、登录过期、被拒、限流、没代理、断网、接口变了等）。限流、断网、接口变了时保留上次的数字，再加一行原因。没登录、登录过期、被拒、自定义网关这几种，Antigravity、Cursor、GLM、Kimi、中转站、DSH 会清掉旧数字只写原因；Claude 一直保留。
@@ -772,12 +777,15 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 21. 单行超过 32 MiB 的日志只跳过那一行，其余照算；同一会话在两处只算一次。`1b6c50048`
 22. 用量环在浅色和深色下都看得清。`d04966027`（只核对了提交和颜色变量，没实际看画面）
 23. 把用量环或用量栏的来源全部关掉后，必须还留着能重新打开的地方。`011325393`
+24. WorkBuddy 可用积分：不读、不解登录令牌；两个查询地址写死，页面和插件都传不进地址；握手用的 `ticket` 不进日志、不给页面、不落盘。(B132)
+25. WorkBuddy 可用积分：发任何东西之前先确认管道另一头是当前用户的进程，再验过对方的证明才发自己的；认不出就停。(B132)
+26. WorkBuddy 可用积分：没有国内版会话记录的电脑完全不连；关掉开关立刻断开、清掉内存里的结果；`plugins.yml` 还没读出来、这一段读不出，或文件里没有这一项而 `builtin-switches.json` 记着「关」（恢复了旧备份、退回旧版再升上来）时，都不能当成默认开去连，设置里也显示成关。(B132)
 
 ### 6. 数据和对外接口
 
 - 数据目录文件：`agent-quota-state.json`（已提醒过的重置卡，≤200）、`quota-reset-subs.json`、`reset-feed-state.json`（≤500 个 id）、`agent-prices.json`（每 24 小时更新，失败 1 小时后再试）、`agent-token-history.json`（≤2 MiB、≤2000 条文件记录）。额度 / 预算「已提醒」只在内存：重启后额度先静默记一次，预算仍超就再提醒一次。
 - 只读别家：`~/.claude/projects`、`~/.config/claude/projects`、`CLAUDE_CONFIG_DIR`、Codex 的 `sessions` 与 `archived_sessions`、`~/.gemini/antigravity*/daemon`、Cursor `state.vscdb`、`.dsh*`、`~/.workbuddy*`。
-- 命令：`refresh_claude_usage`（返回 null 或剩余秒数）、`get_agent_usage`、`get_codex_usage`、`get_antigravity_usage`、`get_cursor_usage`、`get_plan_usage`、`get_hover_usage`、`set_plan_key`、`has_plan_key`、`get_plan_key`、`has_plan_config_key`、`set_relay_key`、`get_relay_key`、`get_agent_cost`、`get_agent_token_history`、`get_quota_reset_subs`、`set_quota_reset_subs`、`get_official_reset_feed`、`check_official_reset_feed`、`get_agent_tide`。
+- 命令：`refresh_claude_usage`（返回 null 或剩余秒数）、`get_agent_usage`、`get_codex_usage`、`get_antigravity_usage`、`get_cursor_usage`、`get_plan_usage`、`get_hover_usage`、`get_workbuddy_balance`（只收 `refresh`）、`set_plan_key`、`has_plan_key`、`get_plan_key`、`has_plan_config_key`、`set_relay_key`、`get_relay_key`、`get_agent_cost`、`get_agent_token_history`、`get_quota_reset_subs`、`set_quota_reset_subs`、`get_official_reset_feed`、`check_official_reset_feed`、`get_agent_tide`。
 - 事件：`quota-reset-subs-changed`、`official-reset-feed-updated`、`agent-tide-updated`。
 - 插件服务 `agents/v1` 的 `usage({ refresh? })` → `claude`、`codex`、`extra`、`prefs`；会话环用 `sessions()`。
 - 提醒 id 前缀 `agent-quota:`、`agent-reset:`；点提醒进 Agent 页，官网重置只开 https 链接。

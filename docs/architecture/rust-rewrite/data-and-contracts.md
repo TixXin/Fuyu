@@ -32,7 +32,7 @@ last_reviewed: 2026-12-23
 - 开发版（lane）不走上面的顺序，直接用自己的应用数据目录 `com.tixxin.fuyu.lane-<编号>`。
 - 来源是 `FUYU_HOME` 时，不自动改写用户机器上各家 Agent 的钩子（`760ba52d2`）。
 - 旧数据搬不动时，这一次留在应用数据目录跑，下次再搬。
-- 锁：家目录的 `fuyu.lock` `{ "computer": "PC-A", "pid": 1234, "at": 1766400000000 }`，每 60 秒刷新，3 分钟没刷新算失效。**另一台电脑**持有新鲜的锁时退出：Windows 弹提示，Mac 只往标准错误写一行，没有弹窗；同一台电脑不拦（电脑名取 `COMPUTERNAME`，Mac 取 `scutil --get ComputerName`，不分大小写）。落到第 5 条（应用数据目录）时不查也不写锁。退出时只删自己的锁。
+- 锁：家目录的 `fuyu.lock` `{ "computer": "PC-A", "pid": 1234, "at": 1766400000000 }`，每 60 秒刷新，3 分钟没刷新算失效。`at` 在未来（那台电脑的时钟超前）时不比时间，看 3 分钟：内容或修改时间变了就当还在用，没变就当没人用，读不出按还在用算。**另一台电脑**持有新鲜的锁时退出：Windows 弹提示，Mac 只往标准错误写一行，没有弹窗；同一台电脑不拦（电脑名取 `COMPUTERNAME`，Mac 取 `scutil --get ComputerName`，不分大小写）。落到第 5 条（应用数据目录）时不查也不写锁。退出时只删自己的锁。
 - 写文件的统一做法：先写 `<文件>.tmp` 再改名；没权限或被别的程序占着时等 50/100/150 毫秒重试，写临时文件那一步也一样；Mac / Linux 上这样写的自己的文件权限 0600，不跟着软链走（`todos.json`、剪贴板图片、插件宿主写的文件不走这套，没设权限）；改别的程序的文件时保留它原来的权限。用户没法重做的数据改名前先落盘（`811d51f59`）。
 
 ## 2 settings.json
@@ -130,7 +130,7 @@ last_reviewed: 2026-12-23
 | `fuyu-battery-prefs` / `fuyu-clock-prefs` | `{ showCurve: true, collapsedMode: "percent" }`（还有 `time`）/ `{ format: "24h", showSeconds: false, dateMode: "none", clickAction: "calendar", periodSize: "same" }`（`format` 还有 `system`、`12h`；`dateMode` 还有 `short`、`weekday`、`dateWeekday`；`clickAction` 还有 `none`；`periodSize` 还有 `medium`、`small`） | 同 | |
 | `fuyu-break-reminders` | `{ enabled: false, items }`，≤8 条，间隔 ≤480 分钟 | 本 | 核 |
 | `fuyu-shell-integration` | `{ enabled: false }`，系统右键和打开方式的总开关 | 本 | 核 |
-| `fuyu-market-plugins` | 已装市场插件名单 `[{ id, source, enabled, config?, configOmitted?, configLocal? }]`，每个 `config` ≤16 KiB | 按 id | 核 |
+| `fuyu-market-plugins` | 已装市场插件名单 `[{ id, source, enabled, config?, configOmitted?, configLocal? }]`，每个 `config` ≤16 KiB。由内置的 `updater` 在插件宿主里维护，本机的对账记录在 `data/updater/roster-local.json`，规则见第 23 条后面的「插件名单」 | 按 id | 核 |
 | `fuyu-actions` | 动作文件的镜像 `[{ id, doc }]` | 按 id | 核 |
 | `fuyu-plugin-storage` | 各插件存储的镜像 `[{ id, values }]`，每个插件 ≤32 KiB | 按 id | 核 |
 
@@ -159,7 +159,7 @@ last_reviewed: 2026-12-23
 | 对账用的指纹 | `fuyu-market-plugins-local`、`fuyu-actions-local`、`fuyu-plugin-storage-local` |
 | 界面记忆 | `fuyu-last-page`、`fuyu-music-last-played`、`fuyu-about-tab`、`fuyu-about-contributors-view`、`fuyu-settings-whats-new`、`fuyu-settings-recent`、`fuyu-settings-layout`、`fuyu-notice-source-memory`、`fuyu-plugin-notice-senders`、`fuyu-screenshot-last-region`、`fuyu-screenshot-beautify`、`fuyu-page-icon-recent`、`fuyu-file-shelf-layout`、`fuyu-first-hints`、`fuyu-unread-item-tip`、`fuyu-onboarding-guide-version`、`fuyu-agent-hidden-sessions`、`fuyu-agent-editor-extension-dismissed`、`fuyu-search-usage`（≤300）、`fuyu-notice-pause` |
 | 缓存 | `fuyu-builtin-switches-cache`、`fuyu-battery-history`、`fuyu-collapsed-overflow`、`fuyu-community-copy`、`fuyu-agent-tide`、`fuyu-timers` |
-| 窗口之间递话，读一次就删或过一会儿作废 | `fuyu-settings-focus`（10 秒）、`fuyu-position-reset`（5 秒）、`fuyu-panel-preview`（2 秒）、`fuyu-caps-lock-demo`（5 秒）、`fuyu-todo-project-edit`（5 秒）、`fuyu-calendar-refresh-at`、`fuyu-translation-handoff`（60 秒）、`fuyu-onboarding-welcome`（5 秒）、`fuyu-onboarding-demo`、`fuyu-onboarding-director`（5 秒）、`fuyu-onboarding-mode`（15 秒）、`fuyu-onboarding-bundle` |
+| 窗口之间递话，读一次就删或过一会儿作废 | `fuyu-settings-focus`（10 秒）、`fuyu-position-reset`（5 秒）、`fuyu-panel-preview`（2 秒）、`fuyu-caps-lock-demo`（5 秒）、`fuyu-todo-project-edit`（5 秒）、`fuyu-calendar-refresh-at`、`fuyu-translation-handoff`（60 秒）、`fuyu-onboarding-welcome`（5 秒）、`fuyu-onboarding-demo`、`fuyu-onboarding-director`（5 秒）、`fuyu-onboarding-mode`（15 秒）、`fuyu-onboarding-bundle`、`fuyu-onboarding-original`（不过期，主窗口下次启动时用） |
 | 看着像键其实不是 | `fuyu-*-changed`、`fuyu-settings-updated`、`fuyu-hide-tooltip`、`fuyu-dismiss-island-overlays`、`fuyu-page-arrow-pulse`、`fuyu-desktop-widgets-storage-error` 是同窗口事件名 |
 | 早删了，用户机器上可能还有 | `fuyu-plugin-pages`、`fuyu-plugin-market-favorites`；`fuyu-qq-auto-clear`、`fuyu-wechat-auto-clear` 只读不写 |
 
@@ -273,12 +273,12 @@ last_reviewed: 2026-12-23
 | `v2-plugins-migration.json` | `{ format: 1, configChecked, configWritten, ymlGuided, islandDismissed, settingsDismissed }` | 重跑，不盖已有的 `config.json`；关掉的提示会再出现；别删 |
 | `builtin-migration.json` | `{ version: 1, entries: { "<旧 id>": { target, stage, phase, activeOwner } } }`，还有别的字段 | 这次启动仍用内置的，由插件宿主重写；能删 |
 | `packages/<作用域>/<名字>/` | 装好的插件 | 从市场重装 |
-| `data/<插件 id>/` | `config.json`（设置，直接写）、`storage.json`（`{ version: 1, schemaVersion?, values }`，≤32 KiB，先写临时文件）由宿主读写，别的文件归插件自己；卸载插件默认留着 | **这两份坏了或读不出都当空，下次写就盖掉，没有备份**；别的归各插件 |
-| `data/updater/` | 市场索引和签名的缓存；`market-state.json`（没有版本号，撤销名单、见过的最大序号、信任的作者、是否许可手动装等）；`market-sources.json`（用户加的市场，≤8）；`sources/<市场>/state.json`（那个市场的序号和撤销名单，直接写）；`error-reports.json`、`error-reports.jsonl`（≤256 KiB） | 缓存重下；`market-state.json` 备份恢复，**别删**，会忘掉撤销和锁定的作者；`sources/…/state.json` 当空，会忘掉那个市场的撤销名单 |
+| `data/<插件 id>/` | `config.json`（设置）、`storage.json`（`{ version: 1, schemaVersion?, values }`，≤32 KiB）由宿主读写，都先写临时文件再改名，别的文件归插件自己；卸载插件默认留着 | 这两份读不出就拒绝写；坏了从备份恢复，没有备份就不动它并报错（没有设置表单的插件，`config.json` 没有备份）（`06b17e1bd`）；别的归各插件，官方插件见第 46 条 |
+| `data/updater/` | `roster-local.json`：`{ version: 2, seen: { "<插件>": "<指纹>" }, dismissed: ["<插件>"] }`，插件名单的对账记录，0.4.2-beta.2 起带 `version`；市场索引和签名的缓存；`market-state.json`（没有版本号，撤销名单、见过的最大序号、信任的作者、是否许可手动装等）；`market-sources.json`（用户加的市场，≤8）；`sources/<市场>/state.json`（那个市场的序号和撤销名单，直接写）；`error-reports.json`、`error-reports.jsonl`（≤256 KiB） | 缓存重下；`roster-local.json` 坏了或没有 `version: 2` 时不信 `seen`，按第一次对账处理；`market-state.json` 备份恢复，**别删**，会忘掉撤销和锁定的作者；`sources/…/state.json` 当空，会忘掉那个市场的撤销名单 |
 | `data/actions/actions/*.fuyu-action.json`、`state.json`、`schedules.json` | 动作（文件名是 id 里的 `/` 换成 `~`，对不上的算坏，只列出不删）；`{ version: 1, confirmed, params, disabled, imported, revoked, pluginSaved, owners }`；`{ version: 1, lastTickAt, schedules: [{ id, enabled, offBy?, createdAt, updatedAt, lastRun }] }` | `state.json`、`schedules.json` 备份恢复；读不出时一个动作都不加载，也不写（`2e7c9b9a7`） |
 | `data/timer/timers.json` | `{ version: 1, timers: [] }` 计时器，≤12 | 备份恢复；读不出时不写，之后再合并 |
 | `data/@fuyu/mobile-bridge/devices.json` | `{ desktopId, room, devices: [{ id, name, publicKey, pairedAt, lastSeenAt, pairedName?, previousName?, renamedAt?, push? }] }`，≤16 台 | **坏了、或那一刻读不出：立刻换新的电脑 id 并盖掉原文件，手机全要重新配对**；别删 |
-| `data/@fuyu/countdown/countdown.json` | 官方倒数日插件的设置和 `items: [{ id, title, date, calendar?, lunar?, pinned, kind, repeat, repeatRule?, bgRev, backgroundDataUrl }]`，≤200 个。`repeat` 只表示每年重复；`repeatRule`（1.5.0 起）是 `{ every: "month" }` 或 `{ every: "week", weekdays }`（0 是周日，至少一天），有它时 `repeat` 是 `false`。每月按 `date` 的日子算，没有这天的月份落在当月最后一天，下个月回到原来的日子；每周从 `date` 起算；都只支持公历。1.4.3 及更早不认 `repeatRule`，当成不重复，保存一次后就丢 | 当空，下次写就盖掉 |
+| `data/@fuyu/countdown/countdown.json` | 官方倒数日插件的设置和 `items: [{ id, title, date, calendar?, lunar?, pinned, kind, repeat, repeatRule?, bgRev, backgroundDataUrl }]`，≤200 个。`repeat` 只表示每年重复；`repeatRule`（1.5.0 起）是 `{ every: "month" }` 或 `{ every: "week", weekdays }`（0 是周日，至少一天），有它时 `repeat` 是 `false`。每月按 `date` 的日子算，没有这天的月份落在当月最后一天，下个月回到原来的日子；每周从 `date` 起算；都只支持公历。1.4.3 及更早不认 `repeatRule`，当成不重复，保存一次后就丢 | 备份恢复；读不出时不写，之后再读（1.5.0 起，规则见第 46 条；更早的版本当空，下次写就盖掉） |
 | `data/` 下内置插件的 `focus-sessions.json`、`appearance.json` | 待办专注计时 `{ "<计时器>": { todoId, minutes } }`；主题市场的外观 `{ jellyfishStyle, themeMode, resolvedTheme, accentColor, appearanceMode, islandForm, at }` | 前一个备份恢复；后一个用默认 |
 
 JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<文件>.bad-<毫秒>`；读不出、或文件被别的程序改过，就拒绝写。
@@ -291,7 +291,7 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 |---|---|---|
 | `shell-integration.json` | `{ version, trees, values: [{ key, name }], extensions }`：往注册表写过什么，关掉功能和卸载照它清；空了就删 | **别删** |
 | `native-osd-state.json` | `{ active, records }`：系统音量浮层被藏时的恢复记录 | **别删** |
-| `home-migration.json`（直接写）、`rename-migration.json`、`dev-copy.json` | 搬家、改名、开发版复制做到哪 | 别删 |
+| `home-migration.json`（直接写）、`rename-migration.json`、`dev-copy.json` | 搬家、改名、开发版复制做到哪。搬家时旧目录里有 `todos.json`、`settings.json`、`plugins`、`clipboard-history.json` 之一就算有数据，要复制（最后一个从 0.4.2-beta.2 起算，0.2.x 只写它）。改名复制时旧文件还被占着，每 250 毫秒重来一次，最多等 10 秒；还不行就弹窗写明旧文件夹在哪，让用户选：「重试」现在再复制；「继续」用空的开始，以后不再复制，旧文件夹不删；「取消」退出，什么都不建，下次启动接着复制。旧文件夹在时，启动先占命名互斥量 `com.tixxin.fuyu.rename-copy` 到进程结束；没占到的那个等前一个进到单实例检查（`com.tixxin.fuyu-sim` 出现）或退出，最多 15 秒，前一个还没忙完就自己退出，不会两个一起复制（0.4.2-beta.2 起） | 别删 |
 | `calendar-background.json`、`messages-background.json` | `{ eveReminded, healthDismissed }`、`{ healthDismissed }`：节假日前一天提醒过哪天、关掉过哪些连接提示；坏了当空 | 能，可能重复提醒一次 |
 | `macos-widgets-bindings.json`（只有 Mac） | Mac 小组件的绑定 | 没核实 |
 | 用户目录的 `.fuyu/editor-bridges/`（家目录换了也在这里） | 编辑器扩展写的 `{ pid, port, bearer }`，浮屿只读，单个 ≤16 KiB，最多看 32 个 | 能，扩展重写 |
@@ -372,7 +372,7 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 | 指定版本 | GitHub 和镜像的 `releases/download/v<版本>/latest.json`，只有回退用，最低 0.3.11 |
 | 怎么选 | 官网和 GitHub 同时查，取新的；只有官网给出更新的版本才提前结束（多等 GitHub 3 秒）；说「已是最新」必须等两边都答完或到 20 秒 |
 | 验签 | minisign，公钥编在程序里；升级时签名的可信注释必须带 `version:<版本>` 且和清单一致，下载前就查；只接受比现在新的版本，退旧版只走「回退」；退到的旧版签名里可以没有 `version:`，有就必须一致 |
-| 下载 | 安装包 ≤300 MB，每个来源限时 600 秒；来源选定后 15 秒平均低于 100 KB/秒，又还有没试过的来源就换一个接着下，试过一圈后用最快的下完，不再换；接上的内容验签不过就从头重下（C344） |
+| 下载 | 安装包 ≤300 MB，每个来源限时 600 秒；来源选定后 15 秒平均低于 100 KB/秒，又还有没试过的来源就换一个接着下，试过一圈后用最快的下完，不再换；接上的内容验签不过就从头重下；最近 5 秒一点数据都没来的算断网、不算慢，等到 30 秒读超时（C344） |
 | Windows 安装 | 静默带进度（passive），保住开机自启；便携版不自己装更新，商店版和开发版没有更新 |
 
 清单（`scripts/release/make-latest-json.mjs` 生成）：
@@ -421,7 +421,9 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 
 ## 11 启动、单实例、深链、命令行
 
-启动顺序不能换：崩溃日志 → OCR 子进程 → 卸载清理 → 改名迁移 → 家目录和锁 → 配置包命令（做完即退）→ 单实例 → 恢复备份 → 补回旧版本丢的设置 → 内核。**恢复备份必须在任何人读数据之前。**
+启动顺序不能换：崩溃日志 → OCR 子进程 → 卸载清理 → 看有没有以管理员身份运行的浮屿 → 改名迁移 → 家目录和锁 → 配置包命令（做完即退）→ 单实例 → 恢复备份 → 补回旧版本丢的设置 → 内核。**恢复备份必须在任何人读数据之前。**
+
+以管理员身份运行着的浮屿，普通身份打不开它的单实例互斥量（要全部权限时报「拒绝访问」，只要同步权限却能打开），单实例插件会当成没有。所以 Windows 上碰数据之前先试一次：被拒就等 2 秒（它可能正在退出），还被拒就弹提示并退出。`fuyu profile export` 和用法说明不拦。反过来，先普通、后管理员，单实例照常生效。
 
 第二次启动：把参数交给已开着的那个，自己退出。依次认：系统右键的文件、配置包、`.fuyu`、动作链接或文件、装插件链接、插件链接；都不是：岛开着就显示岛；岛关着、或托盘图标藏起来了，就打开设置的「常规」页。Mac 由系统把文件和链接交过来，依次认：`.fuyu`、动作、桌面小组件、插件链接、打开方式的文件、装插件链接。开发版和正式版各认各的。
 
@@ -497,6 +499,7 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 - 索引缓存过了 7 天就不再用，市场列表是空的，等联网。撤销名单缓存过期后仍照它停用插件，但自动更新停下，包里没有市场签名的官方插件不能离线装（`cf4babae6`）。
 - 撤销名单**只加不减**；撤下一条要写进 `withdrawn`。命中 `disable` 的写 `disabled: true`，不删插件和它的数据。
 - 从文件装插件要先在设置里打开开关。手动装的标「未经审核」：后台部分在单独的受限进程里跑，很多服务用不了，界面不加载；用户放行（`trusted: true`）后才按普通插件跑。带市场签名的不受限。
+- 受限进程只能读宿主自己的 `plugins-v3/host` 目录（不放行上一级：数据文件夹选成安装文件夹时，那里有别的插件的数据）、`plugins.yml`、各级上层的 `package.json`、这个插件的包和数据目录，只能写它的数据目录。进程里的读取守卫也要放行宿主目录：Node 26（实测 26.0.0 到 26.13.1）加载模块时会经过守卫，漏掉它受限进程一启动就退出；22.15 和 24.11 不经过。
 - 自动更新只装更新的版本，并且要发布满 3 天（标了 `urgent` 的不等）。换仓库、换签名密钥、多要能力时停自动更新，等用户确认。
 - 用户能加 ≤8 个自己的市场，公钥不能和官方的或别的市场的重复。
 - 旧第 2 版市场（仓库里的 `plugins/index.json` 等）冻结，只给旧岛读，内容不再改。
@@ -549,7 +552,7 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 3. 待办第一次加载失败，那段时间写进 localStorage 的旧内容，下次启动不许盖掉 `todos.json`（`0905a3c26`）。
 4. 正式版和开发版轮流开，不许各拿各的旧待办反复导入（`e52809ba4`）。
 5. 磁盘拔掉时，中转页里它的文件是「够不着」，不是「被删了」，条目留着（`bb6d9dee8`）。
-6. `plugins.yml` 坏了，用户关掉的内置功能必须还是关的（`44d7638a2`）：先看文件里还读得出的条目，再看 `builtin-switches.json` 里上次的开关；两处都没有时，默认关的和受保护的关着，其余打开。
+6. `plugins.yml` 坏了，用户关掉的内置功能必须还是关的（`44d7638a2`）：先看文件里还读得出的条目，再看 `builtin-switches.json` 里上次的开关；两处都没有时，默认关的和受保护的关着，其余打开；`builtins.json` 的 `offWhenUnread` 列的那几个键（现在只有 WorkBuddy 可用积分），配置读不出、或文件里没有而上次记的是关时，按关算。
 7. 用户没法重做的数据，改名替换前先落到盘上，断电不能剩半个文件（`811d51f59`）。现在只有内核写的那些做到了；插件宿主写的（计时、动作、`plugins.yml`、插件的设置和存储、`market-state.json`）、字体、剪贴板图片都不先落盘。
 
 **几个窗口、几个来源同时改**
@@ -576,6 +579,19 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 21. 别的电脑时钟快了几天，本机后来的改动也要赢（`fb82f8ea8`、`c146ff84d`）；同一条的两个版本不许有相同的时间（`b0e7dfc62`）。
 22. 恢复默认也是一次改动，要传到别的电脑（`d2ab8f3bc`、`808c66be0`），升级后不许被撤销（`ebd6a7895`）。
 23. 旧版本不懂的新值，经它转一手不许丢（`612ba4243`、`e3d28d85c`）。现在只处理 0.4.1-beta.1 之前的版本写的两样：截图历史「不留」被改成 7 天、第 6 个以后的外观预设；别的照旧版本写的合并。
+    插件名单（`fuyu-market-plugins`）：0.3.18 到 0.4.2-beta.1 装了市场插件的电脑写不出名单（镜像读插件设置被自家的权限拒了），0.4.2-beta.2 起恢复。只有内置的 `updater`（按「随程序带的、必需的」认，不只看名字）能读别的插件的设置，只读不写。恢复后的第一次对账，哪边都不删、不盖：
+
+    | 名单里 | 本机 | 第一次对账 | 以后 |
+    |---|---|---|---|
+    | 没有 | 装着 | 补上本机这条 | 本机改了就更新 |
+    | 有，设置一样 | 装着 | 不动 | 同上 |
+    | 有，设置不同 | 装着 | 名单和本机都不动，插件页横幅让用户选 | 选了，或本机再改，才更新 |
+    | 有 | 没装 | 留着，插件页提示可以装 | 不删 |
+    | 有 | 没装，旧记录说装过 | 旧记录作废，留着 | 不删 |
+    | 有，设置不同 | 装着，旧记录和本机不同 | 旧记录作废，名单不动 | 同第三行 |
+    | 随便 | 有插件的设置读不出 | 那一条不动，别的照常 | 读得出再对 |
+
+    之后在本机卸载才从名单删掉那一条；别的电脑还装着的会再补回来，不会跟着卸载。一台新一台旧时，旧的那台只收不写，升级后按上表走。
 24. 加密过的位置，不问用户就不许传明文；换路径写法、升级、断开重连都一样（`3c8dfafc1`、`04994a571`、`9a27bf0d8`、`82531f101`、`69a44d5ba`）；记录文件读不出也一样（`1dfebc175`）。一件事只问一次（`7ee72d8d2`），那里又出现新的加密文件才再问。选「不加密继续」时，别的加密位置的密钥要留着（`d7e98bafb`）。局域网直连本身走加密连接，不问。
 
 **密钥和隐私**
@@ -613,7 +629,7 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 **插件宿主不在时**
 
 45. 浮屿开着时，倒计时到点必须响，插件宿主没起来由内核顶上（`e0decd7de`）：断开 20 秒、或宿主起来 3 秒后计时插件还没好就接手。响过或等着的那些，用户晚点才处理也照样能再响（`3d3670a04`）。
-46. 插件自己存设置也要先写临时文件再改名，存不进要让用户知道（`b1d0c30bd`）。现在还直接写的：平台存的插件 `config.json`，和官方插件系统监控、Agent 历史。官方插件里用户自己写的内容（日期、闹钟、城市、自选股、仓库、讲稿、应用名单、布局预设、存储地址等）按「备份恢复」处理：一时读不出就不写，期间的编辑报错，每 15 秒再读一次，读到就换回原来的内容；内容坏了改名成 `<文件>.bad-<毫秒>`，有 `<文件>.bak` 用备份，没有才从空开始，不放示例；没有文件才当新装。手机远控的 `config.json` 不走这套，坏了仍当全关。
+46. 插件自己存设置也要先写临时文件再改名，存不进要让用户知道（`b1d0c30bd`）。现在还直接写的：官方插件系统监控（`config.json`、`thermal-zone.json`）和天气的 `cache.json`；平台存的插件 `config.json`、`storage.json` 已经先写临时文件再改名，读不出就拒绝写（`06b17e1bd`）。官方插件里用户自己写的内容（日期、闹钟、城市、自选股、仓库、讲稿、应用名单、布局预设、存储地址等）按「备份恢复」处理：一时读不出就不写，每 15 秒再读一次，读到就换回原来的内容；期间来了改动就当场再读，读到了接着改，读不到才报错（改动是整张名单，或者是「载入示例」这种不带参数的整份替换时，刚读回来的那次也报错，免得用旧画面的名单或示例盖掉真的；名单不空又不是示例时，「载入示例」什么都不做）；文件不在、备份又读不开，也按一时读不出处理。内容坏了改名成 `<文件>.bad-<毫秒>`，有 `<文件>.bak` 用备份并马上写回原文件，没有才从空开始，不放示例；没有文件、没有备份、也没有 `.bad-*` 才当新装。Antigravity 审批读不出或坏了又没有备份时按最严的一档（只读命令仍不打扰），并让用户看到要重新选，不许退回「不拦命令」。会话历史（0.4.1 起）读不出或坏了又没有备份时，先暂停记录、一条历史也不清理，并让用户重新选保留多久，不许当成默认的 7 天去清；某一天的 `history/<日>.jsonl` 一时读不出时不写这个文件，新记录先留在内存里，读得出了再合并写回。番茄钟（1.6.3 起，`pomodoro.json`：设置、当天轮数、正在走的一轮）一时读不出时照常能用，也不清掉正在走的计时；读得出了把这期间完成的轮数加上去，设置用文件里的。没存上时，倒数日和提词器的表单要留着用户填的内容。停手半秒才存的（全能计算器、下班倒计时）一直改也最多 2 秒存一次；退出浮屿时要先让插件收尾、把没存的写掉，最多等 1 秒。手机远控的 `config.json` 不走这套，坏了仍当全关。
 
 **别的数据规则**
 
@@ -676,6 +692,7 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 - `mcp-servers.json` 同样当空、同样会盖掉；同类的 SSH、日历列表是报错不覆盖。
 - 用户改的插件快捷键 `keybindings.json`、`window-rules.json` 也是读不出就当空，而且直接写，不先写临时文件。
 - 插件的 `config.json`、`storage.json` 坏了或读不出都当空，下次写就盖掉，没有备份；`config.json` 还是直接写。
+- **各插件存储的镜像 `fuyu-plugin-storage` 从 0.3.18 起一直不更新，也不把别的电脑来的写回**：内置的 `updater` 调 `plugin-storage/v1` 的 `list`、`replace` 都被拒。没修：放开以后，两台电脑各有各的存储时，后对账的会整份盖掉先对账的，要先定怎么合。
 - 手机配对 `devices.json` 只要有一次读不出，就换新的电脑 id 并盖掉原文件，所有手机要重新配对。
 - 内核的读取名单里有 `fuyu-calendar-eve-reminded`、`fuyu-integration-health-dismissed`，但没有谁把它们写进 settings.json。
 - 家目录是用户自选的文件夹时，卸载只删认识的名字，认识的名单里缺：`mcp-servers.json`、`github-mirrors.json`、`theme-market-copy.json`、`quick-launch-network.json`、`pomodoro.json`、`dev-priority.json`、`messages-background.json`、`todo-reminder-seen.json`、`quota-reset-subs.json`、`reset-feed-state.json`、`native-osd-state.json`、`startup-trace.*`、`screenshot-pins/`、`updates/`、`desktop-widget-media*`、`mobile-*.json`，`todo/`、`dev-copy.json`、`macos-widgets-bindings.json`，以及不以 `agent-` 开头的授权文件。
