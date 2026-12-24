@@ -46,7 +46,7 @@ fn lines<'a>(issues: &'a Issues, env: &Env) -> Vec<(&'a str, String, Vec<Line<'a
         .iter()
         .map(|repo| {
             let mut lines = Vec::new();
-            let mut title = repo.clone();
+            let mut badge = String::new();
             match issues.group(repo) {
                 None => lines.push(Line::Note(repo, env.t("group.loading").to_owned(), Tone::Dim)),
                 Some(group) => {
@@ -55,7 +55,7 @@ fn lines<'a>(issues: &'a Issues, env: &Env) -> Vec<(&'a str, String, Vec<Line<'a
                     }
                     let all = shown(group, issues, env);
                     if group.loaded && (group.problem.is_none() || !all.is_empty()) {
-                        title = format!("{repo} · {}{}", all.len(), if group.more { "+" } else { "" });
+                        badge = format!("{}{}", all.len(), if group.more { "+" } else { "" });
                     }
                     let open = filtering || issues.expanded.contains(repo);
                     let take = if open { all.len() } else { per_repo.min(all.len()) };
@@ -73,7 +73,7 @@ fn lines<'a>(issues: &'a Issues, env: &Env) -> Vec<(&'a str, String, Vec<Line<'a
                     }
                 }
             }
-            (repo.as_str(), title, lines)
+            (repo.as_str(), badge, lines)
         })
         .collect()
 }
@@ -163,8 +163,8 @@ pub fn page(issues: &Issues, env: &Env) -> Node {
     let groups = lines(issues, env);
     let count: usize = groups.iter().map(|(_, _, lines)| lines.len()).sum();
     let mut table = list(LIST, u32::try_from(count).unwrap_or(u32::MAX)).name(env.t("page.list"));
-    for (repo, title, lines) in groups {
-        table = table.group(repo, title, u32::try_from(lines.len()).unwrap_or(u32::MAX));
+    for (repo, badge, lines) in groups {
+        table = table.group(repo, repo, u32::try_from(lines.len()).unwrap_or(u32::MAX)).group_badge(repo, badge);
     }
     blocks.push(table.into());
     column(blocks).gap(Size::S).into()

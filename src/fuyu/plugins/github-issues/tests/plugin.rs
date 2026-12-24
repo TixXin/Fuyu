@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use fuyu_plugin::fake::{Fake, assert_texts};
-use fuyu_plugin::{Plugin, Point, Surface};
+use fuyu_plugin::{Node, Plugin, Point, Surface};
 use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
 use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
 use fuyu_system_net::net::{Chunk, FakeNet, NetV1, Validators};
@@ -82,6 +82,29 @@ fn the_sample_repository_is_fetched_listed_and_opened() {
     fake.tap(&page(), "TixXin/fuyu#7");
     assert_eq!(world.shell.opened(), ["https://github.com/a/b/issues/7"]);
     assert!(fake.trail(BAR).is_none());
+}
+
+fn heads(fake: &mut Fake<Issues>) -> Vec<(String, Option<String>)> {
+    let Node::Stack(column) = fake.render(&page()) else { panic!("the page is a column") };
+    let groups = column.children.into_iter().find_map(|node| if let Node::List(list) = node { Some(list.groups) } else { None });
+    groups.expect("a list").into_iter().map(|group| (group.title, group.badge)).collect()
+}
+
+#[test]
+fn a_group_head_is_the_repository_with_the_count_beside_it() {
+    let head = |badge: &str| [("TixXin/fuyu".to_owned(), Some(badge.to_owned()))];
+    let world = World::new();
+    world.says(200, json!([issue(7, "a"), issue(3, "b")]));
+    let mut fake = world.fake().start();
+    assert_eq!(heads(&mut fake), head("2"));
+
+    world.says(200, Value::Array((1..=50).map(|n| issue(n, "many")).collect()));
+    fake.command("refresh");
+    assert_eq!(heads(&mut fake), head("50+"));
+
+    world.says(404, json!({"message": "Not Found"}));
+    fake.command("refresh");
+    assert_eq!(heads(&mut fake), head(""));
 }
 
 #[test]
