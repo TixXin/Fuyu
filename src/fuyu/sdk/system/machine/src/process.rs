@@ -147,7 +147,7 @@ service! {
         /// when the time is up; to open something that stays, use the shell integration. Fails
         /// with `not-found` when there is no such program or folder, `timeout` when the time is
         /// up and `busy` when too many runs are going.
-        async fn run(Run) -> Output;
+        async fn run(Run) -> Output, within 3600;
         /// The full path a name stands for; none when there is no such program.
         async fn which(Which) -> Option<String>;
         /// The variables a terminal of the user has, on macOS; `unsupported` elsewhere.

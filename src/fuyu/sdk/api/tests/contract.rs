@@ -12,7 +12,8 @@ service! {
         state status -> String;
         async fn shout(String) -> String;
         event heard(u32) -> String;
-        stream fn count(u32) -> u32;
+        stream fn count(u32) -> u32, within 300;
+        async fn whisper_slowly(String) -> String, within 120;
     }
 }
 
@@ -21,6 +22,10 @@ struct Loud;
 impl Echo for Loud {
     fn shout(&self, caller: Caller, request: String) -> BoxFuture<'_, Result<String, Failure>> {
         Box::pin(async move { Ok(format!("{}{}!", caller.plugin().unwrap_or(""), request.to_uppercase())) })
+    }
+
+    fn whisper_slowly(&self, _caller: Caller, request: String) -> BoxFuture<'_, Result<String, Failure>> {
+        Box::pin(async move { Ok(request.to_lowercase()) })
     }
 
     fn count(&self, _caller: Caller, request: u32, out: Out<u32>) -> BoxFuture<'_, Result<(), Failure>> {
@@ -57,7 +62,8 @@ fn a_call_goes_through_the_untyped_side_and_back() {
 
 #[test]
 fn states_and_events_are_listed_in_any_declaration_order() {
-    assert_eq!(EchoV1::METHODS, ["shout", "count"]);
+    assert_eq!(EchoV1::METHODS, ["shout", "whisper_slowly", "count"]);
+    assert_eq!(EchoV1::WITHIN, [("whisper_slowly", 120), ("count", 300)]);
     assert_eq!(EchoV1::STATES, ["status"]);
     assert_eq!(EchoV1::EVENTS, ["heard"]);
     assert_eq!((EchoV1::status().name, EchoV1::status().kind), ("status", SignalKind::State));

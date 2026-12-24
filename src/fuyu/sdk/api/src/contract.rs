@@ -159,6 +159,8 @@ pub trait Contract: 'static {
     const METHODS: &'static [&'static str];
     const STATES: &'static [&'static str];
     const EVENTS: &'static [&'static str];
+    /// 要等过 30 秒的方法和它最多等几秒。
+    const WITHIN: &'static [(&'static str, u32)] = &[];
     type Api: ?Sized + Shared + 'static;
     fn proxy(wire: Arc<dyn Wire>) -> Arc<Self::Api>;
     fn serve(api: Arc<Self::Api>) -> Arc<dyn Wire>;

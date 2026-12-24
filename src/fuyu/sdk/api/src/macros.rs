@@ -3,13 +3,15 @@
 /// ```ignore
 /// service! {
 ///     pub trait Translator as TranslatorV1 = "translator/v1" {
-///         async fn translate(Translate) -> Translated;
+///         async fn translate(Translate) -> Translated, within 120;
 ///         stream fn rewrite(Rewrite) -> Piece;
 ///         state engines -> Vec<Engine>;
 ///         event finished(Job) -> Done;
 ///     }
 /// }
 /// ```
+///
+/// 调用最多等 30 秒。要更久的方法在后面写 `, within <秒数>`，`async fn` 和 `stream fn` 都能写。
 #[macro_export]
 macro_rules! service {
     ($(#[$meta:meta])* $vis:vis trait $api:ident as $contract:ident = $name:literal { $($body:tt)* }) => {
@@ -21,10 +23,16 @@ macro_rules! service {
 #[macro_export]
 macro_rules! __service {
     (@sort $meta:tt $head:tt [$($calls:tt)*] $flows:tt $states:tt $events:tt $(#[$doc:meta])* async fn $method:ident($request:ty) -> $answer:ty; $($rest:tt)*) => {
-        $crate::__service!(@sort $meta $head [$($calls)* {[$(#[$doc])*] $method [$request] [$answer]}] $flows $states $events $($rest)*);
+        $crate::__service!(@sort $meta $head [$($calls)* {[$(#[$doc])*] $method [$request] [$answer] []}] $flows $states $events $($rest)*);
+    };
+    (@sort $meta:tt $head:tt [$($calls:tt)*] $flows:tt $states:tt $events:tt $(#[$doc:meta])* async fn $method:ident($request:ty) -> $answer:ty, within $secs:literal; $($rest:tt)*) => {
+        $crate::__service!(@sort $meta $head [$($calls)* {[$(#[$doc])*] $method [$request] [$answer] [$secs]}] $flows $states $events $($rest)*);
     };
     (@sort $meta:tt $head:tt $calls:tt [$($flows:tt)*] $states:tt $events:tt $(#[$doc:meta])* stream fn $method:ident($request:ty) -> $part:ty; $($rest:tt)*) => {
-        $crate::__service!(@sort $meta $head $calls [$($flows)* {[$(#[$doc])*] $method [$request] [$part]}] $states $events $($rest)*);
+        $crate::__service!(@sort $meta $head $calls [$($flows)* {[$(#[$doc])*] $method [$request] [$part] []}] $states $events $($rest)*);
+    };
+    (@sort $meta:tt $head:tt $calls:tt [$($flows:tt)*] $states:tt $events:tt $(#[$doc:meta])* stream fn $method:ident($request:ty) -> $part:ty, within $secs:literal; $($rest:tt)*) => {
+        $crate::__service!(@sort $meta $head $calls [$($flows)* {[$(#[$doc])*] $method [$request] [$part] [$secs]}] $states $events $($rest)*);
     };
     (@sort $meta:tt $head:tt $calls:tt $flows:tt [$($states:tt)*] $events:tt $(#[$doc:meta])* state $signal:ident($param:ty) -> $value:ty; $($rest:tt)*) => {
         $crate::__service!(@sort $meta $head $calls $flows [$($states)* {[$(#[$doc])*] $signal [$param] [$value]}] $events $($rest)*);
@@ -39,8 +47,8 @@ macro_rules! __service {
         $crate::__service!(@sort $meta $head $calls $flows $states [$($events)* {[$(#[$doc])*] $signal [()] [$value]}] $($rest)*);
     };
     (@sort [$($meta:tt)*] [$vis:vis $api:ident $contract:ident $name:literal]
-        [$({[$($call_doc:tt)*] $method:ident [$request:ty] [$answer:ty]})*]
-        [$({[$($flow_doc:tt)*] $flow:ident [$ask:ty] [$part:ty]})*]
+        [$({[$($call_doc:tt)*] $method:ident [$request:ty] [$answer:ty] [$($call_secs:literal)?]})*]
+        [$({[$($flow_doc:tt)*] $flow:ident [$ask:ty] [$part:ty] [$($flow_secs:literal)?]})*]
         [$({[$($state_doc:tt)*] $state:ident [$state_param:ty] [$state_value:ty]})*]
         [$({[$($event_doc:tt)*] $event:ident [$event_param:ty] [$event_value:ty]})*]
     ) => {
@@ -107,6 +115,7 @@ macro_rules! __service {
                 const METHODS: &'static [&'static str] = &[$(stringify!($method),)* $(stringify!($flow),)*];
                 const STATES: &'static [&'static str] = &[$(stringify!($state),)*];
                 const EVENTS: &'static [&'static str] = &[$(stringify!($event),)*];
+                const WITHIN: &'static [(&'static str, u32)] = &[$($((stringify!($method), $call_secs),)?)* $($((stringify!($flow), $flow_secs),)?)*];
                 type Api = dyn $api;
 
                 fn proxy(wire: ::std::sync::Arc<dyn $crate::Wire>) -> ::std::sync::Arc<dyn $api> {

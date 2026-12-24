@@ -141,8 +141,8 @@ pub enum Chunk {
 service! {
     /// HTTP requests that follow the user's proxy and the system's certificates.
     pub trait Net as NetV1 = "net/v1" {
-        /// Send a request. Dropping the call breaks the connection.
-        stream fn request(Request) -> Chunk;
+        /// Send a request, for an hour at most. Dropping the call breaks the connection.
+        stream fn request(Request) -> Chunk, within 3600;
     }
 }
 

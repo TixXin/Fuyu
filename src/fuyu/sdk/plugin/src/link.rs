@@ -55,6 +55,14 @@ pub(crate) fn bytes_of(body: Box<RawValue>) -> Vec<u8> {
 pub(crate) struct HostWire {
     pub link: Link,
     pub service: &'static str,
+    pub within: &'static [(&'static str, u32)],
+}
+
+impl HostWire {
+    fn budget_ms(&self, method: &str) -> u32 {
+        let own = self.within.iter().find(|(name, _)| *name == method);
+        own.map_or(BUDGET_MS, |(_, secs)| secs.saturating_mul(1_000))
+    }
 }
 
 impl Wire for HostWire {
@@ -69,7 +77,7 @@ impl Wire for HostWire {
                 service: self.service.to_owned(),
                 method: method.to_owned(),
                 body: text_of(body),
-                budget_ms: BUDGET_MS,
+                budget_ms: self.budget_ms(method),
                 during,
             });
             id
@@ -109,5 +117,29 @@ impl Drop for Pending {
             queue.listeners.remove(&self.id)
         };
         drop(listener);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_call_carries_the_time_its_contract_gives_it() {
+        let link = Link::default();
+        let wire = HostWire { link: link.clone(), service: "slow/v1", within: &[("think", 120)] };
+        for method in ["think", "nod"] {
+            let _pending = wire.call(Caller::default(), method, b"null".to_vec(), Parts::default());
+        }
+        let budgets: Vec<u32> = link
+            .lock()
+            .out
+            .iter()
+            .filter_map(|message| match message {
+                Outbound::Call { budget_ms, .. } => Some(*budget_ms),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(budgets, [120_000, 30_000]);
     }
 }

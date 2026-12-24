@@ -85,7 +85,7 @@ impl<A> Deref for Cx<'_, A> {
 impl<A: Movable + 'static> Cx<'_, A> {
     /// 别人的服务。拿到的东西可以带进 `run` 的任务里。
     pub fn service<C: Contract>(&self) -> Arc<C::Api> {
-        C::proxy(Arc::new(HostWire { link: self.core.link.clone(), service: C::NAME }))
+        C::proxy(Arc::new(HostWire { link: self.core.link.clone(), service: C::NAME, within: C::WITHIN }))
     }
 
     /// 跑一件要等的事，做完变成一个动作回来。
