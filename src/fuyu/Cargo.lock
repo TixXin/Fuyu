@@ -159,6 +159,10 @@ version = "0.1.0"
 [[package]]
 name = "fuyu-contracts-planner"
 version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+]
 
 [[package]]
 name = "fuyu-contracts-plugins"
