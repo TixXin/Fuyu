@@ -1,0 +1,83 @@
+relay: listening 18445
+## IPC$, hole, off and on while stuck, at most 1 older copies of one plugin, 8 of all
+    before: 0 older copies, 9 threads, 10.4 MB
+    relay: flow connections 0 passed 1639 held 0
+    relay: flow connections 1 passed 4017 held 0
+    relay: hole connections 1 passed 4017 held 0
+    [plugin 10] still running after 1 s, inside: fd_read  for 1008 ms
+    [plugin 12] still running after 1 s, inside: path_open \\127.0.0.1\pipe\fuyu-m0-08-toggle-26996 for 1010 ms
+    after 10 times off and on: 1 new copies started, 2 older copies, 12 threads, 11.6 MB
+    status Some(Failed("still-stopping: 2 older copies have not ended yet"))
+    neighbour meanwhile: 196 calls, p50 323.90 us, p95 517.20 us, p99 689.90 us, slowest 1.5377ms; 9 others, 1764 calls, slowest 1.6613ms, all answered: true
+    [plugin 12] came back after 68549 ms
+    [plugin 10] came back after 70389 ms
+    by itself Some(Running) again 70.0762186s after the first time off
+    it reads a local file: Ok(1)
+    all old ones had ended after Some(13.0539ms), then 0 older copies, 9 threads, 11.7 MB
+    relay: flow connections 0 passed 4017 held 431
+## IPC$, hole, off and on while stuck, at most 0 older copies of one plugin, 8 of all
+    before: 0 older copies, 9 threads, 10.4 MB
+    relay: flow connections 0 passed 4017 held 431
+    relay: flow connections 1 passed 6395 held 431
+    relay: hole connections 1 passed 6395 held 431
+    [plugin 10] still running after 1 s, inside: fd_read  for 1010 ms
+    after 10 times off and on: 0 new copies started, 1 older copies, 10 threads, 10.5 MB
+    status Some(Failed("still-stopping: 1 older copies have not ended yet"))
+    neighbour meanwhile: 196 calls, p50 291.20 us, p95 549.30 us, p99 886.20 us, slowest 1.0739ms; 9 others, 1755 calls, slowest 1.0654ms, all answered: true
+    [plugin 10] came back after 62089 ms
+    by itself Some(Running) again 61.7896222s after the first time off
+    it reads a local file: Ok(1)
+    all old ones had ended after Some(12.0924ms), then 0 older copies, 7 threads, 10.5 MB
+    relay: flow connections 0 passed 6395 held 620
+## IPC$, hole, off and on while stuck, at most 99 older copies of one plugin, 4 of all
+    before: 0 older copies, 9 threads, 10.4 MB
+    relay: flow connections 0 passed 6395 held 620
+    relay: flow connections 1 passed 8773 held 620
+    relay: hole connections 1 passed 8773 held 620
+    [plugin 10] still running after 1 s, inside: fd_read  for 1015 ms
+    [plugin 12] still running after 1 s, inside: path_open \\127.0.0.1\pipe\fuyu-m0-08-toggle-26996 for 1010 ms
+    [plugin 13] still running after 1 s, inside: path_open \\127.0.0.1\pipe\fuyu-m0-08-toggle-26996 for 1015 ms
+    [plugin 14] still running after 1 s, inside: path_open \\127.0.0.1\pipe\fuyu-m0-08-toggle-26996 for 1000 ms
+    after 10 times off and on: 3 new copies started, 4 older copies, 16 threads, 13.6 MB
+    status Some(Failed("too-many-stopping: 4 older copies of all plugins have not ended yet"))
+    neighbour meanwhile: 196 calls, p50 293.90 us, p95 535.00 us, p99 717.70 us, slowest 884.7µs; 9 others, 1755 calls, slowest 996.4µs, all answered: true
+    [plugin 12] came back after 60234 ms
+    [plugin 14] came back after 57000 ms
+    [plugin 13] came back after 58622 ms
+    by itself Some(Running) again 61.7477302s after the first time off
+    it reads a local file: Ok(1)
+    [plugin 10] came back after 62066 ms
+    all old ones had ended after Some(26.4873ms), then 0 older copies, 13 threads, 12.2 MB
+    relay: flow connections 0 passed 8773 held 1339
+## IPC$, hole, off and on while stuck, at most 99 older copies of one plugin, 99 of all
+    before: 0 older copies, 9 threads, 10.4 MB
+    relay: flow connections 0 passed 8773 held 1339
+    relay: flow connections 1 passed 11151 held 1339
+    relay: hole connections 1 passed 11151 held 1339
+    [plugin 10] still running after 1 s, inside: fd_read  for 1005 ms
+    [plugin 12] still running after 1 s, inside: path_open \\127.0.0.1\pipe\fuyu-m0-08-toggle-26996 for 1011 ms
+    [plugin 13] still running after 1 s, inside: path_open \\127.0.0.1\pipe\fuyu-m0-08-toggle-26996 for 1001 ms
+    [plugin 14] still running after 1 s, inside: path_open \\127.0.0.1\pipe\fuyu-m0-08-toggle-26996 for 1006 ms
+    [plugin 15] still running after 1 s, inside: path_open \\127.0.0.1\pipe\fuyu-m0-08-toggle-26996 for 1003 ms
+    [plugin 16] still running after 1 s, inside: path_open \\127.0.0.1\pipe\fuyu-m0-08-toggle-26996 for 1006 ms
+    [plugin 17] still running after 1 s, inside: path_open \\127.0.0.1\pipe\fuyu-m0-08-toggle-26996 for 1002 ms
+    [plugin 18] still running after 1 s, inside: path_open \\127.0.0.1\pipe\fuyu-m0-08-toggle-26996 for 1001 ms
+    [plugin 19] still running after 1 s, inside: path_open \\127.0.0.1\pipe\fuyu-m0-08-toggle-26996 for 1008 ms
+    [plugin 20] still running after 1 s, inside: path_open \\127.0.0.1\pipe\fuyu-m0-08-toggle-26996 for 1004 ms
+    after 10 times off and on: 10 new copies started, 10 older copies, 29 threads, 21.2 MB
+    status Some(Running)
+    [plugin 21] still running after 1 s, inside: path_open \\127.0.0.1\pipe\fuyu-m0-08-toggle-26996 for 1014 ms
+    neighbour meanwhile: 197 calls, p50 724.00 us, p95 2347.50 us, p99 4236.30 us, slowest 6.2041ms; 9 others, 1746 calls, slowest 6.0276ms, all answered: true
+    [plugin 12] came back after 60222 ms
+    [plugin 15] came back after 55360 ms
+    [plugin 18] came back after 50515 ms
+    [plugin 13] came back after 58609 ms
+    [plugin 19] came back after 48900 ms
+    [plugin 16] came back after 53746 ms
+    [plugin 14] came back after 56980 ms
+    [plugin 17] came back after 52122 ms
+    [plugin 21] came back after 45645 ms
+    [plugin 20] came back after 47276 ms
+    [plugin 10] came back after 62055 ms
+    all old ones had ended after Some(42.539919s), then 0 older copies, 27 threads, 13.5 MB
+    relay: flow connections 0 passed 11151 held 2058

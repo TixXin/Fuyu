@@ -1,181 +1,446 @@
 relay: listening 18445
-## hole, stuck in read, only that plugin is stopped
-    neighbour before: 66 calls, p50 305.60 us, p95 445.10 us, p99 485.80 us, slowest 705.1µs
+## IPC$, hole, stuck in read, only that plugin is stopped
+    neighbour before: 66 calls, p50 300.70 us, p95 466.50 us, p99 641.60 us, slowest 806.3µs; 9 others, 585 calls, slowest 720.2µs, all answered: true
     relay: flow connections 0 passed 1639 held 0
     relay: flow connections 1 passed 4025 held 0
     relay: hole connections 1 passed 4025 held 0
-    [plugin 1] still running after 1 s, inside: fd_read  for 1012 ms
-    neighbour meanwhile: 262 calls, p50 325.70 us, p95 514.60 us, p99 654.10 us, slowest 886.7µs
+    [plugin 10] still running after 1 s, inside: fd_read  for 1004 ms
+    neighbour meanwhile: 261 calls, p50 299.10 us, p95 491.20 us, p99 736.10 us, slowest 1.6615ms; 9 others, 2340 calls, slowest 1.6468ms, all answered: true
     stuck: true
-    stopped in 54.5µs, the waiting caller got (4.0073536s, Err("peer-gone: probe/v1 stopped"))
-    a fresh one read a local file after 1.5210002s: Ok(1)
-    neighbour while the old one is still leaving: 79 calls, p50 376.50 us, p95 495.00 us, p99 880.00 us, slowest 2.1729ms
-    [plugin 1] came back after 62220 ms
-    the old one had ended after Some(55.4964316s) more
+    stopped in 73.1µs, the waiting caller got (4.0074713s, Err("peer-gone: probe/v1 stopped"))
+    started again after 1.5137965s: Some(Running)
+    the fresh one read a local file 1.5146821s after the wish to start: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 313.60 us, p95 554.20 us, p99 665.40 us, slowest 968µs; 9 others, 702 calls, slowest 950.2µs, all answered: true
+    [plugin 10] came back after 60928 ms
+    the old one had ended after Some(54.2100916s) more
+    and it is still Some(Running)
     relay: flow connections 0 passed 4025 held 189
-## hole, stuck in read, the whole plugin process is killed
+## IPC$, hole, stuck in read, the whole plugin process is killed
     relay: flow connections 0 passed 4025 held 189
     relay: flow connections 1 passed 6411 held 189
     relay: hole connections 1 passed 6411 held 189
-    [plugin 1] still running after 1 s, inside: fd_read  for 1013 ms
+    [plugin 1] still running after 1 s, inside: fd_read  for 1009 ms
     stuck: true
-    killed: the call took (2.0098954s, Err("peer-gone: probe/v1 stopped")), the caller heard 279.5µs after the kill
-    a new process read a local file 21.2811ms after the kill: Ok(1)
-    the old process was gone 60.1207687s after the kill: true
+    killed: the call took (2.0088917s, Err("peer-gone: probe/v1 stopped")), the caller heard 159.1µs after the kill
+    a new process read a local file 13.7815ms after the kill: Ok(1)
+    the old process was gone 60.1711295s after the kill: true
     relay: flow connections 0 passed 6411 held 378
-## hole, stuck in write, only that plugin is stopped
-    neighbour before: 66 calls, p50 280.40 us, p95 472.60 us, p99 628.40 us, slowest 650.4µs
+## IPC$, hole, stuck in write, only that plugin is stopped
+    neighbour before: 67 calls, p50 318.20 us, p95 555.20 us, p99 677.20 us, slowest 678µs; 9 others, 594 calls, slowest 853.5µs, all answered: true
     relay: flow connections 0 passed 6411 held 378
     relay: flow connections 1 passed 8799 held 378
     relay: hole connections 1 passed 8799 held 378
-    [plugin 1] still running after 1 s, inside: fd_write  for 1004 ms
-    neighbour meanwhile: 262 calls, p50 312.90 us, p95 466.60 us, p99 707.30 us, slowest 1.3075ms
+    [plugin 10] still running after 1 s, inside: fd_write  for 1006 ms
+    neighbour meanwhile: 265 calls, p50 315.50 us, p95 512.20 us, p99 775.60 us, slowest 2.7369ms; 9 others, 2376 calls, slowest 4.4832ms, all answered: true
     stuck: true
-    stopped in 23µs, the waiting caller got (4.014283s, Err("peer-gone: probe/v1 stopped"))
-    a fresh one read a local file after 1.5086453s: Ok(1)
-    neighbour while the old one is still leaving: 79 calls, p50 262.40 us, p95 460.20 us, p99 552.00 us, slowest 686.8µs
-    [plugin 1] came back after 61086 ms
-    the old one had ended after Some(54.3721367s) more
+    stopped in 40.1µs, the waiting caller got (4.008858s, Err("peer-gone: probe/v1 stopped"))
+    started again after 1.5115906s: Some(Running)
+    the fresh one read a local file 1.5122783s after the wish to start: Ok(1)
+    neighbour while the old one is still leaving: 80 calls, p50 336.10 us, p95 552.40 us, p99 680.70 us, slowest 880.9µs; 9 others, 720 calls, slowest 736.7µs, all answered: true
+    [plugin 10] came back after 61124 ms
+    the old one had ended after Some(54.4138894s) more
+    and it is still Some(Running)
     relay: flow connections 0 passed 8799 held 8758
-## hole, stuck in write, the whole plugin process is killed
+## IPC$, hole, stuck in write, the whole plugin process is killed
     relay: flow connections 0 passed 8799 held 8758
     relay: flow connections 1 passed 11187 held 8758
     relay: hole connections 1 passed 11187 held 8758
-    [plugin 1] still running after 1 s, inside: fd_write  for 1000 ms
+    [plugin 1] still running after 1 s, inside: fd_write  for 1001 ms
     stuck: true
-    killed: the call took (2.0133404s, Err("peer-gone: probe/v1 stopped")), the caller heard 130.6µs after the kill
-    a new process read a local file 15.1022ms after the kill: Ok(1)
-    the old process was gone 60.0882144s after the kill: true
+    killed: the call took (2.0117505s, Err("peer-gone: probe/v1 stopped")), the caller heard 232µs after the kill
+    a new process read a local file 15.7482ms after the kill: Ok(1)
+    the old process was gone 60.1655293s after the kill: true
     relay: flow connections 0 passed 11187 held 17138
-## hole, stuck in sync, only that plugin is stopped
-    neighbour before: 65 calls, p50 260.70 us, p95 389.40 us, p99 431.10 us, slowest 442.2µs
+## IPC$, hole, stuck in sync, only that plugin is stopped
+    neighbour before: 65 calls, p50 322.90 us, p95 468.20 us, p99 554.40 us, slowest 897.1µs; 9 others, 585 calls, slowest 896.7µs, all answered: true
     relay: flow connections 0 passed 11187 held 17138
     relay: flow connections 1 passed 13573 held 17138
     relay: hole connections 1 passed 13573 held 17138
-    [plugin 1] still running after 1 s, inside: fd_sync  for 1008 ms
-    neighbour meanwhile: 261 calls, p50 281.50 us, p95 481.10 us, p99 639.50 us, slowest 1.2867ms
+    [plugin 10] still running after 1 s, inside: fd_sync  for 1000 ms
+    neighbour meanwhile: 262 calls, p50 323.00 us, p95 451.40 us, p99 529.30 us, slowest 3.9287ms; 9 others, 2349 calls, slowest 3.91ms, all answered: true
     stuck: true
-    stopped in 36.7µs, the waiting caller got (4.0147508s, Err("peer-gone: probe/v1 stopped"))
-    a fresh one read a local file after 1.5147597s: Ok(1)
-    neighbour while the old one is still leaving: 78 calls, p50 263.20 us, p95 440.70 us, p99 546.00 us, slowest 557.5µs
-    [plugin 1] came back after 61119 ms
-    the old one had ended after Some(54.3992118s) more
+    stopped in 33.5µs, the waiting caller got (4.0033177s, Err("peer-gone: probe/v1 stopped"))
+    started again after 1.50975s: Some(Running)
+    the fresh one read a local file 1.5106308s after the wish to start: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 332.10 us, p95 498.50 us, p99 609.00 us, slowest 1.5987ms; 9 others, 702 calls, slowest 1.6753ms, all answered: true
+    [plugin 10] came back after 61035 ms
+    the old one had ended after Some(54.3245865s) more
+    and it is still Some(Running)
     relay: flow connections 0 passed 13573 held 17302
-## hole, stuck in sync, the whole plugin process is killed
+## IPC$, hole, stuck in sync, the whole plugin process is killed
     relay: flow connections 0 passed 13573 held 17302
     relay: flow connections 1 passed 15959 held 17302
     relay: hole connections 1 passed 15959 held 17302
-    [plugin 1] still running after 1 s, inside: fd_sync  for 1009 ms
+    [plugin 1] still running after 1 s, inside: fd_sync  for 1008 ms
     stuck: true
-    killed: the call took (2.0167469s, Err("peer-gone: probe/v1 stopped")), the caller heard 122.5µs after the kill
-    a new process read a local file 14.0689ms after the kill: Ok(1)
-    the old process was gone 60.1443066s after the kill: true
+    killed: the call took (2.0136279s, Err("peer-gone: probe/v1 stopped")), the caller heard 193.9µs after the kill
+    a new process read a local file 51.1514ms after the kill: Ok(1)
+    the old process was gone 60.0935863s after the kill: true
     relay: flow connections 0 passed 15959 held 17486
-## hole, stuck in close, only that plugin is stopped
-    neighbour before: 66 calls, p50 334.30 us, p95 470.70 us, p99 748.60 us, slowest 1.4741ms
+## IPC$, hole, stuck in close, only that plugin is stopped
+    neighbour before: 67 calls, p50 375.50 us, p95 958.60 us, p99 1926.80 us, slowest 2.5611ms; 9 others, 593 calls, slowest 5.4217ms, all answered: true
     relay: flow connections 0 passed 15959 held 17486
     relay: flow connections 1 passed 18347 held 17486
     relay: hole connections 1 passed 18347 held 17486
-    [plugin 1] still running after 1 s, inside: fd_close  for 1006 ms
-    neighbour meanwhile: 262 calls, p50 303.90 us, p95 460.00 us, p99 495.40 us, slowest 1.0245ms
+    [plugin 10] still running after 1 s, inside: fd_close  for 1003 ms
+    neighbour meanwhile: 263 calls, p50 381.20 us, p95 759.70 us, p99 2110.10 us, slowest 2.5719ms; 9 others, 2358 calls, slowest 2.5397ms, all answered: true
     stuck: true
-    stopped in 28µs, the waiting caller got (4.0077194s, Err("peer-gone: probe/v1 stopped"))
-    a fresh one read a local file after 1.5057442s: Ok(1)
-    neighbour while the old one is still leaving: 79 calls, p50 288.50 us, p95 443.20 us, p99 505.00 us, slowest 510.9µs
-    [plugin 1] came back after 61120 ms
-    the old one had ended after Some(54.4148529s) more
+    stopped in 43.4µs, the waiting caller got (4.0055453s, Err("peer-gone: probe/v1 stopped"))
+    started again after 1.520177s: Some(Running)
+    the fresh one read a local file 1.5213424s after the wish to start: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 359.70 us, p95 562.20 us, p99 661.90 us, slowest 1.6742ms; 9 others, 702 calls, slowest 1.3781ms, all answered: true
+    [plugin 10] came back after 61050 ms
+    the old one had ended after Some(54.3366658s) more
+    and it is still Some(Running)
     relay: flow connections 0 passed 18347 held 17578
-## hole, stuck in close, the whole plugin process is killed
+## IPC$, hole, stuck in close, the whole plugin process is killed
     relay: flow connections 0 passed 18347 held 17578
     relay: flow connections 1 passed 20735 held 17578
     relay: hole connections 1 passed 20735 held 17578
+    [plugin 1] still running after 1 s, inside: fd_close  for 1010 ms
+    stuck: true
+    killed: the call took (2.0056329s, Err("peer-gone: probe/v1 stopped")), the caller heard 166.8µs after the kill
+    a new process read a local file 13.2127ms after the kill: Ok(1)
+    the old process was gone 60.2750745s after the kill: true
+    relay: flow connections 0 passed 20735 held 17670
+
+relay: listening 18445
+## C$, hole, stuck in open, only that plugin is stopped
+    neighbour before: 65 calls, p50 276.10 us, p95 387.20 us, p99 527.10 us, slowest 927µs; 9 others, 585 calls, slowest 672µs, all answered: true
+    relay: flow connections 0 passed 1635 held 0
+    relay: flow connections 1 passed 7178 held 0
+    relay: hole connections 1 passed 7178 held 0
+    [plugin 10] still running after 1 s, inside: path_open \\127.0.0.1\C$\Users\tixxin\AppData\Local\Temp\fuyu-m0-08\far\stop-open-34776.bin for 1005 ms
+    neighbour meanwhile: 262 calls, p50 286.00 us, p95 382.20 us, p99 464.20 us, slowest 643.1µs; 9 others, 2349 calls, slowest 625.1µs, all answered: true
+    stuck: true
+    stopped in 72.7µs, the waiting caller got (4.0128893s, Err("peer-gone: probe/v1 stopped"))
+    started again after 1.5158665s: Some(Running)
+    the fresh one read a local file 1.516503s after the wish to start: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 284.80 us, p95 430.30 us, p99 534.40 us, slowest 536.4µs; 9 others, 711 calls, slowest 567.9µs, all answered: true
+    [plugin 10] came back after 60817 ms
+    the old one had ended after Some(54.0974607s) more
+    and it is still Some(Running)
+    relay: flow connections 0 passed 7178 held 412
+## C$, hole, stuck in open, the whole plugin process is killed
+    relay: flow connections 0 passed 7178 held 412
+    relay: flow connections 1 passed 12721 held 412
+    relay: hole connections 1 passed 12721 held 412
+    [plugin 1] still running after 1 s, inside: path_open \\127.0.0.1\C$\Users\tixxin\AppData\Local\Temp\fuyu-m0-08\far\kill-open-34776.bin for 1014 ms
+    stuck: true
+    killed: the call took (2.0035475s, Err("peer-gone: probe/v1 stopped")), the caller heard 135.7µs after the kill
+    a new process read a local file 14.1225ms after the kill: Ok(1)
+    the old process was gone 60.1600331s after the kill: true
+    relay: flow connections 0 passed 12721 held 824
+## C$, hole, stuck in read, only that plugin is stopped
+    neighbour before: 66 calls, p50 289.40 us, p95 415.50 us, p99 432.00 us, slowest 779.9µs; 9 others, 594 calls, slowest 776.2µs, all answered: true
+    relay: flow connections 0 passed 12721 held 824
+    relay: flow connections 1 passed 18686 held 824
+    relay: hole connections 1 passed 18686 held 824
+    neighbour meanwhile: 262 calls, p50 307.60 us, p95 407.90 us, p99 485.90 us, slowest 776.4µs; 9 others, 2358 calls, slowest 2.1981ms, all answered: true
+    stuck: false
+    stopped in 46µs, the waiting caller got (219.5µs, Ok(10))
+    [plugin 10] still running after 1 s, inside: close everything it had open for 1011 ms
+    started again after 1.5058458s: Some(Running)
+    the fresh one read a local file 1.5070719s after the wish to start: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 316.40 us, p95 415.90 us, p99 479.50 us, slowest 891.6µs; 9 others, 711 calls, slowest 876.5µs, all answered: true
+    [plugin 10] came back after 67304 ms
+    the old one had ended after Some(64.6033589s) more
+    and it is still Some(Running)
+    relay: flow connections 0 passed 18686 held 1004
+## C$, hole, stuck in read, the whole plugin process is killed
+    relay: flow connections 0 passed 18686 held 1004
+    relay: flow connections 1 passed 24229 held 1004
+    relay: hole connections 1 passed 24229 held 1004
+    stuck: false
+    killed: the call took (432.6µs, Ok(10)), the caller heard 207.5µs after the kill
+    a new process read a local file 17.073ms after the kill: Ok(1)
+    the old process was gone 60.0423162s after the kill: true
+    relay: flow connections 0 passed 24229 held 1220
+## C$, hole, stuck in write, only that plugin is stopped
+    neighbour before: 66 calls, p50 298.30 us, p95 490.60 us, p99 670.50 us, slowest 903.7µs; 9 others, 585 calls, slowest 939.5µs, all answered: true
+    relay: flow connections 0 passed 24229 held 1220
+    relay: flow connections 1 passed 29774 held 1220
+    relay: hole connections 1 passed 29774 held 1220
+    neighbour meanwhile: 261 calls, p50 293.90 us, p95 500.70 us, p99 730.40 us, slowest 886.1µs; 9 others, 2340 calls, slowest 877.5µs, all answered: true
+    stuck: false
+    stopped in 23.2µs, the waiting caller got (279.2µs, Ok(8192))
+    [plugin 10] still running after 1 s, inside: close everything it had open for 1013 ms
+    started again after 1.5080968s: Some(Running)
+    the fresh one read a local file 1.5090235s after the wish to start: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 280.60 us, p95 534.30 us, p99 686.80 us, slowest 997.6µs; 9 others, 711 calls, slowest 967.3µs, all answered: true
+    [plugin 10] came back after 67343 ms
+    the old one had ended after Some(64.6404813s) more
+    and it is still Some(Running)
+    relay: flow connections 0 passed 29774 held 1328
+## C$, hole, stuck in write, the whole plugin process is killed
+    relay: flow connections 0 passed 29774 held 1328
+    relay: flow connections 1 passed 35319 held 1328
+    relay: hole connections 1 passed 35319 held 1328
+    stuck: false
+    killed: the call took (373.9µs, Ok(8192)), the caller heard 146.5µs after the kill
+    a new process read a local file 17.7451ms after the kill: Ok(1)
+    the old process was gone 70.3528168s after the kill: true
+    relay: flow connections 0 passed 35319 held 1544
+## C$, hole, stuck in sync, only that plugin is stopped
+    neighbour before: 66 calls, p50 285.20 us, p95 438.30 us, p99 699.70 us, slowest 754.6µs; 9 others, 585 calls, slowest 781.6µs, all answered: true
+    relay: flow connections 0 passed 35319 held 1544
+    relay: flow connections 1 passed 40862 held 1544
+    relay: hole connections 1 passed 40862 held 1544
+    [plugin 10] still running after 1 s, inside: fd_sync  for 1008 ms
+    neighbour meanwhile: 261 calls, p50 291.00 us, p95 532.90 us, p99 725.40 us, slowest 1.4308ms; 9 others, 2340 calls, slowest 1.4221ms, all answered: true
+    stuck: true
+    stopped in 31.6µs, the waiting caller got (4.0003137s, Err("peer-gone: probe/v1 stopped"))
+    started again after 1.5156106s: Some(Running)
+    the fresh one read a local file 1.5163345s after the wish to start: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 300.00 us, p95 416.80 us, p99 452.70 us, slowest 500.8µs; 9 others, 711 calls, slowest 608.1µs, all answered: true
+    [plugin 10] came back after 60999 ms
+    the old one had ended after Some(54.2926958s) more
+    and it is still Some(Running)
+    relay: flow connections 0 passed 40862 held 1708
+## C$, hole, stuck in sync, the whole plugin process is killed
+    relay: flow connections 0 passed 40862 held 1708
+    relay: flow connections 1 passed 46405 held 1708
+    relay: hole connections 1 passed 46405 held 1708
+    [plugin 1] still running after 1 s, inside: fd_sync  for 1001 ms
+    stuck: true
+    killed: the call took (2.0028236s, Err("peer-gone: probe/v1 stopped")), the caller heard 182.4µs after the kill
+    a new process read a local file 12.376ms after the kill: Ok(1)
+    the old process was gone 60.0795529s after the kill: true
+    relay: flow connections 0 passed 46405 held 2016
+## C$, hole, stuck in close, only that plugin is stopped
+    neighbour before: 66 calls, p50 326.30 us, p95 453.50 us, p99 527.50 us, slowest 546.1µs; 9 others, 585 calls, slowest 599.6µs, all answered: true
+    relay: flow connections 0 passed 46405 held 2016
+    relay: flow connections 1 passed 51950 held 2016
+    relay: hole connections 1 passed 51950 held 2016
+    [plugin 10] still running after 1 s, inside: fd_close  for 1014 ms
+    neighbour meanwhile: 261 calls, p50 297.70 us, p95 498.50 us, p99 995.30 us, slowest 1.2924ms; 9 others, 2349 calls, slowest 1.3989ms, all answered: true
+    stuck: true
+    stopped in 45.8µs, the waiting caller got (4.0070578s, Err("peer-gone: probe/v1 stopped"))
+    started again after 1.5184178s: Some(Running)
+    the fresh one read a local file 1.5195262s after the wish to start: Ok(1)
+    neighbour while the old one is still leaving: 80 calls, p50 325.90 us, p95 486.90 us, p99 755.50 us, slowest 1.2605ms; 9 others, 711 calls, slowest 1.4788ms, all answered: true
+    [plugin 10] came back after 61072 ms
+    the old one had ended after Some(54.3469234s) more
+    and it is still Some(Running)
+    relay: flow connections 0 passed 51950 held 2124
+## C$, hole, stuck in close, the whole plugin process is killed
+    relay: flow connections 0 passed 51950 held 2124
+    relay: flow connections 1 passed 57495 held 2124
+    relay: hole connections 1 passed 57495 held 2124
     [plugin 1] still running after 1 s, inside: fd_close  for 1000 ms
     stuck: true
-    killed: the call took (2.0103133s, Err("peer-gone: probe/v1 stopped")), the caller heard 135.7µs after the kill
-    a new process read a local file 19.5239ms after the kill: Ok(1)
-    the old process was gone 60.1440768s after the kill: true
-    relay: flow connections 0 passed 20735 held 17670
-## reset, stuck in read, only that plugin is stopped
-    neighbour before: 66 calls, p50 390.60 us, p95 599.50 us, p99 888.00 us, slowest 1.345ms
-    relay: flow connections 0 passed 20735 held 17670
-    relay: flow connections 1 passed 23121 held 17670
-    relay: reset connections 0 passed 23121 held 17670
-    neighbour meanwhile: 263 calls, p50 368.80 us, p95 479.50 us, p99 700.60 us, slowest 829.3µs
+    killed: the call took (2.0066828s, Err("peer-gone: probe/v1 stopped")), the caller heard 167.8µs after the kill
+    a new process read a local file 13.7921ms after the kill: Ok(1)
+    the old process was gone 60.1040212s after the kill: true
+    relay: flow connections 0 passed 57495 held 2340
+
+relay: listening 18445
+## IPC$, reset, stuck in read, only that plugin is stopped
+    neighbour before: 65 calls, p50 313.50 us, p95 446.50 us, p99 530.80 us, slowest 959.5µs; 9 others, 576 calls, slowest 958.2µs, all answered: true
+    relay: flow connections 0 passed 1639 held 0
+    relay: flow connections 1 passed 4023 held 0
+    relay: reset connections 0 passed 4023 held 0
+    neighbour meanwhile: 260 calls, p50 282.40 us, p95 556.60 us, p99 682.60 us, slowest 1.1198ms; 9 others, 2331 calls, slowest 1.2435ms, all answered: true
     stuck: false
-    stopped in 21.1µs, the waiting caller got (1.0077ms, Err("io: I/O error (os error 29)"))
-    a fresh one read a local file after 4.5206ms: Ok(1)
-    neighbour while the old one is still leaving: 79 calls, p50 362.20 us, p95 466.00 us, p99 543.70 us, slowest 555.1µs
-    the old one had ended after Some(2.2µs) more
-    relay: flow connections 0 passed 23121 held 17670
-## reset, stuck in read, the whole plugin process is killed
-    relay: flow connections 0 passed 23121 held 17670
-    relay: flow connections 1 passed 25507 held 17670
-    relay: reset connections 0 passed 25507 held 17670
+    stopped in 57.5µs, the waiting caller got (500.4µs, Err("io: I/O error (os error 29)"))
+    started again after 1.9625ms: Some(Running)
+    the fresh one read a local file 2.9102ms after the wish to start: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 292.10 us, p95 501.70 us, p99 673.30 us, slowest 686.3µs; 9 others, 711 calls, slowest 704.9µs, all answered: true
+    the old one had ended after Some(1.4µs) more
+    and it is still Some(Running)
+    relay: flow connections 0 passed 4023 held 0
+## IPC$, reset, stuck in read, the whole plugin process is killed
+    relay: flow connections 0 passed 4023 held 0
+    relay: flow connections 1 passed 6407 held 0
+    relay: reset connections 0 passed 6407 held 0
     stuck: false
-    killed: the call took (650.7µs, Err("io: I/O error (os error 29)")), the caller heard 180.7µs after the kill
-    a new process read a local file 25.4882ms after the kill: Ok(1)
-    the old process was gone 25.7585ms after the kill: true
-    relay: flow connections 0 passed 25507 held 17670
-## reset, stuck in write, only that plugin is stopped
-    neighbour before: 66 calls, p50 360.80 us, p95 495.90 us, p99 756.60 us, slowest 2.7227ms
-    relay: flow connections 0 passed 25507 held 17670
-    relay: flow connections 1 passed 27895 held 17670
-    relay: reset connections 0 passed 27895 held 17670
-    neighbour meanwhile: 262 calls, p50 364.30 us, p95 751.00 us, p99 1976.40 us, slowest 5.5056ms
+    killed: the call took (418.2µs, Err("io: I/O error (os error 29)")), the caller heard 131.3µs after the kill
+    a new process read a local file 17.871ms after the kill: Ok(1)
+    the old process was gone 17.8929ms after the kill: true
+    relay: flow connections 0 passed 6407 held 0
+## IPC$, reset, stuck in write, only that plugin is stopped
+    neighbour before: 66 calls, p50 324.20 us, p95 484.90 us, p99 697.20 us, slowest 1.2527ms; 9 others, 594 calls, slowest 1.4111ms, all answered: true
+    relay: flow connections 0 passed 6407 held 0
+    relay: flow connections 1 passed 8793 held 0
+    relay: reset connections 0 passed 8793 held 0
+    neighbour meanwhile: 261 calls, p50 314.80 us, p95 484.80 us, p99 667.50 us, slowest 866.4µs; 9 others, 2340 calls, slowest 950.2µs, all answered: true
     stuck: false
-    stopped in 35.4µs, the waiting caller got (880.3µs, Err("io: I/O error (os error 29)"))
-    a fresh one read a local file after 10.7508ms: Ok(1)
-    neighbour while the old one is still leaving: 79 calls, p50 434.40 us, p95 2560.70 us, p99 5185.80 us, slowest 6.3477ms
-    the old one had ended after Some(1.2µs) more
-    relay: flow connections 0 passed 27895 held 17670
-## reset, stuck in write, the whole plugin process is killed
-    relay: flow connections 0 passed 27895 held 17670
-    relay: flow connections 1 passed 30283 held 17670
-    relay: reset connections 0 passed 30283 held 17670
+    stopped in 30.4µs, the waiting caller got (663.7µs, Err("io: I/O error (os error 29)"))
+    started again after 2.6293ms: Some(Running)
+    the fresh one read a local file 3.6794ms after the wish to start: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 314.90 us, p95 414.50 us, p99 455.10 us, slowest 515.8µs; 9 others, 711 calls, slowest 522.3µs, all answered: true
+    the old one had ended after Some(800ns) more
+    and it is still Some(Running)
+    relay: flow connections 0 passed 8793 held 0
+## IPC$, reset, stuck in write, the whole plugin process is killed
+    relay: flow connections 0 passed 8793 held 0
+    relay: flow connections 1 passed 11179 held 0
+    relay: reset connections 0 passed 11179 held 0
     stuck: false
-    killed: the call took (4.5946ms, Err("io: I/O error (os error 29)")), the caller heard 124.7µs after the kill
-    a new process read a local file 19.4222ms after the kill: Ok(1)
-    the old process was gone 19.7137ms after the kill: true
-    relay: flow connections 0 passed 30283 held 17670
-## reset, stuck in sync, only that plugin is stopped
-    neighbour before: 66 calls, p50 371.70 us, p95 553.20 us, p99 567.40 us, slowest 795.7µs
-    relay: flow connections 0 passed 30283 held 17670
-    relay: flow connections 1 passed 32669 held 17670
-    relay: reset connections 0 passed 32669 held 17670
-    neighbour meanwhile: 262 calls, p50 319.90 us, p95 501.90 us, p99 1375.70 us, slowest 4.7002ms
+    killed: the call took (401µs, Err("io: I/O error (os error 29)")), the caller heard 101.7µs after the kill
+    a new process read a local file 13.5942ms after the kill: Ok(1)
+    the old process was gone 13.615ms after the kill: true
+    relay: flow connections 0 passed 11179 held 0
+## IPC$, reset, stuck in sync, only that plugin is stopped
+    neighbour before: 66 calls, p50 315.40 us, p95 459.70 us, p99 546.30 us, slowest 671.9µs; 9 others, 594 calls, slowest 748.7µs, all answered: true
+    relay: flow connections 0 passed 11179 held 0
+    relay: flow connections 1 passed 13563 held 0
+    relay: reset connections 0 passed 13563 held 0
+    neighbour meanwhile: 262 calls, p50 326.70 us, p95 493.90 us, p99 691.00 us, slowest 1.2224ms; 9 others, 2349 calls, slowest 1.2129ms, all answered: true
     stuck: false
-    stopped in 36µs, the waiting caller got (910.3µs, Err("io: I/O error (os error 29)"))
-    a fresh one read a local file after 4.4805ms: Ok(1)
-    neighbour while the old one is still leaving: 79 calls, p50 315.20 us, p95 439.40 us, p99 549.60 us, slowest 613µs
-    the old one had ended after Some(900ns) more
-    relay: flow connections 0 passed 32669 held 17670
-## reset, stuck in sync, the whole plugin process is killed
-    relay: flow connections 0 passed 32669 held 17670
-    relay: flow connections 1 passed 35055 held 17670
-    relay: reset connections 0 passed 35055 held 17670
+    stopped in 42.3µs, the waiting caller got (522.9µs, Err("io: I/O error (os error 29)"))
+    started again after 3.3277ms: Some(Running)
+    the fresh one read a local file 4.3381ms after the wish to start: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 301.80 us, p95 437.60 us, p99 531.20 us, slowest 559.9µs; 9 others, 711 calls, slowest 637.2µs, all answered: true
+    the old one had ended after Some(700ns) more
+    and it is still Some(Running)
+    relay: flow connections 0 passed 13563 held 0
+## IPC$, reset, stuck in sync, the whole plugin process is killed
+    relay: flow connections 0 passed 13563 held 0
+    relay: flow connections 1 passed 15947 held 0
+    relay: reset connections 0 passed 15947 held 0
     stuck: false
-    killed: the call took (303.7µs, Err("io: I/O error (os error 29)")), the caller heard 147.1µs after the kill
-    a new process read a local file 14.9294ms after the kill: Ok(1)
-    the old process was gone 15.2141ms after the kill: true
-    relay: flow connections 0 passed 35055 held 17670
-## reset, stuck in close, only that plugin is stopped
-    neighbour before: 65 calls, p50 345.20 us, p95 531.80 us, p99 1114.20 us, slowest 1.5698ms
-    relay: flow connections 0 passed 35055 held 17670
-    relay: flow connections 1 passed 37443 held 17670
-    relay: reset connections 0 passed 37443 held 17670
-    neighbour meanwhile: 262 calls, p50 269.80 us, p95 451.80 us, p99 922.00 us, slowest 3.2315ms
+    killed: the call took (302.6µs, Err("io: I/O error (os error 29)")), the caller heard 82.8µs after the kill
+    a new process read a local file 12.5856ms after the kill: Ok(1)
+    the old process was gone 12.6121ms after the kill: true
+    relay: flow connections 0 passed 15947 held 0
+## IPC$, reset, stuck in close, only that plugin is stopped
+    neighbour before: 66 calls, p50 282.70 us, p95 461.20 us, p99 608.80 us, slowest 729.6µs; 9 others, 594 calls, slowest 896.2µs, all answered: true
+    relay: flow connections 0 passed 15947 held 0
+    relay: flow connections 1 passed 18333 held 0
+    relay: reset connections 0 passed 18333 held 0
+    neighbour meanwhile: 261 calls, p50 325.80 us, p95 643.30 us, p99 882.90 us, slowest 2.3959ms; 9 others, 2340 calls, slowest 2.3571ms, all answered: true
     stuck: false
-    stopped in 18.7µs, the waiting caller got (356.3µs, Ok(0))
-    a fresh one read a local file after 3.4055ms: Ok(1)
-    neighbour while the old one is still leaving: 79 calls, p50 265.50 us, p95 418.90 us, p99 632.10 us, slowest 640.3µs
-    the old one had ended after Some(500ns) more
-    relay: flow connections 0 passed 37443 held 17670
-## reset, stuck in close, the whole plugin process is killed
-    relay: flow connections 0 passed 37443 held 17670
-    relay: flow connections 1 passed 39831 held 17670
-    relay: reset connections 0 passed 39831 held 17670
+    stopped in 36.3µs, the waiting caller got (307.4µs, Ok(0))
+    started again after 2.5812ms: Some(Running)
+    the fresh one read a local file 3.6629ms after the wish to start: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 306.40 us, p95 514.70 us, p99 623.90 us, slowest 753.1µs; 9 others, 711 calls, slowest 814.1µs, all answered: true
+    the old one had ended after Some(2.1µs) more
+    and it is still Some(Running)
+    relay: flow connections 0 passed 18333 held 0
+## IPC$, reset, stuck in close, the whole plugin process is killed
+    relay: flow connections 0 passed 18333 held 0
+    relay: flow connections 1 passed 20719 held 0
+    relay: reset connections 0 passed 20719 held 0
     stuck: false
-    killed: the call took (299.6µs, Ok(0)), the caller heard 91.5µs after the kill
-    a new process read a local file 16.4442ms after the kill: Ok(1)
-    the old process was gone 16.7392ms after the kill: true
-    relay: flow connections 0 passed 39831 held 17670
+    killed: the call took (416.8µs, Ok(0)), the caller heard 129.7µs after the kill
+    a new process read a local file 44.4817ms after the kill: Ok(1)
+    the old process was gone 44.5023ms after the kill: true
+    relay: flow connections 0 passed 20719 held 0
+
+relay: listening 18445
+## C$, reset, stuck in open, only that plugin is stopped
+    neighbour before: 66 calls, p50 302.40 us, p95 487.20 us, p99 667.20 us, slowest 826.1µs; 9 others, 589 calls, slowest 834.1µs, all answered: true
+    relay: flow connections 0 passed 2057 held 0
+    relay: flow connections 1 passed 8022 held 0
+    relay: reset connections 0 passed 8022 held 0
+    neighbour meanwhile: 262 calls, p50 298.10 us, p95 651.20 us, p99 1080.40 us, slowest 1.3837ms; 9 others, 2349 calls, slowest 1.3858ms, all answered: true
+    stuck: false
+    stopped in 36.9µs, the waiting caller got (3.9658ms, Err("io: I/O error (os error 29)"))
+    started again after 3.5371ms: Some(Running)
+    the fresh one read a local file 4.6237ms after the wish to start: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 312.50 us, p95 499.40 us, p99 679.20 us, slowest 834.6µs; 9 others, 702 calls, slowest 1.206ms, all answered: true
+    the old one had ended after Some(700ns) more
+    and it is still Some(Running)
+    relay: flow connections 0 passed 8022 held 0
+## C$, reset, stuck in open, the whole plugin process is killed
+    relay: flow connections 0 passed 8022 held 0
+    relay: flow connections 1 passed 13148 held 0
+    relay: reset connections 0 passed 13148 held 0
+    stuck: false
+    killed: the call took (3.7874ms, Err("io: I/O error (os error 29)")), the caller heard 159.9µs after the kill
+    a new process read a local file 12.1127ms after the kill: Ok(1)
+    the old process was gone 12.1301ms after the kill: true
+    relay: flow connections 0 passed 13148 held 0
+## C$, reset, stuck in read, only that plugin is stopped
+    neighbour before: 66 calls, p50 277.80 us, p95 440.20 us, p99 506.20 us, slowest 525.4µs; 9 others, 585 calls, slowest 585.8µs, all answered: true
+    relay: flow connections 0 passed 13148 held 0
+    relay: flow connections 1 passed 18274 held 0
+    relay: reset connections 0 passed 18274 held 0
+    neighbour meanwhile: 262 calls, p50 288.10 us, p95 497.50 us, p99 835.00 us, slowest 1.4256ms; 9 others, 2358 calls, slowest 1.6305ms, all answered: true
+    stuck: false
+    stopped in 30.9µs, the waiting caller got (304.5µs, Ok(10))
+    started again after 3.0655ms: Some(Running)
+    the fresh one read a local file 3.6516ms after the wish to start: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 285.20 us, p95 523.00 us, p99 827.70 us, slowest 981.1µs; 9 others, 711 calls, slowest 1.0254ms, all answered: true
+    the old one had ended after Some(1.8µs) more
+    and it is still Some(Running)
+    relay: flow connections 0 passed 18274 held 0
+## C$, reset, stuck in read, the whole plugin process is killed
+    relay: flow connections 0 passed 18274 held 0
+    relay: flow connections 1 passed 23817 held 0
+    relay: reset connections 0 passed 23817 held 0
+    stuck: false
+    killed: the call took (199.5µs, Ok(10)), the caller heard 213.8µs after the kill
+    a new process read a local file 14.0605ms after the kill: Ok(1)
+    the old process was gone 14.0879ms after the kill: true
+    relay: flow connections 0 passed 23817 held 0
+## C$, reset, stuck in write, only that plugin is stopped
+    neighbour before: 66 calls, p50 300.90 us, p95 519.20 us, p99 633.20 us, slowest 740.4µs; 9 others, 594 calls, slowest 827.1µs, all answered: true
+    relay: flow connections 0 passed 23817 held 0
+    relay: flow connections 1 passed 28945 held 0
+    relay: reset connections 0 passed 28945 held 0
+    neighbour meanwhile: 262 calls, p50 323.70 us, p95 503.40 us, p99 860.90 us, slowest 1.7512ms; 9 others, 2358 calls, slowest 1.5768ms, all answered: true
+    stuck: false
+    stopped in 85.5µs, the waiting caller got (444.5µs, Ok(8192))
+    started again after 3.9822ms: Some(Running)
+    the fresh one read a local file 5.0659ms after the wish to start: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 317.40 us, p95 444.80 us, p99 669.10 us, slowest 1.6376ms; 9 others, 702 calls, slowest 1.977ms, all answered: true
+    the old one had ended after Some(2.4µs) more
+    and it is still Some(Running)
+    relay: flow connections 0 passed 28945 held 0
+## C$, reset, stuck in write, the whole plugin process is killed
+    relay: flow connections 0 passed 28945 held 0
+    relay: flow connections 1 passed 34073 held 0
+    relay: reset connections 0 passed 34073 held 0
+    stuck: false
+    killed: the call took (235.5µs, Ok(8192)), the caller heard 80.7µs after the kill
+    a new process read a local file 12.892ms after the kill: Ok(1)
+    the old process was gone 12.9114ms after the kill: true
+    relay: flow connections 0 passed 34073 held 0
+## C$, reset, stuck in sync, only that plugin is stopped
+    neighbour before: 66 calls, p50 301.20 us, p95 457.70 us, p99 666.20 us, slowest 801µs; 9 others, 594 calls, slowest 858.4µs, all answered: true
+    relay: flow connections 0 passed 34073 held 0
+    relay: flow connections 1 passed 39616 held 0
+    relay: reset connections 0 passed 39616 held 0
+    neighbour meanwhile: 262 calls, p50 296.40 us, p95 471.60 us, p99 592.80 us, slowest 644.5µs; 9 others, 2358 calls, slowest 1.1816ms, all answered: true
+    stuck: false
+    stopped in 35.7µs, the waiting caller got (476.1µs, Err("io: I/O error (os error 29)"))
+    started again after 3.6733ms: Some(Running)
+    the fresh one read a local file 4.6611ms after the wish to start: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 302.80 us, p95 491.90 us, p99 704.90 us, slowest 1.1126ms; 9 others, 702 calls, slowest 1.1143ms, all answered: true
+    the old one had ended after Some(1.1µs) more
+    and it is still Some(Running)
+    relay: flow connections 0 passed 39616 held 0
+## C$, reset, stuck in sync, the whole plugin process is killed
+    relay: flow connections 0 passed 39616 held 0
+    relay: flow connections 1 passed 44742 held 0
+    relay: reset connections 0 passed 44742 held 0
+    stuck: false
+    killed: the call took (618µs, Err("io: I/O error (os error 29)")), the caller heard 204.1µs after the kill
+    a new process read a local file 16.0234ms after the kill: Ok(1)
+    the old process was gone 16.0517ms after the kill: true
+    relay: flow connections 0 passed 44742 held 0
+## C$, reset, stuck in close, only that plugin is stopped
+    neighbour before: 66 calls, p50 318.00 us, p95 510.10 us, p99 655.60 us, slowest 696.4µs; 9 others, 585 calls, slowest 833.6µs, all answered: true
+    relay: flow connections 0 passed 44742 held 0
+    relay: flow connections 1 passed 49870 held 0
+    relay: reset connections 0 passed 49870 held 0
+    neighbour meanwhile: 262 calls, p50 313.50 us, p95 468.80 us, p99 577.30 us, slowest 863.8µs; 9 others, 2358 calls, slowest 811.2µs, all answered: true
+    stuck: false
+    stopped in 31.2µs, the waiting caller got (528.2µs, Ok(0))
+    started again after 3.1541ms: Some(Running)
+    the fresh one read a local file 4.1228ms after the wish to start: Ok(1)
+    neighbour while the old one is still leaving: 79 calls, p50 281.80 us, p95 443.50 us, p99 480.20 us, slowest 523.3µs; 9 others, 711 calls, slowest 572.3µs, all answered: true
+    the old one had ended after Some(1.3µs) more
+    and it is still Some(Running)
+    relay: flow connections 0 passed 49870 held 0
+## C$, reset, stuck in close, the whole plugin process is killed
+    relay: flow connections 0 passed 49870 held 0
+    relay: flow connections 1 passed 55415 held 0
+    relay: reset connections 0 passed 55415 held 0
+    stuck: false
+    killed: the call took (436.2µs, Ok(0)), the caller heard 155µs after the kill
+    a new process read a local file 97.0477ms after the kill: Ok(1)
+    the old process was gone 97.0721ms after the kill: true
+    relay: flow connections 0 passed 55415 held 0

@@ -1,23 +1,23 @@
 ## demo
 status: shout Some(Running), relay Some(Running), provider wasm
-typed call, WASM provider by turns: p50 87.00 us, p95 163.10 us, p99 205.90 us
+typed call, WASM provider by turns: p50 183.60 us, p95 276.30 us, p99 589.50 us
 A -> B -> A -> ... 8 hops: Ok(8)
-echo a list of 2000 numbers: p50 899.60 us, p95 1090.90 us, p99 1262.20 us
-same plugin answers while another call waits 300 ms (19 calls): p50 266.10 us, p95 480.00 us, p99 480.00 us
-stopped with a call in flight in 77.8µs, caller got Ok(Err("peer-gone"))
-whole run took 1.8119316s, plugin process 2.8 MB
+echo a list of 2000 numbers: p50 1585.40 us, p95 1884.40 us, p99 3617.60 us
+same plugin answers while another call waits 300 ms (19 calls): p50 436.10 us, p95 1066.10 us, p99 1066.10 us
+stopped with a call in flight in 49.1µs, caller got Ok(Err("peer-gone"))
+whole run took 2.9954396s, plugin process 3.0 MB
 
 ## flow
 plugin listened to a native feed, heard Ok(5) parts, hung up; native side stopped after Some(0ns)
-provider swapped to a plugin: listener got the full state again after 2.7087ms (4 older parts first), native watchers left Some(0)
-plugin stopped: listener is back on the native feed after 85.7µs
-listener gone: native side stopped after Some(15.5437ms)
+provider swapped to a plugin: listener got the full state again after 3.0786ms (4 older parts first), native watchers left Some(0)
+plugin stopped: listener is back on the native feed after 15.3091ms
+listener gone: native side stopped after Some(13.535ms)
 caller hung up on a plugin feed: 0 more calls from the plugin in the next 300 ms
-plugin stopped while streaming: caller got Ok(Err("peer-gone")) after 29.8µs
+plugin stopped while streaming: caller got Ok(Err("peer-gone")) after 48.3µs
 
 ## spin
     [plugin 1] stopped: all fuel consumed by WebAssembly
-endless loop ended after 352.2748ms with Ok(Err("peer-gone")); neighbour answered 21 calls meanwhile: p50 355.80 us, p95 421.90 us, p99 421.90 us, slowest Some(1.062ms)
+endless loop ended after 624.006ms with Ok(Err("peer-gone")); neighbour answered 40 calls meanwhile: p50 443.40 us, p95 1743.00 us, p99 9531.80 us, slowest Some(19.0738ms)
 
 ## killed
-plugin process killed: the waiting caller got Ok(Err("peer-gone")) after 2.033ms
+plugin process killed: the waiting caller got Ok(Err("peer-gone")) after 1.2504ms

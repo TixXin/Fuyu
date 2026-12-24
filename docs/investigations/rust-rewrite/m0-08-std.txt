@@ -2,7 +2,7 @@
     [plugin 1] stdout: println! from the plugin, 中文也行
     [plugin 1] stdout: print! without a line end
     [plugin 1] stderr: eprintln! from the plugin
-    [plugin 1] stderr: [src\probe.rs:58:5] 1 + 1 = 2
+    [plugin 1] stderr: [src\probe.rs:61:5] 1 + 1 = 2
   std, as written
     ok   print: see the lines above
     ok   HashMap: HashMap works
@@ -14,55 +14,55 @@
     ok   missing file: ErrorKind::NotFound
     ok   not supported, no panic: thread: Not supported (os error 58); net: operation not supported on this platform; program: operation not supported on this platform
     ok   env: args 0, PATH None, current_dir Ok("/")
-    all of it took 94.3769ms
+    all of it took 174.5915ms
   paths, all to the same 5-byte file; a.txt next to it has 1 byte
-    ok   /c/Users/tixxin/AppData/Local/Temp/fuyu-m0-08/名字 with space.txt: read: 5 bytes; file_name Some("名字 with space.txt"); is_absolute true; parent().join("a.txt"): 1 bytes
+    ok   C:/Users/tixxin/AppData/Local/Temp/fuyu-m0-08/名字 with space.txt: read: 5 bytes; file_name Some("名字 with space.txt"); is_absolute false; parent().join("a.txt"): 1 bytes
     ok   C:\Users\tixxin\AppData\Local\Temp\fuyu-m0-08\名字 with space.txt: read: 5 bytes; file_name Some("C:\\Users\\tixxin\\AppData\\Local\\Temp\\fuyu-m0-08\\名字 with space.txt"); is_absolute false; parent().join("a.txt"): No such file or directory (os error 44)
     ok   C:/Users/tixxin/AppData/Local/Temp/fuyu-m0-08/名字 with space.txt: read: 5 bytes; file_name Some("名字 with space.txt"); is_absolute false; parent().join("a.txt"): 1 bytes
     ok   C:\Users\tixxin\AppData\Local\Temp\fuyu-m0-08/名字 with space.txt: read: 5 bytes; file_name Some("名字 with space.txt"); is_absolute false; parent().join("a.txt"): 1 bytes
   time
-    ok   the clock: host 1798055332779..1798055332779, plugin 1798055332779
-    ok   300 ms later the plugin saw 311 ms go by
-    100000 Instant::now() took 10.7521ms, the clock moved 85367 times
-    ok   thread::sleep(200): plugin says 200 ms, host says 200 ms
-    loop until 50 ms went by (live clock): Ok(374214) after 50.3957ms
+    ok   the clock: host 1798085877776..1798085877776, plugin 1798085877776
+    ok   300 ms later the plugin saw 328 ms go by
+    100000 Instant::now() took 17.2681ms, the clock moved 100000 times
+    ok   thread::sleep(200): plugin says 200 ms, host says 201 ms
+    loop until 50 ms went by (live clock): Ok(304481) after 50.4389ms
   chance
     ok   random seed: 3 of 3 fresh instances differ
   things that end the plugin
     [plugin 6] stderr: 
-    [plugin 6] stderr: thread '<unnamed>' (1) panicked at src\probe.rs:167:20:
+    [plugin 6] stderr: thread '<unnamed>' (1) panicked at src\probe.rs:170:20:
     [plugin 6] stderr: 数据坏了: 42
     [plugin 6] stderr: note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
     [plugin 6] stopped: wasm `unreachable` instruction executed
-    panic: Err("peer-gone"); neighbour ok: 79 calls, p50 442.90 us, p95 845.80 us, p99 1193.20 us, slowest 3.6414ms
+    panic: Err("peer-gone"); neighbour ok: 80 calls, p50 438.40 us, p95 752.50 us, p99 823.60 us, slowest 3.5755ms
     [plugin 7] stderr: 
-    [plugin 7] stderr: thread '<unnamed>' (1) panicked at src\probe.rs:170:17:
+    [plugin 7] stderr: thread '<unnamed>' (1) panicked at src\probe.rs:173:17:
     [plugin 7] stderr: index out of bounds: the len is 0 but the index is 3
     [plugin 7] stderr: note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
     [plugin 7] stopped: wasm `unreachable` instruction executed
-    index: Err("peer-gone"); neighbour ok: 79 calls, p50 425.20 us, p95 688.60 us, p99 813.20 us, slowest 1.2816ms
+    index: Err("peer-gone"); neighbour ok: 79 calls, p50 429.70 us, p95 809.10 us, p99 1114.50 us, slowest 2.8751ms
     [plugin 8] stderr: 
     [plugin 8] stderr: thread '<unnamed>' (1) panicked at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/std/src/sys/paths/wasi.rs:44:5:
     [plugin 8] stderr: not supported by WASI yet
     [plugin 8] stderr: note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
     [plugin 8] stopped: wasm `unreachable` instruction executed
-    temp_dir: Err("peer-gone"); neighbour ok: 79 calls, p50 401.80 us, p95 571.70 us, p99 700.80 us, slowest 831.6µs
-    current_exe: Ok(0); neighbour ok: 79 calls, p50 417.60 us, p95 631.10 us, p99 814.30 us, slowest 880.9µs
+    temp_dir: Err("peer-gone"); neighbour ok: 80 calls, p50 361.90 us, p95 720.80 us, p99 886.50 us, slowest 1.3823ms
+    current_exe: Ok(0); neighbour ok: 80 calls, p50 385.40 us, p95 703.20 us, p99 845.60 us, slowest 1.895ms
     [plugin 10] stderr: 
     [plugin 10] stderr: thread '<unnamed>' (2) panicked at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/std/src/thread/functions.rs:131:29:
     [plugin 10] stderr: failed to spawn thread: Os { code: 58, kind: Unsupported, message: "Not supported" }
     [plugin 10] stderr: note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
     [plugin 10] stopped: wasm `unreachable` instruction executed
-    thread: Err("peer-gone"); neighbour ok: 79 calls, p50 425.60 us, p95 619.70 us, p99 686.20 us, slowest 874.5µs
+    thread: Err("peer-gone"); neighbour ok: 79 calls, p50 404.50 us, p95 565.20 us, p99 785.00 us, slowest 1.1989ms
     [plugin 11] stopped: Exited with i32 exit status 3
-    exit: Err("peer-gone"); neighbour ok: 80 calls, p50 449.30 us, p95 2323.50 us, p99 5336.50 us, slowest 10.4527ms
+    exit: Err("peer-gone"); neighbour ok: 79 calls, p50 463.00 us, p95 1105.10 us, p99 1409.30 us, slowest 1.8587ms
     [plugin 12] stopped: wasm `unreachable` instruction executed
-    abort: Err("peer-gone"); neighbour ok: 79 calls, p50 565.80 us, p95 1491.20 us, p99 1808.60 us, slowest 2.6606ms
+    abort: Err("peer-gone"); neighbour ok: 80 calls, p50 454.80 us, p95 968.80 us, p99 1183.20 us, slowest 1.9194ms
 ## clock frozen
     [plugin 1] stdout: println! from the plugin, 中文也行
     [plugin 1] stdout: print! without a line end
     [plugin 1] stderr: eprintln! from the plugin
-    [plugin 1] stderr: [src\probe.rs:58:5] 1 + 1 = 2
+    [plugin 1] stderr: [src\probe.rs:61:5] 1 + 1 = 2
   std, as written
     ok   print: see the lines above
     ok   HashMap: HashMap works
@@ -74,19 +74,19 @@
     ok   missing file: ErrorKind::NotFound
     ok   not supported, no panic: thread: Not supported (os error 58); net: operation not supported on this platform; program: operation not supported on this platform
     ok   env: args 0, PATH None, current_dir Ok("/")
-    all of it took 112.7497ms
+    all of it took 203.5879ms
   paths, all to the same 5-byte file; a.txt next to it has 1 byte
-    ok   /c/Users/tixxin/AppData/Local/Temp/fuyu-m0-08/名字 with space.txt: read: 5 bytes; file_name Some("名字 with space.txt"); is_absolute true; parent().join("a.txt"): 1 bytes
+    ok   C:/Users/tixxin/AppData/Local/Temp/fuyu-m0-08/名字 with space.txt: read: 5 bytes; file_name Some("名字 with space.txt"); is_absolute false; parent().join("a.txt"): 1 bytes
     ok   C:\Users\tixxin\AppData\Local\Temp\fuyu-m0-08\名字 with space.txt: read: 5 bytes; file_name Some("C:\\Users\\tixxin\\AppData\\Local\\Temp\\fuyu-m0-08\\名字 with space.txt"); is_absolute false; parent().join("a.txt"): No such file or directory (os error 44)
     ok   C:/Users/tixxin/AppData/Local/Temp/fuyu-m0-08/名字 with space.txt: read: 5 bytes; file_name Some("名字 with space.txt"); is_absolute false; parent().join("a.txt"): 1 bytes
     ok   C:\Users\tixxin\AppData\Local\Temp\fuyu-m0-08/名字 with space.txt: read: 5 bytes; file_name Some("名字 with space.txt"); is_absolute false; parent().join("a.txt"): 1 bytes
   time
-    ok   the clock: host 1798055341982..1798055341983, plugin 1798055341982
+    ok   the clock: host 1798085887244..1798085887244, plugin 1798085887244
     ok   300 ms later the plugin saw 308 ms go by
-    100000 Instant::now() took 7.2625ms, the clock moved 0 times
-    ok   thread::sleep(200): plugin says 200 ms, host says 200 ms
+    100000 Instant::now() took 9.0992ms, the clock moved 0 times
+    ok   thread::sleep(200): plugin says 200 ms, host says 201 ms
     [plugin 1] stopped: all fuel consumed by WebAssembly
-    loop until 50 ms went by (clock stands still in a batch): Err("peer-gone") after 198.1376ms
+    loop until 50 ms went by (clock stands still in a batch): Err("peer-gone") after 245.3849ms
   chance
     ok   random seed: 3 of 3 fresh instances differ
 0 checks failed
