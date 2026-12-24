@@ -112,6 +112,10 @@ windows-sys = "0.61"
 raw-window-handle = "0.6"
 tray-icon = { version = "0.27", default-features = false }
 windows-numerics = "0.3"
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+core-foundation = "0.10"
+core-graphics = "0.24"
+core-text = "21"
 futures = "0.3"
 security-framework = "3.7"
 log = "0.4"

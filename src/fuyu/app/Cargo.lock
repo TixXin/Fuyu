@@ -242,11 +242,17 @@ dependencies = [
 name = "app-kit"
 version = "0.1.0"
 dependencies = [
+ "core-foundation",
+ "core-graphics",
+ "core-text",
  "gpui",
  "gpui-base",
  "gpui_platform",
  "image",
  "jiff",
+ "tiny-skia",
+ "windows",
+ "windows-numerics",
 ]
 
 [[package]]

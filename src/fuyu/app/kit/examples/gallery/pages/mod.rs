@@ -6,6 +6,7 @@ mod empty;
 mod form;
 mod icon;
 mod image;
+mod image_annotate;
 mod input;
 mod list;
 pub use list::clip;
@@ -76,6 +77,7 @@ pub const ALL: &[Page] = &[
     page("metric", metric::states, &[]),
     page("progress", progress::states, &[]),
     page("image", image::states, &[]),
+    page("image_annotate", image_annotate::states, &["r"]),
     page("context_menu", context_menu::states, &["tab", "shift-f10", "down", "down"]),
     page("popover", popover::states, &["tab"]),
     page("popover_middle", popover::middle, &[]),
