@@ -72,6 +72,10 @@ pub fn ancestors() -> Vec<Ancestor> {
 }
 
 /// The Windows system folder; `None` elsewhere.
+pub fn git_bash() -> Option<std::path::PathBuf> {
+    None
+}
+
 pub fn system_directory() -> Option<String> {
     None
 }

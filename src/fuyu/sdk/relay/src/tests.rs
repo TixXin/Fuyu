@@ -1,8 +1,9 @@
 use std::time::Duration;
 
 use crate::message::{Request, VERSION, new_id};
-use crate::pending::{Arrival, Pending, Refusal, digest};
-use crate::{bash_hook, home_of_program, plain_hook, qwen_hook};
+use crate::pending::{Arrival, Card, Pending, Refusal, digest};
+use crate::{Buttons, Decision, Summary, bash_hook, home_of_program, plain_hook, qwen_hook};
+use serde_json::{Value, json};
 
 const LONG: Duration = Duration::from_secs(120);
 
@@ -26,7 +27,7 @@ fn a_reconnect_keeps_the_card_and_its_clock() {
     pending.away(&asked.id, 5_000);
     assert!(matches!(pending.arrive(&asked, 9_000), Arrival::Again));
     assert!(pending.lapsed(60_000).is_empty());
-    assert_eq!(pending.decide(&asked.id, &card.digest, None, 121_000), Err(Refusal::Late));
+    assert_eq!(pending.decide(&asked.id, &card.digest, Decision::HandBack, 121_000), Err(Refusal::Late));
     assert_eq!(pending.lapsed(121_000), vec![asked.id.clone()]);
 }
 
@@ -36,7 +37,7 @@ fn a_relay_that_stays_away_loses_its_card() {
     let asked = request("ls");
     pending.arrive(&asked, 1_000);
     pending.away(&asked.id, 2_000);
-    assert_eq!(pending.decide(&asked.id, &digest(&asked), None, 3_000), Err(Refusal::Away));
+    assert_eq!(pending.decide(&asked.id, &digest(&asked), Decision::HandBack, 3_000), Err(Refusal::Away));
     assert!(pending.lapsed(16_000).is_empty());
     assert_eq!(pending.lapsed(17_000), vec![asked.id.clone()]);
     assert!(matches!(pending.arrive(&asked, 18_000), Arrival::Answered(None)));
@@ -51,11 +52,11 @@ fn an_id_cannot_be_used_for_other_content_or_twice() {
     changed.body = b"rm -rf /".to_vec();
     assert!(matches!(pending.arrive(&changed, 1), Arrival::Refused));
     assert_ne!(digest(&changed), card.digest);
-    pending.decide(&asked.id, &card.digest, Some(b"allow".to_vec()), 2).unwrap();
+    pending.decide(&asked.id, &card.digest, Decision::Answer(b"allow".to_vec()), 2).unwrap();
     assert!(matches!(pending.arrive(&asked, 3), Arrival::Answered(Some(answer)) if answer == b"allow"));
     pending.delivered(&asked.id);
     assert!(matches!(pending.arrive(&asked, 4), Arrival::Refused));
-    assert_eq!(pending.decide(&asked.id, &card.digest, None, 5), Err(Refusal::Settled));
+    assert_eq!(pending.decide(&asked.id, &card.digest, Decision::HandBack, 5), Err(Refusal::Settled));
 }
 
 #[test]
@@ -98,4 +99,129 @@ fn only_a_relay_in_bin_has_a_home() {
     let home = std::path::Path::new("x").join("home");
     assert_eq!(home_of_program(&home.join("bin").join("fuyu.exe")), Some(home.clone()));
     assert_eq!(home_of_program(&home.join("fuyu.exe")), None);
+}
+
+fn asked(agent: &str, body: &Value) -> Request {
+    Request { args: vec![agent.to_owned()], body: body.to_string().into_bytes(), ..request("") }
+}
+
+fn command() -> Value {
+    json!({ "session_id": "s", "cwd": "D:/work", "tool_name": "Bash", "tool_input": { "command": "ls -a" } })
+}
+
+fn carded(request: &Request) -> (Pending, Card) {
+    let mut pending = Pending::new(None, LONG);
+    let Arrival::New(card) = pending.arrive(request, 0) else { panic!("no card") };
+    (pending, *card)
+}
+
+fn said(agent: &str, body: &Value, decision: Decision) -> Option<Value> {
+    let request = asked(agent, body);
+    let (mut pending, card) = carded(&request);
+    pending.decide(&request.id, &card.digest, decision, 1).unwrap();
+    pending.answer(&request.id).unwrap().map(|bytes| serde_json::from_slice(&bytes).unwrap())
+}
+
+#[test]
+fn a_card_reads_the_request_for_the_island() {
+    let (_, card) = carded(&asked("claudeCode", &command()));
+    let summary = Summary { agent: "claudeCode".into(), tool: "Bash".into(), text: "ls -a".into(), folder: "D:/work".into() };
+    assert!(card.show);
+    assert_eq!(card.summary, summary);
+    assert_eq!(card.buttons, Buttons { allow: true, deny: true });
+    let text = |input: Value| {
+        let body = json!({ "session_id": "s", "tool_name": "T", "tool_input": input });
+        carded(&asked("codex", &body)).1.summary.text
+    };
+    assert_eq!(text(json!({ "command": ["bash", "-lc", "ls"] })), "bash -lc ls");
+    assert_eq!(text(json!({ "file_path": "a.rs", "new_string": "x" })), "a.rs");
+    assert_eq!(text(json!({ "anything": 1 })), "");
+}
+
+#[test]
+fn every_agent_gets_its_own_words() {
+    let allow = json!({ "hookSpecificOutput": {
+        "hookEventName": "PermissionRequest", "decision": { "behavior": "allow" } } });
+    let deny = |reason: &str| {
+        json!({ "hookSpecificOutput": {
+            "hookEventName": "PermissionRequest", "decision": { "behavior": "deny", "message": reason } } })
+    };
+    for agent in ["claudeCode", "codex", "workbuddy", "qoder", "codebuddy", "qwen", "zcode"] {
+        assert_eq!(said(agent, &command(), Decision::Allow), Some(allow.clone()), "{agent}");
+        assert_eq!(said(agent, &command(), Decision::Deny(None)), Some(deny("Denied in Fuyu")), "{agent}");
+        assert_eq!(said(agent, &command(), Decision::Deny(Some(" not now ".into()))), Some(deny("not now")));
+        assert_eq!(said(agent, &command(), Decision::HandBack), None, "{agent}");
+    }
+    for agent in ["trae", "traeCn", "droid"] {
+        let permission =
+            |decision| said(agent, &command(), decision).unwrap()["hookSpecificOutput"]["permissionDecision"].clone();
+        assert_eq!(permission(Decision::Allow), "allow");
+        assert_eq!(permission(Decision::Deny(None)), "deny");
+        assert_eq!(permission(Decision::HandBack), "ask");
+    }
+    assert_eq!(said("dsh", &command(), Decision::Allow).unwrap()["outcome"], "allowed-once");
+    assert_eq!(said("dsh", &command(), Decision::Deny(None)).unwrap()["outcome"], "rejected");
+    assert_eq!(said("copilot", &command(), Decision::Allow), Some(json!({ "behavior": "allow" })));
+    assert_eq!(said("copilot", &command(), Decision::Deny(None)).unwrap()["behavior"], "deny");
+}
+
+#[test]
+fn an_allowed_plan_carries_its_text_back() {
+    let plan = json!({ "session_id": "s", "tool_name": "ExitPlanMode", "tool_input": { "plan": "do it" } });
+    let allowed = said("claudeCode", &plan, Decision::Allow).unwrap();
+    assert_eq!(allowed["hookSpecificOutput"]["decision"]["updatedInput"], json!({ "plan": "do it" }));
+    let other = said("qwen", &plan, Decision::Allow).unwrap();
+    assert_eq!(other["hookSpecificOutput"]["decision"], json!({ "behavior": "allow" }));
+}
+
+#[test]
+fn what_cannot_be_allowed_is_refused_and_can_still_be_handed_back() {
+    let question = json!({ "session_id": "s", "tool_name": "AskUserQuestion", "tool_input": {} });
+    let mut asks_later = asked("claudeCode", &command());
+    asks_later.args.push("question".to_owned());
+    let mut another_channel = asked("claudeCode", &command());
+    another_channel.channel = "ask".to_owned();
+    let mut broken = asked("claudeCode", &command());
+    broken.body = b"not json".to_vec();
+    for (refused, shown) in [
+        (asked("claudeCode", &question), false),
+        (asked("cursor", &command()), false),
+        (asks_later, false),
+        (another_channel, false),
+        (asked("claudeCode", &json!({ "session_id": "s" })), true),
+        (asked("someoneElse", &command()), true),
+        (broken, true),
+    ] {
+        let (mut pending, card) = carded(&refused);
+        assert_eq!(card.show, shown, "{refused:?}");
+        assert_eq!(card.buttons, Buttons::default(), "{refused:?}");
+        let allow = pending.decide(&refused.id, &card.digest, Decision::Allow, 1);
+        assert_eq!(allow, Err(Refusal::Unsupported));
+        let deny = pending.decide(&refused.id, &card.digest, Decision::Deny(None), 1);
+        assert_eq!(deny, Err(Refusal::Unsupported));
+        pending.decide(&refused.id, &card.digest, Decision::HandBack, 1).unwrap();
+        assert_eq!(pending.answer(&refused.id), Some(None));
+    }
+}
+
+#[test]
+fn codex_reviewing_its_own_approvals_gets_no_card() {
+    let path = std::env::temp_dir().join(format!("fuyu-relay-rollout-{}.jsonl", new_id().unwrap()));
+    let context = |policy: &str, reviewer: &str| {
+        let payload = json!({ "approval_policy": policy, "approvals_reviewer": reviewer });
+        format!("{}\n", json!({ "type": "turn_context", "payload": payload }))
+    };
+    let mut body = command();
+    body["transcript_path"] = json!(path.to_string_lossy());
+    for (rollout, shown) in [
+        (context("on-request", "user"), true),
+        (context("on-request", "auto_review"), false),
+        (context("never", "user"), false),
+        (context("never", "user") + &context("on-request", "user"), true),
+    ] {
+        std::fs::write(&path, rollout).unwrap();
+        assert_eq!(carded(&asked("codex", &body)).1.show, shown);
+        assert!(carded(&asked("claudeCode", &body)).1.show);
+    }
+    std::fs::remove_file(&path).unwrap();
 }

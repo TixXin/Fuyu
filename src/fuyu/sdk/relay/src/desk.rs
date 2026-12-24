@@ -29,7 +29,10 @@ pub enum Event {
 /// What the user chose.
 #[derive(Debug, Clone)]
 pub enum Decision {
-    /// Bytes printed to the agent's hook.
+    Allow,
+    /// With the reason the agent is told, or a plain one.
+    Deny(Option<String>),
+    /// Bytes printed to the agent's hook, for a caller that writes the agent's reply itself.
     Answer(Vec<u8>),
     /// The agent asks the user itself.
     HandBack,
@@ -79,11 +82,7 @@ impl Desk {
 
     /// Answers the card `id`; `shown` is the digest of the content the user saw.
     pub fn decide(&self, id: &str, shown: &str, decision: Decision) -> Result<(), Refusal> {
-        let answer = match decision {
-            Decision::Answer(bytes) => Some(bytes),
-            Decision::HandBack => None,
-        };
-        self.lock().decide(id, shown, answer, now_ms())
+        self.lock().decide(id, shown, decision, now_ms())
     }
 
     /// Call when the user quits: every waiting request goes back to its terminal at once,
@@ -122,7 +121,7 @@ impl Desk {
         let arrival = self.lock().arrive(&request, now_ms());
         match arrival {
             Arrival::New(card) => {
-                if events.send(Event::Card(Box::new(card))).is_err() {
+                if events.send(Event::Card(card)).is_err() {
                     return;
                 }
             }

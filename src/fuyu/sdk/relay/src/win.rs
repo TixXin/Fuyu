@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io::{self, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -340,6 +340,27 @@ fn started(process: u32) -> Option<u64> {
     let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
     let ok = unsafe { GetProcessTimes(handle.0, &mut created, &mut exited, &mut kernel, &mut user) };
     (ok != 0).then(|| (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime))
+}
+
+/// The Git Bash that agents such as Claude Code run hooks with, when there is one.
+pub fn git_bash() -> Option<PathBuf> {
+    let absolute = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|path| path.is_absolute());
+    let mut candidates: Vec<PathBuf> = absolute("CLAUDE_CODE_GIT_BASH_PATH").into_iter().collect();
+    if let Some(root) = absolute("EXEPATH") {
+        candidates.push(root.join("bin").join("bash.exe"));
+        candidates.push(root.join("bash.exe"));
+    }
+    if let Some(git) = git() {
+        candidates.extend(git.ancestors().skip(1).take(4).map(|dir| dir.join("bin").join("bash.exe")));
+    }
+    candidates.into_iter().find(|path| path.is_file())
+}
+
+fn git() -> Option<PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join("git.exe"))
+        .find(|path| path.is_file())
 }
 
 /// The Windows system folder, such as `C:\Windows\system32`.

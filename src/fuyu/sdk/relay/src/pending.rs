@@ -6,6 +6,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::agents::{self, Buttons, Reading, Summary};
+use crate::desk::Decision;
 use crate::message::{Request, hex};
 
 const PERSISTED: &str = "relay-pending.json";
@@ -19,6 +21,11 @@ pub struct Card {
     pub digest: String,
     pub arrived_ms: u64,
     pub deadline_ms: u64,
+    /// When false, hand it back at once without showing a card: a question, Codex reviewing its
+    /// own approvals, or an agent that must ask in its own window.
+    pub show: bool,
+    pub summary: Summary,
+    pub buttons: Buttons,
 }
 
 /// Why an answer was not given to the agent.
@@ -30,6 +37,8 @@ pub enum Refusal {
     Settled,
     /// Its relay is not connected, so nobody would get the answer.
     Away,
+    /// The card's [`Buttons`] do not offer this one.
+    Unsupported,
 }
 
 #[derive(Debug)]
@@ -47,7 +56,7 @@ struct Entry {
 
 #[derive(Debug)]
 pub(crate) enum Arrival {
-    New(Card),
+    New(Box<Card>),
     Again,
     Answered(Option<Vec<u8>>),
     Refused,
@@ -120,15 +129,16 @@ impl Pending {
         if now_ms >= deadline_ms {
             return Arrival::Refused;
         }
-        let card = Card { request: request.clone(), digest, arrived_ms, deadline_ms };
+        let Reading { show, summary, buttons } = agents::read(request);
+        let card = Card { request: request.clone(), digest, arrived_ms, deadline_ms, show, summary, buttons };
         self.entries.insert(request.id.clone(), Entry { card: card.clone(), state: State::Waiting { away_since_ms: None } });
         self.order.push(request.id.clone());
         self.forget();
         self.save();
-        Arrival::New(card)
+        Arrival::New(Box::new(card))
     }
 
-    pub fn decide(&mut self, id: &str, shown: &str, answer: Option<Vec<u8>>, now_ms: u64) -> Result<(), Refusal> {
+    pub fn decide(&mut self, id: &str, shown: &str, decision: Decision, now_ms: u64) -> Result<(), Refusal> {
         let entry = self.entries.get_mut(id).ok_or(Refusal::Unknown)?;
         if entry.card.digest != shown {
             return Err(Refusal::OtherContent);
@@ -141,7 +151,7 @@ impl Pending {
         if now_ms >= entry.card.deadline_ms {
             return Err(Refusal::Late);
         }
-        entry.state = State::Answered(answer);
+        entry.state = State::Answered(answer(&entry.card, decision)?);
         self.save();
         Ok(())
     }
@@ -150,7 +160,7 @@ impl Pending {
         let mut told = Vec::new();
         for (id, entry) in &mut self.entries {
             if let State::Waiting { away_since_ms } = entry.state {
-                entry.state = State::Answered(None);
+                entry.state = State::Answered(answer(&entry.card, Decision::HandBack).ok().flatten());
                 if away_since_ms.is_none() {
                     told.push(id.clone());
                 }
@@ -221,5 +231,18 @@ impl Pending {
         if fs::write(&temporary, bytes).is_ok() {
             fs::rename(temporary, file).ok();
         }
+    }
+}
+
+fn answer(card: &Card, decision: Decision) -> Result<Option<Vec<u8>>, Refusal> {
+    let offered = |offered: bool, bytes: Option<Vec<u8>>| match bytes.filter(|_| offered) {
+        Some(bytes) => Ok(Some(bytes)),
+        None => Err(Refusal::Unsupported),
+    };
+    match decision {
+        Decision::Allow => offered(card.buttons.allow, agents::allow(&card.request)),
+        Decision::Deny(reason) => offered(card.buttons.deny, agents::deny(&card.request, reason.as_deref())),
+        Decision::Answer(bytes) => Ok(Some(bytes)),
+        Decision::HandBack => Ok(agents::hand_back(&card.request).filter(|_| card.show)),
     }
 }
