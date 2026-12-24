@@ -1,0 +1,281 @@
+//! `clipboard-history/v1`: the record of what was copied, kept by the clipboard history plugin.
+//!
+//! The system clipboard itself is `clipboard/v1`. Content marked as not to be recorded never
+//! reaches this record. An entry that looks like a secret is [`Entry::masked`]: its text and note
+//! are not handed out here, [`History::copy`] still puts it on the clipboard.
+
+mod fake;
+
+use fuyu_api::service;
+use serde::{Deserialize, Serialize};
+
+pub use fake::FakeHistory;
+
+/// The service name.
+pub const SERVICE: &str = "clipboard-history/v1";
+/// The most entries one [`List`] answers.
+pub const PAGE: u32 = 50;
+/// The most ids one call takes; the rest are ignored.
+pub const MAX_IDS: usize = 1_000;
+
+/// What an entry holds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Kind {
+    /// Text, possibly with HTML beside it.
+    #[default]
+    Text,
+    /// A picture.
+    Image,
+    /// One or more files.
+    Files,
+}
+
+/// The size of a picture entry.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Picture {
+    /// Pixels across.
+    pub width: u32,
+    /// Pixels down.
+    pub height: u32,
+    /// Bytes of the PNG.
+    pub byte_size: u64,
+}
+
+/// One entry as it is listed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Entry {
+    /// Stays the same for the life of the entry.
+    pub id: String,
+    /// What it holds.
+    pub kind: Kind,
+    /// When it was first recorded, milliseconds since the Unix epoch.
+    pub created_at: i64,
+    /// When it was last copied.
+    pub copied_at: i64,
+    /// Kept until the user removes it.
+    pub favorite: bool,
+    /// Looks like a secret: `preview` shows the first characters only.
+    pub masked: bool,
+    /// The text was longer than the user's limit and was cut.
+    pub truncated: bool,
+    /// One line to show.
+    pub preview: String,
+    /// The user's note.
+    pub note: String,
+    /// The user's tags, without `#`.
+    pub tags: Vec<String>,
+    /// The program it came from.
+    pub source: Option<String>,
+    /// For [`Kind::Image`].
+    pub picture: Option<Picture>,
+    /// For [`Kind::Files`], full paths with forward slashes.
+    pub files: Vec<String>,
+}
+
+/// Which entries to list.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Only {
+    /// Every entry.
+    #[default]
+    All,
+    /// Favorites.
+    Favorites,
+    /// Pictures.
+    Images,
+    /// Files.
+    Files,
+    /// Text that is one web address.
+    Links,
+    /// Text that is one color.
+    Colors,
+}
+
+/// Ask for entries, newest first.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct List {
+    /// The words of the search box, `#tag` and `/img` style rules included; empty for all.
+    pub query: String,
+    /// Which sort of entry.
+    pub only: Only,
+    /// Skip this many.
+    pub offset: u32,
+    /// At most this many; `0` or more than [`PAGE`] means [`PAGE`].
+    pub limit: u32,
+}
+
+/// What [`List`] found.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Listing {
+    /// The entries asked for.
+    pub entries: Vec<Entry>,
+    /// How many there are in all.
+    pub total: u32,
+}
+
+/// One entry.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Id {
+    /// [`Entry::id`].
+    pub id: String,
+}
+
+/// Several entries.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ids {
+    /// [`Entry::id`], at most [`MAX_IDS`].
+    pub ids: Vec<String>,
+}
+
+/// An entry with its content.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Detail {
+    /// The entry.
+    pub entry: Entry,
+    /// The whole text of a text entry; `None` for a masked one.
+    pub text: Option<String>,
+    /// The HTML beside the text.
+    pub html: Option<String>,
+}
+
+/// Put an entry back on the system clipboard.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CopyEntry {
+    /// [`Entry::id`].
+    pub id: String,
+    /// Leave the HTML out.
+    pub plain: bool,
+}
+
+/// Make entries favorites, or stop.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SetFavorite {
+    /// [`Entry::id`], at most [`MAX_IDS`].
+    pub ids: Vec<String>,
+    /// Whether they are favorites afterwards.
+    pub favorite: bool,
+}
+
+/// Write the note of an entry. Words starting with `#` become its tags.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SetNote {
+    /// [`Entry::id`].
+    pub id: String,
+    /// The note and tags as typed; empty removes both.
+    pub note: String,
+}
+
+/// Replace the text of a text entry. The HTML beside it is dropped.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct EditText {
+    /// [`Entry::id`].
+    pub id: String,
+    /// The new text; it cannot be empty.
+    pub text: String,
+}
+
+/// How many entries a call changed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Count {
+    /// The number.
+    pub count: u32,
+}
+
+/// Stop recording for a while.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pause {
+    /// From 1 to 1440; `None` until [`History::resume`].
+    pub minutes: Option<u32>,
+}
+
+/// Whether the record is being kept.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Status {
+    /// Recording is switched on in the settings.
+    pub enabled: bool,
+    /// Paused right now.
+    pub paused: bool,
+    /// When the pause ends; `None` when not paused or paused without an end.
+    pub paused_until_ms: Option<i64>,
+    /// Entries kept.
+    pub count: u32,
+    /// How many of them are favorites.
+    pub favorites: u32,
+}
+
+/// Something new was recorded. It never carries the content.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Recorded {
+    /// [`Entry::id`].
+    pub id: String,
+    /// What it holds.
+    pub kind: Kind,
+    /// When.
+    pub copied_at: i64,
+    /// Bytes of the text or the PNG.
+    pub bytes: u64,
+    /// How many files.
+    pub files: u32,
+    /// Looks like a secret.
+    pub masked: bool,
+    /// The program it came from.
+    pub source: Option<String>,
+}
+
+/// The record is different now: list again.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Changed {
+    /// When.
+    pub at_ms: i64,
+    /// Entries kept.
+    pub count: u32,
+    /// The newest entry.
+    pub latest: Option<String>,
+}
+
+service! {
+    /// The record of what was copied. Calls fail with `not-ready` while it is still being read.
+    pub trait History as HistoryV1 = "clipboard-history/v1" {
+        /// Search and list.
+        async fn list(List) -> Listing;
+        /// One entry with its content.
+        async fn get(Id) -> Detail;
+        /// Put an entry back on the system clipboard.
+        async fn copy(CopyEntry) -> ();
+        /// Keep entries, or stop keeping them.
+        async fn set_favorite(SetFavorite) -> Count;
+        /// Remove entries. Favorites stay: stop keeping them first.
+        async fn remove(Ids) -> Count;
+        /// Bring back what was removed in the last ten seconds.
+        async fn restore(()) -> Count;
+        /// Write a note and tags.
+        async fn set_note(SetNote) -> Entry;
+        /// Replace the text.
+        async fn edit(EditText) -> Entry;
+        /// Remove everything that is not a favorite.
+        async fn clear(()) -> Count;
+        /// Stop recording for a while.
+        async fn pause(Pause) -> Status;
+        /// Record again.
+        async fn resume(()) -> Status;
+        /// Whether the record is being kept, and how big it is.
+        async fn status(()) -> Status;
+        /// Something new was recorded.
+        event recorded -> Recorded;
+        /// The record is different now.
+        event changed -> Changed;
+    }
+}
