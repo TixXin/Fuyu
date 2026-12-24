@@ -252,6 +252,7 @@ last_reviewed: 2026-12-23
 重写以这五份为准，做完一条勾一条：[外壳](shell.md)、[效率](productivity.md)、[AI 会话和消息](agents-and-messages.md)、[截图、AI 和媒体](capture-ai-media.md)、[数据和契约](data-and-contracts.md)。开工建插件文件夹时，把对应条目抄进它自己的 `CHECKLIST.md`，每个插件对着哪几节，看细稿最后的接口表。
 
 - **按插件单独写的 17 份**，在 `checklists/`：[GitHub 问题](checklists/github-issues.md)、[闹钟和番茄钟](checklists/alarm-pomodoro.md)、[天气](checklists/weather.md)、[文件搜索](checklists/file-search.md)、[会话历史](checklists/agent-history.md)、[截图图床](checklists/image-host.md)、[提词器](checklists/teleprompter.md)、[窗口分屏](checklists/window-snap.md)、[自选股](checklists/stock.md)、[外部存储](checklists/external-storage.md)、[倒数日](checklists/countdown.md)、[下班倒计时](checklists/off-work-countdown.md)、[浏览器书签](checklists/bookmarks.md)、[全能计算器](checklists/calculator.md)、[世界时钟](checklists/world-clock.md)、[手机远控](checklists/mobile-bridge.md)、[Antigravity 审批](checklists/antigravity-approval.md)。
+- **岛的行为，新旧逐条对过的一份**：[岛的行为：新旧对照表](checklists/shell-behaviour.md)。外壳那份的 1、1b、2、4、9 到 12 节，哪条已一样、哪条规则有了没接上、哪条漏了，末尾有按严重程度排的补漏表。
 - **还没有清单、开工前要先补的**：主程序里的三样：指纹验证，Mac 切桌面时的扫光，Mac 应用菜单和误按 ⌘Q。
 - **清单跟到哪**：五份都补到了旧版的 `b2ed0c930`（和旧版分开以后的提交号，要到旧版仓库里查）。以前列在这里的过时处（插件设置和小存储、官方插件自己的文件、手机名单、倒数日的重复、截图和录屏三处）都已改进清单。旧版以后再修，修的那个提交要顺手改对应的一条，再并到这边。
 - **和「没有权限」冲突、要划掉或改写的**，各份细稿里单独列了表。
