@@ -669,7 +669,7 @@ fn private_content_is_read_only_on_request_and_the_request_is_logged() {
     assert_eq!(traced.len(), 1);
     assert_eq!(
         (traced[0].plugin.as_str(), traced[0].what),
-        (PLUGIN, What::OtherSecret)
+        (PLUGIN, What::Clipboard)
     );
     assert!(!traced[0].detail.contains(SECRET));
 }
@@ -1200,7 +1200,7 @@ fn a_plugin_can_hold_the_clipboard_only_so_long_each_minute() {
     assert!(
         traced
             .iter()
-            .all(|one| one.what == What::OtherSecret && !one.plugin.is_empty())
+            .all(|one| one.what == What::Clipboard && !one.plugin.is_empty())
     );
 }
 

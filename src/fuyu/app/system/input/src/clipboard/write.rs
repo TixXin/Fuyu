@@ -111,7 +111,7 @@ fn existing(shared: &Shared, writer: &str, path: &str) -> Result<String> {
         record_file(&shared.trace, writer, Touch::Read, &named);
     }
     if wanted.symlink_metadata().is_err() {
-        return Err(Error::not_found(format!("{path} is not there")));
+        return Err(Error::not_found("one of the files is not there"));
     }
     Ok(named)
 }
@@ -121,7 +121,8 @@ fn file(shared: &Shared, writer: &str, path: &str) -> Result<Vec<u8>> {
     if !wanted.is_absolute() {
         return Err(Error::invalid("a file needs its full path"));
     }
-    let missing = |error: std::io::Error| Error::not_found(format!("{path}: {error}"));
+    let missing =
+        |error: std::io::Error| Error::not_found(format!("the file cannot be read: {error}"));
     if !writer.is_empty() {
         record_file(&shared.trace, writer, Touch::Read, &to_slash(&wanted));
     }

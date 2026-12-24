@@ -63,8 +63,8 @@ use self::{
 };
 
 const EXPIRY_CHECK: Duration = Duration::from_secs(10);
-const BORROWED: &str = "clipboard: borrowed it";
-const READ_PRIVATE: &str = "clipboard: read content marked not to be recorded";
+const BORROWED: &str = "borrowed it";
+const READ_PRIVATE: &str = "read content marked not to be recorded";
 
 pub struct Gate {
     last: u64,
@@ -272,7 +272,7 @@ impl Clipboard {
         };
         let seen = look(shared, want)?;
         if seen.private && request.include_private && !owner.is_empty() {
-            record(&shared.trace, owner, What::OtherSecret, READ_PRIVATE);
+            record(&shared.trace, owner, What::Clipboard, READ_PRIVATE);
         }
         let written_by = lock(&shared.gate).writer_of(seen.version);
         let entry = Entry {
@@ -368,7 +368,7 @@ impl Clipboard {
         }
         let loan = self.borrow(owner)?;
         if !owner.is_empty() {
-            record(&shared.trace, owner, What::OtherSecret, BORROWED);
+            record(&shared.trace, owner, What::Clipboard, BORROWED);
         }
         let budget = Arc::clone(&self.inner.budget);
         let charge = Charge::start(budget, Arc::clone(&shared.clock), owner);
