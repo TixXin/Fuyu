@@ -1,0 +1,15 @@
+[level]
+volume = "Volume {percent}%"
+brightness = "Brightness {percent}%"
+muted = "Muted"
+muted_short = "Off"
+
+[caps]
+on = "Caps Lock On"
+off = "Caps Lock Off"
+
+[device]
+camera = "{apps} using the camera; click for privacy settings"
+camera_unnamed = "Camera in use; click for privacy settings"
+microphone = "{apps} using the microphone; click for privacy settings"
+microphone_unnamed = "Microphone in use; click for privacy settings"

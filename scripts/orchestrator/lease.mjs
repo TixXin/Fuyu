@@ -12,6 +12,8 @@ export const HOT_FILES = Object.freeze([
   "docs/architecture/contracts/",
   "docs/architecture/platforms.md",
   "src/desktop/tauri/Cargo.toml",
+  "src/fuyu/Cargo.toml",
+  "src/fuyu/app/Cargo.toml",
   "src/desktop/tauri/src/lib.rs",
   "src/desktop/tauri/crates/fuyu-kernel/Cargo.toml",
   "src/desktop/tauri/crates/fuyu-kernel/src/lib.rs",

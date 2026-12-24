@@ -1,0 +1,7 @@
+[package]
+name = "fuyu-system-image"
+description = "Fuyu system contracts: Images and text recognition"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+repository.workspace = true

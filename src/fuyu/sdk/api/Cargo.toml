@@ -1,0 +1,7 @@
+[package]
+name = "fuyu-api"
+description = "Base of Fuyu plugin contracts: services, errors and host messages"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+repository.workspace = true

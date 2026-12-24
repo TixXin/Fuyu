@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { classifyNextScope, formatNextOutputs, isNextCode } from "./next-scope.mjs";
 
 const CI_WORKFLOW = ".github/workflows/ci.yml";
 
@@ -137,7 +138,7 @@ function defaultReadFile(root) {
 
 export function isMacosRustInput(file, readFile = defaultReadFile(process.cwd())) {
   if (isFullCiTrigger(file)) return true;
-  if (DOC_ONLY_EXCEPTIONS_IN_RUST.has(file)) return false;
+  if (DOC_ONLY_EXCEPTIONS_IN_RUST.has(file) || file.startsWith("src/fuyu/")) return false;
   if (MACOS_RUST_EXACT_FILES.has(file)) return true;
   if (MACOS_RUST_PREFIXES.some((prefix) => file.startsWith(prefix))) return true;
   if (MACOS_RUST_FILE_RE.test(file)) return true;
@@ -183,17 +184,26 @@ function docsOnlyScope() {
   return { docs: true, frontend: false, regression: false, rust: false, rustMacos: false, mobile: false };
 }
 
+function cannotTell(all, event) {
+  if (event !== "pull_request" && event !== "merge_group" && event !== "push") return true;
+  if (all.length === 0) return true;
+  if (event === "pull_request" && all.length >= MAX_PR_FILES) return true;
+  return (event === "merge_group" || event === "push") && all.length >= MAX_COMPARE_FILES;
+}
+
+function nextOnlyScope(files) {
+  return { ...docsOnlyScope(), docs: files.some((file) => file.endsWith(".md") || file.startsWith("docs/")) };
+}
+
 export function classifyCiScope(files, options = {}) {
   const event = options.event ?? "pull_request";
-  if (event !== "pull_request" && event !== "merge_group" && event !== "push") return fullCiScope();
   const all = normalizeChangedFiles(files);
-  if (all.length === 0) return fullCiScope();
-  if (event === "pull_request" && all.length >= MAX_PR_FILES) return fullCiScope();
-  if ((event === "merge_group" || event === "push") && all.length >= MAX_COMPARE_FILES) return fullCiScope();
+  if (cannotTell(all, event)) return fullCiScope();
   const normalized = isCommentOnlyPatch(options.ciPatch) ? all.filter((file) => file !== CI_WORKFLOW) : all;
   if (normalized.length === 0) return docsOnlyScope();
   if (normalized.some(isFullCiTrigger)) return fullCiScope();
   if (normalized.every(isDocsOnlyFile)) return docsOnlyScope();
+  if (normalized.some(isNextCode) && normalized.every((file) => isNextCode(file) || isDocsOnlyFile(file))) return nextOnlyScope(normalized);
   const readFile = options.readFile ?? defaultReadFile(options.root ?? process.cwd());
   const rust = normalized.some(isRustInput);
   return {
@@ -206,6 +216,13 @@ export function classifyCiScope(files, options = {}) {
   };
 }
 
+export function classifyNext(files, options = {}) {
+  const all = normalizeChangedFiles(files);
+  const reallyFull = (file) => isFullCiTrigger(file) && !(file === CI_WORKFLOW && isCommentOnlyPatch(options.ciPatch));
+  const full = cannotTell(all, options.event ?? "pull_request") || all.some(reallyFull);
+  return classifyNextScope(all, { ...options, full });
+}
+
 export function evaluateCheckGate(scope, results, options = {}) {
   if (results.scope !== "success") return false;
   const macVerified = Boolean(options.macVerified);
@@ -216,6 +233,9 @@ export function evaluateCheckGate(scope, results, options = {}) {
     ok(scope.regression, results.regression) &&
     ok(scope.rust, results.rust) &&
     ok(scope.mobile, results.mobile) &&
+    ok(scope.next, results.next ?? "skipped") &&
+    ok(scope.nextApp, results.nextApp ?? "skipped") &&
+    ok(scope.nextAppMacos, results.nextAppMacos ?? "skipped") &&
     ok(scope.rustMacos && !macVerified, results.rustMacos)
   );
 }
@@ -273,7 +293,8 @@ function main(argv) {
     }
   }
   const scope = classifyCiScope(lines, { event, root, ciPatch });
-  process.stdout.write(`${formatGithubOutputs(scope)}\n`);
+  const next = classifyNext(lines, { event, root, ciPatch });
+  process.stdout.write(`${formatGithubOutputs(scope)}\n${formatNextOutputs(next)}\n`);
   return 0;
 }
 

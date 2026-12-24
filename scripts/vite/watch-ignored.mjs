@@ -5,6 +5,7 @@ const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
 export const WATCH_IGNORED_DIRS = [
   "src/desktop/tauri",
+  "src/fuyu",
   "plugins",
   "tests/regression/snapshots",
   "docs",

@@ -1,0 +1,12 @@
+[package]
+name = "fuyu-command"
+description = "The fuyu command line"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "fuyu"
+path = "src/main.rs"

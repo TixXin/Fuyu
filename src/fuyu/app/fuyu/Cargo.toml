@@ -1,0 +1,11 @@
+[package]
+name = "app-fuyu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "fuyu"
+path = "src/main.rs"

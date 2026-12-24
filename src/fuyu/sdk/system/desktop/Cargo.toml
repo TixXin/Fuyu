@@ -1,0 +1,7 @@
+[package]
+name = "fuyu-system-desktop"
+description = "Fuyu system contracts: Apps, windows and accessibility"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+repository.workspace = true

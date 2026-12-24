@@ -9,6 +9,8 @@
 | `fuyu-agent-harness` | 写各家 AI 代理的接入点文件，或在 `src/desktop/tauri/src/agent_status/` 或 `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/` 下新建 `.rs` | 加载过这个 skill |
 | `src-rules` | 写 `src/desktop/ui/` | 读过 `src/desktop/ui/AGENTS.md` |
 | `src-tauri-rules` | 写 `src/desktop/tauri/`（不含 `target/`、`gen/`） | 读过 `src/desktop/tauri/AGENTS.md` |
+| `fuyu-next-rules` | 写 `src/fuyu/`（不含两个 `target/`） | 读过 `src/fuyu/AGENTS.md` |
+| `fuyu-next-app-rules` | 写 `src/fuyu/app/` | 读过 `src/fuyu/app/AGENTS.md` |
 | `fuyu-release` | 跑 `pnpm release`、`release:version`、`release:prebuild`、`release:open`，或直接跑 `scripts/release/` 下的脚本 | 加载过这个 skill |
 | `fuyu-video` | 写 `src/video/` | 加载过这个 skill |
 | `fuyu-mobile-sim` | 跑 `expo run:ios`、`expo run:android`、`pnpm ios`、`pnpm android`、`xcrun simctl` 或 `adb` | 加载过这个 skill |

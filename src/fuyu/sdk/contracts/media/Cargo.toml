@@ -1,0 +1,7 @@
+[package]
+name = "fuyu-contracts-media"
+description = "Fuyu contracts between plugins: media"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+repository.workspace = true

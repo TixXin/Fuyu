@@ -1,0 +1,45 @@
+[package]
+name = "system-indicators"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-plugin.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/system-indicators"
+title = { zh = "系统提示", en = "System indicators" }
+summary = { zh = "调音量、按大写、用摄像头时，岛上亮一下", en = "A quick cue on the island for volume, Caps Lock, camera and microphone" }
+icon = "assets/icon.svg"
+categories = ["system"]
+keywords = ["volume", "brightness", "caps lock", "camera", "microphone", "音量", "亮度", "大写"]
+
+points = [
+  { kind = "island.collapsed/v2", id = "caps-badge", title = { zh = "大写锁定角标", en = "Caps Lock badge" } },
+  { kind = "island.collapsed/v2", id = "device-use", title = { zh = "摄像头和麦克风", en = "Camera and microphone" } },
+  { kind = "island.banner/v2", id = "levels", title = { zh = "音量和亮度", en = "Volume and brightness" } },
+  { kind = "island.banner/v2", id = "caps-lock", title = { zh = "大写锁定", en = "Caps Lock" } },
+  { kind = "widget/v2", id = "levels", title = { zh = "音量和亮度", en = "Volume and brightness" } },
+]
+
+settings = [
+  { key = "levelPopup", kind = "toggle", title = { zh = "音量和亮度提示", en = "Volume and brightness cue" }, default = true },
+  { key = "hideNativeOsd", kind = "toggle", title = { zh = "隐藏 Windows 自带的音量和亮度弹窗", en = "Hide the Windows volume and brightness overlay" }, default = false, systems = ["windows"], sync = "local" },
+  { key = "capsLock", kind = "toggle", title = { zh = "大写锁定提示", en = "Caps Lock cue" }, default = false, sync = "local" },
+  { key = "mode", kind = "choice", title = { zh = "提示方式", en = "Show" }, options = [
+    { value = "flash", zh = "只一闪", en = "Flash only" },
+    { value = "badge", zh = "只角标", en = "Badge only" },
+    { value = "both", zh = "一闪 + 角标", en = "Flash + badge" },
+  ], default = "both", sync = "local" },
+  { key = "offAlert", kind = "toggle", title = { zh = "关掉大写时也提示", en = "Also show when turned off" }, default = true, sync = "local" },
+  { key = "badgeClick", kind = "toggle", title = { zh = "点角标关掉大写", en = "Click the badge to turn it off" }, default = true, sync = "local" },
+  { key = "passwordWarn", kind = "toggle", title = { zh = "输密码时一直提醒", en = "Keep alerting in password fields" }, default = true, systems = ["windows"], sync = "local" },
+  { key = "numLock", kind = "toggle", title = { zh = "数字锁定也提示", en = "Also alert for Num Lock" }, default = false, systems = ["windows"], sync = "local" },
+  { key = "deviceUseIndicator", kind = "toggle", title = { zh = "摄像头和麦克风标记", en = "Camera and microphone marker" }, default = true },
+]

@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { edgeProblem, expectedName, lockProblems, packageProblems, sourceProblems, wasmProblems } from "../../../scripts/check/check-rust-crates.mjs";
+
+test("package names follow the folder, and the command line keeps clear of the old fuyu-cli", () => {
+  assert.equal(expectedName("plugins/system-indicators"), "system-indicators");
+  assert.equal(expectedName("app/system/net"), "app-system-net");
+  assert.equal(expectedName("app/fuyu"), "app-fuyu");
+  assert.equal(expectedName("sdk/contracts/media"), "fuyu-contracts-media");
+  assert.equal(expectedName("sdk/cli"), "fuyu-command");
+});
+
+test("references only go the allowed way", () => {
+  for (const [from, to] of [
+    ["sdk/plugin", "sdk/api"], ["plugins/todos", "sdk/plugin"], ["app/fuyu", "app/shell/ui"], ["app/kernel", "sdk/api"],
+    ["app/shell/ui", "app/render"], ["app/shell/ui", "app/shell/core"], ["app/shell/native", "app/system/desktop"], ["app/render", "app/kit"],
+    ["app/system/machine", "app/system/base"], ["app/system/capture", "app/system/sound"], ["app/system/all", "app/system/net"], ["app/market", "app/kernel"],
+  ]) assert.equal(edgeProblem(from, to), null, `${from} -> ${to}`);
+  for (const [from, to] of [
+    ["sdk/api", "plugins/todos"], ["plugins/todos", "plugins/timer"], ["plugins/todos", "app/kernel"], ["app/kernel", "app/market"],
+    ["app/kit", "sdk/view"], ["app/render", "app/kernel"], ["app/market", "app/fuyu"], ["app/shell/ui", "plugins/todos"],
+    ["app/system/base", "app/system/machine"], ["app/system/net", "app/system/data"], ["app/system/data", "app/kernel"], ["app/sandbox", "app/system/base"],
+  ]) assert.notEqual(edgeProblem(from, to), null, `${from} -> ${to}`);
+});
+
+const found = (dir, name, extra = {}) => ({ dir: `src/fuyu/${dir}`, name, manifest: { package: { name }, ...extra }, inherited: {}, deps: [] });
+
+test("GPUI, old packages and unlicensed SDK crates are refused", () => {
+  const sandbox = found("app/sandbox", "app-sandbox");
+  sandbox.deps = [{ name: "gpui", path: null }];
+  const api = found("sdk/api", "fuyu-api");
+  const problems = packageProblems([sandbox, api, found("plugins/plugin-base", "plugin-base", { lints: { workspace: true } })], ["plugin-base"]).join("\n");
+  assert.match(problems, /app\/sandbox.*GPUI/);
+  assert.match(problems, /要是 MIT/);
+  assert.match(problems, /旧版已经有叫 plugin-base/);
+});
+
+test("the upper lock file stays free of GPUI and the SDK resolves the same in both", () => {
+  const lock = (serde, ...more) => ({ package: [{ name: "fuyu-api", version: "0.1.0", dependencies: ["serde"] }, { name: "serde", version: serde }, ...more] });
+  assert.deepEqual(lockProblems(["fuyu-api"], lock("1.0.1"), lock("1.0.1")), []);
+  assert.match(lockProblems(["fuyu-api"], lock("1.0.1"), lock("1.0.2"))[0], /版本不一样/);
+  assert.match(lockProblems([], lock("1.0.1", { name: "gpui", version: "0.3.0" }), lock("1.0.1"))[0], /gpui/);
+});
+
+test("new code does not reach into the old tree, name a plugin in the app, or use unsafe in a plugin", () => {
+  const options = { packageDir: "src/fuyu/app/kit", plugins: ["todos"] };
+  const check = (file, text) => sourceProblems(file, text, options);
+  assert.match(check("src/fuyu/app/kit/src/lib.rs", 'const A: &str = include_str!("../../../../desktop/ui/a.json");')[0], /src\/desktop\/ui\/a\.json/);
+  assert.match(check("src/fuyu/app/kit/src/lib.rs", 'concat!(env!("CARGO_MANIFEST_DIR"), "/../../../desktop/tauri/icon.png")')[0], /不许引用/);
+  assert.deepEqual(check("src/fuyu/app/kit/src/lib.rs", 'include_str!("../../../../../docs/releases/v0.4.2.md")'), []);
+  assert.deepEqual(check("src/fuyu/app/kit/src/lib.rs", 'let attack = "../../etc/passwd";'), []);
+  assert.match(check("src/fuyu/app/kernel/src/lib.rs", 'start("@fuyu/todos");')[0], /插件名/);
+  assert.deepEqual(check("src/fuyu/app/packaging/defaults.rs", 'start("@fuyu/todos");'), []);
+  assert.match(check("src/fuyu/plugins/todos/src/lib.rs", "unsafe { go() }")[0], /unsafe/);
+  assert.match(check("src/fuyu/app/render/src/lib.rs", "let c = rgb(0xff0000);")[0], /颜色/);
+});
+
+test("a plugin's wasm stays under 300 KB unless it is listed as a big one, and never passes 1 MB", (context) => {
+  const dir = mkdtempSync(join(tmpdir(), "fuyu-wasm-"));
+  context.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "small_one.wasm"), Buffer.alloc(300 * 1024));
+  writeFileSync(join(dir, "big_one.wasm"), Buffer.alloc(300 * 1024 + 1));
+  assert.deepEqual(wasmProblems(dir, ["big-one"]), []);
+  assert.match(wasmProblems(dir)[0], /big_one\.wasm.*BIG_PLUGINS/);
+  writeFileSync(join(dir, "big_one.wasm"), Buffer.alloc(1024 * 1024 + 1));
+  assert.match(wasmProblems(dir, ["big-one"])[0], /big_one\.wasm.*超过 1048576$/);
+});

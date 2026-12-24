@@ -18,6 +18,7 @@ import {
   isRustInput,
   normalizeChangedFiles,
 } from "../../../scripts/ci/scope.mjs";
+import { classifyNextScope, formatNextOutputs } from "../../../scripts/ci/next-scope.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CI_YML = path.join(ROOT, ".github/workflows/ci.yml");
@@ -31,6 +32,8 @@ const RUST_WITH_MAC = { docs: false, frontend: true, regression: false, rust: tr
 const MOBILE_ONLY = { docs: false, frontend: true, regression: false, rust: false, rustMacos: false, mobile: true };
 const MOBILE_REG = { docs: false, frontend: true, regression: true, rust: false, rustMacos: false, mobile: true };
 const FULL_NO_MAC = { docs: false, frontend: true, regression: true, rust: true, rustMacos: false, mobile: false };
+
+const printed = (scope) => `${formatGithubOutputs(scope)}\n${formatNextOutputs(classifyNextScope([], { exists: () => false }))}`;
 
 function findBash() {
   const candidates = process.platform === "win32" ? ["C:\\Program Files\\Git\\bin\\bash.exe", "bash"] : ["bash"];
@@ -269,7 +272,7 @@ test("scope CLI reads changed .rs files from --root and writes GitHub Actions ke
       encoding: "utf8",
     });
     assert.equal(plainRun.status, 0, plainRun.stderr);
-    assert.equal(plainRun.stdout.trim(), formatGithubOutputs(RUST_WIN_ONLY));
+    assert.equal(plainRun.stdout.trim(), printed(RUST_WIN_ONLY));
 
     const macList = path.join(tmp, "mac.txt");
     writeFileSync(macList, "src/desktop/tauri/src/demo/mac.rs\n", "utf8");
@@ -277,19 +280,19 @@ test("scope CLI reads changed .rs files from --root and writes GitHub Actions ke
       encoding: "utf8",
     });
     assert.equal(macRun.status, 0, macRun.stderr);
-    assert.equal(macRun.stdout.trim(), formatGithubOutputs(RUST_WITH_MAC));
+    assert.equal(macRun.stdout.trim(), printed(RUST_WITH_MAC));
 
     const pushRun = spawnSync(process.execPath, [SCOPE_SCRIPT, "--event", "push", "--root", tmp, "--files", plainList], {
       encoding: "utf8",
     });
     assert.equal(pushRun.status, 0, pushRun.stderr);
-    assert.equal(pushRun.stdout.trim(), formatGithubOutputs(RUST_WIN_ONLY));
+    assert.equal(pushRun.stdout.trim(), printed(RUST_WIN_ONLY));
 
     const schedRun = spawnSync(process.execPath, [SCOPE_SCRIPT, "--event", "schedule", "--root", tmp, "--files", plainList], {
       encoding: "utf8",
     });
     assert.equal(schedRun.status, 0, schedRun.stderr);
-    assert.equal(schedRun.stdout.trim(), formatGithubOutputs(fullCiScope()));
+    assert.equal(schedRun.stdout.trim(), printed(fullCiScope()));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
