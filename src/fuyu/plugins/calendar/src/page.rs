@@ -203,7 +203,7 @@ impl Page<'_> {
             text(self.t("status.waiting")).dim()
         };
         let mut refresh = button(self.t("status.refresh")).ghost().on(Act::Refresh);
-        refresh.icon = Some(IconSource::Name("refresh".to_owned()));
+        refresh.icon = Some(IconSource::Name("refresh-cw".to_owned()));
         refresh.busy = self.calendar.reading();
         let mut settings = button(self.t("status.manage")).ghost().on(Act::Manage(true));
         settings.icon = Some(IconSource::Name("settings".to_owned()));
@@ -268,7 +268,7 @@ impl Page<'_> {
         for (day, special) in &self.marks {
             let entry = days.entry(*day).or_insert_with(|| note(*day));
             entry.mark = Some(if special.mark == Mark::Off { DayMark::Rest } else { DayMark::Work });
-            entry.text = special.name.chars().take(4).collect();
+            entry.text = special.name.clone();
             entry.hint = special.name.clone();
         }
         for shown in &self.shown {
@@ -291,7 +291,7 @@ impl Page<'_> {
                 if let Some(name) = agenda::world_day(day, english) {
                     let entry = days.entry(day).or_insert_with(|| note(day));
                     if entry.text.is_empty() {
-                        entry.text = name.chars().take(4).collect();
+                        entry.text = name.to_owned();
                         entry.hint = name.to_owned();
                     }
                 }

@@ -289,6 +289,16 @@ fn without_any_calendar_the_month_and_timed_todos_still_work() {
 }
 
 #[test]
+fn long_day_names_reach_the_grid_whole_and_the_grid_shortens_them() {
+    let world = World::new().holding();
+    let mut fake = world.fake().state(source()).start();
+    let drawn = format!("{:?}", fake.render(&page()));
+    for name in ["世界艾滋病日", "国际残疾人日", "澳门回归纪念日"] {
+        assert!(drawn.contains(&format!("text: \"{name}\"")), "{name}: {drawn}");
+    }
+}
+
+#[test]
 fn a_very_full_week_still_draws() {
     let world = World::new().holding();
     let events: Vec<String> = (0..300u64)
