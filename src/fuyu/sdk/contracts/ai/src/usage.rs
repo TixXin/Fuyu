@@ -85,6 +85,9 @@ pub enum Problem {
     InvalidResponse,
     /// The vendor seems to have changed its interface.
     EndpointChanged,
+    /// The address set for the vendor is neither `https` nor this computer, so
+    /// nothing was sent.
+    InsecureAddress,
 }
 
 /// The usage of one account.
