@@ -1,0 +1,13 @@
+[
+  { "id": "cal-1700000000001", "kind": "ics", "name": "中国大陆节假日", "url": "", "host": "calendars.icloud.com", "username": "" },
+  {
+    "id": "cal-1700000000002",
+    "kind": "caldav",
+    "name": "项目组",
+    "url": "https://caldav.example.com",
+    "host": "caldav.example.com",
+    "username": "someone@example.com",
+    "calendars": [{ "name": "排期", "color": "#3366ff" }, { "name": "值班" }]
+  },
+  { "id": "cal-1700000000003", "kind": "microsoftGraph", "name": "公司", "url": "", "host": "graph.microsoft.com", "username": "" }
+]

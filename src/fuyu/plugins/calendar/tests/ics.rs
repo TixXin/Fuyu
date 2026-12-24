@@ -191,3 +191,11 @@ fn keeps_events_without_a_uid_apart() {
     assert!(first.len() == 2 && first[0] != first[1]);
     assert_eq!(first, uids());
 }
+
+#[test]
+fn an_address_outside_ascii_does_not_stop_the_reading() {
+    let text = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:a\nSUMMARY:周会\nDTSTART:20270115T090000Z\nATTENDEE;PARTSTAT=DECLINED;CN=张三:mailto:张三@例子.公司\nORGANIZER:mailto:é\nEND:VEVENT\nEND:VCALENDAR\n";
+    let found = parse(text, reading(utc(2027, 1, 1, 0, 0), utc(2027, 2, 1, 0, 0), Some("me@example.com")));
+    assert_eq!(found.events.len(), 1);
+    assert!(!found.events[0].declined);
+}

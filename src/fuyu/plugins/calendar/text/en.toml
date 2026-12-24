@@ -1,0 +1,171 @@
+[todo]
+calendar = "To-dos"
+add = "Add a to-do for {month}/{day}"
+
+[meeting]
+plain = "Meeting"
+started = "started"
+left = "left"
+in = "in {n} min"
+join = "Join now"
+join_short = "Join"
+join_named = "Join meeting: {title}"
+
+[eve]
+work = "Make-up workday tomorrow"
+off = "Days off start tomorrow"
+named = "{name} break starts tomorrow"
+days = "{n} days off"
+date = "{week}, {month}/{day}"
+
+[week]
+0 = "Mon"
+1 = "Tue"
+2 = "Wed"
+3 = "Thu"
+4 = "Fri"
+5 = "Sat"
+6 = "Sun"
+
+[health]
+title = "{name} keeps failing"
+body = "{why} ({n} consecutive failures). Retry or check the settings."
+retry = "Retry"
+
+[status]
+syncing = "Syncing"
+waiting = "Not synced yet"
+updated = "Updated {at}"
+problems = "{n} sources have problems"
+refresh = "Refresh"
+manage = "Manage calendars"
+retry = "Retry"
+synced = "Last synced {at}"
+failed_since = "{why} (still showing what was read {at})"
+of = "{name}: {why}"
+
+[range]
+name = "Days shown"
+twoDays = "2 days"
+sevenDays = "7 days"
+week = "Week"
+
+[month]
+name = "Month"
+today = "Back to today"
+
+[day]
+name = "{week}, {month}/{day}"
+today = "Today · {date}"
+tomorrow = "Tomorrow · {date}"
+makeup = "Make-up workday"
+break = "holiday"
+until = "{n} days until {name} ({length} days off)"
+more = "{n} more"
+more_all_day = "{n} more all-day"
+reading = "Syncing"
+nothing = "Nothing planned"
+unread = "Events not read yet"
+
+[event]
+untitled = "(untitled)"
+past = "Ended"
+all_day = "All day"
+todo = "To-do"
+
+[empty]
+title = "No calendars yet"
+hint = "Subscribe to public holidays, or add your work calendar."
+holidays = "Subscribe to {region} holidays"
+add = "Add a work calendar"
+
+[source]
+remove = "Remove"
+remove_named = "Remove calendar: {name}"
+sure = "Remove it"
+back = "Back to agenda"
+calendars = "Calendars shown"
+show_named = "Show {name}"
+count_named = "Count {name} in countdown and reminders"
+from_plugin = "Provided by the {plugin} plugin"
+
+[form]
+add = "Add a calendar"
+holidays = "Holiday subscriptions"
+service = "Service"
+account = "Sign-in"
+name = "Name (optional)"
+link = "Subscription link"
+url = "Server address"
+username = "Account"
+password = "App password"
+enter = "Type and press Enter"
+region = "Region"
+submit = "Test and add"
+
+[preset]
+feishu = "Feishu"
+dingtalk = "DingTalk"
+wecom = "WeCom"
+icloud = "iCloud"
+google = "Google Calendar"
+outlook = "Outlook"
+microsoft = "Microsoft 365"
+other = "Other"
+
+[hint]
+feishu = "In Feishu, open Calendar > Settings > Third-party calendar to create a CalDAV account and app password."
+dingtalk = "In DingTalk, open Calendar > Settings > CalDAV sync for the account and app password."
+wecom = "Turn on sync in the WeCom calendar settings, then enter the server address, account and password it gives."
+icloud = "The account is your Apple ID. Use an app-specific password created at appleid.apple.com."
+google = "In Google Calendar, Settings > Integrate calendar, copy the secret address in iCal format. The link is the key, keep it private."
+outlook = "In Outlook on the web, Settings > Calendar > Shared calendars, publish a calendar and copy the ICS link."
+microsoft = "Signing in to a Microsoft account is not available here yet. Use an Outlook ICS link for now."
+other = "Enter an ICS subscription link, or a CalDAV server address and account. https only."
+
+[region]
+cn = "Mainland China"
+hk = "Hong Kong"
+tw = "Taiwan"
+mo = "Macao"
+us = "United States"
+gb = "United Kingdom"
+jp = "Japan"
+kr = "Korea"
+sg = "Singapore"
+ca = "Canada"
+au = "Australia"
+de = "Germany"
+fr = "France"
+
+[problem]
+failed = "Could not read it: {detail}"
+address = "The server pointed to another site, so it was not followed."
+corrupt = "The calendar is incomplete and cannot be read."
+graphAuthFailed = "Microsoft sign-in failed. {detail}"
+graphConsentRequired = "This account does not allow reading calendars; an administrator may need to consent."
+graphNotConfigured = "This build has no Microsoft application id."
+graphReauth = "The Microsoft sign-in expired. Remove it and sign in again."
+graphSignInOnly = "Signing in to Microsoft is not available yet."
+https = "The server address must use https."
+kind = "Unknown kind of source."
+link = "That is not a usable link."
+linkExpired = "The subscription link no longer works. Copy a new one."
+linkScheme = "The link must start with https:// or webcal://."
+login = "Wrong account or app password."
+needAccount = "Enter the account first."
+needLink = "Enter the link or server address first."
+needPassword = "Enter the app password first."
+network = "Cannot reach the server. {detail}"
+noCalendars = "Signed in, but no calendar was found."
+notCalendar = "That address is not a calendar server."
+notIcs = "The link does not give a calendar file."
+plugin = "{detail}"
+rateLimited = "Too many requests. Try again later."
+read = "Reading was interrupted. {detail}"
+secretMissing = "The saved password or link is gone. Remove the source and add it again."
+secretUnreadable = "Cannot read the saved password or link from the system keychain. Unlock it and refresh."
+status = "The server answered {detail}."
+syncing = "Syncing"
+tooLarge = "The calendar is too large to read."
+tooMany = "At most 8 sources."
