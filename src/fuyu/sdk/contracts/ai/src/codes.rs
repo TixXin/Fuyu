@@ -19,6 +19,8 @@ pub const NO_MODEL: &str = "translation.noModel";
 pub const MODEL_LONG: &str = "translation.modelLong";
 /// The address was changed after the key was saved: the key has to be typed again.
 pub const KEY_ADDRESS_CHANGED: &str = "translation.keyAddressChanged";
+/// The key was saved before addresses were remembered: the user has to say which address it is for.
+pub const KEY_ADDRESS_UNKNOWN: &str = "translation.keyAddressUnknown";
 /// The address is empty.
 pub const URL_EMPTY: &str = "translation.urlEmpty";
 /// The address is too long.
@@ -95,7 +97,7 @@ pub enum Kind {
 pub fn kind(code: &str) -> Kind {
     match code {
         NO_KEY | NO_ADDRESS | NO_MODEL | KEY_ADDRESS_CHANGED | KEY_REJECTED | MODEL_LONG => Kind::Setup,
-        URL_EMPTY | URL_LONG | URL_FULL | URL_CREDENTIALS | URL_SCHEME | URL_QUERY => Kind::Setup,
+        KEY_ADDRESS_UNKNOWN | URL_EMPTY | URL_LONG | URL_FULL | URL_CREDENTIALS | URL_SCHEME | URL_QUERY => Kind::Setup,
         EMPTY | ASK_EMPTY => Kind::Empty,
         TOO_LONG | DIRECTION | PROMPT | ASK_MESSAGES | ASK_TOO_LONG | ASK_PICTURE => Kind::Caller,
         fuyu_api::Failure::BAD_PARAMS => Kind::Caller,

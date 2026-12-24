@@ -49,7 +49,49 @@ pub async fn save(secrets: &dyn Secrets, provider: &str, text: &str, custom_addr
             Err(_) => forget(secrets, ORIGINS).await?,
         }
     }
-    write(secrets, provider, key).await
+    let written = write(secrets, provider, key).await;
+    if written.is_err() && provider == CUSTOM {
+        let _ = forget(secrets, ORIGINS).await;
+    }
+    written
+}
+
+pub async fn confirm(secrets: &dyn Secrets, custom_address: &str) -> Result<(), Trouble> {
+    let address = Address::custom(custom_address).map_err(Trouble::new)?;
+    if unconfirmed(&names(secrets).await?) { approve(secrets, &address.origin).await } else { Ok(()) }
+}
+
+pub async fn settled(secrets: &dyn Secrets, custom_address: &str) -> Result<BTreeSet<String>, Trouble> {
+    let mut names = names(secrets).await?;
+    let Ok(address) = Address::custom(custom_address) else { return Ok(names) };
+    if names.contains(CUSTOM) && names.contains(ORIGINS) && !is_for(secrets, &address).await? {
+        forget(secrets, CUSTOM).await?;
+        names.remove(CUSTOM);
+    }
+    Ok(names)
+}
+
+pub fn unconfirmed(names: &BTreeSet<String>) -> bool {
+    names.contains(CUSTOM) && !names.contains(ORIGINS)
+}
+
+pub fn cleared(names: &BTreeSet<String>) -> bool {
+    !names.contains(CUSTOM) && names.contains(ORIGINS)
+}
+
+pub fn missing(names: &BTreeSet<String>, provider: &str) -> Option<&'static str> {
+    if provider == CUSTOM && unconfirmed(names) {
+        Some(codes::KEY_ADDRESS_UNKNOWN)
+    } else if provider == CUSTOM && cleared(names) {
+        Some(codes::KEY_ADDRESS_CHANGED)
+    } else {
+        (!names.contains(provider)).then_some(codes::NO_KEY)
+    }
+}
+
+async fn is_for(secrets: &dyn Secrets, address: &Address) -> Result<bool, Trouble> {
+    let list = read(secrets, ORIGINS).await?.unwrap_or_default();
+    Ok(serde_json::from_str::<Vec<String>>(&list).unwrap_or_default().contains(&address.origin))
 }
 
 pub async fn remove(secrets: &dyn Secrets, provider: &str) -> Result<(), Trouble> {
@@ -66,20 +108,13 @@ async fn approve(secrets: &dyn Secrets, origin: &str) -> Result<(), Trouble> {
 }
 
 pub async fn for_address(secrets: &dyn Secrets, provider: &Provider, address: &Address) -> Result<Option<SecretHeader>, Trouble> {
-    if !names(secrets).await?.contains(provider.id) {
-        let keyless = provider.is_custom() && address.local;
-        return if keyless { Ok(None) } else { Err(Trouble::new(codes::NO_KEY)) };
+    let mut wrong = missing(&names(secrets).await?, provider.id);
+    if wrong.is_none() && provider.is_custom() && !is_for(secrets, address).await? {
+        wrong = Some(codes::KEY_ADDRESS_CHANGED);
     }
-    if provider.is_custom() {
-        match read(secrets, ORIGINS).await? {
-            None => approve(secrets, &address.origin).await?,
-            Some(list) => {
-                let approved: Vec<String> = serde_json::from_str(&list).unwrap_or_default();
-                if !address.local && !approved.contains(&address.origin) {
-                    return Err(Trouble { origin: address.origin.clone(), ..Trouble::new(codes::KEY_ADDRESS_CHANGED) });
-                }
-            }
-        }
+    if let Some(code) = wrong {
+        let keyless = provider.is_custom() && address.local;
+        return if keyless { Ok(None) } else { Err(Trouble { origin: address.origin.clone(), ..Trouble::new(code) }) };
     }
     Ok(Some(SecretHeader {
         name: "authorization".to_owned(),

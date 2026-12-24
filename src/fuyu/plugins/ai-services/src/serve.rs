@@ -169,8 +169,8 @@ impl Desk {
         if !(provider.is_custom() && address.local) {
             let name = self.words.provider(provider);
             let keys = keys::names(&*self.host.secrets).await.map_err(|trouble| self.words.failure(&trouble, &name))?;
-            if !keys.contains(provider.id) {
-                return Ok(missing(codes::NO_KEY));
+            if let Some(code) = keys::missing(&keys, provider.id) {
+                return Ok(missing(code));
             }
         }
         Ok(Status { engine: pick.engine, ready: true, missing: None, local: address.local, pictures: pick.images })
@@ -186,7 +186,7 @@ impl Desk {
             Engine {
                 id: provider.id.to_owned(),
                 name: self.words.both(provider),
-                ready: address.is_some() && model.is_some() && (keyless || keys.contains(provider.id)),
+                ready: address.is_some() && model.is_some() && (keyless || keys::missing(&keys, provider.id).is_none()),
                 rewrites: true,
                 plugin: None,
                 model,

@@ -1,12 +1,12 @@
 use fuyu_plugin::view::{Control, Field, Opt, Section, Tone, form};
 use fuyu_plugin::{Env, Node};
 
-use crate::address::is_local_address;
+use crate::address::{Address, is_local_address};
 use crate::choices::{Effort, Other, mark};
 use crate::models::Found;
 use crate::profiles::MAX_PROFILES;
 use crate::providers::{CUSTOM, PROVIDERS, find};
-use crate::{Act, AiServices};
+use crate::{Act, AiServices, keys};
 
 pub fn name_of(ai: &AiServices, id: &str, env: &Env) -> String {
     if find(id).is_some() {
@@ -40,7 +40,7 @@ fn keyless(ai: &AiServices) -> bool {
 }
 
 fn can_use(ai: &AiServices, id: &str) -> bool {
-    ai.ui.keys.contains(id) || (id == CUSTOM && keyless(ai))
+    keys::missing(&ai.ui.keys, id).is_none() || (id == CUSTOM && keyless(ai))
 }
 
 fn service(ai: &AiServices, env: &Env) -> Section {
@@ -96,6 +96,17 @@ fn key_rows(ai: &AiServices, provider: &str, env: &Env) -> Vec<Field> {
     };
     let secret = Control::Secret { kept, placeholder: env.t(placeholder).to_owned() };
     let mut rows = vec![field("key", env.t("key.title").to_owned(), env.t(help), secret)];
+    if provider == CUSTOM && keys::cleared(&ai.ui.keys) {
+        let (text, tone) = if optional { ("key.movedLocal", Tone::Plain) } else { ("key.moved", Tone::Warn) };
+        rows.push(Field::new("moved", env.t("key.forgetTitle"), Control::Status { text: env.t(text).to_owned(), tone }));
+    }
+    if provider == CUSTOM && keys::unconfirmed(&ai.ui.keys) {
+        rows.push(Field::new("unknown", env.t("key.forgetTitle"), Control::Status { text: env.t("key.unknown").to_owned(), tone: Tone::Warn }));
+        if let Ok(address) = Address::custom(&ai.choices.custom_base_url) {
+            let label = env.tf("key.confirm", &[("origin", &address.origin)]);
+            rows.push(Field::new("confirm", env.t("key.confirmTitle"), Control::Button { label }));
+        }
+    }
     if kept {
         rows.push(button(env, "forget", "key.forgetTitle", "key.forget"));
     }

@@ -95,6 +95,8 @@ pub enum Act {
     #[serde(skip)]
     Forgot(String, Result<(), Trouble>),
     #[serde(skip)]
+    Confirmed(Result<(), Trouble>),
+    #[serde(skip)]
     Tried(String, Effort, Result<(), Failure>),
     #[serde(skip)]
     Fetched(String, Result<Vec<String>, Trouble>),
@@ -159,14 +161,18 @@ impl Plugin for AiServices {
                 Ok(keys) => self.ui.keys = keys,
                 Err(trouble) => self.note(&self.choices.provider.clone(), self.told(&trouble, cx), true),
             },
-            Act::Kept(provider, result) => self.key_changed(provider, result, true, cx),
-            Act::Forgot(provider, result) => self.key_changed(provider, result, false, cx),
+            Act::Kept(provider, result) => self.key_changed(provider, result, "key.kept", cx),
+            Act::Forgot(provider, result) => self.key_changed(provider, result, "key.forgotten", cx),
+            Act::Confirmed(result) => self.key_changed(CUSTOM.to_owned(), result, "key.confirmed", cx),
             Act::Tried(engine, effort, result) => self.tried(engine, effort, result, cx),
             Act::Fetched(place, result) => self.fetched(place, result, cx),
             Act::Probed(found) => {
                 self.ui.probing = self.ui.probing.saturating_sub(1);
                 self.ui.found.extend(found);
             }
+        }
+        if before.custom_base_url != self.choices.custom_base_url {
+            self.look_for_keys(cx);
         }
         if before != self.choices {
             if let Some(desk) = &self.desk {
@@ -203,7 +209,8 @@ impl AiServices {
 
     fn look_for_keys(&self, cx: &mut Cx<Act>) {
         let secrets = cx.service::<SecretsV1>();
-        cx.run(async move { keys::names(&*secrets).await }, Act::Keys);
+        let address = self.choices.custom_base_url.clone();
+        cx.run(async move { keys::settled(&*secrets, &address).await }, Act::Keys);
     }
 
     fn ask_for_plugins(&mut self, cx: &mut Cx<Act>) {
@@ -231,20 +238,13 @@ impl AiServices {
         }
     }
 
-    fn key_changed(&mut self, provider: String, result: Result<(), Trouble>, kept: bool, cx: &mut Cx<Act>) {
-        let done = result.is_ok();
+    fn key_changed(&mut self, provider: String, result: Result<(), Trouble>, done: &str, cx: &mut Cx<Act>) {
         let text = match &result {
-            Ok(()) => cx.t(if kept { "key.kept" } else { "key.forgotten" }).to_owned(),
+            Ok(()) => cx.t(done).to_owned(),
             Err(trouble) => self.told_of(&provider, trouble, cx),
         };
-        if done && kept {
-            self.ui.keys.insert(provider.clone());
-        } else if done {
-            self.ui.keys.remove(&provider);
-        } else {
-            self.look_for_keys(cx);
-        }
-        self.note(&provider, text, !done);
+        self.look_for_keys(cx);
+        self.note(&provider, text, result.is_err());
         cx.publish(AiV1::changed(), &());
         cx.publish(TranslatorV1::changed(), &());
     }
@@ -301,6 +301,11 @@ impl AiServices {
                 let secrets = cx.service::<SecretsV1>();
                 let name = provider.clone();
                 cx.run(async move { keys::remove(&*secrets, &name).await }, move |result| Act::Forgot(provider, result));
+            }
+            "confirm" => {
+                let secrets = cx.service::<SecretsV1>();
+                let address = self.choices.custom_base_url.clone();
+                cx.run(async move { keys::confirm(&*secrets, &address).await }, Act::Confirmed);
             }
             "test" => self.test(provider, cx),
             "model" | "pick" => self.choices.set_model(&provider, &text),

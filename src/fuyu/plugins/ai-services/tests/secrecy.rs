@@ -96,11 +96,21 @@ fn a_custom_key_stays_with_the_address_it_was_typed_for() {
         fill(&mut world, "test", Value::Null);
         fill(&mut world, "fetch", Value::Null);
         assert_eq!(world.net.asked().len(), before, "nothing goes to {moved}");
+        assert_eq!(kept(&world, "custom"), None, "{moved}");
+        fill(&mut world, "address", json!("https://one.example.com/v1"));
+        assert_eq!(world.code("translator/v1", "translate", &translate), "translation.keyAddressChanged", "the key is gone for good");
+        fill(&mut world, "key", json!(FAKE_KEY));
     }
 
     fill(&mut world, "address", json!("http://localhost:1234/v1"));
+    assert_eq!(kept(&world, "custom"), None);
     world.said("你好");
     world.call("translator/v1", "translate", &translate).unwrap();
+    assert_eq!(key_of(&world.asked()), None, "a key is not sent to this computer unless it was typed for it");
+    fill(&mut world, "key", json!(FAKE_KEY));
+    world.said("你好");
+    world.call("translator/v1", "translate", &translate).unwrap();
+    assert_eq!(key_of(&world.asked()), Some(("custom", "localhost:1234")));
 
     fill(&mut world, "address", json!("https://two.example.com/v1"));
     fill(&mut world, "key", json!("ANOTHER-FAKE-KEY-FOR-TESTS"));
@@ -113,13 +123,27 @@ fn a_custom_key_stays_with_the_address_it_was_typed_for() {
 }
 
 #[test]
-fn a_key_from_before_the_rule_binds_to_the_first_address_it_is_used_with() {
+fn a_key_from_before_the_rule_goes_nowhere_until_the_user_says_where() {
     let translate = Translate { text: "hello".to_owned(), ..Translate::default() };
-    let mut world = World::new(custom("http://127.0.0.1:8080/v1")).with_key("custom");
+    let mut world = World::new(custom("https://one.example.com/v1")).with_key("custom");
+    let failure = world.call("translator/v1", "translate", &translate).unwrap_err();
+    assert_eq!(failure.code, "translation.keyAddressUnknown");
+    assert!(failure.message.contains("https://one.example.com"));
+    fill(&mut world, "address", json!("http://127.0.0.1:8080/v1"));
     world.said("你好");
     world.call("translator/v1", "translate", &translate).unwrap();
-    assert_eq!(kept(&world, "custom-key-origins").as_deref(), Some("[\"http://127.0.0.1:8080\"]"));
+    assert_eq!(key_of(&world.asked()), None);
+    assert_eq!((kept(&world, "custom").as_deref(), kept(&world, "custom-key-origins")), (Some(FAKE_KEY), None));
+
     fill(&mut world, "address", json!("https://two.example.com/v1"));
+    fill(&mut world, "confirm", Value::Null);
+    assert_eq!(kept(&world, "custom-key-origins").as_deref(), Some("[\"https://two.example.com\"]"));
+    world.said("你好");
+    world.call("translator/v1", "translate", &translate).unwrap();
+    assert_eq!(key_of(&world.asked()), Some(("custom", "two.example.com:443")));
+    fill(&mut world, "address", json!("https://one.example.com/v1"));
+    fill(&mut world, "confirm", Value::Null);
+    assert_eq!(kept(&world, "custom"), None);
     assert_eq!(world.code("translator/v1", "translate", &translate), "translation.keyAddressChanged");
     fill(&mut world, "forget", Value::Null);
     assert_eq!((kept(&world, "custom"), kept(&world, "custom-key-origins")), (None, None));

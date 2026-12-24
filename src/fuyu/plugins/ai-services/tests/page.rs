@@ -133,6 +133,32 @@ fn a_saved_key_shows_only_that_it_is_saved() {
 }
 
 #[test]
+fn the_page_says_when_a_custom_key_has_to_be_typed_or_confirmed() {
+    let mut page = open(custom("https://one.example.com/v1"), &["custom"]);
+    assert!(page.status("unknown").unwrap().contains("确认"));
+    assert!(page.field("test").is_none(), "nothing can be tried before");
+    let label = |page: &mut Page| match page.field("confirm").unwrap().control {
+        Control::Button { label } => label,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(label(&mut page), "用在 https://one.example.com");
+    page.fill("confirm", Value::Null);
+    assert_eq!(page.status("note").as_deref(), Some("已确认，密钥只会发给这个地址"));
+    assert!(page.field("unknown").is_none() && page.field("confirm").is_none() && page.field("test").is_some());
+
+    page.fill("address", "https://one.example.com/v2");
+    assert!(page.field("moved").is_none());
+    page.fill("address", "https://");
+    assert!(matches!(page.field("key").unwrap().control, Control::Secret { kept: true, .. }), "half an address clears nothing");
+    page.fill("address", "https://two.example.com/v1");
+    assert_eq!(page.status("moved").as_deref(), Some("地址改了，请重新填密钥"));
+    assert!(matches!(page.field("key").unwrap().control, Control::Secret { kept: false, .. }));
+    assert!(page.field("test").is_none());
+    page.fill("key", FAKE_KEY);
+    assert!(page.field("moved").is_none() && page.field("test").is_some());
+}
+
+#[test]
 fn testing_translates_one_word_and_its_result_stays_with_its_service() {
     let mut choices = using("deepseek", "");
     choices.set_effort("deepseek", "", Effort::High);
