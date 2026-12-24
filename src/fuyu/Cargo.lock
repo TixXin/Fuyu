@@ -164,6 +164,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
+name = "file-shelf"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-clipboard",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-image",
+ "fuyu-system-input",
+ "fuyu-system-integration",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "fuyu-api"
 version = "0.1.0"
 dependencies = [
@@ -534,10 +549,53 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
+name = "lyrics"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "fuyu-contracts-media",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-machine",
+ "fuyu-system-net",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+
+[[package]]
+name = "messages"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-messages",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-desktop",
+ "fuyu-system-input",
+ "fuyu-system-integration",
+ "fuyu-system-machine",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "music"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-media",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-desktop",
+ "fuyu-system-sound",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "notes"

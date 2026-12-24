@@ -1,0 +1,40 @@
+[package]
+name = "messages"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-messages.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-desktop.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-integration.workspace = true
+fuyu-system-machine.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/messages"
+title = { zh = "消息", en = "Messages" }
+summary = { zh = "聊天软件和应用的新消息放在一处看", en = "New messages from chat programs and other apps in one place" }
+icon = "assets/icon.svg"
+categories = ["communication"]
+keywords = ["messages", "chat", "notifications", "消息", "聊天", "通知", "验证码"]
+provides = ["messages/v1"]
+uses = ["notify/v1", "windows/v1", "apps/v1", "clipboard/v1", "power/v1", "shell-integration/v1", "timer/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "消息", en = "Messages" }, height = 420 },
+]

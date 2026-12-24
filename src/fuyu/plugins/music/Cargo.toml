@@ -1,0 +1,38 @@
+[package]
+name = "music"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-media.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-desktop.workspace = true
+fuyu-system-sound.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/music"
+title = { zh = "音乐", en = "Music" }
+summary = { zh = "看和控制正在放的歌", en = "Shows and controls what is playing" }
+icon = "assets/icon.svg"
+categories = ["media"]
+keywords = ["music", "player", "song", "音乐", "播放", "歌曲"]
+provides = ["media/v1"]
+uses = ["media-session/v1", "windows/v1", "apps/v1", "blob/v1", "timer/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "音乐", en = "Music" }, height = 360 },
+]

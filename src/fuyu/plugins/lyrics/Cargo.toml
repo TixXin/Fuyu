@@ -1,0 +1,40 @@
+[package]
+name = "lyrics"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+fuyu-contracts-media.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-machine.workspace = true
+fuyu-system-net.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/lyrics"
+title = { zh = "歌词", en = "Lyrics" }
+summary = { zh = "跟着歌走的歌词，收起时也看得到", en = "Lyrics that follow the song, on the closed island too" }
+icon = "assets/icon.svg"
+categories = ["media"]
+keywords = ["lyrics", "lrc", "karaoke", "歌词", "逐字"]
+provides = ["lyrics/v1", "lyrics.source/v1"]
+uses = ["media/v1", "net/v1", "fs/v1", "secrets/v1", "timer/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "歌词", en = "Lyrics" }, height = 400 },
+]
