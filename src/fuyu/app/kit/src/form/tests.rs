@@ -1,0 +1,141 @@
+use std::{cell::RefCell, rc::Rc};
+
+use gpui::{TestAppContext, VisualTestContext};
+
+use super::*;
+use crate::{Opt, input::Limits, testing::{Log, Seen, show}};
+
+fn spec() -> FormSpec {
+    let tones = vec![Opt::new("bell", "铃声"), Opt::new("wood", "木鱼")];
+    let limits = Limits { min: 1.0, max: 60.0, step: 1.0 };
+    FormSpec {
+        name: "计时设置".into(),
+        search: true,
+        sections: vec![
+            Section {
+                title: "提醒".into(),
+                hint: "到点时怎么叫你".into(),
+                fields: vec![
+                    Field::new("sound", "响一声", Control::Toggle(true)).default(Value::Flag(true)),
+                    Field::new("tone", "声音", Control::Choice { options: tones, value: "bell".into(), cards: false }).default(Value::Text("bell".into())),
+                    Field::new("again", "再响一次", Control::Toggle(false)).blocked("先打开「响一声」"),
+                ],
+            },
+            Section {
+                title: "时长".into(),
+                hint: SharedString::default(),
+                fields: vec![
+                    Field::new("length", "默认分钟", Control::Number { value: 25.0, limits }).default(Value::Number(25.0)).newly(),
+                    Field::new("names", "常用", Control::Items { items: vec!["茶".into(), "饭".into()], most: 3, placeholder: SharedString::default() }),
+                    Field::new("clear", "记录", Control::Button { label: "清掉".into(), tone: Tone::Danger, confirm: Some("真的清掉？".into()) }),
+                ],
+            },
+        ],
+    }
+}
+
+fn form(cx: &mut TestAppContext) -> (Entity<Form>, Log<FormEvent>, &mut VisualTestContext) {
+    let log = Log::default();
+    let given = log.clone();
+    let made = Rc::new(RefCell::new(None));
+    let kept = Rc::clone(&made);
+    let cx = show(cx, move |_, cx| {
+        let form = kept
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                let form = cx.new(|cx| Form::new(spec(), cx));
+                let log = given.clone();
+                cx.subscribe(&form, move |_, event: &FormEvent, _| log.add(event.clone())).detach();
+                form
+            })
+            .clone();
+        div().child(form)
+    });
+    cx.simulate_resize(gpui::size(gpui::px(420.0), gpui::px(900.0)));
+    cx.run_until_parked();
+    let form = made.borrow().clone().expect("the form was drawn");
+    (form, log, cx)
+}
+
+fn change(key: &str, value: Value) -> FormEvent {
+    FormEvent::Change { key: key.to_owned().into(), value }
+}
+
+#[test]
+fn a_search_looks_at_titles_help_and_options() {
+    let sections = spec().sections;
+    assert_eq!(found(&sections, ""), [(0, vec![0, 1, 2]), (1, vec![0, 1, 2])]);
+    assert_eq!(found(&sections, "木鱼"), [(0, vec![1])]);
+    assert_eq!(found(&sections, "时长 分钟"), [(1, vec![0])]);
+    assert!(found(&sections, "没有的").is_empty());
+}
+
+#[gpui::test]
+fn a_change_is_told_and_can_be_put_back(cx: &mut TestAppContext) {
+    let (form, log, cx) = form(cx);
+    assert!(cx.node(Role::Button, "恢复默认 响一声").is_none());
+    cx.press(Role::Switch, "响一声");
+    assert_eq!(log.take(), [change("sound", Value::Flag(false))]);
+    cx.need(Role::Image, "改过");
+    cx.press(Role::Button, "恢复默认 响一声");
+    assert_eq!(log.take(), [change("sound", Value::Flag(true))]);
+    cx.press(Role::RadioButton, "木鱼");
+    assert_eq!(log.take(), [change("tone", Value::Text("wood".into()))]);
+    assert_eq!(cx.update(|_, cx| form.read(cx).value("tone")), Some(Value::Text("wood".into())));
+}
+
+#[gpui::test]
+fn a_number_is_put_back_in_the_box_too(cx: &mut TestAppContext) {
+    let (_, log, cx) = form(cx);
+    cx.press(Role::Button, "加 默认分钟");
+    cx.wait(400);
+    assert_eq!(log.take(), [change("length", Value::Number(26.0))]);
+    cx.press(Role::Button, "恢复默认 默认分钟");
+    assert_eq!(log.take(), [change("length", Value::Number(25.0))]);
+    assert!(cx.nodes().iter().any(|node| node.role() == Role::TextInput && node.value() == Some("25")));
+}
+
+#[gpui::test]
+fn a_blocked_field_says_why_and_stays(cx: &mut TestAppContext) {
+    let (_, log, cx) = form(cx);
+    cx.press(Role::Switch, "再响一次");
+    assert!(log.take().is_empty());
+    assert!(cx.need(Role::Switch, "再响一次").is_disabled());
+}
+
+#[gpui::test]
+fn a_short_list_is_reordered_shortened_and_added_to(cx: &mut TestAppContext) {
+    let (form, log, cx) = form(cx);
+    let many = |items: &[&'static str]| change("names", Value::Many(items.iter().map(|item| SharedString::from(*item)).collect()));
+    cx.press(Role::Button, "下移 茶");
+    assert_eq!(log.take(), [many(&["饭", "茶"])]);
+    cx.press(Role::Button, "删除 饭");
+    assert_eq!(log.take(), [many(&["茶"])]);
+    let add = cx.update(|_, cx| form.read(cx).inputs[&SharedString::from("names")].0.clone().read(cx).text(cx));
+    assert_eq!(add, "");
+    cx.press(Role::TextInput, "添加 常用");
+    cx.simulate_input("面");
+    cx.keys("enter");
+    assert_eq!(log.take(), [many(&["茶", "面"])]);
+    cx.simulate_input("面");
+    cx.keys("enter");
+    assert!(log.take().is_empty());
+}
+
+#[gpui::test]
+fn a_button_in_the_form_asks_first(cx: &mut TestAppContext) {
+    let (_, log, cx) = form(cx);
+    cx.press(Role::Button, "清掉");
+    cx.wait(300);
+    cx.press(Role::Button, "真的清掉？");
+    assert_eq!(log.take(), [FormEvent::Press("clear".into())]);
+}
+
+#[gpui::test]
+fn searching_hides_the_rest(cx: &mut TestAppContext) {
+    let (_, _, cx) = form(cx);
+    cx.press(Role::TextInput, "搜索");
+    cx.simulate_input("木鱼");
+    assert!(cx.node(Role::Switch, "响一声").is_none());
+    cx.need(Role::RadioGroup, "声音");
+}
