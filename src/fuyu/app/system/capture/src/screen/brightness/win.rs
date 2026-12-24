@@ -1,0 +1,242 @@
+use windows::{
+    Win32::{
+        Devices::Display::{
+            DestroyPhysicalMonitors, GetMonitorBrightness, GetNumberOfPhysicalMonitorsFromHMONITOR,
+            GetPhysicalMonitorsFromHMONITOR, PHYSICAL_MONITOR, SetMonitorBrightness,
+        },
+        Foundation::{E_FAIL, HANDLE},
+        System::{
+            Com::{
+                CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
+                CoSetProxyBlanket, CoUninitialize, EOAC_NONE, RPC_C_AUTHN_LEVEL_CALL,
+                RPC_C_IMP_LEVEL_IMPERSONATE,
+            },
+            Variant::VARIANT,
+            Wmi::{
+                IWbemClassObject, IWbemLocator, IWbemServices, WBEM_FLAG_FORWARD_ONLY,
+                WBEM_FLAG_RETURN_IMMEDIATELY, WBEM_GENERIC_FLAG_TYPE, WbemLocator,
+            },
+        },
+    },
+    core::{BSTR, Result, w},
+};
+
+use super::{
+    monitors,
+    rule::{percent_of_range, value_in_range},
+};
+
+const AUTHN_WINNT: u32 = 10;
+const AUTHZ_NONE: u32 = 0;
+const READ_TIMEOUT_MS: i32 = 1000;
+
+struct Apartment(bool);
+
+impl Drop for Apartment {
+    fn drop(&mut self) {
+        if self.0 {
+            unsafe { CoUninitialize() };
+        }
+    }
+}
+
+struct Internal {
+    services: IWbemServices,
+    _apartment: Apartment,
+}
+
+impl Internal {
+    fn open() -> Result<Self> {
+        let apartment = Apartment(unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok());
+        unsafe {
+            let locator: IWbemLocator = CoCreateInstance(&WbemLocator, None, CLSCTX_INPROC_SERVER)?;
+            let empty = BSTR::new();
+            let services = locator.ConnectServer(
+                &BSTR::from(r"ROOT\WMI"),
+                &empty,
+                &empty,
+                &empty,
+                0,
+                &empty,
+                None,
+            )?;
+            CoSetProxyBlanket(
+                &services,
+                AUTHN_WINNT,
+                AUTHZ_NONE,
+                None,
+                RPC_C_AUTHN_LEVEL_CALL,
+                RPC_C_IMP_LEVEL_IMPERSONATE,
+                None,
+                EOAC_NONE,
+            )?;
+            Ok(Self {
+                services,
+                _apartment: apartment,
+            })
+        }
+    }
+
+    fn first(&self, query: &str) -> Option<IWbemClassObject> {
+        let flags =
+            WBEM_GENERIC_FLAG_TYPE(WBEM_FLAG_FORWARD_ONLY.0 | WBEM_FLAG_RETURN_IMMEDIATELY.0);
+        unsafe {
+            let found = self
+                .services
+                .ExecQuery(&BSTR::from("WQL"), &BSTR::from(query), flags, None)
+                .ok()?;
+            let mut rows: [Option<IWbemClassObject>; 1] = [None];
+            let mut returned = 0u32;
+            let _ = found.Next(READ_TIMEOUT_MS, &mut rows, &mut returned);
+            rows[0].take().filter(|_| returned == 1)
+        }
+    }
+
+    fn percent(&self) -> Option<u32> {
+        let row =
+            self.first("SELECT CurrentBrightness FROM WmiMonitorBrightness WHERE Active = TRUE")?;
+        let mut value = VARIANT::default();
+        unsafe { row.Get(w!("CurrentBrightness"), 0, &mut value, None, None) }.ok()?;
+        u32::try_from(&value).ok().map(|percent| percent.min(100))
+    }
+
+    fn methods_path(&self) -> Option<BSTR> {
+        let row =
+            self.first("SELECT __PATH FROM WmiMonitorBrightnessMethods WHERE Active = TRUE")?;
+        let mut value = VARIANT::default();
+        unsafe { row.Get(w!("__PATH"), 0, &mut value, None, None) }.ok()?;
+        BSTR::try_from(&value).ok().filter(|path| !path.is_empty())
+    }
+
+    fn set_percent(&self, percent: u32) -> Result<()> {
+        let missing = || windows::core::Error::from(E_FAIL);
+        let path = self.methods_path().ok_or_else(missing)?;
+        unsafe {
+            let mut class = None;
+            self.services.GetObject(
+                &BSTR::from("WmiMonitorBrightnessMethods"),
+                WBEM_GENERIC_FLAG_TYPE(0),
+                None,
+                Some(&mut class),
+                None,
+            )?;
+            let class: IWbemClassObject = class.ok_or_else(missing)?;
+            let mut signature = None;
+            class.GetMethod(
+                w!("WmiSetBrightness"),
+                0,
+                &mut signature,
+                std::ptr::null_mut(),
+            )?;
+            let input = signature.ok_or_else(missing)?.SpawnInstance(0)?;
+            input.Put(w!("Timeout"), 0, &VARIANT::from(0i32), 0)?;
+            input.Put(
+                w!("Brightness"),
+                0,
+                &VARIANT::from(percent.min(100) as i32),
+                0,
+            )?;
+            self.services.ExecMethod(
+                &path,
+                &BSTR::from("WmiSetBrightness"),
+                WBEM_GENERIC_FLAG_TYPE(0),
+                None,
+                &input,
+                None,
+                None,
+            )
+        }
+    }
+}
+
+struct External(Vec<PHYSICAL_MONITOR>);
+
+impl External {
+    fn open() -> Self {
+        let mut all = Vec::new();
+        for screen in monitors::handles() {
+            let mut count = 0u32;
+            if unsafe { GetNumberOfPhysicalMonitorsFromHMONITOR(screen, &mut count) }.is_err()
+                || count == 0
+            {
+                continue;
+            }
+            let mut found = vec![PHYSICAL_MONITOR::default(); count as usize];
+            if unsafe { GetPhysicalMonitorsFromHMONITOR(screen, &mut found) }.is_ok() {
+                all.extend(found);
+            }
+        }
+        Self(all)
+    }
+
+    fn handles(&self) -> impl Iterator<Item = HANDLE> + '_ {
+        self.0.iter().map(|monitor| monitor.hPhysicalMonitor)
+    }
+}
+
+impl Drop for External {
+    fn drop(&mut self) {
+        if !self.0.is_empty() {
+            let _ = unsafe { DestroyPhysicalMonitors(&self.0) };
+        }
+    }
+}
+
+fn range(monitor: HANDLE) -> Option<(u32, u32, u32)> {
+    let (mut low, mut current, mut high) = (0u32, 0u32, 0u32);
+    let ok = unsafe { GetMonitorBrightness(monitor, &mut low, &mut current, &mut high) } != 0;
+    (ok && high > low).then_some((low, current, high))
+}
+
+pub struct Panel {
+    internal: Option<Internal>,
+}
+
+impl Panel {
+    pub fn open() -> Self {
+        Self {
+            internal: Internal::open().ok(),
+        }
+    }
+
+    pub fn read(&self) -> Option<(u32, bool)> {
+        if let Some(internal) = &self.internal
+            && let Some(percent) = internal.percent()
+        {
+            return Some((percent, internal.methods_path().is_some()));
+        }
+        let external = External::open();
+        let found = external.handles().find_map(range);
+        found.map(|(low, current, high)| (percent_of_range(low, current, high), true))
+    }
+
+    pub fn percent(&self) -> Option<u32> {
+        if let Some(percent) = self.internal.as_ref().and_then(Internal::percent) {
+            return Some(percent);
+        }
+        let external = External::open();
+        let found = external.handles().find_map(range);
+        found.map(|(low, current, high)| percent_of_range(low, current, high))
+    }
+
+    pub fn set_percent(&self, percent: u32) -> std::result::Result<(), String> {
+        if let Some(internal) = &self.internal
+            && internal.percent().is_some()
+        {
+            return internal
+                .set_percent(percent)
+                .map_err(|error| error.to_string());
+        }
+        let external = External::open();
+        let mut changed = false;
+        for monitor in external.handles() {
+            if let Some((low, _, high)) = range(monitor) {
+                let value = value_in_range(low, percent, high);
+                changed |= unsafe { SetMonitorBrightness(monitor, value) } != 0;
+            }
+        }
+        changed
+            .then_some(())
+            .ok_or_else(|| "No display accepts a brightness change.".to_string())
+    }
+}
