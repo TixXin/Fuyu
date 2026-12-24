@@ -9,6 +9,7 @@ pub mod claude_code;
 pub mod claude_compat;
 pub mod claude_desktop;
 pub mod claude_desktop_focus;
+pub mod claude_desktop_usage;
 pub mod claude_hooks;
 pub mod claude_statusline;
 pub mod codex;

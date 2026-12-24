@@ -209,7 +209,11 @@ export type AgentText = {
     models: string;
     tightest: string;
     reset: string;
-    cost: (parts: { fiveHour: string; today: string; week: string }) => string;
+    costTitle: string;
+    thisWeek: string;
+    today: string;
+    creditsTitle: string;
+    balanceTitle: string;
     overview: string;
     overviewShort: string;
     overviewOpen: string;
@@ -592,7 +596,11 @@ export const zhCN: AgentText = {
     models: "其他额度",
     tightest: "只看最紧的一项",
     reset: "重置时间",
-    cost: ({ fiveHour, today, week }) => `估算花费：5 小时 ${fiveHour} · 今天 ${today} · 本周 ${week}`,
+    costTitle: "估算花费",
+    thisWeek: "本周",
+    today: "今天",
+    creditsTitle: "已用积分",
+    balanceTitle: "余额",
     overview: "用量总览",
     overviewShort: "总览",
     overviewOpen: "打开用量总览",
@@ -979,7 +987,11 @@ export const en: AgentText = {
     models: "Other limits",
     tightest: "Only the tightest",
     reset: "Reset time",
-    cost: ({ fiveHour, today, week }) => `Estimated spend: 5-hour ${fiveHour} · today ${today} · this week ${week}`,
+    costTitle: "Estimated spend",
+    thisWeek: "This week",
+    today: "Today",
+    creditsTitle: "Used credits",
+    balanceTitle: "Balance",
     overview: "Quota overview",
     overviewShort: "Overview",
     overviewOpen: "Open quota overview",

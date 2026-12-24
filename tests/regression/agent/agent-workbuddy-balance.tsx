@@ -52,7 +52,7 @@ export async function checkWorkbuddyBalance({ root, sessions, usages, check }: C
   const anchor = [...document.querySelectorAll<HTMLElement>(".agent-usage-chip")].pop()!.closest<HTMLElement>(".island-hover-card__anchor")!;
   await act(async () => { anchor.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, clientX: 10, clientY: 10 })); });
   const card = (await until(() => document.querySelector<HTMLElement>(".island-hover-card--interactive")))!;
-  check(card.textContent?.includes("国内版 · 可用积分 3,394") && card.textContent.includes("通过本机的 WorkBuddy 读取，可在设置里关掉") && !card.textContent.includes("读不到余额"), `悬停卡片写可用积分和怎么读到的：${card.textContent}`);
+  check(card.textContent?.includes("国内版 · 可用积分3,394") && card.textContent.includes("通过本机的 WorkBuddy 读取，可在设置里关掉") && !card.textContent.includes("读不到余额"), `悬停卡片写可用积分和怎么读到的：${card.textContent}`);
   await act(async () => { card.querySelector<HTMLButtonElement>("[data-balance-settings]")!.click(); });
   check(settingsOpened === 1, "卡片里能点到设置里的开关");
   await act(async () => { anchor.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body })); });

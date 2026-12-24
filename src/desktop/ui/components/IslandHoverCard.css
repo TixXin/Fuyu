@@ -45,7 +45,7 @@
   min-width: 0;
 }
 
-.island-hover-card__line > span:last-child {
+.island-hover-card__line > span:not(.island-hover-card__dot) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -56,6 +56,23 @@
 
 .island-hover-card__line--wrap {
   white-space: normal;
+}
+
+.island-hover-card__line--heading {
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+.island-hover-card__line--row:not(:has(> .island-hover-card__dot)) {
+  padding-left: 12px;
+}
+
+.island-hover-card__value {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding-left: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .island-hover-card__dot {

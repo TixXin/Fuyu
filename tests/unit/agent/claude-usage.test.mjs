@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { hoverLineText } from "../../../src/desktop/ui/lib/agent-usage/groups.ts";
 import { USAGE_STALE_MS } from "../../../src/desktop/ui/lib/agent-usage/usage.ts";
 import {
   HIDDEN_WITHOUT_NUMBERS,
@@ -31,7 +32,7 @@ function usage(overrides = {}) {
     ...overrides,
   };
 }
-const texts = (lines) => lines.map((line) => line.text);
+const texts = (lines) => lines.map(hoverLineText);
 
 test("ring colour follows the thresholds and turns grey when stale", () => {
   assert.equal(usageColor(0, false), USAGE_COLORS.normal);
@@ -60,10 +61,10 @@ test("rings: 5 hours outside, 7 days inside, bare grey tracks without a snapshot
 
 test("card lists both windows with countdowns, then the snapshot's age", () => {
   const lines = usageCardLines(usage(), NOW, zhCN);
-  assert.deepEqual(texts(lines), ["5 小时 42% · 2 小时 13 分后重置", "7 天 17% · 3 天 4 小时后重置", "1 分钟前更新 · 来自 claude-hud"]);
+  assert.deepEqual(texts(lines), ["7 天 · 3 天 4 小时后重置 17%", "5 小时 · 2 小时 13 分后重置 42%", "1 分钟前更新 · 来自 claude-hud"]);
   assert.equal(lines[0].color, USAGE_COLORS.normal);
   assert.equal(lines[2].muted, true);
-  assert.deepEqual(texts(usageCardLines(usage(), NOW, en)), ["5h 42% · resets in 2h 13m", "7d 17% · resets in 3d 4h", "updated 1 min ago · via claude-hud"]);
+  assert.deepEqual(texts(usageCardLines(usage(), NOW, en)), ["7d · resets in 3d 4h 17%", "5h · resets in 2h 13m 42%", "updated 1 min ago · via claude-hud"]);
 });
 
 test("remaining fills the rings with what is left and says so, colour still by what is used", () => {
@@ -72,8 +73,8 @@ test("remaining fills the rings with what is left and says so, colour still by w
   assert.ok(Math.abs(outer.value - 0.08) < 1e-9);
   assert.equal(outer.color, USAGE_COLORS.danger);
   assert.equal(inner.value, 0.83);
-  assert.deepEqual(texts(usageCardLines(u, NOW, zhCN, true)).slice(0, 2), ["5 小时 剩余 8% · 2 小时 13 分后重置", "7 天 剩余 83% · 3 天 4 小时后重置"]);
-  assert.deepEqual(texts(usageCardLines(u, NOW, en, true)).slice(0, 1), ["5h 8% left · resets in 2h 13m"]);
+  assert.deepEqual(texts(usageCardLines(u, NOW, zhCN, true)).slice(0, 2), ["7 天 · 3 天 4 小时后重置 剩余 83%", "5 小时 · 2 小时 13 分后重置 剩余 8%"]);
+  assert.deepEqual(texts(usageCardLines(u, NOW, en, true)).slice(1, 2), ["5h · resets in 2h 13m 8% left"]);
   assert.deepEqual(usageRings(usage({ fiveHour: { name: "", used: 104, resetsAt: null } }), NOW, true)[0].value, 0);
 });
 
@@ -82,10 +83,10 @@ test("card handles missing reset times, past resets and missing snapshots", () =
     fiveHour: { name: "", used: 99.6, resetsAt: NOW + 5 * MINUTE },
     sevenDay: { name: "", used: 3, resetsAt: null },
   }), NOW, zhCN);
-  assert.deepEqual(texts(lines).slice(0, 2), ["5 小时 100% · 5 分后重置", "7 天 3%"]);
-  assert.equal(lines[0].color, USAGE_COLORS.danger);
+  assert.deepEqual(texts(lines).slice(0, 2), ["7 天 3%", "5 小时 · 5 分后重置 100%"]);
+  assert.equal(lines[1].color, USAGE_COLORS.danger);
   const past = usageCardLines(usage({ fiveHour: { name: "", used: 1, resetsAt: NOW - MINUTE }, sevenDay: null }), NOW, en);
-  assert.equal(past[0].text, "5h 1% · resetting soon");
+  assert.equal(texts(past)[0], "5h · resetting soon 1%");
   assert.deepEqual(texts(usageCardLines(usage({ updatedAt: NOW - 3 * 60 * MINUTE }), NOW, en)).slice(2), ["May be stale: updated 3 h ago · via claude-hud", en.staleReason.hud]);
   assert.deepEqual(texts(usageCardLines(null, NOW, en)), [en.noData]);
   assert.deepEqual(texts(usageCardLines(usage({ fiveHour: null, sevenDay: null, updatedAt: null }), NOW, en)), [en.noData]);
@@ -138,7 +139,7 @@ test("providers: Claude Code on by default, the rest by their switches, each its
 test("a plan without a weekly limit fills the inner ring with its month", () => {
   const kimi = usage({ sevenDay: null, models: [{ name: "month", used: 30, resetsAt: null }], source: "kimi", plan: null });
   assert.equal(usageRings(kimi, NOW)[1].value, 0.3);
-  assert.deepEqual(texts(usageCardLines(kimi, NOW, zhCN, false, provider("kimi"))), ["Kimi", "5 小时 42% · 2 小时 13 分后重置", "本月 30%", "1 分钟前更新 · 来自 Kimi"]);
+  assert.deepEqual(texts(usageCardLines(kimi, NOW, zhCN, false, provider("kimi"))), ["Kimi", "5 小时 · 2 小时 13 分后重置 42%", "本月 30%", "1 分钟前更新 · 来自 Kimi"]);
 });
 
 test("with a provider the card starts with its name and plan in its colour", () => {
@@ -147,7 +148,7 @@ test("with a provider the card starts with its name and plan in its colour", () 
   assert.deepEqual(lines[0], { text: "Claude Code · Max 20x", color: claude.color });
   const glm = usage({ source: "glm", plan: "GLM Coding Pro", models: [{ name: "mcpMonth", used: 5, resetsAt: null }] });
   assert.deepEqual(texts(usageCardLines(glm, NOW, en, false, provider("glm"))), [
-    "GLM · GLM Coding Pro", "5h 42% · resets in 2h 13m", "7d 17% · resets in 3d 4h", "MCP month 5%", "updated 1 min ago · from Zhipu's open platform",
+    "GLM · GLM Coding Pro", "7d · resets in 3d 4h 17%", "5h · resets in 2h 13m 42%", "MCP month 5%", "updated 1 min ago · from Zhipu's open platform",
   ]);
   assert.deepEqual(texts(usageCardLines(null, NOW, zhCN, false, provider("codex"))), ["Codex", zhCN.noUsage.codex]);
   const noKey = usage({ source: "glm", fiveHour: null, sevenDay: null, updatedAt: null, plan: null, error: { kind: "noCredentials", message: "" } });
@@ -175,9 +176,9 @@ test("Antigravity renders Gemini and Claude/GPT windows, and reports endpointCha
   });
   assert.deepEqual(texts(usageCardLines(live, NOW, zhCN, false, agy)), [
     "Antigravity · Pro",
-    "5 小时 7% · 4 小时 54 分后重置",
-    "7 天 2% · 6 天 0 小时后重置",
-    "Claude / GPT 5 小时 12% · 5 小时 0 分后重置",
+    "7 天 · 6 天 0 小时后重置 2%",
+    "5 小时 · 4 小时 54 分后重置 7%",
+    "Claude / GPT 5 小时 · 5 小时 0 分后重置 12%",
     "Claude / GPT 7 天 4%",
     "1 分钟前更新 · 来自 Antigravity 本地服务",
   ]);
@@ -222,7 +223,7 @@ test("Cursor fills the inner ring with its billing month, names Auto and API, an
   ]);
   assert.deepEqual(texts(usageCardLines(live, NOW, zhCN, false, cursor)), [
     "Cursor · Pro",
-    "本月 60% · 12 天 0 小时后重置",
+    "本月 · 12 天 0 小时后重置 60%",
     "Auto 本月 13%",
     "指定模型本月 48%",
     "1 分钟前更新 · 来自 Cursor",
@@ -251,7 +252,7 @@ test("WorkBuddy and DSH format hover-only credits and wallet balances, and expla
     NOW,
     zhCN,
   );
-  assert.deepEqual(texts(wbLines), ["WorkBuddy", "已用积分：今日 12.5 · 7 天 42.75 · 累计 50", "2 分钟前更新 · 来自 WorkBuddy 会话记录", "读不到余额，请在 WorkBuddy 的账户里看"]);
+  assert.deepEqual(texts(wbLines), ["WorkBuddy", "已用积分", "7 天 42.75", "今日 12.5", "累计 50", "2 分钟前更新 · 来自 WorkBuddy 会话记录", "读不到余额，请在 WorkBuddy 的账户里看"]);
 
   const wbNoLogs = hoverProviderLines(
     {
@@ -302,7 +303,7 @@ test("WorkBuddy and DSH format hover-only credits and wallet balances, and expla
     NOW,
     zhCN,
   );
-  assert.deepEqual(texts(dshOk), ["DeepSeek Harness", "余额 ¥63.88（充值 ¥53.88 · 赠送 ¥10.00）", "1 分钟前更新 · 来自 DeepSeek 开放平台"]);
+  assert.deepEqual(texts(dshOk), ["DeepSeek Harness", "余额 ¥63.88", "充值 ¥53.88 · 赠送 ¥10.00", "1 分钟前更新 · 来自 DeepSeek 开放平台"]);
 
   const dshLong = hoverProviderLines(
     {
@@ -318,7 +319,7 @@ test("WorkBuddy and DSH format hover-only credits and wallet balances, and expla
     NOW,
     zhCN,
   );
-  assert.equal(texts(dshLong)[1], "余额 ¥56.82（充值 ¥46.82 · 赠送 ¥10.00）");
+  assert.deepEqual(texts(dshLong).slice(1, 3), ["余额 ¥56.82", "充值 ¥46.82 · 赠送 ¥10.00"]);
 
   const dshCustom = hoverProviderLines(
     {

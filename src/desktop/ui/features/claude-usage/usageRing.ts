@@ -1,6 +1,7 @@
 import type { AgentUsage, UsageWindow } from "../../lib/agent-usage/types";
 import { liveUsage, untilReset, USAGE_STALE_MS, usageSourceLines, walletAmount } from "../../lib/agent-usage/usage.ts";
-import { balanceView } from "../../lib/agent-usage/balance.ts";
+import { usageRows } from "../../lib/agent-usage/groups.ts";
+import { balanceView, currencySymbol, formatCredit } from "../../lib/agent-usage/balance.ts";
 import { formatAge } from "../../components/list/formatAgo.ts";
 import type { HoverCardLine } from "../../components/IslandHoverCard";
 import type { MiniRingTrack } from "../../components/MiniRing";
@@ -110,16 +111,16 @@ export function usageCardLines(
   if (!given) return [...title, { text: noData, muted: true }];
   const usage = liveUsage(given, now);
   const stale = isUsageStale(usage, now);
-  const lines: HoverCardLine[] = [];
-  const named = usage.models.map((window) => [text.windowNames[window.name] ?? window.name, window] as const);
-  const labelFor = (limit: UsageWindow | null, fallback: string) => (limit?.name && text.windowNames[limit.name]) || fallback;
-  for (const [label, limit] of [[labelFor(usage.fiveHour, text.fiveHour), usage.fiveHour], [labelFor(usage.sevenDay, text.sevenDay), usage.sevenDay], ...named] as const) {
-    if (limit) {
+  const lines = usageRows(usage, {
+    spans: { fiveHour: text.fiveHour, sevenDay: text.sevenDay },
+    names: text.windowNames,
+    value: (limit) => {
       const percent = Math.round(shownPercent(limit.used, remaining));
-      const format = remaining ? text.windowLeft : text.window;
-      lines.push({ text: format(label, percent, resetText(limit, now, text)), color: usageColor(limit.used, stale, provider?.color) });
-    }
-  }
+      return remaining ? text.percentLeft(percent) : `${percent}%`;
+    },
+    reset: (limit) => resetText(limit, now, text),
+    color: (limit) => usageColor(limit.used, stale, provider?.color),
+  });
   const hasNumbers = lines.length > 0;
   if (!hasNumbers) lines.push({ text: noData, muted: true });
   const hadNumbers = Boolean(given.fiveHour || given.sevenDay || given.models.length > 0);
@@ -141,9 +142,16 @@ export function hoverProviderLines(
   if (provider.id === "workbuddy") {
     if (item.plan) lines.push({ text: text.workbuddyPlan(text.workbuddyPlans[item.plan] ?? item.plan) });
     if (item.credits) {
-      lines.push({
-        text: text.workbuddyCredits(item.credits.today, item.credits.sevenDay, item.credits.total, item.credits.totalTokens),
-      });
+      if (item.credits.total === 0 && item.credits.totalTokens > 0) {
+        lines.push({ text: text.tokensOnly(item.credits.totalTokens) });
+      } else {
+        lines.push(
+          { text: text.creditsTitle, heading: true },
+          { text: text.sevenDay, value: formatCredit(item.credits.sevenDay) },
+          { text: text.creditsToday, value: formatCredit(item.credits.today) },
+          { text: text.creditsTotal, value: formatCredit(item.credits.total) },
+        );
+      }
       if (item.updatedAt !== null) {
         const ago = formatAge(Math.max(0, now - item.updatedAt), text.ago);
         lines.push({ text: text.updated(ago, text.fromWorkbuddy), muted: true });
@@ -154,8 +162,11 @@ export function hoverProviderLines(
       lines.push({ text: text.noUsage.workbuddy, muted: true });
     }
     if (item.balance) {
-      const left = balanceView(item.balance, text.balance).full;
-      lines.push({ text: (item.editions?.length ?? 0) > 1 ? `${text.balance.edition} · ${left}` : left, wrap: true }, { text: text.balance.via, muted: true, wrap: true });
+      const left = balanceView(item.balance, text.balance);
+      const named = (label: string) => ((item.editions?.length ?? 0) > 1 ? `${text.balance.edition} · ${label}` : label);
+      if (left.value === null) lines.push({ text: named(left.full), wrap: true });
+      else lines.push({ text: named(text.balance.title), value: left.value }, ...(left.brief ? [{ text: left.brief, muted: true, wrap: true }] : []));
+      lines.push({ text: text.balance.via, muted: true, wrap: true });
     } else if (item.plan || item.credits) lines.push({ text: text.workbuddyQuotaHint, muted: true });
     return lines;
   }
@@ -163,10 +174,9 @@ export function hoverProviderLines(
   if (item.wallets.length > 0) {
     const depleted = item.available === false;
     for (const wallet of item.wallets) {
-      lines.push({
-        text: text.dshWallet(wallet.currency, walletAmount(wallet.total), walletAmount(wallet.toppedUp), walletAmount(wallet.granted)),
-        color: depleted ? USAGE_COLORS.danger : undefined,
-      });
+      const amount = (value: string) => `${currencySymbol(wallet.currency)}${walletAmount(value)}`;
+      lines.push({ text: text.dshBalance, value: amount(wallet.total), color: depleted ? USAGE_COLORS.danger : undefined });
+      if (Number(wallet.granted) > 0) lines.push({ text: text.dshParts(amount(wallet.toppedUp), amount(wallet.granted)), muted: true });
     }
     if (depleted) {
       lines.push({ text: text.dshEmpty, color: USAGE_COLORS.danger });

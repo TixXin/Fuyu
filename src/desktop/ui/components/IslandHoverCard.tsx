@@ -4,7 +4,7 @@ import { CARD_EDGE, CARD_OFFSET, cardLeft, cardTop, type HorizontalBounds } from
 import { HIDE_TOOLTIP_EVENT } from "./IconButtonTooltip";
 import "./IslandHoverCard.css";
 
-export type HoverCardLine = { text: string; color?: string; muted?: boolean; wrap?: boolean; content?: ReactNode };
+export type HoverCardLine = { text: string; color?: string; muted?: boolean; wrap?: boolean; heading?: boolean; value?: string; content?: ReactNode };
 
 const LINGER_MS = 220;
 
@@ -191,9 +191,10 @@ export function IslandHoverCard({
           style={{ top: pos?.top ?? place.bottom + CARD_OFFSET, left: pos?.left ?? place.center, visibility: pos === null ? "hidden" : undefined }}
         >
           {lines.map((line, index) => (
-            <div key={index} className={`island-hover-card__line${line.muted ? " island-hover-card__line--muted" : ""}${line.wrap ? " island-hover-card__line--wrap" : ""}`}>
+            <div key={index} className={`island-hover-card__line${line.muted ? " island-hover-card__line--muted" : ""}${line.wrap ? " island-hover-card__line--wrap" : ""}${line.heading ? " island-hover-card__line--heading" : ""}${line.value ? " island-hover-card__line--row" : ""}`}>
               {line.color && <span className="island-hover-card__dot" style={{ background: line.color }} aria-hidden="true" />}
               {line.content ?? <span>{line.text}</span>}
+              {line.value && <strong className="island-hover-card__value">{line.value}</strong>}
             </div>
           ))}
         </div>,

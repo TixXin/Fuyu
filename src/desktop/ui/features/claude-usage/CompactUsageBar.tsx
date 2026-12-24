@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { hoverLineText } from "../../lib/agent-usage/groups";
 import { IslandHoverCard } from "../../components/IslandHoverCard";
 import { useTranslation } from "../../i18n";
 import type { CompactUsageReading } from "./compactBar";
@@ -25,7 +26,7 @@ export function CompactUsageBar({
     () => usageCardLines(reading.usage, now, t.claudeUsage, showRemaining, reading.provider),
     [reading.usage, reading.provider, now, t, showRemaining],
   );
-  const label = t.claudeUsage.compactBarLabel(lines.map((line) => line.text).join("; "));
+  const label = t.claudeUsage.compactBarLabel(lines.map(hoverLineText).join("; "));
 
   return (
     <IslandHoverCard lines={lines} suppressed={!islandHovered}>

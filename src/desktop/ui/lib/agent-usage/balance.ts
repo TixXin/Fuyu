@@ -25,6 +25,12 @@ export function formatCredit(value: number): string {
   return value.toLocaleString("en-US", { maximumFractionDigits: digits });
 }
 
+export function currencySymbol(currency: string): string {
+  if (currency === "CNY") return "¥";
+  if (currency === "USD") return "$";
+  return `${currency} `;
+}
+
 function clock(at: number): string {
   return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }

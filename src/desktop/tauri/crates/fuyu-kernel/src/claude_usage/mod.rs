@@ -1,4 +1,5 @@
 mod antigravity;
+mod antigravity_login;
 mod background;
 mod cached;
 mod cli;
@@ -174,7 +175,7 @@ pub(crate) fn set_extra_caches_for_test(caches: ExtraUsageCaches) {
     relay::set_cache_for_test(relay::RelayProvider::Sub2Api, caches.sub2api);
 }
 pub use background::{init, PLUGIN_ID};
-pub use cached::read as cached_usage;
+pub use cached::{read as cached_usage, signed_in_organization};
 pub use fallback::usage as fallback_usage;
 pub use workbuddy_balance::{BalanceParts, BalanceState, WorkbuddyBalance};
 use serde::Serialize;

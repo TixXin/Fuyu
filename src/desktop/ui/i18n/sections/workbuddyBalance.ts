@@ -1,6 +1,7 @@
 import type { BalanceParts, BalanceState } from "../../lib/agent-usage/types";
 
 export type WorkbuddyBalanceText = {
+  title: string;
   unit: string;
   unlimited: string;
   edition: string;
@@ -15,6 +16,7 @@ export type WorkbuddyBalanceText = {
 };
 
 export const workbuddyBalanceZhCN: WorkbuddyBalanceText = {
+  title: "可用积分",
   unit: "可用积分",
   unlimited: "不限额",
   edition: "国内版",
@@ -54,6 +56,7 @@ export const workbuddyBalanceZhCN: WorkbuddyBalanceText = {
 };
 
 export const workbuddyBalanceEn: WorkbuddyBalanceText = {
+  title: "Credits left",
   unit: "left",
   unlimited: "Unlimited",
   edition: "China edition",

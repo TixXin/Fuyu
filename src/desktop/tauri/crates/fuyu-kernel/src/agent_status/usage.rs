@@ -10,6 +10,7 @@ use serde_json::Value;
 use super::sessions::parse_timestamp_ms;
 
 const MAX_SNAPSHOT_BYTES: u64 = 64 * 1024;
+pub const USAGE_FRESH_MS: i64 = 30 * 60 * 1000;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -71,6 +72,7 @@ pub enum UsageSource {
     Antigravity,
     AntigravityCloud,
     Cursor,
+    ClaudeDesktop,
 }
 
 pub fn snapshot_path(claude_dir: &Path, home_dir: &Path) -> Option<PathBuf> {
@@ -158,9 +160,8 @@ pub fn newest<E>(first: Option<AgentUsage<E>>, second: Option<AgentUsage<E>>) ->
 }
 
 pub fn needs_fallback<E>(local: Option<&AgentUsage<E>>, now_ms: i64) -> bool {
-    const FRESH_MS: i64 = 30 * 60 * 1000;
     let Some(local) = local else { return true };
-    let recent = local.updated_at.is_some_and(|at| now_ms - at < FRESH_MS);
+    let recent = local.updated_at.is_some_and(|at| now_ms - at < USAGE_FRESH_MS);
     let live = [&local.five_hour, &local.seven_day]
         .into_iter()
         .flatten()
