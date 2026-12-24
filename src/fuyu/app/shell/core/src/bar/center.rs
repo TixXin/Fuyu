@@ -2,10 +2,10 @@ pub const COEXIST_MIN_BAR_WIDTH: f64 = 440.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CenterConflict {
-    #[default]
     Hide,
     Left,
     Right,
+    #[default]
     Coexist,
 }
 

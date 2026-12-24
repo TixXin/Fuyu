@@ -41,7 +41,7 @@ fn a_main_line_applies_the_conflict_setting_and_an_interrupt_always_hides() {
     assert!(with(CenterConflict::Hide).zones.center.is_empty());
     assert_eq!(with(CenterConflict::Left).zones.left, ["l1", "clock"]);
     assert_eq!(with(CenterConflict::Right).zones.right, ["clock", "r1"]);
-    let coexist = with(CenterConflict::Coexist);
+    let coexist = with(CenterConflict::default());
     assert!(coexist.coexist);
     assert_eq!(coexist.zones.center, ["clock"]);
 
