@@ -1,0 +1,310 @@
+use std::{
+    collections::HashMap,
+    ffi::OsString,
+    io::{BufRead, BufReader, Error, Result},
+    path::Path,
+    process::{Child, Command, Stdio},
+    sync::{
+        Arc, Mutex, Weak,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    time::{Duration, Instant},
+};
+
+use app_kernel::{Ending, Fault, Hears};
+
+use crate::{
+    frame::{ANSWER, BYE, ENDED, Frame, GONE, HELLO, LOAD, LOG, OVERSIZE, PIECE, STOP, TURN},
+    leftover::Alive,
+    lock,
+    serve::{Gone, Hello, Load, Why},
+};
+
+pub type Note = Arc<dyn Fn(String) + Send + Sync>;
+pub type Lost = Box<dyn Fn(Vec<Arc<str>>) + Send + Sync>;
+
+struct Seat {
+    plugin: Arc<str>,
+    hears: Arc<dyn Hears>,
+    turning: bool,
+}
+
+pub struct Lane {
+    alone: bool,
+    down: mpsc::Sender<Frame>,
+    seats: Mutex<HashMap<u32, Seat>>,
+    alive: Mutex<HashMap<u32, Alive>>,
+    child: Mutex<Option<Child>>,
+    touched: Mutex<Instant>,
+    dead: AtomicBool,
+    lost: Lost,
+    logs: mpsc::Sender<(Arc<dyn Hears>, String)>,
+}
+
+fn command(program: &Path, args: &[OsString]) -> Command {
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
+fn thread(name: &str, work: impl FnOnce() + Send + 'static) -> Result<()> {
+    std::thread::Builder::new()
+        .name(name.to_owned())
+        .spawn(work)
+        .map(drop)
+}
+
+fn fault(why: Why) -> Fault {
+    match why {
+        Why::Code => Fault::Code,
+        Why::Endless => Fault::Endless,
+        Why::Memory => Fault::Memory,
+        Why::Oversize => Fault::Oversize,
+        Why::Load => Fault::Load,
+    }
+}
+
+impl Lane {
+    pub fn open(
+        program: &Path,
+        args: &[OsString],
+        hello: &Hello,
+        alone: bool,
+        note: Note,
+        lost: Lost,
+    ) -> Result<Arc<Self>> {
+        let mut child = command(program, args).spawn()?;
+        let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());
+        let (Some(mut input), Some(output), Some(errors)) = pipes else {
+            return Err(Error::other("the plugin process has no pipes"));
+        };
+        let (down, queue) = mpsc::channel::<Frame>();
+        thread("sandbox-down", move || {
+            while let Ok(frame) = queue.recv() {
+                let last = frame.op == BYE;
+                if frame.write(&mut input).is_err() || last {
+                    break;
+                }
+            }
+        })?;
+        thread("sandbox-errors", move || {
+            for line in BufReader::new(errors).lines().map_while(Result::ok) {
+                note(line);
+            }
+        })?;
+        let (logs, lines) = mpsc::channel::<(Arc<dyn Hears>, String)>();
+        thread("sandbox-logs", move || {
+            while let Ok((hears, line)) = lines.recv() {
+                hears.log(line);
+            }
+        })?;
+        let greeting = serde_json::to_vec(hello).map_err(Error::other)?;
+        drop(down.send(Frame::new(HELLO, 0, greeting)));
+        let lane = Arc::new(Self {
+            alone,
+            down,
+            seats: Mutex::default(),
+            alive: Mutex::default(),
+            child: Mutex::new(Some(child)),
+            touched: Mutex::new(Instant::now()),
+            dead: AtomicBool::new(false),
+            lost,
+            logs,
+        });
+        let reader = Arc::clone(&lane);
+        thread("sandbox-up", move || {
+            let mut output = BufReader::new(output);
+            while let Ok(frame) = Frame::read(&mut output) {
+                reader.receive(frame);
+            }
+            reader.die();
+        })?;
+        Ok(lane)
+    }
+
+    pub fn dead(&self) -> bool {
+        self.dead.load(Ordering::SeqCst)
+    }
+
+    pub fn load(
+        &self,
+        copy: u32,
+        plugin: &Arc<str>,
+        load: &Load,
+        hears: Arc<dyn Hears>,
+        alive: Alive,
+    ) {
+        lock(&self.alive).insert(copy, alive);
+        let seat = Seat {
+            plugin: Arc::clone(plugin),
+            hears,
+            turning: false,
+        };
+        lock(&self.seats).insert(copy, seat);
+        self.send(LOAD, copy, serde_json::to_vec(load).unwrap_or_default());
+        if self.dead() {
+            self.bury();
+        }
+    }
+
+    fn send(&self, op: u8, copy: u32, bytes: Vec<u8>) {
+        drop(self.down.send(Frame::new(op, copy, bytes)));
+    }
+
+    pub fn turn(&self, copy: u32, messages: u32, batch: &[u8]) {
+        let Some(()) = lock(&self.seats)
+            .get_mut(&copy)
+            .map(|seat| seat.turning = true)
+        else {
+            return;
+        };
+        let mut bytes = Vec::with_capacity(batch.len() + 4);
+        bytes.extend_from_slice(&messages.to_le_bytes());
+        bytes.extend_from_slice(batch);
+        self.send(TURN, copy, bytes);
+    }
+
+    pub fn stop(&self, copy: u32) {
+        lock(&self.seats).remove(&copy);
+        self.send(STOP, copy, Vec::new());
+    }
+
+    pub fn touch(&self) {
+        *lock(&self.touched) = Instant::now();
+    }
+
+    pub fn unused_for(&self, length: Duration) -> bool {
+        lock(&self.alive).is_empty() && lock(&self.touched).elapsed() > length
+    }
+
+    fn receive(&self, frame: Frame) {
+        let copy = frame.copy;
+        if frame.op == ENDED {
+            lock(&self.alive).remove(&copy);
+            return;
+        }
+        let hears = {
+            let mut seats = lock(&self.seats);
+            let Some(seat) = seats.get_mut(&copy) else {
+                return;
+            };
+            if frame.op == ANSWER {
+                seat.turning = false;
+            }
+            Arc::clone(&seat.hears)
+        };
+        match frame.op {
+            PIECE => hears.answer(frame.bytes, false),
+            ANSWER => hears.answer(frame.bytes, true),
+            LOG => {
+                let line = String::from_utf8_lossy(&frame.bytes).into_owned();
+                drop(self.logs.send((hears, line)));
+            }
+            GONE | OVERSIZE => {
+                let gone = if frame.op == OVERSIZE {
+                    Gone::new(Why::Oversize, "the answer is too large for the pipe")
+                } else {
+                    serde_json::from_slice(&frame.bytes)
+                        .unwrap_or_else(|error| Gone::new(Why::Code, error.to_string()))
+                };
+                self.stop(copy);
+                hears.ended(Ending::Fault {
+                    fault: fault(gone.why),
+                    detail: gone.detail,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    fn die(&self) {
+        if self.dead.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        if let Some(mut child) = lock(&self.child).take() {
+            drop(child.kill());
+            drop(thread("sandbox-reap", move || drop(child.wait())));
+        }
+        self.bury();
+    }
+
+    fn bury(&self) {
+        let seats: Vec<Seat> = lock(&self.seats).drain().map(|(_, seat)| seat).collect();
+        lock(&self.alive).clear();
+        let suspects = seats.iter().filter(|seat| seat.turning);
+        (self.lost)(suspects.map(|seat| Arc::clone(&seat.plugin)).collect());
+        for seat in seats {
+            seat.hears.ended(Ending::ProcessLost {
+                running: seat.turning,
+                alone: self.alone,
+            });
+        }
+    }
+
+    pub fn kill(&self) {
+        self.die();
+    }
+
+    pub fn close(&self) {
+        self.dead.store(true, Ordering::SeqCst);
+        self.send(BYE, 0, Vec::new());
+        lock(&self.seats).clear();
+        lock(&self.alive).clear();
+        if let Some(mut child) = lock(&self.child).take() {
+            drop(thread("sandbox-reap", move || drop(child.wait())));
+        }
+    }
+}
+
+pub struct Copy {
+    lane: Weak<Lane>,
+    copy: u32,
+    leaving: Box<dyn Fn() + Send + Sync>,
+    stopped: AtomicBool,
+}
+
+impl Copy {
+    pub fn new(lane: &Arc<Lane>, copy: u32, leaving: Box<dyn Fn() + Send + Sync>) -> Self {
+        Self {
+            lane: Arc::downgrade(lane),
+            copy,
+            leaving,
+            stopped: AtomicBool::new(false),
+        }
+    }
+}
+
+impl app_kernel::Running for Copy {
+    fn turn(&self, messages: u32, batch: Vec<u8>) {
+        if let Some(lane) = self.lane.upgrade() {
+            lane.turn(self.copy, messages, &batch);
+        }
+    }
+
+    fn stop(&self) {
+        if self.stopped.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        (self.leaving)();
+        if let Some(lane) = self.lane.upgrade() {
+            lane.stop(self.copy);
+        }
+    }
+}
+
+impl Drop for Copy {
+    fn drop(&mut self) {
+        app_kernel::Running::stop(self);
+    }
+}

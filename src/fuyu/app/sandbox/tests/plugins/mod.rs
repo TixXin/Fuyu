@@ -1,0 +1,129 @@
+pub const ECHO: &str = r#"(module
+  (memory (export "memory") 2)
+  (func (export "buffer") (param i32) (result i32) (i32.const 1024))
+  (func (export "turn") (param $length i32) (result i64)
+    (i64.or (i64.shl (i64.extend_i32_u (i32.const 1024)) (i64.const 32)) (i64.extend_i32_u (local.get $length)))))"#;
+
+pub const COUNT: &str = r#"(module
+  (memory (export "memory") 2)
+  (func (export "buffer") (param i32) (result i32) (i32.const 1024))
+  (data (i32.const 16) "[0]")
+  (func (export "turn") (param $length i32) (result i64)
+    (i32.store8 (i32.const 17) (i32.add (i32.load8_u (i32.const 17)) (i32.const 1)))
+    (i64.or (i64.shl (i64.extend_i32_u (i32.const 16)) (i64.const 32)) (i64.extend_i32_u (i32.const 3)))))"#;
+
+pub const TRAP: &str = r#"(module
+  (memory (export "memory") 2)
+  (func (export "buffer") (param i32) (result i32) (i32.const 1024))
+  (func (export "turn") (param $length i32) (result i64)
+    unreachable))"#;
+
+pub const SPIN: &str = r#"(module
+  (memory (export "memory") 2)
+  (func (export "buffer") (param i32) (result i32) (i32.const 1024))
+  (func (export "turn") (param $length i32) (result i64)
+    (loop $again (br $again)) (i64.const 0)))"#;
+
+pub const GROW: &str = r#"(module
+  (memory (export "memory") 2)
+  (func (export "buffer") (param i32) (result i32) (i32.const 1024))
+  (func (export "turn") (param $length i32) (result i64)
+    (loop $again (drop (memory.grow (i32.const 1))) (br $again)) (i64.const 0)))"#;
+
+pub const DEEP: &str = r#"(module
+  (memory (export "memory") 2)
+  (func (export "buffer") (param i32) (result i32) (i32.const 1024))
+  (func $deep (call $deep) (call $deep))
+  (func (export "turn") (param $length i32) (result i64)
+    (call $deep) (i64.const 0)))"#;
+
+pub const OUTSIDE: &str = r#"(module
+  (memory (export "memory") 2)
+  (func (export "buffer") (param i32) (result i32) (i32.const 1024))
+  (func (export "turn") (param $length i32) (result i64)
+    (i64.or (i64.shl (i64.extend_i32_u (i32.const 131000)) (i64.const 32)) (i64.extend_i32_u (i32.const 5000)))))"#;
+
+pub const BAD_BUFFER: &str = r#"(module
+  (memory (export "memory") 2)
+  (func (export "buffer") (param i32) (result i32) (i32.const -16))
+  (func (export "turn") (param $length i32) (result i64)
+    (i64.const 0)))"#;
+
+pub const NOT_JSON_AND_LARGE: &str = r#"(module
+  (memory (export "memory") 80)
+  (func (export "buffer") (param i32) (result i32) (i32.const 1024))
+  (func (export "turn") (param $length i32) (result i64)
+    (memory.fill (i32.const 2048) (i32.const 120) (i32.const 4300000))
+    (i64.or (i64.shl (i64.extend_i32_u (i32.const 2048)) (i64.const 32)) (i64.extend_i32_u (i32.const 4300000)))))"#;
+
+pub const ONE_LARGE: &str = r#"(module
+  (memory (export "memory") 80)
+  (func (export "buffer") (param i32) (result i32) (i32.const 1024))
+  (func (export "turn") (param $length i32) (result i64)
+    (memory.fill (i32.const 2048) (i32.const 120) (i32.const 4300000))
+    (i32.store8 (i32.const 2048) (i32.const 91))
+    (i32.store8 (i32.const 2049) (i32.const 34))
+    (i32.store8 (i32.const 4302046) (i32.const 34))
+    (i32.store8 (i32.const 4302047) (i32.const 93))
+    (i64.or (i64.shl (i64.extend_i32_u (i32.const 2048)) (i64.const 32)) (i64.extend_i32_u (i32.const 4300000)))))"#;
+
+pub const MANY_LARGE: &str = r#"(module
+  (memory (export "memory") 120)
+  (func (export "buffer") (param i32) (result i32) (i32.const 1024))
+  (func (export "turn") (param $length i32) (result i64)
+    (memory.fill (i32.const 2048) (i32.const 120) (i32.const 6000001))
+    (i32.store8 (i32.const 2048) (i32.const 91))
+    (i32.store8 (i32.const 2049) (i32.const 34)) (i32.store8 (i32.const 1002047) (i32.const 34)) (i32.store8 (i32.const 1002048) (i32.const 44))
+    (i32.store8 (i32.const 1002049) (i32.const 34)) (i32.store8 (i32.const 2002047) (i32.const 34)) (i32.store8 (i32.const 2002048) (i32.const 44))
+    (i32.store8 (i32.const 2002049) (i32.const 34)) (i32.store8 (i32.const 3002047) (i32.const 34)) (i32.store8 (i32.const 3002048) (i32.const 44))
+    (i32.store8 (i32.const 3002049) (i32.const 34)) (i32.store8 (i32.const 4002047) (i32.const 34)) (i32.store8 (i32.const 4002048) (i32.const 44))
+    (i32.store8 (i32.const 4002049) (i32.const 34)) (i32.store8 (i32.const 5002047) (i32.const 34)) (i32.store8 (i32.const 5002048) (i32.const 44))
+    (i32.store8 (i32.const 5002049) (i32.const 34)) (i32.store8 (i32.const 6002047) (i32.const 34)) (i32.store8 (i32.const 6002048) (i32.const 93))
+    (i64.or (i64.shl (i64.extend_i32_u (i32.const 2048)) (i64.const 32)) (i64.extend_i32_u (i32.const 6000001)))))"#;
+
+pub const BUSY: &str = r#"(module
+  (memory (export "memory") 2)
+  (func (export "buffer") (param i32) (result i32) (i32.const 1024))
+  (data (i32.const 16) "[]")
+  (func (export "turn") (param $length i32) (result i64)
+    (local $left i64)
+    (local.set $left (i64.const 300000000))
+    (loop $again
+      (local.set $left (i64.sub (local.get $left) (i64.const 1)))
+      (br_if $again (i64.ne (local.get $left) (i64.const 0))))
+    (i64.or (i64.shl (i64.extend_i32_u (i32.const 16)) (i64.const 32)) (i64.extend_i32_u (i32.const 2)))))"#;
+
+pub const SLEEP_AN_HOUR: &str = r#"(module
+  (import "wasi_snapshot_preview1" "poll_oneoff" (func $poll (param i32 i32 i32 i32) (result i32)))
+  (memory (export "memory") 2)
+  (func (export "buffer") (param i32) (result i32) (i32.const 1024))
+  (data (i32.const 16) "[]")
+  (func (export "turn") (param $length i32) (result i64)
+    (i64.store (i32.const 88) (i64.const 3600000000000))
+    (i32.store (i32.const 80) (i32.const 1))
+    (drop (call $poll (i32.const 64) (i32.const 128) (i32.const 1) (i32.const 192)))
+    (i64.or (i64.shl (i64.extend_i32_u (i32.const 16)) (i64.const 32)) (i64.extend_i32_u (i32.const 2)))))"#;
+
+pub const PRINT_A_LOT: &str = r#"(module
+  (import "wasi_snapshot_preview1" "fd_write" (func $write (param i32 i32 i32 i32) (result i32)))
+  (memory (export "memory") 2)
+  (func (export "buffer") (param i32) (result i32) (i32.const 1024))
+  (data (i32.const 16) "[]")
+  (data (i32.const 32) "hello\n")
+  (func (export "turn") (param $length i32) (result i64)
+    (local $left i32)
+    (i32.store (i32.const 64) (i32.const 32))
+    (i32.store (i32.const 68) (i32.const 6))
+    (local.set $left (i32.const 5000))
+    (loop $again
+      (drop (call $write (i32.const 1) (i32.const 64) (i32.const 1) (i32.const 72)))
+      (local.set $left (i32.sub (local.get $left) (i32.const 1)))
+      (br_if $again (local.get $left)))
+    (i64.or (i64.shl (i64.extend_i32_u (i32.const 16)) (i64.const 32)) (i64.extend_i32_u (i32.const 2)))))"#;
+
+pub const ODD_IMPORT: &str = r#"(module
+  (import "env" "launch_rockets" (func $odd))
+  (memory (export "memory") 2)
+  (func (export "buffer") (param i32) (result i32) (i32.const 1024))
+  (func (export "turn") (param $length i32) (result i64)
+    (call $odd) (i64.const 0)))"#;

@@ -1,0 +1,383 @@
+mod plugins;
+
+use std::{
+    io::Write,
+    path::Path,
+    process::{Command, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+use app_kernel::{Crowded, Ending, Fault, Hears, Launch, Refusal, Runner, Running};
+use app_sandbox::{Options, Sandbox};
+use tokio::sync::mpsc;
+
+const PROCESS: &str = env!("CARGO_BIN_EXE_app-sandbox-process");
+
+#[derive(Debug, PartialEq)]
+enum Heard {
+    Answer(Vec<u8>, bool),
+    Ended(Ending),
+}
+
+struct Ear(mpsc::UnboundedSender<Heard>, mpsc::UnboundedSender<String>);
+
+impl Hears for Ear {
+    fn answer(&self, bytes: Vec<u8>, last: bool) {
+        drop(self.0.send(Heard::Answer(bytes, last)));
+    }
+
+    fn log(&self, line: String) {
+        drop(self.1.send(line));
+    }
+
+    fn ended(&self, ending: Ending) {
+        drop(self.0.send(Heard::Ended(ending)));
+    }
+}
+
+struct One {
+    copy: Arc<dyn Running>,
+    heard: mpsc::UnboundedReceiver<Heard>,
+    lines: mpsc::UnboundedReceiver<String>,
+}
+
+impl One {
+    async fn next(&mut self) -> Heard {
+        tokio::time::timeout(Duration::from_secs(20), self.heard.recv())
+            .await
+            .expect("nothing came back in 20 s")
+            .expect("the ear was dropped")
+    }
+
+    async fn ask(&mut self, text: &str) -> Heard {
+        self.copy.turn(1, text.as_bytes().to_vec());
+        self.next().await
+    }
+}
+
+struct Bench {
+    sandbox: Sandbox,
+    folder: tempfile::TempDir,
+    files: AtomicU32,
+}
+
+impl Bench {
+    fn new() -> Self {
+        let options = Options {
+            program: PROCESS.into(),
+            args: Vec::new(),
+            reopen: None,
+            note: Arc::new(|line| eprintln!("{line}")),
+        };
+        let folder = tempfile::tempdir().unwrap();
+        Self {
+            sandbox: Sandbox::new(options),
+            folder,
+            files: AtomicU32::new(0),
+        }
+    }
+
+    async fn start(&self, plugin: &str, code: &str, official: bool) -> Result<One, Refusal> {
+        let file = self.files.fetch_add(1, Ordering::Relaxed);
+        let path = self.folder.path().join(format!("{file}.wat"));
+        std::fs::write(&path, code).unwrap();
+        let (tell, heard) = mpsc::unbounded_channel();
+        let (say, lines) = mpsc::unbounded_channel();
+        let data = self.folder.path().join(plugin.replace('/', "-"));
+        let launch = Launch {
+            plugin: plugin.into(),
+            code: path,
+            data,
+            memory_mb: 8,
+            official,
+        };
+        let copy = self
+            .sandbox
+            .launch(launch, Arc::new(Ear(tell, say)))
+            .await?;
+        Ok(One { copy, heard, lines })
+    }
+
+    async fn run(&self, plugin: &str, code: &str) -> One {
+        match self.start(plugin, code, true).await {
+            Ok(one) => one,
+            Err(Refusal::Failed(why)) => panic!("{plugin}: {why}"),
+            Err(Refusal::Later { why, .. }) => panic!("{plugin}: {why:?}"),
+        }
+    }
+}
+
+fn answer(text: &str) -> Heard {
+    Heard::Answer(text.as_bytes().to_vec(), true)
+}
+
+fn fault(heard: &Heard) -> Option<Fault> {
+    match heard {
+        Heard::Ended(Ending::Fault { fault, .. }) => Some(*fault),
+        _ => None,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_answers_and_keeps_its_memory_between_turns() {
+    let bench = Bench::new();
+    let mut echo = bench.run("@t/echo", plugins::ECHO).await;
+    assert_eq!(echo.ask("[1,2]").await, answer("[1,2]"));
+    assert_eq!(echo.ask("[]").await, answer("[]"));
+    let mut count = bench.run("@t/count", plugins::COUNT).await;
+    assert_eq!(count.ask("[]").await, answer("[1]"));
+    assert_eq!(count.ask("[]").await, answer("[2]"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_way_to_go_wrong_ends_only_the_one_plugin() {
+    let bench = Bench::new();
+    let mut neighbour = bench.run("@t/echo", plugins::ECHO).await;
+    for (name, code, expected) in [
+        ("trap", plugins::TRAP, Fault::Code),
+        ("spin", plugins::SPIN, Fault::Endless),
+        ("grow", plugins::GROW, Fault::Memory),
+        ("deep", plugins::DEEP, Fault::Code),
+        ("outside", plugins::OUTSIDE, Fault::Code),
+        ("bad-buffer", plugins::BAD_BUFFER, Fault::Code),
+        ("not-json", plugins::NOT_JSON_AND_LARGE, Fault::Code),
+        ("one-large", plugins::ONE_LARGE, Fault::Oversize),
+        ("no-exports", "(module)", Fault::Load),
+        ("not-wasm", "hello", Fault::Load),
+        ("odd-import", plugins::ODD_IMPORT, Fault::Code),
+    ] {
+        let mut bad = bench.run(&format!("@t/{name}"), code).await;
+        bad.copy.turn(1, b"[]".to_vec());
+        assert_eq!(neighbour.ask("[7]").await, answer("[7]"), "next to {name}");
+        let heard = bad.next().await;
+        assert_eq!(fault(&heard), Some(expected), "{name}: {heard:?}");
+    }
+    assert_eq!(neighbour.ask("[8]").await, answer("[8]"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn many_small_answers_come_in_pieces() {
+    let bench = Bench::new();
+    let mut many = bench.run("@t/many", plugins::MANY_LARGE).await;
+    many.copy.turn(1, b"[]".to_vec());
+    let mut messages = 0;
+    loop {
+        let Heard::Answer(bytes, last) = many.next().await else {
+            panic!("it fell")
+        };
+        assert!(bytes.len() <= app_kernel::BATCH_LIMIT);
+        messages += serde_json::from_slice::<Vec<serde_json::Value>>(&bytes)
+            .unwrap()
+            .len();
+        if last {
+            break;
+        }
+    }
+    assert_eq!(messages, 6);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_limit_is_per_message_and_not_per_batch() {
+    let bench = Bench::new();
+    let mut busy = bench.run("@t/busy", plugins::BUSY).await;
+    busy.copy.turn(1, b"[]".to_vec());
+    assert_eq!(fault(&busy.next().await), Some(Fault::Endless));
+    drop(busy);
+    let mut busy = bench.run("@t/busy", plugins::BUSY).await;
+    busy.copy.turn(4, b"[]".to_vec());
+    assert_eq!(busy.next().await, answer("[]"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sleeping_plugin_is_woken_when_it_is_stopped() {
+    let bench = Bench::new();
+    let mut sleepy = bench.run("@t/sleepy", plugins::SLEEP_AN_HOUR).await;
+    sleepy.copy.turn(1, b"[]".to_vec());
+    let line = tokio::time::timeout(Duration::from_secs(5), sleepy.lines.recv())
+        .await
+        .unwrap();
+    assert!(line.unwrap().contains("poll_oneoff"));
+    let began = Instant::now();
+    sleepy.copy.stop();
+    assert_eq!(bench.sandbox.left_behind(), 1);
+    let mut again = bench.run("@t/sleepy", plugins::ECHO).await;
+    assert_eq!(again.ask("[1]").await, answer("[1]"));
+    assert!(
+        began.elapsed() < Duration::from_secs(3),
+        "{:?}",
+        began.elapsed()
+    );
+    assert_eq!(bench.sandbox.left_behind(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_it_prints_reaches_the_log_and_a_flood_is_cut() {
+    let bench = Bench::new();
+    let mut loud = bench.run("@t/loud", plugins::PRINT_A_LOT).await;
+    assert_eq!(loud.ask("[]").await, answer("[]"));
+    let first = loud.lines.recv().await.unwrap();
+    assert_eq!(first, "stdout: hello");
+    let mut lines = 1;
+    let last = loop {
+        let line = loud.lines.recv().await.unwrap();
+        lines += 1;
+        if line.contains("dropped") {
+            break line;
+        }
+    };
+    assert!(lines <= 1002, "{lines} lines");
+    assert!(last.starts_with("stdout: dropped"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_killed_process_is_told_at_once_and_only_the_busy_one_is_set_apart() {
+    let bench = Bench::new();
+    let mut idle = bench.run("@t/idle", plugins::ECHO).await;
+    let mut busy = bench.run("@t/busy", plugins::SLEEP_AN_HOUR).await;
+    let Ok(mut other) = bench.start("@x/other", plugins::ECHO, false).await else {
+        panic!("the other process did not start")
+    };
+    assert_eq!(idle.ask("[1]").await, answer("[1]"));
+    busy.copy.turn(1, b"[]".to_vec());
+    assert_eq!(idle.ask("[2]").await, answer("[2]"));
+    let began = Instant::now();
+    bench.sandbox.kill_all();
+    assert_eq!(
+        idle.next().await,
+        Heard::Ended(Ending::ProcessLost {
+            running: false,
+            alone: false
+        })
+    );
+    assert_eq!(
+        busy.next().await,
+        Heard::Ended(Ending::ProcessLost {
+            running: true,
+            alone: false
+        })
+    );
+    assert_eq!(
+        other.next().await,
+        Heard::Ended(Ending::ProcessLost {
+            running: false,
+            alone: false
+        })
+    );
+    assert!(
+        began.elapsed() < Duration::from_millis(500),
+        "{:?}",
+        began.elapsed()
+    );
+    let mut idle = bench.run("@t/idle", plugins::ECHO).await;
+    let mut busy = bench.run("@t/busy", plugins::SLEEP_AN_HOUR).await;
+    busy.copy.turn(1, b"[]".to_vec());
+    assert_eq!(idle.ask("[3]").await, answer("[3]"));
+    bench.sandbox.kill_all();
+    assert_eq!(
+        busy.next().await,
+        Heard::Ended(Ending::ProcessLost {
+            running: true,
+            alone: true
+        })
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_program_that_is_not_there_is_an_error_and_not_a_hang() {
+    let options = Options {
+        program: Path::new("no-such-program").into(),
+        args: Vec::new(),
+        reopen: None,
+        note: Arc::new(|_| {}),
+    };
+    let sandbox = Sandbox::new(options);
+    let (tell, _heard) = mpsc::unbounded_channel();
+    let (say, _lines) = mpsc::unbounded_channel();
+    let launch = Launch {
+        plugin: "@t/any".into(),
+        code: "a.wasm".into(),
+        data: "a".into(),
+        memory_mb: 1,
+        official: true,
+    };
+    let outcome = sandbox.launch(launch, Arc::new(Ear(tell, say))).await;
+    assert!(matches!(outcome, Err(Refusal::Failed(_))));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn restarting_a_hundred_times_leaves_nothing_behind() {
+    let bench = Bench::new();
+    for round in 0..100 {
+        let mut echo = bench.run("@t/echo", plugins::ECHO).await;
+        assert_eq!(echo.ask("[1]").await, answer("[1]"), "round {round}");
+        echo.copy.stop();
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(bench.sandbox.left_behind(), 0);
+    let refused = bench.start("@t/echo", plugins::ECHO, true).await;
+    assert!(!matches!(
+        refused,
+        Err(Refusal::Later {
+            why: Crowded::SamePlugin,
+            ..
+        })
+    ));
+}
+
+fn frame(op: u8, body: &[u8]) -> Vec<u8> {
+    let mut frame = vec![op, 0, 0, 0, 0];
+    frame.extend_from_slice(&u32::try_from(body.len()).unwrap().to_le_bytes());
+    frame.extend_from_slice(body);
+    frame
+}
+
+fn watch_over(folder: &Path, goodbye: bool) -> bool {
+    let mark = folder.join(if goodbye {
+        "after-goodbye"
+    } else {
+        "after-crash"
+    });
+    let (program, args) = if cfg!(windows) {
+        (
+            "cmd",
+            vec![
+                "/c".to_owned(),
+                "mkdir".to_owned(),
+                mark.display().to_string(),
+            ],
+        )
+    } else {
+        ("mkdir", vec![mark.display().to_string()])
+    };
+    let hello = serde_json::json!({ "reopen": { "program": program, "args": args } });
+    let mut process = Command::new(PROCESS)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut input = process.stdin.take().unwrap();
+    input
+        .write_all(&frame(0, hello.to_string().as_bytes()))
+        .unwrap();
+    if goodbye {
+        input.write_all(&frame(4, b"")).unwrap();
+    }
+    drop(input);
+    assert!(process.wait().unwrap().success());
+    let began = Instant::now();
+    while !mark.exists() && began.elapsed() < Duration::from_secs(if goodbye { 1 } else { 10 }) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    mark.exists()
+}
+
+#[test]
+fn the_main_program_is_reopened_after_a_crash_but_not_after_a_goodbye() {
+    let folder = tempfile::tempdir().unwrap();
+    assert!(watch_over(folder.path(), false));
+    assert!(!watch_over(folder.path(), true));
+}
