@@ -3,7 +3,7 @@ mod words;
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
-use gpui_base::input::{Input as Editor, InputAccessibility, InputEditorStyle, InputEvent, InputState, MoveDown, MoveUp};
+use gpui_base::input::{Escape, Input as Editor, InputAccessibility, InputEditorStyle, InputEvent, InputState, MoveDown, MoveUp};
 
 use crate::{button::Button, control::{Draw, FADED, Lettered, RING, even_digits}, icon::Icon, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
@@ -276,6 +276,15 @@ impl Input {
         true
     }
 
+    fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.spec.send != SendWhen::Every || self.spec.disabled || self.state.read(cx).is_composing() || self.text(cx).is_empty() {
+            return false;
+        }
+        self.put(String::new(), window, cx);
+        self.changed(window, cx);
+        true
+    }
+
     fn steppers(&self, theme: &Theme, cx: &mut Context<Self>) -> gpui::Div {
         let this = cx.entity().downgrade();
         let one = move |id: &'static str, icon: &'static str, word: Word, up: bool| {
@@ -335,6 +344,11 @@ impl Render for Input {
             }))
             .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
                 if this.walk(false, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &Escape, window, cx| {
+                if this.clear(window, cx) {
                     cx.stop_propagation();
                 }
             }))

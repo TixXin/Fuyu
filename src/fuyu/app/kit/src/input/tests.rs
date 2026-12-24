@@ -83,6 +83,36 @@ fn a_search_hands_over_every_letter_and_a_command_only_on_enter(cx: &mut TestApp
 }
 
 #[gpui::test]
+fn escape_empties_a_search_before_it_reaches_what_is_around_it(cx: &mut TestAppContext) {
+    let out: Log<&str> = Log::default();
+    for (send, left, first) in [(SendWhen::Every, "", vec![]), (SendWhen::Pause, "ab", vec!["out"])] {
+        let made: Rc<RefCell<Option<Entity<Input>>>> = Rc::default();
+        let (given, told) = (Rc::clone(&made), out.clone());
+        let cx = show(cx, move |window, cx| {
+            let spec = InputSpec { name: "搜索".into(), send, ..InputSpec::default() };
+            let input = given.borrow_mut().get_or_insert_with(|| cx.new(|cx| Input::new(spec, window, cx))).clone();
+            let told = told.clone();
+            div()
+                .on_key_down(move |event, _, _| {
+                    if event.keystroke.key == "escape" {
+                        told.add("out");
+                    }
+                })
+                .child(input)
+        });
+        let input = made.borrow().clone().expect("the input was drawn");
+        cx.update(|window, cx| input.update(cx, |input, cx| input.focus(window, cx)));
+        cx.run_until_parked();
+        cx.simulate_input("ab");
+        cx.keys("escape");
+        assert_eq!(cx.update(|_, cx| input.read(cx).text(cx)), left);
+        assert_eq!(out.take(), first);
+        cx.keys("escape");
+        assert_eq!(out.take(), ["out"]);
+    }
+}
+
+#[gpui::test]
 fn enter_only_means_enter_only(cx: &mut TestAppContext) {
     let (input, log, cx) = field(cx, InputSpec { name: "命令".into(), send: SendWhen::Enter, history: true, ..InputSpec::default() });
     cx.simulate_input("go");
