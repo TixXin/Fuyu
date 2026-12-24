@@ -12,8 +12,9 @@ use std::{
 use app_system_base::{Error, Result, clock};
 use fuyu_system_data::db::{Changes, Page, Statement, TableChange, Value};
 use rusqlite::{
-    Connection, ErrorCode, OpenFlags, params_from_iter,
+    Connection, ErrorCode, OpenFlags, ffi,
     hooks::{AuthAction, Authorization},
+    params_from_iter,
     types::{Value as Sql, ValueRef},
 };
 
@@ -58,16 +59,22 @@ pub fn open(path: Option<&Path>) -> Result<Store> {
 fn prepare(mut connection: Connection) -> Result<Store> {
     connection.busy_timeout(BUSY_WAIT).map_err(sql_error)?;
     connection
-        .query_row("SELECT count(*) FROM sqlite_schema", [], |row| row.get::<_, i64>(0))
+        .query_row("SELECT count(*) FROM sqlite_schema", [], |row| {
+            row.get::<_, i64>(0)
+        })
         .map_err(sql_error)?;
     connection
-        .execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;")
+        .execute_batch(
+            "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;",
+        )
         .map_err(sql_error)?;
 
     let pending = Arc::new(Mutex::new(Pending::default()));
     let changed = Arc::clone(&pending);
     connection
-        .update_hook(Some(move |_, _: &str, table: &str, row: i64| note(&changed, table, row)))
+        .update_hook(Some(move |_, _: &str, table: &str, row: i64| {
+            note(&changed, table, row)
+        }))
         .map_err(sql_error)?;
     let committed = Arc::clone(&pending);
     connection
@@ -82,7 +89,9 @@ fn prepare(mut connection: Connection) -> Result<Store> {
         .map_err(sql_error)?;
     let mut dropping: Option<String> = None;
     connection
-        .authorizer(Some(move |context: rusqlite::hooks::AuthContext<'_>| guard(&mut dropping, context.action)))
+        .authorizer(Some(move |context: rusqlite::hooks::AuthContext<'_>| {
+            guard(&mut dropping, context.action)
+        }))
         .map_err(sql_error)?;
 
     let limit = Arc::new(Mutex::new(Limit::default()));
@@ -94,7 +103,10 @@ fn prepare(mut connection: Connection) -> Result<Store> {
             Some(move || {
                 let limit = lock(&watching);
                 let stop = limit.until.is_some_and(|until| Instant::now() >= until)
-                    || limit.cancelled.as_ref().is_some_and(|cancelled| cancelled());
+                    || limit
+                        .cancelled
+                        .as_ref()
+                        .is_some_and(|cancelled| cancelled());
                 if stop {
                     gave_up.store(true, Ordering::SeqCst);
                 }
@@ -103,20 +115,30 @@ fn prepare(mut connection: Connection) -> Result<Store> {
         )
         .map_err(sql_error)?;
 
-    Ok(Store { connection, pending, limit, expired })
+    Ok(Store {
+        connection,
+        pending,
+        limit,
+        expired,
+    })
 }
 
 impl Store {
     pub fn limit(&self, budget: Duration, cancelled: impl Fn() -> bool + Send + 'static) {
         self.expired.store(false, Ordering::SeqCst);
-        *lock(&self.limit) = Limit { until: Some(Instant::now() + budget), cancelled: Some(Box::new(cancelled)) };
+        *lock(&self.limit) = Limit {
+            until: Some(Instant::now() + budget),
+            cancelled: Some(Box::new(cancelled)),
+        };
     }
 
     pub fn finish<T>(&mut self, result: Result<T>) -> (Result<T>, Vec<TableChange>) {
         *lock(&self.limit) = Limit::default();
         let mut result = result;
         if self.expired.swap(false, Ordering::SeqCst) && result.is_err() {
-            result = Err(Error::timeout("the statement took too long or was cancelled"));
+            result = Err(Error::timeout(
+                "the statement took too long or was cancelled",
+            ));
         }
         if !self.connection.is_autocommit() {
             let _ = self.connection.execute_batch("ROLLBACK");
@@ -157,7 +179,9 @@ impl Store {
         let mut prepared = self.connection.prepare(&statement.sql).map_err(sql_error)?;
         let columns: Vec<String> = prepared.column_names().map(str::to_owned).collect();
         let width = columns.len();
-        let mut rows = prepared.query(params_from_iter(statement.params.iter().map(to_sql))).map_err(sql_error)?;
+        let mut rows = prepared
+            .query(params_from_iter(statement.params.iter().map(to_sql)))
+            .map_err(sql_error)?;
         let mut page = Vec::new();
         let mut bytes = 0;
         let mut sent = false;
@@ -170,13 +194,19 @@ impl Store {
             }
             page.push(values);
             if page.len() >= page_rows || bytes >= MAX_PAGE_BYTES {
-                send(Page { columns: columns.clone(), rows: std::mem::take(&mut page) })?;
+                send(Page {
+                    columns: columns.clone(),
+                    rows: std::mem::take(&mut page),
+                })?;
                 bytes = 0;
                 sent = true;
             }
         }
         if !page.is_empty() || !sent {
-            send(Page { columns, rows: page })?;
+            send(Page {
+                columns,
+                rows: page,
+            })?;
         }
         Ok(())
     }
@@ -193,17 +223,26 @@ fn run(connection: &Connection, statement: &Statement) -> Result<Changes> {
         while rows.next().map_err(sql_error)?.is_some() {}
         0
     };
-    Ok(Changes { changes, last_insert_rowid: connection.last_insert_rowid() })
+    Ok(Changes {
+        changes,
+        last_insert_rowid: connection.last_insert_rowid(),
+    })
 }
 
 fn guard(dropping: &mut Option<String>, action: AuthAction<'_>) -> Authorization {
     match action {
+        AuthAction::Attach { filename: "" } => Authorization::Allow,
         AuthAction::Attach { .. } | AuthAction::Detach { .. } => Authorization::Deny,
+        AuthAction::Unknown { code, .. } if code == ffi::SQLITE_ATTACH => Authorization::Deny,
         AuthAction::DropTable { table_name }
         | AuthAction::DropTempTable { table_name }
         | AuthAction::DropVtable { table_name, .. }
-        | AuthAction::DropView { view_name: table_name }
-        | AuthAction::DropTempView { view_name: table_name } => {
+        | AuthAction::DropView {
+            view_name: table_name,
+        }
+        | AuthAction::DropTempView {
+            view_name: table_name,
+        } => {
             *dropping = Some(table_name.to_owned());
             Authorization::Allow
         }
@@ -226,11 +265,14 @@ fn check_length(sql: &str) -> Result<()> {
 
 fn note(pending: &Mutex<Pending>, table: &str, row: i64) {
     let mut pending = lock(pending);
-    let change = pending.open.entry(table.to_owned()).or_insert_with(|| TableChange {
-        table: table.to_owned(),
-        rows: Vec::new(),
-        truncated: false,
-    });
+    let change = pending
+        .open
+        .entry(table.to_owned())
+        .or_insert_with(|| TableChange {
+            table: table.to_owned(),
+            rows: Vec::new(),
+            truncated: false,
+        });
     if change.rows.contains(&row) {
         return;
     }
@@ -276,8 +318,12 @@ pub fn sql_error(error: rusqlite::Error) -> Error {
         Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => Error::busy(message),
         Some(ErrorCode::OperationInterrupted) => Error::timeout(message),
         Some(ErrorCode::AuthorizationForStatementDenied) => Error::invalid(message),
-        Some(_) if matches!(error, rusqlite::Error::SqlInputError { .. }) => Error::invalid(message),
-        Some(ErrorCode::Unknown | ErrorCode::ConstraintViolation | ErrorCode::TypeMismatch) => Error::invalid(message),
+        Some(_) if matches!(error, rusqlite::Error::SqlInputError { .. }) => {
+            Error::invalid(message)
+        }
+        Some(ErrorCode::Unknown | ErrorCode::ConstraintViolation | ErrorCode::TypeMismatch) => {
+            Error::invalid(message)
+        }
         Some(_) => Error::failed(message),
         None => Error::invalid(message),
     }
@@ -291,7 +337,8 @@ pub fn set_aside(path: &Path) -> Result<PathBuf> {
         PathBuf::from(name)
     };
     let kept = aside(&format!(".bad-{stamp}"));
-    std::fs::rename(path, &kept).map_err(|error| Error::failed(format!("{}: {error}", path.display())))?;
+    std::fs::rename(path, &kept)
+        .map_err(|error| Error::failed(format!("{}: {error}", path.display())))?;
     for side in ["-wal", "-shm"] {
         let _ = std::fs::rename(aside(side), aside(&format!(".bad-{stamp}{side}")));
     }

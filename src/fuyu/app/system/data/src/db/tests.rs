@@ -19,13 +19,25 @@ fn rig(name: &str) -> Rig {
     let dir = TestDir::new(name);
     let events = Arc::new(Recorder::default());
     let root = dir.path().to_owned();
-    let db = Db::new(Arc::new(move |owner: &str| root.join(owner)), events.clone());
+    let db = Db::new(
+        Arc::new(move |owner: &str| root.join(owner)),
+        events.clone(),
+    );
     Rig { db, events, dir }
 }
 
 impl Rig {
     fn open(&self, owner: &str, path: &str) -> u64 {
-        self.db.open(owner, &Open { path: path.into(), reset_if_damaged: false }).unwrap().db
+        self.db
+            .open(
+                owner,
+                &Open {
+                    path: path.into(),
+                    reset_if_damaged: false,
+                },
+            )
+            .unwrap()
+            .db
     }
 
     fn run(&self, db: u64, sql: &str, params: Vec<Value>) -> Result<Changes> {
@@ -35,25 +47,35 @@ impl Rig {
     fn pages(&self, db: u64, sql: &str, rows: u32) -> Result<Vec<Page>> {
         let pages = Arc::new(Mutex::new(Vec::new()));
         let keep = Arc::clone(&pages);
-        wait(self.db.query("a", db, statement(sql, Vec::new()), rows, move |page| {
-            keep.lock().unwrap().push(page);
-            Ok(())
-        }))?;
+        wait(
+            self.db
+                .query("a", db, statement(sql, Vec::new()), rows, move |page| {
+                    keep.lock().unwrap().push(page);
+                    Ok(())
+                }),
+        )?;
         let pages = pages.lock().unwrap().clone();
         Ok(pages)
     }
 
     fn table(&self) -> u64 {
         let db = self.open("a", "notes.db");
-        self.run(db, "CREATE TABLE notes(id INTEGER PRIMARY KEY, text TEXT NOT NULL, raw BLOB)", vec![])
-            .unwrap();
+        self.run(
+            db,
+            "CREATE TABLE notes(id INTEGER PRIMARY KEY, text TEXT NOT NULL, raw BLOB)",
+            vec![],
+        )
+        .unwrap();
         self.events.take();
         db
     }
 }
 
 fn statement(sql: &str, params: Vec<Value>) -> Statement {
-    Statement { sql: sql.into(), params }
+    Statement {
+        sql: sql.into(),
+        params,
+    }
 }
 
 fn text(value: &str) -> Value {
@@ -67,18 +89,44 @@ fn rows_go_in_and_come_back_in_pages_with_every_kind_of_value() {
     let rig = rig("db-rows");
     let db = rig.table();
     for n in 0..5 {
-        let done = rig.run(db, ADD, vec![text(&format!("笔记{n}")), Value::Blob(vec![0, 255, n])]).unwrap();
-        assert_eq!((done.changes, done.last_insert_rowid), (1, i64::from(n) + 1));
+        let done = rig
+            .run(
+                db,
+                ADD,
+                vec![text(&format!("笔记{n}")), Value::Blob(vec![0, 255, n])],
+            )
+            .unwrap();
+        assert_eq!(
+            (done.changes, done.last_insert_rowid),
+            (1, i64::from(n) + 1)
+        );
     }
-    let pages = rig.pages(db, "SELECT id, text, raw, NULL, 1.5 FROM notes ORDER BY id", 2).unwrap();
-    assert_eq!(pages.iter().map(|page| page.rows.len()).collect::<Vec<_>>(), [2, 2, 1]);
+    let pages = rig
+        .pages(
+            db,
+            "SELECT id, text, raw, NULL, 1.5 FROM notes ORDER BY id",
+            2,
+        )
+        .unwrap();
+    assert_eq!(
+        pages.iter().map(|page| page.rows.len()).collect::<Vec<_>>(),
+        [2, 2, 1]
+    );
     assert_eq!(pages[0].columns[..3], ["id", "text", "raw"]);
     let first = &pages[0].rows[0];
     assert_eq!(first[1], text("笔记0"));
     assert_eq!(first[2], Value::Blob(vec![0, 255, 0]));
     assert_eq!(first[3..], [Value::Null, Value::Real(1.5)]);
-    let empty = rig.pages(db, "SELECT id FROM notes WHERE id > 99", 0).unwrap();
-    assert_eq!(empty, [Page { columns: vec!["id".into()], rows: vec![] }]);
+    let empty = rig
+        .pages(db, "SELECT id FROM notes WHERE id > 99", 0)
+        .unwrap();
+    assert_eq!(
+        empty,
+        [Page {
+            columns: vec!["id".into()],
+            rows: vec![]
+        }]
+    );
     assert!(rig.dir.path().join("a").join("notes.db").is_file());
 }
 
@@ -97,7 +145,10 @@ fn a_transaction_is_all_or_nothing_and_only_commits_are_told() {
     assert_eq!(told[0].body["db"], db);
     assert_eq!(told[0].body["tables"][0]["rows"], serde_json::json!([1, 2]));
     rig.run(db, "DELETE FROM notes", vec![]).unwrap();
-    assert_eq!(rig.events.take()[0].body["tables"][0]["rows"], serde_json::json!([1, 2]));
+    assert_eq!(
+        rig.events.take()[0].body["tables"][0]["rows"],
+        serde_json::json!([1, 2])
+    );
     let left = rig.pages(db, "SELECT count(*) FROM notes", 0).unwrap();
     assert_eq!(left[0].rows[0][0], Value::Integer(0));
 }
@@ -112,19 +163,50 @@ fn dropping_and_maintenance_work_and_emptying_a_new_table_is_still_told() {
     let db = rig.table();
     rig.run(db, ADD, vec![text("x"), Value::Null]).unwrap();
     rig.run(db, "DROP TABLE notes", vec![]).unwrap();
-    assert_eq!(rig.run(db, "SELECT * FROM notes", vec![]).unwrap_err().code, Code::Invalid);
-    rig.run(db, "CREATE TABLE notes(id INTEGER PRIMARY KEY, text TEXT)", vec![]).unwrap();
-    rig.run(db, "CREATE VIEW seen AS SELECT * FROM notes", vec![]).unwrap();
+    assert_eq!(
+        rig.run(db, "SELECT * FROM notes", vec![]).unwrap_err().code,
+        Code::Invalid
+    );
+    rig.run(
+        db,
+        "CREATE TABLE notes(id INTEGER PRIMARY KEY, text TEXT)",
+        vec![],
+    )
+    .unwrap();
+    rig.run(db, "CREATE VIEW seen AS SELECT * FROM notes", vec![])
+        .unwrap();
     rig.run(db, "DROP VIEW seen", vec![]).unwrap();
-    rig.run(db, "INSERT INTO notes(text) VALUES ('y')", vec![]).unwrap();
+    rig.run(db, "INSERT INTO notes(text) VALUES ('y')", vec![])
+        .unwrap();
     rig.events.take();
     rig.run(db, "DELETE FROM notes", vec![]).unwrap();
-    assert_eq!(rig.events.take()[0].body["tables"][0]["rows"], serde_json::json!([1]));
+    assert_eq!(
+        rig.events.take()[0].body["tables"][0]["rows"],
+        serde_json::json!([1])
+    );
     rig.run(db, "VACUUM", vec![]).unwrap();
     let copy = app_system_base::path::to_slash(&rig.dir.path().join("copy.db"));
     let refused = rig.run(db, "VACUUM INTO ?", vec![text(&copy)]).unwrap_err();
     assert_eq!(refused.code, Code::Invalid, "{refused}");
     assert!(!rig.dir.path().join("copy.db").exists());
+}
+
+#[test]
+fn attaching_another_file_is_refused_however_it_is_written() {
+    let rig = rig("db-attach");
+    let db = rig.table();
+    let other = app_system_base::path::to_slash(&rig.dir.path().join("other.db"));
+    let tries = [
+        (format!("ATTACH '{other}' AS x"), vec![]),
+        ("ATTACH ? AS x".to_owned(), vec![text(&other)]),
+        (format!("ATTACH '{other}' || '' AS x"), vec![]),
+        ("ATTACH lower(?) AS x".to_owned(), vec![text(&other)]),
+    ];
+    for (sql, params) in tries {
+        let refused = rig.run(db, &sql, params).unwrap_err();
+        assert_eq!(refused.code, Code::Invalid, "{sql}: {refused}");
+    }
+    assert!(!rig.dir.path().join("other.db").exists());
 }
 
 #[test]
@@ -134,13 +216,26 @@ fn handles_on_one_file_share_it_and_only_their_owner_can_use_them() {
     let path = app_system_base::path::to_slash(&rig.dir.path().join("a").join("notes.db"));
     let other = rig.open("b", &path);
     rig.run(db, ADD, vec![text("seen"), Value::Null]).unwrap();
-    let mut owners: Vec<String> = rig.events.take().into_iter().map(|seen| seen.owner).collect();
+    let mut owners: Vec<String> = rig
+        .events
+        .take()
+        .into_iter()
+        .map(|seen| seen.owner)
+        .collect();
     owners.sort();
     assert_eq!(owners, ["a", "b"]);
-    assert_eq!(wait(rig.db.execute("b", db, statement("SELECT 1", vec![]))).unwrap_err().code, Code::NotFound);
+    assert_eq!(
+        wait(rig.db.execute("b", db, statement("SELECT 1", vec![])))
+            .unwrap_err()
+            .code,
+        Code::NotFound
+    );
     assert_eq!(rig.db.close("b", db).unwrap_err().code, Code::NotFound);
     rig.db.close("a", db).unwrap();
-    assert_eq!(rig.run(db, "SELECT 1", vec![]).unwrap_err().code, Code::NotFound);
+    assert_eq!(
+        rig.run(db, "SELECT 1", vec![]).unwrap_err().code,
+        Code::NotFound
+    );
     rig.db.release("b");
     assert_eq!(rig.db.close("b", other).unwrap_err().code, Code::NotFound);
     fs::remove_file(rig.dir.path().join("a").join("notes.db")).unwrap();
@@ -152,19 +247,38 @@ fn bad_statements_and_paths_are_refused() {
     let db = rig.table();
     let code = |result: Result<Changes>| result.unwrap_err().code;
     assert_eq!(code(rig.run(db, "SELEKT 1", vec![])), Code::Invalid);
-    assert_eq!(code(rig.run(db, "SELECT 1; SELECT 2", vec![])), Code::Invalid);
+    assert_eq!(
+        code(rig.run(db, "SELECT 1; SELECT 2", vec![])),
+        Code::Invalid
+    );
     assert_eq!(code(rig.run(db, ADD, vec![text("x")])), Code::Invalid);
-    assert_eq!(code(rig.run(db, "ATTACH DATABASE 'x.db' AS x", vec![])), Code::Invalid);
+    assert_eq!(
+        code(rig.run(db, "ATTACH DATABASE 'x.db' AS x", vec![])),
+        Code::Invalid
+    );
     assert_eq!(code(rig.run(db, "BEGIN", vec![])), Code::Invalid);
-    rig.run(db, ADD, vec![text("still autocommits"), Value::Null]).unwrap();
+    rig.run(db, ADD, vec![text("still autocommits"), Value::Null])
+        .unwrap();
     for path in ["", "../outside.db", "a/../../b.db"] {
-        let refused = rig.db.open("a", &Open { path: path.into(), reset_if_damaged: false });
+        let refused = rig.db.open(
+            "a",
+            &Open {
+                path: path.into(),
+                reset_if_damaged: false,
+            },
+        );
         assert_eq!(refused.unwrap_err().code, Code::Invalid, "{path}");
     }
     for _ in 1..MAX_OPEN {
         rig.open("a", ":memory:");
     }
-    let full = rig.db.open("a", &Open { path: ":memory:".into(), reset_if_damaged: false });
+    let full = rig.db.open(
+        "a",
+        &Open {
+            path: ":memory:".into(),
+            reset_if_damaged: false,
+        },
+    );
     assert_eq!(full.unwrap_err().code, Code::Busy);
 }
 
@@ -174,10 +288,25 @@ fn a_damaged_file_is_reported_and_replaced_only_when_asked() {
     let file = rig.dir.path().join("a").join("broken.db");
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     fs::write(&file, vec![7u8; 8192]).unwrap();
-    let refused = rig.db.open("a", &Open { path: "broken.db".into(), reset_if_damaged: false });
+    let refused = rig.db.open(
+        "a",
+        &Open {
+            path: "broken.db".into(),
+            reset_if_damaged: false,
+        },
+    );
     assert_eq!(refused.unwrap_err().code, Code::Damaged);
     assert_eq!(fs::read(&file).unwrap(), vec![7u8; 8192]);
-    let opened = rig.db.open("a", &Open { path: "broken.db".into(), reset_if_damaged: true }).unwrap();
+    let opened = rig
+        .db
+        .open(
+            "a",
+            &Open {
+                path: "broken.db".into(),
+                reset_if_damaged: true,
+            },
+        )
+        .unwrap();
     let aside = opened.set_aside.unwrap();
     assert!(aside.contains("broken.db.bad-"), "{aside}");
     assert_eq!(fs::read(aside).unwrap(), vec![7u8; 8192]);
@@ -188,7 +317,8 @@ fn a_damaged_file_is_reported_and_replaced_only_when_asked() {
 fn a_cancelled_statement_is_interrupted_and_the_database_stays_usable() {
     let rig = rig("db-cancel");
     let db = rig.open("a", ":memory:");
-    let endless = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM c";
+    let endless =
+        "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM c";
     let started = Instant::now();
     let mut asked = Box::pin(rig.db.execute("a", db, statement(endless, vec![])));
     let mut context = std::task::Context::from_waker(std::task::Waker::noop());
@@ -209,15 +339,29 @@ fn the_contract_passes_values_through_as_json() {
     let pages = Arc::new(Mutex::new(Vec::new()));
     let keep = Arc::clone(&pages);
     let call = |method: &str, body: String, parts: Parts| {
-        wait(wire.call(Caller::of(&Arc::from("a")), method, body.into_bytes(), parts))
+        wait(wire.call(
+            Caller::of(&Arc::from("a")),
+            method,
+            body.into_bytes(),
+            parts,
+        ))
     };
     let opened = call("open", r#"{"path":":memory:"}"#.into(), Parts::default()).unwrap();
-    let db = serde_json::from_slice::<serde_json::Value>(&opened).unwrap()["db"].as_u64().unwrap();
-    let parts = Parts::new(Arc::new(move |body: Vec<u8>| keep.lock().unwrap().push(body)));
+    let db = serde_json::from_slice::<serde_json::Value>(&opened).unwrap()["db"]
+        .as_u64()
+        .unwrap();
+    let parts = Parts::new(Arc::new(move |body: Vec<u8>| {
+        keep.lock().unwrap().push(body)
+    }));
     let sql = format!(r#"{{"db":{db},"sql":"SELECT ?, ?","params":[{{"base64":"AP8="}}, 3]}}"#);
     call("query", sql, parts).unwrap();
     let page = String::from_utf8(pages.lock().unwrap()[0].clone()).unwrap();
     assert!(page.contains(r#""rows":[[{"base64":"AP8="},3]]"#), "{page}");
-    let missing = call("execute", r#"{"db":999,"sql":"SELECT 1"}"#.into(), Parts::default()).unwrap_err();
+    let missing = call(
+        "execute",
+        r#"{"db":999,"sql":"SELECT 1"}"#.into(),
+        Parts::default(),
+    )
+    .unwrap_err();
     assert!(missing.is("not-found"));
 }
