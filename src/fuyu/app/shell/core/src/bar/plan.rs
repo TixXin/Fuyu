@@ -1,4 +1,5 @@
 use super::{
+    center::Zones,
     items::{Offered, Placement, Zone, arrange, ids_in_more, ids_in_zone},
     pill::{ChipRules, TriPill},
     width::bare_width,
@@ -28,6 +29,18 @@ pub struct Plan {
     pub right: Vec<usize>,
     pub more: Vec<usize>,
     pub width: f64,
+    pub line: f64,
+    pub chip_on_left: bool,
+}
+
+impl PlanRules {
+    pub(super) fn chip_room(&self) -> f64 {
+        if self.shows_more {
+            self.chip
+        } else {
+            -self.gap
+        }
+    }
 }
 
 impl Plan {
@@ -39,7 +52,7 @@ impl Plan {
     }
 }
 
-pub fn plan(items: &[Measured], saved: &[Placement], rules: PlanRules) -> Plan {
+pub(super) fn zones(items: &[Measured], saved: &[Placement]) -> (Zones<usize>, Vec<usize>) {
     let offered: Vec<Offered> = items.iter().map(|item| item.offered.clone()).collect();
     let placements = arrange(&offered, saved);
     let index_of = |id: &String| items.iter().position(|item| item.offered.id == *id);
@@ -50,11 +63,25 @@ pub fn plan(items: &[Measured], saved: &[Placement], rules: PlanRules) -> Plan {
             .filter(|index| items[*index].width > 0.0)
             .collect()
     };
-    let (left, center, right) = (zone(Zone::Left), zone(Zone::Center), zone(Zone::Right));
-    let mut more: Vec<usize> = ids_in_more(&placements, &offered)
+    let zones = Zones {
+        left: zone(Zone::Left),
+        center: zone(Zone::Center),
+        right: zone(Zone::Right),
+    };
+    let more = ids_in_more(&placements, &offered)
         .iter()
         .filter_map(index_of)
         .collect();
+    (zones, more)
+}
+
+pub fn plan(items: &[Measured], saved: &[Placement], rules: PlanRules) -> Plan {
+    let (zones, mut more) = zones(items, saved);
+    let Zones {
+        left,
+        center,
+        right,
+    } = zones;
     let widths = |zone: &[usize]| -> Vec<f64> {
         zone.iter()
             .map(|index| items[*index].width.ceil())
@@ -73,14 +100,7 @@ pub fn plan(items: &[Measured], saved: &[Placement], rules: PlanRules) -> Plan {
         capacity,
         rules: ChipRules {
             force_chip: rules.shows_more && !more.is_empty(),
-            ..ChipRules::new(
-                rules.gap,
-                if rules.shows_more {
-                    rules.chip
-                } else {
-                    -rules.gap
-                },
-            )
+            ..ChipRules::new(rules.gap, rules.chip_room())
         },
     };
     let fit = pill.fit();
@@ -127,5 +147,6 @@ pub fn plan(items: &[Measured], saved: &[Placement], rules: PlanRules) -> Plan {
         right,
         more,
         width,
+        ..Plan::default()
     }
 }

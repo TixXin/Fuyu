@@ -4,6 +4,7 @@ mod fit;
 mod gestures;
 mod items;
 mod lanes;
+mod line;
 mod menu;
 mod peek;
 mod pill;

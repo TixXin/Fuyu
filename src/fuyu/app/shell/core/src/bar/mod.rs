@@ -4,6 +4,7 @@ pub mod fit;
 pub mod gestures;
 pub mod items;
 pub mod lanes;
+pub mod line;
 pub mod menu;
 pub mod opens;
 pub mod peek;
