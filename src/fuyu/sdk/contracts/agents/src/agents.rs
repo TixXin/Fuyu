@@ -24,7 +24,8 @@ pub struct Key {
 service! {
     /// The AI sessions.
     pub trait Agents as AgentsV1 = "agents/v1" {
-        /// Every known session, the most recently heard of first.
+        /// Every known session, the most recently heard of first, those not
+        /// [`Session::listed`] included.
         async fn sessions(()) -> Vec<Session>;
         /// Go to the window of a session. An unknown one comes back as nowhere.
         async fn open(Key) -> Landed;

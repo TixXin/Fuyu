@@ -56,4 +56,16 @@ pub struct Session {
     /// It has waited so long that it no longer counts as at work, though [`Status`] still says
     /// what it waits for. The plugin that hands the session over decides.
     pub stale: bool,
+    /// When the turn at hand began; 0 when not known. An archived session comes back once this
+    /// moves past the turn it was archived in.
+    pub turn_ms: u64,
+    /// The latest prompt, shortened; empty when not known.
+    pub last_prompt: String,
+    /// The AI sessions plugin lists it: not archived, not left out by its settings, recent enough
+    /// and within the count it shows. That plugin fills this in `agents/v1`; what is handed over
+    /// with [`harness::Harness::put`] is ignored.
+    pub listed: bool,
+    /// It asks, failed or finished, and the user has not looked at it yet. Filled like
+    /// [`Session::listed`].
+    pub unseen: bool,
 }
