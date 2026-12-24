@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gpui::{AnyElement, App, AppContext, Bounds, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Toggled, Window, div, prelude::FluentBuilder};
 use gpui_base::input::{Enter, Escape, Input as Editor, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{button::Button, control::{Choose, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, popup::{give_back, popup, room, watch_bounds}, shortcut::TYPING, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{button::Button, control::{Choose, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, popup::{give_back, height, popup, room, watch_bounds}, shortcut::TYPING, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use spec::{MenuGroup, MenuItem, MenuSpec};
 use spec::found;
@@ -378,8 +378,8 @@ impl Render for Menu {
                     this.back(window, cx);
                 }))
         });
-        let taken = [above.then(|| theme.control_height(Size::L)), heading.is_some().then(|| theme.control_height(Size::M))].into_iter().flatten().map(|height| height.to_pixels(window.rem_size())).fold(gpui::px(0.0), |sum, height| sum + height);
-        let tallest = room(place, window, cx) - taken;
+        let taken = [above.then(|| theme.control_height(Size::L)), heading.is_some().then(|| theme.control_height(Size::M))].into_iter().flatten().map(|height| height.to_pixels(window.rem_size())).fold(gpui::px(0.0), |sum, one| sum + one);
+        let tallest = if open.button.is_some() { room(place, window, cx) } else { height(window, cx) } - taken;
         let body = if shown.is_empty() {
             Empty::new("none", EmptyKind::NoMatch, "").into_any_element()
         } else {

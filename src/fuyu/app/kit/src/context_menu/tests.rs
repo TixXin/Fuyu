@@ -45,6 +45,27 @@ fn a_right_click_opens_it_and_a_click_picks(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_menu_without_room_below_moves_up_and_shows_every_item(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let given = log.clone();
+    let cx = show(cx, move |_, _| {
+        let given = given.clone();
+        let items = || (0..9).map(|at| MenuItem::new(format!("{at}"), format!("第 {at} 项"))).collect();
+        div().pt(px(150.0)).child(ContextMenu::new("row", move |_, _| MenuSpec::new("条目", vec![MenuGroup::new(items())]), Button::new("target", "一行").on_press(|_, _| {})).on_pick(move |id, _, _| given.add(id)))
+    });
+    cx.simulate_resize(gpui::size(px(360.0), px(320.0)));
+    let at = point(px(20.0), px(162.0));
+    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+    assert!(log.take().is_empty());
+    let menu = cx.need(Role::Menu, "条目").bounds().expect("it has a place");
+    let last = cx.need(Role::MenuItem, "第 8 项").bounds().expect("it has a place");
+    assert!(menu.y0 >= 0.0 && last.y1 <= menu.y1, "{menu:?} {last:?}");
+    cx.press(Role::MenuItem, "第 8 项");
+    assert_eq!(log.take(), ["8"]);
+}
+
+#[gpui::test]
 fn the_keyboard_opens_walks_and_gives_the_focus_back(cx: &mut TestAppContext) {
     let (log, cx) = opened(cx, false);
     cx.keys("tab shift-f10 down enter");

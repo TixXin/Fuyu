@@ -34,6 +34,10 @@ pub(crate) fn room(target: Bounds<Pixels>, window: &Window, cx: &App) -> Pixels 
     below(target, area(window, cx), window.rem_size() / px(16.0)).1
 }
 
+pub(crate) fn height(window: &Window, cx: &App) -> Pixels {
+    (area(window, cx).size.height - px(EDGE * 2.0)).max(px(48.0))
+}
+
 pub(crate) fn margins(window: &Window, cx: &App) -> Edges<Pixels> {
     let (area, whole) = (area(window, cx), window.viewport_size());
     Edges { top: area.top() + px(EDGE), left: area.left() + px(EDGE), right: whole.width - area.right() + px(EDGE), bottom: whole.height - area.bottom() + px(EDGE) }
