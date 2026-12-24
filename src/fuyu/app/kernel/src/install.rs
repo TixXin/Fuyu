@@ -14,6 +14,7 @@ use crate::{
     package::Package,
     roster::Entry,
     shared::{Shared, UnitHandle},
+    system::forget_all,
     unit::{Msg, Status, Unit},
 };
 
@@ -620,6 +621,12 @@ impl Shared {
             let forgotten = lock(&self.book).keys.forget(id);
             if let Err(error) = forgotten {
                 self.trouble(Some(id), format!("its shortcuts were left behind: {error}"));
+            }
+            let forgets = lock(&self.systems).forgets();
+            let plugin = Arc::clone(id);
+            let failed = blocking(move || Ok(forget_all(forgets, &plugin))).await;
+            for trouble in failed.unwrap_or_else(|error| vec![error]) {
+                self.trouble(Some(id), format!("something was left behind: {trouble}"));
             }
             self.store.forget(&self.kept(id, "")).await;
             folders.extend([self.data(id), self.kept(id, ""), self.snapshots(id)]);

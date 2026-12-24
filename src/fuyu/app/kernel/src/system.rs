@@ -18,6 +18,7 @@ type Source = Arc<
         + Sync,
 >;
 type PerPlugin = Box<dyn Fn(&str) + Send + Sync>;
+type Forget = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
 
 #[derive(Clone)]
 pub(crate) struct Sourced {
@@ -32,6 +33,7 @@ struct Module {
     name: String,
     release: Option<PerPlugin>,
     close_files: Vec<PerPlugin>,
+    forget: Vec<Forget>,
 }
 
 #[derive(Default)]
@@ -55,6 +57,7 @@ impl Systems {
             name: name.to_owned(),
             release: Some(release),
             close_files: ctx.close_files,
+            forget: ctx.forget,
         };
         Ok(Self {
             wires: ctx.wires,
@@ -85,6 +88,15 @@ impl Systems {
         self.each(|module| module.close_files.iter().for_each(|close| close(plugin)))
     }
 
+    pub fn forgets(&self) -> Vec<(String, Forget)> {
+        let modules = self.modules.iter().rev();
+        let all = modules.flat_map(|module| {
+            let forgets = module.forget.iter();
+            forgets.map(|forget| (module.name.clone(), Arc::clone(forget)))
+        });
+        all.collect()
+    }
+
     fn each(&self, run: impl Fn(&Module)) -> Vec<String> {
         let failed = self.modules.iter().rev().filter_map(|module| {
             let panic = catch_unwind(AssertUnwindSafe(|| run(module))).err()?;
@@ -94,11 +106,21 @@ impl Systems {
     }
 }
 
+pub(crate) fn forget_all(forgets: Vec<(String, Forget)>, plugin: &str) -> Vec<String> {
+    let failed = forgets.into_iter().filter_map(|(name, forget)| {
+        let done = catch_unwind(AssertUnwindSafe(|| forget(plugin)))
+            .unwrap_or_else(|panic| Err(words(&*panic)));
+        Some(format!("{name}: {}", done.err()?))
+    });
+    failed.collect()
+}
+
 #[derive(Default)]
 pub struct Ctx {
     wires: HashMap<&'static str, Arc<dyn Wire>>,
     sources: HashMap<(&'static str, &'static str), Sourced>,
     close_files: Vec<PerPlugin>,
+    forget: Vec<Forget>,
 }
 
 impl Ctx {
@@ -113,6 +135,10 @@ impl Ctx {
 
     pub fn close_files(&mut self, close: impl Fn(&str) + Send + Sync + 'static) {
         self.close_files.push(Box::new(close));
+    }
+
+    pub fn forget(&mut self, forget: impl Fn(&str) -> Result<(), String> + Send + Sync + 'static) {
+        self.forget.push(Arc::new(forget));
     }
 }
 

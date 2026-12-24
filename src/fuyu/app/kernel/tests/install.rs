@@ -1,8 +1,13 @@
 mod fake;
 
-use std::{fs, path::Path, sync::Arc, time::Duration};
+use std::{
+    fs,
+    path::Path,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
-use app_kernel::{Limits, Patience, Status, Which, Why};
+use app_kernel::{Ctx, Limits, News, Patience, Status, Which, Why};
 use fake::{Heard, World, crash, files_below, lock, plain, quiet};
 use fuyu_api::{Failure, Inbound, Outbound};
 use serde_json::json;
@@ -304,6 +309,31 @@ async fn uninstalling_leaves_nothing_unless_the_data_is_to_be_kept() {
     assert_eq!(left, ["roster.json"]);
     assert_eq!(world.fakes.running("@a/count"), 0);
     assert!(world.kernel.uninstall("@a/count", false).await.is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_is_kept_elsewhere_is_forgotten_only_when_the_plugin_goes_for_good() {
+    let world = world(fake::quick()).await;
+    let forgotten = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&forgotten);
+    let start = move |ctx: &mut Ctx| {
+        ctx.forget(move |plugin| {
+            lock(&seen).push(plugin.to_owned());
+            Err("the vault is locked".into())
+        });
+        Ok(())
+    };
+    world.kernel.system("secrets", |_| {}, start).unwrap();
+    update(&world, "2.0.0", "new", COUNT).await.unwrap();
+    world.kernel.turn_off("@a/count", Why::User).await.unwrap();
+    world.kernel.turn_on("@a/count").await.unwrap();
+    world.kernel.uninstall("@a/count", true).await.unwrap();
+    assert!(lock(&forgotten).is_empty());
+    world.install("@a/count", "old", COUNT).await;
+    world.kernel.uninstall("@a/count", false).await.unwrap();
+    assert_eq!(*lock(&forgotten), ["@a/count"]);
+    let told = |news: &News| format!("{news:?}").contains("secrets: the vault is locked");
+    assert!(lock(&world.news).iter().any(told));
 }
 
 #[tokio::test(start_paused = true)]
