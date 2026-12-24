@@ -4,10 +4,12 @@ use app_kernel::Kernel;
 use app_system_base::poll::Poller;
 use app_system_desktop::{
     accessibility::{self, AccessibilityService, Focus, watch_focused},
-    apps::{self, Apps, AppsService},
+    apps::{self, Apps, AppsService, installed::Library},
     windows::{self, Covering, Windows, WindowsService},
 };
 use fuyu_system_desktop::{accessibility::AccessibilityV1, apps::AppsV1, windows::WindowsV1};
+
+use crate::trace::tracer;
 
 pub fn desktop(kernel: &Kernel) -> Result<(), String> {
     desktop_with(kernel, None)
@@ -38,13 +40,18 @@ fn other_windows(kernel: &Kernel, covering: Option<Covering>) -> Result<(), Stri
 }
 
 fn programs(kernel: &Kernel) -> Result<(), String> {
-    let programs = Arc::new(Apps::new(Arc::new(apps::System), Poller::default()));
+    let apps = Arc::new(Apps::new(Arc::new(apps::System), Poller::default()));
+    let library = Arc::new(Library::new(Arc::new(apps::System), tracer(kernel)));
     kernel.system(
         "apps",
         |_| {},
         move |ctx| {
-            ctx.provide::<AppsV1>(Arc::new(AppsService(Arc::clone(&programs))))
-                .state(AppsV1::front(), move |_, (), out| programs.watch_front(out));
+            let (front, changed) = (Arc::clone(&apps), Arc::clone(&library));
+            ctx.provide::<AppsV1>(Arc::new(AppsService { apps, library }))
+                .state(AppsV1::front(), move |_, (), out| front.watch_front(out))
+                .event(AppsV1::changed(), move |_, (), out| {
+                    changed.watch_changed(out)
+                });
             Ok(())
         },
     )

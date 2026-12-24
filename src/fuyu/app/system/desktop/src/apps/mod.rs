@@ -1,3 +1,4 @@
+pub mod installed;
 mod service;
 
 #[cfg(windows)]

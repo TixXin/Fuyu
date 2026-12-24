@@ -1,26 +1,34 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use app_system_base::{
-    Error,
     contract::{BoxFuture, Caller, Failure},
-    reply::reply,
+    reply::{owner, reply, within_time},
 };
 use fuyu_system_desktop::apps::{App, Apps as Contract, Installed, Launch};
 
-use super::Apps;
+use super::{Apps, installed::Library};
 
-pub struct AppsService(pub Arc<Apps>);
+const LISTING: Duration = Duration::from_secs(30);
+const STARTING: Duration = Duration::from_secs(120);
+
+pub struct AppsService {
+    pub apps: Arc<Apps>,
+    pub library: Arc<Library>,
+}
 
 impl Contract for AppsService {
     fn front(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<Option<App>, Failure>> {
-        reply(Ok(self.0.front()))
+        reply(Ok(self.apps.front()))
     }
 
     fn installed(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<Vec<Installed>, Failure>> {
-        reply(Err(Error::unsupported("not written yet")))
+        let library = Arc::clone(&self.library);
+        within_time(LISTING, move || library.installed())
     }
 
-    fn launch(&self, _: Caller, _: Launch) -> BoxFuture<'_, Result<(), Failure>> {
-        reply(Err(Error::unsupported("not written yet")))
+    fn launch(&self, caller: Caller, request: Launch) -> BoxFuture<'_, Result<(), Failure>> {
+        let library = Arc::clone(&self.library);
+        let who = owner(&caller).to_owned();
+        within_time(STARTING, move || library.launch(&who, &request.path))
     }
 }

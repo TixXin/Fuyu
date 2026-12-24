@@ -8,6 +8,7 @@ use app_system_base::{
     contract::Caller,
     flow::{Heard, begin},
     oneshot,
+    trace::silent,
 };
 use fuyu_system_desktop::apps::Apps as Contract;
 use serde_json::{Value, json};
@@ -65,7 +66,10 @@ fn the_front_program_is_answered_and_watched_only_while_someone_listens() {
     let fake = Arc::new(Fake::default());
     let poller = Poller::default();
     let apps = Arc::new(Apps::new(fake.clone(), poller.clone()));
-    let service = AppsService(apps.clone());
+    let service = AppsService {
+        apps: apps.clone(),
+        library: Arc::new(installed::Library::new(Arc::new(System), silent())),
+    };
     let nothing = oneshot::wait(service.front(Caller::default(), ()));
     assert_eq!(nothing.ok(), Some(None));
     assert!(!poller.is_running());
