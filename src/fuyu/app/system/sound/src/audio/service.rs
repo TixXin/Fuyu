@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use app_system_base::reply::{owner, reply};
+use app_system_base::reply::{in_background, owner, reply};
 use fuyu_api::{BoxFuture, Caller, Failure};
 use fuyu_system_sound::audio::{Audio as Contract, Mute, Play, SetVolume, Stop, Volume};
 
@@ -10,7 +10,9 @@ pub struct AudioService(pub Arc<Audio>);
 
 impl Contract for AudioService {
     fn play(&self, caller: Caller, request: Play) -> BoxFuture<'_, Result<(), Failure>> {
-        reply(self.0.play(owner(&caller), request))
+        let audio = Arc::clone(&self.0);
+        let owner = owner(&caller).to_owned();
+        in_background(move || audio.play(&owner, request))
     }
 
     fn stop(&self, caller: Caller, request: Stop) -> BoxFuture<'_, Result<(), Failure>> {

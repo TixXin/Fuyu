@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use app_system_base::reply::reply;
+use app_system_base::reply::{in_background, reply};
 use fuyu_api::{BoxFuture, Caller, Failure};
 use fuyu_system_capture::screen::{Brightness, Displays, Screen as Contract, SetBrightness};
 
@@ -14,7 +14,8 @@ impl Contract for ScreenService {
     }
 
     fn brightness(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<Brightness, Failure>> {
-        reply(self.0.brightness())
+        let screens = Arc::clone(&self.0);
+        in_background(move || screens.brightness())
     }
 
     fn set_brightness(
@@ -22,6 +23,7 @@ impl Contract for ScreenService {
         _: Caller,
         request: SetBrightness,
     ) -> BoxFuture<'_, Result<(), Failure>> {
-        reply(self.0.set_brightness(request))
+        let screens = Arc::clone(&self.0);
+        in_background(move || screens.set_brightness(request))
     }
 }
