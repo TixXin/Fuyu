@@ -12,12 +12,14 @@ use std::{
 
 use app_system_base::{
     Code, Result,
+    blob::Blobs,
     oneshot::wait,
+    place::{DataDir, Places},
     test_dir::TestDir,
     trace::{Tracer, What, silent},
 };
 use fuyu_system_net::net::{
-    Chunk, MAX_RUNNING, Part, Receive, Request, SecretHeader, Validators,
+    Chunk, MAX_BODY, MAX_RUNNING, Part, Receive, Request, SecretHeader, Validators,
 };
 
 use super::*;
@@ -558,6 +560,7 @@ fn keeping(dir: &TestDir, trace: Tracer) -> Net {
     let root = dir.path().to_owned();
     let kept = Kept {
         files: DataFolder(Arc::new(move |owner: &str| root.join(owner))),
+        blobs: None,
         secrets: Some(Arc::new(|owner: &str, name: &str| match (owner, name) {
             ("a", "key") => Ok(VALUE.to_owned()),
             ("a", "broken") => Ok(format!("{VALUE}\r\n")),
@@ -709,4 +712,41 @@ fn plain_http_carries_a_secret_only_to_this_machine() {
     ] {
         assert!(!carried(url), "{url}");
     }
+}
+
+#[test]
+fn a_request_body_takes_a_blob_of_ones_own_or_one_lent() {
+    let dir = TestDir::new("net-blob");
+    let root = dir.path().join("data");
+    let data_dir: DataDir = Arc::new(move |owner: &str| root.join(owner));
+    let places = Places::new(Arc::clone(&data_dir), silent());
+    let blobs = Blobs::new(dir.path().join("spill"), places);
+    let kept = Kept {
+        files: DataFolder(data_dir),
+        blobs: Some(blobs.clone()),
+        secrets: None,
+    };
+    let net = Net::with_system("fuyu-test", Arc::new(kept), silent(), Arc::new(Untouched));
+    let url = serve(|seen, socket| reply(socket, "200 OK", "", &seen.body));
+    let with = |id: u64, base64: bool| Request {
+        method: "POST".into(),
+        body: vec![Part::Blob { id, base64 }],
+        ..get(url.clone())
+    };
+
+    let own = blobs.put("a", b"mine".to_vec()).unwrap();
+    let theirs = blobs.put("b", b"theirs".to_vec()).unwrap();
+    let (result, chunks) = ask(&net, with(own, false));
+    result.unwrap();
+    assert_eq!(body(&chunks), "mine");
+    assert_eq!(failed(&net, with(theirs, false)), Code::NotFound);
+    blobs.lend("b", theirs, "a", 60).unwrap();
+    let (result, chunks) = ask(&net, with(theirs, true));
+    result.unwrap();
+    assert_eq!(body(&chunks), "dGhlaXJz");
+    assert!(blobs.remove("b", theirs));
+    assert_eq!(failed(&net, with(theirs, false)), Code::NotFound);
+
+    let large = blobs.put("a", vec![0; MAX_BODY + 1]).unwrap();
+    assert_eq!(failed(&net, with(large, false)), Code::Invalid);
 }

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use app_kernel::Kernel;
+use app_system_base::blob::Blobs;
 use app_system_data::db::DataDir;
 use app_system_machine::secrets::Secrets;
 use app_system_net::{DataFolder, Kept, Net, NetService, SecretSource};
@@ -12,6 +13,7 @@ pub fn net(
     kernel: &Kernel,
     agent: &str,
     data_dir: DataDir,
+    blobs: Option<Blobs>,
     secrets: Option<Secrets>,
 ) -> Result<Net, String> {
     let secrets = secrets.map(|secrets| -> SecretSource {
@@ -19,6 +21,7 @@ pub fn net(
     });
     let kept = Kept {
         files: DataFolder(data_dir),
+        blobs,
         secrets,
     };
     let net = Net::new(agent, Arc::new(kept), tracer(kernel));

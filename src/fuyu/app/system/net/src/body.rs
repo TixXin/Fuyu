@@ -5,7 +5,7 @@ use std::{
     sync::Arc,
 };
 
-use app_system_base::{Error, Result, files, path::from_slash};
+use app_system_base::{Error, Result, blob::Blobs, files, path::from_slash};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use fuyu_system_net::net::{MAX_BODY, Part};
 
@@ -18,7 +18,7 @@ pub trait Sources: Send + Sync {
         length: Option<u64>,
         limit: u64,
     ) -> Result<Vec<u8>>;
-    fn blob(&self, owner: &str, id: u64) -> Result<Vec<u8>>;
+    fn blob(&self, owner: &str, id: u64, limit: u64) -> Result<Vec<u8>>;
     fn secret(&self, _owner: &str, _name: &str) -> Result<String> {
         Err(Error::unsupported("no secrets are kept here"))
     }
@@ -28,6 +28,7 @@ pub type SecretSource = Arc<dyn Fn(&str, &str) -> Result<String> + Send + Sync>;
 
 pub struct Kept {
     pub files: DataFolder,
+    pub blobs: Option<Blobs>,
     pub secrets: Option<SecretSource>,
 }
 
@@ -43,8 +44,11 @@ impl Sources for Kept {
         self.files.file(owner, path, offset, length, limit)
     }
 
-    fn blob(&self, owner: &str, id: u64) -> Result<Vec<u8>> {
-        self.files.blob(owner, id)
+    fn blob(&self, owner: &str, id: u64, limit: u64) -> Result<Vec<u8>> {
+        match &self.blobs {
+            Some(blobs) => blobs.copy(owner, id, limit),
+            None => self.files.blob(owner, id, limit),
+        }
     }
 
     fn secret(&self, owner: &str, name: &str) -> Result<String> {
@@ -97,7 +101,7 @@ impl Sources for DataFolder {
         Ok(data)
     }
 
-    fn blob(&self, _owner: &str, id: u64) -> Result<Vec<u8>> {
+    fn blob(&self, _owner: &str, id: u64, _limit: u64) -> Result<Vec<u8>> {
         Err(Error::not_found(format!("there is no data number {id}")))
     }
 }
@@ -120,7 +124,9 @@ pub fn assemble(owner: &str, parts: &[Part], sources: &dyn Sources) -> Result<Ve
                     *base64,
                 );
             }
-            Part::Blob { id, base64 } => append(&mut body, sources.blob(owner, *id)?, *base64),
+            Part::Blob { id, base64 } => {
+                append(&mut body, sources.blob(owner, *id, left)?, *base64);
+            }
         }
         if body.len() > MAX_BODY {
             return Err(Error::invalid("the request body is too large"));
