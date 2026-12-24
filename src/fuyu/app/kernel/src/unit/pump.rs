@@ -4,7 +4,7 @@ use fuyu_api::{Failure, Inbound};
 use serde_json::value::RawValue;
 use tokio::time::Instant;
 
-use super::{Ask, Incoming, Phase, Question, Queued, Turn, Unit, Waiting, not_ready};
+use super::{Ask, Incoming, Phase, Question, Queued, Turn, Unit, Waiting, is_fresh, not_ready};
 use crate::{news::News, runner::BATCH_LIMIT};
 
 const MESSAGES: usize = 256;
@@ -242,6 +242,12 @@ impl Unit {
         );
         self.news = more;
         for delivery in found {
+            let own = self.asked_at.get(&*delivery.key.service).copied();
+            if let Some(at) = delivery.item.by_user
+                && !own.is_some_and(is_fresh)
+            {
+                self.user_at = self.user_at.max(Some(at));
+            }
             let seq = self.number();
             let path = delivery.item.path.clone();
             self.causes.remember(

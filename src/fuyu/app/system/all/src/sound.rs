@@ -12,7 +12,8 @@ pub fn sound(kernel: &Kernel) -> Result<(), String> {
         move |plugin| released.release(plugin),
         move |ctx| {
             ctx.provide::<AudioV1>(Arc::new(AudioService(Arc::clone(&audio))))
-                .state(AudioV1::volume(), move |_, (), out| audio.watch(out));
+                .state(AudioV1::volume(), move |_, (), out| audio.watch(out))
+                .by_user();
             Ok(())
         },
     )

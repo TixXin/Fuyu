@@ -4,7 +4,7 @@ use fuyu_api::{Failure, Inbound, Outbound, Parts, SignalKind, Unknown, read_batc
 use serde_json::value::RawValue;
 use tokio::time::{Duration, Instant};
 
-use super::{Msg, Phase, Unit, Waiting};
+use super::{Msg, Phase, Unit, Waiting, is_fresh};
 use crate::{hub::Publish, news::News, shared::Shared};
 
 const STATE_LIMIT: usize = 1 << 20;
@@ -92,10 +92,11 @@ impl Unit {
                 });
             }
             Outbound::Put { surface, content } => {
+                let by_user = self.user_at.is_some_and(is_fresh);
                 match self
                     .shared
                     .board
-                    .put(&self.id, &surface, content.into(), self.run)
+                    .put(&self.id, &surface, content.into(), self.run, by_user)
                 {
                     Ok(()) => self.shared.tell(News::Placed {
                         plugin: Arc::clone(&self.id),
@@ -170,6 +171,9 @@ impl Unit {
     ) {
         if let Some(old) = self.outgoing.remove(&id) {
             old.abort();
+        }
+        if self.shared.is_system(service) {
+            self.asked_at.insert(service.to_owned(), Instant::now());
         }
         let limits = &self.shared.limits;
         let cause = self.causes.of(during).by(&self.id);
@@ -289,6 +293,7 @@ impl Unit {
                     kind,
                     path: cause.path,
                     body: body.into(),
+                    by_user: false,
                 },
             );
         }

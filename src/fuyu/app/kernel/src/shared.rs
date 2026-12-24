@@ -337,7 +337,7 @@ impl Shared {
     }
 
     pub fn begin(&self, key: &Key, sourced: &Sourced) {
-        let kind = sourced.kind;
+        let (kind, by_user) = (sourced.kind, sourced.by_user);
         let (me, to) = (self.me.clone(), key.clone());
         let parts = Parts::new(Arc::new(move |body| {
             let Some(shared) = me.upgrade() else { return };
@@ -352,6 +352,7 @@ impl Shared {
                             kind,
                             path: Vec::new(),
                             body: body.into(),
+                            by_user,
                         },
                     );
                 }

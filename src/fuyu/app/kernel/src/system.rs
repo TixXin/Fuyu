@@ -23,6 +23,7 @@ type PerPlugin = Box<dyn Fn(&str) + Send + Sync>;
 pub(crate) struct Sourced {
     pub kind: SignalKind,
     pub own: bool,
+    pub by_user: bool,
     pub start: Source,
 }
 
@@ -105,6 +106,7 @@ impl Ctx {
         self.wires.insert(C::NAME, C::serve(api));
         Provided {
             ctx: self,
+            last: None,
             contract: PhantomData,
         }
     }
@@ -116,6 +118,7 @@ impl Ctx {
 
 pub struct Provided<'a, C> {
     ctx: &'a mut Ctx,
+    last: Option<&'static str>,
     contract: PhantomData<C>,
 }
 
@@ -147,7 +150,15 @@ impl<C: Contract> Provided<'_, C> {
         self.add(signal, true, source)
     }
 
-    fn add<P, T, F>(self, signal: Signal<P, T>, own: bool, source: F) -> Self
+    pub fn by_user(self) -> Self {
+        let last = self.last.map(|name| (C::NAME, name));
+        if let Some(sourced) = last.and_then(|key| self.ctx.sources.get_mut(&key)) {
+            sourced.by_user = true;
+        }
+        self
+    }
+
+    fn add<P, T, F>(mut self, signal: Signal<P, T>, own: bool, source: F) -> Self
     where
         P: DeserializeOwned + 'static,
         T: Serialize + 'static,
@@ -161,9 +172,11 @@ impl<C: Contract> Provided<'_, C> {
             Sourced {
                 kind: signal.kind,
                 own,
+                by_user: false,
                 start,
             },
         );
+        self.last = Some(signal.name);
         self
     }
 }

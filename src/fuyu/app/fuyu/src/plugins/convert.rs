@@ -71,7 +71,7 @@ fn amount(amount: &view::Amount) -> Amount {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Arrival {
-    pub official: bool,
+    pub by_user: bool,
     pub at: f64,
 }
 
@@ -79,7 +79,7 @@ fn cause(banner: &view::Banner, arrival: Arrival) -> Cause {
     let answerable = !banner.buttons.is_empty() || banner.content.is_some();
     match banner.level {
         view::Level::Urgent if answerable => Cause::NeedsAnswer,
-        _ if arrival.official => Cause::UserEvent { at: arrival.at },
+        _ if arrival.by_user => Cause::UserEvent { at: arrival.at },
         _ => Cause::Plugin,
     }
 }
@@ -131,10 +131,10 @@ mod tests {
 
     const NONE: Assets<'static> = &|_| None;
 
-    fn caused(level: view::Level, official: bool, buttons: usize) -> (Lane, Cause) {
+    fn caused(level: view::Level, by_user: bool, buttons: usize) -> (Lane, Cause) {
         let buttons = vec![view::button("ok"); buttons];
         let banner = view::Banner { title: "t".into(), level, buttons, ..view::Banner::default() };
-        let notice = notice("@a/b", "c", &banner, Arrival { official, at: 5.0 }, NONE);
+        let notice = notice("@a/b", "c", &banner, Arrival { by_user, at: 5.0 }, NONE);
         (notice.banner.lane, notice.banner.cause)
     }
 

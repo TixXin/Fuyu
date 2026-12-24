@@ -11,7 +11,8 @@ use std::{
 use app_kernel::{Limits, Status, Why};
 use fake::{Heard, World, crash, lock, plain};
 use fuyu_api::{
-    BoxFuture, Caller, Failure, Inbound, Out, Shared, SignalKind, Surface, UserAct, service,
+    BoxFuture, Caller, Failure, Inbound, Out, Outbound, Point, Shared, SignalKind, Surface,
+    UserAct, service,
 };
 use serde_json::{Value, json};
 
@@ -463,4 +464,63 @@ async fn a_plugin_woken_all_the_time_is_slowed_down_but_not_for_the_user() {
         .await
         .unwrap();
     world.until(|world| !slowed(world)).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_what_the_user_just_did_marks_a_banner() {
+    let world = World::new();
+    let (outs, open): (Outs<u32>, _) = (Arc::default(), Arc::default());
+    let start = |ctx: &mut app_kernel::Ctx| {
+        ctx.provide::<ClockV1>(Arc::new(Steady))
+            .state(ClockV1::now(), source(&outs, &open))
+            .by_user();
+        Ok(())
+    };
+    world.kernel.system("clock", |_| {}, start).unwrap();
+    let banner = Surface::new(Point::Banner, "b");
+    let puts = banner.clone();
+    world.fakes.script("shows", move || {
+        let puts = puts.clone();
+        plain(&[], move |message, out| {
+            match message {
+                Inbound::Start(_) => drop(out.watch("clock/v1", "now", SignalKind::State)),
+                Inbound::Signal { body, .. } if body.get() == "1" => {
+                    out.call("clock/v1", "set", json!(2), None);
+                }
+                Inbound::Signal { .. } | Inbound::Visible { .. } | Inbound::Act { .. } => {}
+                _ => return Ok(()),
+            }
+            out.said.push(Outbound::Put {
+                surface: puts.clone(),
+                content: fuyu_api::raw(&"x").unwrap(),
+            });
+            Ok(())
+        })
+    });
+    world.install("@a/one", "shows", "").await;
+    world.until(|_| lock(&outs).len() == 1).await;
+    let mut revision = 0;
+    let mut marks = Vec::new();
+    for step in 0..6 {
+        match step {
+            0 => {}
+            1..=3 => lock(&outs)[0].1.send(&step).unwrap(),
+            4 => world.kernel.visible("@a/one", banner.clone(), true),
+            _ => {
+                let act = UserAct::default();
+                world.kernel.act("@a/one", banner.clone(), act);
+            }
+        }
+        let placed = |world: &World| world.kernel.placed(Point::Banner).pop();
+        world
+            .until(|world| placed(world).is_some_and(|now| now.revision > revision))
+            .await;
+        let now = placed(&world).unwrap();
+        revision = now.revision;
+        marks.push(now.by_user);
+        if step != 1 {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+    }
+    assert_eq!(marks, [false, false, false, true, false, true]);
 }

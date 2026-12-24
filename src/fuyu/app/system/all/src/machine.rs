@@ -28,9 +28,11 @@ fn devices(kernel: &Kernel, poller: Poller) -> Result<(), String> {
                 .state(DeviceV1::caps_lock(), move |_, (), out| {
                     caps.watch_caps_lock(out)
                 })
+                .by_user()
                 .state(DeviceV1::num_lock(), move |_, (), out| {
                     num.watch_num_lock(out)
-                });
+                })
+                .by_user();
             Ok(())
         },
     )

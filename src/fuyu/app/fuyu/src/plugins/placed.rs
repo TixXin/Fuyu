@@ -50,9 +50,8 @@ impl Bridge {
         if let Some(content) = &banner.content {
             self.draw(at, content.as_ref().clone(), window, cx);
         }
-        let official = kernel.plugins().iter().any(|plugin| plugin.id == at.plugin && plugin.official);
         let now = cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-        let arrival = convert::Arrival { official, at: now.as_secs_f64() * 1000.0 };
+        let arrival = convert::Arrival { by_user: there.by_user, at: now.as_secs_f64() * 1000.0 };
         let assets = assets::of(&kernel, &at.plugin);
         let notice = convert::notice(&at.plugin, &at.surface.id, &banner, arrival, &assets);
         let reply = island.notify_user(notice, window, cx);

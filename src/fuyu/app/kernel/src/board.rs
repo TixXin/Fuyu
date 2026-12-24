@@ -14,12 +14,14 @@ pub struct Placed {
     pub surface: Surface,
     pub content: Arc<RawValue>,
     pub revision: u64,
+    pub by_user: bool,
 }
 
 struct Stored {
     content: Arc<RawValue>,
     revision: u64,
     run: u64,
+    by_user: bool,
 }
 
 #[derive(Default)]
@@ -47,6 +49,7 @@ impl Board {
         surface: &Surface,
         content: Arc<RawValue>,
         run: u64,
+        by_user: bool,
     ) -> Result<(), String> {
         let mut table = lock(&self.0);
         let key = (Arc::clone(plugin), surface.clone());
@@ -73,6 +76,7 @@ impl Board {
                 content,
                 revision,
                 run,
+                by_user,
             },
         );
         Ok(())
@@ -108,6 +112,7 @@ impl Board {
             surface: surface.clone(),
             content: Arc::clone(&stored.content),
             revision: stored.revision,
+            by_user: stored.by_user,
         })
         .collect()
     }

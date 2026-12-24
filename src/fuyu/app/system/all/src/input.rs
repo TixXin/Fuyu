@@ -52,6 +52,7 @@ fn register(
                 .own(HotkeyV1::pressed(), move |caller, (), out| {
                     pressed.pressed(owner(&caller), out)
                 })
+                .by_user()
                 .own(HotkeyV1::released(), move |caller, (), out| {
                     let_go.released(owner(&caller), out)
                 })

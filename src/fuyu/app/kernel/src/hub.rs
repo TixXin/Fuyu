@@ -22,6 +22,7 @@ pub(crate) struct Item {
     pub seq: u64,
     pub path: Vec<Arc<str>>,
     pub body: Arc<RawValue>,
+    pub by_user: Option<Instant>,
 }
 
 pub(crate) struct Delivery {
@@ -114,6 +115,7 @@ pub(crate) struct Publish<'a> {
     pub kind: SignalKind,
     pub path: Vec<Arc<str>>,
     pub body: Arc<RawValue>,
+    pub by_user: bool,
 }
 
 impl Hub {
@@ -226,11 +228,14 @@ impl Hub {
             .entry(key.clone())
             .or_insert_with(|| Topic::new(publish.kind));
         topic.kind = publish.kind;
+        let starts =
+            publish.kind == SignalKind::State && !topic.last.contains_key(publish.provider);
         topic.seq += 1;
         let item = Item {
             seq: topic.seq,
             path: publish.path,
             body: publish.body,
+            by_user: (publish.by_user && !starts).then(Instant::now),
         };
         match publish.kind {
             SignalKind::State => drop(

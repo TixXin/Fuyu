@@ -38,6 +38,7 @@ pub fn timer(kernel: &Kernel, file: PathBuf, due: Arc<dyn DueSink>) -> Result<Ar
                 .own(TimerV1::acted(), move |caller, (), out| {
                     pressed.acted(caller, out)
                 })
+                .by_user()
                 .own(TimerV1::clock(), move |caller, (), out| {
                     moved.clock(caller, out)
                 });

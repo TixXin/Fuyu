@@ -219,6 +219,14 @@ pub(crate) struct Unit {
     trial: Option<Told<Result<(), String>>>,
     held: Option<Vec<Outbound>>,
     crashed: bool,
+    user_at: Option<Instant>,
+    asked_at: HashMap<String, Instant>,
+}
+
+const FRESH: Duration = Duration::from_secs(1);
+
+fn is_fresh(at: Instant) -> bool {
+    at.elapsed() <= FRESH
 }
 
 struct Ears {
@@ -309,6 +317,8 @@ impl Unit {
             trial: None,
             held: None,
             crashed: false,
+            user_at: None,
+            asked_at: HashMap::new(),
         }
     }
 
@@ -343,8 +353,16 @@ impl Unit {
         match msg {
             Msg::Call(incoming) => self.called(incoming),
             Msg::CancelCall(ticket) => self.call_cancelled(ticket),
-            Msg::Ask(ask) => self.asked(ask),
-            Msg::Act { surface, act } => self.user(fuyu_api::Inbound::Act { surface, act }),
+            Msg::Ask(ask) => {
+                if matches!(ask.question, Question::Command { .. }) {
+                    self.user_at = Some(Instant::now());
+                }
+                self.asked(ask);
+            }
+            Msg::Act { surface, act } => {
+                self.user_at = Some(Instant::now());
+                self.user(fuyu_api::Inbound::Act { surface, act });
+            }
             Msg::Visible { surface, visible } => {
                 let changed = if visible {
                     self.visible.insert(surface.clone())
