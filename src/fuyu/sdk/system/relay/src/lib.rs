@@ -34,6 +34,8 @@ pub mod code {
     pub const CHANGED: &str = "changed";
     /// The time to answer ran out.
     pub const LATE: &str = "late";
+    /// This agent cannot be answered with `allow` or `deny`; send the bytes it expects.
+    pub const UNSUPPORTED: &str = "unsupported";
     /// It was answered already.
     pub const SETTLED: &str = "settled";
     /// The hook is not connected any more, so nobody would get the answer.
@@ -99,6 +101,21 @@ pub struct Gone {
     pub id: String,
 }
 
+/// What to tell the agent.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Reply {
+    /// Let the agent ask the user itself.
+    #[default]
+    HandBack,
+    /// Allow this one; Fuyu writes it the way the agent reads it.
+    Allow,
+    /// Refuse, with the reason the agent is told.
+    Deny(Option<String>),
+    /// What the hook prints, when the plugin writes the agent's reply itself.
+    Answer(String),
+}
+
 /// The answer to one request.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -107,8 +124,8 @@ pub struct Respond {
     pub id: String,
     /// The digest that came with it.
     pub digest: String,
-    /// What the hook prints; none lets the agent ask the user itself.
-    pub answer: Option<String>,
+    /// The answer.
+    pub reply: Reply,
 }
 
 /// The arguments of a hook command, such as `approval claudeCode`.
