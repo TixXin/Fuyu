@@ -197,6 +197,7 @@ pub async fn all(folder: &Path, cx: &mut AsyncApp) -> Done<()> {
     for (lang, look, name) in [
         (Lang::Zh, Look::Dark, "zh-dark"),
         (Lang::En, Look::Light, "en-light"),
+        (Lang::Zh, Look::Dark, "zh-strong"),
     ] {
         for (state, set) in STATES {
             let options = hidden(size(px(900.0), px(560.0)));
@@ -204,6 +205,7 @@ pub async fn all(folder: &Path, cx: &mut AsyncApp) -> Done<()> {
                 Theme::new(&Spec {
                     lang,
                     look,
+                    contrast: name.ends_with("strong"),
                     ..Spec::default()
                 })
                 .install(cx);
