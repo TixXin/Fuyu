@@ -69,7 +69,7 @@ fn the_base_groups_register_once_and_answer_through_the_kernel() {
     let register = || -> Result<(), String> {
         timer(&kernel, root.join("timers.json"), Arc::new(NoNotices))?;
         data(&kernel, data_dir.clone())?;
-        net(&kernel, "fuyu-test", data_dir.clone())?;
+        net(&kernel, "fuyu-test", data_dir.clone(), None)?;
         integration(&kernel, root.clone())?;
         Ok(())
     };
@@ -122,7 +122,7 @@ fn what_a_plugin_touches_is_noted_and_never_refused() {
     let root = dir.path().join("data");
     let data_dir = Arc::new(move |plugin: &str| root.join(plugin));
     let db = data(&kernel, data_dir.clone()).expect("registered");
-    let net = net(&kernel, "fuyu-test", data_dir).expect("registered");
+    let net = net(&kernel, "fuyu-test", data_dir, None).expect("registered");
     let open = Open {
         path: to_slash(&dir.path().join("outside.db")),
         ..Open::default()

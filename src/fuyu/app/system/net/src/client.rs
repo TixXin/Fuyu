@@ -20,6 +20,7 @@ use crate::{
     body::{Sources, assemble},
     proxy::{Os, Proxies, ProxySettings, SystemSource},
     receive::Cutter,
+    secret,
 };
 
 const CONNECT: Duration = Duration::from_secs(15);
@@ -147,6 +148,7 @@ impl Net {
                 "only http and https addresses can be requested",
             ));
         }
+        secret::check(&url, &request.secret_headers, &request.headers)?;
         let method = match request.method.as_str() {
             "" => Method::GET,
             name => Method::from_bytes(name.as_bytes())
@@ -235,10 +237,19 @@ struct Outgoing {
     method: Method,
     url: Url,
     headers: header::HeaderMap,
+    secrets: header::HeaderMap,
     body: Bytes,
 }
 
 impl Outgoing {
+    fn sent_headers(&self) -> header::HeaderMap {
+        let mut headers = self.headers.clone();
+        for (name, value) in &self.secrets {
+            headers.insert(name.clone(), value.clone());
+        }
+        headers
+    }
+
     fn follow(&mut self, status: u16, to: Url) {
         let becomes_get = (status == 303 && self.method != Method::HEAD)
             || (matches!(status, 301 | 302) && self.method == Method::POST);
@@ -258,6 +269,7 @@ impl Outgoing {
             ] {
                 self.headers.remove(name);
             }
+            self.secrets.clear();
         }
         self.url = to;
     }
@@ -315,6 +327,17 @@ async fn run(
 
     let work = async {
         let headers = headers_of(&request)?;
+        let secrets =if request.secret_headers.is_empty() || !secret::may_carry(&url) {
+            header::HeaderMap::new()
+        } else {
+            let prepare = Arc::clone(&inner);
+            let (who, asked) = (owner.clone(), request.secret_headers);
+            tokio::task::spawn_blocking(move || {
+                secret::fill(&who, &asked, prepare.sources.as_ref())
+            })
+            .await
+            .map_err(|error| Error::failed(error.to_string()))??
+        };
         let prepare = Arc::clone(&inner);
         let parts = request.body;
         let who = owner.clone();
@@ -326,6 +349,7 @@ async fn run(
             method,
             url,
             headers,
+            secrets,
             body: body.into(),
         };
         let silent = || Error::timeout("the server said nothing for too long");
@@ -338,7 +362,7 @@ async fn run(
                 .map_err(|error| Error::failed(error.to_string()))??;
             let mut builder = client
                 .request(outgoing.method.clone(), outgoing.url.clone())
-                .headers(outgoing.headers.clone());
+                .headers(outgoing.sent_headers());
             if !outgoing.body.is_empty() {
                 builder = builder.body(outgoing.body.clone());
             }

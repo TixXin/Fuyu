@@ -3,9 +3,10 @@ mod client;
 pub mod http_server;
 mod proxy;
 mod receive;
+mod secret;
 mod service;
 
-pub use body::{DataFolder, Sources};
+pub use body::{DataFolder, Kept, SecretSource, Sources};
 pub use client::Net;
 pub use proxy::{OsProxy, PacSource, ProxySettings, SystemSource};
 pub use service::NetService;

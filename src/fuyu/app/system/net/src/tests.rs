@@ -16,7 +16,9 @@ use app_system_base::{
     test_dir::TestDir,
     trace::{Tracer, What, silent},
 };
-use fuyu_system_net::net::{Chunk, MAX_RUNNING, Part, Receive, Request, Validators};
+use fuyu_system_net::net::{
+    Chunk, MAX_RUNNING, Part, Receive, Request, SecretHeader, Validators,
+};
 
 use super::*;
 
@@ -548,4 +550,163 @@ fn every_host_a_request_reaches_is_noted_once_a_hop() {
             (What::Domain, bare(&last).as_str())
         ]
     );
+}
+
+const VALUE: &str = "sk-never-shown";
+
+fn keeping(dir: &TestDir, trace: Tracer) -> Net {
+    let root = dir.path().to_owned();
+    let kept = Kept {
+        files: DataFolder(Arc::new(move |owner: &str| root.join(owner))),
+        secrets: Some(Arc::new(|owner: &str, name: &str| match (owner, name) {
+            ("a", "key") => Ok(VALUE.to_owned()),
+            ("a", "broken") => Ok(format!("{VALUE}\r\n")),
+            ("b", "theirs") => Ok("sk-of-b".to_owned()),
+            _ => Err(app_system_base::Error::not_found("no secret of that name")),
+        })),
+    };
+    Net::with_system("fuyu-test", Arc::new(kept), trace, Arc::new(Untouched))
+}
+
+fn bearer(secret: &str, host: &str) -> SecretHeader {
+    SecretHeader {
+        name: "Authorization".into(),
+        secret: secret.into(),
+        host: host.into(),
+        prefix: "Bearer ".into(),
+    }
+}
+
+fn with_secret(url: String, one: SecretHeader) -> Request {
+    Request {
+        secret_headers: vec![one],
+        ..get(url)
+    }
+}
+
+fn filled(head: &str) -> bool {
+    head.contains(&format!("authorization: bearer {VALUE}"))
+}
+
+#[test]
+fn a_secret_of_the_caller_is_put_in_the_header_for_its_host_only() {
+    let dir = TestDir::new("net-secret");
+    let net = keeping(&dir, silent());
+    let (url, heads) = counted("200 OK", String::new());
+    let pinned = url.trim_start_matches("http://").to_owned();
+    for host in ["127.0.0.1", pinned.as_str()] {
+        let mut request = with_secret(url.clone(), bearer("key", host));
+        request.headers = vec![("authorization".into(), "written".into())];
+        ask(&net, request).0.unwrap();
+        let head = heads.lock().unwrap().pop().unwrap();
+        assert!(filled(&head) && !head.contains("written"), "{head}");
+    }
+
+    for host in [
+        "example.com",
+        "127.0.0.2",
+        "127.0.0.1:1",
+        "",
+        "127.0.0.1/x",
+        "a@127.0.0.1",
+        "127.0.0.1 ",
+    ] {
+        let refused = ask(&net, with_secret(url.clone(), bearer("key", host))).0;
+        let refused = refused.unwrap_err();
+        assert_eq!(refused.code, Code::Invalid, "{host:?}");
+        assert!(!refused.message.contains(VALUE));
+    }
+    let mut request = with_secret(url.clone(), bearer("key", "127.0.0.1"));
+    request.headers = vec![("Host".into(), "example.com".into())];
+    assert_eq!(failed(&net, request), Code::Invalid);
+    let mut as_host = bearer("key", "127.0.0.1");
+    as_host.name = "host".into();
+    assert_eq!(failed(&net, with_secret(url.clone(), as_host)), Code::Invalid);
+
+    for name in ["missing", "theirs"] {
+        let request = with_secret(url.clone(), bearer(name, "127.0.0.1"));
+        assert_eq!(failed(&net, request), Code::NotFound, "{name}");
+    }
+    let broken = ask(&net, with_secret(url.clone(), bearer("broken", "127.0.0.1"))).0;
+    let broken = broken.unwrap_err();
+    assert_eq!(broken.code, Code::Invalid);
+    assert!(!broken.message.contains(VALUE), "{broken}");
+    assert!(heads.lock().unwrap().is_empty());
+
+    let request = with_secret(url, bearer("key", "127.0.0.1"));
+    assert_eq!(failed(&self::net(&dir), request), Code::Unsupported);
+}
+
+#[test]
+fn a_secret_stays_behind_when_a_redirect_leads_elsewhere() {
+    let dir = TestDir::new("net-secret-redirect");
+    let noted = Arc::new(Mutex::new(Vec::new()));
+    let notes = Arc::clone(&noted);
+    let trace: Tracer = Arc::new(move |trace| notes.lock().unwrap().push(trace.detail));
+    let net = keeping(&dir, trace);
+    let (other, there) = counted("200 OK", String::new());
+    let (first, here) = counted("307 Temporary Redirect", format!("Location: {other}/b\r\n"));
+    let mut own = bearer("key", "127.0.0.1");
+    own.name = "X-Api-Key".into();
+    let mut request = with_secret(format!("{first}/a"), own.clone());
+    request.secret_headers.push(bearer("key", "127.0.0.1"));
+    ask(&net, request).0.unwrap();
+    assert!(filled(&here.lock().unwrap()[0]));
+    assert!(here.lock().unwrap()[0].contains(&format!("x-api-key: bearer {VALUE}")));
+    let arrived = there.lock().unwrap()[0].clone();
+    assert!(!arrived.contains(VALUE), "{arrived}");
+
+    let turns = Arc::new(Mutex::new(Vec::new()));
+    let keep = Arc::clone(&turns);
+    let same = serve(move |seen, socket| {
+        let again = seen.head.starts_with("get /a ");
+        keep.lock().unwrap().push(seen.head);
+        if again {
+            reply(socket, "302 Found", "Location: /b\r\n", b"");
+        } else {
+            reply(socket, "200 OK", "", b"");
+        }
+    });
+    ask(&net, with_secret(format!("{same}/a"), own)).0.unwrap();
+    assert!(turns.lock().unwrap().iter().all(|head| head.contains(VALUE)));
+    assert_eq!(turns.lock().unwrap().len(), 2);
+    assert!(noted.lock().unwrap().iter().all(|line| !line.contains(VALUE)));
+}
+
+#[test]
+fn plain_http_carries_a_secret_only_to_this_machine() {
+    let dir = TestDir::new("net-secret-plain");
+    let net = keeping(&dir, silent());
+    let (proxy, heads) = counted("200 OK", String::new());
+    net.set_proxy(ProxySettings::Manual {
+        url: proxy,
+        bypass: String::new(),
+    });
+    let request = with_secret(
+        "http://example.invalid/x".into(),
+        bearer("key", "example.invalid"),
+    );
+    ask(&net, request).0.unwrap();
+    let head = heads.lock().unwrap().pop().unwrap();
+    assert!(!head.contains("authorization") && !head.contains(VALUE), "{head}");
+
+    let carried = |url: &str| crate::secret::may_carry(&reqwest::Url::parse(url).unwrap());
+    for url in [
+        "https://example.com/",
+        "http://localhost:8080/",
+        "http://127.0.0.1/",
+        "http://127.8.8.8/",
+        "http://[::1]:11434/",
+    ] {
+        assert!(carried(url), "{url}");
+    }
+    for url in [
+        "http://example.com/",
+        "http://10.0.0.1/",
+        "http://localhost.example.com/",
+        "http://a.localhost/",
+        "http://0.0.0.0/",
+    ] {
+        assert!(!carried(url), "{url}");
+    }
 }

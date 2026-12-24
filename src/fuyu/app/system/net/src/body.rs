@@ -19,6 +19,40 @@ pub trait Sources: Send + Sync {
         limit: u64,
     ) -> Result<Vec<u8>>;
     fn blob(&self, owner: &str, id: u64) -> Result<Vec<u8>>;
+    fn secret(&self, _owner: &str, _name: &str) -> Result<String> {
+        Err(Error::unsupported("no secrets are kept here"))
+    }
+}
+
+pub type SecretSource = Arc<dyn Fn(&str, &str) -> Result<String> + Send + Sync>;
+
+pub struct Kept {
+    pub files: DataFolder,
+    pub secrets: Option<SecretSource>,
+}
+
+impl Sources for Kept {
+    fn file(
+        &self,
+        owner: &str,
+        path: &str,
+        offset: u64,
+        length: Option<u64>,
+        limit: u64,
+    ) -> Result<Vec<u8>> {
+        self.files.file(owner, path, offset, length, limit)
+    }
+
+    fn blob(&self, owner: &str, id: u64) -> Result<Vec<u8>> {
+        self.files.blob(owner, id)
+    }
+
+    fn secret(&self, owner: &str, name: &str) -> Result<String> {
+        match &self.secrets {
+            Some(secrets) => secrets(owner, name),
+            None => Err(Error::unsupported("no secrets are kept here")),
+        }
+    }
 }
 
 pub type DataDir = Arc<dyn Fn(&str) -> PathBuf + Send + Sync>;

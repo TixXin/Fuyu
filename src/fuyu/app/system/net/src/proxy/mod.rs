@@ -4,6 +4,8 @@ mod rules;
 #[cfg(windows)]
 mod win;
 
+pub use rules::bare as bare_host;
+
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard, PoisonError},

@@ -155,11 +155,11 @@ impl Engine {
         if let Some(blobs) = &blobs {
             usable("files", system::fs(&kernel, folder.clone(), blobs.clone()));
         }
-        usable("passwords", system::secrets(&kernel, &home, &places::passwords()));
+        let secrets = usable("passwords", system::secrets(&kernel, &home, &places::passwords()));
         let relay = usable("agent hooks", relay_setup(&setup.places, setup.safe).and_then(|setup| system::relay(&kernel, setup)));
         let clipboard = blobs.clone().and_then(|blobs| usable("the clipboard", system::clipboard(&kernel, home.join("clipboard"), blobs)));
         usable("commands", system::plugins(&kernel));
-        usable("the network", system::net(&kernel, AGENT, folder));
+        usable("the network", system::net(&kernel, AGENT, folder, secrets));
         usable("the machine", system::machine(&kernel));
         if let Some(audio) = usable("sound", system::sound(&kernel)) {
             setup.chime.plays_on(audio);
