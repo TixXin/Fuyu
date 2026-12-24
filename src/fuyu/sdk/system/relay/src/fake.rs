@@ -11,6 +11,7 @@ pub struct FakeRelay {
     answered: Mutex<Vec<Respond>>,
     waiting: Mutex<Vec<Asked>>,
     refuse: Mutex<Option<&'static str>>,
+    held_elsewhere: Mutex<bool>,
 }
 
 impl FakeRelay {
@@ -29,6 +30,11 @@ impl FakeRelay {
         *lock(&self.waiting) = waiting;
     }
 
+    /// Fail `listen` as when another plugin takes these hooks already.
+    pub fn hold_elsewhere(&self) {
+        *lock(&self.held_elsewhere) = true;
+    }
+
     /// Fail the next answers with this code, such as [`code::AWAY`]; none accepts them again.
     pub fn refuse(&self, code: Option<&'static str>) {
         *lock(&self.refuse) = code;
@@ -38,7 +44,8 @@ impl FakeRelay {
 impl Relay for FakeRelay {
     fn listen(&self, _caller: Caller, request: Listen) -> BoxFuture<'_, Result<(), Failure>> {
         lock(&self.listens).push(request);
-        Box::pin(async { Ok(()) })
+        let held = *lock(&self.held_elsewhere);
+        Box::pin(async move { if held { Err(Failure::new(code::TAKEN, "held by another plugin")) } else { Ok(()) } })
     }
 
     fn pending(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Vec<Asked>, Failure>> {

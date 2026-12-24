@@ -40,9 +40,15 @@ pub mod code {
     pub const SETTLED: &str = "settled";
     /// The hook is not connected any more, so nobody would get the answer.
     pub const AWAY: &str = "away";
+    /// `listen`: another plugin takes these hooks already.
+    pub const TAKEN: &str = "taken";
+    /// The reply would allow, the user did not cause this call and this plugin was not chosen
+    /// to answer for them. The request keeps waiting.
+    pub const NOT_USER: &str = "not-user";
 }
 
-/// Which hooks a plugin takes. The latest `listen` for a channel and agent wins.
+/// Which hooks a plugin takes. The first plugin to listen to a channel of an agent keeps it until
+/// it is disabled or uninstalled.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Listen {
@@ -101,7 +107,8 @@ pub struct Gone {
     pub id: String,
 }
 
-/// What to tell the agent.
+/// What to tell the agent. Everything but `HandBack` and `Deny` counts as allowing, and is taken
+/// only when the user caused the call or the plugin is the one the user chose to answer for them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Reply {
