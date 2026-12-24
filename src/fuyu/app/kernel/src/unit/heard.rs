@@ -4,7 +4,7 @@ use fuyu_api::{Failure, Inbound, Outbound, Parts, SignalKind, Unknown, read_batc
 use serde_json::value::RawValue;
 use tokio::time::{Duration, Instant};
 
-use super::{Msg, Phase, Unit, Waiting, is_fresh};
+use super::{Afresh, Msg, Phase, Unit, Waiting, is_fresh};
 use crate::{hub::Publish, news::News, shared::Shared};
 
 const STATE_LIMIT: usize = 1 << 20;
@@ -122,6 +122,13 @@ impl Unit {
                 });
             }
             Outbound::State { body } => self.keep_state(body),
+            Outbound::Afresh { wanted } => {
+                self.afresh = match (self.afresh, wanted) {
+                    (Afresh::Done, _) => Afresh::Done,
+                    (_, true) => Afresh::Wanted,
+                    (_, false) => Afresh::Unasked,
+                };
+            }
         }
     }
 

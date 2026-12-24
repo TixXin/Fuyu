@@ -266,6 +266,7 @@ impl History {
                 let mut book = lock(&self.book);
                 if book.db.is_some() && !book.imported {
                     book.rules.follow(&old.carried);
+                    self.brought = !old.items.is_empty();
                     book.import(old.items);
                 }
             }
@@ -276,5 +277,13 @@ impl History {
             }
         }
         self.settle(cx);
+    }
+
+    pub(crate) fn start_afresh(&mut self, cx: &mut Cx<Act>) {
+        let wanted = self.brought && !self.busy && self.queue.is_empty() && lock(&self.book).writes.is_empty();
+        if wanted != self.afresh {
+            self.afresh = wanted;
+            cx.start_afresh(wanted);
+        }
     }
 }

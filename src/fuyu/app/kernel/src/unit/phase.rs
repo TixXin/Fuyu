@@ -4,7 +4,7 @@ use fuyu_api::{Failure, Frame, Inbound, Outbound, PROTOCOL, Point, Ready, Start,
 use serde_json::value::RawValue;
 use tokio::time::{Duration, Instant};
 
-use super::{After, Ears, Msg, Phase, Queued, Status, Told, Unit, Waiting, not_ready};
+use super::{Afresh, After, Ears, Msg, Phase, Queued, Status, Told, Unit, Waiting, not_ready};
 use crate::{
     ledger::Undo,
     lock,
@@ -376,7 +376,7 @@ impl Unit {
 
     fn after_off(&mut self, then: After) {
         match then {
-            After::Idle => {}
+            After::Idle | After::Afresh => {}
             After::Off { done, .. } => drop(done.send(())),
             After::Rest { done } => drop(done.send(self.state.clone())),
         }
@@ -416,6 +416,9 @@ impl Unit {
         self.watches.clear();
         self.causes.clear();
         self.held = None;
+        if self.afresh == Afresh::Wanted {
+            self.afresh = Afresh::Unasked;
+        }
         for (_, waiting) in self.waiting.drain() {
             if let Waiting::Call { reply, .. } | Waiting::Ask(reply) = waiting {
                 let _ = reply.send(Err(Failure::new(
@@ -497,6 +500,7 @@ impl Unit {
                     self.launch();
                 }
             }
+            After::Afresh => self.launch(),
             After::Off { why, done } => {
                 self.off(why);
                 let _ = done.send(());
@@ -642,6 +646,16 @@ impl Unit {
                 self.log("it did not stop in time");
                 self.end_run(false);
                 self.stopped();
+            }
+            Phase::Running
+                if self.afresh == Afresh::Wanted
+                    && self.open()
+                    && self.calm()
+                    && self.visible.is_empty() =>
+            {
+                self.afresh = Afresh::Done;
+                self.log("it asked to be started afresh");
+                self.stop(After::Afresh);
             }
             Phase::Running
                 if self.open()

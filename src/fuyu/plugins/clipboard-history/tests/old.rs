@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use clipboard_history::book::lock;
 use clipboard_history::{History, LIST};
 use fuyu_plugin::api::{BoxFuture, Caller, Failure, Out};
 use fuyu_plugin::fake::Fake;
@@ -91,6 +92,7 @@ fn the_old_database_is_read_pictures_move_over_and_private_entries_stay_behind()
     assert_eq!(world.fs.file("data/test-plugin/images/e-thumb.png").as_deref(), Some(&b"thumb"[..]));
     assert_eq!(world.fs.file("C:/old-home/clipboard-images/e.png").as_deref(), Some(&b"picture"[..]));
     assert_eq!(world.fs.file(DATABASE).as_deref(), Some(&b"sqlite"[..]));
+    assert!(fake.wants_afresh());
     assert_eq!(inserted(&world).last().map(|one| one.params.clone()), Some(vec![Value::Text("upgraded".to_owned())]));
 }
 
@@ -200,6 +202,7 @@ fn settings_in_the_old_database_are_carried_too_and_a_chosen_one_stays() {
 struct Counting {
     inner: Arc<FakeDb>,
     largest: AtomicUsize,
+    most: AtomicUsize,
 }
 
 impl Db for Counting {
@@ -212,6 +215,11 @@ impl Db for Counting {
     }
 
     fn transaction(&self, caller: Caller, request: Transaction) -> BoxFuture<'_, Result<Vec<Changes>, Failure>> {
+        let most = self.most.load(Ordering::SeqCst);
+        if most == 1 {
+            return Box::pin(async { Err(Failure::new("disk-full", "no room")) });
+        }
+        self.most.store(most.saturating_sub(1), Ordering::SeqCst);
         let size = serde_json::to_string(&request).map_or(0, |text| text.len());
         self.largest.fetch_max(size, Ordering::SeqCst);
         self.inner.transaction(caller, request)
@@ -270,4 +278,45 @@ fn a_long_history_is_saved_in_pieces() {
     let largest = db.largest.load(Ordering::SeqCst);
     assert!(largest > 0 && largest < 2 << 20, "{largest}");
     assert!(db.inner.ran().iter().any(|one| one.params == [Value::Text("upgraded".to_owned())]));
+}
+
+#[test]
+fn an_import_cut_short_is_finished_next_time_with_nothing_lost_or_doubled() {
+    let body = "word ".repeat(700);
+    let items: Vec<Json> = (0..480)
+        .map(|at| json!({ "id": format!("n{at}"), "kind": "text", "hash": format!("h{at}"), "copiedAt": at, "text": format!("{at}"), "note": body }))
+        .collect();
+    let file = json!({ "version": 3, "items": items }).to_string();
+    let begin = |db: &Arc<Counting>| {
+        let world = World::new();
+        world.fs.put(FILE, file.as_str());
+        world.fake().setting("maxItems", 500).serve::<DbV1>(db.clone()).serve::<LegacyV1>(legacy()).start()
+    };
+    let bodies = |db: &Counting| -> Vec<Vec<Value>> {
+        let ran = db.inner.ran().into_iter().filter(|one| one.sql.contains("INTO items"));
+        ran.map(|one| vec![one.params[3].clone()]).collect()
+    };
+    let is_marked = |db: &Counting| db.inner.ran().iter().any(|one| one.params == [Value::Text("upgraded".to_owned())]);
+    let db = Arc::new(Counting::default());
+    db.most.store(3, Ordering::SeqCst);
+    let fake = begin(&db);
+    let held = bodies(&db);
+    assert!(!is_marked(&db) && !fake.wants_afresh() && !held.is_empty() && held.len() < 480, "{}", held.len());
+    let db = Arc::new(Counting::default());
+    db.inner.answer(Page { columns: Vec::new(), rows: held });
+    let fake = begin(&db);
+    assert!(is_marked(&db) && fake.wants_afresh());
+    let mut there: Vec<String> = lock(&fake.plugin().book).items.iter().map(|item| item.id.clone()).collect();
+    there.sort();
+    let mut wanted: Vec<String> = (0..480).map(|at| format!("n{at}")).collect();
+    wanted.sort();
+    assert_eq!(there, wanted);
+}
+
+#[test]
+fn nothing_brought_over_is_no_reason_to_start_afresh() {
+    let world = World::new();
+    world.fs.put(FILE, json!({ "version": 3, "items": [] }).to_string().as_str());
+    let fake = start(&world, legacy());
+    assert!(marked(&world) && !fake.wants_afresh());
 }

@@ -339,7 +339,22 @@ pub fn take(book: &mut Book, mut old: Book, keys: &Keys, marks: &Marks) {
     book.imported = true;
 }
 
+#[derive(Default)]
+pub struct Moved {
+    pub brought: bool,
+    pub landed: bool,
+    asked: bool,
+}
+
 impl Todos {
+    pub(crate) fn start_afresh(&mut self, cx: &mut Cx<Act>) {
+        let wanted = self.old.brought && self.old.landed && self.screen.problem != Some("problem.write");
+        if wanted != self.old.asked {
+            self.old.asked = wanted;
+            cx.start_afresh(wanted);
+        }
+    }
+
     pub(crate) fn import(&mut self, cx: &mut Cx<Act>) {
         if lock(&self.core).book.imported {
             return;
@@ -365,6 +380,7 @@ impl Todos {
         if core.book.imported {
             return;
         }
+        self.old.brought = !(old.live.is_empty() && old.later.is_empty() && old.past.is_empty());
         take(&mut core.book, old, &keys, &core.marks);
         let prefs = object(&keys, "fuyu-todo-prefs");
         if self.sort == Sort::default() {

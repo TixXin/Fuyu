@@ -81,6 +81,10 @@ pub struct Notes {
     relist: bool,
     #[serde(skip)]
     stamp: u64,
+    #[serde(skip)]
+    brought: bool,
+    #[serde(skip)]
+    afresh: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -377,6 +381,7 @@ impl Notes {
                     cx.publish(NotesV1::changed(), &Changed { dates });
                 }
                 self.list(cx);
+                self.start_afresh(cx);
             }
             RETRY_TIMER => {
                 self.load(cx);
@@ -491,6 +496,7 @@ impl Plugin for Notes {
                         timer_after(cx, RETRY_TIMER, RETRY_MS);
                     }
                 }
+                self.start_afresh(cx);
             }
             Act::Due(due) => self.due(&due.id, cx),
             Act::Clock(clock) => {

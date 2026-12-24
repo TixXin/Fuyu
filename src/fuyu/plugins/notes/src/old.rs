@@ -327,6 +327,7 @@ impl Notes {
                     if let Some(hour) = old.carried.get("dayStartHour").and_then(Value::as_u64) {
                         book.clock.start_hour = u8::try_from(hour).unwrap_or_default();
                     }
+                    self.brought = !(old.notes.is_empty() && old.days.is_empty());
                     take(&mut book, old, crate::now(cx));
                 }
             }
@@ -338,5 +339,17 @@ impl Notes {
         }
         self.tick(cx);
         self.settle(cx);
+    }
+
+    pub(crate) fn start_afresh(&mut self, cx: &mut Cx<Act>) {
+        let settled = {
+            let book = lock(&self.book);
+            book.dirty.is_empty() && book.told.is_empty()
+        };
+        let wanted = self.brought && settled && !self.writing && self.removed.is_none();
+        if wanted != self.afresh {
+            self.afresh = wanted;
+            cx.start_afresh(wanted);
+        }
     }
 }

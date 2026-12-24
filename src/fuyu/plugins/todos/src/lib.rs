@@ -152,6 +152,8 @@ pub struct Todos {
     waiting: Vec<Act>,
     #[serde(skip)]
     told: Option<search::Told>,
+    #[serde(skip)]
+    old: old::Moved,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -434,6 +436,8 @@ impl Todos {
                     if self.screen.problem == Some("problem.write") {
                         self.screen.problem = None;
                     }
+                    self.old.landed |= write.is_some_and(|write| write.marks_old());
+                    self.start_afresh(cx);
                 }
                 Err(failure) => {
                     eprintln!("the todos could not be written: {}", failure.code);
@@ -441,6 +445,7 @@ impl Todos {
                         self.saved.put_back(write);
                     }
                     self.screen.problem = Some("problem.write");
+                    self.start_afresh(cx);
                 }
             },
             Act::Due(due) => self.due(&due, cx),

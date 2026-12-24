@@ -178,6 +178,7 @@ enum Waiting {
 
 enum After {
     Idle,
+    Afresh,
     Off { why: Option<Why>, done: Told<()> },
     Rest { done: Told<State> },
 }
@@ -230,6 +231,14 @@ pub(crate) struct Unit {
     crashed: bool,
     user_at: Option<Instant>,
     asked_at: HashMap<String, Instant>,
+    afresh: Afresh,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Afresh {
+    Unasked,
+    Wanted,
+    Done,
 }
 
 const FRESH: Duration = Duration::from_secs(1);
@@ -330,6 +339,7 @@ impl Unit {
             crashed: false,
             user_at: None,
             asked_at: HashMap::new(),
+            afresh: Afresh::Unasked,
         }
     }
 

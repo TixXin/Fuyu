@@ -107,6 +107,10 @@ pub struct History {
     looking: Option<Look>,
     #[serde(skip)]
     picking: Option<Run>,
+    #[serde(skip)]
+    brought: bool,
+    #[serde(skip)]
+    afresh: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -663,10 +667,12 @@ impl Plugin for History {
                 if self.screen.notice == Some(Notice::NotWritten) {
                     self.screen.notice = None;
                 }
+                self.start_afresh(cx);
             }
             Act::Wrote(Err(failure)) => {
                 eprintln!("the history could not be written: {}", failure.code);
                 self.screen.notice = Some(Notice::NotWritten);
+                self.start_afresh(cx);
             }
             Act::Checked(found) => {
                 let mut book = lock(&self.book);

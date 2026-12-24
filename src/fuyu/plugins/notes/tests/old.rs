@@ -6,7 +6,7 @@ use fuyu_contracts_search::source::{FakeSources, SearchSourceV1};
 use fuyu_plugin::Surface;
 use fuyu_plugin::api::{BoxFuture, Caller, Failure, Out};
 use fuyu_plugin::fake::Fake;
-use fuyu_system_base::timer::{FakeTimer, TimerV1};
+use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
 use fuyu_system_data::db::{
     Changes, Close, Db, DbV1, Execute, FakeDb, Open, Opened, Page, Query, Statement, Transaction, Value,
 };
@@ -27,6 +27,7 @@ const NOW: i64 = 1_800_000_000_000;
 struct Counting {
     inner: Arc<FakeDb>,
     largest: std::sync::atomic::AtomicUsize,
+    most: std::sync::atomic::AtomicUsize,
 }
 
 impl Db for Counting {
@@ -39,6 +40,11 @@ impl Db for Counting {
     }
 
     fn transaction(&self, caller: Caller, request: Transaction) -> BoxFuture<'_, Result<Vec<Changes>, Failure>> {
+        let most = self.most.load(std::sync::atomic::Ordering::SeqCst);
+        if most == 1 {
+            return Box::pin(async { Err(Failure::new("disk-full", "no room")) });
+        }
+        self.most.store(most.saturating_sub(1), std::sync::atomic::Ordering::SeqCst);
         let size = serde_json::to_string(&request).map_or(0, |text| text.len());
         self.largest.fetch_max(size, std::sync::atomic::Ordering::SeqCst);
         self.inner.transaction(caller, request)
@@ -145,6 +151,7 @@ fn once_marked_nothing_is_imported_again() {
     world.db.inner.answer(Page { columns: Vec::new(), rows: vec![row] });
     let fake = world.start();
     assert!(lock(&fake.plugin().book).notes.is_empty() && !world.marked());
+    assert!(!fake.wants_afresh());
 }
 
 #[test]
@@ -261,4 +268,52 @@ fn a_long_history_and_a_large_picture_go_in_pieces() {
     assert_eq!(world.fs.file(&format!("data/test-plugin/{folder}/old-large.png")), Some(picture));
     assert!(world.marked());
     assert!(world.db.largest.load(std::sync::atomic::Ordering::SeqCst) < 2 << 20);
+}
+
+fn told(fake: &mut Fake<Notes>) {
+    fake.emit(TimerV1::due(), &Due { id: "told".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false });
+}
+
+#[test]
+fn it_starts_afresh_only_once_the_old_notes_are_saved_and_told() {
+    let world = World::new();
+    world.fs.put(FILE, OLD);
+    let mut fake = world.start();
+    assert!(world.marked() && !fake.wants_afresh());
+    told(&mut fake);
+    assert!(fake.wants_afresh());
+    let world = World::new();
+    world.fs.put(FILE, r#"{"version":2,"date":"","dailyNote":"","todos":[],"notes":[],"archives":[]}"#);
+    let mut fake = world.start();
+    told(&mut fake);
+    assert!(world.marked() && !fake.wants_afresh());
+}
+
+#[test]
+fn an_import_cut_short_is_finished_next_time_with_nothing_lost_or_doubled() {
+    let body = "长".repeat(50_000);
+    let notes: Vec<_> = (0..40).map(|at| serde_json::json!({ "id": format!("n{at}"), "content": body })).collect();
+    let mut file: serde_json::Value = serde_json::from_str(OLD).unwrap();
+    file["notes"] = notes.into();
+    let world = World::new();
+    world.db.most.store(4, std::sync::atomic::Ordering::SeqCst);
+    world.fs.put(FILE, file.to_string().as_str());
+    let mut fake = world.start();
+    told(&mut fake);
+    assert!(!world.marked() && !fake.wants_afresh());
+    let held: Vec<Vec<Value>> =
+        world.written().into_iter().filter(|one| one.sql.contains("INTO notes")).map(|one| one.params).collect();
+    assert!(!held.is_empty() && held.len() < 40, "{}", held.len());
+    let world = World::new();
+    world.db.inner.answer(Page { columns: Vec::new(), rows: held });
+    world.fs.put(FILE, file.to_string().as_str());
+    let mut fake = world.start();
+    told(&mut fake);
+    assert!(world.marked() && fake.wants_afresh());
+    let mut ids: Vec<String> = lock(&fake.plugin().book).notes.iter().map(|note| note.id.clone()).collect();
+    ids.sort();
+    ids.retain(|id| id.starts_with('n') || id.starts_with("old-"));
+    let mut wanted: Vec<String> = (0..40).map(|at| format!("n{at}")).collect();
+    wanted.sort();
+    assert_eq!(ids, wanted);
 }

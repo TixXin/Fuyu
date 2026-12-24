@@ -15,7 +15,7 @@ use todos::item::{Color, Todo};
 use todos::old::{Keys, parse, take};
 use todos::repeat::Marks;
 use todos::settings::Rules;
-use todos::Todos;
+use todos::{Todos, lock};
 
 const CARGO: &str = include_str!("../Cargo.toml");
 const OLD: &str = include_str!("samples/old-todos.json");
@@ -195,6 +195,7 @@ fn the_old_file_is_read_shown_saved_and_left_alone() {
     let written = world.written();
     assert_eq!(written.last().and_then(|one| one.params.first()), Some(&Value::Text("upgraded".into())));
     assert_eq!(world.fs.file(FILE).as_deref(), Some(OLD.as_bytes()));
+    assert!(fake.wants_afresh());
 }
 
 #[test]
@@ -206,6 +207,7 @@ fn once_marked_nothing_is_imported_again() {
     let mut fake = world.start();
     assert!(!shows(&mut fake, "示例"));
     assert!(!world.written().iter().any(|one| one.sql.starts_with("INSERT INTO item")));
+    assert!(!fake.wants_afresh());
 }
 
 #[test]
@@ -354,4 +356,60 @@ fn a_long_history_is_read_and_written_in_pieces() {
     let written: Vec<Statement> = written.collect();
     assert_eq!(written.iter().filter(|one| one.sql.starts_with("INSERT INTO item")).count(), 6_000);
     assert_eq!(written.last().and_then(|one| one.params.first()), Some(&Value::Text("upgraded".into())));
+}
+
+#[test]
+fn an_old_file_with_nothing_in_it_is_no_reason_to_start_afresh() {
+    let world = World::new();
+    world.fs.put(FILE, r#"{"version":2,"date":"2027-01-15","todos":[],"scheduled":[],"archives":[]}"#);
+    let fake = world.start();
+    assert!(marked(&world.written()) && !fake.wants_afresh());
+}
+
+fn long_file() -> String {
+    let filed: Vec<String> = (0..6_000)
+        .map(|at| format!(r#"{{"id":"h{at}","title":"示例{at}","completed":true,"createdAt":1,"note":"{}"}}"#, "字".repeat(100)))
+        .collect();
+    let archive = format!(r#"[{{"date":"2027-01-13","todos":[{}]}}]"#, filed.join(","));
+    format!(r#"{{"version":2,"date":"2027-01-15","todos":[],"scheduled":[],"archives":{archive}}}"#)
+}
+
+fn start_with(db: &Arc<Counting>) -> Fake<Todos> {
+    let fs = Arc::new(FakeFs::default());
+    fs.put(FILE, long_file().into_bytes());
+    Fake::<Todos>::new()
+        .manifest(CARGO)
+        .at(NOW)
+        .serve::<DbV1>(db.clone())
+        .serve::<FsV1>(fs)
+        .serve::<LegacyV1>(old_home())
+        .start()
+}
+
+#[test]
+fn an_import_cut_short_is_finished_next_time_with_nothing_lost_or_doubled() {
+    let db = Arc::new(Counting::default());
+    start_with(&db);
+    let mut first = db.inner.ran();
+    let cut = first.iter().position(|one| one.sql.starts_with("INSERT INTO item")).expect("items") + 2_500;
+    first.truncate(cut);
+    assert!(!marked(&first));
+    let held: Vec<Vec<Value>> = first
+        .iter()
+        .filter(|one| one.sql.starts_with("INSERT INTO item"))
+        .map(|one| vec![one.params[1].clone(), one.params[2].clone(), one.params[4].clone()])
+        .collect();
+    assert_eq!(held.len(), 2_500);
+    let db = Arc::new(Counting::default());
+    let had = held.len();
+    db.inner.answer(Page { columns: Vec::new(), rows: held });
+    let fake = start_with(&db);
+    let second = db.inner.ran();
+    assert!(marked(&second) && fake.wants_afresh());
+    assert_eq!(lock(&fake.plugin().core).book.past["2027-01-13"].len(), 6_000);
+    let slots = |ran: &[Statement]| -> std::collections::BTreeSet<String> {
+        ran.iter().filter(|one| one.sql.starts_with("INSERT INTO item")).map(|one| format!("{:?}", one.params[0])).collect()
+    };
+    let (first, second) = (slots(&first), slots(&second));
+    assert_eq!((first.len(), first.union(&second).count()), (had, 6_000));
 }

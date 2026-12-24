@@ -44,6 +44,12 @@ pub struct Change {
     meta: Vec<(&'static str, Option<String>)>,
 }
 
+impl Change {
+    pub fn marks_old(&self) -> bool {
+        self.meta.iter().any(|(key, _)| *key == "upgraded")
+    }
+}
+
 #[derive(Debug)]
 pub struct Loaded {
     pub db: u64,
