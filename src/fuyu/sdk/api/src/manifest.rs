@@ -41,6 +41,9 @@ pub struct Command {
     pub icon: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+    /// macOS 上代替 `key` 当默认快捷键，别的系统不看它。用户自己设过的键仍然优先。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mac_key: Option<String>,
     #[serde(default)]
     pub opens_island: bool,
     #[serde(default)]

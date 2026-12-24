@@ -475,7 +475,7 @@ settings = [
 | `listens` | 主程序一启动就要替它听着的，例如 `["clipboard"]`。听到了先存着，插件起来再补 | 不听 |
 | `cache` | 自己数据文件夹里哪些是缓存，备份时跳过 | 全部备份 |
 | `points` | 往哪些接入点放东西。每条都有 `kind`、`id`、`title`，可以写 `icon`；写了 `replaces`，表示它能换掉谁的哪一项，装上不会自动换。其余的随接入点不同：页有 `height`，组件写能放哪、有哪几种大小，页头按钮写在哪些页出现，都见[外壳第四节](../rust-rewrite/shell-framework.md)。横幅每一类提醒写一条，「通知中心」照它列开关 | 不放 |
-| `commands` | 每条有 `id`、`title`，可以写：`icon`；默认快捷键 `key`；`opens_island` 要不要先弹岛；`takes_selection` 要不要先取选中的文字；`only_in` 只在哪些程序里生效；`fallback` 搜索没结果时列出来（最多 2 条）；`accepts` 能接哪几类内容；`view` 打开的是一页，不是跑一下 | 没有命令 |
+| `commands` | 每条有 `id`、`title`，可以写：`icon`；默认快捷键 `key`，macOS 上要换一个时再写 `mac_key`；`opens_island` 要不要先弹岛；`takes_selection` 要不要先取选中的文字；`only_in` 只在哪些程序里生效；`fallback` 搜索没结果时列出来（最多 2 条）；`accepts` 能接哪几类内容；`view` 打开的是一页，不是跑一下 | 没有命令 |
 | `files` | 能打开哪些文件：扩展名、交给哪个命令，最多 8 条 | 不认文件 |
 | `settings` | 每条有 `key`、`kind`、`title`、`default`，可以写：`help`；`options`、`min`、`max`；`page`、`section` 放在哪一页哪一节；`show_if` 什么时候显示；`disabled_if` 为什么灰着；`systems`；`since` 从哪版加的；`restart` 要不要重启；`sync`。`kind` 有哪几种看[组件 `form`](../rust-rewrite/view-components.md)。有设置项，就自动占一个 `settings.page/v2`，不用另写 | 没有设置 |
 | `settings` 里的 `sync` | `yes` 跟着同步，`local` 只留本机，`ask` 问用户 | `yes`，和旧版一样 |

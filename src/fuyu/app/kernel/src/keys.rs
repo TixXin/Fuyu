@@ -35,6 +35,12 @@ impl Written for Set {
     }
 }
 
+fn on_this_system(mut command: Command, mac: bool) -> Command {
+    let mac_key = command.mac_key.take().filter(|_| mac);
+    command.key = mac_key.or(command.key);
+    command
+}
+
 #[derive(Default)]
 pub(crate) struct Keys {
     paper: Paper,
@@ -115,6 +121,7 @@ impl Keys {
     pub fn list(&self, commands: impl Iterator<Item = (Arc<str>, Command)>) -> Vec<Listed> {
         let mut all: Vec<Listed> = commands
             .map(|(plugin, command)| {
+                let command = on_this_system(command, cfg!(target_os = "macos"));
                 let own = self.set.keys.get(&*plugin);
                 let set = own.and_then(|own| own.get(&command.id));
                 let key = set.or(command.key.as_ref()).cloned();
@@ -175,6 +182,21 @@ mod tests {
         for odd in ["", "Ctrl", "A+B", "Ctrl++"] {
             assert_eq!(same_key(odd), None, "{odd}");
         }
+    }
+
+    #[test]
+    fn a_mac_key_is_the_usual_one_on_a_mac_only() {
+        let written = |mac_key: Option<&str>, mac| {
+            let (_, mut command) = command("one", "Ctrl+Alt+K");
+            command.mac_key = mac_key.map(str::to_owned);
+            let made = on_this_system(command, mac);
+            (made.key, made.mac_key)
+        };
+        let old = Some("Ctrl+Alt+Cmd+Space");
+        let on = |key: &str| (Some(key.to_owned()), None);
+        assert_eq!(written(old, true), on("Ctrl+Alt+Cmd+Space"));
+        assert_eq!(written(old, false), on("Ctrl+Alt+K"));
+        assert_eq!(written(None, true), on("Ctrl+Alt+K"));
     }
 
     #[test]

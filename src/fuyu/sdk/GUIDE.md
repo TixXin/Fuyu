@@ -690,6 +690,8 @@ commands = [
 ]
 ```
 
+`key` 是默认快捷键。macOS 上要换一个默认键时加 `mac_key`（例如 `mac_key = "Ctrl+Alt+Cmd+Space"`），别的系统不看它；用户自己设过的键始终优先。
+
 ```rust
 use fuyu_system_input::selection::Selection;
 
