@@ -423,7 +423,7 @@ async fn a_file_outside_the_data_folder_is_read_and_reported_once() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_recorded_run_is_played_back_exactly() {
+async fn a_recorded_run_is_played_back_with_the_same_times() {
     let bench = Bench::new();
     let tape = bench.folder.path().join("tapes").join("1.run");
     let start = |tape: &Path| bench.taped("@t/moody", plugins::MOODY, true, Some(tape.into()));
@@ -441,7 +441,12 @@ async fn a_recorded_run_is_played_back_exactly() {
     assert!(matches!(moody.ask("[2]").await, Heard::Ended(_)));
     answers.push((b"[2]".to_vec(), Vec::new()));
     let replayed = app_sandbox::replay(&tape).unwrap();
-    assert_eq!(replayed.turns, answers);
+    let kept = |turns: &[(Vec<u8>, Vec<u8>)]| -> Vec<Vec<u8>> {
+        let times =
+            |(_, answer): &(Vec<u8>, Vec<u8>)| answer.get(16..).unwrap_or_default().to_vec();
+        turns.iter().map(times).collect()
+    };
+    assert_eq!(kept(&replayed.turns), kept(&answers));
     assert_eq!(replayed.lines, ["stdout: hello"; 3]);
     assert!(replayed.was.is_some());
     assert_eq!(replayed.was, replayed.now);
@@ -449,7 +454,7 @@ async fn a_recorded_run_is_played_back_exactly() {
     let bytes = std::fs::read(&tape).unwrap();
     std::fs::write(&tape, &bytes[..bytes.len() - 5]).unwrap();
     let cut = app_sandbox::replay(&tape).unwrap();
-    assert_eq!((cut.was, cut.turns), (None, answers));
+    assert_eq!((cut.was, kept(&cut.turns)), (None, kept(&answers)));
 
     let clean = tape.with_file_name("2.run");
     let Ok(mut moody) = start(&clean).await else {
@@ -463,6 +468,28 @@ async fn a_recorded_run_is_played_back_exactly() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert!(!clean.exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_secret_is_left_in_the_recording_of_a_plugin_that_fell() {
+    const SECRET: &str = "hunter2-hunter2";
+    let bench = Bench::new();
+    let tape = bench.folder.path().join("1.run");
+    let own = bench.folder.path().join("@t-leaky");
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join("secret.txt"), SECRET).unwrap();
+    let started = bench.taped("@t/leaky", plugins::LEAKY, true, Some(tape.clone()));
+    let Ok(mut leaky) = started.await else {
+        panic!("it did not start")
+    };
+    let batch = format!(r#"[{{"done":{{"id":4207,"body":{{"password":"{SECRET}"}}}}}}]"#);
+    assert!(matches!(leaky.ask(&batch).await, Heard::Ended(_)));
+    let kept = String::from_utf8_lossy(&std::fs::read(&tape).unwrap()).into_owned();
+    assert!(!kept.contains("hunter") && kept.contains("4207"));
+    assert_eq!(kept.matches(&"x".repeat(SECRET.len())).count(), 2);
+    let replayed = app_sandbox::replay(&tape).unwrap();
+    assert!(replayed.was.is_some());
+    assert_eq!(replayed.was, replayed.now);
 }
 
 impl One {

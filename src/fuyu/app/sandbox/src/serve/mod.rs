@@ -7,6 +7,7 @@ mod places;
 mod seat;
 mod stop;
 mod tape;
+mod veil;
 mod wasi;
 #[cfg(windows)]
 mod win;

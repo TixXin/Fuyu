@@ -9,6 +9,7 @@ use std::{
 use super::{
     machine::{Gone, Load, Machine},
     seat::Seat,
+    veil,
 };
 use crate::frame::{Frame, GONE, HOST, LOAD, TURN};
 
@@ -100,7 +101,7 @@ impl Tape {
 
     pub fn turn(&mut self, messages: u32, batch: &[u8]) {
         if self.on() {
-            self.add(TURN, messages, batch.to_vec());
+            self.add(TURN, messages, veil::batch(batch));
         }
     }
 

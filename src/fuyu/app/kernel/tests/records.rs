@@ -72,9 +72,12 @@ async fn a_plugin_that_fell_is_recorded_from_then_on() {
     assert!(world.call("echo/v1", "crash", json!(1)).await.is_err());
     world.up("@a/echo").await;
     assert_eq!(world.kernel.tapes("@a/echo").len(), 1);
+    let unveiled = world.inside("tapes/@a/echo/1.tape");
+    std::fs::write(&unveiled, "hunter2").unwrap();
     let world = world.again().await;
     world.up("@a/echo").await;
     assert_eq!(files_below(&world.inside("tapes")).len(), 1);
+    assert!(!unveiled.exists());
     world.kernel.record(true);
     for _ in 0..2 {
         world

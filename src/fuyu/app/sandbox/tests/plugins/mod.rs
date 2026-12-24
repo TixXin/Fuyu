@@ -146,6 +146,22 @@ pub fn reads(path: &str) -> String {
     )
 }
 
+pub const LEAKY: &str = r#"(module
+  (import "wasi_snapshot_preview1" "path_open"
+    (func $open (param i32 i32 i32 i32 i32 i64 i64 i32 i32) (result i32)))
+  (import "wasi_snapshot_preview1" "fd_read"
+    (func $read (param i32 i32 i32 i32) (result i32)))
+  (memory (export "memory") 2)
+  (data (i32.const 64) "secret.txt")
+  (data (i32.const 48) "\00\08\00\00\40\00\00\00")
+  (func (export "fuyu_buffer") (param i32) (result i32) (i32.const 4096))
+  (func (export "fuyu_turn") (param i32) (result i64)
+    (if (call $open (i32.const 3) (i32.const 1) (i32.const 64) (i32.const 10)
+        (i32.const 0) (i64.const 2) (i64.const 0) (i32.const 0) (i32.const 32))
+      (then (return (i64.or (i64.shl (i64.const 64) (i64.const 32)) (i64.const 1)))))
+    (drop (call $read (i32.load (i32.const 32)) (i32.const 48) (i32.const 1) (i32.const 40)))
+    unreachable))"#;
+
 pub const MOODY: &str = r#"(module
   (import "wasi_snapshot_preview1" "random_get" (func $random (param i32 i32) (result i32)))
   (import "wasi_snapshot_preview1" "clock_time_get"

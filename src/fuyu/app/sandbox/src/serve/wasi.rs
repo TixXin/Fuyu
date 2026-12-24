@@ -17,6 +17,7 @@ use super::{
     places::ACCES,
     stop::Stop,
     tape::{Host, Tape},
+    veil,
 };
 
 pub const MODULE: &str = "wasi_snapshot_preview1";
@@ -255,18 +256,25 @@ impl Wasi {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum Keep {
+    All,
+    Length,
+    Entries,
+}
+
 pub struct View<'a> {
     pub bytes: &'a mut [u8],
     pub wasi: &'a mut Wasi,
-    touched: Option<Vec<(u32, u32)>>,
+    touched: Option<Vec<(u32, u32, Keep)>>,
 }
 
 impl View<'_> {
-    pub fn slice(&mut self, at: u32, length: u32) -> Option<&mut [u8]> {
+    pub fn slice(&mut self, at: u32, length: u32, keep: Keep) -> Option<&mut [u8]> {
         let (from, to) = (at as usize, (at as usize).checked_add(length as usize)?);
         let slice = self.bytes.get_mut(from..to)?;
         if let Some(touched) = &mut self.touched {
-            touched.push((at, length));
+            touched.push((at, length, keep));
         }
         Some(slice)
     }
@@ -277,12 +285,14 @@ impl View<'_> {
     }
 
     pub fn put32(&mut self, at: u32, value: u32) -> Option<()> {
-        self.slice(at, 4)?.copy_from_slice(&value.to_le_bytes());
+        self.slice(at, 4, Keep::All)?
+            .copy_from_slice(&value.to_le_bytes());
         Some(())
     }
 
     pub fn put64(&mut self, at: u32, value: u64) -> Option<()> {
-        self.slice(at, 8)?.copy_from_slice(&value.to_le_bytes());
+        self.slice(at, 8, Keep::All)?
+            .copy_from_slice(&value.to_le_bytes());
         Some(())
     }
 
@@ -357,7 +367,15 @@ fn through(
     };
     let code = work(&mut view).unwrap_or(FAULT);
     if let Some(touched) = view.touched.take() {
-        let written = |(at, length)| Some((at, view.part(at, length)?.to_vec()));
+        let written = |(at, length, keep)| {
+            let mut part = view.part(at, length)?.to_vec();
+            match keep {
+                Keep::All => {}
+                Keep::Length => veil::bytes(&mut part),
+                Keep::Entries => veil::names(&mut part),
+            }
+            Some((at, part))
+        };
         let writes = touched.into_iter().filter_map(written).collect();
         view.wasi.tape.host(&Host { code, writes });
     }
@@ -457,7 +475,8 @@ fn read(
     let mut rest = &buffer[..size];
     for (to, length) in pieces {
         let (now, later) = rest.split_at(rest.len().min(length as usize));
-        view.slice(to, now.len() as u32)?.copy_from_slice(now);
+        view.slice(to, now.len() as u32, Keep::Length)?
+            .copy_from_slice(now);
         rest = later;
     }
     view.put32(got, size as u32)?;
@@ -492,7 +511,7 @@ fn poll(view: &mut View<'_>, input: u32, output: u32, count: u32, done: u32) -> 
     view.wasi.during("poll_oneoff", String::new(), || {
         view.wasi.stop.rest(Duration::from_nanos(left))
     });
-    view.slice(output, 32)?.fill(0);
+    view.slice(output, 32, Keep::All)?.fill(0);
     view.put64(output, user)?;
     view.put32(done, 1)?;
     Some(OK)
@@ -527,7 +546,7 @@ fn link_plain(linker: &mut Linker<State>) -> Result<(), LinkerError> {
         "random_get",
         |mut caller: Caller<'_, State>, at: u32, length: u32| {
             with(&mut caller, |view| {
-                Some(if os::random(view.slice(at, length)?) {
+                Some(if os::random(view.slice(at, length, Keep::Length)?) {
                     OK
                 } else {
                     files::EIO
@@ -672,9 +691,9 @@ fn link_streams(linker: &mut Linker<State>) -> Result<(), LinkerError> {
                     Some(Handle::File { append, .. }) => (4, *append),
                     None => return Some(BADF),
                 };
-                view.slice(out, 24)?.fill(0);
-                view.slice(out, 1)?[0] = kind;
-                view.slice(out + 2, 1)?[0] = u8::from(append);
+                view.slice(out, 24, Keep::All)?.fill(0);
+                view.slice(out, 1, Keep::All)?[0] = kind;
+                view.slice(out + 2, 1, Keep::All)?[0] = u8::from(append);
                 view.put64(out + 8, RIGHTS)?;
                 view.put64(out + 16, RIGHTS)?;
                 Some(OK)
@@ -716,7 +735,7 @@ fn link_streams(linker: &mut Linker<State>) -> Result<(), LinkerError> {
                 if !matches!(view.wasi.handles.get(&fd), Some(Handle::Root)) || length < 1 {
                     return Some(BADF);
                 }
-                view.slice(at, 1)?[0] = b'/';
+                view.slice(at, 1, Keep::All)?[0] = b'/';
                 Some(OK)
             })
         },

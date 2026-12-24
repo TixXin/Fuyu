@@ -15,7 +15,7 @@ use super::{
     machine::State,
     os,
     places::{ACCES, inside, resolve},
-    wasi::{BADF, Handle, INVAL, MODULE, OK, View, Wasi, during, with},
+    wasi::{BADF, Handle, INVAL, Keep, MODULE, OK, View, Wasi, during, with},
 };
 
 pub const EIO: u32 = 29;
@@ -100,9 +100,9 @@ fn mark(name: &str) -> u64 {
 }
 
 fn put_stat(view: &mut View<'_>, out: u32, name: &str, meta: Option<&Metadata>) -> Option<u32> {
-    view.slice(out, 64)?.fill(0);
+    view.slice(out, 64, Keep::All)?.fill(0);
     view.put64(out + 8, mark(name))?;
-    view.slice(out + 16, 1)?[0] = meta.map_or(2, kind);
+    view.slice(out + 16, 1, Keep::All)?[0] = meta.map_or(2, kind);
     view.put64(out + 24, 1)?;
     if let Some(meta) = meta {
         view.put64(out + 32, meta.len())?;
@@ -288,7 +288,7 @@ fn read_dir(
     cookie: u64,
     used: u32,
 ) -> Option<u32> {
-    view.slice(at, 0)?;
+    view.slice(at, 0, Keep::All)?;
     let mut room = vec![0; (length as usize).min(view.bytes.len())];
     let waiting = Arc::clone(&view.wasi.waiting);
     let Some(Handle::Dir(folder)) = view.wasi.handles.get_mut(&fd) else {
@@ -301,7 +301,8 @@ fn read_dir(
         Ok(size) => size,
         Err(error) => return Some(errno(&error)),
     };
-    view.slice(at, size as u32)?.copy_from_slice(&room[..size]);
+    view.slice(at, size as u32, Keep::Entries)?
+        .copy_from_slice(&room[..size]);
     view.put32(used, size as u32)?;
     Some(OK)
 }

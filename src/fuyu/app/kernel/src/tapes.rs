@@ -7,7 +7,8 @@ use crate::files;
 
 const MOST: usize = 3;
 const RUN: &str = "run";
-const KEPT: &str = "tape";
+const KEPT: &str = "veiled";
+const UNVEILED: &str = "tape";
 
 fn below(folder: &Path, ending: &str) -> Vec<PathBuf> {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
@@ -35,9 +36,11 @@ pub fn kept(folder: &Path) -> Vec<PathBuf> {
 }
 
 pub fn tidy(folder: &Path, own: Option<&Path>) {
-    let runs = below(folder, RUN).into_iter();
-    let runs = runs.filter(|path| Some(path.as_path()) != own);
-    for path in runs.chain(kept(folder).into_iter().skip(MOST)) {
+    let runs = below(folder, RUN)
+        .into_iter()
+        .filter(|path| Some(path.as_path()) != own);
+    let old = below(folder, UNVEILED);
+    for path in runs.chain(old).chain(kept(folder).into_iter().skip(MOST)) {
         let _ = fs::remove_file(path);
     }
 }
