@@ -1,0 +1,58 @@
+[cover]
+save = "保存"
+pin = "贴住"
+text = "识别文字"
+redact = "自动打码"
+colorCopied = "已复制 {color}"
+nothingToHide = "没有找到要打码的内容"
+cannotRead = "识别不了，没有打码"
+
+[save]
+folderName = "浮屿截图"
+
+[card]
+copied = "截图已复制"
+saved = "截图已保存"
+savedOnly = "截图已保存，但没复制上"
+pin = "贴住"
+folder = "打开文件夹"
+
+[notice]
+noLast = "这块屏幕上还没有上次的区域"
+noCover = "截图没能开始"
+saveFolder = "保存位置要写完整路径，不能带 .."
+notSaved = "保存失败"
+notCopied = "没复制上"
+notPinned = "没贴上，看看「贴图」有没有装上"
+noText = "截图里没有识别到文字"
+textCopied = "已复制识别的文字"
+textNotCopied = "识别出的文字没复制上"
+notRead = "识别文字失败"
+noLanguage = "没有可用的识别语言"
+latinMissing = "没装英文识别语言，英文可能认得不准"
+gone = "历史里的这张已经不在了"
+notDeleted = "删除失败"
+noTimer = "延时截图没能开始"
+noPrintScreen = "PrintScreen 键没能接管"
+
+[delay]
+cancel = "延时截图倒计时，点一下取消"
+
+[page]
+shoot = "截图"
+search = "搜索截图历史"
+searchHint = "按图里的文字找"
+list = "截图历史"
+today = "今天"
+yesterday = "昨天"
+copy = "复制"
+pin = "贴住"
+delete = "删除"
+empty = "还没有截图"
+emptyHint = "按 Ctrl+Shift+1 框选一张"
+noMatch = "没有截图里有「{query}」"
+off = "没有保留截图历史"
+offHint = "在设置里选保留几天"
+kept = "历史已设为不保留，还留着 {n} 张"
+forget = "删掉"
+forgetConfirm = "确定删掉？"

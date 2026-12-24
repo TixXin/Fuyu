@@ -1,0 +1,130 @@
+use fuyu_contracts_capture::pins::{Pin, PinsV1};
+use fuyu_plugin::api::Caller;
+use fuyu_plugin::{Cx, Failure};
+use fuyu_system_data::fs::{FsV1, Remove, Stat, State};
+use fuyu_system_image::Source;
+use fuyu_system_image::ocr::{Look, OcrV1, Recognized};
+use fuyu_system_input::clipboard::{ClipboardV1, Content, Data, Write};
+use fuyu_system_integration::shell::{Open, ShellIntegrationV1};
+
+use crate::history::{Entry, FOLDER, MAX_TEXT, expired, full_path};
+use crate::{Act, Screenshot};
+
+impl Screenshot {
+    fn entry(&self, name: &str) -> Option<&Entry> {
+        self.history.iter().find(|entry| entry.name == name)
+    }
+
+    fn remove_file(path: String, cx: &mut Cx<Act>) {
+        let fs = cx.service::<FsV1>();
+        cx.send(async move { fs.remove(Caller::default(), Remove { path, recursive: false, permanent: true }).await });
+    }
+
+    pub(crate) fn prune(&mut self, cx: &mut Cx<Act>) {
+        let days: u32 = cx.setting("historyDays");
+        for gone in expired(&mut self.history, days, cx.now_ms()) {
+            Self::remove_file(gone.file(), cx);
+        }
+    }
+
+    pub(crate) fn copy_entry(&mut self, name: String, cx: &mut Cx<Act>) {
+        let Some(file) = self.entry(&name).map(Entry::file) else { return };
+        let full = full_path(cx.data_dir(), &file);
+        let (fs, clipboard) = (cx.service::<FsV1>(), cx.service::<ClipboardV1>());
+        let work = async move {
+            let states = fs.stat(Caller::default(), Stat { paths: vec![file] }).await?;
+            if states.first().is_some_and(|status| status.state == State::Missing) {
+                return Ok(false);
+            }
+            let content = Content { image: Some(Data::Path(full.clone())), files: vec![full], ..Content::default() };
+            clipboard.write(Caller::default(), Write { content, unrecorded: false }).await?;
+            Ok(true)
+        };
+        cx.run(work, move |copied| Act::Copied(name, copied));
+    }
+
+    pub(crate) fn copied(&mut self, name: &str, copied: Result<bool, Failure>, cx: &mut Cx<Act>) {
+        match copied {
+            Ok(true) => self.card("card.copied", String::new(), None, None, cx),
+            Ok(false) => {
+                self.history.retain(|entry| entry.name != name);
+                self.notice("notice.gone", cx);
+            }
+            Err(failure) => self.failed("notice.notCopied", &failure, cx),
+        }
+    }
+
+    pub(crate) fn pin_file(path: String, cx: &mut Cx<Act>) {
+        let pins = cx.service::<PinsV1>();
+        cx.run(async move { pins.pin(Caller::default(), Pin { path, at: None }).await.map(drop) }, Act::Pinned);
+    }
+
+    pub(crate) fn pin_entry(&self, name: &str, cx: &mut Cx<Act>) {
+        if let Some(entry) = self.entry(name) {
+            Self::pin_file(full_path(cx.data_dir(), &entry.file()), cx);
+        }
+    }
+
+    pub(crate) fn delete(&self, name: String, cx: &mut Cx<Act>) {
+        let Some(path) = self.entry(&name).map(Entry::file) else { return };
+        let fs = cx.service::<FsV1>();
+        let remove = Remove { path, recursive: false, permanent: true };
+        cx.run(async move { fs.remove(Caller::default(), remove).await }, move |removed| Act::Removed(name, removed));
+    }
+
+    pub(crate) fn removed(&mut self, name: &str, removed: Result<(), Failure>, cx: &mut Cx<Act>) {
+        match removed {
+            Err(failure) if failure.code != Failure::NOT_FOUND => self.failed("notice.notDeleted", &failure, cx),
+            _ => self.history.retain(|entry| entry.name != name),
+        }
+    }
+
+    pub(crate) fn forget(&self, cx: &mut Cx<Act>) {
+        let fs = cx.service::<FsV1>();
+        let remove = Remove { path: FOLDER.to_owned(), recursive: true, permanent: true };
+        cx.run(async move { fs.remove(Caller::default(), remove).await }, Act::Forgot);
+    }
+
+    pub(crate) fn forgot(&mut self, removed: Result<(), Failure>, cx: &mut Cx<Act>) {
+        match removed {
+            Err(failure) if failure.code != Failure::NOT_FOUND => self.failed("notice.notDeleted", &failure, cx),
+            _ => self.history.clear(),
+        }
+    }
+
+    pub(crate) fn open_folder(path: String, cx: &mut Cx<Act>) {
+        let shell = cx.service::<ShellIntegrationV1>();
+        cx.send(async move { shell.open(Caller::default(), Open { target: path }).await });
+    }
+
+    pub(crate) fn read_next(&mut self, cx: &mut Cx<Act>) {
+        if self.reading || self.cannot_read || !cx.setting::<bool>("historyText") {
+            return;
+        }
+        let Some(entry) = self.history.iter().find(|entry| entry.text.is_none()) else { return };
+        let (name, path) = (entry.name.clone(), full_path(cx.data_dir(), &entry.file()));
+        self.reading = true;
+        let ocr = cx.service::<OcrV1>();
+        let look = Look { source: Source::Path(path), region: None };
+        cx.run(async move { ocr.recognize(Caller::default(), look).await }, move |text| Act::Read(name, text));
+    }
+
+    pub(crate) fn read(&mut self, name: &str, text: Result<Recognized, Failure>, cx: &mut Cx<Act>) {
+        self.reading = false;
+        let text = match text {
+            Ok(recognized) => recognized.text,
+            Err(failure) if failure.code == Failure::UNSUPPORTED => {
+                self.cannot_read = true;
+                return;
+            }
+            Err(failure) => {
+                eprintln!("a history picture was not read: {failure}");
+                String::new()
+            }
+        };
+        if let Some(entry) = self.history.iter_mut().find(|entry| entry.name == name) {
+            entry.text = Some(text.chars().take(MAX_TEXT).collect());
+        }
+        self.read_next(cx);
+    }
+}

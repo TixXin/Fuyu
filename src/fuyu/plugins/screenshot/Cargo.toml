@@ -1,0 +1,109 @@
+[package]
+name = "screenshot"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-capture.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-capture.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-image.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-integration.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/screenshot"
+title = { zh = "截图", en = "Screenshot" }
+summary = { zh = "框选截图、标注、保存、识别文字和打码，历史里随时找回来", en = "Capture a region, annotate, save, read its text and hide secrets, with a history to get it back" }
+icon = "assets/icon.svg"
+categories = ["productivity"]
+keywords = ["screenshot", "capture", "snip", "annotate", "ocr", "截图", "截屏", "标注", "识字", "取色"]
+uses = ["screen-pick/v1", "blob/v1", "fs/v1", "clipboard/v1", "image/v1", "ocr/v1", "timer/v1", "hotkey/v1", "pins/v1", "shell-integration/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "截图", en = "Screenshot" }, height = 420 },
+  { kind = "island.banner/v2", id = "card", title = { zh = "截图提示", en = "Screenshot notices" } },
+  { kind = "island.collapsed/v2", id = "delay", title = { zh = "延时截图倒计时", en = "Screenshot countdown" } },
+]
+commands = [
+  { id = "region", title = { zh = "框选截图", en = "Capture a region" }, key = "Ctrl+Shift+1" },
+  { id = "copy", title = { zh = "框选后直接复制", en = "Capture and copy" }, key = "Ctrl+Shift+2" },
+  { id = "text", title = { zh = "框选识别文字", en = "Capture and read text" }, key = "Ctrl+Shift+3" },
+  { id = "fullscreen", title = { zh = "截整个屏幕", en = "Capture the whole screen" }, key = "Ctrl+Shift+7" },
+  { id = "last", title = { zh = "再截上一次的区域", en = "Capture the last region again" } },
+  { id = "delayed", title = { zh = "延时截图", en = "Delayed capture" } },
+]
+settings = [
+  { key = "afterSelect", kind = "choice", title = { zh = "框选之后", en = "After selecting" }, default = "toolbar", options = [
+    { value = "toolbar", zh = "显示工具栏", en = "Show the toolbar" },
+    { value = "copy", zh = "直接复制", en = "Copy" },
+    { value = "save", zh = "直接保存", en = "Save" },
+    { value = "both", zh = "复制并保存", en = "Copy and save" },
+  ] },
+  { key = "delaySeconds", kind = "choice", title = { zh = "延时几秒", en = "Delay" }, default = 3, options = [
+    { value = 3, zh = "3 秒", en = "3 seconds" },
+    { value = 5, zh = "5 秒", en = "5 seconds" },
+    { value = 10, zh = "10 秒", en = "10 seconds" },
+  ] },
+  { key = "saveFolder", kind = "text", title = { zh = "保存到哪个文件夹", en = "Save to folder" }, default = "", help = { zh = "空着时存到「图片」里的「浮屿截图」。要写完整路径", en = "Empty: Fuyu Screenshots inside Pictures. Write a full path" } },
+  { key = "saveFormat", kind = "choice", title = { zh = "保存格式", en = "File format" }, default = "png", options = [
+    { value = "png", zh = "PNG", en = "PNG" },
+    { value = "jpeg", zh = "JPEG", en = "JPEG" },
+    { value = "webp", zh = "WebP（无损）", en = "WebP (lossless)" },
+  ] },
+  { key = "fileName", kind = "text", title = { zh = "文件名", en = "File name" }, default = "", help = { zh = "空着时是 Fuyu_{date}_{time}。可用 {date} {time} {app} {title}，现在 {app} {title} 取不到、会留空", en = "Empty: Fuyu_{date}_{time}. {date} {time} {app} {title} can be used; {app} and {title} are empty for now" } },
+  { key = "cardSeconds", kind = "choice", title = { zh = "截完后提示多久", en = "Notice after a capture" }, default = 3, options = [
+    { value = 0, zh = "不提示", en = "Off" },
+    { value = 3, zh = "3 秒", en = "3 seconds" },
+    { value = 5, zh = "5 秒", en = "5 seconds" },
+    { value = 8, zh = "8 秒", en = "8 seconds" },
+    { value = 15, zh = "15 秒", en = "15 seconds" },
+    { value = 30, zh = "30 秒", en = "30 seconds" },
+  ] },
+  { key = "historyDays", kind = "choice", title = { zh = "历史保留", en = "Keep history" }, default = 7, options = [
+    { value = 0, zh = "不保留", en = "No history" },
+    { value = 1, zh = "1 天", en = "1 day" },
+    { value = 7, zh = "7 天", en = "7 days" },
+    { value = 30, zh = "30 天", en = "30 days" },
+    { value = 90, zh = "90 天", en = "90 days" },
+  ], help = { zh = "最多 100 张", en = "At most 100 pictures" } },
+  { key = "historyText", kind = "toggle", title = { zh = "识别历史里的文字，方便搜索", en = "Read the text of history pictures so they can be searched" }, default = true },
+  { key = "guides", kind = "toggle", title = { zh = "框选时画十字准线", en = "Guide lines while selecting" }, default = true },
+  { key = "shortcutPanel", kind = "toggle", title = { zh = "框选时显示快捷键", en = "Show the keys while selecting" }, default = true },
+  { key = "printScreen", kind = "toggle", title = { zh = "用 PrintScreen 键截图", en = "Capture with the PrintScreen key" }, default = false, systems = ["windows"] },
+  { key = "color", kind = "choice", title = { zh = "标注颜色", en = "Annotation colour" }, default = "FF3B30", options = [
+    { value = "FF3B30", zh = "红", en = "Red" },
+    { value = "FF9500", zh = "橙", en = "Orange" },
+    { value = "FFCC00", zh = "黄", en = "Yellow" },
+    { value = "34C759", zh = "绿", en = "Green" },
+    { value = "007AFF", zh = "蓝", en = "Blue" },
+    { value = "AF52DE", zh = "紫", en = "Purple" },
+    { value = "000000", zh = "黑", en = "Black" },
+    { value = "FFFFFF", zh = "白", en = "White" },
+  ] },
+  { key = "level", kind = "choice", title = { zh = "标注粗细", en = "Line width" }, default = "medium", options = [
+    { value = "thin", zh = "细", en = "Thin" },
+    { value = "medium", zh = "中", en = "Medium" },
+    { value = "thick", zh = "粗", en = "Thick" },
+  ] },
+  { key = "fill", kind = "choice", title = { zh = "形状填充", en = "Shape fill" }, default = "none", options = [
+    { value = "none", zh = "不填充", en = "None" },
+    { value = "soft", zh = "半透明", en = "See-through" },
+    { value = "solid", zh = "实心", en = "Solid" },
+  ] },
+  { key = "boxed", kind = "toggle", title = { zh = "文字加底框", en = "Box behind text" }, default = false },
+]

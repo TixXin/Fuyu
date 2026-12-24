@@ -1,0 +1,58 @@
+[cover]
+save = "Save"
+pin = "Pin"
+text = "Read the text"
+redact = "Hide secrets"
+colorCopied = "Copied {color}"
+nothingToHide = "Found nothing to hide"
+cannotRead = "Could not read the picture, nothing was hidden"
+
+[save]
+folderName = "Fuyu Screenshots"
+
+[card]
+copied = "Screenshot copied"
+saved = "Screenshot saved"
+savedOnly = "Screenshot saved, but not copied"
+pin = "Pin"
+folder = "Open folder"
+
+[notice]
+noLast = "No last region on this screen yet"
+noCover = "Could not start the capture"
+saveFolder = "The save folder has to be a full path without .."
+notSaved = "Could not save"
+notCopied = "Could not copy"
+notPinned = "Could not pin it; check that Pins is installed"
+noText = "No text found in the screenshot"
+textCopied = "Copied the text"
+textNotCopied = "The text was read but not copied"
+notRead = "Could not read the text"
+noLanguage = "No language for text recognition is installed"
+latinMissing = "English is not installed for text recognition, so it may be read badly"
+gone = "That screenshot is no longer there"
+notDeleted = "Could not delete"
+noTimer = "Could not start the countdown"
+noPrintScreen = "Could not take over the PrintScreen key"
+
+[delay]
+cancel = "Screenshot countdown, click to cancel"
+
+[page]
+shoot = "Capture"
+search = "Search screenshots"
+searchHint = "Find by the text in them"
+list = "Screenshot history"
+today = "Today"
+yesterday = "Yesterday"
+copy = "Copy"
+pin = "Pin"
+delete = "Delete"
+empty = "No screenshots yet"
+emptyHint = "Press Ctrl+Shift+1 to capture one"
+noMatch = "No screenshot contains “{query}”"
+off = "History is off"
+offHint = "Choose how long to keep it in settings"
+kept = "History is off; {n} screenshots are still kept"
+forget = "Delete them"
+forgetConfirm = "Really delete?"

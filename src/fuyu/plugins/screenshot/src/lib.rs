@@ -1,0 +1,186 @@
+mod deliver;
+pub mod history;
+mod library;
+mod notice;
+mod page;
+pub mod redact;
+pub mod save;
+mod shoot;
+mod trigger;
+
+use fuyu_plugin::api::Point as Place;
+use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Row, Surface, Texts};
+use fuyu_system_base::timer::{Due, TimerV1};
+use fuyu_system_capture::pick::{Picked, ScreenPickV1};
+use fuyu_system_capture::screen::Rect;
+use fuyu_system_image::ocr::Recognized;
+use fuyu_system_input::hotkey::{Hit, HotkeyV1};
+use serde::{Deserialize, Serialize};
+
+use crate::deliver::Delivered;
+use crate::history::Entry;
+use crate::shoot::{Mode, Want};
+
+const LIST: &str = "history";
+const SEARCH: &str = "search";
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Screenshot {
+    history: Vec<Entry>,
+    last: Option<Rect>,
+    hints: Option<bool>,
+    hints_setting: bool,
+    #[serde(skip)]
+    opening: Option<Want>,
+    #[serde(skip)]
+    current: Option<(u64, Want)>,
+    #[serde(skip)]
+    delay: Option<u64>,
+    #[serde(skip)]
+    query: String,
+    #[serde(skip)]
+    reading: bool,
+    #[serde(skip)]
+    cannot_read: bool,
+    #[serde(skip)]
+    told_latin: bool,
+    #[serde(skip)]
+    print_screen: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Act {
+    Shoot,
+    Search,
+    Copy(String),
+    PinEntry(String),
+    Delete(String),
+    Forget,
+    PinFile(String),
+    OpenFolder(String),
+    CancelDelay,
+    #[serde(skip)]
+    Opened(Result<u64, Failure>),
+    #[serde(skip)]
+    Picked(Picked),
+    #[serde(skip)]
+    Delivered(Delivered),
+    #[serde(skip)]
+    Redacted(u64, Result<Vec<Rect>, Failure>),
+    #[serde(skip)]
+    Colored(u64, String, Result<(), Failure>),
+    #[serde(skip)]
+    Copied(String, Result<bool, Failure>),
+    #[serde(skip)]
+    Pinned(Result<(), Failure>),
+    #[serde(skip)]
+    Removed(String, Result<(), Failure>),
+    #[serde(skip)]
+    Forgot(Result<(), Failure>),
+    #[serde(skip)]
+    Read(String, Result<Recognized, Failure>),
+    #[serde(skip)]
+    Due(Due),
+    #[serde(skip)]
+    Counting(Result<(), Failure>),
+    #[serde(skip)]
+    Pressed(Hit),
+    #[serde(skip)]
+    Claimed(Result<(), Failure>),
+}
+
+impl Plugin for Screenshot {
+    type Act = Act;
+
+    const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
+
+    fn view(&self, surface: &Surface, env: &Env) -> Node {
+        if surface.point == Place::IslandPage {
+            self.page(env)
+        } else {
+            fuyu_plugin::view::column(Vec::<Node>::new()).into()
+        }
+    }
+
+    fn rows(&self, _surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+        if list == LIST { self.history_rows(env, from, to) } else { Vec::new() }
+    }
+
+    fn start(&mut self, cx: &mut Cx<Act>) {
+        cx.watch(ScreenPickV1::picked(), (), Act::Picked);
+        cx.watch(TimerV1::due(), (), Act::Due);
+        cx.watch(HotkeyV1::pressed(), (), Act::Pressed);
+        self.hints_setting = cx.setting("shortcutPanel");
+        self.claim_print_screen(cx);
+        self.prune(cx);
+        self.read_next(cx);
+    }
+
+    fn settings_changed(&mut self, cx: &mut Cx<Act>) {
+        let hints: bool = cx.setting("shortcutPanel");
+        if hints != self.hints_setting {
+            self.hints_setting = hints;
+            self.hints = None;
+        }
+        self.claim_print_screen(cx);
+        self.prune(cx);
+        self.read_next(cx);
+    }
+
+    fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
+        let mode = match command {
+            "region" => Mode::Region,
+            "copy" => Mode::Copy,
+            "text" => Mode::Text,
+            "fullscreen" => Mode::Fullscreen,
+            "last" => Mode::Last,
+            "delayed" => return self.delayed(cx),
+            _ => return,
+        };
+        self.shoot(mode, cx);
+    }
+
+    fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+        match act {
+            Act::Shoot => self.shoot(Mode::Region, cx),
+            Act::Search => self.query = cx.value().unwrap_or_default(),
+            Act::Copy(name) => self.copy_entry(name, cx),
+            Act::PinEntry(name) => self.pin_entry(&name, cx),
+            Act::Delete(name) => self.delete(name, cx),
+            Act::Forget => self.forget(cx),
+            Act::PinFile(path) => Self::pin_file(path, cx),
+            Act::OpenFolder(path) => Self::open_folder(path, cx),
+            Act::CancelDelay => self.cancel_delay(cx),
+            Act::Opened(opened) => self.opened(opened, cx),
+            Act::Picked(picked) => self.picked(picked, cx),
+            Act::Delivered(delivered) => self.delivered(delivered, cx),
+            Act::Redacted(session, areas) => self.redacted(session, areas, cx),
+            Act::Colored(session, color, Ok(())) => {
+                let notice = cx.tf("cover.colorCopied", &[("color", &color)]);
+                self.go_on(session, notice, cx);
+            }
+            Act::Colored(session, _, Err(failure)) => {
+                eprintln!("the colour was not copied: {failure}");
+                let notice = cx.t("notice.notCopied").to_owned();
+                self.go_on(session, notice, cx);
+            }
+            Act::Copied(name, copied) => self.copied(&name, copied, cx),
+            Act::Pinned(Ok(())) => {}
+            Act::Pinned(Err(failure)) => self.failed("notice.notPinned", &failure, cx),
+            Act::Removed(name, removed) => self.removed(&name, removed, cx),
+            Act::Forgot(removed) => self.forgot(removed, cx),
+            Act::Read(name, text) => self.read(&name, text, cx),
+            Act::Due(due) => self.due(&due.id, cx),
+            Act::Counting(set) => self.counting(set, cx),
+            Act::Pressed(hit) => {
+                if hit.id == trigger::PRINT_SCREEN {
+                    self.shoot(Mode::Region, cx);
+                }
+            }
+            Act::Claimed(claimed) => self.claimed(claimed, cx),
+        }
+    }
+}
+
+fuyu_plugin::export!(Screenshot);

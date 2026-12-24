@@ -1,0 +1,89 @@
+use fuyu_plugin::view::{Button, Tone, button, column, empty, input, list, row, row_item, text};
+use fuyu_plugin::{Env, Node, Row};
+
+use crate::history::{Entry, found};
+use crate::save::civil;
+use crate::{Act, LIST, SEARCH, Screenshot};
+
+const SNIPPET: usize = 80;
+const DAY_MS: u64 = 86_400_000;
+
+fn local(entry: &Entry, env: &Env) -> u64 {
+    (entry.at_ms + env.local_ms()).saturating_sub(env.now_ms())
+}
+
+fn day_title(date: &str, env: &Env) -> String {
+    let today = civil(env.local_ms()).0;
+    let yesterday = civil(env.local_ms().saturating_sub(DAY_MS)).0;
+    if date == today {
+        env.t("page.today").to_owned()
+    } else if date == yesterday {
+        env.t("page.yesterday").to_owned()
+    } else {
+        date.to_owned()
+    }
+}
+
+fn draw(entry: &Entry, env: &Env) -> Row {
+    let time = civil(local(entry, env)).1.replace('-', ":");
+    let name = entry.name.clone();
+    let mut drawn = row_item(name.clone(), time)
+        .meta(text(format!("{}×{}", entry.width, entry.height)).tone(Tone::Dim))
+        .on(Act::Copy(name.clone()));
+    let line = entry.text.as_deref().unwrap_or_default().lines().find(|line| !line.trim().is_empty());
+    if let Some(line) = line {
+        drawn = drawn.meta(text(line.trim().chars().take(SNIPPET).collect::<String>()).lines(1));
+    }
+    drawn
+        .button(Button::icon_only("copy", env.t("page.copy")).on(Act::Copy(name.clone())))
+        .button(Button::icon_only("pin", env.t("page.pin")).on(Act::PinEntry(name.clone())))
+        .button(Button::icon_only("trash-2", env.t("page.delete")).on(Act::Delete(name)))
+}
+
+impl Screenshot {
+    pub(crate) fn history_rows(&self, env: &Env, from: u32, to: u32) -> Vec<Row> {
+        found(&self.history, &self.query)
+            .into_iter()
+            .skip(from as usize)
+            .take(to.saturating_sub(from) as usize)
+            .map(|entry| draw(entry, env))
+            .collect()
+    }
+
+    fn nothing(&self, env: &Env) -> Node {
+        if !self.history.is_empty() {
+            return empty(env.tf("page.noMatch", &[("query", &self.query)])).into();
+        }
+        if env.setting::<u32>("historyDays") == 0 {
+            return empty(env.t("page.off")).hint(env.t("page.offHint")).into();
+        }
+        empty(env.t("page.empty")).hint(env.t("page.emptyHint")).into()
+    }
+
+    pub(crate) fn page(&self, env: &Env) -> Node {
+        let shoot = button(env.t("page.shoot")).icon("scan").on(Act::Shoot);
+        let search = input(SEARCH, env.t("page.search")).placeholder(env.t("page.searchHint")).value(self.query.as_str()).on(Act::Search);
+        let mut blocks: Vec<Node> = vec![row([Node::from(search), shoot.into()]).into()];
+        if env.setting::<u32>("historyDays") == 0 && !self.history.is_empty() {
+            let words = text(env.tf("page.kept", &[("n", &self.history.len())])).tone(Tone::Dim).grow();
+            let forget = button(env.t("page.forget")).danger().confirm(env.t("page.forgetConfirm")).on(Act::Forget);
+            blocks.push(row([Node::from(words), forget.into()]).into());
+        }
+        let shown = found(&self.history, &self.query);
+        let mut entries = list(LIST, u32::try_from(shown.len()).unwrap_or(u32::MAX)).name(env.t("page.list")).empty(self.nothing(env));
+        let mut groups: Vec<(String, u32)> = Vec::new();
+        for entry in shown {
+            let date = civil(local(entry, env)).0;
+            match groups.last_mut() {
+                Some((last, count)) if *last == date => *count += 1,
+                _ => groups.push((date, 1)),
+            }
+        }
+        for (date, count) in groups {
+            let title = day_title(&date, env);
+            entries = entries.group(date, title, count);
+        }
+        blocks.push(entries.into());
+        column(blocks).into()
+    }
+}
