@@ -72,6 +72,9 @@ http = "Antigravity 配额服务返回了错误"
 invalidResponse = "接口失效（无法识别 Antigravity 返回的配额格式）"
 endpointChanged = "接口失效（Antigravity 的内部配额接口可能已随版本变更）"
 
+[codex]
+insecureAddress = "chatgpt_base_url 的地址不是 https，没有查"
+
 [alert]
 low = "{agent} {span}额度已用 {percent}%"
 reset = "{agent} {span}额度已刷新"

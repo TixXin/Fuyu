@@ -72,6 +72,9 @@ http = "Antigravity's quota service returned an error"
 invalidResponse = "Endpoint changed (unrecognized Antigravity quota format)"
 endpointChanged = "Endpoint changed (Antigravity's internal quota API may have changed)"
 
+[codex]
+insecureAddress = "The chatgpt_base_url address is not https, so nothing was asked"
+
 [alert]
 low = "{agent} {span} usage at {percent}%"
 reset = "{agent} {span} usage reset"

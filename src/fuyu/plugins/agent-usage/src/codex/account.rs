@@ -32,26 +32,64 @@ fn auth(text: &str) -> Option<Auth> {
     })
 }
 
-pub fn base_url(config: &str) -> String {
-    let found = config
-        .lines()
-        .map(str::trim)
-        .take_while(|line| !line.starts_with('['))
-        .find_map(|line| {
-            let value = line
-                .strip_prefix("chatgpt_base_url")?
-                .trim_start()
-                .strip_prefix('=')?
-                .trim_start();
-            let quote = value
-                .chars()
-                .next()
-                .filter(|quote| matches!(quote, '"' | '\''))?;
-            let (url, _) = value[1..].split_once(quote)?;
-            Some(url.trim().trim_end_matches('/').to_owned())
-        });
-    let safe = found.filter(|url| url.starts_with("https://") || loopback(url));
-    safe.unwrap_or_else(|| DEFAULT_BASE.to_owned())
+fn plain(path: &str) -> String {
+    let parts = path.split('.').map(|part| part.trim().trim_matches(['"', '\'']));
+    parts.collect::<Vec<_>>().join(".")
+}
+
+fn entries(config: &str) -> Vec<(String, &str)> {
+    let mut table = String::new();
+    let mut found = Vec::new();
+    for line in config.lines().map(str::trim) {
+        if line.starts_with('#') {
+            continue;
+        }
+        let header = line.strip_prefix('[').and_then(|rest| rest.split_once(']'));
+        match header {
+            Some((name, after))
+                if after.trim().is_empty() || after.trim_start().starts_with(['#', ']']) =>
+            {
+                table = format!("{}.", plain(name.trim_start_matches('[')));
+            }
+            _ => {
+                if let Some((key, value)) = line.split_once('=') {
+                    found.push((format!("{table}{}", plain(key)), value.trim()));
+                }
+            }
+        }
+    }
+    found
+}
+
+fn string(value: &str) -> Option<&str> {
+    let quote = value
+        .chars()
+        .next()
+        .filter(|quote| matches!(quote, '"' | '\''))?;
+    value[1..].split_once(quote).map(|(text, _)| text)
+}
+
+pub fn base_url(config: &str) -> Option<String> {
+    let entries = entries(config);
+    let value = |path: &str| {
+        let found = entries.iter().find(|(known, _)| known == path);
+        found.map(|(_, value)| *value)
+    };
+    let profile = value("profile").and_then(string);
+    let set = profile
+        .and_then(|name| value(&format!("profiles.{name}.chatgpt_base_url")))
+        .or_else(|| value("chatgpt_base_url"));
+    let Some(set) = set else {
+        return Some(DEFAULT_BASE.to_owned());
+    };
+    let url = string(set)?.trim().trim_end_matches('/');
+    if url.is_empty() {
+        return Some(DEFAULT_BASE.to_owned());
+    }
+    let https = url
+        .get(..8)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"));
+    (https || loopback(url)).then(|| url.to_owned())
 }
 
 async fn get(host: &Host, url: String, auth: &Auth) -> Option<Value> {
@@ -75,18 +113,26 @@ async fn get(host: &Host, url: String, auth: &Auth) -> Option<Value> {
 
 pub struct Refused;
 
-pub fn path(dir: &str) -> String {
-    join(dir, "auth.json")
-}
-
-pub async fn read(host: &Host, dir: &str, now: i64) -> Option<Result<Usage, Refused>> {
-    let text = host.text(&path(dir), AUTH_LIMIT).await?;
-    let auth = auth(&text)?;
+pub async fn address(host: &Host, dir: &str) -> Option<String> {
     let config = host
         .text(&join(dir, "config.toml"), 1024 * 1024)
         .await
         .unwrap_or_default();
-    let base = base_url(&config);
+    base_url(&config)
+}
+
+pub fn path(dir: &str) -> String {
+    join(dir, "auth.json")
+}
+
+pub async fn read(
+    host: &Host,
+    dir: &str,
+    base: &str,
+    now: i64,
+) -> Option<Result<Usage, Refused>> {
+    let text = host.text(&path(dir), AUTH_LIMIT).await?;
+    let auth = auth(&text)?;
     let body = get(host, format!("{base}/wham/usage"), &auth).await;
     let Some(mut found) = body.and_then(|body| usage(&body, now)) else {
         return Some(Err(Refused));

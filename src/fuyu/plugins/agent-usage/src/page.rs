@@ -49,6 +49,7 @@ fn problem(env: &Env, account: &str, problem: Problem) -> String {
         Problem::Http => "http",
         Problem::InvalidResponse => "invalidResponse",
         Problem::EndpointChanged => "endpointChanged",
+        Problem::InsecureAddress => return env.t("codex.insecureAddress").to_owned(),
     };
     env.t(&format!("{group}.{key}")).to_owned()
 }

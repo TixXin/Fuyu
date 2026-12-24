@@ -33,23 +33,43 @@ fn only_this_computer_counts_as_a_local_gateway() {
 #[test]
 fn the_codex_address_never_sends_the_login_over_plain_http_to_another_computer() {
     let default = "https://chatgpt.com/backend-api";
-    assert_eq!(base_url(""), default);
-    assert_eq!(
-        base_url("chatgpt_base_url = \"https://proxy.example/api/\" # note"),
-        "https://proxy.example/api"
-    );
-    assert_eq!(
-        base_url("chatgpt_base_url = 'http://127.0.0.1:9/api'"),
-        "http://127.0.0.1:9/api"
-    );
-    assert_eq!(
-        base_url("chatgpt_base_url = \"http://example.com/api\""),
-        default
-    );
-    assert_eq!(
-        base_url("[profiles.x]\nchatgpt_base_url = \"https://other.example\""),
-        default
-    );
+    for config in [
+        "",
+        "chatgpt_base_url = \"\"",
+        "# chatgpt_base_url = \"http://example.com\"",
+        "[profiles.x]\nchatgpt_base_url = \"http://other.example\"",
+    ] {
+        assert_eq!(base_url(config).as_deref(), Some(default), "{config}");
+    }
+    for (config, url) in [
+        (
+            "chatgpt_base_url = \"https://proxy.example/api/\" # note",
+            "https://proxy.example/api",
+        ),
+        (
+            "chatgpt_base_url = 'http://127.0.0.1:9/api'",
+            "http://127.0.0.1:9/api",
+        ),
+        (
+            "profile = \"x\"\n[profiles.\"x\"]\nchatgpt_base_url = \"https://own.example\"",
+            "https://own.example",
+        ),
+    ] {
+        assert_eq!(base_url(config).as_deref(), Some(url), "{config}");
+    }
+    for config in [
+        "chatgpt_base_url = \"http://example.com/api\"",
+        "\"chatgpt_base_url\" = \"http://example.com\"",
+        "chatgpt_base_url = \"http://127.0.0.1@example.com\"",
+        "chatgpt_base_url = \"ftp://example.com\"",
+        "chatgpt_base_url = https://example.com",
+        "chatgpt_base_url = \"https://example.com",
+        "profile = \"x\"\n[profiles.x]\nchatgpt_base_url = \"http://other.example\"",
+        "profile = \"x\"\nprofiles.x.chatgpt_base_url = \"http://other.example\"",
+        "list = [\n  [\"a\"],\n]\nchatgpt_base_url = \"http://example.com\"",
+    ] {
+        assert_eq!(base_url(config), None, "{config}");
+    }
 }
 
 #[test]

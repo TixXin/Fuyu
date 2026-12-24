@@ -1,7 +1,7 @@
 pub mod account;
 pub mod local;
 
-use fuyu_contracts_ai::usage::Usage;
+use fuyu_contracts_ai::usage::{Problem, Source, Usage};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -46,13 +46,28 @@ pub async fn read(host: Host, facts: Facts, options: Options, mut state: State) 
         state.account = None;
         state.login = login;
     }
+    let Some(base) = account::address(&host, &dir).await else {
+        state.account = None;
+        state.pace = Pace::default();
+        state.usage = match login {
+            Some(_) => Some(Usage {
+                problem: Some(Problem::InsecureAddress),
+                ..local.unwrap_or_else(|| Usage {
+                    source: Source::Codex,
+                    ..Usage::default()
+                })
+            }),
+            None => local,
+        };
+        return state;
+    };
     let due = if options.manual && state.pace.failures == 0 {
         options.now - state.pace.tried_ms >= MINUTE / 2
     } else {
         options.now >= state.pace.next_ms
     };
     if due {
-        match account::read(&host, &dir, options.now).await {
+        match account::read(&host, &dir, &base, options.now).await {
             Some(Ok(found)) => {
                 state.account = Some(found);
                 state.pace.worked(options.now, TTL);

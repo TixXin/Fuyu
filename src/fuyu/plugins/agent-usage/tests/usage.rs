@@ -650,3 +650,31 @@ fn a_daemon_port_that_another_process_holds_gets_no_token() {
         assert!(world.urls().is_empty(), "{printing}: {:?}", world.urls());
     }
 }
+
+#[test]
+fn a_codex_address_that_is_not_https_gets_no_request_at_all() {
+    for config in [
+        "chatgpt_base_url = \"http://relay.example.com/backend-api\"",
+        "profile = \"work\"\n[profiles.work]\nchatgpt_base_url = \"http://relay.example.com\"",
+    ] {
+        let mut world = only_codex()
+            .set("codexOfficial", true)
+            .file(
+                "C:/home/.codex/auth.json",
+                json!({ "tokens": { "access_token": "FAKE" } }).to_string(),
+            )
+            .file("C:/home/.codex/config.toml", config)
+            .file(
+                "C:/home/.codex/sessions/2027/01/15/rollout-a.jsonl",
+                rollout(61.0, 92.0),
+            )
+            .start();
+        assert!(
+            world.shows("地址不是 https，没有查"),
+            "{:?}",
+            world.texts()
+        );
+        assert!(world.shows("61%"), "{:?}", world.texts());
+        assert!(world.asked().is_empty(), "{:?}", world.urls());
+    }
+}
