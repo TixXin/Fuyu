@@ -1,0 +1,136 @@
+use serde::{Deserialize, Serialize};
+
+use crate::Node;
+use crate::base::{Action, is_default};
+use crate::button::Button;
+use crate::text::Span;
+
+/// 列表的一行：左边一块，中间最多三行，右边一排，鼠标移上去才出现的按钮，展开后的子块。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Row {
+    /// 在这个列表里固定不变的编号。主程序按它认行，点击时带回来。
+    pub id: String,
+    /// 勾选框、状态灯、图标或缩略图。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead: Option<Box<Node>>,
+    pub title: Vec<Span>,
+    /// 第二行：几个小标和时间。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub meta: Vec<Node>,
+    /// 第三行：任意一块。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra: Option<Box<Node>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trail: Vec<Node>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub buttons: Vec<Button>,
+    /// 点整行。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on: Action,
+    /// 展开后放的东西；空着就不能展开。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<Node>,
+}
+
+pub fn row_item(id: impl Into<String>, title: impl Into<String>) -> Row {
+    Row { id: id.into(), title: vec![Span::new(title)], ..Row::default() }
+}
+
+impl Row {
+    pub fn lead(mut self, node: impl Into<Node>) -> Self {
+        self.lead = Some(Box::new(node.into()));
+        self
+    }
+
+    pub fn meta(mut self, node: impl Into<Node>) -> Self {
+        self.meta.push(node.into());
+        self
+    }
+
+    pub fn extra(mut self, node: impl Into<Node>) -> Self {
+        self.extra = Some(Box::new(node.into()));
+        self
+    }
+
+    pub fn trail(mut self, node: impl Into<Node>) -> Self {
+        self.trail.push(node.into());
+        self
+    }
+
+    pub fn button(mut self, button: Button) -> Self {
+        self.buttons.push(button);
+        self
+    }
+
+    pub fn on<T: Serialize>(mut self, act: T) -> Self {
+        self.on = Action::of(&act);
+        self
+    }
+}
+
+/// 一组行。组头和折叠归主程序：它照 `count` 算出每组占哪几行。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Group {
+    pub id: String,
+    pub title: String,
+    pub count: u32,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub collapsed: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Selection {
+    #[default]
+    None,
+    Single,
+}
+
+/// 列表。短的直接把行放进 `rows`；长的只报 `total`，主程序按范围要行。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct List {
+    /// 同一棵树里唯一。要行的时候用它指明是哪个列表。
+    pub id: String,
+    /// 不含组头的总行数。
+    pub total: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rows: Vec<Row>,
+    /// 分组时各组按顺序排，`count` 加起来等于 `total`。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<Group>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub selection: Selection,
+    /// `total` 是 0 时显示什么。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empty: Option<Box<Node>>,
+}
+
+/// 长列表：只报总数。
+pub fn list(id: impl Into<String>, total: u32) -> List {
+    List { id: id.into(), total, ..List::default() }
+}
+
+impl List {
+    /// 短列表：行直接带上，总数照行数算。
+    pub fn of(id: impl Into<String>, rows: impl IntoIterator<Item = Row>) -> Self {
+        let rows: Vec<Row> = rows.into_iter().collect();
+        Self { id: id.into(), total: u32::try_from(rows.len()).unwrap_or(u32::MAX), rows, ..Self::default() }
+    }
+
+    pub fn group(mut self, id: impl Into<String>, title: impl Into<String>, count: u32) -> Self {
+        self.groups.push(Group { id: id.into(), title: title.into(), count, collapsed: false });
+        self
+    }
+
+    pub fn empty(mut self, node: impl Into<Node>) -> Self {
+        self.empty = Some(Box::new(node.into()));
+        self
+    }
+}
+
+/// 按范围要行的回答：从第 `from` 行起的几行。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Rows {
+    pub from: u32,
+    pub rows: Vec<Row>,
+}

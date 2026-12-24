@@ -1,0 +1,147 @@
+use std::collections::BTreeSet;
+
+use crate::{Button, Field, List, Node, Row};
+
+/// 一棵树最多多少个节点。列表里直接带的行也算。
+pub const NODE_LIMIT: usize = 500;
+/// 一棵树写成 JSON 最多多少字节。
+pub const BYTE_LIMIT: usize = 256 * 1024;
+pub const DEPTH_LIMIT: usize = 12;
+/// 一个列表最多多少行。
+pub const LIST_LIMIT: u32 = 100_000;
+/// 一次最多要多少行。
+pub const ROWS_PER_ASK: u32 = 60;
+
+/// 树为什么不能画。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Broken {
+    TooManyNodes,
+    TooDeep,
+    TooManyRows,
+    /// 两个列表或输入框用了同一个 id。
+    DuplicateId(String),
+    /// 列表的行里又放了列表。
+    NestedList,
+    /// 能点的东西没有读屏名字。
+    Unnamed(&'static str),
+}
+
+impl std::fmt::Display for Broken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Broken::TooManyNodes => write!(f, "界面超过 {NODE_LIMIT} 个节点"),
+            Broken::TooDeep => write!(f, "界面超过 {DEPTH_LIMIT} 层"),
+            Broken::TooManyRows => write!(f, "列表超过 {LIST_LIMIT} 行"),
+            Broken::DuplicateId(id) => write!(f, "两个控件用了同一个 id：{id}"),
+            Broken::NestedList => write!(f, "列表的行里不能再放列表"),
+            Broken::Unnamed(kind) => write!(f, "能点的{kind}没有读屏名字"),
+        }
+    }
+}
+
+impl std::error::Error for Broken {}
+
+struct Walk {
+    nodes: usize,
+    ids: BTreeSet<String>,
+}
+
+/// 检查一棵树能不能画。字节上限另在收到 JSON 时查。
+pub fn check(root: &Node) -> Result<(), Broken> {
+    Walk { nodes: 0, ids: BTreeSet::new() }.node(root, 1, false)
+}
+
+/// 检查按范围要回来的行。
+pub fn check_rows(rows: &[Row]) -> Result<(), Broken> {
+    if rows.len() > ROWS_PER_ASK as usize {
+        return Err(Broken::TooManyRows);
+    }
+    let mut walk = Walk { nodes: 0, ids: BTreeSet::new() };
+    rows.iter().try_for_each(|row| walk.row(row, 1))
+}
+
+impl Walk {
+    fn id(&mut self, id: &str) -> Result<(), Broken> {
+        if self.ids.insert(id.to_owned()) { Ok(()) } else { Err(Broken::DuplicateId(id.to_owned())) }
+    }
+
+    fn all(&mut self, nodes: &[Node], depth: usize, in_row: bool) -> Result<(), Broken> {
+        nodes.iter().try_for_each(|node| self.node(node, depth, in_row))
+    }
+
+    fn maybe(&mut self, node: Option<&Node>, depth: usize, in_row: bool) -> Result<(), Broken> {
+        node.map_or(Ok(()), |node| self.node(node, depth, in_row))
+    }
+
+    fn button(&mut self, button: &Button) -> Result<(), Broken> {
+        if button.label.is_empty() && button.name.is_empty() { Err(Broken::Unnamed("按钮")) } else { Ok(()) }
+    }
+
+    fn row(&mut self, row: &Row, depth: usize) -> Result<(), Broken> {
+        self.count()?;
+        if !row.on.is_empty() && row.title.iter().all(|span| span.text.is_empty()) {
+            return Err(Broken::Unnamed("行"));
+        }
+        self.maybe(row.lead.as_deref(), depth + 1, true)?;
+        self.all(&row.meta, depth + 1, true)?;
+        self.maybe(row.extra.as_deref(), depth + 1, true)?;
+        self.all(&row.trail, depth + 1, true)?;
+        row.buttons.iter().try_for_each(|button| self.button(button))?;
+        self.all(&row.children, depth + 1, true)
+    }
+
+    fn list(&mut self, list: &List, depth: usize, in_row: bool) -> Result<(), Broken> {
+        if in_row {
+            return Err(Broken::NestedList);
+        }
+        self.id(&list.id)?;
+        if list.total > LIST_LIMIT {
+            return Err(Broken::TooManyRows);
+        }
+        list.rows.iter().try_for_each(|row| self.row(row, depth + 1))?;
+        self.maybe(list.empty.as_deref(), depth + 1, false)
+    }
+
+    fn count(&mut self) -> Result<(), Broken> {
+        self.nodes += 1;
+        if self.nodes > NODE_LIMIT { Err(Broken::TooManyNodes) } else { Ok(()) }
+    }
+
+    fn node(&mut self, node: &Node, depth: usize, in_row: bool) -> Result<(), Broken> {
+        if depth > DEPTH_LIMIT {
+            return Err(Broken::TooDeep);
+        }
+        self.count()?;
+        match node {
+            Node::Stack(stack) => {
+                if !stack.on.is_empty() && stack.name.is_empty() {
+                    return Err(Broken::Unnamed("区块"));
+                }
+                self.all(&stack.children, depth + 1, in_row)
+            }
+            Node::Button(button) => self.button(button),
+            Node::Empty(empty) => empty.action.as_deref().map_or(Ok(()), |button| self.button(button)),
+            Node::Toggle(toggle) if toggle.label.is_empty() => Err(Broken::Unnamed("开关")),
+            Node::Choice(choice) if choice.name.is_empty() => Err(Broken::Unnamed("选项组")),
+            Node::Select(select) if select.name.is_empty() => Err(Broken::Unnamed("下拉")),
+            Node::Slider(slider) if slider.name.is_empty() => Err(Broken::Unnamed("滑条")),
+            Node::Input(input) => {
+                if input.name.is_empty() {
+                    return Err(Broken::Unnamed("输入框"));
+                }
+                self.id(&input.key)?;
+                self.maybe(input.before.as_deref(), depth + 1, in_row)?;
+                self.maybe(input.after.as_deref(), depth + 1, in_row)
+            }
+            Node::Form(form) => {
+                let fields: Vec<&Field> = form.sections.iter().flat_map(|section| &section.rows).collect();
+                if fields.iter().any(|field| field.title.is_empty()) {
+                    return Err(Broken::Unnamed("表单行"));
+                }
+                fields.iter().try_for_each(|_| self.count())
+            }
+            Node::List(list) => self.list(list, depth, in_row),
+            _ => Ok(()),
+        }
+    }
+}

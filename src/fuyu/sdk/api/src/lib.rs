@@ -1,0 +1,21 @@
+//! 插件和浮屿之间的约定：服务怎么声明、出错怎么说、两边传什么消息、清单写什么。
+
+mod contract;
+mod macros;
+mod manifest;
+mod message;
+mod surface;
+
+pub use contract::{
+    BoxFuture, Caller, Contract, Failure, Give, Out, Parts, Shared, Signal, SignalKind, Wire, decode, encode,
+};
+pub use manifest::{Command, Manifest, PointEntry, Setting, SettingKind, Words};
+pub use message::{
+    Edit, Inbound, Outbound, PROTOCOL, Ready, Start, Unknown, UserAct, raw, read_batch,
+};
+pub use surface::{Frame, Point, Surface};
+
+pub use fuyu_view as view;
+
+#[doc(hidden)]
+pub use serde_json::value::RawValue;
