@@ -1,2 +1,114 @@
 [page]
-empty = "没有新消息"
+title = "消息"
+all = "全部"
+unread = "{n} 条未读"
+list = "消息列表"
+by-source = "按来源看"
+choose = "选一条，在这里看内容"
+empty = "都看完了"
+empty-hint = "来了新消息会显示在这里"
+today = "今天收到 {n} 条，最后一条 {time} 来自{source}"
+nothing-here = "这个来源没有消息"
+no-sources = "还没有打开任何消息来源"
+no-sources-hint = "在设置里打开 QQ、微信或别的聊天软件"
+locked = "电脑锁着"
+locked-hint = "解锁后再看消息"
+
+[bucket]
+recent = "刚刚"
+today = "今天早些"
+yesterday = "昨天"
+earlier = "更早"
+
+[item]
+hint = "有新消息"
+count = "{n} 条未读"
+thread = "{n} 条"
+no-words = "只知道有新消息，看不到内容"
+
+[action]
+open = "打开"
+open-in = "打开{source}"
+copy = "复制内容"
+copy-code = "复制 {code}"
+drop = "从这里去掉"
+see = "标为已读"
+see-all = "全部已读，只在浮屿里算"
+clear = "清空这里的消息"
+clear-sure = "确定清空"
+sources = "消息来源"
+settings = "去设置打开"
+back = "返回"
+more = "更多"
+
+[banner]
+title = "{source} · {title}"
+more = "还有 {n} 条"
+with-more = "{body}（{more}）"
+locked = "收到 {n} 条新消息"
+locked-one = "收到 1 条新消息"
+
+[bar]
+new = "新"
+unread = "{n} 条未读消息"
+
+[said]
+copied = "已复制"
+copy-failed = "没复制成，再试一次"
+in-tray = "{source}收在托盘里，请从托盘图标打开"
+not-found = "没找到{source}，请自己打开它"
+ask-failed = "没问成，请到系统设置里允许"
+ask-busy = "已经在问了，看看屏幕上弹出的窗口"
+
+[access]
+windows-title = "还读不到别的软件的通知"
+windows-undecided = "要先让 Windows 允许浮屿读通知。点「请求允许」，在弹出的窗口里选「是」。"
+windows-denied = "Windows 没有允许浮屿读通知。打开「设置 → 隐私和安全性 → 通知」（Windows 10 是「设置 → 隐私 → 通知」），打开「通知访问权限」和「允许应用访问通知」，再在下面的列表里允许浮屿。允许后这里会自己恢复，不用重开。"
+windows-unsupported = "现在读不到 Windows 的通知，也可能是这台电脑的 Windows 不支持。能读到时这里会自己恢复，微信的提醒不受影响。"
+mac-title = "还读不到聊天软件的未读数"
+mac-undecided = "未读数在程序坞的图标上，要先允许浮屿使用辅助功能。点「请求允许」，再在「系统设置 → 隐私与安全性 → 辅助功能」里打开浮屿。"
+mac-denied = "在「系统设置 → 隐私与安全性 → 辅助功能」里打开浮屿，开一次所有聊天软件都能用。打开后这里会自己恢复，不用重开。"
+mac-unsupported = "这台 Mac 读不到程序坞上的未读数。"
+ask = "请求允许"
+open-settings = "打开系统设置"
+
+[panel]
+title = "消息来源"
+no-access = "等系统允许"
+apps = "其他应用的通知"
+apps-hint = "勾上的应用发 Windows 通知时，浮屿也提醒你。内容只留在内存里，不保存。"
+apps-mac = "Mac 不让别的软件读通知，所以这里只有聊天软件的未读数。"
+none-yet = "最近还没有别的应用发过通知。等它发过一次，再来这里勾上。"
+not-lately = "最近没发过通知"
+full = "最多勾 {n} 个，去掉一个才能再加"
+
+[sees]
+words = "能看到发送人和内容"
+mentions = "群里 @ 你的能看到内容"
+hint = "只提示有新消息"
+count = "只知道未读数变多了"
+
+[source]
+qq = "QQ"
+wechat = "微信"
+telegram = "Telegram"
+discord = "Discord"
+whatsapp = "WhatsApp"
+tim = "TIM"
+feishu = "飞书"
+dingtalk = "钉钉"
+wecom = "企业微信"
+line = "LINE"
+
+[how]
+mac = "看的是程序坞图标上的未读数，数字变多时提醒。要这个软件开着，读不到是谁、说了什么。"
+qq = "从 Windows 通知里读发送人和内容。要 QQ 登录着，并打开了系统通知。"
+wechat = "微信不发 Windows 通知，浮屿只看得到任务栏图标在闪，所以只提示有新消息，不知道是谁、有几条。"
+telegram = "Telegram 默认用自己的弹窗，浮屿只看得到任务栏在闪。在 Telegram 的「Settings → Notifications and Sounds」里打开「Use Windows notifications」，就能看到发送人和内容。"
+discord = "从 Windows 通知里读发送人和内容。看不到时，在 Windows「设置 → 系统 → 通知」里允许 Discord，再在 Discord「用户设置 → 通知」里打开桌面通知。"
+whatsapp = "从 Windows 通知里读发送人和内容。看不到时，在 WhatsApp「设置 → 通知」里打开「显示预览」，再在 Windows「设置 → 系统 → 通知」里允许 WhatsApp。"
+tim = "TIM 只用自己的弹窗，浮屿只看得到任务栏在闪，所以只提示有新消息。TIM 里没有能改的设置。"
+feishu = "从 Windows 通知里读发送人和内容。看不到时，在 Windows「设置 → 系统 → 通知」里允许飞书，再在飞书「设置 → 通知」里打开横幅通知和消息内容。"
+dingtalk = "钉钉只给群里 @ 你的消息发 Windows 通知，这类能看到内容。别的消息只看得到任务栏在闪。"
+wecom = "企业微信只用自己的弹窗，浮屿只看得到任务栏在闪，所以只提示有新消息。企业微信里没有能改的设置。"
+line = "LINE 默认用自己的弹窗，浮屿只看得到任务栏在闪。在 LINE「设置 → 提醒」里改用 Windows 通知并显示消息内容，再在 Windows「设置 → 系统 → 通知」里允许 LINE，就能看到发送人和内容。"
