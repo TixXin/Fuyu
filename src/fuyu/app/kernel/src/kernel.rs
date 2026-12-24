@@ -17,6 +17,7 @@ use serde_json::{Value, value::RawValue};
 use tokio::{runtime::Handle, sync::oneshot, time::Instant};
 
 use crate::{
+    ahead::Ahead,
     board::{Board, Placed},
     cause::Cause,
     files,
@@ -142,6 +143,7 @@ impl Kernel {
             records: AtomicBool::new(false),
             hunting: tokio::sync::Mutex::default(),
             systems: Mutex::new(Systems::default()),
+            ahead: Ahead::default(),
             book: Mutex::new(Book {
                 roster,
                 keys,

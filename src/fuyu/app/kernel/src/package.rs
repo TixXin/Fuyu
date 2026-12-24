@@ -64,6 +64,11 @@ impl Package {
                 .any(|folder| rooted(folder).is_some_and(|folder| folder.exists()))
     }
 
+    pub fn listens(&self) -> impl Iterator<Item = &str> {
+        let listens = self.manifest.extra.get("listens").and_then(Value::as_array);
+        listens.into_iter().flatten().filter_map(Value::as_str)
+    }
+
     pub fn is_cache(&self, inner: &Path) -> bool {
         let caches = self.manifest.extra.get("cache").and_then(Value::as_array);
         caches.is_some_and(|caches| {

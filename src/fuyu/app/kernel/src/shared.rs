@@ -17,6 +17,7 @@ use tokio::{
 
 use crate::{
     Status, Tells,
+    ahead::Ahead,
     board::Board,
     caught::caught,
     cause::Cause,
@@ -69,6 +70,7 @@ pub(crate) struct Shared {
     pub records: AtomicBool,
     pub hunting: tokio::sync::Mutex<()>,
     pub systems: Mutex<Systems>,
+    pub ahead: Ahead,
     pub book: Mutex<Book>,
     pub runtime: Handle,
     pub setting: Mutex<()>,

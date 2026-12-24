@@ -386,6 +386,58 @@ async fn a_folder_that_is_not_a_plugin_changes_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn what_a_plugin_listens_to_is_listened_to_before_it_starts_and_while_it_is_on() {
+    struct Held(Arc<Mutex<i32>>);
+    impl Drop for Held {
+        fn drop(&mut self) {
+            *lock(&self.0) -= 1;
+        }
+    }
+    let world = World::new();
+    let count = Arc::new(Mutex::new(0));
+    let (now, at_start) = (Arc::clone(&count), Arc::new(Mutex::new(Vec::new())));
+    let start = |ctx: &mut app_kernel::Ctx| {
+        ctx.listens("copies", move || {
+            *lock(&now) += 1;
+            Ok(Held(Arc::clone(&now)))
+        });
+        Ok(())
+    };
+    world.kernel.system("copies", |_| {}, start).unwrap();
+    let (now, seen) = (Arc::clone(&count), Arc::clone(&at_start));
+    world.fakes.script("quiet", move || {
+        lock(&seen).push(*lock(&now));
+        quiet()
+    });
+    let listens = "listens = [\"copies\"]";
+    for id in ["@a/one", "@a/two"] {
+        world.install(id, "quiet", listens).await;
+        world.up(id).await;
+    }
+    assert_eq!(*lock(&at_start), [1, 1]);
+    let newer = world.package("@a/one", "2.0.0", "quiet", listens);
+    let kernel = &world.kernel;
+    kernel.install(newer, false, Patience::User).await.unwrap();
+    assert_eq!(*lock(&count), 1);
+    kernel
+        .turn_off("@a/one", app_kernel::Why::User)
+        .await
+        .unwrap();
+    assert_eq!(*lock(&count), 1);
+    kernel.uninstall("@a/two", false).await.unwrap();
+    assert_eq!(*lock(&count), 0);
+    kernel.turn_on("@a/one").await.unwrap();
+    assert_eq!(*lock(&count), 1);
+    let newest = world.package("@a/one", "3.0.0", "quiet", "");
+    kernel.install(newest, false, Patience::User).await.unwrap();
+    assert_eq!(*lock(&count), 0);
+    let odd = "listens = [\"nothing-like-it\"]";
+    world.install("@a/odd", "quiet", odd).await;
+    world.up("@a/odd").await;
+    assert!(world.trouble("nothing-like-it is not listened to"));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_damaged_or_unwanted_plugin_does_not_hold_up_the_rest() {
     let world = world(fake::quick()).await;
     world.fakes.script("quiet", quiet);

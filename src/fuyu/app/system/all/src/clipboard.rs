@@ -17,7 +17,7 @@ pub fn clipboard(kernel: &Kernel, folder: PathBuf, blobs: Blobs) -> Result<Clipb
         tracer(kernel),
     );
     let service = Arc::new(ClipboardService(clipboard.clone()));
-    let (released, watched) = (clipboard.clone(), clipboard.clone());
+    let (released, watched, ahead) = (clipboard.clone(), clipboard.clone(), clipboard.clone());
     kernel.system(
         "clipboard",
         move |plugin| released.release(plugin),
@@ -26,6 +26,9 @@ pub fn clipboard(kernel: &Kernel, folder: PathBuf, blobs: Blobs) -> Result<Clipb
                 .own(ClipboardV1::watch(), move |caller, watch, out| {
                     watched.watch(reply::owner(&caller), watch, out)
                 });
+            ctx.listens("clipboard", move || {
+                ahead.keep_listening().map_err(|error| error.message)
+            });
             Ok(())
         },
     )?;

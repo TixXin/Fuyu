@@ -10,7 +10,10 @@ use fuyu_api::{
 };
 use serde::{Serialize, de::DeserializeOwned};
 
-use crate::caught::words;
+use crate::{
+    ahead::{Held, Listener},
+    caught::words,
+};
 
 type Source = Arc<
     dyn Fn(Caller, &[u8], Parts) -> Result<BoxFuture<'static, Result<(), Failure>>, Failure>
@@ -40,6 +43,7 @@ struct Module {
 pub(crate) struct Systems {
     pub wires: HashMap<&'static str, Arc<dyn Wire>>,
     pub sources: HashMap<(&'static str, &'static str), Sourced>,
+    pub listeners: HashMap<&'static str, Listener>,
     modules: Vec<Module>,
 }
 
@@ -62,6 +66,7 @@ impl Systems {
         Ok(Self {
             wires: ctx.wires,
             sources: ctx.sources,
+            listeners: ctx.listeners,
             modules: vec![module],
         })
     }
@@ -76,6 +81,7 @@ impl Systems {
         }
         self.wires.extend(other.wires);
         self.sources.extend(other.sources);
+        self.listeners.extend(other.listeners);
         self.modules.extend(other.modules);
         Ok(())
     }
@@ -119,6 +125,7 @@ pub(crate) fn forget_all(forgets: Vec<(String, Forget)>, plugin: &str) -> Vec<St
 pub struct Ctx {
     wires: HashMap<&'static str, Arc<dyn Wire>>,
     sources: HashMap<(&'static str, &'static str), Sourced>,
+    listeners: HashMap<&'static str, Listener>,
     close_files: Vec<PerPlugin>,
     forget: Vec<Forget>,
 }
@@ -135,6 +142,15 @@ impl Ctx {
 
     pub fn close_files(&mut self, close: impl Fn(&str) + Send + Sync + 'static) {
         self.close_files.push(Box::new(close));
+    }
+
+    pub fn listens<G: Send + 'static>(
+        &mut self,
+        name: &'static str,
+        listen: impl Fn() -> Result<G, String> + Send + Sync + 'static,
+    ) {
+        let listen = move || listen().map(|held| Box::new(held) as Held);
+        self.listeners.insert(name, Arc::new(listen));
     }
 
     pub fn forget(&mut self, forget: impl Fn(&str) -> Result<(), String> + Send + Sync + 'static) {

@@ -95,6 +95,7 @@ impl Shared {
             self.holder_changed();
             return;
         }
+        self.listen_ahead();
         let _ = unit.tx.send(Msg::On {
             package,
             start: true,
@@ -120,6 +121,7 @@ impl Shared {
                 .provider_changed(&|name| name == service, now.as_deref());
             self.nudge(nudged);
         }
+        self.listen_ahead();
         self.tell(News::Commands);
     }
 
