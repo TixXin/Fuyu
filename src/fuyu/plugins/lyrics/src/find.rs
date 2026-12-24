@@ -5,6 +5,7 @@ use fuyu_plugin::Handle;
 use fuyu_plugin::api::Caller;
 use fuyu_system_base::timer::Timer;
 use fuyu_system_data::fs::Fs;
+use fuyu_system_data::text::Text;
 use fuyu_system_machine::secrets::{List, Secrets};
 use fuyu_system_net::net::Net;
 
@@ -12,6 +13,7 @@ use crate::cache::{self, Hit, Known};
 use crate::found::Found;
 use crate::matching::{cache_key, title_fallback_eligible};
 use crate::online::{Outcome, Query, Trouble, apple, kugou, lrclib, netease, qq};
+use crate::simple::Simple;
 use crate::sources::{self, Added, Shared, lock};
 use crate::{Act, kugou_cache, local};
 
@@ -57,6 +59,7 @@ pub struct Finder {
     pub fs: Arc<dyn Fs>,
     pub secrets: Arc<dyn Secrets>,
     pub timer: Arc<dyn Timer>,
+    pub text: Arc<dyn Text>,
     pub book: Shared,
     pub developer: apple::Developer,
     pub handle: Handle<Act>,
@@ -126,19 +129,19 @@ fn query_of(song: &Song) -> Query {
 }
 
 impl Finder {
-    async fn at(&self, site: Site, query: &Query, by_title: bool) -> Outcome<Option<Found>> {
+    async fn at(&self, simple: &Simple, site: Site, query: &Query, by_title: bool) -> Outcome<Option<Found>> {
         match site {
-            Site::Apple => apple::fetch(&self.net, query, &self.developer).await,
-            Site::Kugou => kugou::fetch(&self.net, query, by_title).await,
-            Site::Qq => qq::fetch(&self.net, query, by_title).await,
-            Site::Netease => netease::fetch(&self.net, query, by_title).await,
-            Site::Lrclib => lrclib::fetch(&self.net, query, by_title).await,
+            Site::Apple => apple::fetch(&self.net, simple, query, &self.developer).await,
+            Site::Kugou => kugou::fetch(&self.net, simple, query, by_title).await,
+            Site::Qq => qq::fetch(&self.net, simple, query, by_title).await,
+            Site::Netease => netease::fetch(&self.net, simple, query, by_title).await,
+            Site::Lrclib => lrclib::fetch(&self.net, simple, query, by_title).await,
         }
     }
 
-    async fn ask(&self, search: &mut Search, sites: Vec<Site>, query: &Query, words_first: bool, by_title: bool) -> bool {
+    async fn ask(&self, simple: &Simple, search: &mut Search, sites: Vec<Site>, query: &Query, words_first: bool, by_title: bool) -> bool {
         for site in sites {
-            match self.at(site, query, by_title).await {
+            match self.at(simple, site, query, by_title).await {
                 Ok(Some(lines)) => {
                     let (has_words, pure_music) = (lines.has_words(), lines.is_pure_music());
                     let hit = Hit { source: site.id().to_owned(), lines };
@@ -167,7 +170,7 @@ impl Finder {
         names.is_ok_and(|names| names.names.iter().any(|name| name == apple::TOKEN))
     }
 
-    async fn online(&self, search: &mut Search, wishes: &Wishes, wanted: &Wanted, query: &Query) {
+    async fn online(&self, simple: &Simple, search: &mut Search, wishes: &Wishes, wanted: &Wanted, query: &Query) {
         let apple = wishes.apple && apple::plays(&wanted.app) && self.has_apple_token().await;
         let key = key_of(query, wishes.chinese, apple);
         let kept = cache::get(&*self.fs, &key, wanted.now_ms).await;
@@ -184,9 +187,9 @@ impl Finder {
             _ => {}
         }
         let mut asked = Search::default();
-        let found = self.ask(&mut asked, order(query, wishes.chinese, apple), query, wishes.chinese, false).await;
+        let found = self.ask(simple, &mut asked, order(query, wishes.chinese, apple), query, wishes.chinese, false).await;
         if !found && !query.artist.is_empty() && title_fallback_eligible(&query.title) {
-            self.ask(&mut asked, order(query, wishes.chinese, false), query, wishes.chinese, true).await;
+            self.ask(simple, &mut asked, order(query, wishes.chinese, false), query, wishes.chinese, true).await;
         }
         if let (None, Known::Found(hit)) = (&asked.hit, kept) {
             search.hit = Some(hit);
@@ -225,20 +228,24 @@ impl Finder {
         if query.title.is_empty() {
             return search;
         }
+        let simple = Simple::new(Arc::clone(&self.text), Arc::clone(&self.timer));
         self.ask_plugins(&mut search, wanted, true).await;
         let (title, artist) = (query.title.as_str(), query.artist.as_str());
         if search.hit.is_none() && !wishes.folder.trim().is_empty() {
-            let found = local::find(&*self.fs, &wishes.folder, title, artist).await;
+            let found = local::find(&*self.fs, &simple, &wishes.folder, title, artist).await;
             search.hit = found.map(|lines| Hit { source: LOCAL.to_owned(), lines });
         }
         if search.hit.is_none() && wishes.online && wishes.chinese && wishes.on_windows {
-            let found = kugou_cache::find(&*self.fs, title, artist, query.duration_ms).await;
+            let found = kugou_cache::find(&*self.fs, &simple, query.playing()).await;
             search.hit = found.map(|lines| Hit { source: KUGOU_LOCAL.to_owned(), lines });
         }
         if search.hit.is_none() && wishes.online {
-            self.online(&mut search, wishes, wanted, &query).await;
+            self.online(&simple, &mut search, wishes, wanted, &query).await;
         }
         self.ask_plugins(&mut search, wanted, false).await;
+        if let Some(hit) = &mut search.hit {
+            simple.show(&mut hit.lines.lines, title, artist).await;
+        }
         for trouble in &search.troubles {
             eprintln!("{trouble}");
         }

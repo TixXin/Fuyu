@@ -35,7 +35,7 @@ icon = "assets/icon.svg"
 categories = ["media"]
 keywords = ["lyrics", "lrc", "karaoke", "歌词", "逐字"]
 provides = ["lyrics/v1", "lyrics.source/v1"]
-uses = ["media/v1", "net/v1", "fs/v1", "secrets/v1", "timer/v1", "island/v1"]
+uses = ["media/v1", "net/v1", "fs/v1", "secrets/v1", "timer/v1", "island/v1", "text/v1"]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "歌词", en = "Lyrics" }, height = 400 },
   { kind = "island.collapsed/v2", id = "line", title = { zh = "正在唱的歌词", en = "The line being sung" } },

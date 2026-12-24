@@ -1,6 +1,7 @@
 use lyrics::format::lrc;
 use lyrics::online::lrclib::{Record, best_match};
 use lyrics::online::{Query, amll, apple, encoded, kugou, netease, qq};
+use lyrics::simple::Names;
 use serde_json::{Value, json};
 
 use crate::desk::{Desk, playing, song};
@@ -23,9 +24,9 @@ fn lrclib_records_must_be_the_same_track() {
         record("渡口", "阿禾", 269.5, Some("closest")),
         record("渡口", "阿禾", 269.0, None),
     ];
-    assert_eq!(best_match(&records, &query("渡口", "阿禾", 269_000), false), Some("closest"));
-    assert_eq!(best_match(&records, &query("纸船", "阿禾", 269_000), false), None);
-    assert_eq!(best_match(&records, &query("渡口", "阿禾", 200_000), false), None);
+    assert_eq!(best_match(&records, &query("渡口", "阿禾", 269_000), &Names::default(), false), Some("closest"));
+    assert_eq!(best_match(&records, &query("纸船", "阿禾", 269_000), &Names::default(), false), None);
+    assert_eq!(best_match(&records, &query("渡口", "阿禾", 200_000), &Names::default(), false), None);
 }
 
 #[test]
@@ -33,9 +34,9 @@ fn a_track_named_in_simplified_prefers_simplified_lyrics() {
     let records =
         [record("余香", "张小九", 230.0, Some("把燈點亮 等風來 讓雲飄過")), record("余香", "张小九", 232.0, Some("把灯点亮 等风来"))];
     for duration in [0, 230_000] {
-        assert_eq!(best_match(&records, &query("余香", "张小九", duration), false), Some("把灯点亮 等风来"));
+        assert_eq!(best_match(&records, &query("余香", "张小九", duration), &Names::default(), false), Some("把灯点亮 等风来"));
     }
-    assert!(best_match(&records[..1], &query("余香", "张小九", 0), false).is_some());
+    assert!(best_match(&records[..1], &query("余香", "张小九", 0), &Names::default(), false).is_some());
 }
 
 #[test]
@@ -45,16 +46,16 @@ fn netease_songs_are_ranked_and_named_by_id() {
         { "id": 2, "name": "余香", "artists": [{ "name": "张小九" }, { "name": "远Z" }], "duration": 228_816 },
         { "id": 3, "name": "余香", "ar": [{ "name": "张小九" }], "dt": 246_019 },
     ] } });
-    assert_eq!(netease::ranked_songs(&search, &query("余香", "张小九", 246_000), false), [3]);
-    assert_eq!(netease::ranked_songs(&search, &query("余香", "张小九", 0), false), [2, 3]);
-    assert!(netease::ranked_songs(&search, &query("纸船", "阿禾", 0), false).is_empty());
+    assert_eq!(netease::ranked_songs(&search, &query("余香", "张小九", 246_000), &Names::default(), false), [3]);
+    assert_eq!(netease::ranked_songs(&search, &query("余香", "张小九", 0), &Names::default(), false), [2, 3]);
+    assert!(netease::ranked_songs(&search, &query("纸船", "阿禾", 0), &Names::default(), false).is_empty());
     assert_eq!(netease::track_id(Some("NCM-487885426")), Some(487_885_426));
     assert_eq!([Some("QQ-123"), Some("NCM-x"), None].map(netease::track_id), [None; 3]);
     let fallback = json!({ "result": { "songs": [
         { "id": 21, "name": "半生半醉半愚昧", "ar": [{ "name": "DJ大大怪" }], "dt": 201_090 },
         { "id": 22, "name": "半生半醉半愚昧", "ar": [{ "name": "DJ大大怪" }], "dt": 182_695 },
     ] } });
-    assert_eq!(netease::ranked_songs(&fallback, &query("半生半醉半愚昧", "泽桐", 184_000), true), [22]);
+    assert_eq!(netease::ranked_songs(&fallback, &query("半生半醉半愚昧", "泽桐", 184_000), &Names::default(), true), [22]);
     assert!(netease::check(&json!({ "code": 200 })).is_ok() && netease::check(&json!({})).is_ok());
     assert!(netease::check(&json!({ "code": 406, "msg": "操作频繁" })).is_err());
 }
@@ -87,8 +88,8 @@ fn kugou_songs_are_ranked_and_refusals_seen() {
         { "hash": "child", "songname": "半生半醉半愚昧 (童声版)", "singername": "江小六", "duration": 176 },
         { "hash": "plain", "songname": "半生半醉半愚昧", "singername": "张小健", "duration": 183 },
     ] } });
-    assert!(kugou::ranked_songs(&search, &query("半生半醉半愚昧", "泽桐", 184_000), false).is_empty());
-    let by_title = kugou::ranked_songs(&search, &query("半生半醉半愚昧", "泽桐", 184_000), true);
+    assert!(kugou::ranked_songs(&search, &query("半生半醉半愚昧", "泽桐", 184_000), &Names::default(), false).is_empty());
+    let by_title = kugou::ranked_songs(&search, &query("半生半醉半愚昧", "泽桐", 184_000), &Names::default(), true);
     assert_eq!(by_title, [("plain".to_owned(), 183_000), ("dj".to_owned(), 183_000)]);
 }
 
@@ -99,10 +100,10 @@ fn qq_songs_come_from_either_list_and_bad_ids_are_left_out() {
         { "songmid": "001abc", "songname": "渡口", "singer": [{ "name": "阿禾" }], "interval": 269 },
         { "songmid": "bad&mid", "songname": "渡口", "singer": [{ "name": "阿禾" }], "interval": 269 },
     ] } } });
-    assert_eq!(qq::ranked_songs(&search, &query("渡口", "阿禾", 269_500), false), ["001abc"]);
-    assert!(qq::ranked_songs(&json!({}), &query("渡口", "阿禾", 0), false).is_empty());
+    assert_eq!(qq::ranked_songs(&search, &query("渡口", "阿禾", 269_500), &Names::default(), false), ["001abc"]);
+    assert!(qq::ranked_songs(&json!({}), &query("渡口", "阿禾", 0), &Names::default(), false).is_empty());
     let smartbox = json!({ "code": 0, "data": { "song": { "itemlist": [{ "mid": "002B0", "name": "渡口", "singer": "阿禾" }] } } });
-    assert_eq!(qq::ranked_songs(&smartbox, &query("渡口", "阿禾", 140_000), false), ["002B0"]);
+    assert_eq!(qq::ranked_songs(&smartbox, &query("渡口", "阿禾", 140_000), &Names::default(), false), ["002B0"]);
     assert!(qq::check(&smartbox).is_ok() && qq::check(&json!({ "code": 2001 })).is_err());
 }
 
@@ -154,10 +155,10 @@ fn apple_picks_the_same_song_with_lyrics_and_the_closest_length() {
         apple_song("4", "纸船", 269_000, Some(true)),
         apple_song("5/..", "渡口", 269_500, Some(true)),
     ]);
-    assert_eq!(apple::best_song(&found, &query("渡口", "阿禾", 269_500)).as_deref(), Some("3"));
+    assert_eq!(apple::best_song(&found, &query("渡口", "阿禾", 269_500), &Names::default()).as_deref(), Some("3"));
     let instrumental = results(vec![apple_song("5", "渡口", 269_000, Some(false))]);
-    assert_eq!(apple::best_song(&instrumental, &query("渡口", "阿禾", 269_000)).as_deref(), Some("5"));
-    assert_eq!(apple::best_song(&json!({}), &query("渡口", "阿禾", 0)), None);
+    assert_eq!(apple::best_song(&instrumental, &query("渡口", "阿禾", 269_000), &Names::default()).as_deref(), Some("5"));
+    assert_eq!(apple::best_song(&json!({}), &query("渡口", "阿禾", 0), &Names::default()), None);
 }
 
 const TTML: &str = r#"<tt><body><div><p begin="00:10.000" end="00:12.000"><span begin="00:10.000" end="00:11.000">灯塔</span><span begin="00:11.000" end="00:12.000">数着船</span></p></div></body></tt>"#;

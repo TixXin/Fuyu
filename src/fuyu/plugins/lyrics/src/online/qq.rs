@@ -3,9 +3,10 @@ use std::sync::Arc;
 use fuyu_system_net::net::Net;
 use serde_json::{Value, json as object};
 
-use super::{Ask, Outcome, Query, address, json, names, trouble};
+use super::{Ask, Outcome, Query, address, json, singers, trouble};
 use crate::format::{lrc, qrc, qrc_cipher};
 use crate::found::{Found, translate};
+use crate::simple::{Names, Simple};
 
 const WHO: &str = "QQ Music";
 const SMARTBOX: &str = "https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg";
@@ -17,23 +18,23 @@ fn mid(value: &Value) -> Option<String> {
     (!mid.is_empty() && mid.bytes().all(|byte| byte.is_ascii_alphanumeric())).then(|| mid.to_owned())
 }
 
-pub fn ranked_songs(search: &Value, query: &Query, by_title: bool) -> Vec<String> {
+pub fn ranked_songs(search: &Value, query: &Query, names: &Names, by_title: bool) -> Vec<String> {
     let found = &search["data"]["song"];
     let items = found["itemlist"].as_array().into_iter().flatten();
     let items = items.filter_map(|song| {
         let singer = song["singer"].as_str().unwrap_or_default().to_owned();
         Some((song["name"].as_str()?, singer, 0, mid(&song["mid"])?))
     });
-    let ranked = query.ranked(items, by_title);
+    let ranked = query.ranked(items, names, by_title);
     if !ranked.is_empty() {
         return ranked;
     }
     let listed = found["list"].as_array().into_iter().flatten();
     let listed = listed.filter_map(|song| {
         let length = song["interval"].as_i64().unwrap_or(0).saturating_mul(1000);
-        Some((song["songname"].as_str()?, names(&song["singer"])?, length, mid(&song["songmid"])?))
+        Some((song["songname"].as_str()?, singers(&song["singer"])?, length, mid(&song["songmid"])?))
     });
-    query.ranked(listed, by_title)
+    query.ranked(listed, names, by_title)
 }
 
 pub fn check(search: &Value) -> Outcome<()> {
@@ -81,10 +82,10 @@ async fn ask(net: &Arc<dyn Net>, base: &str, query: &[(&str, &str)]) -> Outcome<
     }
 }
 
-async fn search(net: &Arc<dyn Net>, keyword: &str, query: &Query, by_title: bool) -> Outcome<Vec<String>> {
+async fn search(net: &Arc<dyn Net>, simple: &Simple, keyword: &str, query: &Query, by_title: bool) -> Outcome<Vec<String>> {
     let answer = ask(net, SMARTBOX, &[("key", keyword), ("format", "json")]).await?;
     check(&answer)?;
-    Ok(ranked_songs(&answer, query, by_title))
+    Ok(simple.settled(|names| ranked_songs(&answer, query, names, by_title)).await)
 }
 
 async fn download(net: &Arc<dyn Net>, mid: &str, title: &str) -> Outcome<Option<Found>> {
@@ -95,10 +96,10 @@ async fn download(net: &Arc<dyn Net>, mid: &str, title: &str) -> Outcome<Option<
     }
 }
 
-pub async fn fetch(net: &Arc<dyn Net>, query: &Query, by_title: bool) -> Outcome<Option<Found>> {
-    let mut mids = search(net, &query.keyword(by_title), query, by_title).await?;
+pub async fn fetch(net: &Arc<dyn Net>, simple: &Simple, query: &Query, by_title: bool) -> Outcome<Option<Found>> {
+    let mut mids = search(net, simple, &query.keyword(by_title), query, by_title).await?;
     if let (true, false, Some(wider)) = (mids.is_empty(), by_title, query.wider_keyword()) {
-        mids = search(net, &wider, query, false).await?;
+        mids = search(net, simple, &wider, query, false).await?;
     }
     let mut outcome = Ok(None);
     for mid in mids {

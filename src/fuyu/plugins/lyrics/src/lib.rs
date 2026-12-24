@@ -16,6 +16,7 @@ mod page;
 pub mod playing;
 pub mod serve;
 pub mod sight;
+pub mod simple;
 pub mod sources;
 pub mod wait;
 pub mod wishes;
@@ -31,6 +32,7 @@ use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts};
 use fuyu_system_base::timer::{TimerV1, Wait};
 use fuyu_system_data::fs::FsV1;
+use fuyu_system_data::text::TextV1;
 use fuyu_system_machine::secrets::{List, Remove, SecretsV1, Set, value_fits};
 use fuyu_system_net::net::NetV1;
 use serde::{Deserialize, Serialize};
@@ -145,6 +147,7 @@ impl Lyrics {
             fs: cx.service::<FsV1>(),
             secrets: cx.service::<SecretsV1>(),
             timer: cx.service::<TimerV1>(),
+            text: cx.service::<TextV1>(),
             book: Arc::clone(&self.book),
             developer: self.developer.clone(),
             handle: cx.handle(),

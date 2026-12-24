@@ -6,6 +6,7 @@ use serde_json::Value;
 use super::{Ask, Outcome, Query, address, json, trouble};
 use crate::format::krc;
 use crate::found::Found;
+use crate::simple::{Names, Simple};
 
 const WHO: &str = "Kugou";
 const SONG_SEARCH: &str = "http://mobilecdn.kugou.com/api/v3/search/song";
@@ -17,14 +18,14 @@ pub fn check(search: &Value) -> Outcome<()> {
     if search["status"].as_i64() == Some(0) || code != 0 { trouble(format!("{WHO} refused the search ({code})")) } else { Ok(()) }
 }
 
-pub fn ranked_songs(search: &Value, query: &Query, by_title: bool) -> Vec<(String, i64)> {
+pub fn ranked_songs(search: &Value, query: &Query, names: &Names, by_title: bool) -> Vec<(String, i64)> {
     let songs = search["data"]["info"].as_array().into_iter().flatten();
     let songs = songs.filter_map(|song| {
         let length = song["duration"].as_i64().unwrap_or(0).saturating_mul(1000);
         let singer = song["singername"].as_str().unwrap_or_default().to_owned();
         Some((song["songname"].as_str()?, singer, length, (song["hash"].as_str()?.to_owned(), length)))
     });
-    query.ranked(songs, by_title)
+    query.ranked(songs, names, by_title)
 }
 
 async fn ask(net: &Arc<dyn Net>, base: &str, query: &[(&str, &str)]) -> Outcome<Value> {
@@ -34,10 +35,10 @@ async fn ask(net: &Arc<dyn Net>, base: &str, query: &[(&str, &str)]) -> Outcome<
     }
 }
 
-async fn search(net: &Arc<dyn Net>, keyword: &str, query: &Query, by_title: bool) -> Outcome<Vec<(String, i64)>> {
+async fn search(net: &Arc<dyn Net>, simple: &Simple, keyword: &str, query: &Query, by_title: bool) -> Outcome<Vec<(String, i64)>> {
     let answer = ask(net, SONG_SEARCH, &[("format", "json"), ("keyword", keyword), ("page", "1"), ("pagesize", "20")]).await?;
     check(&answer)?;
-    Ok(ranked_songs(&answer, query, by_title))
+    Ok(simple.settled(|names| ranked_songs(&answer, query, names, by_title)).await)
 }
 
 async fn download(net: &Arc<dyn Net>, hash: &str, length: i64, title: &str) -> Outcome<Option<Found>> {
@@ -50,10 +51,10 @@ async fn download(net: &Arc<dyn Net>, hash: &str, length: i64, title: &str) -> O
     Ok(answer["content"].as_str().and_then(krc::decrypt_base64).and_then(|text| krc::read(&text, title)))
 }
 
-pub async fn fetch(net: &Arc<dyn Net>, query: &Query, by_title: bool) -> Outcome<Option<Found>> {
-    let mut songs = search(net, &query.keyword(by_title), query, by_title).await?;
+pub async fn fetch(net: &Arc<dyn Net>, simple: &Simple, query: &Query, by_title: bool) -> Outcome<Option<Found>> {
+    let mut songs = search(net, simple, &query.keyword(by_title), query, by_title).await?;
     if let (true, false, Some(wider)) = (songs.is_empty(), by_title, query.wider_keyword()) {
-        songs = search(net, &wider, query, false).await?;
+        songs = search(net, simple, &wider, query, false).await?;
     }
     let mut outcome = Ok(None);
     for (hash, length) in songs {

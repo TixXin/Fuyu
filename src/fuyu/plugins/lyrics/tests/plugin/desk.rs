@@ -9,6 +9,7 @@ use fuyu_plugin::fake::Fake;
 use fuyu_plugin::view::Trail;
 use fuyu_plugin::{Surface, api::UserAct};
 use fuyu_system_data::fs::{FakeFs, FsV1};
+use fuyu_system_data::text::{FakeText, TextV1};
 use fuyu_system_machine::secrets::{FakeSecrets, SecretsV1};
 use fuyu_system_net::net::{Chunk, Net, NetV1, Request, Validators};
 use lyrics::{Lyrics, PAGE, bar};
@@ -150,6 +151,14 @@ pub type Settings<'a> = &'a [(&'a str, Value)];
 
 impl Desk {
     pub fn with(
+        settings: Settings<'_>,
+        ready: impl FnOnce(&FakeFs, &Web, &FakeSecrets),
+        make: impl FnOnce(Fake<Lyrics>) -> Fake<Lyrics>,
+    ) -> Self {
+        Self::without_text(settings, ready, |fake| make(fake.serve::<TextV1>(Arc::new(FakeText::default()))))
+    }
+
+    pub fn without_text(
         settings: Settings<'_>,
         ready: impl FnOnce(&FakeFs, &Web, &FakeSecrets),
         make: impl FnOnce(Fake<Lyrics>) -> Fake<Lyrics>,

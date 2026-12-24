@@ -6,7 +6,7 @@ use serde_json::Value;
 use super::{Ask, Outcome, Query, encoded, send, trouble};
 use crate::format::ttml;
 use crate::found::Found;
-use crate::matching::same_track;
+use crate::simple::{Names, Simple};
 
 pub const TOKEN: &str = "apple-music-token";
 
@@ -77,7 +77,7 @@ pub fn lyrics_urls(storefront: &str, language: &str, id: &str) -> [String; 3] {
     ]
 }
 
-pub fn best_song(answer: &Value, query: &Query) -> Option<String> {
+pub fn best_song(answer: &Value, query: &Query, names: &Names) -> Option<String> {
     let songs = answer["results"]["songs"]["data"].as_array()?.iter();
     let mut songs: Vec<(&str, i64, bool)> = songs
         .filter_map(|song| {
@@ -85,7 +85,7 @@ pub fn best_song(answer: &Value, query: &Query) -> Option<String> {
             let length = about["durationInMillis"].as_i64().unwrap_or(0);
             let named = (about["name"].as_str()?, about["artistName"].as_str()?, length);
             let id = song["id"].as_str().filter(|id| id.bytes().all(|byte| byte.is_ascii_alphanumeric()))?;
-            same_track(query.playing(), named).then(|| (id, length, about["hasLyrics"].as_bool().unwrap_or(true)))
+            names.is_same(query.playing(), named).then(|| (id, length, about["hasLyrics"].as_bool().unwrap_or(true)))
         })
         .collect();
     if songs.iter().any(|(_, _, has_words)| *has_words) {
@@ -161,7 +161,7 @@ async fn arrive<'a>(net: &'a Arc<dyn Net>, kept: &Developer) -> Outcome<Visit<'a
     Ok(Visit { net, developer })
 }
 
-pub async fn fetch(net: &Arc<dyn Net>, query: &Query, kept: &Developer) -> Outcome<Option<Found>> {
+pub async fn fetch(net: &Arc<dyn Net>, simple: &Simple, query: &Query, kept: &Developer) -> Outcome<Option<Found>> {
     let visit = arrive(net, kept).await?;
     let place = match visit.ask(format!("{API}/me/storefront"), true).await {
         Ok((REFUSED, _)) => {
@@ -177,7 +177,7 @@ pub async fn fetch(net: &Arc<dyn Net>, query: &Query, kept: &Developer) -> Outco
     }
     let term = query.keyword(false);
     let Some(songs) = visit.answer(search_url(&storefront, &language, &term), false).await? else { return Ok(None) };
-    let Some(id) = best_song(&songs, query) else { return Ok(None) };
+    let Some(id) = simple.settled(|names| best_song(&songs, query, names)).await else { return Ok(None) };
     let (mut reached, mut failure) = (false, None);
     for url in lyrics_urls(&storefront, &language, &id) {
         match visit.answer(url, true).await {

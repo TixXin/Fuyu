@@ -5,7 +5,7 @@ use fuyu_plugin::view::{
 };
 use fuyu_plugin::{Env, Node};
 
-use crate::matching::fold;
+use crate::matching::{fold, is_han};
 use crate::playing::{Playing, Reach};
 use crate::sources::lock;
 use crate::wishes::{self, Intro, Look};
@@ -22,10 +22,6 @@ const LINE_BYTES: usize = 72;
 const INFLINK: &str = "https://github.com/apoint123/InfLink-rs";
 const BETTER_NCM: &str = "https://github.com/std-microblock/BetterNCM-Installer/releases/latest";
 const NETEASE_APPS: [&str; 2] = ["cloudmusic", "netease"];
-
-fn is_han(letter: char) -> bool {
-    ('\u{4e00}'..='\u{9fff}').contains(&letter)
-}
 
 fn weight(lines: &[Line], words: bool) -> usize {
     let line = |line: &Line| {

@@ -6,6 +6,7 @@ mod page;
 mod readers;
 mod samples;
 mod services;
+mod simple;
 mod sites;
 mod store;
 mod timing;

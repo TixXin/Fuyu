@@ -7,6 +7,7 @@ use fuyu_contracts_media::lyrics_source::{Answer, Asked, Format, MAX_BYTES, MAX_
 use fuyu_plugin::Runtime;
 use fuyu_plugin::api::{Caller, Contract, Failure, Inbound, Outbound, PROTOCOL, Parts, Start, Wire, raw, read_batch};
 use fuyu_system_data::fs::{FakeFs, FsV1};
+use fuyu_system_data::text::TextV1;
 use fuyu_system_machine::secrets::{FakeSecrets, SecretsV1};
 use fuyu_system_net::net::NetV1;
 use lyrics::Lyrics;
@@ -15,6 +16,7 @@ use serde_json::{Value, json};
 
 use crate::desk::{Web, playing, song};
 use crate::samples::LINES;
+use crate::simple::{SHOWN, Table, WRITTEN};
 
 const LOOKUP: &str = "lyrics/v1";
 const SOURCES: &str = "lyrics.source/v1";
@@ -41,7 +43,12 @@ fn wire<C: Contract>(api: Arc<C::Api>) -> (String, Arc<dyn Wire>) {
 impl World {
     fn new(settings: Value, state: Option<&Value>) -> Self {
         let (web, fs) = (Arc::new(Web::default()), Arc::new(FakeFs::default()));
-        let services = [wire::<NetV1>(web.clone()), wire::<FsV1>(fs.clone()), wire::<SecretsV1>(Arc::new(FakeSecrets::default()))];
+        let services = [
+            wire::<NetV1>(web.clone()),
+            wire::<FsV1>(fs.clone()),
+            wire::<SecretsV1>(Arc::new(FakeSecrets::default())),
+            wire::<TextV1>(Arc::new(Table::default())),
+        ];
         let mut world = Self {
             runtime: Runtime::default(),
             services: BTreeMap::from(services),
@@ -177,6 +184,16 @@ fn other_plugins_can_look_up_lyrics() {
     assert_eq!(world.lookup(true).unwrap(), words, "offline reads what was kept");
     assert_eq!(world.web.asked().len(), 1);
     assert!(world.nows().is_empty(), "looking something up does not change the song that plays");
+}
+
+#[test]
+fn other_plugins_get_simplified_words_too() {
+    let mut world = World::online();
+    world.web.route("lrclib.net/api/get", 200, json!({ "syncedLyrics": format!("[00:10.00]{WRITTEN}\n") }));
+    world.web.route("lrclib.net/api/search", 404, "");
+    assert_eq!(world.lookup(false).unwrap()["lines"][0]["text"], SHOWN);
+    world.play("渡口");
+    assert_eq!(world.nows().last().unwrap()["lines"][0]["text"], SHOWN);
 }
 
 #[test]

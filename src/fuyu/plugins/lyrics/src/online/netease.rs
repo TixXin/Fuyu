@@ -3,9 +3,10 @@ use std::sync::Arc;
 use fuyu_system_net::net::Net;
 use serde_json::Value;
 
-use super::{Ask, Outcome, Query, address, amll, json, names, trouble};
+use super::{Ask, Outcome, Query, address, amll, json, singers, trouble};
 use crate::format::{lrc, yrc};
 use crate::found::{Found, translate};
+use crate::simple::{Names, Simple};
 use crate::wait::both;
 
 const WHO: &str = "NetEase";
@@ -23,14 +24,14 @@ pub fn check(answer: &Value) -> Outcome<()> {
     }
 }
 
-pub fn ranked_songs(search: &Value, query: &Query, by_title: bool) -> Vec<u64> {
+pub fn ranked_songs(search: &Value, query: &Query, names: &Names, by_title: bool) -> Vec<u64> {
     let songs = search["result"]["songs"].as_array().into_iter().flatten();
     let songs = songs.filter_map(|song| {
-        let singers = names(&song["ar"]).or_else(|| names(&song["artists"]))?;
+        let singers = singers(&song["ar"]).or_else(|| singers(&song["artists"]))?;
         let length = song["dt"].as_i64().or_else(|| song["duration"].as_i64()).unwrap_or(0);
         Some((song["name"].as_str()?, singers, length, song["id"].as_u64()?))
     });
-    query.ranked(songs, by_title)
+    query.ranked(songs, names, by_title)
 }
 
 pub fn track_id(track: Option<&str>) -> Option<u64> {
@@ -60,13 +61,13 @@ async fn ask(net: &Arc<dyn Net>, base: &str, query: &[(&str, &str)]) -> Outcome<
     Ok(answer)
 }
 
-async fn search(net: &Arc<dyn Net>, keyword: &str, query: &Query, by_title: bool) -> Outcome<Vec<u64>> {
+async fn search(net: &Arc<dyn Net>, simple: &Simple, keyword: &str, query: &Query, by_title: bool) -> Outcome<Vec<u64>> {
     let words = [("s", keyword), ("type", "1"), ("offset", "0"), ("limit", "20")];
     let answer = match ask(net, CLOUD_SEARCH, &words).await {
         Ok(answer) => answer,
         Err(first) => ask(net, WEB_SEARCH, &words).await.map_err(|_| first)?,
     };
-    Ok(ranked_songs(&answer, query, by_title))
+    Ok(simple.settled(|names| ranked_songs(&answer, query, names, by_title)).await)
 }
 
 async fn lyric(net: &Arc<dyn Net>, id: u64) -> Outcome<Value> {
@@ -86,13 +87,13 @@ async fn download(net: &Arc<dyn Net>, id: u64, title: &str) -> Outcome<Option<Fo
     }
 }
 
-pub async fn fetch(net: &Arc<dyn Net>, query: &Query, by_title: bool) -> Outcome<Option<Found>> {
+pub async fn fetch(net: &Arc<dyn Net>, simple: &Simple, query: &Query, by_title: bool) -> Outcome<Option<Found>> {
     if let (false, Some(id)) = (by_title, track_id(query.track.as_deref())) {
         return download(net, id, &query.title).await;
     }
-    let mut ids = search(net, &query.keyword(by_title), query, by_title).await?;
+    let mut ids = search(net, simple, &query.keyword(by_title), query, by_title).await?;
     if let (true, false, Some(wider)) = (ids.is_empty(), by_title, query.wider_keyword()) {
-        ids = search(net, &wider, query, false).await?;
+        ids = search(net, simple, &wider, query, false).await?;
     }
     let title_alone = by_title || query.artist.is_empty();
     let mut outcome = Ok(None);

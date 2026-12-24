@@ -13,7 +13,8 @@ use fuyu_plugin::collect;
 use fuyu_system_net::net::{Chunk, Net, Request, SecretHeader};
 use serde_json::Value;
 
-use crate::matching::{base_title, title_key, track_rank};
+use crate::matching::{base_title, title_key};
+use crate::simple::Names;
 
 pub const OWN_NAME: &str = concat!("Fuyu/", env!("CARGO_PKG_VERSION"), " (https://github.com/TixXin/fuyu)");
 pub const BROWSER_NAME: &str =
@@ -65,10 +66,15 @@ impl Query {
         self.wider_title().map(|base| format!("{base} {}", self.artist).trim().to_owned())
     }
 
-    pub fn ranked<'a, T: PartialEq>(&self, songs: impl Iterator<Item = (&'a str, String, i64, T)>, by_title: bool) -> Vec<T> {
+    pub fn ranked<'a, T: PartialEq>(
+        &self,
+        songs: impl Iterator<Item = (&'a str, String, i64, T)>,
+        names: &Names,
+        by_title: bool,
+    ) -> Vec<T> {
         let mut ranked = Vec::new();
         for (name, singer, length, song) in songs {
-            if let Some(rank) = track_rank(self.playing(), (name, &singer, length), by_title) {
+            if let Some(rank) = names.rank(self.playing(), (name, &singer, length), by_title) {
                 let at = ranked.iter().position(|(other, _)| *other > rank).unwrap_or(ranked.len());
                 ranked.insert(at, (rank, song));
             }
@@ -167,7 +173,7 @@ pub async fn json(net: &Arc<dyn Net>, ask: Ask) -> Outcome<Option<Value>> {
     }
 }
 
-pub fn names(list: &Value) -> Option<String> {
+pub fn singers(list: &Value) -> Option<String> {
     let names: Vec<&str> = list.as_array()?.iter().filter_map(|artist| artist["name"].as_str()).collect();
     Some(names.join(", "))
 }

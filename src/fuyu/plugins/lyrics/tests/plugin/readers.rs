@@ -2,6 +2,7 @@ use fuyu_system_data::fs::KnownDirs;
 use lyrics::disk::slashed;
 use lyrics::kugou_cache::{folder_in_ini, folders, name_in_file, words_in_file};
 use lyrics::local::stem_score;
+use lyrics::simple::Names;
 
 use crate::desk::{Desk, playing, song};
 use crate::samples::{KRC, LINES, krc_file, shown};
@@ -98,11 +99,12 @@ fn kugou_file_names_carry_the_artist_and_title() {
 
 #[test]
 fn the_kugou_file_must_be_of_the_playing_song() {
-    let found = words_in_file(KRC, "渡口", "阿禾", 200_500).unwrap();
+    let names = Names::default();
+    let found = words_in_file(KRC, ("渡口", "阿禾", 200_500), &names).unwrap();
     assert_eq!(shown(&found.lines)[0], "10000-13000 灯塔数着夜里的船 <10000-11500 灯塔数着> <11500-13000 夜里的船>");
-    assert_eq!(words_in_file(KRC, "渡口", "阿禾", 120_000), None);
-    assert_eq!(words_in_file(KRC, "渡口", "小林", 0), None);
-    assert!(words_in_file("[1000,1200]<0,600,0>灯塔\n", "渡口", "阿禾", 0).is_some());
+    assert_eq!(words_in_file(KRC, ("渡口", "阿禾", 120_000), &names), None);
+    assert_eq!(words_in_file(KRC, ("渡口", "小林", 0), &names), None);
+    assert!(words_in_file("[1000,1200]<0,600,0>灯塔\n", ("渡口", "阿禾", 0), &names).is_some());
 }
 
 fn kugou(system: &str, settings: crate::desk::Settings<'_>) -> Desk {

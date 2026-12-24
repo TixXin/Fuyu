@@ -7,7 +7,8 @@ use serde_json::Value;
 use super::{Ask, OWN_NAME, Outcome, Query, Trouble, address, json};
 use crate::format::lrc;
 use crate::found::Found;
-use crate::matching::{base_title, clean_title, named_in_simplified, track_rank, traditional_chars};
+use crate::matching::{base_title, clean_title, is_traditional, named_in_simplified};
+use crate::simple::{Names, Simple};
 
 const WHO: &str = "LRCLIB";
 const GET: &str = "https://lrclib.net/api/get";
@@ -28,16 +29,12 @@ impl Record {
     }
 }
 
-fn is_traditional(lyrics: &str) -> bool {
-    traditional_chars(lyrics) > 2
-}
-
-pub fn best_match<'a>(records: &'a [Record], query: &Query, by_title: bool) -> Option<&'a str> {
+pub fn best_match<'a>(records: &'a [Record], query: &Query, names: &Names, by_title: bool) -> Option<&'a str> {
     let simplified = named_in_simplified(&query.title, &query.artist);
     let ranked = records.iter().filter_map(|record| {
         let words = record.words()?;
         let length = (record.duration * 1000.0) as i64;
-        let rank = track_rank(query.playing(), (&record.track_name, &record.artist_name, length), by_title)?;
+        let rank = names.rank(query.playing(), (&record.track_name, &record.artist_name, length), by_title)?;
         Some(((rank.0, simplified && is_traditional(words), rank.1, rank.2), words))
     });
     ranked.min_by_key(|(rank, _)| *rank).map(|(_, words)| words)
@@ -47,14 +44,14 @@ async fn ask(net: &Arc<dyn Net>, base: &str, query: &[(&str, &str)]) -> Outcome<
     json(net, Ask::new(WHO, address(base, query)).named(OWN_NAME)).await
 }
 
-async fn search(net: &Arc<dyn Net>, query: &Query, title: &str, by_title: bool) -> Outcome<Option<String>> {
+async fn search(net: &Arc<dyn Net>, simple: &Simple, query: &Query, title: &str, by_title: bool) -> Outcome<Option<String>> {
     let mut words = vec![("track_name", title)];
     if !by_title && !query.artist.is_empty() {
         words.push(("artist_name", &query.artist));
     }
     let Some(answer) = ask(net, SEARCH, &words).await? else { return Ok(None) };
     let records: Vec<Record> = serde_json::from_value(answer).map_err(|_| Trouble(format!("{WHO} sent something unexpected")))?;
-    Ok(best_match(&records, query, by_title).map(str::to_owned))
+    Ok(simple.settled(|names| best_match(&records, query, names, by_title).map(str::to_owned)).await)
 }
 
 async fn exact(net: &Arc<dyn Net>, query: &Query) -> Outcome<Option<String>> {
@@ -69,16 +66,16 @@ async fn exact(net: &Arc<dyn Net>, query: &Query) -> Outcome<Option<String>> {
     Ok(record.words().map(str::to_owned))
 }
 
-pub async fn fetch(net: &Arc<dyn Net>, query: &Query, by_title: bool) -> Outcome<Option<Found>> {
+pub async fn fetch(net: &Arc<dyn Net>, simple: &Simple, query: &Query, by_title: bool) -> Outcome<Option<Found>> {
     let exact = if by_title { None } else { exact(net, query).await? };
     let settled = |words: &String| !is_traditional(words) || !named_in_simplified(&query.title, &query.artist);
     if let Some(words) = exact.as_ref().filter(|words| settled(words)) {
         return Ok(lrc::read(words, ""));
     }
     let title = if by_title { base_title(&query.title) } else { clean_title(&query.title) };
-    let mut found = search(net, query, &title, by_title).await?;
+    let mut found = search(net, simple, query, &title, by_title).await?;
     if let (None, false, Some(wider)) = (&found, by_title, query.wider_title()) {
-        found = search(net, query, &wider, false).await?;
+        found = search(net, simple, query, &wider, false).await?;
     }
     let words = match (found, exact) {
         (Some(found), Some(exact)) if is_traditional(&found) => Some(exact),

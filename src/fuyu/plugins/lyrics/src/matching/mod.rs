@@ -320,8 +320,16 @@ pub fn close_duration(playing_ms: i64, found_ms: i64) -> bool {
 
 const TRADITIONAL_ONLY: &str = "們個這來時對說會為國與過還見裡開關點嗎聽買門問題經從後兩學頭電話車長際愛夢錯風雲讓將歲憶淚離間遠應聲樣無給隨盡難燈繼續萬髮臉憂鬱戀輕遙燒飄縷劃鎖鑰塵撣髒談顛飽滄調養記暫詳邊楊歡樂謝閃覺寫們歌語書紅綠藍誰變處張帶塊";
 
+pub fn is_han(letter: char) -> bool {
+    ('\u{4e00}'..='\u{9fff}').contains(&letter)
+}
+
 pub fn traditional_chars(text: &str) -> usize {
     text.chars().filter(|c| TRADITIONAL_ONLY.contains(*c)).count()
+}
+
+pub fn is_traditional(text: &str) -> bool {
+    traditional_chars(text) > 2
 }
 
 pub fn named_in_simplified(title: &str, artist: &str) -> bool {
