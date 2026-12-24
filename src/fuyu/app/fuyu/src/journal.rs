@@ -24,6 +24,11 @@ fn ours(target: &str) -> bool {
     ["fuyu", "app_"].iter().any(|head| target.starts_with(head))
 }
 
+fn place(file: &str, line: Option<u32>) -> String {
+    let name = file.rsplit(['/', '\\']).next().unwrap_or(file);
+    format!(" [{name}:{}]", line.unwrap_or_default())
+}
+
 impl log::Log for Journal {
     fn enabled(&self, about: &log::Metadata<'_>) -> bool {
         about.level() <= if ours(about.target()) { log::Level::Info } else { log::Level::Warn }
@@ -31,7 +36,8 @@ impl log::Log for Journal {
 
     fn log(&self, record: &log::Record<'_>) {
         if self.enabled(record.metadata()) {
-            drop(self.0.send(Line::Text(dated(record.level(), record.args()))));
+            let from = record.file().filter(|_| !ours(record.target())).map(|file| place(file, record.line())).unwrap_or_default();
+            drop(self.0.send(Line::Text(dated(record.level(), format_args!("{}{from}", record.args())))));
         }
     }
 
@@ -88,6 +94,12 @@ mod tests {
         last_words(&path, "three");
         assert_eq!(fs::read_to_string(&path).unwrap().lines().count(), 1);
         assert!(folder.path().join("logs").join("fuyu.old.log").exists());
+    }
+
+    #[test]
+    fn a_line_of_others_says_where_it_is_from() {
+        assert_eq!(place("crates\\gpui\\src/window.rs", Some(7)), " [window.rs:7]");
+        assert_eq!(place("", None), " [:0]");
     }
 
     #[test]

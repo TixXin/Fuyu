@@ -1,6 +1,6 @@
 use std::{
     fs::File,
-    sync::{Mutex, Once, PoisonError},
+    sync::{Arc, Mutex, Once, PoisonError},
     time::Duration,
 };
 
@@ -10,6 +10,7 @@ use app_shell_native::{Moment, TrayTold};
 use crate::app::Event;
 
 const LINGER: Duration = Duration::from_secs(1);
+const UNHEARD: Duration = Duration::from_secs(2);
 
 static TURN: Mutex<Option<File>> = Mutex::new(None);
 
@@ -67,6 +68,21 @@ pub fn do_not_linger() {
     }
 }
 
+pub fn say_and_see_it_end(goodbye: Arc<Goodbye>, said: impl FnOnce() + Send + 'static, unheard: impl FnOnce() + Send + 'static) {
+    let work = move || {
+        goodbye.say();
+        said();
+        std::thread::sleep(UNHEARD);
+        log::warn!("the main thread did not close {UNHEARD:?} after the goodbye, ending it");
+        unheard();
+        end()
+    };
+    if let Err(error) = std::thread::Builder::new().name("goodbye".into()).spawn(work) {
+        log::error!("nobody can say goodbye: {error}");
+        end()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ending {
     Quit,
@@ -87,8 +103,6 @@ pub fn ending(event: &Event) -> Option<Ending> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex};
-
     use super::*;
 
     fn goodbye() -> (Goodbye, Arc<Mutex<Vec<&'static str>>>) {

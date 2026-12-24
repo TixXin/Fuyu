@@ -37,7 +37,7 @@ use crate::{
     chime::Chime,
     dress::dress,
     engine::{Engine, Setup},
-    goodbye::{Ending, Goodbye, Step, do_not_linger, ending},
+    goodbye::{Ending, Goodbye, Step, do_not_linger, ending, say_and_see_it_end},
     offer::{self, Offers, Told},
     old,
     pick::{self, Picking},
@@ -125,6 +125,12 @@ fn open_again() {
     }
 }
 
+fn open_again_if(wanted: &AtomicBool) {
+    if wanted.swap(false, Ordering::SeqCst) {
+        open_again();
+    }
+}
+
 fn wanted(asks: Asks, lang: Lang, engine: &Running, events: &UnboundedSender<Event>) {
     let (packages, others): (Vec<String>, Vec<String>) = asks.files.into_iter().partition(|file| offer::is_package(file));
     if !asks.links.is_empty() || !others.is_empty() {
@@ -164,9 +170,11 @@ impl Front {
         }
         drop(self.tray.take());
         drop(self.island.update(cx, |island, window, cx| island.show(false, window, cx)));
-        let goodbye = Arc::clone(&self.goodbye);
+        let (said, heard) = oneshot::channel::<()>();
+        let restart = Arc::clone(&self.restart);
+        say_and_see_it_end(Arc::clone(&self.goodbye), move || drop(said), move || open_again_if(&restart));
         cx.spawn(async move |cx| {
-            cx.background_executor().spawn(async move { goodbye.say() }).await;
+            _ = heard.await;
             cx.update(|cx| cx.quit());
         })
         .detach();
@@ -333,9 +341,7 @@ fn say_goodbye(cx: &App, goodbye: &Arc<Goodbye>, restart: &Arc<AtomicBool>) {
     let (goodbye, restart) = (Arc::clone(goodbye), Arc::clone(restart));
     cx.on_app_quit(move |_| {
         goodbye.say();
-        if restart.load(Ordering::SeqCst) {
-            open_again();
-        }
+        open_again_if(&restart);
         log::info!("closed");
         log::logger().flush();
         do_not_linger();
