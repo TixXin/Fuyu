@@ -52,6 +52,9 @@ pub struct Command {
     /// 快捷键只在这些程序在前台时生效；写程序名（`Code`、`code.exe`、`Safari.app`），比较时忽略大小写和后缀。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub only_in: Vec<String>,
+    /// 出现在托盘菜单里。全部插件加起来最多 8 条。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_tray: bool,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }

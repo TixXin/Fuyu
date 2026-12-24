@@ -751,6 +751,8 @@ fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
 
 ### 只在某些程序里生效
 
+要让一条命令出现在托盘菜单里，加 `in_tray = true`。托盘里插件命令最多 8 条，多出来的不显示。
+
 `only_in` 写程序名或文件名（`Code`、`code.exe`、`Safari.app`），比较时忽略大小写和 `.exe`、`.app` 后缀。空着就是哪里都生效。别的程序在前台时按这个键什么都不发生；键仍然被浮屿占着。
 
 ### 拿选中的文字
