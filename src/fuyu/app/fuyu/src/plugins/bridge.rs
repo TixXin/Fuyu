@@ -8,7 +8,6 @@ use std::{
 
 use app_kernel::{Kernel, News};
 use app_render::{Event, Page};
-use app_shell_settings::{PAGE, SettingsPage};
 use app_shell_ui::{Deed, HeaderEntry, Host, Island, PageEntry};
 use app_system_base::blob::Blobs;
 use fuyu_api::{Point, Surface, UserAct};
@@ -84,7 +83,6 @@ pub struct Bridge {
     pub(super) presses: RefCell<HashMap<SharedString, (At, Action)>>,
     pub(super) room: Cell<(u32, u32)>,
     pub(super) popups: RefCell<HashMap<At, Held>>,
-    pub(super) settings: RefCell<Option<Entity<SettingsPage>>>,
     pub(super) data: RefCell<Option<PathBuf>>,
     pub(super) chinese: bool,
     pub(super) held: RefCell<HashSet<At>>,
@@ -105,7 +103,6 @@ impl Bridge {
             presses: RefCell::default(),
             room: Cell::new((640, 360)),
             popups: RefCell::default(),
-            settings: RefCell::default(),
             data: RefCell::default(),
             chinese,
             held: RefCell::default(),
@@ -176,7 +173,6 @@ impl Bridge {
 impl Host for Bridge {
     fn page(&self, page: &PageEntry, size: Size<Pixels>, _: &mut Window, cx: &mut App) -> AnyElement {
         self.room.set((f32::from(size.width).max(0.0) as u32, f32::from(size.height).max(0.0) as u32));
-        let settings = self.settings.borrow().clone().filter(|_| page.key == PAGE);
         let at = At::of_page(&page.key);
         let failure = at.as_ref().and_then(|at| self.failures.borrow().get(&at.plugin).cloned());
         let inside = at.and_then(|at| self.element(&at));
@@ -185,7 +181,6 @@ impl Host for Bridge {
             .id(SharedString::from(format!("plugin-page {}", page.key)))
             .size_full()
             .overflow_y_scroll()
-            .children(settings)
             .children(failure)
             .children(inside);
         div().relative().w(size.width).h(size.height).child(body).children(toasts).into_any_element()

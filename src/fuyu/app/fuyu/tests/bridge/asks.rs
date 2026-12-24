@@ -153,7 +153,7 @@ fn a_header_of_a_plugin_shows_on_the_pages_it_names_and_goes_with_the_plugin(cx:
 
     rig.open(cx, "@a/agents#main");
     let frame = rig.see(cx, "the button of the named page", |frame, _| frame.contains("drawn:button:34") && frame.contains("drawn:always:34"));
-    assert!(!frame.contains("drawn:lost"));
+    assert!(!frame.contains("drawn:lost") && !frame.contains("插件设置"));
     assert_eq!((button(&rig.world, true), button(&rig.world, false)), (1, 0));
     rig.press(cx, "drawn:button:34");
     rig.see(cx, "the press reaching the plugin", |_, world| world.heard("@a/awake", "Pressed") == 1);
@@ -226,7 +226,7 @@ fn trying_again_reads_a_plugin_that_could_not_be_read(cx: &mut TestAppContext) {
     std::fs::write(folder.join("plugin.toml"), manifest).expect("written back");
     let tab = r#"label: "main""#;
     rig.open(cx, "@a/one#main");
-    let frame = rig.see(cx, "the island without the page", |frame, _| frame.contains(r#"label: "页面""#));
+    let frame = rig.see(cx, "the island without the page", |frame, _| frame.contains(r#"label: "设置""#));
     assert!(!frame.contains(tab));
     cx.update(|cx| rig.bridge.told(Deed::Retry { plugin: "@a/one".into() }, cx));
     rig.see(cx, "the plugin running again with its page", |frame, world| frame.contains(tab) && world.kernel.status("@a/one") == Some(Status::Running));
