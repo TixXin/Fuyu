@@ -8,6 +8,7 @@ use fuyu_plugin::{Env, Node, Row};
 use crate::book::{Book, lock};
 use crate::find::{Query, Shape, day, is, select, shape};
 use crate::item::{Item, file_name, head};
+use crate::paste::Ask;
 use crate::{Act, History, LIST, NOTE_INPUT, Notice, SEARCH_INPUT};
 
 const DETAIL_BYTES: usize = 4_000;
@@ -95,13 +96,13 @@ fn title(item: &Item, env: &Env) -> String {
     }
 }
 
-fn draw(item: &Item, env: &Env) -> Row {
+fn draw(item: &Item, popup: bool, env: &Env) -> Row {
     let id = item.id.clone();
     let star = if item.favorite { "action.unfavorite" } else { "action.favorite" };
     let mut row = row_item(id.clone(), title(item, env))
         .lead(Icon::of(symbol(item)))
         .meta(time_text(Clock::Ago(u64::try_from(item.copied_at).unwrap_or_default())).tone(Tone::Dim))
-        .on(Act::Copy(id.clone()));
+        .on(if popup { Act::Paste(id.clone(), Ask::default()) } else { Act::Copy(id.clone()) });
     if let Some(source) = item.source.as_ref().filter(|source| !source.name.is_empty()) {
         row = row.meta(text(source.name.as_str()).tone(Tone::Dim));
     }
@@ -125,14 +126,14 @@ fn draw(item: &Item, env: &Env) -> Row {
         .button(Button::icon_only("trash-2", env.t("action.delete")).on(Act::Remove(id)).disabled(item.favorite))
 }
 
-pub fn rows(history: &History, env: &Env, from: u32, to: u32) -> Vec<Row> {
+pub fn rows(history: &History, popup: bool, env: &Env, from: u32, to: u32) -> Vec<Row> {
     let book = lock(&history.book);
     sections(history, &book, env)
         .iter()
         .flat_map(|(_, items)| items)
         .skip(from as usize)
         .take(to.saturating_sub(from) as usize)
-        .map(|item| draw(item, env))
+        .map(|item| draw(item, popup, env))
         .collect()
 }
 
@@ -186,7 +187,30 @@ fn nothing(history: &History, book: &Book, env: &Env) -> Node {
     empty(env.t("empty.search")).kind(EmptyKind::NoMatch).into()
 }
 
-fn detail(item: &Item, env: &Env) -> Node {
+fn ways(item: &Item, popup: bool, env: &Env) -> Vec<Node> {
+    let id = item.id.clone();
+    let paste = |label: &str, ask: Ask| button(env.t(label)).on(Act::Paste(id.clone(), ask));
+    let rich = item.kind == Kind::Text && item.long;
+    let mut actions: Vec<Node> = Vec::new();
+    if popup {
+        actions.push(paste("action.paste", Ask::default()).primary().into());
+        actions.push(paste("action.pasteEnter", Ask { enter: true, ..Ask::default() }).into());
+        if rich {
+            actions.push(paste("action.pastePlain", Ask { plain: true, ..Ask::default() }).into());
+        }
+    }
+    let copy = button(env.t("action.copy")).on(Act::Copy(id.clone()));
+    actions.push(if popup { copy.into() } else { copy.primary().into() });
+    if rich {
+        actions.push(button(env.t("action.copyPlain")).on(Act::CopyPlain(id.clone())).into());
+    }
+    if item.kind != Kind::Text {
+        actions.push(button(env.t("action.copyPath")).on(Act::CopyPath(id.clone())).into());
+    }
+    actions
+}
+
+fn detail(item: &Item, popup: bool, env: &Env) -> Node {
     let id = item.id.clone();
     let mut blocks: Vec<Node> = vec![button(env.t("action.back")).icon("arrow-left").ghost().on(Act::Back).into()];
     match item.kind {
@@ -226,13 +250,7 @@ fn detail(item: &Item, env: &Env) -> Node {
             .submit(Act::Note(id.clone()));
         blocks.push(note.into());
     }
-    let mut actions: Vec<Node> = vec![button(env.t("action.copy")).primary().on(Act::Copy(id.clone())).into()];
-    if item.kind == Kind::Text && item.long {
-        actions.push(button(env.t("action.copyPlain")).on(Act::CopyPlain(id.clone())).into());
-    }
-    if item.kind == Kind::Files {
-        actions.push(button(env.t("action.copyPath")).on(Act::CopyPath(id.clone())).into());
-    }
+    let mut actions = ways(item, popup, env);
     let star = if item.favorite { "action.unfavorite" } else { "action.favorite" };
     actions.push(button(env.t(star)).on(Act::Favorite(id.clone())).into());
     actions.push(button(env.t("action.delete")).danger().disabled(item.favorite).on(Act::Remove(id)).into());
@@ -240,14 +258,14 @@ fn detail(item: &Item, env: &Env) -> Node {
     column(blocks).gap(Size::S).into()
 }
 
-pub fn page(history: &History, env: &Env) -> Node {
+pub fn page(history: &History, popup: bool, env: &Env) -> Node {
     let book = lock(&history.book);
     let mut blocks: Vec<Node> = Vec::new();
     if let Some(shown) = &history.screen.notice {
         blocks.push(notice(shown, env));
     }
     if let Some(item) = history.screen.open.as_ref().and_then(|id| book.find(id)) {
-        blocks.push(detail(item, env));
+        blocks.push(detail(item, popup, env));
         return column(blocks).gap(Size::S).into();
     }
     let search = input(SEARCH_INPUT, env.t("page.search"))

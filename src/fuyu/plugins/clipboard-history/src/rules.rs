@@ -30,6 +30,9 @@ pub struct Rules {
     pub forget_cleared: bool,
     pub card_seconds: u32,
     pub pin_favorites: bool,
+    pub auto_paste: bool,
+    pub terminal_image_path: bool,
+    pub flatten_commands: bool,
 }
 
 impl Default for Rules {
@@ -49,6 +52,9 @@ impl Default for Rules {
             forget_cleared: true,
             card_seconds: 3,
             pin_favorites: true,
+            auto_paste: true,
+            terminal_image_path: true,
+            flatten_commands: false,
         }
     }
 }
@@ -105,6 +111,9 @@ impl Rules {
             forget_cleared: on("forgetCleared", true),
             card_seconds: number(env, "copyCardSeconds", 3).min(30),
             pin_favorites: on("pinFavorites", true),
+            auto_paste: on("autoPaste", true),
+            terminal_image_path: on("terminalImagePath", true),
+            flatten_commands: on("flattenTerminalCommands", false),
         }
     }
 

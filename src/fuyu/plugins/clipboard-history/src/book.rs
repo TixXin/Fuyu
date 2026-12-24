@@ -288,6 +288,18 @@ impl Book {
         Some(recorded)
     }
 
+    pub fn note_copied(&mut self, id: &str, now: i64) {
+        let Some(at) = self.items.iter().position(|item| item.id == id) else {
+            return;
+        };
+        let mut item = self.items.remove(at);
+        item.copied_at = now;
+        item.from_sync = false;
+        self.last_hash = Some(item.hash.clone());
+        self.items.insert(0, item);
+        self.touch(id);
+    }
+
     pub fn set_favorite(&mut self, ids: &[String], favorite: bool) -> u32 {
         let mut changed = Vec::new();
         for id in ids.iter().take(MAX_IDS) {

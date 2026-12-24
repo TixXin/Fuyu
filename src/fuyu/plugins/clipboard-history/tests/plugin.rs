@@ -4,12 +4,14 @@ use clipboard_history::{Act, History, LIST};
 use fuyu_contracts_clipboard::HistoryV1;
 use fuyu_plugin::api::{Contract, Inbound, raw};
 use fuyu_plugin::fake::{Fake, assert_texts};
-use fuyu_plugin::{Plugin, Surface};
+use fuyu_plugin::{Plugin, Point, Surface};
 use fuyu_system_base::blob::{BlobV1, FakeBlob};
 use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
 use fuyu_system_data::db::{DbV1, FakeDb, Page, Value};
 use fuyu_system_data::fs::{FakeFs, FsV1};
+use fuyu_system_desktop::apps::{App, AppsV1, FakeApps};
 use fuyu_system_input::clipboard::{Change, ClipboardV1, Content, Current, Data, FakeClipboard, Kind, Program};
+use fuyu_system_input::paste::{FakePasting, Paste, PasteV1, Pasted};
 use serde_json::json;
 
 const MANIFEST: &str = include_str!("../Cargo.toml");
@@ -23,6 +25,8 @@ struct World {
     fs: Arc<FakeFs>,
     db: Arc<FakeDb>,
     timer: Arc<FakeTimer>,
+    paste: Arc<FakePasting>,
+    apps: Arc<FakeApps>,
     seq: u64,
 }
 
@@ -43,6 +47,8 @@ impl World {
             .serve::<FsV1>(self.fs.clone())
             .serve::<DbV1>(self.db.clone())
             .serve::<TimerV1>(self.timer.clone())
+            .serve::<PasteV1>(self.paste.clone())
+            .serve::<AppsV1>(self.apps.clone())
     }
 
     fn copy(&mut self, fake: &mut Fake<History>, change: Change) {
@@ -496,4 +502,138 @@ fn a_history_file_that_cannot_be_opened_does_not_stop_the_recording() {
     assert_eq!(titles(&mut fake), ["still kept"]);
     fake.show(&page());
     assert_eq!(opens(&fake).len(), 1, "opening is tried again");
+}
+
+fn popup() -> Surface {
+    Surface::new(Point::Window, "popup")
+}
+
+fn card(fake: &Fake<History>) -> String {
+    fake.trail("copied").map(|trail| trail.text).unwrap_or_default()
+}
+
+fn front(fake: &mut Fake<History>, file: &str, own: bool) {
+    let app = App { name: file.to_owned(), file: file.to_owned(), path: format!("C:/{file}"), own };
+    fake.emit(AppsV1::front(), &Some(app));
+}
+
+#[test]
+fn picking_in_the_popup_writes_the_clipboard_and_pastes_it() {
+    let mut world = World::new();
+    let mut fake = world.fake().start();
+    world.text(&mut fake, "first");
+    world.text(&mut fake, "second");
+    let both = ids(&mut fake);
+
+    fake.tap(&popup(), &both[1]);
+    assert_eq!(world.clipboard.content(), Content::text("first"));
+    assert_eq!(world.paste.asked(), [Paste { enter: false }]);
+    assert_eq!(card(&fake), "已粘贴 · first");
+    assert_eq!(titles(&mut fake), ["first", "second"], "what was used is on top");
+
+    act(&mut fake, &Act::Show(both[0].clone()), None);
+    fake.click(&popup(), "粘贴并回车");
+    assert_eq!(world.paste.asked()[1], Paste { enter: true });
+    assert_eq!(world.clipboard.content(), Content::text("second"));
+}
+
+#[test]
+fn the_island_page_and_auto_paste_off_only_copy() {
+    let mut world = World::new();
+    let mut fake = world.fake().start();
+    world.text(&mut fake, "words");
+    let id = ids(&mut fake).remove(0);
+    fake.tap(&page(), &id);
+    assert_eq!(world.clipboard.content(), Content::text("words"));
+
+    fake.change_settings([("autoPaste".to_owned(), json!(false))].into());
+    fake.tap(&popup(), &id);
+    assert!(world.paste.asked().is_empty());
+    assert_eq!(card(&fake), "已复制 · words");
+}
+
+#[test]
+fn a_paste_that_does_not_happen_leaves_the_clipboard_and_says_why() {
+    let mut world = World::new();
+    let mut fake = world.fake().setting("copyCardSeconds", 0).start();
+    world.text(&mut fake, "words");
+    let id = ids(&mut fake).remove(0);
+    for (answer, said) in [(Pasted::Elevated, "管理员身份"), (Pasted::Unpermitted, "辅助功能")] {
+        world.paste.answer(answer);
+        fake.tap(&popup(), &id);
+        assert!(card(&fake).contains(said), "{answer:?}: {}", card(&fake));
+        assert_eq!(world.clipboard.content(), Content::text("words"));
+    }
+
+    let mut world = World::new();
+    let mut fake = world.fake().start();
+    world.text(&mut fake, "words");
+    let id = ids(&mut fake).remove(0);
+    world.paste.answer(Pasted::NoTarget);
+    fake.tap(&popup(), &id);
+    assert_eq!(card(&fake), "已复制 · words");
+}
+
+#[test]
+fn nothing_is_pasted_when_the_clipboard_could_not_be_written() {
+    let mut world = World::new();
+    let mut fake = world.fake().start();
+    let content = Content { files: vec!["C:/work/report.pdf".to_owned()], ..Content::default() };
+    world.copy(&mut fake, Change { kinds: vec![Kind::Files], content, ..Change::default() });
+    let id = ids(&mut fake).remove(0);
+    fake.tap(&popup(), &id);
+    assert!(world.paste.asked().is_empty(), "the file is gone");
+    assert!(fake.texts(&page()).contains(&"源文件已不在".to_owned()));
+    assert_eq!(world.clipboard.content(), Content::default());
+
+    world.fs.put("C:/work/report.pdf", b"here".to_vec());
+    fake.tap(&popup(), &id);
+    assert_eq!(world.paste.asked().len(), 1);
+    assert_eq!(card(&fake), "已粘贴 report.pdf");
+}
+
+#[test]
+fn a_terminal_gets_a_path_for_a_picture_and_one_line_for_a_split_command() {
+    let mut world = World::new();
+    let mut fake = world.fake().setting("flattenTerminalCommands", true).start();
+    let split = "cargo test \\\n  --quiet";
+    world.text(&mut fake, split);
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    png.extend([0, 0, 0, 5, 0, 0, 0, 5, 8, 6, 0, 0, 0]);
+    let blob = world.blob.put(OWN, png);
+    let content = Content { image: Some(Data::Blob(blob)), ..Content::default() };
+    world.copy(&mut fake, Change { kinds: vec![Kind::Image], content, ..Change::default() });
+    let both = ids(&mut fake);
+    let saved = world.blob.saved()[0].path.clone();
+
+    front(&mut fake, "Code.exe", false);
+    fake.tap(&popup(), &both[0]);
+    assert_eq!(world.clipboard.content().image, Some(Data::Path(saved.clone())));
+    fake.tap(&popup(), &both[1]);
+    assert_eq!(world.clipboard.content(), Content::text(split));
+
+    front(&mut fake, "WindowsTerminal.exe", false);
+    front(&mut fake, "fuyu.exe", true);
+    fake.tap(&popup(), &both[0]);
+    assert_eq!(world.clipboard.content(), Content::text(format!("\"{saved}\"")));
+    assert!(world.clipboard_private(), "a path written for a paste is not a new entry");
+    fake.tap(&popup(), &both[1]);
+    assert_eq!(world.clipboard.content(), Content::text("cargo test --quiet"));
+
+    fake.tap(&page(), &both[0]);
+    assert_eq!(world.clipboard.content().image, Some(Data::Path(saved)), "only a paste changes what is written");
+}
+
+#[test]
+fn what_the_plugin_writes_itself_is_not_recorded_or_flashed_again() {
+    let mut world = World::new();
+    let mut fake = world.fake().start();
+    world.text(&mut fake, "one");
+    world.text(&mut fake, "two");
+    let both = ids(&mut fake);
+    fake.tap(&popup(), &both[1]);
+    let own = Some("@fuyu/clipboard-history".to_owned());
+    world.copy(&mut fake, Change { written_by: own, ..text_change("one") });
+    assert_eq!(card(&fake), "已粘贴 · one");
+    assert_eq!(titles(&mut fake), ["one", "two"]);
 }

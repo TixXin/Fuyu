@@ -1,0 +1,76 @@
+use fuyu_contracts_clipboard::Kind;
+use fuyu_plugin::view::{IconSource, Tone, Trail};
+use fuyu_plugin::Cx;
+use fuyu_system_input::paste::Pasted;
+
+use crate::book::Book;
+use crate::item::{Item, file_name, head};
+use crate::paste::Put;
+use crate::{Act, CARD};
+
+const CARD_BYTES: usize = 120;
+const BLOCKED_SECONDS: u32 = 8;
+
+fn show(text: String, tone: Tone, seconds: u32, cx: &mut Cx<Act>) {
+    if seconds == 0 {
+        return;
+    }
+    let trail = Trail {
+        icon: Some(IconSource::Name("clipboard".to_owned())),
+        text,
+        tone,
+        name: cx.t("card.name").to_owned(),
+        ttl_ms: u64::from(seconds) * 1000,
+        ..Trail::default()
+    };
+    cx.trail(CARD, &trail);
+}
+
+pub fn recorded(book: &Book, id: &str, cx: &mut Cx<Act>) {
+    let preview = book.find(id).map(|item| head(&item.preview, CARD_BYTES).to_owned()).unwrap_or_default();
+    show(preview, Tone::default(), book.rules.card_seconds, cx);
+}
+
+fn words(item: &Item, pasted: bool, cx: &Cx<Act>) -> String {
+    let say = |copied: &'static str, sent: &'static str| if pasted { sent } else { copied };
+    match item.kind {
+        _ if item.masked => cx.t(say("card.copiedMasked", "card.pastedMasked")).to_owned(),
+        Kind::Image => cx.t(say("card.copiedImage", "card.pastedImage")).to_owned(),
+        Kind::Files => {
+            let files = item.files.as_deref().unwrap_or_default();
+            let name = files.first().map(|path| file_name(path)).unwrap_or_default();
+            let key = match files.len() {
+                0 | 1 => say("card.copiedFiles", "card.pastedFiles"),
+                _ => say("card.copiedMoreFiles", "card.pastedMoreFiles"),
+            };
+            cx.tf(key, &[("name", &name), ("n", &files.len())])
+        }
+        Kind::Text => {
+            let key = say("card.copied", "card.pasted");
+            cx.tf(key, &[("summary", &head(&item.preview, CARD_BYTES))])
+        }
+    }
+}
+
+pub fn copied(book: &Book, put: &Put, cx: &mut Cx<Act>) {
+    let Some(item) = book.find(&put.id) else {
+        return;
+    };
+    let seconds = book.rules.card_seconds;
+    let blocked = match &put.pasted {
+        Some(Ok(Pasted::Elevated)) => Some("card.elevated"),
+        Some(Ok(Pasted::Unpermitted)) => Some("card.unpermitted"),
+        Some(Err(failure)) => {
+            eprintln!("the paste could not be asked for: {}", failure.code);
+            Some("card.failed")
+        }
+        _ => None,
+    };
+    match blocked {
+        Some(key) => show(cx.t(key).to_owned(), Tone::Warn, seconds.max(BLOCKED_SECONDS), cx),
+        None => {
+            let pasted = matches!(put.pasted, Some(Ok(Pasted::Sent)));
+            show(words(item, pasted, cx), Tone::default(), seconds, cx);
+        }
+    }
+}

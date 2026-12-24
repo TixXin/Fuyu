@@ -17,6 +17,7 @@ fuyu-contracts-clipboard.workspace = true
 fuyu-plugin.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-data.workspace = true
+fuyu-system-desktop.workspace = true
 fuyu-system-input.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -30,7 +31,7 @@ icon = "assets/icon.svg"
 categories = ["productivity"]
 keywords = ["clipboard", "history", "copy", "paste", "剪贴板", "复制", "粘贴"]
 provides = ["clipboard-history/v1"]
-uses = ["clipboard/v1", "blob/v1", "fs/v1", "db/v1", "timer/v1"]
+uses = ["clipboard/v1", "paste/v1", "apps/v1", "blob/v1", "fs/v1", "db/v1", "timer/v1"]
 listens = ["clipboard"]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "剪贴板", en = "Clipboard" }, height = 420 },
@@ -43,6 +44,9 @@ commands = [
 ]
 settings = [
   { key = "enabled", kind = "toggle", title = { zh = "记录复制的内容", en = "Record what you copy" }, default = true },
+  { key = "autoPaste", kind = "toggle", title = { zh = "选中后自动粘贴", en = "Paste what you pick" }, default = true, help = { zh = "关掉时只复制，回到原来的窗口自己按 Ctrl+V。Mac 上自动粘贴要在辅助功能里允许浮屿", en = "Off: it is only copied, and you press Ctrl+V back in your window. On a Mac, pasting needs Fuyu allowed under Accessibility" } },
+  { key = "terminalImagePath", kind = "toggle", title = { zh = "粘贴图片到终端时贴文件路径", en = "Paste images into terminals as their path" }, default = true },
+  { key = "flattenTerminalCommands", kind = "toggle", title = { zh = "多行命令贴到终端时合成一行", en = "Paste multi-line commands into terminals as one line" }, default = false },
   { key = "captureImages", kind = "toggle", title = { zh = "记录图片", en = "Record pictures" }, default = true },
   { key = "captureFiles", kind = "toggle", title = { zh = "记录复制的文件", en = "Record copied files" }, default = true },
   { key = "captureHtml", kind = "toggle", title = { zh = "保留格式（HTML）", en = "Keep formatting (HTML)" }, default = true },

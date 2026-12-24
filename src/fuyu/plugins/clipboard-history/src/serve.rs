@@ -8,13 +8,14 @@ use fuyu_contracts_clipboard::{
 use fuyu_plugin::api::{BoxFuture, Caller};
 use fuyu_plugin::{Failure, Handle};
 use fuyu_system_data::db::{Db, Value};
-use fuyu_system_data::fs::Fs;
+use fuyu_system_data::fs::{Fs, Stat, State};
 use fuyu_system_input::clipboard::{Clipboard, Content, Data, Write};
 
 use crate::book::{Book, Shared, lock};
+use crate::command::{flatten_command, looks_like_split_command};
 use crate::find::{Query, select};
 use crate::item::Item;
-use crate::{Act, intake, store};
+use crate::{Act, intake, is_remote_path, store};
 
 #[derive(Clone)]
 pub struct Services {
@@ -72,23 +73,75 @@ fn full_path(data_dir: &str, path: &str) -> String {
     format!("{}/{path}", data_dir.replace('\\', "/").trim_end_matches('/'))
 }
 
-pub async fn copy_out(book: Shared, services: Services, id: String, plain: bool) -> Result<(), Failure> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Form {
+    Original,
+    Plain,
+    Path,
+}
+
+fn quoted(path: &str) -> String {
+    format!("\"{path}\"")
+}
+
+async fn all_gone(fs: &dyn Fs, paths: &[String]) -> bool {
+    if paths.is_empty() || paths.iter().any(|path| is_remote_path(path)) {
+        return false;
+    }
+    let request = Stat { paths: paths.to_vec() };
+    let states = fs.stat(Caller::default(), request).await.unwrap_or_default();
+    !states.is_empty() && states.iter().all(|status| status.state == State::Missing)
+}
+
+pub async fn copy_out(
+    book: Shared,
+    services: Services,
+    id: String,
+    form: Form,
+    join: bool,
+    at: i64,
+) -> Result<(), Failure> {
     let (item, text, html) = whole(&book, &*services.db, &id).await?;
+    let mut unrecorded = item.masked || item.private;
     let content = match item.kind {
-        Kind::Text => Content {
-            text: text.map(Data::Inline),
-            html: html.filter(|_| !plain).map(Data::Inline),
-            ..Content::default()
+        Kind::Text => match text.as_deref().filter(|text| join && looks_like_split_command(text)) {
+            Some(split) => {
+                unrecorded = true;
+                Content::text(flatten_command(split))
+            }
+            None => Content {
+                text: text.map(Data::Inline),
+                html: html.filter(|_| form == Form::Original).map(Data::Inline),
+                ..Content::default()
+            },
         },
         Kind::Image => {
             let image = item.image.as_ref().ok_or_else(missing)?;
             let path = full_path(&lock(&book).data_dir, &image.original_path);
-            Content { image: Some(Data::Path(path)), ..Content::default() }
+            if form == Form::Original {
+                Content { image: Some(Data::Path(path)), ..Content::default() }
+            } else {
+                unrecorded = true;
+                Content::text(quoted(&path))
+            }
         }
-        Kind::Files => Content { files: item.files.clone().unwrap_or_default(), ..Content::default() },
+        Kind::Files => {
+            let files = item.files.clone().unwrap_or_default();
+            if form == Form::Original {
+                if all_gone(&*services.fs, &files).await {
+                    return Err(missing());
+                }
+                Content { files, ..Content::default() }
+            } else {
+                unrecorded = true;
+                Content::text(files.iter().map(|path| quoted(path)).collect::<Vec<_>>().join(" "))
+            }
+        }
     };
-    let request = Write { content, unrecorded: item.masked || item.private };
-    services.clipboard.write(Caller::default(), request).await
+    let request = Write { content, unrecorded };
+    services.clipboard.write(Caller::default(), request).await?;
+    lock(&book).note_copied(&id, at);
+    Ok(())
 }
 
 pub struct Server {
@@ -154,7 +207,12 @@ impl History for Server {
     fn copy(&self, _caller: Caller, request: CopyEntry) -> Answer<'_, ()> {
         Box::pin(async move {
             self.read(|_| ())?;
-            copy_out(Arc::clone(&self.book), self.services.clone(), request.id, request.plain).await
+            let form = if request.plain { Form::Plain } else { Form::Original };
+            copy_out(Arc::clone(&self.book), self.services.clone(), request.id, form, false, now()).await?;
+            if let Err(failure) = self.change(|_| Ok(())).await {
+                eprintln!("the history could not be written: {}", failure.code);
+            }
+            Ok(())
         })
     }
 

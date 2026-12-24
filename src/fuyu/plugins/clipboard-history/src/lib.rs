@@ -1,8 +1,11 @@
 pub mod book;
+mod card;
+pub mod command;
 pub mod find;
 pub mod intake;
 pub mod item;
 mod page;
+pub mod paste;
 pub mod rules;
 pub mod secrets;
 pub mod serve;
@@ -11,20 +14,22 @@ pub mod store;
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use fuyu_contracts_clipboard::{Changed, HistoryV1, Recorded};
-use fuyu_plugin::view::{IconSource, Trail};
-use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Row, Surface, Texts};
+use fuyu_contracts_clipboard::{Changed, HistoryV1};
+use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts};
 use fuyu_system_base::blob::BlobV1;
 use fuyu_system_base::timer::{After, At, Due, TimerV1};
 use fuyu_system_data::db::DbV1;
 use fuyu_system_data::fs::{Fs, FsV1, Stat, State};
-use fuyu_system_input::clipboard::{Change, ClipboardV1, Content, Watch, Write};
+use fuyu_system_desktop::apps::{App, AppsV1};
+use fuyu_system_input::clipboard::{Change, ClipboardV1, Content, Watch};
+use fuyu_system_input::paste::PasteV1;
 use serde::{Deserialize, Serialize};
 
 use crate::book::{Incoming, Shared, UNDO_MS, lock};
-use crate::item::{Source, head};
+use crate::item::Source;
+use crate::paste::{Ask, Put, Target, is_terminal, put};
 use crate::rules::Rules;
-use crate::serve::{Server, Services, copy_out};
+use crate::serve::{Form, Server, Services, copy_out};
 use crate::store::Loaded;
 
 pub const SEARCH_INPUT: &str = "search";
@@ -32,12 +37,12 @@ pub const NOTE_INPUT: &str = "note";
 pub const LIST: &str = "items";
 pub const CARD: &str = "copied";
 pub const OTHER_DEVICE: &str = "fuyu:other-device";
+pub const PLUGIN_ID: &str = "@fuyu/clipboard-history";
 
 const FORGET_TIMER: &str = "forget";
 const EXPIRE_TIMER: &str = "expire";
 const UNDO_TIMER: &str = "undo";
 const CLEARED_FOR_MS: u64 = 500;
-const CARD_BYTES: usize = 120;
 
 #[derive(Default)]
 pub struct Screen {
@@ -62,6 +67,7 @@ pub enum Notice {
 #[serde(default)]
 pub struct History {
     pub seen: u64,
+    pub terminal: bool,
     #[serde(skip)]
     pub book: Shared,
     #[serde(skip)]
@@ -77,6 +83,8 @@ pub struct History {
     #[serde(skip)]
     watching: bool,
     #[serde(skip)]
+    following: bool,
+    #[serde(skip)]
     armed: Option<i64>,
 }
 
@@ -85,6 +93,7 @@ pub enum Act {
     Search,
     Filter,
     Copy(String),
+    Paste(String, Ask),
     CopyPlain(String),
     CopyPath(String),
     Favorite(String),
@@ -105,7 +114,9 @@ pub enum Act {
     #[serde(skip)]
     Due(Due),
     #[serde(skip)]
-    Copied(Result<(), Failure>),
+    Put(Result<Put, Failure>),
+    #[serde(skip)]
+    Front(Option<App>),
     #[serde(skip)]
     Wrote(Result<(), Failure>),
     #[serde(skip)]
@@ -168,6 +179,17 @@ impl History {
         }
     }
 
+    fn follow(&mut self, cx: &mut Cx<Act>) {
+        let wanted = {
+            let rules = &lock(&self.book).rules;
+            rules.auto_paste && (rules.terminal_image_path || rules.flatten_commands)
+        };
+        if wanted && !self.following {
+            self.following = true;
+            cx.watch(AppsV1::front(), (), Act::Front);
+        }
+    }
+
     fn save(&mut self, cx: &mut Cx<Act>) {
         let next = lock(&self.book).next_expiry();
         if let Some(at_ms) = next.filter(|_| next != self.armed) {
@@ -217,7 +239,7 @@ impl History {
                 return;
             };
             self.cleared = false;
-            if change.private {
+            if change.private || change.written_by.as_deref() == Some(PLUGIN_ID) {
                 self.done_with(change.seq);
                 Self::release(change.content, cx);
                 continue;
@@ -274,7 +296,7 @@ impl History {
                 self.done_with(taken.seq);
                 if let Some(recorded) = recorded {
                     self.screen.notice = None;
-                    self.card(&recorded, cx);
+                    card::recorded(&lock(&self.book), &recorded.id, cx);
                     cx.publish(HistoryV1::recorded(), &recorded);
                     self.settle(cx);
                     self.open(cx);
@@ -288,25 +310,6 @@ impl History {
             }
         }
         self.advance(cx);
-    }
-
-    fn card(&self, recorded: &Recorded, cx: &mut Cx<Act>) {
-        let (seconds, preview) = {
-            let book = lock(&self.book);
-            let preview = book.find(&recorded.id).map(|item| item.preview.clone()).unwrap_or_default();
-            (book.rules.card_seconds, preview)
-        };
-        if seconds == 0 {
-            return;
-        }
-        let trail = Trail {
-            icon: Some(IconSource::Name("clipboard".to_owned())),
-            text: head(&preview, CARD_BYTES).to_owned(),
-            name: cx.t("card.name").to_owned(),
-            ttl_ms: u64::from(seconds) * 1000,
-            ..Trail::default()
-        };
-        cx.trail(CARD, &trail);
     }
 
     fn loaded(&mut self, loaded: Result<Loaded, Failure>, cx: &mut Cx<Act>) {
@@ -337,16 +340,29 @@ impl History {
         }
     }
 
-    fn copy(&mut self, id: String, plain: bool, cx: &mut Cx<Act>) {
-        cx.run(copy_out(Arc::clone(&self.book), services(cx), id, plain), Act::Copied);
+    fn copy(&mut self, id: String, form: Form, cx: &mut Cx<Act>) {
+        let copy = copy_out(Arc::clone(&self.book), services(cx), id.clone(), form, false, now(cx));
+        cx.run(async move { copy.await.map(|()| Put { id, pasted: None }) }, Act::Put);
     }
 
-    fn copy_path(&mut self, id: &str, cx: &mut Cx<Act>) {
-        let paths = lock(&self.book).find(id).and_then(|item| item.files.clone());
-        if let Some(paths) = paths {
-            let clipboard = cx.service::<ClipboardV1>();
-            let request = Write { content: Content::text(paths.join("\n")), unrecorded: false };
-            cx.run(async move { clipboard.write(Default::default(), request).await }, Act::Copied);
+    fn paste(&mut self, id: String, ask: Ask, cx: &mut Cx<Act>) {
+        let target = Target { terminal: self.terminal, now: now(cx) };
+        let paste = cx.service::<PasteV1>();
+        cx.run(put(Arc::clone(&self.book), services(cx), paste, id, ask, target), Act::Put);
+    }
+
+    fn copied(&mut self, done: Result<Put, Failure>, cx: &mut Cx<Act>) {
+        match done {
+            Ok(put) => {
+                if put.pasted.is_none() {
+                    self.screen.notice = Some(Notice::Copied);
+                }
+                card::copied(&lock(&self.book), &put, cx);
+                self.settle(cx);
+            }
+            Err(failure) => {
+                self.screen.notice = Some(if failure.is(Failure::NOT_FOUND) { Notice::Missing } else { Notice::NotCopied });
+            }
         }
     }
 
@@ -404,12 +420,12 @@ impl Plugin for History {
 
     const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
 
-    fn view(&self, _surface: &Surface, env: &Env) -> Node {
-        page::page(self, env)
+    fn view(&self, surface: &Surface, env: &Env) -> Node {
+        page::page(self, surface.point == Point::Window, env)
     }
 
-    fn rows(&self, _surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
-        if list == LIST { page::rows(self, env, from, to) } else { Vec::new() }
+    fn rows(&self, surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+        if list == LIST { page::rows(self, surface.point == Point::Window, env, from, to) } else { Vec::new() }
     }
 
     fn start(&mut self, cx: &mut Cx<Act>) {
@@ -417,6 +433,7 @@ impl Plugin for History {
         let server = Server { book: Arc::clone(&self.book), services: services(cx), handle: cx.handle() };
         cx.provide::<HistoryV1>(Arc::new(server));
         cx.watch(TimerV1::due(), (), Act::Due);
+        self.follow(cx);
         self.open(cx);
     }
 
@@ -424,9 +441,10 @@ impl Plugin for History {
         match act {
             Act::Search => self.screen.query = cx.value().unwrap_or_default(),
             Act::Filter => self.screen.filter = cx.value().unwrap_or_default(),
-            Act::Copy(id) => self.copy(id, false, cx),
-            Act::CopyPlain(id) => self.copy(id, true, cx),
-            Act::CopyPath(id) => self.copy_path(&id, cx),
+            Act::Copy(id) => self.copy(id, Form::Original, cx),
+            Act::Paste(id, ask) => self.paste(id, ask, cx),
+            Act::CopyPlain(id) => self.copy(id, Form::Plain, cx),
+            Act::CopyPath(id) => self.copy(id, Form::Path, cx),
             Act::Favorite(id) => {
                 let on = lock(&self.book).find(&id).is_some_and(|item| item.favorite);
                 lock(&self.book).set_favorite(std::slice::from_ref(&id), !on);
@@ -463,9 +481,11 @@ impl Plugin for History {
             }
             Act::Taken(taken) => self.taken(*taken, cx),
             Act::Due(due) => self.due(&due.id, cx),
-            Act::Copied(Ok(())) => self.screen.notice = Some(Notice::Copied),
-            Act::Copied(Err(failure)) => {
-                self.screen.notice = Some(if failure.is(Failure::NOT_FOUND) { Notice::Missing } else { Notice::NotCopied });
+            Act::Put(done) => self.copied(done, cx),
+            Act::Front(front) => {
+                if let Some(app) = front.filter(|app| !app.own) {
+                    self.terminal = is_terminal(&app.file);
+                }
             }
             Act::Wrote(Ok(())) => {
                 if self.screen.notice == Some(Notice::NotWritten) {
@@ -523,6 +543,7 @@ impl Plugin for History {
 
     fn settings_changed(&mut self, cx: &mut Cx<Act>) {
         self.configure(cx);
+        self.follow(cx);
         let (enabled, loaded) = {
             let mut book = lock(&self.book);
             if book.loaded {
