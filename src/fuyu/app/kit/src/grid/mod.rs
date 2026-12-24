@@ -6,7 +6,7 @@ use std::{collections::HashSet, rc::Rc};
 
 use gpui::{AnyElement, App, ClickEvent, Context, DragMoveEvent, EventEmitter, ExternalPaths, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment, ListOffset, ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, FADED, Lettered, Ring, mark}, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, list::{Group, ListDone, ListEvent, Row, Ways, carry::{Carried, Ghost}, heading, outside, pick::{How, Picks}, rows::Held, takes_files}, popup::watch_width, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, FADED, Lettered, Ring, mark}, drag_out::leave, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, list::{Group, ListDone, ListEvent, Row, Ways, carry::{Carried, Ghost}, heading, outside, pick::{How, Picks}, rows::Held, takes_files}, popup::watch_width, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
 
 use acts::Acts;
 use carry::{Carry, Side};
@@ -409,7 +409,15 @@ impl Grid {
                 match self.ways.files.clone() {
                     Some(files) => {
                         let about = self.about(at);
-                        made.external_drag_payload(move |_: &Carried, window, cx| outside(files(&about, window, cx)))
+                        let list = cx.weak_entity();
+                        made.external_drag_payload(move |_: &Carried, window, cx| {
+                            let payload = outside(files(&about, window, cx))?;
+                            let (list, rows) = (list.clone(), about.clone());
+                            leave(window, cx, move |cx| {
+                                let _ = list.update(cx, |_, cx| cx.emit(ListDone::Dragged(rows.clone())));
+                            });
+                            Some(payload)
+                        })
                     }
                     None => made,
                 }

@@ -562,6 +562,26 @@ impl<P: Plugin> Fake<P> {
         self.value(surface, action, Some(row.to_owned()), value.into());
     }
 
+    /// 把 `list` 里的这几行拖到别的程序里放下。没有这个列表、没有这一行、行上没有文件，就 panic。
+    pub fn drag_out(&mut self, surface: &Surface, list: &str, rows: &[&str]) {
+        let there = self.rows(surface, list, 0, u32::MAX);
+        for id in rows {
+            let row = there.iter().find(|row| row.id == *id).unwrap_or_else(|| panic!("列表 {list} 里没有行 {id}"));
+            assert!(!row.files.is_empty(), "行 {id} 上没有文件，拖不出去");
+        }
+        let mut action = Action::default();
+        walk(&self.render(surface), None, &mut |found| {
+            if let Found::Other(Node::List(made)) = found
+                && made.id == list
+            {
+                action = made.on_dragged.clone();
+            }
+        });
+        if !action.is_empty() {
+            self.act(surface, UserAct { action, list: Some(list.to_owned()), row: None, value: Some(rows.into()) });
+        }
+    }
+
     fn value(&mut self, surface: &Surface, action: Action, row: Option<String>, value: Value) {
         self.act(surface, UserAct { action, list: None, row, value: Some(value) });
     }

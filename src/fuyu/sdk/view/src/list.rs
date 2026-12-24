@@ -205,6 +205,9 @@ pub struct List {
     /// 拖进了文件：值是完整路径的数组。
     #[serde(default, skip_serializing_if = "is_default")]
     pub on_files: Action,
+    /// 带 [`Row::files`] 的行拖到了别的程序里：值是这些行 id 的数组。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on_dragged: Action,
     /// 填了就画成一格一格。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cells: Option<Cells>,
@@ -269,6 +272,13 @@ impl List {
     pub fn takes<T: Serialize>(mut self, on_files: T) -> Self {
         self.takes = true;
         self.on_files = Action::of(&on_files);
+        self
+    }
+
+    /// 带 [`Row::files`] 的行拖到别的程序里放下以后叫一次，`cx.value::<Vec<String>>()` 是这些行的 id。
+    /// 按 Esc 取消、放回浮屿自己的窗口、或者系统说不准放没放成，都不叫。
+    pub fn on_dragged<T: Serialize>(mut self, act: T) -> Self {
+        self.on_dragged = Action::of(&act);
         self
     }
 

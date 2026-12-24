@@ -37,6 +37,7 @@ pub mod waveform;
 
 mod assets;
 mod control;
+mod drag_out;
 mod fit;
 mod live;
 mod popup;
@@ -47,6 +48,7 @@ mod words;
 
 pub use assets::{Assets, has_icon, icon_names};
 pub use control::{Choose, Draw, Opt, Press};
+pub use drag_out::DragOut;
 pub use live::{Amount, Live, Pace};
 pub use stage::{install, stage};
 pub use theme::{Look, Motion, Paint, Palette, Radius, Scope, Size, Skin, Spec, Theme, Tone, contrast, hex, legible, openings, over, scope, unit};

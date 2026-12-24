@@ -153,6 +153,7 @@ struct Wants {
     rename: view::Action,
     peek: view::Action,
     files: view::Action,
+    dragged: view::Action,
 }
 
 fn picked<'a>(ids: impl IntoIterator<Item = &'a SharedString>) -> Option<Json> {
@@ -276,7 +277,7 @@ impl Page {
             let many = made.selection == view::Selection::Multi;
             let ways = Ways { many, sorts: made.sorts, digits: made.digits.map(|first| first as usize), renames: made.renames, peeks: made.peeks, crosses: made.crosses, takes: made.takes, ..Ways::default() };
             let badges: HashMap<SharedString, SharedString> = made.groups.iter().filter_map(|group| Some((group.id.clone().into(), group.badge.clone()?.into()))).collect();
-            let wants = Wants { many, pick: made.on_pick.clone(), sort: made.on_sort.clone(), rename: made.on_rename.clone(), peek: made.on_peek.clone(), files: made.on_files.clone() };
+            let wants = Wants { many, pick: made.on_pick.clone(), sort: made.on_sort.clone(), rename: made.on_rename.clone(), peek: made.on_peek.clone(), files: made.on_files.clone(), dragged: made.on_dragged.clone() };
             let cells = made.cells;
             if self.kept.lists.get(&made.id).is_some_and(|kept| kept.cells.is_some() != cells.is_some()) {
                 self.kept.lists.remove(&made.id);
@@ -361,6 +362,10 @@ impl Page {
             ListDone::Files(paths) => {
                 let paths = paths.iter().map(|path| Json::String(path.to_string_lossy().into_owned())).collect();
                 at.tell(&kept.wants.files, list, None, Some(Json::Array(paths)));
+            }
+            ListDone::Dragged(rows) => {
+                let gone: Vec<_> = rows.iter().filter(|row| kept.files.borrow().contains_key(*row)).cloned().collect();
+                at.tell(&kept.wants.dragged, list, None, picked(&gone));
             }
             ListDone::Menu { rows, item } => {
                 let Some(row) = owner(&kept.menus, rows) else { return };

@@ -1,5 +1,7 @@
+use std::{cell::Cell, rc::Rc};
+
 use app_render::Page;
-use fuyu_view::{List, Node, Row, SendWhen, button, column, input, list, row_item, text, toggle};
+use fuyu_view::{Columns, List, Node, Row, SendWhen, button, column, input, list, row_item, text, toggle};
 use gpui::{Entity, Modifiers, MouseButton, Role, TestAppContext, VisualTestContext, point, px};
 use serde_json::json;
 
@@ -179,4 +181,35 @@ fn a_search_box_drives_the_list_that_names_it(cx: &mut TestAppContext) {
     told.take();
     cx.keys("down enter");
     assert_eq!(told.take(), [open(1)]);
+}
+
+#[gpui::test]
+fn rows_dragged_to_another_program_are_told_only_when_they_landed(cx: &mut TestAppContext) {
+    let here = std::env::current_dir().expect("a folder").to_string_lossy().into_owned();
+    let files = || List::of("shelf", [row_item("a", "甲").files([here.clone()]), row_item("b", "乙")]).name("文件").on_dragged("gone");
+    for (tree, role) in [(files(), Role::ListItem), (files().grid(Columns::Count(2)), Role::GridCell)] {
+        let (_, told, cx) = show(cx, tree);
+        let landed = Rc::new(Cell::new(true));
+        let answer = Rc::clone(&landed);
+        cx.update(|window, cx| {
+            app_kit::DragOut::install(move |_, _| answer.get(), cx);
+            window.refresh();
+        });
+        let carry = |cx: &mut VisualTestContext| {
+            let from = cx.middle(role, "甲");
+            cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+            cx.simulate_mouse_move(from + point(px(20.0), px(0.0)), MouseButton::Left, Modifiers::default());
+            assert!(!cx.update(|_, cx| app_kit::DragOut::is_on(cx)));
+            cx.simulate_mouse_move(point(px(-30.0), px(-30.0)), MouseButton::Left, Modifiers::default());
+            assert!(cx.update(|_, cx| app_kit::DragOut::is_on(cx)));
+            cx.simulate_event(gpui::FileDropEvent::Ended);
+            assert!(!cx.update(|_, cx| app_kit::DragOut::is_on(cx)));
+            cx.simulate_mouse_up(point(px(-30.0), px(-30.0)), MouseButton::Left, Modifiers::default());
+        };
+        carry(cx);
+        assert_eq!(told.take(), [json!({ "action": "\"gone\"", "list": "shelf", "value": ["a"] })]);
+        landed.set(false);
+        carry(cx);
+        assert!(told.take().is_empty());
+    }
 }

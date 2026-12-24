@@ -423,6 +423,7 @@ List::of("todos", self.todos.iter().map(|todo| {
 - `.crosses(Act::Moved)` 能在组之间拖（自带 `.sorts`）。这时 `cx.value::<Moved>()` 是 `{ group, before }`：放进哪一组、排在哪一行前面（组尾是 `None`）。
 - `.takes(Act::Dropped)` 收从系统拖进来的文件。`cx.value::<Vec<String>>()` 是完整路径；行不够或没有行时也能拖进来。主程序只交路径，不替插件读文件。
 - 行上的 `.files([完整路径])` 让这一行能拖到别的程序里（资源管理器、聊天窗口），带走这些文件；相对路径和磁盘上没有的不带。多选时拖一行选中的，选中行的文件一起带走（按行要数据的长列表只算已经给过的行）。宫格的格子一样。
+- `.on_dragged(Act::Gone)` 在带文件的行拖到别的程序里放下以后叫一次，`cx.value::<Vec<String>>()` 是这些行的 id。按 Esc 取消、放回浮屿自己的窗口、说不准放没放成，都不叫。对方是复制还是只要了路径不知道，所以别去删用户的文件。
 - `.keys_from("search")` 让同一页上 `key` 是 `search` 的输入框带着这个列表走：光标留在框里，↑ ↓、翻页键和回车归列表（回车等于点那一行，框的 `.submit` 收不到），框空着时开了的数字键、按住空格看，还有 Home、End、Delete 也归列表，字一变回到第一行。这个框要写 `.send(SendWhen::Every)`：用停手交字时，字还没交出去就按的回车归框，不选行。宫格没有这个。
 
 **宫格**：同一种列表，一格一格地排。
@@ -1221,6 +1222,7 @@ fn refreshes_when_the_timer_rings() {
 | 点列表的一行 | `tap(&page, 行 id)` |
 | 开关 | `toggle(&page, 开关的字, true)` |
 | 滑条 | `slide(&page, 名字, 50.0)` |
+| 把行拖到别的程序里 | `drag_out(&page, 列表, &["行 id"])` |
 | 输入框打字，不按回车 | `type_into(&page, key, "字")`：走 `.on()` |
 | 输入框打字并回车 | `submit(&page, key, "字")` |
 | 改表单一行 | `fill(&page, 行的 key, 值)` |
