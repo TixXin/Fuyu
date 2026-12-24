@@ -13,6 +13,7 @@ use std::{
 
 use fuyu_api::{BoxFuture, Caller, Failure, service};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// The service name.
 pub const SERVICE: &str = "legacy/v1";
@@ -66,6 +67,14 @@ service! {
         /// Call it once, while importing: a later call would bring back a
         /// secret the user has removed since.
         async fn adopt_secrets(()) -> Vec<String>, within 120;
+        /// Carries choices made in the old app into the calling plugin's own
+        /// settings. The plugin turns what `settings` answered into its own
+        /// keys and values; the main program writes them. A key the user has
+        /// already chosen here is left as it is, and so is a key the plugin
+        /// does not declare and a value of another JSON type than its default.
+        /// Answers the keys written. The plugin is told of the new values the
+        /// same way as when the user changes them.
+        async fn adopt_settings(BTreeMap<String, Value>) -> Vec<String>;
     }
 }
 
@@ -75,6 +84,8 @@ struct Held {
     values: BTreeMap<String, String>,
     incomplete: bool,
     secrets: BTreeSet<(String, String)>,
+    chosen: BTreeSet<String>,
+    carried: BTreeMap<String, Value>,
 }
 
 /// A `legacy/v1` for plugin tests: a computer with nothing old on it until told
@@ -105,6 +116,29 @@ impl FakeLegacy {
         self.lock()
             .secrets
             .insert((plugin.to_owned(), name.to_owned()));
+    }
+
+    /// Says the user has already chosen this setting here, so nothing old
+    /// replaces it.
+    pub fn choose(&self, key: &str) {
+        self.lock().chosen.insert(key.to_owned());
+    }
+
+    /// The settings carried over so far.
+    pub fn carried(&self) -> BTreeMap<String, Value> {
+        self.lock().carried.clone()
+    }
+
+    fn carry(&self, values: BTreeMap<String, Value>) -> Vec<String> {
+        let mut held = self.lock();
+        let mut written = Vec::new();
+        for (key, value) in values {
+            if held.chosen.insert(key.clone()) {
+                held.carried.insert(key.clone(), value);
+                written.push(key);
+            }
+        }
+        written
     }
 
     fn lock(&self) -> MutexGuard<'_, Held> {
@@ -150,6 +184,14 @@ impl Legacy for FakeLegacy {
 
     fn adopt_secrets(&self, caller: Caller, (): ()) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
         Box::pin(async move { Ok(self.adopt(&caller)) })
+    }
+
+    fn adopt_settings(
+        &self,
+        _: Caller,
+        values: BTreeMap<String, Value>,
+    ) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        Box::pin(async move { Ok(self.carry(values)) })
     }
 }
 
@@ -203,5 +245,18 @@ mod tests {
         assert!(now(fake.adopt_secrets(of("@a/other"), ())).is_empty());
         assert_eq!(now(fake.adopt_secrets(of("@a/b"), ())), ["cal-1"]);
         assert!(now(fake.adopt_secrets(of("@a/b"), ())).is_empty());
+    }
+
+    #[test]
+    fn a_setting_is_carried_once_and_never_over_a_choice() {
+        let fake = FakeLegacy::default();
+        fake.choose("mine");
+        let values = BTreeMap::from([
+            ("mine".to_owned(), Value::from(1)),
+            ("old".to_owned(), Value::from(true)),
+        ]);
+        assert_eq!(now(fake.adopt_settings(of("@a/b"), values.clone())), ["old"]);
+        assert!(now(fake.adopt_settings(of("@a/b"), values)).is_empty());
+        assert_eq!(fake.carried().keys().collect::<Vec<_>>(), ["old"]);
     }
 }
