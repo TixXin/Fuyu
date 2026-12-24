@@ -1,0 +1,17 @@
+第 10 样：钩子命令改成全路径后重跑。16 种目录名，外层 cmd、Windows PowerShell 5.1、PowerShell 7、Git Bash。
+外层外壳、系统程序都按全路径启动。「在」：退出 0、没有错误输出、标准输入 30 万字节和标准输出 12 万字节一字不差。「删掉」：什么都没发。
+
+明文写法（程序名写全路径）  cmd  在 16/16  删掉后安静 16/16
+明文写法（程序名写全路径）  powershell  在 16/16  删掉后安静 16/16
+明文写法（程序名写全路径）  pwsh  在 16/16  删掉后安静 16/16
+明文写法（程序名写全路径）  bash  在 16/16  删掉后安静 16/16
+Claude Code 用 bash 直接调  bash  在 16/16  删掉后安静 16/16
+
+Qwen Code 不带引号的写法  cmd  在 3/3  删掉后：什么都没发 3/3，安静 0/3
+Qwen Code 不带引号的写法  powershell  在 3/3  删掉后：什么都没发 3/3，安静 0/3
+Qwen Code 不带引号的写法  pwsh  在 3/3  删掉后：什么都没发 3/3，安静 0/3
+Qwen Code 不带引号的写法  bash  在 3/3  删掉后：什么都没发 3/3，安静 0/3
+能写成不带引号的目录：plain、spaces、chinese（其余 13 种的短文件名里还带符号，只能退回带引号的写法；那种写法经 Qwen Code 改写后的样子这里没模拟）
+
+明文写法的样子：
+C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "if (Test-Path -LiteralPath 'C:/Users/<用户>/fuyu-aitest/m0/10/work/fullpath/plain/bin/fuyu.exe') { & 'C:/Users/<用户>/fuyu-aitest/m0/10/work/fullpath/plain/bin/fuyu.exe' relay approval claudeCode }"
