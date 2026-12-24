@@ -16,6 +16,14 @@ pub const SERVICE: &str = "blob/v1";
 /// The most bytes one `read` hands over.
 pub const MAX_READ: u64 = 8 * 1024 * 1024;
 
+/// The most bytes one plugin holds in blobs at a time. Past it, making a blob answers
+/// [`Code::Busy`](crate::Code::Busy) until something is released. Every blob counts as at least
+/// 4 KiB.
+pub const MAX_HELD: u64 = 512 * 1024 * 1024;
+
+/// The most bytes all blobs together hold, counted the same way.
+pub const MAX_HELD_BY_ALL: u64 = 1024 * 1024 * 1024;
+
 /// One blob.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Id {

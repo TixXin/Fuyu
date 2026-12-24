@@ -8,7 +8,7 @@ use fuyu_system_base::{
     blob::{Blob, Id, MAX_READ, Read as Range, Save},
 };
 
-use super::*;
+use super::{quota::LEAST, *};
 use crate::{Code, oneshot::wait, path::to_slash, test_dir::TestDir, trace::Trace};
 
 fn blobs(dir: &TestDir) -> (Blobs, Arc<Mutex<Vec<String>>>) {
@@ -185,4 +185,70 @@ fn plugins_call_it_through_the_contract() {
         wait(service.size(me(), Id { id })).unwrap_err().code,
         "not-found"
     );
+}
+
+fn bounded(dir: &TestDir, owner: u64, all: u64) -> Blobs {
+    let (blobs, _) = blobs(dir);
+    let places = blobs.inner.places.clone();
+    Blobs::build(dir.join("spill"), places, Limits { owner, all })
+}
+
+#[test]
+fn a_plugin_and_all_of_them_together_hold_only_so_much() {
+    let dir = TestDir::new("blob-quota");
+    let blobs = bounded(&dir, 3 * LEAST, 5 * LEAST);
+    let put = |owner: &str| blobs.put(owner, b"x".to_vec());
+    let mine = [put("a").unwrap(), put("a").unwrap(), put("a").unwrap()];
+    assert_eq!(put("a").unwrap_err().code, Code::Busy);
+    put("b").unwrap();
+    put("b").unwrap();
+    for owner in ["b", ""] {
+        assert_eq!(put(owner).unwrap_err().code, Code::Busy, "{owner:?}");
+    }
+
+    assert!(blobs.remove("a", mine[0]));
+    assert!(!blobs.remove("a", mine[0]));
+    put("").unwrap();
+    assert_eq!(put("a").unwrap_err().code, Code::Busy);
+
+    blobs.release("a");
+    blobs.release("b");
+    for _ in 0..4 {
+        put("").unwrap();
+    }
+    assert_eq!(put("").unwrap_err().code, Code::Busy);
+    assert_eq!(put("a").unwrap_err().code, Code::Busy);
+    blobs.release("");
+    put("a").unwrap();
+}
+
+struct Broken;
+
+impl Read for Broken {
+    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+        Err(io::Error::other("cut off"))
+    }
+}
+
+#[test]
+fn data_that_does_not_fit_or_breaks_off_leaves_nothing_behind() {
+    let dir = TestDir::new("blob-quota-spill");
+    let bytes = large();
+    let exact = bytes.len() as u64;
+    let blobs = bounded(&dir, exact, exact);
+    let over = [&bytes[..], b"more"].concat();
+    let refused = blobs.put("a", over.clone()).unwrap_err();
+    assert_eq!(refused.code, Code::Busy);
+    let refused = blobs.put_from("a", &mut over.as_slice()).unwrap_err();
+    assert_eq!(refused.code, Code::Busy);
+    let mut broken = bytes[..SPILL + 1].chain(Broken);
+    let failed = blobs.put_from("a", &mut broken).unwrap_err();
+    assert_eq!(failed.code, Code::Failed);
+    assert_eq!(spilled(&dir), 0);
+
+    let id = blobs.put_from("a", &mut bytes.as_slice()).unwrap();
+    assert_eq!(blobs.size("a", id).unwrap(), exact);
+    assert_eq!(blobs.put("b", Vec::new()).unwrap_err().code, Code::Busy);
+    assert!(blobs.remove("a", id));
+    blobs.put("b", bytes).unwrap();
 }

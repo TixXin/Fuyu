@@ -1,3 +1,4 @@
+mod quota;
 mod service;
 
 use std::{
@@ -21,9 +22,12 @@ use crate::{
     trace::Touch,
 };
 
+use quota::{Limits, Used, charge};
+
 pub use service::BlobService;
 
 const SPILL: usize = 8 * 1024 * 1024;
+const CHUNK: usize = 64 * 1024;
 const SUFFIX: &str = "blob";
 
 struct Spilled {
@@ -79,11 +83,60 @@ impl Data {
     }
 }
 
+#[derive(Default)]
+struct Book {
+    held: HashMap<u64, (String, Data)>,
+    used: Used,
+}
+
+impl Book {
+    fn take_out(&mut self, id: u64) -> Option<Data> {
+        let (owner, data) = self.held.remove(&id)?;
+        self.used.give_back(&owner, charge(data.size()));
+        Some(data)
+    }
+}
+
+struct Claim<'a> {
+    blobs: &'a Blobs,
+    owner: &'a str,
+    taken: u64,
+}
+
+impl Claim<'_> {
+    fn cover(&mut self, size: u64) -> Result<()> {
+        let wanted = charge(size);
+        if wanted > self.taken {
+            let limits = self.blobs.inner.limits;
+            let more = wanted - self.taken;
+            self.blobs.lock().used.take(self.owner, more, limits)?;
+            self.taken = wanted;
+        }
+        Ok(())
+    }
+
+    fn keep(mut self, id: u64, data: Data) -> u64 {
+        let owner = self.owner.to_owned();
+        self.blobs.lock().held.insert(id, (owner, data));
+        self.taken = 0;
+        id
+    }
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        if self.taken > 0 {
+            self.blobs.lock().used.give_back(self.owner, self.taken);
+        }
+    }
+}
+
 struct Inner {
     folder: PathBuf,
     places: Places,
+    limits: Limits,
     next: AtomicU64,
-    held: Mutex<HashMap<u64, (String, Data)>>,
+    book: Mutex<Book>,
 }
 
 #[derive(Clone)]
@@ -93,12 +146,17 @@ pub struct Blobs {
 
 impl Blobs {
     pub fn new(folder: PathBuf, places: Places) -> Self {
+        Self::build(folder, places, Limits::default())
+    }
+
+    fn build(folder: PathBuf, places: Places, limits: Limits) -> Self {
         clear_leftovers(&folder);
         let inner = Inner {
             folder,
             places,
+            limits,
             next: AtomicU64::new(1),
-            held: Mutex::default(),
+            book: Mutex::default(),
         };
         Self {
             inner: Arc::new(inner),
@@ -106,30 +164,30 @@ impl Blobs {
     }
 
     pub fn put(&self, owner: &str, bytes: Vec<u8>) -> Result<u64> {
-        if bytes.len() <= SPILL {
-            return Ok(self.keep(owner, Data::Memory(Arc::new(bytes))));
-        }
-        let id = self.inner.next.fetch_add(1, Ordering::SeqCst);
-        let spilled = self.spill(id, &bytes, &mut io::empty())?;
-        self.lock().insert(id, (owner.to_owned(), spilled));
-        Ok(id)
+        let mut claim = self.claim(owner);
+        claim.cover(bytes.len() as u64)?;
+        let id = self.number();
+        let data = if bytes.len() <= SPILL {
+            Data::Memory(Arc::new(bytes))
+        } else {
+            self.spill(&mut claim, id, &bytes, &mut io::empty())?
+        };
+        Ok(claim.keep(id, data))
     }
 
     pub fn put_from(&self, owner: &str, source: &mut dyn Read) -> Result<u64> {
-        let unread =
-            |error: io::Error| Error::failed(format!("the data could not be read: {error}"));
         let mut first = Vec::new();
         source
             .take(SPILL as u64 + 1)
             .read_to_end(&mut first)
-            .map_err(unread)?;
+            .map_err(|error| unread(&error))?;
         if first.len() <= SPILL {
             return self.put(owner, first);
         }
-        let id = self.inner.next.fetch_add(1, Ordering::SeqCst);
-        let spilled = self.spill(id, &first, source)?;
-        self.lock().insert(id, (owner.to_owned(), spilled));
-        Ok(id)
+        let mut claim = self.claim(owner);
+        let id = self.number();
+        let data = self.spill(&mut claim, id, &first, source)?;
+        Ok(claim.keep(id, data))
     }
 
     pub fn size(&self, owner: &str, id: u64) -> Result<u64> {
@@ -178,9 +236,9 @@ impl Blobs {
 
     pub fn remove(&self, owner: &str, id: u64) -> bool {
         let gone = {
-            let mut held = self.lock();
-            match held.get(&id) {
-                Some((held_by, _)) if held_by == owner => held.remove(&id),
+            let mut book = self.lock();
+            match book.held.get(&id) {
+                Some((held_by, _)) if held_by == owner => book.take_out(id),
                 _ => None,
             }
         };
@@ -188,50 +246,79 @@ impl Blobs {
     }
 
     pub fn release(&self, owner: &str) {
-        let gone: Vec<(String, Data)> = {
-            let mut held = self.lock();
-            let ids: Vec<u64> = held
+        let gone: Vec<Data> = {
+            let mut book = self.lock();
+            let ids: Vec<u64> = book
+                .held
                 .iter()
                 .filter(|(_, (held_by, _))| held_by == owner)
                 .map(|(id, _)| *id)
                 .collect();
-            ids.iter().filter_map(|id| held.remove(id)).collect()
+            ids.into_iter().filter_map(|id| book.take_out(id)).collect()
         };
         drop(gone);
     }
 
-    fn keep(&self, owner: &str, data: Data) -> u64 {
-        let id = self.inner.next.fetch_add(1, Ordering::SeqCst);
-        self.lock().insert(id, (owner.to_owned(), data));
-        id
+    fn number(&self) -> u64 {
+        self.inner.next.fetch_add(1, Ordering::SeqCst)
     }
 
-    fn spill(&self, id: u64, first: &[u8], rest: &mut dyn Read) -> Result<Data> {
+    fn claim<'a>(&'a self, owner: &'a str) -> Claim<'a> {
+        Claim {
+            blobs: self,
+            owner,
+            taken: 0,
+        }
+    }
+
+    fn spill(
+        &self,
+        claim: &mut Claim<'_>,
+        id: u64,
+        first: &[u8],
+        rest: &mut dyn Read,
+    ) -> Result<Data> {
+        claim.cover(first.len() as u64)?;
         let folder = &self.inner.folder;
         fs::create_dir_all(folder).map_err(|error| place::failed(folder, &error))?;
         let path = folder.join(format!("{}-{id}.{SUFFIX}", std::process::id()));
         let mut spilled = Spilled { path, size: 0 };
-        let written = File::create(&spilled.path).and_then(|mut file| {
-            file.write_all(first)?;
-            Ok(first.len() as u64 + io::copy(rest, &mut file)?)
-        });
-        spilled.size = written.map_err(|error| place::failed(&spilled.path, &error))?;
+        let failed = |error: io::Error| place::failed(&spilled.path, &error);
+        let mut file = File::create(&spilled.path).map_err(failed)?;
+        file.write_all(first).map_err(failed)?;
+        spilled.size = first.len() as u64;
+        let mut chunk = vec![0; CHUNK];
+        loop {
+            let got = match rest.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(got) => got,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(unread(&error)),
+            };
+            spilled.size += got as u64;
+            claim.cover(spilled.size)?;
+            file.write_all(&chunk[..got]).map_err(failed)?;
+        }
         Ok(Data::Spilled(Arc::new(spilled)))
     }
 
     fn find(&self, owner: &str, id: u64) -> Result<Data> {
-        match self.lock().get(&id) {
+        match self.lock().held.get(&id) {
             Some((held_by, data)) if held_by == owner => Ok(data.clone()),
             _ => Err(Error::not_found(format!("there is no blob {id}"))),
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, HashMap<u64, (String, Data)>> {
+    fn lock(&self) -> MutexGuard<'_, Book> {
         self.inner
-            .held
+            .book
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+fn unread(error: &io::Error) -> Error {
+    Error::failed(format!("the data could not be read: {error}"))
 }
 
 fn clear_leftovers(folder: &Path) {
