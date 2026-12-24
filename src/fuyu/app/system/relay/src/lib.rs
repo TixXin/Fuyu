@@ -16,7 +16,7 @@ use std::{
 use app_system_base::events::Events;
 use fuyu_relay::{Card, Decision, Desk, Endpoint, Event, Refusal, Request, drain};
 use fuyu_system_base::{Caller, Failure};
-use fuyu_system_relay::{Ancestor, Asked, Gone, Listen, Reply, Respond, SERVICE, Told, code, event};
+use fuyu_system_relay::{Ancestor, Asked, Gone, Listen, Reply, Respond, SERVICE, Told, Vouch, code, event};
 use serde_json::Value;
 
 pub use gate::{Gate, Noted};
@@ -113,6 +113,15 @@ impl Relay {
         self.settle();
         drop(choosing);
         takers.iter().for_each(|taker| self.flush(taker));
+    }
+
+    pub fn vouch(&self, caller: &str, vouch: Vouch) -> bool {
+        let may = self.0.gate.taker(&vouch.agent).is_none_or(|taker| taker == vouch.plugin);
+        if !may {
+            let Vouch { agent, plugin } = vouch;
+            self.0.gate.note(caller, &Noted::ReportRefused { agent, plugin });
+        }
+        may
     }
 
     fn name(&self, agent: &str) -> Option<String> {

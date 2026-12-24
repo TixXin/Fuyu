@@ -11,7 +11,7 @@ use std::{
 use app_system_base::events::{Emitted, Recorder};
 use fuyu_relay::{Client, Endpoint, Outcome, Request, VERSION, new_id};
 use fuyu_system_base::{Caller, Click};
-use fuyu_system_relay::{Asked, Listen, Reply, Respond, code};
+use fuyu_system_relay::{Asked, Listen, Reply, Respond, Vouch, code};
 
 use super::*;
 
@@ -405,6 +405,32 @@ fn the_processes_above_a_hook_reach_the_plugin() {
     let back = Respond { id: asked.id, digest: asked.digest, reply: Reply::HandBack };
     relay.respond(&caller("@a/b"), back).unwrap();
     assert_eq!(sent.join().unwrap(), Outcome::HandBack);
+}
+
+#[test]
+fn only_the_plugin_that_takes_an_agents_hooks_may_speak_for_it() {
+    let home = Home::new();
+    let gate = Arc::new(Chosen::default());
+    let (relay, _heard) = home.open_with(Duration::from_secs(20), gate.clone());
+    let may = |plugin: &str| {
+        let vouch = Vouch { agent: "claudeCode".to_owned(), plugin: plugin.to_owned() };
+        relay.vouch("@x/list", vouch)
+    };
+    assert!(relay.listen("@c/d", hooks_of("claudeCode")).is_err());
+    assert!(!may("@c/d"));
+    assert!(may("@a/b"));
+    gate.name(None);
+    assert!(may("@c/d"));
+    gate.name(Some("@c/d"));
+    assert!(may("@c/d") && !may("@a/b"));
+    let noted = gate.noted.lock().unwrap().clone();
+    let refused: Vec<(String, Noted)> =
+        noted.into_iter().filter(|(_, noted)| matches!(noted, Noted::ReportRefused { .. })).collect();
+    let wanted = |plugin: &str| {
+        let noted = Noted::ReportRefused { agent: "claudeCode".to_owned(), plugin: plugin.to_owned() };
+        ("@x/list".to_owned(), noted)
+    };
+    assert_eq!(refused, [wanted("@c/d"), wanted("@a/b")]);
 }
 
 #[test]

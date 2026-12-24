@@ -13,4 +13,5 @@ pub enum Noted {
     TakeRefused { agent: String, channels: Vec<String> },
     Proxied { channel: String, agent: String, allowed: bool },
     ProxyRefused { channel: String, agent: String },
+    ReportRefused { agent: String, plugin: String },
 }

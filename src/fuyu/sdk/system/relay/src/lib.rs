@@ -25,6 +25,8 @@ pub mod event {
     pub const TOLD: &str = "told";
     /// A request is over before it was answered here.
     pub const GONE: &str = "gone";
+    /// Which plugin takes the hooks of an agent may have changed.
+    pub const HOLDERS: &str = "holders";
 }
 
 /// Failure codes of `respond`.
@@ -72,6 +74,16 @@ pub struct Ancestor {
     pub name: String,
     /// When it started, in the system's own count, as `process/v1` tells it.
     pub started: Option<u64>,
+}
+
+/// Whether a plugin may hand in the sessions of an agent.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Vouch {
+    /// Such as `claudeCode`.
+    pub agent: String,
+    /// The plugin that wants to speak for it.
+    pub plugin: String,
 }
 
 /// A hook that waits for an answer.
@@ -201,11 +213,17 @@ service! {
         async fn hook_line(HookLine) -> HookCommand;
         /// The relay program.
         async fn program(()) -> Program;
+        /// Whether `plugin` may speak for `agent`, by the same choice as [`Listen`]: true when no
+        /// plugin takes the agent's hooks or `plugin` is the one that does. A refusal is recorded
+        /// for the calling plugin.
+        async fn vouch(Vouch) -> bool;
         /// A hook waits for an answer.
         event asked -> Asked;
         /// A hook reported something.
         event told -> Told;
         /// A request is over before it was answered here.
         event gone -> Gone;
+        /// Which plugin takes the hooks of an agent may have changed: ask [`Relay::vouch`] again.
+        event holders -> ();
     }
 }

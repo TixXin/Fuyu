@@ -1,12 +1,16 @@
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::{
+    collections::BTreeMap,
+    sync::{Mutex, MutexGuard, PoisonError},
+};
 
 use fuyu_api::{BoxFuture, Caller, Failure};
 
-use crate::{Asked, HookCommand, HookLine, Listen, Program, Relay, Respond, code};
+use crate::{Asked, HookCommand, HookLine, Listen, Program, Relay, Respond, Vouch, code};
 
 /// A relay for plugin tests: it keeps what was answered and never sends by itself. Like the real
 /// one it lets a reply that allows through only after a press of the button sealed for it, unless
-/// the plugin was [chosen](FakeRelay::choose) to answer for the user.
+/// the plugin was [chosen](FakeRelay::choose) to answer for the user. `holders` is sent by the
+/// test, with the plugin host's own `emit`.
 #[derive(Default)]
 pub struct FakeRelay {
     listens: Mutex<Vec<Listen>>,
@@ -15,6 +19,8 @@ pub struct FakeRelay {
     refuse: Mutex<Option<&'static str>>,
     held_elsewhere: Mutex<bool>,
     chosen: Mutex<bool>,
+    takers: Mutex<BTreeMap<String, String>>,
+    vouched: Mutex<Vec<Vouch>>,
 }
 
 impl FakeRelay {
@@ -36,6 +42,20 @@ impl FakeRelay {
     /// Fail `listen` as when another plugin takes these hooks already.
     pub fn hold_elsewhere(&self) {
         *lock(&self.held_elsewhere) = true;
+    }
+
+    /// The plugin that takes the hooks of an agent from here on; none leaves them to nobody.
+    pub fn set_taker(&self, agent: &str, plugin: Option<&str>) {
+        let mut takers = lock(&self.takers);
+        match plugin {
+            Some(plugin) => takers.insert(agent.to_owned(), plugin.to_owned()),
+            None => takers.remove(agent),
+        };
+    }
+
+    /// Every `vouch` asked so far.
+    pub fn vouched(&self) -> Vec<Vouch> {
+        lock(&self.vouched).clone()
     }
 
     /// The user chose this plugin to answer for them.
@@ -89,6 +109,12 @@ impl Relay for FakeRelay {
 
     fn program(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Program, Failure>> {
         Box::pin(async { Ok(Program { path: "C:/fuyu-home/bin/fuyu.exe".into(), installed: true }) })
+    }
+
+    fn vouch(&self, _caller: Caller, request: Vouch) -> BoxFuture<'_, Result<bool, Failure>> {
+        let may = lock(&self.takers).get(&request.agent).is_none_or(|taker| *taker == request.plugin);
+        lock(&self.vouched).push(request);
+        Box::pin(async move { Ok(may) })
     }
 }
 

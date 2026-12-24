@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use app_kernel::{Deputies, Did, Kernel, Trail};
-use app_system_base::events::Streams;
+use app_system_base::{events::Streams, flow::PerPlugin};
 use app_system_relay::{Gate, Noted, Relay, RelayService, Setup};
 use fuyu_system_base::Caller;
 use fuyu_system_relay::RelayV1;
@@ -41,6 +41,7 @@ impl Gate for Judge {
                 allowed: false,
             } => format!("deny {agent} {channel}"),
             Noted::ProxyRefused { channel, agent } => format!("allow-refused {agent} {channel}"),
+            Noted::ReportRefused { agent, plugin } => format!("report-refused {agent} {plugin}"),
         };
         self.trail.note(plugin, Did::Approval, &line);
     }
@@ -58,11 +59,16 @@ pub fn relay(kernel: &Kernel, setup: Setup) -> Result<Relay, String> {
         streams,
     });
     let (released, rechosen) = (relay.clone(), relay.clone());
+    let holders = PerPlugin::default();
     kernel.system(
         "relay",
         move |plugin| released.release(plugin),
         move |ctx| {
-            ctx.holders_changed(move || rechosen.rechoose());
+            let changed = holders.clone();
+            ctx.holders_changed(move || {
+                rechosen.rechoose();
+                changed.send("", &());
+            });
             let (asking, telling, going) = (service.clone(), service.clone(), service.clone());
             ctx.provide::<RelayV1>(service)
                 .own(RelayV1::asked(), move |caller, (), out| {
@@ -73,6 +79,9 @@ pub fn relay(kernel: &Kernel, setup: Setup) -> Result<Relay, String> {
                 })
                 .own(RelayV1::gone(), move |caller, (), out| {
                     going.gone(caller, out)
+                })
+                .event(RelayV1::holders(), move |_, (), out| {
+                    holders.listen("", out)
                 });
             Ok(())
         },
@@ -85,7 +94,7 @@ mod tests {
     use std::time::Duration;
 
     use app_system_base::test_dir::TestDir;
-    use fuyu_system_relay::Listen;
+    use fuyu_system_relay::{Listen, Vouch};
 
     use super::*;
     use crate::base_tests::kernel;
@@ -114,6 +123,13 @@ mod tests {
         };
         assert!(listen("@a/first").is_err());
         assert!(listen("@a/first").is_err());
+        let vouch = Vouch {
+            agent: "claudeCode".into(),
+            plugin: "@a/first".into(),
+        };
+        let caller = Caller::of(&Arc::from("@a/list"));
+        let may = runtime.block_on(kernel.service::<RelayV1>().vouch(caller, vouch));
+        assert!(may.expect("answered"), "nobody takes these hooks yet");
         let judge = Judge {
             deputies: kernel.deputies(),
             trail: kernel.trail(),
@@ -136,6 +152,13 @@ mod tests {
                 allowed: true,
             },
         );
+        judge.note(
+            "@a/list",
+            &Noted::ReportRefused {
+                agent: "claudeCode".to_owned(),
+                plugin: "@a/first".to_owned(),
+            },
+        );
         let lines = |plugin: &str| {
             let traces = kernel.traces(plugin).into_iter();
             let mut lines: Vec<String> = traces
@@ -155,6 +178,7 @@ mod tests {
                 "take-refused claudeCode approval"
             ]
         );
+        assert_eq!(lines("@a/list"), ["report-refused claudeCode @a/first"]);
         let mut user = Caller::of(&Arc::from("@a/first"));
         assert!(!judge.by_user(&user));
         user.by_user = true;

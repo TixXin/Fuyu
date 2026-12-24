@@ -1,7 +1,7 @@
 use app_system_base::{events::Streams, flow::Flow};
 use fuyu_system_base::{BoxFuture, Caller, Failure, Out};
 use fuyu_system_relay::{
-    Asked, Gone, HookCommand, HookLine, Listen, Program, Relay as Contract, Respond, SERVICE, Told, event,
+    Asked, Gone, HookCommand, HookLine, Listen, Program, Relay as Contract, Respond, SERVICE, Told, Vouch, event,
 };
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -54,6 +54,10 @@ impl Contract for RelayService {
     fn program(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Program, Failure>> {
         let path = program::path(self.relay.home());
         answer(Ok(Program { installed: path.is_file(), path: program::shown(&path) }))
+    }
+
+    fn vouch(&self, caller: Caller, request: Vouch) -> BoxFuture<'_, Result<bool, Failure>> {
+        answer(Ok(self.relay.vouch(owner(&caller), request)))
     }
 }
 
