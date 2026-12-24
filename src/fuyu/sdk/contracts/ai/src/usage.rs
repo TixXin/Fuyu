@@ -55,6 +55,10 @@ pub enum Source {
     Antigravity,
     /// Antigravity's service on the internet, or `agy`.
     AntigravityCloud,
+    /// The GLM coding plan's own service, on either platform.
+    Glm,
+    /// The Kimi coding plan's own service.
+    Kimi,
 }
 
 /// Why the numbers are missing or old.
