@@ -1,0 +1,67 @@
+[trail]
+waiting = "Claude needs you"
+working = "Claude working {count}"
+
+[banner]
+tool = "{tool} · {folder}"
+plan = "Plan to approve · {folder}"
+question = "Claude asks · {folder}"
+long = "Too long for here: open the Claude mark on the island"
+open = "Open the Claude mark on the island to answer"
+more = "{count} more"
+
+[card]
+tool = "Wants to run {tool}"
+plan = "Plan to approve"
+question = "Claude asks"
+multi = "Pick any number"
+other = "Another answer"
+allow = "Allow"
+deny = "Deny"
+always = "Always allow"
+handBack = "Answer in terminal"
+rules = "Always allow lets these pass in this session only: {rules}"
+approve = "Approve"
+approveEdits = "Approve, accept edits"
+revise = "Send back"
+feedback = "What to change (optional)"
+send = "Send answers"
+truncated = "Too long: only the beginning is shown"
+expired = "This request is over; look at the terminal"
+refused = "The answer was not sent; use the terminal"
+
+[hooks]
+checking = "Looking at Claude Code's hooks…"
+missing = "Claude Code is not connected"
+ours = "Claude Code is connected"
+partial = "Some hooks are missing"
+old = "The old Fuyu is connected now"
+broken = "Claude's settings.json cannot be read, so it was left alone"
+install = "Install hooks"
+repair = "Repair hooks"
+takeOver = "Take over"
+takeOverConfirm = "The phone stops getting approvals; first turn off auto connect and auto update in the old Fuyu"
+uninstall = "Remove hooks"
+uninstallConfirm = "Click again to remove"
+again = "Look again"
+failed = "The hooks were not changed: {reason}"
+
+[sessions]
+title = "Sessions"
+empty = "No sessions yet"
+emptyHint = "Once connected, what you send in Claude Code shows up here"
+untitled = "New session"
+clear = "Clear ended"
+
+[status]
+idle = "Idle"
+working = "Working"
+waiting = "Waiting"
+done = "Done"
+failed = "Failed"
+ended = "Ended"
+
+[notice]
+done = "Claude Code is done"
+failed = "Claude Code failed"
+waiting = "Claude Code waits for you in the terminal"

@@ -1,0 +1,67 @@
+[trail]
+waiting = "Claude 等你回答"
+working = "Claude 工作中 {count}"
+
+[banner]
+tool = "{tool} · {folder}"
+plan = "计划待批 · {folder}"
+question = "Claude 在提问 · {folder}"
+long = "内容太长，点岛上的 Claude 标记看全再决定"
+open = "点岛上的 Claude 标记去回答"
+more = "还有 {count} 个"
+
+[card]
+tool = "想运行 {tool}"
+plan = "计划待批"
+question = "Claude 在提问"
+multi = "可以多选"
+other = "其他回答"
+allow = "允许"
+deny = "拒绝"
+always = "总是允许"
+handBack = "回终端处理"
+rules = "总是允许只在这个会话里放行：{rules}"
+approve = "批准"
+approveEdits = "批准并自动改文件"
+revise = "退回修改"
+feedback = "要改哪里（可不填）"
+send = "提交回答"
+truncated = "内容太长，这里只显示了前面一段"
+expired = "这条请求已经结束，请看终端"
+refused = "这条回答没有送出去，请回终端处理"
+
+[hooks]
+checking = "正在看 Claude Code 的钩子……"
+missing = "还没接上 Claude Code"
+ours = "已接上 Claude Code"
+partial = "钩子不全"
+old = "现在接的是旧版浮屿"
+broken = "读不懂 Claude 的 settings.json，没有改它"
+install = "安装钩子"
+repair = "修复钩子"
+takeOver = "接管"
+takeOverConfirm = "接管后手机收不到审批；先在旧版关掉自动连接和自动更新"
+uninstall = "移除钩子"
+uninstallConfirm = "再点一次移除"
+again = "重新看"
+failed = "钩子没改成：{reason}"
+
+[sessions]
+title = "会话"
+empty = "还没有会话"
+emptyHint = "接上以后，Claude Code 里发的话会出现在这里"
+untitled = "新会话"
+clear = "清掉已结束的"
+
+[status]
+idle = "空闲"
+working = "工作中"
+waiting = "等你"
+done = "做完了"
+failed = "出错了"
+ended = "已结束"
+
+[notice]
+done = "Claude Code 做完了"
+failed = "Claude Code 出错了"
+waiting = "Claude Code 在终端里等你"

@@ -1,0 +1,94 @@
+use std::sync::Arc;
+
+use fuyu_plugin::api::Caller;
+use fuyu_system_base::Content;
+use fuyu_system_data::fs::{At, Fs, Put, Read, Stat, State};
+use fuyu_system_relay::{HookLine, Relay};
+
+use crate::setup::{self, Commands, Found, Replaced};
+
+const BACKUP: &str = "settings.backup.json";
+
+pub fn settings_path(configured: &str, from_env: &str, home: &str) -> String {
+    let folder = [configured, from_env].into_iter().find(|folder| !folder.trim().is_empty());
+    let folder = match folder {
+        Some(folder) => folder.replace('\\', "/"),
+        None => format!("{}/.claude", home.replace('\\', "/").trim_end_matches('/')),
+    };
+    format!("{}/settings.json", folder.trim_end_matches('/'))
+}
+
+async fn read(fs: &dyn Fs, path: &str) -> Result<Option<String>, String> {
+    let found = fs.stat(Caller::default(), Stat { paths: vec![path.to_owned()] }).await.map_err(|failure| failure.to_string())?;
+    match found.first().map(|status| status.state) {
+        Some(State::Missing) => return Ok(None),
+        Some(State::Present) => {}
+        _ => return Err(format!("{path} did not answer")),
+    }
+    let contents = fs
+        .read(Caller::default(), Read { path: path.to_owned(), ..Read::default() })
+        .await
+        .map_err(|failure| failure.to_string())?;
+    let bytes = match contents.content {
+        Content::Bytes(bytes) => bytes.0,
+        Content::Text(text) => text.into_bytes(),
+        Content::Blob(_) => return Err(format!("{path} is too big")),
+    };
+    String::from_utf8(bytes).map(Some).map_err(|_| format!("{path} is not UTF-8"))
+}
+
+async fn write(fs: &dyn Fs, path: &str, content: String) -> Result<(), String> {
+    let put = Put { path: path.to_owned(), content: Content::Text(content) };
+    fs.write(Caller::default(), put).await.map_err(|failure| failure.to_string())
+}
+
+pub async fn check(fs: Arc<dyn Fs>, path: String, program: String) -> Found {
+    match read(&*fs, &path).await {
+        Ok(Some(content)) => setup::inspect(&content, &program),
+        Ok(None) => Found::Missing,
+        Err(_) => Found::Broken,
+    }
+}
+
+async fn commands(relay: &dyn Relay) -> Result<Commands, String> {
+    let line = async |channel: &str| {
+        let line = HookLine { args: vec![channel.to_owned(), "claudeCode".to_owned()] };
+        relay.hook_line(Caller::default(), line).await.map_err(|failure| failure.to_string())
+    };
+    let status = line("status").await?;
+    Ok(Commands {
+        bash: status.bash,
+        status: status.command,
+        approval: line("approval").await?.command,
+        ask: line("ask").await?.command,
+    })
+}
+
+pub async fn install(
+    fs: Arc<dyn Fs>,
+    relay: Arc<dyn Relay>,
+    path: String,
+    program: String,
+) -> Result<Vec<Replaced>, String> {
+    let commands = commands(&*relay).await?;
+    let original = read(&*fs, &path).await?;
+    let installed = setup::install(original.as_deref().unwrap_or_default(), &program, &commands)?;
+    match original {
+        Some(original) => write(&*fs, BACKUP, original).await?,
+        None => {
+            if let Some((folder, _)) = path.rsplit_once('/') {
+                let folder = At { path: folder.to_owned() };
+                fs.create_dir(Caller::default(), folder).await.map_err(|failure| failure.to_string())?;
+            }
+        }
+    }
+    write(&*fs, &path, installed.content).await?;
+    Ok(installed.replaced)
+}
+
+pub async fn uninstall(fs: Arc<dyn Fs>, path: String, program: String, restore: Vec<Replaced>) -> Result<(), String> {
+    let Some(original) = read(&*fs, &path).await? else { return Ok(()) };
+    let content = setup::uninstall(&original, &program, &restore)?;
+    write(&*fs, BACKUP, original).await?;
+    write(&*fs, &path, content).await
+}
