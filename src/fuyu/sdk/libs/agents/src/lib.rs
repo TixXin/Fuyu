@@ -15,5 +15,5 @@ mod view;
 
 pub use card::Verdict;
 pub use desk::{Act, Desk, Place};
-pub use files::{Found, config_file, edit, read, undo};
+pub use files::{Found, SET_ASIDE, config_file, edit, read, set_aside, undo};
 pub use harness::Harness;

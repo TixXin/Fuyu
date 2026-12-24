@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use fuyu_libs_agents::{Found, edit, read, undo};
+use fuyu_libs_agents::{Found, edit, read, set_aside, undo};
 use fuyu_plugin::api::Caller;
 use fuyu_system_base::Content;
 use fuyu_system_data::fs::{Fs, Put, Step};
@@ -44,6 +44,9 @@ pub async fn install(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String) -> Re
     let commands = commands(&*relay).await?;
     let original = read(&*fs, &path).await?.unwrap_or_default();
     let installed = config::install(&original, &commands)?;
+    if !installed.taken.is_empty() {
+        set_aside(&*fs, &path, &original).await?;
+    }
     edit(&*fs, &path, installed.content, back(&installed.taken)).await?;
     Ok(installed.taken)
 }

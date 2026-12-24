@@ -57,10 +57,13 @@ fn taking_over_the_old_fuyu_can_be_given_back() {
     world.click("接管");
     world.click("接管");
     assert!(world.shows("旧浮屿的钩子收在这里") && !world.shows("要还回去"));
+    let aside = format!("{SETTINGS}.before-fuyu-next");
+    assert_eq!(world.fs.file(&aside).expect("set aside"), old.as_bytes());
     assert!(!world.fs.file(SETTINGS).is_some_and(|bytes| String::from_utf8_lossy(&bytes).contains("fuyu-agent-")));
     world.click("移除钩子");
     world.click("移除钩子");
     assert_eq!(world.settings(), serde_json::from_str::<Value>(old).expect("json"));
+    assert_eq!(world.fs.file(&aside).expect("kept for good"), old.as_bytes());
 }
 
 #[test]
@@ -225,4 +228,5 @@ fn hooks_written_where_nothing_was_taken_promise_nothing_to_give_back() {
     let mut world = World::new(None);
     world.click("安装钩子");
     assert!(world.shows("已接上") && !world.shows("旧浮屿"));
+    assert!(world.fs.file(&format!("{SETTINGS}.before-fuyu-next")).is_none());
 }

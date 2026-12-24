@@ -1,6 +1,6 @@
 use fuyu_plugin::api::Caller;
 use fuyu_system_base::Content;
-use fuyu_system_data::fs::{At, Edit, Fs, Lasts, Read, Stat, State, Step};
+use fuyu_system_data::fs::{At, Edit, Fs, Lasts, Put, Read, Stat, State, Step};
 use serde::{Deserialize, Serialize};
 
 /// What the agent's configuration says about the hooks.
@@ -51,6 +51,15 @@ pub async fn read(fs: &dyn Fs, path: &str) -> Result<Option<String>, String> {
         Content::Blob(_) => return Err(format!("{path} is too big")),
     };
     String::from_utf8(bytes).map(Some).map_err(|_| format!("{path} is not UTF-8"))
+}
+
+/// Added to a file's name for the copy [`set_aside`] leaves beside it.
+pub const SET_ASIDE: &str = ".before-fuyu-next";
+
+/// Leaves a copy of a file beside it, for the user to put back by hand. It stays for good.
+pub async fn set_aside(fs: &dyn Fs, path: &str, content: &str) -> Result<(), String> {
+    let put = Put { path: format!("{path}{SET_ASIDE}"), content: Content::Text(content.to_owned()) };
+    fs.write(Caller::default(), put).await.map_err(|failure| failure.to_string())
 }
 
 /// Writes a file that is put back when the plugin is switched off.

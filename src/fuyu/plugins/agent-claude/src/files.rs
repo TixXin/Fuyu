@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use fuyu_libs_agents::{Found, edit, read, undo};
+use fuyu_libs_agents::{Found, edit, read, set_aside, undo};
 use fuyu_libs_edits::json;
 use fuyu_plugin::api::Caller;
 use fuyu_system_data::fs::{Fs, Step};
@@ -44,6 +44,9 @@ pub async fn install(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String, progr
     for one in installed.replaced {
         let item: Value = serde_json::from_str(&one.entry).map_err(|error| error.to_string())?;
         back.push(Step::PutItem { under: vec!["hooks".to_owned(), one.event], item });
+    }
+    if !taken.is_empty() {
+        set_aside(&*fs, &path, &original).await?;
     }
     edit(&*fs, &path, installed.content, back).await?;
     Ok(taken)

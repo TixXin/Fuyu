@@ -179,6 +179,8 @@ fn taking_over_the_old_fuyu_replaces_its_block_and_removing_gives_it_back() {
     world.twice("接管");
     assert!(!world.file().contains("fuyu-agent-") && !world.file().contains("sha256:old"), "{}", world.file());
     assert!(world.file().contains("notifications = true") && world.shows("已接上"));
+    let aside = format!("{CONFIG}.before-fuyu-next");
+    assert_eq!(world.fs.file(&aside).expect("set aside"), old.as_bytes());
     world.twice("移除钩子");
     assert_eq!(world.file(), old);
 }
