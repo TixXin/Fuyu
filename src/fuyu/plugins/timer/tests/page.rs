@@ -91,9 +91,10 @@ fn after_a_restart_the_running_ones_are_set_again_and_the_missed_ones_wait() {
     let state = first.stop();
 
     let mut again = Fake::<Timers>::new().manifest(CARGO).state(state).at(NOW + 120_000).start();
-    assert!(asked(&again, "after").is_empty());
+    assert!(asked(&again, "ensure").is_empty());
     answer_the_clock(&mut again);
-    let set = asked(&again, "after");
+    assert!(asked(&again, "after").is_empty());
+    let set = asked(&again, "ensure");
     assert_eq!(set.len(), 1);
     assert_eq!((&set[0]["id"], &set[0]["millis"]), (&json!("t2"), &json!(480_000)));
     assert!(again.plugin().timers[0].ringing);
@@ -110,7 +111,7 @@ fn a_countdown_that_ends_before_the_host_answers_is_not_set_again() {
     let mut again = Fake::<Timers>::new().manifest(CARGO).state(state).at(NOW + 59_000).start();
     again.pass(2_000);
     answer_the_clock(&mut again);
-    assert!(asked(&again, "after").is_empty());
+    assert!(asked(&again, "ensure").is_empty() && asked(&again, "after").is_empty());
     assert!(again.plugin().timers[0].ringing);
     assert_eq!(again.trail("timer").unwrap().level, Level::Urgent);
 }

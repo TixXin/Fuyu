@@ -99,7 +99,7 @@ impl Plugin for Timers {
             Act::Set(Err(failure)) => self.problem = cx.tf("problem.unset", &[("why", &failure.message)]),
             Act::Settled(_) => {
                 self.ring_the_late(now);
-                self.arm_all(cx);
+                self.timers.iter().for_each(|timer| arm(timer, Arm::IfGone, cx));
             }
         }
         self.refresh_bar(cx);
@@ -140,7 +140,7 @@ impl Timers {
         }
         remember(&mut self.recents, duration);
         let timer = Timer::countdown(self.new_id(), duration, cx.now_ms());
-        arm(&timer, cx);
+        arm(&timer, Arm::Over, cx);
         self.timers.push(timer);
     }
 
@@ -151,7 +151,7 @@ impl Timers {
     fn change(&mut self, id: &str, cx: &mut Cx<Act>, how: impl FnOnce(&mut Timer)) {
         if let Some(timer) = self.find(id) {
             how(timer);
-            arm(timer, cx);
+            arm(timer, Arm::Over, cx);
         }
     }
 
@@ -171,7 +171,7 @@ impl Timers {
     }
 
     fn arm_all(&self, cx: &mut Cx<Act>) {
-        self.timers.iter().for_each(|timer| arm(timer, cx));
+        self.timers.iter().for_each(|timer| arm(timer, Arm::Over, cx));
     }
 
     fn refresh_bar(&mut self, cx: &mut Cx<Act>) {
@@ -206,7 +206,13 @@ impl Timers {
     }
 }
 
-fn arm(timer: &Timer, cx: &mut Cx<Act>) {
+#[derive(Clone, Copy)]
+enum Arm {
+    Over,
+    IfGone,
+}
+
+fn arm(timer: &Timer, how: Arm, cx: &mut Cx<Act>) {
     if timer.kind != Kind::Countdown || timer.running_since.is_none() {
         return;
     }
@@ -221,7 +227,13 @@ fn arm(timer: &Timer, cx: &mut Cx<Act>) {
     };
     let request = After { id: timer.id.clone(), millis: timer.remaining(now).max(1), notice: Some(notice) };
     let service = cx.service::<TimerV1>();
-    cx.run(async move { service.after(Caller::default(), request).await }, Act::Set);
+    let set = async move {
+        match how {
+            Arm::Over => service.after(Caller::default(), request).await,
+            Arm::IfGone => service.ensure(Caller::default(), request).await.map(drop),
+        }
+    };
+    cx.run(set, Act::Set);
 }
 
 fn disarm(kind: Kind, id: String, cx: &mut Cx<Act>) {
