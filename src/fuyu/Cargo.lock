@@ -254,6 +254,12 @@ dependencies = [
 [[package]]
 name = "fuyu-system-image"
 version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "fuyu-system-base",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "fuyu-system-input"
