@@ -1,11 +1,13 @@
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
 
 use gpui::{AccessibleAction, App, Bounds, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, RenderOnce, Role, ScrollDelta, SharedString, StatefulInteractiveElement, Styled, Task, Window, canvas, div, prelude::FluentBuilder, relative};
 
-use crate::{control::{Choose, FADED, Lettered, even_digits, plain_key}, input::number_text, live::Live, popup::watch_bounds, theme::{lively, Size, Theme, unit}};
+use crate::{control::{Choose, FADED, Lettered, even_digits, plain_key}, input::number_text, live::{FEWEST, Live, MOST, now_ms, wake_in}, popup::watch_bounds, theme::{lively, Size, Theme, unit}, time_text::clock::length};
 
 const THUMB: f32 = 14.0;
 const TRACK: f32 = 5.0;
+const SECOND: f64 = 1000.0;
+const PLACES: f64 = 400.0;
 
 #[derive(IntoElement)]
 pub struct Slider {
@@ -17,6 +19,9 @@ pub struct Slider {
     unit: SharedString,
     reading: bool,
     wheel: bool,
+    wheel_step: Option<f64>,
+    clock: bool,
+    runs: Option<(u64, f64)>,
     disabled: bool,
     on_move: Option<Choose<f64>>,
     on_change: Option<Choose<f64>>,
@@ -51,10 +56,18 @@ impl Range {
     }
 }
 
+fn next_look(range: &Range, now: f64, rate: f64, clock: bool) -> Option<Duration> {
+    let place = (range.max - range.min) / PLACES / rate;
+    let wait = if clock { place.min((SECOND - now.rem_euclid(SECOND)) / rate) } else { place };
+    let left = (range.max - now) / rate;
+    Duration::try_from_secs_f64(wait.min(left).ceil() / SECOND).ok().map(|wait| wait.clamp(FEWEST, MOST))
+}
+
 struct Moving {
     track: Bounds<Pixels>,
     draft: Option<f64>,
-    seen: f64,
+    source: Live,
+    now: f64,
     dragging: bool,
     before: f64,
     resting: Option<Task<()>>,
@@ -62,8 +75,23 @@ struct Moving {
 }
 
 impl Moving {
-    fn new(value: f64) -> Self {
-        Self { track: Bounds::default(), draft: None, seen: value, dragging: false, before: value, resting: None, settling: None }
+    fn new(source: Live, value: f64) -> Self {
+        Self { track: Bounds::default(), draft: None, source, now: value, dragging: false, before: value, resting: None, settling: None }
+    }
+
+    fn show(&mut self, source: &Live, now: f64) {
+        self.now = now;
+        let held = self.dragging || self.resting.is_some();
+        if self.source != *source {
+            self.source = source.clone();
+            if !held {
+                self.draft = None;
+                self.settling = None;
+            }
+        }
+        if !held && self.draft.is_none() {
+            self.before = now;
+        }
     }
 
     fn settle(&mut self, cx: &mut Context<Self>) {
@@ -89,7 +117,7 @@ struct Hand {
 impl Hand {
     fn now(&self, cx: &App) -> f64 {
         let state = self.state.read(cx);
-        state.draft.unwrap_or(state.seen)
+        state.draft.unwrap_or(state.now)
     }
 
     fn go(&self, value: f64, window: &mut Window, cx: &mut App) {
@@ -112,7 +140,7 @@ impl Hand {
         let changed = self.state.update(cx, |state, cx| {
             state.dragging = false;
             state.resting = None;
-            let changed = state.before != value;
+            let changed = state.draft.is_some() && state.before != value;
             state.before = value;
             if state.draft.is_some() {
                 state.settle(cx);
@@ -136,7 +164,11 @@ impl Hand {
     }
 
     fn nudge(&self, steps: f64, window: &mut Window, cx: &mut App) {
-        self.go(self.now(cx) + steps * self.range.step(), window, cx);
+        self.push(steps * self.range.step(), window, cx);
+    }
+
+    fn push(&self, by: f64, window: &mut Window, cx: &mut App) {
+        self.go(self.now(cx) + by, window, cx);
         self.done_soon(window, cx);
     }
 
@@ -160,6 +192,9 @@ impl Slider {
             unit: SharedString::default(),
             reading: false,
             wheel: true,
+            wheel_step: None,
+            clock: false,
+            runs: None,
             disabled: false,
             on_move: None,
             on_change: None,
@@ -191,6 +226,21 @@ impl Slider {
         self
     }
 
+    pub fn wheel_step(mut self, step: f64) -> Self {
+        self.wheel_step = (step.is_finite() && step != 0.0).then_some(step);
+        self
+    }
+
+    pub fn clock(mut self, clock: bool) -> Self {
+        self.clock = clock;
+        self
+    }
+
+    pub fn runs(mut self, from: u64, rate: f64) -> Self {
+        self.runs = Some((from, rate));
+        self
+    }
+
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -212,24 +262,20 @@ impl RenderOnce for Slider {
         let theme = Theme::of(cx);
         let colors = theme.colors;
         let range = self.range;
-        let given = self.bound.as_ref().and_then(|live| live.read(cx).value).unwrap_or(self.value);
-        let given = if given.is_finite() { given.clamp(range.min, range.max.max(range.min)) } else { range.min };
-        let state = window.use_keyed_state((self.id.clone(), "moving"), cx, |_, _| Moving::new(given));
-        state.update(cx, |state, _| {
-            if state.seen != given {
-                state.seen = given;
-                if !state.dragging && state.resting.is_none() {
-                    state.draft = None;
-                    state.settling = None;
-                    state.before = given;
-                }
-            }
-        });
+        let bound = self.bound.as_ref().map(|live| live.read(cx).clone()).filter(|live| live.value.is_some());
+        let source = bound.unwrap_or_else(|| self.runs.map_or_else(|| Live::number(self.value), |(from, rate)| Live::walking(self.value, from, rate)));
+        let now = now_ms(cx);
+        let given = source.at(now).map_or(range.min, |given| given.clamp(range.min, range.max.max(range.min)));
+        let pace = source.pace.filter(|_| given < range.max).map(|pace| pace.rate);
+        wake_in((self.id.clone(), "running"), pace.and_then(|rate| next_look(&range, given, rate, self.clock)), window, cx);
+        let state = window.use_keyed_state((self.id.clone(), "moving"), cx, |_, _| Moving::new(source.clone(), given));
+        state.update(cx, |state, _| state.show(&source, given));
         let hand = Hand { state: state.clone(), range, on_move: self.on_move, on_change: self.on_change };
         let value = hand.now(cx);
         let share = range.share(value);
         let dragging = state.read(cx).dragging;
-        let words: SharedString = format!("{}{}", number_text(value), self.unit).into();
+        let words: SharedString = if self.clock { length((value / SECOND).max(0.0) as u64, theme.lang) } else { format!("{}{}", number_text(value), self.unit) }.into();
+        let told = if source.pace.is_some() { range.snap(value) } else { value };
         let off = self.disabled;
         let hold = window.use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle()).read(cx).clone();
 
@@ -282,7 +328,7 @@ impl RenderOnce for Slider {
             .id(self.id)
             .role(Role::Slider)
             .aria_label(self.name)
-            .aria_numeric_value(value)
+            .aria_numeric_value(told)
             .aria_min_numeric_value(range.min)
             .aria_max_numeric_value(range.max)
             .aria_numeric_value_step(range.step())
@@ -304,6 +350,7 @@ impl RenderOnce for Slider {
             })
             .when(off, |made| made.opacity(FADED))
             .when(!off, |made| {
+                let notch = self.wheel_step.unwrap_or_else(|| range.step());
                 let (down, keys, more, less, wheel) = (hand.clone(), hand.clone(), hand.clone(), hand.clone(), hand);
                 made.track_focus(&hold.clone().tab_stop(lively(cx)))
                     .cursor_pointer()
@@ -343,7 +390,7 @@ impl RenderOnce for Slider {
                             };
                             if up != 0.0 {
                                 cx.stop_propagation();
-                                wheel.nudge(f64::from(up.signum()), window, cx);
+                                wheel.push(f64::from(up.signum()) * notch, window, cx);
                             }
                         })
                     })

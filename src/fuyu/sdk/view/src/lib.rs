@@ -36,7 +36,7 @@ pub use calendar::{Calendar, DayMark, DayNote, WeekStart, calendar, day_note};
 pub use chart::{Chart, ChartKind, RefLine, Series, chart, ref_line, series};
 pub use check::{Broken, BYTE_LIMIT, DEPTH_LIMIT, LIST_LIMIT, MENU_LIMIT, NODE_LIMIT, ROWS_PER_ASK, TABLE_LIMIT, check, check_rows};
 pub use code::{Code, Diff, DiffRow, Markdown, code, diff, diff_rows, markdown};
-pub use control::{Choice, Select, Slider, Tab, Tabs, Toggle, choice, select, slider, tabs, toggle};
+pub use control::{Choice, Runs, Select, Slider, Tab, Tabs, Toggle, choice, select, slider, tabs, toggle};
 pub use data::{Amount, Delta, Figure, Metric, Progress, ProgressStyle, metric, progress};
 pub use form::{Control, Field, Form, Section, form};
 pub use image::{Fit, Image, Radius, image};

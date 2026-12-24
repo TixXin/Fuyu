@@ -42,8 +42,8 @@ pub enum Amount {
     Unknown,
 }
 
-const FEWEST: Duration = Duration::from_millis(50);
-const MOST: Duration = Duration::from_millis(1000);
+pub(crate) const FEWEST: Duration = Duration::from_millis(50);
+pub(crate) const MOST: Duration = Duration::from_millis(1000);
 const STEPS: u64 = 400;
 
 pub(crate) fn share(value: f64) -> f64 {

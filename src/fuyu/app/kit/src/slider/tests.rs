@@ -86,3 +86,61 @@ fn the_arrows_work_after_a_click(cx: &mut TestAppContext) {
     cx.wait(300);
     assert!(matches!(log.take()[..], [Told::Move(_), Told::Change(_)]));
 }
+
+fn place(cx: &mut VisualTestContext, name: &str, share: f64) -> gpui::Point<Pixels> {
+    let bounds = cx.need(Role::Slider, name).bounds().unwrap();
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    point(px(((bounds.x0 + (bounds.x1 - bounds.x0) * share) / scale) as f32), px(((bounds.y0 + bounds.y1) / 2.0 / scale) as f32))
+}
+
+fn song(cx: &mut TestAppContext, until: f64) -> (Log<f64>, &mut VisualTestContext) {
+    let log = Log::default();
+    let given = log.clone();
+    let from = cx.update(|cx| now_ms(cx));
+    let cx = show(cx, move |_, _| {
+        let told = given.clone();
+        Slider::new("place", "进度", 0.0, until, 60_000.0).step(1000.0).wheel_step(-5000.0).runs(from, 1.0).clock(true).reading(true).on_change(move |value, _, _| told.add(value))
+    });
+    (log, cx)
+}
+
+#[gpui::test]
+fn a_running_slider_walks_by_itself_and_stops_at_the_end(cx: &mut TestAppContext) {
+    let (log, cx) = song(cx, 65_000.0);
+    assert_eq!(cx.need(Role::Slider, "进度").value(), Some("01:00"));
+    for seconds in 1..=3 {
+        cx.wait(1000);
+        assert_eq!(cx.need(Role::Slider, "进度").numeric_value(), Some(60_000.0 + f64::from(seconds) * 1000.0));
+    }
+    assert_eq!(cx.need(Role::Slider, "进度").value(), Some("01:03"));
+    cx.wait(1000);
+    cx.wait(1000);
+    cx.wait(5000);
+    assert_eq!(cx.need(Role::Slider, "进度").value(), Some("01:05"));
+    assert!(log.take().is_empty());
+}
+
+#[gpui::test]
+fn a_running_slider_stays_under_the_hand_and_tells_once(cx: &mut TestAppContext) {
+    let (log, cx) = song(cx, 200_000.0);
+    let at = place(cx, "进度", 0.05);
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    let held = cx.need(Role::Slider, "进度").numeric_value();
+    cx.wait(3000);
+    assert_eq!(cx.need(Role::Slider, "进度").numeric_value(), held);
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(log.take(), [held.expect("a number")]);
+    cx.wait(1000);
+    assert_eq!(cx.need(Role::Slider, "进度").numeric_value(), held, "it waits for the answer");
+}
+
+#[gpui::test]
+fn a_notch_of_the_wheel_can_be_its_own_size_and_turned_round(cx: &mut TestAppContext) {
+    let (log, cx) = song(cx, 200_000.0);
+    let position = place(cx, "进度", 0.5);
+    cx.simulate_event(gpui::ScrollEvent { position, delta: ScrollDelta::Lines(point(0.0, 1.0)), ..Default::default() });
+    cx.wait(250);
+    assert_eq!(log.take(), [55_000.0]);
+}

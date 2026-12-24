@@ -111,3 +111,17 @@ fn tabs_are_read_out_by_their_name_or_a_plain_one(cx: &mut TestAppContext) {
     cx.need(Role::TabList, "待办范围");
     cx.need(Role::TabList, "标签页");
 }
+
+#[gpui::test]
+fn a_running_slider_walks_without_a_new_tree(cx: &mut TestAppContext) {
+    let from = cx.executor().utc_now().duration_since(std::time::UNIX_EPOCH).expect("after 1970").as_millis() as u64;
+    let (_, told, cx) = show(cx, slider("进度", 0.0, 90_000.0, 60_000.0).step(1000.0).runs(from, 1.0).clock().wheel(-5000.0).on("seek"));
+    assert_eq!(cx.need(Role::Slider, "进度").value(), Some("01:00"));
+    cx.wait(1000);
+    cx.wait(1000);
+    assert_eq!(cx.need(Role::Slider, "进度").value(), Some("01:02"));
+    assert!(told.take().is_empty());
+    cx.keys("tab right");
+    cx.wait(1000);
+    assert_eq!(told.take(), [act("seek", 63_000.0)]);
+}

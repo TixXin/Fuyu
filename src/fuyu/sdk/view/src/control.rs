@@ -121,7 +121,24 @@ pub struct Slider {
     /// 拖的时候就一直交，不等松手。
     #[serde(default, skip_serializing_if = "is_default")]
     pub live: bool,
+    /// 自己往前走，见 [`Slider::runs`]。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs: Option<Runs>,
+    /// 值是毫秒，旁边写成 `分:秒`，拖的时候跟着变。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub clock: bool,
+    /// 滚轮一格改多少，负数就反着来。0 是和 `step` 一样。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub wheel: f64,
     pub on: Action,
+}
+
+/// 滑条怎么自己走：`from` 那一刻是 `value`，之后每毫秒加 `rate`，走到 `max` 停。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Runs {
+    /// Unix 毫秒。
+    pub from: u64,
+    pub rate: f64,
 }
 
 pub fn slider(name: impl Into<String>, min: f64, max: f64, value: f64) -> Slider {
@@ -141,6 +158,25 @@ impl Slider {
 
     pub fn live(mut self) -> Self {
         self.live = true;
+        self
+    }
+
+    /// 自己往前走，不用插件重画：`from_ms`（Unix 毫秒）那一刻是 `value`，之后每毫秒加 `rate`。
+    /// 用户拖着时停在手上的位置，松手照常交一次。停下来就不要写它。
+    pub fn runs(mut self, from_ms: u64, rate: f64) -> Self {
+        self.runs = Some(Runs { from: from_ms, rate });
+        self
+    }
+
+    /// 值是毫秒，旁边写成 `分:秒`。
+    pub fn clock(mut self) -> Self {
+        self.clock = true;
+        self
+    }
+
+    /// 滚轮一格改多少，负数就反着来。
+    pub fn wheel(mut self, step: f64) -> Self {
+        self.wheel = step;
         self
     }
 

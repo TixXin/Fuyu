@@ -97,7 +97,10 @@ fn slider_of(slider: Slider, channel: &str, live: bool, at: &At, tell: impl Fn(f
 }
 
 pub(super) fn slider(made: &view::Slider, id: SharedString, at: &At) -> AnyElement {
-    let slider = Slider::new(id, made.name.clone(), made.min, made.max, made.value).step(made.step);
+    let mut slider = Slider::new(id, made.name.clone(), made.min, made.max, made.value).step(made.step).clock(made.clock).reading(made.clock).wheel_step(made.wheel);
+    if let Some(runs) = made.runs {
+        slider = slider.runs(runs.from, runs.rate);
+    }
     let (from, on) = (at.clone(), made.on.clone());
     slider_of(slider, &made.bind, made.live, at, move |value| from.act(&on, Some(Value::from(value)))).into_any_element()
 }
