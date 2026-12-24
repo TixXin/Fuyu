@@ -3,12 +3,14 @@ mod drag;
 mod edges;
 mod fit;
 mod follow;
+mod grab;
 mod guard;
 mod hit;
 mod notch;
 mod placement;
 mod pointer;
 pub mod resize;
+mod saved;
 mod screens;
 mod side;
 mod size;
@@ -23,12 +25,13 @@ mod tests;
 
 pub use card::{CARD_EDGE, CARD_OFFSET, Span, card_left, card_top, card_top_inside};
 pub use drag::{
-    CENTER_SNAP_DISTANCE, CenterSnap, DragHint, aligned_drag, begin_drag, drag_hint, drag_moved,
-    drag_snap, drop_island, drop_on_taskbar,
+    CENTER_SNAP_DISTANCE, CenterSnap, DragHint, aligned_drag, begin_drag, drag_at_scale, drag_hint,
+    drag_moved, drag_snap, drop_island, drop_on_taskbar,
 };
 pub use edges::{DockTarget, HOME_DISTANCE, TopEdge, any_top_inset, dock_position};
-pub use fit::StageAlign;
+pub use fit::{StageAlign, island_spot};
 pub use follow::{FOLLOW_INTERVAL, MonitorFollower, follow_to};
+pub use grab::{DRAG_HOLD, DRAG_SLOP, Grab, starts_drag};
 pub use guard::blocks_push;
 pub use hit::{
     DIM_WAKE_MARGIN, Popups, cursor_inside, cursor_near_island, cursor_near_stage,

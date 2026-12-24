@@ -119,16 +119,23 @@ pub(crate) fn center_snap(
         collapsed,
         outer,
     )?;
-    let (dx, dy) = center_offset(
-        island,
-        screen.work,
-        edge,
-        CENTER_SNAP_DISTANCE * screen.scale,
-    )?;
+    centered(island, screen, edge)
+}
+
+fn centered(island: Area, screen: &DropScreen, edge: Edge) -> Option<CenterSnap> {
+    let reach = CENTER_SNAP_DISTANCE * screen.scale;
+    let (dx, dy) = center_offset(island, screen.work, edge, reach)?;
     Some(CenterSnap {
         edge,
         offset: (dx.round() as i32, dy.round() as i32),
     })
+}
+
+fn top_snap(island: Area, screen: &DropScreen) -> Option<CenterSnap> {
+    let near = screen
+        .top
+        .near(island.top, EDGE_SNAP_DISTANCE * screen.scale);
+    near.then(|| centered(island, screen, Edge::Top)).flatten()
 }
 
 pub fn drag_snap(
@@ -139,10 +146,12 @@ pub fn drag_snap(
     let island = island_area(window.into(), stage);
     let screens = drop_screens(stage, screens);
     let index = screen_under(island, &screens)?;
-    Some((
-        index,
-        center_snap(island, &screens, index, stage.is_collapsed()),
-    ))
+    let snap = if stage.only_top {
+        top_snap(island, &screens[index])
+    } else {
+        center_snap(island, &screens, index, stage.is_collapsed())
+    };
+    Some((index, snap))
 }
 
 pub fn aligned_drag(stage: &Stage, screens: &[Screen], window: Rect) -> (i32, i32) {
@@ -231,6 +240,28 @@ pub fn drag_moved(stage: &Stage, (left, top): (i32, i32)) -> Stage {
     }
 }
 
+pub fn drag_at_scale(stage: &Stage, window: Rect, scale: f64) -> (Stage, Rect) {
+    let (width, height) = (f64::from(window.width), f64::from(window.height));
+    let from = (width / stage.window_width().max(1.0)).max(0.1);
+    let shift = |scale: f64| (stage.align.anchor_x * scale, stage.align.anchor_y * scale);
+    let (before, after) = (shift(from), shift(scale));
+    let by = scale / from;
+    let middle = f64::from(window.left) + width / 2.0 + before.0;
+    let top = f64::from(window.top) + before.1;
+    let next = Rect::new(
+        (middle - after.0 - width * by / 2.0).round() as i32,
+        (top - after.1).round() as i32,
+        (width * by).round() as i32,
+        (height * by).round() as i32,
+    );
+    let drag_shift = (after.0.round() as i32, after.1.round() as i32);
+    let moved = Stage {
+        drag_shift,
+        ..*stage
+    };
+    (drag_moved(&moved, (next.left, next.top)), next)
+}
+
 struct Drop<'a> {
     stage: Stage,
     screens: &'a [Screen],
@@ -314,6 +345,31 @@ impl Drop<'_> {
         }
     }
 
+    fn pulled_in(&self, position: Position) -> Option<(Position, usize)> {
+        let stage_width = self.stage.window_width();
+        let (x, y) = position.center(stage_width, self.window_scale);
+        let inside = |frame: Rect| {
+            let across = x.clamp(f64::from(frame.left), f64::from(frame.right() - 1));
+            let down = y.clamp(f64::from(frame.top), f64::from(frame.bottom() - 1));
+            (across, down)
+        };
+        let far = |frame: Rect| {
+            let (across, down) = inside(frame);
+            (across - x).hypot(down - y)
+        };
+        let usable = |index: &usize| self.screens[*index].frame.is_usable();
+        let index = (0..self.screens.len())
+            .filter(usable)
+            .min_by(|one, other| {
+                far(self.screens[*one].frame).total_cmp(&far(self.screens[*other].frame))
+            })?;
+        let screen = &self.screens[index];
+        let (across, down) = inside(screen.frame);
+        let left = across - stage_width * screen.scale / 2.0;
+        let top = down - COLLAPSED_HEIGHT * screen.scale / 2.0;
+        Some((Position::at(left.ceil() as i32, top.ceil() as i32), index))
+    }
+
     fn at_top_or_free(&self, position: Position) -> Stage {
         let stage_width = self.stage.window_width();
         let below = || {
@@ -321,11 +377,15 @@ impl Drop<'_> {
             let y = f64::from(position.y) + COLLAPSED_HEIGHT * self.window_scale / 2.0;
             screen_below((x, y), self.screens.iter().map(|screen| screen.frame))
         };
-        let Some(index) =
-            dropped_on(position, self.screens, stage_width, self.window_scale).or_else(below)
-        else {
-            return self.landed(position, None);
-        };
+        let (position, index) =
+            match dropped_on(position, self.screens, stage_width, self.window_scale).or_else(below)
+            {
+                Some(index) => (position, index),
+                None => match self.pulled_in(position).filter(|_| self.stage.only_top) {
+                    Some(pulled) => pulled,
+                    None => return self.landed(position, None),
+                },
+            };
         let screen = &self.screens[index];
         let top = screen.top_edge(under_menu_bar(&self.stage, screen));
         let y = top.snapped(position.y, EDGE_SNAP_DISTANCE * screen.scale);
@@ -392,6 +452,9 @@ pub fn drop_island(
             None
         }
     };
+    if drop.stage.only_top {
+        return drop.at_top_or_free(position);
+    }
     on_side()
         .or_else(|| drop.on_bottom(position))
         .unwrap_or_else(|| drop.at_top_or_free(drop.off_the_edge(position)))

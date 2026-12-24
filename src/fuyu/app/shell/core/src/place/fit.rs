@@ -106,6 +106,13 @@ pub(crate) fn shell_top(stage: &Stage, window_height: f64, island_height: f64, s
     }
 }
 
+pub fn island_spot(stage: &Stage, window: (f64, f64), island: (f64, f64)) -> (f64, f64) {
+    (
+        shell_left(stage, window.0, island.0, 1.0),
+        shell_top(stage, window.1, island.1, 1.0),
+    )
+}
+
 struct AxisFit {
     stage: i32,
     anchor: f64,

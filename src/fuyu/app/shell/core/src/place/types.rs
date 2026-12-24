@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::saved::SavedPosition;
 use super::size::{COLLAPSED_HEIGHT, STAGE_HEIGHT};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -97,7 +98,8 @@ impl From<Rect> for Area {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Edge {
     Top,
     Left,
@@ -194,22 +196,28 @@ impl CornerShape {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct ScreenMark {
     pub id: u32,
     pub left: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub top: Option<i32>,
     pub width: i32,
     pub scale: f64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(from = "SavedPosition")]
 pub struct Position {
     pub x: i32,
     pub y: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub edge: Option<Edge>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub along: Option<f64>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub taskbar: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub screen: Option<ScreenMark>,
 }
 
