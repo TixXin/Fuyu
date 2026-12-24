@@ -429,6 +429,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "pinyin",
  "rusqlite",
+ "serde",
  "serde_json",
  "windows",
  "windows-core",

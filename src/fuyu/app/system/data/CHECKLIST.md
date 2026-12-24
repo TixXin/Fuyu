@@ -43,3 +43,19 @@
 - [x] 一批最多 500 段，每段只读前 4000 字
 - [ ] 多音字只给常用读音（“银行”拼成 yinxing）；旧版 `pinyin-pro` 按词定音
 - [ ] `to_simplified`、`to_traditional`、`detect_encoding`、`decode`：以后
+
+## scan
+
+出处 `docs/architecture/rust-rewrite/system-capabilities.md` 第 3 节第 5 项和第 7 节。跟读照旧版的 `watch_tail.rs`。勾上的有测试。
+
+- [x] `tail` 只给新增的整行，没换行的半行等下一次；可以另要末尾一段里的整行
+- [x] 文件变短、换掉了，说一声，从头来；删掉了说 `gone`，回来了从头来
+- [x] 超过 64 KiB 的行换成 blob，带开头 4 KiB 和总长（旧版超过 4 MB 只给一句占位）
+- [x] 一个插件最多跟 32 个文件，停用时全收掉
+- [x] `tree` 分段回，带包含、排除、改动时间和深度；链接只列不跟；太多了停下并说 `truncated`
+- [x] `lines` 在文件开头按规则找行，读不了的文件单独列出来
+- [ ] `tree` 和 `lines` 丢掉调用即停：走目录的那层有测试，服务那层没有
+- [ ] `tail` 每 200 毫秒看一次（半分钟没动静改成 1 秒），没接系统的文件变化通知
+- [ ] Windows 上换成开头和读过处末尾都一样的另一个文件认不出（旧版也一样）
+- [ ] `lines` 的后台慢跑和接着上次读、正则，`json`、`search`：以后
+- [ ] Mac 上没编过
