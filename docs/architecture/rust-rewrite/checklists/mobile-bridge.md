@@ -7,6 +7,7 @@ last_reviewed: 2026-12-23
 
 - 范围：官方插件 `plugins/v3/official/mobile-bridge/`（版本 0.39.5）、它和手机共用的协议包 `packages/mobile-client/`，以及主程序里只给它用的部分（手机功能授权、手机新建会话授权、审批放行里给手机的那几道）。手机 App（`src/mobile/`）只写它和电脑之间的约定。
 - 依据是 `0c13725cb` 的代码，只写现状。没跑过任何东西；「推出来的」是照代码读出的结果，「没核实」是代码和提交里看不出来的。
+- 旧版仓库主线的插件已是 0.39.6，多一件事：电脑读到过 WorkBuddy 国内版的可用积分时，随用量一起给手机，不为手机多查一次（`1981d822e`）。本仓库还没有。
 - 路径缩写：`M/` = `plugins/v3/official/mobile-bridge/src/`，`C/` = `packages/mobile-client/src/`，`K/` = `src/desktop/tauri/crates/fuyu-kernel/src/`，`T/` = `src/desktop/tauri/src/`，`W/` = `src/desktop/ui/windows/settings/`。
 - 编号：G 是现状规则，M 是修过、必须保住的规则。
 - 锁屏提醒见 [agents-and-messages.md](../agents-and-messages.md)「AI 代理：手机推送」，这里不重复。新版的分法见 [features/agents.md](../features/agents.md)「手机远控」。
@@ -169,10 +170,10 @@ last_reviewed: 2026-12-23
 | G74 | 只能选电脑上事先加好的文件夹（最多 20 个）。启动时重新核对：还在、没变成链接指到别处、在 Claude Code 里点过信任 | `K/plugin_kernel/mobile_new_session_paths.rs:115-190` |
 | G75 | 不许加的文件夹：盘符根、包含用户主目录的、别人的主目录、浮屿数据目录、主目录下的代理和密钥配置目录（`.claude`、`.ssh` 之类）、系统目录、网络盘 | 同上 `:8-30,341-420` |
 | G76 | 目前只支持 Claude Code；权限模式上限由电脑设（默认只有普通和计划） | `K/plugin_kernel/mobile_new_session_grants.rs:32,51-60` |
-| G77 | 限频：两次间隔 30 秒、10 分钟 3 个、一天 20 个、同时运行 2 个；被拒的请求每分钟最多 10 次 | `K/plugin_kernel/mobile_new_session_log.rs:18-28`、`K/plugin_kernel/mobile_new_session_grants.rs:339,359,386` |
+| G77 | 限频（按手机算）：两次间隔 30 秒、10 分钟 3 个、一天 20 个；同时运行最多 2 个；一分钟内被拒满 10 次后直接拒 | `K/plugin_kernel/mobile_new_session_log.rs:18-28,332-440` |
 | G78 | 插件这层另限每台手机每分钟 15 次开新会话、30 次读选项和记录；请求里多一个不认识的字段就拒 | `M/newSession.ts:6-25,116-124` |
-| G79 | 同一个请求编号 24 小时内重发，回上次的结果，不再开一个 | `K/agent_status/control/new_session.rs:391-398` |
-| G80 | 首条消息最长 32KB、不许控制字符 | 同上 `:407-415` |
+| G79 | 同一个请求编号 24 小时内重发，回上次的结果，不再开一个；上一次还在启动中回 `RATE_LIMITED` | `K/agent_status/control/new_session.rs:385-400` |
+| G80 | 首条消息不能为空、最长 32KB，除换行和制表外不许控制字符（`BAD_TEXT`） | 同上 `:401-408` |
 
 ## 7. 连接
 
@@ -293,7 +294,7 @@ last_reviewed: 2026-12-23
 |---|---|---|
 | G134 | 文件中转：直连单个 100MB、中转 3MB（中转上故意放慢），每台手机同时 3 个，闲置 60 秒作废；重名自动改名；收到后电脑上提示 | `M/shelfTransfer.ts:7-12,58-91,200`、`M/shelfNotices.ts` |
 | G135 | 剪贴板图片：原图上限直连 20MB、中转 5MB，大的分块传 | `M/clipboardSurface.ts:11-16,100-118` |
-| G136 | 动作的输出截 2000 字 | `M/actionsSurface.ts:35-37` |
+| G136 | 动作的输出截 2000 字、错误说明截 500 字 | `M/actionsSurface.ts:32` |
 | G137 | 别的插件的面板：调用 15 秒没回应算超时；插件停了待回的调用全部失败 | `M/mobileService.ts:8,188-223` |
 | G138 | 待办、外观、用量另有直接方法（`todos.*`、`appearance.get`、`agents.usage`），不走面板授权 | `M/handlers.ts:239-241,309-326` |
 
@@ -322,9 +323,9 @@ last_reviewed: 2026-12-23
 | 类别 | 错误码 |
 |---|---|
 | 握手被拒 | `replayed`、`pairing-expired`、`too-many-devices`、`not-paired`、`records-unreadable`、`pair-closed`、`upgrade-required`、`rejected`、`rate-limited`、`busy`、`timeout` |
-| 请求通用 | `UNKNOWN_METHOD`、`BAD_PARAMS`、`FAILED`、`UNSUPPORTED`、`UNAVAILABLE` |
+| 请求通用 | `UNKNOWN_METHOD`、`BAD_PARAMS`、`FAILED`、`UNSUPPORTED`、`UNAVAILABLE`、`NOT_PAIRED`（配对和推送登记） |
 | 审批 | `PERMISSION_DENIED`、`NOT_PERMITTED`、`SCOPE_MISMATCH`、`NOT_FOUND`、`ALREADY_DECIDED`、`RATE_LIMITED`、`UNSUPPORTED_KIND` |
-| 功能面板 | `UNKNOWN_SURFACE`、`NOT_DECLARED`、`NOT_GRANTED`、`TIMEOUT`、`TOO_LARGE`、`BUSY`、`SYSTEM_NOT_GRANTED`、`COMPUTER_NOT_GRANTED`、`OS_NOT_ALLOWED`、`STOPPED`、`FAVORITE_PROTECTED`、`UNSUPPORTED_VIEW` |
+| 功能面板 | `UNKNOWN_SURFACE`、`NOT_DECLARED`、`NOT_GRANTED`、`TIMEOUT`、`TOO_LARGE`、`BUSY`、`SYSTEM_NOT_GRANTED`、`COMPUTER_NOT_GRANTED`、`OS_NOT_ALLOWED`、`STOPPED`、`FAVORITE_PROTECTED`、`UNSUPPORTED_VIEW`、`IS_FOLDER` |
 | 发话和附件 | `DESKTOP_CONTROL_NOT_GRANTED`、`DESKTOP_TOO_OLD`、`SESSION_BUSY`、`BAD_TEXT`、`DELIVERY_FAILED`、`QUOTA_EXCEEDED`、`ATTACHMENT_NOT_FOUND`、`ATTACHMENT_EXPIRED` |
 | 新建会话 | `NEW_SESSION_NOT_ALLOWED`、`DEVICE_NOT_ALLOWED`、`DIR_NOT_ALLOWED`、`DIR_GONE`、`DIR_CHANGED`、`DIR_NOT_TRUSTED`、`AGENT_NOT_ALLOWED`、`AGENT_NOT_INSTALLED`、`PERMISSION_MODE_NOT_ALLOWED`、`TOO_MANY_RUNNING`、`SPAWN_FAILED` |
 
@@ -425,7 +426,7 @@ last_reviewed: 2026-12-23
 | M20 | 剪贴板原图分块传，所有手机加起来占的内存有上限 40MB | `a0f221802`、`ba8c716cf` |
 | M21 | 收藏的剪贴板条目插件和手机删不掉 | `0edca8b61` |
 | M22 | 手机看窗口列表、读界面文字要记审计并提示 | `d799fee4a` |
-| M23 | 授权文件或 `config.json` 坏了按「关」处理且不改写 | `d799fee4a` |
+| M23 | 授权文件或 `config.json` 坏了时，不能当成新装把后来默认打开的项打开，也不改写原文件 | `d799fee4a` |
 | M24 | 手机新建会话：每次都按现在的名单核指纹和配对时间；启动后再核一遍，撤了就把进程停掉 | `a31280430`、`221598959` |
 | M25 | 拒掉的发话不能换个通道再试；手机开的会话探能力时权限模式按上限过滤 | `a38359250` |
 | M26 | 老手机回复 Claude 桌面版会话照样能用 | `3d2f3b987` |
