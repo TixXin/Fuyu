@@ -17,7 +17,7 @@ pnpm heavy -- node src/fuyu/app/packaging/windows/build.mjs
 | 名字 | Fuyu Next | Fuyu |
 | 标识 | `com.tixxin.fuyu-next.dev` | `com.tixxin.fuyu` |
 | 主程序 | `fuyu-next.exe` | `fuyu.exe` |
-| 装的时候清旧的 `plugins-v3\` | 不清 | 清 |
+| 装的时候清旧版留下的 `plugins-v3\`、`bin\*.old` | 不清 | 清 |
 | `.fuyu` | 只进「打开方式」候选，卸载时收回 | 设成默认，沿用旧版的登记名 |
 
 开发版的主程序改名，是因为安装程序按进程名找「正在运行的自己」，同名会碰到装着的浮屿。两种身份的 `bin\fuyu.exe` 都是命令行，`fuyu relay` 用它。
