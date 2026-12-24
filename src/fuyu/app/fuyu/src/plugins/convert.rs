@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use app_kit::{Amount, Tone, icon::IconSource, time_text::Clock};
+use app_kit::{Amount, Tone, icon::IconSource, text::Span, time_text::Clock};
 use app_shell_core::{
     arbiter::{
         attention::Cause,
@@ -9,7 +9,7 @@ use app_shell_core::{
     },
     bar::lanes::Side,
 };
-use app_shell_ui::{Notice, TrailEntry};
+use app_shell_ui::{LineEntry, Notice, TrailEntry};
 use fuyu_view as view;
 use gpui::SharedString;
 
@@ -150,6 +150,24 @@ pub fn entry(plugin: &str, id: &str, trail: &view::Trail, rank: u32, page: Optio
     }
 }
 
+fn span(span: &view::Span) -> Span {
+    let own = (span.tone != view::Tone::Plain).then(|| tone(span.tone));
+    Span { text: span.text.clone().into(), bold: span.bold, mark: span.mark, link: span.link.clone().into(), tone: own }
+}
+
+pub fn line(plugin: &str, id: &str, line: &view::Line, page: Option<SharedString>, assets: Assets) -> LineEntry {
+    LineEntry {
+        key: key(plugin, id),
+        plugin: plugin.to_owned().into(),
+        icon: line.icon.as_ref().and_then(|source| icon(source, assets)),
+        spans: line.spans.iter().map(span).collect(),
+        lane: lane(line.level),
+        lasts_ms: (line.ttl_ms > 0).then_some(line.ttl_ms as f64),
+        page: page.filter(|_| line.on.is_empty()),
+        ..LineEntry::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -200,5 +218,16 @@ mod tests {
         assert_eq!(entry("@a/b", "c", &plain, 0, page.clone(), NONE).page, page);
         let pressed = view::Trail { on: view::Action("1".into()), ..plain };
         assert_eq!(entry("@a/b", "c", &pressed, 0, page, NONE).page, None);
+    }
+
+    #[test]
+    fn a_line_without_a_time_of_its_own_leaves_the_time_to_the_island() {
+        let page = Some(SharedString::from("@a/b#p"));
+        let plain = view::Line { spans: vec![view::Span::new("words").bold()], ..view::Line::default() };
+        let made = line("@a/b", "c", &plain, page.clone(), NONE);
+        assert_eq!((made.lasts_ms, made.page, made.spans[0].bold, made.spans[0].tone), (None, page.clone(), true, None));
+        let pressed = view::Line { on: view::Action("1".into()), ttl_ms: 1500, ..plain };
+        let made = line("@a/b", "c", &pressed, page, NONE);
+        assert_eq!((made.lasts_ms, made.page), (Some(1500.0), None));
     }
 }

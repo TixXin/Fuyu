@@ -10,7 +10,7 @@ use app_kernel::{Kernel, News};
 use app_render::{Event, Page};
 use app_shell_ui::{Deed, HeaderEntry, Host, Island, PageEntry};
 use app_system_base::blob::Blobs;
-use fuyu_api::{Point, Surface, UserAct};
+use fuyu_api::{Closed, Point, Surface, UserAct};
 use fuyu_view::{Action, Node, Rows};
 use futures::{
     StreamExt,
@@ -43,9 +43,9 @@ impl At {
         Self { plugin: plugin.into(), surface: Surface::new(point, id) }
     }
 
-    pub fn of_page(key: &str) -> Option<Self> {
+    pub fn of(point: Point, key: &str) -> Option<Self> {
         let (plugin, id) = key.split_once('#')?;
-        Some(Self::new(plugin, Point::IslandPage, id))
+        Some(Self::new(plugin, point, id))
     }
 }
 
@@ -80,12 +80,14 @@ pub struct Bridge {
     pub(super) shown: RefCell<HashSet<At>>,
     read: RefCell<HashSet<At>>,
     pub(super) drawn: RefCell<HashMap<At, u64>>,
-    pub(super) presses: RefCell<HashMap<SharedString, (At, Action)>>,
+    presses: RefCell<HashMap<(Point, SharedString), Action>>,
     pub(super) room: Cell<(u32, u32)>,
     pub(super) popups: RefCell<HashMap<At, Held>>,
     pub(super) data: RefCell<Option<PathBuf>>,
     pub(super) chinese: bool,
     pub(super) held: RefCell<HashSet<At>>,
+    pub(super) widest: RefCell<HashMap<SharedString, String>>,
+    lined: RefCell<Option<At>>,
 }
 
 impl Bridge {
@@ -106,6 +108,8 @@ impl Bridge {
             data: RefCell::default(),
             chinese,
             held: RefCell::default(),
+            widest: RefCell::default(),
+            lined: RefCell::default(),
         };
         (Rc::new(bridge), Teller(inbox))
     }
@@ -126,6 +130,10 @@ impl Bridge {
 
     pub(super) fn kernel(&self) -> Option<Arc<Kernel>> {
         self.kernel.borrow().clone()
+    }
+
+    pub(super) fn locale(&self) -> &'static str {
+        if self.chinese { "zh-CN" } else { "en-US" }
     }
 
     pub(super) fn view(&self, kernel: &Arc<Kernel>, at: &At, cx: &mut App) -> Entity<Page> {
@@ -168,12 +176,25 @@ impl Bridge {
             kernel.press(&at.plugin, at.surface.clone(), UserAct { action, ..UserAct::default() }, seal);
         }
     }
+
+    pub(super) fn pressable(&self, point: Point, found: Vec<(SharedString, Action)>) {
+        let mut presses = self.presses.borrow_mut();
+        presses.retain(|(of, _), _| *of != point);
+        presses.extend(found.into_iter().map(|(key, action)| ((point, key), action)));
+    }
+
+    fn pressed(&self, point: Point, key: &SharedString) {
+        let action = self.presses.borrow().get(&(point, key.clone())).cloned();
+        if let (Some(action), Some(at)) = (action, At::of(point, key)) {
+            self.act(&at, action, String::new());
+        }
+    }
 }
 
 impl Host for Bridge {
     fn page(&self, page: &PageEntry, size: Size<Pixels>, _: &mut Window, cx: &mut App) -> AnyElement {
         self.room.set((f32::from(size.width).max(0.0) as u32, f32::from(size.height).max(0.0) as u32));
-        let at = At::of_page(&page.key);
+        let at = At::of(Point::IslandPage, &page.key);
         let failure = at.as_ref().and_then(|at| self.failures.borrow().get(&at.plugin).cloned());
         let inside = at.and_then(|at| self.element(&at));
         let toasts = inside.as_ref().and_then(|view| view.read(cx).toasts());
@@ -203,15 +224,37 @@ impl Host for Bridge {
         drop(self.inbox.unbounded_send(Msg::Headers { keys: keys.to_vec() }));
     }
 
+    fn line_seen(&self, key: Option<&SharedString>, _: &mut App) {
+        let Some(kernel) = self.kernel() else { return };
+        let now = key.and_then(|key| At::of(Point::Line, key));
+        let before = self.lined.replace(now.clone());
+        if before == now {
+            return;
+        }
+        if let Some(at) = before {
+            kernel.visible(&at.plugin, at.surface, false);
+        }
+        if let Some(at) = now {
+            kernel.visible(&at.plugin, at.surface, true);
+        }
+    }
+
+    fn line_pressed(&self, key: &SharedString, _: &mut App) {
+        self.pressed(Point::Line, key);
+    }
+
+    fn line_over(&self, key: &SharedString, revision: u64, _: &mut App) {
+        let (Some(kernel), Some(at)) = (self.kernel(), At::of(Point::Line, key)) else { return };
+        let there = kernel.placed(Point::Line);
+        if there.iter().any(|placed| placed.plugin == at.plugin && placed.surface == at.surface && placed.revision == revision) {
+            kernel.closed(&at.plugin, at.surface, Closed::Expired);
+        }
+    }
+
     fn told(&self, deed: Deed, cx: &mut App) {
         match deed {
             Deed::PageSeen { key, seen } => drop(self.inbox.unbounded_send(Msg::Seen { key, seen })),
-            Deed::TrailPressed { key } => {
-                let pressed = self.presses.borrow().get(&key).cloned();
-                if let Some((at, action)) = pressed {
-                    self.act(&at, action, String::new());
-                }
-            }
+            Deed::TrailPressed { key } => self.pressed(Point::Collapsed, &key),
             Deed::BannerPressed { plugin, id, action } => {
                 let (action, seal) = convert::unpacked(action);
                 self.act(&At::new(&plugin, Point::Banner, &id), action, seal);

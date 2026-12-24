@@ -44,6 +44,7 @@ impl Bridge {
                 *self.kernel.borrow_mut() = Some(kernel);
                 self.book(island, cx);
                 self.trails(island, cx);
+                self.lines(island, cx);
                 self.banners(island, window, cx);
             }
             Msg::News(news) => self.news(news, island, window, cx),
@@ -166,7 +167,7 @@ impl Bridge {
     }
 
     fn seen(&self, key: &str, seen: bool, cx: &mut App) {
-        if let Some(at) = At::of_page(key) {
+        if let Some(at) = At::of(Point::IslandPage, key) {
             self.surface_seen(&at, seen, cx);
         }
     }

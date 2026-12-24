@@ -1,8 +1,11 @@
-use app_kernel::Placed;
-use app_shell_ui::Island;
-use fuyu_api::Point;
-use fuyu_view::{Banner, Node, Trail, check};
-use gpui::{App, Context, Window};
+use std::collections::HashMap;
+
+use app_kernel::{Placed, Plugin};
+use app_shell_core::bar::{line::pieces, text::text_units};
+use app_shell_ui::{Island, LineEntry};
+use fuyu_api::{Point, Surface};
+use fuyu_view::{Banner, Line, Node, Trail, check};
+use gpui::{App, Context, SharedString, Window};
 
 use super::{
     assets, convert,
@@ -16,11 +19,22 @@ fn read<T: serde::de::DeserializeOwned>(placed: &Placed) -> Option<T> {
         .ok()
 }
 
+fn named(plugins: &[Plugin], plugin: &str, surface: &Surface, locale: &str) -> SharedString {
+    let manifest = plugins.iter().find(|one| *one.id == *plugin).and_then(|one| one.manifest.as_ref());
+    let point = manifest.and_then(|manifest| manifest.points.iter().find(|point| point.kind == surface.point && point.id == surface.id));
+    point.map(|point| point.title.get(locale).to_owned().into()).unwrap_or_default()
+}
+
+fn said(line: &Line) -> String {
+    pieces(line.spans.iter().map(|span| span.text.as_str())).concat()
+}
+
 impl Bridge {
     pub(super) fn placed(&self, at: &At, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         match at.surface.point {
             Point::Banner => self.banner_placed(at, island, window, cx),
             Point::Collapsed => self.trails(island, cx),
+            Point::Line => self.lines(island, cx),
             _ => {}
         }
     }
@@ -71,17 +85,43 @@ impl Bridge {
     pub(super) fn trails(&self, island: &mut Island, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
         let mut entries = Vec::new();
-        let mut presses = std::collections::HashMap::new();
+        let mut presses = Vec::new();
         for (rank, placed) in kernel.placed(Point::Collapsed).into_iter().enumerate() {
             let Some(trail) = read::<Trail>(&placed) else { continue };
-            let at = At { plugin: placed.plugin.clone(), surface: placed.surface.clone() };
             let assets = assets::of(&kernel, &placed.plugin);
             let page = first_page(&kernel, &placed.plugin);
             let entry = convert::entry(&placed.plugin, &placed.surface.id, &trail, rank as u32, page, &assets);
-            presses.insert(entry.key.clone(), (at, trail.on));
+            presses.push((entry.key.clone(), trail.on));
             entries.push(entry);
         }
-        *self.presses.borrow_mut() = presses;
+        self.pressable(Point::Collapsed, presses);
         island.set_trail(entries, cx);
+    }
+
+    pub(super) fn lines(&self, island: &mut Island, cx: &mut Context<Island>) {
+        let Some(kernel) = self.kernel() else { return };
+        let plugins = kernel.plugins();
+        let before = self.widest.take();
+        let mut widest = HashMap::new();
+        let mut entries = Vec::new();
+        let mut presses = Vec::new();
+        for placed in kernel.placed(Point::Line) {
+            let Some(line) = read::<Line>(&placed) else { continue };
+            let assets = assets::of(&kernel, &placed.plugin);
+            let page = first_page(&kernel, &placed.plugin);
+            let entry = convert::line(&placed.plugin, &placed.surface.id, &line, page, &assets);
+            let now = said(&line);
+            let longest = before.get(&entry.key).filter(|kept| text_units(kept) >= text_units(&now)).cloned();
+            widest.insert(entry.key.clone(), longest.unwrap_or(now));
+            presses.push((entry.key.clone(), line.on));
+            let name = named(&plugins, &placed.plugin, &placed.surface, self.locale());
+            entries.push(LineEntry { name, revision: placed.revision, ..entry });
+        }
+        let longest = widest.values().max_by(|one, other| text_units(one).total_cmp(&text_units(other))).cloned();
+        let measure = SharedString::from(longest.unwrap_or_default());
+        entries.iter_mut().for_each(|entry| entry.measure = measure.clone());
+        *self.widest.borrow_mut() = widest;
+        self.pressable(Point::Line, presses);
+        island.set_lines(entries, cx);
     }
 }

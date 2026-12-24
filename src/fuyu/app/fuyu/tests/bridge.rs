@@ -4,6 +4,8 @@ mod plugins;
 mod fake;
 #[path = "bridge/asks.rs"]
 mod asks;
+#[path = "bridge/lined.rs"]
+mod lined;
 
 use std::{
     collections::BTreeSet,

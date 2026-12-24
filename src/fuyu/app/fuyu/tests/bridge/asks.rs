@@ -17,13 +17,13 @@ use serde_json::json;
 
 use crate::{fake, plugins};
 
-struct Rig {
-    runtime: tokio::runtime::Runtime,
-    world: fake::World,
-    bridge: Rc<plugins::Bridge>,
+pub struct Rig {
+    pub runtime: tokio::runtime::Runtime,
+    pub world: fake::World,
+    pub bridge: Rc<plugins::Bridge>,
     teller: plugins::Teller,
     island: WindowHandle<Island>,
-    window: VisualTestContext,
+    pub window: VisualTestContext,
 }
 
 fn drawing() -> fake::Act {
@@ -42,19 +42,23 @@ fn drawing() -> fake::Act {
     })
 }
 
-fn point(kind: &str, id: &str, more: &str) -> String {
+pub fn point(kind: &str, id: &str, more: &str) -> String {
     format!(r#"{{ kind = "{kind}", id = "{id}", title = {{ zh = "{id}", en = "{id}" }}{more} }}"#)
 }
 
 impl Rig {
     fn new(cx: &mut TestAppContext, plugins_of: &[(&str, &[String])]) -> Self {
+        Self::with(cx, drawing, plugins_of, |_| {})
+    }
+
+    pub fn with(cx: &mut TestAppContext, script: fn() -> fake::Act, plugins_of: &[(&str, &[String])], before: impl FnOnce(&Rc<plugins::Bridge>)) -> Self {
         cx.executor().allow_parking();
         let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("a runtime");
         let world = {
             let _inside = runtime.enter();
             fake::World::new()
         };
-        world.fakes.script("drawing", drawing);
+        world.fakes.script("drawing", script);
         for (id, points) in plugins_of {
             runtime.block_on(world.install(id, "drawing", &format!("points = [{}]", points.join(", "))));
         }
@@ -62,6 +66,7 @@ impl Rig {
         let (bridge, teller): (_, plugins::Teller) = plugins::Bridge::new(true);
         let host = bridge.clone();
         let island = cx.add_window(move |_, _| Island::new(host, IslandSettings::default(), Desk::new(Wishes::default(), []), Room { width: 1000.0, height: 700.0 }));
+        before(&bridge);
         cx.update(|cx| bridge.feed(island, cx));
         let mut window = VisualTestContext::from_window(island.into(), cx);
         window.simulate_resize(size(px(1000.0), px(700.0)));
@@ -69,12 +74,12 @@ impl Rig {
         Self { runtime, world, bridge, teller, island, window }
     }
 
-    fn ready(&self, cx: &mut TestAppContext) {
+    pub fn ready(&self, cx: &mut TestAppContext) {
         self.teller.ready(self.world.kernel.clone());
         cx.run_until_parked();
     }
 
-    fn frame(&mut self, cx: &mut TestAppContext) -> String {
+    pub fn frame(&mut self, cx: &mut TestAppContext) -> String {
         for news in fake::lock(&self.world.news).drain(..) {
             self.teller.news(news);
         }
@@ -85,7 +90,7 @@ impl Rig {
         self.window.update(|window, _| window.last_a11y_tree_update().map(|tree| format!("{:?}", tree.nodes)).unwrap_or_default())
     }
 
-    fn see(&mut self, cx: &mut TestAppContext, what: &str, ready: impl Fn(&str, &fake::World) -> bool) -> String {
+    pub fn see(&mut self, cx: &mut TestAppContext, what: &str, ready: impl Fn(&str, &fake::World) -> bool) -> String {
         let began = Instant::now();
         loop {
             let frame = self.frame(cx);
@@ -97,11 +102,11 @@ impl Rig {
         }
     }
 
-    fn open(&self, cx: &mut TestAppContext, page: &str) {
+    pub fn open(&self, cx: &mut TestAppContext, page: &str) {
         self.island.update(cx, |island, window, cx| island.open_at(Some(page), OpenedBy::Click, window, cx)).expect("the island window is there");
     }
 
-    fn fold(&self, cx: &mut TestAppContext) {
+    pub fn fold(&self, cx: &mut TestAppContext) {
         self.island.update(cx, |island, window, cx| island.fold(window, cx)).expect("the island window is there");
     }
 
@@ -114,7 +119,7 @@ impl Rig {
         cx.run_until_parked();
     }
 
-    fn press(&mut self, cx: &mut TestAppContext, label: &str) {
+    pub fn press(&mut self, cx: &mut TestAppContext, label: &str) {
         for _ in 0..60 {
             self.frame(cx);
         }
@@ -128,7 +133,7 @@ impl Rig {
         self.window.run_until_parked();
     }
 
-    fn close(mut self, cx: &mut TestAppContext) {
+    pub fn close(mut self, cx: &mut TestAppContext) {
         self.window.update(|window, _| window.remove_window());
         cx.run_until_parked();
         self.runtime.block_on(self.world.kernel.close());
