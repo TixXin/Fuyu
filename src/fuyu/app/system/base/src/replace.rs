@@ -117,7 +117,11 @@ mod tests {
         fs::create_dir(dir.join("folder")).unwrap();
         fs::write(dir.join("folder/inside"), b"x").unwrap();
         assert!(whole(&dir.join("folder"), true, |file| file.write_all(b"x")).is_err());
-        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2, "no temporary stays");
+        assert_eq!(
+            fs::read_dir(dir.path()).unwrap().count(),
+            2,
+            "no temporary stays"
+        );
         assert!(refuse_link(&path).is_ok() && refuse_link(&dir.join("missing")).is_ok());
     }
 }

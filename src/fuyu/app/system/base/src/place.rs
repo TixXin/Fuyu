@@ -38,6 +38,25 @@ impl Places {
         Ok(resolved(&folder))
     }
 
+    pub fn absolute(&self, owner: &str, written: &str) -> Result<PathBuf> {
+        if written.is_empty() || written.contains('\0') {
+            return Err(Error::invalid("that is not a path"));
+        }
+        let wanted = from_slash(written);
+        let full = if wanted.is_absolute() {
+            wanted
+        } else if wanted.has_root()
+            || matches!(wanted.components().next(), Some(Component::Prefix(_)))
+        {
+            return Err(Error::invalid(
+                "give a full path, or one relative to the data folder",
+            ));
+        } else {
+            self.data_folder(owner)?.join(wanted)
+        };
+        Ok(if cfg!(windows) { tidy(&full) } else { full })
+    }
+
     pub fn reach(&self, owner: &str, written: &str) -> Result<Place> {
         let path = self.full(owner, written)?;
         Ok(self.noted(owner, path))
@@ -50,22 +69,10 @@ impl Places {
     }
 
     fn full(&self, owner: &str, written: &str) -> Result<PathBuf> {
-        if written.is_empty() || written.contains('\0') {
-            return Err(Error::invalid("that is not a path"));
-        }
-        let wanted = from_slash(written);
-        let full = if wanted.is_absolute() {
-            wanted
-        } else if wanted.has_root() || matches!(wanted.components().next(), Some(Component::Prefix(_))) {
-            return Err(Error::invalid(
-                "give a full path, or one relative to the data folder",
-            ));
-        } else {
-            self.data_folder(owner)?.join(wanted)
-        };
-        let full = if cfg!(windows) { tidy(&full) } else { full };
+        let full = self.absolute(owner, written)?;
         Ok(match (full.parent(), full.file_name()) {
             (Some(parent), Some(name)) => resolved(parent).join(name),
+            (None, _) => full,
             _ => resolved(&full),
         })
     }

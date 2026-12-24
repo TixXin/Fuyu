@@ -14,7 +14,10 @@ fn places(dir: &TestDir) -> (Places, Arc<Mutex<Vec<String>>>) {
         Arc::new(move |plugin: &str| folder.join(plugin)),
         Arc::new(move |trace: Trace| {
             assert_eq!(trace.what, What::OutsideFile);
-            heard.lock().unwrap().push(format!("{} {}", trace.plugin, trace.detail));
+            heard
+                .lock()
+                .unwrap()
+                .push(format!("{} {}", trace.plugin, trace.detail));
         }),
     );
     (places, seen)
@@ -44,7 +47,10 @@ fn only_what_is_outside_the_data_folder_is_written_down() {
     let real_other = files::real(&other).unwrap();
 
     let own = places.reach("a", "notes/x.txt").unwrap();
-    assert!(!own.outside && own.path.ends_with("data/a/notes/x.txt"), "{own:?}");
+    assert!(
+        !own.outside && own.path.ends_with("data/a/notes/x.txt"),
+        "{own:?}"
+    );
     let full = places.reach("a", &to_slash(&own.path)).unwrap();
     assert!(!full.outside);
     assert!(seen.lock().unwrap().is_empty());
@@ -55,11 +61,17 @@ fn only_what_is_outside_the_data_folder_is_written_down() {
     assert!(theirs.outside);
     link_dir(&dir.join("data").join("a").join("door"), &other);
     let through = places.reach("a", "door/y").unwrap();
-    assert_eq!((through.outside, &through.path), (true, &real_other.join("y")));
+    assert_eq!(
+        (through.outside, &through.path),
+        (true, &real_other.join("y"))
+    );
     let link = places.reach("a", "door").unwrap();
     assert!(!link.outside, "the link itself is in the folder");
     let followed = places.follow("a", "door").unwrap();
-    assert_eq!((followed.outside, followed.path), (true, real_other.clone()));
+    assert_eq!(
+        (followed.outside, followed.path),
+        (true, real_other.clone())
+    );
     assert_eq!(
         seen.lock().unwrap().last().unwrap(),
         &format!("a {}", to_slash(&real_other))
@@ -75,11 +87,27 @@ fn a_path_that_means_nothing_is_refused() {
     let dir = TestDir::new("place-bad");
     let (places, _) = places(&dir);
     for (owner, path) in [("a", ""), ("a", "x\0y"), ("", "relative")] {
-        assert_eq!(places.reach(owner, path).unwrap_err().code, Code::Invalid, "{path:?}");
+        assert_eq!(
+            places.reach(owner, path).unwrap_err().code,
+            Code::Invalid,
+            "{path:?}"
+        );
     }
     if cfg!(windows) {
         for path in ["/no/drive", "C:drive-relative"] {
-            assert_eq!(places.reach("a", path).unwrap_err().code, Code::Invalid, "{path}");
+            assert_eq!(
+                places.reach("a", path).unwrap_err().code,
+                Code::Invalid,
+                "{path}"
+            );
         }
     }
+}
+
+#[test]
+fn a_drive_stays_a_drive_when_looked_up() {
+    let dir = TestDir::new("place-drive");
+    let (places, _) = places(&dir);
+    let drive = if cfg!(windows) { "C:/" } else { "/" };
+    assert_eq!(places.reach("a", drive).unwrap().path.file_name(), None);
 }

@@ -408,8 +408,11 @@ dependencies = [
  "app-system-base",
  "fuyu-system-base",
  "fuyu-system-data",
+ "objc2-foundation 0.3.2",
  "rusqlite",
  "serde_json",
+ "windows",
+ "windows-core",
 ]
 
 [[package]]
@@ -2107,6 +2110,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "fuyu-api",
+ "fuyu-system-base",
  "serde",
  "serde_json",
 ]

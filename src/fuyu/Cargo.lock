@@ -194,6 +194,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "fuyu-api",
+ "fuyu-system-base",
  "serde",
  "serde_json",
 ]

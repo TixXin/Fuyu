@@ -36,6 +36,14 @@ impl Drop for Spilled {
     }
 }
 
+struct Shared(Arc<Vec<u8>>);
+
+impl AsRef<[u8]> for Shared {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
 #[derive(Clone)]
 enum Data {
     Memory(Arc<Vec<u8>>),
@@ -107,7 +115,8 @@ impl Blobs {
     }
 
     pub fn put_from(&self, owner: &str, source: &mut dyn Read) -> Result<u64> {
-        let unread = |error: io::Error| Error::failed(format!("the data could not be read: {error}"));
+        let unread =
+            |error: io::Error| Error::failed(format!("the data could not be read: {error}"));
         let mut first = Vec::new();
         source
             .take(SPILL as u64 + 1)
@@ -146,15 +155,21 @@ impl Blobs {
         }
     }
 
+    pub fn reader(&self, owner: &str, id: u64) -> Result<Box<dyn Read + Send>> {
+        Ok(match self.find(owner, id)? {
+            Data::Memory(bytes) => Box::new(io::Cursor::new(Shared(bytes))),
+            Data::Spilled(spilled) => Box::new(
+                File::open(&spilled.path).map_err(|error| place::failed(&spilled.path, &error))?,
+            ),
+        })
+    }
+
     pub fn save(&self, owner: &str, id: u64, path: &str) -> Result<String> {
-        let data = self.find(owner, id)?;
+        let mut data = self.reader(owner, id)?;
         let place = self.inner.places.reach(owner, path)?;
         replace::refuse_link(&place.path)?;
-        replace::whole(&place.path, !place.outside, |file| match &data {
-            Data::Memory(bytes) => file.write_all(bytes),
-            Data::Spilled(spilled) => {
-                io::copy(&mut File::open(&spilled.path)?, file).map(drop)
-            }
+        replace::whole(&place.path, !place.outside, |file| {
+            io::copy(&mut data, file).map(drop)
         })
         .map_err(|error| place::failed(&place.path, &error))?;
         Ok(to_slash(&place.path))
@@ -211,7 +226,10 @@ impl Blobs {
     }
 
     fn lock(&self) -> MutexGuard<'_, HashMap<u64, (String, Data)>> {
-        self.inner.held.lock().unwrap_or_else(PoisonError::into_inner)
+        self.inner
+            .held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 }
 

@@ -1,0 +1,47 @@
+mod access;
+mod ears;
+mod trash;
+
+use std::path::PathBuf;
+
+use app_system_base::path::to_slash;
+use fuyu_system_data::fs::KnownDirs;
+use windows::{
+    Win32::{
+        System::Com::CoTaskMemFree,
+        UI::Shell::{
+            FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_LocalAppData,
+            FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Profile, FOLDERID_RoamingAppData,
+            FOLDERID_Videos, KF_FLAG_DEFAULT, SHGetKnownFolderPath,
+        },
+    },
+    core::GUID,
+};
+
+pub(super) use access::others_can_write;
+pub(super) use ears::{Ears, Stop};
+pub(super) use trash::trash;
+
+pub(super) fn known_dirs() -> KnownDirs {
+    KnownDirs {
+        home: folder(&FOLDERID_Profile),
+        desktop: folder(&FOLDERID_Desktop),
+        documents: folder(&FOLDERID_Documents),
+        downloads: folder(&FOLDERID_Downloads),
+        pictures: folder(&FOLDERID_Pictures),
+        music: folder(&FOLDERID_Music),
+        videos: folder(&FOLDERID_Videos),
+        config: folder(&FOLDERID_RoamingAppData),
+        local_data: folder(&FOLDERID_LocalAppData),
+        temp: Some(to_slash(&std::env::temp_dir())),
+        data: None,
+    }
+}
+
+fn folder(id: &GUID) -> Option<String> {
+    let path = unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None) }.ok()?;
+    let text = unsafe { path.to_string() };
+    unsafe { CoTaskMemFree(Some(path.0.cast_const().cast())) };
+    let text = text.ok().filter(|text| !text.is_empty())?;
+    Some(to_slash(&PathBuf::from(text)))
+}

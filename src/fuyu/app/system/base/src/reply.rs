@@ -81,7 +81,10 @@ mod tests {
             thread::sleep(Duration::from_secs(2));
             Ok(())
         }));
-        assert_eq!(slow.err().map(|failure| failure.code), Some("timeout".into()));
+        assert_eq!(
+            slow.err().map(|failure| failure.code),
+            Some("timeout".into())
+        );
         let quick = oneshot::wait(within_time(Duration::from_secs(10), || Ok(7)));
         assert_eq!(quick.ok(), Some(7));
     }

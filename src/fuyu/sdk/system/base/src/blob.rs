@@ -116,9 +116,13 @@ impl Blob for FakeBlob {
     fn read(&self, caller: Caller, request: Read) -> BoxFuture<'_, Result<Bytes, Failure>> {
         Box::pin(async move {
             self.with(&caller, request.id, |bytes| {
-                let start = bytes.len().min(request.offset.try_into().unwrap_or(usize::MAX));
+                let start = bytes
+                    .len()
+                    .min(request.offset.try_into().unwrap_or(usize::MAX));
                 let wanted = request.length.unwrap_or(u64::MAX);
-                let taken = bytes[start..].len().min(wanted.try_into().unwrap_or(usize::MAX));
+                let taken = bytes[start..]
+                    .len()
+                    .min(wanted.try_into().unwrap_or(usize::MAX));
                 Bytes(bytes[start..start + taken].to_vec())
             })
         })

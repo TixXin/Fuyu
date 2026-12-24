@@ -43,7 +43,10 @@ fn a_range_is_read_and_sized_by_its_own_plugin_only() {
     assert_eq!(*blobs.bytes("a", id).unwrap(), b"0123456789");
     for who in ["b", ""] {
         assert_eq!(blobs.size(who, id).unwrap_err().code, Code::NotFound);
-        assert_eq!(blobs.read(who, id, 0, None).unwrap_err().code, Code::NotFound);
+        assert_eq!(
+            blobs.read(who, id, 0, None).unwrap_err().code,
+            Code::NotFound
+        );
         assert_eq!(blobs.bytes(who, id).unwrap_err().code, Code::NotFound);
         assert_eq!(blobs.save(who, id, "x").unwrap_err().code, Code::NotFound);
         assert!(!blobs.remove(who, id));
@@ -71,10 +74,19 @@ fn large_data_goes_to_a_temporary_file_that_leaves_with_the_blob() {
     assert_eq!(spilled(&dir), 3);
     for id in [first, second] {
         assert_eq!(blobs.size("a", id).unwrap(), size);
-        assert_eq!(blobs.read("a", id, size - 4, None).unwrap(), bytes[bytes.len() - 4..]);
+        assert_eq!(
+            blobs.read("a", id, size - 4, None).unwrap(),
+            bytes[bytes.len() - 4..]
+        );
         assert_eq!(*blobs.bytes("a", id).unwrap(), bytes);
-        assert_eq!(blobs.read("a", id, 0, None).unwrap_err().code, Code::Invalid);
-        assert_eq!(blobs.read("a", id, 0, Some(MAX_READ)).unwrap().len() as u64, MAX_READ);
+        assert_eq!(
+            blobs.read("a", id, 0, None).unwrap_err().code,
+            Code::Invalid
+        );
+        assert_eq!(
+            blobs.read("a", id, 0, Some(MAX_READ)).unwrap().len() as u64,
+            MAX_READ
+        );
     }
     assert!(blobs.remove("a", first));
     assert_eq!(spilled(&dir), 2);
@@ -123,7 +135,10 @@ fn saving_never_writes_through_a_link() {
     fs::create_dir_all(dir.join("elsewhere")).unwrap();
     let made = std::process::Command::new("cmd")
         .args(["/C", "mklink", "/J"])
-        .args([dir.join("data").join("a").join("door"), dir.join("elsewhere")])
+        .args([
+            dir.join("data").join("a").join("door"),
+            dir.join("elsewhere"),
+        ])
         .output()
         .unwrap();
     assert!(made.status.success(), "{made:?}");
@@ -137,16 +152,37 @@ fn plugins_call_it_through_the_contract() {
     let id = blobs.put("a", b"hello".to_vec()).unwrap();
     let service = BlobService(blobs);
     let me = || Caller::of(&Arc::from("a"));
-    let range = Range { id, offset: 1, length: Some(3) };
-    assert_eq!(wait(service.read(me(), range.clone())), Ok(Bytes(b"ell".to_vec())));
+    let range = Range {
+        id,
+        offset: 1,
+        length: Some(3),
+    };
+    assert_eq!(
+        wait(service.read(me(), range.clone())),
+        Ok(Bytes(b"ell".to_vec()))
+    );
     assert_eq!(wait(service.size(me(), Id { id })), Ok(5));
-    let save = Save { id, path: "kept".into() };
-    assert!(wait(service.save(me(), save.clone())).unwrap().path.ends_with("data/a/kept"));
+    let save = Save {
+        id,
+        path: "kept".into(),
+    };
+    assert!(
+        wait(service.save(me(), save.clone()))
+            .unwrap()
+            .path
+            .ends_with("data/a/kept")
+    );
     let stranger = Caller::of(&Arc::from("b"));
     let refused = wait(service.read(stranger.clone(), range)).unwrap_err();
     assert_eq!(refused.code, "not-found");
-    assert_eq!(wait(service.save(stranger.clone(), save)).unwrap_err().code, "not-found");
+    assert_eq!(
+        wait(service.save(stranger.clone(), save)).unwrap_err().code,
+        "not-found"
+    );
     assert_eq!(wait(service.release(stranger, Id { id })), Ok(false));
     assert_eq!(wait(service.release(me(), Id { id })), Ok(true));
-    assert_eq!(wait(service.size(me(), Id { id })).unwrap_err().code, "not-found");
+    assert_eq!(
+        wait(service.size(me(), Id { id })).unwrap_err().code,
+        "not-found"
+    );
 }
