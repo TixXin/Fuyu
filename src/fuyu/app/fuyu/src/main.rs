@@ -8,6 +8,7 @@ mod journal;
 mod places;
 mod plugins;
 mod revival;
+mod ring;
 mod single;
 mod start;
 mod tray;

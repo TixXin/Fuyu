@@ -52,5 +52,6 @@ words! {
     Stuck: "浮屿已经开着，但没有回应。它可能是用管理员身份打开的，也可能正在退出，等一会儿再试。", "Fuyu is already open but does not answer. It may be running as administrator, or it may be closing. Try again in a moment.";
     NoFolder: "找不到放数据的文件夹，浮屿打不开。", "Fuyu cannot open because there is no folder for its data.";
     Reopened: "浮屿刚才崩了，已经重新打开", "Fuyu crashed and has reopened";
+    Later: "5 分钟后再提醒", "Remind me in 5 minutes";
     Safe: "安全模式：插件都停着", "Safe mode: plugins are off";
 }

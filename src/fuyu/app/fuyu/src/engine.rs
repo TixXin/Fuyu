@@ -15,10 +15,9 @@ use app_sandbox::Sandbox;
 use app_system_all as system;
 #[cfg(target_os = "macos")]
 use app_system_base::main_thread::MainThread;
-use app_system_base::timer::DueSink;
+use app_system_base::timer::{DueSink, Timer};
 use app_system_input::hotkey::{OnShortcut, Shortcuts, Unheld};
 use app_system_integration::Shell;
-use fuyu_system_base::timer::{Due, Notice};
 use tokio::runtime::{Handle, Runtime};
 
 use crate::{places::Places, plugins::Teller, words::Lang};
@@ -33,6 +32,7 @@ pub struct Setup {
     pub safe: bool,
     pub sandbox: Arc<Sandbox>,
     pub teller: Teller,
+    pub bells: Arc<dyn DueSink>,
     #[cfg(target_os = "macos")]
     pub main: MainThread,
 }
@@ -40,18 +40,9 @@ pub struct Setup {
 pub struct Engine {
     kernel: Arc<Kernel>,
     shell: Option<Shell>,
+    timer: Option<Arc<Timer>>,
     runtime: Mutex<Option<Runtime>>,
     closed: AtomicBool,
-}
-
-struct NobodyShows;
-
-impl DueSink for NobodyShows {
-    fn due(&self, owner: &str, _: &Due, _: &Notice) {
-        log::info!("a timer of {owner} rang, nothing on the island shows it yet");
-    }
-
-    fn dismiss(&self, _: &str, _: &str) {}
 }
 
 fn utc_offset() -> i32 {
@@ -122,7 +113,7 @@ impl Engine {
             let root = root.clone();
             Arc::new(move |plugin: &str| root.join(plugin))
         };
-        usable("timers", system::timer(&kernel, home.join("timers.json"), Arc::new(NobodyShows)));
+        let timer = usable("timers", system::timer(&kernel, home.join("timers.json"), setup.bells));
         usable("databases", system::data(&kernel, folder.clone()));
         usable("the network", system::net(&kernel, AGENT, folder));
         usable("the machine", system::machine(&kernel));
@@ -145,7 +136,7 @@ impl Engine {
         runtime.block_on(kernel.start(which));
         log::info!("{} plugins are installed, starting {which:?}", kernel.plugins().len());
         teller.ready(Arc::clone(&kernel));
-        let engine = Self { kernel, shell, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false) };
+        let engine = Self { kernel, shell, timer, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false) };
         if !setup.safe
             && let Some(folder) = setup.places.fresh_plugins()
         {
@@ -171,6 +162,10 @@ impl Engine {
         }
     }
 
+    pub fn timer(&self) -> Option<&Timer> {
+        self.timer.as_deref()
+    }
+
     pub fn close(&self) {
         if self.closed.swap(true, Ordering::SeqCst) {
             return;
@@ -193,6 +188,7 @@ mod tests {
     use app_sandbox::Options as Room;
 
     use super::*;
+    use crate::ring::Bells;
 
     fn setup(folder: &std::path::Path, safe: bool) -> Setup {
         let sandbox = Sandbox::new(Room { program: PathBuf::from("no-such-program"), args: Vec::new(), reopen: None, note: Arc::new(|_| {}) });
@@ -202,6 +198,7 @@ mod tests {
             safe,
             sandbox: Arc::new(sandbox),
             teller: crate::plugins::Bridge::new(false).1,
+            bells: Arc::new(Bells(futures::channel::mpsc::unbounded().0)),
             #[cfg(target_os = "macos")]
             main: Arc::new(|work| work()),
         }

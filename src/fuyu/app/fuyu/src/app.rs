@@ -31,6 +31,7 @@ use crate::{
     places::Places,
     plugins::Bridge,
     revival::Mood,
+    ring::{self, Bells, Desktop, FUYU, Ring},
     start::{Asks, RESTARTED},
     tray::{self, Pick},
     words::{Lang, Word},
@@ -43,6 +44,7 @@ pub enum Event {
     Moment(Moment),
     Tray(TrayTold),
     Handed(Asks),
+    Ring(Ring),
     #[cfg(target_os = "macos")]
     Work(Box<dyn FnOnce() + Send>),
 }
@@ -59,11 +61,12 @@ pub struct Boot {
     pub inbox: UnboundedReceiver<Event>,
 }
 
-type Running = Arc<OnceLock<Engine>>;
+pub type Running = Arc<OnceLock<Engine>>;
 
 struct Front {
     island: WindowHandle<Island>,
     engine: Running,
+    lang: Lang,
     leaving: Cell<bool>,
     restart: Rc<Cell<bool>>,
     _tray: Option<Tray>,
@@ -124,9 +127,20 @@ impl Front {
                 wanted(&asks);
                 self.unfold(cx);
             }
+            Event::Ring(ring) => self.ring(ring, cx),
             #[cfg(target_os = "macos")]
             Event::Work(work) => work(),
         }
+    }
+
+    fn ring(&self, ring: Ring, cx: &mut AsyncApp) {
+        drop(self.island.update(cx, |island, window, cx| match ring {
+            Ring::Rang { owner, id, at, notice } => {
+                let shown = ring::banner(&owner, &id, at, &notice, self.lang);
+                log::info!("a timer of {owner} rang: {:?}", island.notify_user(shown, window, cx));
+            }
+            Ring::Over { owner, id } => island.withdraw(FUYU, &ring::key(&owner, &id), window, cx),
+        }));
     }
 
     fn moment(&self, moment: Moment, cx: &mut AsyncApp) {
@@ -169,7 +183,7 @@ fn greeting(mood: Mood, lang: Lang, at: f64) -> Option<Notice> {
         Mood::Safe => Word::Safe,
     };
     let banner = Banner {
-        plugin: "fuyu".to_owned(),
+        plugin: FUYU.to_owned(),
         id: "mood".to_owned(),
         cause: Cause::UserEvent { at },
         title: word.text(lang).to_owned(),
@@ -200,6 +214,7 @@ async fn run_desk(boot: Boot, engine: Running, restart: Rc<Cell<bool>>, cx: &mut
         safe: mood == Mood::Safe,
         sandbox: Arc::clone(&sandbox),
         teller,
+        bells: Arc::new(Bells(events.clone())),
         #[cfg(target_os = "macos")]
         main: {
             let works = events.clone();
@@ -217,7 +232,7 @@ async fn run_desk(boot: Boot, engine: Running, restart: Rc<Cell<bool>>, cx: &mut
         drop(moments.unbounded_send(Event::Moment(moment)));
     });
     let signals = Signals::listen(told.clone()).map_err(|error| format!("system messages: {error}"))?;
-    let asked = OpenIsland { host: bridge.clone(), settings: IslandSettings::default(), desk: Desk::new(Wishes::default(), []), signals, told };
+    let asked = OpenIsland { host: Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine) }), settings: IslandSettings::default(), desk: Desk::new(Wishes::default(), []), signals, told };
     let island = app_shell_ui::open(asked, cx).await.map_err(|error| format!("the island window: {error:#}"))?;
     cx.update(|cx| bridge.feed(island, cx));
     start_engine(&engine, setup);
@@ -229,7 +244,7 @@ async fn run_desk(boot: Boot, engine: Running, restart: Rc<Cell<bool>>, cx: &mut
     let tray = tray.inspect_err(|error| log::error!("there is no tray icon: {error}")).ok();
     log::info!("the island is up after {} ms", begun.elapsed().as_millis());
     wanted(&asks);
-    let front = Front { island, engine, leaving: Cell::new(false), restart, _tray: tray };
+    let front = Front { island, engine, lang, leaving: Cell::new(false), restart, _tray: tray };
     cx.spawn(async move |cx| {
         loop {
             cx.background_executor().timer(LOOK_AROUND).await;
