@@ -158,7 +158,7 @@ pub struct Shot {
     /// A PNG with the drawings on it, for `blob/v1`. It belongs to the plugin; release it when
     /// done.
     pub blob: u64,
-    /// Where on the virtual desktop it was picked. Its width and height are the picture's.
+    /// Where on the virtual desktop it was picked, in the units of `screen/v1`.
     pub area: Rect,
     /// The display it was picked on, as in `screen/v1`.
     pub display: String,

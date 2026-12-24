@@ -108,36 +108,46 @@ impl Screens {
     }
 
     pub fn targets(&self, request: ReadTargets) -> Result<Targets> {
-        let started = Instant::now();
         let windows = self.camera.windows()?;
-        let targets = windows
-            .into_iter()
-            .enumerate()
-            .map(|(index, (window, bounds))| {
-                let wanted = request.controls
-                    && index < WINDOWS_WITH_CONTROLS
-                    && started.elapsed() <= CONTROLS_BUDGET;
-                let parts = if wanted {
-                    let found = self.camera.parts(&window, CONTROLS_PER_WINDOW);
-                    found
-                        .into_iter()
-                        .filter_map(|part| overlap(part, bounds))
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                Target {
-                    window,
-                    bounds,
-                    parts,
-                }
-            });
+        let parts = if request.controls {
+            self.controls(&windows)
+        } else {
+            Vec::new()
+        };
+        let mut parts = parts.into_iter();
+        let targets = windows.into_iter().map(|(window, bounds)| Target {
+            window,
+            bounds,
+            parts: parts.next().unwrap_or_default(),
+        });
         Ok(Targets {
             windows: targets.collect(),
         })
     }
 
-    fn take(&self, source: &Source) -> Result<(Rect, Picture)> {
+    pub(crate) fn outlines(&self) -> Result<Vec<(String, Rect)>> {
+        self.camera.windows()
+    }
+
+    pub(crate) fn controls(&self, windows: &[(String, Rect)]) -> Vec<Vec<Rect>> {
+        let started = Instant::now();
+        let read = windows
+            .iter()
+            .enumerate()
+            .map(|(index, (window, bounds))| {
+                if index >= WINDOWS_WITH_CONTROLS || started.elapsed() > CONTROLS_BUDGET {
+                    return Vec::new();
+                }
+                let found = self.camera.parts(window, CONTROLS_PER_WINDOW);
+                found
+                    .into_iter()
+                    .filter_map(|part| overlap(part, *bounds))
+                    .collect()
+            });
+        read.collect()
+    }
+
+    pub(crate) fn take(&self, source: &Source) -> Result<(Rect, Picture)> {
         match source {
             Source::Display(id) => {
                 let displays = self.monitors.displays()?;
@@ -188,7 +198,7 @@ fn destination(to: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
-fn encode(picture: &Picture) -> Result<Vec<u8>> {
+pub(crate) fn encode(picture: &Picture) -> Result<Vec<u8>> {
     let mut png = Vec::new();
     PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Adaptive)
         .write_image(

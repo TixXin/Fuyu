@@ -59,6 +59,7 @@ use app_system_base::{
 use fuyu_system_capture::screen::{Brightness, BrightnessState, Display, Displays, SetBrightness};
 
 pub use service::ScreenService;
+pub(crate) use shot::{encode, overlap};
 pub use shot::{Camera, MAX_PIXELS, MAX_SIDE, Picture};
 
 pub type Reader = Box<dyn FnMut() -> Result<Brightness>>;
