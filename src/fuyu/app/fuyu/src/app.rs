@@ -55,7 +55,6 @@ use crate::{
 
 const GREETING_MS: f64 = 8_000.0;
 const LOOK_AROUND: Duration = Duration::from_millis(800);
-const SIT_AGAIN: [Duration; 2] = [Duration::from_millis(400), Duration::from_secs(2)];
 const SETTLED: Duration = Duration::from_millis(400);
 
 pub enum Event {
@@ -108,7 +107,6 @@ struct Front {
     pins: pins::Pins,
     events: UnboundedSender<Event>,
     tray: RefCell<Option<Tray>>,
-    moved: Rc<Cell<u32>>,
 }
 
 fn guard(sandbox: &Sandbox) {
@@ -256,24 +254,6 @@ impl Front {
         .detach();
     }
 
-    fn sit_again(&self, cx: &mut AsyncApp) {
-        let (island, moved) = (self.island, Rc::clone(&self.moved));
-        let turn = moved.get().wrapping_add(1);
-        moved.set(turn);
-        cx.spawn(async move |cx| {
-            let mut waited = Duration::ZERO;
-            for due in SIT_AGAIN {
-                cx.background_executor().timer(due - waited).await;
-                waited = due;
-                if moved.get() != turn {
-                    return;
-                }
-                drop(island.update(cx, |island, _, cx| island.sit(cx)));
-            }
-        })
-        .detach();
-    }
-
     fn moment(&self, moment: Moment, cx: &mut AsyncApp) {
         if let Some(engine) = self.engine.get().filter(|_| matches!(moment, Moment::Resumed)) {
             engine.network_changed();
@@ -282,12 +262,10 @@ impl Front {
             self.pins.screens_changed();
         }
         match moment {
-            Moment::Rescaled(_) | Moment::ScreensChanged | Moment::Resumed => {
-                drop(self.island.update(cx, |island, _, cx| island.sit(cx)));
-                self.sit_again(cx);
-            }
+            Moment::Rescaled(_) | Moment::ScreensChanged | Moment::Resumed => drop(self.island.update(cx, |island, _, cx| island.screens_changed(cx))),
             Moment::Pressed(at) => drop(self.island.update(cx, |island, window, cx| island.pressed(at, window, cx))),
             Moment::FrontChanged => self.look_again(cx),
+            Moment::ComfortChanged => cx.update(|cx| dress(self.tastes.look(), self.lang, cx)),
             Moment::SessionEnding => log::info!("the session is about to end"),
             Moment::SessionStays => log::info!("the session goes on"),
             Moment::AskedToClose | Moment::SessionOver | Moment::Activated | Moment::Deactivated | Moment::SpaceChanged => {}
@@ -457,7 +435,6 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         pins,
         events,
         tray: RefCell::new(tray),
-        moved: Rc::default(),
     };
     cx.spawn(async move |cx| {
         loop {

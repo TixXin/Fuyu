@@ -22,6 +22,8 @@ const PAGE_DESKTOP: u16 = 1;
 const USAGE_MOUSE: u16 = 2;
 const PRESSES: u16 = (RI_MOUSE_LEFT_BUTTON_DOWN | RI_MOUSE_RIGHT_BUTTON_DOWN | RI_MOUSE_MIDDLE_BUTTON_DOWN) as u16;
 
+const COLOURS_CHANGED: PCWSTR = w!("ImmersiveColorSet");
+
 const FRONT_CHANGED: u32 = WM_APP + 1;
 
 thread_local! {
@@ -46,10 +48,16 @@ unsafe extern "system" fn front_changed(_: HWINEVENTHOOK, _: u32, _: HWND, _: i3
     }
 }
 
+fn is_about_comfort(action: usize, name: PCWSTR) -> bool {
+    let actions = [SPI_SETCLIENTAREAANIMATION, SPI_SETHIGHCONTRAST].map(|action| action.0 as usize);
+    actions.contains(&action) || !name.is_null() && unsafe { name.as_wide() == COLOURS_CHANGED.as_wide() }
+}
+
 fn moment(message: u32, w: WPARAM, l: LPARAM) -> Option<Moment> {
     match message {
         WM_DISPLAYCHANGE => Some(Moment::ScreensChanged),
         WM_SETTINGCHANGE if w.0 == SPI_SETWORKAREA.0 as usize => Some(Moment::ScreensChanged),
+        WM_SETTINGCHANGE if is_about_comfort(w.0, PCWSTR(l.0 as *const u16)) => Some(Moment::ComfortChanged),
         WM_POWERBROADCAST if w.0 == PBT_APMRESUMEAUTOMATIC as usize => Some(Moment::Resumed),
         WM_QUERYENDSESSION => Some(Moment::SessionEnding),
         WM_ENDSESSION if w.0 == 0 => Some(Moment::SessionStays),
@@ -114,6 +122,16 @@ mod tests {
     use std::cell::RefCell;
 
     use super::*;
+
+    #[test]
+    fn only_what_changes_the_looks_of_the_system_is_passed_on() {
+        let heard = |action: usize, name: PCWSTR| moment(WM_SETTINGCHANGE, WPARAM(action), LPARAM(name.0 as isize));
+        assert_eq!(heard(SPI_SETHIGHCONTRAST.0 as usize, PCWSTR::null()), Some(Moment::ComfortChanged));
+        assert_eq!(heard(SPI_SETCLIENTAREAANIMATION.0 as usize, PCWSTR::null()), Some(Moment::ComfortChanged));
+        assert_eq!(heard(0, w!("ImmersiveColorSet")), Some(Moment::ComfortChanged));
+        assert_eq!(heard(0, w!("ImmersiveColor")), None);
+        assert_eq!(heard(0, PCWSTR::null()), None);
+    }
 
     #[test]
     fn the_hidden_window_passes_on_what_the_system_says() {
