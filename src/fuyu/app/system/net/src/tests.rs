@@ -750,3 +750,10 @@ fn a_request_body_takes_a_blob_of_ones_own_or_one_lent() {
     let large = blobs.put("a", vec![0; MAX_BODY + 1]).unwrap();
     assert_eq!(failed(&net, with(large, false)), Code::Invalid);
 }
+
+#[test]
+fn a_connection_that_times_out_is_one_that_could_not_be_made() {
+    let code = |connect, timeout| crate::client::kind(connect, timeout, false)(String::new()).code;
+    assert_eq!(code(true, true), app_system_base::Error::unreachable("").code);
+    assert_eq!(code(false, true), app_system_base::Error::timeout("").code);
+}

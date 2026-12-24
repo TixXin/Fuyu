@@ -442,14 +442,19 @@ fn failure(error: reqwest::Error) -> Error {
         message = format!("{message}: {cause}");
         source = cause.source();
     }
-    if error.is_timeout() {
-        Error::timeout(message)
-    } else if error.is_connect() {
-        Error::unreachable(message)
-    } else if error.is_builder() {
-        Error::invalid(message)
+    let kind = kind(error.is_connect(), error.is_timeout(), error.is_builder());
+    kind(message)
+}
+
+pub(crate) fn kind(connect: bool, timeout: bool, builder: bool) -> fn(String) -> Error {
+    if connect {
+        Error::unreachable
+    } else if timeout {
+        Error::timeout
+    } else if builder {
+        Error::invalid
     } else {
-        Error::failed(message)
+        Error::failed
     }
 }
 
