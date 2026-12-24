@@ -33,6 +33,11 @@ pub struct Snapshot {
 
 const GONE: &str = "Fuyu is closing";
 
+fn numbers(version: &str) -> Option<Vec<u64>> {
+    let core = version.split(['-', '+']).next()?;
+    core.split('.').map(|part| part.parse().ok()).collect()
+}
+
 fn described(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
@@ -528,6 +533,30 @@ impl Shared {
         self.tidy_snapshots(id);
         self.tell(News::Plugins);
         Ok(())
+    }
+
+    pub async fn go_before(&self, id: &Arc<str>) {
+        let now = lock(&self.book)
+            .roster
+            .plugins
+            .get(&**id)
+            .map(|entry| entry.version.clone());
+        let recent = files::now_ms().saturating_sub(self.limits.suspect_for.as_millis() as u64);
+        let Some(now) = now.as_deref().and_then(numbers) else {
+            return;
+        };
+        let before = self.list_snapshots(id).into_iter().find(|snapshot| {
+            snapshot.at >= recent && numbers(&snapshot.version).is_some_and(|older| older < now)
+        });
+        let Some(before) = before else { return };
+        let went = self.go_back_to(id, &before.name).await;
+        self.trouble(
+            Some(id),
+            match went {
+                Ok(()) => format!("Fuyu kept falling, so it went back to {}", before.version),
+                Err(error) => format!("it could not go back to {}: {error}", before.version),
+            },
+        );
     }
 
     fn tidy_snapshots(&self, id: &str) {

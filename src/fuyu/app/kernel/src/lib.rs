@@ -4,6 +4,7 @@ mod cause;
 mod files;
 pub mod home;
 mod hub;
+mod hunt;
 mod install;
 mod kernel;
 mod keys;
@@ -26,6 +27,7 @@ mod within;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub use board::{Placed, most};
+pub use hunt::{Hunt, Verdict};
 pub use install::{Patience, Snapshot};
 pub use kernel::{Kernel, Listening, Options, Plugin, Which};
 pub use keys::{Listed, same_key};

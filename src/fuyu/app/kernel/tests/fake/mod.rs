@@ -344,9 +344,13 @@ impl World {
     }
 
     pub async fn again(self) -> Self {
+        self.again_with(Which::All).await
+    }
+
+    pub async fn again_with(self, which: Which) -> Self {
         self.kernel.close().await;
         let next = Self::at(Arc::clone(&self.home), Arc::clone(&self.fakes), quick());
-        next.kernel.start(Which::All).await;
+        next.kernel.start(which).await;
         next
     }
 

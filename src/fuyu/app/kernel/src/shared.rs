@@ -21,6 +21,7 @@ use crate::{
     caught::caught,
     cause::Cause,
     hub::{Hub, Key, Publish},
+    hunt::Hunting,
     keys::Keys,
     limits::Limits,
     lock, names,
@@ -40,6 +41,7 @@ pub(crate) const SYSTEM: &str = "";
 pub(crate) struct Book {
     pub roster: Roster,
     pub keys: Keys,
+    pub hunting: Hunting,
     pub packages: HashMap<Arc<str>, Arc<Package>>,
     pub units: HashMap<Arc<str>, UnitHandle>,
 }
@@ -65,6 +67,7 @@ pub(crate) struct Shared {
     pub store: Arc<Store>,
     pub trail: Trail,
     pub records: AtomicBool,
+    pub hunting: tokio::sync::Mutex<()>,
     pub systems: Mutex<Systems>,
     pub book: Mutex<Book>,
     pub runtime: Handle,

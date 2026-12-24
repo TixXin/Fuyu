@@ -24,6 +24,7 @@ pub struct Limits {
     pub save_after: Duration,
     pub snapshots: usize,
     pub snapshots_for: Duration,
+    pub suspect_for: Duration,
 }
 
 impl Default for Limits {
@@ -51,6 +52,7 @@ impl Default for Limits {
             save_after: Duration::from_secs(2),
             snapshots: 3,
             snapshots_for: Duration::from_secs(14 * 24 * 3600),
+            suspect_for: Duration::from_secs(3 * 24 * 3600),
         }
     }
 }

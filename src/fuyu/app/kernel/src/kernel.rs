@@ -21,6 +21,7 @@ use crate::{
     cause::Cause,
     files,
     hub::{Hub, Key},
+    hunt::{Hunt, Hunting},
     install::{Patience, Snapshot},
     keys::{Keys, Listed, same_key},
     limits::Limits,
@@ -64,10 +65,11 @@ pub struct Plugin {
 pub enum Which {
     All,
     Official,
+    OfficialBefore,
     Nothing,
 }
 
-pub struct Kernel(Arc<Shared>);
+pub struct Kernel(pub(crate) Arc<Shared>);
 
 struct Wired {
     shared: Arc<Shared>,
@@ -110,6 +112,7 @@ impl Kernel {
         let _here = options.runtime.enter();
         let (roster, loaded) = Roster::load(options.home.join("roster.json"));
         let (keys, keys_loaded) = Keys::load(options.home.join("keys.json"));
+        let (hunting, hunt_loaded) = Hunting::load(options.home.join("hunt.json"));
         let tells = Arc::clone(&options.tells);
         let complains = Arc::clone(&tells);
         let store = Arc::new(Store::new(
@@ -135,10 +138,12 @@ impl Kernel {
             store,
             trail,
             records: AtomicBool::new(false),
+            hunting: tokio::sync::Mutex::default(),
             systems: Mutex::new(Systems::default()),
             book: Mutex::new(Book {
                 roster,
                 keys,
+                hunting,
                 ..Book::default()
             }),
             runtime: options.runtime.clone(),
@@ -149,6 +154,7 @@ impl Kernel {
         let troubles = [
             loaded.trouble("the list of plugins"),
             keys_loaded.trouble("the list of shortcuts"),
+            hunt_loaded.trouble("the search for a bad plugin"),
         ];
         for detail in troubles.into_iter().flatten() {
             shared.trouble(None, detail);
@@ -192,6 +198,12 @@ impl Kernel {
             .map(|(id, entry)| (Arc::from(id.as_str()), entry.clone()))
             .collect();
         let mut on = Vec::new();
+        let hunted = {
+            let book = lock(&self.0.book);
+            book.hunting
+                .now()
+                .map_or_else(Vec::new, |hunt| hunt.paused.clone())
+        };
         for (id, entry) in entries {
             let read = Package::read(&self.0.packages().join(&entry.folder)).and_then(|package| {
                 if *package.id == *id {
@@ -206,9 +218,21 @@ impl Kernel {
                     lock(&self.0.book)
                         .packages
                         .insert(Arc::clone(&id), Arc::new(package));
-                    let wanted = which == Which::All || which == Which::Official && entry.official;
+                    let wanted = match which {
+                        Which::All => true,
+                        Which::Official | Which::OfficialBefore => entry.official,
+                        Which::Nothing => false,
+                    };
                     match entry.off {
-                        None if wanted => on.push(id),
+                        None if wanted && !hunted.iter().any(|hunted| **hunted == *id) => {
+                            on.push(id)
+                        }
+                        None => {
+                            lock(&self.0.book).roster.paused.insert(id.to_string());
+                            *lock(&unit.status) = Status::Off {
+                                why: Some(Why::Paused),
+                            };
+                        }
                         off => *lock(&unit.status) = Status::Off { why: off },
                     }
                 }
@@ -217,6 +241,11 @@ impl Kernel {
                     self.0
                         .trouble(Some(&id), format!("it cannot be read: {why}"));
                 }
+            }
+        }
+        if which == Which::OfficialBefore {
+            for id in &on {
+                self.0.go_before(id).await;
             }
         }
         for id in on {
@@ -349,7 +378,10 @@ impl Kernel {
         self.0.list_snapshots(plugin)
     }
 
-    async fn steadily<T, F>(&self, work: impl FnOnce(Arc<Shared>) -> F) -> Result<T, String>
+    pub(crate) async fn steadily<T, F>(
+        &self,
+        work: impl FnOnce(Arc<Shared>) -> F,
+    ) -> Result<T, String>
     where
         T: Send + 'static,
         F: Future<Output = Result<T, String>> + Send + 'static,
@@ -366,7 +398,12 @@ impl Kernel {
         self.steadily(move |shared| async move {
             let unit = shared.unit(&id).ok_or("Fuyu is closing")?;
             let _one_at_a_time = unit.gate.lock_owned().await;
+            let hunted = |hunt: &Hunt| hunt.paused.iter().any(|paused| **paused == *id);
+            if lock(&shared.book).hunting.now().is_some_and(hunted) {
+                return Err(format!("{id} is off while the bad plugin is searched"));
+            }
             let there = lock(&shared.book).roster.change(|roster| {
+                roster.paused.remove(&*id);
                 roster
                     .plugins
                     .get_mut(&*id)
@@ -481,7 +518,7 @@ impl Kernel {
             .roster
             .plugins
             .iter()
-            .filter(|(_, entry)| entry.off.is_none())
+            .filter(|(id, _)| book.roster.on(id))
             .filter_map(|(id, entry)| Some((entry.since, book.packages.get_key_value(&**id)?)))
             .filter(|(_, (id, _))| {
                 let unit = book.units.get(*id);

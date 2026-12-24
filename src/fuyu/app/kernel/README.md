@@ -6,7 +6,7 @@
 
 1. `Kernel::new(Options { … })`。`runner` 放 `Arc<Sandbox>`；`runtime` 给一个 tokio 多线程运行时的 `Handle`。之后内核的所有函数在哪个线程调都行，GPUI 主线程也行，那边直接 `await`。
 2. 每组系统能力调一次 `kernel.system(…)`。
-3. `kernel.start(Which::All)`。安全模式用 `Which::Official`（只开官方插件）或 `Which::Nothing`（一个都不开，列表照样看得到）。
+3. `kernel.start(Which::All)`。安全模式见[下面](#安全模式和找坏插件)。
 4. 退出时 `kernel.close().await`，再 `sandbox.close()`。先后不能反，插件交出来的状态要先写完。
 
 `tells` 收内核的消息（`News`），`listen` 收服务的状态和事件。这两个函数在后台线程上被叫到，里面只往自己的通道里放一句就返回，不做慢活，也不要在里面再调内核。
@@ -77,6 +77,21 @@ kernel.system("data", move |plugin| owned.release(plugin), |ctx| {
 - **太频繁**：连着 5 分钟每秒被叫醒 10 次以上，就放慢到每秒一次，5 分钟后再看，插件列表里 `slowed` 是真。用户的操作和别的插件的调用照常马上送到；用户的操作不算次数。
 - **换新版**：等手上的调用做完（用户点的最多等 10 秒，后台更新一直等），给数据拍快照，新版起来、每一页都画得出来才算数。哪一步不行都回到旧版和旧数据，断电也一样。
 
+## 安全模式和找坏插件
+
+主程序反复崩时一级一级收紧，由入口数次数、决定用哪一级：
+
+| `Kernel::start` 的参数 | 开哪些 |
+|---|---|
+| `Which::All` | 全部 |
+| `Which::Official` | 只开官方的 |
+| `Which::OfficialBefore` | 只开官方的；3 天内更新过的先退回上一版，**数据也退到更新前那份**。退之前的数据另存着，`go_back_to` 能换回来。退了会来 `News::Trouble`，要告诉用户 |
+| `Which::Nothing` | 一个都不开，只剩空岛和设置 |
+
+被拦下的插件状态是 `Off { why: Paused }`，不写进名单，下次平常启动照旧开。用户在安全模式里点开某一个（`turn_on`），就开那一个。
+
+二分排查：`begin_hunt()` 先把开着的全停掉，问用户「还坏吗」，`answer_hunt(还坏)` 每次停一半，33 个插件最多问 7 次。`NoPlugin` 是跟插件没关系；`Found(id)` 时那一个留着关，别的都开回来。`end_hunt()` 不找了。进度存着，中途重启也能接着问，`hunt()` 有值就是正在找。
+
 ## 录下来重放
 
 - 插件出过一次错，之后 10 分钟里起来的每一次都从头录：送进去的每一批消息，和它问系统要到的时间、随机数、文件内容。又出错就留下这一份，好好收场的当场删掉。每个插件留最近 3 份，`tapes(id)` 列出来。
@@ -92,6 +107,7 @@ kernel.system("data", move |plugin| owned.release(plugin), |ctx| {
 |---|---|
 | `roster.json`、`roster.last.json` | 装了哪些、开没开、谁来答哪个服务；后一个是上一份好的 |
 | `keys.json` | 用户改过的快捷键，抢键时选了谁。读写规矩和 `roster.json` 一样 |
+| `hunt.json` | 二分排查做到哪了 |
 | `packages/<插件>/<版本>-<随机>/` | 解开的插件包 |
 | `data/<插件>/` | 插件自己的数据目录 |
 | `kept/<插件>/settings.json`、`state.json` | 设置，插件交出来的状态 |

@@ -1,4 +1,8 @@
-use std::{collections::BTreeMap, io, path::PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io,
+    path::PathBuf,
+};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -12,6 +16,7 @@ use crate::{
 #[serde(rename_all = "kebab-case")]
 pub enum Why {
     User,
+    Paused,
     Faults { detail: String },
     Revoked { detail: String },
 }
@@ -43,6 +48,7 @@ pub enum Holder {
 pub struct Roster {
     paper: Paper,
     pub plugins: BTreeMap<String, Entry>,
+    pub paused: BTreeSet<String>,
     holders: BTreeMap<String, Vec<String>>,
     unread: BTreeMap<String, Value>,
     extra: Map<String, Value>,
@@ -92,7 +98,7 @@ impl Roster {
     pub fn on(&self, id: &str) -> bool {
         self.plugins
             .get(id)
-            .is_some_and(|entry| entry.off.is_none())
+            .is_some_and(|entry| entry.off.is_none() && !self.paused.contains(id))
     }
 
     pub fn join(&mut self, thing: &str, base: Option<&str>, id: &str) {
