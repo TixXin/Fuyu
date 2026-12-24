@@ -101,6 +101,8 @@ impl Bridge {
                 island.open_at(Some(&convert::key(&plugin, &page)), by, window, cx);
             }
             News::Fold => island.fold(window, cx),
+            News::CloseWindow { plugin, window: id } => self.close_popup(&plugin, &id, cx),
+            News::Settings { .. } => {}
             News::Commands => {}
             News::Log { plugin, line } => log::debug!("plugins: {plugin}: {line}"),
             News::Trouble { plugin, detail } => log::warn!("plugins: {}: {detail}", plugin.as_deref().unwrap_or("kernel")),

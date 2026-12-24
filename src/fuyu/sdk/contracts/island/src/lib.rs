@@ -17,40 +17,90 @@ pub struct Open {
     pub page: String,
 }
 
+/// Whose settings to open.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// The id of a plugin, such as `@fuyu/ai-services`. Empty is yourself.
+    pub plugin: String,
+}
+
+/// Which of your windows to close.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CloseWindow {
+    /// The id of your `plugin-window/v1` contribution.
+    pub window: String,
+}
+
 service! {
-    /// Open and fold the island.
+    /// Open and fold the island, and the other windows of the main program a plugin may ask for.
     pub trait Island as IslandV1 = "island/v1" {
         /// Open the island at a page, and give it the keyboard when the user asked for this. Fails
         /// with `not-found` when the plugin is off or has no such page.
         async fn open(Open) -> ();
         /// Fold the island.
         async fn close(()) -> ();
+        /// Open the settings of the main program at a plugin: your own, or one the user has to set
+        /// up before yours can go on. Only when the user asked for it: fails with `unsupported`
+        /// otherwise, and with `not-found` when that plugin is off or not there.
+        async fn settings(Settings) -> ();
+        /// Close a pop-up of your own. Closing one that is not open does nothing; `not-found` when
+        /// you have no such window.
+        async fn close_window(CloseWindow) -> ();
     }
 }
 
 /// An island for plugin tests: it remembers what was asked of it.
 #[derive(Default)]
-pub struct FakeIsland(Mutex<Vec<Option<String>>>);
+pub struct FakeIsland(Mutex<Asked>);
+
+#[derive(Default)]
+struct Asked {
+    pages: Vec<Option<String>>,
+    settings: Vec<String>,
+    closed: Vec<String>,
+}
 
 impl FakeIsland {
     /// The pages asked for so far, in order; `None` is a request to fold.
     pub fn asked(&self) -> Vec<Option<String>> {
-        self.lock().clone()
+        self.lock().pages.clone()
     }
 
-    fn lock(&self) -> MutexGuard<'_, Vec<Option<String>>> {
+    /// The plugins whose settings were asked for, in order; empty is the caller itself.
+    pub fn settings_asked(&self) -> Vec<String> {
+        self.lock().settings.clone()
+    }
+
+    /// The windows asked to be closed, in order.
+    pub fn closed(&self) -> Vec<String> {
+        self.lock().closed.clone()
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Asked> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
 impl Island for FakeIsland {
     fn open(&self, _caller: Caller, request: Open) -> BoxFuture<'_, Result<(), Failure>> {
-        self.lock().push(Some(request.page));
+        self.lock().pages.push(Some(request.page));
         Box::pin(std::future::ready(Ok(())))
     }
 
     fn close(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<(), Failure>> {
-        self.lock().push(None);
+        self.lock().pages.push(None);
+        Box::pin(std::future::ready(Ok(())))
+    }
+
+    fn settings(&self, _caller: Caller, request: Settings) -> BoxFuture<'_, Result<(), Failure>> {
+        self.lock().settings.push(request.plugin);
+        Box::pin(std::future::ready(Ok(())))
+    }
+
+    fn close_window(&self, _caller: Caller, request: CloseWindow) -> BoxFuture<'_, Result<(), Failure>> {
+        self.lock().closed.push(request.window);
         Box::pin(std::future::ready(Ok(())))
     }
 }

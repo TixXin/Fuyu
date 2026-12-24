@@ -64,6 +64,36 @@ impl Kernel {
         self.0.tell(News::Fold);
     }
 
+    pub fn open_settings(&self, plugin: &str, by_user: bool) -> Result<(), Failure> {
+        let (plugin, _) = self
+            .manifest_of(plugin)
+            .ok_or_else(|| missing(format!("{plugin} is not there or is off")))?;
+        if !by_user {
+            let refused = "settings open only when the user asked for it";
+            return Err(Failure::new(Failure::UNSUPPORTED, refused));
+        }
+        self.0.tell(News::Settings { plugin });
+        Ok(())
+    }
+
+    pub fn close_window(&self, plugin: &str, window: &str) -> Result<(), Failure> {
+        let (plugin, manifest) = self
+            .manifest_of(plugin)
+            .ok_or_else(|| missing(format!("{plugin} is not there or is off")))?;
+        let known = manifest
+            .points
+            .iter()
+            .any(|point| point.kind == Point::Window && point.id == window);
+        if !known {
+            return Err(missing(format!("{plugin} has no window {window}")));
+        }
+        self.0.tell(News::CloseWindow {
+            plugin,
+            window: window.to_owned(),
+        });
+        Ok(())
+    }
+
     pub(crate) fn open_for(&self, plugin: &str, command: &str) {
         let opens = self.manifest_of(plugin).and_then(|(_, manifest)| {
             let known = manifest.commands.iter().find(|known| known.id == command)?;

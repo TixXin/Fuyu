@@ -14,6 +14,13 @@ pub enum News {
         by_user: bool,
     },
     Fold,
+    Settings {
+        plugin: Arc<str>,
+    },
+    CloseWindow {
+        plugin: Arc<str>,
+        window: String,
+    },
     Status {
         plugin: Arc<str>,
         status: Status,

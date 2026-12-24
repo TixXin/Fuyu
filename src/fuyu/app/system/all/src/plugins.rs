@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use app_kernel::{Kernel, KernelRef, Listed, Plugin as Installed, Status};
 use app_system_base::flow::PerPlugin;
-use fuyu_contracts_island::{Island, IslandV1, Open};
+use fuyu_contracts_island::{CloseWindow, Island, IslandV1, Open, Settings};
 use fuyu_contracts_plugins::commands::{Command, Commands, CommandsV1, Plugin, Run};
 use fuyu_system_base::{BoxFuture, Caller, Failure};
 
@@ -109,6 +109,23 @@ impl Island for Desk {
             Ok(())
         })
     }
+
+    fn settings(&self, caller: Caller, wanted: Settings) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let plugin = match wanted.plugin.as_str() {
+                "" => caller.plugin().unwrap_or_default(),
+                other => other,
+            };
+            self.kernel()?.open_settings(plugin, caller.by_user)
+        })
+    }
+
+    fn close_window(&self, caller: Caller, shut: CloseWindow) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let plugin = caller.plugin().unwrap_or_default();
+            self.kernel()?.close_window(plugin, &shut.window)
+        })
+    }
 }
 
 pub fn plugins(kernel: &Kernel) -> Result<(), String> {
@@ -151,7 +168,7 @@ icon = "i.svg"
 title = { zh = "甲", en = "One" }
 summary = { zh = "甲", en = "One" }
 keywords = ["uno"]
-points = [{ kind = "island.page/v2", id = "main", title = { zh = "页", en = "Page" } }]
+points = [{ kind = "island.page/v2", id = "main", title = { zh = "页", en = "Page" } }, { kind = "plugin-window/v1", id = "pop", title = { zh = "窗", en = "Window" }, window = "popup" }]
 commands = [{ id = "go", title = { zh = "走", en = "Go" }, key = "Alt+Q" }]
 "#;
 
@@ -179,6 +196,8 @@ commands = [{ id = "go", title = { zh = "走", en = "Go" }, key = "Alt+Q" }]
                 let line = match told {
                     News::Open { plugin, page, .. } => format!("{plugin}/{page}"),
                     News::Fold => "fold".to_owned(),
+                    News::Settings { plugin } => format!("settings {plugin}"),
+                    News::CloseWindow { plugin, window } => format!("close {plugin}/{window}"),
                     _ => return,
                 };
                 hears.lock().unwrap().push(line);
@@ -213,7 +232,23 @@ commands = [{ id = "go", title = { zh = "走", en = "Go" }, key = "Alt+Q" }]
         island.open(nobody(), open("@a/one/main")).await.unwrap();
         assert!(island.open(nobody(), open("@a/one/side")).await.is_err());
         island.close(nobody(), ()).await.unwrap();
-        assert_eq!(*news.lock().unwrap(), ["@a/one/main", "fold"]);
+        let itself = Caller::of(&"@a/one".into());
+        let asked = Caller { by_user: true, ..itself.clone() };
+        let of = |plugin: &str| Settings { plugin: plugin.into() };
+        for (who, whose, why) in [
+            (itself.clone(), "", Failure::UNSUPPORTED),
+            (itself.clone(), "@a/one", Failure::UNSUPPORTED),
+            (asked.clone(), "@a/gone", Failure::NOT_FOUND),
+        ] {
+            assert!(island.settings(who, of(whose)).await.unwrap_err().is(why), "{whose}");
+        }
+        island.settings(asked, of("")).await.unwrap();
+        let another = Caller { by_user: true, ..Caller::of(&"@b/two".into()) };
+        island.settings(another, of("@a/one")).await.unwrap();
+        let shut = |window: &str| CloseWindow { window: window.into() };
+        island.close_window(itself.clone(), shut("pop")).await.unwrap();
+        assert!(island.close_window(itself, shut("main")).await.unwrap_err().is(Failure::NOT_FOUND));
+        assert_eq!(*news.lock().unwrap(), ["@a/one/main", "fold", "settings @a/one", "settings @a/one", "close @a/one/pop"]);
 
         kernel.turn_off("@a/one", Why::User).await.unwrap();
         assert!(commands.list(nobody(), ()).await.unwrap().is_empty());

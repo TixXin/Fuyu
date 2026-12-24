@@ -93,6 +93,13 @@ impl Bridge {
         }
     }
 
+    pub(super) fn close_popup(&self, plugin: &str, id: &str, cx: &mut App) {
+        let held = self.popups.borrow().get(&At::new(plugin, Point::Window, id)).map(|held| held.popup.clone());
+        if let Some(popup) = held {
+            popup.update(cx, Popup::close);
+        }
+    }
+
     pub fn leave(&self, plugin: &str, cx: &mut App) -> Task<bool> {
         let held = self.popups.borrow();
         let open = held.iter().find(|(at, held)| &*at.plugin == plugin && held.popup.read(cx).is_open()).map(|(_, held)| held.popup.clone());
