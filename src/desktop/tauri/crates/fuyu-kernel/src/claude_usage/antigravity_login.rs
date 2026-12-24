@@ -11,10 +11,10 @@ use std::{
 use serde_json::{json, Value};
 
 use super::{
-    antigravity::{error, fill_week, gemini_dir, now_ms, parse_quota_summary, parse_token_json, read_bounded, QuotaWindows},
-    background, cli, fallback, source, UsageError, UsageErrorKind,
+    antigravity::{empty, error, fill_week, gemini_dir, now_ms, parse_quota_summary, parse_token_json, read_bounded, QuotaWindows},
+    background, cli, fallback, source, AgentUsage, UsageError, UsageErrorKind,
 };
-use crate::agent_status::{host_usage::read_usage_prefs, usage::UsageWindow};
+use crate::agent_status::{host_usage::read_usage_prefs, usage::{UsageSource, UsageWindow}};
 use crate::system::{CommandExt, CREATE_NO_WINDOW};
 
 const CLI_TOKEN: &str = "antigravity-cli/antigravity-oauth-token";
@@ -24,7 +24,7 @@ const STATUS_TIMEOUT: Duration = Duration::from_secs(10);
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
 const LONGEST_ASK: Duration = Duration::from_secs(90);
 const MANUAL_GAP: Duration = Duration::from_secs(60);
-const KEPT_AFTER_FAILURE_MS: i64 = 60 * 60_000;
+const KEPT_MS: i64 = 60 * 60_000;
 const MAX_ANSWER_BYTES: u64 = 256 * 1024;
 
 #[derive(Default)]
@@ -75,13 +75,14 @@ impl Asked {
             return;
         }
         self.failures = self.failures.saturating_add(1);
-        if self.answer.as_ref().is_some_and(|(at, _)| now_ms - at >= KEPT_AFTER_FAILURE_MS) {
+        if self.answer.as_ref().is_some_and(|(at, _)| now_ms - at >= KEPT_MS) {
             self.answer = None;
         }
     }
 
     pub(super) fn week(&self, now_ms: i64) -> Option<UsageWindow> {
-        let week = self.answer.as_ref()?.1.seven_day.clone()?;
+        let (_, windows) = self.answer.as_ref().filter(|(at, _)| now_ms - at < KEPT_MS)?;
+        let week = windows.seven_day.clone()?;
         week.resets_at.is_none_or(|reset| reset > now_ms).then_some(week)
     }
 }
@@ -106,16 +107,25 @@ pub(super) fn saved_login(dir: &Path, now_ms: i64) -> Result<(String, &'static s
     }))
 }
 
-pub(super) fn ask_agy(manual: bool) -> AgyReply {
-    if !may_ask_agy() {
+pub(super) fn kept(previous: Option<&AgentUsage>, reply: &AgyReply) -> Option<AgentUsage> {
+    let good = previous.filter(|usage| usage.error.is_none());
+    match reply {
+        AgyReply::Answer(at, _) => good.filter(|usage| usage.updated_at > Some(*at)).cloned(),
+        AgyReply::Asking => Some(good.cloned().unwrap_or_else(|| empty(UsageSource::AntigravityCloud))),
+        AgyReply::Nothing => None,
+    }
+}
+
+pub(super) fn ask_agy(manual: bool, shown: bool) -> AgyReply {
+    if !may_ask_agy(shown) {
         return AgyReply::Nothing;
     }
     ask_in_background(manual);
     asked().reply(Instant::now())
 }
 
-pub(super) fn gemini_week(manual: bool) -> Option<UsageWindow> {
-    if !uses_agys_login(now_ms()) || !may_ask_agy() {
+pub(super) fn gemini_week(manual: bool, shown: bool) -> Option<UsageWindow> {
+    if !uses_agys_login(now_ms()) || !may_ask_agy(shown) {
         return None;
     }
     ask_in_background(manual);
@@ -158,12 +168,8 @@ fn uses_agys_login(now_ms: i64) -> bool {
     agy_dir().is_some_and(|dir| saved_login(&dir, now_ms).is_ok_and(|(_, file)| file == CLI_TOKEN))
 }
 
-fn may_ask_agy() -> bool {
-    if !agy_dir().is_some_and(|dir| dir.join(CLI_TOKEN).is_file()) {
-        return false;
-    }
-    let ring = crate::builtins::is_enabled(background::PLUGIN_ID) && crate::builtins::config(background::PLUGIN_ID).get(PROVIDER).and_then(Value::as_bool) == Some(true);
-    ring || !read_usage_prefs().0.hidden.iter().any(|hidden| hidden == PROVIDER)
+fn may_ask_agy(shown: bool) -> bool {
+    agy_dir().is_some_and(|dir| dir.join(CLI_TOKEN).is_file()) && (shown || !read_usage_prefs().0.hidden.iter().any(|hidden| hidden == PROVIDER))
 }
 
 fn run_agy() -> Option<(i64, QuotaWindows)> {
@@ -221,6 +227,7 @@ pub(super) fn parse_agy_usage(text: &str, now: i64) -> Option<QuotaWindows> {
                 .as_array()
                 .into_iter()
                 .flatten()
+                .filter(|bucket| !bucket["remaining_fraction"].is_null())
                 .map(|bucket| {
                     json!({
                         "bucketId": bucket["id"],
@@ -279,8 +286,8 @@ mod tests {
         fs::write(dir.join(CLI_TOKEN), r#"{"token":{"access_token":"other"}}"#).unwrap();
         crate::agent_status::config_dirs::with_test_overrides(&[(PROVIDER, &dir)], || {
             assert_eq!(gemini_dir().as_deref(), Some(dir.as_path()));
-            assert!(!uses_agys_login(1) && !may_ask_agy());
-            assert_eq!(ask_agy(true), AgyReply::Nothing);
+            assert!(!uses_agys_login(1) && !may_ask_agy(true));
+            assert_eq!(ask_agy(true, true), AgyReply::Nothing);
         });
         let _ = fs::remove_dir_all(&dir);
     }
@@ -309,7 +316,7 @@ mod tests {
         assert!(!asked.due(start + Duration::from_secs(59), true) && asked.due(start + minutes(1), true));
         asked.settle(2, None);
         assert!(asked.answer.is_some());
-        asked.settle(1 + KEPT_AFTER_FAILURE_MS, None);
+        asked.settle(1 + KEPT_MS, None);
         assert_eq!(asked.answer, None);
         assert!(!asked.due(start + minutes(29), false) && asked.due(start + minutes(30), false));
         for _ in 0..10 {
@@ -338,7 +345,35 @@ mod tests {
         let reset = parse_timestamp_ms("2026-12-27T03:17:54Z").unwrap();
         let mut asked = Asked::default();
         asked.settle(now, parse_agy_usage(ANSWER, now).map(|windows| (now, windows)));
+        assert_eq!(asked.week(now + 1).map(|week| week.used), Some(75.0));
+        assert_eq!(asked.week(now + KEPT_MS), None);
+        asked.settle(reset, parse_agy_usage(ANSWER, now).map(|windows| (reset - 1, windows)));
         assert_eq!(asked.week(reset - 1).map(|week| week.used), Some(75.0));
         assert_eq!(asked.week(reset), None);
+    }
+
+    #[test]
+    fn an_older_answer_does_not_replace_newer_numbers() {
+        let usage = |at: i64| AgentUsage { updated_at: Some(at), ..empty(UsageSource::Antigravity) };
+        let answer = AgyReply::Answer(9, QuotaWindows::default());
+        assert_eq!(kept(Some(&usage(17)), &answer), Some(usage(17)));
+        assert_eq!(kept(Some(&usage(8)), &answer), None);
+        assert_eq!(kept(None, &answer), None);
+        let failed = AgentUsage { error: Some(error(UsageErrorKind::Network, "m")), ..usage(17) };
+        assert_eq!(kept(Some(&failed), &answer), None);
+        assert_eq!(kept(Some(&usage(17)), &AgyReply::Asking), Some(usage(17)));
+        assert_eq!(kept(None, &AgyReply::Asking), Some(empty(UsageSource::AntigravityCloud)));
+        assert_eq!(kept(Some(&usage(17)), &AgyReply::Nothing), None);
+    }
+
+    #[test]
+    fn a_window_agy_knows_nothing_about_is_left_out_instead_of_full() {
+        let now = parse_timestamp_ms("2026-12-24T05:01:00Z").unwrap();
+        let unknown = ANSWER.replace(r#""remaining_fraction":0.25,"#, "");
+        let windows = parse_agy_usage(&unknown, now).unwrap();
+        assert_eq!(windows.seven_day, None);
+        assert_eq!(windows.five_hour.map(|window| window.used), Some(25.0));
+        let empty = ANSWER.replace(r#""remaining_fraction":0.25,"#, r#""remaining_fraction":0,"#);
+        assert_eq!(parse_agy_usage(&empty, now).unwrap().seven_day.map(|week| week.used), Some(100.0));
     }
 }

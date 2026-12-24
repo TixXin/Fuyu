@@ -56,7 +56,7 @@ pub(super) fn now_ms() -> i64 {
         .map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
-fn empty(source: UsageSource) -> AgentUsage {
+pub(super) fn empty(source: UsageSource) -> AgentUsage {
     AgentUsage { updated_at: None, five_hour: None, seven_day: None, models: Vec::new(), plan: None, source, error: None, reset_credits: Vec::new() }
 }
 
@@ -110,7 +110,7 @@ pub(super) fn set_cache_entry_for_test(asked_at: i64, token_hash: Option<[u8; 32
     *cache().lock().unwrap_or_else(PoisonError::into_inner) = usage.map(|usage| CachedEntry { asked_at, token_hash, usage });
 }
 
-pub(super) async fn read(refresh: bool) -> AgentUsage {
+pub(super) async fn read(refresh: bool, shown: bool) -> AgentUsage {
     let now = now_ms();
     let previous = cache().lock().unwrap_or_else(PoisonError::into_inner).clone();
     if let Some(entry) = &previous {
@@ -120,20 +120,17 @@ pub(super) async fn read(refresh: bool) -> AgentUsage {
     }
     let mut fetched = fetch(now).await.map(|(source, token_hash, windows)| (source, token_hash, now, windows));
     if fetched.as_ref().is_err_and(|(_, failure)| super::is_credential_error(Some(failure))) {
-        match antigravity_login::ask_agy(refresh) {
-            AgyReply::Answer(at, windows) => fetched = Ok((UsageSource::AntigravityCloud, None, at, windows)),
-            AgyReply::Asking => {
-                return previous
-                    .map(|entry| entry.usage)
-                    .filter(|usage| usage.error.is_none())
-                    .unwrap_or_else(|| empty(UsageSource::AntigravityCloud));
-            }
-            AgyReply::Nothing => {}
+        let reply = antigravity_login::ask_agy(refresh, shown);
+        if let Some(usage) = antigravity_login::kept(previous.as_ref().map(|entry| &entry.usage), &reply) {
+            return usage;
+        }
+        if let AgyReply::Answer(at, windows) = reply {
+            fetched = Ok((UsageSource::AntigravityCloud, None, at, windows));
         }
     }
     if let Ok((UsageSource::AntigravityCloud, _, _, windows)) = &mut fetched {
         if windows.seven_day.is_none() {
-            windows.seven_day = antigravity_login::gemini_week(refresh);
+            windows.seven_day = antigravity_login::gemini_week(refresh, shown);
         }
     }
     let (token_hash, usage) = match fetched {
