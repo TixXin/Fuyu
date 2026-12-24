@@ -141,7 +141,7 @@ fn a_plugin_reaches_only_what_it_was_allowed() {
 }
 
 #[test]
-fn large_data_files_and_secrets_register_once() {
+fn large_data_files_secrets_and_clipboard_register_once() {
     let dir = TestDir::new("system-all-files");
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -155,7 +155,8 @@ fn large_data_files_and_secrets_register_once() {
         Arc::new(move |plugin: &str| folder.join(plugin));
     let register = || -> Result<(), String> {
         let blobs = blob(&kernel, root.join("blobs"), data_dir.clone())?;
-        fs(&kernel, data_dir.clone(), blobs)?;
+        fs(&kernel, data_dir.clone(), blobs.clone())?;
+        clipboard(&kernel, root.join("clipboard"), blobs)?;
         secrets(&kernel, &root, "com.tixxin.fuyu-next.test.")?;
         Ok(())
     };

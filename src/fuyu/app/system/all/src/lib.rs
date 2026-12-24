@@ -1,4 +1,5 @@
 mod blob;
+mod clipboard;
 mod data;
 mod desktop;
 mod fs;
@@ -14,6 +15,7 @@ mod trace;
 
 pub use app_system_input::hotkey::{OnShortcut, Shortcut, Shortcuts, Unheld};
 pub use blob::blob;
+pub use clipboard::clipboard;
 pub use data::data;
 pub use desktop::desktop;
 pub use fs::fs;
