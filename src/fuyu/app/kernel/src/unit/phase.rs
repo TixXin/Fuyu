@@ -140,6 +140,7 @@ impl Unit {
                 let start = Start {
                     id,
                     protocol: PROTOCOL,
+                    system: std::env::consts::OS.into(),
                     settings: self.settings.clone(),
                     state: self.state.clone(),
                     locale: lock(&self.shared.locale).clone(),

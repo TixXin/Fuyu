@@ -312,6 +312,8 @@ async fn settings_are_checked_kept_and_told() {
     world.install("@a/page", "quiet", PAGE).await;
     world.up("@a/page").await;
     assert_eq!(world.kernel.settings("@a/page").unwrap()["size"], 3);
+    let system = format!("\"system\":\"{}\"", std::env::consts::OS);
+    assert_eq!(world.heard("@a/page", &system), 1);
     assert!(
         world
             .kernel
