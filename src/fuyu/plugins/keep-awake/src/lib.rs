@@ -1,4 +1,3 @@
-mod agents;
 mod model;
 mod serve;
 mod view;
@@ -6,6 +5,7 @@ mod view;
 use std::sync::Arc;
 
 use fuyu_contracts_agents::Session;
+use fuyu_contracts_agents::agents::AgentsV1;
 use fuyu_contracts_agents::keep_awake::{KeepAwakeV1, PHONE_LEASE_MS, Phone, Status};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::{Banner, IconSource, Tone};
@@ -14,8 +14,7 @@ use fuyu_system_base::timer::{At, Cancel, Due, Every, TimerV1};
 use fuyu_system_machine::power::{Awake, KeepAwake as Wish, PowerV1, Source};
 use serde::{Deserialize, Serialize};
 
-pub use crate::agents::{Agents, AgentsV1};
-use crate::model::{Manual, Preset, Share};
+use crate::model::{Manual, Preset, Share, busy};
 use crate::serve::{Service, Shared};
 
 pub const HEADER: &str = "button";
@@ -269,7 +268,7 @@ impl KeepAwake {
         self.asking = false;
         let again = std::mem::take(&mut self.again);
         let now = cx.now_ms();
-        let busy = sessions.is_ok_and(|sessions| agents::busy(&sessions, now));
+        let busy = sessions.is_ok_and(|sessions| busy(&sessions, now));
         let mut fresh = false;
         if !busy || !self.agents_may(cx) {
             self.release(Share::Agent, cx);

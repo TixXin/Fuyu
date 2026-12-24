@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use fuyu_contracts_agents::agents::AgentsV1;
 use fuyu_contracts_agents::keep_awake::{PHONE_LEASE_MS, Phone};
 use fuyu_contracts_agents::{Session, Status};
 use fuyu_plugin::api::{Inbound, UserAct};
@@ -9,7 +10,7 @@ use fuyu_plugin::view::Action;
 use fuyu_plugin::{Plugin, Point, Surface};
 use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
 use fuyu_system_machine::power::{Awake, PowerV1, Source};
-use keep_awake::{Act, AgentsV1, BANNER, HEADER, KeepAwake, PAGE};
+use keep_awake::{Act, BANNER, HEADER, KeepAwake, PAGE};
 use serde_json::{Value, json};
 
 const CARGO: &str = include_str!("../Cargo.toml");
@@ -198,12 +199,37 @@ fn finished_ended_and_silent_sessions_do_not_count() {
     assert_eq!(grant(&mut fake, 1), 0);
     let now = fake.now();
     let ended = Session { ended: true, ..session(Status::Working, now) };
-    for quiet in [ended, session(Status::Working, now - 121 * MINUTE)] {
+    let stale = Session { stale: true, ..session(Status::Waiting, now) };
+    for quiet in [ended, stale, session(Status::Working, now - 121 * MINUTE)] {
         fake.emit(AgentsV1::sessions(), &Vec::<Session>::new());
         let id = asked(&fake)[0];
         fake.reply(id, &[quiet]);
         assert_eq!(grant(&mut fake, 1), 0);
     }
+}
+
+#[test]
+fn a_session_on_another_computer_counts_as_before() {
+    let mut fake = always();
+    let id = asked(&fake)[0];
+    let far = Session { remote: true, ..session(Status::Working, fake.now()) };
+    fake.reply(id, &[far]);
+    assert_eq!(grant(&mut fake, 1), 1);
+}
+
+#[test]
+fn it_waits_quietly_until_somebody_provides_the_sessions() {
+    let mut fake = always();
+    no_agents(&mut fake);
+    ring(&mut fake, "manual");
+    fake.pass(10 * MINUTE);
+    assert!(asked(&fake).is_empty());
+    let shown = fake.texts(&Surface::new(Point::Settings, PAGE));
+    assert!(!shown.iter().any(|text| text.contains("系统没让")), "{shown:?}");
+    assert_eq!(line(&mut fake), "未开启防休眠");
+    fake.emit(AgentsV1::sessions(), &Vec::<Session>::new());
+    assert_eq!(answer(&mut fake, Status::Working), 1);
+    assert_eq!(grant(&mut fake, 1), 1);
 }
 
 #[test]

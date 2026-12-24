@@ -1,7 +1,9 @@
+use fuyu_contracts_agents::{Session, Status};
 use fuyu_plugin::Env;
 use serde::{Deserialize, Serialize};
 
 const MINUTE_MS: u64 = 60_000;
+const QUIET_MS: u64 = 120 * MINUTE_MS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Share {
@@ -69,6 +71,14 @@ impl Manual {
     pub fn over(self, now_ms: u64) -> bool {
         self.until_ms.is_some_and(|until| until <= now_ms)
     }
+}
+
+pub fn busy(sessions: &[Session], now_ms: u64) -> bool {
+    sessions.iter().any(|session| {
+        let at_work = matches!(session.status, Status::Working | Status::Waiting);
+        let left = session.ended || session.stale || now_ms.saturating_sub(session.updated_ms) >= QUIET_MS;
+        at_work && !left
+    })
 }
 
 pub fn minutes_left(until_ms: u64, now_ms: u64) -> u64 {
