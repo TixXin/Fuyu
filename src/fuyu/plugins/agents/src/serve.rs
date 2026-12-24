@@ -73,6 +73,13 @@ impl Harness for Server {
             Ok(())
         })
     }
+
+    fn seen(&self, caller: Caller, keys: Vec<Key>) -> Reply<'_, ()> {
+        if let Some(plugin) = caller.plugin() {
+            self.handle.post(Act::SeenBy(plugin.to_owned(), keys));
+        }
+        Box::pin(std::future::ready(Ok(())))
+    }
 }
 
 impl Agents for Server {

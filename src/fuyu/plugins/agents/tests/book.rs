@@ -142,6 +142,16 @@ fn a_turn_that_ended_stays_unseen_until_looked_at_and_again_after_the_next_one()
 }
 
 #[test]
+fn a_plugin_can_only_mark_the_sessions_it_put_as_seen() {
+    let mut book = book();
+    book.put(CLAUDE, vec![claude("a", Status::Waiting, NOW + 1)]);
+    book.see_from("@someone/else", &key("a"));
+    assert!(book.is_unseen(&key("a")));
+    book.see_from(CLAUDE, &key("a"));
+    assert!(!book.is_unseen(&key("a")));
+}
+
+#[test]
 fn each_new_question_is_unseen() {
     let mut book = book();
     book.put(CLAUDE, vec![claude("a", Status::Waiting, NOW + 1)]);

@@ -52,6 +52,8 @@ pub enum Act {
     #[serde(skip)]
     Seen(Key),
     #[serde(skip)]
+    SeenBy(String, Vec<Key>),
+    #[serde(skip)]
     PluginsChanged,
     #[serde(skip)]
     Plugins(u64, Vec<Installed>),
@@ -141,6 +143,12 @@ impl Plugin for Agents {
             }
             Act::Seen(key) => {
                 self.book.see(&key);
+                self.refresh(cx);
+            }
+            Act::SeenBy(plugin, keys) => {
+                for key in keys {
+                    self.book.see_from(&plugin, &key);
+                }
                 self.refresh(cx);
             }
             Act::PluginsChanged => self.ask_plugins(cx),

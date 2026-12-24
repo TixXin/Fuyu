@@ -332,6 +332,17 @@ impl Book {
         remember(&mut self.seen, named(key), turn, MOST_SEEN);
     }
 
+    pub fn see_from(&mut self, plugin: &str, key: &Key) {
+        let put = self.lists.get(plugin).is_some_and(|list| {
+            list.sessions
+                .iter()
+                .any(|kept| kept.session.agent == key.agent && kept.session.id == key.id)
+        });
+        if put {
+            self.see(key);
+        }
+    }
+
     pub fn is_unseen(&self, key: &Key) -> bool {
         self.find(key).is_some_and(|kept| self.unseen(kept))
     }
