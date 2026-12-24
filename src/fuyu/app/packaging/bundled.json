@@ -1,3 +1,26 @@
 {
-  "plugins": ["github-issues", "system-indicators", "timer"]
+  "plugins": [
+    "agent-claude",
+    "agent-codex",
+    "agent-usage",
+    "agents",
+    "ai-services",
+    "calendar",
+    "clipboard-history",
+    "file-shelf",
+    "github-issues",
+    "keep-awake",
+    "lyrics",
+    "messages",
+    "music",
+    "notes",
+    "pins",
+    "screenshot",
+    "search",
+    "system-indicators",
+    "terminals",
+    "timer",
+    "todos",
+    "translation"
+  ]
 }
