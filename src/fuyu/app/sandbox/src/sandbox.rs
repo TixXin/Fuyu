@@ -51,6 +51,7 @@ struct Shared {
     sweeping: AtomicBool,
     next: AtomicU32,
     guarded: AtomicBool,
+    leaving: AtomicBool,
     losses: Mutex<Vec<Instant>>,
     me: Weak<Shared>,
 }
@@ -58,6 +59,13 @@ struct Shared {
 pub struct Sandbox(Arc<Shared>);
 
 impl Shared {
+    fn hello(&self) -> Hello {
+        let stays = !self.leaving.load(Ordering::SeqCst);
+        Hello {
+            reopen: self.options.reopen.clone().filter(|_| stays),
+        }
+    }
+
     fn key(&self, launch: &Launch) -> Key {
         let mut alone = lock(&self.alone);
         alone.retain(|_, since| since.elapsed() < PROBATION);
@@ -90,9 +98,7 @@ impl Shared {
                 shared.lost(&own, suspects);
             }
         });
-        let hello = Hello {
-            reopen: self.options.reopen.clone(),
-        };
+        let hello = self.hello();
         let alone = matches!(key, Key::Alone(_));
         let note = Arc::clone(&self.options.note);
         let lane = Lane::open(
@@ -209,6 +215,7 @@ impl Sandbox {
             sweeping: AtomicBool::new(false),
             next: AtomicU32::new(1),
             guarded: AtomicBool::new(false),
+            leaving: AtomicBool::new(false),
             losses: Mutex::default(),
             me: me.clone(),
         }))
@@ -217,6 +224,15 @@ impl Sandbox {
     pub fn stand_guard(&self) -> Result<()> {
         self.0.guarded.store(true, Ordering::SeqCst);
         self.0.lane(&Key::Official).map(drop)
+    }
+
+    pub fn stand_down(&self) {
+        self.0.guarded.store(false, Ordering::SeqCst);
+        self.0.leaving.store(true, Ordering::SeqCst);
+        let hello = self.0.hello();
+        for lane in lock(&self.0.lanes).values() {
+            lane.greet(&hello);
+        }
     }
 
     pub fn close(&self) {
@@ -278,5 +294,27 @@ impl Runner for Sandbox {
             lane.load(copy, &launch.plugin, &load, hears, alive);
             Ok(running as Arc<dyn Running>)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn once_it_stands_down_nobody_is_told_to_reopen_the_main_program() {
+        let reopen = Reopen {
+            program: "fuyu".into(),
+            args: Vec::new(),
+        };
+        let sandbox = Sandbox::new(Options {
+            program: "sandbox".into(),
+            args: Vec::new(),
+            reopen: Some(reopen.clone()),
+            note: Arc::new(|_| {}),
+        });
+        assert_eq!(sandbox.0.hello().reopen, Some(reopen));
+        sandbox.stand_down();
+        assert_eq!(sandbox.0.hello().reopen, None);
     }
 }

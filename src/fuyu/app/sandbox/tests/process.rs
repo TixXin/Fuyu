@@ -351,12 +351,15 @@ fn frame(op: u8, body: &[u8]) -> Vec<u8> {
     frame
 }
 
-fn watch_over(folder: &Path, goodbye: bool) -> bool {
-    let mark = folder.join(if goodbye {
-        "after-goodbye"
-    } else {
-        "after-crash"
-    });
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Leaving {
+    Crash,
+    Goodbye,
+    StoodDown,
+}
+
+fn watch_over(folder: &Path, leaving: Leaving) -> bool {
+    let mark = folder.join(format!("after-{leaving:?}"));
     let (program, args) = if cfg!(windows) {
         (
             "cmd",
@@ -379,13 +382,17 @@ fn watch_over(folder: &Path, goodbye: bool) -> bool {
     input
         .write_all(&frame(0, hello.to_string().as_bytes()))
         .unwrap();
-    if goodbye {
-        input.write_all(&frame(4, b"")).unwrap();
+    match leaving {
+        Leaving::Crash => {}
+        Leaving::Goodbye => input.write_all(&frame(4, b"")).unwrap(),
+        Leaving::StoodDown => input.write_all(&frame(0, br#"{"reopen":null}"#)).unwrap(),
     }
     drop(input);
     assert!(process.wait().unwrap().success());
     let began = Instant::now();
-    while !mark.exists() && began.elapsed() < Duration::from_secs(if goodbye { 1 } else { 10 }) {
+    while !mark.exists()
+        && began.elapsed() < Duration::from_secs(if leaving == Leaving::Crash { 10 } else { 1 })
+    {
         std::thread::sleep(Duration::from_millis(20));
     }
     mark.exists()
@@ -394,8 +401,19 @@ fn watch_over(folder: &Path, goodbye: bool) -> bool {
 #[test]
 fn the_main_program_is_reopened_after_a_crash_but_not_after_a_goodbye() {
     let folder = tempfile::tempdir().unwrap();
-    assert!(watch_over(folder.path(), false));
-    assert!(!watch_over(folder.path(), true));
+    assert!(watch_over(folder.path(), Leaving::Crash));
+    assert!(!watch_over(folder.path(), Leaving::Goodbye));
+    assert!(!watch_over(folder.path(), Leaving::StoodDown));
+}
+
+#[tokio::test]
+async fn plugins_go_on_after_it_stood_down() {
+    let bench = Bench::new();
+    let mut one = bench.run("@a/one", plugins::ECHO).await;
+    bench.sandbox.stand_down();
+    assert_eq!(one.ask("[1]").await, answer("[1]"));
+    let mut two = bench.run("@a/two", plugins::ECHO).await;
+    assert_eq!(two.ask("[2]").await, answer("[2]"));
 }
 
 #[tokio::test]

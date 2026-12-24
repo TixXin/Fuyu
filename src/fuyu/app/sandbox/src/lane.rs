@@ -115,8 +115,6 @@ impl Lane {
                 hears.log(line);
             }
         })?;
-        let greeting = serde_json::to_vec(hello).map_err(Error::other)?;
-        drop(down.send(Frame::new(HELLO, 0, greeting)));
         let lane = Arc::new(Self {
             alone,
             down,
@@ -130,6 +128,7 @@ impl Lane {
             lost,
             logs,
         });
+        lane.greet(hello);
         let reader = Arc::clone(&lane);
         thread("sandbox-up", move || {
             let mut output = BufReader::new(output);
@@ -139,6 +138,10 @@ impl Lane {
             reader.die();
         })?;
         Ok(lane)
+    }
+
+    pub fn greet(&self, hello: &Hello) {
+        self.send(HELLO, 0, serde_json::to_vec(hello).unwrap_or_default());
     }
 
     pub fn dead(&self) -> bool {
