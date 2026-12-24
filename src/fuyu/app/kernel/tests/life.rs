@@ -369,6 +369,24 @@ async fn settings_are_checked_kept_and_told() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_old_setting_is_taken_only_where_the_user_chose_nothing() {
+    let world = World::new();
+    world.fakes.script("quiet", quiet);
+    world.install("@a/page", "quiet", PAGE).await;
+    world.up("@a/page").await;
+    let adopt = |key: &str, value| world.kernel.adopt("@a/page", key, value).unwrap();
+    assert!(!adopt("colour", json!(1)));
+    assert!(!adopt("size", json!("9")));
+    assert_eq!(world.kernel.settings("@a/page").unwrap()["size"], 3);
+    assert!(adopt("size", json!(9)));
+    world
+        .until(|world| world.heard("@a/page", "{\"settings\":{\"values\":{\"size\":9}}}") == 1)
+        .await;
+    assert!(!adopt("size", json!(5)));
+    assert_eq!(world.kernel.settings("@a/page").unwrap()["size"], 9);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_plugin_that_talks_nonsense_hurts_nobody() {
     let world = World::new();
     world.fakes.script("echo", echo);

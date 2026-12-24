@@ -685,21 +685,29 @@ impl Kernel {
     }
 
     pub fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> {
+        self.change(plugin, key, value, false).map(drop)
+    }
+
+    pub fn adopt(&self, plugin: &str, key: &str, value: Value) -> Result<bool, String> {
+        self.change(plugin, key, Some(value), true)
+    }
+
+    fn change(&self, plugin: &str, key: &str, value: Option<Value>, adopting: bool) -> Result<bool, String> {
         let package = lock(&self.0.book).packages.get(plugin).cloned();
         let package = package.ok_or_else(|| format!("{plugin} is not installed"))?;
-        if !package
-            .manifest
-            .settings
-            .iter()
-            .any(|setting| setting.key == key)
-        {
-            return Err(format!("{plugin} has no setting {key}"));
-        }
+        let declared = package.manifest.settings.iter().find(|setting| setting.key == key);
+        let Some(declared) = declared else {
+            return if adopting { Ok(false) } else { Err(format!("{plugin} has no setting {key}")) };
+        };
         let now = {
             let _one_at_a_time = lock(&self.0.setting);
             let mut set = self.0.settings_of(plugin).map_err(|error| {
                 format!("its settings cannot be read, so they are not overwritten: {error}")
             })?;
+            let fits = |value: &Value| std::mem::discriminant(value) == std::mem::discriminant(&declared.default);
+            if adopting && (set.contains_key(key) || !value.as_ref().is_some_and(fits)) {
+                return Ok(false);
+            }
             match value {
                 Some(value) => drop(set.insert(key.to_owned(), value)),
                 None => drop(set.remove(key)),
@@ -716,6 +724,6 @@ impl Kernel {
             package.settings(&set)
         };
         self.0.send(plugin, Msg::Settings(now));
-        Ok(())
+        Ok(true)
     }
 }
