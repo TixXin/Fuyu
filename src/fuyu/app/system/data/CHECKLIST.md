@@ -41,7 +41,8 @@
 
 - [x] `pinyin` 一次一批，回全拼和首字母；不是汉字的不进结果，`ü` 写成 `v`（旧版 `pinyin-pro` 的选项）
 - [x] 一批最多 500 段，每段只读前 4000 字
-- [ ] 多音字只给常用读音（“银行”拼成 yinxing）；旧版 `pinyin-pro` 按词定音
+- [x] 多音字按词定音（音乐 yinyue、银行 yinhang、重庆 chongqing），词外给常用读音；词库和切词是 `pinyin-pro` 的 Rust 移植（crate `pinyin_pro`，MIT，编进程序、不联网），和旧版同一套
+- [ ] 词库是简体的，繁体词按单字读（“銀行”yinxing），扩展区生僻字不进结果；旧版一样
 - [ ] `to_simplified`、`to_traditional`、`detect_encoding`、`decode`：以后
 
 ## scan

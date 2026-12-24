@@ -2,7 +2,10 @@ mod service;
 
 use app_system_base::{Error, Result};
 use fuyu_system_data::text::{MAX_CHARS, MAX_TEXTS, Spelling};
-use pinyin::ToPinyin;
+use pinyin_pro::{
+    options::{PinyinOptions, PinyinOutput, ToneType, TypeMode, VMode},
+    pinyin,
+};
 
 pub use service::TextService;
 
@@ -16,24 +19,28 @@ pub fn spell_all(texts: &[String]) -> Result<Vec<Spelling>> {
 }
 
 fn spell(text: &str) -> Spelling {
+    let read: String = text.chars().take(MAX_CHARS).collect();
     let mut spelling = Spelling::default();
-    let read = text.chars().take(MAX_CHARS);
-    for syllable in read.filter_map(|one| one.to_pinyin()) {
-        let mut letters = syllable.plain().chars().map(plain_letter);
-        let Some(first) = letters.next() else {
+    let PinyinOutput::Arr(syllables) = pinyin(&read, as_typed()) else {
+        return spelling;
+    };
+    for syllable in syllables {
+        let Some(first) = syllable.chars().next() else {
             continue;
         };
         spelling.initials.push(first);
-        spelling.full.push(first);
-        spelling.full.extend(letters);
+        spelling.full.push_str(&syllable);
     }
     spelling
 }
 
-fn plain_letter(letter: char) -> char {
-    match letter {
-        'ü' => 'v',
-        other => other.to_ascii_lowercase(),
+fn as_typed() -> PinyinOptions {
+    PinyinOptions {
+        tone_type: ToneType::None,
+        type_mode: TypeMode::Array,
+        remove_non_zh: true,
+        v: VMode::V,
+        ..PinyinOptions::default()
     }
 }
 
@@ -56,7 +63,25 @@ mod tests {
         assert_eq!(spelled("Fuyu 浮屿 v2！"), pair("fuyu", "fy"));
         assert_eq!(spelled("hello, 123"), pair("", ""));
         assert_eq!(spelled("繁體"), pair("fanti", "ft"));
-        assert_eq!(spelled("银行"), pair("yinxing", "yx"));
+        assert_eq!(spelled("银行"), pair("yinhang", "yh"));
+    }
+
+    #[test]
+    fn a_word_decides_how_its_characters_are_read() {
+        assert_eq!(spelled("音乐"), pair("yinyue", "yy"));
+        assert_eq!(spelled("银行"), pair("yinhang", "yh"));
+        assert_eq!(spelled("重庆"), pair("chongqing", "cq"));
+        assert_eq!(spelled("长大"), pair("zhangda", "zd"));
+        assert_eq!(spelled("了解"), pair("liaojie", "lj"));
+        assert_eq!(spelled("目的"), pair("mudi", "md"));
+        assert_eq!(spelled("行李"), pair("xingli", "xl"));
+    }
+
+    #[test]
+    fn a_word_is_found_inside_a_sentence_and_the_same_characters_read_differently_outside_it() {
+        assert_eq!(spelled("QQ音乐 v2"), pair("yinyue", "yy"));
+        assert_eq!(spelled("快乐长度"), pair("kuailechangdu", "klcd"));
+        assert_eq!(spelled("我的行李好重"), pair("wodexinglihaozhong", "wdxlhz"));
     }
 
     #[test]

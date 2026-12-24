@@ -438,7 +438,7 @@ dependencies = [
  "fuyu-system-data",
  "jiff",
  "objc2-foundation 0.3.2",
- "pinyin",
+ "pinyin_pro",
  "rusqlite",
  "serde",
  "serde_json",
@@ -4956,10 +4956,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
-name = "pinyin"
-version = "0.11.0"
+name = "pinyin_pro"
+version = "3.29.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e225f595052d9c46045755be4b8d7950b6d9f3c33e0c0b74ba58f11bbfa8c64b"
+checksum = "b6ef145a97b5cb42183eb967529942f003d2dd82a41f288027564d60beb99312"
+dependencies = [
+ "regex",
+]
 
 [[package]]
 name = "piper"
