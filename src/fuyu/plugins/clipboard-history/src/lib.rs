@@ -333,6 +333,9 @@ impl History {
                 self.screen.notice = loaded.set_aside.map(Notice::SetAside);
                 self.listen(cx);
                 self.settle(cx);
+                let days = lock(&self.book).rules.retention_days;
+                let old = store::drop_old_copies(cx.service::<FsV1>(), days, now(cx));
+                cx.run(old, |_| Act::Checked(Vec::new()));
                 if complete {
                     let sweep = store::sweep(Arc::clone(&self.book), cx.service::<FsV1>(), now(cx));
                     cx.run(sweep, |_| Act::Checked(Vec::new()));

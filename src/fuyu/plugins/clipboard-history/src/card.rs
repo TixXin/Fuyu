@@ -28,12 +28,14 @@ fn show(text: String, tone: Tone, seconds: u32, cx: &mut Cx<Act>) {
 
 pub fn recorded(book: &Book, id: &str, cx: &mut Cx<Act>) {
     let preview = book.find(id).map(|item| head(&item.preview, CARD_BYTES).to_owned()).unwrap_or_default();
-    show(preview, Tone::default(), book.rules.card_seconds, cx);
+    let shown = if book.rules.card_content { preview } else { cx.t("card.copiedOne").to_owned() };
+    show(shown, Tone::default(), book.rules.card_seconds, cx);
 }
 
-fn words(item: &Item, pasted: bool, cx: &Cx<Act>) -> String {
+fn words(item: &Item, pasted: bool, content: bool, cx: &Cx<Act>) -> String {
     let say = |copied: &'static str, sent: &'static str| if pasted { sent } else { copied };
     match item.kind {
+        _ if !content => cx.t(say("card.copiedOne", "card.pastedOne")).to_owned(),
         _ if item.masked => cx.t(say("card.copiedMasked", "card.pastedMasked")).to_owned(),
         Kind::Image => cx.t(say("card.copiedImage", "card.pastedImage")).to_owned(),
         Kind::Files => {
@@ -70,7 +72,7 @@ pub fn copied(book: &Book, put: &Put, cx: &mut Cx<Act>) {
         Some(key) => show(cx.t(key).to_owned(), Tone::Warn, seconds.max(BLOCKED_SECONDS), cx),
         None => {
             let pasted = matches!(put.pasted, Some(Ok(Pasted::Sent)));
-            show(words(item, pasted, cx), Tone::default(), seconds, cx);
+            show(words(item, pasted, book.rules.card_content, cx), Tone::default(), seconds, cx);
         }
     }
 }

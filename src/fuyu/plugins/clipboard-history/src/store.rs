@@ -168,6 +168,27 @@ pub async fn flush(book: Shared, db: Arc<dyn Db>, fs: Arc<dyn Fs>) -> Result<(),
     Ok(())
 }
 
+const DAY_MS: i64 = 86_400_000;
+
+pub async fn drop_old_copies(fs: Arc<dyn Fs>, days: u32, now: i64) -> Result<(), Failure> {
+    if days == 0 {
+        return Ok(());
+    }
+    let prefix = format!("{DB_PATH}.bad-");
+    let listing = fs.list(Caller::default(), At { path: ".".to_owned() }).await?;
+    for entry in listing.entries {
+        let Some(rest) = entry.name.strip_prefix(&prefix) else {
+            continue;
+        };
+        let stamp = rest.split('-').next().and_then(|stamp| stamp.parse::<i64>().ok());
+        if stamp.is_some_and(|at| now - at >= i64::from(days) * DAY_MS) {
+            let request = Remove { path: entry.name, recursive: false, permanent: true };
+            fs.remove(Caller::default(), request).await?;
+        }
+    }
+    Ok(())
+}
+
 pub async fn sweep(book: Shared, fs: Arc<dyn Fs>, started: i64) -> Result<(), Failure> {
     let listing = fs.list(Caller::default(), At { path: IMAGE_FOLDER.to_owned() }).await?;
     let orphans: Vec<String> = {

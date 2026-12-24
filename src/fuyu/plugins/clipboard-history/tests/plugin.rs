@@ -40,6 +40,7 @@ impl World {
     fn fake(&self) -> Fake<History> {
         Fake::new()
             .manifest(MANIFEST)
+            .setting("copyCardContent", true)
             .serve::<ClipboardV1>(self.clipboard.clone())
             .serve::<BlobV1>(self.blob.clone())
             .serve::<FsV1>(self.fs.clone())
@@ -721,4 +722,49 @@ fn a_long_text_is_edited_whole_and_a_secret_is_not_offered() {
     world.text(&mut fake, key);
     let menu = fake.rows(&page(), LIST, 0, 1).remove(0).menu.expect("menu");
     assert!(menu.find(|item| item.label == "编辑文字").is_none());
+}
+
+#[test]
+fn the_card_says_nothing_of_what_was_copied_unless_asked() {
+    let mut world = World::new();
+    let mut fake = world.fake().setting("copyCardContent", false).start();
+    world.text(&mut fake, "private words");
+    assert_eq!(card(&fake), "复制了一条");
+    let id = ids(&mut fake).remove(0);
+    fake.tap(&page(), &id);
+    assert!(!card(&fake).contains("private"), "{}", card(&fake));
+}
+
+#[test]
+fn a_key_in_the_middle_of_a_sentence_is_blanked() {
+    let key = "ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ012345";
+    let text = format!("令牌是TOKEN={key}，别外传.");
+    let mut world = World::new();
+    let mut fake = world.fake().start();
+    world.text(&mut fake, &text);
+    assert_eq!(titles(&mut fake), ["令牌是TOKEN=ghp_••••••••，别外传."]);
+    assert!(!card(&fake).contains("aBcD"), "{}", card(&fake));
+    let id = ids(&mut fake).remove(0);
+    fake.tap(&page(), &id);
+    assert_eq!(world.clipboard.content(), Content::text(&text));
+}
+
+#[test]
+fn old_copies_of_a_damaged_history_go_with_the_clean_up_days() {
+    let day = 86_400_000_i64;
+    for (days, left) in [(0, true), (7, false)] {
+        let world = World::new();
+        let fake = world.fake().setting("retentionDays", days);
+        let now = i64::try_from(fake.now()).unwrap();
+        let old = format!("data/{OWN}/clipboard-history.db.bad-{}", now - 8 * day);
+        let side = format!("{old}-wal");
+        let fresh = format!("data/{OWN}/clipboard-history.db.bad-{}", now - day);
+        for name in [&old, &side, &fresh] {
+            world.fs.put(name, b"broken".to_vec());
+        }
+        let _running = fake.start();
+        assert_eq!(world.fs.file(&old).is_some(), left, "{days}");
+        assert_eq!(world.fs.file(&side).is_some(), left, "{days}");
+        assert!(world.fs.file(&fresh).is_some());
+    }
 }

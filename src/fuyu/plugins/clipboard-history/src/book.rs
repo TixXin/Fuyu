@@ -5,7 +5,7 @@ use fuyu_contracts_clipboard::{Kind, MAX_IDS, Recorded, Status};
 
 use crate::item::{Image, Item, Source, files_preview, preview};
 use crate::rules::{Rules, Secrets};
-use crate::secrets::{looks_like_secret, mask};
+use crate::secrets::hidden;
 
 pub const UNDO_MS: i64 = 10_000;
 pub const FORGET_WINDOW_MS: i64 = 2 * 60_000;
@@ -209,10 +209,10 @@ impl Book {
 
     pub fn record(&mut self, incoming: Incoming, source: Option<Source>, from_elsewhere: bool, now: i64) -> Option<Recorded> {
         let (hash, secret) = match &incoming {
-            Incoming::Text { hash, text, .. } => (hash.clone(), looks_like_secret(text)),
-            Incoming::Image { hash, .. } | Incoming::Files { hash, .. } => (hash.clone(), false),
+            Incoming::Text { hash, text, .. } => (hash.clone(), hidden(text)),
+            Incoming::Image { hash, .. } | Incoming::Files { hash, .. } => (hash.clone(), None),
         };
-        if secret && self.rules.secrets == Secrets::Skip {
+        if secret.is_some() && self.rules.secrets == Secrets::Skip {
             return None;
         }
         if self.last_hash.as_deref() == Some(hash.as_str()) {
@@ -250,8 +250,9 @@ impl Book {
                 };
                 match incoming {
                     Incoming::Text { text, html, truncated, .. } => {
-                        item.masked = secret && self.rules.secrets == Secrets::Mask;
-                        item.preview = if item.masked { mask(&text) } else { preview(&text) };
+                        let shown = secret.filter(|_| self.rules.secrets == Secrets::Mask);
+                        item.masked = shown.is_some();
+                        item.preview = preview(shown.as_deref().unwrap_or(&text));
                         item.truncated = truncated;
                         item.html = if item.masked { None } else { html };
                         item.text = Some(text);
@@ -418,8 +419,9 @@ impl Book {
         }
         let kept = crate::item::head(text, limit);
         item.truncated = kept.len() < text.len();
-        item.masked = secrets != Secrets::Keep && looks_like_secret(kept);
-        item.preview = if item.masked { mask(kept) } else { preview(kept) };
+        let shown = hidden(kept).filter(|_| secrets != Secrets::Keep);
+        item.masked = shown.is_some();
+        item.preview = preview(shown.as_deref().unwrap_or(kept));
         item.hash = hash;
         item.html = None;
         item.text = Some(kept.to_owned());

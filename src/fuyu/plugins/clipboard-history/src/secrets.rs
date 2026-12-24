@@ -11,13 +11,40 @@ pub fn looks_like_secret(text: &str) -> bool {
     if text.contains("-----BEGIN") && text.contains("PRIVATE KEY-----") {
         return true;
     }
-    if is_card_number(text) || is_id_number(text) {
-        return true;
+    is_card_number(text) || is_id_number(text) || looks_like_key(text)
+}
+
+pub fn hidden(text: &str) -> Option<String> {
+    if looks_like_secret(text) {
+        return Some(mask(text));
     }
-    if text.is_empty() || text.len() > MAX_TOKEN || text.chars().any(char::is_whitespace) {
-        return false;
+    let mut shown = String::new();
+    let mut done = 0;
+    for piece in text.split(|c: char| !in_a_key(c)) {
+        let value = match piece.split_once('=') {
+            Some((_, value)) if !value.trim_end_matches('=').is_empty() => value,
+            _ => piece,
+        };
+        let key = value.trim_end_matches('.');
+        if looks_like_key(key) {
+            let at = key.as_ptr() as usize - text.as_ptr() as usize;
+            shown.push_str(&text[done..at]);
+            shown.push_str(&mask(key));
+            done = at + key.len();
+        }
     }
-    if !text.chars().all(|c| c.is_ascii_alphanumeric() || "-_.=/+".contains(c)) {
+    (done > 0).then(|| {
+        shown.push_str(&text[done..]);
+        shown
+    })
+}
+
+fn in_a_key(c: char) -> bool {
+    c.is_ascii_alphanumeric() || "-_.=/+".contains(c)
+}
+
+fn looks_like_key(text: &str) -> bool {
+    if text.is_empty() || text.len() > MAX_TOKEN || !text.chars().all(in_a_key) {
         return false;
     }
     let prefixed = PREFIXES.iter().any(|prefix| text.starts_with(prefix) && text.len() >= prefix.len() + 16);

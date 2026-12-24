@@ -72,6 +72,9 @@ fn own(caller: &Caller) -> String {
 
 fn full(caller: &Caller, path: &str) -> String {
     let path = path.trim_end_matches('/');
+    if path == "." {
+        return own(caller);
+    }
     let is_full = path.starts_with('/') || path.get(1..3) == Some(":/");
     if is_full {
         path.to_owned()

@@ -86,6 +86,7 @@ settings = [
     { value = 15, zh = "15 秒", en = "15 seconds" },
     { value = 30, zh = "30 秒", en = "30 seconds" },
   ] },
+  { key = "copyCardContent", kind = "toggle", title = { zh = "小卡上显示复制的内容", en = "Show what was copied on that card" }, default = false, help = { zh = "关掉时只写「复制了一条」", en = "Off: it only says that something was copied" } },
   { key = "pinFavorites", kind = "toggle", title = { zh = "收藏的排在最上面", en = "Favorites on top" }, default = true },
 ]
 
