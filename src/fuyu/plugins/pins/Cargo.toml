@@ -40,7 +40,7 @@ points = [
 commands = [
   { id = "clipboard", title = { zh = "把剪贴板里的图贴到屏幕上", en = "Pin the copied picture" }, icon = "pin" },
   { id = "toggle", title = { zh = "隐藏或显示所有贴图", en = "Hide or show all pins" }, icon = "eye-off" },
-  { id = "close-all", title = { zh = "关闭所有贴图", en = "Close all pins" }, icon = "x" },
+  { id = "close-all", title = { zh = "关闭所有贴图", en = "Close all pins" }, icon = "x", in_tray = true },
 ]
 settings = [
   { key = "restorePins", kind = "toggle", title = { zh = "重启后把贴图放回来", en = "Bring pins back after a restart" }, default = true },
