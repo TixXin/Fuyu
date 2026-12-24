@@ -12,7 +12,7 @@ use fuyu_api::{
     Caller, Contract, Edit, Failure, Frame, Inbound, Outbound, PROTOCOL, Parts, Point, Signal, Start, Surface, UserAct, Wire,
     raw, read_batch,
 };
-use fuyu_view::{Action, Banner, Node, Row, Rows, Trail, check, check_rows};
+use fuyu_view::{Action, Banner, Node, Row, Rows, Trail, check, check_rows, ROWS_PER_ASK};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, value::RawValue};
 
@@ -237,6 +237,12 @@ impl<P: Plugin> Fake<P> {
         rows.rows
     }
 
+    /// 按一下清单里的命令。
+    pub fn command(&mut self, command: &str) {
+        let command = command.to_owned();
+        self.ask::<()>(|id| Inbound::Command { id, command, input: None });
+    }
+
     pub fn show(&mut self, surface: &Surface) {
         self.send(Inbound::Visible { surface: surface.clone(), visible: true });
     }
@@ -275,13 +281,26 @@ impl<P: Plugin> Fake<P> {
     pub fn tap(&mut self, surface: &Surface, row_id: &str) {
         let tree = self.render(surface);
         let mut hit = None;
-        walk(&tree, None, &mut |found| {
-            if let Found::Row(list, row) = found
-                && row.id == row_id
-            {
+        let mut long = Vec::new();
+        walk(&tree, None, &mut |found| match found {
+            Found::Row(list, row) if row.id == row_id => {
                 hit = Some(UserAct { action: row.on.clone(), list: Some(list.to_owned()), row: Some(row.id.clone()), value: None });
             }
+            Found::Other(Node::List(list)) if list.total as usize > list.rows.len() => long.push((list.id.clone(), list.total)),
+            _ => {}
         });
+        for (list, total) in long {
+            let mut from = 0;
+            while hit.is_none() && from < total {
+                let rows = self.rows(surface, &list, from, from + ROWS_PER_ASK);
+                if rows.is_empty() {
+                    break;
+                }
+                from += ROWS_PER_ASK;
+                let row = rows.into_iter().find(|row| row.id == row_id);
+                hit = row.map(|row| UserAct { action: row.on, list: Some(list.clone()), row: Some(row.id), value: None });
+            }
+        }
         let act = hit.unwrap_or_else(|| panic!("没有行 {row_id}"));
         self.act(surface, act);
     }

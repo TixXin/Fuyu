@@ -101,6 +101,16 @@ impl<P: Plugin> Runtime<P> {
                 plugin.settings_changed(&mut cx);
                 self.changed();
             }
+            Inbound::Command { id, command, input } => {
+                let act = UserAct { value: input, ..UserAct::default() };
+                self.core.user = Some((None, act));
+                let (plugin, mut cx) = self.cx();
+                plugin.command(&command, &mut cx);
+                self.core.user = None;
+                self.changed();
+                self.dirty = true;
+                self.done(id, &());
+            }
             Inbound::Stop { id } => {
                 let (plugin, mut cx) = self.cx();
                 plugin.stop(&mut cx);
@@ -163,7 +173,7 @@ impl<P: Plugin> Runtime<P> {
             eprintln!("unknown action {}", act.action.0);
             return;
         };
-        self.core.user = Some((surface, act));
+        self.core.user = Some((Some(surface), act));
         self.act(action);
         self.core.user = None;
     }

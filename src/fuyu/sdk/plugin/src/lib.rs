@@ -4,6 +4,7 @@ mod cx;
 mod env;
 mod guest;
 mod link;
+mod parts;
 mod runtime;
 mod texts;
 
@@ -15,6 +16,7 @@ use serde::{Serialize, de::DeserializeOwned};
 pub use cx::{Cx, Handle, Watch};
 pub use env::Env;
 pub use guest::Guest;
+pub use parts::{Collected, collect};
 pub use runtime::Runtime;
 pub use texts::{Texts, parse_texts};
 
@@ -61,6 +63,9 @@ pub trait Plugin: Default + Serialize + DeserializeOwned + 'static {
 
     /// 设置改了。
     fn settings_changed(&mut self, _cx: &mut Cx<Self::Act>) {}
+
+    /// 用户按了清单里的一条命令。带了选中的文字时用 [`Cx::value`] 取。
+    fn command(&mut self, _command: &str, _cx: &mut Cx<Self::Act>) {}
 
     /// 要停了。
     fn stop(&mut self, _cx: &mut Cx<Self::Act>) {}

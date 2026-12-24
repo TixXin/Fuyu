@@ -62,6 +62,8 @@ pub enum Inbound {
     /// 要列表的第 `from` 到 `to` 行（不含 `to`），用 `Done` 回。
     Rows { id: u64, surface: Surface, list: String, from: u32, to: u32 },
     Act { surface: Surface, act: UserAct },
+    /// 用户按了清单里的一条命令，用 `Done` 回。`input` 是选中的文字等。
+    Command { id: u64, command: String, #[serde(default, skip_serializing_if = "Option::is_none")] input: Option<Value> },
     /// 某一块开始显示、不再显示。
     Visible { surface: Surface, visible: bool },
     /// 设置改了，给全部当前值。

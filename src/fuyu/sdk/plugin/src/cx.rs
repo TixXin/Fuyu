@@ -52,7 +52,7 @@ pub(crate) struct Core<A> {
     pub watches: BTreeMap<u64, OnSignal<A>>,
     pub served: BTreeMap<&'static str, Arc<dyn Wire>>,
     pub posted: Handle<A>,
-    pub user: Option<(Surface, UserAct)>,
+    pub user: Option<(Option<Surface>, UserAct)>,
 }
 
 impl<A> Default for Core<A> {
@@ -204,7 +204,7 @@ impl<A: Movable + 'static> Cx<'_, A> {
 
     /// 当前动作是用户在哪一块上做的；任务和订阅来的动作是 `None`。
     pub fn surface(&self) -> Option<&Surface> {
-        self.core.user.as_ref().map(|(surface, _)| surface)
+        self.core.user.as_ref().and_then(|(surface, _)| surface.as_ref())
     }
 
     /// 点的是哪一行：列表的行编号，或表单里那一行的 `key`。
