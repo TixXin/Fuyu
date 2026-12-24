@@ -10,6 +10,8 @@ pub fn name(id: &str) -> &'static str {
     match id {
         "claudeCode" => "Claude Code",
         "codex" => "Codex",
+        "glm" => "GLM Coding",
+        "kimi" => "Kimi",
         _ => "Antigravity",
     }
 }

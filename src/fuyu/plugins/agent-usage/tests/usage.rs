@@ -597,9 +597,9 @@ fn a_signed_out_claude_code_is_told_apart_from_one_that_cannot_connect() {
 }
 
 #[test]
-fn with_all_three_switched_off_the_page_says_where_to_turn_them_on() {
+fn with_everything_switched_off_the_page_says_where_to_turn_it_on() {
     let mut world = only_claude().set("claude", false).start();
-    assert!(world.shows("三家都关着"), "{:?}", world.texts());
+    assert!(world.shows("各家都关着"), "{:?}", world.texts());
 }
 
 #[test]

@@ -11,6 +11,7 @@ use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
 use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
 use fuyu_system_machine::process::{FakeProcess, Info, Output, ProcessV1};
+use fuyu_system_machine::secrets::{FakeSecrets, SecretsV1};
 use fuyu_system_net::net::{Chunk, Net, NetV1, Request, Validators};
 use serde_json::{Value, json};
 
@@ -77,6 +78,7 @@ pub struct Stage {
     pub net: Arc<Web>,
     pub process: Arc<FakeProcess>,
     pub shell: Arc<FakeShellIntegration>,
+    pub secrets: Arc<FakeSecrets>,
     settings: Vec<(&'static str, Value)>,
     unanswered: bool,
 }
@@ -97,6 +99,7 @@ impl Stage {
             net: Arc::default(),
             process,
             shell: Arc::default(),
+            secrets: Arc::default(),
             settings: Vec::new(),
             unanswered: false,
         }
@@ -140,6 +143,7 @@ impl Stage {
             .serve::<FsV1>(self.fs.clone())
             .serve::<ProcessV1>(self.process.clone())
             .serve::<ShellIntegrationV1>(self.shell.clone())
+            .serve::<SecretsV1>(self.secrets.clone())
             .serve::<TimerV1>(Arc::new(FakeTimer::default()));
         if !self.unanswered {
             fake = fake.serve::<NetV1>(self.net.clone());
@@ -170,6 +174,10 @@ impl World {
 
     pub fn shows(&mut self, words: &str) -> bool {
         self.texts().iter().any(|text| text.contains(words))
+    }
+
+    pub fn click_row(&mut self, row: &str) {
+        self.fake.fill(&Self::page(), row, Value::Null);
     }
 
     pub fn click(&mut self, label: &str) {

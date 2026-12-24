@@ -30,7 +30,7 @@ summary = { zh = "Claude、Codex、Antigravity 的额度用了多少、什么时
 icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["claude", "codex", "antigravity", "usage", "quota", "额度", "用量"]
-uses = ["fs/v1", "net/v1", "process/v1", "shell-integration/v1", "timer/v1"]
+uses = ["fs/v1", "net/v1", "process/v1", "secrets/v1", "shell-integration/v1", "timer/v1"]
 provides = ["agent-usage/v1"]
 
 points = [
@@ -43,6 +43,12 @@ settings = [
   { key = "claude", kind = "toggle", title = { zh = "Claude Code", en = "Claude Code" }, default = true },
   { key = "codex", kind = "toggle", title = { zh = "Codex", en = "Codex" }, default = true },
   { key = "antigravity", kind = "toggle", title = { zh = "Antigravity", en = "Antigravity" }, default = true },
+  { key = "glm", kind = "toggle", title = { zh = "GLM Coding Plan", en = "GLM Coding Plan" }, default = false },
+  { key = "kimi", kind = "toggle", title = { zh = "Kimi Coding Plan", en = "Kimi Coding Plan" }, default = false },
+  { key = "glmPlatform", kind = "choice", title = { zh = "GLM 的平台", en = "GLM platform" }, help = { zh = "填在插件页的 Key 发给哪一边；Claude Code 配置里的 Key 按它的地址走", en = "Where a key entered on the plugin page is sent; a key from Claude Code's settings follows its own address" }, default = "bigmodel", options = [
+    { value = "bigmodel", zh = "bigmodel.cn", en = "bigmodel.cn" },
+    { value = "zai", zh = "z.ai", en = "z.ai" },
+  ] },
   { key = "show", kind = "choice", title = { zh = "数字显示", en = "Numbers show" }, default = "used", options = [
     { value = "used", zh = "已用", en = "Used" },
     { value = "remaining", zh = "剩余", en = "Remaining" },

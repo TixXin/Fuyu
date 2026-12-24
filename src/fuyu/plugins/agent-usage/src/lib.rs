@@ -7,6 +7,7 @@ pub mod http;
 pub mod pace;
 pub mod page;
 pub mod parse;
+pub mod plan;
 pub mod show;
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -21,6 +22,7 @@ use fuyu_system_base::timer::{Due, Every, TimerV1};
 use fuyu_system_data::fs::FsV1;
 use fuyu_system_integration::shell::{Open, ShellIntegrationV1};
 use fuyu_system_machine::process::ProcessV1;
+use fuyu_system_machine::secrets::{Remove, SecretsV1, Set};
 use fuyu_system_net::net::NetV1;
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +30,7 @@ use crate::{
     alerts::{Alert, Kind},
     host::{Facts, Host},
     pace::MINUTE,
+    plan::Plan,
 };
 
 const TICK: &str = "tick";
@@ -46,6 +49,13 @@ pub enum Act {
     Refresh,
     Redeem(String),
     Dismiss,
+    Form,
+    #[serde(skip)]
+    Glm(Box<plan::State>),
+    #[serde(skip)]
+    Kimi(Box<plan::State>),
+    #[serde(skip)]
+    Kept(bool, bool),
     #[serde(skip)]
     Due(Due),
     #[serde(skip)]
@@ -63,11 +73,13 @@ struct Marks {
     claude: bool,
     codex: bool,
     antigravity: bool,
+    glm: bool,
+    kimi: bool,
 }
 
 impl Marks {
     fn any(self) -> bool {
-        self.claude || self.codex || self.antigravity
+        self.claude || self.codex || self.antigravity || self.glm || self.kimi
     }
 }
 
@@ -77,6 +89,8 @@ pub struct Limits {
     claude: claude::State,
     codex: codex::State,
     antigravity: antigravity::State,
+    glm: plan::State,
+    kimi: plan::State,
     watch: alerts::Watch,
     #[serde(skip)]
     facts: Option<(i64, Facts)>,
@@ -84,6 +98,10 @@ pub struct Limits {
     gathering: bool,
     #[serde(skip)]
     busy: Marks,
+    #[serde(skip)]
+    changed: Marks,
+    #[serde(skip)]
+    note: Option<&'static str>,
     #[serde(skip)]
     asked: bool,
     #[serde(skip)]
@@ -138,11 +156,101 @@ impl Limits {
             ("claudeCode", "claude", &self.claude.usage),
             ("codex", "codex", &self.codex.usage),
             ("antigravity", "antigravity", &self.antigravity.usage),
+            ("glm", "glm", &self.glm.usage),
+            ("kimi", "kimi", &self.kimi.usage),
         ]
         .into_iter()
         .filter(|(_, setting, _)| env.setting::<bool>(setting))
         .filter_map(|(id, _, usage)| Some((id, usage.as_ref()?)))
         .collect()
+    }
+
+    fn keys(&self, env: &Env) -> Vec<(&'static str, bool)> {
+        [("glm", self.glm.saved), ("kimi", self.kimi.saved)]
+            .into_iter()
+            .filter(|(id, _)| env.setting::<bool>(id))
+            .collect()
+    }
+
+    fn plan(&mut self, cx: &mut Cx<Act>, plan: Plan, facts: Facts, manual: bool) {
+        let kimi = plan == Plan::Kimi;
+        let (state, busy) = if kimi {
+            (&mut self.kimi, &mut self.busy.kimi)
+        } else {
+            (&mut self.glm, &mut self.busy.glm)
+        };
+        if !cx.setting::<bool>(plan.id()) {
+            state.usage = None;
+        } else if !*busy {
+            *busy = true;
+            let options = plan::Options {
+                plan,
+                dir_setting: cx.setting("claudeDir"),
+                manual,
+                now: now(cx),
+            };
+            let secrets = cx.service::<SecretsV1>();
+            let read = plan::read(host(cx), secrets, facts, options, state.clone());
+            cx.run(read, move |state| {
+                if kimi {
+                    Act::Kimi(Box::new(state))
+                } else {
+                    Act::Glm(Box::new(state))
+                }
+            });
+        }
+    }
+
+    fn form(&mut self, cx: &mut Cx<Act>) {
+        let Some(row) = cx.row().map(str::to_owned) else {
+            return;
+        };
+        let (id, forget) = match row.strip_suffix(".forget") {
+            Some(id) => (id, true),
+            None => (row.as_str(), false),
+        };
+        let Some(id) = ["glm", "kimi"].into_iter().find(|known| *known == id) else {
+            return;
+        };
+        let text: String = if forget {
+            String::new()
+        } else {
+            cx.value().unwrap_or_default()
+        };
+        let value = text.trim().to_owned();
+        let usable =
+            value.len() <= plan::MAX_KEY && value.bytes().all(|byte| byte.is_ascii_graphic());
+        self.note = (!usable).then_some("keys.invalid");
+        if !usable {
+            return;
+        }
+        let secrets = cx.service::<SecretsV1>();
+        let name = id.to_owned();
+        let kept = async move {
+            let caller = Caller::default();
+            if value.is_empty() {
+                secrets.remove(caller, Remove { name }).await.is_ok()
+            } else {
+                secrets.set(caller, Set { name, value }).await.is_ok()
+            }
+        };
+        let kimi = id == "kimi";
+        cx.run(kept, move |ok| Act::Kept(kimi, ok));
+    }
+
+    fn planned(&mut self, cx: &mut Cx<Act>, kimi: bool, state: plan::State) {
+        let (held, busy, changed) = if kimi {
+            (&mut self.kimi, &mut self.busy.kimi, &mut self.changed.kimi)
+        } else {
+            (&mut self.glm, &mut self.busy.glm, &mut self.changed.glm)
+        };
+        *busy = false;
+        if std::mem::take(changed) {
+            self.read(cx);
+            return;
+        }
+        *held = state;
+        self.settled(cx);
     }
 
     fn refresh(&mut self, cx: &mut Cx<Act>, asked: bool) {
@@ -167,6 +275,10 @@ impl Limits {
         };
         let manual = std::mem::take(&mut self.asked);
         let now = now(cx);
+        let zai = cx.setting::<String>("glmPlatform") == "zai";
+        let glm = if zai { Plan::Zai } else { Plan::Glm };
+        self.plan(cx, glm, facts.clone(), manual);
+        self.plan(cx, Plan::Kimi, facts.clone(), manual);
         if !cx.setting::<bool>("claude") {
             self.claude.usage = None;
         } else if !self.busy.claude {
@@ -264,7 +376,12 @@ impl Limits {
             .into_iter()
             .map(|(id, usage)| (id, show::live(usage, now)))
             .collect();
-        let usages: Vec<(&str, &Usage)> = shown.iter().map(|(id, usage)| (*id, usage)).collect();
+        let watched = |id: &str| matches!(id, "claudeCode" | "codex" | "antigravity");
+        let usages: Vec<(&str, &Usage)> = shown
+            .iter()
+            .filter(|(id, _)| watched(id))
+            .map(|(id, usage)| (*id, usage))
+            .collect();
         let mut alerts = self.watch.check(&usages, percent, now);
         for (id, usage) in &usages {
             alerts.extend(self.watch.expiring(id, &usage.reset_credits, now));
@@ -337,12 +454,13 @@ impl Plugin for Limits {
     };
 
     fn view(&self, _surface: &Surface, env: &Env) -> Node {
-        page::page(
-            env,
-            &self.accounts(env),
-            self.gathering || self.busy.any(),
-            now(env),
-        )
+        let shown = page::Shown {
+            accounts: self.accounts(env),
+            plans: self.keys(env),
+            note: self.note,
+            reading: self.gathering || self.busy.any(),
+        };
+        page::page(env, &shown, now(env))
     }
 
     fn start(&mut self, cx: &mut Cx<Act>) {
@@ -387,6 +505,23 @@ impl Plugin for Limits {
                 if let Some(target) = url.filter(|url| PAGES.contains(&url.as_str())) {
                     let shell = cx.service::<ShellIntegrationV1>();
                     cx.send(async move { shell.open(Caller::default(), Open { target }).await });
+                }
+            }
+            Act::Form => self.form(cx),
+            Act::Glm(state) => self.planned(cx, false, *state),
+            Act::Kimi(state) => self.planned(cx, true, *state),
+            Act::Kept(kimi, ok) => {
+                self.note = (!ok).then_some("keys.failed");
+                if ok {
+                    let (held, busy, changed) = if kimi {
+                        (&mut self.kimi, self.busy.kimi, &mut self.changed.kimi)
+                    } else {
+                        (&mut self.glm, self.busy.glm, &mut self.changed.glm)
+                    };
+                    *held = plan::State::default();
+                    *changed = busy;
+                    self.publish(cx);
+                    self.refresh(cx, false);
                 }
             }
             Act::Dismiss => {

@@ -1,7 +1,10 @@
 use fuyu_contracts_ai::usage::{Problem, Source, Usage, Window};
 use fuyu_plugin::{
     Env, Node,
-    view::{Button, Stack, Tone, badge, button, column, empty, progress, row, text},
+    view::{
+        Button, Control, Field, Section, Stack, Tone, badge, button, column, empty, form, progress,
+        row, text,
+    },
 };
 
 use crate::{Act, alerts::stale, show};
@@ -15,6 +18,8 @@ fn source(env: &Env, source: Source) -> &str {
         Source::Codex => "source.codex",
         Source::Antigravity => "source.antigravity",
         Source::AntigravityCloud => "source.antigravityCloud",
+        Source::Glm => "source.glm",
+        Source::Kimi => "source.kimi",
     })
 }
 
@@ -28,10 +33,10 @@ fn reason(env: &Env, source: Source) -> Option<&str> {
 }
 
 fn problem(env: &Env, account: &str, problem: Problem) -> String {
-    let group = if account == "antigravity" {
-        "antigravity"
-    } else {
-        "claude"
+    let group = match account {
+        "antigravity" => "antigravity",
+        "glm" | "kimi" => "plan",
+        _ => "claude",
     };
     let key = match problem {
         Problem::NoCredentials => "noCredentials",
@@ -53,6 +58,7 @@ fn label(env: &Env, window: &Window, fallback: &str) -> String {
         "" => env.t(fallback).to_owned(),
         "day" => env.t("window.day").to_owned(),
         "month" => env.t("window.month").to_owned(),
+        "mcpMonth" => env.t("window.mcpMonth").to_owned(),
         "gemini5h" | "3p5h" => env.t("window.fiveHour").to_owned(),
         "gemini7d" | "3p7d" => env.t("window.sevenDay").to_owned(),
         name => name.to_owned(),
@@ -193,8 +199,47 @@ fn card(env: &Env, account: &str, given: &Usage, now: i64) -> Stack {
     column(body).key(account).card()
 }
 
-pub fn page(env: &Env, accounts: &[(&str, &Usage)], reading: bool, now: i64) -> Node {
-    let watched = ["claude", "codex", "antigravity"]
+fn keys(env: &Env, plans: &[(&str, bool)], note: Option<&str>) -> Node {
+    let mut rows = Vec::new();
+    for (id, kept) in plans {
+        let placeholder = env.t(if *kept { "keys.replace" } else { "keys.enter" });
+        let secret = Control::Secret {
+            kept: *kept,
+            placeholder: placeholder.to_owned(),
+        };
+        rows.push(Field::new(*id, env.t(&format!("keys.{id}")), secret));
+        if *kept {
+            let forget = Control::Button {
+                label: env.t("keys.forget").to_owned(),
+            };
+            let row = format!("{id}.forget");
+            rows.push(Field::new(row, env.t(&format!("keys.{id}Forget")), forget));
+        }
+    }
+    let section = Section {
+        title: env.t("keys.title").to_owned(),
+        hint: env.t(note.unwrap_or("keys.hint")).to_owned(),
+        rows,
+    };
+    form(vec![section]).on(Act::Form).into()
+}
+
+pub struct Shown<'a> {
+    pub accounts: Vec<(&'a str, &'a Usage)>,
+    pub plans: Vec<(&'a str, bool)>,
+    pub note: Option<&'a str>,
+    pub reading: bool,
+}
+
+pub fn page(env: &Env, shown: &Shown<'_>, now: i64) -> Node {
+    let Shown {
+        accounts,
+        plans,
+        note,
+        reading,
+    } = shown;
+    let reading = *reading;
+    let watched = ["claude", "codex", "antigravity", "glm", "kimi"]
         .iter()
         .any(|key| env.setting::<bool>(key));
     let refresh = Button::icon_only("refresh", env.t("page.refresh"))
@@ -226,6 +271,9 @@ pub fn page(env: &Env, accounts: &[(&str, &Usage)], reading: bool, now: i64) -> 
                 .iter()
                 .map(|(id, usage)| card(env, id, usage, now).into()),
         );
+    }
+    if !plans.is_empty() {
+        body.push(keys(env, plans, *note));
     }
     column(body).padded().into()
 }
