@@ -34,11 +34,16 @@ impl Drop for Home {
 }
 
 fn relay(home: &Path, args: &[&str], input: &str) -> std::process::Child {
+    relay_in(home, args, input, &[])
+}
+
+fn relay_in(home: &Path, args: &[&str], input: &str, env: &[(&str, &str)]) -> std::process::Child {
     let mut child = Command::new(home.join("bin").join("fuyu.exe"))
         .arg("relay")
         .args(args)
         .env_remove("FUYU_AGENT_STATUS")
         .env_remove("CURSOR_VERSION")
+        .envs(env.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -78,6 +83,20 @@ fn an_answer_for_a_relay_that_was_stopped_says_nobody_waits() {
     std::thread::sleep(Duration::from_millis(600));
     let decided = desk.decide(&card.request.id, &card.digest, Decision::Answer(b"allow".to_vec()));
     assert_eq!(decided, Err(Refusal::Away));
+}
+
+#[test]
+fn claude_code_hooks_say_nothing_when_cursor_runs_them_or_they_are_switched_off() {
+    let home = Home::new();
+    let (_desk, events) = home.open();
+    for set in [("CURSOR_VERSION", "2.0"), ("FUYU_AGENT_STATUS", "off")] {
+        for args in [["approval", "claudeCode"], ["status", "claudeCode"]] {
+            let output = relay_in(&home.0, &args, "{}", &[set]).wait_with_output().unwrap();
+            assert!(quiet(&output) && output.stdout.is_empty(), "{set:?}: {output:?}");
+        }
+    }
+    assert!(events.recv_timeout(Duration::from_millis(300)).is_err());
+    assert!(fuyu_relay::drain(&home.0).is_empty());
 }
 
 #[test]
