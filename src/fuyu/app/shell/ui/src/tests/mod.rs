@@ -2,6 +2,7 @@ mod banner;
 mod covers;
 mod files;
 mod gestures;
+mod header;
 mod open;
 mod pages;
 mod popup;

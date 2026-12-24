@@ -8,7 +8,8 @@ use app_kit::{
 use gpui::{
     Animation, AnimationExt, AnyElement, App, Context, InteractiveElement, IntoElement,
     MouseButton, ParentElement, Role, ScrollHandle, SharedString, SpringAnimation,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative, size,
+    StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder, px, relative,
+    size,
 };
 
 use crate::{
@@ -58,7 +59,7 @@ impl Panel<'_> {
         window: &mut Window,
         cx: &mut Context<Island>,
     ) -> AnyElement {
-        let header = self.header(theme, cx);
+        let header = self.header(theme, window, cx);
         let card = self
             .card
             .as_ref()
@@ -143,7 +144,28 @@ impl Panel<'_> {
         Some(faded.into_any_element())
     }
 
-    fn header(&mut self, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
+    fn header(
+        &mut self,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Island>,
+    ) -> AnyElement {
+        let room = window.use_keyed_state("tabs-room", cx, |_, _| f32::INFINITY);
+        let measured = room.clone();
+        let measure = canvas(
+            move |bounds, window, cx| {
+                let one = unit(1.0).to_pixels(window.rem_size());
+                let now = (bounds.size.width / one).floor();
+                if *measured.read(cx) != now {
+                    measured.update(cx, |room, cx| {
+                        *room = now;
+                        cx.notify();
+                    });
+                }
+            },
+            |_, (), _, _| {},
+        );
+        let room = *room.read(cx);
         let island = cx.entity().downgrade();
         let fold = self.shows_fold.then(|| {
             let island = island.clone();
@@ -153,6 +175,15 @@ impl Panel<'_> {
                     drop(island.update(cx, |island, cx| island.fold(window, cx)));
                 })
         });
+        let blank = div()
+            .id("blank")
+            .h_full()
+            .flex_1()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|island, _, _, cx| island.header_down(cx)),
+            )
+            .on_click(cx.listener(|island, _, window, cx| island.header_clicked(window, cx)));
         let asking = island.clone();
         let ask = move |_: &mut Window, cx: &mut App| {
             drop(asking.update(cx, |island, cx| island.ask_settings(cx)));
@@ -164,19 +195,17 @@ impl Panel<'_> {
             .flex_none()
             .items_center()
             .gap(unit(2.0))
-            .child(tabs(&self.pages, self.active, theme, cx))
             .child(
                 div()
-                    .id("blank")
+                    .relative()
                     .h_full()
                     .flex_1()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|island, _, _, cx| island.header_down(cx)),
-                    )
-                    .on_click(
-                        cx.listener(|island, _, window, cx| island.header_clicked(window, cx)),
-                    ),
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .child(measure.absolute().size_full())
+                    .child(tabs(&self.pages, self.active, room, theme, cx))
+                    .child(blank),
             )
             .children(self.headers.drain(..).map(|made| {
                 div()

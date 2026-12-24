@@ -45,12 +45,20 @@ fn room(screen: Option<&Screen>) -> Room {
     })
 }
 
+const fn top(screen: &Screen) -> i32 {
+    if cfg!(windows) {
+        screen.work.top
+    } else {
+        screen.area.top
+    }
+}
+
 fn stage_area(screen: &Screen) -> Area {
     let whole = |length: f32| (length * screen.scale).round() as i32;
     let width = whole(WIDEST).min(screen.area.width());
     let height = whole(TALLEST).min(screen.area.height());
     let left = screen.area.left + (screen.area.width() - width) / 2;
-    Area::new(left, screen.area.top, width, height)
+    Area::new(left, top(screen), width, height)
 }
 
 fn options() -> WindowOptions {

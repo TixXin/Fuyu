@@ -1,4 +1,10 @@
-use app_kit::{Radius, Size, Theme, Tone, icon::Icon, unit};
+use app_kit::{
+    Radius, Size, Theme, Tone,
+    context_menu::{MenuButton, MenuGroup, MenuItem, MenuSpec},
+    icon::Icon,
+    unit,
+};
+use app_shell_core::pages::header::HeaderTabs;
 use gpui::{
     AnimationExt, AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement,
     Render, Role, SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Window, div,
@@ -71,15 +77,73 @@ fn tab(
         .into_any_element()
 }
 
+fn others(pages: &[&PageEntry], active: usize, theme: &Theme, cx: &Context<Island>) -> AnyElement {
+    let items: Vec<_> = pages
+        .iter()
+        .enumerate()
+        .map(|(at, page)| {
+            MenuItem::new(page.key.clone(), page.title.clone())
+                .icon(page.icon.clone())
+                .checked(at == active)
+        })
+        .collect();
+    let name = Word::MorePages.shared(theme.lang);
+    let spec = MenuSpec {
+        name: name.clone(),
+        groups: vec![MenuGroup::new(items)],
+        ..MenuSpec::default()
+    };
+    let island = cx.entity().downgrade();
+    div()
+        .w(unit(WIDTH))
+        .h(unit(HEIGHT))
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .child(
+            MenuButton::new("more-pages", move |_, _| spec.clone())
+                .name(name)
+                .size(Size::S)
+                .on_pick(move |key, window, cx| {
+                    drop(island.update(cx, |island, cx| island.go(&key, window, cx)));
+                }),
+        )
+        .into_any_element()
+}
+
+fn fitting(count: usize, room: f32) -> usize {
+    let widths = vec![f64::from(WIDTH); count];
+    let tabs = HeaderTabs {
+        available: f64::from(room),
+        beside_title: 0,
+        with_text: &widths,
+        icons: &widths,
+        title_with_text: 0.0,
+        title_with_icons: 0.0,
+        row_min: 0.0,
+        more: f64::from(WIDTH),
+        gap: f64::from(GAP),
+    };
+    tabs.fit().visible
+}
+
 pub fn tabs(
     pages: &[&PageEntry],
     active: Option<&PageEntry>,
+    room: f32,
     theme: &Theme,
     cx: &mut Context<Island>,
 ) -> AnyElement {
     let at = active.and_then(|active| pages.iter().position(|page| page.key == active.key));
+    let seen = fitting(pages.len(), room);
+    let (seen, rest) = pages.split_at(seen);
+    let more = (!rest.is_empty()).then(|| {
+        let active = at.and_then(|at| at.checked_sub(seen.len()));
+        others(rest, active.unwrap_or(rest.len()), theme, cx)
+    });
     let pill = at.map(|at| {
-        let slide = SpringAnimation::new(theme.motion.glide()).to(at as f32);
+        let slide = SpringAnimation::new(theme.motion.glide()).to(at.min(seen.len()) as f32);
         div()
             .absolute()
             .top_0()
@@ -96,15 +160,15 @@ pub fn tabs(
         .role(Role::TabList)
         .aria_label(Word::Pages.shared(theme.lang))
         .relative()
-        .min_w_0()
-        .overflow_hidden()
         .flex()
+        .flex_none()
         .items_center()
         .gap(unit(GAP))
         .children(pill)
-        .children(pages.iter().enumerate().map(|(place, page)| {
+        .children(seen.iter().enumerate().map(|(place, page)| {
             let set = (place, pages.len());
             tab(page, Some(place) == at, set, theme, cx)
         }))
+        .children(more)
         .into_any_element()
 }

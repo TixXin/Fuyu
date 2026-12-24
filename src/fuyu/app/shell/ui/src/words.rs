@@ -25,6 +25,7 @@ macro_rules! words {
 words! {
     Island: "浮屿", "Fuyu";
     Pages: "页面", "Pages";
+    MorePages: "更多页面", "More pages";
     Fold: "收起", "Close";
     Settings: "设置", "Settings";
     Tuck: "收到屏幕边上", "Hide at the edge";
