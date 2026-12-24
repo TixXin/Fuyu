@@ -554,6 +554,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "launcher"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-island",
+ "fuyu-contracts-search",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-desktop",
+ "fuyu-system-image",
+ "fuyu-system-integration",
+ "fuyu-system-legacy",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"

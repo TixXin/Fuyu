@@ -1,0 +1,66 @@
+[package]
+name = "launcher"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-island.workspace = true
+fuyu-contracts-search.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-desktop.workspace = true
+fuyu-system-image.workspace = true
+fuyu-system-integration.workspace = true
+fuyu-system-legacy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/launcher"
+title = { zh = "应用启动台", en = "App launcher" }
+summary = { zh = "点图标或打几个字母打开电脑上的应用，常用的排在前面", en = "Open any app with a click or a few letters; the ones you use most come first" }
+icon = "assets/icon.svg"
+categories = ["productivity"]
+keywords = ["launcher", "launchpad", "apps", "open app", "quick launch", "启动台", "启动器", "快捷启动", "打开应用"]
+uses = ["apps/v1", "blob/v1", "fs/v1", "image/v1", "island/v1", "legacy/v1", "search.source/v1", "shell-integration/v1", "text/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "启动台", en = "Launcher" }, height = 420 },
+  { kind = "widget/v2", id = "quick", title = { zh = "快捷启动", en = "Quick launch" } },
+  { kind = "settings.page/v2", id = "manage", title = { zh = "启动台的文件夹和排除名单", en = "Launcher folders and excluded apps" } },
+]
+commands = [
+  { id = "open", title = { zh = "打开应用启动台", en = "Open the app launcher" }, opens_island = true, view = "main" },
+  { id = "rescan", title = { zh = "重新扫描应用", en = "Rescan apps" } },
+]
+settings = [
+  { key = "emptyView", kind = "choice", title = { zh = "搜索框为空时显示", en = "With an empty search, show" }, default = "recent", options = [
+    { value = "recent", zh = "最近使用", en = "Recent apps" },
+    { value = "all", zh = "全部应用", en = "All apps" },
+  ] },
+  { key = "recentShown", kind = "choice", title = { zh = "最近使用显示几个", en = "Recent apps to show" }, default = 8, options = [
+    { value = 4, zh = "4 个", en = "4" },
+    { value = 8, zh = "8 个", en = "8" },
+    { value = 12, zh = "12 个", en = "12" },
+    { value = 16, zh = "16 个", en = "16" },
+  ] },
+  { key = "recordRecent", kind = "toggle", title = { zh = "记住打开过的应用，排在前面", en = "Remember the apps I open and put them first" }, default = true },
+  { key = "historyLimit", kind = "choice", title = { zh = "最多记住", en = "Remember up to" }, default = 200, options = [
+    { value = 20, zh = "20 个", en = "20" },
+    { value = 50, zh = "50 个", en = "50" },
+    { value = 100, zh = "100 个", en = "100" },
+    { value = 200, zh = "200 个", en = "200" },
+  ] },
+  { key = "showFolder", kind = "toggle", title = { zh = "显示应用所在的文件夹", en = "Show each app's folder" }, default = false, help = { zh = "名字相同的两个应用总会显示文件夹", en = "Two apps with the same name always show their folders" } },
+  { key = "showCount", kind = "toggle", title = { zh = "显示打开过几次", en = "Show how many times each app was opened" }, default = false },
+  { key = "autoCollapse", kind = "toggle", title = { zh = "打开应用后收起岛", en = "Fold the island after opening an app" }, default = true },
+]
