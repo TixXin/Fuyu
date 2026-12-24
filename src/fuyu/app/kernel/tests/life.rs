@@ -1,0 +1,401 @@
+mod fake;
+
+use std::{sync::atomic::Ordering, time::Duration};
+
+use app_kernel::{Ending, Limits, News, Refusal, Status, Why};
+use fake::{World, crash, echo, files_below, lock, plain, quiet};
+use fuyu_api::{Failure, Frame, Inbound, Outbound, Point, Surface, UserAct, raw};
+use serde_json::{Value, json};
+
+const ECHO: &str = "provides = [\"echo/v1\"]";
+const PAGE: &str = "points = [{ kind = \"island.page/v2\", id = \"p\", title = { zh = \"页\", en = \"P\" } }]\nsettings = [{ key = \"size\", kind = \"number\", title = { zh = \"大\", en = \"S\" }, default = 3 }]";
+
+fn off_by_faults(world: &World, id: &str) -> bool {
+    matches!(
+        world.kernel.status(id),
+        Some(Status::Off {
+            why: Some(Why::Faults { .. })
+        })
+    )
+}
+
+fn counter() -> fake::Act {
+    plain(&["count/v1"], |message, out| {
+        if let Inbound::Call { id, method, .. } = message {
+            if method == "crash" {
+                return crash();
+            }
+            let now = out.state.as_u64().unwrap_or(0) + 1;
+            out.keep(json!(now));
+            out.done(*id, json!(now));
+        }
+        Ok(())
+    })
+}
+
+#[tokio::test(start_paused = true)]
+async fn three_faults_turn_a_plugin_off_and_say_why_and_nobody_else_notices() {
+    let world = World::new();
+    world.fakes.script("echo", echo);
+    world.fakes.script("quiet", quiet);
+    world.install("@a/echo", "echo", ECHO).await;
+    world.install("@a/quiet", "quiet", "").await;
+    for _ in 0..3 {
+        assert!(!off_by_faults(&world, "@a/echo"));
+        assert!(
+            world
+                .call("echo/v1", "crash", json!(1))
+                .await
+                .unwrap_err()
+                .is(Failure::PEER_GONE)
+        );
+    }
+    world.until(|world| off_by_faults(world, "@a/echo")).await;
+    assert!(world.trouble("boom"));
+    assert_eq!(world.kernel.status("@a/quiet"), Some(Status::Running));
+    assert_eq!(world.heard("@a/quiet", "\"start\""), 1);
+    let world = world.again().await;
+    assert!(off_by_faults(&world, "@a/echo"));
+    world.kernel.turn_on("@a/echo").await.unwrap();
+    assert!(world.call("echo/v1", "say", json!(1)).await.is_ok());
+}
+
+#[tokio::test(start_paused = true)]
+async fn faults_far_apart_are_forgiven() {
+    let world = World::with(Limits {
+        fault_window: Duration::from_secs(5),
+        ..fake::quick()
+    });
+    world.fakes.script("echo", echo);
+    world.install("@a/echo", "echo", ECHO).await;
+    for _ in 0..6 {
+        assert!(world.call("echo/v1", "crash", json!(1)).await.is_err());
+        tokio::time::sleep(Duration::from_secs(4)).await;
+    }
+    assert!(world.call("echo/v1", "say", json!(1)).await.is_ok());
+}
+
+#[tokio::test(start_paused = true)]
+async fn losing_the_process_is_only_a_fault_when_it_was_alone() {
+    let world = World::new();
+    world.fakes.script("counter", counter);
+    world
+        .install("@a/count", "counter", "provides = [\"count/v1\"]")
+        .await;
+    assert_eq!(world.call("count/v1", "add", json!(1)).await.unwrap(), 1);
+    for n in 2..8 {
+        world.fakes.end(
+            "@a/count",
+            &Ending::ProcessLost {
+                running: true,
+                alone: false,
+            },
+        );
+        assert_eq!(world.call("count/v1", "add", json!(1)).await.unwrap(), n);
+    }
+    for _ in 0..3 {
+        world.up("@a/count").await;
+        world.fakes.end(
+            "@a/count",
+            &Ending::ProcessLost {
+                running: true,
+                alone: true,
+            },
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    world.until(|world| off_by_faults(world, "@a/count")).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_state_survives_a_crash_a_rest_and_a_restart_of_fuyu() {
+    let world = World::new();
+    world.fakes.script("counter", counter);
+    world
+        .install("@a/count", "counter", "provides = [\"count/v1\"]")
+        .await;
+    assert_eq!(world.call("count/v1", "add", json!(1)).await.unwrap(), 1);
+    assert!(world.call("count/v1", "crash", json!(1)).await.is_err());
+    assert_eq!(world.call("count/v1", "add", json!(1)).await.unwrap(), 2);
+    world
+        .until(|world| world.kernel.status("@a/count") == Some(Status::Idle))
+        .await;
+    assert_eq!(world.fakes.running("@a/count"), 0);
+    assert_eq!(world.call("count/v1", "add", json!(1)).await.unwrap(), 3);
+    let world = world.again().await;
+    assert_eq!(world.call("count/v1", "add", json!(1)).await.unwrap(), 4);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_damaged_state_is_set_aside_and_told() {
+    let world = World::new();
+    world.fakes.script("counter", counter);
+    world
+        .install("@a/count", "counter", "provides = [\"count/v1\"]")
+        .await;
+    world.call("count/v1", "add", json!(1)).await.unwrap();
+    world.kernel.close().await;
+    std::fs::write(world.inside("kept/@a/count/state.json"), b"{\"half").unwrap();
+    let world = world.again().await;
+    assert_eq!(world.call("count/v1", "add", json!(1)).await.unwrap(), 1);
+    assert!(world.trouble("saved state could not be read"));
+    let kept = files_below(&world.inside("kept/@a/count"));
+    assert!(
+        kept.iter()
+            .any(|path| path.to_string_lossy().contains("state.broken"))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_plugin_that_does_not_do_what_it_says_is_not_let_in() {
+    let world = World::new();
+    world.fakes.script("quiet", quiet);
+    world.fakes.script("sorry", || {
+        Box::new(|message, out| {
+            if let Inbound::Start(start) = message {
+                out.said.push(Outbound::Failed {
+                    id: start.id,
+                    failure: Failure::new("x", "no thanks"),
+                });
+            }
+            Ok(())
+        })
+    });
+    world.install("@a/liar", "quiet", ECHO).await;
+    world.install("@a/sorry", "sorry", "").await;
+    world
+        .until(|world| off_by_faults(world, "@a/liar") && off_by_faults(world, "@a/sorry"))
+        .await;
+    assert!(world.trouble("says it provides echo/v1") && world.trouble("no thanks"));
+    assert!(
+        world
+            .call("echo/v1", "say", json!(1))
+            .await
+            .unwrap_err()
+            .is(Failure::NOT_READY)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn starting_waits_for_room_and_tries_again_when_the_process_will_not_open() {
+    let world = World::new();
+    world.fakes.script("echo", echo);
+    lock(&world.fakes.refuse).extend([
+        Refusal::Failed("no process".into()),
+        Refusal::Failed("no process".into()),
+    ]);
+    world.install("@a/echo", "echo", ECHO).await;
+    world.up("@a/echo").await;
+    assert_eq!(world.fakes.launches.load(Ordering::SeqCst), 3);
+    assert!(world.trouble("no process"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_plugin_that_will_not_stop_is_cut_after_two_seconds() {
+    let world = World::new();
+    world.fakes.script("stubborn", || {
+        Box::new(|message, out| {
+            if let Inbound::Start(start) = message {
+                out.done(start.id, json!({ "serves": [] }));
+            }
+            Ok(())
+        })
+    });
+    world.install("@a/stubborn", "stubborn", "").await;
+    world.up("@a/stubborn").await;
+    let before = tokio::time::Instant::now();
+    world
+        .kernel
+        .turn_off("@a/stubborn", Why::User)
+        .await
+        .unwrap();
+    assert!(
+        before.elapsed() >= Duration::from_secs(2) && before.elapsed() < Duration::from_secs(3)
+    );
+    assert_eq!(world.fakes.running("@a/stubborn"), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn turning_off_takes_everything_the_plugin_put_up_with_it() {
+    let world = World::new();
+    let trail = Surface::new(Point::Collapsed, "t");
+    world.fakes.script("trail", || {
+        plain(&[], |message, out| {
+            if let Inbound::Start(_) = message {
+                for id in ["t", "u", "one-too-many"] {
+                    out.said.push(Outbound::Put {
+                        surface: Surface::new(Point::Collapsed, id),
+                        content: raw(&json!("x")).unwrap(),
+                    });
+                }
+                out.said.push(Outbound::Remove {
+                    surface: Surface::new(Point::Collapsed, "u"),
+                });
+            }
+            Ok(())
+        })
+    });
+    world.install("@a/trail", "trail", "").await;
+    world.up("@a/trail").await;
+    let there: Vec<Surface> = world
+        .kernel
+        .placed(Point::Collapsed)
+        .into_iter()
+        .map(|placed| placed.surface)
+        .collect();
+    assert_eq!(there, [trail]);
+    assert!(world.trouble("one-too-many"));
+    world
+        .until(|world| world.kernel.status("@a/trail") == Some(Status::Idle))
+        .await;
+    assert_eq!(world.kernel.placed(Point::Collapsed).len(), 1);
+    world.kernel.turn_off("@a/trail", Why::User).await.unwrap();
+    assert!(world.kernel.placed(Point::Collapsed).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_page_is_asked_for_and_told_again_after_a_restart() {
+    let world = World::new();
+    world.fakes.script("quiet", quiet);
+    world.install("@a/page", "quiet", PAGE).await;
+    let page = Surface::page("p");
+    assert_eq!(
+        world
+            .kernel
+            .render("@a/page", page.clone(), Frame::default())
+            .await
+            .unwrap(),
+        b"\"page\""
+    );
+    world.kernel.visible("@a/page", page.clone(), true);
+    world.kernel.act(
+        "@a/page",
+        page.clone(),
+        UserAct {
+            value: Some(json!("typed")),
+            ..UserAct::default()
+        },
+    );
+    world
+        .until(|world| {
+            world.heard("@a/page", "\"visible\":true") == 1 && world.heard("@a/page", "typed") == 1
+        })
+        .await;
+    tokio::time::sleep(Duration::from_secs(1800)).await;
+    assert_eq!(world.kernel.status("@a/page"), Some(Status::Running));
+    lock(&world.news).clear();
+    world.fakes.end(
+        "@a/page",
+        &Ending::ProcessLost {
+            running: false,
+            alone: false,
+        },
+    );
+    world
+        .until(|world| world.heard("@a/page", "\"visible\":true") == 2)
+        .await;
+    assert!(
+        lock(&world.news)
+            .iter()
+            .any(|news| matches!(news, News::Changed { surface, .. } if *surface == page))
+    );
+    world.kernel.visible("@a/page", page, false);
+    world
+        .until(|world| world.kernel.status("@a/page") == Some(Status::Idle))
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn settings_are_checked_kept_and_told() {
+    let world = World::new();
+    world.fakes.script("quiet", quiet);
+    world.install("@a/page", "quiet", PAGE).await;
+    world.up("@a/page").await;
+    assert_eq!(world.kernel.settings("@a/page").unwrap()["size"], 3);
+    assert!(
+        world
+            .kernel
+            .set("@a/page", "colour", Some(json!(1)))
+            .is_err()
+    );
+    world.kernel.set("@a/page", "size", Some(json!(9))).unwrap();
+    world
+        .until(|world| world.heard("@a/page", "{\"settings\":{\"values\":{\"size\":9}}}") == 1)
+        .await;
+    let world = world.again().await;
+    world
+        .until(|world| world.heard("@a/page", "\"settings\":{\"size\":9}") == 1)
+        .await;
+    world.kernel.set("@a/page", "size", None).unwrap();
+    assert_eq!(world.kernel.settings("@a/page").unwrap()["size"], 3);
+    let path = world.inside("kept/@a/page/settings.json");
+    std::fs::write(&path, b"{oops").unwrap();
+    assert!(
+        world
+            .kernel
+            .set("@a/page", "size", Some(json!(1)))
+            .unwrap_err()
+            .contains("not overwritten")
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), b"{oops");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_plugin_that_talks_nonsense_hurts_nobody() {
+    let world = World::new();
+    world.fakes.script("echo", echo);
+    world.fakes.script("mad", || {
+        plain(&[], |message, out| {
+            if let Inbound::Act { .. } = message {
+                out.done(999, json!(1));
+                out.done(1, json!({ "serves": ["echo/v1"] }));
+                out.said.push(Outbound::Part {
+                    id: 77,
+                    body: raw(&1).unwrap(),
+                });
+                out.said.push(Outbound::Cancel { id: 5 });
+                out.said.push(Outbound::Unwatch { id: 5 });
+                out.said.push(Outbound::Remove {
+                    surface: Surface::page("none"),
+                });
+                out.call("", "", Value::Null, Some(12345));
+                out.call("echo/v1", "say", json!("x".repeat(5 << 20)), None);
+            }
+            Ok(())
+        })
+    });
+    world.install("@a/echo", "echo", ECHO).await;
+    world.install("@a/mad", "mad", "").await;
+    world.up("@a/mad").await;
+    world
+        .kernel
+        .act("@a/mad", Surface::page("p"), UserAct::default());
+    world
+        .until(|world| {
+            world.heard("@a/mad", "too-large") == 1 && world.heard("@a/mad", "not-ready") == 1
+        })
+        .await;
+    assert!(world.call("echo/v1", "say", json!(1)).await.is_ok());
+    assert_eq!(world.kernel.status("@a/mad"), Some(Status::Running));
+}
+
+#[tokio::test(start_paused = true)]
+async fn turning_on_and_off_a_thousand_times_leaves_nothing() {
+    let world = World::new();
+    world.fakes.script("echo", echo);
+    world.install("@a/echo", "echo", ECHO).await;
+    for round in 0..1000 {
+        if round % 3 == 0 {
+            world.up("@a/echo").await;
+        }
+        world.kernel.turn_off("@a/echo", Why::User).await.unwrap();
+        world.kernel.turn_on("@a/echo").await.unwrap();
+    }
+    world.kernel.turn_off("@a/echo", Why::User).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(world.fakes.running("@a/echo"), 0);
+    let tasks = tokio::runtime::Handle::current()
+        .metrics()
+        .num_alive_tasks();
+    assert!(tasks < 8, "{tasks} tasks are left");
+}

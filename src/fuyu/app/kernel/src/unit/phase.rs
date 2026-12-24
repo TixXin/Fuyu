@@ -1,0 +1,638 @@
+use std::sync::Arc;
+
+use fuyu_api::{Failure, Frame, Inbound, PROTOCOL, Point, Ready, Start, Surface};
+use serde_json::value::RawValue;
+use tokio::time::{Duration, Instant};
+
+use super::{After, Ears, Msg, Phase, Queued, Status, Told, Unit, Waiting, not_ready};
+use crate::{
+    lock,
+    news::News,
+    package::Package,
+    roster::Why,
+    runner::{Ending, Launch, Refusal, Running},
+};
+
+const FIRST_LOOK: Frame = Frame {
+    width: 360,
+    height: 420,
+    dark: false,
+};
+const LAUNCH_AGAIN: [Duration; 4] = [
+    Duration::from_millis(200),
+    Duration::from_secs(1),
+    Duration::from_secs(5),
+    Duration::from_secs(30),
+];
+
+impl Unit {
+    pub(super) fn turn_on(&mut self, package: Arc<Package>, start: bool) {
+        if !matches!(self.phase, Phase::Off) {
+            return;
+        }
+        self.settings = package.settings(&self.stored_settings());
+        self.package = Some(package);
+        self.state = self.stored_state();
+        self.faults.clear();
+        self.phase = Phase::Idle;
+        self.show(Status::Idle);
+        if start {
+            self.launch();
+        }
+    }
+
+    fn stored_settings(&self) -> std::collections::BTreeMap<String, serde_json::Value> {
+        self.shared.settings_of(&self.id).unwrap_or_else(|error| {
+            self.shared.trouble(
+                Some(&self.id),
+                format!("its settings could not be read, so the defaults are used: {error}"),
+            );
+            std::collections::BTreeMap::new()
+        })
+    }
+
+    fn stored_state(&self) -> Option<Box<RawValue>> {
+        let path = self.shared.kept(&self.id, "state.json");
+        let read = self.shared.store.read(&path).and_then(|bytes| {
+            bytes
+                .map(|bytes| serde_json::from_slice(&bytes).map_err(std::io::Error::other))
+                .transpose()
+        });
+        read.unwrap_or_else(|error| {
+            self.shared.trouble(
+                Some(&self.id),
+                format!("its saved state could not be read: {error}"),
+            );
+            let aside = self.shared.kept(
+                &self.id,
+                &format!("state.broken-{}.json", crate::files::now_ms()),
+            );
+            let _ = std::fs::copy(&path, aside);
+            None
+        })
+    }
+
+    pub(super) fn launch(&mut self) {
+        let Some(package) = self.package.clone() else {
+            return;
+        };
+        let Some(code) = package.code.clone() else {
+            return;
+        };
+        self.run += 1;
+        self.phase = Phase::Launching;
+        if self.trial.is_none() {
+            self.show(Status::Starting);
+        }
+        let launch = Launch {
+            plugin: Arc::clone(&self.id),
+            code,
+            data: self.shared.data(&self.id),
+            memory_mb: package.manifest.memory_mb,
+            official: lock(&self.shared.book)
+                .roster
+                .plugins
+                .get(&*self.id)
+                .is_some_and(|entry| entry.official),
+        };
+        let (tx, run) = (self.tx.clone(), self.run);
+        let ears = Arc::new(Ears {
+            tx: tx.clone(),
+            run,
+        });
+        let runner = Arc::clone(&self.shared.runner);
+        tokio::spawn(async move {
+            let folder = launch.data.clone();
+            let made = tokio::task::spawn_blocking(move || std::fs::create_dir_all(folder)).await;
+            let result = match made {
+                Ok(Ok(())) => runner.launch(launch, ears).await,
+                Ok(Err(error)) => Err(Refusal::Failed(format!(
+                    "its folder could not be made: {error}"
+                ))),
+                Err(error) => Err(Refusal::Failed(error.to_string())),
+            };
+            if let Err(tokio::sync::mpsc::error::SendError(Msg::Launched {
+                result: Ok(copy),
+                ..
+            })) = tx.send(Msg::Launched { run, result })
+            {
+                copy.stop();
+            }
+        });
+    }
+
+    pub(super) fn launched(&mut self, run: u64, result: Result<Arc<dyn Running>, Refusal>) {
+        if run != self.run || !matches!(self.phase, Phase::Launching) {
+            if let Ok(copy) = result {
+                copy.stop();
+            }
+            return;
+        }
+        match result {
+            Ok(copy) => {
+                self.failed_launches = 0;
+                self.copy = Some(copy);
+                self.phase = Phase::Starting {
+                    by: Instant::now() + self.shared.limits.start,
+                };
+                let id = self.number();
+                self.waiting.insert(id, Waiting::Start);
+                let start = Start {
+                    id,
+                    protocol: PROTOCOL,
+                    settings: self.settings.clone(),
+                    state: self.state.clone(),
+                    locale: lock(&self.shared.locale).clone(),
+                    utc_offset_min: (self.shared.utc_offset_min)(),
+                    data_dir: self
+                        .shared
+                        .data(&self.id)
+                        .to_string_lossy()
+                        .replace('\\', "/"),
+                };
+                self.say(&Inbound::Start(Box::new(start)));
+            }
+            Err(Refusal::Later { why, room }) => {
+                let why = format!("an old copy has not gone away yet ({why:?})");
+                if self.give_up_trial(&why) {
+                    return;
+                }
+                self.phase = Phase::Pausing { until: None };
+                self.show(Status::Waiting { why });
+                let (tx, run) = (self.tx.clone(), self.run);
+                tokio::spawn(async move {
+                    room.await;
+                    let _ = tx.send(Msg::Room { run });
+                });
+            }
+            Err(Refusal::Failed(why)) => {
+                if self.give_up_trial(&why) {
+                    return;
+                }
+                let wait =
+                    LAUNCH_AGAIN[(self.failed_launches as usize).min(LAUNCH_AGAIN.len() - 1)];
+                self.failed_launches += 1;
+                self.phase = Phase::Pausing {
+                    until: Some(Instant::now() + wait),
+                };
+                self.shared
+                    .trouble(Some(&self.id), format!("it could not be started: {why}"));
+                self.show(Status::Waiting { why });
+            }
+        }
+    }
+
+    pub(super) fn room(&mut self, run: u64) {
+        if run == self.run && matches!(self.phase, Phase::Pausing { until: None }) {
+            self.launch();
+        }
+    }
+
+    pub(super) fn started(&mut self, result: Result<Box<RawValue>, Failure>) {
+        if !matches!(self.phase, Phase::Starting { .. }) {
+            return;
+        }
+        let ready = result.and_then(|body| fuyu_api::decode::<Ready>(body.get().as_bytes()));
+        let missing = |ready: &Ready| {
+            let provides = self
+                .package
+                .iter()
+                .flat_map(|package| &package.manifest.provides);
+            provides
+                .filter(|name| !ready.serves.contains(name))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        let trouble = match &ready {
+            Err(failure) => Some(format!("it did not start: {failure}")),
+            Ok(ready) => {
+                let missing = missing(ready);
+                (!missing.is_empty())
+                    .then(|| format!("it says it provides {} but does not", missing.join(", ")))
+            }
+        };
+        if let Some(trouble) = trouble {
+            return self.fault(trouble);
+        }
+        self.phase = Phase::Running;
+        self.busy_at = Instant::now();
+        self.news = true;
+        for surface in self.visible.clone() {
+            self.say(&Inbound::Visible {
+                surface: surface.clone(),
+                visible: true,
+            });
+            if self.trial.is_none() {
+                self.shared.tell(News::Changed {
+                    plugin: Arc::clone(&self.id),
+                    surface,
+                    list: None,
+                });
+            }
+        }
+        if self.trial.is_none() {
+            return self.settled();
+        }
+        let page = self.package.as_ref().and_then(|package| {
+            package
+                .manifest
+                .points
+                .iter()
+                .find(|entry| entry.kind == Point::IslandPage)
+                .map(|entry| Surface::page(&entry.id))
+        });
+        match page {
+            Some(surface) => {
+                let id = self.number();
+                self.waiting.insert(id, Waiting::FirstLook);
+                self.say(&Inbound::Render {
+                    id,
+                    surface,
+                    frame: FIRST_LOOK,
+                });
+            }
+            None => self.trial_passed(),
+        }
+    }
+
+    fn settled(&mut self) {
+        self.shared.hub.drop_parked(&self.id);
+        if std::mem::take(&mut self.crashed) {
+            for surface in self.shared.board.drop_older(&self.id, self.run) {
+                self.shared.tell(News::Placed {
+                    plugin: Arc::clone(&self.id),
+                    surface,
+                });
+            }
+        }
+        self.show(Status::Running);
+    }
+
+    pub(super) fn trial_passed(&mut self) {
+        if let Some(done) = self.trial.take() {
+            let _ = done.send(Ok(()));
+        }
+    }
+
+    fn give_up_trial(&mut self, why: &str) -> bool {
+        let trying = self.trial.is_some() || self.held.is_some();
+        if trying {
+            self.end_run(false);
+            self.phase = Phase::Resting;
+            if let Some(done) = self.trial.take() {
+                let _ = done.send(Err(why.to_owned()));
+            }
+        }
+        trying
+    }
+
+    pub(super) fn fell(&mut self, ending: Ending) {
+        match ending {
+            Ending::Fault { fault, detail } => self.fault(format!("{fault:?}: {detail}")),
+            Ending::ProcessLost {
+                running: true,
+                alone: true,
+            } => self.fault("it brought its process down".into()),
+            Ending::ProcessLost { .. } => {
+                if self.give_up_trial("its process went away") {
+                    return;
+                }
+                self.log("its process went away; starting it again");
+                self.crashed = true;
+                self.again(None);
+            }
+        }
+    }
+
+    pub(super) fn fault(&mut self, detail: String) {
+        self.log(format!("stopped: {detail}"));
+        if self.give_up_trial(&detail) {
+            return;
+        }
+        let limits = &self.shared.limits;
+        let (window, most) = (limits.fault_window, limits.faults);
+        self.faults.retain(|at| at.elapsed() < window);
+        self.faults.push_back(Instant::now());
+        self.crashed = true;
+        if self.faults.len() < most {
+            let wait = (self.faults.len() > 1).then(|| Duration::from_secs(1));
+            return self.again(wait);
+        }
+        let why = Why::Faults { detail };
+        let saved = lock(&self.shared.book).roster.change(|roster| {
+            if let Some(entry) = roster.plugins.get_mut(&*self.id) {
+                entry.off = Some(why.clone());
+            }
+        });
+        if let Err(error) = saved {
+            self.shared.trouble(
+                Some(&self.id),
+                format!("it is off, but that could not be written down: {error}"),
+            );
+        }
+        self.end_run(true);
+        let then = std::mem::replace(&mut self.phase, Phase::Off);
+        self.off(Some(why));
+        if let Phase::Stopping { then, .. } = then {
+            self.after_off(then);
+        }
+    }
+
+    fn after_off(&mut self, then: After) {
+        match then {
+            After::Idle => {}
+            After::Off { done, .. } => drop(done.send(())),
+            After::Rest { done } => drop(done.send(self.state.clone())),
+        }
+    }
+
+    fn again(&mut self, wait: Option<Duration>) {
+        self.end_run(true);
+        if let Phase::Stopping { .. } = self.phase {
+            return self.stopped();
+        }
+        match wait {
+            None => self.launch(),
+            Some(wait) => {
+                self.phase = Phase::Pausing {
+                    until: Some(Instant::now() + wait),
+                };
+                self.show(Status::Starting);
+            }
+        }
+    }
+
+    pub(super) fn end_run(&mut self, by_itself: bool) {
+        self.run += 1;
+        self.next = 0;
+        if let Some(copy) = self.copy.take() {
+            copy.stop();
+        }
+        for (_, call) in self.outgoing.drain() {
+            call.abort();
+        }
+        if let Some(turn) = self.turn.take()
+            && by_itself
+        {
+            self.shared.hub.crashed_on(&self.id, &turn.events);
+        }
+        self.shared.hub.park(&self.id);
+        self.watches.clear();
+        self.causes.clear();
+        self.held = None;
+        for (_, waiting) in self.waiting.drain() {
+            if let Waiting::Call { reply, .. } | Waiting::Ask(reply) = waiting {
+                let _ = reply.send(Err(Failure::new(
+                    Failure::PEER_GONE,
+                    format!("{} stopped before it answered", self.id),
+                )));
+            }
+        }
+        self.queue
+            .retain(|queued| !matches!(queued, Queued::Raw(_)));
+    }
+
+    pub(super) fn turn_off(&mut self, why: Option<Why>, done: Told<()>) {
+        if let Some((_, rest)) = self.rest.take() {
+            let _ = rest.send(self.state.clone());
+        }
+        match std::mem::replace(&mut self.phase, Phase::Off) {
+            Phase::Running if self.held.is_none() => self.stop(After::Off { why, done }),
+            Phase::Stopping { by, then } => {
+                self.after_off(then);
+                self.phase = Phase::Stopping {
+                    by,
+                    then: After::Off { why, done },
+                };
+            }
+            _ => {
+                self.end_run(false);
+                self.off(why);
+                let _ = done.send(());
+            }
+        }
+    }
+
+    fn off(&mut self, why: Option<Why>) {
+        self.phase = Phase::Off;
+        self.shared.hub.leave(&self.id);
+        self.visible.clear();
+        for queued in std::mem::take(&mut self.queue) {
+            queued.refuse(&not_ready(&self.id, "is off"));
+        }
+        for surface in self.shared.board.drop_older(&self.id, u64::MAX) {
+            self.shared.tell(News::Placed {
+                plugin: Arc::clone(&self.id),
+                surface,
+            });
+        }
+        let failed = lock(&self.shared.systems).release(&self.id);
+        for trouble in failed {
+            self.shared.trouble(Some(&self.id), trouble);
+        }
+        self.show(Status::Off { why });
+    }
+
+    pub(super) fn stop(&mut self, then: After) {
+        self.phase = Phase::Stopping {
+            by: Instant::now() + self.shared.limits.stop,
+            then,
+        };
+        let id = self.number();
+        self.waiting.insert(id, Waiting::Stop);
+        self.say(&Inbound::Stop { id });
+    }
+
+    pub(super) fn stopped_with(&mut self, result: Result<Box<RawValue>, Failure>) {
+        match result {
+            Ok(state) if state.get() != "null" => self.keep_state(state),
+            Ok(_) => {}
+            Err(failure) => self.log(format!("it could not hand over its state: {failure}")),
+        }
+        self.end_run(false);
+        self.stopped();
+    }
+
+    fn stopped(&mut self) {
+        let Phase::Stopping { then, .. } = std::mem::replace(&mut self.phase, Phase::Idle) else {
+            return;
+        };
+        match then {
+            After::Idle => {
+                self.show(Status::Idle);
+                if self.has_news() || self.wants_to_run() {
+                    self.launch();
+                }
+            }
+            After::Off { why, done } => {
+                self.off(why);
+                let _ = done.send(());
+            }
+            After::Rest { done } => {
+                self.phase = Phase::Resting;
+                let _ = done.send(self.state.clone());
+            }
+        }
+    }
+
+    pub(super) fn wants_to_run(&self) -> bool {
+        !self.visible.is_empty()
+            || self
+                .queue
+                .iter()
+                .any(|queued| !matches!(queued, Queued::Raw(_)))
+    }
+
+    pub(super) fn rest(&mut self, patience: Option<Duration>, done: Told<Option<Box<RawValue>>>) {
+        self.rest = Some((patience.map(|patience| Instant::now() + patience), done));
+    }
+
+    fn try_to_rest(&mut self) {
+        let Some((by, _)) = &self.rest else { return };
+        let late = by.is_some_and(|by| by <= Instant::now());
+        let still = matches!(
+            self.phase,
+            Phase::Idle | Phase::Pausing { .. } | Phase::Off | Phase::Resting
+        );
+        let running = matches!(self.phase, Phase::Running) && (late || self.calm());
+        let cut = late && matches!(self.phase, Phase::Starting { .. } | Phase::Launching);
+        if !(still || running || cut) {
+            return;
+        }
+        let Some((_, done)) = self.rest.take() else {
+            return;
+        };
+        self.show(Status::Updating);
+        if still || cut {
+            self.end_run(false);
+            self.phase = Phase::Resting;
+            let _ = done.send(self.state.clone());
+        } else {
+            self.stop(After::Rest { done });
+        }
+    }
+
+    pub(super) fn try_out(
+        &mut self,
+        package: Arc<Package>,
+        state: Option<Box<RawValue>>,
+        done: Told<Result<(), String>>,
+    ) {
+        if !matches!(self.phase, Phase::Resting) {
+            let _ = done.send(Err("it is not at rest".into()));
+            return;
+        }
+        self.settings = package.settings(&self.stored_settings());
+        let runs = package.code.is_some();
+        self.package = Some(package);
+        self.state = state;
+        if !runs {
+            self.held = Some(Vec::new());
+            let _ = done.send(Ok(()));
+            return;
+        }
+        self.trial = Some(done);
+        self.held = Some(Vec::new());
+        self.launch();
+    }
+
+    pub(super) fn accept(&mut self, done: Told<bool>) {
+        let Some(held) = self.held.take() else {
+            let _ = done.send(false);
+            return;
+        };
+        self.faults.clear();
+        if self.copy.is_none() {
+            self.phase = Phase::Idle;
+            self.show(Status::Idle);
+        } else {
+            if let Some(state) = self.state.clone() {
+                self.keep_state(state);
+            }
+            for message in held {
+                self.obey(message);
+            }
+            self.crashed = true;
+            self.settled();
+            for surface in self.visible.clone() {
+                self.shared.tell(News::Changed {
+                    plugin: Arc::clone(&self.id),
+                    surface,
+                    list: None,
+                });
+            }
+        }
+        let _ = done.send(true);
+    }
+
+    pub(super) fn go_back(
+        &mut self,
+        package: Arc<Package>,
+        state: Option<Box<RawValue>>,
+        done: Told<()>,
+    ) {
+        self.trial = None;
+        self.end_run(false);
+        self.settings = package.settings(&self.stored_settings());
+        self.package = Some(package);
+        self.state = state;
+        self.phase = Phase::Idle;
+        self.launch();
+        let _ = done.send(());
+    }
+
+    pub(super) fn quit(&mut self) {
+        self.end_run(false);
+    }
+
+    pub(super) fn tick(&mut self) {
+        let now = Instant::now();
+        self.refuse_late(now);
+        self.try_to_rest();
+        match &self.phase {
+            Phase::Pausing { until: Some(until) } if *until <= now => self.launch(),
+            Phase::Starting { by } if *by <= now => {
+                self.fault("it did not finish starting in time".into())
+            }
+            Phase::Stopping { by, .. } if *by <= now => {
+                self.log("it did not stop in time");
+                self.end_run(false);
+                self.stopped();
+            }
+            Phase::Running
+                if self.open()
+                    && self.calm()
+                    && self.visible.is_empty()
+                    && self.busy_at + self.shared.limits.idle <= now =>
+            {
+                self.stop(After::Idle);
+            }
+            Phase::Idle if self.wants_to_run() => self.launch(),
+            _ => {}
+        }
+    }
+
+    fn refuse_late(&mut self, now: Instant) {
+        if self.open() {
+            return;
+        }
+        let wait = self.shared.limits.wait_for_start;
+        for queued in std::mem::take(&mut self.queue) {
+            if queued.since().is_some_and(|since| since + wait <= now) {
+                queued.refuse(&not_ready(&self.id, "is not up yet"));
+            } else {
+                self.queue.push_back(queued);
+            }
+        }
+    }
+}
+
+impl Queued {
+    fn refuse(self, failure: &Failure) {
+        match self {
+            Self::Call(incoming) => drop(incoming.reply.send(Err(failure.clone()))),
+            Self::Ask(ask) => drop(ask.reply.send(Err(failure.clone()))),
+            Self::User(_) | Self::Raw(_) => {}
+        }
+    }
+}

@@ -1,0 +1,396 @@
+mod fake;
+
+use std::{fs, path::Path, sync::Arc, time::Duration};
+
+use app_kernel::{Limits, Patience, Status, Which, Why};
+use fake::{Heard, World, crash, files_below, lock, plain, quiet};
+use fuyu_api::{Failure, Inbound, Outbound};
+use serde_json::json;
+
+const COUNT: &str = "provides = [\"count/v1\"]\ncache = [\"cache/\"]";
+const PAGE: &str = "provides = [\"count/v1\"]\npoints = [{ kind = \"island.page/v2\", id = \"p\", title = { zh = \"页\", en = \"P\" } }]";
+
+fn counter(name: &'static str) -> fake::Act {
+    plain(&["count/v1"], move |message, out| {
+        if let Inbound::Call { id, method, .. } = message {
+            match method.as_str() {
+                "never" => {}
+                "crash" => return crash(),
+                _ => {
+                    let now = out.state.as_u64().unwrap_or(0) + 1;
+                    out.keep(json!(now));
+                    out.done(*id, json!([name, now]));
+                }
+            }
+        }
+        Ok(())
+    })
+}
+
+async fn world(limits: Limits) -> World {
+    let world = World::with(limits);
+    world.fakes.script("old", || counter("old"));
+    world.fakes.script("new", || counter("new"));
+    world.install("@a/count", "old", COUNT).await;
+    assert_eq!(add(&world).await, json!(["old", 1]));
+    let data = world.inside("data/@a/count");
+    fs::write(data.join("todos.db"), "one").unwrap();
+    fs::create_dir(data.join("cache")).unwrap();
+    fs::write(data.join("cache").join("big"), "big").unwrap();
+    world
+}
+
+async fn add(world: &World) -> serde_json::Value {
+    world.call("count/v1", "add", json!(1)).await.unwrap()
+}
+
+async fn update(
+    world: &World,
+    version: &str,
+    script: &str,
+    more: &str,
+) -> Result<Arc<str>, String> {
+    let folder = world.package("@a/count", version, script, more);
+    world.kernel.install(folder, false, Patience::User).await
+}
+
+fn version(world: &World) -> String {
+    world.kernel.plugins()[0].version.clone()
+}
+
+fn todos(world: &World) -> String {
+    fs::read_to_string(world.inside("data/@a/count/todos.db")).unwrap()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_version_goes_on_where_the_old_one_was() {
+    let world = world(fake::quick()).await;
+    update(&world, "2.0.0", "new", COUNT).await.unwrap();
+    assert_eq!(add(&world).await, json!(["new", 2]));
+    assert_eq!(
+        (version(&world).as_str(), todos(&world).as_str()),
+        ("2.0.0", "one")
+    );
+    assert!(world.inside("data/@a/count/cache/big").exists());
+    let copies = world.kernel.snapshots("@a/count");
+    assert_eq!((copies.len(), copies[0].version.as_str()), (1, "1.0.0"));
+    let world = world.again().await;
+    assert_eq!(add(&world).await, json!(["new", 3]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_version_that_does_not_work_leaves_everything_as_it_was() {
+    let world = world(fake::quick()).await;
+    let data = world.inside("data/@a/count/todos.db");
+    let spoil = move |then: fn(&Inbound, &mut fake::Out) -> Heard| {
+        let data = data.clone();
+        move || -> fake::Act {
+            let data = data.clone();
+            plain(&["count/v1"], move |message, out| {
+                fs::write(&data, "spoiled").unwrap();
+                then(message, out)
+            })
+        }
+    };
+    world.fakes.script("dies", spoil(|_, _| crash()));
+    world.fakes.script(
+        "no-page",
+        spoil(|message, out| {
+            if let Inbound::Render { id, .. } = message {
+                out.said.insert(
+                    0,
+                    Outbound::Failed {
+                        id: *id,
+                        failure: Failure::new("x", "cannot draw"),
+                    },
+                );
+            }
+            Ok(())
+        }),
+    );
+    world.fakes.script("silent", || Box::new(|_, _| Ok(())));
+    world.fakes.script("liar", quiet);
+    for (script, more, why) in [
+        ("dies", COUNT, "boom"),
+        ("no-page", PAGE, "cannot draw"),
+        ("silent", COUNT, "in time"),
+        ("liar", COUNT, "count/v1"),
+    ] {
+        let error = update(&world, "2.0.0", script, more).await.unwrap_err();
+        assert!(error.contains(why), "{script}: {error}");
+        assert_eq!(
+            (version(&world).as_str(), todos(&world).as_str()),
+            ("1.0.0", "one"),
+            "{script}"
+        );
+        assert_eq!(
+            world.call("count/v1", "add", json!(1)).await.unwrap()[0],
+            "old",
+            "{script}"
+        );
+    }
+    assert_eq!(add(&world).await, json!(["old", 6]));
+    assert!(world.kernel.snapshots("@a/count").is_empty());
+    assert_eq!(
+        fs::read_dir(world.inside("packages/@a/count"))
+            .unwrap()
+            .count(),
+        1
+    );
+    assert_eq!(world.kernel.status("@a/count"), Some(Status::Running));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_update_waits_for_calls_and_the_user_waits_ten_seconds_at_most() {
+    let world = world(fake::quick()).await;
+    let call = world
+        .kernel
+        .call("count/v1", "never", b"1".to_vec(), Duration::from_secs(60));
+    let call = tokio::spawn(call);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let folder = world.package("@a/count", "2.0.0", "new", COUNT);
+    let kernel = Arc::clone(&world.kernel);
+    let update =
+        tokio::spawn(async move { kernel.install(folder, false, Patience::Background).await });
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    assert!(!update.is_finished() && !call.is_finished());
+    assert_eq!(add(&world).await[0], "old");
+    assert!(call.await.unwrap().unwrap_err().is(Failure::TIMEOUT));
+    update.await.unwrap().unwrap();
+    assert_eq!(add(&world).await[0], "new");
+
+    let call = tokio::spawn(world.kernel.call(
+        "count/v1",
+        "never",
+        b"1".to_vec(),
+        Duration::from_secs(60),
+    ));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let before = tokio::time::Instant::now();
+    self::update(&world, "3.0.0", "old", COUNT).await.unwrap();
+    assert!(
+        before.elapsed() > Duration::from_secs(9) && before.elapsed() < Duration::from_secs(14)
+    );
+    assert!(call.await.unwrap().unwrap_err().is(Failure::PEER_GONE));
+}
+
+#[tokio::test(start_paused = true)]
+async fn going_back_brings_the_data_of_that_time_with_it() {
+    let world = world(fake::quick()).await;
+    update(&world, "2.0.0", "new", COUNT).await.unwrap();
+    add(&world).await;
+    fs::write(world.inside("data/@a/count/todos.db"), "changed by 2").unwrap();
+    let copy = world.kernel.snapshots("@a/count").remove(0);
+    world
+        .kernel
+        .go_back_to("@a/count", &copy.name)
+        .await
+        .unwrap();
+    assert_eq!(
+        (version(&world).as_str(), todos(&world).as_str()),
+        ("1.0.0", "one")
+    );
+    assert_eq!(add(&world).await, json!(["old", 2]));
+    let newest = world.kernel.snapshots("@a/count").remove(0);
+    world
+        .kernel
+        .go_back_to("@a/count", &newest.name)
+        .await
+        .unwrap();
+    assert_eq!(
+        (version(&world).as_str(), todos(&world).as_str()),
+        ("2.0.0", "changed by 2")
+    );
+    assert!(
+        world
+            .kernel
+            .go_back_to("@a/count", "nothing")
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn old_copies_are_cleared_only_when_there_are_enough_and_they_are_old() {
+    let world = world(Limits {
+        snapshots_for: Duration::ZERO,
+        ..fake::quick()
+    })
+    .await;
+    for number in 2..8 {
+        update(&world, &format!("{number}.0.0"), "new", COUNT)
+            .await
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    assert_eq!(world.kernel.snapshots("@a/count").len(), 3);
+    assert_eq!(
+        fs::read_dir(world.inside("packages/@a/count"))
+            .unwrap()
+            .count(),
+        4
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn power_lost_in_the_middle_of_an_update_means_the_old_version() {
+    let world = world(fake::quick()).await;
+    update(&world, "2.0.0", "new", COUNT).await.unwrap();
+    let copy = world.kernel.snapshots("@a/count").remove(0);
+    world.kernel.close().await;
+    let roster = world.inside("roster.json");
+    let mut all: serde_json::Value = serde_json::from_slice(&fs::read(&roster).unwrap()).unwrap();
+    all["plugins"]["@a/count"]["updating"] = json!(copy.name);
+    fs::write(&roster, all.to_string()).unwrap();
+    fs::write(world.inside("data/@a/count/todos.db"), "half").unwrap();
+    let world = world.again().await;
+    assert_eq!(
+        (version(&world).as_str(), todos(&world).as_str()),
+        ("1.0.0", "one")
+    );
+    assert_eq!(add(&world).await, json!(["old", 2]));
+    assert!(world.trouble("cut off"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_plugin_that_is_off_is_updated_without_starting_it() {
+    let world = world(fake::quick()).await;
+    world.kernel.turn_off("@a/count", Why::User).await.unwrap();
+    let before = world.heard("@a/count", "\"start\"");
+    update(&world, "2.0.0", "new", COUNT).await.unwrap();
+    assert_eq!(
+        world.kernel.status("@a/count"),
+        Some(Status::Off {
+            why: Some(Why::User)
+        })
+    );
+    assert_eq!(world.heard("@a/count", "\"start\""), before);
+    world.kernel.turn_on("@a/count").await.unwrap();
+    assert_eq!(add(&world).await, json!(["new", 2]));
+}
+
+fn left(folder: &Path) -> Vec<String> {
+    files_below(folder)
+        .into_iter()
+        .map(|path| {
+            path.strip_prefix(folder)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn uninstalling_leaves_nothing_unless_the_data_is_to_be_kept() {
+    let world = world(fake::quick()).await;
+    update(&world, "2.0.0", "new", COUNT).await.unwrap();
+    world.kernel.uninstall("@a/count", true).await.unwrap();
+    assert!(world.kernel.plugins().is_empty());
+    assert!(
+        world
+            .call("count/v1", "add", json!(1))
+            .await
+            .unwrap_err()
+            .is(Failure::NOT_READY)
+    );
+    assert_eq!(todos(&world), "one");
+    world.install("@a/count", "old", COUNT).await;
+    assert_eq!(add(&world).await, json!(["old", 2]));
+    world.kernel.uninstall("@a/count", false).await.unwrap();
+    world.kernel.close().await;
+    let mut left = left(&world.inside(""));
+    left.sort();
+    assert_eq!(left, ["roster.json"]);
+    assert_eq!(world.fakes.running("@a/count"), 0);
+    assert!(world.kernel.uninstall("@a/count", false).await.is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_folder_that_is_not_a_plugin_changes_nothing() {
+    let world = world(fake::quick()).await;
+    let empty = world.home.path().join("empty");
+    fs::create_dir(&empty).unwrap();
+    let bad = |id: &str, version: &str, more: &str| world.package(id, version, "old", more);
+    let folders = [
+        empty,
+        bad("@a/..", "1.0.0", ""),
+        bad("@A/count", "1.0.0", ""),
+        bad("@a/count", "latest", ""),
+        bad("@a/count", "9.0.0", "memory_mb = 99999"),
+        bad("@a/count", "9.0.1", "systems = [\"amiga\"]"),
+        bad("@a/count", "9.0.2", "provides = [\"x/v1\", \"x/v1\"]"),
+    ];
+    for folder in folders {
+        assert!(
+            world
+                .kernel
+                .install(folder.clone(), false, Patience::User)
+                .await
+                .is_err(),
+            "{}",
+            folder.display()
+        );
+    }
+    assert_eq!(version(&world), "1.0.0");
+    assert_eq!(world.kernel.plugins().len(), 1);
+    assert_eq!(add(&world).await, json!(["old", 2]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_damaged_or_unwanted_plugin_does_not_hold_up_the_rest() {
+    let world = world(fake::quick()).await;
+    world.fakes.script("quiet", quiet);
+    world.install("@a/broken", "quiet", "").await;
+    world
+        .install(
+            "@a/unneeded",
+            "quiet",
+            "start_if = \"~/surely-not-there-4711\"",
+        )
+        .await;
+    world.up("@a/broken").await;
+    world.kernel.close().await;
+    for file in files_below(&world.inside("packages/@a/broken")) {
+        fs::write(file, "???").unwrap();
+    }
+    let world = world.again().await;
+    assert_eq!(add(&world).await, json!(["old", 2]));
+    assert!(matches!(
+        world.kernel.status("@a/broken"),
+        Some(Status::Broken { .. })
+    ));
+    assert_eq!(world.kernel.status("@a/unneeded"), Some(Status::NotNeeded));
+    assert_eq!(world.heard("@a/unneeded", "start"), 0);
+    let folder = world.package("@a/broken", "1.0.1", "quiet", "");
+    world
+        .kernel
+        .install(folder, false, Patience::User)
+        .await
+        .unwrap();
+    world.up("@a/broken").await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn safe_mode_starts_nothing_and_still_lists_everything() {
+    let world = world(fake::quick()).await;
+    world.kernel.close().await;
+    let starts = world.heard("@a/count", "\"start\"");
+    let next = World::at(
+        Arc::clone(&world.home),
+        Arc::clone(&world.fakes),
+        fake::quick(),
+    );
+    next.kernel.start(Which::Nothing).await;
+    assert_eq!(next.kernel.plugins().len(), 1);
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(next.heard("@a/count", "\"start\""), starts);
+    assert!(
+        next.call("count/v1", "add", json!(1))
+            .await
+            .unwrap_err()
+            .is(Failure::NOT_READY)
+    );
+    next.kernel.uninstall("@a/count", false).await.unwrap();
+    assert!(!lock(&next.news).is_empty());
+}

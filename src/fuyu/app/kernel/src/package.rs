@@ -1,0 +1,136 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use fuyu_api::{Manifest, Point};
+use serde_json::Value;
+
+use crate::{board::most, files, names};
+
+pub const MANIFEST: &str = "plugin.toml";
+pub const CODE: &str = "plugin.wasm";
+const MEMORY_MOST: u32 = 2048;
+
+#[derive(Debug, Clone)]
+pub struct Package {
+    pub id: Arc<str>,
+    pub manifest: Arc<Manifest>,
+    pub folder: PathBuf,
+    pub code: Option<PathBuf>,
+}
+
+impl Package {
+    pub fn read(folder: &Path) -> Result<Self, String> {
+        let path = folder.join(MANIFEST);
+        let bytes = files::read(&path)
+            .map_err(|error| format!("{}: {error}", path.display()))?
+            .ok_or_else(|| format!("{} is missing", path.display()))?;
+        let text = std::str::from_utf8(&bytes).map_err(|_| format!("{MANIFEST} is not UTF-8"))?;
+        let manifest: Manifest =
+            toml::from_str(text).map_err(|error| format!("{MANIFEST}: {error}"))?;
+        let found = problems(&manifest);
+        if !found.is_empty() {
+            return Err(found.join("; "));
+        }
+        let code = folder.join(CODE);
+        Ok(Self {
+            id: Arc::from(manifest.id.as_str()),
+            code: code.is_file().then_some(code),
+            manifest: Arc::new(manifest),
+            folder: folder.to_owned(),
+        })
+    }
+
+    pub fn runs_here(&self) -> bool {
+        let systems = &self.manifest.systems;
+        let here = if cfg!(windows) { "windows" } else { "macos" };
+        systems.is_empty() || systems.iter().any(|system| system == here)
+    }
+
+    pub fn wanted_here(&self) -> bool {
+        let Some(asked) = self.manifest.extra.get("start_if") else {
+            return true;
+        };
+        let folders: Vec<&str> = match asked {
+            Value::String(one) => vec![one],
+            Value::Array(many) => many.iter().filter_map(Value::as_str).collect(),
+            _ => return true,
+        };
+        folders.is_empty() || folders.iter().any(|folder| from_home(folder).exists())
+    }
+
+    pub fn is_cache(&self, inner: &Path) -> bool {
+        let caches = self.manifest.extra.get("cache").and_then(Value::as_array);
+        caches.is_some_and(|caches| {
+            caches
+                .iter()
+                .filter_map(Value::as_str)
+                .any(|cache| inner == Path::new(cache.trim_end_matches('/')))
+        })
+    }
+
+    pub fn settings(&self, set: &BTreeMap<String, Value>) -> BTreeMap<String, Value> {
+        let mut all = self.manifest.defaults();
+        for (key, value) in &mut all {
+            if let Some(chosen) = set.get(key) {
+                value.clone_from(chosen);
+            }
+        }
+        all
+    }
+}
+
+fn from_home(folder: &str) -> PathBuf {
+    match folder.strip_prefix("~/") {
+        Some(rest) => std::env::home_dir().unwrap_or_default().join(rest),
+        None => PathBuf::from(folder),
+    }
+}
+
+fn twice<'a>(names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+    let mut seen = BTreeSet::new();
+    names.into_iter().find(|name| !seen.insert(*name))
+}
+
+pub fn problems(manifest: &Manifest) -> Vec<String> {
+    let mut found = Vec::new();
+    if !names::is_plugin_id(&manifest.id) {
+        found.push(format!("{} is not a plugin id", manifest.id));
+    }
+    if !names::is_version(&manifest.version) {
+        found.push(format!("{} is not a version", manifest.version));
+    }
+    if manifest.memory_mb == 0 || manifest.memory_mb > MEMORY_MOST {
+        found.push(format!("memory_mb has to be 1 to {MEMORY_MOST}"));
+    }
+    for point in Point::ALL {
+        let count = manifest
+            .points
+            .iter()
+            .filter(|entry| entry.kind == *point)
+            .count();
+        if *point != Point::Banner && count > most(*point) {
+            found.push(format!("{} takes {} at most", point.name(), most(*point)));
+        }
+        let ids = manifest
+            .points
+            .iter()
+            .filter(|entry| entry.kind == *point)
+            .map(|entry| entry.id.as_str());
+        if let Some(id) = twice(ids) {
+            found.push(format!("{} has two entries called {id}", point.name()));
+        }
+    }
+    if let Some(key) = twice(manifest.settings.iter().map(|setting| setting.key.as_str())) {
+        found.push(format!("two settings are called {key}"));
+    }
+    if let Some(id) = twice(manifest.commands.iter().map(|command| command.id.as_str())) {
+        found.push(format!("two commands are called {id}"));
+    }
+    if let Some(name) = twice(manifest.provides.iter().map(String::as_str)) {
+        found.push(format!("{name} is provided twice"));
+    }
+    found
+}

@@ -1,0 +1,361 @@
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    path::PathBuf,
+    sync::{
+        Arc, Mutex, Weak,
+        atomic::{AtomicU64, Ordering},
+    },
+};
+
+use fuyu_api::{BoxFuture, Caller, Failure, Parts, SignalKind, Wire};
+use serde_json::{Value, value::RawValue};
+use tokio::{
+    sync::{mpsc, oneshot},
+    time::Instant,
+};
+
+use crate::{
+    Status, Tells,
+    board::Board,
+    caught::caught,
+    cause::Cause,
+    hub::{Hub, Key, Publish},
+    limits::Limits,
+    lock, names,
+    news::News,
+    package::Package,
+    roster::{Holder, Roster},
+    runner::Runner,
+    store::Store,
+    system::{Sourced, Systems},
+    unit::{Incoming, Msg},
+};
+
+pub(crate) const SYSTEM: &str = "";
+
+#[derive(Default)]
+pub(crate) struct Book {
+    pub roster: Roster,
+    pub packages: HashMap<Arc<str>, Arc<Package>>,
+    pub units: HashMap<Arc<str>, UnitHandle>,
+}
+
+#[derive(Clone)]
+pub(crate) struct UnitHandle {
+    pub tx: mpsc::UnboundedSender<Msg>,
+    pub status: Arc<Mutex<Status>>,
+    pub gate: Arc<tokio::sync::Mutex<()>>,
+}
+
+pub(crate) struct Shared {
+    pub home: PathBuf,
+    pub runner: Arc<dyn Runner>,
+    pub tells: Tells,
+    pub limits: Limits,
+    pub locale: Mutex<String>,
+    pub utc_offset_min: Box<dyn Fn() -> i32 + Send + Sync>,
+    pub fallback: BTreeSet<String>,
+    pub hub: Hub,
+    pub board: Board,
+    pub store: Store,
+    pub systems: Mutex<Systems>,
+    pub book: Mutex<Book>,
+    pub setting: Mutex<()>,
+    pub tickets: AtomicU64,
+    pub me: Weak<Shared>,
+}
+
+struct CancelOnDrop {
+    unit: mpsc::UnboundedSender<Msg>,
+    ticket: u64,
+    done: bool,
+}
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        if !self.done {
+            let _ = self.unit.send(Msg::CancelCall(self.ticket));
+        }
+    }
+}
+
+enum Provider {
+    System(Arc<dyn Wire>),
+    Plugin(mpsc::UnboundedSender<Msg>),
+}
+
+impl Shared {
+    pub fn tell(&self, news: News) {
+        (self.tells)(news);
+    }
+
+    pub fn trouble(&self, plugin: Option<&Arc<str>>, detail: impl Into<String>) {
+        self.tell(News::Trouble {
+            plugin: plugin.cloned(),
+            detail: detail.into(),
+        });
+    }
+
+    pub fn kept(&self, plugin: &str, file: &str) -> PathBuf {
+        self.home.join("kept").join(plugin).join(file)
+    }
+
+    pub fn data(&self, plugin: &str) -> PathBuf {
+        self.home.join("data").join(plugin)
+    }
+
+    pub fn packages(&self) -> PathBuf {
+        self.home.join("packages")
+    }
+
+    pub fn trash(&self) -> PathBuf {
+        self.home.join("trash")
+    }
+
+    pub fn snapshots(&self, plugin: &str) -> PathBuf {
+        self.home.join("snapshots").join(plugin)
+    }
+
+    pub fn falls_back(&self, thing: &str) -> bool {
+        self.fallback.contains(names::family(thing))
+    }
+
+    pub fn is_system(&self, service: &str) -> bool {
+        lock(&self.systems).wires.contains_key(service)
+    }
+
+    fn provider(&self, service: &str) -> Result<Provider, Failure> {
+        if let Some(wire) = lock(&self.systems).wires.get(service) {
+            return Ok(Provider::System(Arc::clone(wire)));
+        }
+        let book = lock(&self.book);
+        let off = |name: &str| {
+            Failure::new(
+                Failure::NOT_READY,
+                format!("{service} needs {name}, which is off"),
+            )
+        };
+        match book.roster.holder(service, self.falls_back(service)) {
+            Holder::Nobody => Err(Failure::new(
+                Failure::NOT_READY,
+                format!("nothing provides {service}"),
+            )),
+            Holder::Vacant { was } => Err(off(&was)),
+            Holder::Plugin(id) => {
+                let package = book.packages.get(id.as_str()).ok_or_else(|| off(&id))?;
+                if !package.manifest.provides.iter().any(|name| name == service) {
+                    return Err(Failure::new(
+                        Failure::UNSUPPORTED,
+                        format!("{id} does not provide {service}"),
+                    ));
+                }
+                let unit = book.units.get(id.as_str()).ok_or_else(|| off(&id))?;
+                Ok(Provider::Plugin(unit.tx.clone()))
+            }
+        }
+    }
+
+    pub fn holder(&self, thing: &str) -> Holder {
+        lock(&self.book)
+            .roster
+            .holder(thing, self.falls_back(thing))
+    }
+
+    pub fn publisher(&self, service: &str) -> Option<Arc<str>> {
+        if self.is_system(service) {
+            return Some(Arc::from(SYSTEM));
+        }
+        match self.holder(service) {
+            Holder::Plugin(id) => Some(Arc::from(id)),
+            _ => None,
+        }
+    }
+
+    pub fn call(
+        &self,
+        cause: Cause,
+        service: &str,
+        method: &str,
+        body: Vec<u8>,
+        parts: Parts,
+    ) -> BoxFuture<'static, Result<Vec<u8>, Failure>> {
+        let provider = match self.provider(service) {
+            Ok(provider) => provider,
+            Err(failure) => return Box::pin(std::future::ready(Err(failure))),
+        };
+        let (service, method) = (service.to_owned(), method.to_owned());
+        let deadline = cause
+            .deadline
+            .unwrap_or_else(|| Instant::now() + self.limits.call);
+        let ticket = self.tickets.fetch_add(1, Ordering::Relaxed);
+        Box::pin(async move {
+            let work: BoxFuture<'static, Result<Vec<u8>, Failure>> = match provider {
+                Provider::System(wire) => {
+                    let caller = Caller { path: cause.path };
+                    let named = service.clone();
+                    let work = async move { wire.call(caller, &method, body, parts).await };
+                    Box::pin(async move {
+                        caught(work).await.unwrap_or_else(|panic| {
+                            Err(Failure::new("broken", format!("{named}: {panic}")))
+                        })
+                    })
+                }
+                Provider::Plugin(unit) => {
+                    let (reply, answer) = oneshot::channel();
+                    let incoming = Incoming {
+                        ticket,
+                        service: service.clone(),
+                        method,
+                        body,
+                        cause,
+                        parts,
+                        reply,
+                        since: Instant::now(),
+                    };
+                    let gone = || Failure::new(Failure::PEER_GONE, "the provider went away");
+                    let cancel = CancelOnDrop {
+                        unit: unit.clone(),
+                        ticket,
+                        done: false,
+                    };
+                    let sent = unit.send(Msg::Call(incoming)).is_ok();
+                    Box::pin(async move {
+                        let mut cancel = cancel;
+                        let answer = if sent {
+                            answer.await.unwrap_or_else(|_| Err(gone()))
+                        } else {
+                            Err(gone())
+                        };
+                        cancel.done = true;
+                        answer
+                    })
+                }
+            };
+            tokio::time::timeout_at(deadline, work)
+                .await
+                .unwrap_or_else(|_| {
+                    Err(Failure::new(
+                        Failure::TIMEOUT,
+                        format!("{service} did not answer in time"),
+                    ))
+                })
+        })
+    }
+
+    pub fn nudge(&self, plugins: Vec<Arc<str>>) {
+        let book = lock(&self.book);
+        for plugin in plugins {
+            if let Some(unit) = book.units.get(&plugin) {
+                let _ = unit.tx.send(Msg::Nudge);
+            }
+        }
+    }
+
+    pub fn send(&self, plugin: &str, msg: Msg) -> bool {
+        lock(&self.book)
+            .units
+            .get(plugin)
+            .is_some_and(|unit| unit.tx.send(msg).is_ok())
+    }
+
+    pub fn publish(&self, key: &Key, publish: Publish) {
+        let nudged = self.hub.publish(key, publish);
+        self.nudge(nudged);
+    }
+
+    pub fn key(
+        &self,
+        plugin: Option<&Arc<str>>,
+        service: &str,
+        signal: &str,
+        param: &str,
+    ) -> Result<(Key, Option<Sourced>), Failure> {
+        let (known, sourced) = {
+            let systems = lock(&self.systems);
+            let sourced = systems
+                .sources
+                .iter()
+                .find(|((name, other), _)| *name == service && *other == signal);
+            (
+                systems.wires.contains_key(service),
+                sourced.map(|(_, sourced)| sourced.clone()),
+            )
+        };
+        if known && sourced.is_none() {
+            return Err(Failure::new(
+                Failure::NO_METHOD,
+                format!("{service} has no signal {signal}"),
+            ));
+        }
+        let key = Key {
+            service: service.into(),
+            signal: signal.into(),
+            param: if sourced.is_some() {
+                param.into()
+            } else {
+                "".into()
+            },
+            owner: sourced
+                .as_ref()
+                .filter(|sourced| sourced.own)
+                .and(plugin.cloned()),
+        };
+        Ok((key, sourced))
+    }
+
+    pub fn begin(&self, key: &Key, sourced: &Sourced) {
+        let kind = sourced.kind;
+        let (me, to) = (self.me.clone(), key.clone());
+        let parts = Parts::new(Arc::new(move |body| {
+            let Some(shared) = me.upgrade() else { return };
+            match String::from_utf8(body).map(RawValue::from_string) {
+                Ok(Ok(body)) => {
+                    let provider = Arc::from(SYSTEM);
+                    shared.publish(
+                        &to,
+                        Publish {
+                            provider: &provider,
+                            active: true,
+                            kind,
+                            path: Vec::new(),
+                            body: body.into(),
+                        },
+                    );
+                }
+                _ => shared.trouble(
+                    None,
+                    format!("{} sent something that is not JSON", to.service),
+                ),
+            }
+        }));
+        let caller = key.owner.as_ref().map(Caller::of).unwrap_or_default();
+        let started = (sourced.start)(caller, key.param.as_bytes(), parts);
+        let (me, to) = (self.me.clone(), key.clone());
+        let task = tokio::spawn(async move {
+            let ended = match started {
+                Ok(running) => caught(running)
+                    .await
+                    .unwrap_or_else(|panic| Err(Failure::new("broken", panic))),
+                Err(failure) => Err(failure),
+            };
+            if let (Err(failure), Some(shared)) = (ended, me.upgrade()) {
+                for (plugin, watch) in shared.hub.source_ended(&to) {
+                    shared.send(&plugin, Msg::WatchFailed(watch, failure.clone()));
+                }
+            }
+        });
+        self.hub.sourced(key, task.abort_handle());
+    }
+
+    pub fn settings_of(&self, plugin: &str) -> std::io::Result<BTreeMap<String, Value>> {
+        let path = self.kept(plugin, "settings.json");
+        match self.store.read(&path)? {
+            Some(bytes) => serde_json::from_slice(&bytes).map_err(std::io::Error::other),
+            None => Ok(BTreeMap::new()),
+        }
+    }
+
+    pub fn signal_kind(sourced: Option<&Sourced>, asked: SignalKind) -> SignalKind {
+        sourced.map_or(asked, |sourced| sourced.kind)
+    }
+}

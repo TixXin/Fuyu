@@ -1,0 +1,288 @@
+use std::sync::Arc;
+
+use fuyu_api::{Failure, Inbound, Outbound, Parts, SignalKind, Unknown, read_batch};
+use serde_json::value::RawValue;
+use tokio::time::{Duration, Instant};
+
+use super::{Msg, Phase, Unit, Waiting};
+use crate::{hub::Publish, news::News, shared::Shared};
+
+const UNSAID: Duration = Duration::from_secs(30);
+
+impl Unit {
+    pub(super) fn heard(&mut self, bytes: &[u8], last: bool) {
+        if last && let Some(turn) = self.turn.take() {
+            self.shared.hub.received(&self.id, &turn.events);
+            self.busy_at = Instant::now();
+        }
+        let run = self.run;
+        for message in read_batch::<Outbound>(bytes) {
+            if run != self.run {
+                return;
+            }
+            match message {
+                Ok(message)
+                    if self.held.is_some()
+                        && !matches!(message, Outbound::Done { .. } | Outbound::Failed { .. }) =>
+                {
+                    self.held.get_or_insert_default().push(message);
+                }
+                Ok(message) => self.obey(message),
+                Err(Unknown { id: Some(id) }) => {
+                    let failure =
+                        Failure::new(Failure::UNSUPPORTED, "this Fuyu does not know that message");
+                    self.say(&Inbound::Failed { id, failure });
+                }
+                Err(Unknown { id: None }) => self.log("it said something nobody understands"),
+            }
+        }
+    }
+
+    pub(super) fn obey(&mut self, message: Outbound) {
+        match message {
+            Outbound::Done { id, body } => self.answered(id, Ok(body)),
+            Outbound::Failed { id, failure } => self.answered(id, Err(failure)),
+            Outbound::Part { id, body } => {
+                if let Some(Waiting::Call { parts, .. }) = self.waiting.get(&id) {
+                    parts.give(body.get().as_bytes().to_vec());
+                }
+            }
+            Outbound::Call {
+                id,
+                service,
+                method,
+                body,
+                budget_ms,
+                during,
+            } => {
+                self.calls(id, &service, &method, &body, budget_ms, during);
+            }
+            Outbound::Cancel { id } => {
+                if let Some(call) = self.outgoing.remove(&id) {
+                    call.abort();
+                }
+            }
+            Outbound::Watch {
+                id,
+                service,
+                signal,
+                kind,
+                body,
+            } => self.watches(id, &service, &signal, kind, &body),
+            Outbound::Unwatch { id } => {
+                if let Some(key) = self.watches.remove(&id) {
+                    self.shared.hub.unwatch(&self.id, id, &key);
+                }
+            }
+            Outbound::Publish {
+                service,
+                signal,
+                kind,
+                body,
+                during,
+            } => {
+                self.publishes(&service, &signal, kind, body, during);
+            }
+            Outbound::Changed { surface, list } => {
+                self.shared.tell(News::Changed {
+                    plugin: Arc::clone(&self.id),
+                    surface,
+                    list,
+                });
+            }
+            Outbound::Put { surface, content } => {
+                match self
+                    .shared
+                    .board
+                    .put(&self.id, &surface, content.into(), self.run)
+                {
+                    Ok(()) => self.shared.tell(News::Placed {
+                        plugin: Arc::clone(&self.id),
+                        surface,
+                    }),
+                    Err(why) => self.log(why),
+                }
+            }
+            Outbound::Remove { surface } => {
+                if self.shared.board.remove(&self.id, &surface) {
+                    self.shared.tell(News::Placed {
+                        plugin: Arc::clone(&self.id),
+                        surface,
+                    });
+                }
+            }
+            Outbound::Edit { surface, key, edit } => {
+                self.shared.tell(News::Edit {
+                    plugin: Arc::clone(&self.id),
+                    surface,
+                    key,
+                    edit,
+                });
+            }
+            Outbound::State { body } => self.keep_state(body),
+        }
+    }
+
+    pub(super) fn keep_state(&mut self, state: Box<RawValue>) {
+        let path = self.shared.kept(&self.id, "state.json");
+        self.shared.store.put(path, state.get().as_bytes().to_vec());
+        self.state = Some(state);
+    }
+
+    fn answered(&mut self, id: u64, result: Result<Box<RawValue>, Failure>) {
+        let whole = |result: Result<Box<RawValue>, Failure>| {
+            result.map(|body| body.get().as_bytes().to_vec())
+        };
+        match self.waiting.remove(&id) {
+            Some(Waiting::Start) => self.started(result),
+            Some(Waiting::Stop) => {
+                if matches!(self.phase, Phase::Stopping { .. }) {
+                    self.stopped_with(result);
+                }
+            }
+            Some(Waiting::FirstLook) => match result {
+                Ok(_) => self.trial_passed(),
+                Err(failure) => self.fault(format!("its page could not be drawn: {failure}")),
+            },
+            Some(Waiting::Call { reply, .. } | Waiting::Ask(reply)) => {
+                drop(reply.send(whole(result)))
+            }
+            None => {}
+        }
+    }
+
+    fn calls(
+        &mut self,
+        id: u64,
+        service: &str,
+        method: &str,
+        body: &RawValue,
+        budget_ms: u32,
+        during: Option<u64>,
+    ) {
+        if let Some(old) = self.outgoing.remove(&id) {
+            old.abort();
+        }
+        let limits = &self.shared.limits;
+        let cause = self.causes.of(during).by(&self.id);
+        let refusal = if cause.path.len() > limits.depth {
+            let circle = cause.circle();
+            self.shared.trouble(
+                Some(&self.id),
+                format!("these keep setting each other off, so the chain was cut: {circle}"),
+            );
+            Some(Failure::new(
+                "too-deep",
+                format!(
+                    "the chain of calls is longer than {}: {circle}",
+                    limits.depth
+                ),
+            ))
+        } else if self.outgoing.len() >= limits.in_flight {
+            Some(Failure::new(
+                "busy",
+                format!("{} calls are already waiting", limits.in_flight),
+            ))
+        } else {
+            None
+        };
+        if let Some(failure) = refusal {
+            return self.say(&Inbound::Failed { id, failure });
+        }
+        let budget = if budget_ms == 0 {
+            UNSAID
+        } else {
+            Duration::from_millis(budget_ms.into())
+        };
+        let cause = cause.until(Instant::now() + budget);
+        let (tx, run) = (self.tx.clone(), self.run);
+        let parts = Parts::new(Arc::new({
+            let tx = tx.clone();
+            move |body| drop(tx.send(Msg::ReplyPart { run, id, body }))
+        }));
+        let work = self.shared.call(
+            cause,
+            service,
+            method,
+            body.get().as_bytes().to_vec(),
+            parts,
+        );
+        let task = tokio::spawn(async move {
+            let result = work.await;
+            let _ = tx.send(Msg::Reply { run, id, result });
+        });
+        self.outgoing.insert(id, task.abort_handle());
+    }
+
+    fn watches(
+        &mut self,
+        id: u64,
+        service: &str,
+        signal: &str,
+        kind: SignalKind,
+        param: &RawValue,
+    ) {
+        if self.watches.len() >= self.shared.limits.watches {
+            let failure = Failure::new("busy", "too many subscriptions");
+            return self.say(&Inbound::Failed { id, failure });
+        }
+        match self
+            .shared
+            .key(Some(&self.id), service, signal, param.get())
+        {
+            Ok((key, sourced)) => {
+                let kind = Shared::signal_kind(sourced.as_ref(), kind);
+                let first = self.shared.hub.watch(&self.id, id, &key, kind);
+                self.watches.insert(id, key.clone());
+                self.news = true;
+                if let Some(sourced) = sourced.filter(|_| first) {
+                    self.shared.begin(&key, &sourced);
+                }
+            }
+            Err(failure) => self.say(&Inbound::Failed { id, failure }),
+        }
+    }
+
+    fn publishes(
+        &mut self,
+        service: &str,
+        signal: &str,
+        kind: SignalKind,
+        body: Box<RawValue>,
+        during: Option<u64>,
+    ) {
+        let provides = self
+            .package
+            .as_ref()
+            .is_some_and(|package| package.manifest.provides.iter().any(|name| name == service));
+        if !provides || self.shared.is_system(service) {
+            return self.log(format!(
+                "it told news of {service}, which it does not provide"
+            ));
+        }
+        let cause = self.causes.of(during).by(&self.id);
+        if cause.path.len() > self.shared.limits.depth {
+            let circle = cause.circle();
+            return self.shared.trouble(
+                Some(&self.id),
+                format!("these keep setting each other off, so the chain was cut: {circle}"),
+            );
+        }
+        let active = self
+            .shared
+            .publisher(service)
+            .is_some_and(|now| now == self.id);
+        if let Ok((key, _)) = self.shared.key(None, service, signal, "") {
+            self.shared.publish(
+                &key,
+                Publish {
+                    provider: &self.id,
+                    active,
+                    kind,
+                    path: cause.path,
+                    body: body.into(),
+                },
+            );
+        }
+    }
+}

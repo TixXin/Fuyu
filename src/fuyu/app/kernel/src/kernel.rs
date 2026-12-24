@@ -1,0 +1,548 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+    sync::{Arc, Mutex, atomic::AtomicU64},
+    time::Duration,
+};
+
+use fuyu_api::{
+    BoxFuture, Caller, Contract, Failure, Frame, Manifest, Parts, Point, Signal, Surface, UserAct,
+    Wire, decode, encode,
+};
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::{Value, value::RawValue};
+use tokio::{sync::oneshot, time::Instant};
+
+use crate::{
+    board::{Board, Placed},
+    cause::Cause,
+    files,
+    hub::{Hub, Key},
+    install::{Patience, Snapshot},
+    limits::Limits,
+    lock,
+    news::{News, Tells},
+    package::Package,
+    roster::{Holder, Loaded, Roster, Why},
+    runner::Runner,
+    shared::{Book, Shared},
+    store::Store,
+    system::{Ctx, Systems},
+    unit::{Ask, Msg, Question, Status},
+};
+
+pub struct Options {
+    pub home: PathBuf,
+    pub runner: Arc<dyn Runner>,
+    pub tells: Tells,
+    pub locale: String,
+    pub utc_offset_min: Box<dyn Fn() -> i32 + Send + Sync>,
+    pub fallback: BTreeSet<String>,
+    pub limits: Limits,
+}
+
+#[derive(Debug, Clone)]
+pub struct Plugin {
+    pub id: Arc<str>,
+    pub version: String,
+    pub official: bool,
+    pub since: u64,
+    pub manifest: Option<Arc<Manifest>>,
+    pub folder: PathBuf,
+    pub status: Status,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Which {
+    All,
+    Official,
+    Nothing,
+}
+
+pub struct Kernel(Arc<Shared>);
+
+struct Wired {
+    shared: Arc<Shared>,
+    service: &'static str,
+}
+
+impl Wire for Wired {
+    fn call<'a>(
+        &'a self,
+        caller: Caller,
+        method: &'a str,
+        body: Vec<u8>,
+        parts: Parts,
+    ) -> BoxFuture<'a, Result<Vec<u8>, Failure>> {
+        let cause = Cause {
+            path: caller.path,
+            deadline: None,
+        };
+        self.shared.call(cause, self.service, method, body, parts)
+    }
+}
+
+pub struct Listening {
+    shared: Arc<Shared>,
+    key: Key,
+    number: u64,
+}
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        self.shared.hub.stop_listening(&self.key, self.number);
+    }
+}
+
+impl Kernel {
+    pub fn new(options: Options) -> Self {
+        let (roster, loaded) = Roster::load(options.home.join("roster.json"));
+        let tells = Arc::clone(&options.tells);
+        let complains = Arc::clone(&tells);
+        let store = Store::new(
+            options.limits.save_after,
+            Arc::new(move |path, error| {
+                complains(News::Trouble {
+                    plugin: None,
+                    detail: format!("{} could not be written: {error}", path.display()),
+                })
+            }),
+        );
+        let shared = Arc::new_cyclic(|me| Shared {
+            hub: Hub::new(options.limits.clone()),
+            home: options.home,
+            runner: options.runner,
+            tells: options.tells,
+            limits: options.limits,
+            locale: Mutex::new(options.locale),
+            utc_offset_min: options.utc_offset_min,
+            fallback: options.fallback,
+            board: Board::default(),
+            store,
+            systems: Mutex::new(Systems::default()),
+            book: Mutex::new(Book {
+                roster,
+                ..Book::default()
+            }),
+            setting: Mutex::new(()),
+            tickets: AtomicU64::new(1),
+            me: me.clone(),
+        });
+        match loaded {
+            Loaded::Fresh | Loaded::Whole => {}
+            Loaded::Partly { skipped } => shared.trouble(
+                None,
+                format!(
+                    "some plugins in the list could not be understood: {}",
+                    skipped.join(", ")
+                ),
+            ),
+            Loaded::Remembered { broken } => shared.trouble(
+                None,
+                format!("the list of plugins was damaged ({broken}), so the last good one is used"),
+            ),
+            Loaded::Unreadable { error } => shared.trouble(
+                None,
+                format!("the list of plugins cannot be read, so nothing can be changed: {error}"),
+            ),
+        }
+        Self(shared)
+    }
+
+    pub fn system(
+        &self,
+        name: &str,
+        release: impl Fn(&str) + Send + Sync + 'static,
+        start: impl FnOnce(&mut Ctx) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let module = Systems::of(name, Box::new(release), start)?;
+        lock(&self.0.systems).join(module)
+    }
+
+    pub async fn start(&self, which: Which) {
+        self.0.finish_interrupted().await;
+        let trash = self.0.trash();
+        let staging = self.0.packages().join(".staging");
+        let _ = tokio::task::spawn_blocking(move || {
+            (
+                std::fs::remove_dir_all(trash),
+                std::fs::remove_dir_all(staging),
+            )
+        })
+        .await;
+        let entries: Vec<(Arc<str>, crate::roster::Entry)> = lock(&self.0.book)
+            .roster
+            .plugins
+            .iter()
+            .map(|(id, entry)| (Arc::from(id.as_str()), entry.clone()))
+            .collect();
+        let mut on = Vec::new();
+        for (id, entry) in entries {
+            let read = Package::read(&self.0.packages().join(&entry.folder)).and_then(|package| {
+                if *package.id == *id {
+                    Ok(package)
+                } else {
+                    Err(format!("its folder holds {}", package.id))
+                }
+            });
+            let Some(unit) = self.0.unit(&id) else { return };
+            match read {
+                Ok(package) => {
+                    lock(&self.0.book)
+                        .packages
+                        .insert(Arc::clone(&id), Arc::new(package));
+                    let wanted = which == Which::All || which == Which::Official && entry.official;
+                    match entry.off {
+                        None if wanted => on.push(id),
+                        off => *lock(&unit.status) = Status::Off { why: off },
+                    }
+                }
+                Err(why) => {
+                    *lock(&unit.status) = Status::Broken { why: why.clone() };
+                    self.0
+                        .trouble(Some(&id), format!("it cannot be read: {why}"));
+                }
+            }
+        }
+        for id in on {
+            self.0.wake(&id);
+        }
+        self.0.tell(News::Plugins);
+    }
+
+    pub async fn close(&self) {
+        let units: Vec<_> = lock(&self.0.book).units.values().cloned().collect();
+        let mut resting = Vec::new();
+        for unit in &units {
+            let (done, rested) = oneshot::channel();
+            if unit
+                .tx
+                .send(Msg::Rest {
+                    patience: Some(Duration::ZERO),
+                    done,
+                })
+                .is_ok()
+            {
+                resting.push(rested);
+            }
+        }
+        let all = async {
+            for rested in resting {
+                let _ = rested.await;
+            }
+        };
+        let _ = tokio::time::timeout(self.0.limits.stop + Duration::from_millis(500), all).await;
+        for unit in units {
+            let _ = unit.tx.send(Msg::Quit);
+        }
+        self.0.store.flush().await;
+    }
+
+    pub fn plugins(&self) -> Vec<Plugin> {
+        let book = lock(&self.0.book);
+        let mut all: Vec<Plugin> = book
+            .roster
+            .plugins
+            .iter()
+            .map(|(id, entry)| Plugin {
+                id: Arc::from(id.as_str()),
+                version: entry.version.clone(),
+                official: entry.official,
+                since: entry.since,
+                manifest: book
+                    .packages
+                    .get(id.as_str())
+                    .map(|package| Arc::clone(&package.manifest)),
+                folder: self.0.packages().join(&entry.folder),
+                status: book
+                    .units
+                    .get(id.as_str())
+                    .map_or(Status::Off { why: None }, |unit| lock(&unit.status).clone()),
+            })
+            .collect();
+        all.sort_by(|a, b| (a.since, &a.id).cmp(&(b.since, &b.id)));
+        all
+    }
+
+    pub fn status(&self, plugin: &str) -> Option<Status> {
+        self.0.status(plugin)
+    }
+
+    pub async fn install(
+        &self,
+        folder: PathBuf,
+        official: bool,
+        patience: Patience,
+    ) -> Result<Arc<str>, String> {
+        self.steadily(move |shared| async move { shared.install(folder, official, patience).await })
+            .await
+    }
+
+    pub async fn uninstall(&self, plugin: &str, keep_data: bool) -> Result<(), String> {
+        let id: Arc<str> = plugin.into();
+        self.steadily(move |shared| async move { shared.uninstall(&id, keep_data).await })
+            .await
+    }
+
+    pub async fn go_back_to(&self, plugin: &str, snapshot: &str) -> Result<(), String> {
+        let (id, name): (Arc<str>, _) = (plugin.into(), snapshot.to_owned());
+        self.steadily(move |shared| async move { shared.go_back_to(&id, &name).await })
+            .await
+    }
+
+    pub fn snapshots(&self, plugin: &str) -> Vec<Snapshot> {
+        self.0.list_snapshots(plugin)
+    }
+
+    async fn steadily<T, F>(&self, work: impl FnOnce(Arc<Shared>) -> F) -> Result<T, String>
+    where
+        T: Send + 'static,
+        F: Future<Output = Result<T, String>> + Send + 'static,
+    {
+        tokio::spawn(work(Arc::clone(&self.0)))
+            .await
+            .map_err(|error| error.to_string())?
+    }
+
+    pub async fn turn_on(&self, plugin: &str) -> Result<(), String> {
+        let id: Arc<str> = plugin.into();
+        self.steadily(move |shared| async move {
+            let unit = shared.unit(&id).ok_or("Fuyu is closing")?;
+            let _one_at_a_time = unit.gate.lock_owned().await;
+            let there = lock(&shared.book).roster.change(|roster| {
+                roster
+                    .plugins
+                    .get_mut(&*id)
+                    .map(|entry| entry.off = None)
+                    .is_some()
+            });
+            if !there.map_err(|error| error.to_string())? {
+                return Err(format!("{id} is not installed"));
+            }
+            shared.wake(&id);
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn turn_off(&self, plugin: &str, why: Why) -> Result<(), String> {
+        let id: Arc<str> = plugin.into();
+        self.steadily(move |shared| async move {
+            let unit = shared.unit(&id).ok_or("Fuyu is closing")?;
+            let _one_at_a_time = unit.gate.lock_owned().await;
+            let there = lock(&shared.book).roster.change(|roster| {
+                roster
+                    .plugins
+                    .get_mut(&*id)
+                    .map(|entry| entry.off = Some(why.clone()))
+                    .is_some()
+            });
+            if !there.map_err(|error| error.to_string())? {
+                return Err(format!("{id} is not installed"));
+            }
+            shared
+                .ask_unit(&id, |done| Msg::Off {
+                    why: Some(why),
+                    done,
+                })
+                .await?;
+            shared.holder_changed();
+            Ok(())
+        })
+        .await
+    }
+
+    pub fn holder(&self, thing: &str) -> Holder {
+        self.0.holder(thing)
+    }
+
+    pub fn holders(&self, thing: &str) -> Vec<String> {
+        lock(&self.0.book).roster.holders(thing).to_vec()
+    }
+
+    pub fn choose(&self, thing: &str, plugin: &str) -> Result<(), String> {
+        let chosen = lock(&self.0.book)
+            .roster
+            .change(|roster| roster.choose(thing, plugin));
+        if !chosen.map_err(|error| error.to_string())? {
+            return Err(format!("{plugin} cannot stand in for {thing}"));
+        }
+        self.0.holder_changed();
+        self.0.tell(News::Plugins);
+        Ok(())
+    }
+
+    pub fn service<C: Contract>(&self) -> Arc<C::Api> {
+        C::proxy(Arc::new(Wired {
+            shared: Arc::clone(&self.0),
+            service: C::NAME,
+        }))
+    }
+
+    pub fn call(
+        &self,
+        service: &str,
+        method: &str,
+        body: Vec<u8>,
+        within: Duration,
+    ) -> BoxFuture<'static, Result<Vec<u8>, Failure>> {
+        self.0.call(
+            Cause::default().until(Instant::now() + within),
+            service,
+            method,
+            body,
+            Parts::default(),
+        )
+    }
+
+    pub fn listen<P: Serialize, T: DeserializeOwned + 'static>(
+        &self,
+        signal: Signal<P, T>,
+        param: &P,
+        hears: impl Fn(T) + Send + Sync + 'static,
+    ) -> Result<Listening, Failure> {
+        let param = String::from_utf8_lossy(&encode(param)?).into_owned();
+        let (key, sourced) = self.0.key(None, signal.service, signal.name, &param)?;
+        let hears = Arc::new(move |body: &RawValue| {
+            if let Ok(value) = decode(body.get().as_bytes()) {
+                hears(value);
+            }
+        });
+        let now = self.0.publisher(signal.service);
+        let (number, first) = self.0.hub.listen(&key, signal.kind, now.as_deref(), hears);
+        if let Some(sourced) = sourced.filter(|_| first) {
+            self.0.begin(&key, &sourced);
+        }
+        Ok(Listening {
+            shared: Arc::clone(&self.0),
+            key,
+            number,
+        })
+    }
+
+    pub fn placed(&self, point: Point) -> Vec<Placed> {
+        self.0.board.at(point)
+    }
+
+    async fn question(&self, plugin: &str, question: Question) -> Result<Vec<u8>, Failure> {
+        let (reply, answer) = oneshot::channel();
+        if !self.0.send(
+            plugin,
+            Msg::Ask(Ask {
+                question,
+                reply,
+                since: Instant::now(),
+            }),
+        ) {
+            return Err(Failure::new(
+                Failure::NOT_READY,
+                format!("{plugin} is not installed"),
+            ));
+        }
+        match tokio::time::timeout(self.0.limits.ask, answer).await {
+            Ok(answer) => answer.unwrap_or_else(|_| {
+                Err(Failure::new(
+                    Failure::PEER_GONE,
+                    format!("{plugin} went away"),
+                ))
+            }),
+            Err(_) => Err(Failure::new(
+                Failure::TIMEOUT,
+                format!("{plugin} did not answer in time"),
+            )),
+        }
+    }
+
+    pub async fn render(
+        &self,
+        plugin: &str,
+        surface: Surface,
+        frame: Frame,
+    ) -> Result<Vec<u8>, Failure> {
+        self.question(plugin, Question::Render { surface, frame })
+            .await
+    }
+
+    pub async fn rows(
+        &self,
+        plugin: &str,
+        surface: Surface,
+        list: String,
+        from: u32,
+        to: u32,
+    ) -> Result<Vec<u8>, Failure> {
+        self.question(
+            plugin,
+            Question::Rows {
+                surface,
+                list,
+                from,
+                to,
+            },
+        )
+        .await
+    }
+
+    pub async fn command(
+        &self,
+        plugin: &str,
+        command: &str,
+        input: Option<Value>,
+    ) -> Result<Vec<u8>, Failure> {
+        self.question(
+            plugin,
+            Question::Command {
+                command: command.to_owned(),
+                input,
+            },
+        )
+        .await
+    }
+
+    pub fn act(&self, plugin: &str, surface: Surface, act: UserAct) {
+        self.0.send(plugin, Msg::Act { surface, act });
+    }
+
+    pub fn visible(&self, plugin: &str, surface: Surface, visible: bool) {
+        self.0.send(plugin, Msg::Visible { surface, visible });
+    }
+
+    pub fn settings(&self, plugin: &str) -> Result<BTreeMap<String, Value>, String> {
+        let package = lock(&self.0.book).packages.get(plugin).cloned();
+        let package = package.ok_or_else(|| format!("{plugin} is not installed"))?;
+        let set = self
+            .0
+            .settings_of(plugin)
+            .map_err(|error| error.to_string())?;
+        Ok(package.settings(&set))
+    }
+
+    pub fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> {
+        let package = lock(&self.0.book).packages.get(plugin).cloned();
+        let package = package.ok_or_else(|| format!("{plugin} is not installed"))?;
+        if !package
+            .manifest
+            .settings
+            .iter()
+            .any(|setting| setting.key == key)
+        {
+            return Err(format!("{plugin} has no setting {key}"));
+        }
+        let now = {
+            let _one_at_a_time = lock(&self.0.setting);
+            let mut set = self.0.settings_of(plugin).map_err(|error| {
+                format!("its settings cannot be read, so they are not overwritten: {error}")
+            })?;
+            match value {
+                Some(value) => drop(set.insert(key.to_owned(), value)),
+                None => drop(set.remove(key)),
+            }
+            let bytes = serde_json::to_vec_pretty(&set).map_err(|error| error.to_string())?;
+            files::write(&self.0.kept(plugin, "settings.json"), &bytes)
+                .map_err(|error| error.to_string())?;
+            package.settings(&set)
+        };
+        self.0.send(plugin, Msg::Settings(now));
+        Ok(())
+    }
+}
