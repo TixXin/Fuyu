@@ -1,6 +1,5 @@
 use std::{
     cell::{Cell, RefCell},
-    fs::File,
     process::{Command, Stdio},
     rc::Rc,
     sync::{
@@ -77,7 +76,6 @@ pub struct Boot {
     pub lang: Lang,
     pub asks: Asks,
     pub places: Places,
-    pub turn: File,
     pub shut: Option<Step>,
     pub sandbox: Arc<Sandbox>,
     pub events: UnboundedSender<Event>,
@@ -327,8 +325,7 @@ fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) {
 }
 
 async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Arc<AtomicBool>, cx: &mut AsyncApp) -> Result<(), String> {
-    let Boot { begun, mood, lang, asks, places, turn, sandbox, events, mut inbox, .. } = boot;
-    let _turn = turn;
+    let Boot { begun, mood, lang, asks, places, sandbox, events, mut inbox, .. } = boot;
     let (bridge, teller) = Bridge::new(lang == Lang::Zh);
     let chime = Arc::new(Chime::new(places.sounds()));
     let tastes = Tastes::open(places.settings(), events.clone());

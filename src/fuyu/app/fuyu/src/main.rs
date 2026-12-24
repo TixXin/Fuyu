@@ -133,8 +133,9 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
         let _ = knocked.recv_timeout(wait);
     }
     log::info!("opening as {mood:?}");
+    goodbye::hold(turn);
     match sandbox(mood) {
-        Ok(sandbox) => app::run(Boot { begun, mood, lang, asks, places, turn, shut, sandbox, events, inbox }),
+        Ok(sandbox) => app::run(Boot { begun, mood, lang, asks, places, shut, sandbox, events, inbox }),
         Err(error) => log::error!("Fuyu does not know where it is: {error}"),
     }
     goodbye::end()

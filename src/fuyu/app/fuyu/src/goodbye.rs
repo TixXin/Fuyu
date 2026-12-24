@@ -1,10 +1,16 @@
-use std::{sync::Once, time::Duration};
+use std::{
+    fs::File,
+    sync::{Mutex, Once, PoisonError},
+    time::Duration,
+};
 
 use app_shell_native::{Moment, TrayTold};
 
 use crate::{app::Event, tray::Pick};
 
 const LINGER: Duration = Duration::from_secs(1);
+
+static TURN: Mutex<Option<File>> = Mutex::new(None);
 
 pub type Step = Box<dyn Fn() + Send + Sync>;
 
@@ -29,8 +35,13 @@ impl Goodbye {
     }
 }
 
+pub fn hold(turn: File) {
+    *TURN.lock().unwrap_or_else(PoisonError::into_inner) = Some(turn);
+}
+
 pub fn end() -> ! {
     log::logger().flush();
+    drop(TURN.lock().unwrap_or_else(PoisonError::into_inner).take());
     #[cfg(windows)]
     unsafe {
         use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
