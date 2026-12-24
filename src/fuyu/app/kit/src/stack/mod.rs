@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{AnimationExt, AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative};
 use gpui_base::{Scrollbar, ScrollbarMode};
 
-use crate::{control::{Choose, Edged, Lettered, Ring, Tip}, icon::Icon, popup::watch_bounds, theme::{lively, Radius, Size, Theme, Tone, unit}};
+use crate::{control::{Choose, Edged, Lettered, Ring, Tip}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{lively, Radius, Size, Theme, Tone, unit}};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Align {
@@ -286,7 +286,7 @@ impl RenderOnce for Stack {
                     watched.update(cx, |kept, cx| {
                         if kept.width != bounds.size.width {
                             kept.width = bounds.size.width;
-                            cx.notify();
+                            notify_later(cx);
                         }
                     });
                 }))

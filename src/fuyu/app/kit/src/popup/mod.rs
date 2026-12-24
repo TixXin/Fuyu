@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use gpui::{Anchor, Anchored, AnyElement, App, Bounds, BoxShadow, Deferred, Div, Edges, FocusHandle, InteractiveElement, IntoElement, ParentElement, Pixels, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder, px};
+use gpui::{Anchor, Anchored, AnyElement, App, Bounds, BoxShadow, Context, Deferred, Div, Edges, FocusHandle, InteractiveElement, IntoElement, ParentElement, Pixels, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder, px};
 
 use crate::{control::{Choose, Lettered, Opt, Outlined, frame}, icon::Icon, shortcut::on_floor, theme::{Radius, Size, Theme, Tone, area, layer, pressed_layer, scope, unit}};
 
@@ -9,6 +9,13 @@ const TALLEST: f32 = 280.0;
 
 pub(crate) fn watch_bounds(tell: impl FnOnce(Bounds<Pixels>, &mut App) + 'static) -> impl IntoElement {
     canvas(move |bounds, _, cx| tell(bounds, cx), |_, (), _, _| {}).absolute().top_0().left_0().size_full()
+}
+
+pub(crate) fn notify_later<T: 'static>(cx: &mut Context<T>) {
+    let this = cx.entity().downgrade();
+    cx.defer(move |cx| {
+        let _ = this.update(cx, |_, cx| cx.notify());
+    });
 }
 
 pub(crate) fn watch_width(tell: impl FnOnce(Pixels, &Window, &mut App) + 'static) -> impl IntoElement {
@@ -134,3 +141,6 @@ pub(crate) fn options(theme: &Theme, given: Options) -> AnyElement {
         .children(rows)
         .into_any_element()
 }
+
+#[cfg(test)]
+mod tests;

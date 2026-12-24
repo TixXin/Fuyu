@@ -4,7 +4,7 @@ use std::{rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{App, Bounds, Context, Corners, DevicePixels, ElementId, Entity, InteractiveElement, IntoElement, ObjectFit, ParentElement, Pixels, RenderImage, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Task, Window, canvas, div, prelude::FluentBuilder, size};
 
-use crate::{control::{Press, Ring, Tip, clock}, icon::Icon, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{control::{Press, Ring, Tip, clock}, icon::Icon, popup::notify_later, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use store::{Decoded, Frame, LoadPicture, Shown, Trouble, Wanted, serve_pictures};
 pub(crate) use store::{Got, any_size, left, picture};
@@ -193,7 +193,7 @@ impl RenderOnce for Image {
                 let _ = watcher.update(cx, |seen, cx| {
                     if long > seen.longest {
                         seen.longest = long;
-                        cx.notify();
+                        notify_later(cx);
                     }
                 });
             },

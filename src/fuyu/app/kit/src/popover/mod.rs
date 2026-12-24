@@ -3,7 +3,7 @@ use std::{rc::Rc, time::Duration};
 use gpui::{AnyElement, App, Bounds, Context, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, anchored, div, prelude::FluentBuilder};
 use gpui_base::input::Escape;
 
-use crate::{button::Button, control::{Choose, Draw, Ring, plain_key}, popup::{give_back, popup, raise, sheet, watch_bounds}, shortcut::on_floor, theme::{lively, Radius, Size, Theme, area, layer, pressed_layer, unit}};
+use crate::{button::Button, control::{Choose, Draw, Ring, plain_key}, popup::{give_back, notify_later, popup, raise, sheet, watch_bounds}, shortcut::on_floor, theme::{lively, Radius, Size, Theme, area, layer, pressed_layer, unit}};
 
 const WIDE: f32 = 320.0;
 
@@ -266,7 +266,7 @@ impl RenderOnce for Popover {
                 if state.target != bounds {
                     state.target = bounds;
                     if state.open {
-                        cx.notify();
+                        notify_later(cx);
                     }
                 }
             });

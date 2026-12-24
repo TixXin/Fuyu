@@ -4,7 +4,7 @@ use std::{rc::Rc, sync::Arc};
 
 use gpui::{App, AppContext, Bounds, Context, Corners, Entity, EventEmitter, FocusHandle, Focusable, ImageFrame, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, PinchEvent, Pixels, Point, Render, RenderImage, Role, ScrollDelta, ScrollEvent, SharedString, StatefulInteractiveElement, Styled, Task, Window, canvas, div, point, prelude::FluentBuilder, px, rgb};
 
-use crate::{button::{Button, ButtonStyle}, control::{Lettered, Ring, by_keyboard, plain_key}, icon::Icon, image::{Got, Seen, Shown, Source, Trouble, Wanted, any_size, left, natural, picture, playing, waited}, popup::sheet, theme::{lively, Radius, Size, Theme, Tone}, words::Word};
+use crate::{button::{Button, ButtonStyle}, control::{Lettered, Ring, by_keyboard, plain_key}, icon::Icon, image::{Got, Seen, Shown, Source, Trouble, Wanted, any_size, left, natural, picture, playing, waited}, popup::{notify_later, sheet}, theme::{lively, Radius, Size, Theme, Tone}, words::Word};
 
 use look::{Look, Room, turned_box, turned_pixels, turned_size};
 
@@ -390,7 +390,7 @@ impl Render for ImageViewer {
                 let _ = this.update(cx, |this, cx| {
                     if this.area != bounds {
                         this.area = bounds;
-                        cx.notify();
+                        notify_later(cx);
                     }
                 });
             },

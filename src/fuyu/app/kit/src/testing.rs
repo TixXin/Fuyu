@@ -61,6 +61,7 @@ impl<T: 'static> Log<T> {
 
 pub trait Seen {
     fn redraw(&mut self);
+    fn drawn(&mut self) -> Vec<accesskit::Node>;
     fn nodes(&mut self) -> Vec<accesskit::Node>;
     fn node(&mut self, role: Role, label: &str) -> Option<accesskit::Node>;
     fn press(&mut self, role: Role, label: &str);
@@ -82,6 +83,10 @@ impl Seen for VisualTestContext {
 
     fn nodes(&mut self) -> Vec<accesskit::Node> {
         self.redraw();
+        self.drawn()
+    }
+
+    fn drawn(&mut self) -> Vec<accesskit::Node> {
         self.update(|window, _| window.last_a11y_tree_update().map(|tree| tree.nodes.iter().map(|(_, node)| node.clone()).collect()).unwrap_or_default())
     }
 

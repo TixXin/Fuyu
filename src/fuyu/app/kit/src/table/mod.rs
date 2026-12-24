@@ -4,7 +4,7 @@ use std::{collections::HashMap, rc::Rc};
 
 use gpui::{AnyElement, App, AppContext, ClickEvent, Context, Div, DragMoveEvent, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, ListAlignment, ListState, ParentElement, Pixels, Render, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px};
 
-use crate::{control::{Draw, Edged, Lettered, Outlined, Ring, even_digits, ring_width}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, icon::Icon, popup::watch_width, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{control::{Draw, Edged, Lettered, Outlined, Ring, even_digits, ring_width}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, icon::Icon, popup::{notify_later, watch_width}, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use cells::{Cell, Column, Key, Line, Side, Sort, Width};
 use cells::{order, starts_down, widths};
@@ -347,7 +347,7 @@ impl Render for Table {
                 let _ = this.update(cx, |this, cx| {
                     if this.room != width {
                         this.room = width;
-                        cx.notify();
+                        notify_later(cx);
                     }
                 });
             }))

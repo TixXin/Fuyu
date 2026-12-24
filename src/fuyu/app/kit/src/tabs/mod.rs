@@ -2,7 +2,7 @@ use std::{collections::HashMap, rc::Rc};
 
 use gpui::{App, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{badge::{Badge, BadgeKind}, control::{Choose, Edged, Opt, Outlined, Ring, by_keyboard, plain_key, step_index}, popup::watch_bounds, select::Select, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, control::{Choose, Edged, Opt, Outlined, Ring, by_keyboard, plain_key, step_index}, popup::{notify_later, watch_bounds}, select::Select, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Tab {
@@ -148,7 +148,7 @@ impl RenderOnce for Tabs {
                     .child(watch_bounds(move |bounds, cx| {
                         kept.update(cx, |kept, cx| {
                             if kept.widths.insert(mine, bounds.size.width) != Some(bounds.size.width) {
-                                cx.notify();
+                                notify_later(cx);
                             }
                         });
                     }))
@@ -210,7 +210,7 @@ impl RenderOnce for Tabs {
                 measured.update(cx, |measured, cx| {
                     if measured.room != bounds.size.width {
                         measured.room = bounds.size.width;
-                        cx.notify();
+                        notify_later(cx);
                     }
                 });
             }))

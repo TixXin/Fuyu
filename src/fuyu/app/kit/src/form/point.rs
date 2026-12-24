@@ -3,6 +3,7 @@ use std::time::Duration;
 use gpui::{Bounds, Context, Pixels, ScrollHandle, SharedString, Task, point, px};
 
 use super::Form;
+use crate::popup::notify_later;
 
 const SHOWN: Duration = Duration::from_millis(1_800);
 const HEAD: f32 = 0.25;
@@ -37,9 +38,6 @@ impl Form {
         let now = scroll.offset();
         let wanted = now.y + room.top() + room.size.height * HEAD - row.top();
         scroll.set_offset(point(now.x, wanted.clamp(-scroll.max_offset().y.abs(), px(0.0))));
-        let this = cx.entity().downgrade();
-        cx.defer(move |cx| {
-            let _ = this.update(cx, |_, cx| cx.notify());
-        });
+        notify_later(cx);
     }
 }
