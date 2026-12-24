@@ -63,6 +63,7 @@ pub enum Event {
     Offer(Told),
     Pick(app_system_all::Order),
     Plugins,
+    Settings(String),
     Popup { plugin: String, id: String },
     Leave { plugin: String, answer: oneshot::Sender<bool> },
     #[cfg(target_os = "macos")]
@@ -176,6 +177,7 @@ impl Front {
             Event::Offer(told) => self.offer(told, cx),
             Event::Pick(order) => self.picking.hear(order, cx),
             Event::Plugins => cx.update(|cx| self.settings.reload(cx)),
+            Event::Settings(plugin) => cx.update(|cx| self.settings.show(Target::Plugin(plugin), cx)),
             Event::Popup { plugin, id } => cx.update(|cx| self.plugins.press_popup(&plugin, &id, cx)),
             Event::Leave { plugin, answer } => {
                 let left = cx.update(|cx| self.plugins.leave(&plugin, cx));

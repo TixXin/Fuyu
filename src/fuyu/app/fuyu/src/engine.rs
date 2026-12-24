@@ -147,7 +147,7 @@ fn write_down(news: &News) {
     }
 }
 
-fn follow(news: &Receiver<News>, teller: &Teller, kernel: &Weak<Kernel>, shortcuts: Option<&Shortcuts>, changed: &dyn Fn()) {
+fn follow(news: &Receiver<News>, teller: &Teller, kernel: &Weak<Kernel>, shortcuts: Option<&Shortcuts>, changed: &dyn Fn(), events: &UnboundedSender<Event>) {
     let mut taken = Vec::new();
     for news in news {
         write_down(&news);
@@ -160,6 +160,9 @@ fn follow(news: &Receiver<News>, teller: &Teller, kernel: &Weak<Kernel>, shortcu
                 log::warn!("{} for {} of {} is not free: {}", shortcut.key, shortcut.command, shortcut.plugin, error.message);
             }
             taken = unheld;
+        }
+        if let News::Settings { plugin } = &news {
+            drop(events.unbounded_send(Event::Settings(plugin.to_string())));
         }
         teller.news(news);
         if is_change {
@@ -218,7 +221,7 @@ impl Engine {
         let covering = asked_on(Arc::clone(&setup.main));
         usable("windows and programs", system::desktop_with(&kernel, Some(covering)));
         let shell = usable("the desktop shell", system::integration(&kernel, root));
-        let pressed = pressed(me.clone(), runtime.handle().clone(), setup.events);
+        let pressed = pressed(me.clone(), runtime.handle().clone(), setup.events.clone());
         #[cfg(windows)]
         let shortcuts = system::input(&kernel, pressed, clipboard.clone());
         #[cfg(target_os = "macos")]
@@ -231,8 +234,8 @@ impl Engine {
         let teller = setup.teller.clone();
         let developing = setup.teller.clone();
         std::thread::Builder::new().name("news".into()).spawn({
-            let (teller, changed) = (setup.teller, setup.changed);
-            move || follow(&news, &teller, &me, shortcuts.as_ref(), &*changed)
+            let (teller, changed, events) = (setup.teller, setup.changed, setup.events);
+            move || follow(&news, &teller, &me, shortcuts.as_ref(), &*changed, &events)
         })?;
         let which = if setup.safe { Which::Nothing } else { Which::All };
         runtime.block_on(kernel.start(which));
