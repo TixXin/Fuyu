@@ -1,11 +1,17 @@
 use app_kit::{Size, stack::{Align, Fill, Stack}};
 use fuyu_view as view;
+use fuyu_view::Node;
 use gpui::{AnyElement, App, IntoElement, ParentElement, SharedString, Window};
 
 use crate::{at::At, convert};
 
 pub(super) fn stack(made: &view::Stack, id: SharedString, at: &At, window: &mut Window, cx: &mut App) -> AnyElement {
-    let children: Vec<_> = super::names("", &made.children).into_iter().zip(&made.children).map(|(id, child)| super::node(child, id, at, window, cx)).collect();
+    let children: Vec<_> = super::names("", &made.children)
+        .into_iter()
+        .zip(&made.children)
+        .filter(|(_, child)| !matches!(child, Node::Toast(_)))
+        .map(|(id, child)| super::node(child, id, at, window, cx))
+        .collect();
     let mut stack = Stack::new(id)
         .gap(convert::size(made.gap))
         .align(match made.align {

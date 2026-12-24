@@ -1,11 +1,11 @@
 use std::{collections::HashMap, mem::discriminant};
 
-use app_kit::{Live, Tone, form::{Control, Field, Form, FormEvent, FormMoved, FormSpec, Section, Value}, input::Limits};
+use app_kit::{Live, Tone, form::{Control, Field, Form, FormEvent, FormListening, FormMoved, FormSpec, FormTyped, Section, Value}, input::Limits};
 use fuyu_view as view;
 use gpui::{AppContext, Context, Entity, SharedString, Subscription, Window};
 use serde_json::Value as Json;
 
-use crate::{at::At, convert, page::Page};
+use crate::{at::{At, Shared}, convert, page::Page};
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(crate) struct FormKey {
@@ -19,7 +19,42 @@ pub(crate) struct FormKept {
     on: view::Action,
     at: At,
     drives: HashMap<SharedString, String>,
-    _heard: [Subscription; 2],
+    listening: view::Action,
+    hearing: Option<SharedString>,
+    _heard: [Subscription; 4],
+}
+
+pub(crate) struct Typed {
+    pub form: FormKey,
+    field: SharedString,
+    now: Option<Json>,
+    early: Option<Json>,
+}
+
+impl Shared {
+    pub(super) fn hand_over_forms(&self) {
+        let pending: Vec<_> = self
+            .typed
+            .borrow_mut()
+            .iter_mut()
+            .filter_map(|one| {
+                let now = one.now.take()?;
+                one.early = Some(now.clone());
+                Some((one.form.action.clone(), one.field.to_string(), now))
+            })
+            .collect();
+        for (action, field, value) in pending {
+            self.act(&view::Action(action), None, Some(field), Some(value));
+        }
+    }
+}
+
+impl FormKept {
+    pub(super) fn let_go(&self) {
+        if let Some(row) = &self.hearing {
+            self.at.tell(&self.listening, None, Some(row.to_string()), Some(Json::Bool(false)));
+        }
+    }
 }
 
 fn drives(made: &view::Form) -> HashMap<SharedString, String> {
@@ -53,6 +88,8 @@ fn control(field: &view::Field, at: &At, lives: &Lives) -> Control {
         view::Control::List { items, max, placeholder } => Control::Items { items: shared(items), most: *max as usize, placeholder: placeholder.clone().into() },
         view::Control::Status { text, tone } => Control::Status { text: text.clone().into(), tone: convert::tone(*tone) },
         view::Control::Button { label } => Control::Button { label: label.clone().into(), tone: Tone::Plain, confirm: None },
+        view::Control::Long { value, placeholder, lines } => Control::Long { value: value.clone().into(), placeholder: placeholder.clone().into(), lines: *lines as usize },
+        view::Control::Shortcut { value, trouble } => Control::Shortcut { value: value.clone().into(), trouble: trouble.clone().into() },
     }
 }
 
@@ -100,6 +137,7 @@ impl Page {
                 kept.entity.update(cx, |form, cx| form.respec(spec, window, cx));
                 kept.on = made.on.clone();
                 kept.drives = drives(made);
+                kept.listening = made.listening.clone();
             }
             return kept.entity.clone();
         }
@@ -113,9 +151,35 @@ impl Page {
             let key = key.clone();
             cx.subscribe(&entity, move |page, _, event: &FormMoved, _| page.drive_form(&key, event))
         };
-        let kept = FormKept { entity: entity.clone(), on: made.on.clone(), at: at.clone(), drives: drives(made), _heard: [heard, moved] };
+        let listened = {
+            let key = key.clone();
+            cx.subscribe(&entity, move |page, _, event: &FormListening, _| page.hear_listening(&key, event))
+        };
+        let typed = {
+            let key = key.clone();
+            cx.subscribe(&entity, move |page, _, event: &FormTyped, _| page.note_typed(&key, event))
+        };
+        let kept = FormKept { entity: entity.clone(), on: made.on.clone(), at: at.clone(), drives: drives(made), listening: made.listening.clone(), hearing: None, _heard: [heard, moved, listened, typed] };
         self.kept.forms.insert(key, kept);
         entity
+    }
+
+    fn note_typed(&mut self, key: &FormKey, event: &FormTyped) {
+        let now = event.value.as_ref().map(json);
+        let mut typed = self.shared.typed.borrow_mut();
+        match typed.iter_mut().find(|one| one.form == *key && one.field == event.key) {
+            Some(one) => one.now = now.filter(|now| one.early.as_ref() != Some(now)),
+            None if now.is_some() => typed.push(Typed { form: key.clone(), field: event.key.clone(), now, early: None }),
+            None => {}
+        }
+        typed.retain(|one| one.now.is_some() || one.early.is_some());
+    }
+
+    fn hear_listening(&mut self, key: &FormKey, event: &FormListening) {
+        if let Some(kept) = self.kept.forms.get_mut(key) {
+            kept.hearing = event.on.then(|| event.key.clone());
+            kept.at.tell(&kept.listening, None, Some(event.key.to_string()), Some(Json::Bool(event.on)));
+        }
     }
 
     fn drive_form(&mut self, key: &FormKey, moved: &FormMoved) {
@@ -127,6 +191,13 @@ impl Page {
     }
 
     fn hear_form(&mut self, key: &FormKey, event: &FormEvent) {
+        if let FormEvent::Change { key: field, value } = event {
+            let mut typed = self.shared.typed.borrow_mut();
+            let held = typed.iter().position(|one| one.form == *key && one.field == *field).map(|at| typed.remove(at));
+            if held.and_then(|one| one.early).is_some_and(|early| early == json(value)) {
+                return;
+            }
+        }
         let Some(kept) = self.kept.forms.get(key) else {
             return;
         };

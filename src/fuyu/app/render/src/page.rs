@@ -1,6 +1,6 @@
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
-use app_kit::{Live, input::Input, list::List};
+use app_kit::{Live, input::Input, list::List, toast::Toasts};
 use fuyu_api::Edit;
 use fuyu_view::{Node, Row};
 use gpui::{Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Window, div};
@@ -18,12 +18,17 @@ pub struct Page {
 
 impl Page {
     pub fn new(send: impl Fn(Event) + 'static) -> Self {
-        let shared = Shared { send: Box::new(send), svgs: RefCell::new(None), drawn: RefCell::new(Drawn::default()), typing: RefCell::default() };
+        let shared = Shared { send: Box::new(send), svgs: RefCell::new(None), pictures: RefCell::new(None), drawn: RefCell::new(Drawn::default()), typing: RefCell::default(), typed: RefCell::default() };
         Self { shared: Rc::new(shared), tree: None, kept: Kept::default(), tallest: TALLEST_LIST }
     }
 
     pub fn svgs(self, find: impl Fn(&str) -> Option<Arc<[u8]>> + 'static) -> Self {
         *self.shared.svgs.borrow_mut() = Some(Box::new(find));
+        self
+    }
+
+    pub fn pictures(self, find: impl Fn(&str) -> Option<SharedString> + 'static) -> Self {
+        *self.shared.pictures.borrow_mut() = Some(Box::new(find));
         self
     }
 
@@ -34,7 +39,7 @@ impl Page {
 
     pub fn set(&mut self, tree: Node, window: &mut Window, cx: &mut Context<Self>) {
         self.tree = Some(Rc::new(tree));
-        self.keep_lists(cx);
+        self.keep_lists(window, cx);
         self.keep(&Renew::All, window, cx);
         cx.notify();
     }
@@ -54,18 +59,28 @@ impl Page {
     }
 
     pub fn edit(&mut self, key: &str, edit: Edit, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(kept) = self.kept.inputs.get(key) else {
+        let inserted = matches!(edit, Edit::Insert(_));
+        let text = if let Some(kept) = self.kept.inputs.get(key) {
+            kept.entity.update(cx, |input, cx| {
+                match edit {
+                    Edit::Clear => input.set_text("", window, cx),
+                    Edit::Set(text) => input.set_text(text, window, cx),
+                    Edit::Insert(text) => input.insert(text, window, cx),
+                }
+                input.text(cx)
+            })
+        } else if let Some(kept) = self.kept.areas.get(key) {
+            kept.entity.update(cx, |area, cx| {
+                match edit {
+                    Edit::Clear => area.set_text("", window, cx),
+                    Edit::Set(text) => area.set_text(text, window, cx),
+                    Edit::Insert(text) => area.insert(text, window, cx),
+                }
+                area.text(cx)
+            })
+        } else {
             return false;
         };
-        let inserted = matches!(edit, Edit::Insert(_));
-        let text = kept.entity.update(cx, |input, cx| {
-            match edit {
-                Edit::Clear => input.set_text("", window, cx),
-                Edit::Set(text) => input.set_text(text, window, cx),
-                Edit::Insert(text) => input.insert(text, window, cx),
-            }
-            input.text(cx)
-        });
         if let Some(typing) = self.shared.typing.borrow_mut().get_mut(key) {
             typing.edited(text, inserted);
         }
@@ -90,6 +105,10 @@ impl Page {
         });
         cx.notify();
         true
+    }
+
+    pub fn toasts(&self) -> Option<Entity<Toasts>> {
+        self.kept.toasts.as_ref().map(|toasted| toasted.entity.clone())
     }
 
     pub fn input(&self, key: &str) -> Option<Entity<Input>> {

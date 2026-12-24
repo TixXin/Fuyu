@@ -1,4 +1,4 @@
-use fuyu_view::{Button, Input, Node, Row, Slider, Toggle};
+use fuyu_view::{Button, Input, Node, Row, Slider, Textarea, Toggle};
 
 pub(super) enum Found<'a> {
     Button(&'a Button, Option<(&'a str, &'a str)>),
@@ -6,6 +6,7 @@ pub(super) enum Found<'a> {
     Toggle(&'a Toggle),
     Slider(&'a Slider),
     Input(&'a Input, Option<(&'a str, &'a str)>),
+    Textarea(&'a Textarea, Option<(&'a str, &'a str)>),
     Other(&'a Node),
 }
 
@@ -22,6 +23,7 @@ pub(super) fn walk<'a>(node: &'a Node, row: Option<(&'a str, &'a str)>, see: &mu
             see(Found::Input(input, row));
             input.before.iter().chain(input.after.iter()).for_each(|child| walk(child, row, see));
         }
+        Node::Textarea(area) => see(Found::Textarea(area, row)),
         Node::Empty(empty) => {
             see(Found::Other(node));
             if let Some(button) = &empty.action {
@@ -34,6 +36,10 @@ pub(super) fn walk<'a>(node: &'a Node, row: Option<(&'a str, &'a str)>, see: &mu
             if list.total == 0 {
                 list.empty.iter().for_each(|child| walk(child, row, see));
             }
+        }
+        Node::Popover(popover) => {
+            walk(&popover.trigger, row, see);
+            walk(&popover.content, row, see);
         }
         _ => see(Found::Other(node)),
     }

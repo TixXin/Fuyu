@@ -1,0 +1,88 @@
+use serde::{Deserialize, Serialize};
+
+use crate::base::{Action, is_default};
+
+/// 图片框的宽高和图片对不上时怎么放。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Fit {
+    /// 铺满，多出来的裁掉。
+    #[default]
+    Cover,
+    /// 整张放全，可能留边。
+    Contain,
+}
+
+/// 圆角的档位。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Radius {
+    Small,
+    #[default]
+    Medium,
+    Large,
+    /// 两头全圆；方图就是圆图。
+    Pill,
+}
+
+/// 插件包里的一张图片。主程序按画多大去取缩略图，动图自己走。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Image {
+    /// 包内路径，例如 `assets/cover.png`。
+    pub asset: String,
+    /// 读屏名字，必须填。
+    pub name: String,
+    /// 宽除以高。不填就照图片本身的。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ratio: Option<f32>,
+    /// 宽多少，0 是撑满给它的地方。列表行里要填。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub width: u32,
+    /// 最高多少，0 是不限。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub tallest: u32,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub fit: Fit,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub radius: Radius,
+    /// 点图片。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on: Action,
+}
+
+/// 插件包里的一张图片，`name` 给读屏软件。
+pub fn image(asset: impl Into<String>, name: impl Into<String>) -> Image {
+    Image { asset: asset.into(), name: name.into(), ..Image::default() }
+}
+
+impl Image {
+    pub fn ratio(mut self, ratio: f32) -> Self {
+        self.ratio = Some(ratio);
+        self
+    }
+
+    pub fn width(mut self, width: u32) -> Self {
+        self.width = width;
+        self
+    }
+
+    pub fn tallest(mut self, tallest: u32) -> Self {
+        self.tallest = tallest;
+        self
+    }
+
+    pub fn contain(mut self) -> Self {
+        self.fit = Fit::Contain;
+        self
+    }
+
+    pub fn radius(mut self, radius: Radius) -> Self {
+        self.radius = radius;
+        self
+    }
+
+    pub fn on<T: Serialize>(mut self, act: T) -> Self {
+        self.on = Action::of(&act);
+        self
+    }
+}

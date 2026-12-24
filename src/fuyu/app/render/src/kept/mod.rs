@@ -1,17 +1,23 @@
+mod area;
 mod form;
 mod input;
 mod list;
+mod toast;
+mod viewer;
 
-use std::{collections::{HashMap, HashSet}, ops::Range};
+use std::{collections::{HashMap, HashSet}, ops::Range, rc::Rc};
 
 use app_kit::Live;
 use gpui::{AppContext, Context, Entity, SharedString, Window};
 
-use crate::{at::At, page::Page, walk::{Found, walk, walk_row}};
+use crate::{at::At, page::Page, walk::{Found, pop, walk, walk_row}};
 
-pub(crate) use form::{FormKept, FormKey};
+pub(crate) use form::{FormKept, FormKey, Typed};
 pub(crate) use input::{InputKept, Typing};
 pub(crate) use list::ListKept;
+use area::AreaKept;
+use toast::Toasted;
+use viewer::{ViewerKept, ViewerKey};
 
 #[derive(Default)]
 pub(crate) struct Kept {
@@ -19,6 +25,9 @@ pub(crate) struct Kept {
     pub forms: HashMap<FormKey, FormKept>,
     pub lists: HashMap<String, ListKept>,
     pub lives: HashMap<String, Entity<Live>>,
+    pub toasts: Option<Toasted>,
+    pub areas: HashMap<String, AreaKept>,
+    pub viewers: HashMap<ViewerKey, ViewerKept>,
 }
 
 pub(crate) enum Renew {
@@ -55,11 +64,29 @@ impl Page {
             walk_row(row, &mut |found| sources.push((found, Some(place.clone()), *new)));
         }
 
+        let mut popped = Vec::new();
+        for (found, row, new) in &sources {
+            if let Found::Popover(popover) = found {
+                let mut contents = Vec::new();
+                pop(popover, &mut contents);
+                popped.extend(contents.into_iter().map(|one| (one, row.clone(), *new)));
+            }
+        }
+        for (one, row, new) in &popped {
+            walk(&one.content, &mut |found| sources.push((found, row.clone(), *new)));
+        }
+        let popovers = popped.iter().map(|(one, _, _)| (one.of, Rc::clone(&one.content))).collect();
+        let mut toasts = Vec::new();
+
         let mut inputs = HashSet::new();
         let mut forms = HashSet::new();
         let mut lives = HashSet::new();
+        let mut areas = HashSet::new();
+        let mut viewers = HashSet::new();
         let mut counted = HashMap::<(Option<(SharedString, SharedString)>, String), usize>::new();
+        let mut shown = HashMap::<(Option<(SharedString, SharedString)>, String), usize>::new();
         self.shared.drawn.borrow_mut().forms.clear();
+        self.shared.drawn.borrow_mut().viewers.clear();
         for (found, row, new) in sources {
             let at = At { row: row.clone(), ..top.clone() };
             match found {
@@ -79,16 +106,41 @@ impl Page {
                     lives.insert(channel.to_owned());
                     self.kept.lives.entry(channel.to_owned()).or_insert_with(|| cx.new(|_| Live::default()));
                 }
-                Found::List(_) => {}
+                Found::Toast(toast) if row.is_none() => toasts.push(toast),
+                Found::Textarea(area) => {
+                    areas.insert(area.key.clone());
+                    self.keep_area(area, at, new, window, cx);
+                }
+                Found::Viewer(viewer) => {
+                    let ordinal = shown.entry((row.clone(), viewer.name.clone())).or_default();
+                    let key = ViewerKey { row, name: viewer.name.clone(), ordinal: *ordinal };
+                    *ordinal += 1;
+                    viewers.insert(key.clone());
+                    let entity = self.keep_viewer(key, viewer, &at, new, cx);
+                    self.shared.drawn.borrow_mut().viewers.insert(std::ptr::from_ref(viewer).addr(), entity);
+                }
+                Found::List(_) | Found::Popover(_) | Found::Toast(_) => {}
             }
         }
+        self.keep_toasts(&toasts, cx);
         self.kept.inputs.retain(|key, _| inputs.contains(key));
-        self.shared.typing.borrow_mut().retain(|key, _| inputs.contains(key));
-        self.kept.forms.retain(|key, _| forms.contains(key));
+        self.shared.typed.borrow_mut().retain(|one| forms.contains(&one.form));
+        self.kept.areas.retain(|key, _| areas.contains(key));
+        self.shared.typing.borrow_mut().retain(|key, _| inputs.contains(key) || areas.contains(key));
+        self.kept.viewers.retain(|key, _| viewers.contains(key));
+        self.kept.forms.retain(|key, kept| {
+            let stays = forms.contains(key);
+            if !stays {
+                kept.let_go();
+            }
+            stays
+        });
         self.kept.lives.retain(|channel, _| lives.contains(channel));
         let mut drawn = self.shared.drawn.borrow_mut();
         drawn.inputs = self.kept.inputs.iter().map(|(key, kept)| (key.clone(), kept.entity.clone())).collect();
         drawn.lists = self.kept.lists.iter().map(|(name, kept)| (name.clone(), kept.entity.clone())).collect();
         drawn.lives = self.kept.lives.clone();
+        drawn.popovers = popovers;
+        drawn.areas = self.kept.areas.iter().map(|(key, kept)| (key.clone(), kept.entity.clone())).collect();
     }
 }

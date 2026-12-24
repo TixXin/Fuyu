@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::{Button, Field, List, Node, Row};
+use crate::{Button, Field, List, Menu, MenuGroup, Node, Row};
 
 /// 一棵树最多多少个节点。列表里直接带的行也算。
 pub const NODE_LIMIT: usize = 500;
@@ -11,6 +11,8 @@ pub const DEPTH_LIMIT: usize = 12;
 pub const LIST_LIMIT: u32 = 100_000;
 /// 一次最多要多少行。
 pub const ROWS_PER_ASK: u32 = 60;
+/// 一个菜单最多多少项，子页里的也算。
+pub const MENU_LIMIT: usize = 100;
 
 /// 树为什么不能画。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,6 +26,9 @@ pub enum Broken {
     NestedList,
     /// 能点的东西没有读屏名字。
     Unnamed(&'static str),
+    TooManyItems,
+    /// 列表的行里放了提示条。
+    ToastInRow,
 }
 
 impl std::fmt::Display for Broken {
@@ -35,20 +40,46 @@ impl std::fmt::Display for Broken {
             Broken::DuplicateId(id) => write!(f, "同一处有两个一样的 id：{id}"),
             Broken::NestedList => write!(f, "列表的行里不能再放列表"),
             Broken::Unnamed(kind) => write!(f, "能点的{kind}没有读屏名字"),
+            Broken::TooManyItems => write!(f, "菜单超过 {MENU_LIMIT} 项"),
+            Broken::ToastInRow => write!(f, "列表的行里不能放提示条"),
         }
     }
 }
 
 impl std::error::Error for Broken {}
 
+fn menu(menu: &Menu) -> Result<(), Broken> {
+    items(&menu.groups, 1, &mut BTreeSet::new())
+}
+
+fn items<'a>(groups: &'a [MenuGroup], depth: usize, seen: &mut BTreeSet<&'a str>) -> Result<(), Broken> {
+    if depth > DEPTH_LIMIT {
+        return Err(Broken::TooDeep);
+    }
+    for item in groups.iter().flat_map(|group| &group.items) {
+        if item.label.is_empty() {
+            return Err(Broken::Unnamed("菜单项"));
+        }
+        if !seen.insert(&item.id) {
+            return Err(Broken::DuplicateId(item.id.clone()));
+        }
+        if seen.len() > MENU_LIMIT {
+            return Err(Broken::TooManyItems);
+        }
+        items(&item.inside, depth + 1, seen)?;
+    }
+    Ok(())
+}
+
 struct Walk {
     nodes: usize,
     ids: BTreeSet<String>,
+    toasts: BTreeSet<String>,
 }
 
 /// 检查一棵树能不能画。字节上限另在收到 JSON 时查。
 pub fn check(root: &Node) -> Result<(), Broken> {
-    Walk { nodes: 0, ids: BTreeSet::new() }.node(root, 1, false)
+    Walk { nodes: 0, ids: BTreeSet::new(), toasts: BTreeSet::new() }.node(root, 1, false)
 }
 
 /// 检查按范围要回来的行。
@@ -56,7 +87,7 @@ pub fn check_rows(rows: &[Row]) -> Result<(), Broken> {
     if rows.len() > ROWS_PER_ASK as usize {
         return Err(Broken::TooManyRows);
     }
-    let mut walk = Walk { nodes: 0, ids: BTreeSet::new() };
+    let mut walk = Walk { nodes: 0, ids: BTreeSet::new(), toasts: BTreeSet::new() };
     unique(rows.iter().map(|row| row.id.as_str()))?;
     rows.iter().try_for_each(|row| walk.row(row, 1))
 }
@@ -93,6 +124,7 @@ impl Walk {
         self.maybe(row.extra.as_deref(), depth + 1, true)?;
         self.all(&row.trail, depth + 1, true)?;
         row.buttons.iter().try_for_each(|button| self.button(button))?;
+        row.menu.as_deref().map_or(Ok(()), menu)?;
         self.all(&row.children, depth + 1, true)
     }
 
@@ -136,6 +168,13 @@ impl Walk {
             Node::Select(select) => unique(select.options.iter().map(|option| option.id.as_str())),
             Node::Tabs(tabs) => unique(tabs.items.iter().map(|tab| tab.id.as_str())),
             Node::Slider(slider) if slider.name.is_empty() => Err(Broken::Unnamed("滑条")),
+            Node::Textarea(area) => {
+                if area.name.is_empty() {
+                    return Err(Broken::Unnamed("输入框"));
+                }
+                self.id(&area.key)
+            }
+            Node::Viewer(viewer) if viewer.name.is_empty() => Err(Broken::Unnamed("看图框")),
             Node::Input(input) => {
                 if input.name.is_empty() {
                     return Err(Broken::Unnamed("输入框"));
@@ -153,6 +192,20 @@ impl Walk {
                 fields.iter().try_for_each(|_| self.count())
             }
             Node::List(list) => self.list(list, depth, in_row),
+            Node::Image(image) if image.name.is_empty() => Err(Broken::Unnamed("图片")),
+            Node::Menu(made) => menu(made),
+            Node::Popover(popover) => {
+                if popover.name.is_empty() {
+                    return Err(Broken::Unnamed("弹层"));
+                }
+                self.node(&popover.trigger, depth + 1, in_row)?;
+                self.node(&popover.content, depth + 1, in_row)
+            }
+            Node::Toast(_) if in_row => Err(Broken::ToastInRow),
+            Node::Toast(toast) if toast.text.is_empty() => Err(Broken::Unnamed("提示条")),
+            Node::Toast(toast) => {
+                if self.toasts.insert(toast.id.clone()) { Ok(()) } else { Err(Broken::DuplicateId(toast.id.clone())) }
+            }
             _ => Ok(()),
         }
     }

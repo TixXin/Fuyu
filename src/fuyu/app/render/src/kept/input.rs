@@ -14,9 +14,9 @@ pub(crate) struct InputKept {
 }
 
 pub(crate) struct Typing {
-    row: Option<(SharedString, SharedString)>,
-    on: view::Action,
-    send: view::SendWhen,
+    pub(crate) row: Option<(SharedString, SharedString)>,
+    pub(crate) on: view::Action,
+    pub(crate) send: view::SendWhen,
     kind: view::InputKind,
     first: SharedString,
     told: Option<SharedString>,
@@ -34,6 +34,10 @@ fn finished(kind: view::InputKind, text: &str) -> bool {
 }
 
 impl Typing {
+    pub(crate) fn new(row: Option<(SharedString, SharedString)>, on: view::Action, send: view::SendWhen, kind: view::InputKind, first: SharedString) -> Self {
+        Self { row, on, send, kind, now: first.clone(), first, told: None, behind: None }
+    }
+
     fn known(&self) -> &SharedString {
         self.told.as_ref().unwrap_or(&self.first)
     }
@@ -79,6 +83,7 @@ impl Shared {
         for (key, text) in pending {
             self.say(&key, None, text);
         }
+        self.hand_over_forms();
     }
 }
 
@@ -136,13 +141,13 @@ impl Page {
         let heard = cx.subscribe(&entity, move |page, _, sent: &InputSent, _| page.hear_input(&key, sent));
         let key = made.key.clone();
         let seen = cx.observe(&entity, move |page, input, cx| page.watch_input(&key, input.read(cx).text(cx)));
-        let typing = Typing { row: at.row, on: made.on.clone(), send: made.send, kind: made.kind, now: first.clone(), first, told: None, behind: None };
+        let typing = Typing::new(at.row, made.on.clone(), made.send, made.kind, first);
         self.shared.typing.borrow_mut().insert(made.key.clone(), typing);
         let kept = InputKept { entity, submit: made.submit.clone(), _heard: [heard, seen] };
         self.kept.inputs.insert(made.key.clone(), kept);
     }
 
-    fn watch_input(&mut self, key: &str, text: SharedString) {
+    pub(super) fn watch_input(&mut self, key: &str, text: SharedString) {
         let back = self.shared.typing.borrow_mut().get_mut(key).is_some_and(|typing| {
             typing.now = text.clone();
             typing.behind.as_ref() == Some(&text) && *typing.known() != text
@@ -153,27 +158,30 @@ impl Page {
     }
 
     fn hear_input(&mut self, key: &str, sent: &InputSent) {
-        let Some(kept) = self.kept.inputs.get(key) else {
+        let Some(submit) = self.kept.inputs.get(key).map(|kept| kept.submit.clone()) else {
             return;
         };
-        let (InputSent::Text(text) | InputSent::Entered(text)) = sent;
+        match sent {
+            InputSent::Text(text) => self.hear_typed(key, text, false, &submit),
+            InputSent::Entered(text) => self.hear_typed(key, text, true, &submit),
+        }
+    }
+
+    pub(super) fn hear_typed(&mut self, key: &str, text: &SharedString, entered: bool, submit: &view::Action) {
         let Some((told, send)) = self.shared.typing.borrow_mut().get_mut(key).map(|typing| {
             typing.behind = None;
             (typing.told.as_ref() == Some(text), typing.send)
         }) else {
             return;
         };
-        match sent {
-            InputSent::Text(_) if !told => self.shared.say(key, None, text.clone()),
-            InputSent::Entered(_) if !kept.submit.is_empty() => {
-                if let Some(typing) = self.shared.typing.borrow_mut().get_mut(key) {
-                    typing.told = Some(text.clone());
-                }
-                self.shared.hand_over();
-                self.shared.say(key, Some(&kept.submit), text.clone());
+        if entered && !submit.is_empty() {
+            if let Some(typing) = self.shared.typing.borrow_mut().get_mut(key) {
+                typing.told = Some(text.clone());
             }
-            InputSent::Entered(_) if send == view::SendWhen::Enter || !told => self.shared.say(key, None, text.clone()),
-            InputSent::Text(_) | InputSent::Entered(_) => {}
+            self.shared.hand_over();
+            self.shared.say(key, Some(submit), text.clone());
+        } else if !told || (entered && send == view::SendWhen::Enter) {
+            self.shared.say(key, None, text.clone());
         }
     }
 }

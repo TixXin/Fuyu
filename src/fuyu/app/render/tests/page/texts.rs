@@ -1,0 +1,174 @@
+use app_render::{Event, Page};
+use fuyu_api::Edit;
+use fuyu_view::{Control, DiffRow, Field, List, Node, Section, SendWhen, button, code, column, diff, diff_rows, form, markdown, row_item, textarea, viewer};
+use gpui::{Entity, Modifiers, Role, TestAppContext, VisualTestContext, point, px};
+use serde_json::json;
+
+use crate::support::{Seen, act, set, show};
+
+fn type_in(cx: &mut VisualTestContext, name: &str, words: &str) {
+    cx.press(Role::MultilineTextInput, name);
+    cx.simulate_input(words);
+}
+
+fn edit(page: &Entity<Page>, cx: &mut VisualTestContext, key: &str, edit: Edit) -> bool {
+    let made = cx.update(|window, cx| page.update(cx, |page, cx| page.edit(key, edit, window, cx)));
+    cx.run_until_parked();
+    made
+}
+
+fn words(value: &str) -> serde_json::Value {
+    act("words", value)
+}
+
+#[gpui::test]
+fn words_in_a_text_area_reach_the_plugin_before_a_button_clicked_at_once(cx: &mut TestAppContext) {
+    let tree = column([Node::from(textarea("note", "备注").on("words")), button("保存").on("save").into()]);
+    let (_, told, cx) = show(cx, tree);
+    type_in(cx, "备注", "第一句");
+    assert!(told.take().is_empty());
+    cx.press(Role::Button, "保存");
+    assert_eq!(told.take(), [words("第一句"), json!({ "action": "\"save\"" })]);
+    cx.wait(1_000);
+    assert!(told.take().is_empty());
+    type_in(cx, "备注", "！");
+    cx.wait(1_000);
+    assert_eq!(told.take(), [words("第一句！")]);
+}
+
+#[gpui::test]
+fn a_text_area_submits_and_the_plugin_edits_it(cx: &mut TestAppContext) {
+    let area = textarea("say", "回复").send(SendWhen::Enter).on("words").submit("send");
+    let (page, told, cx) = show(cx, column([area.clone()]));
+    type_in(cx, "回复", "好的");
+    cx.wait(1_000);
+    assert!(told.take().is_empty());
+    cx.keys("enter");
+    assert_eq!(told.take(), [act("send", "好的")]);
+    set(&page, cx, column([area]));
+    assert_eq!(cx.need(Role::MultilineTextInput, "回复").value(), Some("好的"));
+    assert!(edit(&page, cx, "say", Edit::Set("换掉".into())));
+    assert_eq!(cx.need(Role::MultilineTextInput, "回复").value(), Some("换掉"));
+    assert!(edit(&page, cx, "say", Edit::Clear));
+    assert_eq!(cx.need(Role::MultilineTextInput, "回复").value().unwrap_or_default(), "");
+    set(&page, cx, column([button("空的")]));
+    assert!(!edit(&page, cx, "say", Edit::Clear));
+}
+
+#[gpui::test]
+fn a_text_area_inside_a_row_says_which_row(cx: &mut TestAppContext) {
+    let row = row_item("r", "行").extra(textarea("in-row", "批注").send(SendWhen::Every).on("words"));
+    let (_, told, cx) = show(cx, column([List::of("l", [row])]));
+    type_in(cx, "批注", "好");
+    assert_eq!(told.take().last(), Some(&json!({ "action": "\"words\"", "list": "l", "row": "r", "value": "好" })));
+}
+
+#[gpui::test]
+fn a_picture_viewer_loads_from_the_plugin_and_tells_turns(cx: &mut TestAppContext) {
+    let tree = column([viewer("art/big.png", "原图").height(300).on_turn("turned")]);
+    let (page, told, cx) = show(cx, tree.clone());
+    let asked = crate::widgets::pictures(cx);
+    assert!(asked.borrow().iter().any(|key| key == "plug/art/big.png"), "{:?}", asked.borrow());
+    cx.need(Role::Image, "原图");
+    cx.press(Role::Button, "向右转");
+    assert_eq!(told.take(), [act("turned", 1)]);
+    set(&page, cx, tree);
+    cx.press(Role::Button, "向右转");
+    assert_eq!(told.take(), [act("turned", 2)]);
+}
+
+#[gpui::test]
+fn code_and_changes_are_read_out(cx: &mut TestAppContext) {
+    let made = column([
+        Node::from(code("fn main() {}").language("rust")),
+        diff("甲\n乙\n", "甲\n丙\n").name("a.txt").into(),
+        diff_rows([DiffRow::Skipped(3), DiffRow::Added { new: 4, text: "丁".into() }]).name("b.txt").into(),
+    ]);
+    let (_, _, cx) = show(cx, made);
+    cx.need(Role::Code, "fn main() {}");
+    let labels: Vec<_> = cx.nodes().iter().filter_map(|node| node.label().map(str::to_owned)).collect();
+    for wanted in ["a.txt", "乙", "丙", "b.txt", "丁"] {
+        assert!(labels.iter().any(|label| label.contains(wanted)), "{wanted}: {labels:?}");
+    }
+}
+
+#[gpui::test]
+fn a_link_in_markdown_is_handed_to_the_host(cx: &mut TestAppContext) {
+    let links = std::rc::Rc::<std::cell::RefCell<Vec<String>>>::default();
+    let given = std::rc::Rc::clone(&links);
+    let cx = {
+        let made = cx.add_window_view(move |window, cx| {
+            app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx);
+            let mut page = Page::new(move |event| {
+                if let Event::Link(url) = event {
+                    given.borrow_mut().push(url);
+                }
+            });
+            page.set(column([markdown("[一个很长很长很长很长的链接](https://a.example/)")]).into(), window, cx);
+            page
+        });
+        made.1
+    };
+    cx.run_until_parked();
+    cx.redraw();
+    cx.simulate_click(point(px(20.0), px(10.0)), Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(*links.borrow(), ["https://a.example/"]);
+}
+
+fn settings(shortcut: &str) -> Node {
+    let rows = vec![
+        Field::new("open", "打开", Control::Shortcut { value: shortcut.into(), trouble: String::new() }),
+        Field::new("about", "简介", Control::Long { value: String::new(), placeholder: String::new(), lines: 4 }),
+    ];
+    column([form([Section { rows, ..Section::default() }]).on("changed").listening("listening")]).into()
+}
+
+#[gpui::test]
+fn a_form_records_a_shortcut_and_takes_long_text(cx: &mut TestAppContext) {
+    let (page, told, cx) = show(cx, settings("Ctrl+K"));
+    let listening = |on: bool| json!({ "action": "\"listening\"", "row": "open", "value": on });
+    cx.press(Role::Button, "打开, Ctrl+K");
+    assert_eq!(told.take(), [listening(true)]);
+    cx.keys("ctrl-alt-t");
+    assert_eq!(told.take(), [listening(false), json!({ "action": "\"changed\"", "row": "open", "value": "Ctrl+Alt+T" })]);
+    set(&page, cx, settings("Ctrl+Alt+T"));
+    cx.press(Role::Button, "打开, Ctrl+Alt+T");
+    told.take();
+    set(&page, cx, column([button("别的")]));
+    assert_eq!(told.take(), [listening(false)]);
+    set(&page, cx, settings(""));
+    type_in(cx, "简介", "你好");
+    cx.wait(1_000);
+    assert_eq!(told.take(), [json!({ "action": "\"changed\"", "row": "about", "value": "你好" })]);
+}
+
+fn named(value: &str) -> Node {
+    let rows = vec![
+        Field::new("name", "名字", Control::Text { value: value.into(), placeholder: String::new() }),
+        Field::new("go", "动手", Control::Button { label: "开始".into() }),
+    ];
+    column([Node::from(form([Section { rows, ..Section::default() }]).on("changed")), button("保存").on("save").into()]).into()
+}
+
+#[gpui::test]
+fn words_in_a_form_reach_the_plugin_before_a_button_clicked_at_once(cx: &mut TestAppContext) {
+    let (page, told, cx) = show(cx, named(""));
+    let changed = |value: &str| json!({ "action": "\"changed\"", "row": "name", "value": value });
+    cx.press(Role::TextInput, "名字");
+    cx.simulate_input("阿屿");
+    assert!(told.take().is_empty());
+    cx.press(Role::Button, "保存");
+    assert_eq!(told.take(), [changed("阿屿"), json!({ "action": "\"save\"" })]);
+    cx.wait(1_000);
+    assert!(told.take().is_empty());
+    set(&page, cx, named("阿屿"));
+    cx.press(Role::TextInput, "名字");
+    cx.simulate_input("！");
+    cx.press(Role::Button, "开始");
+    cx.wait(1_000);
+    let sent = told.take();
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    assert_eq!(sent[1], json!({ "action": "\"changed\"", "row": "go" }));
+    assert!(sent[0]["value"].as_str().is_some_and(|value| value.contains('！')), "{sent:?}");
+}

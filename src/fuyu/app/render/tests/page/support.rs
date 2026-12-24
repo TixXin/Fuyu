@@ -4,8 +4,8 @@ use app_kit::{Spec, Theme, install, stage};
 use app_render::{Event, Page};
 use fuyu_view::Node;
 use gpui::{
-    AppContext, Context, Entity, IntoElement, KeyUpEvent, Keystroke, Modifiers, Render, Role, TestAppContext, VisualTestContext, Window, accesskit,
-    point, px, size,
+    AppContext, Context, Entity, IntoElement, KeyUpEvent, Keystroke, Modifiers, ParentElement, Render, Role, Styled, TestAppContext, VisualTestContext,
+    Window, accesskit, div, point, px, size,
 };
 use serde_json::{Value, json};
 
@@ -15,7 +15,8 @@ struct Root {
 
 impl Render for Root {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        stage(Theme::of(cx), self.page.clone())
+        let toasts = self.page.read(cx).toasts();
+        stage(Theme::of(cx), div().relative().size_full().child(self.page.clone()).children(toasts))
     }
 }
 
@@ -45,7 +46,7 @@ pub fn show(cx: &mut TestAppContext, tree: impl Into<Node>) -> (Entity<Page>, To
     let told = Told::default();
     let given = told.clone();
     cx.update(|cx| install(Theme::new(&Spec::default()), cx));
-    let (root, cx) = cx.add_window_view(|_, cx| Root { page: cx.new(|_| Page::new(move |event| given.0.borrow_mut().push(plain(event)))) });
+    let (root, cx) = cx.add_window_view(|_, cx| Root { page: cx.new(|_| Page::new(move |event| given.0.borrow_mut().push(plain(event))).pictures(|path| Some(format!("plug/{path}").into()))) });
     cx.simulate_resize(size(px(420.0), px(800.0)));
     cx.simulate_accessibility_activation();
     let page = cx.update(|_, cx| root.read(cx).page.clone());

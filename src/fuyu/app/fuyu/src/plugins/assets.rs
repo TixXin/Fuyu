@@ -4,6 +4,7 @@ use std::{
 };
 
 use app_kernel::Kernel;
+use gpui::SharedString;
 
 const MOST: u64 = 1 << 20;
 
@@ -13,8 +14,17 @@ fn inside(folder: &Path, path: &str) -> Option<PathBuf> {
     plain.then(|| folder.join(relative))
 }
 
+fn folder(kernel: &Kernel, plugin: &str) -> Option<PathBuf> {
+    kernel.plugins().into_iter().find(|one| *one.id == *plugin).map(|one| one.folder)
+}
+
+pub fn pictures(kernel: &Kernel, plugin: &str) -> impl Fn(&str) -> Option<SharedString> + 'static {
+    let folder = folder(kernel, plugin);
+    move |path| inside(folder.as_deref()?, path)?.into_os_string().into_string().ok().map(SharedString::from)
+}
+
 pub fn of(kernel: &Kernel, plugin: &str) -> impl Fn(&str) -> Option<Arc<[u8]>> + 'static {
-    let folder = kernel.plugins().into_iter().find(|one| *one.id == *plugin).map(|one| one.folder);
+    let folder = folder(kernel, plugin);
     move |path| {
         let file = inside(folder.as_deref()?, path)?;
         let small = std::fs::metadata(&file).is_ok_and(|meta| meta.is_file() && meta.len() <= MOST);

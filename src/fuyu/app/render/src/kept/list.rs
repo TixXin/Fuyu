@@ -1,15 +1,28 @@
-use std::{collections::{BTreeMap, HashSet}, rc::Rc};
+use std::{cell::RefCell, collections::{BTreeMap, HashMap, HashSet}, rc::Rc};
 
-use app_kit::{Draw, Size, list::{Group, List, ListDone, ListEvent, ListSpec, Row, Ways}, stack::Stack};
+use app_kit::{Draw, Size, list::{Group, List, ListDone, ListEvent, ListSpec, Row, RowMenu, Ways}, stack::Stack};
 use fuyu_view as view;
 use serde_json::Value as Json;
 use gpui::{AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, SharedString, Subscription, Window, div};
 
-use crate::{at::At, convert, draw, event::Event, page::Page, walk::{Found, stateful, walk}};
+use crate::{at::At, convert, draw, event::Event, page::Page, walk::{Found, pop, stateful, walk}};
 
 pub(crate) struct Held {
     pub row: Rc<view::Row>,
     pub stateful: bool,
+}
+
+type Menus = Rc<RefCell<HashMap<SharedString, Rc<view::Row>>>>;
+
+fn owner(menus: &Menus, rows: &[SharedString]) -> Option<Rc<view::Row>> {
+    let menus = menus.borrow();
+    rows.iter().find_map(|id| menus.get(id).cloned())
+}
+
+fn row_menu(menus: Menus, at: At) -> RowMenu {
+    Rc::new(move |rows, _, cx| {
+        owner(&menus, rows).and_then(|row| row.menu.as_deref().map(|menu| draw::menu_spec(menu, &at, cx))).unwrap_or_default()
+    })
 }
 
 pub(crate) struct ListKept {
@@ -18,6 +31,9 @@ pub(crate) struct ListKept {
     pub empty: Option<Rc<view::Node>>,
     spec: ListSpec,
     wants: Wants,
+    ways: Ways,
+    menus: Menus,
+    menued: bool,
     _heard: [Subscription; 2],
 }
 
@@ -25,6 +41,8 @@ struct Wants {
     many: bool,
     pick: view::Action,
     sort: view::Action,
+    rename: view::Action,
+    peek: view::Action,
 }
 
 fn picked<'a>(ids: impl IntoIterator<Item = &'a SharedString>) -> Option<Json> {
@@ -76,21 +94,47 @@ impl ListKept {
             let stateful = stateful(&made);
             let made = Rc::new(made);
             drawn.push(row(name, &made, top));
+            let id = SharedString::from(made.id.clone());
+            if made.menu.is_some() {
+                self.menus.borrow_mut().insert(id, Rc::clone(&made));
+            } else {
+                self.menus.borrow_mut().remove(&id);
+            }
             self.rows.insert(place, Held { row: made, stateful });
         }
         let end = from + drawn.len();
+        if self.menued == self.menus.borrow().is_empty() {
+            self.arm(top, cx);
+        }
         self.entity.update(cx, |list, cx| list.put_rows(from, drawn, cx));
         end
+    }
+
+    fn arm(&mut self, top: &At, cx: &mut Context<Page>) {
+        let mut ways = self.ways.clone();
+        self.menued = !self.menus.borrow().is_empty();
+        if self.menued {
+            ways.menu = Some(row_menu(Rc::clone(&self.menus), top.clone()));
+        }
+        self.entity.update(cx, |list, cx| list.set_ways(ways, cx));
     }
 }
 
 impl Page {
-    pub(crate) fn keep_lists(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn keep_lists(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let top = At::top(&self.shared);
         let tree = self.tree.clone();
         let mut lists = Vec::new();
+        let mut popped = Vec::new();
         if let Some(tree) = &tree {
-            walk(tree, &mut |found| {
+            walk(tree, &mut |found| match found {
+                Found::List(list) => lists.push(list),
+                Found::Popover(popover) => pop(popover, &mut popped),
+                _ => {}
+            });
+        }
+        for one in &popped {
+            walk(&one.content, &mut |found| {
                 if let Found::List(list) = found {
                     lists.push(list);
                 }
@@ -119,26 +163,32 @@ impl Page {
             };
             let total = spec.total;
             let many = made.selection == view::Selection::Multi;
-            let ways = Ways { many, sorts: made.sorts, digits: made.digits.map(|first| first as usize), ..Ways::default() };
-            let wants = Wants { many, pick: made.on_pick.clone(), sort: made.on_sort.clone() };
+            let ways = Ways { many, sorts: made.sorts, digits: made.digits.map(|first| first as usize), renames: made.renames, peeks: made.peeks, ..Ways::default() };
+            let badges: HashMap<SharedString, SharedString> = made.groups.iter().filter_map(|group| Some((group.id.clone().into(), group.badge.clone()?.into()))).collect();
+            let wants = Wants { many, pick: made.on_pick.clone(), sort: made.on_sort.clone(), rename: made.on_rename.clone(), peek: made.on_peek.clone() };
             if let Some(kept) = self.kept.lists.get_mut(&made.id) {
                 kept.spec = spec.clone();
                 kept.empty = empty;
                 kept.rows.retain(|place, _| *place < total);
                 kept.wants = wants;
-                kept.entity.update(cx, |list, cx| {
-                    list.respec(spec, cx);
-                    list.set_ways(ways, cx);
-                });
+                kept.ways = ways;
+                *kept.menus.borrow_mut() = kept.rows.values().filter(|held| held.row.menu.is_some()).map(|held| (held.row.id.clone().into(), Rc::clone(&held.row))).collect();
+                kept.entity.update(cx, |list, cx| list.respec(spec, cx));
+                kept.entity.update(cx, |list, cx| list.set_badges(badges, cx));
+                kept.arm(&top, cx);
             } else {
                 let given = spec.clone();
                 let entity = cx.new(|cx| List::new(given, cx));
-                entity.update(cx, |list, cx| list.set_ways(ways, cx));
+                entity.update(cx, |list, cx| {
+                    list.set_ways(ways.clone(), cx);
+                    list.set_badges(badges, cx);
+                });
                 let id = name.clone();
                 let heard = cx.subscribe(&entity, move |page, _, event: &ListEvent, _| page.hear_list(&id, event));
                 let id = name.clone();
-                let done = cx.subscribe(&entity, move |page, _, event: &ListDone, _| page.hear_done(&id, event));
-                self.kept.lists.insert(made.id.clone(), ListKept { entity, rows: BTreeMap::new(), empty, spec, wants, _heard: [heard, done] });
+                let done = cx.subscribe_in(&entity, window, move |page, list, event: &ListDone, window, cx| page.hear_done(&id, list, event, window, cx));
+                let kept = ListKept { entity, rows: BTreeMap::new(), empty, spec, wants, ways, menus: Menus::default(), menued: false, _heard: [heard, done] };
+                self.kept.lists.insert(made.id.clone(), kept);
             }
             if let Some(kept) = self.kept.lists.get_mut(&made.id)
                 && !made.rows.is_empty()
@@ -164,7 +214,7 @@ impl Page {
         true
     }
 
-    fn hear_done(&mut self, name: &SharedString, event: &ListDone) {
+    fn hear_done(&mut self, name: &SharedString, entity: &Entity<List>, event: &ListDone, window: &mut Window, cx: &mut Context<Self>) {
         let Some(kept) = self.kept.lists.get(name.as_ref()) else { return };
         let (at, list) = (At::top(&self.shared), Some(name.to_string()));
         match event {
@@ -173,6 +223,18 @@ impl Page {
                 let before = before.as_ref().map_or(Json::Null, |before| Json::String(before.to_string()));
                 at.tell(&kept.wants.sort, list, Some(id.to_string()), Some(before));
             }
+            ListDone::Menu { rows, item } => {
+                let Some(row) = owner(&kept.menus, rows) else { return };
+                let Some(item) = row.menu.as_ref().and_then(|menu| menu.find(|one| one.id == item.as_ref())) else { return };
+                if item.renames {
+                    let id = SharedString::from(row.id.clone());
+                    entity.update(cx, |entity, cx| entity.rename(&id, window, cx));
+                } else {
+                    at.tell(&item.on, list, rows.first().map(ToString::to_string), picked(rows));
+                }
+            }
+            ListDone::Rename { id, name } => at.tell(&kept.wants.rename, list, Some(id.to_string()), Some(Json::String(name.to_string()))),
+            ListDone::Peek { id, on } => at.tell(&kept.wants.peek, list, Some(id.to_string()), Some(Json::Bool(*on))),
             _ => {}
         }
     }

@@ -175,6 +175,49 @@ empty("正在加载").kind(EmptyKind::Loading)
 empty("没取到").kind(EmptyKind::Failed)
 ```
 
+### 图片
+
+```rust
+image("assets/cover.png", "封面")
+image("assets/cover.png", "封面").width(80).ratio(1.0).radius(Radius::Pill).on(Act::Open)
+image("assets/shot.jpg", "截图").contain().tallest(200)
+```
+
+- 第一个参数是**插件包里**的路径，和 `IconSource::Asset` 一样；只认 png、jpg、webp、gif（会动）、svg、bmp，一张最多 16 MB。数据目录里的文件、网上的图现在放不了。
+- 第二个参数是读屏名字，必须填。
+- 不填 `.width` 就撑满给它的地方。**放在列表行里（`.lead`、`.trail`）要填宽**，不然没有地方可画。
+- 不填 `.ratio` 照图片本身的。默认铺满、多出来的裁掉；`.contain()` 整张放全。
+- `Radius` 有 `Small`、`Medium`（默认）、`Large`、`Pill`。
+- 要打进包里的图片放 `assets/`。
+
+### 看图框
+
+能缩放、拖动、旋转着看的一张图，图同样是包里的：
+
+```rust
+viewer("assets/map.png", "地图").height(360).on_turn(Act::Turned)
+viewer("assets/shot.png", "截图").words([Overlay { text: "确定".into(), x: 40.0, y: 30.0, width: 120.0, height: 36.0, ..Overlay::default() }])
+```
+
+- `.height(…)` 是框高，默认 240；宽撑满。名字必填。
+- `.words(…)` 在图上盖字（译文一类），位置按图片自己的像素算；`.words_opacity(…)`、`.opacity(…)` 是 0 到 1；`back`、`front` 写 `#rrggbb`。
+- `.bare()` 不画底下那排按钮。
+- 用户转了方向发 `.on_turn(…)`，`cx.value::<u8>()` 是顺时针转了几个直角。缩放和拖动主程序自己记，不通知。
+
+### 代码、改动、Markdown
+
+```rust
+code(source).language("rust").lines(20)
+diff(before, after).name("src/lib.rs").language("rust").lines(40)
+diff_rows([DiffRow::Skipped(12), DiffRow::Removed { old: 13, text: "a".into() }, DiffRow::Added { new: 13, text: "b".into() }])
+markdown(answer).writing(self.streaming).lines(8)
+```
+
+- `code`：带复制按钮。超过 `.lines` 折起来，`0` 不折；默认长行折行，`.nowrap()` 改成横着滚。
+- `diff`：给前后全文主程序自己比；已经有现成的行就用 `diff_rows`，行号从 1 起。
+- `markdown`：还在往后写时开 `.writing(true)`，写了一半的记号也画得像样。链接只有 `http`、`https`、`mailto` 能点，点了主程序打开，插件不用管。不认 HTML。**里面的图片现在画不出来**，主程序也不会替你上网去取。
+- 一棵树写成 JSON 最多 256 KB，长内容要自己截。
+
 ### 按钮
 
 ```rust
@@ -287,6 +330,19 @@ impl Plugin for Days {
 
 `cx.edit` 改框里的字不会触发 `on`，状态要自己一起清。
 
+多行的用 `textarea`：
+
+```rust
+textarea("note", "备注").value(self.note.as_str()).on(Act::Note)
+textarea("say", "回复").send(SendWhen::Enter).lines(1, 6).history().submit(Act::Send)
+```
+
+- 第一个参数和 `input` 的 key 是同一套，不能重。`.value()` 同样只是初值，要改用 `cx.edit`。
+- `.on(…)` 按 `.send(…)` 交字，和单行框一样，打完立刻点按钮也是字先到。
+- `.submit(…)`：`SendWhen::Enter` 时按回车交（Shift+回车换行），其余时候按 Ctrl+回车交。
+- `.lines(最少, 最多)` 默认 2 到 8 行；`.history()`、`.autofocus()`、`.max_chars(…)`、`.disabled(…)`。
+- 现在还不能贴图片、拖图片进来。
+
 ### 表单
 
 ```rust
@@ -301,9 +357,16 @@ form([Section {
 .on(Act::Form)
 ```
 
-动作里 `cx.row()` 是改的那一行的 `key`，`cx.value()` 是新值。`Control` 还有 `Slider`、`Choice`、`Multi`、`Select`、`Text`、`List`、`Status`、`Button`。
+动作里 `cx.row()` 是改的那一行的 `key`，`cx.value()` 是新值。`Control` 还有 `Slider`、`Choice`、`Multi`、`Select`、`Text`、`Long`（多行文字）、`Shortcut`（录快捷键）、`List`、`Status`、`Button`。
 
-表单里的文字框和数字框也是停手才交，但**不会**抢在按钮前面：打完立刻点表单外的按钮，按钮的动作可能先到。按钮要用到框里的字时，用上面的 `input`。
+`Shortcut { value, trouble }` 交回的写法和 `hotkey/v1` 一样，空字符串是清掉了。被别的程序占了就把原因写进 `trouble`。自己注册了全局快捷键的插件，录键时要先撤掉，不然按到的键录不进来：
+
+```rust
+form(sections).on(Act::Form).listening(Act::Listening)
+// Act::Listening：cx.row() 是哪一行，cx.value::<bool>() 是开始还是结束
+```
+
+表单里的文字框和数字框也是停手才交；打完立刻点按钮（表单里外都一样），字先到，按钮后到，同一个值不会交两次。
 
 只是让用户配置插件的话，不用画表单：写在清单的 `settings` 里就有设置页。
 
@@ -322,11 +385,77 @@ List::of("todos", self.todos.iter().map(|todo| {
 
 - 第一个参数是列表的 id，行的第一个参数是行的 id，都要唯一且不随顺序变。
 - 一行有：`.lead`（左边一块）、标题、`.meta`（第二行）、`.extra`（第三行）、`.trail`（右边）、`.button`（移上去才出现）、`.on`（点整行）。
-- 分组用 `.group(组 id, 标题, 行数)`，各组行数加起来等于总行数。
+- 分组用 `.group(组 id, 标题, 行数)`，各组行数加起来等于总行数。组头标题后面默认写行数；要写别的接 `.group_badge(组 id, "50+")`，空字符串什么都不写。
 - 行多时只报总数：`list("log", self.log.len() as u32)`，再实现 `rows`，一次最多 60 行。只有行变了可以 `cx.rows_changed(&surface, "log")`。
 - `.selection(Selection::Multi, Act::Picked)` 多选（`Selection::Single` 是单选）。选中一变就发这个动作，`cx.value()` 是选中的行 id 数组。
 - `.sorts(Act::Moved)` 能在组里拖动排序。放下时 `cx.row()` 是拖的行，`cx.value()` 是现在排在它前面那一行的 id，排到组尾是 `null`。顺序要自己存，下次按新顺序给。
 - `.digits(0)` 按 1–9 直接按行，参数是“1”对应第几行（从 0 起）。
+- `.renames(Act::Renamed)` 能就地改名（F2，或行菜单里带 `.renames()` 的项）。改完时 `cx.row()` 是那一行，`cx.value::<String>()` 是新名字；自己改状态，不改就还是旧名字。没改字、按了 Esc 都不发。
+- `.peeks(Act::Peek)` 能按住空格看一行。按住时发一次（`cx.value()` 是 `true`），松开或焦点离开再发一次（`false`），`cx.row()` 是那一行。看什么由插件画在页上。轻敲空格还是照常选或点这一行。
+
+### 菜单
+
+```rust
+menu("更多操作", [
+    menu_item("wrap", "自动换行").checked(self.wrap).stays().on(Act::Wrap),
+    menu_item("export", "导出").icon("download").shortcut("Ctrl+E").on(Act::Export),
+])
+.group("危险", [menu_item("clear", "全部清空").danger().disabled(self.is_empty()).on(Act::Clear)])
+```
+
+单独放在树里就是一个「更多」按钮，点开是这张菜单。`.label("排序")`、`.icon("arrow-up-down")`、`.size(Size::S)` 改按钮，`.search()` 在菜单里加搜索框。
+
+- 项的 id 在整张菜单里（子页也算）不能重复，一张最多 100 项。
+- 项上还有 `.hint("一行小字")`。子页：`menu_item("more", "移到").inside("", [项…])`，可以多次 `.inside` 分组。
+- 能勾的项（`.checked(现在勾没勾)`）点了以后 `cx.value::<bool>()` 是该变成什么；不想点完就关接 `.stays()`。
+- 页上菜单里的快捷键只在菜单开着时管用。
+
+**列表行的菜单**：每一行自己挂，右键、Shift+F10、行上的「更多」打开。
+
+```rust
+row_item(clip.id.as_str(), clip.text.as_str()).menu(menu("", [
+    menu_item("pin", "置顶").on(Act::Pin),
+    menu_item("rename", "重命名").renames(),
+    menu_item("delete", "删除").shortcut("Delete").danger().on(Act::Delete),
+]))
+```
+
+- 点一项交回它的 `on`。说的是哪几行：`cx.value::<Vec<String>>()`（行 id，按列表里的顺序）；`cx.row()` 是第一个。右键没选中的行就只有那一行，右键选中的行是全部选中的。
+- 选了好几行时弹的是排在最前面、挂了菜单的那一行的菜单，所以同一个列表里各行的项最好一样。
+- 焦点在一行上时，项的快捷键直接管用。
+- `.renames()` 的项不交 `on`，就地开始改名，走列表的 `.renames(…)`；列表没开就什么都不发生。
+- 只要有一行挂了菜单，这个列表每一行都会有「更多」按钮，没挂菜单的那一行点了没反应。要么都挂，要么都不挂。
+
+### 弹层
+
+```rust
+popover("标签", button("标签").icon("tag"), column([toggle("只看未读", self.unread).on(Act::Unread)]))
+popover("作者", text(&author), text(&about)).hover().width(240)
+popover("原图", image("assets/a.png", "缩略图").width(48), image("assets/a.png", "原图")).hold().centred()
+```
+
+三个参数：读屏名字（必填，同一排里靠它认）、点哪一块、里面放什么。默认点开，挂在旁边；`.hover()` 鼠标停一会儿开；`.hold()` 按住才开；`.centred()` 放在正中；`.width(…)` 默认 320。
+
+- 开着没开着主程序记着，插件重画不会把它关掉；点外面、按 Esc 会关。插件不能自己开关它。
+- 触发件是按钮、又是点开的，按钮自己的 `.on` 不会交回来。
+- 里面放什么都行（列表行里的弹层除外：不能放列表）。在行里的弹层，里面的动作带着那一行。
+
+### 提示条
+
+页面底下冒出来的一句话，常用来「先删了，给几秒反悔」。它是树里的一个节点，**状态里有这回事就画出来，没了就别画**：
+
+```rust
+if let Some(gone) = &self.pending {
+    page = page.push(toast(format!("delete-{}", gone.id), "删掉了 1 条").undo(Act::Restore).gone(Act::Commit).seconds(6));
+}
+```
+
+- 参数是编号和一句话。`.undo(动作)` 才有撤销按钮，`.label("恢复")` 换按钮上的字；`.gone(动作)` 是时间到了或用户关掉了，**到这时才真的删**。两个动作的 `cx.value::<String>()` 都是编号。
+- 还有 `.seconds(…)`（默认 4）、`.tone(Tone::Danger)`、`.icon("trash-2")`。
+- 节点要一直放着，直到收到撤销或走了的回话。中途从树里拿掉（换了标签页没画它也算）就直接收回，两个动作都不发。
+- 每件事用自己的编号。回过话的提示条留在树里也不会再冒出来。
+- 不占排版位置；同时最多三条，多的排队。不能放在列表的行里。
+- 只在岛的页面上显示。收起条、横幅里放了不会显示；页面没打开过时由命令或订阅触发的事，要到页面画出来才冒。
 
 ### 数字和进度
 
@@ -341,7 +470,7 @@ progress("专注", Amount::Span { from, until }).ring().center(Figure::Time(Cloc
 
 ### 画不出来的情况
 
-超过任何一条，整棵树不画（测试里直接失败）：500 个节点、12 层、同一棵树里列表或输入框 id 重复、同一组选项或行或标签 id 重复、列表的行里又放列表、能点的东西没有名字。树写成 JSON 最多 256 KB，列表最多 10 万行。
+超过任何一条，整棵树不画（测试里直接失败）：500 个节点、12 层、同一棵树里列表或输入框（单行多行算一起）或提示条 id 重复、同一组选项或行或标签或菜单项 id 重复、一张菜单超过 100 项、列表的行里又放列表或提示条、能点的东西没有名字（图片、弹层、菜单项、提示条的字也要填）。树写成 JSON 最多 256 KB，列表最多 10 万行。
 
 ## 5. 放在哪：页、收起条、横幅
 
@@ -932,6 +1061,23 @@ fake.act(&Surface::new(Point::Banner, "remind"), pressed);
 
 `texts` 收的是文字、按钮、行标题、开关、滑条名、输入框的值、区块标题、空状态、大数字、文字角标；`time_text`、标签名、表单行标题不在里面。
 
+菜单、行菜单、改名、看一行、图片、提示条各有一个方法：
+
+```rust
+fake.pick(&page, "更多操作", "导出");
+fake.pick_row(&page, "clips", &["a", "b"], "删除");
+fake.rename(&page, "clips", "a", "新名字");
+fake.peek(&page, "clips", "a", true);
+fake.press_image(&page, "封面");
+assert!(fake.toast(&page, "delete-a").is_some());
+fake.undo(&page, "delete-a");
+fake.expire(&page, "delete-a");
+```
+
+多行框也用 `type_into`、`submit`；看图框转方向是 `fake.turn(&page, "地图", 1)`，表单开始录键是 `fake.listening(&page, "open", true)`，录到的键用 `fill` 交。
+
+`pick` 按菜单的读屏名字或按钮上的字找菜单，按项的字找项。弹层里面的东西不用先打开，`click`、`toggle`、`texts` 直接找得到。
+
 `rows` 和 `row_texts` 对 `List::of` 和只报总数的 `list` 都管用，取第 `from` 到 `to`（不含）行；列表 id 写错会直接失败并列出这一页有哪些列表。`click` 找不到只由 `rows` 给出的行里的按钮，这种直接发动作。
 
 测试里用 `json!` 的话，在 `[dev-dependencies]` 加 `serde_json = "1"`。
@@ -1014,6 +1160,10 @@ fake.act(&Surface::new(Point::Banner, "remind"), pressed);
 - 绑活数据（滑条的 `bind`、`Figure::Live`、`Amount::Live`）。
 - 提醒的声音（`Notice` 的 `sound`、`repeat`）。
 - 日期选择器；把输入框标红。
+- 图片只能是包里的文件：数据目录里的、网上下的、`blob/v1` 里的都放不了；Markdown 里的图片画不出来。
+- 多行框里贴图片、拖图片。
+- 插件自己开关弹层（例如按住空格时弹一个预览）；整个岛共用的提示条（页面没开时也能冒）。
+- 右键点一块（不是列表行）弹菜单。
 - 设置页上改密码、颜色、文件、文件夹、快捷键、时间、日期；要让用户给令牌，只能自己在页上放输入框、存进状态。
 - 插件改设置。
 - 剪贴板（`clipboard/v1`）、文件和文件夹（`fs/v1`）、系统钥匙串（`secrets/v1`）、大块数据（`blob/v1`）：开发包里有契约，主程序还没提供，调了是 `not-ready`。插件自己数据目录里的文件用 `std::fs`。

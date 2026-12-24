@@ -27,6 +27,15 @@ fn identity(node: &Node) -> String {
         Node::Form(made) => format!("form:{}", made.on.0),
         Node::List(made) => format!("list:{}", made.id),
         Node::Metric(_) => "metric".to_owned(),
+        Node::Image(made) => format!("image:{}:{}", made.asset, made.name),
+        Node::Menu(made) => format!("menu:{}:{}", made.name, made.label),
+        Node::Popover(made) => format!("popover:{}", made.name),
+        Node::Toast(made) => format!("toast:{}", made.id),
+        Node::Textarea(made) => format!("textarea:{}", made.key),
+        Node::Viewer(made) => format!("viewer:{}", made.name),
+        Node::Code(_) => "code".to_owned(),
+        Node::Diff(made) => format!("diff:{}", made.name),
+        Node::Markdown(_) => "markdown".to_owned(),
     }
 }
 

@@ -1,4 +1,4 @@
-use app_kit::{Opt, Size, Tone, badge::BadgeKind, icon::IconSource, text::Span, time_text::Clock};
+use app_kit::{Opt, Radius, Size, Tone, badge::BadgeKind, icon::IconSource, image::Fit, text::Span, time_text::Clock};
 use fuyu_view as view;
 use gpui::SharedString;
 
@@ -27,7 +27,23 @@ pub(crate) fn size(size: view::Size) -> Size {
     }
 }
 
-fn swatch(text: &str) -> Option<u32> {
+pub(crate) fn radius(radius: view::Radius) -> Radius {
+    match radius {
+        view::Radius::Small => Radius::Small,
+        view::Radius::Medium => Radius::Medium,
+        view::Radius::Large => Radius::Large,
+        view::Radius::Pill => Radius::Pill,
+    }
+}
+
+pub(crate) fn fit(fit: view::Fit) -> Fit {
+    match fit {
+        view::Fit::Cover => Fit::Cover,
+        view::Fit::Contain => Fit::Contain,
+    }
+}
+
+pub(crate) fn swatch(text: &str) -> Option<u32> {
     let digits = text.strip_prefix('#').unwrap_or(text);
     (digits.len() == 6 && digits.bytes().all(|byte| byte.is_ascii_hexdigit())).then(|| u32::from_str_radix(digits, 16).ok()).flatten()
 }

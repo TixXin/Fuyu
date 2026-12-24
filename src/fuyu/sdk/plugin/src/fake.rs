@@ -1,6 +1,7 @@
 //! 测试用的假主程序：消息照真的走一遍 JSON，别人的服务用假实现顶上。
 
 mod find;
+mod widgets;
 
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -89,6 +90,14 @@ impl<P: Plugin> Default for Fake<P> {
     fn default() -> Self {
         Self::new()
     }
+}
+
+struct Typed {
+    on: Action,
+    submit: Action,
+    send: SendWhen,
+    list: Option<String>,
+    row: Option<String>,
 }
 
 impl<P: Plugin> Fake<P> {
@@ -467,31 +476,33 @@ impl<P: Plugin> Fake<P> {
         self.value(surface, action, None, to.into());
     }
 
-    /// 往输入框里打字并按回车。有 `.submit()` 的只交它，没有的交 `.on()`。
+    /// 往单行或多行输入框里打字并按回车。有 `.submit()` 的只交它，没有的交 `.on()`。
     pub fn submit(&mut self, surface: &Surface, key: &str, text: &str) {
-        let (input, list, row) = self.input(surface, key);
-        let action = if input.submit.is_empty() { input.on } else { input.submit };
-        self.act(surface, UserAct { action, list, row, value: Some(text.into()) });
+        let typed = self.typed(surface, key);
+        let action = if typed.submit.is_empty() { typed.on } else { typed.submit };
+        self.act(surface, UserAct { action, list: typed.list, row: typed.row, value: Some(text.into()) });
     }
 
     /// 往输入框里打字，不按回车。和主程序停手后做的一样：把整框的字交给 `.on()`。
     /// 没挂 `.on()` 的、`send(SendWhen::Enter)` 的框这时什么都不交。
     pub fn type_into(&mut self, surface: &Surface, key: &str, text: &str) {
-        let (input, list, row) = self.input(surface, key);
-        if input.send != SendWhen::Enter && !input.on.is_empty() {
-            self.act(surface, UserAct { action: input.on, list, row, value: Some(text.into()) });
+        let typed = self.typed(surface, key);
+        if typed.send != SendWhen::Enter && !typed.on.is_empty() {
+            self.act(surface, UserAct { action: typed.on, list: typed.list, row: typed.row, value: Some(text.into()) });
         }
     }
 
-    fn input(&mut self, surface: &Surface, key: &str) -> (fuyu_view::Input, Option<String>, Option<String>) {
+    fn typed(&mut self, surface: &Surface, key: &str) -> Typed {
         let tree = self.render(surface);
         let mut hit = None;
         walk(&tree, None, &mut |found| {
-            if let Found::Input(input, row) = found
-                && input.key == key
-            {
-                hit = Some((input.clone(), row.map(|(list, _)| list.to_owned()), row.map(|(_, row)| row.to_owned())));
-            }
+            let (on, submit, send, row) = match found {
+                Found::Input(input, row) if input.key == key => (&input.on, &input.submit, input.send, row),
+                Found::Textarea(area, row) if area.key == key => (&area.on, &area.submit, area.send, row),
+                _ => return,
+            };
+            let (list, row) = row.map(|(list, row)| (list.to_owned(), row.to_owned())).unzip();
+            hit = Some(Typed { on: on.clone(), submit: submit.clone(), send, list, row });
         });
         hit.unwrap_or_else(|| panic!("没有输入框 {key}"))
     }
@@ -632,6 +643,10 @@ fn read(found: Found<'_>, texts: &mut Vec<String>) {
         Found::Toggle(toggle) => texts.push(toggle.label.clone()),
         Found::Slider(slider) => texts.push(slider.name.clone()),
         Found::Input(input, _) => texts.push(input.value.clone()),
+        Found::Textarea(area, _) => texts.push(area.value.clone()),
+        Found::Other(Node::Code(code)) => texts.push(code.source.clone()),
+        Found::Other(Node::Markdown(markdown)) => texts.push(markdown.source.clone()),
+        Found::Other(Node::Diff(diff)) => texts.push(diff.name.clone()),
         Found::Other(Node::Text(text)) => texts.push(text.plain()),
         Found::Other(Node::Stack(stack)) => texts.push(stack.title.clone()),
         Found::Other(Node::Empty(empty)) => {
@@ -645,6 +660,8 @@ fn read(found: Found<'_>, texts: &mut Vec<String>) {
             texts.push(metric.unit.clone());
             texts.push(metric.caption.clone());
         }
+        Found::Other(Node::Menu(menu)) => texts.push(menu.label.clone()),
+        Found::Other(Node::Toast(toast)) => texts.push(toast.text.clone()),
         Found::Other(Node::Badge(badge)) => {
             if let fuyu_view::BadgeKind::Text(text) = &badge.kind {
                 texts.push(text.clone());

@@ -1,20 +1,23 @@
 use std::{cell::RefCell, collections::{BTreeMap, HashMap}, rc::Rc, sync::Arc};
 
-use app_kit::{Live, form::Form, input::Input, list::List};
+use app_kit::{Live, form::Form, image_viewer::ImageViewer, input::Input, list::List, textarea::Textarea};
 use fuyu_api::UserAct;
-use fuyu_view::Action;
+use fuyu_view::{Action, Node};
 use gpui::{Entity, SharedString};
 use serde_json::Value;
 
-use crate::{event::Event, kept::Typing};
+use crate::{event::Event, kept::{Typed, Typing}};
 
 type Svgs = Box<dyn Fn(&str) -> Option<Arc<[u8]>>>;
+type Pictures = Box<dyn Fn(&str) -> Option<SharedString>>;
 
 pub(crate) struct Shared {
     pub send: Box<dyn Fn(Event)>,
     pub svgs: RefCell<Option<Svgs>>,
+    pub pictures: RefCell<Option<Pictures>>,
     pub drawn: RefCell<Drawn>,
     pub typing: RefCell<BTreeMap<String, Typing>>,
+    pub typed: RefCell<Vec<Typed>>,
 }
 
 #[derive(Default)]
@@ -23,6 +26,9 @@ pub(crate) struct Drawn {
     pub forms: HashMap<usize, Entity<Form>>,
     pub lists: HashMap<String, Entity<List>>,
     pub lives: HashMap<String, Entity<Live>>,
+    pub popovers: HashMap<usize, Rc<Node>>,
+    pub areas: HashMap<String, Entity<Textarea>>,
+    pub viewers: HashMap<usize, Entity<ImageViewer>>,
 }
 
 impl Shared {
@@ -69,6 +75,10 @@ impl At {
 
     pub fn live(&self, channel: &str) -> Option<Entity<Live>> {
         self.shared.drawn.borrow().lives.get(channel).cloned()
+    }
+
+    pub fn picture(&self, path: &str) -> Option<SharedString> {
+        self.shared.pictures.borrow().as_ref().and_then(|find| find(path))
     }
 
     pub fn svg(&self, path: &str) -> Option<Arc<[u8]>> {

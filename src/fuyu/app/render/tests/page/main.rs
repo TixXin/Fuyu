@@ -5,3 +5,5 @@ mod lists;
 mod order;
 mod slots;
 mod support;
+mod texts;
+mod widgets;

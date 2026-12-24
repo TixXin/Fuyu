@@ -1,10 +1,16 @@
-use fuyu_view::{Amount, Control, Figure, Form, Input, List, Node, Row};
+use std::rc::Rc;
+
+use fuyu_view::{Amount, Control, Figure, Form, Input, List, Node, Popover, Row, Textarea, Toast, Viewer};
 
 pub(crate) enum Found<'a> {
     Input(&'a Input),
     Form(&'a Form),
     List(&'a List),
     Channel(&'a str),
+    Popover(&'a Popover),
+    Toast(&'a Toast),
+    Textarea(&'a Textarea),
+    Viewer(&'a Viewer),
 }
 
 pub(crate) fn walk<'a>(node: &'a Node, found: &mut impl FnMut(Found<'a>)) {
@@ -25,6 +31,13 @@ pub(crate) fn walk<'a>(node: &'a Node, found: &mut impl FnMut(Found<'a>)) {
             found(Found::Form(form));
         }
         Node::List(list) => found(Found::List(list)),
+        Node::Popover(popover) => {
+            walk(&popover.trigger, found);
+            found(Found::Popover(popover));
+        }
+        Node::Toast(toast) => found(Found::Toast(toast)),
+        Node::Textarea(area) => found(Found::Textarea(area)),
+        Node::Viewer(viewer) => found(Found::Viewer(viewer)),
         Node::Slider(slider) if !slider.bind.is_empty() => found(Found::Channel(&slider.bind)),
         Node::Metric(metric) => figure(&metric.value, found),
         Node::Progress(progress) => {
@@ -43,6 +56,21 @@ fn figure<'a>(figure: &'a Figure, found: &mut impl FnMut(Found<'a>)) {
     if let Figure::Live(channel) = figure {
         found(Found::Channel(channel));
     }
+}
+
+pub(crate) struct Popped {
+    pub of: usize,
+    pub content: Rc<Node>,
+}
+
+pub(crate) fn pop(popover: &Popover, out: &mut Vec<Popped>) {
+    let content = Rc::new(popover.content.as_ref().clone());
+    walk(&content, &mut |found| {
+        if let Found::Popover(inner) = found {
+            pop(inner, out);
+        }
+    });
+    out.push(Popped { of: std::ptr::from_ref(popover).addr(), content });
 }
 
 pub(crate) fn walk_row<'a>(row: &'a Row, found: &mut impl FnMut(Found<'a>)) {

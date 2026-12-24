@@ -1,7 +1,10 @@
 mod control;
 mod id;
+mod menu;
+mod popover;
 mod show;
 mod stack;
+mod words;
 
 use fuyu_view::Node;
 use gpui::{AnyElement, App, IntoElement, SharedString, Window, div};
@@ -10,6 +13,7 @@ use crate::at::At;
 
 pub(crate) use control::button;
 pub(crate) use id::{button_names, names};
+pub(crate) use menu::spec as menu_spec;
 
 fn blank() -> AnyElement {
     div().into_any_element()
@@ -35,5 +39,14 @@ pub(crate) fn node(node: &Node, id: SharedString, at: &At, window: &mut Window, 
         Node::Form(made) => at.shared.drawn.borrow().forms.get(&std::ptr::from_ref(made).addr()).map_or_else(blank, |form| form.clone().into_any_element()),
         Node::List(made) if at.row.is_none() => at.shared.drawn.borrow().lists.get(&made.id).map_or_else(blank, |list| list.clone().into_any_element()),
         Node::List(_) => blank(),
+        Node::Image(made) => show::image(made, id, at),
+        Node::Menu(made) => menu::button(made, id, at),
+        Node::Popover(made) => popover::popover(made, id, at, window, cx),
+        Node::Toast(_) => blank(),
+        Node::Textarea(made) => at.shared.drawn.borrow().areas.get(&made.key).map_or_else(blank, |area| area.clone().into_any_element()),
+        Node::Viewer(made) => show::viewer(made, at),
+        Node::Code(made) => words::code(made, id),
+        Node::Diff(made) => words::diff(made, id),
+        Node::Markdown(made) => words::markdown(made, id, at),
     }
 }

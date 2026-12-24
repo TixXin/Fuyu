@@ -21,6 +21,11 @@ pub enum Control {
     /// 只读的状态。
     Status { text: String, #[serde(default, skip_serializing_if = "is_default")] tone: Tone },
     Button { label: String },
+    /// 多行文字，改了交回字符串。最多长到 `lines` 行，0 是 2 行。
+    Long { value: String, #[serde(default, skip_serializing_if = "String::is_empty")] placeholder: String, #[serde(default, skip_serializing_if = "is_default")] lines: u32 },
+    /// 录一个快捷键。交回的写法和 `hotkey/v1` 一样，例如 `Ctrl+Alt+T`；空字符串是没设。
+    /// 插件发现它被占了就把原因写进 `trouble`。
+    Shortcut { value: String, #[serde(default, skip_serializing_if = "String::is_empty")] trouble: String },
 }
 
 /// 表单里的一行。
@@ -67,15 +72,23 @@ pub struct Section {
 pub struct Form {
     pub sections: Vec<Section>,
     pub on: Action,
+    /// 开始和结束录快捷键时交回：`row` 是那一行，`value` 是 `true` 或 `false`。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub listening: Action,
 }
 
 pub fn form(sections: impl IntoIterator<Item = Section>) -> Form {
-    Form { sections: sections.into_iter().collect(), on: Action::default() }
+    Form { sections: sections.into_iter().collect(), on: Action::default(), listening: Action::default() }
 }
 
 impl Form {
     pub fn on<T: Serialize>(mut self, act: T) -> Self {
         self.on = Action::of(&act);
+        self
+    }
+
+    pub fn listening<T: Serialize>(mut self, act: T) -> Self {
+        self.listening = Action::of(&act);
         self
     }
 }

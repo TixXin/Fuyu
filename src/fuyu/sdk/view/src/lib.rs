@@ -6,28 +6,42 @@
 mod base;
 mod button;
 mod check;
+mod code;
 mod control;
 mod data;
 mod form;
+mod image;
 mod input;
 mod list;
 mod look;
+mod menu;
+mod popover;
 mod slot;
 mod stack;
 mod text;
+mod textarea;
+mod toast;
+mod viewer;
 
 pub use base::{Action, Opt, Size, Tone};
 pub use button::{Button, ButtonStyle, button};
-pub use check::{Broken, BYTE_LIMIT, DEPTH_LIMIT, LIST_LIMIT, NODE_LIMIT, ROWS_PER_ASK, check, check_rows};
+pub use check::{Broken, BYTE_LIMIT, DEPTH_LIMIT, LIST_LIMIT, MENU_LIMIT, NODE_LIMIT, ROWS_PER_ASK, check, check_rows};
+pub use code::{Code, Diff, DiffRow, Markdown, code, diff, diff_rows, markdown};
 pub use control::{Choice, Select, Slider, Tab, Tabs, Toggle, choice, select, slider, tabs, toggle};
 pub use data::{Amount, Delta, Figure, Metric, Progress, ProgressStyle, metric, progress};
 pub use form::{Control, Field, Form, Section, form};
+pub use image::{Fit, Image, Radius, image};
 pub use input::{Input, InputKind, SendWhen, input};
 pub use list::{Group, List, Row, Rows, Selection, list, row_item};
 pub use look::{Badge, BadgeKind, Empty, EmptyKind, Icon, IconSource, badge, empty, icon};
+pub use menu::{Menu, MenuGroup, MenuItem, menu, menu_item};
+pub use popover::{OpenOn, Popover, popover};
 pub use slot::{Banner, Level, Side, Trail};
 pub use stack::{Align, Fill, Stack, column, row};
 pub use text::{Clock, Span, Text, TimeText, text, time_text};
+pub use textarea::{Textarea, textarea};
+pub use toast::{Toast, toast};
+pub use viewer::{Overlay, Viewer, viewer};
 
 use serde::{Deserialize, Serialize};
 
@@ -52,6 +66,15 @@ pub enum Node {
     Tabs(Tabs),
     Metric(Box<Metric>),
     Progress(Box<Progress>),
+    Image(Image),
+    Menu(Box<Menu>),
+    Popover(Box<Popover>),
+    Toast(Box<Toast>),
+    Textarea(Box<Textarea>),
+    Viewer(Box<Viewer>),
+    Code(Code),
+    Diff(Box<Diff>),
+    Markdown(Markdown),
 }
 
 macro_rules! into_node {
@@ -70,5 +93,5 @@ macro_rules! into_boxed_node {
     })* };
 }
 
-into_node!(Stack Text TimeText Icon Badge Empty Button Toggle Choice Select Slider Form Tabs);
-into_boxed_node!(Input List Metric Progress);
+into_node!(Stack Text TimeText Icon Badge Empty Button Toggle Choice Select Slider Form Tabs Image Code Markdown);
+into_boxed_node!(Input List Metric Progress Menu Popover Toast Textarea Viewer Diff);

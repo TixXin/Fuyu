@@ -17,7 +17,7 @@ use futures::{
 };
 use gpui::{AnyElement, App, AppContext, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, SharedString, Size, StatefulInteractiveElement, Styled, Window, WindowHandle, div};
 
-use super::assets;
+use super::{assets, pictures};
 
 pub enum Msg {
     Ready(Arc<Kernel>),
@@ -98,6 +98,7 @@ impl Bridge {
 
     pub fn feed(self: &Rc<Self>, island: WindowHandle<Island>, cx: &mut App) {
         let Some(mut messages) = self.messages.borrow_mut().take() else { return };
+        pictures::serve(cx);
         let bridge = self.clone();
         cx.spawn(async move |cx| {
             while let Some(msg) = messages.next().await {
@@ -118,8 +119,8 @@ impl Bridge {
             return view;
         }
         let (inbox, told) = (self.inbox.clone(), at.clone());
-        let assets = assets::of(kernel, &at.plugin);
-        let view = cx.new(|_| Page::new(move |event| drop(inbox.unbounded_send(Msg::Told { at: told.clone(), event }))).svgs(assets));
+        let (assets, pictures) = (assets::of(kernel, &at.plugin), pictures::given(assets::pictures(kernel, &at.plugin)));
+        let view = cx.new(|_| Page::new(move |event| drop(inbox.unbounded_send(Msg::Told { at: told.clone(), event }))).svgs(assets).pictures(pictures));
         self.views.borrow_mut().insert(at.clone(), view.clone());
         view
     }
@@ -138,21 +139,21 @@ impl Bridge {
 }
 
 impl Host for Bridge {
-    fn page(&self, page: &PageEntry, size: Size<Pixels>, _: &mut Window, _: &mut App) -> AnyElement {
+    fn page(&self, page: &PageEntry, size: Size<Pixels>, _: &mut Window, cx: &mut App) -> AnyElement {
         self.room.set((f32::from(size.width).max(0.0) as u32, f32::from(size.height).max(0.0) as u32));
         let settings = self.settings.borrow().clone().filter(|_| page.key == PAGE);
         let at = At::of_page(&page.key);
         let failure = at.as_ref().and_then(|at| self.failures.borrow().get(&at.plugin).cloned());
         let inside = at.and_then(|at| self.element(&at));
-        div()
+        let toasts = inside.as_ref().and_then(|view| view.read(cx).toasts());
+        let body = div()
             .id(SharedString::from(format!("plugin-page {}", page.key)))
-            .w(size.width)
-            .h(size.height)
+            .size_full()
             .overflow_y_scroll()
             .children(settings)
             .children(failure)
-            .children(inside)
-            .into_any_element()
+            .children(inside);
+        div().relative().w(size.width).h(size.height).child(body).children(toasts).into_any_element()
     }
 
     fn banner(&self, plugin: &str, id: &str, _: &mut Window, _: &mut App) -> AnyElement {

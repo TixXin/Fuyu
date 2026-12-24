@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::Node;
 use crate::base::{Action, is_default};
 use crate::button::Button;
+use crate::menu::Menu;
 use crate::text::Span;
 
 /// 列表的一行：左边一块，中间最多三行，右边一排，鼠标移上去才出现的按钮，展开后的子块。
@@ -27,6 +28,10 @@ pub struct Row {
     /// 点整行。
     #[serde(default, skip_serializing_if = "is_default")]
     pub on: Action,
+    /// 右键、Shift+F10 和行上的「更多」打开的菜单。
+    /// 点一项交回它的 `on`：`cx.row()` 是第一行，`cx.value::<Vec<String>>()` 是说的那几行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub menu: Option<Box<Menu>>,
     /// 展开后放的东西；空着就不能展开。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<Node>,
@@ -66,6 +71,11 @@ impl Row {
         self.on = Action::of(&act);
         self
     }
+
+    pub fn menu(mut self, menu: Menu) -> Self {
+        self.menu = Some(Box::new(menu));
+        self
+    }
 }
 
 /// 一组行。组头和折叠归主程序：它照 `count` 算出每组占哪几行。
@@ -76,6 +86,9 @@ pub struct Group {
     pub count: u32,
     #[serde(default, skip_serializing_if = "is_default")]
     pub collapsed: bool,
+    /// 组头数字那个位置改放的字。不填放 `count`，空字符串什么都不放。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub badge: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,6 +129,18 @@ pub struct List {
     /// 拖动放下：带回来的行是拖的那一行，值是现在排在它前面那一行的编号，排到组尾是 `null`。
     #[serde(default, skip_serializing_if = "is_default")]
     pub on_sort: Action,
+    /// 能不能就地改一行的名字（F2，或菜单里带 `renames` 的项）。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub renames: bool,
+    /// 改完名：带回来的行是那一行，值是新名字。插件改好状态再画出来。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on_rename: Action,
+    /// 能不能按住空格看一行。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub peeks: bool,
+    /// 按住和松开空格：带回来的行是那一行，值是 `true`（开始看）或 `false`（看完了）。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on_peek: Action,
     /// `total` 是 0 时显示什么。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empty: Option<Box<Node>>,
@@ -139,7 +164,15 @@ impl List {
     }
 
     pub fn group(mut self, id: impl Into<String>, title: impl Into<String>, count: u32) -> Self {
-        self.groups.push(Group { id: id.into(), title: title.into(), count, collapsed: false });
+        self.groups.push(Group { id: id.into(), title: title.into(), count, collapsed: false, badge: None });
+        self
+    }
+
+    /// 换掉一组组头上的数字，要写在那一组的 [`List::group`] 后面。
+    pub fn group_badge(mut self, id: &str, text: impl Into<String>) -> Self {
+        if let Some(group) = self.groups.iter_mut().find(|group| group.id == id) {
+            group.badge = Some(text.into());
+        }
         self
     }
 
@@ -152,6 +185,18 @@ impl List {
     pub fn sorts<T: Serialize>(mut self, on_sort: T) -> Self {
         self.sorts = true;
         self.on_sort = Action::of(&on_sort);
+        self
+    }
+
+    pub fn renames<T: Serialize>(mut self, on_rename: T) -> Self {
+        self.renames = true;
+        self.on_rename = Action::of(&on_rename);
+        self
+    }
+
+    pub fn peeks<T: Serialize>(mut self, on_peek: T) -> Self {
+        self.peeks = true;
+        self.on_peek = Action::of(&on_peek);
         self
     }
 

@@ -1,11 +1,13 @@
 use app_kit::{
-    Amount, badge::Badge, empty::{Empty, EmptyKind}, icon::Icon, input::number_text, metric::{Figure, Metric}, progress::{Progress, ProgressStyle},
+    Amount, unit, badge::Badge, empty::{Empty, EmptyKind}, icon::Icon, image::{Image, Source}, input::number_text, metric::{Figure, Metric}, progress::{Progress, ProgressStyle},
     text::Text, time_text::TimeText,
 };
 use fuyu_view as view;
 use gpui::{AnyElement, App, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div};
 
 use crate::{at::At, convert};
+
+const VIEWER_HEIGHT: f32 = 240.0;
 
 pub(super) fn text(made: &view::Text, id: SharedString, at: &At) -> AnyElement {
     let at = at.clone();
@@ -44,6 +46,31 @@ pub(super) fn icon(made: &view::Icon, id: SharedString, at: &At) -> AnyElement {
         icon = icon.badge(convert::badge(badge));
     }
     div().id(id).flex_none().child(icon).into_any_element()
+}
+
+pub(super) fn image(made: &view::Image, id: SharedString, at: &At) -> AnyElement {
+    let source = Source::Key(at.picture(&made.asset).unwrap_or_default());
+    let mut image = Image::new(id, source, made.name.clone()).fit(convert::fit(made.fit)).radius(convert::radius(made.radius));
+    if let Some(ratio) = made.ratio {
+        image = image.ratio(ratio);
+    }
+    if made.width > 0 {
+        image = image.width(made.width as f32);
+    }
+    if made.tallest > 0 {
+        image = image.tallest(made.tallest as f32);
+    }
+    if !made.on.is_empty() {
+        let (at, on) = (at.clone(), made.on.clone());
+        image = image.on_press(move |_, _| at.act(&on, None));
+    }
+    image.into_any_element()
+}
+
+pub(super) fn viewer(made: &view::Viewer, at: &At) -> AnyElement {
+    let entity = at.shared.drawn.borrow().viewers.get(&std::ptr::from_ref(made).addr()).cloned();
+    let height = if made.height == 0 { VIEWER_HEIGHT } else { made.height as f32 };
+    div().w_full().h(unit(height)).children(entity).into_any_element()
 }
 
 pub(super) fn badge(made: &view::Badge) -> AnyElement {
