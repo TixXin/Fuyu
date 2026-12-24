@@ -29,6 +29,22 @@ export const PLUGINS = {
   "agent-approval": { name: "审批和提问", step: "M2" },
   agents: { name: "AI 会话", step: "M2" },
   "agent-notices": { name: "会话提醒", step: "M2" },
+  "agent-codex": { name: "Codex", step: "M3" },
+  terminals: { name: "终端和编辑器", step: "M3" },
+  "agent-usage": { name: "AI 额度", step: "M3" },
+  "keep-awake": { name: "防睡眠", step: "M3" },
+  todos: { name: "待办", step: "M3" },
+  notes: { name: "每日笔记", step: "M3" },
+  calendar: { name: "日历", step: "M3" },
+  search: { name: "搜索", step: "M3" },
+  "file-shelf": { name: "文件中转", step: "M3" },
+  "ai-services": { name: "AI 服务", step: "M3" },
+  translation: { name: "快捷翻译", step: "M3" },
+  screenshot: { name: "截图", step: "M3" },
+  pins: { name: "贴图", step: "M3" },
+  music: { name: "音乐", step: "M3" },
+  lyrics: { name: "歌词", step: "M3" },
+  messages: { name: "消息", step: "M3" },
 };
 
 export const M0 = {
