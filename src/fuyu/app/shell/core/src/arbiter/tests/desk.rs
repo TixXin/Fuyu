@@ -247,3 +247,27 @@ fn only_a_press_in_what_the_plugin_pulled_out_gives_the_interruption_back() {
     assert!(refused(&mut desk));
     assert_eq!(desk.folded(20.0), None);
 }
+
+#[test]
+fn the_users_wishes_read_back_the_same_and_an_older_file_gets_the_usual_rest() {
+    let quiet = Switches {
+        interrupts: false,
+        ..Switches::default()
+    };
+    let source = |id: &str| [("mail".to_owned(), id.to_owned())].into();
+    let wishes = Wishes {
+        order: vec!["mail".to_owned(), "timer".to_owned()],
+        switches: [("mail".to_owned(), quiet)].into(),
+        sources_on: source("new"),
+        sources_off: source("sent"),
+    };
+    let text = serde_json::to_string(&wishes).expect("it can be saved");
+    assert_eq!(serde_json::from_str(&text).ok(), Some(wishes));
+    let older = r#"{ "switches": { "mail": { "holds": true } }, "gone": 1 }"#;
+    let older: Wishes = serde_json::from_str(older).expect("an older file");
+    let holds = Switches {
+        holds: true,
+        ..Switches::default()
+    };
+    assert_eq!(older.switches["mail"], holds);
+}

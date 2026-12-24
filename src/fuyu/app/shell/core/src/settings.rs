@@ -1,3 +1,4 @@
+mod look;
 mod tuck;
 
 use std::collections::BTreeMap;
@@ -26,13 +27,20 @@ use crate::{
     place::MonitorFollow,
 };
 
-pub use tuck::{Touched, TuckSettings};
+pub use look::{FONT_SCALE_RANGE, LookSettings, Shade};
+pub use tuck::{
+    IDLE_SECONDS_RANGE, MAX_RETRACT_DELAY_MS, MAX_TOUCH_DELAY_MS, Touched, TuckSettings,
+};
 
 pub const MIN_PANEL_HEIGHT: f64 = 320.0;
 pub const MAX_CORNER_RADIUS: f64 = 60.0;
 pub const MAX_OPEN_DELAY_MS: f64 = 1_000.0;
 pub const MAX_CLOSE_DELAY_MS: f64 = 2_000.0;
 pub const MAX_SWITCH_DELAY_MS: f64 = 1_000.0;
+pub const BAR_HEIGHT_RANGE: (f64, f64) = (30.0, 44.0);
+pub const BAR_EXTRA_RANGE: (f64, f64) = (-60.0, 7_340.0);
+pub const BAR_FIXED_RANGE: (f64, f64) = (MIN_FIXED_WIDTH, 7_680.0);
+pub const BAR_STRIP_RANGE: (f64, f64) = (MIN_STRIP_PERCENT, MAX_STRIP_PERCENT);
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -153,19 +161,29 @@ impl IslandSettings {
                 0.0,
                 MAX_CORNER_RADIUS,
             ),
-            bar_height: within(self.bar_height, usual.bar_height, 30.0, 44.0),
-            bar_width_extra: within(self.bar_width_extra, 0.0, -60.0, 7_340.0),
+            bar_height: within(
+                self.bar_height,
+                usual.bar_height,
+                BAR_HEIGHT_RANGE.0,
+                BAR_HEIGHT_RANGE.1,
+            ),
+            bar_width_extra: within(
+                self.bar_width_extra,
+                0.0,
+                BAR_EXTRA_RANGE.0,
+                BAR_EXTRA_RANGE.1,
+            ),
             bar_fixed_width: within(
                 self.bar_fixed_width,
                 usual.bar_fixed_width,
-                MIN_FIXED_WIDTH,
-                7_680.0,
+                BAR_FIXED_RANGE.0,
+                BAR_FIXED_RANGE.1,
             ),
             bar_strip_percent: within(
                 self.bar_strip_percent,
                 usual.bar_strip_percent,
-                MIN_STRIP_PERCENT,
-                MAX_STRIP_PERCENT,
+                BAR_STRIP_RANGE.0,
+                BAR_STRIP_RANGE.1,
             ),
             tuck: self.tuck.cleaned(),
             scenes: self.scenes.cleaned(),

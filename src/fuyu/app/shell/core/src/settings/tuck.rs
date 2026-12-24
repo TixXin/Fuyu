@@ -9,6 +9,10 @@ use crate::{
     },
 };
 
+pub const IDLE_SECONDS_RANGE: (f64, f64) = (1.0, 3_600.0);
+pub const MAX_RETRACT_DELAY_MS: f64 = 3_000.0;
+pub const MAX_TOUCH_DELAY_MS: f64 = 1_000.0;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Touched {
@@ -55,9 +59,24 @@ impl TuckSettings {
     pub(super) fn cleaned(self) -> Self {
         let usual = Self::default();
         Self {
-            idle_seconds: within(self.idle_seconds, usual.idle_seconds, 1.0, 3_600.0),
-            retract_delay_ms: within(self.retract_delay_ms, usual.retract_delay_ms, 0.0, 3_000.0),
-            touch_delay_ms: within(self.touch_delay_ms, usual.touch_delay_ms, 0.0, 1_000.0),
+            idle_seconds: within(
+                self.idle_seconds,
+                usual.idle_seconds,
+                IDLE_SECONDS_RANGE.0,
+                IDLE_SECONDS_RANGE.1,
+            ),
+            retract_delay_ms: within(
+                self.retract_delay_ms,
+                usual.retract_delay_ms,
+                0.0,
+                MAX_RETRACT_DELAY_MS,
+            ),
+            touch_delay_ms: within(
+                self.touch_delay_ms,
+                usual.touch_delay_ms,
+                0.0,
+                MAX_TOUCH_DELAY_MS,
+            ),
             lip_height: lip(self.lip_height, TUCK_LIP_HEIGHT_RANGE),
             lip_width: lip(self.lip_width, TUCK_LIP_WIDTH_RANGE),
             ..self

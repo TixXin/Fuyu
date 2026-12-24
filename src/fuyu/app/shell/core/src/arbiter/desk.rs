@@ -1,5 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::{Deserialize, Serialize};
+
 use super::{
     attention::{Attention, Cause, Demotion, EXPAND_MAX_MS, FLASH_MAX_MS, Interrupt, Refused},
     banner::{Banner, Closed, PER_PLUGIN, Queue, Told},
@@ -7,7 +9,8 @@ use super::{
     lane::Lane,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Switches {
     pub interrupts: bool,
     pub lights: bool,
@@ -24,7 +27,8 @@ impl Default for Switches {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Wishes {
     pub order: Vec<String>,
     pub switches: BTreeMap<String, Switches>,
