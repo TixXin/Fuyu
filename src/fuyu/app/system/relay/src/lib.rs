@@ -16,7 +16,7 @@ use std::{
 use app_system_base::events::Events;
 use fuyu_relay::{Card, Decision, Desk, Endpoint, Event, Refusal, Request, drain};
 use fuyu_system_base::{Caller, Failure};
-use fuyu_system_relay::{Asked, Gone, Listen, Reply, Respond, SERVICE, Told, code, event};
+use fuyu_system_relay::{Ancestor, Asked, Gone, Listen, Reply, Respond, SERVICE, Told, code, event};
 use serde_json::Value;
 
 pub use gate::{Gate, Noted};
@@ -272,7 +272,7 @@ impl Relay {
 }
 
 fn asked(card: Card) -> Asked {
-    let Request { id, channel, args, body, cwd, env, .. } = card.request;
+    let Request { id, channel, args, body, cwd, env, ancestors: above, .. } = card.request;
     Asked {
         id,
         channel,
@@ -280,6 +280,7 @@ fn asked(card: Card) -> Asked {
         body: String::from_utf8_lossy(&body).into_owned(),
         cwd,
         env,
+        ancestors: ancestors(above),
         arrived_ms: card.arrived_ms,
         deadline_ms: card.deadline_ms,
         digest: card.digest,
@@ -297,6 +298,11 @@ fn told(request: Request, arrived_ms: u64) -> Told {
         body: String::from_utf8_lossy(&request.body).into_owned(),
         cwd: request.cwd,
         env: request.env,
+        ancestors: ancestors(request.ancestors),
         arrived_ms,
     }
+}
+
+fn ancestors(above: Vec<fuyu_relay::Ancestor>) -> Vec<Ancestor> {
+    above.into_iter().map(|one| Ancestor { pid: one.pid, name: one.name, started: one.started }).collect()
 }

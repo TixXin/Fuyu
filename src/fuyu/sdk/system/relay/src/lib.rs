@@ -62,6 +62,18 @@ pub struct Listen {
     pub agent: String,
 }
 
+/// A process above the hook.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Ancestor {
+    /// Its number.
+    pub pid: u32,
+    /// The file name of its program.
+    pub name: String,
+    /// When it started, in the system's own count, as `process/v1` tells it.
+    pub started: Option<u64>,
+}
+
 /// A hook that waits for an answer.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -78,6 +90,8 @@ pub struct Asked {
     pub cwd: String,
     /// The few environment variables the relay keeps.
     pub env: BTreeMap<String, String>,
+    /// The processes above the hook, the nearest first.
+    pub ancestors: Vec<Ancestor>,
     /// When it came.
     pub arrived_ms: u64,
     /// After this the agent asks the user itself.
@@ -100,6 +114,8 @@ pub struct Told {
     pub cwd: String,
     /// The few environment variables the relay keeps.
     pub env: BTreeMap<String, String>,
+    /// The processes above the hook, the nearest first.
+    pub ancestors: Vec<Ancestor>,
     /// When it came, or 0 when it came while Fuyu was closed.
     pub arrived_ms: u64,
 }

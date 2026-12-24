@@ -388,6 +388,26 @@ fn a_plugin_nobody_vouches_for_can_only_refuse_or_hand_back() {
 }
 
 #[test]
+fn the_processes_above_a_hook_reach_the_plugin() {
+    let home = Home::new();
+    let (relay, heard) = home.open(Duration::from_secs(20));
+    listen(&relay, "claudeCode");
+    let above = fuyu_relay::Ancestor { pid: 42, name: "claude.exe".to_owned(), started: Some(7) };
+    let wanted = vec![fuyu_system_relay::Ancestor { pid: 42, name: "claude.exe".to_owned(), started: Some(7) }];
+    let report = Request { ancestors: vec![above.clone()], ..request("status", "claudeCode", false, "{}") };
+    send(&home.0, &report).join().unwrap();
+    let told: fuyu_system_relay::Told = serde_json::from_value(wait_for(&heard, "told").body).unwrap();
+    assert_eq!(told.ancestors, wanted);
+    let approval = Request { ancestors: vec![above], ..request("approval", "claudeCode", true, "{}") };
+    let sent = send(&home.0, &approval);
+    let asked = asked(wait_for(&heard, "asked"));
+    assert_eq!(asked.ancestors, wanted);
+    let back = Respond { id: asked.id, digest: asked.digest, reply: Reply::HandBack };
+    relay.respond(&caller("@a/b"), back).unwrap();
+    assert_eq!(sent.join().unwrap(), Outcome::HandBack);
+}
+
+#[test]
 fn reports_are_kept_until_somebody_takes_them() {
     let home = Home::new();
     let (relay, heard) = home.open(Duration::from_secs(20));
