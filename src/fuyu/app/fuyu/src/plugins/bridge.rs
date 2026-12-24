@@ -114,12 +114,12 @@ impl Bridge {
         self.kernel.borrow().clone()
     }
 
-    pub(super) fn view(&self, kernel: &Kernel, at: &At, cx: &mut App) -> Entity<Page> {
+    pub(super) fn view(&self, kernel: &Arc<Kernel>, at: &At, cx: &mut App) -> Entity<Page> {
         if let Some(view) = self.element(at) {
             return view;
         }
         let (inbox, told) = (self.inbox.clone(), at.clone());
-        let (assets, pictures) = (assets::of(kernel, &at.plugin), pictures::given(assets::pictures(kernel, &at.plugin)));
+        let (assets, pictures) = (assets::following(kernel, at.plugin.clone()), pictures::given(assets::pictures(kernel, at.plugin.clone())));
         let view = cx.new(|_| Page::new(move |event| drop(inbox.unbounded_send(Msg::Told { at: told.clone(), event }))).svgs(assets).pictures(pictures));
         self.views.borrow_mut().insert(at.clone(), view.clone());
         view
