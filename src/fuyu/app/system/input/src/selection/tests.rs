@@ -11,7 +11,7 @@ use super::{port::Before, *};
 #[derive(Default)]
 struct Board {
     text: String,
-    version: u32,
+    version: u64,
     keys: Vec<CopyKeys>,
     can_save: bool,
 }
@@ -43,7 +43,7 @@ impl ClipboardPort for Port {
         Ok(())
     }
 
-    fn version(&mut self) -> Option<u32> {
+    fn version(&mut self) -> Option<u64> {
         Some(lock(&self.board).version)
     }
 

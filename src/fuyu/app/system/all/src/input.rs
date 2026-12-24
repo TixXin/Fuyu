@@ -6,6 +6,7 @@ use app_system_base::main_thread::MainThread;
 use app_system_base::{poll::Poller, reply::owner};
 use app_system_desktop::apps::{self, Programs};
 use app_system_input::{
+    clipboard::Clipboard,
     hotkey::{
         HotkeyService, Hotkeys, Keyboard, OnCommandPress, OnShortcut, Shortcut, Shortcuts, System,
     },
@@ -28,16 +29,25 @@ pub fn shortcuts(commands: Vec<Listed>) -> Vec<Shortcut> {
 }
 
 #[cfg(windows)]
-pub fn input(kernel: &Kernel, pressed: OnShortcut) -> Result<Shortcuts, String> {
+pub fn input(
+    kernel: &Kernel,
+    pressed: OnShortcut,
+    clipboard: Option<Clipboard>,
+) -> Result<Shortcuts, String> {
     let poller = Poller::default();
     let system = System::new(Default::default(), poller.clone());
-    register(kernel, Arc::new(system), poller, pressed)
+    register(kernel, Arc::new(system), poller, pressed, clipboard)
 }
 
 #[cfg(target_os = "macos")]
-pub fn input(kernel: &Kernel, main: MainThread, pressed: OnShortcut) -> Result<Shortcuts, String> {
+pub fn input(
+    kernel: &Kernel,
+    main: MainThread,
+    pressed: OnShortcut,
+    clipboard: Option<Clipboard>,
+) -> Result<Shortcuts, String> {
     let keyboard = Arc::new(System::new(main));
-    register(kernel, keyboard, Poller::default(), pressed)
+    register(kernel, keyboard, Poller::default(), pressed, clipboard)
 }
 
 fn register(
@@ -45,10 +55,11 @@ fn register(
     keyboard: Arc<dyn Keyboard>,
     poller: Poller,
     pressed: OnShortcut,
+    clipboard: Option<Clipboard>,
 ) -> Result<Shortcuts, String> {
     let hotkeys = Arc::new(Hotkeys::new(keyboard, poller));
     let released = Arc::clone(&hotkeys);
-    let selections = Arc::new(Selections::new(selection::System::new(Arc::new(|_| {}))));
+    let selections = Arc::new(Selections::new(selection::System::new(clipboard)));
     let taker = Arc::clone(&selections);
     let press = OnCommandPress {
         front: Arc::new(|| apps::System.front()),

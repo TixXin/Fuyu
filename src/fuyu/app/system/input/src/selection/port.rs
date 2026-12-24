@@ -3,14 +3,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const CAPTURE_HUSH: Duration = Duration::from_millis(1_200);
-pub const LATE_COPY_HUSH: Duration = Duration::from_millis(300);
-
 pub struct Before<Saved> {
     pub original: Option<String>,
     pub private: bool,
     pub saved: Option<Saved>,
-    pub version: Option<u32>,
+    pub version: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,7 +32,7 @@ pub trait ClipboardPort {
     fn text(&mut self) -> Option<String>;
     fn put_back(&mut self, saved: &Self::Saved) -> Result<(), String>;
 
-    fn version(&mut self) -> Option<u32> {
+    fn version(&mut self) -> Option<u64> {
         None
     }
 
@@ -63,7 +60,7 @@ pub trait ClipboardPort {
         None
     }
 
-    fn put_back_over(&mut self, saved: &Self::Saved, version: Option<u32>) -> Result<bool, String> {
+    fn put_back_over(&mut self, saved: &Self::Saved, version: Option<u64>) -> Result<bool, String> {
         if version.is_some() && self.version() != version {
             return Ok(false);
         }
@@ -82,9 +79,10 @@ pub trait ClipboardPort {
         }
     }
 
-    fn keep_out_of_history(&mut self) {}
-
-    fn keep_late_copy_out_of_history(&mut self) {}
+    fn before_again(&mut self, _held: &Self::Saved, version: u64) -> Option<Before<Self::Saved>> {
+        Some(self.before())
+            .filter(|theirs| theirs.saved.is_some() && theirs.version == Some(version))
+    }
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]

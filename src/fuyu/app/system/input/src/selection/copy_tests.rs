@@ -2,9 +2,6 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 
 use super::{copy::*, port::*, target::Reach};
 
-const CAPTURE_SUSPEND: Duration = CAPTURE_HUSH;
-const MODIFIER_RELEASE_WAIT: Duration = Duration::from_millis(1_000);
-const LATE_COPY_SUSPEND: Duration = LATE_COPY_HUSH;
 const SEND_LIMIT: Duration = Duration::from_millis(800);
 
 type Picture = (usize, usize, Vec<u8>);
@@ -57,7 +54,7 @@ struct FakeClipboard {
     now: Content,
     copies: Option<Content>,
     restored: usize,
-    version: u32,
+    version: u64,
     is_counted: bool,
     is_locked: bool,
     busy_reads: usize,
@@ -72,7 +69,6 @@ struct FakeClipboard {
     arrives_at: Duration,
     busy_until: Duration,
     then: Option<(Duration, Content, Source)>,
-    history_paused_until: Rc<Cell<Duration>>,
     has_left_owner: bool,
     saves_left: usize,
 }
@@ -98,7 +94,6 @@ impl FakeClipboard {
             arrives_at: Duration::ZERO,
             busy_until: Duration::ZERO,
             then: None,
-            history_paused_until: Rc::default(),
             has_left_owner: false,
             saves_left: usize::MAX,
         }
@@ -197,34 +192,17 @@ struct Sent<'a> {
 }
 
 impl Sent<'_> {
-    fn pause_history(&mut self, duration: Duration) {
-        let paused_until = &self.clipboard.history_paused_until;
-        paused_until.set(
-            paused_until
-                .get()
-                .max(self.clipboard.clock.now() + duration),
-        );
-    }
-
     fn arrive(&mut self) {
         let now = self.clipboard.clock.now();
         if self.copies.get()
             && now >= self.clipboard.arrives_at
             && let Some(copied) = self.clipboard.copies.take()
         {
-            assert!(
-                self.clipboard.clock.now() < self.clipboard.history_paused_until.get(),
-                "the selection was recorded in the history"
-            );
             self.clipboard.now = copied;
             self.clipboard.is_own = false;
             self.clipboard.version += 1;
         }
         if let Some((_, content, source)) = self.clipboard.then.take_if(|(at, ..)| now >= *at) {
-            assert!(
-                source != Source::Target || now < self.clipboard.history_paused_until.get(),
-                "the selection was recorded in the history"
-            );
             self.clipboard.now = content;
             self.clipboard.source = source;
             self.clipboard.is_own = false;
@@ -296,17 +274,9 @@ impl ClipboardPort for Sent<'_> {
         Ok(())
     }
 
-    fn version(&mut self) -> Option<u32> {
+    fn version(&mut self) -> Option<u64> {
         self.arrive();
         self.clipboard.is_counted.then_some(self.clipboard.version)
-    }
-
-    fn keep_out_of_history(&mut self) {
-        self.pause_history(CAPTURE_SUSPEND);
-    }
-
-    fn keep_late_copy_out_of_history(&mut self) {
-        self.pause_history(LATE_COPY_SUSPEND);
     }
 }
 
@@ -563,7 +533,11 @@ fn late(arrives_at: Duration) -> FakeClipboard {
 
 #[test]
 fn a_selection_that_arrives_after_the_answer_does_not_replace_the_old_clipboard() {
-    for arrives_at in [LIMIT + POLL, CAPTURE_SUSPEND + POLL, LATE_COPY_LIMIT] {
+    for arrives_at in [
+        LIMIT + POLL,
+        Duration::from_millis(1_200) + POLL,
+        LATE_COPY_LIMIT,
+    ] {
         let mut clipboard = late(arrives_at);
         let copied = clipboard.read();
         assert_eq!(
@@ -774,31 +748,6 @@ fn a_new_request_pressed_just_as_another_program_copies_starts_from_that_copy() 
     }
 }
 
-#[test]
-fn a_late_copy_stays_out_of_the_history_while_the_second_hotkey_is_held() {
-    let mut clipboard = late(LIMIT * 20);
-    let (_, _, unfinished) = clipboard.start(None);
-    clipboard
-        .finish_until(unfinished.unwrap(), CAPTURE_SUSPEND)
-        .unwrap();
-    let mut clock = clipboard.clock.clone();
-    let paused_until = clipboard.history_paused_until.clone();
-    pause_history_during(
-        &mut Sent {
-            clipboard: &mut clipboard,
-            copies: &Cell::new(true),
-        },
-        || {
-            clock.pause(MODIFIER_RELEASE_WAIT);
-            assert!(
-                clock.now() < paused_until.get(),
-                "the selection was recorded in the history"
-            );
-        },
-    );
-    assert_eq!(paused_until.get(), clock.now() + CAPTURE_SUSPEND);
-}
-
 fn cleared_first(then: (Duration, Content, Source)) -> FakeClipboard {
     FakeClipboard {
         source: Source::Cleared,
@@ -1005,7 +954,7 @@ fn a_clipboard_that_cannot_be_saved_is_never_replaced() {
 }
 
 #[test]
-fn a_selection_copied_after_a_slow_save_stays_out_of_the_history() {
+fn a_selection_is_still_copied_after_a_slow_save() {
     let mut clipboard = FakeClipboard {
         slow_save: SEND_LIMIT,
         ..FakeClipboard::holding(text("kept"), Some(text("picked")))

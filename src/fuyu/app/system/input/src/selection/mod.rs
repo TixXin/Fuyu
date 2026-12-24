@@ -8,10 +8,6 @@ mod target;
 
 #[cfg(windows)]
 mod clipboard;
-#[cfg(any(windows, test))]
-mod formats;
-#[cfg(any(target_os = "macos", test))]
-mod items;
 #[cfg(windows)]
 mod win;
 #[cfg(windows)]
@@ -30,7 +26,7 @@ use std::{
 
 use fuyu_system_input::selection::Selection;
 
-use copy::{copy_through, finish, meaningful, pause_history_during, refusal, resume};
+use copy::{copy_through, finish, meaningful, refusal, resume};
 use lane::Lane;
 pub use port::{ClipboardPort, Source};
 use port::{Copied, CopiedSelection, SystemClock, Unfinished};
@@ -40,8 +36,6 @@ pub use target::{CopyKeys, Front, Program, Reach};
 const WAIT: Duration = Duration::from_millis(450);
 const POLL: Duration = Duration::from_millis(40);
 const ANSWER_LIMIT: Duration = Duration::from_millis(3_000);
-
-pub type Hush = Arc<dyn Fn(Duration) + Send + Sync>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Accessible {
@@ -126,7 +120,7 @@ impl<D: Desk> Selections<D> {
             .spawn(move || {
                 let mut port = desk.clipboard(front, takes_unrecorded);
                 let mut clock = SystemClock(Instant::now());
-                pause_history_during(&mut port, || desk.release_keys());
+                desk.release_keys();
                 let refused = |taken| {
                     let now = desk.front();
                     let allowed = !desk.program(now).keeps_secrets();

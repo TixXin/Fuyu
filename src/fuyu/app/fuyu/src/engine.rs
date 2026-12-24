@@ -118,6 +118,8 @@ impl Engine {
         };
         let timer = usable("timers", system::timer(&kernel, home.join("timers.json"), setup.bells));
         usable("databases", system::data(&kernel, folder.clone()));
+        let blobs = usable("blobs", system::blob(&kernel, home.join("blobs"), folder.clone()));
+        let clipboard = blobs.and_then(|blobs| usable("the clipboard", system::clipboard(&kernel, home.join("clipboard"), blobs)));
         usable("the network", system::net(&kernel, AGENT, folder));
         usable("the machine", system::machine(&kernel));
         usable("sound", system::sound(&kernel));
@@ -126,9 +128,9 @@ impl Engine {
         let shell = usable("the desktop shell", system::integration(&kernel, root));
         let pressed = pressed(me.clone(), runtime.handle().clone());
         #[cfg(windows)]
-        let shortcuts = system::input(&kernel, pressed);
+        let shortcuts = system::input(&kernel, pressed, clipboard.clone());
         #[cfg(target_os = "macos")]
-        let shortcuts = system::input(&kernel, setup.main, pressed);
+        let shortcuts = system::input(&kernel, setup.main, pressed, clipboard.clone());
         let shortcuts = usable("shortcuts", shortcuts);
         let teller = setup.teller.clone();
         let developing = setup.teller.clone();

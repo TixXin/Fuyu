@@ -50,17 +50,11 @@ pub fn refusal(
     (taken > SEND_LIMIT).then_some(Copied::Unsaved)
 }
 
-pub fn pause_history_during(port: &mut impl ClipboardPort, wait: impl FnOnce()) {
-    port.keep_out_of_history();
-    wait();
-    port.keep_out_of_history();
-}
-
 struct Seen {
     text: Option<String>,
     is_withheld: bool,
     source: Source,
-    version: Option<u32>,
+    version: Option<u64>,
     is_settled: bool,
 }
 
@@ -141,7 +135,6 @@ pub fn copy_through<P: ClipboardPort>(
             }),
         );
     }
-    port.keep_out_of_history();
     send_copy();
     port.keys_sent();
     let mut waited = Duration::ZERO;
@@ -161,7 +154,7 @@ pub fn copy_through<P: ClipboardPort>(
         if let Some(theirs) = seen
             .as_ref()
             .filter(|_| is_unsigned)
-            .and_then(|seen| set_aside(port, seen))
+            .and_then(|seen| take_theirs(port, &before, seen))
         {
             before = theirs;
             (seen, is_replaced, is_let_go) = (None, true, false);
@@ -244,10 +237,13 @@ fn is_unsigned(port: &mut impl ClipboardPort, seen: &Seen) -> bool {
     seen.version.is_some() && seen.source == Source::Unowned && port.has_target_left_owner()
 }
 
-fn set_aside<P: ClipboardPort>(port: &mut P, seen: &Seen) -> Option<Before<P::Saved>> {
-    Some(port.before()).filter(|theirs| {
-        seen.is_settled && theirs.saved.is_some() && theirs.version == seen.version
-    })
+fn take_theirs<P: ClipboardPort>(
+    port: &mut P,
+    before: &Before<P::Saved>,
+    seen: &Seen,
+) -> Option<Before<P::Saved>> {
+    let version = seen.version.filter(|_| seen.is_settled)?;
+    port.before_again(before.saved.as_ref()?, version)
 }
 
 fn put_back_once<P: ClipboardPort>(
@@ -307,7 +303,6 @@ fn keep_putting_back<P: ClipboardPort>(
             return None;
         }
         clock.pause(poll);
-        port.keep_out_of_history();
         if port.version() != unfinished.before.version {
             let has_acted = port.user_acted() != Some(false);
             let Seen {
@@ -369,9 +364,6 @@ fn wait_for_late_copy<P: ClipboardPort>(
             }
         } else if is_wanted() {
             return Some(unfinished);
-        }
-        if !has_acted {
-            port.keep_late_copy_out_of_history();
         }
         clock.pause(poll);
     }

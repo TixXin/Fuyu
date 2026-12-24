@@ -1,15 +1,15 @@
 use std::{
     sync::{Arc, Mutex, PoisonError},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use clipboard_win::raw;
 
+use crate::clipboard::{Aside, Clipboard};
+
 use super::{
-    Hush,
-    formats::{Format, Saved, collect, marked_private, settled},
     keys::{KeyState, KeyWatch},
-    port::{Before, CAPTURE_HUSH, ClipboardPort, LATE_COPY_HUSH, Source},
+    port::{Before, ClipboardPort, Source},
     target::{Front, Owners, Program},
     win,
 };
@@ -27,11 +27,6 @@ fn open_patiently() -> Option<clipboard_win::Clipboard> {
     })
 }
 
-fn read_format(id: u32) -> Option<Vec<u8>> {
-    let mut data = Vec::new();
-    raw::get_vec(id, &mut data).ok().map(|_| data)
-}
-
 fn read_open_text() -> Option<String> {
     let mut data = Vec::new();
     raw::get_string(&mut data).ok()?;
@@ -40,42 +35,8 @@ fn read_open_text() -> Option<String> {
         .filter(|text| !text.trim().is_empty())
 }
 
-fn sequence_number() -> Option<u32> {
-    raw::seq_num().map(std::num::NonZeroU32::get)
-}
-
-#[derive(Default)]
-struct Reading {
-    started: Option<Instant>,
-}
-
-impl Reading {
-    fn take(&mut self) -> Option<Before<Saved>> {
-        let _open = open_patiently()?;
-        let started = *self.started.get_or_insert_with(Instant::now);
-        let is_late = || !win::owner_answers(READ_BUDGET.saturating_sub(started.elapsed()));
-        if is_late() {
-            return None;
-        }
-        let formats: Vec<Format> = raw::EnumFormats::new()
-            .map(|id| Format {
-                id,
-                name: raw::format_name_big(id),
-            })
-            .collect();
-        let private = marked_private(&formats, read_format);
-        if is_late() {
-            return None;
-        }
-        let original = read_open_text();
-        let saved = collect(&formats, read_format, |_| is_late());
-        Some(Before {
-            original,
-            private,
-            saved,
-            version: sequence_number(),
-        })
-    }
+fn sequence_number() -> Option<u64> {
+    raw::seq_num().map(|number| u64::from(number.get()))
 }
 
 fn read_key(key: u8) -> KeyState {
@@ -91,7 +52,7 @@ pub struct SystemClipboard {
     program: Program,
     takes_unrecorded: bool,
     owners: Arc<Mutex<Owners>>,
-    hush: Hush,
+    clipboard: Option<Clipboard>,
     keys: Option<KeyWatch>,
     has_left: bool,
 }
@@ -102,30 +63,76 @@ impl SystemClipboard {
         program: Program,
         takes_unrecorded: bool,
         owners: Arc<Mutex<Owners>>,
-        hush: Hush,
+        clipboard: Option<Clipboard>,
     ) -> Self {
         Self {
             front,
             program,
             takes_unrecorded,
             owners,
-            hush,
+            clipboard,
             keys: None,
             has_left: false,
         }
     }
 }
 
-impl ClipboardPort for SystemClipboard {
-    type Saved = Saved;
+fn unreadable() -> Before<Arc<Aside>> {
+    Before {
+        original: None,
+        private: true,
+        saved: None,
+        version: None,
+    }
+}
 
-    fn before(&mut self) -> Before<Saved> {
-        let mut reading = Reading::default();
-        settled(|| reading.take(), sequence_number)
+impl ClipboardPort for SystemClipboard {
+    type Saved = Arc<Aside>;
+
+    fn before(&mut self) -> Before<Arc<Aside>> {
+        if !win::owner_answers(READ_BUDGET) {
+            return unreadable();
+        }
+        let private = self.is_private();
+        let original = self.text();
+        let saved = self.snapshot();
+        Before {
+            original,
+            private,
+            saved,
+            version: sequence_number(),
+        }
     }
 
-    fn snapshot(&mut self) -> Option<Saved> {
-        self.before().saved
+    fn before_again(&mut self, held: &Arc<Aside>, version: u64) -> Option<Before<Arc<Aside>>> {
+        if !win::owner_answers(READ_BUDGET) {
+            return None;
+        }
+        let private = self.is_private();
+        let original = self.text();
+        match held.retake(version) {
+            Ok(true) => Some(Before {
+                original,
+                private,
+                saved: Some(Arc::clone(held)),
+                version: sequence_number(),
+            }),
+            Ok(false) => None,
+            Err(error) => {
+                eprintln!("failed to save what was copied meanwhile: {error:?}");
+                None
+            }
+        }
+    }
+
+    fn snapshot(&mut self) -> Option<Arc<Aside>> {
+        match self.clipboard.as_ref()?.set_aside() {
+            Ok(aside) => Some(Arc::new(aside)),
+            Err(error) => {
+                eprintln!("failed to set the clipboard aside: {error:?}");
+                None
+            }
+        }
     }
 
     fn text(&mut self) -> Option<String> {
@@ -182,34 +189,17 @@ impl ClipboardPort for SystemClipboard {
         has_left
     }
 
-    fn put_back(&mut self, saved: &Saved) -> Result<(), String> {
+    fn put_back(&mut self, saved: &Arc<Aside>) -> Result<(), String> {
         self.put_back_over(saved, None).map(|_| ())
     }
 
-    fn put_back_over(&mut self, saved: &Saved, version: Option<u32>) -> Result<bool, String> {
-        let _open = open_patiently().ok_or_else(|| "the clipboard is in use".to_owned())?;
-        if version.is_some() && sequence_number() != version {
-            return Ok(false);
-        }
-        (self.hush)(CAPTURE_HUSH);
-        raw::empty().map_err(|error| error.to_string())?;
-        for (id, data) in saved {
-            if let Err(error) = raw::set_without_clear(*id, data) {
-                eprintln!("failed to restore clipboard format {id}: {error}");
-            }
-        }
-        Ok(true)
+    fn put_back_over(&mut self, saved: &Arc<Aside>, version: Option<u64>) -> Result<bool, String> {
+        saved
+            .put_back(version)
+            .map_err(|error| format!("{error:?}"))
     }
 
-    fn version(&mut self) -> Option<u32> {
+    fn version(&mut self) -> Option<u64> {
         sequence_number()
-    }
-
-    fn keep_out_of_history(&mut self) {
-        (self.hush)(CAPTURE_HUSH);
-    }
-
-    fn keep_late_copy_out_of_history(&mut self) {
-        (self.hush)(LATE_COPY_HUSH);
     }
 }

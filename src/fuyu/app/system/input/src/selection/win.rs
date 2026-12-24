@@ -42,8 +42,10 @@ use windows::{
     core::{BOOL, PCWSTR, PWSTR, w},
 };
 
+use crate::clipboard::Clipboard;
+
 use super::{
-    Accessible, Desk, Hush,
+    Accessible, Desk,
     clipboard::SystemClipboard,
     copy::wait_for_release,
     target::{CopyKeys, Front, Owners, Program, Reach, is_same_program, reach_of},
@@ -60,14 +62,14 @@ const EMPTY_OBJECT: [PCWSTR; 2] = [w!("DataObject"), w!("Ole Private Data")];
 
 pub struct System {
     owners: Arc<Mutex<Owners>>,
-    hush: Hush,
+    clipboard: Option<Clipboard>,
 }
 
 impl System {
-    pub fn new(hush: Hush) -> Self {
+    pub fn new(clipboard: Option<Clipboard>) -> Self {
         Self {
             owners: Arc::default(),
-            hush,
+            clipboard,
         }
     }
 }
@@ -108,7 +110,7 @@ impl Desk for System {
             self.program(front),
             takes_unrecorded,
             Arc::clone(&self.owners),
-            Arc::clone(&self.hush),
+            self.clipboard.clone(),
         )
     }
 
