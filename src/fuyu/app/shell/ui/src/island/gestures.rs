@@ -29,12 +29,23 @@ impl Island {
         }
     }
 
+    pub(crate) fn forget_click(&mut self) {
+        self.gestures.first_click = None;
+    }
+
+    pub(crate) fn was_dragged(&self, click: &ClickEvent) -> bool {
+        self.put.was_dragged() && !click.is_keyboard()
+    }
+
     pub(super) fn island_clicked(
         &mut self,
         click: &ClickEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.was_dragged(click) {
+            return;
+        }
         let double = self.bar_gestures().map(|bound| bound.double_click.clone());
         let Some(double) = double.filter(|bound| is_bound(bound) && !click.is_keyboard()) else {
             return self.bar_clicked(window, cx);

@@ -5,6 +5,8 @@ use app_shell_core::open::{
     linger::Bounds,
 };
 
+use gpui::{Pixels, Point};
+
 use super::{Face, Island};
 
 pub(crate) type Buttons = Rc<RefCell<Vec<Bounds>>>;
@@ -17,6 +19,12 @@ pub(super) struct Aiming {
 }
 
 impl Island {
+    pub(crate) fn on_button(&self, at: Point<Pixels>) -> bool {
+        let at = (f64::from(f32::from(at.x)), f64::from(f32::from(at.y)));
+        let buttons = self.aiming.buttons.borrow();
+        buttons.iter().any(|button| button.contains(at))
+    }
+
     pub(super) fn aimed(&mut self, (x, y): (f64, f64), at: f64) {
         self.aiming.heading.moved(Sample { x, y, at });
     }

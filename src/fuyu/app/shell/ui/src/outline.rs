@@ -6,17 +6,23 @@ use gpui::{
 
 pub const SHOULDER: f32 = 12.0;
 
-pub fn outline(shape: Shape, stage_width: f32) -> Outline {
+pub fn outline(shape: Shape, (left, top): (f64, f64), hugs_the_top: bool) -> Outline {
     let (width, height) = (shape.width as f32, shape.height as f32);
-    let bottom_radius = (shape.radius as f32).min(height / 2.0).min(width / 2.0);
+    let radius = (shape.radius as f32).min(height / 2.0).min(width / 2.0);
+    let radius = radius.max(0.0);
+    let (top_radius, shoulder) = if hugs_the_top {
+        (0.0, SHOULDER.min((height - radius).max(0.0)))
+    } else {
+        (radius, 0.0)
+    };
     Outline {
-        left: (stage_width - width) / 2.0,
-        top: 0.0,
+        left: left as f32,
+        top: top as f32,
         width,
         height,
-        top_radius: 0.0,
-        bottom_radius: bottom_radius.max(0.0),
-        shoulder: SHOULDER.min((height - bottom_radius).max(0.0)),
+        top_radius,
+        bottom_radius: radius,
+        shoulder,
     }
 }
 
@@ -26,15 +32,21 @@ fn path(outline: &Outline, origin: Point<Pixels>) -> Option<Path> {
     let (left, top) = (outline.left, outline.top);
     let (right, bottom) = (left + outline.width, top + outline.height);
     let (shoulder, below) = (outline.shoulder, outline.bottom_radius);
+    let floats = outline.top_radius > 0.0;
+    let (corner, reach) = if floats {
+        (outline.top_radius, -outline.top_radius)
+    } else {
+        (shoulder, shoulder)
+    };
     let mut path = PathBuilder::fill();
-    path.move_to(at(left - shoulder, top));
-    path.line_to(at(right + shoulder, top));
+    path.move_to(at(left - reach, top));
+    path.line_to(at(right + reach, top));
     path.arc_to(
-        round(shoulder),
+        round(corner),
         px(0.0),
         false,
-        false,
-        at(right, top + shoulder),
+        floats,
+        at(right, top + corner),
     );
     path.line_to(at(right, bottom - below));
     path.arc_to(
@@ -46,14 +58,8 @@ fn path(outline: &Outline, origin: Point<Pixels>) -> Option<Path> {
     );
     path.line_to(at(left + below, bottom));
     path.arc_to(round(below), px(0.0), false, true, at(left, bottom - below));
-    path.line_to(at(left, top + shoulder));
-    path.arc_to(
-        round(shoulder),
-        px(0.0),
-        false,
-        false,
-        at(left - shoulder, top),
-    );
+    path.line_to(at(left, top + corner));
+    path.arc_to(round(corner), px(0.0), false, floats, at(left - reach, top));
     path.close();
     path.build().ok()
 }

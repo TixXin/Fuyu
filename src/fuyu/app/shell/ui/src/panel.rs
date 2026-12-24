@@ -181,7 +181,7 @@ impl Panel<'_> {
             .flex_1()
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|island, _, _, cx| island.header_down(cx)),
+                cx.listener(|island, event, window, cx| island.header_down(event, window, cx)),
             )
             .on_click(cx.listener(|island, _, window, cx| island.header_clicked(window, cx)));
         let asking = island.clone();

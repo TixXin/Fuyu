@@ -5,6 +5,7 @@ mod banner;
 mod bar;
 pub mod board;
 mod covers;
+mod drag;
 mod follow;
 mod host;
 mod island;
@@ -21,6 +22,7 @@ mod window;
 
 pub use app_shell_core::popup::NotBack;
 pub use covers::{CoverScreen, Covers, CoversEvent};
+pub use drag::Ground;
 pub use host::{Deed, HeaderEntry, Host, LineEntry, Notice, PageEntry, Standing, TrailEntry};
 pub use island::{Face, Island, Room, Taker};
 pub use pins::{Eyes, Pin, PinChange, PinDeed, PinSource, PinSpec, PinState, open_pin};

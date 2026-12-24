@@ -1,15 +1,16 @@
-use app_kit::stage;
 use app_shell_core::{bar::line::LineSize, motion::shape::Frame, pages::layout::Step};
 use gpui::{
     AnyElement, AvailableSpace, Context, DragMoveEvent, ExternalPaths, InteractiveElement,
-    IntoElement, MouseMoveEvent, ParentElement, Render, Role, StatefulInteractiveElement, Styled,
-    Window, div, prelude::FluentBuilder, px, size, transparent_black,
+    IntoElement, MouseButton, MouseMoveEvent, ParentElement, Render, Role,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, size,
+    transparent_black,
 };
 
 use super::{Face, Island, files::ring, now};
 use crate::{
     banner::{Card, WIDTH},
     bar::{Bar, measured_plan},
+    drag::hand,
     host::{Notice, PageEntry},
     outline::{ground, outline},
     panel::{Panel, SIDE},
@@ -169,9 +170,13 @@ impl Render for Island {
         self.turn_to_card(window, cx);
         let theme = Self::theme(cx);
         let (frame, notice) = self.frame(window, cx);
-        let stage_width = f32::from(window.viewport_size().width);
-        let shape = outline(frame.shape, stage_width);
+        let stage = window.viewport_size();
+        self.put
+            .drawn_in(f32::from(stage.width), f32::from(stage.height));
+        let corner = self.put.spot_of((frame.shape.width, frame.shape.height));
+        let shape = outline(frame.shape, corner, self.put.hugs_the_top());
         self.cut_window(shape);
+        self.put_down(window, cx);
         self.keep_moving(window, cx);
         let layer = |width: f32, opacity: f64, inside: AnyElement| {
             div()
@@ -230,11 +235,13 @@ impl Render for Island {
                     .tab_index(0)
                     .absolute()
                     .size_full()
+                    .rounded_t(px(shape.top_radius))
                     .rounded_b(px(shape.bottom_radius))
                     .border_1()
                     .border_color(transparent_black())
                     .focus_visible(move |style| style.border_color(ring))
                     .cursor_pointer()
+                    .on_mouse_down(MouseButton::Left, cx.listener(Self::hand_down))
                     .on_click(cx.listener(Self::island_clicked))
                     .on_aux_click(cx.listener(Self::island_aux_clicked))
             }))
@@ -276,6 +283,7 @@ impl Render for Island {
                     island.pointer_moved(Some(spot(event)), window, cx);
                 }
             }))
-            .child(stage(theme, inside))
+            .child(hand(cx))
+            .child(app_kit::stage(theme, inside))
     }
 }

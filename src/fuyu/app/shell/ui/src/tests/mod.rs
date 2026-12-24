@@ -1,5 +1,6 @@
 mod banner;
 mod covers;
+mod drag;
 mod files;
 mod gestures;
 mod header;
@@ -32,6 +33,7 @@ use app_shell_core::{
         lane::Lane,
     },
     bar::{gestures::Gesture, lanes::Side},
+    place::Position,
     settings::IslandSettings,
 };
 use gpui::{
@@ -62,6 +64,8 @@ pub struct Told {
     pub line_pressed: RefCell<Vec<SharedString>>,
     pub line_over: RefCell<Vec<(SharedString, u64)>>,
     pub files: RefCell<Vec<(Option<SharedString>, Vec<PathBuf>)>>,
+    pub kept: Cell<Option<Position>>,
+    pub positions: RefCell<Vec<Option<Position>>>,
     search: RefCell<Option<Entity<Input>>>,
 }
 
@@ -148,6 +152,14 @@ impl Host for Told {
 
     fn bar_gesture(&self, gesture: &Gesture, _: &mut App) {
         self.gestures.borrow_mut().push(gesture.clone());
+    }
+
+    fn position_kept(&self, _: &App) -> Option<Position> {
+        self.kept.get()
+    }
+
+    fn position_changed(&self, position: Option<&Position>, _: &mut App) {
+        self.positions.borrow_mut().push(position.copied());
     }
 
     fn files_dropped(&self, page: Option<SharedString>, paths: Vec<PathBuf>, _: &mut App) {

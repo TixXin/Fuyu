@@ -14,7 +14,7 @@ use app_shell_core::{
 };
 use app_shell_native::Reason;
 use futures::channel::oneshot;
-use gpui::{Context, Point, ScrollHandle, SharedString, Window, px};
+use gpui::{Context, MouseDownEvent, Point, ScrollHandle, SharedString, Window, px};
 
 use super::{Face, Island, now};
 use crate::{
@@ -69,6 +69,7 @@ impl Island {
 
     pub(super) fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.give_way(window, cx);
+        self.note_tuck(cx);
         self.follow_presses();
         self.turn_lines(cx);
         self.report_page(cx);
@@ -258,6 +259,9 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.put.is_dragging() {
+            return;
+        }
         let moved = spot.is_some() && spot != self.spot;
         self.spot = spot;
         let held = self.linger.held();
@@ -299,6 +303,7 @@ impl Island {
             || self.lists_more()
             || self.line_only_acts()
             || self.away.is_away()
+            || self.put.was_dragged()
             || quiet;
         let rules = HoverRules {
             open_delay_ms: self.opens_after(),
@@ -403,12 +408,20 @@ impl Island {
         self.unfold(OpenedBy::Click, window, cx);
     }
 
-    pub(crate) fn header_down(&mut self, cx: &mut Context<Self>) {
-        let at = now(cx);
-        self.presses.pressed(true, false, at);
+    pub(crate) fn header_down(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.presses.pressed(true, false, now(cx));
+        self.hand_down(event, window, cx);
     }
 
     pub(crate) fn header_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.put.was_dragged() {
+            return;
+        }
         let click = self.presses.blank_click(true, || false);
         if click == BlankClick::Collapses && self.collapse_rules().on_blank_click() {
             self.fold(window, cx);
@@ -421,6 +434,9 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.put.was_dragged() {
+            return;
+        }
         let page = self
             .trail
             .iter()

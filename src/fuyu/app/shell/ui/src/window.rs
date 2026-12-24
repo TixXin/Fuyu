@@ -3,19 +3,17 @@ use std::{rc::Rc, time::Duration};
 use app_shell_core::{
     arbiter::desk::Desk,
     open::scenes::Front,
-    place::{MonitorFollow, Notch},
+    place::{Stage, chosen_screen, place_sized, settle},
     settings::IslandSettings,
 };
-use app_shell_native::{
-    Kind, Panel, Pixels as Area, Point as Spot, Screen, Signals, Told, screens,
-};
+use app_shell_native::{Kind, Panel, Point as Spot, Screen, Signals, Told};
 use gpui::{
     AppContext, AsyncApp, Bounds, Context, Window, WindowBackgroundAppearance, WindowBounds,
     WindowHandle, WindowKind, WindowOptions, point, px, size,
 };
 
 use crate::{
-    follow::Follow,
+    drag::{Ground, notch_of},
     host::Host,
     island::{Island, Room, Seat},
     outline::SHOULDER,
@@ -37,10 +35,6 @@ pub struct OpenIsland {
     pub told: Told,
 }
 
-fn home(follow: &Follow, by: MonitorFollow) -> Option<Screen> {
-    follow.home(&screens(), by).cloned()
-}
-
 fn needed(settings: &IslandSettings, screen: &Screen) -> (f32, f32) {
     let whole = screen.area.width() as f32 / screen.scale;
     let tall = screen.work.height() as f32 / screen.scale;
@@ -60,23 +54,6 @@ fn room(settings: &IslandSettings, screen: Option<&Screen>) -> Room {
             height: f64::from(height),
         }
     })
-}
-
-const fn top(screen: &Screen) -> i32 {
-    if cfg!(windows) {
-        screen.work.top
-    } else {
-        screen.area.top
-    }
-}
-
-fn stage_area(settings: &IslandSettings, screen: &Screen) -> Area {
-    let whole = |length: f32| (length * screen.scale).round() as i32;
-    let (width, height) = needed(settings, screen);
-    let width = whole(width).min(screen.area.width());
-    let height = whole(height).min(screen.area.height());
-    let left = screen.area.left + (screen.area.width() - width) / 2;
-    Area::new(left, top(screen), width, height)
 }
 
 fn options() -> WindowOptions {
@@ -107,18 +84,14 @@ pub async fn open(asked: OpenIsland, cx: &mut AsyncApp) -> gpui::Result<WindowHa
                 signals,
                 told,
             } = asked;
-            let room = room(
-                &settings,
-                home(&Follow::default(), settings.screen).as_ref(),
-            );
             let panel = Panel::adopt(window, Kind::Island, told).inspect_err(|error| {
                 log::error!("nobody can look after the island window: {error}")
             });
             cx.new(|cx| {
-                let mut island = Island::new(host, settings, desk, room);
-                if let Ok(panel) = panel {
-                    island.sit_in(Seat { panel, signals }, room, cx);
-                    island.sit(cx);
+                let mut island = Island::new(host, settings, desk, FALLBACK);
+                let seated = panel.map(|panel| island.sit_in(Seat { panel, signals }));
+                island.set_ground(Ground::system(), cx);
+                if seated.is_ok() {
                     island.show(true, window, cx);
                 }
                 island
@@ -130,18 +103,39 @@ pub async fn open(asked: OpenIsland, cx: &mut AsyncApp) -> gpui::Result<WindowHa
 
 impl Island {
     pub fn sit(&mut self, cx: &mut Context<Self>) {
-        let screen = home(&self.follow, self.follows());
-        if let (Some(seat), Some(screen)) = (self.seat(), &screen) {
-            let area = stage_area(self.settings(), screen);
-            seat.panel.soon(move |panel| panel.place(area));
-        }
-        let notch = screen.as_ref().and_then(|screen| {
-            let notch = screen.notch.as_ref()?;
-            let side = |length: i32| f64::from(length as f32 / screen.scale);
-            Some(Notch::real(side(notch.width()), side(notch.height())))
+        self.settle(false, cx);
+    }
+
+    pub(crate) fn settle(&mut self, after_draw: bool, cx: &mut Context<Self>) {
+        let Some(layout) = self.put.layout().filter(|_| !self.put.is_dragging()) else {
+            return;
+        };
+        let stage = self.stage_to_place();
+        let settled = settle(&stage, &layout.known);
+        let chosen = chosen_screen(&settled, &layout.known, layout.primary);
+        let screen = chosen.map(|index| &layout.real[index]);
+        let placed = screen.and_then(|screen| {
+            let (width, height) = needed(self.settings(), screen);
+            let size = (f64::from(width), f64::from(height));
+            let stage = Stage {
+                resize_reach: size,
+                ..stage
+            };
+            place_sized(&stage, &layout.known, layout.primary, size)
         });
+        if let Some(placed) = &placed {
+            let scale = layout.known[placed.screen].scale;
+            let at_once = self.put.sat(placed, scale, after_draw);
+            if let (Some(area), Some(seat)) = (at_once, self.seat()) {
+                seat.panel.soon(move |panel| panel.place(area));
+            }
+            if placed.save.is_some() {
+                self.keep_position(placed.save, cx);
+            }
+        }
+        let notch = screen.filter(|_| self.put.is_home()).and_then(notch_of);
         self.set_notch(notch, cx);
-        self.set_room(room(self.settings(), screen.as_ref()), cx);
+        self.set_room(room(self.settings(), screen), cx);
         self.follow_screens(cx);
     }
 
@@ -149,6 +143,8 @@ impl Island {
         if on {
             self.follow_screens(cx);
         } else {
+            self.set_down(cx);
+            self.put_down(window, cx);
             self.follow.stop();
             self.pointer_moved(None, window, cx);
         }

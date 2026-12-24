@@ -7,6 +7,7 @@ use app_shell_core::{
         lane::Lane,
     },
     bar::{gestures::Gesture, lanes::Side},
+    place::Position,
 };
 use gpui::{AnyElement, App, IntoElement, Pixels, SharedString, Size, Window, div};
 
@@ -146,6 +147,12 @@ pub trait Host {
     fn card_keys(&self, _keys: &[String], _cx: &mut App) {}
 
     fn bar_gesture(&self, _gesture: &Gesture, _cx: &mut App) {}
+
+    fn position_kept(&self, _cx: &App) -> Option<Position> {
+        None
+    }
+
+    fn position_changed(&self, _position: Option<&Position>, _cx: &mut App) {}
 
     fn files_dropped(&self, _page: Option<SharedString>, _paths: Vec<PathBuf>, _cx: &mut App) {}
 }

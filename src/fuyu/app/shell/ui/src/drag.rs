@@ -1,0 +1,476 @@
+use std::{rc::Rc, time::Duration};
+
+use app_shell_core::place::{
+    DRAG_HOLD, Grab, Mode, Notch, Placement, Position, Rect, Screen as Known, ScreenRecheck, Stage,
+    aligned_drag, begin_drag, drag_at_scale, drag_moved, drag_snap, drop_island, island_spot,
+    out_at_top_after, position_to_save, screen_id, starts_drag,
+};
+use app_shell_native::{Panel, Pixels as Area, Point as Spot, Screen, cursor, screens};
+use gpui::{
+    Context, DispatchPhase, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    Pixels, Point, Styled, Task, Window, canvas,
+};
+
+use crate::island::{Face, Island};
+
+#[derive(Clone)]
+pub struct Ground {
+    pub screens: Rc<dyn Fn() -> Vec<Screen>>,
+    pub cursor: Rc<dyn Fn() -> Option<Spot>>,
+}
+
+impl Ground {
+    pub fn system() -> Self {
+        Self {
+            screens: Rc::new(screens),
+            cursor: Rc::new(cursor),
+        }
+    }
+}
+
+pub(crate) struct Layout {
+    pub real: Vec<Screen>,
+    pub known: Vec<Known>,
+    pub primary: usize,
+}
+
+pub(crate) fn rect(area: &Area) -> Rect {
+    Rect::new(area.left, area.top, area.width(), area.height())
+}
+
+fn area(window: Rect) -> Area {
+    Area::new(window.left, window.top, window.width, window.height)
+}
+
+impl Layout {
+    fn of(real: Vec<Screen>) -> Self {
+        let known = real
+            .iter()
+            .map(|screen| {
+                let id = screen_id(Some(&screen.id));
+                let scale = f64::from(screen.scale);
+                Known::new(id, rect(&screen.area), rect(&screen.work), scale)
+            })
+            .collect();
+        let primary = real.iter().position(|screen| screen.primary);
+        Self {
+            known,
+            primary: primary.unwrap_or(0),
+            real,
+        }
+    }
+
+    fn scale_at(&self, at: Spot) -> Option<f64> {
+        let under = |screen: &&Known| screen.frame.contains((at.x, at.y));
+        self.known.iter().find(under).map(|screen| screen.scale)
+    }
+}
+
+pub(crate) fn notch_of(screen: &Screen) -> Option<Notch> {
+    let notch = screen.notch.as_ref()?;
+    let side = |length: i32| f64::from(length as f32 / screen.scale);
+    Some(Notch::real(side(notch.width()), side(notch.height())))
+}
+
+struct Press {
+    at: Point<Pixels>,
+    cursor: Spot,
+    _hold: Task<()>,
+}
+
+struct Hand {
+    grab: Grab,
+    before: Option<Position>,
+}
+
+#[derive(Default)]
+pub(crate) struct Put {
+    ground: Option<Ground>,
+    kept: Option<Position>,
+    stage: Stage,
+    window: Rect,
+    scale: f64,
+    drawn_in: (f64, f64),
+    press: Option<Press>,
+    hand: Option<Hand>,
+    moved: bool,
+    waiting: Option<Area>,
+    looks: bool,
+    out: bool,
+    tucked: bool,
+    mode: Mode,
+    recheck: ScreenRecheck,
+    rechecking: Option<Task<()>>,
+}
+
+impl Put {
+    pub fn layout(&self) -> Option<Layout> {
+        let ground = self.ground.as_ref()?;
+        Some(Layout::of((ground.screens)()))
+    }
+
+    pub fn cursor(&self) -> Option<Spot> {
+        (self.ground.as_ref()?.cursor)()
+    }
+
+    pub fn is_dragging(&self) -> bool {
+        self.hand.is_some()
+    }
+
+    pub fn was_dragged(&self) -> bool {
+        self.moved
+    }
+
+    pub fn stage(&self) -> &Stage {
+        &self.stage
+    }
+
+    pub fn window(&self) -> Rect {
+        self.window
+    }
+
+    pub fn is_home(&self) -> bool {
+        self.stage.placed_position().is_none()
+    }
+
+    pub fn hugs_the_top(&self) -> bool {
+        self.stage.attached_edge.is_some()
+    }
+
+    pub fn drawn_in(&mut self, width: f32, height: f32) {
+        self.drawn_in = (f64::from(width), f64::from(height));
+    }
+
+    pub fn spot_of(&self, size: (f64, f64)) -> (f64, f64) {
+        island_spot(&self.stage, self.drawn_in, size)
+    }
+
+    fn at_top(&self) -> bool {
+        self.tucked || self.out
+    }
+
+    pub fn sat(&mut self, placed: &Placement, scale: f64, after_draw: bool) -> Option<Area> {
+        self.stage = placed.stage;
+        self.window = placed.window;
+        self.scale = scale;
+        let area = area(placed.window);
+        self.waiting = after_draw.then_some(area);
+        self.looks |= after_draw;
+        (!after_draw).then_some(area)
+    }
+}
+
+fn carry_to(panel: &Panel, window: Rect) {
+    let (there, area) = (panel.frame(), area(window));
+    if there == area {
+        return;
+    }
+    if (there.width(), there.height()) == (area.width(), area.height()) {
+        panel.move_to(Spot {
+            x: area.left,
+            y: area.top,
+        });
+    } else {
+        panel.place(area);
+    }
+}
+
+pub(crate) fn hand(cx: &Context<Island>) -> impl IntoElement + use<> {
+    let (moving, letting_go) = (cx.weak_entity(), cx.weak_entity());
+    canvas(
+        |_, _, _| (),
+        move |_, (), window: &mut Window, _| {
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                if phase == DispatchPhase::Capture {
+                    drop(moving.update(cx, |island, cx| island.hand_moved(event, cx)));
+                }
+            });
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
+                    drop(letting_go.update(cx, |island, cx| island.set_down(cx)));
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
+}
+
+impl Island {
+    pub fn set_ground(&mut self, ground: Ground, cx: &mut Context<Self>) {
+        self.put.ground = Some(ground);
+        self.put.kept = self.host().position_kept(cx);
+        self.sit(cx);
+    }
+
+    pub fn position(&self) -> Option<Position> {
+        self.put.kept
+    }
+
+    pub fn set_position(&mut self, position: Option<Position>, cx: &mut Context<Self>) {
+        self.forget_hand();
+        self.put.kept = position;
+        self.put.out = false;
+        self.sit(cx);
+    }
+
+    pub fn send_home(&mut self, cx: &mut Context<Self>) {
+        let was_away = self.put.kept.is_some();
+        self.set_position(None, cx);
+        if was_away {
+            self.host().position_changed(None, cx);
+        }
+    }
+
+    pub fn screens_changed(&mut self, cx: &mut Context<Self>) {
+        self.sit(cx);
+        let now = cx.background_executor().now();
+        self.put.recheck.note(now, true);
+        self.look_later(cx);
+    }
+
+    fn look_later(&mut self, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
+        self.put.rechecking = self.put.recheck.remaining(now).map(|wait: Duration| {
+            cx.spawn(async move |island, cx| {
+                cx.background_executor().timer(wait).await;
+                drop(island.update(cx, |island, cx| {
+                    let now = cx.background_executor().now();
+                    if island.put.recheck.take_due(now).is_some() {
+                        island.sit(cx);
+                    }
+                    island.look_later(cx);
+                }));
+            })
+        });
+    }
+
+    pub(crate) fn keep_position(&mut self, position: Option<Position>, cx: &mut Context<Self>) {
+        if self.put.kept != position {
+            self.put.kept = position;
+            self.host().position_changed(position.as_ref(), cx);
+        }
+    }
+
+    pub(crate) fn stage_now(&self) -> Stage {
+        let (width, height) = self.bar_size();
+        let panel = self.panel_size();
+        Stage {
+            mode: self.stage_mode(),
+            out_at_top: self.put.at_top(),
+            collapsed_scale: 1.0,
+            expanded_scale: 1.0,
+            collapsed_width: width,
+            collapsed_height: height,
+            expanded_width: panel.width,
+            expanded_height: panel.height,
+            under_menu_bar: cfg!(windows),
+            snaps_home: true,
+            only_top: true,
+            monitor_follow: self.follows(),
+            followed_monitor: self.follow.at,
+            ..self.put.stage
+        }
+    }
+
+    pub(crate) fn stage_to_place(&self) -> Stage {
+        Stage {
+            position: self.put.kept.map(Position::floating),
+            stage_width: 0.0,
+            absent: None,
+            ..self.stage_now()
+        }
+    }
+
+    fn stage_mode(&self) -> Mode {
+        if self.is_open() {
+            Mode::Expanded
+        } else {
+            Mode::Collapsed
+        }
+    }
+
+    pub(crate) fn note_tuck(&mut self, cx: &mut Context<Self>) {
+        let was = self.put.at_top();
+        let before = Stage {
+            tucked: self.put.tucked,
+            mode: self.put.mode,
+            out_at_top: self.put.out,
+            ..Stage::default()
+        };
+        self.put.tucked = self.is_tucked();
+        self.put.mode = self.stage_mode();
+        self.put.out = out_at_top_after(&before, self.put.tucked, self.put.mode);
+        if was != self.put.at_top() && !self.put.is_home() {
+            self.settle(true, cx);
+        }
+    }
+
+    pub(crate) fn hand_down(
+        &mut self,
+        event: &MouseDownEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let takes = match self.face() {
+            Face::Bar => !self.on_button(event.position),
+            Face::Panel => true,
+            Face::Strip | Face::Card => false,
+        };
+        let Some(cursor) = self
+            .put
+            .cursor()
+            .filter(|_| takes && self.put.window.is_usable())
+        else {
+            return;
+        };
+        let hold = cx.spawn(async move |island, cx| {
+            cx.background_executor().timer(DRAG_HOLD).await;
+            drop(island.update(cx, Self::pick_up));
+        });
+        self.put.press = Some(Press {
+            at: event.position,
+            cursor,
+            _hold: hold,
+        });
+    }
+
+    fn pick_up(&mut self, cx: &mut Context<Self>) {
+        let Some(Press { cursor, .. }) = self.put.press.take() else {
+            return;
+        };
+        let now = Stage {
+            out_at_top: false,
+            ..self.stage_now()
+        };
+        let Some(held) = begin_drag(&now, self.put.window) else {
+            return;
+        };
+        let at = (f64::from(cursor.x), f64::from(cursor.y));
+        self.put.hand = Some(Hand {
+            grab: Grab::of(at, self.put.window, self.put.scale),
+            before: self.put.kept,
+        });
+        self.put.stage = held;
+        self.put.out = false;
+        self.put.moved = true;
+        self.put.waiting = None;
+        self.forget_click();
+        self.set_notch(None, cx);
+    }
+
+    fn hand_moved(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        if event.pressed_button != Some(MouseButton::Left) {
+            self.set_down(cx);
+            return;
+        }
+        if self.put.is_dragging() {
+            self.carry();
+            return;
+        }
+        let Some(press) = &self.put.press else {
+            return;
+        };
+        let spot = |at: Point<Pixels>| (f64::from(f32::from(at.x)), f64::from(f32::from(at.y)));
+        if starts_drag(spot(press.at), spot(event.position)) {
+            self.pick_up(cx);
+            self.carry();
+        }
+    }
+
+    fn carry(&mut self) {
+        let (Some(hand), Some(at), Some(layout)) =
+            (&self.put.hand, self.put.cursor(), self.put.layout())
+        else {
+            return;
+        };
+        let scale = match self.seat() {
+            Some(seat) => f64::from(seat.panel.scale()),
+            None => layout.scale_at(at).unwrap_or(self.put.scale),
+        };
+        let (left, top) = hand.grab.origin((f64::from(at.x), f64::from(at.y)), scale);
+        self.rescale(scale);
+        let window = Rect {
+            left,
+            top,
+            ..self.put.window
+        };
+        let (left, top) = aligned_drag(&self.put.stage, &layout.known, window);
+        self.put.stage = drag_moved(&self.put.stage, (left, top));
+        let window = Rect {
+            left,
+            top,
+            ..window
+        };
+        self.put.window = window;
+        if let Some(seat) = self.seat() {
+            seat.panel.soon(move |panel| carry_to(panel, window));
+        }
+    }
+
+    fn rescale(&mut self, scale: f64) {
+        if (scale - self.put.scale).abs() > f64::EPSILON {
+            let (stage, window) = drag_at_scale(&self.put.stage, self.put.window, scale);
+            self.put.stage = stage;
+            self.put.window = window;
+            self.put.scale = scale;
+        }
+    }
+
+    pub(crate) fn set_down(&mut self, cx: &mut Context<Self>) {
+        self.put.press = None;
+        let (Some(hand), Some(layout)) = (self.put.hand.take(), self.put.layout()) else {
+            return;
+        };
+        let under = drag_snap(&self.put.stage, &layout.known, self.put.window);
+        if let Some((index, _)) = under {
+            self.rescale(layout.known[index].scale);
+        }
+        let dropped = drop_island(
+            &self.put.stage,
+            &layout.known,
+            layout.primary,
+            self.put.window,
+            self.put.scale,
+        );
+        let width = dropped.window_width();
+        let position = dropped
+            .position
+            .map(|position| position_to_save(position, width, self.put.scale));
+        self.put.stage = dropped;
+        self.put.kept = hand.before;
+        self.keep_position(position, cx);
+        self.settle(true, cx);
+    }
+
+    fn forget_hand(&mut self) {
+        self.put.press = None;
+        if self.put.hand.take().is_some() {
+            self.put.moved = false;
+            self.put.stage = Stage::default();
+        }
+    }
+
+    pub(crate) fn put_down(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(area) = self.put.waiting.take()
+            && let Some(seat) = self.seat()
+        {
+            seat.panel.soon(move |panel| panel.place(area));
+        }
+        if std::mem::take(&mut self.put.looks) {
+            cx.defer_in(window, Self::look_at_pointer);
+        }
+    }
+
+    fn look_at_pointer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (frame, scale) = (self.put.window, self.put.scale.max(0.1));
+        let spot = self.put.cursor().map(|at| {
+            (
+                f64::from(at.x - frame.left) / scale,
+                f64::from(at.y - frame.top) / scale,
+            )
+        });
+        self.pointer_moved(spot, window, cx);
+        self.put.moved = false;
+    }
+}

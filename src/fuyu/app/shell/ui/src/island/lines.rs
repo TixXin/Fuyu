@@ -310,9 +310,11 @@ impl Island {
             .overflow_hidden()
             .cursor_pointer()
             .opacity(self.lines.opacity as f32)
-            .on_click(cx.listener(move |island, _, window, cx| {
+            .on_click(cx.listener(move |island, click, window, cx| {
                 cx.stop_propagation();
-                island.line_pressed(&key, window, cx);
+                if !island.was_dragged(click) {
+                    island.line_pressed(&key, window, cx);
+                }
             }))
             .children(icon(entry))
             .when_some(width, |made, width| made.w(width))

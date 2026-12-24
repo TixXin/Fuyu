@@ -43,6 +43,7 @@ use app_shell_native::{FrontApp, Fullscreen, Outline, Panel, Signals};
 use gpui::{App, Context, ScrollHandle, SharedString, Task, Window};
 
 use crate::{
+    drag::Put,
     follow::Follow,
     host::{Deed, Host, Notice, PageEntry, TrailEntry},
     panel::Pulse,
@@ -100,6 +101,7 @@ pub struct Island {
     keyboard: Keyboard,
     pub(crate) fullscreen: Fullscreen,
     pub(crate) follow: Follow,
+    pub(crate) put: Put,
     pub(crate) front_app: Option<FrontApp>,
     dwells_since: Option<f64>,
     wake: Option<Task<()>>,
@@ -159,6 +161,7 @@ impl Island {
             keyboard: Keyboard::default(),
             fullscreen: Fullscreen::default(),
             follow: Follow::default(),
+            put: Put::default(),
             front_app: None,
             dwells_since: None,
             wake: None,
@@ -183,9 +186,7 @@ impl Island {
 
     pub fn set_settings(&mut self, settings: IslandSettings, cx: &mut Context<Self>) {
         self.settings = settings.cleaned();
-        if self.seat.is_some() {
-            self.sit(cx);
-        }
+        self.sit(cx);
         cx.notify();
     }
 
@@ -323,9 +324,10 @@ impl Island {
         let face = self.wanted_face();
         let radius = self.settings.corner_radius;
         let bar_height = self.bar_height();
+        let (width, height) = self.bar_size();
         let bar = Shape {
-            width: self.plan.width,
-            height: bar_height + self.row_height(),
+            width,
+            height,
             radius: radius.min(bar_height / 2.0),
         };
         let target = match face {
@@ -392,10 +394,17 @@ impl Island {
         Theme::of(cx)
     }
 
-    pub(crate) fn sit_in(&mut self, seat: Seat, room: Room, cx: &mut Context<Self>) {
+    pub(crate) fn sit_in(&mut self, seat: Seat) {
         self.seat = Some(seat);
         self.follows_presses = false;
-        self.set_room(room, cx);
+    }
+
+    pub(crate) fn host(&self) -> &dyn Host {
+        self.host.as_ref()
+    }
+
+    pub(crate) fn bar_size(&self) -> (f64, f64) {
+        (self.plan.width, self.bar_height() + self.row_height())
     }
 
     pub(crate) fn settings(&self) -> &IslandSettings {
@@ -434,21 +443,22 @@ impl Island {
         if self.lets_through() {
             return None;
         }
-        let (width, bottom) = if self.is_open() {
+        let ((left, top), width, height) = if self.is_open() {
             let panel = self.panel_size();
-            (panel.width, panel.height)
+            let size = (panel.width, panel.height);
+            (self.put.spot_of(size), size.0, size.1)
         } else {
             (
+                (f64::from(drawn.left), f64::from(drawn.top)),
                 f64::from(drawn.width),
                 f64::from(drawn.height.max(self.wakes_at())),
             )
         };
-        let middle = f64::from(drawn.left + drawn.width / 2.0);
         Some(Bounds {
-            left: middle - width / 2.0,
-            top: 0.0,
-            right: middle + width / 2.0,
-            bottom,
+            left,
+            top,
+            right: left + width,
+            bottom: top + height,
         })
     }
 
@@ -462,14 +472,20 @@ impl Island {
     fn cut_window(&mut self, drawn: Outline) {
         self.drawn = Some(drawn);
         self.pointer_is_inside();
-        let kept = self.linger.held().map_or((0.0, 0.0), |held| {
-            ((held.right - held.left) as f32, held.bottom as f32)
-        });
-        let width = drawn.width.max(kept.0);
+        let shown = Bounds {
+            left: f64::from(drawn.left),
+            top: f64::from(drawn.top),
+            right: f64::from(drawn.left + drawn.width),
+            bottom: f64::from(drawn.top + drawn.height.max(self.wakes_at())),
+        };
+        let kept = self.linger.held().unwrap_or(shown);
+        let (left, top) = (shown.left.min(kept.left), shown.top.min(kept.top));
+        let (right, bottom) = (shown.right.max(kept.right), shown.bottom.max(kept.bottom));
         let outline = Outline {
-            left: drawn.left - (width - drawn.width) / 2.0,
-            width,
-            height: drawn.height.max(kept.1).max(self.wakes_at()),
+            left: left as f32,
+            top: top as f32,
+            width: (right - left) as f32,
+            height: (bottom - top) as f32,
             ..drawn
         };
         if self.cut == Some(outline) && self.away.passed == self.lets_through() {
