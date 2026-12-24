@@ -507,3 +507,121 @@ fn asks_for_the_lists_again_at_start_and_after_dropping_one() {
     world.emit("commands/v1 changed", &());
     assert_eq!(world.wanted, 2);
 }
+
+#[test]
+fn takes_an_agent_only_from_the_plugin_that_has_its_hooks() {
+    let mut world = World::new();
+    world.relay.set_taker("claudeCode", Some(CLAUDE));
+    let real = Session {
+        host: Host {
+            processes: vec![Proc {
+                pid: 42,
+                ..Proc::default()
+            }],
+            ..Host::default()
+        },
+        ..claude("a", Status::Done, NOW)
+    };
+    world.put(CLAUDE, vec![real.clone()]);
+    let fake = Session {
+        title: "not yours".into(),
+        ..claude("a", Status::Waiting, NOW + 100)
+    };
+    let own = session("", "a", Status::Done, NOW - 1);
+    let new = session("newAgent", "a", Status::Done, NOW - 2);
+    world.put(CODEX, vec![fake, own, new]);
+    let known = world.sessions();
+    let agents: Vec<&str> = known.iter().map(|one| one.agent.as_str()).collect();
+    assert_eq!(agents, ["claudeCode", "", "newAgent"]);
+    assert_eq!(known[0].title, "task a");
+    assert_eq!(known[0].host, real.host);
+    let asked: Vec<String> = world
+        .relay
+        .vouched()
+        .into_iter()
+        .map(|one| one.agent)
+        .collect();
+    assert!(!asked.iter().any(String::is_empty));
+}
+
+#[test]
+fn keeps_the_same_id_of_different_agents_apart() {
+    let mut world = World::new();
+    world.put(CLAUDE, vec![claude("a", Status::Done, NOW + 1)]);
+    world.put(CODEX, vec![session("codex", "a", Status::Done, NOW + 2)]);
+    world.act(&Act::Archive(key("codex", "a")));
+    let known = world.sessions();
+    let said: Vec<_> = known
+        .iter()
+        .map(|one| (one.agent.as_str(), one.listed, one.unseen))
+        .collect();
+    assert_eq!(said, [("codex", false, true), ("claudeCode", true, true)]);
+    open(&mut world, "claudeCode", "a");
+    assert_eq!(world.terminals.jumped().pop().unwrap().agent, "claudeCode");
+    assert!(world.sessions()[0].unseen);
+    let items: Vec<String> = world
+        .search
+        .items(SOURCE)
+        .into_iter()
+        .map(|item| item.id)
+        .collect();
+    assert_eq!(items, ["claudeCode/a"]);
+}
+
+#[test]
+fn drops_what_no_longer_belongs_after_another_plugin_was_chosen() {
+    let mut world = World::new();
+    world.relay.set_taker("claudeCode", Some(CLAUDE));
+    world.put(CLAUDE, vec![claude("a", Status::Done, NOW)]);
+    world.put(CODEX, vec![session("codex", "c", Status::Done, NOW - 1)]);
+    let wanted = world.wanted;
+    world.relay.set_taker("claudeCode", Some("@other/claude"));
+    world.emit("relay/v1 holders", &());
+    assert_eq!(world.ids(), ["c"]);
+    assert_eq!(titles(&world), ["task c"]);
+    assert_eq!(world.wanted, wanted + 1);
+    world.put("@other/claude", vec![claude("b", Status::Done, NOW + 1)]);
+    world.put(CLAUDE, vec![claude("a", Status::Done, NOW + 2)]);
+    assert_eq!(world.ids(), ["b", "c"]);
+}
+
+#[test]
+fn checks_the_kept_lists_again_at_start() {
+    let mut world = World::new();
+    world.put(CLAUDE, vec![claude("a", Status::Done, NOW)]);
+    let set = settings(&[]);
+    set.relay.set_taker("claudeCode", Some("@other/claude"));
+    let mut back = World::start(Set {
+        state: world.state.clone(),
+        ..set
+    });
+    assert!(back.ids().is_empty());
+    assert_eq!(back.wanted, 1);
+}
+
+#[test]
+fn asks_again_when_the_choice_changes_while_a_list_is_being_checked() {
+    let set = Set {
+        held: vec!["relay/v1"],
+        ..settings(&[])
+    };
+    let mut world = World::start(set);
+    world.begin_put(CLAUDE, &[claude("a", Status::Done, NOW)]);
+    world.emit("relay/v1 holders", &());
+    world.answer_vouch(true);
+    world.answer_vouch(false);
+    assert!(world.sessions().is_empty());
+}
+
+#[test]
+fn an_older_list_checked_late_does_not_replace_a_newer_one() {
+    let set = Set {
+        held: vec!["relay/v1"],
+        ..settings(&[])
+    };
+    let mut world = World::start(set);
+    world.begin_put(CLAUDE, &[claude("a", Status::Done, NOW)]);
+    world.begin_put(CLAUDE, &[]);
+    world.answer_vouch(true);
+    assert!(world.sessions().is_empty());
+}

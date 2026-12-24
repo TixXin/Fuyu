@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use fuyu_contracts_agents::{
@@ -8,17 +9,27 @@ use fuyu_contracts_agents::{
 };
 use fuyu_plugin::api::{BoxFuture, Caller};
 use fuyu_plugin::{Failure, Handle};
+use fuyu_system_relay::Relay;
 
-use crate::{Act, jump};
+use crate::{Act, jump, vouch};
 
-pub type Shared = Arc<Mutex<Vec<Session>>>;
+#[derive(Default)]
+pub struct Mirror {
+    pub known: Vec<Session>,
+    pub choices: u64,
+    puts: u64,
+    newest: BTreeMap<String, u64>,
+}
 
-pub fn lock(shared: &Shared) -> MutexGuard<'_, Vec<Session>> {
+pub type Shared = Arc<Mutex<Mirror>>;
+
+pub fn lock(shared: &Shared) -> MutexGuard<'_, Mirror> {
     shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 pub fn found(shared: &Shared, key: &Key) -> Option<Session> {
     lock(shared)
+        .known
         .iter()
         .find(|session| session.agent == key.agent && session.id == key.id)
         .cloned()
@@ -27,30 +38,46 @@ pub fn found(shared: &Shared, key: &Key) -> Option<Session> {
 pub struct Server {
     pub shared: Shared,
     pub terminals: Arc<dyn Terminals>,
+    pub relay: Arc<dyn Relay>,
     pub handle: Handle<Act>,
 }
 
 type Reply<'a, T> = BoxFuture<'a, Result<T, Failure>>;
 
 impl Harness for Server {
-    fn put(&self, caller: Caller, sessions: Vec<Session>) -> Reply<'_, ()> {
-        let done = match caller.plugin() {
-            Some(plugin) => {
-                self.handle.post(Act::Put(plugin.to_owned(), sessions));
-                Ok(())
-            }
-            None => Err(Failure::new(
-                Failure::BAD_PARAMS,
-                "only a plugin has sessions",
-            )),
+    fn put(&self, caller: Caller, mut sessions: Vec<Session>) -> Reply<'_, ()> {
+        let Some(plugin) = caller.plugin().map(str::to_owned) else {
+            let refused = Failure::new(Failure::BAD_PARAMS, "only a plugin has sessions");
+            return Box::pin(std::future::ready(Err(refused)));
         };
-        Box::pin(std::future::ready(done))
+        let turn = {
+            let mut mirror = lock(&self.shared);
+            mirror.puts += 1;
+            let turn = mirror.puts;
+            mirror.newest.insert(plugin.clone(), turn);
+            turn
+        };
+        Box::pin(async move {
+            loop {
+                let choices = lock(&self.shared).choices;
+                let mut vouched = sessions.clone();
+                vouch::keep_vouched(&*self.relay, &plugin, &mut vouched).await?;
+                if lock(&self.shared).choices == choices {
+                    sessions = vouched;
+                    break;
+                }
+            }
+            if lock(&self.shared).newest.get(&plugin) == Some(&turn) {
+                self.handle.post(Act::Put(plugin, sessions));
+            }
+            Ok(())
+        })
     }
 }
 
 impl Agents for Server {
     fn sessions(&self, _caller: Caller, (): ()) -> Reply<'_, Vec<Session>> {
-        let known = lock(&self.shared).clone();
+        let known = lock(&self.shared).known.clone();
         Box::pin(std::future::ready(Ok(known)))
     }
 

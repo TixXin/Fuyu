@@ -16,6 +16,7 @@ use fuyu_plugin::api::{
     raw, read_batch,
 };
 use fuyu_plugin::view::Action;
+use fuyu_system_relay::{FakeRelay, RelayV1};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -54,9 +55,11 @@ pub struct Set {
     pub terminals: Arc<FakeTerminals>,
     pub search: Arc<FakeSources>,
     pub commands: Arc<FakeCommands>,
+    pub relay: Arc<FakeRelay>,
 }
 
 pub struct World {
+    pub relay: Arc<FakeRelay>,
     pub terminals: Arc<FakeTerminals>,
     pub search: Arc<FakeSources>,
     pub commands: Arc<FakeCommands>,
@@ -99,6 +102,7 @@ impl World {
             wire::<TerminalsV1>(set.terminals.clone()),
             wire::<SearchSourceV1>(set.search.clone()),
             wire::<CommandsV1>(set.commands.clone()),
+            wire::<RelayV1>(set.relay.clone()),
         ];
         let mut runtime = Runtime::<Agents>::default();
         runtime.set_clock(NOW);
@@ -106,6 +110,7 @@ impl World {
             terminals: set.terminals,
             search: set.search,
             commands: set.commands,
+            relay: set.relay,
             runtime,
             services: all
                 .into_iter()
@@ -229,6 +234,28 @@ impl World {
         self.done
             .remove(&id)
             .unwrap_or_else(|| panic!("{service} {method} did not answer"))
+    }
+
+    pub fn begin_put(&mut self, plugin: &str, sessions: &[Session]) -> u64 {
+        self.next += 1;
+        let id = self.next;
+        self.send(Inbound::Call {
+            id,
+            service: "agents.harness/v1".to_owned(),
+            method: "put".to_owned(),
+            body: raw(&sessions).unwrap(),
+            caller: vec![plugin.to_owned()],
+        });
+        id
+    }
+
+    pub fn answer_vouch(&mut self, may: bool) {
+        let asked = self.waiting.iter().position(|call| call.method == "vouch");
+        let id = self.waiting.remove(asked.expect("no vouch waits")).id;
+        self.send(Inbound::Done {
+            id,
+            body: raw(&may).unwrap(),
+        });
     }
 
     pub fn put(&mut self, plugin: &str, sessions: Vec<Session>) {

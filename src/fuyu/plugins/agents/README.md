@@ -10,6 +10,7 @@ cx.run(async move { harness.put(Caller::default(), sessions).await }, Act::Told)
 ```
 
 - 一次给全自己名下的会话，整份换掉上一份；给空清单就是撤掉。
+- 一种 `agent` 只认一个插件：和它的钩子归谁是同一个选择（`relay/v1` 的 `vouch`）。别家报的会话丢掉，同一份里其它 agent 照收；没有插件拿钩子的 agent 谁报都收。选择变了，不归它的撤掉并发 `wanted`。
 - `agent`、`id` 必填；`host`、`link`、`remote` 决定点了能跳到哪。
 - `turn_ms` 是本轮开始时间（归档的会话靠它知道开了新一轮），`last_prompt` 是最近一次提示；不知道就留空。`listed`、`unseen` 由本插件填。
 - 启动时给一次，清单变了再给；收到 `wanted` 时重给。停用或卸载后清单会被撤掉。

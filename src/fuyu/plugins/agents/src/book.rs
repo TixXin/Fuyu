@@ -235,6 +235,27 @@ impl Book {
         self.lists.len() != before
     }
 
+    pub fn reported(&self) -> BTreeSet<(String, String)> {
+        let named = self.lists.iter().flat_map(|(plugin, list)| {
+            let agents = list.sessions.iter().map(|kept| &kept.session.agent);
+            agents
+                .filter(|agent| !agent.is_empty())
+                .map(|agent| (plugin.clone(), agent.clone()))
+        });
+        named.collect()
+    }
+
+    pub fn withdraw(&mut self, refused: &[(String, String)]) {
+        self.lists.retain(|plugin, list| {
+            list.sessions.retain(|kept| {
+                !refused
+                    .iter()
+                    .any(|(by, agent)| by == plugin && *agent == kept.session.agent)
+            });
+            !list.sessions.is_empty()
+        });
+    }
+
     pub fn merged(&self) -> Vec<&Kept> {
         let mut one_each: BTreeMap<(&str, &str), &Kept> = BTreeMap::new();
         for kept in self.lists.values().flat_map(|list| &list.sessions) {

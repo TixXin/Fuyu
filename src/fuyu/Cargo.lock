@@ -54,6 +54,7 @@ dependencies = [
  "fuyu-contracts-plugins",
  "fuyu-contracts-search",
  "fuyu-plugin",
+ "fuyu-system-relay",
  "serde",
  "serde_json",
 ]

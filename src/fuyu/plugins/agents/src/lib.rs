@@ -3,6 +3,7 @@ pub mod jump;
 pub mod rules;
 mod search;
 mod serve;
+mod vouch;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -18,6 +19,7 @@ use fuyu_contracts_search::source::{Run, SearchSourceV1};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::text;
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts};
+use fuyu_system_relay::RelayV1;
 use serde::{Deserialize, Serialize};
 
 use crate::book::Book;
@@ -56,6 +58,10 @@ pub enum Act {
     #[serde(skip)]
     Wanted,
     #[serde(skip)]
+    Holders,
+    #[serde(skip)]
+    Vouched(Vec<(String, String)>),
+    #[serde(skip)]
     Run(Run),
     #[serde(skip)]
     Landed(u64, Result<Landed, Failure>),
@@ -67,7 +73,7 @@ impl Agents {
     fn refresh(&mut self, cx: &mut Cx<Act>) {
         let known = self.book.known(&Rules::read(cx), cx.now_ms());
         if self.sent.as_ref() != Some(&known) {
-            lock(&self.shared).clone_from(&known);
+            lock(&self.shared).known.clone_from(&known);
             cx.publish(AgentsV1::sessions(), &known);
             self.sent = Some(known);
         }
@@ -101,15 +107,17 @@ impl Plugin for Agents {
         let server = Arc::new(Server {
             shared: self.shared.clone(),
             terminals: cx.service::<TerminalsV1>(),
+            relay: cx.service::<RelayV1>(),
             handle: cx.handle(),
         });
         cx.provide::<HarnessV1>(server.clone());
         cx.provide::<AgentsV1>(server);
-        cx.publish(HarnessV1::wanted(), &());
+        cx.watch(RelayV1::holders(), (), |()| Act::Holders);
         cx.watch(CommandsV1::changed(), (), |()| Act::PluginsChanged);
         cx.watch(SearchSourceV1::wanted(), (), |()| Act::Wanted);
         cx.watch(SearchSourceV1::run(), (), Act::Run);
         self.ask_plugins(cx);
+        self.recheck(cx);
         self.refresh(cx);
     }
 
@@ -149,6 +157,8 @@ impl Plugin for Agents {
             }
             Act::Plugins(..) => {}
             Act::Wanted => self.reindex(cx),
+            Act::Holders => self.holders_changed(cx),
+            Act::Vouched(refused) => self.vouched(&refused, cx),
             Act::Run(run) if run.is_for(PLUGIN_ID, SOURCE) => self.picked(&run, cx),
             Act::Run(_) => {}
             Act::Landed(run, landed) => Self::landed(run, landed, cx),
