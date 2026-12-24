@@ -6,9 +6,9 @@ use app_kit::{
 };
 use app_shell_core::pages::header::HeaderTabs;
 use gpui::{
-    AnimationExt, AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement,
-    Render, Role, SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, transparent_black,
+    AnimationExt, AnyElement, AppContext, Context, Div, InteractiveElement, IntoElement,
+    ParentElement, Render, Role, SharedString, SpringAnimation, StatefulInteractiveElement, Styled,
+    Window, div, prelude::FluentBuilder, relative, transparent_black,
 };
 
 use crate::{host::PageEntry, island::Island, letters::lettered, words::Word};
@@ -16,6 +16,7 @@ use crate::{host::PageEntry, island::Island, letters::lettered, words::Word};
 const WIDTH: f32 = 34.0;
 const HEIGHT: f32 = 26.0;
 const GAP: f32 = 2.0;
+const SLOT: f32 = WIDTH + GAP;
 
 struct Name(SharedString);
 
@@ -36,6 +37,15 @@ impl Render for Name {
     }
 }
 
+fn slot(inside: impl IntoElement) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .child(inside)
+}
+
 fn tab(
     page: &PageEntry,
     active: bool,
@@ -46,7 +56,7 @@ fn tab(
     let (key, name) = (page.key.clone(), page.title.clone());
     let (hover, focus) = (theme.colors.hover, theme.colors.focus);
     let paint = if active { Tone::Accent } else { Tone::Dim };
-    div()
+    let tab = div()
         .id(page.key.clone())
         .role(Role::Tab)
         .aria_label(page.title.clone())
@@ -73,8 +83,8 @@ fn tab(
         .on_click(cx.listener(move |island, _, window, cx| {
             cx.stop_propagation();
             island.go(&key, window, cx);
-        }))
-        .into_any_element()
+        }));
+    slot(tab).w(unit(SLOT)).into_any_element()
 }
 
 fn others(pages: &[&PageEntry], active: usize, theme: &Theme, cx: &Context<Island>) -> AnyElement {
@@ -94,26 +104,20 @@ fn others(pages: &[&PageEntry], active: usize, theme: &Theme, cx: &Context<Islan
         ..MenuSpec::default()
     };
     let island = cx.entity().downgrade();
-    div()
-        .w(unit(WIDTH))
+    let button = MenuButton::new("more-pages", move |_, _| spec.clone())
+        .name(name)
+        .size(Size::S)
+        .on_pick(move |key, window, cx| {
+            drop(island.update(cx, |island, cx| island.go(&key, window, cx)));
+        });
+    slot(button)
+        .w(unit(SLOT))
         .h(unit(HEIGHT))
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .child(
-            MenuButton::new("more-pages", move |_, _| spec.clone())
-                .name(name)
-                .size(Size::S)
-                .on_pick(move |key, window, cx| {
-                    drop(island.update(cx, |island, cx| island.go(&key, window, cx)));
-                }),
-        )
         .into_any_element()
 }
 
 fn fitting(count: usize, room: f32) -> usize {
-    let widths = vec![f64::from(WIDTH); count];
+    let widths = vec![f64::from(SLOT); count];
     let tabs = HeaderTabs {
         available: f64::from(room),
         beside_title: 0,
@@ -122,8 +126,8 @@ fn fitting(count: usize, room: f32) -> usize {
         title_with_text: 0.0,
         title_with_icons: 0.0,
         row_min: 0.0,
-        more: f64::from(WIDTH),
-        gap: f64::from(GAP),
+        more: f64::from(SLOT),
+        gap: 0.0,
     };
     tabs.fit().visible
 }
@@ -142,17 +146,21 @@ pub fn tabs(
         let active = at.and_then(|at| at.checked_sub(seen.len()));
         others(rest, active.unwrap_or(rest.len()), theme, cx)
     });
+    let slots = (seen.len() + usize::from(!rest.is_empty())) as f32;
     let pill = at.map(|at| {
         let slide = SpringAnimation::new(theme.motion.glide()).to(at.min(seen.len()) as f32);
-        div()
-            .absolute()
-            .top_0()
+        let pill = div()
             .w(unit(WIDTH))
             .h(unit(HEIGHT))
             .rounded_full()
             .bg(theme.colors.press)
-            .with_spring("pill", slide, |pill, at| {
-                pill.left(unit((WIDTH + GAP) * at))
+            .debug_selector(|| "pill".to_owned());
+        slot(pill)
+            .absolute()
+            .top_0()
+            .w(relative(1.0 / slots))
+            .with_spring("pill", slide, move |pill, at| {
+                pill.left(relative(at / slots))
             })
     });
     div()
@@ -163,7 +171,6 @@ pub fn tabs(
         .flex()
         .flex_none()
         .items_center()
-        .gap(unit(GAP))
         .children(pill)
         .children(seen.iter().enumerate().map(|(place, page)| {
             let set = (place, pages.len());

@@ -70,3 +70,19 @@ fn a_banner_is_read_aloud_when_it_comes(cx: &mut TestAppContext) {
     let banner = nodes.iter().find(|node| node.live().is_some());
     assert_eq!(banner.and_then(|node| node.live()), Some(Live::Polite));
 }
+
+#[gpui::test]
+fn the_pill_lies_under_its_page_however_the_screen_is_scaled(cx: &mut TestAppContext) {
+    let mut bench = opened(9, cx);
+    for scale in [1.0, 1.1, 1.25, 1.75] {
+        bench.cx.simulate_scale_factor_change(scale);
+        for name in [NAMES[0], NAMES[4], NAMES[8]] {
+            bench.ask(|island, window, cx| island.go(name, window, cx));
+            bench.wait(1_500);
+            let tab = bench.sides(&format!("page {name}")).unwrap();
+            let pill = bench.cx.debug_bounds("pill").unwrap();
+            let off = f64::from(f32::from(pill.center().x)) - (tab.0 + tab.2) / 2.0;
+            assert!(off.abs() <= 1.0, "{off} beside {name} at {scale}");
+        }
+    }
+}
