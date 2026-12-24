@@ -272,8 +272,14 @@ dependencies = [
 name = "app-migrate"
 version = "0.1.0"
 dependencies = [
+ "app-kernel",
+ "app-system-base",
+ "app-system-machine",
  "base64 0.22.1",
  "crc32c",
+ "fuyu-system-base",
+ "fuyu-system-legacy",
+ "fuyu-system-machine",
  "minisign-verify",
  "rusqlite",
  "ruzstd",
@@ -282,6 +288,7 @@ dependencies = [
  "sha2",
  "snap",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -2258,6 +2265,14 @@ dependencies = [
 
 [[package]]
 name = "fuyu-system-integration"
+version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+]
+
+[[package]]
+name = "fuyu-system-legacy"
 version = "0.1.0"
 dependencies = [
  "fuyu-api",

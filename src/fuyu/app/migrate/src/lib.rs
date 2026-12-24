@@ -1,10 +1,13 @@
 pub mod backup;
 mod files;
 pub mod keys;
+pub mod legacy;
+pub mod old;
 pub mod package;
 pub mod rollback;
+mod scrub;
 pub mod settings;
 pub mod source;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 pub mod weblocal;
