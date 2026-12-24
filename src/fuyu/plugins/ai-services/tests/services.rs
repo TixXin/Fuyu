@@ -99,10 +99,14 @@ fn pictures_go_as_numbers_and_never_as_bytes() {
     let mut choices = using("openai", "gpt-4o");
     choices.overrides.vision = Some(Other { provider: "dashscope".to_owned(), model: "qwen-vl".to_owned() });
     let mut world = World::new(choices).with_key("dashscope");
-    let blob = world.blobs.put(PLUGIN, vec![7; 30]);
-    world.streams(&[&line("一只猫"), "data: [DONE]"]);
+    let blob = world.blobs.put("@fuyu/ask", vec![7; 30]);
     let message = Message { pictures: vec![Picture { blob, format: Format::Jpeg }], ..Message::user("这是什么") };
-    world.call(AI, "ask", &Ask { messages: vec![message], ..Ask::default() }).unwrap();
+    let question = Ask { messages: vec![message], ..Ask::default() };
+    assert_eq!(world.code(AI, "ask", &question), "ai.image", "the one who asks has to lend it");
+    assert!(world.net.asked().is_empty());
+    world.lend("@fuyu/ask", blob);
+    world.streams(&[&line("一只猫"), "data: [DONE]"]);
+    world.call(AI, "ask", &question).unwrap();
     let request = world.asked();
     assert!(request.url.starts_with("https://dashscope.aliyuncs.com/"));
     assert!(request.body.contains(&Part::Blob { id: blob, base64: true }));

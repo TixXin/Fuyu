@@ -8,7 +8,7 @@ use ai_services::AiServices;
 use ai_services::choices::Choices;
 use fuyu_plugin::Runtime;
 use fuyu_plugin::api::{Caller, Contract, Failure, Inbound, Outbound, PROTOCOL, Parts, Start, Wire, raw, read_batch};
-use fuyu_system_base::blob::{BlobV1, FakeBlob};
+use fuyu_system_base::blob::{Blob, BlobV1, FakeBlob, Lend};
 use fuyu_system_base::timer::{FakeTimer, TimerV1};
 use fuyu_system_machine::secrets::{FakeSecrets, SecretsV1};
 use fuyu_system_net::net::{Chunk, FakeNet, NetV1, Part, Request, Validators};
@@ -150,6 +150,11 @@ impl World {
             Ok(body) => Inbound::Done { id, body: raw(&serde_json::from_slice::<Value>(&body).unwrap()).unwrap() },
             Err(failure) => Inbound::Failed { id, failure },
         });
+    }
+
+    pub fn lend(&self, from: &str, blob: u64) {
+        let mut lending = self.blobs.lend(Caller::of(&Arc::from(from)), Lend { id: blob, plugin: PLUGIN.to_owned(), seconds: 300 });
+        assert_eq!(lending.as_mut().poll(&mut Context::from_waker(Waker::noop())), Poll::Ready(Ok(())));
     }
 
     pub fn begin(&mut self, from: &str, service: &str, method: &str, request: &impl Serialize) -> u64 {
