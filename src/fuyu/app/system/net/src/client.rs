@@ -31,6 +31,8 @@ impl Drop for Threads {
     }
 }
 
+type Clients = HashMap<(Duration, Option<String>), reqwest::Client>;
+
 #[derive(Default)]
 struct Running {
     tasks: HashMap<u64, (String, AbortHandle)>,
@@ -40,7 +42,7 @@ struct Inner {
     agent: String,
     sources: Arc<dyn Sources>,
     proxies: Arc<Proxies>,
-    clients: Mutex<HashMap<u128, reqwest::Client>>,
+    clients: Mutex<Clients>,
     running: Mutex<Running>,
     threads: Mutex<Option<Threads>>,
     next: AtomicU64,
@@ -69,7 +71,11 @@ impl Net {
         Self::with_system(agent, sources, Arc::new(Os::new(agent)))
     }
 
-    pub fn with_system(agent: &str, sources: Arc<dyn Sources>, system: Arc<dyn SystemSource>) -> Self {
+    pub fn with_system(
+        agent: &str,
+        sources: Arc<dyn Sources>,
+        system: Arc<dyn SystemSource>,
+    ) -> Self {
         let inner = Inner {
             agent: agent.to_owned(),
             sources,
@@ -79,7 +85,9 @@ impl Net {
             threads: Mutex::default(),
             next: AtomicU64::new(1),
         };
-        Self { inner: Arc::new(inner) }
+        Self {
+            inner: Arc::new(inner),
+        }
     }
 
     pub fn set_proxy(&self, settings: ProxySettings) {
@@ -124,18 +132,30 @@ impl Net {
         give: oneshot::Sender<Result<()>>,
         send: impl FnMut(Chunk) -> Result<()> + Send + 'static,
     ) -> Result<Ticket> {
-        let url = Url::parse(&request.url).map_err(|error| Error::invalid(format!("not an address: {error}")))?;
+        let url = Url::parse(&request.url)
+            .map_err(|error| Error::invalid(format!("not an address: {error}")))?;
         if !matches!(url.scheme(), "http" | "https") {
-            return Err(Error::invalid("only http and https addresses can be requested"));
+            return Err(Error::invalid(
+                "only http and https addresses can be requested",
+            ));
         }
         let method = match request.method.as_str() {
             "" => Method::GET,
-            name => Method::from_bytes(name.as_bytes()).map_err(|_| Error::invalid("not a request method"))?,
+            name => Method::from_bytes(name.as_bytes())
+                .map_err(|_| Error::invalid("not a request method"))?,
         };
         let handle = self.runtime()?;
         let mut running = lock(&self.inner.running);
-        if running.tasks.values().filter(|(held_by, _)| held_by == owner).count() >= MAX_RUNNING {
-            return Err(Error::busy(format!("a plugin can have {MAX_RUNNING} requests running")));
+        if running
+            .tasks
+            .values()
+            .filter(|(held_by, _)| held_by == owner)
+            .count()
+            >= MAX_RUNNING
+        {
+            return Err(Error::busy(format!(
+                "a plugin can have {MAX_RUNNING} requests running"
+            )));
         }
         let id = self.inner.next.fetch_add(1, Ordering::SeqCst);
         let inner = Arc::clone(&self.inner);
@@ -145,7 +165,11 @@ impl Net {
         });
         let task = task.abort_handle();
         running.tasks.insert(id, (owner.to_owned(), task.clone()));
-        Ok(Ticket { inner: Arc::clone(&self.inner), id, task })
+        Ok(Ticket {
+            inner: Arc::clone(&self.inner),
+            id,
+            task,
+        })
     }
 
     fn runtime(&self) -> Result<tokio::runtime::Handle> {
@@ -168,9 +192,10 @@ impl Net {
 }
 
 impl Inner {
-    fn client(&self, connect: Duration) -> Result<reqwest::Client> {
+    fn client(&self, connect: Duration, via: Option<String>) -> Result<reqwest::Client> {
+        let key = (connect, via);
         let mut clients = lock(&self.clients);
-        if let Some(client) = clients.get(&connect.as_millis()) {
+        if let Some(client) = clients.get(&key) {
             return Ok(client.clone());
         }
         let proxies = Arc::clone(&self.proxies);
@@ -182,7 +207,7 @@ impl Inner {
             }))
             .build()
             .map_err(failure)?;
-        clients.insert(connect.as_millis(), client.clone());
+        clients.insert(key, client.clone());
         Ok(client)
     }
 }
@@ -208,11 +233,12 @@ async fn run(
         let parts = request.body;
         let target = url.clone();
         let (client, body) = tokio::task::spawn_blocking(move || {
-            if let (Some(host), Some(port)) = (target.host_str(), target.port_or_known_default()) {
-                prepare.proxies.choose(target.scheme(), host, port);
-            }
+            let via = target
+                .host_str()
+                .zip(target.port_or_known_default())
+                .and_then(|(host, port)| prepare.proxies.choose(target.scheme(), host, port));
             let body = assemble(&owner, &parts, prepare.sources.as_ref())?;
-            Ok::<_, Error>((prepare.client(connect)?, body))
+            Ok::<_, Error>((prepare.client(connect, via)?, body))
         })
         .await
         .map_err(|error| Error::failed(error.to_string()))??;
@@ -231,11 +257,18 @@ async fn run(
             builder = builder.body(body);
         }
         let silent = || Error::timeout("the server said nothing for too long");
-        let mut response = timeout(idle, builder.send()).await.map_err(|_| silent())?.map_err(failure)?;
+        let mut response = timeout(idle, builder.send())
+            .await
+            .map_err(|_| silent())?
+            .map_err(failure)?;
         send(head(&response))?;
         let mut cutter = Cutter::new(request.receive);
         let mut bytes = 0;
-        while let Some(data) = timeout(idle, response.chunk()).await.map_err(|_| silent())?.map_err(failure)? {
+        while let Some(data) = timeout(idle, response.chunk())
+            .await
+            .map_err(|_| silent())?
+            .map_err(failure)?
+        {
             bytes += data.len() as u64;
             for chunk in cutter.push(&data)? {
                 send(chunk)?;
@@ -257,7 +290,10 @@ async fn run(
 
 fn head(response: &reqwest::Response) -> Chunk {
     let text = |name: header::HeaderName| {
-        response.headers().get(name).map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned())
+        response
+            .headers()
+            .get(name)
+            .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned())
     };
     Chunk::Head {
         status: response.status().as_u16(),
@@ -265,10 +301,18 @@ fn head(response: &reqwest::Response) -> Chunk {
         headers: response
             .headers()
             .iter()
-            .map(|(name, value)| (name.to_string(), String::from_utf8_lossy(value.as_bytes()).into_owned()))
+            .map(|(name, value)| {
+                (
+                    name.to_string(),
+                    String::from_utf8_lossy(value.as_bytes()).into_owned(),
+                )
+            })
             .collect(),
         not_modified: response.status() == reqwest::StatusCode::NOT_MODIFIED,
-        validators: Validators { etag: text(header::ETAG), last_modified: text(header::LAST_MODIFIED) },
+        validators: Validators {
+            etag: text(header::ETAG),
+            last_modified: text(header::LAST_MODIFIED),
+        },
     }
 }
 
