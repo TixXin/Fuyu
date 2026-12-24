@@ -6,7 +6,7 @@ use common::{NOW, World, act, all, has, page, ring, session, sounding, title, un
 use fuyu_plugin::Plugin;
 use fuyu_plugin::api::Closed;
 use fuyu_plugin::fake::assert_texts;
-use fuyu_plugin::view::{Amount, Level, Node};
+use fuyu_plugin::view::{Amount, Level, Node, Runs};
 use fuyu_system_base::blob::{Blob, Id};
 use fuyu_system_desktop::windows::WindowsV1;
 use fuyu_system_sound::media_session::{Can, Done, Key, MediaSessionV1, Playback, Sessions, Timeline};
@@ -59,13 +59,35 @@ fn the_bar_walks_by_itself_and_nothing_wakes_the_plugin() {
     let world = World::default();
     let mut fake = world.start(vec![session(A, "雨伞", true)]);
     fake.show(&page());
-    let wanted = serde_json::to_value(Amount::Span { from: NOW - 60_000, until: NOW + 140_000 }).unwrap();
     let tree = serde_json::to_value(fake.render(&page())).unwrap().to_string();
-    assert!(tree.contains(&wanted.to_string()), "{tree}");
+    let runs = serde_json::to_value(Runs { from: NOW, rate: 1.0 }).unwrap().to_string();
+    assert!(tree.contains(&format!("\"runs\":{runs}")) && tree.contains("\"value\":60000.0") && tree.contains("\"wheel\":-5000.0"), "{tree}");
     assert_eq!(waits(&fake), Vec::<u64>::new());
     fake.take_changed();
     fake.pass(60_000);
     assert!(fake.take_changed().is_empty());
+}
+
+#[test]
+fn a_song_that_cannot_be_moved_only_shows_how_far_it_is() {
+    let world = World::default();
+    let mut fixed = session(A, "雨伞", true);
+    fixed.can.seek = false;
+    let mut fake = world.start(vec![fixed]);
+    let wanted = serde_json::to_value(Amount::Span { from: NOW - 60_000, until: NOW + 140_000 }).unwrap();
+    let tree = serde_json::to_value(fake.render(&page())).unwrap().to_string();
+    assert!(tree.contains(&wanted.to_string()), "{tree}");
+}
+
+#[test]
+fn the_wheel_can_be_turned_round_and_a_pause_stops_the_bar() {
+    let world = World::default();
+    let mut fake = world.start(vec![session(A, "雨伞", true)]);
+    fake.change_settings(BTreeMap::from([("musicWheelReverse".into(), json!(true))]));
+    assert!(json_of(&fake.render(&page())).contains("\"wheel\":5000.0"));
+    world.play(&mut fake, vec![session(A, "雨伞", false)]);
+    let tree = json_of(&fake.render(&page()));
+    assert!(tree.contains("调整进度") && !tree.contains("\"runs\""), "{tree}");
 }
 
 #[test]
@@ -128,10 +150,9 @@ fn skipping_keeps_the_state_for_1_8_seconds_and_blocks_the_buttons() {
 fn a_jump_is_not_pulled_back() {
     let world = World::default();
     let mut fake = world.start(vec![session(A, "雨伞", true)]);
-    act(&mut fake, Act::Seeking(true));
-    fake.slide(&page(), "调整进度", 120.0);
+    fake.slide(&page(), "调整进度", 120_000.0);
     assert_eq!(world.media.done(), [Done::Seek(A.into(), 120_000)]);
-    let from = |fake: &mut fuyu_plugin::fake::Fake<Music>| json_of(&fake.render(&page())).contains(&(NOW - 120_000).to_string());
+    let from = |fake: &mut fuyu_plugin::fake::Fake<Music>| json_of(&fake.render(&page())).contains("\"value\":120000.0");
     assert!(from(&mut fake), "the bar walks on from the target");
     fake.pass(500);
     let mut old = session(A, "雨伞", true);
@@ -281,7 +302,7 @@ fn an_unknown_program_with_sound_is_not_controlled_but_can_be_added() {
     world.media.set_sounding(vec![sounding("mybox.exe", 7, true)]);
     world.windows.set_windows(vec![window("mybox.exe", 7, "雨伞 - 纸船乐队")]);
     let mut fake = world.start(vec![]);
-    assert!(has(&mut fake, "没有播放") && has(&mut fake, "认不准是哪个播放器"));
+    assert!(!has(&mut fake, "没有播放") && has(&mut fake, "认不准是哪个播放器"));
     assert_eq!(title(&fake), None);
     act(&mut fake, Act::Choosing(true));
     fake.click(&page(), "添加 Mybox");

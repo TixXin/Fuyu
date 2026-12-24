@@ -186,7 +186,6 @@ impl Music {
         let id = |now: &Now| now.player.as_ref().map(|player| player.id.clone());
         if id(&self.now) != id(&now) || self.now.song.as_ref().map(notice::key) != now.song.as_ref().map(notice::key) {
             self.problem = None;
-            self.seeking = false;
         }
         if changed {
             self.now = now;

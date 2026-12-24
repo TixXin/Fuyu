@@ -13,6 +13,7 @@ use crate::{ADD, Act, Music, PLAYERS};
 
 const COVER: u32 = 96;
 const MOST_ROWS: usize = 40;
+const NOTCH_MS: f64 = 5_000.0;
 
 pub fn page(music: &Music, env: &Env) -> Node {
     if !Music::enabled(env) {
@@ -29,7 +30,8 @@ pub fn page(music: &Music, env: &Env) -> Node {
     let [previous, play, next] = buttons(music.now.can, player.playing, env);
     let skipping = music.skipping(env.now_ms());
     let keys = [previous.disabled(skipping || !music.now.can.previous), play.primary(), next.busy(skipping)];
-    blocks.push(row(keys).gap(Size::L).align(Align::Center).into());
+    let keys = row(keys).gap(Size::L).align(Align::Center);
+    blocks.push(column([keys]).align(Align::Center).into());
     if let Some(problem) = &music.problem {
         blocks.push(text(problem.as_str()).tone(Tone::Warn).size(Size::S).lines(2).into());
     } else if !(music.now.can.play_pause || music.now.can.next || music.now.can.previous) {
@@ -39,11 +41,9 @@ pub fn page(music: &Music, env: &Env) -> Node {
 }
 
 fn nothing(music: &Music, env: &Env) -> Node {
-    let mut said = empty(env.t("page.empty")).action(button(env.t("players.title")).icon("list-music").on(Act::Choosing(true)));
-    if music.sounds.unclear {
-        said = said.hint(env.t("page.unclear"));
-    }
-    said.into()
+    let (title, hint) = if music.sounds.unclear { ("page.unclear", "page.unclear-hint") } else { ("page.empty", "page.empty-hint") };
+    let players = button(env.t("players.title")).icon("list-music").on(Act::Choosing(true));
+    empty(env.t(title)).hint(env.t(hint)).action(players).into()
 }
 
 fn cover(music: &Music, now: &Now, env: &Env) -> Node {
@@ -53,7 +53,7 @@ fn cover(music: &Music, now: &Now, env: &Env) -> Node {
             let named = env.tf("page.cover", &[("title", &song)]);
             image(format!("blob:{blob}"), named).width(COVER).ratio(1.0).radius(Radius::Medium).into()
         }
-        None => icon("music").size(Size::Xl).tone(Tone::Dim).into(),
+        None => column([icon("music").size(Size::Xl).tone(Tone::Dim)]).card().into(),
     }
 }
 
@@ -72,7 +72,7 @@ fn head(music: &Music, player: &str, env: &Env) -> Stack {
     }
     let switch = Button::icon_only("list-music", env.t("players.title")).ghost().on(Act::Choosing(true));
     words.push(row([Node::from(text(player).dim().size(Size::S).lines(1).grow()), switch.into()]).into());
-    row([cover(music, &music.now, env), column(words).gap(Size::Xs).grow().into()]).gap(Size::M)
+    row([cover(music, &music.now, env), column(words).gap(Size::Xs).grow().into()]).gap(Size::M).align(Align::Start)
 }
 
 fn since(now: &Now) -> u64 {
@@ -94,41 +94,37 @@ fn place(music: &Music, song: &Song, playing: bool, env: &Env) -> Vec<Node> {
     if song.duration_ms == 0 {
         return walked.into_iter().collect();
     }
-    let slides = now.can.seek && (music.seeking || !playing);
-    let bar: Node = if slides {
-        let total = (song.duration_ms as f64 / 1_000.0).floor().max(1.0);
-        let at = (position as f64 / 1_000.0).floor().min(total);
-        slider(env.t("place.seek"), 0.0, total, at).step(1.0).on(Act::Seek).into()
-    } else {
+    let total = time_text(Clock::Held(song.duration_ms)).size(Size::S).tone(Tone::Dim);
+    if !now.can.seek {
         let amount = if playing {
             let from = since(now);
             Amount::Span { from, until: from + (song.duration_ms as f64 / now.place.rate) as u64 }
         } else {
             Amount::Value(position as f64 / song.duration_ms as f64)
         };
-        progress(env.t("place.name"), amount).into()
-    };
-    let mut ends: Vec<Node> = Vec::new();
-    ends.push(walked.unwrap_or_else(|| text("").into()));
-    if now.can.seek && playing {
-        let (sign, named) = if music.seeking { ("x", "place.leave") } else { ("move-horizontal", "place.seek") };
-        ends.push(Button::icon_only(sign, env.t(named)).ghost().on(Act::Seeking(!music.seeking)).into());
+        let ends = row([walked.unwrap_or_else(|| text("").into()), total.into()]).align(Align::Between);
+        return vec![column([Node::from(progress(env.t("place.name"), amount)), ends.into()]).gap(Size::Xs).into()];
     }
-    ends.push(time_text(Clock::Held(song.duration_ms)).size(Size::S).tone(Tone::Dim).into());
-    vec![column([bar, row(ends).align(Align::Between).into()]).gap(Size::Xs).into()]
+    let notch = if env.setting::<bool>("musicWheelReverse") { NOTCH_MS } else { -NOTCH_MS };
+    let (from, at) = if playing { (now.place.position_ms, u64::try_from(now.place.at_ms).unwrap_or_default()) } else { (position, 0) };
+    let mut bar = slider(env.t("place.seek"), 0.0, song.duration_ms as f64, from as f64).step(1_000.0).clock().wheel(notch).on(Act::Seek);
+    if playing {
+        bar = bar.runs(at, now.place.rate);
+    }
+    vec![row([Node::from(bar), total.into()]).gap(Size::Xs).into()]
 }
 
 fn choosing(music: &Music, env: &Env) -> Stack {
     let back = Button::icon_only("arrow-left", env.t("players.back")).ghost().on(Act::Choosing(false));
     let title = text(env.t("players.title")).bold().grow();
     let rows = music.book.iter().take(MOST_ROWS).map(|entry| player_row(music, &entry.app, &entry.file, env));
-    let list = List::of(PLAYERS, rows).name(env.t("players.title")).sorts(Act::Sort).empty(empty(env.t("players.empty")));
-    let mut blocks: Vec<Node> = vec![
-        row([Node::from(back), title.into()]).into(),
-        text(env.t("players.hint")).dim().size(Size::S).lines(2).into(),
-        list.into(),
-        input(ADD, env.t("players.add")).placeholder(env.t("players.add-hint")).submit(Act::Add).into(),
-    ];
+    let list = List::of(PLAYERS, rows).name(env.t("players.title")).sorts(Act::Sort).empty(empty(env.t("players.empty")).hint(env.t("players.empty-hint")));
+    let mut blocks: Vec<Node> = vec![row([Node::from(back), title.into()]).into()];
+    if !music.book.is_empty() {
+        blocks.push(text(env.t("players.hint")).dim().size(Size::S).into());
+    }
+    blocks.push(list.into());
+    blocks.push(input(ADD, env.t("players.add")).placeholder(env.t("players.add-hint")).submit(Act::Add).into());
     if !music.sounds.unknown.is_empty() {
         blocks.push(text(env.t("players.sounding")).dim().size(Size::S).into());
         let add = |program: &String| {

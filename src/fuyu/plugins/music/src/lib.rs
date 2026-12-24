@@ -87,8 +87,6 @@ pub struct Music {
     #[serde(skip)]
     choosing: bool,
     #[serde(skip)]
-    seeking: bool,
-    #[serde(skip)]
     covers: Covers,
     #[serde(skip)]
     notice: Notice,
@@ -102,7 +100,6 @@ pub struct Music {
 pub enum Act {
     Press(Command),
     Seek,
-    Seeking(bool),
     Choosing(bool),
     Pick(String),
     Sort,
@@ -162,7 +159,6 @@ impl Plugin for Music {
 
     fn visible(&mut self, _: &Surface, visible: bool, cx: &mut Cx<Act>) {
         if !visible {
-            self.seeking = false;
             self.choosing = false;
         }
         self.update(false, cx);
@@ -184,13 +180,11 @@ impl Plugin for Music {
         match act {
             Act::Press(command) => self.press(command, cx),
             Act::Seek => {
-                self.seeking = false;
-                if let Some(seconds) = cx.value::<f64>() {
-                    self.press(Command::Seek((seconds.max(0.0) * 1_000.0) as u64), cx);
+                if let Some(position_ms) = cx.value::<f64>() {
+                    self.press(Command::Seek(position_ms.max(0.0) as u64), cx);
                     moved = true;
                 }
             }
-            Act::Seeking(on) => self.seeking = on,
             Act::Choosing(on) => self.choosing = on,
             Act::Pick(app) => self.pick(&app),
             Act::Sort => {
