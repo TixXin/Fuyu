@@ -1,6 +1,6 @@
 use fuyu_contracts_agents::{Session, Status};
 
-use crate::hook::{Body, first_line, tool_text};
+use crate::hook::{Body, first_line, one_line, tool_text, typed};
 
 const KEPT: usize = 50;
 const TITLE: usize = 60;
@@ -30,14 +30,25 @@ pub fn apply(sessions: &mut Vec<Session>, body: &Body, now: u64) -> Happened {
         return Happened::Nothing;
     }
     let subagent = body.agent_id.is_some();
+    let event = body.hook_event_name.as_str();
+    let late = matches!(event, "SessionEnd" | "PostToolUse" | "PostToolUseFailure" | "PermissionDenied" | "SubagentStop");
+    if late && !sessions.iter().any(|one| one.id == body.session_id) {
+        return Happened::Nothing;
+    }
     let session = find(sessions, &body.session_id, now);
     session.updated_ms = now;
-    session.ended = false;
+    if matches!(event, "SessionStart" | "UserPromptSubmit" | "PreToolUse") {
+        session.ended = false;
+    }
     if !body.cwd.is_empty() && (session.folder.is_empty() || !subagent) {
         session.folder.clone_from(&body.cwd);
     }
-    let detail = || first_line(&format!("{} {}", body.tool_name, tool_text(&body.tool_name, &body.tool_input)), DETAIL);
-    let happened = match body.hook_event_name.as_str() {
+    let detail = || {
+        let text = tool_text(&body.tool_name, &body.tool_input);
+        let text = if matches!(body.tool_name.as_str(), "Bash" | "PowerShell") { one_line(&text) } else { text };
+        first_line(&format!("{} {text}", body.tool_name), DETAIL)
+    };
+    let happened = match event {
         "SessionStart" => {
             if body.source != "compact" {
                 session.status = Status::Idle;
@@ -53,9 +64,12 @@ pub fn apply(sessions: &mut Vec<Session>, body: &Body, now: u64) -> Happened {
         }
         "UserPromptSubmit" => {
             session.status = Status::Working;
-            session.detail = first_line(&body.prompt, DETAIL);
-            if session.title.is_empty() {
-                session.title = first_line(&body.prompt, TITLE);
+            let prompt = typed(&body.prompt);
+            if !prompt.trim().is_empty() {
+                session.detail = first_line(&prompt, DETAIL);
+                if session.title.is_empty() {
+                    session.title = first_line(&prompt, TITLE);
+                }
             }
             Happened::Nothing
         }
@@ -73,6 +87,10 @@ pub fn apply(sessions: &mut Vec<Session>, body: &Body, now: u64) -> Happened {
             session.status = Status::Waiting;
             session.detail = first_line(&body.message, DETAIL);
             if before == Status::Waiting { Happened::Nothing } else { Happened::Waiting }
+        }
+        "Stop" if body.waits_for_itself() => {
+            session.status = Status::Working;
+            Happened::Nothing
         }
         "Stop" => {
             session.status = Status::Done;

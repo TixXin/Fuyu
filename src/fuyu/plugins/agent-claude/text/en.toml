@@ -1,5 +1,6 @@
 [trail]
-waiting = "Claude needs you"
+waiting = "Claude has a question"
+confirm = "Claude needs approval"
 working = "Claude working {count}"
 
 [banner]
@@ -27,8 +28,10 @@ revise = "Send back"
 feedback = "What to change (optional)"
 send = "Send answers"
 truncated = "Too long: only the beginning is shown"
+replaceAll = "Every matching place in the file is replaced"
 expired = "This request is over; look at the terminal"
 refused = "The answer was not sent; use the terminal"
+notUser = "This was not taken as your click, so it was not sent; you can answer in the terminal"
 
 [hooks]
 checking = "Looking at Claude Code's hooks…"
@@ -45,6 +48,7 @@ uninstall = "Remove hooks"
 uninstallConfirm = "Click again to remove"
 again = "Look again"
 failed = "The hooks were not changed: {reason}"
+taken = "Another plugin already takes Claude Code approvals, so none arrive here"
 
 [sessions]
 title = "Sessions"

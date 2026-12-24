@@ -10,7 +10,8 @@ use fuyu_plugin::{
 use crate::{
     Act, Claude,
     card::{Card, Kind, Question, Verdict},
-    hook::{card_text, cut, first_line, folder_name},
+    detail::detail,
+    hook::{cut, first_line, folder_name},
     sessions::ordered,
     setup::Found,
 };
@@ -40,8 +41,9 @@ pub fn working(claude: &Claude, now: u64) -> usize {
 
 pub fn trail(claude: &Claude, env: &Env) -> Option<Trail> {
     let working = working(claude, env.now_ms());
-    let (text, tone, level) = if !claude.cards.is_empty() {
-        (env.t("trail.waiting").to_owned(), Tone::Warn, Level::Urgent)
+    let (text, tone, level) = if let Some(card) = claude.cards.first() {
+        let words = if matches!(card.kind, Kind::Question(_)) { "trail.waiting" } else { "trail.confirm" };
+        (env.t(words).to_owned(), Tone::Warn, Level::Urgent)
     } else if working > 0 {
         (env.tf("trail.working", &[("count", &working)]), Tone::Accent, Level::Active)
     } else {
@@ -128,17 +130,9 @@ fn question(env: &Env, card: &Card, at: usize, one: &Question) -> Stack {
 
 fn body(env: &Env, card: &Card) -> (String, Vec<Node>, Vec<Button>) {
     let back = decide(env, "card.handBack", card, Verdict::HandBack).ghost();
-    let shown = |lines: &mut Vec<Node>| {
-        let (content, truncated) = card_text(&card.text());
-        lines.push(fuyu_plugin::view::Text { selectable: true, ..text(content) }.into());
-        if truncated {
-            lines.push(text(env.t("card.truncated")).tone(Tone::Warn).into());
-        }
-    };
     match &card.kind {
         Kind::Tool => {
-            let mut lines = Vec::new();
-            shown(&mut lines);
+            let mut lines = detail(env, card);
             let mut buttons = vec![careful(decide(env, "card.allow", card, Verdict::Allow).primary())];
             if card.has_rules() {
                 let rules = card.rules().into_iter().map(|(tool, content)| {
@@ -153,8 +147,7 @@ fn body(env: &Env, card: &Card) -> (String, Vec<Node>, Vec<Button>) {
             (env.tf("card.tool", &[("tool", &card.body.tool_name)]), lines, buttons)
         }
         Kind::Plan => {
-            let mut lines = Vec::new();
-            shown(&mut lines);
+            let mut lines = detail(env, card);
             let id = card.asked.id.clone();
             let feedback = input(format!("feedback-{id}"), env.t("card.feedback"))
                 .placeholder(env.t("card.feedback"))
@@ -231,6 +224,9 @@ fn session_row(env: &Env, one: &Session) -> fuyu_plugin::Row {
 
 pub fn page(claude: &Claude, env: &Env) -> Node {
     let mut children: Vec<Node> = Vec::new();
+    if claude.taken {
+        children.push(text(env.t("hooks.taken")).tone(Tone::Warn).into());
+    }
     if !claude.trouble.is_empty() {
         children.push(text(claude.trouble.clone()).tone(Tone::Warn).into());
     }

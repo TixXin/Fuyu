@@ -1,4 +1,5 @@
 mod card;
+mod detail;
 mod files;
 mod hook;
 mod json;
@@ -53,6 +54,8 @@ pub struct Claude {
     #[serde(skip)]
     trouble: String,
     #[serde(skip)]
+    taken: bool,
+    #[serde(skip)]
     banner: Option<Banner>,
     #[serde(skip)]
     trail: Option<Trail>,
@@ -78,6 +81,7 @@ pub enum Act {
     Feedback { id: String },
     Clear,
     Trouble(String),
+    Taken,
 }
 
 impl Plugin for Claude {
@@ -105,6 +109,7 @@ impl Plugin for Claude {
             },
             |found| match found {
                 Ok(waiting) => Act::Pending(waiting),
+                Err(failure) if failure.code == code::TAKEN => Act::Taken,
                 Err(failure) => Act::Trouble(failure.to_string()),
             },
         );
@@ -134,6 +139,7 @@ impl Plugin for Claude {
                 self.check(cx);
             }
             Act::Placed(Err(trouble)) | Act::Trouble(trouble) => self.trouble = trouble,
+            Act::Taken => self.taken = true,
             Act::Checked(found) => self.hooks = found,
             Act::Refresh => self.locate(cx),
             Act::Install => self.install(cx),
@@ -344,8 +350,9 @@ impl Claude {
                     sessions::set(&mut self.sessions, &session, Status::Working, now);
                 }
             }
-            Some(code::CHANGED | code::UNSUPPORTED) => {
-                self.trouble = cx.t("card.refused").to_owned();
+            Some(refused @ (code::CHANGED | code::UNSUPPORTED | code::NOT_USER)) => {
+                let words = if refused == code::NOT_USER { "card.notUser" } else { "card.refused" };
+                self.trouble = cx.t(words).to_owned();
                 if let Some(card) = self.card(id) {
                     card.sending = false;
                 }

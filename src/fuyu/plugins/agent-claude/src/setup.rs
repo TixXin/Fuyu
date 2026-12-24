@@ -81,17 +81,19 @@ fn entry(commands: &Commands, matcher: Option<&str>, line: Line, background: boo
 struct Settings {
     top: Object,
     events: Object,
+    crlf: bool,
 }
 
 impl Settings {
     fn parse(content: &str) -> Result<Self, String> {
+        let crlf = content.contains("\r\n");
         let content = content.trim_start_matches('\u{feff}');
         let top = if content.trim().is_empty() { Object::default() } else { Object::parse(content)? };
         let events = match top.get("hooks") {
             Some(hooks) => Object::parse(hooks.get())?,
             None => Object::default(),
         };
-        Ok(Self { top, events })
+        Ok(Self { top, events, crlf })
     }
 
     fn entries(&self, event: &str) -> Result<Vec<Box<RawValue>>, String> {
@@ -113,7 +115,8 @@ impl Settings {
         } else {
             self.top.set("hooks", json::raw(self.events.write(1))?);
         }
-        Ok(format!("{}\n", self.top.write(0)))
+        let written = format!("{}\n", self.top.write(0));
+        Ok(if self.crlf { written.replace("\r\n", "\n").replace('\n', "\r\n") } else { written })
     }
 
     fn event_names(&self) -> Vec<String> {
@@ -123,6 +126,14 @@ impl Settings {
 
 fn mine(hook: &Value, program: &str) -> bool {
     !program.is_empty() && hook["command"].as_str().is_some_and(|command| command.contains(program))
+}
+
+fn moved(hook: &Value, program: &str) -> bool {
+    !mine(hook, program)
+        && hook["command"].as_str().is_some_and(|command| {
+            command.contains("/bin/fuyu")
+                && ["status", "approval", "ask"].iter().any(|channel| command.contains(&format!(" relay {channel} claudeCode")))
+        })
 }
 
 fn old(hook: &Value) -> bool {
@@ -150,6 +161,7 @@ pub fn inspect(content: &str, program: &str) -> Found {
     let Ok(settings) = Settings::parse(content) else { return Found::Broken };
     let mut ours = 0;
     let mut stale = false;
+    let mut elsewhere = false;
     for event in settings.event_names() {
         let Ok(entries) = settings.entries(&event) else { return Found::Broken };
         for raw in entries {
@@ -159,12 +171,15 @@ pub fn inspect(content: &str, program: &str) -> Found {
                     stale = true;
                 } else if mine(hook, program) {
                     ours += 1;
+                } else if moved(hook, program) {
+                    elsewhere = true;
                 }
             }
         }
     }
     match (stale, ours) {
         (true, _) => Found::Old,
+        (false, _) if elsewhere => Found::Partial,
         (false, 0) => Found::Missing,
         (false, found) if found >= HOOKS => Found::Ours,
         _ => Found::Partial,
@@ -182,7 +197,7 @@ pub fn install(content: &str, program: &str, commands: &Commands) -> Result<Inst
     for event in settings.event_names() {
         let mut kept = Vec::new();
         for raw in settings.entries(&event)? {
-            let (left, taken) = split(&raw, |hook| old(hook) || mine(hook, program));
+            let (left, taken) = split(&raw, |hook| old(hook) || mine(hook, program) || moved(hook, program));
             kept.extend(left);
             if let Some(mut taken) = taken
                 && let Some(hooks) = taken["hooks"].as_array_mut()
@@ -203,14 +218,21 @@ pub fn install(content: &str, program: &str, commands: &Commands) -> Result<Inst
     Ok(Installed { content: settings.write()?, replaced })
 }
 
-pub fn uninstall(content: &str, program: &str, restore: &[Replaced]) -> Result<String, String> {
+pub fn uninstall(content: &str, program: &str, restore: &[Replaced]) -> Result<Option<String>, String> {
     let mut settings = Settings::parse(content)?;
+    let mut changed = false;
     for event in settings.event_names() {
         let mut kept = Vec::new();
+        let mut taken_here = false;
         for raw in settings.entries(&event)? {
-            kept.extend(split(&raw, |hook| mine(hook, program)).0);
+            let (left, taken) = split(&raw, |hook| mine(hook, program) || moved(hook, program));
+            taken_here |= taken.is_some();
+            kept.extend(left);
         }
-        settings.set_entries(&event, &kept)?;
+        if taken_here {
+            settings.set_entries(&event, &kept)?;
+            changed = true;
+        }
     }
     for one in restore {
         let mut entries = settings.entries(&one.event)?;
@@ -219,7 +241,16 @@ pub fn uninstall(content: &str, program: &str, restore: &[Replaced]) -> Result<S
         if !there {
             entries.push(json::fresh(&value, 3)?);
             settings.set_entries(&one.event, &entries)?;
+            changed = true;
         }
     }
-    settings.write()
+    changed.then(|| settings.write()).transpose()
+}
+
+pub fn same(one: &str, other: &str) -> bool {
+    let read = |content: &str| {
+        let content = content.trim_start_matches('\u{feff}');
+        serde_json::from_str::<Value>(if content.trim().is_empty() { "{}" } else { content }).ok()
+    };
+    read(one).zip(read(other)).is_some_and(|(one, other)| one == other)
 }

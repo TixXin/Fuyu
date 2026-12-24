@@ -3,6 +3,7 @@ use serde_json::Value;
 
 const TEXT_LIMIT: usize = 6_000;
 const LONG_SPACES: &str = "        ";
+const INJECTED: [&str; 4] = ["task-notification", "system-reminder", "side-sessions-event", "ci-monitor-event"];
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
@@ -17,12 +18,66 @@ pub struct Body {
     pub source: String,
     pub agent_id: Option<String>,
     pub permission_suggestions: Value,
+    pub background_tasks: Option<Vec<Value>>,
+    pub session_crons: Vec<Value>,
+    pub last_assistant_message: String,
 }
 
 impl Body {
     pub fn read(text: &str) -> Option<Body> {
         serde_json::from_str(text).ok()
     }
+
+    pub fn waits_for_itself(&self) -> bool {
+        let mark = self.last_assistant_message.lines().map(str::trim).rfind(|line| !line.is_empty());
+        if matches!(mark, Some("✓" | "↩")) {
+            return false;
+        }
+        let marked = mark == Some("⋯");
+        match &self.background_tasks {
+            Some(tasks) => tasks.iter().any(|task| task["status"] == "running") || (marked && !self.session_crons.is_empty()),
+            None => marked,
+        }
+    }
+}
+
+pub fn typed(prompt: &str) -> String {
+    INJECTED.iter().fold(prompt.to_owned(), |text, tag| without(&text, tag))
+}
+
+fn without(text: &str, tag: &str) -> String {
+    let (open, close) = (format!("<{tag}"), format!("</{tag}>"));
+    let mut kept = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(&open) {
+        let after = &rest[start + open.len()..];
+        if !after.starts_with(['>', ' ', '\n']) {
+            kept.push_str(&rest[..start + open.len()]);
+            rest = after;
+            continue;
+        }
+        kept.push_str(&rest[..start]);
+        rest = after.find(&close).map_or("", |end| &after[end + close.len()..]);
+    }
+    kept.push_str(rest);
+    kept
+}
+
+pub fn one_line(text: &str) -> String {
+    let mut joined = String::new();
+    for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        if joined.ends_with('\\') {
+            joined.pop();
+            joined.truncate(joined.trim_end().len());
+            joined.push(' ');
+        } else if joined.ends_with(['&', '|', ';', '{', '(']) {
+            joined.push(' ');
+        } else if !joined.is_empty() {
+            joined.push_str("; ");
+        }
+        joined.push_str(line);
+    }
+    joined
 }
 
 fn unseen(ch: char) -> bool {

@@ -2,12 +2,22 @@ use std::sync::Arc;
 
 use fuyu_plugin::api::Caller;
 use fuyu_system_base::Content;
-use fuyu_system_data::fs::{At, Fs, Put, Read, Stat, State};
+use fuyu_system_data::fs::{At, Fs, Put, Read, Remove, Stat, State};
 use fuyu_system_relay::{HookLine, Relay};
+use serde::{Deserialize, Serialize};
 
 use crate::setup::{self, Commands, Found, Replaced};
 
 const BACKUP: &str = "settings.backup.json";
+const BEFORE: &str = "settings.before.json";
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Before {
+    path: String,
+    content: Option<String>,
+    folder_made: bool,
+}
 
 pub fn settings_path(configured: &str, from_env: &str, home: &str) -> String {
     let folder = [configured, from_env].into_iter().find(|folder| !folder.trim().is_empty());
@@ -50,6 +60,16 @@ pub async fn check(fs: Arc<dyn Fs>, path: String, program: String) -> Found {
     }
 }
 
+async fn present(fs: &dyn Fs, path: &str) -> bool {
+    let found = fs.stat(Caller::default(), Stat { paths: vec![path.to_owned()] }).await;
+    found.is_ok_and(|found| found.first().is_some_and(|status| status.state == State::Present))
+}
+
+async fn before(fs: &dyn Fs, path: &str) -> Option<Before> {
+    let text = read(fs, BEFORE).await.ok().flatten()?;
+    serde_json::from_str::<Before>(&text).ok().filter(|before| before.path == path)
+}
+
 async fn commands(relay: &dyn Relay) -> Result<Commands, String> {
     let line = async |channel: &str| {
         let line = HookLine { args: vec![channel.to_owned(), "claudeCode".to_owned()] };
@@ -73,14 +93,21 @@ pub async fn install(
     let commands = commands(&*relay).await?;
     let original = read(&*fs, &path).await?;
     let installed = setup::install(original.as_deref().unwrap_or_default(), &program, &commands)?;
-    match original {
-        Some(original) => write(&*fs, BACKUP, original).await?,
+    let untouched = original.as_deref().is_none_or(|content| setup::inspect(content, &program) == Found::Missing);
+    let mut folder_made = false;
+    match &original {
+        Some(original) => write(&*fs, BACKUP, original.clone()).await?,
         None => {
             if let Some((folder, _)) = path.rsplit_once('/') {
+                folder_made = !present(&*fs, folder).await;
                 let folder = At { path: folder.to_owned() };
                 fs.create_dir(Caller::default(), folder).await.map_err(|failure| failure.to_string())?;
             }
         }
+    }
+    if untouched {
+        let before = Before { path: path.clone(), content: original, folder_made };
+        write(&*fs, BEFORE, serde_json::to_string(&before).map_err(|error| error.to_string())?).await?;
     }
     write(&*fs, &path, installed.content).await?;
     Ok(installed.replaced)
@@ -88,7 +115,25 @@ pub async fn install(
 
 pub async fn uninstall(fs: Arc<dyn Fs>, path: String, program: String, restore: Vec<Replaced>) -> Result<(), String> {
     let Some(original) = read(&*fs, &path).await? else { return Ok(()) };
-    let content = setup::uninstall(&original, &program, &restore)?;
+    let Some(content) = setup::uninstall(&original, &program, &restore)? else { return Ok(()) };
+    let before = before(&*fs, &path).await;
     write(&*fs, BACKUP, original).await?;
-    write(&*fs, &path, content).await
+    match before {
+        Some(Before { content: None, folder_made, .. }) if setup::same(&content, "{}") => {
+            remove(&*fs, &path).await?;
+            if folder_made
+                && let Some((folder, _)) = path.rsplit_once('/')
+            {
+                let _ = remove(&*fs, folder).await;
+            }
+            Ok(())
+        }
+        Some(Before { content: Some(first), .. }) if setup::same(&content, &first) => write(&*fs, &path, first).await,
+        _ => write(&*fs, &path, content).await,
+    }
+}
+
+async fn remove(fs: &dyn Fs, path: &str) -> Result<(), String> {
+    let gone = Remove { path: path.to_owned(), ..Remove::default() };
+    fs.remove(Caller::default(), gone).await.map_err(|failure| failure.to_string())
 }

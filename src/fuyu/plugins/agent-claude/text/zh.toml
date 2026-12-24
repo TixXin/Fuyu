@@ -1,5 +1,6 @@
 [trail]
 waiting = "Claude 等你回答"
+confirm = "Claude 等你确认"
 working = "Claude 工作中 {count}"
 
 [banner]
@@ -27,8 +28,10 @@ revise = "退回修改"
 feedback = "要改哪里（可不填）"
 send = "提交回答"
 truncated = "内容太长，这里只显示了前面一段"
+replaceAll = "会替换文件里所有相同的地方"
 expired = "这条请求已经结束，请看终端"
 refused = "这条回答没有送出去，请回终端处理"
+notUser = "没认出这是你点的，没有送出去；可以回终端处理"
 
 [hooks]
 checking = "正在看 Claude Code 的钩子……"
@@ -45,6 +48,7 @@ uninstall = "移除钩子"
 uninstallConfirm = "再点一次移除"
 again = "重新看"
 failed = "钩子没改成：{reason}"
+taken = "另一个插件已经接了 Claude Code 的审批，这里收不到"
 
 [sessions]
 title = "会话"

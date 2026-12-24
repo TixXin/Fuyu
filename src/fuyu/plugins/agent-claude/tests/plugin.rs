@@ -6,7 +6,7 @@ use fuyu_plugin::{
     fake::{Fake, assert_texts},
 };
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
-use fuyu_system_relay::{Asked, FakeRelay, RelayV1, Reply, Told};
+use fuyu_system_relay::{Asked, FakeRelay, RelayV1, Reply, Told, code};
 use serde_json::{Value, json};
 
 const CARGO: &str = include_str!("../Cargo.toml");
@@ -75,6 +75,26 @@ impl World {
         assert_eq!(self.fake.emit(RelayV1::asked(), &asked), 1);
     }
 
+    fn rows(&mut self) -> Vec<String> {
+        let page = self.page();
+        self.fake.row_texts(&page, "sessions", 0, 10)
+    }
+
+    fn says(&mut self, event: &str, extra: Value) {
+        let mut body = json!({ "session_id": "s", "hook_event_name": event, "cwd": "C:/work/app" });
+        body.as_object_mut().expect("body").extend(extra.as_object().expect("extra").clone());
+        self.told(body);
+    }
+
+    fn file(&self) -> String {
+        String::from_utf8(self.fs.file(SETTINGS).expect("settings")).expect("utf-8")
+    }
+
+    fn remove_hooks(&mut self) {
+        self.click("移除钩子");
+        self.click("移除钩子");
+    }
+
     fn settings(&self) -> Value {
         serde_json::from_slice(&self.fs.file(SETTINGS).expect("settings")).expect("json")
     }
@@ -133,6 +153,11 @@ fn installing_keeps_what_the_user_had_and_removing_takes_only_ours_away() {
     assert!(at("\"model\"") < at("\"hooks\"") && at("\"hooks\"") < at("\"env\""), "{written}");
     let count: usize = settings["hooks"].as_object().expect("hooks").values().map(|entries| commands(entries).len()).sum();
     assert_eq!(count, HOOKS + 1);
+    let events = settings["hooks"].as_object().expect("hooks").values();
+    let hooks = events.flat_map(|entries| entries.as_array().expect("entries")).flat_map(|entry| entry["hooks"].as_array().expect("hooks"));
+    for hook in hooks.filter(|hook| hook["command"] != "say done") {
+        assert!(hook.get("args").is_none() && hook["shell"] == "bash", "{hook}");
+    }
     assert!(world.shows("已接上"));
     world.click("移除钩子");
     world.click("移除钩子");
@@ -187,6 +212,34 @@ fn an_approval_shows_a_card_and_allow_goes_back() {
 }
 
 #[test]
+fn a_command_is_shown_as_code_an_edit_as_a_diff_and_a_plan_as_markdown() {
+    let shows = |tool_name: &str, input: Value| {
+        let mut world = World::new(None);
+        world.ask("1", "approval", tool("s", "PermissionRequest", tool_name, input));
+        let page = world.page();
+        serde_json::to_string(&world.fake.render(&page)).expect("json")
+    };
+    let has = |page: &str, part: &str| assert!(page.contains(part), "{part} is not in {page}");
+    let page = shows("Bash", json!({ "command": "echo a\u{202e}b\r\nls" }));
+    has(&page, r#""source":"echo a\\u{202e}b\nls""#);
+    has(&page, r#""language":"bash""#);
+    let page = shows("Edit", json!({ "file_path": "C:/app/main.rs", "old_string": "one", "new_string": "two", "replace_all": true }));
+    has(&page, r#""before":"one","after":"two""#);
+    has(&page, r#""name":"C:/app/main.rs","language":"rs""#);
+    has(&page, "所有相同的地方");
+    let edits = json!([{ "old_string": "a", "new_string": "b" }, { "old_string": "c", "new_string": "d" }]);
+    let page = shows("MultiEdit", json!({ "file_path": "C:/app/a.ts", "edits": edits }));
+    has(&page, r#""before":"c","after":"d""#);
+    let page = shows("Write", json!({ "file_path": "C:/app/new.json", "content": "{}" }));
+    has(&page, r#""source":"{}","language":"json""#);
+    let page = shows("ExitPlanMode", json!({ "plan": "## 步骤" }));
+    has(&page, r###""source":"## 步骤""###);
+    has(&page, "markdown");
+    let page = shows("Bash", json!({ "command": "x".repeat(7_000) }));
+    has(&page, "内容太长");
+}
+
+#[test]
 fn a_long_command_cannot_be_allowed_from_the_banner() {
     let mut world = World::new(None);
     world.ask("1", "approval", tool("s", "PermissionRequest", "Bash", json!({ "command": "a\nb\nc\nd" })));
@@ -218,13 +271,13 @@ fn always_allow_hands_over_only_the_readable_rules_for_this_session() {
 fn a_single_question_is_answered_by_picking() {
     let mut world = World::new(None);
     let input = json!({ "questions": [{ "question": "用哪个库？ ", "header": "库", "multiSelect": false,
-        "options": [{ "label": "serde", "description": "常用" }, { "label": "miniserde" }] }] });
+        "options": [{ "label": " serde ", "description": "常用" }, { "label": "miniserde" }] }] });
     world.ask("1", "ask", tool("s", "PreToolUse", "AskUserQuestion", input));
     assert!(world.shows("常用"));
-    world.click("serde");
+    world.click(" serde ");
     let output = &world.answer()["hookSpecificOutput"];
     assert_eq!(output["permissionDecision"], "allow");
-    assert_eq!(output["updatedInput"]["answers"], json!({ "用哪个库？ ": "serde" }));
+    assert_eq!(output["updatedInput"]["answers"], json!({ "用哪个库？ ": " serde " }));
 }
 
 #[test]
@@ -267,6 +320,31 @@ fn answering_in_the_terminal_takes_the_card_away() {
 }
 
 #[test]
+fn nothing_but_the_answering_buttons_ever_allows() {
+    let mut world = World::new(None);
+    world.click("安装钩子");
+    world.ask("1", "approval", tool("s", "PermissionRequest", "Bash", json!({ "command": "ls" })));
+    world.ask("2", "approval", tool("t", "PermissionRequest", "ExitPlanMode", json!({ "plan": "做" })));
+    let input = json!({ "questions": [{ "question": "哪些？", "multiSelect": true, "options": [{ "label": "一" }] }] });
+    world.ask("3", "ask", tool("u", "PreToolUse", "AskUserQuestion", input));
+    let page = world.page();
+    world.fake.submit(&page, "feedback-2", "改一下");
+    world.fake.submit(&page, "type-3-0", "别的");
+    world.click("一");
+    world.fake.change_settings(BTreeMap::new());
+    world.told(json!({ "session_id": "v", "hook_event_name": "UserPromptSubmit", "prompt": "别的会话" }));
+    world.told(json!({ "session_id": "v", "hook_event_name": "SessionEnd" }));
+    world.click("清掉已结束的");
+    world.remove_hooks();
+    world.click("退回修改");
+    world.click("拒绝");
+    world.click("回终端处理");
+    let replies: Vec<Reply> = world.relay.answered().into_iter().map(|answer| answer.reply).collect();
+    assert_eq!(replies.len(), 3, "{replies:?}");
+    assert!(replies.iter().all(|reply| matches!(reply, Reply::HandBack | Reply::Deny(_))), "{replies:?}");
+}
+
+#[test]
 fn what_cannot_be_read_goes_back_to_the_terminal() {
     let mut world = World::new(None);
     world.ask("1", "approval", tool("s", "PermissionRequest", "AskUserQuestion", json!({})));
@@ -291,4 +369,177 @@ fn settings_can_point_at_another_folder() {
     fake.click(&Surface::page("sessions"), "安装钩子");
     assert!(fs.file("D:/claude/settings.json").is_some());
     assert!(fs.file(SETTINGS).is_none());
+}
+
+#[test]
+fn a_turn_that_waits_for_its_own_background_task_is_not_done() {
+    let mut world = World::new(None);
+    world.says("UserPromptSubmit", json!({ "prompt": "跑一下测试" }));
+    let running = json!([{ "id": "b1", "type": "shell", "status": "running" }]);
+    world.says("Stop", json!({ "last_assistant_message": "在跑了", "background_tasks": running }));
+    assert!(world.fake.banner("notice").is_none());
+    assert_eq!(world.fake.trail("status").expect("trail").text, "Claude 工作中 1");
+    world.says("UserPromptSubmit", json!({ "prompt": "<task-notification>\n<task-id>b1</task-id>\n</task-notification>" }));
+    assert!(world.rows().contains(&"跑一下测试".to_owned()), "{:?}", world.rows());
+    assert!(!world.rows().iter().any(|words| words.contains("task-")), "{:?}", world.rows());
+    world.says("Stop", json!({ "last_assistant_message": "好了\n✓", "background_tasks": running }));
+    assert_eq!(world.fake.banner("notice").expect("notice").title, "Claude Code 做完了");
+}
+
+#[test]
+fn the_mark_at_the_end_of_the_reply_says_whether_the_turn_is_over() {
+    let over = |extra: Value| {
+        let mut world = World::new(None);
+        world.says("UserPromptSubmit", json!({ "prompt": "做" }));
+        world.says("Stop", extra);
+        world.fake.banner("notice").is_some()
+    };
+    assert!(!over(json!({ "last_assistant_message": "等着\n⋯" })));
+    assert!(!over(json!({ "last_assistant_message": "⋯", "background_tasks": [], "session_crons": [{ "id": "c" }] })));
+    assert!(over(json!({ "last_assistant_message": "⋯", "background_tasks": [], "session_crons": [] })));
+    assert!(over(json!({ "last_assistant_message": "你看看\n↩", "background_tasks": [{ "status": "running" }] })));
+    assert!(over(json!({ "background_tasks": [{ "status": "completed" }] })));
+}
+
+#[test]
+fn text_the_app_put_into_a_prompt_is_not_the_title() {
+    let mut world = World::new(None);
+    let prompt = "<system-reminder>\n别说这个\n</system-reminder>\n修一下登录";
+    world.says("UserPromptSubmit", json!({ "prompt": prompt }));
+    assert!(world.rows().contains(&"修一下登录".to_owned()), "{:?}", world.rows());
+    assert!(!world.rows().iter().any(|words| words.contains("别说")));
+}
+
+#[test]
+fn a_session_that_quit_while_waiting_is_not_waiting_and_stays_ended() {
+    let mut world = World::new(None);
+    world.says("UserPromptSubmit", json!({ "prompt": "做" }));
+    world.says("Notification", json!({ "message": "needs you" }));
+    assert!(world.rows().contains(&"等你".to_owned()), "{:?}", world.rows());
+    world.says("SessionEnd", json!({}));
+    assert!(!world.rows().contains(&"等你".to_owned()), "{:?}", world.rows());
+    assert!(world.rows().contains(&"已结束".to_owned()));
+    world.says("PostToolUse", json!({ "tool_name": "Bash" }));
+    assert!(world.rows().contains(&"已结束".to_owned()), "a late hook brought it back");
+    world.click("清掉已结束的");
+    world.says("SubagentStop", json!({ "agent_id": "a" }));
+    world.says("PostToolUse", json!({ "tool_name": "Bash" }));
+    assert!(world.rows().is_empty(), "{:?}", world.rows());
+}
+
+#[test]
+fn what_came_while_fuyu_was_closed_rings_nothing() {
+    let mut world = World::new(None);
+    let body = json!({ "session_id": "s", "hook_event_name": "Stop" }).to_string();
+    let told = Told { channel: "status".to_owned(), args: vec!["claudeCode".to_owned()], body, ..Told::default() };
+    world.fake.emit(RelayV1::told(), &told);
+    assert!(world.rows().contains(&"做完了".to_owned()));
+    assert!(world.fake.banner("notice").is_none());
+}
+
+#[test]
+fn a_long_prompt_is_cut_between_characters_and_a_long_command_reads_as_one_line() {
+    let mut world = World::new(None);
+    world.says("UserPromptSubmit", json!({ "prompt": "🇨🇳字".repeat(400) }));
+    assert!(world.rows().iter().any(|words| words.ends_with('…')), "{:?}", world.rows());
+    let command = "cd app &&\n  cargo test \\\n  -q\necho ok";
+    world.says("PreToolUse", json!({ "tool_name": "Bash", "tool_input": { "command": command } }));
+    assert!(world.rows().contains(&"Bash cd app && cargo test -q; echo ok".to_owned()), "{:?}", world.rows());
+}
+
+#[test]
+fn the_island_tells_a_question_from_an_approval() {
+    let mut world = World::new(None);
+    world.ask("1", "approval", tool("s", "PermissionRequest", "Bash", json!({ "command": "ls" })));
+    assert_eq!(world.fake.trail("status").expect("trail").text, "Claude 等你确认");
+    world.click("拒绝");
+    let input = json!({ "questions": [{ "question": "好吗？", "options": [{ "label": "好" }] }] });
+    world.ask("2", "ask", tool("s", "PreToolUse", "AskUserQuestion", input));
+    assert_eq!(world.fake.trail("status").expect("trail").text, "Claude 等你回答");
+}
+
+#[test]
+fn an_allow_that_is_not_taken_keeps_the_card() {
+    let mut world = World::new(None);
+    world.ask("1", "approval", tool("s", "PermissionRequest", "Bash", json!({ "command": "ls" })));
+    world.relay.refuse(Some(code::NOT_USER));
+    world.click("允许");
+    assert!(world.shows("没认出这是你点的"));
+    assert!(world.shows("想运行 Bash"));
+    assert!(world.fake.banner("approval").is_some());
+    world.relay.refuse(None);
+    world.click("允许");
+    assert!(world.fake.banner("approval").is_none());
+}
+
+#[test]
+fn hooks_another_plugin_holds_are_said_out_loud() {
+    let relay = Arc::new(FakeRelay::default());
+    relay.hold_elsewhere();
+    let fs = Arc::new(FakeFs::default());
+    fs.set_known(KnownDirs { home: Some("C:/home".to_owned()), ..KnownDirs::default() });
+    let mut fake: Fake<Claude> = Fake::new().manifest(CARGO).serve::<RelayV1>(relay).serve::<FsV1>(fs).start();
+    let texts = fake.texts(&Surface::page("sessions"));
+    assert!(texts.iter().any(|words| words.contains("另一个插件")), "{texts:?}");
+}
+
+#[test]
+fn hooks_left_at_an_old_place_are_replaced_not_doubled() {
+    let old = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"'D:/was/bin/fuyu.exe' relay status claudeCode"}]}]}}"#;
+    let mut world = World::new(Some(old));
+    assert!(world.shows("钩子不全"));
+    world.click("修复钩子");
+    assert!(!world.file().contains("D:/was"));
+    assert_eq!(commands(&world.settings()["hooks"]["Stop"]).len(), 1);
+    assert!(world.shows("已接上"));
+}
+
+#[test]
+fn removing_gives_the_file_back_byte_for_byte() {
+    let mine = "\u{feff}{\r\n    \"model\": \"opus\"\r\n}\r\n";
+    let mut world = World::new(Some(mine));
+    world.click("安装钩子");
+    let installed = world.file();
+    assert_eq!(installed.matches('\n').count(), installed.matches("\r\n").count(), "{installed:?}");
+    world.remove_hooks();
+    assert_eq!(world.file(), mine);
+}
+
+#[test]
+fn a_change_made_after_installing_stays() {
+    let mut world = World::new(Some("{\r\n  \"model\": \"opus\"\r\n}\r\n"));
+    world.click("安装钩子");
+    world.fs.put(SETTINGS, world.file().replace("opus", "sonnet"));
+    world.remove_hooks();
+    assert_eq!(world.file(), "{\r\n  \"model\": \"sonnet\"\r\n}\r\n");
+}
+
+#[test]
+fn a_file_the_install_made_is_gone_after_removing() {
+    let mut world = World::new(None);
+    world.click("安装钩子");
+    world.remove_hooks();
+    assert!(world.fs.file(SETTINGS).is_none());
+}
+
+#[test]
+fn removing_leaves_a_file_without_our_hooks_as_it_is() {
+    let mut world = World::new(None);
+    world.click("安装钩子");
+    world.fs.put(SETTINGS, "{\"model\":\"opus\"}");
+    world.remove_hooks();
+    assert_eq!(world.file(), "{\"model\":\"opus\"}");
+}
+
+#[test]
+fn a_settings_file_in_another_encoding_is_left_alone() {
+    let relay = Arc::new(FakeRelay::default());
+    let fs = Arc::new(FakeFs::default());
+    fs.set_known(KnownDirs { home: Some("C:/home".to_owned()), ..KnownDirs::default() });
+    let utf16: Vec<u8> = "\u{feff}{}".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    fs.put(SETTINGS, utf16.clone());
+    let mut fake: Fake<Claude> = Fake::new().manifest(CARGO).serve::<RelayV1>(relay).serve::<FsV1>(fs.clone()).start();
+    let texts = fake.texts(&Surface::page("sessions"));
+    assert!(texts.iter().any(|words| words.contains("读不懂")), "{texts:?}");
+    assert_eq!(fs.file(SETTINGS).expect("settings"), utf16);
 }
