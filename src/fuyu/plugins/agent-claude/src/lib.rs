@@ -3,6 +3,7 @@ mod detail;
 mod files;
 mod hook;
 mod json;
+mod links;
 mod sessions;
 mod setup;
 mod view;

@@ -382,6 +382,20 @@ fn a_plan_with_text_markdown_would_not_draw_is_shown_as_written() {
 }
 
 #[test]
+fn a_plan_says_where_its_links_go() {
+    let mut world = World::new(None);
+    let plan = "先看 [说明](https://example.com/a)，再开 [example.org](https://evil.test/x)";
+    world.ask("1", "approval", tool("s", "PermissionRequest", "ExitPlanMode", json!({ "plan": plan })));
+    let content = serde_json::to_string(&world.card().content).expect("json");
+    let drawn = content.find(r#""source":"先看"#).expect("plan");
+    let warned = content.find("对不上：example.org → https://evil.test/x").expect("warned");
+    let listed = content.find("链接：说明 → https://example.com/a").expect("listed");
+    assert!(warned < drawn && drawn < listed, "{content}");
+    assert!(world.shows("对不上：example.org → https://evil.test/x"));
+    assert!(world.shows("链接：说明 → https://example.com/a"));
+}
+
+#[test]
 fn several_full_cards_still_draw() {
     let mut world = World::new(None);
     for id in ["1", "2", "3", "4", "5"] {

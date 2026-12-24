@@ -7,6 +7,7 @@ use serde_json::Value;
 use crate::{
     card::Card,
     hook::{cut, shown},
+    links::links,
 };
 
 const EDITS: usize = 10;
@@ -46,6 +47,17 @@ impl Room {
 fn language(path: &str) -> &str {
     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
     name.rsplit_once('.').map_or("", |(_, extension)| extension)
+}
+
+fn targets(env: &Env, room: &mut Room, plan: &str, misleading: bool) -> Option<Node> {
+    let key = if misleading { "card.misleading" } else { "card.link" };
+    let lines: Vec<String> = links(plan)
+        .into_iter()
+        .filter(|link| link.misleading == misleading)
+        .map(|link| env.tf(key, &[("text", &link.text), ("target", &link.target)]))
+        .collect();
+    let tone = if misleading { Tone::Danger } else { Tone::Dim };
+    (!lines.is_empty()).then(|| text(room.keep(&lines.join("\n"), LINES)).tone(tone).into())
 }
 
 fn options(env: &Env, room: &mut Room, input: &Value) -> Vec<Node> {
@@ -108,7 +120,11 @@ pub fn detail(env: &Env, card: &Card) -> (Vec<Node>, bool) {
         }
         _ => match field("plan").filter(|_| tool == "ExitPlanMode") {
             Some(plan) if plan.contains("]:") => nodes.push(code(room.keep(plan, LINES)).language("markdown").into()),
-            Some(plan) => nodes.push(markdown(room.keep(plan, LINES)).into()),
+            Some(plan) => {
+                nodes.push(markdown(room.keep(plan, LINES)).into());
+                head.extend(targets(env, &mut room, plan, true));
+                nodes.extend(targets(env, &mut room, plan, false));
+            }
             None => {
                 let all = serde_json::to_string_pretty(input).unwrap_or_default();
                 nodes.push(code(room.keep(&all, LINES)).language("json").into());
