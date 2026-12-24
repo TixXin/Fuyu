@@ -59,7 +59,7 @@ last_reviewed: 2026-12-23
 | [每日笔记](features/productivity.md)<br>`notes` | 每天一篇笔记，也能另写几篇、置顶、贴图 | 2,060 | 中 | 边打字边存，不能每个字都过一遍插件 | — |
 | [日历](features/productivity.md)<br>`calendar` | 看日程和农历，开会前提醒，一点就加入 | 11,117 | 大 | 一份日历最大 16 MB，要边收边拆，不能整份解析 | — |
 | [搜索](features/productivity.md)<br>`search` | 一个框搜应用、文件、待办、剪贴板和命令 | 5,537 | 中 | 边打边搜几千条：拼音要先算好，来了新字马上取消 | — |
-| [文件中转](features/productivity.md)<br>`file-shelf` | 文件先拖进来放着，要用时再拖出去 | 4,237 | 中 | 断线的网络盘一查就卡；Windows 上拖出窗口要自己补 | — |
+| [文件中转](features/productivity.md)<br>`file-shelf` | 文件先拖进来放着，要用时再拖出去 | 4,237 | 中 | 断线的网络盘一查就卡；Windows 上拖出去只能复制，要允许移动得自己补 | — |
 | [AI 服务](features/capture-ai.md)<br>`ai-services` | 管用哪家 AI、密钥和模型，给别的功能用 | 5,312 | 大 | 带图提问一次最多 32 MB，只能给图片编号，发出去时再拼 | — |
 | [快捷翻译](features/capture-ai.md)<br>`translation` | 打字翻、选中就翻、框一块屏幕也能翻 | 4,133 | 中 | 取选中文字要盯着剪贴板再原样放回，只能整段留在主程序 | AI 服务 |
 | [截图](features/capture-ai.md)<br>`screenshot` | 截屏、画标注、长截图、认字、找旧截图 | 14,984 | 大 | 4K 一屏 33 MB，拖框和画标注又要跟手，全留在主程序 | — |

@@ -432,7 +432,7 @@ src/fuyu/app/
 | 锚定弹窗两个系统都不支持 | `gpui_platform_macos` 的 `platform.rs:757`；Windows 的 `window.rs` 一样回错 | 下拉、右键菜单要伸出岛外时 | 见下面「弹层」 |
 | 托盘 | 核心和 Mac 源码里搜不到 | 托盘卡片 | 用 `tray-icon`，旧版 Tauri 底下就是它 |
 | 全局快捷键 | 同上 | 所有全局快捷键 | 系统能力 `hotkey`，旧代码留用 |
-| 把文件拖出去（只有 Windows 缺） | 默认回否（`platform.rs:1473`）；Mac 那份做了（`gpui_platform_macos` 的 `window.rs:2474`） | 文件中转、截图、剪贴板 | Windows 用现有的系统代码补：`src/desktop/tauri/crates/fuyu-platform/src/win32/ole.rs:77` |
+| 把文件拖出去 | 不用补了：现在钉的 GPUI（`b2d677057`）两边都自带，真屏从剪贴板弹窗拖到别的程序试过（2026-12-24）。Windows 只允许复制 | 文件中转、截图、剪贴板 | 要允许移动或建快捷方式时，才照旧版补：`src/desktop/tauri/crates/fuyu-platform/src/win32/ole.rs:77` |
 | 输入框 | 官方只给了一个 918 行的例子（`examples/input.rs`） | 设置、搜索、聊天 | 进 `kit`，先试组件库不带样式的那层 |
 | 选中静态文字 | `elements/text.rs` 没有选区 | 翻译、聊天、邮件 | 同上 |
 
