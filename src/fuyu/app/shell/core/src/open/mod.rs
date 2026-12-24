@@ -2,6 +2,7 @@ pub mod apps;
 pub mod blank;
 pub mod collapse;
 pub mod focus;
+pub mod haptic;
 pub mod heading;
 pub mod linger;
 pub mod reading;

@@ -2,8 +2,8 @@
 
 对照的是旧版仓库 `E:/Projects/fuyu`。一共 **966** 条旧用例：网页侧 754 条（110 个文件），Rust 侧 212 条（36 个文件）。
 
-- 搬了 **451** 条，其中 1 条只搬了一部分，28 条是第二遍补上的，44 条是 M2 搬上的
-- 不搬或还没搬 **510** 条，包括别的里程碑、别的包、有意改掉的和新版不适用的
+- 搬了 **489** 条，其中 1 条只搬了一部分，28 条是第二遍补上的，82 条是 M2 搬上的
+- 不搬或还没搬 **472** 条，包括别的里程碑、别的包、有意改掉的和新版不适用的
 - 漏了 **5** 条，都归 `shell/native`
 - 没写目录的 `*.test.mjs` 都在旧版 `tests/unit/island/`，`*.rs` 都在旧版 `src/desktop/tauri/src/island/`
 - 数字由脚本数出来，每条旧用例只算一次；Rust 测试名都核对过存在，有两条在 `app/fuyu`。`shell/core` 和 `shell/ui` 的测试都跑过
@@ -669,6 +669,17 @@
 - `drag_passthrough.rs` 第 1 条 → `shell/ui::tests::files::files_do_nothing_while_nobody_takes_them`；第 2 条（从岛里往外拖不穿透）不用搬：新版只在系统报「有文件拖进来」时才让开，不靠鼠标按下的位置猜
 - `tests/unit/plugin/island-drop-gateway.test.mjs` 不在这份对照的 966 条里；「拖进来开页、离开还原、放下交出去、几家都要时先不开页」→ `shell/ui::tests::files`
 
+### 悬停卡、手势、竖条、拖边和触感
+
+规则都在 `shell/core`；画到界面上还没做，等悬停卡的接口（归 `sdk/`）和拖边的界面。
+
+- `hover-card-placement.test.mjs` 6 条 → `place::tests::card` 6 条
+- `hover-preview.test.mjs` 7 条 → `bar::tests::peek`。旧版按名字猜一条属于「音乐」还是「待办」，新版每个插件自己交一张卡，先后按插件排，官方和第三方一样；没有卡时显示时钟还是小结只留了选项，内容由主程序填
+- `collapsed-gestures.test.mjs` 第 1、3、4 条 → `bar::tests::gestures`；第 2 条是存取，归 kernel
+- `side-column.test.mjs` 8 条 → `bar::tests::column` 8 条
+- `island-resize.test.mjs` 第 1–7、9 条和 `resize.rs` 2 条 → `place::tests::resize`；`island-resize.test.mjs` 第 8 条是网页里点在哪个元素上出菜单，新版不适用
+- `hover_haptic.rs` 4 条 → `open::tests::haptic`；让触控板震一下归 `shell/native`，只有 Mac 有
+
 ### 仍不搬
 
 - `game-mode-apps.test.mjs` 第 6 条：两份名单在新版是两个字段；第 9 条：旧存档的写法；第 19、20 条：归待办插件
@@ -685,7 +696,6 @@
 |---|---|---|---|
 | `bar-mirror.test.mjs` | 4 | 网页把任务栏岛的画面抄给另一个窗口 | M4 任务栏岛，新版同进程，多半不用 |
 | `center-pattern.test.mjs` | 9 | 中心图案 | M4 |
-| `collapsed-gestures.test.mjs` | 4 | 收起条的手势命令 | M2 |
 | `collapsed-overflow-hooks.test.mjs` | 9 | React 循环和 DOM 量宽；装箱规则已在 `bar::pill`、`bar::lanes` | 不适用 |
 | `companion-windows.test.mjs` | 2 | 侧边翼和桌面组件的窗口 | M4 |
 | `cover-color.test.mjs` | 7 | 从封面取色 | `app/kit` 或音乐插件 |
@@ -696,8 +706,6 @@
 | `glass-capture-hub.test.mjs` | 4 | 毛玻璃 | 界面 |
 | `glass-frame.test.mjs` | 10 | 毛玻璃 | 界面 |
 | `glass-palette.test.mjs` | 6 | 流动玻璃的颜色 | 界面 |
-| `hover-card-placement.test.mjs` | 6 | 悬停卡的位置 | M2 |
-| `hover-preview.test.mjs` | 7 | 悬停卡 | M2 |
 | `idle-dim.test.mjs` | 4 | 闲置变淡；两条是设置默认值 | `shell/ui` 和 kernel，里程碑没写 |
 | `island-core-copy.test.mjs` | 3 | 网页文案的打包 | 不适用 |
 | `island-entry.test.mjs` | 5 | 后端给网页窗口发事件的入口 | 不适用 |
@@ -708,7 +716,6 @@
 | `island-overlay-dismiss.test.mjs` | 5 | React 弹层；「岛收起时弹层一起关」到 M2 弹窗底座时要重写 | 不适用 |
 | `island-panel-awake.test.mjs` | 6 | React 面板的休眠和预热 | 不适用 |
 | `island-reopen-paths.test.mjs` | 2 | 网页窗口的重开，源码扫描 | 不适用 |
-| `island-resize.test.mjs` | 9 | 拖边改大小 | M2 |
 | `island-runner-allowlist.test.mjs` | 3 | 源码扫描 | 不适用 |
 | `island-spotlight.test.mjs` | 6 | 装完插件后在岛上点亮它 | M3 或 M4，随插件管理 |
 | `jelly-lively.test.mjs` | 5 | 中心图案（水母） | M4 |
@@ -733,7 +740,6 @@
 | `reduced-motion.test.mjs` | 5 | CSS 扫描；减少动画的规则在 `motion::preset` | 不适用 |
 | `row-menu-place.test.mjs` | 6 | 菜单弹在哪 | `app/kit` 弹层，M2 弹窗底座 |
 | `row-menu-target.test.mjs` | 2 | DOM 事件 | 不适用 |
-| `side-column.test.mjs` | 8 | 左右边的竖条 | M2 贴边停靠 |
 | `side-dock-action-slot.test.mjs` | 2 | 侧边翼按钮 | M4 |
 | `side-docks.test.mjs` | 12 | 侧边翼 | M4 |
 | `strip-geometry.test.mjs` | 14 | 主页看板的格子 | M3 |
@@ -748,11 +754,9 @@
 | `follow_point_macos.rs` | 2 | 多屏时跟随指针 | M2，`shell/native` |
 | `glass_capture.rs` | 7 | 毛玻璃 | 界面 |
 | `glass_macos.rs` | 3 | 毛玻璃 | 界面 |
-| `hover_haptic.rs` | 4 | 触感 | M2 |
 | `layer.rs` | 5 | 上层和下层的切换 | M2，`shell/native` |
 | `passthrough_macos.rs` | 3 | Mac 的穿透和缓存 | `shell/native` 的 Mac 部分，还没有测试 |
 | `plugin_requests.rs` | 1 | 插件请求开页时叫出岛 | kernel 和 `shell/ui` |
-| `resize.rs` | 2 | 拖边改大小 | M2 |
 | `screen.rs` | 1 | Mac 每块屏按自己的缩放换算 | `shell/native` 的 Mac 部分，还没有测试 |
 | `shortcuts.rs` | 2 | 快捷键的注册和旧默认值 | kernel 和 `app/migrate` |
 | `space_switch.rs` | 4 | 切桌面的扫光 | M4 |

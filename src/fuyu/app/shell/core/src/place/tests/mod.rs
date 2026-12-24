@@ -1,3 +1,4 @@
+mod card;
 mod drag;
 mod edges;
 mod fit;
@@ -8,6 +9,7 @@ mod island_screen;
 mod notch;
 mod placement;
 mod pointer;
+mod resize;
 mod screens;
 mod side;
 mod size;

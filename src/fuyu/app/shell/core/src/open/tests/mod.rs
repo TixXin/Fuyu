@@ -2,6 +2,7 @@ mod apps;
 mod blank;
 mod collapse;
 mod focus;
+mod haptic;
 mod heading;
 mod linger;
 mod reading;

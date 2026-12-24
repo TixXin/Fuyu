@@ -1,3 +1,4 @@
+mod card;
 mod drag;
 mod edges;
 mod fit;
@@ -7,6 +8,7 @@ mod hit;
 mod notch;
 mod placement;
 mod pointer;
+pub mod resize;
 mod screens;
 mod side;
 mod size;
@@ -19,6 +21,7 @@ mod watch;
 #[cfg(test)]
 mod tests;
 
+pub use card::{CARD_EDGE, CARD_OFFSET, Span, card_left, card_top, card_top_inside};
 pub use drag::{
     CENTER_SNAP_DISTANCE, CenterSnap, DragHint, aligned_drag, begin_drag, drag_hint, drag_moved,
     drag_snap, drop_island, drop_on_taskbar,
