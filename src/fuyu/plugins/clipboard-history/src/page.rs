@@ -6,6 +6,7 @@ use fuyu_plugin::view::{SendWhen,
 use fuyu_plugin::{Env, Node, Row};
 
 use crate::book::{Book, UNDO_MS, lock};
+use crate::serve::full_path;
 use crate::detail::{detail, peek};
 use crate::find::{Query, Shape, day, is, select, shape};
 use crate::item::{Item, file_name};
@@ -96,7 +97,7 @@ pub fn title(item: &Item, env: &Env) -> String {
     }
 }
 
-fn draw(item: &Item, popup: bool, env: &Env) -> Row {
+fn draw(item: &Item, popup: bool, data_dir: &str, env: &Env) -> Row {
     let id = item.id.clone();
     let star = if item.favorite { "action.unfavorite" } else { "action.favorite" };
     let mut row = row_item(id.clone(), title(item, env))
@@ -123,7 +124,16 @@ fn draw(item: &Item, popup: bool, env: &Env) -> Row {
     }
     row.button(Button::icon_only("star", env.t(star)).on(Act::Favorite(id.clone())))
         .button(Button::icon_only("trash-2", env.t("action.delete")).on(Act::Remove(id)).disabled(item.favorite))
+        .files(dragged(item, data_dir))
         .menu(menu::row(item, popup, env))
+}
+
+fn dragged(item: &Item, data_dir: &str) -> Vec<String> {
+    match item.kind {
+        Kind::Files => item.files.clone().unwrap_or_default(),
+        Kind::Image => item.image.iter().map(|image| full_path(data_dir, &image.original_path)).collect(),
+        Kind::Text => Vec::new(),
+    }
 }
 
 pub fn rows(history: &History, popup: bool, env: &Env, from: u32, to: u32) -> Vec<Row> {
@@ -133,7 +143,7 @@ pub fn rows(history: &History, popup: bool, env: &Env, from: u32, to: u32) -> Ve
         .flat_map(|(_, items)| items)
         .skip(from as usize)
         .take(to.saturating_sub(from) as usize)
-        .map(|item| draw(item, popup, env))
+        .map(|item| draw(item, popup, &book.data_dir, env))
         .collect()
 }
 
@@ -235,7 +245,8 @@ pub fn page(history: &History, popup: bool, env: &Env) -> Node {
     let mut table = list(LIST, u32::try_from(total).unwrap_or(u32::MAX))
         .name(env.t("page.list"))
         .empty(nothing(history, &book, env))
-        .peeks(Act::Peek);
+        .peeks(Act::Peek)
+        .keys_from(SEARCH_INPUT);
     if history.screen.query.is_empty() {
         table = table.digits(0);
     }

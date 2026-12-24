@@ -65,7 +65,7 @@ pub async fn whole(book: &Shared, db: &dyn Db, id: &str) -> Result<(Item, Option
     Ok((item, text, html))
 }
 
-fn full_path(data_dir: &str, path: &str) -> String {
+pub(crate) fn full_path(data_dir: &str, path: &str) -> String {
     let absolute = path.starts_with('/') || path.contains(':') || path.starts_with('\\');
     if absolute || data_dir.is_empty() {
         return path.to_owned();

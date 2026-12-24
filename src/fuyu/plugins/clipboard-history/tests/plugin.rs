@@ -790,3 +790,16 @@ fn the_history_answers_the_search_and_a_pick_copies_it() {
     assert_eq!(world.clipboard.content(), Content::text("quarterly report"));
     assert_eq!(search.ran().pop().map(|ran| (ran.run, ran.problem)), Some((3, None)));
 }
+
+#[test]
+fn copied_files_can_be_dragged_out_of_their_row() {
+    let mut world = World::new();
+    let mut fake = world.fake().start();
+    world.text(&mut fake, "words");
+    let files = vec!["C:/work/report.pdf".to_owned()];
+    let content = Content { files: files.clone(), ..Content::default() };
+    world.copy(&mut fake, Change { kinds: vec![Kind::Files], content, ..Change::default() });
+    let rows = fake.rows(&page(), LIST, 0, 10);
+    assert_eq!(rows[0].files, files);
+    assert!(rows[1].files.is_empty());
+}
