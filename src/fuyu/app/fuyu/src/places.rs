@@ -58,6 +58,10 @@ impl Places {
         self.data.join("crashes.json")
     }
 
+    pub fn settings(&self) -> PathBuf {
+        self.engine().join("settings.json")
+    }
+
     pub fn sounds(&self) -> PathBuf {
         self.data.join("sounds")
     }

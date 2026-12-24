@@ -14,6 +14,7 @@ mod revival;
 mod ring;
 mod single;
 mod start;
+mod tastes;
 mod tray;
 mod words;
 

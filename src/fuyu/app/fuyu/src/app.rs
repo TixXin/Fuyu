@@ -19,7 +19,6 @@ use app_shell_core::{
         desk::{Desk, Wishes},
     },
     open::session::OpenedBy,
-    settings::IslandSettings,
 };
 use app_shell_native::{Moment, Signals, Tray, TrayTold};
 use app_shell_ui::{Island, Notice, OpenIsland};
@@ -38,6 +37,7 @@ use crate::{
     revival::Mood,
     ring::{self, Bells, Desktop, FUYU, Ring},
     start::{Asks, RESTARTED},
+    tastes::Tastes,
     tray::{self, Pick},
     words::{Lang, Word},
 };
@@ -52,6 +52,7 @@ pub enum Event {
     Handed(Asks),
     Ring(Ring),
     WindowGone,
+    Tastes,
     #[cfg(target_os = "macos")]
     Work(Box<dyn FnOnce() + Send>),
 }
@@ -78,6 +79,7 @@ struct Front {
     leaving: Cell<bool>,
     restart: Arc<AtomicBool>,
     engine: Running,
+    tastes: Tastes,
     _tray: Option<Tray>,
 }
 
@@ -143,6 +145,10 @@ impl Front {
                 self.unfold(cx);
             }
             Event::Ring(ring) => self.ring(ring, cx),
+            Event::Tastes => {
+                let settings = self.tastes.island();
+                drop(self.island.update(cx, |island, _, cx| island.set_settings(settings, cx)));
+            }
             Event::WindowGone => {}
             #[cfg(target_os = "macos")]
             Event::Work(work) => work(),
@@ -253,6 +259,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let _turn = turn;
     let (bridge, teller) = Bridge::new(lang == Lang::Zh);
     let chime = Arc::new(Chime::new(places.sounds()));
+    let tastes = Tastes::open(places.settings(), events.clone());
     let setup = Setup {
         places,
         lang,
@@ -274,7 +281,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         drop(moments.unbounded_send(Event::Moment(moment)));
     });
     let signals = Signals::listen(told.clone()).map_err(|error| format!("system messages: {error}"))?;
-    let asked = OpenIsland { host: Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine) }), settings: IslandSettings::default(), desk: Desk::new(Wishes::default(), []), signals, told };
+    let asked = OpenIsland { host: Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine) }), settings: tastes.island(), desk: Desk::new(Wishes::default(), []), signals, told };
     let island = app_shell_ui::open(asked, cx).await.map_err(|error| format!("the island window: {error:#}"))?;
     let gone = events.clone();
     cx.update(|cx| {
@@ -303,6 +310,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         leaving: Cell::new(false),
         restart,
         engine,
+        tastes,
         _tray: tray,
     };
     cx.spawn(async move |cx| {
