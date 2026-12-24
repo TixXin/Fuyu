@@ -30,6 +30,8 @@ pub(super) enum Peek {
     Up,
     Down { _wait: Task<()> },
     Showing(SharedString),
+    Kept(SharedString),
+    Spent,
 }
 
 impl List {
@@ -64,7 +66,7 @@ impl List {
                 menu
             }
         };
-        window.focus(&self.handle, cx);
+        window.focus(&self.home().clone(), cx);
         menu.update(cx, |menu, cx| menu.open(spec, place, window, cx));
         cx.notify();
     }
@@ -135,7 +137,7 @@ impl List {
             return;
         };
         if renaming.input.focus_handle(cx).is_focused(window) {
-            window.focus(&self.handle, cx);
+            window.focus(&self.home().clone(), cx);
         }
         if let Some(at) = self.held.place(&renaming.id) {
             self.measure(at);
@@ -153,6 +155,13 @@ impl List {
         }
     }
 
+    pub(super) fn id_here(&self) -> Option<SharedString> {
+        let Some(Item::Row(at)) = self.items.get(self.at).copied() else {
+            return None;
+        };
+        self.held.find(at).map(|row| row.id.clone())
+    }
+
     pub(super) fn space_down(&mut self, wait: Duration, cx: &mut Context<Self>) {
         if !matches!(self.acts.peek, Peek::Up) {
             return;
@@ -160,8 +169,7 @@ impl List {
         self.acts.peek = Peek::Down { _wait: cx.spawn(async move |this, cx| {
             cx.background_executor().timer(wait).await;
             let _ = this.update(cx, |this, cx| {
-                let id = if let Some(Item::Row(at)) = this.items.get(this.at).copied() { this.held.find(at).map(|row| row.id.clone()) } else { None };
-                if let Some(id) = id {
+                if let Some(id) = this.id_here() {
                     this.acts.peek = Peek::Showing(id.clone());
                     cx.emit(ListDone::Peek { id, on: true });
                 }
@@ -171,14 +179,14 @@ impl List {
 
     pub(super) fn space_up(&mut self, cx: &mut Context<Self>) {
         match std::mem::take(&mut self.acts.peek) {
-            Peek::Up => {}
+            Peek::Up | Peek::Spent => {}
             Peek::Down { .. } => self.act(self.at, if self.ways.many { How::Toggle } else { How::Plain }, cx),
-            Peek::Showing(id) => cx.emit(ListDone::Peek { id, on: false }),
+            Peek::Showing(id) | Peek::Kept(id) => cx.emit(ListDone::Peek { id, on: false }),
         }
     }
 
     pub(super) fn space_gone(&mut self, cx: &mut Context<Self>) {
-        if let Peek::Showing(id) = std::mem::take(&mut self.acts.peek) {
+        if let Peek::Showing(id) | Peek::Kept(id) = std::mem::take(&mut self.acts.peek) {
             cx.emit(ListDone::Peek { id, on: false });
         }
     }

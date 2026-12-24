@@ -2,7 +2,7 @@ mod words;
 
 use std::{cell::Cell, rc::Rc};
 
-use gpui::{AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
+use gpui::{AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
 use gpui_base::input::{Input as Editor, InputAccessibility, InputEditorStyle, InputEvent, InputState, MoveDown, MoveUp};
 
 use crate::{button::Button, control::{Draw, FADED, Lettered, RING, even_digits}, icon::Icon, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
@@ -45,6 +45,8 @@ pub enum InputSent {
     Entered(SharedString),
 }
 
+pub(crate) struct SpaceUp;
+
 pub struct Input {
     spec: InputSpec,
     state: Entity<InputState>,
@@ -59,6 +61,8 @@ pub struct Input {
 }
 
 impl EventEmitter<InputSent> for Input {}
+
+impl EventEmitter<SpaceUp> for Input {}
 
 impl Focusable for Input {
     fn focus_handle(&self, cx: &gpui::App) -> FocusHandle {
@@ -327,6 +331,11 @@ impl Render for Input {
             .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
                 if this.walk(false, window, cx) {
                     cx.stop_propagation();
+                }
+            }))
+            .on_key_up(cx.listener(|_, event: &KeyUpEvent, _, cx| {
+                if event.keystroke.key == "space" {
+                    cx.emit(SpaceUp);
                 }
             }))
             .on_key_down(cx.listener(|this, event, _, cx| {

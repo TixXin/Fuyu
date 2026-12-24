@@ -1,4 +1,5 @@
 pub(crate) mod carry;
+mod fed;
 mod glide;
 pub(crate) mod pick;
 mod row_acts;
@@ -13,6 +14,7 @@ use gpui_base::input::Escape;
 use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, FADED, Lettered, Ring, clock}, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, icon::Icon, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
 
 use carry::{Carried, Carry, Ghost, stroke};
+use fed::Fed;
 use glide::{Glide, Rest};
 use pick::{How, Picks};
 pub use row_acts::{RowFiles, RowMenu};
@@ -113,6 +115,7 @@ pub struct List {
     handle: FocusHandle,
     keyboard: bool,
     asking: bool,
+    fed: Option<Fed>,
 }
 
 impl EventEmitter<ListEvent> for List {}
@@ -132,7 +135,7 @@ impl List {
         let closed = spec.groups.iter().filter(|group| group.collapsed).map(|group| group.id.clone()).collect();
         let items = items(spec.total, &spec.groups, &closed);
         let state = ListState::new(items.len(), ListAlignment::Top, px(SPARE));
-        Self { spec, ways: Ways::default(), badges: HashMap::new(), items, held: Held::default(), closed, opened: HashSet::new(), picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), glide: Glide::default(), rest: Rest::default(), at: 0, state, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, asking: false }
+        Self { spec, ways: Ways::default(), badges: HashMap::new(), items, held: Held::default(), closed, opened: HashSet::new(), picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), glide: Glide::default(), rest: Rest::default(), at: 0, state, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, asking: false, fed: None }
     }
 
     pub fn respec(&mut self, spec: ListSpec, cx: &mut Context<Self>) {
@@ -550,13 +553,17 @@ pub(crate) fn outside(paths: Vec<std::path::PathBuf>) -> Option<ExternalDragPayl
 impl Render for List {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
-        let inner = self.handle.contains_focused(window, cx);
+        let fed = self.is_fed(window);
+        let inner = fed || self.handle.contains_focused(window, cx);
+        if fed {
+            self.off_heads();
+        }
         self.carry_on(window, cx);
         self.glide_on(window, cx);
         if !inner {
             self.space_gone(cx);
         }
-        self.keyboard = inner && window.last_input_was_keyboard();
+        self.keyboard = fed || inner && window.last_input_was_keyboard();
         let whole = div().id(("list", cx.entity_id())).role(Role::List).aria_label(self.spec.name.clone()).aria_size_of_set(self.spec.total).relative().w_full().min_w_0().when(self.ways.takes, |made| takes_files(made, &theme, cx.listener(|_, paths: &ExternalPaths, _, cx| cx.emit(ListDone::Files(paths.paths().to_vec())))));
         if self.spec.total == 0 && self.spec.groups.is_empty() {
             let empty = match &self.spec.empty {
@@ -602,7 +609,8 @@ impl Render for List {
             .when(self.ways.sorts, |made| {
                 made.on_drag_move(cx.listener(|this, event: &DragMoveEvent<Carried>, _, cx| this.carry_over(event, cx))).on_drop(cx.listener(|this, carried: &Carried, _, cx| this.carry_down(carried, cx)))
             })
-            .track_focus(&self.handle.clone().tab_stop(lively(cx)))
+            .when(self.fed.is_none(), |made| made.track_focus(&self.handle.clone().tab_stop(lively(cx))))
+            .when(self.fed.is_some(), |made| made.on_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, window, cx| this.keep_box(window, cx))))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if this.handle.is_focused(window) && this.steer(&event.keystroke, window, cx) {
                     this.rest.acted = Some(clock(cx));
@@ -614,3 +622,6 @@ impl Render for List {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod fed_tests;
