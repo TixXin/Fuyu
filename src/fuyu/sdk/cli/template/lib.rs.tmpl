@@ -3,8 +3,8 @@ use fuyu_plugin::{Cx, Env, Node, Plugin, Surface, Texts};
 use serde::{Deserialize, Serialize};
 
 #[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Counter {
-    #[serde(default)]
     pub count: u32,
 }
 

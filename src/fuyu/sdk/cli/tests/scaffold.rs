@@ -16,6 +16,8 @@ fn a_new_plugin_has_its_files_and_is_not_written_over() {
     let cargo = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
     assert!(cargo.contains("name = \"water-log\"") && cargo.contains("id = \"@me/water-log\"") && cargo.contains("fuyu-plugin = \"0.1\""));
     assert!(std::fs::read_to_string(dir.join("tests/page.rs")).unwrap().contains("use water_log::Counter;"));
+    assert_eq!(std::fs::read_to_string(dir.join("GUIDE.md")).unwrap(), include_str!("../../GUIDE.md"));
+    assert!(std::fs::read_to_string(dir.join("AGENTS.md")).unwrap().contains("GUIDE.md"));
     assert!(scaffold(&dir, "me", &Sdk::Workspace).is_err());
     assert!(stamp(&dir).0 >= 4);
     assert!(scaffold(&dir.join("Bad Name"), "me", &Sdk::Workspace).is_err());

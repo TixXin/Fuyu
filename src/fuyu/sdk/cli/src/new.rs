@@ -8,7 +8,7 @@ pub enum Sdk {
     Version(String),
 }
 
-const FILES: [(&str, &str); 9] = [
+const FILES: [(&str, &str); 11] = [
     ("src/lib.rs", include_str!("../template/lib.rs.tmpl")),
     ("tests/page.rs", include_str!("../template/page.rs.tmpl")),
     ("text/zh.toml", include_str!("../template/zh.toml.tmpl")),
@@ -17,6 +17,8 @@ const FILES: [(&str, &str); 9] = [
     ("README.md", include_str!("../template/README.md.tmpl")),
     ("CHANGELOG.md", include_str!("../template/CHANGELOG.md.tmpl")),
     ("CHECKLIST.md", include_str!("../template/CHECKLIST.md.tmpl")),
+    ("GUIDE.md", include_str!("../../GUIDE.md")),
+    ("AGENTS.md", include_str!("../template/agents.md.tmpl")),
     (".gitignore", "target/\n"),
 ];
 
