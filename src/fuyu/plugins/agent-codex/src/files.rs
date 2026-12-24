@@ -16,8 +16,12 @@ async fn commands(relay: &dyn Relay) -> Result<Commands, String> {
     Ok(Commands { status: line("status").await?, approval: line("approval").await? })
 }
 
-fn back() -> Vec<Step> {
-    vec![Step::CutBlock { begin: BEGIN.to_owned(), end: END.to_owned() }]
+fn back(taken: &[String]) -> Vec<Step> {
+    let mut steps = vec![Step::CutBlock { begin: BEGIN.to_owned(), end: END.to_owned() }];
+    if !taken.is_empty() {
+        steps.push(Step::PutText { text: taken.concat() });
+    }
+    steps
 }
 
 pub async fn check(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String) -> Found {
@@ -31,7 +35,7 @@ pub async fn check(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String) -> Foun
     if seen.crowded
         && let Ok(tidied) = config::install(&content, &commands)
     {
-        let _ = edit(&*fs, &path, tidied.content, back()).await;
+        let _ = edit(&*fs, &path, tidied.content, back(&tidied.taken)).await;
     }
     seen.found
 }
@@ -40,12 +44,15 @@ pub async fn install(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String) -> Re
     let commands = commands(&*relay).await?;
     let original = read(&*fs, &path).await?.unwrap_or_default();
     let installed = config::install(&original, &commands)?;
-    edit(&*fs, &path, installed.content, back()).await?;
+    edit(&*fs, &path, installed.content, back(&installed.taken)).await?;
     Ok(installed.taken)
 }
 
-fn bare(text: &str) -> String {
-    text.split_whitespace().collect()
+fn lines(text: &str) -> Vec<String> {
+    let squeezed = text.lines().map(|line| line.split_whitespace().collect::<String>());
+    let mut lines: Vec<String> = squeezed.filter(|line| !line.is_empty()).collect();
+    lines.sort_unstable();
+    lines
 }
 
 pub async fn uninstall(fs: Arc<dyn Fs>, path: String, kept: Vec<String>) -> Result<(), String> {
@@ -57,7 +64,7 @@ pub async fn uninstall(fs: Arc<dyn Fs>, path: String, kept: Vec<String>) -> Resu
         Ok(next) => next,
         Err(_) => config::remove(&now, &kept)?,
     };
-    if bare(&next) == bare(&now) {
+    if lines(&next) == lines(&now) {
         return undone;
     }
     let put = Put { path, content: Content::Text(next) };

@@ -195,6 +195,44 @@ fn old_hooks_without_markers_are_taken_over_too() {
 }
 
 #[test]
+fn switching_the_plugin_off_gives_the_old_hooks_back() {
+    let old = taken_config();
+    let mut world = World::new(Some(&old));
+    world.twice("接管");
+    world.fs.turned_off("test-plugin").expect("undone");
+    assert_eq!(world.file(), old);
+}
+
+#[test]
+fn switching_off_gives_old_hooks_without_markers_back_into_their_group() {
+    let old = "[[hooks.Stop]]\n[[hooks.Stop.hooks]]\ntype = \"command\"\ncommand = \"sh /x/focusd-agent-status.sh codex\"\n\n[[hooks.Stop.hooks]]\ntype = \"command\"\ncommand = \"say done\"\n";
+    let mut world = World::new(Some(old));
+    world.twice("接管");
+    world.twice("移除钩子");
+    let removed = world.file();
+    world.twice("接管");
+    world.fs.turned_off("test-plugin").expect("undone");
+    for file in [removed, world.file()] {
+        world.fs.put(CONFIG, file);
+        let mut commands = world.commands("Stop");
+        commands.sort();
+        assert_eq!(commands, ["say done", "sh /x/focusd-agent-status.sh codex"], "{}", world.file());
+    }
+}
+
+#[test]
+fn removing_keeps_both_the_old_hooks_and_one_added_inside_the_block() {
+    let added = "[[hooks.Stop]]\n\n[[hooks.Stop.hooks]]\ntype = \"command\"\ncommand = \"say mine\"\n\n";
+    let mut world = World::new(Some(&taken_config()));
+    world.twice("接管");
+    world.fs.put(CONFIG, world.file().replace(END, &format!("{added}{END}")));
+    world.twice("移除钩子");
+    let file = world.file();
+    assert!(file.contains("say mine") && file.contains("fuyu-agent-") && !file.contains("relay"), "{file}");
+    assert_eq!(file.matches("# BEGIN Fuyu Agent Status Hooks").count(), 1, "{file}");
+}
+
+#[test]
 fn turning_off_takes_the_hooks_out_and_turning_on_puts_them_back() {
     let mut world = World::new(Some(&taken_config()));
     world.twice("接管");
