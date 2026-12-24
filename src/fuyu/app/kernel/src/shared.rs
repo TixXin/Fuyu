@@ -67,6 +67,7 @@ pub(crate) struct Shared {
     pub store: Arc<Store>,
     pub trail: Trail,
     pub records: AtomicBool,
+    pub ports: Mutex<BTreeSet<u16>>,
     pub hunting: tokio::sync::Mutex<()>,
     pub systems: Mutex<Systems>,
     pub book: Mutex<Book>,

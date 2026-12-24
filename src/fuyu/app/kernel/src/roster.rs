@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::{
+    grants::Allowed,
     names,
     paper::{Loaded, Paper, Written},
 };
@@ -33,6 +34,8 @@ pub struct Entry {
     pub since: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updating: Option<String>,
+    #[serde(default, skip_serializing_if = "Allowed::is_nothing")]
+    pub allowed: Allowed,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }

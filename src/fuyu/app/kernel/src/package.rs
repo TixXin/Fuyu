@@ -58,7 +58,10 @@ impl Package {
             Value::Array(many) => many.iter().filter_map(Value::as_str).collect(),
             _ => return true,
         };
-        folders.is_empty() || folders.iter().any(|folder| from_home(folder).exists())
+        folders.is_empty()
+            || folders
+                .iter()
+                .any(|folder| rooted(folder).is_some_and(|folder| folder.exists()))
     }
 
     pub fn is_cache(&self, inner: &Path) -> bool {
@@ -82,11 +85,27 @@ impl Package {
     }
 }
 
-fn from_home(folder: &str) -> PathBuf {
-    match folder.strip_prefix("~/") {
-        Some(rest) => std::env::home_dir().unwrap_or_default().join(rest),
-        None => PathBuf::from(folder),
+fn configs() -> Option<PathBuf> {
+    if cfg!(windows) {
+        std::env::var_os("APPDATA").map(PathBuf::from)
+    } else {
+        std::env::home_dir().map(|home| home.join("Library").join("Application Support"))
     }
+}
+
+pub(crate) fn rooted(path: &str) -> Option<PathBuf> {
+    let (base, rest) = if let Some(rest) = path.strip_prefix("~/") {
+        (std::env::home_dir()?, rest)
+    } else if let Some(rest) = path.strip_prefix("{config}/") {
+        (configs()?, rest)
+    } else {
+        (PathBuf::new(), path)
+    };
+    if rest.split(['/', '\\']).any(|part| part == "..") {
+        return None;
+    }
+    let found = base.join(rest);
+    found.is_absolute().then_some(found)
 }
 
 fn twice<'a>(names: impl Iterator<Item = &'a str>) -> Option<&'a str> {

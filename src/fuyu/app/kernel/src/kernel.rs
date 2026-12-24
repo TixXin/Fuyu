@@ -20,6 +20,7 @@ use crate::{
     board::{Board, Placed},
     cause::Cause,
     files,
+    grants::Allowed,
     hub::{Hub, Key},
     hunt::{Hunt, Hunting},
     install::{Patience, Snapshot},
@@ -59,6 +60,8 @@ pub struct Plugin {
     pub folder: PathBuf,
     pub status: Status,
     pub slowed: bool,
+    pub allowed: Allowed,
+    pub asks: Allowed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,6 +143,7 @@ impl Kernel {
             store,
             trail,
             records: AtomicBool::new(false),
+            ports: Mutex::default(),
             hunting: tokio::sync::Mutex::default(),
             systems: Mutex::new(Systems::default()),
             book: Mutex::new(Book {
@@ -294,24 +298,33 @@ impl Kernel {
             .roster
             .plugins
             .iter()
-            .map(|(id, entry)| Plugin {
-                id: Arc::from(id.as_str()),
-                version: entry.version.clone(),
-                official: entry.official,
-                since: entry.since,
-                manifest: book
+            .map(|(id, entry)| {
+                let asked = book
                     .packages
                     .get(id.as_str())
-                    .map(|package| Arc::clone(&package.manifest)),
-                folder: self.0.packages().join(&entry.folder),
-                status: book
-                    .units
-                    .get(id.as_str())
-                    .map_or(Status::Off { why: None }, |unit| lock(&unit.status).clone()),
-                slowed: book
-                    .units
-                    .get(id.as_str())
-                    .is_some_and(|unit| unit.slowed.load(Ordering::Relaxed)),
+                    .map(|package| Allowed::asked_by(&package.manifest))
+                    .unwrap_or_default();
+                Plugin {
+                    allowed: entry.allowed.common(&asked),
+                    asks: asked.without(&entry.allowed),
+                    id: Arc::from(id.as_str()),
+                    version: entry.version.clone(),
+                    official: entry.official,
+                    since: entry.since,
+                    manifest: book
+                        .packages
+                        .get(id.as_str())
+                        .map(|package| Arc::clone(&package.manifest)),
+                    folder: self.0.packages().join(&entry.folder),
+                    status: book
+                        .units
+                        .get(id.as_str())
+                        .map_or(Status::Off { why: None }, |unit| lock(&unit.status).clone()),
+                    slowed: book
+                        .units
+                        .get(id.as_str())
+                        .is_some_and(|unit| unit.slowed.load(Ordering::Relaxed)),
+                }
             })
             .collect();
         all.sort_by(|a, b| (a.since, &a.id).cmp(&(b.since, &b.id)));

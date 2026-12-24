@@ -9,10 +9,9 @@ mod sound;
 mod timer;
 mod trace;
 
+pub use app_system_input::hotkey::{OnShortcut, Shortcut, Shortcuts, Unheld};
 pub use data::data;
 pub use desktop::desktop;
-pub use app_system_net::{Hosts, Local, Reach};
-pub use app_system_input::hotkey::{OnShortcut, Shortcut, Shortcuts, Unheld};
 pub use input::{input, shortcuts};
 pub use integration::integration;
 pub use machine::machine;

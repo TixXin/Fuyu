@@ -6,7 +6,9 @@ use fuyu_system_integration::shell::ShellIntegrationV1;
 
 use crate::trace::tracer;
 
-pub fn integration(kernel: &Kernel, data_dir: PathBuf, schemes: Schemes) -> Result<Shell, String> {
+pub fn integration(kernel: &Kernel, data_dir: PathBuf) -> Result<Shell, String> {
+    let grants = kernel.grants();
+    let schemes: Schemes = Arc::new(move |plugin| grants.open_schemes(plugin));
     #[cfg(windows)]
     let shell = Shell::system(data_dir, schemes, tracer(kernel), Default::default());
     #[cfg(not(windows))]

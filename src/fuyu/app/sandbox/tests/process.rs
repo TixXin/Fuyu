@@ -67,6 +67,7 @@ struct Bench {
     sandbox: Sandbox,
     folder: tempfile::TempDir,
     files: AtomicU32,
+    folders: Vec<PathBuf>,
 }
 
 impl Bench {
@@ -82,6 +83,7 @@ impl Bench {
             sandbox: Sandbox::new(options),
             folder,
             files: AtomicU32::new(0),
+            folders: Vec::new(),
         }
     }
 
@@ -106,6 +108,8 @@ impl Bench {
             plugin: plugin.into(),
             code: path,
             data,
+            home: self.folder.path().join("home"),
+            folders: self.folders.clone(),
             memory_mb: 8,
             official,
             tape,

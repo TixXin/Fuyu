@@ -65,7 +65,18 @@ kernel.system("data", move |plugin| owned.release(plugin), |ctx| {
 - `state` 和 `event` 每种参数只跑一份，所有听的人共用；`own` 是每个插件各跑一份，`caller.plugin()` 就是它。第一个人来听才开始，最后一个人走了就取消。
 - `state` 第一次就要发全部的当前值。
 
-插件碰到这四样时，能力要记一笔，**只记不拦**：`kernel.trail().note(插件, Did::…, 名字)`。`OtherSecret` 是读了别人的密钥，`Program` 是起了程序，`OutsideFile` 是动了自己文件夹以外的文件，`Domain` 是连了哪个域名。只写名字，不写内容和密钥的值。插件自己用 `std::fs` 开的文件由插件进程报上来，不用能力管。
+插件碰到这四样时，能力要记一笔，照下一节拦完，放行的再记：`kernel.trail().note(插件, Did::…, 名字)`。`OtherSecret` 是读了别人的密钥，`Program` 是起了程序，`OutsideFile` 是动了自己文件夹以外的文件，`Domain` 是连了哪个域名。只写名字，不写内容和密钥的值。插件自己用 `std::fs` 开的文件由插件进程报上来，不用能力管。
+
+## 插件能碰什么
+
+插件要碰的写在清单里：`hosts`、`local_network`、`folders`、`databases`、`open_schemes`。**没写的、用户没点头的都不许。**
+
+- 第一次装上，清单里写的全部算点过头，所以装之前要把它们列给用户看。
+- 换了新版，新版多要的先不给，旧的照用。多要的在 `Plugin.asks` 里，用户点头后叫 `kernel.allow(插件, 多要的)`。已经给了的在 `Plugin.allowed` 里。官方插件也一样。
+- 收回叫 `kernel.forbid(插件, 要收回的)`。收回后插件会重启一次，正开着的连接、文件和监听跟着停，状态不丢。
+- 能力问 `kernel.grants()`，每次用到都现问，不要存下来。`app/system/all` 已经接好，主程序不用自己传。
+- 浮屿自己开的本机接口，一开就叫 `kernel.keeps_port(端口)`：准了 `local_network` 的插件也连不上这些端口。接口自己仍然要验令牌。
+- `folders` 由插件进程拦，名单随 `Launch` 递过去。
 
 ## 规矩
 

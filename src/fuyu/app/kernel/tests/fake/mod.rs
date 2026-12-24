@@ -112,6 +112,7 @@ pub struct Fakes {
     pub launches: AtomicUsize,
     pub refuse: Mutex<Vec<Refusal>>,
     pub heard: Mutex<Vec<(Arc<str>, String)>>,
+    pub folders: Mutex<Vec<Vec<PathBuf>>>,
 }
 
 pub struct Copy {
@@ -185,6 +186,7 @@ impl Runner for FakeRunner {
                 .get(&name)
                 .cloned()
                 .ok_or_else(|| Refusal::Failed(format!("no script {name}")))?;
+            lock(&fakes.folders).push(launch.folders.clone());
             let tape = launch.tape.clone();
             if let Some(tape) = &tape {
                 std::fs::create_dir_all(tape.parent().unwrap()).unwrap();

@@ -1,11 +1,10 @@
 use std::{
     collections::BTreeSet,
-    path::PathBuf,
     sync::{Arc, mpsc},
     time::Duration,
 };
 
-use app_kernel::{Hears, Kernel, Launch, Launching, Limits, Options, Runner};
+use app_kernel::{Allowed, Hears, Kernel, Launch, Launching, Limits, Options, Patience, Runner};
 use app_system_base::{test_dir::TestDir, timer::DueSink};
 use fuyu_system_base::{
     Caller,
@@ -31,15 +30,8 @@ impl DueSink for NoNotices {
     fn dismiss(&self, _: &str, _: &str) {}
 }
 
-#[test]
-fn the_base_groups_register_once_and_answer_through_the_kernel() {
-    let dir = TestDir::new("system-all-base");
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
-        .enable_time()
-        .build()
-        .expect("a runtime");
-    let kernel = Kernel::new(Options {
+fn kernel(dir: &TestDir, runtime: &tokio::runtime::Runtime) -> Kernel {
+    Kernel::new(Options {
         home: dir.path().join("home"),
         runner: Arc::new(NoPlugins),
         tells: Arc::new(|_| {}),
@@ -48,16 +40,26 @@ fn the_base_groups_register_once_and_answer_through_the_kernel() {
         fallback: BTreeSet::new(),
         limits: Limits::default(),
         runtime: runtime.handle().clone(),
-    });
+    })
+}
+
+#[test]
+fn the_base_groups_register_once_and_answer_through_the_kernel() {
+    let dir = TestDir::new("system-all-base");
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_time()
+        .build()
+        .expect("a runtime");
+    let kernel = kernel(&dir, &runtime);
     let root = dir.path().join("data");
     let folder = root.clone();
     let data_dir = Arc::new(move |plugin: &str| folder.join(plugin));
-    let nothing = |_: &str| Vec::<PathBuf>::new();
     let register = || -> Result<(), String> {
         timer(&kernel, root.join("timers.json"), Arc::new(NoNotices))?;
-        data(&kernel, data_dir.clone(), Arc::new(nothing))?;
+        data(&kernel, data_dir.clone())?;
         net(&kernel, "fuyu-test", data_dir.clone())?;
-        integration(&kernel, root.clone(), Arc::new(|_| Vec::new()))?;
+        integration(&kernel, root.clone())?;
         Ok(())
     };
     register().expect("registered");
@@ -95,4 +97,45 @@ fn the_base_groups_register_once_and_answer_through_the_kernel() {
         .expect("opened");
     assert!(opened.db > 0);
     let _ = kernel.service::<NetV1>();
+}
+
+#[test]
+fn a_plugin_reaches_only_what_it_was_allowed() {
+    let dir = TestDir::new("system-all-allowed");
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_time()
+        .build()
+        .expect("a runtime");
+    let kernel = kernel(&dir, &runtime);
+    let outside = dir.path().join("outside.db");
+    std::fs::write(&outside, "").expect("written");
+    let manifest = format!(
+        "id = \"@a/b\"\nversion = \"1.0.0\"\nlicense = \"MIT\"\nicon = \"i.svg\"\nlocal_network = true\ndatabases = ['{}']\n[title]\nzh = \"b\"\nen = \"b\"\n[summary]\nzh = \"b\"\nen = \"b\"\n",
+        outside.display()
+    );
+    let package = dir.path().join("made");
+    std::fs::create_dir_all(&package).expect("made");
+    std::fs::write(package.join("plugin.toml"), manifest).expect("written");
+    let root = dir.path().join("data");
+    let db = data(&kernel, Arc::new(move |plugin: &str| root.join(plugin))).expect("registered");
+    let open = Open {
+        path: outside.to_string_lossy().replace('\\', "/"),
+        reset_if_damaged: false,
+    };
+    assert!(db.open("@a/b", &open).is_err());
+    runtime
+        .block_on(kernel.install(package, false, Patience::User))
+        .expect("installed");
+    assert!(db.open("@a/b", &open).is_ok());
+    assert!(db.open("@a/c", &open).is_err());
+    let database = Allowed {
+        databases: kernel.plugins()[0].allowed.databases.clone(),
+        ..Allowed::default()
+    };
+    runtime
+        .block_on(kernel.forbid("@a/b", database))
+        .expect("forbidden");
+    assert!(db.open("@a/b", &open).is_err());
+    assert!(kernel.grants().local_network("@a/b"));
 }

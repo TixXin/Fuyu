@@ -62,13 +62,6 @@ fn usable<T>(name: &str, made: Result<T, String>) -> Option<T> {
     made.inspect_err(|error| log::error!("plugins have to do without {name}: {error}")).ok()
 }
 
-fn schemes(kernel: Weak<Kernel>) -> impl Fn(&str) -> Vec<String> + Send + Sync {
-    move |plugin| {
-        let plugins = kernel.upgrade().map(|kernel| kernel.plugins()).unwrap_or_default();
-        plugins.into_iter().find(|found| &*found.id == plugin).and_then(|found| found.manifest).map(|manifest| manifest.open_schemes.clone()).unwrap_or_default()
-    }
-}
-
 fn pressed(kernel: Weak<Kernel>, runtime: Handle) -> OnShortcut {
     Arc::new(move |plugin, command| {
         let (kernel, plugin, command) = (kernel.clone(), plugin.to_owned(), command.to_owned());
@@ -130,13 +123,13 @@ impl Engine {
             Arc::new(move |plugin: &str| root.join(plugin))
         };
         usable("timers", system::timer(&kernel, home.join("timers.json"), Arc::new(NobodyShows)));
-        usable("databases", system::data(&kernel, folder.clone(), Arc::new(|_| Vec::new())));
+        usable("databases", system::data(&kernel, folder.clone()));
         usable("the network", system::net(&kernel, AGENT, folder));
         usable("the machine", system::machine(&kernel));
         usable("sound", system::sound(&kernel));
         usable("screens", system::screen(&kernel));
         usable("the focused field", system::desktop(&kernel));
-        let shell = usable("the desktop shell", system::integration(&kernel, root, Arc::new(schemes(me.clone()))));
+        let shell = usable("the desktop shell", system::integration(&kernel, root));
         let pressed = pressed(me.clone(), runtime.handle().clone());
         #[cfg(windows)]
         let shortcuts = system::input(&kernel, pressed);
@@ -223,10 +216,5 @@ mod tests {
             engine.close();
             engine.close();
         }
-    }
-
-    #[test]
-    fn a_plugin_may_open_only_what_its_manifest_names() {
-        assert_eq!(schemes(Weak::new())("@a/b"), Vec::<String>::new());
     }
 }
