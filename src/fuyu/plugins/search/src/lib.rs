@@ -1,4 +1,5 @@
 pub mod book;
+pub mod icons;
 pub mod matching;
 pub mod mine;
 pub mod own;
@@ -16,14 +17,17 @@ use fuyu_contracts_search::search::{SHOWN, SearchV1};
 use fuyu_contracts_search::source::{Asked, Look, Run, SearchSourceV1, Stop};
 use fuyu_plugin::api::{Caller, Edit};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts};
+use fuyu_system_base::blob::Id;
 use fuyu_system_base::timer::{TimerV1, Wait};
 use fuyu_system_data::db::DbV1;
 use fuyu_system_data::text::TextV1;
 use fuyu_system_desktop::apps::{AppsV1, Installed as App};
+use fuyu_system_image::image::{IconOf, Output};
 use fuyu_system_integration::shell::{Open as Address, ShellIntegrationV1};
 use serde::{Deserialize, Serialize};
 
 use crate::book::{Book, Shared, lock};
+use crate::icons::{HeldV1, Icons, PicturesV1, SIDE};
 use crate::mine::{Fallback, Pin, Place};
 use crate::own::Runners;
 use crate::rank::{Input, Shown, rank, read};
@@ -58,6 +62,8 @@ pub struct Screen {
     pub notice: Option<Notice>,
     running: bool,
     since: u64,
+    turn: u64,
+    quiet: bool,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -67,6 +73,8 @@ pub struct Search {
     pub book: Shared,
     #[serde(skip)]
     pub screen: Screen,
+    #[serde(skip)]
+    pub icons: Icons,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -97,6 +105,10 @@ pub enum Act {
     Listed,
     #[serde(skip)]
     Ask(u64),
+    #[serde(skip)]
+    Paused(u64, Option<u64>),
+    #[serde(skip)]
+    Icon(u64, String, Option<u64>),
     #[serde(skip)]
     Late(u64, u32),
     #[serde(skip)]
@@ -228,10 +240,40 @@ impl Search {
             }
         }
         self.show(cx);
-        if let Some(number) = self.screen.question {
+        self.screen.turn += 1;
+        let (turn, question) = (self.screen.turn, self.screen.question);
+        self.screen.quiet = question.is_none() && !self.icons.lacks(&self.seen());
+        if !self.screen.quiet {
             let timer = cx.service::<TimerV1>();
             let pause = async move { timer.wait(Caller::default(), Wait { millis: PAUSE_MS }).await };
-            cx.run(pause, move |_| Act::Ask(number));
+            cx.run(pause, move |_| Act::Paused(turn, question));
+        }
+    }
+
+    fn seen(&self) -> Vec<String> {
+        let resorts = resorts(&lock(&self.book), &self.screen);
+        let resorts = resorts.iter().filter_map(|one| if let Fallback::Entry { place, .. } = one { Some(place) } else { None });
+        let places = self.screen.shown.iter().map(|shown| &shown.place).chain(resorts);
+        places.filter_map(own::path_of).map(str::to_owned).collect()
+    }
+
+    fn fetch_icons(&mut self, cx: &mut Cx<Act>) {
+        if !self.screen.quiet || !cx.is_visible(&here()) {
+            return;
+        }
+        let turn = self.icons.turn();
+        for path in self.icons.next(&self.seen()) {
+            let image = cx.service::<PicturesV1>();
+            let request = IconOf { path: path.clone(), side: SIDE, output: Output::Blob };
+            let work = async move { image.icon_of(Caller::default(), request).await };
+            cx.run(work, move |made| Act::Icon(turn, path, made.ok().and_then(|made| made.blob)));
+        }
+    }
+
+    fn let_go(blobs: Vec<u64>, cx: &mut Cx<Act>) {
+        for id in blobs {
+            let blob = cx.service::<HeldV1>();
+            cx.send(async move { blob.release(Caller::default(), Id { id }).await.map(drop) });
         }
     }
 
@@ -275,6 +317,7 @@ impl Search {
         }
         if self.screen.question == Some(number) {
             self.show(cx);
+            self.fetch_icons(cx);
         }
     }
 
@@ -413,7 +456,7 @@ impl Plugin for Search {
     const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
 
     fn view(&self, _surface: &Surface, env: &Env) -> Node {
-        page::page(&lock(&self.book), &self.screen, env)
+        page::page(&lock(&self.book), &self.icons, &self.screen, env)
     }
 
     fn start(&mut self, cx: &mut Cx<Act>) {
@@ -444,7 +487,13 @@ impl Plugin for Search {
         } else {
             self.drop_question(cx);
             self.screen.notice = None;
+            self.screen.turn += 1;
+            self.screen.quiet = false;
         }
+    }
+
+    fn stop(&mut self, cx: &mut Cx<Act>) {
+        Self::let_go(self.icons.clear(), cx);
     }
 
     fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
@@ -473,15 +522,36 @@ impl Plugin for Search {
             }
             Act::Commands(list) => self.put_own(own::COMMANDS, own::commands(list), cx),
             Act::Apps(list) => self.put_own(own::APPS, own::apps(list), cx),
+            Act::AppsChanged => {
+                Self::let_go(self.icons.clear(), cx);
+                self.fetch_icons(cx);
+                if lock(&self.book).loaded {
+                    Self::list_apps(cx);
+                }
+            }
             Act::CommandsChanged if lock(&self.book).loaded => self.list_commands(cx),
-            Act::AppsChanged if lock(&self.book).loaded => Self::list_apps(cx),
-            Act::CommandsChanged | Act::AppsChanged | Act::Woken => {}
+            Act::CommandsChanged | Act::Woken => {}
             Act::Listed => {
                 self.show(cx);
+                self.fetch_icons(cx);
                 self.save(cx);
                 cx.publish(SearchV1::changed(), &());
             }
             Act::Ask(number) => self.ask(number, cx),
+            Act::Paused(turn, question) => {
+                if let Some(number) = question {
+                    self.ask(number, cx);
+                }
+                if turn == self.screen.turn {
+                    self.screen.quiet = true;
+                    self.fetch_icons(cx);
+                }
+            }
+            Act::Icon(turn, path, blob) => {
+                let gone = self.icons.keep(turn, path, blob, &self.seen());
+                Self::let_go(gone, cx);
+                self.fetch_icons(cx);
+            }
             Act::Late(number, wait_ms) => {
                 lock(&self.book).late(number, wait_ms);
                 self.answered(number, cx);

@@ -20,6 +20,7 @@ fuyu-plugin.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-data.workspace = true
 fuyu-system-desktop.workspace = true
+fuyu-system-image.workspace = true
 fuyu-system-integration.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -32,10 +33,10 @@ icon = "assets/icon.svg"
 categories = ["productivity"]
 keywords = ["search", "launcher", "find", "搜索", "查找", "命令"]
 provides = ["search/v1", "search.source/v1"]
-uses = ["apps/v1", "commands/v1", "db/v1", "island/v1", "shell-integration/v1", "text/v1", "timer/v1"]
+uses = ["apps/v1", "blob/v1", "commands/v1", "db/v1", "image/v1", "island/v1", "shell-integration/v1", "text/v1", "timer/v1"]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "搜索", en = "Search" }, height = 420 },
 ]
 commands = [
-  { id = "open", title = { zh = "统一搜索", en = "Search everything" }, key = "Ctrl+Alt+Space", opens_island = true, view = "main" },
+  { id = "open", title = { zh = "统一搜索", en = "Search everything" }, key = "Ctrl+Alt+Space", mac_key = "Ctrl+Alt+Cmd+Space", opens_island = true, view = "main" },
 ]

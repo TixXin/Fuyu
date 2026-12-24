@@ -3,6 +3,7 @@ use fuyu_contracts_search::source::{Asks, Change, Found, Item, Items, STALE, Sou
 use fuyu_plugin::Failure;
 use fuyu_system_data::text::Spelling;
 use search::book::Book;
+use search::icons::{Icons, MOST};
 use search::matching::{Wanted, Word};
 use search::mine::{Fallback, Fallbacks, MAX_PINS, MAX_USES, Pin, Pins, Place, Uses, web_address};
 use search::rank::{rank, read};
@@ -246,6 +247,24 @@ fn nine_things_can_be_pinned_and_moved() {
     assert_eq!(ids, ["p0", "p2", "p1"]);
     assert_eq!(Pins::read(&pins.write()), pins);
     assert_eq!(Pins::read("broken"), Pins::default());
+}
+
+#[test]
+fn icons_not_seen_for_longest_are_let_go_when_there_are_too_many() {
+    let mut icons = Icons::default();
+    let path = |at: usize| format!("C:/{at}.lnk");
+    let first = [path(0)];
+    for at in 0..MOST {
+        assert_eq!(icons.next(&[path(at)]), [path(at)]);
+        assert!(icons.keep(0, path(at), Some(at as u64), &[path(at)]).is_empty());
+    }
+    assert!(icons.next(&first).is_empty());
+    let seen = [path(MOST), path(1)];
+    assert_eq!(icons.next(&seen), [path(MOST)]);
+    assert_eq!(icons.keep(0, path(MOST), Some(900), &seen), [2]);
+    assert_eq!((icons.of(&path(0)), icons.of(&path(1)), icons.of(&path(2))), (Some(0), Some(1), None));
+    assert_eq!(icons.clear().len(), MOST);
+    assert_eq!(icons.keep(0, path(5), Some(901), &[]), [901]);
 }
 
 #[test]

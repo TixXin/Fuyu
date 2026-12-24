@@ -1,16 +1,19 @@
 use fuyu_contracts_search::source::Action;
 use fuyu_plugin::view::{
-    Align, Button, EmptyKind, Icon, IconSource, List, SendWhen, Size, badge, button, column, empty, icon, input, menu,
+    Align, Button, EmptyKind, Icon, IconSource, List, Radius, SendWhen, Size, badge, button, column, empty, icon, image, input, menu,
     menu_item, row, row_item, text,
 };
 use fuyu_plugin::{Env, Node, Row};
 
 use crate::book::{Book, Question};
-use crate::mine::{Fallback, Pin};
+use crate::icons::Icons;
+use crate::mine::{Fallback, Pin, Place};
+use crate::own::path_of;
 use crate::rank::Shown;
 use crate::{Act, INPUT, LIST, Notice, Screen};
 
 const SLOT_CHARS: usize = 14;
+const ICON: u32 = 16;
 
 pub fn picture(name: &str, or: &str) -> IconSource {
     let name = if name.is_empty() { or } else { name };
@@ -21,6 +24,13 @@ pub fn picture(name: &str, or: &str) -> IconSource {
         return IconSource::FileType(ending.to_owned());
     }
     IconSource::Name(if name.is_empty() { "circle-dot" } else { name }.to_owned())
+}
+
+fn lead(icons: &Icons, place: &Place, title: &str, icon: IconSource) -> Node {
+    match path_of(place).and_then(|path| icons.of(path)) {
+        Some(blob) => image(format!("blob:{blob}"), title).width(ICON).ratio(1.0).contain().radius(Radius::Small).into(),
+        None => Icon::of(icon).into(),
+    }
 }
 
 fn shortcut(env: &Env, slot: usize) -> String {
@@ -88,7 +98,7 @@ fn actions<'a>(book: &'a Book, shown: &'a Shown) -> &'a [Action] {
     }
 }
 
-fn result(book: &Book, shown: &Shown, env: &Env) -> Row {
+fn result(book: &Book, icons: &Icons, shown: &Shown, env: &Env) -> Row {
     let Shown { place, item } = shown;
     let kept = book.find(&place.who);
     let (title, or) = kept.map_or(("", ""), |kept| (kept.source.title.as_str(), kept.source.icon.as_str()));
@@ -102,7 +112,7 @@ fn result(book: &Book, shown: &Shown, env: &Env) -> Row {
     });
     let first = menu_item("run", env.t("row.run")).icon("corner-down-left").on(&run);
     let made = row_item(place.key(), &item.title)
-        .lead(Icon::of(picture(&item.icon, or)))
+        .lead(lead(icons, place, &item.title, picture(&item.icon, or)))
         .trail(badge(title))
         .button(Button::icon_only(pin_icon, pin_name).on(Act::Pin(place.clone())))
         .on(run)
@@ -113,7 +123,7 @@ fn result(book: &Book, shown: &Shown, env: &Env) -> Row {
     if item.subtitle.is_empty() { made } else { made.meta(text(&item.subtitle).dim().lines(1)) }
 }
 
-fn last_resort(book: &Book, fallback: &Fallback, typed: &str, env: &Env) -> Row {
+fn last_resort(book: &Book, icons: &Icons, fallback: &Fallback, typed: &str, env: &Env) -> Row {
     let with = env.tf("fallback.with", &[("text", &typed)]);
     let (title, subtitle, icon) = match fallback {
         Fallback::Builtin { .. } => (env.tf("fallback.web", &[("text", &typed)]), env.t("fallback.webHint").to_owned(), picture("globe", "")),
@@ -124,8 +134,12 @@ fn last_resort(book: &Book, fallback: &Fallback, typed: &str, env: &Env) -> Row 
         }
     };
     let key = fallback.key();
+    let lead = match fallback {
+        Fallback::Entry { place, .. } => lead(icons, place, &title, icon),
+        _ => Icon::of(icon).into(),
+    };
     row_item(&key, title)
-        .lead(Icon::of(icon))
+        .lead(lead)
         .meta(text(subtitle).dim().lines(1))
         .on(Act::Resort(key.clone()))
         .menu(menu(env.t("row.menu"), [
@@ -171,14 +185,14 @@ fn bar(book: &Book, screen: &Screen, waiting: bool, env: &Env) -> Node {
     }
 }
 
-pub fn page(book: &Book, screen: &Screen, env: &Env) -> Node {
+pub fn page(book: &Book, icons: &Icons, screen: &Screen, env: &Env) -> Node {
     let blank = screen.input.is_blank();
     let waiting = screen.question.and_then(|number| book.questions.get(&number)).is_some_and(Question::is_open);
     let missing = env.tf("page.none", &[("text", &screen.input.text)]);
     let resorts = crate::resorts(book, screen);
     let count = |rows: usize| u32::try_from(rows).unwrap_or(u32::MAX);
-    let rows = screen.shown.iter().map(|shown| result(book, shown, env));
-    let rows = rows.chain(resorts.iter().map(|one| last_resort(book, one, &screen.input.text, env)));
+    let rows = screen.shown.iter().map(|shown| result(book, icons, shown, env));
+    let rows = rows.chain(resorts.iter().map(|one| last_resort(book, icons, one, &screen.input.text, env)));
     let mut list = List::of(LIST, rows).name(env.t("page.results")).keys_from(INPUT);
     if !screen.shown.is_empty() && (blank || !resorts.is_empty()) {
         let title = if blank { "page.recent" } else { "page.results" };

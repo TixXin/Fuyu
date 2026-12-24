@@ -65,6 +65,10 @@ pub fn is_own(who: &Who) -> bool {
     who.plugin == PLUGIN_ID
 }
 
+pub fn path_of(place: &Place) -> Option<&str> {
+    (is_own(&place.who) && place.who.source == APPS).then_some(place.id.as_str())
+}
+
 pub async fn run(runners: &Runners, place: &Place) -> Result<bool, Failure> {
     if place.who.source == APPS {
         runners.apps.launch(Caller::default(), Launch { path: place.id.clone() }).await?;

@@ -694,6 +694,7 @@ dependencies = [
  "fuyu-system-base",
  "fuyu-system-data",
  "fuyu-system-desktop",
+ "fuyu-system-image",
  "fuyu-system-integration",
  "serde",
  "serde_json",

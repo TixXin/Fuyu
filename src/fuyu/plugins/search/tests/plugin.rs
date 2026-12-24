@@ -7,11 +7,13 @@ use fuyu_contracts_search::source::{
 };
 use fuyu_plugin::api::{BoxFuture, Caller, Contract, Inbound, raw};
 use fuyu_plugin::fake::{Fake, assert_texts};
-use fuyu_plugin::{Failure, Plugin, Surface};
+use fuyu_plugin::{Failure, Node, Plugin, Surface};
+use fuyu_system_base::blob::BlobV1;
 use fuyu_system_base::timer::TimerV1;
 use fuyu_system_data::db::{DbV1, FakeDb, Page, Value};
 use fuyu_system_data::text::{Spelling, Text, TextV1, Texts};
 use fuyu_system_desktop::apps::{AppsV1, FakeApps, Installed as App, Source as From};
+use fuyu_system_image::image::{ImageV1, Made};
 use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
 use search::{INPUT, LIST, Search};
 use serde::Serialize;
@@ -33,6 +35,10 @@ impl Text for Spells {
         let all = request.texts.iter().map(spell).collect();
         self.0.lock().expect("asked").extend(request.texts);
         Box::pin(std::future::ready(Ok(all)))
+    }
+
+    fn simplify(&self, _: Caller, request: Texts) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        Box::pin(std::future::ready(Ok(request.texts)))
     }
 }
 
@@ -407,6 +413,123 @@ fn the_shortcut_folds_search_when_it_is_already_there() {
     fake.pass(1_000);
     fake.command("open");
     assert_eq!(world.island.asked(), [None]);
+}
+
+fn programs(world: &World, names: impl IntoIterator<Item = String>) {
+    let app = |name: String| App {
+        path: format!("C:/Start/{name}.lnk"),
+        name,
+        folder: String::new(),
+        source: From::StartMenu,
+        aliases: Vec::new(),
+    };
+    world.apps.set_installed(names.into_iter().map(app).collect());
+}
+
+fn wanted_icons(fake: &Fake<Search>) -> Vec<(u64, String)> {
+    let asked = fake.calls().iter().filter(|call| call.service == ImageV1::NAME);
+    asked.map(|call| (call.id, call.body["path"].as_str().expect("a path").to_owned())).collect()
+}
+
+fn released(fake: &Fake<Search>) -> Vec<u64> {
+    let gone = fake.calls().iter().filter(|call| call.service == BlobV1::NAME && call.method == "release");
+    gone.map(|call| call.body["id"].as_u64().expect("an id")).collect()
+}
+
+fn hand_over(fake: &mut Fake<Search>, call: u64, blob: u64) {
+    fake.reply(call, &Made { blob: Some(blob), ..Made::default() });
+}
+
+fn drawn_icons(fake: &mut Fake<Search>) -> Vec<Option<String>> {
+    let rows = fake.rows(&page(), LIST, 0, 60);
+    let lead = |row: fuyu_plugin::Row| match row.lead.as_deref() {
+        Some(Node::Image(made)) => Some(made.asset.clone()),
+        _ => None,
+    };
+    rows.into_iter().map(lead).collect()
+}
+
+#[test]
+fn icons_are_asked_for_the_rows_that_are_seen_once_the_keys_rest() {
+    let world = World::default();
+    programs(&world, (0..30).map(|at| format!("Paint {at:02}")).chain(["Other".to_owned()]));
+    let mut fake = world.fake();
+    fake.show(&page());
+    fake.type_into(&page(), INPUT, "pai");
+    fake.type_into(&page(), INPUT, "paint");
+    let seen = results(&mut fake);
+    assert_eq!(seen.len(), 8);
+    assert!(wanted_icons(&fake).is_empty(), "the words come first");
+    ring(&mut fake, 80);
+    let mut asked = Vec::new();
+    for blob in 1..=8 {
+        let open = wanted_icons(&fake);
+        assert_eq!(open.len(), 1);
+        let (call, path) = open.first().cloned().expect("another icon is asked for");
+        hand_over(&mut fake, call, blob);
+        asked.push(path);
+    }
+    assert!(wanted_icons(&fake).is_empty());
+    let paths: Vec<String> = seen.iter().map(|name| format!("C:/Start/{name}.lnk")).collect();
+    assert_eq!(asked, paths);
+    fake.type_into(&page(), INPUT, "paint 0");
+    ring(&mut fake, 80);
+    let again: Vec<String> = wanted_icons(&fake).into_iter().map(|(_, path)| path).collect();
+    assert!(again.iter().all(|path| !asked.contains(path)), "{again:?}");
+}
+
+#[test]
+fn an_icon_that_comes_late_changes_nothing_but_the_icon() {
+    let world = World::default();
+    programs(&world, ["Paint".to_owned(), "Painter".to_owned()]);
+    let mut fake = world.fake();
+    fake.show(&page());
+    fake.type_into(&page(), INPUT, "pain");
+    ring(&mut fake, 80);
+    let ids = |fake: &mut Fake<Search>| fake.rows(&page(), LIST, 0, 9).into_iter().map(|row| row.id).collect::<Vec<_>>();
+    let before = ids(&mut fake);
+    assert_eq!(drawn_icons(&mut fake), [None, None, None]);
+    let first = wanted_icons(&fake)[0].0;
+    hand_over(&mut fake, first, 6);
+    assert_eq!(drawn_icons(&mut fake), [Some("blob:6".into()), None, None]);
+    let second = wanted_icons(&fake)[0].0;
+    fake.type_into(&page(), INPUT, "painter");
+    assert_eq!(drawn_icons(&mut fake), [None, None]);
+    hand_over(&mut fake, second, 7);
+    assert_eq!(drawn_icons(&mut fake), [Some("blob:7".into()), None]);
+    fake.type_into(&page(), INPUT, "pain");
+    assert_eq!(ids(&mut fake), before);
+    assert_eq!(drawn_icons(&mut fake), [Some("blob:6".into()), Some("blob:7".into()), None]);
+    assert!(wanted_icons(&fake).is_empty() && released(&fake).is_empty());
+}
+
+#[test]
+fn an_icon_that_cannot_be_had_is_asked_for_once_until_the_programs_change() {
+    let world = World::default();
+    programs(&world, ["Paint".to_owned()]);
+    let mut fake = world.fake();
+    fake.show(&page());
+    let find = |fake: &mut Fake<Search>, text: &str| {
+        fake.type_into(&page(), INPUT, text);
+        ring(fake, 80);
+        wanted_icons(fake)
+    };
+    let asked = find(&mut fake, "paint");
+    fake.fail(asked[0].0, Failure::NOT_FOUND, "gone");
+    assert_eq!(drawn_icons(&mut fake), [None, None]);
+    assert!(find(&mut fake, "pain").is_empty());
+    fake.emit(AppsV1::changed(), &());
+    let asked = wanted_icons(&fake);
+    assert_eq!(asked.len(), 1);
+    fake.emit(AppsV1::changed(), &());
+    let newer = wanted_icons(&fake).into_iter().find(|(call, _)| *call != asked[0].0).expect("asked again");
+    hand_over(&mut fake, asked[0].0, 3);
+    assert_eq!(released(&fake), [3], "an icon from before the change is let go");
+    assert_eq!(drawn_icons(&mut fake), [None, None]);
+    hand_over(&mut fake, newer.0, 4);
+    assert_eq!(drawn_icons(&mut fake), [Some("blob:4".into()), None]);
+    fake.stop();
+    assert_eq!(released(&fake), [3, 4]);
 }
 
 #[test]
