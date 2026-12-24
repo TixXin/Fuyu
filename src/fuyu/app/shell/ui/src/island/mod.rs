@@ -28,9 +28,12 @@ use app_shell_core::{
     settings::IslandSettings,
 };
 use app_shell_native::{Fullscreen, Outline, Panel, Signals};
-use gpui::{App, Context, SharedString, Task, Window};
+use gpui::{App, Context, ScrollHandle, SharedString, Task, Window};
 
-use crate::host::{Deed, Host, Notice, PageEntry, TrailEntry};
+use crate::{
+    host::{Deed, Host, Notice, PageEntry, TrailEntry},
+    panel::Pulse,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Face {
@@ -82,6 +85,9 @@ pub struct Island {
     pub(crate) fullscreen: Fullscreen,
     dwells_since: Option<f64>,
     wake: Option<Task<()>>,
+    turned: bool,
+    pulse: Option<Pulse>,
+    pub(crate) scroll: ScrollHandle,
 }
 
 pub(crate) fn now(cx: &App) -> f64 {
@@ -126,6 +132,9 @@ impl Island {
             fullscreen: Fullscreen::default(),
             dwells_since: None,
             wake: None,
+            turned: false,
+            pulse: None,
+            scroll: ScrollHandle::new(),
         }
     }
 
@@ -285,16 +294,15 @@ impl Island {
         };
         let mut motion = self.settings.motion;
         motion.reduced |= reduced;
-        let direction = if face >= self.face {
-            Direction::Open
-        } else {
-            Direction::Close
+        let direction = match (self.face, face) {
+            (_, Face::Bar) | (Face::Panel, Face::Card) => Direction::Close,
+            _ => Direction::Open,
         };
         let morph = self.morph.get_or_insert_with(|| Morph::still(target));
-        if face != self.face || morph.done(now) {
-            morph.turn(target, motion.timing(direction), direction, now);
-        } else {
-            morph.follow(target.shape, now);
+        let shows_other = face != Face::Bar && face != self.big && morph.at(now).expanded > 0.0;
+        morph.turn(target, motion.timing(direction), direction, now);
+        if shows_other {
+            morph.swap_expanded(motion.timing(Direction::Open), now);
         }
         self.face = face;
         if face != Face::Bar {

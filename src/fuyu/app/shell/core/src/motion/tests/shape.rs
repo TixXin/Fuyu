@@ -53,15 +53,29 @@ fn asking_for_the_same_end_again_does_not_restart() {
 }
 
 #[test]
-fn a_size_change_at_rest_is_followed_at_once() {
-    let mut morph = Morph::still(Frame::collapsed(SMALL));
-    let wider = Shape {
-        width: 300.0,
-        ..SMALL
+fn a_new_size_on_the_way_carries_on_and_leaves_the_words_alone() {
+    let mut morph = opened(0.0);
+    let timing = MotionSettings::default().timing(Direction::Open);
+    let before = morph.at(100.0);
+    let taller = Shape {
+        height: 412.0,
+        ..LARGE
     };
-    morph.follow(wider, 10.0);
-    assert_eq!(morph.at(10.0).shape, wider);
-    assert!(morph.done(10.0));
+    let undisturbed = morph.at(200.0).expanded;
+    morph.turn(Frame::expanded(taller), timing, Direction::Open, 100.0);
+    assert_eq!(morph.at(100.0), before);
+    assert_eq!(morph.at(200.0).expanded, undisturbed);
+    assert_eq!(morph.at(1_000.0), Frame::expanded(taller));
+}
+
+#[test]
+fn other_words_on_an_open_island_fade_in_from_nothing() {
+    let mut morph = Morph::still(Frame::expanded(LARGE));
+    let timing = MotionSettings::default().timing(Direction::Open);
+    morph.swap_expanded(timing, 0.0);
+    assert_eq!(morph.at(0.0).expanded, 0.0);
+    assert_eq!(morph.at(0.0).shape, LARGE);
+    assert_eq!(morph.at(1_000.0), Frame::expanded(LARGE));
 }
 
 #[test]

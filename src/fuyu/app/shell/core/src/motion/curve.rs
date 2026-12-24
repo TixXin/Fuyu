@@ -25,6 +25,7 @@ pub const EASE_OUT: Curve = Curve::Bezier(0.22, 1.0, 0.36, 1.0);
 pub const EASE_OUT_EXPO: Curve = Curve::Bezier(0.16, 1.0, 0.3, 1.0);
 pub const EASE_IN_OUT: Curve = Curve::Bezier(0.4, 0.0, 0.2, 1.0);
 pub const EASE: Curve = Curve::Bezier(0.25, 0.1, 0.25, 1.0);
+pub const STANDARD: Curve = Curve::Bezier(0.2, 0.8, 0.2, 1.0);
 pub const OVERSHOOT: Curve = Curve::Bezier(0.34, 1.36, 0.5, 1.0);
 
 const SETTLED_LN: f64 = 6.907_755_278_982_137;

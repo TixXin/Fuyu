@@ -123,6 +123,7 @@ impl Card<'_> {
                 .bg(theme.wash(paint))
                 .child(Icon::new(icon).size(Size::M).paint(paint))
         });
+        let one_line = body.is_none() && view.is_none() && foot.is_none();
         lettered(theme)
             .id("banner")
             .role(if banner.stays() {
@@ -133,7 +134,13 @@ impl Card<'_> {
             .aria_label(words)
             .w(px(self.width))
             .flex()
-            .items_start()
+            .map(|made| {
+                if one_line {
+                    made.items_center()
+                } else {
+                    made.items_start()
+                }
+            })
             .gap(theme.space(Size::L))
             .when(self.inside_panel, |made| {
                 made.p(theme.space(Size::L))
@@ -141,7 +148,8 @@ impl Card<'_> {
                     .bg(theme.colors.card)
             })
             .when(!self.inside_panel, |made| {
-                made.px(unit(18.0)).pt(unit(12.0)).pb(unit(16.0))
+                let (above, below) = if one_line { (10.0, 10.0) } else { (12.0, 16.0) };
+                made.px(unit(18.0)).pt(unit(above)).pb(unit(below))
             })
             .children(icon)
             .child(

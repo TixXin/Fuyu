@@ -73,12 +73,31 @@
 - 插件只能跳到自己的页，由 `Island::jump` 拦（`shell/ui::tests::pages::a_plugin_opens_only_its_own_page_and_loses_that_when_it_is_folded_away`）；别的入口要跳页也得走它
 - 不急的「跳到自己的页」旧版不占打断次数，新版一律占。不知道是不是有意改的
 - 状态灯「10 秒最多变一次」，新文档没写，Rust 也没有。按有意去掉处理，没算漏
-- 中心条目和主行冲突时，`CenterConflict` 默认是 `Hide`，`shell.md` 第 1b 节写的默认是 `coexist`
 - 换页数字键的修饰键选 Shift 时，键名可能变成「$」而不是「4」，`pressed_digit` 就认不出来。没有在真机上看过
 - 「同样的内容再写一次不通知」（`island-contributions` 第 2 条）归 kernel 还是 `shell/ui`
 - 「来消息时边缘闪光」里「同一条提示不重复闪」是纯规则（`notice-rim-pulse`），归这个包还是 `shell/ui`
 - `page-switch` 里「随机换效果不连着重复」「速度乘到每个时长」是纯规则，归这个包的 `motion` 还是 `shell/ui`
 - 小贴士、闲置变淡、空岛的打招呼，文档没写在哪个里程碑，这里都按 M1 不搬算
+
+## 开合和分页：和旧版逐条对过
+
+一样的：
+- 外壳的时长和曲线（`motion::tests::preset`）；560 毫秒内停稳；动画走到一半掉头，从当时的样子接着走
+- 展开途中换到大小不同的页，外壳从当时的大小接着变，不跳；字的淡入不重来（`motion::tests::shape::a_new_size_on_the_way_carries_on_and_leaves_the_words_alone`）
+- 开合途中字不挪位置（`shell/ui::tests::open::the_words_stay_where_they_are_while_the_shell_grows_and_shrinks`）
+- 收起条变宽变窄用收起的节奏，不用展开的大回弹
+- 换页时新页淡入；刚展开时不叠这一层淡入
+- 页签只有图标，名字停一下才出来；高亮从旧页滑到新页
+- 翻页箭头在面板两侧的留白里：平时看不见，鼠标进面板是 28%，指着它或刚翻过页全亮，往那边推 4 像素再回来；只有一页时没有
+- 按 ↑ 先回到页的顶部，在顶部再按才收起（`shell/ui::tests::pages::the_up_key_first_goes_back_to_the_top_of_the_page`）
+
+不一样的：
+- 内容不从 50% 放大，只淡入：GPUI 不能缩放内容，`view-components.md` 已定
+- 页签高亮整块滑，不像旧版那样一头先走、一头后到
+- 按 ↑ 回顶部是一下子到，旧版是滚过去；只认页自己的滚动，插件里的列表滚到哪岛不知道
+- 输入框里有字、光标停在头或尾时按 ← →：旧版不翻页，新版会翻（`gpui-base` 的输入框把这一下放给了外层）。该由 `app/kit` 的输入框拦住
+- 鼠标靠近收起条时微微长大（`motion::hover` 有规则）没接：默认一悬停就展开，看不到
+- 横幅是岛自己长大，不是在岛下面另起一块再连上
 
 ## 搬了的
 

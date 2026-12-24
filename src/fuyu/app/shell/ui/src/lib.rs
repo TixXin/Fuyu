@@ -5,6 +5,7 @@ mod island;
 mod letters;
 mod outline;
 mod panel;
+mod tabs;
 mod window;
 mod words;
 

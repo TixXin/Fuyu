@@ -127,14 +127,6 @@ impl MotionSettings {
 }
 
 impl Timing {
-    pub fn total_ms(&self) -> f64 {
-        [self.width, self.height, self.radius]
-            .iter()
-            .map(|track| track.ms + track.delay)
-            .fold(self.enter_ms + self.enter_delay, f64::max)
-            .max(self.leave_ms)
-    }
-
     fn at_speed(self, speed: f64) -> Self {
         let speed = clamp_speed(speed);
         let ms = |value: f64| round_half_up(value / speed);

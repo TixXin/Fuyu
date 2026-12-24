@@ -1,5 +1,5 @@
 use app_kit::stage;
-use app_shell_core::motion::shape::Frame;
+use app_shell_core::{motion::shape::Frame, pages::layout::Step};
 use gpui::{
     AnyElement, AvailableSpace, Context, InteractiveElement, IntoElement, MouseMoveEvent,
     ParentElement, Render, Role, StatefulInteractiveElement, Styled, Window, div,
@@ -10,9 +10,9 @@ use super::{Face, Island, now};
 use crate::{
     banner::{Card, WIDTH},
     bar::{bar, measured_plan},
-    host::Notice,
+    host::{Notice, PageEntry},
     outline::{ground, outline},
-    panel::{PADDING, Panel},
+    panel::{Panel, SIDE},
     words::Word,
 };
 
@@ -61,13 +61,26 @@ impl Island {
             card: notice.as_ref().map(|notice| Card {
                 notice,
                 more: self.desk.banners().more(),
-                width: size.width as f32 - 2.0 * PADDING,
+                width: size.width as f32 - 2.0 * SIDE,
                 inside_panel: true,
             }),
             shows_fold: self.collapse_rules().shows_button(),
-            shows_arrows: self.settings.arrows,
+            beside: self.beside(),
+            hovered: self.session.is_hovering(),
+            pulse: self.pulse,
+            turned: self.turned,
+            scroll: &self.scroll,
         };
         panel.draw(self.host.as_ref(), &theme, window, cx)
+    }
+
+    fn beside(&self) -> Option<[&PageEntry; 2]> {
+        if !self.settings.arrows || self.pages.len() < 2 {
+            return None;
+        }
+        let (book, active) = (self.book(), self.active.as_deref()?);
+        let page = |step| self.entry(book.cycle(active, step)?);
+        Some([page(Step::Back)?, page(Step::Forward)?])
     }
 
     fn keep_moving(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -26,8 +26,6 @@ words! {
     Island: "浮屿", "Fuyu";
     Pages: "页面", "Pages";
     Fold: "收起", "Close";
-    PreviousPage: "上一页", "Previous page";
-    NextPage: "下一页", "Next page";
     Dismiss: "知道了", "Dismiss";
     Starting: "加载中", "Loading";
     Stuck: "没反应", "Not responding";
@@ -35,6 +33,15 @@ words! {
     Retry: "重试", "Retry";
     NoPages: "还没有插件", "No plugins yet";
     NoPagesHint: "装上插件以后，它们的页会出现在这里", "Pages from your plugins will show up here";
+}
+
+pub fn turn_to(forward: bool, page: &str, lang: Lang) -> SharedString {
+    match (lang, forward) {
+        (Lang::Zh, true) => format!("下一页：{page}").into(),
+        (Lang::Zh, false) => format!("上一页：{page}").into(),
+        (Lang::En, true) => format!("Next page: {page}").into(),
+        (Lang::En, false) => format!("Previous page: {page}").into(),
+    }
 }
 
 pub fn more_banners(count: usize, lang: Lang) -> SharedString {

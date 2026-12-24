@@ -17,8 +17,8 @@ use app_shell_core::{
 };
 use gpui::{
     AnyElement, App, Context, Entity, InteractiveElement, IntoElement, Modifiers, ParentElement,
-    Pixels, Point, Role, StatefulInteractiveElement, Styled, TestAppContext, VisualTestContext,
-    Window, accesskit, div, point, px, size,
+    Pixels, Point, Role, ScrollDelta, ScrollEvent, StatefulInteractiveElement, Styled,
+    TestAppContext, VisualTestContext, Window, accesskit, div, point, px, size,
 };
 
 use crate::{Deed, Face, Host, Island, Notice, PageEntry, Room, Standing, TrailEntry};
@@ -43,7 +43,11 @@ impl Host for Told {
         _: &mut Window,
         _: &mut App,
     ) -> AnyElement {
-        words(format!("inside {}", page.key))
+        let height = if page.title == "tall" { 2_000.0 } else { 100.0 };
+        div()
+            .h(px(height))
+            .child(words(format!("inside {}", page.key)))
+            .into_any_element()
     }
 
     fn banner(&self, plugin: &str, id: &str, _: &mut Window, _: &mut App) -> AnyElement {
@@ -166,6 +170,21 @@ impl Bench<'_> {
     pub fn move_to(&mut self, at: Point<Pixels>) {
         self.cx.simulate_mouse_move(at, None, Modifiers::default());
         self.wait(1);
+    }
+
+    pub fn wheel(&mut self, at: Point<Pixels>, down: f32) {
+        self.cx.simulate_event(ScrollEvent {
+            position: at,
+            delta: ScrollDelta::Pixels(point(px(0.0), px(down))),
+            ..ScrollEvent::default()
+        });
+        self.redraw();
+    }
+
+    pub fn label_left(&mut self, label: &str) -> Option<f64> {
+        let nodes = self.nodes();
+        let node = nodes.iter().find(|node| node.label() == Some(label))?;
+        node.bounds().map(|bounds| bounds.x0)
     }
 
     pub fn click(&mut self, at: Point<Pixels>) {

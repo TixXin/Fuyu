@@ -2,7 +2,7 @@ use app_shell_core::{
     arbiter::attention::{Cause, DISMISSALS, Refused},
     open::session::OpenedBy,
 };
-use gpui::TestAppContext;
+use gpui::{TestAppContext, point, px};
 
 use super::{Bench, bench, page};
 use crate::{Deed, Face, PageEntry, Standing};
@@ -27,10 +27,10 @@ fn tabs_arrows_and_shortcuts_turn_the_page(cx: &mut TestAppContext) {
     assert_eq!(bench.active().as_deref(), Some("a"));
     bench.press("page c");
     assert_eq!(bench.active().as_deref(), Some("c"));
-    bench.press("上一页");
+    bench.press("上一页：page b");
     assert_eq!(bench.active().as_deref(), Some("b"));
     assert_eq!(bench.face(), Face::Panel);
-    bench.press("下一页");
+    bench.press("下一页：page c");
     assert_eq!(bench.active().as_deref(), Some("c"));
     for (key, page) in [
         ("alt-1", "a"),
@@ -110,4 +110,36 @@ fn a_plugin_opens_only_its_own_page_and_loses_that_when_it_is_folded_away(cx: &m
         bench.ask(|island, window, cx| island.fold(window, cx));
     }
     assert_eq!(jump(&mut bench, "b"), Err(Refused::Demoted));
+}
+
+fn tall(key: &'static str) -> PageEntry {
+    PageEntry {
+        title: "tall".into(),
+        ..page(key)
+    }
+}
+
+#[gpui::test]
+fn the_up_key_first_goes_back_to_the_top_of_the_page(cx: &mut TestAppContext) {
+    let mut bench = opened(cx);
+    bench.ask(|island, window, cx| {
+        island.set_pages(vec![tall("a"), page("b")], cx);
+        island.go("a", window, cx);
+    });
+    bench.redraw();
+    bench.wheel(point(px(500.0), px(200.0)), -300.0);
+    assert!(bench.ask(|island, _, _| island.scroll.offset().y) < px(-100.0));
+    bench.keys("up");
+    assert_eq!(bench.face(), Face::Panel);
+    assert_eq!(bench.ask(|island, _, _| island.scroll.offset().y), px(0.0));
+    bench.keys("up");
+    assert_eq!(bench.face(), Face::Bar);
+}
+
+#[gpui::test]
+fn one_page_alone_has_nothing_beside_it(cx: &mut TestAppContext) {
+    let mut bench = opened(cx);
+    assert!(bench.shows("下一页：page b") && bench.shows("上一页：page c"));
+    bench.ask(|island, _, cx| island.set_pages(vec![page("a")], cx));
+    assert!(!bench.shows("下一页：page a"));
 }

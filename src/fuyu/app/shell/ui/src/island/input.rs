@@ -50,7 +50,9 @@ impl Island {
             .filter(|_| self.settings.arrow_keys && press.key != "tab");
         if plain == Some(KeyAction::Collapse) {
             cx.stop_propagation();
-            self.fold(window, cx);
+            if !self.back_to_top(cx) {
+                self.fold(window, cx);
+            }
             return;
         }
         let turned = match plain {

@@ -22,6 +22,24 @@ fn hovering_opens_the_island_and_leaving_closes_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_words_stay_where_they_are_while_the_shell_grows_and_shrinks(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.ask(|island, window, cx| island.unfold(OpenedBy::Click, window, cx));
+    let mut seen = Vec::new();
+    for _ in 0..40 {
+        bench.wait(16);
+        seen.extend(bench.label_left("inside a"));
+    }
+    bench.ask(|island, window, cx| island.fold(window, cx));
+    for _ in 0..10 {
+        bench.wait(8);
+        seen.extend(bench.label_left("inside a"));
+    }
+    assert!(seen.len() > 40);
+    assert!(seen.iter().all(|left| *left == seen[0]), "{seen:?}");
+}
+
+#[gpui::test]
 fn a_delay_is_waited_out_and_leaving_early_cancels_it(cx: &mut TestAppContext) {
     let settings = IslandSettings {
         open_delay_ms: 300.0,

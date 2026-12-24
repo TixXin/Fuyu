@@ -14,10 +14,13 @@ use app_shell_core::{
 };
 use app_shell_native::Reason;
 use futures::channel::oneshot;
-use gpui::{Context, SharedString, Window};
+use gpui::{Context, Point, ScrollHandle, SharedString, Window, px};
 
 use super::{Island, now};
-use crate::host::{Deed, Notice};
+use crate::{
+    host::{Deed, Notice},
+    panel::Pulse,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ask {
@@ -127,6 +130,9 @@ impl Island {
         .page(&book)
         .map(|page| SharedString::from(page.to_owned()));
         self.active = chosen.filter(|key| self.entry(key).is_some());
+        self.turned = false;
+        self.pulse = None;
+        self.scroll = ScrollHandle::new();
         if let Some(seat) = self.seat() {
             seat.signals.follow_presses(true);
         }
@@ -158,6 +164,10 @@ impl Island {
         let Some(key) = self.entry(page).map(|page| page.key.clone()) else {
             return;
         };
+        if self.is_open() && self.active.as_ref() != Some(&key) {
+            self.turned = true;
+            self.scroll = ScrollHandle::new();
+        }
         self.active = Some(key);
         self.remember(cx);
         self.changed(window, cx);
@@ -173,7 +183,39 @@ impl Island {
             .map(str::to_owned);
         if let Some(page) = next {
             self.go(&page, window, cx);
+            self.light_arrow(forward, cx);
         }
+    }
+
+    fn light_arrow(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let number = self.pulse.map_or(0, |pulse| pulse.number.wrapping_add(1));
+        self.pulse = Some(Pulse {
+            forward,
+            number,
+            lit: true,
+        });
+        let lit = cx.background_executor().timer(Self::theme(cx).motion.slow);
+        cx.spawn(async move |island, cx| {
+            lit.await;
+            drop(island.update(cx, |island, cx| {
+                if let Some(pulse) = &mut island.pulse
+                    && pulse.number == number
+                {
+                    pulse.lit = false;
+                    cx.notify();
+                }
+            }));
+        })
+        .detach();
+    }
+
+    pub(super) fn back_to_top(&mut self, cx: &mut Context<Self>) -> bool {
+        let scrolled = self.scroll.offset().y < px(-1.0);
+        if scrolled {
+            self.scroll.set_offset(Point::default());
+            cx.notify();
+        }
+        scrolled
     }
 
     pub(crate) fn pointer_moved(

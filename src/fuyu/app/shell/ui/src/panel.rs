@@ -1,14 +1,14 @@
 use app_kit::{
-    Size, Theme, Tone,
+    Radius, Size, Theme, Tone,
     button::{Button, ButtonStyle},
     empty::{Empty, EmptyKind},
     icon::Icon,
     unit,
 };
 use gpui::{
-    AnimationExt, AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Role, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
-    px, size,
+    Animation, AnimationExt, AnyElement, Context, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Role, ScrollHandle, SharedString, SpringAnimation, StatefulInteractiveElement,
+    Styled, Window, div, prelude::FluentBuilder, px, relative, size,
 };
 
 use crate::{
@@ -16,12 +16,24 @@ use crate::{
     host::{Deed, Host, PageEntry, Standing},
     island::Island,
     letters::lettered,
-    words::Word,
+    tabs::tabs,
+    words::{Word, turn_to},
 };
 
-pub const PADDING: f32 = 16.0;
+pub const SIDE: f32 = 20.0;
+const TOP: f32 = 10.0;
 const HEADER: f32 = 34.0;
-const HEADER_GAP: f32 = 8.0;
+const GAP: f32 = 14.0;
+const ARROW: gpui::Size<f32> = size(16.0, 56.0);
+const FAINT: f32 = 0.28;
+const NUDGE: f32 = 4.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pulse {
+    pub forward: bool,
+    pub number: u32,
+    pub lit: bool,
+}
 
 pub struct Panel<'a> {
     pub width: f32,
@@ -30,51 +42,11 @@ pub struct Panel<'a> {
     pub active: Option<&'a PageEntry>,
     pub card: Option<Card<'a>>,
     pub shows_fold: bool,
-    pub shows_arrows: bool,
-}
-
-fn tab(
-    page: &PageEntry,
-    active: bool,
-    theme: &Theme,
-    cx: &mut Context<Island>,
-) -> impl IntoElement {
-    let key = page.key.clone();
-    let hover = theme.colors.hover;
-    div()
-        .id(page.key.clone())
-        .role(Role::Tab)
-        .aria_label(page.title.clone())
-        .aria_selected(active)
-        .h(unit(26.0))
-        .min_w(unit(34.0))
-        .px(unit(8.0))
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .gap(unit(6.0))
-        .rounded_full()
-        .cursor_pointer()
-        .child(Icon::new(page.icon.clone()).size(Size::M).paint(if active {
-            Tone::Accent
-        } else {
-            Tone::Dim
-        }))
-        .when(active, |made| {
-            made.bg(theme.colors.card).child(
-                div()
-                    .max_w(unit(160.0))
-                    .truncate()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(page.title.clone()),
-            )
-        })
-        .when(!active, |made| made.hover(move |style| style.bg(hover)))
-        .on_click(cx.listener(move |island, _, window, cx| {
-            cx.stop_propagation();
-            island.go(&key, window, cx);
-        }))
+    pub beside: Option<[&'a PageEntry; 2]>,
+    pub hovered: bool,
+    pub pulse: Option<Pulse>,
+    pub turned: bool,
+    pub scroll: &'a ScrollHandle,
 }
 
 impl Panel<'_> {
@@ -94,43 +66,84 @@ impl Panel<'_> {
         lettered(theme)
             .w(px(self.width))
             .h(px(self.height))
-            .px(px(PADDING))
-            .pt(px(HEADER_GAP))
-            .pb(px(PADDING))
+            .px(px(SIDE))
+            .pt(px(TOP))
+            .pb(px(SIDE))
             .flex()
             .flex_col()
-            .gap(px(HEADER_GAP))
+            .gap(px(GAP))
             .child(header)
             .children(card)
             .child(body)
             .into_any_element()
     }
 
-    fn header(&self, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
-        let current = self.active.map(|page| page.key.clone());
-        let tabs: Vec<_> = self
-            .pages
-            .iter()
-            .map(|page| {
-                tab(page, Some(&page.key) == current.as_ref(), theme, cx).into_any_element()
-            })
-            .collect();
-        let island = cx.entity().downgrade();
-        let turn = |id: &'static str, icon: &'static str, word: Word, forward: bool| {
-            let island = island.clone();
-            Button::icon_only(id, icon, word.text(theme.lang))
-                .size(Size::S)
-                .on_press(move |window, cx| {
-                    drop(island.update(cx, |island, cx| island.step(forward, window, cx)));
-                })
+    fn arrow(&self, forward: bool, theme: &Theme, cx: &mut Context<Island>) -> Option<AnyElement> {
+        let page = self.beside?[usize::from(forward)];
+        let (id, icon) = if forward {
+            ("next", "chevron-right")
+        } else {
+            ("previous", "chevron-left")
         };
-        let arrows = (self.shows_arrows && self.pages.len() > 1).then(|| {
-            div()
-                .flex()
-                .flex_none()
-                .child(turn("previous", "chevron-left", Word::PreviousPage, false))
-                .child(turn("next", "chevron-right", Word::NextPage, true))
+        let pulse = self.pulse.filter(|pulse| pulse.forward == forward);
+        let shown = match (pulse, self.hovered) {
+            (Some(Pulse { lit: true, .. }), _) => 1.0,
+            (_, true) => FAINT,
+            _ => 0.0,
+        };
+        let sign = Icon::new(icon).size(Size::S).paint(Tone::Plain);
+        let sign = match pulse {
+            Some(pulse) => {
+                let away = if forward { NUDGE } else { -NUDGE };
+                div()
+                    .relative()
+                    .child(sign)
+                    .with_animation(
+                        ("nudge", pulse.number as usize),
+                        Animation::new(theme.motion.medium).with_easing(gpui::ease_out_quint()),
+                        move |sign, share| sign.left(px(away * (1.0 - share))),
+                    )
+                    .into_any_element()
+            }
+            None => sign.into_any_element(),
+        };
+        let hover = theme.colors.hover;
+        let arrow = div()
+            .id(id)
+            .role(Role::Button)
+            .aria_label(turn_to(forward, &page.title, theme.lang))
+            .absolute()
+            .top(relative(0.5))
+            .mt(px(-ARROW.height / 2.0))
+            .w(px(ARROW.width))
+            .h(px(ARROW.height))
+            .map(|made| {
+                if forward {
+                    made.right(px(-SIDE))
+                } else {
+                    made.left(px(-SIDE))
+                }
+            })
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(theme.radius(Radius::Medium))
+            .cursor_pointer()
+            .hover(move |style| style.opacity(1.0).bg(hover))
+            .child(sign)
+            .on_click(cx.listener(move |island, _, window, cx| {
+                cx.stop_propagation();
+                island.step(forward, window, cx);
+            }));
+        let fade = SpringAnimation::new(theme.motion.glide()).to(shown);
+        let faded = arrow.with_spring(("shown", usize::from(forward)), fade, |arrow, shown| {
+            arrow.opacity(shown.clamp(0.0, 1.0))
         });
+        Some(faded.into_any_element())
+    }
+
+    fn header(&self, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
+        let island = cx.entity().downgrade();
         let fold = self.shows_fold.then(|| {
             let island = island.clone();
             Button::icon_only("fold", "chevron-up", Word::Fold.text(theme.lang))
@@ -146,18 +159,7 @@ impl Panel<'_> {
             .flex_none()
             .items_center()
             .gap(unit(2.0))
-            .child(
-                div()
-                    .id("tabs")
-                    .role(Role::TabList)
-                    .aria_label(Word::Pages.shared(theme.lang))
-                    .min_w_0()
-                    .overflow_hidden()
-                    .flex()
-                    .items_center()
-                    .gap(unit(2.0))
-                    .children(tabs),
-            )
+            .child(tabs(&self.pages, self.active, theme, cx))
             .child(
                 div()
                     .id("blank")
@@ -171,7 +173,6 @@ impl Panel<'_> {
                         cx.listener(|island, _, window, cx| island.header_clicked(window, cx)),
                     ),
             )
-            .children(arrows)
             .children(fold)
             .into_any_element()
     }
@@ -195,8 +196,8 @@ impl Panel<'_> {
         let inside = match page.standing {
             Standing::Ready => {
                 let room = size(
-                    px(self.width - 2.0 * PADDING),
-                    px(self.height - 2.0 * HEADER_GAP - HEADER - PADDING),
+                    px(self.width - 2.0 * SIDE),
+                    px(self.height - TOP - HEADER - GAP - SIDE),
                 );
                 host.page(page, room, window, cx)
             }
@@ -224,20 +225,33 @@ impl Panel<'_> {
                 .into_any_element()
             }
         };
-        div()
-            .id(gpui::SharedString::from(format!("page-{}", page.key)))
+        let page_id = SharedString::from(format!("page-{}", page.key));
+        let scroller = div()
+            .id(page_id)
             .role(Role::TabPanel)
             .aria_label(page.title.clone())
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(self.scroll)
+            .child(inside);
+        let shown = if self.turned {
+            let turn = SharedString::from(format!("turn-{}", page.key));
+            scroller
+                .with_animation(turn, theme.motion.enter(), |page, share| {
+                    page.opacity(share)
+                })
+                .into_any_element()
+        } else {
+            scroller.into_any_element()
+        };
+        div()
+            .relative()
             .w_full()
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
-            .child(inside)
-            .with_animation(
-                gpui::SharedString::from(format!("turn-{}", page.key)),
-                theme.motion.enter(),
-                |page, share| page.opacity(share),
-            )
+            .child(shown)
+            .children(self.arrow(false, theme, cx))
+            .children(self.arrow(true, theme, cx))
             .into_any_element()
     }
 }

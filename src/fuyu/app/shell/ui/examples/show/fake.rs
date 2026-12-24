@@ -275,6 +275,20 @@ impl Fake {
         }
     }
 
+    pub fn caps_banner(&self) -> Notice {
+        Notice {
+            banner: Banner {
+                plugin: "levels".to_owned(),
+                id: "caps".to_owned(),
+                cause: Cause::Timer,
+                title: self.say("大写锁定已开启", "Caps Lock is on").to_owned(),
+                ..Banner::default()
+            },
+            icon: Some(IconSource::Name("arrow-big-up".into())),
+            tone: Tone::Plain,
+        }
+    }
+
     pub fn volume_banner(&self) -> Notice {
         Notice {
             banner: Banner {

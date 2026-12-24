@@ -1,4 +1,5 @@
 mod fake;
+mod film;
 mod live;
 mod shoot;
 
@@ -9,7 +10,7 @@ type Done<T> = Result<T, Box<dyn std::error::Error>>;
 
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
-    let shoot = words.first().is_some_and(|word| word == "--shoot");
+    let first = words.first().cloned().unwrap_or_default();
     let platform = gpui_platform::current_platform(false);
     Application::with_platform(platform)
         .with_assets(Assets)
@@ -27,10 +28,12 @@ fn main() {
             install(Theme::new(&spec), cx);
             let folder = words.get(1).cloned();
             cx.spawn(async move |cx| {
-                let done = match (shoot, folder) {
-                    (true, Some(folder)) => shoot::all(folder.as_ref(), cx).await,
-                    (true, None) => Err("say where the pictures go".into()),
-                    (false, _) => live::open(spec.lang, cx).await,
+                let done = match (first.as_str(), folder) {
+                    ("--shoot", Some(folder)) => shoot::all(folder.as_ref(), cx).await,
+                    ("--film", Some(folder)) => film::all(folder.as_ref(), spec.lang, cx).await,
+                    ("--shoot" | "--film", None) => Err("say where the pictures go".into()),
+                    (other, _) if other.starts_with("--") => Err(format!("no {other}").into()),
+                    _ => live::open(spec.lang, cx).await,
                 };
                 if let Err(error) = done {
                     eprintln!("{error}");

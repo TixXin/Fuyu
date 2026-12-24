@@ -18,7 +18,7 @@ use gpui::{
 
 use crate::{Done, fake::Fake};
 
-const ROOM: Room = Room {
+pub const ROOM: Room = Room {
     width: 900.0,
     height: 560.0,
 };
@@ -36,6 +36,9 @@ const STATES: &[(&str, Set)] = &[
     ("banner", |island, fake, window, cx| {
         island.notify_user(fake.reminder("1"), window, cx);
     }),
+    ("banner-line", |island, fake, window, cx| {
+        island.notify_user(fake.caps_banner(), window, cx);
+    }),
     ("banner-view", |island, fake, window, cx| {
         island.notify_user(fake.volume_banner(), window, cx);
     }),
@@ -46,6 +49,10 @@ const STATES: &[(&str, Set)] = &[
     }),
     ("panel", |island, _, window, cx| {
         island.unfold(OpenedBy::Click, window, cx)
+    }),
+    ("panel-turned", |island, _, window, cx| {
+        island.unfold(OpenedBy::Click, window, cx);
+        island.step(true, window, cx);
     }),
     ("panel-list", |island, _, window, cx| {
         island.open_at(Some("issues/main"), OpenedBy::Click, window, cx)
@@ -72,8 +79,21 @@ const STATES: &[(&str, Set)] = &[
     }),
 ];
 
-fn save(island: &WindowHandle<Island>, file: &Path, cx: &mut gpui::App) -> Done<()> {
-    let picture = island.update(cx, |_, window, _| window.render_to_image())??;
+pub fn hidden(size: gpui::Size<gpui::Pixels>) -> WindowOptions {
+    WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+            point(px(0.0), px(0.0)),
+            size,
+        ))),
+        titlebar: None,
+        show: false,
+        focus: false,
+        window_background: gpui::WindowBackgroundAppearance::Transparent,
+        ..WindowOptions::default()
+    }
+}
+
+pub fn save(picture: gpui::BgraImage, file: &Path) -> Done<()> {
     let size = picture.size();
     let (width, height) = (u32::try_from(size.width.0)?, u32::try_from(size.height.0)?);
     let mut bytes = picture.into_bytes();
@@ -90,7 +110,11 @@ fn save(island: &WindowHandle<Island>, file: &Path, cx: &mut gpui::App) -> Done<
     Ok(picture.save(file)?)
 }
 
-fn draw(island: &WindowHandle<Island>, cx: &mut gpui::App) -> Done<()> {
+pub fn picture(island: &WindowHandle<Island>, cx: &mut gpui::App) -> Done<gpui::BgraImage> {
+    Ok(island.update(cx, |_, window, _| window.render_to_image())??)
+}
+
+pub fn draw(island: &WindowHandle<Island>, cx: &mut gpui::App) -> Done<()> {
     cx.update_window((*island).into(), |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
@@ -110,17 +134,7 @@ pub async fn all(folder: &Path, cx: &mut AsyncApp) -> Done<()> {
         (Lang::En, Look::Light, "en-light"),
     ] {
         for (state, set) in STATES {
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    point(px(0.0), px(0.0)),
-                    size(px(900.0), px(560.0)),
-                ))),
-                titlebar: None,
-                show: false,
-                focus: false,
-                window_background: gpui::WindowBackgroundAppearance::Transparent,
-                ..WindowOptions::default()
-            };
+            let options = hidden(size(px(900.0), px(560.0)));
             let opening = cx.update(|cx| {
                 Theme::new(&Spec {
                     lang,
@@ -150,7 +164,7 @@ pub async fn all(folder: &Path, cx: &mut AsyncApp) -> Done<()> {
             let file = folder.join(format!("{name}-{state}.png"));
             cx.update(|cx| {
                 draw(&island, cx)?;
-                save(&island, &file, cx)?;
+                save(picture(&island, cx)?, &file)?;
                 island.update(cx, |_, window, _| window.remove_window())?;
                 Done::Ok(())
             })?;
