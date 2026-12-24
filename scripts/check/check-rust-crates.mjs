@@ -12,7 +12,7 @@ const OUTSIDE_ALLOWED = "docs/releases/";
 const REQUIRED_METADATA = ["id", "title", "summary", "icon", "categories"];
 export const WASM_LIMIT = 1024 * 1024;
 export const SMALL_WASM_LIMIT = 600 * 1024;
-export const BIG_PLUGINS = ["agent-claude", "agent-usage", "agents", "clipboard-history", "terminals"];
+export const BIG_PLUGINS = ["agent-claude", "agent-codex", "agent-usage", "agents", "clipboard-history", "terminals"];
 
 const inNext = (dir) => dir.slice(NEXT_DIR.length + 1);
 const sideOf = (rel) => ({ sdk: "sdk", plugins: "plugin", app: "app" })[rel.split("/")[0]] ?? null;
