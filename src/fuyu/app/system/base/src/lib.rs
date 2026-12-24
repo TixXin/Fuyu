@@ -2,6 +2,7 @@ pub mod clock;
 pub mod events;
 pub mod fanout;
 pub mod main_thread;
+pub mod oneshot;
 pub mod owned;
 pub mod path;
 pub mod poll;

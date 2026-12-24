@@ -18,6 +18,7 @@ edition = "2024"
 repository = "https://github.com/TixXin/fuyu"
 
 [workspace.dependencies]
+base64 = "0.22"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 toml = "0.9"

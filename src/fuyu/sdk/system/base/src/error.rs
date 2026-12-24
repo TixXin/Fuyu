@@ -19,6 +19,10 @@ pub enum Code {
     Timeout,
     /// The thing existed and is no longer there.
     Gone,
+    /// Stored data is damaged.
+    Damaged,
+    /// The other end could not be reached: offline, no such host, refused.
+    Unreachable,
     /// The request itself is wrong.
     Invalid,
     /// Anything else.
@@ -35,6 +39,8 @@ impl Code {
             Self::Busy => "busy",
             Self::Timeout => "timeout",
             Self::Gone => "gone",
+            Self::Damaged => "damaged",
+            Self::Unreachable => "unreachable",
             Self::Invalid => "invalid",
             Self::Failed => "failed",
         }
@@ -90,6 +96,16 @@ impl Error {
     /// [`Code::Gone`].
     pub fn gone(message: impl Into<String>) -> Self {
         Self::new(Code::Gone, message)
+    }
+
+    /// [`Code::Damaged`].
+    pub fn damaged(message: impl Into<String>) -> Self {
+        Self::new(Code::Damaged, message)
+    }
+
+    /// [`Code::Unreachable`].
+    pub fn unreachable(message: impl Into<String>) -> Self {
+        Self::new(Code::Unreachable, message)
     }
 
     /// [`Code::Invalid`].
