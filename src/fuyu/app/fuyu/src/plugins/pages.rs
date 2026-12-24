@@ -1,10 +1,12 @@
+use std::sync::Arc;
+
 use app_kernel::{Kernel, News, Plugin, Status};
 use app_kit::{Lang, icon::IconSource};
 use app_render::Event;
 use app_shell_settings::{PAGE, SettingsPage, page_entry};
 use app_shell_ui::{Island, PageEntry, Standing};
 use fuyu_api::{Frame, Point};
-use fuyu_view::{Node, Rows, check_rows};
+use fuyu_view::{Node, Rows, Tone, check_rows};
 use gpui::{AppContext, Context, SharedString, Window};
 
 use super::{
@@ -47,6 +49,10 @@ impl Bridge {
             Msg::Seen { key, seen } => self.seen(&key, seen, cx),
             Msg::Drawn { at, tree } => {
                 self.draw(&at, *tree, window, cx);
+                cx.notify();
+            }
+            Msg::Built { plugin, failure } => {
+                self.built(plugin, failure, window, cx);
                 cx.notify();
             }
             Msg::Rows { at, list, rows: Rows { from, rows } } => {
@@ -127,6 +133,19 @@ impl Bridge {
             }
         })
         .detach();
+    }
+
+    fn built(&self, plugin: Arc<str>, failure: Option<String>, window: &mut Window, cx: &mut Context<Island>) {
+        let Some(said) = failure else {
+            self.failures.borrow_mut().remove(&plugin);
+            return;
+        };
+        log::warn!("plugins: the last build of {plugin} failed");
+        let title = if self.chinese { "这次没编过，下面还是上一份" } else { "The last build failed; what is below is the previous one" };
+        let said = fuyu_view::Text { selectable: true, ..fuyu_view::text(said) };
+        let tree = fuyu_view::column([Node::from(fuyu_view::text(title).tone(Tone::Danger).bold()), said.into()]);
+        let view = self.failures.borrow_mut().entry(plugin).or_insert_with(|| cx.new(|_| app_render::Page::new(|_| {}))).clone();
+        cx.update_entity(&view, |page, cx| page.set(tree.into(), window, cx));
     }
 
     fn settings_seen(&self, seen: bool, window: &mut Window, cx: &mut Context<Island>) {

@@ -4,6 +4,7 @@ mod plugins;
 use std::{
     collections::BTreeSet,
     path::PathBuf,
+    rc::Rc,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -12,17 +13,17 @@ use std::{
 };
 
 use app_kernel::{Kernel, Limits, Options, Package, Patience, Status, Which};
-use app_kit::{Spec, Theme, install};
+use app_kit::{Spec, Theme, icon::IconSource, install};
 use app_sandbox::Sandbox;
 use app_shell_core::{
     arbiter::desk::{Desk, Wishes},
     settings::IslandSettings,
 };
-use app_shell_ui::{Deed, Host, Island, Room};
+use app_shell_ui::{Deed, Host, Island, PageEntry, Room, Standing};
 use app_system_base::{Result, poll::Poller, subscription::Subscription};
 use app_system_machine::device::{DeviceService, Devices, Report, Sensors};
 use fuyu_system_machine::device::{DeviceV1, InUse};
-use gpui::{TestAppContext, WindowHandle};
+use gpui::{Context, IntoElement, Render, TestAppContext, VisualTestContext, Window, WindowHandle, px, size};
 
 #[derive(Default)]
 struct Keyboard {
@@ -83,6 +84,37 @@ fn until(cx: &mut TestAppContext, what: &str, mut ready: impl FnMut(&mut TestApp
 fn shown(cx: &mut TestAppContext, island: WindowHandle<Island>) -> Option<(String, String)> {
     let look = |island: &mut Island| island.desk().banners().shown().map(|banner| (banner.plugin.clone(), banner.id.clone()));
     island.update(cx, |island, _, _| look(island)).expect("the island window is there")
+}
+
+struct Shows(Rc<plugins::Bridge>);
+
+impl Render for Shows {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let page = PageEntry { key: "@me/first#main".into(), plugin: "@me/first".into(), title: "first".into(), icon: IconSource::Name("timer".into()), rank: None, height: None, standing: Standing::Ready };
+        self.0.page(&page, size(px(400.0), px(300.0)), window, cx)
+    }
+}
+
+#[gpui::test]
+fn a_failed_build_shows_on_that_plugins_page_until_one_succeeds(cx: &mut TestAppContext) {
+    cx.update(|cx| install(Theme::new(&Spec::default()), cx));
+    let (bridge, teller): (_, plugins::Teller) = plugins::Bridge::new(true);
+    let host = bridge.clone();
+    let island = cx.add_window(move |_, _| Island::new(host, IslandSettings::default(), Desk::new(Wishes::default(), []), Room { width: 1000.0, height: 700.0 }));
+    cx.update(|cx| bridge.feed(island, cx));
+    let shows = bridge.clone();
+    let (_, page) = cx.add_window_view(|_, _| Shows(shows));
+    page.simulate_accessibility_activation();
+    let said = |page: &mut VisualTestContext| {
+        page.run_until_parked();
+        page.update(|window, _| window.refresh());
+        page.run_until_parked();
+        page.update(|window, _| window.last_a11y_tree_update().map(|tree| format!("{:?}", tree.nodes)).unwrap_or_default())
+    };
+    teller.built("@me/first", Some("error[E0425]: cannot find value".into()));
+    assert!(said(page).contains("E0425"));
+    teller.built("@me/first", None);
+    assert!(!said(page).contains("E0425"));
 }
 
 #[gpui::test]

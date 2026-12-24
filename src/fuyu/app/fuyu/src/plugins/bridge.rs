@@ -26,6 +26,7 @@ pub enum Msg {
     Seen { key: SharedString, seen: bool },
     Drawn { at: At, tree: Box<Node> },
     Rows { at: At, list: String, rows: Rows },
+    Built { plugin: Arc<str>, failure: Option<String> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -56,6 +57,10 @@ impl Teller {
     pub fn news(&self, news: News) {
         drop(self.0.unbounded_send(Msg::News(news)));
     }
+
+    pub fn built(&self, plugin: &str, failure: Option<String>) {
+        drop(self.0.unbounded_send(Msg::Built { plugin: plugin.into(), failure }));
+    }
 }
 
 pub struct Bridge {
@@ -63,6 +68,7 @@ pub struct Bridge {
     pub(super) inbox: UnboundedSender<Msg>,
     messages: RefCell<Option<UnboundedReceiver<Msg>>>,
     pub(super) views: RefCell<HashMap<At, Entity<Page>>>,
+    pub(super) failures: RefCell<HashMap<Arc<str>, Entity<Page>>>,
     pub(super) shown: RefCell<HashSet<At>>,
     pub(super) drawn: RefCell<HashMap<At, u64>>,
     pub(super) presses: RefCell<HashMap<SharedString, (At, Action)>>,
@@ -79,6 +85,7 @@ impl Bridge {
             inbox: inbox.clone(),
             messages: RefCell::new(Some(messages)),
             views: RefCell::default(),
+            failures: RefCell::default(),
             shown: RefCell::default(),
             drawn: RefCell::default(),
             presses: RefCell::default(),
@@ -134,13 +141,16 @@ impl Host for Bridge {
     fn page(&self, page: &PageEntry, size: Size<Pixels>, _: &mut Window, _: &mut App) -> AnyElement {
         self.room.set((f32::from(size.width).max(0.0) as u32, f32::from(size.height).max(0.0) as u32));
         let settings = self.settings.borrow().clone().filter(|_| page.key == PAGE);
-        let inside = At::of_page(&page.key).and_then(|at| self.element(&at));
+        let at = At::of_page(&page.key);
+        let failure = at.as_ref().and_then(|at| self.failures.borrow().get(&at.plugin).cloned());
+        let inside = at.and_then(|at| self.element(&at));
         div()
             .id(SharedString::from(format!("plugin-page {}", page.key)))
             .w(size.width)
             .h(size.height)
             .overflow_y_scroll()
             .children(settings)
+            .children(failure)
             .children(inside)
             .into_any_element()
     }
