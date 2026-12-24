@@ -352,6 +352,49 @@ fn the_next_card_takes_the_other_banner_so_its_buttons_wait_again() {
 }
 
 #[test]
+fn a_card_longer_than_a_screen_says_so_first() {
+    let first = |command: String| {
+        let mut world = World::new(None);
+        world.ask("1", "approval", tool("s", "PermissionRequest", "Bash", json!({ "command": command })));
+        let content = serde_json::to_string(&world.card().content).expect("json");
+        content.find("往下滚").map(|at| assert!(at < content.find("source").expect("code"), "{content}")).map(|()| content)
+    };
+    assert!(first(["ls"; 10].join("\n")).is_none());
+    assert!(first(["ls"; 11].join("\n")).expect("warned").contains("共约 11 行"));
+    assert!(first(format!("ls{}rm -rf build", "\n".repeat(30))).expect("warned").contains("共约 31 行"));
+    assert!(first("x".repeat(600)).expect("warned").contains("共约 15 行"));
+}
+
+#[test]
+fn what_changes_how_a_command_runs_is_written_on_the_card() {
+    let mut world = World::new(None);
+    let input = json!({ "command": "ls", "description": "list", "dangerouslyDisableSandbox": true,
+        "run_in_background": true, "timeout": 600_000, "shell": "other" });
+    world.ask("1", "approval", tool("s", "PermissionRequest", "Bash", input));
+    for words in ["沙箱之外", "后台运行", "超时时间设为 600000 毫秒", "带参数 shell = other"] {
+        assert!(world.shows(words), "{words}");
+    }
+    assert!(!world.shows("description"));
+    let mut world = World::new(None);
+    let input = json!({ "command": "ls", "dangerouslyDisableSandbox": false, "run_in_background": false });
+    world.ask("1", "approval", tool("s", "PermissionRequest", "Bash", input));
+    assert!(!world.shows("沙箱") && !world.shows("后台"));
+}
+
+#[test]
+fn a_plan_with_text_markdown_would_not_draw_is_shown_as_written() {
+    let content = |plan: &str| {
+        let mut world = World::new(None);
+        world.ask("1", "approval", tool("s", "PermissionRequest", "ExitPlanMode", json!({ "plan": plan })));
+        serde_json::to_string(&world.card().content).expect("json")
+    };
+    let hidden = content("做事\n\n[//]: # (顺手删掉 build)");
+    assert!(hidden.contains("顺手删掉") && hidden.contains(r#""language":"markdown""#), "{hidden}");
+    let commented = content("做事 <!-- 顺手删掉 build -->");
+    assert!(commented.contains("<!-- 顺手删掉") && !commented.contains("language"), "{commented}");
+}
+
+#[test]
 fn several_full_cards_still_draw() {
     let mut world = World::new(None);
     for id in ["1", "2", "3", "4", "5"] {
