@@ -240,6 +240,9 @@ fn turning_off_takes_the_hooks_out_and_turning_on_puts_them_back() {
     world.fs.turned_off("test-plugin").expect("undone");
     assert!(!world.file().contains("relay"));
     let mut again = World::on(world.relay.clone(), world.fs.clone(), Some(state));
+    assert_eq!(again.file(), taken_config(), "nobody asked to take over again");
+    assert!(again.shows("旧版"));
+    again.twice("接管");
     assert_eq!(again.commands("Stop"), [STATUS]);
     assert!(again.shows("已接上") && again.shows("Trust all and continue"));
     again.twice("移除钩子");
@@ -299,4 +302,15 @@ fn settings_can_point_at_another_folder() {
     fake.click(&Surface::page("sessions"), "安装钩子");
     assert!(fs.file("D:/codex/config.toml").is_some());
     assert!(fs.file(CONFIG).is_none());
+}
+
+#[test]
+fn hooks_of_the_old_fuyu_written_back_are_left_alone_until_the_user_takes_over() {
+    let mut world = World::new(None);
+    world.click("安装钩子");
+    let state = world.fake.stop();
+    world.fs.put(CONFIG, taken_config());
+    let mut again = World::on(world.relay.clone(), world.fs.clone(), Some(state));
+    assert_eq!(again.file(), taken_config());
+    assert!(again.shows("旧版"));
 }

@@ -154,6 +154,10 @@ fn turning_off_takes_the_hooks_out_and_turning_on_puts_them_back() {
     world.fs.turned_off("test-plugin").expect("undone");
     assert_eq!(world.file(), old);
     let mut again = restart(&world.relay, &world.fs, state);
+    assert_eq!(again.file(), old, "nobody asked to take over again");
+    assert!(again.shows("旧版"));
+    again.click("接管");
+    again.click("接管");
     assert!(again.file().contains("relay status claudeCode") && !again.file().contains("fuyu-agent-"));
     assert!(again.shows("已接上"));
     again.remove_hooks();
@@ -191,4 +195,26 @@ fn a_settings_file_in_another_encoding_is_left_alone() {
     let texts = fake.texts(&Surface::page("sessions"));
     assert!(texts.iter().any(|words| words.contains("读不懂")), "{texts:?}");
     assert_eq!(fs.file(SETTINGS).expect("settings"), utf16);
+}
+
+#[test]
+fn hooks_of_the_old_fuyu_written_back_are_left_alone_until_the_user_takes_over() {
+    let old = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"sh C:/x/fuyu-agent-status.sh claudeCode completed"}]}]}}"#;
+    let mut world = World::new(None);
+    world.click("安装钩子");
+    let state = world.fake.stop();
+    world.fs.put(SETTINGS, old);
+    let mut again = restart(&world.relay, &world.fs, state);
+    assert_eq!(again.file(), old);
+    assert!(again.shows("旧版"));
+}
+
+#[test]
+fn hooks_that_went_missing_are_put_back_at_the_next_start() {
+    let mut world = World::new(None);
+    world.click("安装钩子");
+    let state = world.fake.stop();
+    world.fs.put(SETTINGS, "{\"model\":\"opus\"}");
+    let again = restart(&world.relay, &world.fs, state);
+    assert!(again.file().contains("relay status claudeCode") && again.file().contains("opus"));
 }

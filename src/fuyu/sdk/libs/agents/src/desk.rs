@@ -202,7 +202,7 @@ impl<H: Harness> Plugin for Desk<H> {
             Act::Listened(taken) => self.taken = taken,
             Act::Checked(found) => {
                 self.hooks = found;
-                if std::mem::take(&mut self.resume) && self.wanted && matches!(found, Found::Missing | Found::Old) {
+                if std::mem::take(&mut self.resume) && self.wanted && found == Found::Missing {
                     self.install(cx);
                 }
             }
