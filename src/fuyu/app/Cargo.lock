@@ -326,7 +326,6 @@ dependencies = [
 name = "app-system-base"
 version = "0.1.0"
 dependencies = [
- "fuyu-api",
  "fuyu-system-base",
  "libc",
  "serde",
@@ -350,7 +349,7 @@ name = "app-system-data"
 version = "0.1.0"
 dependencies = [
  "app-system-base",
- "fuyu-api",
+ "fuyu-system-base",
  "fuyu-system-data",
  "rusqlite",
  "serde_json",
@@ -386,7 +385,7 @@ name = "app-system-integration"
 version = "0.1.0"
 dependencies = [
  "app-system-base",
- "fuyu-api",
+ "fuyu-system-base",
  "fuyu-system-integration",
  "serde",
  "serde_json",

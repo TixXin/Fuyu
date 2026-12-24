@@ -8,7 +8,7 @@ publish = false
 
 [dependencies]
 app-system-base.workspace = true
-fuyu-api.workspace = true
+fuyu-system-base.workspace = true
 fuyu-system-data.workspace = true
 rusqlite.workspace = true
 serde_json.workspace = true

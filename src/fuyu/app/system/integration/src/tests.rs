@@ -6,7 +6,7 @@ use std::{
 
 use app_system_base::{
     Code, Error, Result, oneshot::wait, path::to_slash, subscription::Subscription,
-    test_dir::TestDir,
+    test_dir::TestDir, trace::silent,
 };
 
 use super::*;
@@ -98,6 +98,7 @@ fn shell(dir: &TestDir, osd: Arc<FakeOsd>) -> Shell {
         data_dir,
         launcher: Arc::new(Opened::default()),
         schemes: nothing_declared(),
+        trace: silent(),
         osd: Some(osd),
     })
 }
@@ -200,6 +201,7 @@ fn a_damaged_slip_still_sweeps_and_failures_leave_nothing_hidden() {
         data_dir: dir.path().into(),
         launcher: Arc::new(Opened::default()),
         schemes: nothing_declared(),
+        trace: silent(),
         osd: None,
     });
     assert_eq!(
@@ -226,6 +228,7 @@ fn addresses_and_documents_open_and_programs_do_not() {
             "a" => vec!["MS-Settings".to_owned(), "javascript".to_owned()],
             _ => Vec::new(),
         }),
+        trace: silent(),
         osd: None,
     });
     let good = [
@@ -298,7 +301,7 @@ fn addresses_and_documents_open_and_programs_do_not() {
 
 #[test]
 fn the_contract_reaches_the_shell() {
-    use fuyu_api::{Caller, Contract, Parts};
+    use fuyu_system_base::{Caller, Contract, Parts};
     use fuyu_system_integration::shell::ShellIntegrationV1;
 
     let dir = TestDir::new("shell-wire");

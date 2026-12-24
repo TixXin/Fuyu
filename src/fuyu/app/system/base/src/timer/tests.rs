@@ -7,7 +7,14 @@ use std::{
 use fuyu_system_base::timer::{Action, After, At, Cancel, Due, Every, Notice, event};
 
 use super::*;
-use crate::{Code, clock::ManualClock, events::Recorder, test_dir::TestDir};
+use crate::{
+    Code,
+    clock::ManualClock,
+    events::{Recorder, Streams},
+    flow::{Heard, begin},
+    test_dir::TestDir,
+};
+use fuyu_system_base::Caller;
 
 const START: i64 = 1_800_000_000_000;
 const MINUTE: i64 = 60_000;
@@ -25,11 +32,17 @@ impl Shown {
 
 impl DueSink for Shown {
     fn due(&self, owner: &str, due: &Due, notice: &Notice) {
-        self.log.lock().unwrap().push(format!("show {owner} {} {}", due.id, notice.title));
+        self.log
+            .lock()
+            .unwrap()
+            .push(format!("show {owner} {} {}", due.id, notice.title));
     }
 
     fn dismiss(&self, owner: &str, id: &str) {
-        self.log.lock().unwrap().push(format!("dismiss {owner} {id}"));
+        self.log
+            .lock()
+            .unwrap()
+            .push(format!("dismiss {owner} {id}"));
     }
 }
 
@@ -48,7 +61,13 @@ impl Rig {
         let events = Arc::new(Recorder::default());
         let shown = Arc::new(Shown::default());
         let timer = open(&dir, &clock, &events, &shown, false);
-        Self { dir, clock, events, shown, timer }
+        Self {
+            dir,
+            clock,
+            events,
+            shown,
+            timer,
+        }
     }
 
     fn restart(&mut self) {
@@ -92,18 +111,29 @@ fn open(
 fn notice(title: &str) -> Option<Notice> {
     Some(Notice {
         title: title.into(),
-        actions: vec![Action { id: "open".into(), label: "Open".into() }],
+        actions: vec![Action {
+            id: "open".into(),
+            label: "Open".into(),
+        }],
         snooze: true,
         ..Notice::default()
     })
 }
 
 fn at(id: &str, at_ms: i64) -> At {
-    At { id: id.into(), at_ms, notice: None }
+    At {
+        id: id.into(),
+        at_ms,
+        notice: None,
+    }
 }
 
 fn after(id: &str, millis: i64) -> After {
-    After { id: id.into(), millis: millis.unsigned_abs(), notice: None }
+    After {
+        id: id.into(),
+        millis: millis.unsigned_abs(),
+        notice: None,
+    }
 }
 
 #[test]
@@ -140,7 +170,9 @@ fn setting_the_clock_back_does_not_delay_a_countdown_but_setting_it_forward_coun
 #[test]
 fn a_jumped_clock_or_a_new_time_zone_is_told_to_plugins_that_wait() {
     let rig = Rig::new("timer-zone");
-    rig.timer.at("a", at("alarm", START + 600 * MINUTE)).unwrap();
+    rig.timer
+        .at("a", at("alarm", START + 600 * MINUTE))
+        .unwrap();
     rig.timer.step();
     rig.clock.pass(MINUTE);
     rig.timer.step();
@@ -159,8 +191,14 @@ fn a_jumped_clock_or_a_new_time_zone_is_told_to_plugins_that_wait() {
 #[test]
 fn a_slip_that_passed_while_closed_rings_at_start_and_a_stale_one_shows_nothing() {
     let mut rig = Rig::new("timer-restart");
-    let fresh = At { notice: notice("fresh"), ..at("fresh", START + MINUTE) };
-    let mut stale = At { notice: notice("stale"), ..at("stale", START + MINUTE) };
+    let fresh = At {
+        notice: notice("fresh"),
+        ..at("fresh", START + MINUTE)
+    };
+    let mut stale = At {
+        notice: notice("stale"),
+        ..at("stale", START + MINUTE)
+    };
     stale.notice.as_mut().unwrap().expires_after_ms = Some(60_000);
     rig.timer.at("a", fresh).unwrap();
     rig.timer.at("a", stale).unwrap();
@@ -169,7 +207,10 @@ fn a_slip_that_passed_while_closed_rings_at_start_and_a_stale_one_shows_nothing(
     rig.timer.step();
     assert_eq!(rig.shown.take(), ["show a fresh fresh"]);
     let told = rig.events.take();
-    let missed: Vec<bool> = told.iter().map(|one| one.body["missed"].as_bool().unwrap()).collect();
+    let missed: Vec<bool> = told
+        .iter()
+        .map(|one| one.body["missed"].as_bool().unwrap())
+        .collect();
     assert_eq!(missed, [false, true]);
 }
 
@@ -194,7 +235,10 @@ fn what_a_plugin_could_not_hear_is_kept_and_told_once_when_it_is_back() {
     rig.events.refuse(false);
     rig.timer.resume();
     let told = rig.events.take();
-    let seq: Vec<u64> = told.iter().map(|one| one.body["seq"].as_u64().unwrap()).collect();
+    let seq: Vec<u64> = told
+        .iter()
+        .map(|one| one.body["seq"].as_u64().unwrap())
+        .collect();
     assert_eq!(seq, [1, 2]);
     rig.timer.resume();
     rig.restart();
@@ -205,7 +249,15 @@ fn what_a_plugin_could_not_hear_is_kept_and_told_once_when_it_is_back() {
 #[test]
 fn every_rings_once_after_a_sleep_and_is_not_saved() {
     let mut rig = Rig::new("timer-every");
-    rig.timer.every("a", Every { id: "tick".into(), millis: 5_000 }).unwrap();
+    rig.timer
+        .every(
+            "a",
+            Every {
+                id: "tick".into(),
+                millis: 5_000,
+            },
+        )
+        .unwrap();
     assert_eq!(rig.pass(5_000), ["a tick"]);
     assert_eq!(rig.pass(60 * MINUTE), ["a tick"]);
     assert!(rig.pass(4_999).is_empty());
@@ -217,13 +269,25 @@ fn every_rings_once_after_a_sleep_and_is_not_saved() {
 #[test]
 fn a_notice_can_be_snoozed_or_answered_only_while_it_rings() {
     let mut rig = Rig::new("timer-notice");
-    let slip = At { notice: notice("tea"), ..at("tea", START + MINUTE) };
+    let slip = At {
+        notice: notice("tea"),
+        ..at("tea", START + MINUTE)
+    };
     rig.timer.at("a", slip).unwrap();
-    assert_eq!(rig.timer.acted("a", "tea", "open").unwrap_err().code, Code::NotFound);
+    assert_eq!(
+        rig.timer.acted("a", "tea", "open").unwrap_err().code,
+        Code::NotFound
+    );
     rig.pass(MINUTE);
     rig.shown.take();
-    assert_eq!(rig.timer.acted("a", "tea", "nope").unwrap_err().code, Code::Invalid);
-    assert_eq!(rig.timer.acted("b", "tea", "open").unwrap_err().code, Code::NotFound);
+    assert_eq!(
+        rig.timer.acted("a", "tea", "nope").unwrap_err().code,
+        Code::Invalid
+    );
+    assert_eq!(
+        rig.timer.acted("b", "tea", "open").unwrap_err().code,
+        Code::NotFound
+    );
     rig.restart();
     rig.timer.snooze("a", "tea", 300_000).unwrap();
     assert_eq!(rig.shown.take(), ["dismiss a tea"]);
@@ -232,7 +296,10 @@ fn a_notice_can_be_snoozed_or_answered_only_while_it_rings() {
     assert_eq!(rig.shown.take(), ["show a tea tea"]);
     rig.timer.acted("a", "tea", "open").unwrap();
     assert_eq!(rig.events.take()[0].body["action"], "open");
-    assert_eq!(rig.timer.snooze("a", "tea", 1).unwrap_err().code, Code::NotFound);
+    assert_eq!(
+        rig.timer.snooze("a", "tea", 1).unwrap_err().code,
+        Code::NotFound
+    );
 }
 
 #[test]
@@ -244,7 +311,15 @@ fn cancel_replace_and_release_leave_nothing_behind() {
     assert_eq!(rig.pass(MINUTE), ["b x"]);
     assert!(rig.timer.cancel("a", &Cancel { id: "x".into() }).unwrap());
     assert!(!rig.timer.cancel("a", &Cancel { id: "x".into() }).unwrap());
-    rig.timer.at("c", At { notice: notice("n"), ..at("y", START + 2 * MINUTE) }).unwrap();
+    rig.timer
+        .at(
+            "c",
+            At {
+                notice: notice("n"),
+                ..at("y", START + 2 * MINUTE)
+            },
+        )
+        .unwrap();
     rig.pass(MINUTE);
     rig.shown.take();
     rig.timer.release("c").unwrap();
@@ -260,15 +335,47 @@ fn bad_requests_are_refused() {
     invalid(rig.timer.at("a", at("", START)));
     invalid(rig.timer.at("a", at(&"x".repeat(129), START)));
     invalid(rig.timer.after("a", after("long", i64::MAX)));
-    invalid(rig.timer.every("a", Every { id: "fast".into(), millis: 10 }));
-    invalid(rig.timer.at("a", At { notice: notice(""), ..at("untitled", START) }));
-    invalid(rig.timer.cancel("a", &Cancel { id: String::new() }).map(drop));
+    invalid(rig.timer.every(
+        "a",
+        Every {
+            id: "fast".into(),
+            millis: 10,
+        },
+    ));
+    invalid(rig.timer.at(
+        "a",
+        At {
+            notice: notice(""),
+            ..at("untitled", START)
+        },
+    ));
+    invalid(
+        rig.timer
+            .cancel("a", &Cancel { id: String::new() })
+            .map(drop),
+    );
     for n in 0..fuyu_system_base::timer::MAX_TIMERS {
-        rig.timer.every("a", Every { id: n.to_string(), millis: 5_000 }).unwrap();
+        rig.timer
+            .every(
+                "a",
+                Every {
+                    id: n.to_string(),
+                    millis: 5_000,
+                },
+            )
+            .unwrap();
     }
     let full = rig.timer.after("a", after("one-more", 1_000)).unwrap_err();
     assert_eq!(full.code, Code::Busy);
-    rig.timer.every("a", Every { id: "0".into(), millis: 6_000 }).unwrap();
+    rig.timer
+        .every(
+            "a",
+            Every {
+                id: "0".into(),
+                millis: 6_000,
+            },
+        )
+        .unwrap();
     rig.timer.after("b", after("other", 1_000)).unwrap();
 }
 
@@ -309,7 +416,13 @@ fn a_failed_save_leaves_nothing_in_memory() {
     let rig = Rig::new("timer-readonly");
     rig.timer.at("a", at("first", START + MINUTE)).unwrap();
     fs::create_dir(rig.dir.join("timer.json.tmp")).unwrap();
-    assert_eq!(rig.timer.at("a", at("second", START + MINUTE)).unwrap_err().code, Code::Failed);
+    assert_eq!(
+        rig.timer
+            .at("a", at("second", START + MINUTE))
+            .unwrap_err()
+            .code,
+        Code::Failed
+    );
     fs::remove_dir(rig.dir.join("timer.json.tmp")).unwrap();
     assert_eq!(rig.pass(MINUTE), ["a first"]);
 }
@@ -348,18 +461,24 @@ fn the_thread_runs_only_while_there_is_something_to_wait_for() {
 
 #[test]
 fn the_contract_reaches_the_timer_under_the_callers_name() {
-    use fuyu_api::{Caller, Contract, Failure, Parts};
     use fuyu_system_base::timer::TimerV1;
+    use fuyu_system_base::{Contract, Failure, Parts};
     use std::task::{Context, Poll, Waker};
 
     let rig = Rig::new("timer-wire");
     let dir = TestDir::new("timer-wire-service");
     let timer = Arc::new(open(&dir, &rig.clock, &rig.events, &rig.shown, false));
-    let wire = TimerV1::serve(Arc::new(TimerService(timer.clone())));
+    let wire = TimerV1::serve(Arc::new(TimerService {
+        timer: timer.clone(),
+        streams: Streams::default(),
+    }));
     let call = |method: &str, body: &str| {
         let caller = Caller::of(&Arc::from("plugin-a"));
         let mut future = wire.call(caller, method, body.as_bytes().to_vec(), Parts::default());
-        match future.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+        match future
+            .as_mut()
+            .poll(&mut Context::from_waker(Waker::noop()))
+        {
             Poll::Ready(answer) => answer,
             Poll::Pending => panic!("still pending"),
         }
@@ -372,4 +491,41 @@ fn the_contract_reaches_the_timer_under_the_callers_name() {
     assert_eq!(call("cancel", r#"{"id":"x"}"#).unwrap(), b"false");
     let bad = call("every", r#"{"id":"x","millis":1}"#).unwrap_err();
     assert!(bad.is(Failure::BAD_PARAMS));
+}
+
+#[test]
+fn a_ring_waits_for_its_plugin_to_listen_and_then_reaches_only_it() {
+    let dir = TestDir::new("timer-streams");
+    let clock = Arc::new(ManualClock::starting_at(START));
+    let streams = Streams::default();
+    let timer = Arc::new(Timer::new(Setup {
+        file: Some(dir.path().join("timers.json")),
+        clock: clock.clone(),
+        events: Arc::new(streams.clone()),
+        due: Arc::new(Shown::default()),
+        threaded: false,
+        #[cfg(windows)]
+        messages: None,
+    }));
+    let service = TimerService {
+        timer: timer.clone(),
+        streams,
+    };
+    timer.after("a", after("one", 1000)).unwrap();
+    clock.pass(1000);
+    timer.step();
+
+    let (mine, theirs) = (Heard::default(), Heard::default());
+    let mut other = service.due(Caller::of(&Arc::from("b")), theirs.out());
+    assert!(begin(&mut other).is_pending());
+    let mut flow = service.due(Caller::of(&Arc::from("a")), mine.out());
+    assert!(begin(&mut flow).is_pending());
+    assert_eq!(mine.take()[0]["id"], "one");
+    assert!(theirs.take().is_empty());
+
+    drop(flow);
+    timer.after("a", after("two", 1000)).unwrap();
+    clock.pass(1000);
+    timer.step();
+    assert!(mine.take().is_empty());
 }

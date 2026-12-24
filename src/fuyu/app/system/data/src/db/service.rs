@@ -1,11 +1,18 @@
-use fuyu_api::{BoxFuture, Caller, Failure, Out};
+use app_system_base::flow::Flow;
+use fuyu_system_base::{BoxFuture, Caller, Failure, Out};
 use fuyu_system_data::db::{
-    Changes, Close, Db as Contract, Execute, Open, Opened, Page, Query, Transaction,
+    Changed, Changes, Close, Db as Contract, Execute, Open, Opened, Page, Query, Transaction, Watch,
 };
 
 use super::Db;
 
 pub struct DbService(pub Db);
+
+impl DbService {
+    pub fn changed(&self, caller: Caller, watch: Watch, out: Out<Changed>) -> Flow {
+        self.0.changed(&owner(&caller), watch.db, out)
+    }
+}
 
 type Answer<'a, T> = BoxFuture<'a, Result<T, Failure>>;
 

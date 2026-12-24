@@ -7,7 +7,10 @@ use std::{
     time::Duration,
 };
 
-use app_system_base::{Error, Result, oneshot};
+use app_system_base::{
+    Error, Result, oneshot,
+    trace::{Tracer, What, record},
+};
 use bytes::Bytes;
 use fuyu_system_net::net::{Chunk, MAX_RUNNING, Request, Validators};
 use reqwest::{Method, Proxy, Url, header, redirect};
@@ -46,6 +49,7 @@ struct Inner {
     sources: Arc<dyn Sources>,
     proxies: Arc<Proxies>,
     reach: Mutex<Reach>,
+    trace: Tracer,
     clients: Mutex<Clients>,
     running: Mutex<Running>,
     threads: Mutex<Option<Threads>>,
@@ -71,13 +75,14 @@ impl Drop for Ticket {
 }
 
 impl Net {
-    pub fn new(agent: &str, sources: Arc<dyn Sources>) -> Self {
-        Self::with_system(agent, sources, Arc::new(Os::new(agent)))
+    pub fn new(agent: &str, sources: Arc<dyn Sources>, trace: Tracer) -> Self {
+        Self::with_system(agent, sources, trace, Arc::new(Os::new(agent)))
     }
 
     pub fn with_system(
         agent: &str,
         sources: Arc<dyn Sources>,
+        trace: Tracer,
         system: Arc<dyn SystemSource>,
     ) -> Self {
         let inner = Inner {
@@ -85,6 +90,7 @@ impl Net {
             sources,
             proxies: Arc::new(Proxies::new(system)),
             reach: Mutex::default(),
+            trace,
             clients: Mutex::default(),
             running: Mutex::default(),
             threads: Mutex::default(),
@@ -205,6 +211,9 @@ impl Inner {
         let may_be_local = lock(&self.reach).clone().may_be_local(owner, url);
         if !may_be_local {
             guard::check(url)?;
+        }
+        if let Some((host, port)) = url.host_str().zip(url.port_or_known_default()) {
+            record(&self.trace, owner, What::Domain, format!("{host}:{port}"));
         }
         let via = url
             .host_str()

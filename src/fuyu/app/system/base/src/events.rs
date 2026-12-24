@@ -1,6 +1,16 @@
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+};
 
+use fuyu_system_base::Out;
+use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
+
+use crate::{
+    flow::{Flow, hold},
+    subscription::Subscription,
+};
 
 pub trait Events: Send + Sync {
     fn emit(&self, owner: &str, service: &str, event: &str, body: Value) -> bool;
@@ -42,6 +52,64 @@ impl Events for Recorder {
             body,
         });
         true
+    }
+}
+
+type Sink = Arc<dyn Fn(Value) -> bool + Send + Sync>;
+
+#[derive(Default)]
+struct Open {
+    next: u64,
+    sinks: HashMap<(String, String, String), (u64, Sink)>,
+}
+
+#[derive(Clone, Default)]
+pub struct Streams(Arc<Mutex<Open>>);
+
+impl Streams {
+    pub fn listen<T>(
+        &self,
+        owner: &str,
+        service: &str,
+        event: &str,
+        out: Out<T>,
+        ready: impl FnOnce() + Send + 'static,
+    ) -> Flow
+    where
+        T: Serialize + DeserializeOwned + Send + 'static,
+    {
+        let streams = self.clone();
+        let key = (owner.to_owned(), service.to_owned(), event.to_owned());
+        hold(move || {
+            let sink: Sink = Arc::new(move |body| {
+                serde_json::from_value::<T>(body).is_ok_and(|body| out.send(&body).is_ok())
+            });
+            let id = {
+                let mut open = lock(&streams.0);
+                open.next += 1;
+                let id = open.next;
+                open.sinks.insert(key.clone(), (id, sink));
+                id
+            };
+            ready();
+            Ok(Subscription::new(move || {
+                let mut open = lock(&streams.0);
+                if open.sinks.get(&key).is_some_and(|held| held.0 == id) {
+                    open.sinks.remove(&key);
+                }
+            }))
+        })
+    }
+}
+
+impl Events for Streams {
+    fn emit(&self, owner: &str, service: &str, event: &str, body: Value) -> bool {
+        let key = (owner.to_owned(), service.to_owned(), event.to_owned());
+        let sink = lock(&self.0)
+            .sinks
+            .get(&key)
+            .map(|held| Arc::clone(&held.1));
+        sink.is_some_and(|sink| sink(body))
     }
 }
 

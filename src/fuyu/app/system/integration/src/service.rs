@@ -1,4 +1,4 @@
-use fuyu_api::{BoxFuture, Caller, Failure};
+use fuyu_system_base::{BoxFuture, Caller, Failure};
 use fuyu_system_integration::shell::{HideOsd, Open, ShellIntegration as Contract};
 
 use crate::Shell;

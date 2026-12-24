@@ -14,13 +14,16 @@ use std::{
 };
 
 use app_system_base::{
-    Error, Result,
-    events::Events,
-    files, oneshot,
+    Error, Result, files,
+    flow::{Flow, hold},
+    oneshot,
     path::{from_slash, to_slash},
+    subscription::Subscription,
+    trace::{Tracer, What, record},
 };
+use fuyu_system_base::Out;
 use fuyu_system_data::db::{
-    Changed, Changes, MAX_OPEN, MAX_PAGE_ROWS, Open, Opened, PAGE_ROWS, Page, SERVICE, Statement,
+    Changed, Changes, MAX_OPEN, MAX_PAGE_ROWS, Open, Opened, PAGE_ROWS, Page, Statement,
     TableChange,
 };
 
@@ -69,12 +72,13 @@ struct Handle {
 struct Table {
     handles: HashMap<u64, Handle>,
     files: HashMap<Place, (u64, Weak<File>)>,
+    watchers: HashMap<u64, (u64, Arc<Out<Changed>>)>,
 }
 
 struct Inner {
     data_dir: DataDir,
     readable: Readable,
-    events: Arc<dyn Events>,
+    trace: Tracer,
     table: Mutex<Table>,
     next: AtomicU64,
 }
@@ -85,15 +89,15 @@ pub struct Db {
 }
 
 impl Db {
-    pub fn new(data_dir: DataDir, events: Arc<dyn Events>) -> Self {
-        Self::with_readable(data_dir, events, Arc::new(|_| Vec::new()))
+    pub fn new(data_dir: DataDir, trace: Tracer) -> Self {
+        Self::with_readable(data_dir, trace, Arc::new(|_| Vec::new()))
     }
 
-    pub fn with_readable(data_dir: DataDir, events: Arc<dyn Events>, readable: Readable) -> Self {
+    pub fn with_readable(data_dir: DataDir, trace: Tracer, readable: Readable) -> Self {
         let inner = Inner {
             data_dir,
             readable,
-            events,
+            trace,
             table: Mutex::default(),
             next: AtomicU64::new(1),
         };
@@ -151,6 +155,7 @@ impl Db {
         let handle = {
             let mut table = self.inner.lock();
             self.inner.find(&table, owner, db)?;
+            table.watchers.remove(&db);
             table.handles.remove(&db)
         };
         drop(handle);
@@ -167,10 +172,33 @@ impl Db {
                 .map(|(id, _)| *id)
                 .collect();
             ids.iter()
-                .filter_map(|id| table.handles.remove(id))
+                .filter_map(|id| {
+                    table.watchers.remove(id);
+                    table.handles.remove(id)
+                })
                 .collect()
         };
         drop(gone);
+    }
+
+    pub fn changed(&self, owner: &str, db: u64, out: Out<Changed>) -> Flow {
+        let inner = Arc::clone(&self.inner);
+        let owner = owner.to_owned();
+        hold(move || {
+            let id = {
+                let mut table = inner.lock();
+                inner.find(&table, &owner, db)?;
+                let id = inner.next.fetch_add(1, Ordering::SeqCst);
+                table.watchers.insert(db, (id, Arc::new(out)));
+                id
+            };
+            Ok(Subscription::new(move || {
+                let mut table = inner.lock();
+                if table.watchers.get(&db).is_some_and(|held| held.0 == id) {
+                    table.watchers.remove(&db);
+                }
+            }))
+        })
     }
 
     pub async fn execute(&self, owner: &str, db: u64, statement: Statement) -> Result<Changes> {
@@ -330,6 +358,7 @@ impl Db {
             .into_iter()
             .find(|path| files::identity(path).is_ok_and(|known| known.is_same_file(&asked)))
             .ok_or_else(refused)?;
+        record(&self.inner.trace, owner, What::OutsideFile, to_slash(&path));
         Ok(Place {
             path,
             read_only: true,
@@ -356,21 +385,21 @@ impl Inner {
     }
 
     fn tell(&self, key: u64, changes: &[TableChange]) {
-        let listeners: Vec<(u64, String)> = self
-            .lock()
-            .handles
-            .iter()
-            .filter(|(_, handle)| handle.key == key)
-            .map(|(db, handle)| (*db, handle.owner.clone()))
-            .collect();
-        for (db, owner) in listeners {
+        let listeners: Vec<(u64, Arc<Out<Changed>>)> = {
+            let table = self.lock();
+            table
+                .handles
+                .iter()
+                .filter(|(_, handle)| handle.key == key)
+                .filter_map(|(db, _)| Some((*db, Arc::clone(&table.watchers.get(db)?.1))))
+                .collect()
+        };
+        for (db, out) in listeners {
             let changed = Changed {
                 db,
                 tables: changes.to_vec(),
             };
-            if let Ok(body) = serde_json::to_value(changed) {
-                self.events.emit(&owner, SERVICE, "changed", body);
-            }
+            let _ = out.send(&changed);
         }
     }
 }

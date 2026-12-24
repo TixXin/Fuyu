@@ -8,6 +8,7 @@ use app_system_base::{
     Error, Result,
     store::{self, Loaded},
     subscription::Subscription,
+    trace::{Tracer, What, record},
 };
 
 use crate::{
@@ -21,6 +22,7 @@ pub struct Setup {
     pub data_dir: PathBuf,
     pub launcher: Arc<dyn Launcher>,
     pub schemes: Schemes,
+    pub trace: Tracer,
     pub osd: Option<Arc<dyn Osd>>,
 }
 
@@ -34,6 +36,7 @@ struct Inner {
     file: PathBuf,
     launcher: Arc<dyn Launcher>,
     schemes: Schemes,
+    trace: Tracer,
     osd: Option<Arc<dyn Osd>>,
     watch: Mutex<Option<Subscription>>,
     state: Mutex<State>,
@@ -50,6 +53,7 @@ impl Shell {
             file: setup.data_dir.join(STATE_FILE),
             launcher: setup.launcher,
             schemes: setup.schemes,
+            trace: setup.trace,
             osd: setup.osd,
             watch: Mutex::default(),
             state: Mutex::default(),
@@ -64,21 +68,24 @@ impl Shell {
     pub fn system(
         data_dir: PathBuf,
         schemes: Schemes,
+        trace: Tracer,
         messages: Arc<app_system_base::window::Messages>,
     ) -> Self {
         Self::new(Setup {
             data_dir,
             schemes,
+            trace,
             launcher: Arc::new(crate::open::System),
             osd: Some(Arc::new(crate::osd::win::Flyouts::new(messages))),
         })
     }
 
     #[cfg(not(windows))]
-    pub fn system(data_dir: PathBuf, schemes: Schemes) -> Self {
+    pub fn system(data_dir: PathBuf, schemes: Schemes, trace: Tracer) -> Self {
         Self::new(Setup {
             data_dir,
             schemes,
+            trace,
             launcher: Arc::new(crate::open::System),
             osd: None,
         })
@@ -86,7 +93,10 @@ impl Shell {
 
     pub fn open(&self, owner: &str, target: &str) -> Result<()> {
         let declared = (self.inner.schemes)(owner);
-        self.inner.launcher.launch(&parse(target, &declared)?)
+        let parsed = parse(target, &declared)?;
+        self.inner.launcher.launch(&parsed)?;
+        record(&self.inner.trace, owner, What::Program, target);
+        Ok(())
     }
 
     pub fn hide_system_osd(&self, owner: &str, hidden: bool) -> Result<()> {

@@ -12,6 +12,7 @@ pub mod store;
 pub mod subscription;
 pub mod test_dir;
 pub mod timer;
+pub mod trace;
 #[cfg(windows)]
 pub mod window;
 

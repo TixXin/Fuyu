@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use app_system_base::{Code, Result, oneshot::wait, test_dir::TestDir};
+use app_system_base::{Code, Result, oneshot::wait, test_dir::TestDir, trace::silent};
 use fuyu_system_net::net::{Chunk, MAX_RUNNING, Part, Receive, Request, Validators};
 
 use super::*;
@@ -95,7 +95,7 @@ fn reply(socket: &mut TcpStream, status: &str, headers: &str, body: &[u8]) {
 fn net(dir: &TestDir) -> Net {
     let root = dir.path().to_owned();
     let sources = Arc::new(DataFolder(Arc::new(move |owner: &str| root.join(owner))));
-    let net = Net::with_system("fuyu-test", sources, Arc::new(Untouched));
+    let net = Net::with_system("fuyu-test", sources, silent(), Arc::new(Untouched));
     net.set_reach(Reach {
         local: Arc::new(|_| true),
         ..Reach::default()

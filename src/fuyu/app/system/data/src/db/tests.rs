@@ -4,31 +4,41 @@ use std::{
     time::{Duration, Instant},
 };
 
-use app_system_base::{Code, events::Recorder, oneshot::wait, test_dir::TestDir};
+use app_system_base::{
+    Code,
+    flow::{Flow, Heard, begin},
+    oneshot::wait,
+    test_dir::TestDir,
+    trace::silent,
+};
 use fuyu_system_data::db::{Open, Page, Statement, Value};
 
 use super::*;
 
 struct Rig {
     db: Db,
-    events: Arc<Recorder>,
+    heard: Heard,
+    watching: Mutex<Vec<Flow>>,
     dir: TestDir,
 }
 
 fn rig(name: &str) -> Rig {
     let dir = TestDir::new(name);
-    let events = Arc::new(Recorder::default());
     let root = dir.path().to_owned();
-    let db = Db::new(
-        Arc::new(move |owner: &str| root.join(owner)),
-        events.clone(),
-    );
-    Rig { db, events, dir }
+    let db = Db::new(Arc::new(move |owner: &str| root.join(owner)), silent());
+    let (heard, watching) = (Heard::default(), Mutex::default());
+    Rig {
+        db,
+        heard,
+        watching,
+        dir,
+    }
 }
 
 impl Rig {
     fn open(&self, owner: &str, path: &str) -> u64 {
-        self.db
+        let db = self
+            .db
             .open(
                 owner,
                 &Open {
@@ -37,7 +47,11 @@ impl Rig {
                 },
             )
             .unwrap()
-            .db
+            .db;
+        let mut flow = self.db.changed(owner, db, self.heard.out());
+        assert!(begin(&mut flow).is_pending());
+        self.watching.lock().unwrap().push(flow);
+        db
     }
 
     fn run(&self, db: u64, sql: &str, params: Vec<Value>) -> Result<Changes> {
@@ -66,7 +80,7 @@ impl Rig {
             vec![],
         )
         .unwrap();
-        self.events.take();
+        self.heard.take();
         db
     }
 }
@@ -137,16 +151,15 @@ fn a_transaction_is_all_or_nothing_and_only_commits_are_told() {
     let add = |value: &str| statement(ADD, vec![text(value), Value::Null]);
     let failed = wait(rig.db.transaction("a", db, vec![add("one"), add_null()])).unwrap_err();
     assert_eq!(failed.code, Code::Invalid);
-    assert!(rig.events.take().is_empty());
+    assert!(rig.heard.take().is_empty());
     wait(rig.db.transaction("a", db, vec![add("one"), add("two")])).unwrap();
-    let told = rig.events.take();
+    let told = rig.heard.take();
     assert_eq!(told.len(), 1);
-    assert_eq!(told[0].event, "changed");
-    assert_eq!(told[0].body["db"], db);
-    assert_eq!(told[0].body["tables"][0]["rows"], serde_json::json!([1, 2]));
+    assert_eq!(told[0]["db"], db);
+    assert_eq!(told[0]["tables"][0]["rows"], serde_json::json!([1, 2]));
     rig.run(db, "DELETE FROM notes", vec![]).unwrap();
     assert_eq!(
-        rig.events.take()[0].body["tables"][0]["rows"],
+        rig.heard.take()[0]["tables"][0]["rows"],
         serde_json::json!([1, 2])
     );
     let left = rig.pages(db, "SELECT count(*) FROM notes", 0).unwrap();
@@ -178,10 +191,10 @@ fn dropping_and_maintenance_work_and_emptying_a_new_table_is_still_told() {
     rig.run(db, "DROP VIEW seen", vec![]).unwrap();
     rig.run(db, "INSERT INTO notes(text) VALUES ('y')", vec![])
         .unwrap();
-    rig.events.take();
+    rig.heard.take();
     rig.run(db, "DELETE FROM notes", vec![]).unwrap();
     assert_eq!(
-        rig.events.take()[0].body["tables"][0]["rows"],
+        rig.heard.take()[0]["tables"][0]["rows"],
         serde_json::json!([1])
     );
     rig.run(db, "VACUUM", vec![]).unwrap();
@@ -231,14 +244,14 @@ fn handles_on_one_file_share_it_and_only_their_owner_can_use_them() {
     let second = rig.open("a", "./notes.db");
     let theirs = rig.open("b", "notes.db");
     rig.run(db, ADD, vec![text("seen"), Value::Null]).unwrap();
-    let mut told: Vec<(String, u64)> = rig
-        .events
+    let mut told: Vec<u64> = rig
+        .heard
         .take()
         .into_iter()
-        .map(|seen| (seen.owner, seen.body["db"].as_u64().unwrap()))
+        .map(|body| body["db"].as_u64().unwrap())
         .collect();
-    told.sort_by_key(|(_, db)| *db);
-    assert_eq!(told, [("a".into(), db), ("a".into(), second)]);
+    told.sort_unstable();
+    assert_eq!(told, [db, second]);
     assert_eq!(
         wait(rig.db.execute("b", db, statement("SELECT 1", vec![])))
             .unwrap_err()
@@ -272,7 +285,7 @@ fn a_file_outside_the_data_folder_needs_to_be_granted_and_stays_read_only() {
     let granted = shared.clone();
     let db = Db::with_readable(
         Arc::new(move |owner: &str| root.join(owner)),
-        Arc::new(Recorder::default()),
+        silent(),
         Arc::new(move |owner: &str| match owner {
             "a" => vec![granted.clone()],
             _ => Vec::new(),
@@ -420,7 +433,7 @@ fn a_cancelled_statement_is_interrupted_and_the_database_stays_usable() {
 
 #[test]
 fn the_contract_passes_values_through_as_json() {
-    use fuyu_api::{Caller, Contract, Parts};
+    use fuyu_system_base::{Caller, Contract, Parts};
     use fuyu_system_data::db::DbV1;
 
     let rig = rig("db-wire");
@@ -453,4 +466,21 @@ fn the_contract_passes_values_through_as_json() {
     )
     .unwrap_err();
     assert!(missing.is("not-found"));
+}
+
+#[test]
+fn changes_are_heard_only_while_listening_to_an_own_database() {
+    let rig = rig("db-watch");
+    let db = rig.table();
+    let heard = Heard::default();
+    let mut stolen = rig.db.changed("b", db, heard.out());
+    assert!(matches!(begin(&mut stolen), std::task::Poll::Ready(Err(_))));
+    let mut flow = rig.db.changed("a", db, heard.out());
+    assert!(begin(&mut flow).is_pending());
+    rig.run(db, ADD, vec![text("x"), Value::Null]).unwrap();
+    assert_eq!(heard.take().len(), 1);
+    assert!(rig.heard.take().is_empty());
+    drop(flow);
+    rig.run(db, ADD, vec![text("y"), Value::Null]).unwrap();
+    assert!(heard.take().is_empty());
 }
