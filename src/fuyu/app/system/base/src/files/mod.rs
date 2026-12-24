@@ -35,6 +35,23 @@ pub fn identity(path: &Path) -> io::Result<Identity> {
     })
 }
 
+pub fn real(path: &Path) -> io::Result<PathBuf> {
+    fs::canonicalize(path).map(|path| plain(&path))
+}
+
+pub fn same_path(first: &Path, second: &Path) -> bool {
+    if cfg!(windows) {
+        first.to_string_lossy().to_lowercase() == second.to_string_lossy().to_lowercase()
+    } else {
+        first == second
+    }
+}
+
+#[cfg(windows)]
+pub fn opened(handle: std::os::windows::io::RawHandle) -> io::Result<(PathBuf, Identity)> {
+    win::opened(handle).map(|(path, identity)| (plain(&path), identity))
+}
+
 impl Identity {
     pub fn is_same_file(&self, other: &Self) -> bool {
         (self.volume, self.file) == (other.volume, other.file)

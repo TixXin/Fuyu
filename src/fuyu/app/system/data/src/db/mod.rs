@@ -1,4 +1,5 @@
 mod connection;
+mod opened;
 mod service;
 
 use std::{
@@ -340,7 +341,7 @@ impl Db {
         let root = (self.inner.data_dir)(owner);
         create(&root)?;
         let path = files::within(&root, &wanted)?;
-        for side in ["-wal", "-shm", "-journal"] {
+        for side in opened::SIDES {
             let mut name = wanted.clone().into_os_string();
             name.push(side);
             files::within(&root, Path::new(&name))?;
@@ -358,6 +359,7 @@ impl Db {
             .into_iter()
             .find(|path| files::identity(path).is_ok_and(|known| known.is_same_file(&asked)))
             .ok_or_else(refused)?;
+        let path = files::real(&path).map_err(|_| refused())?;
         record(&self.inner.trace, owner, What::OutsideFile, to_slash(&path));
         Ok(Place {
             path,

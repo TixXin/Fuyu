@@ -484,3 +484,47 @@ fn changes_are_heard_only_while_listening_to_an_own_database() {
     rig.run(db, ADD, vec![text("y"), Value::Null]).unwrap();
     assert!(heard.take().is_empty());
 }
+
+#[cfg(windows)]
+fn link_dir(at: &std::path::Path, to: &std::path::Path) {
+    let made = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .args([at, to])
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+}
+
+#[cfg(unix)]
+fn link_dir(at: &std::path::Path, to: &std::path::Path) {
+    std::os::unix::fs::symlink(to, at).unwrap();
+}
+
+#[test]
+fn a_file_swapped_between_the_check_and_the_open_is_not_used() {
+    let dir = TestDir::new("db-swap");
+    let (root, outside) = (dir.path().join("root"), dir.path().join("outside"));
+    fs::create_dir_all(root.join("sub")).unwrap();
+    fs::create_dir_all(&outside).unwrap();
+    let victim = outside.join("notes.db");
+    rusqlite::Connection::open(&victim)
+        .unwrap()
+        .execute_batch("CREATE TABLE seen(x)")
+        .unwrap();
+    let before = fs::read(&victim).unwrap();
+
+    let check =
+        |name: &str| app_system_base::files::within(&root, std::path::Path::new(name)).unwrap();
+    let swapped = check("sub/notes.db");
+    let beside = check("kept.db");
+    fs::remove_dir(root.join("sub")).unwrap();
+    link_dir(&root.join("sub"), &outside);
+    fs::hard_link(&victim, root.join("kept.db-journal")).unwrap();
+
+    for path in [swapped, beside] {
+        let refused = connection::open(Some(&path), false).map(|_| ());
+        assert_eq!(refused.unwrap_err().code, Code::Invalid, "{path:?}");
+    }
+    assert_eq!(fs::read(&victim).unwrap(), before);
+    assert!(!outside.join("notes.db-wal").exists());
+}

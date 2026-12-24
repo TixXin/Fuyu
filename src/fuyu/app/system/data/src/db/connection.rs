@@ -9,7 +9,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use app_system_base::{Error, Result, clock};
+use super::opened;
+use app_system_base::{Error, Result, clock, files};
 use fuyu_system_data::db::{Changes, Page, Statement, TableChange, Value};
 use rusqlite::{
     Connection, ErrorCode, OpenFlags,
@@ -47,21 +48,27 @@ pub struct Store {
 }
 
 pub fn open(path: Option<&Path>, read_only: bool) -> Result<Store> {
-    let connection = match path {
-        Some(path) => {
-            let access = if read_only {
-                OpenFlags::SQLITE_OPEN_READ_ONLY
-            } else {
-                OpenFlags::SQLITE_OPEN_READ_WRITE
-                    | OpenFlags::SQLITE_OPEN_CREATE
-                    | OpenFlags::SQLITE_OPEN_NOFOLLOW
-            };
-            let flags = access | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-            Connection::open_with_flags(path, flags).map_err(sql_error)?
-        }
-        None => Connection::open_in_memory().map_err(sql_error)?,
+    let Some(path) = path else {
+        return prepare(Connection::open_in_memory().map_err(sql_error)?, read_only);
     };
-    prepare(connection, read_only)
+    let access = if read_only {
+        OpenFlags::SQLITE_OPEN_READ_ONLY
+    } else {
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_CREATE
+            | OpenFlags::SQLITE_OPEN_NOFOLLOW
+    };
+    let flags = access | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let connection = Connection::open_with_flags(path, flags).map_err(sql_error)?;
+    opened::confirm(&connection, path, !read_only)?;
+    if !read_only {
+        opened::confirm_sides(path)?;
+    }
+    let store = prepare(connection, read_only)?;
+    if !read_only {
+        opened::confirm_sides(path)?;
+    }
+    Ok(store)
 }
 
 fn prepare(mut connection: Connection, read_only: bool) -> Result<Store> {
@@ -375,6 +382,9 @@ pub fn set_aside(path: &Path) -> Result<PathBuf> {
         name.push(suffix);
         PathBuf::from(name)
     };
+    if !files::real(path).is_ok_and(|real| files::same_path(&real, path)) {
+        return Err(Error::failed("the damaged database moved"));
+    }
     let kept = aside(&format!(".bad-{stamp}"));
     std::fs::rename(path, &kept)
         .map_err(|error| Error::failed(format!("{}: {error}", path.display())))?;
