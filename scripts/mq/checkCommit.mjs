@@ -1,5 +1,7 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
+import { NEXT_DIR, RUST_WORKSPACES } from "../check/rust-roots.mjs";
 import { INTEGRATION_BRANCH, tryGit } from "./settings.mjs";
 import { filesInCommit, staleFiles } from "./syncGuard.mjs";
 
@@ -17,6 +19,23 @@ export function commitBlock({ indexFile, branch, inSequence, env }) {
     `   确实要提交整个暂存区：${WHOLE_INDEX_ENV}=1 git commit …`,
     "",
   ].join("\n");
+}
+
+export function manifestBlock(root, files, run = spawnSync) {
+  if (!files.some((file) => file.startsWith(`${NEXT_DIR}/`) && path.posix.basename(file) === "Cargo.toml")) return null;
+  for (const { name, manifest } of RUST_WORKSPACES) {
+    if (name === "desktop" || !existsSync(path.join(root, manifest))) continue;
+    const result = run("cargo", ["metadata", "--offline", "--no-deps", "--format-version", "1", "--manifest-path", manifest], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, windowsHide: true });
+    if (result.error?.code === "ENOENT") return null;
+    if (result.status === 0) continue;
+    return [
+      "",
+      `✋ ${manifest} 读不出来，提交上去整半边工作区都编不了：`,
+      `${result.stderr?.trim() || result.error?.message || "cargo metadata 没跑成"}`,
+      "",
+    ].join("\n");
+  }
+  return null;
 }
 
 function realDir(dir) {
@@ -48,7 +67,8 @@ export function checkCommit(env = process.env) {
     inSequence: SEQUENCES.some((name) => existsSync(path.join(gitDir, name))),
     env,
   };
-  const block = commitBlock(context) ?? staleFiles(process.cwd(), filesInCommit(process.cwd()));
+  const files = filesInCommit(process.cwd());
+  const block = commitBlock(context) ?? staleFiles(process.cwd(), files) ?? manifestBlock(process.cwd(), files);
   if (block) {
     console.error(block);
     return 1;

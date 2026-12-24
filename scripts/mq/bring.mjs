@@ -1,12 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { RUST_WORKSPACES } from "../check/rust-roots.mjs";
 import { alive } from "../heavy/queue.mjs";
 import { whyHalted } from "./headState.mjs";
 import { pause, retryOnLock, waitForIndex } from "./indexLock.mjs";
 import { INTEGRATION_BRANCH, git, tryGit } from "./settings.mjs";
 
-const CARGO_LOCK = "src/desktop/tauri/Cargo.lock";
+const CARGO_LOCKS = RUST_WORKSPACES.map((workspace) => workspace.lock);
 const LOCK_WAIT = { tries: 60, ms: 5000 };
 const SHOWN = 20;
 
@@ -68,7 +69,8 @@ function move(clone, main, dryRun) {
   }
   const files = list(git(["diff", "--no-renames", "--name-only", "-z", base, head], clone));
   const busy = busyFiles(main, files);
-  const blocking = busy.filter((file) => file !== CARGO_LOCK);
+  const rewritten = busy.filter((file) => CARGO_LOCKS.includes(file) && tryGit(["cat-file", "-e", `HEAD:${file}`], main).ok);
+  const blocking = busy.filter((file) => !rewritten.includes(file));
   if (blocking.length) {
     return refuse(4, `这些文件在主工作区有别人没提交的改动，等它提交了再搬：\n${blocking.slice(0, SHOWN).map((file) => `  ${file}`).join("\n")}`);
   }
@@ -80,7 +82,7 @@ function move(clone, main, dryRun) {
   const taken = tryGit(["fetch", "--quiet", clone, head], main);
   if (!taken.ok) return refuse(1, `主工作区取不到克隆里的提交：${taken.out.trim()}`);
   if (!waitForIndex(main)) return refuse(75, "主工作区的 git 索引一直被占着，过一分钟再试。");
-  if (busy.includes(CARGO_LOCK)) writeFileSync(path.join(main, CARGO_LOCK), `${git(["show", `HEAD:${CARGO_LOCK}`], main)}\n`);
+  for (const lock of rewritten) writeFileSync(path.join(main, lock), `${git(["show", `HEAD:${lock}`], main)}\n`);
   const forward = retryOnLock(() => tryGit(["merge", "--ff-only", "--quiet", head], main));
   if (!forward.ok) return refuse(3, `主工作区刚有变化，没有搬，重跑一次：${forward.out.trim()}`);
   tryGit(["fetch", "--quiet", "origin"], clone);

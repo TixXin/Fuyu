@@ -56,7 +56,7 @@ if (existsSync(notes)) {
   const merged = mergeBetaNotes(betas.map((tag) => readFileSync(`docs/releases/${tag}.md`, "utf8")));
   const since = merged ? betas[0] : base;
   const range = since ? `${since}..HEAD` : "HEAD";
-  const commits = git(["log", "--no-merges", "--format=%h%x1f%s%x1f%b%x1e", range])
+  const commits = git(["log", "--no-merges", "--format=%h%x1f%s%x1f%b%x1e", range, "--", ".", ":(exclude)src/fuyu"])
     .split("\x1e")
     .map((entry) => entry.trim())
     .filter(Boolean)

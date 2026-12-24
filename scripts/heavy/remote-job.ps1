@@ -113,7 +113,7 @@ if (-not (Test-Path (Join-Path $main ".git"))) {
 }
 $exclude = Join-Path $main ".git\info\exclude"
 New-Item -ItemType Directory -Force -Path (Split-Path $exclude) | Out-Null
-foreach ($pattern in @("src-tauri/target", "src/desktop/tauri/target", "src/desktop/tauri/gen")) {
+foreach ($pattern in @("src-tauri/target", "src/desktop/tauri/target", "src/desktop/tauri/gen", "src/fuyu/target", "src/fuyu/app/target")) {
   if (-not (Select-String -Path $exclude -SimpleMatch -Pattern $pattern -Quiet -ErrorAction SilentlyContinue)) {
     Add-Content -Path $exclude -Value $pattern
   }

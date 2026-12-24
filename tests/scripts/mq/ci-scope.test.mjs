@@ -338,7 +338,7 @@ test("ci.yml wires all six scope outputs and check gate bash script matches ever
   );
   assert.match(yml, /\n  mobile:\n    needs: scope\n    if: needs\.scope\.outputs\.mobile == 'true'/);
   assert.match(yml, /cache-dependency-path: src\/mobile\/pnpm-lock\.yaml/);
-  assert.match(yml, /\n  check:\n    if: always\(\)\n    needs: \[scope, docs, frontend, regression, rust, rust-macos, mobile\]/);
+  assert.match(yml, /\n  check:\n    if: always\(\)\n    needs: \[scope, docs, frontend, regression, rust, rust-macos, mobile, next, next-app, next-app-macos\]/);
 
   const bash = findBash();
   if (!bash) return;

@@ -6,6 +6,7 @@ import { mainCheckout, targetDir } from "../build/build-dirs.mjs";
 import { backgroundBuildEnv, lowerPriority } from "../build/build-load.mjs";
 import { pruneMainTarget } from "../build/prune-build-cache.mjs";
 import { CHANGE_BASE_ENV, changesSince } from "../heavy/changeBase.mjs";
+import { nextRuns } from "../check/cargo-manifest.mjs";
 import { checkLandingReleaseNotes } from "../check/check-release-notes.mjs";
 import { readVersion, VERSION_FILES, writeVersion } from "../release/versions.mjs";
 
@@ -141,6 +142,14 @@ function ownEmail() {
   }
 }
 
+function testNext(files) {
+  for (const { manifest, target, picks } of nextRuns(files ?? [], process.cwd())) {
+    const env = { CARGO_TARGET_DIR: path.join(mainCheckout(), target, "agents"), ...backgroundBuildEnv() };
+    if (run(`cargo test --manifest-path ${manifest} ${picks.join(" ")}`, env) !== 0) return 1;
+  }
+  return 0;
+}
+
 function main(args = []) {
   lowerPriority("land-check");
   const light = args.includes("--light");
@@ -191,6 +200,7 @@ function main(args = []) {
     if (run("pnpm check") !== 0) return 1;
     record("check");
   }
+  if (testNext(files) !== 0) return 1;
   if (!rust) {
     console.log("[land-check] no Rust inputs changed; skipping cargo test");
     return 0;

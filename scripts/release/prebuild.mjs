@@ -16,7 +16,7 @@ export const PREBUILD_FILE = join(targetDir(mainCheckout(), PUBLISH_DIR), "prebu
 const LABELS = { windows: "Windows", mac: "macOS" };
 
 const SHIPPED_DOCS = ["docs/releases/", "docs/assets/logo/"];
-export const OUTSIDE_INSTALLER = ["docs/", "tests/", ".claude/"];
+export const OUTSIDE_INSTALLER = ["docs/", "tests/", ".claude/", "src/fuyu/"];
 
 export function shipsInInstaller(path) {
   const clean = path.replaceAll("\\", "/");
