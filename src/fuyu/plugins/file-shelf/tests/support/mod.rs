@@ -9,6 +9,7 @@ use fuyu_system_data::fs::{FakeFs, FsV1};
 use fuyu_system_image::image::{FakeImage, ImageV1};
 use fuyu_system_input::clipboard::{ClipboardV1, FakeClipboard};
 use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
+use serde_json::json;
 
 pub const MANIFEST: &str = include_str!("../../Cargo.toml");
 pub const START: u64 = 1_800_000_000_000;
@@ -45,6 +46,13 @@ impl World {
             .serve::<ClipboardV1>(self.clipboard.clone())
             .serve::<ShellIntegrationV1>(self.shell.clone())
             .serve::<TimerV1>(self.timer.clone())
+    }
+
+    pub fn pinned(&self, files: &[&str]) -> Fake<FileShelf> {
+        let items: Vec<_> = files.iter().enumerate().map(|(at, path)| json!({ "id": format!("f{at}"), "path": path, "pinned": true })).collect();
+        let mut fake = self.fake().state(json!({ "shelf": { "items": items } })).start();
+        fake.show(&page());
+        fake
     }
 
     pub fn holding(&self, files: &[&str]) -> Fake<FileShelf> {

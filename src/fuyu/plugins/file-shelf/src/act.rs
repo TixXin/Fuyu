@@ -279,10 +279,8 @@ impl FileShelf {
                 cx.run(open, |seen| Act::Did(seen, None));
             }
             Act::Folder => {
-                if let Some(item) = targets(self, cx).into_iter().next() {
-                    let open = work::open_folder(cx.service::<FsV1>(), cx.service::<ShellIntegrationV1>(), item.path);
-                    cx.run(open, |seen| Act::Did(seen, None));
-                }
+                let show = work::show_in_folder(cx.service::<FsV1>(), cx.service::<ShellIntegrationV1>(), targets(self, cx));
+                cx.run(show, |seen| Act::Did(seen, None));
             }
             Act::Copy => {
                 let copy = work::copy(cx.service::<FsV1>(), cx.service::<ClipboardV1>(), targets(self, cx));

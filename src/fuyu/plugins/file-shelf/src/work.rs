@@ -12,7 +12,7 @@ use fuyu_system_data::fs::{At, Fs, MAX_STAT, Remove, Rename, Stat};
 use fuyu_system_image::Source;
 use fuyu_system_image::image::{Image, Output, Run, Thumbnail};
 use fuyu_system_input::clipboard::{Clipboard, Content, Write};
-use fuyu_system_integration::shell::{Open, ShellIntegration};
+use fuyu_system_integration::shell::{Open, Reveal, ShellIntegration};
 
 use crate::Act;
 use crate::item::{Item, MAX_IMAGE, Target, name, numbered, parent, stem, within};
@@ -111,9 +111,40 @@ pub async fn open(fs: Arc<dyn Fs>, shell: Arc<dyn ShellIntegration>, items: Vec<
     Seen { found, done }
 }
 
-pub async fn open_folder(fs: Arc<dyn Fs>, shell: Arc<dyn ShellIntegration>, path: String) -> Seen<()> {
-    let folder = parent(&path).to_owned();
-    let done = match look(&*fs, vec![folder.clone()]).await.as_deref() {
+pub async fn show_in_folder(fs: Arc<dyn Fs>, shell: Arc<dyn ShellIntegration>, items: Vec<Item>) -> Seen<()> {
+    let Some(first) = items.first().map(|item| item.path.clone()) else {
+        return Seen { found: Vec::new(), done: Ok(()) };
+    };
+    let Seen { found, done } = present(&*fs, &items).await;
+    let done = match done {
+        Ok(ready) => {
+            let paths = in_few_folders(ready.into_iter().map(|item| item.path));
+            let shown = shell.reveal(Caller::default(), Reveal { paths }).await;
+            shown.map_err(|failure| failed("the files could not be shown in their folder", &failure))
+        }
+        Err(_) => open_folder(&*fs, &*shell, &first).await,
+    };
+    Seen { found, done }
+}
+
+fn in_few_folders(paths: impl Iterator<Item = String>) -> Vec<String> {
+    let mut folders: Vec<String> = Vec::new();
+    paths
+        .filter(|path| {
+            let folder = parent(path);
+            let known = folders.iter().any(|one| one == folder);
+            if !known && folders.len() < MAX_OPENED {
+                folders.push(folder.to_owned());
+                return true;
+            }
+            known
+        })
+        .collect()
+}
+
+async fn open_folder(fs: &dyn Fs, shell: &dyn ShellIntegration, path: &str) -> Result<(), Trouble> {
+    let folder = parent(path).to_owned();
+    match look(fs, vec![folder.clone()]).await.as_deref() {
         Ok([one]) if one.state == State::Present => {
             let opened = shell.open(Caller::default(), Open { target: folder }).await;
             opened.map_err(|failure| failed("a folder could not be opened", &failure))
@@ -121,8 +152,7 @@ pub async fn open_folder(fs: Arc<dyn Fs>, shell: Arc<dyn ShellIntegration>, path
         Ok([one]) if one.state == State::Unreachable => Err(Trouble::Unreachable),
         Ok(_) => Err(Trouble::Missing),
         Err(failure) => Err(failed("a folder could not be looked at", failure)),
-    };
-    Seen { found: Vec::new(), done }
+    }
 }
 
 async fn free(fs: &dyn Fs, folder: &str, stem: &str, ending: &str, from: usize) -> Result<(usize, String), Failure> {

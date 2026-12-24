@@ -189,12 +189,33 @@ fn copying_takes_what_is_there_and_the_path_is_written_the_windows_way() {
 
 #[test]
 fn opening_goes_to_the_system_and_the_folder_opens_even_when_the_file_is_gone() {
-    let world = World::with(&["C:/d/a.txt", "C:/d/b.txt"]);
-    let mut fake = world.holding(&["C:/d/a.txt"]);
-    let id = id_of(&fake, "a.txt");
-    fake.pick_row(&page(), LIST, &[&id], "打开");
-    fake.pick_row(&page(), LIST, &[&id], "打开所在文件夹");
+    let world = World::with(&["C:/d/a.txt"]);
+    let mut fake = world.pinned(&["C:/d/a.txt", "C:/d/gone.txt"]);
+    choose(&mut fake, &["a.txt"], "打开");
+    choose(&mut fake, &["gone.txt"], "打开所在文件夹");
     assert_eq!(world.shell.opened(), ["C:/d/a.txt", "C:/d"]);
+    assert!(world.shell.revealed().is_empty());
+}
+
+#[test]
+fn the_files_that_are_still_there_are_picked_in_their_folder() {
+    let world = World::with(&["C:/d/a.txt", "C:/e/b.txt"]);
+    let mut fake = world.pinned(&["C:/d/a.txt", "C:/e/b.txt", "C:/d/gone.txt"]);
+    choose(&mut fake, &["a.txt", "b.txt", "gone.txt"], "打开所在文件夹");
+    assert_eq!(world.shell.revealed(), [["C:/d/a.txt", "C:/e/b.txt"]]);
+    assert!(world.shell.opened().is_empty());
+}
+
+#[test]
+fn at_most_ten_folders_are_opened_at_once() {
+    let files: Vec<String> = (0..12).map(|at| format!("C:/{at}/{at}.txt")).collect();
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    let world = World::with(&files);
+    let mut fake = world.pinned(&files);
+    let names: Vec<String> = (0..12).map(|at| format!("{at}.txt")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    choose(&mut fake, &names, "打开所在文件夹");
+    assert_eq!(world.shell.revealed()[0].len(), 10);
 }
 
 #[test]
