@@ -1,5 +1,7 @@
 //! Data shared by the plugins about AI agents.
 
+pub mod agents;
+pub mod harness;
 pub mod jump;
 
 use serde::{Deserialize, Serialize};
@@ -43,4 +45,15 @@ pub struct Session {
     pub updated_ms: u64,
     /// The agent closed it.
     pub ended: bool,
+    /// Which agent it is of, as hooks name it, such as `claudeCode`.
+    pub agent: String,
+    /// Where it runs, for going to its window.
+    pub host: jump::Host,
+    /// It runs on another computer.
+    pub remote: bool,
+    /// The address that opens this very conversation in its desktop app; empty when there is none.
+    pub link: String,
+    /// It has waited so long that it no longer counts as at work, though [`Status`] still says
+    /// what it waits for. The plugin that hands the session over decides.
+    pub stale: bool,
 }
