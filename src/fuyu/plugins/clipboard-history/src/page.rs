@@ -1,5 +1,5 @@
 use fuyu_contracts_clipboard::{Kind, Only};
-use fuyu_plugin::view::{
+use fuyu_plugin::view::{SendWhen, 
     Button, Clock, EmptyKind, Icon, IconSource, Size, Tab, Tone, badge, button, column, empty, icon, input, list, row,
     row_item, tabs, text, time_text, toast,
 };
@@ -203,6 +203,7 @@ pub fn page(history: &History, popup: bool, env: &Env) -> Node {
         .placeholder(env.t("page.searchHint"))
         .value(history.screen.query.as_str())
         .autofocus()
+        .send(SendWhen::Every)
         .on(Act::Search);
     blocks.push(search.into());
     blocks.push(filters(history, &book, env));
