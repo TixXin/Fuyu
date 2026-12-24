@@ -1,0 +1,154 @@
+use std::sync::Arc;
+
+use app_kit::{Amount, Tone, icon::IconSource, time_text::Clock};
+use app_shell_core::{
+    arbiter::{
+        attention::Cause,
+        banner::{Banner, Button},
+        lane::Lane,
+    },
+    bar::lanes::Side,
+};
+use app_shell_ui::{Notice, TrailEntry};
+use fuyu_view as view;
+use gpui::SharedString;
+
+pub type Assets<'a> = &'a dyn Fn(&str) -> Option<Arc<[u8]>>;
+
+pub fn key(plugin: &str, id: &str) -> SharedString {
+    format!("{plugin}#{id}").into()
+}
+
+fn tone(tone: view::Tone) -> Tone {
+    match tone {
+        view::Tone::Plain => Tone::Plain,
+        view::Tone::Dim => Tone::Dim,
+        view::Tone::Accent => Tone::Accent,
+        view::Tone::Good => Tone::Good,
+        view::Tone::Warn => Tone::Warn,
+        view::Tone::Danger => Tone::Danger,
+        view::Tone::Info => Tone::Info,
+    }
+}
+
+fn lane(level: view::Level) -> Lane {
+    match level {
+        view::Level::Ambient => Lane::Ambient,
+        view::Level::Active => Lane::Ongoing,
+        view::Level::Urgent => Lane::NeedsYou,
+    }
+}
+
+pub fn icon(source: &view::IconSource, assets: Assets) -> Option<IconSource> {
+    match source {
+        view::IconSource::Name(name) => Some(IconSource::Name(name.clone().into())),
+        view::IconSource::Emoji(emoji) => Some(IconSource::Emoji(emoji.clone().into())),
+        view::IconSource::Asset(path) => assets(path).map(IconSource::Svg),
+        view::IconSource::FileType(ending) => Some(IconSource::FileType(ending.clone().into())),
+        view::IconSource::Swatch(color) => u32::from_str_radix(color.trim_start_matches('#'), 16).ok().map(IconSource::Swatch),
+    }
+}
+
+fn clock(clock: &view::Clock) -> Clock {
+    let zone = |zone: &String| (!zone.is_empty()).then(|| SharedString::from(zone.clone()));
+    match clock {
+        view::Clock::Countdown(until) => Clock::Countdown(*until),
+        view::Clock::Elapsed(from) => Clock::Elapsed(*from),
+        view::Clock::Ago(at) => Clock::Ago(*at),
+        view::Clock::At { at, zone: own } => Clock::At { at: *at, zone: zone(own) },
+        view::Clock::Now { zone: own } => Clock::Now { zone: zone(own) },
+        view::Clock::Held(millis) => Clock::Held(*millis),
+    }
+}
+
+fn amount(amount: &view::Amount) -> Amount {
+    match amount {
+        view::Amount::Value(value) => Amount::Value(*value),
+        view::Amount::Span { from, until } => Amount::Span { from: *from, until: *until },
+        view::Amount::Live(_) => Amount::Unknown,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Arrival {
+    pub official: bool,
+    pub at: f64,
+}
+
+fn cause(level: view::Level, arrival: Arrival) -> Cause {
+    match level {
+        view::Level::Urgent => Cause::NeedsAnswer,
+        _ if arrival.official => Cause::UserEvent { at: arrival.at },
+        _ => Cause::Plugin,
+    }
+}
+
+pub fn notice(plugin: &str, id: &str, banner: &view::Banner, arrival: Arrival, assets: Assets) -> Notice {
+    let buttons = banner.buttons.iter().map(|button| Button { action: button.on.0.clone(), label: button.label.clone() }).collect();
+    Notice {
+        banner: Banner {
+            plugin: plugin.to_owned(),
+            id: id.to_owned(),
+            lane: lane(banner.level),
+            cause: cause(banner.level, arrival),
+            stack: None,
+            title: banner.title.clone(),
+            body: banner.body.clone(),
+            icon: None,
+            buttons,
+            has_view: banner.content.is_some(),
+            lasts_ms: (banner.ttl_ms > 0).then_some(banner.ttl_ms as f64),
+        },
+        icon: banner.icon.as_ref().and_then(|source| icon(source, assets)),
+        tone: tone(banner.tone),
+    }
+}
+
+pub fn entry(plugin: &str, id: &str, trail: &view::Trail, rank: u32, page: Option<SharedString>, assets: Assets) -> TrailEntry {
+    TrailEntry {
+        key: key(plugin, id),
+        plugin: plugin.to_owned().into(),
+        name: trail.name.clone().into(),
+        icon: trail.icon.as_ref().and_then(|source| icon(source, assets)),
+        text: trail.text.clone().into(),
+        time: trail.time.as_ref().map(clock),
+        progress: trail.progress.as_ref().map(amount),
+        tone: tone(trail.tone),
+        lane: lane(trail.level),
+        side: match trail.side {
+            view::Side::Left => Side::Left,
+            view::Side::Right => Side::Right,
+        },
+        rank,
+        page: page.filter(|_| trail.on.is_empty()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NONE: Assets<'static> = &|_| None;
+
+    fn caused(level: view::Level, official: bool) -> (Lane, Cause) {
+        let banner = view::Banner { title: "t".into(), level, ..view::Banner::default() };
+        let notice = notice("@a/b", "c", &banner, Arrival { official, at: 5.0 }, NONE);
+        (notice.banner.lane, notice.banner.cause)
+    }
+
+    #[test]
+    fn only_official_plugins_and_urgent_banners_skip_the_quota() {
+        assert_eq!(caused(view::Level::Active, true), (Lane::Ongoing, Cause::UserEvent { at: 5.0 }));
+        assert_eq!(caused(view::Level::Active, false), (Lane::Ongoing, Cause::Plugin));
+        assert_eq!(caused(view::Level::Urgent, false), (Lane::NeedsYou, Cause::NeedsAnswer));
+    }
+
+    #[test]
+    fn a_trail_with_its_own_action_does_not_open_a_page() {
+        let page = Some(SharedString::from("@a/b#p"));
+        let plain = view::Trail { name: "n".into(), ..view::Trail::default() };
+        assert_eq!(entry("@a/b", "c", &plain, 0, page.clone(), NONE).page, page);
+        let pressed = view::Trail { on: view::Action("1".into()), ..plain };
+        assert_eq!(entry("@a/b", "c", &pressed, 0, page, NONE).page, None);
+    }
+}

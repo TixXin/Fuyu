@@ -1,0 +1,166 @@
+use app_kernel::{Kernel, News, Plugin, Status};
+use app_kit::icon::IconSource;
+use app_render::Event;
+use app_shell_ui::{Island, PageEntry, Standing};
+use fuyu_api::{Frame, Point};
+use fuyu_view::{Node, Rows, check_rows};
+use gpui::{AppContext, Context, SharedString, Window};
+
+use super::{
+    assets, convert,
+    bridge::{At, Bridge, Msg},
+};
+
+fn standing(status: &Status) -> Option<Standing> {
+    match status {
+        Status::Off { .. } => None,
+        Status::NotNeeded | Status::Idle | Status::Running => Some(Standing::Ready),
+        Status::Starting | Status::Updating | Status::Waiting { .. } => Some(Standing::Starting),
+        Status::Broken { .. } => Some(Standing::Stuck),
+    }
+}
+
+pub(super) fn first_page(kernel: &Kernel, plugin: &str) -> Option<SharedString> {
+    let plugins = kernel.plugins();
+    let manifest = plugins.iter().find(|one| *one.id == *plugin)?.manifest.as_ref()?;
+    manifest.points.iter().find(|point| point.kind == Point::IslandPage).map(|point| convert::key(plugin, &point.id))
+}
+
+fn opens(url: &str) -> bool {
+    ["https://", "http://", "mailto:"].iter().any(|start| url.starts_with(start))
+}
+
+impl Bridge {
+    pub(super) fn take(&self, msg: Msg, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
+        match msg {
+            Msg::Ready(kernel) => {
+                *self.kernel.borrow_mut() = Some(kernel);
+                self.book(island, cx);
+                self.trails(island, cx);
+                self.banners(island, window, cx);
+            }
+            Msg::News(news) => self.news(news, island, window, cx),
+            Msg::Told { at, event } => self.heard(at, event, cx),
+            Msg::Seen { key, seen } => self.seen(&key, seen, cx),
+            Msg::Drawn { at, tree } => {
+                self.draw(&at, *tree, window, cx);
+                cx.notify();
+            }
+            Msg::Rows { at, list, rows: Rows { from, rows } } => {
+                if let Err(broken) = check_rows(&rows) {
+                    log::warn!("plugins: {} sent wrong rows: {broken}", at.plugin);
+                } else if let Some(view) = self.element(&at) {
+                    cx.update_entity(&view, |page, cx| page.put_rows(&list, from, rows, window, cx));
+                }
+            }
+        }
+    }
+
+    fn news(&self, news: News, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
+        match news {
+            News::Placed { plugin, surface } => self.placed(&At { plugin, surface }, island, window, cx),
+            News::Changed { plugin, surface, list } => {
+                let at = At { plugin, surface };
+                match (list, self.element(&at)) {
+                    (Some(list), Some(view)) => drop(cx.update_entity(&view, |page, cx| page.rows_changed(&list, cx))),
+                    _ if self.shown.borrow().contains(&at) => self.render(at, cx),
+                    _ => {}
+                }
+            }
+            News::Edit { plugin, surface, key, edit } => {
+                if let Some(view) = self.element(&At { plugin, surface }) {
+                    cx.update_entity(&view, |page, cx| page.edit(&key, edit, window, cx));
+                }
+            }
+            News::Plugins => self.book(island, cx),
+            News::Status { plugin, status } => {
+                if matches!(status, Status::Off { .. } | Status::Broken { .. }) {
+                    self.views.borrow_mut().retain(|at, _| at.plugin != plugin);
+                    self.drawn.borrow_mut().retain(|at, _| at.plugin != plugin);
+                    island.plugin_stopped(&plugin, window, cx);
+                }
+                self.book(island, cx);
+            }
+            News::Commands => {}
+            News::Log { plugin, line } => log::debug!("plugins: {plugin}: {line}"),
+            News::Trouble { plugin, detail } => log::warn!("plugins: {}: {detail}", plugin.as_deref().unwrap_or("kernel")),
+        }
+    }
+
+    fn heard(&self, at: At, event: Event, cx: &mut Context<Island>) {
+        let Some(kernel) = self.kernel() else { return };
+        match event {
+            Event::Act(act) => kernel.act(&at.plugin, at.surface, act),
+            Event::Rows { list, from, to } => {
+                let inbox = self.inbox.clone();
+                cx.spawn(async move |_, _| {
+                    let answer = kernel.rows(&at.plugin, at.surface.clone(), list.clone(), from, to).await;
+                    match answer.map(|bytes| serde_json::from_slice(&bytes)) {
+                        Ok(Ok(rows)) => drop(inbox.unbounded_send(Msg::Rows { at, list, rows })),
+                        other => log::warn!("plugins: {} gave no rows: {other:?}", at.plugin),
+                    }
+                })
+                .detach();
+            }
+            Event::Drive { channel, .. } => log::debug!("plugins: {} drives {channel}, which is not wired yet", at.plugin),
+            Event::Link(url) if opens(&url) => cx.open_url(&url),
+            Event::Link(_) => log::warn!("plugins: {} linked to an address that is not opened", at.plugin),
+        }
+    }
+
+    fn render(&self, at: At, cx: &mut Context<Island>) {
+        let Some(kernel) = self.kernel() else { return };
+        let inbox = self.inbox.clone();
+        let (width, height) = self.room.get();
+        let frame = Frame { width, height, dark: true };
+        cx.spawn(async move |_, _| {
+            let answer = kernel.render(&at.plugin, at.surface.clone(), frame).await;
+            match answer.map(|bytes| serde_json::from_slice::<Node>(&bytes)) {
+                Ok(Ok(tree)) => drop(inbox.unbounded_send(Msg::Drawn { at, tree: Box::new(tree) })),
+                other => log::warn!("plugins: {} drew nothing: {other:?}", at.plugin),
+            }
+        })
+        .detach();
+    }
+
+    fn seen(&self, key: &str, seen: bool, cx: &mut Context<Island>) {
+        let (Some(at), Some(kernel)) = (At::of_page(key), self.kernel()) else { return };
+        kernel.visible(&at.plugin, at.surface.clone(), seen);
+        if seen {
+            self.shown.borrow_mut().insert(at.clone());
+            self.render(at, cx);
+        } else {
+            self.shown.borrow_mut().remove(&at);
+        }
+    }
+
+    fn entries(&self, kernel: &Kernel, plugin: &Plugin) -> Vec<PageEntry> {
+        let (Some(standing), Some(manifest)) = (standing(&plugin.status), &plugin.manifest) else { return Vec::new() };
+        let locale = if self.chinese { "zh-CN" } else { "en-US" };
+        let assets = assets::of(kernel, &plugin.id);
+        let picture = |name: &str| {
+            let drawn = name.ends_with(".svg").then(|| assets(name)).flatten();
+            drawn.map_or_else(|| IconSource::Name(SharedString::from(name.to_owned())), IconSource::Svg)
+        };
+        manifest
+            .points
+            .iter()
+            .filter(|point| point.kind == Point::IslandPage)
+            .map(|point| PageEntry {
+                key: convert::key(&plugin.id, &point.id),
+                plugin: plugin.id.to_string().into(),
+                title: point.title.get(locale).to_owned().into(),
+                icon: picture(point.icon.as_deref().unwrap_or(&manifest.icon)),
+                rank: None,
+                height: point.extra.get("height").and_then(serde_json::Value::as_f64),
+                standing,
+            })
+            .collect()
+    }
+
+    fn book(&self, island: &mut Island, cx: &mut Context<Island>) {
+        let Some(kernel) = self.kernel() else { return };
+        let pages = kernel.plugins().iter().flat_map(|plugin| self.entries(&kernel, plugin)).collect();
+        island.set_pages(pages, cx);
+    }
+}

@@ -11,10 +11,18 @@ name = "fuyu"
 path = "src/main.rs"
 
 [dependencies]
+app-kernel.workspace = true
+app-kit.workspace = true
+app-render.workspace = true
 app-sandbox.workspace = true
+app-shell-core.workspace = true
 app-shell-native.workspace = true
+app-shell-ui.workspace = true
+app-system-all.workspace = true
 app-system-base.workspace = true
 futures.workspace = true
+fuyu-api.workspace = true
+fuyu-view.workspace = true
 gpui.workspace = true
 gpui-base.workspace = true
 gpui_platform.workspace = true
@@ -23,6 +31,7 @@ jiff.workspace = true
 log = { workspace = true, features = ["std"] }
 serde.workspace = true
 serde_json.workspace = true
+tokio.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
@@ -42,4 +51,8 @@ windows = { workspace = true, features = [
 libc.workspace = true
 
 [dev-dependencies]
+app-system-machine.workspace = true
+fuyu-system-machine.workspace = true
+gpui = { workspace = true, features = ["test-support"] }
+gpui_platform = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
