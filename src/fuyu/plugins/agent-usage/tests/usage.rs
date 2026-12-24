@@ -105,7 +105,7 @@ fn claude_code_is_asked_first_with_its_hooks_off() {
             .as_deref(),
         Some(br#"{"disableAllHooks":true}"#.as_slice())
     );
-    assert_eq!(run.env.get("CLAUDECODE").map(String::as_str), Some(""));
+    assert!(run.env_remove.iter().any(|name| name == "CLAUDECODE") && !run.env.contains_key("CLAUDECODE"));
     assert_eq!(
         run.env.get("HTTPS_PROXY").map(String::as_str),
         Some("http://127.0.0.1:7890")

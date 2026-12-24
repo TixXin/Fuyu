@@ -117,10 +117,7 @@ pub fn environment(
     proxy: Option<&str>,
     config_dir: Option<&str>,
 ) -> BTreeMap<String, String> {
-    let mut env: BTreeMap<String, String> = SESSION_ENV
-        .iter()
-        .map(|name| ((*name).to_owned(), String::new()))
-        .collect();
+    let mut env = BTreeMap::new();
     if let Some(proxy) = proxy.filter(|_| facts.var("HTTPS_PROXY").is_none()) {
         env.insert("HTTPS_PROXY".to_owned(), proxy.to_owned());
     }
@@ -163,7 +160,7 @@ async fn ask(
             .collect(),
         cwd: Some(facts.temp.clone()),
         env,
-        env_remove: Vec::new(),
+        env_remove: SESSION_ENV.iter().map(|name| (*name).to_owned()).collect(),
         stdin: Some(request()),
         timeout_ms: Some(TIMEOUT_MS),
         max_output: Some(4 * 1024 * 1024),
