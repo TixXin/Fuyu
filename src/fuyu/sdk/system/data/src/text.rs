@@ -26,7 +26,9 @@ pub struct Texts {
 
 /// The pinyin of the Chinese characters of one text, without tones, `v` for `ü`. Everything that
 /// is not a Chinese character is left out, so both are empty for a text without any. A character
-/// with several readings gets its common one.
+/// with several readings gets the one of the word it stands in, as in `yinyue` and `yinhang`, and
+/// its common one outside a known word. Words are known in simplified characters. A rare
+/// character from the CJK extension blocks may be left out too.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Spelling {
