@@ -1,0 +1,152 @@
+use std::{
+    sync::{Mutex, MutexGuard, PoisonError},
+    thread,
+    time::{Duration, Instant},
+};
+
+use app_system_base::{
+    contract::Caller,
+    flow::{Heard, begin},
+    oneshot,
+};
+use fuyu_system_desktop::windows::{Focus, Windows as Contract};
+use serde_json::Value;
+
+use super::*;
+
+#[derive(Default)]
+struct Fake(Mutex<Vec<Window>>);
+
+impl Fake {
+    fn windows(&self) -> MutexGuard<'_, Vec<Window>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Desk for Fake {
+    fn list(&self) -> Result<Vec<Window>> {
+        Ok(self.windows().clone())
+    }
+
+    fn front(&self) -> Option<Window> {
+        self.windows().first().cloned()
+    }
+
+    fn focus(&self, id: u64) -> Result<()> {
+        let found = self.windows().iter().any(|window| window.id == id);
+        found.then_some(()).ok_or_else(|| Error::gone("gone"))
+    }
+}
+
+fn window(id: u64, title: &str) -> Window {
+    Window {
+        id,
+        title: title.into(),
+        app: None,
+        pid: 7,
+        bounds: Bounds::default(),
+        minimized: false,
+        maximized: false,
+    }
+}
+
+fn wait_for(heard: &Heard) -> Vec<Value> {
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(5) {
+        let seen = heard.take();
+        if !seen.is_empty() {
+            return seen;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    Vec::new()
+}
+
+fn stopped(poller: &Poller) -> bool {
+    let start = Instant::now();
+    while poller.is_running() && start.elapsed() < Duration::from_secs(5) {
+        thread::sleep(Duration::from_millis(10));
+    }
+    !poller.is_running()
+}
+
+#[test]
+fn the_front_window_is_told_when_it_changes_and_not_when_it_only_moves() {
+    let fake = Arc::new(Fake::default());
+    let poller = Poller::default();
+    let windows = Arc::new(Windows::new(fake.clone(), None, poller.clone()));
+    let heard = Heard::default();
+    let mut flow = windows.watch_front(heard.out());
+    assert!(begin(&mut flow).is_pending());
+    assert_eq!(heard.take(), [Value::Null]);
+    *fake.windows() = vec![window(1, "a")];
+    assert_eq!(wait_for(&heard)[0]["title"], "a");
+    fake.windows()[0].bounds.x = 500;
+    thread::sleep(FRONT_POLL * 3);
+    assert!(heard.take().is_empty());
+    fake.windows()[0].title = "b".into();
+    let told = wait_for(&heard);
+    assert_eq!(
+        (&told[0]["title"], &told[0]["bounds"]["x"]),
+        (&"b".into(), &500.into())
+    );
+    drop(flow);
+    assert!(stopped(&poller));
+}
+
+#[test]
+fn covered_screens_come_from_whoever_watches_them() {
+    let poller = Poller::default();
+    let covered = Arc::new(Mutex::new(Vec::new()));
+    let theirs = Arc::clone(&covered);
+    let covering: Covering = Arc::new(move || {
+        theirs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    });
+    let windows = Arc::new(Windows::new(
+        Arc::new(Fake::default()),
+        Some(covering),
+        poller.clone(),
+    ));
+    let heard = Heard::default();
+    let mut flow = windows.watch_covered(heard.out());
+    assert!(begin(&mut flow).is_pending());
+    assert_eq!(heard.take(), [Value::Array(Vec::new())]);
+    let screen = Bounds {
+        x: 0,
+        y: 0,
+        width: 1920,
+        height: 1080,
+    };
+    covered
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push(screen);
+    assert_eq!(wait_for(&heard)[0][0]["width"], 1920);
+    let service = WindowsService(windows);
+    let asked = oneshot::wait(service.covered(Caller::default(), ()));
+    assert_eq!(asked.ok(), Some(vec![screen]));
+    drop(flow);
+    assert!(stopped(&poller));
+}
+
+#[test]
+fn without_a_watcher_of_full_screen_it_is_unsupported() {
+    let fake = Arc::new(Fake::default());
+    let windows = Arc::new(Windows::new(fake.clone(), None, Poller::default()));
+    let service = WindowsService(windows.clone());
+    let asked = oneshot::wait(service.covered(Caller::default(), ()));
+    assert_eq!(asked.unwrap_err().code, "unsupported");
+    let mut flow = windows.watch_covered(Heard::default().out());
+    let std::task::Poll::Ready(Err(failure)) = begin(&mut flow) else {
+        panic!("not answered");
+    };
+    assert_eq!(failure.code, "unsupported");
+    *fake.windows() = vec![window(1, "a")];
+    let front = oneshot::wait(service.front(Caller::default(), ()));
+    assert_eq!(front.ok(), Some(Some(window(1, "a"))));
+    let gone = oneshot::wait(service.focus(Caller::default(), Focus { id: 2 }));
+    assert_eq!(gone.unwrap_err().code, "gone");
+}

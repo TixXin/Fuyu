@@ -4,11 +4,15 @@ mod service;
 mod win;
 #[cfg(windows)]
 pub use win::System;
+#[cfg(windows)]
+pub(crate) use win::{cloaked, process_of, program_of};
 
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]
 pub use mac::System;
+#[cfg(target_os = "macos")]
+pub(crate) use mac::{front_process, program};
 
 use std::{sync::Arc, time::Duration};
 

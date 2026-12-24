@@ -35,21 +35,24 @@ impl System {
 
 impl Programs for System {
     fn front(&self) -> Option<App> {
-        let process = front_process()?;
-        let mut path = [0u8; PATH_BYTES];
-        let written = unsafe { proc_pidpath(process, path.as_mut_ptr().cast(), PATH_BYTES as u32) };
-        let written = usize::try_from(written)
-            .ok()
-            .filter(|written| *written > 0)?;
-        let path = String::from_utf8_lossy(&path[..written]);
-        let bundle = path
-            .find(".app/")
-            .map_or(path.as_ref(), |end| &path[..end + 4]);
-        app_at(bundle, process as u32 == std::process::id())
+        front_process().and_then(program)
     }
 }
 
-fn front_process() -> Option<c_int> {
+pub(crate) fn program(process: c_int) -> Option<App> {
+    let mut path = [0u8; PATH_BYTES];
+    let written = unsafe { proc_pidpath(process, path.as_mut_ptr().cast(), PATH_BYTES as u32) };
+    let written = usize::try_from(written)
+        .ok()
+        .filter(|written| *written > 0)?;
+    let path = String::from_utf8_lossy(&path[..written]);
+    let bundle = path
+        .find(".app/")
+        .map_or(path.as_ref(), |end| &path[..end + 4]);
+    app_at(bundle, process as u32 == std::process::id())
+}
+
+pub(crate) fn front_process() -> Option<c_int> {
     unsafe {
         let pool = objc_autoreleasePoolPush();
         let send: unsafe extern "C" fn(Id, Id) -> Id =

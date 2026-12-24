@@ -45,7 +45,7 @@ impl System {
     }
 }
 
-fn program_of(window: HWND) -> Option<App> {
+pub(crate) fn program_of(window: HWND) -> Option<App> {
     let process = process_of(window);
     let app = app_of(process)?;
     if !app.name.eq_ignore_ascii_case(FRAME_HOST) {
@@ -81,7 +81,7 @@ fn takes_input(window: HWND) -> bool {
     }
 }
 
-fn cloaked(window: HWND) -> bool {
+pub(crate) fn cloaked(window: HWND) -> bool {
     let mut hidden = 0u32;
     let size = size_of::<u32>() as u32;
     let asked =
@@ -89,7 +89,7 @@ fn cloaked(window: HWND) -> bool {
     asked.is_ok() && hidden != 0
 }
 
-fn process_of(window: HWND) -> u32 {
+pub(crate) fn process_of(window: HWND) -> u32 {
     let mut process = 0;
     unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
     process

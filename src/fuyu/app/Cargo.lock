@@ -438,6 +438,7 @@ version = "0.1.0"
 dependencies = [
  "app-system-base",
  "fuyu-system-desktop",
+ "objc2-core-foundation",
  "serde_json",
  "windows",
 ]
