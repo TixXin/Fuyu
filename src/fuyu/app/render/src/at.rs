@@ -1,4 +1,4 @@
-use std::{cell::RefCell, collections::{BTreeMap, HashMap}, rc::Rc, sync::Arc};
+use std::{cell::{Cell, RefCell}, collections::{BTreeMap, HashMap}, rc::Rc, sync::Arc};
 
 use app_kit::{Live, form::Form, image_viewer::ImageViewer, input::Input, list::List, textarea::Textarea};
 use fuyu_api::UserAct;
@@ -18,6 +18,7 @@ pub(crate) struct Shared {
     pub drawn: RefCell<Drawn>,
     pub typing: RefCell<BTreeMap<String, Typing>>,
     pub typed: RefCell<Vec<Typed>>,
+    pub unread: Cell<bool>,
 }
 
 #[derive(Default)]
@@ -57,6 +58,10 @@ impl At {
     pub fn act(&self, action: &Action, value: Option<Value>) {
         let (list, row) = self.place();
         self.tell(action, list, row, value);
+    }
+
+    pub fn read(&self) -> bool {
+        !self.shared.unread.get()
     }
 
     pub fn press(&self, action: &Action, seal: &str) {

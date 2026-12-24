@@ -25,6 +25,22 @@ fn typed(cx: &mut VisualTestContext) {
 }
 
 #[gpui::test]
+fn a_button_that_waits_for_reading_is_dead_until_the_page_is_read(cx: &mut TestAppContext) {
+    let (page, told, cx) = show(cx, tree(button("允许").after_reading().on("saved")));
+    cx.press(Role::Button, "允许");
+    page.update(cx, |page, cx| page.set_read(false, cx));
+    cx.press(Role::Button, "允许");
+    assert_eq!(told.take(), [pressed()]);
+    cx.wait(1000);
+    cx.press(Role::Button, "允许");
+    assert!(told.take().is_empty());
+    page.update(cx, |page, cx| page.set_read(true, cx));
+    cx.wait(1000);
+    cx.press(Role::Button, "允许");
+    assert_eq!(told.take(), [pressed()]);
+}
+
+#[gpui::test]
 fn words_reach_the_plugin_before_a_button_clicked_at_once(cx: &mut TestAppContext) {
     let (_, told, cx) = show(cx, tree(button("保存").on("saved")));
     typed(cx);

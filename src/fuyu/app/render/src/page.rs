@@ -18,7 +18,7 @@ pub struct Page {
 
 impl Page {
     pub fn new(send: impl Fn(Event) + 'static) -> Self {
-        let shared = Shared { send: Box::new(send), svgs: RefCell::new(None), pictures: RefCell::new(None), drawn: RefCell::new(Drawn::default()), typing: RefCell::default(), typed: RefCell::default() };
+        let shared = Shared { send: Box::new(send), svgs: RefCell::new(None), pictures: RefCell::new(None), drawn: RefCell::new(Drawn::default()), typing: RefCell::default(), typed: RefCell::default(), unread: Default::default() };
         Self { shared: Rc::new(shared), tree: None, kept: Kept::default(), tallest: TALLEST_LIST }
     }
 
@@ -30,6 +30,17 @@ impl Page {
     pub fn pictures(self, find: impl Fn(&str) -> Option<SharedString> + 'static) -> Self {
         *self.shared.pictures.borrow_mut() = Some(Box::new(find));
         self
+    }
+
+    pub fn unread(self) -> Self {
+        self.shared.unread.set(true);
+        self
+    }
+
+    pub fn set_read(&mut self, read: bool, cx: &mut Context<Self>) {
+        if self.shared.unread.replace(!read) == read {
+            cx.notify();
+        }
     }
 
     pub fn list_height(mut self, tallest: f32) -> Self {

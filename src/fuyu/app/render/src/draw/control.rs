@@ -25,7 +25,7 @@ pub(crate) fn button(made: &view::Button, id: SharedString, at: &At) -> Button {
     .tone(convert::tone(made.tone))
     .size(convert::size(made.size))
     .busy(made.busy)
-    .disabled(made.disabled)
+    .disabled(made.disabled || (made.after_reading && !at.read()))
     .delay(Duration::from_millis(u64::from(made.waits_ms())));
     if at.row.is_none() {
         button = button.shortcut(made.shortcut.clone());
