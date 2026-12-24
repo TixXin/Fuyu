@@ -7,6 +7,7 @@ use std::{
 
 use app_kernel::{Kernel, News};
 use app_render::{Event, Page};
+use app_shell_settings::{PAGE, SettingsPage};
 use app_shell_ui::{Deed, Host, Island, PageEntry};
 use fuyu_api::{Point, Surface, UserAct};
 use fuyu_view::{Action, Node, Rows};
@@ -66,6 +67,7 @@ pub struct Bridge {
     pub(super) drawn: RefCell<HashMap<At, u64>>,
     pub(super) presses: RefCell<HashMap<SharedString, (At, Action)>>,
     pub(super) room: Cell<(u32, u32)>,
+    pub(super) settings: RefCell<Option<Entity<SettingsPage>>>,
     pub(super) chinese: bool,
 }
 
@@ -81,6 +83,7 @@ impl Bridge {
             drawn: RefCell::default(),
             presses: RefCell::default(),
             room: Cell::new((640, 360)),
+            settings: RefCell::default(),
             chinese,
         };
         (Rc::new(bridge), Teller(inbox))
@@ -130,12 +133,14 @@ impl Bridge {
 impl Host for Bridge {
     fn page(&self, page: &PageEntry, size: Size<Pixels>, _: &mut Window, _: &mut App) -> AnyElement {
         self.room.set((f32::from(size.width).max(0.0) as u32, f32::from(size.height).max(0.0) as u32));
+        let settings = self.settings.borrow().clone().filter(|_| page.key == PAGE);
         let inside = At::of_page(&page.key).and_then(|at| self.element(&at));
         div()
             .id(SharedString::from(format!("plugin-page {}", page.key)))
             .w(size.width)
             .h(size.height)
             .overflow_y_scroll()
+            .children(settings)
             .children(inside)
             .into_any_element()
     }

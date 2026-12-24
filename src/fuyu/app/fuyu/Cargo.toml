@@ -17,6 +17,7 @@ app-render.workspace = true
 app-sandbox.workspace = true
 app-shell-core.workspace = true
 app-shell-native.workspace = true
+app-shell-settings.workspace = true
 app-shell-ui.workspace = true
 app-system-all.workspace = true
 app-system-base.workspace = true

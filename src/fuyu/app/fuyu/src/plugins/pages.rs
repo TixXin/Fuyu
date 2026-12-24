@@ -1,6 +1,7 @@
 use app_kernel::{Kernel, News, Plugin, Status};
-use app_kit::icon::IconSource;
+use app_kit::{Lang, icon::IconSource};
 use app_render::Event;
+use app_shell_settings::{PAGE, SettingsPage, page_entry};
 use app_shell_ui::{Island, PageEntry, Standing};
 use fuyu_api::{Frame, Point};
 use fuyu_view::{Node, Rows, check_rows};
@@ -34,6 +35,7 @@ impl Bridge {
     pub(super) fn take(&self, msg: Msg, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         match msg {
             Msg::Ready(kernel) => {
+                *self.settings.borrow_mut() = Some(cx.new(|cx| SettingsPage::new(kernel.clone(), window, cx)));
                 *self.kernel.borrow_mut() = Some(kernel);
                 self.book(island, cx);
                 self.trails(island, cx);
@@ -41,6 +43,7 @@ impl Bridge {
             }
             Msg::News(news) => self.news(news, island, window, cx),
             Msg::Told { at, event } => self.heard(at, event, cx),
+            Msg::Seen { key, seen } if key == PAGE => self.settings_seen(seen, window, cx),
             Msg::Seen { key, seen } => self.seen(&key, seen, cx),
             Msg::Drawn { at, tree } => {
                 self.draw(&at, *tree, window, cx);
@@ -72,7 +75,10 @@ impl Bridge {
                     cx.update_entity(&view, |page, cx| page.edit(&key, edit, window, cx));
                 }
             }
-            News::Plugins => self.book(island, cx),
+            News::Plugins => {
+                self.book(island, cx);
+                self.settings_seen(true, window, cx);
+            }
             News::Status { plugin, status } => {
                 if matches!(status, Status::Off { .. } | Status::Broken { .. }) {
                     self.views.borrow_mut().retain(|at, _| at.plugin != plugin);
@@ -123,6 +129,13 @@ impl Bridge {
         .detach();
     }
 
+    fn settings_seen(&self, seen: bool, window: &mut Window, cx: &mut Context<Island>) {
+        let settings = self.settings.borrow().clone().filter(|_| seen);
+        if let Some(settings) = settings {
+            cx.update_entity(&settings, |page, cx| page.reload(window, cx));
+        }
+    }
+
     fn seen(&self, key: &str, seen: bool, cx: &mut Context<Island>) {
         let (Some(at), Some(kernel)) = (At::of_page(key), self.kernel()) else { return };
         kernel.visible(&at.plugin, at.surface.clone(), seen);
@@ -160,7 +173,9 @@ impl Bridge {
 
     fn book(&self, island: &mut Island, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
-        let pages = kernel.plugins().iter().flat_map(|plugin| self.entries(&kernel, plugin)).collect();
+        let lang = if self.chinese { Lang::Zh } else { Lang::En };
+        let plugins = kernel.plugins();
+        let pages = plugins.iter().flat_map(|plugin| self.entries(&kernel, plugin)).chain([page_entry(lang)]).collect();
         island.set_pages(pages, cx);
     }
 }
