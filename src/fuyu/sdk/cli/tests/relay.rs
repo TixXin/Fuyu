@@ -73,6 +73,34 @@ fn an_approval_prints_the_bytes_the_app_chose() {
 }
 
 #[test]
+fn a_report_tells_where_the_agent_runs() {
+    let home = Home::new();
+    let (desk, events) = home.open();
+    let kept = [
+        "ORCA_AGENT_SESSION_ID",
+        "ORCA_PANE_KEY",
+        "ORCA_TERMINAL_HANDLE",
+        "WT_SESSION",
+        "TERM_PROGRAM",
+        "TMUX",
+        "VSCODE_GIT_ASKPASS_NODE",
+        "WEZTERM_EXECUTABLE",
+        "WEZTERM_PANE",
+        "CODEX_HOME",
+    ];
+    let mut env: Vec<(&str, &str)> = kept.iter().map(|name| (*name, "set")).collect();
+    env.push(("FUYU_TEST_NOT_KEPT", "secret"));
+    let child = relay_in(&home.0, &["approval", "codex"], "{}", &env);
+    let Event::Card(card) = events.recv_timeout(SOON).unwrap() else { panic!("no card") };
+    assert!(kept.iter().all(|name| card.request.env.get(*name).map(String::as_str) == Some("set")), "{:?}", card.request.env);
+    assert!(!card.request.env.contains_key("FUYU_TEST_NOT_KEPT"));
+    let nearest = card.request.ancestors.first().unwrap();
+    assert!(nearest.pid == std::process::id() && !nearest.name.is_empty(), "{nearest:?}");
+    desk.decide(&card.request.id, &card.digest, Decision::HandBack).unwrap();
+    assert!(quiet(&child.wait_with_output().unwrap()));
+}
+
+#[test]
 fn an_answer_for_a_relay_that_was_stopped_says_nobody_waits() {
     let home = Home::new();
     let (desk, events) = home.open();

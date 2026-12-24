@@ -299,7 +299,7 @@ fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
 }
 
-/// The processes above this one, nearest first, at most eight.
+/// The processes above this one, nearest first, at most twelve.
 pub fn ancestors() -> Vec<Ancestor> {
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
     if snapshot == INVALID_HANDLE_VALUE {
@@ -318,7 +318,7 @@ pub fn ancestors() -> Vec<Ancestor> {
     }
     let mut chain: Vec<Ancestor> = Vec::new();
     let mut current = std::process::id();
-    while chain.len() < 8 {
+    while chain.len() < 12 {
         let Some(&(_, parent, _)) = all.iter().find(|(id, _, _)| *id == current) else { break };
         let Some((pid, _, name)) = all.iter().find(|(id, _, _)| *id == parent) else { break };
         if *pid == 0 || chain.iter().any(|seen| seen.pid == *pid) {
