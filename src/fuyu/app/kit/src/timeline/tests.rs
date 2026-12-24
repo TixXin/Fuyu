@@ -112,3 +112,37 @@ fn what_fits_is_never_scrolled_away(cx: &mut TestAppContext) {
     }
     assert!(cx.nodes().iter().any(|node| node.label().is_some_and(|label| label.contains("第 0 件"))));
 }
+
+#[gpui::test]
+fn new_moments_leave_the_reader_where_they_were(cx: &mut TestAppContext) {
+    let day = |ids: std::ops::Range<u64>| TimelineSpec { name: "日程".into(), moments: ids.map(|at| Moment::new(format!("m{at}"), BASE + at * HOUR, format!("第 {at} 件"))).collect(), ..TimelineSpec::default() };
+    let (timeline, _, cx) = drawn(cx, move |_| day(40..120));
+    let top = |cx: &mut VisualTestContext| {
+        cx.redraw();
+        cx.update(|_, cx| {
+            let timeline = timeline.read(cx);
+            let top = timeline.state.logical_scroll_top();
+            let id = timeline.items[top.item_ix..].iter().find_map(|item| if let Item::Moment(at) = item { Some(timeline.spec.moments[*at].id.to_string()) } else { None });
+            (id.expect("a moment is below"), top.offset_in_item)
+        })
+    };
+    let give = |spec: TimelineSpec, cx: &mut VisualTestContext| cx.update(|_, cx| timeline.update(cx, |timeline, cx| timeline.respec(spec, cx)));
+    let scroll = |item_ix, offset: f32, cx: &mut VisualTestContext| cx.update(|_, cx| timeline.read(cx).state.scroll_to(ListOffset { item_ix, offset_in_item: px(offset) }));
+
+    scroll(30, 5.0, cx);
+    let before = top(cx);
+    assert_eq!(before.1, px(5.0));
+    give(day(40..121), cx);
+    assert_eq!(top(cx), before);
+    give(day(0..121), cx);
+    give(day(0..122), cx);
+    assert_eq!(top(cx), before);
+
+    let gone: u64 = before.0[1..].parse().expect("a number");
+    give(day(gone + 1..122), cx);
+    assert_eq!(top(cx).0, format!("m{}", gone + 1));
+    give(day(0..122), cx);
+    scroll(0, 0.0, cx);
+    give(day(0..123), cx);
+    assert_eq!(top(cx), ("m0".to_owned(), px(0.0)));
+}

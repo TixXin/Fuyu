@@ -1,3 +1,4 @@
+mod keep;
 mod lay;
 
 use std::{collections::HashSet, rc::Rc};
@@ -7,6 +8,7 @@ use jiff::tz::TimeZone;
 
 use crate::{button::Button, control::{Draw, Lettered, Ring, even_digits}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, live::{now_ms, wake_in}, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, unit}, time_text::clock::{day_name, hour_minute, named}, words::Word};
 
+use keep::Keep;
 use lay::{Item, Stage, lay, stage, wait};
 
 #[derive(Clone, Default)]
@@ -67,6 +69,7 @@ pub struct Timeline {
     local: TimeZone,
     placed: bool,
     checks: bool,
+    keep: Option<Keep>,
 }
 
 impl EventEmitter<TimelineEvent> for Timeline {}
@@ -85,11 +88,12 @@ const DROP: f32 = 13.0;
 
 impl Timeline {
     pub fn new(spec: TimelineSpec, cx: &mut Context<Self>) -> Self {
-        Self { spec, items: Vec::new(), opened: HashSet::new(), at: None, state: ListState::new(0, ListAlignment::Top, px(SPARE)), tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, local: TimeZone::system(), placed: false, checks: false }
+        Self { spec, items: Vec::new(), opened: HashSet::new(), at: None, state: ListState::new(0, ListAlignment::Top, px(SPARE)), tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, local: TimeZone::system(), placed: false, checks: false, keep: None }
     }
 
     pub fn respec(&mut self, spec: TimelineSpec, cx: &mut Context<Self>) {
         self.placed &= !self.spec.moments.is_empty();
+        self.keep_place();
         self.spec = spec;
         self.items.clear();
         cx.notify();
@@ -107,6 +111,11 @@ impl Timeline {
             let same = if whole { 0 } else { self.items.iter().zip(&new).take_while(|(old, new)| old == new).count() };
             self.state.splice(same..old, new.len() - same);
             self.items = new;
+        }
+        if self.placed {
+            self.go_back();
+        } else {
+            self.keep = None;
         }
         if !self.placed && !self.items.is_empty() {
             self.placed = true;
