@@ -588,6 +588,11 @@ impl Shared {
         } else {
             self.store.forget(&self.kept(id, "")).await;
             folders.extend([self.data(id), self.kept(id, ""), self.snapshots(id)]);
+            let log = self.log_of(id);
+            for path in [log.with_extension("old.log"), log] {
+                self.store.forget(&path).await;
+                folders.push(path);
+            }
         }
         let trash = self.trash();
         let left = blocking(move || {

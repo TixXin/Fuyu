@@ -97,6 +97,8 @@ impl Unit {
         };
         let (tx, run) = (self.tx.clone(), self.run);
         let ears = Arc::new(Ears {
+            plugin: Arc::clone(&self.id),
+            trail: self.shared.trail.clone(),
             tx: tx.clone(),
             run,
         });

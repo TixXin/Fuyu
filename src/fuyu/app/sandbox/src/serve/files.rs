@@ -70,7 +70,12 @@ fn change(wasi: &Wasi, dir: u32, path: &str) -> Result<PathBuf, u32> {
     let allowed = wasi.during("look at", place.display().to_string(), || {
         may_change(&wasi.data, &place)
     });
-    if allowed { Ok(place) } else { Err(ACCES) }
+    if allowed {
+        wasi.opens(&place);
+        Ok(place)
+    } else {
+        Err(ACCES)
+    }
 }
 
 fn nanos(time: IoResult<SystemTime>) -> u64 {
@@ -192,6 +197,7 @@ fn open(view: &mut View<'_>, ask: &Opening) -> Option<u32> {
         });
     match result {
         Ok(handle) => {
+            view.wasi.opens(&place);
             let fd = view.wasi.open(handle);
             view.put32(ask.out, fd)?;
             Some(OK)

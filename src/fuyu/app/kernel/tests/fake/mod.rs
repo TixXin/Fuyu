@@ -147,6 +147,14 @@ impl Fakes {
             .count()
     }
 
+    pub fn opened(&self, plugin: &str, path: &str) {
+        let copies = lock(&self.copies);
+        let of = copies.iter().filter(|(id, _)| &**id == plugin);
+        for copy in of.filter_map(|(_, copy)| copy.upgrade()) {
+            copy.hears.opened(path.to_owned());
+        }
+    }
+
     pub fn end(&self, plugin: &str, ending: &Ending) {
         let copies: Vec<Arc<Copy>> = lock(&self.copies)
             .iter()

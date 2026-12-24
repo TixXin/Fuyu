@@ -15,7 +15,9 @@ use std::{
 use app_kernel::{Ending, Fault, Hears};
 
 use crate::{
-    frame::{ANSWER, BYE, ENDED, Frame, GONE, HELLO, LOAD, LOG, OVERSIZE, PIECE, STOP, TURN},
+    frame::{
+        ANSWER, BYE, ENDED, Frame, GONE, HELLO, LOAD, LOG, OPENED, OVERSIZE, PIECE, STOP, TURN,
+    },
     leftover::Alive,
     lock,
     serve::{Gone, Hello, Load, Why},
@@ -207,6 +209,7 @@ impl Lane {
         match frame.op {
             PIECE => hears.answer(frame.bytes, false),
             ANSWER => hears.answer(frame.bytes, true),
+            OPENED => hears.opened(String::from_utf8_lossy(&frame.bytes).into_owned()),
             LOG => {
                 let line = String::from_utf8_lossy(&frame.bytes).into_owned();
                 drop(self.logs.send((hears, line)));

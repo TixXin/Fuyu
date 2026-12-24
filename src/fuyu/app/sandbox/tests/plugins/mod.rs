@@ -127,3 +127,21 @@ pub const ODD_IMPORT: &str = r#"(module
   (func (export "fuyu_buffer") (param i32) (result i32) (i32.const 1024))
   (func (export "fuyu_turn") (param $length i32) (result i64)
     (call $odd) (i64.const 0)))"#;
+
+pub fn reads(path: &str) -> String {
+    format!(
+        r#"(module
+  (import "wasi_snapshot_preview1" "path_open"
+    (func $open (param i32 i32 i32 i32 i32 i64 i64 i32 i32) (result i32)))
+  (memory (export "memory") 2)
+  (data (i32.const 16) "[0]")
+  (data (i32.const 64) "{path}")
+  (func (export "fuyu_buffer") (param i32) (result i32) (i32.const 1024))
+  (func (export "fuyu_turn") (param i32) (result i64)
+    (i32.store8 (i32.const 17) (i32.add (i32.const 48)
+      (call $open (i32.const 3) (i32.const 1) (i32.const 64) (i32.const {length})
+        (i32.const 0) (i64.const 2) (i64.const 0) (i32.const 0) (i32.const 32))))
+    (i64.or (i64.shl (i64.const 16) (i64.const 32)) (i64.const 3))))"#,
+        length = path.len()
+    )
+}

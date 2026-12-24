@@ -29,6 +29,7 @@ use crate::{
     runner::Runner,
     store::Store,
     system::{Sourced, Systems},
+    trail::Trail,
     unit::{Incoming, Msg},
 };
 
@@ -59,7 +60,8 @@ pub(crate) struct Shared {
     pub fallback: BTreeSet<String>,
     pub hub: Hub,
     pub board: Board,
-    pub store: Store,
+    pub store: Arc<Store>,
+    pub trail: Trail,
     pub systems: Mutex<Systems>,
     pub book: Mutex<Book>,
     pub runtime: Handle,
@@ -88,7 +90,24 @@ enum Provider {
 }
 
 impl Shared {
+    pub fn log_of(&self, plugin: &str) -> PathBuf {
+        self.home.join("logs").join(format!("{plugin}.log"))
+    }
+
     pub fn tell(&self, news: News) {
+        let line = match &news {
+            News::Log { plugin, line } => Some((plugin, line)),
+            News::Trouble {
+                plugin: Some(plugin),
+                detail,
+            } => Some((plugin, detail)),
+            _ => None,
+        };
+        if let Some((plugin, line)) = line {
+            let now = jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S%.3f");
+            self.store
+                .append(self.log_of(plugin), &format!("{now} {line}"));
+        }
         (self.tells)(news);
     }
 

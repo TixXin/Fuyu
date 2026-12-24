@@ -29,6 +29,7 @@ pub enum Ending {
 pub trait Hears: Send + Sync + 'static {
     fn answer(&self, bytes: Vec<u8>, last: bool);
     fn log(&self, line: String);
+    fn opened(&self, path: String);
     fn ended(&self, ending: Ending);
 }
 

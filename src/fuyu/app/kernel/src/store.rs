@@ -12,10 +12,15 @@ use crate::{files, lock};
 
 const AFTER_FAILURE: Duration = Duration::from_secs(30);
 
+const LOG_LIMIT: u64 = 128 << 10;
+
 type Complains = Arc<dyn Fn(&Path, &io::Error) + Send + Sync>;
+type Late = Arc<dyn Fn() -> Option<Vec<u8>> + Send + Sync>;
 
 struct Inner {
     pending: Mutex<HashMap<PathBuf, Arc<Vec<u8>>>>,
+    late: Mutex<HashMap<PathBuf, Late>>,
+    lines: Mutex<HashMap<PathBuf, String>>,
     bell: Notify,
     writing: tokio::sync::Mutex<()>,
     complains: Complains,
@@ -36,6 +41,8 @@ impl Store {
     pub fn new(after: Duration, complains: Complains) -> Self {
         let inner = Arc::new(Inner {
             pending: Mutex::default(),
+            late: Mutex::default(),
+            lines: Mutex::default(),
             bell: Notify::new(),
             writing: tokio::sync::Mutex::new(()),
             complains,
@@ -61,6 +68,21 @@ impl Store {
         self.inner.bell.notify_one();
     }
 
+    pub fn later(&self, path: PathBuf, make: impl Fn() -> Option<Vec<u8>> + Send + Sync + 'static) {
+        lock(&self.inner.late).insert(path, Arc::new(make));
+        self.inner.bell.notify_one();
+    }
+
+    pub fn append(&self, path: PathBuf, line: &str) {
+        let mut lines = lock(&self.inner.lines);
+        let waiting = lines.entry(path).or_default();
+        if waiting.len() as u64 <= LOG_LIMIT {
+            waiting.push_str(line);
+            waiting.push('\n');
+        }
+        self.inner.bell.notify_one();
+    }
+
     pub fn read(&self, path: &Path) -> io::Result<Option<Vec<u8>>> {
         if let Some(bytes) = lock(&self.inner.pending).get(path) {
             return Ok(Some(bytes.to_vec()));
@@ -75,20 +97,48 @@ impl Store {
     pub async fn forget(&self, folder: &Path) {
         let _one_at_a_time = self.inner.writing.lock().await;
         lock(&self.inner.pending).retain(|path, _| !path.starts_with(folder));
+        lock(&self.inner.late).retain(|path, _| !path.starts_with(folder));
+        lock(&self.inner.lines).retain(|path, _| !path.starts_with(folder));
     }
+}
+
+fn append(path: &Path, text: &str) -> io::Result<()> {
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    if std::fs::metadata(path).is_ok_and(|meta| meta.len() > LOG_LIMIT) {
+        std::fs::rename(path, path.with_extension("old.log"))?;
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
+    io::Write::write_all(&mut file, text.as_bytes())
 }
 
 async fn flush(inner: &Arc<Inner>) -> bool {
     let _one_at_a_time = inner.writing.lock().await;
+    let late = std::mem::take(&mut *lock(&inner.late));
+    for (path, make) in late {
+        if let Some(bytes) = make() {
+            lock(&inner.pending).insert(path, Arc::new(bytes));
+        }
+    }
+    let lines = std::mem::take(&mut *lock(&inner.lines));
     let all: Vec<(PathBuf, Arc<Vec<u8>>)> = lock(&inner.pending)
         .iter()
         .map(|(path, bytes)| (path.clone(), Arc::clone(bytes)))
         .collect();
-    if all.is_empty() {
+    if all.is_empty() && lines.is_empty() {
         return true;
     }
     let inner = Arc::clone(inner);
     let work = tokio::task::spawn_blocking(move || {
+        for (path, text) in lines {
+            if let Err(error) = append(&path, &text) {
+                (inner.complains)(&path, &error);
+            }
+        }
         let mut whole = true;
         for (path, bytes) in all {
             if let Err(error) = files::write(&path, &bytes) {
@@ -134,6 +184,18 @@ mod tests {
         store.flush().await;
         assert!(*lock(&failed) > 0);
         assert_eq!(store.read(&blocked).unwrap().unwrap(), b"x");
+        let log = home.path().join("logs/a.log");
+        store.append(log.clone(), "one");
+        store.append(log.clone(), "two");
+        store.later(home.path().join("late"), || Some(b"made".to_vec()));
+        store.flush().await;
+        assert_eq!(std::fs::read(&log).unwrap(), b"one\ntwo\n");
+        assert_eq!(std::fs::read(home.path().join("late")).unwrap(), b"made");
+        std::fs::write(&log, vec![b'x'; LOG_LIMIT as usize + 1]).unwrap();
+        store.append(log.clone(), "new");
+        store.flush().await;
+        assert_eq!(std::fs::read(&log).unwrap(), b"new\n");
+        assert!(home.path().join("logs/a.old.log").exists());
         store.forget(home.path()).await;
         assert!(lock(&store.inner.pending).is_empty());
     }

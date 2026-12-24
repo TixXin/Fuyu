@@ -1,7 +1,8 @@
 use std::{
-    collections::HashMap,
+    cell::RefCell,
+    collections::{HashMap, HashSet},
     io::{Read, Seek, SeekFrom, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, LazyLock, Mutex, PoisonError},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -20,6 +21,7 @@ const RIGHTS: u64 = 0x1fff_ffff;
 pub const LINE_LIMIT: usize = 8 << 10;
 const LOG_LIMIT: usize = 256 << 10;
 const LOG_LINES: usize = 1000;
+const OPENED_LIMIT: usize = 10_000;
 const IO_LIMIT: usize = 1 << 20;
 const PIECES: u32 = 1024;
 
@@ -137,6 +139,13 @@ pub struct Wasi {
     pub next: u32,
     pub waiting: Waiting,
     pub stop: Arc<Stop>,
+    opened: Opened,
+}
+
+#[derive(Default)]
+struct Opened {
+    told: RefCell<HashSet<PathBuf>>,
+    new: RefCell<Vec<PathBuf>>,
 }
 
 impl Wasi {
@@ -153,6 +162,7 @@ impl Wasi {
             next: 4,
             waiting,
             stop,
+            opened: Opened::default(),
         }
     }
 
@@ -161,6 +171,35 @@ impl Wasi {
         self.next += 1;
         self.handles.insert(fd, handle);
         fd
+    }
+
+    pub fn opens(&self, place: &Path) {
+        if place.starts_with(&self.data) {
+            return;
+        }
+        let mut told = self.opened.told.borrow_mut();
+        if told.len() >= OPENED_LIMIT {
+            told.clear();
+        }
+        if told.insert(place.to_owned()) {
+            self.opened.new.borrow_mut().push(place.to_owned());
+        }
+    }
+
+    pub fn take_opened(&mut self) -> Vec<String> {
+        self.opened
+            .new
+            .take()
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .map(|path| {
+                if cfg!(windows) {
+                    path.replace('\\', "/")
+                } else {
+                    path
+                }
+            })
+            .collect()
     }
 
     pub fn during<T>(&self, call: &'static str, what: String, work: impl FnOnce() -> T) -> T {

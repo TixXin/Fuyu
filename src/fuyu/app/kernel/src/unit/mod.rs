@@ -25,6 +25,7 @@ use crate::{
     roster::Why,
     runner::{Ending, Hears, Refusal, Running},
     shared::{Shared, UnitHandle},
+    trail::{Did, Trail},
 };
 use pace::Pace;
 
@@ -114,10 +115,7 @@ pub(crate) enum Msg {
         bytes: Vec<u8>,
         last: bool,
     },
-    Log {
-        run: u64,
-        line: String,
-    },
+    Log(String),
     Ended {
         run: u64,
         ending: Ending,
@@ -222,6 +220,8 @@ pub(crate) struct Unit {
 }
 
 struct Ears {
+    plugin: Arc<str>,
+    trail: Trail,
     tx: mpsc::UnboundedSender<Msg>,
     run: u64,
 }
@@ -236,10 +236,11 @@ impl Hears for Ears {
     }
 
     fn log(&self, line: String) {
-        let _ = self.tx.send(Msg::Log {
-            run: self.run,
-            line,
-        });
+        let _ = self.tx.send(Msg::Log(line));
+    }
+
+    fn opened(&self, path: String) {
+        self.trail.note(&self.plugin, Did::OutsideFile, &path);
     }
 
     fn ended(&self, ending: Ending) {
@@ -377,13 +378,9 @@ impl Unit {
             Msg::Room { run } => self.room(run),
             Msg::Launched { run, result } => self.launched(run, result),
             Msg::Answer { run, bytes, last } if run == self.run => self.heard(&bytes, last),
-            Msg::Log { run, line } if run == self.run => self.log(line),
+            Msg::Log(line) => self.log(line),
             Msg::Ended { run, ending } if run == self.run => self.fell(ending),
-            Msg::Reply { .. }
-            | Msg::ReplyPart { .. }
-            | Msg::Answer { .. }
-            | Msg::Log { .. }
-            | Msg::Ended { .. } => {}
+            Msg::Reply { .. } | Msg::ReplyPart { .. } | Msg::Answer { .. } | Msg::Ended { .. } => {}
             Msg::On { package, start } => self.turn_on(package, start),
             Msg::Off { why, done } => self.turn_off(why, done),
             Msg::Rest { patience, done } => self.rest(patience, done),

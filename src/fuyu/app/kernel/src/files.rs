@@ -96,7 +96,7 @@ pub fn discard(path: &Path, trash: &Path) -> Result<()> {
     }
     let aside = trash.join(unused_name());
     rename(path, &aside)?;
-    let _ = fs::remove_dir_all(&aside);
+    let _ = fs::remove_dir_all(&aside).or_else(|_| fs::remove_file(&aside));
     Ok(())
 }
 

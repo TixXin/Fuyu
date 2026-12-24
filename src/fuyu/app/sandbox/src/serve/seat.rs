@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{
     GRACE,
-    frame::{ANSWER, ENDED, Frame, GONE, LOG, PIECE},
+    frame::{ANSWER, ENDED, Frame, GONE, LOG, OPENED, PIECE},
 };
 
 pub struct Seat {
@@ -148,6 +148,13 @@ pub async fn drive(seat: Arc<Seat>, load: Arc<Load>, mut inbox: mpsc::UnboundedR
             .map(Machine::take_lines)
             .unwrap_or_default();
         let panic = panic_in(&lines);
+        for path in machine
+            .as_mut()
+            .map(Machine::take_opened)
+            .unwrap_or_default()
+        {
+            seat.send(OPENED, path.into_bytes());
+        }
         for line in lines {
             seat.say(line);
         }

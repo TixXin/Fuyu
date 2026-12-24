@@ -34,6 +34,10 @@ impl Hears for Ear {
         drop(self.1.send(line));
     }
 
+    fn opened(&self, path: String) {
+        drop(self.1.send(format!("opened: {path}")));
+    }
+
     fn ended(&self, ending: Ending) {
         drop(self.0.send(Heard::Ended(ending)));
     }
@@ -380,4 +384,25 @@ fn the_main_program_is_reopened_after_a_crash_but_not_after_a_goodbye() {
     let folder = tempfile::tempdir().unwrap();
     assert!(watch_over(folder.path(), false));
     assert!(!watch_over(folder.path(), true));
+}
+
+#[tokio::test]
+async fn a_file_outside_the_data_folder_is_reported_once() {
+    let bench = Bench::new();
+    let place = bench.folder.path().join("elsewhere.txt");
+    std::fs::write(&place, "x").unwrap();
+    let path = place.to_string_lossy().replace('\\', "/");
+    let given = if cfg!(windows) {
+        path.clone()
+    } else {
+        format!("disk:{path}")
+    };
+    let mut one = bench.run("@a/reader", &plugins::reads(&given)).await;
+    assert_eq!(one.ask("[]").await, answer("[0]"));
+    assert_eq!(one.ask("[]").await, answer("[0]"));
+    let mut own = bench.run("@a/own", &plugins::reads("missing.txt")).await;
+    own.ask("[]").await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(one.lines.try_recv().unwrap(), format!("opened: {path}"));
+    assert!(one.lines.try_recv().is_err() && own.lines.try_recv().is_err());
 }

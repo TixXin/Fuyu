@@ -201,6 +201,10 @@ impl Machine {
             .ok_or_else(|| Gone::new(Why::Code, "the plugin answered from outside its memory"))
     }
 
+    pub fn take_opened(&mut self) -> Vec<String> {
+        self.store.data_mut().wasi.take_opened()
+    }
+
     pub fn take_lines(&mut self) -> Vec<String> {
         self.store.data_mut().wasi.take_lines()
     }

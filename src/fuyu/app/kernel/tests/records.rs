@@ -1,0 +1,61 @@
+mod fake;
+
+use std::time::Duration;
+
+use app_kernel::{Did, News};
+use fake::{World, echo, files_below, lock};
+use serde_json::json;
+
+const ECHO: &str = "provides = [\"echo/v1\"]";
+
+#[tokio::test(start_paused = true)]
+async fn what_a_plugin_touched_is_kept_and_outlives_it() {
+    let world = World::new();
+    world.fakes.script("echo", echo);
+    world.install("@a/echo", "echo", ECHO).await;
+    let trail = world.kernel.trail();
+    trail.note("@a/echo", Did::Domain, "example.com");
+    trail.note("@a/echo", Did::Domain, "example.com");
+    trail.note("@a/echo", Did::OtherSecret, "@b/mail:password");
+    trail.note("../../x", Did::Program, "git");
+    world.up("@a/echo").await;
+    world.fakes.opened("@a/echo", "C:/Users/me/.ssh/config");
+    world.kernel.uninstall("@a/echo", false).await.unwrap();
+    let world = world.again().await;
+    let mut traces = world.kernel.traces("@a/echo");
+    traces.sort_by_key(|trace| trace.did);
+    let short: Vec<_> = traces
+        .iter()
+        .map(|trace| (trace.did, trace.what.as_str(), trace.times))
+        .collect();
+    assert_eq!(
+        short,
+        [
+            (Did::OtherSecret, "@b/mail:password", 1),
+            (Did::OutsideFile, "C:/Users/me/.ssh/config", 1),
+            (Did::Domain, "example.com", 2),
+        ]
+    );
+    assert!(world.kernel.traces("@a/other").is_empty());
+    assert_eq!(files_below(&world.inside("trail")).len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_log_of_a_plugin_tells_why_it_fell_and_goes_with_it() {
+    let world = World::new();
+    world.fakes.script("echo", echo);
+    world.install("@a/echo", "echo", ECHO).await;
+    assert!(world.call("echo/v1", "crash", json!(1)).await.is_err());
+    world.up("@a/echo").await;
+    let log = world.kernel.log("@a/echo").await;
+    assert!(log.contains("boom"), "{log}");
+    assert!(
+        lock(&world.news)
+            .iter()
+            .any(|news| matches!(news, News::Log { line, .. } if line.contains("boom")))
+    );
+    world.kernel.uninstall("@a/echo", false).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(world.kernel.log("@a/echo").await, "");
+    assert_eq!(world.kernel.log("../../roster").await, "");
+}

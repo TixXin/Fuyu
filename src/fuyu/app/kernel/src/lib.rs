@@ -14,6 +14,7 @@ mod runner;
 mod shared;
 mod store;
 mod system;
+mod trail;
 mod unit;
 mod within;
 
@@ -31,6 +32,7 @@ pub use runner::{
     BATCH_LIMIT, Crowded, Ending, Fault, Hears, Launch, Launching, Refusal, Runner, Running,
 };
 pub use system::{Ctx, Provided};
+pub use trail::{Did, Trace, Trail};
 pub use unit::Status;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

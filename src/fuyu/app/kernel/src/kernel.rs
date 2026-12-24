@@ -31,6 +31,7 @@ use crate::{
     shared::{Book, Shared},
     store::Store,
     system::{Ctx, Systems},
+    trail::{Trace, Trail},
     unit::{Ask, Msg, Question, Status},
     within::within,
 };
@@ -109,7 +110,7 @@ impl Kernel {
         let (roster, loaded) = Roster::load(options.home.join("roster.json"));
         let tells = Arc::clone(&options.tells);
         let complains = Arc::clone(&tells);
-        let store = Store::new(
+        let store = Arc::new(Store::new(
             options.limits.save_after,
             Arc::new(move |path, error| {
                 complains(News::Trouble {
@@ -117,7 +118,8 @@ impl Kernel {
                     detail: format!("{} could not be written: {error}", path.display()),
                 })
             }),
-        );
+        ));
+        let trail = Trail::new(options.home.join("trail"), Arc::clone(&store));
         let shared = Arc::new_cyclic(|me| Shared {
             hub: Hub::new(options.limits.clone()),
             home: options.home,
@@ -129,6 +131,7 @@ impl Kernel {
             fallback: options.fallback,
             board: Board::default(),
             store,
+            trail,
             systems: Mutex::new(Systems::default()),
             book: Mutex::new(Book {
                 roster,
@@ -178,7 +181,9 @@ impl Kernel {
         self.0.finish_interrupted().await;
         let trash = self.0.trash();
         let staging = self.0.packages().join(".staging");
+        let trail = self.0.home.join("trail");
         let _ = tokio::task::spawn_blocking(move || {
+            Trail::forget_old(&trail);
             (
                 std::fs::remove_dir_all(trash),
                 std::fs::remove_dir_all(staging),
@@ -311,6 +316,27 @@ impl Kernel {
         let (id, name): (Arc<str>, _) = (plugin.into(), snapshot.to_owned());
         self.steadily(move |shared| async move { shared.go_back_to(&id, &name).await })
             .await
+    }
+
+    pub fn trail(&self) -> Trail {
+        self.0.trail.clone()
+    }
+
+    pub fn traces(&self, plugin: &str) -> Vec<Trace> {
+        self.0.trail.of(plugin)
+    }
+
+    pub async fn log(&self, plugin: &str) -> String {
+        if !crate::is_plugin_id(plugin) {
+            return String::new();
+        }
+        within(&self.0.runtime, self.0.store.flush()).await;
+        let path = self.0.log_of(plugin);
+        [path.with_extension("old.log"), path]
+            .iter()
+            .filter_map(|path| std::fs::read(path).ok())
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            .collect()
     }
 
     pub fn snapshots(&self, plugin: &str) -> Vec<Snapshot> {
