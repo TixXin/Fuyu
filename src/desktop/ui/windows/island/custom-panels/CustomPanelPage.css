@@ -45,6 +45,11 @@
   scroll-snap-type: x mandatory;
 }
 
+.custom-panel__scroll--tall {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
 .custom-panel--editing .custom-panel__scroll--paged {
   scroll-snap-type: none;
 }
