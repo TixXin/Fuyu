@@ -307,7 +307,7 @@ impl Form {
             }
             Control::Items { items, most, .. } => {
                 let add = self.input(field, window, cx);
-                self.items(Items { key: field.key.clone(), items, most: *most, off, add: Some(add) }, theme, cx)
+                self.items(Items { key: field.key.clone(), name, items, most: *most, off, add: Some(add) }, theme, cx)
             }
             Control::Status { text, tone } => div()
                 .id("control")

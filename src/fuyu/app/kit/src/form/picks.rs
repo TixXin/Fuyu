@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use gpui::{AnyElement, Context, ExternalPaths, Hsla, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder};
+use gpui::{AnyElement, Context, ExternalPaths, Hsla, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, div, prelude::FluentBuilder};
 
 use crate::{button::{Button, ButtonStyle}, calendar_month::{CalendarMonth, Day}, control::{Lettered, Ring}, icon::Icon, popover::Popover, slider::Slider, theme::{Radius, Size, Theme, Tone, best_on, hex, unit}, words::{Lang, Word}};
 
@@ -71,7 +71,7 @@ impl Form {
                     .id(write(made))
                     .role(Role::Button)
                     .aria_label(write(made))
-                    .aria_selected(picked)
+                    .aria_toggled(Toggled::from(picked))
                     .tab_index(0)
                     .size(unit(28.0))
                     .rounded_full()

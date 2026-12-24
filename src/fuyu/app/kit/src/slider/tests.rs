@@ -144,3 +144,9 @@ fn a_notch_of_the_wheel_can_be_its_own_size_and_turned_round(cx: &mut TestAppCon
     cx.wait(250);
     assert_eq!(log.take(), [55_000.0]);
 }
+
+#[gpui::test]
+fn a_blocked_one_says_so(cx: &mut TestAppContext) {
+    let cx = show(cx, |_, _| Slider::new("volume", "音量", 0.0, 100.0, 40.0).disabled(true));
+    assert!(cx.need(Role::Slider, "音量").is_disabled());
+}

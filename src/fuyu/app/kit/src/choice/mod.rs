@@ -96,6 +96,7 @@ impl RenderOnce for Choice {
                 .role(if self.multiple { Role::CheckBox } else { Role::RadioButton })
                 .aria_label(opt.label.clone())
                 .aria_toggled(if on { Toggled::True } else { Toggled::False })
+                .aria_disabled(off)
                 .aria_position_in_set(index + 1)
                 .aria_size_of_set(count)
                 .when(!opt.hint.is_empty(), |made| made.aria_description(opt.hint.clone()))

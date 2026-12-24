@@ -66,3 +66,10 @@ fn in_high_contrast_the_picked_one_has_an_edge(cx: &mut TestAppContext) {
         assert!(cx.edges(Role::RadioButton, "甲").is_empty());
     }
 }
+
+#[gpui::test]
+fn a_blocked_one_says_so(cx: &mut TestAppContext) {
+    let cx = show(cx, |_, _| Choice::new("pick", "挑", [Opt::new("a", "甲")]).disabled(true));
+    assert!(cx.need(Role::RadioGroup, "挑").is_disabled());
+    assert!(cx.need(Role::RadioButton, "甲").is_disabled());
+}

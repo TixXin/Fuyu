@@ -3,9 +3,9 @@ mod pasted;
 use std::rc::Rc;
 
 use gpui::{App, AppContext, Context, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
-use gpui_base::input::{Enter, InputEvent, MoveDown, MoveUp, Paste, Textarea as Editor, TextareaState};
+use gpui_base::input::{Enter, InputAccessibility, InputEvent, MoveDown, MoveUp, Paste, Textarea as Editor, TextareaState};
 
-use crate::{button::Button, control::{Draw, Edged, FADED, Lettered, ring_width}, icon::Icon, image::{Image, Source, Trouble}, input::{Past, SendWhen, keeps_arrows, looks}, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{button::Button, control::{Draw, Edged, FADED, Lettered, ring_width}, icon::Icon, image::{Image, Source, Trouble}, input::{Past, SendWhen, keeps_arrows, looks, shut}, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use pasted::{KeepPicture, Pasted, keep_pictures};
 
@@ -399,6 +399,10 @@ impl Render for Textarea {
             state.set_editor_style(style);
         });
         let off = self.spec.disabled;
+        let shut = off.then(|| {
+            self.state.update(cx, |state, _| state.set_accessibility(InputAccessibility::new(None)));
+            shut(Role::MultilineTextInput, &self.spec.name, &self.spec.placeholder, self.state.read(cx).value())
+        });
         let takes = self.spec.pictures > 0 && !off;
         let focused = self.state.focus_handle(cx).is_focused(window);
         let edge = if focused { colors.focus } else { transparent_black() };
@@ -457,7 +461,10 @@ impl Render for Textarea {
                             }))
                     })
                     .when(!self.pictures.is_empty(), |made| made.child(self.strip(&theme, cx)))
-                    .child(div().w_full().child(Editor::new(&self.state)))
+                    .child(match shut {
+                        Some(shut) => shut.w_full().child(Editor::new(&self.state)).into_any_element(),
+                        None => div().w_full().child(Editor::new(&self.state)).into_any_element(),
+                    })
                     .when_some(after, |made, after| made.child(div().pt(theme.space(Size::S)).child(after(window, cx)))),
             )
             .when_some(words, |made, words| {

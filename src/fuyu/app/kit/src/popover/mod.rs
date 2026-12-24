@@ -3,7 +3,7 @@ use std::{rc::Rc, time::Duration};
 use gpui::{AnyElement, App, Bounds, Context, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, anchored, div, prelude::FluentBuilder};
 use gpui_base::input::Escape;
 
-use crate::{button::Button, control::{Choose, Draw, Ring, plain_key}, popup::{popup, raise, sheet, watch_bounds}, theme::{lively, Radius, Size, Theme, area, layer, pressed_layer, unit}};
+use crate::{button::Button, control::{Choose, Draw, Ring, plain_key}, popup::{give_back, popup, raise, sheet, watch_bounds}, shortcut::on_floor, theme::{lively, Radius, Size, Theme, area, layer, pressed_layer, unit}};
 
 const WIDE: f32 = 320.0;
 
@@ -106,7 +106,9 @@ impl Shown {
         let inside = cx.focus_handle();
         let left = cx.on_focus_out(&inside, window, |this, _, window, cx| {
             if window.focused(cx).is_some() {
-                this.before = None;
+                if !on_floor(window, cx) {
+                    this.before = None;
+                }
                 this.set(false, window, cx);
             }
         });
@@ -133,9 +135,9 @@ impl Shown {
     fn turn(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.open = open;
         if !open {
-            let inner = self.inside.contains_focused(window, cx);
+            let inner = self.inside.contains_focused(window, cx) || on_floor(window, cx);
             if let Some(before) = self.before.take().filter(|_| inner) {
-                window.focus(&before, cx);
+                give_back(before, window, cx);
             }
             self.over.1 = false;
         }

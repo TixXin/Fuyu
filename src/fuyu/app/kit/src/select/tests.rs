@@ -85,10 +85,39 @@ fn typing_narrows_the_list(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn however_it_closes_the_focus_is_on_the_box_again(cx: &mut TestAppContext) {
+    for search in [false, true] {
+        let (_, cx) = select(cx, search);
+        cx.press(Role::ComboBox, "语言");
+        cx.press(Role::ComboBox, "语言");
+        let on_box = cx.update(|window, cx| window.focused(cx));
+        assert!(on_box.is_some());
+        cx.press(Role::ComboBox, "语言");
+        cx.keys("escape");
+        assert_eq!(cx.update(|window, cx| window.focused(cx)), on_box, "escape");
+        cx.press(Role::ComboBox, "语言");
+        cx.simulate_click(gpui::point(gpui::px(340.0), gpui::px(390.0)), gpui::Modifiers::default());
+        assert!(cx.node(Role::ListBoxOption, "English").is_none());
+        assert_eq!(cx.update(|window, cx| window.focused(cx)), on_box, "a click outside");
+        cx.press(Role::ComboBox, "语言");
+        cx.press(Role::ListBoxOption, "English");
+        assert_eq!(cx.update(|window, cx| window.focused(cx)), on_box, "a pick");
+    }
+}
+
+#[gpui::test]
 fn in_high_contrast_the_row_in_hand_has_an_edge(cx: &mut TestAppContext) {
     let spec = crate::testing::strong();
     let (_, cx) = crate::testing::show_as(cx, &spec, |_, _| Select::new("tongue", "语言", tongues()).value("zh"));
     cx.press(Role::ComboBox, "语言");
     assert_eq!(cx.edges(Role::ListBoxOption, "中文"), [Theme::new(&spec).colors.edge_on]);
     assert!(cx.edges(Role::ListBoxOption, "日本語").is_empty());
+}
+
+#[gpui::test]
+fn a_blocked_one_says_so(cx: &mut TestAppContext) {
+    let cx = show(cx, |_, _| Select::new("tongue", "语言", tongues()).disabled(true));
+    let node = cx.need(Role::ComboBox, "语言");
+    assert!(node.is_disabled());
+    assert_eq!(node.is_expanded(), Some(false));
 }

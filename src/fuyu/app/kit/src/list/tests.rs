@@ -447,3 +447,11 @@ fn in_high_contrast_the_picked_row_has_an_edge(cx: &mut TestAppContext) {
     assert_eq!(cx.edges(Role::ListItem, "第 1 行"), [Theme::new(&look).colors.edge_on]);
     assert!(cx.edges(Role::ListItem, "第 0 行").is_empty());
 }
+
+#[gpui::test]
+fn a_tick_says_whether_it_is_on(cx: &mut TestAppContext) {
+    let (_, _, cx) = filled(cx, ListSpec { name: "历史".into(), total: 2, ..ListSpec::default() }, Ways { many: true, ..Ways::default() }, 2);
+    assert_eq!(cx.need(Role::CheckBox, "第 1 行").toggled(), Some(gpui::Toggled::False));
+    cx.press(Role::CheckBox, "第 1 行");
+    assert_eq!(cx.need(Role::CheckBox, "第 1 行").toggled(), Some(gpui::Toggled::True));
+}

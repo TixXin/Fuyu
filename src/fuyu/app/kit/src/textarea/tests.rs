@@ -198,3 +198,11 @@ fn there_can_be_a_limit(cx: &mut TestAppContext) {
     cx.simulate_input("四");
     assert_eq!(cx.update(|_, cx| area.read(cx).text(cx)), "一三二");
 }
+
+#[gpui::test]
+fn a_blocked_one_says_so(cx: &mut TestAppContext) {
+    let (_, _, cx) = area(cx, TextareaSpec { name: "内容".into(), value: "茶".into(), disabled: true, ..TextareaSpec::default() });
+    let node = cx.need(Role::MultilineTextInput, "内容");
+    assert!(node.is_disabled());
+    assert_eq!(node.value(), Some("茶"));
+}

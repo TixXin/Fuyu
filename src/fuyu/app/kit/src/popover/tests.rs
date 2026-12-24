@@ -96,3 +96,42 @@ fn in_the_middle_it_is_held_open_from_outside(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [false]);
     cx.need(Role::Dialog, "详情");
 }
+
+#[gpui::test]
+fn a_click_outside_gives_the_focus_back(cx: &mut TestAppContext) {
+    let (_, cx) = opened(cx, How::Click);
+    cx.keys("tab");
+    let before = cx.update(|window, cx| window.focused(cx));
+    cx.press(Role::Button, "标签");
+    assert_eq!(cx.need(Role::Button, "标签").is_expanded(), Some(true));
+    cx.simulate_click(AWAY, Modifiers::default());
+    assert_eq!(cx.need(Role::Button, "标签").is_expanded(), Some(false));
+    assert_eq!(cx.update(|window, cx| window.focused(cx)), before);
+}
+
+#[gpui::test]
+fn a_button_inside_that_closes_it_gives_the_focus_back(cx: &mut TestAppContext) {
+    let open = std::rc::Rc::new(std::cell::Cell::new(false));
+    let held = std::rc::Rc::clone(&open);
+    let cx = show(cx, move |_, _| {
+        let (inner, told) = (std::rc::Rc::clone(&held), std::rc::Rc::clone(&held));
+        let made = Popover::button("tags", Button::new("open", "标签"), move |_, _| {
+            let inner = std::rc::Rc::clone(&inner);
+            Button::new("done", "好").on_press(move |window, _| {
+                inner.set(false);
+                window.refresh();
+            }).into_any_element()
+        });
+        made.name("标签卡").open(held.get()).on_open(move |open, window, _| {
+            told.set(open);
+            window.refresh();
+        })
+    });
+    cx.keys("tab");
+    let before = cx.update(|window, cx| window.focused(cx));
+    cx.press(Role::Button, "标签");
+    cx.need(Role::Dialog, "标签卡");
+    cx.press(Role::Button, "好");
+    assert!(cx.node(Role::Dialog, "标签卡").is_none());
+    assert_eq!(cx.update(|window, cx| window.focused(cx)), before);
+}

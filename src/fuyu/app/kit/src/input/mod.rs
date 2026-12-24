@@ -2,7 +2,7 @@ mod words;
 
 use std::{cell::Cell, rc::Rc};
 
-use gpui::{AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
+use gpui::{AppContext, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Render, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
 use gpui_base::input::{Escape, Input as Editor, InputAccessibility, InputEditorStyle, InputEvent, InputState, MoveDown, MoveUp};
 
 use crate::{button::Button, control::{Draw, Edged, FADED, Lettered, even_digits, ring_width}, icon::Icon, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
@@ -87,6 +87,16 @@ pub(crate) fn dress(state: &Entity<InputState>, theme: &Theme, name: &SharedStri
         state.set_accessibility(accessibility);
         state.set_editor_style(style);
     });
+}
+
+pub(crate) fn shut(role: Role, name: &SharedString, placeholder: &SharedString, value: SharedString) -> Stateful<Div> {
+    div()
+        .id("shut")
+        .role(role)
+        .aria_label(name.clone())
+        .aria_placeholder(placeholder.clone())
+        .aria_disabled(true)
+        .when(role != Role::PasswordInput, |made| made.aria_value(value))
 }
 
 impl Input {
@@ -318,6 +328,10 @@ impl Render for Input {
         let edge = if bad { colors.danger } else if focused { colors.focus } else { transparent_black() };
         let caps = secret && focused && window.capslock().on;
         let words = self.problem.map(|word| word.shared(theme.lang)).or_else(|| caps.then(|| Word::CapsLock.shared(theme.lang)));
+        let shut = off.then(|| {
+            self.state.update(cx, |state, _| state.set_accessibility(InputAccessibility::new(None)));
+            shut(if secret { Role::PasswordInput } else { Role::TextInput }, &self.spec.name, &self.spec.placeholder, self.state.read(cx).value())
+        });
         let numeric = matches!(self.spec.kind, InputKind::Number | InputKind::Time);
         let (before, after) = (self.spec.before.clone(), self.spec.after.clone());
         let eye = secret.then(|| {
@@ -378,7 +392,10 @@ impl Render for Input {
                     .bg(colors.sunken)
                     .when(off, |made| made.opacity(FADED))
                     .when_some(before, |made, before| made.child(div().flex_none().child(before(window, cx))))
-                    .child(div().flex_1().min_w_0().when(numeric, |made| made.font_features(even_digits())).child(Editor::new(&self.state)))
+                    .child(div().flex_1().min_w_0().when(numeric, |made| made.font_features(even_digits())).child(match shut {
+                        Some(shut) => shut.w_full().child(Editor::new(&self.state)).into_any_element(),
+                        None => Editor::new(&self.state).into_any_element(),
+                    }))
                     .when(caps, |made| made.child(Icon::new("arrow-big-up").size(Size::S).paint(Tone::Warn)))
                     .children(eye)
                     .when(self.spec.kind == InputKind::Number, |made| made.child(self.steppers(&theme, cx)))

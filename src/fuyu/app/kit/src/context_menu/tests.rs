@@ -1,3 +1,5 @@
+use std::{cell::RefCell, rc::Rc};
+
 use gpui::{Modifiers, TestAppContext, VisualTestContext, point, px};
 
 use super::*;
@@ -62,7 +64,7 @@ fn a_tick_stays_open_and_a_shortcut_needs_no_menu(cx: &mut TestAppContext) {
     let (log, cx) = opened(cx, false);
     right_click(cx);
     cx.press(Role::MenuItemCheckBox, "时间");
-    assert_eq!(cx.need(Role::MenuItemCheckBox, "时间").is_selected(), Some(false));
+    assert_eq!(cx.need(Role::MenuItemCheckBox, "时间").toggled(), Some(Toggled::False));
     assert_eq!(log.take(), ["time"]);
     cx.keys("escape ctrl-shift-c");
     assert_eq!(log.take(), ["copy"]);
@@ -93,6 +95,41 @@ fn the_more_button_opens_and_shuts_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn however_it_closes_the_focus_goes_back(cx: &mut TestAppContext) {
+    let away = point(px(340.0), px(390.0));
+    for search in [false, true] {
+        let (_, cx) = opened(cx, search);
+        cx.keys("tab");
+        let before = cx.update(|window, cx| window.focused(cx));
+        cx.keys("shift-f10 escape");
+        assert_eq!(cx.update(|window, cx| window.focused(cx)), before, "escape");
+        cx.keys("shift-f10");
+        cx.simulate_click(away, Modifiers::default());
+        assert!(cx.node(Role::Menu, "条目").is_none());
+        assert_eq!(cx.update(|window, cx| window.focused(cx)), before, "a click outside");
+        right_click(cx);
+        cx.press(Role::MenuItem, "复制");
+        assert_eq!(cx.update(|window, cx| window.focused(cx)), before, "a pick");
+    }
+}
+
+#[gpui::test]
+fn a_click_on_another_button_moves_the_focus_there(cx: &mut TestAppContext) {
+    let cx = show(cx, |_, _| {
+        div()
+            .child(ContextMenu::new("row", |_, _| spec(false), Button::new("target", "一行").on_press(|_, _| {})))
+            .child(div().pt(px(320.0)).child(Button::new("other", "别的").on_press(|_, _| {})))
+    });
+    cx.keys("tab tab");
+    let other = cx.update(|window, cx| window.focused(cx));
+    right_click(cx);
+    cx.need(Role::Menu, "条目");
+    cx.press(Role::Button, "别的");
+    assert!(cx.node(Role::Menu, "条目").is_none());
+    assert_eq!(cx.update(|window, cx| window.focused(cx)), other);
+}
+
+#[gpui::test]
 fn in_high_contrast_the_row_in_hand_has_an_edge(cx: &mut TestAppContext) {
     let theme = crate::testing::strong();
     let (_, cx) = crate::testing::show_as(cx, &theme, |_, _| ContextMenu::new("row", |_, _| spec(false), Button::new("target", "一行").on_press(|_, _| {})));
@@ -101,3 +138,61 @@ fn in_high_contrast_the_row_in_hand_has_an_edge(cx: &mut TestAppContext) {
     assert!(cx.edges(Role::MenuItem, "预览大小").is_empty());
 }
 
+type Opened = (gpui::FocusHandle, gpui::AnyElement);
+
+fn menu_of_rows_gives_back(cx: &mut TestAppContext, draw: impl Fn(&mut Window, &mut gpui::App) -> Opened + 'static) {
+    let kept: Rc<RefCell<Option<gpui::FocusHandle>>> = Rc::default();
+    let given = Rc::clone(&kept);
+    let cx = show(cx, move |window, cx| {
+        let (handle, made) = draw(window, cx);
+        given.replace(Some(handle));
+        div().w(px(300.0)).h(px(200.0)).child(made)
+    });
+    cx.redraw();
+    cx.redraw();
+    let whole = kept.borrow().clone().expect("it was drawn");
+    let ways: [fn(&mut VisualTestContext); 3] = [
+        |cx| cx.keys("escape"),
+        |cx| cx.simulate_click(point(px(340.0), px(390.0)), Modifiers::default()),
+        |cx| cx.press(Role::MenuItem, "复制"),
+    ];
+    for close in ways {
+        cx.simulate_mouse_down(point(px(30.0), px(20.0)), gpui::MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+        cx.need(Role::Menu, "条目");
+        close(cx);
+        cx.run_until_parked();
+        assert!(cx.node(Role::Menu, "条目").is_none());
+        assert_eq!(cx.update(|window, cx| window.focused(cx)).as_ref(), Some(&whole));
+    }
+}
+
+#[gpui::test]
+fn the_menu_of_a_row_gives_the_focus_back_to_its_list(cx: &mut TestAppContext) {
+    use crate::list::{List, ListSpec, Row, Ways};
+    let kept: Rc<RefCell<Option<Entity<List>>>> = Rc::default();
+    menu_of_rows_gives_back(cx, move |_, cx| {
+        let list = kept.borrow_mut().get_or_insert_with(|| cx.new(|cx| {
+            let mut list = List::new(ListSpec { name: "历史".into(), total: 1, ..ListSpec::default() }, cx);
+            list.set_ways(Ways { menu: Some(Rc::new(|_, _, _| spec(false))), ..Ways::default() }, cx);
+            list.put_rows(0, vec![Row { presses: true, ..Row::new("a", "一行") }], cx);
+            list
+        })).clone();
+        (list.focus_handle(cx), list.into_any_element())
+    });
+}
+
+#[gpui::test]
+fn the_menu_of_a_cell_gives_the_focus_back_to_its_grid(cx: &mut TestAppContext) {
+    use crate::{grid::{Grid, GridSpec}, list::{Row, Ways}};
+    let kept: Rc<RefCell<Option<Entity<Grid>>>> = Rc::default();
+    menu_of_rows_gives_back(cx, move |_, cx| {
+        let grid = kept.borrow_mut().get_or_insert_with(|| cx.new(|cx| {
+            let mut grid = Grid::new(GridSpec { name: "截图".into(), total: 1, ..GridSpec::default() }, cx);
+            grid.set_ways(Ways { menu: Some(Rc::new(|_, _, _| spec(false))), ..Ways::default() }, cx);
+            grid.put_rows(0, vec![Row { presses: true, ..Row::new("a", "一张") }], cx);
+            grid
+        })).clone();
+        (grid.focus_handle(cx), grid.into_any_element())
+    });
+}

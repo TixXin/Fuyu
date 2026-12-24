@@ -14,6 +14,7 @@ pub(super) fn moved(items: &[SharedString], from: usize, to: usize) -> Vec<Share
 
 pub(super) struct Items<'a> {
     pub key: SharedString,
+    pub name: SharedString,
     pub items: &'a [SharedString],
     pub most: usize,
     pub off: bool,
@@ -37,6 +38,8 @@ impl Form {
                 .id(("item", at))
                 .role(Role::ListItem)
                 .aria_label(item.clone())
+                .aria_position_in_set(at + 1)
+                .aria_size_of_set(count)
                 .w_full()
                 .flex()
                 .items_center()
@@ -53,6 +56,6 @@ impl Form {
                 })
                 .child(change("remove", "x", Word::Remove, without, false).tone(Tone::Plain))
         });
-        div().w_full().flex().flex_col().gap(theme.space(Size::Xs)).children(rows).when_some(given.add.filter(|_| !full), |made, add| made.child(add)).into_any_element()
+        div().id("control").role(Role::List).aria_label(given.name).aria_size_of_set(count).w_full().flex().flex_col().gap(theme.space(Size::Xs)).children(rows).when_some(given.add.filter(|_| !full), |made, add| made.child(add)).into_any_element()
     }
 }

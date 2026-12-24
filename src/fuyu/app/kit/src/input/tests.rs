@@ -226,3 +226,18 @@ fn arrows_stay_in_a_box_with_words(cx: &mut TestAppContext) {
     cx.keys("alt-left");
     assert_eq!(log.take(), ["left"]);
 }
+
+#[gpui::test]
+fn a_blocked_one_says_so_and_a_password_stays_hidden(cx: &mut TestAppContext) {
+    let blocked = |kind| InputSpec { name: "名字".into(), value: "茶".into(), kind, disabled: true, ..InputSpec::default() };
+    let (input, _, cx) = field(cx, blocked(InputKind::Text));
+    let node = cx.need(Role::TextInput, "名字");
+    assert!(node.is_disabled());
+    assert_eq!(node.value(), Some("茶"));
+    cx.update(|window, cx| input.update(cx, |input, cx| input.respec(InputSpec { disabled: false, ..blocked(InputKind::Text) }, window, cx)));
+    assert!(!cx.need(Role::TextInput, "名字").is_disabled());
+    cx.update(|window, cx| input.update(cx, |input, cx| input.respec(blocked(InputKind::Password), window, cx)));
+    let node = cx.need(Role::PasswordInput, "名字");
+    assert!(node.is_disabled());
+    assert_eq!(node.value(), None);
+}

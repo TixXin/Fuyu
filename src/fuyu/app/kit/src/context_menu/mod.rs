@@ -2,10 +2,10 @@ mod spec;
 
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, AppContext, Bounds, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder};
+use gpui::{AnyElement, App, AppContext, Bounds, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Toggled, Window, div, prelude::FluentBuilder};
 use gpui_base::input::{Enter, Escape, Input as Editor, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{button::Button, control::{Choose, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, popup::{popup, room, watch_bounds}, shortcut::TYPING, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{button::Button, control::{Choose, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, popup::{give_back, popup, room, watch_bounds}, shortcut::TYPING, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use spec::{MenuGroup, MenuItem, MenuSpec};
 use spec::found;
@@ -102,7 +102,7 @@ impl Menu {
         let inside = self.handle.contains_focused(window, cx) || open.search.as_ref().is_some_and(|search| search.focus_handle(cx).is_focused(window));
         if inside {
             match open.before {
-                Some(before) => window.focus(&before, cx),
+                Some(before) => give_back(before, window, cx),
                 None => window.blur(cx),
             }
         }
@@ -271,7 +271,7 @@ impl Menu {
             .aria_position_in_set(at + 1)
             .aria_size_of_set(count)
             .aria_disabled(item.disabled)
-            .when_some(item.checked, |made, checked| made.aria_selected(checked))
+            .when_some(item.checked, |made, checked| made.aria_toggled(Toggled::from(checked)))
             .when(folds, |made| made.aria_expanded(false))
             .when(!item.hint.is_empty(), |made| made.aria_description(item.hint.clone()))
             .when(!item.shortcut.is_empty(), |made| made.aria_keyshortcuts(item.shortcut.clone()))

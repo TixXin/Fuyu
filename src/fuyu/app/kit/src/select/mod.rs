@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{App, AppContext, Bounds, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseDownEvent, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 use gpui_base::input::{Enter, Escape, Input as Editor, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{control::{Choose, Edged, FADED, Opt, Ring, by_keyboard, plain_key, ring_width, step_index}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, popup::{Options, options, popup, room, watch_bounds}, shortcut::TYPING, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, unit}, words::Word};
+use crate::{control::{Choose, Edged, FADED, Opt, Ring, by_keyboard, plain_key, ring_width, step_index}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, popup::{Options, give_back, options, popup, room, watch_bounds}, shortcut::TYPING, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, unit}, words::Word};
 
 #[derive(IntoElement)]
 pub struct Select {
@@ -150,7 +150,7 @@ impl Hand {
             cx.notify();
             state.handle.clone()
         });
-        window.focus(&handle, cx);
+        give_back(handle, window, cx);
     }
 
     fn point(&self, at: usize, reveal: bool, cx: &mut App) {

@@ -206,3 +206,12 @@ fn nothing_says_so(cx: &mut TestAppContext) {
     let (_, _, cx) = drawn(cx, by(3, 0), Ways::default(), 330.0);
     assert!(cx.nodes().iter().any(|node| node.label().is_some_and(|label| label.contains("没有") || label.contains("还没"))), "an empty grid explains itself");
 }
+
+#[gpui::test]
+fn a_tick_says_whether_it_is_on(cx: &mut TestAppContext) {
+    let (_, _, cx) = drawn(cx, by(2, 2), Ways { many: true, ..Ways::default() }, 300.0);
+    cx.keys("ctrl-a");
+    cx.redraw();
+    assert_eq!(cx.need(Role::CheckBox, "第 1 张").toggled(), Some(gpui::Toggled::True));
+    assert_eq!(cx.need(Role::GridCell, "第 1 张").is_selected(), Some(true));
+}

@@ -37,3 +37,11 @@ fn a_switch_that_is_off_limits_does_not_turn(cx: &mut TestAppContext) {
     cx.keys("tab space");
     assert!(log.take().is_empty());
 }
+
+#[gpui::test]
+fn a_blocked_one_says_so(cx: &mut TestAppContext) {
+    let cx = show(cx, |_, _| Toggle::new("sound", "提示音", true).disabled(true));
+    let node = cx.need(Role::Switch, "提示音");
+    assert!(node.is_disabled());
+    assert_eq!(node.toggled(), Some(Toggled::True));
+}

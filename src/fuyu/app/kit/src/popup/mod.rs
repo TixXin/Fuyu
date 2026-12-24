@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
-use gpui::{Anchor, Anchored, AnyElement, App, Bounds, BoxShadow, Deferred, Div, Edges, InteractiveElement, IntoElement, ParentElement, Pixels, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder, px};
+use gpui::{Anchor, Anchored, AnyElement, App, Bounds, BoxShadow, Deferred, Div, Edges, FocusHandle, InteractiveElement, IntoElement, ParentElement, Pixels, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder, px};
 
-use crate::{control::{Choose, Lettered, Opt, Outlined, frame}, icon::Icon, theme::{Radius, Size, Theme, Tone, area, layer, pressed_layer, scope, unit}};
+use crate::{control::{Choose, Lettered, Opt, Outlined, frame}, icon::Icon, shortcut::on_floor, theme::{Radius, Size, Theme, Tone, area, layer, pressed_layer, scope, unit}};
 
 const EDGE: f32 = 8.0;
 const TALLEST: f32 = 280.0;
@@ -30,6 +30,15 @@ pub(crate) fn room(target: Bounds<Pixels>, window: &Window, cx: &App) -> Pixels 
 pub(crate) fn margins(window: &Window, cx: &App) -> Edges<Pixels> {
     let (area, whole) = (area(window, cx), window.viewport_size());
     Edges { top: area.top() + px(EDGE), left: area.left() + px(EDGE), right: whole.width - area.right() + px(EDGE), bottom: whole.height - area.bottom() + px(EDGE) }
+}
+
+pub(crate) fn give_back(handle: FocusHandle, window: &mut Window, cx: &mut App) {
+    window.focus(&handle, cx);
+    window.defer(cx, move |window, cx| {
+        if on_floor(window, cx) {
+            window.focus(&handle, cx);
+        }
+    });
 }
 
 pub(crate) fn sheet(theme: &Theme) -> Div {

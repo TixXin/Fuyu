@@ -56,6 +56,11 @@ pub(crate) fn floor(handle: &FocusHandle, window: &Window, cx: &App) {
     within(window, cx, |room| room.floor = Some(handle.clone()));
 }
 
+pub(crate) fn on_floor(window: &Window, cx: &App) -> bool {
+    let floor = within(window, cx, |room| room.floor.clone()).flatten();
+    window.focused(cx).is_none_or(|focused| floor.is_some_and(|floor| floor == focused))
+}
+
 pub(crate) fn button(state: WeakEntity<Pressing>, window: &Window, cx: &App) {
     within(window, cx, |room| {
         room.buttons.retain(|kept| kept.entity_id() != state.entity_id() && kept.upgrade().is_some());

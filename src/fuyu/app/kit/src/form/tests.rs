@@ -385,3 +385,14 @@ fn a_row_pointed_at_is_scrolled_to_and_the_mark_goes_away(cx: &mut TestAppContex
     cx.run_until_parked();
     assert!(form.read_with(cx, |form, _| form.pointed.is_none()));
 }
+
+#[gpui::test]
+fn the_colour_in_use_and_a_short_list_are_told_to_a_screen_reader(cx: &mut TestAppContext) {
+    let (_, _, cx) = form(cx);
+    assert_eq!(cx.need(Role::List, "常用").size_of_set(), Some(2));
+    assert_eq!(cx.need(Role::ListItem, "饭").position_in_set(), Some(1));
+    let (_, _, cx) = form_of(cx, picking);
+    cx.press(Role::Button, "强调色 #3b82f6");
+    assert_eq!(cx.need(Role::Button, "#3B82F6").toggled(), Some(gpui::Toggled::True));
+    assert_eq!(cx.need(Role::Button, "#22C55E").toggled(), Some(gpui::Toggled::False));
+}

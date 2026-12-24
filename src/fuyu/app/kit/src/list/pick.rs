@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use gpui::{AnyElement, App, ClickEvent, Context, InteractiveElement, IntoElement, Modifiers, Role, SharedString, StatefulInteractiveElement};
+use gpui::{AnyElement, App, ClickEvent, Context, InteractiveElement, IntoElement, Modifiers, Role, SharedString, StatefulInteractiveElement, Toggled};
 
 use crate::{control::mark, theme::Theme};
 
@@ -148,7 +148,7 @@ impl List {
             .id("tick")
             .role(Role::CheckBox)
             .aria_label(name.clone())
-            .aria_selected(picked)
+            .aria_toggled(Toggled::from(picked))
             .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                 cx.stop_propagation();
                 if let Some(Item::Row(at)) = this.items.get(item).copied() {
