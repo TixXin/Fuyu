@@ -1,6 +1,6 @@
-use gpui::SharedString;
+use gpui::{Entity, SharedString};
 
-use crate::{control::{Draw, Opt}, input::Limits, theme::Tone};
+use crate::{control::{Draw, Opt}, input::Limits, live::Live, theme::Tone};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
@@ -14,7 +14,7 @@ pub enum Value {
 pub enum Control {
     Toggle(bool),
     Number { value: f64, limits: Limits },
-    Slider { value: f64, limits: Limits, unit: SharedString },
+    Slider { value: f64, limits: Limits, unit: SharedString, bound: Option<Entity<Live>> },
     Choice { options: Vec<Opt>, value: SharedString, cards: bool },
     Multi { options: Vec<Opt>, values: Vec<SharedString> },
     Select { options: Vec<Opt>, value: SharedString, search: bool },

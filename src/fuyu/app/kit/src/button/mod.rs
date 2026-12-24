@@ -236,7 +236,10 @@ impl RenderOnce for Button {
             .font_weight(if self.style == ButtonStyle::Ghost { FontWeight::NORMAL } else { FontWeight::MEDIUM })
             .children(picture)
             .when(!bare, |made| made.child(div().min_w_0().truncate().child(label)))
-            .when(!bare && !self.shortcut.is_empty(), |made| made.child(Badge::new(BadgeKind::Key(self.shortcut.clone()))))
+            .when(!bare && !self.shortcut.is_empty(), |made| made.child(Badge::new(BadgeKind::Key(self.shortcut.clone())).map(|keys| if filled { keys.paint(match tone {
+                Tone::Plain => Tone::Accent,
+                tone => tone,
+            }).solid() } else { keys })))
             .tip(tip, &theme)
             .when(off, |made| made.opacity(FADED))
             .when(!off, |made| made.focusable().tab_stop(true))

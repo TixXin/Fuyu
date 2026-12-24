@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{App, AppContext, Bounds, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseDownEvent, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 use gpui_base::input::{Enter, Escape, Input as Editor, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{control::{Choose, FADED, Opt, Ring, by_keyboard, plain_key, step_index}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, popup::{Options, options, popup, room, watch_bounds}, stage::{NextField, PreviousField}, theme::{Radius, Size, Theme, unit}, words::Word};
+use crate::{control::{Choose, FADED, Opt, RING, Ring, by_keyboard, plain_key, step_index}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, popup::{Options, options, popup, room, watch_bounds}, stage::{NextField, PreviousField}, theme::{Radius, Size, Theme, unit}, words::Word};
 
 #[derive(IntoElement)]
 pub struct Select {
@@ -272,6 +272,7 @@ impl RenderOnce for Select {
         });
 
         let watched = state.clone();
+        let edge = unit(RING).to_pixels(window.rem_size());
         let small = self.small.is_some();
         let press = hand.clone();
         let trigger = div()
@@ -283,6 +284,7 @@ impl RenderOnce for Select {
             .rounded(theme.radius(Radius::Medium))
             .ring_when(ringed, &theme)
             .child(watch_bounds(move |bounds, cx| {
+                let bounds = bounds.dilate(edge);
                 watched.update(cx, |state, cx| {
                     if state.target != bounds {
                         state.target = bounds;

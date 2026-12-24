@@ -90,7 +90,7 @@ impl Progress {
         self
     }
 
-    fn bar(&self, value: Option<f64>, color: gpui::Hsla, theme: &Theme) -> gpui::AnyElement {
+    fn bar(&self, value: Option<f64>, color: gpui::Hsla, still: bool, theme: &Theme) -> gpui::AnyElement {
         let height = match self.size {
             Size::None | Size::Xs => 3.0,
             Size::S => 4.0,
@@ -102,10 +102,12 @@ impl Progress {
         let part = div().absolute().top_0().h_full().rounded_full().bg(color);
         if let Some((from, to)) = self.range {
             let (from, to) = (crate::live::share(from.min(to)) as f32, crate::live::share(from.max(to)) as f32);
-            let mark = value.map(|value| div().absolute().top_0().h_full().w(unit(height)).left(relative(value as f32)).ml(unit(-height / 2.0)).rounded_full().bg(theme.colors.text));
-            return track.child(part.left(relative(from)).w(relative(to - from))).children(mark).into_any_element();
+            let wide = height + 4.0;
+            let mark = value.map(|value| div().absolute().top_0().size(unit(wide)).left(relative(value as f32)).ml(unit(-wide / 2.0)).rounded_full().border(unit(2.0)).border_color(theme.colors.base).bg(theme.colors.text));
+            return div().relative().w_full().h(unit(wide)).flex().items_center().child(track.child(part.left(relative(from)).w(relative(to - from)))).children(mark).into_any_element();
         }
         match value {
+            None if still => track.child(part.left(relative(0.35)).w(relative(0.3))).into_any_element(),
             None => track
                 .child(part.w(relative(0.3)).with_animation("unknown", theme.motion.sweep(), |part, at| part.left(relative(-0.3 + 1.3 * at))))
                 .into_any_element(),
@@ -180,7 +182,7 @@ impl RenderOnce for Progress {
         let color = theme.paint(value.and_then(|value| tone_at(value, &self.steps)).map_or(self.paint, Paint::Tone));
         let ring = self.style == ProgressStyle::Ring;
         let drawing = match self.style {
-            ProgressStyle::Bar => self.bar(value, color, &theme),
+            ProgressStyle::Bar => self.bar(value, color, cx.reduce_motion(), &theme),
             ProgressStyle::Ring => self.ring(value, color, &theme),
             ProgressStyle::Cells(cells) => self.cells(cells, value, color, &theme),
         };

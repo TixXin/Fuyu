@@ -92,6 +92,12 @@ impl RenderOnce for Badge {
         let color = theme.paint(self.paint);
         let plain = matches!(self.paint, Paint::Tone(Tone::Plain | Tone::Dim));
         let cap = |text: SharedString| {
+            let (front, back, edge) = if self.solid {
+                let front = best_on(color);
+                (front, front.opacity(0.12), front.opacity(0.45))
+            } else {
+                (theme.colors.dim, theme.colors.hover, theme.colors.line_strong)
+            };
             div()
                 .flex_none()
                 .min_w(unit(17.0))
@@ -103,9 +109,9 @@ impl RenderOnce for Badge {
                 .sized(&theme, Size::Xs)
                 .rounded(unit(4.0))
                 .border_1()
-                .border_color(theme.colors.line_strong)
-                .bg(theme.colors.hover)
-                .text_color(theme.colors.dim)
+                .border_color(edge)
+                .bg(back)
+                .text_color(front)
                 .child(text)
         };
         let label = |text: SharedString| {

@@ -70,7 +70,7 @@ impl Palette {
             base,
             surface,
             card: if light_ink { veil(seeds.card) } else { white.opacity(0.85) },
-            sunken: if light_ink { black.opacity(0.35) } else { veil(0.05) },
+            sunken: if light_ink && base.l > 0.08 { black.opacity(0.35) } else { veil(if light_ink { 0.09 } else { 0.05 }) },
             popup: if light_ink { over(veil(0.12), base) } else { over(white.opacity(0.9), base) },
             hover: veil(if light_ink { 0.10 } else { 0.07 }),
             press: veil(if light_ink { 0.16 } else { 0.12 }),

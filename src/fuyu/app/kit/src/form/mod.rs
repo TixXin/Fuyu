@@ -152,12 +152,13 @@ impl Form {
         match &field.control {
             Control::Toggle(value) => Toggle::new("control", name, *value).bare().hint(field.help.clone()).disabled(off).on_change(move |value, _, cx| tell(Value::Flag(value), cx)).into_any_element(),
             Control::Number { .. } | Control::Text { .. } => self.input(field, window, cx).into_any_element(),
-            Control::Slider { value, limits, unit } => Slider::new("control", name, limits.min, limits.max, *value)
+            Control::Slider { value, limits, unit, bound } => Slider::new("control", name, limits.min, limits.max, *value)
                 .step(limits.step)
                 .unit(unit.clone())
                 .reading(true)
                 .wheel(false)
                 .disabled(off)
+                .when_some(bound.clone(), Slider::bound)
                 .on_change(move |value, _, cx| tell(Value::Number(value), cx))
                 .into_any_element(),
             Control::Choice { options, value, cards } => Choice::new("control", name, options.clone())
@@ -231,8 +232,7 @@ impl Form {
             .min_w(unit(120.0))
             .flex()
             .flex_col()
-            .when(off, |made| made.opacity(FADED + 0.25))
-            .child(title)
+            .child(title.when(off, |made| made.opacity(FADED + 0.25)))
             .children(note(&field.help, colors.dim))
             .children(note(&field.blocked, colors.warn));
         let wide = match &field.control {

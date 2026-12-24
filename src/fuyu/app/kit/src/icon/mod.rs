@@ -135,11 +135,12 @@ impl RenderOnce for Icon {
         let theme = Theme::of(cx);
         let drawing = self.drawing(&theme, window);
         let holder: Div = div().relative().flex_none().child(drawing).when_some(self.badge, |holder, kind| {
-            let corner = match kind {
-                BadgeKind::Dot => gpui::rems(-0.125),
-                _ => gpui::rems(-0.5),
+            let place = div().absolute();
+            let place = match kind {
+                BadgeKind::Dot => place.top(gpui::rems(-0.125)).right(gpui::rems(-0.125)),
+                _ => place.top(gpui::rems(-0.5)).left(gpui::relative(0.6)),
             };
-            holder.child(div().absolute().top(corner).right(corner).child(Badge::new(kind).paint(crate::Tone::Danger).solid()))
+            holder.child(place.child(Badge::new(kind).paint(crate::Tone::Danger).solid()))
         });
         if self.name.is_empty() {
             holder.into_any_element()

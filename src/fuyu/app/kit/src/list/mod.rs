@@ -313,7 +313,7 @@ impl List {
             .when(!buttons.is_empty(), |made| {
                 let made_of = div()
                     .absolute()
-                    .right(theme.space(Size::S))
+                    .right(if folds { theme.space(Size::M) + theme.control_height(Size::Xs) } else { theme.space(Size::S) })
                     .top_0()
                     .bottom_0()
                     .flex()
