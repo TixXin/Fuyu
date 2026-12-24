@@ -1,0 +1,317 @@
+use std::{cell::RefCell, rc::Rc};
+
+use app_kit::{
+    Amount, Lang, Size, Tone,
+    button::{Button, ButtonStyle},
+    icon::IconSource,
+    list::{List, ListSpec, Row},
+    progress::{Progress, ProgressStyle},
+    slider::Slider,
+    stack::Stack,
+    text::Text,
+    time_text::{Clock, TimeText},
+    toggle::Toggle,
+};
+use app_shell_core::{
+    arbiter::{
+        attention::Cause,
+        banner::{Banner, Button as Answer},
+        lane::Lane,
+    },
+    bar::lanes::Side,
+};
+use app_shell_ui::{Deed, Host, Notice, PageEntry, Standing, TrailEntry};
+use gpui::{
+    AnyElement, App, AppContext, Entity, IntoElement, ParentElement, Pixels, Styled, Window, div,
+};
+
+pub const MINUTE: u64 = 60_000;
+
+pub struct Fake {
+    pub lang: Lang,
+    pub now: u64,
+    pub issues: Entity<List>,
+    pub heard: RefCell<Vec<Deed>>,
+}
+
+impl Fake {
+    pub fn new(lang: Lang, now: u64, cx: &mut App) -> Rc<Self> {
+        let zh = lang == Lang::Zh;
+        let rows: Vec<Row> = (1..=12)
+            .map(|at| {
+                let title = if zh {
+                    format!("第 {at} 条议题：悬停展开时偶尔闪一下")
+                } else {
+                    format!("Issue {at}: the island flickers when it opens on hover")
+                };
+                Row::new(format!("issue-{at}"), title)
+            })
+            .collect();
+        let issues = cx.new(|cx| {
+            let spec = ListSpec {
+                name: "issues".into(),
+                total: rows.len(),
+                ..ListSpec::default()
+            };
+            let mut list = List::new(spec, cx);
+            list.put_rows(0, rows, cx);
+            list
+        });
+        Rc::new(Self {
+            lang,
+            now,
+            issues,
+            heard: RefCell::default(),
+        })
+    }
+
+    fn say(&self, zh: &'static str, en: &'static str) -> &'static str {
+        if self.lang == Lang::Zh { zh } else { en }
+    }
+
+    fn timer(&self) -> AnyElement {
+        let until = self.now + 12 * MINUTE;
+        let ring = Progress::new(
+            "ring",
+            self.say("还剩", "Left"),
+            Amount::Span {
+                from: self.now - 13 * MINUTE,
+                until,
+            },
+        )
+        .style(ProgressStyle::Ring)
+        .size(Size::Xl);
+        let words = Stack::new("words")
+            .gap(Size::Xs)
+            .child(Text::plain("name", self.say("专注", "Focus")).paint(Tone::Dim))
+            .child(
+                TimeText::new("left", Clock::Countdown(until))
+                    .size(Size::Xl)
+                    .bold(true),
+            );
+        let buttons = Stack::new("buttons")
+            .across()
+            .child(
+                Button::new("pause", self.say("暂停", "Pause"))
+                    .icon("pause")
+                    .style(ButtonStyle::Primary),
+            )
+            .child(Button::new("stop", self.say("结束", "Stop")).icon("square"));
+        let sound = Toggle::new("sound", self.say("到点响一声", "Play a sound"), true);
+        let top = Stack::new("top")
+            .across()
+            .gap(Size::Xl)
+            .child(ring)
+            .child(words);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(top)
+            .child(buttons)
+            .child(sound)
+            .into_any_element()
+    }
+
+    fn volume(&self) -> AnyElement {
+        Stack::new("levels")
+            .gap(Size::L)
+            .child(
+                Slider::new("volume", self.say("音量", "Volume"), 0.0, 100.0, 62.0).reading(true),
+            )
+            .child(
+                Slider::new("light", self.say("亮度", "Brightness"), 0.0, 100.0, 80.0)
+                    .reading(true),
+            )
+            .into_any_element()
+    }
+
+    pub fn pages(&self) -> Vec<PageEntry> {
+        let page = |key: &'static str, icon: &'static str, title, height, standing| PageEntry {
+            key: key.into(),
+            plugin: key.split('/').next().unwrap_or(key).into(),
+            title,
+            icon: IconSource::Name(icon.into()),
+            rank: None,
+            height,
+            standing,
+        };
+        let pages = [
+            page(
+                "timer/main",
+                "timer",
+                self.say("计时器", "Timer").into(),
+                None,
+                Standing::Ready,
+            ),
+            page(
+                "issues/main",
+                "circle-dot",
+                self.say("我的议题", "My issues").into(),
+                Some(412.0),
+                Standing::Ready,
+            ),
+            page(
+                "levels/main",
+                "volume-2",
+                self.say("音量和亮度", "Volume and brightness").into(),
+                None,
+                Standing::Ready,
+            ),
+            page(
+                "late/main",
+                "cloud",
+                self.say("天气", "Weather").into(),
+                None,
+                Standing::Starting,
+            ),
+            page(
+                "gone/main",
+                "music",
+                self.say("音乐", "Music").into(),
+                None,
+                Standing::Stuck,
+            ),
+        ];
+        let ranked = |(at, page)| PageEntry {
+            rank: i32::try_from(at).ok(),
+            ..page
+        };
+        pages.into_iter().enumerate().map(ranked).collect()
+    }
+
+    pub fn trail(&self, many: bool) -> Vec<TrailEntry> {
+        let entry = |key: &'static str, icon: &'static str, rank| TrailEntry {
+            key: key.into(),
+            plugin: key.split('/').next().unwrap_or(key).into(),
+            name: key.into(),
+            icon: Some(IconSource::Name(icon.into())),
+            text: "".into(),
+            time: None,
+            progress: None,
+            tone: Tone::Plain,
+            lane: Lane::Ongoing,
+            side: Side::Right,
+            rank,
+            page: None,
+        };
+        let until = self.now + 12 * MINUTE;
+        let mut all = vec![
+            TrailEntry {
+                icon: None,
+                time: Some(Clock::Countdown(until)),
+                progress: Some(Amount::Span {
+                    from: self.now - 13 * MINUTE,
+                    until,
+                }),
+                side: Side::Left,
+                page: Some("timer/main".into()),
+                ..entry("timer/trail", "timer", 0)
+            },
+            TrailEntry {
+                text: "3".into(),
+                page: Some("issues/main".into()),
+                ..entry("issues/trail", "circle-dot", 1)
+            },
+            TrailEntry {
+                tone: Tone::Warn,
+                ..entry("levels/mic", "mic", 2)
+            },
+        ];
+        if many {
+            all.extend((0..6).map(|at| {
+                let key = ["a/1", "b/1", "c/1", "d/1", "e/1", "f/1"][at];
+                TrailEntry {
+                    text: self.say("正在同步文件", "Syncing files").into(),
+                    ..entry(key, "refresh-cw", 10 + at as u32)
+                }
+            }));
+        }
+        all
+    }
+
+    pub fn reminder(&self, id: &str) -> Notice {
+        Notice {
+            banner: Banner {
+                plugin: "timer".to_owned(),
+                id: id.to_owned(),
+                cause: Cause::Timer,
+                title: self.say("时间到", "Time is up").to_owned(),
+                body: self
+                    .say(
+                        "专注 25 分钟结束，起来走走。",
+                        "Your 25-minute focus is over. Take a short walk.",
+                    )
+                    .to_owned(),
+                ..Banner::default()
+            },
+            icon: Some(IconSource::Name("timer".into())),
+            tone: Tone::Plain,
+        }
+    }
+
+    pub fn question(&self, id: &str) -> Notice {
+        let answer = |action: &str, label: &str| Answer {
+            action: action.to_owned(),
+            label: label.to_owned(),
+        };
+        Notice {
+            banner: Banner {
+                plugin: "issues".to_owned(),
+                id: id.to_owned(),
+                lane: Lane::NeedsYou,
+                cause: Cause::NeedsAnswer,
+                title: self.say("要不要关闭这条议题？", "Close this issue?").to_owned(),
+                body: self.say("悬停展开时偶尔闪一下，已经有人提交了修复，合入之后两天没有新的回复。", "The island flickers when it opens on hover. A fix was merged two days ago and nobody has replied since.").to_owned(),
+                buttons: vec![
+                    answer("close", self.say("关闭", "Close it")),
+                    answer("keep", self.say("先留着", "Keep it")),
+                ],
+                ..Banner::default()
+            },
+            icon: Some(IconSource::Name("circle-dot".into())),
+            tone: Tone::Warn,
+        }
+    }
+
+    pub fn volume_banner(&self) -> Notice {
+        Notice {
+            banner: Banner {
+                plugin: "levels".to_owned(),
+                id: "volume".to_owned(),
+                cause: Cause::Timer,
+                title: self.say("音量", "Volume").to_owned(),
+                has_view: true,
+                ..Banner::default()
+            },
+            icon: Some(IconSource::Name("volume-2".into())),
+            tone: Tone::Plain,
+        }
+    }
+}
+
+impl Host for Fake {
+    fn page(
+        &self,
+        page: &PageEntry,
+        _: gpui::Size<Pixels>,
+        _: &mut Window,
+        _: &mut App,
+    ) -> AnyElement {
+        match page.key.as_ref() {
+            "timer/main" => self.timer(),
+            "issues/main" => self.issues.clone().into_any_element(),
+            _ => self.volume(),
+        }
+    }
+
+    fn banner(&self, _: &str, _: &str, _: &mut Window, _: &mut App) -> AnyElement {
+        Progress::new("level", self.say("音量", "Volume"), Amount::Value(0.62)).into_any_element()
+    }
+
+    fn told(&self, deed: Deed, _: &mut App) {
+        println!("{deed:?}");
+        self.heard.borrow_mut().push(deed);
+    }
+}

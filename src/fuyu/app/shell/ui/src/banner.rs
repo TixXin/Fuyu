@@ -1,0 +1,162 @@
+use app_kit::{
+    Radius, Size, Theme, Tone,
+    button::{Button, ButtonStyle},
+    icon::Icon,
+    unit,
+};
+use gpui::{
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Role,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+};
+
+use crate::{
+    host::{Host, Notice},
+    island::Island,
+    letters::lettered,
+    words::{Word, more_banners},
+};
+
+pub const WIDTH: f64 = 420.0;
+
+pub struct Card<'a> {
+    pub notice: &'a Notice,
+    pub more: usize,
+    pub width: f32,
+    pub inside_panel: bool,
+}
+
+impl Card<'_> {
+    pub fn draw(
+        &self,
+        host: &dyn Host,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Island>,
+    ) -> AnyElement {
+        let banner = &self.notice.banner;
+        let tone = self.notice.tone;
+        let words = SharedString::from(format!("{} {}", banner.title, banner.body));
+        let (plugin, id) = (banner.plugin.clone(), banner.id.clone());
+        let close = {
+            let island = cx.entity().downgrade();
+            let (plugin, id) = (plugin.clone(), id.clone());
+            Button::icon_only("dismiss", "x", Word::Dismiss.text(theme.lang))
+                .size(Size::S)
+                .on_press(move |window, cx| {
+                    drop(island.update(cx, |island, cx| {
+                        island.dismiss(&plugin, &id, window, cx);
+                    }));
+                })
+        };
+        let buttons: Vec<Button> = banner
+            .buttons
+            .iter()
+            .enumerate()
+            .map(|(at, button)| {
+                let island = cx.entity().downgrade();
+                let (plugin, id) = (plugin.clone(), id.clone());
+                let action = button.action.clone();
+                let style = if at == 0 {
+                    ButtonStyle::Primary
+                } else {
+                    ButtonStyle::Plain
+                };
+                Button::new(("answer", at), button.label.clone())
+                    .style(style)
+                    .size(Size::S)
+                    .on_press(move |window, cx| {
+                        drop(island.update(cx, |island, cx| {
+                            island.answer(&plugin, &id, &action, window, cx);
+                        }));
+                    })
+            })
+            .collect();
+        let view = banner
+            .has_view
+            .then(|| host.banner(&plugin, &id, window, cx));
+        let title = div()
+            .min_w_0()
+            .truncate()
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(banner.title.clone());
+        let body = (!banner.body.is_empty()).then(|| {
+            div()
+                .w_full()
+                .text_size(theme.text_size(Size::S))
+                .line_height(theme.line_height(Size::S))
+                .text_color(theme.colors.dim)
+                .line_clamp(3)
+                .child(banner.body.clone())
+        });
+        let more = (self.more > 0).then(|| {
+            div()
+                .flex_none()
+                .text_size(theme.text_size(Size::Xs))
+                .text_color(theme.colors.faint)
+                .child(more_banners(self.more, theme.lang))
+        });
+        let has_foot = !buttons.is_empty() || more.is_some();
+        let foot = has_foot.then(|| {
+            div()
+                .w_full()
+                .mt(unit(6.0))
+                .flex()
+                .items_center()
+                .gap(theme.space(Size::M))
+                .children(buttons)
+                .child(div().flex_1())
+                .children(more)
+        });
+        let icon = self.notice.icon.clone().map(|icon| {
+            let paint = if tone == Tone::Plain {
+                Tone::Accent
+            } else {
+                tone
+            };
+            div()
+                .flex_none()
+                .size(unit(32.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(theme.radius(Radius::Medium))
+                .bg(theme.wash(paint))
+                .child(Icon::new(icon).size(Size::M).paint(paint))
+        });
+        lettered(theme)
+            .id("banner")
+            .role(if banner.stays() {
+                Role::Alert
+            } else {
+                Role::Status
+            })
+            .aria_label(words)
+            .w(px(self.width))
+            .flex()
+            .items_start()
+            .gap(theme.space(Size::L))
+            .when(self.inside_panel, |made| {
+                made.p(theme.space(Size::L))
+                    .rounded(theme.radius(Radius::Large))
+                    .bg(theme.colors.card)
+            })
+            .when(!self.inside_panel, |made| {
+                made.px(unit(18.0)).pt(unit(12.0)).pb(unit(16.0))
+            })
+            .children(icon)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(unit(2.0))
+                    .child(title)
+                    .children(body)
+                    .children(view.map(|view| div().w_full().mt(unit(6.0)).child(view)))
+                    .children(foot),
+            )
+            .child(close)
+            .into_any_element()
+    }
+}

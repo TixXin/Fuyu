@@ -1,0 +1,187 @@
+use app_kit::stage;
+use app_shell_core::motion::shape::Frame;
+use gpui::{
+    AnyElement, AvailableSpace, Context, InteractiveElement, IntoElement, MouseMoveEvent,
+    ParentElement, Render, Role, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, px, size,
+};
+
+use super::{Face, Island, now};
+use crate::{
+    banner::{Card, WIDTH},
+    bar::{bar, measured_plan},
+    host::Notice,
+    outline::{ground, outline},
+    panel::{PADDING, Panel},
+    words::Word,
+};
+
+impl Island {
+    fn notice(&self) -> Option<Notice> {
+        let shown = self.desk.banners().shown();
+        shown
+            .and_then(|banner| {
+                self.notices
+                    .iter()
+                    .find(|notice| notice.banner.is(&banner.plugin, &banner.id))
+                    .cloned()
+            })
+            .or_else(|| self.leaving.clone())
+    }
+
+    fn card(
+        &self,
+        notice: &Notice,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = Self::theme(cx);
+        let card = Card {
+            notice,
+            more: self.desk.banners().more(),
+            width,
+            inside_panel: false,
+        };
+        card.draw(self.host.as_ref(), &theme, window, cx)
+    }
+
+    fn panel(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let theme = Self::theme(cx);
+        let size = self.panel_size();
+        let notice = self
+            .notice()
+            .filter(|_| self.desk.banners().shown().is_some());
+        let order = self.book().header();
+        let panel = Panel {
+            width: size.width as f32,
+            height: size.height as f32,
+            pages: order.iter().filter_map(|key| self.entry(key)).collect(),
+            active: self.active_entry(),
+            card: notice.as_ref().map(|notice| Card {
+                notice,
+                more: self.desk.banners().more(),
+                width: size.width as f32 - 2.0 * PADDING,
+                inside_panel: true,
+            }),
+            shows_fold: self.collapse_rules().shows_button(),
+            shows_arrows: self.settings.arrows,
+        };
+        panel.draw(self.host.as_ref(), &theme, window, cx)
+    }
+
+    fn keep_moving(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.moving(now(cx)) {
+            cx.on_next_frame(window, |_, _, cx| cx.notify());
+        } else if self.face != Face::Card {
+            self.leaving = None;
+        }
+    }
+
+    fn watch_window_edge(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let inside = window.is_window_hovered();
+        if std::mem::replace(&mut self.pointer_was_in_window, inside) && !inside {
+            cx.defer_in(window, |island, window, cx| {
+                island.pointer_moved(None, window, cx)
+            });
+        }
+    }
+
+    fn frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (Frame, Option<Notice>) {
+        let theme = Self::theme(cx);
+        self.plan = measured_plan(
+            &self.trail,
+            &self.settings,
+            self.room.width,
+            &theme,
+            window,
+            cx,
+        );
+        let notice = self.notice();
+        let width = WIDTH.max(self.plan.width) as f32;
+        let card_height = notice.as_ref().map(|notice| {
+            let room = size(
+                AvailableSpace::Definite(px(width)),
+                AvailableSpace::MaxContent,
+            );
+            let drawn = self
+                .card(notice, width, window, cx)
+                .layout_as_root(room, window, cx);
+            f64::from(f32::from(drawn.height))
+        });
+        let frame = self.aim(card_height, cx.reduce_motion(), now(cx));
+        (frame, notice)
+    }
+}
+
+impl Render for Island {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.watch_window_edge(window, cx);
+        let theme = Self::theme(cx);
+        let (frame, notice) = self.frame(window, cx);
+        let stage_width = f32::from(window.viewport_size().width);
+        let shape = outline(frame.shape, stage_width);
+        self.cut_window(shape);
+        self.keep_moving(window, cx);
+        let layer = |width: f32, opacity: f64, inside: AnyElement| {
+            div()
+                .absolute()
+                .top_0()
+                .left(px((shape.width - width) / 2.0))
+                .opacity(opacity as f32)
+                .child(inside)
+        };
+        let (bar_width, bar_height) = (self.plan.width as f32, self.settings.bar_height);
+        let collapsed = (frame.collapsed > 0.0).then(|| {
+            let inside = bar(&self.trail, &self.plan, bar_height, &theme, cx);
+            layer(bar_width, frame.collapsed, inside)
+        });
+        let expanded = (frame.expanded > 0.0)
+            .then(|| match (self.big, notice) {
+                (Face::Card, Some(notice)) => {
+                    let width = WIDTH.max(self.plan.width) as f32;
+                    let inside = self.card(&notice, width, window, cx);
+                    Some(layer(width, frame.expanded, inside))
+                }
+                (Face::Panel, _) => {
+                    let width = self.panel_size().width as f32;
+                    let inside = self.panel(window, cx);
+                    Some(layer(width, frame.expanded, inside))
+                }
+                _ => None,
+            })
+            .flatten();
+        let island = div()
+            .id("island")
+            .role(Role::Group)
+            .aria_label(Word::Island.shared(theme.lang))
+            .absolute()
+            .left(px(shape.left))
+            .top(px(shape.top))
+            .w(px(shape.width))
+            .h(px(shape.height))
+            .overflow_hidden()
+            .on_scroll(cx.listener(Self::scrolled))
+            .when(self.face == Face::Bar, |made| {
+                made.cursor_pointer()
+                    .on_click(cx.listener(|island, _, window, cx| island.bar_clicked(window, cx)))
+            })
+            .children(expanded)
+            .children(collapsed);
+        let color = theme.colors.base;
+        let inside = div()
+            .size_full()
+            .relative()
+            .child(ground(shape, color))
+            .child(island);
+        div()
+            .size_full()
+            .on_key_down(cx.listener(Self::key_down))
+            .on_mouse_move(cx.listener(|island, event: &MouseMoveEvent, window, cx| {
+                let at = event.position;
+                let spot = (f64::from(f32::from(at.x)), f64::from(f32::from(at.y)));
+                island.pointer_moved(Some(spot), window, cx);
+            }))
+            .child(stage(theme, inside))
+    }
+}

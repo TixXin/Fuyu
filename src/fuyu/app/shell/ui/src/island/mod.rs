@@ -1,0 +1,406 @@
+mod events;
+mod input;
+mod look;
+
+use std::rc::Rc;
+
+use app_kit::Theme;
+use app_shell_core::{
+    arbiter::desk::Desk,
+    bar::{plan::Plan, room::max_expanded_width},
+    motion::{
+        preset::Direction,
+        shape::{Frame, Morph, Shape},
+    },
+    open::{
+        blank::Presses,
+        collapse::{CollapseRules, Holds},
+        focus::Retry,
+        linger::{Bounds, Linger},
+        session::Session,
+    },
+    pages::{
+        book::{Book, Page},
+        layout::Sides,
+        size::{PageSizes, PanelSize},
+        swipe::Swipe,
+    },
+    settings::IslandSettings,
+};
+use app_shell_native::{Outline, Panel, Signals};
+use gpui::{App, Context, SharedString, Task, Window};
+
+use crate::host::{Deed, Host, Notice, PageEntry, TrailEntry};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Face {
+    Bar,
+    Card,
+    Panel,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Room {
+    pub width: f64,
+    pub height: f64,
+}
+
+pub(crate) struct Seat {
+    pub panel: Panel,
+    pub signals: Signals,
+}
+
+pub struct Island {
+    host: Rc<dyn Host>,
+    settings: IslandSettings,
+    room: Room,
+    seat: Option<Seat>,
+    pages: Vec<PageEntry>,
+    book: Vec<Page>,
+    trail: Vec<TrailEntry>,
+    desk: Desk,
+    notices: Vec<Notice>,
+    leaving: Option<Notice>,
+    session: Session,
+    presses: Presses,
+    swipe: Swipe,
+    linger: Linger,
+    spot: Option<(f64, f64)>,
+    retry: Retry,
+    holds: Holds,
+    active: Option<SharedString>,
+    last: Option<SharedString>,
+    seen: Option<SharedString>,
+    face: Face,
+    big: Face,
+    morph: Option<Morph>,
+    plan: Plan,
+    drawn: Option<Outline>,
+    cut: Option<Outline>,
+    pointer_was_in_window: bool,
+    holds_keyboard: bool,
+    dwells_since: Option<f64>,
+    wake: Option<Task<()>>,
+}
+
+pub(crate) fn now(cx: &App) -> f64 {
+    let now = cx.background_executor().utc_now();
+    let since = now
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    since.as_secs_f64() * 1000.0
+}
+
+impl Island {
+    pub fn new(host: Rc<dyn Host>, settings: IslandSettings, desk: Desk, room: Room) -> Self {
+        Self {
+            host,
+            settings: settings.cleaned(),
+            room,
+            seat: None,
+            pages: Vec::new(),
+            book: Vec::new(),
+            trail: Vec::new(),
+            desk,
+            notices: Vec::new(),
+            leaving: None,
+            session: Session::default(),
+            presses: Presses::default(),
+            swipe: Swipe::default(),
+            linger: Linger::default(),
+            spot: None,
+            retry: Retry::default(),
+            holds: Holds::default(),
+            active: None,
+            last: None,
+            seen: None,
+            face: Face::Bar,
+            big: Face::Panel,
+            morph: None,
+            plan: Plan::default(),
+            drawn: None,
+            cut: None,
+            pointer_was_in_window: false,
+            holds_keyboard: false,
+            dwells_since: None,
+            wake: None,
+        }
+    }
+
+    pub fn remember_last_page(&mut self, page: Option<SharedString>) {
+        self.last = page;
+    }
+
+    pub fn set_settings(&mut self, settings: IslandSettings, cx: &mut Context<Self>) {
+        self.settings = settings.cleaned();
+        cx.notify();
+    }
+
+    pub fn set_pages(&mut self, pages: Vec<PageEntry>, cx: &mut Context<Self>) {
+        self.book = pages
+            .iter()
+            .map(|page| Page::new(page.key.to_string(), page.rank))
+            .collect();
+        self.pages = pages;
+        if self.session.is_open() && self.active_entry().is_none() {
+            self.active = self.first_page();
+        }
+        self.report_page(cx);
+        cx.notify();
+    }
+
+    pub fn set_trail(&mut self, trail: Vec<TrailEntry>, cx: &mut Context<Self>) {
+        self.trail = trail;
+        cx.notify();
+    }
+
+    pub fn face(&self) -> Face {
+        self.face
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.session.is_open()
+    }
+
+    pub fn active_page(&self) -> Option<&SharedString> {
+        self.active.as_ref()
+    }
+
+    pub fn desk(&self) -> &Desk {
+        &self.desk
+    }
+
+    fn book(&self) -> Book<'_> {
+        Book {
+            pages: &self.book,
+            layout: &self.settings.layout,
+            sides: Sides::default(),
+        }
+    }
+
+    fn entry(&self, key: &str) -> Option<&PageEntry> {
+        self.pages.iter().find(|page| page.key == key)
+    }
+
+    fn active_entry(&self) -> Option<&PageEntry> {
+        self.entry(self.active.as_ref()?)
+    }
+
+    fn first_page(&self) -> Option<SharedString> {
+        self.book()
+            .order()
+            .first()
+            .map(|page| SharedString::from((*page).to_owned()))
+    }
+
+    fn collapse_rules(&self) -> CollapseRules<'_> {
+        CollapseRules {
+            mode: self.settings.collapse,
+            by_page: &self.settings.collapse_by_page,
+            page: self.active.as_deref(),
+            held: self.holds.holds(self.active.as_deref()),
+        }
+    }
+
+    pub(crate) fn tell(&self, deed: Deed, cx: &mut App) {
+        self.host.told(deed, cx);
+    }
+
+    fn report_page(&mut self, cx: &mut App) {
+        let showing = self
+            .active
+            .clone()
+            .filter(|key| self.session.is_open() && self.entry(key).is_some());
+        if showing == self.seen {
+            return;
+        }
+        if let Some(key) = std::mem::replace(&mut self.seen, showing.clone()) {
+            self.tell(Deed::PageSeen { key, seen: false }, cx);
+        }
+        if let Some(key) = showing {
+            self.tell(Deed::PageSeen { key, seen: true }, cx);
+        }
+    }
+
+    pub(crate) fn panel_size(&self) -> PanelSize {
+        let shared_with = self.settings.same_size_everywhere.then(|| {
+            self.book()
+                .order()
+                .first()
+                .copied()
+                .unwrap_or_default()
+                .to_owned()
+        });
+        let sizes = PageSizes {
+            panel: self.settings.panel,
+            own: &self.settings.page_sizes,
+            shared_with: shared_with.as_deref(),
+        };
+        let declared = self.active_entry().and_then(|page| page.height);
+        let wanted = sizes.of(self.active.as_deref().unwrap_or_default(), declared);
+        PanelSize {
+            width: wanted
+                .width
+                .min(max_expanded_width(1.0, self.room.width))
+                .min(self.room.width - 32.0),
+            height: wanted.height.min(self.room.height - 32.0),
+        }
+    }
+
+    fn wanted_face(&self) -> Face {
+        if self.session.is_open() {
+            Face::Panel
+        } else if self.desk.banners().shown().is_some() {
+            Face::Card
+        } else {
+            Face::Bar
+        }
+    }
+
+    fn aim(&mut self, card_height: Option<f64>, reduced: bool, now: f64) -> Frame {
+        let face = self.wanted_face();
+        let radius = self.settings.corner_radius;
+        let bar = Shape {
+            width: self.plan.width,
+            height: self.settings.bar_height,
+            radius: radius.min(self.settings.bar_height / 2.0),
+        };
+        let target = match face {
+            Face::Bar => Frame::collapsed(bar),
+            Face::Card => Frame::expanded(Shape {
+                width: crate::banner::WIDTH.max(bar.width),
+                height: card_height.unwrap_or(bar.height),
+                radius,
+            }),
+            Face::Panel => {
+                let panel = self.panel_size();
+                Frame::expanded(Shape {
+                    width: panel.width,
+                    height: panel.height,
+                    radius,
+                })
+            }
+        };
+        let mut motion = self.settings.motion;
+        motion.reduced |= reduced;
+        let direction = if face >= self.face {
+            Direction::Open
+        } else {
+            Direction::Close
+        };
+        let morph = self.morph.get_or_insert_with(|| Morph::still(target));
+        if face != self.face || morph.done(now) {
+            morph.turn(target, motion.timing(direction), direction, now);
+        } else {
+            morph.follow(target.shape, now);
+        }
+        self.face = face;
+        if face != Face::Bar {
+            self.big = face;
+        }
+        morph.at(now)
+    }
+
+    fn moving(&self, now: f64) -> bool {
+        self.morph.as_ref().is_some_and(|morph| !morph.done(now))
+    }
+
+    fn theme(cx: &App) -> Rc<Theme> {
+        Theme::of(cx)
+    }
+
+    pub(crate) fn sit_in(&mut self, seat: Seat, room: Room, cx: &mut Context<Self>) {
+        self.seat = Some(seat);
+        self.set_room(room, cx);
+    }
+
+    pub(crate) fn seat(&self) -> Option<&Seat> {
+        self.seat.as_ref()
+    }
+
+    pub(crate) fn set_room(&mut self, room: Room, cx: &mut Context<Self>) {
+        self.room = room;
+        self.cut = None;
+        cx.notify();
+    }
+
+    pub(crate) fn covers(&self, (x, y): (f32, f32)) -> bool {
+        self.drawn.is_some_and(|cut| {
+            (cut.left..cut.left + cut.width).contains(&x)
+                && (cut.top..cut.top + cut.height).contains(&y)
+        })
+    }
+
+    pub fn hold_page(&mut self, page: &str, held: bool, cx: &mut Context<Self>) {
+        if self.holds.set(page, held) {
+            cx.notify();
+        }
+    }
+
+    fn bounds(&self) -> Option<Bounds> {
+        let drawn = self.drawn?;
+        let (width, bottom) = if self.is_open() {
+            let panel = self.panel_size();
+            (panel.width, panel.height)
+        } else {
+            (f64::from(drawn.width), f64::from(drawn.height))
+        };
+        let middle = f64::from(drawn.left + drawn.width / 2.0);
+        Some(Bounds {
+            left: middle - width / 2.0,
+            top: 0.0,
+            right: middle + width / 2.0,
+            bottom,
+        })
+    }
+
+    fn pointer_is_inside(&mut self) -> bool {
+        let (open, spot) = (self.is_open(), self.spot);
+        self.bounds()
+            .is_some_and(|bounds| self.linger.inside(open, bounds, spot))
+    }
+
+    fn cut_window(&mut self, drawn: Outline) {
+        self.drawn = Some(drawn);
+        self.pointer_is_inside();
+        let kept = self.linger.held().map_or((0.0, 0.0), |held| {
+            ((held.right - held.left) as f32, held.bottom as f32)
+        });
+        let width = drawn.width.max(kept.0);
+        let outline = Outline {
+            left: drawn.left - (width - drawn.width) / 2.0,
+            width,
+            height: drawn.height.max(kept.1),
+            ..drawn
+        };
+        if self.cut == Some(outline) {
+            return;
+        }
+        self.cut = Some(outline);
+        if let Some(seat) = &self.seat {
+            seat.panel.outline(&[outline]);
+        }
+    }
+
+    fn schedule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let dwell = self
+            .dwells_since
+            .map(|since| since + app_shell_core::open::focus::DWELL_MS);
+        let due = [
+            self.session.due_at(),
+            self.desk.due_at(),
+            self.retry.due_at(),
+            dwell,
+        ]
+        .into_iter()
+        .flatten()
+        .min_by(f64::total_cmp);
+        self.wake = due.map(|due| {
+            let wait = std::time::Duration::from_secs_f64((due - now(cx)).max(0.0) / 1000.0);
+            cx.spawn_in(window, async move |island, cx| {
+                cx.background_executor().timer(wait).await;
+                drop(island.update_in(cx, Self::tick));
+            })
+        });
+    }
+}

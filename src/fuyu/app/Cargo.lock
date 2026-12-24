@@ -303,6 +303,15 @@ version = "0.1.0"
 [[package]]
 name = "app-shell-ui"
 version = "0.1.0"
+dependencies = [
+ "app-kit",
+ "app-shell-core",
+ "app-shell-native",
+ "gpui",
+ "gpui_platform",
+ "image",
+ "log",
+]
 
 [[package]]
 name = "app-system-all"

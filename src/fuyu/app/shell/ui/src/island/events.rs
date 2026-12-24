@@ -1,0 +1,420 @@
+use app_shell_core::{
+    arbiter::{
+        attention::{Cause, Refused},
+        banner::{Closed, Told},
+        desk::{Reply, Wishes},
+    },
+    open::{
+        blank::BlankClick,
+        collapse::Leaving,
+        focus::{DWELL_MS, FocusMove, Pointer},
+        session::{Change, OpenedBy},
+    },
+    pages::start::Opening,
+};
+use app_shell_native::Reason;
+use gpui::{Context, SharedString, Window};
+
+use super::{Island, now};
+use crate::host::{Deed, Notice};
+
+impl Island {
+    pub(super) fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let at = now(cx);
+        if let Some(change) = self.session.tick(at) {
+            match change {
+                Change::Open => {
+                    self.presses.hover_opened(at);
+                    self.opened(None, window, cx);
+                }
+                Change::Close => self.closed(window, cx),
+            }
+        }
+        let told = self.desk.tick(at);
+        self.hear(told, cx);
+        if self
+            .dwells_since
+            .is_some_and(|since| at >= since + DWELL_MS)
+        {
+            self.dwells_since = None;
+            self.move_keyboard(Reason::Hover, window, cx);
+        }
+        if self.retry.due_at().is_some() {
+            let taken = &mut self.holds_keyboard;
+            let seat = self.seat.as_ref();
+            self.retry.tick(at, || {
+                *taken = seat.is_some_and(|seat| seat.panel.take_keyboard(Reason::Asked));
+                *taken
+            });
+        }
+        self.changed(window, cx);
+    }
+
+    fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.report_page(cx);
+        self.schedule(window, cx);
+        cx.notify();
+    }
+
+    pub fn unfold(&mut self, by: OpenedBy, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_at(None, by, window, cx);
+    }
+
+    pub fn open_at(
+        &mut self,
+        page: Option<&str>,
+        by: OpenedBy,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.session.open(by) {
+            self.opened(page, window, cx);
+        } else if let Some(page) = page {
+            self.go(page, window, cx);
+        }
+        if by != OpenedBy::Hover && by != OpenedBy::Plugin {
+            self.move_keyboard(Reason::Asked, window, cx);
+        }
+        self.changed(window, cx);
+    }
+
+    pub fn fold(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.session.close() {
+            self.closed(window, cx);
+        }
+        self.changed(window, cx);
+    }
+
+    pub fn toggle(&mut self, by: OpenedBy, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_open() {
+            self.fold(window, cx);
+        } else {
+            self.unfold(by, window, cx);
+        }
+    }
+
+    fn opened(&mut self, page: Option<&str>, _: &mut Window, cx: &mut Context<Self>) {
+        let urgent = self
+            .desk
+            .banners()
+            .shown()
+            .filter(|banner| banner.stays())
+            .and_then(|banner| {
+                self.pages
+                    .iter()
+                    .find(|page| page.plugin == banner.plugin)
+                    .map(|page| page.key.to_string())
+            });
+        let book = self.book();
+        let first = book.order().first().copied();
+        let chosen = Opening {
+            start: self.settings.start,
+            home: first,
+            fixed: self.settings.fixed_page.as_deref(),
+            active: None,
+            urgent: page.or(urgent.as_deref()),
+            last: self.last.as_deref(),
+        }
+        .page(&book)
+        .map(|page| SharedString::from(page.to_owned()));
+        self.active = chosen.filter(|key| self.entry(key).is_some());
+        if let Some(seat) = self.seat() {
+            seat.signals.follow_presses(true);
+        }
+        self.remember(cx);
+    }
+
+    fn closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.presses.reset();
+        self.desk.folded(now(cx));
+        self.dwells_since = None;
+        if let Some(seat) = self.seat() {
+            seat.signals.follow_presses(false);
+        }
+        self.release_keyboard(window, cx);
+    }
+
+    fn remember(&mut self, cx: &mut Context<Self>) {
+        if let Some(key) = self
+            .active
+            .clone()
+            .filter(|key| self.last.as_ref() != Some(key))
+        {
+            self.last = Some(key.clone());
+            self.tell(Deed::LastPage { key }, cx);
+        }
+    }
+
+    pub fn go(&mut self, page: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(key) = self.entry(page).map(|page| page.key.clone()) else {
+            return;
+        };
+        self.active = Some(key);
+        self.remember(cx);
+        self.changed(window, cx);
+    }
+
+    pub fn step(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        use app_shell_core::pages::layout::Step;
+        let step = if forward { Step::Forward } else { Step::Back };
+        let next = self
+            .active
+            .as_deref()
+            .and_then(|page| self.book().cycle(page, step))
+            .map(str::to_owned);
+        if let Some(page) = next {
+            self.go(&page, window, cx);
+        }
+    }
+
+    pub(crate) fn pointer_moved(
+        &mut self,
+        spot: Option<(f64, f64)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.spot = spot;
+        let held = self.linger.held();
+        let inside = self.pointer_is_inside();
+        if held != self.linger.held() {
+            cx.notify();
+        }
+        self.pointer(inside, window, cx);
+    }
+
+    fn pointer(&mut self, inside: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if inside == self.session.is_hovering() {
+            return;
+        }
+        let at = now(cx);
+        let leaving = Leaving {
+            opened_by_hover: self.session.opened_by() == Some(OpenedBy::Hover),
+            focused: self.holds_keyboard,
+            quiet: false,
+            overlay_open: false,
+        };
+        let closes = self.collapse_rules().on_leave(leaving);
+        let on_card = self.desk.banners().shown().is_some();
+        let rules = self.settings.hover_rules(on_card, closes);
+        self.session.hover(inside, rules, at);
+        self.desk.hover_banner(inside, at);
+        self.dwells_since = inside.then_some(at);
+        if !inside {
+            self.move_keyboard(Reason::Hover, window, cx);
+        }
+        self.tick(window, cx);
+    }
+
+    fn move_keyboard(&mut self, why: Reason, window: &mut Window, cx: &mut Context<Self>) {
+        let pointer = Pointer {
+            expanded: self.is_open(),
+            hovering: self.is_open() && (why == Reason::Asked || self.session.is_hovering()),
+            editing: self.holds_keyboard && !self.session.is_hovering(),
+            selecting: false,
+            blocked: false,
+        };
+        match pointer.focus() {
+            FocusMove::Take if !self.holds_keyboard => {
+                let taken = self.seat().map(|seat| seat.panel.take_keyboard(why));
+                self.holds_keyboard = taken == Some(true);
+                if taken == Some(false) && why == Reason::Asked {
+                    self.retry.start(now(cx));
+                }
+            }
+            FocusMove::Take | FocusMove::Keep => {}
+            FocusMove::Release => self.release_keyboard(window, cx),
+        }
+    }
+
+    fn release_keyboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.retry.stop();
+        if !std::mem::take(&mut self.holds_keyboard) {
+            return;
+        }
+        window.blur(cx);
+        if let Some(seat) = self.seat() {
+            seat.panel.give_back_keyboard(Reason::Asked);
+        }
+    }
+
+    pub fn pressed_outside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_open() && self.collapse_rules().on_blur() {
+            self.fold(window, cx);
+        }
+    }
+
+    pub(crate) fn bar_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.unfold(OpenedBy::Click, window, cx);
+    }
+
+    pub(crate) fn header_down(&mut self, cx: &mut Context<Self>) {
+        let at = now(cx);
+        self.presses.pressed(true, false, at);
+    }
+
+    pub(crate) fn header_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let click = self.presses.blank_click(true, || false);
+        if click == BlankClick::Collapses && self.collapse_rules().on_blank_click() {
+            self.fold(window, cx);
+        }
+    }
+
+    pub(crate) fn trail_pressed(
+        &mut self,
+        key: &SharedString,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let page = self
+            .trail
+            .iter()
+            .find(|entry| entry.key == *key)
+            .and_then(|entry| entry.page.clone());
+        self.tell(Deed::TrailPressed { key: key.clone() }, cx);
+        if let Some(page) = page {
+            self.open_at(Some(&page), OpenedBy::Click, window, cx);
+        }
+    }
+
+    pub fn notify_user(
+        &mut self,
+        notice: Notice,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Reply {
+        let cleaned = Notice {
+            banner: notice.banner.cleaned(),
+            ..notice
+        };
+        let banner = cleaned.banner.clone();
+        let place = self
+            .notices
+            .iter()
+            .position(|notice| notice.banner.is(&banner.plugin, &banner.id));
+        match place {
+            Some(at) => self.notices[at] = cleaned,
+            None => self.notices.push(cleaned),
+        }
+        let (reply, told) = self.desk.banner(banner.clone(), now(cx));
+        if matches!(reply, Reply::Refused(_) | Reply::Nowhere) && place.is_none() {
+            self.notices.pop();
+        }
+        self.hear(told, cx);
+        self.changed(window, cx);
+        reply
+    }
+
+    pub fn withdraw(
+        &mut self,
+        plugin: &str,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let told = self.desk.withdraw(plugin, id, now(cx));
+        self.hear(told, cx);
+        self.changed(window, cx);
+    }
+
+    pub(crate) fn dismiss(
+        &mut self,
+        plugin: &str,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let told = self.desk.dismiss(plugin, id, now(cx));
+        self.hear(told, cx);
+        self.changed(window, cx);
+    }
+
+    pub(crate) fn answer(
+        &mut self,
+        plugin: &str,
+        id: &str,
+        action: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let deed = Deed::BannerPressed {
+            plugin: plugin.to_owned(),
+            id: id.to_owned(),
+            action: action.to_owned(),
+        };
+        self.tell(deed, cx);
+        let told = self.desk.act(plugin, id, now(cx));
+        self.hear(told, cx);
+        self.changed(window, cx);
+    }
+
+    pub fn plugin_stopped(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let told = self.desk.plugin_stopped(plugin, now(cx));
+        self.hear(told, cx);
+        self.trail.retain(|entry| entry.plugin != plugin);
+        self.changed(window, cx);
+    }
+
+    pub fn set_quiet(&mut self, quiet: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let told = self.desk.set_quiet(quiet, now(cx));
+        self.hear(told, cx);
+        self.changed(window, cx);
+    }
+
+    pub fn set_wishes(&mut self, wishes: Wishes) {
+        self.desk.set_wishes(wishes);
+    }
+
+    pub fn restore_plugin(&mut self, plugin: &str) {
+        self.desk.restore(plugin);
+    }
+
+    pub fn jump(
+        &mut self,
+        plugin: &str,
+        page: &str,
+        cause: Cause,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), Refused> {
+        if self.entry(page).is_none_or(|page| page.plugin != plugin) {
+            return Err(Refused::NotItsPage);
+        }
+        self.desk.own_page(plugin, cause.clone(), now(cx))?;
+        if !self.is_open() {
+            self.desk.pulled_out(plugin, cause, now(cx));
+        }
+        self.open_at(Some(page), OpenedBy::Plugin, window, cx);
+        Ok(())
+    }
+
+    pub fn pressed_inside(&mut self, plugin: &str, cx: &mut Context<Self>) {
+        self.desk.pressed_inside(plugin, now(cx));
+    }
+
+    fn hear(&mut self, told: Vec<Told>, cx: &mut Context<Self>) {
+        for one in told {
+            let deed = match one {
+                Told::Shown(banner) => {
+                    self.leaving = None;
+                    Deed::BannerShown {
+                        plugin: banner.plugin,
+                        id: banner.id,
+                    }
+                }
+                Told::Closed(banner, why) => {
+                    let at = self
+                        .notices
+                        .iter()
+                        .position(|notice| notice.banner.is(&banner.plugin, &banner.id));
+                    self.leaving = at.map(|at| self.notices.remove(at));
+                    why_closed(banner.plugin, banner.id, why)
+                }
+            };
+            self.tell(deed, cx);
+        }
+    }
+}
+
+fn why_closed(plugin: String, id: String, why: Closed) -> Deed {
+    Deed::BannerClosed { plugin, id, why }
+}

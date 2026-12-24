@@ -1,0 +1,161 @@
+use std::{
+    path::Path,
+    rc::Rc,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use app_kit::{Lang, Look, Spec, Theme};
+use app_shell_core::{
+    arbiter::desk::{Desk, Wishes},
+    open::session::OpenedBy,
+    settings::IslandSettings,
+};
+use app_shell_ui::{Island, Room};
+use gpui::{
+    AppContext, AsyncApp, Bounds, Context, QuitMode, Window, WindowBounds, WindowHandle,
+    WindowOptions, point, px, size,
+};
+
+use crate::{Done, fake::Fake};
+
+const ROOM: Room = Room {
+    width: 900.0,
+    height: 560.0,
+};
+
+type Set = fn(&mut Island, &Rc<Fake>, &mut Window, &mut Context<Island>);
+
+const STATES: &[(&str, Set)] = &[
+    ("bar-empty", |island, _, _, cx| {
+        island.set_trail(Vec::new(), cx)
+    }),
+    ("bar", |_, _, _, _| {}),
+    ("bar-full", |island, fake, _, cx| {
+        island.set_trail(fake.trail(true), cx)
+    }),
+    ("banner", |island, fake, window, cx| {
+        island.notify_user(fake.reminder("1"), window, cx);
+    }),
+    ("banner-view", |island, fake, window, cx| {
+        island.notify_user(fake.volume_banner(), window, cx);
+    }),
+    ("banner-question", |island, fake, window, cx| {
+        island.notify_user(fake.reminder("1"), window, cx);
+        island.notify_user(fake.reminder("2"), window, cx);
+        island.notify_user(fake.question("3"), window, cx);
+    }),
+    ("panel", |island, _, window, cx| {
+        island.unfold(OpenedBy::Click, window, cx)
+    }),
+    ("panel-list", |island, _, window, cx| {
+        island.open_at(Some("issues/main"), OpenedBy::Click, window, cx)
+    }),
+    ("panel-starting", |island, _, window, cx| {
+        island.open_at(Some("late/main"), OpenedBy::Click, window, cx)
+    }),
+    ("panel-stuck", |island, _, window, cx| {
+        island.open_at(Some("gone/main"), OpenedBy::Click, window, cx)
+    }),
+    ("panel-banner", |island, fake, window, cx| {
+        island.notify_user(fake.question("3"), window, cx);
+        island.open_at(Some("levels/main"), OpenedBy::Click, window, cx);
+    }),
+    ("panel-no-pages", |island, _, window, cx| {
+        island.set_pages(Vec::new(), cx);
+        island.unfold(OpenedBy::Click, window, cx);
+    }),
+    ("panel-narrow", |island, _, window, cx| {
+        let mut settings = IslandSettings::default();
+        settings.panel.width = 480.0;
+        island.set_settings(settings, cx);
+        island.open_at(Some("levels/main"), OpenedBy::Click, window, cx);
+    }),
+];
+
+fn save(island: &WindowHandle<Island>, file: &Path, cx: &mut gpui::App) -> Done<()> {
+    let picture = island.update(cx, |_, window, _| window.render_to_image())??;
+    let size = picture.size();
+    let (width, height) = (u32::try_from(size.width.0)?, u32::try_from(size.height.0)?);
+    let mut bytes = picture.into_bytes();
+    for pixel in bytes.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
+        let clear = 255 - u32::from(pixel[3]);
+        for (part, under) in pixel.iter_mut().zip([110_u32, 140, 170]) {
+            *part = (u32::from(*part) + under * clear / 255).min(255) as u8;
+        }
+        pixel[3] = 255;
+    }
+    let picture = image::RgbaImage::from_raw(width, height, bytes)
+        .ok_or("the picture has the wrong length")?;
+    Ok(picture.save(file)?)
+}
+
+fn draw(island: &WindowHandle<Island>, cx: &mut gpui::App) -> Done<()> {
+    cx.update_window((*island).into(), |_, window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    })?;
+    Ok(())
+}
+
+pub async fn all(folder: &Path, cx: &mut AsyncApp) -> Done<()> {
+    std::fs::create_dir_all(folder)?;
+    cx.update(|cx| {
+        cx.set_reduce_motion(true);
+        cx.set_quit_mode(QuitMode::Explicit);
+    });
+    let now = u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis())?;
+    for (lang, look, name) in [
+        (Lang::Zh, Look::Dark, "zh-dark"),
+        (Lang::En, Look::Light, "en-light"),
+    ] {
+        for (state, set) in STATES {
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    point(px(0.0), px(0.0)),
+                    size(px(900.0), px(560.0)),
+                ))),
+                titlebar: None,
+                show: false,
+                focus: false,
+                window_background: gpui::WindowBackgroundAppearance::Transparent,
+                ..WindowOptions::default()
+            };
+            let opening = cx.update(|cx| {
+                Theme::new(&Spec {
+                    lang,
+                    look,
+                    ..Spec::default()
+                })
+                .install(cx);
+                let fake = Fake::new(lang, now, cx);
+                cx.open_window(options, move |window, cx| {
+                    cx.new(|cx| {
+                        let desk = Desk::new(Wishes::default(), []);
+                        let mut island =
+                            Island::new(fake.clone(), IslandSettings::default(), desk, ROOM);
+                        island.set_pages(fake.pages(), cx);
+                        island.set_trail(fake.trail(false), cx);
+                        set(&mut island, &fake, window, cx);
+                        island
+                    })
+                })
+            });
+            let rest = cx.update(|cx| Theme::of(cx).motion.fast);
+            let island = opening.await?;
+            for _ in 0..3 {
+                cx.update(|cx| draw(&island, cx))?;
+                cx.background_executor().timer(rest).await;
+            }
+            let file = folder.join(format!("{name}-{state}.png"));
+            cx.update(|cx| {
+                draw(&island, cx)?;
+                save(&island, &file, cx)?;
+                island.update(cx, |_, window, _| window.remove_window())?;
+                Done::Ok(())
+            })?;
+        }
+    }
+    cx.update(|cx| cx.quit());
+    Ok(())
+}

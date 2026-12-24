@@ -1,0 +1,141 @@
+use std::{rc::Rc, time::Duration};
+
+use app_shell_core::{arbiter::desk::Desk, settings::IslandSettings};
+use app_shell_native::{
+    Kind, Panel, Pixels as Area, Point as Spot, Screen, Signals, Told, screens,
+};
+use gpui::{
+    AppContext, AsyncApp, Bounds, Context, Window, WindowBackgroundAppearance, WindowBounds,
+    WindowHandle, WindowKind, WindowOptions, point, px, size,
+};
+
+use crate::{
+    host::Host,
+    island::{Island, Room, Seat},
+    outline::SHOULDER,
+};
+
+const WIDEST: f32 = 1200.0;
+const TALLEST: f32 = 760.0;
+const FALLBACK: Room = Room {
+    width: 1920.0,
+    height: 1080.0,
+};
+
+pub struct OpenIsland {
+    pub host: Rc<dyn Host>,
+    pub settings: IslandSettings,
+    pub desk: Desk,
+    pub signals: Signals,
+    pub told: Told,
+}
+
+fn home() -> Option<Screen> {
+    let screens = screens();
+    let primary = screens.iter().find(|screen| screen.primary);
+    primary.or_else(|| screens.first()).cloned()
+}
+
+fn room(screen: Option<&Screen>) -> Room {
+    screen.map_or(FALLBACK, |screen| Room {
+        width: f64::from(screen.area.width() as f32 / screen.scale)
+            .min(f64::from(WIDEST - 2.0 * SHOULDER)),
+        height: f64::from(screen.work.height() as f32 / screen.scale).min(f64::from(TALLEST)),
+    })
+}
+
+fn stage_area(screen: &Screen) -> Area {
+    let whole = |length: f32| (length * screen.scale).round() as i32;
+    let width = whole(WIDEST).min(screen.area.width());
+    let height = whole(TALLEST).min(screen.area.height());
+    let left = screen.area.left + (screen.area.width() - width) / 2;
+    Area::new(left, screen.area.top, width, height)
+}
+
+fn options() -> WindowOptions {
+    let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(WIDEST), px(TALLEST)));
+    WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: None,
+        focus: false,
+        show: false,
+        kind: WindowKind::PopUp,
+        is_movable: false,
+        is_resizable: false,
+        is_minimizable: false,
+        inactive_frame_interval: None,
+        low_power_frame_interval: None,
+        window_background: WindowBackgroundAppearance::Transparent,
+        ..WindowOptions::default()
+    }
+}
+
+pub async fn open(asked: OpenIsland, cx: &mut AsyncApp) -> gpui::Result<WindowHandle<Island>> {
+    let opening = cx.update(|cx| {
+        cx.open_window(options(), move |window, cx| {
+            let OpenIsland {
+                host,
+                settings,
+                desk,
+                signals,
+                told,
+            } = asked;
+            let room = room(home().as_ref());
+            let panel = Panel::adopt(window, Kind::Island, told).inspect_err(|error| {
+                log::error!("nobody can look after the island window: {error}")
+            });
+            cx.new(|cx| {
+                let mut island = Island::new(host, settings, desk, room);
+                if let Ok(panel) = panel {
+                    island.sit_in(Seat { panel, signals }, room, cx);
+                    island.sit(cx);
+                    island.show(true, window, cx);
+                }
+                island
+            })
+        })
+    });
+    opening.await
+}
+
+impl Island {
+    pub fn sit(&mut self, cx: &mut Context<Self>) {
+        let screen = home();
+        if let (Some(seat), Some(screen)) = (self.seat(), &screen) {
+            seat.panel.place(stage_area(screen));
+        }
+        self.set_room(room(screen.as_ref()), cx);
+    }
+
+    pub fn show(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !on {
+            self.pointer_moved(None, window, cx);
+        }
+        if let Some(seat) = self.seat() {
+            seat.panel.show(on);
+        }
+    }
+
+    pub fn hold_top(&self, at: Duration) {
+        let note = self
+            .seat()
+            .and_then(|seat| seat.panel.hold_top(false, false, at));
+        if let Some(note) = note {
+            log::info!("staying on top: {note:?}");
+        }
+    }
+
+    pub fn pressed(&mut self, at: Spot, window: &mut Window, cx: &mut Context<Self>) {
+        let outside = self.seat().is_some_and(|seat| {
+            let (frame, scale) = (seat.panel.frame(), seat.panel.scale());
+            let spot = (
+                (at.x - frame.left) as f32 / scale,
+                (at.y - frame.top) as f32 / scale,
+            );
+            !self.covers(spot)
+        });
+        if outside {
+            self.pressed_outside(window, cx);
+        }
+    }
+}

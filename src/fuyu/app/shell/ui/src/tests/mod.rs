@@ -1,0 +1,224 @@
+mod banner;
+mod open;
+mod pages;
+mod stage;
+
+use std::{cell::RefCell, rc::Rc, time::Duration};
+
+use app_kit::{Spec, Theme, Tone, icon::IconSource, install};
+use app_shell_core::{
+    arbiter::{
+        banner::{Banner, Button},
+        desk::{Desk, Wishes},
+        lane::Lane,
+    },
+    bar::lanes::Side,
+    settings::IslandSettings,
+};
+use gpui::{
+    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, Modifiers, ParentElement,
+    Pixels, Point, Role, StatefulInteractiveElement, Styled, TestAppContext, VisualTestContext,
+    Window, accesskit, div, point, px, size,
+};
+
+use crate::{Deed, Face, Host, Island, Notice, PageEntry, Room, Standing, TrailEntry};
+
+pub const ROOM: Room = Room {
+    width: 1000.0,
+    height: 700.0,
+};
+pub const BAR: Point<Pixels> = point(px(500.0), px(10.0));
+pub const AWAY: Point<Pixels> = point(px(20.0), px(680.0));
+
+#[derive(Default)]
+pub struct Told {
+    deeds: RefCell<Vec<Deed>>,
+}
+
+impl Host for Told {
+    fn page(
+        &self,
+        page: &PageEntry,
+        _: gpui::Size<Pixels>,
+        _: &mut Window,
+        _: &mut App,
+    ) -> AnyElement {
+        words(format!("inside {}", page.key))
+    }
+
+    fn banner(&self, plugin: &str, id: &str, _: &mut Window, _: &mut App) -> AnyElement {
+        words(format!("view {plugin} {id}"))
+    }
+
+    fn told(&self, deed: Deed, _: &mut App) {
+        self.deeds.borrow_mut().push(deed);
+    }
+}
+
+fn words(text: String) -> AnyElement {
+    div()
+        .id("words")
+        .role(Role::Label)
+        .aria_label(text.clone())
+        .size_full()
+        .child(text)
+        .into_any_element()
+}
+
+pub fn page(key: &'static str) -> PageEntry {
+    PageEntry {
+        key: key.into(),
+        plugin: key.into(),
+        title: format!("page {key}").into(),
+        icon: IconSource::Name("timer".into()),
+        rank: None,
+        height: None,
+        standing: Standing::Ready,
+    }
+}
+
+pub fn trail(key: &'static str, page: Option<&'static str>) -> TrailEntry {
+    TrailEntry {
+        key: key.into(),
+        plugin: key.into(),
+        name: format!("trail {key}").into(),
+        icon: Some(IconSource::Name("timer".into())),
+        text: "some words".into(),
+        time: None,
+        progress: None,
+        tone: Tone::Plain,
+        lane: Lane::Ongoing,
+        side: Side::Right,
+        rank: 0,
+        page: page.map(Into::into),
+    }
+}
+
+pub fn notice(plugin: &str, id: &str) -> Notice {
+    Notice {
+        banner: Banner {
+            plugin: plugin.to_owned(),
+            id: id.to_owned(),
+            title: format!("title {id}"),
+            buttons: vec![Button {
+                action: "go".to_owned(),
+                label: format!("go {id}"),
+            }],
+            ..Banner::default()
+        },
+        ..Notice::default()
+    }
+}
+
+pub struct Bench<'a> {
+    pub island: Entity<Island>,
+    pub host: Rc<Told>,
+    pub cx: &'a mut VisualTestContext,
+}
+
+pub fn bench(cx: &mut TestAppContext) -> Bench<'_> {
+    bench_with(cx, IslandSettings::default())
+}
+
+pub fn bench_with(cx: &mut TestAppContext, settings: IslandSettings) -> Bench<'_> {
+    cx.update(|cx| install(Theme::new(&Spec::default()), cx));
+    let host = Rc::new(Told::default());
+    let given = Rc::clone(&host);
+    let (island, cx) = cx.add_window_view(move |_, cx| {
+        let mut island = Island::new(given, settings, Desk::new(Wishes::default(), []), ROOM);
+        island.set_pages(vec![page("a"), page("b"), page("c")], cx);
+        island
+    });
+    cx.simulate_resize(size(px(1000.0), px(700.0)));
+    cx.simulate_accessibility_activation();
+    cx.run_until_parked();
+    let mut bench = Bench { island, host, cx };
+    bench.move_to(AWAY);
+    bench
+}
+
+impl Bench<'_> {
+    pub fn ask<R>(
+        &mut self,
+        work: impl FnOnce(&mut Island, &mut Window, &mut Context<Island>) -> R,
+    ) -> R {
+        let island = self.island.clone();
+        let made = self
+            .cx
+            .update(|window, cx| island.update(cx, |island, cx| work(island, window, cx)));
+        self.cx.run_until_parked();
+        made
+    }
+
+    pub fn wait(&mut self, millis: u64) {
+        self.cx
+            .executor()
+            .advance_clock(Duration::from_millis(millis));
+        self.cx.run_until_parked();
+        self.redraw();
+    }
+
+    pub fn redraw(&mut self) {
+        self.cx.update(|window, _| window.refresh());
+        self.cx.run_until_parked();
+    }
+
+    pub fn move_to(&mut self, at: Point<Pixels>) {
+        self.cx.simulate_mouse_move(at, None, Modifiers::default());
+        self.wait(1);
+    }
+
+    pub fn click(&mut self, at: Point<Pixels>) {
+        self.cx.simulate_click(at, Modifiers::default());
+        self.redraw();
+    }
+
+    pub fn nodes(&mut self) -> Vec<accesskit::Node> {
+        self.redraw();
+        self.cx.update(|window, _| {
+            window
+                .last_a11y_tree_update()
+                .map(|tree| tree.nodes.iter().map(|(_, node)| node.clone()).collect())
+                .unwrap_or_default()
+        })
+    }
+
+    pub fn shows(&mut self, label: &str) -> bool {
+        self.nodes().iter().any(|node| node.label() == Some(label))
+    }
+
+    pub fn press(&mut self, label: &str) {
+        let nodes = self.nodes();
+        let node = nodes
+            .iter()
+            .find(|node| node.label() == Some(label))
+            .unwrap_or_else(|| {
+                let there: Vec<_> = nodes.iter().filter_map(|node| node.label()).collect();
+                panic!("no {label:?} in {there:?}")
+            });
+        let bounds = node.bounds().expect("a drawn node has bounds");
+        let scale = self.cx.update(|window, _| f64::from(window.scale_factor()));
+        let middle = |from: f64, to: f64| px(((from + to) / 2.0 / scale) as f32);
+        self.click(point(
+            middle(bounds.x0, bounds.x1),
+            middle(bounds.y0, bounds.y1),
+        ));
+    }
+
+    pub fn keys(&mut self, keys: &str) {
+        self.cx.simulate_keystrokes(keys);
+        self.redraw();
+    }
+
+    pub fn face(&mut self) -> Face {
+        self.ask(|island, _, _| island.face())
+    }
+
+    pub fn active(&mut self) -> Option<String> {
+        self.ask(|island, _, _| island.active_page().map(ToString::to_string))
+    }
+
+    pub fn deeds(&self) -> Vec<Deed> {
+        std::mem::take(&mut self.host.deeds.borrow_mut())
+    }
+}
