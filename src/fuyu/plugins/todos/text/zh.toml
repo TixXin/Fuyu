@@ -1,0 +1,202 @@
+loading = "正在读待办"
+retry = "再试一次"
+back = "返回"
+saved_to = "已保存到 {path}"
+
+[problem]
+open = "待办读不出来，暂时不会写入任何内容"
+damaged = "待办文件损坏，已挪到一边并新建了一份"
+skipped = "有几条记录读不懂，原样留着没动"
+write = "刚才的改动没写进去，下次改动时再试"
+export = "Markdown 没保存成功"
+no_folder = "还没有设置保存目录"
+
+[tab]
+today = "今天"
+upcoming = "稍后"
+history = "归档"
+
+[today]
+add = "添加待办"
+placeholder = "写一件事，回车添加"
+progress = "{done}/{total}"
+empty = "今天还很轻"
+all_done = "都做完了"
+done = "已完成 {n}"
+clear = "清除已完成"
+clear_confirm = "确定清除？"
+
+[upcoming]
+empty = "没有排到以后的待办"
+
+[filter]
+name = "项目"
+all = "全部"
+inbox = "收集箱"
+
+[project]
+manage = "项目"
+new = "新建项目"
+placeholder = "项目名，回车新建"
+up = "把 {name} 往前移"
+remove = "删掉项目 {name}"
+
+[menu]
+more = "更多"
+expand = "展开子任务"
+export = "保存为 Markdown"
+digest = "写入待办摘要"
+sort = "排序"
+done = "已完成的"
+
+[sort]
+manual = "手动"
+priority = "按优先级"
+newest = "新的在前"
+
+[done]
+fold = "折叠"
+inline = "留在原处"
+hide = "不显示"
+
+[priority]
+none = "无"
+high = "高"
+medium = "中"
+low = "低"
+
+[color]
+none = "无"
+red = "红"
+orange = "橙"
+yellow = "黄"
+green = "绿"
+blue = "蓝"
+purple = "紫"
+
+[deadline]
+past = "已逾期 {n} 天"
+today = "今天截止"
+tomorrow = "明天截止"
+on = "截止 {date}"
+
+[row]
+check = "完成 {title}"
+uncheck = "重新打开 {title}"
+start = "开始 {title}"
+stop = "停下 {title}"
+menu = "{title} 的更多操作"
+rename = "改名"
+tomorrow = "移到明天"
+today = "今天做"
+delete = "删除"
+carried = "顺延 {n} 天"
+focus = "专注 {n} 分"
+repeats = "会重复"
+has_note = "有备注"
+
+[field]
+title = "内容"
+done = "已完成"
+project = "项目"
+priority = "优先级"
+color = "颜色"
+date = "放在哪天"
+time = "提醒时间"
+deadline = "截止日期"
+note = "备注"
+repeat = "重复"
+interval = "每隔几次"
+remaining = "还剩几次"
+remaining_help = "0 是一直重复"
+weekdays = "星期几"
+month = "几月"
+month_day = "几号"
+carried_from = "从 {date} 顺延来的"
+
+[repeat]
+none = "不重复"
+daily = "每天"
+workdays = "工作日"
+weekly = "每周"
+monthly = "每月"
+yearly = "每年"
+lunarYearly = "农历每年"
+
+[subtask]
+title = "子任务"
+empty = "还没有子任务"
+add = "添加子任务"
+placeholder = "回车添加"
+remove = "删掉 {title}"
+
+[action]
+start = "开始做"
+stop = "停下"
+delete_confirm = "确定删除？"
+
+[toast]
+removed = "删掉了 {title}"
+
+[history]
+note = "当天的笔记"
+empty = "还没有记录"
+no_record = "这一天没有记录"
+done = "做完了"
+open = "没做完"
+
+[week]
+title = "本周小结"
+done = "本周完成 {n} 件"
+focus = "专注 {time}"
+1 = "周一"
+2 = "周二"
+3 = "周三"
+4 = "周四"
+5 = "周五"
+6 = "周六"
+7 = "周日"
+
+[time]
+minutes = "{m} 分钟"
+hours = "{h} 小时 {m} 分钟"
+
+[notice]
+done = "完成"
+ahead = "{n} 分钟后"
+due = "时间到了"
+overdue = "已超时 {n} 分钟"
+deadline_today = "待办今天截止"
+deadline_tomorrow = "待办明天截止"
+deadline_in = "待办还有 {n} 天截止"
+deadline_past = "待办已逾期 {n} 天"
+scheduled_high = "高优先级待办今天到期"
+scheduled = "已安排的待办今天到期"
+wrap_title = "收工前看一眼"
+wrap = "今天还有 {n} 件没做完"
+wrap_one = "今天还有 1 件没做完"
+focus = "专注时间到了"
+
+[export]
+high = "[!高]"
+medium = "[!中]"
+low = "[!低]"
+focus = "专注 {n}m"
+deadline = "截止 {date}"
+
+[bar]
+doing = "正在做：{title}"
+left = "还有 {n} 件"
+
+[digest]
+skipped = "待办都完成了，这次没有写入"
+failed = "摘要没写进今日笔记"
+notify_title = "待办摘要已写入"
+notify_written = "已把 {open} 条未完成待办写进今日笔记"
+notify_replaced = "已更新今日笔记里的摘要：未完成 {open} 条"
+notify_done = "已写进今日笔记：待办全部完成"
+done_suffix = "（已完成）"
+header_open = "[{clock}] 待办摘要：未完成 {open} 条"
+header_count = "[{clock}] 待办摘要：未完成 {open} 条，已完成 {done} 条"
+none = "今天没有待办"
+all_done = "今日待办已全部完成"

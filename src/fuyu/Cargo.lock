@@ -626,6 +626,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "todos"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-planner",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "toml"
 version = "0.9.12+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
