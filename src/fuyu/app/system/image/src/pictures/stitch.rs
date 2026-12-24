@@ -57,14 +57,22 @@ fn joined(first: RgbaImage, wanted: &Stitch, load: &mut Load<'_>) -> Result<Rgba
 
 fn scrolled(first: RgbaImage, wanted: &Stitch, load: &mut Load<'_>) -> Result<RgbaImage> {
     let sideways = wanted.direction == Direction::Right;
-    let lie = |picture: RgbaImage| if sideways { transpose(&picture) } else { picture };
+    let lie = |picture: RgbaImage| {
+        if sideways {
+            transpose(&picture)
+        } else {
+            picture
+        }
+    };
     let first = lie(first);
     let (width, height) = first.dimensions();
     let mut scroller = Scroller::new(width, height, first.into_raw());
     for (index, source) in wanted.with.iter().enumerate() {
         let next = lie(load(source)?);
         if next.dimensions() != (width, height) {
-            return Err(Error::invalid("views of a scrolled thing are all the same size"));
+            return Err(Error::invalid(
+                "views of a scrolled thing are all the same size",
+            ));
         }
         if !scroller.push(next.into_raw()) {
             return Err(Error::not_found(format!(

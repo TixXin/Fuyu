@@ -4,9 +4,7 @@ use app_system_base::{
     contract::{BoxFuture, Caller, Failure},
     reply::{owner, within_time},
 };
-use fuyu_system_image::image::{
-    IconOf, Image as Contract, Info, Made, Probe, Run, Thumbnail,
-};
+use fuyu_system_image::image::{IconOf, Image as Contract, Info, Made, Probe, Run, Thumbnail};
 
 use super::Pictures;
 

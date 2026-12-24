@@ -88,7 +88,13 @@ fn box_blur(plane: &mut [f32], scratch: &mut [f32], width: usize, height: usize,
             blur_line(&plane[at..], &mut scratch[at..], 1, width, radius);
         }
         for column in 0..width {
-            blur_line(&scratch[column..], &mut plane[column..], width, height, radius);
+            blur_line(
+                &scratch[column..],
+                &mut plane[column..],
+                width,
+                height,
+                radius,
+            );
         }
     }
 }
@@ -191,7 +197,8 @@ fn cast(picture: &RgbaImage, layer: &Layer, shade: &mut [f32]) {
         let (x, y) = (index as u32 % width, index as u32 / width);
         let from_x = i64::from(x) - i64::from(layer.x);
         let from_y = i64::from(y) - i64::from(layer.y);
-        let inside = (0..i64::from(width)).contains(&from_x) && (0..i64::from(height)).contains(&from_y);
+        let inside =
+            (0..i64::from(width)).contains(&from_x) && (0..i64::from(height)).contains(&from_y);
         *value = if inside {
             f32::from(picture.get_pixel(from_x as u32, from_y as u32)[3]) / 255.0
         } else {

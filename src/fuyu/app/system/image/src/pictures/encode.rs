@@ -20,7 +20,9 @@ pub(crate) fn chosen(asked: Option<Format>, output: &Output) -> Result<Format> {
     });
     match format {
         Format::Png | Format::Jpeg | Format::Webp => Ok(format),
-        Format::Gif | Format::Bmp => Err(Error::invalid("pictures are written as PNG, JPEG or WebP")),
+        Format::Gif | Format::Bmp => {
+            Err(Error::invalid("pictures are written as PNG, JPEG or WebP"))
+        }
     }
 }
 
@@ -69,6 +71,7 @@ pub(crate) fn encode(picture: &RgbaImage, format: Format, quality: Option<u8>) -
         _ => PngEncoder::new_with_quality(&mut out, CompressionType::Fast, FilterType::Up)
             .write_image(pixels, width, height, ExtendedColorType::Rgba8),
     };
-    written.map_err(|error: ImageError| Error::failed(format!("it could not be written: {error}")))?;
+    written
+        .map_err(|error: ImageError| Error::failed(format!("it could not be written: {error}")))?;
     Ok(out)
 }

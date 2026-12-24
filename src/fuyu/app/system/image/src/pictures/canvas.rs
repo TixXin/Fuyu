@@ -41,10 +41,7 @@ fn new_size(width: u32, height: u32, wanted: Resize) -> Result<(u64, u64)> {
     let (width, height) = (f64::from(width), f64::from(height));
     let other = |side: f64| (side.round() as u64).max(1);
     Ok(match (wanted.width, wanted.height) {
-        (Some(across), None) => (
-            across.into(),
-            other(height * f64::from(across) / width),
-        ),
+        (Some(across), None) => (across.into(), other(height * f64::from(across) / width)),
         (None, Some(down)) => (other(width * f64::from(down) / height), down.into()),
         (Some(across), Some(down)) if wanted.stretch => (across.into(), down.into()),
         (Some(across), Some(down)) if across > 0 && down > 0 => {
@@ -135,7 +132,12 @@ pub(crate) fn over(under: [u8; 4], top: [u8; 4]) -> [u8; 4] {
         let value = (f32::from(top[channel]) * alpha + f32::from(under[channel]) * below) / out;
         value.round().clamp(0.0, 255.0) as u8
     };
-    [mix(0), mix(1), mix(2), (out * 255.0).round().clamp(0.0, 255.0) as u8]
+    [
+        mix(0),
+        mix(1),
+        mix(2),
+        (out * 255.0).round().clamp(0.0, 255.0) as u8,
+    ]
 }
 
 fn mix(from: Color, to: Color, at: f32) -> [u8; 4] {
@@ -149,7 +151,9 @@ fn mix(from: Color, to: Color, at: f32) -> [u8; 4] {
 }
 
 pub(crate) fn background(mut picture: RgbaImage, fill: Fill) -> RgbaImage {
-    let span = (picture.width() + picture.height()).saturating_sub(2).max(1) as f32;
+    let span = (picture.width() + picture.height())
+        .saturating_sub(2)
+        .max(1) as f32;
     for (x, y, pixel) in picture.enumerate_pixels_mut() {
         let under = match fill {
             Fill::Color(color) => [color.r, color.g, color.b, color.a],
