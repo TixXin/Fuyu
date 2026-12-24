@@ -52,12 +52,7 @@ impl Shared {
         if let Some(unit) = lock(&self.book).units.get(id) {
             return Some(unit.clone());
         }
-        let (tx, status) = Unit::spawn(Arc::clone(id), &self.arc()?);
-        let unit = UnitHandle {
-            tx,
-            status,
-            gate: Arc::default(),
-        };
+        let unit = Unit::spawn(Arc::clone(id), &self.arc()?);
         Some(
             lock(&self.book)
                 .units

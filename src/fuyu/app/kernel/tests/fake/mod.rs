@@ -123,6 +123,7 @@ pub struct Copy {
 
 impl Running for Copy {
     fn turn(&self, _messages: u32, batch: Vec<u8>) {
+        assert!(batch.len() <= app_kernel::BATCH_LIMIT, "{}", batch.len());
         let _ = self.turns.send(batch);
     }
 

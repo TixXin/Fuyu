@@ -8,9 +8,11 @@ use std::{
     time::Duration,
 };
 
-use app_kernel::{Status, Why};
+use app_kernel::{Limits, Status, Why};
 use fake::{Heard, World, crash, lock, plain};
-use fuyu_api::{BoxFuture, Caller, Failure, Inbound, Out, Shared, SignalKind, service};
+use fuyu_api::{
+    BoxFuture, Caller, Failure, Inbound, Out, Shared, SignalKind, Surface, UserAct, service,
+};
 use serde_json::{Value, json};
 
 const TODOS: &str = "provides = [\"todos/v1\"]";
@@ -365,4 +367,100 @@ async fn nobody_can_speak_for_a_service_that_is_not_theirs() {
         .await;
     assert_eq!(signals(&world, "\"lie\""), 0);
     assert!(world.trouble("does not provide"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn large_news_comes_in_several_turns_and_calls_are_not_kept_waiting() {
+    let world = world().await;
+    world.fakes.script("busy", || {
+        plain(&["busy/v1"], |message, out| {
+            match message {
+                Inbound::Start(_) => {
+                    out.watch("todos/v1", "list", SignalKind::State);
+                    out.watch("other/v1", "list", SignalKind::State);
+                    out.watch("todos/v1", "done", SignalKind::Event);
+                }
+                Inbound::Call { id, .. } => out.done(*id, json!(null)),
+                _ => {}
+            }
+            Ok(())
+        })
+    });
+    world.fakes.script("other", || {
+        plain(&["other/v1"], |message, out| {
+            if let Inbound::Start(_) = message {
+                let body = json!("b".repeat(3 << 20));
+                out.publish("other/v1", "list", SignalKind::State, body, None);
+            }
+            Ok(())
+        })
+    });
+    world.install("@a/todos", "todos", TODOS).await;
+    world
+        .install("@a/other", "other", "provides = [\"other/v1\"]")
+        .await;
+    world.up("@a/other").await;
+    let large = json!("a".repeat(3 << 20));
+    world.call("todos/v1", "set", large).await.unwrap();
+    world
+        .install("@a/busy", "busy", "provides = [\"busy/v1\"]")
+        .await;
+    world
+        .until(|world| signals(world, "\"aaaa") == 1 && signals(world, "\"bbbb") == 1)
+        .await;
+    for number in 0..900 {
+        world
+            .call("todos/v1", "tell", json!(number + 1_000_000))
+            .await
+            .unwrap();
+    }
+    world.call("busy/v1", "x", json!(1)).await.unwrap();
+    world.until(|world| signals(world, "1000899") == 1).await;
+    assert_eq!(signals(&world, "1000"), 900);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_plugin_woken_all_the_time_is_slowed_down_but_not_for_the_user() {
+    let limits = Limits {
+        often_for: Duration::from_secs(20),
+        ..fake::quick()
+    };
+    let world = World::with(limits);
+    world.fakes.script("todos", || todos("first"));
+    world.fakes.script("watcher", || watcher(|_| Ok(())));
+    world.install("@a/todos", "todos", TODOS).await;
+    world.install("@a/watcher", "watcher", "").await;
+    world.up("@a/watcher").await;
+    let slowed = |world: &World| {
+        world
+            .kernel
+            .plugins()
+            .iter()
+            .any(|plugin| &*plugin.id == "@a/watcher" && plugin.slowed)
+    };
+    for number in 0..460 {
+        assert!(!slowed(&world) || number > 390);
+        world.call("todos/v1", "tell", json!(number)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(slowed(&world) && world.trouble("slowed down"));
+    world.call("todos/v1", "tell", json!("late")).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    world
+        .call("todos/v1", "tell", json!("later"))
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(signals(&world, "\"later\""), 0);
+    world
+        .kernel
+        .act("@a/watcher", Surface::page("p"), UserAct::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert_eq!(signals(&world, "\"later\""), 1);
+    tokio::time::sleep(Duration::from_secs(21)).await;
+    world
+        .call("todos/v1", "tell", json!("again"))
+        .await
+        .unwrap();
+    world.until(|world| !slowed(world)).await;
 }

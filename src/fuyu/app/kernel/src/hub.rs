@@ -297,8 +297,19 @@ impl Hub {
         plugin: &str,
         provider: &dyn Fn(&str) -> Option<Arc<str>>,
         most: usize,
-    ) -> Vec<Delivery> {
+        room: usize,
+    ) -> (Vec<Delivery>, bool) {
         let mut found = Vec::new();
+        let (mut size, mut more) = (0, false);
+        let mut fits = |found: &[Delivery], item: &Item, watches: usize| {
+            let next = size + item.body.get().len() * watches;
+            let fits = found.is_empty() || found.len() < most && next <= room;
+            if fits {
+                size = next;
+            }
+            more |= !fits;
+            fits
+        };
         for (key, topic) in &mut lock(&self.tables).topics {
             topic.trim(&self.limits);
             let Some(sub) = topic.subs.get_mut(plugin) else {
@@ -311,22 +322,29 @@ impl Hub {
                 let Some(item) = provider(&key.service).and_then(|now| topic.last.get(&now)) else {
                     continue;
                 };
-                for watch in &sub.watches {
-                    if item.seq > sub.got || sub.fresh.contains(watch) {
-                        found.push(Delivery {
-                            key: key.clone(),
-                            watch: *watch,
-                            item: item.clone(),
-                            event: false,
-                        });
-                    }
+                let watches: Vec<u64> = sub
+                    .watches
+                    .iter()
+                    .copied()
+                    .filter(|watch| item.seq > sub.got || sub.fresh.contains(watch))
+                    .collect();
+                if watches.is_empty() || !fits(&found, item, watches.len()) {
+                    continue;
+                }
+                for watch in watches {
+                    found.push(Delivery {
+                        key: key.clone(),
+                        watch,
+                        item: item.clone(),
+                        event: false,
+                    });
                 }
                 sub.got = sub.got.max(item.seq);
                 sub.fresh.clear();
                 continue;
             }
             for (_, item) in topic.events.iter().filter(|(_, item)| item.seq > sub.got) {
-                if found.len() >= most {
+                if !fits(&found, item, sub.watches.len()) {
                     break;
                 }
                 for watch in &sub.watches {
@@ -339,7 +357,7 @@ impl Hub {
                 }
             }
         }
-        found
+        (found, more)
     }
 
     pub fn waiting(&self, plugin: &str, provider: &dyn Fn(&str) -> Option<Arc<str>>) -> bool {

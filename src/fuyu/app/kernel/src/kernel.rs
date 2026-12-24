@@ -1,7 +1,10 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
-    sync::{Arc, Mutex, atomic::AtomicU64},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
@@ -52,6 +55,7 @@ pub struct Plugin {
     pub manifest: Option<Arc<Manifest>>,
     pub folder: PathBuf,
     pub status: Status,
+    pub slowed: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -273,6 +277,10 @@ impl Kernel {
                     .units
                     .get(id.as_str())
                     .map_or(Status::Off { why: None }, |unit| lock(&unit.status).clone()),
+                slowed: book
+                    .units
+                    .get(id.as_str())
+                    .is_some_and(|unit| unit.slowed.load(Ordering::Relaxed)),
             })
             .collect();
         all.sort_by(|a, b| (a.since, &a.id).cmp(&(b.since, &b.id)));

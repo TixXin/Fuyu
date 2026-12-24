@@ -1,10 +1,11 @@
 mod heard;
+mod pace;
 mod phase;
 mod pump;
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, atomic::AtomicBool},
 };
 
 use fuyu_api::{Failure, Frame, Outbound, Parts, Surface, UserAct};
@@ -23,8 +24,9 @@ use crate::{
     package::Package,
     roster::Why,
     runner::{Ending, Hears, Refusal, Running},
-    shared::Shared,
+    shared::{Shared, UnitHandle},
 };
+use pace::Pace;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Status {
@@ -211,6 +213,8 @@ pub(crate) struct Unit {
     faults: VecDeque<Instant>,
     failed_launches: u32,
     busy_at: Instant,
+    pace: Pace,
+    slowed: Arc<AtomicBool>,
     rest: Option<(Option<Instant>, Told<State>)>,
     trial: Option<Told<Result<(), String>>>,
     held: Option<Vec<Outbound>>,
@@ -251,20 +255,24 @@ fn not_ready(id: &str, why: &str) -> Failure {
 }
 
 impl Unit {
-    pub fn spawn(
-        id: Arc<str>,
-        shared: &Arc<Shared>,
-    ) -> (mpsc::UnboundedSender<Msg>, Arc<Mutex<Status>>) {
+    pub fn spawn(id: Arc<str>, shared: &Arc<Shared>) -> UnitHandle {
         let (tx, rx) = mpsc::unbounded_channel();
         let status = Arc::new(Mutex::new(Status::Off { why: None }));
+        let slowed = Arc::new(AtomicBool::new(false));
         let unit = UnitSeed {
             id,
             shared: Arc::clone(shared),
             tx: tx.clone(),
             status: Arc::clone(&status),
+            slowed: Arc::clone(&slowed),
         };
         tokio::spawn(unit.live(rx));
-        (tx, status)
+        UnitHandle {
+            tx,
+            status,
+            slowed,
+            gate: Arc::default(),
+        }
     }
 
     fn new(seed: &UnitSeed) -> Self {
@@ -291,6 +299,8 @@ impl Unit {
             faults: VecDeque::new(),
             failed_launches: 0,
             busy_at: Instant::now(),
+            pace: Pace::new(Instant::now()),
+            slowed: Arc::clone(&seed.slowed),
             rest: None,
             trial: None,
             held: None,
@@ -426,7 +436,10 @@ impl Unit {
                 .min()
                 .map(|since| since + limits.wait_for_start)
         };
-        [phase, rest, queued].into_iter().flatten().min()
+        [phase, rest, queued, self.held_back()]
+            .into_iter()
+            .flatten()
+            .min()
     }
 }
 
@@ -445,6 +458,7 @@ struct UnitSeed {
     shared: Arc<Shared>,
     tx: mpsc::UnboundedSender<Msg>,
     status: Arc<Mutex<Status>>,
+    slowed: Arc<AtomicBool>,
 }
 
 impl UnitSeed {

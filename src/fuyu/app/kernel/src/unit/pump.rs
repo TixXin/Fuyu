@@ -1,11 +1,11 @@
-use std::sync::Arc;
+use std::sync::{Arc, atomic::Ordering};
 
 use fuyu_api::{Failure, Inbound};
 use serde_json::value::RawValue;
 use tokio::time::Instant;
 
 use super::{Ask, Incoming, Phase, Question, Queued, Turn, Unit, Waiting, not_ready};
-use crate::runner::BATCH_LIMIT;
+use crate::{news::News, runner::BATCH_LIMIT};
 
 const MESSAGES: usize = 256;
 const BATCH: usize = 1 << 20;
@@ -144,6 +144,43 @@ impl Unit {
         self.say(&Inbound::Failed { id, failure });
     }
 
+    fn for_the_user(&self) -> bool {
+        self.queue
+            .iter()
+            .any(|queued| matches!(queued, Queued::User(_) | Queued::Ask(_)))
+    }
+
+    pub(super) fn held_back(&self) -> Option<Instant> {
+        let waits = self.open()
+            && self.turn.is_none()
+            && (self.news || !self.queue.is_empty())
+            && !self.for_the_user()
+            && !self
+                .queue
+                .iter()
+                .any(|queued| matches!(queued, Queued::Call(_)));
+        waits
+            .then(|| self.pace.not_before(self.shared.limits.slow_gap))
+            .flatten()
+    }
+
+    fn count_wake(&mut self) {
+        let now = Instant::now();
+        let over = self.pace.over(now);
+        let begins = self.pace.woken(now, &self.shared.limits);
+        if begins {
+            self.log(format!(
+                "it was woken {} times a second or more for {} s, so it is slowed down",
+                self.shared.limits.often,
+                self.shared.limits.often_for.as_secs()
+            ));
+        }
+        if begins != over {
+            self.slowed.store(begins, Ordering::Relaxed);
+            self.shared.tell(News::Plugins);
+        }
+    }
+
     pub(super) fn pump(&mut self) {
         let Some(copy) = self.copy.clone() else {
             return;
@@ -151,7 +188,11 @@ impl Unit {
         if self.turn.is_some() {
             return;
         }
+        if self.held_back().is_some_and(|until| until > Instant::now()) {
+            return;
+        }
         let open = self.open();
+        let by_user = self.for_the_user();
         let mut texts: Vec<String> = Vec::new();
         let mut size = 0;
         let mut turn = Turn { events: Vec::new() };
@@ -183,6 +224,9 @@ impl Unit {
             return;
         }
         self.busy_at = Instant::now();
+        if open && !by_user {
+            self.count_wake();
+        }
         self.turn = Some(turn);
         let messages = texts.len() as u32;
         copy.turn(messages, format!("[{}]", texts.join(",")).into_bytes());
@@ -190,16 +234,14 @@ impl Unit {
 
     fn take_news(&mut self, texts: &mut Vec<String>, size: &mut usize, turn: &mut Turn) {
         let shared = Arc::clone(&self.shared);
-        for delivery in shared
-            .hub
-            .collect(&self.id, &|service| shared.publisher(service), MESSAGES)
-        {
-            if texts.len() >= MESSAGES || *size >= BATCH {
-                self.news = true;
-                if delivery.event {
-                    continue;
-                }
-            }
+        let (found, more) = shared.hub.collect(
+            &self.id,
+            &|service| shared.publisher(service),
+            MESSAGES / 2,
+            BATCH / 2,
+        );
+        self.news = more;
+        for delivery in found {
             let seq = self.number();
             let path = delivery.item.path.clone();
             self.causes.remember(
@@ -219,15 +261,12 @@ impl Unit {
                 turn.events.push((delivery.key, delivery.item.seq));
             }
             match text {
-                Some(text) if text.len() <= LARGEST => {
+                Some(text) if *size + text.len() <= LARGEST => {
                     *size += text.len() + 1;
                     texts.push(text);
                 }
                 _ => self.log("a signal was too large to hand over"),
             }
-        }
-        if texts.len() >= MESSAGES {
-            self.news = true;
         }
     }
 

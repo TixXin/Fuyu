@@ -3,7 +3,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, Mutex, Weak,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 
@@ -45,6 +45,7 @@ pub(crate) struct Book {
 pub(crate) struct UnitHandle {
     pub tx: mpsc::UnboundedSender<Msg>,
     pub status: Arc<Mutex<Status>>,
+    pub slowed: Arc<AtomicBool>,
     pub gate: Arc<tokio::sync::Mutex<()>>,
 }
 
