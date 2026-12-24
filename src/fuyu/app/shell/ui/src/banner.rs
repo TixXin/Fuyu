@@ -8,7 +8,8 @@ use app_kit::{
 };
 use gpui::{
     AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, Role,
-    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, px,
 };
 
 use crate::{
@@ -76,7 +77,9 @@ impl Card<'_> {
                     .flex_col()
                     .gap(unit(2.0))
                     .children(body)
-                    .children(view.map(|view| div().w_full().flex_none().mt(unit(6.0)).child(view))),
+                    .children(
+                        view.map(|view| div().w_full().flex_none().mt(unit(6.0)).child(view)),
+                    ),
             )
             .children(more)
     }

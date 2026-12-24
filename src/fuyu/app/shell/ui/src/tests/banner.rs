@@ -268,7 +268,10 @@ fn the_keys_of_a_card_are_held_only_while_it_shows(cx: &mut TestAppContext) {
         island.notify_user(approval("two"), window, cx);
     });
     bench.wait(1_000);
-    assert_eq!(bench.host.keys.take(), [vec![YES.to_owned(), NO.to_owned()]]);
+    assert_eq!(
+        bench.host.keys.take(),
+        [vec![YES.to_owned(), NO.to_owned()]]
+    );
     assert!(key(&mut bench, NO));
     bench.wait(1_000);
     assert!(bench.host.keys.take().is_empty());

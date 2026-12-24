@@ -82,7 +82,10 @@ impl Island {
         let shown = self.desk.banners().shown().filter(|_| visible);
         shown.into_iter().flat_map(|banner| {
             let (plugin, id) = (banner.plugin.as_str(), banner.id.as_str());
-            banner.buttons.iter().map(move |button| (plugin, id, button))
+            banner
+                .buttons
+                .iter()
+                .map(move |button| (plugin, id, button))
         })
     }
 

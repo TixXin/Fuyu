@@ -23,7 +23,8 @@ use app_shell_core::{
 };
 use app_shell_ui::{Deed, Host, Notice, PageEntry, Standing, TrailEntry};
 use gpui::{
-    AnyElement, App, AppContext, Entity, IntoElement, ParentElement, Pixels, SharedString, Styled, Window, div,
+    AnyElement, App, AppContext, Entity, IntoElement, ParentElement, Pixels, SharedString, Styled,
+    Window, div,
 };
 
 pub const MINUTE: u64 = 60_000;
@@ -296,14 +297,21 @@ impl Fake {
                 lane: Lane::NeedsYou,
                 cause: Cause::NeedsAnswer,
                 title: self
-                    .say("Claude Code 想运行命令", "Claude Code wants to run a command")
+                    .say(
+                        "Claude Code 想运行命令",
+                        "Claude Code wants to run a command",
+                    )
                     .to_owned(),
                 body: "E:/Projects/fuyu".to_owned(),
                 has_view: true,
                 buttons: vec![
                     answer("allow", self.say("允许", "Allow"), "Ctrl+Alt+Y"),
                     answer("deny", self.say("拒绝", "Deny"), "Ctrl+Alt+N"),
-                    answer("back", self.say("回终端处理", "Answer in the terminal"), "Ctrl+Alt+E"),
+                    answer(
+                        "back",
+                        self.say("回终端处理", "Answer in the terminal"),
+                        "Ctrl+Alt+E",
+                    ),
                 ],
                 ..Banner::default()
             },

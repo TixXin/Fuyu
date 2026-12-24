@@ -1,6 +1,8 @@
 use std::{rc::Rc, time::Duration};
 
-use app_shell_core::{arbiter::desk::Desk, open::scenes::Front, place::MonitorFollow, settings::IslandSettings};
+use app_shell_core::{
+    arbiter::desk::Desk, open::scenes::Front, place::MonitorFollow, settings::IslandSettings,
+};
 use app_shell_native::{
     Kind, Panel, Pixels as Area, Point as Spot, Screen, Signals, Told, screens,
 };
