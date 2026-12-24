@@ -1,0 +1,524 @@
+Raw output of the Mac half of spike 9 (MacBook Air M4, macOS 27.2.1). Synthetic data only; real data was compared by counts, recorded in m0-09.md.
+
+== run5.json
+{
+ "name": "m0-09-run5",
+ "origin": "tauri://localhost",
+ "firstWrite": {
+  "afterMs": 573,
+  "reads": 20,
+  "same": 17,
+  "total": 17,
+  "missing": 0,
+  "extra": 0,
+  "different": 0
+ },
+ "laterWritesMs": [
+  748,
+  768,
+  533,
+  548,
+  735
+ ],
+ "widgets": {
+  "present": {
+   "fuyu-daily-widgets": true,
+   "fuyu-quick-launch": true,
+   "fuyu-notes": true,
+   "fuyu-daily-note": false
+  },
+  "waterDays": 2,
+  "habitDays": 1,
+  "habitNames": 2,
+  "checkins": 1,
+  "noteLength": 13,
+  "launcherItems": 2,
+  "todoNotes": 1
+ },
+ "openFiles": [
+  "main:4096",
+  "-wal:366712",
+  "-shm:32768"
+ ],
+ "justQuit": {
+  "firstRead": {
+   "same": 18,
+   "total": 18,
+   "missing": 0,
+   "extra": 0,
+   "different": 0
+  },
+  "settled": {
+   "afterMs": 34,
+   "reads": 1,
+   "same": 18,
+   "total": 18,
+   "missing": 0,
+   "extra": 0,
+   "different": 0
+  }
+ },
+ "longAfterQuit": {
+  "same": 18,
+  "total": 18,
+  "missing": 0,
+  "extra": 0,
+  "different": 0,
+  "holders": 0,
+  "files": [
+   "main:4096",
+   "-wal:374952",
+   "-shm:32768"
+  ]
+ },
+ "rewritten": {
+  "rounds": 14,
+  "settledMs": [
+   null,
+   null,
+   null,
+   null,
+   158,
+   null,
+   null,
+   null,
+   181,
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  "same": 18,
+  "total": 58,
+  "missing": 1,
+  "extra": 1,
+  "different": 38,
+  "readMs": 11.073125,
+  "files": [
+   "main:1953792",
+   "-wal:32",
+   "-shm:32768"
+  ]
+ },
+ "reopenedByWebKit": {
+  "same": 57,
+  "total": 57,
+  "missing": 0,
+  "extra": 0,
+  "different": 0
+ },
+ "whileWriting": {
+  "reads": 200,
+  "errors": 0,
+  "torn": 0,
+  "retried": 0,
+  "backwards": 0,
+  "distinct": 4,
+  "written": 200
+ },
+ "afterWriting": {
+  "afterMs": 544,
+  "reads": 4,
+  "same": 59,
+  "total": 59,
+  "missing": 0,
+  "extra": 0,
+  "different": 0
+ },
+ "killedApp": {
+  "networkProcesses": 1,
+  "atOnce": {
+   "same": 60,
+   "total": 60,
+   "missing": 0,
+   "extra": 0,
+   "different": 0
+  },
+  "after2s": {
+   "same": 60,
+   "total": 60,
+   "missing": 0,
+   "extra": 0,
+   "different": 0
+  },
+  "sameAsBeforeWrite": {
+   "same": 59,
+   "total": 60,
+   "missing": 0,
+   "extra": 1,
+   "different": 0
+  },
+  "webkitReopened": {
+   "same": 60,
+   "total": 60,
+   "missing": 0,
+   "extra": 0,
+   "different": 0
+  }
+ },
+ "killedAppAndNetwork": {
+  "networkProcesses": 1,
+  "atOnce": {
+   "same": 59,
+   "total": 60,
+   "missing": 0,
+   "extra": 0,
+   "different": 1
+  },
+  "after2s": {
+   "same": 59,
+   "total": 60,
+   "missing": 0,
+   "extra": 0,
+   "different": 1
+  },
+  "sameAsBeforeWrite": {
+   "same": 60,
+   "total": 60,
+   "missing": 0,
+   "extra": 0,
+   "different": 0
+  },
+  "webkitReopened": {
+   "same": 60,
+   "total": 60,
+   "missing": 0,
+   "extra": 0,
+   "different": 0
+  }
+ },
+ "loneSurrogateKey": {
+  "liveVsFile": {
+   "same": 60,
+   "total": 62,
+   "missing": 1,
+   "extra": 1,
+   "different": 0
+  },
+  "reopenedVsFile": {
+   "same": 61,
+   "total": 61,
+   "missing": 0,
+   "extra": 0,
+   "different": 0
+  }
+ }
+}
+
+== rounds3.txt
+{"rounds":["40/40","40/40","40/40","40/40","40/40","40/40","40/40","40/40","40/40","40/40","40/40","40/40","40/40","40/40"],"sizes":[1650688,1660392,32768]}
+{"whileWriting":{"reads":96,"errors":0,"inconsistent":0,"retried":0,"backwards":0,"versionsSeen":46,"roundsWritten":1297},"afterwards":"52/52"}
+
+== quit.txt
+{"kind":"small","waitMs":0,"tries":5,"allKept":4,"partlyKept":0}
+{"kind":"small","waitMs":100,"tries":5,"allKept":5,"partlyKept":0}
+{"kind":"small","waitMs":300,"tries":5,"allKept":5,"partlyKept":0}
+{"kind":"small","waitMs":600,"tries":5,"allKept":5,"partlyKept":0}
+{"kind":"small","waitMs":1000,"tries":5,"allKept":5,"partlyKept":0}
+{"kind":"large","waitMs":0,"tries":5,"allKept":3,"partlyKept":0}
+{"kind":"large","waitMs":100,"tries":5,"allKept":1,"partlyKept":0}
+{"kind":"large","waitMs":300,"tries":5,"allKept":0,"partlyKept":0}
+{"kind":"large","waitMs":600,"tries":5,"allKept":5,"partlyKept":0}
+{"kind":"large","waitMs":1000,"tries":5,"allKept":5,"partlyKept":0}
+{"fileVersusWebKitReopened":{"compared":1010,"mismatches":0}}
+
+== quit2.txt
+{"kind":"small","waitMs":0,"tries":5,"allKept":4,"partlyKept":0}
+{"kind":"small","waitMs":100,"tries":5,"allKept":5,"partlyKept":0}
+{"kind":"small","waitMs":300,"tries":5,"allKept":3,"partlyKept":0}
+{"kind":"small","waitMs":600,"tries":5,"allKept":5,"partlyKept":0}
+{"kind":"small","waitMs":1000,"tries":5,"allKept":5,"partlyKept":0}
+{"kind":"large","waitMs":0,"tries":5,"allKept":2,"partlyKept":0}
+{"kind":"large","waitMs":100,"tries":5,"allKept":1,"partlyKept":0}
+{"kind":"large","waitMs":300,"tries":5,"allKept":1,"partlyKept":0}
+{"kind":"large","waitMs":600,"tries":5,"allKept":5,"partlyKept":0}
+{"kind":"large","waitMs":1000,"tries":5,"allKept":5,"partlyKept":0}
+{"fileVersusWebKitReopened":{"compared":1010,"mismatches":0}}
+
+== latency.jsonl
+{"kind": "one small", "times": 12, "shortestMs": 534, "medianMs": 698.0, "longestMs": 705, "all": [697, 698, 534, 701, 537, 700, 701, 534, 703, 698, 705, 536], "refusedReads": 0}
+{"kind": "after 1.6 MB", "times": 8, "shortestMs": 574, "medianMs": 602.5, "longestMs": 781, "all": [574, 597, 611, 584, 767, 608, 781, 579], "refusedReads": 0}
+{"kind": "while writing", "times": 12, "shortestMs": 114, "medianMs": 583.5, "longestMs": 777, "all": [580, 351, 114, 746, 585, 768, 742, 123, 582, 777, 581, 771], "refusedReads": 0}
+
+== kill.jsonl
+{"case": "fresh both 1s", "copiedFiles": ["localstorage.sqlite3", "localstorage.sqlite3-shm", "localstorage.sqlite3-wal"], "mainBytes": 4096, "walBytes": 20632, "markerInMain": false, "markerInWal": true, "mainAlone": "no such table: ItemTable", "readerHasMarker": true, "stillHeldBy": 0, "reader_vs_python": {"same": 1, "missing": 0, "extra": 0, "different": 0, "total": 1}, "reader_vs_wanted": {"same": 1, "missing": 0, "extra": 0, "different": 0, "total": 1}, "reader_vs_reopened": {"same": 1, "missing": 0, "extra": 0, "different": 0, "total": 1}, "onlyInWal": true, "ok": true}
+{"case": "fresh app 0s", "copiedFiles": ["localstorage.sqlite3", "localstorage.sqlite3-shm", "localstorage.sqlite3-wal"], "mainBytes": 12288, "walBytes": 8272, "markerInMain": true, "markerInWal": true, "mainAlone": {"keys": 1, "markerValue": true}, "readerHasMarker": true, "stillHeldBy": 0, "reader_vs_python": {"same": 1, "missing": 0, "extra": 0, "different": 0, "total": 1}, "reader_vs_wanted": {"same": 1, "missing": 0, "extra": 0, "different": 0, "total": 1}, "reader_vs_reopened": {"same": 1, "missing": 0, "extra": 0, "different": 0, "total": 1}, "onlyInWal": false, "ok": true}
+{"case": "fresh both 0s", "copiedFiles": ["localstorage.sqlite3", "localstorage.sqlite3-shm", "localstorage.sqlite3-wal"], "mainBytes": 12288, "walBytes": 0, "markerInMain": false, "markerInWal": false, "mainAlone": {"keys": 1, "markerValue": false}, "readerHasMarker": false, "stillHeldBy": 0, "reader_vs_python": {"same": 1, "missing": 0, "extra": 0, "different": 0, "total": 1}, "reader_vs_wanted": {"same": 0, "missing": 0, "extra": 0, "different": 1, "total": 1}, "reader_vs_reopened": {"same": 1, "missing": 0, "extra": 0, "different": 0, "total": 1}, "onlyInWal": false, "ok": true}
+{"case": "warm both 1s", "copiedFiles": ["localstorage.sqlite3", "localstorage.sqlite3-shm", "localstorage.sqlite3-wal"], "mainBytes": 12288, "walBytes": 8314192, "markerInMain": false, "markerInWal": true, "mainAlone": {"keys": 1, "markerValue": false}, "readerHasMarker": true, "stillHeldBy": 0, "reader_vs_python": {"same": 41, "missing": 0, "extra": 0, "different": 0, "total": 41}, "reader_vs_wanted": {"same": 41, "missing": 0, "extra": 0, "different": 0, "total": 41}, "reader_vs_reopened": {"same": 41, "missing": 0, "extra": 0, "different": 0, "total": 41}, "onlyInWal": true, "ok": true}
+{"case": "warm app 0s", "copiedFiles": ["localstorage.sqlite3", "localstorage.sqlite3-shm", "localstorage.sqlite3-wal"], "mainBytes": 1650688, "walBytes": 8314192, "markerInMain": false, "markerInWal": true, "mainAlone": {"keys": 41, "markerValue": false}, "readerHasMarker": true, "stillHeldBy": 0, "reader_vs_python": {"same": 41, "missing": 0, "extra": 0, "different": 0, "total": 41}, "reader_vs_wanted": {"same": 41, "missing": 0, "extra": 0, "different": 0, "total": 41}, "reader_vs_reopened": {"same": 41, "missing": 0, "extra": 0, "different": 0, "total": 41}, "onlyInWal": true, "ok": true}
+
+== busy.jsonl
+{"pauseMs": 0, "reads": 171, "right": 171, "wrong": 0, "refused": {}, "versions": 171, "retried": 101}
+{"pauseMs": 5.0, "reads": 1593, "right": 1593, "wrong": 0, "refused": {}, "versions": 1536, "retried": 56}
+{"pauseMs": 50.0, "reads": 1719, "right": 1719, "wrong": 0, "refused": {}, "versions": 254, "retried": 6}
+
+== afterquit.jsonl
+{"size": "small", "waitBeforeQuit": 0, "tries": 8, "firstReadWasOlder": 0, "lastOldReadMs": [0, 0, 0, 0, 0, 0, 0, 0], "finallyLost": 4}
+{"size": "small", "waitBeforeQuit": 1.0, "tries": 8, "firstReadWasOlder": 0, "lastOldReadMs": [0, 0, 0, 0, 0, 0, 0, 0], "finallyLost": 0}
+{"size": "large", "waitBeforeQuit": 0, "tries": 8, "firstReadWasOlder": 0, "lastOldReadMs": [0, 0, 0, 0, 0, 0, 0, 0], "finallyLost": 8}
+{"size": "large", "waitBeforeQuit": 1.0, "tries": 8, "firstReadWasOlder": 0, "lastOldReadMs": [0, 0, 0, 0, 0, 0, 0, 0], "finallyLost": 0}
+
+== content.json
+{
+ "bigValueBytes": [
+  1200004,
+  1400000
+ ],
+ "open": {
+  "keys": 5049,
+  "python_vs_written": {
+   "same": 5049,
+   "missing": 0,
+   "extra": 0,
+   "different": 0,
+   "total": 5049
+  },
+  "rust_vs_python": {
+   "same": 5049,
+   "missing": 0,
+   "extra": 0,
+   "different": 0,
+   "total": 5049
+  },
+  "rust_vs_written": {
+   "same": 5049,
+   "missing": 0,
+   "extra": 0,
+   "different": 0,
+   "total": 5049
+  },
+  "webkit_vs_written": {
+   "same": 5049,
+   "missing": 0,
+   "extra": 0,
+   "different": 0,
+   "total": 5049
+  },
+  "ok": true
+ },
+ "quit": {
+  "keys": 5049,
+  "python_vs_written": {
+   "same": 5049,
+   "missing": 0,
+   "extra": 0,
+   "different": 0,
+   "total": 5049
+  },
+  "rust_vs_python": {
+   "same": 5049,
+   "missing": 0,
+   "extra": 0,
+   "different": 0,
+   "total": 5049
+  },
+  "rust_vs_written": {
+   "same": 5049,
+   "missing": 0,
+   "extra": 0,
+   "different": 0,
+   "total": 5049
+  },
+  "ok": true
+ },
+ "reopened": {
+  "keys": 5049,
+  "python_vs_written": {
+   "same": 5049,
+   "missing": 0,
+   "extra": 0,
+   "different": 0,
+   "total": 5049
+  },
+  "rust_vs_python": {
+   "same": 5049,
+   "missing": 0,
+   "extra": 0,
+   "different": 0,
+   "total": 5049
+  },
+  "rust_vs_written": {
+   "same": 5049,
+   "missing": 0,
+   "extra": 0,
+   "different": 0,
+   "total": 5049
+  },
+  "webkit_vs_written": {
+   "same": 5049,
+   "missing": 0,
+   "extra": 0,
+   "different": 0,
+   "total": 5049
+  },
+  "ok": true
+ },
+ "afterMassDelete": {
+  "keys": 2548,
+  "python_vs_written": {
+   "same": 2548,
+   "missing": 0,
+   "extra": 0,
+   "different": 0,
+   "total": 2548
+  },
+  "rust_vs_python": {
+   "same": 2548,
+   "missing": 0,
+   "extra": 0,
+   "different": 0,
+   "total": 2548
+  },
+  "rust_vs_written": {
+   "same": 2548,
+   "missing": 0,
+   "extra": 0,
+   "different": 0,
+   "total": 2548
+  },
+  "webkit_vs_written": {
+   "same": 2548,
+   "missing": 0,
+   "extra": 0,
+   "different": 0,
+   "total": 2548
+  },
+  "ok": true
+ }
+}
+
+== race2.txt
+{
+ "mainThenWal": {
+  "good": 146,
+  "damaged": 1,
+  "error": 3
+ },
+ "walThenMain": {
+  "good": 147,
+  "damaged": 1,
+  "error": 2
+ },
+ "allThree": {
+  "good": 144,
+  "error": 5,
+  "damaged": 1
+ },
+ "reader": {
+  "good": 136,
+  "the database changed while it was being ": 14
+ },
+ "readerRetried": 107,
+ "writerStillRunning": true
+}
+
+== states-before.txt
+good                       right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+no_wal                     SILENTLY WRONG   {"same": 194, "missing": 120, "extra": 0, "different": 6, "total": 320}
+no_shm                     right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+no_wal_no_shm              SILENTLY WRONG   {"same": 194, "missing": 120, "extra": 0, "different": 6, "total": 320}
+wal_half                   SILENTLY WRONG   {"same": 257, "missing": 60, "extra": 0, "different": 3, "total": 320}
+wal_half_no_shm            SILENTLY WRONG   {"same": 257, "missing": 60, "extra": 0, "different": 3, "total": 320}
+wal_at_commit              SILENTLY WRONG   {"same": 278, "missing": 40, "extra": 0, "different": 2, "total": 320}
+wal_at_commit_no_shm       SILENTLY WRONG   {"same": 278, "missing": 40, "extra": 0, "different": 2, "total": 320}
+wal_empty                  SILENTLY WRONG   {"same": 194, "missing": 120, "extra": 0, "different": 6, "total": 320}
+wal_empty_no_shm           SILENTLY WRONG   {"same": 194, "missing": 120, "extra": 0, "different": 6, "total": 320}
+wal_flipped                SILENTLY WRONG   {"same": 257, "missing": 60, "extra": 0, "different": 3, "total": 320}
+wal_flipped_no_shm         SILENTLY WRONG   {"same": 257, "missing": 60, "extra": 0, "different": 3, "total": 320}
+main_empty                 refused          "sqlite: no such table: ItemTable"
+main_empty_alone           refused          "sqlite: no such table: ItemTable"
+main_missing               refused          "nothing stored for tauri://localhost"
+main_half                  refused          "sqlite: database disk image is malformed"
+main_garbage               right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+main_page_garbage          right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+main_page_zero             right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+main_unreadable            refused          "read failed: Permission denied (os error 13)"
+wal_unreadable             refused          "read failed: Permission denied (os error 13)"
+shm_unreadable             right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+origin_unreadable          refused          "read failed: Permission denied (os error 13)"
+folder_unreadable          refused          "read failed: Permission denied (os error 13)"
+store_unreadable           refused          "read failed: Permission denied (os error 13)"
+origin_missing             refused          "nothing stored for tauri://localhost"
+origin_garbage             refused          "damaged: record runs past its end"
+origin_other               refused          "nothing stored for tauri://localhost"
+no_rows                    SILENTLY WRONG   {"same": 0, "missing": 320, "extra": 0, "different": 0, "total": 320}
+no_table                   refused          "sqlite: no such table: ItemTable"
+renamed_column             refused          "sqlite: no such column: value in select key, value from ItemTable at offset 12"
+extra_column               right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+text_values                refused          "unsupported: value is not a blob"
+duplicate_folder           right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+untouched_page_garbage     refused          "sqlite: database disk image is malformed"
+untouched_page_zero        refused          "sqlite: database disk image is malformed"
+untouched_page_from_elsewhere SILENTLY WRONG   {"same": 313, "missing": 7, "extra": 0, "different": 0, "total": 320}
+shm_zeroed                 right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+shm_torn                   right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+shm_garbage                right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+wal_from_older_copy        SILENTLY WRONG   {"same": 278, "missing": 40, "extra": 0, "different": 2, "total": 320}
+truncated_by_checkpoint    right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+checkpointed_not_reset     right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+checkpointed_then_wal_half SILENTLY WRONG   {"same": 252, "missing": 65, "extra": 0, "different": 3, "total": 320}
+checkpointed_then_wal_emptied right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+reset_then_written         right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+closed_cleanly_without_wal right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+wal_tail_uncommitted       right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+missing store              refused          "read failed: No such file or directory (os error 2)"
+missing origin             refused          "nothing stored for http://localhost:1420"
+store is LocalStorage folder refused          "read failed: No such file or directory (os error 2)"
+database file itself       refused          "sqlite: no such table: map_entries"
+cases 52 wrong 14
+
+== states.txt
+good                       right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+no_wal                     refused          "incomplete: the -wal file is missing"
+no_shm                     refused          "incomplete: the -shm file is missing"
+no_wal_no_shm              refused          "incomplete: the -wal file is missing"
+wal_half                   refused          "incomplete: the -wal file holds 25 of 53 pages"
+wal_half_no_shm            refused          "incomplete: the -shm file is missing"
+wal_at_commit              refused          "incomplete: the -wal file holds 34 of 53 pages"
+wal_at_commit_no_shm       refused          "incomplete: the -shm file is missing"
+wal_empty                  refused          "incomplete: the -wal file holds 0 of 53 pages"
+wal_empty_no_shm           refused          "incomplete: the -shm file is missing"
+wal_flipped                refused          "incomplete: the -wal file holds 25 of 53 pages"
+wal_flipped_no_shm         refused          "incomplete: the -shm file is missing"
+main_empty                 refused          "unsupported: journal mode delete"
+main_empty_alone           refused          "incomplete: the -wal file is missing"
+main_missing               refused          "damaged: a store has lost its main file"
+main_half                  refused          "damaged: the database fails its integrity check"
+main_garbage               right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+main_page_garbage          right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+main_page_zero             right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+main_unreadable            refused          "read failed: Permission denied (os error 13)"
+wal_unreadable             refused          "read failed: Permission denied (os error 13)"
+shm_unreadable             refused          "read failed: Permission denied (os error 13)"
+origin_unreadable          refused          "read failed: Permission denied (os error 13)"
+folder_unreadable          refused          "read failed: Permission denied (os error 13)"
+store_unreadable           refused          "read failed: Permission denied (os error 13)"
+origin_missing             refused          "damaged: a store has no origin file"
+origin_garbage             refused          "damaged: record runs past its end"
+origin_other               refused          "nothing stored for tauri://localhost"
+no_rows                    refused          "the store for tauri://localhost has no entries"
+no_table                   refused          "unsupported: ItemTable does not have the known columns"
+renamed_column             refused          "unsupported: ItemTable does not have the known columns"
+extra_column               refused          "unsupported: ItemTable does not have the known columns"
+text_values                refused          "unsupported: ItemTable does not have the known columns"
+duplicate_folder           refused          "unsupported: more than one store for tauri://localhost"
+untouched_page_garbage     refused          "damaged: the database fails its integrity check"
+untouched_page_zero        refused          "damaged: the database fails its integrity check"
+untouched_page_from_elsewhere refused          "damaged: the database fails its integrity check"
+shm_zeroed                 refused          "incomplete: the -shm file is not filled in"
+shm_torn                   refused          "the database changed while it was being read"
+shm_garbage                refused          "the database changed while it was being read"
+wal_from_older_copy        refused          "incomplete: the -wal file holds 34 of 53 pages"
+truncated_by_checkpoint    right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+checkpointed_not_reset     right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+checkpointed_then_wal_half refused          "incomplete: the -wal file holds 25 of 53 pages"
+checkpointed_then_wal_emptied right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+reset_then_written         right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+closed_cleanly_without_wal refused          "incomplete: the -wal file is missing"
+wal_tail_uncommitted       right            {"same": 320, "missing": 0, "extra": 0, "different": 0, "total": 320}
+missing store              refused          "read failed: No such file or directory (os error 2)"
+missing origin             refused          "nothing stored for http://localhost:1420"
+store is LocalStorage folder refused          "read failed: No such file or directory (os error 2)"
+database file itself       refused          "sqlite: no such table: map_entries"
+cases 52 wrong 0

@@ -1,11 +1,11 @@
 generated from the program outputs in m0/09 (out/*.json, out/real.txt, test.log)
 
 == synthetic, Edge (Edg/159.0.4402.78, leveldb)
-open: {"visibleOnDiskAfterMs":5264,"lastError":null}
+open: {"visibleOnDiskAfterMs":5300,"lastError":null}
 closed: total=10 same=10 missing=[] extra=[] different=[]
 compacted: total=49 same=49 missing=[] extra=[] different=[]
 killedAtOnce: total=50 same=50 missing=[] extra=[] different=[]
-  copied: 000042.ldb=50289 000044.ldb=40158 000045.log=153 CURRENT=16 LOG=266 LOG.old=770 MANIFEST-000043=262
+  copied: 000042.ldb=50289 000044.ldb=40158 000045.log=153 CURRENT=16 LOG=266 LOG.old=775 MANIFEST-000043=262
 browserReopened: total=50 same=50 missing=[] extra=[] different=[]
 readerAgainstReopened: total=50 same=50 missing=[] extra=[] different=[]
 killedAfterCommit: total=51 same=51 missing=[] extra=[] different=[]
@@ -35,7 +35,7 @@ widgets: {"waterDays":2,"habitDays":1,"habitNames":2,"checkins":1,"noteLength":1
     "logs": 1,
     "tornTails": 0,
     "attempts": 1,
-    "milliseconds": 2.8987000000000003
+    "milliseconds": 24.285999999999998
   },
   "keys": {
     "total": 87,
@@ -57,17 +57,21 @@ widgets: {"waterDays":2,"habitDays":1,"habitNames":2,"checkins":1,"noteLength":1
   },
   "presentKeys": []
 }
+exit 0
 
 == reader tests with damaged data (cargo test --release)
 test tests::a_piece_without_its_first_part_fails ... ok
-test tests::empty_or_damaged_manifest_fails ... ok
 test tests::a_piece_without_its_last_part_fails ... ok
-test tests::unfinished_last_record_is_counted ... ok
-test tests::whole_data_is_read ... ok
+test tests::empty_or_damaged_manifest_fails ... ok
+test tests::an_empty_result_without_the_version_record_is_an_error ... ok
+test tests::a_store_nothing_was_ever_written_to_reads_as_empty ... ok
 test tests::wrong_origin_is_an_error ... ok
+test tests::whole_data_is_read ... ok
+test tests::unfinished_last_record_is_counted ... ok
 test tests::unknown_sqlite_version_is_an_error ... ok
+test tests::a_missing_store_and_a_missing_log_are_told_apart ... ok
 test tests::damage_before_the_end_fails ... ok
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.97s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.97s
 
 == inside the installed test old app (copied by hand from the run output)
 test old app 0.4.2-beta.2 (installed, identity fuyum0, WebView2 159), node storage-check.mjs; ui = Object.entries(localStorage) read from the running island page
@@ -83,6 +87,102 @@ closed-60s: widgets same=true waterDays=2 habitNames=2 noteLength=25 launcher=2
 on screen in the island home page (CDP screenshot of its own page, compared by eye with what was seeded):
 water 3/8; check-in streak 1 day; habits "M0 habit A" checked on Wed (today), "M0 habit B" not checked; sticky note "M0 note line one" / "line two"; quick launch two entries (Notepad icon, "M" tile)
 
+
+== damaged and unusual stores (oracle/states.mjs); <case> stands for the throwaway folder
+leveldb  good                             right                keys=360 lost=0 changed=0
+leveldb  CURRENT missing                  refused              damaged: the store has lost its CURRENT file
+leveldb  CURRENT empty                    refused              read failed: 系统找不到指定的路径。 (os error 3)
+leveldb  CURRENT half                     refused              read failed: 系统找不到指定的文件。 (os error 2)
+leveldb  CURRENT last byte cut            right                keys=360 lost=0 changed=0
+leveldb  CURRENT flipped mid              refused              read failed: stream did not contain valid UTF-8
+leveldb  CURRENT head garbage             refused              read failed: stream did not contain valid UTF-8
+leveldb  CURRENT garbage appended         refused              read failed: stream did not contain valid UTF-8
+leveldb  CURRENT zeros appended           refused              read failed: strings passed to WinAPI cannot contain NULs
+leveldb  manifest missing                 refused              read failed: 系统找不到指定的文件。 (os error 2)
+leveldb  manifest empty                   refused              damaged: manifest is empty or ends mid-record
+leveldb  manifest half                    refused              damaged: manifest is empty or ends mid-record
+leveldb  manifest last byte cut           refused              damaged: manifest is empty or ends mid-record
+leveldb  manifest flipped mid             refused              damaged: log record checksum does not match before the end
+leveldb  manifest head garbage            refused              damaged: log record is longer than its block
+leveldb  manifest garbage appended        refused              damaged: log record is longer than its block
+leveldb  manifest zeros appended          right                keys=360 lost=0 changed=0
+leveldb  log missing                      refused              damaged: the log the manifest names is gone
+leveldb  log empty                        same as browser      keys=320 lost=40 changed=2
+leveldb  log half                         same as browser      keys=320 lost=40 changed=2 torn
+leveldb  log last byte cut                same as browser      keys=320 lost=40 changed=2 torn
+leveldb  log flipped mid                  same as browser      keys=320 lost=40 changed=2 torn
+leveldb  log head garbage                 refused              damaged: log record is longer than its block
+leveldb  log garbage appended             refused              damaged: log record is longer than its block
+leveldb  log zeros appended               right                keys=360 lost=0 changed=0
+leveldb  table missing                    refused              read failed: 系统找不到指定的文件。 (os error 2)
+leveldb  table empty                      refused              damaged: file is not a table
+leveldb  table half                       refused              damaged: file is not a table
+leveldb  table last byte cut              refused              damaged: file is not a table
+leveldb  table flipped mid                refused              damaged: block checksum does not match
+leveldb  table head garbage               refused              damaged: block checksum does not match
+leveldb  table garbage appended           refused              damaged: file is not a table
+leveldb  table zeros appended             refused              damaged: file is not a table
+leveldb  log cut at 90%                   same as browser      keys=320 lost=40 changed=2 torn
+leveldb  log flipped near end             same as browser      keys=320 lost=40 changed=2 torn
+leveldb  log flipped in first record      same as browser      keys=320 lost=40 changed=2 torn
+leveldb  CURRENT names nothing            refused              read failed: 系统找不到指定的文件。 (os error 2)
+leveldb  CURRENT without newline          right                keys=360 lost=0 changed=0
+leveldb  stray newer log of garbage       refused              damaged: log record is longer than its block
+leveldb  stray table of garbage           right                keys=360 lost=0 changed=0
+leveldb  stray older log of garbage       right                keys=360 lost=0 changed=0
+leveldb  all tables gone                  refused              read failed: 系统找不到指定的文件。 (os error 2)
+leveldb  tables renamed to .sst           right                keys=360 lost=0 changed=0
+leveldb  folder emptied                   refused              nothing stored for <case>
+leveldb  folder gone                      refused              nothing stored for <case>
+leveldb  only CURRENT left                refused              read failed: 系统找不到指定的文件。 (os error 2)
+leveldb  whole store from earlier         same as browser      keys=280 lost=80 changed=44
+leveldb  log from earlier                 same as browser      keys=320 lost=40 changed=2
+sqlite   good                             right                keys=360 lost=0 changed=0
+sqlite   main missing                     refused              damaged: the store has lost its main file
+sqlite   main empty                       refused              sqlite: no such table: meta
+sqlite   main half                        refused              sqlite: Query returned no rows
+sqlite   main last byte cut               right                keys=360 lost=0 changed=0
+sqlite   main flipped mid                 right                keys=360 lost=0 changed=0
+sqlite   main head garbage                refused              sqlite: file is not a database
+sqlite   main garbage appended            right                keys=360 lost=0 changed=0
+sqlite   main zeros appended              right                keys=360 lost=0 changed=0
+sqlite   wal missing                      same as browser      keys=320 lost=40 changed=2
+sqlite   wal empty                        same as browser      keys=320 lost=40 changed=2
+sqlite   wal half                         same as browser      keys=320 lost=40 changed=2
+sqlite   wal last byte cut                same as browser      keys=320 lost=40 changed=2
+sqlite   wal flipped mid                  same as browser      keys=320 lost=40 changed=2
+sqlite   wal head garbage                 same as browser      keys=320 lost=40 changed=2
+sqlite   wal garbage appended             right                keys=360 lost=0 changed=0
+sqlite   wal zeros appended               right                keys=360 lost=0 changed=0
+sqlite   wal flipped in first frame       same as browser      keys=320 lost=40 changed=2
+sqlite   wal header garbage               same as browser      keys=320 lost=40 changed=2
+sqlite   wal cut at a frame edge          same as browser      keys=320 lost=40 changed=2
+sqlite   main last page garbage           right                keys=360 lost=0 changed=0
+sqlite   main last page zero              right                keys=360 lost=0 changed=0
+sqlite   no map_entries table             refused              sqlite: no such table: map_entries
+sqlite   no maps table                    refused              sqlite: no such table: maps
+sqlite   no meta table                    refused              sqlite: no such table: meta
+sqlite   meta version 2                   refused              unsupported: web storage schema version Text("2")
+sqlite   no rows                          refused              nothing stored for http://tauri.localhost; do not treat this as an empty profile
+sqlite   our map gone                     refused              damaged: entries without a map
+sqlite   only another origin              refused              nothing stored for http://tauri.localhost; do not treat this as an empty profile
+sqlite   renamed column                   refused              sqlite: no such column: value in select key, value, value_compression_type from map_entries join maps on maps.row_id = map_entries.map_id where maps.storage_key = ?1 at offset 12
+sqlite   extra column                     right                keys=360 lost=0 changed=0
+sqlite   unknown compression              refused              unsupported: value compression 9
+sqlite   broken compressed value          refused              read failed: Failed to parse/decode block body: Error while reading the block header
+sqlite   unknown string format            refused              unsupported: string format 7
+sqlite   closed without wal               right                keys=360 lost=0 changed=0
+sqlite   main and wal gone                refused              nothing stored for <case>
+sqlite   whole store from earlier         same as browser      keys=280 lost=80 changed=44
+sqlite   wal from earlier                 same as browser      keys=320 lost=40 changed=2
+leveldb  opened, storage never touched    store exists keys=0
+leveldb  only read                        store exists keys=0
+leveldb  written then cleared             store exists keys=0
+sqlite   opened, storage never touched    store exists keys=0
+sqlite   only read                        store exists keys=0
+sqlite   written then cleared             store exists keys=0
+leveldb {"expectedKeys":360,"cases":48,"right":8,"refused":31,"sameAsBrowser":9,"differs":0,"sourceChanged":0} 
+sqlite {"expectedKeys":360,"cases":38,"right":11,"refused":16,"sameAsBrowser":11,"differs":0,"sourceChanged":0} 
 
 == not kept
 an earlier Edge run saw the data on disk after 11225 ms; its output was not saved
