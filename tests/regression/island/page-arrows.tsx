@@ -256,6 +256,16 @@ async function runChecks() {
     check(pill?.dataset.shown === "true" && Math.abs((pillRect?.width ?? 0) - 34) < 1 && Math.abs((pillRect?.height ?? 0) - 26) < 1 && activeMsgBg === "rgba(0, 0, 0, 0)",
       `选中消息页时使用 34×26 椭圆高亮胶囊且不叠加圆底（${pillRect?.width.toFixed(0)}×${pillRect?.height.toFixed(0)}，D209）`);
 
+    const pageOrder = reordered.pageLayout!.order;
+    await render({ ...ALL, pageLayout: { order: pageOrder, hidden: [], icons: { qq: "emoji:🔔", translation: "text:译文" } } });
+    const chosenMessage = document.querySelector<HTMLElement>(".island__header .island-message-button")!;
+    const chosenTranslate = document.querySelector<HTMLElement>(".island__header .island-translate-button")!;
+    check(chosenMessage.querySelector(".page-glyph--emoji")?.textContent === "🔔" && !chosenMessage.querySelector(".lucide-bell"), "消息页签用自己选的图标，不再固定是铃铛（FB-189）");
+    check(chosenTranslate.textContent === "译文" && !chosenTranslate.querySelector(".lucide-languages"), "翻译页签用自己选的文字图标（FB-189）");
+    check(chosenTranslate.scrollWidth <= chosenTranslate.clientWidth && chosenTranslate.getBoundingClientRect().width > 34, "文字图标的页签按文字加宽，不溢出");
+    await render({ ...ALL, pageLayout: { order: pageOrder, hidden: [], icons: { qq: "image:abc123" } } });
+    check(document.querySelector(".island__header .island-message-button .lucide-bell"), "选的图片找不到时消息页签退回铃铛");
+
     await render(ONLY_TODO);
     check(!arrow("previous") && !arrow("next"), "只有一个页面时不显示箭头");
     await render(ALL, true);

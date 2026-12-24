@@ -155,6 +155,8 @@ export function IslandHeader({
   const hiddenTabs = tabs.slice(visibleCount);
   const pillRef = usePagePill(headerRef, dotsRef, `${page}|${showTitle}|${pillIconKey}|${compactTabs}|${notchHeader ? 0 : hiddenTabs.length}`);
   const AgentsIcon = pageIconComponent(iconName("agents"), Bot) ?? Bot;
+  const MessagesIcon = pageIconComponent(iconName("qq"), Bell) ?? Bell;
+  const TranslationIcon = pageIconComponent(iconName("translation"), Languages) ?? Languages;
   const buttons: IslandHeaderContext = {
     page,
     features,
@@ -264,10 +266,10 @@ export function IslandHeader({
       return { id: "agents", label: agentsPage ? pageLabel(agentsPage) : "AI Agent", shortcut: formattedShortcut, icon: <AgentsIcon className={agentStatusIconClassName} size={15} strokeWidth={1.8} absoluteStrokeWidth />, active: page === "agents" };
     }
     if (entry.kind === "messages") {
-      return { id: "qq", label: messagesPage ? pageLabel(messagesPage) : t.messages.title, shortcut: formattedShortcut, icon: <Bell size={15} strokeWidth={1.8} absoluteStrokeWidth />, active: page === "qq" };
+      return { id: "qq", label: messagesPage ? pageLabel(messagesPage) : t.messages.title, shortcut: formattedShortcut, icon: <MessagesIcon size={15} strokeWidth={1.8} absoluteStrokeWidth />, active: page === "qq" };
     }
     if (entry.kind === "translation") {
-      return { id: "translation", label: translationPage ? pageLabel(translationPage) : t.translator.title, shortcut: formattedShortcut, icon: <Languages size={15} strokeWidth={1.8} absoluteStrokeWidth />, active: page === "translation" };
+      return { id: "translation", label: translationPage ? pageLabel(translationPage) : t.translator.title, shortcut: formattedShortcut, icon: <TranslationIcon size={15} strokeWidth={1.8} absoluteStrokeWidth />, active: page === "translation" };
     }
     return {
       id: entry.item.id,
