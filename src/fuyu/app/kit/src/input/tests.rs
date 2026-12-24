@@ -76,6 +76,15 @@ fn text_is_handed_over_once_typing_rests(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn enter_is_heard_once_after_the_look_is_put_on_again(cx: &mut TestAppContext) {
+    let (_, log, cx) = field(cx, InputSpec { name: "名字".into(), send: SendWhen::Enter, ..InputSpec::default() });
+    cx.update(|_, cx| crate::install(crate::Theme::new(&crate::Spec::default()), cx));
+    cx.simulate_input("a");
+    cx.keys("enter");
+    assert_eq!(log.take(), [InputSent::Entered("a".into())]);
+}
+
+#[gpui::test]
 fn a_search_hands_over_every_letter_and_a_command_only_on_enter(cx: &mut TestAppContext) {
     let (_, log, cx) = field(cx, InputSpec { name: "搜索".into(), send: SendWhen::Every, ..InputSpec::default() });
     cx.simulate_input("ab");

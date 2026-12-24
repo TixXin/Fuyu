@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, InteractiveElement, IntoElement, KeyBinding, ParentElement, RenderOnce, Styled, Window, actions, div};
+use gpui::{AnyElement, App, Global, InteractiveElement, IntoElement, KeyBinding, ParentElement, RenderOnce, Styled, Window, actions, div};
 use gpui_base::TextSelectionLayer;
 
 use crate::{control::frame, drag_out, popup::watch_bounds, shortcut, theme::{Area, Scope, Theme, scope}};
@@ -9,7 +9,15 @@ actions!(kit, [NextField, PreviousField]);
 
 const CONTEXT: &str = "Stage";
 
-pub fn install(theme: Theme, cx: &mut App) {
+struct Bound;
+
+impl Global for Bound {}
+
+fn bind(cx: &mut App) {
+    if cx.has_global::<Bound>() {
+        return;
+    }
+    cx.set_global(Bound);
     gpui_base::init(cx);
     cx.bind_keys([
         KeyBinding::new("tab", NextField, Some(CONTEXT)),
@@ -17,6 +25,10 @@ pub fn install(theme: Theme, cx: &mut App) {
         KeyBinding::new("tab", NextField, Some("Stage > Input")),
         KeyBinding::new("shift-tab", PreviousField, Some("Stage > Input")),
     ]);
+}
+
+pub fn install(theme: Theme, cx: &mut App) {
+    bind(cx);
     shortcut::install(cx);
     theme.install(cx);
 }
