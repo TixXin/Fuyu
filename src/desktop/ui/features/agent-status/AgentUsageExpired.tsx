@@ -36,6 +36,7 @@ function sourceLabel(usage: AgentUsage, sources: ClaudeUsageText): string {
 
 function errorText(source: AgentUsageSource, usage: AgentUsage, sources: ClaudeUsageText): string | null {
   if (!usage.error) return null;
+  if (usage.source === "claudeDesktop" && usage.error.kind === "noCredentials") return sources.staleReason.claudeDesktop ?? null;
   if (source === "claudeCode") return sources.errors[usage.error.kind];
   if (source === "antigravity") return sources.antigravityErrors[usage.error.kind];
   if (source === "cursor") return sources.cursorErrors[usage.error.kind];

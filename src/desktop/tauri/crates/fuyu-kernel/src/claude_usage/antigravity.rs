@@ -92,6 +92,14 @@ pub(super) fn cached() -> Option<AgentUsage> {
     cached_with(now, || read_saved_token(now).ok().map(|t| super::sha256_parts(&[t.as_bytes()])))
 }
 
+pub(super) fn fill_week(week: UsageWindow) {
+    if let Some(entry) = cache().lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+        if entry.usage.source == UsageSource::AntigravityCloud && entry.usage.error.is_none() && entry.usage.seven_day.is_none() {
+            entry.usage.seven_day = Some(week);
+        }
+    }
+}
+
 #[cfg(test)]
 pub(crate) fn set_cache_for_test(usage: Option<AgentUsage>) {
     set_cache_entry_for_test(now_ms(), None, usage);
@@ -117,6 +125,11 @@ pub(super) async fn read(refresh: bool) -> AgentUsage {
     if fetched.as_ref().is_err_and(|(_, failure)| super::is_credential_error(Some(failure))) {
         if let Some((at, windows)) = antigravity_login::ask_agy(refresh).await {
             fetched = Ok((UsageSource::AntigravityCloud, None, at, windows));
+        }
+    }
+    if let Ok((UsageSource::AntigravityCloud, _, _, windows)) = &mut fetched {
+        if windows.seven_day.is_none() {
+            windows.seven_day = antigravity_login::gemini_week(refresh);
         }
     }
     let (token_hash, usage) = match fetched {

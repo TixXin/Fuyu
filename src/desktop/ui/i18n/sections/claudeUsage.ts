@@ -8,8 +8,7 @@ export type ResetParts = { days: number; hours: number; minutes: number };
 export type ClaudeUsageText = {
   fiveHour: string;
   sevenDay: string;
-  window: (label: string, percent: number, reset: string | null) => string;
-  windowLeft: (label: string, percent: number, reset: string | null) => string;
+  percentLeft: (percent: number) => string;
   resetsIn: (parts: ResetParts) => string;
   resettingSoon: string;
   ago: AgeText;
@@ -29,7 +28,7 @@ export type ClaudeUsageText = {
   fromDshAccount: string;
   updated: (ago: string, source: string) => string;
   staleUpdated: (ago: string, source: string) => string;
-  staleReason: Partial<Record<"hud" | "statusline" | "codex", string>>;
+  staleReason: Partial<Record<"hud" | "statusline" | "codex" | "claudeDesktop", string>>;
   ringLabel: (details: string) => string;
   hoverOnlyLabel: (details: string) => string;
   hoverOnlyItemName: string;
@@ -38,12 +37,16 @@ export type ClaudeUsageText = {
   noData: string;
   noUsage: Record<"codex" | "antigravity" | "glm" | "kimi" | "cursor" | "workbuddy" | "dsh", string>;
   windowNames: Record<string, string>;
-  workbuddyCredits: (today: number, sevenDay: number, total: number, totalTokens: number) => string;
+  creditsTitle: string;
+  creditsToday: string;
+  creditsTotal: string;
+  tokensOnly: (tokens: number) => string;
   workbuddyPlan: (plan: string) => string;
   workbuddyPlans: Record<string, string>;
   workbuddyQuotaHint: string;
   balance: WorkbuddyBalanceText;
-  dshWallet: (currency: string, total: string, toppedUp: string, granted: string) => string;
+  dshBalance: string;
+  dshParts: (toppedUp: string, granted: string) => string;
   dshEmpty: string;
   planErrors: Record<AgentUsageErrorKind, string>;
   antigravityErrors: Record<AgentUsageErrorKind, string>;
@@ -108,32 +111,16 @@ export type ClaudeUsageText = {
   };
 };
 
-function formatCredit(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/\.?0+$/, "");
-}
-
 function formatTokenShort(tokens: number): string {
   if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
   if (tokens >= 1_000) return `${(tokens / 1_000).toFixed(1).replace(/\.0$/, "")}k`;
   return String(tokens);
 }
 
-function currencySymbol(currency: string): string {
-  if (currency === "CNY") return "¥";
-  if (currency === "USD") return "$";
-  return `${currency} `;
-}
-
-function hasNonZeroAmount(amount: string): boolean {
-  const num = Number(amount);
-  return Number.isFinite(num) && num > 0;
-}
-
 export const zhCN: ClaudeUsageText = {
   fiveHour: "5 小时",
   sevenDay: "7 天",
-  window: (label, percent, reset) => (reset ? `${label} ${percent}% · ${reset}` : `${label} ${percent}%`),
-  windowLeft: (label, percent, reset) => (reset ? `${label} 剩余 ${percent}% · ${reset}` : `${label} 剩余 ${percent}%`),
+  percentLeft: (percent) => `剩余 ${percent}%`,
   resetsIn: ({ days, hours, minutes }) =>
     days > 0 ? `${days} 天 ${hours} 小时后重置` : hours > 0 ? `${hours} 小时 ${minutes} 分后重置` : `${minutes} 分后重置`,
   resettingSoon: "即将重置",
@@ -158,6 +145,7 @@ export const zhCN: ClaudeUsageText = {
     hud: "claude-hud 只在终端里的 Claude Code 刷新状态栏时写这份快照，用一下 Claude Code 就会更新",
     statusline: "终端里的 Claude Code 每回复一次就更新；只用桌面端或隔得久了，岛会让 Claude Code 自己查一次",
     codex: "Codex 跑完一轮才会写入新的额度",
+    claudeDesktop: "一天没点开它的菜单栏（托盘）图标就会停更，点一次恢复；想一直最新，在终端运行 claude auth login",
   },
   ringLabel: (details) => `用量：${details}。点击刷新`,
   hoverOnlyLabel: (details) => `余量详情：${details}。点击刷新`,
@@ -185,12 +173,10 @@ export const zhCN: ClaudeUsageText = {
     cursorAuto: "Auto 本月",
     cursorApi: "指定模型本月",
   },
-  workbuddyCredits: (today, sevenDay, total, totalTokens) => {
-    if (total === 0 && totalTokens > 0) {
-      return `已用 0 积分（累计 ${formatTokenShort(totalTokens)} tokens）`;
-    }
-    return `已用积分：今日 ${formatCredit(today)} · 7 天 ${formatCredit(sevenDay)} · 累计 ${formatCredit(total)}`;
-  },
+  creditsTitle: "已用积分",
+  creditsToday: "今日",
+  creditsTotal: "累计",
+  tokensOnly: (tokens) => `已用 0 积分（累计 ${formatTokenShort(tokens)} tokens）`,
   workbuddyPlan: (plan) => `套餐：${plan}`,
   workbuddyPlans: {
     free: "体验版",
@@ -206,12 +192,8 @@ export const zhCN: ClaudeUsageText = {
   },
   workbuddyQuotaHint: "读不到余额，请在 WorkBuddy 的账户里看",
   balance: workbuddyBalanceZhCN,
-  dshWallet: (currency, total, toppedUp, granted) => {
-    const sym = currencySymbol(currency);
-    return hasNonZeroAmount(granted)
-      ? `余额 ${sym}${total}（充值 ${sym}${toppedUp} · 赠送 ${sym}${granted}）`
-      : `余额 ${sym}${total}`;
-  },
+  dshBalance: "余额",
+  dshParts: (toppedUp, granted) => `充值 ${toppedUp} · 赠送 ${granted}`,
   dshEmpty: "余额不足，当前不可用",
   planErrors: {
     noCredentials: "没有保存 API Key，Claude Code 的配置里也没找到，请在设置 → AI Agent 的用量环里填写",
@@ -362,8 +344,7 @@ export const zhCN: ClaudeUsageText = {
 export const en: ClaudeUsageText = {
   fiveHour: "5h",
   sevenDay: "7d",
-  window: (label, percent, reset) => (reset ? `${label} ${percent}% · ${reset}` : `${label} ${percent}%`),
-  windowLeft: (label, percent, reset) => (reset ? `${label} ${percent}% left · ${reset}` : `${label} ${percent}% left`),
+  percentLeft: (percent) => `${percent}% left`,
   resetsIn: ({ days, hours, minutes }) =>
     days > 0 ? `resets in ${days}d ${hours}h` : hours > 0 ? `resets in ${hours}h ${minutes}m` : `resets in ${minutes}m`,
   resettingSoon: "resetting soon",
@@ -388,6 +369,7 @@ export const en: ClaudeUsageText = {
     hud: "claude-hud writes this snapshot only when Claude Code redraws its status line in a terminal; use Claude Code once to refresh it",
     statusline: "Claude Code in a terminal updates this with every reply; when you only use the desktop app or after a long gap, the island has Claude Code look it up",
     codex: "Codex writes new limits only after it finishes a turn",
+    claudeDesktop: "It pauses when its menu bar (tray) icon hasn't been opened for a day; open it once to resume. To stay current, run claude auth login in a terminal",
   },
   ringLabel: (details) => `Usage: ${details}. Click to refresh`,
   hoverOnlyLabel: (details) => `Balances: ${details}. Click to refresh`,
@@ -415,12 +397,10 @@ export const en: ClaudeUsageText = {
     cursorAuto: "Auto this month",
     cursorApi: "Named models this month",
   },
-  workbuddyCredits: (today, sevenDay, total, totalTokens) => {
-    if (total === 0 && totalTokens > 0) {
-      return `0 credits used (${formatTokenShort(totalTokens)} tokens logged)`;
-    }
-    return `Used credits: today ${formatCredit(today)} · 7d ${formatCredit(sevenDay)} · total ${formatCredit(total)}`;
-  },
+  creditsTitle: "Used credits",
+  creditsToday: "Today",
+  creditsTotal: "Total",
+  tokensOnly: (tokens) => `0 credits used (${formatTokenShort(tokens)} tokens logged)`,
   workbuddyPlan: (plan) => `Plan: ${plan}`,
   workbuddyPlans: {
     free: "Free trial",
@@ -436,12 +416,8 @@ export const en: ClaudeUsageText = {
   },
   workbuddyQuotaHint: "Balance not available; check it in WorkBuddy",
   balance: workbuddyBalanceEn,
-  dshWallet: (currency, total, toppedUp, granted) => {
-    const sym = currencySymbol(currency);
-    return hasNonZeroAmount(granted)
-      ? `Balance ${sym}${total} (topped up ${sym}${toppedUp} · granted ${sym}${granted})`
-      : `Balance ${sym}${total}`;
-  },
+  dshBalance: "Balance",
+  dshParts: (toppedUp, granted) => `topped up ${toppedUp} · granted ${granted}`,
   dshEmpty: "Balance depleted",
   planErrors: {
     noCredentials: "No API key saved or found in the Claude Code settings; add one under Settings → AI Agent → Usage rings",

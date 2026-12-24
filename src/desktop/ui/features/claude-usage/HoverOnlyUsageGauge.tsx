@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Gauge } from "lucide-react";
+import { hoverLineText } from "../../lib/agent-usage/groups";
 import { IslandHoverCard } from "../../components/IslandHoverCard";
 import { useTranslation } from "../../i18n";
 import { hoverProviderLines, type HoverUsageProvider } from "./usageRing";
@@ -18,7 +19,7 @@ export function HoverOnlyUsageGauge({ providers, islandHovered = true }: HoverOn
     () => providers.flatMap((provider) => hoverProviderLines(items[provider.id], provider, now, t.claudeUsage)),
     [providers, items, now, t],
   );
-  const label = t.claudeUsage.hoverOnlyLabel(lines.map((line) => line.text).join("; "));
+  const label = t.claudeUsage.hoverOnlyLabel(lines.map(hoverLineText).join("; "));
 
   return (
     <IslandHoverCard lines={lines} suppressed={!islandHovered} onOpen={askBalance}>

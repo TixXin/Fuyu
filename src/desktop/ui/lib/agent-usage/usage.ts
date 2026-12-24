@@ -34,7 +34,8 @@ export function liveUsage(usage: AgentUsage, now: number): AgentUsage {
 
 export function usageSourceLines(usage: AgentUsage, now: number, text: ClaudeUsageText): HoverCardLine[] {
   const lines: HoverCardLine[] = [];
-  if (usage.error) {
+  const desktopOnly = usage.source === "claudeDesktop" && usage.error?.kind === "noCredentials";
+  if (usage.error && !desktopOnly) {
     const table =
       usage.source === "glm" || usage.source === "kimi"
         ? text.planErrors
@@ -63,7 +64,7 @@ export function usageSourceLines(usage: AgentUsage, now: number, text: ClaudeUsa
     const ago = formatAge(Math.max(0, now - usage.updatedAt), text.ago);
     if (isStale(usage, now)) {
       lines.push({ text: text.staleUpdated(ago, source), wrap: true });
-      const reason = kind === "hud" || kind === "statusline" || kind === "codex" ? text.staleReason[kind] : undefined;
+      const reason = kind === "hud" || kind === "statusline" || kind === "codex" || kind === "claudeDesktop" ? text.staleReason[kind] : undefined;
       if (reason) lines.push({ text: reason, muted: true, wrap: true });
     } else {
       lines.push({ text: text.updated(ago, source), muted: true });

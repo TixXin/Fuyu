@@ -3,7 +3,7 @@ use std::{
     io::Read,
     path::Path,
     process::{Command, Stdio},
-    sync::{mpsc, Mutex, PoisonError},
+    sync::{mpsc, Mutex, MutexGuard, PoisonError},
     thread,
     time::{Duration, Instant},
 };
@@ -11,15 +11,17 @@ use std::{
 use serde_json::{json, Value};
 
 use super::{
-    antigravity::{error, gemini_dir, now_ms, parse_quota_summary, parse_token_json, read_bounded, QuotaWindows},
+    antigravity::{error, fill_week, gemini_dir, now_ms, parse_quota_summary, parse_token_json, read_bounded, QuotaWindows},
     background, cli, fallback, source, UsageError, UsageErrorKind,
 };
+use crate::agent_status::usage::UsageWindow;
 use crate::system::{CommandExt, CREATE_NO_WINDOW};
 
 const CLI_TOKEN: &str = "antigravity-cli/antigravity-oauth-token";
 const TOKEN_FILES: [&str; 3] = ["jetski-standalone-oauth-token", CLI_TOKEN, "oauth_creds.json"];
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
 const MANUAL_GAP: Duration = Duration::from_secs(60);
+const KEPT_AFTER_FAILURE_MS: i64 = 60 * 60_000;
 const MAX_ANSWER_BYTES: u64 = 256 * 1024;
 
 #[derive(Default)]
@@ -37,10 +39,21 @@ impl Asked {
         self.last_try.is_none_or(|last| now.saturating_duration_since(last) >= gap)
     }
 
-    pub(super) fn settle(&mut self, now: Instant, answer: Option<(i64, QuotaWindows)>) {
+    pub(super) fn settle(&mut self, now: Instant, now_ms: i64, answer: Option<(i64, QuotaWindows)>) {
         self.last_try = Some(now);
-        self.failures = if answer.is_some() { 0 } else { self.failures.saturating_add(1) };
-        self.answer = answer;
+        if answer.is_some() {
+            self.failures = 0;
+            self.answer = answer;
+            return;
+        }
+        self.failures = self.failures.saturating_add(1);
+        if self.answer.as_ref().is_some_and(|(at, _)| now_ms - at >= KEPT_AFTER_FAILURE_MS) {
+            self.answer = None;
+        }
+    }
+
+    fn week(&self) -> Option<UsageWindow> {
+        self.answer.as_ref()?.1.seven_day.clone()
     }
 }
 
@@ -65,19 +78,44 @@ pub(super) fn saved_token(dir: &Path, now_ms: i64) -> Result<String, UsageError>
 }
 
 pub(super) async fn ask_agy(manual: bool) -> Option<(i64, QuotaWindows)> {
-    if !gemini_dir()?.join(CLI_TOKEN).is_file() {
+    if !signed_in_to_agy() {
         return None;
     }
     let now = Instant::now();
-    {
-        let asked = ASKED.lock().unwrap_or_else(PoisonError::into_inner);
-        if !asked.due(now, manual) {
-            return asked.answer.clone();
+    if asked().due(now, manual) {
+        let answer = tokio::task::spawn_blocking(run_agy).await.ok().flatten();
+        asked().settle(now, now_ms(), answer);
+    }
+    asked().answer.clone()
+}
+
+pub(super) fn gemini_week(manual: bool) -> Option<UsageWindow> {
+    if !signed_in_to_agy() {
+        return None;
+    }
+    let now = Instant::now();
+    let mut state = asked();
+    if state.due(now, manual) {
+        let started = thread::Builder::new().name("antigravity-week".into()).spawn(move || {
+            let answer = run_agy();
+            asked().settle(now, now_ms(), answer);
+            if let Some(week) = asked().week() {
+                fill_week(week);
+            }
+        });
+        if started.is_ok() {
+            state.last_try = Some(now);
         }
     }
-    let answer = tokio::task::spawn_blocking(run_agy).await.ok().flatten();
-    ASKED.lock().unwrap_or_else(PoisonError::into_inner).settle(now, answer.clone());
-    answer
+    state.week()
+}
+
+fn asked() -> MutexGuard<'static, Asked> {
+    ASKED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn signed_in_to_agy() -> bool {
+    gemini_dir().is_some_and(|dir| dir.join(CLI_TOKEN).is_file())
 }
 
 fn run_agy() -> Option<(i64, QuotaWindows)> {
@@ -195,15 +233,16 @@ mod tests {
         let start = Instant::now();
         let mut asked = Asked::default();
         assert!(asked.due(start, false));
-        asked.settle(start, Some((1, QuotaWindows::default())));
+        asked.settle(start, 1, Some((1, QuotaWindows::default())));
         assert!(!asked.due(start + minutes(14), false) && asked.due(start + minutes(15), false));
         assert!(!asked.due(start + Duration::from_secs(59), true) && asked.due(start + minutes(1), true));
-        asked.settle(start, None);
-        asked.settle(start, None);
+        asked.settle(start, 2, None);
+        assert!(asked.answer.is_some());
+        asked.settle(start, 1 + KEPT_AFTER_FAILURE_MS, None);
         assert_eq!(asked.answer, None);
         assert!(!asked.due(start + minutes(29), false) && asked.due(start + minutes(30), false));
         for _ in 0..10 {
-            asked.settle(start, None);
+            asked.settle(start, 2, None);
         }
         assert!(asked.due(start + minutes(120), false));
     }

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Gauge } from "lucide-react";
+import { hoverLineText } from "../../../lib/agent-usage/groups";
 import { clickOnly } from "../../../components/island-widget/clickOnly";
 import { WidgetFrame } from "../../../components/island-widget/WidgetFrame";
 import { MiniRing } from "../../../components/MiniRing";
@@ -23,7 +24,7 @@ function UsageWidget({ provider }: { provider: UsageProvider }) {
   const remaining = show === "remaining";
   const { usage, agentsOff, now, refresh } = useClaudeUsage(provider.id);
   const rings = useMemo(() => usageRings(usage, now, remaining, provider.color), [usage, now, remaining, provider]);
-  const details = useMemo(() => usageCardLines(usage, now, text, remaining, provider).map((line) => line.text).join("\n"), [usage, now, text, remaining, provider]);
+  const details = useMemo(() => usageCardLines(usage, now, text, remaining, provider).map(hoverLineText).join("\n"), [usage, now, text, remaining, provider]);
   const label = t.islandWidgets.widgets.usage(provider.name);
   const percent = (index: number) => `${Math.round((rings[index]?.value ?? 0) * 100)}%`;
   const reset = nextUsageReset(usage, now);
