@@ -30,6 +30,7 @@ use crate::{
 };
 
 const SUBCLASS: usize = 1;
+const FITS: usize = 2;
 const SOON: u32 = WM_APP + 0x46;
 
 type Work = Box<dyn FnOnce()>;
@@ -279,6 +280,26 @@ impl Panel {
 
     pub fn place(&self, area: Pixels) {
         drop(unsafe { SetWindowPos(self.0.0.window, None, area.left, area.top, area.width(), area.height(), SWP_NOZORDER | SWP_NOACTIVATE) });
+    }
+
+    #[must_use]
+    pub fn inside(&self) -> Pixels {
+        self.0.0.client()
+    }
+
+    pub fn fit(&self, area: Pixels) {
+        for _ in 0..FITS {
+            let (outer, inner) = (self.frame(), self.inside());
+            if inner == area {
+                return;
+            }
+            self.place(Pixels {
+                left: area.left - (inner.left - outer.left),
+                top: area.top - (inner.top - outer.top),
+                right: area.right + (outer.right - inner.right),
+                bottom: area.bottom + (outer.bottom - inner.bottom),
+            });
+        }
     }
 
     pub fn move_to(&self, at: Point) {

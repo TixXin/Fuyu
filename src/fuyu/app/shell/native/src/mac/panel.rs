@@ -193,6 +193,15 @@ impl Panel {
         self.0.inner.follow_pointer();
     }
 
+    #[must_use]
+    pub fn inside(&self) -> Pixels {
+        self.frame()
+    }
+
+    pub fn fit(&self, area: Pixels) {
+        self.place(area);
+    }
+
     pub fn move_to(&self, at: Point) {
         self.0.inner.window.setFrameTopLeftPoint(NSPoint::new(f64::from(at.x), ground(self.0.inner.marker) - f64::from(at.y)));
         self.0.inner.follow_pointer();

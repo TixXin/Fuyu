@@ -32,7 +32,7 @@ fn report() -> Report {
     }
 }
 
-fn program(process: u32) -> Option<String> {
+pub(super) fn program(process: u32) -> Option<String> {
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?;
         let mut path = vec![0u16; LONGEST_PATH];

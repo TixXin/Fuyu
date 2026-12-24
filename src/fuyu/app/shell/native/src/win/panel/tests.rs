@@ -166,3 +166,16 @@ fn work_for_later_waits_for_the_message_loop_and_keeps_its_order() {
     drop(window);
     assert!(inner.upgrade().is_none());
 }
+
+#[test]
+fn a_window_with_borders_is_placed_by_its_picture() {
+    let window = Window::open();
+    let panel = Panel::adopt_raw(window.0, Kind::Popup, heard().1).unwrap();
+    unsafe { SetWindowLongPtrW(window.0, GWL_STYLE, WS_OVERLAPPEDWINDOW.0 as isize) };
+    drop(unsafe { SetWindowPos(window.0, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED) });
+    let wanted = Pixels::new(-30000, -30000, 475, 699);
+    panel.fit(wanted);
+    assert_eq!(panel.inside(), wanted);
+    let outer = panel.frame();
+    assert!(outer.width() > 475 && outer.height() > 699, "{outer:?}");
+}
