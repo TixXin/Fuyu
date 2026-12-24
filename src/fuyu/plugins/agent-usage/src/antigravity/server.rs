@@ -2,6 +2,7 @@ use fuyu_contracts_ai::usage::Usage;
 use fuyu_plugin::api::Caller;
 use fuyu_system_data::fs::Kind;
 use fuyu_system_machine::process::Run;
+use fuyu_system_net::net::Request;
 use serde_json::{Value, json};
 
 use super::parse;
@@ -182,12 +183,11 @@ async fn call(host: &Host, port: u16, csrf: &Secret, method: &str) -> Reply {
         csrf.header("x-codeium-csrf-token", ""),
     ];
     let body = json!({ "metadata": { "ideName": "antigravity", "extensionName": "antigravity", "ideVersion": "unknown", "locale": "en" } });
-    match http::send(
-        &*host.net,
-        http::post(url, headers, body.to_string(), TIMEOUT_MS),
-    )
-    .await
-    {
+    let request = Request {
+        no_redirect: true,
+        ..http::post(url, headers, body.to_string(), TIMEOUT_MS)
+    };
+    match http::send(&*host.net, request).await {
         None => Reply::Silent,
         Some(answer) if answer.ok() => {
             Reply::Body(serde_json::from_str(&answer.body).unwrap_or(Value::Null))

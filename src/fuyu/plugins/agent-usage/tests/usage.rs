@@ -618,6 +618,7 @@ fn a_running_language_server_answers_with_the_plan() {
         "{:?}",
         world.urls()
     );
+    assert!(world.asked().iter().all(|request| request.no_redirect));
 }
 
 #[test]
