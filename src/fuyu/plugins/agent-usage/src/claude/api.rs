@@ -56,17 +56,21 @@ async fn token(host: &Host, dir: &str, now: i64) -> Result<Secret, Problem> {
     Ok(secret)
 }
 
-pub async fn fetch(host: &Host, dir: &str, proxied: bool, now: i64) -> Result<Limits, Failed> {
-    if !proxied {
-        return Err(Problem::NoProxy.into());
-    }
+pub async fn fetch(
+    host: &Host,
+    dir: &str,
+    proxy: Option<&str>,
+    now: i64,
+) -> Result<Limits, Failed> {
+    let proxy = proxy.ok_or(Problem::NoProxy)?.to_owned();
     let secret = token(host, dir, now).await?;
     let headers = vec![
         secret.bearer(),
         ("anthropic-beta".to_owned(), "oauth-2025-04-20".to_owned()),
         ("User-Agent".to_owned(), AGENT.to_owned()),
     ];
-    let answer = http::send(&*host.net, http::get(URL.to_owned(), headers, 20_000))
+    let request = http::through(http::get(URL.to_owned(), headers, 20_000), Some(proxy));
+    let answer = http::send(&*host.net, request)
         .await
         .ok_or(Problem::Network)?;
     let problem = match answer.status {

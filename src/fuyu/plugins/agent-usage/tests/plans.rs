@@ -2,6 +2,7 @@ mod support;
 
 use agent_usage::plan::{Plan, glm, kimi, route};
 use fuyu_contracts_ai::usage::Problem;
+use fuyu_system_net::net::ProxyChoice;
 use serde_json::json;
 use support::{Stage, World};
 
@@ -45,6 +46,8 @@ fn a_saved_key_is_filled_in_by_the_main_program_for_its_own_host_only() {
     let sent = world.asked();
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].url, BIGMODEL);
+    assert_eq!(sent[0].proxy, ProxyChoice::Direct);
+    assert!(sent[0].no_redirect);
     assert!(
         sent[0]
             .headers

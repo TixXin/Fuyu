@@ -116,13 +116,14 @@ async fn fetch(
     host: &Host,
     facts: &Facts,
     dir: &str,
+    setting: &str,
     now: i64,
 ) -> Result<Usage, (Source, Problem)> {
     let (found, changed) = running(host, facts, dir, now).await;
     if let Some(found) = found {
         return Ok(found);
     }
-    match login::cloud(host, dir, now).await {
+    match login::cloud(host, dir, proxy_url(setting).as_deref(), now).await {
         Ok(usage) => Ok(Usage {
             updated_ms: Some(now),
             source: Source::AntigravityCloud,
@@ -157,7 +158,7 @@ pub async fn read(host: Host, facts: Facts, options: Options, mut state: State) 
         return state;
     }
     let signed_in_to_agy = host.is_file(&join(&dir, login::CLI_TOKEN)).await;
-    let mut fetched = fetch(&host, &facts, &dir, options.now).await;
+    let mut fetched = fetch(&host, &facts, &dir, &options.proxy_setting, options.now).await;
     if matches!(fetched, Err((_, problem)) if credential_problem(problem)) && signed_in_to_agy {
         if state.agy.due(options.now, options.manual) {
             let answer = login::agy(

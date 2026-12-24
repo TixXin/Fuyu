@@ -109,25 +109,10 @@ pub fn merge(local: Option<Usage>, api: Option<&Usage>, problem: Option<Problem>
     Some(usage)
 }
 
-struct Direct {
-    proxy: Option<String>,
-    allowed: bool,
-}
-
-fn proxies(facts: &Facts, setting: &str) -> Direct {
-    let setting = proxy_url(setting);
-    let seen = facts
-        .var("HTTPS_PROXY")
-        .and_then(proxy_url)
-        .or_else(|| facts.system_proxy.clone());
-    let allowed = seen.is_some()
-        && setting
-            .as_ref()
-            .is_none_or(|setting| Some(setting) == seen.as_ref());
-    Direct {
-        proxy: setting.or(seen),
-        allowed,
-    }
+fn proxy_for(facts: &Facts, setting: &str) -> Option<String> {
+    proxy_url(setting)
+        .or_else(|| facts.var("HTTPS_PROXY").and_then(proxy_url))
+        .or_else(|| facts.system_proxy.clone())
 }
 
 async fn ask(
@@ -136,9 +121,9 @@ async fn ask(
     dir: &str,
     options: &Options,
 ) -> Result<api::Limits, api::Failed> {
-    let proxy = proxies(facts, &options.proxy_setting);
+    let proxy = proxy_for(facts, &options.proxy_setting);
     let config_dir = (!options.dir_setting.trim().is_empty()).then_some(dir);
-    let env = cli::environment(facts, proxy.proxy.as_deref(), config_dir);
+    let env = cli::environment(facts, proxy.as_deref(), config_dir);
     let cli = match cli::fetch(host, facts, env).await {
         Some(Ok(limits)) => return Ok(limits),
         other => other.and_then(Result::err),
@@ -146,7 +131,7 @@ async fn ask(
     if cli.is_none() && !facts.mac && !host.is_file(&api::credentials_path(dir)).await {
         return Err(Problem::NoCredentials.into());
     }
-    match (api::fetch(host, dir, proxy.allowed, options.now).await, cli) {
+    match (api::fetch(host, dir, proxy.as_deref(), options.now).await, cli) {
         (Ok(limits), _) => Ok(limits),
         (Err(failed), Some(cli)) if local_problem(failed.problem) => Err(cli.into()),
         (Err(failed), _) => Err(failed),
@@ -259,13 +244,8 @@ pub async fn read(host: Host, facts: Facts, options: Options, mut state: State) 
     if wanted && state.pace.due(options.now, options.manual) {
         state.login = login;
         let result = if options.ask_anthropic {
-            api::fetch(
-                &host,
-                &dir,
-                proxies(&facts, &options.proxy_setting).allowed,
-                options.now,
-            )
-            .await
+            let proxy = proxy_for(&facts, &options.proxy_setting);
+            api::fetch(&host, &dir, proxy.as_deref(), options.now).await
         } else {
             ask(&host, &facts, &dir, &options).await
         };

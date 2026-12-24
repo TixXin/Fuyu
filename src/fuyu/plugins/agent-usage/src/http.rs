@@ -1,5 +1,5 @@
 use fuyu_plugin::{api::Caller, collect};
-use fuyu_system_net::net::{Chunk, Net, Part, Receive, Request};
+use fuyu_system_net::net::{Chunk, Net, Part, ProxyChoice, Receive, Request};
 
 const MAX_ANSWER: usize = 2 * 1024 * 1024;
 
@@ -23,6 +23,7 @@ pub fn get(url: String, headers: Vec<(String, String)>, timeout_ms: u32) -> Requ
         connect_timeout_ms: timeout_ms,
         idle_timeout_ms: timeout_ms,
         total_timeout_ms: timeout_ms,
+        no_redirect: true,
         ..Request::default()
     }
 }
@@ -38,6 +39,16 @@ pub fn post(
         method: "POST".to_owned(),
         body: vec![Part::Text { text: body }],
         ..get(url, headers, timeout_ms)
+    }
+}
+
+pub fn through(request: Request, proxy: Option<String>) -> Request {
+    match proxy {
+        Some(url) => Request {
+            proxy: ProxyChoice::Url { url },
+            ..request
+        },
+        None => request,
     }
 }
 

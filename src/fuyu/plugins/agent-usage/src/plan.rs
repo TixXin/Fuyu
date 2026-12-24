@@ -4,7 +4,7 @@ use std::sync::Arc;
 use fuyu_contracts_ai::usage::{Problem, Source, Usage};
 use fuyu_plugin::api::Caller;
 use fuyu_system_machine::secrets::{List, Secrets};
-use fuyu_system_net::net::SecretHeader;
+use fuyu_system_net::net::{ProxyChoice, Request, SecretHeader};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -252,7 +252,10 @@ async fn ask(host: &Host, plan: Plan, key: Key, now: i64) -> Result<Usage, Probl
             (routed, false)
         }
     };
-    let mut request = http::get(plan.url(), headers, TIMEOUT_MS);
+    let mut request = Request {
+        proxy: ProxyChoice::Direct,
+        ..http::get(plan.url(), headers, TIMEOUT_MS)
+    };
     if saved {
         request.secret_headers = vec![SecretHeader {
             name: "Authorization".to_owned(),

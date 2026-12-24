@@ -3,6 +3,7 @@ mod support;
 use fuyu_contracts_ai::usage::{AgentUsageV1, Source};
 use fuyu_plugin::fake::assert_texts;
 use fuyu_plugin::{Plugin, view::Tone};
+use fuyu_system_net::net::ProxyChoice;
 use serde_json::{Value, json};
 use support::{CREDENTIALS, NOW, Stage, World, credentials, listening, printed, program, rollout, usage_body};
 
@@ -167,16 +168,28 @@ fn without_a_proxy_nothing_is_sent_to_anthropic() {
 }
 
 #[test]
-fn a_proxy_setting_the_system_does_not_use_also_stops_the_direct_request() {
-    let stage = only_claude()
-        .set("askAnthropic", true)
-        .set("proxy", "http://10.0.0.1:8080")
-        .file(CREDENTIALS, credentials("sk-ant-FAKE", NOW + 3_600_000));
-    let mut world = stage
-        .answer("api/oauth/usage", 200, &usage_body(5.0, 6.0))
-        .start();
-    assert!(world.shows("没有代理"), "{:?}", world.texts());
-    assert!(world.asked().is_empty());
+fn anthropic_is_only_asked_through_the_proxy_of_the_page_or_the_system() {
+    for (setting, used) in [
+        ("", "http://127.0.0.1:7890"),
+        ("10.0.0.1:8080", "http://10.0.0.1:8080"),
+    ] {
+        let stage = only_claude()
+            .set("askAnthropic", true)
+            .set("proxy", setting)
+            .file(CREDENTIALS, credentials("sk-ant-FAKE", NOW + 3_600_000));
+        let world = stage
+            .answer("api/oauth/usage", 200, &usage_body(5.0, 6.0))
+            .start();
+        let asked = world.asked();
+        assert_eq!(asked.len(), 1);
+        assert_eq!(
+            asked[0].proxy,
+            ProxyChoice::Url {
+                url: used.to_owned()
+            }
+        );
+        assert!(asked[0].no_redirect);
+    }
 }
 
 #[test]

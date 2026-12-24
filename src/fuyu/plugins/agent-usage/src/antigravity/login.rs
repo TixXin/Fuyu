@@ -66,13 +66,21 @@ async fn saved(host: &Host, gemini: &str, now: i64) -> Result<Secret, Problem> {
     Err(expired.unwrap_or(Problem::NoCredentials))
 }
 
-async fn post(host: &Host, url: String, secret: &Secret) -> Result<Value, Problem> {
+async fn post(
+    host: &Host,
+    url: String,
+    secret: &Secret,
+    proxy: Option<&str>,
+) -> Result<Value, Problem> {
     let headers = vec![
         ("Accept".to_owned(), "application/json".to_owned()),
         ("User-Agent".to_owned(), "antigravity".to_owned()),
         secret.bearer(),
     ];
-    let request = http::post(url, headers, "{}".to_owned(), TIMEOUT_MS);
+    let request = http::through(
+        http::post(url, headers, "{}".to_owned(), TIMEOUT_MS),
+        proxy.map(str::to_owned),
+    );
     let answer = http::send(&*host.net, request)
         .await
         .ok_or(Problem::Network)?;
@@ -102,7 +110,12 @@ fn stops(problem: Problem) -> bool {
     matches!(problem, Problem::LoginRequired | Problem::RateLimited)
 }
 
-pub async fn cloud(host: &Host, gemini: &str, now: i64) -> Result<Usage, Problem> {
+pub async fn cloud(
+    host: &Host,
+    gemini: &str,
+    proxy: Option<&str>,
+    now: i64,
+) -> Result<Usage, Problem> {
     let secret = saved(host, gemini, now).await?;
     let mut last = None;
     for base in CLOUD_BASES {
@@ -111,6 +124,7 @@ pub async fn cloud(host: &Host, gemini: &str, now: i64) -> Result<Usage, Problem
             host,
             format!("{base}/v1internal:retrieveUserQuotaSummary"),
             &secret,
+            proxy,
         )
         .await
         {
@@ -123,6 +137,7 @@ pub async fn cloud(host: &Host, gemini: &str, now: i64) -> Result<Usage, Problem
                 host,
                 format!("{base}/v1internal:fetchAvailableModels"),
                 &secret,
+                proxy,
             )
             .await
             {
