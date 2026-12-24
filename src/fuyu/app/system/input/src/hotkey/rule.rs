@@ -1,6 +1,6 @@
 use super::{
     Press,
-    parse::{Accelerator, KEY_ESCAPE, KEY_PRINT_SCREEN, KEY_V, WIN},
+    parse::{Accelerator, KEY_ESCAPE, KEY_PRINT_SCREEN, KEY_V, SHIFT, WIN, stands_alone},
 };
 
 pub fn can_force(accelerator: Accelerator) -> bool {
@@ -79,6 +79,9 @@ impl Keys {
     }
 
     fn take_recording(&mut self, key: u32, pressed: bool, modifiers: u32) -> Step {
+        if modifiers == SHIFT && !stands_alone(key) {
+            return Step::default();
+        }
         let recorded = if key == KEY_ESCAPE && modifiers == 0 {
             None
         } else {
@@ -102,7 +105,7 @@ impl Keys {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hotkey::parse::{ALT, CONTROL, SHIFT};
+    use crate::hotkey::parse::{ALT, CONTROL};
 
     fn keys(text: &str) -> Keys {
         let mut keys = Keys::default();
@@ -180,6 +183,7 @@ mod tests {
         assert_eq!(keys.step(a, true, CONTROL, false), passed());
         assert_eq!(keys.step(a, true, 0, true), passed());
         assert_eq!(keys.step(0xA2, true, CONTROL, true), passed());
+        assert_eq!(keys.step(a, true, SHIFT, true), passed());
         let recorded = Accelerator {
             modifiers: CONTROL | SHIFT,
             key: a,

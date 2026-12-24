@@ -109,7 +109,7 @@ service! {
         /// Which of these cannot be claimed.
         async fn conflicts(Check) -> Conflicts;
         /// Listen for the next shortcut the user presses while a Fuyu window is in front, for a
-        /// settings page. Keys pressed elsewhere are never taken.
+        /// settings page. Keys pressed elsewhere, and `Shift` with an ordinary key, are never taken.
         async fn record(()) -> ();
         /// Stop listening.
         async fn stop_recording(()) -> ();
