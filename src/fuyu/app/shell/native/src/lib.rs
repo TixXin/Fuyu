@@ -18,6 +18,5 @@ pub use panel::{Kind, Moment, Tint, Told};
 pub use rules::{focus::Reason, topmost::Note};
 pub use screen::{Pixels, Point, Screen, Spot, nearest};
 pub use shape::Outline;
-pub use system::{Panel, Signals, cursor, front_spot, left_button_down, screens};
-pub use tray::{Icon, Row, TrayTold};
-pub use tray::Tray;
+pub use system::{Panel, Signals, cursor, front_spot, left_button_down, screens, shift_down};
+pub use tray::{Icon, Row, Tray, TrayTold};

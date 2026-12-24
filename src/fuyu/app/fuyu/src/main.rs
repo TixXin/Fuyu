@@ -69,6 +69,7 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
         return ExitCode::FAILURE;
     };
     crash::arm(places.log());
+    let safe = safe || (why == Why::Asked && app_shell_native::shift_down());
     let tells = matches!(why, Why::Asked | Why::Autostart);
     let turn = match single::take_turn(&places, tells.then_some(&asks), PATIENCE) {
         Ok(Turn::Mine(turn)) => turn,

@@ -5,7 +5,7 @@ use windows::{
         System::Threading::GetCurrentProcessId,
         UI::{
             HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
-            Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON},
+            Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_SHIFT},
             WindowsAndMessaging::{EDD_GET_DEVICE_INTERFACE_NAME, GetCursorPos, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, MONITORINFOF_PRIMARY},
         },
     },
@@ -68,6 +68,11 @@ pub fn screens() -> Vec<Screen> {
 pub fn cursor() -> Option<Point> {
     let mut at = POINT::default();
     unsafe { GetCursorPos(&mut at) }.ok().map(|()| Point { x: at.x, y: at.y })
+}
+
+#[must_use]
+pub fn shift_down() -> bool {
+    unsafe { GetAsyncKeyState(i32::from(VK_SHIFT.0)) < 0 }
 }
 
 #[must_use]

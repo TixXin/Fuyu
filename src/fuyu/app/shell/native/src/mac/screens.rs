@@ -1,7 +1,7 @@
 use std::ptr::NonNull;
 
 use objc2::{MainThreadMarker, available};
-use objc2_app_kit::{NSEvent, NSScreen};
+use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSScreen};
 use objc2_core_foundation::{CFRetained, CFUUID};
 use objc2_foundation::{NSPoint, NSRect};
 
@@ -68,6 +68,11 @@ pub fn screens() -> Vec<Screen> {
 #[must_use]
 pub fn cursor() -> Option<Point> {
     MainThreadMarker::new().map(|marker| point_from_system(NSEvent::mouseLocation(), ground(marker)))
+}
+
+#[must_use]
+pub fn shift_down() -> bool {
+    NSEvent::modifierFlags_class().contains(NSEventModifierFlags::Shift)
 }
 
 #[must_use]
