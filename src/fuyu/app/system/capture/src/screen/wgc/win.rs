@@ -80,7 +80,11 @@ impl Gpu {
             )
         }?;
         let (device, context) = device.zip(context).ok_or(E_FAIL)?;
-        let _ = unsafe { device.cast::<ID3D11Multithread>()?.SetMultithreadProtected(true) };
+        let _ = unsafe {
+            device
+                .cast::<ID3D11Multithread>()?
+                .SetMultithreadProtected(true)
+        };
         let dxgi: IDXGIDevice = device.cast()?;
         let direct3d = unsafe { CreateDirect3D11DeviceFromDXGIDevice(&dxgi) }?.cast()?;
         Ok(Self {
@@ -134,7 +138,10 @@ impl Gpu {
             ..described
         };
         let mut staging = None;
-        unsafe { self.device.CreateTexture2D(&wanted, None, Some(&mut staging)) }?;
+        unsafe {
+            self.device
+                .CreateTexture2D(&wanted, None, Some(&mut staging))
+        }?;
         let staging = staging.ok_or(E_FAIL)?;
         unsafe { self.context.CopyResource(&staging, &frame.0) };
         Ok(Frame(staging))
@@ -173,8 +180,12 @@ impl Gpu {
 fn from_bgra(bytes: &[u8], pitch: usize, area: Rect) -> Option<Picture> {
     let left = usize::try_from(area.x).ok()? * 4;
     let top = usize::try_from(area.y).ok()?;
-    let width = usize::try_from(area.width).ok().filter(|&width| width > 0)?;
-    let height = usize::try_from(area.height).ok().filter(|&height| height > 0)?;
+    let width = usize::try_from(area.width)
+        .ok()
+        .filter(|&width| width > 0)?;
+    let height = usize::try_from(area.height)
+        .ok()
+        .filter(|&height| height > 0)?;
     if pitch < left + width * 4 || bytes.len() < (top + height) * pitch {
         return None;
     }

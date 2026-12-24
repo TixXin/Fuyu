@@ -37,7 +37,10 @@ fn scrgb(dots: &[[u16; 3]], pitch: usize) -> Vec<u8> {
 
 #[test]
 fn half_floats_read_like_the_numbers_they_are() {
-    assert_eq!([0, ONE, HALF, FOUR, 0xbc00].map(half), [0.0, 1.0, 0.5, 4.0, -1.0]);
+    assert_eq!(
+        [0, ONE, HALF, FOUR, 0xbc00].map(half),
+        [0.0, 1.0, 0.5, 4.0, -1.0]
+    );
     assert!(half(0x7e00).is_nan() && half(0x7c00).is_infinite());
     assert!(half(1) > 0.0 && half(1) < 1e-6);
 }
@@ -89,9 +92,19 @@ fn only_the_bright_part_of_a_rectangle_is_read_again() {
     assert_eq!(asked.get(), Some((rect(4, 0, 2, 1), 2.0)));
     let reds: Vec<u8> = across.rgba.iter().step_by(4).copied().collect();
     assert_eq!(reds, [1, 1, 9, 9]);
-    let left = compose(rect(0, 0, 4, 1), &displays, |_| Ok(filled(4, 1, 1)), |_, _| None);
+    let left = compose(
+        rect(0, 0, 4, 1),
+        &displays,
+        |_| Ok(filled(4, 1, 1)),
+        |_, _| None,
+    );
     assert_eq!(left.unwrap(), filled(4, 1, 1));
-    let right = compose(rect(4, 0, 4, 1), &displays, |_| Ok(filled(4, 1, 1)), |_, _| None);
+    let right = compose(
+        rect(4, 0, 4, 1),
+        &displays,
+        |_| Ok(filled(4, 1, 1)),
+        |_, _| None,
+    );
     assert_eq!(right.unwrap(), filled(4, 1, 1));
 }
 
@@ -104,7 +117,12 @@ fn with_nothing_readable_the_capture_fails() {
     let locked = || Err(Error::failed("locked"));
     let nothing = compose(rect(1, 0, 2, 1), &displays, |_| locked(), |_, _| None);
     assert_eq!(nothing.unwrap_err().code, Code::Failed);
-    let part = compose(rect(1, 0, 2, 1), &displays, |_| locked(), |_, _| Some(filled(1, 1, 9)));
+    let part = compose(
+        rect(1, 0, 2, 1),
+        &displays,
+        |_| locked(),
+        |_, _| Some(filled(1, 1, 9)),
+    );
     let reds: Vec<u8> = part.unwrap().rgba.iter().step_by(4).copied().collect();
     assert_eq!(reds, [9, 0]);
 }

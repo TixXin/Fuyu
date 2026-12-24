@@ -81,12 +81,19 @@ impl Tones {
 pub fn from_scrgb(bytes: &[u8], pitch: usize, area: Rect, white: f32) -> Option<Picture> {
     let x = usize::try_from(area.x).ok()?;
     let y = usize::try_from(area.y).ok()?;
-    let width = usize::try_from(area.width).ok().filter(|&width| width > 0)?;
-    let height = usize::try_from(area.height).ok().filter(|&height| height > 0)?;
+    let width = usize::try_from(area.width)
+        .ok()
+        .filter(|&width| width > 0)?;
+    let height = usize::try_from(area.height)
+        .ok()
+        .filter(|&height| height > 0)?;
     let start = x.checked_mul(8)?;
     let row = width.checked_mul(8)?;
     let end = start.checked_add(row)?;
-    let needed = y.checked_add(height - 1)?.checked_mul(pitch)?.checked_add(end)?;
+    let needed = y
+        .checked_add(height - 1)?
+        .checked_mul(pitch)?
+        .checked_add(end)?;
     if pitch < end || bytes.len() < needed {
         return None;
     }

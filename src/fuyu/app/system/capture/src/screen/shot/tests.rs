@@ -5,6 +5,7 @@ use app_system_base::{
     blob::Blobs,
     place::Places,
     test_dir::TestDir,
+    trace::What,
     trace::{Trace, Tracer},
 };
 use fuyu_system_capture::screen::Display;
@@ -53,7 +54,12 @@ impl Camera for FakeCamera {
     }
 
     fn window(&self, window: &str) -> Result<(Rect, Picture)> {
-        let found = self.state().windows.iter().find(|one| one.0 == window).map(|one| one.1);
+        let found = self
+            .state()
+            .windows
+            .iter()
+            .find(|one| one.0 == window)
+            .map(|one| one.1);
         let area = found.ok_or_else(|| Error::gone("the window is closed"))?;
         Ok((area, self.take(format!("window {window}"), area)?))
     }
@@ -178,7 +184,10 @@ fn a_display_a_region_and_a_window_become_blobs_the_plugin_owns() {
         assert_eq!(rgba[..4], [10, 20, 30, 255]);
         assert!(rig.blobs.bytes("@c/d", taken.blob.unwrap()).is_err());
     }
-    assert_eq!(rig.camera.state().asked, ["display left", "region -2 1", "window 7"]);
+    assert_eq!(
+        rig.camera.state().asked,
+        ["display left", "region -2 1", "window 7"]
+    );
     assert!(rig.traces.lock().unwrap().is_empty());
 }
 
@@ -187,13 +196,28 @@ fn a_picture_can_also_be_saved_and_a_file_outside_is_noted() {
     for kept in [true, false] {
         let rig = rig(kept);
         let to = rig.to("图 a.png");
-        let taken = rig.shoot(Source::Display("main".into()), Some(to.clone())).unwrap();
+        let taken = rig
+            .shoot(Source::Display("main".into()), Some(to.clone()))
+            .unwrap();
         assert_eq!(taken.blob.is_some(), kept);
-        assert_eq!(taken.path.as_deref().map(|path| path.ends_with("/图 a.png")), Some(true));
-        assert_eq!(read(&std::fs::read(rig.dir.join("图 a.png")).unwrap()).0, 10);
+        assert_eq!(
+            taken
+                .path
+                .as_deref()
+                .map(|path| path.ends_with("/图 a.png")),
+            Some(true)
+        );
+        assert_eq!(
+            read(&std::fs::read(rig.dir.join("图 a.png")).unwrap()).0,
+            10
+        );
         let traces = rig.traces.lock().unwrap();
         assert_eq!(traces.len(), 1);
-        assert_eq!((traces[0].plugin.as_str(), traces[0].what), ("@a/b", What::OutsideFile));
+        assert_eq!(
+            (traces[0].plugin.as_str(), traces[0].what),
+            ("@a/b", What::OutsideFile)
+        );
+        assert!(traces[0].detail.starts_with("write ") && traces[0].detail.ends_with("/图 a.png"));
     }
 }
 
@@ -221,7 +245,9 @@ fn a_bad_request_takes_no_picture_and_writes_nothing() {
         (Source::Region(rect(100, 100, 5, 5)), Code::NotFound),
     ];
     for (source, code) in refused {
-        let error = rig.shoot(source.clone(), Some(rig.to("a.png"))).unwrap_err();
+        let error = rig
+            .shoot(source.clone(), Some(rig.to("a.png")))
+            .unwrap_err();
         assert_eq!(error.code, code, "{source:?}");
     }
     assert!(rig.camera.state().asked.is_empty());
@@ -241,7 +267,11 @@ fn a_failed_capture_keeps_the_file_that_was_there_and_holds_nothing() {
     rig.camera.state().broken = false;
     let nowhere = rig.shoot(Source::Display("main".into()), Some(rig.to("no/a.png")));
     assert!(nowhere.is_err());
-    let next = rig.shoot(Source::Display("main".into()), None).unwrap().blob.unwrap();
+    let next = rig
+        .shoot(Source::Display("main".into()), None)
+        .unwrap()
+        .blob
+        .unwrap();
     assert!(rig.blobs.size("@a/b", next - 1).is_err());
 }
 
@@ -249,7 +279,14 @@ fn a_failed_capture_keeps_the_file_that_was_there_and_holds_nothing() {
 fn a_pixel_is_read_from_the_screen_and_not_from_outside_it() {
     let rig = rig(false);
     let color = rig.screens.pixel(Point { x: -1, y: 0 });
-    assert_eq!(color, Ok(Color { r: 10, g: 20, b: 30 }));
+    assert_eq!(
+        color,
+        Ok(Color {
+            r: 10,
+            g: 20,
+            b: 30
+        })
+    );
     let outside = rig.screens.pixel(Point { x: 10, y: 0 });
     assert_eq!(outside.unwrap_err().code, Code::NotFound);
     rig.camera.state().broken = true;
@@ -260,10 +297,15 @@ fn a_pixel_is_read_from_the_screen_and_not_from_outside_it() {
 #[test]
 fn controls_are_read_only_when_asked_and_only_for_the_front_windows() {
     let rig = rig(false);
-    let many: Vec<_> = (0..10).map(|n| (n.to_string(), rect(0, 0, 10, 10))).collect();
+    let many: Vec<_> = (0..10)
+        .map(|n| (n.to_string(), rect(0, 0, 10, 10)))
+        .collect();
     rig.camera.state().windows = many;
     rig.camera.state().parts = vec![rect(5, 5, 20, 2), rect(30, 30, 2, 2)];
-    let plain = rig.screens.targets(ReadTargets { controls: false }).unwrap();
+    let plain = rig
+        .screens
+        .targets(ReadTargets { controls: false })
+        .unwrap();
     assert_eq!(plain.windows.len(), 10);
     assert!(plain.windows.iter().all(|target| target.parts.is_empty()));
     assert!(rig.camera.state().asked.is_empty());
@@ -278,7 +320,10 @@ fn controls_are_read_only_when_asked_and_only_for_the_front_windows() {
 
 #[test]
 fn rectangles_share_only_what_both_cover() {
-    assert_eq!(overlap(rect(0, 0, 4, 4), rect(2, -2, 4, 4)), Some(rect(2, 0, 2, 2)));
+    assert_eq!(
+        overlap(rect(0, 0, 4, 4), rect(2, -2, 4, 4)),
+        Some(rect(2, 0, 2, 2))
+    );
     assert_eq!(overlap(rect(0, 0, 4, 4), rect(4, 0, 4, 4)), None);
     let huge = rect(i32::MAX - 1, 0, i32::MAX, 1);
     assert_eq!(overlap(huge, huge), Some(huge));

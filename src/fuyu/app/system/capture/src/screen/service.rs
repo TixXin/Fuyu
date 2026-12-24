@@ -44,11 +44,7 @@ impl Contract for ScreenService {
         in_background(move || screens.pixel(request))
     }
 
-    fn targets(
-        &self,
-        _: Caller,
-        request: ReadTargets,
-    ) -> BoxFuture<'_, Result<Targets, Failure>> {
+    fn targets(&self, _: Caller, request: ReadTargets) -> BoxFuture<'_, Result<Targets, Failure>> {
         let screens = Arc::clone(&self.0);
         in_background(move || screens.targets(request))
     }

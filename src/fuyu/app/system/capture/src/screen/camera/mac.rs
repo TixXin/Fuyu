@@ -83,7 +83,9 @@ fn scale_at(displays: &[Display], area: Rect) -> f64 {
     let found = displays
         .iter()
         .find(|display| overlap(display.bounds, area).is_some());
-    found.map_or(1.0, |display| f64::from(display.scale)).max(1.0)
+    found
+        .map_or(1.0, |display| f64::from(display.scale))
+        .max(1.0)
 }
 
 fn image(area: CGRect, list: u32, window: u32, options: u32) -> Result<Picture> {

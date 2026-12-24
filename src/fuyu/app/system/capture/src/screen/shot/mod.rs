@@ -7,9 +7,8 @@ use std::{
 use app_system_base::{
     Error, Result,
     path::{from_slash, to_slash},
-    place,
-    replace,
-    trace::{What, record},
+    place, replace,
+    trace::{Touch, record_file},
 };
 use fuyu_system_capture::screen::{
     Capture, Captured, Color, Display, Point, ReadTargets, Rect, Source, Target, Targets,
@@ -77,7 +76,11 @@ impl Screens {
                 }
                 (Some(id), saved?)
             }
-            None => (None, file.map(|file| self.write(plugin, &file, &png)).transpose()?),
+            None => (
+                None,
+                file.map(|file| self.write(plugin, &file, &png))
+                    .transpose()?,
+            ),
         };
         Ok(Captured { area, blob, path })
     }
@@ -86,7 +89,7 @@ impl Screens {
         replace::refuse_link(to)?;
         replace::whole(to, false, |file| file.write_all(png))
             .map_err(|error| place::failed(to, &error))?;
-        record(&self.trace, plugin, What::OutsideFile, to_slash(to));
+        record_file(&self.trace, plugin, Touch::Write, &to_slash(to));
         Ok(to_slash(to))
     }
 
@@ -107,25 +110,28 @@ impl Screens {
     pub fn targets(&self, request: ReadTargets) -> Result<Targets> {
         let started = Instant::now();
         let windows = self.camera.windows()?;
-        let targets = windows.into_iter().enumerate().map(|(index, (window, bounds))| {
-            let wanted = request.controls
-                && index < WINDOWS_WITH_CONTROLS
-                && started.elapsed() <= CONTROLS_BUDGET;
-            let parts = if wanted {
-                let found = self.camera.parts(&window, CONTROLS_PER_WINDOW);
-                found
-                    .into_iter()
-                    .filter_map(|part| overlap(part, bounds))
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            Target {
-                window,
-                bounds,
-                parts,
-            }
-        });
+        let targets = windows
+            .into_iter()
+            .enumerate()
+            .map(|(index, (window, bounds))| {
+                let wanted = request.controls
+                    && index < WINDOWS_WITH_CONTROLS
+                    && started.elapsed() <= CONTROLS_BUDGET;
+                let parts = if wanted {
+                    let found = self.camera.parts(&window, CONTROLS_PER_WINDOW);
+                    found
+                        .into_iter()
+                        .filter_map(|part| overlap(part, bounds))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                Target {
+                    window,
+                    bounds,
+                    parts,
+                }
+            });
         Ok(Targets {
             windows: targets.collect(),
         })
@@ -158,7 +164,10 @@ impl Screens {
             return Err(Error::invalid("the rectangle is too large"));
         }
         let displays = self.monitors.displays()?;
-        if !displays.iter().any(|one| overlap(area, one.bounds).is_some()) {
+        if !displays
+            .iter()
+            .any(|one| overlap(area, one.bounds).is_some())
+        {
             return Err(Error::not_found("the rectangle is outside every display"));
         }
         Ok(())
