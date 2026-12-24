@@ -5,7 +5,7 @@
 - [x] 不走代理的名单认各种写法：`10.*`、`192.168.*.*`、`*-dev.example.com`、网段、IPv6、裸域名含子域、`<local>`（`36a2075d0`、`740cabdb1`）
 - [x] 本机地址永远直连
 - [x] 哪里都能连，连了哪个域名记进流水，重定向每一跳各记一次
-- [x] 重定向到别的网站时不带 `Authorization` 和 `Cookie`，最多跳 10 次
+- [x] 重定向到别的来源（协议、主机、端口任一不同）时，请求头只带 `Accept`、`Accept-Language`、`User-Agent`、`Content-Type`、`Content-Length`、`Range`、`If-None-Match`、`If-Modified-Since`；最多跳 10 次
 - [x] 换了代理之后不复用走旧代理的连接（`119972b4f`，客户端按代理分开缓存）
 - [x] 代理设置读不出时不拿默认值盖掉（`d20ef7f1c`）：这一层不存设置，由设置页给
 - [ ] 网络一阵抖动后重新算代理脚本，失败不能记太久（`b2d2c2719`）：有 `network_changed`，主程序还没在网络变化时调它

@@ -487,6 +487,7 @@ fn redirects_are_followed_without_carrying_secrets_elsewhere() {
     request.headers = vec![
         ("Authorization".into(), "Bearer t".into()),
         ("X-Kept".into(), "1".into()),
+        ("X-Api-Key".into(), "k".into()),
     ];
     request.body = vec![Part::Text {
         text: "payload".into(),
@@ -497,7 +498,9 @@ fn redirects_are_followed_without_carrying_secrets_elsewhere() {
     assert!(here.lock().unwrap()[0].contains("authorization: bearer t"));
     let arrived = there.lock().unwrap()[0].clone();
     assert!(arrived.starts_with("get /done"), "{arrived}");
-    assert!(arrived.contains("x-kept: 1") && !arrived.contains("authorization"));
+    for dropped in ["authorization", "x-kept", "x-api-key"] {
+        assert!(!arrived.contains(dropped), "{arrived}");
+    }
 
     let turns = Arc::new(Mutex::new(Vec::new()));
     let keep = Arc::clone(&turns);
@@ -512,19 +515,78 @@ fn redirects_are_followed_without_carrying_secrets_elsewhere() {
     });
     let mut request = get(format!("{same}/a"));
     request.method = "PUT".into();
-    request.headers = vec![("Authorization".into(), "Bearer t".into())];
+    request.headers = vec![
+        ("Authorization".into(), "Bearer t".into()),
+        ("X-Api-Key".into(), "k".into()),
+    ];
     request.body = vec![Part::Text {
         text: "payload".into(),
     }];
     ask(&net, request).0.unwrap();
     let turns = turns.lock().unwrap();
     assert!(turns[1].0.starts_with("put /b ") && turns[1].0.contains("authorization: bearer t"));
+    assert!(turns[1].0.contains("x-api-key: k"));
     assert_eq!(turns[1].1, b"payload");
 
     let (looping, rounds) = counted("302 Found", "Location: /again\r\n".into());
     let (result, _) = ask(&net, get(format!("{looping}/again")));
     assert_eq!(result.unwrap_err().code, Code::Failed);
     assert_eq!(rounds.lock().unwrap().len(), 11);
+}
+
+#[test]
+fn another_origin_gets_only_the_common_headers_of_the_caller() {
+    let dir = TestDir::new("net-carried");
+    let net = net(&dir);
+    let common = [
+        "accept",
+        "accept-language",
+        "content-type",
+        "if-modified-since",
+        "if-none-match",
+        "range",
+        "user-agent",
+    ];
+    let own = [
+        "authorization",
+        "cookie",
+        "proxy-authorization",
+        "x-demo-csrf-token",
+        "x-demo-account-id",
+        "x-api-key",
+        "depth",
+    ];
+    for host in ["127.0.0.1", "localhost"] {
+        let (other, there) = counted("200 OK", String::new());
+        let other = other.replace("127.0.0.1", host);
+        let (first, here) = counted("307 Temporary Redirect", format!("Location: {other}/b\r\n"));
+        let mut request = get(format!("{first}/a"));
+        request.method = "POST".into();
+        request.headers = common
+            .iter()
+            .chain(&own)
+            .map(|name| ((*name).to_owned(), "v".to_owned()))
+            .collect();
+        request.body = vec![Part::Text {
+            text: "payload".into(),
+        }];
+        ask(&net, request).0.unwrap();
+        let sent = here.lock().unwrap()[0].clone();
+        for name in own {
+            assert!(sent.contains(&format!("\r\n{name}: v")), "{sent}");
+        }
+        let arrived = there.lock().unwrap()[0].clone();
+        let mut names: Vec<&str> = arrived
+            .lines()
+            .skip(1)
+            .filter_map(|line| Some(line.split_once(':')?.0))
+            .collect();
+        names.sort_unstable();
+        let mut wanted = common.to_vec();
+        wanted.extend(["content-length", "host"]);
+        wanted.sort_unstable();
+        assert_eq!(names, wanted, "{host}");
+    }
 }
 
 #[test]

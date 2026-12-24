@@ -26,7 +26,9 @@ pub struct Request {
     pub method: String,
     /// An `http` or `https` address.
     pub url: String,
-    /// Name and value.
+    /// Name and value. Along a redirect to another scheme, host or port only `Accept`,
+    /// `Accept-Language`, `User-Agent`, `Content-Type`, `Content-Length`, `Range`,
+    /// `If-None-Match` and `If-Modified-Since` are sent.
     pub headers: Vec<(String, String)>,
     /// Joined in order when the request is sent.
     pub body: Vec<Part>,

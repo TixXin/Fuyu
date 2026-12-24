@@ -261,12 +261,23 @@ impl Outgoing {
             }
         }
         if to.origin() != self.url.origin() {
-            for name in [
-                header::AUTHORIZATION,
-                header::COOKIE,
-                header::HOST,
-                header::PROXY_AUTHORIZATION,
-            ] {
+            let carried = [
+                header::ACCEPT,
+                header::ACCEPT_LANGUAGE,
+                header::USER_AGENT,
+                header::CONTENT_TYPE,
+                header::CONTENT_LENGTH,
+                header::RANGE,
+                header::IF_NONE_MATCH,
+                header::IF_MODIFIED_SINCE,
+            ];
+            let dropped: Vec<header::HeaderName> = self
+                .headers
+                .keys()
+                .filter(|name| !carried.contains(name))
+                .cloned()
+                .collect();
+            for name in dropped {
                 self.headers.remove(name);
             }
             self.secrets.clear();
