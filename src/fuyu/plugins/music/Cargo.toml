@@ -32,7 +32,41 @@ icon = "assets/icon.svg"
 categories = ["media"]
 keywords = ["music", "player", "song", "音乐", "播放", "歌曲"]
 provides = ["media/v1"]
-uses = ["media-session/v1", "windows/v1", "apps/v1", "blob/v1", "timer/v1"]
+uses = ["media-session/v1", "windows/v1", "blob/v1", "timer/v1"]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "音乐", en = "Music" }, height = 360 },
+  { kind = "island.collapsed/v2", id = "playing", title = { zh = "正在放的歌", en = "Playing song" } },
+  { kind = "island.banner/v2", id = "song", title = { zh = "换歌提示", en = "Song change" } },
+]
+
+commands = [
+  { id = "play-pause", title = { zh = "播放或暂停", en = "Play or pause" } },
+  { id = "previous", title = { zh = "上一首", en = "Previous song" } },
+  { id = "next", title = { zh = "下一首", en = "Next song" } },
+  { id = "show", title = { zh = "提示当前歌曲", en = "Show the current song" } },
+]
+
+settings = [
+  { key = "musicEnabled", kind = "toggle", title = { zh = "显示和控制音乐", en = "Show and control music" }, help = { zh = "关掉后不再看播放器在放什么", en = "When off, Fuyu does not look at what players play" }, default = true },
+  { key = "autoNotify", kind = "toggle", title = { zh = "换歌时提示", en = "Notify on song change" }, default = true },
+  { key = "durationSec", kind = "choice", title = { zh = "提示停留", en = "Keep the notice for" }, default = 3, options = [
+    { value = 3, zh = "3 秒", en = "3 seconds" },
+    { value = 6, zh = "6 秒", en = "6 seconds" },
+    { value = 10, zh = "10 秒", en = "10 seconds" },
+    { value = 15, zh = "15 秒", en = "15 seconds" },
+  ] },
+  { key = "content", kind = "choice", title = { zh = "提示里写什么", en = "The notice shows" }, default = "title-artist", options = [
+    { value = "title", zh = "歌名", en = "Title" },
+    { value = "title-artist", zh = "歌名和歌手", en = "Title and artist" },
+    { value = "title-artist-album", zh = "歌名、歌手和专辑", en = "Title, artist and album" },
+  ] },
+  { key = "showControls", kind = "toggle", title = { zh = "提示里带播放按钮", en = "Buttons in the notice" }, default = true },
+  { key = "lastOnly", kind = "toggle", title = { zh = "连着切歌只提示最后一首", en = "Only the last song when skipping" }, help = { zh = "换歌后等 1.2 秒再提示", en = "Waits 1.2 seconds after a song change" }, default = true },
+  { key = "skipFrontmost", kind = "toggle", title = { zh = "播放器在最前面时不提示", en = "Quiet while the player is in front" }, default = false },
+  { key = "browsers", kind = "toggle", title = { zh = "浏览器里的声音也提示", en = "Also for browsers" }, default = false },
+  { key = "appMode", kind = "choice", title = { zh = "提示哪些播放器", en = "Notify for" }, default = "all", options = [
+    { value = "all", zh = "全部", en = "All players" },
+    { value = "some", zh = "只有下面这些", en = "Only those below" },
+  ] },
+  { key = "apps", kind = "list", title = { zh = "这些播放器", en = "These players" }, help = { zh = "一行一个，写播放器的名字或程序名；空着就都不提示", en = "One per line, by name or program file; with none listed there are no notices" }, default = [] },
 ]

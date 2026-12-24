@@ -1,2 +1,44 @@
 [page]
 empty = "Nothing is playing"
+off = "Music is off"
+off-hint = "Turn it on in the music settings"
+unclear = "Something is making sound, but Fuyu can't tell which player it is, so it won't control it"
+no-control = "This player can't be controlled from here right now"
+no-artist = "Unknown artist"
+cover = "Cover of {title}"
+
+[control]
+play = "Play"
+pause = "Pause"
+next = "Next"
+previous = "Previous"
+
+[place]
+name = "Progress"
+seek = "Seek"
+leave = "Stop seeking"
+counted = "The player tells no position; Fuyu counts the time itself"
+guessed = "The player tells no position; Fuyu counts from when it first saw the song, so this may be off"
+
+[problem]
+gone = "This player is gone"
+refused = "The player does not take this"
+failed = "Control failed: {why}"
+
+[players]
+title = "Players"
+back = "Back"
+hint = "Click one to switch to it. Drag to sort: when several play, the first one is shown"
+empty = "No player seen yet"
+playing = "Playing"
+paused = "Paused"
+away = "Not running"
+remove = "Remove {name}"
+add = "Add a music app"
+add-hint = "Program name, such as xtMusic.exe"
+sounding = "Other programs with sound:"
+add-this = "Add {name}"
+
+[trail]
+title = "Playing: {title}"
+name = "Playing: {title}, {artist}"

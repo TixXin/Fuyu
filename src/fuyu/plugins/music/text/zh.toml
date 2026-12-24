@@ -1,2 +1,44 @@
 [page]
 empty = "没有播放"
+off = "音乐关着"
+off-hint = "在音乐的设置里打开"
+unclear = "有程序在出声，但认不准是哪个播放器，这里不控制它"
+no-control = "这个播放器现在不能从这里控制"
+no-artist = "未知艺术家"
+cover = "{title} 的封面"
+
+[control]
+play = "播放"
+pause = "暂停"
+next = "下一首"
+previous = "上一首"
+
+[place]
+name = "播放进度"
+seek = "调整进度"
+leave = "不调了"
+counted = "播放器没报进度，这是浮屿自己计的时间"
+guessed = "播放器没报进度，浮屿从看到这首歌时开始计，可能不准"
+
+[problem]
+gone = "这个播放器已经不在了"
+refused = "播放器不接受这个操作"
+failed = "控制失败：{why}"
+
+[players]
+title = "播放器"
+back = "返回"
+hint = "点一下换过去；拖动排序，同时在放时靠前的先显示"
+empty = "还没见过播放器"
+playing = "正在放"
+paused = "已暂停"
+away = "没开着"
+remove = "移除 {name}"
+add = "添加音乐软件"
+add-hint = "输入程序名，如 xtMusic.exe"
+sounding = "开着声音的其他程序："
+add-this = "添加 {name}"
+
+[trail]
+title = "正在放：{title}"
+name = "正在放：{title}，{artist}"
