@@ -682,6 +682,19 @@ cx.banner("remind", &banner);
 - 点横幅本身（`on` 字段）主程序还没接，要让用户点就放按钮。
 - 横幅没了会调 `banner_closed(id, why, cx)`。`why` 是 `fuyu_plugin::Closed`：`Dismissed` 用户点了叉，`Expired` 到时间，`Acted` 按了上面的按钮（按钮的动作另外送到），`Withdrawn` 插件自己收的或插件停用，`HandedBack` 要用户回答但开着勿扰。同一个 `id` 再放一次是改它，不算没了。插件正收着的时候，只有用户点叉会把它叫起来。测试里用 `fake.close_banner(id, Closed::Dismissed)`。
 
+### 岛下浮条
+
+岛下面多出的一行，给收起条放不下的歌词、待办，选中文字的译文。`points` 里写一条 `island.line/v2`（每个插件最多 2 条），再放内容：
+
+```rust
+let line = Line { spans: vec![Span::new(translated)], ..Line::default() };
+cx.put_line("peek", &line);
+```
+
+- **主程序现在还不画它**：放上去只是收着，用户看不到。现在就要让人看到的内容，用收起条项目或横幅。
+- 最多 6 小段、合起来 64 字。还能写 `icon`、`level`、`ttl_ms`；`on` 空着时点它打开插件的页。
+- 同一个 `id` 再放一次就是改它，`cx.remove_line(id)` 撤掉。测试里用 `fake.line(id)` 读。
+
 ## 6. 命令和快捷键
 
 ```toml

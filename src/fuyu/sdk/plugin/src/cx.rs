@@ -6,7 +6,7 @@ use std::{
 };
 
 use fuyu_api::{BoxFuture, Contract, Edit, Failure, Outbound, Point, Signal, Surface, UserAct, Wire, raw};
-use fuyu_view::{Banner, Trail};
+use fuyu_view::{Banner, Line, Trail};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::value::RawValue;
 
@@ -183,6 +183,15 @@ impl<A: Movable + 'static> Cx<'_, A> {
 
     pub fn hide_trail(&mut self, id: &str) {
         self.remove(Point::Collapsed, id);
+    }
+
+    /// 放上或改掉岛下面的那一行。`id` 是清单里这个接入点的 `id`。
+    pub fn put_line(&mut self, id: &str, line: &Line) {
+        self.put(Surface::new(Point::Line, id), line);
+    }
+
+    pub fn remove_line(&mut self, id: &str) {
+        self.remove(Point::Line, id);
     }
 
     /// 弹一条横幅；同一个 `id` 再弹一次就是改它。

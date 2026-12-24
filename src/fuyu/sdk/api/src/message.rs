@@ -121,7 +121,7 @@ pub enum Outbound {
     Publish { service: String, signal: String, kind: SignalKind, body: Box<RawValue>, #[serde(default, skip_serializing_if = "Option::is_none")] during: Option<u64> },
     /// 某一块要重画；`list` 有值时只是那个列表的行变了。
     Changed { surface: Surface, #[serde(default, skip_serializing_if = "Option::is_none")] list: Option<String> },
-    /// 放一个收起条项目或横幅，内容是 `view::Trail` 或 `view::Banner`。同一块再放一次就是改它。
+    /// 放一个收起条项目、岛下浮条或横幅，内容是 `view::Trail`、`view::Line` 或 `view::Banner`。同一块再放一次就是改它。
     Put { surface: Surface, content: Box<RawValue> },
     Remove { surface: Surface },
     Edit { surface: Surface, key: String, edit: Edit },

@@ -5,7 +5,7 @@ use crate::base::{Action, Tone, is_default};
 use crate::button::Button;
 use crate::data::Amount;
 use crate::look::IconSource;
-use crate::text::Clock;
+use crate::text::{Clock, Span};
 
 /// 打断的档位，决定几家抢同一个地方时谁在前。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -50,6 +50,23 @@ pub struct Trail {
     pub on: Action,
     /// 读屏名字，也是悬停提示。
     pub name: String,
+    /// 多少毫秒后自己撤掉，0 用默认。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub ttl_ms: u64,
+}
+
+/// 岛下面多出的一行：收起条放不下的歌词、待办，选中文字的译文。同一个 id 再放一次就是改它。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Line {
+    /// 最多 6 小段，合起来 64 字。
+    pub spans: Vec<Span>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<IconSource>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub level: Level,
+    /// 空着时，点它打开插件的页。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on: Action,
     /// 多少毫秒后自己撤掉，0 用默认。
     #[serde(default, skip_serializing_if = "is_default")]
     pub ttl_ms: u64,

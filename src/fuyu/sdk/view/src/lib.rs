@@ -46,7 +46,7 @@ pub use look::{Badge, BadgeKind, Empty, EmptyKind, Icon, IconSource, badge, empt
 pub use menu::{Menu, MenuGroup, MenuItem, menu, menu_item};
 pub use popover::{OpenOn, Popover, popover};
 pub use preview::{Preview, preview};
-pub use slot::{Banner, Level, Side, Trail};
+pub use slot::{Banner, Level, Line, Side, Trail};
 pub use stack::{Align, Fill, Stack, column, row};
 pub use table::{ColumnSide, ColumnWidth, Resized, Sort, Table, TableCell, TableColumn, TableRow, table, table_cell, table_column, table_row};
 pub use text::{Clock, Span, Text, TimeText, text, time_text};
