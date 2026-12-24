@@ -1,0 +1,198 @@
+use std::{collections::HashMap, rc::{Rc, Weak}, sync::Arc, time::Duration};
+
+use gpui::{App, EntityId, Global, ImageFrame, RenderImage, SharedString, Task};
+
+use crate::words::Word;
+
+const KEEP: Duration = Duration::from_secs(20);
+const SMALLEST: u32 = 64;
+const LARGEST: u32 = 2048;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    Missing,
+    Broken,
+    TooBig,
+    Blocked,
+}
+
+impl Trouble {
+    pub fn word(self) -> Word {
+        match self {
+            Self::Missing => Word::PictureGone,
+            Self::Broken => Word::PictureBroken,
+            Self::TooBig => Word::PictureTooBig,
+            Self::Blocked => Word::PictureBlocked,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Frame {
+    pub width: u32,
+    pub height: u32,
+    pub bgra: Vec<u8>,
+    pub delay: Duration,
+}
+
+#[derive(Clone, Debug)]
+pub struct Decoded {
+    pub width: u32,
+    pub height: u32,
+    pub frames: Vec<Frame>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Wanted {
+    pub key: SharedString,
+    pub longest: Option<u32>,
+}
+
+impl Wanted {
+    pub(crate) fn within(key: SharedString, longest: f32) -> Self {
+        let step = std::iter::successors(Some(SMALLEST), |step| step.checked_mul(2)).find(|step| *step as f32 >= longest).filter(|step| *step <= LARGEST);
+        Self { key, longest: step }
+    }
+}
+
+pub type LoadPicture = Rc<dyn Fn(Wanted, &mut App) -> Task<Result<Decoded, Trouble>>>;
+
+#[derive(Clone, Debug)]
+pub struct Shown {
+    pub width: u32,
+    pub height: u32,
+    pub image: Arc<RenderImage>,
+}
+
+#[derive(Clone)]
+pub(crate) enum Got {
+    Coming,
+    Here(Shown),
+    Failed(Trouble),
+}
+
+struct Kept {
+    got: Got,
+    bytes: usize,
+    turn: u64,
+    held: Vec<Weak<()>>,
+    readers: Vec<EntityId>,
+    _work: Option<Task<()>>,
+}
+
+impl Kept {
+    fn hold(&mut self, token: &Rc<()>) {
+        let one = Rc::downgrade(token);
+        if !self.held.iter().any(|held| held.ptr_eq(&one)) {
+            self.held.retain(|held| held.strong_count() > 0);
+            self.held.push(one);
+        }
+    }
+
+    fn is_held(&self) -> bool {
+        self.held.iter().any(|held| held.strong_count() > 0)
+    }
+}
+
+pub(crate) struct Pictures {
+    load: LoadPicture,
+    most: usize,
+    kept: HashMap<Wanted, Kept>,
+    turn: u64,
+    sweep: Option<Task<()>>,
+}
+
+impl Global for Pictures {}
+
+pub fn serve_pictures(load: LoadPicture, most_bytes: usize, cx: &mut App) {
+    cx.set_global(Pictures { load, most: most_bytes, kept: HashMap::new(), turn: 0, sweep: None });
+}
+
+fn drawn(decoded: Decoded) -> Result<(Shown, usize), Trouble> {
+    let Decoded { width, height, frames } = decoded;
+    let bytes = frames.iter().map(|frame| frame.bgra.len()).sum();
+    let frames: Result<Vec<_>, _> = frames.into_iter().map(|frame| ImageFrame::from_bgra(frame.width, frame.height, frame.bgra, frame.delay)).collect();
+    let frames = frames.map_err(|_| Trouble::Broken)?;
+    if frames.is_empty() || width == 0 || height == 0 {
+        return Err(Trouble::Broken);
+    }
+    Ok((Shown { width, height, image: Arc::new(RenderImage::from_frames(frames)) }, bytes))
+}
+
+pub(crate) fn picture(wanted: &Wanted, token: &Rc<()>, reader: EntityId, cx: &mut App) -> Got {
+    if !cx.has_global::<Pictures>() {
+        return Got::Failed(Trouble::Missing);
+    }
+    let pictures = cx.global_mut::<Pictures>();
+    pictures.turn += 1;
+    if let Some(kept) = pictures.kept.get_mut(wanted) {
+        kept.turn = pictures.turn;
+        kept.hold(token);
+        if matches!(kept.got, Got::Coming) && !kept.readers.contains(&reader) {
+            kept.readers.push(reader);
+        }
+        return kept.got.clone();
+    }
+    let (turn, load) = (pictures.turn, Rc::clone(&pictures.load));
+    let coming = load(wanted.clone(), cx);
+    let name = wanted.clone();
+    let work = cx.spawn(async move |cx| {
+        let decoded = coming.await;
+        cx.update(|cx| {
+            let (got, bytes) = match decoded.and_then(drawn) {
+                Ok((shown, bytes)) => (Got::Here(shown), bytes),
+                Err(trouble) => (Got::Failed(trouble), 0),
+            };
+            let readers = cx.global_mut::<Pictures>().kept.get_mut(&name).map(|kept| {
+                kept.got = got;
+                kept.bytes = bytes;
+                std::mem::take(&mut kept.readers)
+            });
+            for reader in readers.into_iter().flatten() {
+                cx.notify(reader);
+            }
+            sweep(false, cx);
+        });
+    });
+    cx.global_mut::<Pictures>().kept.insert(wanted.clone(), Kept { got: Got::Coming, bytes: 0, turn, held: vec![Rc::downgrade(token)], readers: vec![reader], _work: Some(work) });
+    Got::Coming
+}
+
+pub(crate) fn left(cx: &mut App) {
+    if !cx.has_global::<Pictures>() {
+        return;
+    }
+    cx.defer(|cx| sweep(false, cx));
+    let later = cx.spawn(async move |cx| {
+        cx.background_executor().timer(KEEP).await;
+        cx.update(|cx| sweep(true, cx));
+    });
+    cx.global_mut::<Pictures>().sweep = Some(later);
+}
+
+fn sweep(all: bool, cx: &mut App) {
+    let pictures = cx.global_mut::<Pictures>();
+    let mut total: usize = pictures.kept.values().map(|kept| kept.bytes).sum();
+    let mut loose: Vec<_> = pictures.kept.iter().filter(|(_, kept)| !kept.is_held()).map(|(wanted, kept)| (kept.turn, wanted.clone())).collect();
+    loose.sort_by_key(|(turn, _)| *turn);
+    let mut gone = Vec::new();
+    for (_, wanted) in loose {
+        if !all && total <= pictures.most {
+            break;
+        }
+        if let Some(kept) = pictures.kept.remove(&wanted) {
+            total -= kept.bytes;
+            if let Got::Here(shown) = kept.got {
+                gone.push(shown.image);
+            }
+        }
+    }
+    for image in gone {
+        cx.drop_image(image, None);
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn held_bytes(cx: &App) -> usize {
+    cx.global::<Pictures>().kept.values().map(|kept| kept.bytes).sum()
+}

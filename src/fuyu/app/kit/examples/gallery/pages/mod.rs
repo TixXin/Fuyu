@@ -1,9 +1,11 @@
 mod badge;
 mod button;
 mod choice;
+mod context_menu;
 mod empty;
 mod form;
 mod icon;
+mod image;
 mod input;
 mod list;
 pub use list::clip;
@@ -71,4 +73,6 @@ pub const ALL: &[Page] = &[
     page("tabs", tabs::states, &["tab"]),
     page("metric", metric::states, &[]),
     page("progress", progress::states, &[]),
+    page("image", image::states, &[]),
+    page("context_menu", context_menu::states, &["tab", "shift-f10", "down", "down"]),
 ];

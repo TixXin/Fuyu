@@ -45,8 +45,8 @@ fn every_component_has_a_type_a_drawing_a_preview_tests_and_a_description() {
 }
 
 #[test]
-fn the_first_seventeen_are_here() {
-    let wanted = ["badge", "button", "choice", "empty", "form", "icon", "input", "list", "metric", "progress", "select", "slider", "stack", "tabs", "text", "time_text", "toggle"];
+fn nothing_that_was_here_is_gone() {
+    let wanted = ["badge", "button", "choice", "context_menu", "empty", "form", "icon", "image", "input", "list", "metric", "progress", "select", "slider", "stack", "tabs", "text", "time_text", "toggle"];
     let there = components();
     assert!(wanted.iter().all(|name| there.iter().any(|one| one == name)), "{there:?}");
 }

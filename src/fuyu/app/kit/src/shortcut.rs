@@ -95,7 +95,7 @@ pub(crate) fn read(keys: &str) -> Option<Keystroke> {
     Some(Keystroke { modifiers, key: key?, ..Keystroke::default() })
 }
 
-fn same(wanted: &Keystroke, pressed: &Keystroke) -> bool {
+pub(crate) fn same(wanted: &Keystroke, pressed: &Keystroke) -> bool {
     wanted.modifiers == pressed.modifiers && wanted.key.eq_ignore_ascii_case(&pressed.key)
 }
 

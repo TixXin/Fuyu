@@ -34,6 +34,7 @@ words! {
     More: "展开", "Show more";
     Less: "收起", "Show less";
     Others: "更多", "More";
+    Back: "返回", "Back";
     Nothing: "这里还没有内容", "Nothing here yet";
     Search: "搜索", "Search";
     Tabs: "标签页", "Tabs";
@@ -56,6 +57,10 @@ words! {
     Reset: "恢复默认", "Reset";
     Changed: "改过", "Changed";
     New: "新", "New";
+    PictureGone: "图片不在了", "The picture is gone";
+    PictureBroken: "图片打不开", "This picture cannot be opened";
+    PictureTooBig: "图片太大", "This picture is too large";
+    PictureBlocked: "没有加载远程图片", "Remote picture not loaded";
     Loading: "加载中", "Loading";
     JustNow: "刚刚", "Just now";
     Yesterday: "昨天", "Yesterday";

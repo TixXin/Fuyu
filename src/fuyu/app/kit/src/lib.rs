@@ -1,9 +1,11 @@
 pub mod badge;
 pub mod button;
 pub mod choice;
+pub mod context_menu;
 pub mod empty;
 pub mod form;
 pub mod icon;
+pub mod image;
 pub mod input;
 pub mod list;
 pub mod metric;
