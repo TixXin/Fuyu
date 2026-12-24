@@ -282,6 +282,15 @@ dependencies = [
 [[package]]
 name = "app-system-capture"
 version = "0.1.0"
+dependencies = [
+ "app-system-base",
+ "fuyu-api",
+ "fuyu-system-capture",
+ "libc",
+ "serde",
+ "serde_json",
+ "windows",
+]
 
 [[package]]
 name = "app-system-data"
@@ -306,6 +315,14 @@ version = "0.1.0"
 [[package]]
 name = "app-system-machine"
 version = "0.1.0"
+dependencies = [
+ "app-system-base",
+ "fuyu-api",
+ "fuyu-system-machine",
+ "serde",
+ "serde_json",
+ "windows",
+]
 
 [[package]]
 name = "app-system-net"
@@ -1869,6 +1886,40 @@ dependencies = [
  "fuyu-api",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "fuyu-system-capture"
+version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+]
+
+[[package]]
+name = "fuyu-system-data"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "fuyu-api",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "fuyu-system-machine"
+version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+]
+
+[[package]]
+name = "fuyu-system-net"
+version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
 ]
 
 [[package]]
