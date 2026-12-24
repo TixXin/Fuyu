@@ -32,13 +32,20 @@ pub struct FormListening {
     pub on: bool,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct FormTyped {
+    pub key: SharedString,
+    pub value: Option<Value>,
+}
+
 pub struct Form {
     spec: FormSpec,
     query: SharedString,
     search: Option<(Entity<Input>, Subscription)>,
-    inputs: HashMap<SharedString, (Entity<Input>, Subscription)>,
-    longs: HashMap<SharedString, (Entity<Textarea>, Subscription)>,
+    inputs: HashMap<SharedString, (Entity<Input>, [Subscription; 2])>,
+    longs: HashMap<SharedString, (Entity<Textarea>, [Subscription; 2])>,
     listening: Option<Listening>,
+    unsent: HashMap<SharedString, Value>,
 }
 
 impl EventEmitter<FormEvent> for Form {}
@@ -47,9 +54,11 @@ impl EventEmitter<FormMoved> for Form {}
 
 impl EventEmitter<FormListening> for Form {}
 
+impl EventEmitter<FormTyped> for Form {}
+
 impl Form {
     pub fn new(spec: FormSpec, _: &mut Context<Self>) -> Self {
-        Self { spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), listening: None }
+        Self { spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), listening: None, unsent: HashMap::new() }
     }
 
     pub fn respec(&mut self, spec: FormSpec, window: &mut Window, cx: &mut Context<Self>) {
@@ -70,6 +79,10 @@ impl Form {
             }
         }
         self.longs.retain(|key, _| fields.contains_key(key));
+        let gone: Vec<_> = self.unsent.keys().filter(|key| !fields.contains_key(*key)).cloned().collect();
+        for key in gone {
+            self.note(&key, None, cx);
+        }
         for (key, (long, _)) in &self.longs {
             let Some(Some(text)) = fields.get(key) else {
                 continue;
@@ -100,6 +113,22 @@ impl Form {
         cx.notify();
     }
 
+    fn note(&mut self, key: &SharedString, text: Option<SharedString>, cx: &mut Context<Self>) {
+        let value = text.and_then(|text| match self.field(key)?.control {
+            Control::Number { .. } => text.parse().ok().map(Value::Number),
+            Control::Text { .. } | Control::Long { .. } => Some(Value::Text(text)),
+            _ => None,
+        });
+        if self.unsent.get(key) == value.as_ref() {
+            return;
+        }
+        match &value {
+            Some(value) => self.unsent.insert(key.clone(), value.clone()),
+            None => self.unsent.remove(key),
+        };
+        cx.emit(FormTyped { key: key.clone(), value });
+    }
+
     fn reset(&mut self, key: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
         let Some(value) = self.field(key).and_then(|field| field.default.clone()) else {
             return;
@@ -126,7 +155,9 @@ impl Form {
             TextareaSent::Text(text) | TextareaSent::Entered { text, .. } => this.change(&key, Value::Text(text.clone()), cx),
             TextareaSent::Pictures(_) => {}
         });
-        self.longs.insert(field.key.clone(), (long.clone(), heard));
+        let key = field.key.clone();
+        let seen = cx.observe(&long, move |this, long, cx| this.note(&key, long.read(cx).unsent(cx), cx));
+        self.longs.insert(field.key.clone(), (long.clone(), [heard, seen]));
         long
     }
 
@@ -177,7 +208,9 @@ impl Form {
                 _ => {}
             }
         });
-        self.inputs.insert(field.key.clone(), (input.clone(), heard));
+        let key = field.key.clone();
+        let seen = cx.observe(&input, move |this, input, cx| this.note(&key, input.read(cx).unsent(cx), cx));
+        self.inputs.insert(field.key.clone(), (input.clone(), [heard, seen]));
         input
     }
 

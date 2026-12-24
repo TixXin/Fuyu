@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gpui::{App, AppContext, Context, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
 use gpui_base::input::{Enter, InputEvent, MoveDown, MoveUp, Paste, Textarea as Editor, TextareaState};
 
-use crate::{button::Button, control::{Draw, FADED, Lettered, RING}, icon::Icon, image::{Image, Source, Trouble}, input::{Past, SendWhen, looks}, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{button::Button, control::{Draw, FADED, Lettered, RING}, icon::Icon, image::{Image, Source, Trouble}, input::{Past, SendWhen, keeps_arrows, looks}, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use pasted::{KeepPicture, Pasted, keep_pictures};
 
@@ -125,6 +125,11 @@ impl Textarea {
 
     pub fn text(&self, cx: &App) -> SharedString {
         self.state.read(cx).value()
+    }
+
+    pub(crate) fn unsent(&self, cx: &App) -> Option<SharedString> {
+        let text = self.text(cx);
+        (self.spec.send != SendWhen::Enter && !self.state.read(cx).is_composing() && text != self.sent).then_some(text)
     }
 
     pub fn pictures(&self) -> Vec<SharedString> {
@@ -414,6 +419,11 @@ impl Render for Textarea {
             }))
             .capture_action(cx.listener(|this, _: &Paste, _, cx| {
                 if this.paste(cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .on_key_down(cx.listener(|this, event, _, cx| {
+                if keeps_arrows(event, this.text(cx).is_empty()) {
                     cx.stop_propagation();
                 }
             }))

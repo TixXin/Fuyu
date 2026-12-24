@@ -361,3 +361,15 @@ fn holding_space_looks_and_tapping_it_presses(cx: &mut TestAppContext) {
     let look = |on: bool| Told::Done(ListDone::Peek { id: "r0".into(), on });
     assert_eq!(hold(400), [look(true), look(false)]);
 }
+
+#[gpui::test]
+fn the_number_of_a_group_can_be_other_words(cx: &mut TestAppContext) {
+    let (list, _, cx) = listed(cx, ListSpec { total: 3, groups: vec![group("a", 1), group("b", 1), group("c", 1)], ..ListSpec::default() });
+    cx.update(|_, cx| {
+        list.update(cx, |list, cx| {
+            list.set_badges([("b".into(), "9 / 40".into()), ("c".into(), "".into())].into(), cx);
+            assert_eq!(["a", "b", "c"].map(|id| list.badge(&id.into(), 1)), ["1", "9 / 40", ""]);
+        });
+    });
+    cx.need(Role::Button, "b");
+}

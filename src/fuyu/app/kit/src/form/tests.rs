@@ -248,3 +248,18 @@ fn a_long_text_is_told_once_it_rests(cx: &mut TestAppContext) {
     let told = log.take();
     assert!(matches!(told.as_slice(), [FormEvent::Change { key, value: Value::Text(text) }] if key == "note" && text.contains('二')), "{told:?}");
 }
+
+#[gpui::test]
+fn words_not_yet_told_are_known_at_once(cx: &mut TestAppContext) {
+    let (form, log, cx) = form(cx);
+    let typed = Log::default();
+    let given = typed.clone();
+    cx.update(|_, cx| cx.subscribe(&form, move |_, event: &FormTyped, _| given.add((event.key.clone(), event.value.clone()))).detach());
+    cx.press(Role::Button, "加 默认分钟");
+    let told = |value: Option<f64>| (SharedString::from("length"), value.map(Value::Number));
+    assert_eq!(typed.take(), [told(Some(26.0))]);
+    assert!(log.take().is_empty());
+    cx.wait(400);
+    assert_eq!(log.take(), [change("length", Value::Number(26.0))]);
+    assert_eq!(typed.take(), [told(None)]);
+}

@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use app_kit::{Size, Tone, badge::{Badge, BadgeKind}, button::Button, icon::Icon, input::draw, list::{Group, List, ListEvent, ListSpec, Row, Ways}, progress::Progress, text::{Span, Text}, time_text::{Clock, TimeText}, Amount};
 use gpui::{App, AppContext, IntoElement, ParentElement, SharedString, Styled, Window, div, px};
 
@@ -63,6 +65,7 @@ pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
     grouped.update(cx, |list, cx| {
         list.put_rows(0, rows, cx);
         list.pick(Some("issue-1".into()), cx);
+        list.set_badges(HashMap::from([("closed".into(), "2 / 40".into()), ("old".into(), "".into())]), cx);
     });
     let long = cx.new(|cx| List::new(ListSpec { name: say(cx, "历史", "History"), total: 5000, ..ListSpec::default() }, cx));
     cx.subscribe(&long, |list, event: &ListEvent, cx| {

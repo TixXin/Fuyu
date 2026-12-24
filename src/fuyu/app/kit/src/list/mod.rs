@@ -4,7 +4,7 @@ mod pick;
 mod row_acts;
 mod rows;
 
-use std::{collections::HashSet, ops::Range, rc::Rc};
+use std::{collections::{HashMap, HashSet}, ops::Range, rc::Rc};
 
 use gpui::{AnyElement, App, ClickEvent, Context, DragMoveEvent, EventEmitter, ExternalDragPayload, FileDragPaths, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment, ListSizingBehavior, ListState, MouseButton, MouseDownEvent, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
@@ -93,6 +93,7 @@ pub enum ListDone {
 pub struct List {
     spec: ListSpec,
     ways: Ways,
+    badges: HashMap<SharedString, SharedString>,
     items: Vec<Item>,
     held: Held,
     closed: HashSet<SharedString>,
@@ -127,7 +128,7 @@ impl List {
         let closed = spec.groups.iter().filter(|group| group.collapsed).map(|group| group.id.clone()).collect();
         let items = items(spec.total, &spec.groups, &closed);
         let state = ListState::new(items.len(), ListAlignment::Top, px(SPARE));
-        Self { spec, ways: Ways::default(), items, held: Held::default(), closed, opened: HashSet::new(), picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), glide: Glide::default(), rest: Rest::default(), at: 0, state, handle: cx.focus_handle(), keyboard: false, asking: false }
+        Self { spec, ways: Ways::default(), badges: HashMap::new(), items, held: Held::default(), closed, opened: HashSet::new(), picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), glide: Glide::default(), rest: Rest::default(), at: 0, state, handle: cx.focus_handle(), keyboard: false, asking: false }
     }
 
     pub fn respec(&mut self, spec: ListSpec, cx: &mut Context<Self>) {
@@ -157,6 +158,13 @@ impl List {
         }
         self.ways = ways;
         cx.notify();
+    }
+
+    pub fn set_badges(&mut self, badges: HashMap<SharedString, SharedString>, cx: &mut Context<Self>) {
+        if self.badges != badges {
+            self.badges = badges;
+            cx.notify();
+        }
     }
 
     pub fn put_rows(&mut self, from: usize, rows: Vec<Row>, cx: &mut Context<Self>) {
@@ -339,9 +347,14 @@ impl List {
         true
     }
 
+    fn badge(&self, group: &SharedString, count: usize) -> SharedString {
+        self.badges.get(group).cloned().unwrap_or_else(|| count.to_string().into())
+    }
+
     fn heading(&self, item: usize, group: usize, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme.colors;
         let Group { id, title, count, .. } = self.spec.groups[group].clone();
+        let badge = self.badge(&id, count);
         let open = !self.closed.contains(&id);
         let here = self.keyboard && item == self.at;
         div()
@@ -365,7 +378,7 @@ impl List {
             .hover(move |style| style.text_color(colors.text))
             .child(Icon::new(if open { "chevron-down" } else { "chevron-right" }).size(Size::Xs).paint(Tone::Dim))
             .child(div().min_w_0().truncate().child(title))
-            .child(Badge::new(BadgeKind::Text(count.to_string().into())))
+            .when(!badge.is_empty(), |made| made.child(Badge::text(badge)))
             .on_click(cx.listener(move |this, _, _, cx| this.act(item, How::Plain, cx)))
             .into_any_element()
     }

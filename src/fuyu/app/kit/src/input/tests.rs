@@ -171,3 +171,28 @@ fn a_shortcut_waits_until_the_word_is_composed(cx: &mut TestAppContext) {
     cx.keys("ctrl-enter");
     assert_eq!(pressed.take().len(), 1);
 }
+
+#[gpui::test]
+fn arrows_stay_in_a_box_with_words(cx: &mut TestAppContext) {
+    let log = Log::<String>::default();
+    let given = log.clone();
+    let made: Rc<RefCell<Option<Entity<Input>>>> = Rc::default();
+    let kept = Rc::clone(&made);
+    let cx = show(cx, move |window, cx| {
+        let input = kept.borrow_mut().get_or_insert_with(|| cx.new(|cx| Input::new(InputSpec { name: "词".into(), autofocus: true, ..InputSpec::default() }, window, cx))).clone();
+        let log = given.clone();
+        div().on_key_down(move |event, _, _| log.add(event.keystroke.key.clone())).child(input)
+    });
+    for key in ["left", "right", "up"] {
+        cx.keys(key);
+    }
+    assert_eq!(log.take(), ["left", "right", "up"]);
+    cx.simulate_input("好");
+    log.take();
+    for key in ["right", "left", "left", "up"] {
+        cx.keys(key);
+    }
+    assert!(log.take().is_empty());
+    cx.keys("alt-left");
+    assert_eq!(log.take(), ["left"]);
+}

@@ -2,13 +2,18 @@ mod words;
 
 use std::{cell::Cell, rc::Rc};
 
-use gpui::{AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
+use gpui::{AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
 use gpui_base::input::{Input as Editor, InputAccessibility, InputEditorStyle, InputEvent, InputState, MoveDown, MoveUp};
 
 use crate::{button::Button, control::{Draw, FADED, Lettered, RING, even_digits}, icon::Icon, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use words::{InputKind, Limits, number_text};
 pub(crate) use words::Past;
+
+pub(crate) fn keeps_arrows(event: &KeyDownEvent, empty: bool) -> bool {
+    let held = event.keystroke.modifiers;
+    !empty && !(held.control || held.alt || held.platform) && matches!(event.keystroke.key.as_str(), "left" | "right" | "up")
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SendWhen {
@@ -102,6 +107,13 @@ impl Input {
 
     pub fn text(&self, cx: &gpui::App) -> SharedString {
         self.state.read(cx).value()
+    }
+
+    pub(crate) fn unsent(&self, cx: &gpui::App) -> Option<SharedString> {
+        if self.spec.send == SendWhen::Enter || self.state.read(cx).is_composing() {
+            return None;
+        }
+        self.spec.kind.tidy(&self.text(cx), &self.spec.limits).ok().filter(|text| *text != self.sent.as_ref()).map(Into::into)
     }
 
     pub fn set_text(&mut self, text: impl Into<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
@@ -310,6 +322,11 @@ impl Render for Input {
             }))
             .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
                 if this.walk(false, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .on_key_down(cx.listener(|this, event, _, cx| {
+                if keeps_arrows(event, this.text(cx).is_empty()) {
                     cx.stop_propagation();
                 }
             }))
