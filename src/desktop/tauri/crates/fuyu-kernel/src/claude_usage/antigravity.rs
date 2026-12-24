@@ -10,7 +10,7 @@ use std::{
 use reqwest::header::{HeaderValue, ACCEPT, AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
 use serde_json::{json, Value};
 
-use super::{antigravity_login, background, source, AgentUsage, UsageError, UsageErrorKind};
+use super::{antigravity_login::{self, AgyReply}, background, source, AgentUsage, UsageError, UsageErrorKind};
 use crate::agent_status::{
     parse_timestamp_ms,
     usage::{UsageSource, UsageWindow},
@@ -110,10 +110,7 @@ pub(super) fn set_cache_entry_for_test(asked_at: i64, token_hash: Option<[u8; 32
     *cache().lock().unwrap_or_else(PoisonError::into_inner) = usage.map(|usage| CachedEntry { asked_at, token_hash, usage });
 }
 
-static READING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
 pub(super) async fn read(refresh: bool) -> AgentUsage {
-    let _reading = READING.lock().await;
     let now = now_ms();
     let previous = cache().lock().unwrap_or_else(PoisonError::into_inner).clone();
     if let Some(entry) = &previous {
@@ -123,8 +120,15 @@ pub(super) async fn read(refresh: bool) -> AgentUsage {
     }
     let mut fetched = fetch(now).await.map(|(source, token_hash, windows)| (source, token_hash, now, windows));
     if fetched.as_ref().is_err_and(|(_, failure)| super::is_credential_error(Some(failure))) {
-        if let Some((at, windows)) = antigravity_login::ask_agy(refresh).await {
-            fetched = Ok((UsageSource::AntigravityCloud, None, at, windows));
+        match antigravity_login::ask_agy(refresh) {
+            AgyReply::Answer(at, windows) => fetched = Ok((UsageSource::AntigravityCloud, None, at, windows)),
+            AgyReply::Asking => {
+                return previous
+                    .map(|entry| entry.usage)
+                    .filter(|usage| usage.error.is_none())
+                    .unwrap_or_else(|| empty(UsageSource::AntigravityCloud));
+            }
+            AgyReply::Nothing => {}
         }
     }
     if let Ok((UsageSource::AntigravityCloud, _, _, windows)) = &mut fetched {
@@ -666,7 +670,7 @@ fn read_saved_token(now_ms: i64) -> Result<String, UsageError> {
     let Some(dir) = gemini_dir() else {
         return Err(error(UsageErrorKind::NoCredentials, "User home directory is unknown."));
     };
-    antigravity_login::saved_token(&dir, now_ms)
+    antigravity_login::saved_login(&dir, now_ms).map(|(token, _)| token)
 }
 
 fn cloud_client() -> Result<reqwest::Client, UsageError> {

@@ -1,7 +1,7 @@
 use std::{
     env,
     io::Read,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{mpsc, Mutex, MutexGuard, PoisonError},
     thread,
@@ -14,12 +14,15 @@ use super::{
     antigravity::{error, fill_week, gemini_dir, now_ms, parse_quota_summary, parse_token_json, read_bounded, QuotaWindows},
     background, cli, fallback, source, UsageError, UsageErrorKind,
 };
-use crate::agent_status::usage::UsageWindow;
+use crate::agent_status::{host_usage::read_usage_prefs, usage::UsageWindow};
 use crate::system::{CommandExt, CREATE_NO_WINDOW};
 
 const CLI_TOKEN: &str = "antigravity-cli/antigravity-oauth-token";
 const TOKEN_FILES: [&str; 3] = ["jetski-standalone-oauth-token", CLI_TOKEN, "oauth_creds.json"];
+const PROVIDER: &str = "antigravity";
+const STATUS_TIMEOUT: Duration = Duration::from_secs(10);
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
+const LONGEST_ASK: Duration = Duration::from_secs(90);
 const MANUAL_GAP: Duration = Duration::from_secs(60);
 const KEPT_AFTER_FAILURE_MS: i64 = 60 * 60_000;
 const MAX_ANSWER_BYTES: u64 = 256 * 1024;
@@ -28,19 +31,44 @@ const MAX_ANSWER_BYTES: u64 = 256 * 1024;
 pub(super) struct Asked {
     last_try: Option<Instant>,
     failures: u32,
+    asking: bool,
     answer: Option<(i64, QuotaWindows)>,
 }
 
-static ASKED: Mutex<Asked> = Mutex::new(Asked { last_try: None, failures: 0, answer: None });
+#[derive(Debug, PartialEq)]
+pub(super) enum AgyReply {
+    Answer(i64, QuotaWindows),
+    Asking,
+    Nothing,
+}
+
+static ASKED: Mutex<Asked> = Mutex::new(Asked { last_try: None, failures: 0, asking: false, answer: None });
 
 impl Asked {
     pub(super) fn due(&self, now: Instant, manual: bool) -> bool {
         let gap = if manual { MANUAL_GAP } else { fallback::wait_after(self.failures.saturating_sub(1), None) };
-        self.last_try.is_none_or(|last| now.saturating_duration_since(last) >= gap)
+        !self.still_asking(now) && self.last_try.is_none_or(|last| now.saturating_duration_since(last) >= gap)
     }
 
-    pub(super) fn settle(&mut self, now: Instant, now_ms: i64, answer: Option<(i64, QuotaWindows)>) {
+    fn still_asking(&self, now: Instant) -> bool {
+        self.asking && self.last_try.is_some_and(|last| now.saturating_duration_since(last) < LONGEST_ASK)
+    }
+
+    pub(super) fn begin(&mut self, now: Instant) {
         self.last_try = Some(now);
+        self.asking = true;
+    }
+
+    pub(super) fn reply(&self, now: Instant) -> AgyReply {
+        match &self.answer {
+            Some((at, windows)) => AgyReply::Answer(*at, windows.clone()),
+            None if self.still_asking(now) => AgyReply::Asking,
+            None => AgyReply::Nothing,
+        }
+    }
+
+    pub(super) fn settle(&mut self, now_ms: i64, answer: Option<(i64, QuotaWindows)>) {
+        self.asking = false;
         if answer.is_some() {
             self.failures = 0;
             self.answer = answer;
@@ -52,19 +80,20 @@ impl Asked {
         }
     }
 
-    fn week(&self) -> Option<UsageWindow> {
-        self.answer.as_ref()?.1.seven_day.clone()
+    pub(super) fn week(&self, now_ms: i64) -> Option<UsageWindow> {
+        let week = self.answer.as_ref()?.1.seven_day.clone()?;
+        week.resets_at.is_none_or(|reset| reset > now_ms).then_some(week)
     }
 }
 
-pub(super) fn saved_token(dir: &Path, now_ms: i64) -> Result<String, UsageError> {
+pub(super) fn saved_login(dir: &Path, now_ms: i64) -> Result<(String, &'static str), UsageError> {
     let mut expired: Option<UsageError> = None;
     for name in TOKEN_FILES {
         let Some(text) = read_bounded(&dir.join(name)) else {
             continue;
         };
         match parse_token_json(&text, now_ms) {
-            Ok(Some(token)) => return Ok(token),
+            Ok(Some(token)) => return Ok((token, name)),
             Ok(None) => {}
             Err(err) => expired = Some(err),
         }
@@ -77,52 +106,79 @@ pub(super) fn saved_token(dir: &Path, now_ms: i64) -> Result<String, UsageError>
     }))
 }
 
-pub(super) async fn ask_agy(manual: bool) -> Option<(i64, QuotaWindows)> {
-    if !signed_in_to_agy() {
-        return None;
+pub(super) fn ask_agy(manual: bool) -> AgyReply {
+    if !may_ask_agy() {
+        return AgyReply::Nothing;
     }
-    let now = Instant::now();
-    if asked().due(now, manual) {
-        let answer = tokio::task::spawn_blocking(run_agy).await.ok().flatten();
-        asked().settle(now, now_ms(), answer);
-    }
-    asked().answer.clone()
+    ask_in_background(manual);
+    asked().reply(Instant::now())
 }
 
 pub(super) fn gemini_week(manual: bool) -> Option<UsageWindow> {
-    if !signed_in_to_agy() {
+    if !uses_agys_login(now_ms()) || !may_ask_agy() {
         return None;
     }
+    ask_in_background(manual);
+    asked().week(now_ms())
+}
+
+fn ask_in_background(manual: bool) {
     let now = Instant::now();
     let mut state = asked();
-    if state.due(now, manual) {
-        let started = thread::Builder::new().name("antigravity-week".into()).spawn(move || {
-            let answer = run_agy();
-            asked().settle(now, now_ms(), answer);
-            if let Some(week) = asked().week() {
-                fill_week(week);
-            }
-        });
-        if started.is_ok() {
-            state.last_try = Some(now);
-        }
+    if !state.due(now, manual) {
+        return;
     }
-    state.week()
+    let started = thread::Builder::new().name("antigravity-agy".into()).spawn(|| {
+        let answer = run_agy();
+        let now = now_ms();
+        let week = {
+            let mut state = asked();
+            state.settle(now, answer);
+            state.week(now)
+        };
+        if let Some(week) = week.filter(|_| uses_agys_login(now)) {
+            fill_week(week);
+        }
+    });
+    if started.is_ok() {
+        state.begin(now);
+    }
 }
 
 fn asked() -> MutexGuard<'static, Asked> {
     ASKED.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn signed_in_to_agy() -> bool {
-    gemini_dir().is_some_and(|dir| dir.join(CLI_TOKEN).is_file())
+fn agy_dir() -> Option<PathBuf> {
+    let dir = gemini_dir()?;
+    (dir == super::home_dir()?.join(".gemini")).then_some(dir)
+}
+
+fn uses_agys_login(now_ms: i64) -> bool {
+    agy_dir().is_some_and(|dir| saved_login(&dir, now_ms).is_ok_and(|(_, file)| file == CLI_TOKEN))
+}
+
+fn may_ask_agy() -> bool {
+    if !agy_dir().is_some_and(|dir| dir.join(CLI_TOKEN).is_file()) {
+        return false;
+    }
+    let ring = crate::builtins::is_enabled(background::PLUGIN_ID) && crate::builtins::config(background::PLUGIN_ID).get(PROVIDER).and_then(Value::as_bool) == Some(true);
+    ring || !read_usage_prefs().0.hidden.iter().any(|hidden| hidden == PROVIDER)
 }
 
 fn run_agy() -> Option<(i64, QuotaWindows)> {
     let binary = crate::shell_hooks::current().find_command("agy")?;
+    run(&binary, &["login", "--status"], STATUS_TIMEOUT)?;
+    let answer = run(&binary, &["usage", "--output-format", "json"], ANSWER_TIMEOUT)?;
+    let now = now_ms();
+    parse_agy_usage(&answer, now).map(|windows| (now, windows))
+}
+
+fn run(binary: &Path, args: &[&str], timeout: Duration) -> Option<String> {
     let mut command = Command::new(binary);
     command
-        .args(["usage", "--output-format", "json"])
+        .args(args)
+        .env("AGY_CLI_DISABLE_AUTO_UPDATE", "true")
         .current_dir(env::temp_dir())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -148,11 +204,11 @@ fn run_agy() -> Option<(i64, QuotaWindows)> {
                 let _ = sender.send(read.ok().map(|_| text));
             })
             .ok()?;
-        receiver.recv_timeout(ANSWER_TIMEOUT).ok().flatten()
+        receiver.recv_timeout(timeout).ok().flatten()
     });
     cli::finish(&mut child);
-    let now = now_ms();
-    parse_agy_usage(&answer?, now).map(|windows| (now, windows))
+    let succeeded = child.try_wait().ok().flatten().is_some_and(|status| status.success());
+    answer.filter(|_| succeeded)
 }
 
 pub(super) fn parse_agy_usage(text: &str, now: i64) -> Option<QuotaWindows> {
@@ -202,16 +258,30 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("antigravity-cli")).unwrap();
         let now = parse_timestamp_ms("2026-12-24T05:01:00Z").unwrap();
-        assert_eq!(saved_token(&dir, now).unwrap_err().kind, UsageErrorKind::NoCredentials);
+        assert_eq!(saved_login(&dir, now).unwrap_err().kind, UsageErrorKind::NoCredentials);
         fs::write(dir.join("oauth_creds.json"), format!(r#"{{"access_token":"old","expiry_date":{}}}"#, now - 1)).unwrap();
-        assert_eq!(saved_token(&dir, now).unwrap_err().kind, UsageErrorKind::TokenExpired);
+        assert_eq!(saved_login(&dir, now).unwrap_err().kind, UsageErrorKind::TokenExpired);
         fs::write(
             dir.join(CLI_TOKEN),
             r#"{"token":{"access_token":"agy","expiry":"2026-12-23T21:39:14.065569-08:00","expires_in":3599},"auth_method":"consumer"}"#,
         )
         .unwrap();
-        assert_eq!(saved_token(&dir, now).unwrap(), "agy");
-        assert_eq!(saved_token(&dir, now + 3_600_000).unwrap_err().kind, UsageErrorKind::TokenExpired);
+        assert_eq!(saved_login(&dir, now).unwrap(), ("agy".to_string(), CLI_TOKEN));
+        assert_eq!(saved_login(&dir, now + 3_600_000).unwrap_err().kind, UsageErrorKind::TokenExpired);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn agy_does_not_answer_for_a_folder_it_does_not_read() {
+        let dir = env::temp_dir().join(format!("fuyu-antigravity-other-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("antigravity-cli")).unwrap();
+        fs::write(dir.join(CLI_TOKEN), r#"{"token":{"access_token":"other"}}"#).unwrap();
+        crate::agent_status::config_dirs::with_test_overrides(&[(PROVIDER, &dir)], || {
+            assert_eq!(gemini_dir().as_deref(), Some(dir.as_path()));
+            assert!(!uses_agys_login(1) && !may_ask_agy());
+            assert_eq!(ask_agy(true), AgyReply::Nothing);
+        });
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -233,17 +303,42 @@ mod tests {
         let start = Instant::now();
         let mut asked = Asked::default();
         assert!(asked.due(start, false));
-        asked.settle(start, 1, Some((1, QuotaWindows::default())));
+        asked.begin(start);
+        asked.settle(1, Some((1, QuotaWindows::default())));
         assert!(!asked.due(start + minutes(14), false) && asked.due(start + minutes(15), false));
         assert!(!asked.due(start + Duration::from_secs(59), true) && asked.due(start + minutes(1), true));
-        asked.settle(start, 2, None);
+        asked.settle(2, None);
         assert!(asked.answer.is_some());
-        asked.settle(start, 1 + KEPT_AFTER_FAILURE_MS, None);
+        asked.settle(1 + KEPT_AFTER_FAILURE_MS, None);
         assert_eq!(asked.answer, None);
         assert!(!asked.due(start + minutes(29), false) && asked.due(start + minutes(30), false));
         for _ in 0..10 {
-            asked.settle(start, 2, None);
+            asked.settle(2, None);
         }
         assert!(asked.due(start + minutes(120), false));
+    }
+
+    #[test]
+    fn a_running_question_is_not_repeated_and_leaves_the_last_answer_in_place() {
+        let start = Instant::now();
+        let mut asked = Asked::default();
+        assert_eq!(asked.reply(start), AgyReply::Nothing);
+        asked.begin(start);
+        assert_eq!(asked.reply(start), AgyReply::Asking);
+        assert!(!asked.due(start + Duration::from_secs(61), true));
+        asked.settle(5, Some((5, QuotaWindows::default())));
+        asked.begin(start);
+        assert_eq!(asked.reply(start), AgyReply::Answer(5, QuotaWindows::default()));
+        assert!(asked.due(start + LONGEST_ASK, true));
+    }
+
+    #[test]
+    fn a_week_that_has_reset_is_not_shown_again() {
+        let now = parse_timestamp_ms("2026-12-24T05:01:00Z").unwrap();
+        let reset = parse_timestamp_ms("2026-12-27T03:17:54Z").unwrap();
+        let mut asked = Asked::default();
+        asked.settle(now, parse_agy_usage(ANSWER, now).map(|windows| (now, windows)));
+        assert_eq!(asked.week(reset - 1).map(|week| week.used), Some(75.0));
+        assert_eq!(asked.week(reset), None);
     }
 }
