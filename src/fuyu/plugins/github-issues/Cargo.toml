@@ -1,0 +1,59 @@
+[package]
+name = "github-issues"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-integration.workspace = true
+fuyu-system-net.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/github-issues"
+title = { zh = "GitHub Issues", en = "GitHub Issues" }
+summary = { zh = "盯着几个公开仓库没关的 issue，有新的就告诉你", en = "Watch the open issues of a few public repositories and hear about new ones" }
+icon = "assets/icon.svg"
+categories = ["development"]
+keywords = ["github", "issues", "仓库", "问题"]
+uses = ["net/v1", "shell-integration/v1", "timer/v1"]
+
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "GitHub Issues", en = "GitHub Issues" }, height = 412 },
+  { kind = "island.collapsed/v2", id = "count", title = { zh = "未关闭总数", en = "Open issue count" } },
+  { kind = "island.banner/v2", id = "new", title = { zh = "新 issue", en = "New issue" } },
+  { kind = "settings.page/v2", id = "repos", title = { zh = "仓库", en = "Repositories" } },
+]
+
+commands = [
+  { id = "refresh", title = { zh = "立即刷新", en = "Refresh now" } },
+]
+
+settings = [
+  { key = "perRepo", kind = "choice", title = { zh = "每个仓库显示几条", en = "Issues shown per repository" }, options = [5, 10, 20, 30], default = 10 },
+  { key = "sort", kind = "choice", title = { zh = "排序", en = "Sort by" }, options = [
+    { value = "updated", zh = "最近更新", en = "Recently updated" },
+    { value = "created", zh = "最新创建", en = "Newest" },
+    { value = "comments", zh = "评论最多", en = "Most commented" },
+  ], default = "updated" },
+  { key = "labels", kind = "text", title = { zh = "只看带这些标签的（逗号分隔）", en = "Only with these labels (comma separated)" }, default = "" },
+  { key = "includePulls", kind = "toggle", title = { zh = "包含 PR", en = "Include pull requests" }, default = false },
+  { key = "showUpdated", kind = "toggle", title = { zh = "更新时间", en = "Updated time" }, default = true },
+  { key = "showComments", kind = "toggle", title = { zh = "评论数", en = "Comment count" }, default = true },
+  { key = "showAuthor", kind = "toggle", title = { zh = "作者", en = "Author" }, default = false },
+  { key = "refreshMinutes", kind = "choice", title = { zh = "刷新间隔（分钟）", en = "Refresh interval (minutes)" }, options = [5, 10, 15, 30, 60, 120], default = 15 },
+  { key = "refreshOnOpen", kind = "toggle", title = { zh = "打开页面时立即刷新", en = "Refresh when the page opens" }, default = true },
+  { key = "notifyNew", kind = "toggle", title = { zh = "有新 issue 时在岛上提醒", en = "Tell me about new issues on the island" }, default = false },
+  { key = "showInBar", kind = "toggle", title = { zh = "收起条显示未关闭的总数", en = "Show the open count on the resting island" }, default = false },
+]
