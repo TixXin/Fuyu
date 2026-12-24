@@ -1,5 +1,6 @@
 #[cfg(target_os = "macos")]
 mod mac;
+mod reveal;
 #[cfg(windows)]
 mod win;
 
@@ -9,6 +10,8 @@ use app_system_base::{
     Error, Result,
     path::{from_slash, to_slash},
 };
+
+pub use reveal::{Folder, gather};
 
 const MAX_TARGET: usize = 8192;
 const BLOCKED_SCHEMES: [&str; 7] = [
@@ -70,6 +73,7 @@ pub enum Target {
 
 pub trait Launcher: Send + Sync {
     fn launch(&self, target: &Target) -> Result<()>;
+    fn reveal(&self, folders: &[Folder]) -> Result<()>;
 }
 
 pub struct System;
@@ -85,6 +89,20 @@ impl Launcher for System {
             let _ = target;
             Err(Error::unsupported(
                 "opening is not available on this system",
+            ))
+        }
+    }
+
+    fn reveal(&self, folders: &[Folder]) -> Result<()> {
+        #[cfg(windows)]
+        return win::reveal(folders);
+        #[cfg(target_os = "macos")]
+        return mac::reveal(folders);
+        #[cfg(not(any(windows, target_os = "macos")))]
+        {
+            let _ = folders;
+            Err(Error::unsupported(
+                "showing files is not available on this system",
             ))
         }
     }

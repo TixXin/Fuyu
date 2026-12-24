@@ -6,13 +6,14 @@ use std::{
 
 use app_system_base::{
     Error, Result,
+    path::to_slash,
     store::{self, Loaded},
     subscription::Subscription,
     trace::{Tracer, What, record},
 };
 
 use crate::{
-    open::{Launcher, name_of, parse},
+    open::{Folder, Launcher, gather, name_of, parse},
     osd::{Candidate, Osd, Record, STATE_FILE, Slip, record_of},
 };
 
@@ -87,6 +88,15 @@ impl Shell {
         let parsed = parse(target)?;
         self.inner.launcher.launch(&parsed)?;
         record(&self.inner.trace, owner, What::Program, name_of(&parsed));
+        Ok(())
+    }
+
+    pub fn reveal(&self, owner: &str, paths: &[String]) -> Result<()> {
+        let folders = gather(paths)?;
+        self.inner.launcher.reveal(&folders)?;
+        for path in folders.iter().flat_map(Folder::shown) {
+            record(&self.inner.trace, owner, What::Program, to_slash(path));
+        }
         Ok(())
     }
 

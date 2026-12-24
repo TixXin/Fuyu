@@ -68,11 +68,16 @@ impl Osd for FakeOsd {
 }
 
 #[derive(Default)]
-struct Opened(Mutex<Vec<Target>>);
+struct Opened(Mutex<Vec<Target>>, Mutex<Vec<Vec<Folder>>>);
 
 impl Launcher for Opened {
     fn launch(&self, target: &Target) -> Result<()> {
         self.0.lock().unwrap().push(target.clone());
+        Ok(())
+    }
+
+    fn reveal(&self, folders: &[Folder]) -> Result<()> {
+        self.1.lock().unwrap().push(folders.to_vec());
         Ok(())
     }
 }
@@ -299,6 +304,92 @@ fn addresses_and_documents_open_and_programs_do_not() {
 }
 
 #[test]
+fn reveal_groups_by_folder_and_shows_nothing_when_one_is_missing() {
+    let dir = TestDir::new("shell-reveal");
+    let one = dir.path().join("a b, 甲");
+    let two = dir.path().join("乙");
+    for folder in [&one, &two] {
+        fs::create_dir_all(folder).unwrap();
+    }
+    let file = |folder: &std::path::Path, name: &str| {
+        let path = folder.join(name);
+        fs::write(&path, "x").unwrap();
+        to_slash(&path)
+    };
+    let first = file(&one, "读书, 笔记 (1).txt");
+    let second = file(&two, "b.exe");
+    let third = file(&one, "c.txt");
+    let opened = Arc::new(Opened::default());
+    let noted = Arc::new(Mutex::new(Vec::new()));
+    let notes = Arc::clone(&noted);
+    let shell = Shell::new(Setup {
+        data_dir: dir.path().into(),
+        launcher: opened.clone(),
+        trace: Arc::new(move |trace| notes.lock().unwrap().push(trace)),
+        osd: None,
+    });
+    let shown = |paths: &[&str]| {
+        let paths: Vec<String> = paths.iter().map(|path| (*path).to_owned()).collect();
+        shell.reveal("a", &paths)
+    };
+    let folders = || -> Vec<(String, Vec<String>)> {
+        let last = opened.1.lock().unwrap().last().cloned().unwrap();
+        last.iter()
+            .map(|folder| {
+                let items = folder.items.iter().map(|item| to_slash(item)).collect();
+                (to_slash(&folder.path), items)
+            })
+            .collect()
+    };
+
+    shown(&[&first, &second, &third, &first]).unwrap();
+    assert_eq!(
+        folders(),
+        [
+            (to_slash(&one), vec![first.clone(), third.clone()]),
+            (to_slash(&two), vec![second.clone()]),
+        ]
+    );
+    let noted_paths: Vec<String> = noted
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|trace| {
+            assert!(trace.plugin == "a" && trace.what == What::Program);
+            trace.detail.clone()
+        })
+        .collect();
+    assert_eq!(noted_paths, [first.as_str(), &third, &second]);
+
+    shown(&[&format!("{}/", to_slash(&two))]).unwrap();
+    assert_eq!(folders(), [(to_slash(dir.path()), vec![to_slash(&two)])]);
+
+    #[cfg(windows)]
+    {
+        let shouted = third.replace("a b", "A B");
+        shown(&[&first, &shouted]).unwrap();
+        assert_eq!(folders().len(), 1);
+        assert_eq!(folders()[0].1.len(), 2);
+        let root = first[..3].to_owned();
+        shown(&[&root]).unwrap();
+        assert_eq!(folders(), [(root, Vec::new())]);
+    }
+
+    let calls = opened.1.lock().unwrap().len();
+    let missing = to_slash(&one.join("missing.txt"));
+    assert_eq!(shown(&[&first, &missing]).unwrap_err().code, Code::NotFound);
+    for paths in [
+        &[] as &[&str],
+        &["relative/a.txt"],
+        &[""],
+        &[&first, "a.txt"],
+    ] {
+        assert_eq!(shown(paths).unwrap_err().code, Code::Invalid, "{paths:?}");
+    }
+    assert_eq!(opened.1.lock().unwrap().len(), calls);
+}
+
+#[test]
 fn the_contract_reaches_the_shell() {
     use fuyu_system_base::{Caller, Contract, Parts};
     use fuyu_system_integration::shell::ShellIntegrationV1;
@@ -306,6 +397,7 @@ fn the_contract_reaches_the_shell() {
     let dir = TestDir::new("shell-wire");
     let osd = Arc::new(FakeOsd::default());
     let shell = shell(&dir, osd);
+    fs::create_dir_all(dir.path()).unwrap();
     let wire = ShellIntegrationV1::serve(Arc::new(ShellService(shell.clone())));
     let call = |method: &str, body: &str| {
         wait(wire.call(
@@ -316,6 +408,13 @@ fn the_contract_reaches_the_shell() {
         ))
     };
     call("open", r#"{"target":"https://example.com"}"#).unwrap();
+    let here = format!(r#"{{"paths":["{}"]}}"#, to_slash(dir.path()));
+    call("reveal", &here).unwrap();
+    assert!(
+        call("reveal", r#"{"paths":[]}"#)
+            .unwrap_err()
+            .is("bad-params")
+    );
     call("hide_system_osd", r#"{"hidden":true}"#).unwrap();
     assert!(shell.is_hiding());
     assert!(

@@ -1,5 +1,5 @@
 use fuyu_system_base::{BoxFuture, Caller, Failure};
-use fuyu_system_integration::shell::{HideOsd, Open, ShellIntegration as Contract};
+use fuyu_system_integration::shell::{HideOsd, Open, Reveal, ShellIntegration as Contract};
 
 use crate::Shell;
 
@@ -10,6 +10,13 @@ impl Contract for ShellService {
         Box::pin(async move {
             let owner = caller.plugin().unwrap_or("").to_owned();
             Ok(self.0.open(&owner, &request.target)?)
+        })
+    }
+
+    fn reveal(&self, caller: Caller, request: Reveal) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async move {
+            let owner = caller.plugin().unwrap_or("").to_owned();
+            Ok(self.0.reveal(&owner, &request.paths)?)
         })
     }
 
