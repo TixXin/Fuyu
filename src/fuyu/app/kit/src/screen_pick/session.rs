@@ -37,6 +37,7 @@ pub struct PickSession {
     asked: Option<(Duration, u64)>,
     forgetting: Option<Task<()>>,
     over: bool,
+    cancelled: bool,
 }
 
 impl EventEmitter<PickEvent> for PickSession {}
@@ -82,10 +83,7 @@ impl PickSession {
     }
 
     pub fn escape(&mut self, held: bool, on: Option<u64>, cx: &mut Context<Self>) {
-        if self.over {
-            return;
-        }
-        if !self.unsaved() {
+        if self.over || !self.unsaved() {
             return self.cancel(cx);
         }
         if held {
@@ -115,12 +113,15 @@ impl PickSession {
     }
 
     pub(super) fn finish(&mut self, event: PickEvent, cx: &mut Context<Self>) {
-        if !self.over {
-            self.over = true;
-            self.asked = None;
-            cx.emit(event);
-            cx.notify();
+        let cancels = matches!(event, PickEvent::Cancelled);
+        if self.cancelled || (self.over && !cancels) {
+            return;
         }
+        self.over = true;
+        self.cancelled = cancels;
+        self.asked = None;
+        cx.emit(event);
+        cx.notify();
     }
 
     pub(super) fn tell(&mut self, event: PickEvent, cx: &mut Context<Self>) {
@@ -129,6 +130,7 @@ impl PickSession {
 
     pub fn retry(&mut self, cx: &mut Context<Self>) {
         self.over = false;
+        self.cancelled = false;
         cx.notify();
     }
 }

@@ -258,6 +258,24 @@ fn without_marks_one_escape_is_enough_and_a_shell_hot_key_can_send_it(cx: &mut T
 }
 
 #[gpui::test]
+fn escape_still_closes_while_the_caller_has_not_answered(cx: &mut TestAppContext) {
+    let buttons = vec![PickButton::new("save", "download", "保存").key("ctrl-s")];
+    let mut stage = open(cx, PickSpec { buttons, ..PickSpec::default() });
+    stage.click(200.0, 120.0);
+    stage.cx.keys("ctrl-s");
+    stage.cx.keys("enter");
+    assert!(matches!(&stage.told.take()[..], [PickEvent::Button(..), PickEvent::Done(_)]), "a button does not lock the selection");
+    stage.cx.keys("ctrl-s enter");
+    assert!(stage.told.take().is_empty(), "nothing more goes out once it is done");
+    stage.cx.keys("escape");
+    assert!(matches!(stage.told.take()[..], [PickEvent::Cancelled]));
+    let session = stage.session.clone();
+    stage.cx.update(|_, cx| session.update(cx, |session, cx| session.escape(false, None, cx)));
+    stage.cx.run_until_parked();
+    assert!(stage.told.take().is_empty(), "it is cancelled only once");
+}
+
+#[gpui::test]
 fn quick_picking_finishes_when_the_button_is_let_go(cx: &mut TestAppContext) {
     let mut stage = open(cx, PickSpec { quick: true, ..PickSpec::default() });
     stage.drag((10.0, 10.0), (12.0, 11.0), Modifiers::default());

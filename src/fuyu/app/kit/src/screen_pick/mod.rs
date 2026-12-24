@@ -440,11 +440,10 @@ impl ScreenPick {
         self.drag = None;
         let Some(picture) = compose(&self.picture, self.editor.marks(), area, area, self.letters.as_ref()) else { return };
         let made = Box::new(Picked { screen: self.screen, area, window: geometry::window_of(&self.windows, area, self.picture.whole()), marks: self.editor.marks().to_vec(), picture });
-        let event = match button {
-            Some(id) => PickEvent::Button(id, made),
-            None => PickEvent::Done(made),
-        };
-        self.session.update(cx, |session, cx| session.finish(event, cx));
+        self.session.update(cx, |session, cx| match button {
+            Some(id) => session.tell(PickEvent::Button(id, made), cx),
+            None => session.finish(PickEvent::Done(made), cx),
+        });
     }
 
     fn write(&mut self, typing: Typing, window: &mut Window, cx: &mut Context<Self>) {
@@ -543,7 +542,7 @@ impl ScreenPick {
         let control = held.control || held.platform;
         cx.stop_propagation();
         if key == "escape" {
-            if self.editor.picked().is_some() {
+            if self.editor.picked().is_some() && !self.session.read(cx).over() {
                 self.editor.back();
                 cx.notify();
             } else {
