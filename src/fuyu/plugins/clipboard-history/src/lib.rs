@@ -9,6 +9,7 @@ mod menu;
 mod page;
 pub mod paste;
 pub mod rules;
+pub mod search;
 pub mod secrets;
 pub mod serve;
 pub mod store;
@@ -17,6 +18,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use fuyu_contracts_clipboard::{Changed, HistoryV1, Kind};
+use fuyu_contracts_search::source::{Answer, Asked, Look, Run, SearchSourceV1};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts};
 use fuyu_system_base::blob::BlobV1;
 use fuyu_system_base::timer::{After, At, Due, TimerV1};
@@ -97,6 +99,10 @@ pub struct History {
     watching: bool,
     #[serde(skip)]
     armed: Option<i64>,
+    #[serde(skip)]
+    looking: Option<Look>,
+    #[serde(skip)]
+    picking: Option<Run>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -121,6 +127,12 @@ pub enum Act {
     CancelEdit,
     Peek,
     Gone,
+    #[serde(skip)]
+    Wanted,
+    #[serde(skip)]
+    Asked(Asked),
+    #[serde(skip)]
+    Picked(Run),
     #[serde(skip)]
     Opened(Result<(String, String), Failure>),
     Pause,
@@ -333,6 +345,12 @@ impl History {
                 self.screen.notice = loaded.set_aside.map(Notice::SetAside);
                 self.listen(cx);
                 self.settle(cx);
+                if let Some(look) = self.looking.take() {
+                    self.look(look, cx);
+                }
+                if let Some(run) = self.picking.take() {
+                    self.picked(run, cx);
+                }
                 let days = lock(&self.book).rules.retention_days;
                 let old = store::drop_old_copies(cx.service::<FsV1>(), days, now(cx));
                 cx.run(old, |_| Act::Checked(Vec::new()));
@@ -348,6 +366,44 @@ impl History {
                 self.listen(cx);
             }
         }
+    }
+
+    fn look(&mut self, look: Look, cx: &mut Cx<Act>) {
+        if !lock(&self.book).loaded {
+            self.looking = Some(look);
+            return;
+        }
+        let items = search::found(&lock(&self.book), &look.text, now(cx));
+        let answer = Answer { query: look.query, source: search::SOURCE.into(), items, ..Answer::default() };
+        let service = cx.service::<SearchSourceV1>();
+        cx.send(async move { service.answer(Default::default(), answer).await.map(drop) });
+    }
+
+    fn picked(&mut self, run: Run, cx: &mut Cx<Act>) {
+        if !lock(&self.book).loaded {
+            self.picking = Some(run);
+            return;
+        }
+        if lock(&self.book).find(&run.item).is_none() {
+            let gone = cx.t("search.gone").to_owned();
+            let report = search::report(run.run, Some(gone), cx);
+            cx.send(async move {
+                report.await;
+                Ok::<(), Failure>(())
+            });
+            return;
+        }
+        let id = run.item.clone();
+        let copy = copy_out(Arc::clone(&self.book), services(cx), id.clone(), Form::Original, false, now(cx));
+        let told = search::report(run.run, None, cx);
+        cx.run(
+            async move {
+                copy.await?;
+                told.await;
+                Ok(Put { id, pasted: None })
+            },
+            Act::Put,
+        );
     }
 
     fn copy(&mut self, id: String, form: Form, cx: &mut Cx<Act>) {
@@ -505,11 +561,20 @@ impl Plugin for History {
         let server = Server { book: Arc::clone(&self.book), services: services(cx), handle: cx.handle() };
         cx.provide::<HistoryV1>(Arc::new(server));
         cx.watch(TimerV1::due(), (), Act::Due);
+        cx.watch(SearchSourceV1::wanted(), (), |()| Act::Wanted);
+        cx.watch(SearchSourceV1::asked(), (), Act::Asked);
+        cx.watch(SearchSourceV1::run(), (), Act::Picked);
+        search::register(cx);
         self.open(cx);
     }
 
     fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
         match act {
+            Act::Wanted => search::register(cx),
+            Act::Asked(Asked::Look(look)) if look.is_for(search::ME, search::SOURCE) => self.look(look, cx),
+            Act::Asked(_) => {}
+            Act::Picked(run) if run.is_for(search::ME, search::SOURCE) => self.picked(run, cx),
+            Act::Picked(_) => {}
             Act::Search => self.screen.query = cx.value().unwrap_or_default(),
             Act::Filter => self.screen.filter = cx.value().unwrap_or_default(),
             Act::Copy(id) => self.copy(id, Form::Original, cx),

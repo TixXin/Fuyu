@@ -8,6 +8,7 @@ use fuyu_plugin::{Plugin, Point, Surface};
 use fuyu_system_base::blob::{BlobV1, FakeBlob};
 use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
 use fuyu_system_data::db::{DbV1, FakeDb, Page, Value};
+use fuyu_contracts_search::source::{Asked, FakeSources, Look, Run, SearchSourceV1, Who};
 use fuyu_system_data::fs::{FakeFs, FsV1};
 use fuyu_system_input::clipboard::{Change, ClipboardV1, Content, Current, Data, FakeClipboard, Kind, Program};
 use fuyu_system_input::paste::{App, FakePasting, Paste, PasteV1, Pasted};
@@ -767,4 +768,25 @@ fn old_copies_of_a_damaged_history_go_with_the_clean_up_days() {
         assert_eq!(world.fs.file(&side).is_some(), left, "{days}");
         assert!(world.fs.file(&fresh).is_some());
     }
+}
+
+#[test]
+fn the_history_answers_the_search_and_a_pick_copies_it() {
+    let mut world = World::new();
+    let search = Arc::new(FakeSources::default());
+    let mut fake = world.fake().serve::<SearchSourceV1>(search.clone()).start();
+    assert_eq!(search.sources()[0].id, "history");
+    world.text(&mut fake, "quarterly report");
+    world.text(&mut fake, "lunch");
+    let me = "@fuyu/clipboard-history";
+    let look = Look { query: 7, text: "report".into(), who: vec![Who { plugin: me.into(), source: "history".into() }] };
+    fake.emit(SearchSourceV1::asked(), &Asked::Look(look));
+    let answer = search.answers().pop().expect("an answer");
+    assert_eq!(answer.query, 7);
+    let titles: Vec<&str> = answer.items.iter().map(|found| found.item.title.as_str()).collect();
+    assert_eq!(titles, ["quarterly report"]);
+    let run = Run { run: 3, plugin: me.into(), source: "history".into(), item: answer.items[0].item.id.clone(), ..Run::default() };
+    fake.emit(SearchSourceV1::run(), &run);
+    assert_eq!(world.clipboard.content(), Content::text("quarterly report"));
+    assert_eq!(search.ran().pop().map(|ran| (ran.run, ran.problem)), Some((3, None)));
 }

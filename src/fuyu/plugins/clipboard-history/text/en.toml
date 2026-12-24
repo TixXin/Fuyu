@@ -78,6 +78,10 @@ setAside = "The history file was damaged; it was moved to {file} and a new one s
 [source]
 otherDevice = "Other device"
 
+[search]
+title = "Clipboard history"
+gone = "It is no longer there"
+
 [card]
 name = "Just copied"
 copied = "Copied · {summary}"
