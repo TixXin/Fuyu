@@ -1,0 +1,98 @@
+## 05
+2026-12-24T11:06:50  cpu 25%  running: cargox2 nodex6
+screen 0: \\.\DISPLAY25 on GameViewer Virtual Display Adapter, 3840x2160 at 144 Hz, desktop 0,0 to 3840,2160
+C:\Users\tixxin\fuyu-aitest\m0\05\a\target\release\island-a.exe: ready after 644.8335ms, clock 3.43 GHz, cores all
+  idle in sight: 1.347% of one core over 60 s, 0 renders, 45 threads, 81.6 MB
+      0.871%   431.3 switches/s  main
+      0.437%   167.3 switches/s  VSyncProvider
+      0.035%    69.9 switches/s  thread 102716
+      0.003%     1.3 switches/s  thread 55572
+  a label that changes once a second: 1.402% of one core over 20 s, 19 renders, 45 threads, 63.6 MB
+      0.883%   432.2 switches/s  main
+      0.440%   167.8 switches/s  VSyncProvider
+      0.034%    69.8 switches/s  thread 102716
+      0.030%     3.7 switches/s  thread 198320
+  hidden: 0.293% of one core over 20 s, 0 renders, 45 threads, 63.6 MB
+      0.255%   161.9 switches/s  VSyncProvider
+      0.035%    71.1 switches/s  thread 102716
+      0.003%     1.4 switches/s  thread 55572
+      0.000%     0.0 switches/s  thread 170056
+  painting: 200 changes, 0 never reached the screen within 1 s; seen after p50 13.2 ms, p95 16.7 ms, max 18.1 ms
+  opening and closing: 200 runs, 12947 gaps at 144 Hz: on time 99.62%, over 1.5 frames 0.35%, over 2.5 frames 0.00%, p50 6.98 ms, p95 7.51 ms, p99 7.86 ms, max 14.70 ms
+  idle again: 1.285% of one core over 20 s, 0 renders, 44 threads, 64.1 MB
+      0.826%   424.6 switches/s  main
+      0.423%   173.2 switches/s  VSyncProvider
+      0.033%    68.9 switches/s  thread 102716
+      0.003%     1.2 switches/s  thread 55572
+screen 0: \\.\DISPLAY25 on GameViewer Virtual Display Adapter, 3840x2160 at 144 Hz, desktop 0,0 to 3840,2160
+C:\Users\tixxin\fuyu-aitest\m0\05\b\target\release\island-b.exe: ready after 369.7898ms, clock 3.44 GHz, cores all
+  idle in sight: 0.051% of one core over 60 s, 0 renders, 45 threads, 62.6 MB
+      0.045%    71.5 switches/s  thread 122024
+      0.005%     2.0 switches/s  VSyncProvider
+      0.000%     0.0 switches/s  thread 66380
+      0.000%     0.1 switches/s  thread 165412
+  a label that changes once a second: 0.141% of one core over 20 s, 20 renders, 45 threads, 62.7 MB
+      0.045%     7.2 switches/s  main
+      0.043%    73.0 switches/s  thread 122024
+      0.031%     3.0 switches/s  thread 42512
+      0.012%     4.9 switches/s  VSyncProvider
+  hidden: 0.051% of one core over 20 s, 0 renders, 45 threads, 62.7 MB
+      0.045%    72.3 switches/s  thread 122024
+      0.006%     2.0 switches/s  VSyncProvider
+      0.000%     0.0 switches/s  thread 66380
+      0.000%     0.2 switches/s  thread 67280
+  painting: 200 changes, 0 never reached the screen within 1 s; seen after p50 7.0 ms, p95 12.2 ms, max 16.5 ms
+  opening and closing: 200 runs, 12952 gaps at 144 Hz: on time 99.71%, over 1.5 frames 0.25%, over 2.5 frames 0.00%, p50 6.97 ms, p95 7.51 ms, p99 7.79 ms, max 14.62 ms
+  idle again: 0.049% of one core over 20 s, 0 renders, 43 threads, 63.2 MB
+      0.043%    72.1 switches/s  thread 122024
+      0.005%     2.0 switches/s  VSyncProvider
+      0.000%     0.0 switches/s  thread 66380
+      0.000%     0.2 switches/s  thread 67280
+screen 0: \\.\DISPLAY25 on GameViewer Virtual Display Adapter, 3840x2160 at 144 Hz, desktop 0,0 to 3840,2160
+C:\Users\tixxin\fuyu-aitest\m0\05\b\target\release\island-b.exe: ready after 222.9692ms, clock 3.45 GHz, cores all
+  idle in sight: 0.051% of one core over 60 s, 0 renders, 45 threads, 63.2 MB
+      0.044%    72.6 switches/s  thread 173868
+      0.005%     2.0 switches/s  VSyncProvider
+      0.000%     0.1 switches/s  thread 183332
+      0.000%     0.0 switches/s  thread 125308
+  a label that changes once a second: 0.138% of one core over 20 s, 20 renders, 45 threads, 63.3 MB
+      0.043%    72.2 switches/s  thread 173868
+      0.043%     7.5 switches/s  main
+      0.031%     3.0 switches/s  thread 89920
+      0.011%     4.5 switches/s  VSyncProvider
+  hidden: 0.051% of one core over 20 s, 0 renders, 45 threads, 63.2 MB
+      0.046%    73.3 switches/s  thread 173868
+      0.004%     2.7 switches/s  VSyncProvider
+      0.000%     0.0 switches/s  thread 183332
+      0.000%     0.2 switches/s  thread 181724
+  painting: 200 changes, 0 never reached the screen within 1 s; seen after p50 6.8 ms, p95 11.6 ms, max 16.2 ms
+  opening and closing: 200 runs, 12962 gaps at 144 Hz: on time 99.79%, over 1.5 frames 0.19%, over 2.5 frames 0.00%, p50 6.98 ms, p95 7.47 ms, p99 7.75 ms, max 14.43 ms
+  idle again: 0.052% of one core over 20 s, 0 renders, 43 threads, 63.7 MB
+      0.045%    72.7 switches/s  thread 173868
+      0.006%     2.0 switches/s  VSyncProvider
+      0.000%     0.0 switches/s  thread 183332
+      0.000%     0.2 switches/s  thread 181724
+screen 0: \\.\DISPLAY25 on GameViewer Virtual Display Adapter, 3840x2160 at 144 Hz, desktop 0,0 to 3840,2160
+C:\Users\tixxin\fuyu-aitest\m0\05\a\target\release\island-a.exe: ready after 227.8697ms, clock 3.47 GHz, cores all
+  idle in sight: 1.290% of one core over 60 s, 0 renders, 45 threads, 81.2 MB
+      0.833%   429.8 switches/s  main
+      0.417%   174.7 switches/s  VSyncProvider
+      0.035%    70.9 switches/s  thread 171848
+      0.003%     1.5 switches/s  thread 53832
+  a label that changes once a second: 1.381% of one core over 20 s, 20 renders, 45 threads, 63.1 MB
+      0.877%   429.5 switches/s  main
+      0.424%   171.0 switches/s  VSyncProvider
+      0.035%    70.5 switches/s  thread 171848
+      0.031%     2.8 switches/s  thread 36328
+  hidden: 0.300% of one core over 20 s, 0 renders, 45 threads, 63.1 MB
+      0.258%   163.2 switches/s  VSyncProvider
+      0.038%    71.3 switches/s  thread 171848
+      0.003%     1.7 switches/s  thread 53832
+      0.000%     0.1 switches/s  thread 78524
+  painting: 200 changes, 0 never reached the screen within 1 s; seen after p50 12.9 ms, p95 16.3 ms, max 23.1 ms
+  opening and closing: 200 runs, 12942 gaps at 144 Hz: on time 99.56%, over 1.5 frames 0.39%, over 2.5 frames 0.00%, p50 6.98 ms, p95 7.49 ms, p99 7.87 ms, max 15.18 ms
+  idle again: 1.300% of one core over 20 s, 0 renders, 44 threads, 63.7 MB
+      0.840%   428.1 switches/s  main
+      0.422%   174.6 switches/s  VSyncProvider
+      0.035%    69.0 switches/s  thread 171848
+      0.004%     1.5 switches/s  thread 53832
