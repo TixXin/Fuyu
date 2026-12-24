@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use app_kernel::{Kernel, Limits, Options, Patience, Status, Which};
+use app_kernel::{Kernel, Limits, Options, Package, Patience, Status, Which};
 use app_kit::{Spec, Theme, install};
 use app_sandbox::Sandbox;
 use app_shell_core::{
@@ -23,8 +23,6 @@ use app_system_base::{Result, poll::Poller, subscription::Subscription};
 use app_system_machine::device::{DeviceService, Devices, Report, Sensors};
 use fuyu_system_machine::device::{DeviceV1, InUse};
 use gpui::{TestAppContext, WindowHandle};
-
-const INDICATORS: &str = "@fuyu/system-indicators";
 
 #[derive(Default)]
 struct Keyboard {
@@ -91,6 +89,7 @@ fn shown(cx: &mut TestAppContext, island: WindowHandle<Island>) -> Option<(Strin
 #[ignore = "needs FUYU_TEST_PLUGINS, a folder holding a packaged system-indicators"]
 fn caps_lock_reaches_the_island_and_the_badge_turns_it_off(cx: &mut TestAppContext) {
     let built = PathBuf::from(std::env::var_os("FUYU_TEST_PLUGINS").expect("FUYU_TEST_PLUGINS is set")).join("system-indicators");
+    let id = Package::read(&built).expect("a packaged plugin").id;
     cx.executor().allow_parking();
     let home = tempfile::tempdir().expect("a folder");
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("a runtime");
@@ -126,7 +125,7 @@ fn caps_lock_reaches_the_island_and_the_badge_turns_it_off(cx: &mut TestAppConte
     runtime.block_on(kernel.start(Which::All));
     runtime.block_on(kernel.install(built, true, Patience::User)).expect("installed");
     for (key, value) in [("capsLock", true), ("passwordWarn", false), ("levelPopup", false), ("deviceUseIndicator", false)] {
-        kernel.set(INDICATORS, key, Some(value.into())).expect("a setting");
+        kernel.set(&id, key, Some(value.into())).expect("a setting");
     }
 
     cx.update(|cx| install(Theme::new(&Spec::default()), cx));
@@ -135,12 +134,12 @@ fn caps_lock_reaches_the_island_and_the_badge_turns_it_off(cx: &mut TestAppConte
     cx.update(|cx| bridge.feed(island, cx));
     teller.ready(kernel.clone());
 
-    until(cx, "the plugin running", |_| kernel.status(INDICATORS) == Some(Status::Running));
+    until(cx, "the plugin running", |_| kernel.status(&id) == Some(Status::Running));
     std::thread::sleep(Duration::from_millis(600));
     fake.caps.store(true, Ordering::SeqCst);
-    until(cx, "a caps lock banner", |cx| shown(cx, island) == Some((INDICATORS.to_owned(), "caps-lock".to_owned())));
+    until(cx, "a caps lock banner", |cx| shown(cx, island) == Some((id.to_string(), "caps-lock".to_owned())));
 
-    let badge = format!("{INDICATORS}#caps-badge").into();
+    let badge = format!("{id}#caps-badge").into();
     until(cx, "caps lock turned off from the badge", |cx| {
         cx.update(|cx| bridge.told(Deed::TrailPressed { key: Clone::clone(&badge) }, cx));
         std::thread::sleep(Duration::from_millis(100));
