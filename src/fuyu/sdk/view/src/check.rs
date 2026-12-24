@@ -18,7 +18,7 @@ pub enum Broken {
     TooManyNodes,
     TooDeep,
     TooManyRows,
-    /// 两个列表或输入框用了同一个 id。
+    /// 两个列表或输入框用了同一个 id，或一组选项、行、标签里有两个一样的。
     DuplicateId(String),
     /// 列表的行里又放了列表。
     NestedList,
@@ -32,7 +32,7 @@ impl std::fmt::Display for Broken {
             Broken::TooManyNodes => write!(f, "界面超过 {NODE_LIMIT} 个节点"),
             Broken::TooDeep => write!(f, "界面超过 {DEPTH_LIMIT} 层"),
             Broken::TooManyRows => write!(f, "列表超过 {LIST_LIMIT} 行"),
-            Broken::DuplicateId(id) => write!(f, "两个控件用了同一个 id：{id}"),
+            Broken::DuplicateId(id) => write!(f, "同一处有两个一样的 id：{id}"),
             Broken::NestedList => write!(f, "列表的行里不能再放列表"),
             Broken::Unnamed(kind) => write!(f, "能点的{kind}没有读屏名字"),
         }
@@ -57,7 +57,13 @@ pub fn check_rows(rows: &[Row]) -> Result<(), Broken> {
         return Err(Broken::TooManyRows);
     }
     let mut walk = Walk { nodes: 0, ids: BTreeSet::new() };
+    unique(rows.iter().map(|row| row.id.as_str()))?;
     rows.iter().try_for_each(|row| walk.row(row, 1))
+}
+
+fn unique<'a>(ids: impl IntoIterator<Item = &'a str>) -> Result<(), Broken> {
+    let mut seen = BTreeSet::new();
+    ids.into_iter().try_for_each(|id| if seen.insert(id) { Ok(()) } else { Err(Broken::DuplicateId(id.to_owned())) })
 }
 
 impl Walk {
@@ -98,6 +104,8 @@ impl Walk {
         if list.total > LIST_LIMIT {
             return Err(Broken::TooManyRows);
         }
+        unique(list.rows.iter().map(|row| row.id.as_str()))?;
+        unique(list.groups.iter().map(|group| group.id.as_str()))?;
         list.rows.iter().try_for_each(|row| self.row(row, depth + 1))?;
         self.maybe(list.empty.as_deref(), depth + 1, false)
     }
@@ -124,6 +132,9 @@ impl Walk {
             Node::Toggle(toggle) if toggle.label.is_empty() => Err(Broken::Unnamed("开关")),
             Node::Choice(choice) if choice.name.is_empty() => Err(Broken::Unnamed("选项组")),
             Node::Select(select) if select.name.is_empty() => Err(Broken::Unnamed("下拉")),
+            Node::Choice(choice) => unique(choice.options.iter().map(|option| option.id.as_str())),
+            Node::Select(select) => unique(select.options.iter().map(|option| option.id.as_str())),
+            Node::Tabs(tabs) => unique(tabs.items.iter().map(|tab| tab.id.as_str())),
             Node::Slider(slider) if slider.name.is_empty() => Err(Broken::Unnamed("滑条")),
             Node::Input(input) => {
                 if input.name.is_empty() {
@@ -138,6 +149,7 @@ impl Walk {
                 if fields.iter().any(|field| field.title.is_empty()) {
                     return Err(Broken::Unnamed("表单行"));
                 }
+                unique(fields.iter().map(|field| field.key.as_str()))?;
                 fields.iter().try_for_each(|_| self.count())
             }
             Node::List(list) => self.list(list, depth, in_row),

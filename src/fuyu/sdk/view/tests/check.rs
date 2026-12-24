@@ -1,4 +1,7 @@
-use fuyu_view::{BadgeKind, Broken, DEPTH_LIMIT, NODE_LIMIT, Node, Size, Tone, badge, button, check, check_rows, column, input, list, row_item, text};
+use fuyu_view::{
+    BadgeKind, Broken, DEPTH_LIMIT, List, NODE_LIMIT, Node, Opt, Tab, Size, Tone, badge, button, check, check_rows, choice, column, input, list, row_item,
+    select, tabs, text,
+};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, PartialEq)]
 enum Act {
@@ -58,4 +61,21 @@ fn a_button_with_only_an_icon_needs_a_name() {
     assert_eq!(check(&silent), Err(Broken::Unnamed("按钮")));
     let named: Node = fuyu_view::Button::icon_only("x", "关闭").into();
     assert_eq!(check(&named), Ok(()));
+}
+
+#[test]
+fn ids_inside_one_control_must_differ() {
+    let again = Err(Broken::DuplicateId("a".into()));
+    let options = || [Opt::new("a", "甲"), Opt::new("a", "乙")];
+    let tab = |label: &str| Tab { id: "a".into(), label: label.into(), ..Tab::default() };
+    let twice: [Node; 4] = [
+        choice("口味", options()).into(),
+        select("口味", options()).into(),
+        tabs("a", [tab("甲"), tab("乙")]).into(),
+        List::of("l", [row_item("a", "甲"), row_item("a", "乙")]).into(),
+    ];
+    for node in twice {
+        assert_eq!(check(&node), again);
+    }
+    assert_eq!(check_rows(&[row_item("a", "甲"), row_item("a", "乙")]), again);
 }

@@ -129,7 +129,7 @@ impl<A: Movable + 'static> Cx<'_, A> {
         let id = {
             let mut queue = self.core.link.lock();
             let id = queue.id();
-            queue.out.push(Outbound::Watch { id, service: signal.service.to_owned(), signal: signal.name.to_owned(), body });
+            queue.out.push(Outbound::Watch { id, service: signal.service.to_owned(), signal: signal.name.to_owned(), kind: signal.kind, body });
             id
         };
         let name = signal.name;
@@ -160,7 +160,9 @@ impl<A: Movable + 'static> Cx<'_, A> {
     /// 本插件提供的服务有了新状态或新事件。
     pub fn publish<P, T: Serialize>(&mut self, signal: Signal<P, T>, value: &T) {
         if let Ok(body) = raw(value) {
-            self.core.link.push(Outbound::Publish { service: signal.service.to_owned(), signal: signal.name.to_owned(), body });
+            let during = self.core.link.lock().during;
+            let (service, name) = (signal.service.to_owned(), signal.name.to_owned());
+            self.core.link.push(Outbound::Publish { service, signal: name, kind: signal.kind, body, during });
         }
     }
 

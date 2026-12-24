@@ -79,7 +79,13 @@ impl Plugin for Water {
             }
             Act::Drawn(Ok(cups)) => self.cups += cups,
             Act::Drawn(Err(failure)) => self.last_error = failure.code,
-            Act::Rain(cups) => self.cups += cups,
+            Act::Rain(cups) => {
+                self.cups += cups;
+                if cups == 7 {
+                    let well = cx.service::<WellV1>();
+                    cx.run(async move { well.draw(Caller::default(), 1).await }, |_| Act::Draw(3));
+                }
+            }
             Act::Note => self.note = cx.value().unwrap_or_default(),
         }
         self.mark(cx);
@@ -147,6 +153,19 @@ fn a_subscription_turns_into_acts() {
     let mut fake = Fake::<Water>::new().start();
     assert_eq!(fake.emit(WellV1::rained(), &5), 1);
     assert_eq!(fake.plugin().cups, 5);
+}
+
+#[test]
+fn calls_caused_by_an_event_say_so_all_the_way_down_the_chain() {
+    let mut fake = Fake::<Water>::new().start();
+    fake.emit(WellV1::rained(), &7);
+    let first = fake.calls()[0].clone();
+    assert!(first.during.is_some());
+    fake.reply(first.id, &2);
+    assert_eq!(fake.calls()[0].during, first.during);
+
+    fake.click(&page(), "draw");
+    assert_eq!(fake.calls().last().unwrap().during, None);
 }
 
 #[test]

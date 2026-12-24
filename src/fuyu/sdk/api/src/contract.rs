@@ -130,7 +130,8 @@ pub trait Contract: 'static {
     fn serve(api: Arc<Self::Api>) -> Arc<dyn Wire>;
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum SignalKind {
     /// 先给一份全量，之后给增量；换了提供方重新从全量开始。
     State,

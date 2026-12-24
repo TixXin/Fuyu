@@ -26,6 +26,8 @@ pub struct Call {
     pub service: String,
     pub method: String,
     pub body: Value,
+    /// 这次调用是因哪条消息引起的。
+    pub during: Option<u64>,
 }
 
 /// 两份文案都读得出、键一样多。插件测试里调一次。
@@ -172,9 +174,9 @@ impl<P: Plugin> Fake<P> {
         match message {
             Outbound::Done { id, body } => drop(self.answers.insert(id, Ok(value(&body)))),
             Outbound::Failed { id, failure } => drop(self.answers.insert(id, Err(failure))),
-            Outbound::Call { id, service, method, body, .. } => match self.services.get(service.as_str()).cloned() {
+            Outbound::Call { id, service, method, body, during, .. } => match self.services.get(service.as_str()).cloned() {
                 Some(wire) => self.answer(&*wire, id, &method, &body),
-                None => self.calls.push(Call { id, service, method, body: value(&body) }),
+                None => self.calls.push(Call { id, service, method, body: value(&body), during }),
             },
             Outbound::Cancel { id } => self.calls.retain(|call| call.id != id),
             Outbound::Watch { id, service, signal, .. } => drop(self.watches.insert(id, (service, signal))),
@@ -398,7 +400,8 @@ impl<P: Plugin> Fake<P> {
             .map(|(id, _)| *id)
             .collect();
         for watch in &watches {
-            self.send(Inbound::Signal { watch: *watch, seq: 1, body: raw(value).expect("signal") });
+            let seq = self.id();
+            self.send(Inbound::Signal { watch: *watch, seq, body: raw(value).expect("signal") });
         }
         watches.len()
     }

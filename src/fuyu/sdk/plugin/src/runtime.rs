@@ -54,6 +54,18 @@ impl<P: Plugin> Runtime<P> {
     }
 
     fn take(&mut self, message: Inbound) {
+        let cause = match &message {
+            Inbound::Start(start) => Some(start.id),
+            Inbound::Command { id, .. } | Inbound::Stop { id } => Some(*id),
+            Inbound::Signal { seq, .. } => Some(*seq),
+            _ => None,
+        };
+        self.core.link.lock().during = cause;
+        self.dispatch(message);
+        self.core.link.lock().during = None;
+    }
+
+    fn dispatch(&mut self, message: Inbound) {
         match message {
             Inbound::Start(start) => self.start(*start),
             Inbound::Call { id, service, method, body, caller } => self.serve(id, service, method, body, caller),
@@ -188,7 +200,7 @@ impl<P: Plugin> Runtime<P> {
     fn settle(&mut self) {
         let mut context = Context::from_waker(Waker::noop());
         for _ in 0..ROUNDS {
-            let mut acts = self.core.posted.take();
+            let mut acts: Vec<(Option<u64>, P::Act)> = self.core.posted.take().into_iter().map(|act| (None, act)).collect();
             let mut tasks = std::mem::take(&mut self.core.tasks);
             tasks.retain_mut(|task| {
                 self.core.link.lock().during = task.during;
@@ -196,7 +208,7 @@ impl<P: Plugin> Runtime<P> {
                 self.core.link.lock().during = None;
                 match poll {
                     Poll::Ready(act) => {
-                        acts.extend(act);
+                        acts.extend(act.map(|act| (task.during, act)));
                         false
                     }
                     Poll::Pending => true,
@@ -206,8 +218,10 @@ impl<P: Plugin> Runtime<P> {
             if acts.is_empty() {
                 return;
             }
-            for act in acts {
+            for (cause, act) in acts {
+                self.core.link.lock().during = cause;
                 self.act(act);
+                self.core.link.lock().during = None;
             }
         }
         eprintln!("actions keep posting actions; the rest waits for the next message");

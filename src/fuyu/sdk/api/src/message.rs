@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, value::RawValue};
 
-use crate::contract::Failure;
+use crate::contract::{Failure, SignalKind};
 use crate::surface::{Frame, Surface};
 use crate::view::Action;
 
@@ -93,10 +93,10 @@ pub enum Outbound {
     Call { id: u64, service: String, method: String, body: Box<RawValue>, budget_ms: u32, #[serde(default, skip_serializing_if = "Option::is_none")] during: Option<u64> },
     Cancel { id: u64 },
     /// 订阅一路状态或事件。
-    Watch { id: u64, service: String, signal: String, body: Box<RawValue> },
+    Watch { id: u64, service: String, signal: String, kind: SignalKind, body: Box<RawValue> },
     Unwatch { id: u64 },
     /// 本插件提供的服务有新状态或新事件。
-    Publish { service: String, signal: String, body: Box<RawValue> },
+    Publish { service: String, signal: String, kind: SignalKind, body: Box<RawValue>, #[serde(default, skip_serializing_if = "Option::is_none")] during: Option<u64> },
     /// 某一块要重画；`list` 有值时只是那个列表的行变了。
     Changed { surface: Surface, #[serde(default, skip_serializing_if = "Option::is_none")] list: Option<String> },
     /// 放一个收起条项目或横幅，内容是 `view::Trail` 或 `view::Banner`。同一块再放一次就是改它。
