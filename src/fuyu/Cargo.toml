@@ -26,6 +26,7 @@ getrandom = "0.3"
 sha2 = "0.11"
 windows-sys = "0.61"
 toml = "0.9"
+jsonc-parser = { version = "0.34", default-features = false, features = ["cst", "serde_json"] }
 fuyu-api = { path = "sdk/api", version = "0.1.0" }
 fuyu-view = { path = "sdk/view", version = "0.1.0" }
 fuyu-system-base = { path = "sdk/system/base", version = "0.1.0" }
@@ -53,6 +54,7 @@ fuyu-contracts-info = { path = "sdk/contracts/info", version = "0.1.0" }
 fuyu-contracts-sync = { path = "sdk/contracts/sync", version = "0.1.0" }
 fuyu-plugin = { path = "sdk/plugin", version = "0.1.0" }
 fuyu-relay = { path = "sdk/relay", version = "0.1.0" }
+fuyu-libs-edits = { path = "sdk/libs/edits", version = "0.1.0" }
 fuyu-libs-lunar = { path = "sdk/libs/lunar", version = "0.1.0" }
 fuyu-libs-sessions = { path = "sdk/libs/sessions", version = "0.1.0" }
 
