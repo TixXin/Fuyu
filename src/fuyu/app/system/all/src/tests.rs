@@ -33,7 +33,7 @@ fn every_group_registers_once() {
         limits: Limits::default(),
         runtime: runtime.handle().clone(),
     });
-    let keys: Register = |kernel| input(kernel, Arc::new(|_, _| {})).map(drop);
+    let keys: Register = |kernel| input(kernel, Arc::new(|_, _, _| {})).map(drop);
     let groups: [Register; 5] = [sound, screen, machine, keys, desktop];
     for register in groups {
         assert_eq!(register(&kernel), Ok(()));

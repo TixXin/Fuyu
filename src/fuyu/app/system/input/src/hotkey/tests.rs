@@ -1,6 +1,8 @@
 use std::thread;
 
 use app_system_base::flow::{Heard, begin};
+use fuyu_system_desktop::apps::App;
+use fuyu_system_input::selection::Selection;
 use serde_json::{Value, json};
 
 use super::*;
@@ -326,6 +328,16 @@ fn shortcut(command: &str, key: &str) -> Shortcut {
         plugin: "@a/x".into(),
         command: command.into(),
         key: key.into(),
+        only_in: Vec::new(),
+        takes_selection: false,
+    }
+}
+
+fn press(then: OnShortcut) -> OnCommandPress {
+    OnCommandPress {
+        front: Arc::new(|| None),
+        select: Arc::new(|| Selection::Nothing),
+        then,
     }
 }
 
@@ -337,9 +349,9 @@ fn command_shortcuts_follow_the_list_and_run_on_key_down() {
     let theirs = Arc::clone(&run);
     let shortcuts = Shortcuts::new(
         Arc::clone(&hotkeys),
-        Arc::new(move |plugin: &str, command: &str| {
+        press(Arc::new(move |plugin: &str, command: &str, _| {
             lock(&theirs).push(format!("{plugin} {command}"));
-        }),
+        })),
     );
     let first = [shortcut("one", "Ctrl+Alt+K"), shortcut("two", "Command+J")];
     assert_eq!(shortcuts.sync(&first), []);
@@ -364,7 +376,7 @@ fn a_command_shortcut_that_cannot_be_held_is_reported_and_tried_again() {
     let (hotkeys, fake, _seen) = hotkeys();
     let hotkeys = Arc::new(hotkeys);
     assert_eq!(register(&hotkeys, "a", "mine", "Ctrl+Alt+K"), None);
-    let shortcuts = Shortcuts::new(Arc::clone(&hotkeys), Arc::new(|_: &str, _: &str| {}));
+    let shortcuts = Shortcuts::new(Arc::clone(&hotkeys), press(Arc::new(|_, _, _| {})));
     let wanted = [shortcut("one", "Ctrl+Alt+K"), shortcut("two", "K")];
     let unheld = shortcuts.sync(&wanted);
     let codes: Vec<_> = unheld.iter().map(|unheld| unheld.error.code).collect();
@@ -372,4 +384,65 @@ fn a_command_shortcut_that_cannot_be_held_is_reported_and_tried_again() {
     hotkeys.release("a");
     assert_eq!(shortcuts.sync(&wanted).len(), 1);
     assert_eq!(fake.held(), ["Ctrl+Alt+K"]);
+}
+
+type Told = Arc<Mutex<Vec<(String, Option<Value>)>>>;
+
+fn taking(got: Selection, front: Option<&'static str>) -> (OnCommandPress, Told) {
+    let told = Told::default();
+    let theirs = Arc::clone(&told);
+    let press = OnCommandPress {
+        front: Arc::new(move || {
+            front.map(|name| App {
+                name: name.into(),
+                file: format!("{name}.exe"),
+                path: format!(r"C:\Apps\{name}.exe"),
+                own: false,
+            })
+        }),
+        select: Arc::new(move || got.clone()),
+        then: Arc::new(move |_, command: &str, input| {
+            lock(&theirs).push((command.to_owned(), input));
+        }),
+    };
+    (press, told)
+}
+
+fn settled(told: &Told) -> Vec<(String, Option<Value>)> {
+    for _ in 0..200 {
+        if !lock(told).is_empty() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    lock(told).clone()
+}
+
+#[test]
+fn a_shortcut_limited_to_some_programs_runs_only_while_one_of_them_is_in_front() {
+    let mut limited = shortcut("one", "Ctrl+Alt+K");
+    limited.only_in = vec!["code.exe".into()];
+    for (front, runs) in [
+        (Some("Code"), true),
+        (Some("Notepad"), false),
+        (None, false),
+    ] {
+        let (press, told) = taking(Selection::Nothing, front);
+        press.down(&limited);
+        assert_eq!(lock(&told).len(), usize::from(runs), "{front:?}");
+    }
+}
+
+#[test]
+fn a_command_that_takes_the_selection_gets_it_before_it_runs() {
+    let mut takes = shortcut("one", "Ctrl+Alt+K");
+    takes.takes_selection = true;
+    let (press, told) = taking(Selection::text("picked"), None);
+    press.down(&takes);
+    let input = json!({"got": "text", "text": "picked", "cut": false});
+    assert_eq!(settled(&told), [("one".to_owned(), Some(input))]);
+    let (press, told) = taking(Selection::Busy, None);
+    press.down(&takes);
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!(lock(&told).len(), 0);
 }

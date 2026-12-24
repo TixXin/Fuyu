@@ -1,4 +1,5 @@
 mod parse;
+mod press;
 mod rule;
 mod service;
 mod shortcuts;
@@ -35,8 +36,9 @@ use fuyu_system_input::hotkey::{
 };
 
 pub use parse::Accelerator;
+pub use press::{Front, OnShortcut, Press as OnCommandPress, Select};
 pub use service::HotkeyService;
-pub use shortcuts::{OnShortcut, Shortcut, Shortcuts, Unheld};
+pub use shortcuts::{Shortcut, Shortcuts, Unheld};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Press {

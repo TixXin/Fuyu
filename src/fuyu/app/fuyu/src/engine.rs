@@ -54,11 +54,11 @@ fn usable<T>(name: &str, made: Result<T, String>) -> Option<T> {
 }
 
 fn pressed(kernel: Weak<Kernel>, runtime: Handle) -> OnShortcut {
-    Arc::new(move |plugin, command| {
+    Arc::new(move |plugin, command, input| {
         let (kernel, plugin, command) = (kernel.clone(), plugin.to_owned(), command.to_owned());
         runtime.spawn(async move {
             if let Some(kernel) = kernel.upgrade()
-                && let Err(error) = kernel.command(&plugin, &command, None).await
+                && let Err(error) = kernel.command(&plugin, &command, input).await
             {
                 log::warn!("the shortcut for {command} of {plugin} did nothing: {error:?}");
             }

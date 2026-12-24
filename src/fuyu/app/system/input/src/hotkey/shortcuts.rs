@@ -6,15 +6,15 @@ use std::{
 use app_system_base::Error;
 use fuyu_system_input::hotkey::Unregister;
 
-use super::Hotkeys;
-
-pub type OnShortcut = Arc<dyn Fn(&str, &str) + Send + Sync>;
+use super::{Hotkeys, press::Press};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shortcut {
     pub plugin: String,
     pub command: String,
     pub key: String,
+    pub only_in: Vec<String>,
+    pub takes_selection: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -27,25 +27,23 @@ type Command = (String, String);
 
 pub struct Shortcuts {
     hotkeys: Arc<Hotkeys>,
-    pressed: OnShortcut,
-    bound: Mutex<BTreeMap<Command, String>>,
+    press: Arc<Press>,
+    bound: Mutex<BTreeMap<Command, Shortcut>>,
 }
 
 impl Shortcuts {
-    pub fn new(hotkeys: Arc<Hotkeys>, pressed: OnShortcut) -> Self {
+    pub fn new(hotkeys: Arc<Hotkeys>, press: Press) -> Self {
         Self {
             hotkeys,
-            pressed,
+            press: Arc::new(press),
             bound: Mutex::default(),
         }
     }
 
     pub fn sync(&self, wanted: &[Shortcut]) -> Vec<Unheld> {
         let mut bound = self.bound.lock().unwrap_or_else(PoisonError::into_inner);
-        bound.retain(|(plugin, command), key| {
-            let kept = wanted.iter().any(|shortcut| {
-                shortcut.plugin == *plugin && shortcut.command == *command && shortcut.key == *key
-            });
+        bound.retain(|(plugin, command), held| {
+            let kept = wanted.contains(held);
             if !kept {
                 let request = Unregister {
                     id: command.clone(),
@@ -62,7 +60,7 @@ impl Shortcuts {
             }
             match self.bind(shortcut) {
                 Ok(()) => {
-                    bound.insert(command, shortcut.key.clone());
+                    bound.insert(command, shortcut.clone());
                 }
                 Err(error) => unheld.push(Unheld {
                     shortcut: shortcut.clone(),
@@ -74,12 +72,12 @@ impl Shortcuts {
     }
 
     fn bind(&self, shortcut: &Shortcut) -> Result<(), Error> {
-        let pressed = Arc::clone(&self.pressed);
-        let (plugin, command) = (shortcut.plugin.clone(), shortcut.command.clone());
+        let press = Arc::clone(&self.press);
+        let held = shortcut.clone();
         let owner = owner(&shortcut.plugin);
         self.hotkeys
             .bind(&owner, &shortcut.command, &shortcut.key, move || {
-                pressed(&plugin, &command);
+                press.down(&held);
             })
     }
 }

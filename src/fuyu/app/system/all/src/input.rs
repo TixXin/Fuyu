@@ -4,10 +4,14 @@ use app_kernel::{Kernel, Listed};
 #[cfg(target_os = "macos")]
 use app_system_base::main_thread::MainThread;
 use app_system_base::{poll::Poller, reply::owner};
-use app_system_input::hotkey::{
-    HotkeyService, Hotkeys, Keyboard, OnShortcut, Shortcut, Shortcuts, System,
+use app_system_desktop::apps::{self, Programs};
+use app_system_input::{
+    hotkey::{
+        HotkeyService, Hotkeys, Keyboard, OnCommandPress, OnShortcut, Shortcut, Shortcuts, System,
+    },
+    selection::{self, Selections, SelectionsService},
 };
-use fuyu_system_input::hotkey::HotkeyV1;
+use fuyu_system_input::{hotkey::HotkeyV1, selection::SelectionV1};
 
 pub fn shortcuts(commands: Vec<Listed>) -> Vec<Shortcut> {
     let held = commands.into_iter().filter(|listed| listed.holds_key);
@@ -16,6 +20,8 @@ pub fn shortcuts(commands: Vec<Listed>) -> Vec<Shortcut> {
             plugin: listed.plugin.to_string(),
             command: listed.command.id,
             key: listed.key?,
+            only_in: listed.command.only_in,
+            takes_selection: listed.command.takes_selection,
         })
     })
     .collect()
@@ -42,7 +48,22 @@ fn register(
 ) -> Result<Shortcuts, String> {
     let hotkeys = Arc::new(Hotkeys::new(keyboard, poller));
     let released = Arc::clone(&hotkeys);
-    let shortcuts = Shortcuts::new(Arc::clone(&hotkeys), pressed);
+    let selections = Arc::new(Selections::new(selection::System::new(Arc::new(|_| {}))));
+    let taker = Arc::clone(&selections);
+    let press = OnCommandPress {
+        front: Arc::new(|| apps::System.front()),
+        select: Arc::new(move || taker.get()),
+        then: pressed,
+    };
+    let shortcuts = Shortcuts::new(Arc::clone(&hotkeys), press);
+    kernel.system(
+        "selection",
+        |_| {},
+        move |ctx| {
+            ctx.provide::<SelectionV1>(Arc::new(SelectionsService(selections)));
+            Ok(())
+        },
+    )?;
     kernel.system(
         "hotkey",
         move |plugin| released.release(plugin),
