@@ -1,6 +1,6 @@
 use std::thread;
 
-use fuyu_api::{BoxFuture, Caller, Failure};
+use fuyu_system_base::{BoxFuture, Caller, Failure};
 
 use crate::{Error, Result, oneshot};
 

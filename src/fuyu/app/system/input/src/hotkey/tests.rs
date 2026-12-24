@@ -1,6 +1,6 @@
 use std::thread;
 
-use app_system_base::events::Recorder as Seen;
+use app_system_base::flow::{Heard, begin};
 use serde_json::{Value, json};
 
 use super::*;
@@ -67,10 +67,48 @@ impl Fake {
     }
 }
 
-fn hotkeys() -> (Hotkeys, Fake, Arc<Seen>) {
+struct Seen {
+    heard: Vec<(&'static str, &'static str, Heard)>,
+    _flows: Vec<Flow>,
+}
+
+impl Seen {
+    fn take(&self) -> Vec<(String, String, Value)> {
+        self.heard
+            .iter()
+            .flat_map(|(owner, name, heard)| {
+                heard
+                    .take()
+                    .into_iter()
+                    .map(|body| event(owner, name, body))
+            })
+            .collect()
+    }
+}
+
+fn hotkeys() -> (Hotkeys, Fake, Seen) {
     let fake = Fake::default();
-    let seen = Arc::new(Seen::default());
-    let hotkeys = Hotkeys::new(Arc::new(fake.clone()), seen.clone(), Poller::default());
+    let hotkeys = Hotkeys::new(Arc::new(fake.clone()), Poller::default());
+    let mut heard = Vec::new();
+    let mut flows = Vec::new();
+    for owner in ["a", "b"] {
+        let (pressed, released, recorded) = (Heard::default(), Heard::default(), Heard::default());
+        flows.push(hotkeys.pressed(owner, pressed.out()));
+        flows.push(hotkeys.released(owner, released.out()));
+        flows.push(hotkeys.recorded(owner, recorded.out()));
+        heard.extend([
+            (owner, "pressed", pressed),
+            (owner, "released", released),
+            (owner, "recorded", recorded),
+        ]);
+    }
+    for flow in &mut flows {
+        assert!(begin(flow).is_pending());
+    }
+    let seen = Seen {
+        heard,
+        _flows: flows,
+    };
     (hotkeys, fake, seen)
 }
 
@@ -86,13 +124,6 @@ fn register(hotkeys: &Hotkeys, owner: &str, id: &str, accelerator: &str) -> Opti
         .map(|error| error.code)
 }
 
-fn events(seen: &Seen) -> Vec<(String, String, Value)> {
-    seen.take()
-        .into_iter()
-        .map(|seen| (seen.owner, seen.event, seen.body))
-        .collect()
-}
-
 fn event(owner: &str, name: &str, body: Value) -> (String, String, Value) {
     (owner.into(), name.into(), body)
 }
@@ -104,7 +135,7 @@ fn a_registered_shortcut_reports_both_edges_to_its_owner() {
     fake.press("Ctrl+Alt+T", Press::Down);
     fake.press("Ctrl+Alt+T", Press::Up);
     assert_eq!(
-        events(&seen),
+        seen.take(),
         [
             event("a", "pressed", json!({"id": "open"})),
             event("a", "released", json!({"id": "open"})),
@@ -201,7 +232,7 @@ fn escape_can_be_grabbed_by_one_at_a_time() {
     assert_eq!(grab("a", "esc"), None);
     assert_eq!(grab("b", "esc"), Some(Code::Busy));
     fake.press("Esc", Press::Down);
-    assert_eq!(events(&seen), [event("a", "pressed", json!({"id": "esc"}))]);
+    assert_eq!(seen.take(), [event("a", "pressed", json!({"id": "esc"}))]);
     hotkeys.release("a");
     assert_eq!(grab("b", "esc"), None);
 }
@@ -251,26 +282,26 @@ fn recording_ends_with_exactly_one_answer() {
     let done = lock(&fake.0).recording.clone().expect("recording");
     done(Accelerator::parse("Ctrl+K"));
     done(Accelerator::parse("Ctrl+L"));
-    assert_eq!(events(&seen), [recorded("a", json!("Ctrl+K"))]);
+    assert_eq!(seen.take(), [recorded("a", json!("Ctrl+K"))]);
     assert!(lock(&fake.0).recording.is_none());
 
     hotkeys.record("a").unwrap();
     hotkeys.record("b").unwrap();
-    assert_eq!(events(&seen), [recorded("a", Value::Null)]);
+    assert_eq!(seen.take(), [recorded("a", Value::Null)]);
     hotkeys.stop_recording("a").unwrap();
-    assert!(events(&seen).is_empty());
+    assert!(seen.take().is_empty());
     hotkeys.stop_recording("b").unwrap();
-    assert_eq!(events(&seen), [recorded("b", Value::Null)]);
+    assert_eq!(seen.take(), [recorded("b", Value::Null)]);
 
     hotkeys.record("a").unwrap();
     hotkeys.release("a");
-    assert!(events(&seen).is_empty());
+    assert!(seen.take().is_empty());
     assert!(lock(&fake.0).recording.is_none());
 
     lock(&fake.0).cannot_record = true;
     let refused = hotkeys.record("a").unwrap_err();
     assert_eq!(refused.code, Code::Unsupported);
-    assert!(events(&seen).is_empty());
+    assert!(seen.take().is_empty());
 }
 
 #[test]
@@ -285,7 +316,7 @@ fn recording_gives_up_after_its_limit() {
         thread::sleep(Duration::from_millis(10));
     }
     assert_eq!(
-        events(&seen),
+        seen.take(),
         [event("a", "recorded", json!({"accelerator": null}))]
     );
 }

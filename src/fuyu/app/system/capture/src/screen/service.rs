@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use app_system_base::contract::{BoxFuture, Caller, Failure};
 use app_system_base::reply::{in_background, reply};
-use fuyu_api::{BoxFuture, Caller, Failure};
 use fuyu_system_capture::screen::{Brightness, Displays, Screen as Contract, SetBrightness};
 
 use super::Screens;

@@ -22,7 +22,6 @@ mod mac;
 #[cfg(target_os = "macos")]
 pub use mac::System;
 
-use serde_json::Value;
 use std::{
     path::Path,
     sync::{
@@ -32,14 +31,16 @@ use std::{
 };
 
 use app_system_base::{
-    Error, Result, events::Events, fanout::Fanout, owned::Owned, path::from_slash,
+    Error, Result,
+    contract::Out,
+    flow::{Flow, Latest, hold},
+    owned::Owned,
+    path::from_slash,
     subscription::Subscription,
 };
-use fuyu_system_sound::audio::{MAX_ID, MAX_PLAYING, Mute, Play, SERVICE, SetVolume, Stop, Volume};
+use fuyu_system_sound::audio::{MAX_ID, MAX_PLAYING, Mute, Play, SetVolume, Stop, Volume};
 
 pub use service::AudioService;
-
-const STATE: &str = "volume";
 
 pub type Report = Box<dyn FnMut(Volume) + Send>;
 pub type Finished = Box<dyn FnOnce() + Send>;
@@ -65,17 +66,15 @@ struct Playing {
 
 pub struct Audio {
     device: Arc<dyn Device>,
-    volume: Fanout,
     playing: Arc<Owned<Playing>>,
     generations: AtomicU64,
     changing: Mutex<()>,
 }
 
 impl Audio {
-    pub fn new(device: Arc<dyn Device>, events: Arc<dyn Events>) -> Self {
+    pub fn new(device: Arc<dyn Device>) -> Self {
         Self {
             device,
-            volume: Fanout::new(SERVICE, events),
             playing: Arc::new(Owned::default()),
             generations: AtomicU64::new(0),
             changing: Mutex::new(()),
@@ -105,20 +104,15 @@ impl Audio {
         self.device.set_muted(request.muted)
     }
 
-    pub fn subscribe(&self, owner: &str) -> Result<Subscription> {
+    pub fn watch(&self, out: Out<Volume>) -> Flow {
         let device = Arc::clone(&self.device);
-        self.volume.subscribe_state(
-            owner,
-            STATE,
-            || self.device.read().ok().and_then(published),
-            move |outlet| {
-                device.watch(Box::new(move |now| {
-                    if let Some(body) = published(now) {
-                        outlet.publish(STATE, body);
-                    }
-                }))
-            },
-        )
+        hold(move || {
+            let latest = Latest::new(out);
+            let heard = Arc::clone(&latest);
+            let watch = device.watch(Box::new(move |now| heard.publish(published(now))))?;
+            latest.publish_with(|| device.read().ok().map(published));
+            Ok(watch)
+        })
     }
 
     pub fn play(&self, owner: &str, request: Play) -> Result<()> {
@@ -179,9 +173,9 @@ impl Audio {
     }
 }
 
-fn published(volume: Volume) -> Option<Value> {
+fn published(volume: Volume) -> Volume {
     let level = rule::percent(volume.level) as f32 / 100.0;
-    serde_json::to_value(Volume { level, ..volume }).ok()
+    Volume { level, ..volume }
 }
 
 fn forget(playing: &Owned<Playing>, owner: &str, id: &str, generation: u64) {

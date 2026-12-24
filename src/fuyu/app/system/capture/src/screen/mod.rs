@@ -28,19 +28,13 @@ use std::{
 
 use app_system_base::{
     Error, Result,
-    events::Events,
-    fanout::{Fanout, Outlet},
+    contract::Out,
+    flow::{Flow, Latest, hold},
     subscription::Subscription,
 };
-use fuyu_system_capture::screen::{
-    Brightness, BrightnessState, Display, Displays, SERVICE, SetBrightness,
-};
-use serde_json::Value;
+use fuyu_system_capture::screen::{Brightness, BrightnessState, Display, Displays, SetBrightness};
 
 pub use service::ScreenService;
-
-const DISPLAYS: &str = "displays";
-const BRIGHTNESS: &str = "brightness";
 
 pub type Reader = Box<dyn FnMut() -> Result<Brightness>>;
 pub type Changed = Box<dyn Fn() + Send + Sync>;
@@ -54,17 +48,13 @@ pub trait Monitors: Send + Sync {
 
 pub struct Screens {
     monitors: Arc<dyn Monitors>,
-    displays: Fanout,
-    brightness: Fanout,
     setting: Mutex<()>,
 }
 
 impl Screens {
-    pub fn new(monitors: Arc<dyn Monitors>, events: Arc<dyn Events>) -> Self {
+    pub fn new(monitors: Arc<dyn Monitors>) -> Self {
         Self {
             monitors,
-            displays: Fanout::new(SERVICE, Arc::clone(&events)),
-            brightness: Fanout::new(SERVICE, events),
             setting: Mutex::new(()),
         }
     }
@@ -86,48 +76,40 @@ impl Screens {
         self.monitors.set_brightness(request.level.clamp(0.0, 1.0))
     }
 
-    pub fn watch_displays(&self, owner: &str) -> Result<Subscription> {
+    pub fn watch_displays(&self, out: Out<Displays>) -> Flow {
         let monitors = Arc::clone(&self.monitors);
-        let current = || self.displays().ok().and_then(json);
-        self.displays
-            .subscribe_state(owner, DISPLAYS, current, move |outlet| {
-                let reader = Arc::clone(&monitors);
-                monitors.watch_displays(Box::new(move || {
-                    let body = reader
-                        .displays()
-                        .ok()
-                        .and_then(|displays| json(Displays { displays }));
-                    if let Some(body) = body {
-                        outlet.publish(DISPLAYS, body);
-                    }
-                }))
-            })
+        hold(move || {
+            let latest = Latest::new(out);
+            let heard = Arc::clone(&latest);
+            let reader = Arc::clone(&monitors);
+            let watch = monitors.watch_displays(Box::new(move || {
+                heard.publish_with(|| read_displays(reader.as_ref()));
+            }))?;
+            latest.publish_with(|| read_displays(monitors.as_ref()));
+            Ok(watch)
+        })
     }
 
-    pub fn watch_brightness(&self, owner: &str) -> Result<Subscription> {
+    pub fn watch_brightness(&self, out: Out<BrightnessState>) -> Flow {
         let monitors = Arc::clone(&self.monitors);
-        self.brightness.subscribe_state(
-            owner,
-            BRIGHTNESS,
-            || None,
-            move |outlet| {
-                let (stop, stopped) = mpsc::channel::<()>();
-                let thread = thread::Builder::new()
-                    .name("fuyu-brightness".into())
-                    .spawn(move || follow(monitors.as_ref(), &stopped, &outlet))
-                    .map_err(|error| Error::failed(error.to_string()))?;
-                Ok(Subscription::new(move || {
-                    drop(stop);
-                    if thread.thread().id() != thread::current().id() {
-                        let _ = thread.join();
-                    }
-                }))
-            },
-        )
+        hold(move || {
+            let (stop, stopped) = mpsc::channel::<()>();
+            let latest = Latest::new(out);
+            thread::Builder::new()
+                .name("fuyu-brightness".into())
+                .spawn(move || follow(monitors.as_ref(), &stopped, &latest))
+                .map_err(|error| Error::failed(error.to_string()))?;
+            Ok(Subscription::new(move || drop(stop)))
+        })
     }
 }
 
-fn follow(monitors: &dyn Monitors, stopped: &Receiver<()>, outlet: &Outlet) {
+fn read_displays(monitors: &dyn Monitors) -> Option<Displays> {
+    let displays = monitors.displays().ok()?;
+    Some(Displays { displays })
+}
+
+fn follow(monitors: &dyn Monitors, stopped: &Receiver<()>, latest: &Latest<BrightnessState>) {
     let mut reader = monitors.open_reader();
     let mut last = None;
     let mut unchanged_since = Instant::now();
@@ -143,9 +125,7 @@ fn follow(monitors: &dyn Monitors, stopped: &Receiver<()>, outlet: &Outlet) {
                 problem: Some(error.message.clone()),
             },
         };
-        if let Some(body) = json(state) {
-            outlet.publish(BRIGHTNESS, body);
-        }
+        latest.publish(state);
         let level = reading.as_ref().ok().map(|now| now.level);
         if std::mem::replace(&mut last, level) != level {
             unchanged_since = Instant::now();
@@ -166,10 +146,6 @@ fn shown(brightness: Brightness) -> Brightness {
         level,
         ..brightness
     }
-}
-
-fn json(value: impl serde::Serialize) -> Option<Value> {
-    serde_json::to_value(value).ok()
 }
 
 #[cfg(test)]

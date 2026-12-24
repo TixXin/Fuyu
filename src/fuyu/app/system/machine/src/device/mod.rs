@@ -17,10 +17,13 @@ use std::{
 };
 
 use app_system_base::{
-    Result, events::Events, fanout::Fanout, poll::Poller, subscription::Subscription,
+    Result,
+    contract::Out,
+    flow::{Flow, Latest, hold},
+    poll::Poller,
+    subscription::Subscription,
 };
-use fuyu_system_machine::device::{InUse, LockState, SERVICE};
-use serde_json::Value;
+use fuyu_system_machine::device::{InUse, LockState, SetLock};
 
 pub use service::DeviceService;
 
@@ -32,48 +35,20 @@ pub trait Sensors: Send + Sync {
     fn in_use(&self) -> Result<InUse>;
     fn caps_lock(&self) -> bool;
     fn num_lock(&self) -> bool;
+    fn set_caps_lock(&self, on: bool) -> Result<()>;
     fn watch_in_use(&self, report: Report) -> Result<Subscription>;
 }
 
-#[derive(Clone, Copy)]
-enum Key {
-    Caps,
-    Num,
-}
-
-impl Key {
-    fn state(self) -> &'static str {
-        match self {
-            Self::Caps => "caps_lock",
-            Self::Num => "num_lock",
-        }
-    }
-
-    fn read(self, sensors: &dyn Sensors) -> bool {
-        match self {
-            Self::Caps => sensors.caps_lock(),
-            Self::Num => sensors.num_lock(),
-        }
-    }
-}
+type Read = fn(&dyn Sensors) -> bool;
 
 pub struct Devices {
     sensors: Arc<dyn Sensors>,
     poller: Poller,
-    in_use: Fanout,
-    caps: Fanout,
-    num: Fanout,
 }
 
 impl Devices {
-    pub fn new(sensors: Arc<dyn Sensors>, events: Arc<dyn Events>, poller: Poller) -> Self {
-        Self {
-            sensors,
-            poller,
-            in_use: Fanout::new(SERVICE, Arc::clone(&events)),
-            caps: Fanout::new(SERVICE, Arc::clone(&events)),
-            num: Fanout::new(SERVICE, events),
-        }
+    pub fn new(sensors: Arc<dyn Sensors>, poller: Poller) -> Self {
+        Self { sensors, poller }
     }
 
     pub fn in_use(&self) -> Result<InUse> {
@@ -88,62 +63,62 @@ impl Devices {
         unchanged(self.sensors.num_lock())
     }
 
-    pub fn watch_in_use(&self, owner: &str) -> Result<Subscription> {
-        const STATE: &str = "in_use";
+    pub fn set_caps_lock(&self, request: SetLock) -> Result<()> {
+        self.sensors.set_caps_lock(request.on)
+    }
+
+    pub fn watch_in_use(&self, out: Out<InUse>) -> Flow {
         let sensors = Arc::clone(&self.sensors);
-        self.in_use.subscribe_state(
-            owner,
-            STATE,
-            || self.sensors.in_use().ok().and_then(json),
-            move |outlet| {
-                sensors.watch_in_use(Box::new(move |now| {
-                    if let Some(body) = json(now) {
-                        outlet.publish(STATE, body);
-                    }
-                }))
-            },
-        )
-    }
-
-    pub fn watch_caps_lock(&self, owner: &str) -> Result<Subscription> {
-        self.watch_key(&self.caps, Key::Caps, owner)
-    }
-
-    pub fn watch_num_lock(&self, owner: &str) -> Result<Subscription> {
-        self.watch_key(&self.num, Key::Num, owner)
-    }
-
-    fn watch_key(&self, fanout: &Fanout, key: Key, owner: &str) -> Result<Subscription> {
-        let sensors = Arc::clone(&self.sensors);
-        let poller = self.poller.clone();
-        let current = || json(unchanged(key.read(&*self.sensors)));
-        fanout.subscribe_state(owner, key.state(), current, move |outlet| {
-            let mut toggle = rule::Toggle::default();
-            toggle.update(key.read(&*sensors), Duration::ZERO);
-            let mut last = Instant::now();
-            Ok(poller.add(LOCK_POLL, move || {
-                let now = Instant::now();
-                let gap = now.duration_since(std::mem::replace(&mut last, now));
-                if let Some((on, cause)) = toggle.update(key.read(&*sensors), gap)
-                    && let Some(body) = json(LockState {
-                        on,
-                        cause: Some(cause),
-                    })
-                {
-                    outlet.publish(key.state(), body);
-                }
-                Some(LOCK_POLL)
-            }))
+        hold(move || {
+            let latest = Latest::new(out);
+            let heard = Arc::clone(&latest);
+            let watch = sensors.watch_in_use(Box::new(move |now| heard.publish(now)))?;
+            latest.publish_with(|| sensors.in_use().ok());
+            Ok(watch)
         })
     }
+
+    pub fn watch_caps_lock(&self, out: Out<LockState>) -> Flow {
+        self.watch_key(|sensors| sensors.caps_lock(), out)
+    }
+
+    pub fn watch_num_lock(&self, out: Out<LockState>) -> Flow {
+        self.watch_key(|sensors| sensors.num_lock(), out)
+    }
+
+    fn watch_key(&self, read: Read, out: Out<LockState>) -> Flow {
+        let sensors = Arc::clone(&self.sensors);
+        let poller = self.poller.clone();
+        hold(move || Ok(follow(sensors, &poller, read, out)))
+    }
+}
+
+fn follow(
+    sensors: Arc<dyn Sensors>,
+    poller: &Poller,
+    read: Read,
+    out: Out<LockState>,
+) -> Subscription {
+    let mut toggle = rule::Toggle::default();
+    let first = read(sensors.as_ref());
+    toggle.update(first, Duration::ZERO);
+    let _ = out.send(&unchanged(first));
+    let mut last = Instant::now();
+    poller.add(LOCK_POLL, move || {
+        let now = Instant::now();
+        let gap = now.duration_since(std::mem::replace(&mut last, now));
+        if let Some((on, cause)) = toggle.update(read(sensors.as_ref()), gap) {
+            let _ = out.send(&LockState {
+                on,
+                cause: Some(cause),
+            });
+        }
+        Some(LOCK_POLL)
+    })
 }
 
 fn unchanged(on: bool) -> LockState {
     LockState { on, cause: None }
-}
-
-fn json(value: impl serde::Serialize) -> Option<Value> {
-    serde_json::to_value(value).ok()
 }
 
 #[cfg(test)]

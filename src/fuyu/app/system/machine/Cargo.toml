@@ -8,10 +8,7 @@ publish = false
 
 [dependencies]
 app-system-base.workspace = true
-fuyu-api.workspace = true
 fuyu-system-machine.workspace = true
-serde.workspace = true
-serde_json.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
@@ -23,3 +20,6 @@ windows = { workspace = true, features = [
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_WindowsAndMessaging",
 ] }
+
+[dev-dependencies]
+serde_json.workspace = true

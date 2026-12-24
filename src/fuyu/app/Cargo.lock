@@ -317,10 +317,8 @@ name = "app-system-capture"
 version = "0.1.0"
 dependencies = [
  "app-system-base",
- "fuyu-api",
  "fuyu-system-capture",
  "libc",
- "serde",
  "serde_json",
  "windows",
 ]
@@ -341,8 +339,8 @@ name = "app-system-desktop"
 version = "0.1.0"
 dependencies = [
  "app-system-base",
- "fuyu-api",
  "fuyu-system-desktop",
+ "serde_json",
  "windows",
 ]
 
@@ -355,7 +353,6 @@ name = "app-system-input"
 version = "0.1.0"
 dependencies = [
  "app-system-base",
- "fuyu-api",
  "fuyu-system-input",
  "global-hotkey",
  "serde_json",
@@ -379,9 +376,7 @@ name = "app-system-machine"
 version = "0.1.0"
 dependencies = [
  "app-system-base",
- "fuyu-api",
  "fuyu-system-machine",
- "serde",
  "serde_json",
  "windows",
 ]
@@ -405,7 +400,6 @@ name = "app-system-sound"
 version = "0.1.0"
 dependencies = [
  "app-system-base",
- "fuyu-api",
  "fuyu-system-sound",
  "objc2 0.6.5",
  "objc2-core-audio",

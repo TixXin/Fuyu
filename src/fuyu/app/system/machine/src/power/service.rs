@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use app_system_base::contract::{BoxFuture, Caller, Failure};
 use app_system_base::reply::reply;
-use fuyu_api::{BoxFuture, Caller, Failure};
 use fuyu_system_machine::power::{Locked, Power as Contract};
 
 use super::PowerEvents;

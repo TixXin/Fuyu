@@ -1,5 +1,5 @@
 use std::{
-    ffi::c_void,
+    ffi::{c_char, c_void},
     sync::mpsc::{self, RecvTimeoutError},
     thread,
     time::Duration,
@@ -225,6 +225,43 @@ fn read_in_use() -> InUse {
 
 pub struct System;
 
+#[link(name = "IOKit", kind = "framework")]
+unsafe extern "C" {
+    fn IOServiceMatching(name: *const c_char) -> *mut c_void;
+    fn IOServiceGetMatchingService(main_port: u32, matching: *mut c_void) -> u32;
+    fn IOServiceOpen(service: u32, task: u32, kind: u32, connection: *mut u32) -> i32;
+    fn IOServiceClose(connection: u32) -> i32;
+    fn IOObjectRelease(object: u32) -> i32;
+    fn IOHIDSetModifierLockState(connection: u32, selector: i32, on: bool) -> i32;
+    static mach_task_self_: u32;
+}
+
+const HID_PARAM_CONNECT: u32 = 1;
+const HID_CAPS_LOCK_STATE: i32 = 1;
+
+fn set_modifier_lock(on: bool) -> Result<()> {
+    let failed = || Error::failed("macOS did not switch caps lock");
+    unsafe {
+        let matching = IOServiceMatching(c"IOHIDSystem".as_ptr());
+        if matching.is_null() {
+            return Err(failed());
+        }
+        let service = IOServiceGetMatchingService(0, matching);
+        if service == 0 {
+            return Err(failed());
+        }
+        let mut connection = 0;
+        let opened = IOServiceOpen(service, mach_task_self_, HID_PARAM_CONNECT, &mut connection);
+        IOObjectRelease(service);
+        if opened != 0 {
+            return Err(failed());
+        }
+        let result = IOHIDSetModifierLockState(connection, HID_CAPS_LOCK_STATE, on);
+        IOServiceClose(connection);
+        (result == 0).then_some(()).ok_or_else(failed)
+    }
+}
+
 impl Sensors for System {
     fn in_use(&self) -> Result<InUse> {
         Ok(read_in_use())
@@ -236,6 +273,10 @@ impl Sensors for System {
 
     fn num_lock(&self) -> bool {
         false
+    }
+
+    fn set_caps_lock(&self, on: bool) -> Result<()> {
+        set_modifier_lock(on)
     }
 
     fn watch_in_use(&self, mut report: Report) -> Result<Subscription> {

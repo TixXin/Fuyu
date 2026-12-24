@@ -40,6 +40,9 @@ service! {
     pub trait Accessibility as AccessibilityV1 = "accessibility/v1" {
         /// The focused control. Fails with `not-found` when nothing has the focus.
         async fn focused(()) -> Focused;
+        /// Sent again when the focus moves or the control starts or stops hiding what is typed;
+        /// none when nothing has the focus.
+        state focused -> Option<Focused>;
     }
 }
 

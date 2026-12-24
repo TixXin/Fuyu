@@ -3,7 +3,7 @@ use std::ffi::{CStr, c_char, c_void};
 use app_system_base::{Error, Result};
 use fuyu_system_desktop::accessibility::{Focused, Kind};
 
-use super::Focus;
+use super::{Focus, Reader};
 
 const UTF8: u32 = 0x0800_0100;
 const TIMEOUT_SECONDS: f32 = 0.5;
@@ -80,23 +80,27 @@ fn kind(role: &str) -> Kind {
 pub struct System;
 
 impl Focus for System {
-    fn focused(&self) -> Result<Focused> {
-        if unsafe { AXIsProcessTrusted() } == 0 {
-            return Err(Error::os_permission(
-                "accessibility",
-                "allow Fuyu under Privacy & Security, Accessibility",
-            ));
-        }
-        let system = Held(unsafe { AXUIElementCreateSystemWide() });
-        unsafe { AXUIElementSetMessagingTimeout(system.0, TIMEOUT_SECONDS) };
-        let element = attribute(&system, c"AXFocusedUIElement")
-            .ok_or_else(|| Error::not_found("nothing has the focus"))?;
-        let mut process = 0i32;
-        unsafe { AXUIElementGetPid(element.0, &mut process) };
-        Ok(Focused {
-            kind: kind(&text(&element, c"AXRole")),
-            password: text(&element, c"AXSubrole") == "AXSecureTextField",
-            own: process as u32 == std::process::id(),
-        })
+    fn open_reader(&self) -> Reader {
+        Box::new(read_focused)
     }
+}
+
+fn read_focused() -> Result<Focused> {
+    if unsafe { AXIsProcessTrusted() } == 0 {
+        return Err(Error::os_permission(
+            "accessibility",
+            "allow Fuyu under Privacy & Security, Accessibility",
+        ));
+    }
+    let system = Held(unsafe { AXUIElementCreateSystemWide() });
+    unsafe { AXUIElementSetMessagingTimeout(system.0, TIMEOUT_SECONDS) };
+    let element = attribute(&system, c"AXFocusedUIElement")
+        .ok_or_else(|| Error::not_found("nothing has the focus"))?;
+    let mut process = 0i32;
+    unsafe { AXUIElementGetPid(element.0, &mut process) };
+    Ok(Focused {
+        kind: kind(&text(&element, c"AXRole")),
+        password: text(&element, c"AXSubrole") == "AXSecureTextField",
+        own: process as u32 == std::process::id(),
+    })
 }

@@ -3,9 +3,12 @@ use std::{
     time::Duration,
 };
 
-use app_system_base::{Code, events::Recorder};
+use app_system_base::{
+    Code,
+    flow::{Heard, begin},
+};
 use fuyu_system_capture::screen::Rect;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::*;
 
@@ -63,10 +66,8 @@ impl Monitors for Fake {
     }
 }
 
-fn screens(fake: &Fake) -> (Screens, Arc<Recorder>) {
-    let recorder = Arc::new(Recorder::default());
-    let screens = Screens::new(Arc::new(fake.clone()), recorder.clone());
-    (screens, recorder)
+fn screens(fake: &Fake) -> Screens {
+    Screens::new(Arc::new(fake.clone()))
 }
 
 fn display(width: i32) -> Display {
@@ -85,9 +86,9 @@ fn display(width: i32) -> Display {
     }
 }
 
-fn wait_for(recorder: &Recorder) -> Vec<Value> {
+fn wait_for(heard: &Heard) -> Vec<Value> {
     for _ in 0..500 {
-        let seen: Vec<Value> = recorder.take().into_iter().map(|seen| seen.body).collect();
+        let seen = heard.take();
         if !seen.is_empty() {
             return seen;
         }
@@ -96,10 +97,20 @@ fn wait_for(recorder: &Recorder) -> Vec<Value> {
     Vec::new()
 }
 
+fn stopped(fake: &Fake) -> bool {
+    for _ in 0..500 {
+        if Arc::strong_count(&fake.0) == 2 {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    false
+}
+
 #[test]
 fn brightness_is_read_and_set_and_says_why_it_cannot_be() {
     let fake = Fake::default();
-    let (screens, _) = screens(&fake);
+    let screens = screens(&fake);
     assert_eq!(screens.brightness().unwrap_err().code, Code::Unsupported);
     let set = |level| screens.set_brightness(SetBrightness { level });
     assert_eq!(set(0.5).unwrap_err().code, Code::Unsupported);
@@ -110,49 +121,52 @@ fn brightness_is_read_and_set_and_says_why_it_cannot_be() {
 }
 
 #[test]
-fn brightness_subscribers_hear_changes_and_the_thread_stops_with_them() {
+fn brightness_changes_are_passed_on_and_the_thread_stops_with_the_flow() {
     let fake = Fake::default();
     fake.state().level = Some(0.4);
-    let (screens, recorder) = screens(&fake);
-    let subscription = screens.watch_brightness("a").unwrap();
+    let screens = screens(&fake);
+    let heard = Heard::default();
+    let mut flow = screens.watch_brightness(heard.out());
+    assert!(begin(&mut flow).is_pending());
     let reading = |level: f64| json!({"now": {"level": level, "settable": true}, "problem": null});
-    assert_eq!(wait_for(&recorder), [reading(f64::from(0.4f32))]);
+    assert_eq!(wait_for(&heard), [reading(0.4)]);
     fake.state().level = Some(0.75);
-    assert_eq!(wait_for(&recorder), [reading(0.75)]);
-    let second = screens.watch_brightness("b").unwrap();
-    assert_eq!(wait_for(&recorder), [reading(0.75)]);
-    drop((subscription, second));
-    assert_eq!(Arc::strong_count(&fake.0), 2);
+    assert_eq!(wait_for(&heard), [reading(0.75)]);
+    drop(flow);
+    assert!(stopped(&fake), "the thread did not stop");
 }
 
 #[test]
 fn an_unreadable_brightness_is_reported_with_its_reason() {
     let fake = Fake::default();
-    let (screens, recorder) = screens(&fake);
-    let subscription = screens.watch_brightness("a").unwrap();
+    let screens = screens(&fake);
+    let heard = Heard::default();
+    let mut flow = screens.watch_brightness(heard.out());
+    assert!(begin(&mut flow).is_pending());
     assert_eq!(
-        wait_for(&recorder),
+        wait_for(&heard),
         [json!({"now": null, "problem": "no brightness here"})]
     );
-    drop(subscription);
 }
 
 #[test]
 fn display_changes_are_sent_once() {
     let fake = Fake::default();
     fake.state().displays = vec![display(1920)];
-    let (screens, recorder) = screens(&fake);
-    let subscription = screens.watch_displays("a").unwrap();
-    assert_eq!(wait_for(&recorder).len(), 1);
+    let screens = screens(&fake);
+    let heard = Heard::default();
+    let mut flow = screens.watch_displays(heard.out());
+    assert!(begin(&mut flow).is_pending());
+    assert_eq!(heard.take().len(), 1);
     let changed = fake.state().changed.take().expect("watching");
     changed();
-    assert!(recorder.take().is_empty());
+    assert!(heard.take().is_empty());
     fake.state().displays.push(display(2560));
     changed();
-    assert_eq!(wait_for(&recorder).len(), 1);
+    assert_eq!(heard.take().len(), 1);
     assert_eq!(screens.displays().map(|all| all.displays.len()), Ok(2));
     fake.state().changed = Some(changed);
-    drop(subscription);
+    drop(flow);
     assert!(fake.state().changed.is_none());
 }
 

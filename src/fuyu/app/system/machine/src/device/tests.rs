@@ -3,8 +3,11 @@ use std::{
     thread,
 };
 
-use app_system_base::{Code, Error, events::Recorder};
-use serde_json::json;
+use app_system_base::{
+    Code, Error,
+    flow::{Heard, begin},
+};
+use serde_json::{Value, json};
 
 use super::*;
 
@@ -43,6 +46,15 @@ impl Sensors for Fake {
         self.state().num
     }
 
+    fn set_caps_lock(&self, on: bool) -> Result<()> {
+        let mut state = self.state();
+        if state.refuse {
+            return Err(Error::failed("Windows did not take the key"));
+        }
+        state.caps = on;
+        Ok(())
+    }
+
     fn watch_in_use(&self, report: Report) -> Result<Subscription> {
         let mut state = self.state();
         if state.refuse {
@@ -57,11 +69,10 @@ impl Sensors for Fake {
     }
 }
 
-fn devices(fake: &Fake) -> (Devices, Arc<Recorder>, Poller) {
-    let recorder = Arc::new(Recorder::default());
+fn devices(fake: &Fake) -> (Devices, Poller) {
     let poller = Poller::default();
-    let devices = Devices::new(Arc::new(fake.clone()), recorder.clone(), poller.clone());
-    (devices, recorder, poller)
+    let devices = Devices::new(Arc::new(fake.clone()), poller.clone());
+    (devices, poller)
 }
 
 fn zoom() -> InUse {
@@ -71,13 +82,9 @@ fn zoom() -> InUse {
     }
 }
 
-fn bodies(recorder: &Recorder) -> Vec<Value> {
-    recorder.take().into_iter().map(|seen| seen.body).collect()
-}
-
-fn wait_for(recorder: &Recorder) -> Vec<Value> {
+fn wait_for(heard: &Heard) -> Vec<Value> {
     for _ in 0..500 {
-        let seen = bodies(recorder);
+        let seen = heard.take();
         if !seen.is_empty() {
             return seen;
         }
@@ -89,51 +96,60 @@ fn wait_for(recorder: &Recorder) -> Vec<Value> {
 #[test]
 fn readings_are_passed_on_and_failures_keep_their_code() {
     let fake = Fake::default();
-    let (devices, _, _) = devices(&fake);
+    let (devices, _) = devices(&fake);
     fake.state().caps = true;
     assert_eq!(devices.caps_lock(), unchanged(true));
     assert_eq!(devices.num_lock(), unchanged(false));
     assert_eq!(devices.in_use(), Ok(InUse::default()));
+    devices.set_caps_lock(SetLock { on: false }).unwrap();
+    assert_eq!(devices.caps_lock(), unchanged(false));
     fake.state().refuse = true;
     assert_eq!(devices.in_use().unwrap_err().code, Code::Unsupported);
-    let failed = devices.watch_in_use("a");
-    assert_eq!(
-        failed.err().map(|error| error.code),
-        Some(Code::Unsupported)
-    );
+    let refused = devices.set_caps_lock(SetLock { on: true });
+    assert_eq!(refused.unwrap_err().code, Code::Failed);
+    let mut failed = devices.watch_in_use(Heard::default().out());
+    let std::task::Poll::Ready(Err(failure)) = begin(&mut failed) else {
+        panic!("not answered");
+    };
+    assert_eq!(failure.code, Code::Unsupported.as_str());
 }
 
 #[test]
-fn camera_and_microphone_changes_reach_subscribers_once() {
+fn camera_and_microphone_changes_are_passed_on_once() {
     let fake = Fake::default();
-    let (devices, recorder, _) = devices(&fake);
-    let subscription = devices.watch_in_use("a").unwrap();
-    assert_eq!(bodies(&recorder), [json!({"camera": [], "microphone": []})]);
+    let (devices, _) = devices(&fake);
+    let heard = Heard::default();
+    let mut flow = devices.watch_in_use(heard.out());
+    assert!(begin(&mut flow).is_pending());
+    assert_eq!(heard.take(), [json!({"camera": [], "microphone": []})]);
     let mut report = fake.state().report.take().expect("watching");
     report(zoom());
     report(zoom());
     assert_eq!(
-        bodies(&recorder),
+        heard.take(),
         [json!({"camera": ["Zoom"], "microphone": []})]
     );
     fake.state().report = Some(report);
-    drop(subscription);
+    drop(flow);
     assert!(fake.state().report.is_none());
 }
 
 #[test]
 fn a_lock_key_is_polled_only_while_someone_listens() {
     let fake = Fake::default();
-    let (devices, recorder, poller) = devices(&fake);
+    let (devices, poller) = devices(&fake);
     assert!(!poller.is_running());
-    let caps = devices.watch_caps_lock("a").unwrap();
-    let num = devices.watch_num_lock("b").unwrap();
+    let (caps_heard, num_heard) = (Heard::default(), Heard::default());
+    let mut caps = devices.watch_caps_lock(caps_heard.out());
+    let mut num = devices.watch_num_lock(num_heard.out());
+    assert!(begin(&mut caps).is_pending() && begin(&mut num).is_pending());
     let off = json!({"on": false, "cause": null});
-    assert_eq!(bodies(&recorder), [off.clone(), off]);
+    assert_eq!(caps_heard.take(), std::slice::from_ref(&off));
+    assert_eq!(num_heard.take(), [off]);
     fake.state().caps = true;
-    assert_eq!(wait_for(&recorder), [json!({"on": true, "cause": "key"})]);
+    assert_eq!(wait_for(&caps_heard), [json!({"on": true, "cause": "key"})]);
     fake.state().num = true;
-    assert_eq!(wait_for(&recorder), [json!({"on": true, "cause": "key"})]);
+    assert_eq!(wait_for(&num_heard), [json!({"on": true, "cause": "key"})]);
     drop((caps, num));
     for _ in 0..500 {
         if !poller.is_running() {

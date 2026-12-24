@@ -22,7 +22,10 @@ use windows::{
             },
             Threading::{CreateEventW, SetEvent, WaitForMultipleObjects},
         },
-        UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CAPITAL, VK_NUMLOCK},
+        UI::Input::KeyboardAndMouse::{
+            GetKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT,
+            KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_CAPITAL, VK_NUMLOCK,
+        },
     },
     core::{HSTRING, PWSTR},
 };
@@ -52,6 +55,25 @@ fn read_in_use() -> InUse {
     }
 }
 
+fn tap(key: VIRTUAL_KEY) -> Result<()> {
+    let press = |flags: KEYBD_EVENT_FLAGS| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: key,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    };
+    let inputs = [press(KEYBD_EVENT_FLAGS(0)), press(KEYEVENTF_KEYUP)];
+    let sent = unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
+    if sent as usize != inputs.len() {
+        return Err(Error::failed("Windows did not take the key"));
+    }
+    Ok(())
+}
+
 pub struct System;
 
 impl Sensors for System {
@@ -65,6 +87,13 @@ impl Sensors for System {
 
     fn num_lock(&self) -> bool {
         toggled(VK_NUMLOCK)
+    }
+
+    fn set_caps_lock(&self, on: bool) -> Result<()> {
+        if toggled(VK_CAPITAL) == on {
+            return Ok(());
+        }
+        tap(VK_CAPITAL)
     }
 
     fn watch_in_use(&self, report: Report) -> Result<Subscription> {

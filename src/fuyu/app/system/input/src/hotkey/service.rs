@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
-use app_system_base::reply::{owner, reply};
-use fuyu_api::{BoxFuture, Caller, Failure};
+use app_system_base::{
+    contract::{BoxFuture, Caller, Failure},
+    reply::{owner, reply},
+};
 use fuyu_system_input::hotkey::{Check, Conflicts, Grab, Hotkey as Contract, Register, Unregister};
 
 use super::Hotkeys;

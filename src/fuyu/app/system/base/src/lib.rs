@@ -1,7 +1,7 @@
 pub mod clock;
 pub mod events;
 pub mod files;
-pub mod fanout;
+pub mod flow;
 pub mod main_thread;
 pub mod oneshot;
 pub mod owned;

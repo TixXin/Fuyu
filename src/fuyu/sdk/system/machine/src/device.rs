@@ -40,6 +40,14 @@ pub struct LockState {
     pub cause: Option<Cause>,
 }
 
+/// Switch a lock key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetLock {
+    /// Whether it should be on.
+    pub on: bool,
+}
+
 service! {
     /// Who uses the camera and microphone, and the lock keys.
     pub trait Device as DeviceV1 = "device/v1" {
@@ -49,6 +57,8 @@ service! {
         async fn caps_lock(()) -> LockState;
         /// Num lock. Always off on a Mac.
         async fn num_lock(()) -> LockState;
+        /// Switch caps lock; nothing happens when it is already that way.
+        async fn set_caps_lock(SetLock) -> ();
         /// Sent again when a program starts or stops using the camera or microphone.
         state in_use -> InUse;
         /// Sent again when caps lock is switched.
@@ -93,6 +103,15 @@ impl Device for FakeDevice {
             on: self.lock().1,
             cause: None,
         })
+    }
+
+    fn set_caps_lock(
+        &self,
+        _caller: Caller,
+        request: SetLock,
+    ) -> BoxFuture<'_, Result<(), Failure>> {
+        self.lock().1 = request.on;
+        done(())
     }
 
     fn num_lock(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<LockState, Failure>> {

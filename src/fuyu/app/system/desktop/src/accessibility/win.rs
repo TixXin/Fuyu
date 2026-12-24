@@ -7,19 +7,20 @@ use windows::{
             CoUninitialize,
         },
         UI::Accessibility::{
-            CUIAutomation8, IUIAutomation2, IUIAutomationElement, UIA_ButtonControlTypeId,
-            UIA_CONTROLTYPE_ID, UIA_CheckBoxControlTypeId, UIA_ComboBoxControlTypeId,
-            UIA_DataGridControlTypeId, UIA_DataItemControlTypeId, UIA_DocumentControlTypeId,
-            UIA_EditControlTypeId, UIA_ListControlTypeId, UIA_ListItemControlTypeId,
-            UIA_MenuBarControlTypeId, UIA_MenuControlTypeId, UIA_MenuItemControlTypeId,
-            UIA_RadioButtonControlTypeId, UIA_SplitButtonControlTypeId, UIA_TabControlTypeId,
-            UIA_TabItemControlTypeId, UIA_TreeControlTypeId, UIA_TreeItemControlTypeId,
+            CUIAutomation8, IUIAutomation, IUIAutomation2, IUIAutomationElement,
+            UIA_ButtonControlTypeId, UIA_CONTROLTYPE_ID, UIA_CheckBoxControlTypeId,
+            UIA_ComboBoxControlTypeId, UIA_DataGridControlTypeId, UIA_DataItemControlTypeId,
+            UIA_DocumentControlTypeId, UIA_EditControlTypeId, UIA_ListControlTypeId,
+            UIA_ListItemControlTypeId, UIA_MenuBarControlTypeId, UIA_MenuControlTypeId,
+            UIA_MenuItemControlTypeId, UIA_RadioButtonControlTypeId, UIA_SplitButtonControlTypeId,
+            UIA_TabControlTypeId, UIA_TabItemControlTypeId, UIA_TreeControlTypeId,
+            UIA_TreeItemControlTypeId,
         },
     },
     core::Interface,
 };
 
-use super::Focus;
+use super::{Focus, Reader};
 
 const PATIENCE_MS: u32 = 1_000;
 
@@ -84,19 +85,39 @@ fn describe(element: &IUIAutomationElement) -> Result<Focused> {
     })
 }
 
-impl Focus for System {
-    fn focused(&self) -> Result<Focused> {
-        let _apartment = Apartment::enter()?;
+struct Automation {
+    automation: IUIAutomation,
+    _apartment: Apartment,
+}
+
+impl Automation {
+    fn open() -> Result<Self> {
+        let apartment = Apartment::enter()?;
         let automation: IUIAutomation2 =
             unsafe { CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER) }.os()?;
         unsafe {
             automation.SetConnectionTimeout(PATIENCE_MS).os()?;
             automation.SetTransactionTimeout(PATIENCE_MS).os()?;
         }
-        let automation = automation.cast::<windows::Win32::UI::Accessibility::IUIAutomation>();
-        let element = unsafe { automation.os()?.GetFocusedElement() }
+        Ok(Self {
+            automation: automation.cast().os()?,
+            _apartment: apartment,
+        })
+    }
+
+    fn focused(&self) -> Result<Focused> {
+        let element = unsafe { self.automation.GetFocusedElement() }
             .map_err(|_| Error::not_found("nothing has the focus"))?;
         describe(&element)
+    }
+}
+
+impl Focus for System {
+    fn open_reader(&self) -> Reader {
+        match Automation::open() {
+            Ok(automation) => Box::new(move || automation.focused()),
+            Err(error) => Box::new(move || Err(error.clone())),
+        }
     }
 }
 
@@ -117,7 +138,7 @@ mod tests {
 
     #[test]
     fn the_real_focus_can_be_asked_for() {
-        if let Err(error) = System.focused() {
+        if let Err(error) = (System.open_reader())() {
             assert!(
                 matches!(error.code, Code::NotFound | Code::Failed | Code::Timeout),
                 "{error}"

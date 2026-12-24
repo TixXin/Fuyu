@@ -8,9 +8,7 @@ publish = false
 
 [dependencies]
 app-system-base.workspace = true
-fuyu-api.workspace = true
 fuyu-system-sound.workspace = true
-serde_json.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
@@ -32,3 +30,6 @@ windows-core.workspace = true
 objc2.workspace = true
 objc2-core-audio.workspace = true
 objc2-foundation.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

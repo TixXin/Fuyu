@@ -1,6 +1,10 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use app_system_base::{Code, Error, events::Recorder};
+use app_system_base::{
+    Code, Error,
+    flow::{Heard, begin},
+};
+use serde_json::Value;
 
 use super::*;
 
@@ -45,44 +49,40 @@ impl Session for Fake {
 #[test]
 fn the_lock_state_is_passed_on_and_a_failure_keeps_its_code() {
     let fake = Fake::default();
-    let power = PowerEvents::new(Arc::new(fake.clone()), Arc::new(Recorder::default()));
+    let power = PowerEvents::new(Arc::new(fake.clone()));
     assert_eq!(power.is_locked().unwrap_err().code, Code::Unsupported);
-    let failed = power.watch("a");
-    assert_eq!(
-        failed.err().map(|error| error.code),
-        Some(Code::Unsupported)
-    );
+    let mut failed = power.watch(Change::Lock, Heard::default().out());
+    let std::task::Poll::Ready(Err(failure)) = begin(&mut failed) else {
+        panic!("not answered");
+    };
+    assert_eq!(failure.code, Code::Unsupported.as_str());
     fake.state().locked = Some(true);
     assert_eq!(power.is_locked(), Ok(Locked { locked: true }));
 }
 
 #[test]
-fn each_change_reaches_every_subscriber_under_its_own_name() {
+fn each_change_reaches_its_own_stream_through_one_watch() {
     let fake = Fake::default();
     fake.state().locked = Some(false);
-    let recorder = Arc::new(Recorder::default());
-    let power = PowerEvents::new(Arc::new(fake.clone()), recorder.clone());
-    let first = power.watch("a").unwrap();
-    let second = power.watch("b").unwrap();
+    let power = PowerEvents::new(Arc::new(fake.clone()));
+    let changes = [Change::Sleep, Change::Wake, Change::Lock, Change::Unlock];
+    let heard = changes.map(|_| Heard::default());
+    let mut flows: Vec<_> = changes
+        .iter()
+        .zip(&heard)
+        .map(|(change, heard)| power.watch(*change, heard.out()))
+        .collect();
+    for flow in &mut flows {
+        assert!(begin(flow).is_pending());
+    }
     assert_eq!(fake.state().watches, 1);
     let report = fake.state().report.take().expect("watching");
-    for change in [Change::Sleep, Change::Wake, Change::Lock, Change::Unlock] {
-        report(change);
-    }
-    let seen: Vec<String> = recorder
-        .take()
-        .into_iter()
-        .map(|seen| format!("{} {}", seen.owner, seen.event))
-        .collect();
-    assert_eq!(
-        seen,
-        [
-            "a sleep", "b sleep", "a wake", "b wake", "a lock", "b lock", "a unlock", "b unlock"
-        ]
-    );
+    report(Change::Lock);
+    let told: Vec<Vec<Value>> = heard.iter().map(Heard::take).collect();
+    assert_eq!(told, [vec![], vec![], vec![Value::Null], vec![]]);
     fake.state().report = Some(report);
-    drop(first);
+    flows.truncate(1);
     assert!(fake.state().report.is_some());
-    drop(second);
+    flows.clear();
     assert!(fake.state().report.is_none());
 }

@@ -1,6 +1,10 @@
 use std::sync::MutexGuard;
 
-use app_system_base::{Code, events::Recorder};
+use app_system_base::{
+    Code,
+    flow::{Heard, begin},
+};
+use serde_json::json;
 
 use super::*;
 
@@ -91,10 +95,8 @@ impl Device for Fake {
     }
 }
 
-fn audio(fake: &Fake) -> (Audio, Arc<Recorder>) {
-    let recorder = Arc::new(Recorder::default());
-    let audio = Audio::new(Arc::new(fake.clone()), recorder.clone());
-    (audio, recorder)
+fn audio(fake: &Fake) -> Audio {
+    Audio::new(Arc::new(fake.clone()))
 }
 
 fn play(id: &str) -> Play {
@@ -113,7 +115,7 @@ fn set(level: f32) -> SetVolume {
 #[test]
 fn raising_a_muted_output_unmutes_it_and_lowering_it_does_not() {
     let fake = Fake::heard(0.4, true);
-    let (audio, _) = audio(&fake);
+    let audio = audio(&fake);
     audio.set_volume(set(0.3)).unwrap();
     assert_eq!(
         audio.volume(),
@@ -137,7 +139,7 @@ fn raising_a_muted_output_unmutes_it_and_lowering_it_does_not() {
 #[test]
 fn volume_calls_report_what_is_wrong() {
     let none = Fake::default();
-    let (without, _) = audio(&none);
+    let without = audio(&none);
     assert_eq!(without.volume().unwrap_err().code, Code::NotFound);
     assert_eq!(
         without.set_volume(set(0.5)).unwrap_err().code,
@@ -147,7 +149,7 @@ fn volume_calls_report_what_is_wrong() {
         without.mute(Mute { muted: true }).unwrap_err().code,
         Code::NotFound
     );
-    let (some, _) = audio(&Fake::heard(0.5, false));
+    let some = audio(&Fake::heard(0.5, false));
     assert_eq!(
         some.set_volume(set(f32::NAN)).unwrap_err().code,
         Code::Invalid
@@ -155,32 +157,26 @@ fn volume_calls_report_what_is_wrong() {
 }
 
 #[test]
-fn only_visible_changes_reach_subscribers_and_the_watch_ends_with_the_last_one() {
+fn only_visible_changes_are_passed_on_and_the_watch_ends_with_the_flow() {
     let fake = Fake::heard(0.5, false);
-    let (audio, recorder) = audio(&fake);
-    let first = audio.subscribe("a").unwrap();
-    let second = audio.subscribe("b").unwrap();
+    let audio = audio(&fake);
+    let heard = Heard::default();
+    let mut flow = audio.watch(heard.out());
+    assert!(begin(&mut flow).is_pending());
     assert_eq!(fake.state().watches, 1);
-    assert_eq!(recorder.take().len(), 2, "each starts with the whole value");
+    assert_eq!(heard.take(), [json!({"level": 0.5, "muted": false})]);
     fake.report(0.501, false);
-    assert!(recorder.take().is_empty(), "rounds to the same percent");
-    fake.report(0.5, true);
-    let seen = recorder.take();
-    assert_eq!(seen.len(), 2);
-    assert_eq!(
-        (seen[0].service.as_str(), seen[0].event.as_str()),
-        (SERVICE, "volume")
-    );
-    drop(first);
-    assert!(fake.state().report.is_some());
-    drop(second);
+    assert!(heard.take().is_empty(), "rounds to the same percent");
+    fake.report(0.8, true);
+    assert_eq!(heard.take().len(), 1);
+    drop(flow);
     assert!(fake.state().report.is_none());
 }
 
 #[test]
 fn sounds_play_together_stop_alone_and_leave_with_their_owner() {
     let fake = Fake::heard(0.5, false);
-    let (audio, _) = audio(&fake);
+    let audio = audio(&fake);
     audio.play("a", play("one")).unwrap();
     audio.play("a", play("two")).unwrap();
     audio.play("b", play("one")).unwrap();
@@ -198,7 +194,7 @@ fn sounds_play_together_stop_alone_and_leave_with_their_owner() {
 #[test]
 fn a_finished_sound_frees_its_place_but_not_its_replacement() {
     let fake = Fake::heard(0.5, false);
-    let (audio, _) = audio(&fake);
+    let audio = audio(&fake);
     audio.play("a", play("one")).unwrap();
     let old = fake.state().finished.remove(0);
     audio.play("a", play("one")).unwrap();
@@ -212,7 +208,7 @@ fn a_finished_sound_frees_its_place_but_not_its_replacement() {
 #[test]
 fn sounds_that_cannot_play_are_refused_and_not_kept() {
     let fake = Fake::heard(0.5, false);
-    let (audio, _) = audio(&fake);
+    let audio = audio(&fake);
     for number in 0..MAX_PLAYING {
         audio.play("a", play(&number.to_string())).unwrap();
     }

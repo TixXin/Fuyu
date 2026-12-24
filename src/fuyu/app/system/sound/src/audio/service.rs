@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use app_system_base::contract::{BoxFuture, Caller, Failure};
 use app_system_base::reply::{in_background, owner, reply};
-use fuyu_api::{BoxFuture, Caller, Failure};
 use fuyu_system_sound::audio::{Audio as Contract, Mute, Play, SetVolume, Stop, Volume};
 
 use super::Audio;

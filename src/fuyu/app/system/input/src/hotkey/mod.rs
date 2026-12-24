@@ -22,11 +22,15 @@ use std::{
 };
 
 use app_system_base::{
-    Code, Error, Result, events::Events, poll::Poller, subscription::Subscription,
+    Code, Error, Result,
+    contract::Out,
+    flow::{Flow, PerPlugin},
+    poll::Poller,
+    subscription::Subscription,
 };
 use fuyu_system_input::hotkey::{
     Check, Conflict, Conflicts, Grab, Hit, MAX_HOTKEYS, MAX_ID, RECORD_LIMIT_MS, Reason, Recorded,
-    Register, SERVICE, Unregister,
+    Register, Unregister,
 };
 
 pub use parse::Accelerator;
@@ -66,9 +70,16 @@ struct Recorder {
 
 type Id = (String, String);
 
+#[derive(Clone, Default)]
+struct Sinks {
+    pressed: PerPlugin<Hit>,
+    released: PerPlugin<Hit>,
+    recorded: PerPlugin<Recorded>,
+}
+
 pub struct Hotkeys {
     keyboard: Arc<dyn Keyboard>,
-    events: Arc<dyn Events>,
+    sinks: Sinks,
     poller: Poller,
     held: Mutex<HashMap<Id, Held>>,
     recorder: Arc<Mutex<Recorder>>,
@@ -76,15 +87,27 @@ pub struct Hotkeys {
 }
 
 impl Hotkeys {
-    pub fn new(keyboard: Arc<dyn Keyboard>, events: Arc<dyn Events>, poller: Poller) -> Self {
+    pub fn new(keyboard: Arc<dyn Keyboard>, poller: Poller) -> Self {
         Self {
             keyboard,
-            events,
+            sinks: Sinks::default(),
             poller,
             held: Mutex::default(),
             recorder: Arc::default(),
             record_limit: Duration::from_millis(RECORD_LIMIT_MS),
         }
+    }
+
+    pub fn pressed(&self, owner: &str, out: Out<Hit>) -> Flow {
+        self.sinks.pressed.listen(owner, out)
+    }
+
+    pub fn released(&self, owner: &str, out: Out<Hit>) -> Flow {
+        self.sinks.released.listen(owner, out)
+    }
+
+    pub fn recorded(&self, owner: &str, out: Out<Recorded>) -> Flow {
+        self.sinks.recorded.listen(owner, out)
     }
 
     pub fn register(&self, owner: &str, request: Register) -> Result<()> {
@@ -152,14 +175,14 @@ impl Hotkeys {
             (session, previous)
         };
         if let Some(previous) = previous {
-            tell(self.events.as_ref(), &previous.owner, None);
+            tell(&self.sinks, &previous.owner, None);
             drop(previous);
         }
         let recorder = Arc::downgrade(&self.recorder);
-        let events = Arc::clone(&self.events);
+        let sinks = self.sinks.clone();
         let done: OnRecorded = Arc::new(move |accelerator| {
             if let Some(recorder) = recorder.upgrade() {
-                finish(&recorder, events.as_ref(), session, accelerator);
+                finish(&recorder, &sinks, session, accelerator);
             }
         });
         let hook = match self.keyboard.record(Arc::clone(&done)) {
@@ -188,7 +211,7 @@ impl Hotkeys {
     pub fn stop_recording(&self, owner: &str) -> Result<()> {
         let stopped = take(&self.recorder, |now| now.owner == owner);
         if let Some(stopped) = stopped {
-            tell(self.events.as_ref(), &stopped.owner, None);
+            tell(&self.sinks, &stopped.owner, None);
         }
         Ok(())
     }
@@ -242,17 +265,15 @@ impl Hotkeys {
     }
 
     fn press(&self, owner: &str, id: &str) -> OnPress {
-        let events = Arc::clone(&self.events);
+        let sinks = self.sinks.clone();
         let owner = owner.to_owned();
         let hit = Hit { id: id.to_owned() };
         Arc::new(move |press| {
-            let event = match press {
-                Press::Down => "pressed",
-                Press::Up => "released",
+            let sink = match press {
+                Press::Down => &sinks.pressed,
+                Press::Up => &sinks.released,
             };
-            if let Ok(body) = serde_json::to_value(&hit) {
-                events.emit(&owner, SERVICE, event, body);
-            }
+            sink.send(&owner, &hit);
         })
     }
 
@@ -286,24 +307,22 @@ fn take(recorder: &Mutex<Recorder>, wanted: impl FnOnce(&Recording) -> bool) -> 
 
 fn finish(
     recorder: &Mutex<Recorder>,
-    events: &dyn Events,
+    sinks: &Sinks,
     session: u64,
     accelerator: Option<Accelerator>,
 ) {
     let done = take(recorder, |now| now.session == session);
     if let Some(done) = done {
-        tell(events, &done.owner, accelerator);
+        tell(sinks, &done.owner, accelerator);
         drop(done.parts);
     }
 }
 
-fn tell(events: &dyn Events, owner: &str, accelerator: Option<Accelerator>) {
+fn tell(sinks: &Sinks, owner: &str, accelerator: Option<Accelerator>) {
     let recorded = Recorded {
         accelerator: accelerator.map(|accelerator| accelerator.label()),
     };
-    if let Ok(body) = serde_json::to_value(recorded) {
-        events.emit(owner, SERVICE, "recorded", body);
-    }
+    sinks.recorded.send(owner, &recorded);
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

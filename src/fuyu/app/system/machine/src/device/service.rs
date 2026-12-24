@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
+use app_system_base::contract::{BoxFuture, Caller, Failure};
 use app_system_base::reply::reply;
-use fuyu_api::{BoxFuture, Caller, Failure};
-use fuyu_system_machine::device::{Device as Contract, InUse, LockState};
+use fuyu_system_machine::device::{Device as Contract, InUse, LockState, SetLock};
 
 use super::Devices;
 
@@ -19,5 +19,9 @@ impl Contract for DeviceService {
 
     fn num_lock(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<LockState, Failure>> {
         reply(Ok(self.0.num_lock()))
+    }
+
+    fn set_caps_lock(&self, _: Caller, request: SetLock) -> BoxFuture<'_, Result<(), Failure>> {
+        reply(self.0.set_caps_lock(request))
     }
 }
