@@ -25,6 +25,7 @@ earlier = "更早"
 image = "图片 {w}×{h}"
 secret = "疑似密钥"
 missing = "源文件已不在"
+lost = "图片丢了"
 
 [action]
 favorite = "收藏"

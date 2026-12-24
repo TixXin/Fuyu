@@ -134,6 +134,9 @@ fn draw(item: &Item, popup: bool, data_dir: &str, env: &Env) -> Row {
     if item.missing {
         row = row.meta(badge(env.t("row.missing")).tone(Tone::Warn));
     }
+    if item.lost {
+        row = row.meta(badge(env.t("row.lost")).tone(Tone::Warn));
+    }
     if item.favorite {
         row = row.trail(icon("star").size(Size::S).tone(Tone::Accent));
     }
@@ -146,7 +149,7 @@ fn draw(item: &Item, popup: bool, data_dir: &str, env: &Env) -> Row {
 fn dragged(item: &Item, data_dir: &str) -> Vec<String> {
     match item.kind {
         Kind::Files => item.files.clone().unwrap_or_default(),
-        Kind::Image => item.image.iter().map(|image| full_path(data_dir, &image.original_path)).collect(),
+        Kind::Image => item.image.iter().filter(|_| !item.lost).map(|image| full_path(data_dir, &image.original_path)).collect(),
         Kind::Text => Vec::new(),
     }
 }

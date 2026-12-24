@@ -116,7 +116,7 @@ pub async fn copy_out(
             },
         },
         Kind::Image => {
-            let image = item.image.as_ref().ok_or_else(missing)?;
+            let image = item.image.as_ref().filter(|_| !item.lost).ok_or_else(missing)?;
             let path = full_path(&lock(&book).data_dir, &image.original_path);
             if form == Form::Original {
                 Content { image: Some(Data::Path(path)), ..Content::default() }

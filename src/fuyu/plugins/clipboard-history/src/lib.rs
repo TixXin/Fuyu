@@ -31,7 +31,7 @@ use fuyu_system_input::paste::PasteV1;
 use serde::{Deserialize, Serialize};
 
 use crate::book::{Incoming, Shared, UNDO_MS, lock};
-use crate::item::{Item, Source};
+use crate::item::Source;
 use crate::paste::{Ask, Put, put};
 use crate::rules::Rules;
 use crate::serve::{Form, Server, Services, copy_out, whole};
@@ -144,7 +144,7 @@ pub enum Act {
     #[serde(skip)]
     Loaded(Result<Loaded, Failure>),
     #[serde(skip)]
-    OldRead(Result<Option<Vec<Item>>, Failure>),
+    OldRead(Result<Option<old::Found>, Failure>),
     #[serde(skip)]
     Changed(Change),
     #[serde(skip)]
@@ -350,6 +350,7 @@ impl History {
                     let mut book = lock(&self.book);
                     book.db = Some(loaded.db);
                     book.imported = loaded.imported;
+                    book.room = loaded.room;
                     book.load(loaded.items, loaded.paused_until);
                     book.expire(now(cx));
                 }

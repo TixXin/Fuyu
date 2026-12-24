@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use fuyu_contracts_clipboard::Kind;
@@ -8,22 +9,48 @@ use fuyu_system_data::db::{Close, Db, DbV1, Open, Statement};
 use fuyu_system_data::fs::{At, Contents, Fs, FsV1, Put, Read, Stat, State};
 use fuyu_system_legacy::{Legacy, LegacyV1};
 use serde::Deserialize;
+use serde_json::Value;
 
 use crate::book::{Book, lock};
 use crate::intake::IMAGE_FOLDER;
 use crate::item::{Item, file_name};
-use crate::rules::Secrets;
+use crate::rules::{Rules, Secrets};
 use crate::{Act, History, Notice, store};
 
 const DATABASE: &str = "clipboard-history.db";
 const FILE: &str = "clipboard-history.json";
 const PIECE: u64 = 1 << 20;
+const SWITCHES: [&str; 10] = [
+    "enabled",
+    "captureImages",
+    "captureFiles",
+    "captureHtml",
+    "autoPaste",
+    "terminalImagePath",
+    "flattenTerminalCommands",
+    "pinFavorites",
+    "forgetCleared",
+    "recordRemote",
+];
+const STEPS: [(&str, &[u64]); 4] = [
+    ("retentionDays", &[1, 7, 30, 90]),
+    ("secretExpiryMinutes", &[10, 60, 1440, 10080]),
+    ("maxTextKb", &[256, 1024, 4096]),
+    ("copyCardSeconds", &[3, 5, 8, 15, 30]),
+];
 
 #[derive(Deserialize)]
 struct Written {
     #[serde(default)]
     version: u32,
+    #[serde(default)]
+    settings: Value,
     items: Vec<Item>,
+}
+
+pub struct Found {
+    items: Vec<Item>,
+    carried: BTreeMap<String, Value>,
 }
 
 fn unreadable() -> Failure {
@@ -44,19 +71,22 @@ async fn texts(db: &dyn Db, handle: u64, sql: &str) -> Result<Vec<String>, Failu
     Ok(rows.into_iter().filter_map(store::first_text).collect())
 }
 
-async fn from_database(db: &dyn Db, path: String) -> Result<Vec<Item>, Failure> {
+async fn from_database(db: &dyn Db, path: String) -> Result<(Vec<Item>, Value), Failure> {
     let request = Open { path, read_only: true, ..Open::default() };
     let handle = db.open(Caller::default(), request).await?.db;
     let schema = texts(db, handle, "SELECT value FROM meta WHERE key = 'schema'").await;
     let bodies = texts(db, handle, "SELECT body FROM items ORDER BY copied_at DESC").await;
+    let settings = texts(db, handle, "SELECT value FROM meta WHERE key = 'settings'").await.unwrap_or_default();
     db.close(Caller::default(), Close { db: handle }).await?;
     if schema?.first().map(String::as_str) != Some("1") {
         return Err(unreadable());
     }
-    bodies?.iter().map(|body| serde_json::from_str(body).map_err(|_| unreadable())).collect()
+    let items: Vec<Item> = bodies?.iter().map(|body| serde_json::from_str(body).map_err(|_| unreadable())).collect::<Result<_, Failure>>()?;
+    let settings = settings.first().and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default();
+    Ok((items, settings))
 }
 
-async fn from_file(fs: &dyn Fs, path: &str) -> Result<Option<Vec<Item>>, Failure> {
+async fn from_file(fs: &dyn Fs, path: &str) -> Result<Option<(Vec<Item>, Value)>, Failure> {
     let mut bytes = Vec::new();
     loop {
         match piece(fs, path, bytes.len() as u64).await {
@@ -76,7 +106,7 @@ async fn from_file(fs: &dyn Fs, path: &str) -> Result<Option<Vec<Item>>, Failure
     if written.version > 3 {
         return Err(unreadable());
     }
-    Ok(Some(written.items))
+    Ok(Some((written.items, written.settings)))
 }
 
 async fn copy(fs: &dyn Fs, from: &str) -> Result<Option<String>, Failure> {
@@ -101,7 +131,10 @@ async fn copy(fs: &dyn Fs, from: &str) -> Result<Option<String>, Failure> {
         if length == 0 || done >= size {
             return Ok(Some(to));
         }
-        bytes = piece(fs, &from, done).await?.0;
+        let Ok((next, _)) = piece(fs, &from, done).await else {
+            return Ok(None);
+        };
+        bytes = next;
     }
 }
 
@@ -112,10 +145,9 @@ async fn keep_pictures(fs: &dyn Fs, items: Vec<Item>) -> Result<Vec<Item>, Failu
     let mut kept = Vec::with_capacity(items.len());
     for mut item in items {
         if let Some(image) = &mut item.image {
-            let Some(original) = copy(fs, &image.original_path).await? else {
-                continue;
-            };
-            image.original_path = original;
+            let original = copy(fs, &image.original_path).await?;
+            item.lost = original.is_none();
+            image.original_path = original.unwrap_or_default();
             image.thumbnail_path = copy(fs, &image.thumbnail_path).await?.unwrap_or_default();
         }
         kept.push(item);
@@ -123,22 +155,75 @@ async fn keep_pictures(fs: &dyn Fs, items: Vec<Item>) -> Result<Vec<Item>, Failu
     Ok(kept)
 }
 
-async fn fetch(legacy: Arc<dyn Legacy>, db: Arc<dyn Db>, fs: Arc<dyn Fs>) -> Result<Option<Vec<Item>>, Failure> {
+fn step(value: u64, steps: &[u64]) -> u64 {
+    steps.iter().copied().find(|step| value > 0 && *step >= value).unwrap_or(0)
+}
+
+fn choices(old: &Value) -> BTreeMap<String, Value> {
+    let mut choices = BTreeMap::new();
+    let mut put = |key: &str, value: Option<Value>| {
+        if let Some(value) = value {
+            choices.insert(key.to_owned(), value);
+        }
+    };
+    for key in SWITCHES {
+        put(key, old[key].as_bool().map(Value::from));
+    }
+    put("maxItems", old["maxItems"].as_u64().map(|most| most.clamp(5, 500).into()));
+    for (key, steps) in STEPS {
+        put(key, old[key].as_u64().map(|value| step(value, steps).into()));
+    }
+    let secrets = old["secrets"].as_str().filter(|word| ["mask", "skip", "keep"].contains(word));
+    put("secrets", secrets.map(Value::from));
+    let excluded = old["excludedApps"].as_array();
+    put("excludedApps", excluded.map(|names| names.iter().filter(|name| name.is_string()).cloned().collect()));
+    choices
+}
+
+async fn fetch(legacy: Arc<dyn Legacy>, db: Arc<dyn Db>, fs: Arc<dyn Fs>) -> Result<Option<Found>, Failure> {
     let Ok(Some(home)) = legacy.home(Caller::default(), ()).await.map(|home| home.path) else {
         return Ok(None);
     };
     let path = format!("{home}/{DATABASE}");
     let stat = Stat { paths: vec![path.clone()] };
-    let mut items = match fs.stat(Caller::default(), stat).await?.first().map(|status| status.state) {
+    let (mut items, settings) = match fs.stat(Caller::default(), stat).await?.first().map(|status| status.state) {
         Some(State::Present) => from_database(&*db, path).await?,
         Some(State::Missing) => match from_file(&*fs, &format!("{home}/{FILE}")).await? {
-            Some(items) => items,
+            Some(found) => found,
             None => return Ok(None),
         },
         _ => return Err(unreadable()),
     };
     items.retain(|item| !item.private && !item.id.is_empty());
-    keep_pictures(&*fs, items).await.map(Some)
+    let counted = items.iter().filter(|item| !item.favorite).count();
+    let mut carried = choices(&settings);
+    if counted > Rules::default().max_items {
+        carried.entry("maxItems".to_owned()).or_insert_with(|| counted.min(500).into());
+    }
+    let written = legacy.adopt_settings(Caller::default(), carried.clone()).await;
+    let Ok(written) = written.inspect_err(|failure| eprintln!("the old settings were not carried over: {}", failure.code)) else {
+        return Ok(None);
+    };
+    carried.retain(|key, _| written.contains(key));
+    let items = keep_pictures(&*fs, items).await?;
+    Ok(Some(Found { items, carried }))
+}
+
+impl Rules {
+    fn follow(&mut self, carried: &BTreeMap<String, Value>) {
+        if let Some(most) = carried.get("maxItems").and_then(Value::as_u64) {
+            self.max_items = usize::try_from(most).unwrap_or(self.max_items);
+        }
+        if let Some(days) = carried.get("retentionDays").and_then(Value::as_u64) {
+            self.retention_days = u32::try_from(days).unwrap_or(self.retention_days);
+        }
+        match carried.get("secrets").and_then(Value::as_str) {
+            Some("skip") => self.secrets = Secrets::Skip,
+            Some("keep") => self.secrets = Secrets::Keep,
+            Some(_) => self.secrets = Secrets::Mask,
+            None => {}
+        }
+    }
 }
 
 impl Book {
@@ -157,6 +242,11 @@ impl Book {
                 self.writes.items.insert(id);
             }
         }
+        let counted = self.items.iter().filter(|item| !item.favorite).count();
+        if counted >= self.rules.max_items {
+            self.room = Some((self.rules.max_items, counted + 1));
+            self.writes.room = self.room;
+        }
         self.imported = true;
         self.writes.upgraded = true;
     }
@@ -170,12 +260,13 @@ impl History {
         }
     }
 
-    pub(crate) fn old_read(&mut self, found: Result<Option<Vec<Item>>, Failure>, cx: &mut Cx<Act>) {
+    pub(crate) fn old_read(&mut self, found: Result<Option<Found>, Failure>, cx: &mut Cx<Act>) {
         match found {
-            Ok(Some(items)) => {
+            Ok(Some(old)) => {
                 let mut book = lock(&self.book);
                 if book.db.is_some() && !book.imported {
-                    book.import(items);
+                    book.rules.follow(&old.carried);
+                    book.import(old.items);
                 }
             }
             Ok(None) => return,

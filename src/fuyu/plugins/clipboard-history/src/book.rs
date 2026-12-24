@@ -36,6 +36,7 @@ pub struct Writes {
     pub files: Vec<String>,
     pub pause: bool,
     pub upgraded: bool,
+    pub room: Option<(usize, usize)>,
 }
 
 impl Writes {
@@ -59,6 +60,7 @@ pub struct Book {
     pub db: Option<u64>,
     pub loaded: bool,
     pub imported: bool,
+    pub room: Option<(usize, usize)>,
     pub paused_until: Option<i64>,
     pub last_hash: Option<String>,
     pub undo: Option<(i64, Vec<Item>)>,
@@ -172,7 +174,10 @@ impl Book {
             let secret = item.private || (item.masked && item.kind == Kind::Text);
             old || (minutes > 0 && secret && age >= minutes * 60_000)
         });
-        let max = self.rules.max_items;
+        let max = match self.room {
+            Some((set, keep)) if set == self.rules.max_items => keep.max(set),
+            _ => self.rules.max_items,
+        };
         let mut others = 0;
         let over = self.remove_where(|_, item| {
             if item.favorite {

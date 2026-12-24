@@ -30,6 +30,7 @@ pub struct Loaded {
     pub set_aside: Option<String>,
     pub complete: bool,
     pub imported: bool,
+    pub room: Option<(usize, usize)>,
 }
 
 fn plain(sql: &str) -> Statement {
@@ -83,12 +84,16 @@ pub async fn open(db: Arc<dyn Db>) -> Result<Loaded, Failure> {
             }
         })
         .collect();
-    let meta = plain("SELECT value FROM meta WHERE key IN ('pausedUntil', 'upgraded')");
+    let meta = plain("SELECT value FROM meta WHERE key IN ('pausedUntil', 'upgraded', 'room')");
     let meta: Vec<String> = rows(&*db, handle, meta).await?.into_iter().filter_map(first_text).collect();
     let paused_until = meta.iter().find_map(|value| value.parse().ok());
     let imported = meta.iter().any(|value| value == UPGRADED);
+    let room = meta.iter().find_map(|value| {
+        let (set, keep) = value.strip_prefix("room:")?.split_once(':')?;
+        Some((set.parse().ok()?, keep.parse().ok()?))
+    });
     let complete = opened.set_aside.is_none() && !items.is_empty() && items.len() == stored;
-    Ok(Loaded { db: handle, items, paused_until, set_aside: opened.set_aside, complete, imported })
+    Ok(Loaded { db: handle, items, paused_until, set_aside: opened.set_aside, complete, imported, room })
 }
 
 pub fn statements(writes: &Writes, items: &[Item], paused_until: Option<i64>) -> Vec<Statement> {
@@ -124,6 +129,10 @@ pub fn statements(writes: &Writes, items: &[Item], paused_until: Option<i64>) ->
             None => plain("DELETE FROM meta WHERE key = 'pausedUntil'"),
         });
     }
+    if let Some((set, keep)) = writes.room {
+        let value = Value::Text(format!("room:{set}:{keep}"));
+        all.push(with("INSERT OR REPLACE INTO meta (key, value) VALUES ('room', ?1)", vec![value]));
+    }
     if writes.upgraded {
         all.push(with("INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?1)", vec![text(UPGRADED)]));
     }
@@ -139,6 +148,7 @@ fn put_back(book: &Shared, writes: Writes) {
     let waiting = &mut book.writes;
     waiting.pause |= writes.pause;
     waiting.upgraded |= writes.upgraded;
+    waiting.room = waiting.room.or(writes.room);
     waiting.files.extend(writes.files);
     waiting.gone.extend(writes.gone);
     waiting.side_gone.extend(writes.side_gone);

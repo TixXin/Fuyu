@@ -25,6 +25,7 @@ earlier = "Earlier"
 image = "Image {w}×{h}"
 secret = "Secret?"
 missing = "Source is gone"
+lost = "Picture lost"
 
 [action]
 favorite = "Star"

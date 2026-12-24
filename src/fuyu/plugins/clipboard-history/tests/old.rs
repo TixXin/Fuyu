@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use clipboard_history::History;
+use clipboard_history::{History, LIST};
 use fuyu_plugin::api::{BoxFuture, Caller, Failure, Out};
 use fuyu_plugin::fake::Fake;
 use fuyu_system_data::db::{
@@ -81,7 +81,8 @@ fn the_old_database_is_read_pictures_move_over_and_private_entries_stay_behind()
     world.fs.put("C:/old-home/clipboard-images/e-thumb.png", b"thumb".to_vec());
     with_database(&world, &[], "1", &old_items());
     let mut fake = start(&world, legacy());
-    assert_eq!(titles(&mut fake), ["old favorite", "old rich", "report.pdf", "图片 10×10", "sk-***"]);
+    assert_eq!(titles(&mut fake), ["old favorite", "old rich", "report.pdf", "图片 10×10", "图片 10×10", "sk-***"]);
+    assert!(format!("{:?}", fake.rows(&page(), LIST, 0, 60)).contains("图片丢了"));
     let stored = world.stored();
     assert!(stored.contains("\"originalPath\":\"images/e.png\"") && stored.contains("images/e-thumb.png"), "{stored}");
     assert!(stored.contains("<b>old rich</b>") && stored.contains("kept as written"));
@@ -114,7 +115,7 @@ fn without_a_database_the_json_file_is_read() {
     let file = json!({ "version": 3, "settings": {}, "items": old_items() }).to_string();
     world.fs.put(FILE, file.as_str());
     let mut fake = start(&world, legacy());
-    assert_eq!(titles(&mut fake), ["old favorite", "old rich", "report.pdf", "sk-***"]);
+    assert_eq!(titles(&mut fake), ["old favorite", "old rich", "report.pdf", "图片 10×10", "图片 10×10", "sk-***"]);
     assert!(marked(&world));
     assert_eq!(world.fs.file(FILE).as_deref(), Some(file.as_bytes()));
 }
@@ -159,6 +160,42 @@ fn with_nothing_old_the_plugin_says_nothing() {
     assert!(!marked(&world) && !shows(&mut fake, "旧版"));
 }
 
+#[test]
+fn old_settings_are_carried_and_already_count_for_this_import() {
+    let world = World::new();
+    let items: Vec<Json> = (0..40)
+        .map(|at| json!({ "id": format!("n{at}"), "kind": "text", "hash": format!("h{at}"), "copiedAt": at, "text": format!("entry {at}"), "preview": format!("entry {at}") }))
+        .collect();
+    let settings = json!({
+        "enabled": false, "captureImages": true, "maxItems": 9000, "retentionDays": 14, "secretExpiryMinutes": 0,
+        "maxTextKb": 8000, "copyCardSeconds": 7, "secrets": "skip", "excludedApps": ["keepass.exe", 3],
+        "popupLayout": "compact", "skipSensitive": false,
+    });
+    world.fs.put(FILE, json!({ "version": 3, "settings": settings, "items": items }).to_string().as_str());
+    let old = legacy();
+    let mut fake = world.fake().serve::<LegacyV1>(old.clone()).start();
+    let told = serde_json::to_value(old.carried()).unwrap();
+    let expected = json!({
+        "enabled": false, "captureImages": true, "maxItems": 500, "retentionDays": 30, "secretExpiryMinutes": 0,
+        "maxTextKb": 0, "copyCardSeconds": 8, "secrets": "skip", "excludedApps": ["keepass.exe"],
+    });
+    assert_eq!(told, expected);
+    assert_eq!(ids(&mut fake).len(), 40);
+    assert!(marked(&world));
+}
+
+#[test]
+fn settings_in_the_old_database_are_carried_too_and_a_chosen_one_stays() {
+    let world = World::new();
+    with_database(&world, &[], "1", &old_items());
+    world.db.answer(page_of([json!({ "maxItems": 100, "autoPaste": false }).to_string()]));
+    let old = legacy();
+    old.choose("autoPaste");
+    let _fake = world.fake().serve::<LegacyV1>(old.clone()).start();
+    assert_eq!(serde_json::to_value(old.carried()).unwrap(), json!({ "maxItems": 100 }));
+    assert!(marked(&world));
+}
+
 #[derive(Default)]
 struct Counting {
     inner: Arc<FakeDb>,
@@ -186,6 +223,37 @@ impl Db for Counting {
 
     fn query(&self, caller: Caller, request: Query, out: Out<Page>) -> BoxFuture<'_, Result<(), Failure>> {
         self.inner.query(caller, request, out)
+    }
+}
+
+#[test]
+fn five_hundred_old_entries_survive_the_next_copy_even_without_old_settings() {
+    let mut world = World::new();
+    let items: Vec<Json> = (1..=500)
+        .map(|at| json!({ "id": format!("n{at}"), "kind": "text", "hash": format!("h{at}"), "copiedAt": at, "text": format!("entry {at}"), "preview": format!("entry {at}") }))
+        .collect();
+    world.fs.put(FILE, json!({ "version": 3, "items": items }).to_string().as_str());
+    let old = legacy();
+    let mut fake = world.fake().serve::<LegacyV1>(old.clone()).start();
+    assert_eq!(serde_json::to_value(old.carried()).unwrap(), json!({ "maxItems": 500 }));
+    world.text(&mut fake, "copied afterwards");
+    let listed: Vec<String> = (0..11).flat_map(|n| fake.rows(&page(), LIST, n * 50, n * 50 + 50)).map(|row| row.id).collect();
+    assert_eq!(listed.len(), 501, "{}", listed.len());
+    assert!((1..=500).all(|at| listed.contains(&format!("n{at}"))));
+    assert!(world.stored().contains("room:500:501"));
+}
+
+#[test]
+fn the_room_made_for_old_entries_is_kept_until_the_limit_is_changed() {
+    for (set, left) in [(30, 31), (10, 10)] {
+        let world = World::new();
+        let held: Vec<Json> = (1..=31)
+            .map(|at| json!({ "id": format!("n{at}"), "kind": "text", "hash": format!("h{at}"), "copiedAt": at, "text": "words", "preview": "words" }))
+            .collect();
+        world.db.answer(page_of(held.iter().map(Json::to_string)));
+        world.db.answer(page_of(["upgraded".to_owned(), "room:30:31".to_owned()]));
+        let mut fake = world.fake().setting("maxItems", set).start();
+        assert_eq!(ids(&mut fake).len(), left, "{set}");
     }
 }
 

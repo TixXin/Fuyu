@@ -56,6 +56,8 @@ pub struct Item {
     pub private: bool,
     pub from_sync: bool,
     pub long: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub lost: bool,
     #[serde(skip)]
     pub missing: bool,
     #[serde(flatten)]
