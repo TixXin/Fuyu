@@ -85,6 +85,8 @@ fn the_first_start_is_kept_until_the_version_changes() {
     let home = home("start");
     mark_start_at(&home, NOW, STARTED + 10);
     assert_eq!(first_start(&home, NOW), Some(STARTED));
+    mark_start_at(&home, NOW, STARTED - 5);
+    assert_eq!(first_start(&home, NOW), Some(STARTED - 5), "the clock was ahead at the first start");
     mark_start_at(&home, OLD, STARTED + 20);
     assert_eq!((first_start(&home, OLD), first_start(&home, NOW)), (Some(STARTED + 20), None));
     fs::write(home.join(FILE_NAME), "{").unwrap();

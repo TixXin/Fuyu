@@ -69,6 +69,8 @@ export async function checkWorkbuddyBalance({ root, sessions, usages, check }: C
   await show({ layout: "table", show: "remaining" }, { ...READY, state: "notRunning" });
   check(/^可用积分 3,394 · 已用 606 · .+的结果 · WorkBuddy 没开 · 基础 500 · 奖励 2,894$/.test(text(".agent-usage__credit")), `WorkBuddy 关了，上次的数还在，写明是什么时候的：${text(".agent-usage__credit")}`);
 
+  await show({ layout: "tiles", show: "used" }, { ...READY, state: "notRunning" }, ["ai", "cn"]);
+  check(/^可用 3,394 · 国内版 · .+的结果 · WorkBuddy 没开 · 今日已用 1,240$/.test(text(".agent-usage-tile__sub--credit")), `选「已用」时，可用是上次的数、只算国内版，也写明：${text(".agent-usage-tile__sub--credit")}`);
   await show({ layout: "chips", show: "used" }, READY, ["ai", "cn"]);
   const anchor = [...document.querySelectorAll<HTMLElement>(".agent-usage-chip")].pop()!.closest<HTMLElement>(".island-hover-card__anchor")!;
   await act(async () => { anchor.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, clientX: 10, clientY: 10 })); });

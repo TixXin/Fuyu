@@ -36,7 +36,7 @@ pub fn mark_start(home: &Path, version: &str) {
 }
 
 fn mark_start_at(home: &Path, version: &str, now_ms: u64) {
-    if first_start(home, version).is_some() {
+    if first_start(home, version).is_some_and(|start| start <= now_ms) {
         return;
     }
     let start = VersionStart { version: version.to_string(), first_start_at_ms: now_ms };

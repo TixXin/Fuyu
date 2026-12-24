@@ -32,13 +32,14 @@ export function creditParts(credit: CreditFigures, text: Translations["agent"]["
   const full = text.credits(today, value);
   const left = credit.balance ? balanceView(credit.balance, text.available) : null;
   const joined = (...parts: string[]) => parts.filter(Boolean).join(" · ");
+  const edition = creditEditions(credit).length > 1 ? text.available.edition : "";
   if (show !== "remaining") {
     const beside = left?.value ? text.available.leftShort(left.value) : "";
-    return { value, unit: text.creditsUnit, beside, detail: joined(beside, text.creditsToday(today)), full: joined(full, beside) };
+    const about = beside ? joined(edition, credit.balance?.state === "ready" ? "" : left?.brief ?? "") : "";
+    return { value, unit: text.creditsUnit, beside, detail: joined(beside, about, text.creditsToday(today)), full: joined(full, beside, about) };
   }
   if (!left) return { value, unit: text.creditsUnit, beside: "", detail: text.noBalance, full: `${full} · ${text.noBalance}` };
   if (left.value === null) return { value, unit: text.creditsUnit, beside: "", detail: left.brief, full: `${left.full} · ${full}` };
-  const edition = creditEditions(credit).length > 1 ? text.available.edition : "";
   const week = left.used === null ? text.available.usedWeek(value) : "";
   const beside = left.used ?? week;
   return { value: left.value, unit: left.unit, beside, detail: joined(beside, edition, left.brief), full: joined(edition, left.full, week) };
