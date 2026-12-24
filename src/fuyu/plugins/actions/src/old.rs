@@ -1,0 +1,116 @@
+use std::sync::Arc;
+
+use fuyu_plugin::api::Caller;
+use fuyu_plugin::{Cx, Failure};
+use fuyu_system_base::{Bytes, Content};
+use fuyu_system_data::fs::{At, Fs, FsV1, Kind, Read};
+use fuyu_system_legacy::{Legacy, LegacyV1};
+use serde_json::Value;
+
+use crate::check::MOST_BYTES;
+use crate::gate::Origin;
+use crate::schedule::{MOST, Schedule, problem};
+use crate::{Act, Actions};
+
+const BASE: &str = "plugins-v3/data/actions";
+const SUFFIX: &str = ".fuyu-action.json";
+const MOST_STATE: u64 = 1 << 20;
+
+#[derive(Debug, Clone, Default)]
+pub struct Found {
+    pub actions: Vec<(String, Option<String>)>,
+    pub state: Value,
+    pub schedules: Value,
+}
+
+async fn text(files: &dyn Fs, path: String, most: u64) -> Result<Option<String>, Failure> {
+    let request = Read { path, offset: 0, length: Some(most + 1), blob: false };
+    match files.read(Caller::default(), request).await {
+        Ok(found) => Ok(match found.content {
+            Content::Bytes(Bytes(bytes)) if found.size <= most => String::from_utf8(bytes).ok(),
+            Content::Text(text) if found.size <= most => Some(text),
+            _ => None,
+        }),
+        Err(failure) if failure.code == Failure::NOT_FOUND => Ok(None),
+        Err(failure) => Err(failure),
+    }
+}
+
+async fn fetch(legacy: Arc<dyn Legacy>, files: Arc<dyn Fs>) -> Result<Option<Found>, Failure> {
+    let Some(home) = legacy.home(Caller::default(), ()).await?.path else { return Ok(None) };
+    let base = format!("{}/{BASE}", home.trim_end_matches(['/', '\\']));
+    let listing = match files.list(Caller::default(), At { path: format!("{base}/actions") }).await {
+        Ok(listing) => listing,
+        Err(failure) if failure.code == Failure::NOT_FOUND => return Ok(None),
+        Err(failure) => return Err(failure),
+    };
+    let mut found = Found::default();
+    for entry in listing.entries {
+        if entry.kind == Kind::File && entry.name.to_lowercase().ends_with(SUFFIX) {
+            let read = text(&*files, format!("{base}/actions/{}", entry.name), MOST_BYTES as u64).await?;
+            found.actions.push((entry.name, read));
+        }
+    }
+    let parsed = |read: Option<String>| read.and_then(|read| serde_json::from_str(&read).ok()).unwrap_or_default();
+    found.state = parsed(text(&*files, format!("{base}/state.json"), MOST_STATE).await?);
+    found.schedules = parsed(text(&*files, format!("{base}/schedules.json"), MOST_STATE).await?);
+    legacy.adopt_secrets(Caller::default(), ()).await?;
+    Ok(Some(found))
+}
+
+fn marked(state: &Value, part: &str, id: &str) -> bool {
+    state.get(part).and_then(|part| part.get(id)).is_some_and(|mark| !mark.is_null() && mark != &Value::Bool(false))
+}
+
+impl Actions {
+    pub(crate) fn carry(&mut self, cx: &mut Cx<Act>) {
+        let legacy = cx.service::<LegacyV1>();
+        let files = cx.service::<FsV1>();
+        cx.run(fetch(legacy, files), Act::Old);
+    }
+
+    pub(crate) fn carried(&mut self, result: Result<Option<Found>, Failure>, cx: &mut Cx<Act>) {
+        let Ok(found) = result else {
+            self.live.note = Some(cx.t("old.failed").to_owned());
+            self.changed(cx);
+            return;
+        };
+        self.old_done = true;
+        if let Some(found) = found {
+            let mut unread = Vec::new();
+            for (name, text) in found.actions {
+                let doc: Value = text.as_deref().and_then(|text| serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()).unwrap_or_default();
+                let id = doc.get("id").and_then(Value::as_str).unwrap_or_default().to_owned();
+                if self.library.actions.contains_key(&id) {
+                    continue;
+                }
+                let Some(Ok(id)) = text.map(|text| self.library.put(&text, Origin::Old)) else {
+                    unread.push(name);
+                    continue;
+                };
+                let Some(entry) = self.library.actions.get_mut(&id) else { continue };
+                if let Some(params) = found.state.pointer("/params").and_then(|params| params.get(&id)).and_then(Value::as_object) {
+                    entry.remembered = params.iter().map(|(key, value)| (key.clone(), value.clone())).collect();
+                }
+                entry.off = marked(&found.state, "disabled", &id);
+                entry.revoked = marked(&found.state, "revoked", &id);
+            }
+            for raw in found.schedules.get("schedules").and_then(Value::as_array).into_iter().flatten() {
+                let Ok(schedule) = serde_json::from_value::<Schedule>(raw.clone()) else { continue };
+                let known = self.library.actions.contains_key(&schedule.action_id);
+                let fresh = !schedule.id.is_empty() && self.library.schedules.iter().all(|other| other.id != schedule.id);
+                if known && fresh && problem(&schedule.trigger).is_none() && self.library.schedules.len() < MOST {
+                    self.library.schedules.push(schedule);
+                }
+            }
+            if self.library.last_tick.is_none() {
+                self.library.last_tick = found.schedules.get("lastTickAt").and_then(Value::as_i64);
+            }
+            if !unread.is_empty() {
+                self.live.note = Some(cx.tf("old.unread", &[("files", &unread.join(", "))]));
+            }
+        }
+        self.changed(cx);
+        self.plan(cx);
+    }
+}

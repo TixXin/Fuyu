@@ -1,0 +1,201 @@
+mod act;
+mod check;
+mod clock;
+mod gate;
+mod json;
+mod launch;
+mod library;
+mod old;
+mod page;
+mod regex;
+mod run;
+mod schedule;
+mod share;
+mod steps;
+mod summary;
+mod template;
+mod timing;
+mod transform;
+mod url;
+mod state;
+mod zip;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use fuyu_contracts_search::source::{Asked, Run, SearchSourceV1};
+use fuyu_plugin::api::{Point, Surface};
+use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Texts};
+use fuyu_system_base::timer::{Due, TimerV1};
+use fuyu_system_input::hotkey::{Hit, HotkeyV1};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+pub use check::{Problem, check as check_action};
+pub use regex::{Fault, Regex};
+pub use schedule::{Schedule, Trigger, next as next_run, parse_cron};
+pub use share::{file_name, from_link, link};
+pub use transform::{input_matches, transform as transform_text};
+
+use library::Library;
+use state::{Live, Screen};
+
+pub const ME: &str = "@fuyu/actions";
+pub const PAGE: &str = "main";
+pub const MOST_PINNED: usize = 12;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Field {
+    Input,
+    Draft,
+    Paste,
+    Every,
+    At,
+    Cron,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Act {
+    Home,
+    Open(String),
+    New,
+    Edit(String),
+    Import,
+    Start { id: String, trial: bool },
+    Typed(Field),
+    Param(u64),
+    Secret(u64),
+    Confirm { ticket: u64, always: bool },
+    Switch(String),
+    Pin(String),
+    Tile(String),
+    Delete(String),
+    Forget(String),
+    Save,
+    Preview,
+    Accept,
+    Dropped,
+    Export(String),
+    CopyLink(String),
+    Stop(u64),
+    Dismiss,
+    CopyShown(usize),
+    PasteShown(usize),
+    TodoShown(usize),
+    Settings(String),
+    SaveSecret { id: String, name: String },
+    ScheduleKind(String),
+    ScheduleOption(String),
+    AddSchedule(String),
+    ScheduleSwitch(String),
+    ScheduleDelete(String),
+    ScheduleNow(String),
+    #[serde(skip)]
+    Done(u64, Box<run::Outcome>),
+    #[serde(skip)]
+    Step(u64, usize),
+    #[serde(skip)]
+    Slow(u64),
+    #[serde(skip)]
+    Listed(Box<launch::Request>, Result<Vec<String>, Failure>),
+    #[serde(skip)]
+    Selected(String, Option<String>),
+    #[serde(skip)]
+    Told(Option<String>),
+    #[serde(skip)]
+    Old(Result<Option<old::Found>, Failure>),
+    #[serde(skip)]
+    Timer(Due),
+    #[serde(skip)]
+    Clock,
+    #[serde(skip)]
+    Hotkey(Hit),
+    #[serde(skip)]
+    Bound(String, Result<(), Failure>),
+    #[serde(skip)]
+    Wanted,
+    #[serde(skip)]
+    Indexed(Result<(), Failure>),
+    #[serde(skip)]
+    Search(Asked),
+    #[serde(skip)]
+    Picked(Run),
+    #[serde(skip)]
+    FromFile(Result<String, Failure>),
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Actions {
+    library: Library,
+    screen: Screen,
+    old_done: bool,
+    ticket: u64,
+    #[serde(skip)]
+    live: Live,
+}
+
+impl Actions {
+    pub(crate) fn zh(env: &Env) -> bool {
+        env.locale().starts_with("zh")
+    }
+
+    pub(crate) fn now(env: &Env) -> i64 {
+        i64::try_from(env.now_ms()).unwrap_or(i64::MAX)
+    }
+
+    pub(crate) fn offset(env: &Env) -> i32 {
+        let millis = i64::try_from(env.local_ms()).unwrap_or(0) - Self::now(env);
+        i32::try_from(millis / clock::MINUTE).unwrap_or(0)
+    }
+
+    pub(crate) fn runnable(&self, env: &Env) -> BTreeSet<String> {
+        self.library.runnable(env.system())
+    }
+
+    pub(crate) fn values(map: &BTreeMap<String, Value>) -> BTreeMap<String, json::Json> {
+        map.iter().map(|(key, value)| (key.clone(), json::parse(&value.to_string()).unwrap_or_default())).collect()
+    }
+}
+
+impl Plugin for Actions {
+    type Act = Act;
+
+    const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
+
+    fn view(&self, surface: &Surface, env: &Env) -> Node {
+        page::view(self, surface, env)
+    }
+
+    fn start(&mut self, cx: &mut Cx<Act>) {
+        cx.watch(TimerV1::due(), (), Act::Timer);
+        cx.watch(TimerV1::clock(), (), |_| Act::Clock);
+        cx.watch(HotkeyV1::pressed(), (), Act::Hotkey);
+        cx.watch(SearchSourceV1::wanted(), (), |()| Act::Wanted);
+        cx.watch(SearchSourceV1::asked(), (), Act::Search);
+        cx.watch(SearchSourceV1::run(), (), Act::Picked);
+        if self.old_done {
+            self.changed(cx);
+            self.plan(cx);
+        } else {
+            self.carry(cx);
+        }
+    }
+
+    fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+        self.apply(act, cx);
+    }
+
+    fn visible(&mut self, surface: &Surface, visible: bool, _cx: &mut Cx<Act>) {
+        if surface.point == Point::IslandPage && !visible {
+            self.live.note = None;
+        }
+    }
+
+    fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
+        if command == "new" {
+            self.apply(Act::New, cx);
+        }
+    }
+}
+
+fuyu_plugin::export!(Actions);

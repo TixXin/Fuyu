@@ -3,6 +3,29 @@
 version = 4
 
 [[package]]
+name = "actions"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "fuyu-contracts-ai",
+ "fuyu-contracts-island",
+ "fuyu-contracts-planner",
+ "fuyu-contracts-plugins",
+ "fuyu-contracts-search",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-input",
+ "fuyu-system-integration",
+ "fuyu-system-legacy",
+ "fuyu-system-machine",
+ "fuyu-system-net",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "agent-claude"
 version = "0.1.0"
 dependencies = [
