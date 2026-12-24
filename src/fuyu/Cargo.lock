@@ -16,6 +16,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent-codex"
+version = "0.1.0"
+dependencies = [
+ "fuyu-libs-agents",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-relay",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "base64"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

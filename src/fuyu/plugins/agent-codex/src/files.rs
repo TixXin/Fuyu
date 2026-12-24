@@ -1,0 +1,65 @@
+use std::sync::Arc;
+
+use fuyu_libs_agents::{Found, edit, read, undo};
+use fuyu_plugin::api::Caller;
+use fuyu_system_base::Content;
+use fuyu_system_data::fs::{Fs, Put, Step};
+use fuyu_system_relay::{HookLine, Relay};
+
+use crate::config::{self, BEGIN, Commands, END};
+
+async fn commands(relay: &dyn Relay) -> Result<Commands, String> {
+    let line = async |channel: &str| {
+        let line = HookLine { args: vec![channel.to_owned(), "codex".to_owned()] };
+        relay.hook_line(Caller::default(), line).await.map(|hook| hook.command).map_err(|failure| failure.to_string())
+    };
+    Ok(Commands { status: line("status").await?, approval: line("approval").await? })
+}
+
+fn back() -> Vec<Step> {
+    vec![Step::CutBlock { begin: BEGIN.to_owned(), end: END.to_owned() }]
+}
+
+pub async fn check(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String) -> Found {
+    let content = match read(&*fs, &path).await {
+        Ok(Some(content)) => content,
+        Ok(None) => return Found::Missing,
+        Err(_) => return Found::Broken,
+    };
+    let Ok(commands) = commands(&*relay).await else { return Found::Broken };
+    let seen = config::inspect(&content, &commands);
+    if seen.crowded
+        && let Ok(tidied) = config::install(&content, &commands)
+    {
+        let _ = edit(&*fs, &path, tidied.content, back()).await;
+    }
+    seen.found
+}
+
+pub async fn install(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String) -> Result<Vec<String>, String> {
+    let commands = commands(&*relay).await?;
+    let original = read(&*fs, &path).await?.unwrap_or_default();
+    let installed = config::install(&original, &commands)?;
+    edit(&*fs, &path, installed.content, back()).await?;
+    Ok(installed.taken)
+}
+
+fn bare(text: &str) -> String {
+    text.split_whitespace().collect()
+}
+
+pub async fn uninstall(fs: Arc<dyn Fs>, path: String, kept: Vec<String>) -> Result<(), String> {
+    let before = read(&*fs, &path).await?;
+    let undone = undo(&*fs, &path).await;
+    let Some(before) = before else { return undone };
+    let now = read(&*fs, &path).await?.unwrap_or_default();
+    let next = match config::remove(&before, &kept) {
+        Ok(next) => next,
+        Err(_) => config::remove(&now, &kept)?,
+    };
+    if bare(&next) == bare(&now) {
+        return undone;
+    }
+    let put = Put { path, content: Content::Text(next) };
+    fs.write(Caller::default(), put).await.map_err(|failure| failure.to_string())
+}
