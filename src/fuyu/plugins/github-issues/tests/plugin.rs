@@ -73,6 +73,10 @@ fn the_sample_repository_is_fetched_listed_and_opened() {
     world.says(200, json!([issue(7, "岛不展开"), issue(3, "图标糊")]));
     let mut fake = world.fake().start();
     assert!(world.urls()[0].starts_with("https://api.github.com/repos/TixXin/fuyu/issues?state=open&sort=updated"));
+    for url in world.urls() {
+        let host = url.strip_prefix("https://").and_then(|rest| rest.split('/').next()).unwrap_or_default();
+        assert!(CARGO.contains(&format!("hosts = [\"{host}\"]")), "the manifest does not name {host}");
+    }
     let request = &world.net.asked()[0];
     assert!(request.headers.iter().any(|(name, value)| name == "User-Agent" && value == "Fuyu-GitHub-Issues"));
     assert_eq!(request.total_timeout_ms, 15_000);

@@ -28,6 +28,7 @@ icon = "assets/icon.svg"
 categories = ["development"]
 keywords = ["github", "issues", "仓库", "问题"]
 uses = ["net/v1", "shell-integration/v1", "timer/v1"]
+hosts = ["api.github.com"]
 
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "GitHub Issues", en = "GitHub Issues" }, height = 412 },
