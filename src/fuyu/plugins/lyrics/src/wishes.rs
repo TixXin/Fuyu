@@ -1,0 +1,86 @@
+use fuyu_contracts_media::media::Clock;
+use fuyu_plugin::Env;
+use fuyu_plugin::view::{TimedFill, Tone};
+use serde_json::Value;
+
+use crate::find::Wishes;
+use crate::offsets::{self, Kept, player_key, song_key};
+use crate::playing::Playing;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Intro {
+    #[default]
+    Todo,
+    Song,
+    Note,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Look {
+    pub on_island: bool,
+    pub lyrics_first: bool,
+    pub intro: Intro,
+    pub words: bool,
+    pub even: bool,
+    pub by_word: bool,
+    pub accent: bool,
+}
+
+fn chinese(env: &Env) -> bool {
+    match env.setting::<Value>("lyricsChinese") {
+        Value::Bool(on) => on,
+        Value::String(choice) if choice == "on" => true,
+        Value::String(choice) if choice == "off" => false,
+        _ => env.locale().starts_with("zh"),
+    }
+}
+
+pub fn wishes(env: &Env) -> Wishes {
+    Wishes {
+        folder: env.setting("lyricsFolder"),
+        online: env.setting("lyricsOnline"),
+        chinese: chinese(env),
+        apple: env.setting("lyricsAppleMusic"),
+        on_windows: env.system() == "windows",
+    }
+}
+
+pub fn look(env: &Env) -> Look {
+    let choice = |key: &str| env.setting::<String>(key);
+    let words = env.setting("lyricsKaraoke");
+    Look {
+        on_island: env.setting("lyricsOnIsland"),
+        lyrics_first: choice("lyricsIslandPriority") != "agent",
+        intro: match choice("lyricsIntro").as_str() {
+            "song" => Intro::Song,
+            "note" => Intro::Note,
+            _ => Intro::Todo,
+        },
+        words,
+        even: words && choice("lyricsKaraokeFallback") != "none",
+        by_word: choice("lyricsKaraokeFill") == "word",
+        accent: choice("lyricsKaraokeColor") == "accent",
+    }
+}
+
+impl Look {
+    pub fn fill(&self) -> TimedFill {
+        match (self.words, self.by_word) {
+            (false, _) => TimedFill::Whole,
+            (true, true) => TimedFill::Words,
+            (true, false) => TimedFill::Smooth,
+        }
+    }
+
+    pub fn tone(&self) -> Tone {
+        if self.accent { Tone::Accent } else { Tone::Plain }
+    }
+}
+
+pub fn offset_ms(env: &Env, playing: &Playing, players: &Kept, songs: &Kept) -> i64 {
+    let clock = if playing.is_counted() { Clock::Counted } else { Clock::Player };
+    offsets::global(env.setting("lyricsOffsetMs"))
+        + offsets::lead(&playing.player, clock, env.setting("lyricsAdaptiveLead"))
+        + players.get(&player_key(&playing.player))
+        + songs.get(&song_key(&playing.song))
+}
