@@ -48,6 +48,7 @@ pub struct IslandSettings {
     pub trigger: Trigger,
     pub open_delay_ms: f64,
     pub close_delay_ms: f64,
+    pub hover_takes_keyboard: bool,
     pub collapse: CollapseMode,
     pub collapse_by_page: BTreeMap<String, CollapseMode>,
     pub panel: PanelSize,
@@ -87,6 +88,7 @@ impl Default for IslandSettings {
             trigger: Trigger::Hover,
             open_delay_ms: 0.0,
             close_delay_ms: 0.0,
+            hover_takes_keyboard: false,
             collapse: CollapseMode::Leave,
             collapse_by_page: BTreeMap::new(),
             panel: PanelSize {

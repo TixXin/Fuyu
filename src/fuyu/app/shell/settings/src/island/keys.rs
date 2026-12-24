@@ -24,6 +24,19 @@ pub const PARTS: &[Part] = &[
             )
             .item(),
             row(
+                "hover_takes_keyboard",
+                (
+                    "悬停时接管键盘",
+                    "Take the keyboard on hover",
+                ),
+                Kind::Toggle,
+            )
+            .help(
+                "鼠标停在岛上就能按翻页键。会从正在用的窗口拿走键盘，移开后还回去",
+                "Page keys work as soon as the pointer rests on the island. The window you are using gets the keyboard back when you leave",
+            )
+            .item(),
+            row(
                 "swipe",
                 ("触控板左右滑动翻页", "Swipe sideways to turn pages"),
                 Kind::Toggle,
