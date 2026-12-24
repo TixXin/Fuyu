@@ -1,6 +1,6 @@
 export type ReleaseNoteLine = { kind: "heading" | "item" | "text"; text: string };
 
-const LANGUAGE_RULE = /^\s*-{3,}\s*$/m;
+const LANGUAGE_RULE = /^\s*-{3,}\s*$|^(?=#{1,6}\s+About this release\s*$)/m;
 
 function plain(text: string) {
   return text
@@ -11,12 +11,12 @@ function plain(text: string) {
 }
 
 export function releaseNoteLines(notes: string, locale: "zh-CN" | "en"): ReleaseNoteLine[] {
-  const halves = notes.split(LANGUAGE_RULE);
-  const half = halves.length > 1 && locale === "en" ? halves[1] : halves[0];
+  const halves = notes.replace(/\r\n?/g, "\n").split(LANGUAGE_RULE).filter((half) => half.trim());
+  const half = halves.length > 1 && locale === "en" ? halves[1] : halves[0] ?? "";
   const lines: ReleaseNoteLine[] = [];
   let skipping = false;
 
-  for (const quoted of half.replace(/\r\n?/g, "\n").split("\n")) {
+  for (const quoted of half.split("\n")) {
     const raw = quoted.replace(/^\s*>\s?/, "");
     const heading = raw.match(/^#{1,6}\s+(.*)$/);
     if (heading) {
