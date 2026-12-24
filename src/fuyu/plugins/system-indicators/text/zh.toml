@@ -10,6 +10,7 @@ muted_short = "静音"
 [caps]
 on = "大写锁定已开启"
 off = "大写锁定已关闭"
+password = "大写锁定开着，你正在输密码"
 
 [device]
 camera = "{apps} 正在使用摄像头，点击打开隐私设置"

@@ -1,4 +1,4 @@
-use fuyu_plugin::view::{Amount, Banner, IconSource, Size, Tone, column, icon, progress, row, slider, text};
+use fuyu_plugin::view::{Amount, Banner, IconSource, Level, Size, Tone, column, icon, progress, row, slider, text};
 use fuyu_plugin::{Env, Node};
 
 use crate::model::device::{Device, Holders};
@@ -42,6 +42,16 @@ pub fn level_banner(change: Change, settable: bool, env: &Env) -> Banner {
 
 pub fn lock_banner(symbol: &str, title: &str, ttl_ms: u64) -> Banner {
     Banner { title: title.to_owned(), icon: Some(IconSource::Name(symbol.to_owned())), ttl_ms, ..Banner::default() }
+}
+
+pub fn password_banner(title: &str) -> Banner {
+    Banner {
+        title: title.to_owned(),
+        icon: Some(IconSource::Name("arrow-big-up".to_owned())),
+        tone: Tone::Warn,
+        level: Level::Urgent,
+        ..Banner::default()
+    }
 }
 
 pub fn used_by(device: Device, holders: &Holders, env: &Env) -> String {

@@ -5,8 +5,9 @@ use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::{Action, IconSource, Level, Tone, Trail};
 use fuyu_plugin::{Cx, Env, Node, Plugin, Point, Surface, Texts, Watch};
 use fuyu_system_capture::screen::{BrightnessState, ScreenV1, SetBrightness};
+use fuyu_system_desktop::accessibility::{AccessibilityV1, Focused};
 use fuyu_system_integration::shell::{HideOsd, Open, ShellIntegrationV1};
-use fuyu_system_machine::device::{Cause, DeviceV1, InUse, LockState};
+use fuyu_system_machine::device::{Cause, DeviceV1, InUse, LockState, SetLock};
 use fuyu_system_sound::audio::{AudioV1, SetVolume, Volume};
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +18,7 @@ use crate::model::levels::{self, BRIGHTNESS_SETTLE_MS, Change, Hold, Levels, VOL
 pub const LEVELS: &str = "levels";
 pub const CAPS_BANNER: &str = "caps-lock";
 pub const CAPS_BADGE: &str = "caps-badge";
+pub const CAPS_PASSWORD: &str = "caps-password";
 pub const DEVICE_USE: &str = "device-use";
 
 #[derive(Serialize, Deserialize)]
@@ -40,6 +42,10 @@ pub struct Indicators {
     drag_from: u8,
     #[serde(skip)]
     caps_on: bool,
+    #[serde(skip)]
+    in_password: bool,
+    #[serde(skip)]
+    focus_watch: Option<Watch>,
     #[serde(skip)]
     holders: Holders,
     #[serde(skip)]
@@ -70,6 +76,8 @@ impl Default for Indicators {
             brightness_hold: Hold::new(BRIGHTNESS_SETTLE_MS),
             drag_from: 0,
             caps_on: false,
+            in_password: false,
+            focus_watch: None,
             holders: Holders::default(),
             osd_hidden: false,
             widget_visible: false,
@@ -98,6 +106,9 @@ pub enum Act {
     SlideBrightness,
     PrivacyCamera,
     PrivacyMicrophone,
+    #[serde(skip)]
+    Focus(Option<Focused>),
+    CapsOff,
 }
 
 fn percent(level: f64) -> u8 {
@@ -184,6 +195,14 @@ impl Plugin for Indicators {
             Act::SlideBrightness => self.slide_brightness(cx),
             Act::PrivacyCamera => open_privacy(Device::Camera, cx),
             Act::PrivacyMicrophone => open_privacy(Device::Microphone, cx),
+            Act::Focus(focused) => {
+                self.in_password = focused.is_some_and(|field| field.password && !field.own);
+                self.show_warning(cx);
+            }
+            Act::CapsOff => {
+                let service = cx.service::<DeviceV1>();
+                cx.send(async move { service.set_caps_lock(Caller::default(), SetLock { on: false }).await });
+            }
         }
     }
 }
@@ -217,6 +236,7 @@ impl Indicators {
         let num = caps && cx.setting("numLock");
         follow(&mut self.num_watch, num, cx, |cx| cx.watch(DeviceV1::num_lock(), (), Act::Num));
         self.show_badge(cx);
+        self.follow_focus(cx);
 
         let used: bool = cx.setting("deviceUseIndicator");
         if follow(&mut self.use_watch, used, cx, |cx| cx.watch(DeviceV1::in_use(), (), Act::InUse)) {
@@ -301,6 +321,24 @@ impl Indicators {
             cx.banner(CAPS_BANNER, &banner);
         }
         self.show_badge(cx);
+        self.follow_focus(cx);
+    }
+
+    fn follow_focus(&mut self, cx: &mut Cx<Act>) {
+        let wanted = self.caps_watch.is_some() && self.caps_on && config(cx).password_warn && cx.system() != "macos";
+        if follow(&mut self.focus_watch, wanted, cx, |cx| cx.watch(AccessibilityV1::focused(), (), Act::Focus)) {
+            self.in_password = false;
+        }
+        self.show_warning(cx);
+    }
+
+    fn show_warning(&mut self, cx: &mut Cx<Act>) {
+        if caps::warns_password(self.caps_on, self.in_password, config(cx), cx.system() == "macos") {
+            let banner = view::password_banner(cx.t("caps.password"));
+            cx.banner(CAPS_PASSWORD, &banner);
+        } else {
+            cx.hide_banner(CAPS_PASSWORD);
+        }
     }
 
     fn num(&mut self, state: LockState, cx: &mut Cx<Act>) {
@@ -317,6 +355,7 @@ impl Indicators {
                 icon: Some(IconSource::Name("arrow-big-up".to_owned())),
                 name: cx.t("caps.on").to_owned(),
                 level: Level::Ambient,
+                on: if config(cx).badge_click { Action::of(&Act::CapsOff) } else { Action::default() },
                 ..Trail::default()
             };
             cx.trail(CAPS_BADGE, &trail);

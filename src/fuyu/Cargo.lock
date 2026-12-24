@@ -322,6 +322,7 @@ version = "0.1.0"
 dependencies = [
  "fuyu-plugin",
  "fuyu-system-capture",
+ "fuyu-system-desktop",
  "fuyu-system-integration",
  "fuyu-system-machine",
  "fuyu-system-sound",

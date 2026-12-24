@@ -2,10 +2,11 @@ use fuyu_plugin::api::UserAct;
 use fuyu_plugin::fake::{Fake, assert_texts};
 use fuyu_plugin::{Plugin, Point, Surface};
 use fuyu_system_capture::screen::{Brightness, BrightnessState, ScreenV1};
+use fuyu_system_desktop::accessibility::{AccessibilityV1, Focused, Kind};
 use fuyu_system_machine::device::{Cause, DeviceV1, InUse, LockState};
 use fuyu_system_sound::audio::{AudioV1, Volume};
 use serde_json::Value;
-use system_indicators::{CAPS_BADGE, CAPS_BANNER, DEVICE_USE, Indicators, LEVELS};
+use system_indicators::{CAPS_BADGE, CAPS_BANNER, CAPS_PASSWORD, DEVICE_USE, Indicators, LEVELS};
 
 const CARGO: &str = include_str!("../Cargo.toml");
 
@@ -153,4 +154,46 @@ fn the_system_overlay_is_only_hidden_while_the_setting_is_on() {
     fake.change_settings([("hideNativeOsd".to_owned(), false.into())].into());
     let asked: Vec<bool> = asked(&fake, "hide_system_osd").iter().map(|body| body["hidden"].as_bool().unwrap()).collect();
     assert_eq!(asked, [true, false]);
+}
+
+fn field(password: bool, own: bool) -> Option<Focused> {
+    Some(Focused { kind: Kind::Edit, password, own })
+}
+
+#[test]
+fn caps_lock_in_someone_elses_password_field_keeps_warning_until_either_ends() {
+    let mut fake = with_caps();
+    assert_eq!(fake.emit(AccessibilityV1::focused(), &field(true, false)), 0);
+    fake.emit(DeviceV1::caps_lock(), &lock(true, Some(Cause::Key)));
+    for (focused, warns) in [(field(true, false), true), (field(true, true), false), (field(false, false), false), (field(true, false), true), (None, false)] {
+        assert_eq!(fake.emit(AccessibilityV1::focused(), &focused), 1);
+        assert_eq!(fake.banner(CAPS_PASSWORD).is_some(), warns, "{focused:?}");
+    }
+    fake.emit(AccessibilityV1::focused(), &field(true, false));
+    fake.emit(DeviceV1::caps_lock(), &lock(false, Some(Cause::Key)));
+    assert!(fake.banner(CAPS_PASSWORD).is_none());
+    assert_eq!(fake.emit(AccessibilityV1::focused(), &field(true, false)), 0);
+}
+
+#[test]
+fn the_focus_is_not_watched_on_a_mac_or_with_the_warning_off() {
+    for mut fake in [
+        Fake::<Indicators>::new().manifest(CARGO).setting("capsLock", true).system("macos").start(),
+        Fake::<Indicators>::new().manifest(CARGO).setting("capsLock", true).setting("passwordWarn", false).start(),
+    ] {
+        fake.emit(DeviceV1::caps_lock(), &lock(true, Some(Cause::Key)));
+        assert_eq!(fake.emit(AccessibilityV1::focused(), &field(true, false)), 0);
+    }
+}
+
+#[test]
+fn clicking_the_badge_turns_caps_lock_off_only_when_that_is_allowed() {
+    let surface = Surface::new(Point::Collapsed, CAPS_BADGE);
+    let mut fake = with_caps();
+    fake.emit(DeviceV1::caps_lock(), &lock(true, Some(Cause::Key)));
+    let badge = fake.trail(CAPS_BADGE).unwrap();
+    fake.act(&surface, UserAct { action: badge.on, list: None, row: None, value: None });
+    assert_eq!(asked(&fake, "set_caps_lock")[0]["on"], false);
+    fake.change_settings([("badgeClick".to_owned(), false.into())].into());
+    assert!(fake.trail(CAPS_BADGE).unwrap().on.is_empty());
 }

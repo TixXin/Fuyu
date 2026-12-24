@@ -10,6 +10,7 @@ muted_short = "Off"
 [caps]
 on = "Caps Lock On"
 off = "Caps Lock Off"
+password = "Caps Lock is on while you type a password"
 
 [device]
 camera = "{apps} using the camera; click for privacy settings"
