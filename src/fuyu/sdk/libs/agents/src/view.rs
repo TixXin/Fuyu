@@ -210,11 +210,17 @@ fn setup_view<H: Harness>(desk: &Desk<H>, env: &Env) -> Node {
     };
     let mut children: Vec<Node> = vec![text(words).dim().grow().into()];
     children.extend(buttons.into_iter().map(Node::from));
-    let line: Node = row(children).gap(Size::S).wrap().into();
-    if H::TRUST_NOTE && desk.hooks == Found::Ours && !desk.heard {
-        return column([line, text(env.t("hooks.trust")).tone(Tone::Warn).into()]).gap(Size::Xs).into();
+    let mut lines: Vec<Node> = vec![row(children).gap(Size::S).wrap().into()];
+    if desk.hooks == Found::Old {
+        lines.push(text(env.t("hooks.oldNote")).dim().into());
     }
-    line
+    if desk.hooks == Found::Ours && !desk.kept.is_empty() {
+        lines.push(text(env.t("hooks.keptNote")).dim().into());
+    }
+    if H::TRUST_NOTE && desk.hooks == Found::Ours && !desk.heard {
+        lines.push(text(env.t("hooks.trust")).tone(Tone::Warn).into());
+    }
+    column(lines).gap(Size::Xs).into()
 }
 
 fn session_row(env: &Env, one: &Session, new: bool) -> fuyu_plugin::Row {

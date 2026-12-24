@@ -42,7 +42,7 @@ pub struct Desk<H> {
     pub(crate) sessions: Vec<Session>,
     wanted: bool,
     config_env: String,
-    kept: Vec<String>,
+    pub(crate) kept: Vec<String>,
     pub(crate) heard: bool,
     pub(crate) replies: BTreeMap<String, String>,
     pub(crate) unseen: BTreeSet<String>,

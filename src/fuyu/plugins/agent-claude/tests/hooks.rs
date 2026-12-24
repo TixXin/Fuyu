@@ -53,9 +53,10 @@ fn installing_keeps_what_the_user_had_and_removing_takes_only_ours_away() {
 fn taking_over_the_old_fuyu_can_be_given_back() {
     let old = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"sh C:/x/fuyu-agent-status.sh claudeCode completed"}]}]}}"#;
     let mut world = World::new(Some(old));
-    assert!(world.shows("旧版"));
+    assert!(world.shows("旧版") && world.shows("要还回去"));
     world.click("接管");
     world.click("接管");
+    assert!(world.shows("旧浮屿的钩子收在这里") && !world.shows("要还回去"));
     assert!(!world.fs.file(SETTINGS).is_some_and(|bytes| String::from_utf8_lossy(&bytes).contains("fuyu-agent-")));
     world.click("移除钩子");
     world.click("移除钩子");
@@ -217,4 +218,11 @@ fn hooks_that_went_missing_are_put_back_at_the_next_start() {
     world.fs.put(SETTINGS, "{\"model\":\"opus\"}");
     let again = restart(&world.relay, &world.fs, state);
     assert!(again.file().contains("relay status claudeCode") && again.file().contains("opus"));
+}
+
+#[test]
+fn hooks_written_where_nothing_was_taken_promise_nothing_to_give_back() {
+    let mut world = World::new(None);
+    world.click("安装钩子");
+    assert!(world.shows("已接上") && !world.shows("旧浮屿"));
 }
