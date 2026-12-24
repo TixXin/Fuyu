@@ -9,6 +9,7 @@ mod space;
 
 pub use dock::{in_dock, to_front};
 pub use front::front;
+pub use fullscreen::covered;
 pub use panel::Panel;
 pub use screens::{cursor, front_spot, left_button_down, screens, shift_down};
 pub use signals::Signals;

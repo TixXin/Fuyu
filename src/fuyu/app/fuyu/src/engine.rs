@@ -12,6 +12,7 @@ use std::{
 
 use app_kernel::{Kernel, Limits, Listed, News, Options, Package, Patience, Status, Which};
 use app_sandbox::Sandbox;
+use app_shell_native::{Pixels, covered};
 use app_system_all::{self as system, Relay, RelaySetup};
 #[cfg(target_os = "macos")]
 use app_system_base::main_thread::MainThread;
@@ -19,6 +20,7 @@ use app_system_base::timer::{DueSink, Timer};
 use app_system_input::hotkey::{OnShortcut, Shortcut, Shortcuts, Unheld};
 use app_system_input::{clipboard::Clipboard, paste::Leave};
 use app_system_integration::Shell;
+use fuyu_system_desktop::windows::Bounds;
 use futures::channel::{mpsc::UnboundedSender, oneshot};
 use tokio::runtime::{Handle, Runtime};
 
@@ -37,6 +39,7 @@ const WORKERS: usize = 2;
 const APPROVAL: Duration = Duration::from_secs(120);
 const UNCLAIMED: Duration = Duration::from_secs(20);
 const HANDING_BACK: Duration = Duration::from_secs(1);
+const SERVER_PORT: u16 = if cfg!(debug_assertions) { 47_841 } else { 47_840 };
 const COMMAND: &str = if cfg!(windows) { "fuyu.exe" } else { "fuyu" };
 const PARTING: Duration = Duration::from_secs(3);
 const AGENT: &str = concat!("fuyu/", env!("CARGO_PKG_VERSION"));
@@ -83,6 +86,20 @@ fn relay_setup(places: &Places, safe: bool) -> Result<RelaySetup, String> {
     let bundled = program.parent().map(|folder| folder.join("bin").join(COMMAND)).filter(|command| command.is_file());
     let grace = if safe { Duration::ZERO } else { UNCLAIMED };
     Ok(RelaySetup { home: places.data.clone(), program, bundled, patience: APPROVAL, grace })
+}
+
+fn covered_screens() -> Vec<Bounds> {
+    let read = |area: Pixels| Bounds { x: area.left, y: area.top, width: area.width(), height: area.height() };
+    covered().into_iter().map(read).collect()
+}
+
+#[cfg(target_os = "macos")]
+fn asked_on(main: MainThread) -> system::Covering {
+    Arc::new(move || {
+        let (answer, answered) = mpsc::channel();
+        main(Box::new(move || drop(answer.send(covered_screens()))));
+        answered.recv_timeout(HANDING_BACK).unwrap_or_default()
+    })
 }
 
 fn leaves(events: UnboundedSender<Event>) -> Leave {
@@ -177,8 +194,12 @@ impl Engine {
         usable("databases", system::data(&kernel, folder.clone()));
         let passing = home.join("blobs");
         let blobs = usable("blobs", system::blob(&kernel, passing.clone(), folder.clone()));
+        usable("text", system::text(&kernel));
         if let Some(blobs) = &blobs {
             usable("files", system::fs(&kernel, folder.clone(), blobs.clone()));
+            usable("looking through folders", system::scan(&kernel, folder.clone(), blobs.clone()));
+            usable("pictures", system::image(&kernel, folder.clone(), blobs.clone()));
+            usable("the local server", system::http_server(&kernel, blobs.clone(), SERVER_PORT));
         }
         let secrets = usable("passwords", system::secrets(&kernel, &home, &places::passwords()));
         let relay = usable("agent hooks", relay_setup(&setup.places, setup.safe).and_then(|setup| system::relay(&kernel, setup)));
@@ -191,7 +212,11 @@ impl Engine {
         }
         let screens = usable("screens", system::screen_keeping(&kernel, blobs.clone()));
         usable("pasting", system::paste(&kernel, leaves(setup.events.clone())));
-        usable("the focused field", system::desktop(&kernel));
+        #[cfg(windows)]
+        let covering: system::Covering = Arc::new(covered_screens);
+        #[cfg(target_os = "macos")]
+        let covering = asked_on(Arc::clone(&setup.main));
+        usable("windows and programs", system::desktop_with(&kernel, Some(covering)));
         let shell = usable("the desktop shell", system::integration(&kernel, root));
         let pressed = pressed(me.clone(), runtime.handle().clone(), setup.events);
         #[cfg(windows)]

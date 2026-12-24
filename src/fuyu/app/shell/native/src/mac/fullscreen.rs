@@ -6,7 +6,7 @@ use super::{screens::screens, space};
 use crate::{
     rules::fullscreen::{
         Fullscreen,
-        mac::{Display, Shown, covered, front_of, nearest},
+        mac::{Display, Shown, covered as taken, front_of, nearest},
     },
     screen::Pixels,
 };
@@ -54,16 +54,27 @@ pub(super) fn front(island: Pixels, process: i64) -> (bool, bool) {
     front_of(process, &windows(), &displays, &works).map_or((true, false), |(at, filled)| (Some(at) == home, filled))
 }
 
-pub(super) fn look(island: Pixels, before: Fullscreen) -> Fullscreen {
+fn displays() -> Vec<Display> {
     let spaces = space::full_displays();
     let is_full = |id: &str| match spaces.as_slice() {
         [(_, only)] => *only,
         several => several.iter().any(|(name, full)| *full && name == id),
     };
-    let displays = screens().iter().map(|screen| Display { area: screen.area, full_space: is_full(&screen.id) }).collect::<Vec<_>>();
+    screens().iter().map(|screen| Display { area: screen.area, full_space: is_full(&screen.id) }).collect()
+}
+
+#[must_use]
+pub fn covered() -> Vec<Pixels> {
+    let displays = displays();
+    let taken = taken(&windows(), &displays);
+    displays.iter().enumerate().filter(|(at, display)| display.full_space || taken == Some(*at)).map(|(_, display)| display.area).collect()
+}
+
+pub(super) fn look(island: Pixels, before: Fullscreen) -> Fullscreen {
+    let displays = displays();
     if displays.is_empty() {
         return before;
     }
-    let taken = covered(&windows(), &displays);
+    let taken = taken(&windows(), &displays);
     Fullscreen { somewhere: taken.is_some(), here: taken.is_some() && taken == nearest(island, &displays) }
 }

@@ -10,10 +10,13 @@ use windows::{
     core::{BOOL, PWSTR},
 };
 
-use super::order;
-use crate::rules::fullscreen::{
-    Fullscreen,
-    windows::{Look, Report, is_listed, judge},
+use super::{order, screens::screens};
+use crate::{
+    rules::fullscreen::{
+        Fullscreen,
+        windows::{Look, Report, is_listed, judge},
+    },
+    screen::Pixels,
 };
 
 const LONGEST_PATH: usize = 32_768;
@@ -87,6 +90,15 @@ pub(super) fn look(island: HWND, never: &[String], before: Fullscreen) -> Fullsc
     judge(report, screen, front.as_ref(), || all(never))
 }
 
+#[must_use]
+pub fn covered() -> Vec<Pixels> {
+    let report = report();
+    let front = order::front().and_then(|front| read(front, &[]));
+    let every = std::cell::OnceCell::new();
+    let is_covered = |screen: &Pixels| judge(report, *screen, front.as_ref(), || every.get_or_init(|| all(&[])).clone()).here;
+    screens().into_iter().map(|screen| screen.area).filter(is_covered).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -96,6 +108,12 @@ mod tests {
         for look in all(&["no-such-program".to_owned()]) {
             assert!(look.process != 0 && !look.listed && !look.screen.is_empty(), "{look:?}");
         }
+    }
+
+    #[test]
+    fn only_whole_screens_are_covered() {
+        let known = screens();
+        assert!(covered().iter().all(|taken| known.iter().any(|screen| screen.area == *taken)));
     }
 
     #[test]

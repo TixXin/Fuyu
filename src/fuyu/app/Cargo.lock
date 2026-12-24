@@ -212,6 +212,7 @@ dependencies = [
  "futures",
  "fuyu-api",
  "fuyu-system-base",
+ "fuyu-system-desktop",
  "fuyu-system-machine",
  "fuyu-system-sound",
  "fuyu-view",
