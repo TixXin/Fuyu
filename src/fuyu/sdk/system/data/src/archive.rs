@@ -13,20 +13,23 @@ pub const MAX_FILES: usize = 2_000;
 pub const MAX_BYTES: u64 = 512 * 1024 * 1024;
 /// The deepest folder inside a folder.
 pub const MAX_DEPTH: usize = 32;
+/// The most names [`Progress::left_out`] gives.
+pub const MAX_NAMED: usize = 3;
 
 /// Make a zip.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Create {
     /// Files and folders, full paths with forward slashes. Two of the same name both go in, the
-    /// second with a number behind its name. Links are left out.
+    /// second with a number behind its name. A link given here stands for what it points to; links
+    /// inside a folder are left out, and so are other disks mounted there and what cannot be read.
     pub paths: Vec<String>,
     /// The zip, a full path. It fails when something is there already.
     pub to: String,
 }
 
 /// How far it is.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Progress {
     /// Files that are in.
@@ -37,6 +40,11 @@ pub struct Progress {
     pub bytes: u64,
     /// Bytes that go in.
     pub of_bytes: u64,
+    /// The first things that were left out, at most [`MAX_NAMED`], as they would be named in the
+    /// zip.
+    pub left_out: Vec<String>,
+    /// How many things were left out in all.
+    pub of_left_out: u32,
 }
 
 service! {
@@ -52,6 +60,7 @@ service! {
 #[derive(Default)]
 pub struct FakeArchive {
     asked: Mutex<Vec<Create>>,
+    left_out: Mutex<Vec<String>>,
     failure: Mutex<Option<Failure>>,
 }
 
@@ -62,6 +71,12 @@ impl FakeArchive {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    /// The next one leaves these out.
+    pub fn leave_out(&self, names: &[&str]) {
+        *self.left_out.lock().unwrap_or_else(PoisonError::into_inner) =
+            names.iter().map(|name| (*name).to_owned()).collect();
     }
 
     /// The next one fails like this.
@@ -91,9 +106,15 @@ impl Archive for FakeArchive {
             {
                 return Err(failure);
             }
+            let mut left_out =
+                std::mem::take(&mut *self.left_out.lock().unwrap_or_else(PoisonError::into_inner));
+            let of_left_out = u32::try_from(left_out.len()).unwrap_or(u32::MAX);
+            left_out.truncate(MAX_NAMED);
             out.send(&Progress {
                 files,
                 of_files: files,
+                left_out,
+                of_left_out,
                 ..Progress::default()
             })
         })
