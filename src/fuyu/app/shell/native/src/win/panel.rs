@@ -17,11 +17,12 @@ use windows::Win32::{
     },
 };
 
-use super::{fullscreen, glass::Glass, order, screens::PLAIN_DPI};
+use super::{front, fullscreen, glass::Glass, order, screens::PLAIN_DPI};
 use crate::{
     panel::{Kind, Moment, Tint, Told},
     rules::{
         focus::{Borrowed, Reason},
+        front::FrontApp,
         fullscreen::Fullscreen,
         topmost::{Guard, Note, Now},
     },
@@ -326,6 +327,11 @@ impl Panel {
     #[must_use]
     pub fn fullscreen(&self, never: &[String], before: Fullscreen) -> Fullscreen {
         if self.alive() { fullscreen::look(self.0.0.window, never, before) } else { before }
+    }
+
+    #[must_use]
+    pub fn front_app(&self, before: Option<FrontApp>) -> Option<FrontApp> {
+        if self.alive() { front::app(self.0.0.window, before) } else { before }
     }
 
     pub fn hold_top(&self, rest: bool, over_top_bar: bool, at: Duration) -> Option<Note> {

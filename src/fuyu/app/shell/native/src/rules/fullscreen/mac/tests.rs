@@ -47,3 +47,27 @@ fn an_island_tucked_past_the_edge_stays_on_its_own_screen() {
     assert_eq!(nearest(Pixels::new(1400, 0, 300, 100), &displays), Some(1));
     assert_eq!(nearest(MAIN, &[]), None);
 }
+
+#[test]
+fn a_zoomed_window_fills_what_the_menu_bar_and_the_dock_leave() {
+    let displays = displays(false, false);
+    let works = [Pixels::new(0, 38, 1512, 874), Pixels::new(1576, 24, 2496, 1416)];
+    let front = |windows: &[Shown]| front_of(5, windows, &displays, &works);
+    let zoomed = shown(5, works[0]);
+    let small = shown(5, Pixels::new(240, 140, 800, 560));
+    let filled = [
+        vec![zoomed, shown(6, Pixels::new(200, 120, 900, 600))],
+        vec![shown(6, MAIN), zoomed],
+        vec![shown(5, Pixels::new(8, 46, 1496, 858))],
+        vec![shown(5, Pixels::new(0, 38, 1512, 36)), zoomed],
+        vec![shown(5, Pixels::new(0, 38, 1512, 10)), shown(5, Pixels::new(0, 48, 1512, 864))],
+    ];
+    for windows in filled {
+        assert_eq!(front(&windows), Some((0, true)), "{windows:?}");
+    }
+    for windows in [vec![shown(5, MAIN)], vec![shown(5, Pixels::new(0, 38, 756, 874))], vec![small, zoomed], vec![shown(5, Pixels::new(420, 260, 440, 110)), zoomed]] {
+        assert_eq!(front(&windows), Some((0, false)), "{windows:?}");
+    }
+    assert_eq!(front(&[shown(5, works[1])]), Some((1, true)));
+    assert_eq!(front(&[shown(6, works[1])]), None);
+}

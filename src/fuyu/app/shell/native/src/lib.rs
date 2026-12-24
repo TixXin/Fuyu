@@ -15,7 +15,7 @@ use mac as system;
 use win as system;
 
 pub use panel::{Kind, Moment, Tint, Told};
-pub use rules::{focus::Reason, front::{Front, FrontKind}, fullscreen::Fullscreen, topmost::Note};
+pub use rules::{focus::Reason, front::{Front, FrontApp, FrontKind}, fullscreen::Fullscreen, topmost::Note};
 pub use screen::{Pixels, Point, Screen, Spot, nearest};
 pub use shape::Outline;
 pub use system::{Panel, Signals, cursor, front, front_spot, left_button_down, screens, shift_down};

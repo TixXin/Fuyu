@@ -1,3 +1,4 @@
+mod browsers;
 mod front;
 mod fullscreen;
 mod glass;

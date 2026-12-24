@@ -6,7 +6,7 @@ use super::{screens::screens, space};
 use crate::{
     rules::fullscreen::{
         Fullscreen,
-        mac::{Display, Shown, covered, nearest},
+        mac::{Display, Shown, covered, front_of, nearest},
     },
     screen::Pixels,
 };
@@ -44,6 +44,14 @@ fn windows() -> Vec<Shown> {
         Some(Shown { process: process as i64, area: area(&facts)?, clear: number(&facts, "kCGWindowAlpha").is_some_and(|alpha| alpha <= 0.0) })
     };
     list.iter().filter_map(read).collect()
+}
+
+pub(super) fn front(island: Pixels, process: i64) -> (bool, bool) {
+    let screens = screens();
+    let displays = screens.iter().map(|screen| Display { area: screen.area, full_space: false }).collect::<Vec<_>>();
+    let works = screens.iter().map(|screen| screen.work).collect::<Vec<_>>();
+    let home = nearest(island, &displays);
+    front_of(process, &windows(), &displays, &works).map_or((true, false), |(at, filled)| (Some(at) == home, filled))
 }
 
 pub(super) fn look(island: Pixels, before: Fullscreen) -> Fullscreen {

@@ -13,6 +13,14 @@ pub struct Front {
     pub kind: FrontKind,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrontApp {
+    pub process: String,
+    pub here: bool,
+    pub maximized: bool,
+    pub browser: bool,
+}
+
 #[cfg(any(windows, test))]
 mod shell {
     const FLYOUTS: [&str; 3] = ["startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe"];

@@ -179,3 +179,19 @@ fn a_window_with_borders_is_placed_by_its_picture() {
     let outer = panel.frame();
     assert!(outer.width() > 475 && outer.height() > 699, "{outer:?}");
 }
+
+#[test]
+fn passing_clicks_through_keeps_the_cut_and_everything_else() {
+    let window = Window::open();
+    let panel = Panel::adopt_raw(window.0, Kind::Island, heard().1).unwrap();
+    pump();
+    panel.outline(&[Outline { width: 40.0, height: 20.0, ..Outline::default() }]);
+    let (before, inside, outside) = (order::style(window.0), window.cut_at(5, 5), window.cut_at(150, 80));
+    for _ in 0..3 {
+        panel.pass_through(true);
+        assert!(panel.visible() == unsafe { IsWindowVisible(window.0) }.as_bool() && order::is_topmost(window.0));
+        assert_eq!((window.cut_at(5, 5), window.cut_at(150, 80)), (inside, outside));
+        panel.pass_through(false);
+        assert_eq!(order::style(window.0), before);
+    }
+}

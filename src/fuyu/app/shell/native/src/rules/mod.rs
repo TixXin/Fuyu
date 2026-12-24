@@ -1,3 +1,4 @@
+pub(crate) mod browsers;
 pub(crate) mod focus;
 pub(crate) mod front;
 pub(crate) mod fullscreen;

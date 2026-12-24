@@ -4,6 +4,7 @@ const SLACK: i32 = 1;
 const SMALLEST: i32 = 2;
 const STRIP: i32 = 160;
 const STRIP_SHARE: i32 = 4;
+const GAP: i32 = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Shown {
@@ -42,12 +43,39 @@ pub(crate) fn nearest(area: Pixels, displays: &[Display]) -> Option<usize> {
     owner(area, displays).or_else(|| (0..displays.len()).min_by_key(|at| displays[*at].area.distance(area.middle())))
 }
 
+fn placed<'a>(windows: &'a [Shown], displays: &[Display]) -> Vec<(&'a Shown, usize)> {
+    let seen = windows.iter().filter(|window| !window.clear && window.area.width() >= SMALLEST && window.area.height() >= SMALLEST);
+    seen.filter_map(|window| Some((window, owner(window.area, displays)?))).collect()
+}
+
+fn fills(window: Pixels, display: Pixels, work: Pixels) -> bool {
+    let bare = window.overlap(&display) == Some(display) && work.overlap(&display) != Some(display);
+    let reaches = window.left <= work.left + GAP && window.top <= work.top + GAP && window.right >= work.right - GAP && window.bottom >= work.bottom - GAP;
+    let stays = window.left >= display.left - GAP && window.top >= display.top - GAP && window.right <= display.right + GAP && window.bottom <= display.bottom + GAP;
+    !bare && !work.is_empty() && reaches && stays
+}
+
+fn belongs(strip: Pixels, body: Pixels, display: Pixels, work: Pixels) -> bool {
+    let near = |one: i32, other: i32| one.abs_diff(other) <= GAP.unsigned_abs();
+    let edges = [(strip.top, display.top), (strip.bottom, display.top), (strip.top, work.top), (strip.top, body.top), (strip.bottom, body.top)];
+    strip.left < body.right && strip.right > body.left && edges.iter().any(|(one, other)| near(*one, *other))
+}
+
+pub(crate) fn front_of(process: i64, windows: &[Shown], displays: &[Display], works: &[Pixels]) -> Option<(usize, bool)> {
+    let own = windows.iter().filter(|window| window.process == process).copied().collect::<Vec<_>>();
+    let placed = placed(&own, displays);
+    let &(first, on) = placed.first()?;
+    let is_body = |&&(window, at): &&(&Shown, usize)| {
+        let attached = if at == on { belongs(first.area, window.area, displays[on].area, works[on]) } else { sits_above(first.area, displays[at].area) };
+        !is_strip(window.area, displays[at].area) && attached
+    };
+    let body = is_strip(first.area, displays[on].area).then(|| placed.iter().skip(1).find(is_body)).flatten();
+    let (window, at) = body.copied().unwrap_or((first, on));
+    Some((at, fills(window.area, displays[at].area, works[at])))
+}
+
 pub(crate) fn covered(windows: &[Shown], displays: &[Display]) -> Option<usize> {
-    let placed = windows
-        .iter()
-        .filter(|window| !window.clear && window.area.width() >= SMALLEST && window.area.height() >= SMALLEST)
-        .filter_map(|window| Some((window, owner(window.area, displays)?)))
-        .collect::<Vec<_>>();
+    let placed = placed(windows, displays);
     let &(first, on) = placed.first()?;
     let is_body = |&&(window, at): &&(&Shown, usize)| {
         window.process == first.process && !is_strip(window.area, displays[at].area) && (at == on || sits_above(first.area, displays[at].area))
