@@ -209,3 +209,15 @@ fn a_pin_takes_the_keyboard_by_a_click_and_stays_out_of_the_taskbar() {
     window.send(WM_ACTIVATE, 0);
     assert!(!panel.0.0.typing.get() && !quiet(order::style(window.0)));
 }
+
+#[test]
+fn a_strip_sits_on_its_bar_and_can_leave_it() {
+    let (bar, strip) = (Window::open(), Window::open());
+    let panel = Panel::adopt_raw(strip.0, Kind::Taskbar, Rc::new(|_| {})).unwrap();
+    let owner = || unsafe { GetWindow(strip.0, GW_OWNER) }.ok().filter(|owner| !owner.is_invalid());
+    panel.sit_on(Some(bar.0.0 as isize));
+    assert_eq!(owner(), Some(bar.0));
+    assert!(order::style(strip.0).contains(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW));
+    panel.sit_on(None);
+    assert_eq!(owner(), None);
+}

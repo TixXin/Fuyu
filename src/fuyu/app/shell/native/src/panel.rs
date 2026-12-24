@@ -7,6 +7,7 @@ pub enum Kind {
     Island,
     Popup,
     Pin,
+    Taskbar,
 }
 
 impl Kind {

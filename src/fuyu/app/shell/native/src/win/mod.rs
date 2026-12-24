@@ -1,4 +1,5 @@
 mod browsers;
+mod comfort;
 mod front;
 mod fullscreen;
 mod glass;
@@ -6,11 +7,14 @@ mod order;
 mod panel;
 mod screens;
 mod signals;
+mod taskbar;
 mod window;
 
+pub use comfort::comfort;
 pub use front::front;
 pub use panel::Panel;
 pub use screens::{cursor, front_spot, left_button_down, screens, shift_down};
 pub use signals::Signals;
 pub use fullscreen::covered;
+pub use taskbar::taskbars;
 pub use window::{in_dock, to_front};

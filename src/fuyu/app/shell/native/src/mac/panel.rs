@@ -97,7 +97,7 @@ impl Panel {
         let level = match kind {
             Kind::Island => NSMainMenuWindowLevel + ABOVE_THE_MENU_BAR,
             Kind::Popup => NSMainMenuWindowLevel + ABOVE_THE_MENU_BAR + 1,
-            Kind::Pin => NSFloatingWindowLevel,
+            Kind::Pin | Kind::Taskbar => NSFloatingWindowLevel,
         };
         window.setLevel(level);
         window.setCollectionBehavior(
@@ -175,6 +175,8 @@ impl Panel {
     pub fn in_front(&self) -> bool {
         self.0.inner.window.isKeyWindow()
     }
+
+    pub fn sit_on(&self, _: Option<isize>) {}
 
     pub fn show(&self, on: bool) {
         if on {

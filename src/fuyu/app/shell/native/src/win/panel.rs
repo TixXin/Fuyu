@@ -17,7 +17,7 @@ use windows::Win32::{
     },
 };
 
-use super::{front, fullscreen, glass::Glass, order, screens::PLAIN_DPI};
+use super::{front, fullscreen, glass::Glass, order, screens::PLAIN_DPI, taskbar};
 use crate::{
     panel::{Kind, Moment, Tint, Told},
     rules::{
@@ -276,6 +276,10 @@ impl Panel {
     #[must_use]
     pub fn in_front(&self) -> bool {
         order::is_front(self.0.0.window)
+    }
+
+    pub fn sit_on(&self, bar: Option<isize>) {
+        taskbar::sit_on(self.0.0.window, bar);
     }
 
     pub fn show(&self, on: bool) {
