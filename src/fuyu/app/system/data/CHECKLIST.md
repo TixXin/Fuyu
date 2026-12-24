@@ -34,3 +34,12 @@
 - [ ] 跨盘移动文件夹和链接回 `unsupported`
 - [ ] `open`、`copy`、`free_space`、`find`，大文件报进度：以后
 - [ ] Mac 上没编过；Mac 的 `watch` 没接 FSEvents，每秒补列一遍
+
+## text
+
+出处 `docs/architecture/rust-rewrite/system-capabilities.md` 第 3 节第 9 项。勾上的有测试。
+
+- [x] `pinyin` 一次一批，回全拼和首字母；不是汉字的不进结果，`ü` 写成 `v`（旧版 `pinyin-pro` 的选项）
+- [x] 一批最多 500 段，每段只读前 4000 字
+- [ ] 多音字只给常用读音（“银行”拼成 yinxing）；旧版 `pinyin-pro` 按词定音
+- [ ] `to_simplified`、`to_traditional`、`detect_encoding`、`decode`：以后
