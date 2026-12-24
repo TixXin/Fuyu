@@ -2,7 +2,7 @@ import type { Context } from "@fuyu/plugin-base";
 import { useCallback, useEffect, useState } from "react";
 import { refusalText } from "../../../../../packages/own-data-file/src/refusal.mjs";
 import { DEFAULT_CONFIG, type WeatherConfig } from "./config.ts";
-import { METHODS, TOPICS, type CitySearch, type WeatherPlace, type WeatherState } from "./types.ts";
+import { METHODS, TOPICS, type CityLocation, type CitySearch, type WeatherPlace, type WeatherState } from "./types.ts";
 
 const INITIAL: WeatherState = {
   config: { ...DEFAULT_CONFIG, cities: [] },
@@ -74,8 +74,11 @@ export function useWeather(ctx: Context) {
       ctx.host.call<WeatherState>(method, params).then(take, (reason: unknown) => {
         const words = refusalText(reason);
         setRefused(words);
-        if (words) ctx.host.call<WeatherState>(METHODS.getState).then(take, () => {});
-        else setError(errorText(reason));
+        const stillWorking = (reason as { code?: unknown } | null)?.code === "timeout";
+        if (!words && !stillWorking) setError(errorText(reason));
+        else ctx.host.call<WeatherState>(METHODS.getState).then(take, () => {
+          if (!words) setError(errorText(reason));
+        });
       });
     },
     [ctx, take],
@@ -96,11 +99,7 @@ export function useWeather(ctx: Context) {
     return { results: Array.isArray(res?.results) ? res.results : [], problem: res?.problem ?? null };
   }, [ctx]);
 
-  const locateCity = useCallback(async (): Promise<WeatherPlace> => {
-    const res = await ctx.host.call<{ place?: WeatherPlace }>(METHODS.locateCity);
-    if (!res?.place) throw new Error("IP location unavailable");
-    return res.place;
-  }, [ctx]);
+  const locateCity = useCallback(() => ctx.host.call<CityLocation>(METHODS.locateCity), [ctx]);
 
   const addCity = useCallback((place: WeatherPlace) => callState(METHODS.addCity, { place }), [callState]);
   const removeCity = useCallback((id: string) => callState(METHODS.removeCity, { id }), [callState]);

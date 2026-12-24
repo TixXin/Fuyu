@@ -1,9 +1,11 @@
 import type { HttpFetch } from "@fuyu/plugin-base";
 import { coordsId } from "./config.ts";
-import { REQUEST_TIMEOUT_MS } from "./openMeteo.ts";
-import type { WeatherPlace } from "./types.ts";
+import { within } from "./deadline.ts";
+import { SourcesFailed, failureOf, httpError } from "./failures.ts";
+import type { FetchFailure, WeatherPlace } from "./types.ts";
 
 const USER_AGENT = "FuyuWeather/1.7 (fuyu-desktop)";
+const LOCATE_LIMIT_MS = 3_500;
 
 export const IP_LOCATION_HOSTS = ["ipwho.is", "get.geojs.io"] as const;
 
@@ -31,22 +33,12 @@ interface GeoJsResponse {
 
 const defaultFetch: HttpFetch = (input, init) => fetch(input, init);
 
-function timeoutSignal(): AbortSignal | undefined {
-  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-    return AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  }
-  return undefined;
-}
-
-async function fetchJson<T>(url: URL, fetcher: HttpFetch): Promise<T> {
-  const signal = timeoutSignal();
-  const init: Record<string, unknown> = {
-    headers: { Accept: "application/json", "User-Agent": USER_AGENT },
-  };
-  if (signal) init.signal = signal;
-  const response = await fetcher(url, init);
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return (await response.json()) as T;
+function fetchJson<T>(url: URL, fetcher: HttpFetch): Promise<T> {
+  return within(LOCATE_LIMIT_MS, async (signal) => {
+    const response = await fetcher(url, { headers: { Accept: "application/json", "User-Agent": USER_AGENT }, signal });
+    if (!response.ok) throw httpError("", response.status);
+    return (await response.json()) as T;
+  });
 }
 
 function parseCoord(value: unknown, min: number, max: number): number | null {
@@ -124,13 +116,15 @@ async function locateViaGeoJs(fetcher: HttpFetch): Promise<WeatherPlace> {
 }
 
 export async function locateCurrentCity(fetcher: HttpFetch = defaultFetch): Promise<WeatherPlace> {
-  const errors: string[] = [];
-  for (const fn of [locateViaIpWho, locateViaGeoJs]) {
+  const failures: FetchFailure[] = [];
+  let message = "IP location unavailable";
+  for (const [host, locate] of [[IP_LOCATION_HOSTS[0], locateViaIpWho], [IP_LOCATION_HOSTS[1], locateViaGeoJs]] as const) {
     try {
-      return await fn(fetcher);
+      return await locate(fetcher);
     } catch (error) {
-      errors.push(error instanceof Error ? error.message : String(error));
+      if (failures.length === 0 && error instanceof Error) message = error.message;
+      failures.push(failureOf(host, error));
     }
   }
-  throw new Error(errors[0] ?? "IP location unavailable");
+  throw new SourcesFailed(message, failures);
 }

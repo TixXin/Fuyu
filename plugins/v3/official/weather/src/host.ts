@@ -16,7 +16,7 @@ import { RAIN_QUIET_MS, RAINING_QUIET_MS, rainDecision } from "./rain.ts";
 import { fetchWeatherWithFallback } from "./sources.ts";
 import { loadCacheStore, lookupCityCache, placeToSaved, pruneCacheEntries, readJson, savedToPlace, writeJson, type CityCache } from "./store.ts";
 import { SETUP_HINT, textFor } from "./text.ts";
-import { METHODS, TOPICS, type CitySearch, type WeatherForecast, type WeatherPlace, type WeatherProblem, type WeatherState } from "./types.ts";
+import { METHODS, TOPICS, type CityLocation, type CitySearch, type WeatherForecast, type WeatherPlace, type WeatherProblem, type WeatherState } from "./types.ts";
 import { registerWeatherService, reportSetup, resolveFetcher } from "./weatherService.ts";
 
 export const name = "@fuyu/weather";
@@ -438,7 +438,11 @@ export function apply(ctx: Context) {
       (results): CitySearch => ({ results, problem: null }),
       (error: unknown): CitySearch => ({ results: [], problem: problemFrom(error) }),
     ));
-  ctx.clients.handle(METHODS.locateCity, async () => ({ place: await locateCurrentCity(fetcher) }));
+  ctx.clients.handle(METHODS.locateCity, () =>
+    locateCurrentCity(fetcher).then(
+      (place): CityLocation => ({ place, problem: null }),
+      (error: unknown): CityLocation => ({ place: null, problem: problemFrom(error) }),
+    ));
   edit(METHODS.addCity, async (params?: { place?: WeatherPlace }) => addCity(params?.place));
   edit(METHODS.removeCity, async (params?: { id?: string }) => removeCity(params?.id));
   edit(METHODS.setPrimaryCity, async (params?: { id?: string }) => setPrimaryCity(params?.id));
