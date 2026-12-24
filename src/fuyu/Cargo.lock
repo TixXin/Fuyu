@@ -158,6 +158,10 @@ dependencies = [
 [[package]]
 name = "fuyu-system-integration"
 version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+]
 
 [[package]]
 name = "fuyu-system-machine"
@@ -187,6 +191,18 @@ dependencies = [
 name = "fuyu-view"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "github-issues"
+version = "0.1.0"
+dependencies = [
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-integration",
+ "fuyu-system-net",
  "serde",
  "serde_json",
 ]
