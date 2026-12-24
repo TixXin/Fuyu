@@ -1,4 +1,5 @@
 [page]
+list = "issue 列表"
 filter = "按标题或编号筛选"
 total = "{n} 条未关闭"
 refresh = "刷新"
@@ -7,6 +8,7 @@ empty = "还没有关注的仓库。"
 sample = "当前为示例仓库，添加你自己的仓库就会换掉它。"
 
 [repo]
+list = "关注的仓库"
 input = "仓库"
 hint = "owner/repo 或 GitHub 链接"
 add = "添加"

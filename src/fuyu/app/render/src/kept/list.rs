@@ -90,7 +90,7 @@ impl Page {
             let name = SharedString::from(made.id.clone());
             let empty = made.empty.as_deref().map(|node| Rc::new(node.clone()));
             let spec = ListSpec {
-                name: SharedString::default(),
+                name: made.name.clone().into(),
                 total: made.total as usize,
                 groups: made
                     .groups

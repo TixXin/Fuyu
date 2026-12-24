@@ -162,7 +162,7 @@ pub fn page(issues: &Issues, env: &Env) -> Node {
     }
     let groups = lines(issues, env);
     let count: usize = groups.iter().map(|(_, _, lines)| lines.len()).sum();
-    let mut table = list(LIST, u32::try_from(count).unwrap_or(u32::MAX));
+    let mut table = list(LIST, u32::try_from(count).unwrap_or(u32::MAX)).name(env.t("page.list"));
     for (repo, title, lines) in groups {
         table = table.group(repo, title, u32::try_from(lines.len()).unwrap_or(u32::MAX));
     }
@@ -177,6 +177,6 @@ pub fn settings(issues: &Issues, env: &Env) -> Node {
         row_item(repo.as_str(), repo.as_str()).trail(remove)
     });
     let nothing = empty(env.t("page.empty")).action(button(env.t("repo.load")).on(Act::Sample));
-    blocks.push(List::of("repos", repos).empty(nothing).into());
+    blocks.push(List::of("repos", repos).name(env.t("repo.list")).empty(nothing).into());
     column(blocks).gap(Size::S).into()
 }

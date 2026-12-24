@@ -81,3 +81,10 @@ fn a_list_the_tree_dropped_is_let_go_and_an_empty_one_shows_its_node(cx: &mut Te
     cx.redraw();
     assert!(weak.upgrade().is_none());
 }
+
+#[gpui::test]
+fn a_list_is_read_out_by_its_name(cx: &mut TestAppContext) {
+    let (_, _, cx) = show(cx, column([list("history", 3).name("复制记录")]));
+    cx.redraw();
+    cx.need(Role::List, "复制记录");
+}

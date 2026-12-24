@@ -91,6 +91,9 @@ pub enum Selection {
 pub struct List {
     /// 同一棵树里唯一。要行的时候用它指明是哪个列表。
     pub id: String,
+    /// 这个列表装的是什么，读屏用。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
     /// 不含组头的总行数。
     pub total: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -111,6 +114,11 @@ pub fn list(id: impl Into<String>, total: u32) -> List {
 }
 
 impl List {
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.name = name.into();
+        self
+    }
+
     /// 短列表：行直接带上，总数照行数算。
     pub fn of(id: impl Into<String>, rows: impl IntoIterator<Item = Row>) -> Self {
         let rows: Vec<Row> = rows.into_iter().collect();
