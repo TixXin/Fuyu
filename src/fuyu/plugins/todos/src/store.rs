@@ -12,6 +12,7 @@ const PATH: &str = "todos.db";
 const LIVE: i64 = 0;
 const LATER: i64 = 1;
 const PAST: i64 = 2;
+const MOST_BYTES: usize = 1 << 20;
 
 const SCHEMA: [&str; 2] = [
     "CREATE TABLE IF NOT EXISTS item (slot TEXT PRIMARY KEY, bucket INTEGER NOT NULL, day TEXT NOT NULL, ord INTEGER NOT NULL, data TEXT NOT NULL)",
@@ -73,12 +74,16 @@ fn rows_of(book: &Book) -> BTreeMap<String, Row> {
 
 fn meta_of(book: &Book) -> BTreeMap<&'static str, String> {
     let json = |value: serde_json::Result<String>| value.unwrap_or_default();
-    BTreeMap::from([
+    let mut meta = BTreeMap::from([
         ("today", book.today.clone()),
         ("projects", json(serde_json::to_string(&book.projects))),
         ("gone", json(serde_json::to_string(&book.gone))),
         ("serial", book.serial.to_string()),
-    ])
+    ]);
+    if book.imported {
+        meta.insert("upgraded", "1".to_owned());
+    }
+    meta
 }
 
 fn statement(sql: &str, params: Vec<Value>) -> Statement {
@@ -137,8 +142,26 @@ impl Saved {
     }
 }
 
+fn size(statement: &Statement) -> usize {
+    let text = |value: &Value| match value {
+        Value::Text(text) => text.len(),
+        _ => 8,
+    };
+    statement.sql.len() + statement.params.iter().map(text).sum::<usize>()
+}
+
 pub async fn write(db: Arc<dyn Db>, handle: u64, statements: Vec<Statement>) -> Result<(), Failure> {
-    db.transaction(Caller::default(), Transaction { db: handle, statements }).await.map(drop)
+    let mut rest = statements.into_iter().peekable();
+    while rest.peek().is_some() {
+        let mut bytes = 0;
+        let mut batch = Vec::new();
+        while let Some(statement) = rest.next_if(|next| batch.is_empty() || bytes + size(next) <= MOST_BYTES) {
+            bytes += size(&statement);
+            batch.push(statement);
+        }
+        db.transaction(Caller::default(), Transaction { db: handle, statements: batch }).await?;
+    }
+    Ok(())
 }
 
 async fn rows(db: &dyn Db, handle: u64, sql: &str) -> Result<Vec<Vec<Value>>, Failure> {
@@ -195,6 +218,10 @@ pub async fn open(db: Arc<dyn Db>) -> Result<Loaded, Failure> {
             "serial" => {
                 book.serial = value.parse().unwrap_or_default();
                 saved.meta.insert("serial", value.clone());
+            }
+            "upgraded" => {
+                book.imported = true;
+                saved.meta.insert("upgraded", value.clone());
             }
             _ => {}
         }

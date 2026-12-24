@@ -7,6 +7,7 @@ mod entry;
 pub mod export;
 mod history;
 pub mod item;
+pub mod old;
 mod page;
 pub mod remind;
 pub mod repeat;
@@ -187,6 +188,8 @@ pub enum Act {
     ShiftProject(String, i32),
     Digest,
     #[serde(skip)]
+    OldRead(Result<Option<old::Found>, Failure>),
+    #[serde(skip)]
     Loaded(Result<Loaded, Failure>),
     #[serde(skip)]
     Wrote(Result<(), Failure>, Option<Change>),
@@ -270,6 +273,7 @@ impl Todos {
         }
         self.roll(cx);
         self.index(cx);
+        self.import(cx);
         for act in std::mem::take(&mut self.waiting) {
             cx.post(act);
         }
@@ -423,6 +427,7 @@ impl Todos {
             }
             Act::ShiftProject(name, by) => lock(&self.core).book.move_project(&name, by),
             Act::Digest => self.digest(cx),
+            Act::OldRead(found) => self.old_read(found),
             Act::Loaded(result) => self.loaded(result, cx),
             Act::Wrote(result, write) => match result {
                 Ok(()) => {

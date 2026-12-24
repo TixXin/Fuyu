@@ -9,6 +9,7 @@ damaged = "The to-do file was damaged; it was set aside and a new one started"
 skipped = "Some records could not be read and were left as they are"
 write = "The last change was not written; it is retried with the next one"
 export = "The Markdown file was not saved"
+old = "The to-dos of the old version were not read. The old file is left as it is"
 no_folder = "No save folder is set"
 
 [tab]

@@ -1,0 +1,55 @@
+{
+  "version": 2,
+  "revision": 12,
+  "migration": null,
+  "date": "2027-01-14",
+  "todos": [
+    {
+      "id": "open-one",
+      "title": "示例：整理书架",
+      "completed": false,
+      "createdAt": 1799800000000,
+      "project": "家里",
+      "priority": "high",
+      "color": "blue",
+      "note": "先擦灰",
+      "subtasks": [{ "id": "s1", "title": "分类", "completed": true }, { "id": "s2", "title": "摆好", "completed": false }],
+      "startedAt": 1799850000000,
+      "focusMinutes": 25,
+      "updatedAt": "1799850000000-0000-sample",
+      "deviceId": "sample-device",
+      "somethingNewer": { "kept": true }
+    },
+    {
+      "id": "done-repeat",
+      "title": "示例：浇花",
+      "completed": true,
+      "createdAt": 1799800000000.0,
+      "priority": "urgent",
+      "color": "teal",
+      "recurrence": { "kind": "daily" },
+      "seriesId": "done-repeat"
+    }
+  ],
+  "scheduled": [
+    { "id": "due-today", "title": "示例：交材料", "date": "2027-01-15", "createdAt": 1799700000000 },
+    { "id": "later-one", "title": "示例：换滤芯", "date": "2027-01-20", "createdAt": 1799700000000, "timeOfDay": "09:30" },
+    { "id": "next-flower", "title": "示例：浇花", "date": "2027-01-15", "createdAt": 1799800000000, "recurrence": { "kind": "daily" }, "seriesId": "done-repeat" }
+  ],
+  "archives": [
+    {
+      "date": "2027-01-13",
+      "todos": [
+        { "id": "open-one@2027-01-13", "entityId": "open-one", "title": "示例：整理书架", "completed": false, "createdAt": 1799800000000 },
+        { "id": "past-done@2027-01-13", "title": "示例：寄快递", "completed": true, "createdAt": 1799750000000 }
+      ],
+      "dailyNote": "示例笔记",
+      "savedAt": 1799770000000,
+      "savedToDisk": false
+    },
+    { "date": "2027-01-12", "todos": [], "dailyNote": "", "savedAt": 1799680000000, "savedToDisk": false }
+  ],
+  "dailyNote": "",
+  "activeTodoId": "open-one",
+  "tombstones": []
+}

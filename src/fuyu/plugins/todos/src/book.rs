@@ -19,6 +19,7 @@ pub struct Book {
     pub projects: Vec<String>,
     pub gone: BTreeMap<String, String>,
     pub serial: u64,
+    pub imported: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -73,7 +74,7 @@ impl Book {
         self.live.iter().filter(|todo| todo.started()).max_by_key(|todo| todo.started_at)
     }
 
-    fn sort_later(&mut self) {
+    pub(crate) fn sort_later(&mut self) {
         self.later.sort_by(|left, right| (&left.planned, left.created_at).cmp(&(&right.planned, right.created_at)));
     }
 

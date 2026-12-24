@@ -10,6 +10,7 @@ skipped = "有几条记录读不懂，原样留着没动"
 write = "刚才的改动没写进去，下次改动时再试"
 export = "Markdown 没保存成功"
 no_folder = "还没有设置保存目录"
+old = "旧版的待办没读进来，旧文件没有动"
 
 [tab]
 today = "今天"
