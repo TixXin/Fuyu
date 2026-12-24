@@ -347,6 +347,30 @@ fn a_mark_is_drawn_with_the_mouse_and_taken_back_with_keys(cx: &mut TestAppConte
     assert_eq!(told.take(), [Annotated::Button("copy".into()), Annotated::Done]);
 }
 
+#[gpui::test]
+fn text_takes_more_than_one_line_and_can_be_changed_later(cx: &mut TestAppContext) {
+    let (view, told, cx) = annotate(cx);
+    cx.press(Role::Button, "文字 (I)");
+    let shown = cx.need(Role::Image, "正在标注的图片").bounds().unwrap();
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let middle = point(px(((shown.x0 + shown.x1) / 2.0 / scale) as f32), px(((shown.y0 + shown.y1) / 2.0 / scale) as f32));
+    cx.simulate_mouse_down(middle, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(middle, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_input("ab");
+    cx.keys("shift-enter");
+    cx.simulate_input("cd");
+    cx.keys("enter");
+    let written = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| match view.read(cx).marks() {
+            [Mark { kind: Kind::Text { text, .. }, .. }] => text.clone(),
+            marks => panic!("{marks:?}"),
+        })
+    };
+    assert_eq!(written(cx), "ab\ncd");
+    assert_eq!(told.take(), [Annotated::Changed]);
+}
+
 #[cfg(windows)]
 #[test]
 fn the_system_letters_make_masks_for_chinese_and_latin() {

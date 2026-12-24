@@ -21,7 +21,9 @@ use crate::{
     image_annotate::{Act, Cut, Dot, Down, Editor, Extra, Letters, Mark, Picture, Style, Tool, Typing, compose, system_letters, toolbar},
     input::{Input, InputSent, InputSpec, SendWhen},
     popup::watch_bounds,
+    textarea::{Textarea, TextareaSent, TextareaSpec},
     theme::{Radius, Size, Theme, unit},
+    words::Word,
 };
 
 use geometry::{Grip, Hit};
@@ -84,7 +86,7 @@ enum Drag {
 
 struct Writing {
     typing: Typing,
-    input: Entity<Input>,
+    input: Entity<Textarea>,
     _heard: Subscription,
 }
 
@@ -448,10 +450,10 @@ impl ScreenPick {
     fn write(&mut self, typing: Typing, window: &mut Window, cx: &mut Context<Self>) {
         let lang = Theme::of(cx).lang;
         let name: SharedString = crate::image_annotate::typing_name(lang).into();
-        let spec = InputSpec { name: name.clone(), value: typing.text.clone().into(), placeholder: name, send: SendWhen::Enter, autofocus: true, ..InputSpec::default() };
-        let input = cx.new(|cx| Input::new(spec, window, cx));
-        let heard = cx.subscribe_in(&input, window, |this, _, event: &InputSent, window, cx| {
-            if matches!(event, InputSent::Entered(_)) {
+        let spec = TextareaSpec { name: name.clone(), value: typing.text.clone().into(), placeholder: name, send: SendWhen::Enter, fewest: 1, autofocus: true, ..TextareaSpec::default() };
+        let input = cx.new(|cx| Textarea::new(spec, window, cx));
+        let heard = cx.subscribe_in(&input, window, |this, _, event: &TextareaSent, window, cx| {
+            if matches!(event, TextareaSent::Entered { .. }) {
                 this.commit_text(window, cx);
                 window.focus(&this.focus, cx);
             }
@@ -471,7 +473,7 @@ impl ScreenPick {
         let Some(area) = self.chosen() else { return };
         let lang = Theme::of(cx).lang;
         let value = SharedString::from(format!("{} × {}", area.width, area.height));
-        let spec = InputSpec { name: words::size(lang).into(), value, send: SendWhen::Enter, ..InputSpec::default() };
+        let spec = InputSpec { name: Word::PickSize.shared(lang), value, send: SendWhen::Enter, ..InputSpec::default() };
         let input = cx.new(|cx| Input::new(spec, window, cx));
         let taken = input.clone();
         window.defer(cx, move |window, cx| taken.update(cx, |input, cx| input.take_all(window, cx)));
@@ -609,9 +611,9 @@ impl ScreenPick {
             let picked = Rc::clone(&told);
             MenuButton::new("pick-more", move |_, _| {
                 let items = rest.iter().map(|extra| MenuItem::new(extra.id.clone(), extra.name.clone()).icon(IconSource::Name(extra.icon.clone()))).collect();
-                MenuSpec::new(words::more(lang), vec![MenuGroup::new(items)])
+                MenuSpec::new(Word::Others.shared(lang), vec![MenuGroup::new(items)])
             })
-            .name(words::more(lang))
+            .name(Word::Others.shared(lang))
             .size(Size::S)
             .on_pick(move |id, window, cx| picked(Act::Extra(id), window, cx))
             .into_any_element()
@@ -620,17 +622,17 @@ impl ScreenPick {
         let size = (f32::from(self.bar.width), f32::from(self.bar.height));
         let (left, top) = geometry::bar_place(self.frame(area), size, view, GAP);
         let measure = cx.weak_entity();
-        div()
-            .absolute()
-            .left(px(left))
-            .top(px(top))
+        let held = div()
+            .relative()
+            .flex_none()
+            .ml(px(left))
             .max_w(px((view.0 - GAP * 2.0).max(0.0)))
             .when(self.bar == Extent::default(), |made| made.invisible())
             .occlude()
             .flex()
             .flex_col()
             .items_end()
-            .gap(unit(4.0))
+            .gap(theme.space(Size::Xs))
             .children(self.notice.clone().map(|notice| chrome::label(theme).whitespace_normal().child(notice)))
             .child(toolbar(theme, &self.editor, &shown, more, &told))
             .child(watch_bounds(move |bounds, cx| {
@@ -640,14 +642,15 @@ impl ScreenPick {
                         cx.notify();
                     }
                 });
-            }))
-            .into_any_element()
+            }));
+        div().absolute().left_0().right_0().top(px(top)).flex().items_start().child(held).into_any_element()
     }
 
     fn size_label(&self, theme: &Rc<Theme>, cut: Cut, editable: bool, cx: &mut Context<Self>) -> AnyElement {
         let (x, y, ..) = self.frame(cut);
-        let inside = y < geometry::LABEL;
-        let place = div().absolute().left(px(if inside { x + 6.0 } else { x })).top(px(if inside { y + 6.0 } else { y - geometry::LABEL }));
+        let inside = y < geometry::LABEL * theme.font_scale.max(1.0);
+        let place = div().absolute().left(px(if inside { x + 6.0 } else { x }));
+        let place = if inside { place.top(px(y + 6.0)) } else { place.bottom(px(f32::from(self.bounds.size.height) - y + 6.0)) };
         let text = SharedString::from(format!("{} × {}", cut.width, cut.height));
         if let Some(sizing) = self.sizing.as_ref().filter(|_| editable) {
             return place
@@ -670,7 +673,7 @@ impl ScreenPick {
         if !editable {
             return place.child(label).into_any_element();
         }
-        let name = SharedString::from(format!("{} {text}", words::size(theme.lang)));
+        let name = SharedString::from(format!("{} {text}", Word::PickSize.text(theme.lang)));
         place
             .occlude()
             .child(label.role(Role::Button).aria_label(name).cursor_pointer().on_click(cx.listener(|this, _, window, cx| this.resize_by_typing(window, cx))))
@@ -689,16 +692,26 @@ impl ScreenPick {
         if let Some(shown) = self.selection.or_else(|| self.target()) {
             lines.push(format!("{} × {}", shown.width, shown.height));
         }
-        lines.push(words::copy_color(theme.lang).to_owned());
-        lines.push(words::measure(theme.lang).to_owned());
+        lines.push(Word::PickCopyKey.text(theme.lang).to_owned());
+        lines.push(Word::PickMeasureKey.text(theme.lang).to_owned());
         let (x, y) = self.view(at);
         let view = (f32::from(self.bounds.size.width), f32::from(self.bounds.size.height));
         let (left, top) = geometry::beside((x, y), chrome::LENS, view, 20.0);
         Some(div().absolute().left(px(left)).top(px(top)).child(chrome::magnifier(theme, &cells, pixel, lines)).into_any_element())
     }
 
-    fn banner(theme: &Theme, top: f32, text: impl Into<SharedString>) -> impl IntoElement {
-        div().absolute().top(px(top)).left_0().right_0().flex().justify_center().px(unit(8.0)).child(chrome::label(theme).flex_shrink(1.0).min_w_0().whitespace_normal().child(text.into()))
+    fn banners(theme: &Theme, lines: Vec<SharedString>) -> impl IntoElement {
+        div()
+            .absolute()
+            .top(theme.space(Size::Xl))
+            .left_0()
+            .right_0()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(theme.space(Size::S))
+            .px(theme.space(Size::M))
+            .children(lines.into_iter().map(|line| chrome::label(theme).max_w_full().whitespace_normal().child(line)))
     }
 }
 
@@ -713,11 +726,11 @@ impl Render for ScreenPick {
         let asking = self.session.read(cx).asking_on() == Some(self.screen);
         let tip = (chosen.is_none() && self.drag.is_none() && self.under_pointer && !asking).then(|| {
             if self.spec.windows_only {
-                words::windows_only(lang)
+                Word::PickOnlyWindow.text(lang)
             } else if self.spec.quick {
-                words::quick(lang)
+                Word::PickQuick.text(lang)
             } else {
-                words::select(lang)
+                Word::PickAny.text(lang)
             }
         });
         let sized = chosen.map(|cut| self.size_label(&theme, cut, resting && !self.spec.quick, cx)).or_else(|| self.target().map(|cut| self.size_label(&theme, cut, false, cx)));
@@ -747,13 +760,13 @@ impl Render for ScreenPick {
                 .child(writing.input.clone())
         });
         let keyed: Vec<(String, SharedString)> = self.spec.buttons.iter().filter_map(|button| button.key.as_ref().map(|key| (key.to_uppercase(), button.extra.name.clone()))).collect();
-        let card = (self.hints && self.pointer.is_some()).then(|| div().absolute().left(px(12.0)).bottom(px(12.0)).child(chrome::card(&theme, lang, editing, &keyed, self.editor.tools())));
+        let card = (self.hints && self.pointer.is_some()).then(|| div().absolute().left(theme.space(Size::L)).bottom(theme.space(Size::L)).child(chrome::card(&theme, lang, editing, &keyed, self.editor.tools())));
         let bar = chosen.filter(|_| resting && !self.spec.quick).map(|area| self.bar(&theme, area, cx));
         let lone_notice = self.notice.clone().filter(|_| bar.is_none());
         let surface = div()
             .id("pick-surface")
             .role(Role::Image)
-            .aria_label(words::surface(lang))
+            .aria_label(Word::PickSurface.text(lang))
             .absolute()
             .size_full()
             .cursor_crosshair()
@@ -764,7 +777,7 @@ impl Render for ScreenPick {
         div()
             .id("screen-pick")
             .role(Role::Group)
-            .aria_label(words::overlay(lang))
+            .aria_label(Word::PickOverlay.text(lang))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
             .on_key_up(cx.listener(Self::key_up))
@@ -779,8 +792,6 @@ impl Render for ScreenPick {
             .children(self.magnifier(&theme))
             .children(card)
             .children(bar)
-            .children(tip.map(|tip| Self::banner(&theme, 24.0, tip)))
-            .children(lone_notice.map(|notice| Self::banner(&theme, 56.0, notice)))
-            .when(asking, |made| made.child(Self::banner(&theme, 24.0, crate::image_annotate::again_prompt(lang))))
+            .child(Self::banners(&theme, tip.into_iter().chain(asking.then(|| crate::image_annotate::again_prompt(lang))).map(SharedString::from).chain(lone_notice).collect()))
     }
 }

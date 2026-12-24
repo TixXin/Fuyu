@@ -1,29 +1,26 @@
 use super::mark::{Fill, Level, Tool};
-use crate::words::Lang;
-
-fn pick(lang: Lang, zh: &'static str, en: &'static str) -> &'static str {
-    match lang {
-        Lang::Zh => zh,
-        Lang::En => en,
-    }
-}
+use crate::words::{Lang, Word};
 
 pub fn tool(tool: Tool, lang: Lang) -> &'static str {
-    let (zh, en) = match tool {
-        Tool::Rect => ("矩形", "Rectangle"),
-        Tool::Ellipse => ("椭圆", "Ellipse"),
-        Tool::Line => ("直线", "Line"),
-        Tool::Arrow => ("箭头", "Arrow"),
-        Tool::Pen => ("画笔", "Pen"),
-        Tool::Highlighter => ("荧光笔", "Highlighter"),
-        Tool::Text => ("文字", "Text"),
-        Tool::Mosaic => ("马赛克", "Mosaic"),
-        Tool::Blur => ("模糊", "Blur"),
-        Tool::Spotlight => ("聚光灯", "Spotlight"),
-        Tool::Magnify => ("放大镜", "Magnifier"),
-        Tool::Number => ("序号", "Number"),
+    let word = match tool {
+        Tool::Rect => Word::MarkRect,
+        Tool::Ellipse => Word::MarkEllipse,
+        Tool::Line => Word::MarkLine,
+        Tool::Arrow => Word::MarkArrow,
+        Tool::Pen => Word::MarkPen,
+        Tool::Highlighter => Word::MarkHighlighter,
+        Tool::Text => Word::MarkText,
+        Tool::Mosaic => Word::MarkMosaic,
+        Tool::Blur => Word::MarkBlur,
+        Tool::Spotlight => Word::MarkSpotlight,
+        Tool::Magnify => Word::MarkMagnify,
+        Tool::Number => Word::MarkNumber,
     };
-    pick(lang, zh, en)
+    word.text(lang)
+}
+
+fn with_key(word: Word, key: &str, lang: Lang) -> String {
+    format!("{} ({key})", word.text(lang))
 }
 
 pub fn keyed(made: Tool, lang: Lang) -> String {
@@ -31,61 +28,63 @@ pub fn keyed(made: Tool, lang: Lang) -> String {
 }
 
 pub fn level(level: Level, lang: Lang) -> &'static str {
-    match level {
-        Level::Thin => pick(lang, "细", "Thin"),
-        Level::Medium => pick(lang, "中", "Medium"),
-        Level::Thick => pick(lang, "粗", "Thick"),
-    }
+    let word = match level {
+        Level::Thin => Word::MarkThin,
+        Level::Medium => Word::MarkMedium,
+        Level::Thick => Word::MarkThick,
+    };
+    word.text(lang)
 }
 
 pub fn fill(fill: Fill, lang: Lang) -> &'static str {
-    match fill {
-        Fill::None => pick(lang, "不填充", "No fill"),
-        Fill::Soft => pick(lang, "半透明填充", "Soft fill"),
-        Fill::Solid => pick(lang, "实心填充", "Solid fill"),
-    }
+    let word = match fill {
+        Fill::None => Word::MarkNoFill,
+        Fill::Soft => Word::MarkSoftFill,
+        Fill::Solid => Word::MarkSolidFill,
+    };
+    word.text(lang)
 }
 
 pub fn color(color: u32, lang: Lang) -> String {
-    format!("{} #{color:06X}", pick(lang, "颜色", "Colour"))
+    format!("{} #{color:06X}", Word::MarkColor.text(lang))
 }
 
 pub fn text_box(lang: Lang) -> &'static str {
-    pick(lang, "文字加底色", "Text background")
+    Word::MarkTextBox.text(lang)
 }
 
 pub fn delete(lang: Lang) -> &'static str {
-    pick(lang, "删除标注", "Delete mark")
+    Word::MarkDelete.text(lang)
 }
 
-pub fn undo(lang: Lang) -> &'static str {
-    pick(lang, "撤销 (Ctrl+Z)", "Undo (Ctrl+Z)")
+pub fn undo(lang: Lang) -> String {
+    with_key(Word::Undo, "Ctrl+Z", lang)
 }
 
-pub fn redo(lang: Lang) -> &'static str {
-    pick(lang, "重做 (Ctrl+Y)", "Redo (Ctrl+Y)")
+pub fn redo(lang: Lang) -> String {
+    with_key(Word::MarkRedo, "Ctrl+Y", lang)
 }
 
-pub fn done(lang: Lang) -> &'static str {
-    pick(lang, "完成 (Enter)", "Done (Enter)")
+pub fn done(lang: Lang) -> String {
+    with_key(Word::MarkDone, "Enter", lang)
 }
 
-pub fn cancel(lang: Lang) -> &'static str {
-    pick(lang, "取消 (Esc)", "Cancel (Esc)")
+pub fn cancel(lang: Lang) -> String {
+    with_key(Word::MarkCancel, "Esc", lang)
 }
 
 pub fn toolbar(lang: Lang) -> &'static str {
-    pick(lang, "标注工具", "Annotation tools")
+    Word::MarkTools.text(lang)
 }
 
 pub fn again(lang: Lang) -> &'static str {
-    pick(lang, "标注还没保存，再按一次 Esc 放弃", "Marks are not saved. Press Esc again to discard")
+    Word::MarkUnsaved.text(lang)
 }
 
 pub fn typing(lang: Lang) -> &'static str {
-    pick(lang, "标注文字", "Mark text")
+    Word::MarkWriting.text(lang)
 }
 
 pub fn picture(lang: Lang) -> &'static str {
-    pick(lang, "正在标注的图片", "Picture being marked up")
+    Word::MarkPicture.text(lang)
 }

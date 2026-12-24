@@ -221,9 +221,9 @@ fn the_size_can_be_typed(cx: &mut TestAppContext) {
 #[gpui::test]
 fn unsaved_marks_make_escape_ask_and_a_second_press_soon_after_closes(cx: &mut TestAppContext) {
     let mut stage = open(cx, PickSpec::default());
-    stage.drag((20.0, 10.0), (280.0, 110.0), Modifiers::default());
+    stage.drag((20.0, 40.0), (280.0, 80.0), Modifiers::default());
     stage.cx.keys("r");
-    stage.drag((60.0, 40.0), (120.0, 90.0), Modifiers::default());
+    stage.drag((60.0, 50.0), (120.0, 72.0), Modifiers::default());
     assert_eq!(stage.marks(), 1);
     stage.cx.keys("ctrl-z");
     assert_eq!(stage.marks(), 0);
@@ -332,9 +332,9 @@ fn a_double_click_in_the_box_finishes(cx: &mut TestAppContext) {
 #[gpui::test]
 fn selecting_on_another_screen_drops_the_box_and_its_marks_here(cx: &mut TestAppContext) {
     let mut stage = open(cx, PickSpec::default());
-    stage.drag((20.0, 10.0), (280.0, 110.0), Modifiers::default());
+    stage.drag((20.0, 40.0), (280.0, 80.0), Modifiers::default());
     stage.cx.keys("r");
-    stage.drag((60.0, 40.0), (120.0, 90.0), Modifiers::default());
+    stage.drag((60.0, 50.0), (120.0, 72.0), Modifiers::default());
     assert_eq!(stage.marks(), 1);
     let session = stage.session.clone();
     stage.cx.update(|_, cx| session.update(cx, |session, cx| session.claim(2, cx)));

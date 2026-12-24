@@ -1,11 +1,12 @@
 use std::time::Duration;
 
 use super::mark::{Change, Dot, Handle, Kind, Mark, Style, Tool, mark_at, redaction_at};
+use crate::theme::Motion;
 
 const HIT: f32 = 4.0;
 const REACH: f32 = 7.0;
-const PATIENCE: Duration = Duration::from_secs(3);
-const SAME_PRESS: Duration = Duration::from_millis(100);
+const PATIENCE: Duration = Motion::STANDARD.discard;
+const SAME_PRESS: Duration = Motion::STANDARD.echo;
 const REMEMBERED: usize = 200;
 
 #[derive(Clone, Debug, PartialEq)]

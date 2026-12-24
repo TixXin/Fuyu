@@ -18,7 +18,8 @@ use gpui::{
 
 use crate::{
     control::{Choose, Lettered, clock},
-    input::{Input, InputSent, InputSpec, SendWhen},
+    input::SendWhen,
+    textarea::{Textarea, TextareaSent, TextareaSpec},
     theme::{Radius, Size, Theme, unit},
 };
 
@@ -52,7 +53,7 @@ pub enum Annotated {
 
 struct Writing {
     typing: Typing,
-    input: Entity<Input>,
+    input: Entity<Textarea>,
     _heard: Subscription,
 }
 
@@ -226,7 +227,7 @@ impl ImageAnnotate {
         match self.editor.escape(now, held) {
             Escape::Leave => cx.emit(Annotated::Left),
             Escape::Ask => {
-                let patience = Duration::from_secs(3);
+                let patience = Theme::of(cx).motion.discard;
                 self.asking = Some(cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(patience).await;
                     let _ = this.update(cx, |this, cx| {
@@ -243,10 +244,10 @@ impl ImageAnnotate {
 
     fn write(&mut self, typing: Typing, window: &mut Window, cx: &mut Context<Self>) {
         let lang = Theme::of(cx).lang;
-        let spec = InputSpec { name: words::typing(lang).into(), value: typing.text.clone().into(), placeholder: words::typing(lang).into(), send: SendWhen::Enter, autofocus: true, ..InputSpec::default() };
-        let input = cx.new(|cx| Input::new(spec, window, cx));
-        let heard = cx.subscribe_in(&input, window, |this, _, event: &InputSent, window, cx| {
-            if matches!(event, InputSent::Entered(_)) {
+        let spec = TextareaSpec { name: words::typing(lang).into(), value: typing.text.clone().into(), placeholder: words::typing(lang).into(), send: SendWhen::Enter, fewest: 1, autofocus: true, ..TextareaSpec::default() };
+        let input = cx.new(|cx| Textarea::new(spec, window, cx));
+        let heard = cx.subscribe_in(&input, window, |this, _, event: &TextareaSent, window, cx| {
+            if matches!(event, TextareaSent::Entered { .. }) {
                 this.commit_text(window, cx);
                 window.focus(&this.focus, cx);
             }

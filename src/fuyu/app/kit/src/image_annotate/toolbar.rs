@@ -48,7 +48,7 @@ fn tool_button(id: impl Into<gpui::ElementId>, icon: impl Into<IconSource>, name
 }
 
 fn gap(theme: &Theme) -> gpui::Div {
-    div().flex_none().w(unit(1.0)).h(unit(18.0)).mx(unit(3.0)).bg(theme.colors.line)
+    div().flex_none().w(unit(1.0)).h(unit(18.0)).mx(theme.space(Size::Xs)).bg(theme.colors.line)
 }
 
 fn chip(theme: &Rc<Theme>, id: (&'static str, usize), name: String, on: bool, act: Act, told: &Choose<Act>, inside: impl IntoElement) -> impl IntoElement {
@@ -61,7 +61,7 @@ fn chip(theme: &Rc<Theme>, id: (&'static str, usize), name: String, on: bool, ac
         .aria_selected(on)
         .tab_stop(true)
         .flex_none()
-        .size(unit(24.0))
+        .size(theme.control_height(Size::S))
         .flex()
         .items_center()
         .justify_center()
@@ -91,7 +91,7 @@ pub fn toolbar(theme: &Rc<Theme>, editor: &Editor, extra: &[Extra], more: Option
         _ => style.boxed,
     };
 
-    let row = || div().flex().flex_wrap().items_center().justify_center().gap(unit(2.0)).min_w_0();
+    let row = || div().flex().flex_wrap().items_center().justify_center().gap(theme.space(Size::Xs)).min_w_0();
     let tools = editor.tools().iter().enumerate().map(|(at, tool)| tool_button(("tool", at), tool.icon(), words::keyed(*tool, lang), editor.tool() == Some(*tool), Act::Choose(*tool), told));
     let first = row()
         .children(tools)
@@ -133,8 +133,8 @@ pub fn toolbar(theme: &Rc<Theme>, editor: &Editor, extra: &[Extra], more: Option
         .flex_none()
         .flex()
         .flex_col()
-        .gap(unit(4.0))
-        .p(unit(4.0))
+        .gap(theme.space(Size::Xs))
+        .p(theme.space(Size::Xs))
         .max_w_full()
         .rounded(theme.radius(crate::theme::Radius::Medium))
         .bg(theme.colors.popup)

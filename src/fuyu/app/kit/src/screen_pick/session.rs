@@ -5,10 +5,11 @@ use gpui::{Context, EventEmitter, SharedString, Task};
 use crate::{
     control::clock,
     image_annotate::{Cut, Mark, Picture},
+    theme::Motion,
 };
 
-const PATIENCE: Duration = Duration::from_secs(3);
-const SAME_PRESS: Duration = Duration::from_millis(100);
+const PATIENCE: Duration = Motion::STANDARD.discard;
+const SAME_PRESS: Duration = Motion::STANDARD.echo;
 
 #[derive(Clone, Debug)]
 pub struct Picked {

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gpui::{
-    BorderStyle, Bounds, Context, Corners, DispatchPhase, IntoElement, MouseButton, MouseExitEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, RenderImage, Styled, Window, black, canvas, fill, outline, point, px, size,
+    BorderStyle, Bounds, Context, Corners, DispatchPhase, Hsla, IntoElement, MouseButton, MouseExitEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, RenderImage, Styled, Window, canvas, fill, outline, point, px, size,
 };
 
 use super::{Drag, ScreenPick, geometry};
@@ -157,7 +157,7 @@ impl ScreenPick {
                     let place = frame(cut.span());
                     let _ = window.paint_image(place, place, Corners::default(), image, 0, false);
                 }
-                let shade = black().opacity(DIM);
+                let shade = Hsla { a: DIM, ..colors.shadow };
                 match sheet.lit {
                     None => window.paint_quad(fill(bounds, shade)),
                     Some((cut, border)) => {

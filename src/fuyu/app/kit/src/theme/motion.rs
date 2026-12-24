@@ -17,6 +17,8 @@ pub struct Motion {
     pub typing: Duration,
     pub press_gap: Duration,
     pub hold: Duration,
+    pub discard: Duration,
+    pub echo: Duration,
 }
 
 impl Motion {
@@ -34,6 +36,8 @@ impl Motion {
         typing: Duration::from_millis(300),
         press_gap: Duration::from_millis(250),
         hold: Duration::from_millis(350),
+        discard: Duration::from_millis(3000),
+        echo: Duration::from_millis(100),
     };
 
     pub fn enter(&self) -> Animation {
