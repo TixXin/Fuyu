@@ -5,6 +5,7 @@
 //! are not handed out here, [`History::copy`] still puts it on the clipboard.
 
 mod fake;
+pub mod shelf;
 
 use fuyu_api::service;
 use serde::{Deserialize, Serialize};
