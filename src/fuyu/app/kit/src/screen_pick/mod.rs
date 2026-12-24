@@ -698,7 +698,7 @@ impl ScreenPick {
     }
 
     fn banner(theme: &Theme, top: f32, text: impl Into<SharedString>) -> impl IntoElement {
-        div().absolute().top(px(top)).left_0().right_0().flex().justify_center().px(unit(8.0)).child(chrome::label(theme).whitespace_normal().child(text.into()))
+        div().absolute().top(px(top)).left_0().right_0().flex().justify_center().px(unit(8.0)).child(chrome::label(theme).flex_shrink(1.0).min_w_0().whitespace_normal().child(text.into()))
     }
 }
 
