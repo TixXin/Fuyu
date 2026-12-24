@@ -5,7 +5,7 @@ use windows::Win32::{
         HiDpi::GetDpiForWindow,
         Shell::{SHAppBarMessage, ABM_GETSTATE, ABS_AUTOHIDE, APPBARDATA},
         WindowsAndMessaging::{
-            FindWindowW, GetWindow, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT,
+            FindWindowExW, FindWindowW, GetWindow, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT,
             GWL_EXSTYLE, GW_OWNER, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER,
             WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
         },
@@ -59,17 +59,28 @@ fn describe(handle: HWND, primary: bool) -> Option<TaskbarWindow> {
     })
 }
 
-pub fn widgets_owned_by(taskbar: HWND) -> Vec<RECT> {
+#[derive(Clone, Debug)]
+pub struct TaskbarWidget {
+    pub rect: RECT,
+    pub class: String,
+}
+
+pub fn widgets_owned_by(taskbar: HWND) -> Vec<TaskbarWidget> {
     let own = std::process::id();
     let mut found = Vec::new();
     let _ = window::for_each_top_level_window(|handle| {
-        if owner(handle) == Some(taskbar) && window::is_visible(handle) && window::process_id(handle) != own {
+        if owner(handle) == Some(taskbar) && window::is_visible(handle) && !window::is_cloaked(handle) && window::process_id(handle) != own {
             if let Some(rect) = window::window_rect(handle) {
-                found.push(rect);
+                found.push(TaskbarWidget { rect, class: window::class_name(handle) });
             }
         }
     });
     found
+}
+
+pub fn tray_rect(taskbar: HWND) -> Option<RECT> {
+    let tray = unsafe { FindWindowExW(Some(taskbar), None, w!("TrayNotifyWnd"), None) }.ok()?;
+    window::window_rect(tray).filter(|rect| rect.right > rect.left && rect.bottom > rect.top)
 }
 
 pub fn is_windows_11() -> bool {

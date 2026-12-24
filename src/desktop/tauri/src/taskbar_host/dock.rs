@@ -11,7 +11,7 @@ use windows::Win32::Foundation::{HWND, RECT};
 
 use super::{
     layout::{self, BarEdge, Rect},
-    snapshot::{self, Bar},
+    snapshot::{self, Bar, Widest},
 };
 use crate::{
     system::fullscreen,
@@ -30,6 +30,7 @@ pub enum DockStatus {
     Fullscreen,
     NoRoom,
     NoTaskbar,
+    Unreadable,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -57,6 +58,7 @@ struct Docked {
     order: u8,
     monitor: Option<Rect>,
     last: Option<DockState>,
+    widest: Option<Widest>,
     raised: bool,
 }
 
@@ -102,7 +104,7 @@ fn insert(window: WebviewWindow, hwnd: HWND, kind: Kind, order: u8, monitor: Opt
     let label = window.label().to_string();
     let mut shared = shared();
     let _ = take(&mut shared.docked, &label);
-    shared.docked.push(Docked { window, label, hwnd: hwnd.0 as isize, kind, order, monitor, last: None, raised: false });
+    shared.docked.push(Docked { window, label, hwnd: hwnd.0 as isize, kind, order, monitor, last: None, widest: None, raised: false });
     shared.docked.sort_by_key(|item| item.order);
     shared.wake = true;
     if !shared.running {
@@ -189,6 +191,10 @@ pub(crate) fn set_raised(window: &WebviewWindow, raised: bool) {
 
 pub(crate) fn current(window: &WebviewWindow) -> Option<DockState> {
     shared().docked.iter().find(|item| item.label == window.label()).and_then(|item| item.last)
+}
+
+pub(crate) fn widest_part(window: &WebviewWindow) -> Option<Widest> {
+    shared().docked.iter().find(|item| item.label == window.label()).and_then(|item| item.widest.clone())
 }
 
 pub(crate) fn undock(window: &WebviewWindow) {
@@ -281,6 +287,16 @@ fn covered_bars(
     }
 }
 
+fn status_of(bar: &Bar, covered: bool, rect: Option<Rect>) -> DockStatus {
+    match rect {
+        _ if bar.hidden => DockStatus::BarHidden,
+        _ if covered => DockStatus::Fullscreen,
+        Some(_) => DockStatus::Shown,
+        None if bar.readable => DockStatus::NoRoom,
+        None => DockStatus::Unreadable,
+    }
+}
+
 fn tick(bars: &[Bar]) {
     let covered = covered_bars(notification_state::fullscreen_report(), fullscreen::reports_a_fullscreen_app, fullscreen::windows_filling_screens);
     let light = taskbar_shell::uses_light_theme();
@@ -299,14 +315,11 @@ fn tick(bars: &[Bar]) {
         let spans = layout::arrange(&bar.free(gap), bar.tray_start(), &wants, gap);
         for (slot, index) in members.iter().enumerate() {
             let rect = spans[slot].map(|span| layout::place(bar.rect, bar.edge.horizontal(), span));
-            let status = match rect {
-                _ if bar.hidden => DockStatus::BarHidden,
-                _ if is_covered => DockStatus::Fullscreen,
-                Some(_) => DockStatus::Shown,
-                None => DockStatus::NoRoom,
-            };
-            states[*index] = DockState { status, rect, edge: Some(bar.edge), light, bar: Some(bar.rect) };
+            states[*index] = DockState { status: status_of(bar, is_covered, rect), rect, edge: Some(bar.edge), light, bar: Some(bar.rect) };
         }
+    }
+    for (item, target) in docked.iter_mut().zip(&targets) {
+        item.widest = target.and_then(|index| bars[index].widest.clone());
     }
     let changed: Vec<Changed> = docked
         .iter_mut()
@@ -391,7 +404,9 @@ mod tests {
             primary,
             edge: BarEdge::Bottom,
             hidden: false,
-            parts: None,
+            parts: Vec::new(),
+            readable: true,
+            widest: None,
         }
     }
 
@@ -407,6 +422,18 @@ mod tests {
         let both = [bar(lower, true), bar(upper, false)];
         assert_eq!(bar_index(&both, Some(upper)), Some(1));
         assert_eq!(bar_index(&both, Some(lower)), Some(0));
+    }
+
+    #[test]
+    fn a_bar_that_cannot_be_read_is_not_called_full() {
+        let screen = Rect::new(0, 0, 1920, 1080);
+        let read = bar(screen, true);
+        let unread = Bar { readable: false, ..read.clone() };
+        let hidden = Bar { hidden: true, ..unread.clone() };
+        assert_eq!(status_of(&read, false, None), DockStatus::NoRoom);
+        assert_eq!(status_of(&unread, false, None), DockStatus::Unreadable);
+        assert_eq!(status_of(&unread, false, Some(screen)), DockStatus::Shown);
+        assert_eq!(status_of(&hidden, false, None), DockStatus::BarHidden);
     }
 
     #[test]

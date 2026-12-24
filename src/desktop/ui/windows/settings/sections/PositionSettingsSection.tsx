@@ -61,7 +61,7 @@ export function PositionSettingsSection({
             onChange={changeEdge}
           />
         }
-        description={dockEdge === "taskbar" && !taskbar.placed ? t.settings.position.taskbarFallback : undefined}
+        description={dockEdge === "taskbar" && !taskbar.placed && taskbar.reason ? t.settings.position.offTaskbar[taskbar.reason] : undefined}
       />
       {dockEdge === "taskbar" && (
         <SettingsRow

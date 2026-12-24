@@ -29,12 +29,20 @@ function Find-GitBash([string]$git) {
     $directory = Split-Path $directory
   }
   foreach ($candidate in $candidates) {
-    if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf)) { return $candidate }
+    if ($candidate -match '^([A-Za-z]:[\\/]|[\\/]{2}[^\\/])' -and (Test-Path -LiteralPath $candidate -PathType Leaf)) { return $candidate }
   }
 }
 
-$git = Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-$bash = Find-GitBash $(if ($git) { $git.Source } else { "" })
+function Find-Git {
+  foreach ($entry in "$env:PATH".Split(";")) {
+    $folder = $entry.Trim(" `"")
+    if ($folder -notmatch '^([A-Za-z]:[\\/]|[\\/]{2}[^\\/])') { continue }
+    $git = $folder.TrimEnd("\/") + "\git.exe"
+    if ([System.IO.File]::Exists($git)) { return $git }
+  }
+}
+
+$bash = Find-GitBash (Find-Git)
 
 $start = New-Object System.Diagnostics.ProcessStartInfo
 $start.EnvironmentVariables["FUYU_STATUSLINE_NEXT"] = $command

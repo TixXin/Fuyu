@@ -13,11 +13,21 @@ const ISLAND_ORDER: u8 = 0;
 const PANEL_GAP: f64 = 8.0;
 const PANEL_ROOM: f64 = 96.0;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OffTaskbar {
+    NoRoom,
+    Hidden,
+    NoTaskbar,
+    Unreadable,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IslandTaskbar {
-    docked: bool,
-    placed: bool,
+    pub(super) docked: bool,
+    pub(super) placed: bool,
+    pub(super) reason: Option<OffTaskbar>,
     light: bool,
     lift: u32,
     room_left: u32,
@@ -39,7 +49,7 @@ struct Reservation {
 
 static RESERVED: Mutex<Option<Reservation>> = Mutex::new(None);
 static REPORTED: Mutex<IslandTaskbar> =
-    Mutex::new(IslandTaskbar { docked: false, placed: false, light: false, lift: 0, room_left: 0, room_right: 0 });
+    Mutex::new(IslandTaskbar { docked: false, placed: false, reason: None, light: false, lift: 0, room_left: 0, room_right: 0 });
 static PANEL: Mutex<Option<PanelSpace>> = Mutex::new(None);
 
 fn set_panel(next: Option<PanelSpace>) {
@@ -134,6 +144,16 @@ pub(super) fn panel_room(state: IslandWindowState) -> f64 {
 fn slot_on_bar(state: DockState) -> Option<Rect> {
     let stays = matches!(state.status, DockStatus::Shown | DockStatus::Fullscreen);
     state.rect.filter(|_| stays && state.edge == Some(BarEdge::Bottom))
+}
+
+fn off_taskbar(state: DockState) -> OffTaskbar {
+    match state.status {
+        DockStatus::BarHidden => OffTaskbar::Hidden,
+        DockStatus::NoTaskbar => OffTaskbar::NoTaskbar,
+        _ if state.edge != Some(BarEdge::Bottom) => OffTaskbar::NoTaskbar,
+        DockStatus::Unreadable => OffTaskbar::Unreadable,
+        DockStatus::NoRoom | DockStatus::Shown | DockStatus::Fullscreen => OffTaskbar::NoRoom,
+    }
 }
 
 fn panel_space(state: DockState, island_height: i32, scale: f64) -> Option<PanelSpace> {
@@ -235,6 +255,7 @@ pub(super) fn stage_position(
     report(window, IslandTaskbar {
         docked: true,
         placed: placed.is_some(),
+        reason: dock.filter(|_| placed.is_none()).map(off_taskbar),
         light: dock.is_some_and(|dock| dock.light),
         lift: space.map_or(0, |space| css(space.lift)),
         room_left: space.map_or(0, |space| css(space.room_left)),
@@ -347,6 +368,20 @@ mod tests {
         assert!(stage_on_bar(DockState { status: DockStatus::BarHidden, ..shown(0, 400) }, island, stage).is_none());
         assert!(stage_on_bar(DockState { status: DockStatus::NoRoom, rect: None, edge: Some(BarEdge::Bottom), light: false, bar: None }, island, stage).is_none());
         assert!(stage_on_bar(DockState { edge: Some(BarEdge::Left), ..shown(0, 400) }, island, stage).is_none());
+    }
+
+    #[test]
+    fn says_why_the_island_is_not_on_the_taskbar() {
+        let off = |status, edge| off_taskbar(DockState { status, rect: None, edge, light: false, bar: None });
+        let bottom = Some(BarEdge::Bottom);
+        assert_eq!(off(DockStatus::NoRoom, bottom), OffTaskbar::NoRoom);
+        assert_eq!(off(DockStatus::Fullscreen, bottom), OffTaskbar::NoRoom);
+        assert_eq!(off(DockStatus::BarHidden, bottom), OffTaskbar::Hidden);
+        assert_eq!(off(DockStatus::Unreadable, bottom), OffTaskbar::Unreadable);
+        assert_eq!(off(DockStatus::NoTaskbar, None), OffTaskbar::NoTaskbar);
+        assert_eq!(off(DockStatus::Shown, Some(BarEdge::Left)), OffTaskbar::NoTaskbar);
+        let sent = serde_json::to_value(IslandTaskbar { docked: true, reason: Some(OffTaskbar::NoRoom), ..IslandTaskbar::default() }).unwrap();
+        assert_eq!(sent["reason"], "noRoom");
     }
 
     #[test]
