@@ -1,0 +1,82 @@
+use std::sync::Arc;
+
+use file_shelf::{FileShelf, LIST};
+use fuyu_plugin::Surface;
+use fuyu_plugin::fake::Fake;
+use fuyu_system_base::timer::{FakeTimer, TimerV1};
+use fuyu_system_data::archive::{ArchiveV1, FakeArchive};
+use fuyu_system_data::fs::{FakeFs, FsV1};
+use fuyu_system_image::image::{FakeImage, ImageV1};
+use fuyu_system_input::clipboard::{ClipboardV1, FakeClipboard};
+use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
+
+pub const MANIFEST: &str = include_str!("../../Cargo.toml");
+pub const START: u64 = 1_800_000_000_000;
+
+#[derive(Default)]
+pub struct World {
+    pub fs: Arc<FakeFs>,
+    pub archive: Arc<FakeArchive>,
+    pub image: Arc<FakeImage>,
+    pub clipboard: Arc<FakeClipboard>,
+    pub shell: Arc<FakeShellIntegration>,
+    pub timer: Arc<FakeTimer>,
+}
+
+impl World {
+    pub fn with(files: &[&str]) -> Self {
+        let world = Self::default();
+        for file in files {
+            world.fs.put(file, "12345");
+        }
+        world
+    }
+
+    pub fn fake(&self) -> Fake<FileShelf> {
+        self.without_fs().serve::<FsV1>(self.fs.clone())
+    }
+
+    pub fn without_fs(&self) -> Fake<FileShelf> {
+        Fake::new()
+            .manifest(MANIFEST)
+            .at(START)
+            .serve::<ArchiveV1>(self.archive.clone())
+            .serve::<ImageV1>(self.image.clone())
+            .serve::<ClipboardV1>(self.clipboard.clone())
+            .serve::<ShellIntegrationV1>(self.shell.clone())
+            .serve::<TimerV1>(self.timer.clone())
+    }
+
+    pub fn holding(&self, files: &[&str]) -> Fake<FileShelf> {
+        let mut fake = self.fake().start();
+        fake.show(&page());
+        for file in files {
+            drop_in(&mut fake, &[file]);
+        }
+        fake
+    }
+}
+
+pub fn page() -> Surface {
+    Surface::page("main")
+}
+
+pub fn drop_in(fake: &mut Fake<FileShelf>, paths: &[&str]) {
+    fake.drop_files(&page(), LIST, paths);
+    fake.pass(1);
+}
+
+pub fn titles(fake: &mut Fake<FileShelf>) -> Vec<String> {
+    let rows = fake.rows(&page(), LIST, 0, 300);
+    rows.iter().map(|row| row.title.iter().map(|span| span.text.as_str()).collect()).collect()
+}
+
+pub fn id_of(fake: &Fake<FileShelf>, name: &str) -> String {
+    let shelf = fake.plugin().shelf.lock();
+    shelf.items.iter().find(|item| item.path.ends_with(name)).unwrap_or_else(|| panic!("no {name}")).id.clone()
+}
+
+pub fn says(fake: &mut Fake<FileShelf>, words: &str) {
+    let texts = fake.texts(&page());
+    assert!(texts.iter().any(|text| text.contains(words)), "no {words} in {texts:?}");
+}

@@ -37,4 +37,19 @@ provides = ["file-shelf/v1"]
 uses = ["fs/v1", "archive/v1", "image/v1", "clipboard/v1", "shell-integration/v1", "timer/v1"]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "文件中转", en = "File shelf" }, height = 400 },
+  { kind = "island.collapsed/v2", id = "count", title = { zh = "文件数量", en = "File count" } },
+]
+commands = [
+  { id = "open", title = { zh = "打开文件中转", en = "Open the file shelf" }, opens_island = true, view = "main" },
+]
+settings = [
+  { key = "showCount", kind = "toggle", title = { zh = "收起时显示文件数量", en = "Show the file count on the closed island" }, default = true },
+  { key = "autoCleanupDays", kind = "choice", title = { zh = "自动清理", en = "Clean up" }, default = 0, options = [
+    { value = 0, zh = "从不", en = "Never" },
+    { value = 1, zh = "1 天后", en = "After 1 day" },
+    { value = 7, zh = "7 天后", en = "After 7 days" },
+    { value = 30, zh = "30 天后", en = "After 30 days" },
+  ], help = { zh = "只从列表里拿掉，不会删你的文件。置顶的不清理", en = "Only the list changes, your files are never deleted. Pinned ones stay" } },
+  { key = "removeMissing", kind = "toggle", title = { zh = "自动拿掉已经不在的文件", en = "Take out files that are gone" }, default = true, help = { zh = "被移走或删除的才算。磁盘连不上的会留着", en = "Only files that were moved or deleted. Those on a disk that does not answer stay" } },
+  { key = "maxItems", kind = "number", title = { zh = "最多保留几个", en = "Files to keep" }, default = 100, min = 20, max = 200, help = { zh = "置顶的不算在内", en = "Pinned ones do not count" } },
 ]

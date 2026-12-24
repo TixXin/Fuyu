@@ -1,12 +1,336 @@
-use fuyu_plugin::fake::{Fake, assert_texts};
-use fuyu_plugin::{Plugin, Surface};
-use file_shelf::FileShelf;
+mod support;
 
-const CARGO: &str = include_str!("../Cargo.toml");
+use file_shelf::shelf::Shared;
+use file_shelf::{COUNT, FileShelf, LIST, serve};
+use fuyu_contracts_clipboard::shelf::{Add, FileShelfV1, MAX_PATHS, State};
+use fuyu_plugin::api::{Contract, Inbound, raw};
+use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::view::{Node, Tone};
+use fuyu_plugin::{Failure, Plugin, Row};
+use fuyu_system_data::fs::{self, FsV1, Kind, Stat, Status};
+use fuyu_system_image::image::{Format, Output};
+use fuyu_system_input::clipboard::Data;
+use serde_json::json;
+
+use support::{START, World, drop_in, id_of, page, says, titles};
+
+const DAY: u64 = 24 * 60 * 60 * 1_000;
+
+fn row_of(fake: &mut Fake<FileShelf>, name: &str) -> Row {
+    let id = id_of(fake, name);
+    fake.rows(&page(), LIST, 0, 300).into_iter().find(|row| row.id == id).unwrap()
+}
+
+fn choose(fake: &mut Fake<FileShelf>, names: &[&str], item: &str) {
+    let ids: Vec<String> = names.iter().map(|name| id_of(fake, name)).collect();
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    fake.pick_row(&page(), LIST, &ids, item);
+}
 
 #[test]
-fn an_empty_page_says_so() {
+fn an_empty_page_takes_files_and_both_languages_say_the_same() {
     assert_texts(FileShelf::TEXT);
-    let mut fake = Fake::<FileShelf>::new().manifest(CARGO).start();
-    assert!(fake.texts(&Surface::page("main")).contains(&"还没有文件".to_owned()));
+    let world = World::with(&["C:/a.txt"]);
+    let mut fake = world.fake().start();
+    fake.show(&page());
+    says(&mut fake, "把文件拖到这里暂存");
+    drop_in(&mut fake, &["C:\\a.txt"]);
+    assert_eq!(titles(&mut fake), ["a.txt"]);
+    assert_eq!(row_of(&mut fake, "a.txt").files, ["C:/a.txt"]);
+    assert!(world.fs.file("C:/a.txt").is_some());
+}
+
+#[test]
+fn newest_first_and_a_known_file_moves_up_with_a_word() {
+    let world = World::with(&["C:/a.txt", "C:/b.txt"]);
+    let mut fake = world.holding(&["C:/a.txt", "C:/b.txt"]);
+    fake.type_into(&page(), file_shelf::SEARCH, "b");
+    assert_eq!(titles(&mut fake), ["b.txt"]);
+    drop_in(&mut fake, &["C:\\a.txt"]);
+    assert_eq!(titles(&mut fake).len(), 2, "a drop clears the search");
+    says(&mut fake, "已在列表中");
+}
+
+#[test]
+fn what_is_not_there_is_left_out_and_counted() {
+    let world = World::with(&["C:/a.txt"]);
+    let mut fake = world.holding(&[]);
+    drop_in(&mut fake, &["C:/a.txt", "C:/no.txt", "relative.txt"]);
+    assert_eq!(titles(&mut fake), ["a.txt"]);
+    says(&mut fake, "有 2 个没放进来");
+}
+
+#[test]
+fn more_than_twenty_come_in_at_once_but_never_more_than_the_cap() {
+    let files: Vec<String> = (0..230).map(|at| format!("C:/f/{at}.txt")).collect();
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    let world = World::with(&files);
+    let mut fake = world.fake().setting("maxItems", 30).start();
+    fake.show(&page());
+    drop_in(&mut fake, &files);
+    assert_eq!(titles(&mut fake).len(), 30);
+    assert_eq!(titles(&mut fake)[0], "0.txt");
+    says(&mut fake, "最早的 200 个没有留下");
+}
+
+#[test]
+fn the_shelf_outlives_a_restart() {
+    let world = World::with(&["C:/a.txt", "C:/b.txt"]);
+    let mut fake = world.holding(&["C:/a.txt", "C:/b.txt"]);
+    choose(&mut fake, &["a.txt"], "置顶");
+    let id = id_of(&fake, "a.txt");
+    fake.rename(&page(), LIST, &id, " 合同 ");
+    let saved = fake.stop();
+    let mut again = world.fake().state(saved).start();
+    again.show(&page());
+    assert_eq!(titles(&mut again), ["合同", "b.txt"]);
+    assert_eq!(world.fs.file("C:/a.txt").unwrap(), b"12345", "the file keeps its name");
+}
+
+#[test]
+fn a_missing_file_goes_by_itself_or_is_greyed_and_cleared_with_one_click() {
+    let world = World::with(&["C:/a.txt", "C:/b.txt"]);
+    let mut fake = world.fake().setting("removeMissing", false).start();
+    drop_in(&mut fake, &["C:/a.txt", "C:/b.txt"]);
+    let empty = World::with(&["C:/b.txt"]);
+    let saved = fake.stop();
+    let mut fake = empty.fake().setting("removeMissing", false).state(saved.clone()).start();
+    fake.show(&page());
+    let row = row_of(&mut fake, "a.txt");
+    assert_eq!((row.title[0].tone, row.files.len()), (Tone::Dim, 0));
+    assert!(fake.row_texts(&page(), LIST, 0, 2).contains(&"已失效".to_owned()));
+    fake.click(&page(), "清掉 1 个已失效的");
+    assert_eq!(titles(&mut fake), ["b.txt"]);
+    let mut fake = empty.fake().state(saved).start();
+    fake.show(&page());
+    assert_eq!(titles(&mut fake), ["b.txt"]);
+}
+
+fn answer(fake: &mut Fake<FileShelf>, state: fs::State) {
+    let known = fake.calls().iter().rev().find(|call| call.service == FsV1::NAME && call.method == "stat").unwrap();
+    let (id, paths) = (known.id, serde_json::from_value::<Stat>(known.body.clone()).unwrap().paths.len());
+    let status = Status { state, kind: Some(Kind::File), link: false, size: 9, modified_ms: None, others_can_write: None };
+    fake.reply(id, &vec![status; paths]);
+}
+
+#[test]
+fn a_disk_that_does_not_answer_keeps_its_files_and_says_so() {
+    let world = World::default();
+    let mut fake = world.without_fs().start();
+    fake.show(&page());
+    drop_in(&mut fake, &["//nas/share/a.png"]);
+    answer(&mut fake, fs::State::Unreachable);
+    assert!(fake.row_texts(&page(), LIST, 0, 1).contains(&"连不上".to_owned()));
+    assert!(row_of(&mut fake, "a.png").files.is_empty());
+    answer(&mut fake, fs::State::Present);
+    assert_eq!(row_of(&mut fake, "a.png").files, ["//nas/share/a.png"]);
+    assert!(world.image.thumbnails().is_empty(), "nothing is read from a share");
+}
+
+#[test]
+fn nothing_is_asked_while_the_page_is_closed() {
+    let world = World::default();
+    let mut fake = world.without_fs().state(json!({ "shelf": { "items": [{ "id": "f1", "path": "C:/a.txt" }] } })).start();
+    fake.pass(DAY);
+    let stats = |fake: &Fake<FileShelf>| fake.calls().iter().filter(|call| call.method == "stat").count();
+    assert_eq!(stats(&fake), 0);
+    fake.show(&page());
+    assert_eq!(stats(&fake), 1);
+    fake.hide(&page());
+    fake.show(&page());
+    assert_eq!(stats(&fake), 1, "one look at a time");
+}
+
+#[test]
+fn removing_can_be_undone_and_the_files_stay() {
+    let world = World::with(&["C:/a.txt", "C:/b.txt", "C:/c.txt"]);
+    let mut fake = world.holding(&["C:/a.txt", "C:/b.txt", "C:/c.txt"]);
+    choose(&mut fake, &["c.txt", "a.txt"], "拿掉（不删文件）");
+    assert_eq!(titles(&mut fake), ["b.txt"]);
+    fake.undo(&page(), "removed-1");
+    assert_eq!(titles(&mut fake), ["c.txt", "b.txt", "a.txt"]);
+    fake.click(&page(), "清空");
+    assert_eq!(titles(&mut fake).len(), 3, "it asks first");
+    fake.click(&page(), "确认清空（不删文件）");
+    assert!(titles(&mut fake).is_empty());
+    fake.expire(&page(), "removed-2");
+    assert!(fake.toast(&page(), "removed-2").is_none());
+    assert!(world.fs.file("C:/a.txt").is_some() && world.fs.trashed().is_empty());
+}
+
+#[test]
+fn copying_takes_what_is_there_and_the_path_is_written_the_windows_way() {
+    let world = World::with(&["C:/d/a.txt", "C:/d/b.txt"]);
+    let mut fake = world.holding(&["C:/d/a.txt", "C:/d/b.txt"]);
+    choose(&mut fake, &["b.txt", "a.txt"], "复制文件");
+    assert_eq!(world.clipboard.content().files, ["C:/d/b.txt", "C:/d/a.txt"]);
+    says(&mut fake, "已复制");
+    choose(&mut fake, &["a.txt"], "复制路径");
+    assert_eq!(world.clipboard.content().text, Some(Data::Inline("C:\\d\\a.txt".to_owned())));
+}
+
+#[test]
+fn opening_goes_to_the_system_and_the_folder_opens_even_when_the_file_is_gone() {
+    let world = World::with(&["C:/d/a.txt", "C:/d/b.txt"]);
+    let mut fake = world.holding(&["C:/d/a.txt"]);
+    let id = id_of(&fake, "a.txt");
+    fake.pick_row(&page(), LIST, &[&id], "打开");
+    fake.pick_row(&page(), LIST, &[&id], "打开所在文件夹");
+    assert_eq!(world.shell.opened(), ["C:/d/a.txt", "C:/d"]);
+}
+
+#[test]
+fn a_picture_is_converted_next_to_itself_under_a_free_name() {
+    let world = World::with(&["C:/d/a.png", "C:/d/a.jpg"]);
+    let mut fake = world.holding(&["C:/d/a.png"]);
+    let id = id_of(&fake, "a.png");
+    world.fs.put(&format!("data/test-plugin/work/{id}.jpg"), "made");
+    choose(&mut fake, &["a.png"], "转成 JPG");
+    let run = world.image.runs().remove(0);
+    assert_eq!((run.format, run.quality), (Some(Format::Jpeg), Some(85)));
+    assert_eq!(run.output, Output::File(format!("work/{id}.jpg")));
+    assert_eq!(world.fs.file("C:/d/a.jpg").unwrap(), b"12345", "nothing of the user is replaced");
+    assert_eq!(world.fs.file("C:/d/a (1).jpg").unwrap(), b"made");
+    assert_eq!(titles(&mut fake), ["a (1).jpg", "a.png"]);
+}
+
+#[test]
+fn a_picture_that_fails_leaves_nothing_behind() {
+    let world = World::with(&["C:/d/a.png"]);
+    let mut fake = world.holding(&["C:/d/a.png"]);
+    choose(&mut fake, &["a.png"], "转成 WebP");
+    says(&mut fake, "已被移走或删除");
+    assert_eq!(titles(&mut fake), ["a.png"]);
+}
+
+#[test]
+fn packing_writes_beside_the_first_file_and_names_what_was_left_out() {
+    let world = World::with(&["C:/d/a.txt", "C:/e/b.txt", "C:/e/archive.zip", "C:/e/archive (1).zip"]);
+    let mut fake = world.holding(&["C:/d/a.txt", "C:/e/b.txt"]);
+    world.archive.leave_out(&["one", "two", "three", "four"]);
+    choose(&mut fake, &["b.txt", "a.txt"], "打包成 ZIP");
+    let asked = world.archive.asked().remove(0);
+    assert_eq!((asked.paths, asked.to.as_str()), (vec!["C:/e/b.txt".to_owned(), "C:/d/a.txt".to_owned()], "C:/e/archive (2).zip"));
+    says(&mut fake, "没处理成：one、two、three 等 4 个");
+    choose(&mut fake, &["a.txt"], "打包成 ZIP");
+    assert_eq!(world.archive.asked()[1].to, "C:/d/a.zip");
+}
+
+#[test]
+fn packing_too_much_says_the_limits() {
+    let world = World::with(&["C:/d/a.txt"]);
+    let mut fake = world.holding(&["C:/d/a.txt"]);
+    world.archive.fail(Failure::new(Failure::BAD_PARAMS, "more than 2000 files"));
+    choose(&mut fake, &["a.txt"], "打包成 ZIP");
+    says(&mut fake, "2000 个文件");
+}
+
+#[test]
+fn a_running_job_can_be_stopped() {
+    let world = World::default();
+    let mut fake = world.without_fs().start();
+    fake.show(&page());
+    drop_in(&mut fake, &["C:/a.txt"]);
+    answer(&mut fake, fs::State::Present);
+    choose(&mut fake, &["a.txt"], "打包成 ZIP");
+    says(&mut fake, "正在处理");
+    fake.click(&page(), "停下");
+    says(&mut fake, "已停下");
+    assert!(world.archive.asked().is_empty());
+}
+
+#[test]
+fn pictures_get_a_small_picture_of_their_own_that_leaves_with_them() {
+    let world = World::with(&["C:/a.png", "C:/b.txt", "//nas/c.png", "data/test-plugin/thumbs/f99.png"]);
+    let mut fake = world.holding(&["C:/a.png", "C:/b.txt", "//nas/c.png"]);
+    assert!(world.fs.file("data/test-plugin/thumbs/f99.png").is_none(), "one without an entry is swept");
+    let id = id_of(&fake, "a.png");
+    let asked = world.image.thumbnails();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].output, Output::File(format!("thumbs/{id}.png")));
+    let Some(Node::Image(small)) = row_of(&mut fake, "a.png").lead.map(|node| *node) else { panic!("no picture") };
+    assert_eq!(small.asset, format!("data:thumbs/{id}.png"));
+    assert!(matches!(row_of(&mut fake, "b.txt").lead.map(|node| *node), Some(Node::Icon(_))));
+    let own = format!("data/test-plugin/thumbs/{id}.png");
+    world.fs.put(&own, "small");
+    choose(&mut fake, &["a.png"], "拿掉（不删文件）");
+    assert!(world.fs.file(&own).is_some(), "it may still come back");
+    fake.expire(&page(), "removed-1");
+    assert!(world.fs.file(&own).is_none());
+    assert!(world.fs.file("C:/a.png").is_some());
+}
+
+#[test]
+fn old_files_go_after_the_days_set_and_pinned_ones_stay() {
+    let world = World::with(&["C:/a.txt", "C:/b.txt"]);
+    let mut fake = world.fake().setting("autoCleanupDays", 1).start();
+    drop_in(&mut fake, &["C:/a.txt", "C:/b.txt"]);
+    choose(&mut fake, &["b.txt"], "置顶");
+    assert_eq!(world.timer.set_ids(), ["clean"]);
+    let saved = fake.stop();
+    let mut fake = world.fake().setting("autoCleanupDays", 1).state(saved).at(START + DAY + 10).start();
+    assert_eq!(titles(&mut fake), ["b.txt"]);
+}
+
+#[test]
+fn the_closed_island_shows_the_count_unless_turned_off() {
+    let world = World::with(&["C:/a.txt"]);
+    let mut fake = world.holding(&["C:/a.txt"]);
+    assert_eq!(fake.trail(COUNT).unwrap().text, "1");
+    choose(&mut fake, &["a.txt"], "拿掉（不删文件）");
+    assert!(fake.trail(COUNT).is_none());
+    let mut fake = world.fake().setting("showCount", false).start();
+    drop_in(&mut fake, &["C:/a.txt"]);
+    assert!(fake.trail(COUNT).is_none());
+}
+
+#[test]
+fn the_grid_shows_the_same_files_and_a_held_space_shows_more() {
+    let world = World::with(&["C:/d/a.txt"]);
+    let mut fake = world.holding(&["C:/d/a.txt"]);
+    fake.click(&page(), "改成网格");
+    assert_eq!(titles(&mut fake), ["a.txt"]);
+    assert_eq!(fake.saved().unwrap()["grid"], true);
+    let id = id_of(&fake, "a.txt");
+    fake.peek(&page(), LIST, &id, true);
+    says(&mut fake, "C:\\d\\a.txt");
+    fake.peek(&page(), LIST, &id, false);
+    assert!(!fake.texts(&page()).iter().any(|text| text.contains("C:\\d")));
+}
+
+fn now<T>(work: impl Future<Output = T>) -> T {
+    let waker = std::task::Waker::noop();
+    match std::pin::pin!(work).poll(&mut std::task::Context::from_waker(waker)) {
+        std::task::Poll::Ready(done) => done,
+        std::task::Poll::Pending => panic!("the fakes answer at once"),
+    }
+}
+
+#[test]
+fn other_plugins_can_put_files_here() {
+    let world = World::with(&["C:/a.txt"]);
+    let mut fake = world.fake().start();
+    assert!(fake.serves().iter().any(|name| name == FileShelfV1::NAME));
+    fake.send(Inbound::Call {
+        id: 9_000,
+        service: FileShelfV1::NAME.to_owned(),
+        method: "add".to_owned(),
+        body: raw(&Add { paths: vec!["C:\\a.txt".to_owned()] }).unwrap(),
+        caller: vec!["@someone/else".to_owned()],
+    });
+    assert_eq!(titles(&mut fake), ["a.txt"]);
+    assert_eq!(fake.trail(COUNT).unwrap().text, "1", "the page and the count follow");
+}
+
+#[test]
+fn an_add_answers_with_ids_and_what_it_refused_and_takes_twenty_at_most() {
+    let world = World::with(&["C:/a.txt", "C:/b.txt"]);
+    let shelf = Shared::default();
+    let paths = ["C:/a.txt", "C:/no.txt", "b", "C:/b.txt"].map(str::to_owned).to_vec();
+    let (added, _) = now(serve::put(&shelf, &*world.fs, paths)).unwrap();
+    assert_eq!((added.ids.len(), added.refused), (2, vec!["b".to_owned(), "C:/no.txt".to_owned()]));
+    let entry = shelf.lock().find(&added.ids[0]).unwrap().entry();
+    assert_eq!((entry.path.as_str(), entry.name.as_str(), entry.size, entry.state), ("C:/a.txt", "a.txt", 5, State::Present));
+    let many = vec!["C:/a.txt".to_owned(); MAX_PATHS + 1];
+    assert_eq!(now(serve::put(&shelf, &*world.fs, many)).unwrap_err().code, Failure::BAD_PARAMS);
 }

@@ -1,2 +1,60 @@
 [page]
-empty = "No files yet"
+list = "Files put aside"
+search = "Search the file shelf"
+searchHint = "Search name or path"
+filters = "Filter"
+all = "All"
+pinned = "Pinned"
+asList = "Show as list"
+asGrid = "Show as grid"
+picked = "{n} selected"
+removed = "Took out {n}, the files are where they were"
+working = "Working"
+packing = "Packing {n}/{of}"
+
+[bar]
+name = "{n} on the file shelf"
+
+[row]
+missing = "Missing"
+unreachable = "Not reachable"
+folder = "Folder"
+pinned = "Pinned"
+
+[empty]
+title = "Drop files here to keep them at hand"
+hint = "Switch windows, then drag them out, copy or open them. Only paths are kept, files are not copied"
+search = "No matching files"
+pinned = "Nothing pinned yet"
+
+[action]
+open = "Open"
+folder = "Open its folder"
+copy = "Copy file"
+copyPath = "Copy path"
+convertTo = "Convert to {format}"
+pack = "Pack as ZIP"
+pin = "Pin"
+unpin = "Unpin"
+rename = "Change the shown name"
+remove = "Take out (keeps the file)"
+stop = "Stop"
+clear = "Clear"
+confirmClear = "Confirm (files are kept)"
+clearMissing = "Clear {n} missing"
+
+[notice]
+copied = "Copied"
+already = "Already here, moved to the top"
+notThere = "{n} not added: nothing is there"
+full = "The shelf is full, the oldest {n} were not kept"
+leftOut = "Not done: {names}"
+leftOutMore = "Not done: {names} and {more} more"
+between = ", "
+missing = "This file was moved or deleted"
+unreachable = "The disk or share of this file does not answer right now"
+tooBig = "Pictures over 50 MB cannot be converted"
+limits = "Cannot pack this: at most 2000 files, 512 MB and 32 folder levels"
+program = "Programs are not opened from here. Open its folder and start it there"
+stopped = "Stopped"
+failed = "That did not work, please try again"
