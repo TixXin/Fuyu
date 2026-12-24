@@ -43,7 +43,7 @@ impl Screenshot {
     fn save_failed(&mut self, session: u64, failure: &Failure, cx: &mut Cx<Act>) {
         eprintln!("the screenshot was not saved: {failure}");
         let key = if failure.code == save::BAD_FOLDER { "notice.saveFolder" } else { "notice.notSaved" };
-        if self.current.is_some_and(|(current, _)| current == session) {
+        if self.current.as_ref().is_some_and(|(current, _)| *current == session) {
             let notice = cx.t(key).to_owned();
             self.go_on(session, notice, cx);
         } else {

@@ -9,6 +9,7 @@ use fuyu_system_base::timer::{FakeTimer, TimerV1};
 use fuyu_system_capture::pick::{FakeScreenPick, Picked, ScreenPickV1, Shot, What};
 use fuyu_system_capture::screen::Rect;
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
+use fuyu_system_desktop::windows::{FakeWindows, WindowsV1};
 use fuyu_system_image::image::{FakeImage, ImageV1};
 use fuyu_system_image::ocr::{FakeOcr, OcrV1};
 use fuyu_system_input::clipboard::{ClipboardV1, FakeClipboard};
@@ -35,6 +36,7 @@ pub struct Desk {
     pub hotkey: Arc<FakeHotkey>,
     pub pins: Arc<FakePins>,
     pub shell: Arc<FakeShellIntegration>,
+    pub windows: Arc<FakeWindows>,
 }
 
 pub fn area() -> Rect {
@@ -74,6 +76,7 @@ impl Desk {
             .serve::<HotkeyV1>(self.hotkey.clone())
             .serve::<PinsV1>(self.pins.clone())
             .serve::<ShellIntegrationV1>(self.shell.clone())
+            .serve::<WindowsV1>(self.windows.clone())
     }
 
     pub fn start(&self) -> Fake<Screenshot> {

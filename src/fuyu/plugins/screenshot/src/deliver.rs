@@ -149,20 +149,21 @@ impl Screenshot {
     fn new_entry(&self, area: Rect, wanted: &save::Wanted, cx: &Cx<Act>) -> Option<Entry> {
         let days: u32 = cx.setting("historyDays");
         (days > 0).then(|| {
-            let stem = save::stem(&wanted.template, wanted.local_ms);
+            let stem = save::stem(&wanted.template, wanted.local_ms, &wanted.origin);
             let name = numbered_name(&self.history, &stem);
             let side = |length: i32| u32::try_from(length).unwrap_or(0);
             Entry { name, at_ms: cx.now_ms(), width: side(area.width), height: side(area.height), text: None }
         })
     }
 
-    pub(crate) fn deliver(&mut self, session: u64, job: Job, shot: Shot, cx: &mut Cx<Act>) {
+    pub(crate) fn deliver(&mut self, session: u64, job: Job, shot: Shot, origin: save::Origin, cx: &mut Cx<Act>) {
         let wanted = save::Wanted {
             folder: cx.setting("saveFolder"),
             folder_name: cx.t("save.folderName").to_owned(),
             format: cx.setting("saveFormat"),
             template: cx.setting("fileName"),
             local_ms: cx.local_ms(),
+            origin,
         };
         let services = Services {
             fs: cx.service::<FsV1>(),

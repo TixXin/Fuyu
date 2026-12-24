@@ -1,5 +1,5 @@
 use screenshot::redact::sensitive;
-use screenshot::save::stem;
+use screenshot::save::{Origin, stem};
 
 fn hidden(text: &str) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
@@ -45,11 +45,21 @@ fn ordinary_text_is_left_alone() {
 #[test]
 fn file_names_are_cleaned_like_before() {
     let at = 1_800_000_000_000;
-    assert_eq!(stem("", at), "Fuyu_2027-01-15_08-00-00");
-    assert_eq!(stem("shot {app} {title} {date}", at), "shot 2027-01-15");
-    assert_eq!(stem("a<b>:c__d..", at), "abc_d");
-    assert_eq!(stem("con", at), "con_");
-    assert_eq!(stem("lpt3.old", at), "lpt3.old_");
-    assert_eq!(stem("???", at), "Fuyu_2027-01-15_08-00-00");
-    assert_eq!(stem(&"x".repeat(200), at).chars().count(), 120);
+    let none = Origin::default();
+    let stem = |template: &str| stem(template, at, &none);
+    assert_eq!(stem(""), "Fuyu_2027-01-15_08-00-00");
+    assert_eq!(stem("shot {app} {title} {date}"), "shot 2027-01-15");
+    assert_eq!(stem("a<b>:c__d.."), "abc_d");
+    assert_eq!(stem("con"), "con_");
+    assert_eq!(stem("lpt3.old"), "lpt3.old_");
+    assert_eq!(stem("???"), "Fuyu_2027-01-15_08-00-00");
+    assert_eq!(stem(&"x".repeat(200)).chars().count(), 120);
+}
+
+#[test]
+fn the_program_and_title_in_front_can_name_a_file() {
+    let at = 1_800_000_000_000;
+    let origin = Origin { app: "Code".to_owned(), title: "a/b: notes?".to_owned() };
+    assert_eq!(stem("{app}_{title}_{date}", at, &origin), "Code_ab notes_2027-01-15");
+    assert_eq!(stem("{title}", at, &Origin::default()), "Fuyu_2027-01-15_08-00-00");
 }

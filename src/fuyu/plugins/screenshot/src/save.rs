@@ -15,6 +15,12 @@ const SEPARATORS: [char; 3] = ['_', '-', ' '];
 const RESERVED: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
 const JPEG_QUALITY: u8 = 90;
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Origin {
+    pub app: String,
+    pub title: String,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Wanted {
     pub folder: String,
@@ -22,6 +28,7 @@ pub struct Wanted {
     pub format: String,
     pub template: String,
     pub local_ms: u64,
+    pub origin: Origin,
 }
 
 pub fn civil(local_ms: u64) -> (String, String) {
@@ -41,9 +48,9 @@ pub fn civil(local_ms: u64) -> (String, String) {
     (date, time)
 }
 
-fn fill(template: &str, local_ms: u64) -> String {
+fn fill(template: &str, local_ms: u64, origin: &Origin) -> String {
     let (date, time) = civil(local_ms);
-    let text = template.replace("{date}", &date).replace("{time}", &time).replace("{app}", "").replace("{title}", "");
+    let text = template.replace("{date}", &date).replace("{time}", &time).replace("{app}", &origin.app).replace("{title}", &origin.title);
     let mut stem = String::new();
     for c in text.chars() {
         let c = if c.is_whitespace() { ' ' } else { c };
@@ -63,10 +70,10 @@ fn fill(template: &str, local_ms: u64) -> String {
     if RESERVED.contains(&base.as_str()) || numbered { format!("{stem}_") } else { stem }
 }
 
-pub fn stem(template: &str, local_ms: u64) -> String {
+pub fn stem(template: &str, local_ms: u64, origin: &Origin) -> String {
     let template = Some(template.trim()).filter(|template| !template.is_empty()).unwrap_or(DEFAULT_TEMPLATE);
-    let filled = fill(template, local_ms);
-    if filled.is_empty() { fill(DEFAULT_TEMPLATE, local_ms) } else { filled }
+    let filled = fill(template, local_ms, origin);
+    if filled.is_empty() { fill(DEFAULT_TEMPLATE, local_ms, origin) } else { filled }
 }
 
 pub fn numbered(stem: &str, copy: u32, extension: &str) -> String {
@@ -118,7 +125,7 @@ pub async fn to_folder(fs: &dyn Fs, image: &dyn Image, blobs: &dyn Blob, blob: u
         "webp" => (Some(Format::Webp), "webp"),
         _ => (None, "png"),
     };
-    let path = free_path(fs, &folder, &stem(&wanted.template, wanted.local_ms), extension).await?;
+    let path = free_path(fs, &folder, &stem(&wanted.template, wanted.local_ms, &wanted.origin), extension).await?;
     match format {
         None => drop(blobs.save(Caller::default(), Save { id: blob, path: path.clone() }).await?),
         Some(format) => {

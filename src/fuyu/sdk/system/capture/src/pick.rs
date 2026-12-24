@@ -8,7 +8,8 @@
 //! [`ScreenPickV1::picked`] event that only the plugin which opened the cover receives. After
 //! [`What::Done`] or [`What::Button`] the cover stays until the plugin answers with
 //! [`ScreenPick::finish`] or, for a button, [`ScreenPick::redact`]; until then further button
-//! presses are dropped. `Esc` always closes the cover, also while the plugin has not answered.
+//! presses are dropped. `Esc` closes the cover, also while the plugin has not answered; with
+//! drawings on it the first press only warns and a second one within a few seconds closes.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -190,6 +191,12 @@ pub enum What {
         /// Whether it is shown now.
         shown: bool,
     },
+    /// The user chose another colour, thickness, fill or text box on the toolbar. Keep it and
+    /// pass it as [`Open::style`] next time.
+    Styled {
+        /// What the tools draw with now.
+        style: Style,
+    },
     /// The user gave up. The cover is gone.
     Cancelled,
     /// No cover could be shown, or the picture could not be kept. The cover is gone unless
@@ -212,8 +219,9 @@ pub struct Picked {
     pub what: What,
 }
 
-/// Pixelate parts of the picture that the latest [`What::Button`] delivered, for instance what
-/// looks like a password. The user sees it and can remove it. The cover stays.
+/// Black out parts of the picture that the latest [`What::Button`] delivered, for instance what
+/// looks like a password. The fill is solid, so nothing of what it covers can be read back. The
+/// user sees it and can remove it with a click. The cover stays.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Redact {
@@ -252,7 +260,7 @@ service! {
     pub trait ScreenPick as ScreenPickV1 = "screen-pick/v1" {
         /// Cover the screen. Fails with `busy` while another cover is open.
         async fn open(Open) -> Opened;
-        /// Pixelate parts of the picked picture.
+        /// Black out parts of the picked picture.
         async fn redact(Redact) -> ();
         /// Close the cover or let the user go on.
         async fn finish(Finish) -> ();

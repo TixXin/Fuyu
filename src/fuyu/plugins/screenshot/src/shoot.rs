@@ -1,9 +1,11 @@
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Env, Failure};
 use fuyu_system_capture::pick::{Button, Chosen, Fill, Level, Open, Picked, ScreenPickV1, Shot, Style, Then, Tool, What};
+use fuyu_system_desktop::windows::{Window, WindowsV1};
 use fuyu_system_input::clipboard::{ClipboardV1, Content, Write};
 
 use crate::deliver::Job;
+use crate::save::Origin;
 use crate::{Act, Screenshot};
 
 const TOOLS: [Tool; 12] = [
@@ -21,6 +23,7 @@ const TOOLS: [Tool; 12] = [
     Tool::Number,
 ];
 const DEFAULT_COLOR: u32 = 0x00ff_3b30;
+const MAX_SOURCE_CHARS: usize = 300;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -31,10 +34,11 @@ pub enum Mode {
     Last,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Want {
     pub quick: bool,
     pub done: Job,
+    pub origin: Origin,
 }
 
 pub fn want(mode: Mode, env: &Env) -> Want {
@@ -45,11 +49,23 @@ pub fn want(mode: Mode, env: &Env) -> Want {
         (Mode::Region | Mode::Last, "both") => Some(Job::Save { copy: true }),
         _ => None,
     };
-    match mode {
-        Mode::Copy => Want { quick: true, done: Job::Copy },
-        Mode::Text => Want { quick: true, done: Job::Text },
-        _ => Want { quick: chosen.is_some(), done: chosen.unwrap_or(Job::Copy) },
+    let (quick, done) = match mode {
+        Mode::Copy => (true, Job::Copy),
+        Mode::Text => (true, Job::Text),
+        _ => (chosen.is_some(), chosen.unwrap_or(Job::Copy)),
+    };
+    Want { quick, done, origin: Origin::default() }
+}
+
+fn origin(window: Window) -> Origin {
+    let Some(app) = window.app.filter(|app| !app.own) else { return Origin::default() };
+    let clipped = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_SOURCE_CHARS).collect::<String>();
+    let app = clipped(&app.name);
+    if app.is_empty() {
+        return Origin::default();
     }
+    let title = Some(clipped(&window.title)).filter(|title| *title != app).unwrap_or_default();
+    Origin { app, title }
 }
 
 fn style(env: &Env) -> Style {
@@ -85,6 +101,25 @@ fn buttons(env: &Env) -> Vec<Button> {
 }
 
 impl Screenshot {
+    pub(crate) fn follow_style(&mut self, env: &Env) {
+        let chosen = style(env);
+        if let (Some(before), Some(used)) = (self.style_setting, self.style.as_mut()) {
+            if before.color != chosen.color {
+                used.color = chosen.color;
+            }
+            if before.level != chosen.level {
+                used.level = chosen.level;
+            }
+            if before.fill != chosen.fill {
+                used.fill = chosen.fill;
+            }
+            if before.boxed != chosen.boxed {
+                used.boxed = chosen.boxed;
+            }
+        }
+        self.style_setting = Some(chosen);
+    }
+
     pub(crate) fn shoot(&mut self, mode: Mode, cx: &mut Cx<Act>) {
         if self.opening.is_some() {
             return;
@@ -105,11 +140,33 @@ impl Screenshot {
             guides: cx.setting("guides"),
             hints: self.hints.unwrap_or_else(|| cx.setting("shortcutPanel")),
             tools: if toolbar { TOOLS.to_vec() } else { Vec::new() },
-            style: Some(style(cx)),
+            style: Some(self.style.unwrap_or_else(|| style(cx))),
             buttons: if toolbar { buttons(cx) } else { Vec::new() },
             chosen,
         };
         self.opening = Some(want);
+        let template: String = cx.setting("fileName");
+        if template.contains("{app}") || template.contains("{title}") {
+            let windows = cx.service::<WindowsV1>();
+            cx.run(async move { windows.front(Caller::default(), ()).await }, move |front| Act::Front(Box::new(open), front));
+        } else {
+            self.cover(open, cx);
+        }
+    }
+
+    pub(crate) fn front(&mut self, open: Open, front: Result<Option<Window>, Failure>, cx: &mut Cx<Act>) {
+        match front {
+            Ok(front) => {
+                if let Some((want, window)) = self.opening.as_mut().zip(front) {
+                    want.origin = origin(window);
+                }
+            }
+            Err(failure) => eprintln!("the window in front could not be told: {failure}"),
+        }
+        self.cover(open, cx);
+    }
+
+    fn cover(&self, open: Open, cx: &mut Cx<Act>) {
         let pick = cx.service::<ScreenPickV1>();
         cx.run(async move { pick.open(Caller::default(), open).await }, move |opened| Act::Opened(opened.map(|opened| opened.session)));
     }
@@ -132,10 +189,10 @@ impl Screenshot {
     }
 
     fn wanted(&mut self, session: u64) -> Option<Want> {
-        if self.current.is_none_or(|(current, _)| current != session) {
+        if self.current.as_ref().is_none_or(|(current, _)| *current != session) {
             self.current = Some((session, self.opening.take()?));
         }
-        self.current.map(|(_, want)| want)
+        self.current.as_ref().map(|(_, want)| want.clone())
     }
 
     pub(crate) fn finish(&self, session: u64, then: Then, cx: &mut Cx<Act>) {
@@ -148,7 +205,7 @@ impl Screenshot {
     }
 
     pub(crate) fn close(&mut self, session: u64, cx: &mut Cx<Act>) {
-        self.current = self.current.filter(|(current, _)| *current != session);
+        self.current.take_if(|(current, _)| *current == session);
         self.finish(session, Then::Close, cx);
     }
 
@@ -162,11 +219,11 @@ impl Screenshot {
             return;
         };
         match picked.what {
-            What::Done(shot) => self.take(session, want.done, shot, cx),
+            What::Done(shot) => self.take(session, want.done, shot, want.origin, cx),
             What::Button { button, shot } => match button.as_str() {
-                "save" => self.take(session, Job::Save { copy: false }, shot, cx),
-                "pin" => self.take(session, Job::Pin, shot, cx),
-                "text" => self.take(session, Job::Text, shot, cx),
+                "save" => self.take(session, Job::Save { copy: false }, shot, want.origin, cx),
+                "pin" => self.take(session, Job::Pin, shot, want.origin, cx),
+                "text" => self.take(session, Job::Text, shot, want.origin, cx),
                 "redact" => self.redact(session, shot, cx),
                 _ => {
                     self.release(shot.blob, cx);
@@ -175,6 +232,7 @@ impl Screenshot {
             },
             What::Color { color } => self.color(session, color, cx),
             What::Hints { shown } => self.hints = Some(shown),
+            What::Styled { style } => self.style = Some(style),
             What::Cancelled => self.current = None,
             What::Failed { reason, open } => {
                 eprintln!("the pick failed: {reason}");
@@ -186,12 +244,12 @@ impl Screenshot {
         }
     }
 
-    fn take(&mut self, session: u64, job: Job, shot: Shot, cx: &mut Cx<Act>) {
+    fn take(&mut self, session: u64, job: Job, shot: Shot, origin: Origin, cx: &mut Cx<Act>) {
         self.last = Some(shot.area);
         if !matches!(job, Job::Save { .. }) {
             self.close(session, cx);
         }
-        self.deliver(session, job, shot, cx);
+        self.deliver(session, job, shot, origin, cx);
     }
 
     fn color(&mut self, session: u64, color: String, cx: &mut Cx<Act>) {

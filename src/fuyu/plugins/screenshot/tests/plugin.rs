@@ -4,7 +4,9 @@ use desk::{DAY_MS, Desk, NOW, act, area, entry, page};
 use fuyu_plugin::Plugin;
 use fuyu_plugin::fake::assert_texts;
 use fuyu_system_base::timer::{Due, TimerV1};
-use fuyu_system_capture::pick::{Chosen, Fill, Level, Then, Tool, What};
+use fuyu_system_capture::pick::{Chosen, Fill, Level, Style, Then, Tool, What};
+use fuyu_system_desktop::apps::App;
+use fuyu_system_desktop::windows::{Bounds, Window};
 use fuyu_system_image::Source;
 use fuyu_system_image::image::{Format, Output};
 use fuyu_system_image::ocr::{Line, Paragraph, Recognized, Word};
@@ -28,6 +30,11 @@ fn words(line: &[&str]) -> Recognized {
         .collect();
     let line = Line { words, ..Line::default() };
     Recognized { text: "x".to_owned(), paragraphs: vec![Paragraph { lines: vec![line], ..Paragraph::default() }], latin_missing: false }
+}
+
+fn window(name: &str, title: &str, own: bool) -> Window {
+    let app = App { name: name.to_owned(), file: format!("{name}.exe"), path: format!("C:/apps/{name}.exe"), own };
+    Window { id: 1, title: title.to_owned(), app: Some(app), pid: 9, bounds: Bounds::default(), minimized: false, maximized: false }
 }
 
 fn closed(desk: &Desk) -> bool {
@@ -323,4 +330,38 @@ fn a_picture_that_is_gone_leaves_the_history() {
     fake.tap(&page(), "gone.png");
     assert_eq!(fake.banner("card").expect("banner").title, "历史里的这张已经不在了");
     assert!(fake.rows(&page(), "history", 0, 10).is_empty());
+}
+
+#[test]
+fn a_file_name_can_carry_the_program_and_title_that_were_in_front() {
+    let desk = Desk::new();
+    desk.windows.set_windows(vec![window("Code", "main.rs - fuyu", false)]);
+    let mut fake = desk.fake().setting("fileName", "{app} {title}").start();
+    fake.command("region");
+    desk.windows.set_windows(vec![window("Fuyu", "cover", true)]);
+    desk.press(&mut fake, "save");
+    assert_eq!(desk.saved_paths()[0], "C:/Users/test/Pictures/浮屿截图/Code main.rs - fuyu.png");
+    assert_eq!(desk.saved_paths()[1], "history/Code main.rs - fuyu.png");
+
+    fake.command("region");
+    desk.done(&mut fake);
+    assert!(desk.saved_paths()[2].starts_with("history/Fuyu_"), "Fuyu itself is not a source");
+}
+
+#[test]
+fn the_style_chosen_on_the_cover_is_offered_next_time_until_the_setting_changes() {
+    let desk = Desk::new();
+    let mut fake = desk.start();
+    fake.command("region");
+    let chosen = Style { color: 0x0034_c759, level: Level::Thick, fill: Fill::Solid, boxed: true };
+    desk.tell(&mut fake, What::Styled { style: chosen });
+    desk.done(&mut fake);
+    fake.command("region");
+    assert_eq!(desk.pick.opens()[1].style, Some(chosen));
+    desk.done(&mut fake);
+
+    let state = fake.saved().expect("state");
+    let mut again = desk.fake().state(state.clone()).setting("level", "thin").start();
+    again.command("region");
+    assert_eq!(desk.pick.opens()[2].style, Some(Style { level: Level::Thin, ..chosen }));
 }
