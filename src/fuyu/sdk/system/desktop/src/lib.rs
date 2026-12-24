@@ -1,3 +1,4 @@
 //! Contracts of the desktop capabilities.
 
 pub mod accessibility;
+pub mod apps;
