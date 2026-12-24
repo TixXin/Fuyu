@@ -18,6 +18,11 @@ use crate::{
 
 const WHERE: &str = "bar_items.";
 
+const GESTURES: Kind = Kind::Drop(&[
+    ("none", "什么都不做", "Do nothing"),
+    ("toggle-expand", "展开或收起", "Open or close"),
+]);
+
 pub const PARTS: &[Part] = &[
     Part {
         title: ("收起的岛上放什么", "On the closed island"),
@@ -103,6 +108,39 @@ pub const PARTS: &[Part] = &[
                     step: 1.0,
                     unit: PIXELS,
                 },
+            )
+            .item(),
+        ],
+    },
+    Part {
+        title: ("手势", "Gestures"),
+        items: &[
+            row(
+                "gestures.double_click",
+                ("双击收起的岛", "Double-click the closed island"),
+                GESTURES,
+            )
+            .help(
+                "选了以后，单击要多等一小会儿才展开",
+                "Once chosen, a single click waits a moment before it opens the island",
+            )
+            .item(),
+            row(
+                "gestures.middle_click",
+                ("中键点收起的岛", "Middle-click the closed island"),
+                GESTURES,
+            )
+            .item(),
+            row(
+                "gestures.wheel_up",
+                ("在收起的岛上往上滚", "Scroll up on the closed island"),
+                GESTURES,
+            )
+            .item(),
+            row(
+                "gestures.wheel_down",
+                ("在收起的岛上往下滚", "Scroll down on the closed island"),
+                GESTURES,
             )
             .item(),
         ],
