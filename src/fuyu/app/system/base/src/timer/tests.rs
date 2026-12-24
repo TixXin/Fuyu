@@ -529,3 +529,45 @@ fn a_ring_waits_for_its_plugin_to_listen_and_then_reaches_only_it() {
     timer.step();
     assert!(mine.take().is_empty());
 }
+
+#[test]
+fn a_missed_ring_survives_the_same_id_being_set_again_at_start() {
+    for stepped in [false, true] {
+        let mut rig = Rig::new(&format!("timer-again-{stepped}"));
+        let slip = At {
+            notice: notice("tea"),
+            ..at("tea", START + MINUTE)
+        };
+        rig.timer.at("a", slip.clone()).unwrap();
+        rig.restart();
+        rig.events.refuse(true);
+        rig.clock.pass(5 * MINUTE);
+        if stepped {
+            rig.timer.step();
+        }
+        let again = At {
+            at_ms: START + 60 * MINUTE,
+            ..slip
+        };
+        rig.timer.at("a", again).unwrap();
+        assert_eq!(rig.shown.take(), ["show a tea tea"], "stepped {stepped}");
+        rig.events.refuse(false);
+        rig.timer.resume();
+        assert_eq!(rig.rang(), ["a tea"], "stepped {stepped}");
+        rig.timer.snooze("a", "tea", 1_000).unwrap();
+        assert!(rig.pass(2_000).is_empty(), "the newer time wins");
+        assert_eq!(rig.pass(60 * MINUTE), ["a tea"]);
+    }
+}
+
+#[test]
+fn cancel_still_drops_what_was_not_heard() {
+    let rig = Rig::new("timer-cancel-unheard");
+    rig.events.refuse(true);
+    rig.timer.at("a", at("one", START + MINUTE)).unwrap();
+    rig.pass(2 * MINUTE);
+    assert!(rig.timer.cancel("a", &Cancel { id: "one".into() }).unwrap());
+    rig.events.refuse(false);
+    rig.timer.resume();
+    assert!(rig.events.take().is_empty());
+}

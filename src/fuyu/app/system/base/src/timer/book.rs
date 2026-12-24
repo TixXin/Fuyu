@@ -187,7 +187,7 @@ impl Core {
     pub fn at(&mut self, owner: &str, at: At) -> Result<bool> {
         check_notice(at.notice.as_ref())?;
         let key = self.make_room(owner, &at.id)?;
-        let replaced = self.forget(&key);
+        let replaced = self.replace(&key);
         let slip = Slip {
             kind: Kind::At { at_ms: at.at_ms },
             notice: at.notice,
@@ -201,7 +201,7 @@ impl Core {
         check_notice(after.notice.as_ref())?;
         check_length(after.millis)?;
         let key = self.make_room(owner, &after.id)?;
-        let replaced = self.forget(&key);
+        let replaced = self.replace(&key);
         let kind = Kind::After {
             since_ms: now.wall,
             millis: after.millis,
@@ -225,7 +225,7 @@ impl Core {
         }
         check_length(every.millis)?;
         let key = self.make_room(owner, &every.id)?;
-        let replaced = self.forget(&key);
+        let replaced = self.replace(&key);
         let next = coalesce(now.steady + signed(every.millis), every.millis);
         self.repeats.insert(
             key,
@@ -268,18 +268,20 @@ impl Core {
             return Err(Error::invalid("this notice does not offer to ring again"));
         }
         self.ringing.remove(&key);
-        let kind = Kind::After {
-            since_ms: now.wall,
-            millis,
-        };
-        self.slips.insert(
-            key,
-            Slip {
-                kind,
-                notice: Some(notice),
-                anchor: now.steady,
-            },
-        );
+        if !self.slips.contains_key(&key) && !self.repeats.contains_key(&key) {
+            let kind = Kind::After {
+                since_ms: now.wall,
+                millis,
+            };
+            self.slips.insert(
+                key,
+                Slip {
+                    kind,
+                    notice: Some(notice),
+                    anchor: now.steady,
+                },
+            );
+        }
         self.tell_acted(owner, id, "snooze");
         Ok(())
     }
@@ -423,6 +425,19 @@ impl Core {
             )));
         }
         Ok(key)
+    }
+
+    fn replace(&mut self, key: &Key) -> bool {
+        let slip = self.slips.remove(key).is_some();
+        let repeat = self.repeats.remove(key).is_some();
+        let unheard = self.waiting.iter().any(|waiting| {
+            waiting.owner == key.0 && waiting.id == key.1 && waiting.event == event::DUE
+        });
+        if unheard {
+            return false;
+        }
+        let ringing = self.ringing.remove(key).is_some();
+        slip || repeat || ringing
     }
 
     fn forget(&mut self, key: &Key) -> bool {

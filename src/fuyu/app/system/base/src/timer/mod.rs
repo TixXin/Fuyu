@@ -122,6 +122,7 @@ impl Timer {
     }
 
     pub fn at(&self, owner: &str, at: At) -> Result<()> {
+        self.inner.step();
         let id = at.id.clone();
         let replaced = self.inner.change(|core, _| core.at(owner, at))?;
         self.dismiss_if(replaced, owner, &id);
@@ -129,6 +130,7 @@ impl Timer {
     }
 
     pub fn after(&self, owner: &str, after: After) -> Result<()> {
+        self.inner.step();
         let id = after.id.clone();
         let replaced = self
             .inner
@@ -138,6 +140,7 @@ impl Timer {
     }
 
     pub fn every(&self, owner: &str, every: Every) -> Result<()> {
+        self.inner.step();
         let now = instant(self.inner.setup.clock.as_ref());
         let mut state = self.inner.lock();
         state.core.every(owner, every, now)?;
