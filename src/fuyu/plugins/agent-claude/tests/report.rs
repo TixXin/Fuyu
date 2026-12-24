@@ -119,3 +119,17 @@ fn a_card_that_is_given_back_or_runs_out_lets_the_hooks_say_again() {
     let ended = reported(&late);
     assert!(ended.ended && ended.status == Status::Idle, "{ended:?}");
 }
+
+#[test]
+fn answering_on_the_island_tells_the_session_list_it_was_seen() {
+    let mut world = World::new(None);
+    world.says("UserPromptSubmit", json!({ "prompt": "做" }));
+    asks(&mut world, "1", "approval");
+    let marked = |world: &World| {
+        let calls = world.fake.calls().iter().filter(|call| call.service == "agents.harness/v1" && call.method == "seen");
+        calls.map(|call| call.body.clone()).collect::<Vec<_>>()
+    };
+    assert!(marked(&world).is_empty());
+    world.press("允许");
+    assert_eq!(marked(&world), [json!([{ "agent": "claudeCode", "id": "s" }])]);
+}

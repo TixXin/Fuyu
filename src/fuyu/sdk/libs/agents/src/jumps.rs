@@ -83,7 +83,7 @@ impl<H: Harness> Desk<H> {
             None => (asked.then(|| cx.t("jump.missing").to_owned()), true),
             Some(landed) => {
                 if landed.reach != Reach::Nowhere {
-                    self.unseen.remove(id);
+                    self.saw(id, cx);
                 }
                 (words(cx, &landed), landed.reach == Reach::Nowhere || landed.why.is_some())
             }

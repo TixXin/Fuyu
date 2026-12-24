@@ -1,6 +1,7 @@
 use fuyu_contracts_agents::{
     Status,
-    agents::AgentsV1,
+    agents::{AgentsV1, Key},
+    harness::HarnessV1,
     jump::{Sessions, TerminalsV1},
 };
 use fuyu_plugin::{Cx, api::Caller};
@@ -28,6 +29,18 @@ impl<H: Harness> Desk<H> {
         self.unseen.retain(|id| {
             let waits = |status| matches!(status, Status::Done | Status::Failed | Status::Waiting);
             sessions.iter().any(|one| one.id == *id && waits(one.status))
+        });
+    }
+
+    pub(crate) fn saw(&mut self, id: &str, cx: &mut Cx<Act>) {
+        if !self.unseen.remove(id) {
+            return;
+        }
+        let key = Key { agent: H::AGENT.to_owned(), id: id.to_owned() };
+        let harness = cx.service::<HarnessV1>();
+        cx.send(async move {
+            let _ = harness.seen(Caller::default(), vec![key]).await;
+            Ok(())
         });
     }
 
@@ -77,7 +90,7 @@ impl<H: Harness> Desk<H> {
 
     pub(crate) fn looked(&mut self, front: Option<String>, notice: Option<(String, Happened)>, cx: &mut Cx<Act>) {
         if let Some(front) = &front {
-            self.unseen.remove(front);
+            self.saw(front, cx);
         }
         let Some((id, happened)) = notice else { return };
         if front.as_ref() != Some(&id)

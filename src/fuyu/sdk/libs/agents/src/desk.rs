@@ -434,7 +434,7 @@ impl<H: Harness> Desk<H> {
         let Some(respond) = card.respond(verdict) else { return };
         card.sending = true;
         let session = card.body.session_id.clone();
-        self.unseen.remove(&session);
+        self.saw(&session, cx);
         if verdict == Verdict::HandBack {
             self.jump(&session, false, cx);
         }
