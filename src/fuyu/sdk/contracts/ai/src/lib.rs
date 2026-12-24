@@ -6,4 +6,5 @@ pub mod codes;
 pub mod direction;
 pub mod engines;
 pub mod fake;
+pub mod translation;
 pub mod translator;
