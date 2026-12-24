@@ -1,0 +1,157 @@
+//! `ai/v1`: ask the model the user set up. The AI services plugin provides it and keeps the
+//! service, the model, the address and the key; a caller never sees the key and cannot say where a
+//! question goes.
+
+use fuyu_api::service;
+use serde::{Deserialize, Serialize};
+
+/// The service name.
+pub const SERVICE: &str = "ai/v1";
+/// The most messages in one question.
+pub const MAX_MESSAGES: usize = 40;
+/// The most characters in all messages together.
+pub const MAX_CHARS: usize = 20_000;
+/// The most characters in [`Ask::system`].
+pub const MAX_SYSTEM: usize = 4_000;
+/// The most pictures in one question.
+pub const MAX_IMAGES: usize = 4;
+/// The most bytes one picture may take once it is written as Base64, so about 6 MiB as a file.
+pub const MAX_IMAGE_BASE64: u64 = 8 * 1024 * 1024;
+
+/// Who said a message.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Role {
+    /// The person asking.
+    #[default]
+    User,
+    /// The model, in an earlier answer.
+    Assistant,
+}
+
+/// The format of a picture.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Format {
+    /// PNG.
+    #[default]
+    Png,
+    /// JPEG.
+    Jpeg,
+    /// WebP.
+    Webp,
+}
+
+/// A picture the main program holds. Only its number travels, never its bytes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Picture {
+    /// The number `blob/v1` knows it by. Keep it until the answer is complete.
+    pub blob: u64,
+    /// Its format.
+    pub format: Format,
+}
+
+/// One turn of a conversation.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Message {
+    /// Who said it.
+    pub role: Role,
+    /// What was said. Only a message with a picture may leave it empty.
+    pub text: String,
+    /// Pictures that go with it; only the user's messages can have any.
+    pub pictures: Vec<Picture>,
+}
+
+impl Message {
+    /// Something the user says.
+    pub fn user(text: impl Into<String>) -> Self {
+        Self { text: text.into(), ..Self::default() }
+    }
+
+    /// Something the model said before.
+    pub fn assistant(text: impl Into<String>) -> Self {
+        Self { role: Role::Assistant, text: text.into(), pictures: Vec::new() }
+    }
+}
+
+/// A service and a model to use instead of what the user chose.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Choice {
+    /// One of the ids [`crate::translator::Engines`] lists.
+    pub engine: String,
+    /// The model; the one the user set for that service when absent.
+    pub model: Option<String>,
+}
+
+/// A question.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Ask {
+    /// The conversation so far, oldest first. The first and the last message are the user's.
+    pub messages: Vec<Message>,
+    /// How to answer; a short general instruction when absent.
+    pub system: Option<String>,
+    /// Another service than the user's choice. Services added by plugins only translate.
+    pub choice: Option<Choice>,
+}
+
+/// A piece of an answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Piece {
+    /// Comes first, before anything is sent: who is being asked.
+    From {
+        /// The id of the service.
+        engine: String,
+        /// The service runs on this computer.
+        local: bool,
+    },
+    /// The next words. Joined in order they are the answer.
+    Text {
+        /// Some words.
+        text: String,
+    },
+}
+
+/// Which service a question would go to.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Which {
+    /// The question has pictures: the user can choose another service for those.
+    pub pictures: bool,
+    /// Another service than the user's choice.
+    pub choice: Option<Choice>,
+}
+
+/// Whether a question can be asked. Nothing is sent to find out.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Status {
+    /// The id of the service.
+    pub engine: String,
+    /// A key, an address and a model are set.
+    pub ready: bool,
+    /// What is missing when not ready: one of the codes in [`crate::codes`].
+    pub missing: Option<String>,
+    /// The service runs on this computer, so questions and pictures stay here.
+    pub local: bool,
+    /// The user marked the model as one that sees pictures.
+    pub pictures: bool,
+}
+
+service! {
+    /// Ask the model the user set up.
+    pub trait Ai as AiV1 = "ai/v1" {
+        /// Answer in pieces, within 300 seconds. Dropping the call stops the model at once. When it
+        /// fails halfway, the pieces that came are true but not the whole answer. The codes of a
+        /// failure are in [`crate::codes`].
+        stream fn ask(Ask) -> Piece, within 300;
+        /// Whether a question can be asked.
+        async fn status(Which) -> Status;
+        /// The user changed something: ask for the status again.
+        event changed -> ();
+    }
+}

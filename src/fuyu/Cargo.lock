@@ -136,6 +136,12 @@ dependencies = [
 [[package]]
 name = "fuyu-contracts-ai"
 version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "fuyu-plugin",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "fuyu-contracts-capture"
