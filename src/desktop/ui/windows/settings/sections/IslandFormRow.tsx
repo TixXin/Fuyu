@@ -4,7 +4,7 @@ import { useTranslation } from "../../../i18n";
 import { isMacOS } from "../../../lib/platform";
 import type { IslandForm, IslandSettings } from "../../../lib/settings/types";
 import { recenterForNotch } from "../storage";
-import { useIslandDockEdge } from "./useIslandDockEdge";
+import { useIslandDock } from "./useIslandDock";
 
 const FORMS = ["top", "pill", "notch"] as const satisfies readonly IslandForm[];
 const MAC_FORMS = ["auto", ...FORMS] as const satisfies readonly IslandForm[];
@@ -13,15 +13,16 @@ export function IslandFormRow({ settings, onSettingsChange }: {
   settings: IslandSettings;
   onSettingsChange: (settings: IslandSettings) => void;
 }) {
-  const text = useTranslation().settings.layout;
-  const edge = useIslandDockEdge() ?? "top";
-  const offTop = edge !== "top";
+  const { layout: text, position } = useTranslation().settings;
+  const { target, onTaskbar } = useIslandDock();
+  const offTop = target !== "top";
   const forms = (isMacOS ? MAC_FORMS : FORMS).map((value) => ({ value, label: text.formOptions[value] }));
 
   return (
     <SettingsRow
       title={text.form}
       hint={offTop ? text.formOffTopHint : isMacOS ? text.formHintMac : text.formHint}
+      description={onTaskbar ? position.notOnTaskbar : undefined}
       control={
         <SettingsChoice<IslandForm>
           value={settings.islandForm}

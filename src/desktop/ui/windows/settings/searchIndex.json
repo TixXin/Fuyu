@@ -413,6 +413,17 @@
       "page": "islandLayout",
       "zh-CN": {
         "group": "岛的形态与排布",
+        "title": "吸附到"
+      },
+      "en": {
+        "group": "Island shape & arrangement",
+        "title": "Dock to"
+      }
+    },
+    {
+      "page": "islandLayout",
+      "zh-CN": {
+        "group": "岛的形态与排布",
         "title": "两侧内容对齐",
         "description": "刘海挡住了正中间，项目分在刘海两侧。贴紧刘海：两侧都挨着刘海，左右对称；靠外：两侧各自贴着岛的外边；各自居中：在每一侧的空位里居中。",
         "options": [
@@ -1620,17 +1631,6 @@
         "group": "Tab name and icon · Home",
         "title": "Icon",
         "description": "The Home page shows its name as text by default; it can use the jellyfish or another icon instead."
-      }
-    },
-    {
-      "page": "appearance",
-      "zh-CN": {
-        "group": "位置",
-        "title": "吸附到"
-      },
-      "en": {
-        "group": "Position",
-        "title": "Dock to"
       }
     },
     {

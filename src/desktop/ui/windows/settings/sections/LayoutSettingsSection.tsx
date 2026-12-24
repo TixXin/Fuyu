@@ -30,6 +30,7 @@ import { panelSizeForSettings } from "../../island/pageSize";
 import type { CollapsedEdgeResize, CollapsedHeightPreset, CollapsedWidthMode, IslandCornerShape, IslandSettings } from "../../../lib/settings/types";
 import { useIslandNotchShown } from "../useIslandNotchShown";
 import { PageSizesRows } from "./PageSizesRows";
+import { useIslandDock } from "./useIslandDock";
 
 const scale = (value: number) => `${value.toFixed(2)}x`;
 const pixels = (value: number) => `${Math.round(value)} px`;
@@ -53,9 +54,12 @@ function changeWith({ onSettingsChange, onPreviewIsland }: LayoutSectionProps) {
 
 export function SizeSettingsSection(props: LayoutSectionProps) {
   const { settings } = props;
-  const text = useTranslation().settings.layout;
+  const { layout: text, position } = useTranslation().settings;
   const change = changeWith(props);
   const notch = useIslandNotchShown();
+  const { onTaskbar } = useIslandDock();
+  const fitted = notch || onTaskbar;
+  const offTaskbar = onTaskbar ? position.notOnTaskbar : undefined;
   const maxFixed = Math.max(settings.collapsedFixedWidth, maxCollapsedBarWidth(settings.collapsedScale));
   const panel = panelSizeForSettings(settings);
   const resizePanel = (width: number, height: number) => {
@@ -83,17 +87,18 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
         <SettingsRow
           title={text.collapsedWidthMode}
           hint={notch ? text.collapsedWidthModeNotchHint : text.collapsedWidthModeHint}
+          description={offTaskbar}
           control={
             <SettingsChoice<CollapsedWidthMode>
               value={settings.collapsedWidthMode}
               options={COLLAPSED_WIDTH_MODES.map((value) => ({ value, label: text.collapsedWidthModeOptions[value] }))}
               ariaLabel={text.collapsedWidthMode}
-              disabled={notch}
+              disabled={fitted}
               onChange={(collapsedWidthMode) => change({ ...settings, collapsedWidthMode }, false)}
             />
           }
         />
-        {(notch || settings.collapsedWidthMode === "auto") && (
+        {(fitted || settings.collapsedWidthMode === "auto") && (
           <SettingsSliderRow
             title={text.collapsedWidthExtra}
             since="off"
@@ -108,7 +113,7 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
             onChange={(collapsedWidthExtra) => change({ ...settings, collapsedWidthExtra }, false)}
           />
         )}
-        {!notch && settings.collapsedWidthMode === "fixed" && (
+        {!fitted && settings.collapsedWidthMode === "fixed" && (
           <SettingsSliderRow
             title={text.collapsedFixedWidth}
             hint={text.collapsedFixedWidthHint}
@@ -122,7 +127,7 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
             onChange={(collapsedFixedWidth) => change({ ...settings, collapsedFixedWidth }, false)}
           />
         )}
-        {!notch && settings.collapsedWidthMode === "strip" && (
+        {!fitted && settings.collapsedWidthMode === "strip" && (
           <SettingsSliderRow
             title={text.collapsedStripPercent}
             hint={text.collapsedStripPercentHint}
@@ -141,12 +146,13 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
           title={text.collapsedHeightPreset}
           since="off"
           hint={text.collapsedHeightPresetHint}
+          description={offTaskbar}
           control={
             <SettingsChoice<CollapsedHeightPreset>
               value={settings.collapsedHeightPreset}
               options={COLLAPSED_HEIGHT_PRESETS.map((value) => ({ value, label: text.collapsedHeightPresetOptions[value] }))}
               ariaLabel={text.collapsedHeightPreset}
-              disabled={notch}
+              disabled={fitted}
               onChange={(collapsedHeightPreset) => change({ ...settings, collapsedHeightPreset }, false)}
             />
           }

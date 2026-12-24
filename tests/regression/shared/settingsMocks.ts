@@ -81,7 +81,7 @@ export const replyMarkerCalls: boolean[] = [];
 export const desktopMonitors = { value: [{ key: "0,0:1920x1080", name: "DISPLAY1", width: 1920, height: 1080, scaleFactor: 1.5, isPrimary: true, workWidth: 1280, workHeight: 688 },
   { key: "1920,0:2560x1440", name: "DISPLAY2", width: 2560, height: 1440, scaleFactor: 1.25, isPrimary: false, workWidth: 2048, workHeight: 1112 }] };
 export const desktopWidgetsCalls: { enabled: boolean; monitorKey: string | null }[] = [];
-export const openedUrls: string[] = [], themeMarket: { offline: boolean; savedAt: number | null } = { offline: false, savedAt: null };
+export const openedUrls: string[] = [], themeMarket: { offline: boolean; savedAt: number | null } = { offline: false, savedAt: null }, islandDock: { edge: string | null; taskbar: boolean; docked: string[] } = { edge: null, taskbar: false, docked: [] };
 export const islandNotch: { value: { width: number; height: number } | null } = { value: new URLSearchParams(location.search).has("notch") ? { width: 200, height: 32 } : null };
 export const islandTopInset: { value: boolean } = { value: new URLSearchParams(location.search).get("state") === "on" || new URLSearchParams(location.search).has("topBar") };
 mockIPC((command, payload) => {
@@ -132,8 +132,8 @@ mockIPC((command, payload) => {
     }
     case "get_reply_marker_state": return replyMarker();
     case "set_hide_native_osd": return null;
-    case "get_island_notch": return islandNotch.value;
-    case "get_island_top_inset": return islandTopInset.value;
+    case "get_island_notch": return islandNotch.value; case "get_island_top_inset": return islandTopInset.value; case "set_island_edge": islandDock.docked.push(String(args.edge)); return null;
+    case "get_island_edge": return islandDock.edge; case "get_island_taskbar": return { docked: islandDock.taskbar, placed: islandDock.taskbar, light: false }; case "get_taskbar_layout": return islandDock.taskbar ? [{ edge: "bottom" }] : [];
     case "get_island_expand_shortcut_problem": return null;
     case "get_editor_extension_states":
       return [

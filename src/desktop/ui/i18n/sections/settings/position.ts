@@ -8,6 +8,7 @@ export type SettingsPositionText = {
   edgeOptions: Record<"top" | "bottom" | "left" | "right" | "taskbar", string>;
   offTaskbar: Record<"noRoom" | "hidden" | "noTaskbar" | "unreadable", string>;
   taskbarIconOnly: string;
+  notOnTaskbar: string;
   taskbarLook: string;
   taskbarLookOptions: Record<"transparent" | "theme", string>;
   sideMusicCover: string;
@@ -38,6 +39,7 @@ export const zhCN: SettingsPositionText = {
     unreadable: "暂时读不到任务栏上有什么，岛先贴在屏幕底边，读到后自动回到任务栏。",
   },
   taskbarIconOnly: "任务栏空位不够，岛先缩成一个图标，点它照常展开；空出来后自动变回整条。",
+  notOnTaskbar: "在任务栏上不生效",
   taskbarLook: "任务栏上的外观",
   taskbarLookOptions: { transparent: "透明", theme: "跟随岛的主题" },
   sideMusicCover: "侧边时音乐显示封面",
@@ -68,6 +70,7 @@ export const en: SettingsPositionText = {
     unreadable: "Fuyu can't read what is on the taskbar right now, so the island sits on the bottom edge until it can.",
   },
   taskbarIconOnly: "The taskbar is short on room, so the island is just an icon for now. Click it to open as usual; the full bar comes back when there is space.",
+  notOnTaskbar: "Has no effect on the taskbar",
   taskbarLook: "Look on the taskbar",
   taskbarLookOptions: { transparent: "Transparent", theme: "Island theme" },
   sideMusicCover: "Show album art on the side",
