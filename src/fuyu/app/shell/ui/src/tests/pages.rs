@@ -48,6 +48,25 @@ fn tabs_arrows_and_shortcuts_turn_the_page(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn arrows_stay_in_a_filled_text_box_and_leave_an_empty_one(cx: &mut TestAppContext) {
+    let mut bench = opened(cx);
+    let pages = vec![page("a"), page("box"), page("c")];
+    bench.ask(|island, window, cx| {
+        island.set_pages(pages, cx);
+        island.go("box", window, cx);
+    });
+    bench.wait(1_000);
+    bench.keys("h i");
+    for key in ["right", "left", "left", "left", "up"] {
+        bench.keys(key);
+        assert_eq!(bench.active().as_deref(), Some("box"), "{key}");
+        assert_eq!(bench.face(), Face::Panel, "{key}");
+    }
+    bench.keys("delete delete right");
+    assert_eq!(bench.active().as_deref(), Some("c"));
+}
+
+#[gpui::test]
 fn the_host_hears_which_page_is_on_screen(cx: &mut TestAppContext) {
     let mut bench = opened(cx);
     let last = |key: &'static str| Deed::LastPage { key: key.into() };
