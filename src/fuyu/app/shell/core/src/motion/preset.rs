@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use super::{
     bounce::Bounce,
     curve::{Curve, EASE_OUT},
@@ -12,7 +14,8 @@ const CALM_CLOSE_MS: f64 = 160.0;
 const CALM_FADE_MS: f64 = 160.0;
 const CALM_LEAVE_MS: f64 = 120.0;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Preset {
     #[default]
     Unified,
@@ -52,7 +55,8 @@ pub struct Timing {
     pub bloom_ms: f64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct MotionSettings {
     pub preset: Preset,
     pub bounce: Bounce,

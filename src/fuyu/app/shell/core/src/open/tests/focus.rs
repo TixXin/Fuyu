@@ -1,6 +1,6 @@
 use crate::open::focus::{
-    CARD_HOVER_MAX_MS, CLICK_WINDOW_MS, FocusMove, Pointer, RETRIES, RETRY_MS, Retry, card_stays,
-    opened_by_click,
+    CARD_HOVER_MAX_MS, CLICK_WINDOW_MS, FocusMove, Keyboard, Pointer, RETRIES, RETRY_MS, Retry,
+    card_stays, opened_by_click,
 };
 
 const INSIDE: Pointer = Pointer {
@@ -103,4 +103,27 @@ fn the_keyboard_is_asked_for_again_until_it_comes_or_the_tries_run_out() {
     retry.start(0.0);
     retry.stop();
     retry.tick(RETRY_MS, || panic!("it was called off"));
+}
+
+#[test]
+fn an_answer_that_comes_after_the_island_let_go_does_not_count() {
+    let mut keyboard = Keyboard::default();
+    assert!(!keyboard.release());
+    let early = keyboard.ask().expect("it is free");
+    assert!(!keyboard.holds());
+    assert!(keyboard.release());
+    assert!(!keyboard.answer(early, true));
+    assert!(!keyboard.holds());
+
+    let first = keyboard.ask().expect("it is free");
+    let second = keyboard.ask().expect("nobody has answered");
+    assert!(!keyboard.answer(first, false));
+    assert!(keyboard.answer(second, true));
+    assert!(keyboard.holds());
+    assert_eq!(keyboard.ask(), None);
+    assert!(keyboard.release());
+
+    let refused = keyboard.ask().expect("it is free again");
+    assert!(keyboard.answer(refused, false));
+    assert!(!keyboard.release());
 }

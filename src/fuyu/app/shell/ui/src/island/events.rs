@@ -13,10 +13,17 @@ use app_shell_core::{
     pages::start::Opening,
 };
 use app_shell_native::Reason;
+use futures::channel::oneshot;
 use gpui::{Context, SharedString, Window};
 
 use super::{Island, now};
 use crate::host::{Deed, Notice};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ask {
+    First(Reason),
+    Again,
+}
 
 impl Island {
     pub(super) fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -40,12 +47,14 @@ impl Island {
             self.move_keyboard(Reason::Hover, window, cx);
         }
         if self.retry.due_at().is_some() {
-            let taken = &mut self.holds_keyboard;
-            let seat = self.seat.as_ref();
+            let mut again = false;
             self.retry.tick(at, || {
-                *taken = seat.is_some_and(|seat| seat.panel.take_keyboard(Reason::Asked));
-                *taken
+                again = true;
+                false
             });
+            if again {
+                self.ask_keyboard(Ask::Again, window, cx);
+            }
         }
         self.changed(window, cx);
     }
@@ -189,7 +198,7 @@ impl Island {
         let at = now(cx);
         let leaving = Leaving {
             opened_by_hover: self.session.opened_by() == Some(OpenedBy::Hover),
-            focused: self.holds_keyboard,
+            focused: self.keyboard.holds(),
             quiet: false,
             overlay_open: false,
         };
@@ -209,31 +218,60 @@ impl Island {
         let pointer = Pointer {
             expanded: self.is_open(),
             hovering: self.is_open() && (why == Reason::Asked || self.session.is_hovering()),
-            editing: self.holds_keyboard && !self.session.is_hovering(),
+            editing: self.keyboard.holds() && !self.session.is_hovering(),
             selecting: false,
             blocked: false,
         };
         match pointer.focus() {
-            FocusMove::Take if !self.holds_keyboard => {
-                let taken = self.seat().map(|seat| seat.panel.take_keyboard(why));
-                self.holds_keyboard = taken == Some(true);
-                if taken == Some(false) && why == Reason::Asked {
-                    self.retry.start(now(cx));
-                }
-            }
-            FocusMove::Take | FocusMove::Keep => {}
+            FocusMove::Take => self.ask_keyboard(Ask::First(why), window, cx),
+            FocusMove::Keep => {}
             FocusMove::Release => self.release_keyboard(window, cx),
         }
     }
 
+    fn ask_keyboard(&mut self, ask: Ask, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(seat) = &self.seat else {
+            return;
+        };
+        let Some(number) = self.keyboard.ask() else {
+            return;
+        };
+        let why = match ask {
+            Ask::First(why) => why,
+            Ask::Again => Reason::Asked,
+        };
+        let (answer, answered) = oneshot::channel();
+        seat.panel.soon(move |panel| {
+            if answer.send(panel.take_keyboard(why)).is_err() {
+                panel.give_back_keyboard(why);
+            }
+        });
+        cx.spawn_in(window, async move |island, cx| {
+            let taken = answered.await.unwrap_or(false);
+            drop(island.update_in(cx, |island, window, cx| {
+                if !island.keyboard.answer(number, taken) {
+                    return;
+                }
+                if taken {
+                    island.retry.stop();
+                } else if ask == Ask::First(Reason::Asked) {
+                    island.retry.start(now(cx));
+                }
+                island.changed(window, cx);
+            }));
+        })
+        .detach();
+    }
+
     fn release_keyboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.retry.stop();
-        if !std::mem::take(&mut self.holds_keyboard) {
+        if !self.keyboard.release() {
             return;
         }
         window.blur(cx);
         if let Some(seat) = self.seat() {
-            seat.panel.give_back_keyboard(Reason::Asked);
+            seat.panel
+                .soon(|panel| panel.give_back_keyboard(Reason::Asked));
         }
     }
 

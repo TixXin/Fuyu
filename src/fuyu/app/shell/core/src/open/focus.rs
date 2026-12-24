@@ -40,6 +40,47 @@ pub fn card_stays(hovering: bool, since: f64, now: f64) -> bool {
     hovering && now - since < CARD_HOVER_MAX_MS
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Grip {
+    #[default]
+    Free,
+    Asked(u32),
+    Held,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Keyboard {
+    grip: Grip,
+    asked: u32,
+}
+
+impl Keyboard {
+    pub fn holds(&self) -> bool {
+        self.grip == Grip::Held
+    }
+
+    pub fn ask(&mut self) -> Option<u32> {
+        if self.holds() {
+            return None;
+        }
+        self.asked = self.asked.wrapping_add(1);
+        self.grip = Grip::Asked(self.asked);
+        Some(self.asked)
+    }
+
+    pub fn answer(&mut self, ask: u32, taken: bool) -> bool {
+        if self.grip != Grip::Asked(ask) {
+            return false;
+        }
+        self.grip = if taken { Grip::Held } else { Grip::Free };
+        true
+    }
+
+    pub fn release(&mut self) -> bool {
+        std::mem::take(&mut self.grip) != Grip::Free
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Retry {
     next: Option<(f64, usize)>,

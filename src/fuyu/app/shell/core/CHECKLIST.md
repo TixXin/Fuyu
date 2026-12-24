@@ -70,7 +70,6 @@
 
 ## 拿不准的
 
-- 「每个插件最多 2 页」没找到谁在拦：`shell/core`、`shell/ui`、`kernel`、`sdk`、`render` 里都没搜到这个上限
 - 插件只能跳到自己的页，由 `Island::jump` 拦（`shell/ui::tests::pages::a_plugin_opens_only_its_own_page_and_loses_that_when_it_is_folded_away`）；别的入口要跳页也得走它
 - 不急的「跳到自己的页」旧版不占打断次数，新版一律占。不知道是不是有意改的
 - 状态灯「10 秒最多变一次」，新文档没写，Rust 也没有。按有意去掉处理，没算漏

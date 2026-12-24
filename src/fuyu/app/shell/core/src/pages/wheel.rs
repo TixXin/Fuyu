@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use super::{keys::Held, layout::Step};
 
 pub const LINE_PX: f64 = 40.0;
@@ -17,7 +19,8 @@ pub enum Scroll {
     Lines { x: f64, y: f64 },
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum WheelModifier {
     #[default]
     Off,

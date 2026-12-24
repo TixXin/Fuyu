@@ -102,7 +102,8 @@ impl Island {
     pub fn sit(&mut self, cx: &mut Context<Self>) {
         let screen = home();
         if let (Some(seat), Some(screen)) = (self.seat(), &screen) {
-            seat.panel.place(stage_area(screen));
+            let area = stage_area(screen);
+            seat.panel.soon(move |panel| panel.place(area));
         }
         self.set_room(room(screen.as_ref()), cx);
     }
@@ -112,17 +113,21 @@ impl Island {
             self.pointer_moved(None, window, cx);
         }
         if let Some(seat) = self.seat() {
-            seat.panel.show(on);
+            seat.panel.soon(move |panel| panel.show(on));
         }
     }
 
-    pub fn hold_top(&self, at: Duration) {
-        let note = self
-            .seat()
-            .and_then(|seat| seat.panel.hold_top(false, false, at));
-        if let Some(note) = note {
-            log::info!("staying on top: {note:?}");
-        }
+    pub fn hold_top(&mut self, at: Duration) {
+        let Some(seat) = self.seat().filter(|seat| seat.panel.visible()) else {
+            return;
+        };
+        let full = seat.panel.fullscreen(&[], self.fullscreen);
+        seat.panel.soon(move |panel| {
+            if let Some(note) = panel.hold_top(full.here, false, at) {
+                log::info!("staying on top: {note:?}");
+            }
+        });
+        self.fullscreen = full;
     }
 
     pub fn pressed(&mut self, at: Spot, window: &mut Window, cx: &mut Context<Self>) {

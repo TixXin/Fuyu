@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use serde::{Deserialize, Serialize};
+
 use crate::number::round_half_up;
 
 pub const MIN_WIDTH: f64 = 480.0;
@@ -10,7 +12,7 @@ pub const BASE_HEIGHT: f64 = 320.0;
 const PAGES_MAX: usize = 64;
 const ID_MAX: usize = 120;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PanelSize {
     pub width: f64,
     pub height: f64,

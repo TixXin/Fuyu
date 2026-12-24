@@ -1,6 +1,9 @@
+use serde::{Deserialize, Serialize};
+
 use super::book::Book;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum StartPage {
     #[default]
     Last,

@@ -1,6 +1,9 @@
 use std::collections::BTreeSet;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Zone {
     Left,
     Center,
@@ -32,11 +35,13 @@ impl Offered {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Placement {
     pub id: String,
     pub zone: Zone,
+    #[serde(default)]
     pub hidden: bool,
+    #[serde(default)]
     pub in_more: bool,
 }
 

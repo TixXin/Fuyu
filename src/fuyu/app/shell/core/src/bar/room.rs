@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use crate::number::{positive, round_half_up};
 
 pub const STAGE_WIDTH: f64 = 820.0;
@@ -17,7 +19,8 @@ pub const MIN_EXPANDED_WIDTH: f64 = 560.0;
 pub const MIN_EXPANDED_HEIGHT: f64 = 710.0;
 const STAGE_PADDING_Y: f64 = 24.0;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum WidthMode {
     #[default]
     Auto,

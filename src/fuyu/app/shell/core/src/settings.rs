@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use serde::{Deserialize, Serialize};
+
 use crate::{
     bar::{
         items::Placement,
@@ -25,7 +27,8 @@ pub const MAX_OPEN_DELAY_MS: f64 = 1_000.0;
 pub const MAX_CLOSE_DELAY_MS: f64 = 2_000.0;
 pub const MAX_SWITCH_DELAY_MS: f64 = 1_000.0;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct IslandSettings {
     pub trigger: Trigger,
     pub open_delay_ms: f64,
@@ -186,6 +189,25 @@ mod tests {
         );
         assert_eq!((settings.corner_radius, settings.bar_height), (24.0, 38.0));
         assert_eq!(settings.clone().cleaned(), settings);
+    }
+
+    #[test]
+    fn what_is_saved_reads_back_the_same_and_an_older_file_gets_the_usual_rest() {
+        let page = || "demo/main".to_owned();
+        let settings = IslandSettings {
+            trigger: Trigger::Click,
+            collapse_by_page: BTreeMap::from([(page(), CollapseMode::Manual)]),
+            page_sizes: BTreeMap::from([(page(), IslandSettings::default().panel)]),
+            bar_items: vec![Placement::new("clock", Default::default())],
+            fixed_page: Some(page()),
+            ..IslandSettings::default()
+        };
+        let text = serde_json::to_string(&settings).expect("it can be saved");
+        assert_eq!(serde_json::from_str(&text).ok(), Some(settings));
+        let older = r#"{ "corner_radius": 10.0, "motion": { "speed": 2.0 }, "gone": 1 }"#;
+        let older: IslandSettings = serde_json::from_str(older).expect("an older file");
+        assert_eq!((older.corner_radius, older.motion.speed), (10.0, 2.0));
+        assert_eq!(older.panel, IslandSettings::default().panel);
     }
 
     #[test]

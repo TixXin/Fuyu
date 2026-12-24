@@ -1,10 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::{Deserialize, Serialize};
+
 pub const NAME_MAX: usize = 16;
 const ICON_NAME_MAX: usize = 40;
 const ENTRIES_MAX: usize = 64;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Dock {
     #[default]
     Top,
@@ -24,7 +27,8 @@ pub enum Step {
     Forward,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct PageLayout {
     pub order: Vec<String>,
     pub hidden: Vec<String>,

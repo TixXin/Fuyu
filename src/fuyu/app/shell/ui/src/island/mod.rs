@@ -15,7 +15,7 @@ use app_shell_core::{
     open::{
         blank::Presses,
         collapse::{CollapseRules, Holds},
-        focus::Retry,
+        focus::{Keyboard, Retry},
         linger::{Bounds, Linger},
         session::Session,
     },
@@ -27,7 +27,7 @@ use app_shell_core::{
     },
     settings::IslandSettings,
 };
-use app_shell_native::{Outline, Panel, Signals};
+use app_shell_native::{Fullscreen, Outline, Panel, Signals};
 use gpui::{App, Context, SharedString, Task, Window};
 
 use crate::host::{Deed, Host, Notice, PageEntry, TrailEntry};
@@ -78,7 +78,8 @@ pub struct Island {
     drawn: Option<Outline>,
     cut: Option<Outline>,
     pointer_was_in_window: bool,
-    holds_keyboard: bool,
+    keyboard: Keyboard,
+    pub(crate) fullscreen: Fullscreen,
     dwells_since: Option<f64>,
     wake: Option<Task<()>>,
 }
@@ -121,7 +122,8 @@ impl Island {
             drawn: None,
             cut: None,
             pointer_was_in_window: false,
-            holds_keyboard: false,
+            keyboard: Keyboard::default(),
+            fullscreen: Fullscreen::default(),
             dwells_since: None,
             wake: None,
         }
@@ -378,7 +380,7 @@ impl Island {
         }
         self.cut = Some(outline);
         if let Some(seat) = &self.seat {
-            seat.panel.outline(&[outline]);
+            seat.panel.soon(move |panel| panel.outline(&[outline]));
         }
     }
 
