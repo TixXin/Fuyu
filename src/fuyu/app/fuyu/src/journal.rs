@@ -1,0 +1,101 @@
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{self, Write},
+    path::Path,
+    sync::mpsc::{self, Sender},
+    time::Duration,
+};
+
+const LONGEST: u64 = 1 << 20;
+const FLUSH: Duration = Duration::from_millis(500);
+
+enum Line {
+    Text(String),
+    Flush(Sender<()>),
+}
+
+struct Journal(Sender<Line>);
+
+fn dated(level: impl std::fmt::Display, text: impl std::fmt::Display) -> String {
+    format!("{} {} {level} {text}\n", jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S%.3f"), std::process::id())
+}
+
+fn ours(target: &str) -> bool {
+    ["fuyu", "app_"].iter().any(|head| target.starts_with(head))
+}
+
+impl log::Log for Journal {
+    fn enabled(&self, about: &log::Metadata<'_>) -> bool {
+        about.level() <= if ours(about.target()) { log::Level::Info } else { log::Level::Warn }
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        if self.enabled(record.metadata()) {
+            drop(self.0.send(Line::Text(dated(record.level(), record.args()))));
+        }
+    }
+
+    fn flush(&self) {
+        let (done, wait) = mpsc::channel();
+        if self.0.send(Line::Flush(done)).is_ok() {
+            _ = wait.recv_timeout(FLUSH);
+        }
+    }
+}
+
+fn open(path: &Path) -> io::Result<File> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    if fs::metadata(path).is_ok_and(|about| about.len() > LONGEST) {
+        fs::rename(path, path.with_extension("old.log"))?;
+    }
+    OpenOptions::new().create(true).append(true).open(path)
+}
+
+pub fn start(path: &Path) -> io::Result<()> {
+    let mut file = open(path)?;
+    let (lines, inbox) = mpsc::channel();
+    std::thread::Builder::new().name("journal".into()).spawn(move || {
+        for line in inbox {
+            match line {
+                Line::Text(text) => drop(file.write_all(text.as_bytes())),
+                Line::Flush(done) => drop(done.send(())),
+            }
+        }
+    })?;
+    log::set_boxed_logger(Box::new(Journal(lines))).map_err(io::Error::other)?;
+    log::set_max_level(log::LevelFilter::Info);
+    Ok(())
+}
+
+pub fn last_words(path: &Path, text: &str) {
+    drop(open(path).and_then(|mut file| file.write_all(dated("CRASH", text).as_bytes())));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_journal_is_put_aside_once() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("logs").join("fuyu.log");
+        last_words(&path, "one");
+        last_words(&path, "two");
+        assert_eq!(fs::read_to_string(&path).unwrap().lines().count(), 2);
+        fs::write(&path, vec![b'a'; LONGEST as usize + 1]).unwrap();
+        last_words(&path, "three");
+        assert_eq!(fs::read_to_string(&path).unwrap().lines().count(), 1);
+        assert!(folder.path().join("logs").join("fuyu.old.log").exists());
+    }
+
+    #[test]
+    fn others_are_heard_only_when_something_is_wrong() {
+        let journal = Journal(mpsc::channel().0);
+        let hears = |target: &str, level| log::Log::enabled(&journal, &log::Metadata::builder().target(target).level(level).build());
+        assert!(hears("fuyu::app", log::Level::Info));
+        assert!(!hears("gpui::window", log::Level::Info));
+        assert!(hears("gpui::window", log::Level::Warn));
+    }
+}

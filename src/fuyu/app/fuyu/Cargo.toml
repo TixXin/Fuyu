@@ -9,3 +9,37 @@ publish = false
 [[bin]]
 name = "fuyu"
 path = "src/main.rs"
+
+[dependencies]
+app-sandbox.workspace = true
+app-shell-native.workspace = true
+app-system-base.workspace = true
+futures.workspace = true
+gpui.workspace = true
+gpui-base.workspace = true
+gpui_platform.workspace = true
+image.workspace = true
+jiff.workspace = true
+log = { workspace = true, features = ["std"] }
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_Globalization",
+  "Win32_Security",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Diagnostics_Debug",
+  "Win32_System_IO",
+  "Win32_System_Kernel",
+  "Win32_System_Pipes",
+  "Win32_System_Threading",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

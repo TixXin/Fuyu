@@ -102,6 +102,8 @@ windows-sys = "0.61"
 raw-window-handle = "0.6"
 tray-icon = { version = "0.27", default-features = false }
 windows-numerics = "0.3"
+futures = "0.3"
+log = "0.4"
 image = { version = "0.25", default-features = false, features = ["png"] }
 
 [patch.crates-io]
