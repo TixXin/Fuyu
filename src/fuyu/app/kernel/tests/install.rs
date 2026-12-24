@@ -312,6 +312,20 @@ async fn uninstalling_leaves_nothing_unless_the_data_is_to_be_kept() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_same_version_built_again_and_again_keeps_only_a_few_copies() {
+    let world = world(fake::quick()).await;
+    update(&world, "2.0.0", "new", COUNT).await.unwrap();
+    for count in 0..8 {
+        update(&world, "2.0.0", "new", COUNT).await.unwrap();
+        assert_eq!(add(&world).await, json!(["new", count + 2]));
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    let copies = world.kernel.snapshots("@a/count");
+    let versions: Vec<&str> = copies.iter().map(|copy| copy.version.as_str()).collect();
+    assert_eq!(versions, ["2.0.0", "2.0.0", "2.0.0", "1.0.0"]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn what_is_kept_elsewhere_is_forgotten_only_when_the_plugin_goes_for_good() {
     let world = world(fake::quick()).await;
     let forgotten = Arc::new(Mutex::new(Vec::new()));
@@ -323,8 +337,12 @@ async fn what_is_kept_elsewhere_is_forgotten_only_when_the_plugin_goes_for_good(
         });
         Ok(())
     };
-    world.kernel.system("secrets", |_| {}, start).unwrap();
+    let released = Arc::new(Mutex::new(0));
+    let count = Arc::clone(&released);
+    let release = move |_: &str| *lock(&count) += 1;
+    world.kernel.system("secrets", release, start).unwrap();
     update(&world, "2.0.0", "new", COUNT).await.unwrap();
+    assert_eq!(*lock(&released), 0);
     world.kernel.turn_off("@a/count", Why::User).await.unwrap();
     world.kernel.turn_on("@a/count").await.unwrap();
     world.kernel.uninstall("@a/count", true).await.unwrap();

@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::Duration,
@@ -562,13 +563,12 @@ impl Shared {
 
     fn tidy_snapshots(&self, id: &str) {
         let oldest = files::now_ms().saturating_sub(self.limits.snapshots_for.as_millis() as u64);
-        for old in self
-            .list_snapshots(id)
-            .into_iter()
-            .skip(self.limits.snapshots)
-            .filter(|snapshot| snapshot.at < oldest)
-        {
-            let _ = files::discard(&self.snapshots(id).join(old.name), &self.trash());
+        let mut versions = BTreeSet::new();
+        for (index, old) in self.list_snapshots(id).into_iter().enumerate() {
+            let again = !versions.insert(old.version);
+            if index >= self.limits.snapshots && (again || old.at < oldest) {
+                let _ = files::discard(&self.snapshots(id).join(old.name), &self.trash());
+            }
         }
         let mut used: Vec<String> = self
             .list_snapshots(id)
