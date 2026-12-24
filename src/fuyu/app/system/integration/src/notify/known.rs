@@ -5,7 +5,7 @@ use fuyu_system_integration::notify::Sender;
 use super::others::Key;
 
 const MAX_RECENT: usize = 100;
-pub(super) const LOOKS_BETWEEN_READS: u32 = 10;
+pub(super) const LOOKS_BETWEEN_READS: u32 = 5;
 
 struct Recent {
     sender: Sender,

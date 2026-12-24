@@ -12,7 +12,7 @@ use fuyu_system_integration::notify::{Access, MAX_TEXT, Notice, Notices, Rule, S
 
 use super::{known::Known, watchers::Watchers};
 
-pub(super) const EVERY: Duration = Duration::from_secs(1);
+pub(super) const EVERY: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Key {
