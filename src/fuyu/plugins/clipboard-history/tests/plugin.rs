@@ -349,13 +349,14 @@ fn removing_can_be_undone_for_ten_seconds_and_favorites_stay() {
 
     act(&mut fake, &Act::Remove(both[0].clone()), None);
     assert_eq!(titles(&mut fake), ["one"]);
-    fake.click(&page(), "撤销");
+    let offer = format!("removed-{}", fake.now() + 10_000);
+    fake.undo(&page(), &offer);
     assert_eq!(titles(&mut fake), ["one", "two"]);
 
     act(&mut fake, &Act::Remove(both[0].clone()), None);
     fake.pass(10_001);
     ring(&mut fake, "undo");
-    assert!(!fake.texts(&page()).contains(&"撤销".to_owned()));
+    assert!(!fake.texts(&popup()).contains(&"撤销".to_owned()));
     act(&mut fake, &Act::Undo, None);
     assert_eq!(titles(&mut fake), ["one"]);
     assert!(world.db.ran().iter().any(|statement| statement.sql.starts_with("DELETE FROM items")));
@@ -636,4 +637,93 @@ fn what_the_plugin_writes_itself_is_not_recorded_or_flashed_again() {
     world.copy(&mut fake, Change { written_by: own, ..text_change("one") });
     assert_eq!(card(&fake), "已粘贴 · one");
     assert_eq!(titles(&mut fake), ["one", "two"]);
+}
+
+#[test]
+fn the_popup_can_undo_too_and_a_dismissed_toast_makes_the_removal_final() {
+    let mut world = World::new();
+    let mut fake = world.fake().start();
+    world.text(&mut fake, "one");
+    world.text(&mut fake, "two");
+    let both = ids(&mut fake);
+
+    fake.pick_row(&popup(), LIST, &[&both[0]], "删除");
+    fake.click(&popup(), "撤销");
+    assert_eq!(titles(&mut fake), ["two", "one"]);
+
+    fake.pick_row(&page(), LIST, &[&both[0]], "删除");
+    let offer = format!("removed-{}", fake.now() + 10_000);
+    fake.expire(&page(), &offer);
+    act(&mut fake, &Act::Undo, None);
+    assert_eq!(titles(&mut fake), ["one"]);
+}
+
+#[test]
+fn the_row_menu_pastes_only_in_the_popup() {
+    let mut world = World::new();
+    let mut fake = world.fake().start();
+    world.text(&mut fake, "words");
+    let id = ids(&mut fake).remove(0);
+    let offered = |fake: &mut Fake<History>, surface: &Surface| {
+        let menu = fake.rows(surface, LIST, 0, 1).remove(0).menu.expect("menu");
+        menu.find(|item| item.label == "粘贴").is_some()
+    };
+    assert!(offered(&mut fake, &popup()));
+    assert!(!offered(&mut fake, &page()));
+    fake.pick_row(&popup(), LIST, &[&id], "粘贴并回车");
+    assert_eq!(world.paste.asked(), [Paste { enter: true }]);
+}
+
+#[test]
+fn holding_space_shows_the_row_until_it_is_let_go() {
+    let mut world = World::new();
+    let mut fake = world.fake().start();
+    world.text(&mut fake, "a line\nand another");
+    let id = ids(&mut fake).remove(0);
+    let shown = "a line\nand another".to_owned();
+    fake.peek(&popup(), LIST, &id, true);
+    assert!(fake.texts(&popup()).contains(&shown));
+    fake.peek(&popup(), LIST, &id, false);
+    assert!(!fake.texts(&popup()).contains(&shown));
+}
+
+#[test]
+fn text_can_be_edited_and_saved_but_not_emptied() {
+    let mut world = World::new();
+    let mut fake = world.fake().start();
+    world.text(&mut fake, "teh words");
+    let id = ids(&mut fake).remove(0);
+    fake.pick_row(&page(), LIST, &[&id], "编辑文字");
+    fake.type_into(&page(), "edit", "   ");
+    fake.click(&page(), "保存");
+    assert!(fake.texts(&page()).contains(&"没有可保存的内容".to_owned()));
+
+    fake.type_into(&page(), "edit", "the words");
+    fake.click(&page(), "保存");
+    fake.click(&page(), "返回");
+    assert_eq!(titles(&mut fake), ["the words"]);
+    fake.tap(&page(), &id);
+    assert_eq!(world.clipboard.content(), Content::text("the words"));
+    assert!(world.stored().contains("the words"));
+}
+
+#[test]
+fn a_long_text_is_edited_whole_and_a_secret_is_not_offered() {
+    let mut world = World::new();
+    let mut fake = world.fake().start();
+    let long = "x y ".repeat(6_000);
+    world.text(&mut fake, &long);
+    let id = ids(&mut fake).remove(0);
+    let cells = vec![Value::Text(long.clone()), Value::Null];
+    world.db.answer(Page { columns: vec!["text".to_owned(), "html".to_owned()], rows: vec![cells] });
+    act(&mut fake, &Act::Edit(id), None);
+    assert!(fake.texts(&page()).contains(&long), "the whole text is edited, not only what is kept in memory");
+    fake.submit(&page(), "edit", &format!("{long}end"));
+    assert!(world.stored().contains(&format!("{long}end")));
+    act(&mut fake, &Act::Back, None);
+
+    let key = "ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ012345";
+    world.text(&mut fake, key);
+    let menu = fake.rows(&page(), LIST, 0, 1).remove(0).menu.expect("menu");
+    assert!(menu.find(|item| item.label == "编辑文字").is_none());
 }

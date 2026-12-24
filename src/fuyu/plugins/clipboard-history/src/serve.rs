@@ -34,7 +34,7 @@ fn missing() -> Failure {
     Failure::new(Failure::NOT_FOUND, "no such entry")
 }
 
-async fn whole(book: &Shared, db: &dyn Db, id: &str) -> Result<(Item, Option<String>, Option<String>), Failure> {
+pub async fn whole(book: &Shared, db: &dyn Db, id: &str) -> Result<(Item, Option<String>, Option<String>), Failure> {
     let (item, handle, waiting) = {
         let book = lock(book);
         let item = book.find(id).cloned().ok_or_else(missing)?;

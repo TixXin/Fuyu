@@ -1,9 +1,11 @@
 pub mod book;
 mod card;
 pub mod command;
+mod detail;
 pub mod find;
 pub mod intake;
 pub mod item;
+mod menu;
 mod page;
 pub mod paste;
 pub mod rules;
@@ -14,7 +16,7 @@ pub mod store;
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use fuyu_contracts_clipboard::{Changed, HistoryV1};
+use fuyu_contracts_clipboard::{Changed, HistoryV1, Kind};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts};
 use fuyu_system_base::blob::BlobV1;
 use fuyu_system_base::timer::{After, At, Due, TimerV1};
@@ -29,11 +31,12 @@ use crate::book::{Incoming, Shared, UNDO_MS, lock};
 use crate::item::Source;
 use crate::paste::{Ask, Put, Target, is_terminal, put};
 use crate::rules::Rules;
-use crate::serve::{Form, Server, Services, copy_out};
+use crate::serve::{Form, Server, Services, copy_out, whole};
 use crate::store::Loaded;
 
 pub const SEARCH_INPUT: &str = "search";
 pub const NOTE_INPUT: &str = "note";
+pub const EDIT_INPUT: &str = "edit";
 pub const LIST: &str = "items";
 pub const CARD: &str = "copied";
 pub const OTHER_DEVICE: &str = "fuyu:other-device";
@@ -43,6 +46,7 @@ const FORGET_TIMER: &str = "forget";
 const EXPIRE_TIMER: &str = "expire";
 const UNDO_TIMER: &str = "undo";
 const CLEARED_FOR_MS: u64 = 500;
+const EDIT_BYTES: usize = 60_000;
 
 #[derive(Default)]
 pub struct Screen {
@@ -50,6 +54,15 @@ pub struct Screen {
     pub filter: String,
     pub open: Option<String>,
     pub notice: Option<Notice>,
+    pub peek: Option<String>,
+    pub editing: Option<Editing>,
+    pub annotating: bool,
+}
+
+pub struct Editing {
+    pub id: String,
+    pub from: String,
+    pub draft: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -60,6 +73,8 @@ pub enum Notice {
     NotRead,
     NotOpened,
     NotWritten,
+    TooLong,
+    Blank,
     SetAside(String),
 }
 
@@ -103,6 +118,15 @@ pub enum Act {
     Show(String),
     Back,
     Note(String),
+    Annotate(String),
+    Edit(String),
+    Draft,
+    SaveEdit,
+    CancelEdit,
+    Peek,
+    Gone,
+    #[serde(skip)]
+    Opened(Result<(String, String), Failure>),
     Pause,
     Resume,
     #[serde(skip)]
@@ -400,6 +424,68 @@ impl History {
         }
     }
 
+    fn show(&mut self, id: String, annotating: bool) {
+        self.screen.open = Some(id);
+        self.screen.annotating = annotating;
+        self.screen.editing = None;
+        self.screen.peek = None;
+        self.screen.notice = None;
+    }
+
+    fn edit(&mut self, id: String, cx: &mut Cx<Act>) {
+        let found = lock(&self.book)
+            .find(&id)
+            .filter(|item| item.kind == Kind::Text && !item.masked)
+            .map(|item| (item.long, item.text.clone().unwrap_or_default()));
+        let Some((long, text)) = found else {
+            return;
+        };
+        self.show(id.clone(), false);
+        if !long {
+            self.editor(id, text);
+            return;
+        }
+        let book = Arc::clone(&self.book);
+        let db = cx.service::<DbV1>();
+        cx.run(
+            async move { whole(&book, &*db, &id).await.map(|(_, text, _)| (id, text.unwrap_or_default())) },
+            Act::Opened,
+        );
+    }
+
+    fn editor(&mut self, id: String, text: String) {
+        if self.screen.open.as_ref() != Some(&id) {
+            return;
+        }
+        if text.len() > EDIT_BYTES {
+            self.screen.notice = Some(Notice::TooLong);
+            return;
+        }
+        self.screen.editing = Some(Editing { id, from: text.clone(), draft: text });
+    }
+
+    fn save_edit(&mut self, cx: &mut Cx<Act>) {
+        let Some(editing) = self.screen.editing.take() else {
+            return;
+        };
+        let text = cx.value().unwrap_or_else(|| editing.draft.clone());
+        if text.trim().is_empty() {
+            self.screen.notice = Some(Notice::Blank);
+            self.screen.editing = Some(Editing { draft: text, ..editing });
+            return;
+        }
+        self.screen.notice = None;
+        if text == editing.from {
+            return;
+        }
+        let hash = intake::text_hash(&text);
+        if !lock(&self.book).edit(&editing.id, &text, hash, now(cx)) {
+            self.screen.notice = Some(Notice::Missing);
+            return;
+        }
+        self.settle(cx);
+    }
+
     fn remove(&mut self, id: String, cx: &mut Cx<Act>) {
         let at = now(cx);
         if lock(&self.book).remove(std::slice::from_ref(&id), at) == 0 {
@@ -462,11 +548,30 @@ impl Plugin for History {
                 cx.hide_trail(CARD);
                 self.settle(cx);
             }
-            Act::Show(id) => {
-                self.screen.open = Some(id);
-                self.screen.notice = None;
+            Act::Show(id) => self.show(id, false),
+            Act::Annotate(id) => self.show(id, true),
+            Act::Back => {
+                self.screen.open = None;
+                self.screen.editing = None;
             }
-            Act::Back => self.screen.open = None,
+            Act::Edit(id) => self.edit(id, cx),
+            Act::Opened(Ok((id, text))) => self.editor(id, text),
+            Act::Opened(Err(_)) => self.screen.notice = Some(Notice::Missing),
+            Act::Draft => {
+                if let (Some(editing), Some(text)) = (&mut self.screen.editing, cx.value()) {
+                    editing.draft = text;
+                }
+            }
+            Act::SaveEdit => self.save_edit(cx),
+            Act::CancelEdit => self.screen.editing = None,
+            Act::Peek => {
+                let on = cx.value::<bool>().unwrap_or(false);
+                self.screen.peek = cx.row().filter(|_| on).map(str::to_owned);
+            }
+            Act::Gone => {
+                lock(&self.book).settle_undo(i64::MAX);
+                self.save(cx);
+            }
             Act::Note(id) => {
                 let written: String = cx.value().unwrap_or_default();
                 lock(&self.book).set_note(&id, &written);

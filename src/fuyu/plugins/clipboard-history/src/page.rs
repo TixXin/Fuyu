@@ -1,17 +1,17 @@
 use fuyu_contracts_clipboard::{Kind, Only};
 use fuyu_plugin::view::{
-    Button, Clock, EmptyKind, Icon, IconSource, List, Size, Tab, Tone, badge, button, column, empty, icon, input, list, row,
-    row_item, tabs, text, time_text,
+    Button, Clock, EmptyKind, Icon, IconSource, Size, Tab, Tone, badge, button, column, empty, icon, input, list, row,
+    row_item, tabs, text, time_text, toast,
 };
 use fuyu_plugin::{Env, Node, Row};
 
-use crate::book::{Book, lock};
+use crate::book::{Book, UNDO_MS, lock};
+use crate::detail::{detail, peek};
 use crate::find::{Query, Shape, day, is, select, shape};
-use crate::item::{Item, file_name, head};
+use crate::item::{Item, file_name};
 use crate::paste::Ask;
-use crate::{Act, History, LIST, NOTE_INPUT, Notice, SEARCH_INPUT};
+use crate::{Act, History, LIST, Notice, SEARCH_INPUT, menu};
 
-const DETAIL_BYTES: usize = 4_000;
 const TAG_TABS: usize = 3;
 
 fn now(env: &Env) -> i64 {
@@ -87,7 +87,7 @@ fn symbol(item: &Item) -> IconSource {
     }
 }
 
-fn title(item: &Item, env: &Env) -> String {
+pub fn title(item: &Item, env: &Env) -> String {
     match (item.kind, &item.image) {
         (Kind::Image, Some(image)) => {
             env.tf("row.image", &[("w", &image.width), ("h", &image.height)])
@@ -122,8 +122,8 @@ fn draw(item: &Item, popup: bool, env: &Env) -> Row {
         row = row.trail(icon("star").size(Size::S).tone(Tone::Accent));
     }
     row.button(Button::icon_only("star", env.t(star)).on(Act::Favorite(id.clone())))
-        .button(Button::icon_only("ellipsis", env.t("action.details")).on(Act::Show(id.clone())))
         .button(Button::icon_only("trash-2", env.t("action.delete")).on(Act::Remove(id)).disabled(item.favorite))
+        .menu(menu::row(item, popup, env))
 }
 
 pub fn rows(history: &History, popup: bool, env: &Env, from: u32, to: u32) -> Vec<Row> {
@@ -166,6 +166,8 @@ fn notice(notice: &Notice, env: &Env) -> Node {
         Notice::NotRead => (env.t("notice.notRead").to_owned(), Tone::Warn),
         Notice::NotOpened => (env.t("notice.notOpened").to_owned(), Tone::Warn),
         Notice::NotWritten => (env.t("notice.notWritten").to_owned(), Tone::Warn),
+        Notice::TooLong => (env.t("notice.tooLong").to_owned(), Tone::Warn),
+        Notice::Blank => (env.t("notice.blank").to_owned(), Tone::Warn),
         Notice::SetAside(file) => (env.tf("notice.setAside", &[("file", file)]), Tone::Warn),
     };
     text(words).tone(tone).into()
@@ -187,77 +189,6 @@ fn nothing(history: &History, book: &Book, env: &Env) -> Node {
     empty(env.t("empty.search")).kind(EmptyKind::NoMatch).into()
 }
 
-fn ways(item: &Item, popup: bool, env: &Env) -> Vec<Node> {
-    let id = item.id.clone();
-    let paste = |label: &str, ask: Ask| button(env.t(label)).on(Act::Paste(id.clone(), ask));
-    let rich = item.kind == Kind::Text && item.long;
-    let mut actions: Vec<Node> = Vec::new();
-    if popup {
-        actions.push(paste("action.paste", Ask::default()).primary().into());
-        actions.push(paste("action.pasteEnter", Ask { enter: true, ..Ask::default() }).into());
-        if rich {
-            actions.push(paste("action.pastePlain", Ask { plain: true, ..Ask::default() }).into());
-        }
-    }
-    let copy = button(env.t("action.copy")).on(Act::Copy(id.clone()));
-    actions.push(if popup { copy.into() } else { copy.primary().into() });
-    if rich {
-        actions.push(button(env.t("action.copyPlain")).on(Act::CopyPlain(id.clone())).into());
-    }
-    if item.kind != Kind::Text {
-        actions.push(button(env.t("action.copyPath")).on(Act::CopyPath(id.clone())).into());
-    }
-    actions
-}
-
-fn detail(item: &Item, popup: bool, env: &Env) -> Node {
-    let id = item.id.clone();
-    let mut blocks: Vec<Node> = vec![button(env.t("action.back")).icon("arrow-left").ghost().on(Act::Back).into()];
-    match item.kind {
-        Kind::Text if item.masked => {
-            blocks.push(text(item.preview.as_str()).into());
-            blocks.push(text(env.t("detail.secret")).tone(Tone::Dim).into());
-        }
-        Kind::Text => {
-            let whole = item.text.as_deref().unwrap_or_default();
-            let shown = head(whole, DETAIL_BYTES);
-            let mut words = text(shown);
-            words.selectable = true;
-            blocks.push(words.into());
-            if shown.len() < whole.len() {
-                blocks.push(text(env.t("detail.more")).tone(Tone::Dim).into());
-            }
-            if item.truncated {
-                blocks.push(text(env.t("detail.truncated")).tone(Tone::Warn).into());
-            }
-        }
-        Kind::Image => blocks.push(text(title(item, env)).into()),
-        Kind::Files => {
-            let paths = item.files.clone().unwrap_or_default();
-            let rows = paths.iter().map(|path| row_item(path.as_str(), path.as_str()));
-            blocks.push(List::of("files", rows).name(env.t("detail.files")).into());
-        }
-    }
-    if !item.masked {
-        let mut written = item.note.clone();
-        for tag in &item.tags {
-            written.push_str(" #");
-            written.push_str(tag);
-        }
-        let note = input(NOTE_INPUT, env.t("detail.note"))
-            .placeholder(env.t("detail.notePlaceholder"))
-            .value(written.trim())
-            .submit(Act::Note(id.clone()));
-        blocks.push(note.into());
-    }
-    let mut actions = ways(item, popup, env);
-    let star = if item.favorite { "action.unfavorite" } else { "action.favorite" };
-    actions.push(button(env.t(star)).on(Act::Favorite(id.clone())).into());
-    actions.push(button(env.t("action.delete")).danger().disabled(item.favorite).on(Act::Remove(id)).into());
-    blocks.push(row(actions).gap(Size::S).wrap().into());
-    column(blocks).gap(Size::S).into()
-}
-
 pub fn page(history: &History, popup: bool, env: &Env) -> Node {
     let book = lock(&history.book);
     let mut blocks: Vec<Node> = Vec::new();
@@ -265,7 +196,7 @@ pub fn page(history: &History, popup: bool, env: &Env) -> Node {
         blocks.push(notice(shown, env));
     }
     if let Some(item) = history.screen.open.as_ref().and_then(|id| book.find(id)) {
-        blocks.push(detail(item, popup, env));
+        blocks.push(detail(item, &history.screen, popup, env));
         return column(blocks).gap(Size::S).into();
     }
     let search = input(SEARCH_INPUT, env.t("page.search"))
@@ -285,14 +216,25 @@ pub fn page(history: &History, popup: bool, env: &Env) -> Node {
     if let Some((deadline, items)) = &book.undo
         && now(env) <= *deadline
     {
-        let words = text(env.tf("page.removed", &[("n", &items.len())])).grow();
-        blocks.push(row([words.into(), Node::from(button(env.t("action.undo")).on(Act::Undo))]).into());
+        let words = env.tf("page.removed", &[("n", &items.len())]);
+        if popup {
+            let words = text(words).grow();
+            blocks.push(row([words.into(), Node::from(button(env.t("action.undo")).on(Act::Undo))]).into());
+        } else {
+            let id = format!("removed-{deadline}");
+            let seconds = u32::try_from(UNDO_MS / 1000).unwrap_or(10);
+            blocks.push(toast(id, words).undo(Act::Undo).gone(Act::Gone).seconds(seconds).into());
+        }
+    }
+    if let Some(item) = history.screen.peek.as_ref().and_then(|id| book.find(id)) {
+        blocks.push(peek(item, env));
     }
     let groups = sections(history, &book, env);
     let total: usize = groups.iter().map(|(_, items)| items.len()).sum();
     let mut table = list(LIST, u32::try_from(total).unwrap_or(u32::MAX))
         .name(env.t("page.list"))
-        .empty(nothing(history, &book, env));
+        .empty(nothing(history, &book, env))
+        .peeks(Act::Peek);
     if history.screen.query.is_empty() {
         table = table.digits(0);
     }
