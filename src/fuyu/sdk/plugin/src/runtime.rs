@@ -100,7 +100,7 @@ impl<P: Plugin> Runtime<P> {
             Inbound::Act { surface, act, .. } => self.user(surface, act),
             Inbound::Visible { surface, visible } => {
                 if visible {
-                    self.core.env.visible.insert(surface.clone());
+                    self.core.env.visible.insert(surface.clone(), ());
                 } else {
                     self.core.env.visible.remove(&surface);
                 }
@@ -161,7 +161,7 @@ impl<P: Plugin> Runtime<P> {
         self.saved = serde_json::to_vec(&self.plugin).unwrap_or_default();
         let (plugin, mut cx) = self.cx();
         plugin.start(&mut cx);
-        let serves = self.core.served.keys().map(|name| (*name).to_owned()).collect();
+        let serves = self.core.served.entries().iter().map(|(name, _)| (*name).to_owned()).collect();
         self.done(start.id, &Ready { serves });
         self.dirty = true;
     }
@@ -238,7 +238,7 @@ impl<P: Plugin> Runtime<P> {
 
     fn changed(&mut self) {
         let mut queue = self.core.link.lock();
-        for surface in &self.core.env.visible {
+        for (surface, ()) in self.core.env.visible.entries() {
             let sent = queue.out.iter().any(|message| matches!(message, Outbound::Changed { surface: known, list: None } if known == surface));
             if !sent {
                 queue.out.push(Outbound::Changed { surface: surface.clone(), list: None });

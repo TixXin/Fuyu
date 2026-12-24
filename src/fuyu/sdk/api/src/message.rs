@@ -5,6 +5,7 @@ use serde_json::{Value, value::RawValue};
 
 use crate::contract::{Failure, SignalKind};
 use crate::surface::{Frame, Surface};
+use crate::small_map::SmallMap;
 use crate::view::Action;
 
 /// 消息格式的版本。
@@ -157,7 +158,7 @@ pub fn read_batch<T: DeserializeOwned>(bytes: &[u8]) -> Vec<Result<T, Unknown>> 
 }
 
 fn id_of(item: &RawValue) -> Option<u64> {
-    let outer: BTreeMap<&str, &RawValue> = serde_json::from_str(item.get()).ok()?;
-    let inner: BTreeMap<&str, &RawValue> = serde_json::from_str(outer.values().next()?.get()).ok()?;
+    let outer: SmallMap<&str, &RawValue> = serde_json::from_str(item.get()).ok()?;
+    let inner: SmallMap<&str, &RawValue> = serde_json::from_str(outer.entries().first()?.1.get()).ok()?;
     serde_json::from_str(inner.get("id")?.get()).ok()
 }

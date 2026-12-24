@@ -1,11 +1,10 @@
 use std::{
-    collections::BTreeMap,
     future::Future,
     ops::Deref,
     sync::{Arc, Mutex, PoisonError},
 };
 
-use fuyu_api::{BoxFuture, Contract, Edit, Failure, Outbound, Point, Signal, Surface, UserAct, Wire, raw};
+use fuyu_api::{BoxFuture, Contract, Edit, Failure, Outbound, Point, Signal, SmallMap, Surface, UserAct, Wire, raw};
 use fuyu_view::{Banner, Line, Trail};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::value::RawValue;
@@ -49,8 +48,8 @@ pub(crate) struct Core<A> {
     pub env: Env,
     pub link: Link,
     pub tasks: Vec<Task<A>>,
-    pub watches: BTreeMap<u64, OnSignal<A>>,
-    pub served: BTreeMap<&'static str, Arc<dyn Wire>>,
+    pub watches: SmallMap<u64, OnSignal<A>>,
+    pub served: SmallMap<&'static str, Arc<dyn Wire>>,
     pub posted: Handle<A>,
     pub user: Option<(Option<Surface>, UserAct)>,
 }
@@ -61,8 +60,8 @@ impl<A> Default for Core<A> {
             env: Env::default(),
             link: Link::default(),
             tasks: Vec::new(),
-            watches: BTreeMap::new(),
-            served: BTreeMap::new(),
+            watches: SmallMap::default(),
+            served: SmallMap::default(),
             posted: Handle(Arc::default()),
             user: None,
         }

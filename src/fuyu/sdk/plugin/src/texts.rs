@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use fuyu_api::SmallMap;
+
 /// 插件的两份文案。文件只用一层 `[段]` 和 `键 = "文字"`。
 #[derive(Clone, Copy, Debug)]
 pub struct Texts {
@@ -10,15 +12,19 @@ pub struct Texts {
 impl Texts {
     pub const NONE: Texts = Texts { zh: "", en: "" };
 
-    pub(crate) fn pick(&self, locale: &str) -> BTreeMap<String, String> {
+    pub(crate) fn pick(&self, locale: &str) -> SmallMap<String, String> {
         let source = if locale.starts_with("zh") { self.zh } else { self.en };
-        parse_texts(source).unwrap_or_default()
+        read(source).unwrap_or_default()
     }
 }
 
 /// 读一份文案，键写成 `段.键`。认不出的行原样报回去。
 pub fn parse_texts(source: &str) -> Result<BTreeMap<String, String>, String> {
-    let mut texts = BTreeMap::new();
+    Ok(read(source)?.into_entries().into_iter().collect())
+}
+
+fn read(source: &str) -> Result<SmallMap<String, String>, String> {
+    let mut texts = SmallMap::default();
     let mut section = String::new();
     for line in source.lines().map(str::trim) {
         if line.is_empty() || line.starts_with('#') {

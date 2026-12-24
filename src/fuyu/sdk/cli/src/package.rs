@@ -99,7 +99,7 @@ pub(crate) fn attempt(options: &Options, said: Option<&mut String>) -> Result<Bu
         command.args(["--config", setting]);
     }
     let mut flags = std::env::var("RUSTFLAGS").unwrap_or_default();
-    flags.push_str(&format!(" -C link-arg=-zstack-size={STACK_BYTES}"));
+    flags.push_str(&format!(" -C link-arg=-zstack-size={STACK_BYTES} -C link-arg=--compress-relocations"));
     command.env("RUSTFLAGS", flags.trim()).env_remove("CARGO_ENCODED_RUSTFLAGS");
     if !compile(&mut command, said)? {
         return Err(Failed(format!("{name}: 编译没过 / build failed")));

@@ -5,6 +5,7 @@ mod inbound;
 mod macros;
 mod manifest;
 mod message;
+mod small_map;
 mod surface;
 
 pub use contract::{
@@ -20,3 +21,5 @@ pub use fuyu_view as view;
 
 #[doc(hidden)]
 pub use serde_json::value::RawValue;
+#[doc(hidden)]
+pub use small_map::SmallMap;

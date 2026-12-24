@@ -187,7 +187,8 @@ plugins/todos/
 这条线是这样来的：
 
 - 底子约 290 KB（`fuyu plugin new` 出来的空模板），每个插件都得背：协议类型、标准库、数字和文字格式化、`serde_json`、开发包，摊在一千多个小函数里，没有一块能整个砍掉。插件自己的代码平常不超过 300 KB。
-- 体积的编译开关（`opt-level="z"`、`lto`、单个编译单元、去符号、`panic="abort"`、128 KB 的栈）`fuyu plugin build` 已经全开；`wasm-opt` 要另装软件，不用。
+- 体积的编译开关（`opt-level="z"`、`lto`、单个编译单元、去符号、`panic="abort"`、128 KB 的栈、链接时压缩重定位 `--compress-relocations`）`fuyu plugin build` 已经全开；`wasm-opt` 要另装软件，不用。
+- `sdk` 里自己用的小映射一律用 `fuyu_api::SmallMap`，不用 `BTreeMap`：`BTreeMap` 每多一种键值就多编约 10 KB。
 - 内存（`wasmi`，一个插件一个引擎，装起来、画一次页面）：空模板每个 1.09 MB，M1 的三个插件 1.22–1.65 MB；三种混着 40 个共多 55 MB。`.wasm` 每大 100 KB 约多占 0.15–0.27 MB。没算插件运行中自己攒的数据。整套的线是「默认那套全开，Windows 闲置内存不过 300 MB」。
 - 开发包每次加东西跑一遍空模板，比上次大 10 KB 以上就在提交说明里写原因。
 

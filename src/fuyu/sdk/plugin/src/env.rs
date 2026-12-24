@@ -1,6 +1,6 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-use fuyu_api::{Frame, Surface};
+use fuyu_api::{Frame, SmallMap, Surface};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -12,9 +12,9 @@ pub struct Env {
     pub(crate) utc_offset_min: i32,
     pub(crate) data_dir: String,
     pub(crate) system: String,
-    pub(crate) texts: BTreeMap<String, String>,
+    pub(crate) texts: SmallMap<String, String>,
     pub(crate) frame: Frame,
-    pub(crate) visible: BTreeSet<Surface>,
+    pub(crate) visible: SmallMap<Surface, ()>,
     pub(crate) clock: Option<u64>,
 }
 
@@ -68,6 +68,6 @@ impl Env {
     }
 
     pub fn is_visible(&self, surface: &Surface) -> bool {
-        self.visible.contains(surface)
+        self.visible.get(surface).is_some()
     }
 }

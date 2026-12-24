@@ -1,15 +1,14 @@
 //! 读主程序发来的消息。手写是为了小：派生出来的读法给每个结构体各编一份，插件的 `.wasm` 要多几十 KB。
 
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Deserializer, de::DeserializeOwned, de::Error};
 use serde_json::value::RawValue;
 
 use crate::message::{Inbound, Start, UserAct};
 use crate::surface::Frame;
+use crate::small_map::SmallMap;
 use crate::view::Action;
 
-struct Fields(BTreeMap<String, Box<RawValue>>);
+struct Fields(SmallMap<String, Box<RawValue>>);
 
 impl Fields {
     fn of(body: &RawValue) -> Option<Self> {
@@ -25,7 +24,7 @@ impl Fields {
     }
 
     fn or_default<T: DeserializeOwned + Default>(&self, key: &str) -> Option<T> {
-        if self.0.contains_key(key) { self.need(key) } else { Some(T::default()) }
+        if self.0.get(key).is_some() { self.need(key) } else { Some(T::default()) }
     }
 }
 
@@ -81,7 +80,7 @@ fn read(kind: &str, body: &RawValue) -> Option<Inbound> {
 
 impl<'de> Deserialize<'de> for Inbound {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let mut outer = BTreeMap::<String, Box<RawValue>>::deserialize(deserializer)?.into_iter();
+        let mut outer = SmallMap::<String, Box<RawValue>>::deserialize(deserializer)?.into_entries().into_iter();
         let (Some((kind, body)), None) = (outer.next(), outer.next()) else {
             return Err(D::Error::custom("not one message"));
         };

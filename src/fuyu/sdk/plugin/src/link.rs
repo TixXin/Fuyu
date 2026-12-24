@@ -1,12 +1,11 @@
 use std::{
-    collections::BTreeMap,
     future::Future,
     pin::Pin,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     task::{Context, Poll},
 };
 
-use fuyu_api::{BoxFuture, Caller, Failure, Outbound, Parts, Wire};
+use fuyu_api::{BoxFuture, Caller, Failure, Outbound, Parts, SmallMap, Wire};
 use serde_json::value::RawValue;
 
 const BUDGET_MS: u32 = 30_000;
@@ -15,8 +14,8 @@ const BUDGET_MS: u32 = 30_000;
 pub(crate) struct Queue {
     pub next: u64,
     pub out: Vec<Outbound>,
-    pub listeners: BTreeMap<u64, Parts>,
-    pub answers: BTreeMap<u64, Result<Vec<u8>, Failure>>,
+    pub listeners: SmallMap<u64, Parts>,
+    pub answers: SmallMap<u64, Result<Vec<u8>, Failure>>,
     pub during: Option<u64>,
 }
 
