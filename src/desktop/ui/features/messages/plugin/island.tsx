@@ -1,5 +1,6 @@
 import { lazy, type ComponentProps } from "react";
 import { Bell } from "lucide-react";
+import { pageIconComponent } from "../../../components/island-widget/pageIcons";
 import { useTranslation, type Translations } from "../../../i18n";
 import { useTrackArt } from "../../../lib/now-playing/trackArt";
 import { defineSlot, type IslandCollapsedMeta, type IslandHeaderMeta, type IslandPageMeta } from "../../plugin-kernel/slots";
@@ -26,6 +27,7 @@ type MessagesPageProps = {
 
 type HeaderContext = {
   page: string;
+  features: { pageLayout?: { icons?: Readonly<Record<string, string>> } };
   withShortcut: (label: string, target: "qq") => string;
   isPageShown: (target: "qq") => boolean;
 };
@@ -74,13 +76,14 @@ function MessagesPage({ features, onOpenSettings }: MessagesPageProps) {
 
 const headerSlot = defineSlot<HeaderContext, IslandHeaderMeta<HeaderContext>>("island.header/v1");
 
-function MessagesButton({ page, withShortcut }: HeaderContext) {
+function MessagesButton({ page, features, withShortcut }: HeaderContext) {
   const t = useTranslation();
   const messages = messagesIsland.use();
   const { total, counts } = messages?.unread ?? NO_CHAT_UNREAD;
   const messageBadgeLabel = t.messages.badge(counts.qq ?? 0, Boolean(counts.wechat), otherChatUnread(counts).count);
   const defaultSource = messages?.enabledSources ? resolveMessageSource("qq", messages.enabledSources) : "qq";
   const target = firstUnreadSource(counts) ?? defaultSource;
+  const Icon = pageIconComponent(features.pageLayout?.icons?.qq, Bell) ?? Bell;
   return (
     <button
       className={`icon-button island-message-button${page === "qq" ? " island-message-button--active" : ""}`}
@@ -89,7 +92,7 @@ function MessagesButton({ page, withShortcut }: HeaderContext) {
       aria-pressed={page === "qq"}
       onClick={() => messages?.open(target)}
     >
-      <Bell size={16} strokeWidth={1.5} absoluteStrokeWidth />
+      <Icon size={16} strokeWidth={1.5} absoluteStrokeWidth />
       {total > 0 && <span className="island-message-button__dot" aria-hidden="true" />}
     </button>
   );
