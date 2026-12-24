@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-23",
+  "generatedAt": "2026-12-24",
   "stats": {
-    "stars": 613,
+    "stars": 614,
     "forks": 13,
     "officialPlugins": 28,
-    "totalCommits": 10278,
-    "totalIssues": 120
+    "totalCommits": 10614,
+    "totalIssues": 121
   },
   "codeContributors": [
     {
@@ -34,7 +34,7 @@
       "id": "TixXin",
       "login": "TixXin",
       "tier": "maintainer",
-      "commits": 9868,
+      "commits": 10204,
       "issues": 0,
       "firstDate": "2026-11-03",
       "avatar": "gh-TixXin.png",
@@ -186,7 +186,7 @@
     {
       "id": "lisiwen",
       "login": "lisiwen",
-      "issues": 3,
+      "issues": 4,
       "firstDate": "2026-12-04",
       "avatar": "gh-lisiwen.png",
       "types": [
@@ -395,9 +395,23 @@
     {
       "id": "g-6c55e137cf77",
       "name": "Lucifer",
-      "feedback": 30,
+      "feedback": 31,
       "firstDate": "2026-11-25",
       "avatar": "wx-g-6c55e137cf77.jpg"
+    },
+    {
+      "id": "g-b909d3818c04",
+      "name": "一路向北",
+      "feedback": 15,
+      "firstDate": "2026-12-23",
+      "avatar": "wx-g-b909d3818c04.jpg"
+    },
+    {
+      "id": "g-2f87ab985f7e",
+      "name": "俊",
+      "feedback": 13,
+      "firstDate": "2026-11-26",
+      "avatar": "wx-g-2f87ab985f7e.jpg"
     },
     {
       "id": "g-6b53176fe998",
@@ -407,11 +421,11 @@
       "avatar": "wx-g-6b53176fe998.jpg"
     },
     {
-      "id": "g-2f87ab985f7e",
-      "name": "俊",
-      "feedback": 12,
-      "firstDate": "2026-11-26",
-      "avatar": "wx-g-2f87ab985f7e.jpg"
+      "id": "g-84cc30dfef90",
+      "name": "FFFCX",
+      "feedback": 10,
+      "firstDate": "2026-12-14",
+      "avatar": "wx-g-84cc30dfef90.jpg"
     },
     {
       "id": "g-8da59556fa3f",
@@ -419,13 +433,6 @@
       "feedback": 8,
       "firstDate": "2026-11-25",
       "avatar": "wx-g-8da59556fa3f.jpg"
-    },
-    {
-      "id": "g-b909d3818c04",
-      "name": "一路向北",
-      "feedback": 8,
-      "firstDate": "2026-12-23",
-      "avatar": "wx-g-b909d3818c04.jpg"
     },
     {
       "id": "g-a9066f896208",
@@ -456,11 +463,18 @@
       "avatar": "wx-g-938e481f501f.jpg"
     },
     {
-      "id": "g-84cc30dfef90",
-      "name": "FFFCX",
+      "id": "g-a8b6f572141f",
+      "name": "海波",
       "feedback": 4,
-      "firstDate": "2026-12-14",
-      "avatar": "wx-g-84cc30dfef90.jpg"
+      "firstDate": "2026-12-23",
+      "avatar": "wx-g-a8b6f572141f.jpg"
+    },
+    {
+      "id": "g-5eff374855b4",
+      "name": "一两风",
+      "feedback": 4,
+      "firstDate": "2026-11-26",
+      "avatar": "wx-g-5eff374855b4.jpg"
     },
     {
       "id": "g-9ae0280a57c4",
@@ -477,18 +491,18 @@
       "avatar": "wx-g-a3643a3dd996.jpg"
     },
     {
+      "id": "g-bc777026db72",
+      "name": "十一",
+      "feedback": 3,
+      "firstDate": "2026-11-25",
+      "avatar": "wx-g-bc777026db72.jpg"
+    },
+    {
       "id": "g-e628246f54df",
       "name": "阳城",
       "feedback": 3,
       "firstDate": "2026-12-11",
       "avatar": "wx-g-e628246f54df.jpg"
-    },
-    {
-      "id": "g-5eff374855b4",
-      "name": "一两风",
-      "feedback": 3,
-      "firstDate": "2026-11-26",
-      "avatar": "wx-g-5eff374855b4.jpg"
     },
     {
       "id": "g-000e7ef5345f",
@@ -510,13 +524,6 @@
       "feedback": 2,
       "firstDate": "2026-12-11",
       "avatar": "wx-g-f01e32166883.jpg"
-    },
-    {
-      "id": "g-bc777026db72",
-      "name": "十一",
-      "feedback": 2,
-      "firstDate": "2026-11-25",
-      "avatar": "wx-g-bc777026db72.jpg"
     },
     {
       "id": "g-984b696c0074",
@@ -554,13 +561,6 @@
       "avatar": "wx-g-9dff40528b51.jpg"
     },
     {
-      "id": "g-a8b6f572141f",
-      "name": "海波",
-      "feedback": 1,
-      "firstDate": "2026-12-23",
-      "avatar": "wx-g-a8b6f572141f.jpg"
-    },
-    {
       "id": "g-e452d7fd2a94",
       "name": "洪.JuF",
       "feedback": 1,
@@ -580,6 +580,13 @@
       "feedback": 1,
       "firstDate": "2026-11-25",
       "avatar": "wx-g-50655c0d489a.jpg"
+    },
+    {
+      "id": "g-40e4e932b8cd",
+      "name": "廿-",
+      "feedback": 1,
+      "firstDate": "2026-12-24",
+      "avatar": "wx-g-40e4e932b8cd.jpg"
     },
     {
       "id": "g-ef95b46fb2d7",
