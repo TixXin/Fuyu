@@ -195,3 +195,17 @@ fn passing_clicks_through_keeps_the_cut_and_everything_else() {
         assert_eq!(order::style(window.0), before);
     }
 }
+
+#[test]
+fn a_pin_takes_the_keyboard_by_a_click_and_stays_out_of_the_taskbar() {
+    let window = Window::open();
+    let panel = Panel::adopt_raw(window.0, Kind::Pin, heard().1).unwrap();
+    pump();
+    let quiet = |style: WINDOW_EX_STYLE| style.contains(WS_EX_NOACTIVATE);
+    let style = order::style(window.0);
+    assert!(style.contains(WS_EX_TOOLWINDOW | WS_EX_TOPMOST) && !quiet(style) && !style.contains(WS_EX_APPWINDOW));
+    assert_eq!(window.send(WM_MOUSEACTIVATE, 0).0, MA_ACTIVATE as isize);
+    panel.0.0.typing.set(true);
+    window.send(WM_ACTIVATE, 0);
+    assert!(!panel.0.0.typing.get() && !quiet(order::style(window.0)));
+}

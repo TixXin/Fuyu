@@ -62,6 +62,9 @@ unsafe extern "system" fn watch(window: HWND, message: u32, w: WPARAM, l: LPARAM
         Rc::increment_strong_count(about);
         Rc::from_raw(about)
     };
+    if message == WM_MOUSEACTIVATE && !inner.kind.is_quiet() {
+        return LRESULT(MA_ACTIVATE as isize);
+    }
     if message == WM_MOUSEACTIVATE && !inner.typing.get() {
         return LRESULT(MA_NOACTIVATE as isize);
     }
@@ -133,7 +136,7 @@ impl Inner {
     }
 
     fn stop_typing(&self) {
-        if self.typing.replace(false) {
+        if self.typing.replace(false) && self.kind.is_quiet() {
             order::restyle(self.window, WS_EX_NOACTIVATE, WINDOW_EX_STYLE(0));
         }
     }
@@ -218,7 +221,11 @@ impl Panel {
             guard: RefCell::default(),
             waiting: RefCell::default(),
         });
-        order::restyle(window, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, WS_EX_APPWINDOW);
+        if kind.is_quiet() {
+            order::restyle(window, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, WS_EX_APPWINDOW);
+        } else {
+            order::restyle(window, WS_EX_TOOLWINDOW, WS_EX_APPWINDOW | WS_EX_NOACTIVATE);
+        }
         let about = Rc::into_raw(Rc::clone(&inner));
         if !unsafe { SetWindowSubclass(window, Some(watch), SUBCLASS, about as usize) }.as_bool() {
             unsafe { Rc::decrement_strong_count(about) };

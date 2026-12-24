@@ -7,7 +7,7 @@ use std::{
 use block2::RcBlock;
 use objc2::{MainThreadMarker, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{
-    NSApplicationActivationOptions, NSEventMask, NSMainMenuWindowLevel, NSPanel, NSRunningApplication, NSView, NSWindow, NSWindowAnimationBehavior,
+    NSApplicationActivationOptions, NSEventMask, NSFloatingWindowLevel, NSMainMenuWindowLevel, NSPanel, NSRunningApplication, NSView, NSWindow, NSWindowAnimationBehavior,
     NSWindowCollectionBehavior, NSWindowDidBecomeKeyNotification, NSWindowDidChangeBackingPropertiesNotification, NSWindowDidResignKeyNotification,
     NSWindowStyleMask, NSWindowWillCloseNotification, NSWorkspace,
 };
@@ -94,7 +94,11 @@ impl Panel {
         };
         let view = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
         let window = view.window().ok_or_else(|| std::io::Error::other("the view is in no window"))?;
-        let level = NSMainMenuWindowLevel + ABOVE_THE_MENU_BAR + isize::from(kind == Kind::Popup);
+        let level = match kind {
+            Kind::Island => NSMainMenuWindowLevel + ABOVE_THE_MENU_BAR,
+            Kind::Popup => NSMainMenuWindowLevel + ABOVE_THE_MENU_BAR + 1,
+            Kind::Pin => NSFloatingWindowLevel,
+        };
         window.setLevel(level);
         window.setCollectionBehavior(
             NSWindowCollectionBehavior::CanJoinAllSpaces
@@ -108,7 +112,7 @@ impl Panel {
         window.setHidesOnDeactivate(false);
         window.setAcceptsMouseMovedEvents(true);
         if let Some(panel) = window.downcast_ref::<NSPanel>() {
-            panel.setBecomesKeyOnlyIfNeeded(true);
+            panel.setBecomesKeyOnlyIfNeeded(kind.is_quiet());
         }
         let inner = Rc::new(Inner {
             window,

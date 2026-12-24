@@ -6,6 +6,13 @@ use crate::screen::Point;
 pub enum Kind {
     Island,
     Popup,
+    Pin,
+}
+
+impl Kind {
+    pub(crate) fn is_quiet(self) -> bool {
+        self != Self::Pin
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
