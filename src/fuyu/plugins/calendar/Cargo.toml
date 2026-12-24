@@ -18,7 +18,9 @@ fuyu-contracts-planner.workspace = true
 fuyu-contracts-plugins.workspace = true
 fuyu-plugin.workspace = true
 fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
 fuyu-system-integration.workspace = true
+fuyu-system-legacy.workspace = true
 fuyu-system-machine.workspace = true
 fuyu-system-net.workspace = true
 serde.workspace = true
@@ -32,7 +34,7 @@ icon = "assets/icon.svg"
 categories = ["productivity"]
 keywords = ["calendar", "meeting", "caldav", "ics", "holiday", "日历", "会议", "节假日"]
 provides = ["calendar/v1", "calendar.source/v1", "holidays/v1"]
-uses = ["net/v1", "timer/v1", "secrets/v1", "shell-integration/v1", "power/v1", "todos/v1", "commands/v1"]
+uses = ["fs/v1", "legacy/v1", "net/v1", "timer/v1", "secrets/v1", "shell-integration/v1", "power/v1", "todos/v1", "commands/v1"]
 
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "日历", en = "Calendar" }, height = 520 },

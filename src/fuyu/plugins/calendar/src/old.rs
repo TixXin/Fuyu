@@ -1,0 +1,150 @@
+use std::sync::Arc;
+
+use fuyu_plugin::api::Caller;
+use fuyu_plugin::{Cx, Failure};
+use fuyu_system_data::fs::Read;
+use fuyu_system_legacy::Wanted;
+use serde_json::Value;
+
+use crate::model::{CALDAV, GRAPH, ICS, MAX_SOURCES, Problem, Source, clipped};
+use crate::{Act, Calendar, RANGES};
+
+const PREFS: &str = "fuyu-calendar-prefs";
+
+fuyu_plugin::service! {
+    pub(crate) trait Files as FilesV1 = "fs/v1" {
+        async fn read(Read) -> Value;
+    }
+}
+
+fuyu_plugin::service! {
+    pub(crate) trait Before as BeforeV1 = "legacy/v1" {
+        async fn home(()) -> Value;
+        async fn settings(Wanted) -> Value;
+        async fn adopt_secrets(()) -> Value, within 120;
+    }
+}
+
+pub struct Found {
+    sources: Vec<Source>,
+    prefs: Value,
+    background: Value,
+}
+
+fn unreadable() -> Failure {
+    Failure::new(Failure::BAD_PARAMS, "the old file cannot be understood")
+}
+
+fn decoded(text: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(text.len() / 4 * 3);
+    let (mut bits, mut held) = (0_u32, 0_u32);
+    for letter in text.bytes().take_while(|letter| *letter != b'=') {
+        let six = match letter {
+            b'A'..=b'Z' => letter - b'A',
+            b'a'..=b'z' => letter - b'a' + 26,
+            b'0'..=b'9' => letter - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        };
+        bits = bits << 6 | u32::from(six);
+        held += 6;
+        if held >= 8 {
+            held -= 8;
+            bytes.push((bits >> held) as u8);
+        }
+    }
+    String::from_utf8(bytes).ok()
+}
+
+async fn read(fs: &dyn Files, home: &str, name: &str) -> Result<String, Failure> {
+    let request = Read { path: format!("{home}/{name}"), ..Read::default() };
+    match fs.read(Caller::default(), request).await {
+        Ok(answer) => answer["content"]["bytes"].as_str().and_then(decoded).ok_or_else(unreadable),
+        Err(failure) if failure.code == Failure::NOT_FOUND => Ok(String::new()),
+        Err(failure) => Err(failure),
+    }
+}
+
+fn parse(text: &str) -> Option<Vec<Source>> {
+    let text = text.trim_start_matches('\u{feff}').trim();
+    if text.is_empty() {
+        return Some(Vec::new());
+    }
+    let sources: Vec<Source> = serde_json::from_str(text).ok()?;
+    let known = |source: &Source| !source.id.is_empty() && [ICS, CALDAV, GRAPH].contains(&source.kind.as_str());
+    sources.iter().all(known).then_some(sources)
+}
+
+fn json(text: &str) -> Value {
+    serde_json::from_str(text).unwrap_or_default()
+}
+
+async fn fetch(legacy: Arc<dyn Before>, fs: Arc<dyn Files>) -> Result<Option<Found>, Failure> {
+    let told = legacy.home(Caller::default(), ()).await.unwrap_or_default();
+    let Some(home) = told["path"].as_str() else {
+        return Ok(None);
+    };
+    let wanted = Wanted { keys: vec![PREFS.to_owned()] };
+    let settings = legacy.settings(Caller::default(), wanted).await?;
+    if settings["complete"].as_bool() != Some(true) {
+        return Ok(None);
+    }
+    let sources = parse(&read(&*fs, home, "calendar-sources.json").await?).ok_or_else(unreadable)?;
+    let background = json(&read(&*fs, home, "calendar-background.json").await?);
+    if !sources.is_empty() {
+        legacy.adopt_secrets(Caller::default(), ()).await?;
+    }
+    let prefs = json(settings["values"][PREFS].as_str().unwrap_or_default());
+    Ok(Some(Found { sources, prefs, background }))
+}
+
+fn names(listed: &mut Vec<String>, old: &Value) {
+    if listed.is_empty() {
+        for name in old.as_array().into_iter().flatten().take(100) {
+            if let Some(name) = name.as_str() {
+                listed.push(clipped(name, 120));
+            }
+        }
+    }
+}
+
+fn word(held: &mut String, old: &Value) {
+    if held.is_empty() {
+        old.as_str().unwrap_or_default().clone_into(held);
+    }
+}
+
+impl Calendar {
+    pub(crate) fn import(&mut self, cx: &mut Cx<Act>) {
+        if !self.imported {
+            cx.run(fetch(cx.service::<BeforeV1>(), cx.service::<FilesV1>()), Act::OldRead);
+        }
+    }
+
+    pub(crate) fn old_read(&mut self, found: Result<Option<Found>, Failure>, cx: &mut Cx<Act>) {
+        match found {
+            Ok(Some(old)) if !self.imported => {
+                for source in old.sources {
+                    if self.sources.len() < MAX_SOURCES && self.sources.iter().all(|held| held.id != source.id) {
+                        self.sources.push(source);
+                    }
+                }
+                let range = &old.prefs["agendaRange"];
+                if range.as_str().is_some_and(|range| RANGES.contains(&range)) {
+                    word(&mut self.range, range);
+                }
+                names(&mut self.hidden, &old.prefs["hiddenCalendars"]);
+                names(&mut self.quiet, &old.prefs["noCountdownCalendars"]);
+                word(&mut self.eve_reminded, &old.background["eveReminded"]);
+                self.imported = true;
+                self.round(false, cx);
+            }
+            Ok(_) => {}
+            Err(failure) => {
+                eprintln!("the old calendars could not be read: {}", failure.code);
+                self.ui.notice = Some(Problem::new("calendar.oldUnread"));
+            }
+        }
+    }
+}

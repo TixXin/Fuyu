@@ -6,6 +6,7 @@ pub mod ics;
 pub mod link;
 mod manage;
 pub mod model;
+mod old;
 mod page;
 pub mod recur;
 pub mod serve;
@@ -63,6 +64,7 @@ pub struct Calendar {
     pub fetched_ms: i64,
     pub years: BTreeMap<i32, Year>,
     next_id: u64,
+    pub imported: bool,
     #[serde(skip)]
     prefs: Prefs,
     #[serde(skip)]
@@ -131,6 +133,8 @@ pub enum Act {
     PluginsChanged,
     #[serde(skip)]
     Plugins(Result<Vec<Installed>, Failure>),
+    #[serde(skip)]
+    OldRead(Result<Option<old::Found>, Failure>),
 }
 
 fn prefs_of(cx: &Cx<Act>) -> Prefs {
@@ -246,6 +250,7 @@ impl Plugin for Calendar {
         cx.watch(TodosV1::changed(), (), Act::TodosChanged);
         cx.watch(CommandsV1::changed(), (), |()| Act::PluginsChanged);
         self.check_plugins(cx);
+        self.import(cx);
         self.read_todos(cx);
         self.round(false, cx);
         self.settle(cx);
@@ -322,6 +327,7 @@ impl Plugin for Calendar {
             Act::PluginsChanged => self.check_plugins(cx),
             Act::Plugins(Ok(installed)) => self.keep_feeds_of(&installed),
             Act::Plugins(Err(_)) => {}
+            Act::OldRead(found) => self.old_read(found, cx),
             Act::Todos(Ok(listing)) => self.todos = listing,
             Act::Todos(Err(_)) => self.todos = Listing::default(),
             Act::Read(source, outcome, secret) => self.read_done(source, outcome, secret, cx),

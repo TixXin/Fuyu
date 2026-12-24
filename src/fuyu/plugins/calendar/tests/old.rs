@@ -1,0 +1,129 @@
+use std::sync::Arc;
+use std::task::{Context, Poll, Waker};
+
+use calendar::Calendar;
+use fuyu_plugin::api::Caller;
+use fuyu_plugin::fake::Fake;
+use fuyu_system_base::timer::{FakeTimer, TimerV1};
+use fuyu_system_data::fs::{FakeFs, FsV1};
+use fuyu_system_legacy::{FakeLegacy, Legacy, LegacyV1};
+use fuyu_system_machine::secrets::{FakeSecrets, SecretsV1};
+use fuyu_system_net::net::{FakeNet, NetV1};
+use serde_json::{Value, json};
+
+const CARGO: &str = include_str!("../Cargo.toml");
+const OLD: &str = include_str!("samples/calendar-sources.json");
+const PLUGIN: &str = "test-plugin";
+const SOURCES: &str = "C:/old-home/calendar-sources.json";
+const BACKGROUND: &str = "C:/old-home/calendar-background.json";
+const IDS: [&str; 3] = ["cal-1700000000001", "cal-1700000000002", "cal-1700000000003"];
+
+struct World {
+    fs: Arc<FakeFs>,
+    legacy: Arc<FakeLegacy>,
+    secrets: Arc<FakeSecrets>,
+}
+
+impl World {
+    fn new() -> Self {
+        let legacy = Arc::<FakeLegacy>::default();
+        legacy.set_home("C:\\old-home");
+        legacy.put_secret(PLUGIN, IDS[0]);
+        Self { fs: Arc::default(), legacy, secrets: Arc::default() }
+    }
+
+    fn fake(&self) -> Fake<Calendar> {
+        Fake::<Calendar>::new()
+            .manifest(CARGO)
+            .serve::<FsV1>(self.fs.clone())
+            .serve::<LegacyV1>(self.legacy.clone())
+            .serve::<SecretsV1>(self.secrets.clone())
+            .serve::<NetV1>(Arc::<FakeNet>::default())
+            .serve::<TimerV1>(Arc::<FakeTimer>::default())
+    }
+
+    fn waiting(&self) -> Vec<String> {
+        let caller = Caller::of(&Arc::from(PLUGIN));
+        let asked = std::pin::pin!(self.legacy.adopt_secrets(caller, ()));
+        match asked.poll(&mut Context::from_waker(Waker::noop())) {
+            Poll::Ready(names) => names.unwrap(),
+            Poll::Pending => Vec::new(),
+        }
+    }
+}
+
+fn held(fake: &Fake<Calendar>) -> Value {
+    fake.saved().cloned().unwrap_or_default()
+}
+
+fn ids(state: &Value) -> Vec<String> {
+    state["sources"].as_array().into_iter().flatten().filter_map(|source| source["id"].as_str().map(str::to_owned)).collect()
+}
+
+fn imported(state: &Value) -> bool {
+    state["imported"] == json!(true)
+}
+
+#[test]
+fn the_old_calendars_their_secrets_and_what_was_chosen_come_over_once() {
+    let world = World::new();
+    world.fs.put(SOURCES, OLD);
+    world.fs.put(BACKGROUND, r#"{"eveReminded":"2026-09-30","healthDismissed":{}}"#);
+    let prefs = json!({ "agendaRange": "week", "hiddenCalendars": ["排期"], "noCountdownCalendars": ["值班"] });
+    world.legacy.put("fuyu-calendar-prefs", &prefs.to_string());
+    let fake = world.fake().start();
+    let state = held(&fake);
+    assert_eq!(ids(&state), IDS);
+    assert_eq!(state["sources"][1]["calendars"][0]["color"], json!("#3366ff"));
+    assert_eq!((&state["range"], &state["hidden"]), (&json!("week"), &json!(["排期"])));
+    assert_eq!((&state["quiet"], &state["eve_reminded"]), (&json!(["值班"]), &json!("2026-09-30")));
+    assert!(imported(&state));
+    assert!(world.waiting().is_empty());
+    assert_eq!(world.fs.file(SOURCES).as_deref(), Some(OLD.as_bytes()));
+
+    let again = world.fake().state(state).start();
+    assert_eq!(ids(&held(&again)), IDS);
+}
+
+#[test]
+fn what_was_already_added_or_chosen_here_stays() {
+    let world = World::new();
+    world.fs.put(SOURCES, OLD);
+    world.legacy.put("fuyu-calendar-prefs", &json!({ "agendaRange": "week", "hiddenCalendars": ["排期"] }).to_string());
+    let mine = json!({ "id": IDS[0], "kind": "ics", "name": "我改过的名字", "url": "", "host": "example.com", "username": "" });
+    let state = json!({ "sources": [mine], "range": "month", "hidden": ["值班"] });
+    let fake = world.fake().state(state).start();
+    let state = held(&fake);
+    assert_eq!(ids(&state), IDS);
+    assert_eq!(state["sources"][0]["name"], json!("我改过的名字"));
+    assert_eq!((&state["range"], &state["hidden"]), (&json!("month"), &json!(["值班"])));
+}
+
+#[test]
+fn a_damaged_or_unknown_list_marks_nothing_and_leaves_the_secrets_alone() {
+    for text in ["[{", r#"{"version":2}"#, r#"[{"id":"cal-1","kind":"exchange","name":"","url":"","host":"","username":""}]"#] {
+        let world = World::new();
+        world.fs.put(SOURCES, text);
+        let fake = world.fake().start();
+        let state = held(&fake);
+        assert!(!imported(&state) && ids(&state).is_empty(), "{text}");
+        assert_eq!(world.waiting(), [IDS[0]], "{text}");
+        assert_eq!(world.fs.file(SOURCES).as_deref(), Some(text.as_bytes()));
+    }
+}
+
+#[test]
+fn an_unfinished_answer_is_tried_again_and_nothing_old_is_not_a_failure() {
+    let world = World::new();
+    world.fs.put(SOURCES, OLD);
+    world.legacy.set_incomplete(true);
+    assert!(!imported(&held(&world.fake().start())));
+
+    let empty = World::new();
+    let state = held(&empty.fake().start());
+    assert!(imported(&state) && ids(&state).is_empty());
+    assert_eq!(empty.waiting(), [IDS[0]]);
+
+    let nothing = World::new();
+    assert!(!imported(&held(&nothing.fake().serve::<LegacyV1>(Arc::<FakeLegacy>::default()).start())));
+}
