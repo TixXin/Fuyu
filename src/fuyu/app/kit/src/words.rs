@@ -51,6 +51,29 @@ impl Lang {
     }
 }
 
+impl Lang {
+    pub(crate) fn last_low_high(self, last: &str, low: &str, high: &str) -> String {
+        match self {
+            Self::Zh => format!("最新 {last}，最低 {low}，最高 {high}"),
+            Self::En => format!("latest {last}, lowest {low}, highest {high}"),
+        }
+    }
+
+    pub(crate) fn in_all(self, total: &str) -> String {
+        match self {
+            Self::Zh => format!("一共 {total}"),
+            Self::En => format!("{total} in all"),
+        }
+    }
+
+    pub(crate) fn most_on(self, day: &str, value: &str) -> String {
+        match self {
+            Self::Zh => format!("最多的是{day}，{value}"),
+            Self::En => format!("most on {day}, {value}"),
+        }
+    }
+}
+
 macro_rules! words {
     ($($name:ident: $zh:literal, $en:literal;)*) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,6 +119,8 @@ words! {
     NotSet: "没有设", "Not set";
     NeedsMore: "要和 Ctrl、Alt 这类键一起按", "Press it together with Ctrl or Alt";
     NotThisKey: "这个键不能用", "This key cannot be used";
+    SortedDown: "从大到小", "Largest first";
+    SortedUp: "从小到大", "Smallest first";
     Search: "搜索", "Search";
     Tabs: "标签页", "Tabs";
     NoMatch: "没有匹配的", "No matches";
@@ -134,7 +159,15 @@ words! {
     DayWork: "调班", "Working day";
     RestShort: "休", "H";
     WorkShort: "班", "W";
+    Fewer: "少", "Less";
+    Greater: "多", "More";
+    NoValue: "没有数", "No value";
     Yesterday: "昨天", "Yesterday";
+    Tomorrow: "明天", "Tomorrow";
+    AllDay: "全天", "All day";
+    Now: "现在", "Now";
+    Over: "已结束", "Over";
+    GoingOn: "正在进行", "Happening now";
     Unread: "有新内容", "New items";
     MarkRect: "矩形", "Rectangle";
     MarkEllipse: "椭圆", "Ellipse";

@@ -1,4 +1,4 @@
-mod clock;
+pub(crate) mod clock;
 
 use gpui::{App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 use jiff::tz::TimeZone;

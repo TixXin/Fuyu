@@ -4,9 +4,9 @@ mod places;
 
 use std::{collections::HashSet, rc::Rc};
 
-use gpui::{AnyElement, App, ClickEvent, Context, DragMoveEvent, EventEmitter, ExternalPaths, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment, ListOffset, ListSizingBehavior, ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
+use gpui::{AnyElement, App, ClickEvent, Context, DragMoveEvent, EventEmitter, ExternalPaths, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment, ListOffset, ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, FADED, Lettered, Ring, mark}, empty::{Empty, EmptyKind, bone}, list::{Group, ListDone, ListEvent, Row, Ways, carry::{Carried, Ghost}, heading, outside, pick::{How, Picks}, rows::Held, takes_files}, popup::watch_width, stack::bar, text::Text, theme::{Radius, Size, Theme, Tone, over, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, FADED, Lettered, Ring, mark}, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, list::{Group, ListDone, ListEvent, Row, Ways, carry::{Carried, Ghost}, heading, outside, pick::{How, Picks}, rows::Held, takes_files}, popup::watch_width, stack::bar, text::Text, theme::{Radius, Size, Theme, Tone, over, unit}, words::Word};
 
 use acts::Acts;
 use carry::{Carry, Side};
@@ -59,6 +59,7 @@ pub struct Grid {
     at: Spot,
     column: usize,
     state: ListState,
+    tall: Tall,
     handle: FocusHandle,
     keyboard: bool,
     asking: bool,
@@ -83,7 +84,7 @@ impl Grid {
         let lines = if columns == 0 { Vec::new() } else { lines(spec.total, &spec.groups, &closed, columns) };
         let state = ListState::new(lines.len(), ListAlignment::Top, px(SPARE));
         let at = first_spot(&lines);
-        Self { spec, ways: Ways::default(), lines, columns, width: px(0.0), held: Held::default(), closed, picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), at, column: 0, state, handle: cx.focus_handle(), keyboard: false, asking: false }
+        Self { spec, ways: Ways::default(), lines, columns, width: px(0.0), held: Held::default(), closed, picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), at, column: 0, state, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, asking: false }
     }
 
     pub fn respec(&mut self, spec: GridSpec, cx: &mut Context<Self>) {
@@ -368,7 +369,7 @@ impl Grid {
             let place = div().absolute().top(theme.space(Size::S)).right(theme.space(Size::S)).child(div().flex().items_center().gap(unit(2.0)).p(unit(2.0)).rounded(theme.radius(Radius::Medium)).bg(ground).children(buttons).children(more));
             if shown { place } else { place.invisible().group_hover("cell", |style| style.visible()) }
         });
-        let title = (!name.is_empty()).then(|| div().max_w_full().min_w_0().child(Text::new("title", row.title.clone()).lines(if tile { 2 } else { 1 })));
+        let title = (!name.is_empty()).then(|| div().max_w_full().min_w_0().child(Text::new("title", row.title.clone()).lines(if tile { 2 } else { 1 }).expands(false)));
         let inside = div()
             .w_full()
             .min_w_0()
@@ -501,7 +502,7 @@ impl Render for Grid {
         whole
             .map(|made| match self.spec.tallest {
                 None => made.h_full().child(rows.size_full()),
-                Some(tallest) => made.flex().flex_col().max_h(unit(tallest)).child(rows.with_sizing_behavior(ListSizingBehavior::Infer).w_full().max_h(unit(tallest))),
+                Some(tallest) => made.child(fitted(&self.state, rows, tallest, &self.tall)),
             })
             .child(watch_width(move |width, window, cx| {
                 let _ = this.update(cx, |this, cx| this.widen(width, window, cx));

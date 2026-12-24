@@ -6,11 +6,11 @@ pub(crate) mod rows;
 
 use std::{collections::{HashMap, HashSet}, ops::Range, rc::Rc};
 
-use gpui::{AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, EventEmitter, ExternalDragPayload, ExternalPaths, FileDragPaths, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment, ListSizingBehavior, ListState, MouseButton, MouseDownEvent, ParentElement, Render, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
+use gpui::{AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, EventEmitter, ExternalDragPayload, ExternalPaths, FileDragPaths, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment, ListState, MouseButton, MouseDownEvent, ParentElement, Render, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
 use gpui_base::input::Escape;
 
-use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, FADED, Lettered, Ring, clock}, empty::{Empty, EmptyKind, bone}, icon::Icon, stack::bar, text::{Span, Text}, theme::{Radius, Size, Theme, Tone, over, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, FADED, Lettered, Ring, clock}, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, icon::Icon, stack::bar, text::{Span, Text}, theme::{Radius, Size, Theme, Tone, over, unit}, words::Word};
 
 use carry::{Carried, Carry, Ghost, stroke};
 use glide::{Glide, Rest};
@@ -109,6 +109,7 @@ pub struct List {
     rest: Rest,
     at: usize,
     state: ListState,
+    tall: Tall,
     handle: FocusHandle,
     keyboard: bool,
     asking: bool,
@@ -131,7 +132,7 @@ impl List {
         let closed = spec.groups.iter().filter(|group| group.collapsed).map(|group| group.id.clone()).collect();
         let items = items(spec.total, &spec.groups, &closed);
         let state = ListState::new(items.len(), ListAlignment::Top, px(SPARE));
-        Self { spec, ways: Ways::default(), badges: HashMap::new(), items, held: Held::default(), closed, opened: HashSet::new(), picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), glide: Glide::default(), rest: Rest::default(), at: 0, state, handle: cx.focus_handle(), keyboard: false, asking: false }
+        Self { spec, ways: Ways::default(), badges: HashMap::new(), items, held: Held::default(), closed, opened: HashSet::new(), picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), glide: Glide::default(), rest: Rest::default(), at: 0, state, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, asking: false }
     }
 
     pub fn respec(&mut self, spec: ListSpec, cx: &mut Context<Self>) {
@@ -581,7 +582,7 @@ impl Render for List {
         whole
             .map(|made| match self.spec.tallest {
                 None => made.h_full().child(rows.size_full()),
-                Some(tallest) => made.flex().flex_col().max_h(unit(tallest)).child(rows.with_sizing_behavior(ListSizingBehavior::Infer).w_full().max_h(unit(tallest))),
+                Some(tallest) => made.child(fitted(&self.state, rows, tallest, &self.tall)),
             })
             .child(bar(&theme, &self.state))
             .children(self.menu())

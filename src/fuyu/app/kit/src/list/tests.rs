@@ -406,3 +406,25 @@ fn the_number_of_a_group_can_be_other_words(cx: &mut TestAppContext) {
     });
     cx.need(Role::Button, "b");
 }
+
+#[gpui::test]
+fn a_low_list_is_as_tall_as_what_wraps_in_it(cx: &mut TestAppContext) {
+    let long = "很长的一段说明，要折成好几行才放得下".repeat(12);
+    let (list, _, cx) = listed(cx, ListSpec { name: "说明".into(), total: 2, tallest: Some(380.0), ..ListSpec::default() });
+    let tall = move |words: String| Row { extra: Some(Rc::new(move |_, _| div().w_full().child(words.clone()).into_any_element())), ..Row::new("r0", "第 0 行") };
+    cx.update(|_, cx| list.update(cx, |list, cx| list.put_rows(0, vec![tall(long), Row::new("r1", "第 1 行")], cx)));
+    let settle = |cx: &mut VisualTestContext| {
+        for _ in 0..4 {
+            cx.redraw();
+        }
+        cx.update(|_, cx| {
+            let state = &list.read(cx).state;
+            (state.max_offset_for_scrollbar().y, state.viewport_bounds().size.height)
+        })
+    };
+    let (more, high) = settle(cx);
+    assert_eq!(more, px(0.0));
+    cx.update(|_, cx| list.update(cx, |list, cx| list.put_rows(0, vec![Row::new("r0", "第 0 行")], cx)));
+    let (more, low) = settle(cx);
+    assert!(more == px(0.0) && low + px(20.0) < high, "{low:?} {high:?}");
+}

@@ -23,10 +23,12 @@ mod screen_pick;
 mod select;
 mod slider;
 mod stack;
+mod table;
 mod tabs;
 mod text;
 mod textarea;
 mod time_text;
+mod timeline;
 mod toast;
 mod toggle;
 
@@ -82,6 +84,8 @@ pub const ALL: &[Page] = &[
     page("form", form::states, &[]),
     page("list", list::states, &["tab", "down", "f2"]),
     page("grid", grid::states, &["tab", "right"]),
+    page("table", table::states, &["tab", "down"]),
+    page("timeline", timeline::states, &["tab", "down"]),
     page("tabs", tabs::states, &["tab"]),
     page("metric", metric::states, &[]),
     page("progress", progress::states, &[]),

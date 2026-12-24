@@ -1,6 +1,7 @@
 pub mod badge;
 pub mod button;
 pub mod calendar_month;
+pub mod chart;
 pub mod choice;
 pub mod code;
 pub mod context_menu;
@@ -22,15 +23,18 @@ pub mod screen_pick;
 pub mod select;
 pub mod slider;
 pub mod stack;
+pub mod table;
 pub mod tabs;
 pub mod text;
 pub mod textarea;
 pub mod time_text;
+pub mod timeline;
 pub mod toast;
 pub mod toggle;
 
 mod assets;
 mod control;
+mod fit;
 mod live;
 mod popup;
 mod shortcut;

@@ -102,8 +102,31 @@ fn date(at: u64, now: u64, lang: Lang, zone: &TimeZone) -> String {
     }
 }
 
-fn hour_minute(at: u64, zone: &TimeZone) -> String {
+pub(crate) fn hour_minute(at: u64, zone: &TimeZone) -> String {
     local(at, zone).map_or_else(|| "—".to_owned(), |at| format!("{:02}:{:02}", at.hour(), at.minute()))
+}
+
+pub(crate) fn day_number(at: u64, zone: &TimeZone) -> i32 {
+    local(at, zone).map_or(0, |at| (at.date() - jiff::civil::date(1970, 1, 1)).get_days())
+}
+
+pub(crate) fn day_name(at: u64, now: u64, lang: Lang, zone: &TimeZone) -> String {
+    let word = match day_number(at, zone) - day_number(now, zone) {
+        -1 => Some(Word::Yesterday),
+        0 => Some(Word::Today),
+        1 => Some(Word::Tomorrow),
+        _ => None,
+    };
+    let Some(there) = local(at, zone) else {
+        return "—".to_owned();
+    };
+    let week = match lang {
+        Lang::Zh => format!("周{}", ["一", "二", "三", "四", "五", "六", "日"][usize::try_from(there.weekday().to_monday_zero_offset()).unwrap_or_default().min(6)]),
+        Lang::En => there.strftime("%a").to_string(),
+    };
+    let date = date(at, now, lang, zone);
+    let whole = if lang == Lang::Zh { format!("{date} {week}") } else { format!("{week}, {date}") };
+    word.map_or(whole.clone(), |word| format!("{} · {whole}", word.text(lang)))
 }
 
 pub(crate) fn capped(wait: Duration) -> Duration {
