@@ -42,3 +42,16 @@ fn text_that_fits_has_nothing_to_open(cx: &mut TestAppContext) {
     let cx = show(cx, |_, _| div().w(px(300.0)).child(Text::plain("short", "短").lines(2)));
     assert!(cx.node(Role::Button, "展开").is_none());
 }
+
+#[gpui::test]
+fn text_that_is_bold_all_through_is_measured_as_bold(cx: &mut TestAppContext) {
+    let words = "Paper Boat Club #general chatter and weekend plans";
+    let cx = show(cx, move |_, _| {
+        div()
+            .child(div().flex().child(Text::new("one", [Span::new(words).bold()])))
+            .child(div().flex().child(Text::plain("two", format!("{words} ")).bold(true)))
+    });
+    let wide = |cx: &mut gpui::VisualTestContext, words: &str| cx.need(Role::Label, words).bounds().map(|bounds| bounds.x1 - bounds.x0).unwrap();
+    let (one, two) = (wide(cx, words), wide(cx, &format!("{words} ")));
+    assert!(one <= two && two - one < 20.0, "{one} {two}");
+}

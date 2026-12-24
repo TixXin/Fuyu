@@ -172,6 +172,7 @@ Badge::of(BadgeKind::Count(12))
 
 ```rust
 empty("还没有记录").hint("点下面加一条").action(button("加一条").on(Act::Add))
+empty("没有播放").icon("music")
 empty("正在加载").kind(EmptyKind::Loading)
 empty("没取到").kind(EmptyKind::Failed)
 ```

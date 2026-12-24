@@ -127,6 +127,9 @@ pub struct Empty {
     pub hint: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<Box<Button>>,
+    /// 换掉上面那个图标，空的就照 [`EmptyKind`] 给。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub icon: String,
 }
 
 pub fn empty(title: impl Into<String>) -> Empty {
@@ -146,6 +149,12 @@ impl Empty {
 
     pub fn action(mut self, button: Button) -> Self {
         self.action = Some(Box::new(button));
+        self
+    }
+
+    /// 换掉上面那个图标，名字和 [`icon`](crate::icon) 用的一样。
+    pub fn icon(mut self, name: impl Into<String>) -> Self {
+        self.icon = name.into();
         self
     }
 }

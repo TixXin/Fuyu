@@ -96,3 +96,13 @@ fn sizes_go_up_in_steps_and_end_with_the_whole_picture() {
     assert_eq!(longest(2048.0), Some(2048));
     assert_eq!(longest(2049.0), None);
 }
+
+#[gpui::test]
+fn a_low_picture_leaves_no_gap_below(cx: &mut TestAppContext) {
+    serve(cx, usize::MAX);
+    let cx = show(cx, |_, _| div().w(gpui::px(380.0)).flex().flex_col().child(Image::new("a", Source::Key("p".into()), "图").fit(Fit::Contain).tallest(100.0)).child(Image::new("b", Source::Key("q".into()), "下一张").width(50.0)));
+    cx.redraw();
+    let (first, next) = (cx.need(Role::Image, "图").bounds().unwrap(), cx.need(Role::Image, "下一张").bounds().unwrap());
+    assert!(((first.x1 - first.x0) / (first.y1 - first.y0) - 2.0).abs() < 0.05, "{first:?}");
+    assert!((next.y0 - first.y1).abs() < 1.5, "{first:?} {next:?}");
+}

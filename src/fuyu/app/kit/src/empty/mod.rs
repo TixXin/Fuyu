@@ -1,6 +1,6 @@
 use gpui::{AnimationExt, App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, relative};
 
-use crate::{button::Button, control::Lettered, icon::Icon, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{button::Button, control::Lettered, icon::{Icon, IconSource}, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum EmptyKind {
@@ -33,12 +33,13 @@ pub struct Empty {
     title: SharedString,
     hint: SharedString,
     action: Option<Button>,
+    icon: SharedString,
     rows: usize,
 }
 
 impl Empty {
     pub fn new(id: impl Into<gpui::ElementId>, kind: EmptyKind, title: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), kind, title: title.into(), hint: SharedString::default(), action: None, rows: 0 }
+        Self { id: id.into(), kind, title: title.into(), hint: SharedString::default(), action: None, icon: SharedString::default(), rows: 0 }
     }
 
     pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
@@ -48,6 +49,11 @@ impl Empty {
 
     pub fn action(mut self, action: Button) -> Self {
         self.action = Some(action);
+        self
+    }
+
+    pub fn icon(mut self, icon: impl Into<SharedString>) -> Self {
+        self.icon = icon.into();
         self
     }
 
@@ -100,7 +106,7 @@ impl RenderOnce for Empty {
             .px(theme.space(Size::Xl))
             .py(unit(24.0))
             .text_center()
-            .child(div().mb(theme.space(Size::Xs)).child(Icon::new(self.kind.picture()).size(Size::Xl).paint(tone).spin(loading)))
+            .child(div().mb(theme.space(Size::Xs)).child(Icon::new(if self.icon.is_empty() { IconSource::from(self.kind.picture()) } else { IconSource::Name(self.icon) }).size(Size::Xl).paint(tone).spin(loading)))
             .when(!title.is_empty(), |made| made.child(div().max_w_full().font_weight(FontWeight::MEDIUM).child(title)))
             .when(!self.hint.is_empty(), |made| made.child(div().max_w(unit(320.0)).sized(&theme, Size::S).text_color(theme.colors.dim).child(self.hint)))
             .when_some(self.action, |made, action| made.child(div().mt(theme.space(Size::S)).child(action)))

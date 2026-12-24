@@ -165,7 +165,8 @@ struct Folding {
 impl RenderOnce for Text {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Theme::of(cx);
-        let laid = lay(&self.spans, &theme);
+        let bold = self.bold || (self.spans.iter().any(|span| span.bold) && self.spans.iter().all(|span| span.bold || span.text.is_empty()));
+        let laid = if bold { lay(&self.spans.iter().map(|span| Span { bold: false, ..span.clone() }).collect::<Vec<_>>(), &theme) } else { lay(&self.spans, &theme) };
         let folding = window.use_keyed_state((self.id.clone(), "fold"), cx, |_, _| Folding::default());
         let (open, cut) = {
             let folding = folding.read(cx);
@@ -289,7 +290,7 @@ impl RenderOnce for Text {
             .when(self.grow, |made| made.flex_1())
             .when_some(self.size, |made, size| made.sized(&theme, size))
             .when_some(self.paint, |made, paint| made.text_color(theme.paint(paint)))
-            .when(self.bold, |made| made.font_weight(FontWeight::SEMIBOLD))
+            .when(bold, |made| made.font_weight(FontWeight::SEMIBOLD))
             .child(
                 div()
                     .min_w_0()

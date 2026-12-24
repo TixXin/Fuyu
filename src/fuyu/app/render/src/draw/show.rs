@@ -85,7 +85,7 @@ pub(super) fn empty(made: &view::Empty, id: SharedString, at: &At) -> AnyElement
         view::EmptyKind::Failed => EmptyKind::Failed,
         view::EmptyKind::Denied => EmptyKind::Denied,
     };
-    let mut empty = Empty::new(id, kind, made.title.clone()).hint(made.hint.clone());
+    let mut empty = Empty::new(id, kind, made.title.clone()).hint(made.hint.clone()).icon(made.icon.clone());
     if let Some(action) = &made.action {
         empty = empty.action(super::button(action, "action".into(), at));
     }

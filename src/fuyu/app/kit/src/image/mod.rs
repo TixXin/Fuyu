@@ -224,7 +224,10 @@ impl RenderOnce for Image {
                     made
                 }),
             })
-            .when_some(self.tallest, |made, tallest| made.max_h(unit(tallest)))
+            .when_some(self.tallest, |made, tallest| {
+                let made = made.max_h(unit(tallest));
+                if self.width.is_none() && self.height.is_none() { made.max_w(unit(tallest * ratio)) } else { made }
+            })
             .when(shown.is_none() && (slow || trouble.is_some()), |made| made.bg(colors.hover))
             .child(drawing)
             .when(trouble.is_some(), |made| made.child(div().absolute().inset_0().flex().items_center().justify_center().child(Icon::new("image-off").size(Size::M).paint(Tone::Dim))))
