@@ -18,6 +18,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use fuyu_contracts_clipboard::{Changed, HistoryV1, Kind};
+use fuyu_contracts_island::{CloseWindow, IslandV1};
 use fuyu_contracts_search::source::{Answer, Asked, Look, Run, SearchSourceV1};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts};
 use fuyu_system_base::blob::BlobV1;
@@ -40,6 +41,7 @@ pub const NOTE_INPUT: &str = "note";
 pub const EDIT_INPUT: &str = "edit";
 pub const LIST: &str = "items";
 pub const CARD: &str = "copied";
+pub const POPUP: &str = "popup";
 pub const OTHER_DEVICE: &str = "fuyu:other-device";
 pub const PLUGIN_ID: &str = "@fuyu/clipboard-history";
 
@@ -160,6 +162,10 @@ pub struct Taken {
     source: Option<Source>,
     remote: bool,
     found: Result<Option<Incoming>, Failure>,
+}
+
+fn in_popup(cx: &Cx<Act>) -> bool {
+    cx.surface().is_some_and(|surface| surface.point == Point::Window)
 }
 
 fn now(env: &Env) -> i64 {
@@ -400,7 +406,7 @@ impl History {
             async move {
                 copy.await?;
                 told.await;
-                Ok(Put { id, pasted: None })
+                Ok(Put { id, pasted: None, close: false })
             },
             Act::Put,
         );
@@ -408,16 +414,24 @@ impl History {
 
     fn copy(&mut self, id: String, form: Form, cx: &mut Cx<Act>) {
         let copy = copy_out(Arc::clone(&self.book), services(cx), id.clone(), form, false, now(cx));
-        cx.run(async move { copy.await.map(|()| Put { id, pasted: None }) }, Act::Put);
+        let close = in_popup(cx);
+        cx.run(async move { copy.await.map(|()| Put { id, pasted: None, close }) }, Act::Put);
     }
 
     fn paste(&mut self, id: String, ask: Ask, cx: &mut Cx<Act>) {
         let at = now(cx);
         let paste = cx.service::<PasteV1>();
-        cx.run(put(Arc::clone(&self.book), services(cx), paste, id, ask, at), Act::Put);
+        let close = in_popup(cx) && !lock(&self.book).rules.auto_paste;
+        let put = put(Arc::clone(&self.book), services(cx), paste, id, ask, at);
+        cx.run(async move { put.await.map(|put| Put { close, ..put }) }, Act::Put);
     }
 
     fn copied(&mut self, done: Result<Put, Failure>, cx: &mut Cx<Act>) {
+        if done.as_ref().is_ok_and(|put| put.close) {
+            let island = cx.service::<IslandV1>();
+            let request = CloseWindow { window: POPUP.to_owned() };
+            cx.send(async move { island.close_window(Default::default(), request).await });
+        }
         match done {
             Ok(put) => {
                 if put.pasted.is_none() {

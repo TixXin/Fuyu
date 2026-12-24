@@ -111,6 +111,7 @@ name = "clipboard-history"
 version = "0.1.0"
 dependencies = [
  "fuyu-contracts-clipboard",
+ "fuyu-contracts-island",
  "fuyu-contracts-search",
  "fuyu-plugin",
  "fuyu-system-base",

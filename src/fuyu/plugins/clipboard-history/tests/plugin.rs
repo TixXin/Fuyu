@@ -8,6 +8,7 @@ use fuyu_plugin::{Plugin, Point, Surface};
 use fuyu_system_base::blob::BlobV1;
 use fuyu_system_base::timer::TimerV1;
 use fuyu_system_data::db::{DbV1, Page, Value};
+use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_contracts_search::source::{Asked, FakeSources, Look, Run, SearchSourceV1, Who};
 use fuyu_system_data::fs::FsV1;
 use fuyu_system_input::clipboard::{Change, ClipboardV1, Content, Current, Data, Kind, Program};
@@ -709,4 +710,31 @@ fn copied_files_can_be_dragged_out_of_their_row() {
     let rows = fake.rows(&page(), LIST, 0, 10);
     assert_eq!(rows[0].files, files);
     assert!(rows[1].files.is_empty());
+}
+
+#[test]
+fn the_popup_closes_when_the_pick_is_only_copied() {
+    for (auto, closed) in [(true, 0), (false, 1)] {
+        let mut world = World::new();
+        let island = Arc::new(FakeIsland::default());
+        let mut fake = world.fake().serve::<IslandV1>(island.clone()).setting("autoPaste", auto).start();
+        world.text(&mut fake, "words");
+        let id = ids(&mut fake).remove(0);
+        fake.tap(&popup(), &id);
+        assert_eq!(island.closed().len(), closed, "{auto}");
+    }
+}
+
+#[test]
+fn copying_from_the_popup_closes_it_and_from_the_page_does_not() {
+    let mut world = World::new();
+    let island = Arc::new(FakeIsland::default());
+    let mut fake = world.fake().serve::<IslandV1>(island.clone()).start();
+    world.text(&mut fake, "words");
+    let id = ids(&mut fake).remove(0);
+    fake.tap(&page(), &id);
+    assert!(island.closed().is_empty());
+    let action = fuyu_plugin::view::Action::of(&Act::Copy(id));
+    fake.act(&popup(), fuyu_plugin::api::UserAct { action, ..Default::default() });
+    assert_eq!(island.closed(), ["popup"]);
 }

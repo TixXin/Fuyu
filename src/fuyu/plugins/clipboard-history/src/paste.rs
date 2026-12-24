@@ -46,6 +46,7 @@ pub struct Ask {
 pub struct Put {
     pub id: String,
     pub pasted: Option<Result<Pasted, Failure>>,
+    pub close: bool,
 }
 
 pub async fn put(
@@ -80,5 +81,5 @@ pub async fn put(
         true => Some(paste.paste(Caller::default(), Paste { enter: ask.enter }).await),
         false => None,
     };
-    Ok(Put { id, pasted })
+    Ok(Put { id, pasted, close: false })
 }
