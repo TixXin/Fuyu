@@ -16,6 +16,7 @@ pub struct Sheet {
     popup: WeakEntity<Popup>,
     host: Rc<dyn PopupHost>,
     name: SharedString,
+    barred: bool,
     pinned: bool,
 }
 
@@ -24,6 +25,7 @@ impl Sheet {
         popup: WeakEntity<Popup>,
         host: Rc<dyn PopupHost>,
         name: SharedString,
+        barred: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -41,6 +43,7 @@ impl Sheet {
             popup,
             host,
             name,
+            barred,
             pinned: false,
         }
     }
@@ -108,7 +111,7 @@ impl Render for Sheet {
         let theme = Theme::of(cx);
         let host = Rc::clone(&self.host);
         let content = host.content(window, cx);
-        let bar = self.bar(&theme);
+        let bar = self.barred.then(|| self.bar(&theme));
         let sheet = div()
             .id("popup")
             .role(Role::Dialog)
@@ -124,7 +127,7 @@ impl Render for Sheet {
             .capture_any_mouse_down(cx.listener(|sheet, _, _, cx| {
                 drop(sheet.popup.update(cx, |popup, cx| popup.touched(cx)));
             }))
-            .child(bar)
+            .children(bar)
             .child(div().flex_1().min_h(px(0.0)).child(content));
         div()
             .size_full()

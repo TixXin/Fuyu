@@ -54,6 +54,7 @@ impl Popup {
     pub(super) fn make(&mut self, cx: &mut Context<Self>) {
         let (told, popup) = (Self::ears(cx), cx.weak_entity());
         let (host, name) = (Rc::clone(&self.host), self.spec.name.clone());
+        let barred = self.fitted.is_none();
         let kept: Rc<RefCell<Option<Panel>>> = Rc::default();
         let slot = Rc::clone(&kept);
         let opening = cx.open_window(options(&self.spec), move |window: &mut Window, cx| {
@@ -61,7 +62,7 @@ impl Popup {
             *slot.borrow_mut() = panel
                 .inspect_err(|error| log::error!("nobody can look after the pop-up: {error}"))
                 .ok();
-            cx.new(|cx| Sheet::new(popup, host, name, window, cx))
+            cx.new(|cx| Sheet::new(popup, host, name, barred, window, cx))
         });
         self.making = Some(cx.spawn(async move |popup, cx| {
             let made = opening.await;
@@ -72,7 +73,7 @@ impl Popup {
                 }
                 Err(error) => {
                     log::error!("the pop-up window did not open: {error:#}");
-                    popup.failed();
+                    popup.failed(cx);
                 }
             }));
         }));

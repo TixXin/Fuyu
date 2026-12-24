@@ -1,0 +1,274 @@
+mod draw;
+mod menu;
+mod parts;
+mod state;
+mod walk;
+pub mod words;
+
+#[cfg(test)]
+mod tests;
+
+use std::{cell::Cell, rc::Rc, time::Duration, time::Instant};
+
+use app_shell_core::{
+    place::Rect,
+    popup::Anchor,
+    tray::{
+        Asker, Click, Deed, Display, KEPT_MS, System, TraySettings, clicked, display_for,
+        icon_in_points, island_step, place_card,
+    },
+};
+use app_shell_native::{Pixels, cursor, screens};
+use gpui::{
+    AnyElement, App, AppContext, Context, Entity, IntoElement, SharedString, Size, WeakEntity,
+    Window, div, size,
+};
+
+pub use menu::menu_rows;
+pub use state::{Card, Choice, Feature, Page, Switch, TrayState};
+use walk::Walk;
+use words::Word;
+
+use crate::popup::{Fitted, Looked, Popup, PopupDeed, PopupHost, PopupSpec};
+
+const WIDTH: f32 = 344.0;
+const FIRST_HEIGHT: f32 = 480.0;
+const SYSTEM: System = if cfg!(target_os = "macos") {
+    System::Mac
+} else {
+    System::Windows
+};
+
+pub trait TrayHost {
+    fn deed(&self, deed: Deed, cx: &mut App);
+
+    fn card(&self, _plugin: &str, _window: &mut Window, _cx: &mut App) -> AnyElement {
+        div().into_any_element()
+    }
+
+    fn cards_seen(&self, _plugins: &[SharedString], _cx: &mut App) {}
+
+    fn menu_wanted(&self, _cx: &mut App) {}
+
+    fn can_draw(&self) -> bool {
+        true
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+struct Sight {
+    pointer: (i32, i32),
+    displays: Vec<Display>,
+}
+
+type Sights = Rc<dyn Fn() -> Sight>;
+type Target = Rc<Cell<(Option<Rect>, (i32, i32))>>;
+
+fn sight() -> Sight {
+    let rect = |area: Pixels| Rect::new(area.left, area.top, area.width(), area.height());
+    let mut screens = screens();
+    screens.sort_by_key(|screen| !screen.primary);
+    let display = |screen: &app_shell_native::Screen| Display {
+        area: rect(screen.area),
+        work: rect(screen.work),
+        scale: f64::from(screen.scale),
+    };
+    Sight {
+        pointer: cursor().map_or((0, 0), |at| (at.x, at.y)),
+        displays: screens.iter().map(display).collect(),
+    }
+}
+
+pub struct TrayCard {
+    host: Rc<dyn TrayHost>,
+    state: TrayState,
+    settings: TraySettings,
+    popup: Entity<Popup>,
+    sights: Sights,
+    target: Target,
+    closed_at: Option<Instant>,
+    walk: Walk,
+    seen: Vec<SharedString>,
+}
+
+struct Inside(WeakEntity<TrayCard>);
+
+impl PopupHost for Inside {
+    fn content(&self, window: &mut Window, cx: &mut App) -> AnyElement {
+        let asked = self.0.read_with(cx, |card, _| {
+            let cards = card.state.shown_cards(&card.settings);
+            (Rc::clone(&card.host), cards)
+        });
+        let Ok((host, cards)) = asked else {
+            return div().into_any_element();
+        };
+        let mut drawn = Vec::new();
+        for card in cards {
+            let body = (card.standing == crate::Standing::Ready)
+                .then(|| host.card(&card.plugin, window, cx));
+            drawn.push((card, body));
+        }
+        let made = self.0.update(cx, |card, cx| card.draw(drawn, cx));
+        made.unwrap_or_else(|_| div().into_any_element())
+    }
+
+    fn told(&self, deed: PopupDeed, window: &mut Window, cx: &mut App) {
+        let PopupDeed::Seen(on) = deed else { return };
+        drop(self.0.update(cx, |card, cx| {
+            if on {
+                card.walk.begin(window, cx);
+            } else {
+                card.closed_at = Some(cx.background_executor().now());
+            }
+            card.tell_seen(cx);
+        }));
+    }
+}
+
+impl TrayCard {
+    pub fn new(host: Rc<dyn TrayHost>, cx: &mut Context<Self>) -> Self {
+        Self::build(host, Rc::new(sight), None, cx)
+    }
+
+    fn build(
+        host: Rc<dyn TrayHost>,
+        sights: Sights,
+        eyes: Option<Rc<dyn Fn() -> Looked>>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let target = Target::default();
+        let (card, seen, aim) = (cx.weak_entity(), Rc::clone(&sights), Rc::clone(&target));
+        let fitted = Fitted {
+            place: Rc::new(move |size| {
+                let (icon, pointer) = aim.get();
+                let display = display_for(&seen().displays, icon, pointer)?;
+                Some(place_card(SYSTEM, icon, pointer, &display, size))
+            }),
+            failed: Rc::new(move |cx| drop(card.update(cx, |card, cx| card.want_menu(cx)))),
+        };
+        let spec = PopupSpec {
+            name: Word::Card.shared(app_kit::Theme::of(cx).lang),
+            size: size(WIDTH, FIRST_HEIGHT),
+            anchor: Anchor::Pointer,
+            pinned: None,
+            keep: Some(Duration::from_secs_f64(KEPT_MS / 1000.0)),
+        };
+        let inside = Rc::new(Inside(cx.weak_entity()));
+        let popup = cx.new(|cx| match eyes {
+            Some(eyes) => Popup::seeing(eyes, spec, inside, cx).fitted(fitted, false),
+            None => Popup::new(spec, inside, cx).fitted(fitted, true),
+        });
+        Self {
+            host,
+            state: TrayState::default(),
+            settings: TraySettings::default(),
+            popup,
+            sights,
+            target,
+            closed_at: None,
+            walk: Walk::new(cx),
+            seen: Vec::new(),
+        }
+    }
+
+    pub fn set_state(&mut self, state: TrayState, cx: &mut Context<Self>) {
+        if self.state != state {
+            self.state = state;
+            self.tell_seen(cx);
+            cx.notify();
+        }
+    }
+
+    pub fn set_settings(&mut self, settings: TraySettings, cx: &mut Context<Self>) {
+        let settings = settings.cleaned();
+        if self.settings != settings {
+            self.settings = settings;
+            self.tell_seen(cx);
+            cx.notify();
+        }
+    }
+
+    pub fn is_open(&self, cx: &App) -> bool {
+        self.popup.read(cx).is_open()
+    }
+
+    pub fn clicked(&mut self, icon: Pixels, cx: &mut Context<Self>) {
+        let seen = (self.sights)();
+        let now = cx.background_executor().now();
+        let closed_for = self.closed_at.map(|at| now.duration_since(at));
+        let closed_for = closed_for.map(|gone| gone.as_secs_f64() * 1000.0);
+        let can_draw = self.host.can_draw() && !seen.displays.is_empty();
+        match clicked(self.is_open(cx), closed_for, can_draw) {
+            Click::Open => {
+                let told = Rect::new(icon.left, icon.top, icon.width(), icon.height());
+                let icon = match SYSTEM {
+                    System::Windows => Some(told),
+                    System::Mac => icon_in_points(told, seen.pointer),
+                };
+                self.target.set((icon, seen.pointer));
+                self.popup.update(cx, |popup, cx| popup.open(cx));
+            }
+            Click::Close => self.close(cx),
+            Click::Menu => self.want_menu(cx),
+            Click::Nothing => {}
+        }
+    }
+
+    pub fn close(&mut self, cx: &mut Context<Self>) {
+        self.popup.update(cx, |popup, cx| popup.close(cx));
+    }
+
+    pub fn warm(&mut self, cx: &mut Context<Self>) {
+        self.popup.update(cx, |popup, cx| popup.warm(cx));
+    }
+
+    pub fn size(&self, cx: &App) -> Size<f32> {
+        self.popup.read(cx).size()
+    }
+
+    fn want_menu(&self, cx: &mut Context<Self>) {
+        let host = Rc::clone(&self.host);
+        cx.defer(move |cx| host.menu_wanted(cx));
+    }
+
+    fn tell_seen(&mut self, cx: &mut Context<Self>) {
+        let mut seen = Vec::new();
+        if self.is_open(cx) {
+            let shown = self.state.shown_cards(&self.settings).into_iter();
+            seen.extend(shown.map(|card| card.plugin));
+        }
+        if self.seen != seen {
+            self.seen.clone_from(&seen);
+            let host = Rc::clone(&self.host);
+            cx.defer(move |cx| host.cards_seen(&seen, cx));
+        }
+    }
+
+    fn press_island(&mut self, cx: &mut Context<Self>) {
+        self.act(
+            Deed::Island(island_step(self.state.island, Asker::Card)),
+            cx,
+        );
+    }
+
+    fn act(&mut self, deed: Deed, cx: &mut Context<Self>) {
+        let host = Rc::clone(&self.host);
+        if deed.keeps_card() {
+            self.state.expect(&deed);
+            cx.notify();
+            cx.defer(move |cx| host.deed(deed, cx));
+            return;
+        }
+        let gone = self.popup.update(cx, |popup, cx| popup.leave(cx));
+        if deed.needs_clear_screen() {
+            cx.spawn(async move |_, cx| {
+                _ = gone.await;
+                cx.update(|cx| host.deed(deed, cx));
+            })
+            .detach();
+        } else {
+            gone.detach();
+            cx.defer(move |cx| host.deed(deed, cx));
+        }
+    }
+}

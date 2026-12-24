@@ -7,13 +7,15 @@ use std::{rc::Rc, time::Duration};
 use app_shell_core::{
     place::Rect,
     popup::{
-        Anchor, COMES_BACK_MS, Hold, LOOK_AGAIN_MS, NotBack, Now, Press, WayBack, looks_again,
-        pressed, stays,
+        Anchor, COMES_BACK_MS, Front, Hold, LOOK_AGAIN_MS, NotBack, Now, Press, WayBack,
+        looks_again, pressed, stays,
     },
 };
 use app_shell_native::{Moment, Panel, Reason};
 use futures::channel::oneshot;
-use gpui::{AnyElement, App, Context, SharedString, Size, Task, Window, WindowHandle};
+use gpui::{
+    AnyElement, AnyWindowHandle, App, Context, SharedString, Size, Task, Window, WindowHandle,
+};
 
 pub(crate) use look::Looked;
 use look::{look, spot};
@@ -43,9 +45,16 @@ pub trait PopupHost {
 
 type Eyes = Rc<dyn Fn() -> Looked>;
 
+pub(crate) struct Fitted {
+    pub place: Rc<dyn Fn((f64, f64)) -> Option<Rect>>,
+    pub failed: Rc<dyn Fn(&mut App)>,
+}
+
 pub struct Popup {
     spec: PopupSpec,
     eyes: Eyes,
+    fitted: Option<Fitted>,
+    needs_panel: bool,
     behind: Option<isize>,
     host: Rc<dyn PopupHost>,
     window: Option<WindowHandle<Sheet>>,
@@ -74,6 +83,8 @@ impl Popup {
         Self {
             spec,
             eyes,
+            fitted: None,
+            needs_panel: false,
             behind: None,
             host,
             window: None,
@@ -88,6 +99,28 @@ impl Popup {
         }
     }
 
+    pub(crate) fn fitted(mut self, fitted: Fitted, needs_panel: bool) -> Self {
+        self.fitted = Some(fitted);
+        self.needs_panel = needs_panel;
+        self
+    }
+
+    pub(crate) fn fit(&mut self, height: f32, cx: &mut Context<Self>) {
+        let same = (self.spec.size.height - height).abs() < 0.5;
+        if self.fitted.is_none() || same {
+            return;
+        }
+        self.spec.size.height = height;
+        if self.is_open() {
+            self.aim(self.spec.anchor, None);
+            self.put(cx);
+        }
+    }
+
+    pub(crate) fn size(&self) -> Size<f32> {
+        self.spec.size
+    }
+
     pub fn is_open(&self) -> bool {
         self.hold.is_some()
     }
@@ -98,7 +131,12 @@ impl Popup {
 
     pub fn press(&mut self, cx: &mut Context<Self>) {
         let seen = (self.eyes)();
-        match pressed(self.hold, seen.front, seen.window) {
+        let front = if self.fitted.is_some() {
+            Front::Plain
+        } else {
+            seen.front
+        };
+        match pressed(self.hold, front, seen.window) {
             Press::Open(hold) => self.begin(hold, &seen, cx),
             Press::TakeKeyboard => self.take_keyboard(cx),
             Press::Close => self.close(cx),
@@ -167,11 +205,23 @@ impl Popup {
             },
             hold => hold,
         });
-        if self.window.is_some() {
-            self.appear(cx);
-        } else {
-            self.warm(cx);
+        match self.window {
+            Some(window) if self.fitted.is_some() => Self::draw_first(window, cx),
+            Some(_) => self.appear(cx),
+            None => self.warm(cx),
         }
+    }
+
+    fn draw_first(window: WindowHandle<Sheet>, cx: &mut Context<Self>) {
+        let popup = cx.weak_entity();
+        cx.defer(move |cx| {
+            let drawn = AnyWindowHandle::from(window).update(cx, |_, window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+            });
+            drop(drawn);
+            cx.defer(move |cx| drop(popup.update(cx, |popup, cx| popup.appear(cx))));
+        });
     }
 
     fn appear(&mut self, cx: &mut Context<Self>) {
@@ -194,6 +244,10 @@ impl Popup {
             f64::from(self.spec.size.width),
             f64::from(self.spec.size.height),
         );
+        if let Some(fitted) = &self.fitted {
+            self.at = (fitted.place)(size);
+            return;
+        }
         let spot = spot(anchor, flyout);
         self.at = spot.map(|spot| app_shell_core::popup::place(anchor, size, spot));
     }
@@ -368,12 +422,21 @@ impl Popup {
         self.making = None;
         self.window = Some(made.window);
         self.panel = made.panel;
-        self.appear(cx);
+        if self.needs_panel && self.panel.is_none() {
+            self.failed(cx);
+        } else {
+            self.appear(cx);
+        }
     }
 
-    fn failed(&mut self) {
+    fn failed(&mut self, cx: &mut Context<Self>) {
         self.making = None;
-        self.hold = None;
+        let wanted = self.hold.take().is_some();
+        self.drop_window(cx);
+        if let Some(fitted) = self.fitted.as_ref().filter(|_| wanted) {
+            let failed = Rc::clone(&fitted.failed);
+            cx.defer(move |cx| failed(cx));
+        }
     }
 
     fn tell(&self, deed: PopupDeed, cx: &mut Context<Self>) {
