@@ -18,9 +18,15 @@
 //! display, also when displays or their scales change. Only what is on screen is decoded, at the
 //! size it is shown.
 //!
-//! The windows stay while the plugin is not running, and close when it is turned off or removed
-//! and when the main program quits. A plugin that starts asks [`PinWindows::list`] which of
-//! its windows are still up.
+//! Two limits hold whatever a plugin asks. A picture is never less solid than [`MIN_OPACITY`].
+//! An unfolded one is never wider or taller than [`MAX_SCREEN_SHARE`] of the display it is on: a
+//! zoom that would make it so is lowered, below [`MIN_ZOOM`] for a picture large enough. The zoom
+//! asked for comes back on a display that has room for it. [`Shown`] tells how it stands.
+//!
+//! The windows stay while the plugin is not running, also over a crash it is started again from.
+//! They close when it is turned off, by the user or by the main program after repeated crashes,
+//! when it is removed and when the main program quits. A plugin that starts asks
+//! [`PinWindows::list`] which of its windows are still up.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -38,8 +44,10 @@ pub const MIN_ZOOM: f32 = 0.1;
 pub const MAX_ZOOM: f32 = 8.0;
 /// How much one notch of the wheel zooms.
 pub const ZOOM_STEP: f32 = 1.1;
-/// The least solid the user can make a picture.
+/// The least solid a picture can be.
 pub const MIN_OPACITY: f32 = 0.2;
+/// The most of its display, along either side, that an unfolded picture takes.
+pub const MAX_SCREEN_SHARE: f32 = 0.8;
 /// The side of a folded picture in logical pixels; a smaller picture keeps its smaller side.
 pub const FOLDED_SIDE: u32 = 56;
 /// The most windows one plugin has at a time.
@@ -76,9 +84,9 @@ pub struct Show {
     /// appears by the pointer, inside that display.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Point>,
-    /// Screen pixels per picture pixel.
+    /// Screen pixels per picture pixel, lowered past [`MAX_SCREEN_SHARE`].
     pub zoom: f32,
-    /// From 0 to 1.
+    /// From [`MIN_OPACITY`] to 1; less is raised to it.
     pub opacity: f32,
     /// Show it folded.
     #[serde(default)]
@@ -101,7 +109,7 @@ pub struct Update {
     pub path: Option<String>,
     /// A new zoom, about the centre.
     pub zoom: Option<f32>,
-    /// From 0 to 1.
+    /// From [`MIN_OPACITY`] to 1; less is raised to it.
     pub opacity: Option<f32>,
     /// Fold or unfold.
     pub folded: Option<bool>,
@@ -159,7 +167,7 @@ pub struct Shown {
     pub at: Point,
     /// Screen pixels per picture pixel, also while folded.
     pub zoom: f32,
-    /// From 0 to 1.
+    /// From [`MIN_OPACITY`] to 1.
     pub opacity: f32,
     /// Folded to a small square.
     pub folded: bool,
@@ -295,6 +303,14 @@ impl FakePinWindows {
     }
 }
 
+fn zoomed(zoom: f32) -> f32 {
+    if zoom.is_finite() { zoom.clamp(MIN_ZOOM, MAX_ZOOM) } else { 1.0 }
+}
+
+fn solid(opacity: f32) -> f32 {
+    if opacity.is_finite() { opacity.clamp(MIN_OPACITY, 1.0) } else { 1.0 }
+}
+
 fn done<'a, T: Send + 'a>(result: Result<T, Failure>) -> BoxFuture<'a, Result<T, Failure>> {
     Box::pin(async move { result })
 }
@@ -313,8 +329,8 @@ impl PinWindows for FakePinWindows {
         let shown = Shown {
             id: request.id,
             at: request.at.unwrap_or(Point { x: 100, y: 100 }),
-            zoom: request.zoom,
-            opacity: request.opacity,
+            zoom: zoomed(request.zoom),
+            opacity: solid(request.opacity),
             folded: request.folded,
             scale: 1.0,
         };
@@ -344,8 +360,8 @@ impl PinWindows for FakePinWindows {
         if let Some(menu) = request.menu {
             pin.menu = menu;
         }
-        pin.shown.zoom = request.zoom.unwrap_or(pin.shown.zoom);
-        pin.shown.opacity = request.opacity.unwrap_or(pin.shown.opacity);
+        pin.shown.zoom = request.zoom.map_or(pin.shown.zoom, zoomed);
+        pin.shown.opacity = request.opacity.map_or(pin.shown.opacity, solid);
         pin.shown.folded = request.folded.unwrap_or(pin.shown.folded);
         pin.click_through = request.click_through.unwrap_or(pin.click_through);
         done(Ok(pin.shown.clone()))
@@ -385,5 +401,45 @@ impl PinWindows for FakePinWindows {
         let desk = self.lock();
         let pins = desk.pins.iter().map(|pin| pin.shown.clone()).collect();
         done(Ok(Listed { pins, hidden: desk.hidden }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::task::{Context, Poll, Waker};
+
+    use super::*;
+
+    fn now<T>(mut work: BoxFuture<'_, Result<T, Failure>>) -> T {
+        match work.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+            Poll::Ready(Ok(value)) => value,
+            _ => panic!("the fake answers at once"),
+        }
+    }
+
+    #[test]
+    fn the_fake_holds_the_same_floor_and_zoom_range_as_the_windows() {
+        let fake = FakePinWindows::default();
+        let show = Show {
+            id: "a".to_owned(),
+            path: "a.png".to_owned(),
+            name: "a".to_owned(),
+            at: None,
+            zoom: 20.0,
+            opacity: 0.0,
+            folded: false,
+            focus: false,
+            menu: Vec::new(),
+        };
+        let shown = now(fake.show(Caller::default(), show));
+        assert_eq!((shown.zoom, shown.opacity), (MAX_ZOOM, MIN_OPACITY));
+        let update = Update {
+            id: "a".to_owned(),
+            zoom: Some(0.0),
+            opacity: Some(0.05),
+            ..Update::default()
+        };
+        let shown = now(fake.update(Caller::default(), update));
+        assert_eq!((shown.zoom, shown.opacity), (MIN_ZOOM, MIN_OPACITY));
     }
 }
