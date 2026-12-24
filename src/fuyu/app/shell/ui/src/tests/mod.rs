@@ -1,6 +1,7 @@
 mod banner;
 mod covers;
 mod files;
+mod gestures;
 mod open;
 mod pages;
 mod popup;
@@ -21,7 +22,7 @@ use app_shell_core::{
         desk::{Desk, Wishes},
         lane::Lane,
     },
-    bar::lanes::Side,
+    bar::{gestures::Gesture, lanes::Side},
     settings::IslandSettings,
 };
 use gpui::{
@@ -42,6 +43,7 @@ pub const AWAY: Point<Pixels> = point(px(20.0), px(680.0));
 pub struct Told {
     deeds: RefCell<Vec<Deed>>,
     pub read: RefCell<Vec<(String, bool)>>,
+    pub gestures: RefCell<Vec<Gesture>>,
     pub files: RefCell<Vec<(Option<SharedString>, Vec<PathBuf>)>>,
     search: RefCell<Option<Entity<Input>>>,
 }
@@ -85,6 +87,10 @@ impl Host for Told {
 
     fn banner_read(&self, _: &str, id: &str, read: bool, _: &mut App) {
         self.read.borrow_mut().push((id.to_owned(), read));
+    }
+
+    fn bar_gesture(&self, gesture: &Gesture, _: &mut App) {
+        self.gestures.borrow_mut().push(gesture.clone());
     }
 
     fn files_dropped(&self, page: Option<SharedString>, paths: Vec<PathBuf>, _: &mut App) {

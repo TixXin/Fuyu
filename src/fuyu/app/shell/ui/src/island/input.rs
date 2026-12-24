@@ -72,6 +72,7 @@ impl Island {
         cx: &mut Context<Self>,
     ) {
         self.touched(cx);
+        self.bar_scrolled(event, window, cx);
         let ScrollDelta::Pixels(delta) = event.delta else {
             return;
         };

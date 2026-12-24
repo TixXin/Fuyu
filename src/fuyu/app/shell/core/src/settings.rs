@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     bar::{
+        gestures::BarGestures,
         items::Placement,
         room::{BAR_HEIGHT, MAX_STRIP_PERCENT, MIN_FIXED_WIDTH, MIN_STRIP_PERCENT, WidthMode},
     },
@@ -51,6 +52,7 @@ pub struct IslandSettings {
     pub bar_fixed_width: f64,
     pub bar_strip_percent: f64,
     pub bar_items: Vec<Placement>,
+    pub gestures: BarGestures,
     pub shows_more: bool,
     pub motion: MotionSettings,
     pub start: StartPage,
@@ -92,6 +94,7 @@ impl Default for IslandSettings {
             bar_fixed_width: 480.0,
             bar_strip_percent: 85.0,
             bar_items: Vec::new(),
+            gestures: BarGestures::default(),
             shows_more: true,
             motion: MotionSettings::default(),
             start: StartPage::Last,

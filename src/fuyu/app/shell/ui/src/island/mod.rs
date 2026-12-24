@@ -1,6 +1,7 @@
 mod away;
 mod events;
 mod files;
+mod gestures;
 mod input;
 mod look;
 mod reading;
@@ -99,6 +100,7 @@ pub struct Island {
     pulse: Option<Pulse>,
     away: away::Away,
     files: files::Files,
+    gestures: gestures::Gestures,
     shown: reading::Shown,
     pub(crate) scroll: ScrollHandle,
 }
@@ -151,6 +153,7 @@ impl Island {
             pulse: None,
             away: away::Away::default(),
             files: files::Files::default(),
+            gestures: gestures::Gestures::default(),
             shown: reading::Shown::default(),
             scroll: ScrollHandle::new(),
         }

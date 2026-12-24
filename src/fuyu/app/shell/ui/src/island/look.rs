@@ -192,7 +192,8 @@ impl Render for Island {
             .on_scroll(cx.listener(Self::scrolled))
             .when(matches!(self.face, Face::Bar | Face::Strip), |made| {
                 made.cursor_pointer()
-                    .on_click(cx.listener(|island, _, window, cx| island.bar_clicked(window, cx)))
+                    .on_click(cx.listener(Self::island_clicked))
+                    .on_aux_click(cx.listener(Self::island_aux_clicked))
             })
             .children(expanded)
             .children(collapsed)

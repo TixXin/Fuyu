@@ -6,7 +6,7 @@ use app_shell_core::{
         banner::{Banner, Closed},
         lane::Lane,
     },
-    bar::lanes::Side,
+    bar::{gestures::Gesture, lanes::Side},
 };
 use gpui::{AnyElement, App, Pixels, SharedString, Size, Window};
 
@@ -97,6 +97,8 @@ pub trait Host {
     fn told(&self, deed: Deed, cx: &mut App);
 
     fn banner_read(&self, _plugin: &str, _id: &str, _read: bool, _cx: &mut App) {}
+
+    fn bar_gesture(&self, _gesture: &Gesture, _cx: &mut App) {}
 
     fn files_dropped(&self, _page: Option<SharedString>, _paths: Vec<PathBuf>, _cx: &mut App) {}
 }

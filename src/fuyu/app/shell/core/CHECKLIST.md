@@ -671,7 +671,7 @@
 
 ### 悬停卡、手势、竖条、拖边和触感
 
-规则都在 `shell/core`；画到界面上还没做，等悬停卡的接口（归 `sdk/`）和拖边的界面。
+规则都在 `shell/core`。收起条的双击、中键、滚轮已经接到界面（`shell/ui::tests::gestures`）；悬停卡等 `sdk/` 的接口，竖条和拖边的界面还没做。
 
 - `hover-card-placement.test.mjs` 6 条 → `place::tests::card` 6 条
 - `hover-preview.test.mjs` 7 条 → `bar::tests::peek`。旧版按名字猜一条属于「音乐」还是「待办」，新版每个插件自己交一张卡，先后按插件排，官方和第三方一样；没有卡时显示时钟还是小结只留了选项，内容由主程序填
