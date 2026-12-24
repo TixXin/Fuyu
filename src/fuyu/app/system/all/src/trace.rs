@@ -10,6 +10,7 @@ pub(crate) fn tracer(kernel: &Kernel) -> Tracer {
         let (did, what) = match trace.what {
             What::OtherSecret => (Did::OtherSecret, detail),
             What::Lent => (Did::Lent, detail),
+            What::Notifications => (Did::Notifications, detail),
             What::Clipboard => (Did::Clipboard, detail),
             What::Program => (Did::Program, detail),
             What::OutsideFile => Did::outside(detail),

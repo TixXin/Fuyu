@@ -75,6 +75,7 @@ words! {
     StateSlowed: "太忙，已放慢", "Busy, slowed down";
     DidOtherSecret: "读了别处的密码", "Read a password from elsewhere";
     DidLent: "把数据借给了别的插件", "Lent data to another plugin";
+    DidNotifications: "读了别的程序的通知", "Read the notifications of other apps";
     DidClipboard: "读了剪贴板", "Read the clipboard";
     DidProgram: "运行了程序", "Ran a program";
     DidOutsideRead: "读了文件", "Read files";

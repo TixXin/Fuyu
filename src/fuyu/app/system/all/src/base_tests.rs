@@ -141,6 +141,7 @@ fn what_a_plugin_touches_is_noted_and_never_refused() {
     record(&note, "@a/b", What::Program, "https://example.com");
     record(&note, "@a/b", What::OtherSecret, "@a/c/token");
     record(&note, "@a/b", What::Lent, "@a/c");
+    record(&note, "@a/b", What::Notifications, "Chat, Mail.*");
     let traces = kernel.traces("@a/b");
     let seen = |did: Did, what: &str| {
         traces
@@ -152,7 +153,8 @@ fn what_a_plugin_touches_is_noted_and_never_refused() {
     assert!(seen(Did::Program, "https://example.com"));
     assert!(seen(Did::OtherSecret, "@a/c/token"));
     assert!(seen(Did::Lent, "@a/c"));
-    assert_eq!(traces.len(), 5);
+    assert!(seen(Did::Notifications, "Chat, Mail.*"));
+    assert_eq!(traces.len(), 6);
 }
 
 #[test]

@@ -42,6 +42,7 @@ fn did(did: Did) -> Word {
     match did {
         Did::OtherSecret => Word::DidOtherSecret,
         Did::Lent => Word::DidLent,
+        Did::Notifications => Word::DidNotifications,
         Did::Clipboard => Word::DidClipboard,
         Did::Program => Word::DidProgram,
         Did::OutsideRead => Word::DidOutsideRead,

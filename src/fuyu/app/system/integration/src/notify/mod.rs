@@ -115,7 +115,7 @@ impl Notifications {
                 let _ = out.send(&Notices::default());
                 return Ok(nothing_to_end());
             };
-            record(&tracer, &plugin, What::Program, noted(&wanted.from));
+            record(&tracer, &plugin, What::Notifications, noted(&wanted.from));
             Ok(others.watch(wanted.from, out))
         })
     }
@@ -143,7 +143,7 @@ fn noted(rules: &[Rule]) -> String {
     if rules.len() > NAMES_NOTED {
         line.push_str(&format!(" +{}", rules.len() - NAMES_NOTED));
     }
-    format!("notifications of {line}")
+    line
 }
 
 fn not_too_many(count: usize) -> Result<()> {

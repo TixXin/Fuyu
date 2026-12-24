@@ -8,6 +8,7 @@ pub enum What {
     OutsideFile,
     Domain,
     Lent,
+    Notifications,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

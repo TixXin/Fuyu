@@ -354,8 +354,8 @@ fn who_starts_to_read_whose_notifications_is_noted_once_without_their_texts() {
     notifications.others.as_ref().unwrap().look();
     let expected = Trace {
         plugin: "@a/b".into(),
-        what: What::Program,
-        detail: "notifications of Chat, Mail.*, *bank*".into(),
+        what: What::Notifications,
+        detail: "Chat, Mail.*, *bank*".into(),
     };
     assert_eq!(*traces.lock().unwrap(), [expected]);
     rules.resize(NAMES_NOTED + 5, Rule::Name("x".into()));

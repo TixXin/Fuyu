@@ -25,6 +25,7 @@ pub enum Did {
     OutsideDelete,
     Domain,
     Approval,
+    Notifications,
 }
 
 impl Did {
