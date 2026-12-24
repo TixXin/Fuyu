@@ -208,7 +208,9 @@ impl Net {
 
 impl Inner {
     fn route(&self, owner: &str, url: &Url, connect: Duration) -> Result<reqwest::Client> {
-        let may_be_local = lock(&self.reach).clone().may_be_local(owner, url);
+        let reach = lock(&self.reach).clone();
+        let may_be_local = reach.may_be_local(owner, url);
+        reach.listed(owner, url, may_be_local)?;
         if !may_be_local {
             guard::check(url)?;
         }

@@ -23,12 +23,30 @@ pub struct Local {
     pub own_ports: Arc<dyn Fn() -> Vec<u16> + Send + Sync>,
 }
 
+pub type Hosts = Arc<dyn Fn(&str) -> Vec<String> + Send + Sync>;
+
 #[derive(Clone, Default)]
 pub struct Reach {
+    pub hosts: Option<Hosts>,
     pub local: Option<Local>,
 }
 
 impl Reach {
+    pub(crate) fn listed(&self, owner: &str, url: &Url, may_be_local: bool) -> Result<()> {
+        let host = bare_host(url).unwrap_or_default();
+        if owner.is_empty() || (may_be_local && points_inside(host)) {
+            return Ok(());
+        }
+        let listed = self
+            .hosts
+            .as_ref()
+            .is_some_and(|hosts| hosts(owner).iter().any(|entry| covers(entry, host)));
+        if !listed {
+            return Err(Error::invalid("this host is not in the plugin's list"));
+        }
+        Ok(())
+    }
+
     pub(crate) fn may_be_local(&self, owner: &str, url: &Url) -> bool {
         let Some(local) = &self.local else {
             return false;
@@ -43,24 +61,43 @@ impl Reach {
     }
 }
 
+fn bare_host(url: &Url) -> Option<&str> {
+    url.host_str().map(|host| {
+        host.trim_start_matches('[')
+            .trim_end_matches(']')
+            .trim_end_matches('.')
+    })
+}
+
+fn covers(entry: &str, host: &str) -> bool {
+    let entry = entry.trim().trim_end_matches('.').to_ascii_lowercase();
+    if entry == "*" {
+        return !host.is_empty();
+    }
+    match entry.strip_prefix("*.") {
+        Some(domain) if host.parse::<IpAddr>().is_err() => host
+            .strip_suffix(domain)
+            .is_some_and(|under| under.is_empty() || under.ends_with('.')),
+        Some(_) => false,
+        None => entry.trim_start_matches('[').trim_end_matches(']') == host,
+    }
+}
+
+fn points_inside(host: &str) -> bool {
+    host.parse::<IpAddr>()
+        .map_or_else(|_| is_local_name(host), is_local)
+}
+
 pub(crate) fn check(url: &Url) -> Result<()> {
     let refused =
         || Error::invalid("addresses on this computer and the local network are not requested");
-    let host = url.host_str().ok_or_else(refused)?;
-    let host = host
-        .trim_start_matches('[')
-        .trim_end_matches(']')
-        .trim_end_matches('.');
-    let local = match host.parse::<IpAddr>() {
-        Ok(address) => is_local(address),
-        Err(_) => {
-            let port = url.port_or_known_default().unwrap_or_default();
-            is_local_name(host)
-                || (host, port)
-                    .to_socket_addrs()
-                    .is_ok_and(|mut found| found.any(|address| is_local(address.ip())))
-        }
-    };
+    let host = bare_host(url).ok_or_else(refused)?;
+    let port = url.port_or_known_default().unwrap_or_default();
+    let local = points_inside(host)
+        || (host.parse::<IpAddr>().is_err()
+            && (host, port)
+                .to_socket_addrs()
+                .is_ok_and(|mut found| found.any(|address| is_local(address.ip()))));
     if local { Err(refused()) } else { Ok(()) }
 }
 

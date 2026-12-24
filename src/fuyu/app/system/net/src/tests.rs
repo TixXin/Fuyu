@@ -100,12 +100,20 @@ fn net(dir: &TestDir) -> Net {
     net
 }
 
+fn any_public() -> Reach {
+    Reach {
+        hosts: Some(Arc::new(|_| vec!["*".into()])),
+        local: None,
+    }
+}
+
 fn local_allowed(own: Vec<u16>) -> Reach {
     Reach {
         local: Some(Local {
             allows: Arc::new(|_| true),
             own_ports: Arc::new(move || own.clone()),
         }),
+        ..any_public()
     }
 }
 
@@ -486,7 +494,7 @@ fn port_of(address: &str) -> u16 {
 fn this_computer_and_the_local_network_are_refused_unless_granted() {
     let dir = TestDir::new("net-local");
     let net = net(&dir);
-    net.set_reach(Reach::default());
+    net.set_reach(any_public());
     let (server, heads) = counted("200 OK", String::new());
     let port = port_of(&server);
     for host in [
@@ -515,7 +523,7 @@ fn this_computer_and_the_local_network_are_refused_unless_granted() {
 fn a_public_address_still_goes_through_a_local_proxy() {
     let dir = TestDir::new("net-proxy-local");
     let net = net(&dir);
-    net.set_reach(Reach::default());
+    net.set_reach(any_public());
     let (proxy, heads) = counted("200 OK", String::new());
     net.set_proxy(ProxySettings::Manual {
         url: proxy.replace("127.0.0.1", "localhost"),
@@ -627,4 +635,52 @@ fn addresses_are_told_apart_by_where_they_lead() {
     for address in public {
         assert!(!guard::is_local(address.parse().unwrap()), "{address}");
     }
+}
+
+#[test]
+fn a_plugin_reaches_only_the_hosts_it_lists() {
+    let listed = |entries: &[&str], url: &str| {
+        let entries: Vec<String> = entries.iter().map(ToString::to_string).collect();
+        let reach = Reach {
+            hosts: Some(Arc::new(move |_| entries.clone())),
+            local: None,
+        };
+        reach
+            .listed("@a/b", &reqwest::Url::parse(url).unwrap(), false)
+            .is_ok()
+    };
+    assert!(listed(&["api.github.com"], "https://API.github.com./x"));
+    assert!(!listed(&["api.github.com"], "https://github.com/x"));
+    assert!(!listed(
+        &["api.github.com"],
+        "https://api.github.com.evil.example/x"
+    ));
+    assert!(listed(&["*.example.com"], "https://example.com/"));
+    assert!(listed(&["*.example.com"], "https://a.b.example.com/"));
+    assert!(!listed(&["*.example.com"], "https://badexample.com/"));
+    assert!(!listed(&["*.51.7"], "https://198.51.51.7/"));
+    assert!(listed(&["198.51.100.7"], "http://198.51.100.7/"));
+    assert!(listed(&["*"], "https://anywhere.example/"));
+    assert!(!listed(&[], "https://anywhere.example/"));
+}
+
+#[test]
+fn without_a_host_list_nothing_is_requested_and_a_redirect_cannot_leave_it() {
+    let dir = TestDir::new("net-hosts");
+    let net = net(&dir);
+    net.set_reach(Reach::default());
+    let (result, _) = ask(&net, get("http://198.51.100.7/a".into()));
+    assert_eq!(result.unwrap_err().code, Code::Invalid);
+
+    let (server, heads) = counted(
+        "302 Found",
+        "Location: http://198.51.100.7/elsewhere\r\n".into(),
+    );
+    net.set_reach(Reach {
+        hosts: None,
+        ..local_allowed(Vec::new())
+    });
+    let (result, _) = ask(&net, get(format!("{server}/start")));
+    assert!(result.unwrap_err().message.contains("list"));
+    assert_eq!(heads.lock().unwrap().len(), 1);
 }
