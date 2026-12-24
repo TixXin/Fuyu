@@ -1,0 +1,52 @@
+use std::{fs, path::{Path, PathBuf}};
+
+const SHARED: [&str; 2] = ["popup", "theme"];
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn read(path: &Path) -> String {
+    fs::read_to_string(path).unwrap_or_default()
+}
+
+fn components() -> Vec<String> {
+    let mut names: Vec<_> = fs::read_dir(root().join("src"))
+        .expect("the sources can be listed")
+        .map(|entry| entry.expect("the entry can be read"))
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| !SHARED.contains(&name.as_str()))
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn every_component_has_a_type_a_drawing_a_preview_tests_and_a_description() {
+    let gallery = root().join("examples/gallery/pages");
+    let index = read(&gallery.join("mod.rs"));
+    let readme = read(&root().join("README.md"));
+    let library = read(&root().join("src/lib.rs"));
+    let mut missing = Vec::new();
+    for name in components() {
+        let source = read(&root().join("src").join(&name).join("mod.rs"));
+        let tests = read(&root().join("src").join(&name).join("tests.rs"));
+        let checks = [
+            ("a public type", source.contains("pub struct ") && library.contains(&format!("pub mod {name};"))),
+            ("a drawing", source.contains("impl Render for ") || source.contains("impl RenderOnce for ")),
+            ("a preview page", gallery.join(format!("{name}.rs")).is_file() && index.contains(&format!("page(\"{name}\", {name}::states"))),
+            ("tests", tests.contains("test]")),
+            ("a description in README.md", readme.contains(&format!("| `{name}` |"))),
+        ];
+        missing.extend(checks.into_iter().filter(|(_, there)| !there).map(|(what, _)| format!("{name} has no {what}")));
+    }
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
+}
+
+#[test]
+fn the_first_seventeen_are_here() {
+    let wanted = ["badge", "button", "choice", "empty", "form", "icon", "input", "list", "metric", "progress", "select", "slider", "stack", "tabs", "text", "time_text", "toggle"];
+    let there = components();
+    assert!(wanted.iter().all(|name| there.iter().any(|one| one == name)), "{there:?}");
+}

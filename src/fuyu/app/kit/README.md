@@ -1,0 +1,55 @@
+# 界面组件
+
+所有界面用的基础件和主题值，只认识 GPUI，不认识插件、核心和 `sdk/view`。把插件的界面描述变成这些组件的是 `app/render`。画法的规矩见 [组件清单](../../../../docs/architecture/rust-rewrite/view-components.md)。
+
+## 怎么用
+
+- 程序启动时调一次 `install(Theme::new(&Spec { … }), cx)`，换外观、皮肤、语言、字号时再调一次。
+- 每个窗口最外面包一层 `stage(theme, …)`，Tab 键和字体从这里来。窗口里某一块要用另一套颜色，包 `scope(theme, …)`。
+- 颜色、圆角、间距、动效时长只从 `Theme` 拿。别处不写颜色值和毫秒数，`pnpm check` 会查。
+- 图标写 lucide 的名字，全部都在 `app/assets/icons/lucide.tsv` 里；不认识的名字画成虚线框。
+- 收到的回调都在主线程上，里面不做慢活。
+
+`Button`、`Text` 这类每次重画都新建；`Input`、`Form`、`List` 自己记着光标、草稿、滚动位置，用 `cx.new` 建一次，以后只调 `respec`。
+
+## 组件
+
+| 名字 | 做什么 | 要知道的 |
+|---|---|---|
+| `stack` | 横排、竖排、折叠段、能整块点的卡片 | `narrow(280)`：比 280 窄就从横排变竖排 |
+| `text` | 一段文字，可以分成几截，有加粗、标亮、链接 | `lines(3)` 超出就省略，再加 `expands` 才有「展开」 |
+| `time_text` | 倒计时、正计时、几点、多久以前 | 自己走字，不用每秒重画外面；停着的用 `Clock::Held` |
+| `icon` | 图标、表情、图片、文件类型、色块 | 单独出现、又有意思的，用 `name` 起个名字给读屏 |
+| `badge` | 小标签、数字、小点、快捷键 | 数字超过 99 写成 99+ |
+| `empty` | 没内容、没搜到、加载中、出错、没权限 | 标题留空就用现成的话；`rows(3)` 画三行骨架 |
+| `button` | 按钮、只有图标的按钮 | `confirm` 要再点一次；连点两下只算一次，除非 `repeats` |
+| `toggle` | 开关 | 整行能点；`bare` 只画开关本身 |
+| `choice` | 几个里选一个或几个 | 选项多于六七个就换 `select` |
+| `select` | 下拉选择 | `search(true)` 在里面加搜索框；打字也能跳到对应的项 |
+| `slider` | 滑条 | 拖的时候走 `on_move`，松手才走 `on_change`；能滚动的页面里关掉 `wheel` |
+| `input` | 一行输入：文字、数字、时间、密码 | 拼音没选完不算输入；失焦、停手或回车才发，由 `send` 定 |
+| `form` | 一组设置项，带搜索、改过的标记、恢复默认 | 给了 `default` 才有标记；正在打字的那一格不会被新值盖掉 |
+| `list` | 长列表，能分组、展开、单选 | 只画看得见的；缺行时发 `ListEvent::Need(范围)`，用 `put_rows` 交回来 |
+| `tabs` | 标签页 | 放不下的收进「…」，选中的那个总看得见 |
+| `metric` | 一个大数字，带单位、说明、涨跌 | 放不下时单位和涨跌先换行，再放不下才省略 |
+| `progress` | 条、圈、格子 | 不知道多久用 `Amount::Unknown`；按时间走的用 `Amount::Span`，不用一直喂数 |
+
+## 预览程序
+
+在 `src/fuyu/app` 里：
+
+```powershell
+pnpm heavy -- cargo run -p app-kit --example gallery -- button
+```
+
+开一个窗口，左边选组件，上面换深浅、皮肤、语言、字号和宽度。不写组件名就从第一个开始。
+
+```powershell
+pnpm heavy -- cargo run -p app-kit --example gallery -- --shoot <文件夹> button form
+```
+
+不开看得见的窗口，把组件的各种状态画成图片，四列分别是：深色中文、浅色英文、纯黑窄栏英文、浅色窄栏中文大字。不写组件名就全画。改了组件先看图，再提交。
+
+## 加一个组件
+
+在 `src/<名字>/` 放 `mod.rs`（类型和画法）和 `tests.rs`，在 `examples/gallery/pages/<名字>.rs` 写假数据和各种状态，在上面的表里加一行。少一样 `tests/complete.rs` 就报错。
