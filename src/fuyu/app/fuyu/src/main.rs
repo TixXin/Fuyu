@@ -99,6 +99,7 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
         log::logger().flush();
         return ExitCode::SUCCESS;
     };
+    log::info!("opening as {mood:?}");
     match sandbox() {
         Ok(sandbox) => app::run(Boot { begun, mood, lang, asks, turn, sandbox, events, inbox }),
         Err(error) => log::error!("Fuyu does not know where it is: {error}"),

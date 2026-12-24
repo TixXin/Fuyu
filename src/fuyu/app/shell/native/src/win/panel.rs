@@ -17,11 +17,12 @@ use windows::Win32::{
     },
 };
 
-use super::{glass::Glass, order, screens::PLAIN_DPI};
+use super::{fullscreen, glass::Glass, order, screens::PLAIN_DPI};
 use crate::{
     panel::{Kind, Moment, Tint, Told},
     rules::{
         focus::{Borrowed, Reason},
+        fullscreen::Fullscreen,
         topmost::{Guard, Note, Now},
     },
     screen::{Pixels, Point},
@@ -296,6 +297,11 @@ impl Panel {
         let done = order::set_topmost(self.0.0.window, on);
         self.0.0.glass_follows();
         done
+    }
+
+    #[must_use]
+    pub fn fullscreen(&self, never: &[String], before: Fullscreen) -> Fullscreen {
+        if self.alive() { fullscreen::look(self.0.0.window, never, before) } else { before }
     }
 
     pub fn hold_top(&self, rest: bool, over_top_bar: bool, at: Duration) -> Option<Note> {

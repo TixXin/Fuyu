@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use app_shell_native::{Kind, Outline, Panel, Pixels as Area, Point as Spot, Reason, Screen, Signals, Told, screens};
+use app_shell_native::{Fullscreen, Kind, Outline, Panel, Pixels as Area, Point as Spot, Reason, Screen, Signals, Told, screens};
 use gpui::{
     App, AppContext, Bounds, Context, Entity, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, black, div, point, px, size, white,
@@ -32,6 +32,7 @@ pub struct Island {
     share: f32,
     from: f32,
     moved: Option<Instant>,
+    full: Fullscreen,
 }
 
 pub fn options() -> WindowOptions {
@@ -85,7 +86,7 @@ impl Island {
     pub fn new(signals: Signals, told: Told, mood: Mood, lang: Lang, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let typed = cx.new(|cx| InputState::new(window, cx).placeholder(Word::TypeHere.text(lang)));
         let panel = Panel::adopt(window, Kind::Island, told).inspect_err(|error| log::error!("the island window cannot be looked after: {error}")).ok();
-        let island = Self { panel, signals, typed, lang, mood, open: false, share: 0.0, from: 0.0, moved: None };
+        let island = Self { panel, signals, typed, lang, mood, open: false, share: 0.0, from: 0.0, moved: None, full: Fullscreen::default() };
         island.sit();
         island.cut();
         if let Some(panel) = &island.panel {
@@ -110,10 +111,15 @@ impl Island {
         }
     }
 
-    pub fn hold_top(&self, at: Duration) {
+    pub fn look_around(&mut self, at: Duration) {
         if let Some(panel) = &self.panel {
+            let full = panel.fullscreen(&[], self.full);
+            if full != self.full {
+                log::info!("full screen: {full:?}");
+                self.full = full;
+            }
             panel.soon(move |panel| {
-                if let Some(note) = panel.hold_top(false, false, at) {
+                if let Some(note) = panel.hold_top(full.here, false, at) {
                     log::info!("staying on top: {note:?}");
                 }
             });

@@ -35,7 +35,7 @@ pub(super) fn frame(window: HWND) -> Option<Pixels> {
     unsafe { GetWindowRect(window, &mut area) }.ok().map(|()| area.into())
 }
 
-fn is_topmost(window: HWND) -> bool {
+pub(super) fn is_topmost(window: HWND) -> bool {
     style(window).contains(WS_EX_TOPMOST)
 }
 
@@ -52,24 +52,24 @@ fn above(window: HWND) -> Vec<HWND> {
     std::iter::successors(Some(window), |at| unsafe { GetWindow(*at, GW_HWNDPREV) }.ok().filter(|found| !found.is_invalid())).skip(1).take(LOOK_ABOVE).collect()
 }
 
-fn owner_process(window: HWND) -> u32 {
+pub(super) fn owner_process(window: HWND) -> u32 {
     let mut process = 0;
     unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
     process
 }
 
-fn class(window: HWND) -> String {
+pub(super) fn class(window: HWND) -> String {
     let mut name = [0u16; 256];
     let length = unsafe { GetClassNameW(window, &mut name) };
     String::from_utf16_lossy(&name[..usize::try_from(length).unwrap_or(0)])
 }
 
-fn is_cloaked(window: HWND) -> bool {
+pub(super) fn is_cloaked(window: HWND) -> bool {
     let mut cloaked = 0u32;
     unsafe { DwmGetWindowAttribute(window, DWMWA_CLOAKED, (&raw mut cloaked).cast(), size_of::<u32>() as u32) }.is_ok() && cloaked != 0
 }
 
-fn screen_of(window: HWND) -> Option<(Pixels, Pixels)> {
+pub(super) fn screen_of(window: HWND) -> Option<(Pixels, Pixels)> {
     let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     unsafe { GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mut info) }.as_bool().then(|| (info.rcMonitor.into(), info.rcWork.into()))
 }

@@ -15,6 +15,7 @@ use objc2_foundation::{NSNotificationCenter, NSOperationQueue, NSPoint, NSRect, 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use super::{
+    fullscreen,
     glass::Glass,
     screens::{cursor, from_system, ground, left_button_down},
     signals::{Ears, Watch},
@@ -24,6 +25,7 @@ use crate::{
     panel::{Kind, Moment, Tint, Told},
     rules::{
         focus::{Borrowed, Reason},
+        fullscreen::Fullscreen,
         topmost::Note,
     },
     screen::{Pixels, Point},
@@ -212,6 +214,11 @@ impl Panel {
     pub fn topmost(&self, on: bool) -> bool {
         self.0.inner.window.setLevel(if on { self.0.level } else { 0 });
         true
+    }
+
+    #[must_use]
+    pub fn fullscreen(&self, _never: &[String], before: Fullscreen) -> Fullscreen {
+        if self.alive() { fullscreen::look(self.frame(), before) } else { before }
     }
 
     pub fn hold_top(&self, _rest: bool, _over_top_bar: bool, _at: Duration) -> Option<Note> {

@@ -1,3 +1,4 @@
+mod fullscreen;
 mod glass;
 mod order;
 mod panel;

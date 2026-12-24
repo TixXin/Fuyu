@@ -44,11 +44,16 @@ impl Pixels {
         (!shared.is_empty()).then_some(shared)
     }
 
-    fn shared_area(&self, other: &Self) -> i64 {
+    pub(crate) fn shared_area(&self, other: &Self) -> i64 {
         self.overlap(other).map_or(0, |shared| i64::from(shared.width()) * i64::from(shared.height()))
     }
 
-    fn distance(&self, at: Point) -> i64 {
+    #[must_use]
+    pub(crate) fn middle(&self) -> Point {
+        Point { x: self.left + self.width() / 2, y: self.top + self.height() / 2 }
+    }
+
+    pub(crate) fn distance(&self, at: Point) -> i64 {
         let across = i64::from((self.left - at.x).max(at.x - self.right + 1).max(0));
         let down = i64::from((self.top - at.y).max(at.y - self.bottom + 1).max(0));
         across * across + down * down
@@ -79,7 +84,7 @@ pub fn nearest(screens: &[Screen], spot: Spot) -> Option<&Screen> {
             .iter()
             .filter(|screen| screen.area.shared_area(&area) > 0)
             .max_by_key(|screen| screen.area.shared_area(&area))
-            .or_else(|| nearest(screens, Spot::At(Point { x: area.left + area.width() / 2, y: area.top + area.height() / 2 }))),
+            .or_else(|| nearest(screens, Spot::At(area.middle()))),
     }
 }
 

@@ -22,7 +22,7 @@ use crate::{
     words::Lang,
 };
 
-const LOOK_AT_THE_TOP: Duration = Duration::from_millis(500);
+const LOOK_AROUND: Duration = Duration::from_millis(800);
 
 #[derive(Debug)]
 pub enum Event {
@@ -138,8 +138,8 @@ async fn run_desk(boot: Boot, restart: Rc<Cell<bool>>, cx: &mut AsyncApp) -> Res
     let desk = Desk { island, sandbox, restart, _tray: tray };
     cx.spawn(async move |cx| {
         loop {
-            cx.background_executor().timer(LOOK_AT_THE_TOP).await;
-            if island.update(cx, |island, _, _| island.hold_top(begun.elapsed())).is_err() {
+            cx.background_executor().timer(LOOK_AROUND).await;
+            if island.update(cx, |island, _, _| island.look_around(begun.elapsed())).is_err() {
                 return;
             }
         }
