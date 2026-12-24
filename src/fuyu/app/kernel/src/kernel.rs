@@ -144,6 +144,7 @@ impl Kernel {
             trail,
             records: AtomicBool::new(false),
             ports: Mutex::default(),
+            shown: Mutex::default(),
             hunting: tokio::sync::Mutex::default(),
             systems: Mutex::new(Systems::default()),
             book: Mutex::new(Book {
@@ -659,6 +660,12 @@ impl Kernel {
     }
 
     pub fn visible(&self, plugin: &str, surface: Surface, visible: bool) {
+        let shown = (Arc::from(plugin), surface.clone());
+        if visible {
+            lock(&self.0.shown).insert(shown);
+        } else {
+            lock(&self.0.shown).remove(&shown);
+        }
         self.0.send(plugin, Msg::Visible { surface, visible });
     }
 

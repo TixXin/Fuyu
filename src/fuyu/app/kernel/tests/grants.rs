@@ -11,6 +11,7 @@ use std::{
 
 use app_kernel::{Allowed, Patience, Status, Which, Why};
 use fake::{World, lock, quiet};
+use fuyu_api::{Point, Surface};
 
 const ID: &str = "@a/one";
 const OLD: &str = "hosts = [\"a.com\"]\nopen_schemes = [\"ms-settings\"]\nfolders = [\"~/one\"]\ndatabases = [\"{config}/x/state.db\"]";
@@ -138,4 +139,19 @@ async fn a_change_does_not_wake_a_plugin_that_is_off() {
         })
     );
     assert_eq!(world.fakes.running(ID), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn it_is_known_whose_settings_page_is_shown() {
+    let world = world().await;
+    let grants = world.kernel.grants();
+    let page = Surface::new(Point::Settings, "s");
+    world
+        .kernel
+        .visible(ID, Surface::new(Point::IslandPage, "p"), true);
+    assert!(!grants.settings_shown(ID));
+    world.kernel.visible(ID, page.clone(), true);
+    assert!(grants.settings_shown(ID) && !grants.settings_shown("@a/two"));
+    world.kernel.visible(ID, page, false);
+    assert!(!grants.settings_shown(ID));
 }

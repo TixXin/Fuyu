@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, Weak},
 };
 
-use fuyu_api::Manifest;
+use fuyu_api::{Manifest, Point};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -98,6 +98,14 @@ impl Grants {
 
     pub fn databases(&self, plugin: &str) -> Vec<PathBuf> {
         paths(&self.of(plugin).databases)
+    }
+
+    pub fn settings_shown(&self, plugin: &str) -> bool {
+        self.0.upgrade().is_some_and(|shared| {
+            let shown = lock(&shared.shown);
+            let mut own = shown.iter().filter(|(owner, _)| **owner == *plugin);
+            own.any(|(_, surface)| surface.point == Point::Settings)
+        })
     }
 
     pub fn open_schemes(&self, plugin: &str) -> Vec<String> {
