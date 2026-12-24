@@ -310,6 +310,15 @@ dependencies = [
 [[package]]
 name = "app-shell-settings"
 version = "0.1.0"
+dependencies = [
+ "app-kernel",
+ "app-kit",
+ "app-shell-ui",
+ "fuyu-api",
+ "gpui",
+ "gpui_platform",
+ "serde_json",
+]
 
 [[package]]
 name = "app-shell-ui"
