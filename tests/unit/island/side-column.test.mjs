@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { layoutSideColumn, sideBubbleTop, sideColumnTarget, SIDE_COLUMN_MAX_HEIGHT } from "../../../src/desktop/ui/windows/island/sideColumn.ts";
+import { layoutSideColumn, sideBubbleTop, sideColumnFor, sideColumnTarget, SIDE_COLUMN_MAX_HEIGHT } from "../../../src/desktop/ui/windows/island/sideColumn.ts";
 
 const rows = (count, height = 28) => Array.from({ length: count }, (_, index) => ({ id: `row-${index}`, height }));
 
@@ -57,4 +57,11 @@ test("the side height follows the panel, a custom value or the content", () => {
   assert.equal(sideColumnTarget({ ...base, mode: "panel" }), Math.round((360 * 0.91) / 0.89));
   assert.equal(sideColumnTarget({ ...base, mode: "custom" }), Math.round(400 / 0.89));
   assert.equal(sideColumnTarget({ ...base, mode: "content" }), null);
+});
+
+test("the side column as tall as the panel follows the shared Home size", () => {
+  const settings = { sideHeightMode: "panel", sideHeight: 320, expandedScale: 1, collapsedScale: 1, panelWidth: 800, maxPanelHeight: 320, pageSizes: { "panel:fuyu": { width: 900, height: 460 } } };
+  assert.equal(sideColumnFor({ ...settings, sharePageSize: true }), 460);
+  assert.equal(sideColumnFor({ ...settings, sharePageSize: false }), 320);
+  assert.equal(sideColumnFor({ ...settings, sharePageSize: true, sideHeightMode: "content" }), null);
 });

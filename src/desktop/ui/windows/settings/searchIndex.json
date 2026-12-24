@@ -1823,12 +1823,12 @@
       "zh-CN": {
         "group": "展开的面板",
         "title": "所有页面跟随首页尺寸",
-        "description": "拖动首页或任一普通页面的边缘，所有页面一起调整宽高。通知弹窗保持独立。关闭后，各页恢复原先保存的尺寸。"
+        "description": "打开后，首页、内置页和插件页共用一个宽和高：用下面的滑块调，或在岛上拖任何一页的边，所有页面一起变，以前单独调过的页也一样，不用一页页调。弹出的提醒和侧边翼有自己的尺寸，不跟着变。关闭后，各页恢复原先保存的尺寸。"
       },
       "en": {
         "group": "Expanded panel",
         "title": "Use the Home size for all pages",
-        "description": "Drag the edge of Home or any regular page to resize all pages together. Notification popups keep their own size. Turn this off to restore individual page sizes."
+        "description": "When on, Home, built-in pages and plugin pages share one width and height: use the sliders below or drag the edge of any page on the island, and every page changes together, including pages you resized before. Popups and the side docks keep their own size. Turn this off to restore individual page sizes."
       }
     },
     {

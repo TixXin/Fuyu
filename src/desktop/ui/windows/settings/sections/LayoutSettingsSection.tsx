@@ -62,6 +62,7 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
   const offTaskbar = onTaskbar ? position.notOnTaskbar : undefined;
   const maxFixed = Math.max(settings.collapsedFixedWidth, maxCollapsedBarWidth(settings.collapsedScale));
   const panel = panelSizeForSettings(settings);
+  const ownSizes = settings.sharePageSize ? 0 : Object.keys(settings.pageSizes).length;
   const resizePanel = (width: number, height: number) => {
     if (settings.sharePageSize) {
       change({ ...settings, pageSizes: withPageSize(settings.pageSizes, FUYU_PAGE_ID, { width, height }) }, true);
@@ -199,6 +200,7 @@ export function SizeSettingsSection(props: LayoutSectionProps) {
         <SettingsSliderRow
           title={text.panelWidth}
           hint={settings.sharePageSize ? undefined : text.panelSizeHint}
+          description={ownSizes > 0 ? text.ownPageSizes(ownSizes) : undefined}
           value={panel.width}
           min={MIN_PANEL_WIDTH}
           max={Math.max(panel.width, maxPanelWidthFor(settings.expandedScale))}

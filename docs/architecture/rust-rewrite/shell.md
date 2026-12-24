@@ -215,7 +215,7 @@ last_reviewed: 2026-12-23
 
 | 情形 | 表现 |
 |---|---|
-| 平常 | 宽都是 `panelWidth`；高是 `maxPanelHeight`，下面几页各有自己的默认高（`maxPanelHeight` 是 320 时）：Agent（`agents`）427、`clipboard` 508、`todo` 381、`calendar` 395、`@fuyu/github-issues` 412、`@fuyu/system-monitor` 410、`@fuyu/stock` 382，`maxPanelHeight` 改多少它们就跟着加减多少，夹在 240–4320。内容多了在页里滚；单独拖过的页记自己的尺寸；`sharePageSize` 开着时所有页都用首页的尺寸 |
+| 平常 | 宽都是 `panelWidth`；高是 `maxPanelHeight`，下面几页各有自己的默认高（`maxPanelHeight` 是 320 时）：Agent（`agents`）427、`clipboard` 508、`todo` 381、`calendar` 395、`@fuyu/github-issues` 412、`@fuyu/system-monitor` 410、`@fuyu/stock` 382，`maxPanelHeight` 改多少它们就跟着加减多少，夹在 240–4320。内容多了在页里滚；单独拖过的页记自己的尺寸；`sharePageSize` 开着时所有页（内置页和插件页，单独调过的也算）都用首页的尺寸，侧边高度选「同面板」时也用它 |
 | 收起条放不下 | 收进「+N」小面板；关掉 `collapsedOverflowMore` 就直接不显示 |
 | 条上没内容 | 默认只有状态灯；没内容的项目不占位 |
 | 插件休眠 | 先显示加载中，好了再换上 |

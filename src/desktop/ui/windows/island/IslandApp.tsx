@@ -50,7 +50,7 @@ import { useIslandLayerNotice } from "./useIslandLayerNotice";
 import { useSpaceSwitch } from "./useSpaceSwitch";
 import { useIslandNotice } from "./islandNotice";
 import { islandSideOf, useIslandEdge } from "./useIslandSide";
-import { sideColumnTarget } from "./sideColumn";
+import { sideColumnFor } from "./sideColumn";
 import { notifyIslandManualTuck } from "../../features/plugin-kernel/islandSurfaceDismiss";
 import { IslandRunners } from "./IslandRunners";
 import { islandMarginY } from "./islandForm";
@@ -295,7 +295,7 @@ export function IslandApp() {
     tuckHint: game.hideTuckStrip ? undefined : settings,
     isDetached: isPositionDetached || islandMarginY(settings, autoForm) > 0,
     side,
-    sideHeight: sideColumnTarget({ mode: settings.sideHeightMode, custom: settings.sideHeight, maxPanelHeight: settings.maxPanelHeight, expandedScale: settings.expandedScale, collapsedScale: settings.collapsedScale }),
+    sideHeight: sideColumnFor(settings),
     showTitle: settings.showTitle,
     showCollapsedText: barText,
     overflowMore: settings.collapsedOverflowMore,

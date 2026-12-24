@@ -59,7 +59,9 @@ test("when sharePageSize is enabled, regular pages read and write the Home panel
   assert.equal(pageSizeKey(shared, "agents"), "panel:fuyu");
   assert.equal(pageSizeKey({ sharePageSize: false }, "agents"), "agents");
   assert.deepEqual(islandPageSize(shared, "agents"), { width: 1051, height: 320 });
-  assert.deepEqual(islandPageSize(shared, "calendar"), { width: 1051, height: 320 });
+  for (const page of ["panel:fuyu", "calendar", "clipboard", "todo", "qq", "music", "@fuyu/stock", "@fuyu/system-monitor", "plugin:weather"]) {
+    assert.deepEqual(islandPageSize(shared, page), { width: 1051, height: 320 }, page);
+  }
   assert.deepEqual(panelSizeForSettings(shared), { width: 1051, height: 320 });
   assert.equal(widestPageWidth(shared), 1051);
   const restored = { ...saved, sharePageSize: false };

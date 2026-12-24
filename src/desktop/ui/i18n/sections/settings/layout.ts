@@ -66,6 +66,7 @@ export type SettingsLayoutText = {
   panelSizeHint: string;
   sharePageSize: string;
   sharePageSizeHint: string;
+  ownPageSizes: (count: number) => string;
   pageSizes: string;
   pageSizesHint: string;
   pageSizesReset: string;
@@ -170,7 +171,8 @@ export const zhCN: SettingsLayoutText = {
   collapsedResizeBadgeHint: "拖收起的岛的边缘时，在下方显示「宽度 +N」和档位名。",
   panelSizeHint: "所有页面默认都用这个宽度和基础高度（AI Agent、剪贴板、待办、日历及部分官方插件页会在此高度上按内容默认更高）。首页也跟着变：组件固定两行，面板更宽时多显示几列，窄到放不下 6 列时组件整体缩小。在岛上改过尺寸的页面记着自己的尺寸，不跟这两项，见下面。",
   sharePageSize: "所有页面跟随首页尺寸",
-  sharePageSizeHint: "拖动首页或任一普通页面的边缘，所有页面一起调整宽高。通知弹窗保持独立。关闭后，各页恢复原先保存的尺寸。",
+  sharePageSizeHint: "打开后，首页、内置页和插件页共用一个宽和高：用下面的滑块调，或在岛上拖任何一页的边，所有页面一起变，以前单独调过的页也一样，不用一页页调。弹出的提醒和侧边翼有自己的尺寸，不跟着变。关闭后，各页恢复原先保存的尺寸。",
+  ownPageSizes: (count) => `有 ${count} 个页面单独调过尺寸，不跟这里变。想一起调，打开上面的「所有页面跟随首页尺寸」。`,
   pageSizes: "各页面的尺寸",
   pageSizesHint: "在岛上改过尺寸的页面记着自己的尺寸，不跟上面的面板宽度和高度，都列在下面；恢复后回到默认。没有列出页面时，所有页面都用默认尺寸。",
   pageSizesReset: "全部恢复默认",
@@ -279,7 +281,8 @@ export const en: SettingsLayoutText = {
   collapsedResizeBadgeHint: "Shows \"Bar width +N\" and the step name below the collapsed island while you drag its edges.",
   panelSizeHint: "Pages use this width and base height by default (AI Agent, Clipboard, To-do, Calendar and some official plugin pages open taller by default relative to this height). The Home page follows too: two rows of widgets, more columns when the panel is wider, and smaller widgets when it is too narrow for 6 columns. Pages resized on the island keep their own size instead, listed below.",
   sharePageSize: "Use the Home size for all pages",
-  sharePageSizeHint: "Drag the edge of Home or any regular page to resize all pages together. Notification popups keep their own size. Turn this off to restore individual page sizes.",
+  sharePageSizeHint: "When on, Home, built-in pages and plugin pages share one width and height: use the sliders below or drag the edge of any page on the island, and every page changes together, including pages you resized before. Popups and the side docks keep their own size. Turn this off to restore individual page sizes.",
+  ownPageSizes: (count) => `${count} ${count === 1 ? "page has its" : "pages have their"} own size and won't follow this. To change them together, turn on \"Use the Home size for all pages\" above.`,
   pageSizes: "Page sizes",
   pageSizesHint: "Pages resized on the island keep their own size, ignoring the panel width and height above, and are listed below; reset them to go back to the defaults. With none listed, every page uses the defaults.",
   pageSizesReset: "Reset all",
