@@ -7,6 +7,41 @@ pub enum Lang {
     En,
 }
 
+impl Lang {
+    pub(crate) fn more_lines(self, count: usize) -> SharedString {
+        match self {
+            Self::Zh => format!("展开，还有 {count} 行").into(),
+            Self::En if count == 1 => "Show 1 more line".into(),
+            Self::En => format!("Show {count} more lines").into(),
+        }
+    }
+
+    pub(crate) fn unseen_lines(self, count: usize) -> SharedString {
+        match self {
+            Self::Zh => format!("太长了，还有 {count} 行没显示").into(),
+            Self::En if count == 1 => "Too long, 1 more line is not shown".into(),
+            Self::En => format!("Too long, {count} more lines are not shown").into(),
+        }
+    }
+}
+
+impl Lang {
+    pub(crate) fn same_lines(self, count: usize) -> SharedString {
+        match self {
+            Self::Zh => format!("{count} 行没有变").into(),
+            Self::En if count == 1 => "1 unchanged line".into(),
+            Self::En => format!("{count} unchanged lines").into(),
+        }
+    }
+
+    pub(crate) fn changed_lines(self, added: usize, removed: usize) -> SharedString {
+        match self {
+            Self::Zh => format!("加 {added} 行，删 {removed} 行").into(),
+            Self::En => format!("{added} added, {removed} removed").into(),
+        }
+    }
+}
+
 macro_rules! words {
     ($($name:ident: $zh:literal, $en:literal;)*) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +77,12 @@ words! {
     NotKept: "没存上", "Not saved";
     Picture: "图片", "Picture";
     PicturesFull: "图片够多了", "No more pictures fit";
+    Copy: "复制", "Copy";
+    Copied: "复制好了", "Copied";
+    LineAdded: "加上", "Added";
+    LineRemoved: "删掉", "Removed";
+    LineEnds: "行尾的换行变了", "Line endings changed";
+    NoChange: "没有改动", "No changes";
     Search: "搜索", "Search";
     Tabs: "标签页", "Tabs";
     NoMatch: "没有匹配的", "No matches";

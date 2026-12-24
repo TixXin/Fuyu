@@ -1,7 +1,9 @@
 pub mod badge;
 pub mod button;
 pub mod choice;
+pub mod code;
 pub mod context_menu;
+pub mod diff;
 pub mod empty;
 pub mod form;
 pub mod icon;
@@ -10,6 +12,7 @@ pub mod image_annotate;
 pub mod image_viewer;
 pub mod input;
 pub mod list;
+pub mod markdown;
 pub mod metric;
 pub mod popover;
 pub mod progress;

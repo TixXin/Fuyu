@@ -3,7 +3,7 @@ use std::{ops::Range, rc::Rc};
 use gpui::{App, FontWeight, HighlightStyle, InteractiveElement, InteractiveText, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, StyledText, UnderlineStyle, Window, canvas, div, prelude::FluentBuilder, px};
 use gpui_base::SelectableText;
 
-use crate::{control::{Choose, Lettered, Ring}, theme::{Paint, Size, Theme, Tone, unit}, words::Word};
+use crate::{control::{Choose, Lettered, Ring}, theme::{Paint, Size, Theme, Tone, over, unit}, words::Word};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Span {
@@ -78,7 +78,7 @@ pub(crate) fn lay(spans: &[Span], theme: &Theme) -> Laid {
             links.push((range.clone(), span.link.clone()));
         }
         let color = match span.tone {
-            Some(tone) => Some(theme.tone(tone)),
+            Some(tone) => Some(over(theme.tone(tone), theme.colors.surface)),
             None => link.then_some(theme.colors.accent),
         };
         let style = HighlightStyle {

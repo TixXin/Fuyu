@@ -1,7 +1,9 @@
 mod badge;
 mod button;
 mod choice;
+mod code;
 mod context_menu;
+mod diff;
 mod empty;
 mod form;
 mod icon;
@@ -11,6 +13,7 @@ mod image_viewer;
 mod input;
 mod list;
 pub use list::clip;
+mod markdown;
 mod metric;
 mod popover;
 mod progress;
@@ -86,6 +89,9 @@ pub const ALL: &[Page] = &[
     page("popover", popover::states, &["tab"]),
     page("popover_middle", popover::middle, &[]),
     page("toast", toast::states, &[]),
+    page("code", code::states, &["tab"]),
+    page("diff", diff::states, &[]),
+    page("markdown", markdown::states, &[]),
     page("textarea", textarea::states, &["tab"]),
     page("image_viewer", image_viewer::states, &["tab"]),
 ];
