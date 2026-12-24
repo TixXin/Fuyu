@@ -6,6 +6,10 @@ export type WorkbuddyBalanceText = {
   unlimited: string;
   edition: string;
   left: (value: string) => string;
+  leftShort: (value: string) => string;
+  used: (value: string) => string;
+  usedWeek: (value: string) => string;
+  usedOf: (total: string) => string;
   readAt: (time: string) => string;
   parts: Record<keyof BalanceParts, (value: string) => string>;
   brief: Record<BalanceState, string>;
@@ -21,6 +25,10 @@ export const workbuddyBalanceZhCN: WorkbuddyBalanceText = {
   unlimited: "不限额",
   edition: "国内版",
   left: (value) => `可用积分 ${value}`,
+  leftShort: (value) => `可用 ${value}`,
+  used: (value) => `已用 ${value}`,
+  usedWeek: (value) => `7 天已用 ${value}`,
+  usedOf: (total) => `已用（共 ${total}）`,
   readAt: (time) => `${time} 的结果`,
   parts: { base: (value) => `基础 ${value}`, gift: (value) => `赠送 ${value}`, purchased: (value) => `购买 ${value}`, reward: (value) => `奖励 ${value}` },
   brief: {
@@ -61,6 +69,10 @@ export const workbuddyBalanceEn: WorkbuddyBalanceText = {
   unlimited: "Unlimited",
   edition: "China edition",
   left: (value) => `Credits left: ${value}`,
+  leftShort: (value) => `${value} left`,
+  used: (value) => `${value} used`,
+  usedWeek: (value) => `${value} used in 7d`,
+  usedOf: (total) => `Used (of ${total})`,
   readAt: (time) => `as of ${time}`,
   parts: { base: (value) => `plan ${value}`, gift: (value) => `gift ${value}`, purchased: (value) => `bought ${value}`, reward: (value) => `rewards ${value}` },
   brief: {

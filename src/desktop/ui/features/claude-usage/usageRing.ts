@@ -1,7 +1,7 @@
 import type { AgentUsage, UsageWindow } from "../../lib/agent-usage/types";
 import { liveUsage, untilReset, USAGE_STALE_MS, usageSourceLines, walletAmount } from "../../lib/agent-usage/usage.ts";
 import { usageRows } from "../../lib/agent-usage/groups.ts";
-import { balanceView, currencySymbol, formatCredit } from "../../lib/agent-usage/balance.ts";
+import { balanceLines, currencySymbol, formatCredit } from "../../lib/agent-usage/balance.ts";
 import { formatAge } from "../../components/list/formatAgo.ts";
 import type { HoverCardLine } from "../../components/IslandHoverCard";
 import type { MiniRingTrack } from "../../components/MiniRing";
@@ -162,11 +162,8 @@ export function hoverProviderLines(
       lines.push({ text: text.noUsage.workbuddy, muted: true });
     }
     if (item.balance) {
-      const left = balanceView(item.balance, text.balance);
       const named = (label: string) => ((item.editions?.length ?? 0) > 1 ? `${text.balance.edition} · ${label}` : label);
-      if (left.value === null) lines.push({ text: named(left.full), wrap: true });
-      else lines.push({ text: named(text.balance.title), value: left.value }, ...(left.brief ? [{ text: left.brief, muted: true, wrap: true }] : []));
-      lines.push({ text: text.balance.via, muted: true, wrap: true });
+      lines.push(...balanceLines(item.balance, text.balance, named), { text: text.balance.via, muted: true, wrap: true });
     } else if (item.plan || item.credits) lines.push({ text: text.workbuddyQuotaHint, muted: true });
     return lines;
   }

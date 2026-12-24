@@ -1,7 +1,7 @@
 import { IslandHoverCard } from "../../components/IslandHoverCard";
 import { useTranslation } from "../../i18n";
 import type { AgentUsageRingStyle, AgentUsageSource } from "./agentSettings";
-import { briefCells, creditParts, peakCell, SourceIcon, usagePercentLabel, UsageValue, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
+import { briefCells, creditParts, CreditUnit, peakCell, SourceIcon, usagePercentLabel, UsageValue, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
 import { isStale, USAGE_SOURCE_LABELS, type UsageLine, type UsageView } from "./usage";
 import { creditRingColor, creditRingSpec, ringArcColor, ringArcSpecs, ringExtraCount, ringGeometry, type RingArcSpec } from "./usageRings";
 import "./AgentUsageRings.css";
@@ -88,14 +88,14 @@ export function AgentUsageRings({ lines, now, view, onToggle }: { lines: readonl
                 {ringStyle === "withNumber" && (
                   <span className="agent-usage-ring__credit-num">
                     <strong className="agent-usage-ring__money">{parts.value}</strong>
-                    {line.credit.kind === "credits" && <span className="agent-usage-ring__unit">{parts.unit}</span>}
+                    {line.credit.kind === "credits" && <CreditUnit parts={parts} className="agent-usage-ring__unit" />}
                   </span>
                 )}
                 {ringStyle === "hoverExpand" && (
                   <span className="agent-usage-ring__expand-clip" aria-hidden="true">
                     <span className="agent-usage-ring__expand">
                       <strong className="agent-usage-ring__money">{parts.value}</strong>
-                      <span className="agent-usage-ring__expand-label">{parts.unit}</span>
+                      <CreditUnit parts={parts} className="agent-usage-ring__expand-label" />
                     </span>
                   </span>
                 )}
