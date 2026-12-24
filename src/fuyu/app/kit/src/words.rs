@@ -34,6 +34,7 @@ words! {
     More: "展开", "Show more";
     Less: "收起", "Show less";
     Others: "更多", "More";
+    Rename: "改名", "Rename";
     Back: "返回", "Back";
     Nothing: "这里还没有内容", "Nothing here yet";
     Search: "搜索", "Search";

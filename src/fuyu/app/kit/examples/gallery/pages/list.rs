@@ -76,7 +76,7 @@ pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
     let many = cx.new(|cx| List::new(ListSpec { name: say(cx, "剪贴板", "Clipboard"), total: 4, tallest: Some(300.0), ..ListSpec::default() }, cx));
     let clips = (0..4).map(|at| clip(at, start, cx)).collect();
     many.update(cx, |list, cx| {
-        list.set_ways(Ways { many: true, sorts: true, digits: Some(0) }, cx);
+        list.set_ways(Ways { many: true, sorts: true, digits: Some(0), menu: Some(std::rc::Rc::new(super::context_menu::rows)), renames: true, ..Ways::default() }, cx);
         list.put_rows(0, clips, cx);
         list.choose(vec!["clip-1".into(), "clip-2".into()], cx);
     });

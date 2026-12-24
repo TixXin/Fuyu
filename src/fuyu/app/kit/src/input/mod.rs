@@ -117,6 +117,13 @@ impl Input {
         self.state.update(cx, |state, cx| state.focus(window, cx));
     }
 
+    pub(crate) fn take_all(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| {
+            state.focus(window, cx);
+            state.select_all(window, cx);
+        });
+    }
+
     pub fn respec(&mut self, spec: InputSpec, window: &mut Window, cx: &mut Context<Self>) {
         if spec.placeholder != self.spec.placeholder {
             let placeholder = spec.placeholder.clone();

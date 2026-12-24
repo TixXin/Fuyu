@@ -69,7 +69,7 @@ pub const ALL: &[Page] = &[
     page("slider", slider::states, &["tab"]),
     page("input", input::states, &["tab"]),
     page("form", form::states, &[]),
-    page("list", list::states, &["tab", "down"]),
+    page("list", list::states, &["tab", "down", "f2"]),
     page("tabs", tabs::states, &["tab"]),
     page("metric", metric::states, &[]),
     page("progress", progress::states, &[]),

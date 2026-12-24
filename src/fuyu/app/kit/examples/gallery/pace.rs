@@ -33,7 +33,7 @@ pub async fn measure(cx: &mut AsyncApp) -> Done<()> {
     let opening = cx.update(|cx| {
         cx.open_window(options, |_, cx| {
             let list = cx.new(|cx| List::new(ListSpec { name: "1000".into(), total: ROWS, ..ListSpec::default() }, cx));
-            list.update(cx, |list, cx| list.set_ways(Ways { many: true, sorts: true, digits: Some(0) }, cx));
+            list.update(cx, |list, cx| list.set_ways(Ways { many: true, sorts: true, digits: Some(0), ..Ways::default() }, cx));
             cx.subscribe(&list, |list, event: &ListEvent, cx| {
                 if let ListEvent::Need(range) = event {
                     let rows = range.clone().map(|at| pages::clip(at, 1_760_000_000_000, cx)).collect();

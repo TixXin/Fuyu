@@ -224,10 +224,140 @@ fn a_row_is_dragged_to_a_new_place(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(to, MouseButton::Left, none);
     cx.simulate_mouse_up(to, MouseButton::Left, none);
     assert_eq!(log.take(), [moved("r0", "", Some("r3"))]);
+    cx.wait(300);
+    cx.redraw();
     let (from, away) = (middle(cx, 0), point(px(350.0), px(395.0)));
     cx.simulate_mouse_down(from, MouseButton::Left, none);
     cx.simulate_mouse_move(from + point(px(0.0), px(8.0)), MouseButton::Left, none);
     cx.simulate_mouse_move(away, MouseButton::Left, none);
     cx.simulate_mouse_up(away, MouseButton::Left, none);
     assert_eq!(log.take(), [moved("r1", "", None)]);
+}
+
+fn order(list: &Entity<List>, cx: &mut VisualTestContext) -> Vec<SharedString> {
+    cx.update(|_, cx| {
+        let list = list.read(cx);
+        (0..list.spec.total).filter_map(|at| list.held.find(at).map(|row| row.id.clone())).collect()
+    })
+}
+
+fn give(list: &Entity<List>, rows: &[usize], cx: &mut VisualTestContext) {
+    let total = rows.len();
+    let rows = rows.iter().flat_map(|at| numbered(*at, 1)).collect();
+    cx.update(|_, cx| {
+        list.update(cx, |list, cx| {
+            let spec = ListSpec { total, ..list.spec.clone() };
+            list.respec(spec, cx);
+            list.put_rows(0, rows, cx);
+        });
+    });
+    cx.run_until_parked();
+}
+
+fn row_middle(list: &Entity<List>, at: usize, cx: &mut VisualTestContext) -> gpui::Point<gpui::Pixels> {
+    cx.update(|_, cx| list.read(cx).state.bounds_for_item(at).expect("on screen").center())
+}
+
+#[gpui::test]
+fn rows_do_not_move_under_a_resting_mouse(cx: &mut TestAppContext) {
+    let (list, _, cx) = filled(cx, ListSpec { name: "会话".into(), total: 3, ..ListSpec::default() }, Ways::default(), 3);
+    let at = row_middle(&list, 1, cx);
+    cx.simulate_mouse_move(at, None, Modifiers::default());
+    give(&list, &[2, 0, 1, 3], cx);
+    assert_eq!(order(&list, cx), ["r0", "r1", "r2"]);
+    cx.simulate_mouse_move(point(px(355.0), px(398.0)), None, Modifiers::default());
+    cx.update(|_, cx| list.update(cx, |list, cx| list.pointer(false, cx)));
+    assert_eq!(order(&list, cx), ["r2", "r0", "r1", "r3"]);
+    cx.update(|_, cx| list.update(cx, |list, cx| list.pointer(true, cx)));
+    give(&list, &[0, 1, 2, 3], cx);
+    assert_eq!(order(&list, cx), ["r2", "r0", "r1", "r3"]);
+    cx.wait(11_000);
+    assert_eq!(order(&list, cx), ["r0", "r1", "r2", "r3"]);
+}
+
+#[gpui::test]
+fn what_the_user_did_shows_at_once(cx: &mut TestAppContext) {
+    let (list, _, cx) = filled(cx, ListSpec { name: "会话".into(), total: 3, ..ListSpec::default() }, Ways::default(), 3);
+    let at = row_middle(&list, 1, cx);
+    cx.simulate_mouse_move(at, None, Modifiers::default());
+    cx.simulate_click(at, Modifiers::default());
+    give(&list, &[0, 2], cx);
+    assert_eq!(order(&list, cx), ["r0", "r2"]);
+}
+
+#[gpui::test]
+fn rows_glide_to_their_new_places(cx: &mut TestAppContext) {
+    let (list, _, cx) = filled(cx, ListSpec { name: "会话".into(), total: 3, ..ListSpec::default() }, Ways::default(), 3);
+    let tall = row_middle(&list, 1, cx).y - row_middle(&list, 0, cx).y;
+    cx.update(|_, cx| list.update(cx, |list, cx| list.pointer(false, cx)));
+    give(&list, &[1, 0, 2], cx);
+    let off = |id: &'static str, cx: &mut VisualTestContext| cx.update(|_, cx| list.update(cx, |list, cx| list.off_by(&id.into(), cx)));
+    assert_eq!((off("r1", cx), off("r0", cx), off("r2", cx)), (tall, -tall, px(0.0)));
+    cx.wait(300);
+    cx.redraw();
+    assert_eq!(off("r1", cx), px(0.0));
+}
+
+#[gpui::test]
+fn new_rows_above_do_not_push_what_is_being_read(cx: &mut TestAppContext) {
+    let (list, _, cx) = filled(cx, ListSpec { name: "历史".into(), total: 60, ..ListSpec::default() }, Ways::default(), 60);
+    cx.update(|_, cx| list.read(cx).state.scroll_to(gpui::ListOffset { item_ix: 20, offset_in_item: px(5.0) }));
+    cx.redraw();
+    let top = |cx: &mut VisualTestContext, at: usize| cx.update(|_, cx| list.read(cx).state.bounds_for_item(at).map(|bounds| bounds.top()));
+    let before = top(cx, 22);
+    let rows: Vec<_> = [100, 101].into_iter().chain(0..60).collect();
+    give(&list, &rows, cx);
+    cx.redraw();
+    assert_eq!(top(cx, 24), before);
+}
+
+#[gpui::test]
+fn a_row_has_a_menu_and_its_shortcuts(cx: &mut TestAppContext) {
+    use crate::context_menu::{MenuGroup, MenuItem, MenuSpec};
+    let menu: RowMenu = Rc::new(|rows, _, _| MenuSpec::new(format!("{} 行", rows.len()), vec![MenuGroup::new(vec![MenuItem::new("delete", "删除").shortcut("Delete")])]));
+    let (list, log, cx) = filled(cx, ListSpec { name: "历史".into(), total: 4, ..ListSpec::default() }, Ways { many: true, menu: Some(menu), ..Ways::default() }, 4);
+    let told = |rows: &[usize]| Told::Done(ListDone::Menu { rows: rows.iter().map(|at| format!("r{at}").into()).collect(), item: "delete".into() });
+    let at = row_middle(&list, 1, cx);
+    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+    cx.press(Role::MenuItem, "删除");
+    assert_eq!(log.take(), [told(&[1])]);
+    cx.keys("delete");
+    assert_eq!(log.take(), [told(&[1])]);
+    cx.keys("ctrl-a");
+    log.take();
+    cx.keys("shift-f10");
+    cx.need(Role::Menu, "4 行");
+    cx.keys("enter");
+    assert_eq!(log.take(), [told(&[0, 1, 2, 3])]);
+}
+
+#[gpui::test]
+fn a_row_is_renamed_in_its_place(cx: &mut TestAppContext) {
+    let (_, log, cx) = filled(cx, ListSpec { name: "会话".into(), total: 2, ..ListSpec::default() }, Ways { renames: true, ..Ways::default() }, 2);
+    cx.keys("f2");
+    cx.redraw();
+    cx.simulate_input("新名字");
+    cx.keys("enter");
+    assert_eq!(log.take(), [Told::Done(ListDone::Rename { id: "r0".into(), name: "新名字".into() })]);
+    cx.keys("f2");
+    cx.redraw();
+    cx.simulate_input("算了");
+    cx.keys("escape down");
+    assert!(log.take().is_empty());
+    assert!(cx.node(Role::TextInput, "改名 第 0 行").is_none());
+}
+
+#[gpui::test]
+fn holding_space_looks_and_tapping_it_presses(cx: &mut TestAppContext) {
+    let (_, log, cx) = filled(cx, ListSpec { name: "历史".into(), total: 2, ..ListSpec::default() }, Ways { peeks: true, ..Ways::default() }, 2);
+    let space = gpui::Keystroke::parse("space").expect("a key");
+    let mut hold = |millis: u64| {
+        cx.update(|window, cx| window.dispatch_keystroke(space.clone(), cx));
+        cx.wait(millis);
+        cx.simulate_event(KeyUpEvent { keystroke: space.clone() });
+        log.take()
+    };
+    assert_eq!(hold(100), [press(0)]);
+    let look = |on: bool| Told::Done(ListDone::Peek { id: "r0".into(), on });
+    assert_eq!(hold(400), [look(true), look(false)]);
 }

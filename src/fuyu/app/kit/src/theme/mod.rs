@@ -11,6 +11,7 @@ use gpui::{App, Hsla, SharedString};
 pub(crate) use color::best_on;
 pub use color::{contrast, hex, legible, over};
 pub use motion::Motion;
+pub(crate) use motion::ease_out;
 pub use palette::Palette;
 pub use scale::{Radius, Size, unit};
 pub use scope::{Scope, scope};

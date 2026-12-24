@@ -19,6 +19,10 @@ fn spec(cx: &App, search: bool) -> MenuSpec {
     if search { made.search() } else { made }
 }
 
+pub fn rows(_: &[SharedString], _: &mut Window, cx: &mut App) -> MenuSpec {
+    spec(cx, false)
+}
+
 pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
     let words: SharedString = say(cx, "右键点我", "Right-click me");
     vec![state("more button, right click", move |_, _| {

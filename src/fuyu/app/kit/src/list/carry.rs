@@ -73,7 +73,7 @@ impl List {
 
     pub(super) fn carry_over(&mut self, event: &DragMoveEvent<Carried>, cx: &mut Context<Self>) {
         let carried = event.drag(cx);
-        if carried.list != cx.entity_id() {
+        if carried.list != cx.entity_id() || !self.ways.sorts {
             return;
         }
         let from = carried.at;
@@ -163,15 +163,19 @@ impl List {
             return;
         };
         let to = if gap > from { gap - 1 } else { gap };
+        self.remember();
         self.held.shift(from, to);
         let place = |row: usize| self.items.iter().position(|item| *item == Item::Row(row));
         if let (Some(first), Some(last)) = (place(from.min(to)), place(from.max(to))) {
             self.state.remeasure_items(first..last + 1);
         }
-        if let Some(item) = place(to) {
+        let placed = place(to);
+        self.settle(cx);
+        if let Some(item) = placed {
             self.at = item;
             self.state.scroll_to_reveal_item(item);
         }
+        self.glide.forget(&id);
         cx.emit(ListDone::Move { id, group, before });
         cx.notify();
     }

@@ -1,0 +1,217 @@
+use std::{collections::HashMap, time::Duration};
+
+use gpui::{Context, Pixels, SharedString, Window, px};
+
+use crate::{control::clock, theme::{Theme, ease_out}};
+
+use super::{List, ListSpec, Row, rows::{Item, PAGE}};
+
+const HOLD: Duration = Duration::from_secs(10);
+const ACTED: Duration = Duration::from_secs(2);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Spot {
+    item: usize,
+    top: Pixels,
+    tall: Pixels,
+}
+
+#[derive(Default)]
+pub(super) struct Glide {
+    before: Option<HashMap<SharedString, Spot>>,
+    began: Duration,
+    from: HashMap<SharedString, Pixels>,
+}
+
+#[derive(Default)]
+pub(super) struct Rest {
+    pub inside: bool,
+    pub pointed: Option<SharedString>,
+    pub acted: Option<Duration>,
+    since: Option<Duration>,
+    spec: Option<ListSpec>,
+    rows: Option<Vec<Row>>,
+}
+
+impl Glide {
+    pub fn forget(&mut self, id: &SharedString) {
+        self.from.remove(id);
+    }
+}
+
+fn new_tops(places: &[(Option<SharedString>, Pixels)], first: usize, start: Pixels) -> HashMap<SharedString, Pixels> {
+    let mut tops = HashMap::new();
+    let mut top = start;
+    for (id, tall) in places.iter().skip(first) {
+        if let Some(id) = id {
+            tops.insert(id.clone(), top);
+        }
+        top += *tall;
+    }
+    let mut top = start;
+    for (id, tall) in places[..first.min(places.len())].iter().rev() {
+        top -= *tall;
+        if let Some(id) = id {
+            tops.insert(id.clone(), top);
+        }
+    }
+    tops
+}
+
+impl List {
+    pub(super) fn remember(&mut self) {
+        if self.glide.before.is_some() {
+            return;
+        }
+        let first = self.state.logical_scroll_top().item_ix;
+        let mut seen = HashMap::new();
+        for (item, shown) in self.items.iter().enumerate().skip(first) {
+            let Some(bounds) = self.state.bounds_for_item(item) else {
+                break;
+            };
+            if let Item::Row(at) = shown
+                && let Some(row) = self.held.find(*at)
+            {
+                seen.insert(row.id.clone(), Spot { item, top: bounds.top(), tall: bounds.size.height });
+            }
+        }
+        self.glide.before = Some(seen);
+    }
+
+    pub(super) fn settle(&mut self, cx: &mut Context<Self>) {
+        let Some(before) = self.glide.before.clone().filter(|before| !before.is_empty()) else {
+            return;
+        };
+        let ids: Vec<Option<SharedString>> = self.items.iter().map(|item| if let Item::Row(at) = item { self.held.find(*at).map(|row| row.id.clone()) } else { None }).collect();
+        let now: HashMap<&SharedString, usize> = ids.iter().enumerate().filter_map(|(item, id)| Some((id.as_ref()?, item))).collect();
+        if before.iter().all(|(id, spot)| now.get(id) == Some(&spot.item)) {
+            return;
+        }
+        if self.at > 0
+            && let Some(item) = before.iter().find(|(_, spot)| spot.item == self.at).and_then(|(id, _)| now.get(id))
+        {
+            self.at = *item;
+        }
+        let usual = before.values().map(|spot| spot.tall).fold(px(0.0), |sum, tall| sum + tall) / before.len() as f32;
+        let places: Vec<_> = ids.iter().map(|id| (id.clone(), id.as_ref().and_then(|id| before.get(id)).map_or(usual, |spot| spot.tall))).collect();
+        let tops = |list: &Self| {
+            let top = list.state.logical_scroll_top();
+            new_tops(&places, top.item_ix, list.state.viewport_bounds().top() - top.offset_in_item)
+        };
+        let scrolled = self.state.scroll_px_offset_for_scrollbar().y != px(0.0);
+        let first = before.iter().filter(|(id, _)| now.contains_key(id)).min_by_key(|(_, spot)| spot.item).map(|(id, _)| id.clone());
+        let anchor = self.rest.pointed.clone().filter(|id| before.contains_key(id) && now.contains_key(id)).or(first.filter(|_| scrolled));
+        let overflows = self.state.max_offset_for_scrollbar().y > px(0.0);
+        if let Some((spot, top)) = anchor.filter(|_| overflows).and_then(|id| Some((before.get(&id)?, *tops(self).get(&id)?))) {
+            self.state.scroll_by(top - spot.top);
+        }
+        let stay = before.keys().filter(|id| now.contains_key(id)).count();
+        if cx.reduce_motion() || stay * 2 < before.len() {
+            self.glide.from.clear();
+            return;
+        }
+        let tops = tops(self);
+        let from = before.iter().filter_map(|(id, spot)| Some((id.clone(), spot.top - *tops.get(id)?))).filter(|(_, gone)| f32::from(*gone).abs() > 0.5).collect();
+        self.glide.from = from;
+        self.glide.began = clock(cx);
+    }
+
+    pub(super) fn glide_on(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.glide.before = None;
+        if self.glide.from.is_empty() {
+            return;
+        }
+        if clock(cx).saturating_sub(self.glide.began) >= Theme::of(cx).motion.medium {
+            self.glide.from.clear();
+        } else {
+            window.request_animation_frame();
+        }
+    }
+
+    pub(super) fn off_by(&self, id: &SharedString, cx: &Context<Self>) -> Pixels {
+        let Some(from) = self.glide.from.get(id) else {
+            return px(0.0);
+        };
+        let whole = Theme::of(cx).motion.medium.as_secs_f32();
+        let passed = clock(cx).saturating_sub(self.glide.began).as_secs_f32();
+        *from * (1.0 - ease_out(passed / whole))
+    }
+
+    fn holds(&mut self, cx: &Context<Self>) -> bool {
+        let now = clock(cx);
+        if !self.rest.inside || self.items.len() > PAGE || !self.held.all_here(self.spec.total) || self.rest.acted.is_some_and(|at| now.saturating_sub(at) < ACTED) {
+            return false;
+        }
+        now.saturating_sub(*self.rest.since.get_or_insert(now)) < HOLD
+    }
+
+    pub(super) fn hold_spec(&mut self, spec: &ListSpec, cx: &Context<Self>) -> bool {
+        let still = spec.total == self.spec.total && spec.groups == self.spec.groups;
+        if (still && self.rest.spec.is_none()) || spec.total == 0 || !self.holds(cx) {
+            self.rest.spec = None;
+            return false;
+        }
+        self.rest.spec = Some(spec.clone());
+        true
+    }
+
+    pub(super) fn hold_rows(&mut self, from: usize, rows: &[Row], cx: &mut Context<Self>) -> bool {
+        let total = self.rest.spec.as_ref().map_or(self.spec.total, |spec| spec.total);
+        let whole = from == 0 && rows.len() == total;
+        let same = self.rest.spec.is_none() && rows.iter().enumerate().all(|(at, row)| self.held.find(at).is_none_or(|old| old.id == row.id));
+        if !whole || same || !self.holds(cx) {
+            self.rest.rows = None;
+            self.rest.since = None;
+            if let Some(spec) = self.rest.spec.take() {
+                self.take_spec(spec, cx);
+            }
+            return false;
+        }
+        for row in rows {
+            self.held.renew(row);
+        }
+        self.held.all_fresh();
+        self.state.remeasure_items(0..self.items.len());
+        let left = HOLD.saturating_sub(clock(cx).saturating_sub(self.rest.since.unwrap_or_default()));
+        self.rest.rows = Some(rows.to_vec());
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(left).await;
+            let _ = this.update(cx, |this, cx| {
+                let now = clock(cx);
+                if this.rest.since.is_some_and(|since| now.saturating_sub(since) >= HOLD) {
+                    this.release(cx);
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+        true
+    }
+
+    pub(super) fn release(&mut self, cx: &mut Context<Self>) {
+        self.rest.since = None;
+        let (spec, rows) = (self.rest.spec.take(), self.rest.rows.take());
+        if let Some(spec) = spec {
+            self.take_spec(spec, cx);
+        }
+        if let Some(rows) = rows {
+            self.take_rows(0, rows, cx);
+        }
+    }
+
+    pub(super) fn pointer(&mut self, inside: bool, cx: &mut Context<Self>) {
+        self.rest.inside = inside;
+        if !inside {
+            self.rest.pointed = None;
+            self.release(cx);
+        }
+    }
+
+    pub(super) fn pointed(&mut self, id: &SharedString, on: bool) {
+        if on {
+            self.rest.pointed = Some(id.clone());
+        } else if self.rest.pointed.as_ref() == Some(id) {
+            self.rest.pointed = None;
+        }
+    }
+}

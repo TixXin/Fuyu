@@ -72,6 +72,20 @@ impl Held {
         self.rows.iter().find(|(_, row)| row.id == *id).map(|(at, _)| *at)
     }
 
+    pub fn renew(&mut self, row: &Row) {
+        if let Some(at) = self.place(&row.id) {
+            self.rows.insert(at, row.clone());
+        }
+    }
+
+    pub fn all_fresh(&mut self) {
+        self.fresh.extend(self.rows.keys());
+    }
+
+    pub fn all_here(&self, total: usize) -> bool {
+        self.rows.len() >= total
+    }
+
     pub fn whole(&self, total: usize) -> bool {
         self.fresh.len() >= total
     }
