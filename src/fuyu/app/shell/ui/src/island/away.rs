@@ -1,3 +1,4 @@
+use app_kit::DragOut;
 use app_shell_core::{
     arbiter::attention::Refused,
     open::{
@@ -20,6 +21,7 @@ pub(super) struct Away {
     giving: Yield,
     pub paused: bool,
     pub pressing: bool,
+    pub carrying: bool,
     pub passed: bool,
 }
 
@@ -178,6 +180,9 @@ impl Island {
         if on {
             self.session.stand_down();
         } else {
+            if !DragOut::is_on(cx) {
+                self.put_out(window, cx);
+            }
             self.pressed_panel(window, cx);
             self.changed(window, cx);
         }

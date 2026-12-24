@@ -462,14 +462,18 @@ impl Island {
         }
     }
 
-    fn look_at_pointer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn pointer_spot(&self) -> Option<(f64, f64)> {
         let (frame, scale) = (self.put.window, self.put.scale.max(0.1));
-        let spot = self.put.cursor().map(|at| {
+        self.put.cursor().map(|at| {
             (
                 f64::from(at.x - frame.left) / scale,
                 f64::from(at.y - frame.top) / scale,
             )
-        });
+        })
+    }
+
+    fn look_at_pointer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let spot = self.pointer_spot();
         self.pointer_moved(spot, window, cx);
         self.put.moved = false;
     }

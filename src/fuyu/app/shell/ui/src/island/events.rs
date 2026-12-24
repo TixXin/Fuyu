@@ -1,3 +1,4 @@
+use app_kit::DragOut;
 use app_shell_core::{
     arbiter::{
         attention::{Cause, Refused},
@@ -251,6 +252,40 @@ impl Island {
             cx.notify();
         }
         scrolled
+    }
+
+    pub(crate) fn watch_carrying(&self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.observe_global_in::<DragOut>(window, |island, window, cx| {
+            if !DragOut::is_on(cx) {
+                island.away.pressing = false;
+                island.put_out(window, cx);
+            }
+        })
+        .detach();
+    }
+
+    pub(super) fn pointer_seen(
+        &mut self,
+        spot: Option<(f64, f64)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if DragOut::is_on(cx) || (self.away.pressing && cx.has_active_drag()) {
+            self.spot = spot;
+            self.away.carrying = true;
+            return;
+        }
+        self.away.carrying = false;
+        self.pointer_moved(spot, window, cx);
+    }
+
+    pub(super) fn put_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.away.carrying) {
+            cx.defer_in(window, |island, window, cx| {
+                let spot = island.pointer_spot().or(island.spot);
+                island.pointer_moved(spot, window, cx);
+            });
+        }
     }
 
     pub(crate) fn pointer_moved(

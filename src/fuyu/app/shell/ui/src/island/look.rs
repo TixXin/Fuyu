@@ -124,7 +124,7 @@ impl Island {
             cx.defer_in(window, move |island, window, cx| {
                 let at = window.mouse_position();
                 let at = inside.then(|| (f64::from(f32::from(at.x)), f64::from(f32::from(at.y))));
-                island.pointer_moved(at, window, cx)
+                island.pointer_seen(at, window, cx)
             });
         }
     }
@@ -217,11 +217,8 @@ impl Render for Island {
             .id("island")
             .role(Role::Group)
             .aria_label(Word::Island.shared(theme.lang))
-            .absolute()
-            .left(px(shape.left))
-            .top(px(shape.top))
-            .w(px(shape.width))
-            .h(px(shape.height))
+            .relative()
+            .size_full()
             .overflow_hidden()
             .on_scroll(cx.listener(Self::scrolled))
             .children(expanded)
@@ -257,11 +254,13 @@ impl Render for Island {
                 island.files_dropped(paths, window, cx)
             }));
         let color = theme.colors.base;
-        let inside = div()
-            .size_full()
-            .relative()
-            .child(ground(shape, color))
-            .child(island);
+        let island = div()
+            .absolute()
+            .left(px(shape.left))
+            .top(px(shape.top))
+            .w(px(shape.width))
+            .h(px(shape.height))
+            .child(app_kit::stage(theme, island));
         div()
             .size_full()
             .capture_key_down(cx.listener(|island, _, _, cx| island.touched(cx)))
@@ -280,10 +279,11 @@ impl Render for Island {
             .on_file_drop_exit(cx.listener(|island, _, window, cx| island.files_left(window, cx)))
             .on_mouse_move(cx.listener(|island, event: &MouseMoveEvent, window, cx| {
                 if !island.files.take_seen() {
-                    island.pointer_moved(Some(spot(event)), window, cx);
+                    island.pointer_seen(Some(spot(event)), window, cx);
                 }
             }))
             .child(hand(cx))
-            .child(app_kit::stage(theme, inside))
+            .child(ground(shape, color))
+            .child(island)
     }
 }

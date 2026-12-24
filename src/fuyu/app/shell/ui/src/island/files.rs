@@ -1,6 +1,6 @@
 use std::{path::PathBuf, time::Duration};
 
-use app_kit::Theme;
+use app_kit::{DragOut, Theme};
 use app_shell_core::open::{
     session::OpenedBy,
     tuck::{RETRACT_MS, TuckedBy},
@@ -67,6 +67,9 @@ impl Island {
         cx: &mut Context<Self>,
     ) {
         self.files.seen = true;
+        if DragOut::is_on(cx) {
+            return;
+        }
         self.spot = Some(spot);
         let inside = self.pointer_is_inside();
         let Some(taker) = self.files.taker.clone() else {

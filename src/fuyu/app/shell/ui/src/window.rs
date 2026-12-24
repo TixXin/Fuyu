@@ -91,6 +91,7 @@ pub async fn open(asked: OpenIsland, cx: &mut AsyncApp) -> gpui::Result<WindowHa
                 let mut island = Island::new(host, settings, desk, FALLBACK);
                 let seated = panel.map(|panel| island.sit_in(Seat { panel, signals }));
                 island.set_ground(Ground::system(), cx);
+                island.watch_carrying(window, cx);
                 if seated.is_ok() {
                     island.show(true, window, cx);
                 }

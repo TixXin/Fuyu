@@ -11,7 +11,11 @@ const ROW: f32 = 34.0;
 
 fn row(entry: &TrailEntry, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
     let key = entry.key.clone();
-    let (hover, focus) = (theme.colors.hover, theme.colors.focus);
+    let (hover, focus, over) = (
+        theme.colors.hover,
+        theme.colors.focus,
+        theme.colors.edge_over,
+    );
     div()
         .id(SharedString::from(format!("more {}", entry.key)))
         .role(Role::Button)
@@ -28,7 +32,7 @@ fn row(entry: &TrailEntry, theme: &Theme, cx: &mut Context<Island>) -> AnyElemen
         .border_1()
         .border_color(transparent_black())
         .focus_visible(move |style| style.border_color(focus))
-        .hover(move |style| style.bg(hover))
+        .hover(move |style| style.bg(hover).border_color(over))
         .cursor_pointer()
         .child(div().min_w_0().truncate().child(entry.name.clone()))
         .child(contents(entry, theme))

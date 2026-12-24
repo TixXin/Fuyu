@@ -1,4 +1,5 @@
 mod banner;
+mod carry;
 mod covers;
 mod drag;
 mod files;
@@ -26,6 +27,7 @@ use app_kit::{
     icon::IconSource,
     input::{Input, InputSpec},
     install,
+    list::List,
 };
 use app_shell_core::{
     arbiter::{
@@ -68,6 +70,7 @@ pub struct Told {
     pub kept: Cell<Option<Position>>,
     pub positions: RefCell<Vec<Option<Position>>>,
     search: RefCell<Option<Entity<Input>>>,
+    shelf: RefCell<Option<Entity<List>>>,
 }
 
 impl Host for Told {
@@ -89,6 +92,16 @@ impl Host for Told {
             };
             let mut search = self.search.borrow_mut();
             return search.get_or_insert_with(made).clone().into_any_element();
+        }
+        if page.key == "shelf" {
+            let mut shelf = self.shelf.borrow_mut();
+            return shelf
+                .get_or_insert_with(|| carry::shelf(cx))
+                .clone()
+                .into_any_element();
+        }
+        if page.key == "menu" {
+            return carry::low_menu();
         }
         let height = if page.title == "tall" { 2_000.0 } else { 100.0 };
         div()
@@ -238,8 +251,9 @@ pub fn bench_with(cx: &mut TestAppContext, settings: IslandSettings) -> Bench<'_
     cx.update(|cx| install(Theme::new(&Spec::default()), cx));
     let host = Rc::new(Told::default());
     let given = Rc::clone(&host);
-    let (island, cx) = cx.add_window_view(move |_, cx| {
+    let (island, cx) = cx.add_window_view(move |window, cx| {
         let mut island = Island::new(given, settings, Desk::new(Wishes::default(), []), ROOM);
+        island.watch_carrying(window, cx);
         island.set_pages(vec![page("a"), page("b"), page("c")], cx);
         island
     });
