@@ -18,6 +18,15 @@ function ranked(counts) {
 
 const dayStart = (date) => Date.UTC(date.slice(0, 4), date.slice(4, 6) - 1, date.slice(6, 8));
 
+function progress(checks) {
+  return [
+    ...Object.entries(PLUGINS).map(([id, { name }]) => ({ name, kind: "插件", ...checks[`plugin:${id}`] })),
+    ...MODULES.map(({ key, name }) => ({ name, kind: "模块", ...checks[key] })),
+  ].filter(({ total }) => total > 0);
+}
+
+const ticked = ({ checks }) => Object.values(checks).reduce((sum, { done }) => sum + done, 0);
+
 export function buildStory({ now, before, added, date }) {
   const known = (ids) => ids.filter((id) => Object.hasOwn(PLUGINS, id));
   const counts = {};
@@ -47,6 +56,8 @@ export function buildStory({ now, before, added, date }) {
     busy: ranked(counts),
     where: ranked(now.lines),
     steps,
+    progress: progress(now.checks),
+    ticked: ticked(now) - ticked(before),
     m0: { concluded: concluded(now), added: concluded(now) - concluded(before), groups: Object.fromEntries(["passed", "concluded", "running"].map((state) => [state, inState(now, state).map((id) => M0[id])])) },
     island: now.island,
   };
@@ -62,12 +73,13 @@ function increments({ commits, lines, tests }) {
 
 export function caption(story, limit = 200) {
   const more = increments(story);
-  const { newPlugins, m0, busy, commits } = story;
+  const { newPlugins, m0, busy, commits, ticked: checked } = story;
   const top = busy.filter(({ key }) => key !== OTHER.key).slice(0, 2).map(({ name }) => name);
   const sentences = [
     { text: `浮屿 Rust 重构日报，${longDate(story.date)}，开工第 ${story.day} 天。`, keep: true },
     { text: more.length ? `比上次多了 ${more.join("、")}。` : "今天没有新提交。", keep: true },
     newPlugins.length && { text: `新动工的插件：${newPlugins.join("、")}。` },
+    checked > 0 && { text: `行为清单又做完 ${checked} 条。` },
     m0.added > 0 && { text: `M0 又有 ${m0.added} 个难点出了结论。` },
     commits.added > 0 && top.length && { text: `这次改得最多的是${top.join("和")}。` },
     { text: m0.concluded < 12 ? `M0 的 12 个难点还剩 ${12 - m0.concluded} 个没量完。` : "M0 的 12 个难点都有结论了。" },

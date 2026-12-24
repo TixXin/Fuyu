@@ -29,6 +29,9 @@ h2{font-size:30px;font-weight:650}
 .bar div{display:flex;align-items:center;gap:12px;border-left:1px solid #c2c2c2;height:42px}
 .bar i{height:22px;background:#257de0;border-radius:0 4px 4px 0}
 .bar b{font-weight:500;font-variant-numeric:tabular-nums}
+.meter{flex:1;max-width:620px;height:14px;border-radius:7px;background:#cce3fd;overflow:hidden}
+.meter i{display:block;height:14px;border-radius:7px}
+.kind{font-size:22px;color:#666;margin-top:18px}
 .split{display:flex;gap:2px;margin-top:20px}
 .split div{height:28px;border-radius:4px;min-width:4px}
 .legend{display:flex;gap:32px;margin-top:14px;font-size:22px}
@@ -54,6 +57,13 @@ function bars(rows) {
   return `<div class="bars">${rows.map(({ name, count }) => `<div class="bar"><span>${escape(name)}</span><div><i style="width:${Math.max(4, Math.round((count / top) * 620))}px"></i><b>${plain(count)}</b></div></div>`).join("")}</div>`;
 }
 
+function meters(rows) {
+  return ["插件", "模块"].map((kind) => {
+    const own = rows.filter((row) => row.kind === kind);
+    return own.length ? `<p class="kind">${kind}</p>${own.map(({ name, done, total }) => `<div class="bar"><span>${escape(name)}</span><div style="border:0"><span class="meter"><i style="width:${(done / total) * 100}%"></i></span><b>${done}/${total}</b></div></div>`).join("")}` : "";
+  }).join("");
+}
+
 function section(title, note, body) {
   return `<section><h2>${title}</h2>${note ? `<p class="note">${note}</p>` : ""}${body}</section>`;
 }
@@ -66,7 +76,7 @@ function island({ total, moved, later, missing }) {
 }
 
 export function renderCard(story, at) {
-  const { commits, lines, tests, plugins, m0, busy, where, steps } = story;
+  const { commits, lines, tests, plugins, m0, busy, where, steps, progress } = story;
   const road = steps.map(({ key, name, on, note }) => `<div class="step${on ? " on" : ""}"><i></i><b>${key}</b><p>${name}<br>${note}</p></div>`).join("");
   const groups = GROUPS.map(({ key, title, mark, color }) => ({ title, mark, color, items: m0.groups[key] })).filter(({ items }) => items.length)
     .map(({ title, mark, color, items }) => `<div><h3><span class="mark" style="background:${color}">${mark}</span>${title} ${items.length}</h3><ul>${items.map((item) => `<li>${escape(item)}</li>`).join("")}</ul></div>`).join("");
@@ -81,6 +91,7 @@ export function renderCard(story, at) {
   ].join("")}</div>
 ${busy.length ? section("这次改了哪里", "比上次多的提交，按模块分", bars(busy)) : ""}
 ${section("走到哪一步", "", `<div class="road">${road}</div>`)}
+${progress.length ? section("做到哪了", "按行为清单数，做到并验过才算一条，写了还没验的不算。清单还会加长", meters(progress)) : ""}
 ${section(`M0：12 个难点，${m0.concluded} 个有结论`, "先做小样试清楚没把握的事，再往下铺", `<div class="groups">${groups}</div>`)}
 ${section("代码都写在哪", "按模块统计的 Rust 行数，含测试。行数只看投入，不等于完成度", bars(where))}
 ${story.island ? island(story.island) : ""}

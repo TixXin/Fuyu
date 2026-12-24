@@ -77,6 +77,20 @@ export function parseIsland(markdown) {
   return island.moved + island.later + island.missing === island.total ? island : null;
 }
 
+export function parseChecks(files) {
+  const checks = {};
+  for (const { file, text } of files) {
+    const plugin = /^src\/fuyu\/plugins\/([^/]+)\//.exec(file)?.[1];
+    const key = plugin ? `plugin:${plugin}` : moduleOfPath(file);
+    const boxes = [...text.matchAll(/^\s*- \[([ x])\]/gim)].map(([, mark]) => mark.toLowerCase() === "x");
+    if (!boxes.length) continue;
+    const sum = (checks[key] ??= { done: 0, total: 0 });
+    sum.done += boxes.filter(Boolean).length;
+    sum.total += boxes.length;
+  }
+  return checks;
+}
+
 export function parseLog(text) {
   return text.split("\n").filter(Boolean).flatMap((line) => {
     const [time, subject] = line.split("\x1f");
@@ -108,6 +122,7 @@ export function readFacts(git, commit) {
     tests,
     plugins,
     commits: parseLog(git(["log", "--format=%ct%x1f%s", commit]).toString("utf8")),
+    checks: parseChecks(tree.filter(({ file }) => file.endsWith("/CHECKLIST.md")).map(({ file }) => ({ file, text: show(file) }))),
     m0: parseM0(show(README)),
     plan: parsePlan(show(FEATURES)),
     island: tree.some(({ file }) => file === ISLAND) ? parseIsland(show(ISLAND)) : null,

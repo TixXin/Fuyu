@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { makeDaily, previousCommit } from "../../../scripts/progress/daily/daily.mjs";
-import { gitIn, moduleOfPath, moduleOfSubject, parseIsland, parseM0, readFacts, readNewCommits } from "../../../scripts/progress/daily/facts.mjs";
+import { gitIn, moduleOfPath, moduleOfSubject, parseChecks, parseIsland, parseM0, readFacts, readNewCommits } from "../../../scripts/progress/daily/facts.mjs";
 import { findPrivate, visibleText } from "../../../scripts/progress/daily/guard.mjs";
 import { FIRST_COMMIT, M0, MODULES, OTHER, PLUGINS, STATUS_LINE, STEPS } from "../../../scripts/progress/daily/names.mjs";
 import { inWindow, LOCAL_TIMES } from "../../../scripts/progress/daily/schedule.mjs";
@@ -68,6 +68,17 @@ test("files and commits land in the same module, and unknown ones are only count
   assert.equal(moduleOfSubject("fix(island): x"), null);
 });
 
+test("checklists add up per plugin and per module, and a plugin without a public name stays out of the picture", () => {
+  const checks = parseChecks([
+    { file: "src/fuyu/plugins/timer/CHECKLIST.md", text: "- [x] a\n- [ ] b\n  - [X] c\n正文 [x]\n" },
+    { file: "src/fuyu/plugins/hidden-thing/CHECKLIST.md", text: "- [x] a\n" },
+    { file: "src/fuyu/app/system/net/CHECKLIST.md", text: "- [x] a\r\n- [ ] b\r\n" },
+    { file: "src/fuyu/app/system/data/CHECKLIST.md", text: "- [x] a\n" },
+    { file: "src/fuyu/app/shell/core/CHECKLIST.md", text: "- 搬了 **407** 条\n" },
+  ]);
+  assert.deepEqual(checks, { "plugin:timer": { done: 2, total: 3 }, "plugin:hidden-thing": { done: 1, total: 1 }, system: { done: 2, total: 3 } });
+});
+
 test("the island test counts are left out when they no longer add up", () => {
   const text = (moved) => `一共 **966** 条旧用例\n- 搬了 **${moved}** 条\n- M1 不搬 **554** 条\n- 漏了 **5** 条\n`;
   assert.deepEqual(parseIsland(text(407)), { total: 966, moved: 407, later: 554, missing: 5 });
@@ -87,6 +98,8 @@ test("the counts of a day are what the commit holds, compared with the last repo
   put("src/fuyu/app/kernel/src/lib.rs", "fn a() {}\n#[test]\nfn b() {}\n#[gpui::test]\nfn c() {}\n");
   put("src/fuyu/plugins/clipboard-history/src/lib.rs", "fn a() {}\n");
   put("src/fuyu/plugins/hidden-thing/src/lib.rs", "fn a() {}\n");
+  put("src/fuyu/plugins/hidden-thing/CHECKLIST.md", "- [x] a\n");
+  put("src/fuyu/plugins/timer/CHECKLIST.md", "- [x] a\n- [ ] b\n");
   commit("feat(next/clipboard-history): 板");
   put("a.txt", "旧版");
   const last = commit("fix(island): 旧版的修复");
@@ -96,6 +109,8 @@ test("the counts of a day are what the commit holds, compared with the last repo
   assert.deepEqual(story.commits, { total: 2, added: 1 });
   assert.deepEqual(story.plugins, { total: 3, planned: 77, added: 2 });
   assert.deepEqual(story.newPlugins, ["剪贴板历史"]);
+  assert.deepEqual(story.progress, [{ name: "计时", kind: "插件", done: 1, total: 2 }]);
+  assert.equal(story.ticked, 2);
   const text = caption(story);
   assert.match(text, /剪贴板历史/);
   assert.doesNotMatch(text, /hidden-thing/);
