@@ -186,7 +186,7 @@ impl Form {
             Control::Time { .. } => spec.kind = InputKind::Time,
             Control::Secret { kept, placeholder } => {
                 spec.kind = InputKind::Password;
-                spec.send = SendWhen::Enter;
+                spec.send = SendWhen::Leave;
                 spec.placeholder = if *kept { Word::Kept.shared(Theme::of(cx).lang) } else { placeholder.clone() };
             }
             Control::Items { placeholder, .. } => {
@@ -216,7 +216,7 @@ impl Form {
                     }
                 }
                 Some(Control::Text { .. } | Control::Time { .. }) => this.change(&key, Value::Text(text), cx),
-                Some(Control::Secret { .. }) if entered && !text.is_empty() => {
+                Some(Control::Secret { .. }) if !text.is_empty() => {
                     this.change(&key, Value::Text(text), cx);
                     input.update(cx, |input, cx| input.set_text("", window, cx));
                 }

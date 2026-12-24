@@ -334,6 +334,19 @@ fn a_secret_is_never_shown_only_replaced(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_secret_typed_without_enter_is_kept_once_the_field_is_left(cx: &mut TestAppContext) {
+    let (_, log, cx) = form_of(cx, picking);
+    cx.update(|window, _| window.activate_window());
+    cx.press(Role::PasswordInput, "令牌");
+    cx.simulate_input("new-one");
+    cx.wait(600);
+    assert!(log.take().is_empty());
+    cx.keys("tab");
+    cx.wait(50);
+    assert_eq!(log.take(), [change("token", Value::Text("new-one".into()))]);
+}
+
+#[gpui::test]
 fn choosing_a_folder_is_asked_of_whoever_shows_the_form(cx: &mut TestAppContext) {
     let (form, log, cx) = form_of(cx, picking);
     let asked = Log::default();

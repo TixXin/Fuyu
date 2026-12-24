@@ -41,7 +41,8 @@ impl ScreenPick {
                 let _ = measure.update(cx, |this, cx| {
                     if this.bar != bounds.size {
                         this.bar = bounds.size;
-                        cx.notify();
+                        let pick = cx.entity();
+                        cx.defer(move |cx| pick.update(cx, |_, cx| cx.notify()));
                     }
                 });
             }));

@@ -258,7 +258,7 @@ impl Textarea {
                     });
                 }));
             }
-            SendWhen::Enter => {}
+            SendWhen::Enter | SendWhen::Leave => {}
         }
         cx.notify();
     }

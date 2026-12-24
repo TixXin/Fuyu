@@ -21,6 +21,7 @@ pub enum SendWhen {
     Pause,
     Every,
     Enter,
+    Leave,
 }
 
 #[derive(Clone, Default)]
@@ -129,7 +130,7 @@ impl Input {
     }
 
     pub(crate) fn unsent(&self, cx: &gpui::App) -> Option<SharedString> {
-        if self.spec.send == SendWhen::Enter || self.state.read(cx).is_composing() {
+        if matches!(self.spec.send, SendWhen::Enter | SendWhen::Leave) || self.state.read(cx).is_composing() {
             return None;
         }
         self.spec.kind.tidy(&self.text(cx), &self.spec.limits).ok().filter(|text| *text != self.sent.as_ref()).map(Into::into)
@@ -217,7 +218,7 @@ impl Input {
                     });
                 }));
             }
-            SendWhen::Enter => {}
+            SendWhen::Enter | SendWhen::Leave => {}
         }
         cx.notify();
     }
