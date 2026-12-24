@@ -16,6 +16,7 @@ mod pick;
 mod pins;
 mod places;
 mod plugins;
+mod proxy;
 mod revival;
 mod ring;
 mod settings;

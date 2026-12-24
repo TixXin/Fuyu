@@ -7,6 +7,7 @@ use app_shell_core::{
         lane::Lane,
     },
     bar::gestures::Gesture,
+    place::Position,
 };
 use app_shell_ui::{Deed, HeaderEntry, Host, Notice as Shown, PageEntry};
 use app_system_base::timer::{DueSink, Timer};
@@ -19,7 +20,7 @@ use crate::{
     card_keys::CardKeys,
     chime::Chime,
     offer::{self, Told},
-    tastes::LastPage,
+    tastes::Noted,
     words::{Lang, Word},
 };
 
@@ -87,7 +88,8 @@ pub struct Desktop {
     pub engine: Running,
     pub events: UnboundedSender<Event>,
     pub card_keys: Arc<CardKeys>,
-    pub last_page: LastPage,
+    pub last_page: Noted<String>,
+    pub position: Noted<Option<Position>>,
 }
 
 impl Host for Desktop {
@@ -144,6 +146,16 @@ impl Host for Desktop {
         }
     }
 
+    fn position_kept(&self, _: &App) -> Option<Position> {
+        self.position.read().flatten()
+    }
+
+    fn position_changed(&self, position: Option<&Position>, cx: &mut App) {
+        self.position.note(position.copied());
+        let position = self.position.clone();
+        cx.background_executor().spawn(async move { position.save() }).detach();
+    }
+
     fn files_dropped(&self, page: Option<SharedString>, paths: Vec<PathBuf>, cx: &mut App) {
         self.plugins.files_dropped(page, paths, cx);
     }
@@ -151,7 +163,7 @@ impl Host for Desktop {
     fn told(&self, deed: Deed, cx: &mut App) {
         match deed {
             Deed::LastPage { key } => {
-                self.last_page.note(&key);
+                self.last_page.note(key.to_string());
                 let last_page = self.last_page.clone();
                 cx.background_executor().spawn(async move { last_page.save() }).detach();
             }

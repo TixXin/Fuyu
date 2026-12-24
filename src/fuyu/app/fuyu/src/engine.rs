@@ -13,12 +13,15 @@ use std::{
 use app_kernel::{Kernel, Limits, Listed, News, Options, Package, Patience, Status, Which};
 use app_sandbox::Sandbox;
 use app_shell_native::{Pixels, covered};
+use app_shell_settings::Proxy;
 use app_system_all::{self as system, Relay, RelaySetup};
 use app_system_base::main_thread::MainThread;
 use app_system_base::timer::{DueSink, Timer};
 use app_system_input::hotkey::{OnShortcut, Shortcut, Shortcuts, Unheld};
 use app_system_input::{clipboard::Clipboard, paste::Leave};
 use app_system_integration::Shell;
+use app_system_machine::secrets::Secrets;
+use app_system_net::Net;
 use fuyu_system_desktop::windows::Bounds;
 use futures::channel::{mpsc::UnboundedSender, oneshot};
 use tokio::runtime::{Handle, Runtime};
@@ -33,6 +36,7 @@ use crate::{
     pins,
     places::{self, Places},
     plugins::{Teller, popup_of},
+    proxy,
     start::Asks,
     words::Lang,
 };
@@ -58,6 +62,7 @@ pub struct Setup {
     pub card_keys: Arc<CardKeys>,
     pub stage: Arc<dyn system::Stage>,
     pub pins: pins::Pins,
+    pub proxy: Proxy,
     pub changed: Arc<dyn Fn() + Send + Sync>,
     pub events: UnboundedSender<Event>,
     pub main: MainThread,
@@ -69,6 +74,8 @@ pub struct Engine {
     timer: Option<Arc<Timer>>,
     relay: Option<Relay>,
     clipboard: Option<Clipboard>,
+    net: Option<Net>,
+    secrets: Option<Secrets>,
     passing: PathBuf,
     press: OnShortcut,
     runtime: Mutex<Option<Runtime>>,
@@ -232,7 +239,10 @@ impl Engine {
         let relay = usable("agent hooks", relay_setup(&setup.places, setup.safe).and_then(|setup| system::relay(&kernel, setup)));
         let clipboard = blobs.clone().and_then(|blobs| usable("the clipboard", system::clipboard(&kernel, home.join("clipboard"), blobs)));
         usable("commands", system::plugins(&kernel));
-        usable("the network", system::net(&kernel, AGENT, folder, blobs.clone(), secrets));
+        let net = usable("the network", system::net(&kernel, AGENT, folder, blobs.clone(), secrets.clone()));
+        if let Some(net) = &net {
+            net.set_proxy(proxy::route(&setup.proxy, secrets.as_ref()));
+        }
         usable("the machine", system::machine(&kernel));
         if let Some(audio) = usable("sound", system::sound(&kernel)) {
             setup.chime.plays_on(audio);
@@ -269,7 +279,7 @@ impl Engine {
         runtime.block_on(kernel.start(which));
         log::info!("{} plugins are installed, starting {which:?}", kernel.plugins().len());
         teller.ready(Arc::clone(&kernel));
-        let engine = Self { kernel, shell, timer, relay, clipboard, passing, press, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe };
+        let engine = Self { kernel, shell, timer, relay, clipboard, net, secrets, passing, press, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe };
         if !setup.safe
             && let Some(folder) = setup.places.fresh_plugins()
         {
@@ -364,6 +374,22 @@ impl Engine {
         }
     }
 
+    pub fn secrets(&self) -> Option<Secrets> {
+        self.secrets.clone()
+    }
+
+    pub fn go_through(&self, proxy: &Proxy) {
+        if let Some(net) = &self.net {
+            net.set_proxy(proxy::route(proxy, self.secrets.as_ref()));
+        }
+    }
+
+    pub fn network_changed(&self) {
+        if let Some(net) = &self.net {
+            net.network_changed();
+        }
+    }
+
     pub fn press(&self, plugin: &str, command: &str) {
         (self.press)(plugin, command, None);
     }
@@ -417,6 +443,7 @@ mod tests {
             card_keys: Arc::new(CardKeys::new(futures::channel::mpsc::unbounded().0)),
             stage: crate::pick::stage(futures::channel::mpsc::unbounded().0),
             pins: crate::pins::wire().0,
+            proxy: Proxy::default(),
             changed: Arc::new(|| {}),
             events: futures::channel::mpsc::unbounded().0,
             main: Arc::new(|work| work()),

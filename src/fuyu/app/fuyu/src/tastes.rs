@@ -4,36 +4,44 @@ use std::{
 };
 
 use app_kernel::Preferences;
-use app_shell_core::settings::{IslandSettings, LookSettings};
+use app_shell_core::{
+    place::Position,
+    settings::{IslandSettings, LookSettings},
+};
+use app_shell_settings::Proxy;
 use futures::channel::mpsc::UnboundedSender;
+use serde::{Serialize, de::DeserializeOwned};
 
 use crate::app::Event;
 
 const ISLAND: &str = "island";
 const LOOK: &str = "look";
+const PROXY: &str = "proxy";
 const LAST_PAGE: &str = "last_page";
+const POSITION: &str = "position";
 
 pub struct Tastes(Preferences);
 
 #[derive(Clone)]
-pub struct LastPage {
+pub struct Noted<T> {
     kept: Preferences,
-    page: Arc<Mutex<Option<String>>>,
+    part: &'static str,
+    latest: Arc<Mutex<Option<T>>>,
 }
 
-impl LastPage {
-    pub fn read(&self) -> Option<String> {
-        self.kept.get(LAST_PAGE).ok().flatten()
+impl<T: Clone + Serialize + DeserializeOwned> Noted<T> {
+    pub fn read(&self) -> Option<T> {
+        self.kept.get(self.part).ok().flatten()
     }
 
-    pub fn note(&self, page: &str) {
-        *self.page.lock().unwrap_or_else(PoisonError::into_inner) = Some(page.to_owned());
+    pub fn note(&self, latest: T) {
+        *self.latest.lock().unwrap_or_else(PoisonError::into_inner) = Some(latest);
     }
 
     pub fn save(&self) {
-        let page = self.page.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        if let Err(error) = page.map_or(Ok(()), |page| self.kept.set(LAST_PAGE, &page)) {
-            log::warn!("the last page was not kept: {error}");
+        let latest = self.latest.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(Err(error)) = latest.as_ref().map(|latest| self.kept.set(self.part, latest)) {
+            log::warn!("{} was not kept: {error}", self.part);
         }
     }
 }
@@ -48,6 +56,7 @@ impl Tastes {
             let event = match part {
                 ISLAND => Event::Tastes,
                 LOOK => Event::Look,
+                PROXY => Event::Proxy,
                 _ => return,
             };
             drop(events.unbounded_send(event));
@@ -59,8 +68,26 @@ impl Tastes {
         self.0.clone()
     }
 
-    pub fn last_page(&self) -> LastPage {
-        LastPage { kept: self.kept(), page: Arc::default() }
+    fn noted<T>(&self, part: &'static str) -> Noted<T> {
+        Noted { kept: self.kept(), part, latest: Arc::default() }
+    }
+
+    pub fn last_page(&self) -> Noted<String> {
+        self.noted(LAST_PAGE)
+    }
+
+    pub fn position(&self) -> Noted<Option<Position>> {
+        self.noted(POSITION)
+    }
+
+    pub fn proxy(&self) -> Proxy {
+        self.0
+            .get(PROXY)
+            .unwrap_or_else(|error| {
+                log::warn!("{error}, so the proxy of the system is used");
+                None
+            })
+            .unwrap_or_default()
     }
 
     pub fn look(&self) -> LookSettings {
@@ -96,10 +123,24 @@ mod tests {
         let last = Tastes::open(path.clone(), unbounded().0).last_page();
         assert_eq!(last.read(), None);
         last.save();
-        last.note("one");
-        last.clone().note("two");
+        last.note("one".into());
+        last.clone().note("two".into());
         last.save();
         assert_eq!(Tastes::open(path, unbounded().0).last_page().read().as_deref(), Some("two"));
+    }
+
+    #[test]
+    fn a_position_is_kept_and_can_be_forgotten() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("settings.json");
+        let place = Position { x: 40, y: 90, edge: None, along: None, taskbar: false, screen: None };
+        let position = Tastes::open(path.clone(), unbounded().0).position();
+        position.note(Some(place));
+        position.save();
+        assert_eq!(Tastes::open(path.clone(), unbounded().0).position().read().flatten(), Some(place));
+        position.note(None);
+        position.save();
+        assert_eq!(Tastes::open(path, unbounded().0).position().read().flatten(), None);
     }
 
     #[test]

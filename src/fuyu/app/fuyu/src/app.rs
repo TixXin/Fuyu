@@ -43,6 +43,7 @@ use crate::{
     pins,
     places::Places,
     plugins::Bridge,
+    proxy::Password,
     revival::Mood,
     ring::{self, Bells, Desktop, FUYU, Ring},
     settings::Settings,
@@ -65,6 +66,7 @@ pub enum Event {
     WindowGone,
     Tastes,
     Look,
+    Proxy,
     Offer(Told),
     Pick(app_system_all::Order),
     Plugins,
@@ -184,6 +186,15 @@ impl Front {
                 drop(self.island.update(cx, |island, _, cx| island.set_settings(settings, cx)));
             }
             Event::Look => cx.update(|cx| dress(self.tastes.look(), self.lang, cx)),
+            Event::Proxy => {
+                let (engine, proxy) = (Arc::clone(&self.engine), self.tastes.proxy());
+                let work = async move {
+                    if let Some(engine) = engine.get() {
+                        engine.go_through(&proxy);
+                    }
+                };
+                cx.background_executor().spawn(work).detach();
+            }
             Event::Offer(told) => self.offer(told, cx),
             Event::Pick(order) => self.picking.hear(order, cx),
             Event::Plugins => cx.update(|cx| self.settings.reload(cx)),
@@ -264,6 +275,9 @@ impl Front {
     }
 
     fn moment(&self, moment: Moment, cx: &mut AsyncApp) {
+        if let Some(engine) = self.engine.get().filter(|_| matches!(moment, Moment::Resumed)) {
+            engine.network_changed();
+        }
         if matches!(moment, Moment::ScreensChanged | Moment::Resumed) {
             self.pins.screens_changed();
         }
@@ -343,10 +357,13 @@ fn greeting(mood: Mood, lang: Lang, at: f64) -> Option<Notice> {
 
 fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) {
     let running = Arc::clone(engine);
-    let changed = Arc::clone(&setup.changed);
+    let (changed, events) = (Arc::clone(&setup.changed), setup.events.clone());
     let work = move || match Engine::start(setup) {
         Ok(engine) => {
             settings.ready(engine.kernel());
+            if let Some(secrets) = engine.secrets() {
+                settings.passwords_ready(Arc::new(Password { secrets, events }));
+            }
             drop(running.set(engine));
             changed();
         }
@@ -385,6 +402,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         card_keys: Arc::clone(&card_keys),
         stage: pick::stage(events.clone()),
         pins: pins.clone(),
+        proxy: tastes.proxy(),
         changed: Arc::new(move || drop(changes.unbounded_send(Event::Plugins))),
         events: events.clone(),
         main: {
@@ -398,7 +416,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         drop(moments.unbounded_send(Event::Moment(moment)));
     });
     let signals = Signals::listen(told.clone()).map_err(|error| format!("system messages: {error}"))?;
-    let asked = OpenIsland { host: Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine), events: events.clone(), card_keys, last_page }), settings: tastes.island(), desk: Desk::new(Wishes::default(), []), signals, told };
+    let asked = OpenIsland { host: Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine), events: events.clone(), card_keys, last_page, position: tastes.position() }), settings: tastes.island(), desk: Desk::new(Wishes::default(), []), signals, told };
     let island = app_shell_ui::open(asked, cx).await.map_err(|error| format!("the island window: {error:#}"))?;
     let (gone, shaded) = (events.clone(), events.clone());
     cx.update(|cx| {

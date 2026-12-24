@@ -26,6 +26,7 @@ app-system-base.workspace = true
 app-system-input.workspace = true
 app-system-integration.workspace = true
 app-system-machine.workspace = true
+app-system-net.workspace = true
 futures.workspace = true
 fuyu-api.workspace = true
 fuyu-system-base.workspace = true
