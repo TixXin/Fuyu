@@ -80,10 +80,15 @@ impl Default for Indicators {
 
 #[derive(Serialize, Deserialize)]
 pub enum Act {
+    #[serde(skip)]
     Volume(Volume),
+    #[serde(skip)]
     Brightness(BrightnessState),
+    #[serde(skip)]
     Caps(LockState),
+    #[serde(skip)]
     Num(LockState),
+    #[serde(skip)]
     InUse(InUse),
     SlideVolume,
     SlideBrightness,

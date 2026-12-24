@@ -36,8 +36,11 @@ pub enum Act {
     Resume(String),
     Extend(String),
     Remove(String),
+    #[serde(skip)]
     Due(Due),
+    #[serde(skip)]
     Acted(Acted),
+    #[serde(skip)]
     Set(Result<(), Failure>),
 }
 
