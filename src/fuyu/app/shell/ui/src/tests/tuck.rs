@@ -1,0 +1,185 @@
+use app_shell_core::{
+    arbiter::{banner::USUAL_MS, lane::Lane},
+    open::session::OpenedBy,
+    settings::{IslandSettings, TuckSettings, Touched},
+};
+use app_shell_native::Fullscreen;
+use gpui::{Pixels, Point, TestAppContext, point, px};
+
+use super::{AWAY, BAR, Bench, bench, bench_with, notice};
+use crate::{Face, Notice};
+
+const STRIP: Point<Pixels> = point(px(500.0), px(4.0));
+
+fn hide(bench: &mut Bench<'_>) {
+    bench.ask(|island, window, cx| island.tuck_away(window, cx));
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Strip);
+}
+
+fn reaches(bench: &mut Bench<'_>, y: f32) -> bool {
+    bench.ask(move |island, _, _| island.covers((500.0, y)))
+}
+
+fn fill(bench: &mut Bench<'_>, here: bool, somewhere: bool) {
+    bench.ask(move |island, window, cx| {
+        island.fullscreen = Fullscreen { somewhere, here };
+        island.look_around(None, window, cx);
+    });
+    bench.wait(1_000);
+}
+
+fn tucking(tuck: TuckSettings) -> IslandSettings {
+    IslandSettings {
+        tuck,
+        ..IslandSettings::default()
+    }
+}
+
+#[gpui::test]
+fn the_button_puts_it_away_and_a_touch_brings_it_out_until_the_pointer_leaves(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = bench(cx);
+    bench.ask(|island, window, cx| island.unfold(OpenedBy::Click, window, cx));
+    bench.wait(1_000);
+    bench.press("收到屏幕边上");
+    bench.move_to(AWAY);
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Strip);
+    assert!(!bench.shows("inside a"));
+    assert!(reaches(&mut bench, 8.0) && !reaches(&mut bench, 14.0));
+    bench.move_to(STRIP);
+    bench.wait(100);
+    assert_eq!(bench.face(), Face::Strip);
+    bench.wait(60);
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Bar);
+    assert!(reaches(&mut bench, 30.0));
+    bench.move_to(AWAY);
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Strip);
+}
+
+#[gpui::test]
+fn a_click_on_what_slid_out_opens_it_and_closing_leaves_the_bar(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    hide(&mut bench);
+    bench.move_to(STRIP);
+    bench.wait(1_000);
+    bench.click(BAR);
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Panel);
+    bench.move_to(AWAY);
+    bench.wait(2_000);
+    assert_eq!(bench.face(), Face::Bar);
+}
+
+#[gpui::test]
+fn touching_the_strip_opens_the_panel_when_the_user_asked_for_that(cx: &mut TestAppContext) {
+    let mut bench = bench_with(
+        cx,
+        tucking(TuckSettings {
+            touched: Touched::Opens,
+            ..TuckSettings::default()
+        }),
+    );
+    hide(&mut bench);
+    bench.move_to(STRIP);
+    bench.wait(160);
+    assert_eq!(bench.face(), Face::Bar);
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Panel);
+    bench.move_to(AWAY);
+    bench.wait(1_000);
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Strip);
+}
+
+#[gpui::test]
+fn a_banner_comes_out_of_the_strip_and_goes_back(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    hide(&mut bench);
+    bench.ask(|island, window, cx| island.notify_user(notice("a", "1"), window, cx));
+    bench.wait(500);
+    assert_eq!(bench.face(), Face::Card);
+    bench.wait(USUAL_MS as u64 + 50);
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Strip);
+}
+
+#[gpui::test]
+fn with_messages_off_only_what_needs_an_answer_comes_out(cx: &mut TestAppContext) {
+    let mut bench = bench_with(
+        cx,
+        tucking(TuckSettings {
+            shows_messages: false,
+            ..TuckSettings::default()
+        }),
+    );
+    hide(&mut bench);
+    bench.ask(|island, window, cx| island.notify_user(notice("a", "1"), window, cx));
+    bench.wait(500);
+    assert_eq!(bench.face(), Face::Strip);
+    bench.wait(USUAL_MS as u64 + 50);
+    let mut question = notice("a", "2");
+    question.banner.lane = Lane::NeedsYou;
+    bench.ask(|island, window, cx| island.notify_user(Notice { ..question }, window, cx));
+    bench.wait(500);
+    assert_eq!(bench.face(), Face::Card);
+}
+
+#[gpui::test]
+fn full_screen_on_its_screen_takes_it_away_whole_and_brings_it_back(cx: &mut TestAppContext) {
+    let mut settings = IslandSettings::default();
+    settings.scenes.choose(app_shell_core::open::scenes::When::Scenes);
+    let mut bench = bench_with(cx, settings);
+    bench.ask(|island, window, cx| island.unfold(OpenedBy::Click, window, cx));
+    bench.wait(1_000);
+    fill(&mut bench, true, true);
+    assert_eq!(bench.face(), Face::Strip);
+    assert!(!reaches(&mut bench, 0.0));
+    fill(&mut bench, false, false);
+    assert_eq!(bench.face(), Face::Bar);
+}
+
+#[gpui::test]
+fn full_screen_elsewhere_only_keeps_it_from_opening_by_itself(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    fill(&mut bench, false, true);
+    assert_eq!(bench.face(), Face::Bar);
+    bench.move_to(BAR);
+    bench.wait(2_000);
+    assert_eq!(bench.face(), Face::Bar);
+    bench.click(BAR);
+    assert_eq!(bench.face(), Face::Panel);
+}
+
+#[gpui::test]
+fn it_goes_away_when_left_alone_unless_a_plugin_has_something_going_on(cx: &mut TestAppContext) {
+    let mut settings = tucking(TuckSettings {
+        idle_seconds: 5.0,
+        ..TuckSettings::default()
+    });
+    settings.scenes.when_idle = true;
+    let mut bench = bench_with(cx, settings);
+    bench.move_to(BAR);
+    bench.move_to(AWAY);
+    bench.wait(1_000);
+    bench.wait(3_000);
+    assert_eq!(bench.face(), Face::Bar);
+    bench.move_to(point(px(30.0), px(600.0)));
+    bench.wait(4_000);
+    assert_eq!(bench.face(), Face::Bar);
+    bench.wait(1_500);
+    assert_eq!(bench.face(), Face::Strip);
+    bench.ask(|island, window, cx| {
+        island.bring_out(window, cx);
+        island.stay_out("a", None, window, cx).expect("the first ask is granted");
+    });
+    bench.wait(8_000);
+    assert_eq!(bench.face(), Face::Bar);
+    bench.ask(|island, window, cx| island.let_go("a", window, cx));
+    bench.wait(5_500);
+    assert_eq!(bench.face(), Face::Strip);
+}

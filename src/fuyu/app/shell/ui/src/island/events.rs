@@ -40,6 +40,7 @@ impl Island {
                 Change::Close => self.closed(window, cx),
             }
         }
+        self.tuck_tick(window, cx);
         let told = self.desk.tick(at);
         self.hear(told, cx);
         if self
@@ -62,7 +63,8 @@ impl Island {
         self.changed(window, cx);
     }
 
-    fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.give_way(window, cx);
         self.report_page(cx);
         self.schedule(window, cx);
         cx.notify();
@@ -79,6 +81,9 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if by != OpenedBy::Hover {
+            self.away.tuck.show();
+        }
         if self.session.open(by) {
             self.opened(page, window, cx);
         } else if let Some(page) = page {
@@ -105,7 +110,7 @@ impl Island {
         }
     }
 
-    fn opened(&mut self, page: Option<&str>, _: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn opened(&mut self, page: Option<&str>, _: &mut Window, cx: &mut Context<Self>) {
         let urgent = self
             .desk
             .banners()
@@ -139,8 +144,9 @@ impl Island {
         self.remember(cx);
     }
 
-    fn closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.presses.reset();
+        self.away.tuck.closed(now(cx));
         self.desk.folded(now(cx));
         self.dwells_since = None;
         if let Some(seat) = self.seat() {
@@ -224,6 +230,7 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let moved = spot.is_some() && spot != self.spot;
         self.spot = spot;
         let held = self.linger.held();
         let inside = self.pointer_is_inside();
@@ -231,6 +238,17 @@ impl Island {
             cx.notify();
         }
         self.pointer(inside, window, cx);
+        if moved {
+            let at = now(cx);
+            self.away.idle.touched(at);
+            if inside && self.is_tucked() && self.away.tuck.due_at().is_none() {
+                self.away.tuck.moved(self.reach(), at);
+                self.schedule(window, cx);
+            }
+        }
+        if spot.is_none() {
+            self.away.pressing = false;
+        }
     }
 
     fn pointer(&mut self, inside: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -241,15 +259,17 @@ impl Island {
         let leaving = Leaving {
             opened_by_hover: self.session.opened_by() == Some(OpenedBy::Hover),
             focused: self.keyboard.holds(),
-            quiet: false,
+            quiet: self.away.yielding.quiet,
             overlay_open: false,
         };
         let closes = self.collapse_rules().on_leave(leaving);
-        let on_card = self.desk.banners().shown().is_some();
-        let rules = self.settings.hover_rules(on_card, closes);
+        let quiet = self.away.yielding.quiet;
+        let waits = self.desk.banners().shown().is_some() || self.away.is_away() || quiet;
+        let rules = self.settings.hover_rules(waits, closes);
+        self.away.tuck.hover(inside, self.reach(), at);
         self.session.hover(inside, rules, at);
         self.desk.hover_banner(inside, at);
-        self.dwells_since = inside.then_some(at);
+        self.dwells_since = (inside && !quiet).then_some(at);
         if !inside {
             self.move_keyboard(Reason::Hover, window, cx);
         }
@@ -435,8 +455,8 @@ impl Island {
     }
 
     pub fn set_quiet(&mut self, quiet: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let told = self.desk.set_quiet(quiet, now(cx));
-        self.hear(told, cx);
+        self.away.paused = quiet;
+        self.hush(cx);
         self.changed(window, cx);
     }
 
@@ -471,7 +491,7 @@ impl Island {
         self.desk.pressed_inside(plugin, now(cx));
     }
 
-    fn hear(&mut self, told: Vec<Told>, cx: &mut Context<Self>) {
+    pub(super) fn hear(&mut self, told: Vec<Told>, cx: &mut Context<Self>) {
         for one in told {
             let deed = match one {
                 Told::Shown(banner) => {

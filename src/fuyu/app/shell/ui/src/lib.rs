@@ -1,6 +1,7 @@
 mod banner;
 mod bar;
 mod covers;
+mod follow;
 mod host;
 mod island;
 mod letters;

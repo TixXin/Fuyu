@@ -8,6 +8,7 @@ use app_kit::{Lang, Look, Spec, Theme};
 use app_shell_core::{
     arbiter::desk::{Desk, Wishes},
     open::session::OpenedBy,
+    place::TuckStyle,
     settings::IslandSettings,
 };
 use app_shell_ui::{Island, Room};
@@ -30,6 +31,16 @@ const STATES: &[(&str, Set)] = &[
         island.set_trail(Vec::new(), cx)
     }),
     ("bar", |_, _, _, _| {}),
+    ("strip", |island, _, window, cx| {
+        island.tuck_away(window, cx)
+    }),
+    ("strip-line", |island, _, window, cx| {
+        let mut settings = IslandSettings::default();
+        settings.tuck.style = TuckStyle::Line;
+        settings.tuck.lip_width = 160.0;
+        island.set_settings(settings, cx);
+        island.tuck_away(window, cx);
+    }),
     ("bar-full", |island, fake, _, cx| {
         island.set_trail(fake.trail(true), cx)
     }),

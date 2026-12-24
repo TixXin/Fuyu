@@ -83,14 +83,15 @@ fn brushing_past_the_strip_does_not_bring_it_out() {
 }
 
 #[test]
-fn a_pointer_that_never_moved_after_it_went_back_does_not_bring_it_out() {
+fn a_pointer_that_never_moved_after_it_went_back_does_not_bring_it_out_until_it_moves() {
     let mut tuck = Hide::default();
     tuck.hover(true, REVEAL, 0.0);
     tuck.tuck(User, Some(RETRACT_MS));
     tuck.hover(true, REVEAL, 10.0);
     assert_eq!(tuck.due_at(), None);
-    tuck.hover(false, REVEAL, 20.0);
-    tuck.hover(true, REVEAL, 30.0);
+    tuck.moved(REVEAL, 30.0);
+    assert_eq!(tuck.due_at(), Some(180.0));
+    tuck.moved(REVEAL, 60.0);
     assert_eq!(tuck.due_at(), Some(180.0));
 }
 

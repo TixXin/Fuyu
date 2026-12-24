@@ -113,6 +113,12 @@ impl Tuck {
         }
     }
 
+    pub fn moved(&mut self, reach: Reach, now: f64) {
+        if self.tucked && self.hovering && self.due.is_none() {
+            self.due = Some((now + reach.out_ms.max(0.0), TuckMove::Out));
+        }
+    }
+
     fn wait_to_open(&mut self, reach: Reach, now: f64) {
         self.due = reach
             .open_ms

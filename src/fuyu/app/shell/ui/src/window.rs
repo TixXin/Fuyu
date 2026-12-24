@@ -1,6 +1,6 @@
 use std::{rc::Rc, time::Duration};
 
-use app_shell_core::{arbiter::desk::Desk, settings::IslandSettings};
+use app_shell_core::{arbiter::desk::Desk, place::MonitorFollow, settings::IslandSettings};
 use app_shell_native::{
     Kind, Panel, Pixels as Area, Point as Spot, Screen, Signals, Told, screens,
 };
@@ -10,6 +10,7 @@ use gpui::{
 };
 
 use crate::{
+    follow::Follow,
     host::Host,
     island::{Island, Room, Seat},
     outline::SHOULDER,
@@ -30,10 +31,8 @@ pub struct OpenIsland {
     pub told: Told,
 }
 
-fn home() -> Option<Screen> {
-    let screens = screens();
-    let primary = screens.iter().find(|screen| screen.primary);
-    primary.or_else(|| screens.first()).cloned()
+fn home(follow: &Follow, by: MonitorFollow) -> Option<Screen> {
+    follow.home(&screens(), by).cloned()
 }
 
 fn room(screen: Option<&Screen>) -> Room {
@@ -80,7 +79,7 @@ pub async fn open(asked: OpenIsland, cx: &mut AsyncApp) -> gpui::Result<WindowHa
                 signals,
                 told,
             } = asked;
-            let room = room(home().as_ref());
+            let room = room(home(&Follow::default(), settings.screen).as_ref());
             let panel = Panel::adopt(window, Kind::Island, told).inspect_err(|error| {
                 log::error!("nobody can look after the island window: {error}")
             });
@@ -100,16 +99,20 @@ pub async fn open(asked: OpenIsland, cx: &mut AsyncApp) -> gpui::Result<WindowHa
 
 impl Island {
     pub fn sit(&mut self, cx: &mut Context<Self>) {
-        let screen = home();
+        let screen = home(&self.follow, self.follows());
         if let (Some(seat), Some(screen)) = (self.seat(), &screen) {
             let area = stage_area(screen);
             seat.panel.soon(move |panel| panel.place(area));
         }
         self.set_room(room(screen.as_ref()), cx);
+        self.follow_screens(cx);
     }
 
     pub fn show(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if !on {
+        if on {
+            self.follow_screens(cx);
+        } else {
+            self.follow.stop();
             self.pointer_moved(None, window, cx);
         }
         if let Some(seat) = self.seat() {
@@ -121,13 +124,19 @@ impl Island {
         let Some(seat) = self.seat().filter(|seat| seat.panel.visible()) else {
             return;
         };
-        let full = seat.panel.fullscreen(&[], self.fullscreen);
+        let never = self.never_fullscreen();
+        let full = seat.panel.fullscreen(&never, self.fullscreen);
         seat.panel.soon(move |panel| {
             if let Some(note) = panel.hold_top(full.here, false, at) {
                 log::info!("staying on top: {note:?}");
             }
         });
         self.fullscreen = full;
+    }
+
+    pub fn look_above(&mut self, at: Duration, window: &mut Window, cx: &mut Context<Self>) {
+        self.hold_top(at);
+        self.look_around(None, window, cx);
     }
 
     pub fn pressed(&mut self, at: Spot, window: &mut Window, cx: &mut Context<Self>) {

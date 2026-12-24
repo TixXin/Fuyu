@@ -175,7 +175,7 @@ impl Render for Island {
             .h(px(shape.height))
             .overflow_hidden()
             .on_scroll(cx.listener(Self::scrolled))
-            .when(self.face == Face::Bar, |made| {
+            .when(matches!(self.face, Face::Bar | Face::Strip), |made| {
                 made.cursor_pointer()
                     .on_click(cx.listener(|island, _, window, cx| island.bar_clicked(window, cx)))
             })
@@ -189,6 +189,13 @@ impl Render for Island {
             .child(island);
         div()
             .size_full()
+            .capture_key_down(cx.listener(|island, _, _, cx| island.touched(cx)))
+            .capture_any_mouse_down(
+                cx.listener(|island, _, window, cx| island.pressing(true, window, cx)),
+            )
+            .capture_any_mouse_up(
+                cx.listener(|island, _, window, cx| island.pressing(false, window, cx)),
+            )
             .on_key_down(cx.listener(Self::key_down))
             .on_mouse_move(cx.listener(|island, event: &MouseMoveEvent, window, cx| {
                 let at = event.position;

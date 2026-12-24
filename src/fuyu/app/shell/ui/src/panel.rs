@@ -173,6 +173,13 @@ impl Panel<'_> {
                         cx.listener(|island, _, window, cx| island.header_clicked(window, cx)),
                     ),
             )
+            .child(
+                Button::icon_only("tuck", "arrow-up-to-line", Word::Tuck.text(theme.lang))
+                    .size(Size::S)
+                    .on_press(move |window, cx| {
+                        drop(island.update(cx, |island, cx| island.tuck_away(window, cx)));
+                    }),
+            )
             .children(fold)
             .into_any_element()
     }

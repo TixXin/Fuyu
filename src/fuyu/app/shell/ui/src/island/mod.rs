@@ -1,3 +1,4 @@
+mod away;
 mod events;
 mod input;
 mod look;
@@ -25,18 +26,21 @@ use app_shell_core::{
         size::{PageSizes, PanelSize},
         swipe::Swipe,
     },
+    place::MonitorFollow,
     settings::IslandSettings,
 };
 use app_shell_native::{Fullscreen, Outline, Panel, Signals};
 use gpui::{App, Context, ScrollHandle, SharedString, Task, Window};
 
 use crate::{
+    follow::Follow,
     host::{Deed, Host, Notice, PageEntry, TrailEntry},
     panel::Pulse,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Face {
+    Strip,
     Bar,
     Card,
     Panel,
@@ -83,10 +87,12 @@ pub struct Island {
     pointer_was_in_window: bool,
     keyboard: Keyboard,
     pub(crate) fullscreen: Fullscreen,
+    pub(crate) follow: Follow,
     dwells_since: Option<f64>,
     wake: Option<Task<()>>,
     turned: bool,
     pulse: Option<Pulse>,
+    away: away::Away,
     pub(crate) scroll: ScrollHandle,
 }
 
@@ -130,10 +136,12 @@ impl Island {
             pointer_was_in_window: false,
             keyboard: Keyboard::default(),
             fullscreen: Fullscreen::default(),
+            follow: Follow::default(),
             dwells_since: None,
             wake: None,
             turned: false,
             pulse: None,
+            away: away::Away::default(),
             scroll: ScrollHandle::new(),
         }
     }
@@ -144,6 +152,7 @@ impl Island {
 
     pub fn set_settings(&mut self, settings: IslandSettings, cx: &mut Context<Self>) {
         self.settings = settings.cleaned();
+        self.follow_screens(cx);
         cx.notify();
     }
 
@@ -261,8 +270,10 @@ impl Island {
     fn wanted_face(&self) -> Face {
         if self.session.is_open() {
             Face::Panel
-        } else if self.desk.banners().shown().is_some() {
+        } else if self.shows_card() {
             Face::Card
+        } else if self.is_tucked() {
+            Face::Strip
         } else {
             Face::Bar
         }
@@ -277,6 +288,11 @@ impl Island {
             radius: radius.min(self.settings.bar_height / 2.0),
         };
         let target = match face {
+            Face::Strip => Frame::bare(Shape {
+                width: self.settings.tuck.strip_width(bar.width),
+                height: self.strip_height(),
+                radius,
+            }),
             Face::Bar => Frame::collapsed(bar),
             Face::Card => Frame::expanded(Shape {
                 width: crate::banner::WIDTH.max(bar.width),
@@ -294,18 +310,29 @@ impl Island {
         };
         let mut motion = self.settings.motion;
         motion.reduced |= reduced;
+        let slides = matches!(
+            (self.face, face),
+            (Face::Bar, Face::Strip) | (Face::Strip, Face::Bar)
+        );
         let direction = match (self.face, face) {
-            (_, Face::Bar) | (Face::Panel, Face::Card) => Direction::Close,
+            (Face::Bar, Face::Strip) => Direction::Open,
+            (_, Face::Bar | Face::Strip) | (Face::Panel, Face::Card) => Direction::Close,
             _ => Direction::Open,
         };
+        let timing = if slides || (self.face == face && face == Face::Strip) {
+            motion.slide()
+        } else {
+            motion.timing(direction)
+        };
         let morph = self.morph.get_or_insert_with(|| Morph::still(target));
-        let shows_other = face != Face::Bar && face != self.big && morph.at(now).expanded > 0.0;
-        morph.turn(target, motion.timing(direction), direction, now);
+        let big = matches!(face, Face::Card | Face::Panel);
+        let shows_other = big && face != self.big && morph.at(now).expanded > 0.0;
+        morph.turn(target, timing, direction, now);
         if shows_other {
             morph.swap_expanded(motion.timing(Direction::Open), now);
         }
         self.face = face;
-        if face != Face::Bar {
+        if big {
             self.big = face;
         }
         morph.at(now)
@@ -322,6 +349,10 @@ impl Island {
     pub(crate) fn sit_in(&mut self, seat: Seat, room: Room, cx: &mut Context<Self>) {
         self.seat = Some(seat);
         self.set_room(room, cx);
+    }
+
+    pub(crate) fn follows(&self) -> MonitorFollow {
+        self.settings.screen
     }
 
     pub(crate) fn seat(&self) -> Option<&Seat> {
@@ -349,11 +380,17 @@ impl Island {
 
     fn bounds(&self) -> Option<Bounds> {
         let drawn = self.drawn?;
+        if self.lets_through() {
+            return None;
+        }
         let (width, bottom) = if self.is_open() {
             let panel = self.panel_size();
             (panel.width, panel.height)
         } else {
-            (f64::from(drawn.width), f64::from(drawn.height))
+            (
+                f64::from(drawn.width),
+                f64::from(drawn.height.max(self.wakes_at())),
+            )
         };
         let middle = f64::from(drawn.left + drawn.width / 2.0);
         Some(Bounds {
@@ -365,7 +402,8 @@ impl Island {
     }
 
     fn pointer_is_inside(&mut self) -> bool {
-        let (open, spot) = (self.is_open(), self.spot);
+        let open = self.is_open() || self.away.tuck.is_peeking();
+        let spot = self.spot;
         self.bounds()
             .is_some_and(|bounds| self.linger.inside(open, bounds, spot))
     }
@@ -380,16 +418,21 @@ impl Island {
         let outline = Outline {
             left: drawn.left - (width - drawn.width) / 2.0,
             width,
-            height: drawn.height.max(kept.1),
+            height: drawn.height.max(kept.1).max(self.wakes_at()),
             ..drawn
         };
-        if self.cut == Some(outline) {
+        if self.cut == Some(outline) && self.away.passed == self.lets_through() {
             return;
         }
         self.cut = Some(outline);
+        let through = self.lets_through();
         if let Some(seat) = &self.seat {
+            if through != self.away.passed {
+                seat.panel.soon(move |panel| panel.pass_through(through));
+            }
             seat.panel.soon(move |panel| panel.outline(&[outline]));
         }
+        self.away.passed = through;
     }
 
     fn schedule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -400,6 +443,8 @@ impl Island {
             self.session.due_at(),
             self.desk.due_at(),
             self.retry.due_at(),
+            self.away.tuck.due_at(),
+            self.away.idle.due_at(),
             dwell,
         ]
         .into_iter()

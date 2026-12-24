@@ -1,0 +1,213 @@
+use app_shell_core::{
+    arbiter::attention::Refused,
+    open::{
+        collapse::CollapseMode,
+        scenes::{Busy, Filled, Front, Move, When, Yield, Yielding},
+        session::OpenedBy,
+        tuck::{Idle, RETRACT_MS, RULE_RETRACT_MS, Reach, Tuck, TuckMove, TuckedBy},
+    },
+    place::TUCKED_HOT_ZONE_HEIGHT,
+};
+use gpui::{Context, Window};
+
+use super::{Face, Island, now};
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct Away {
+    pub tuck: Tuck,
+    pub idle: Idle,
+    pub yielding: Yielding,
+    giving: Yield,
+    pub paused: bool,
+    pub pressing: bool,
+    pub passed: bool,
+}
+
+impl Away {
+    pub fn is_away(&self) -> bool {
+        self.tuck.is_tucked() || self.tuck.is_peeking()
+    }
+}
+
+impl Island {
+    pub fn tuck_away(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.tuck_by(TuckedBy::User, Some(RETRACT_MS), window, cx);
+        self.changed(window, cx);
+    }
+
+    pub fn bring_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.away.tuck.show();
+        self.changed(window, cx);
+    }
+
+    pub fn is_tucked(&self) -> bool {
+        self.away.tuck.is_tucked()
+    }
+
+    pub fn watches_front(&self) -> bool {
+        self.settings.scenes.watches_front()
+    }
+
+    pub(crate) fn never_fullscreen(&self) -> Vec<String> {
+        let apps = self.settings.scenes.never_fullscreen.iter();
+        apps.map(|app| app.process.clone()).collect()
+    }
+
+    pub fn look_around(
+        &mut self,
+        front: Option<&Front>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let filled = Filled {
+            somewhere: self.fullscreen.somewhere,
+            here: self.fullscreen.here,
+        };
+        let mut seen = self
+            .settings
+            .scenes
+            .yielding(filled, front, Busy::default());
+        let before = std::mem::take(&mut self.away.yielding);
+        seen.lets_through |= seen.quiet && before.lets_through;
+        self.away.yielding = seen;
+        self.hush(cx);
+        if seen.lets_through && !before.lets_through && self.session.close() {
+            self.closed(window, cx);
+        }
+        self.changed(window, cx);
+    }
+
+    pub fn stay_out(
+        &mut self,
+        plugin: &str,
+        asked_ms: Option<f64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<f64, Refused> {
+        let until = self.desk.stay(plugin, asked_ms, now(cx));
+        self.changed(window, cx);
+        until
+    }
+
+    pub fn let_go(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.desk.let_go(plugin, now(cx));
+        self.changed(window, cx);
+    }
+
+    pub(super) fn hush(&mut self, cx: &mut Context<Self>) {
+        let quiet = self.away.paused || self.away.yielding.quiet;
+        if quiet != self.desk.is_quiet() {
+            let told = self.desk.set_quiet(quiet, now(cx));
+            self.hear(told, cx);
+        }
+    }
+
+    fn tuck_by(
+        &mut self,
+        by: TuckedBy,
+        back_after: Option<f64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.session.close() {
+            self.closed(window, cx);
+        }
+        self.away.tuck.tuck(by, back_after);
+    }
+
+    pub(super) fn reach(&self) -> Reach {
+        self.settings
+            .tuck
+            .reach(self.settings.open_delay_ms, self.away.yielding.quiet)
+    }
+
+    pub(super) fn tuck_tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let at = now(cx);
+        let busy = self.away.pressing
+            || self.keyboard.holds()
+            || self.desk.banners().shown().is_some();
+        let step = self.away.tuck.tick(self.reach(), busy, at);
+        if step == Some(TuckMove::Open) {
+            if self.session.open(OpenedBy::Hover) {
+                self.presses.hover_opened(at);
+                self.opened(None, window, cx);
+            }
+            self.away.tuck.opened_by_hover();
+        }
+        if self.away.idle.tick(false, at) {
+            let back_after = self.settings.tuck.back_after_idle();
+            self.tuck_by(TuckedBy::Idle, back_after, window, cx);
+            self.desk.idle_tucked(at);
+        }
+    }
+
+    pub(super) fn give_way(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (open, tucked) = (self.is_open(), self.is_tucked());
+        let (tuck, by) = (self.away.yielding.tuck, self.away.tuck.by());
+        match self.away.giving.next(tuck, open, tucked, by) {
+            Some(Move::Tuck) => self.tuck_by(TuckedBy::Rule, Some(RULE_RETRACT_MS), window, cx),
+            Some(Move::Show) => {
+                self.away.tuck.show();
+            }
+            None => {}
+        }
+        self.watch_idle(now(cx));
+    }
+
+    fn watch_idle(&mut self, at: f64) {
+        let scenes = &self.settings.scenes;
+        let after = (scenes.when() == When::Idle).then_some(self.settings.tuck.idle_seconds * 1e3);
+        self.desk.set_idle_tuck(after);
+        let rules = self.collapse_rules();
+        let kept_open = self.is_open() && (rules.held || rules.mode() == CollapseMode::Manual);
+        let stays = self.is_tucked()
+            || kept_open
+            || self.away.pressing
+            || self.desk.banners().shown().is_some()
+            || self.desk.stays_out(at);
+        let view = if self.is_open() {
+            self.active.clone().unwrap_or_default()
+        } else {
+            "".into()
+        };
+        self.away.idle.watch(after.filter(|_| !stays), &view, at);
+    }
+
+    pub(super) fn pressing(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.away.pressing = on;
+        self.away.idle.touched(now(cx));
+        if !on {
+            self.changed(window, cx);
+        }
+    }
+
+    pub(super) fn touched(&mut self, cx: &mut Context<Self>) {
+        self.away.idle.touched(now(cx));
+    }
+
+    pub(super) fn lets_through(&self) -> bool {
+        self.face == Face::Strip && self.away.yielding.lets_through
+    }
+
+    pub(super) fn wakes_at(&self) -> f32 {
+        if self.face == Face::Strip && !self.away.yielding.leaves_no_strip {
+            TUCKED_HOT_ZONE_HEIGHT as f32
+        } else {
+            0.0
+        }
+    }
+
+    pub(super) fn strip_height(&self) -> f64 {
+        if self.away.yielding.leaves_no_strip {
+            0.0
+        } else {
+            self.settings.tuck.strip_height()
+        }
+    }
+
+    pub(super) fn shows_card(&self) -> bool {
+        self.desk.banners().shown().is_some_and(|banner| {
+            !self.is_tucked() || banner.stays() || self.settings.tuck.shows_messages
+        })
+    }
+}

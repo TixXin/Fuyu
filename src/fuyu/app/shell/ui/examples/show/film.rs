@@ -34,6 +34,16 @@ const SCENES: &[(&str, u128, Act)] = &[
     ("5-turned-back", 480, |island, window, cx| {
         island.fold(window, cx)
     }),
+    ("6-tuck", 400, |island, window, cx| island.tuck_away(window, cx)),
+    ("7-out", 400, |island, window, cx| {
+        island.bring_out(window, cx)
+    }),
+    ("8-open", 640, |island, window, cx| {
+        island.unfold(OpenedBy::Click, window, cx)
+    }),
+    ("9-tuck-open", 480, |island, window, cx| {
+        island.tuck_away(window, cx)
+    }),
 ];
 
 pub async fn all(folder: &Path, lang: Lang, cx: &mut AsyncApp) -> Done<()> {

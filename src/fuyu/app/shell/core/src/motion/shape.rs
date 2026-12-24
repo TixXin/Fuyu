@@ -61,6 +61,14 @@ impl Frame {
         }
     }
 
+    pub fn bare(shape: Shape) -> Self {
+        Self {
+            shape,
+            collapsed: 0.0,
+            expanded: 0.0,
+        }
+    }
+
     pub fn expanded(shape: Shape) -> Self {
         Self {
             shape,

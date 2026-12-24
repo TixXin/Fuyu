@@ -4,6 +4,7 @@ mod open;
 mod pages;
 mod popup;
 mod stage;
+mod tuck;
 
 use std::{cell::RefCell, rc::Rc, time::Duration};
 

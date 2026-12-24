@@ -5,7 +5,7 @@ use super::{
     curve::{Curve, EASE_OUT},
     table,
 };
-use crate::number::round_half_up;
+use crate::{number::round_half_up, place::SLIDE_DURATION};
 
 pub const MIN_SPEED: f64 = 0.5;
 pub const MAX_SPEED: f64 = 2.0;
@@ -120,6 +120,29 @@ impl MotionSettings {
         let timing = table::timing(self.preset, self.bounce, direction);
         if self.reduced {
             timing.calmed(direction)
+        } else {
+            timing.at_speed(self.speed)
+        }
+    }
+
+    pub fn slide(&self) -> Timing {
+        let ms = SLIDE_DURATION.as_secs_f64() * 1000.0;
+        let track = Track {
+            ms,
+            delay: 0.0,
+            curve: EASE_OUT,
+        };
+        let timing = Timing {
+            width: track,
+            height: track,
+            radius: track,
+            enter_ms: ms / 2.0,
+            enter_delay: ms / 4.0,
+            leave_ms: ms / 4.0,
+            bloom_ms: ms,
+        };
+        if self.reduced {
+            timing.calmed(Direction::Close)
         } else {
             timing.at_speed(self.speed)
         }
