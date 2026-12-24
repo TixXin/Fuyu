@@ -1,0 +1,72 @@
+[page]
+search = "搜索剪贴记录"
+searchHint = "搜索内容、备注或 #标签；/ 筛选"
+filters = "筛选"
+list = "剪贴记录"
+off = "记录已关闭，不会记下新的内容。"
+paused = "已暂停记录"
+removed = "已删除 {n} 条"
+
+[filter]
+all = "全部"
+favorites = "收藏"
+images = "图片"
+files = "文件"
+links = "链接"
+colors = "颜色"
+
+[group]
+pinned = "收藏"
+today = "今天"
+yesterday = "昨天"
+earlier = "更早"
+
+[row]
+image = "图片 {w}×{h}"
+secret = "疑似密钥"
+missing = "源文件已不在"
+
+[action]
+favorite = "收藏"
+unfavorite = "取消收藏"
+details = "详情"
+delete = "删除"
+back = "返回"
+copy = "复制"
+copyPlain = "复制纯文本"
+copyPath = "复制路径"
+clear = "清空"
+confirmClear = "确认清空"
+pause = "暂停记录"
+resume = "继续记录"
+undo = "撤销"
+
+[detail]
+secret = "疑似密钥，已打码；复制出去的是原文"
+more = "内容太长，这里只显示开头"
+truncated = "超过单条文字上限，记录时已截断"
+note = "备注和标签"
+notePlaceholder = "备注这是什么，#词 是标签"
+files = "文件"
+
+[empty]
+loading = "正在读取记录…"
+all = "还没有剪贴记录"
+hint = "复制文本或图片后会出现在这里"
+search = "没有匹配的剪贴记录"
+favorites = "还没有收藏剪贴记录"
+
+[notice]
+copied = "已复制"
+missing = "源文件已不在"
+notCopied = "没能复制到剪贴板"
+notRead = "有一次复制没读到，没有记下"
+notOpened = "历史文件暂时打不开，新复制的内容先记在内存里"
+notWritten = "历史没能写进文件，稍后会再写"
+setAside = "历史数据损坏，原文件留在 {file}，已重新开始记录"
+
+[source]
+otherDevice = "其他设备"
+
+[card]
+name = "刚复制的内容"

@@ -1,0 +1,72 @@
+[page]
+search = "Search the clipboard history"
+searchHint = "Search content, notes or #tags; / to filter"
+filters = "Filters"
+list = "Clipboard history"
+off = "Recording is off; nothing new is kept."
+paused = "Recording is paused"
+removed = "Removed {n}"
+
+[filter]
+all = "All"
+favorites = "Starred"
+images = "Images"
+files = "Files"
+links = "Links"
+colors = "Colors"
+
+[group]
+pinned = "Starred"
+today = "Today"
+yesterday = "Yesterday"
+earlier = "Earlier"
+
+[row]
+image = "Image {w}×{h}"
+secret = "Secret?"
+missing = "Source is gone"
+
+[action]
+favorite = "Star"
+unfavorite = "Unstar"
+details = "Details"
+delete = "Delete"
+back = "Back"
+copy = "Copy"
+copyPlain = "Copy as plain text"
+copyPath = "Copy path"
+clear = "Clear"
+confirmClear = "Clear all?"
+pause = "Pause"
+resume = "Resume"
+undo = "Undo"
+
+[detail]
+secret = "Looks like a secret and is masked; copying gives the original"
+more = "Too long to show in full"
+truncated = "Longer than the limit, so it was cut when recorded"
+note = "Note and tags"
+notePlaceholder = "What is this? #words become tags"
+files = "Files"
+
+[empty]
+loading = "Reading the history…"
+all = "Nothing copied yet"
+hint = "Copied text and images show up here"
+search = "No matching entries"
+favorites = "No starred entries yet"
+
+[notice]
+copied = "Copied"
+missing = "The source file is gone"
+notCopied = "Could not put it on the clipboard"
+notRead = "One copy could not be read and was not kept"
+notOpened = "The history file cannot be opened right now; new copies stay in memory"
+notWritten = "The history could not be saved yet; it will be tried again"
+setAside = "The history file was damaged; it was moved to {file} and a new one started"
+
+[source]
+otherDevice = "Other device"
+
+[card]
+name = "Just copied"

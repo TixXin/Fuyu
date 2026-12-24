@@ -1,0 +1,90 @@
+[package]
+name = "clipboard-history"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-clipboard.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-input.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/clipboard-history"
+title = { zh = "剪贴板历史", en = "Clipboard history" }
+summary = { zh = "记下复制过的文字、图片和文件，随时搜出来再用", en = "Keeps the text, pictures and files you copy, ready to find and reuse" }
+icon = "assets/icon.svg"
+categories = ["productivity"]
+keywords = ["clipboard", "history", "copy", "paste", "剪贴板", "复制", "粘贴"]
+provides = ["clipboard-history/v1"]
+uses = ["clipboard/v1", "blob/v1", "fs/v1", "db/v1", "timer/v1"]
+listens = ["clipboard"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "剪贴板", en = "Clipboard" }, height = 420 },
+  { kind = "plugin-window/v1", id = "popup", title = { zh = "剪贴板历史", en = "Clipboard history" }, window = "popup" },
+  { kind = "island.collapsed/v2", id = "copied", title = { zh = "刚复制的", en = "Just copied" } },
+]
+commands = [
+  { id = "open", title = { zh = "打开剪贴板历史", en = "Open clipboard history" }, key = "Ctrl+Shift+W", opens_island = true, view = "main" },
+  { id = "pause", title = { zh = "暂停或继续记录剪贴板", en = "Pause or resume recording the clipboard" } },
+]
+settings = [
+  { key = "enabled", kind = "toggle", title = { zh = "记录复制的内容", en = "Record what you copy" }, default = true },
+  { key = "captureImages", kind = "toggle", title = { zh = "记录图片", en = "Record pictures" }, default = true },
+  { key = "captureFiles", kind = "toggle", title = { zh = "记录复制的文件", en = "Record copied files" }, default = true },
+  { key = "captureHtml", kind = "toggle", title = { zh = "保留格式（HTML）", en = "Keep formatting (HTML)" }, default = true },
+  { key = "maxItems", kind = "number", title = { zh = "最多保留几条", en = "Entries to keep" }, default = 30, min = 5, max = 500, help = { zh = "收藏的不算在内", en = "Favorites do not count" } },
+  { key = "retentionDays", kind = "choice", title = { zh = "自动清理", en = "Clean up" }, default = 0, options = [
+    { value = 0, zh = "不清理", en = "Never" },
+    { value = 1, zh = "1 天", en = "1 day" },
+    { value = 7, zh = "7 天", en = "7 days" },
+    { value = 30, zh = "30 天", en = "30 days" },
+    { value = 90, zh = "90 天", en = "90 days" },
+  ] },
+  { key = "secrets", kind = "choice", title = { zh = "像密钥、卡号的内容", en = "Text that looks like a secret" }, default = "mask", options = [
+    { value = "mask", zh = "自动遮罩", en = "Mask" },
+    { value = "skip", zh = "跳过不记录", en = "Do not record" },
+    { value = "keep", zh = "原样保留", en = "Keep as is" },
+  ], help = { zh = "密码管理器标了「不要记录」的内容永远不记，和这一项无关", en = "What a password manager marks as not to be recorded is never recorded, whatever this says" } },
+  { key = "secretExpiryMinutes", kind = "choice", title = { zh = "疑似密钥多久后删掉", en = "Remove secrets after" }, default = 0, options = [
+    { value = 0, zh = "不删", en = "Never" },
+    { value = 10, zh = "10 分钟", en = "10 minutes" },
+    { value = 60, zh = "1 小时", en = "1 hour" },
+    { value = 1440, zh = "1 天", en = "1 day" },
+    { value = 10080, zh = "7 天", en = "7 days" },
+  ] },
+  { key = "maxTextKb", kind = "choice", title = { zh = "单条文字上限", en = "Longest text" }, default = 1024, options = [
+    { value = 256, zh = "256 KB", en = "256 KB" },
+    { value = 1024, zh = "1 MB", en = "1 MB" },
+    { value = 4096, zh = "4 MB", en = "4 MB" },
+    { value = 0, zh = "不限（最多 8 MB）", en = "No limit (8 MB at most)" },
+  ] },
+  { key = "excludedApps", kind = "list", title = { zh = "不记录这些程序复制的内容", en = "Never record from these programs" }, default = [], help = { zh = "写程序文件名，例如 keepass.exe", en = "Program file names, such as keepass.exe" } },
+  { key = "recordRemote", kind = "toggle", title = { zh = "记录从别的设备复制来的内容", en = "Record what was copied on another device" }, default = true, systems = ["macos"] },
+  { key = "forgetCleared", kind = "toggle", title = { zh = "别的程序清空剪贴板时，删掉刚记下的那条", en = "Drop the latest entry when a program clears the clipboard" }, default = true },
+  { key = "copyCardSeconds", kind = "choice", title = { zh = "复制后在收起的岛上闪一下", en = "Flash what was copied on the closed island" }, default = 3, options = [
+    { value = 0, zh = "不闪", en = "Off" },
+    { value = 3, zh = "3 秒", en = "3 seconds" },
+    { value = 5, zh = "5 秒", en = "5 seconds" },
+    { value = 8, zh = "8 秒", en = "8 seconds" },
+    { value = 15, zh = "15 秒", en = "15 seconds" },
+    { value = 30, zh = "30 秒", en = "30 seconds" },
+  ] },
+  { key = "pinFavorites", kind = "toggle", title = { zh = "收藏的排在最上面", en = "Favorites on top" }, default = true },
+]
+
+[dev-dependencies]
+serde_json.workspace = true
