@@ -5,13 +5,31 @@ use app_system_base::poll::Poller;
 use app_system_machine::{
     device::{self, DeviceService, Devices},
     power::{self, Change, PowerEvents, PowerService},
+    process::{ProcessService, Processes},
 };
-use fuyu_system_machine::{device::DeviceV1, power::PowerV1};
+use fuyu_system_machine::{device::DeviceV1, power::PowerV1, process::ProcessV1};
 
 pub fn machine(kernel: &Kernel) -> Result<(), String> {
     let poller = Poller::default();
     devices(kernel, poller.clone())?;
+    processes(kernel, poller.clone())?;
     power_events(kernel, poller)
+}
+
+fn processes(kernel: &Kernel, poller: Poller) -> Result<(), String> {
+    let processes = Arc::new(Processes::new(crate::trace::tracer(kernel), poller));
+    let released = Arc::clone(&processes);
+    kernel.system(
+        "process",
+        move |plugin| released.release(plugin),
+        move |ctx| {
+            ctx.provide::<ProcessV1>(Arc::new(ProcessService(Arc::clone(&processes))))
+                .event(ProcessV1::exit(), move |_, watch, out| {
+                    processes.watch_exit(watch, out)
+                });
+            Ok(())
+        },
+    )
 }
 
 fn devices(kernel: &Kernel, poller: Poller) -> Result<(), String> {
