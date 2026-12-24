@@ -117,7 +117,8 @@ fn the_card_on_the_island_holds_everything_and_takes_keys() {
 #[test]
 fn a_plan_and_a_question_can_be_answered_on_the_island() {
     let mut world = World::new(None);
-    world.ask("1", "approval", tool("s", "PermissionRequest", "ExitPlanMode", json!({ "plan": "做事" })));
+    world.ask("1", "approval", tool("s", "PermissionRequest", "ExitPlanMode", json!({ "plan": "## 做事" })));
+    assert_eq!(world.fake.banner("approval").map(|banner| banner.body), Some("做事".to_owned()));
     let keys: Vec<String> = world.keys().into_iter().map(|(_, key)| key).collect();
     assert_eq!(keys, ["Ctrl+Alt+Y", "", "Ctrl+Alt+N", "Ctrl+Alt+E"]);
     let surface = Surface::new(Point::Banner, "approval");

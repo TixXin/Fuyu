@@ -68,7 +68,11 @@ pub fn banner<H: Harness>(desk: &Desk<H>, env: &Env) -> Option<(String, Banner)>
             let title = env.tf("banner.tool", &[("tool", &card.body.tool_name), ("folder", &folder)]);
             (title, first_line(&card.text(), SUMMARY))
         }
-        Kind::Plan => (env.tf("banner.plan", &[("folder", &folder)]), first_line(&card.text(), SUMMARY)),
+        Kind::Plan => {
+            let plan = card.text();
+            let heading = plan.trim_start_matches(|one: char| one == '#' || one.is_whitespace());
+            (env.tf("banner.plan", &[("folder", &folder)]), first_line(heading, SUMMARY))
+        }
         Kind::Question(questions) => {
             (env.tf("banner.question", &[("folder", &folder)]), first_line(&questions[0].question, SUMMARY))
         }
