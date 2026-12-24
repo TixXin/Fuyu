@@ -115,10 +115,7 @@ impl Desk for System {
     }
 
     fn release_keys(&self) {
-        let held = || BLOCKING.iter().any(|key| is_down(*key));
-        if !wait_for_release(held, thread::sleep, RELEASE_LIMIT, RELEASE_POLL) {
-            release_blocking();
-        }
+        release_modifiers(thread::sleep);
     }
 
     fn send_copy(&self, keys: CopyKeys) {
@@ -135,7 +132,14 @@ fn send(key: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) {
     unsafe { keybd_event(key.0 as u8, 0, flags, 0) };
 }
 
-fn tap(held: &[VIRTUAL_KEY], key: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) {
+pub fn release_modifiers(pause: impl FnMut(Duration)) {
+    let held = || BLOCKING.iter().any(|key| is_down(*key));
+    if !wait_for_release(held, pause, RELEASE_LIMIT, RELEASE_POLL) {
+        release_blocking();
+    }
+}
+
+pub fn tap(held: &[VIRTUAL_KEY], key: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) {
     for modifier in held {
         send(*modifier, KEYBD_EVENT_FLAGS(0));
     }
@@ -177,7 +181,7 @@ fn process_of(window: HWND) -> u32 {
     process
 }
 
-fn front() -> Front {
+pub fn front() -> Front {
     let window = unsafe { GetForegroundWindow() };
     Front {
         window: window.0 as isize,
@@ -205,7 +209,7 @@ fn open_process(process: u32) -> Option<Opened> {
         .map(Opened)
 }
 
-fn image_path(process: u32) -> Option<String> {
+pub fn image_path(process: u32) -> Option<String> {
     let opened = open_process(process)?;
     let mut path = [0u16; PATH_UNITS];
     let mut length = PATH_UNITS as u32;
@@ -221,7 +225,7 @@ fn image_path(process: u32) -> Option<String> {
     Some(String::from_utf16_lossy(&path[..length as usize]))
 }
 
-fn is_elevated(process: u32) -> Option<bool> {
+pub fn is_elevated(process: u32) -> Option<bool> {
     let opened = open_process(process)?;
     let mut token = HANDLE::default();
     unsafe { OpenProcessToken(opened.0, TOKEN_QUERY, &mut token) }.ok()?;

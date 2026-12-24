@@ -33,7 +33,7 @@ const PRIVATE_TYPES: [&str; 5] = [
 const KEY_HOLD: Duration = Duration::from_millis(12);
 const AX_TIMEOUT: f32 = 1.0;
 const KEY_C: u16 = 8;
-const COMMAND: u64 = 0x0010_0008;
+pub const COMMAND: u64 = 0x0010_0008;
 const SESSION_TAP: u32 = 1;
 const PATH_BYTES: usize = 4096;
 
@@ -111,32 +111,40 @@ impl Desk for System {
     }
 
     fn may_send_keys(&self) -> bool {
-        if unsafe { CGPreflightPostEventAccess() } {
-            return true;
-        }
-        unsafe { CGRequestPostEventAccess() };
-        false
+        may_post_events()
     }
 
     fn send_copy(&self, _: CopyKeys) {
-        for down in [true, false] {
-            if !down {
-                thread::sleep(KEY_HOLD);
-            }
-            let event = unsafe { CGEventCreateKeyboardEvent(ptr::null(), KEY_C, down) };
-            if event.is_null() {
-                return;
-            }
-            unsafe {
-                CGEventSetFlags(event, COMMAND);
-                CGEventPost(SESSION_TAP, event);
-                CFRelease(event);
-            }
+        tap(KEY_C, COMMAND);
+    }
+}
+
+pub fn may_post_events() -> bool {
+    if unsafe { CGPreflightPostEventAccess() } {
+        return true;
+    }
+    unsafe { CGRequestPostEventAccess() };
+    false
+}
+
+pub fn tap(key: u16, flags: u64) {
+    for down in [true, false] {
+        if !down {
+            thread::sleep(KEY_HOLD);
+        }
+        let event = unsafe { CGEventCreateKeyboardEvent(ptr::null(), key, down) };
+        if event.is_null() {
+            return;
+        }
+        unsafe {
+            CGEventSetFlags(event, flags);
+            CGEventPost(SESSION_TAP, event);
+            CFRelease(event);
         }
     }
 }
 
-fn front_process() -> Option<u32> {
+pub fn front_process() -> Option<u32> {
     autoreleasepool(|_| {
         let class = AnyClass::get(c"NSWorkspace")?;
         let workspace: Option<Retained<AnyObject>> = unsafe { msg_send![class, sharedWorkspace] };

@@ -9,12 +9,12 @@ mod target;
 #[cfg(windows)]
 mod clipboard;
 #[cfg(windows)]
-mod win;
+pub(crate) mod win;
 #[cfg(windows)]
 pub use win::System;
 
 #[cfg(target_os = "macos")]
-mod mac;
+pub(crate) mod mac;
 #[cfg(target_os = "macos")]
 pub use mac::System;
 

@@ -1,0 +1,75 @@
+mod service;
+
+#[cfg(windows)]
+mod win;
+#[cfg(windows)]
+pub use win::System;
+
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg(target_os = "macos")]
+pub use mac::System;
+
+use std::{sync::Arc, thread, time::Duration};
+
+use app_system_base::contract::BoxFuture;
+use fuyu_system_input::paste::Pasted;
+
+pub use service::PasteService;
+
+const SETTLE: Duration = Duration::from_millis(70);
+const REMOTE_SETTLE: Duration = Duration::from_millis(350);
+
+pub type Leave = Arc<dyn Fn(&str) -> BoxFuture<'static, bool> + Send + Sync>;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Window {
+    pub own: bool,
+    pub elevated: bool,
+    pub remote: bool,
+}
+
+pub trait Desk: Send + Sync + 'static {
+    fn front(&self) -> Option<Window>;
+    fn paste(&self);
+    fn enter(&self);
+
+    fn may_send_keys(&self) -> bool {
+        true
+    }
+
+    fn pause(&self, duration: Duration) {
+        thread::sleep(duration);
+    }
+}
+
+pub struct Paster<D>(D);
+
+impl<D: Desk> Paster<D> {
+    pub fn new(desk: D) -> Self {
+        Self(desk)
+    }
+
+    pub fn send(&self, enter: bool) -> Pasted {
+        let desk = &self.0;
+        let Some(window) = desk.front().filter(|window| !window.own) else {
+            return Pasted::NoTarget;
+        };
+        if window.elevated {
+            return Pasted::Elevated;
+        }
+        if !desk.may_send_keys() {
+            return Pasted::Unpermitted;
+        }
+        desk.pause(if window.remote { REMOTE_SETTLE } else { SETTLE });
+        desk.paste();
+        if enter {
+            desk.pause(SETTLE);
+            desk.enter();
+        }
+        Pasted::Sent
+    }
+}
+
+#[cfg(test)]
+mod tests;

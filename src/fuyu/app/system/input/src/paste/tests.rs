@@ -1,0 +1,126 @@
+use std::sync::{Arc, Mutex, PoisonError};
+
+use app_system_base::{
+    contract::{Caller, Failure},
+    oneshot,
+};
+use fuyu_system_input::paste::{Paste, Pasting};
+
+use super::*;
+
+#[derive(Clone, Default)]
+struct Fake {
+    window: Option<Window>,
+    refused: bool,
+    done: Arc<Mutex<Vec<String>>>,
+}
+
+impl Fake {
+    fn facing(window: Window) -> Self {
+        Self {
+            window: Some(window),
+            ..Self::default()
+        }
+    }
+
+    fn note(&self, what: impl Into<String>) {
+        self.done
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(what.into());
+    }
+
+    fn done(&self) -> Vec<String> {
+        self.done
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl Desk for Fake {
+    fn front(&self) -> Option<Window> {
+        self.window
+    }
+
+    fn paste(&self) {
+        self.note("paste");
+    }
+
+    fn enter(&self) {
+        self.note("enter");
+    }
+
+    fn may_send_keys(&self) -> bool {
+        !self.refused
+    }
+
+    fn pause(&self, duration: Duration) {
+        self.note(format!("wait {}", duration.as_millis()));
+    }
+}
+
+#[test]
+fn keys_go_out_once_the_window_has_settled() {
+    let cases = [
+        (false, false, vec!["wait 70", "paste"]),
+        (false, true, vec!["wait 70", "paste", "wait 70", "enter"]),
+        (true, false, vec!["wait 350", "paste"]),
+    ];
+    for (remote, enter, expected) in cases {
+        let desk = Fake::facing(Window {
+            remote,
+            ..Window::default()
+        });
+        assert_eq!(Paster::new(desk.clone()).send(enter), Pasted::Sent);
+        assert_eq!(desk.done(), expected);
+    }
+}
+
+#[test]
+fn nothing_is_pressed_when_the_window_cannot_take_it() {
+    let own = Fake::facing(Window {
+        own: true,
+        ..Window::default()
+    });
+    let elevated = Fake::facing(Window {
+        elevated: true,
+        ..Window::default()
+    });
+    let refused = Fake {
+        refused: true,
+        ..Fake::facing(Window::default())
+    };
+    for (desk, expected) in [
+        (Fake::default(), Pasted::NoTarget),
+        (own, Pasted::NoTarget),
+        (elevated, Pasted::Elevated),
+        (refused, Pasted::Unpermitted),
+    ] {
+        assert_eq!(Paster::new(desk.clone()).send(true), expected);
+        assert_eq!(desk.done(), Vec::<String>::new());
+    }
+}
+
+fn ask(desk: &Fake, comes_back: bool) -> Result<Pasted, Failure> {
+    let asked = desk.clone();
+    let service = PasteService {
+        paster: Arc::new(Paster::new(desk.clone())),
+        leave: Arc::new(move |plugin| {
+            asked.note(format!("leave {plugin}"));
+            Box::pin(async move { comes_back })
+        }),
+    };
+    let caller = Caller::of(&Arc::from("@a/history"));
+    oneshot::wait(service.paste(caller, Paste { enter: false }))
+}
+
+#[test]
+fn the_pop_up_is_put_away_before_the_keys() {
+    let desk = Fake::facing(Window::default());
+    assert_eq!(ask(&desk, true).ok(), Some(Pasted::Sent));
+    assert_eq!(desk.done(), ["leave @a/history", "wait 70", "paste"]);
+    let stuck = Fake::facing(Window::default());
+    assert_eq!(ask(&stuck, false).ok(), Some(Pasted::NoTarget));
+    assert_eq!(stuck.done(), ["leave @a/history"]);
+}
