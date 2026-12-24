@@ -1,3 +1,4 @@
+mod deputy;
 mod page;
 mod spec;
 
@@ -9,7 +10,7 @@ use std::{
 use fuyu_api::{Setting, SettingKind, Words};
 use serde_json::{Value, json};
 
-use crate::{Entry, Store};
+use crate::{Deputy, Entry, Store};
 
 pub fn words(zh: &str, en: &str) -> Words {
     Words {
@@ -65,6 +66,7 @@ pub struct Fake {
     pub entries: Mutex<Vec<Entry>>,
     pub written: Mutex<Vec<Written>>,
     pub refuses: Mutex<bool>,
+    pub deputy: Mutex<Deputy>,
 }
 
 impl Store for Fake {
@@ -77,6 +79,18 @@ impl Store for Fake {
             return Err("disk full".into());
         }
         lock(&self.written).push((plugin.into(), key.into(), value));
+        Ok(())
+    }
+
+    fn deputy(&self) -> Deputy {
+        lock(&self.deputy).clone()
+    }
+
+    fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String> {
+        if *lock(&self.refuses) {
+            return Err("disk full".into());
+        }
+        lock(&self.deputy).chosen = plugin.map(str::to_owned);
         Ok(())
     }
 }

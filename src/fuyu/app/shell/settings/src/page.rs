@@ -3,7 +3,7 @@ use std::{mem, sync::Arc};
 use app_kit::{
     Lang, Size, Theme,
     empty::{Empty, EmptyKind},
-    form::{Form, FormEvent, FormSpec},
+    form::{Form, FormEvent, FormSpec, Value},
     icon::IconSource,
 };
 use app_shell_ui::{PageEntry, Standing};
@@ -13,7 +13,7 @@ use gpui::{
     prelude::FluentBuilder,
 };
 
-use crate::{Entry, Store, Word, spec};
+use crate::{Deputy, Entry, Store, Word, deputy, spec};
 
 pub const PAGE: &str = "plugin-settings";
 const HEIGHT: f64 = 412.0;
@@ -33,11 +33,12 @@ pub fn page_entry(lang: Lang) -> PageEntry {
 pub struct SettingsPage {
     store: Arc<dyn Store>,
     entries: Vec<Entry>,
-    form: Entity<Form>,
+    pub(crate) deputy: Deputy,
+    pub(crate) form: Entity<Form>,
     first: Option<String>,
     lang: Lang,
     loaded: bool,
-    problem: Option<SharedString>,
+    pub(crate) problem: Option<SharedString>,
     changes: u64,
     queue: Task<()>,
     _heard: Subscription,
@@ -51,6 +52,7 @@ impl SettingsPage {
         let mut page = Self {
             store,
             entries: Vec::new(),
+            deputy: Deputy::default(),
             form,
             first: None,
             lang,
@@ -77,13 +79,16 @@ impl SettingsPage {
         let asked = self.changes;
         self.queue = cx.spawn_in(window, async move |this, cx| {
             before.await;
-            let entries = cx.background_spawn(async move { store.read() }).await;
+            let (entries, deputy) = cx
+                .background_spawn(async move { (store.read(), store.deputy()) })
+                .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 if this.changes != asked {
                     this.reload(window, cx);
                     return;
                 }
                 this.entries = entries;
+                this.deputy = deputy;
                 this.loaded = true;
                 this.rebuild(window, cx);
             });
@@ -91,7 +96,11 @@ impl SettingsPage {
     }
 
     fn rebuild(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let made = spec::form(&self.entries, self.first.as_deref(), self.lang);
+        let mut made = spec::form(&self.entries, self.first.as_deref(), self.lang);
+        if let Some(section) = deputy::section(&self.deputy, self.lang) {
+            let after = usize::from(self.first.is_some()).min(made.sections.len());
+            made.sections.insert(after, section);
+        }
         self.form
             .update(cx, |form, cx| form.respec(made, window, cx));
         cx.notify();
@@ -104,9 +113,22 @@ impl SettingsPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let FormEvent::Change { key, value } = event else {
-            return;
+        let (key, value) = match event {
+            FormEvent::Press(key) => {
+                if key.as_ref() == deputy::OFF {
+                    self.choose(None, window, cx);
+                }
+                return;
+            }
+            FormEvent::Change { key, value } => (key, value),
         };
+        if key.as_ref() == deputy::KEY {
+            if let Value::Text(chosen) = value {
+                let chosen = Some(chosen.to_string()).filter(|id| !id.is_empty());
+                self.choose(chosen, window, cx);
+            }
+            return;
+        }
         let Some((plugin, name)) = spec::parts(key) else {
             return;
         };
@@ -122,6 +144,22 @@ impl SettingsPage {
         };
         let kept = (!spec::same(&value, &setting.default)).then(|| value.clone());
         entry.values.insert(name.clone(), value);
+        self.send(window, cx, move |store| store.write(&plugin, &name, kept));
+    }
+
+    fn choose(&mut self, chosen: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.deputy.chosen = chosen.clone();
+        self.send(window, cx, move |store| {
+            store.choose_deputy(chosen.as_deref())
+        });
+    }
+
+    fn send(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        write: impl FnOnce(&dyn Store) -> Result<(), String> + Send + 'static,
+    ) {
         self.changes += 1;
         self.problem = None;
         self.rebuild(window, cx);
@@ -131,7 +169,7 @@ impl SettingsPage {
         self.queue = cx.spawn_in(window, async move |this, cx| {
             before.await;
             let written = cx
-                .background_spawn(async move { store.write(&plugin, &name, kept) })
+                .background_spawn(async move { write(store.as_ref()) })
                 .await;
             if let Err(why) = written {
                 let _ = this.update_in(cx, |this, window, cx| {
@@ -152,6 +190,7 @@ impl Render for SettingsPage {
             cx.defer_in(window, Self::rebuild);
         }
         let empty = self.loaded
+            && deputy::section(&self.deputy, theme.lang).is_none()
             && !self
                 .entries
                 .iter()

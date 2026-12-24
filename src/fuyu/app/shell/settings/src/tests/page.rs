@@ -18,13 +18,21 @@ impl Render for Host {
 }
 
 fn show(cx: &mut TestAppContext, fake: Arc<Fake>) -> &mut VisualTestContext {
+    show_page(cx, fake).1
+}
+
+pub fn show_page(
+    cx: &mut TestAppContext,
+    fake: Arc<Fake>,
+) -> (Entity<SettingsPage>, &mut VisualTestContext) {
     cx.update(|cx| install(Theme::new(&Default::default()), cx));
-    let (_, cx) =
+    let (host, cx) =
         cx.add_window_view(|window, cx| Host(cx.new(|cx| SettingsPage::new(fake, window, cx))));
     cx.simulate_resize(size(px(360.0), px(600.0)));
     cx.simulate_accessibility_activation();
     cx.run_until_parked();
-    cx
+    let page = host.read_with(cx, |host, _| host.0.clone());
+    (page, cx)
 }
 
 fn nodes(cx: &mut VisualTestContext) -> Vec<accesskit::Node> {
