@@ -5,7 +5,7 @@ last_reviewed: 2026-12-23
 
 # 落盘数据和对外契约：重写时必须一样的行为
 
-给「整个浮屿改写成 Rust」对着验收用。写的是现在的代码（`b49c50feb`，0.4.2-beta 期间）怎么表现，不写怎么重写。
+给「整个浮屿改写成 Rust」对着验收用。写的是现在的代码怎么表现，不写怎么重写。底稿按 `b49c50feb` 写，之后到 `b2ed0c930` 的修复逐笔补过。
 
 - 以代码为准。和现有文档对不上的在「[和文档对不上的](#和文档对不上的)」，没核实的在「[没核实的](#没核实的)」。
 - 例子里的值都是编的。
@@ -32,6 +32,8 @@ last_reviewed: 2026-12-23
 - 开发版（lane）不走上面的顺序，直接用自己的应用数据目录 `com.tixxin.fuyu.lane-<编号>`。
 - 来源是 `FUYU_HOME` 时，不自动改写用户机器上各家 Agent 的钩子（`760ba52d2`）。
 - 旧数据搬不动时，这一次留在应用数据目录跑，下次再搬。
+- 换位置：新文件夹里没有浮屿的数据，就把当前家目录整个复制过去（`fuyu.lock`、`home.json` 不复制）；已经有就直接用它的。复制期间新文件夹里有空文件 `home-copying`，做完才删；它还在就是上次没复制完，再换一次会重新复制，不会当成已有数据直接切过去（`c2d87f155`）。
+- 新文件夹和当前家目录是同一个，或一个在另一个里面，就在动手之前拒绝，报 `home.overlaps`；比较前先解开软链和 `..`，Windows 和 Mac 不分大小写（`376ad3f9a`）。
 - 锁：家目录的 `fuyu.lock` `{ "computer": "PC-A", "pid": 1234, "at": 1766400000000 }`，每 60 秒刷新，3 分钟没刷新算失效。`at` 在未来（那台电脑的时钟超前）时不比时间，看 3 分钟：内容或修改时间变了就当还在用，没变就当没人用，读不出按还在用算。**另一台电脑**持有新鲜的锁时退出：Windows 弹提示，Mac 只往标准错误写一行，没有弹窗；同一台电脑不拦（电脑名取 `COMPUTERNAME`，Mac 取 `scutil --get ComputerName`，不分大小写）。落到第 5 条（应用数据目录）时不查也不写锁。退出时只删自己的锁。
 - 写文件的统一做法：先写 `<文件>.tmp` 再改名；没权限或被别的程序占着时等 50/100/150 毫秒重试，写临时文件那一步也一样；Mac / Linux 上这样写的自己的文件权限 0600，不跟着软链走（`todos.json`、剪贴板图片、插件宿主写的文件不走这套，没设权限）；改别的程序的文件时保留它原来的权限。用户没法重做的数据改名前先落盘（`811d51f59`）。
 
@@ -62,7 +64,7 @@ last_reviewed: 2026-12-23
 | 文件读不出（被占用、没权限） | 报错，不当成没有，不写 |
 | 第一次由内核写之前 | 把原样的 `settings.json` 和 localStorage 存进 `settings-before-kernel/` 的 `settings.json` 和 `local-storage.json`（后者 ≤32 MiB），只留第一份 |
 | `newerValues`、`newerTuckChoices` | 旧版本会丢掉的新选项的副本。启动时发现顶层 `exportedAt` 比副本里的新，说明旧版本写过，就把丢掉的补回来（`a18d2ec03`、`0f99438bd`、`e840c3607`）。补回来的记在副本的 `putBack` 里；要等某个窗口真的读到补回后的设置并确认，才更新副本、才提示用户，没确认的下次启动再补（`3e644e758`）。文件太大时先丢这两份 |
-| 改动时间 | 旁边的 `settings-sync-meta.json` `{ version: 1, keys, fields, records: { "<名单>": { items, order?, tombstones: [{ id, deletedAt, deviceId }], putBack? } } }`，给同步用；坏了当没有 |
+| 改动时间 | 旁边的 `settings-sync-meta.json` `{ version: 1, keys, fields, records: { "<名单>": { items, order?, tombstones: [{ id, deletedAt, deviceId }], putBack? } } }`，给同步用。读不出：这次存设置失败，页面留着改动再试，设置这一类这一轮不同步；坏了、或版本比认识的新：改名 `.bad-<毫秒>` 留底，重新记（`4fb1e70e6`） |
 | 通知 | 事件 `settings-sync-applied`；内核内部 `settings.changed` |
 | 能不能删 | 能，窗口里还有镜像时会重建；镜像也没了就回到默认 |
 
@@ -172,13 +174,13 @@ last_reviewed: 2026-12-23
 | `todo/<日期>.md` | 每天的待办 Markdown，没设别的导出文件夹时放这里 | 导出时直接写，整份覆盖 | — | 丢数据 |
 | `todo-reminder-seen.json` | `{ version: 1, days: { "2026-12-22": ["…"] } }` 每天 ≤200 | 内核；提醒过之后 | 当空，版本不是 1 也当空 | 能，可能重复提醒一次 |
 | `file-shelf.json` | `{ items: [{ id, path, name, isDir, size, addedAt, pinned }] }`，上限默认 100（20–200），钉住的不算 | 内核；落 | 备份恢复（主文件没了也用 `.bak`）；暂时读不出就不改名不写，每分钟再读；坏条目逐个丢 | 丢数据（只丢列表，文件不动） |
-| `clipboard-history.db`（SQLite，WAL，带 `-wal`、`-shm`） | 表 `meta(key, value)`（`schema` 是 `"1"`，还有设置、代码片段、删除记号、顺序）和 `items(id, hash, copied_at, body)`，`body` 是一条的 JSON，字段见表下 | 内核；每次复制 | 打不开（**不管是坏了、没权限还是被占用**）、版本不对、有一条读不懂，都把三个文件一起改名 `.broken-<毫秒>`，另起新库并提示；`clipboard-history.json` 还在就从它补 | 丢数据 |
+| `clipboard-history.db`（SQLite，WAL，带 `-wal`、`-shm`） | 表 `meta(key, value)`（`schema` 是 `"1"`，还有设置、代码片段、删除记号、顺序）和 `items(id, hash, copied_at, body)`，`body` 是一条的 JSON，字段见表下 | 内核；每次复制 | **真的坏了**（完整性不对、版本不对、有一条读不懂）：三个文件一起改名 `.broken-<毫秒>`，另起新库并提示；`clipboard-history.json` 还在就从它补。**暂时用不了**（磁盘满、只读、没权限、被占用、读写出错）：库留在原处不动，这一次用 JSON 跑，也不清没人引用的图片；下次打得开时把 JSON 并进库，见第 17 节第 61 条（`c7c2a4ebf`） | 丢数据 |
 | `clipboard-history.json` | `{ version: 3, settings, items, snippets, snippetTombstones, favoriteTombstones }`；默认用数据库，它是迁移前的正本，迁完至少留 7 天、开过 3 次才删，期间旧版本改过它就合并进来，用户删掉的条目也从它里面删 | 同上；落 | **当空**。用数据库时坏文件不动；只有不用数据库时，下次保存才盖掉 | 丢数据（迁完的能删） |
 | `clipboard-images/<哈希>.png`、`<哈希>-thumb.png` | 图片、缩略图 | 同上；没有条目、也没有还能撤销的删除在用时才清（`11322708b`） | 那一条显示不出图 | 丢数据 |
 | `clipboard-text/<名字>.txt` | 「当文本文件复制」时临时写的文件，正文本身在条目的 `text` 里 | 复制时直接生成；下次再写时清掉超过 1 小时的 | — | 能 |
-| `clipboard-links.json` | `{ version: 2, settings: { notice, matching, blockedSites, onlySites }, links: [{ id, url, title, addedAt, sortKey, updatedAt?, deviceId? }], tombstones }` ≤1000；`matching` 是 `any` / `web`；两份网站名单各 ≤100 | 内核；落 | **当空**，读不出（被占用）也当空，下次改动盖掉，没有备份 | 丢数据 |
+| `clipboard-links.json` | `{ version: 2, settings: { notice, matching, blockedSites, onlySites }, links: [{ id, url, title, addedAt, sortKey, updatedAt?, deviceId? }], tombstones }` ≤1000；`matching` 是 `any` / `web`；两份网站名单各 ≤100 | 内核；落 | 读不出：书签的命令和书签的同步都报错、不写，下次用到再读；坏了：改名 `.bad-<毫秒>` 留底，从空的开始，没有 `.bak` 可用（`01bc6f2d4`） | 丢数据 |
 | `screenshots/`、`screenshots/kept/` | 截图历史和缩略图，`kept` 里是钉住和待办用着的 | 内核；按天数清理；`kept` 不按天清，只在 `todos.json` 里的待办、笔记、归档都不再用它时才清（`cf9947ec8`、`467b72539`） | 少一张 | 丢数据 |
-| `screenshot-pins/pins.json` | `{ version: 1, pins: [{ file, x, y, width, height, margin, density, opacity }] }`，`file` 是同一文件夹里的 `.png` | 主程序；贴图变化时；上次的贴图没全恢复完之前不写（`f173631d1`）；关掉「恢复贴图」就删整个文件夹 | 当空，版本不是 1 也当空 | 能，贴着的图没了 |
+| `screenshot-pins/pins.json` | `{ version: 1, pins: [{ file, x, y, width, height, margin, density, opacity }] }`，`file` 是同一文件夹里的 `.png` | 主程序；贴图变化时；上次的贴图没全恢复完之前不写（`f173631d1`）；关掉「恢复贴图」就删整个文件夹 | 读不出、坏了、版本不是 1：清单和图片原样留着，这期间新贴的图不记；改截图设置、重开截图功能或重启时再读。文件不存在才算空（`93cccc475`） | 能，贴着的图没了 |
 | `timer-standby.json` | `[{ id, durationMs, dueAt, outcome }]`，`outcome` 是 `rung` / `snoozed` / `removed`；插件宿主不在时由内核响铃 | 内核；空了就删 | 当空 | 能 |
 | `pomodoro.json` | `{ run: { endsAt, minutes } \| null, finished: [] }`，`finished` ≤100 | 内核；页面打开时把完成的记进当天后删 | 当空 | 丢没记进去的几轮 |
 | `fonts/<id>.<ext>`＋`<id>.json`、`sound-packs/<id>/pack.json`、`pets/` | 导入的字体（ttf、otf、woff、woff2，≤32 MB）、音效包（每个声音 ≤4 MB，wav、mp3、ogg、m4a、flac）、宠物 | 用户导入时 | 那一个不可用 | 丢数据 |
@@ -209,8 +211,8 @@ last_reviewed: 2026-12-23
 | `calendar-sources.json` | `[{ "id": "c1", "kind": "ics", "name": "示例", "url": "https://example.com/a.ics", "host": "example.com", "username": "" }]`；`kind` 还有 `caldav`、`microsoftGraph`；可省 `calendars: [{ name, color? }]`；≤8；落 | 报错不覆盖（`calendar.sourcesUnreadable`）；空文件＝空列表；允许 BOM | 丢订阅 |
 | `agent-remote-hosts.json` | `{ hosts: ["dev1"], custom?: [{ name, user?, host, port? }] }` ≤8 / ≤16；落 | 报错不覆盖（`4f4ad4c51`）；空文件＝空列表；允许 BOM | 丢列表 |
 | `ssh-tunnels.json`、`ssh/<主机>.conf` | `{ hosts: [{ host, enabled, remotePort }] }` ≤32，端口 ≥1024，不合格的条目丢掉；落 | 同上 | 丢列表 |
-| `mcp-servers.json` | `{ version: 1, servers: [{ id, name, enabled, transport: "stdio", command, args, cwd?, url?, env: [{ name, value?, secret }], headers: [同 env], source? }], grants: { "<插件>": ["<服务器>"] } }` ≤64；`transport` 还有 `http`；每个 ≤64 个参数、≤32 个变量或请求头；密钥不在文件里；落 | **当空**，版本号不是 1 也当空 | 丢列表 |
-| `network-proxy.json` | `{ mode: "system", scheme: "http", host: "", port: null, username: "", bypass: "" }`；`mode` 还有 `manual`、`direct`；`scheme` 还有 `socks5` | 用默认（跟系统） | 能 |
+| `mcp-servers.json` | `{ version: 1, servers: [{ id, name, enabled, transport: "stdio", command, args, cwd?, url?, env: [{ name, value?, secret }], headers: [同 env], source? }], grants: { "<插件>": ["<服务器>"] } }` ≤64；`transport` 还有 `http`；每个 ≤64 个参数、≤32 个变量或请求头；密钥不在文件里；落 | 读不出：这时列表是空的，保存报 `file.read`，下次用到再读；坏了、版本号不是 1：改名 `.bad-<毫秒>` 留底，从空的开始（`11f76ebef`） | 丢列表 |
+| `network-proxy.json` | `{ mode: "system", scheme: "http", host: "", port: null, username: "", bypass: "" }`；`mode` 还有 `manual`、`direct`；`scheme` 还有 `socks5` | 读不出：先跟系统，读设置和保存都报 `file.read`，下次用到再读；坏了：改名 `.bad-<毫秒>` 留底，用默认（`d20ef7f1c`） | 能 |
 | `github-mirrors.json` | `{ enabled: true, mode: "auto", fixedId: null, probed: [{ id, ok, latencyMs, status, error, checkedAt }] }`；`mode` 还有 `fixed` | 用默认 | 能 |
 | `agent-config-dirs.json` | `{ version: 1, overrides: { "codex": "D:\\cfg\\codex" } }` ≤256 KiB | 当空，用各家默认目录 | 能 |
 | `agent-providers.json` | 用户手写，浮屿只读：`[{ id 或 provider, sessionsDir 或 transcriptDir }]`、`{ providers: [同上] }` 或 `{ "<id>": "<目录>" }`；≤64 | 忽略 | 丢配置 |
@@ -249,7 +251,7 @@ last_reviewed: 2026-12-23
 | `mobile-new-session-grants.json`、`mobile-new-sessions.json` | 手机新建会话的授权 `{ version: 1, enabled, allowedDevices, deviceBindings, dirs, agents, maxPermissionMode, updatedAt }`（设备 ≤32，文件夹 ≤20）和记录 `{ version: 2, acceptedEntries, rejectedEntries, rateLimits, idempotency, phoneSessions? }`（也读版本 1 的 `entries`） |
 | `desktop-widgets-plugin-grants.json` | `{ grants, denied?, ownedWidgets? }`；拒绝后 5 分钟内不再问 |
 | `notification-plugin-mutes.json`、`plugin-link-approvals.json` | `{ version: 1, plugins: { "<id>": 毫秒 } }`；前一个坏了等于**解除静音** |
-| `plugin-secrets.json` | `{ "<插件 id>": ["<密钥名>"] }`，只有名字，值在系统凭据里；坏了当空，下次存密钥会盖掉，别的插件的名字就没了；**别删**，卸载靠它清凭据 |
+| `plugin-secrets.json` | `{ "<插件 id>": ["<密钥名>"] }`，只有名字，值在系统凭据里；坏了当空，下次存密钥会盖掉，别的插件的名字就没了；同步不会把少掉的名字当成删除，见第 17 节第 62 条；**别删**，卸载靠它清凭据 |
 
 ### 4.5 插件平台 `plugins-v3/`
 
@@ -270,7 +272,7 @@ last_reviewed: 2026-12-23
 | `data/updater/` | `roster-local.json`：`{ version: 2, seen: { "<插件>": "<指纹>" }, dismissed: ["<插件>"] }`，插件名单的对账记录，0.4.2-beta.2 起带 `version`；市场索引和签名的缓存；`market-state.json`（没有版本号，撤销名单、见过的最大序号、信任的作者、是否许可手动装等）；`market-sources.json`（用户加的市场，≤8）；`sources/<市场>/state.json`（那个市场的序号和撤销名单，直接写）；`error-reports.json`、`error-reports.jsonl`（≤256 KiB） | 缓存重下；`roster-local.json` 坏了或没有 `version: 2` 时不信 `seen`，按第一次对账处理；`market-state.json` 备份恢复，**别删**，会忘掉撤销和锁定的作者；`sources/…/state.json` 当空，会忘掉那个市场的撤销名单 |
 | `data/actions/actions/*.fuyu-action.json`、`state.json`、`schedules.json` | 动作（文件名是 id 里的 `/` 换成 `~`，对不上的算坏，只列出不删）；`{ version: 1, confirmed, params, disabled, imported, revoked, pluginSaved, owners }`；`{ version: 1, lastTickAt, schedules: [{ id, enabled, offBy?, createdAt, updatedAt, lastRun }] }` | `state.json`、`schedules.json` 备份恢复；读不出时一个动作都不加载，也不写（`2e7c9b9a7`） |
 | `data/timer/timers.json` | `{ version: 1, timers: [] }` 计时器，≤12 | 备份恢复；读不出时不写，之后再合并 |
-| `data/@fuyu/mobile-bridge/devices.json` | `{ desktopId, room, devices: [{ id, name, publicKey, pairedAt, lastSeenAt, pairedName?, previousName?, renamedAt?, push? }] }`，≤16 台 | **坏了、或那一刻读不出：立刻换新的电脑 id 并盖掉原文件，手机全要重新配对**；别删 |
+| `data/@fuyu/mobile-bridge/devices.json` | `{ desktopId, room, devices: [{ id, name, publicKey, pairedAt, lastSeenAt, pairedName?, previousName?, renamedAt?, push? }] }`，≤16 台 | 只有文件不存在才算第一次用。读不出：2.5 秒内重试 3 次，还不行就不写，每 15 秒再读，读到了自己启动；坏了：改名 `devices.json.damaged-<毫秒>`，这次运行不再写，重启浮屿后才能重新配对（`37340b982`）；别删 |
 | `data/@fuyu/countdown/countdown.json` | 官方倒数日插件的设置和 `items: [{ id, title, date, calendar?, lunar?, pinned, kind, repeat, repeatRule?, bgRev, backgroundDataUrl }]`，≤200 个。`repeat` 只表示每年重复；`repeatRule`（1.5.0 起）是 `{ every: "month" }` 或 `{ every: "week", weekdays }`（0 是周日，至少一天），有它时 `repeat` 是 `false`。每月按 `date` 的日子算，没有这天的月份落在当月最后一天，下个月回到原来的日子；每周从 `date` 起算；都只支持公历。1.4.3 及更早不认 `repeatRule`，当成不重复，保存一次后就丢 | 备份恢复；读不出时不写，之后再读（1.5.0 起，规则见第 46 条；更早的版本当空，下次写就盖掉） |
 | `data/` 下内置插件的 `focus-sessions.json`、`appearance.json` | 待办专注计时 `{ "<计时器>": { todoId, minutes } }`；主题市场的外观 `{ jellyfishStyle, themeMode, resolvedTheme, accentColor, appearanceMode, islandForm, at }` | 前一个备份恢复；后一个用默认 |
 
@@ -299,10 +301,10 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 |---|---|---|
 | 应用数据目录 `home.json` | 家目录指针 | 忽略，用默认位置 |
 | `sync-device.json` | `{ "deviceId": "0a1b2c3d4e5f6071", "createdAt": … }` | 坏了改名 `sync-device.damaged-<毫秒>.json`，换新设备 id；**读不出是报错，不换 id** |
-| `sync-config.json` | `{ version: 1, backend: "folder", folder, webdav?: { url, username }, categories, optionalGroups, pluginSecrets? }`；`backend` 还有 `off`、`webdav`、`lan`，没写但有 `folder` 时算 `folder`；`categories` 默认 `todos`、`snippets`、`links`、`settings`、`presets`；插件密钥是单独的 `pluginSecrets: true`，写在 `categories` 里的旧写法也认 | 用默认：同步关；有一个不认识的类别名整份就算坏 |
-| `sync-state/` | `state.json` 和每类一份 `<类别>.json`：上次合并的底稿 | 底稿没了按第一次合并；`state.json` **坏了**按「加密过、密钥未知」处理，要问用户 |
+| `sync-config.json` | `{ version: 1, backend: "folder", folder, webdav?: { url, username }, categories, optionalGroups, pluginSecrets? }`；`backend` 还有 `off`、`webdav`、`lan`，没写但有 `folder` 时算 `folder`；`categories` 默认 `todos`、`snippets`、`links`、`settings`、`presets`；插件密钥是单独的 `pluginSecrets: true`，写在 `categories` 里的旧写法也认 | 读不出：这一轮不同步，报 `sync.configUnreadable`，约 5 分钟后再试，期间不许改同步设置；坏了：同步停下，报 `sync.configDamaged`，用户重新设置同步时才把原文件改名 `.bad-<毫秒>`（新版本写的、旧版本不认识的后端也会算坏，所以不提前改名）；有一个不认识的类别名整份就算坏（`aac6eb753`） |
+| `sync-state/` | `state.json` 和每类一份 `<类别>.json`：上次合并的底稿 | 底稿没了按第一次合并；底稿读不出：这一类这一轮报错，不合并也不推；底稿坏了：改名 `.bad-<毫秒>`，按恢复备份后的规则合并，留本机的值（`9e90359c8`）；`state.json` 读不出时，记住或忘掉加密密钥都不拿默认值重写它；`state.json` **坏了**按「加密过、密钥未知」处理，要问用户 |
 | `sync-encrypted.json` | `{ "<位置>": "<密钥编号>" }`：哪些位置加密过 | 先另存 `sync-encrypted.damaged-<毫秒>.json`，读得懂的行留着，问用户一次（`1dfebc175`）；读不出报错；**别删**，它防止往加密过的位置传明文 |
-| `sync-lan-peers.json`、`sync-lan/`、`sync-lan-cache/` | `{ version: 1, peers: [{ fingerprint, deviceId, name, address?, pairedAt }], clipPush }`：配对的电脑；局域网同步的本机文件和缓存 | 配对名单当空，读不出也当空，要重新配对 |
+| `sync-lan-peers.json`、`sync-lan/`、`sync-lan-cache/` | `{ version: 1, peers: [{ fingerprint, deviceId, name, address?, pairedAt }], clipPush }`：配对的电脑；局域网同步的本机文件和缓存 | 配对名单读不出：什么都不存，每次用到再读，这一轮停下，报 `sync.lanPeersUnreadable`；坏了：停下，报 `sync.lanPeersDamaged`，存第一台新配对的电脑之前才改名 `.bad-<毫秒>`（`0905aae6a`） |
 | `plugin-secrets-stamps.json` | `{ salt, entries: { "<插件>#<名字>": { digest, updatedAt } }, tombstones }`：插件密钥的改动时间，给同步用 | 没核实 |
 | `local-api.json` | 家目录里那份的副本，给命令行找 | 每次启动重写 |
 | WebView 数据：Windows `%LOCALAPPDATA%\com.tixxin.fuyu\EBWebView`，Mac `~/Library/WebKit/com.tixxin.fuyu` | localStorage、缓存 | 回默认；设置从 settings.json 拿回来 |
@@ -540,13 +542,13 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 
 **读不出不等于没有**
 
-1. 文件读不出（占用、没权限、云盘没下完）时报错或等一等，绝不当成空的再写回去（`4f4ad4c51`、`afa455d55`、`c077faa7e`、`f7e919b01`）。现在做到的：设置、待办、文件中转、日历、远程主机、SSH 列表、计时、动作。**现在还当空并会盖掉的**：`clipboard-links.json`、`mcp-servers.json`、`keybindings.json`、`window-rules.json`、插件的 `config.json` 和 `storage.json`、不用数据库时的 `clipboard-history.json`；剪贴板数据库一打不开就改名重建。
-2. 坏文件先改名留下，再用备份；不许悄悄换成更旧的数据（`42ca2a38b`、`2e7c9b9a7`）。现在待办、文件中转、计时、动作是这样，其中文件中转用了备份不提示；`settings.json` 是复制成 `settings.json.damaged`，再用页面里的那份重建。
+1. 文件读不出（占用、没权限、云盘没下完）时报错或等一等，绝不当成空的再写回去（`4f4ad4c51`、`afa455d55`、`c077faa7e`、`f7e919b01`）。现在做到的：设置、待办、文件中转、日历、远程主机、SSH 列表、计时、动作、剪贴板数据库、书签、MCP 列表、代理、贴图清单、同步的设置 / 底稿 / 改动时间 / 配对名单、插件的 `config.json` 和 `storage.json`、手机配对名单、官方插件自己的文件。**现在还当空并会盖掉的**：`keybindings.json`、`window-rules.json`、不用数据库时的 `clipboard-history.json`。
+2. 坏文件先改名留下，再用备份；不许悄悄换成更旧的数据（`42ca2a38b`、`2e7c9b9a7`）。现在待办、文件中转、计时、动作是这样，其中文件中转用了备份不提示；书签、MCP 列表、代理、同步那几份只改名留底，没有备份可用；`settings.json` 是复制成 `settings.json.damaged`，再用页面里的那份重建。
 3. 待办第一次加载失败，那段时间写进 localStorage 的旧内容，下次启动不许盖掉 `todos.json`（`0905a3c26`）。
 4. 正式版和开发版轮流开，不许各拿各的旧待办反复导入（`e52809ba4`）。
 5. 磁盘拔掉时，中转页里它的文件是「够不着」，不是「被删了」，条目留着（`bb6d9dee8`）。
 6. `plugins.yml` 坏了，用户关掉的内置功能必须还是关的（`44d7638a2`）：先看文件里还读得出的条目，再看 `builtin-switches.json` 里上次的开关；两处都没有时，默认关的和受保护的关着，其余打开；`builtins.json` 的 `offWhenUnread` 列的那几个键（现在只有 WorkBuddy 可用积分），配置读不出、或文件里没有而上次记的是关时，按关算。
-7. 用户没法重做的数据，改名替换前先落到盘上，断电不能剩半个文件（`811d51f59`）。现在只有内核写的那些做到了；插件宿主写的（计时、动作、`plugins.yml`、插件的设置和存储、`market-state.json`）、字体、剪贴板图片都不先落盘。
+7. 用户没法重做的数据，改名替换前先落到盘上，断电不能剩半个文件（`811d51f59`）。现在内核写的、官方插件用 `packages/own-data-file` 存的、手机配对名单做到了（闹钟每分钟记一次的「上次还开着的时间」故意不落盘，`3d68f27bd`）；插件宿主写的（计时、动作、`plugins.yml`、插件的设置和存储、`market-state.json`）、字体、剪贴板图片都不先落盘。
 
 **几个窗口、几个来源同时改**
 
@@ -622,7 +624,8 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 **插件宿主不在时**
 
 45. 浮屿开着时，倒计时到点必须响，插件宿主没起来由内核顶上（`e0decd7de`）：断开 20 秒、或宿主起来 3 秒后计时插件还没好就接手。响过或等着的那些，用户晚点才处理也照样能再响（`3d3670a04`）。
-46. 插件自己存设置也要先写临时文件再改名，存不进要让用户知道（`b1d0c30bd`）。现在还直接写的：官方插件系统监控（`config.json`、`thermal-zone.json`）和天气的 `cache.json`；平台存的插件 `config.json`、`storage.json` 已经先写临时文件再改名，读不出就拒绝写（`06b17e1bd`）。官方插件里用户自己写的内容（日期、闹钟、城市、自选股、仓库、讲稿、应用名单、布局预设、存储地址等）按「备份恢复」处理：一时读不出就不写，每 15 秒再读一次，读到就换回原来的内容；期间来了改动就当场再读，读到了接着改，读不到才报错（改动是整张名单，或者是「载入示例」这种不带参数的整份替换时，刚读回来的那次也报错，免得用旧画面的名单或示例盖掉真的；名单不空又不是示例时，「载入示例」什么都不做）；文件不在、备份又读不开，也按一时读不出处理。内容坏了改名成 `<文件>.bad-<毫秒>`，有 `<文件>.bak` 用备份并马上写回原文件，没有才从空开始，不放示例；没有文件、没有备份、也没有 `.bad-*` 才当新装。Antigravity 审批读不出或坏了又没有备份时按最严的一档（只读命令仍不打扰），并让用户看到要重新选，不许退回「不拦命令」。会话历史（0.4.1 起）读不出或坏了又没有备份时，先暂停记录、一条历史也不清理，并让用户重新选保留多久，不许当成默认的 7 天去清；某一天的 `history/<日>.jsonl` 一时读不出时不写这个文件，新记录先留在内存里，读得出了再合并写回。番茄钟（1.6.3 起，`pomodoro.json`：设置、当天轮数、正在走的一轮）一时读不出时照常能用，也不清掉正在走的计时；读得出了把这期间完成的轮数加上去，设置用文件里的。没存上时，倒数日和提词器的表单要留着用户填的内容。停手半秒才存的（全能计算器、下班倒计时）一直改也最多 2 秒存一次；退出浮屿时要先让插件收尾、把没存的写掉，最多等 1 秒。手机远控的 `config.json` 不走这套，坏了仍当全关。
+    Windows 关机或注销前会先问每个程序，浮屿一被问就停插件宿主，倒计时同时交给内核；用户又取消时要把宿主重新拉起来，不能一直停到重启浮屿。停和起排队做，同时只起一个；这期间又被问一次、真的关机、用户退出浮屿，都以后来的为准；安全模式和失败次数不清零（`8234ecddd`）。
+46. 插件自己存设置也要先写临时文件再改名，存不进要让用户知道（`b1d0c30bd`）。现在还直接写的：官方插件系统监控（`config.json`、`thermal-zone.json`）和天气的 `cache.json`；平台存的插件 `config.json`、`storage.json` 已经先写临时文件再改名，读不出就拒绝写（`06b17e1bd`）。官方插件里用户自己写的内容（日期、闹钟、城市、自选股、仓库、讲稿、应用名单、布局预设、存储地址等）按「备份恢复」处理：一时读不出就不写，每 15 秒再读一次，读到就换回原来的内容；期间来了改动就当场再读，读到了接着改，读不到才报错（改动是整张名单，或者是「载入示例」这种不带参数的整份替换时，刚读回来的那次也报错，免得用旧画面的名单或示例盖掉真的；名单不空又不是示例时，「载入示例」什么都不做）；文件不在、备份又读不开，也按一时读不出处理。内容坏了改名成 `<文件>.bad-<毫秒>`，有 `<文件>.bak` 用备份并马上写回原文件，没有才从空开始，不放示例；没有文件、没有备份、也没有 `.bad-*` 才当新装。Antigravity 审批读不出或坏了又没有备份时按最严的一档（只读命令仍不打扰），并让用户看到要重新选，不许退回「不拦命令」。会话历史（0.4.1 起）读不出或坏了又没有备份时，先暂停记录、一条历史也不清理，并让用户重新选保留多久，不许当成默认的 7 天去清；某一天的 `history/<日>.jsonl` 一时读不出时不写这个文件，新记录先留在内存里，读得出了再合并写回。番茄钟（1.6.3 起，`pomodoro.json`：设置、当天轮数、正在走的一轮）一时读不出时照常能用，也不清掉正在走的计时；读得出了把这期间完成的轮数加上去，设置用文件里的。没存上时，倒数日、闹钟、提词器和图床的表单要留着用户填的内容，写明是没存上，不能说成插件没回应或网络问题。停手半秒才存的（全能计算器、下班倒计时）一直改也最多 2 秒存一次；退出浮屿时要先让插件收尾、把没存的写掉，最多等 1 秒。手机远控的 `config.json` 不走这套，坏了仍当全关。
 
 **别的数据规则**
 
@@ -640,6 +643,13 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 58. 日历这次没读到，留着上次读到的日程（`25167efd2`）。
 59. 卸载插件先核对 id，市场的写操作只收设置窗口发来的（`8693850e5`）。
 60. Mac 聊天提醒：第一次读到的未读数只当起点，不提醒（`35c858175`）。
+61. 剪贴板的 JSON 并回数据库时（旧版本写过，或上次数据库暂时用不了），不能丢收藏和旧条目：上次记录里没有的条目，两边都有时只取较晚的复制时间，收藏、备注、标签留数据库的；上次记录里的，才跟着 JSON 改和删。JSON 里一条上次记录过的都没有，就不当成「全删了」；代码片段单独判断。代价：在旧版本里把历史全部清空，这个操作带不过来（`3c9bdd52e`）。
+62. 插件密钥的名字从 `plugin-secrets.json` 里少了（文件坏了、读不出、换了家目录），只要系统凭据里还有，同步就当它还在，不许在别的电脑上删掉；真的删除是先删凭据，所以照样同步（`221c7149f`）。
+63. 每次启动会按旧名的卸载项（`fly-island`）静默卸掉旧版。那一项指向的就是现在这份浮屿所在的文件夹时什么都不做，不然卸掉的是自己；旧的卸载项和旧程序文件留着（`62bde475c`）。
+64. 插件包还在、`plugins.yml` 里没有它或没写来源时，来源看 `market-state.json` 的安装记录：有市场安装的记录、之后又没从文件装过，才算市场的；团队市场来的标「未经审核」；没有记录就算从文件装的，按受限跑，从市场重装后恢复（`6cf61df4b`）。
+65. 设置页还没拿到存着的代理设置时，用户点「跟随系统」或「直连」，要先读出来、只改模式，不能把空表单存进去；读取要等系统代理脚本，可能要几秒（`d20ef7f1c`）。
+66. 官方插件联网要走浮屿里设的代理：GitHub 问题（`2ba840e80`）和计算器的汇率（`efab9c54e`）以前直接连，只能靠代理上网的人一直加载不出来。每个请求自己计时，前者 15 秒；汇率每个来源 10 秒，超时换备用来源。
+67. 天气取到了预报、但城市的坐标或站点存不进去时，预报照样显示，不能说成网络问题（`05e513c5f`）。
 
 ## 18 可以直接搬去验收的测试
 
@@ -681,12 +691,8 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 
 代码里几处和同类做法不一致，重写时要先定要不要照搬：
 
-- **书签 `clipboard-links.json` 坏了、或启动那一刻正被别的程序占着，就当成空的，下一次加书签把原来的全盖掉，没有备份。** 待办、文件中转、SSH 列表都已经改成备份恢复或报错不覆盖，它没有。开着同步时能从别的电脑补回来，没开就没了。
-- `mcp-servers.json` 同样当空、同样会盖掉；同类的 SSH、日历列表是报错不覆盖。
 - 用户改的插件快捷键 `keybindings.json`、`window-rules.json` 也是读不出就当空，而且直接写，不先写临时文件。
-- 插件的 `config.json`、`storage.json` 坏了或读不出都当空，下次写就盖掉，没有备份；`config.json` 还是直接写。
 - **各插件存储的镜像 `fuyu-plugin-storage` 从 0.3.18 起一直不更新，也不把别的电脑来的写回**：内置的 `updater` 调 `plugin-storage/v1` 的 `list`、`replace` 都被拒。没修：放开以后，两台电脑各有各的存储时，后对账的会整份盖掉先对账的，要先定怎么合。
-- 手机配对 `devices.json` 只要有一次读不出，就换新的电脑 id 并盖掉原文件，所有手机要重新配对。
 - 内核的读取名单里有 `fuyu-calendar-eve-reminded`、`fuyu-integration-health-dismissed`，但没有谁把它们写进 settings.json。
 - 家目录是用户自选的文件夹时，卸载只删认识的名字，认识的名单里缺：`mcp-servers.json`、`github-mirrors.json`、`theme-market-copy.json`、`quick-launch-network.json`、`pomodoro.json`、`dev-priority.json`、`messages-background.json`、`todo-reminder-seen.json`、`quota-reset-subs.json`、`reset-feed-state.json`、`native-osd-state.json`、`startup-trace.*`、`screenshot-pins/`、`updates/`、`desktop-widget-media*`、`mobile-*.json`，`todo/`、`dev-copy.json`、`macos-widgets-bindings.json`，以及不以 `agent-` 开头的授权文件。
 - Mac 卸载删凭据的名单缺：`network-proxy`、`relay-balance`、`sync` 的 `encryption-data-key` 和 `lan-identity`；而且现在没有地方会运行这份名单。
