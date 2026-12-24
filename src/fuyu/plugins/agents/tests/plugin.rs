@@ -116,7 +116,11 @@ fn publishes_the_list_only_when_it_changed() {
     world.put(CLAUDE, vec![one.clone()]);
     world.put(CODEX, Vec::new());
     assert_eq!(world.published.len(), 2);
-    assert_eq!(world.published[1], [one]);
+    let listed = Session {
+        listed: true,
+        ..one
+    };
+    assert_eq!(world.published[1], [listed]);
     world.put(CLAUDE, vec![claude("a", Status::Done, NOW + 1)]);
     assert_eq!(world.published.len(), 3);
 }
@@ -466,6 +470,40 @@ fn hands_on_status_stale_remote_and_ended_as_they_were_given() {
         claude("d", Status::Idle, NOW - 3 * 86_400_000),
     ];
     world.put(CLAUDE, given.clone());
-    assert_eq!(world.sessions(), given);
-    assert_eq!(world.published.last(), Some(&given));
+    let flags = [(true, false), (true, true), (true, true), (false, false)];
+    let expected: Vec<Session> = given
+        .into_iter()
+        .zip(flags)
+        .map(|(session, (listed, unseen))| Session {
+            listed,
+            unseen,
+            ..session
+        })
+        .collect();
+    assert_eq!(world.sessions(), expected);
+    assert_eq!(world.published.last(), Some(&expected));
+}
+
+#[test]
+fn publishes_again_once_a_session_was_looked_at() {
+    let mut world = World::new();
+    world.put(CLAUDE, vec![claude("a", Status::Done, NOW + 1)]);
+    assert!(world.sessions()[0].unseen);
+    open(&mut world, "claudeCode", "a");
+    assert!(!world.sessions()[0].unseen);
+    assert!(!world.published.last().unwrap()[0].unseen);
+}
+
+#[test]
+fn asks_for_the_lists_again_at_start_and_after_dropping_one() {
+    let mut world = World::new();
+    assert_eq!(world.wanted, 1);
+    world.put(CLAUDE, vec![claude("a", Status::Done, NOW)]);
+    world.emit("commands/v1 changed", &());
+    assert_eq!(world.wanted, 1);
+    world
+        .commands
+        .set_plugins(installed(&[(PLUGIN_ID, true), (CLAUDE, false)]));
+    world.emit("commands/v1 changed", &());
+    assert_eq!(world.wanted, 2);
 }

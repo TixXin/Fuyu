@@ -31,8 +31,13 @@ fn book() -> Book {
     book
 }
 
+fn listed(book: &Book, rules: &Rules, now: u64) -> Vec<Session> {
+    let known = book.known(rules, now).into_iter();
+    known.filter(|session| session.listed).collect()
+}
+
 fn ids(book: &Book, rules: &Rules) -> Vec<String> {
-    book.listed(rules, NOW + 100)
+    listed(book, rules, NOW + 100)
         .into_iter()
         .map(|session| session.id)
         .collect()
@@ -75,7 +80,7 @@ fn one_session_told_by_two_plugins_is_listed_once_as_it_was_last_heard_of() {
     let mut book = book();
     book.put(CLAUDE, vec![claude("a", Status::Working, NOW + 5)]);
     book.put("@other/mirror", vec![claude("a", Status::Done, NOW + 1)]);
-    let listed = book.listed(&rules(), NOW + 10);
+    let listed = listed(&book, &rules(), NOW + 10);
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].status, Status::Working);
 }
@@ -246,7 +251,7 @@ fn drops_what_cannot_be_kept_and_trims_what_is_too_long() {
             session("a/b", "c", Status::Done, NOW),
         ],
     );
-    let listed = book.listed(&rules(), NOW);
+    let listed = listed(&book, &rules(), NOW);
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].title.chars().count(), 120);
     assert!(listed[0].link.is_empty());
@@ -315,4 +320,57 @@ fn lists_twelve_local_sessions_with_the_busy_ones_first_and_every_remote_one() {
             .iter()
             .any(|id| id == "stale" || id == "gone" || id == "done8")
     );
+}
+
+#[test]
+fn a_told_turn_start_decides_when_an_archived_session_comes_back() {
+    let mut book = book();
+    let told = |status, turn_ms, at| Session {
+        turn_ms,
+        ..claude("a", status, at)
+    };
+    book.put(CLAUDE, vec![told(Status::Working, NOW, NOW + 1)]);
+    book.archive(&key("a"));
+    book.put(CLAUDE, vec![told(Status::Done, NOW, NOW + 2)]);
+    book.put(CLAUDE, vec![told(Status::Working, NOW, NOW + 3)]);
+    assert!(ids(&book, &rules()).is_empty());
+    book.put(CLAUDE, vec![told(Status::Working, NOW + 4, NOW + 4)]);
+    assert_eq!(ids(&book, &rules()), ["a"]);
+}
+
+#[test]
+fn hidden_words_match_the_last_prompt_too() {
+    let mut book = book();
+    let asked = |id, prompt: &str| Session {
+        last_prompt: prompt.into(),
+        ..claude(id, Status::Done, NOW)
+    };
+    book.put(
+        CLAUDE,
+        vec![asked("a", "please Say Hello"), asked("b", "fix it")],
+    );
+    let rules = Rules {
+        prompts: vec!["say hello".into()],
+        ..rules()
+    };
+    assert_eq!(ids(&book, &rules), ["b"]);
+}
+
+#[test]
+fn says_itself_what_is_listed_and_unseen() {
+    let mut book = book();
+    let claims = |id, at| Session {
+        listed: true,
+        unseen: true,
+        last_prompt: "长".repeat(500),
+        ..claude(id, Status::Idle, at)
+    };
+    book.put(CLAUDE, vec![claims("old", NOW - DAY), claims("new", NOW)]);
+    let known = book.known(&rules(), NOW + 1);
+    let said: Vec<_> = known
+        .iter()
+        .map(|one| (one.id.as_str(), one.listed, one.unseen))
+        .collect();
+    assert_eq!(said, [("new", true, false), ("old", false, false)]);
+    assert_eq!(known[0].last_prompt.chars().count(), 200);
 }

@@ -17,6 +17,7 @@ const AGENT: usize = 32;
 const TITLE: usize = 120;
 const FOLDER: usize = 520;
 const DETAIL: usize = 200;
+const PROMPT: usize = 200;
 const LINK: usize = 256;
 const PROCESSES: usize = 16;
 const WORD: usize = 520;
@@ -86,6 +87,8 @@ fn clean(mut session: Session) -> Option<Session> {
     short(&mut session.title, TITLE);
     short(&mut session.folder, FOLDER);
     short(&mut session.detail, DETAIL);
+    short(&mut session.last_prompt, PROMPT);
+    (session.listed, session.unseen) = (false, false);
     if long(&session.link, LINK) {
         session.link.clear();
     }
@@ -120,6 +123,10 @@ fn advance(before: Option<&Kept>, session: Session) -> Kept {
             };
             (started, false)
         }
+    };
+    let turn_ms = match session.turn_ms {
+        0 => turn_ms,
+        told => told,
     };
     let over = match session.status {
         Status::Working => false,
@@ -221,9 +228,11 @@ impl Book {
         self.order
     }
 
-    pub fn keep_only(&mut self, on: &BTreeSet<String>, asked: u64) {
+    pub fn keep_only(&mut self, on: &BTreeSet<String>, asked: u64) -> bool {
+        let before = self.lists.len();
         self.lists
             .retain(|plugin, list| list.put > asked || on.contains(plugin));
+        self.lists.len() != before
     }
 
     pub fn merged(&self) -> Vec<&Kept> {
@@ -242,29 +251,35 @@ impl Book {
         all
     }
 
-    pub fn listed(&self, rules: &Rules, now: u64) -> Vec<Session> {
-        let mut shown = self.merged();
-        shown.retain(|kept| !self.is_archived(kept) && !rules.hides(&kept.session, now));
-        let mut busy_left = MOST_LOCAL;
-        let waiting = shown
+    pub fn known(&self, rules: &Rules, now: u64) -> Vec<Session> {
+        let merged = self.merged();
+        let fits: Vec<bool> = merged
             .iter()
-            .filter(|kept| !kept.session.remote && busy(&kept.session))
+            .map(|kept| !self.is_archived(kept) && !rules.hides(&kept.session, now))
+            .collect();
+        let waiting = merged
+            .iter()
+            .zip(&fits)
+            .filter(|(kept, fits)| **fits && !kept.session.remote && busy(&kept.session))
             .count();
+        let mut busy_left = MOST_LOCAL;
         let mut idle_left = MOST_LOCAL.saturating_sub(waiting);
-        shown.retain(|kept| {
-            if kept.session.remote {
-                return true;
+        let known = merged.into_iter().zip(fits).map(|(kept, fits)| {
+            let mut session = kept.session.clone();
+            session.unseen = self.unseen(kept);
+            session.listed = fits && session.remote;
+            if fits && !session.remote {
+                let left = if busy(&session) {
+                    &mut busy_left
+                } else {
+                    &mut idle_left
+                };
+                session.listed = *left > 0;
+                *left = left.saturating_sub(1);
             }
-            let left = if busy(&kept.session) {
-                &mut busy_left
-            } else {
-                &mut idle_left
-            };
-            let keep = *left > 0;
-            *left = left.saturating_sub(1);
-            keep
+            session
         });
-        shown.into_iter().map(|kept| kept.session.clone()).collect()
+        known.collect()
     }
 
     fn find(&self, key: &Key) -> Option<&Kept> {
@@ -297,12 +312,14 @@ impl Book {
     }
 
     pub fn is_unseen(&self, key: &Key) -> bool {
-        let Some(kept) = self.find(key) else {
-            return false;
-        };
-        let asks = matches!(kept.session.status, Status::Waiting | Status::Failed);
-        let done = kept.session.status == Status::Done && kept.session.updated_ms > self.since;
-        (asks || done) && at(&self.seen, &named(key)) != Some(seen_as(kept))
+        self.find(key).is_some_and(|kept| self.unseen(kept))
+    }
+
+    fn unseen(&self, kept: &Kept) -> bool {
+        let session = &kept.session;
+        let asks = matches!(session.status, Status::Waiting | Status::Failed);
+        let done = session.status == Status::Done && session.updated_ms > self.since;
+        (asks || done) && at(&self.seen, &name(session)) != Some(seen_as(kept))
     }
 }
 

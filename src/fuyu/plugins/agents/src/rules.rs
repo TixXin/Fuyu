@@ -89,9 +89,12 @@ impl Rules {
         let old = session.status != Status::Waiting
             && now.saturating_sub(session.updated_ms) > self.window_ms;
         let folder = folder_key(&session.folder);
-        let title = session.title.to_lowercase();
+        let words = [&session.title, &session.last_prompt].map(|text| text.to_lowercase());
         old || self.agents.contains(&session.agent)
             || (!folder.is_empty() && self.folders.iter().any(|filter| under(&folder, filter)))
-            || self.prompts.iter().any(|word| title.contains(word))
+            || self
+                .prompts
+                .iter()
+                .any(|word| words.iter().any(|text| text.contains(word)))
     }
 }

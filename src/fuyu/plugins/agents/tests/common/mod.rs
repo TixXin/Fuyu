@@ -67,6 +67,7 @@ pub struct World {
     next: u64,
     done: BTreeMap<u64, Result<Value, Failure>>,
     pub published: Vec<Vec<Session>>,
+    pub wanted: usize,
     pub called: Vec<String>,
     pub waiting: Vec<Call>,
     pub state: Option<Value>,
@@ -115,6 +116,7 @@ impl World {
             next: 1_000_000,
             done: BTreeMap::new(),
             published: Vec::new(),
+            wanted: 0,
             called: Vec::new(),
             waiting: Vec::new(),
             state: set.state.clone(),
@@ -155,6 +157,7 @@ impl World {
                     .insert(id, Ok(serde_json::from_str(body.get()).unwrap())),
             ),
             Outbound::Failed { id, failure } => drop(self.done.insert(id, Err(failure))),
+            Outbound::Publish { signal, .. } if signal == "wanted" => self.wanted += 1,
             Outbound::Publish { body, .. } => self
                 .published
                 .push(serde_json::from_str(body.get()).unwrap()),

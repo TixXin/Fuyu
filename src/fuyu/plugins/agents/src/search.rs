@@ -97,7 +97,7 @@ fn item(env: &Env, session: &Session) -> Option<Item> {
 fn items(env: &Env, listed: &[Session]) -> Vec<Item> {
     let open = listed
         .iter()
-        .filter(|session| !session.ended || !session.link.is_empty());
+        .filter(|session| session.listed && (!session.ended || !session.link.is_empty()));
     open.filter_map(|session| item(env, session))
         .take(MAX_ITEMS)
         .collect()
@@ -116,7 +116,7 @@ impl Agents {
         if self.index.busy {
             return;
         }
-        let items = items(cx, &self.listed);
+        let items = items(cx, self.sent.as_deref().unwrap_or_default());
         let mark = mark(&items);
         if self
             .index
@@ -213,6 +213,7 @@ impl Agents {
             return;
         };
         self.book.see(&key);
+        self.refresh(cx);
         let terminals = cx.service::<fuyu_contracts_agents::jump::TerminalsV1>();
         let goto = jump::goto(&session);
         cx.run(

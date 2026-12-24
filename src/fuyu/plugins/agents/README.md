@@ -11,10 +11,11 @@ cx.run(async move { harness.put(Caller::default(), sessions).await }, Act::Told)
 
 - 一次给全自己名下的会话，整份换掉上一份；给空清单就是撤掉。
 - `agent`、`id` 必填；`host`、`link`、`remote` 决定点了能跳到哪。
-- 启动时给一次。停用或卸载后清单会被撤掉，再开要重新给。
+- `turn_ms` 是本轮开始时间（归档的会话靠它知道开了新一轮），`last_prompt` 是最近一次提示；不知道就留空。`listed`、`unseen` 由本插件填。
+- 启动时给一次，清单变了再给；收到 `wanted` 时重给。停用或卸载后清单会被撤掉。
 - 每个插件最多 100 条，全部最多 240 条，超了先丢结束得久的。
 
 ## 给别的插件用：`agents/v1`
 
-- `sessions`、状态 `sessions`：所有插件交来的会话合成的清单，最近的在前，有变化才发；`status`、`stale`、`remote`、`ended` 原样。归档、设置里不列的、时间范围和条数上限只管本插件给人看的清单（现在是搜索），不从这里去掉。
+- `sessions`、状态 `sessions`：所有插件交来的会话合成的清单，最近的在前，有变化才发；`status`、`stale`、`remote`、`ended` 原样。归档、设置里不列的、超出时间范围和条数上限的也在里面，只是 `listed` 为假；`unseen` 是还没看过。
 - `open(Key)`：跳到那个会话，经 `terminals/v1`；不认识的回 `nowhere`。

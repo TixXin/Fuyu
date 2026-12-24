@@ -38,8 +38,6 @@ pub struct Agents {
     #[serde(skip)]
     sent: Option<Vec<Session>>,
     #[serde(skip)]
-    listed: Vec<Session>,
-    #[serde(skip)]
     index: Index,
 }
 
@@ -67,13 +65,7 @@ pub enum Act {
 
 impl Agents {
     fn refresh(&mut self, cx: &mut Cx<Act>) {
-        self.listed = self.book.listed(&Rules::read(cx), cx.now_ms());
-        let known: Vec<Session> = self
-            .book
-            .merged()
-            .into_iter()
-            .map(|kept| kept.session.clone())
-            .collect();
+        let known = self.book.known(&Rules::read(cx), cx.now_ms());
         if self.sent.as_ref() != Some(&known) {
             lock(&self.shared).clone_from(&known);
             cx.publish(AgentsV1::sessions(), &known);
@@ -113,6 +105,7 @@ impl Plugin for Agents {
         });
         cx.provide::<HarnessV1>(server.clone());
         cx.provide::<AgentsV1>(server);
+        cx.publish(HarnessV1::wanted(), &());
         cx.watch(CommandsV1::changed(), (), |()| Act::PluginsChanged);
         cx.watch(SearchSourceV1::wanted(), (), |()| Act::Wanted);
         cx.watch(SearchSourceV1::run(), (), Act::Run);
@@ -138,7 +131,10 @@ impl Plugin for Agents {
                 self.book.put(&plugin, sessions);
                 self.refresh(cx);
             }
-            Act::Seen(key) => self.book.see(&key),
+            Act::Seen(key) => {
+                self.book.see(&key);
+                self.refresh(cx);
+            }
             Act::PluginsChanged => self.ask_plugins(cx),
             Act::Plugins(asked, plugins) if !plugins.is_empty() => {
                 let on: BTreeSet<String> = plugins
@@ -146,7 +142,9 @@ impl Plugin for Agents {
                     .filter(|plugin| plugin.on)
                     .map(|plugin| plugin.id)
                     .collect();
-                self.book.keep_only(&on, asked);
+                if self.book.keep_only(&on, asked) {
+                    cx.publish(HarnessV1::wanted(), &());
+                }
                 self.refresh(cx);
             }
             Act::Plugins(..) => {}
