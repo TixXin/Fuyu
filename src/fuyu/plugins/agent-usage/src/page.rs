@@ -243,7 +243,7 @@ pub fn page(env: &Env, shown: &Shown<'_>, now: i64) -> Node {
     let watched = ["claude", "codex", "antigravity", "glm", "kimi"]
         .iter()
         .any(|key| env.setting::<bool>(key));
-    let refresh = Button::icon_only("refresh", env.t("page.refresh"))
+    let refresh = Button::icon_only("refresh-cw", env.t("page.refresh"))
         .on(Act::Refresh)
         .busy(reading)
         .ghost();
