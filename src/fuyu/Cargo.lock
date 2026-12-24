@@ -434,6 +434,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "keep-awake"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-agents",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-machine",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"

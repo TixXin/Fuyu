@@ -1,0 +1,37 @@
+[label]
+name = "Keep awake"
+manual = "Manual keep awake timer"
+button = "Keep awake · {state}"
+
+[preset]
+off = "Off"
+half = "30m"
+hour = "1h"
+two = "2h"
+always = "Always"
+
+[left]
+soon = "< 1m"
+minutes = "{minutes}m"
+hours = "{hours}h"
+both = "{hours}h {minutes}m"
+
+[state]
+off = "Sleep allowed"
+agent = "Awake while an Agent is active"
+manual = "Manual keep awake (until off)"
+manual_left = "Manual keep awake · {left} left"
+both = "Agent + manual keep awake"
+both_left = "Agent active + {left} manual"
+phone = "Awake while a phone is connected"
+phone_left = "Phone connected + {left} manual"
+display = "The screen stays on too"
+refused = "The system did not allow it: {why}"
+asking = "Asking the system to stay awake"
+
+[hint]
+restore = "The computer sleeps as usual again when all agents stop, the phone disconnects or Fuyu quits."
+defaults = "Phone remote control is not here yet. Until then, only this manual timer works with the default settings. To stay awake while agents run, set When to keep awake to Whenever an agent runs."
+
+[banner]
+off = "Keep awake is off"

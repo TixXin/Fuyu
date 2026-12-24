@@ -1,0 +1,37 @@
+[label]
+name = "防休眠"
+manual = "手动限时防休眠"
+button = "防休眠 · {state}"
+
+[preset]
+off = "关闭"
+half = "30 分钟"
+hour = "1 小时"
+two = "2 小时"
+always = "一直"
+
+[left]
+soon = "不足 1 分钟"
+minutes = "{minutes} 分钟"
+hours = "{hours} 小时"
+both = "{hours} 小时 {minutes} 分"
+
+[state]
+off = "未开启防休眠"
+agent = "Agent 活跃自动防休眠中"
+manual = "手动防休眠中（持续）"
+manual_left = "手动防休眠 · 剩余 {left}"
+both = "Agent 与手动防休眠中"
+both_left = "Agent 活跃 + 手动剩余 {left}"
+phone = "手机连着，防休眠中"
+phone_left = "手机连着 + 手动剩余 {left}"
+display = "屏幕也保持常亮"
+refused = "系统没让保持唤醒：{why}"
+asking = "正在请系统保持唤醒"
+
+[hint]
+restore = "全部代理停下、手机断开或退出浮屿后，电脑自动恢复正常休眠。"
+defaults = "手机远控还没做好。在那之前，默认设置下只有这里的手动限时管用；想让代理在跑时也不睡，把「生效范围」改成「只要有代理在跑」。"
+
+[banner]
+off = "防休眠已关闭"
