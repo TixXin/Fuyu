@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{AnyElement, App, InteractiveElement, IntoElement, KeyBinding, ParentElement, RenderOnce, Styled, Window, actions, div};
 use gpui_base::TextSelectionLayer;
 
-use crate::{control::frame, shortcut, theme::{Scope, Theme, scope}};
+use crate::{control::frame, popup::watch_bounds, shortcut, theme::{Area, Scope, Theme, scope}};
 
 actions!(kit, [NextField, PreviousField]);
 
@@ -32,7 +32,8 @@ struct Stage {
 
 impl RenderOnce for Stage {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let floor = window.use_keyed_state("stage", cx, |_, cx| cx.focus_handle()).read(cx).clone();
+        let (floor, area) = window.use_keyed_state("stage", cx, |_, cx| (cx.focus_handle(), Area::default())).read(cx).clone();
+        let (theme, watched) = (Theme::of(cx), Rc::clone(&area));
         shortcut::floor(&floor, window, cx);
         if window.focused(cx).is_none() {
             let floor = floor.clone();
@@ -42,7 +43,7 @@ impl RenderOnce for Stage {
                 }
             });
         }
-        frame(&Theme::of(cx))
+        frame(&theme)
             .key_context(CONTEXT)
             .track_focus(&floor)
             .size_full()
@@ -51,6 +52,7 @@ impl RenderOnce for Stage {
             .on_action(|_: &NextField, window, cx| window.focus_next(cx))
             .on_action(|_: &PreviousField, window, cx| window.focus_prev(cx))
             .child(div().absolute().size_full().child(TextSelectionLayer))
-            .child(self.child)
+            .child(watch_bounds(move |bounds, _| watched.set(bounds)))
+            .child(scope(Rc::clone(&theme), self.child).inside(area))
     }
 }

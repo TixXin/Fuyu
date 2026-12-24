@@ -378,7 +378,7 @@ impl Render for Menu {
                 }))
         });
         let taken = [above.then(|| theme.control_height(Size::L)), heading.is_some().then(|| theme.control_height(Size::M))].into_iter().flatten().map(|height| height.to_pixels(window.rem_size())).fold(gpui::px(0.0), |sum, height| sum + height);
-        let tallest = room(place, window) - taken;
+        let tallest = room(place, window, cx) - taken;
         let body = if shown.is_empty() {
             Empty::new("none", EmptyKind::NoMatch, "").into_any_element()
         } else {
@@ -432,7 +432,7 @@ impl Render for Menu {
                     cx.stop_propagation();
                 }
             }));
-        div().child(popup(&theme, place, sheet))
+        div().child(popup(&theme, place, 360.0, sheet, window, cx))
     }
 }
 

@@ -9,6 +9,7 @@ pub mod image;
 pub mod input;
 pub mod list;
 pub mod metric;
+pub mod popover;
 pub mod progress;
 pub mod select;
 pub mod slider;
@@ -16,6 +17,7 @@ pub mod stack;
 pub mod tabs;
 pub mod text;
 pub mod time_text;
+pub mod toast;
 pub mod toggle;
 
 mod assets;

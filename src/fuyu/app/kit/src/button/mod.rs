@@ -25,6 +25,7 @@ pub struct Button {
     disabled: bool,
     wide: bool,
     shortcut: SharedString,
+    unseen: bool,
     confirm: Option<SharedString>,
     delay: Duration,
     name: SharedString,
@@ -58,6 +59,7 @@ impl Button {
             disabled: false,
             wide: false,
             shortcut: SharedString::default(),
+            unseen: false,
             confirm: None,
             delay: Duration::ZERO,
             name: SharedString::default(),
@@ -110,6 +112,11 @@ impl Button {
     pub fn shortcut(mut self, shortcut: impl Into<SharedString>) -> Self {
         self.shortcut = shortcut.into();
         self
+    }
+
+    pub(crate) fn unseen_shortcut(mut self, shortcut: impl Into<SharedString>) -> Self {
+        self.unseen = true;
+        self.shortcut(shortcut)
     }
 
     pub fn confirm(mut self, label: impl Into<SharedString>) -> Self {
@@ -280,7 +287,7 @@ impl RenderOnce for Button {
             .font_weight(if self.style == ButtonStyle::Ghost { FontWeight::NORMAL } else { FontWeight::MEDIUM })
             .children(picture)
             .when(!bare, |made| made.child(div().min_w_0().truncate().child(label)))
-            .when(!bare && !self.shortcut.is_empty(), |made| made.child(Badge::new(BadgeKind::Key(self.shortcut.clone())).map(|keys| if filled { keys.paint(match tone {
+            .when(!bare && !self.unseen && !self.shortcut.is_empty(), |made| made.child(Badge::new(BadgeKind::Key(self.shortcut.clone())).map(|keys| if filled { keys.paint(match tone {
                 Tone::Plain => Tone::Accent,
                 tone => tone,
             }).solid() } else { keys })))

@@ -10,6 +10,7 @@ mod input;
 mod list;
 pub use list::clip;
 mod metric;
+mod popover;
 mod progress;
 mod select;
 mod slider;
@@ -17,6 +18,7 @@ mod stack;
 mod tabs;
 mod text;
 mod time_text;
+mod toast;
 mod toggle;
 
 use std::rc::Rc;
@@ -75,4 +77,7 @@ pub const ALL: &[Page] = &[
     page("progress", progress::states, &[]),
     page("image", image::states, &[]),
     page("context_menu", context_menu::states, &["tab", "shift-f10", "down", "down"]),
+    page("popover", popover::states, &["tab"]),
+    page("popover_middle", popover::middle, &[]),
+    page("toast", toast::states, &[]),
 ];

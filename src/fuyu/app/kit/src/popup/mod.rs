@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
-use gpui::{Anchor, Anchored, AnyElement, App, Bounds, BoxShadow, Deferred, InteractiveElement, IntoElement, ParentElement, Pixels, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder, px};
+use gpui::{Anchor, Anchored, AnyElement, App, Bounds, BoxShadow, Deferred, Div, Edges, InteractiveElement, IntoElement, ParentElement, Pixels, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder, px};
 
-use crate::{control::{Choose, Lettered, Opt, frame}, icon::Icon, theme::{Radius, Scope, Size, Theme, Tone, scope, unit}};
+use crate::{control::{Choose, Lettered, Opt, frame}, icon::Icon, theme::{Radius, Size, Theme, Tone, area, layer, pressed_layer, scope, unit}};
 
 const EDGE: f32 = 8.0;
 const TALLEST: f32 = 280.0;
@@ -11,28 +11,45 @@ pub(crate) fn watch_bounds(tell: impl FnOnce(Bounds<Pixels>, &mut App) + 'static
     canvas(move |bounds, _, cx| tell(bounds, cx), |_, (), _, _| {}).absolute().top_0().left_0().size_full()
 }
 
-pub(crate) fn room(target: Bounds<Pixels>, window: &Window) -> Pixels {
-    let whole = window.viewport_size().height;
-    let below = whole - target.bottom() - px(EDGE + 4.0);
-    let above = target.top() - px(EDGE + 4.0);
-    below.max(above).min(px(TALLEST) * (window.rem_size() / px(16.0))).max(px(48.0))
+fn below(target: Bounds<Pixels>, area: Bounds<Pixels>, scale: f32) -> (bool, Pixels) {
+    let gap = px(EDGE + 4.0);
+    let (under, over) = (area.bottom() - target.bottom() - gap, target.top() - area.top() - gap);
+    let most = px(TALLEST) * scale;
+    let below = under >= over || under >= most;
+    (below, if below { under } else { over }.min(most).max(px(48.0)))
 }
 
-pub(crate) fn popup(theme: &Rc<Theme>, target: Bounds<Pixels>, child: impl IntoElement) -> Deferred {
-    let shell = frame(theme)
+pub(crate) fn room(target: Bounds<Pixels>, window: &Window, cx: &App) -> Pixels {
+    below(target, area(window, cx), window.rem_size() / px(16.0)).1
+}
+
+pub(crate) fn margins(window: &Window, cx: &App) -> Edges<Pixels> {
+    let (area, whole) = (area(window, cx), window.viewport_size());
+    Edges { top: area.top() + px(EDGE), left: area.left() + px(EDGE), right: whole.width - area.right() + px(EDGE), bottom: whole.height - area.bottom() + px(EDGE) }
+}
+
+pub(crate) fn sheet(theme: &Theme) -> Div {
+    frame(theme)
         .occlude()
-        .min_w(target.size.width)
-        .max_w(unit(360.0))
         .rounded(theme.radius(Radius::Medium))
         .bg(theme.colors.popup)
         .border_1()
         .border_color(theme.colors.line_strong)
         .shadow(vec![BoxShadow { color: theme.colors.shadow, offset: point(px(0.0), px(6.0)), blur_radius: px(18.0), spread_radius: px(0.0), inset: false }])
         .overflow_hidden()
-        .child(child);
-    let place: Anchored = anchored().anchor(Anchor::TopLeft).attach(target, Anchor::BottomLeft).offset(point(px(0.0), px(4.0))).snap_to_window_with_margin(px(EDGE));
-    let whole: Scope = scope(Rc::clone(theme), place.child(shell));
-    deferred(whole).with_priority(10)
+}
+
+pub(crate) fn raise(theme: &Rc<Theme>, place: Anchored, shell: Div, cx: &App) -> Deferred {
+    let (pressed, mine) = (pressed_layer(cx), layer(cx) + 1);
+    let marked = shell.capture_any_mouse_down(move |_, _, _| pressed.set(pressed.get().max(mine)));
+    deferred(scope(Rc::clone(theme), place.child(marked)).raised()).with_priority(9 + mine as usize)
+}
+
+pub(crate) fn popup(theme: &Rc<Theme>, target: Bounds<Pixels>, widest: f32, child: impl IntoElement, window: &Window, cx: &App) -> Deferred {
+    let (below, _) = below(target, area(window, cx), window.rem_size() / px(16.0));
+    let shell = sheet(theme).min_w(target.size.width.min(unit(widest).to_pixels(window.rem_size()))).max_w(unit(widest)).child(child);
+    let place: Anchored = if below { anchored().anchor(Anchor::TopLeft).attach(target, Anchor::BottomLeft).offset(point(px(0.0), px(4.0))) } else { anchored().anchor(Anchor::BottomLeft).attach(target, Anchor::TopLeft).offset(point(px(0.0), px(-4.0))) };
+    raise(theme, place.snap_to_window_with_margin(margins(window, cx)), shell, cx)
 }
 
 pub(crate) struct Options {

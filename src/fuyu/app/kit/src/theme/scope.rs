@@ -1,19 +1,29 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::{Cell, RefCell}, rc::Rc};
 
-use gpui::{AnyElement, App, Bounds, Element, ElementId, Global, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, Window};
+use gpui::{AnyElement, App, Bounds, Element, ElementId, Global, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, Point, Window};
 
 use super::{Spec, Theme};
 
+pub(crate) type Area = Rc<Cell<Bounds<Pixels>>>;
+
+#[derive(Clone)]
+struct Here {
+    theme: Rc<Theme>,
+    area: Option<Area>,
+    layer: u32,
+}
+
 struct Installed {
     app: Rc<Theme>,
-    inner: Rc<RefCell<Vec<Rc<Theme>>>>,
+    inner: Rc<RefCell<Vec<Here>>>,
+    pressed: Rc<Cell<u32>>,
 }
 
 impl Global for Installed {}
 
 pub(super) fn install(theme: Rc<Theme>, cx: &mut App) {
-    let inner = cx.try_global::<Installed>().map(|installed| Rc::clone(&installed.inner)).unwrap_or_default();
-    cx.set_global(Installed { app: theme, inner });
+    let (inner, pressed) = cx.try_global::<Installed>().map(|installed| (Rc::clone(&installed.inner), Rc::clone(&installed.pressed))).unwrap_or_default();
+    cx.set_global(Installed { app: theme, inner, pressed });
     cx.refresh_windows();
 }
 
@@ -21,25 +31,57 @@ pub(super) fn current(cx: &App) -> Rc<Theme> {
     let Some(installed) = cx.try_global::<Installed>() else {
         return Rc::new(Theme::new(&Spec::default()));
     };
-    installed.inner.borrow().last().cloned().unwrap_or_else(|| Rc::clone(&installed.app))
+    installed.inner.borrow().last().map_or_else(|| Rc::clone(&installed.app), |here| Rc::clone(&here.theme))
+}
+
+fn here(cx: &App) -> Option<Here> {
+    cx.try_global::<Installed>()?.inner.borrow().last().cloned()
+}
+
+pub(crate) fn area(window: &Window, cx: &App) -> Bounds<Pixels> {
+    let whole = Bounds::new(Point::default(), window.viewport_size());
+    here(cx).and_then(|here| here.area).map(|area| area.get().intersect(&whole)).filter(|area| !area.is_empty()).unwrap_or(whole)
+}
+
+pub(crate) fn layer(cx: &App) -> u32 {
+    here(cx).map_or(0, |here| here.layer)
+}
+
+pub(crate) fn pressed_layer(cx: &App) -> Rc<Cell<u32>> {
+    cx.try_global::<Installed>().map(|installed| Rc::clone(&installed.pressed)).unwrap_or_default()
 }
 
 pub fn scope(theme: Rc<Theme>, child: impl IntoElement) -> Scope {
-    Scope { theme, child: child.into_any_element() }
+    Scope { theme, area: None, raised: false, child: child.into_any_element() }
 }
 
 pub struct Scope {
     theme: Rc<Theme>,
+    area: Option<Area>,
+    raised: bool,
     child: AnyElement,
 }
 
 impl Scope {
+    pub(crate) fn inside(mut self, area: Area) -> Self {
+        self.area = Some(area);
+        self
+    }
+
+    pub(crate) fn raised(mut self) -> Self {
+        self.raised = true;
+        self
+    }
+
     fn within<R>(&mut self, cx: &mut App, work: impl FnOnce(&mut AnyElement, &mut App) -> R) -> R {
         if !cx.has_global::<Installed>() {
             install(Rc::clone(&self.theme), cx);
         }
         let inner = Rc::clone(&cx.global::<Installed>().inner);
-        inner.borrow_mut().push(Rc::clone(&self.theme));
+        let outer = inner.borrow().last().cloned();
+        let area = self.area.clone().or_else(|| outer.as_ref().and_then(|outer| outer.area.clone()));
+        let layer = outer.map_or(0, |outer| outer.layer) + u32::from(self.raised);
+        inner.borrow_mut().push(Here { theme: Rc::clone(&self.theme), area, layer });
         let made = work(&mut self.child, cx);
         inner.borrow_mut().pop();
         made

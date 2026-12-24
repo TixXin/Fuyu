@@ -254,7 +254,7 @@ impl RenderOnce for Select {
                         picked: self.value.clone(),
                         at: at.min(shown.len() - 1),
                         scroll,
-                        tallest: room(target, window) - if search.is_some() { theme.control_height(Size::L).to_pixels(window.rem_size()) } else { gpui::px(0.0) },
+                        tallest: room(target, window, cx) - if search.is_some() { theme.control_height(Size::L).to_pixels(window.rem_size()) } else { gpui::px(0.0) },
                         on_pick: Rc::new(move |at, window, cx| pick.pick(at, window, cx)),
                         on_point: Rc::new(move |at, _, cx| over.point(at, false, cx)),
                     },
@@ -263,11 +263,14 @@ impl RenderOnce for Select {
             popup(
                 &theme,
                 target,
+                360.0,
                 div().flex().flex_col().children(field).child(body).on_mouse_down_out(move |event: &MouseDownEvent, window, cx| {
                     if !target.contains(&event.position) {
                         out.close(window, cx);
                     }
                 }),
+                window,
+                cx,
             )
         });
 
