@@ -2,6 +2,7 @@ mod deputy;
 mod island;
 mod look;
 mod place;
+mod proxy;
 mod source;
 mod spec;
 mod window;

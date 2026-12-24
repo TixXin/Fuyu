@@ -126,7 +126,11 @@ impl SettingsWindow {
             .gap(theme.space(Size::M))
             .rounded(theme.radius(Radius::Small))
             .border_1()
-            .border_color(if picked { colors.edge_on } else { transparent_black() })
+            .border_color(if picked {
+                colors.edge_on
+            } else {
+                transparent_black()
+            })
             .focus_visible(move |style| style.border_color(colors.focus))
             .cursor_pointer()
             .map(|made| {

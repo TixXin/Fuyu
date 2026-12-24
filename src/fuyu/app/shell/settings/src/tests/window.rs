@@ -17,7 +17,7 @@ use crate::{
     pages::{CHANGED, OVERVIEW, PLUGIN_SETTINGS, PLUGINS, SHORTCUTS},
 };
 
-fn show(
+pub fn show(
     cx: &mut TestAppContext,
     target: Target,
     width: f32,
@@ -62,7 +62,7 @@ pub fn has(cx: &mut VisualTestContext, name: &str) -> bool {
     nodes(cx).iter().any(|node| node.label() == Some(name))
 }
 
-fn press(cx: &mut VisualTestContext, role: Role, name: &str) {
+pub fn press(cx: &mut VisualTestContext, role: Role, name: &str) {
     let all = nodes(cx);
     let node = all
         .iter()
@@ -81,7 +81,7 @@ fn press(cx: &mut VisualTestContext, role: Role, name: &str) {
     cx.run_until_parked();
 }
 
-fn wait(cx: &mut VisualTestContext) {
+pub fn wait(cx: &mut VisualTestContext) {
     cx.executor()
         .advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();

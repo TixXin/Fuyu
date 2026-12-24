@@ -4,6 +4,7 @@ mod hits;
 mod open;
 mod overview;
 mod plugins;
+mod proxy;
 mod turn;
 
 use std::{collections::HashSet, mem, sync::Arc};
@@ -24,6 +25,7 @@ use crate::{
     Facts, Source, Word, commands, deputy, island, look,
     pages::{self, Now, OVERVIEW, PLUGIN_SETTINGS, Page},
     place::Place,
+    proxy::{self as proxies, Draft, Proxy},
     row, spec,
 };
 use hits::Hit;
@@ -41,6 +43,8 @@ pub struct SettingsWindow {
     source: Arc<dyn Source>,
     island: IslandSettings,
     look: LookSettings,
+    proxy: Proxy,
+    draft: Draft,
     facts: Facts,
     loaded: bool,
     lang: Lang,
@@ -88,6 +92,8 @@ impl SettingsWindow {
             source,
             island: IslandSettings::default(),
             look: LookSettings::default(),
+            proxy: Proxy::default(),
+            draft: Draft::default(),
             facts: Facts::default(),
             loaded: false,
             lang,
@@ -175,6 +181,10 @@ impl SettingsWindow {
             Ok(settings) => self.look = settings,
             Err(why) => self.say_problem(Word::NotRead, &why),
         }
+        match self.source.proxy() {
+            Ok(settings) => self.keep_proxy(settings),
+            Err(why) => self.say_problem(Word::NotRead, &why),
+        }
     }
 
     fn say_problem(&mut self, what: Word, why: &str) {
@@ -185,6 +195,8 @@ impl SettingsWindow {
         Now {
             island: &self.island,
             look: &self.look,
+            proxy: &self.proxy,
+            draft: &self.draft,
             facts: &self.facts,
             first: self.first.as_deref(),
             lang: self.lang,
@@ -205,6 +217,7 @@ impl SettingsWindow {
         self.page = page;
         self.first = first;
         self.problem = None;
+        self.draft = Draft::of(&self.proxy);
         self.scroll.set_offset(point(px(0.0), px(0.0)));
         if !self.query.is_empty() {
             self.query = SharedString::default();
@@ -238,6 +251,7 @@ impl SettingsWindow {
     ) {
         match event {
             FormEvent::Press(key) if key.as_ref() == deputy::OFF => self.choose(None, window, cx),
+            FormEvent::Press(key) if key.as_ref() == proxies::SAVE => self.save_proxy(window, cx),
             FormEvent::Press(_) => {}
             FormEvent::Change { key, value } => self.change(key, value, window, cx),
         }
@@ -256,6 +270,10 @@ impl SettingsWindow {
                 let settings = self.look.clone();
                 self.send(window, cx, move |source| source.set_look(&settings));
             }
+            return;
+        }
+        if key.starts_with(proxies::PREFIX) {
+            self.change_proxy(key, value, window, cx);
             return;
         }
         if key == deputy::KEY {

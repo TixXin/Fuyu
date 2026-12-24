@@ -87,5 +87,7 @@ words! {
     OverviewTroubled: "出了问题的插件", "Plugins in trouble";
     OverviewChanged: "改过的设置", "Settings changed";
     OverviewIsland: "岛的设置", "The island";
+    BadProxyHost: "主机没填或者写得不对", "The host is missing or not valid";
+    BadProxyPort: "端口要在 1 到 65535 之间", "The port must be from 1 to 65535";
     HookAsk: "的审批由谁接", "approvals are taken by";
 }

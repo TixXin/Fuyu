@@ -6,7 +6,9 @@ use app_shell_core::{
     open::apps::{AppAction, AppRule},
     settings::{IslandSettings, LookSettings},
 };
-use app_shell_settings::{Act, Card, Command, Deputy, Doing, Entry, Facts, Offer, Place, Source};
+use app_shell_settings::{
+    Act, Card, Command, Deputy, Doing, Entry, Facts, Offer, Place, Proxy, ProxyMode, Source,
+};
 use fuyu_api::{Setting, SettingKind, Words};
 use serde_json::{Value, json};
 
@@ -291,6 +293,26 @@ impl Source for Demo {
         Ok(())
     }
 
+    fn proxy(&self) -> Result<Proxy, String> {
+        if self.empty {
+            return Ok(Proxy::default());
+        }
+        Ok(Proxy {
+            mode: ProxyMode::Manual,
+            host: "127.0.0.1".into(),
+            port: Some(7890),
+            ..Proxy::default()
+        })
+    }
+
+    fn set_proxy(&self, _: &Proxy) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn set_proxy_password(&self, _: Option<&str>) -> Result<(), String> {
+        Ok(())
+    }
+
     fn place(&self) -> Option<Place> {
         None
     }
@@ -304,6 +326,7 @@ impl Source for Demo {
         let history = "demo/clipboard-history";
         Facts {
             fonts: Vec::new(),
+            proxy_password: Some(true),
             entries: entries(),
             deputy: Deputy::default(),
             hooks: Vec::new(),

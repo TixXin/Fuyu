@@ -6,12 +6,14 @@ use fuyu_api::SettingKind;
 use serde_json::{Value, json};
 
 use super::{entry, lock, setting, words};
-use crate::{Act, Card, Command, Doing, Facts, Offer, Place, Source};
+use crate::{Act, Card, Command, Doing, Facts, Offer, Place, Proxy, Source};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Said {
     Island(Box<IslandSettings>),
     Look(LookSettings),
+    Proxy(Proxy),
+    ProxyPassword(Option<String>),
     Set(String, String, Option<Value>),
     Key(String, String, Option<String>),
     Act(String, Act),
@@ -24,6 +26,7 @@ pub struct Told {
     pub facts: Mutex<Facts>,
     pub island: Mutex<IslandSettings>,
     pub look: Mutex<LookSettings>,
+    pub proxy: Mutex<Proxy>,
     pub said: Mutex<Vec<Said>>,
     pub refuses: Mutex<bool>,
     pub place: Mutex<Option<Place>>,
@@ -90,6 +93,7 @@ pub fn facts() -> Facts {
         commands: vec![command("open", "Ctrl+Shift+W")],
         pages: vec![offer("first#a"), offer("first#b"), offer("second#c")],
         bar: vec![offer("first#bar")],
+        proxy_password: Some(false),
         ..Facts::default()
     }
 }
@@ -113,6 +117,20 @@ impl Source for Told {
         self.note(Said::Look(settings.clone()))?;
         *lock(&self.look) = settings.clone();
         Ok(())
+    }
+
+    fn proxy(&self) -> Result<Proxy, String> {
+        Ok(lock(&self.proxy).clone())
+    }
+
+    fn set_proxy(&self, settings: &Proxy) -> Result<(), String> {
+        self.note(Said::Proxy(settings.clone()))?;
+        *lock(&self.proxy) = settings.clone();
+        Ok(())
+    }
+
+    fn set_proxy_password(&self, password: Option<&str>) -> Result<(), String> {
+        self.note(Said::ProxyPassword(password.map(str::to_owned)))
     }
 
     fn place(&self) -> Option<Place> {

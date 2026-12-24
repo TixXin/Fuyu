@@ -7,6 +7,7 @@ use gpui::SharedString;
 
 use crate::{
     Facts, commands, deputy, island, look,
+    proxy::{self, Draft, Proxy},
     row::{Part, Say, say},
     spec,
 };
@@ -17,6 +18,7 @@ pub const PLUGINS: &str = "plugins";
 pub const PLUGIN_SETTINGS: &str = "plugin-settings";
 pub const SHORTCUTS: &str = "shortcuts";
 pub const LOOK: &str = "look";
+pub const NETWORK: &str = "network";
 
 pub struct Page {
     pub id: &'static str,
@@ -151,6 +153,10 @@ pub const GROUPS: &[Group] = &[
             ),
         ],
     },
+    Group {
+        title: ("系统", "System"),
+        pages: &[drawn(NETWORK, "globe", ("网络", "Network"), ("", ""))],
+    },
 ];
 
 pub fn all() -> impl Iterator<Item = &'static Page> {
@@ -174,6 +180,8 @@ impl Group {
 pub struct Now<'a> {
     pub island: &'a IslandSettings,
     pub look: &'a LookSettings,
+    pub proxy: &'a Proxy,
+    pub draft: &'a Draft,
     pub facts: &'a Facts,
     pub first: Option<&'a str>,
     pub lang: Lang,
@@ -192,6 +200,7 @@ impl Page {
         match self.id {
             CHANGED => changed(now),
             LOOK => look::sections(now.look, &now.facts.fonts, now.lang),
+            NETWORK => proxy::sections(now.proxy, now.draft, now.facts.proxy_password, now.lang),
             PLUGIN_SETTINGS => plugins(now),
             SHORTCUTS => commands::sections(&now.facts.commands, now.lang),
             _ => self

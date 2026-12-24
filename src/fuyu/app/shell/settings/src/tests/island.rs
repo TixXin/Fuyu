@@ -16,6 +16,7 @@ use super::source::{facts, offer};
 use crate::{
     Facts, island,
     pages::{self, Now},
+    proxy::{Draft, Proxy},
     row::key,
 };
 
@@ -23,6 +24,8 @@ fn all(settings: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
     let now = Now {
         island: settings,
         look: &LookSettings::default(),
+        proxy: &Proxy::default(),
+        draft: &Draft::default(),
         facts,
         first: None,
         lang,

@@ -9,17 +9,25 @@ use app_shell_core::settings::{IslandSettings, LookSettings};
 use fuyu_api::{Manifest, Point, Words};
 use serde_json::Value;
 
-use crate::{Act, Card, Doing, Facts, Offer, Source, Store, commands::Command, place::Place};
+use crate::{
+    Act, Card, Doing, Facts, Offer, Source, Store,
+    commands::Command,
+    place::Place,
+    proxy::{Proxy, ProxyPassword},
+};
 
 const ISLAND: &str = "island";
 const LOOK: &str = "look";
+const PROXY: &str = "proxy";
 const WINDOW: &str = "settings-window";
 const BIGGEST_ICON: u64 = 1 << 20;
 const NOT_READY: &str = "the plugins are not running";
+const NO_PASSWORDS: &str = "there is nowhere to keep a password";
 
 pub struct Desk {
     kept: Preferences,
     kernel: Mutex<Option<Arc<Kernel>>>,
+    password: Option<Arc<dyn ProxyPassword>>,
 }
 
 impl Desk {
@@ -27,7 +35,13 @@ impl Desk {
         Self {
             kept,
             kernel: Mutex::new(None),
+            password: None,
         }
+    }
+
+    pub fn with_proxy_password(mut self, password: Arc<dyn ProxyPassword>) -> Self {
+        self.password = Some(password);
+        self
     }
 
     pub fn ready(&self, kernel: Arc<Kernel>) {
@@ -150,6 +164,18 @@ impl Source for Desk {
         self.kept.set(LOOK, settings)
     }
 
+    fn proxy(&self) -> Result<Proxy, String> {
+        Ok(self.kept.get(PROXY)?.unwrap_or_default())
+    }
+
+    fn set_proxy(&self, settings: &Proxy) -> Result<(), String> {
+        self.kept.set(PROXY, settings)
+    }
+
+    fn set_proxy_password(&self, password: Option<&str>) -> Result<(), String> {
+        self.password.as_ref().ok_or(NO_PASSWORDS)?.keep(password)
+    }
+
     fn place(&self) -> Option<Place> {
         self.kept.get(WINDOW).ok().flatten()
     }
@@ -159,8 +185,12 @@ impl Source for Desk {
     }
 
     fn facts(&self) -> Facts {
+        let proxy_password = self.password.as_ref().map(|password| password.is_kept());
         let Ok(kernel) = self.kernel() else {
-            return Facts::default();
+            return Facts {
+                proxy_password,
+                ..Facts::default()
+            };
         };
         let plugins = kernel.plugins();
         Facts {
@@ -175,6 +205,7 @@ impl Source for Desk {
                 .map(|plugin| card(&kernel, plugin))
                 .collect(),
             fonts: Vec::new(),
+            proxy_password,
         }
     }
 
