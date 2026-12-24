@@ -2,7 +2,7 @@ use app_kit::{Radius, Size, Theme, Tone, icon::Icon, unit};
 use gpui::{
     AnimationExt, AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement,
     Render, Role, SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder,
+    prelude::FluentBuilder, transparent_black,
 };
 
 use crate::{host::PageEntry, island::Island, letters::lettered, words::Word};
@@ -30,15 +30,28 @@ impl Render for Name {
     }
 }
 
-fn tab(page: &PageEntry, active: bool, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
+fn tab(
+    page: &PageEntry,
+    active: bool,
+    (at, count): (usize, usize),
+    theme: &Theme,
+    cx: &mut Context<Island>,
+) -> AnyElement {
     let (key, name) = (page.key.clone(), page.title.clone());
-    let hover = theme.colors.hover;
+    let (hover, focus) = (theme.colors.hover, theme.colors.focus);
     let paint = if active { Tone::Accent } else { Tone::Dim };
     div()
         .id(page.key.clone())
         .role(Role::Tab)
         .aria_label(page.title.clone())
         .aria_selected(active)
+        .aria_position_in_set(at + 1)
+        .aria_size_of_set(count)
+        .focusable()
+        .tab_stop(true)
+        .border_1()
+        .border_color(transparent_black())
+        .focus_visible(move |style| style.border_color(focus))
         .w(unit(WIDTH))
         .h(unit(HEIGHT))
         .flex()
@@ -89,11 +102,9 @@ pub fn tabs(
         .items_center()
         .gap(unit(GAP))
         .children(pill)
-        .children(
-            pages
-                .iter()
-                .enumerate()
-                .map(|(place, page)| tab(page, Some(place) == at, theme, cx)),
-        )
+        .children(pages.iter().enumerate().map(|(place, page)| {
+            let set = (place, pages.len());
+            tab(page, Some(place) == at, set, theme, cx)
+        }))
         .into_any_element()
 }

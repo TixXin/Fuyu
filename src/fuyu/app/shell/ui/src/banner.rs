@@ -8,7 +8,7 @@ use app_kit::{
 };
 use gpui::{
     AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, Role,
-    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, accesskit::Live, div,
     prelude::FluentBuilder, px,
 };
 
@@ -199,6 +199,11 @@ impl Card<'_> {
                 .child(Icon::new(icon).size(Size::M).paint(paint))
         });
         let one_line = !has_text && foot.is_none();
+        let live = if banner.stays() {
+            Live::Assertive
+        } else {
+            Live::Polite
+        };
         lettered(theme)
             .id("banner")
             .role(if banner.stays() {
@@ -207,6 +212,7 @@ impl Card<'_> {
                 Role::Status
             })
             .aria_label(words)
+            .a11y_synthetic_children(move |tree| tree.parent_node().set_live(live))
             .w(px(self.width))
             .flex()
             .map(|made| {
