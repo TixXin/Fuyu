@@ -105,6 +105,7 @@ dependencies = [
  "fuyu-view",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]
@@ -294,6 +295,16 @@ name = "system-indicators"
 version = "0.1.0"
 dependencies = [
  "fuyu-plugin",
+]
+
+[[package]]
+name = "timer"
+version = "0.1.0"
+dependencies = [
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

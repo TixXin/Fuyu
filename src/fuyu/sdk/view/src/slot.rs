@@ -45,6 +45,7 @@ pub struct Trail {
     pub level: Level,
     #[serde(default, skip_serializing_if = "is_default")]
     pub side: Side,
+    /// 空着时，点它打开插件的页。
     #[serde(default, skip_serializing_if = "is_default")]
     pub on: Action,
     /// 读屏名字，也是悬停提示。

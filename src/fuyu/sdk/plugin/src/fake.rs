@@ -3,7 +3,7 @@
 mod find;
 
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     sync::{Arc, Mutex},
     task::{Context, Poll, Waker},
 };
@@ -51,6 +51,7 @@ pub struct Fake<P: Plugin> {
     changed: Vec<Surface>,
     edits: Vec<(Surface, String, Edit)>,
     served: Vec<String>,
+    points: Option<BTreeSet<(Point, String)>>,
 }
 
 impl<P: Plugin> Default for Fake<P> {
@@ -77,7 +78,27 @@ impl<P: Plugin> Fake<P> {
             changed: Vec::new(),
             edits: Vec::new(),
             served: Vec::new(),
+            points: None,
         }
+    }
+
+    /// 读插件的 `Cargo.toml`：设置项先照默认值给上，往清单里没写的接入点放东西就 panic。
+    pub fn manifest(mut self, cargo_toml: &str) -> Self {
+        let document: toml::Table = toml::from_str(cargo_toml).expect("Cargo.toml");
+        let fuyu = &document["package"]["metadata"]["fuyu"];
+        let list = |key: &str| fuyu.get(key).and_then(toml::Value::as_array).cloned().unwrap_or_default();
+        for setting in list("settings") {
+            let key = setting.get("key").and_then(toml::Value::as_str).expect("setting key").to_owned();
+            if let Some(default) = setting.get("default") {
+                self.settings.entry(key).or_insert_with(|| serde_json::to_value(default).expect("default"));
+            }
+        }
+        let points = list("points").into_iter().map(|point| {
+            let kind = point.get("kind").cloned().expect("point kind").try_into().expect("unknown point kind");
+            (kind, point.get("id").and_then(toml::Value::as_str).expect("point id").to_owned())
+        });
+        self.points = Some(points.collect());
+        self
     }
 
     pub fn locale(mut self, locale: &str) -> Self {
@@ -158,7 +179,13 @@ impl<P: Plugin> Fake<P> {
             Outbound::Cancel { id } => self.calls.retain(|call| call.id != id),
             Outbound::Watch { id, service, signal, .. } => drop(self.watches.insert(id, (service, signal))),
             Outbound::Unwatch { id } => drop(self.watches.remove(&id)),
-            Outbound::Put { surface, content } => drop(self.placed.insert(surface, value(&content))),
+            Outbound::Put { surface, content } => {
+                if let Some(points) = &self.points {
+                    let declared = points.contains(&(surface.point, surface.id.clone()));
+                    assert!(declared, "清单的 points 里没有 {} {}", surface.point.name(), surface.id);
+                }
+                self.placed.insert(surface, value(&content));
+            }
             Outbound::Remove { surface } => drop(self.placed.remove(&surface)),
             Outbound::Changed { surface, .. } => self.changed.push(surface),
             Outbound::Edit { surface, key, edit } => self.edits.push((surface, key, edit)),

@@ -1,0 +1,28 @@
+[page]
+input = "Duration"
+hint = "Duration, e.g. 10, 1:30, 1h30m"
+stopwatch = "Stopwatch"
+recent = "Recent"
+empty = "Type a duration to start a countdown, or start a stopwatch"
+list = "Running timers"
+
+[row]
+countdown = "Countdown · {length}"
+stopwatch = "Stopwatch"
+over = "Time is up"
+pause = "Pause"
+resume = "Resume"
+remove = "Remove"
+more = "Add 5 minutes"
+done = "Got it"
+
+[preset]
+minutes = "{n} min"
+
+[problem]
+unreadable = "That is not a duration. Try 10, 1:30 or 1h30m (1 second to 24 hours)"
+full = "At most 12 timers at once"
+unset = "The alarm could not be set: {why}"
+
+[notice]
+title = "Your {length} timer is up"

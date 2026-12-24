@@ -1,0 +1,44 @@
+[package]
+name = "timer"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/timer"
+title = { zh = "计时器", en = "Timer" }
+summary = { zh = "倒计时和秒表，到点一定响", en = "Countdowns and stopwatches that ring even when the plugin is not running" }
+icon = "assets/icon.svg"
+categories = ["productivity"]
+keywords = ["timer", "countdown", "stopwatch", "倒计时", "秒表", "计时"]
+uses = ["timer/v1"]
+
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "计时器", en = "Timer" }, height = 420 },
+  { kind = "island.collapsed/v2", id = "timer", title = { zh = "正在计时", en = "Running timer" } },
+  { kind = "island.banner/v2", id = "done", title = { zh = "计时结束", en = "Timer ends" } },
+]
+
+commands = [
+  { id = "open", title = { zh = "打开计时器", en = "Open timer" }, key = "Ctrl+Alt+K", opens_island = true, view = "main" },
+]
+
+settings = [
+  { key = "sound", kind = "toggle", title = { zh = "到点响一声", en = "Play a sound when time is up" }, default = true },
+]
