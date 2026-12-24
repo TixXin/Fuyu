@@ -50,7 +50,7 @@ impl Island {
         self.plan.more.len()
     }
 
-    pub(crate) fn list_more(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn list_more(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.session.stand_down();
         self.leaving = None;
         self.listing = !self.is_open();

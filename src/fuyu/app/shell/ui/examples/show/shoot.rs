@@ -45,6 +45,10 @@ const STATES: &[(&str, Set)] = &[
     ("bar-full", |island, fake, _, cx| {
         island.set_trail(fake.trail(true), cx)
     }),
+    ("bar-more", |island, fake, window, cx| {
+        island.set_trail(fake.trail(true), cx);
+        island.list_more(window, cx);
+    }),
     ("banner", |island, fake, window, cx| {
         island.notify_user(fake.reminder("1"), window, cx);
     }),
