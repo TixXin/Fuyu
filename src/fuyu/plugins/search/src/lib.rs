@@ -4,6 +4,7 @@ pub mod mine;
 pub mod own;
 mod page;
 pub mod rank;
+pub mod readings;
 pub mod serve;
 pub mod store;
 

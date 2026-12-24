@@ -18,6 +18,7 @@ use crate::book::{Order, Shared, lock};
 use crate::mine::Place;
 use crate::own::{self, Runners};
 use crate::rank::{rank, read};
+use crate::readings::{others, together};
 
 #[derive(Clone)]
 pub struct Services {
@@ -80,6 +81,18 @@ impl Server {
     }
 
     async fn spell(&self, texts: &[String]) -> Option<Vec<Spelling>> {
+        let (mut asked, mut ends) = (Vec::with_capacity(texts.len()), Vec::with_capacity(texts.len()));
+        for text in texts {
+            asked.push(text.clone());
+            asked.extend(others(text));
+            ends.push(asked.len());
+        }
+        let all = self.pinyin(&asked).await?;
+        let mut from = 0;
+        Some(ends.into_iter().map(|end| together(&all[std::mem::replace(&mut from, end)..end])).collect())
+    }
+
+    async fn pinyin(&self, texts: &[String]) -> Option<Vec<Spelling>> {
         let mut all = Vec::with_capacity(texts.len());
         for some in texts.chunks(MAX_TEXTS) {
             match self.services.text.pinyin(Caller::default(), Texts { texts: some.to_vec() }).await {

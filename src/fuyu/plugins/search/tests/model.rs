@@ -6,6 +6,7 @@ use search::book::Book;
 use search::matching::{Wanted, Word};
 use search::mine::{Fallback, Fallbacks, MAX_PINS, MAX_USES, Pin, Pins, Place, Uses, web_address};
 use search::rank::{rank, read};
+use search::readings::{others, together};
 
 fn spelled(text: &str) -> Spelling {
     let syllables = |text: &str| -> Vec<&'static str> {
@@ -75,6 +76,21 @@ fn text_is_matched_in_the_order_of_the_old_search() {
 fn mixed_titles_are_found_by_their_chinese_and_by_their_letters() {
     for text in ["qq", "yy", "yinyue", "qq音乐", "音乐"] {
         assert!(score(text, "QQ音乐") > 0.5, "{text}");
+    }
+}
+
+#[test]
+fn a_character_with_several_readings_is_found_by_each_of_them() {
+    assert!(others("微信").is_empty());
+    assert_eq!(others("音乐"), ["音月"]);
+    assert_eq!(others("重庆银行"), ["虫庆银行", "重庆银航", "虫庆银航"]);
+    assert_eq!(others("行行行行行").len(), 7);
+    let spelled = |full: &str, initials: &str| Spelling { full: full.into(), initials: initials.into() };
+    let all = together(&[spelled("yinle", "yl"), spelled("yinyue", "yy"), spelled("yinle", "yl")]);
+    assert_eq!(all, spelled("yinle|yinyue", "yl|yy"));
+    let word = Word::new("音乐", &all);
+    for (text, wanted) in [("yinyue", 0.75), ("yy", 0.8), ("yinle", 0.75), ("yue", 0.55), ("leyin", 0.0)] {
+        assert!((Wanted::new(text).score(&word) - wanted).abs() < 1e-9, "{text}");
     }
 }
 
