@@ -1,3 +1,4 @@
+mod catch;
 mod items;
 mod spec;
 
@@ -7,8 +8,9 @@ use gpui::{AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, In
 
 pub use spec::{Control, Field, FormSpec, Section, Value};
 
-use crate::{badge::Badge, button::Button, choice::Choice, control::{FADED, Lettered}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, select::Select, slider::Slider, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::Word};
+use crate::{badge::Badge, button::Button, choice::Choice, control::{FADED, Lettered}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::Word};
 
+use catch::Listening;
 use items::Items;
 use spec::found;
 
@@ -24,24 +26,38 @@ pub struct FormMoved {
     pub value: f64,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct FormListening {
+    pub key: SharedString,
+    pub on: bool,
+}
+
 pub struct Form {
     spec: FormSpec,
     query: SharedString,
     search: Option<(Entity<Input>, Subscription)>,
     inputs: HashMap<SharedString, (Entity<Input>, Subscription)>,
+    longs: HashMap<SharedString, (Entity<Textarea>, Subscription)>,
+    listening: Option<Listening>,
 }
 
 impl EventEmitter<FormEvent> for Form {}
 
 impl EventEmitter<FormMoved> for Form {}
 
+impl EventEmitter<FormListening> for Form {}
+
 impl Form {
     pub fn new(spec: FormSpec, _: &mut Context<Self>) -> Self {
-        Self { spec, query: SharedString::default(), search: None, inputs: HashMap::new() }
+        Self { spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), listening: None }
     }
 
     pub fn respec(&mut self, spec: FormSpec, window: &mut Window, cx: &mut Context<Self>) {
+        let heard = self.listening.as_ref().map(|listening| (listening.key.clone(), self.value(&listening.key)));
         self.spec = spec;
+        if let Some((key, before)) = heard && (self.value(&key) != before || self.field(&key).is_none_or(|field| !field.blocked.is_empty())) {
+            self.unlisten(window, cx);
+        }
         let fields: HashMap<_, _> = self.spec.sections.iter().flat_map(|section| &section.fields).map(|field| (field.key.clone(), typed(&field.control))).collect();
         self.inputs.retain(|key, _| fields.contains_key(key));
         for (key, (input, _)) in &self.inputs {
@@ -51,6 +67,16 @@ impl Form {
             let busy = gpui::Focusable::focus_handle(input.read(cx), cx).is_focused(window);
             if !busy && input.read(cx).text(cx) != *text {
                 input.update(cx, |input, cx| input.set_text(text.clone(), window, cx));
+            }
+        }
+        self.longs.retain(|key, _| fields.contains_key(key));
+        for (key, (long, _)) in &self.longs {
+            let Some(Some(text)) = fields.get(key) else {
+                continue;
+            };
+            let busy = gpui::Focusable::focus_handle(long.read(cx), cx).is_focused(window);
+            if !busy && long.read(cx).text(cx) != *text {
+                long.update(cx, |long, cx| long.set_text(text.clone(), window, cx));
             }
         }
         cx.notify();
@@ -82,6 +108,26 @@ impl Form {
         if let (Some((input, _)), Some(text)) = (self.inputs.get(key), self.field(key).and_then(|field| typed(&field.control))) {
             input.update(cx, |input, cx| input.set_text(text, window, cx));
         }
+        if let (Some((long, _)), Some(text)) = (self.longs.get(key), self.field(key).and_then(|field| typed(&field.control))) {
+            long.update(cx, |long, cx| long.set_text(text, window, cx));
+        }
+    }
+
+    fn long(&mut self, field: &Field, placeholder: &SharedString, lines: usize, window: &mut Window, cx: &mut Context<Self>) -> Entity<Textarea> {
+        let spec = TextareaSpec { name: field.title.clone(), value: typed(&field.control).unwrap_or_default(), placeholder: placeholder.clone(), most: lines.max(2), disabled: !field.blocked.is_empty(), ..TextareaSpec::default() };
+        if let Some((long, _)) = self.longs.get(&field.key) {
+            let long = long.clone();
+            long.update(cx, |long, cx| long.respec(spec, window, cx));
+            return long;
+        }
+        let long = cx.new(|cx| Textarea::new(spec, window, cx));
+        let key = field.key.clone();
+        let heard = cx.subscribe(&long, move |this, _, sent: &TextareaSent, cx| match sent {
+            TextareaSent::Text(text) | TextareaSent::Entered { text, .. } => this.change(&key, Value::Text(text.clone()), cx),
+            TextareaSent::Pictures(_) => {}
+        });
+        self.longs.insert(field.key.clone(), (long.clone(), heard));
+        long
     }
 
     fn input(&mut self, field: &Field, window: &mut Window, cx: &mut Context<Self>) -> Entity<Input> {
@@ -160,6 +206,8 @@ impl Form {
         match &field.control {
             Control::Toggle(value) => Toggle::new("control", name, *value).bare().hint(field.help.clone()).disabled(off).on_change(move |value, _, cx| tell(Value::Flag(value), cx)).into_any_element(),
             Control::Number { .. } | Control::Text { .. } => self.input(field, window, cx).into_any_element(),
+            Control::Long { placeholder, lines, .. } => self.long(field, placeholder, *lines, window, cx).into_any_element(),
+            Control::Shortcut { value, .. } => self.shortcut(field, value, theme, cx),
             Control::Slider { value, limits, unit, bound } => Slider::new("control", name, limits.min, limits.max, *value)
                 .step(limits.step)
                 .unit(unit.clone())
@@ -248,7 +296,8 @@ impl Form {
             .flex_col()
             .child(title.when(off, |made| made.opacity(FADED + 0.25)))
             .children(note(&field.help, colors.dim))
-            .children(note(&field.blocked, colors.warn));
+            .children(note(&field.blocked, colors.warn))
+            .children(note(&self.trouble(field, theme), colors.danger));
         let wide = match &field.control {
             Control::Slider { .. } => Some(200.0),
             Control::Text { .. } | Control::Select { .. } => Some(180.0),
@@ -274,7 +323,7 @@ impl Form {
 fn typed(control: &Control) -> Option<SharedString> {
     match control {
         Control::Number { value, .. } => Some(number_text(*value).into()),
-        Control::Text { value, .. } => Some(value.clone()),
+        Control::Text { value, .. } | Control::Long { value, .. } => Some(value.clone()),
         _ => None,
     }
 }

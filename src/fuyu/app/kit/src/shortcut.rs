@@ -10,6 +10,7 @@ const MOVING: [&str; 10] = ["enter", "space", "tab", "escape", "left", "right", 
 const STUCK: Duration = Duration::from_millis(1200);
 
 pub(crate) type Composing = Rc<dyn Fn(&Window, &App) -> Option<bool>>;
+pub(crate) type Catch = Rc<dyn Fn(&Keystroke, &mut Window, &mut App) -> bool>;
 pub(crate) type Shortcut = (SharedString, Keystroke);
 
 #[derive(Default)]
@@ -18,6 +19,7 @@ struct Room {
     buttons: Vec<WeakEntity<Pressing>>,
     inputs: Vec<Composing>,
     held: Option<(Keystroke, Duration)>,
+    catch: Option<Catch>,
 }
 
 struct Shortcuts {
@@ -65,6 +67,10 @@ pub(crate) fn input(composing: Composing, window: &Window, cx: &App) {
     within(window, cx, |room| room.inputs.push(composing));
 }
 
+pub(crate) fn catch(catch: Option<Catch>, window: &Window, cx: &App) {
+    within(window, cx, |room| room.catch = catch);
+}
+
 pub(crate) fn lifted(window: &Window, cx: &App) {
     within(window, cx, |room| room.held = None);
 }
@@ -109,6 +115,9 @@ fn belongs_elsewhere(pressed: &Keystroke, contexts: &[KeyContext], on_floor: boo
 }
 
 fn hear(pressed: &Keystroke, contexts: &[KeyContext], window: &mut Window, cx: &mut App) -> bool {
+    if let Some(catch) = within(window, cx, |room| room.catch.clone()).flatten() && catch(pressed, window, cx) {
+        return true;
+    }
     let Some((floor, buttons, inputs)) = within(window, cx, |room| {
         room.buttons.retain(|kept| kept.upgrade().is_some());
         (room.floor.clone(), room.buttons.clone(), room.inputs.clone())

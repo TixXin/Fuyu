@@ -176,3 +176,75 @@ fn a_slider_on_a_live_number_tells_its_moves_and_can_be_put_back(cx: &mut TestAp
     cx.press(Role::Button, "恢复默认 音量");
     assert_eq!(changed.take(), [change("volume", Value::Number(40.0))]);
 }
+
+fn keyed(cx: &mut TestAppContext) -> (Entity<Form>, Log<FormEvent>, Log<FormListening>, &mut VisualTestContext) {
+    let (form, log, cx) = form(cx);
+    let heard = Log::default();
+    let given = heard.clone();
+    cx.update(|window, cx| {
+        cx.subscribe(&form, move |_, event: &FormListening, _| given.add(event.clone())).detach();
+        form.update(cx, |form, cx| form.respec(keys("Ctrl+K", ""), window, cx));
+    });
+    cx.run_until_parked();
+    (form, log, heard, cx)
+}
+
+fn keys(value: &'static str, trouble: &'static str) -> FormSpec {
+    let fields = vec![Field::new("open", "打开", Control::Shortcut { value: value.into(), trouble: trouble.into() }), Field::new("note", "备注", Control::Long { value: "一".into(), placeholder: "".into(), lines: 4 })];
+    FormSpec { sections: vec![Section { fields, ..Section::default() }], ..FormSpec::default() }
+}
+
+#[test]
+fn only_real_shortcuts_are_caught() {
+    use catch::{Caught, caught};
+    let press = |keys: &'static str| caught(&gpui::Keystroke::parse(keys).expect("keys"));
+    let wanted = |keys: &str| Caught::Keys(keys.into());
+    assert_eq!(press("alt-shift-v"), wanted("Alt+Shift+V"));
+    assert_eq!(press("alt-pageup"), wanted("Alt+PageUp"));
+    assert_eq!(press("f5"), wanted("F5"));
+    assert_eq!(press("alt-right"), wanted("Alt+Right"));
+    assert_eq!([press("a"), press("shift-a"), press("enter"), press("f")], [Caught::NeedsMore, Caught::NeedsMore, Caught::NeedsMore, Caught::NeedsMore]);
+    assert_eq!(press("alt-;"), Caught::NotThis);
+    assert_eq!([press("escape"), press("tab"), press("backspace")], [Caught::Leave, Caught::Leave, Caught::Clear]);
+}
+
+#[gpui::test]
+fn a_shortcut_is_set_by_pressing_it(cx: &mut TestAppContext) {
+    let (_, log, heard, cx) = keyed(cx);
+    cx.press(Role::Button, "打开, Ctrl+K");
+    cx.need(Role::Button, "打开, 按下新的快捷键");
+    cx.keys("a");
+    assert!(log.take().is_empty());
+    cx.need(Role::Button, "打开, 按下新的快捷键");
+    cx.keys("alt-j");
+    assert_eq!(log.take(), [change("open", Value::Text("Alt+J".into()))]);
+    assert_eq!(heard.take(), [FormListening { key: "open".into(), on: true }, FormListening { key: "open".into(), on: false }]);
+    cx.keys("alt-m");
+    assert!(log.take().is_empty());
+    cx.press(Role::Button, "清空 打开");
+    assert_eq!(log.take(), [change("open", Value::Text("".into()))]);
+    cx.need(Role::Button, "打开, 没有设");
+}
+
+#[gpui::test]
+fn it_stops_listening_when_left_or_told(cx: &mut TestAppContext) {
+    let (form, log, heard, cx) = keyed(cx);
+    cx.press(Role::Button, "打开, Ctrl+K");
+    cx.keys("escape");
+    cx.need(Role::Button, "打开, Ctrl+K");
+    cx.press(Role::Button, "打开, Ctrl+K");
+    cx.update(|window, cx| form.update(cx, |form, cx| form.respec(keys("Win+J", "被占了"), window, cx)));
+    cx.need(Role::Button, "打开, Win+J");
+    assert_eq!(heard.take().iter().map(|event| event.on).collect::<Vec<_>>(), [true, false, true, false]);
+    assert!(log.take().is_empty());
+}
+
+#[gpui::test]
+fn a_long_text_is_told_once_it_rests(cx: &mut TestAppContext) {
+    let (_, log, _, cx) = keyed(cx);
+    cx.press(Role::MultilineTextInput, "备注");
+    cx.simulate_input("二");
+    cx.wait(2_000);
+    let told = log.take();
+    assert!(matches!(told.as_slice(), [FormEvent::Change { key, value: Value::Text(text) }] if key == "note" && text.contains('二')), "{told:?}");
+}

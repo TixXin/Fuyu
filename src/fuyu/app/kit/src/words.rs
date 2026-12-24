@@ -83,6 +83,10 @@ words! {
     LineRemoved: "删掉", "Removed";
     LineEnds: "行尾的换行变了", "Line endings changed";
     NoChange: "没有改动", "No changes";
+    PressKeys: "按下新的快捷键", "Press the new keys";
+    NotSet: "没有设", "Not set";
+    NeedsMore: "要和 Ctrl、Alt 这类键一起按", "Press it together with Ctrl or Alt";
+    NotThisKey: "这个键不能用", "This key cannot be used";
     Search: "搜索", "Search";
     Tabs: "标签页", "Tabs";
     NoMatch: "没有匹配的", "No matches";

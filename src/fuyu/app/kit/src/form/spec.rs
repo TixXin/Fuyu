@@ -19,6 +19,8 @@ pub enum Control {
     Multi { options: Vec<Opt>, values: Vec<SharedString> },
     Select { options: Vec<Opt>, value: SharedString, search: bool },
     Text { value: SharedString, placeholder: SharedString },
+    Long { value: SharedString, placeholder: SharedString, lines: usize },
+    Shortcut { value: SharedString, trouble: SharedString },
     Items { items: Vec<SharedString>, most: usize, placeholder: SharedString },
     Status { text: SharedString, tone: Tone },
     Button { label: SharedString, tone: Tone, confirm: Option<SharedString> },
@@ -30,7 +32,7 @@ impl Control {
         Some(match self {
             Self::Toggle(value) => Value::Flag(*value),
             Self::Number { value, .. } | Self::Slider { value, .. } => Value::Number(*value),
-            Self::Choice { value, .. } | Self::Select { value, .. } | Self::Text { value, .. } => Value::Text(value.clone()),
+            Self::Choice { value, .. } | Self::Select { value, .. } | Self::Text { value, .. } | Self::Long { value, .. } | Self::Shortcut { value, .. } => Value::Text(value.clone()),
             Self::Multi { values, .. } => Value::Many(values.clone()),
             Self::Items { items, .. } => Value::Many(items.clone()),
             Self::Status { .. } | Self::Button { .. } | Self::Custom(_) => return None,
@@ -41,7 +43,11 @@ impl Control {
         match (self, new) {
             (Self::Toggle(value), Value::Flag(new)) => *value = *new,
             (Self::Number { value, .. } | Self::Slider { value, .. }, Value::Number(new)) => *value = *new,
-            (Self::Choice { value, .. } | Self::Select { value, .. } | Self::Text { value, .. }, Value::Text(new)) => *value = new.clone(),
+            (Self::Choice { value, .. } | Self::Select { value, .. } | Self::Text { value, .. } | Self::Long { value, .. }, Value::Text(new)) => *value = new.clone(),
+            (Self::Shortcut { value, trouble }, Value::Text(new)) => {
+                *value = new.clone();
+                *trouble = SharedString::default();
+            }
             (Self::Multi { values, .. }, Value::Many(new)) => *values = new.clone(),
             (Self::Items { items, .. }, Value::Many(new)) => *items = new.clone(),
             _ => {}
@@ -61,7 +67,7 @@ impl Control {
     }
 
     pub(crate) fn below(&self) -> bool {
-        matches!(self, Self::Choice { .. } | Self::Multi { .. } | Self::Items { .. } | Self::Custom(_))
+        matches!(self, Self::Choice { .. } | Self::Multi { .. } | Self::Items { .. } | Self::Long { .. } | Self::Custom(_))
     }
 
     fn options(&self) -> &[Opt] {
