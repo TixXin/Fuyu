@@ -130,6 +130,7 @@ dependencies = [
 name = "fuyu-contracts-agents"
 version = "0.1.0"
 dependencies = [
+ "fuyu-api",
  "serde",
 ]
 

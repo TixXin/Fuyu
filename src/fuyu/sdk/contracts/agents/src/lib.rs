@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod keep_awake;
+
 /// What a session is doing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
