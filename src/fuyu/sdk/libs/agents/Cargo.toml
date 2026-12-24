@@ -12,6 +12,7 @@ fuyu-contracts-agents.workspace = true
 fuyu-plugin.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-data.workspace = true
+fuyu-system-desktop.workspace = true
 fuyu-system-relay.workspace = true
 serde.workspace = true
 serde_json.workspace = true

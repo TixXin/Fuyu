@@ -1,6 +1,6 @@
-use fuyu_contracts_agents::{Session, Status, harness::HarnessV1};
+use fuyu_contracts_agents::{Session, Status, harness::HarnessV1, jump::Landed};
 use fuyu_plugin::{
-    Closed, Cx, Env, Failure, Node, Plugin, Surface, Texts,
+    Closed, Cx, Env, Failure, Node, Plugin, Surface, Texts, Watch,
     api::Caller,
     view::{Banner, Level, Tone, Trail},
 };
@@ -8,7 +8,10 @@ use fuyu_system_base::timer::{Due, TimerV1};
 use fuyu_system_data::fs::FsV1;
 use fuyu_system_relay::{Asked, Gone, Listen, RelayV1, Reply, Respond, Told, code};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, marker::PhantomData};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    marker::PhantomData,
+};
 
 use crate::{
     card::{Card, Kind, Verdict},
@@ -16,6 +19,8 @@ use crate::{
     harness::Harness,
     hook::{Body, first_line, folder_name},
     host,
+    jumps::Said,
+    seen,
     sessions::{self, Happened},
     upkeep, view,
 };
@@ -39,6 +44,8 @@ pub struct Desk<H> {
     config_env: String,
     kept: Vec<String>,
     pub(crate) heard: bool,
+    pub(crate) replies: BTreeMap<String, String>,
+    pub(crate) unseen: BTreeSet<String>,
     #[serde(skip)]
     pub(crate) cards: Vec<Card>,
     #[serde(skip)]
@@ -69,6 +76,14 @@ pub struct Desk<H> {
     pub(crate) alarm: Option<u64>,
     #[serde(skip)]
     pub(crate) sent: Option<Vec<Session>>,
+    #[serde(skip)]
+    pub(crate) watching: Option<Watch>,
+    #[serde(skip)]
+    pub(crate) front: Option<u64>,
+    #[serde(skip)]
+    pub(crate) said: Option<Said>,
+    #[serde(skip)]
+    pub(crate) said_count: u64,
     #[serde(skip)]
     harness: PhantomData<H>,
 }
@@ -106,6 +121,11 @@ pub enum Act {
     Linked { id: String, link: String },
     Due(Due),
     Wanted,
+    Jump { id: String },
+    Jumped { id: String, banner: bool, asked: bool, landed: Option<Landed> },
+    SaidGone,
+    Front(Option<u64>),
+    Looked { front: Option<String>, notice: Option<Box<(String, Banner)>> },
 }
 
 impl<H: Harness> Plugin for Desk<H> {
@@ -136,6 +156,7 @@ impl<H: Harness> Plugin for Desk<H> {
             },
         );
         self.resume = true;
+        self.watch_front(cx);
         self.locate(cx);
     }
 
@@ -245,6 +266,11 @@ impl<H: Harness> Plugin for Desk<H> {
                 }
             }
             Act::Wanted => self.sent = None,
+            Act::Jump { id } => self.jump(&id, true, cx),
+            Act::Jumped { id, banner, asked, landed } => self.jumped(&id, banner, asked, landed, cx),
+            Act::SaidGone => self.said = None,
+            Act::Front(window) => self.front_changed(window, cx),
+            Act::Looked { front, notice } => self.looked(front, notice, cx),
         }
         self.show(cx);
     }
@@ -324,6 +350,7 @@ impl<H: Harness> Desk<H> {
         }
         host::place(&mut self.sessions, &card.body.session_id, &card.asked.ancestors, &card.asked.env);
         self.find_link(&card.body.session_id, cx);
+        self.unseen.insert(card.body.session_id.clone());
         self.cards.push(card);
         self.cards.sort_by(|a, b| (a.asked.arrived_ms, &a.asked.id).cmp(&(b.asked.arrived_ms, &b.asked.id)));
     }
@@ -357,6 +384,9 @@ impl<H: Harness> Desk<H> {
         }
         let happened = sessions::apply(&mut self.sessions, &body, now, H::LATE_RESULTS);
         host::place(&mut self.sessions, &body.session_id, &told.ancestors, &told.env);
+        if body.agent_id.is_none() && !body.last_assistant_message.trim().is_empty() {
+            self.replies.insert(body.session_id.clone(), seen::ending(&body.last_assistant_message));
+        }
         if matches!(body.hook_event_name.as_str(), "SessionStart" | "UserPromptSubmit" | "Stop") {
             self.find_link(&body.session_id, cx);
         }
@@ -365,6 +395,9 @@ impl<H: Harness> Desk<H> {
             sessions::set(&mut self.sessions, &card.body.session_id, Status::Waiting, now);
         }
         if told.arrived_ms != 0 {
+            if happened != Happened::Nothing {
+                self.unseen.insert(body.session_id.clone());
+            }
             self.notify(happened, &body.session_id, cx);
         }
     }
@@ -400,6 +433,11 @@ impl<H: Harness> Desk<H> {
         }
         let Some(respond) = card.respond(verdict) else { return };
         card.sending = true;
+        let session = card.body.session_id.clone();
+        self.unseen.remove(&session);
+        if verdict == Verdict::HandBack {
+            self.jump(&session, false, cx);
+        }
         let (relay, id) = (cx.service::<RelayV1>(), id.to_owned());
         cx.run(async move { relay.respond(Caller::default(), respond).await }, move |done| Act::Decided {
             id,
@@ -451,6 +489,7 @@ impl<H: Harness> Desk<H> {
             return;
         }
         let Some(session) = self.sessions.iter().find(|one| one.id == session) else { return };
+        let id = session.id.clone();
         let body = if session.title.is_empty() { folder_name(&session.folder).to_owned() } else { session.title.clone() };
         let banner = Banner {
             title: cx.t(key).to_owned(),
@@ -461,7 +500,7 @@ impl<H: Harness> Desk<H> {
             ttl_ms: NOTICE_MS,
             ..Banner::default()
         };
-        cx.banner("notice", &banner);
+        self.look(Some((id, banner)), cx);
     }
 
     fn give_back_the_shown(&mut self, cx: &mut Cx<Act>) {
@@ -475,6 +514,8 @@ impl<H: Harness> Desk<H> {
 
     fn show(&mut self, cx: &mut Cx<Act>) {
         self.upkeep(cx);
+        self.prune();
+        self.watch_front(cx);
         self.report(cx);
         let trail = view::trail(self, cx);
         if trail != self.trail {

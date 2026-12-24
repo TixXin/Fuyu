@@ -63,6 +63,19 @@ empty = "No sessions yet"
 emptyHint = "Once connected and trusted, what you send in Codex shows up here"
 untitled = "New session"
 clear = "Clear ended"
+unseen = "New"
+
+[jump]
+go = "Go to it"
+window = "Switched to the window. Pick the session there."
+nowhere = "No window found"
+because = "No window found: {why}"
+ended = "the session was probably closed"
+notRunning = "the app is not running"
+hidden = "the app is in the tray"
+refused = "The system kept the window behind"
+extension = "Install the Fuyu extension in {editor} to switch to that terminal"
+missing = "“Terminals and editors” is not running"
 
 [status]
 idle = "Idle"

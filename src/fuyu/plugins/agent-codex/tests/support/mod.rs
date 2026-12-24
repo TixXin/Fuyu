@@ -1,10 +1,13 @@
 #![allow(dead_code)]
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use agent_codex::Codex;
-use fuyu_plugin::Surface;
-use fuyu_plugin::api::Point;
+use fuyu_contracts_agents::Session;
+use fuyu_contracts_agents::agents::{Agents, AgentsV1, Key};
+use fuyu_contracts_agents::jump::{FakeTerminals, Landed, TerminalsV1};
+use fuyu_plugin::api::{BoxFuture, Caller, Point};
+use fuyu_plugin::{Failure, Surface};
 use fuyu_plugin::fake::Fake;
 use fuyu_plugin::view::Banner;
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
@@ -22,6 +25,22 @@ pub struct World {
     pub fake: Fake<Codex>,
     pub relay: Arc<FakeRelay>,
     pub fs: Arc<FakeFs>,
+    pub terminals: Arc<FakeTerminals>,
+    pub others: Arc<Others>,
+}
+
+#[derive(Default)]
+pub struct Others(pub Mutex<Vec<Session>>);
+
+impl Agents for Others {
+    fn sessions(&self, _: Caller, (): ()) -> BoxFuture<'_, Result<Vec<Session>, Failure>> {
+        let sessions = self.0.lock().expect("others").clone();
+        Box::pin(async move { Ok(sessions) })
+    }
+
+    fn open(&self, _: Caller, _: Key) -> BoxFuture<'_, Result<Landed, Failure>> {
+        Box::pin(async { Ok(Landed::default()) })
+    }
 }
 
 pub fn fakes(config: Option<&str>) -> (Arc<FakeRelay>, Arc<FakeFs>) {
@@ -45,8 +64,14 @@ impl World {
         if let Some(state) = state {
             fake = fake.state(state);
         }
-        let fake = fake.serve::<RelayV1>(relay.clone()).serve::<FsV1>(fs.clone()).start();
-        Self { fake, relay, fs }
+        let (terminals, others) = (Arc::new(FakeTerminals::default()), Arc::new(Others::default()));
+        let fake = fake
+            .serve::<RelayV1>(relay.clone())
+            .serve::<FsV1>(fs.clone())
+            .serve::<TerminalsV1>(terminals.clone())
+            .serve::<AgentsV1>(others.clone())
+            .start();
+        Self { fake, relay, fs, terminals, others }
     }
 
     pub fn page(&self) -> Surface {

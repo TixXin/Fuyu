@@ -511,7 +511,7 @@ fn hooks_another_plugin_holds_are_said_out_loud() {
     let fs = Arc::new(FakeFs::default());
     fs.set_known(KnownDirs { home: Some("C:/home".to_owned()), ..KnownDirs::default() });
     let fake = Fake::new().manifest(CARGO).serve::<RelayV1>(relay.clone()).serve::<FsV1>(fs.clone()).start();
-    let mut world = World { fake, relay, fs };
+    let mut world = World { fake, relay, fs, terminals: Default::default(), others: Default::default() };
     assert!(world.shows("另一个插件"));
     world.ask("1", "approval", tool("s", "PermissionRequest", "Bash", json!({ "command": "ls" })));
     assert!(!world.shows("另一个插件"));

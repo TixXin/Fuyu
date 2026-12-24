@@ -3,7 +3,7 @@ use fuyu_plugin::{
     Env, Node,
     view::{
         Banner, Button, Clock, Level, List, Size, Stack, Tone, Trail, badge, button, column, empty, icon, input, row,
-        row_item, text, time_text,
+        row_item, text, time_text, toast,
     },
 };
 
@@ -174,6 +174,10 @@ fn body(env: &Env, card: &Card, keys: bool) -> (String, Vec<Node>, Vec<Button>) 
     }
 }
 
+fn go(env: &Env, session: &str) -> Button {
+    button(env.t("jump.go")).on(Act::Jump { id: session.to_owned() })
+}
+
 fn card_view(env: &Env, card: &Card) -> Node {
     let (title, lines, buttons) = body(env, card, false);
     let head = row([
@@ -209,7 +213,7 @@ fn setup_view<H: Harness>(desk: &Desk<H>, env: &Env) -> Node {
     line
 }
 
-fn session_row(env: &Env, one: &Session) -> fuyu_plugin::Row {
+fn session_row(env: &Env, one: &Session, new: bool) -> fuyu_plugin::Row {
     let (mark, tone, key) = match one.status {
         Status::Idle => ("circle", Tone::Dim, "status.idle"),
         Status::Working => ("loader", Tone::Accent, "status.working"),
@@ -223,7 +227,12 @@ fn session_row(env: &Env, one: &Session) -> fuyu_plugin::Row {
         .lead(icon(mark).tone(tone).name(status))
         .meta(badge(status).tone(tone))
         .meta(text(folder_name(&one.folder)).dim().size(Size::S))
-        .trail(time_text(Clock::Ago(one.updated_ms)).size(Size::S).tone(Tone::Dim));
+        .trail(time_text(Clock::Ago(one.updated_ms)).size(Size::S).tone(Tone::Dim))
+        .button(go(env, &one.id))
+        .on(Act::Jump { id: one.id.clone() });
+    if new {
+        line = line.meta(badge(env.t("sessions.unseen")).tone(Tone::Accent));
+    }
     if !one.detail.is_empty() {
         line = line.extra(text(cut(&one.detail, 100).0).dim().size(Size::S).lines(1));
     }
@@ -244,7 +253,7 @@ pub fn page<H: Harness>(desk: &Desk<H>, env: &Env) -> Node {
         children.push(text(env.tf("banner.more", &[("count", &more)])).dim().into());
     }
     children.push(setup_view(desk, env));
-    let rows = ordered(&desk.sessions).into_iter().map(|one| session_row(env, one));
+    let rows = ordered(&desk.sessions).into_iter().map(|one| session_row(env, one, desk.unseen.contains(&one.id)));
     let sessions = List::of("sessions", rows)
         .name(env.t("sessions.title"))
         .empty(empty(env.t("sessions.empty")).hint(env.t("sessions.emptyHint")));
@@ -252,5 +261,10 @@ pub fn page<H: Harness>(desk: &Desk<H>, env: &Env) -> Node {
     if desk.sessions.iter().any(|one| one.ended) {
         children.push(button(env.t("sessions.clear")).ghost().on(Act::Clear).into());
     }
-    column(children).gap(Size::M).padded().into()
+    let mut page = column(children).gap(Size::M);
+    if let Some(said) = &desk.said {
+        let tone = if said.short { Tone::Warn } else { Tone::Accent };
+        page = page.push(toast(format!("jump-{}", said.number), said.words.clone()).tone(tone).gone(Act::SaidGone));
+    }
+    page.padded().into()
 }

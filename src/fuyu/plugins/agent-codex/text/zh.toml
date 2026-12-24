@@ -63,6 +63,19 @@ empty = "还没有会话"
 emptyHint = "接上并信任以后，Codex 里发的话会出现在这里"
 untitled = "新会话"
 clear = "清掉已结束的"
+unseen = "没看"
+
+[jump]
+go = "跳过去"
+window = "已切到窗口，请选会话"
+nowhere = "没找到窗口"
+because = "没找到窗口：{why}"
+ended = "会话可能已经关掉了"
+notRunning = "应用没开着"
+hidden = "应用收在托盘里"
+refused = "系统没让它到前面"
+extension = "在 {editor} 里装浮屿扩展，才能直接切到那个终端"
+missing = "「终端和编辑器」没开着"
 
 [status]
 idle = "空闲"

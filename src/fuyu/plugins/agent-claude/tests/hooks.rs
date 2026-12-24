@@ -141,7 +141,7 @@ fn restart(relay: &Arc<FakeRelay>, fs: &Arc<FakeFs>, state: Value) -> World {
         .serve::<RelayV1>(relay.clone())
         .serve::<FsV1>(fs.clone())
         .start();
-    World { fake, relay: relay.clone(), fs: fs.clone() }
+    World { fake, relay: relay.clone(), fs: fs.clone(), terminals: Default::default(), others: Default::default() }
 }
 
 #[test]

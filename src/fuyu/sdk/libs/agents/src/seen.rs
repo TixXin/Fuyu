@@ -1,0 +1,86 @@
+use fuyu_contracts_agents::{
+    Status,
+    agents::AgentsV1,
+    jump::{Sessions, TerminalsV1},
+};
+use fuyu_plugin::{Cx, api::Caller, view::Banner};
+use fuyu_system_desktop::windows::{Window, WindowsV1};
+
+use crate::{
+    desk::{Act, Desk},
+    harness::Harness,
+    jumps::target,
+};
+
+const REPLY: usize = 200;
+
+pub fn ending(reply: &str) -> String {
+    let reply = reply.trim_end();
+    let skip = reply.chars().count().saturating_sub(REPLY);
+    reply.chars().skip(skip).collect()
+}
+
+impl<H: Harness> Desk<H> {
+    pub(crate) fn prune(&mut self) {
+        let sessions = &self.sessions;
+        self.replies.retain(|id, _| sessions.iter().any(|one| one.id == *id));
+        self.unseen.retain(|id| {
+            let waits = |status| matches!(status, Status::Done | Status::Failed | Status::Waiting);
+            sessions.iter().any(|one| one.id == *id && waits(one.status))
+        });
+    }
+
+    pub(crate) fn watch_front(&mut self, cx: &mut Cx<Act>) {
+        match self.watching.take() {
+            Some(watch) if self.unseen.is_empty() => {
+                cx.unwatch(watch);
+                self.front = None;
+            }
+            None if !self.unseen.is_empty() => {
+                let front = |window: Option<Window>| Act::Front(window.map(|one| one.id));
+                self.watching = Some(cx.watch(WindowsV1::front(), (), front));
+            }
+            kept => self.watching = kept,
+        }
+    }
+
+    pub(crate) fn front_changed(&mut self, window: Option<u64>, cx: &mut Cx<Act>) {
+        if window == self.front {
+            return;
+        }
+        self.front = window;
+        if window.is_some() && !self.unseen.is_empty() {
+            self.look(None, cx);
+        }
+    }
+
+    pub(crate) fn look(&mut self, notice: Option<(String, Banner)>, cx: &mut Cx<Act>) {
+        let finished = notice.as_ref().map(|(id, _)| id);
+        let asked = self.sessions.iter().filter(|one| {
+            !one.remote && (!one.ended || self.unseen.contains(&one.id) || finished == Some(&one.id))
+        });
+        let mut sessions: Vec<_> = asked.filter_map(|one| self.goto(&one.id)).collect();
+        let (agents, terminals) = (cx.service::<AgentsV1>(), cx.service::<TerminalsV1>());
+        let agent = H::AGENT;
+        cx.run(
+            async move {
+                let others = agents.sessions(Caller::default(), ()).await.unwrap_or_default();
+                let others = others.iter().filter(|one| one.agent != agent && !one.ended && !one.remote);
+                sessions.extend(others.map(target));
+                let front = terminals.in_front(Caller::default(), Sessions { sessions }).await.unwrap_or_default();
+                <[String; 1]>::try_from(front).ok().map(|[only]| only)
+            },
+            move |front| Act::Looked { front, notice: notice.map(Box::new) },
+        );
+    }
+
+    pub(crate) fn looked(&mut self, front: Option<String>, notice: Option<Box<(String, Banner)>>, cx: &mut Cx<Act>) {
+        if let Some(front) = &front {
+            self.unseen.remove(front);
+        }
+        let Some((id, banner)) = notice.map(|notice| *notice) else { return };
+        if front.as_ref() != Some(&id) && !self.cards.iter().any(|card| card.body.session_id == id) {
+            cx.banner("notice", &banner);
+        }
+    }
+}
