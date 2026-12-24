@@ -52,7 +52,9 @@ export async function killBeforeMainMoves(dir, script) {
     child.kill("SIGKILL");
     await gone;
     writeFileSync(go, "");
-    while (existsSync(path.join(dir, ".git", "refs", "heads", "main.lock"))) await sleep(50);
+    const locks = ["HEAD.lock", "refs/heads/main.lock"].map((name) => path.join(dir, ".git", name));
+    for (let left = 100; left && locks.some((lock) => existsSync(lock)); left -= 1) await sleep(50);
+    for (const lock of locks) rmSync(lock, { force: true });
     unhook();
     for (const file of [reached, go]) rmSync(file, { force: true });
   }
