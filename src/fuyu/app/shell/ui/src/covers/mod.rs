@@ -102,6 +102,7 @@ impl Covers {
             return Task::ready(true);
         }
         self.over = true;
+        log::info!("closing the selection windows");
         self.making.clear();
         let made = std::mem::take(&mut self.covers);
         let front = self.typing.take();
@@ -117,6 +118,7 @@ impl Covers {
             Some(panel) => panel.soon(move |panel| {
                 panel.give_back_keyboard(Reason::Asked);
                 panels.iter().for_each(|panel| panel.show(false));
+                log::info!("the selection windows are hidden");
                 _ = sender.send(!panel.in_front());
             }),
             None => _ = sender.send(true),
