@@ -14,6 +14,7 @@ use fuyu_base::{
 };
 
 use super::{
+    crash_notice::{new_crash, NewCrash},
     diagnostics::latest_crash_meta,
     migration::{self, copy_whole, holds_whole_data, State, STATE_FILE},
     panic_log::latest_crash_log,
@@ -28,6 +29,7 @@ pub struct DataHome {
     portable_blocked: Option<String>,
     crash_log: Option<String>,
     latest_crash_at_ms: Option<u64>,
+    new_crash: Option<NewCrash>,
 }
 
 pub fn describe(home: &Path) -> DataHome {
@@ -40,6 +42,7 @@ pub fn describe(home: &Path) -> DataHome {
         portable_blocked: portable_blocked().map(|path| path.display().to_string()),
         crash_log,
         latest_crash_at_ms,
+        new_crash: new_crash(home, crate::APP_VERSION),
     }
 }
 

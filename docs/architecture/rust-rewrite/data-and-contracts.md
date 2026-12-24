@@ -223,6 +223,7 @@ last_reviewed: 2026-12-23
 | `quick-launch-network.json` | `{ version: 1, paths: ["\\\\nas\\a.exe"] }`：同意过打开的网络位置，存成小写 | 当空，再问一次 | 能 |
 | `ui-language.json`、`tray-icon.json`、`desktop-forms.json`、`settings-window.json` | `{ version: 1, locale }`、`{ visible }`、`{ island }`、设置窗口位置：给窗口还没起来时用 | 用默认 | 能 |
 | `notice-pause.json` | `{ choice: "hour", until: 1766400000000 }`；`choice` 还有 `morning`、`always`（`until` 是 `null`）；不暂停时没有这个文件 | 当没暂停；坏文件留着，下次改暂停时盖掉或删掉 | 能 |
+| `version-start.json` | `{ version, firstStartAtMs }`；启动时版本变了才重写；「有新的崩溃日志」只认当前版本写的、不早于这个时间的记录，没有版本或时间的行按文件修改时间比 | 当没有：有版本的行只比版本，没版本的行不提示 | 能 |
 | `webview-gpu.json` | `{ mode: "auto", autoEnabled, autoReason, clearCacheOnce }`；`mode` 还有 `warp`；先看命令行（`--gpu-mode=`、`--software-rendering`、`--disable-gpu`），再看环境变量 `FUYU_GPU_MODE`，最后才是它 | 用默认 | 能 |
 
 ### 4.3 Agent、额度、审批
