@@ -1,4 +1,4 @@
-use fuyu_contracts_agents::{Session, Status};
+use fuyu_contracts_agents::{Session, Status, harness::HarnessV1};
 use fuyu_plugin::{
     Closed, Cx, Env, Failure, Node, Plugin, Surface, Texts,
     api::Caller,
@@ -68,6 +68,8 @@ pub struct Desk<H> {
     #[serde(skip)]
     pub(crate) alarm: Option<u64>,
     #[serde(skip)]
+    pub(crate) sent: Option<Vec<Session>>,
+    #[serde(skip)]
     harness: PhantomData<H>,
 }
 
@@ -103,6 +105,7 @@ pub enum Act {
     Listened(bool),
     Linked { id: String, link: String },
     Due(Due),
+    Wanted,
 }
 
 impl<H: Harness> Plugin for Desk<H> {
@@ -119,6 +122,7 @@ impl<H: Harness> Plugin for Desk<H> {
         cx.watch(RelayV1::told(), (), Act::Told);
         cx.watch(RelayV1::gone(), (), Act::Gone);
         cx.watch(TimerV1::due(), (), Act::Due);
+        cx.watch(HarnessV1::wanted(), (), |()| Act::Wanted);
         let relay = cx.service::<RelayV1>();
         cx.run(
             async move {
@@ -240,6 +244,7 @@ impl<H: Harness> Plugin for Desk<H> {
                     self.alarm = None;
                 }
             }
+            Act::Wanted => self.sent = None,
         }
         self.show(cx);
     }
@@ -470,6 +475,7 @@ impl<H: Harness> Desk<H> {
 
     fn show(&mut self, cx: &mut Cx<Act>) {
         self.upkeep(cx);
+        self.report(cx);
         let trail = view::trail(self, cx);
         if trail != self.trail {
             match &trail {

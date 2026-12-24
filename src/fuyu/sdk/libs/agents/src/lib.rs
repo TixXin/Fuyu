@@ -6,6 +6,7 @@ mod harness;
 mod hook;
 mod host;
 mod links;
+mod report;
 mod sessions;
 mod upkeep;
 mod view;

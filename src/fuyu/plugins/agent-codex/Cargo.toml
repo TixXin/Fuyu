@@ -31,7 +31,7 @@ summary = { zh = "在岛上看 Codex 的会话、答它的审批", en = "See Cod
 icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["codex", "openai", "agent", "approval", "审批", "会话"]
-uses = ["relay/v1", "fs/v1", "timer/v1"]
+uses = ["relay/v1", "fs/v1", "timer/v1", "agents.harness/v1"]
 hooks = ["codex"]
 
 points = [

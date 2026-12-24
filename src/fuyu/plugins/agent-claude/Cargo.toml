@@ -30,7 +30,7 @@ summary = { zh = "在岛上看 Claude Code 的会话、答它的审批和提问"
 icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["claude", "claude code", "agent", "approval", "审批", "会话"]
-uses = ["relay/v1", "fs/v1", "timer/v1"]
+uses = ["relay/v1", "fs/v1", "timer/v1", "agents.harness/v1"]
 hooks = ["claudeCode"]
 
 points = [
