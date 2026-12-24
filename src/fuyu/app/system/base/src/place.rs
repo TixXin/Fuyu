@@ -5,7 +5,9 @@ use std::{
 };
 
 use crate::{
-    Error, Result, files,
+    Error, Result,
+    confine::Confine,
+    files,
     path::{from_slash, to_slash},
     trace::{Touch, Tracer, record_file},
 };
@@ -22,11 +24,36 @@ pub struct Place {
 pub struct Places {
     data_dir: DataDir,
     trace: Tracer,
+    confine: Confine,
 }
 
 impl Places {
     pub fn new(data_dir: DataDir, trace: Tracer) -> Self {
-        Self { data_dir, trace }
+        Self {
+            data_dir,
+            trace,
+            confine: Confine::default(),
+        }
+    }
+
+    pub fn confined(mut self, confine: Confine) -> Self {
+        self.confine = confine;
+        self
+    }
+
+    pub fn user_home(&self) -> Option<&Path> {
+        self.confine.home()
+    }
+
+    pub fn may_change(&self, owner: &str, path: &Path) -> Result<()> {
+        if owner.is_empty() || self.inside_data(owner, path) || self.confine.lets(path) {
+            return Ok(());
+        }
+        Err(Error::invalid(format!(
+            "{}: a test run does not change your own folders; set {} to a folder of its own",
+            path.display(),
+            crate::confine::USER_HOME
+        )))
     }
 
     pub(crate) fn tracer(&self) -> &Tracer {
@@ -63,13 +90,13 @@ impl Places {
 
     pub fn reach(&self, owner: &str, written: &str, touch: Touch) -> Result<Place> {
         let path = self.full(owner, written)?;
-        Ok(self.noted(owner, path, touch))
+        self.allowed(owner, path, touch)
     }
 
     pub fn follow(&self, owner: &str, written: &str, touch: Touch) -> Result<Place> {
         let path = self.full(owner, written)?;
         let path = files::real(&path).unwrap_or(path);
-        Ok(self.noted(owner, path, touch))
+        self.allowed(owner, path, touch)
     }
 
     pub fn note(&self, owner: &str, place: &Place, touch: Touch) {
@@ -87,15 +114,22 @@ impl Places {
         })
     }
 
-    fn noted(&self, owner: &str, path: PathBuf, touch: Touch) -> Place {
-        let outside = !owner.is_empty() && !inside(&resolved(&(self.data_dir)(owner)), &path);
+    fn inside_data(&self, owner: &str, path: &Path) -> bool {
+        inside(&resolved(&(self.data_dir)(owner)), path)
+    }
+
+    fn allowed(&self, owner: &str, path: PathBuf, touch: Touch) -> Result<Place> {
+        if !matches!(touch, Touch::Read) {
+            self.may_change(owner, &path)?;
+        }
+        let outside = !owner.is_empty() && !self.inside_data(owner, &path);
         let place = Place { path, outside };
         self.note(owner, &place, touch);
-        place
+        Ok(place)
     }
 }
 
-fn resolved(path: &Path) -> PathBuf {
+pub(crate) fn resolved(path: &Path) -> PathBuf {
     match files::real(path) {
         Ok(real) => real,
         Err(_) => match (path.parent(), path.file_name()) {
@@ -119,7 +153,7 @@ fn tidy(path: &Path) -> PathBuf {
     tidied
 }
 
-fn inside(root: &Path, path: &Path) -> bool {
+pub(crate) fn inside(root: &Path, path: &Path) -> bool {
     let mut parts = path.components();
     root.components().all(|part| {
         parts.next().is_some_and(|other| {

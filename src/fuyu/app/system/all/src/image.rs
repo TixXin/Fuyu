@@ -3,15 +3,15 @@ use std::sync::Arc;
 use app_kernel::Kernel;
 use app_system_base::{
     blob::Blobs,
-    place::{DataDir, Places},
+    place::DataDir,
 };
 use app_system_image::{ImageService, Loader, OcrService, Pictures, Reader};
 use fuyu_system_image::{image::ImageV1, ocr::OcrV1};
 
-use crate::trace::tracer;
+use crate::{places::places, trace::tracer};
 
 pub fn image(kernel: &Kernel, data_dir: DataDir, blobs: Blobs) -> Result<(), String> {
-    let loader = Loader::new(Places::new(data_dir.clone(), tracer(kernel)), blobs);
+    let loader = Loader::new(places(kernel, data_dir.clone()), blobs);
     let pictures = Pictures::new(loader.clone(), data_dir, tracer(kernel));
     let pictures = Arc::new(ImageService(Arc::new(pictures)));
     let reader = Arc::new(OcrService(Arc::new(Reader::new(loader))));

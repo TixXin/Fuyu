@@ -6,6 +6,8 @@ use std::{
 use super::*;
 use crate::{
     Code,
+    confine::{Confine, USER_HOME},
+    path::to_slash,
     test_dir::TestDir,
     trace::{Trace, What},
 };
@@ -128,4 +130,31 @@ fn a_drive_stays_a_drive_when_looked_up() {
             .file_name(),
         None
     );
+}
+
+#[test]
+fn a_confined_place_reads_anything_and_changes_only_its_own() {
+    let dir = TestDir::new("place-confined");
+    let (places, seen) = places(&dir);
+    let other = dir.join("other");
+    fs::create_dir_all(&other).unwrap();
+    let theirs = to_slash(&other.join("settings.json"));
+    let home = dir.join("home");
+    let given = home.clone();
+    let confine = Confine::read(
+        move |name| (name == USER_HOME).then(|| given.clone().into_os_string()),
+        false,
+    );
+    let places = places.confined(confine);
+
+    places.reach("one", &theirs, Touch::Read).expect("read");
+    for touch in [Touch::Write, Touch::Delete] {
+        let refused = places.reach("one", &theirs, touch).expect_err("theirs");
+        assert!(refused.to_string().contains(USER_HOME), "{refused}");
+    }
+    assert_eq!(seen.lock().unwrap().len(), 1, "only the read is written down");
+    places.reach("one", "kept.json", Touch::Write).expect("its own");
+    let under = to_slash(&home.join(".claude").join("settings.json"));
+    places.reach("one", &under, Touch::Write).expect("the given home");
+    places.reach("", &theirs, Touch::Write).expect("the main program");
 }

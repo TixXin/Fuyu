@@ -3,15 +3,15 @@ use std::sync::Arc;
 use app_kernel::Kernel;
 use app_system_base::{
     blob::Blobs,
-    place::{DataDir, Places},
+    place::DataDir,
 };
 use app_system_data::scan::{Scan, ScanService};
 use fuyu_system_data::scan::ScanV1;
 
-use crate::trace::tracer;
+use crate::places::places;
 
 pub fn scan(kernel: &Kernel, data_dir: DataDir, blobs: Blobs) -> Result<Scan, String> {
-    let scan = Scan::new(Places::new(data_dir, tracer(kernel)), blobs);
+    let scan = Scan::new(places(kernel, data_dir), blobs);
     let service = Arc::new(ScanService(scan.clone()));
     let released = scan.clone();
     kernel.system(

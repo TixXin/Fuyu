@@ -1,5 +1,6 @@
 pub mod blob;
 pub mod clock;
+pub mod confine;
 pub mod events;
 pub mod files;
 pub mod flow;

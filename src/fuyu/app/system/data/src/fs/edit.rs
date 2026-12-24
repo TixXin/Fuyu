@@ -80,13 +80,14 @@ impl Fs {
         let Some(how) = self.inner.ledger.owed(owner, &what) else {
             return Ok(false);
         };
-        self.put_back(&what, &how)?;
+        self.put_back(owner, &what, &how)?;
         self.inner.ledger.settle(owner, &what)?;
         Ok(true)
     }
 
-    pub fn put_back(&self, what: &str, how: &Value) -> Result<()> {
+    pub fn put_back(&self, owner: &str, what: &str, how: &Value) -> Result<()> {
         let path = from_slash(what);
+        self.inner.places.may_change(owner, &path)?;
         let owed: Owed =
             serde_json::from_value(how.clone()).map_err(|error| broken(&path, error))?;
         let _one_at_a_time = self.editing();

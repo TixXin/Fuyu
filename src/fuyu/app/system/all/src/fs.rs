@@ -5,13 +5,13 @@ use app_system_base::{
     Error,
     blob::Blobs,
     ledger::Ledger,
-    place::{DataDir, Places},
+    place::DataDir,
 };
 use app_system_data::fs::{Fs, FsService};
 use fuyu_system_data::fs::FsV1;
 use serde_json::Value;
 
-use crate::trace::tracer;
+use crate::places::places;
 
 const NAME: &str = "fs";
 
@@ -35,7 +35,7 @@ impl Ledger for Owed {
 
 pub fn fs(kernel: &Kernel, data_dir: DataDir, blobs: Blobs) -> Result<Fs, String> {
     let fs = Fs::new(
-        Places::new(data_dir, tracer(kernel)),
+        places(kernel, data_dir),
         blobs,
         Arc::new(Owed(kernel.ledger())),
     );
@@ -46,9 +46,9 @@ pub fn fs(kernel: &Kernel, data_dir: DataDir, blobs: Blobs) -> Result<Fs, String
         move |plugin| released.release(plugin),
         move |ctx| {
             ctx.close_files(move |plugin| closed.release(plugin));
-            ctx.undoes(move |_, what, how| {
+            ctx.undoes(move |plugin, what, how| {
                 undoes
-                    .put_back(what, how)
+                    .put_back(plugin, what, how)
                     .map_err(|error| error.to_string())
             });
             let watched = Arc::clone(&service);

@@ -1,14 +1,14 @@
 use std::sync::Arc;
 
 use app_kernel::Kernel;
-use app_system_base::place::{DataDir, Places};
+use app_system_base::place::DataDir;
 use app_system_data::archive::ArchiveService;
 use fuyu_system_data::archive::ArchiveV1;
 
-use crate::trace::tracer;
+use crate::places::places;
 
 pub fn archive(kernel: &Kernel, data_dir: DataDir) -> Result<(), String> {
-    let service = Arc::new(ArchiveService::new(Places::new(data_dir, tracer(kernel))));
+    let service = Arc::new(ArchiveService::new(places(kernel, data_dir)));
     kernel.system(
         "archive",
         |_| {},

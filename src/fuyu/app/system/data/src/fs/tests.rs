@@ -515,9 +515,9 @@ fn a_file_and_folder_made_for_an_edit_go_away_with_it() {
     let bare = OURS.replace("\"a\":1,", "");
     fs.edit("a", &hooked(&written, &bare)).unwrap();
     let row = setup.owed.rows().remove(0);
-    fs.put_back(&row.1, &row.3).unwrap();
+    fs.put_back(&row.0, &row.1, &row.3).unwrap();
     assert!(!path.parent().unwrap().exists());
-    fs.put_back(&row.1, &row.3).unwrap();
+    fs.put_back(&row.0, &row.1, &row.3).unwrap();
     fs.edit("a", &hooked(&written, &bare)).unwrap();
     std::fs::write(path.with_file_name("theirs"), "x").unwrap();
     assert!(fs.undo("a", &written).unwrap());

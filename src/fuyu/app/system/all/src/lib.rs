@@ -13,6 +13,7 @@ mod media;
 mod net;
 mod notify;
 mod paste;
+mod places;
 mod plugins;
 mod relay;
 mod scan;

@@ -246,7 +246,10 @@ impl Fs {
     }
 
     pub fn known_dirs(&self, owner: &str) -> Result<KnownDirs> {
-        let mut known = system::known_dirs();
+        let mut known = match self.inner.places.user_home() {
+            Some(home) => under(home),
+            None => system::known_dirs(),
+        };
         if !owner.is_empty() {
             known.data = Some(to_slash(&self.inner.places.data_folder(owner)?));
         }
@@ -297,6 +300,36 @@ impl Fs {
 
     fn number(&self) -> u64 {
         self.inner.next.fetch_add(1, Ordering::SeqCst)
+    }
+}
+
+fn under(home: &Path) -> KnownDirs {
+    let at = |parts: &[&str]| {
+        let path = parts.iter().fold(home.to_owned(), |path, part| path.join(part));
+        Some(to_slash(&path))
+    };
+    let (config, local_data, temp) = if cfg!(target_os = "macos") {
+        let support = ["Library", "Application Support"];
+        (at(&support), at(&support), at(&["tmp"]))
+    } else {
+        (
+            at(&["AppData", "Roaming"]),
+            at(&["AppData", "Local"]),
+            at(&["AppData", "Local", "Temp"]),
+        )
+    };
+    KnownDirs {
+        home: at(&[]),
+        desktop: at(&["Desktop"]),
+        documents: at(&["Documents"]),
+        downloads: at(&["Downloads"]),
+        pictures: at(&["Pictures"]),
+        music: at(&["Music"]),
+        videos: at(&["Videos"]),
+        config,
+        local_data,
+        temp,
+        data: None,
     }
 }
 
