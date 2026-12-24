@@ -1,5 +1,7 @@
 //! Data shared by the plugins about AI agents.
 
+pub mod jump;
+
 use serde::{Deserialize, Serialize};
 
 pub mod keep_awake;
