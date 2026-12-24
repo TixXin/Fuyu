@@ -8,7 +8,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use gpui::{AnyElement, App, Bounds, Entity, Hsla, InteractiveElement, IntoElement, KeyDownEvent, MouseMoveEvent, ParentElement, PathBuilder, Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, fill, point, prelude::FluentBuilder, px, relative, size};
 
-use crate::{calendar_month::{Day, WeekStart}, control::{Choose, Lettered, Ring, by_keyboard, even_digits, plain_key}, popup::{popup, watch_bounds}, theme::{Paint, Radius, Size, Theme, unit}, words::Word};
+use crate::{calendar_month::{Day, WeekStart}, control::{Choose, Lettered, Ring, by_keyboard, even_digits, plain_key}, popup::{popup, watch_bounds}, theme::{lively, Paint, Radius, Size, Theme, unit}, words::Word};
 
 pub use colors::MOST as MOST_SERIES;
 use heat::Weeks;
@@ -550,7 +550,7 @@ impl RenderOnce for Chart {
             .w_full()
             .min_w_0()
             .when(live, |made| {
-                made.track_focus(&focus.tab_stop(true)).rounded(theme.radius(Radius::Small)).ring_when(ringed, &theme).p(unit(2.0)).on_key_down(move |event: &KeyDownEvent, window, cx| {
+                made.track_focus(&focus.tab_stop(lively(cx))).rounded(theme.radius(Radius::Small)).ring_when(ringed, &theme).p(unit(2.0)).on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let Some(key) = plain_key(event).filter(|_| held.is_focused(window)) else { return };
                     if let ("enter" | "space", Some(at), Some(pick)) = (key, hand.state.read(cx).at, &chosen) {
                         cx.stop_propagation();
