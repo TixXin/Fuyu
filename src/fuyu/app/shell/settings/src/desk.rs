@@ -5,13 +5,14 @@ use std::{
 
 use app_kernel::{Kernel, Plugin, Preferences, Status, Why};
 use app_kit::{has_icon, icon::IconSource};
-use app_shell_core::settings::IslandSettings;
+use app_shell_core::settings::{IslandSettings, LookSettings};
 use fuyu_api::{Manifest, Point, Words};
 use serde_json::Value;
 
 use crate::{Act, Card, Doing, Facts, Offer, Source, Store, commands::Command, place::Place};
 
 const ISLAND: &str = "island";
+const LOOK: &str = "look";
 const WINDOW: &str = "settings-window";
 const BIGGEST_ICON: u64 = 1 << 20;
 const NOT_READY: &str = "the plugins are not running";
@@ -140,6 +141,15 @@ impl Source for Desk {
         self.kept.set(ISLAND, settings)
     }
 
+    fn look(&self) -> Result<LookSettings, String> {
+        let kept: Option<LookSettings> = self.kept.get(LOOK)?;
+        Ok(kept.unwrap_or_default().cleaned())
+    }
+
+    fn set_look(&self, settings: &LookSettings) -> Result<(), String> {
+        self.kept.set(LOOK, settings)
+    }
+
     fn place(&self) -> Option<Place> {
         self.kept.get(WINDOW).ok().flatten()
     }
@@ -164,6 +174,7 @@ impl Source for Desk {
                 .into_iter()
                 .map(|plugin| card(&kernel, plugin))
                 .collect(),
+            fonts: Vec::new(),
         }
     }
 

@@ -9,7 +9,7 @@ use app_shell_core::{
     open::{collapse::CollapseMode, scenes::When},
     pages::start::StartPage,
     place::TuckStyle,
-    settings::IslandSettings,
+    settings::{IslandSettings, LookSettings},
 };
 
 use super::source::{facts, offer};
@@ -22,6 +22,7 @@ use crate::{
 fn all(settings: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
     let now = Now {
         island: settings,
+        look: &LookSettings::default(),
         facts,
         first: None,
         lang,
@@ -29,6 +30,7 @@ fn all(settings: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
     pages::GROUPS[1]
         .pages
         .iter()
+        .filter(|page| page.id != pages::LOOK)
         .flat_map(|page| page.sections(&now))
         .flat_map(|section| section.fields)
         .collect()

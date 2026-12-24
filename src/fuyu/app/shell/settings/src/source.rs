@@ -2,7 +2,7 @@ use std::pin::Pin;
 
 use app_kernel::{Status, Trace};
 use app_kit::{Lang, Opt, icon::IconSource};
-use app_shell_core::settings::IslandSettings;
+use app_shell_core::settings::{IslandSettings, LookSettings};
 use fuyu_api::Words;
 use gpui::SharedString;
 use serde_json::Value;
@@ -53,6 +53,7 @@ pub struct Facts {
     pub commands: Vec<Command>,
     pub pages: Vec<Offer>,
     pub bar: Vec<Offer>,
+    pub fonts: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,6 +69,10 @@ pub trait Source: Send + Sync + 'static {
     fn island(&self) -> Result<IslandSettings, String>;
 
     fn set_island(&self, settings: &IslandSettings) -> Result<(), String>;
+
+    fn look(&self) -> Result<LookSettings, String>;
+
+    fn set_look(&self, settings: &LookSettings) -> Result<(), String>;
 
     fn place(&self) -> Option<Place>;
 

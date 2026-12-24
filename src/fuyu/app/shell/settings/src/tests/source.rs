@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use app_kernel::Status;
-use app_shell_core::settings::IslandSettings;
+use app_shell_core::settings::{IslandSettings, LookSettings};
 use fuyu_api::SettingKind;
 use serde_json::{Value, json};
 
@@ -11,6 +11,7 @@ use crate::{Act, Card, Command, Doing, Facts, Offer, Place, Source};
 #[derive(Clone, Debug, PartialEq)]
 pub enum Said {
     Island(Box<IslandSettings>),
+    Look(LookSettings),
     Set(String, String, Option<Value>),
     Key(String, String, Option<String>),
     Act(String, Act),
@@ -20,6 +21,7 @@ pub enum Said {
 pub struct Told {
     pub facts: Mutex<Facts>,
     pub island: Mutex<IslandSettings>,
+    pub look: Mutex<LookSettings>,
     pub said: Mutex<Vec<Said>>,
     pub refuses: Mutex<bool>,
     pub place: Mutex<Option<Place>>,
@@ -98,6 +100,16 @@ impl Source for Told {
     fn set_island(&self, settings: &IslandSettings) -> Result<(), String> {
         self.note(Said::Island(Box::new(settings.clone())))?;
         *lock(&self.island) = settings.clone();
+        Ok(())
+    }
+
+    fn look(&self) -> Result<LookSettings, String> {
+        Ok(lock(&self.look).clone())
+    }
+
+    fn set_look(&self, settings: &LookSettings) -> Result<(), String> {
+        self.note(Said::Look(settings.clone()))?;
+        *lock(&self.look) = settings.clone();
         Ok(())
     }
 

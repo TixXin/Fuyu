@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use app_kernel::Status;
 use app_kit::{Lang, Spec, Theme, install};
+use app_shell_core::settings::Shade;
 use gpui::{
     Entity, Modifiers, Role, TestAppContext, VisualTestContext, accesskit, point, px, size,
 };
@@ -261,4 +262,14 @@ fn a_narrow_window_keeps_every_page_within_reach(cx: &mut TestAppContext) {
         let right = node.bounds().map_or(0.0, |bounds| bounds.x1);
         assert!(right <= wide + 1.0, "{:?} ends at {right}", node.label());
     }
+}
+
+#[gpui::test]
+fn a_look_is_kept_apart_from_the_island(cx: &mut TestAppContext) {
+    let (told, _, cx) = show(cx, Target::Page("look"), 980.0);
+    press(cx, Role::RadioButton, "Light");
+    let said = told.take();
+    assert!(matches!(said.as_slice(), [Said::Look(now)] if now.shade == Shade::Light));
+    press(cx, Role::Tab, "Changed by me");
+    assert!(has(cx, "Dark or light"));
 }

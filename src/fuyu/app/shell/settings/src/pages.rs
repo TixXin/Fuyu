@@ -2,11 +2,11 @@ use app_kit::{
     Lang,
     form::{Field, FormSpec, Section},
 };
-use app_shell_core::settings::IslandSettings;
+use app_shell_core::settings::{IslandSettings, LookSettings};
 use gpui::SharedString;
 
 use crate::{
-    Facts, commands, deputy, island,
+    Facts, commands, deputy, island, look,
     row::{Part, Say, say},
     spec,
 };
@@ -16,6 +16,7 @@ pub const CHANGED: &str = "changed";
 pub const PLUGINS: &str = "plugins";
 pub const PLUGIN_SETTINGS: &str = "plugin-settings";
 pub const SHORTCUTS: &str = "shortcuts";
+pub const LOOK: &str = "look";
 
 pub struct Page {
     pub id: &'static str,
@@ -69,6 +70,7 @@ pub const GROUPS: &[Group] = &[
     Group {
         title: ("岛", "Island"),
         pages: &[
+            drawn(LOOK, "palette", ("外观", "Look"), ("", "")),
             of(
                 "opening",
                 "mouse-pointer-click",
@@ -171,6 +173,7 @@ impl Group {
 
 pub struct Now<'a> {
     pub island: &'a IslandSettings,
+    pub look: &'a LookSettings,
     pub facts: &'a Facts,
     pub first: Option<&'a str>,
     pub lang: Lang,
@@ -188,6 +191,7 @@ impl Page {
     pub fn sections(&self, now: &Now) -> Vec<Section> {
         match self.id {
             CHANGED => changed(now),
+            LOOK => look::sections(now.look, &now.facts.fonts, now.lang),
             PLUGIN_SETTINGS => plugins(now),
             SHORTCUTS => commands::sections(&now.facts.commands, now.lang),
             _ => self

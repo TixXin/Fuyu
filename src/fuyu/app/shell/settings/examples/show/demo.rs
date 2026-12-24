@@ -4,7 +4,7 @@ use app_kernel::{Did, Status, Trace, Why};
 use app_kit::{Spec, Theme};
 use app_shell_core::{
     open::apps::{AppAction, AppRule},
-    settings::IslandSettings,
+    settings::{IslandSettings, LookSettings},
 };
 use app_shell_settings::{Act, Card, Command, Deputy, Doing, Entry, Facts, Offer, Place, Source};
 use fuyu_api::{Setting, SettingKind, Words};
@@ -283,6 +283,14 @@ impl Source for Demo {
         Ok(())
     }
 
+    fn look(&self) -> Result<LookSettings, String> {
+        Ok(LookSettings::default())
+    }
+
+    fn set_look(&self, _: &LookSettings) -> Result<(), String> {
+        Ok(())
+    }
+
     fn place(&self) -> Option<Place> {
         None
     }
@@ -295,6 +303,7 @@ impl Source for Demo {
         }
         let history = "demo/clipboard-history";
         Facts {
+            fonts: Vec::new(),
             entries: entries(),
             deputy: Deputy::default(),
             hooks: Vec::new(),

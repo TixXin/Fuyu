@@ -1,0 +1,94 @@
+use app_kit::{
+    Lang,
+    form::{Control, Field, Value},
+};
+use app_shell_core::settings::{LookSettings, Shade};
+
+use crate::look::{listed, sections, store};
+
+fn fields(now: &LookSettings, fonts: &[String]) -> Vec<Field> {
+    let sections = sections(now, fonts, Lang::Zh);
+    sections
+        .into_iter()
+        .flat_map(|section| section.fields)
+        .collect()
+}
+
+fn text(value: &str) -> Value {
+    Value::Text(value.to_owned().into())
+}
+
+#[test]
+fn every_row_of_the_look_can_be_changed_and_put_back() {
+    let mut look = LookSettings::default();
+    assert!(!fields(&look, &[]).iter().any(Field::changed));
+    let given = [
+        ("look/shade", text("system")),
+        ("look/accent", text("#3B82F6")),
+        ("look/base", text("#101214")),
+        ("look/ink", text("#FFFFFF")),
+        ("look/font", text("Consolas")),
+        ("look/font_scale", Value::Number(115.0)),
+    ];
+    for (key, value) in &given {
+        assert!(store(&mut look, key, value), "{key}");
+    }
+    let expected = LookSettings {
+        shade: Shade::System,
+        accent: Some(0x3B_82F6),
+        base: Some(0x10_1214),
+        ink: Some(0xFF_FFFF),
+        font: Some("Consolas".into()),
+        font_scale: 1.15,
+    };
+    assert_eq!(look, expected);
+    let changed = fields(&look, &[]);
+    for (field, (key, value)) in changed.iter().zip(&given) {
+        assert_eq!(field.key, *key);
+        assert_eq!(field.control.value().as_ref(), Some(value));
+        assert!(field.changed());
+    }
+    for field in fields(&LookSettings::default(), &[]) {
+        let usual = field.control.value().expect("a value");
+        assert!(store(&mut look, &field.key, &usual));
+    }
+    assert_eq!(look, LookSettings::default());
+}
+
+#[test]
+fn what_is_not_a_look_is_left_alone() {
+    let mut look = LookSettings::default();
+    for (key, value) in [
+        ("look/shade", text("pink")),
+        ("look/accent", text("#nothex")),
+        ("look/font_scale", text("1")),
+        ("look/other", text("x")),
+        ("island/shade", text("light")),
+    ] {
+        assert!(!store(&mut look, key, &value), "{key}");
+    }
+    assert!(store(
+        &mut look,
+        "look/font_scale",
+        &Value::Number(f64::NAN)
+    ));
+    assert_eq!(look, LookSettings::default());
+}
+
+#[test]
+fn a_font_that_was_removed_stays_picked_and_sideways_ones_are_not_offered() {
+    let fonts = listed(vec!["@Arial".into(), ".Hidden".into(), "Arial".into()]);
+    assert_eq!(fonts, ["Arial"]);
+    let look = LookSettings {
+        font: Some("Gone".into()),
+        ..LookSettings::default()
+    };
+    let all = fields(&look, &fonts);
+    let font = all.iter().find(|field| field.key == "look/font");
+    let Some(Control::Select { options, value, .. }) = font.map(|font| &font.control) else {
+        panic!("the font is picked from a list");
+    };
+    let ids: Vec<_> = options.iter().map(|option| option.id.as_ref()).collect();
+    assert_eq!(ids, ["", "Gone", "Arial"]);
+    assert_eq!(value, "Gone");
+}

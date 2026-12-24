@@ -14,14 +14,14 @@ use app_kit::{
     input::{Input, InputSent, InputSpec, SendWhen},
     list::{List, ListEvent, ListSpec},
 };
-use app_shell_core::settings::IslandSettings;
+use app_shell_core::settings::{IslandSettings, LookSettings};
 use gpui::{
     AppContext, Context, Entity, FocusHandle, PathPromptOptions, ScrollHandle, SharedString,
     Subscription, Task, Window, point, px,
 };
 
 use crate::{
-    Facts, Source, Word, commands, deputy, island,
+    Facts, Source, Word, commands, deputy, island, look,
     pages::{self, Now, OVERVIEW, PLUGIN_SETTINGS, Page},
     place::Place,
     row, spec,
@@ -40,6 +40,7 @@ pub enum Target {
 pub struct SettingsWindow {
     source: Arc<dyn Source>,
     island: IslandSettings,
+    look: LookSettings,
     facts: Facts,
     loaded: bool,
     lang: Lang,
@@ -86,6 +87,7 @@ impl SettingsWindow {
         let mut made = Self {
             source,
             island: IslandSettings::default(),
+            look: LookSettings::default(),
             facts: Facts::default(),
             loaded: false,
             lang,
@@ -107,7 +109,7 @@ impl SettingsWindow {
             found,
             _heard: heard,
         };
-        made.read_island();
+        made.read_kept();
         made.go(target, window, cx);
         made
     }
@@ -130,9 +132,21 @@ impl SettingsWindow {
         let before = mem::replace(&mut self.queue, Task::ready(()));
         let source = Arc::clone(&self.source);
         let asked = self.changes;
+        let (known, text) = (self.facts.fonts.clone(), Arc::clone(cx.text_system()));
         self.queue = cx.spawn_in(window, async move |this, cx| {
             before.await;
-            let facts = cx.background_spawn(async move { source.facts() }).await;
+            let facts = cx
+                .background_spawn(async move {
+                    let fonts = match known.is_empty() {
+                        true => look::listed(text.all_font_names()),
+                        false => known,
+                    };
+                    Facts {
+                        fonts,
+                        ..source.facts()
+                    }
+                })
+                .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 if this.changes != asked {
                     this.reload(window, cx);
@@ -140,7 +154,7 @@ impl SettingsWindow {
                 }
                 this.facts = facts;
                 this.loaded = true;
-                this.read_island();
+                this.read_kept();
                 this.rebuild(window, cx);
             });
         });
@@ -152,9 +166,13 @@ impl SettingsWindow {
         }
     }
 
-    fn read_island(&mut self) {
+    fn read_kept(&mut self) {
         match self.source.island() {
             Ok(settings) => self.island = settings,
+            Err(why) => self.say_problem(Word::NotRead, &why),
+        }
+        match self.source.look() {
+            Ok(settings) => self.look = settings,
             Err(why) => self.say_problem(Word::NotRead, &why),
         }
     }
@@ -166,6 +184,7 @@ impl SettingsWindow {
     fn now(&self) -> Now<'_> {
         Now {
             island: &self.island,
+            look: &self.look,
             facts: &self.facts,
             first: self.first.as_deref(),
             lang: self.lang,
@@ -229,6 +248,13 @@ impl SettingsWindow {
             if island::store(&mut self.island, &self.facts, key, value) {
                 let settings = self.island.clone();
                 self.send(window, cx, move |source| source.set_island(&settings));
+            }
+            return;
+        }
+        if key.starts_with(look::PREFIX) {
+            if look::store(&mut self.look, key, value) {
+                let settings = self.look.clone();
+                self.send(window, cx, move |source| source.set_look(&settings));
             }
             return;
         }

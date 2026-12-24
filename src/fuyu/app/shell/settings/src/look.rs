@@ -1,0 +1,195 @@
+use app_kit::{
+    Lang, Opt,
+    form::{Control, Field, Section, Value},
+    input::Limits,
+};
+use app_shell_core::settings::{FONT_SCALE_RANGE, LookSettings, Shade};
+use gpui::SharedString;
+
+use crate::row::{Choice, PERCENT, Say, say};
+
+pub const PREFIX: &str = "look/";
+const WHOLE: f64 = 100.0;
+const SHADE: &str = "shade";
+const ACCENT: &str = "accent";
+const BASE: &str = "base";
+const INK: &str = "ink";
+const FONT: &str = "font";
+const FONT_SCALE: &str = "font_scale";
+
+const SHADES: [(Shade, Choice); 3] = [
+    (Shade::Dark, ("dark", "深色", "Dark")),
+    (Shade::Light, ("light", "浅色", "Light")),
+    (Shade::System, ("system", "跟随系统", "Follow the system")),
+];
+
+fn key(name: &str) -> SharedString {
+    format!("{PREFIX}{name}").into()
+}
+
+fn color(value: Option<u32>) -> SharedString {
+    value
+        .map(|color| format!("#{color:06X}"))
+        .unwrap_or_default()
+        .into()
+}
+
+fn shade(shade: Shade, lang: Lang) -> Control {
+    let named = |(_, (id, zh, en)): &(Shade, Choice)| Opt::new(*id, say((zh, en), lang));
+    let now = SHADES.iter().find(|(one, _)| *one == shade);
+    Control::Choice {
+        options: SHADES.iter().map(named).collect(),
+        value: now.map_or("", |(_, (id, ..))| *id).into(),
+        cards: true,
+    }
+}
+
+fn font(now: Option<&str>, fonts: &[String], lang: Lang) -> Control {
+    let usual = Opt::new("", say(("自带的字体", "The usual font"), lang));
+    let lost = now.filter(|now| !fonts.iter().any(|font| font == now));
+    let named = lost
+        .into_iter()
+        .chain(fonts.iter().map(String::as_str))
+        .map(|font| Opt::new(font.to_owned(), font.to_owned()));
+    Control::Select {
+        options: std::iter::once(usual).chain(named).collect(),
+        value: now.unwrap_or_default().to_owned().into(),
+        search: true,
+    }
+}
+
+fn scale(now: f64, lang: Lang) -> Control {
+    let (min, max) = FONT_SCALE_RANGE;
+    Control::Slider {
+        value: (now * WHOLE).round(),
+        limits: Limits {
+            min: min * WHOLE,
+            max: max * WHOLE,
+            step: 5.0,
+        },
+        unit: say(PERCENT, lang),
+        bound: None,
+    }
+}
+
+pub fn sections(now: &LookSettings, fonts: &[String], lang: Lang) -> Vec<Section> {
+    let field = |name: &str, title: Say, help: Say, control: Control, usual: Value| {
+        Field::new(key(name), say(title, lang), control)
+            .help(say(help, lang))
+            .default(usual)
+    };
+    let painted = |name: &str, title: Say, help: Say, value: Option<u32>| {
+        let control = Control::Color {
+            value: color(value),
+        };
+        field(name, title, help, control, Value::Text("".into()))
+    };
+    let section = |title: Say, fields: Vec<Field>| Section {
+        title: say(title, lang),
+        hint: SharedString::default(),
+        fields,
+    };
+    vec![
+        section(
+            ("颜色", "Colors"),
+            vec![
+                field(
+                    SHADE,
+                    ("深浅", "Dark or light"),
+                    ("", ""),
+                    shade(now.shade, lang),
+                    Value::Text("dark".into()),
+                ),
+                painted(
+                    ACCENT,
+                    ("主题色", "Accent color"),
+                    (
+                        "按钮、开关和选中的地方用它",
+                        "Used by buttons, switches and what is selected",
+                    ),
+                    now.accent,
+                ),
+                painted(
+                    BASE,
+                    ("岛的底色", "Background"),
+                    (
+                        "不选就跟着上面的深浅走",
+                        "Follows dark or light when none is picked",
+                    ),
+                    now.base,
+                ),
+                painted(
+                    INK,
+                    ("字的颜色", "Text color"),
+                    (
+                        "不选就按底色自动配",
+                        "Matched to the background when none is picked",
+                    ),
+                    now.ink,
+                ),
+            ],
+        ),
+        section(
+            ("文字", "Text"),
+            vec![
+                field(
+                    FONT,
+                    ("字体", "Font"),
+                    (
+                        "这台电脑上装了的都能选",
+                        "Any font installed on this computer",
+                    ),
+                    font(now.font.as_deref(), fonts, lang),
+                    Value::Text("".into()),
+                ),
+                field(
+                    FONT_SCALE,
+                    ("字号", "Text size"),
+                    ("", ""),
+                    scale(now.font_scale, lang),
+                    Value::Number(WHOLE),
+                ),
+            ],
+        ),
+    ]
+}
+
+fn read_color(text: &str) -> Option<Option<u32>> {
+    if text.is_empty() {
+        return Some(None);
+    }
+    u32::from_str_radix(text.trim_start_matches('#'), 16)
+        .ok()
+        .map(Some)
+}
+
+pub fn store(settings: &mut LookSettings, key: &str, value: &Value) -> bool {
+    let changed = match (key.strip_prefix(PREFIX), value) {
+        (Some(SHADE), Value::Text(id)) => {
+            let picked = SHADES.iter().find(|(_, (one, ..))| *one == id.as_ref());
+            picked.map(|(shade, _)| settings.shade = *shade)
+        }
+        (Some(ACCENT), Value::Text(text)) => read_color(text).map(|color| settings.accent = color),
+        (Some(BASE), Value::Text(text)) => read_color(text).map(|color| settings.base = color),
+        (Some(INK), Value::Text(text)) => read_color(text).map(|color| settings.ink = color),
+        (Some(FONT), Value::Text(name)) => {
+            settings.font = Some(name.to_string());
+            Some(())
+        }
+        (Some(FONT_SCALE), Value::Number(percent)) => {
+            settings.font_scale = percent / WHOLE;
+            Some(())
+        }
+        _ => None,
+    };
+    if changed.is_none() {
+        return false;
+    }
+    *settings = settings.clone().cleaned();
+    true
+}
+
+pub fn listed(mut fonts: Vec<String>) -> Vec<String> {
+    fonts.retain(|font| !font.starts_with(['@', '.']));
+    fonts
+}
