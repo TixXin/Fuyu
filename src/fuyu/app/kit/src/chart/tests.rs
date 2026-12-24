@@ -219,3 +219,20 @@ fn a_reading_without_labels_counts_from_one() {
     facts.prefix = "$".into();
     assert_eq!(facts.figure(-1_250.5), "-$1,250.5");
 }
+
+#[gpui::test]
+fn a_new_width_is_drawn_once_more_and_then_rests(cx: &mut TestAppContext) {
+    let (drawn, wide) = (Rc::new(std::cell::Cell::new(0)), Rc::new(std::cell::Cell::new(300.0)));
+    let (count, given) = (Rc::clone(&drawn), Rc::clone(&wide));
+    let cx = show(cx, move |_, _| {
+        count.set(count.get() + 1);
+        div().w(px(given.get())).child(load())
+    });
+    cx.redraw();
+    let before = drawn.get();
+    wide.set(200.0);
+    cx.redraw();
+    assert_eq!(drawn.get() - before, 2);
+    cx.wait(5_000);
+    assert_eq!(drawn.get() - before, 2);
+}

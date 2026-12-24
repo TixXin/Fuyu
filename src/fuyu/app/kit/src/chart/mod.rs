@@ -503,15 +503,10 @@ impl RenderOnce for Chart {
             .w_full()
             .h(unit(tall))
             .child(watch_bounds(move |bounds, cx| {
-                watched.update(cx, |state, cx| {
-                    if state.plot != bounds {
-                        let resized = state.plot.size != bounds.size;
-                        state.plot = bounds;
-                        if resized {
-                            cx.notify();
-                        }
-                    }
-                });
+                let before = watched.update(cx, |state, _| std::mem::replace(&mut state.plot, bounds));
+                if before.size != bounds.size {
+                    cx.defer(move |cx| watched.update(cx, |_, cx| cx.notify()));
+                }
             }))
             .when(count == 0, |made| made.child(small(div()).absolute().size_full().flex().items_center().justify_center().when(tall >= 16.0, |made| made.child(Word::Nothing.shared(theme.lang)))))
             .when(count > 0, |made| made.child(picture))
