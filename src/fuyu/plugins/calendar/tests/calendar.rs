@@ -2,9 +2,10 @@ use std::sync::Arc;
 
 use calendar::{Act, Calendar};
 use fuyu_plugin::{Point, Surface};
+use fuyu_contracts_planner::calendar_source::Feed;
 use fuyu_contracts_planner::todos::{Changed, Listing, Todo, TodosV1};
 use fuyu_contracts_plugins::commands::{CommandsV1, FakeCommands, Plugin as Installed};
-use fuyu_plugin::api::{Caller, UserAct};
+use fuyu_plugin::api::{Caller, Inbound, UserAct, raw};
 use fuyu_plugin::view::Action;
 use fuyu_plugin::fake::Fake;
 use fuyu_system_base::timer::{Due, FakeTimer, Now, TimerV1};
@@ -387,6 +388,31 @@ fn an_empty_answer_about_plugins_takes_nothing_away() {
     let commands = Arc::new(FakeCommands::default());
     let fake = world.fake().serve::<CommandsV1>(commands).state(from_a_plugin()).start();
     assert_eq!(fake.plugin().held.len(), 1);
+}
+
+#[test]
+fn with_only_plugin_calendars_the_quarter_hour_round_still_runs() {
+    let world = World::new();
+    let mut fake = world.fake().start();
+    let refresh = |world: &World| world.timer.set_ids().iter().any(|id| id == "refresh");
+    assert!(!refresh(&world));
+    let feed = Feed { id: "shifts".into(), name: "排班".into(), ..Feed::default() };
+    let call = Inbound::Call { id: 900, service: "calendar.source/v1".into(), method: "put".into(), body: raw(&feed).expect("feed"), caller: vec!["@a/shifts".into()] };
+    fake.send(call);
+    fake.emit(TimerV1::due(), &due("inbox", fake.now()));
+    assert!(refresh(&world));
+    assert_eq!(fake.plugin().fetched_ms, NOW as i64);
+
+    fake.pass(15 * MINUTE);
+    fake.emit(TimerV1::due(), &due("refresh", fake.now()));
+    assert_eq!(fake.plugin().fetched_ms, fake.now() as i64);
+    let saved = fake.stop();
+
+    let later = World::new();
+    let again = later.fake().state(saved).at(NOW + 60 * MINUTE).start();
+    assert_eq!(again.plugin().fetched_ms, again.now() as i64);
+    assert!(refresh(&later));
+    assert!(later.net.asked().is_empty());
 }
 
 #[test]

@@ -51,8 +51,12 @@ fn cancel(id: &str, cx: &mut Cx<Act>) {
 }
 
 impl Calendar {
+    fn fed(&self) -> bool {
+        self.held.values().any(|held| !held.owner.is_empty())
+    }
+
     pub fn round(&mut self, force: bool, cx: &mut Cx<Act>) {
-        if self.sources.is_empty() {
+        if self.sources.is_empty() && !self.fed() {
             self.reading.clear();
             if std::mem::take(&mut self.fetched_ms) != 0 {
                 cancel(REFRESH_TIMER, cx);
@@ -76,6 +80,9 @@ impl Calendar {
         arm(REFRESH_TIMER, REFRESH_MS, cx);
         let window = read_window(now, self.offset, "");
         cx.publish(CalendarSourceV1::wanted(), &fuyu_contracts_planner::calendar_source::Window { from_ms: window.from, to_ms: window.to });
+        if self.sources.is_empty() {
+            self.fetched_ms = now;
+        }
         for source in self.sources.clone() {
             if self.blocked.contains(&source.id) {
                 continue;
@@ -179,11 +186,16 @@ impl Calendar {
             }
         }
         self.trim(now);
+        if self.sources.is_empty() {
+            if self.fetched_ms == 0 && self.fed() {
+                self.fetched_ms = now;
+            }
+            self.round(false, cx);
+        }
     }
 
     pub fn check_plugins(&mut self, cx: &mut Cx<Act>) {
-        let held = self.held.values().any(|held| !held.owner.is_empty());
-        if !held && lock(&self.shared).feeds.is_empty() {
+        if !self.fed() && lock(&self.shared).feeds.is_empty() {
             return;
         }
         let commands = cx.service::<CommandsV1>();
