@@ -49,7 +49,7 @@ function cargo(manifest, name, dir) {
     "profile.release.strip=true",
     "--config",
     'target.x86_64-pc-windows-msvc.rustflags=["-C","target-feature=+crt-static"]',
-  ]);
+  ], { env: { ...process.env, FUYU_RELEASE_NAME: identity.replacesOld ? identity.identifier : undefined } });
   return join(dir, "release", "fuyu.exe");
 }
 
