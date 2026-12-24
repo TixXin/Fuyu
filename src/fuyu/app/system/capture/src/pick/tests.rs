@@ -16,7 +16,7 @@ use app_system_base::{
     test_dir::TestDir,
 };
 use fuyu_system_capture::{
-    pick::{Button, Chosen, Finish, Open, Redact, Then},
+    pick::{Button, Chosen, Fill, Finish, Level, Open, Redact, Then},
     screen::{Brightness, Display, Rect},
 };
 use serde_json::{Value, json};
@@ -266,7 +266,7 @@ fn a_button_pressed_again_before_the_answer_is_dropped() {
 }
 
 #[test]
-fn areas_to_pixelate_are_moved_from_the_picture_to_the_screen() {
+fn areas_to_cover_are_moved_from_the_picture_to_the_screen() {
     let rig = rig();
     let (session, _) = rig.open(quiet());
     let early = rig.picks.redact("@a/b", Redact { session, areas: Vec::new() });
@@ -278,6 +278,15 @@ fn areas_to_pixelate_are_moved_from_the_picture_to_the_screen() {
     rig.picks.redact("@a/b", Redact { session, areas }).unwrap();
     assert!(matches!(rig.order(), Order::Mark { areas, .. } if areas == [rect(2, 2, 3, 2)]));
     assert!(matches!(rig.order(), Order::GoOn { notice, .. } if notice.is_empty()));
+}
+
+#[test]
+fn a_style_chosen_on_the_cover_reaches_the_plugin_that_opened_it() {
+    let rig = rig();
+    let (session, _) = rig.open(quiet());
+    let style = Style { color: 0x34C759, level: Level::Thick, fill: Fill::Soft, boxed: true };
+    rig.picks.heard(session, Heard::Styled(style));
+    assert_eq!(rig.event(), json!({ "session": session, "what": { "styled": { "style": { "color": 3_458_905, "level": "thick", "fill": "soft", "boxed": true } } } }));
 }
 
 #[test]

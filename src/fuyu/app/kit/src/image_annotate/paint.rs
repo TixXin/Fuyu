@@ -274,6 +274,10 @@ impl Brush<'_> {
             Kind::Arrow { from, to } => self.arrow(*from, *to, mark),
             Kind::Pen { points } => self.line(through(points), mark.color, 255, mark.size),
             Kind::Highlighter { points } => self.line(through(points), mark.color, HIGHLIGHT, mark.size),
+            Kind::Mosaic { from, to, auto: true } => {
+                let area = Cut::rounded(Span::between(*from, *to)).span();
+                self.fill(Rect::from_xywh(area.x, area.y, area.width, area.height).map(PathBuilder::from_rect), mark.color, 255);
+            }
             Kind::Mosaic { from, to, .. } => {
                 let area = Cut::rounded(Span::between(*from, *to));
                 cells::mosaic(self.layer.data_mut(), self.region, self.picture, area, mark.size);

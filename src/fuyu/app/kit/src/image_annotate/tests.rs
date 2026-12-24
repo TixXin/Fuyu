@@ -112,14 +112,26 @@ fn a_blur_over_large_writing_leaves_only_slow_shades() {
 }
 
 #[test]
-fn small_writing_and_plain_pictures_keep_the_chosen_size_and_redactions_follow_their_box() {
+fn small_writing_and_plain_pictures_keep_the_chosen_size() {
     let small = writing(2);
     assert_eq!(cell_size(&small, small.whole(), 2.0), 7);
     assert_eq!(cell_size(&small, small.whole(), 8.0), 24);
     let plain = Picture::new(64, 64, paper(64, 64)).unwrap();
     assert_eq!(cell_size(&plain, plain.whole(), 2.0), 6);
-    let redaction = Mark::redaction(Span { x: 0.0, y: 0.0, width: 200.0, height: 84.0 });
-    assert_eq!(cell_size(&plain, plain.whole(), redaction.size), 42);
+}
+
+#[test]
+fn a_redaction_paints_solid_black_and_keeps_nothing_of_what_it_covers() {
+    let picture = writing(12);
+    let redaction = Mark::redaction(Span { x: 12.0, y: 12.0, width: 200.0, height: 60.0 });
+    let hidden = drawn(&picture, &[redaction]);
+    for y in 12..72 {
+        for x in 12..212 {
+            assert_eq!(pixel(&hidden, x, y)[..3], [0, 0, 0], "{x},{y}");
+        }
+    }
+    assert_eq!(pixel(&hidden, 11, 11), pixel(&picture, 11, 11));
+    assert_eq!(pixel(&hidden, 212, 72), pixel(&picture, 212, 72));
 }
 
 #[test]

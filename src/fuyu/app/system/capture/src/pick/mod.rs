@@ -14,7 +14,7 @@ use app_system_base::{
     subscription::Subscription,
 };
 use fuyu_system_capture::{
-    pick::{Finish, MAX_BUTTONS, MAX_REDACTIONS, Open, Opened, Picked, Redact, Shot, Then, What},
+    pick::{Finish, MAX_BUTTONS, MAX_REDACTIONS, Open, Opened, Picked, Redact, Shot, Style, Then, What},
     screen::{Display, Rect},
 };
 
@@ -55,6 +55,7 @@ pub enum Heard {
     Picked(Box<Selection>),
     Color(String),
     Hints(bool),
+    Styled(Style),
     Cancelled,
     NeedsEscape(bool),
     Closed,
@@ -186,6 +187,7 @@ impl Picks {
             }
             Heard::Color(color) => self.tell(&active.owner, session, What::Color { color }),
             Heard::Hints(shown) => self.tell(&active.owner, session, What::Hints { shown }),
+            Heard::Styled(style) => self.tell(&active.owner, session, What::Styled { style }),
             Heard::Cancelled | Heard::Closed => {
                 let ended = state.active.take();
                 if let Some(ended) = &ended {
@@ -280,7 +282,7 @@ impl Picks {
 
     pub fn redact(&self, owner: &str, request: Redact) -> Result<()> {
         if request.areas.len() > MAX_REDACTIONS {
-            return Err(Error::invalid("too many areas to pixelate at once"));
+            return Err(Error::invalid("too many areas to cover at once"));
         }
         let session = request.session;
         let mut state = self.lock();

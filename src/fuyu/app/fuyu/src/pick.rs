@@ -136,6 +136,23 @@ fn spec(open: &contract::Open) -> PickSpec {
     }
 }
 
+fn styled(style: Style) -> contract::Style {
+    contract::Style {
+        color: style.color,
+        level: match style.level {
+            Level::Thin => contract::Level::Thin,
+            Level::Medium => contract::Level::Medium,
+            Level::Thick => contract::Level::Thick,
+        },
+        fill: match style.fill {
+            Fill::None => contract::Fill::None,
+            Fill::Soft => contract::Fill::Soft,
+            Fill::Solid => contract::Fill::Solid,
+        },
+        boxed: style.boxed,
+    }
+}
+
 fn tool(tool: contract::Tool) -> Tool {
     match tool {
         contract::Tool::Rect => Tool::Rect,
@@ -182,6 +199,7 @@ fn heard_of(event: &CoversEvent) -> Heard {
         CoversEvent::Picked(PickEvent::Button(id, picked)) => Heard::Picked(selection(Some(id.to_string()), picked)),
         CoversEvent::Picked(PickEvent::Color(color)) => Heard::Color(color.to_string()),
         CoversEvent::Picked(PickEvent::Hints(shown)) => Heard::Hints(*shown),
+        CoversEvent::Picked(PickEvent::Styled(style)) => Heard::Styled(styled(*style)),
         CoversEvent::Picked(PickEvent::Cancelled) => Heard::Cancelled,
         CoversEvent::NeedsEscape(on) => Heard::NeedsEscape(*on),
         CoversEvent::Closed => Heard::Closed,

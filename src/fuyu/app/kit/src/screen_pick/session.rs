@@ -4,7 +4,7 @@ use gpui::{Context, EventEmitter, SharedString, Task};
 
 use crate::{
     control::clock,
-    image_annotate::{Cut, Mark, Picture},
+    image_annotate::{Cut, Mark, Picture, Style},
     theme::Motion,
 };
 
@@ -27,6 +27,7 @@ pub enum PickEvent {
     Cancelled,
     Color(SharedString),
     Hints(bool),
+    Styled(Style),
 }
 
 #[derive(Default)]

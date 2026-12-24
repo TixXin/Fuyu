@@ -9,7 +9,7 @@ use super::{
     *,
 };
 use crate::{
-    image_annotate::{Cut, Dot, Letters, Mask, Picture},
+    image_annotate::{Cut, Dot, Letters, Level, Mask, Picture, Style},
     testing::{Log, Seen, show},
 };
 
@@ -240,6 +240,19 @@ fn unsaved_marks_make_escape_ask_and_a_second_press_soon_after_closes(cx: &mut T
     assert!(stage.told.take().is_empty());
     stage.cx.keys("escape");
     assert!(matches!(stage.told.take()[..], [PickEvent::Cancelled]));
+}
+
+#[gpui::test]
+fn a_style_chosen_on_the_toolbar_is_told_so_it_can_be_remembered(cx: &mut TestAppContext) {
+    let mut stage = open(cx, PickSpec::default());
+    stage.drag((20.0, 20.0), (280.0, 80.0), Modifiers::default());
+    stage.cx.keys("r");
+    assert!(stage.told.take().is_empty());
+    stage.cx.press(Role::Button, "颜色 #FF9500");
+    let events = stage.told.take();
+    assert!(matches!(events[..], [PickEvent::Styled(Style { color: 0xFF9500, level: Level::Medium, .. })]), "{events:?}");
+    stage.cx.press(Role::Button, "颜色 #FF9500");
+    assert!(stage.told.take().is_empty(), "nothing changed");
 }
 
 #[gpui::test]
