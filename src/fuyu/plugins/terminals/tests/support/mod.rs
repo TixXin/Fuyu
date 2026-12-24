@@ -12,7 +12,7 @@ use fuyu_plugin::api::{BoxFuture, Caller};
 use fuyu_system_data::fs::{FakeFs, KnownDirs};
 use fuyu_system_desktop::apps::App;
 use fuyu_system_desktop::windows::{Bounds, Focus, Window, Windows};
-use fuyu_system_integration::shell::{HideOsd, Open, ShellIntegration};
+use fuyu_system_integration::shell::{HideOsd, Open, Reveal, ShellIntegration};
 use fuyu_system_machine::process::{Entry, Info, Named, Output, Pid, Process, Run, Which};
 use terminals::missing::{ConsoleTab, Element, Pids, Press, Reach, Wake, Within};
 use terminals::serve::Jumper;
@@ -186,6 +186,10 @@ pub struct Shell {
 impl ShellIntegration for Shell {
     fn open(&self, _: Caller, request: Open) -> Answer<'_, ()> {
         lock(&self.journal).push(format!("open {}", request.target));
+        now(Ok(()))
+    }
+
+    fn reveal(&self, _: Caller, _: Reveal) -> Answer<'_, ()> {
         now(Ok(()))
     }
 

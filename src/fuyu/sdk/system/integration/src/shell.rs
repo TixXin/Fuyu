@@ -16,6 +16,15 @@ pub struct Open {
     pub target: String,
 }
 
+/// Show files or folders where they are, selected, in Explorer or Finder.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reveal {
+    /// Absolute paths. Those in the same folder are selected together; each other folder gets a
+    /// window of its own. If one does not exist, the call fails with `not-found` and nothing opens.
+    /// An empty list or a relative path fails with `bad-params`.
+    pub paths: Vec<String>,
+}
+
 /// Keep the system's own volume and brightness flyout away, or give it back.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HideOsd {
@@ -28,6 +37,8 @@ service! {
     pub trait ShellIntegration as ShellIntegrationV1 = "shell-integration/v1" {
         /// Open an address or a file.
         async fn open(Open) -> ();
+        /// Open the folders that hold these and select them.
+        async fn reveal(Reveal) -> ();
         /// Windows only. Undone by itself when the plugin stops.
         async fn hide_system_osd(HideOsd) -> ();
     }
@@ -37,6 +48,7 @@ service! {
 #[derive(Default)]
 pub struct FakeShellIntegration {
     opened: Mutex<Vec<String>>,
+    revealed: Mutex<Vec<Vec<String>>>,
     hidden: Mutex<bool>,
 }
 
@@ -44,6 +56,14 @@ impl FakeShellIntegration {
     /// Everything opened so far.
     pub fn opened(&self) -> Vec<String> {
         self.opened
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// The paths of every `reveal` so far, one list for each call.
+    pub fn revealed(&self) -> Vec<Vec<String>> {
+        self.revealed
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
@@ -62,6 +82,16 @@ impl ShellIntegration for FakeShellIntegration {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(request.target);
+            Ok(())
+        })
+    }
+
+    fn reveal(&self, _caller: Caller, request: Reveal) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async move {
+            self.revealed
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(request.paths);
             Ok(())
         })
     }

@@ -972,7 +972,7 @@ let notice = Notice {
 | 定时（第 8 节） | `base`（模块 `timer`） | `TimerV1` | `FakeTimer`：`set_ids()`、`set_now(Now)` |
 | 联网（第 10 节） | `net`（`net`） | `NetV1` | `FakeNet`：`answer(段)`、`asked()` |
 | SQLite | `data`（`db`） | `DbV1` | `FakeDb`：`answer(Page)`、`ran()` |
-| 打开网址和文件 | `integration`（`shell`） | `ShellIntegrationV1` | `FakeShellIntegration`：`opened()`、`osd_hidden()` |
+| 打开网址和文件 | `integration`（`shell`） | `ShellIntegrationV1` | `FakeShellIntegration`：`opened()`、`revealed()`、`osd_hidden()` |
 | 音量和声音 | `sound`（`audio`） | `AudioV1` | `FakeAudio`：`set_output(Volume)`、`playing()` |
 | 显示器、亮度、截图 | `capture`（`screen`） | `ScreenV1` | `FakeScreen`：`set_displays`、`set_reading`、`set_windows`、`set_color`、`captures()` |
 | 摄像头麦克风、大写键 | `machine`（`device`） | `DeviceV1` | `FakeDevice`：`set(InUse, 大写, 数字)` |
@@ -989,6 +989,7 @@ let notice = Notice {
 | 方法 | 参数 | 返回 |
 |---|---|---|
 | `open` | `Open { target: String }`：网址（`https://…`、`mailto:…`）或本机文件、文件夹的绝对路径；会运行程序的文件会被拒 | `()` |
+| `reveal` | `Reveal { paths: Vec<String> }`：打开这些文件、文件夹所在的文件夹并选中它们。同一文件夹的一起选中，不同文件夹各开一个窗口。有一个不存在就整次失败（`not-found`）、一个窗口都不开 | `()` |
 | `hide_system_osd` | `HideOsd { hidden: bool }`：藏掉系统自己的音量、亮度浮层，只在 Windows | `()` |
 
 ```rust
