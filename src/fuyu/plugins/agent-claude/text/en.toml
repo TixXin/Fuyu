@@ -53,7 +53,7 @@ uninstall = "Remove hooks"
 uninstallConfirm = "Click again to remove"
 again = "Look again"
 failed = "The hooks were not changed: {reason}"
-taken = "Another plugin already takes Claude Code approvals, so none arrive here"
+taken = "Another plugin takes Claude Code approvals now, so none arrive here"
 
 [sessions]
 title = "Sessions"

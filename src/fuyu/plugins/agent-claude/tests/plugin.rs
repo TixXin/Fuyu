@@ -3,7 +3,6 @@ mod support;
 use std::{collections::BTreeMap, sync::Arc};
 
 use support::{CARGO, World, tool};
-use agent_claude::Claude;
 use fuyu_plugin::{Surface, Texts};
 use fuyu_plugin::api::Point;
 use fuyu_plugin::fake::{Fake, assert_texts};
@@ -488,7 +487,12 @@ fn hooks_another_plugin_holds_are_said_out_loud() {
     relay.hold_elsewhere();
     let fs = Arc::new(FakeFs::default());
     fs.set_known(KnownDirs { home: Some("C:/home".to_owned()), ..KnownDirs::default() });
-    let mut fake: Fake<Claude> = Fake::new().manifest(CARGO).serve::<RelayV1>(relay).serve::<FsV1>(fs).start();
-    let texts = fake.texts(&Surface::page("sessions"));
-    assert!(texts.iter().any(|words| words.contains("另一个插件")), "{texts:?}");
+    let fake = Fake::new().manifest(CARGO).serve::<RelayV1>(relay.clone()).serve::<FsV1>(fs.clone()).start();
+    let mut world = World { fake, relay, fs };
+    assert!(world.shows("另一个插件"));
+    world.ask("1", "approval", tool("s", "PermissionRequest", "Bash", json!({ "command": "ls" })));
+    assert!(!world.shows("另一个插件"));
+    world.fake.show(&Surface::page("sessions"));
+    assert_eq!(world.relay.listens().len(), 2);
+    assert!(world.shows("另一个插件"));
 }

@@ -20,14 +20,26 @@ impl Gate for Judge {
         self.deputies.now().map(|id| id.to_string())
     }
 
+    fn taker(&self, agent: &str) -> Option<String> {
+        self.deputies.taker(agent).map(|id| id.to_string())
+    }
+
     fn note(&self, plugin: &str, noted: &Noted) {
         let line = match noted {
             Noted::Took { agent, channels } => format!("take {agent} {}", channels.join(",")),
             Noted::TakeRefused { agent, channels } => {
                 format!("take-refused {agent} {}", channels.join(","))
             }
-            Noted::Proxied { channel, agent, allowed: true } => format!("allow {agent} {channel}"),
-            Noted::Proxied { channel, agent, allowed: false } => format!("deny {agent} {channel}"),
+            Noted::Proxied {
+                channel,
+                agent,
+                allowed: true,
+            } => format!("allow {agent} {channel}"),
+            Noted::Proxied {
+                channel,
+                agent,
+                allowed: false,
+            } => format!("deny {agent} {channel}"),
             Noted::ProxyRefused { channel, agent } => format!("allow-refused {agent} {channel}"),
         };
         self.trail.note(plugin, Did::Approval, &line);
@@ -36,19 +48,32 @@ impl Gate for Judge {
 
 pub fn relay(kernel: &Kernel, setup: Setup) -> Result<Relay, String> {
     let streams = Streams::default();
-    let judge = Judge { deputies: kernel.deputies(), trail: kernel.trail() };
+    let judge = Judge {
+        deputies: kernel.deputies(),
+        trail: kernel.trail(),
+    };
     let relay = Relay::open(setup, Arc::new(streams.clone()), Arc::new(judge))?;
-    let service = Arc::new(RelayService { relay: relay.clone(), streams });
-    let released = relay.clone();
+    let service = Arc::new(RelayService {
+        relay: relay.clone(),
+        streams,
+    });
+    let (released, rechosen) = (relay.clone(), relay.clone());
     kernel.system(
         "relay",
         move |plugin| released.release(plugin),
         move |ctx| {
+            ctx.holders_changed(move || rechosen.rechoose());
             let (asking, telling, going) = (service.clone(), service.clone(), service.clone());
             ctx.provide::<RelayV1>(service)
-                .own(RelayV1::asked(), move |caller, (), out| asking.asked(caller, out))
-                .own(RelayV1::told(), move |caller, (), out| telling.told(caller, out))
-                .own(RelayV1::gone(), move |caller, (), out| going.gone(caller, out));
+                .own(RelayV1::asked(), move |caller, (), out| {
+                    asking.asked(caller, out)
+                })
+                .own(RelayV1::told(), move |caller, (), out| {
+                    telling.told(caller, out)
+                })
+                .own(RelayV1::gone(), move |caller, (), out| {
+                    going.gone(caller, out)
+                });
             Ok(())
         },
     )?;
@@ -81,15 +106,36 @@ mod tests {
         let listen = |plugin: &str| {
             let service = kernel.service::<RelayV1>();
             let caller = Caller::of(&Arc::from(plugin));
-            let listen = Listen { channels: vec!["approval".into()], agent: "claudeCode".into() };
+            let listen = Listen {
+                channels: vec!["approval".into()],
+                agent: "claudeCode".into(),
+            };
             runtime.block_on(service.listen(caller, listen))
         };
-        assert!(listen("@a/first").is_ok());
-        assert!(listen("@a/second").is_err());
-        let judge = Judge { deputies: kernel.deputies(), trail: kernel.trail() };
+        assert!(listen("@a/first").is_err());
+        assert!(listen("@a/first").is_err());
+        let judge = Judge {
+            deputies: kernel.deputies(),
+            trail: kernel.trail(),
+        };
         assert_eq!(judge.proxy(), None);
+        assert_eq!(judge.taker("claudeCode"), None);
+        judge.note(
+            "@a/first",
+            &Noted::Took {
+                agent: "claudeCode".to_owned(),
+                channels: vec!["approval".to_owned()],
+            },
+        );
         let (channel, agent) = ("approval".to_owned(), "claudeCode".to_owned());
-        judge.note("@a/first", &Noted::Proxied { channel, agent, allowed: true });
+        judge.note(
+            "@a/first",
+            &Noted::Proxied {
+                channel,
+                agent,
+                allowed: true,
+            },
+        );
         let lines = |plugin: &str| {
             let traces = kernel.traces(plugin).into_iter();
             let mut lines: Vec<String> = traces
@@ -101,8 +147,14 @@ mod tests {
             lines.sort();
             lines
         };
-        assert_eq!(lines("@a/first"), ["allow claudeCode approval", "take claudeCode approval"]);
-        assert_eq!(lines("@a/second"), ["take-refused claudeCode approval"]);
+        assert_eq!(
+            lines("@a/first"),
+            [
+                "allow claudeCode approval",
+                "take claudeCode approval",
+                "take-refused claudeCode approval"
+            ]
+        );
         let mut user = Caller::of(&Arc::from("@a/first"));
         assert!(!judge.by_user(&user));
         user.by_user = true;

@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     time::{Duration, Instant},
 };
 
@@ -19,39 +19,81 @@ pub struct Dropped {
 }
 
 #[derive(Default)]
+pub struct Moves {
+    pub gone: Vec<(String, String)>,
+    pub asked: Vec<(String, Asked)>,
+    pub dropped: Vec<Dropped>,
+}
+
+#[derive(Default)]
 pub struct State {
-    takers: HashMap<(String, String), String>,
+    named: HashMap<String, String>,
+    wants: HashMap<String, HashSet<(String, String)>>,
     held: BTreeMap<String, Held>,
     reports: VecDeque<Told>,
 }
 
+pub fn agent_of(args: &[String]) -> String {
+    args.first().cloned().unwrap_or_default()
+}
+
 impl State {
-    pub fn taker(&self, channel: &str, args: &[String]) -> Option<String> {
-        let agent = args.first().cloned().unwrap_or_default();
-        self.takers.get(&(channel.to_owned(), agent)).cloned()
+    pub fn name(&mut self, agent: &str, plugin: Option<String>) {
+        match plugin {
+            Some(plugin) => self.named.insert(agent.to_owned(), plugin),
+            None => self.named.remove(agent),
+        };
     }
 
-    pub fn take(&mut self, owner: &str, listen: &Listen) -> Option<Vec<Asked>> {
-        let held = |channel: &String| {
-            self.takers.get(&(channel.clone(), listen.agent.clone())).is_some_and(|taker| taker != owner)
-        };
-        if listen.channels.iter().any(held) {
-            return None;
-        }
-        for channel in &listen.channels {
-            self.takers.insert((channel.clone(), listen.agent.clone()), owner.to_owned());
-        }
-        let mut adopted = Vec::new();
-        let takers = &self.takers;
-        for held in self.held.values_mut() {
-            let agent = held.asked.args.first().cloned().unwrap_or_default();
-            let taker = takers.get(&(held.asked.channel.clone(), agent));
-            if held.owner.is_none() && taker.is_some_and(|taker| taker == owner) {
-                held.owner = Some(owner.to_owned());
-                adopted.push(held.asked.clone());
+    pub fn agents(&self) -> BTreeSet<String> {
+        let wanted = self.wants.values().flatten().map(|(_, agent)| agent.clone());
+        let held = self.held.values().map(|held| agent_of(&held.asked.args));
+        let reported = self.reports.iter().map(|told| agent_of(&told.args));
+        wanted.chain(held).chain(reported).collect()
+    }
+
+    pub fn want(&mut self, owner: &str, listen: &Listen) -> bool {
+        let wants = self.wants.entry(owner.to_owned()).or_default();
+        let before = wants.len();
+        wants.extend(listen.channels.iter().map(|channel| (channel.clone(), listen.agent.clone())));
+        wants.len() > before
+    }
+
+    pub fn taker(&self, channel: &str, args: &[String]) -> Option<String> {
+        let agent = agent_of(args);
+        let named = self.named.get(&agent)?;
+        self.wants.get(named)?.contains(&(channel.to_owned(), agent)).then(|| named.clone())
+    }
+
+    pub fn settle(&mut self, now: Instant) -> Moves {
+        let mut moves = Moves::default();
+        let mut nobody = Vec::new();
+        let ids: Vec<String> = self.held.keys().cloned().collect();
+        for id in ids {
+            let Some(held) = self.held.get(&id) else { continue };
+            let next = self.taker(&held.asked.channel, &held.asked.args);
+            if next == held.owner {
+                continue;
+            }
+            let named = self.named.contains_key(&agent_of(&held.asked.args));
+            let Some(held) = self.held.get_mut(&id) else { continue };
+            if let Some(was) = held.owner.take() {
+                moves.gone.push((was, id.clone()));
+                held.since = now;
+                if !named {
+                    nobody.push(id);
+                    continue;
+                }
+            }
+            if let Some(next) = next {
+                moves.asked.push((next.clone(), held.asked.clone()));
+                held.owner = Some(next);
             }
         }
-        Some(adopted)
+        moves.asked.sort_by(|(_, a), (_, b)| (a.arrived_ms, &a.id).cmp(&(b.arrived_ms, &b.id)));
+        let dropped = nobody.iter().filter_map(|id| self.held.remove(id));
+        moves.dropped = dropped.map(|held| Dropped { id: held.asked.id, digest: held.asked.digest }).collect();
+        moves
     }
 
     pub fn hold(&mut self, asked: Asked, now: Instant) -> Option<String> {
@@ -69,7 +111,7 @@ impl State {
 
     pub fn of(&self, id: &str, owner: &str) -> Option<(String, String)> {
         let held = self.held.get(id).filter(|held| held.owner.as_deref() == Some(owner))?;
-        Some((held.asked.channel.clone(), held.asked.args.first().cloned().unwrap_or_default()))
+        Some((held.asked.channel.clone(), agent_of(&held.asked.args)))
     }
 
     pub fn remove(&mut self, id: &str) -> Option<Held> {
@@ -87,7 +129,7 @@ impl State {
     }
 
     pub fn release(&mut self, owner: &str) -> Vec<Dropped> {
-        self.takers.retain(|_, taker| taker != owner);
+        self.wants.remove(owner);
         let owned: Vec<String> = self.held.iter().filter(|(_, held)| held.owner.as_deref() == Some(owner)).map(|(id, _)| id.clone()).collect();
         owned
             .iter()

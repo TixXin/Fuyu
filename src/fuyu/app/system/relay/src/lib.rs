@@ -6,6 +6,7 @@ mod state;
 mod tests;
 
 use std::{
+    collections::BTreeSet,
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc::Receiver},
     thread,
@@ -18,9 +19,9 @@ use fuyu_system_base::{Caller, Failure};
 use fuyu_system_relay::{Asked, Gone, Listen, Reply, Respond, SERVICE, Told, code, event};
 use serde_json::Value;
 
-pub use gate::{Gate, Noted, Shut};
+pub use gate::{Gate, Noted};
 pub use service::RelayService;
-use state::State;
+use state::{State, agent_of};
 
 const SWEEP: Duration = Duration::from_millis(500);
 
@@ -40,6 +41,7 @@ struct Inner {
     desk: Desk,
     events: Arc<dyn Events>,
     gate: Arc<dyn Gate>,
+    choosing: Mutex<()>,
     state: Mutex<State>,
     opened: Instant,
     grace: Duration,
@@ -58,7 +60,8 @@ impl Relay {
             state.keep_report(told(request, 0));
         }
         let (opened, grace) = (Instant::now(), setup.grace);
-        let relay = Relay(Arc::new(Inner { home: setup.home, desk, events, gate, state: Mutex::new(state), opened, grace }));
+        let (choosing, state) = (Mutex::new(()), Mutex::new(state));
+        let relay = Relay(Arc::new(Inner { home: setup.home, desk, events, gate, choosing, state, opened, grace }));
         let pumping = relay.clone();
         thread::Builder::new().name("relay-pump".to_owned()).spawn(move || pumping.pump(&received)).map_err(|error| error.to_string())?;
         let sweeping = relay.clone();
@@ -84,18 +87,51 @@ impl Relay {
     }
 
     pub fn listen(&self, owner: &str, listen: Listen) -> Result<(), Failure> {
-        let taken = self.state().take(owner, &listen);
+        let choosing = self.choosing();
+        let new = self.state().want(owner, &listen);
+        let named = self.name(&listen.agent);
+        self.settle();
+        drop(choosing);
         let (agent, channels) = (listen.agent, listen.channels);
-        let Some(adopted) = taken else {
-            self.0.gate.note(owner, &Noted::TakeRefused { agent, channels });
+        if named.as_deref() != Some(owner) {
+            if new {
+                self.0.gate.note(owner, &Noted::TakeRefused { agent, channels });
+            }
             return Err(Failure::new(code::TAKEN, "another plugin takes these hooks"));
-        };
-        self.0.gate.note(owner, &Noted::Took { agent, channels });
-        for asked in adopted {
-            self.emit(owner, event::ASKED, &asked);
+        }
+        if new {
+            self.0.gate.note(owner, &Noted::Took { agent, channels });
         }
         self.flush(owner);
         Ok(())
+    }
+
+    pub fn rechoose(&self) {
+        let choosing = self.choosing();
+        let agents = self.state().agents();
+        let takers: BTreeSet<String> = agents.iter().filter_map(|agent| self.name(agent)).collect();
+        self.settle();
+        drop(choosing);
+        takers.iter().for_each(|taker| self.flush(taker));
+    }
+
+    fn name(&self, agent: &str) -> Option<String> {
+        let named = self.0.gate.taker(agent);
+        self.state().name(agent, named.clone());
+        named
+    }
+
+    fn settle(&self) {
+        let moves = self.state().settle(Instant::now());
+        for (owner, id) in moves.gone {
+            self.emit(&owner, event::GONE, &Gone { id });
+        }
+        for (owner, asked) in moves.asked {
+            self.emit(&owner, event::ASKED, &asked);
+        }
+        for dropped in moves.dropped {
+            self.hand_back(&dropped.id, &dropped.digest);
+        }
     }
 
     pub fn pending(&self, owner: &str) -> Vec<Asked> {
@@ -104,7 +140,9 @@ impl Relay {
 
     pub fn respond(&self, caller: &Caller, respond: Respond) -> Result<(), Failure> {
         let owner = caller.plugin().unwrap_or_default();
-        let Some((channel, agent)) = self.state().of(&respond.id, owner) else {
+        let held = self.state().of(&respond.id, owner);
+        let held = held.filter(|(_, agent)| self.0.gate.taker(agent).as_deref() == Some(owner));
+        let Some((channel, agent)) = held else {
             return Err(Failure::new(code::UNKNOWN, "nothing of this id is waiting"));
         };
         let allowed = respond.reply.allows();
@@ -172,12 +210,14 @@ impl Relay {
 
     fn arrived(&self, card: Card) {
         let asked = asked(card);
+        let _choosing = self.choosing();
+        let named = self.name(&agent_of(&asked.args));
         let owner = self.state().hold(asked.clone(), Instant::now());
         match owner {
             Some(owner) => {
                 self.emit(&owner, event::ASKED, &asked);
             }
-            None if self.0.opened.elapsed() >= self.0.grace => {
+            None if named.is_none() && self.0.opened.elapsed() >= self.0.grace => {
                 self.state().remove(&asked.id);
                 self.hand_back(&asked.id, &asked.digest);
             }
@@ -186,6 +226,8 @@ impl Relay {
     }
 
     fn reported(&self, told: Told) {
+        let _choosing = self.choosing();
+        self.name(&agent_of(&told.args));
         let owner = self.state().taker(&told.channel, &told.args);
         match owner {
             Some(owner) if self.emit(&owner, event::TOLD, &told) => {}
@@ -214,6 +256,10 @@ impl Relay {
     fn emit<T: serde::Serialize>(&self, owner: &str, event: &str, body: &T) -> bool {
         let body = serde_json::to_value(body).unwrap_or(Value::Null);
         self.0.events.emit(owner, SERVICE, event, body)
+    }
+
+    fn choosing(&self) -> MutexGuard<'_, ()> {
+        self.0.choosing.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn state(&self) -> MutexGuard<'_, State> {

@@ -69,6 +69,13 @@ pub struct Claude {
     trail: Option<Trail>,
 }
 
+fn hooks_wanted() -> Listen {
+    Listen {
+        channels: ["approval", "ask", "status"].map(str::to_owned).to_vec(),
+        agent: AGENT.to_owned(),
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 pub enum Act {
     Asked(Asked),
@@ -90,6 +97,7 @@ pub enum Act {
     Clear,
     Trouble(String),
     Taken,
+    Listened(bool),
 }
 
 impl Plugin for Claude {
@@ -108,11 +116,7 @@ impl Plugin for Claude {
         let relay = cx.service::<RelayV1>();
         cx.run(
             async move {
-                let listen = Listen {
-                    channels: ["approval", "ask", "status"].map(str::to_owned).to_vec(),
-                    agent: AGENT.to_owned(),
-                };
-                relay.listen(Caller::default(), listen).await?;
+                relay.listen(Caller::default(), hooks_wanted()).await?;
                 relay.pending(Caller::default(), ()).await
             },
             |found| match found {
@@ -133,12 +137,20 @@ impl Plugin for Claude {
     fn visible(&mut self, _surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
         if visible {
             self.check(cx);
+            let relay = cx.service::<RelayV1>();
+            cx.run(
+                async move { relay.listen(Caller::default(), hooks_wanted()).await },
+                |listened| Act::Listened(listened.is_err_and(|failure| failure.code == code::TAKEN)),
+            );
         }
     }
 
     fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
         match act {
-            Act::Asked(asked) => self.asked(asked, cx),
+            Act::Asked(asked) => {
+                self.taken = false;
+                self.asked(asked, cx);
+            }
             Act::Pending(waiting) => waiting.into_iter().for_each(|asked| self.asked(asked, cx)),
             Act::Told(told) => self.told(told, cx),
             Act::Gone(gone) => self.cards.retain(|card| card.asked.id != gone.id),
@@ -149,6 +161,7 @@ impl Plugin for Claude {
             }
             Act::Placed(Err(trouble)) | Act::Trouble(trouble) => self.trouble = trouble,
             Act::Taken => self.taken = true,
+            Act::Listened(taken) => self.taken = taken,
             Act::Checked(found) => {
                 self.hooks = found;
                 if std::mem::take(&mut self.resume) && self.wanted && matches!(found, Found::Missing | Found::Old) {

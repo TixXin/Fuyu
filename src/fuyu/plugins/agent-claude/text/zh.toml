@@ -53,7 +53,7 @@ uninstall = "移除钩子"
 uninstallConfirm = "再点一次移除"
 again = "重新看"
 failed = "钩子没改成：{reason}"
-taken = "另一个插件已经接了 Claude Code 的审批，这里收不到"
+taken = "Claude Code 的审批现在由另一个插件接，这里收不到"
 
 [sessions]
 title = "会话"

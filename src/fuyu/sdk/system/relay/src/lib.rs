@@ -41,15 +41,18 @@ pub mod code {
     pub const SETTLED: &str = "settled";
     /// The hook is not connected any more, so nobody would get the answer.
     pub const AWAY: &str = "away";
-    /// `listen`: another plugin takes these hooks already.
+    /// `listen`: another plugin takes this agent's hooks, or the manifest does not name the
+    /// agent in `hooks`.
     pub const TAKEN: &str = "taken";
     /// The reply would allow, but the user did not just press the button sealed for exactly this
     /// answer, and this plugin was not chosen to answer for them. The request keeps waiting.
     pub const NOT_USER: &str = "not-user";
 }
 
-/// Which hooks a plugin takes. The first plugin to listen to a channel of an agent keeps it until
-/// it is disabled or uninstalled.
+/// Which hooks a plugin takes. The main program names one plugin per agent: of those whose
+/// manifest lists the agent in `hooks`, the first installed, or the one the user chose. `listen`
+/// of any other fails with [`code::TAKEN`] and is remembered: when the choice changes, what still
+/// waits moves over, `gone` to the one that had it and `asked` to the new one.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Listen {

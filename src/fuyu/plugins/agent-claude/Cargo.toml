@@ -30,6 +30,7 @@ icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["claude", "claude code", "agent", "approval", "审批", "会话"]
 uses = ["relay/v1", "fs/v1"]
+hooks = ["claudeCode"]
 
 points = [
   { kind = "island.page/v2", id = "sessions", title = { zh = "Claude Code", en = "Claude Code" } },
