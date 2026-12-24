@@ -2,7 +2,7 @@ use fuyu_contracts_planner::todos::Priority;
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Env, Failure};
 use fuyu_system_base::Content;
-use fuyu_system_data::fs::{At, Fs, Put, Read};
+use fuyu_system_data::fs::{At, Contents, KnownDirs, Put, Read};
 
 use crate::day;
 use crate::item::Todo;
@@ -88,7 +88,16 @@ pub fn folder(stored: &str, home: &str) -> Option<String> {
     Some(full.trim_end_matches('/').to_owned())
 }
 
-pub async fn save(fs: std::sync::Arc<dyn Fs>, stored: String, date: String, content: String) -> Result<Option<String>, Failure> {
+fuyu_plugin::service! {
+    pub trait Disk as DiskV1 = "fs/v1" {
+        async fn known_dirs(()) -> KnownDirs;
+        async fn read(Read) -> Contents;
+        async fn create_dir(At) -> ();
+        async fn write(Put) -> ();
+    }
+}
+
+pub async fn save(fs: std::sync::Arc<dyn Disk>, stored: String, date: String, content: String) -> Result<Option<String>, Failure> {
     let home = fs.known_dirs(Caller::default(), ()).await?.home.unwrap_or_default();
     let Some(folder) = folder(&stored, &home) else {
         return Ok(None);

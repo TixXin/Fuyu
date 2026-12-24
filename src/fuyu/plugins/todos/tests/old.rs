@@ -25,7 +25,7 @@ const HOME: &str = "C:\\old-home\\";
 const FILE: &str = "C:/old-home/todos.json";
 
 fn keys(pairs: &[(&str, &str)]) -> Keys {
-    pairs.iter().map(|(key, value)| ((*key).to_owned(), (*value).to_owned())).collect()
+    serde_json::Value::Object(pairs.iter().map(|(key, value)| ((*key).to_owned(), (*value).into())).collect())
 }
 
 fn today() -> Book {
@@ -44,7 +44,7 @@ fn taken(keys: &Keys) -> Book {
 
 #[test]
 fn yesterday_is_filed_and_what_was_left_comes_to_today() {
-    let book = taken(&Keys::new());
+    let book = taken(&Keys::default());
     assert!(book.imported);
     assert_eq!(titles(&book.live), ["due-today", "next-flower", "open-one"]);
     assert_eq!(titles(&book.later), ["later-one"]);
@@ -66,7 +66,7 @@ fn yesterday_is_filed_and_what_was_left_comes_to_today() {
 #[test]
 fn a_file_of_the_same_day_keeps_what_was_in_progress() {
     let mut book = Book { today: "2027-01-14".into(), ..Book::default() };
-    take(&mut book, parse(OLD).expect("sample"), &Keys::new(), &Marks::default());
+    take(&mut book, parse(OLD).expect("sample"), &Keys::default(), &Marks::default());
     assert_eq!(titles(&book.live), ["open-one", "done-repeat"]);
     assert_eq!(titles(&book.later), ["due-today", "next-flower", "later-one"]);
     assert_eq!((book.live[0].started_at, book.live[0].focus_minutes), (Some(1_799_850_000_000), 25));
@@ -90,7 +90,7 @@ fn old_history_is_kept_only_as_long_as_the_old_setting_said() {
     take(&mut book, parse(&old).expect("sample"), &prefs, &Marks::default());
     assert_eq!(book.past.keys().collect::<Vec<_>>(), ["2027-01-14"]);
     let mut book = today();
-    take(&mut book, parse(&old).expect("sample"), &Keys::new(), &Marks::default());
+    take(&mut book, parse(&old).expect("sample"), &Keys::default(), &Marks::default());
     assert_eq!(book.past.keys().collect::<Vec<_>>(), ["2026-10-01", "2027-01-14"]);
 }
 
@@ -102,7 +102,7 @@ fn what_is_already_here_is_neither_doubled_nor_replaced_nor_brought_back() {
     book.live.push(Todo { id: "due-today".into(), title: "改过的标题".into(), ..Todo::default() });
     book.gone.insert("later-one".into(), TODAY.into());
     for _ in 0..2 {
-        take(&mut book, parse(OLD).expect("sample"), &Keys::new(), &Marks::default());
+        take(&mut book, parse(OLD).expect("sample"), &Keys::default(), &Marks::default());
     }
     assert_eq!(titles(&book.live), [mine.as_str(), "due-today", "next-flower", "open-one"]);
     assert_eq!(book.live[1].title, "改过的标题");
@@ -234,6 +234,53 @@ fn with_no_old_data_or_half_read_settings_nothing_is_marked() {
     world.legacy.set_incomplete(false);
     let mut fake = world.start();
     assert!(marked(&world.written()) && rows(&mut fake).contains("示例：交材料"));
+}
+
+#[test]
+fn old_choices_become_the_new_settings_in_the_new_shape() {
+    let world = World::new();
+    world.fs.put(FILE, OLD);
+    let prefs = r#"{"dayStartHour":4,"archiveRetentionDays":90,"timedOverdueMinutes":7,"focusTimerMinutes":500,"showElapsed":false,"inlineSyntax":true,"insertPosition":"top","wrapUpReminderTime":"25:00","defaultProject":" 家里 ","timedReminderLeadMinutes":10,"deadlineReminder":"off","completionSound":false}"#;
+    world.legacy.put("fuyu-todo-prefs", prefs);
+    world.legacy.put("fuyu-settings", r#"{"enableTodoReorder":true,"todoRotationSeconds":8.0}"#);
+    world.legacy.put("fuyu-save-directory", "D:\\notes\\todo");
+    world.fs.put("C:/old-home/plugins-v3/data/@fuyu/todo-ring/todo-ring.json", r#"{"settings":{"barStyle":"ring-count","scope":"overdue","showInBar":true}}"#);
+    world.fs.put("C:/old-home/plugins-v3/data/@fuyu/todo-digest/todo-digest.json", r#"{"settings":{"autoWrite":true,"autoTime":"21:30","scope":"all","format":"table"}}"#);
+    let _fake = world.start();
+    let told: Vec<(String, String)> = world.legacy.carried().into_iter().map(|(key, value)| (key, value.to_string())).collect();
+    let expected = [
+        ("approachingAlertLevel", r#""strong""#),
+        ("archiveRetentionDays", r#""90""#),
+        ("barStyle", r#""ring""#),
+        ("carryOverIncompleteTodos", "true"),
+        ("dayStartHour", r#""4""#),
+        ("deadlineReminderEnabled", "false"),
+        ("defaultProject", r#""家里""#),
+        ("digestAuto", "true"),
+        ("digestScope", r#""all""#),
+        ("digestTime", r#""21:30""#),
+        ("dueAlertLevel", r#""weak""#),
+        ("enableTodoReorder", "true"),
+        ("focusTimerMinutes", "120"),
+        ("inlineSyntax", "true"),
+        ("insertPosition", r#""top""#),
+        ("ringScope", r#""overdue""#),
+        ("saveDirectory", r#""D:\\notes\\todo""#),
+        ("showElapsed", "false"),
+        ("timedApproachingMinutes", r#""10""#),
+        ("todoRotationSeconds", "8"),
+    ];
+    assert_eq!(told, expected.map(|(key, value)| (key.to_owned(), value.to_owned())));
+}
+
+#[test]
+fn a_computer_without_stored_choices_only_keeps_carrying_over() {
+    let world = World::new();
+    world.fs.put(FILE, OLD);
+    let _fake = world.start();
+    let told = world.legacy.carried();
+    assert_eq!(told.keys().collect::<Vec<_>>(), ["carryOverIncompleteTodos"]);
+    assert!(marked(&world.written()));
 }
 
 #[derive(Default)]

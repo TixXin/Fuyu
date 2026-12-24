@@ -1,15 +1,14 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Failure};
 use fuyu_system_base::{Bytes, Content};
-use fuyu_system_data::fs::{Contents, Fs, FsV1, Read};
-use fuyu_system_legacy::{Legacy, LegacyV1, Wanted};
+use fuyu_system_data::fs::{Contents, Read};
 use serde_json::{Map, Value};
 
 use crate::book::Book;
 use crate::day;
+use crate::export::{Disk, DiskV1};
 use crate::item::{Color, RepeatKind, Todo, clean_project, priority_from};
 use crate::repeat::Marks;
 use crate::settings::Rules;
@@ -18,9 +17,79 @@ use crate::{Act, DoneShown, Sort, Todos, lock};
 const FILES: [&str; 2] = ["todos.json", "todos.json.bak"];
 const PIECE: u64 = 1 << 20;
 const KEPT_DAYS: [i64; 3] = [90, 180, 365];
-const KEYS: [&str; 2] = ["fuyu-settings", "fuyu-todo-prefs"];
+const KEYS: [&str; 3] = ["fuyu-settings", "fuyu-todo-prefs", "fuyu-save-directory"];
+const RING: [&str; 1] = ["plugins-v3/data/@fuyu/todo-ring/todo-ring.json"];
+const DIGEST: [&str; 1] = ["plugins-v3/data/@fuyu/todo-digest/todo-digest.json"];
+const BOARD: [&str; 4] = ["showIdleTodoCount", "enableTodoReorder", "rotateTodos", "todoRotationSeconds"];
+const PREFS: [&str; 30] = [
+    "showElapsed",
+    "inlineSyntax",
+    "insertPosition",
+    "dayStartHour",
+    "markdownPriority",
+    "markdownElapsed",
+    "markdownProject",
+    "markdownSubtasks",
+    "markdownNote",
+    "archiveRetentionDays",
+    "autoCompleteFromSubtasks",
+    "focusTimerEnabled",
+    "focusTimerMinutes",
+    "timedReminderEnabled",
+    "timedApproachingMinutes",
+    "timedOverdueMinutes",
+    "dueReminderScope",
+    "wrapUpReminderEnabled",
+    "wrapUpReminderTime",
+    "defaultProject",
+    "defaultPriority",
+    "recurrenceHolidayAware",
+    "showWeekSummary",
+    "showCarriedDays",
+    "deadlineReminderEnabled",
+    "deadlineApproachingDays",
+    "deadlineOverdueDays",
+    "approachingAlertLevel",
+    "dueAlertLevel",
+    "overdueAlertLevel",
+];
+const DIGESTS: [(&str, &str); 7] = [
+    ("autoWrite", "digestAuto"),
+    ("autoTime", "digestTime"),
+    ("scope", "digestScope"),
+    ("format", "digestFormat"),
+    ("replace", "digestReplace"),
+    ("writeWhenDone", "digestWhenDone"),
+    ("notify", "digestNotify"),
+];
+const CHOICES: [(&str, &str); 16] = [
+    ("insertPosition", "top bottom"),
+    ("dayStartHour", "0 2 3 4 5 6"),
+    ("archiveRetentionDays", "0 90 180 365"),
+    ("timedApproachingMinutes", "5 10 15 30 60"),
+    ("timedOverdueMinutes", "5 10 15 30 60"),
+    ("dueReminderScope", "off high highMedium all"),
+    ("defaultPriority", "none high medium low"),
+    ("deadlineApproachingDays", "1 2 3 7"),
+    ("deadlineOverdueDays", "1 2 3 7"),
+    ("approachingAlertLevel", "off weak strong"),
+    ("dueAlertLevel", "off weak strong"),
+    ("overdueAlertLevel", "off weak strong"),
+    ("barStyle", "count ring left"),
+    ("ringScope", "today overdue"),
+    ("digestScope", "open openCount all"),
+    ("digestFormat", "list checkbox"),
+];
 
-pub type Keys = BTreeMap<String, String>;
+fuyu_plugin::service! {
+    pub(crate) trait Before as BeforeV1 = "legacy/v1" {
+        async fn home(()) -> Value;
+        async fn settings(Value) -> Value;
+        async fn adopt_settings(Value) -> Value;
+    }
+}
+
+pub type Keys = Value;
 
 pub struct Found {
     pub file: String,
@@ -31,13 +100,13 @@ fn unreadable() -> Failure {
     Failure::new(Failure::BAD_PARAMS, "the old file cannot be understood")
 }
 
-async fn read(fs: &dyn Fs, home: &str) -> Result<Option<String>, Failure> {
+async fn read(fs: &dyn Disk, home: &str, names: &[&str]) -> Result<Option<String>, Failure> {
     let home = home.replace('\\', "/");
     let home = home.trim_end_matches('/');
     if home.is_empty() {
         return Ok(None);
     }
-    for name in FILES {
+    for name in names {
         let path = format!("{home}/{name}");
         let mut bytes = Vec::new();
         loop {
@@ -59,21 +128,92 @@ async fn read(fs: &dyn Fs, home: &str) -> Result<Option<String>, Failure> {
     Ok(None)
 }
 
-async fn ask(legacy: &dyn Legacy) -> Result<Option<(String, Keys)>, Failure> {
-    let Some(home) = legacy.home(Caller::default(), ()).await?.path else {
+async fn ask(legacy: &dyn Before) -> Result<Option<(String, Keys)>, Failure> {
+    let home = legacy.home(Caller::default(), ()).await?;
+    let Some(home) = home["path"].as_str() else {
         return Ok(None);
     };
-    let wanted = Wanted { keys: KEYS.map(str::to_owned).into() };
-    let settings = legacy.settings(Caller::default(), wanted).await?;
-    Ok(settings.complete.then_some((home, settings.values)))
+    let mut settings = legacy.settings(Caller::default(), serde_json::json!({ "keys": KEYS })).await?;
+    Ok((settings["complete"] == true).then(|| (home.to_owned(), settings["values"].take())))
 }
 
-async fn fetch(legacy: Arc<dyn Legacy>, fs: Arc<dyn Fs>) -> Result<Option<Found>, Failure> {
+async fn kept(fs: &dyn Disk, home: &str, name: &[&str]) -> Value {
+    let text = read(fs, home, name).await.ok().flatten().unwrap_or_default();
+    serde_json::from_str(&text).unwrap_or_default()
+}
+
+async fn fetch(legacy: Arc<dyn Before>, fs: Arc<dyn Disk>) -> Result<Option<Found>, Failure> {
     let asked = ask(&*legacy).await.inspect_err(|failure| eprintln!("the old home was not told: {}", failure.code));
     let Ok(Some((home, keys))) = asked else {
         return Ok(None);
     };
-    Ok(read(&*fs, &home).await?.map(|file| Found { file, keys }))
+    let Some(file) = read(&*fs, &home, &FILES).await? else {
+        return Ok(None);
+    };
+    let ring = kept(&*fs, &home, &RING).await;
+    let digest = kept(&*fs, &home, &DIGEST).await;
+    let choices = Value::Object(carried(&keys, &ring, &digest));
+    if let Err(failure) = legacy.adopt_settings(Caller::default(), choices).await {
+        eprintln!("the old settings were not carried over: {}", failure.code);
+        return Ok(None);
+    }
+    Ok(Some(Found { file, keys }))
+}
+
+fn fit(key: &str, value: &Value) -> Option<Value> {
+    if let Some((_, allowed)) = CHOICES.iter().find(|(known, _)| *known == key) {
+        let text = value.as_str().map_or_else(|| value.to_string(), str::to_owned);
+        return allowed.split(' ').any(|one| one == text).then_some(Value::String(text));
+    }
+    let between = |least: f64, most: f64| value.as_f64().map(|number| Value::from(number.clamp(least, most) as i64));
+    match key {
+        "todoRotationSeconds" => between(1.0, 3600.0),
+        "focusTimerMinutes" => between(5.0, 120.0),
+        "wrapUpReminderTime" | "digestTime" => value.as_str().and_then(day::clock).map(|_| value.clone()),
+        "defaultProject" => value.as_str().and_then(clean_project).map(Value::String),
+        _ => (!value.is_null()).then(|| value.clone()),
+    }
+}
+
+fn carried(keys: &Keys, ring: &Value, digest: &Value) -> Map<String, Value> {
+    let prefs = object(keys, "fuyu-todo-prefs");
+    let settings = object(keys, "fuyu-settings");
+    let mut new = Map::new();
+    let mut put = |key: &str, value: &Value| {
+        if let Some(value) = fit(key, value) {
+            new.insert(key.to_owned(), value);
+        }
+    };
+    for key in PREFS {
+        put(key, &prefs[key]);
+    }
+    for key in BOARD {
+        put(key, &settings[key]);
+    }
+    for (before, key) in DIGESTS {
+        put(key, &digest["settings"][before]);
+    }
+    let bar = &ring["settings"];
+    if bar.is_object() && bar["showInBar"] != false {
+        put("barStyle", &Value::from(if bar["barStyle"] == "left" { "left" } else { "ring" }));
+        put("ringScope", &bar["scope"]);
+    }
+    let carry = settings["carryOverIncompleteTodos"].as_bool().unwrap_or(true);
+    new.insert("carryOverIncompleteTodos".to_owned(), Value::Bool(carry));
+    if let Some(folder) = keys["fuyu-save-directory"].as_str() {
+        new.insert("saveDirectory".to_owned(), Value::from(folder));
+    }
+    let lead = prefs["timedReminderLeadMinutes"].as_i64().filter(|lead| [5, 10, 15, 30].contains(lead));
+    if let Some(lead) = lead {
+        let minutes = lead.to_string();
+        for (key, value) in [("timedApproachingMinutes", minutes.as_str()), ("approachingAlertLevel", "strong"), ("dueAlertLevel", "weak")] {
+            new.entry(key).or_insert_with(|| Value::from(value));
+        }
+    }
+    if prefs["deadlineReminder"] == "off" {
+        new.entry("deadlineReminderEnabled").or_insert(Value::Bool(false));
+    }
+    new
 }
 
 fn todo(value: &Value) -> Option<Todo> {
@@ -143,7 +283,7 @@ pub fn parse(text: &str) -> Option<Book> {
 }
 
 fn object(keys: &Keys, key: &str) -> Value {
-    keys.get(key).and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default()
+    keys[key].as_str().and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default()
 }
 
 pub fn take(book: &mut Book, mut old: Book, keys: &Keys, marks: &Marks) {
@@ -201,7 +341,7 @@ impl Todos {
         if lock(&self.core).book.imported {
             return;
         }
-        cx.run(fetch(cx.service::<LegacyV1>(), cx.service::<FsV1>()), Act::OldRead);
+        cx.run(fetch(cx.service::<BeforeV1>(), cx.service::<DiskV1>()), Act::OldRead);
     }
 
     pub(crate) fn old_read(&mut self, found: Result<Option<Found>, Failure>) {

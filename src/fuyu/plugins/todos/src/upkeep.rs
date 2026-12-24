@@ -6,7 +6,6 @@ use fuyu_contracts_planner::todos::{Changed, TodosV1};
 use fuyu_plugin::Cx;
 use fuyu_system_base::timer::{After, At, Cancel, Every, TimerV1};
 use fuyu_system_data::db::DbV1;
-use fuyu_system_data::fs::FsV1;
 
 use crate::item::{self, RepeatKind};
 use crate::remind::{self, Wanted};
@@ -40,7 +39,7 @@ impl Todos {
             return;
         }
         let list = export::document(todos, export::Parts::read(cx), cx, now(cx));
-        let fs = cx.service::<FsV1>();
+        let fs = cx.service::<export::DiskV1>();
         let notes = cx.service::<NotesV1>();
         cx.run(
             async move {

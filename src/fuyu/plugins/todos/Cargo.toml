@@ -41,7 +41,7 @@ commands = [
   { id = "digest", title = { zh = "写入待办摘要", en = "Write to-do digest" } },
 ]
 settings = [
-  { key = "carryOverIncompleteTodos", kind = "toggle", title = { zh = "没做完的带到第二天", en = "Carry unfinished to-dos over" }, default = false },
+  { key = "carryOverIncompleteTodos", kind = "toggle", title = { zh = "没做完的带到第二天", en = "Carry unfinished to-dos over" }, default = true },
   { key = "inlineSyntax", kind = "toggle", title = { zh = "认 #项目 !1 @明天 这类写法", en = "Read #project !1 @tomorrow while typing" }, default = true },
   { key = "insertPosition", kind = "choice", title = { zh = "新待办放在", en = "Put new to-dos at" }, options = [
     { value = "top", zh = "最前面", en = "The top" },
