@@ -1,4 +1,5 @@
 mod antigravity;
+mod antigravity_login;
 mod background;
 mod cached;
 mod cli;

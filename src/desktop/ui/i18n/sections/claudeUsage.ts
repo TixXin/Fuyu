@@ -229,7 +229,7 @@ export const zhCN: ClaudeUsageText = {
   },
   antigravityErrors: {
     noCredentials: "Antigravity 未运行，且未找到本机登录凭据",
-    tokenExpired: "Antigravity 登录已过期，打开 Antigravity 后会自动刷新",
+    tokenExpired: "Antigravity 登录已过期，打开 Antigravity 或在终端运行一次 agy 后会自动刷新",
     loginRequired: "Antigravity 登录状态已失效，请重新登录",
     forbidden: "当前账号无权读取 Antigravity 配额",
     rateLimited: "请求过于频繁，稍后自动重试",
@@ -459,7 +459,7 @@ export const en: ClaudeUsageText = {
   },
   antigravityErrors: {
     noCredentials: "Antigravity isn't running and has no saved login token",
-    tokenExpired: "Antigravity login expired; open Antigravity to refresh it",
+    tokenExpired: "Antigravity login expired; open Antigravity or run agy once in a terminal to refresh it",
     loginRequired: "Antigravity login is no longer valid; sign in again",
     forbidden: "This account may not read Antigravity quota",
     rateLimited: "Rate limited; retrying later",
