@@ -17,7 +17,7 @@ const NOTCH_MS: f64 = 5_000.0;
 
 pub fn page(music: &Music, env: &Env) -> Node {
     if !Music::enabled(env) {
-        return empty(env.t("page.off")).hint(env.t("page.off-hint")).into();
+        return empty(env.t("page.off")).hint(env.t("page.off-hint")).icon("music").into();
     }
     if music.choosing {
         return choosing(music, env).into();
@@ -43,7 +43,7 @@ pub fn page(music: &Music, env: &Env) -> Node {
 fn nothing(music: &Music, env: &Env) -> Node {
     let (title, hint) = if music.sounds.unclear { ("page.unclear", "page.unclear-hint") } else { ("page.empty", "page.empty-hint") };
     let players = button(env.t("players.title")).icon("list-music").on(Act::Choosing(true));
-    empty(env.t(title)).hint(env.t(hint)).action(players).into()
+    empty(env.t(title)).hint(env.t(hint)).icon("music").action(players).into()
 }
 
 fn cover(music: &Music, now: &Now, env: &Env) -> Node {
@@ -111,7 +111,8 @@ fn place(music: &Music, song: &Song, playing: bool, env: &Env) -> Vec<Node> {
     if playing {
         bar = bar.runs(at, now.place.rate);
     }
-    vec![row([Node::from(bar), total.into()]).gap(Size::Xs).into()]
+    let of = text("/").dim().size(Size::S);
+    vec![row([Node::from(bar), of.into(), total.into()]).gap(Size::Xs).into()]
 }
 
 fn choosing(music: &Music, env: &Env) -> Stack {

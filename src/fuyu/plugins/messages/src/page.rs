@@ -31,7 +31,7 @@ pub fn page(plugin: &MessagesPlugin, width: u32, env: &Env) -> Node {
         blocks.push(panel::panel(plugin, env));
     } else if plugin.locked {
         blocks.push(
-            empty(env.t("page.locked"))
+            empty(env.t("page.locked")).icon("lock")
                 .hint(env.t("page.locked-hint"))
                 .into(),
         );
