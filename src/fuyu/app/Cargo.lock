@@ -2086,6 +2086,7 @@ dependencies = [
 name = "fuyu-system-base"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "fuyu-api",
  "serde",
  "serde_json",

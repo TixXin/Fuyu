@@ -1,3 +1,4 @@
+pub mod blob;
 pub mod clock;
 pub mod events;
 pub mod files;
@@ -6,7 +7,9 @@ pub mod main_thread;
 pub mod oneshot;
 pub mod owned;
 pub mod path;
+pub mod place;
 pub mod poll;
+pub mod replace;
 pub mod reply;
 pub mod store;
 pub mod subscription;

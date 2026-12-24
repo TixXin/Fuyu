@@ -7,6 +7,7 @@ license = "MIT"
 repository.workspace = true
 
 [dependencies]
+base64.workspace = true
 fuyu-api.workspace = true
 serde.workspace = true
 serde_json.workspace = true

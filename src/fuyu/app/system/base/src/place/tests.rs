@@ -1,0 +1,85 @@
+use std::{
+    fs,
+    sync::{Arc, Mutex},
+};
+
+use super::*;
+use crate::{Code, test_dir::TestDir, trace::Trace};
+
+fn places(dir: &TestDir) -> (Places, Arc<Mutex<Vec<String>>>) {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let heard = Arc::clone(&seen);
+    let folder = dir.join("data");
+    let places = Places::new(
+        Arc::new(move |plugin: &str| folder.join(plugin)),
+        Arc::new(move |trace: Trace| {
+            assert_eq!(trace.what, What::OutsideFile);
+            heard.lock().unwrap().push(format!("{} {}", trace.plugin, trace.detail));
+        }),
+    );
+    (places, seen)
+}
+
+#[cfg(windows)]
+fn link_dir(at: &Path, to: &Path) {
+    let made = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .args([at, to])
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+}
+
+#[cfg(unix)]
+fn link_dir(at: &Path, to: &Path) {
+    std::os::unix::fs::symlink(to, at).unwrap();
+}
+
+#[test]
+fn only_what_is_outside_the_data_folder_is_written_down() {
+    let dir = TestDir::new("place-outside");
+    let (places, seen) = places(&dir);
+    let other = dir.join("other");
+    fs::create_dir_all(&other).unwrap();
+    let real_other = files::real(&other).unwrap();
+
+    let own = places.reach("a", "notes/x.txt").unwrap();
+    assert!(!own.outside && own.path.ends_with("data/a/notes/x.txt"), "{own:?}");
+    let full = places.reach("a", &to_slash(&own.path)).unwrap();
+    assert!(!full.outside);
+    assert!(seen.lock().unwrap().is_empty());
+
+    let climbed = places.reach("a", "../../other/y").unwrap();
+    assert!(climbed.outside, "{climbed:?}");
+    let theirs = places.reach("a", "../b/z").unwrap();
+    assert!(theirs.outside);
+    link_dir(&dir.join("data").join("a").join("door"), &other);
+    let through = places.reach("a", "door/y").unwrap();
+    assert_eq!((through.outside, &through.path), (true, &real_other.join("y")));
+    let link = places.reach("a", "door").unwrap();
+    assert!(!link.outside, "the link itself is in the folder");
+    let followed = places.follow("a", "door").unwrap();
+    assert_eq!((followed.outside, followed.path), (true, real_other.clone()));
+    assert_eq!(
+        seen.lock().unwrap().last().unwrap(),
+        &format!("a {}", to_slash(&real_other))
+    );
+    assert_eq!(seen.lock().unwrap().len(), 4);
+
+    assert!(!places.reach("", &to_slash(&other)).unwrap().outside);
+    assert_eq!(seen.lock().unwrap().len(), 4);
+}
+
+#[test]
+fn a_path_that_means_nothing_is_refused() {
+    let dir = TestDir::new("place-bad");
+    let (places, _) = places(&dir);
+    for (owner, path) in [("a", ""), ("a", "x\0y"), ("", "relative")] {
+        assert_eq!(places.reach(owner, path).unwrap_err().code, Code::Invalid, "{path:?}");
+    }
+    if cfg!(windows) {
+        for path in ["/no/drive", "C:drive-relative"] {
+            assert_eq!(places.reach("a", path).unwrap_err().code, Code::Invalid, "{path}");
+        }
+    }
+}

@@ -1,4 +1,4 @@
-use std::thread;
+use std::{sync::mpsc, thread, time::Duration};
 
 use fuyu_system_base::{BoxFuture, Caller, Failure};
 
@@ -32,6 +32,25 @@ pub fn in_background<'a, T: Send + 'static>(
     })
 }
 
+pub fn within_time<'a, T: Send + 'static>(
+    budget: Duration,
+    work: impl FnOnce() -> Result<T> + Send + 'static,
+) -> BoxFuture<'a, std::result::Result<T, Failure>> {
+    in_background(move || {
+        let (give, take) = mpsc::channel();
+        thread::Builder::new()
+            .name("fuyu-work".into())
+            .spawn(move || give.send(work()))
+            .map_err(|error| Error::failed(error.to_string()))?;
+        take.recv_timeout(budget).unwrap_or_else(|error| {
+            Err(match error {
+                mpsc::RecvTimeoutError::Timeout => Error::timeout("the call took too long"),
+                mpsc::RecvTimeoutError::Disconnected => Error::failed("the call did not finish"),
+            })
+        })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -54,6 +73,17 @@ mod tests {
             ("busy", "full")
         );
         assert_eq!(owner(&Caller::default()), "");
+    }
+
+    #[test]
+    fn work_that_takes_too_long_is_given_up_on() {
+        let slow = oneshot::wait(within_time(Duration::from_millis(20), || {
+            thread::sleep(Duration::from_secs(2));
+            Ok(())
+        }));
+        assert_eq!(slow.err().map(|failure| failure.code), Some("timeout".into()));
+        let quick = oneshot::wait(within_time(Duration::from_secs(10), || Ok(7)));
+        assert_eq!(quick.ok(), Some(7));
     }
 
     #[test]
