@@ -1,0 +1,80 @@
+use crate::open::focus::{
+    CARD_HOVER_MAX_MS, CLICK_WINDOW_MS, FocusMove, Pointer, card_stays, opened_by_click,
+};
+
+const INSIDE: Pointer = Pointer {
+    expanded: true,
+    hovering: true,
+    editing: false,
+    selecting: false,
+    blocked: false,
+};
+const OUTSIDE: Pointer = Pointer {
+    hovering: false,
+    ..INSIDE
+};
+const BAR: Pointer = Pointer {
+    expanded: false,
+    ..INSIDE
+};
+const BAR_LEFT: Pointer = Pointer {
+    expanded: false,
+    ..OUTSIDE
+};
+
+#[test]
+fn the_panel_and_the_bar_under_the_pointer_take_the_focus() {
+    assert_eq!(INSIDE.focus(), FocusMove::Take);
+    assert_eq!(BAR.focus(), FocusMove::Take);
+}
+
+#[test]
+fn leaving_hands_the_focus_back() {
+    assert_eq!(OUTSIDE.focus(), FocusMove::Release);
+    assert_eq!(BAR_LEFT.focus(), FocusMove::Release);
+}
+
+#[test]
+fn a_draft_or_a_selection_keeps_the_focus_while_the_panel_stays_open() {
+    for (editing, selecting) in [(true, false), (false, true)] {
+        let open = Pointer {
+            editing,
+            selecting,
+            ..OUTSIDE
+        };
+        assert_eq!(open.focus(), FocusMove::Keep);
+        let closed = Pointer {
+            expanded: false,
+            ..open
+        };
+        assert_eq!(closed.focus(), FocusMove::Release);
+    }
+}
+
+#[test]
+fn a_blocked_island_never_takes_the_focus_but_still_lets_it_go() {
+    let blocked = |pointer| Pointer {
+        blocked: true,
+        ..pointer
+    };
+    assert_eq!(blocked(INSIDE).focus(), FocusMove::Keep);
+    assert_eq!(blocked(OUTSIDE).focus(), FocusMove::Release);
+    assert_eq!(blocked(BAR).focus(), FocusMove::Release);
+}
+
+#[test]
+fn only_an_open_right_after_a_press_on_the_island_counts_as_a_click() {
+    assert!(!opened_by_click(None, 5_000.0));
+    assert!(opened_by_click(Some(4_900.0), 5_000.0));
+    assert!(opened_by_click(Some(5_000.0 - CLICK_WINDOW_MS), 5_000.0));
+    assert!(!opened_by_click(Some(4_999.0 - CLICK_WINDOW_MS), 5_000.0));
+    assert!(!opened_by_click(Some(5_100.0), 5_000.0));
+}
+
+#[test]
+fn hovering_holds_a_card_that_opened_by_itself_for_a_limited_time() {
+    assert!(card_stays(true, 1_000.0, 2_000.0));
+    assert!(!card_stays(false, 1_000.0, 2_000.0));
+    assert!(card_stays(true, 0.0, CARD_HOVER_MAX_MS - 1.0));
+    assert!(!card_stays(true, 0.0, CARD_HOVER_MAX_MS));
+}
