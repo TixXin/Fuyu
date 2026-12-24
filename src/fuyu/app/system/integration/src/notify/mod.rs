@@ -5,12 +5,16 @@ mod others;
 mod service;
 mod watchers;
 
+#[cfg(windows)]
+mod win;
+
 use std::sync::{Arc, Mutex, TryLockError};
 
 use app_system_base::{
     Error, Result,
     contract::Out,
     flow::{Flow, hold},
+    main_thread::MainThread,
     subscription::Subscription,
     trace::{Tracer, What, record},
 };
@@ -47,6 +51,11 @@ impl Notifications {
             asking: Mutex::new(()),
             tracer,
         }
+    }
+
+    #[cfg(windows)]
+    pub fn system(main: MainThread, tracer: Tracer) -> Self {
+        Self::new(Some(Arc::new(win::System::new(main))), None, tracer)
     }
 
     pub fn access(&self) -> Result<Allowed> {
