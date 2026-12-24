@@ -1,0 +1,443 @@
+pub mod alerts;
+pub mod antigravity;
+pub mod claude;
+pub mod codex;
+pub mod host;
+pub mod http;
+pub mod pace;
+pub mod page;
+pub mod parse;
+pub mod show;
+
+use std::sync::{Arc, Mutex, PoisonError};
+
+use fuyu_contracts_ai::usage::{Account, AgentUsage, AgentUsageV1, Ask, Report, Usage};
+use fuyu_plugin::{
+    Closed, Cx, Env, Failure, Handle, Node, Plugin, Surface, Texts,
+    api::{BoxFuture, Caller},
+    view::{Banner, Level, Tone, Trail, button},
+};
+use fuyu_system_base::timer::{Due, Every, TimerV1};
+use fuyu_system_data::fs::FsV1;
+use fuyu_system_integration::shell::{Open, ShellIntegrationV1};
+use fuyu_system_machine::process::ProcessV1;
+use fuyu_system_net::net::NetV1;
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    alerts::{Alert, Kind},
+    host::{Facts, Host},
+    pace::MINUTE,
+};
+
+const TICK: &str = "tick";
+const TICK_MS: u64 = 30_000;
+const FACTS_TTL: i64 = 10 * MINUTE;
+const FACTS_FLOOR: i64 = MINUTE / 6;
+const BAR: &str = "bar";
+const BANNER: &str = "alert";
+const PAGES: [&str; 2] = [
+    "https://clau.de/reset",
+    "https://chatgpt.com/codex/settings/usage",
+];
+
+#[derive(Serialize, Deserialize)]
+pub enum Act {
+    Refresh,
+    Redeem(String),
+    Dismiss,
+    #[serde(skip)]
+    Due(Due),
+    #[serde(skip)]
+    Facts(Box<Facts>),
+    #[serde(skip)]
+    Claude(Box<claude::State>),
+    #[serde(skip)]
+    Codex(Box<codex::State>),
+    #[serde(skip)]
+    Antigravity(Box<antigravity::State>),
+}
+
+#[derive(Default, Clone, Copy)]
+struct Marks {
+    claude: bool,
+    codex: bool,
+    antigravity: bool,
+}
+
+impl Marks {
+    fn any(self) -> bool {
+        self.claude || self.codex || self.antigravity
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Limits {
+    claude: claude::State,
+    codex: codex::State,
+    antigravity: antigravity::State,
+    watch: alerts::Watch,
+    #[serde(skip)]
+    facts: Option<(i64, Facts)>,
+    #[serde(skip)]
+    gathering: bool,
+    #[serde(skip)]
+    busy: Marks,
+    #[serde(skip)]
+    asked: bool,
+    #[serde(skip)]
+    trail: Option<Trail>,
+    #[serde(skip)]
+    told: Vec<String>,
+    #[serde(skip)]
+    report: Arc<Mutex<Report>>,
+}
+
+struct Server {
+    report: Arc<Mutex<Report>>,
+    handle: Handle<Act>,
+}
+
+impl AgentUsage for Server {
+    fn usage(&self, _caller: Caller, ask: Ask) -> BoxFuture<'_, Result<Report, Failure>> {
+        if ask.refresh {
+            self.handle.post(Act::Refresh);
+        }
+        let report = self
+            .report
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        Box::pin(async move { Ok(report) })
+    }
+}
+
+fn now(env: &Env) -> i64 {
+    i64::try_from(env.now_ms()).unwrap_or(i64::MAX)
+}
+
+fn host(cx: &Cx<Act>) -> Host {
+    Host {
+        fs: cx.service::<FsV1>(),
+        net: cx.service::<NetV1>(),
+        process: cx.service::<ProcessV1>(),
+    }
+}
+
+impl Limits {
+    pub fn report(&self) -> Report {
+        self.report
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    fn accounts(&self, env: &Env) -> Vec<(&'static str, &Usage)> {
+        [
+            ("claudeCode", "claude", &self.claude.usage),
+            ("codex", "codex", &self.codex.usage),
+            ("antigravity", "antigravity", &self.antigravity.usage),
+        ]
+        .into_iter()
+        .filter(|(_, setting, _)| env.setting::<bool>(setting))
+        .filter_map(|(id, _, usage)| Some((id, usage.as_ref()?)))
+        .collect()
+    }
+
+    fn refresh(&mut self, cx: &mut Cx<Act>, asked: bool) {
+        self.asked |= asked;
+        let keep = if asked { FACTS_FLOOR } else { FACTS_TTL };
+        if self
+            .facts
+            .as_ref()
+            .is_some_and(|(at, _)| now(cx) - at < keep)
+        {
+            self.read(cx);
+        } else if !self.gathering {
+            self.gathering = true;
+            let gathered = host::gather(host(cx), cx.system() == "macos", cx.data_dir().to_owned());
+            cx.run(gathered, |facts| Act::Facts(Box::new(facts)));
+        }
+    }
+
+    fn read(&mut self, cx: &mut Cx<Act>) {
+        let Some((_, facts)) = self.facts.clone() else {
+            return;
+        };
+        let manual = std::mem::take(&mut self.asked);
+        let now = now(cx);
+        if !cx.setting::<bool>("claude") {
+            self.claude.usage = None;
+        } else if !self.busy.claude {
+            self.busy.claude = true;
+            let minutes = cx.setting::<f64>("intervalMinutes");
+            let minutes = if minutes >= 5.0 {
+                minutes.min(120.0)
+            } else {
+                5.0
+            };
+            let options = claude::Options {
+                dir_setting: cx.setting("claudeDir"),
+                proxy_setting: cx.setting("proxy"),
+                ask_when_stale: cx.setting("askWhenStale"),
+                ask_anthropic: cx.setting("askAnthropic"),
+                interval_ms: (minutes * 60_000.0) as i64,
+                manual,
+                now,
+            };
+            let read = claude::read(host(cx), facts.clone(), options, self.claude.clone());
+            cx.run(read, |state| Act::Claude(Box::new(state)));
+        }
+        if !cx.setting::<bool>("codex") {
+            self.codex.usage = None;
+        } else if !self.busy.codex {
+            self.busy.codex = true;
+            let options = codex::Options {
+                dir_setting: cx.setting("codexDir"),
+                official: cx.setting("codexOfficial"),
+                manual,
+                now,
+            };
+            let read = codex::read(host(cx), facts.clone(), options, self.codex.clone());
+            cx.run(read, |state| Act::Codex(Box::new(state)));
+        }
+        if !cx.setting::<bool>("antigravity") {
+            self.antigravity.usage = None;
+        } else if !self.busy.antigravity {
+            self.busy.antigravity = true;
+            let options = antigravity::Options {
+                dir_setting: cx.setting("geminiDir"),
+                proxy_setting: cx.setting("proxy"),
+                manual,
+                now,
+            };
+            let read = antigravity::read(host(cx), facts, options, self.antigravity.clone());
+            cx.run(read, |state| Act::Antigravity(Box::new(state)));
+        }
+    }
+
+    fn week(&mut self, cx: &mut Cx<Act>) {
+        let Some((_, facts)) = self.facts.clone() else {
+            self.busy.antigravity = false;
+            return;
+        };
+        let options = antigravity::Options {
+            dir_setting: cx.setting("geminiDir"),
+            proxy_setting: cx.setting("proxy"),
+            manual: false,
+            now: now(cx),
+        };
+        let asked = antigravity::week(host(cx), facts, options, self.antigravity.clone());
+        cx.run(asked, |state| Act::Antigravity(Box::new(state)));
+    }
+
+    fn text(env: &Env, alert: &Alert) -> String {
+        let agent = show::short_name(&alert.agent);
+        let span = show::span(env, &alert.window);
+        match alert.kind {
+            Kind::Low(percent) => env.tf(
+                "alert.low",
+                &[("agent", &agent), ("span", &span), ("percent", &percent)],
+            ),
+            Kind::Reset => env.tf("alert.reset", &[("agent", &agent), ("span", &span)]),
+            Kind::Expiring(left) => {
+                let minutes = ((left + 59_999) / 60_000).max(1);
+                let hours = (minutes + 59) / 60;
+                let (key, count) = if minutes < 60 {
+                    ("alert.expiringMinutes", minutes)
+                } else if hours < 48 {
+                    ("alert.expiringHours", hours)
+                } else {
+                    ("alert.expiringDays", (hours + 23) / 24)
+                };
+                env.tf(key, &[("agent", &agent), ("count", &count)])
+            }
+        }
+    }
+
+    fn alert(&mut self, cx: &mut Cx<Act>) {
+        let now = now(cx);
+        let percent = cx.setting::<u32>("alertPercent");
+        let shown: Vec<(&str, Usage)> = self
+            .accounts(cx)
+            .into_iter()
+            .map(|(id, usage)| (id, show::live(usage, now)))
+            .collect();
+        let usages: Vec<(&str, &Usage)> = shown.iter().map(|(id, usage)| (*id, usage)).collect();
+        let mut alerts = self.watch.check(&usages, percent, now);
+        for (id, usage) in &usages {
+            alerts.extend(self.watch.expiring(id, &usage.reset_credits, now));
+        }
+        if alerts.is_empty() {
+            return;
+        }
+        let low = alerts
+            .iter()
+            .any(|alert| matches!(alert.kind, Kind::Low(_)));
+        self.told
+            .extend(alerts.iter().map(|alert| Self::text(cx, alert)));
+        let excess = self.told.len().saturating_sub(5);
+        self.told.drain(..excess);
+        let mut lines = self.told.iter().rev();
+        let title = lines.next().cloned().unwrap_or_default();
+        let banner = Banner {
+            title,
+            body: lines.cloned().collect::<Vec<_>>().join("\n"),
+            tone: if low { Tone::Warn } else { Tone::Good },
+            level: Level::Active,
+            buttons: vec![button(cx.t("alert.open")).on(Act::Dismiss)],
+            ..Banner::default()
+        };
+        cx.banner(BANNER, &banner);
+    }
+
+    fn publish(&mut self, cx: &mut Cx<Act>) {
+        let now = now(cx);
+        let accounts = self
+            .accounts(cx)
+            .into_iter()
+            .map(|(id, usage)| Account {
+                id: id.to_owned(),
+                usage: show::live(usage, now),
+            })
+            .collect();
+        let report = Report { accounts };
+        let changed = {
+            let mut held = self.report.lock().unwrap_or_else(PoisonError::into_inner);
+            let changed = *held != report;
+            held.clone_from(&report);
+            changed
+        };
+        if changed {
+            cx.publish(AgentUsageV1::report(), &report);
+        }
+        let trail = show::bar(cx, &self.accounts(cx), now);
+        if trail != self.trail {
+            match &trail {
+                Some(trail) => cx.trail(BAR, trail),
+                None => cx.hide_trail(BAR),
+            }
+            self.trail = trail;
+        }
+    }
+
+    fn settled(&mut self, cx: &mut Cx<Act>) {
+        self.alert(cx);
+        self.publish(cx);
+    }
+}
+
+impl Plugin for Limits {
+    type Act = Act;
+
+    const TEXT: Texts = Texts {
+        zh: include_str!("../text/zh.toml"),
+        en: include_str!("../text/en.toml"),
+    };
+
+    fn view(&self, _surface: &Surface, env: &Env) -> Node {
+        page::page(
+            env,
+            &self.accounts(env),
+            self.gathering || self.busy.any(),
+            now(env),
+        )
+    }
+
+    fn start(&mut self, cx: &mut Cx<Act>) {
+        cx.provide::<AgentUsageV1>(Arc::new(Server {
+            report: Arc::clone(&self.report),
+            handle: cx.handle(),
+        }));
+        cx.watch(TimerV1::due(), (), Act::Due);
+        let timer = cx.service::<TimerV1>();
+        cx.send(async move {
+            timer
+                .every(
+                    Caller::default(),
+                    Every {
+                        id: TICK.to_owned(),
+                        millis: TICK_MS,
+                    },
+                )
+                .await
+        });
+        self.publish(cx);
+        self.refresh(cx, false);
+    }
+
+    fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+        match act {
+            Act::Due(due) => {
+                if due.id == TICK {
+                    self.publish(cx);
+                    self.refresh(cx, false);
+                }
+            }
+            Act::Refresh => self.refresh(cx, true),
+            Act::Redeem(account) => {
+                let credits = self.accounts(cx).into_iter().find(|(id, _)| *id == account);
+                let url = credits.and_then(|(_, usage)| {
+                    usage
+                        .reset_credits
+                        .iter()
+                        .find_map(|credit| credit.redeem_url.clone())
+                });
+                if let Some(target) = url.filter(|url| PAGES.contains(&url.as_str())) {
+                    let shell = cx.service::<ShellIntegrationV1>();
+                    cx.send(async move { shell.open(Caller::default(), Open { target }).await });
+                }
+            }
+            Act::Dismiss => {
+                self.told.clear();
+                cx.hide_banner(BANNER);
+            }
+            Act::Facts(facts) => {
+                self.gathering = false;
+                self.facts = Some((now(cx), *facts));
+                self.read(cx);
+            }
+            Act::Claude(state) => {
+                self.busy.claude = false;
+                self.claude = *state;
+                self.settled(cx);
+            }
+            Act::Codex(state) => {
+                self.busy.codex = false;
+                self.codex = *state;
+                self.settled(cx);
+            }
+            Act::Antigravity(state) => {
+                let week = state.week_wanted;
+                self.antigravity = *state;
+                if week {
+                    self.week(cx);
+                } else {
+                    self.busy.antigravity = false;
+                }
+                self.settled(cx);
+            }
+        }
+    }
+
+    fn visible(&mut self, _surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
+        if visible {
+            self.refresh(cx, false);
+        }
+    }
+
+    fn banner_closed(&mut self, id: &str, why: Closed, _cx: &mut Cx<Act>) {
+        if id == BANNER && why != Closed::Withdrawn {
+            self.told.clear();
+        }
+    }
+
+    fn settings_changed(&mut self, cx: &mut Cx<Act>) {
+        self.facts = None;
+        self.publish(cx);
+        self.refresh(cx, false);
+    }
+}
+
+fuyu_plugin::export!(Limits);

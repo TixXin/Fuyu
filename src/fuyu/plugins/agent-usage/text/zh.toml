@@ -1,0 +1,87 @@
+[page]
+title = "AI 额度"
+refresh = "刷新"
+empty = "还没有用量"
+emptyHint = "本机用过 Claude Code、Codex 或 Antigravity 后，这里会显示它们的额度"
+allOff = "三家都关着，到插件设置里打开"
+loading = "正在读取"
+expired = "已过期"
+used = "{percent}%"
+left = "剩 {percent}%"
+resetsSoon = "即将重置"
+resetsDays = "{days} 天后重置"
+resetsHours = "{hours} 小时后重置"
+resetsMinutes = "{minutes} 分钟后重置"
+updated = "{ago}更新 · {source}"
+stale = "可能已过时：{ago}更新 · {source}"
+credits = "免费重置卡 {count} 张"
+redeem = "去使用"
+
+[ago]
+now = "刚刚"
+minutes = "{count} 分钟前"
+hours = "{count} 小时前"
+days = "{count} 天前"
+
+[window]
+fiveHour = "5 小时"
+sevenDay = "7 天"
+day = "每日"
+month = "本月"
+gemini = "Gemini"
+others = "Claude / GPT"
+
+[source]
+hud = "来自 claude-hud"
+claudeDesktop = "来自 Claude 桌面应用"
+api = "来自 Anthropic"
+magpie = "来自 magpie"
+codex = "来自 Codex"
+antigravity = "来自 Antigravity 本地服务"
+antigravityCloud = "来自 Antigravity 云端"
+
+[reason]
+hud = "claude-hud 只在终端里的 Claude Code 刷新状态栏时写这份快照，用一下 Claude Code 就会更新"
+codex = "Codex 跑完一轮才会写入新的额度"
+claudeDesktop = "一天没点开它的菜单栏（托盘）图标就会停更，点一次恢复；想一直最新，在终端运行 claude auth login"
+
+[claude]
+noCredentials = "Claude Code 命令行还没登录，在终端运行 claude auth login（桌面应用的登录不能共用）"
+tokenExpired = "登录已过期，打开 Claude Code 以刷新登录"
+loginRequired = "需要在 Claude Code 里重新登录"
+forbidden = "当前登录无权读取用量，可尝试在 Claude Code 里重新登录"
+rateLimited = "请求过于频繁，稍后自动重试"
+noProxy = "没有代理：请开系统代理或设 HTTPS_PROXY"
+network = "无法通过代理连接 Anthropic"
+http = "Anthropic 返回了错误"
+invalidResponse = "无法识别 Anthropic 返回的用量"
+endpointChanged = "接口失效"
+
+[antigravity]
+noCredentials = "Antigravity 未运行，且未找到本机登录凭据"
+tokenExpired = "Antigravity 登录已过期，打开 Antigravity 或在终端运行一次 agy 后会自动刷新"
+loginRequired = "Antigravity 登录状态已失效，请重新登录"
+forbidden = "当前账号无权读取 Antigravity 配额"
+rateLimited = "请求过于频繁，稍后自动重试"
+noProxy = "没有代理"
+network = "无法连接 Antigravity 配额服务"
+http = "Antigravity 配额服务返回了错误"
+invalidResponse = "接口失效（无法识别 Antigravity 返回的配额格式）"
+endpointChanged = "接口失效（Antigravity 的内部配额接口可能已随版本变更）"
+
+[alert]
+low = "{agent} {span}额度已用 {percent}%"
+reset = "{agent} {span}额度已刷新"
+expiringMinutes = "{agent} 免费重置卡 {count} 分钟后到期"
+expiringHours = "{agent} 免费重置卡 {count} 小时后到期"
+expiringDays = "{agent} 免费重置卡 {count} 天后到期"
+open = "知道了"
+
+[span]
+fiveHour = "5 小时"
+sevenDay = "7 天"
+3p5h = "第三方 5 小时"
+3p7d = "第三方 7 天"
+
+[trail]
+name = "{agent} {span}额度{value}"

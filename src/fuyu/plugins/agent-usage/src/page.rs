@@ -1,0 +1,231 @@
+use fuyu_contracts_ai::usage::{Problem, Source, Usage, Window};
+use fuyu_plugin::{
+    Env, Node,
+    view::{Button, Stack, Tone, badge, button, column, empty, progress, row, text},
+};
+
+use crate::{Act, alerts::stale, show};
+
+fn source(env: &Env, source: Source) -> &str {
+    env.t(match source {
+        Source::Hud => "source.hud",
+        Source::ClaudeDesktop => "source.claudeDesktop",
+        Source::Api => "source.api",
+        Source::Magpie => "source.magpie",
+        Source::Codex => "source.codex",
+        Source::Antigravity => "source.antigravity",
+        Source::AntigravityCloud => "source.antigravityCloud",
+    })
+}
+
+fn reason(env: &Env, source: Source) -> Option<&str> {
+    match source {
+        Source::Hud => Some(env.t("reason.hud")),
+        Source::Codex => Some(env.t("reason.codex")),
+        Source::ClaudeDesktop => Some(env.t("reason.claudeDesktop")),
+        _ => None,
+    }
+}
+
+fn problem(env: &Env, account: &str, problem: Problem) -> String {
+    let group = if account == "antigravity" {
+        "antigravity"
+    } else {
+        "claude"
+    };
+    let key = match problem {
+        Problem::NoCredentials => "noCredentials",
+        Problem::TokenExpired => "tokenExpired",
+        Problem::LoginRequired => "loginRequired",
+        Problem::Forbidden => "forbidden",
+        Problem::RateLimited => "rateLimited",
+        Problem::NoProxy => "noProxy",
+        Problem::Network => "network",
+        Problem::Http => "http",
+        Problem::InvalidResponse => "invalidResponse",
+        Problem::EndpointChanged => "endpointChanged",
+    };
+    env.t(&format!("{group}.{key}")).to_owned()
+}
+
+fn label(env: &Env, window: &Window, fallback: &str) -> String {
+    match window.name.as_str() {
+        "" => env.t(fallback).to_owned(),
+        "day" => env.t("window.day").to_owned(),
+        "month" => env.t("window.month").to_owned(),
+        "gemini5h" | "3p5h" => env.t("window.fiveHour").to_owned(),
+        "gemini7d" | "3p7d" => env.t("window.sevenDay").to_owned(),
+        name => name.to_owned(),
+    }
+}
+
+fn line(env: &Env, title: String, window: &Window, old: bool, now: i64) -> Node {
+    let mut right = show::percent(env, window.used);
+    if let Some(at) = window.resets_at_ms {
+        right = format!("{right} · {}", show::resets(env, at, now));
+    }
+    let bar = progress(format!("{title} {right}"), show::amount(env, window.used))
+        .tone(show::tone(window.used, old));
+    column([
+        Node::from(row([
+            Node::from(text(title).grow()),
+            text(right).dim().into(),
+        ])),
+        bar.into(),
+    ])
+    .into()
+}
+
+fn lines(env: &Env, account: &str, usage: &Usage, now: i64) -> Vec<Node> {
+    let old = stale(usage, now);
+    let windows: Vec<(&Window, &str)> = usage
+        .five_hour
+        .iter()
+        .map(|window| (window, "window.fiveHour"))
+        .chain(
+            usage
+                .seven_day
+                .iter()
+                .map(|window| (window, "window.sevenDay")),
+        )
+        .chain(
+            usage
+                .models
+                .iter()
+                .map(|window| (window, "window.sevenDay")),
+        )
+        .collect();
+    let grouped = [
+        ("window.gemini", ["gemini7d", "gemini5h"]),
+        ("window.others", ["3p7d", "3p5h"]),
+    ];
+    let known = |name: &str| grouped.iter().any(|(_, names)| names.contains(&name));
+    if account != "antigravity"
+        || windows.is_empty()
+        || !windows.iter().all(|(window, _)| known(&window.name))
+    {
+        return windows
+            .into_iter()
+            .map(|(window, fallback)| line(env, label(env, window, fallback), window, old, now))
+            .collect();
+    }
+    let mut found = Vec::new();
+    for (title, names) in grouped {
+        let rows: Vec<Node> = names
+            .iter()
+            .filter_map(|name| windows.iter().find(|(window, _)| window.name == *name))
+            .map(|(window, fallback)| line(env, label(env, window, fallback), window, old, now))
+            .collect();
+        if !rows.is_empty() {
+            found.push(text(env.t(title)).bold().into());
+            found.extend(rows);
+        }
+    }
+    found
+}
+
+fn card(env: &Env, account: &str, given: &Usage, now: i64) -> Stack {
+    let usage = show::live(given, now);
+    let mut heading: Vec<Node> = vec![text(show::name(account)).bold().grow().into()];
+    heading.extend(usage.plan.clone().map(|plan| badge(plan).into()));
+    let mut body: Vec<Node> = vec![row(heading).into()];
+    let rows = lines(env, account, &usage, now);
+    let had = given.five_hour.is_some() || given.seven_day.is_some() || !given.models.is_empty();
+    if rows.is_empty() && had {
+        body.push(text(env.t("page.expired")).dim().into());
+    }
+    let numbered = !rows.is_empty();
+    body.extend(rows);
+    let desktop_only =
+        usage.source == Source::ClaudeDesktop && usage.problem == Some(Problem::NoCredentials);
+    if let Some(found) = usage.problem.filter(|_| !desktop_only) {
+        body.push(
+            text(problem(env, account, found))
+                .tone(Tone::Warn)
+                .lines(3)
+                .into(),
+        );
+    }
+    if let Some(updated) = usage.updated_ms.filter(|_| had) {
+        let old = stale(&usage, now);
+        let key = if old { "page.stale" } else { "page.updated" };
+        let ago = show::ago(env, updated, now);
+        body.push(
+            text(env.tf(
+                key,
+                &[("ago", &ago), ("source", &source(env, usage.source))],
+            ))
+            .dim()
+            .lines(2)
+            .into(),
+        );
+        if let Some(why) = reason(env, usage.source)
+            .filter(|_| (old || !numbered) && (usage.problem.is_none() || desktop_only))
+        {
+            body.push(text(why).dim().lines(3).into());
+        }
+    }
+    let held: u32 = usage
+        .reset_credits
+        .iter()
+        .map(|credit| credit.remaining)
+        .sum();
+    if held > 0 {
+        let mut credits: Vec<Node> = vec![
+            text(env.tf("page.credits", &[("count", &held)]))
+                .grow()
+                .into(),
+        ];
+        if usage
+            .reset_credits
+            .iter()
+            .any(|credit| credit.redeem_url.is_some())
+        {
+            credits.push(
+                button(env.t("page.redeem"))
+                    .on(Act::Redeem(account.to_owned()))
+                    .ghost()
+                    .into(),
+            );
+        }
+        body.push(row(credits).into());
+    }
+    column(body).key(account).card()
+}
+
+pub fn page(env: &Env, accounts: &[(&str, &Usage)], reading: bool, now: i64) -> Node {
+    let watched = ["claude", "codex", "antigravity"]
+        .iter()
+        .any(|key| env.setting::<bool>(key));
+    let refresh = Button::icon_only("refresh", env.t("page.refresh"))
+        .on(Act::Refresh)
+        .busy(reading)
+        .ghost();
+    let mut body: Vec<Node> = vec![
+        row([
+            Node::from(text(env.t("page.title")).bold().grow()),
+            refresh.into(),
+        ])
+        .into(),
+    ];
+    if accounts.is_empty() {
+        let title = if reading {
+            "page.loading"
+        } else {
+            "page.empty"
+        };
+        let hint = if watched {
+            "page.emptyHint"
+        } else {
+            "page.allOff"
+        };
+        body.push(empty(env.t(title)).hint(env.t(hint)).into());
+    } else {
+        body.extend(
+            accounts
+                .iter()
+                .map(|(id, usage)| card(env, id, usage, now).into()),
+        );
+    }
+    column(body).padded().into()
+}

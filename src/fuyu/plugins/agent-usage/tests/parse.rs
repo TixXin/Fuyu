@@ -1,0 +1,115 @@
+mod support;
+
+use agent_usage::claude::magpie::loopback;
+use agent_usage::codex::account::base_url;
+use agent_usage::codex::local::tail;
+use agent_usage::host::{mac_proxy, proxy_url, windows_proxy};
+use agent_usage::parse::iso_ms;
+use serde_json::json;
+use support::{Stage, program};
+
+#[test]
+fn only_this_computer_counts_as_a_local_gateway() {
+    for url in [
+        "http://127.0.0.1:8317",
+        "https://localhost/",
+        "http://[::1]:1/x",
+    ] {
+        assert!(loopback(url), "{url}");
+    }
+    for url in [
+        "http://127.0.0.1.example.com",
+        "http://127.0.0.1@example.com",
+        "http://localhost:80@example.com",
+        "http://10.0.0.1",
+        "ftp://127.0.0.1",
+        "http://[::1",
+    ] {
+        assert!(!loopback(url), "{url}");
+    }
+}
+
+#[test]
+fn the_codex_address_never_sends_the_login_over_plain_http_to_another_computer() {
+    let default = "https://chatgpt.com/backend-api";
+    assert_eq!(base_url(""), default);
+    assert_eq!(
+        base_url("chatgpt_base_url = \"https://proxy.example/api/\" # note"),
+        "https://proxy.example/api"
+    );
+    assert_eq!(
+        base_url("chatgpt_base_url = 'http://127.0.0.1:9/api'"),
+        "http://127.0.0.1:9/api"
+    );
+    assert_eq!(
+        base_url("chatgpt_base_url = \"http://example.com/api\""),
+        default
+    );
+    assert_eq!(
+        base_url("[profiles.x]\nchatgpt_base_url = \"https://other.example\""),
+        default
+    );
+}
+
+#[test]
+fn proxies_are_read_the_way_the_system_prints_them() {
+    let many = "    ProxyEnable    REG_DWORD    0x1\r\n    ProxyServer    REG_SZ    http=a:1;https=b:2\r\n";
+    assert_eq!(windows_proxy(many).as_deref(), Some("http://b:2"));
+    assert_eq!(windows_proxy("    ProxyServer    REG_SZ    a:1\r\n"), None);
+    let mac = "<dictionary> {\n  HTTPSEnable : 1\n  HTTPSPort : 7890\n  HTTPSProxy : 127.0.0.1\n}";
+    assert_eq!(mac_proxy(mac).as_deref(), Some("http://127.0.0.1:7890"));
+    assert_eq!(proxy_url("socks5://a:1"), None);
+    assert_eq!(
+        proxy_url(" 127.0.0.1:7890/ ").as_deref(),
+        Some("http://127.0.0.1:7890")
+    );
+}
+
+#[test]
+fn times_with_offsets_and_fractions_are_read() {
+    assert_eq!(iso_ms("2027-01-15T08:00:00Z"), Some(1_800_000_000_000));
+    assert_eq!(
+        iso_ms("2027-01-15T16:00:00.5+08:00"),
+        Some(1_800_000_000_500)
+    );
+    assert_eq!(iso_ms("soon"), None);
+}
+
+#[test]
+fn a_cut_session_record_is_skipped_and_a_long_window_is_a_month() {
+    let line = json!({ "payload": { "type": "token_count", "rate_limits": { "primary": { "used_percent": 130, "window_minutes": 43200 } } } });
+    let text = format!("half of a li\n{line}\nnot json token_count\n");
+    let usage = tail(&text, true).expect("usage");
+    assert_eq!(
+        (usage.models[0].name.as_str(), usage.models[0].used),
+        ("month", 100.0)
+    );
+}
+
+#[test]
+fn a_daemon_file_left_by_a_dead_server_is_ignored() {
+    let file = |pid: u32, port: u16| {
+        json!({ "pid": pid, "httpPort": port, "csrfToken": "FAKE" }).to_string()
+    };
+    let stage = Stage::new()
+        .set("claude", false)
+        .set("codex", false)
+        .file("C:/home/.gemini/antigravity/daemon/old.json", file(1, 4001))
+        .file(
+            "C:/home/.gemini/antigravity-cli/daemon/new.json",
+            file(2, 4002),
+        );
+    stage
+        .process
+        .add_process(program(2, "language_server", &[]));
+    let world = stage.start();
+    assert!(!world.urls().is_empty());
+    assert!(
+        world
+            .urls()
+            .iter()
+            .all(|url| url.starts_with("http://127.0.0.1:4002/")),
+        "{:?}",
+        world.urls()
+    );
+}
