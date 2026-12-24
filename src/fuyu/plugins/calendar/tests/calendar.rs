@@ -337,6 +337,14 @@ fn changed_todos_are_read_again() {
 }
 
 #[test]
+fn a_chosen_number_of_minutes_is_used() {
+    let world = World::new().holding();
+    world.answer(&standup(NOW + 20 * MINUTE));
+    let fake = world.fake().state(source()).setting("remindMinutes", 30).start();
+    assert!(fake.trail("meeting").is_some());
+}
+
+#[test]
 fn every_text_is_there_in_both_languages() {
     fuyu_plugin::fake::assert_texts(<Calendar as fuyu_plugin::Plugin>::TEXT);
 }
