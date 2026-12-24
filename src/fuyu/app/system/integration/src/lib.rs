@@ -1,3 +1,4 @@
+pub mod notify;
 mod open;
 mod osd;
 mod service;
