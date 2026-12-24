@@ -87,6 +87,11 @@ impl Asked {
     }
 }
 
+pub(super) fn read_saved_token(now_ms: i64) -> Result<String, UsageError> {
+    let dir = gemini_dir().ok_or_else(|| error(UsageErrorKind::NoCredentials, "User home directory is unknown."))?;
+    saved_login(&dir, now_ms).map(|(token, _)| token)
+}
+
 pub(super) fn saved_login(dir: &Path, now_ms: i64) -> Result<(String, &'static str), UsageError> {
     let mut expired: Option<UsageError> = None;
     for name in TOKEN_FILES {
@@ -169,7 +174,11 @@ fn uses_agys_login(now_ms: i64) -> bool {
 }
 
 fn may_ask_agy(shown: bool) -> bool {
-    agy_dir().is_some_and(|dir| dir.join(CLI_TOKEN).is_file()) && (shown || !read_usage_prefs().0.hidden.iter().any(|hidden| hidden == PROVIDER))
+    agy_dir().is_some_and(|dir| dir.join(CLI_TOKEN).is_file()) && (shown || !hidden())
+}
+
+pub(super) fn hidden() -> bool {
+    read_usage_prefs().0.hidden.iter().any(|hidden| hidden == PROVIDER)
 }
 
 fn run_agy() -> Option<(i64, QuotaWindows)> {
