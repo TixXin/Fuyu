@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use app_kernel::{Kernel, Limits, News, Options, Patience, Status, Which};
+use app_kernel::{Kernel, Limits, News, Options, Package, Patience, Status, Which};
 use app_sandbox::Sandbox;
 use app_system_all as system;
 #[cfg(target_os = "macos")]
@@ -20,7 +20,7 @@ use app_system_input::hotkey::{OnShortcut, Shortcuts, Unheld};
 use app_system_integration::Shell;
 use tokio::runtime::{Handle, Runtime};
 
-use crate::{places::Places, plugins::Teller, words::Lang};
+use crate::{places::Places, plugins::Teller, start::Asks, words::Lang};
 
 const WORKERS: usize = 2;
 const PARTING: Duration = Duration::from_secs(3);
@@ -30,6 +30,7 @@ pub struct Setup {
     pub places: Places,
     pub lang: Lang,
     pub safe: bool,
+    pub asks: Asks,
     pub sandbox: Arc<Sandbox>,
     pub teller: Teller,
     pub bells: Arc<dyn DueSink>,
@@ -43,6 +44,8 @@ pub struct Engine {
     timer: Option<Arc<Timer>>,
     runtime: Mutex<Option<Runtime>>,
     closed: AtomicBool,
+    teller: Teller,
+    safe: bool,
 }
 
 fn utc_offset() -> i32 {
@@ -128,6 +131,7 @@ impl Engine {
         let shortcuts = system::input(&kernel, setup.main, pressed);
         let shortcuts = usable("shortcuts", shortcuts);
         let teller = setup.teller.clone();
+        let developing = setup.teller.clone();
         std::thread::Builder::new().name("news".into()).spawn({
             let teller = setup.teller;
             move || follow(&news, &teller, &me, shortcuts.as_ref())
@@ -136,12 +140,13 @@ impl Engine {
         runtime.block_on(kernel.start(which));
         log::info!("{} plugins are installed, starting {which:?}", kernel.plugins().len());
         teller.ready(Arc::clone(&kernel));
-        let engine = Self { kernel, shell, timer, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false) };
+        let engine = Self { kernel, shell, timer, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe };
         if !setup.safe
             && let Some(folder) = setup.places.fresh_plugins()
         {
             engine.take_in(&folder);
         }
+        engine.develop(&setup.asks);
         Ok(engine)
     }
 
@@ -164,6 +169,39 @@ impl Engine {
 
     pub fn timer(&self) -> Option<&Timer> {
         self.timer.as_deref()
+    }
+
+    pub fn develop(&self, asks: &Asks) {
+        if !cfg!(debug_assertions) || self.safe {
+            return;
+        }
+        for note in &asks.dev_failed {
+            match std::fs::read_to_string(note) {
+                Ok(said) => {
+                    if let Some((plugin, said)) = said.split_once('\n') {
+                        self.teller.built(plugin.trim(), Some(said.to_owned()));
+                    }
+                }
+                Err(error) => log::warn!("the build failure at {note} could not be read: {error}"),
+            }
+        }
+        let runtime = self.runtime.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(runtime) = &*runtime else { return };
+        for folder in &asks.dev {
+            let (kernel, teller, folder) = (Arc::clone(&self.kernel), self.teller.clone(), PathBuf::from(folder));
+            runtime.spawn(async move {
+                let named = Package::read(&folder).map(|package| package.id);
+                match kernel.install(folder.clone(), false, Patience::User).await {
+                    Ok(id) => teller.built(&id, None),
+                    Err(error) => {
+                        log::warn!("{} was not installed: {error}", folder.display());
+                        if let Ok(id) = named {
+                            teller.built(&id, Some(error));
+                        }
+                    }
+                }
+            });
+        }
     }
 
     pub fn close(&self) {
@@ -196,6 +234,7 @@ mod tests {
             places: Places { data: folder.to_owned(), plugins: None },
             lang: Lang::En,
             safe,
+            asks: Asks::default(),
             sandbox: Arc::new(sandbox),
             teller: crate::plugins::Bridge::new(false).1,
             bells: Arc::new(Bells(futures::channel::mpsc::unbounded().0)),

@@ -71,6 +71,7 @@ struct Front {
     lang: Lang,
     leaving: Cell<bool>,
     restart: Rc<Cell<bool>>,
+    engine: Running,
     _tray: Option<Tray>,
 }
 
@@ -126,6 +127,11 @@ impl Front {
                 Some(Pick::Restart | Pick::Quit) => {}
                 None => log::warn!("the tray has no row called {id}"),
             },
+            Event::Handed(asks) if asks.only_developing() => {
+                if let Some(engine) = self.engine.get() {
+                    engine.develop(&asks);
+                }
+            }
             Event::Handed(asks) => {
                 wanted(&asks);
                 self.unfold(cx);
@@ -223,6 +229,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: R
         places,
         lang,
         safe: mood == Mood::Safe,
+        asks: asks.clone(),
         sandbox,
         teller,
         bells: Arc::new(Bells(events.clone())),
@@ -265,6 +272,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: R
         lang,
         leaving: Cell::new(false),
         restart,
+        engine,
         _tray: tray,
     };
     cx.spawn(async move |cx| {

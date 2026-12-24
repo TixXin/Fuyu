@@ -89,7 +89,7 @@ mod tests {
     use super::*;
 
     fn asks(link: &str) -> Asks {
-        Asks { links: vec![link.to_owned()], files: Vec::new() }
+        Asks { links: vec![link.to_owned()], ..Asks::default() }
     }
 
     #[test]
