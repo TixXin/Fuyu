@@ -65,6 +65,7 @@ fn joined(mut spans: Vec<(i32, i32)>) -> Vec<(i32, i32)> {
     out
 }
 
+#[cfg_attr(all(not(windows), not(test)), expect(dead_code, reason = "only Windows cuts the window"))]
 pub(crate) fn rows(outlines: &[Outline]) -> Vec<Pixels> {
     let top = outlines.iter().map(|outline| whole(outline.top.floor())).min().unwrap_or(0);
     let bottom = outlines.iter().map(|outline| whole((outline.top + outline.height).ceil())).max().unwrap_or(0);

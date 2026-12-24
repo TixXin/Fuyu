@@ -214,6 +214,14 @@ dependencies = [
 [[package]]
 name = "app-kernel"
 version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml 0.9.12+spec-1.1.0",
+]
 
 [[package]]
 name = "app-kit"
@@ -261,6 +269,7 @@ name = "app-shell-native"
 version = "0.1.0"
 dependencies = [
  "block2 0.6.2",
+ "libc",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-core-foundation",
@@ -323,6 +332,12 @@ dependencies = [
 [[package]]
 name = "app-system-desktop"
 version = "0.1.0"
+dependencies = [
+ "app-system-base",
+ "fuyu-api",
+ "fuyu-system-desktop",
+ "windows",
+]
 
 [[package]]
 name = "app-system-image"
@@ -331,10 +346,26 @@ version = "0.1.0"
 [[package]]
 name = "app-system-input"
 version = "0.1.0"
+dependencies = [
+ "app-system-base",
+ "fuyu-api",
+ "fuyu-system-input",
+ "global-hotkey",
+ "serde_json",
+ "windows",
+]
 
 [[package]]
 name = "app-system-integration"
 version = "0.1.0"
+dependencies = [
+ "app-system-base",
+ "fuyu-api",
+ "fuyu-system-integration",
+ "serde",
+ "serde_json",
+ "windows",
+]
 
 [[package]]
 name = "app-system-machine"
@@ -1990,6 +2021,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "fuyu-system-desktop"
+version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+]
+
+[[package]]
+name = "fuyu-system-input"
+version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+]
+
+[[package]]
+name = "fuyu-system-integration"
+version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+]
+
+[[package]]
 name = "fuyu-system-machine"
 version = "0.1.0"
 dependencies = [
@@ -2019,6 +2074,16 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "gethostname"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1bd49230192a3797a9a4d6abe9b3eed6f7fa4c8a8a4947977c6f80025f92cbd8"
+dependencies = [
+ "rustix",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -2087,6 +2152,23 @@ dependencies = [
  "khronos_api",
  "log",
  "xml-rs",
+]
+
+[[package]]
+name = "global-hotkey"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "96daa86bdc1413406daee362a835e52c430c2193e5a5c328d1e522be140d1764"
+dependencies = [
+ "crossbeam-channel",
+ "keyboard-types",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "once_cell",
+ "thiserror 2.0.24",
+ "windows-sys 0.59.0",
+ "x11rb",
+ "xkeysym",
 ]
 
 [[package]]
@@ -7206,6 +7288,15 @@ dependencies = [
 
 [[package]]
 name = "windows-sys"
+version = "0.59.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b"
+dependencies = [
+ "windows-targets",
+]
+
+[[package]]
+name = "windows-sys"
 version = "0.61.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
@@ -7349,6 +7440,29 @@ name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
+
+[[package]]
+name = "x11rb"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9993aa5be5a26815fe2c3eacfc1fde061fc1a1f094bf1ad2a18bf9c495dd7414"
+dependencies = [
+ "gethostname",
+ "rustix",
+ "x11rb-protocol",
+]
+
+[[package]]
+name = "x11rb-protocol"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
+
+[[package]]
+name = "xkeysym"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 
 [[package]]
 name = "xml-rs"

@@ -1,0 +1,109 @@
+use std::{cell::RefCell, ptr::NonNull, rc::Rc};
+
+use block2::RcBlock;
+use objc2::{
+    MainThreadMarker,
+    rc::Retained,
+    runtime::{AnyObject, NSObjectProtocol, ProtocolObject},
+};
+use objc2_app_kit::{
+    NSApplication, NSApplicationActivationPolicy, NSApplicationDidChangeScreenParametersNotification, NSEvent, NSEventMask, NSWorkspace,
+    NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceDidWakeNotification, NSWorkspaceWillPowerOffNotification,
+};
+use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName};
+
+use super::screens::cursor;
+use crate::panel::{Moment, Told};
+
+pub(super) struct Watch {
+    center: Retained<NSNotificationCenter>,
+    token: Retained<ProtocolObject<dyn NSObjectProtocol>>,
+}
+
+impl Watch {
+    pub(super) fn on(center: &Retained<NSNotificationCenter>, name: &NSNotificationName, from: Option<&AnyObject>, heard: impl Fn() + 'static) -> Self {
+        let block = RcBlock::new(move |_: NonNull<NSNotification>| heard());
+        let token = unsafe { center.addObserverForName_object_queue_usingBlock(Some(name), from, None, &block) };
+        Self { center: center.clone(), token }
+    }
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        let token: &AnyObject = self.token.as_ref();
+        unsafe { self.center.removeObserver(token) };
+    }
+}
+
+pub(super) struct Ears(Vec<Retained<AnyObject>>);
+
+impl Ears {
+    pub(super) fn open(mask: NSEventMask, heard: Rc<dyn Fn()>) -> Self {
+        let elsewhere = Rc::clone(&heard);
+        let outside = RcBlock::new(move |_: NonNull<NSEvent>| elsewhere());
+        let inside = RcBlock::new(move |event: NonNull<NSEvent>| {
+            heard();
+            event.as_ptr()
+        });
+        let outside = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask, &outside);
+        let inside = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &inside) };
+        Self(outside.into_iter().chain(inside).collect())
+    }
+
+    pub(super) fn whole(&self) -> bool {
+        self.0.len() == 2
+    }
+}
+
+impl Drop for Ears {
+    fn drop(&mut self) {
+        for ear in &self.0 {
+            unsafe { NSEvent::removeMonitor(ear) };
+        }
+    }
+}
+
+pub struct Signals {
+    told: Told,
+    presses: RefCell<Option<Ears>>,
+    _watches: Vec<Watch>,
+}
+
+impl Signals {
+    pub fn listen(told: Told) -> std::io::Result<Self> {
+        let marker = MainThreadMarker::new().ok_or_else(|| std::io::Error::other("not on the main thread"))?;
+        NSApplication::sharedApplication(marker).setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+        let usual = NSNotificationCenter::defaultCenter();
+        let shared = NSWorkspace::sharedWorkspace().notificationCenter();
+        let watch = |center, name, moment: Moment| {
+            let told = Rc::clone(&told);
+            Watch::on(center, name, None, move || told(moment))
+        };
+        let watches = unsafe {
+            vec![
+                watch(&usual, NSApplicationDidChangeScreenParametersNotification, Moment::ScreensChanged),
+                watch(&shared, NSWorkspaceDidWakeNotification, Moment::Resumed),
+                watch(&shared, NSWorkspaceActiveSpaceDidChangeNotification, Moment::SpaceChanged),
+                watch(&shared, NSWorkspaceWillPowerOffNotification, Moment::SessionEnding),
+            ]
+        };
+        Ok(Self { told, presses: RefCell::default(), _watches: watches })
+    }
+
+    pub fn follow_presses(&self, on: bool) -> bool {
+        self.presses.replace(None);
+        if !on {
+            return true;
+        }
+        let told = Rc::clone(&self.told);
+        let pressed = Rc::new(move || {
+            if let Some(at) = cursor() {
+                told(Moment::Pressed(at));
+            }
+        });
+        let ears = Ears::open(NSEventMask::LeftMouseDown | NSEventMask::RightMouseDown | NSEventMask::OtherMouseDown, pressed);
+        let whole = ears.whole();
+        self.presses.replace(Some(ears));
+        whole
+    }
+}
