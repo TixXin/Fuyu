@@ -51,6 +51,7 @@ pub struct Setup {
     pub bells: Arc<dyn DueSink>,
     pub chime: Arc<Chime>,
     pub stage: Arc<dyn system::Stage>,
+    pub changed: Arc<dyn Fn() + Send + Sync>,
     #[cfg(target_os = "macos")]
     pub main: MainThread,
 }
@@ -104,11 +105,12 @@ fn write_down(news: &News) {
     }
 }
 
-fn follow(news: &Receiver<News>, teller: &Teller, kernel: &Weak<Kernel>, shortcuts: Option<&Shortcuts>) {
+fn follow(news: &Receiver<News>, teller: &Teller, kernel: &Weak<Kernel>, shortcuts: Option<&Shortcuts>, changed: &dyn Fn()) {
     let mut taken = Vec::new();
     for news in news {
         write_down(&news);
-        if let (News::Plugins | News::Commands | News::Status { .. }, Some(shortcuts)) = (&news, shortcuts) {
+        let is_change = matches!(news, News::Plugins | News::Commands | News::Status { .. });
+        if let Some(shortcuts) = shortcuts.filter(|_| is_change) {
             let Some(commands) = kernel.upgrade().map(|kernel| kernel.commands()) else { return };
             let unheld = shortcuts.sync(&system::shortcuts(commands));
             for unheld in unheld.iter().filter(|unheld| !taken.contains(*unheld)) {
@@ -118,6 +120,9 @@ fn follow(news: &Receiver<News>, teller: &Teller, kernel: &Weak<Kernel>, shortcu
             taken = unheld;
         }
         teller.news(news);
+        if is_change {
+            changed();
+        }
     }
 }
 
@@ -175,8 +180,8 @@ impl Engine {
         let teller = setup.teller.clone();
         let developing = setup.teller.clone();
         std::thread::Builder::new().name("news".into()).spawn({
-            let teller = setup.teller;
-            move || follow(&news, &teller, &me, shortcuts.as_ref())
+            let (teller, changed) = (setup.teller, setup.changed);
+            move || follow(&news, &teller, &me, shortcuts.as_ref(), &*changed)
         })?;
         let which = if setup.safe { Which::Nothing } else { Which::All };
         runtime.block_on(kernel.start(which));
@@ -218,6 +223,10 @@ impl Engine {
         if let Some(runtime) = &*self.runtime.lock().unwrap_or_else(PoisonError::into_inner) {
             runtime.spawn(work);
         }
+    }
+
+    pub fn kernel(&self) -> Arc<Kernel> {
+        Arc::clone(&self.kernel)
     }
 
     pub fn timer(&self) -> Option<&Timer> {
@@ -320,6 +329,7 @@ mod tests {
             bells: Arc::new(Bells { events: futures::channel::mpsc::unbounded().0, chime: Arc::clone(&chime) }),
             chime,
             stage: crate::pick::stage(futures::channel::mpsc::unbounded().0),
+            changed: Arc::new(|| {}),
             #[cfg(target_os = "macos")]
             main: Arc::new(|work| work()),
         }

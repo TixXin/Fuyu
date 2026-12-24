@@ -24,6 +24,10 @@ impl Tastes {
         Self(kept)
     }
 
+    pub fn kept(&self) -> Preferences {
+        self.0.clone()
+    }
+
     pub fn island(&self) -> IslandSettings {
         match self.0.get(ISLAND) {
             Ok(settings) => settings.unwrap_or_default(),
@@ -56,6 +60,17 @@ mod tests {
         tastes.0.set("other", &1).unwrap();
         assert!(inbox.try_recv().is_err());
         assert_eq!(Tastes::open(path, events).island(), chosen);
+    }
+
+    #[test]
+    fn what_the_settings_window_writes_reaches_the_island() {
+        let folder = tempfile::tempdir().unwrap();
+        let (events, mut inbox) = unbounded();
+        let tastes = Tastes::open(folder.path().join("settings.json"), events);
+        let chosen = IslandSettings { arrows: !IslandSettings::default().arrows, ..IslandSettings::default() };
+        app_shell_settings::Source::set_island(&app_shell_settings::Desk::new(tastes.kept()), &chosen).unwrap();
+        assert!(matches!(inbox.try_recv(), Ok(Event::Tastes)));
+        assert_eq!(tastes.island(), chosen);
     }
 
     #[test]

@@ -21,6 +21,7 @@ use app_shell_core::{
     open::session::OpenedBy,
 };
 use app_shell_native::{Moment, Signals, Tray, TrayTold};
+use app_shell_settings::{Desk as SettingsDesk, Target};
 use app_shell_ui::{Island, Notice, OpenIsland};
 use futures::{
     StreamExt,
@@ -38,6 +39,7 @@ use crate::{
     plugins::Bridge,
     revival::Mood,
     ring::{self, Bells, Desktop, FUYU, Ring},
+    settings::Settings,
     start::{Asks, RESTARTED},
     tastes::Tastes,
     tray::{self, Pick},
@@ -57,6 +59,7 @@ pub enum Event {
     Tastes,
     Offer(Told),
     Pick(app_system_all::Order),
+    Plugins,
     #[cfg(target_os = "macos")]
     Work(Box<dyn FnOnce() + Send>),
 }
@@ -84,6 +87,7 @@ struct Front {
     restart: Arc<AtomicBool>,
     engine: Running,
     tastes: Tastes,
+    settings: Settings,
     offers: RefCell<Offers>,
     picking: Picking,
     events: UnboundedSender<Event>,
@@ -143,6 +147,7 @@ impl Front {
             Event::Tray(TrayTold::Clicked(_)) => {}
             Event::Tray(TrayTold::Picked(id)) => match Pick::read(&id) {
                 Some(Pick::Show) => self.unfold(cx),
+                Some(Pick::Settings) => cx.update(|cx| self.settings.show(Target::Overview, cx)),
                 Some(Pick::Restart | Pick::Quit) => {}
                 None => log::warn!("the tray has no row called {id}"),
             },
@@ -164,6 +169,7 @@ impl Front {
             }
             Event::Offer(told) => self.offer(told, cx),
             Event::Pick(order) => self.picking.hear(order, cx),
+            Event::Plugins => cx.update(|cx| self.settings.reload(cx)),
             Event::WindowGone => {}
             #[cfg(target_os = "macos")]
             Event::Work(work) => work(),
@@ -282,10 +288,15 @@ fn greeting(mood: Mood, lang: Lang, at: f64) -> Option<Notice> {
     Some(Notice { banner, ..Notice::default() })
 }
 
-fn start_engine(engine: &Running, setup: Setup) {
+fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) {
     let running = Arc::clone(engine);
+    let changed = Arc::clone(&setup.changed);
     let work = move || match Engine::start(setup) {
-        Ok(engine) => drop(running.set(engine)),
+        Ok(engine) => {
+            settings.ready(engine.kernel());
+            drop(running.set(engine));
+            changed();
+        }
         Err(error) => log::error!("plugins cannot run: {error}"),
     };
     if let Err(error) = std::thread::Builder::new().name("engine-start".into()).spawn(work) {
@@ -299,6 +310,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let (bridge, teller) = Bridge::new(lang == Lang::Zh);
     let chime = Arc::new(Chime::new(places.sounds()));
     let tastes = Tastes::open(places.settings(), events.clone());
+    let settings = cx.update(|cx| Settings::new(tastes.kept(), cx));
+    let changes = events.clone();
     let setup = Setup {
         places,
         lang,
@@ -309,6 +322,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         bells: Arc::new(Bells { events: events.clone(), chime: Arc::clone(&chime) }),
         chime,
         stage: pick::stage(events.clone()),
+        changed: Arc::new(move || drop(changes.unbounded_send(Event::Plugins))),
         #[cfg(target_os = "macos")]
         main: {
             let works = events.clone();
@@ -333,7 +347,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         .detach();
         bridge.feed(island, cx);
     });
-    start_engine(&engine, setup);
+    start_engine(&engine, setup, settings.desk());
     if let Some(notice) = greeting(mood, lang, app_system_base::clock::wall_ms() as f64) {
         drop(island.update(cx, |island, window, cx| island.notify_user(notice, window, cx)));
     }
@@ -351,6 +365,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         restart,
         engine,
         tastes,
+        settings,
         offers: RefCell::default(),
         picking: Picking::default(),
         events,

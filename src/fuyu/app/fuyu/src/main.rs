@@ -14,6 +14,7 @@ mod places;
 mod plugins;
 mod revival;
 mod ring;
+mod settings;
 mod single;
 mod start;
 mod tastes;

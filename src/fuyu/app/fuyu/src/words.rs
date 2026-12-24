@@ -46,6 +46,7 @@ macro_rules! words {
 words! {
     Name: "浮屿", "Fuyu";
     Show: "打开岛", "Open the island";
+    Settings: "设置", "Settings";
     Restart: "重新启动", "Restart";
     Quit: "退出浮屿", "Quit Fuyu";
     KeepsCrashing: "浮屿连着崩了好几次，先不自动打开了。\n\n要用安全模式再打开一次吗？", "Fuyu crashed several times in a row, so it stopped reopening itself.\n\nOpen it once more in safe mode?";

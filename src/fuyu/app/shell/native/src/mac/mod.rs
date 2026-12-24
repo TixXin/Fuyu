@@ -1,3 +1,4 @@
+mod dock;
 mod front;
 mod fullscreen;
 mod glass;
@@ -6,6 +7,7 @@ mod screens;
 mod signals;
 mod space;
 
+pub use dock::{in_dock, to_front};
 pub use front::front;
 pub use panel::Panel;
 pub use screens::{cursor, front_spot, left_button_down, screens, shift_down};

@@ -9,11 +9,13 @@ const PICTURE: &[u8] = include_bytes!("../icons/tray.png");
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pick {
     Show,
+    Settings,
     Restart,
     Quit,
 }
 
-const PICKS: [(Pick, &str, Word); 3] = [(Pick::Show, "show", Word::Show), (Pick::Restart, "restart", Word::Restart), (Pick::Quit, "quit", Word::Quit)];
+const PICKS: [(Pick, &str, Word); 4] =
+    [(Pick::Show, "show", Word::Show), (Pick::Settings, "settings", Word::Settings), (Pick::Restart, "restart", Word::Restart), (Pick::Quit, "quit", Word::Quit)];
 
 impl Pick {
     pub fn read(id: &str) -> Option<Self> {
@@ -23,7 +25,7 @@ impl Pick {
 
 fn rows(lang: Lang) -> Vec<Row> {
     let row = |(_, id, word): &(Pick, &str, Word)| Row::Command { id: (*id).to_owned(), label: word.text(lang).to_owned(), on: None, enabled: true };
-    let (first, rest) = PICKS.split_at(1);
+    let (first, rest) = PICKS.split_at(2);
     first.iter().map(row).chain([Row::Line]).chain(rest.iter().map(row)).collect()
 }
 
@@ -50,7 +52,7 @@ mod tests {
                 Row::Command { id, .. } => Some(Pick::read(&id)),
                 Row::Line => None,
             });
-            assert_eq!(picks.collect::<Vec<_>>(), [Some(Pick::Show), Some(Pick::Restart), Some(Pick::Quit)]);
+            assert_eq!(picks.collect::<Vec<_>>(), [Some(Pick::Show), Some(Pick::Settings), Some(Pick::Restart), Some(Pick::Quit)]);
         }
         assert_eq!(Pick::read("else"), None);
     }
