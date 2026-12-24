@@ -44,6 +44,7 @@ pub struct Book {
     pub db: Option<u64>,
     pub dirty: BTreeSet<Key>,
     pub told: BTreeSet<String>,
+    pub stamp: u64,
     added: BTreeMap<String, Vec<String>>,
     seq: u64,
 }
@@ -174,6 +175,7 @@ impl Book {
     }
 
     fn touched(&mut self, id: &str) {
+        self.stamp += 1;
         self.dirty.insert(Key::Note(id.to_owned()));
         let Some(date) = self.find(id).and_then(|note| note.daily_date.clone()) else {
             return;

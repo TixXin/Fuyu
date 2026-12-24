@@ -2,12 +2,14 @@ pub mod book;
 pub mod day;
 pub mod note;
 mod page;
+mod search;
 mod serve;
 pub mod store;
 
 use std::sync::Arc;
 
 use fuyu_contracts_planner::notes::{Changed, NotesV1};
+use fuyu_contracts_search::source::{Ran, Run, SearchSourceV1, Source};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Row, Surface, Texts};
 use fuyu_system_base::timer::{After, At, Due, Now, TimerV1};
@@ -18,6 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::book::{Key, Shared, lock};
 use crate::note::{Note, TEMPLATE_CHARS, image_paths};
+use crate::search::{Names, Sent};
 use crate::serve::Server;
 use crate::store::Loaded;
 
@@ -57,6 +60,16 @@ pub struct Notes {
     opening: bool,
     #[serde(skip)]
     writing: bool,
+    #[serde(skip)]
+    picking: Option<Run>,
+    #[serde(skip)]
+    listed: Option<Sent>,
+    #[serde(skip)]
+    listing: bool,
+    #[serde(skip)]
+    relist: bool,
+    #[serde(skip)]
+    stamp: u64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -82,6 +95,12 @@ pub enum Act {
     Clock(Now),
     #[serde(skip)]
     Outside,
+    #[serde(skip)]
+    Wanted,
+    #[serde(skip)]
+    Picked(Run),
+    #[serde(skip)]
+    Listed(Result<Sent, Failure>),
 }
 
 fn now(cx: &Cx<Act>) -> i64 {
@@ -127,6 +146,10 @@ impl Notes {
                 self.tick(cx);
                 self.arm(cx);
                 self.settle(cx);
+                self.list(cx);
+                if let Some(run) = self.picking.take() {
+                    self.picked(run, cx);
+                }
             }
             Err(failure) => {
                 eprintln!("the notes file could not be opened: {failure}");
@@ -188,10 +211,64 @@ impl Notes {
     }
 
     fn settle(&mut self, cx: &mut Cx<Act>) {
-        if !lock(&self.book).told.is_empty() {
+        let (told, stamp) = {
+            let book = lock(&self.book);
+            (!book.told.is_empty(), book.stamp)
+        };
+        if told || stamp != self.stamp {
+            self.stamp = stamp;
             timer_after(cx, TOLD_TIMER, QUIET_MS);
         }
         self.flush(cx);
+    }
+
+    fn list(&mut self, cx: &mut Cx<Act>) {
+        if self.listing {
+            self.relist = true;
+            return;
+        }
+        let names = Names {
+            untitled: cx.t("page.untitled").to_owned(),
+            pictures: cx.t("search.pictures").to_owned(),
+        };
+        let items = {
+            let book = lock(&self.book);
+            if book.db.is_none() {
+                return;
+            }
+            search::items(&book, &names, now(cx))
+        };
+        let source = Source {
+            id: search::SOURCE.into(),
+            title: cx.t("search.title").to_owned(),
+            icon: search::ICON.into(),
+            order: 150,
+            ..Source::default()
+        };
+        self.listing = true;
+        let service = cx.service::<SearchSourceV1>();
+        cx.run(search::sync(service, source, items, self.listed.take()), Act::Listed);
+    }
+
+    fn picked(&mut self, run: Run, cx: &mut Cx<Act>) {
+        if lock(&self.book).db.is_none() {
+            self.picking = Some(run);
+            return;
+        }
+        self.tick(cx);
+        let found = lock(&self.book).find(&run.item).map(|note| note.daily_date.clone());
+        let mut ran = Ran { run: run.run, ..Ran::default() };
+        match found {
+            Some(daily) => {
+                self.leave(cx);
+                self.open = Some(Open { id: run.item, daily });
+                "main".clone_into(&mut ran.page);
+                self.settle(cx);
+            }
+            None => ran.problem = Some(cx.t("search.gone").to_owned()),
+        }
+        let service = cx.service::<SearchSourceV1>();
+        cx.send(async move { service.ran(Caller::default(), ran).await.map(drop) });
     }
 
     fn leave(&mut self, cx: &Cx<Act>) {
@@ -251,6 +328,7 @@ impl Notes {
                 if !dates.is_empty() {
                     cx.publish(NotesV1::changed(), &Changed { dates });
                 }
+                self.list(cx);
             }
             RETRY_TIMER => {
                 self.load(cx);
@@ -342,6 +420,8 @@ impl Plugin for Notes {
         cx.provide::<NotesV1>(Arc::new(server));
         cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(TimerV1::clock(), (), Act::Clock);
+        cx.watch(SearchSourceV1::wanted(), (), |()| Act::Wanted);
+        cx.watch(SearchSourceV1::run(), (), Act::Picked);
         self.load(cx);
     }
 
@@ -369,6 +449,22 @@ impl Plugin for Notes {
                 self.tick(cx);
                 self.arm(cx);
                 self.settle(cx);
+            }
+            Act::Wanted => {
+                self.listed = None;
+                self.list(cx);
+            }
+            Act::Picked(run) if run.is_for(search::ME, search::SOURCE) => self.picked(run, cx),
+            Act::Picked(_) => {}
+            Act::Listed(result) => {
+                self.listing = false;
+                match result {
+                    Ok(sent) => self.listed = Some(sent),
+                    Err(failure) => eprintln!("the search did not take the notes: {}", failure.code),
+                }
+                if std::mem::take(&mut self.relist) {
+                    self.list(cx);
+                }
             }
             Act::Outside => {
                 self.arm(cx);

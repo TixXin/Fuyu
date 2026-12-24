@@ -27,3 +27,8 @@ plainPlaceholder = "写点什么…"
 image = "图片 {n}"
 removeImage = "移除这张图片"
 tooLong = "这篇笔记太长，这里只能看开头，不能改"
+
+[search]
+title = "笔记"
+pictures = "含图片的笔记"
+gone = "这篇笔记已经删了"

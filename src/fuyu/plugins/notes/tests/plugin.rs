@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use fuyu_contracts_planner::notes::NotesV1;
+use fuyu_contracts_search::source::{Asked, FakeSources, Look, Run, SearchSourceV1};
 use fuyu_plugin::api::{BoxFuture, Caller, Contract, Failure, Inbound, Out, raw};
 use fuyu_plugin::fake::{Fake, assert_texts};
 use fuyu_plugin::{Plugin, Surface};
@@ -60,6 +61,7 @@ struct World {
     timer: Arc<FakeTimer>,
     fs: Arc<FakeFs>,
     image: Arc<FakeImage>,
+    search: Arc<FakeSources>,
 }
 
 impl World {
@@ -70,6 +72,7 @@ impl World {
             .serve::<TimerV1>(self.timer.clone())
             .serve::<FsV1>(self.fs.clone())
             .serve::<ImageV1>(self.image.clone())
+            .serve::<SearchSourceV1>(self.search.clone())
     }
 
     fn start(&self) -> Fake<Notes> {
@@ -326,4 +329,50 @@ fn notes_in_the_old_shape_are_read_back_with_what_they_carried() {
     assert_eq!(fake.row_texts(&page(), "notes", 0, 1).iter().find(|text| *text == "常用清单").map(String::as_str), Some("常用清单"));
     assert_eq!(lock(&fake.plugin().book).frozen.get("2027-01-14").map(String::is_empty), Some(false));
     assert!(world.db.inner.ran().iter().any(|one| one.sql.starts_with("INSERT OR REPLACE INTO days")));
+}
+
+fn found(world: &World) -> Vec<String> {
+    world.search.items("notes").into_iter().map(|item| item.title).collect()
+}
+
+#[test]
+fn notes_are_handed_to_the_search_and_kept_up_to_date() {
+    let world = World::default();
+    let mut fake = world.start();
+    assert_eq!(world.search.sources()[0].id, "notes");
+    assert!(world.search.sources()[0].asks.is_none() && found(&world).is_empty());
+    assert_eq!(fake.emit(SearchSourceV1::asked(), &Asked::Look(Look::default())), 0);
+    fake.click(&page(), "新建笔记");
+    type_body(&mut fake, "周末计划\n去公园![图](<images/a.png>)");
+    assert!(found(&world).is_empty(), "nothing is sent while typing");
+    due(&mut fake, "told");
+    let item = world.search.items("notes").remove(0);
+    assert_eq!((item.title.as_str(), item.subtitle.as_str()), ("周末计划", "去公园"));
+    assert_eq!(item.words, ["周末计划 去公园"]);
+    fake.click(&page(), "删除笔记");
+    due(&mut fake, "told");
+    assert!(found(&world).is_empty());
+    fake.click(&page(), "今天的笔记");
+    type_body(&mut fake, "开会");
+    due(&mut fake, "told");
+    assert_eq!(world.search.items("notes")[0].words[0], D);
+    world.search.forget();
+    assert_eq!(fake.emit(SearchSourceV1::wanted(), &()), 1);
+    assert_eq!(found(&world), ["开会"]);
+}
+
+#[test]
+fn picking_a_result_opens_that_note() {
+    let world = World::default();
+    let mut fake = world.start();
+    fake.click(&page(), "新建笔记");
+    type_body(&mut fake, "kept");
+    let id = fake.plugin().open.as_ref().unwrap().id.clone();
+    fake.click(&page(), "返回笔记列表");
+    let run = Run { run: 7, plugin: "@fuyu/notes".to_owned(), source: "notes".to_owned(), item: id.clone(), ..Run::default() };
+    assert_eq!(fake.emit(SearchSourceV1::run(), &run), 1);
+    assert_eq!(fake.plugin().open.as_ref().map(|open| open.id.as_str()), Some(id.as_str()));
+    assert_eq!(world.search.ran().last().map(|ran| (ran.run, ran.page.as_str())), Some((7, "main")));
+    fake.emit(SearchSourceV1::run(), &Run { run: 8, item: "no-such-note".to_owned(), ..run });
+    assert_eq!(world.search.ran().last().and_then(|ran| ran.problem.clone()).as_deref(), Some("这篇笔记已经删了"));
 }

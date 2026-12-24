@@ -27,3 +27,8 @@ plainPlaceholder = "Write a note…"
 image = "Image {n}"
 removeImage = "Remove this image"
 tooLong = "This note is too long to edit here; only its beginning is shown"
+
+[search]
+title = "Notes"
+pictures = "A note with pictures"
+gone = "This note was deleted"
