@@ -47,6 +47,9 @@ pub enum Format {
 #[serde(default, rename_all = "camelCase")]
 pub struct Picture {
     /// The number `blob/v1` knows it by. Keep it until the answer is complete.
+    /// Before asking, lend it with `blob/v1` to the plugin that answers `ai/v1`, which is
+    /// `@fuyu/ai-services`, for at least the 300 seconds an answer may take. A picture that was
+    /// not lent fails with [`crate::codes::ASK_PICTURE`].
     pub blob: u64,
     /// Its format.
     pub format: Format,
