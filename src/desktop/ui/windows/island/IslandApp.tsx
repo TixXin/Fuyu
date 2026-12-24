@@ -11,6 +11,7 @@ import { useMigrateLegacySwitches, useSettingsWithBuiltinSwitches } from "../../
 import { IslandShell } from "./IslandShell";
 import { IslandTaskbarParts, type IslandShellBase } from "./IslandTaskbarParts";
 import { useTaskbarBarWidth } from "./useTaskbarParts";
+import { useTaskbarFit } from "./useTaskbarFit";
 import { taskbarBarMode, taskbarBarStays } from "./taskbarBar";
 import { useIslandWindow } from "./useIslandWindow";
 import { useNativeGlassSync } from "./useNativeGlassSync";
@@ -49,7 +50,7 @@ import { useIslandLayerNotice } from "./useIslandLayerNotice";
 import { useSpaceSwitch } from "./useSpaceSwitch";
 import { useIslandNotice } from "./islandNotice";
 import { islandSideOf, useIslandEdge } from "./useIslandSide";
-import { sideColumnTarget } from "./sideColumn";
+import { sideColumnFor } from "./sideColumn";
 import { notifyIslandManualTuck } from "../../features/plugin-kernel/islandSurfaceDismiss";
 import { IslandRunners } from "./IslandRunners";
 import { islandMarginY } from "./islandForm";
@@ -91,6 +92,7 @@ export function IslandApp() {
   useWindowSkin(settings);
   useTrayMark(settings.jellyfishStyle);
   const { lines: contributedLines, alerts, popups, style, settled, preview: contributedPreview, reveal: contributedReveal, status: contributedStatus, summaryGrow, glow: contributedGlow } = useIslandContributed();
+  const barPreview = contributedPreview?.iconsOnly ? null : contributedPreview;
   const onTaskbar = useIslandOnTaskbar();
   const notch = useIslandNotch();
   const barStays = taskbarBarStays(onTaskbar, side === null && notch === null);
@@ -149,13 +151,15 @@ export function IslandApp() {
     barText, showTitle: settings.showTitle, widthExtra: notch ? 0 : settings.collapsedWidthExtra,
     widthMode: effectiveWidthMode, fixedWidth: settings.collapsedFixedWidth, stripPercent: settings.collapsedStripPercent, collapsedScale: settings.collapsedScale,
     noticeText: islandNotice ? (islandNotice.measure ?? layerNotice.text ?? space.notice.text ?? v2Upgrade.text ?? emptyGreeting.text ?? (firstHints.current ? t.island.firstHint.tips[firstHints.current.id] : null)) : null,
-    peeking: contributedPreview !== null || contributedLines.some((line) => line.drop === true),
+    peeking: barPreview !== null || contributedLines.some((line) => line.drop === true),
     slots: collapsedSlots, cap: widthCap, growWidth: grow?.width ?? 0,
   });
   const baseCollapsedHeight = notch || onTaskbar.docked ? COLLAPSED_ISLAND_HEIGHT : COLLAPSED_HEIGHT_PX[settings.collapsedHeightPreset];
-  const collapsedIslandHeight = grownCollapsedHeight(Math.max(baseCollapsedHeight, grow?.height ?? baseCollapsedHeight), baseCollapsedHeight);
   const fullTopStrip = !notch && !onTaskbar.docked && side === null && settings.collapsedWidthMode === "strip" && settings.collapsedStripPercent >= 99 && islandMarginY(settings, autoForm) === 0;
-  const collapsedIslandWidth = useTaskbarBarWidth(notchFittedWidth(textWidth, notch, settings.collapsedScale, alerts.size > 0, activeNotchWing), barStays && mode === "expanded");
+  const naturalBarWidth = useTaskbarBarWidth(notchFittedWidth(textWidth, notch, settings.collapsedScale, alerts.size > 0, activeNotchWing), barStays && mode === "expanded");
+  const barFit = useTaskbarFit(onTaskbar, naturalBarWidth, settings.collapsedScale, barCap, barStays && mode === "expanded");
+  const collapsedIslandWidth = barFit.width;
+  const collapsedIslandHeight = grownCollapsedHeight(Math.max(baseCollapsedHeight, (barFit.iconOnly ? null : grow?.height) ?? baseCollapsedHeight), baseCollapsedHeight);
   useIslandTucking({ settings, navigation });
 
   const urgentPage = urgentPopupPage(popups) as IslandPage | null;
@@ -236,7 +240,7 @@ export function IslandApp() {
   useIslandGlassStatus({ settings, nativeGlassState, layer: layerState });
 
   useNotchDropSync(notch !== null && mode === "collapsed" && !isTucked && hasNotchDrop({
-    preview: contributedPreview, notice: islandNotice !== null, peek: contributedLines.some((line) => line.drop === true), row: notchText && notchRow,
+    preview: barPreview, notice: islandNotice !== null, peek: contributedLines.some((line) => line.drop === true), row: notchText && notchRow,
   }));
   const hoverTucked = useIslandHover({ settings, navigation, quiet: game.quiet, homePage, openEnabledPage, hasOpenPopup, holdOpen: collapsePolicy.holdOpen });
 
@@ -291,13 +295,14 @@ export function IslandApp() {
     tuckHint: game.hideTuckStrip ? undefined : settings,
     isDetached: isPositionDetached || islandMarginY(settings, autoForm) > 0,
     side,
-    sideHeight: sideColumnTarget({ mode: settings.sideHeightMode, custom: settings.sideHeight, maxPanelHeight: settings.maxPanelHeight, expandedScale: settings.expandedScale, collapsedScale: settings.collapsedScale }),
+    sideHeight: sideColumnFor(settings),
     showTitle: settings.showTitle,
     showCollapsedText: barText,
     overflowMore: settings.collapsedOverflowMore,
     notchWingMax: notchWingLimit,
     notchWingAlign: settings.notchWingAlign,
-    barCap,
+    barCap: barFit.cap,
+    iconOnly: barFit.iconOnly,
     collapsedWidthPx: collapsedIslandWidth,
     centerConflict: settings.collapsedCenterConflict,
     textAlign: settings.collapsedTextAlign,
@@ -367,7 +372,7 @@ export function IslandApp() {
         data-surface-tinted={surfaceTint ? "true" : undefined}
         style={stageStyle}
       >
-        <IslandRunners mode={mode} barMode={barMode} page={page} isTucked={isTucked} quiet={game.quiet} barText={barText || notchText} setSettings={setSettings} openSettings={openSettingsWindow} takeClickFocus={takeIslandClickFocus} host={islandHost} demo={demo} background={look.islandBackgroundColor} accent={accent} settings={settings} features={features} openIslandPage={openIslandPage} setPage={setPage} isPeeking={navigation.isPeeking && !autoTucked} minimizeToEdge={minimizeToEdge} openEnabledPage={openEnabledPage} collapseIsland={collapseIsland} tuckIsland={tuckIsland} revealIsland={revealIsland} />
+        <IslandRunners mode={mode} barMode={barMode} page={page} isTucked={isTucked} quiet={game.quiet} onTaskbar={onTaskbar.placed} barText={barText || notchText} setSettings={setSettings} openSettings={openSettingsWindow} takeClickFocus={takeIslandClickFocus} host={islandHost} demo={demo} background={look.islandBackgroundColor} accent={accent} settings={settings} features={features} openIslandPage={openIslandPage} setPage={setPage} isPeeking={navigation.isPeeking && !autoTucked} minimizeToEdge={minimizeToEdge} openEnabledPage={openEnabledPage} collapseIsland={collapseIsland} tuckIsland={tuckIsland} revealIsland={revealIsland} />
         {taskbarParts.panelled ? (
           <IslandTaskbarParts shell={shell} mode={mode} parts={taskbarParts} lift={onTaskbar.lift}>
             {pages}

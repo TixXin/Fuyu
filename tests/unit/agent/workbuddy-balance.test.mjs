@@ -4,7 +4,7 @@ import { cleanBalance, balanceDigest } from "../../../plugins/v3/official/mobile
 import { normalizeUsageReport } from "../../../src/desktop/ui/features/agent-status/host/sources.mjs";
 import { creditRingSpec } from "../../../src/desktop/ui/features/agent-status/usageRings.ts";
 import { workbuddyBalanceEn as en, workbuddyBalanceZhCN as zh } from "../../../src/desktop/ui/i18n/sections/workbuddyBalance.ts";
-import { balanceShare, balanceView, mayHaveBalance, readsBalance, withBalance } from "../../../src/desktop/ui/lib/agent-usage/balance.ts";
+import { balanceLines, balanceShare, balanceView, mayHaveBalance, readsBalance, withBalance } from "../../../src/desktop/ui/lib/agent-usage/balance.ts";
 import { cleanUsageBalance } from "../../../src/mobile/src/core/agentUsageExtra.ts";
 
 const ready = { state: "ready", remaining: 3394.28, total: 4000, used: 605.72, unlimited: false, parts: { base: 500, gift: 0, purchased: 0, reward: 2894.28 }, plan: null, updatedAt: 1_800_000_000_000 };
@@ -32,7 +32,16 @@ test("an unknown balance is a reason in words, never a zero", () => {
   }
   assert.equal(balanceView({ ...ready, remaining: 0 }, zh).value, "0", "a real zero is still a zero");
   assert.equal(balanceView({ ...nothing, unlimited: true }, zh).value, "不限额");
-  assert.match(balanceView({ ...ready, state: "rateLimited" }, zh).full, /^可用积分 3,394 · .+ 的结果 · 稍后再查 · 基础 500 · 奖励 2,894$/);
+  assert.match(balanceView({ ...ready, state: "rateLimited" }, zh).full, /^可用积分 3,394 · 已用 606 · .+ 的结果 · 稍后再查 · 基础 500 · 奖励 2,894$/);
+});
+
+test("the used credits come with the credits left only when both are known", () => {
+  assert.equal(balanceView({ ...ready, remaining: 3404, used: 596 }, zh).full, "可用积分 3,404 · 已用 596 · 基础 500 · 奖励 2,894");
+  assert.equal(balanceView({ ...ready, remaining: 3404, used: 596 }, en).used, "596 used");
+  assert.equal(balanceView({ ...ready, total: null, used: null }, zh).full, "可用积分 3,394 · 基础 500 · 奖励 2,894");
+  assert.equal(balanceView({ ...nothing, unlimited: true, used: 12 }, zh).used, null);
+  assert.deepEqual(balanceLines({ ...ready, remaining: 3404, used: 596 }, zh, (label) => label).slice(0, 2), [{ text: "可用积分", value: "3,404" }, { text: "已用（共 4,000）", value: "596" }]);
+  assert.deepEqual(balanceLines({ ...ready, parts: null, total: null, used: null }, zh, (label) => label), [{ text: "可用积分", value: "3,394" }]);
 });
 
 test("the ring shows the share left only when the total is known", () => {

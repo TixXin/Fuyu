@@ -7,10 +7,12 @@ import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRo
 import { useTranslation } from "../../../i18n";
 import { isMacOS } from "../../../lib/platform";
 import { MESSAGE_PANEL_SECONDS } from "../../../lib/settings/settings";
-import type { IslandSettings, MessageNotice } from "../../../lib/settings/types";
+import type { IslandSettings, MessageBarContent, MessageNotice } from "../../../lib/settings/types";
 import { setMessageAutoClearEnabled, setMessageOtpCopyEnabled, useMessageAutoClear, useMessageOtpCopyEnabled } from "../plugin/useSourceSwitches";
 import type { WeChatRemindersController } from "../wechat/WeChatReminders";
 import { NoticeStage } from "./NoticeStage";
+
+const BAR_CONTENTS: readonly MessageBarContent[] = isMacOS ? ["full", "icon"] : ["auto", "full", "icon"];
 
 export function NoticeSection({ settings, wechatReminders, onSettingsChange }: {
   settings: IslandSettings;
@@ -42,6 +44,21 @@ export function NoticeSection({ settings, wechatReminders, onSettingsChange }: {
             onChange={(messageNotice) => onSettingsChange({ ...settings, messageNotice })}
           />
         </SettingsRow>
+        {settings.messageNotice === "line" && (
+          <SettingsRow
+            title={labels.barContent}
+            hint={isMacOS ? labels.barContentHintMac : labels.barContentHint}
+            indent
+            control={
+              <SettingsSelect<MessageBarContent>
+                value={isMacOS && settings.messageBarContent === "auto" ? "full" : settings.messageBarContent}
+                options={BAR_CONTENTS.map((value) => ({ value, label: labels.barContentOptions[value] }))}
+                ariaLabel={labels.barContent}
+                onChange={(messageBarContent) => onSettingsChange({ ...settings, messageBarContent })}
+              />
+            }
+          />
+        )}
         {settings.messageNotice === "panel" && (
           <SettingsRow
             title={labels.panelSeconds}

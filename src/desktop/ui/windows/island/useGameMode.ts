@@ -6,14 +6,16 @@ import {
   gameModeEffects,
   gameModeTuck,
   INITIAL_GAME_TUCK_STATE,
+  needsFullscreenState,
   nextGameTuckAction,
+  tucksForListedWindow,
   type ForegroundAppState,
   type FullscreenState,
   type GameModeEffects,
   type GameModeSettings,
   type GameTuckState,
 } from "./gameMode";
-import { waitsUntilFilled } from "../../lib/settings/gameModeApps.ts";
+import { followNative } from "./followNative";
 export { effectiveGameTuckStyle };
 import type { IslandMode } from "./types";
 
@@ -27,20 +29,9 @@ function useWatched<T>(watching: boolean, read: () => Promise<T>, subscribe: (ha
   const [value, setValue] = useState<T>(idle);
   useEffect(() => {
     if (!watching) return;
-    let didCancel = false;
-    let unlisten: (() => void) | null = null;
-    void subscribe(setValue)
-      .then((nextUnlisten) => {
-        if (didCancel) nextUnlisten();
-        else unlisten = nextUnlisten;
-      })
-      .catch(logError);
-    void read()
-      .then((next) => { if (!didCancel) setValue(next); })
-      .catch(logError);
+    const stop = followNative(subscribe, read, setValue, logError);
     return () => {
-      didCancel = true;
-      unlisten?.();
+      stop();
       setValue(idle);
     };
   }, [idle, read, subscribe, watching]);
@@ -66,7 +57,7 @@ export function useGameMode(
 ): GameModeView {
   const watchWindow = settings.maximizedAutoTuck === true || settings.browserAutoTuck === true;
   const fullscreen = useWatched(
-    settings.gameDoNotDisturb || settings.gameAutoTuck || watchWindow || (settings.gameModeApps ?? []).some(waitsUntilFilled),
+    needsFullscreenState(settings),
     getForegroundFullscreen,
     listenForegroundFullscreen,
     NOT_FULLSCREEN,
@@ -80,7 +71,8 @@ export function useGameMode(
   const effects = gameModeEffects(fullscreen, settings, app, { previewActive, onTaskbar });
   const hideTuckStrip = gameModeTuck(fullscreen, settings, app);
   const [heldScreen, setHeldScreen] = useState(false);
-  const screenTaken = effects.quiet && (heldScreen || effects.passthrough);
+  const listedWindow = tucksForListedWindow(fullscreen, settings, app);
+  const screenTaken = effects.quiet && !listedWindow && (heldScreen || effects.passthrough);
   if (screenTaken !== heldScreen) setHeldScreen(screenTaken);
   const passthrough = screenTaken || effects.passthrough;
   const modeRef = useRef(mode);

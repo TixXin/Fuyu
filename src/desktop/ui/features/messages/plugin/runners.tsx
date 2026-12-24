@@ -5,7 +5,9 @@ import type { IslandHost } from "../../plugin-kernel/islandHost";
 import { defineSlot } from "../../plugin-kernel/slots";
 import { useChatUnread } from "../feed/useChatUnread";
 import { IM_SOURCE_IDS } from "../im-sources/imSourcesState";
+import { barIconsOnly } from "../island/messageBarIcons.ts";
 import { useArrivalsHeading } from "../island/useArrivalsHeading";
+import { useBarIcons } from "../island/useBarIcons";
 import { useIslandBanner } from "../island/useIslandBanner";
 import { useIslandMessagePanel } from "../island/useIslandMessagePanel";
 import { useIslandNotices } from "../island/useIslandNotices";
@@ -27,6 +29,7 @@ type RunnerProps = {
   page: string;
   isTucked: boolean;
   quiet: boolean;
+  onTaskbar?: boolean;
   host: IslandHost;
   openIslandPage: (page: "qq") => void;
   openSettings?: (section?: "messages" | "mail") => void;
@@ -35,7 +38,7 @@ type RunnerProps = {
 
 const runnerSlot = defineSlot<RunnerProps>("island.runner/v1");
 
-function MessagesRunner({ settings, mode, page, isTucked, quiet, host, openIslandPage, collapseIsland }: RunnerProps) {
+function MessagesRunner({ settings, mode, page, isTucked, quiet, onTaskbar = false, host, openIslandPage, collapseIsland }: RunnerProps) {
   const unsupported = useUnsupportedFeatures();
   const notices = useIslandNotices({ mode, isTucked, quiet, revealOnMessage: settings.revealOnMessage });
   const { qqNotifications, wechatReminders, qqMail, pluginNotifications, imSources, hasMessagePreview } = notices;
@@ -83,6 +86,7 @@ function MessagesRunner({ settings, mode, page, isTucked, quiet, host, openIslan
   useBuiltinSourcesSync({ qqNotifications, wechatReminders, qqMail, imSources, enabledSources });
   const { banner: shown, phase, motion, instance, shellStyle, bannerRef, open, close, runAction, finishEnter, finishClose } = banner;
   const barPreview = useHeldPreview(banner.barPreview, mode === "collapsed" && !isTucked && !quiet, host);
+  const barIcons = useBarIcons(barPreview);
   const grow = useSummaryGrow();
   const arrivalsHeading = useArrivalsHeading(panel.arrivals);
   const bannerView = useMemo(
@@ -109,12 +113,14 @@ function MessagesRunner({ settings, mode, page, isTucked, quiet, host, openIslan
     enabledSources,
     unread,
     preview: barPreview,
+    barIcons,
     source: messageSource,
     open: openMessages,
     panel,
     banner: bannerView,
   }, {
     showsMessage: hasMessagePreview || banner.showing || barPreview !== null,
+    iconsOnly: barIconsOnly(settings.messageBarContent, onTaskbar),
     grow,
     hold,
     arrivalsHeight: panel.arrivals ? panel.height : null,

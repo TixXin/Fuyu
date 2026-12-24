@@ -157,6 +157,7 @@
         "autoTuckRetractDelayMs": "sync",
         "revealOnMessage": "sync",
         "messageNotice": "sync",
+        "messageBarContent": "sync",
         "messagePanelSeconds": "sync",
         "expandTrigger": "sync",
         "previewAutoExpandMs": "sync",

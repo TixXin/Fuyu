@@ -147,7 +147,7 @@ impl TaskbarDrop {
         self.target.is_some()
     }
 
-    fn center(&self, window: &WebviewWindow) -> Option<((i32, i32), i32)> {
+    fn center(&self, window: &WebviewWindow) -> Option<((i32, i32), (i32, i32))> {
         let position = screen::window_position(window).ok()?;
         let size = screen::window_size(window).ok()?;
         let rect = island_rect(f64::from(position.x), f64::from(position.y), f64::from(size.width), f64::from(size.height), self.state);
@@ -156,7 +156,7 @@ impl TaskbarDrop {
             .ok()
             .flatten()
             .map_or_else(|| screen::window_scale(window).unwrap_or(1.0), |monitor| screen::monitor_scale(&monitor));
-        Some((center, super::taskbar::collapsed_size(self.state, scale).0))
+        Some((center, super::taskbar::bar_widths(self.state, scale)))
     }
 
     pub(crate) fn poll(&mut self, window: &WebviewWindow) -> bool {
@@ -167,7 +167,7 @@ impl TaskbarDrop {
         if !self.polls.is_multiple_of(DROP_POLL_EVERY) {
             return false;
         }
-        let next = self.center(window).and_then(|(center, width)| taskbar_host::drop_at(center, width));
+        let next = self.center(window).and_then(|(center, (width, min))| taskbar_host::drop_at(center, width, min));
         if next == self.target {
             return false;
         }
@@ -183,7 +183,7 @@ impl TaskbarDrop {
     pub(crate) fn finish(&mut self, window: &WebviewWindow) -> Option<IslandPosition> {
         let had_target = self.target.take().is_some();
         let drop = if self.enabled {
-            self.center(window).and_then(|(center, width)| taskbar_host::drop_at(center, width))
+            self.center(window).and_then(|(center, (width, min))| taskbar_host::drop_at(center, width, min))
         } else {
             None
         };

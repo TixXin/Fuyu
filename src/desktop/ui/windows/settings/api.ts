@@ -101,6 +101,7 @@ export type CrashLogsHome = {
   home: string;
   crashLog?: string | null;
   latestCrashAtMs?: number | null;
+  newCrash?: { atMs: number; log: string } | null;
 };
 
 export function readCrashLogsHome() {

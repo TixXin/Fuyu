@@ -3,7 +3,7 @@ import { ChevronDown, ChevronUp, RotateCcw } from "lucide-react";
 import { useTranslation } from "../../i18n";
 import { IslandHoverCard } from "../../components/IslandHoverCard";
 import { AgentUsageTable } from "./AgentUsageTable";
-import { creditParts, LEVEL_COLOR, peakCell, SourceIcon, UsageMeter, usagePercentLabel, UsageValue, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
+import { creditParts, CreditUnit, LEVEL_COLOR, peakCell, SourceIcon, UsageMeter, usagePercentLabel, UsageValue, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
 import { shownUsagePercent, untilReset, usageLevel, USAGE_SOURCE_LABELS, type UsageLine, type UsageView } from "./usage";
 
 export function AgentUsageLead({ lines, now, view, onToggle }: { lines: readonly UsageLine[]; now: number; view: UsageView; onToggle?: UsageToggle }) {
@@ -45,7 +45,7 @@ export function AgentUsageLead({ lines, now, view, onToggle }: { lines: readonly
             <IslandHoverCard key={line.source} lines={hover(line, now)} alignTo=":scope" anchorClassName="agent-usage-lead__hover">
               <span className="agent-usage-lead__item" role="status" aria-label={peak ? `${label} ${peak.label} ${usagePercentLabel(peak.window.used, show, text)}` : `${label} ${credit?.full ?? ""}`}>
                 <SourceIcon source={line.source} size={13} onToggle={onToggle} />
-                {peak ? <><UsageMeter used={peak.window.used} style="ring" size={13} show={show} /><UsageValue used={peak.window.used} show={show} /></> : <><span>{credit?.value}</span>{line.credit?.kind === "credits" && <span className="agent-usage-chip__label">{credit?.unit}</span>}</>}
+                {peak ? <><UsageMeter used={peak.window.used} style="ring" size={13} show={show} /><UsageValue used={peak.window.used} show={show} /></> : <><span>{credit?.value}</span>{credit && line.credit?.kind === "credits" && <CreditUnit parts={credit} className="agent-usage-chip__label" />}</>}
               </span>
             </IslandHoverCard>
           );

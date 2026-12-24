@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
+import { placeSelectMenu } from "./selectMenuPlace";
 import "./SelectControl.css";
 
 export type SelectOption<T extends string> = { value: T; label: string };
@@ -20,6 +21,7 @@ export function SelectControl<T extends string>({
 }) {
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLUListElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const selectedIndex = options.findIndex((option) => option.value === value);
@@ -41,6 +43,10 @@ export function SelectControl<T extends string>({
       document.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("blur", close);
     };
+  }, [isOpen]);
+
+  useLayoutEffect(() => {
+    if (isOpen && menuRef.current && rootRef.current) placeSelectMenu(menuRef.current, rootRef.current);
   }, [isOpen]);
 
   useEffect(() => {
@@ -101,7 +107,7 @@ export function SelectControl<T extends string>({
         <ChevronDown className="select-control__chevron" size={15} strokeWidth={2.2} aria-hidden="true" />
       </button>
       {isOpen && (
-        <ul id={listId} className="select-control__menu" role="listbox" aria-label={ariaLabel}>
+        <ul ref={menuRef} id={listId} className="select-control__menu" role="listbox" aria-label={ariaLabel}>
           {options.map((option, index) => (
             <li
               key={option.value}

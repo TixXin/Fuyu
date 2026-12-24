@@ -1,6 +1,6 @@
 import { useTranslation } from "../../i18n";
 import { IslandHoverCard } from "../../components/IslandHoverCard";
-import { creditParts, LEVEL_COLOR, peakCell, SourceIcon, usagePercentLabel, UsageValue, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
+import { creditParts, CreditUnit, LEVEL_COLOR, peakCell, SourceIcon, usagePercentLabel, UsageValue, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
 import { isStale, usageLevel, USAGE_SOURCE_LABELS, type UsageLine, type UsageView } from "./usage";
 import "./AgentUsageStrip.css";
 
@@ -21,7 +21,7 @@ export function AgentUsageStrip({ lines, now, view, onToggle }: { lines: readonl
               <span className="agent-usage-strip__item" role="status" aria-label={`${label} ${parts.full}`}>
                 <SourceIcon source={line.source} size={13} onToggle={onToggle} />
                 <strong className="agent-usage-chip__money">{parts.value}</strong>
-                <span className="agent-usage-strip__unit">{parts.unit}</span>
+                <CreditUnit parts={parts} className="agent-usage-strip__unit" />
               </span>
             </IslandHoverCard>
           );

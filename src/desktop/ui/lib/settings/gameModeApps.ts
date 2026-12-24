@@ -70,11 +70,14 @@ export function waitsUntilFilled(app: GameModeApp) {
   return app.onlyWhenFilled === true && app.action !== "quiet";
 }
 
+export function fillsItsScreen(app: AppInFront, fullscreen: FullscreenPlace) {
+  return app.maximized === true || (fullscreen.active && fullscreen.onIslandMonitor === app.onIslandMonitor);
+}
+
 export function ruleInForce(apps: readonly GameModeApp[], app: AppInFront | null | undefined, fullscreen: FullscreenPlace): GameModeApp | null {
   const listed = findGameModeApp(apps, app?.process);
   if (!app || !listed) return null;
-  const filled = app.maximized === true || (fullscreen.active && fullscreen.onIslandMonitor === app.onIslandMonitor);
-  return waitsUntilFilled(listed) && !filled ? null : listed;
+  return waitsUntilFilled(listed) && !fillsItsScreen(app, fullscreen) ? null : listed;
 }
 
 export function gameModeQuiet(

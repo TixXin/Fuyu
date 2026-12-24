@@ -73,7 +73,7 @@ last_reviewed: 2026-12-23
 - `newerValues`：`exportedAt`、`noScreenshotHistory`、`titleOnly`、`titleOnlySince`（同步时间戳）、`presetOrder: [id]`、`presets`（第 6 个起的预设，旧版本只留 6 个）、`presetTimes: { "<id>": 时间戳 }`、`widgetPresets: { "<id>": { preset, material?, opacity?, blur? } }`、`notFullscreenApps: [{ process, name }]`、`pluginEngines: { provider?, models?, disabled? }`、`putBack`。
 - `newerTuckChoices`：`exportedAt`、`onlyWhenFilled: ["<进程>"]`、`appsOff`、`scenesKept`、`putBack`（`"appsOff"`、`"scenesKept"` 或进程名的数组）。
 
-`fuyu-settings` 里 328 个字段，每个字段的默认值和范围归各功能的清单；同步方式以 `src/desktop/tauri/crates/fuyu-kernel/src/sync/settings_whitelist.json` 为准：269 个同步、46 个只在本机、12 个只在第一次合并时取对方的、1 个按 `id` 合并（`todoProjects`）。名单里没有的字段和键一律当只在本机。
+`fuyu-settings` 里 329 个字段，每个字段的默认值和范围归各功能的清单；同步方式以 `src/desktop/tauri/crates/fuyu-kernel/src/sync/settings_whitelist.json` 为准：270 个同步、46 个只在本机、12 个只在第一次合并时取对方的、1 个按 `id` 合并（`todoProjects`）。名单里没有的字段和键一律当只在本机。
 
 - 只在本机的 46 个：`topEdgeLayoutVersion`、`customFontId`、`installedFontName`、`collapsedScale`、`expandedScale`、`marginY`、`islandMonitor`、`menuBarPlacement`、`islandForm`、`maxPanelHeight`、`panelWidth`、`sharePageSize`、`pageSizes`、`notchWingMax`、`collapsedWidthExtra`、`collapsedFixedWidth`、`collapsedStripPercent`、`agentKeepAwake`、`agentKeepAwakeScope`、`agentKeepAwakeOnBattery`、`agentKeepAwakeDisplay`、`agentHooksAutoInstall`、`agentHooksAutoUpdate`、`windowsDark`、`pageDigitModifiers`、`pageNextShortcut`、`pagePreviousShortcut`、`islandLayerShortcut`、`islandLayerShortcutChosen`、`islandExpandShortcut`、`sideHeight`、`lyricsFolder`、`lyricsTaskbar`、`notchRingPanelStyle`、`notchRingSpaceSwitch`、`notchRingSpaceNumber`、`gameDoNotDisturb`、`gameAutoTuck`、`maximizedAutoTuck`、`browserAutoTuck`、`appAutoTuck`、`tuckScenesKept`、`gameModeApps`、`notFullscreenApps`、`powerMode`、`hoverTakesKeyboard`。
 - 只在第一次合并时取对方的 12 个，之后各管各的：`todoEnabled`、`musicEnabled`、`agentStatusEnabled`、`agentTitleEnabled`、`shelfEnabled`、`translationEnabled`、`screenshotEnabled`、`deviceUseIndicator`、`levelPopup`、`deviceAlerts`、`calendarEnabled`、`mailEnabled`。
@@ -223,6 +223,7 @@ last_reviewed: 2026-12-23
 | `quick-launch-network.json` | `{ version: 1, paths: ["\\\\nas\\a.exe"] }`：同意过打开的网络位置，存成小写 | 当空，再问一次 | 能 |
 | `ui-language.json`、`tray-icon.json`、`desktop-forms.json`、`settings-window.json` | `{ version: 1, locale }`、`{ visible }`、`{ island }`、设置窗口位置：给窗口还没起来时用 | 用默认 | 能 |
 | `notice-pause.json` | `{ choice: "hour", until: 1766400000000 }`；`choice` 还有 `morning`、`always`（`until` 是 `null`）；不暂停时没有这个文件 | 当没暂停；坏文件留着，下次改暂停时盖掉或删掉 | 能 |
+| `version-start.json` | `{ version, firstStartAtMs }`；启动时版本变了才重写；「有新的崩溃日志」只认当前版本写的、不早于这个时间的记录，没有版本或时间的行按文件修改时间比 | 当没有：有版本的行只比版本，没版本的行不提示 | 能 |
 | `webview-gpu.json` | `{ mode: "auto", autoEnabled, autoReason, clearCacheOnce }`；`mode` 还有 `warp`；先看命令行（`--gpu-mode=`、`--software-rendering`、`--disable-gpu`），再看环境变量 `FUYU_GPU_MODE`，最后才是它 | 用默认 | 能 |
 
 ### 4.3 Agent、额度、审批

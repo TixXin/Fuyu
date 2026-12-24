@@ -21,6 +21,13 @@ const tuck = (s: SettingsText) => s.expand;
 
 export const ROW_NEEDS: readonly RowNeed[] = [
   {
+    page: "messages",
+    rows: (s) => [s.messageSources.barContent],
+    parent: (s) => s.messageSources.noticeLabel,
+    choice: (s) => s.messageSources.noticeLine,
+    met: (settings) => settings.messageNotice === "line",
+  },
+  {
     page: "themeStyle",
     rows: (s) => [s.appearance.idleDim.seconds, s.appearance.idleDim.opacity],
     parent: (s) => s.appearance.idleDim.enable,

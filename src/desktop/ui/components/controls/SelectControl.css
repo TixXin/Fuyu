@@ -80,6 +80,11 @@
   animation: select-control-in var(--motion-fast) var(--motion-ease);
 }
 
+.select-control__menu[data-side="up"] {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
 .select-control__option {
   min-height: 30px;
   display: flex;

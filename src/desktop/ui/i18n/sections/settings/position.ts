@@ -7,6 +7,8 @@ export type SettingsPositionText = {
   edge: string;
   edgeOptions: Record<"top" | "bottom" | "left" | "right" | "taskbar", string>;
   offTaskbar: Record<"noRoom" | "hidden" | "noTaskbar" | "unreadable", string>;
+  taskbarIconOnly: string;
+  notOnTaskbar: string;
   taskbarLook: string;
   taskbarLookOptions: Record<"transparent" | "theme", string>;
   sideMusicCover: string;
@@ -31,11 +33,13 @@ export const zhCN: SettingsPositionText = {
   edge: "吸附到",
   edgeOptions: { top: "顶边", bottom: "底边", left: "左侧", right: "右侧", taskbar: "任务栏" },
   offTaskbar: {
-    noRoom: "任务栏现在放不下，岛暂时贴在屏幕底边，有空位后自动回到任务栏。",
+    noRoom: "任务栏现在连一个图标都放不下，岛暂时贴在屏幕底边，有空位后自动回到任务栏。",
     hidden: "任务栏藏起来了，岛暂时贴在屏幕底边，任务栏出来后自动回去。",
     noTaskbar: "这块屏幕的底边没有任务栏，岛暂时贴在屏幕底边，有任务栏后自动回去。",
     unreadable: "暂时读不到任务栏上有什么，岛先贴在屏幕底边，读到后自动回到任务栏。",
   },
+  taskbarIconOnly: "任务栏空位不够，岛先缩成一个图标，点它照常展开；空出来后自动变回整条。",
+  notOnTaskbar: "在任务栏上不生效",
   taskbarLook: "任务栏上的外观",
   taskbarLookOptions: { transparent: "透明", theme: "跟随岛的主题" },
   sideMusicCover: "侧边时音乐显示封面",
@@ -60,11 +64,13 @@ export const en: SettingsPositionText = {
   edge: "Dock to",
   edgeOptions: { top: "Top edge", bottom: "Bottom edge", left: "Left side", right: "Right side", taskbar: "Taskbar" },
   offTaskbar: {
-    noRoom: "The taskbar has no room right now, so the island sits on the bottom edge until there is space again.",
+    noRoom: "The taskbar has no room even for an icon right now, so the island sits on the bottom edge until there is space again.",
     hidden: "The taskbar is hidden, so the island sits on the bottom edge until it shows again.",
     noTaskbar: "There is no taskbar at the bottom of this display, so the island sits on the bottom edge until there is one.",
     unreadable: "Fuyu can't read what is on the taskbar right now, so the island sits on the bottom edge until it can.",
   },
+  taskbarIconOnly: "The taskbar is short on room, so the island is just an icon for now. Click it to open as usual; the full bar comes back when there is space.",
+  notOnTaskbar: "Has no effect on the taskbar",
   taskbarLook: "Look on the taskbar",
   taskbarLookOptions: { transparent: "Transparent", theme: "Island theme" },
   sideMusicCover: "Show album art on the side",

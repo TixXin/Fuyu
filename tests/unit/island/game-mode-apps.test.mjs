@@ -5,7 +5,7 @@ import { addNotFullscreenApp, normalizeNotFullscreenApps } from "../../../src/de
 import { DEFAULT_SETTINGS, normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 import { STORAGE_KEY, loadSettings } from "../../../src/desktop/ui/lib/settings/storage.ts";
 import { notifyUnlessGameQuiet } from "../../../src/desktop/ui/features/todos/gameQuiet.ts";
-import { effectiveGameTuckStyle, gameModeEffects, gameModeTuck } from "../../../src/desktop/ui/windows/island/gameMode.ts";
+import { effectiveGameTuckStyle, gameModeEffects, gameModeTuck, needsFullscreenState } from "../../../src/desktop/ui/windows/island/gameMode.ts";
 
 const off = { gameDoNotDisturb: false, gameAutoTuck: false, maximizedAutoTuck: false, browserAutoTuck: false };
 const noFullscreen = { active: false, onIslandMonitor: false };
@@ -116,11 +116,32 @@ test("with the switch for listed apps off the list still keeps things quiet but 
 
 test("each action does only what it says while the listed app is in front", () => {
   const settings = (action) => ({ ...off, gameModeApps: [{ process: "game.exe", name: "Game", action }] });
-  assert.deepEqual(gameModeEffects(noFullscreen, settings("both"), front("game.exe")), { quiet: true, tuck: true, passthrough: true });
-  assert.deepEqual(gameModeEffects(noFullscreen, settings("tuck"), front("game.exe")), { quiet: false, tuck: true, passthrough: true });
+  assert.deepEqual(gameModeEffects(noFullscreen, settings("both"), front("game.exe")), { quiet: true, tuck: true, passthrough: false });
+  assert.deepEqual(gameModeEffects(noFullscreen, settings("tuck"), front("game.exe")), { quiet: false, tuck: true, passthrough: false });
   assert.deepEqual(gameModeEffects(noFullscreen, settings("quiet"), front("game.exe")), { quiet: true, tuck: false, passthrough: true });
   assert.deepEqual(gameModeEffects(noFullscreen, settings("both"), front("other.exe")), { quiet: false, tuck: false, passthrough: false });
   assert.deepEqual(gameModeEffects(noFullscreen, settings("both"), null), { quiet: false, tuck: false, passthrough: false });
+});
+
+test("a listed app in a window leaves the strip in reach of the mouse, one that fills the screen does not", () => {
+  const settings = (action) => ({ ...off, gameModeApps: [{ process: "editor.exe", name: "Editor", action }] });
+  const here = { active: true, onIslandMonitor: true };
+  const elsewhere = { active: true, onIslandMonitor: false };
+  const lip = (fullscreen, action, app) => effectiveGameTuckStyle("edge", gameModeTuck(fullscreen, settings(action), app));
+  const windowed = front("editor.exe");
+  const maximized = front("editor.exe", true, { maximized: true });
+  for (const action of ["tuck", "both"]) {
+    const quiet = action === "both";
+    assert.deepEqual(gameModeEffects(noFullscreen, settings(action), windowed), { quiet, tuck: true, passthrough: false }, action);
+    assert.equal(lip(noFullscreen, action, windowed), "edge", action);
+    assert.deepEqual(gameModeEffects(elsewhere, settings(action), windowed), { quiet, tuck: true, passthrough: false }, "a video on the other screen is not this app");
+    for (const [fullscreen, app] of [[noFullscreen, maximized], [here, windowed]]) {
+      assert.deepEqual(gameModeEffects(fullscreen, settings(action), app), { quiet, tuck: true, passthrough: true }, action);
+      assert.equal(lip(fullscreen, action, app), "hidden", action);
+    }
+    assert.equal(gameModeEffects(noFullscreen, settings(action), windowed, { onTaskbar: true }).tuck, true, "the list also counts for an island on the taskbar");
+    assert.equal(gameModeEffects(noFullscreen, settings(action), windowed, { previewActive: true }).tuck, false, "a message preview is not cut short");
+  }
 });
 
 test("a listed app on another screen keeps the island quiet but does not tuck it or take the focus from it", () => {
@@ -199,6 +220,17 @@ test("browser auto-tuck cooperates with listed apps, preview and fullscreen", ()
   );
 });
 
+test("the browser switch works wherever listing the browser by hand does", () => {
+  const settings = { ...off, browserAutoTuck: true };
+  const chrome = front("chrome.exe", true, { maximized: false, isBrowser: true });
+  const video = { active: true, onIslandMonitor: false };
+  const tucked = { quiet: false, tuck: true, passthrough: false };
+  assert.deepEqual(gameModeEffects(noFullscreen, settings, chrome, { onTaskbar: true }), tucked, "island on the taskbar");
+  assert.deepEqual(gameModeEffects(video, settings, chrome), tucked, "a full-screen app on the other screen");
+  assert.deepEqual(gameModeEffects(video, { ...off, maximizedAutoTuck: true }, front("code.exe", true, { maximized: true })), tucked);
+  assert.equal(gameModeEffects({ active: true, onIslandMonitor: true }, settings, chrome).tuck, false, "full screen has its own switch");
+});
+
 test("game mode tuck hides the visible lip strip completely while window auto-tuck and normal tuck keep user tuck style", () => {
   const fullscreenOnIsland = { active: true, onIslandMonitor: true };
   const fullscreenElsewhere = { active: true, onIslandMonitor: false };
@@ -215,9 +247,9 @@ test("game mode tuck hides the visible lip strip completely while window auto-tu
   assert.equal(effectiveGameTuckStyle("edge", gameModeTuck(fullscreenOnIsland, { ...gameSettings, gameAutoTuck: false })), "edge");
 
   const listedTuck = { ...off, gameModeApps: [{ process: "League of Legends.exe", name: "LoL", action: "both" }] };
-  assert.equal(gameModeTuck(noFullscreen, listedTuck, front("League of Legends.exe", true)), true);
-  assert.equal(effectiveGameTuckStyle("edge", gameModeTuck(noFullscreen, listedTuck, front("League of Legends.exe", true))), "hidden");
-  assert.equal(gameModeTuck(noFullscreen, listedTuck, front("League of Legends.exe", false)), false);
+  assert.equal(gameModeTuck(fullscreenOnIsland, listedTuck, front("League of Legends.exe", true)), true);
+  assert.equal(effectiveGameTuckStyle("edge", gameModeTuck(fullscreenOnIsland, listedTuck, front("League of Legends.exe", true))), "hidden");
+  assert.equal(gameModeTuck(fullscreenElsewhere, listedTuck, front("League of Legends.exe", false)), false);
 
   const windowTuckOnly = { ...off, maximizedAutoTuck: true, browserAutoTuck: true };
   const maxChrome = front("chrome.exe", true, { maximized: true, isBrowser: true });
@@ -293,4 +325,14 @@ test("a hanging foreground read times out and lets the todo notification through
   } finally {
     clearTimeout(guardTimer);
   }
+});
+
+test("full screen is watched as soon as a listed app tucks the island, so a borderless game stays undisturbed", () => {
+  const listed = (action) => ({ ...off, gameModeApps: [{ process: "game.exe", name: "Game", action }] });
+  assert.equal(needsFullscreenState(off), false);
+  assert.equal(needsFullscreenState(listed("quiet")), false);
+  for (const action of ["tuck", "both"]) assert.equal(needsFullscreenState(listed(action)), true, action);
+  for (const key of Object.keys(off)) assert.equal(needsFullscreenState({ ...off, [key]: true }), true, key);
+  const borderless = gameModeEffects({ active: true, onIslandMonitor: true }, listed("tuck"), front("game.exe"));
+  assert.equal(borderless.passthrough, true);
 });

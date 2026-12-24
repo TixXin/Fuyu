@@ -1,3 +1,4 @@
+import type { HoverCardLine } from "../../components/IslandHoverCard";
 import type { WorkbuddyBalanceText } from "../../i18n/sections/workbuddyBalance";
 import type { BalanceParts, HoverUsage, WorkbuddyBalance } from "./types";
 
@@ -35,15 +36,32 @@ function clock(at: number): string {
   return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-export type BalanceView = { value: string | null; unit: string; brief: string; full: string };
+export type BalanceView = { value: string | null; unit: string; used: string | null; brief: string; full: string };
+
+export function usedCredits(balance: WorkbuddyBalance): number | null {
+  return balance.unlimited || balance.remaining === null ? null : balance.used;
+}
 
 export function balanceView(balance: WorkbuddyBalance, text: WorkbuddyBalanceText): BalanceView {
   const value = balance.unlimited ? text.unlimited : balance.remaining === null ? null : formatCredit(balance.remaining);
-  if (value === null) return { value, unit: "", brief: text.brief[balance.state], full: text.missing[balance.state] };
+  if (value === null) return { value, unit: "", used: null, brief: text.brief[balance.state], full: text.missing[balance.state] };
+  const spent = usedCredits(balance);
+  const used = spent === null ? null : text.used(formatCredit(spent));
   const shown = PARTS.filter((part) => (balance.parts?.[part] ?? 0) > 0);
   const parts = shown.length > 1 ? shown.map((part) => text.parts[part](formatCredit(balance.parts?.[part] ?? 0))).join(" · ") : "";
   const old = balance.state === "ready" ? "" : [balance.updatedAt === null ? "" : text.readAt(clock(balance.updatedAt)), text.brief[balance.state]].filter(Boolean).join(" · ");
-  return { value, unit: balance.unlimited ? "" : text.unit, brief: old || parts, full: [text.left(value), old, parts].filter(Boolean).join(" · ") };
+  return { value, unit: balance.unlimited ? "" : text.unit, used, brief: old || parts, full: [text.left(value), used, old, parts].filter(Boolean).join(" · ") };
+}
+
+export function balanceLines(balance: WorkbuddyBalance, text: WorkbuddyBalanceText, named: (label: string) => string): HoverCardLine[] {
+  const left = balanceView(balance, text);
+  if (left.value === null) return [{ text: named(left.full), wrap: true }];
+  const spent = usedCredits(balance);
+  return [
+    { text: named(text.title), value: left.value },
+    ...(spent === null || balance.total === null ? [] : [{ text: text.usedOf(formatCredit(balance.total)), value: formatCredit(spent) }]),
+    ...(left.brief ? [{ text: left.brief, muted: true, wrap: true }] : []),
+  ];
 }
 
 export function balanceShare(balance: WorkbuddyBalance): number | null {

@@ -165,7 +165,21 @@ fn try_order(free: &[Span], tray_start: Option<i32>) -> Vec<usize> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Want {
     pub size: i32,
+    pub min: i32,
     pub prefer: Option<i32>,
+}
+
+pub(crate) fn longest(free: &[Span]) -> i32 {
+    free.iter().map(|span| span.len()).max().unwrap_or(0)
+}
+
+fn size_that_fits(free: &[Span], want: Want) -> i32 {
+    let room = longest(free);
+    if room >= want.size || room < want.min {
+        want.size
+    } else {
+        room
+    }
 }
 
 fn take_near(free: &mut Vec<Span>, size: i32, center: i32, spacing: i32) -> Option<Span> {
@@ -206,9 +220,10 @@ pub(crate) fn arrange(free: &[Span], tray_start: Option<i32>, wants: &[Want], sp
     let mut placed = vec![None; wants.len()];
     for index in order {
         let want = wants[index];
+        let size = size_that_fits(&free, want);
         placed[index] = match want.prefer {
-            Some(center) => take_near(&mut free, want.size, center, spacing),
-            None => take_from_tray(&mut free, tray_start, want.size, spacing),
+            Some(center) => take_near(&mut free, size, center, spacing),
+            None => take_from_tray(&mut free, tray_start, size, spacing),
         };
     }
     placed
@@ -230,7 +245,7 @@ mod tests {
     const BAR: Rect = Rect::new(0, 2100, 3840, 2160);
 
     fn fixed(sizes: &[i32]) -> Vec<Want> {
-        sizes.iter().map(|size| Want { size: *size, prefer: None }).collect()
+        sizes.iter().map(|size| Want { size: *size, min: *size, prefer: None }).collect()
     }
 
     fn part(role: PartRole, start: i32, end: i32) -> Part {
@@ -335,15 +350,27 @@ mod tests {
         let parts = guessed_parts(BAR, None, true);
         let free = free_spans(BAR, &parts, true, 8);
         assert_eq!(arrange(&free, tray_start(&parts, true), &want, 8), vec![Some(Span { start: 2664, end: 3064 })]);
-        let near_start = [Want { size: 400, prefer: Some(300) }];
+        let near_start = [Want { size: 400, min: 400, prefer: Some(300) }];
         assert_eq!(arrange(&free, tray_start(&parts, true), &near_start, 8), vec![Some(Span { start: 1928, end: 2328 })]);
+    }
+
+    #[test]
+    fn an_item_that_can_shrink_takes_the_longest_gap_and_gives_up_below_its_smallest_size() {
+        let free = [Span { start: 100, end: 160 }, Span { start: 900, end: 1100 }];
+        let place = |size, min, prefer| arrange(&free, Some(3000), &[Want { size, min, prefer }], 8)[0];
+        assert_eq!(longest(&free), 200);
+        assert_eq!(place(400, 66, None), Some(Span { start: 900, end: 1100 }));
+        assert_eq!(place(400, 66, Some(120)), Some(Span { start: 900, end: 1100 }));
+        assert_eq!(place(150, 66, Some(1000)), Some(Span { start: 925, end: 1075 }));
+        assert_eq!(place(400, 201, None), None);
+        assert_eq!(arrange(&[], None, &[Want { size: 400, min: 66, prefer: None }], 8), vec![None]);
     }
 
     #[test]
     fn a_preferred_item_takes_the_nearest_room_and_the_rest_pack_from_the_tray() {
         let parts = centered();
         let free = free_spans(BAR, &parts, true, 8);
-        let wants = [Want { size: 300, prefer: None }, Want { size: 400, prefer: Some(1000) }];
+        let wants = [Want { size: 300, min: 300, prefer: None }, Want { size: 400, min: 400, prefer: Some(1000) }];
         let placed = arrange(&free, tray_start(&parts, true), &wants, 8);
         assert_eq!(placed[1], Some(Span { start: 800, end: 1200 }));
         assert_eq!(placed[0], Some(Span { start: 2971, end: 3271 }));
@@ -353,9 +380,9 @@ mod tests {
     fn a_preference_over_an_obstacle_slides_to_the_closest_edge_of_the_free_room() {
         let parts = centered();
         let free = free_spans(BAR, &parts, true, 8);
-        let placed = arrange(&free, tray_start(&parts, true), &[Want { size: 400, prefer: Some(1600) }], 8);
+        let placed = arrange(&free, tray_start(&parts, true), &[Want { size: 400, min: 400, prefer: Some(1600) }], 8);
         assert_eq!(placed, vec![Some(Span { start: 1092, end: 1492 })]);
-        let placed = arrange(&free, tray_start(&parts, true), &[Want { size: 400, prefer: Some(2250) }], 8);
+        let placed = arrange(&free, tray_start(&parts, true), &[Want { size: 400, min: 400, prefer: Some(2250) }], 8);
         assert_eq!(placed, vec![Some(Span { start: 2308, end: 2708 })]);
     }
 }

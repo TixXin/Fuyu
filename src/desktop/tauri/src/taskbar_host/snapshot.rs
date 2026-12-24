@@ -191,7 +191,7 @@ mod tests {
 
     fn spot(taken: &Taken, size: i32) -> Option<(i32, i32)> {
         let free = layout::free_spans(BAR, &taken.parts, true, GAP);
-        let want = [layout::Want { size, prefer: None }];
+        let want = [layout::Want { size, min: size, prefer: None }];
         layout::arrange(&free, layout::tray_start(&taken.parts, true), &want, GAP)[0].map(|span| (span.start, span.end))
     }
 

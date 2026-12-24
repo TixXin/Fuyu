@@ -6,7 +6,7 @@ import type { AgentUsageItem, AgentUsageShow, AgentUsageSource, AgentUsageStyle 
 import type { AgentUsage } from "./api";
 import { formatUsd } from "./quotaAlerts";
 import { groupPeaks, usageRows } from "../../lib/agent-usage/groups";
-import { balanceView } from "../../lib/agent-usage/balance";
+import { balanceLines, balanceView } from "../../lib/agent-usage/balance";
 import { BalanceSettingsLink } from "./credits/BalanceSettingsLink";
 import { CreditsLink } from "./credits/CreditsLink";
 import { creditEditions, formatCredit, shownUsagePercent, tightestWindow, untilReset, usageLevel, usageSourceLines, usageWindows, USAGE_SOURCE_ICONS, USAGE_SOURCE_LABELS, type CreditFigures, type UsageLine, type UsageWindowCell } from "./usage";
@@ -25,18 +25,33 @@ export function money(currency: string, total: string): string {
 export function creditParts(credit: CreditFigures, text: Translations["agent"]["usage"], show: AgentUsageShow = "used") {
   if (credit.kind === "balance") {
     const value = money(credit.currency, credit.total);
-    return { value, unit: text.balanceUnit, detail: "", full: text.balance(value) };
+    return { value, unit: text.balanceUnit, beside: "", detail: "", full: text.balance(value) };
   }
   const today = formatCredit(credit.today);
   const value = formatCredit(credit.sevenDay);
   const full = text.credits(today, value);
-  if (show !== "remaining") return { value, unit: text.creditsUnit, detail: text.creditsToday(today), full };
   const left = credit.balance ? balanceView(credit.balance, text.available) : null;
-  if (!left) return { value, unit: text.creditsUnit, detail: text.noBalance, full: `${full} · ${text.noBalance}` };
-  if (left.value === null) return { value, unit: text.creditsUnit, detail: left.brief, full: `${left.full} · ${full}` };
-  const edition = creditEditions(credit).length > 1 ? text.available.edition : "";
   const joined = (...parts: string[]) => parts.filter(Boolean).join(" · ");
-  return { value: left.value, unit: left.unit, detail: joined(edition, left.brief), full: joined(edition, left.full) };
+  const edition = creditEditions(credit).length > 1 ? text.available.edition : "";
+  if (show !== "remaining") {
+    const beside = left?.value ? text.available.leftShort(left.value) : "";
+    const about = beside ? joined(edition, credit.balance?.state === "ready" ? "" : left?.brief ?? "") : "";
+    return { value, unit: text.creditsUnit, beside, detail: joined(beside, about, text.creditsToday(today)), full: joined(full, beside, about) };
+  }
+  if (!left) return { value, unit: text.creditsUnit, beside: "", detail: text.noBalance, full: `${full} · ${text.noBalance}` };
+  if (left.value === null) return { value, unit: text.creditsUnit, beside: "", detail: left.brief, full: `${left.full} · ${full}` };
+  const week = left.used === null ? text.available.usedWeek(value) : "";
+  const beside = left.used ?? week;
+  return { value: left.value, unit: left.unit, beside, detail: joined(beside, edition, left.brief), full: joined(edition, left.full, week) };
+}
+
+export function CreditUnit({ parts, className }: { parts: ReturnType<typeof creditParts>; className: string }) {
+  return (
+    <>
+      {parts.unit && <span className={className}>{parts.unit}</span>}
+      {parts.beside && <span className={className}>{`· ${parts.beside}`}</span>}
+    </>
+  );
 }
 
 export function InlineCreditsLink({ credit, show }: { credit: CreditFigures; show?: AgentUsageShow }) {
@@ -77,14 +92,9 @@ export function useLineHover(show: AgentUsageShow = "used") {
       const editions = creditEditions(line.credit);
       const named = editions.length > 1;
       const available = t.agent.usage.available;
-      const left = balance ? balanceView(balance, available) : null;
-      const leftLines = !left ? [] : left.value === null
-        ? [{ text: named ? `${available.edition} · ${left.full}` : left.full, wrap: true }]
-        : [
-            { text: named ? `${available.edition} · ${available.title}` : available.title, value: left.value },
-            ...(left.brief ? [{ text: left.brief, muted: true, wrap: true }] : []),
-          ];
-      const balanceLines = left ? [...leftLines, { text: available.via, muted: true, wrap: true }] : [];
+      const leftLines = balance
+        ? [...balanceLines(balance, available, (label) => (named ? `${available.edition} · ${label}` : label)), { text: available.via, muted: true, wrap: true }]
+        : [];
       const usedLines = line.credit.kind === "balance"
         ? [{ text: t.agent.usage.balanceTitle, value: creditParts(line.credit, t.agent.usage).value }]
         : [
@@ -97,7 +107,7 @@ export function useLineHover(show: AgentUsageShow = "used") {
         text: named ? t.agent.usage.viewCreditsOf[edition] : t.agent.usage.viewCredits,
         content: <CreditsLink edition={edition} inCard named={named} />,
       }));
-      return [{ text: name }, ...planLine, ...balanceLines, ...usedLines, ...settingsLine, ...hintLine, ...links];
+      return [{ text: name }, ...planLine, ...leftLines, ...usedLines, ...settingsLine, ...hintLine, ...links];
     }
     const text = t.agent.usage;
     const rows = usageRows(line.usage, {

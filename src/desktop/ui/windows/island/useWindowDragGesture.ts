@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent 
 const HOLD_MS = 300;
 const SLOP_PX = 4;
 const NOT_A_HANDLE =
-  "button:not(.island__open-button, .island__collapse-target), input, textarea, select, a, [contenteditable='true'], [data-window-drag='false']";
+  "button:not(.island__open-button, .island__taskbar-icon, .island__collapse-target), input, textarea, select, a, [contenteditable='true'], [data-window-drag='false']";
 
 export function useWindowDragGesture(isTucked: boolean, onWindowDragStart: () => void) {
   const didDragRef = useRef(false);

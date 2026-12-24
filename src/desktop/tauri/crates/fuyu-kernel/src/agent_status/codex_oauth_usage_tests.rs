@@ -1,6 +1,13 @@
+use std::{
+    io::{Read, Write},
+    net::TcpListener,
+    sync::mpsc,
+    time::Duration,
+};
+
 use super::{
-    merge_codex_usage, parse_auth_json, parse_chatgpt_base_url, parse_wham_reset_credits,
-    parse_wham_usage,
+    build_client, get_wham, merge_codex_usage, parse_auth_json, parse_wham_reset_credits,
+    parse_wham_usage, resolve_base_url, CodexAuth, DEFAULT_BASE_URL,
 };
 use crate::agent_status::{
     sessions::parse_timestamp_ms,
@@ -19,10 +26,90 @@ fn parses_auth_json_and_ignores_commented_base_url_in_config_toml() {
         chatgpt_base_url = "https://proxy.example.com/backend-api/" # inline comment
     "#;
     assert_eq!(
-        parse_chatgpt_base_url(toml).as_deref(),
+        resolve_base_url(Some(toml)).as_deref(),
         Some("https://proxy.example.com/backend-api")
     );
-    assert_eq!(parse_chatgpt_base_url("# chatgpt_base_url = \"https://no.example.com\""), None);
+}
+
+#[test]
+fn codex_usage_address_is_https_or_this_computer() {
+    let read = |address: &str| resolve_base_url(Some(&format!("chatgpt_base_url = \"{address}\"")));
+    for address in [
+        "https://proxy.example.com/backend-api",
+        "HTTPS://Proxy.Example.com:8443",
+        "http://127.0.0.1",
+        "http://127.0.0.1:3425/backend-api",
+        "http://localhost:8080",
+        "HTTP://LocalHost:8080",
+        "http://[::1]:8080/backend-api",
+    ] {
+        assert_eq!(read(address).as_deref(), Some(address), "{address}");
+    }
+    for address in [
+        "http://proxy.example.com/backend-api",
+        "HTTP://proxy.example.com",
+        "http://192.168.1.5:3425",
+        "http://127.0.0.1@example.com",
+        "http://localhost:8080@example.com",
+        "http://localhost.example.com",
+        "http://127.0.0.1.example.com",
+        "http://example.com/127.0.0.1",
+        "http://[::2]:8080",
+        "http://0.0.0.0:8080",
+        "ftp://127.0.0.1",
+        "localhost:8080",
+        "https://",
+    ] {
+        assert_eq!(read(address), None, "{address}");
+    }
+}
+
+#[test]
+fn codex_usage_uses_the_default_address_only_when_none_is_set() {
+    for config in [
+        None,
+        Some(""),
+        Some("model = \"gpt-5.3-codex\""),
+        Some("# chatgpt_base_url = \"http://proxy.example.com\""),
+        Some("chatgpt_base_url = \"\""),
+        Some("chatgpt_base_url = ' ' # empty"),
+    ] {
+        assert_eq!(resolve_base_url(config).as_deref(), Some(DEFAULT_BASE_URL), "{config:?}");
+    }
+    let two = "chatgpt_base_url = \"http://proxy.example.com\"\n[profiles.other]\nchatgpt_base_url = \"https://proxy.example.com\"";
+    assert_eq!(resolve_base_url(Some(two)), None);
+}
+
+#[test]
+fn codex_usage_on_this_computer_is_asked_directly_and_only_there() {
+    let local = TcpListener::bind("127.0.0.1:0").unwrap();
+    let other = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", local.local_addr().unwrap());
+    let elsewhere = format!("http://{}", other.local_addr().unwrap());
+    let answer = format!("HTTP/1.1 302 Found\r\nLocation: {elsewhere}/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    let (sender, asked) = mpsc::channel();
+    std::thread::spawn(move || {
+        let (mut stream, _) = local.accept().unwrap();
+        let mut request = Vec::new();
+        let mut chunk = [0; 1024];
+        while !request.windows(4).any(|end| end == b"\r\n\r\n") {
+            let read = stream.read(&mut chunk).unwrap();
+            assert_ne!(read, 0);
+            request.extend_from_slice(&chunk[..read]);
+        }
+        stream.write_all(answer.as_bytes()).unwrap();
+        sender.send(String::from_utf8(request).unwrap()).unwrap();
+    });
+    let client = build_client(&base, |builder| Some(builder.proxy(reqwest::Proxy::all(&elsewhere).unwrap()))).unwrap();
+    let auth = CodexAuth { access_token: "tok_123".into(), account_id: None };
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let body = runtime.block_on(get_wham(&client, &format!("{base}/wham/usage"), &auth));
+
+    assert_eq!(body, None);
+    other.set_nonblocking(true).unwrap();
+    assert!(other.accept().is_err());
+    let request = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(request.starts_with("GET /wham/usage "), "{request}");
 }
 
 #[test]

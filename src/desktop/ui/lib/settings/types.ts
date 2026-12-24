@@ -47,6 +47,7 @@ export type TuckHintStyle = "none" | "dot" | "glow";
 export type TuckHintColor = "contrast" | "island" | "custom";
 
 export type MessageNotice = "line" | "banner" | "panel";
+export type MessageBarContent = "auto" | "full" | "icon";
 export type IslandMotion = "unified" | "pop" | "lively" | "spring" | "snappy" | "soft" | "unfold" | "grow" | "smooth" | "fast" | "bouncy" | "none";
 export type IslandHover = "bounce" | "near" | "subtle" | "bold" | "drop" | "touch" | "none";
 export type HoverHapticStrength = "light" | "medium" | "strong";
@@ -153,6 +154,7 @@ export type IslandSettings = CalendarSettingValues &
   autoTuckRetractDelayMs: number;
   revealOnMessage: boolean;
   messageNotice: MessageNotice;
+  messageBarContent: MessageBarContent;
   messagePanelSeconds: number;
   expandTrigger: ExpandTrigger;
   previewAutoExpandMs: number;

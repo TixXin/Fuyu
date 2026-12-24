@@ -5,6 +5,7 @@ import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { useTranslation } from "../../../i18n";
 import { COLLAPSED_CENTER_CONFLICTS, COLLAPSED_TEXT_ALIGNS, NOTCH_WING_ALIGNS } from "../../../lib/settings/settings";
 import type { CollapsedCenterConflict, CollapsedTextAlign, IslandSettings, NotchWingAlign } from "../../../lib/settings/types";
+import { IslandDockRows } from "../sections/IslandDockRows";
 import { IslandFormRow } from "../sections/IslandFormRow";
 
 export function IslandArrangeGroup({ settings, notch, onSettingsChange }: {
@@ -19,6 +20,7 @@ export function IslandArrangeGroup({ settings, notch, onSettingsChange }: {
   return (
     <SettingsGroup title={arrange.title}>
       <IslandFormRow settings={settings} onSettingsChange={onSettingsChange} />
+      <IslandDockRows settings={settings} onSettingsChange={onSettingsChange} />
       {notch ? (
         <>
           <SettingsRow
