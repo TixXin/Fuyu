@@ -128,6 +128,8 @@ pub enum Outbound {
     Edit { surface: Surface, key: String, edit: Edit },
     /// 要保存的状态，重启和崩溃后在 `Start` 里交回。
     State { body: Box<RawValue> },
+    /// 请主程序等没有画面开着、手上也没事时，把本插件停一次马上再开，好还掉撑大的内存。`wanted` 是假就是收回。主程序每次打开只照做一次。
+    Afresh { wanted: bool },
 }
 
 /// 启动完成时用 `Done` 回的内容。

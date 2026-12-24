@@ -202,6 +202,12 @@ impl<A: Movable + 'static> Cx<'_, A> {
         self.remove(Point::Banner, id);
     }
 
+    /// 请主程序等没有画面开着、手上也没事时，把本插件停一次马上再开。插件的内存只涨不还，搬完一大批数据后用它还掉。
+    /// 该存的都存好了再要；又有没存的，用 `false` 收回。主程序每次打开只照做一次。
+    pub fn start_afresh(&mut self, wanted: bool) {
+        self.core.link.push(Outbound::Afresh { wanted });
+    }
+
     /// 只有这个列表的行变了，不用重画整块。
     pub fn rows_changed(&mut self, surface: &Surface, list: &str) {
         self.core.link.push(Outbound::Changed { surface: surface.clone(), list: Some(list.to_owned()) });

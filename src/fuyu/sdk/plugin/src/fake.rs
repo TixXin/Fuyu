@@ -87,6 +87,7 @@ pub struct Fake<P: Plugin> {
     changed: Vec<Surface>,
     edits: Vec<(Surface, String, Edit)>,
     served: Vec<String>,
+    afresh: bool,
     points: Option<BTreeSet<(Point, String)>>,
 }
 
@@ -127,6 +128,7 @@ impl<P: Plugin> Fake<P> {
             changed: Vec::new(),
             edits: Vec::new(),
             served: Vec::new(),
+            afresh: false,
             points: None,
         }
     }
@@ -254,6 +256,7 @@ impl<P: Plugin> Fake<P> {
             Outbound::Changed { surface, .. } => self.changed.push(surface),
             Outbound::Edit { surface, key, edit } => self.edits.push((surface, key, edit)),
             Outbound::State { body } => self.state = Some(value(&body)),
+            Outbound::Afresh { wanted } => self.afresh = wanted,
             Outbound::Part { .. } | Outbound::Publish { .. } => {}
         }
     }
@@ -669,6 +672,11 @@ impl<P: Plugin> Fake<P> {
     /// 插件最后交出来的状态。
     pub fn saved(&self) -> Option<&Value> {
         self.state.as_ref()
+    }
+
+    /// 插件是不是正等着被重开一次。
+    pub fn wants_afresh(&self) -> bool {
+        self.afresh
     }
 
     pub fn serves(&self) -> &[String] {
