@@ -13,7 +13,8 @@ pub const SERVICE: &str = "text/v1";
 
 /// The most texts in one call.
 pub const MAX_TEXTS: usize = 500;
-/// How many characters of each text are read; the rest is left out.
+/// How many characters of each text `pinyin` reads; the rest is left out. `simplify` works on
+/// the whole of a text.
 pub const MAX_CHARS: usize = 4_000;
 
 /// A batch of texts.
@@ -43,15 +44,25 @@ service! {
     pub trait Text as TextV1 = "text/v1" {
         /// Spell the Chinese characters of each text, in the order given.
         async fn pinyin(Texts) -> Vec<Spelling>;
+        /// Turn the traditional Chinese characters of each text into simplified ones, one answer
+        /// per text, in the order given. An answer has as many characters as its text, so a
+        /// position in one holds in the other. Characters are read by the word they stand in:
+        /// `乾淨` becomes `干净` and `乾隆` stays. `著` becomes `着` except in words such as
+        /// `显著`, and `妳` becomes `你`. What has no simplified form stays as it is, and so does
+        /// a whole line that has Japanese kana in it.
+        async fn simplify(Texts) -> Vec<String>;
     }
 }
 
 /// Text work for plugin tests: it records what was asked and answers with what was queued by
-/// [`FakeText::answer`]; with nothing queued every spelling is empty.
+/// [`FakeText::answer`] and [`FakeText::answer_simplify`]; with nothing queued every spelling is
+/// empty and every text comes back unchanged.
 #[derive(Default)]
 pub struct FakeText {
     asked: Mutex<Vec<Texts>>,
     answers: Mutex<VecDeque<Vec<Spelling>>>,
+    asked_to_simplify: Mutex<Vec<Texts>>,
+    simplified: Mutex<VecDeque<Vec<String>>>,
 }
 
 impl FakeText {
@@ -63,7 +74,23 @@ impl FakeText {
             .push_back(spellings);
     }
 
-    /// Every call made so far.
+    /// Queue the answer of the next `simplify` call.
+    pub fn answer_simplify(&self, texts: Vec<String>) {
+        self.simplified
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(texts);
+    }
+
+    /// Every `simplify` call made so far.
+    pub fn asked_to_simplify(&self) -> Vec<Texts> {
+        self.asked_to_simplify
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Every `pinyin` call made so far.
     pub fn asked(&self) -> Vec<Texts> {
         self.asked
             .lock()
@@ -90,6 +117,26 @@ impl Text for FakeText {
                 .unwrap_or_else(PoisonError::into_inner)
                 .pop_front();
             Ok(answer.unwrap_or_else(|| vec![Spelling::default(); count]))
+        })
+    }
+
+    fn simplify(
+        &self,
+        _caller: Caller,
+        request: Texts,
+    ) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        Box::pin(async move {
+            let unchanged = request.texts.clone();
+            self.asked_to_simplify
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(request);
+            let answer = self
+                .simplified
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .pop_front();
+            Ok(answer.unwrap_or(unchanged))
         })
     }
 }
