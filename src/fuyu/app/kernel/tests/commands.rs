@@ -67,3 +67,37 @@ async fn the_first_plugin_holds_a_key_until_the_user_says_otherwise() {
         .await;
     assert_eq!(listed(&world), [on(first, "Alt+Q", true)]);
 }
+
+const PAGES: &str = "points = [\n  { kind = \"island.page/v2\", id = \"main\", title = { zh = \"甲\", en = \"A\" } },\n  { kind = \"island.page/v2\", id = \"more\", title = { zh = \"乙\", en = \"B\" } },\n]\ncommands = [\n  { id = \"open\", title = { zh = \"开\", en = \"Open\" }, opens_island = true, view = \"more\" },\n  { id = \"quiet\", title = { zh = \"静\", en = \"Quiet\" } },\n]\n";
+
+fn opened(world: &World) -> Vec<(String, bool)> {
+    let news = std::mem::take(&mut *lock(&world.news));
+    news.iter()
+        .filter_map(|news| match news {
+            News::Open {
+                plugin,
+                page,
+                by_user,
+            } => Some((format!("{plugin}/{page}"), *by_user)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_command_that_opens_the_island_says_which_page_first() {
+    let world = World::new();
+    world.fakes.script("quiet", quiet);
+    world.install("@a/pages", "quiet", PAGES).await;
+    let _ = world.kernel.command("@a/pages", "quiet", None).await;
+    assert_eq!(opened(&world), []);
+    let _ = world.kernel.command("@a/pages", "open", None).await;
+    assert_eq!(opened(&world), [("@a/pages/more".to_owned(), true)]);
+
+    world.kernel.open_page("@a/pages", "", false).unwrap();
+    assert_eq!(opened(&world), [("@a/pages/main".to_owned(), false)]);
+    assert!(world.kernel.open_page("@a/pages", "none", true).is_err());
+    world.kernel.turn_off("@a/pages", Why::User).await.unwrap();
+    assert!(world.kernel.open_page("@a/pages", "main", true).is_err());
+    assert_eq!(opened(&world), []);
+}

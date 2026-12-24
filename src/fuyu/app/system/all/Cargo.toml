@@ -19,6 +19,8 @@ app-system-machine.workspace = true
 app-system-net.workspace = true
 app-system-relay.workspace = true
 app-system-sound.workspace = true
+fuyu-contracts-island.workspace = true
+fuyu-contracts-plugins.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-capture.workspace = true
 fuyu-system-data.workspace = true
@@ -31,6 +33,4 @@ fuyu-system-net.workspace = true
 fuyu-system-relay.workspace = true
 fuyu-system-sound.workspace = true
 serde_json.workspace = true
-
-[dev-dependencies]
 tokio.workspace = true

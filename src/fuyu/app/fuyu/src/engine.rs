@@ -101,7 +101,7 @@ fn write_down(news: &News) {
     match news {
         News::Status { plugin, status: Status::Broken { why } } => log::warn!("{plugin} is broken: {why}"),
         News::Status { plugin, status } => log::info!("{plugin}: {status:?}"),
-        News::Plugins | News::Commands | News::Trouble { .. } | News::Changed { .. } | News::Placed { .. } | News::Edit { .. } | News::Log { .. } => {}
+        News::Plugins | News::Commands | News::Open { .. } | News::Fold | News::Trouble { .. } | News::Changed { .. } | News::Placed { .. } | News::Edit { .. } | News::Log { .. } => {}
     }
 }
 
@@ -158,6 +158,7 @@ impl Engine {
         usable("passwords", system::secrets(&kernel, &home, &places::passwords()));
         let relay = usable("agent hooks", relay_setup(&setup.places, setup.safe).and_then(|setup| system::relay(&kernel, setup)));
         let clipboard = blobs.clone().and_then(|blobs| usable("the clipboard", system::clipboard(&kernel, home.join("clipboard"), blobs)));
+        usable("commands", system::plugins(&kernel));
         usable("the network", system::net(&kernel, AGENT, folder));
         usable("the machine", system::machine(&kernel));
         if let Some(audio) = usable("sound", system::sound(&kernel)) {

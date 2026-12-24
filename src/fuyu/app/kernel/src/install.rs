@@ -125,6 +125,10 @@ impl Shared {
             self.nudge(nudged);
         }
         self.listen_ahead();
+        self.commands_changed();
+    }
+
+    pub fn commands_changed(&self) {
         let hear = lock(&self.systems).holders_changed();
         hear.iter().for_each(|hear| hear());
         self.tell(News::Commands);

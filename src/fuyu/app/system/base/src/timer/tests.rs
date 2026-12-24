@@ -471,6 +471,7 @@ fn the_contract_reaches_the_timer_under_the_callers_name() {
     let wire = TimerV1::serve(Arc::new(TimerService {
         timer: timer.clone(),
         streams: Streams::default(),
+        sleep: Arc::new(|_| Box::pin(std::future::ready(()))),
     }));
     let call = |method: &str, body: &str| {
         let caller = Caller::of(&Arc::from("plugin-a"));
@@ -510,6 +511,7 @@ fn a_ring_waits_for_its_plugin_to_listen_and_then_reaches_only_it() {
     let service = TimerService {
         timer: timer.clone(),
         streams,
+        sleep: Arc::new(|_| Box::pin(std::future::ready(()))),
     };
     timer.after("a", after("one", 1000)).unwrap();
     clock.pass(1000);

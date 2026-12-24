@@ -94,6 +94,14 @@ pub struct Every {
     pub millis: u64,
 }
 
+/// A short wait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Wait {
+    /// How long, one hour at most.
+    pub millis: u64,
+}
+
 /// Remove a timer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -154,6 +162,10 @@ service! {
         async fn every(Every) -> ();
         /// Remove a timer; answers whether there was one.
         async fn cancel(Cancel) -> bool;
+        /// Answer after a while. Nothing is written down: it is gone when you drop the call or
+        /// stop. Use it to wait until the user stops typing or to give up on an answer; use
+        /// `after` for anything the user would miss.
+        async fn wait(Wait) -> (), within 3600;
         /// The current time.
         async fn now(()) -> Now;
         /// One of your timers rang.
@@ -165,10 +177,12 @@ service! {
     }
 }
 
-/// A timer service for plugin tests: it remembers what was set and never rings by itself.
+/// A timer service for plugin tests: it remembers what was set and never rings by itself. A wait is
+/// over at once.
 #[derive(Default)]
 pub struct FakeTimer {
     set: Mutex<Vec<String>>,
+    waits: Mutex<Vec<u64>>,
     now: Mutex<Option<Now>>,
 }
 
@@ -176,6 +190,14 @@ impl FakeTimer {
     /// The ids that are set, in the order they were set.
     pub fn set_ids(&self) -> Vec<String> {
         self.set
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// The waits asked for so far, in milliseconds.
+    pub fn waits(&self) -> Vec<u64> {
+        self.waits
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
@@ -230,6 +252,14 @@ impl Timer for FakeTimer {
             set.retain(|known| known != &request.id);
             Ok(before != set.len())
         })
+    }
+
+    fn wait(&self, _caller: Caller, request: Wait) -> BoxFuture<'_, Result<(), Failure>> {
+        self.waits
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(request.millis);
+        Box::pin(std::future::ready(Ok(())))
     }
 
     fn now(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Now, Failure>> {

@@ -381,6 +381,8 @@ dependencies = [
  "app-system-net",
  "app-system-relay",
  "app-system-sound",
+ "fuyu-contracts-island",
+ "fuyu-contracts-plugins",
  "fuyu-system-base",
  "fuyu-system-capture",
  "fuyu-system-data",
@@ -2159,6 +2161,22 @@ dependencies = [
  "fuyu-view",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "fuyu-contracts-island"
+version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+]
+
+[[package]]
+name = "fuyu-contracts-plugins"
+version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
 ]
 
 [[package]]

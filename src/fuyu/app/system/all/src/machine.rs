@@ -4,7 +4,7 @@ use app_kernel::Kernel;
 use app_system_base::poll::Poller;
 use app_system_machine::{
     device::{self, DeviceService, Devices},
-    power::{self, Change, PowerEvents, PowerService},
+    power::{self, Awakes, Change, PowerEvents, PowerService},
     process::{ProcessService, Processes},
 };
 use fuyu_system_machine::{device::DeviceV1, power::PowerV1, process::ProcessV1};
@@ -67,6 +67,7 @@ fn power_events(kernel: &Kernel, poller: Poller) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let session = power::System { poller };
     let events = Arc::new(PowerEvents::new(Arc::new(session)));
+    let awakes = Awakes::new(Arc::new(power::Requests));
     kernel.system(
         "power",
         |_| {},
@@ -82,6 +83,11 @@ fn power_events(kernel: &Kernel, poller: Poller) -> Result<(), String> {
                 let events = Arc::clone(&events);
                 provided = provided.event(signal, move |_, (), out| events.watch(change, out));
             }
+            provided
+                .own(PowerV1::awake(), move |caller, wish, out| {
+                    awakes.watch(&caller, wish, out)
+                })
+                .state(PowerV1::source(), move |_, (), out| events.watch_source(out));
             Ok(())
         },
     )

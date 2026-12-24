@@ -3,6 +3,7 @@ use std::sync::Arc;
 use app_kernel::{Kernel, News, Plugin, Status};
 use app_kit::{Lang, icon::IconSource};
 use app_render::Event;
+use app_shell_core::open::session::OpenedBy;
 use app_shell_settings::{PAGE, SettingsPage, page_entry};
 use app_shell_ui::{Island, PageEntry, Standing};
 use fuyu_api::{Frame, Point};
@@ -93,6 +94,11 @@ impl Bridge {
                 }
                 self.book(island, cx);
             }
+            News::Open { plugin, page, by_user } => {
+                let by = if by_user { OpenedBy::Shortcut } else { OpenedBy::Plugin };
+                island.open_at(Some(&convert::key(&plugin, &page)), by, window, cx);
+            }
+            News::Fold => island.fold(window, cx),
             News::Commands => {}
             News::Log { plugin, line } => log::debug!("plugins: {plugin}: {line}"),
             News::Trouble { plugin, detail } => log::warn!("plugins: {}: {detail}", plugin.as_deref().unwrap_or("kernel")),

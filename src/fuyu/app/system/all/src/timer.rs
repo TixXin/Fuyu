@@ -22,6 +22,7 @@ pub fn timer(kernel: &Kernel, file: PathBuf, due: Arc<dyn DueSink>) -> Result<Ar
     let service = Arc::new(TimerService {
         timer: Arc::clone(&timer),
         streams,
+        sleep: Arc::new(|time| Box::pin(tokio::time::sleep(time))),
     });
     let released = Arc::clone(&timer);
     kernel.system(

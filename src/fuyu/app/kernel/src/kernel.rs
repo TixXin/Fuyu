@@ -559,7 +559,7 @@ impl Kernel {
         }
         let set = lock(&self.0.book).keys.set(plugin, command, key);
         set.map_err(|error| error.to_string())?;
-        self.0.tell(News::Commands);
+        self.0.commands_changed();
         Ok(())
     }
 
@@ -572,7 +572,7 @@ impl Kernel {
             .ok_or_else(|| format!("{plugin} {command} has no shortcut"))?;
         let chosen = lock(&self.0.book).keys.choose(key, plugin, command);
         chosen.map_err(|error| error.to_string())?;
-        self.0.tell(News::Commands);
+        self.0.commands_changed();
         Ok(())
     }
 
@@ -647,6 +647,7 @@ impl Kernel {
         command: &str,
         input: Option<Value>,
     ) -> Result<Vec<u8>, Failure> {
+        self.open_for(plugin, command);
         self.question(
             plugin,
             Question::Command {

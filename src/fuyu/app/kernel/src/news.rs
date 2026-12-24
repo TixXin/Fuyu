@@ -8,6 +8,12 @@ use crate::Status;
 pub enum News {
     Plugins,
     Commands,
+    Open {
+        plugin: Arc<str>,
+        page: String,
+        by_user: bool,
+    },
+    Fold,
     Status {
         plugin: Arc<str>,
         status: Status,

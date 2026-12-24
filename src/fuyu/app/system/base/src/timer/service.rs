@@ -1,16 +1,21 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use fuyu_system_base::{
     BoxFuture, Caller, Failure, Out,
-    timer::{Acted, After, At, Cancel, Due, Every, Now, SERVICE, Timer as Contract, event},
+    timer::{Acted, After, At, Cancel, Due, Every, Now, SERVICE, Timer as Contract, Wait, event},
 };
 use serde::{Serialize, de::DeserializeOwned};
 
 use super::Timer;
 use crate::{Result, events::Streams, flow::Flow};
 
+pub type Sleep = Arc<dyn Fn(Duration) -> BoxFuture<'static, ()> + Send + Sync>;
+
+const LONGEST_WAIT: Duration = Duration::from_secs(3600);
+
 pub struct TimerService {
     pub timer: Arc<Timer>,
+    pub sleep: Sleep,
     pub streams: Streams,
 }
 
@@ -72,6 +77,23 @@ impl Contract for TimerService {
         request: Cancel,
     ) -> BoxFuture<'_, std::result::Result<bool, Failure>> {
         answer(self.timer.cancel(owner(&caller), &request))
+    }
+
+    fn wait(
+        &self,
+        _caller: Caller,
+        request: Wait,
+    ) -> BoxFuture<'_, std::result::Result<(), Failure>> {
+        let time = Duration::from_millis(request.millis);
+        if time > LONGEST_WAIT {
+            let failure = Failure::new(Failure::BAD_PARAMS, "a wait is one hour at most");
+            return Box::pin(std::future::ready(Err(failure)));
+        }
+        let over = (self.sleep)(time);
+        Box::pin(async move {
+            over.await;
+            Ok(())
+        })
     }
 
     fn now(
