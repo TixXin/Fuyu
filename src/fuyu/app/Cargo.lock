@@ -367,6 +367,7 @@ dependencies = [
  "app-shell-core",
  "app-shell-native",
  "futures",
+ "fuyu-system-capture",
  "gpui",
  "gpui_platform",
  "image",

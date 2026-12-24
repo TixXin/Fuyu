@@ -11,6 +11,7 @@ app-kit.workspace = true
 app-shell-core.workspace = true
 app-shell-native.workspace = true
 futures.workspace = true
+fuyu-system-capture.workspace = true
 gpui.workspace = true
 log.workspace = true
 
