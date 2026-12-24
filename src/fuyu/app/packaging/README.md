@@ -10,7 +10,7 @@
 pnpm heavy -- node src/fuyu/app/packaging/windows/build.mjs
 ```
 
-`--identity dev|release` 选身份，默认 `dev`；`--target-dir`、`--out` 改构建和产出位置。`--source` 指到另一份源码（比如用 `git archive` 导出的已提交版本），工作区里别人改到一半时用它。出来两样：安装程序和便携版压缩包，只出包，不安装。
+打的是已提交的代码：默认 `HEAD`，`--commit <提交>` 换一个，工作区里没提交的改动不进包。`--identity dev|release` 选身份，默认 `dev`；`--target-dir`、`--out` 改构建和产出位置。出来两样：安装程序和便携版压缩包，只出包，不安装。文件名带版本、日期和提交号；产出目录里每样只留这次和上一份。
 
 | | `dev` | `release` |
 |---|---|---|
@@ -29,4 +29,4 @@ pnpm heavy -- node src/fuyu/app/packaging/windows/build.mjs
 
 - 新版主程序支持 `--uninstall-cleanup`（卸载时清钩子、凭据和家目录），然后打开 `FUYU_UNINSTALL_CLEANUP`。
 - `.fuyu`、`.fuyuaction` 的打开方式和 `fuyu://` 链接。便携版默认不写注册表。
-- 代码签名、MSI。
+- 代码签名、MSI。这两样要用户在场，之前不做。
