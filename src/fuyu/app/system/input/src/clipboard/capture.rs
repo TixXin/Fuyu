@@ -41,7 +41,8 @@ pub fn capture(shared: &Shared, gate: &mut Gate, catching_up: bool) -> Result<()
     let Some(keeper) = gate.keeper.clone() else {
         return Ok(());
     };
-    if gate.loan.is_some() || shared.board.version() == gate.last_seen {
+    let version = shared.board.version();
+    if is_held_back(gate, version) || version == gate.last_seen {
         return Ok(());
     }
     if shared.is_quiet() {
@@ -49,6 +50,9 @@ pub fn capture(shared: &Shared, gate: &mut Gate, catching_up: bool) -> Result<()
         return Ok(());
     }
     let seen = look(shared, Want::Listening)?;
+    if is_held_back(gate, seen.version) {
+        return Ok(());
+    }
     gate.last_seen = seen.version;
     if catching_up && seen.empty {
         return Ok(());
@@ -78,6 +82,12 @@ pub fn capture(shared: &Shared, gate: &mut Gate, catching_up: bool) -> Result<()
     };
     let _ = keeper.send(Job::Entry(Box::new(fresh)));
     Ok(())
+}
+
+fn is_held_back(gate: &Gate, version: u64) -> bool {
+    gate.loan
+        .as_ref()
+        .is_some_and(|held| !held.lets_out(version))
 }
 
 pub fn run(shared: &Shared, pokes: mpsc::Receiver<Poke>) {

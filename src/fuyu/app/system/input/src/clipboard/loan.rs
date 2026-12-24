@@ -9,7 +9,7 @@ use fuyu_system_input::clipboard::Write;
 
 use super::{
     Gate, Shared,
-    board::{Access, Items},
+    board::{Access, Dialect, Items},
     capture::capture,
     lock, save,
     write::write,
@@ -26,6 +26,13 @@ pub struct Loaned {
     saved: Items,
     version: u64,
     writer: Option<String>,
+    pub written: Option<u64>,
+}
+
+impl Loaned {
+    pub fn lets_out(&self, version: u64) -> bool {
+        self.owner.is_none() && self.written == Some(version)
+    }
 }
 
 pub struct Loan {
@@ -112,6 +119,24 @@ impl Aside {
         gate.last_write = writer.map(|writer| (version, writer));
         Ok(true)
     }
+
+    pub fn retake(&self, over: u64) -> Result<bool> {
+        let mut gate = lock(&self.shared.gate);
+        let is_held = gate.loan.as_ref().is_some_and(|held| held.id == self.id);
+        if !is_held {
+            return Err(Error::not_found("it is no longer set aside"));
+        }
+        let Some((saved, version)) = take(&self.shared, Some(over))? else {
+            return Ok(false);
+        };
+        let writer = gate.writer_of(version);
+        if let Some(held) = gate.loan.as_mut() {
+            held.saved = saved;
+            held.version = version;
+            held.writer = writer;
+        }
+        Ok(true)
+    }
 }
 
 impl Drop for Aside {
@@ -150,7 +175,7 @@ fn occupy(shared: &Shared, owner: Option<String>) -> Result<u64> {
         return Err(Error::busy("the clipboard is already borrowed"));
     }
     capture(shared, &mut gate, false)?;
-    let (saved, version) = take(shared)?;
+    let (saved, version) = take(shared, None)?.ok_or_else(unsaved)?;
     gate.loans += 1;
     let id = gate.loans;
     let writer = gate.writer_of(version);
@@ -160,19 +185,26 @@ fn occupy(shared: &Shared, owner: Option<String>) -> Result<u64> {
         saved,
         version,
         writer,
+        written: None,
     });
     Ok(id)
 }
 
-fn take(shared: &Shared) -> Result<(Items, u64)> {
+fn unsaved() -> Error {
+    Error::failed("the clipboard could not be saved, so it was left alone")
+}
+
+fn take(shared: &Shared, over: Option<u64>) -> Result<Option<(Items, u64)>> {
     let dialect = shared.board.dialect();
     let started = Instant::now();
-    let unsaved = || Error::failed("the clipboard could not be saved, so it was left alone");
+    let mut expected = over;
     for _ in 0..SAVE_TRIES {
-        let mut taken = None;
-        let mut has_moved = false;
+        let mut read = None;
         shared.board.with_open(Access::Read, &mut |session| {
-            let version = session.version();
+            let before = session.version();
+            if expected.is_some_and(|version| version != before) {
+                return;
+            }
             let kinds = session.kinds();
             let saved = save::collect(
                 dialect,
@@ -180,11 +212,19 @@ fn take(shared: &Shared) -> Result<(Items, u64)> {
                 |item, kind| session.data(item, kind),
                 || started.elapsed() > SAVE_BUDGET,
             );
-            has_moved = session.version() != version;
-            taken = saved.map(|saved| (saved, version));
+            read = Some((saved, before, session.version()));
         })?;
-        if !has_moved {
-            return taken.ok_or_else(unsaved);
+        let Some((saved, before, after)) = read else {
+            return Ok(None);
+        };
+        if before == after {
+            return saved.map(|saved| Some((saved, before))).ok_or_else(unsaved);
+        }
+        if over.is_some() {
+            if dialect != Dialect::Windows {
+                return Ok(None);
+            }
+            expected = Some(after);
         }
     }
     Err(unsaved())

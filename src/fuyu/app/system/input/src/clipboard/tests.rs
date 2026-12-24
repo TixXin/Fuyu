@@ -834,9 +834,10 @@ fn text_and_pictures_can_come_from_blobs_and_files_and_reading_a_file_is_traced(
     );
     assert!(matches!(current.content.image, Some(Data::Blob(_))));
     let traced = lock(&rig.traced);
+    let detail = format!("read {path}");
     assert_eq!(
-        (traced[0].what, traced[0].detail.as_str()),
-        (What::OutsideFile, path.as_str())
+        (traced[0].what, &traced[0].detail),
+        (What::OutsideFile, &detail)
     );
 }
 
@@ -1170,18 +1171,106 @@ fn setting_aside_and_borrowing_shut_each_other_out() {
     assert_eq!(code(rig.clipboard.set_aside()), Code::Busy);
     assert_eq!(code(rig.clipboard.borrow("p")), Code::Busy);
     assert_eq!(code(lend(&rig, "p", 100)), Code::Busy);
-    for writer in ["p", ""] {
-        let request = Write {
-            content: Content::text("x"),
-            unrecorded: false,
-        };
-        assert_eq!(code(rig.clipboard.write(writer, request)), Code::Busy);
-    }
     drop(aside);
     let loan = rig.clipboard.borrow("p").expect("free");
     assert_eq!(code(rig.clipboard.set_aside()), Code::Busy);
     drop(loan);
     rig.clipboard.set_aside().expect("free");
+}
+
+fn put(rig: &Rig, writer: &str, text: &str, unrecorded: bool) {
+    let request = Write {
+        content: Content::text(text),
+        unrecorded,
+    };
+    rig.clipboard.write(writer, request).expect("written");
+}
+
+#[test]
+fn what_is_written_while_set_aside_goes_into_the_history_as_usual() {
+    let rig = rig();
+    let seen = Seen::of(&rig.clipboard, PLUGIN, None);
+    rig.fake.put(vec![original()]);
+    seen.take(&rig.clipboard);
+    let aside = rig.clipboard.set_aside().expect("set aside");
+    let before = aside.version();
+    rig.fake.copy_text("the selection");
+    assert!(seen.take(&rig.clipboard).is_empty());
+    put(&rig, "command", "upper case", false);
+    let change = seen.take(&rig.clipboard).remove(0);
+    assert_eq!(
+        (text_of(&change).as_str(), &change["writtenBy"]),
+        ("upper case", &json!("command"))
+    );
+    assert!(!aside.put_back(Some(before)).expect("written over since"));
+    put(&rig, "", "own", false);
+    assert_eq!(
+        seen.take(&rig.clipboard)[0]["writtenBy"],
+        json!(MAIN_PROGRAM)
+    );
+    put(&rig, "command", SECRET, true);
+    assert_says_only_that_it_is_private(&seen.take(&rig.clipboard)[0], "unrecorded");
+    rig.clipboard.hush(Duration::from_millis(100));
+    put(&rig, "command", "hushed", false);
+    assert!(seen.take(&rig.clipboard).is_empty());
+    thread::sleep(Duration::from_millis(150));
+    rig.fake.copy_text("someone else again");
+    assert!(seen.take(&rig.clipboard).is_empty());
+    drop(aside);
+    assert!(seen.take(&rig.clipboard).is_empty());
+    let all = Seen::of(&rig.clipboard, "late", Some(0));
+    assert_eq!(all.texts(&rig.clipboard), ["mine", "upper case", "own"]);
+}
+
+#[test]
+fn what_someone_else_wrote_meanwhile_can_become_what_is_put_back() {
+    let rig = rig();
+    let seen = Seen::of(&rig.clipboard, PLUGIN, None);
+    rig.fake.put(vec![original()]);
+    seen.take(&rig.clipboard);
+    let aside = rig.clipboard.set_aside().expect("set aside");
+    let theirs = vec![
+        (WIN_TEXT.to_owned(), payload::wide_text(SECRET)),
+        ("CanIncludeInClipboardHistory".to_owned(), vec![0; 4]),
+    ];
+    rig.fake.put(vec![theirs.clone()]);
+    assert!(aside.retake(aside.version()).expect("taken"));
+    rig.fake.copy_text("temporary");
+    assert!(aside.put_back(Some(aside.version())).expect("put back"));
+    assert_eq!(rig.fake.items(), vec![theirs]);
+    drop(aside);
+    assert!(seen.take(&rig.clipboard).is_empty());
+    assert!(!holds(&saved_bytes(&rig.dir.join("kept")), SECRET));
+    assert!(rig.clipboard.formats().expect("formats").private);
+}
+
+#[test]
+fn a_retake_that_cannot_be_done_leaves_what_was_set_aside() {
+    let rig = rig();
+    rig.fake.put(vec![original()]);
+    let aside = rig.clipboard.set_aside().expect("set aside");
+    rig.fake.copy_text("theirs");
+    assert!(!aside.retake(aside.version() - 1).expect("another version"));
+    lock(&rig.fake.state).unreadable = vec![WIN_TEXT.to_owned()];
+    assert_eq!(code(aside.retake(aside.version())), Code::Failed);
+    lock(&rig.fake.state).unreadable.clear();
+    lock(&rig.fake.state).busy = true;
+    assert_eq!(code(aside.retake(aside.version())), Code::Busy);
+    lock(&rig.fake.state).busy = false;
+    assert!(aside.put_back(None).expect("put back"));
+    assert_eq!(rig.fake.items(), vec![original()]);
+}
+
+#[test]
+fn a_retake_follows_windows_rendering_the_content_and_not_a_mac_change() {
+    for (dialect, expected) in [(Dialect::Windows, true), (Dialect::Mac, false)] {
+        let rig = rig_of(dialect);
+        rig.fake.copy_text("mine");
+        let aside = rig.clipboard.set_aside().expect("set aside");
+        rig.fake.copy_text("theirs");
+        lock(&rig.fake.state).shifting = 1;
+        assert_eq!(aside.retake(aside.version()).expect("asked"), expected);
+    }
 }
 
 #[test]
@@ -1254,7 +1343,7 @@ fn a_network_path_put_on_the_clipboard_is_logged_and_allowed() {
     assert_eq!(traced.len(), 1);
     assert_eq!(
         (traced[0].plugin.as_str(), traced[0].what, &traced[0].detail),
-        ("p", What::OutsideFile, &far)
+        ("p", What::OutsideFile, &format!("read {far}"))
     );
 }
 

@@ -3,7 +3,7 @@ use std::{fs::File, io::Read as _};
 use app_system_base::{
     Error, Result,
     path::{from_slash, to_slash},
-    trace::{What, record},
+    trace::{Touch, record_file},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use fuyu_system_input::clipboard::{Content, Data, MAIN_PROGRAM, MAX_FIELD_BYTES, Write};
@@ -20,11 +20,12 @@ pub fn write(shared: &Shared, writer: &str, request: Write) -> Result<()> {
     let outgoing = outgoing(shared, writer, request.content)?;
     let items = items_of(shared.board.dialect(), outgoing, request.unrecorded)?;
     let mut gate = lock(&shared.gate);
-    if gate
+    let is_borrowed_by_another = gate
         .loan
         .as_ref()
-        .is_some_and(|held| held.owner.as_deref() != Some(writer))
-    {
+        .and_then(|held| held.owner.as_deref())
+        .is_some_and(|owner| owner != writer);
+    if is_borrowed_by_another {
         return Err(Error::busy("the clipboard is borrowed"));
     }
     let _ = capture(shared, &mut gate, false);
@@ -34,7 +35,11 @@ pub fn write(shared: &Shared, writer: &str, request: Write) -> Result<()> {
     } else {
         writer
     };
-    gate.last_write = Some((shared.board.version(), name.to_owned()));
+    let version = shared.board.version();
+    gate.last_write = Some((version, name.to_owned()));
+    if let Some(held) = gate.loan.as_mut() {
+        held.written = Some(version);
+    }
     let _ = capture(shared, &mut gate, false);
     Ok(())
 }
@@ -103,7 +108,7 @@ fn existing(shared: &Shared, writer: &str, path: &str) -> Result<String> {
     }
     let named = to_slash(&wanted);
     if !writer.is_empty() && shared.board.is_network(&named) {
-        record(&shared.trace, writer, What::OutsideFile, named.clone());
+        record_file(&shared.trace, writer, Touch::Read, &named);
     }
     if wanted.symlink_metadata().is_err() {
         return Err(Error::not_found(format!("{path} is not there")));
@@ -118,7 +123,7 @@ fn file(shared: &Shared, writer: &str, path: &str) -> Result<Vec<u8>> {
     }
     let missing = |error: std::io::Error| Error::not_found(format!("{path}: {error}"));
     if !writer.is_empty() {
-        record(&shared.trace, writer, What::OutsideFile, to_slash(&wanted));
+        record_file(&shared.trace, writer, Touch::Read, &to_slash(&wanted));
     }
     let is_file = wanted.metadata().map_err(missing)?.is_file();
     if !is_file {
