@@ -316,6 +316,7 @@ impl World {
             utc_offset_min: Box::new(|| 480),
             fallback: BTreeSet::from(["spare".to_owned()]),
             limits,
+            runtime: tokio::runtime::Handle::current(),
         }));
         Self {
             home,

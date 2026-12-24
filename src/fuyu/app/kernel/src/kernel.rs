@@ -11,7 +11,7 @@ use fuyu_api::{
 };
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, value::RawValue};
-use tokio::{sync::oneshot, time::Instant};
+use tokio::{runtime::Handle, sync::oneshot, time::Instant};
 
 use crate::{
     board::{Board, Placed},
@@ -29,6 +29,7 @@ use crate::{
     store::Store,
     system::{Ctx, Systems},
     unit::{Ask, Msg, Question, Status},
+    within::within,
 };
 
 pub struct Options {
@@ -39,6 +40,7 @@ pub struct Options {
     pub utc_offset_min: Box<dyn Fn() -> i32 + Send + Sync>,
     pub fallback: BTreeSet<String>,
     pub limits: Limits,
+    pub runtime: Handle,
 }
 
 #[derive(Debug, Clone)]
@@ -78,7 +80,10 @@ impl Wire for Wired {
             path: caller.path,
             deadline: None,
         };
-        self.shared.call(cause, self.service, method, body, parts)
+        let runtime = self.shared.runtime.clone();
+        let _here = runtime.enter();
+        let call = self.shared.call(cause, self.service, method, body, parts);
+        Box::pin(within(&runtime, call))
     }
 }
 
@@ -96,6 +101,7 @@ impl Drop for Listening {
 
 impl Kernel {
     pub fn new(options: Options) -> Self {
+        let _here = options.runtime.enter();
         let (roster, loaded) = Roster::load(options.home.join("roster.json"));
         let tells = Arc::clone(&options.tells);
         let complains = Arc::clone(&tells);
@@ -124,6 +130,7 @@ impl Kernel {
                 roster,
                 ..Book::default()
             }),
+            runtime: options.runtime.clone(),
             setting: Mutex::new(()),
             tickets: AtomicU64::new(1),
             me: me.clone(),
@@ -160,6 +167,10 @@ impl Kernel {
     }
 
     pub async fn start(&self, which: Which) {
+        within(&self.0.runtime, self.start_all(which)).await;
+    }
+
+    async fn start_all(&self, which: Which) {
         self.0.finish_interrupted().await;
         let trash = self.0.trash();
         let staging = self.0.packages().join(".staging");
@@ -211,6 +222,10 @@ impl Kernel {
     }
 
     pub async fn close(&self) {
+        within(&self.0.runtime, self.close_all()).await;
+    }
+
+    async fn close_all(&self) {
         let units: Vec<_> = lock(&self.0.book).units.values().cloned().collect();
         let mut resting = Vec::new();
         for unit in &units {
@@ -299,7 +314,9 @@ impl Kernel {
         T: Send + 'static,
         F: Future<Output = Result<T, String>> + Send + 'static,
     {
-        tokio::spawn(work(Arc::clone(&self.0)))
+        let runtime = &self.0.runtime;
+        runtime
+            .spawn(work(Arc::clone(&self.0)))
             .await
             .map_err(|error| error.to_string())?
     }
@@ -384,15 +401,12 @@ impl Kernel {
         service: &str,
         method: &str,
         body: Vec<u8>,
-        within: Duration,
+        limit: Duration,
     ) -> BoxFuture<'static, Result<Vec<u8>, Failure>> {
-        self.0.call(
-            Cause::default().until(Instant::now() + within),
-            service,
-            method,
-            body,
-            Parts::default(),
-        )
+        let _here = self.0.runtime.enter();
+        let cause = Cause::default().until(Instant::now() + limit);
+        let call = self.0.call(cause, service, method, body, Parts::default());
+        Box::pin(within(&self.0.runtime, call))
     }
 
     pub fn listen<P: Serialize, T: DeserializeOwned + 'static>(
@@ -401,6 +415,7 @@ impl Kernel {
         param: &P,
         hears: impl Fn(T) + Send + Sync + 'static,
     ) -> Result<Listening, Failure> {
+        let _here = self.0.runtime.enter();
         let param = String::from_utf8_lossy(&encode(param)?).into_owned();
         let (key, sourced) = self.0.key(None, signal.service, signal.name, &param)?;
         let hears = Arc::new(move |body: &RawValue| {
@@ -439,7 +454,9 @@ impl Kernel {
                 format!("{plugin} is not installed"),
             ));
         }
-        match tokio::time::timeout(self.0.limits.ask, answer).await {
+        let limit = self.0.limits.ask;
+        let answer = async { tokio::time::timeout(limit, answer).await };
+        match within(&self.0.runtime, answer).await {
             Ok(answer) => answer.unwrap_or_else(|_| {
                 Err(Failure::new(
                     Failure::PEER_GONE,

@@ -1,0 +1,72 @@
+# 插件内核
+
+管插件的安装、启停、换新版、卸载，以及插件之间、插件和主程序之间的调用、状态和事件。它不认识任何一个具体插件，也不碰界面。真正跑插件的是 `app/sandbox`，界面由外壳画。规则的来由见 [插件平台](../../../../docs/architecture/rust-rewrite/platform.md)。
+
+## 开起来
+
+1. `Kernel::new(Options { … })`。`runner` 放 `Arc<Sandbox>`；`runtime` 给一个 tokio 多线程运行时的 `Handle`。之后内核的所有函数在哪个线程调都行，GPUI 主线程也行，那边直接 `await`。
+2. 每组系统能力调一次 `kernel.system(…)`。
+3. `kernel.start(Which::All)`。安全模式用 `Which::Official`（只开官方插件）或 `Which::Nothing`（一个都不开，列表照样看得到）。
+4. 退出时 `kernel.close().await`，再 `sandbox.close()`。先后不能反，插件交出来的状态要先写完。
+
+`tells` 收内核的消息（`News`），`listen` 收服务的状态和事件。这两个函数在后台线程上被叫到，里面只往自己的通道里放一句就返回，不做慢活，也不要在里面再调内核。
+
+## 外壳用的
+
+| 要做什么 | 用什么 |
+|---|---|
+| 有哪些插件、现在怎样 | `plugins()`、`status(id)`；变了会来 `News::Plugins`、`News::Status` |
+| 画一页、一个横幅 | `render(id, surface, frame)`，回来的是节点的 JSON |
+| 列表的几行 | `rows(id, surface, list, from, to)` |
+| 收起条、横幅现在有什么 | `placed(point)`；变了会来 `News::Placed` |
+| 用户点了什么 | `act(id, surface, act)`，不等结果 |
+| 跑清单里的一条命令 | `command(id, command, input)` |
+| 某一块开始显示、不显示了 | `visible(id, surface, 是否)`。显示着的插件不会因为闲着被收起来，所以关掉时一定要说一声 |
+| 设置 | `settings(id)`、`set(id, key, 值)`；`None` 是回到默认 |
+
+`News::Changed` 是「该重画了」，`list` 有值时只是那个列表的行变了。插件崩了重开后，内核会替它的每一页发一次 `Changed`，外壳照常重画就行。
+
+## 系统能力登记自己
+
+```rust
+kernel.system("data", move |plugin| owned.release(plugin), |ctx| {
+    ctx.provide::<DbV1>(Arc::new(db))
+        .state(DbV1::size(), |caller, param, out| Box::pin(async move { … }))
+        .event(DbV1::changed(), |caller, param, out| Box::pin(async move { … }));
+    ctx.close_files(move |plugin| files.close(plugin));
+    Ok(())
+})?;
+```
+
+- 第二个参数在插件**停用或卸载**时叫，把替它留着的东西全放掉。插件崩了重开、闲着被收起来时不叫。
+- `close_files` 在给数据拍快照、还原、卸载之前叫：把这个插件开着的文件和数据库都关上，下次用再打开。开着文件的能力必须登记，不然换新版会失败。
+- `state` 和 `event` 每种参数只跑一份，所有听的人共用；`own` 是每个插件各跑一份，`caller.plugin()` 就是它。第一个人来听才开始，最后一个人走了就取消。
+- `state` 第一次就要发全部的当前值。
+
+## 规矩
+
+- **谁来答**：几个插件提供同一个服务时，先装的那个答，用户可以换（`choose`）。它被关掉或卸掉后没有人自动顶上，除非这个服务写在 `Options::fallback` 里。
+- **调用**：对方正在起来时最多等 5 秒；对方崩了，已经送过去的回 `peer-gone`，内核不重做。每个插件同时最多 64 个调用；互相调用最多套 16 层。
+- **事件**：重启期间错过的，起来后补一次。让插件崩了的那条事件再给一次，又崩就不给了。
+- **出错**：10 分钟里出错 3 次就关掉，原因存着，下次开浮屿也不会自己打开。和别的插件同在一个进程里、被别人连累的不算。
+- **闲着**：10 分钟没事就收起来，有人调它、听的事件来了、它的页面显示了就再起来。
+- **换新版**：等手上的调用做完（用户点的最多等 10 秒，后台更新一直等），给数据拍快照，新版起来、每一页都画得出来才算数。哪一步不行都回到旧版和旧数据，断电也一样。
+
+## 磁盘上
+
+都在 `Options::home` 下面：
+
+| 位置 | 是什么 |
+|---|---|
+| `roster.json`、`roster.last.json` | 装了哪些、开没开、谁来答哪个服务；后一个是上一份好的 |
+| `packages/<插件>/<版本>-<随机>/` | 解开的插件包 |
+| `data/<插件>/` | 插件自己的数据目录 |
+| `kept/<插件>/settings.json`、`state.json` | 设置，插件交出来的状态 |
+| `snapshots/<插件>/<名字>/` | 换新版前的数据和设置，留最近 3 份和 14 天以内的 |
+| `trash/` | 正在删的，下次启动时清掉 |
+
+`<插件>` 是 `@作者/名字`，占两层目录。
+
+## 还没有
+
+唤醒太频繁就放慢；每次调用和事件的流水；录下来重放。Mac 上还没编过。

@@ -6,9 +6,11 @@ use std::{
     time::Duration,
 };
 
-use tokio::sync::Notify;
+use tokio::{sync::Notify, task::AbortHandle};
 
 use crate::{files, lock};
+
+const AFTER_FAILURE: Duration = Duration::from_secs(30);
 
 type Complains = Arc<dyn Fn(&Path, &io::Error) + Send + Sync>;
 
@@ -19,8 +21,16 @@ struct Inner {
     complains: Complains,
 }
 
-#[derive(Clone)]
-pub(crate) struct Store(Arc<Inner>);
+pub(crate) struct Store {
+    inner: Arc<Inner>,
+    writer: AbortHandle,
+}
+
+impl Drop for Store {
+    fn drop(&mut self) {
+        self.writer.abort();
+    }
+}
 
 impl Store {
     pub fn new(after: Duration, complains: Complains) -> Self {
@@ -30,69 +40,73 @@ impl Store {
             writing: tokio::sync::Mutex::new(()),
             complains,
         });
-        let weak = Arc::downgrade(&inner);
-        tokio::spawn(async move {
-            while let Some(inner) = weak.upgrade() {
-                let idle = lock(&inner.pending).is_empty();
-                if idle {
-                    let _ =
-                        tokio::time::timeout(Duration::from_secs(5), inner.bell.notified()).await;
-                }
-                drop(inner);
+        let writes = Arc::clone(&inner);
+        let writer = tokio::spawn(async move {
+            loop {
+                writes.bell.notified().await;
                 tokio::time::sleep(after).await;
-                if let Some(inner) = weak.upgrade() {
-                    Store(inner).flush().await;
+                while !flush(&writes).await {
+                    tokio::time::sleep(AFTER_FAILURE).await;
                 }
             }
         });
-        Self(inner)
+        Self {
+            inner,
+            writer: writer.abort_handle(),
+        }
     }
 
     pub fn put(&self, path: PathBuf, bytes: Vec<u8>) {
-        lock(&self.0.pending).insert(path, Arc::new(bytes));
-        self.0.bell.notify_one();
+        lock(&self.inner.pending).insert(path, Arc::new(bytes));
+        self.inner.bell.notify_one();
     }
 
     pub fn read(&self, path: &Path) -> io::Result<Option<Vec<u8>>> {
-        if let Some(bytes) = lock(&self.0.pending).get(path) {
+        if let Some(bytes) = lock(&self.inner.pending).get(path) {
             return Ok(Some(bytes.to_vec()));
         }
         files::read(path)
     }
 
     pub async fn flush(&self) {
-        let _one_at_a_time = self.0.writing.lock().await;
-        let all: Vec<(PathBuf, Arc<Vec<u8>>)> = lock(&self.0.pending)
-            .iter()
-            .map(|(path, bytes)| (path.clone(), Arc::clone(bytes)))
-            .collect();
-        if all.is_empty() {
-            return;
-        }
-        let inner = Arc::clone(&self.0);
-        let work = tokio::task::spawn_blocking(move || {
-            for (path, bytes) in all {
-                match files::write(&path, &bytes) {
-                    Ok(()) => {
-                        let mut pending = lock(&inner.pending);
-                        if pending
-                            .get(&path)
-                            .is_some_and(|now| Arc::ptr_eq(now, &bytes))
-                        {
-                            pending.remove(&path);
-                        }
-                    }
-                    Err(error) => (inner.complains)(&path, &error),
-                }
-            }
-        });
-        let _ = work.await;
+        flush(&self.inner).await;
     }
 
     pub async fn forget(&self, folder: &Path) {
-        let _one_at_a_time = self.0.writing.lock().await;
-        lock(&self.0.pending).retain(|path, _| !path.starts_with(folder));
+        let _one_at_a_time = self.inner.writing.lock().await;
+        lock(&self.inner.pending).retain(|path, _| !path.starts_with(folder));
     }
+}
+
+async fn flush(inner: &Arc<Inner>) -> bool {
+    let _one_at_a_time = inner.writing.lock().await;
+    let all: Vec<(PathBuf, Arc<Vec<u8>>)> = lock(&inner.pending)
+        .iter()
+        .map(|(path, bytes)| (path.clone(), Arc::clone(bytes)))
+        .collect();
+    if all.is_empty() {
+        return true;
+    }
+    let inner = Arc::clone(inner);
+    let work = tokio::task::spawn_blocking(move || {
+        let mut whole = true;
+        for (path, bytes) in all {
+            if let Err(error) = files::write(&path, &bytes) {
+                (inner.complains)(&path, &error);
+                whole = false;
+                continue;
+            }
+            let mut pending = lock(&inner.pending);
+            if pending
+                .get(&path)
+                .is_some_and(|now| Arc::ptr_eq(now, &bytes))
+            {
+                pending.remove(&path);
+            }
+        }
+        whole
+    });
+    work.await.unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -121,6 +135,6 @@ mod tests {
         assert!(*lock(&failed) > 0);
         assert_eq!(store.read(&blocked).unwrap().unwrap(), b"x");
         store.forget(home.path()).await;
-        assert!(lock(&store.0.pending).is_empty());
+        assert!(lock(&store.inner.pending).is_empty());
     }
 }

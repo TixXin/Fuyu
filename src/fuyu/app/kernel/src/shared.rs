@@ -10,6 +10,7 @@ use std::{
 use fuyu_api::{BoxFuture, Caller, Failure, Parts, SignalKind, Wire};
 use serde_json::{Value, value::RawValue};
 use tokio::{
+    runtime::Handle,
     sync::{mpsc, oneshot},
     time::Instant,
 };
@@ -60,6 +61,7 @@ pub(crate) struct Shared {
     pub store: Store,
     pub systems: Mutex<Systems>,
     pub book: Mutex<Book>,
+    pub runtime: Handle,
     pub setting: Mutex<()>,
     pub tickets: AtomicU64,
     pub me: Weak<Shared>,

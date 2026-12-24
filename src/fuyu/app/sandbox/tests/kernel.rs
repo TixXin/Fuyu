@@ -54,6 +54,7 @@ impl World {
             utc_offset_min: Box::new(|| 480),
             fallback: Default::default(),
             limits: Limits::default(),
+            runtime: tokio::runtime::Handle::current(),
         });
         kernel.start(Which::All).await;
         Self {
