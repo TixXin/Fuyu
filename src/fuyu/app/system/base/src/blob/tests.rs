@@ -114,7 +114,7 @@ fn saving_replaces_a_file_and_notes_what_is_outside_the_data_folder() {
     fs::write(&outside, b"old").unwrap();
     let saved = blobs.save("a", id, &to_slash(&outside)).unwrap();
     assert_eq!(fs::read(&outside).unwrap(), b"picture");
-    assert_eq!(*seen.lock().unwrap(), [saved]);
+    assert_eq!(*seen.lock().unwrap(), [format!("write {saved}")]);
 
     let big = blobs.put("a", large()).unwrap();
     blobs.save("a", big, "big.bin").unwrap();

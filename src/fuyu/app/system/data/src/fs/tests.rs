@@ -249,6 +249,57 @@ fn stat_answers_a_batch_and_notes_what_is_outside() {
 }
 
 #[test]
+fn the_trail_tells_reading_writing_and_deleting_apart() {
+    let setup = Setup::new("fs-trail");
+    let fs = &setup.fs;
+    let noted = || -> Vec<String> {
+        let short = |detail: &String| {
+            let (verb, path) = detail.split_once(' ').unwrap();
+            format!("{verb} {}", path.rsplit('/').next().unwrap())
+        };
+        setup.noted().iter().map(short).collect()
+    };
+    let (_, folder) = setup.outside("");
+    let out = |name: &str| setup.outside(name).1;
+    let rename = |from: &str, to: &str| {
+        let request = Rename {
+            from: from.into(),
+            to: to.into(),
+            replace: false,
+        };
+        fs.rename("a", &request).unwrap();
+        noted()
+    };
+
+    fs.write("a", text(&out("one"), "1")).unwrap();
+    fs.append("a", text(&out("one"), "2")).unwrap();
+    assert_eq!(noted(), ["write one", "write one"]);
+    fs.read("a", &range(&out("one"))).unwrap();
+    fs.stat("a", &[out("one")]).unwrap();
+    fs.list("a", folder.trim_end_matches('/')).unwrap();
+    assert_eq!(noted(), ["read one", "read one", "read out"]);
+    fs.create_dir("a", &out("made")).unwrap();
+    assert_eq!(noted(), ["write made"]);
+
+    assert_eq!(
+        rename(&out("one"), &out("two")),
+        ["delete one", "write two"]
+    );
+    assert_eq!(rename(&out("two"), "mine"), ["delete two", "read two"]);
+    assert_eq!(rename("mine", &out("back")), ["write back"]);
+
+    fs.trash("a", &out("back")).unwrap();
+    assert_eq!(noted(), ["delete back"]);
+    let remove = Remove {
+        path: out("made"),
+        recursive: false,
+        permanent: true,
+    };
+    fs.remove("a", &remove).unwrap();
+    assert_eq!(noted(), ["delete made"]);
+}
+
+#[test]
 fn moving_does_not_overwrite_unless_asked() {
     let setup = Setup::new("fs-rename");
     let fs = &setup.fs;

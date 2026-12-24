@@ -14,6 +14,7 @@ use app_system_base::{
     path::{from_slash, to_slash},
     place,
     subscription::Subscription,
+    trace::Touch,
 };
 use fuyu_system_base::Out;
 use fuyu_system_data::fs::{Change, ChangeKind, Changed, MAX_WATCHES, Watch};
@@ -277,7 +278,11 @@ impl Fs {
         stop: &Stop,
         out: Out<Changed>,
     ) -> Result<(Listener, Ears)> {
-        let path = self.inner.places.follow(owner, &request.path)?.path;
+        let path = self
+            .inner
+            .places
+            .follow(owner, &request.path, Touch::Read)?
+            .path;
         let target = Target::of(&path, request.recursive)?;
         let ears = Ears::open(&target.root, target.recursive, stop);
         let failed = |error: io::Error| place::failed(&target.root, &error);

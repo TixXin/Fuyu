@@ -7,7 +7,7 @@ use std::{
 use crate::{
     Error, Result, files,
     path::{from_slash, to_slash},
-    trace::{Tracer, What, record},
+    trace::{Touch, Tracer, record_file},
 };
 
 pub type DataDir = Arc<dyn Fn(&str) -> PathBuf + Send + Sync>;
@@ -57,15 +57,21 @@ impl Places {
         Ok(if cfg!(windows) { tidy(&full) } else { full })
     }
 
-    pub fn reach(&self, owner: &str, written: &str) -> Result<Place> {
+    pub fn reach(&self, owner: &str, written: &str, touch: Touch) -> Result<Place> {
         let path = self.full(owner, written)?;
-        Ok(self.noted(owner, path))
+        Ok(self.noted(owner, path, touch))
     }
 
-    pub fn follow(&self, owner: &str, written: &str) -> Result<Place> {
+    pub fn follow(&self, owner: &str, written: &str, touch: Touch) -> Result<Place> {
         let path = self.full(owner, written)?;
         let path = files::real(&path).unwrap_or(path);
-        Ok(self.noted(owner, path))
+        Ok(self.noted(owner, path, touch))
+    }
+
+    pub fn note(&self, owner: &str, place: &Place, touch: Touch) {
+        if place.outside {
+            record_file(&self.trace, owner, touch, &to_slash(&place.path));
+        }
     }
 
     fn full(&self, owner: &str, written: &str) -> Result<PathBuf> {
@@ -77,12 +83,11 @@ impl Places {
         })
     }
 
-    fn noted(&self, owner: &str, path: PathBuf) -> Place {
+    fn noted(&self, owner: &str, path: PathBuf, touch: Touch) -> Place {
         let outside = !owner.is_empty() && !inside(&resolved(&(self.data_dir)(owner)), &path);
-        if outside {
-            record(&self.trace, owner, What::OutsideFile, to_slash(&path));
-        }
-        Place { path, outside }
+        let place = Place { path, outside };
+        self.note(owner, &place, touch);
+        place
     }
 }
 

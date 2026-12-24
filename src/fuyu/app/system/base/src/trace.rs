@@ -8,6 +8,23 @@ pub enum What {
     Domain,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Touch {
+    Read,
+    Write,
+    Delete,
+}
+
+impl Touch {
+    fn verb(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Write => "write",
+            Self::Delete => "delete",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Trace {
     pub plugin: String,
@@ -27,4 +44,9 @@ pub fn record(tracer: &Tracer, plugin: &str, what: What, detail: impl Into<Strin
         what,
         detail: detail.into(),
     });
+}
+
+pub fn record_file(tracer: &Tracer, plugin: &str, touch: Touch, path: &str) {
+    let detail = format!("{} {path}", touch.verb());
+    record(tracer, plugin, What::OutsideFile, detail);
 }

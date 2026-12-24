@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use app_system_base::{Error, Result, path::to_slash};
+use app_system_base::{Error, Result, path::to_slash, trace::Touch};
 use fuyu_system_data::fs::{MAX_STAT, State, Status};
 
 use super::{Fs, kind, modified_ms, size, system};
@@ -35,10 +35,13 @@ impl Fs {
             .map(|path| self.inner.places.absolute(owner, path))
             .collect::<Result<Vec<_>>>()?;
         let (places, owner) = (self.inner.places.clone(), owner.to_owned());
-        let look: Look = Arc::new(move |path| match places.reach(&owner, &to_slash(path)) {
-            Ok(place) => look(&place.path),
-            Err(_) => unknown(State::Unreachable),
-        });
+        let look: Look =
+            Arc::new(
+                move |path| match places.reach(&owner, &to_slash(path), Touch::Read) {
+                    Ok(place) => look(&place.path),
+                    Err(_) => unknown(State::Unreachable),
+                },
+            );
         let alive: Alive = Arc::new(|root| fs::metadata(root).is_ok());
         Ok(self
             .inner

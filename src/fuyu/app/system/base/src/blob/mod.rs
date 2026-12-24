@@ -18,6 +18,7 @@ use crate::{
     path::to_slash,
     place::{self, Places},
     replace,
+    trace::Touch,
 };
 
 pub use service::BlobService;
@@ -166,7 +167,7 @@ impl Blobs {
 
     pub fn save(&self, owner: &str, id: u64, path: &str) -> Result<String> {
         let mut data = self.reader(owner, id)?;
-        let place = self.inner.places.reach(owner, path)?;
+        let place = self.inner.places.reach(owner, path, Touch::Write)?;
         replace::refuse_link(&place.path)?;
         replace::whole(&place.path, !place.outside, |file| {
             io::copy(&mut data, file).map(drop)

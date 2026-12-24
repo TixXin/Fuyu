@@ -30,6 +30,7 @@ use app_system_base::{
     path::to_slash,
     place::{self, Place, Places},
     replace,
+    trace::Touch,
 };
 use fuyu_system_base::{Bytes, Content, blob::MAX_READ};
 use fuyu_system_data::fs::{
@@ -90,7 +91,8 @@ impl Fs {
     }
 
     pub fn read(&self, owner: &str, request: &Range) -> Result<Contents> {
-        let path = self.inner.places.follow(owner, &request.path)?.path;
+        let places = &self.inner.places;
+        let path = places.follow(owner, &request.path, Touch::Read)?.path;
         let failed = |error: io::Error| place::failed(&path, &error);
         let found = fs::metadata(&path).map_err(failed)?;
         if !found.is_file() {
@@ -145,7 +147,7 @@ impl Fs {
     }
 
     pub fn list(&self, owner: &str, path: &str) -> Result<Listing> {
-        let path = self.inner.places.follow(owner, path)?.path;
+        let path = self.inner.places.follow(owner, path, Touch::Read)?.path;
         let failed = |error: io::Error| place::failed(&path, &error);
         if !fs::metadata(&path).map_err(failed)?.is_dir() {
             return Err(Error::invalid(format!(
@@ -173,13 +175,18 @@ impl Fs {
     }
 
     pub fn create_dir(&self, owner: &str, path: &str) -> Result<()> {
-        let path = self.inner.places.reach(owner, path)?.path;
+        let path = self.inner.places.reach(owner, path, Touch::Write)?.path;
         fs::create_dir_all(&path).map_err(|error| place::failed(&path, &error))
     }
 
     pub fn rename(&self, owner: &str, request: &Rename) -> Result<()> {
-        let from = self.inner.places.reach(owner, &request.from)?.path;
-        let to = self.inner.places.reach(owner, &request.to)?.path;
+        let places = &self.inner.places;
+        let from = places.reach(owner, &request.from, Touch::Delete)?;
+        let to = places.reach(owner, &request.to, Touch::Write)?;
+        if !to.outside {
+            places.note(owner, &from, Touch::Read);
+        }
+        let (from, to) = (from.path, to.path);
         not_a_drive(&from)?;
         not_a_drive(&to)?;
         let found = fs::symlink_metadata(&from).map_err(|error| place::failed(&from, &error))?;
@@ -196,7 +203,8 @@ impl Fs {
     }
 
     pub fn remove(&self, owner: &str, request: &Remove) -> Result<()> {
-        let place = self.inner.places.reach(owner, &request.path)?;
+        let places = &self.inner.places;
+        let place = places.reach(owner, &request.path, Touch::Delete)?;
         let path = &place.path;
         not_a_drive(path)?;
         let failed = |error: io::Error| place::failed(path, &error);
@@ -223,7 +231,7 @@ impl Fs {
     }
 
     pub fn trash(&self, owner: &str, path: &str) -> Result<()> {
-        let path = self.inner.places.reach(owner, path)?.path;
+        let path = self.inner.places.reach(owner, path, Touch::Delete)?.path;
         not_a_drive(&path)?;
         fs::symlink_metadata(&path).map_err(|error| place::failed(&path, &error))?;
         self.inner.bin.put(&path)
@@ -248,7 +256,7 @@ impl Fs {
     }
 
     fn writable(&self, owner: &str, path: &str) -> Result<Place> {
-        let place = self.inner.places.reach(owner, path)?;
+        let place = self.inner.places.reach(owner, path, Touch::Write)?;
         replace::refuse_link(&place.path)?;
         if place.path.is_dir() {
             return Err(Error::invalid(format!(
