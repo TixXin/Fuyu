@@ -79,6 +79,7 @@ struct Icons {
     places: Places,
     tracer: Tracer,
     noted: Mutex<HashSet<String>>,
+    line: icon::Line,
 }
 
 impl Icons {
@@ -105,6 +106,7 @@ impl Pictures {
                 places: Places::new(data_dir, trace::silent()),
                 tracer,
                 noted: Mutex::default(),
+                line: icon::Line::new(icon::of),
             },
             cache: Mutex::default(),
         }
@@ -232,7 +234,7 @@ impl Pictures {
         };
         let name = key.name.clone();
         let small = self.cached(key, || {
-            let picture = icon::of(&name, side)?;
+            let picture = self.icons.line.of(&name, side)?;
             let (width, height) = picture.dimensions();
             Ok(Small {
                 width,

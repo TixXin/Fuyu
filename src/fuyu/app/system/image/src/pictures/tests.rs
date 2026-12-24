@@ -463,6 +463,40 @@ fn a_thumbnail_fits_its_side_never_grows_and_follows_the_file() {
 
 #[cfg(windows)]
 #[test]
+fn many_icons_asked_at_once_all_come() {
+    let desk = desk();
+    let system = format!("{}/System32", std::env::var("WINDIR").unwrap());
+    let mut programs: Vec<String> = fs::read_dir(&system)
+        .unwrap()
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .filter(|path| path.extension().is_some_and(|end| end == "exe"))
+        .map(|path| to_slash(&path))
+        .collect();
+    programs.sort();
+    programs.truncate(160);
+    assert!(programs.len() > 20);
+    for (round, together) in [(48, 2), (32, 2), (64, 8), (24, 16)] {
+        for batch in programs.chunks(together) {
+            std::thread::scope(|scope| {
+                for path in batch {
+                    let pictures = &desk.pictures;
+                    scope.spawn(move || {
+                        let request = IconOf {
+                            path: path.clone(),
+                            side: round,
+                            output: Output::Inline,
+                        };
+                        let made = pictures.icon_of("a", request).expect(path);
+                        assert_eq!(made.width, round, "{path}");
+                    });
+                }
+            });
+        }
+    }
+}
+
+#[cfg(windows)]
+#[test]
 fn a_program_has_an_icon_of_the_asked_size() {
     let desk = desk();
     let explorer = format!("{}/explorer.exe", std::env::var("WINDIR").unwrap());
