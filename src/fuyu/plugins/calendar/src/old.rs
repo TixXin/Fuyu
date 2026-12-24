@@ -46,7 +46,9 @@ fuyu_plugin::service! {
     }
 }
 
+#[derive(Default)]
 pub struct Found {
+    keys_owed: bool,
     sources: Vec<Source>,
     prefs: Value,
     background: Value,
@@ -125,7 +127,15 @@ fn carried(prefs: &Value, settings: &Value) -> Value {
     Value::Object(new)
 }
 
-async fn fetch(legacy: Arc<dyn Before>, fs: Arc<dyn Files>) -> Result<Option<Found>, Failure> {
+async fn owed(legacy: &dyn Before) -> bool {
+    let moved = legacy.adopt_secrets(Caller::default(), ()).await;
+    moved.inspect_err(|failure| eprintln!("the old calendar keys were not moved: {}", failure.code)).is_err()
+}
+
+async fn fetch(legacy: Arc<dyn Before>, fs: Arc<dyn Files>, imported: bool) -> Result<Option<Found>, Failure> {
+    if imported {
+        return Ok(Some(Found { keys_owed: owed(&*legacy).await, ..Found::default() }));
+    }
     let told = legacy.home(Caller::default(), ()).await.unwrap_or_default();
     let Some(home) = told["path"].as_str() else {
         return Ok(None);
@@ -137,13 +147,11 @@ async fn fetch(legacy: Arc<dyn Before>, fs: Arc<dyn Files>) -> Result<Option<Fou
     }
     let sources = parse(&read(&*fs, home, "calendar-sources.json").await?).ok_or_else(unreadable)?;
     let background = json(&read(&*fs, home, "calendar-background.json").await?);
-    if !sources.is_empty() {
-        legacy.adopt_secrets(Caller::default(), ()).await?;
-    }
+    let keys_owed = !sources.is_empty() && owed(&*legacy).await;
     let prefs = json(settings["values"][PREFS].as_str().unwrap_or_default());
     let island = json(settings["values"][SETTINGS].as_str().unwrap_or_default());
     legacy.adopt_settings(Caller::default(), carried(&prefs, &island)).await?;
-    Ok(Some(Found { sources, prefs, background }))
+    Ok(Some(Found { keys_owed, sources, prefs, background }))
 }
 
 fn names(listed: &mut Vec<String>, old: &Value) {
@@ -164,8 +172,8 @@ fn word(held: &mut String, old: &Value) {
 
 impl Calendar {
     pub(crate) fn import(&mut self, cx: &mut Cx<Act>) {
-        if !self.imported {
-            cx.run(fetch(cx.service::<BeforeV1>(), cx.service::<FilesV1>()), Act::OldRead);
+        if !self.imported || self.keys_owed {
+            cx.run(fetch(cx.service::<BeforeV1>(), cx.service::<FilesV1>(), self.imported), Act::OldRead);
         }
     }
 
@@ -184,7 +192,12 @@ impl Calendar {
                 names(&mut self.hidden, &old.prefs["hiddenCalendars"]);
                 names(&mut self.quiet, &old.prefs["noCountdownCalendars"]);
                 word(&mut self.eve_reminded, &old.background["eveReminded"]);
+                self.keys_owed = old.keys_owed;
                 self.imported = true;
+                self.round(false, cx);
+            }
+            Ok(Some(old)) if self.keys_owed && !old.keys_owed => {
+                self.keys_owed = false;
                 self.round(false, cx);
             }
             Ok(_) => {}

@@ -1,12 +1,14 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll, Waker};
 
 use calendar::Calendar;
-use fuyu_plugin::api::Caller;
+use fuyu_plugin::api::{BoxFuture, Caller, Failure};
 use fuyu_plugin::fake::Fake;
 use fuyu_system_base::timer::{FakeTimer, TimerV1};
 use fuyu_system_data::fs::{FakeFs, FsV1};
-use fuyu_system_legacy::{FakeLegacy, Legacy, LegacyV1};
+use fuyu_system_legacy::{FakeLegacy, Home, Legacy, LegacyV1, Settings, Wanted};
 use fuyu_system_machine::secrets::{FakeSecrets, SecretsV1};
 use fuyu_system_net::net::{FakeNet, NetV1};
 use serde_json::{Value, json};
@@ -129,6 +131,56 @@ fn a_damaged_or_unknown_list_marks_nothing_and_leaves_the_secrets_alone() {
         assert_eq!(world.waiting(), [IDS[0]], "{text}");
         assert_eq!(world.fs.file(SOURCES).as_deref(), Some(text.as_bytes()));
     }
+}
+
+struct NoKeys {
+    inner: Arc<FakeLegacy>,
+    asked: AtomicUsize,
+}
+
+impl Legacy for NoKeys {
+    fn home(&self, caller: Caller, (): ()) -> BoxFuture<'_, Result<Home, Failure>> {
+        self.inner.home(caller, ())
+    }
+
+    fn settings(&self, caller: Caller, wanted: Wanted) -> BoxFuture<'_, Result<Settings, Failure>> {
+        self.inner.settings(caller, wanted)
+    }
+
+    fn adopt_secrets(&self, _: Caller, (): ()) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async { Err(Failure::new(Failure::BAD_PARAMS, "the credential store is not available")) })
+    }
+
+    fn adopt_settings(&self, caller: Caller, values: BTreeMap<String, Value>) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        self.inner.adopt_settings(caller, values)
+    }
+}
+
+#[test]
+fn keys_that_cannot_be_moved_hold_nothing_else_back_and_are_asked_for_until_moved() {
+    let world = World::new();
+    world.fs.put(SOURCES, OLD);
+    world.legacy.put("fuyu-settings", r#"{"calendarRemindMinutes":30}"#);
+    let broken = Arc::new(NoKeys { inner: world.legacy.clone(), asked: AtomicUsize::new(0) });
+    let state = held(&world.fake().serve::<LegacyV1>(broken.clone()).start());
+    assert_eq!(ids(&state), IDS);
+    assert!(imported(&state));
+    assert_eq!(state["keys_owed"], json!(true));
+    assert_eq!(serde_json::to_value(world.legacy.carried()).unwrap(), json!({ "remindMinutes": 30 }));
+
+    let still = held(&world.fake().serve::<LegacyV1>(broken.clone()).state(state).start());
+    assert_eq!(still["keys_owed"], json!(true));
+    assert_eq!(broken.asked.load(Ordering::SeqCst), 2);
+
+    let moved = held(&world.fake().state(still).start());
+    assert_ne!(moved["keys_owed"], json!(true));
+    assert!(world.waiting().is_empty());
+
+    world.legacy.put_secret(PLUGIN, IDS[0]);
+    let later = held(&world.fake().state(moved).start());
+    assert_eq!(ids(&later), IDS);
+    assert_eq!(world.waiting(), [IDS[0]]);
 }
 
 #[test]

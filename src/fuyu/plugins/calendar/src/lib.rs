@@ -65,6 +65,7 @@ pub struct Calendar {
     pub years: BTreeMap<i32, Year>,
     next_id: u64,
     pub imported: bool,
+    pub keys_owed: bool,
     #[serde(skip)]
     prefs: Prefs,
     #[serde(skip)]
