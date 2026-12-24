@@ -14,6 +14,7 @@ use fuyu_system_input::clipboard::Program;
 use windows::{
     Win32::{
         Foundation::{CloseHandle, GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, WPARAM},
+        Storage::FileSystem::GetDriveTypeW,
         System::{
             DataExchange::{
                 AddClipboardFormatListener, CloseClipboard, EmptyClipboard, EnumClipboardFormats,
@@ -35,7 +36,12 @@ use windows::{
     core::{HSTRING, PWSTR},
 };
 
-use super::board::{Access, Changed, Dialect, Items, Pasteboard, Session};
+use super::{
+    board::{Access, Changed, Dialect, Items, Pasteboard, Session},
+    payload::is_unc,
+};
+
+const DRIVE_REMOTE: u32 = 4;
 
 const OPEN_ATTEMPTS: usize = 10;
 const OPEN_PAUSE: Duration = Duration::from_millis(10);
@@ -280,6 +286,15 @@ impl Pasteboard for System {
 
     fn version(&self) -> u64 {
         u64::from(unsafe { GetClipboardSequenceNumber() })
+    }
+
+    fn is_network(&self, path: &str) -> bool {
+        let local = path.strip_prefix("//?/").unwrap_or(path);
+        if local.as_bytes().get(1) != Some(&b':') {
+            return is_unc(path);
+        }
+        let root = HSTRING::from(format!("{}:\\", &local[..1]));
+        unsafe { GetDriveTypeW(&root) == DRIVE_REMOTE }
     }
 
     fn with_open(&self, access: Access, work: &mut dyn FnMut(&mut dyn Session)) -> Result<()> {

@@ -137,6 +137,18 @@ impl Kept {
         }
     }
 
+    pub fn clear(&mut self) {
+        self.entries.clear();
+        self.bytes = 0;
+        for file in fs::read_dir(&self.folder).into_iter().flatten().flatten() {
+            let path = file.path();
+            let suffix = path.extension().and_then(|suffix| suffix.to_str());
+            if matches!(suffix, Some(SUFFIX | "tmp")) {
+                let _ = fs::remove_file(&path);
+            }
+        }
+    }
+
     pub fn after(&self, seq: u64) -> Vec<Arc<Entry>> {
         self.entries
             .iter()

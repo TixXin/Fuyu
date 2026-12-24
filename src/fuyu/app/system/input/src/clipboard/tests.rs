@@ -11,7 +11,8 @@ use app_system_base::{
     trace::{Trace, What},
 };
 use fuyu_system_input::clipboard::{
-    Clipboard as Contract, GiveBack, KEEP_CHANGES, KEEP_MS, Kind, MAIN_PROGRAM, Program,
+    BUDGET_MS, BUDGET_WINDOW_MS, Borrowed, Clipboard as Contract, GiveBack, KEEP_CHANGES, KEEP_MS,
+    Kind, LOAN_COST_MS, MAIN_PROGRAM, MAX_LOAN_MS, Program,
 };
 use serde_json::{Value, json};
 
@@ -32,6 +33,7 @@ struct State {
     busy: bool,
     shifting: usize,
     refused_writes: usize,
+    network: Vec<String>,
     unreadable: Vec<String>,
     read: Vec<String>,
     watchers: Vec<(u64, Changed)>,
@@ -95,6 +97,10 @@ impl Pasteboard for Fake {
 
     fn version(&self) -> u64 {
         lock(&self.state).version
+    }
+
+    fn is_network(&self, path: &str) -> bool {
+        lock(&self.state).network.iter().any(|known| known == path)
     }
 
     fn with_open(&self, _access: Access, work: &mut dyn FnMut(&mut dyn Session)) -> Result<()> {
@@ -476,13 +482,7 @@ fn content_marked_not_to_be_recorded_is_announced_and_then_kept_nowhere() {
             rig.fake.put(vec![item]);
             let changes = seen.take(&rig.clipboard);
             assert_eq!(changes.len(), 1, "{mark}");
-            let change = &changes[0];
-            assert_eq!(change["private"], json!(true), "{mark}");
-            for field in ["text", "html", "image"] {
-                assert_eq!(change[field], Value::Null, "{mark} {field}");
-            }
-            assert_eq!(change["files"], json!([]), "{mark}");
-            assert!(!change.to_string().contains(SECRET), "{mark}");
+            assert_says_only_that_it_is_private(&changes[0], mark);
             let asked = lock(&rig.fake.state).read.clone();
             assert!(
                 asked.iter().all(|kind| marks::is_mark(dialect, kind)),
@@ -500,6 +500,68 @@ fn content_marked_not_to_be_recorded_is_announced_and_then_kept_nowhere() {
             assert!(after.take(&restarted).is_empty(), "{mark}");
         }
     }
+}
+
+fn assert_says_only_that_it_is_private(change: &Value, mark: &str) {
+    assert_eq!(change["private"], json!(true), "{mark}");
+    assert!(!change.to_string().contains(SECRET), "{mark}");
+    for (field, value) in change.as_object().expect("a change") {
+        let says_nothing = *value == Value::Null || *value == json!(false) || *value == json!([]);
+        let is_allowed = ["seq", "atMs", "private"].contains(&field.as_str());
+        assert!(is_allowed || says_nothing, "{mark}: {field} = {value}");
+    }
+}
+
+#[test]
+fn a_private_change_makes_no_blob_and_names_nothing() {
+    let rig = rig_of(Dialect::Mac);
+    let seen = Seen::of(&rig.clipboard, PLUGIN, None);
+    let long = SECRET.repeat(INLINE_LIMIT);
+    let before = rig.blobs.put(PLUGIN, vec![0]).expect("blob");
+    rig.fake.copy(&[
+        (MAC_TEXT, long.as_bytes()),
+        (MAC_PNG, &picture::sample_png(3, 3)),
+        (MAC_REMOTE, b""),
+        (marks::CONCEALED, b""),
+    ]);
+    let change = seen.take(&rig.clipboard).remove(0);
+    assert_says_only_that_it_is_private(&change, "with everything");
+    let current = rig.clipboard.read(PLUGIN, &Read::default()).expect("read");
+    assert_eq!(current.content, Content::default());
+    assert_eq!(rig.blobs.put(PLUGIN, vec![0]).expect("blob"), before + 1);
+}
+
+#[test]
+fn private_content_is_read_only_on_request_and_the_request_is_logged() {
+    let rig = rig();
+    rig.fake.copy(&[
+        (WIN_TEXT, &payload::wide_text(SECRET)),
+        ("CanIncludeInClipboardHistory", &[0; 4]),
+    ]);
+    let plain = rig.clipboard.read(PLUGIN, &Read::default()).expect("read");
+    assert_eq!((plain.private, plain.content), (true, Content::default()));
+    assert!(
+        !lock(&rig.fake.state)
+            .read
+            .iter()
+            .any(|kind| kind == WIN_TEXT)
+    );
+    assert!(lock(&rig.traced).is_empty());
+    let asked = Read {
+        include_private: true,
+        ..Read::default()
+    };
+    let given = rig.clipboard.read(PLUGIN, &asked).expect("read");
+    assert_eq!(given.content.text, Some(Data::Inline(SECRET.into())));
+    let own = rig.clipboard.read("", &asked).expect("read");
+    assert_eq!(own.content.text, Some(Data::Inline(SECRET.into())));
+    let traced = lock(&rig.traced);
+    assert_eq!(traced.len(), 1);
+    assert_eq!(
+        (traced[0].plugin.as_str(), traced[0].what),
+        (PLUGIN, What::OtherSecret)
+    );
+    assert!(!traced[0].detail.contains(SECRET));
 }
 
 #[test]
@@ -619,14 +681,18 @@ fn an_unrecorded_write_is_marked_for_both_systems_and_not_kept() {
         };
         rig.clipboard.write("vault", request).expect("written");
         let change = seen.take(&rig.clipboard).remove(0);
-        assert_eq!(
-            (change["private"].clone(), change["writtenBy"].clone()),
-            (json!(true), json!("vault"))
-        );
+        assert_says_only_that_it_is_private(&change, mark);
         assert!(rig.fake.items()[0].iter().any(|one| one.0 == mark));
         assert_eq!(kept_files(&rig.dir), 0);
-        let current = rig.clipboard.read("vault", &Read::default()).expect("read");
-        assert!(current.private);
+        let asked = Read {
+            include_private: true,
+            ..Read::default()
+        };
+        let current = rig.clipboard.read("vault", &asked).expect("read");
+        assert_eq!(
+            (current.private, current.written_by.as_deref()),
+            (true, Some("vault"))
+        );
         assert_eq!(current.content.text, Some(Data::Inline(SECRET.into())));
     }
 }
@@ -783,6 +849,7 @@ fn reading_gives_only_what_is_asked_for_and_reports_a_busy_clipboard() {
     ]);
     let only = Read {
         kinds: vec![Kind::Html],
+        ..Read::default()
     };
     let current = rig.clipboard.read(PLUGIN, &only).expect("read");
     assert_eq!(current.kinds, [Kind::Text, Kind::Html]);
@@ -974,6 +1041,223 @@ fn a_plugin_gives_its_own_loan_back_and_a_late_or_stopped_one_is_returned_for_it
     assert_eq!(rig.fake.items(), vec![original()]);
 }
 
+fn lend(rig: &Rig, owner: &str, limit_ms: u32) -> Result<Borrowed> {
+    let request = Borrow {
+        limit_ms: Some(limit_ms),
+    };
+    rig.clipboard.lend(owner, request)
+}
+
+fn hold_for(rig: &Rig, owner: &str, held_ms: i64) {
+    let lent = lend(rig, owner, MAX_LOAN_MS).expect("lent");
+    rig.clock.pass(held_ms);
+    rig.clipboard
+        .give_back(owner, lent.loan)
+        .expect("given back");
+}
+
+#[test]
+fn a_plugin_can_hold_the_clipboard_only_so_long_each_minute() {
+    let rig = rig();
+    rig.fake.put(vec![original()]);
+    hold_for(&rig, "greedy", 7_000);
+    let lent = lend(&rig, "greedy", MAX_LOAN_MS).expect("what is left");
+    assert_eq!(lent.limit_ms, BUDGET_MS - 7_000);
+    rig.clock.pass(i64::from(lent.limit_ms));
+    rig.clipboard
+        .give_back("greedy", lent.loan)
+        .expect("given back");
+    assert_eq!(code(lend(&rig, "greedy", 1)), Code::Busy);
+    hold_for(&rig, "modest", 100);
+    rig.clipboard
+        .borrow("greedy")
+        .expect("the main program")
+        .give_back()
+        .expect("back");
+    rig.clipboard
+        .lend("", Borrow::default())
+        .map(|lent| rig.clipboard.give_back("", lent.loan))
+        .expect("own")
+        .expect("back");
+    rig.clock.pass(i64::from(BUDGET_WINDOW_MS));
+    assert_eq!(
+        lend(&rig, "greedy", 1_000).expect("a new minute").limit_ms,
+        1_000
+    );
+    let traced = lock(&rig.traced);
+    assert_eq!(traced.len(), 4);
+    assert!(
+        traced
+            .iter()
+            .all(|one| one.what == What::OtherSecret && !one.plugin.is_empty())
+    );
+}
+
+#[test]
+fn quick_loans_count_too_and_so_does_one_that_is_taken_back() {
+    let rig = rig();
+    rig.fake.put(vec![original()]);
+    for _ in 0..(BUDGET_MS / LOAN_COST_MS) - 1 {
+        hold_for(&rig, "quick", 0);
+    }
+    lend(&rig, "quick", 100).expect("the last one");
+    rig.clipboard.release("quick");
+    assert_eq!(code(lend(&rig, "quick", 1)), Code::Busy);
+}
+
+#[test]
+fn what_is_set_aside_can_be_put_back_again_and_again_without_a_word() {
+    let rig = rig();
+    let seen = Seen::of(&rig.clipboard, PLUGIN, None);
+    put_temporary(&rig, "author");
+    rig.fake.put(vec![original()]);
+    put_temporary(&rig, "author");
+    seen.take(&rig.clipboard);
+    let saved = rig.fake.items();
+    let aside = rig.clipboard.set_aside().expect("set aside");
+    assert_eq!(aside.version(), lock(&rig.fake.state).version);
+    for round in ["the selection", "a late copy"] {
+        rig.fake.copy_text(round);
+        assert!(!aside.put_back(Some(aside.version() - 1)).expect("moved on"));
+        assert_ne!(rig.fake.items(), saved);
+        assert!(aside.put_back(Some(aside.version())).expect("put back"));
+        assert_eq!(rig.fake.items(), saved);
+        let version = aside.version();
+        assert!(aside.put_back(None).expect("nothing to do"));
+        assert_eq!(aside.version(), version);
+        assert_eq!(
+            rig.clipboard.owner().expect("owner").written_by.as_deref(),
+            Some("author")
+        );
+    }
+    drop(aside);
+    assert!(seen.take(&rig.clipboard).is_empty());
+    assert_eq!(rig.fake.items(), saved);
+    rig.fake.copy_text("after");
+    assert_eq!(seen.texts(&rig.clipboard), ["after"]);
+}
+
+#[test]
+fn dropping_what_was_set_aside_only_lets_go() {
+    let rig = rig();
+    let seen = Seen::of(&rig.clipboard, PLUGIN, None);
+    rig.fake.put(vec![original()]);
+    seen.take(&rig.clipboard);
+    let aside = rig.clipboard.set_aside().expect("set aside");
+    rig.fake.copy_text("left there");
+    drop(aside);
+    assert!(seen.take(&rig.clipboard).is_empty());
+    assert_eq!(
+        rig.clipboard
+            .read("", &Read::default())
+            .expect("read")
+            .content
+            .text,
+        Some(Data::Inline("left there".into()))
+    );
+    rig.clipboard
+        .borrow("p")
+        .expect("free again")
+        .give_back()
+        .expect("back");
+}
+
+#[test]
+fn setting_aside_and_borrowing_shut_each_other_out() {
+    let rig = rig();
+    rig.fake.put(vec![original()]);
+    let aside = rig.clipboard.set_aside().expect("set aside");
+    assert_eq!(code(rig.clipboard.set_aside()), Code::Busy);
+    assert_eq!(code(rig.clipboard.borrow("p")), Code::Busy);
+    assert_eq!(code(lend(&rig, "p", 100)), Code::Busy);
+    for writer in ["p", ""] {
+        let request = Write {
+            content: Content::text("x"),
+            unrecorded: false,
+        };
+        assert_eq!(code(rig.clipboard.write(writer, request)), Code::Busy);
+    }
+    drop(aside);
+    let loan = rig.clipboard.borrow("p").expect("free");
+    assert_eq!(code(rig.clipboard.set_aside()), Code::Busy);
+    drop(loan);
+    rig.clipboard.set_aside().expect("free");
+}
+
+#[test]
+fn what_cannot_be_saved_or_put_back_is_said() {
+    let rig = rig();
+    rig.fake.put(vec![original()]);
+    lock(&rig.fake.state).unreadable = vec![WIN_TEXT.to_owned(), "Rich Text Format".to_owned()];
+    assert_eq!(code(rig.clipboard.set_aside()), Code::Failed);
+    lock(&rig.fake.state).unreadable.clear();
+    lock(&rig.fake.state).shifting = 1;
+    let aside = rig.clipboard.set_aside().expect("saved on the second look");
+    rig.fake.copy_text("temporary");
+    lock(&rig.fake.state).refused_writes = usize::MAX;
+    assert_eq!(code(aside.put_back(None)), Code::Failed);
+    lock(&rig.fake.state).refused_writes = 0;
+    assert!(aside.put_back(None).expect("put back"));
+    assert_eq!(rig.fake.items(), vec![original()]);
+}
+
+#[test]
+fn quitting_deletes_what_was_kept_and_returns_what_was_borrowed() {
+    let rig = rig();
+    let seen = Seen::of(&rig.clipboard, PLUGIN, None);
+    rig.fake.copy_text(SECRET);
+    let last = seq_of(&seen.take(&rig.clipboard)[0]);
+    assert_eq!(kept_files(&rig.dir), 1);
+    fs::write(rig.dir.join("kept").join("3.tmp"), SECRET).expect("write");
+    let original = rig.fake.items();
+    lend(&rig, "p", 5_000).expect("lent");
+    put_temporary(&rig, "p");
+    rig.clipboard.close();
+    assert_eq!(rig.fake.items(), original);
+    assert_eq!(rig.fake.listeners(), 0);
+    assert!(!holds(&saved_bytes(&rig.dir.join("kept")), SECRET));
+    assert_eq!(code(rig.clipboard.keep_listening().map(drop)), Code::Failed);
+    assert_eq!(code(rig.clipboard.borrow("p")), Code::Failed);
+    assert_eq!(code(rig.clipboard.set_aside()), Code::Failed);
+    rig.clipboard.close();
+    drop(seen.flow);
+    rig.fake.copy_text("while quit");
+    let (again, _) = build(&rig.dir, &rig.fake, &rig.clock, &rig.traced);
+    let back = Seen::of(&again, PLUGIN, Some(0));
+    assert!(back.take(&again).is_empty());
+    rig.fake.copy_text("new");
+    assert_eq!(seq_of(&back.take(&again)[0]), last + 1);
+}
+
+#[test]
+fn a_network_path_put_on_the_clipboard_is_logged_and_allowed() {
+    let rig = rig();
+    let file = |name: &str| {
+        let path = rig.dir.join(name);
+        fs::write(&path, b"x").expect("file");
+        app_system_base::path::to_slash(&path)
+    };
+    let (near, far) = (file("near.txt"), file("far.txt"));
+    lock(&rig.fake.state).network = vec![far.clone()];
+    let content = Content {
+        files: vec![near, far.clone()],
+        ..Content::default()
+    };
+    for writer in ["p", ""] {
+        let request = Write {
+            content: content.clone(),
+            unrecorded: false,
+        };
+        rig.clipboard.write(writer, request).expect("written");
+    }
+    let traced = lock(&rig.traced);
+    assert_eq!(traced.len(), 1);
+    assert_eq!(
+        (traced[0].plugin.as_str(), traced[0].what, &traced[0].detail),
+        ("p", What::OutsideFile, &far)
+    );
+}
+
 #[test]
 fn a_hush_keeps_changes_to_itself() {
     let rig = rig();
@@ -1077,6 +1361,13 @@ fn the_fake_of_the_contract_behaves_like_the_real_one() {
         (current.private, current.written_by.as_deref()),
         (true, Some("p"))
     );
+    assert_eq!(current.content, Content::default());
+    let asked = Read {
+        include_private: true,
+        ..Read::default()
+    };
+    let current = wait(fake.read(caller(), asked)).expect("read");
+    assert_eq!(current.content, Content::text("mine"));
     wait(fake.give_back(caller(), GiveBack { loan })).expect("back");
     assert_eq!(fake.content(), Content::text("theirs"));
     let gone = wait(fake.give_back(caller(), GiveBack { loan })).expect_err("gone");

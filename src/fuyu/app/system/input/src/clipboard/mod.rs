@@ -1,4 +1,5 @@
 mod board;
+mod budget;
 mod capture;
 mod content;
 mod keeper;
@@ -41,7 +42,7 @@ use app_system_base::{
     flow::{Flow, hold},
     poll::Poller,
     subscription::Subscription,
-    trace::Tracer,
+    trace::{Tracer, What, record},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use fuyu_system_input::clipboard::{
@@ -50,10 +51,11 @@ use fuyu_system_input::clipboard::{
 };
 
 pub use board::{Access, Changed, Dialect, Items, Pasteboard, Session};
-pub use loan::Loan;
+pub use loan::{Aside, Loan};
 pub use service::ClipboardService;
 
 use self::{
+    budget::{Budget, Charge},
     capture::{Poke, look},
     content::Want,
     keeper::{Job, png_of},
@@ -62,6 +64,8 @@ use self::{
 };
 
 const EXPIRY_CHECK: Duration = Duration::from_secs(10);
+const BORROWED: &str = "clipboard: borrowed it";
+const READ_PRIVATE: &str = "clipboard: read content marked not to be recorded";
 
 pub struct Gate {
     last: u64,
@@ -70,6 +74,7 @@ pub struct Gate {
     loan: Option<Loaned>,
     loans: u64,
     keeper: Option<mpsc::Sender<Job>>,
+    closed: bool,
 }
 
 impl Gate {
@@ -140,12 +145,14 @@ struct Lent {
     owner: String,
     loan: Loan,
     _timer: Subscription,
+    _charge: Charge,
 }
 
 struct Inner {
     shared: Arc<Shared>,
     listening: Mutex<Listening>,
     lent: Mutex<HashMap<u64, Lent>>,
+    budget: Arc<Budget>,
     next: AtomicU64,
 }
 
@@ -176,6 +183,7 @@ impl Clipboard {
             loan: None,
             loans: 0,
             keeper: None,
+            closed: false,
         };
         let shared = Arc::new_cyclic(|me| Shared {
             board,
@@ -194,6 +202,7 @@ impl Clipboard {
             shared,
             listening: Mutex::default(),
             lent: Mutex::default(),
+            budget: Arc::default(),
             next: AtomicU64::new(1),
         };
         Self {
@@ -209,6 +218,9 @@ impl Clipboard {
 
     pub fn keep_listening(&self) -> Result<Subscription> {
         let mut listening = lock(&self.inner.listening);
+        if lock(&self.inner.shared.gate).closed {
+            return Err(Error::failed("the clipboard is closed"));
+        }
         if listening.running.is_none() {
             listening.running = Some(start(&self.inner.shared)?);
         }
@@ -252,7 +264,14 @@ impl Clipboard {
 
     pub fn read(&self, owner: &str, request: &Read) -> Result<Current> {
         let shared = &self.inner.shared;
-        let seen = look(shared, Want::Only(&request.kinds))?;
+        let want = Want::Only {
+            kinds: &request.kinds,
+            include_private: request.include_private,
+        };
+        let seen = look(shared, want)?;
+        if seen.private && request.include_private && !owner.is_empty() {
+            record(&shared.trace, owner, What::OtherSecret, READ_PRIVATE);
+        }
         let written_by = lock(&shared.gate).writer_of(seen.version);
         let private = seen.private;
         let text_data = |text: String| -> Result<Data> {
@@ -313,11 +332,30 @@ impl Clipboard {
         loan::borrow(&self.inner.shared, owner)
     }
 
+    pub fn set_aside(&self) -> Result<Aside> {
+        loan::set_aside(&self.inner.shared)
+    }
+
     pub fn lend(&self, owner: &str, request: Borrow) -> Result<Borrowed> {
-        let limit = request.limit_ms.unwrap_or(LOAN_MS).clamp(1, MAX_LOAN_MS);
-        let loan = self.borrow(owner)?;
-        let number = self.inner.next.fetch_add(1, Ordering::SeqCst);
+        let shared = &self.inner.shared;
+        let mut limit = request.limit_ms.unwrap_or(LOAN_MS).clamp(1, MAX_LOAN_MS);
         let mut lent = lock(&self.inner.lent);
+        if !owner.is_empty() {
+            let left = self.inner.budget.left(owner, shared.clock.steady_ms());
+            if left == 0 {
+                return Err(Error::busy(
+                    "this plugin has held the clipboard long enough for now",
+                ));
+            }
+            limit = limit.min(left);
+        }
+        let loan = self.borrow(owner)?;
+        if !owner.is_empty() {
+            record(&shared.trace, owner, What::OtherSecret, BORROWED);
+        }
+        let budget = Arc::clone(&self.inner.budget);
+        let charge = Charge::start(budget, Arc::clone(&shared.clock), owner);
+        let number = self.inner.next.fetch_add(1, Ordering::SeqCst);
         let inner = Arc::downgrade(&self.inner);
         let timer = self
             .inner
@@ -332,9 +370,13 @@ impl Clipboard {
             owner: owner.to_owned(),
             loan,
             _timer: timer,
+            _charge: charge,
         };
         lent.insert(number, entry);
-        Ok(Borrowed { loan: number })
+        Ok(Borrowed {
+            loan: number,
+            limit_ms: limit,
+        })
     }
 
     pub fn give_back(&self, owner: &str, loan: u64) -> Result<()> {
@@ -360,6 +402,21 @@ impl Clipboard {
             ids.iter().filter_map(|id| lent.remove(id)).collect()
         };
         drop(gone);
+    }
+
+    pub fn close(&self) {
+        let shared = &self.inner.shared;
+        lock(&shared.gate).closed = true;
+        let lent = std::mem::take(&mut *lock(&self.inner.lent));
+        drop(lent);
+        let running = lock(&self.inner.listening).running.take();
+        if let Some(running) = running {
+            stop(shared, running);
+        }
+        let expiry = lock(&shared.expiry).task.take();
+        drop(expiry);
+        lock(&shared.kept).clear();
+        remember(shared, false);
     }
 
     #[cfg(test)]
@@ -446,7 +503,10 @@ fn stop(shared: &Shared, running: Running) {
     if reader.thread().id() != own {
         let _ = reader.join();
     }
-    lock(&shared.gate).keeper = None;
+    let keeping = lock(&shared.gate).keeper.take();
+    if let Some(keeping) = keeping {
+        let _ = keeping.send(Job::Stop);
+    }
     if keeper.thread().id() != own {
         let _ = keeper.join();
         remember(shared, false);

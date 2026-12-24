@@ -26,6 +26,7 @@ pub enum Job {
         out: Out<Change>,
     },
     Leave(u64),
+    Stop,
     #[cfg(test)]
     Sync(mpsc::Sender<()>),
 }
@@ -69,6 +70,7 @@ pub fn run(shared: &Arc<Shared>, jobs: mpsc::Receiver<Job>) {
                 sinks.push(sink);
             }
             Job::Leave(id) => sinks.retain(|sink| sink.id != id),
+            Job::Stop => return,
             #[cfg(test)]
             Job::Sync(done) => drop(done.send(())),
         }

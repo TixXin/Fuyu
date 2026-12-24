@@ -217,6 +217,9 @@ fn inside() {
         silent(),
     );
     let other = System::default();
+    let here = app_system_base::path::to_slash(&dir.join("here"));
+    assert!(!board.is_network(&here), "{here}");
+    assert!(board.is_network("//server/share/a.txt"));
 
     let png = picture::sample_png(5, 4);
     let content = Content {

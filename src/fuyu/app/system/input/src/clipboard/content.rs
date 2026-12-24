@@ -39,7 +39,10 @@ pub struct Held {
 pub enum Want<'a> {
     Nothing,
     Listening,
-    Only(&'a [Kind]),
+    Only {
+        kinds: &'a [Kind],
+        include_private: bool,
+    },
 }
 
 #[derive(Debug, Clone, Default)]
@@ -69,9 +72,13 @@ pub fn see(session: &mut dyn Session, dialect: Dialect, want: Want<'_>) -> Optio
     });
     let held = match want {
         Want::Nothing => Held::default(),
-        Want::Listening if private => Held::default(),
+        Want::Listening
+        | Want::Only {
+            include_private: false,
+            ..
+        } if private => Held::default(),
         Want::Listening => listened(session, dialect, &items),
-        Want::Only(kinds) => {
+        Want::Only { kinds, .. } => {
             let wants = |kind| kinds.is_empty() || kinds.contains(&kind);
             Held {
                 text: wants(Kind::Text)

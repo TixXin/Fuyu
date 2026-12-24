@@ -54,15 +54,24 @@ pub fn capture(shared: &Shared, gate: &mut Gate, catching_up: bool) -> Result<()
         return Ok(());
     }
     gate.last += 1;
-    let fresh = Fresh {
-        stamp: Stamp {
-            seq: gate.last,
-            at_ms: shared.clock.wall_ms(),
+    let bare = Stamp {
+        seq: gate.last,
+        at_ms: shared.clock.wall_ms(),
+        ..Stamp::default()
+    };
+    let stamp = if seen.private {
+        bare
+    } else {
+        Stamp {
             remote: seen.remote,
             written_by: gate.writer_of(seen.version),
             program: seen.program,
             kinds: seen.kinds,
-        },
+            ..bare
+        }
+    };
+    let fresh = Fresh {
+        stamp,
         private: seen.private,
         version: seen.version,
         held: seen.held,

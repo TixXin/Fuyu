@@ -1,7 +1,10 @@
 //! `clipboard/v1`: the system clipboard. The history of what was copied is a plugin's business.
 //!
-//! Content that a password manager marked as not to be recorded is announced by [`Change`] with
-//! [`Change::private`] set and nothing in it. It is never kept, saved or sent again.
+//! Content that a password manager marked as not to be recorded is only announced: its [`Change`]
+//! has a number, a time and [`Change::private`]. It is never kept, saved or sent again, and
+//! `read` gives it only when [`Read::include_private`] asks for it.
+//!
+//! The kept changes are there for a main program that crashed. It deletes them when it quits.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -24,7 +27,14 @@ pub const KEEP_BYTES: usize = 64 << 20;
 /// How long a [`Borrow`] lasts when it does not say.
 pub const LOAN_MS: u32 = 5_000;
 /// The longest a [`Borrow`] can last.
-pub const MAX_LOAN_MS: u32 = 30_000;
+pub const MAX_LOAN_MS: u32 = BUDGET_MS;
+/// How long one plugin can hold the clipboard within [`BUDGET_WINDOW_MS`]. A [`Borrow`] beyond
+/// that fails with `busy`.
+pub const BUDGET_MS: u32 = 10_000;
+/// The span [`BUDGET_MS`] is counted over.
+pub const BUDGET_WINDOW_MS: u32 = 60_000;
+/// Every loan counts at least this long against [`BUDGET_MS`].
+pub const LOAN_COST_MS: u32 = 250;
 /// [`Change::written_by`] when the main program wrote for itself.
 pub const MAIN_PROGRAM: &str = "fuyu";
 
@@ -110,6 +120,8 @@ pub struct Program {
 pub struct Read {
     /// Which sorts to read; empty means all of them.
     pub kinds: Vec<Kind>,
+    /// Also give content marked as not to be recorded. Each such read is logged.
+    pub include_private: bool,
 }
 
 /// What is on the clipboard now.
@@ -118,7 +130,8 @@ pub struct Read {
 pub struct Current {
     /// The sorts present, whether or not they were read.
     pub kinds: Vec<Kind>,
-    /// Marked as not to be recorded. Do not store or send it.
+    /// Marked as not to be recorded. `content` is empty unless [`Read::include_private`] asked
+    /// for it; do not store or send it.
     pub private: bool,
     /// It was copied on another device (macOS Universal Clipboard); `program` is then empty.
     pub remote: bool,
@@ -168,7 +181,8 @@ pub struct Owner {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Borrow {
-    /// It is put back after this long even without [`GiveBack`]; `None` means [`LOAN_MS`].
+    /// It is put back after this long even without [`GiveBack`]; `None` means [`LOAN_MS`]. It is
+    /// cut to what is left of [`BUDGET_MS`], and [`Borrowed::limit_ms`] says what was given.
     pub limit_ms: Option<u32>,
 }
 
@@ -178,6 +192,8 @@ pub struct Borrow {
 pub struct Borrowed {
     /// The handle for [`GiveBack`].
     pub loan: u64,
+    /// It is put back after this long.
+    pub limit_ms: u32,
 }
 
 /// Put back what was there before the [`Borrow`].
@@ -205,7 +221,7 @@ pub struct Change {
     pub seq: u64,
     /// Milliseconds since the Unix epoch.
     pub at_ms: i64,
-    /// Marked as not to be recorded; `content` is empty.
+    /// Marked as not to be recorded. Nothing but `seq`, `at_ms` and this is set.
     pub private: bool,
     /// It was copied on another device (macOS Universal Clipboard); `program` is then empty.
     pub remote: bool,
@@ -283,7 +299,12 @@ impl Clipboard for FakeClipboard {
     fn read(&self, _caller: Caller, request: Read) -> BoxFuture<'_, Result<Current, Failure>> {
         let board = self.lock();
         let wants = |kind| request.kinds.is_empty() || request.kinds.contains(&kind);
-        let held = board.content.clone();
+        let is_withheld = board.private && !request.include_private;
+        let held = if is_withheld {
+            Content::default()
+        } else {
+            board.content.clone()
+        };
         let content = Content {
             text: held.text.filter(|_| wants(Kind::Text)),
             html: held.html.filter(|_| wants(Kind::Html)),
@@ -332,11 +353,7 @@ impl Clipboard for FakeClipboard {
         }))
     }
 
-    fn borrow(
-        &self,
-        _caller: Caller,
-        _request: Borrow,
-    ) -> BoxFuture<'_, Result<Borrowed, Failure>> {
+    fn borrow(&self, _caller: Caller, request: Borrow) -> BoxFuture<'_, Result<Borrowed, Failure>> {
         let mut board = self.lock();
         if board.loan.is_some() {
             return done(Err(Failure::new("busy", "it is already borrowed")));
@@ -349,7 +366,8 @@ impl Clipboard for FakeClipboard {
             board.private,
             board.written_by.clone(),
         ));
-        done(Ok(Borrowed { loan }))
+        let limit_ms = request.limit_ms.unwrap_or(LOAN_MS).clamp(1, MAX_LOAN_MS);
+        done(Ok(Borrowed { loan, limit_ms }))
     }
 
     fn give_back(&self, _caller: Caller, request: GiveBack) -> BoxFuture<'_, Result<(), Failure>> {

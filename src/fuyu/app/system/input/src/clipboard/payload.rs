@@ -101,6 +101,18 @@ pub fn dropped_files(bytes: &[u8]) -> Vec<String> {
         .collect()
 }
 
+pub fn is_unc(path: &str) -> bool {
+    let Some(rest) = path.strip_prefix("//") else {
+        return false;
+    };
+    match rest.strip_prefix("?/").or_else(|| rest.strip_prefix("./")) {
+        Some(device) => device
+            .get(..4)
+            .is_some_and(|head| head.eq_ignore_ascii_case("UNC/")),
+        None => true,
+    }
+}
+
 pub fn file_url(path: &str) -> String {
     let mut url = String::from("file://");
     for byte in path.bytes() {
@@ -170,6 +182,20 @@ mod tests {
         assert_eq!(text_of_wide(&bytes), "a中");
         assert_eq!(text_of_utf8(b"ab\0cd"), "ab");
         assert_eq!(text_of_wide(&[1]), "");
+    }
+
+    #[test]
+    fn a_share_is_told_apart_from_a_local_path() {
+        for path in [
+            "//server/share/a.txt",
+            "//?/UNC/server/share",
+            "//./unc/server/a",
+        ] {
+            assert!(is_unc(path), "{path}");
+        }
+        for path in ["C:/a.txt", "/Users/a", "//?/C:/a.txt", "//./pipe/x", "a//b"] {
+            assert!(!is_unc(path), "{path}");
+        }
     }
 
     #[test]

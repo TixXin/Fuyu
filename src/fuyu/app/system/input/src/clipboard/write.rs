@@ -20,7 +20,11 @@ pub fn write(shared: &Shared, writer: &str, request: Write) -> Result<()> {
     let outgoing = outgoing(shared, writer, request.content)?;
     let items = items_of(shared.board.dialect(), outgoing, request.unrecorded)?;
     let mut gate = lock(&shared.gate);
-    if gate.loan.as_ref().is_some_and(|held| held.owner != writer) {
+    if gate
+        .loan
+        .as_ref()
+        .is_some_and(|held| held.owner.as_deref() != Some(writer))
+    {
         return Err(Error::busy("the clipboard is borrowed"));
     }
     let _ = capture(shared, &mut gate, false);
@@ -35,7 +39,7 @@ pub fn write(shared: &Shared, writer: &str, request: Write) -> Result<()> {
     Ok(())
 }
 
-pub fn replace(shared: &Shared, items: &Items) -> Result<()> {
+fn replace(shared: &Shared, items: &Items) -> Result<()> {
     let mut replaced = Ok(());
     shared.board.with_open(Access::Write, &mut |session| {
         replaced = session.replace(items);
@@ -80,7 +84,7 @@ fn outgoing(shared: &Shared, writer: &str, content: Content) -> Result<Outgoing>
         files: content
             .files
             .iter()
-            .map(|path| existing(path))
+            .map(|path| existing(shared, writer, path))
             .collect::<Result<_>>()?,
     })
 }
@@ -92,15 +96,19 @@ fn fits(length: usize) -> Result<()> {
     Ok(())
 }
 
-fn existing(path: &str) -> Result<String> {
+fn existing(shared: &Shared, writer: &str, path: &str) -> Result<String> {
     let wanted = from_slash(path);
     if !wanted.is_absolute() {
         return Err(Error::invalid("a file needs its full path"));
     }
+    let named = to_slash(&wanted);
+    if !writer.is_empty() && shared.board.is_network(&named) {
+        record(&shared.trace, writer, What::OutsideFile, named.clone());
+    }
     if wanted.symlink_metadata().is_err() {
         return Err(Error::not_found(format!("{path} is not there")));
     }
-    Ok(to_slash(&wanted))
+    Ok(named)
 }
 
 fn file(shared: &Shared, writer: &str, path: &str) -> Result<Vec<u8>> {
@@ -109,12 +117,12 @@ fn file(shared: &Shared, writer: &str, path: &str) -> Result<Vec<u8>> {
         return Err(Error::invalid("a file needs its full path"));
     }
     let missing = |error: std::io::Error| Error::not_found(format!("{path}: {error}"));
+    if !writer.is_empty() {
+        record(&shared.trace, writer, What::OutsideFile, to_slash(&wanted));
+    }
     let is_file = wanted.metadata().map_err(missing)?.is_file();
     if !is_file {
         return Err(Error::invalid("that is not a file"));
-    }
-    if !writer.is_empty() {
-        record(&shared.trace, writer, What::OutsideFile, to_slash(&wanted));
     }
     let mut bytes = Vec::new();
     File::open(&wanted)

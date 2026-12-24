@@ -3,6 +3,8 @@ use std::sync::Arc;
 use app_system_base::{Result, subscription::Subscription};
 use fuyu_system_input::clipboard::Program;
 
+use super::payload::is_unc;
+
 pub type Items = Vec<Vec<(String, Vec<u8>)>>;
 
 pub type Changed = Arc<dyn Fn() + Send + Sync>;
@@ -24,6 +26,10 @@ pub trait Pasteboard: Send + Sync {
     fn version(&self) -> u64;
     fn with_open(&self, access: Access, work: &mut dyn FnMut(&mut dyn Session)) -> Result<()>;
     fn watch(&self, changed: Changed) -> Result<Subscription>;
+
+    fn is_network(&self, path: &str) -> bool {
+        is_unc(path)
+    }
 }
 
 pub trait Session {
