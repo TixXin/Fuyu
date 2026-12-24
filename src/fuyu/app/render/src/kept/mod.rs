@@ -140,6 +140,7 @@ impl Page {
         }
         self.keep_toasts(&toasts, cx);
         self.kept.inputs.retain(|key, _| inputs.contains(key));
+        self.feed_lists(cx);
         self.shared.typed.borrow_mut().retain(|one| forms.contains(&one.form));
         self.kept.areas.retain(|key, _| areas.contains(key));
         self.shared.typing.borrow_mut().retain(|key, _| inputs.contains(key) || areas.contains(key));

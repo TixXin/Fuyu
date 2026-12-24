@@ -1,6 +1,6 @@
-use std::{cell::RefCell, collections::{BTreeMap, HashMap, HashSet}, rc::Rc};
+use std::{cell::RefCell, collections::{BTreeMap, HashMap, HashSet}, path::PathBuf, rc::Rc};
 
-use app_kit::{Draw, Size, grid::{Columns, Grid, GridSpec, Look}, list::{Group, List, ListDone, ListEvent, ListSpec, Row, RowMenu, Ways}, stack::Stack};
+use app_kit::{Draw, Size, grid::{Columns, Grid, GridSpec, Look}, list::{Group, List, ListDone, ListEvent, ListSpec, Row, RowFiles, RowMenu, Ways}, stack::Stack};
 use fuyu_view as view;
 use serde_json::Value as Json;
 use gpui::{AnyElement, App, AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, SharedString, Subscription, Window, div};
@@ -12,17 +12,38 @@ pub(crate) struct Held {
     pub stateful: bool,
 }
 
-type Menus = Rc<RefCell<HashMap<SharedString, Rc<view::Row>>>>;
+type ById = Rc<RefCell<HashMap<SharedString, Rc<view::Row>>>>;
 
-fn owner(menus: &Menus, rows: &[SharedString]) -> Option<Rc<view::Row>> {
+fn mark(marked: &ById, id: &SharedString, row: &Rc<view::Row>, has: bool) {
+    if has {
+        marked.borrow_mut().insert(id.clone(), Rc::clone(row));
+    } else {
+        marked.borrow_mut().remove(id);
+    }
+}
+
+fn having(rows: &BTreeMap<usize, Held>, has: impl Fn(&view::Row) -> bool) -> HashMap<SharedString, Rc<view::Row>> {
+    rows.values().filter(|held| has(&held.row)).map(|held| (held.row.id.clone().into(), Rc::clone(&held.row))).collect()
+}
+
+fn owner(menus: &ById, rows: &[SharedString]) -> Option<Rc<view::Row>> {
     let menus = menus.borrow();
     rows.iter().find_map(|id| menus.get(id).cloned())
 }
 
-fn row_menu(menus: Menus, at: At) -> RowMenu {
+fn row_menu(menus: ById, at: At) -> RowMenu {
     Rc::new(move |rows, _, cx| {
         owner(&menus, rows).and_then(|row| row.menu.as_deref().map(|menu| draw::menu_spec(menu, &at, cx))).unwrap_or_default()
     })
+}
+
+fn dragged(files: &ById, rows: &[SharedString]) -> Vec<PathBuf> {
+    let files = files.borrow();
+    rows.iter().filter_map(|id| files.get(id)).flat_map(|row| &row.files).map(PathBuf::from).filter(|path| path.is_absolute()).collect()
+}
+
+fn row_files(files: ById) -> RowFiles {
+    Rc::new(move |rows, _, _| dragged(&files, rows))
 }
 
 #[derive(Clone)]
@@ -117,8 +138,11 @@ pub(crate) struct ListKept {
     spec: ListSpec,
     wants: Wants,
     ways: Ways,
-    menus: Menus,
+    menus: ById,
     menued: bool,
+    files: ById,
+    filed: bool,
+    keys_from: Option<String>,
     _heard: [Subscription; 2],
 }
 
@@ -181,15 +205,12 @@ impl ListKept {
             let made = Rc::new(made);
             drawn.push(row(name, &made, top));
             let id = SharedString::from(made.id.clone());
-            if made.menu.is_some() {
-                self.menus.borrow_mut().insert(id, Rc::clone(&made));
-            } else {
-                self.menus.borrow_mut().remove(&id);
-            }
+            mark(&self.menus, &id, &made, made.menu.is_some());
+            mark(&self.files, &id, &made, !made.files.is_empty());
             self.rows.insert(place, Held { row: made, stateful });
         }
         let end = from + drawn.len();
-        if self.menued == self.menus.borrow().is_empty() {
+        if self.menued == self.menus.borrow().is_empty() || self.filed == self.files.borrow().is_empty() {
             self.arm(top, cx);
         }
         self.entity.put_rows(from, drawn, cx);
@@ -201,6 +222,10 @@ impl ListKept {
         self.menued = !self.menus.borrow().is_empty();
         if self.menued {
             ways.menu = Some(row_menu(Rc::clone(&self.menus), top.clone()));
+        }
+        self.filed = !self.files.borrow().is_empty();
+        if self.filed {
+            ways.files = Some(row_files(Rc::clone(&self.files)));
         }
         self.entity.set_ways(ways, cx);
     }
@@ -262,8 +287,10 @@ impl Page {
                 kept.rows.retain(|place, _| *place < total);
                 kept.wants = wants;
                 kept.ways = ways;
-                *kept.menus.borrow_mut() = kept.rows.values().filter(|held| held.row.menu.is_some()).map(|held| (held.row.id.clone().into(), Rc::clone(&held.row))).collect();
+                *kept.menus.borrow_mut() = having(&kept.rows, |row| row.menu.is_some());
+                *kept.files.borrow_mut() = having(&kept.rows, |row| !row.files.is_empty());
                 kept.cells = cells;
+                kept.keys_from = made.keys_from.clone();
                 kept.entity.respec(spec, cells, cx);
                 kept.entity.set_badges(badges, cx);
                 kept.arm(&top, cx);
@@ -283,7 +310,7 @@ impl Page {
                 };
                 entity.set_ways(ways.clone(), cx);
                 entity.set_badges(badges, cx);
-                let kept = ListKept { entity, cells, rows: BTreeMap::new(), empty, spec, wants, ways, menus: Menus::default(), menued: false, _heard: heard };
+                let kept = ListKept { entity, cells, rows: BTreeMap::new(), empty, spec, wants, ways, menus: ById::default(), menued: false, files: ById::default(), filed: false, keys_from: made.keys_from.clone(), _heard: heard };
                 self.kept.lists.insert(made.id.clone(), kept);
             }
             if let Some(kept) = self.kept.lists.get_mut(&made.id)
@@ -293,6 +320,15 @@ impl Page {
             }
         }
         self.kept.lists.retain(|name, _| seen.contains(name));
+    }
+
+    pub(crate) fn feed_lists(&mut self, cx: &mut Context<Self>) {
+        for kept in self.kept.lists.values() {
+            if let Some(list) = kept.entity.list() {
+                let input = kept.keys_from.as_ref().and_then(|key| self.kept.inputs.get(key)).map(|input| &input.entity);
+                list.update(cx, |list, cx| list.fed_by(input, cx));
+            }
+        }
     }
 
     pub(crate) fn take_rows(&mut self, list: &str, from: usize, rows: Vec<view::Row>, cx: &mut Context<Self>) -> Option<usize> {
@@ -369,5 +405,20 @@ impl Page {
             }
             ListEvent::Fold { .. } | ListEvent::Open { .. } => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_picked_rows_give_their_files_in_order_and_only_full_paths() {
+        let full = |name: &str| std::env::temp_dir().join(name);
+        let row = |id: &str, files: &[String]| (SharedString::from(id.to_owned()), Rc::new(view::row_item(id, id).files(files.iter().cloned())));
+        let text = |name: &str| full(name).to_string_lossy().into_owned();
+        let marked = ById::new(RefCell::new(HashMap::from([row("a", &[text("1.png"), "relative.png".into()]), row("b", &[text("2.png"), text("3.png")])])));
+        assert_eq!(dragged(&marked, &["b".into(), "missing".into(), "a".into()]), [full("2.png"), full("3.png"), full("1.png")]);
+        assert!(dragged(&marked, &["missing".into()]).is_empty());
     }
 }

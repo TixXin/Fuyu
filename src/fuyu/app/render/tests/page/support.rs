@@ -5,7 +5,7 @@ use app_render::{Event, Page};
 use fuyu_view::Node;
 use gpui::{
     AppContext, Context, Entity, IntoElement, KeyUpEvent, Keystroke, Modifiers, ParentElement, Render, Role, Styled, TestAppContext, VisualTestContext,
-    Window, accesskit, div, point, px, size,
+    Pixels, Point, Window, accesskit, div, point, px, size,
 };
 use serde_json::{Value, json};
 
@@ -66,6 +66,7 @@ pub trait Seen {
     fn redraw(&mut self);
     fn nodes(&mut self) -> Vec<accesskit::Node>;
     fn node(&mut self, role: Role, label: &str) -> Option<accesskit::Node>;
+    fn middle(&mut self, role: Role, label: &str) -> Point<Pixels>;
     fn press(&mut self, role: Role, label: &str);
     fn wait(&mut self, millis: u64);
     fn keys(&mut self, keys: &'static str);
@@ -91,10 +92,14 @@ impl Seen for VisualTestContext {
         self.nodes().into_iter().find(|node| node.role() == role && node.label() == Some(label))
     }
 
-    fn press(&mut self, role: Role, label: &str) {
+    fn middle(&mut self, role: Role, label: &str) -> Point<Pixels> {
         let bounds = self.need(role, label).bounds().expect("a drawn node has bounds");
         let scale = self.update(|window, _| f64::from(window.scale_factor()));
-        let middle = point(px(((bounds.x0 + bounds.x1) / 2.0 / scale) as f32), px(((bounds.y0 + bounds.y1) / 2.0 / scale) as f32));
+        point(px(((bounds.x0 + bounds.x1) / 2.0 / scale) as f32), px(((bounds.y0 + bounds.y1) / 2.0 / scale) as f32))
+    }
+
+    fn press(&mut self, role: Role, label: &str) {
+        let middle = self.middle(role, label);
         self.simulate_click(middle, Modifiers::default());
         self.run_until_parked();
     }

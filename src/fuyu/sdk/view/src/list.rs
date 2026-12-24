@@ -35,6 +35,10 @@ pub struct Row {
     /// 展开后放的东西；空着就不能展开。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<Node>,
+    /// 把这一行往别的程序里拖时带走的文件，完整路径；相对路径和磁盘上没有的不带。
+    /// 多选时拖一行选中的，各选中行的文件一起带走。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
 }
 
 pub fn row_item(id: impl Into<String>, title: impl Into<String>) -> Row {
@@ -74,6 +78,11 @@ impl Row {
 
     pub fn menu(mut self, menu: Menu) -> Self {
         self.menu = Some(Box::new(menu));
+        self
+    }
+
+    pub fn files(mut self, files: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.files = files.into_iter().map(Into::into).collect();
         self
     }
 }
@@ -202,6 +211,10 @@ pub struct List {
     /// `total` 是 0 时显示什么。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empty: Option<Box<Node>>,
+    /// 同一棵树里一个 [`Input`](crate::Input) 的 `key`：光标留在那个框里，方向键、翻页键、回车归这个列表。
+    /// 框要用 [`SendWhen::Every`](crate::SendWhen)。画成宫格时不起作用。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys_from: Option<String>,
 }
 
 /// 长列表：只报总数。
@@ -296,6 +309,11 @@ impl List {
 
     pub fn empty(mut self, node: impl Into<Node>) -> Self {
         self.empty = Some(Box::new(node.into()));
+        self
+    }
+
+    pub fn keys_from(mut self, key: impl Into<String>) -> Self {
+        self.keys_from = Some(key.into());
         self
     }
 }

@@ -1,9 +1,9 @@
 use app_render::Page;
-use fuyu_view::{List, Node, Row, button, column, input, list, row_item, text, toggle};
-use gpui::{Entity, Role, TestAppContext, VisualTestContext};
+use fuyu_view::{List, Node, Row, SendWhen, button, column, input, list, row_item, text, toggle};
+use gpui::{Entity, Modifiers, MouseButton, Role, TestAppContext, VisualTestContext, point, px};
 use serde_json::json;
 
-use crate::support::{Seen, set, show};
+use crate::support::{Seen, act, set, show};
 
 fn numbered(from: u32, to: u32) -> Vec<Row> {
     (from..to).map(|at| row_item(format!("r{at}"), format!("第 {at} 行")).on(format!("open {at}"))).collect()
@@ -112,4 +112,71 @@ fn picking_many_and_dragging_by_key_reach_the_plugin(cx: &mut TestAppContext) {
     assert_eq!(told.take(), [json!({ "action": "\"pick\"", "list": "history", "value": ["a", "b"] })]);
     cx.keys("escape down alt-up");
     assert!(told.take().contains(&json!({ "action": "\"sort\"", "list": "history", "row": "b", "value": "a" })));
+}
+
+fn drags(cx: &mut VisualTestContext, label: &str) -> bool {
+    let from = cx.middle(Role::ListItem, label);
+    let (to, none) = (from + point(px(0.0), px(8.0)), Modifiers::default());
+    cx.simulate_mouse_down(from, MouseButton::Left, none);
+    cx.simulate_mouse_move(to, MouseButton::Left, none);
+    let dragging = cx.update(|_, cx| cx.has_active_drag());
+    cx.simulate_mouse_up(to, MouseButton::Left, none);
+    cx.run_until_parked();
+    cx.wait(400);
+    cx.redraw();
+    dragging
+}
+
+#[gpui::test]
+fn rows_can_be_dragged_out_once_one_of_them_has_files(cx: &mut TestAppContext) {
+    let file = std::env::temp_dir().join("shot.png").to_string_lossy().into_owned();
+    let shots = |files: &[&String]| column([List::of("shots", [row_item("a", "甲").files(files.iter().copied())])]);
+    let (page, _, cx) = show(cx, shots(&[]));
+    assert!(!drags(cx, "甲"));
+    set(&page, cx, shots(&[&file]));
+    assert!(drags(cx, "甲"));
+    set(&page, cx, shots(&[]));
+    assert!(!drags(cx, "甲"));
+    set(&page, cx, column([list("history", 1)]));
+    assert!(put(&page, cx, "history", 0, vec![row_item("b", "乙")]));
+    assert!(!drags(cx, "乙"));
+    assert!(put(&page, cx, "history", 0, vec![row_item("b", "乙").files([&file])]));
+    assert!(drags(cx, "乙"));
+}
+
+#[gpui::test]
+fn a_search_box_drives_the_list_that_names_it(cx: &mut TestAppContext) {
+    let search = || Node::from(input("search", "搜索").send(SendWhen::Every).on("find"));
+    let history = || List::of("history", numbered(0, 3));
+    let driven = || column([Node::from(history().keys_from("search")), search()]);
+    let open = |row: u32| json!({ "action": format!("\"open {row}\""), "list": "history", "row": format!("r{row}") });
+    let (page, told, cx) = show(cx, driven());
+    cx.press(Role::TextInput, "搜索");
+    cx.keys("down enter");
+    assert_eq!(told.take(), [open(1)]);
+    cx.keys("a");
+    assert_eq!(told.take(), [act("find", "a")]);
+    cx.keys("enter down enter");
+    assert_eq!(told.take(), [open(0), open(1)]);
+
+    set(&page, cx, column([Node::from(history()), search()]));
+    cx.keys("up enter");
+    assert!(told.take().is_empty());
+    set(&page, cx, driven());
+    cx.keys("enter");
+    assert_eq!(told.take().len(), 1);
+
+    let weak = cx.update(|_, cx| page.read(cx).list("history").expect("the list is kept").downgrade());
+    set(&page, cx, column([search()]));
+    cx.redraw();
+    assert!(weak.upgrade().is_none());
+    cx.keys("down enter");
+    assert!(told.take().is_empty());
+
+    set(&page, cx, column([Node::from(history().keys_from("search"))]));
+    set(&page, cx, driven());
+    cx.press(Role::TextInput, "搜索");
+    told.take();
+    cx.keys("down enter");
+    assert_eq!(told.take(), [open(1)]);
 }
