@@ -19,6 +19,7 @@ addressHelp = "Address of an OpenAI-compatible API, such as https://example.com/
 from = "Source"
 by = "Added by the plugin {plugin}; translation only"
 gone = "The plugin {plugin} is not running"
+missing = "The plugin that provides it is off or removed"
 result = "Result"
 
 [key]

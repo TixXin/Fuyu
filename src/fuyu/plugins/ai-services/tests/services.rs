@@ -360,3 +360,69 @@ fn a_call_can_name_another_service_but_never_an_address() {
     assert_eq!(world.asked().url, "https://api.openai.com/v1/chat/completions");
     assert_eq!(world.call(TRANSLATOR, "chosen", &()).unwrap(), json!({ "engine": "deepseek", "model": "deepseek-flash" }));
 }
+
+fn listed(world: &mut World) -> Vec<String> {
+    let engines = world.call(TRANSLATOR, "engines", &()).unwrap()["engines"].as_array().unwrap().clone();
+    engines[7..].iter().map(|engine| engine["id"].as_str().unwrap().to_owned()).collect()
+}
+
+fn second() -> Engine {
+    Engine { id: "second".to_owned(), ..dictionary() }
+}
+
+#[test]
+fn engines_leave_with_the_plugin_that_is_turned_off_or_removed() {
+    let mut world = working(using("ecdict", ""));
+    world.call_as("@someone/two", ENGINES, "put", &second()).unwrap();
+    assert_eq!(listed(&mut world), ["ecdict", "second"], "nothing leaves before the plugins change");
+    world.plugins_changed(&[(DICTIONARY, true), ("@someone/two", true)]);
+    assert_eq!(listed(&mut world), ["ecdict", "second"]);
+
+    let changes = |world: &World| world.published.iter().filter(|(name, _)| name == "translator/v1 changed").count();
+    let before = changes(&world);
+    world.plugins_changed(&[(DICTIONARY, true)]);
+    assert_eq!((listed(&mut world), changes(&world)), (vec!["ecdict".to_owned()], before + 1));
+
+    let waiting = world.begin("@fuyu/translation", TRANSLATOR, "translate", &translate("one", "auto"));
+    let taken = world.begin("@fuyu/translation", TRANSLATOR, "translate", &translate("two", "auto"));
+    let job = wanted(&world).pop().unwrap()["job"].as_u64().unwrap();
+    world.call_as(DICTIONARY, ENGINES, "take", &Job { job }).unwrap();
+    world.plugins_changed(&[(DICTIONARY, false)]);
+    assert!(listed(&mut world).is_empty());
+    for id in [waiting, taken] {
+        assert_eq!(world.result(id).expect("nobody waits for it").unwrap_err().code, "translation.engineGone");
+    }
+    let state = world.state.clone().unwrap();
+    assert_eq!((&state["engines"], &state["choices"]["provider"]), (&json!([]), &json!("ecdict")), "the choice stays for when it comes back");
+}
+
+#[test]
+fn engines_stay_when_the_plugins_cannot_be_asked() {
+    let mut world = World::holding(using("ecdict", ""), &["commands/v1", "timer/v1"]);
+    world.call_as(DICTIONARY, ENGINES, "put", &dictionary()).unwrap();
+    world.plugins_changed(&[]);
+    let asked = world.held("commands/v1");
+    world.fail(asked, "unavailable");
+    assert_eq!(listed(&mut world), ["ecdict"]);
+}
+
+#[test]
+fn a_late_list_of_plugins_takes_away_nothing_new() {
+    let mut world = World::holding(using("ecdict", ""), &["commands/v1", "timer/v1"]);
+    world.call_as(DICTIONARY, ENGINES, "put", &dictionary()).unwrap();
+    world.call_as("@someone/two", ENGINES, "put", &second()).unwrap();
+    let answer = |world: &mut World, id: u64, plugins: Value| {
+        world.waiting.retain(|call| call.id != id);
+        world.send(fuyu_plugin::api::Inbound::Done { id, body: fuyu_plugin::api::raw(&plugins).unwrap() });
+    };
+    world.plugins_changed(&[]);
+    let first = world.held("commands/v1");
+    world.waiting.clear();
+    world.plugins_changed(&[]);
+    let last = world.held("commands/v1");
+    answer(&mut world, first, json!([]));
+    assert_eq!(listed(&mut world), ["ecdict", "second"], "a newer question is on its way");
+    world.call_as(DICTIONARY, ENGINES, "put", &dictionary()).unwrap();
+    answer(&mut world, last, json!([{ "id": DICTIONARY, "on": false }]));
+    assert_eq!(listed(&mut world), ["ecdict"], "it was added after the question");
+}

@@ -21,7 +21,8 @@ use std::sync::Arc;
 use fuyu_contracts_ai::ai::AiV1;
 use fuyu_contracts_ai::engines::{Job, TranslatorEnginesV1, Wanted};
 use fuyu_contracts_ai::translator::TranslatorV1;
-use fuyu_plugin::api::Failure;
+use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as Installed};
+use fuyu_plugin::api::{Caller, Failure};
 use fuyu_plugin::{Cx, Env, Node, Plugin, Point, Surface, Texts};
 use fuyu_system_base::blob::BlobV1;
 use fuyu_system_base::timer::TimerV1;
@@ -49,6 +50,8 @@ pub struct AiServices {
     desk: Option<Desk>,
     #[serde(skip)]
     ui: Ui,
+    #[serde(skip)]
+    asked: u64,
 }
 
 #[derive(Default)]
@@ -77,6 +80,10 @@ pub enum Act {
     Look,
     #[serde(skip)]
     EnginesChanged,
+    #[serde(skip)]
+    PluginsChanged,
+    #[serde(skip)]
+    Plugins(u64, Result<Vec<Installed>, Failure>),
     #[serde(skip)]
     Wanted(Wanted),
     #[serde(skip)]
@@ -125,6 +132,7 @@ impl Plugin for AiServices {
         cx.provide::<TranslatorV1>(Arc::new(desk.clone()));
         cx.provide::<TranslatorEnginesV1>(Arc::new(desk.clone()));
         self.desk = Some(desk);
+        cx.watch(CommandsV1::changed(), (), |()| Act::PluginsChanged);
     }
 
     fn visible(&mut self, surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
@@ -139,6 +147,9 @@ impl Plugin for AiServices {
             Act::Look => {}
             Act::Form => self.edited(cx),
             Act::EnginesChanged => self.engines_changed(cx),
+            Act::PluginsChanged => self.ask_for_plugins(cx),
+            Act::Plugins(asked, Ok(plugins)) if asked == self.asked => self.keep_engines_of(plugins, cx),
+            Act::Plugins(..) => {}
             Act::Wanted(wanted) => cx.publish(TranslatorEnginesV1::wanted(), &wanted),
             Act::Dropped(job) => cx.publish(TranslatorEnginesV1::dropped(), &job),
             Act::Keys(keys) => match keys {
@@ -190,6 +201,22 @@ impl AiServices {
     fn look_for_keys(&self, cx: &mut Cx<Act>) {
         let secrets = cx.service::<SecretsV1>();
         cx.run(async move { keys::names(&*secrets).await }, Act::Keys);
+    }
+
+    fn ask_for_plugins(&mut self, cx: &mut Cx<Act>) {
+        let Some(desk) = &self.desk else { return };
+        lock(&desk.registry).start_asking();
+        self.asked += 1;
+        let asked = self.asked;
+        let commands = cx.service::<CommandsV1>();
+        cx.run(async move { commands.plugins(Caller::default(), ()).await }, move |plugins| Act::Plugins(asked, plugins));
+    }
+
+    fn keep_engines_of(&mut self, plugins: Vec<Installed>, cx: &mut Cx<Act>) {
+        let Some(desk) = &self.desk else { return };
+        let on = plugins.into_iter().filter(|plugin| plugin.on).map(|plugin| plugin.id).collect();
+        lock(&desk.registry).keep_only(&on);
+        self.engines_changed(cx);
     }
 
     fn engines_changed(&mut self, cx: &mut Cx<Act>) {

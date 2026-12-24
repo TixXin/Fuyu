@@ -60,6 +60,7 @@ name = "ai-services"
 version = "0.1.0"
 dependencies = [
  "fuyu-contracts-ai",
+ "fuyu-contracts-plugins",
  "fuyu-plugin",
  "fuyu-system-base",
  "fuyu-system-machine",

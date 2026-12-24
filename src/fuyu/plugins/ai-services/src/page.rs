@@ -61,6 +61,9 @@ fn service(ai: &AiServices, env: &Env) -> Section {
         let by = env.tf(if added.gone { "service.gone" } else { "service.by" }, &[("plugin", &added.plugin)]);
         let tone = if added.gone { Tone::Warn } else { Tone::Plain };
         rows.push(Field::new("by", env.t("service.from"), Control::Status { text: by, tone }));
+    } else if built_in.is_none() {
+        let text = env.t("service.missing").to_owned();
+        rows.push(Field::new("by", env.t("service.from"), Control::Status { text, tone: Tone::Warn }));
     }
     if built_in.is_some() {
         rows.extend(key_rows(ai, provider, env));

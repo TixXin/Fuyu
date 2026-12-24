@@ -19,6 +19,7 @@ addressHelp = "OpenAI 兼容接口的地址，例如 https://example.com/v1；�
 from = "来源"
 by = "由插件 {plugin} 提供，只管翻译"
 gone = "插件 {plugin} 没有在运行"
+missing = "提供它的插件没有开着，或者已经卸载"
 result = "结果"
 
 [key]

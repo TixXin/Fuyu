@@ -6,6 +6,7 @@ use std::task::{Context, Poll, Waker};
 
 use ai_services::AiServices;
 use ai_services::choices::Choices;
+use fuyu_contracts_plugins::commands::{CommandsV1, FakeCommands, Plugin};
 use fuyu_plugin::Runtime;
 use fuyu_plugin::api::{Caller, Contract, Failure, Inbound, Outbound, PROTOCOL, Parts, Start, Wire, raw, read_batch};
 use fuyu_system_base::blob::{Blob, BlobV1, FakeBlob, Lend};
@@ -29,6 +30,8 @@ pub struct World {
     pub net: Arc<FakeNet>,
     pub secrets: Arc<FakeSecrets>,
     pub blobs: Arc<FakeBlob>,
+    pub commands: Arc<FakeCommands>,
+    watches: BTreeMap<String, u64>,
     runtime: Runtime<AiServices>,
     services: BTreeMap<String, Arc<dyn Wire>>,
     inbox: VecDeque<Inbound>,
@@ -57,7 +60,9 @@ impl World {
 
     pub fn starting(state: Value, held: &[&str]) -> Self {
         let (net, secrets, blobs) = (Arc::<FakeNet>::default(), Arc::<FakeSecrets>::default(), Arc::<FakeBlob>::default());
+        let commands = Arc::<FakeCommands>::default();
         let all = [
+            wire::<CommandsV1>(commands.clone()),
             wire::<NetV1>(net.clone()),
             wire::<SecretsV1>(secrets.clone()),
             wire::<BlobV1>(blobs.clone()),
@@ -67,6 +72,8 @@ impl World {
             net,
             secrets,
             blobs,
+            commands,
+            watches: BTreeMap::new(),
             runtime: Runtime::default(),
             services: all.into_iter().filter(|(name, _)| !held.contains(&name.as_str())).collect(),
             inbox: VecDeque::new(),
@@ -124,6 +131,7 @@ impl World {
                 self.published.push((format!("{service} {signal}"), serde_json::from_str(body.get()).unwrap()));
             }
             Outbound::State { body } => self.state = Some(serde_json::from_str(body.get()).unwrap()),
+            Outbound::Watch { id, service, signal, .. } => drop(self.watches.insert(format!("{service} {signal}"), id)),
             Outbound::Cancel { id } => {
                 self.waiting.retain(|call| call.id != id);
                 self.canceled.push(id);
@@ -155,6 +163,13 @@ impl World {
     pub fn lend(&self, from: &str, blob: u64) {
         let mut lending = self.blobs.lend(Caller::of(&Arc::from(from)), Lend { id: blob, plugin: PLUGIN.to_owned(), seconds: 300 });
         assert_eq!(lending.as_mut().poll(&mut Context::from_waker(Waker::noop())), Poll::Ready(Ok(())));
+    }
+
+    pub fn plugins_changed(&mut self, plugins: &[(&str, bool)]) {
+        let plugins = plugins.iter().map(|(id, on)| Plugin { id: (*id).to_owned(), on: *on, ..Plugin::default() });
+        self.commands.set_plugins(plugins.collect());
+        let watch = self.watches["commands/v1 changed"];
+        self.send(Inbound::Signal { watch, seq: 0, body: raw(&()).unwrap() });
     }
 
     pub fn begin(&mut self, from: &str, service: &str, method: &str, request: &impl Serialize) -> u64 {

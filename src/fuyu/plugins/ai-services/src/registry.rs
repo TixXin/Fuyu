@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use fuyu_contracts_ai::engines::{Answer, Engine, MAX_ENGINES, Taken};
 use serde::{Deserialize, Serialize};
@@ -38,6 +38,7 @@ pub struct Registry {
     pub added: Vec<Added>,
     jobs: BTreeMap<u64, Job>,
     last: u64,
+    put_since: BTreeSet<String>,
 }
 
 impl Registry {
@@ -52,6 +53,7 @@ impl Registry {
         if find(&engine.id).is_some() || self.find(&engine.id).is_some_and(|added| added.plugin != plugin && !added.gone) {
             return Err(Refusal::Theirs);
         }
+        self.put_since.insert(plugin.to_owned());
         for name in [&mut engine.name.zh, &mut engine.name.en] {
             *name = name.trim().chars().take(80).collect();
             if name.is_empty() {
@@ -76,6 +78,16 @@ impl Registry {
         let before = self.added.len();
         self.added.retain(|added| added.plugin != plugin || added.engine.id != id);
         before != self.added.len()
+    }
+
+    pub fn start_asking(&mut self) {
+        self.put_since.clear();
+    }
+
+    pub fn keep_only(&mut self, on: &BTreeSet<String>) {
+        let stays = |plugin: &String| on.contains(plugin) || self.put_since.contains(plugin);
+        self.added.retain(|added| stays(&added.plugin));
+        self.jobs.retain(|_, job| stays(&job.plugin));
     }
 
     pub fn set_gone(&mut self, id: &str, gone: bool) {
