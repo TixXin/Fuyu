@@ -6,10 +6,10 @@ last_reviewed: 2026-12-24
 # 岛的行为：新旧对照表
 
 - 范围：岛开合、窗口和层级、大小、页面、收起条、贴边和全屏、多屏和位置、动效、无障碍、多语言。对应 [shell.md](../shell.md) 的 1、1b、2、4、9、10、11、12 节。外观主题、托盘、设置窗口、引导、侧边翼不在这里。
-- 新版对着 `45ab304c6` 的代码。只读了代码和测试，没编译、没运行、没上真机。
+- 新版先对着 `45ab304c6` 的代码写，后来补上的对着 `5f079186c`。没上真机的写明了。
 - **「没接上」**：规则在 `shell/core` 或 `shell/native` 里写好了，多数还有测试，但界面或主程序没用到，用户现在用不上。[core/CHECKLIST.md](/src/fuyu/app/shell/core/CHECKLIST.md) 里的「搬了」只说明规则搬了。
 - 「故意不一样」都写了哪份文档定的。没找到依据的放「拿不准」或「漏了」。
-- 「在做」的有五样：首页组件面板、岛下浮条和刘海下那一行、托盘卡、任务栏停靠位、贴图窗。不算漏。托盘卡和贴图窗不在这几节里，表里没有它们的行。
+- 「在做」的只剩任务栏停靠位。拖动岛和记位置（I5–I7）也有人在写。托盘卡和贴图窗不在这几节里，表里没有它们的行。
 - 旧版依据的写法：「§1」是 shell.md 第 1 节，后面跟小标题、设置名或提交号，原文不重抄。「岛.md」「收起条.md」「动效.md」「面板.md」是旧版仓库 `docs/design/` 里的 island、collapsed-bar、motion、panel-layout 四份。
 - 路径缩写：`core/` 是 `src/fuyu/app/shell/core/src/`，`ui/` 是 `src/fuyu/app/shell/ui/src/`，`native/` 是 `src/fuyu/app/shell/native/src/`，`main/` 是 `src/fuyu/app/fuyu/src/`。`core/CHECKLIST.md` 在 `src/fuyu/app/shell/core/` 下。`shell-framework.md`、`features.md`、`prd.md`、`mac-queue.md` 在上一层目录。
 - 一行里几件事归类不同的已经拆开；补好一条就改它的归类，并从最后那张表里划掉。
@@ -19,17 +19,17 @@ last_reviewed: 2026-12-24
 | 节 | 已一样 | 故意不一样 | 没接上 | 漏了 | 不归岛 | 拿不准 | 在做 | 合计 |
 |---|---|---|---|---|---|---|---|---|
 | 1. 窗口、层级、入口 | 8 | 2 | 2 | 6 | 3 | 3 | 0 | 24 |
-| 2. 悬停、展开、收起 | 13 | 1 | 7 | 3 | 0 | 3 | 0 | 27 |
-| 3. 键盘焦点 | 5 | 0 | 1 | 1 | 0 | 1 | 0 | 8 |
-| 4. 谁能占岛 | 0 | 2 | 7 | 2 | 0 | 0 | 1 | 12 |
-| 5. 页面 | 10 | 1 | 8 | 0 | 0 | 3 | 2 | 24 |
-| 6. 大小 | 3 | 1 | 3 | 4 | 0 | 1 | 0 | 12 |
-| 7. 收起条 | 4 | 1 | 5 | 2 | 1 | 3 | 0 | 16 |
+| 2. 悬停、展开、收起 | 15 | 1 | 6 | 2 | 0 | 3 | 0 | 27 |
+| 3. 键盘焦点 | 7 | 0 | 0 | 0 | 0 | 1 | 0 | 8 |
+| 4. 谁能占岛 | 0 | 2 | 8 | 2 | 0 | 0 | 0 | 12 |
+| 5. 页面 | 12 | 1 | 8 | 0 | 0 | 3 | 0 | 24 |
+| 6. 大小 | 5 | 1 | 3 | 2 | 0 | 1 | 0 | 12 |
+| 7. 收起条 | 5 | 1 | 4 | 2 | 1 | 3 | 0 | 16 |
 | 8. 贴边和全屏 | 17 | 0 | 4 | 3 | 1 | 1 | 0 | 26 |
-| 9. 多屏和位置 | 4 | 1 | 7 | 3 | 0 | 0 | 1 | 16 |
+| 9. 多屏和位置 | 5 | 1 | 7 | 2 | 0 | 0 | 1 | 16 |
 | 10. 动效 | 7 | 1 | 1 | 1 | 1 | 1 | 0 | 12 |
-| 11. 无障碍和语言 | 4 | 1 | 0 | 3 | 2 | 2 | 0 | 12 |
-| **合计** | **75** | **11** | **45** | **28** | **8** | **18** | **4** | **189** |
+| 11. 无障碍和语言 | 5 | 1 | 0 | 2 | 2 | 2 | 0 | 12 |
+| **合计** | **86** | **11** | **43** | **22** | **8** | **18** | **1** | **189** |
 
 ## 1. 窗口、层级、入口
 
@@ -74,13 +74,13 @@ last_reviewed: 2026-12-24
 | B8 | 读不到鼠标按「不在岛上」；藏起来补一次离开。§1 | 已一样 | `ui/window.rs` 的 `show`、`ui/island/look.rs` 的 `watch_window_edge`。测试 `hiding_the_window_counts_as_leaving` |
 | B9 | 开合滑动中一直算悬停。§1 `acce903a8` | 已一样 | 新版窗口不动，只动形状，按画出来的形状判断。测试 `a_key_press_does_not_look_like_the_pointer_leaving`、`collapsing_or_leaving_the_window_drops_the_hold` |
 | B10 | 页头空白处点一下收起，点插件页里不收。§1 | 已一样 | `ui/panel.rs` 的 `header`、`ui/island/events.rs` 的 `header_clicked` |
-| B11 | 延时是 0 也先看鼠标是不是停在按钮上。§1 `1d5367a3e` | 没接上 | `core/open/heading.rs` 没人用；`ui/island/events.rs` 的 `pointer` 只在有横幅、贴边、勿扰时才等。默认就是悬停加 0 毫秒，所以收起条上的项目点不到 |
+| B11 | 延时是 0 也先看鼠标是不是停在按钮上。§1 `1d5367a3e` | 已一样 | `ui/island/aiming.rs`、`core/open/heading.rs`。只有点了不开页的项目和「+N」会拦。测试 `a_button_on_the_bar_can_be_reached_and_the_rest_of_the_bar_still_opens` |
 | B12 | 有消息横幅时悬停不展开。§1 `802a4f154` | 已一样 | `ui/island/events.rs` 的 `pointer`。测试 `the_pointer_keeps_a_banner_and_does_not_open_the_island` |
 | B13 | 上一条里，插件消息自己带按钮的除外（照样能悬停展开）。§1 | 拿不准 | 新版一律不展开。横幅现在长在岛自己身上，除外可能没意义了，要定一下 |
 | B14 | 悬停预览层，每 4 秒轮换。§1 悬停；岛.md「悬停预览层与页头滚轮切页」 | 没接上 | `core/bar/peek.rs`、`core/place/card.rs`。`ui` 不认 `Trigger::Preview`；设置里也不给选，所以选不到坏选项 |
 | B15 | 页里正在编辑、翻译有内容时不收。§1 `a9031940d` | 没接上 | `ui/island/mod.rs` 的 `hold_page` 主程序没人调（测试 `a_page_can_ask_to_stay_open`） |
 | B16 | 自动弹出的卡，鼠标停着最多再留 30 秒。§1 | 已一样 | `core/arbiter/banner.rs`。测试 `the_pointer_holds_a_banner_for_a_limited_time` |
-| B17 | 点自动弹出的卡片旁边，卡片收回。§1 `a3a2f0490` | 漏了 | `ui/island/events.rs` 的 `opened` 才开始听外面的点击，`pressed_outside` 也只管展开着的面板 |
+| B17 | 点自动弹出的卡片旁边，卡片收回。§1 `a3a2f0490` | 已一样 | `ui/island/events.rs` 的 `pressed_outside`。等你处理的横幅不收。测试 `a_press_beside_a_card_puts_it_away_without_counting_against_the_plugin` |
 | B18 | 开着菜单时点空白、按 Esc 先只关菜单；岛收起时弹层一起关。§1、§11 | 拿不准 | `app_kit` 的弹层自己收 Esc；`ui/island/input.rs` 和 `ui/island/events.rs` 的 `header_clicked` 都当作「没有弹层」。要在插件页里开个下拉，点页头、按 Esc、移开各试一次 |
 | B19 | 收起后把整个岛窗口重画一遍，擦掉旧像素。§1 C343 | 拿不准 | 那是网页窗口的毛病。GPUI 有没有，要在 150% 缩放的真机上连着开合看右边和下边 |
 | B20 | 小贴士，共 7 条。§1 | 漏了 | 没有 |
@@ -97,12 +97,12 @@ last_reviewed: 2026-12-24
 | 编号 | 旧版的行为和依据 | 归类 | 新版在哪，或为什么 |
 |---|---|---|---|
 | C1 | 点开面板才拿焦点，收起还回去。岛.md「点击不抢焦点」 | 已一样 | `ui/island/events.rs` 的 `open_at`、`closed` |
-| C2 | 只是悬停，默认不拿键盘焦点（`hoverTakesKeyboard` 默认关）。§1 设置项；岛.md「顶边贴合」 | 漏了 | `ui/island/events.rs` 的 `tick` 停满 160 毫秒就拿，没有开关。悬停展开又是默认，等于鼠标路过就打断打字 |
+| C2 | 只是悬停，默认不拿键盘焦点（`hoverTakesKeyboard` 默认关）。§1 设置项；岛.md「顶边贴合」 | 已一样 | `core/settings.rs` 的 `hover_takes_keyboard`，默认关；点一下面板里面才拿 |
 | C3 | 借焦点时不合成 Alt 键，鼠标按着时不换。§1 | 已一样 | `native/win/panel.rs` 的 `take_keyboard` |
 | C4 | 还焦点时跳过最小化的窗口。§1 | 已一样 | `native/rules/focus.rs`。测试 `foreground_goes_back_only_to_a_visible_window_that_is_not_minimized` |
 | C5 | 快捷键打开拿到的焦点，不被悬停逻辑还掉。§1 | 已一样 | `native/rules/focus.rs`。测试 `asking_for_the_keyboard_outlives_the_hover_that_came_first` |
 | C6 | 拿不到焦点隔一会儿再试。岛.md「点击不抢焦点」 | 已一样 | `core/open/focus.rs` 的 `Retry`。测试 `the_keyboard_is_asked_for_again_until_it_comes_or_the_tries_run_out` |
-| C7 | 收起的岛有焦点时，按 ↓ 或回车展开。岛.md「翻页箭头和方向键」 | 没接上 | 规则和测试在 `core/pages/keys.rs`（`on_the_bar_down_and_enter_open_it_and_nothing_else_does`）；`ui/island/input.rs` 的 `key_down` 没展开就直接返回 |
+| C7 | 收起的岛有焦点时，按 ↓ 或回车展开。岛.md「翻页箭头和方向键」 | 已一样 | `ui/island/input.rs` 的 `key_down`。测试 `the_closed_island_can_be_opened_with_the_keyboard` |
 | C8 | Mac 上打中文前临时激活浮屿。`shell-framework.md`「二、岛的框架拆成 13 块」 | 拿不准 | `native/mac/panel.rs` 只让面板变成键盘窗口，没有临时激活。要真机打字，见 `mac-queue.md` |
 
 ## 4. 谁能占岛
@@ -119,7 +119,7 @@ last_reviewed: 2026-12-24
 | D8 | 审批卡能用快捷键答。`features.md` 里「审批和提问」那行，排在第 2 批 | 没接上 | `ui/island/reading.rs` 的 `press_card_key` 没人调，`main/ring.rs` 没转 `card_keys` |
 | D9 | 长卡片翻到底才能点的按钮，翻到底就能点。新版自己的规矩，见 `core/open/reading.rs` | 没接上 | `ui/island/reading.rs` 会报，`main/plugins/bridge.rs` 也会收，中间 `main/ring.rs` 没转 `banner_read`，按钮一直灰着 |
 | D10 | 条中间那行字、呼吸灯、整岛染色、两侧短提示谁先谁后。收起条.md「文字的先后（C139.4，2026-11-22，#1053）」 | 没接上 | `core/arbiter/slot.rs`、`core/arbiter/gate.rs` 没人用；界面也没有这几样 |
-| D11 | 刘海下滑出的那一行，停 4 秒。§1b 收起条 | 在做 | 岛下浮条，另一位在写 |
+| D11 | 刘海下滑出的那一行，停 4 秒。§1b 收起条 | 没接上 | `ui/island/lines.rs` 写好了，主程序还没把插件的那行字送进来 |
 | D12 | 新消息到时岛边双闪一下（`noticePulse` 默认开）。§10 | 漏了 | 没有 |
 
 ## 5. 页面
@@ -128,7 +128,7 @@ last_reviewed: 2026-12-24
 |---|---|---|---|
 | E1 | 一次一页；能从上次那页、首页、指定页开始。§1 展开 | 已一样 | `core/pages/start.rs`。测试 `it_opens_where_it_was_left_and_forgets_a_page_that_is_gone` |
 | E2 | 重开浮屿后还记得上次那页（`fuyu-last-page`）。§1b | 没接上 | 岛会发 `Deed::LastPage`，`main/plugins/bridge.rs` 的 `told` 丢掉了；`ui/island/mod.rs` 的 `remember_last_page` 没人调 |
-| E3 | 「当前活动」开头：按收起条正在显示的东西选页。§1b `expandStartPage` | 没接上 | `ui/island/events.rs` 的 `opened` 写死 `active: None`。**设置里能选，选了没用** |
+| E3 | 「当前活动」开头：按收起条正在显示的东西选页。§1b `expandStartPage` | 已一样 | `ui/island/events.rs` 的 `live_page`。测试 `what_is_going_on_decides_the_page_when_asked_to` |
 | E4 | 新装第一次展开落在首页。§1b 页面 | 已一样 | `core/pages/start.rs`。测试 `the_start_page_follows_the_setting_and_an_urgent_page_wins` |
 | E5 | 页签、快捷键、数字键的次序一致。§1b 页面 | 已一样 | `core/pages/book.rs`。测试 `tabs_arrows_and_shortcuts_turn_the_page`、`the_header_the_digits_and_cycling_follow_the_users_order_and_skip_hidden_pages` |
 | E6 | 页能排序、隐藏、改名、换图标、放到左右侧。§1b `fuyu-island-pages` | 没接上 | 规则在 `core/pages/layout.rs`；次序和隐藏岛会照着读，改名、图标、左右侧没用上；设置窗口没有这一页 |
@@ -139,7 +139,7 @@ last_reviewed: 2026-12-24
 | E11 | 触控板横滑翻页，惯性过后还能再滑。§1b 页面 | 已一样 | `core/pages/swipe.rs`。测试 `a_second_swipe_turns_again_while_the_first_ones_momentum_dies_out` |
 | E12 | 悬停页签切页，要停 120 毫秒、不来回跳。§1b 页面 | 没接上 | `core/pages/hover.rs` 的 `HoverGate` 没人用；默认关，设置里也不给选 |
 | E13 | 在页头滚滚轮切页。§1b `wheelSwitchPage` | 没接上 | `core/pages/wheel.rs` 没人用；默认关，设置里也不给选 |
-| E14 | 页签放不下时收进「更多」。§1b 测试 `header-tab-fit` | 没接上 | `core/pages/header.rs` 没人用；`ui/tabs.rs` 的 `tabs` 直接裁掉，装的插件多了就点不到后面的页 |
+| E14 | 页签放不下时收进「更多」。§1b 测试 `header-tab-fit` | 已一样 | `ui/tabs.rs` 接了 `core/pages/header.rs`。测试在 `ui/tests/header.rs` |
 | E15 | 页头上插件自己的按钮。`shell-framework.md`「四、接入点」 | 没接上 | `ui/island/headers.rs` 和 `main/plugins/headers.rs`（正在写）两头都有，中间 `main/ring.rs` 没转 `header`、`headers_seen` |
 | E16 | 页头的设置按钮能打开设置。岛.md「灵动岛视觉规范（2026-11-06）」 | 没接上 | `ui/panel.rs` 会叫 `settings_wanted`，`main/ring.rs` 没转，**点了没反应** |
 | E17 | 页签高亮滑到新页。§10 `pageSwitchIndicator` 默认 `slide` | 已一样 | `ui/tabs.rs`。旧版另有「拉伸」「直接跳」两种，并进下面「换页效果」那条 |
@@ -148,8 +148,8 @@ last_reviewed: 2026-12-24
 | E20 | 图标按钮停 0.4 秒出名字。岛.md「图标按钮的悬停名称（2026-11-13）」 | 拿不准 | 新版 `src/fuyu/app/kit/src/theme/motion.rs` 的 `tooltip` 是 0.5 秒，没找到为什么 |
 | E21 | 插件还没起来时，先显示加载中。§1b 收起条 | 已一样 | `ui/panel.rs` 的 `body`（`Standing::Starting`）。只说页；收起条上的项目见下面 |
 | E22 | 面板里看不到滚动条，内容在页里滚。面板.md「视觉约束：零原生滚动条」 | 已一样 | `ui/panel.rs` 的 `body` 只滚不画条 |
-| E23 | 面板宽度对首页也生效，组件整体缩放。§1b `d8682ac45` | 在做 | 首页组件面板，另一位在写。规则测试 `the_home_page_follows_the_panel_both_wider_and_narrower` 已有 |
-| E24 | 首页组件的编辑、拖动、出场动效。岛.md「Fuyu 面板的调整布局（2026-11-20）」 | 在做 | 同上 |
+| E23 | 面板宽度对首页也生效，组件整体缩放。§1b `d8682ac45` | 没接上 | `ui/board/` 写好了，主程序还没把它放进首页 |
+| E24 | 首页组件的编辑、拖动、出场动效。岛.md「Fuyu 面板的调整布局（2026-11-20）」 | 没接上 | 同上；出场动效只有淡入，其余照「有字只淡入淡出」去掉 |
 
 ## 6. 大小
 
@@ -159,8 +159,8 @@ last_reviewed: 2026-12-24
 | F2 | 待办、日历等 7 页各有默认高。§1b 看得到的行为 | 故意不一样 | `shell-framework.md`「二、岛的框架拆成 13 块」：由插件声明。测试 `the_panel_follows_the_height_a_page_asks_for_and_stays_on_the_screen` |
 | F3 | 每页记自己的宽高。§1b `pageSizes` | 没接上 | `ui/island/mod.rs` 的 `panel_size` 会读，没有地方写。设置里的「所有页一样大」因此也看不出区别 |
 | F4 | 拖边、拉环、右键「调整大小」。§1b；岛.md「四合一改尺寸」 | 没接上 | 规则在 `core/place/resize.rs`，`ui` 没做 |
-| F5 | 面板能拉到屏幕那么大（宽 7680、高 4320 封顶）。§1b `panelWidth` | 漏了 | `ui/window.rs` 的 `WIDEST` 1200、`TALLEST` 760 卡住，实际最多约 1144×728；**设置里的滑块能拉到 1920×1200**，后半段没反应 |
-| F6 | 收起条按屏宽占比，最多铺满。§1b `collapsedStripPercent` | 漏了 | 同一处卡在 1200 以内，1920 宽的屏上 85% 和 100% 都到不了 |
+| F5 | 面板能拉到屏幕那么大（宽 7680、高 4320 封顶）。§1b `panelWidth` | 已一样 | `ui/window.rs` 的 `needed`：窗口跟着设置里最大的面板开，屏幕封顶。还没在真机上看 |
+| F6 | 收起条按屏宽占比，最多铺满。§1b `collapsedStripPercent` | 已一样 | 同上，选「占屏幕宽度」时窗口开到屏幕那么宽。还没在真机上看 |
 | F7 | 收起、展开两个缩放。§1b `collapsedScale`、`expandedScale` | 漏了 | 没有设置，`panel_size` 写死 1.0 |
 | F8 | 收起条宽度三种方式、微调、厚薄。§1b | 已一样 | `core/bar/width.rs`、`core/bar/plan.rs`。测试 `a_fixed_width_does_not_follow_the_content`、`the_width_setting_moves_the_whole_range_and_alignment_stays_inside_it` |
 | F9 | 最宽的面板给顶部倒角留位置。§9 `3f087d153` | 已一样 | `ui/window.rs` 的 `room`、`ui/outline.rs`。测试 `the_outline_is_centred_and_its_corners_never_cross` |
@@ -174,7 +174,7 @@ last_reviewed: 2026-12-24
 |---|---|---|---|
 | G1 | 左中右三区，放不下的按次序收进「+N」。§1b | 已一样 | `core/bar/plan.rs`、`ui/bar.rs` 的 `measured_plan`。测试 `what_does_not_fit_on_the_bar_is_counted` |
 | G2 | 先画、再量、再改，两头对账。§1b `9cbe21cbb` | 故意不一样 | `shell-framework.md`「二、岛的框架拆成 13 块」：收起条一趟算完 |
-| G3 | 停在或点「+N」，列出收起来的项目，点一项打开它的页。收起条.md「刘海两翼放不下：收进「+N」（C139.2，2026-11-19）」 | 没接上 | `core/bar/opens.rs` 没人用；`ui/bar.rs` 的「+N」只是个字，点它等于点岛 |
+| G3 | 停在或点「+N」，列出收起来的项目，点一项打开它的页。收起条.md「刘海两翼放不下：收进「+N」（C139.2，2026-11-19）」 | 已一样 | `ui/island/more.rs`：点开是一张小卡；只认点，不认悬停。测试 `what_did_not_fit_is_listed_and_a_line_of_it_opens_its_page` |
 | G4 | 点条上的项目打开它的页。§1b | 已一样 | `ui/island/events.rs` 的 `trail_pressed`。测试 `an_item_on_the_bar_opens_the_page_it_belongs_to` |
 | G5 | 右键收起的岛，勾选显示哪些项目。收起条.md「右键收起的岛：勾选清单（C139.1，2026-11-19）」 | 没接上 | `core/bar/menu.rs` 的 `menu_rows` 没人用；`ui/island/look.rs` 没接右键 |
 | G6 | 双击、中键、滚轮能设动作，滚轮 220 毫秒只算一次。§1b | 已一样 | `ui/island/gestures.rs`。测试 `a_double_click_does_what_was_chosen_and_does_not_open_the_island`、`the_wheel_ignores_a_tremble_and_does_not_repeat_at_once` |
@@ -234,7 +234,7 @@ last_reviewed: 2026-12-24
 | I8 | 贴底、贴左、贴右；靠边展开时面板都在工作区里。§9；岛.md「底边吸附（C54.3，2026-11-15）」 | 没接上 | `core/place/edges.rs`、`core/place/fit.rs` 没人用；`ui/window.rs` 的 `stage_area` 只会顶部正中 |
 | I9 | 贴顶、悬空药丸、刘海、自动四种形态。§9 `islandForm`；岛.md「岛的形态（C65，2026-11-15）」 | 没接上 | `core/place/notch.rs` 等有规则；没有设置，`ui/outline.rs` 只画贴顶。带刘海的 Mac 上，收起条中间会被挡住 |
 | I10 | 顶部距离；Mac 上压在菜单栏上还是放下面。§9 `marginY`、`menuBarPlacement` | 漏了 | 没有设置，一律贴屏幕最顶 |
-| I11 | Windows 任务栏在顶部时，岛放在任务栏下面。§9 `1c9f1433d` | 漏了 | `ui/window.rs` 的 `stage_area` 用整块屏的顶，不看工作区：岛和任务栏叠在一起 |
+| I11 | Windows 任务栏在顶部时，岛放在任务栏下面。§9 `1c9f1433d` | 已一样 | `ui/window.rs` 的 `top` 用工作区的顶。还没在真机上看 |
 | I12 | 展开、切页时岛不左右抖。§9 | 已一样 | 一直按窗口正中画，窗口不动。测试 `the_outline_is_centred_and_its_corners_never_cross` |
 | I13 | 岛和保存的设置对不上时自己补。§9 C353 | 故意不一样 | `shell-framework.md`「二、岛的框架拆成 13 块」：界面和窗口合成一份状态，不用对账 |
 | I14 | 任务栏停靠位：排队占位、撤掉不留空。§9 `4162762ea` | 在做 | `core/taskbar/`、`ui/taskbar/`，另一位在写 |
@@ -263,7 +263,7 @@ last_reviewed: 2026-12-24
 | 编号 | 旧版的行为和依据 | 归类 | 新版在哪，或为什么 |
 |---|---|---|---|
 | K1 | 鼠标点不显示焦点框，按过 Tab 才显示。§11 | 已一样 | `src/fuyu/app/kit/src/control.rs` 用 `focus_visible` |
-| K2 | Tab 能走完。§11 `29c505991` | 漏了 | `app_kit` 的按钮走得到；`ui/tabs.rs` 的页签、`ui/bar.rs` 的项目没有登记焦点，走不到 |
+| K2 | Tab 能走完。§11 `29c505991` | 已一样 | `ui/tabs.rs`、`ui/bar.rs` 登记了焦点，收起的岛另有「展开浮屿」按钮。测试 `the_tab_key_walks_the_pages_and_enter_opens_one` |
 | K3 | 岛没有焦点时方向键不起作用。§11 | 已一样 | `ui/island/input.rs` 只收自己窗口的按键 |
 | K4 | 输入法组字时，回车和 Esc 归输入法。§11 `9e7c74bce` | 拿不准 | 规则测试 `keys_a_control_handled_or_the_ime_is_composing_are_left_alone` 有；`ui/island/input.rs` 写死 `composing: false`。Windows 上组字时按键可能到不了这里，要用微软拼音在页里按 Esc 试 |
 | K5 | 按住方向键只走一步。§11 | 已一样 | `core/pages/keys.rs`。测试 `a_held_key_turns_only_one_page` |
@@ -286,35 +286,26 @@ last_reviewed: 2026-12-24
 | 序 | 档 | 用户会看到什么 | 改哪里 | 约几行 | 归谁 |
 |---|---|---|---|---|---|
 | 1 | A | 页头的设置按钮点了没反应；插件放在页头的按钮出不来；长卡片上「翻到底才能点」的按钮一直灰着；拖到岛上的文件没人收；审批快捷键和收起条手势没用 | `main/ring.rs` 的 `Desktop` 少转 7 个回调；`settings_wanted` 要改成打开设置 | 40–80 | 主程序 |
-| 2 | A | 鼠标在岛上停一下，正在打的字就断了 | `ui/island/events.rs` 的 `tick`，`core/settings.rs` 加开关（默认关） | 15–30 | shell/ui、shell/core |
-| 3 | A | 收起条上的按钮点不到：鼠标一碰，岛先展开了 | `ui/island/events.rs` 的 `pointer` 接 `core/open/heading.rs`，`ui/bar.rs` 报项目的位置 | 80–120 | shell/ui |
-| 4 | A | 插件装多了，后面的页签看不见也点不到 | `ui/tabs.rs` 接 `core/pages/header.rs`，加「更多」菜单 | 120–180 | shell/ui |
-| 5 | A | Windows 任务栏在顶部时，岛和任务栏叠在一起 | `ui/window.rs` 的 `stage_area` | 10–20 | shell/ui |
-| 6 | A | 浏览器或播放器原地全屏，岛还挡最多 3 秒 | `main/app.rs` 的 `LOOK_AROUND` 改成 0.8 秒，没人要时不看 | 5–20 | 主程序 |
-| 7 | B | 岛拖不动，也记不住位置 | `ui/window.rs`，新文件接 `core/place/drag.rs`、`core/place/placement.rs`、`core/place/screens.rs`；存盘在主程序 | 500–800 | shell/ui、主程序 |
-| 8 | B | 面板最多约 1144×728，滑块后半段没用；大屏上收起条铺不满 | `ui/window.rs` 的 `WIDEST`、`TALLEST` 跟着屏幕算；先量大窗口的内存 | 20–40 | shell/ui |
-| 9 | B | 「+N」点不开，收进去的项目找不到 | `ui/bar.rs` 接 `core/bar/opens.rs`，加一张小卡 | 100–150 | shell/ui |
-| 10 | B | 重开浮屿，不记得上次那页 | `main/plugins/bridge.rs` 的 `told` 存 `LastPage`，启动时调 `remember_last_page` | 30–50 | 主程序 |
-| 11 | B | 插件坏了，点「再试一次」没反应 | `main/plugins/bridge.rs` 的 `told` | 10–30 | 主程序 |
-| 12 | B | 插件能绕过次数和勿扰，把岛直接弹开 | `main/plugins/pages.rs` 的 `News::Open` 不是用户点的改走 `jump` | 10–20 | 主程序 |
-| 13 | B | 正在页里写东西，移开就收；插件说「有事别收」没用 | 主程序把插件的话转给 `hold_page`、`stay_out`、`let_go`，SDK 要有对应的话 | 60–120 | 主程序、sdk |
-| 14 | B | 插拔屏幕后，岛偶尔停在错的地方 | `main/app.rs` 的 `moment` 接 `core/place/watch.rs` | 30–50 | 主程序 |
-| 15 | B | 点自动弹出的卡片旁边，卡片不走 | `ui/island/events.rs` 的 `pressed_outside`，卡片出来就开始听 | 15–30 | shell/ui |
-| 16 | B | 系统是日文、法文等时，界面从中文变成英文 | `main/words/win.rs`、`main/words/mac.rs` | 5–15 | 主程序 |
-| 17 | B | 键盘走不到页签和收起条的项目 | `ui/tabs.rs`、`ui/bar.rs` | 30–60 | shell/ui |
-| 18 | B | 右键收起的岛没反应 | `ui/island/look.rs` 接 `core/bar/menu.rs`，用托盘那套系统菜单 | 80–150 | shell/ui、shell/native |
-| 19 | B | 没有快捷键展开岛，也不能把岛退到窗口后面 | 主程序登记快捷键，调 `toggle` 和 `topmost`；`core/settings.rs` 加两项 | 120–200 | 主程序、shell/core |
-| 20 | B | 「当前活动」选了没用 | `ui/island/events.rs` 的 `opened` | 20–40 | shell/ui |
-| 21 | B | 不能选语言 | `main/tastes.rs`、`main/app.rs`，设置窗口加一项 | 80–150 | 主程序、shell/settings |
-| 22 | C | 不能关掉岛只留后台 | 主程序和 `ui/window.rs` | 200–300 | 主程序、shell/ui |
-| 23 | C | 不能拖边改大小、每页一个大小；没有整体缩放 | `ui` 新文件接 `core/place/resize.rs`；缩放要动 `ui/island/mod.rs` 的 `panel_size` | 400–600 | shell/ui |
-| 24 | C | 只有贴顶：没有药丸、刘海、顶部距离，不能贴底和左右 | `ui/outline.rs`、`ui/window.rs` 接 `core/place/edges.rs`、`core/place/notch.rs`、`core/bar/lanes.rs`、`core/bar/column.rs` | 1000–1500 | shell/ui |
-| 25 | C | 悬停预览、悬停切页、滚轮切页都没有 | `ui/tabs.rs`、`ui/island/input.rs`；预览卡另开文件 | 400–600 | shell/ui |
-| 26 | C | 不能排页序、改名、换图标 | 设置窗口一页；`ui/tabs.rs` 读名字和图标 | 300–500 | shell/settings、shell/ui |
-| 27 | C | 不能暂停提醒、排先后、恢复被降级的插件 | 设置窗口的「通知中心」，主程序转 `set_quiet`、`set_wishes`、`restore_plugin` | 250–400 | shell/settings、主程序 |
-| 28 | C | 手势只能选展开收起 | `shell/settings` 的手势选项和主程序的动作表 | 80–150 | shell/settings、主程序 |
-| 29 | C | `fuyu://` 链接打不开东西 | `main/app.rs` 的 `wanted` | 50–100 | 主程序 |
-| 30 | C | 隐身贴边没有小点提示；岛碰一下不会弹；新消息不闪边；没有闲置变淡 | `ui/island/look.rs`，规则接 `core/motion/hover.rs`、`core/place/pointer.rs` | 250–400 | shell/ui、shell/core |
-| 31 | C | 没有小贴士、空岛打招呼、触感、省电档、看不见的日志 | 各自单独做 | 400–600 | shell/ui、主程序 |
-| 32 | C | Mac：没有应用菜单、⌘Q 不拦 | `shell/native` 的 `mac/` | 150–250 | shell/native |
-| 33 | C | M4 才轮到：岛停在任务栏上、刘海描边、切桌面的扫光 | 照 `shell-framework.md`「七、先后」 | — | shell/ui、shell/native |
+| 2 | A | 浏览器或播放器原地全屏，岛还挡最多 3 秒 | `main/app.rs` 的 `LOOK_AROUND` 改成 0.8 秒，没人要时不看 | 5–20 | 主程序 |
+| 3 | B | 岛拖不动，也记不住位置 | `ui/window.rs`，新文件接 `core/place/drag.rs`、`core/place/placement.rs`、`core/place/screens.rs`；存盘在主程序 | 500–800 | shell/ui、主程序 |
+| 4 | B | 重开浮屿，不记得上次那页 | `main/plugins/bridge.rs` 的 `told` 存 `LastPage`，启动时调 `remember_last_page` | 30–50 | 主程序 |
+| 5 | B | 插件坏了，点「再试一次」没反应 | `main/plugins/bridge.rs` 的 `told` | 10–30 | 主程序 |
+| 6 | B | 插件能绕过次数和勿扰，把岛直接弹开 | `main/plugins/pages.rs` 的 `News::Open` 不是用户点的改走 `jump` | 10–20 | 主程序 |
+| 7 | B | 正在页里写东西，移开就收；插件说「有事别收」没用 | 主程序把插件的话转给 `hold_page`、`stay_out`、`let_go`，SDK 要有对应的话 | 60–120 | 主程序、sdk |
+| 8 | B | 插拔屏幕后，岛偶尔停在错的地方 | `main/app.rs` 的 `moment` 接 `core/place/watch.rs` | 30–50 | 主程序 |
+| 9 | B | 系统是日文、法文等时，界面从中文变成英文 | `main/words/win.rs`、`main/words/mac.rs` | 5–15 | 主程序 |
+| 10 | B | 右键收起的岛没反应 | `ui/island/look.rs` 接 `core/bar/menu.rs`，用托盘那套系统菜单 | 80–150 | shell/ui、shell/native |
+| 11 | B | 没有快捷键展开岛，也不能把岛退到窗口后面 | 主程序登记快捷键，调 `toggle` 和 `topmost`；`core/settings.rs` 加两项 | 120–200 | 主程序、shell/core |
+| 12 | B | 不能选语言 | `main/tastes.rs`、`main/app.rs`，设置窗口加一项 | 80–150 | 主程序、shell/settings |
+| 13 | C | 不能关掉岛只留后台 | 主程序和 `ui/window.rs` | 200–300 | 主程序、shell/ui |
+| 14 | C | 不能拖边改大小、每页一个大小；没有整体缩放 | `ui` 新文件接 `core/place/resize.rs`；缩放要动 `ui/island/mod.rs` 的 `panel_size` | 400–600 | shell/ui |
+| 15 | C | 只有贴顶：没有药丸、刘海、顶部距离，不能贴底和左右 | `ui/outline.rs`、`ui/window.rs` 接 `core/place/edges.rs`、`core/place/notch.rs`、`core/bar/lanes.rs`、`core/bar/column.rs` | 1000–1500 | shell/ui |
+| 16 | C | 悬停预览、悬停切页、滚轮切页都没有 | `ui/tabs.rs`、`ui/island/input.rs`；预览卡另开文件 | 400–600 | shell/ui |
+| 17 | C | 不能排页序、改名、换图标 | 设置窗口一页；`ui/tabs.rs` 读名字和图标 | 300–500 | shell/settings、shell/ui |
+| 18 | C | 不能暂停提醒、排先后、恢复被降级的插件 | 设置窗口的「通知中心」，主程序转 `set_quiet`、`set_wishes`、`restore_plugin` | 250–400 | shell/settings、主程序 |
+| 19 | C | 手势只能选展开收起 | `shell/settings` 的手势选项和主程序的动作表 | 80–150 | shell/settings、主程序 |
+| 20 | C | `fuyu://` 链接打不开东西 | `main/app.rs` 的 `wanted` | 50–100 | 主程序 |
+| 21 | C | 隐身贴边没有小点提示；岛碰一下不会弹；新消息不闪边；没有闲置变淡 | `ui/island/look.rs`，规则接 `core/motion/hover.rs`、`core/place/pointer.rs` | 250–400 | shell/ui、shell/core |
+| 22 | C | 没有小贴士、空岛打招呼、触感、省电档、看不见的日志 | 各自单独做 | 400–600 | shell/ui、主程序 |
+| 23 | C | Mac：没有应用菜单、⌘Q 不拦 | `shell/native` 的 `mac/` | 150–250 | shell/native |
+| 24 | C | M4 才轮到：岛停在任务栏上、刘海描边、切桌面的扫光 | 照 `shell-framework.md`「七、先后」 | — | shell/ui、shell/native |
