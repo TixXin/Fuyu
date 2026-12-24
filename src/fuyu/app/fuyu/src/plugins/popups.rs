@@ -104,7 +104,9 @@ impl Bridge {
         let held = self.popups.borrow();
         let open = held.iter().find(|(at, held)| &*at.plugin == plugin && held.popup.read(cx).is_open()).map(|(_, held)| held.popup.clone());
         drop(held);
-        open.map_or_else(|| Task::ready(false), |popup| popup.update(cx, Popup::leave))
+        let Some(popup) = open else { return Task::ready(false) };
+        let (left, plugin) = (popup.update(cx, Popup::leave), plugin.to_owned());
+        cx.spawn(async move |_| left.await.inspect_err(|why| log::info!("the window under the pop-up of {plugin} did not come back: {why:?}")).is_ok())
     }
 
     fn made(self: &Rc<Self>, at: &At, cx: &mut App) -> Option<Entity<Popup>> {

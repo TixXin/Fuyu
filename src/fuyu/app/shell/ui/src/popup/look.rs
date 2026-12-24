@@ -2,7 +2,7 @@ use app_shell_core::{
     place::Rect,
     popup::{Anchor, Front, Spot},
 };
-use app_shell_native::{Pixels, Point, Spot as At, cursor, nearest, screens};
+use app_shell_native::{FrontKind, Pixels, Point, Spot as At, cursor, front, nearest, screens};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Looked {
@@ -12,7 +12,19 @@ pub struct Looked {
 }
 
 pub fn look() -> Looked {
-    Looked::default()
+    let Some(seen) = front() else {
+        return Looked::default();
+    };
+    let (kind, flyout) = match seen.kind {
+        FrontKind::Plain => (Front::Plain, None),
+        FrontKind::Flyout(area) => (Front::Flyout, Some(rect(area))),
+        FrontKind::Renaming => (Front::Renaming, None),
+    };
+    Looked {
+        front: kind,
+        window: Some(seen.id),
+        flyout,
+    }
 }
 
 pub fn rect(area: Pixels) -> Rect {

@@ -1,16 +1,22 @@
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
 
 use app_kit::{Spec, Theme, install};
-use app_shell_core::popup::Anchor;
+use app_shell_core::popup::{Anchor, Front};
 use app_shell_native::Moment;
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext, Entity, FocusHandle, InteractiveElement,
     IntoElement, KeyDownEvent, Styled, TestAppContext, VisualTestContext, Window, div, size,
 };
 
-use crate::{Popup, PopupDeed, PopupHost, PopupSpec};
+use crate::{Popup, PopupDeed, PopupHost, PopupSpec, popup::Looked};
 
 const KEEP: Duration = Duration::from_secs(180);
+
+const NOTEPAD: isize = 7;
 
 struct Heard {
     list: FocusHandle,
@@ -43,6 +49,7 @@ impl PopupHost for Rc<Heard> {
 struct Bench<'a> {
     popup: Entity<Popup>,
     heard: Rc<Heard>,
+    seen: Rc<Cell<Looked>>,
     cx: &'a mut TestAppContext,
 }
 
@@ -53,6 +60,10 @@ fn bench(pinned: Option<(i32, i32)>, cx: &mut TestAppContext) -> Bench<'_> {
         menu: RefCell::default(),
     });
     let host = Rc::new(Rc::clone(&heard));
+    let seen = Rc::new(Cell::new(Looked {
+        window: Some(NOTEPAD),
+        ..Looked::default()
+    }));
     let popup = cx.update(|cx| {
         install(Theme::new(&Spec::default()), cx);
         let spec = PopupSpec {
@@ -62,9 +73,15 @@ fn bench(pinned: Option<(i32, i32)>, cx: &mut TestAppContext) -> Bench<'_> {
             pinned,
             keep: Some(KEEP),
         };
-        cx.new(|cx| Popup::new(spec, host, cx))
+        let eyes = Rc::clone(&seen);
+        cx.new(|cx| Popup::seeing(Rc::new(move || eyes.get()), spec, host, cx))
     });
-    Bench { popup, heard, cx }
+    Bench {
+        popup,
+        heard,
+        seen,
+        cx,
+    }
 }
 
 impl Bench<'_> {
@@ -191,4 +208,27 @@ fn leaving_to_paste_hides_it_unless_it_is_pinned(cx: &mut TestAppContext) {
     bench.ask(|popup, cx| popup.pin(true, cx));
     bench.ask(|popup, cx| popup.leave(cx).detach());
     assert!(bench.open());
+}
+
+#[gpui::test]
+fn beside_the_start_menu_it_stays_until_the_menu_is_gone(cx: &mut TestAppContext) {
+    let mut bench = bench(None, cx);
+    let look_again = |bench: &mut Bench<'_>| {
+        bench.cx.executor().advance_clock(Duration::from_secs(1));
+        bench.cx.run_until_parked();
+    };
+    bench.seen.set(Looked {
+        front: Front::Flyout,
+        window: Some(3),
+        flyout: None,
+    });
+    bench.ask(Popup::press);
+    look_again(&mut bench);
+    assert!(bench.open());
+    bench.seen.set(Looked {
+        window: Some(NOTEPAD),
+        ..Looked::default()
+    });
+    look_again(&mut bench);
+    assert!(!bench.open());
 }

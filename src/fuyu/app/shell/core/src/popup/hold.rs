@@ -65,3 +65,38 @@ pub fn stays(hold: Hold, now: Now) -> bool {
 pub fn looks_again(hold: Hold, pinned: bool) -> bool {
     hold != Hold::Keyboard && !pinned
 }
+
+pub const COMES_BACK_MS: f64 = 20.0;
+const LOOKS_FOR_IT: u32 = 10;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotBack {
+    Gone,
+    Refused,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct WayBack {
+    wanted: Option<isize>,
+    looks: u32,
+}
+
+impl WayBack {
+    pub fn new(ours: bool, front: Option<isize>, behind: Option<isize>) -> Self {
+        Self {
+            wanted: if ours { behind } else { front },
+            looks: LOOKS_FOR_IT,
+        }
+    }
+
+    pub fn look(&mut self, front: Option<isize>) -> Option<Result<(), NotBack>> {
+        if self.wanted.is_none() {
+            return Some(Err(NotBack::Gone));
+        }
+        if front == self.wanted {
+            return Some(Ok(()));
+        }
+        self.looks = self.looks.saturating_sub(1);
+        (self.looks == 0).then_some(Err(NotBack::Refused))
+    }
+}

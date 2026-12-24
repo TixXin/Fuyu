@@ -87,3 +87,22 @@ fn it_watches_the_front_only_while_losing_it_could_close_it() {
     assert!(!looks_again(Hold::Keyboard, false));
     assert!(!looks_again(without, true));
 }
+
+#[test]
+fn it_is_back_only_when_the_window_it_covered_is_in_front() {
+    let mut way = WayBack::new(true, Some(1), NOTEPAD);
+    assert_eq!(way.look(Some(1)), None);
+    assert_eq!(way.look(Some(EXPLORER)), None);
+    assert_eq!(way.look(NOTEPAD), Some(Ok(())));
+    let mut beside = WayBack::new(false, Some(EXPLORER), NOTEPAD);
+    assert_eq!(beside.look(Some(EXPLORER)), Some(Ok(())));
+}
+
+#[test]
+fn it_says_why_it_did_not_get_back() {
+    let mut alone = WayBack::new(true, Some(1), None);
+    assert_eq!(alone.look(Some(1)), Some(Err(NotBack::Gone)));
+    let mut stuck = WayBack::new(true, Some(1), NOTEPAD);
+    let answer = (0..50).find_map(|_| stuck.look(Some(EXPLORER)));
+    assert_eq!(answer, Some(Err(NotBack::Refused)));
+}

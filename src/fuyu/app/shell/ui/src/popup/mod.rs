@@ -6,13 +6,17 @@ use std::{rc::Rc, time::Duration};
 
 use app_shell_core::{
     place::Rect,
-    popup::{Anchor, Hold, LOOK_AGAIN_MS, Now, Press, looks_again, pressed, stays},
+    popup::{
+        Anchor, COMES_BACK_MS, Hold, LOOK_AGAIN_MS, NotBack, Now, Press, WayBack, looks_again,
+        pressed, stays,
+    },
 };
 use app_shell_native::{Moment, Panel, Reason};
 use futures::channel::oneshot;
-use gpui::{AnyElement, App, AppContext, Context, SharedString, Size, Task, Window, WindowHandle};
+use gpui::{AnyElement, App, Context, SharedString, Size, Task, Window, WindowHandle};
 
-use look::{Looked, look, spot};
+pub(crate) use look::Looked;
+use look::{look, spot};
 use sheet::Sheet;
 use window::{Made, pixels};
 
@@ -37,8 +41,12 @@ pub trait PopupHost {
     fn told(&self, deed: PopupDeed, window: &mut Window, cx: &mut App);
 }
 
+type Eyes = Rc<dyn Fn() -> Looked>;
+
 pub struct Popup {
     spec: PopupSpec,
+    eyes: Eyes,
+    behind: Option<isize>,
     host: Rc<dyn PopupHost>,
     window: Option<WindowHandle<Sheet>>,
     panel: Option<Panel>,
@@ -53,9 +61,20 @@ pub struct Popup {
 
 impl Popup {
     pub fn new(spec: PopupSpec, host: Rc<dyn PopupHost>, cx: &mut Context<Self>) -> Self {
+        Self::seeing(Rc::new(look), spec, host, cx)
+    }
+
+    pub(crate) fn seeing(
+        eyes: Eyes,
+        spec: PopupSpec,
+        host: Rc<dyn PopupHost>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         cx.on_release(|popup, cx| popup.drop_window(cx)).detach();
         Self {
             spec,
+            eyes,
+            behind: None,
             host,
             window: None,
             panel: None,
@@ -78,7 +97,7 @@ impl Popup {
     }
 
     pub fn press(&mut self, cx: &mut Context<Self>) {
-        let seen = look();
+        let seen = (self.eyes)();
         match pressed(self.hold, seen.front, seen.window) {
             Press::Open(hold) => self.begin(hold, &seen, cx),
             Press::TakeKeyboard => self.take_keyboard(cx),
@@ -104,7 +123,7 @@ impl Popup {
         drop(self.leave_with(true, cx));
     }
 
-    pub fn leave(&mut self, cx: &mut Context<Self>) -> Task<bool> {
+    pub fn leave(&mut self, cx: &mut Context<Self>) -> Task<Result<(), NotBack>> {
         self.leave_with(!self.is_pinned(), cx)
     }
 
@@ -183,21 +202,28 @@ impl Popup {
         if let (Some(panel), Some(at)) = (&self.panel, self.at) {
             let area = pixels(at);
             panel.soon(move |panel| {
-                panel.place(area);
-                if panel.frame() != area {
-                    panel.place(area);
+                panel.fit(area);
+                if panel.inside() != area {
+                    panel.fit(area);
                 }
             });
         }
     }
 
+    fn in_front(&self) -> bool {
+        self.panel.as_ref().is_some_and(Panel::in_front)
+    }
+
     fn frame(&self) -> Option<Rect> {
-        let frame = self.panel.as_ref().map(Panel::frame);
+        let frame = self.panel.as_ref().map(Panel::inside);
         frame.map(look::rect).or(self.at)
     }
 
     fn take_keyboard(&mut self, cx: &mut Context<Self>) {
         self.looking = None;
+        if !self.in_front() {
+            self.behind = (self.eyes)().window;
+        }
         let (sender, answer) = oneshot::channel();
         match &self.panel {
             Some(panel) => panel.soon(move |panel| {
@@ -219,7 +245,7 @@ impl Popup {
             } else {
                 log::warn!("the {} pop-up did not get the keyboard", self.spec.name);
                 Hold::Without {
-                    window: look().window,
+                    window: (self.eyes)().window,
                 }
             });
             self.keep_looking(cx);
@@ -234,9 +260,9 @@ impl Popup {
 
     fn look(&mut self, cx: &mut Context<Self>) {
         let Some(hold) = self.hold else { return };
-        let seen = look();
+        let seen = (self.eyes)();
         let now = Now {
-            ours: self.panel.as_ref().is_some_and(Panel::in_front),
+            ours: self.in_front(),
             window: seen.window,
             front: seen.front,
             pinned: self.is_pinned(),
@@ -272,10 +298,11 @@ impl Popup {
         }));
     }
 
-    fn leave_with(&mut self, hides: bool, cx: &mut Context<Self>) -> Task<bool> {
+    fn leave_with(&mut self, hides: bool, cx: &mut Context<Self>) -> Task<Result<(), NotBack>> {
         if self.hold.is_none() {
-            return Task::ready(true);
+            return Task::ready(Ok(()));
         }
+        let mut way = WayBack::new(self.in_front(), (self.eyes)().window, self.behind);
         let (sender, answer) = oneshot::channel();
         match &self.panel {
             Some(panel) => panel.soon(move |panel| {
@@ -286,10 +313,10 @@ impl Popup {
                         panel.show(false);
                         panel.cloak(false);
                     }
-                    _ = sender.send(!panel.in_front());
+                    _ = sender.send(());
                 });
             }),
-            None => drop(sender.send(true)),
+            None => drop(sender.send(())),
         }
         if hides {
             self.hold = None;
@@ -297,7 +324,19 @@ impl Popup {
             self.tell(PopupDeed::Seen(false), cx);
             self.leave_later(cx);
         }
-        cx.background_spawn(async move { answer.await.unwrap_or(false) })
+        let (eyes, rest) = (Rc::clone(&self.eyes), COMES_BACK_MS / 1000.0);
+        cx.spawn(async move |_, cx| {
+            _ = answer.await;
+            loop {
+                if let Some(answer) = way.look(eyes().window) {
+                    return answer;
+                }
+                let timer = cx
+                    .background_executor()
+                    .timer(Duration::from_secs_f64(rest));
+                timer.await;
+            }
+        })
     }
 
     fn leave_later(&mut self, cx: &mut Context<Self>) {
