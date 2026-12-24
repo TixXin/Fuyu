@@ -10,6 +10,7 @@ mod goodbye;
 mod journal;
 mod offer;
 mod pick;
+mod pins;
 mod places;
 mod plugins;
 mod revival;

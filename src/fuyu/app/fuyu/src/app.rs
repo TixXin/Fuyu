@@ -38,6 +38,7 @@ use crate::{
     goodbye::{Ending, Goodbye, ending},
     offer::{self, Offers, Told},
     pick::{self, Picking},
+    pins,
     places::Places,
     plugins::Bridge,
     revival::Mood,
@@ -97,6 +98,7 @@ struct Front {
     plugins: Rc<Bridge>,
     offers: RefCell<Offers>,
     picking: Picking,
+    pins: pins::Pins,
     events: UnboundedSender<Event>,
     _tray: Option<Tray>,
 }
@@ -232,6 +234,9 @@ impl Front {
     }
 
     fn moment(&self, moment: Moment, cx: &mut AsyncApp) {
+        if matches!(moment, Moment::ScreensChanged | Moment::Resumed) {
+            self.pins.screens_changed();
+        }
         match moment {
             Moment::Rescaled(_) | Moment::ScreensChanged | Moment::Resumed => drop(self.island.update(cx, |island, _, cx| island.sit(cx))),
             Moment::Pressed(at) => drop(self.island.update(cx, |island, window, cx| island.pressed(at, window, cx))),
@@ -325,6 +330,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let tastes = Tastes::open(places.settings(), events.clone());
     let settings = cx.update(|cx| Settings::new(tastes.kept(), cx));
     let changes = events.clone();
+    let (pins, pinned) = pins::wire();
+    cx.update(|cx| pins::run(pinned, cx));
     let setup = Setup {
         places,
         lang,
@@ -335,6 +342,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         bells: Arc::new(Bells { events: events.clone(), chime: Arc::clone(&chime) }),
         chime,
         stage: pick::stage(events.clone()),
+        pins: pins.clone(),
         changed: Arc::new(move || drop(changes.unbounded_send(Event::Plugins))),
         events: events.clone(),
         #[cfg(target_os = "macos")]
@@ -383,6 +391,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         plugins: bridge,
         offers: RefCell::default(),
         picking: Picking::default(),
+        pins,
         events,
         _tray: tray,
     };

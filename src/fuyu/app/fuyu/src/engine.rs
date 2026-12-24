@@ -29,6 +29,7 @@ use crate::{
     bundled,
     chime::Chime,
     offer::{Offer, Told},
+    pins,
     places::{self, Places},
     plugins::{Teller, popup_of},
     start::Asks,
@@ -54,6 +55,7 @@ pub struct Setup {
     pub bells: Arc<dyn DueSink>,
     pub chime: Arc<Chime>,
     pub stage: Arc<dyn system::Stage>,
+    pub pins: pins::Pins,
     pub changed: Arc<dyn Fn() + Send + Sync>,
     pub events: UnboundedSender<Event>,
     #[cfg(target_os = "macos")]
@@ -201,6 +203,7 @@ impl Engine {
             setup.teller.stores(blobs.clone(), root.clone());
         }
         usable("text", system::text(&kernel));
+        usable("pin windows", pins::serve(&kernel, setup.pins, folder.clone()));
         if let Some(blobs) = &blobs {
             usable("files", system::fs(&kernel, folder.clone(), blobs.clone()));
             usable("looking through folders", system::scan(&kernel, folder.clone(), blobs.clone()));
@@ -386,6 +389,7 @@ mod tests {
             bells: Arc::new(Bells { events: futures::channel::mpsc::unbounded().0, chime: Arc::clone(&chime) }),
             chime,
             stage: crate::pick::stage(futures::channel::mpsc::unbounded().0),
+            pins: crate::pins::wire().0,
             changed: Arc::new(|| {}),
             events: futures::channel::mpsc::unbounded().0,
             #[cfg(target_os = "macos")]
