@@ -4,6 +4,7 @@ mod app;
 mod crash;
 mod dialog;
 mod engine;
+mod goodbye;
 mod journal;
 mod places;
 mod plugins;
@@ -16,7 +17,7 @@ mod words;
 
 use std::{
     process::ExitCode,
-    sync::Arc,
+    sync::{Arc, mpsc as knocks},
     time::{Duration, Instant},
 };
 
@@ -26,9 +27,9 @@ use futures::channel::mpsc;
 use crate::{
     app::{Boot, Event},
     places::Places,
-    revival::{Mood, Next},
+    revival::{Mood, Next, Verdict},
     single::Turn,
-    start::{Asks, PLUGINS, REVIVED, Start, Why},
+    start::{Asks, PLUGINS, REVIVED, SAFE, Start, Why},
     words::{Lang, Word},
 };
 
@@ -43,21 +44,20 @@ fn main() -> ExitCode {
     }
 }
 
-fn mood(places: &Places, why: Why, safe: bool, lang: Lang) -> Option<Mood> {
-    let usual = if safe { Mood::Safe } else { Mood::Usual };
-    if why != Why::Revived {
-        return Some(usual);
-    }
-    match revival::count(&places.crashes(), app_system_base::clock::wall_ms()) {
-        Next::Open => Some(if safe { Mood::Safe } else { Mood::Reopened }),
-        Next::Safe => Some(Mood::Safe),
-        Next::Ask => dialog::ask(Word::Name.text(lang), Word::KeepsCrashing.text(lang)).then_some(Mood::Safe),
+fn mood(verdict: &Verdict, safe: bool) -> Mood {
+    match verdict.next {
+        Next::Open if !safe => Mood::Reopened,
+        _ => Mood::Safe,
     }
 }
 
-fn sandbox() -> std::io::Result<Arc<Sandbox>> {
+fn sandbox(mood: Mood) -> std::io::Result<Arc<Sandbox>> {
     let program = std::env::current_exe()?;
-    let reopen = Reopen { program: program.to_string_lossy().into_owned(), args: vec![REVIVED.to_owned()] };
+    let mut args = vec![REVIVED.to_owned()];
+    if mood == Mood::Safe {
+        args.push(SAFE.to_owned());
+    }
+    let reopen = Reopen { program: program.to_string_lossy().into_owned(), args };
     let note = Arc::new(|line: String| log::info!("plugins: {line}"));
     Ok(Arc::new(Sandbox::new(Options { program, args: vec![PLUGINS.into()], reopen: Some(reopen), note })))
 }
@@ -71,7 +71,7 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
     crash::arm(places.log());
     let safe = safe || (why == Why::Asked && app_shell_native::shift_down());
     let tells = matches!(why, Why::Asked | Why::Autostart);
-    let turn = match single::take_turn(&places, tells.then_some(&asks), PATIENCE) {
+    let mut turn = match single::take_turn(&places, tells.then_some(&asks), PATIENCE) {
         Ok(Turn::Mine(turn)) => turn,
         Ok(Turn::Handed) => return ExitCode::SUCCESS,
         Ok(Turn::Taken) if !tells => return ExitCode::SUCCESS,
@@ -88,19 +88,37 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
         journal::last_words(&places.log(), &format!("no journal: {error}"));
     }
     log::info!("starting, {why:?}, safe {safe}");
+    let mut mood = if safe { Mood::Safe } else { Mood::Usual };
+    let mut wait = Duration::ZERO;
+    if why == Why::Revived {
+        let verdict = revival::count(&places.crashes(), app_system_base::clock::wall_ms());
+        mood = self::mood(&verdict, safe);
+        if verdict.next == Next::Ask {
+            let ask = || dialog::ask(Word::Name.text(lang), Word::KeepsCrashing.text(lang));
+            let Some(again) = revival::ask_first(&places, turn, PATIENCE, ask) else {
+                log::logger().flush();
+                return ExitCode::SUCCESS;
+            };
+            turn = again;
+        } else {
+            wait = verdict.wait;
+        }
+    }
     let (events, inbox) = mpsc::unbounded();
-    let handed = events.clone();
-    let door = single::answer_the_door(&places, Arc::new(move |asks| drop(handed.unbounded_send(Event::Handed(asks)))));
+    let (handed, (knock, knocked)) = (events.clone(), knocks::channel());
+    let door = single::answer_the_door(&places, Arc::new(move |asks| {
+        drop(handed.unbounded_send(Event::Handed(asks)));
+        let _ = knock.send(());
+    }));
     if let Err(error) = door {
         log::error!("a second start will not be heard: {error}");
     }
-    let Some(mood) = mood(&places, why, safe, lang) else {
-        log::info!("the user left it closed");
-        log::logger().flush();
-        return ExitCode::SUCCESS;
-    };
+    if !wait.is_zero() {
+        log::info!("waiting {wait:?} before it opens again");
+        let _ = knocked.recv_timeout(wait);
+    }
     log::info!("opening as {mood:?}");
-    match sandbox() {
+    match sandbox(mood) {
         Ok(sandbox) => app::run(Boot { begun, mood, lang, asks, places, turn, sandbox, events, inbox }),
         Err(error) => log::error!("Fuyu does not know where it is: {error}"),
     }

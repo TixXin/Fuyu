@@ -1,0 +1,103 @@
+use std::sync::Once;
+
+use app_shell_native::{Moment, TrayTold};
+
+use crate::{app::Event, tray::Pick};
+
+pub type Step = Box<dyn Fn() + Send + Sync>;
+
+pub struct Goodbye {
+    steps: Vec<Step>,
+    said: Once,
+}
+
+impl Goodbye {
+    pub fn new(steps: Vec<Step>) -> Self {
+        Self { steps, said: Once::new() }
+    }
+
+    pub fn say(&self) {
+        self.said.call_once(|| self.steps.iter().for_each(|step| step()));
+    }
+
+    pub fn hear(&self, moment: Moment) {
+        if moment == Moment::SessionOver {
+            self.say();
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ending {
+    Quit,
+    Restart,
+}
+
+pub fn ending(event: &Event) -> Option<Ending> {
+    match event {
+        Event::WindowGone | Event::Moment(Moment::AskedToClose) => Some(Ending::Quit),
+        Event::Tray(TrayTold::Picked(id)) => match Pick::read(id) {
+            Some(Pick::Quit) => Some(Ending::Quit),
+            Some(Pick::Restart) => Some(Ending::Restart),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+
+    fn goodbye() -> (Goodbye, Arc<Mutex<Vec<&'static str>>>) {
+        let done = Arc::new(Mutex::new(Vec::new()));
+        let step = |name: &'static str| -> Step {
+            let done = Arc::clone(&done);
+            Box::new(move || done.lock().unwrap().push(name))
+        };
+        (Goodbye::new(vec![step("plugins"), step("guard")]), done)
+    }
+
+    #[test]
+    fn closing_the_window_quits() {
+        assert_eq!(ending(&Event::WindowGone), Some(Ending::Quit));
+    }
+
+    #[test]
+    fn an_installer_that_asks_gets_it_closed() {
+        assert_eq!(ending(&Event::Moment(Moment::AskedToClose)), Some(Ending::Quit));
+    }
+
+    #[test]
+    fn the_tray_quits_and_restarts() {
+        let picked = |id: &str| ending(&Event::Tray(TrayTold::Picked(id.to_owned())));
+        assert_eq!(picked("quit"), Some(Ending::Quit));
+        assert_eq!(picked("restart"), Some(Ending::Restart));
+        assert_eq!(picked("show"), None);
+    }
+
+    #[test]
+    fn the_end_of_the_session_says_it_before_the_system_goes_on() {
+        let (goodbye, done) = goodbye();
+        goodbye.hear(Moment::SessionEnding);
+        goodbye.hear(Moment::SessionStays);
+        assert!(done.lock().unwrap().is_empty());
+        goodbye.hear(Moment::SessionOver);
+        assert_eq!(*done.lock().unwrap(), ["plugins", "guard"]);
+        assert_eq!(ending(&Event::Moment(Moment::SessionEnding)), None);
+    }
+
+    #[test]
+    fn it_is_said_once_however_many_ways_lead_out() {
+        let (goodbye, done) = goodbye();
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| goodbye.say());
+            }
+        });
+        goodbye.hear(Moment::SessionOver);
+        assert_eq!(*done.lock().unwrap(), ["plugins", "guard"]);
+    }
+}

@@ -28,6 +28,7 @@ use gpui::{App, AsyncApp, QuitMode, WindowHandle};
 
 use crate::{
     engine::{Engine, Setup},
+    goodbye::{Ending, Goodbye, ending},
     places::Places,
     plugins::Bridge,
     revival::Mood,
@@ -45,6 +46,7 @@ pub enum Event {
     Tray(TrayTold),
     Handed(Asks),
     Ring(Ring),
+    WindowGone,
     #[cfg(target_os = "macos")]
     Work(Box<dyn FnOnce() + Send>),
 }
@@ -65,7 +67,7 @@ pub type Running = Arc<OnceLock<Engine>>;
 
 struct Front {
     island: WindowHandle<Island>,
-    engine: Running,
+    goodbye: Arc<Goodbye>,
     lang: Lang,
     leaving: Cell<bool>,
     restart: Rc<Cell<bool>>,
@@ -102,25 +104,26 @@ impl Front {
             return;
         }
         drop(self.island.update(cx, |island, window, cx| island.show(false, window, cx)));
-        let engine = Arc::clone(&self.engine);
+        let goodbye = Arc::clone(&self.goodbye);
         cx.spawn(async move |cx| {
-            cx.background_executor().spawn(async move { close(&engine) }).await;
+            cx.background_executor().spawn(async move { goodbye.say() }).await;
             cx.update(|cx| cx.quit());
         })
         .detach();
     }
 
     fn hear(&self, event: Event, cx: &mut AsyncApp) {
+        if let Some(ending) = ending(&event) {
+            log::info!("leaving: {ending:?}");
+            self.restart.set(ending == Ending::Restart);
+            return self.leave(cx);
+        }
         match event {
             Event::Moment(moment) => self.moment(moment, cx),
             Event::Tray(TrayTold::Clicked(_)) => {}
             Event::Tray(TrayTold::Picked(id)) => match Pick::read(&id) {
                 Some(Pick::Show) => self.unfold(cx),
-                Some(Pick::Restart) => {
-                    self.restart.set(true);
-                    self.leave(cx);
-                }
-                Some(Pick::Quit) => self.leave(cx),
+                Some(Pick::Restart | Pick::Quit) => {}
                 None => log::warn!("the tray has no row called {id}"),
             },
             Event::Handed(asks) => {
@@ -128,6 +131,7 @@ impl Front {
                 self.unfold(cx);
             }
             Event::Ring(ring) => self.ring(ring, cx),
+            Event::WindowGone => {}
             #[cfg(target_os = "macos")]
             Event::Work(work) => work(),
         }
@@ -147,25 +151,32 @@ impl Front {
         match moment {
             Moment::Rescaled(_) | Moment::ScreensChanged | Moment::Resumed => drop(self.island.update(cx, |island, _, cx| island.sit(cx))),
             Moment::Pressed(at) => drop(self.island.update(cx, |island, window, cx| island.pressed(at, window, cx))),
-            Moment::AskedToClose => self.leave(cx),
             Moment::SessionEnding => log::info!("the session is about to end"),
             Moment::SessionStays => log::info!("the session goes on"),
-            Moment::SessionOver | Moment::Activated | Moment::Deactivated | Moment::SpaceChanged => {}
+            Moment::AskedToClose | Moment::SessionOver | Moment::Activated | Moment::Deactivated | Moment::SpaceChanged => {}
         }
     }
 }
 
-fn close(engine: &Running) {
-    if let Some(engine) = engine.get() {
-        engine.close();
-    }
+fn goodbye(engine: &Running, sandbox: &Arc<Sandbox>) -> Arc<Goodbye> {
+    let (engine, sandbox) = (Arc::clone(engine), Arc::clone(sandbox));
+    let plugins = move || {
+        if let Some(engine) = engine.get() {
+            engine.close();
+        }
+    };
+    let guard = move || {
+        sandbox.close();
+        log::info!("said goodbye");
+        log::logger().flush();
+    };
+    Arc::new(Goodbye::new(vec![Box::new(plugins), Box::new(guard)]))
 }
 
-fn say_goodbye(cx: &App, engine: &Running, sandbox: &Arc<Sandbox>, restart: &Rc<Cell<bool>>) {
-    let (engine, sandbox, restart) = (Arc::clone(engine), Arc::clone(sandbox), Rc::clone(restart));
+fn say_goodbye(cx: &App, goodbye: &Arc<Goodbye>, restart: &Rc<Cell<bool>>) {
+    let (goodbye, restart) = (Arc::clone(goodbye), Rc::clone(restart));
     cx.on_app_quit(move |_| {
-        close(&engine);
-        sandbox.close();
+        goodbye.say();
         if restart.get() {
             open_again();
         }
@@ -204,7 +215,7 @@ fn start_engine(engine: &Running, setup: Setup) {
     }
 }
 
-async fn run_desk(boot: Boot, engine: Running, restart: Rc<Cell<bool>>, cx: &mut AsyncApp) -> Result<(), String> {
+async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Rc<Cell<bool>>, cx: &mut AsyncApp) -> Result<(), String> {
     let Boot { begun, mood, lang, asks, places, turn, sandbox, events, mut inbox } = boot;
     let _turn = turn;
     let (bridge, teller) = Bridge::new(lang == Lang::Zh);
@@ -212,7 +223,7 @@ async fn run_desk(boot: Boot, engine: Running, restart: Rc<Cell<bool>>, cx: &mut
         places,
         lang,
         safe: mood == Mood::Safe,
-        sandbox: Arc::clone(&sandbox),
+        sandbox,
         teller,
         bells: Arc::new(Bells(events.clone())),
         #[cfg(target_os = "macos")]
@@ -221,20 +232,24 @@ async fn run_desk(boot: Boot, engine: Running, restart: Rc<Cell<bool>>, cx: &mut
             Arc::new(move |work| drop(works.unbounded_send(Event::Work(work))))
         },
     };
-    let (moments, over) = (events.clone(), Arc::clone(&engine));
+    let (moments, last) = (events.clone(), Arc::clone(&goodbye));
     let told = Rc::new(move |moment| {
-        if moment == Moment::SessionOver {
-            close(&over);
-            sandbox.close();
-            log::info!("closed with the session");
-            log::logger().flush();
-        }
+        last.hear(moment);
         drop(moments.unbounded_send(Event::Moment(moment)));
     });
     let signals = Signals::listen(told.clone()).map_err(|error| format!("system messages: {error}"))?;
     let asked = OpenIsland { host: Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine) }), settings: IslandSettings::default(), desk: Desk::new(Wishes::default(), []), signals, told };
     let island = app_shell_ui::open(asked, cx).await.map_err(|error| format!("the island window: {error:#}"))?;
-    cx.update(|cx| bridge.feed(island, cx));
+    let gone = events.clone();
+    cx.update(|cx| {
+        cx.on_window_closed(move |_, id| {
+            if id == island.window_id() {
+                drop(gone.unbounded_send(Event::WindowGone));
+            }
+        })
+        .detach();
+        bridge.feed(island, cx);
+    });
     start_engine(&engine, setup);
     if let Some(notice) = greeting(mood, lang, app_system_base::clock::wall_ms() as f64) {
         drop(island.update(cx, |island, window, cx| island.notify_user(notice, window, cx)));
@@ -244,7 +259,14 @@ async fn run_desk(boot: Boot, engine: Running, restart: Rc<Cell<bool>>, cx: &mut
     let tray = tray.inspect_err(|error| log::error!("there is no tray icon: {error}")).ok();
     log::info!("the island is up after {} ms", begun.elapsed().as_millis());
     wanted(&asks);
-    let front = Front { island, engine, lang, leaving: Cell::new(false), restart, _tray: tray };
+    let front = Front {
+        island,
+        goodbye,
+        lang,
+        leaving: Cell::new(false),
+        restart,
+        _tray: tray,
+    };
     cx.spawn(async move |cx| {
         loop {
             cx.background_executor().timer(LOOK_AROUND).await;
@@ -267,9 +289,10 @@ pub fn run(boot: Boot) {
         guard(&sandbox);
         let engine = Running::default();
         let restart = Rc::new(Cell::new(false));
-        say_goodbye(cx, &engine, &sandbox, &restart);
+        let goodbye = goodbye(&engine, &sandbox);
+        say_goodbye(cx, &goodbye, &restart);
         cx.spawn(async move |cx| {
-            if let Err(error) = run_desk(boot, engine, restart, cx).await {
+            if let Err(error) = run_desk(boot, engine, goodbye, restart, cx).await {
                 panic!("Fuyu cannot start without {error}");
             }
         })
