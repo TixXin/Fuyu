@@ -3,6 +3,7 @@ mod covers;
 mod files;
 mod gestures;
 mod header;
+mod line;
 mod open;
 mod pages;
 mod popup;
@@ -56,6 +57,9 @@ pub struct Told {
     pub gestures: RefCell<Vec<Gesture>>,
     pub headers: RefCell<Vec<Vec<SharedString>>>,
     pub settings: Cell<usize>,
+    pub line_seen: RefCell<Vec<Option<SharedString>>>,
+    pub line_pressed: RefCell<Vec<SharedString>>,
+    pub line_over: RefCell<Vec<(SharedString, u64)>>,
     pub files: RefCell<Vec<(Option<SharedString>, Vec<PathBuf>)>>,
     search: RefCell<Option<Entity<Input>>>,
 }
@@ -104,6 +108,29 @@ impl Host for Told {
 
     fn headers_seen(&self, keys: &[SharedString], _: &mut App) {
         self.headers.borrow_mut().push(keys.to_vec());
+    }
+
+    fn line(
+        &self,
+        key: &SharedString,
+        _: bool,
+        _: &mut Window,
+        _: &mut App,
+    ) -> Option<AnyElement> {
+        let drawn_here = key.starts_with("song");
+        drawn_here.then(|| words(format!("sung {key}")))
+    }
+
+    fn line_seen(&self, key: Option<&SharedString>, _: &mut App) {
+        self.line_seen.borrow_mut().push(key.cloned());
+    }
+
+    fn line_pressed(&self, key: &SharedString, _: &mut App) {
+        self.line_pressed.borrow_mut().push(key.clone());
+    }
+
+    fn line_over(&self, key: &SharedString, revision: u64, _: &mut App) {
+        self.line_over.borrow_mut().push((key.clone(), revision));
     }
 
     fn told(&self, deed: Deed, _: &mut App) {
@@ -254,6 +281,16 @@ impl Bench<'_> {
         let nodes = self.nodes();
         let node = nodes.iter().find(|node| node.label() == Some(label))?;
         node.bounds().map(|bounds| bounds.x0)
+    }
+
+    pub fn sides(&mut self, label: &str) -> Option<(f64, f64, f64, f64)> {
+        let scale = self.cx.update(|window, _| f64::from(window.scale_factor()));
+        let nodes = self.nodes();
+        let node = nodes.iter().find(|node| node.label() == Some(label))?;
+        let bounds = node.bounds()?;
+        let [left, top] = [bounds.x0, bounds.y0].map(|side| side / scale);
+        let [right, bottom] = [bounds.x1, bounds.y1].map(|side| side / scale);
+        Some((left, top, right, bottom))
     }
 
     pub fn click(&mut self, at: Point<Pixels>) {

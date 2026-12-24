@@ -4,6 +4,7 @@ mod files;
 mod gestures;
 mod headers;
 mod input;
+mod lines;
 mod look;
 mod reading;
 
@@ -89,6 +90,7 @@ pub struct Island {
     big: Face,
     morph: Option<Morph>,
     plan: Plan,
+    bare_width: f64,
     drawn: Option<Outline>,
     cut: Option<Outline>,
     pointer_was_in_window: bool,
@@ -105,6 +107,7 @@ pub struct Island {
     gestures: gestures::Gestures,
     shown: reading::Shown,
     headers: headers::Headers,
+    lines: lines::Lines,
     pub(crate) scroll: ScrollHandle,
 }
 
@@ -143,6 +146,7 @@ impl Island {
             big: Face::Panel,
             morph: None,
             plan: Plan::default(),
+            bare_width: 0.0,
             drawn: None,
             cut: None,
             pointer_was_in_window: false,
@@ -159,6 +163,7 @@ impl Island {
             gestures: gestures::Gestures::default(),
             shown: reading::Shown::default(),
             headers: headers::Headers::default(),
+            lines: lines::Lines::default(),
             scroll: ScrollHandle::new(),
         }
     }
@@ -306,21 +311,22 @@ impl Island {
     ) -> Frame {
         let face = self.wanted_face();
         let radius = self.settings.corner_radius;
+        let bar_height = self.bar_height();
         let bar = Shape {
             width: self.plan.width,
-            height: self.settings.bar_height,
-            radius: radius.min(self.settings.bar_height / 2.0),
+            height: bar_height + self.row_height(),
+            radius: radius.min(bar_height / 2.0),
         };
         let target = match face {
             Face::Strip => Frame::bare(Shape {
-                width: self.settings.tuck.strip_width(bar.width),
+                width: self.settings.tuck.strip_width(self.bare_width),
                 height: self.strip_height(),
                 radius,
             }),
             Face::Bar => Frame::collapsed(bar),
             Face::Card => Frame::expanded(Shape {
-                width: crate::banner::WIDTH.max(bar.width),
-                height: card_height.unwrap_or(bar.height),
+                width: crate::banner::WIDTH.max(self.bare_width),
+                height: card_height.unwrap_or(bar_height),
                 radius,
             }),
             Face::Panel => {
@@ -338,12 +344,17 @@ impl Island {
             (self.face, face),
             (Face::Bar, Face::Strip) | (Face::Strip, Face::Bar)
         );
+        let grows = self.lines.grew(self.row_height() > 0.0);
         let direction = match (self.face, face) {
+            (Face::Bar, Face::Bar) if grows => Direction::Open,
             (Face::Bar, Face::Strip) => Direction::Open,
             (_, Face::Bar | Face::Strip) | (Face::Panel, Face::Card) => Direction::Close,
             _ => Direction::Open,
         };
-        let timing = if slides || (self.face == face && face == Face::Strip) {
+        let settles = motion.reduced && (self.face, face) == (Face::Bar, Face::Bar);
+        let timing = if settles {
+            lines::at_once()
+        } else if slides || (self.face == face && face == Face::Strip) {
             timing::slide(&motion, lengths)
         } else {
             timing::turn(&motion, lengths, direction)
@@ -363,7 +374,7 @@ impl Island {
     }
 
     fn moving(&self, now: f64) -> bool {
-        self.morph.as_ref().is_some_and(|morph| !morph.done(now))
+        self.lines.is_fading() || self.morph.as_ref().is_some_and(|morph| !morph.done(now))
     }
 
     fn theme(cx: &App) -> Rc<Theme> {

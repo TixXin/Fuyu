@@ -65,6 +65,7 @@ impl Island {
 
     pub(super) fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.give_way(window, cx);
+        self.turn_lines(cx);
         self.report_page(cx);
         self.report_keys(cx);
         self.schedule(window, cx);
@@ -123,6 +124,7 @@ impl Island {
                     .find(|page| page.plugin == banner.plugin)
                     .map(|page| page.key.to_string())
             });
+        let urgent = urgent.or_else(|| self.line_leads_to());
         let book = self.book();
         let first = book.order().first().copied();
         let chosen = Opening {
@@ -136,6 +138,7 @@ impl Island {
         .page(&book)
         .map(|page| SharedString::from(page.to_owned()));
         self.active = chosen.filter(|key| self.entry(key).is_some());
+        self.lines.looked(now(cx));
         self.turned = false;
         self.pulse = None;
         self.scroll = ScrollHandle::new();
@@ -265,7 +268,10 @@ impl Island {
         };
         let closes = self.collapse_rules().on_leave(leaving);
         let quiet = self.away.yielding.quiet;
-        let waits = self.desk.banners().shown().is_some() || self.away.is_away() || quiet;
+        let waits = self.desk.banners().shown().is_some()
+            || self.line_only_acts()
+            || self.away.is_away()
+            || quiet;
         let rules = self.settings.hover_rules(waits, closes);
         self.away.tuck.hover(inside, self.reach(), at);
         self.session.hover(inside, rules, at);
@@ -453,6 +459,7 @@ impl Island {
         self.hear(told, cx);
         self.trail.retain(|entry| entry.plugin != plugin);
         self.drop_headers(plugin);
+        self.drop_lines(plugin, cx);
         self.changed(window, cx);
     }
 

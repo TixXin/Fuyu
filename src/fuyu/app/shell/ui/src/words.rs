@@ -58,6 +58,14 @@ pub fn more_banners(count: usize, lang: Lang) -> SharedString {
     }
 }
 
+pub fn named(name: &str, text: &str, lang: Lang) -> SharedString {
+    match lang {
+        _ if name.is_empty() => text.to_owned().into(),
+        Lang::Zh => format!("{name}：{text}").into(),
+        Lang::En => format!("{name}: {text}").into(),
+    }
+}
+
 pub fn hidden_items(count: usize, lang: Lang) -> SharedString {
     match lang {
         Lang::Zh => format!("还有 {count} 项没放下").into(),

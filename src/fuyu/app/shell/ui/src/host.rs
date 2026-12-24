@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use app_kit::{Amount, Tone, icon::IconSource, time_text::Clock};
+use app_kit::{Amount, Tone, icon::IconSource, text::Span, time_text::Clock};
 use app_shell_core::{
     arbiter::{
         banner::{Banner, Closed},
@@ -49,6 +49,20 @@ pub struct TrailEntry {
     pub lane: Lane,
     pub side: Side,
     pub rank: u32,
+    pub page: Option<SharedString>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LineEntry {
+    pub key: SharedString,
+    pub plugin: SharedString,
+    pub name: SharedString,
+    pub icon: Option<IconSource>,
+    pub spans: Vec<Span>,
+    pub measure: SharedString,
+    pub lane: Lane,
+    pub lasts_ms: Option<f64>,
+    pub revision: u64,
     pub page: Option<SharedString>,
 }
 
@@ -110,6 +124,22 @@ pub trait Host {
     }
 
     fn headers_seen(&self, _keys: &[SharedString], _cx: &mut App) {}
+
+    fn line(
+        &self,
+        _key: &SharedString,
+        _centered: bool,
+        _window: &mut Window,
+        _cx: &mut App,
+    ) -> Option<AnyElement> {
+        None
+    }
+
+    fn line_seen(&self, _key: Option<&SharedString>, _cx: &mut App) {}
+
+    fn line_pressed(&self, _key: &SharedString, _cx: &mut App) {}
+
+    fn line_over(&self, _key: &SharedString, _revision: u64, _cx: &mut App) {}
 
     fn banner_read(&self, _plugin: &str, _id: &str, _read: bool, _cx: &mut App) {}
 

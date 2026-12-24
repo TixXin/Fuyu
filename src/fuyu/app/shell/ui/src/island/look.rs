@@ -1,5 +1,5 @@
 use app_kit::stage;
-use app_shell_core::{motion::shape::Frame, pages::layout::Step};
+use app_shell_core::{bar::line::LineSize, motion::shape::Frame, pages::layout::Step};
 use gpui::{
     AnyElement, AvailableSpace, Context, DragMoveEvent, ExternalPaths, InteractiveElement,
     IntoElement, MouseMoveEvent, ParentElement, Render, Role, StatefulInteractiveElement, Styled,
@@ -9,7 +9,7 @@ use gpui::{
 use super::{Face, Island, files::ring, now};
 use crate::{
     banner::{Card, WIDTH},
-    bar::{bar, measured_plan},
+    bar::{Bar, measured_plan},
     host::{Notice, PageEntry},
     outline::{ground, outline},
     panel::{Panel, SIDE},
@@ -117,16 +117,18 @@ impl Island {
 
     fn frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (Frame, Option<Notice>) {
         let theme = Self::theme(cx);
-        self.plan = measured_plan(
-            &self.trail,
-            &self.settings,
-            self.room.width,
-            &theme,
-            window,
-            cx,
-        );
+        self.step_line(cx);
+        let measured = self.lines.measured(&theme, window, cx);
+        let line = measured.as_ref().map(|(measure, natural)| LineSize {
+            measure,
+            natural: *natural,
+        });
+        let room = (self.room.width, self.lines.notch());
+        let plans = measured_plan(&self.trail, &self.settings, room, line, &theme, window, cx);
+        self.plan = plans.with_line;
+        self.bare_width = plans.bare_width;
         let notice = self.notice();
-        let width = WIDTH.max(self.plan.width) as f32;
+        let width = WIDTH.max(self.bare_width) as f32;
         let card_height = notice.as_ref().map(|notice| {
             let room = size(
                 AvailableSpace::Definite(px(width)),
@@ -166,15 +168,21 @@ impl Render for Island {
                 .opacity(opacity as f32)
                 .child(inside)
         };
-        let (bar_width, bar_height) = (self.plan.width as f32, self.settings.bar_height);
         let collapsed = (frame.collapsed > 0.0).then(|| {
-            let inside = bar(&self.trail, &self.plan, bar_height, &theme, cx);
-            layer(bar_width, frame.collapsed, inside)
+            let bar = Bar {
+                trail: &self.trail,
+                plan: &self.plan,
+                height: self.bar_height(),
+                notch: self.lines.notch(),
+                line: self.draw_line(&theme, window, cx),
+            };
+            let inside = bar.draw(&theme, cx);
+            layer(self.plan.width as f32, frame.collapsed, inside)
         });
         let expanded = (frame.expanded > 0.0)
             .then(|| match (self.big, notice) {
                 (Face::Card, Some(notice)) => {
-                    let width = WIDTH.max(self.plan.width) as f32;
+                    let width = WIDTH.max(self.bare_width) as f32;
                     let inside = self.card(&notice, width, window, cx);
                     Some(layer(width, frame.expanded, inside))
                 }

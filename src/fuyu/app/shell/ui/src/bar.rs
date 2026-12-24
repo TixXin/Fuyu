@@ -10,9 +10,11 @@ use app_shell_core::{
     bar::{
         items::{Offered, Zone},
         lanes::Side,
+        line::{LineSize, plan_around, plan_beside},
         plan::{Measured, Plan, PlanRules, plan},
         room::{BarRoom, WidthMode},
     },
+    place::{NOTCH_DROP_HEIGHT, Notch},
     settings::IslandSettings,
 };
 use gpui::{
@@ -75,14 +77,20 @@ fn draw(entry: &TrailEntry, theme: &Theme) -> gpui::Div {
         })
 }
 
+pub struct Plans {
+    pub with_line: Plan,
+    pub bare_width: f64,
+}
+
 pub fn measured_plan(
     trail: &[TrailEntry],
     settings: &IslandSettings,
-    screen_width: f64,
+    (screen_width, notch): (f64, Option<Notch>),
+    line: Option<LineSize>,
     theme: &Theme,
     window: &mut Window,
     cx: &mut App,
-) -> Plan {
+) -> Plans {
     let items: Vec<Measured> = trail
         .iter()
         .map(|entry| {
@@ -120,72 +128,127 @@ pub fn measured_plan(
         width_extra: settings.bar_width_extra,
         shows_more: settings.shows_more,
     };
-    plan(&items, &settings.bar_items, rules)
+    let saved = &settings.bar_items;
+    let made = |line: Option<LineSize>| match (notch, line) {
+        (Some(notch), line) => {
+            let sides = (notch.width, room.max_wing_width(notch.width));
+            plan_around(&items, saved, rules, sides, line)
+        }
+        (None, Some(line)) => plan_beside(&items, saved, rules, line),
+        (None, None) => plan(&items, saved, rules),
+    };
+    let bare = made(None);
+    Plans {
+        bare_width: bare.width,
+        with_line: line.map_or(bare, |line| made(Some(line))),
+    }
 }
 
-pub fn bar(
-    trail: &[TrailEntry],
-    plan: &Plan,
-    height: f64,
-    theme: &Theme,
-    cx: &mut Context<Island>,
-) -> AnyElement {
-    let item = |index: &usize, cx: &mut Context<Island>| {
-        let entry = &trail[*index];
-        let key = entry.key.clone();
-        draw(entry, theme)
-            .id(entry.key.clone())
-            .role(Role::Button)
-            .aria_label(entry.name.clone())
-            .cursor_pointer()
-            .on_click(cx.listener(move |island, _, window, cx| {
-                cx.stop_propagation();
-                island.trail_pressed(&key, window, cx);
-            }))
-    };
-    let side = |zone: &[usize], cx: &mut Context<Island>| {
-        let items: Vec<_> = zone.iter().map(|index| item(index, cx)).collect();
+pub struct Bar<'a> {
+    pub trail: &'a [TrailEntry],
+    pub plan: &'a Plan,
+    pub height: f64,
+    pub notch: Option<Notch>,
+    pub line: Option<AnyElement>,
+}
+
+impl Bar<'_> {
+    fn side(&self, zone: &[usize], theme: &Theme, cx: &mut Context<Island>) -> gpui::Div {
+        let item = |index: &usize| {
+            let entry = &self.trail[*index];
+            let key = entry.key.clone();
+            draw(entry, theme)
+                .id(entry.key.clone())
+                .role(Role::Button)
+                .aria_label(entry.name.clone())
+                .cursor_pointer()
+                .on_click(cx.listener(move |island, _, window, cx| {
+                    cx.stop_propagation();
+                    island.trail_pressed(&key, window, cx);
+                }))
+        };
         div()
             .flex()
             .flex_none()
             .items_center()
             .gap(px(GAP as f32))
-            .children(items)
-    };
-    let more = (!plan.more.is_empty()).then(|| {
-        div()
-            .id("more")
-            .role(Role::Label)
-            .aria_label(hidden_items(plan.more.len(), theme.lang))
-            .w(px(CHIP as f32))
-            .h(unit(20.0))
+            .children(zone.iter().map(item))
+    }
+
+    fn more(&self, theme: &Theme) -> Option<impl IntoElement + use<>> {
+        let count = self.plan.more.len();
+        (count > 0).then(|| {
+            div()
+                .id("more")
+                .role(Role::Label)
+                .aria_label(hidden_items(count, theme.lang))
+                .w(px(CHIP as f32))
+                .h(unit(20.0))
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .bg(theme.colors.hover)
+                .text_size(theme.text_size(Size::Xs))
+                .text_color(theme.colors.dim)
+                .child(format!("+{count}"))
+        })
+    }
+
+    pub fn draw(self, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
+        let (more, plan) = (self.more(theme), self.plan);
+        let (on_left, on_right) = if plan.chip_on_left {
+            (more, None)
+        } else {
+            (None, more)
+        };
+        let left = self.side(&plan.left, theme, cx).children(on_left);
+        let center = self.side(&plan.center, theme, cx);
+        let right = self.side(&plan.right, theme, cx).children(on_right);
+        let has_center = !plan.center.is_empty();
+        let row = div()
+            .w(px(plan.width as f32))
+            .h(px(self.height as f32))
+            .px(px(PADDING as f32))
             .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .bg(theme.colors.hover)
-            .text_size(theme.text_size(Size::Xs))
-            .text_color(theme.colors.dim)
-            .child(format!("+{}", plan.more.len()))
-    });
-    let (left, center) = (side(&plan.left, cx), side(&plan.center, cx));
-    let right = side(&plan.right, cx).children(more);
-    lettered(theme)
-        .w(px(plan.width as f32))
-        .h(px(height as f32))
-        .px(px(PADDING as f32))
-        .flex()
-        .items_center()
-        .justify_between()
-        .when(plan.is_empty(), |made| {
-            made.justify_center()
-                .child(Badge::new(BadgeKind::Dot).paint(Tone::Dim))
-        })
-        .when(!plan.is_empty(), |made| {
-            made.child(left)
-                .when(!plan.center.is_empty(), |made| made.child(center))
-                .child(right)
-        })
-        .into_any_element()
+            .items_center();
+        let is_beside = self.notch.is_none();
+        let (beside, below) = if is_beside {
+            (self.line, None)
+        } else {
+            (None, self.line)
+        };
+        let row = match beside {
+            Some(line) => row
+                .gap(px(GAP as f32))
+                .when(!plan.left.is_empty(), |made| made.child(left))
+                .child(div().flex().flex_none().w(px(plan.line as f32)).child(line))
+                .when(has_center, |made| made.child(center))
+                .when(!plan.right.is_empty() || !plan.more.is_empty(), |made| {
+                    made.child(right.ml_auto())
+                }),
+            None if plan.is_empty() && is_beside => row
+                .justify_center()
+                .child(Badge::new(BadgeKind::Dot).paint(Tone::Dim)),
+            None => row
+                .justify_between()
+                .child(left)
+                .when(has_center, |made| made.child(center))
+                .child(right),
+        };
+        lettered(theme)
+            .child(row)
+            .children(below.map(|line| {
+                div()
+                    .w(px(plan.width as f32))
+                    .h(px(NOTCH_DROP_HEIGHT as f32))
+                    .px(px(PADDING as f32))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(line)
+            }))
+            .into_any_element()
+    }
 }

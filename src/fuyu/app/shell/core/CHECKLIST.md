@@ -2,8 +2,8 @@
 
 对照的是旧版仓库 `E:/Projects/fuyu`。一共 **966** 条旧用例：网页侧 754 条（110 个文件），Rust 侧 212 条（36 个文件）。
 
-- 搬了 **489** 条，其中 1 条只搬了一部分，28 条是第二遍补上的，82 条是 M2 搬上的
-- 不搬或还没搬 **472** 条，包括别的里程碑、别的包、有意改掉的和新版不适用的
+- 搬了 **497** 条，其中 2 条只搬了一部分，28 条是第二遍补上的，82 条是 M2 搬上的，8 条是 M3 的文字主行
+- 不搬或还没搬 **464** 条，包括别的里程碑、别的包、有意改掉的和新版不适用的
 - 漏了 **5** 条，都归 `shell/native`
 - 没写目录的 `*.test.mjs` 都在旧版 `tests/unit/island/`，`*.rs` 都在旧版 `src/desktop/tauri/src/island/`
 - 数字由脚本数出来，每条旧用例只算一次；Rust 测试名都核对过存在，有两条在 `app/fuyu`。`shell/core` 和 `shell/ui` 的测试都跑过
@@ -37,6 +37,7 @@
 ### 只搬了一部分的
 
 - `island-window.test.mjs` 第 9 条：「Alt 加小键盘数字不换页」没搬。gpui 的按键只给键名，分不出主键盘和小键盘；要做得在 `shell/native` 里读扫描码
+- `notch-text.test.mjs` 第 3 条：「选了不显示的那一类哪里都不去」没搬。新版还没有按类选去向的设置
 
 ## 第二遍补上的
 
@@ -66,7 +67,7 @@
 - 点空白一层一层退（`open::blank::Layers`）：M1 的页没有里层可退
 - 悬停换页、滚轮换页、页头放不下时的「更多」、点「+N」看收起的条目：默认关着或要弹出面板，M2 接
 - Tab 换页：岛上 Tab 用来走到下一个控件，换页用方向键、`Alt`+数字、`Ctrl+Tab`
-- 250 毫秒合并、染色 30 秒一次、刘海两边自动撑宽：等用到它们的界面
+- 250 毫秒合并、染色 30 秒一次、按类选文字去哪（收进「+N」、常驻、露 4 秒、不显示）：等用到它们的界面
 
 ## 拿不准的
 
@@ -240,11 +241,12 @@
 - 6. a press on a button right after the hover open spends it, so a blank click… → `open::tests::blank::a_press_on_a_button_spends_the_hover_open`
 - 7. a right-click spends nothing and a reset drops a pending confirmation → `open::tests::blank::a_right_click_spends_nothing_and_a_reset_drops_a_pending_confirmation`
 
-#### `island-contributions.test.mjs`（12 条：搬 6，不搬 6）
+#### `island-contributions.test.mjs`（12 条：搬 7，不搬 5）
 
 - 1. a contribution is stored under its owner and id and removed with it → `arbiter::tests::slot::the_higher_lane_wins_and_then_the_users_order`；`Slot::put` 和 `Slot::clear`
 - 3. contributions of a switched-off owner do not count, and come back when it is… → `arbiter::tests::desk::stopping_a_plugin_clears_its_banners_but_not_its_count`；停掉的插件不算；再启动时由插件自己重发
 - 5. lines are ordered by priority, highest first → `arbiter::tests::slot::the_higher_lane_wins_and_then_the_users_order`
+- 6. line helpers pick what the bar shows, measures, reads out and leads to → `bar::tests::line::book::the_lane_goes_first_then_the_users_order_then_the_newest`、`bar::tests::line::room::a_line_widens_the_bar_by_its_longest_words_and_items_come_on_top`、`shell/ui::tests::line::a_line_is_read_out_with_its_name_and_the_host_hears_which_one_shows`、`shell/ui::tests::line::a_line_that_needs_you_decides_the_page_and_is_over_once_the_island_was_opened`；「让出」「一直在」两种标记取消
 - 9. the notch glow is the highest-priority one, whoever wrote it first → `arbiter::tests::slot::the_higher_lane_wins_and_then_the_users_order`
 - 11. an urgent popup claims default expansion until it clears → `pages::tests::start::the_start_page_follows_the_setting_and_an_urgent_page_wins`
 - 12. a notice that says how wide its text is reaches the bar width, and a new text… → `bar::tests::width::a_notice_widens_the_island_past_the_usual_cap_up_to_460px`；只搬了宽度；「换了文字算变化」由 `shell/ui` 每帧重算
@@ -318,6 +320,16 @@
 - 3. a single narrow last tab that fits on its own is never hidden behind a wider… → `pages::tests::header::a_narrow_last_tab_that_fits_is_never_hidden_behind_a_wider_more_button`
 - 4. very narrow width puts every tab into the overflow menu → `pages::tests::header::a_very_narrow_notch_wing_puts_every_tab_into_the_menu`
 - 5. overflow menu max height clamps inside short expanded panels and caps at the… → `pages::tests::header::the_overflow_menu_stays_inside_a_short_panel`
+
+#### `notch-text.test.mjs`（11 条：搬 7，不搬 4）
+
+- 3. an always-on row takes the first such line in priority order; hidden kinds go… → `bar::tests::line::book::the_lane_goes_first_then_the_users_order_then_the_newest`；只搬了一部分
+- 4. a flashing kind takes the row only while it is flashing → `bar::tests::line::book::a_line_leaves_by_itself_after_the_time_of_its_lane`
+- 6. a change is a new to-do or agent label, a new song for lyrics, or a line that… → `bar::tests::line::book::putting_the_same_line_again_changes_it_and_does_not_make_it_new`、`bar::tests::line::book::asking_for_the_very_same_line_again_does_not_give_it_more_time`
+- 7. an agent line that starts interjecting is a change, and calming down again is… → `bar::tests::line::book::a_line_that_starts_to_need_you_is_new_and_one_that_calms_down_is_not`
+- 9. changes that land together drop below the notch one after another instead of… → `bar::tests::line::book::lines_that_land_together_take_turns_instead_of_hiding_each_other`、`bar::tests::line::book::a_newer_line_waits_until_the_one_showing_has_had_its_four_seconds`
+- 10. an agent waiting for you stays below the notch until it is answered, letting… → `bar::tests::line::book::a_waiting_line_leaves_at_once_when_it_is_answered_or_the_island_is_opened`；等你处理的在最上面的车道，不再和别的轮流
+- 11. lines that are gone or not set to drop below the notch leave the queue → `bar::tests::line::book::a_line_taken_away_before_its_turn_never_shows`
 
 #### `page-arrows.test.mjs`（14 条：搬 12，不搬 2）
 
@@ -727,7 +739,6 @@
 | `notch-rim.test.mjs` | 9 | 刘海描边 | M4 |
 | `notch-ring.test.mjs` | 10 | 刘海光圈和切桌面的扫光 | M4 |
 | `notch-settings.test.mjs` | 10 | 刘海描边和光圈的设置 | M4 |
-| `notch-text.test.mjs` | 11 | 文字主行 `island.line`；旧设置的迁移归 `app/migrate` | M3 |
 | `notice-rim-pulse.test.mjs` | 9 | 来消息时边缘闪光 | 界面，里程碑没写，拿不准 |
 | `page-icon-value.test.mjs` | 7 | 设置里选页图标；读旧值归 `app/migrate` | M3 |
 | `page-switch.test.mjs` | 9 | 换页动画的画法和设置 | `shell/ui`，拿不准 |
@@ -792,11 +803,10 @@
 
 - 14. openIslandPageWithFocus opens the page, shows a hidden island, and takes…：先开页再拿键盘：归 `shell/ui`（`Island::open_at` 是这个次序，还没有测试）
 
-#### `island-contributions.test.mjs`（12 条：搬 6，不搬 6）
+#### `island-contributions.test.mjs`（12 条：搬 7，不搬 5）
 
 - 2. writing the same contributions again does not notify：同样内容再写不通知：归 kernel 或 `shell/ui`，见「拿不准」
 - 4. settle marks the table once：网页启动时的「已就绪」标记，不适用
-- 6. line helpers pick what the bar shows, measures, reads out and leads to：文字主行 `island.line`：M3
 - 7. the other kinds are folded into one view：网页的合并视图，不适用
 - 8. updating one contribution reuses unchanged style.vars and slot collections：React 对象复用，不适用
 - 10. an unchanged glow and playback keep their identity so the notch ring does not…：React 对象复用，不适用
@@ -828,6 +838,13 @@
 - 19. external resize tracker enters resizing mode only on rapid geometry…：网页的帧队列、IPC、storage 事件，不适用
 - 20. resolvePositionResetSettings prefers freshly stored settings over a stale…：React 旧闭包，不适用
 
+#### `notch-text.test.mjs`（11 条：搬 7，不搬 4）
+
+- 1. by default lasting text goes to the +N panel, while agent and meeting changes…：按类选去向：还没有这个设置，「+N」也点不开
+- 2. stored settings that still send agent and meeting text to +N are moved to the…：旧设置迁移：归 `app/migrate`
+- 5. reserved, dropped, always-on and unknown lines are left alone：`reserve`、`drop`、`always` 三种标记取消，不适用
+- 8. stored modes are read per kind, falling back to the panel for anything unknown…：按类选去向：还没有这个设置
+
 #### `page-arrows.test.mjs`（14 条：搬 12，不搬 2）
 
 - 8. page arrows and arrow keys are on unless switched off：设置默认值的读写：归 kernel（新默认值在 core 的 `settings.rs`）
@@ -852,11 +869,11 @@
 #### `packages/plugin-base/test/island-surface-guardrails.test.mjs`（4 条：搬 2，不搬 2）
 
 - 1. four-lane gating rejects privacy lane and requires permission plus user…：有意改：privacy 档和授权都取消
-- 4. line.segments, hoverCard.cover authorization, category, and independent hold…：主行分段 M3；悬停卡封面和「别收」开关 M2
+- 4. line.segments, hoverCard.cover authorization, category, and independent hold…：主行分段已搬到 `bar::tests::line::pieces`；悬停卡封面和「别收」开关 M2
 
 #### `packages/plugin-base/test/island-surface-interrupts.test.mjs`（6 条：搬 4，不搬 2）
 
-- 1. N6: setLine written during DND preserves drop and always for recovery after…：主行：M3
+- 1. N6: setLine written during DND preserves drop and always for recovery after…：有意改：勿扰只管打断，主行照常露；`drop` 和 `always` 取消
 - 6. protocol and INTERFACES mark builtinOnly island slots as deprecated in favor…：旧协议的弃用标记，不适用
 
 #### `packages/plugin-base/test/island-surface-interrupts-review.test.mjs`（7 条：搬 5，不搬 2）
@@ -892,7 +909,7 @@
 
 #### `tests/unit/plugin/island-surface-interrupt-bridge.test.mjs`（2 条：搬 1，不搬 1）
 
-- 1. N6 bridge: elevated drop/always line is suppressed during DND and recovers…：主行：M3
+- 1. N6 bridge: elevated drop/always line is suppressed during DND and recovers…：有意改：勿扰只管打断，主行照常露；`drop` 和 `always` 取消
 
 #### `tests/unit/plugin/island-surface-review-fixes.test.mjs`（5 条：搬 2，不搬 3）
 
