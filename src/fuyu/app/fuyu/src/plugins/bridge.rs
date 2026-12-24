@@ -9,7 +9,7 @@ use std::{
 use app_kernel::{Kernel, News};
 use app_render::{Event, Page};
 use app_shell_settings::{PAGE, SettingsPage};
-use app_shell_ui::{Deed, Host, Island, PageEntry};
+use app_shell_ui::{Deed, HeaderEntry, Host, Island, PageEntry};
 use app_system_base::blob::Blobs;
 use fuyu_api::{Point, Surface, UserAct};
 use fuyu_view::{Action, Node, Rows};
@@ -26,6 +26,7 @@ pub enum Msg {
     News(News),
     Told { at: At, event: Event },
     Seen { key: SharedString, seen: bool },
+    Headers { keys: Vec<SharedString> },
     Drawn { at: At, tree: Box<Node> },
     Rows { at: At, list: String, rows: Rows },
     Built { plugin: Arc<str>, failure: Option<String> },
@@ -195,6 +196,14 @@ impl Host for Bridge {
 
     fn banner_read(&self, plugin: &str, id: &str, read: bool, cx: &mut App) {
         self.mark_read(At::new(plugin, Point::Banner, id), read, cx);
+    }
+
+    fn header(&self, entry: &HeaderEntry, _: &mut Window, _: &mut App) -> AnyElement {
+        self.header_view(entry)
+    }
+
+    fn headers_seen(&self, keys: &[SharedString], _: &mut App) {
+        drop(self.inbox.unbounded_send(Msg::Headers { keys: keys.to_vec() }));
     }
 
     fn told(&self, deed: Deed, cx: &mut App) {

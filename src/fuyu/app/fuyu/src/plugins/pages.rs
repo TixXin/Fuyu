@@ -12,7 +12,7 @@ use gpui::{App, AppContext, Context, SharedString, Window};
 
 use super::pictures;
 use super::{
-    assets, convert,
+    assets, convert, headers,
     bridge::{At, Bridge, Msg},
 };
 
@@ -53,6 +53,7 @@ impl Bridge {
             Msg::Told { at, event } => self.heard(at, event, cx),
             Msg::Seen { key, seen } if key == PAGE => self.settings_seen(seen, window, cx),
             Msg::Seen { key, seen } => self.seen(&key, seen, cx),
+            Msg::Headers { keys } => self.headers_now(&keys, cx),
             Msg::Drawn { at, tree } => {
                 self.in_window(&at, window, cx, |window, cx| self.draw(&at, *tree, window, cx));
                 cx.notify();
@@ -139,7 +140,13 @@ impl Bridge {
     fn render(&self, at: At, cx: &mut App) {
         let Some(kernel) = self.kernel() else { return };
         let inbox = self.inbox.clone();
-        let (width, height) = self.popup_room(&at).unwrap_or_else(|| self.room.get());
+        let (mut width, mut height) = self.room.get();
+        if at.surface.point == Point::Header {
+            height = headers::ROW;
+        }
+        if let Some(popup) = self.popup_room(&at) {
+            (width, height) = popup;
+        }
         let frame = Frame { width, height, dark: true };
         cx.spawn(async move |_| {
             let answer = kernel.render(&at.plugin, at.surface.clone(), frame).await;
@@ -220,5 +227,6 @@ impl Bridge {
         let plugins = kernel.plugins();
         let pages = plugins.iter().flat_map(|plugin| self.entries(&kernel, plugin)).chain([page_entry(lang)]).collect();
         island.set_pages(pages, cx);
+        island.set_headers(headers::entries(&plugins), cx);
     }
 }
