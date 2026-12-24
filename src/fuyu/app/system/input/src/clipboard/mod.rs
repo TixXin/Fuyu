@@ -1,0 +1,476 @@
+mod board;
+mod capture;
+mod content;
+mod keeper;
+mod kept;
+mod loan;
+mod marks;
+mod payload;
+mod picture;
+mod save;
+mod service;
+mod write;
+
+#[cfg(windows)]
+mod win;
+#[cfg(windows)]
+pub use win::System;
+
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg(target_os = "macos")]
+pub use mac::System;
+
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError, Weak,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+use app_system_base::{
+    Error, Result,
+    blob::Blobs,
+    clock::Clock,
+    contract::Out,
+    flow::{Flow, hold},
+    poll::Poller,
+    subscription::Subscription,
+    trace::Tracer,
+};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use fuyu_system_input::clipboard::{
+    Borrow, Borrowed, Change, Content, Current, Data, Formats, INLINE_LIMIT, LOAN_MS, MAX_LOAN_MS,
+    Owner, Read, Watch, Write,
+};
+
+pub use board::{Access, Changed, Dialect, Items, Pasteboard, Session};
+pub use loan::Loan;
+pub use service::ClipboardService;
+
+use self::{
+    capture::{Poke, look},
+    content::Want,
+    keeper::{Job, png_of},
+    kept::{Kept, State},
+    loan::Loaned,
+};
+
+const EXPIRY_CHECK: Duration = Duration::from_secs(10);
+
+pub struct Gate {
+    last: u64,
+    last_seen: u64,
+    last_write: Option<(u64, String)>,
+    loan: Option<Loaned>,
+    loans: u64,
+    keeper: Option<mpsc::Sender<Job>>,
+}
+
+impl Gate {
+    fn writer_of(&self, version: u64) -> Option<String> {
+        self.last_write
+            .as_ref()
+            .filter(|(written, _)| *written == version)
+            .map(|(_, writer)| writer.clone())
+    }
+}
+
+#[derive(Default)]
+struct Expiry {
+    armed: bool,
+    task: Option<Subscription>,
+}
+
+pub struct Shared {
+    board: Arc<dyn Pasteboard>,
+    blobs: Blobs,
+    clock: Arc<dyn Clock>,
+    trace: Tracer,
+    poller: Poller,
+    kept: Mutex<Kept>,
+    gate: Mutex<Gate>,
+    expiry: Mutex<Expiry>,
+    quiet_until: Mutex<Option<Instant>>,
+    me: Weak<Shared>,
+}
+
+impl Shared {
+    fn is_quiet(&self) -> bool {
+        lock(&self.quiet_until).is_some_and(|until| Instant::now() < until)
+    }
+
+    fn expire_later(&self) {
+        let mut expiry = lock(&self.expiry);
+        if expiry.armed || lock(&self.kept).is_empty() {
+            return;
+        }
+        expiry.armed = true;
+        let me = self.me.clone();
+        expiry.task = Some(self.poller.add(EXPIRY_CHECK, move || {
+            let shared = me.upgrade()?;
+            let mut expiry = lock(&shared.expiry);
+            let mut kept = lock(&shared.kept);
+            kept.purge(shared.clock.wall_ms());
+            expiry.armed = !kept.is_empty();
+            expiry.armed.then_some(EXPIRY_CHECK)
+        }));
+    }
+}
+
+struct Running {
+    watching: Subscription,
+    pokes: mpsc::Sender<Poke>,
+    reader: thread::JoinHandle<()>,
+    keeper: thread::JoinHandle<()>,
+}
+
+#[derive(Default)]
+struct Listening {
+    holders: usize,
+    running: Option<Running>,
+}
+
+struct Lent {
+    owner: String,
+    loan: Loan,
+    _timer: Subscription,
+}
+
+struct Inner {
+    shared: Arc<Shared>,
+    listening: Mutex<Listening>,
+    lent: Mutex<HashMap<u64, Lent>>,
+    next: AtomicU64,
+}
+
+#[derive(Clone)]
+pub struct Clipboard {
+    inner: Arc<Inner>,
+}
+
+impl Clipboard {
+    pub fn new(
+        board: Arc<dyn Pasteboard>,
+        folder: PathBuf,
+        blobs: Blobs,
+        clock: Arc<dyn Clock>,
+        poller: Poller,
+        trace: Tracer,
+    ) -> Self {
+        let now = clock.wall_ms();
+        let kept = Kept::load(folder, now);
+        let mut last = kept.state().last.max(kept.last());
+        if last == 0 {
+            last = u64::try_from(now).unwrap_or(0);
+        }
+        let gate = Gate {
+            last,
+            last_seen: 0,
+            last_write: None,
+            loan: None,
+            loans: 0,
+            keeper: None,
+        };
+        let shared = Arc::new_cyclic(|me| Shared {
+            board,
+            blobs,
+            clock,
+            trace,
+            poller,
+            kept: Mutex::new(kept),
+            gate: Mutex::new(gate),
+            expiry: Mutex::default(),
+            quiet_until: Mutex::default(),
+            me: me.clone(),
+        });
+        shared.expire_later();
+        let inner = Inner {
+            shared,
+            listening: Mutex::default(),
+            lent: Mutex::default(),
+            next: AtomicU64::new(1),
+        };
+        Self {
+            inner: Arc::new(inner),
+        }
+    }
+
+    pub fn hush(&self, duration: Duration) {
+        let until = Instant::now() + duration;
+        let mut quiet = lock(&self.inner.shared.quiet_until);
+        *quiet = (*quiet).max(Some(until));
+    }
+
+    pub fn keep_listening(&self) -> Result<Subscription> {
+        let mut listening = lock(&self.inner.listening);
+        if listening.running.is_none() {
+            listening.running = Some(start(&self.inner.shared)?);
+        }
+        listening.holders += 1;
+        let inner = Arc::clone(&self.inner);
+        Ok(Subscription::new(move || {
+            let mut listening = lock(&inner.listening);
+            listening.holders -= 1;
+            if listening.holders == 0
+                && let Some(running) = listening.running.take()
+            {
+                stop(&inner.shared, running);
+            }
+        }))
+    }
+
+    pub fn watch(&self, owner: &str, watch: Watch, out: Out<Change>) -> Flow {
+        let clipboard = self.clone();
+        let owner = owner.to_owned();
+        hold(move || {
+            let held = clipboard.keep_listening()?;
+            let id = clipboard.inner.next.fetch_add(1, Ordering::SeqCst);
+            let keeper = lock(&clipboard.inner.shared.gate)
+                .keeper
+                .clone()
+                .ok_or_else(|| Error::failed("the clipboard is not being listened to"))?;
+            let join = Job::Join {
+                id,
+                owner,
+                after: watch.after,
+                out,
+            };
+            let _ = keeper.send(join);
+            Ok(Subscription::new(move || {
+                let _ = keeper.send(Job::Leave(id));
+                drop(keeper);
+                drop(held);
+            }))
+        })
+    }
+
+    pub fn read(&self, owner: &str, request: &Read) -> Result<Current> {
+        let shared = &self.inner.shared;
+        let seen = look(shared, Want::Only(&request.kinds))?;
+        let written_by = lock(&shared.gate).writer_of(seen.version);
+        let private = seen.private;
+        let text_data = |text: String| -> Result<Data> {
+            if private || text.len() <= INLINE_LIMIT {
+                return Ok(Data::Inline(text));
+            }
+            shared.blobs.put(owner, text.into_bytes()).map(Data::Blob)
+        };
+        let image_data = |png: Vec<u8>| -> Result<Data> {
+            if private {
+                return Ok(Data::Inline(STANDARD.encode(png)));
+            }
+            shared.blobs.put(owner, png).map(Data::Blob)
+        };
+        let content = Content {
+            text: seen.held.text.map(text_data).transpose()?,
+            html: seen.held.html.map(text_data).transpose()?,
+            image: seen
+                .held
+                .picture
+                .and_then(png_of)
+                .map(image_data)
+                .transpose()?,
+            files: seen.held.files,
+        };
+        Ok(Current {
+            kinds: seen.kinds,
+            private,
+            remote: seen.remote,
+            written_by,
+            program: seen.program,
+            content,
+        })
+    }
+
+    pub fn write(&self, writer: &str, request: Write) -> Result<()> {
+        write::write(&self.inner.shared, writer, request)
+    }
+
+    pub fn formats(&self) -> Result<Formats> {
+        let seen = look(&self.inner.shared, Want::Nothing)?;
+        Ok(Formats {
+            kinds: seen.kinds,
+            names: seen.names,
+            private: seen.private,
+        })
+    }
+
+    pub fn owner(&self) -> Result<Owner> {
+        let seen = look(&self.inner.shared, Want::Nothing)?;
+        Ok(Owner {
+            written_by: lock(&self.inner.shared.gate).writer_of(seen.version),
+            program: seen.program,
+        })
+    }
+
+    pub fn borrow(&self, owner: &str) -> Result<Loan> {
+        loan::borrow(&self.inner.shared, owner)
+    }
+
+    pub fn lend(&self, owner: &str, request: Borrow) -> Result<Borrowed> {
+        let limit = request.limit_ms.unwrap_or(LOAN_MS).clamp(1, MAX_LOAN_MS);
+        let loan = self.borrow(owner)?;
+        let number = self.inner.next.fetch_add(1, Ordering::SeqCst);
+        let mut lent = lock(&self.inner.lent);
+        let inner = Arc::downgrade(&self.inner);
+        let timer = self
+            .inner
+            .shared
+            .poller
+            .add(Duration::from_millis(limit.into()), move || {
+                let late = lock(&inner.upgrade()?.lent).remove(&number);
+                drop(late);
+                None
+            });
+        let entry = Lent {
+            owner: owner.to_owned(),
+            loan,
+            _timer: timer,
+        };
+        lent.insert(number, entry);
+        Ok(Borrowed { loan: number })
+    }
+
+    pub fn give_back(&self, owner: &str, loan: u64) -> Result<()> {
+        let held = {
+            let mut lent = lock(&self.inner.lent);
+            match lent.get(&loan) {
+                Some(held) if held.owner == owner => lent.remove(&loan),
+                _ => None,
+            }
+        };
+        let held = held.ok_or_else(|| Error::not_found("there is no such loan"))?;
+        held.loan.give_back()
+    }
+
+    pub fn release(&self, owner: &str) {
+        let gone: Vec<Lent> = {
+            let mut lent = lock(&self.inner.lent);
+            let ids: Vec<u64> = lent
+                .iter()
+                .filter(|(_, held)| held.owner == owner)
+                .map(|(id, _)| *id)
+                .collect();
+            ids.iter().filter_map(|id| lent.remove(id)).collect()
+        };
+        drop(gone);
+    }
+
+    #[cfg(test)]
+    fn settle(&self) {
+        let (done, wait) = mpsc::channel();
+        {
+            let listening = lock(&self.inner.listening);
+            let Some(running) = &listening.running else {
+                return;
+            };
+            let _ = running.pokes.send(Poke::Sync(done));
+        }
+        wait.recv_timeout(Duration::from_secs(10))
+            .expect("the clipboard threads answer");
+    }
+}
+
+fn start(shared: &Arc<Shared>) -> Result<Running> {
+    let spawn = |name: &str, work: Box<dyn FnOnce() + Send>| {
+        thread::Builder::new()
+            .name(name.into())
+            .spawn(work)
+            .map_err(|error| Error::failed(error.to_string()))
+    };
+    let (jobs, queue) = mpsc::channel();
+    let (pokes, asked) = mpsc::channel();
+    let theirs = Arc::clone(shared);
+    let keeper = spawn(
+        "fuyu-clipboard-keep",
+        Box::new(move || keeper::run(&theirs, queue)),
+    )?;
+    let theirs = Arc::clone(shared);
+    let reader = spawn(
+        "fuyu-clipboard",
+        Box::new(move || capture::run(&theirs, asked)),
+    )?;
+    let state = lock(&shared.kept).state();
+    let catching_up = {
+        let mut gate = lock(&shared.gate);
+        let current = shared.board.version();
+        let catching_up = state.listening && state.version != current;
+        gate.last_seen = if catching_up { state.version } else { current };
+        gate.keeper = Some(jobs);
+        catching_up
+    };
+    let changed = pokes.clone();
+    let watching = shared.board.watch(Arc::new(move || {
+        let _ = changed.send(Poke::Changed);
+    }));
+    let watching = match watching {
+        Ok(watching) => watching,
+        Err(error) => {
+            lock(&shared.gate).keeper = None;
+            let _ = pokes.send(Poke::Stop);
+            let _ = reader.join();
+            let _ = keeper.join();
+            return Err(error);
+        }
+    };
+    remember(shared, true);
+    let _ = pokes.send(if catching_up {
+        Poke::CatchUp
+    } else {
+        Poke::Changed
+    });
+    Ok(Running {
+        watching,
+        pokes,
+        reader,
+        keeper,
+    })
+}
+
+fn stop(shared: &Shared, running: Running) {
+    let Running {
+        watching,
+        pokes,
+        reader,
+        keeper,
+    } = running;
+    drop(watching);
+    let _ = pokes.send(Poke::Stop);
+    let own = thread::current().id();
+    if reader.thread().id() != own {
+        let _ = reader.join();
+    }
+    lock(&shared.gate).keeper = None;
+    if keeper.thread().id() != own {
+        let _ = keeper.join();
+        remember(shared, false);
+    }
+}
+
+fn remember(shared: &Shared, listening: bool) {
+    let (last, version) = {
+        let gate = lock(&shared.gate);
+        (gate.last, gate.last_seen)
+    };
+    let _ = lock(&shared.kept).remember(State {
+        last,
+        version,
+        listening,
+    });
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(all(test, windows))]
+#[path = "station/win.rs"]
+mod station;
+#[cfg(test)]
+mod tests;
