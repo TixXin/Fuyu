@@ -1,0 +1,286 @@
+use app_kit::{
+    Radius, Theme,
+    button::{Button, ButtonStyle},
+    empty::{Empty, EmptyKind},
+};
+use app_shell_core::board::{layout::Layout, plan::Plan};
+use gpui::{
+    Animation, AnimationExt, AnyElement, Bounds, Context, DispatchPhase, InteractiveElement,
+    IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, Render, Role,
+    StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px,
+    size,
+};
+
+use super::{Board, Spot, words::Word};
+use crate::{island::now, letters::lettered};
+
+pub(super) struct Drawn {
+    pub id: String,
+    pub index: usize,
+    pub left: f64,
+    pub top: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+pub(super) struct Scene {
+    pub layout: Layout,
+    pub cells: Vec<Drawn>,
+    pub slot: Option<Drawn>,
+    pub float: Option<Drawn>,
+    pub pages: usize,
+    pub free: Vec<(f64, f64)>,
+}
+
+impl Board {
+    pub(super) fn scene(&mut self, cx: &gpui::App) -> Scene {
+        let (length, time) = (self.length(cx), now(cx));
+        let (grid, margin) = (self.grid(), self.margin());
+        let scale = grid.scale;
+        if self.drawn_at != (scale, margin) {
+            self.drawn_at = (scale, margin);
+            self.spots.clear();
+            self.glides.stop();
+        }
+        let target = self.target();
+        let carry = self.hand.carry.as_ref();
+        let layout = match (target, carry) {
+            (Some(target), _) => target.layout,
+            (None, Some(carry)) => carry.lifted.rest.clone(),
+            (None, None) => self.layout.clone(),
+        };
+        let plan = Plan::of(&layout, grid);
+        let (mut cells, mut slot) = (Vec::new(), None);
+        let mut free: Vec<_> = grid.slots().collect();
+        let mut spots = std::collections::BTreeMap::new();
+        for index in plan.on_page(self.page) {
+            let id = layout.items[index].id.clone();
+            let frame = plan.frame(index);
+            free.retain(|(left, top)| {
+                let across = (frame.left..frame.left + frame.width).contains(left);
+                !(across && (frame.top..frame.top + frame.height).contains(top))
+            });
+            let spot = Spot {
+                page: self.page,
+                left: margin + frame.left * scale,
+                top: frame.top * scale,
+            };
+            let mut drawn = Drawn {
+                id: id.clone(),
+                index,
+                left: spot.left,
+                top: spot.top,
+                width: frame.width * scale,
+                height: frame.height * scale,
+            };
+            if self.hand.carried() == Some(&id) {
+                slot = Some(drawn);
+                continue;
+            }
+            let before = self
+                .spots
+                .get(&id)
+                .filter(|before| before.page == self.page);
+            if let Some(before) = before.filter(|before| **before != spot) {
+                let (x, y) = self.glides.offset(&id, length, time);
+                let away = (before.left + x - spot.left, before.top + y - spot.top);
+                self.glides.start(&id, away.0, away.1, time);
+            }
+            let (x, y) = self.glides.offset(&id, length, time);
+            drawn.left += x;
+            drawn.top += y;
+            spots.insert(id, spot);
+            cells.push(drawn);
+        }
+        self.spots = spots;
+        let float = self
+            .float()
+            .zip(self.hand.carry.as_ref())
+            .map(|(spot, carry)| {
+                let cells = carry.lifted.item.size;
+                Drawn {
+                    id: carry.id.clone(),
+                    index: layout.index(&carry.id).unwrap_or(layout.items.len()),
+                    left: spot.left,
+                    top: spot.top,
+                    width: app_shell_core::board::size::length(cells.columns()) * scale,
+                    height: app_shell_core::board::size::length(cells.rows()) * scale,
+                }
+            });
+        Scene {
+            pages: plan.pages().max(self.page + 1),
+            layout,
+            cells,
+            slot,
+            float,
+            free,
+        }
+    }
+
+    fn eyes(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let board = cx.entity().downgrade();
+        let measured = board.clone();
+        canvas(
+            move |bounds: Bounds<gpui::Pixels>, _, cx| {
+                drop(measured.update(cx, |board, _| board.origin = bounds.origin));
+            },
+            move |_, (), window, _| {
+                let moving = board.clone();
+                window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture {
+                        drop(moving.update(cx, |board, cx| board.pointer_moved(event, cx)));
+                    }
+                });
+                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
+                        drop(board.update(cx, |board, cx| board.let_go(cx)));
+                    }
+                });
+            },
+        )
+        .absolute()
+        .size_full()
+    }
+
+    fn empty(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let can_add = !self.kinds.is_empty();
+        let hint = if can_add {
+            Word::EmptyHint
+        } else {
+            Word::NoneHint
+        };
+        let title = Word::Empty.text(theme.lang);
+        let mut empty = Empty::new("empty", EmptyKind::Nothing, title).hint(hint.text(theme.lang));
+        if can_add && !self.is_editing {
+            let board = cx.entity().downgrade();
+            let add = Button::new("add-first", Word::Add.text(theme.lang))
+                .style(ButtonStyle::Primary)
+                .icon("plus")
+                .on_press(move |window, cx| {
+                    drop(board.update(cx, |board, cx| {
+                        let (wide, tall) = (board.room.width as f32, board.room.height as f32);
+                        let middle = board.origin + point(px(wide / 2.0), px(tall / 2.0));
+                        let place = Bounds::new(middle, size(px(1.0), px(1.0)));
+                        board.open_adding(place, window, cx);
+                    }));
+                });
+            empty = empty.action(add);
+        }
+        div()
+            .w_full()
+            .h(px((self.room.height - self.below()).max(0.0) as f32))
+            .flex()
+            .items_center()
+            .justify_center()
+            .overflow_hidden()
+            .child(empty)
+            .into_any_element()
+    }
+
+    fn slots(&self, free: &[(f64, f64)], theme: &Theme) -> Vec<AnyElement> {
+        let (grid, margin) = (self.grid(), self.margin());
+        let side = (app_shell_core::board::size::CELL * grid.scale) as f32;
+        let slot = |&(left, top): &(f64, f64)| {
+            div()
+                .absolute()
+                .left(px((margin + left * grid.scale) as f32))
+                .top(px((top * grid.scale) as f32))
+                .size(px(side))
+                .rounded(theme.radius(Radius::Large))
+                .border_1()
+                .border_dashed()
+                .border_color(theme.colors.line)
+                .into_any_element()
+        };
+        free.iter().map(slot).collect()
+    }
+}
+
+impl Render for Board {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::of(cx);
+        let lang = theme.lang;
+        let scene = self.scene(cx);
+        if self.glides.settle(self.length(cx), now(cx)) {
+            window.request_animation_frame();
+        }
+        let is_empty = self.layout.items.is_empty();
+        let is_walked = self.focus.is_focused(window) && window.last_input_was_keyboard();
+        let slots = if self.is_editing && !is_empty {
+            self.slots(&scene.free, &theme)
+        } else {
+            Vec::new()
+        };
+        let slot = scene.slot.as_ref().map(|slot| {
+            super::cell::placed(slot)
+                .rounded(theme.radius(Radius::Large))
+                .border_2()
+                .border_dashed()
+                .border_color(theme.colors.accent)
+                .bg(theme.wash(app_kit::Tone::Accent))
+        });
+        let cells: Vec<_> = scene
+            .cells
+            .iter()
+            .map(|drawn| self.cell(drawn, &scene, is_walked, &theme, window, cx))
+            .collect();
+        let float = scene
+            .float
+            .as_ref()
+            .map(|drawn| self.cell(drawn, &scene, is_walked, &theme, window, cx));
+        let fade = Animation::new(theme.motion.base).with_easing(gpui::ease_out_quint());
+        let page = div()
+            .id("widgets")
+            .role(Role::List)
+            .aria_label(Word::Board.text(lang))
+            .absolute()
+            .size_full()
+            .children(cells)
+            .with_animation(("page", self.turned), fade, |page, share| {
+                page.opacity(share)
+            });
+        let is_plain = is_walked && !self.is_editing;
+        lettered(&theme)
+            .id("board")
+            .role(Role::Group)
+            .aria_label(Word::Board.text(lang))
+            .when(self.is_editing, |made| {
+                made.aria_description(Word::Keys.text(lang))
+            })
+            .track_focus(&self.focus)
+            .tab_index(0)
+            .relative()
+            .w(px(self.room.width as f32))
+            .h(px(self.room.height as f32))
+            .on_key_down(cx.listener(Self::key_down))
+            .on_scroll(cx.listener(Self::scrolled))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|board, event: &gpui::MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    let place = Bounds::new(event.position, size(px(1.0), px(1.0)));
+                    board.open_menu(None, place, window, cx);
+                }),
+            )
+            .child(self.eyes(cx))
+            .children(slots)
+            .children(slot)
+            .map(|made| {
+                if is_empty {
+                    made.child(self.empty(&theme, cx))
+                } else {
+                    made.child(page)
+                }
+            })
+            .children(float)
+            .children(self.bar(&scene, &theme, cx))
+            .when(is_plain, |made| {
+                let ring = div()
+                    .absolute()
+                    .size_full()
+                    .rounded(theme.radius(Radius::Large));
+                made.child(ring.border_2().border_color(theme.colors.focus))
+            })
+            .child(self.menu.clone())
+    }
+}

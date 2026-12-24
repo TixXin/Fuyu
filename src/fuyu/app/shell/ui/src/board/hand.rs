@@ -1,0 +1,240 @@
+use std::time::Duration;
+
+use app_shell_core::{
+    board::{
+        HOLD_MS, SLOP,
+        edge::{EdgeFlip, Seen},
+        target::{Lifted, Spot as Aim, Target, lift},
+    },
+    pages::layout::Step,
+};
+use gpui::{Context, MouseButton, MouseMoveEvent, Pixels, Point, Task};
+
+use super::{Board, Spot};
+use crate::island::now;
+
+const REACH: f64 = 48.0;
+
+struct Press {
+    id: String,
+    at: (f64, f64),
+    grip: (f64, f64),
+    hold: Option<Task<()>>,
+}
+
+pub(super) struct Carry {
+    pub id: String,
+    pub lifted: Lifted,
+    pub pointer: (f64, f64),
+    grip: (f64, f64),
+    aim: Option<Aim>,
+    pub flip: EdgeFlip,
+    turning: Option<Task<()>>,
+}
+
+#[derive(Default)]
+pub(super) struct Hand {
+    press: Option<Press>,
+    pub carry: Option<Carry>,
+}
+
+impl Hand {
+    pub fn carried(&self) -> Option<&str> {
+        self.carry.as_ref().map(|carry| carry.id.as_str())
+    }
+}
+
+impl Board {
+    fn within(&self, at: Point<Pixels>) -> (f64, f64) {
+        let away = at - self.origin;
+        (f64::from(f32::from(away.x)), f64::from(f32::from(away.y)))
+    }
+
+    pub(super) fn margin(&self) -> f64 {
+        let grid = self.grid();
+        ((self.room.width - grid.width() * grid.scale) / 2.0).max(0.0)
+    }
+
+    pub(super) fn grab(&mut self, id: &str, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let at = self.within(at);
+        let Some(spot) = self.spots.get(id) else {
+            return;
+        };
+        let grip = (at.0 - spot.left, at.1 - spot.top);
+        let hold = (!self.is_editing).then(|| {
+            cx.spawn(async move |board, cx| {
+                let wait = Duration::from_secs_f64(HOLD_MS / 1000.0);
+                cx.background_executor().timer(wait).await;
+                drop(board.update(cx, |board, cx| board.held(cx)));
+            })
+        });
+        if self.is_editing {
+            self.at = Some(id.to_owned());
+            cx.notify();
+        }
+        self.hand.press = Some(Press {
+            id: id.to_owned(),
+            at,
+            grip,
+            hold,
+        });
+    }
+
+    fn held(&mut self, cx: &mut Context<Self>) {
+        let Some(press) = self.hand.press.take() else {
+            return;
+        };
+        self.edit(true, cx);
+        self.pick_up(press.id, press.grip, press.at, cx);
+    }
+
+    fn pick_up(
+        &mut self,
+        id: String,
+        grip: (f64, f64),
+        pointer: (f64, f64),
+        cx: &mut Context<Self>,
+    ) {
+        let Some(lifted) = lift(&self.layout, &id) else {
+            return;
+        };
+        self.at = Some(id.clone());
+        self.hand.carry = Some(Carry {
+            id,
+            lifted,
+            pointer,
+            grip,
+            aim: None,
+            flip: EdgeFlip::default(),
+            turning: None,
+        });
+        self.carry_on(cx);
+    }
+
+    pub(super) fn pointer_moved(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let pointer = self.within(event.position);
+        let is_down = event.pressed_button == Some(MouseButton::Left);
+        if let Some(carry) = &mut self.hand.carry {
+            if !is_down {
+                return self.cancel(cx);
+            }
+            carry.pointer = pointer;
+            return self.carry_on(cx);
+        }
+        let Some(press) = &self.hand.press else {
+            return;
+        };
+        let far = (pointer.0 - press.at.0).hypot(pointer.1 - press.at.1) > SLOP;
+        if !is_down || far && press.hold.is_some() {
+            self.hand.press = None;
+        } else if far && let Some(press) = self.hand.press.take() {
+            self.pick_up(press.id, press.grip, pointer, cx);
+        }
+    }
+
+    pub(super) fn let_go(&mut self, cx: &mut Context<Self>) {
+        if let Some(press) = self.hand.press.take() {
+            if self.is_editing {
+                self.next_size(&press.id, cx);
+            }
+            return;
+        }
+        let float = self.float();
+        let target = self.target();
+        let Some(carry) = self.hand.carry.take() else {
+            return;
+        };
+        if let Some(spot) = float {
+            self.spots.insert(carry.id.clone(), spot);
+        }
+        let to = target.map(Target::settled);
+        let has_moved = to.as_ref().is_some_and(|to| *to != self.layout);
+        self.moved(&carry.id, to.filter(|_| has_moved), cx);
+        if !has_moved {
+            self.settle(cx);
+        }
+    }
+
+    pub(super) fn cancel(&mut self, cx: &mut Context<Self>) {
+        let float = self.float();
+        let Some(carry) = self.hand.carry.take() else {
+            return;
+        };
+        if let Some(spot) = float {
+            self.spots.insert(carry.id.clone(), spot);
+        }
+        self.stand(self.layout.index(&carry.id), cx);
+    }
+
+    fn carry_on(&mut self, cx: &mut Context<Self>) {
+        let (grid, page, room, margin) = (self.grid(), self.page, self.room, self.margin());
+        let height = grid.height() * grid.scale;
+        let Some(carry) = &mut self.hand.carry else {
+            return;
+        };
+        let size = carry.lifted.item.size;
+        let (x, y) = carry.pointer;
+        let is_near = y >= -REACH && y <= height + REACH && x >= -REACH && x <= room.width + REACH;
+        let seen = Seen {
+            x,
+            width: room.width,
+            inside: is_near,
+            back: page > 0,
+            forward: page < carry.lifted.pages(grid),
+        };
+        let time = now(cx);
+        let turn = carry.flip.feed(seen, time);
+        let page = match turn {
+            Some(Step::Back) => page - 1,
+            Some(Step::Forward) => page + 1,
+            None => page,
+        };
+        if is_near {
+            let middle = |cells: usize| app_shell_core::board::size::length(cells) / 2.0;
+            let left = (x - carry.grip.0 - margin) / grid.scale + middle(size.columns());
+            let top = (y - carry.grip.1) / grid.scale + middle(size.rows());
+            carry.aim = Some(Aim::Board {
+                x: page as f64 * grid.page_step() + left.clamp(0.0, grid.width() - 1.0),
+                y: top.clamp(0.0, grid.height() - 1.0),
+            });
+        }
+        carry.turning = carry.flip.wait(time).map(|wait| {
+            cx.spawn(async move |board, cx| {
+                let wait = Duration::from_secs_f64(wait.max(1.0) / 1000.0);
+                cx.background_executor().timer(wait).await;
+                drop(board.update(cx, |board, cx| board.carry_on(cx)));
+            })
+        });
+        if page != self.page {
+            self.show_page(page);
+        }
+        self.settle(cx);
+    }
+
+    pub(super) fn carry_to(&mut self, page: usize, cx: &mut Context<Self>) {
+        let grid = self.grid();
+        let Some(carry) = &mut self.hand.carry else {
+            return;
+        };
+        if page == self.page || page > carry.lifted.pages(grid) {
+            return;
+        }
+        carry.flip = EdgeFlip::default();
+        self.show_page(page);
+        self.carry_on(cx);
+    }
+
+    pub(super) fn target(&self) -> Option<Target> {
+        let carry = self.hand.carry.as_ref()?;
+        Some(carry.lifted.aim(carry.aim?, self.grid()))
+    }
+
+    pub(super) fn float(&self) -> Option<Spot> {
+        let carry = self.hand.carry.as_ref()?;
+        Some(Spot {
+            page: self.page,
+            left: carry.pointer.0 - carry.grip.0,
+            top: carry.pointer.1 - carry.grip.1,
+        })
+    }
+}

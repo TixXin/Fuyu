@@ -1,0 +1,170 @@
+use app_kit::{Lang, Theme};
+use gpui::TestAppContext;
+
+use super::{bench, kind};
+use crate::board::{BoardDeed, words::Word};
+
+const THREE: &[(&str, &str)] = &[("a", "m"), ("b", "m"), ("c", "m")];
+
+#[gpui::test]
+fn everything_the_mouse_does_can_be_done_from_the_keyboard(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    bench.edit();
+    assert_eq!(bench.here().as_deref(), Some("a"));
+    bench.keys("down");
+    assert_eq!(bench.here().as_deref(), Some("b"));
+    bench.keys("alt-left");
+    assert_eq!(
+        (bench.order(), bench.here()),
+        ("bac".into(), Some("b".into()))
+    );
+    bench.keys("space");
+    assert_eq!(bench.sizes(), "lmm");
+    bench.keys("delete");
+    assert_eq!(
+        (bench.order(), bench.here()),
+        ("ac".into(), Some("a".into()))
+    );
+    bench.keys("ctrl-z");
+    assert_eq!(bench.order(), "bac");
+    bench.keys("ctrl-z ctrl-z ctrl-z");
+    assert_eq!((bench.order(), bench.sizes()), ("abc".into(), "mmm".into()));
+    bench.keys("escape");
+    assert!(!bench.ask(|board, _| board.is_editing()));
+}
+
+#[gpui::test]
+fn a_widget_is_sent_to_a_page_of_its_own_and_back_from_the_keyboard(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    bench.edit();
+    bench.keys("alt-pagedown");
+    assert_eq!((bench.page(), bench.order()), (1, "bca".into()));
+    bench.keys("alt-pageup");
+    assert_eq!(bench.page(), 0);
+    assert_eq!(bench.ask(|board, _| board.pages()), 1);
+}
+
+#[gpui::test]
+fn enter_opens_the_menu_of_the_widget_the_arrows_are_on(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    bench.edit();
+    bench.keys("right enter");
+    assert!(bench.shows("Remove") && bench.shows("2×2"));
+    bench.press("2×2");
+    assert_eq!(bench.sizes(), "mml");
+}
+
+#[gpui::test]
+fn every_change_is_handed_out_to_be_saved(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    bench.edit();
+    bench.keys("space delete ctrl-z");
+    let saved = bench.saved();
+    assert_eq!(saved.len(), 3);
+    let last = bench.ask(|board, _| board.layout().clone());
+    assert_eq!(saved.last(), Some(&last));
+}
+
+#[gpui::test]
+fn the_same_widget_can_be_added_again(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, &[("a", "s")]);
+    bench.edit();
+    bench.press("Add widget");
+    bench.press("The a");
+    assert_eq!((bench.order(), bench.sizes()), ("aa".into(), "sm".into()));
+    let ids = bench.ask(|board, _| {
+        let items = board.layout().items.iter();
+        items.map(|item| item.id.clone()).collect::<Vec<_>>()
+    });
+    assert_eq!(ids, ["1", "2"]);
+    assert_eq!(bench.here().as_deref(), Some("a"));
+}
+
+#[gpui::test]
+fn the_buttons_on_a_widget_move_resize_and_remove_it(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    bench.edit();
+    bench.press("Move later: The a");
+    assert_eq!(bench.order(), "bac");
+    bench.press("Size: The a");
+    assert_eq!(bench.sizes(), "mlm");
+    bench.press("Remove: The b");
+    assert_eq!(bench.order(), "ac");
+    assert!(bench.shows("Removed The b"));
+    bench.press("Undo");
+    assert_eq!(bench.order(), "bac");
+}
+
+#[gpui::test]
+fn a_widget_with_one_size_stays_at_it(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, &[("a", "m")]);
+    bench.ask(|board, cx| board.set_kinds(vec![kind("a", &["m"])], cx));
+    bench.edit();
+    bench.keys("space");
+    assert_eq!(bench.sizes(), "m");
+    assert!(bench.saved().is_empty());
+}
+
+#[gpui::test]
+fn the_grid_keeps_its_columns_while_being_edited(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    let before = bench.ask(|board, _| board.grid());
+    bench.edit();
+    let after = bench.ask(|board, _| board.grid());
+    assert_eq!((after.columns, after.rows), (before.columns, before.rows));
+    assert!(after.scale < before.scale);
+}
+
+#[gpui::test]
+fn leaving_the_window_or_hiding_the_board_ends_the_editing(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    bench.edit();
+    bench.deeds();
+    bench.ask(|board, cx| board.set_shown(false, cx));
+    assert!(bench.deeds().contains(&BoardDeed::Editing(false)));
+    bench.ask(|board, cx| board.edit(true, cx));
+    assert!(!bench.ask(|board, _| board.is_editing()));
+    bench.ask(|board, cx| board.set_shown(true, cx));
+    bench.cx.update(|window, _| window.activate_window());
+    bench.edit();
+    bench.cx.deactivate_window();
+    bench.redraw();
+    assert!(!bench.ask(|board, _| board.is_editing()));
+}
+
+#[gpui::test]
+fn the_settings_of_one_copy_are_asked_for_by_its_id(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, &[("a", "m"), ("a", "m")]);
+    let able = super::WidgetKind {
+        settings: true,
+        ..kind("a", &["m"])
+    };
+    bench.ask(|board, cx| board.set_kinds(vec![able], cx));
+    bench.edit();
+    bench.keys("down enter");
+    bench.press("Widget settings");
+    assert!(
+        bench
+            .deeds()
+            .contains(&BoardDeed::Settings { id: "2".into() })
+    );
+}
+
+#[gpui::test]
+fn an_empty_board_being_edited_has_one_way_to_add_and_no_word_on_dragging(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, &[]);
+    bench.edit();
+    let adding = bench
+        .labels()
+        .iter()
+        .filter(|label| *label == "Add widget")
+        .count();
+    assert_eq!(adding, 1);
+    let hint = Word::EditHint.text(Lang::En);
+    let theme = bench.cx.update(|_, cx| Theme::of(cx));
+    let said = bench.ask(move |board, cx| {
+        let scene = board.scene(cx);
+        board.status(&scene, &theme)
+    });
+    assert_ne!(said.as_ref(), hint);
+}

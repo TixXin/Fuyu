@@ -1,0 +1,52 @@
+use app_kit::icon::IconSource;
+use app_shell_core::board::{layout::Layout, size::WidgetSize};
+use gpui::{AnyElement, App, SharedString, Size, Window};
+
+use crate::host::Standing;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct WidgetKind {
+    pub plugin: SharedString,
+    pub widget: SharedString,
+    pub title: SharedString,
+    pub maker: SharedString,
+    pub icon: IconSource,
+    pub sizes: Vec<WidgetSize>,
+    pub standing: Standing,
+    pub settings: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Piece {
+    pub id: SharedString,
+    pub plugin: SharedString,
+    pub widget: SharedString,
+    pub widget_size: WidgetSize,
+    pub room: Size<f32>,
+    pub scale: f32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum BoardDeed {
+    Changed(Layout),
+    Showing(Vec<Piece>),
+    Editing(bool),
+    Retry { plugin: SharedString },
+    Settings { id: SharedString },
+}
+
+pub trait BoardHost {
+    fn widget(&self, piece: &Piece, window: &mut Window, cx: &mut App) -> AnyElement;
+
+    fn told(&self, _deed: BoardDeed, _cx: &mut App) {}
+}
+
+impl WidgetKind {
+    pub fn offered(&self) -> &[WidgetSize] {
+        if self.sizes.is_empty() {
+            &WidgetSize::ALL
+        } else {
+            &self.sizes
+        }
+    }
+}
