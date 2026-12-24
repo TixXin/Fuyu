@@ -1,11 +1,13 @@
 mod body;
 mod client;
+mod guard;
 mod proxy;
 mod receive;
 mod service;
 
 pub use body::{DataFolder, Sources};
 pub use client::Net;
+pub use guard::Reach;
 pub use proxy::{OsProxy, PacSource, ProxySettings, SystemSource};
 pub use service::NetService;
 

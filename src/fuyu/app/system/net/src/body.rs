@@ -5,7 +5,7 @@ use std::{
     sync::Arc,
 };
 
-use app_system_base::{Error, Result, path::from_slash};
+use app_system_base::{Error, Result, files, path::from_slash};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use fuyu_system_net::net::{MAX_BODY, Part};
 
@@ -44,7 +44,11 @@ impl Sources for DataFolder {
                 "a request body may only read the plugin's own data folder",
             ));
         }
-        let full = (self.0)(owner).join(relative);
+        let root = (self.0)(owner);
+        if !root.is_dir() {
+            return Err(Error::not_found(format!("{path} does not exist")));
+        }
+        let full = files::within(&root, &relative)?;
         let failed = |error: std::io::Error| match error.kind() {
             std::io::ErrorKind::NotFound => Error::not_found(format!("{path} does not exist")),
             _ => Error::failed(format!("{path}: {error}")),

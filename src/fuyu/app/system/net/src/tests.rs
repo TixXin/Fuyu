@@ -95,7 +95,12 @@ fn reply(socket: &mut TcpStream, status: &str, headers: &str, body: &[u8]) {
 fn net(dir: &TestDir) -> Net {
     let root = dir.path().to_owned();
     let sources = Arc::new(DataFolder(Arc::new(move |owner: &str| root.join(owner))));
-    Net::with_system("fuyu-test", sources, Arc::new(Untouched))
+    let net = Net::with_system("fuyu-test", sources, Arc::new(Untouched));
+    net.set_reach(Reach {
+        local: Arc::new(|_| true),
+        ..Reach::default()
+    });
+    net
 }
 
 fn get(url: String) -> Request {
@@ -417,7 +422,7 @@ fn the_proxy_is_used_for_the_outside_and_skipped_for_this_machine() {
 
 #[test]
 fn the_contract_streams_pieces_as_json() {
-    use fuyu_api::{Caller, Contract, Parts};
+    use fuyu_system_base::{Caller, Contract, Parts};
     use fuyu_system_net::net::NetV1;
 
     let dir = TestDir::new("net-wire");
@@ -455,4 +460,168 @@ fn the_contract_streams_pieces_as_json() {
             r#"{"type":"end","bytes":3}"#.to_owned()
         ]
     );
+}
+
+fn counted(status: &'static str, headers: String) -> (String, Arc<Mutex<Vec<String>>>) {
+    let heads = Arc::new(Mutex::new(Vec::new()));
+    let keep = Arc::clone(&heads);
+    let address = serve(move |seen, socket| {
+        keep.lock().unwrap().push(seen.head);
+        reply(socket, status, &headers, b"ok");
+    });
+    (address, heads)
+}
+
+fn port_of(address: &str) -> u16 {
+    address.rsplit_once(':').unwrap().1.parse().unwrap()
+}
+
+#[test]
+fn this_computer_and_the_local_network_are_refused_unless_granted() {
+    let dir = TestDir::new("net-local");
+    let net = net(&dir);
+    net.set_reach(Reach::default());
+    let (server, heads) = counted("200 OK", String::new());
+    let port = port_of(&server);
+    for host in [
+        "127.0.0.1",
+        "localhost",
+        "localhost.",
+        "app.localhost",
+        "2130706433",
+        "0.0.0.0",
+        "[::1]",
+        "[::ffff:127.0.0.1]",
+        "10.0.0.1",
+        "192.168.1.1",
+        "169.254.169.254",
+        "nas",
+        "printer.local",
+    ] {
+        let (result, chunks) = ask(&net, get(format!("http://{host}:{port}/")));
+        assert_eq!(result.unwrap_err().code, Code::Invalid, "{host}");
+        assert!(chunks.is_empty(), "{host}");
+    }
+    assert!(heads.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_public_address_still_goes_through_a_local_proxy() {
+    let dir = TestDir::new("net-proxy-local");
+    let net = net(&dir);
+    net.set_reach(Reach::default());
+    let (proxy, heads) = counted("200 OK", String::new());
+    net.set_proxy(ProxySettings::Manual {
+        url: proxy.replace("127.0.0.1", "localhost"),
+        bypass: String::new(),
+    });
+    ask(&net, get("http://198.51.100.7/a".into())).0.unwrap();
+    assert_eq!(heads.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn every_redirect_is_judged_again() {
+    let dir = TestDir::new("net-redirect-own");
+    let net = net(&dir);
+    let (inside, reached) = counted("200 OK", String::new());
+    let (outside, _) = counted("302 Found", format!("Location: {inside}/private\r\n"));
+    let own = port_of(&inside);
+    net.set_reach(Reach {
+        local: Arc::new(|_| true),
+        own_ports: Arc::new(move || vec![own]),
+    });
+    for url in [format!("{inside}/private"), format!("{outside}/start")] {
+        let (result, _) = ask(&net, get(url));
+        assert_eq!(result.unwrap_err().code, Code::Invalid);
+    }
+    assert!(reached.lock().unwrap().is_empty());
+}
+
+#[test]
+fn redirects_are_followed_without_carrying_secrets_elsewhere() {
+    let dir = TestDir::new("net-redirect");
+    let net = net(&dir);
+    let (other, there) = counted("200 OK", String::new());
+    let (first, here) = counted("303 See Other", format!("Location: {other}/done\r\n"));
+    let mut request = get(format!("{first}/start"));
+    request.method = "POST".into();
+    request.headers = vec![
+        ("Authorization".into(), "Bearer t".into()),
+        ("X-Kept".into(), "1".into()),
+    ];
+    request.body = vec![Part::Text {
+        text: "payload".into(),
+    }];
+    let (result, chunks) = ask(&net, request);
+    result.unwrap();
+    assert!(matches!(&chunks[0], Chunk::Head { url, .. } if url == &format!("{other}/done")));
+    assert!(here.lock().unwrap()[0].contains("authorization: bearer t"));
+    let arrived = there.lock().unwrap()[0].clone();
+    assert!(arrived.starts_with("get /done"), "{arrived}");
+    assert!(arrived.contains("x-kept: 1") && !arrived.contains("authorization"));
+
+    let turns = Arc::new(Mutex::new(Vec::new()));
+    let keep = Arc::clone(&turns);
+    let same = serve(move |seen, socket| {
+        let again = seen.head.starts_with("put /a ");
+        keep.lock().unwrap().push((seen.head, seen.body));
+        if again {
+            reply(socket, "307 Temporary Redirect", "Location: /b\r\n", b"");
+        } else {
+            reply(socket, "200 OK", "", b"");
+        }
+    });
+    let mut request = get(format!("{same}/a"));
+    request.method = "PUT".into();
+    request.headers = vec![("Authorization".into(), "Bearer t".into())];
+    request.body = vec![Part::Text {
+        text: "payload".into(),
+    }];
+    ask(&net, request).0.unwrap();
+    let turns = turns.lock().unwrap();
+    assert!(turns[1].0.starts_with("put /b ") && turns[1].0.contains("authorization: bearer t"));
+    assert_eq!(turns[1].1, b"payload");
+
+    let (looping, rounds) = counted("302 Found", "Location: /again\r\n".into());
+    let (result, _) = ask(&net, get(format!("{looping}/again")));
+    assert_eq!(result.unwrap_err().code, Code::Failed);
+    assert_eq!(rounds.lock().unwrap().len(), 11);
+}
+
+#[test]
+fn addresses_are_told_apart_by_where_they_lead() {
+    let local = [
+        "127.1.2.3",
+        "10.1.1.1",
+        "172.31.0.1",
+        "192.168.0.1",
+        "169.254.1.1",
+        "100.100.0.1",
+        "224.0.0.1",
+        "255.255.255.255",
+        "::",
+        "::1",
+        "fe80::1",
+        "fec0::1",
+        "fd12::1",
+        "ff02::1",
+        "::ffff:10.0.0.1",
+        "64:ff9b::7f00:1",
+        "2002:c0a8:101::1",
+    ];
+    for address in local {
+        assert!(guard::is_local(address.parse().unwrap()), "{address}");
+    }
+    let public = [
+        "1.1.1.1",
+        "172.32.0.1",
+        "100.128.0.1",
+        "198.18.0.5",
+        "2606:4700::1111",
+        "::ffff:1.1.1.1",
+        "2002:101:101::1",
+    ];
+    for address in public {
+        assert!(!guard::is_local(address.parse().unwrap()), "{address}");
+    }
 }

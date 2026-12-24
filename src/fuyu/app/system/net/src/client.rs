@@ -8,18 +8,21 @@ use std::{
 };
 
 use app_system_base::{Error, Result, oneshot};
+use bytes::Bytes;
 use fuyu_system_net::net::{Chunk, MAX_RUNNING, Request, Validators};
-use reqwest::{Method, Url, header};
+use reqwest::{Method, Proxy, Url, header, redirect};
 use tokio::{runtime::Runtime, task::AbortHandle, time::timeout};
 
 use crate::{
     body::{Sources, assemble},
+    guard::{self, Reach, Resolver},
     proxy::{Os, Proxies, ProxySettings, SystemSource},
     receive::Cutter,
 };
 
 const CONNECT: Duration = Duration::from_secs(15);
 const IDLE: Duration = Duration::from_secs(60);
+const MAX_REDIRECTS: usize = 10;
 
 struct Threads(Option<Runtime>);
 
@@ -31,7 +34,7 @@ impl Drop for Threads {
     }
 }
 
-type Clients = HashMap<(Duration, Option<String>), reqwest::Client>;
+type Clients = HashMap<(Duration, Option<String>, bool), reqwest::Client>;
 
 #[derive(Default)]
 struct Running {
@@ -42,6 +45,7 @@ struct Inner {
     agent: String,
     sources: Arc<dyn Sources>,
     proxies: Arc<Proxies>,
+    reach: Mutex<Reach>,
     clients: Mutex<Clients>,
     running: Mutex<Running>,
     threads: Mutex<Option<Threads>>,
@@ -80,6 +84,7 @@ impl Net {
             agent: agent.to_owned(),
             sources,
             proxies: Arc::new(Proxies::new(system)),
+            reach: Mutex::default(),
             clients: Mutex::default(),
             running: Mutex::default(),
             threads: Mutex::default(),
@@ -88,6 +93,10 @@ impl Net {
         Self {
             inner: Arc::new(inner),
         }
+    }
+
+    pub fn set_reach(&self, reach: Reach) {
+        *lock(&self.inner.reach) = reach;
     }
 
     pub fn set_proxy(&self, settings: ProxySettings) {
@@ -192,24 +201,116 @@ impl Net {
 }
 
 impl Inner {
-    fn client(&self, connect: Duration, via: Option<String>) -> Result<reqwest::Client> {
-        let key = (connect, via);
+    fn route(&self, owner: &str, url: &Url, connect: Duration) -> Result<reqwest::Client> {
+        let may_be_local = lock(&self.reach).clone().may_be_local(owner, url);
+        if !may_be_local {
+            guard::check(url)?;
+        }
+        let via = url
+            .host_str()
+            .zip(url.port_or_known_default())
+            .and_then(|(host, port)| self.proxies.choose(url.scheme(), host, port));
+        self.client(connect, via, may_be_local)
+    }
+
+    fn client(
+        &self,
+        connect: Duration,
+        via: Option<String>,
+        may_be_local: bool,
+    ) -> Result<reqwest::Client> {
+        let key = (connect, via, may_be_local);
         let mut clients = lock(&self.clients);
         if let Some(client) = clients.get(&key) {
             return Ok(client.clone());
         }
-        let proxies = Arc::clone(&self.proxies);
-        let client = reqwest::Client::builder()
+        let proxy = key
+            .1
+            .as_deref()
+            .and_then(|via| Url::parse(via).ok())
+            .and_then(|via| via.host_str().map(str::to_owned));
+        let builder = reqwest::Client::builder()
             .user_agent(&self.agent)
             .connect_timeout(connect)
-            .proxy(reqwest::Proxy::custom(move |url| {
-                proxies.choose(url.scheme(), url.host_str()?, url.port_or_known_default()?)
-            }))
-            .build()
-            .map_err(failure)?;
+            .redirect(redirect::Policy::none())
+            .dns_resolver(Arc::new(Resolver {
+                may_be_local,
+                proxy,
+            }));
+        let builder = match key.1.as_deref() {
+            Some(via) => builder.proxy(Proxy::all(via).map_err(failure)?),
+            None => builder.no_proxy(),
+        };
+        let client = builder.build().map_err(failure)?;
         clients.insert(key, client.clone());
         Ok(client)
     }
+}
+
+struct Outgoing {
+    method: Method,
+    url: Url,
+    headers: header::HeaderMap,
+    body: Bytes,
+}
+
+impl Outgoing {
+    fn follow(&mut self, status: u16, to: Url) {
+        let becomes_get = (status == 303 && self.method != Method::HEAD)
+            || (matches!(status, 301 | 302) && self.method == Method::POST);
+        if becomes_get {
+            self.method = Method::GET;
+            self.body = Bytes::new();
+            for name in [header::CONTENT_TYPE, header::CONTENT_LENGTH] {
+                self.headers.remove(name);
+            }
+        }
+        if to.origin() != self.url.origin() {
+            for name in [
+                header::AUTHORIZATION,
+                header::COOKIE,
+                header::HOST,
+                header::PROXY_AUTHORIZATION,
+            ] {
+                self.headers.remove(name);
+            }
+        }
+        self.url = to;
+    }
+}
+
+fn headers_of(request: &Request) -> Result<header::HeaderMap> {
+    let mut headers = header::HeaderMap::new();
+    let conditions = [
+        (header::IF_NONE_MATCH, &request.unless.etag),
+        (header::IF_MODIFIED_SINCE, &request.unless.last_modified),
+    ];
+    let conditions = conditions
+        .into_iter()
+        .filter_map(|(name, value)| Some((name.to_string(), value.clone()?)));
+    for (name, value) in request.headers.iter().cloned().chain(conditions) {
+        let invalid = || Error::invalid(format!("{name} is not a header that can be sent"));
+        headers.append(
+            header::HeaderName::from_bytes(name.as_bytes()).map_err(|_| invalid())?,
+            header::HeaderValue::from_bytes(value.as_bytes()).map_err(|_| invalid())?,
+        );
+    }
+    Ok(headers)
+}
+
+fn redirected(response: &reqwest::Response, from: &Url) -> Result<Option<Url>> {
+    if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+        return Ok(None);
+    }
+    let Some(location) = response.headers().get(header::LOCATION) else {
+        return Ok(None);
+    };
+    std::str::from_utf8(location.as_bytes())
+        .ok()
+        .and_then(|location| from.join(location).ok())
+        .filter(|to| matches!(to.scheme(), "http" | "https"))
+        .map(Some)
+        .ok_or_else(|| Error::failed("the server redirected to something that is not an address"))
 }
 
 async fn run(
@@ -229,38 +330,47 @@ async fn run(
     let total = request.total_timeout_ms;
 
     let work = async {
+        let headers = headers_of(&request)?;
         let prepare = Arc::clone(&inner);
         let parts = request.body;
-        let target = url.clone();
-        let (client, body) = tokio::task::spawn_blocking(move || {
-            let via = target
-                .host_str()
-                .zip(target.port_or_known_default())
-                .and_then(|(host, port)| prepare.proxies.choose(target.scheme(), host, port));
-            let body = assemble(&owner, &parts, prepare.sources.as_ref())?;
-            Ok::<_, Error>((prepare.client(connect, via)?, body))
-        })
-        .await
-        .map_err(|error| Error::failed(error.to_string()))??;
-
-        let mut builder = client.request(method, url);
-        for (name, value) in &request.headers {
-            builder = builder.header(name, value);
-        }
-        if let Some(etag) = &request.unless.etag {
-            builder = builder.header(header::IF_NONE_MATCH, etag);
-        }
-        if let Some(date) = &request.unless.last_modified {
-            builder = builder.header(header::IF_MODIFIED_SINCE, date);
-        }
-        if !body.is_empty() {
-            builder = builder.body(body);
-        }
+        let who = owner.clone();
+        let body =
+            tokio::task::spawn_blocking(move || assemble(&who, &parts, prepare.sources.as_ref()))
+                .await
+                .map_err(|error| Error::failed(error.to_string()))??;
+        let mut outgoing = Outgoing {
+            method,
+            url,
+            headers,
+            body: body.into(),
+        };
         let silent = || Error::timeout("the server said nothing for too long");
-        let mut response = timeout(idle, builder.send())
-            .await
-            .map_err(|_| silent())?
-            .map_err(failure)?;
+        let mut hops = 0;
+        let mut response = loop {
+            let prepare = Arc::clone(&inner);
+            let (who, target) = (owner.clone(), outgoing.url.clone());
+            let client = tokio::task::spawn_blocking(move || prepare.route(&who, &target, connect))
+                .await
+                .map_err(|error| Error::failed(error.to_string()))??;
+            let mut builder = client
+                .request(outgoing.method.clone(), outgoing.url.clone())
+                .headers(outgoing.headers.clone());
+            if !outgoing.body.is_empty() {
+                builder = builder.body(outgoing.body.clone());
+            }
+            let response = timeout(idle, builder.send())
+                .await
+                .map_err(|_| silent())?
+                .map_err(failure)?;
+            let Some(to) = redirected(&response, &outgoing.url)? else {
+                break response;
+            };
+            if hops == MAX_REDIRECTS {
+                return Err(Error::failed("the server redirected too many times"));
+            }
+            hops += 1;
+            outgoing.follow(response.status().as_u16(), to);
+        };
         send(head(&response))?;
         let mut cutter = Cutter::new(request.receive);
         let mut bytes = 0;

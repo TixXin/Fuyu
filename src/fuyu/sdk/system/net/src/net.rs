@@ -24,7 +24,8 @@ pub const MAX_LINE: usize = 1024 * 1024;
 pub struct Request {
     /// `GET` when empty.
     pub method: String,
-    /// An `http` or `https` address.
+    /// An `http` or `https` address. This computer and the local network are refused unless the
+    /// main program lets this plugin reach them; redirects are judged the same way.
     pub url: String,
     /// Name and value.
     pub headers: Vec<(String, String)>,

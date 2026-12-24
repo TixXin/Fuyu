@@ -1,5 +1,5 @@
 use app_system_base::Error;
-use fuyu_api::{BoxFuture, Caller, Failure, Out};
+use fuyu_system_base::{BoxFuture, Caller, Failure, Out};
 use fuyu_system_net::net::{Chunk, Net as Contract, Request};
 
 use crate::Net;

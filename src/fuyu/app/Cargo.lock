@@ -387,7 +387,8 @@ version = "0.1.0"
 dependencies = [
  "app-system-base",
  "base64 0.22.1",
- "fuyu-api",
+ "bytes",
+ "fuyu-system-base",
  "fuyu-system-net",
  "reqwest",
  "serde_json",
