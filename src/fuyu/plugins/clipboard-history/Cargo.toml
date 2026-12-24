@@ -38,7 +38,7 @@ points = [
   { kind = "island.collapsed/v2", id = "copied", title = { zh = "刚复制的", en = "Just copied" } },
 ]
 commands = [
-  { id = "open", title = { zh = "打开剪贴板历史", en = "Open clipboard history" }, key = "Ctrl+Shift+W", opens_island = true, view = "main" },
+  { id = "open", title = { zh = "打开剪贴板历史", en = "Open clipboard history" }, key = "Ctrl+Shift+W", view = "popup" },
   { id = "pause", title = { zh = "暂停或继续记录剪贴板", en = "Pause or resume recording the clipboard" } },
 ]
 settings = [
