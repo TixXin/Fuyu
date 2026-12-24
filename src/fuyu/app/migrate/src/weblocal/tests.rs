@@ -1,0 +1,168 @@
+use std::fs;
+use std::path::PathBuf;
+
+use crate::weblocal::storage::{self, WINDOWS_ORIGIN};
+use crate::weblocal::{log, manifest, Error};
+
+fn record(kind: u8, payload: &[u8]) -> Vec<u8> {
+    let mut checked = vec![kind];
+    checked.extend_from_slice(payload);
+    let masked = crc32c::crc32c(&checked).rotate_right(15).wrapping_add(0xa282_ead8);
+    let mut out = masked.to_le_bytes().to_vec();
+    out.extend_from_slice(&(payload.len() as u16).to_le_bytes());
+    out.extend_from_slice(&checked);
+    out
+}
+
+fn prefixed(out: &mut Vec<u8>, bytes: &[u8]) {
+    out.push(bytes.len() as u8);
+    out.extend_from_slice(bytes);
+}
+
+fn batch(sequence: u64, key: &[u8], value: &[u8]) -> Vec<u8> {
+    let mut out = sequence.to_le_bytes().to_vec();
+    out.extend_from_slice(&1u32.to_le_bytes());
+    out.push(1);
+    prefixed(&mut out, key);
+    prefixed(&mut out, value);
+    out
+}
+
+fn edit() -> Vec<u8> {
+    record(1, &[2, 3])
+}
+
+fn stored(origin: &str, key: u8) -> Vec<u8> {
+    let mut full = vec![b'_'];
+    full.extend_from_slice(origin.as_bytes());
+    full.extend_from_slice(&[0, 1, key]);
+    full
+}
+
+fn database(name: &str, manifest: &[u8], log: &[u8]) -> PathBuf {
+    let directory = std::env::temp_dir().join(format!("fuyu-migrate-test-{}-{name}", std::process::id()));
+    let _ = fs::remove_dir_all(&directory);
+    fs::create_dir_all(&directory).expect("folder");
+    fs::write(directory.join("CURRENT"), "MANIFEST-000001\n").expect("current");
+    fs::write(directory.join("MANIFEST-000001"), manifest).expect("manifest");
+    fs::write(directory.join("000003.log"), log).expect("log");
+    directory
+}
+
+fn read(name: &str, manifest: &[u8], log: &[u8], origin: &str) -> Result<storage::LocalStorage, Error> {
+    let directory = database(name, manifest, log);
+    let result = storage::read(&directory, origin);
+    let _ = fs::remove_dir_all(&directory);
+    result
+}
+
+fn version() -> Vec<u8> {
+    record(1, &batch(1, b"VERSION", b"1"))
+}
+
+fn two() -> (Vec<u8>, Vec<u8>) {
+    let first = record(1, &batch(1, &stored(WINDOWS_ORIGIN, b'a'), &[1, b'x']));
+    let second = record(1, &batch(2, &stored(WINDOWS_ORIGIN, b'b'), &[1, b'y']));
+    ([version(), first].concat(), second)
+}
+
+#[test]
+fn whole_data_is_read() {
+    let (first, second) = two();
+    let found = read("whole", &edit(), &[first, second].concat(), WINDOWS_ORIGIN).expect("read");
+    assert_eq!((found.items.len(), found.stats.torn_tails), (2, 0));
+}
+
+#[test]
+fn wrong_origin_is_an_error() {
+    let (first, second) = two();
+    let result = read("origin", &edit(), &[first, second].concat(), "http://somewhere.else");
+    assert!(matches!(result, Err(Error::Empty(_))));
+}
+
+#[test]
+fn unfinished_last_record_is_counted() {
+    let (first, second) = two();
+    let cut = [first, second[..second.len() - 3].to_vec()].concat();
+    let found = read("cut", &edit(), &cut, WINDOWS_ORIGIN).expect("read");
+    assert_eq!((found.items.len(), found.stats.torn_tails), (1, 1));
+}
+
+#[test]
+fn damage_before_the_end_fails() {
+    let (mut first, second) = two();
+    first[10] ^= 0xff;
+    let result = read("middle", &edit(), &[first, second].concat(), WINDOWS_ORIGIN);
+    assert!(matches!(result, Err(Error::Corrupt(_))));
+}
+
+#[test]
+fn a_piece_without_its_first_part_fails() {
+    let (first, _) = two();
+    let orphan = record(4, b"tail");
+    assert!(log::records(&[orphan, first].concat()).is_err());
+}
+
+#[test]
+fn a_piece_without_its_last_part_fails() {
+    let (first, _) = two();
+    let head = record(2, b"head");
+    assert!(log::records(&[head, first].concat()).is_err());
+}
+
+#[test]
+fn empty_or_damaged_manifest_fails() {
+    assert!(manifest::read(&[]).is_err());
+    let mut bad = edit();
+    bad[0] ^= 0xff;
+    assert!(manifest::read(&bad).is_err());
+    assert!(manifest::read(&[edit(), edit()[..5].to_vec()].concat()).is_err());
+    assert!(manifest::read(&record(1, &[3, 9])).is_err());
+    assert!(manifest::read(&edit()).is_ok());
+}
+
+#[test]
+fn unknown_sqlite_version_is_an_error() {
+    for (version, readable) in [("1", true), ("2", false)] {
+        let path = std::env::temp_dir().join(format!("fuyu-migrate-test-{}-sqlite-{version}", std::process::id()));
+        let _ = fs::remove_file(&path);
+        let connection = rusqlite::Connection::open(&path).expect("database");
+        connection
+            .execute_batch(&format!(
+                "create table meta(key text, value text); insert into meta values ('version', '{version}');
+                 create table maps(row_id integer primary key, storage_key blob);
+                 create table map_entries(map_id integer, key blob, value blob, value_compression_type integer);
+                 insert into maps values (1, cast('{WINDOWS_ORIGIN}/' as blob));
+                 insert into map_entries values (1, x'0161', x'0162', 0);"
+            ))
+            .expect("schema");
+        drop(connection);
+        let read = storage::read(&path, WINDOWS_ORIGIN);
+        assert_eq!(read.is_ok(), readable, "version {version}");
+        if !readable {
+            assert!(matches!(read, Err(Error::Unsupported(_))));
+        }
+        let _ = fs::remove_file(&path);
+    }
+}
+
+#[test]
+fn a_store_nothing_was_ever_written_to_reads_as_empty() {
+    let found = read("fresh", &edit(), &version(), WINDOWS_ORIGIN).expect("read");
+    assert!(found.items.is_empty());
+}
+
+#[test]
+fn an_empty_result_without_the_version_record_is_an_error() {
+    assert!(matches!(read("bare", &edit(), &[], WINDOWS_ORIGIN), Err(Error::Corrupt(_))));
+}
+
+#[test]
+fn a_missing_store_and_a_missing_log_are_told_apart() {
+    let nowhere = std::env::temp_dir().join("fuyu-migrate-test-nowhere");
+    assert!(matches!(storage::read(&nowhere, WINDOWS_ORIGIN), Err(Error::Missing(_))));
+    let directory = database("gone", &edit(), &version());
+    fs::remove_file(directory.join("000003.log")).expect("remove");
+    assert!(matches!(storage::read(&directory, WINDOWS_ORIGIN), Err(Error::Corrupt(_))));
+    let _ = fs::remove_dir_all(&directory);
+}
