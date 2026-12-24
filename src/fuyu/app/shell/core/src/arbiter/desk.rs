@@ -1,0 +1,254 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::{
+    attention::{Attention, Cause, Demotion, EXPAND_MAX_MS, FLASH_MAX_MS, Interrupt, Refused},
+    banner::{Banner, Closed, PER_PLUGIN, Queue, Told},
+    lane::Lane,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Switches {
+    pub interrupts: bool,
+    pub lights: bool,
+    pub holds: bool,
+}
+
+impl Default for Switches {
+    fn default() -> Self {
+        Self {
+            interrupts: true,
+            lights: true,
+            holds: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Wishes {
+    pub order: Vec<String>,
+    pub switches: BTreeMap<String, Switches>,
+    pub sources_on: BTreeSet<(String, String)>,
+    pub sources_off: BTreeSet<(String, String)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Reply {
+    Shown,
+    Queued { ahead: usize },
+    Nowhere,
+    Refused(Refused),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Desk {
+    wishes: Wishes,
+    attention: BTreeMap<String, Attention>,
+    banners: Queue,
+    has_island: bool,
+}
+
+impl Desk {
+    pub fn new(wishes: Wishes, demoted: impl IntoIterator<Item = (String, Demotion)>) -> Self {
+        Self {
+            wishes,
+            attention: demoted
+                .into_iter()
+                .map(|(plugin, demotion)| (plugin, Attention::demoted(demotion)))
+                .collect(),
+            banners: Queue::default(),
+            has_island: true,
+        }
+    }
+
+    pub fn banners(&self) -> &Queue {
+        &self.banners
+    }
+
+    pub fn order(&self) -> &[String] {
+        &self.wishes.order
+    }
+
+    pub fn set_wishes(&mut self, wishes: Wishes) {
+        self.wishes = wishes;
+    }
+
+    pub fn set_island(&mut self, has_island: bool) {
+        self.has_island = has_island;
+    }
+
+    pub fn is_quiet(&self) -> bool {
+        self.banners.is_quiet()
+    }
+
+    pub fn switches(&self, plugin: &str) -> Switches {
+        self.wishes
+            .switches
+            .get(plugin)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    pub fn demotion(&self, plugin: &str) -> Option<Demotion> {
+        self.attention.get(plugin).and_then(Attention::demotion)
+    }
+
+    pub fn lane(&self, plugin: &str, asked: Lane) -> Lane {
+        if self.demotion(plugin).is_some() {
+            Lane::Ambient
+        } else {
+            asked
+        }
+    }
+
+    pub fn may_light(&self, plugin: &str) -> bool {
+        !self.is_quiet() && self.switches(plugin).lights && self.demotion(plugin).is_none()
+    }
+
+    pub fn restore(&mut self, plugin: &str) {
+        if let Some(attention) = self.attention.get_mut(plugin) {
+            attention.restore();
+        }
+    }
+
+    pub fn expand(
+        &mut self,
+        plugin: &str,
+        cause: Cause,
+        hold_ms: f64,
+        now: f64,
+    ) -> Result<f64, Refused> {
+        self.interrupt(plugin, Interrupt::Expand, cause, now)?;
+        Ok(hold_ms.clamp(0.0, EXPAND_MAX_MS))
+    }
+
+    pub fn flash(
+        &mut self,
+        plugin: &str,
+        cause: Cause,
+        hold_ms: f64,
+        now: f64,
+    ) -> Result<f64, Refused> {
+        self.interrupt(plugin, Interrupt::Flash, cause, now)?;
+        Ok(hold_ms.clamp(0.0, FLASH_MAX_MS))
+    }
+
+    pub fn own_page(&mut self, plugin: &str, cause: Cause, now: f64) -> Result<(), Refused> {
+        self.interrupt(plugin, Interrupt::OwnPage, cause, now)
+    }
+
+    pub fn summon(&mut self, plugin: &str, now: f64) -> Result<(), Refused> {
+        self.attention_of(plugin).summon(now)
+    }
+
+    fn attention_of(&mut self, plugin: &str) -> &mut Attention {
+        self.attention.entry(plugin.to_owned()).or_default()
+    }
+
+    fn checked(&self, plugin: &str, cause: Cause, now: f64) -> Result<Cause, Refused> {
+        if !self.switches(plugin).interrupts {
+            return Err(Refused::SwitchedOff);
+        }
+        let key = |source: &str| (plugin.to_owned(), source.to_owned());
+        if matches!(&cause, Cause::Source(source) if self.wishes.sources_off.contains(&key(source)))
+        {
+            return Err(Refused::SwitchedOff);
+        }
+        Ok(cause.checked(|source| self.wishes.sources_on.contains(&key(source)), now))
+    }
+
+    fn interrupt(
+        &mut self,
+        plugin: &str,
+        kind: Interrupt,
+        cause: Cause,
+        now: f64,
+    ) -> Result<(), Refused> {
+        let cause = self.checked(plugin, cause, now)?;
+        if self.is_quiet() {
+            return Err(Refused::Quiet);
+        }
+        self.attention_of(plugin).ask(kind, &cause, now)
+    }
+
+    pub fn banner(&mut self, banner: Banner, now: f64) -> (Reply, Vec<Told>) {
+        let mut banner = banner.cleaned();
+        let refused = |reason| (Reply::Refused(reason), Vec::new());
+        banner.cause = match self.checked(&banner.plugin, banner.cause, now) {
+            Ok(cause) => cause,
+            Err(reason) => return refused(reason),
+        };
+        if !self.has_island || (self.is_quiet() && banner.cause == Cause::NeedsAnswer) {
+            return (Reply::Nowhere, Vec::new());
+        }
+        let known = self.banners.position(&banner.plugin, &banner.id).is_some();
+        if !known {
+            if self.banners.count(&banner.plugin) >= PER_PLUGIN {
+                return refused(Refused::TooMany);
+            }
+            if !self.banners.joins_open_stack(&banner) {
+                let asked =
+                    self.attention_of(&banner.plugin)
+                        .ask(Interrupt::Banner, &banner.cause, now);
+                if let Err(reason) = asked {
+                    return refused(reason);
+                }
+            }
+        }
+        let (plugin, id) = (banner.plugin.clone(), banner.id.clone());
+        let told = self.banners.put(banner, &self.wishes.order, now);
+        let is_shown = self
+            .banners
+            .shown()
+            .is_some_and(|shown| shown.is(&plugin, &id));
+        let reply = match self.banners.position(&plugin, &id) {
+            _ if is_shown => Reply::Shown,
+            Some(ahead) => Reply::Queued { ahead },
+            None => Reply::Nowhere,
+        };
+        (reply, told)
+    }
+
+    pub fn withdraw(&mut self, plugin: &str, id: &str, now: f64) -> Vec<Told> {
+        self.take(plugin, id, Closed::Withdrawn, now)
+    }
+
+    pub fn dismiss(&mut self, plugin: &str, id: &str, now: f64) -> Vec<Told> {
+        let told = self.take(plugin, id, Closed::Dismissed, now);
+        if let Some(Told::Closed(banner, _)) = told.first() {
+            self.attention_of(plugin).dismissed(&banner.cause, now);
+        }
+        told
+    }
+
+    pub fn act(&mut self, plugin: &str, id: &str, now: f64) -> Vec<Told> {
+        let told = self.take(plugin, id, Closed::Acted, now);
+        if !told.is_empty() {
+            self.attention_of(plugin).acted(now);
+        }
+        told
+    }
+
+    fn take(&mut self, plugin: &str, id: &str, why: Closed, now: f64) -> Vec<Told> {
+        self.banners.take(plugin, id, why, &self.wishes.order, now)
+    }
+
+    pub fn plugin_stopped(&mut self, plugin: &str, now: f64) -> Vec<Told> {
+        self.banners.clear(plugin, &self.wishes.order, now)
+    }
+
+    pub fn hover_banner(&mut self, inside: bool, now: f64) {
+        self.banners.hover(inside, now);
+    }
+
+    pub fn set_quiet(&mut self, quiet: bool, now: f64) -> Vec<Told> {
+        self.banners.set_quiet(quiet, &self.wishes.order, now)
+    }
+
+    pub fn due_at(&self) -> Option<f64> {
+        self.banners.due_at()
+    }
+
+    pub fn tick(&mut self, now: f64) -> Vec<Told> {
+        self.banners.tick(&self.wishes.order, now)
+    }
+}
