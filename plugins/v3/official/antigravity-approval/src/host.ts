@@ -8,7 +8,7 @@ import { aiV1, approvalsV1 } from "@fuyu/plugin-services";
 import { openOwnFile, storedObject, type LoadedFile } from "../../../../../packages/own-data-file/src/index.mjs";
 import { ANSWER_WITHIN_MS, createAsker, type Asked } from "./askIsland.ts";
 import { createRequestCheck, NONCE_HEADER, sameText, SIGNATURE_HEADER, signReply } from "./hookAuth.ts";
-import { antigravityPresent, install, installed, layoutOf, MAX_INPUT_BYTES, uninstall, type Layout } from "./install.ts";
+import { antigravityPresent, install, installed, layoutOf, MAX_INPUT_BYTES, systemRootOf, uninstall, type Layout } from "./install.ts";
 import { bindLocale, currentLocale } from "./locale.ts";
 import { DEFAULT_CONFIG, METHODS, MODES, normalizeConfig, remember, STRICTEST_CONFIG, TOPICS, type AiState, type ApprovalConfig, type ApprovalMode, type ApprovalState, type ProblemCode, type RecentCall, type Verdict } from "./model.ts";
 import { cliDecidesAlone, isCliSession, parseCliRules, passesQuietly, parseToolCall, replyFor, replyWithoutAnswer, WATCHED_TOOL, type HookReply, type NoAnswer, type ToolCall } from "./policy.ts";
@@ -22,7 +22,7 @@ export const inject = {
   "ai/v1": { required: false },
 };
 
-const VERSION = "0.4.7";
+const VERSION = "0.4.8";
 
 function configFrom(raw: unknown): ApprovalConfig {
   const source = storedObject(raw, "allowPrefixes");
@@ -275,7 +275,7 @@ export function apply(ctx: Context) {
       }
       const address = server.address();
       const port = typeof address === "object" && address ? address.port : 0;
-      install(layout, { node: process.execPath, platform: process.platform, systemRoot: process.env.SystemRoot, version: VERSION, port, key });
+      install(layout, { node: process.execPath, platform: process.platform, systemRoot: systemRootOf(process.env), version: VERSION, port, key });
     } catch {
       problem = "start-failed";
       await stop();

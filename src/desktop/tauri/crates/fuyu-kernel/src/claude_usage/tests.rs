@@ -426,7 +426,7 @@ fn the_poller_is_the_background_listed_for_claude_usage() {
 #[test]
 #[ignore = "Queries real local Antigravity, WorkBuddy and DSH accounts on this machine"]
 fn live_antigravity_workbuddy_and_dsh_usage() {
-    let agy = crate::claude_usage::block_on(super::antigravity::read(true));
+    let agy = crate::claude_usage::block_on(super::antigravity::read(true, true));
     println!(
         "antigravity: source={:?} plan={:?} five_hour={:?} seven_day={:?} models={:?} error={:?}",
         agy.source, agy.plan, agy.five_hour, agy.seven_day, agy.models, agy.error

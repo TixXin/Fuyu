@@ -144,7 +144,14 @@ pub async fn fetch_provider_usage(
     ask_codex_openai: bool,
 ) -> Option<AgentUsage> {
     match agent {
-        QuotaAgent::Claude => merged_usage::claude_usage(home_dir, Some(agent_dir)).await.ok().flatten(),
+        QuotaAgent::Claude => {
+            let usage = merged_usage::claude_usage(home_dir, Some(agent_dir)).await.ok().flatten();
+            if !usage::needs_fallback(usage.as_ref(), chrono::Utc::now().timestamp_millis()) {
+                return usage;
+            }
+            crate::claude_usage::refresh_claude_usage_within(crate::claude_usage::REFRESH_WAIT).await;
+            merged_usage::claude_usage(home_dir, Some(agent_dir)).await.ok().flatten()
+        }
         QuotaAgent::Codex => codex_oauth_usage::read_merged(home_dir, ask_codex_openai, true)
             .await
             .ok()

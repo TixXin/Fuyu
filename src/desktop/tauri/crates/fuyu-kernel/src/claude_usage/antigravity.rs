@@ -3,14 +3,14 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     process::Command,
-    sync::{Mutex, OnceLock, PoisonError},
+    sync::{Mutex, PoisonError},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use reqwest::header::{HeaderValue, ACCEPT, AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
 use serde_json::{json, Value};
 
-use super::{antigravity_login, background, source, AgentUsage, UsageError, UsageErrorKind};
+use super::{antigravity_login::{self, AgyReply}, background, source, AgentUsage, UsageError, UsageErrorKind};
 use crate::agent_status::{
     parse_timestamp_ms,
     usage::{UsageSource, UsageWindow},
@@ -56,7 +56,7 @@ pub(super) fn now_ms() -> i64 {
         .map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
-fn empty(source: UsageSource) -> AgentUsage {
+pub(super) fn empty(source: UsageSource) -> AgentUsage {
     AgentUsage { updated_at: None, five_hour: None, seven_day: None, models: Vec::new(), plan: None, source, error: None, reset_credits: Vec::new() }
 }
 
@@ -67,18 +67,27 @@ struct CachedEntry {
     usage: AgentUsage,
 }
 
-fn cache() -> &'static Mutex<Option<CachedEntry>> {
-    static CACHE: OnceLock<Mutex<Option<CachedEntry>>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(None))
+fn slot(hidden: bool) -> &'static Mutex<Option<CachedEntry>> {
+    static SHARED: Mutex<Option<CachedEntry>> = Mutex::new(None);
+    static WHILE_HIDDEN: Mutex<Option<CachedEntry>> = Mutex::new(None);
+    if hidden { &WHILE_HIDDEN } else { &SHARED }
+}
+
+pub(super) fn recent(now: i64, refresh: bool, hidden: bool) -> Option<AgentUsage> {
+    let gap = if refresh { REFRESH_GAP_MS } else { CACHE_MS };
+    [false, hidden].into_iter().find_map(|hidden| {
+        let entry = slot(hidden).lock().unwrap_or_else(PoisonError::into_inner);
+        entry.as_ref().filter(|entry| now.saturating_sub(entry.asked_at) < gap).map(|entry| entry.usage.clone())
+    })
 }
 
 pub(super) fn cached_with(now: i64, current_hash: impl FnOnce() -> Option<[u8; 32]>) -> Option<AgentUsage> {
-    let entry = cache().lock().unwrap_or_else(PoisonError::into_inner).clone()?;
+    let entry = slot(false).lock().unwrap_or_else(PoisonError::into_inner).clone()?;
     let valid = super::is_cache_fresh(now, entry.asked_at, entry.usage.updated_at, true)
         && !super::is_credential_error(entry.usage.error.as_ref())
         && entry.token_hash.is_none_or(|expected| current_hash() == Some(expected));
     if !valid {
-        let mut guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+        let mut guard = slot(false).lock().unwrap_or_else(PoisonError::into_inner);
         if guard.as_ref().is_some_and(|cur| cur.asked_at == entry.asked_at && cur.token_hash == entry.token_hash) {
             *guard = None;
         }
@@ -89,11 +98,11 @@ pub(super) fn cached_with(now: i64, current_hash: impl FnOnce() -> Option<[u8; 3
 
 pub(super) fn cached() -> Option<AgentUsage> {
     let now = now_ms();
-    cached_with(now, || read_saved_token(now).ok().map(|t| super::sha256_parts(&[t.as_bytes()])))
+    cached_with(now, || antigravity_login::read_saved_token(now).ok().map(|t| super::sha256_parts(&[t.as_bytes()])))
 }
 
 pub(super) fn fill_week(week: UsageWindow) {
-    if let Some(entry) = cache().lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+    if let Some(entry) = slot(false).lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
         if entry.usage.source == UsageSource::AntigravityCloud && entry.usage.error.is_none() && entry.usage.seven_day.is_none() {
             entry.usage.seven_day = Some(week);
         }
@@ -107,29 +116,33 @@ pub(crate) fn set_cache_for_test(usage: Option<AgentUsage>) {
 
 #[cfg(test)]
 pub(super) fn set_cache_entry_for_test(asked_at: i64, token_hash: Option<[u8; 32]>, usage: Option<AgentUsage>) {
-    *cache().lock().unwrap_or_else(PoisonError::into_inner) = usage.map(|usage| CachedEntry { asked_at, token_hash, usage });
+    *slot(false).lock().unwrap_or_else(PoisonError::into_inner) = usage.map(|usage| CachedEntry { asked_at, token_hash, usage });
 }
 
-static READING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub(super) fn store(hidden: bool, asked_at: i64, token_hash: Option<[u8; 32]>, usage: AgentUsage) {
+    *slot(hidden).lock().unwrap_or_else(PoisonError::into_inner) = Some(CachedEntry { asked_at, token_hash, usage });
+}
 
-pub(super) async fn read(refresh: bool) -> AgentUsage {
-    let _reading = READING.lock().await;
+pub(super) async fn read(refresh: bool, shown: bool) -> AgentUsage {
     let now = now_ms();
-    let previous = cache().lock().unwrap_or_else(PoisonError::into_inner).clone();
-    if let Some(entry) = &previous {
-        if now.saturating_sub(entry.asked_at) < if refresh { REFRESH_GAP_MS } else { CACHE_MS } {
-            return entry.usage.clone();
-        }
+    let hidden = !shown && antigravity_login::hidden();
+    if let Some(usage) = recent(now, refresh, hidden) {
+        return usage;
     }
+    let previous = slot(hidden).lock().unwrap_or_else(PoisonError::into_inner).clone();
     let mut fetched = fetch(now).await.map(|(source, token_hash, windows)| (source, token_hash, now, windows));
     if fetched.as_ref().is_err_and(|(_, failure)| super::is_credential_error(Some(failure))) {
-        if let Some((at, windows)) = antigravity_login::ask_agy(refresh).await {
+        let reply = antigravity_login::ask_agy(refresh, shown);
+        if let Some(usage) = antigravity_login::kept(previous.as_ref().map(|entry| &entry.usage), &reply) {
+            return usage;
+        }
+        if let AgyReply::Answer(at, windows) = reply {
             fetched = Ok((UsageSource::AntigravityCloud, None, at, windows));
         }
     }
     if let Ok((UsageSource::AntigravityCloud, _, _, windows)) = &mut fetched {
         if windows.seven_day.is_none() {
-            windows.seven_day = antigravity_login::gemini_week(refresh);
+            windows.seven_day = antigravity_login::gemini_week(refresh, shown);
         }
     }
     let (token_hash, usage) = match fetched {
@@ -143,7 +156,7 @@ pub(super) async fn read(refresh: bool) -> AgentUsage {
             (None, base)
         }
     };
-    *cache().lock().unwrap_or_else(PoisonError::into_inner) = Some(CachedEntry { asked_at: now, token_hash, usage: usage.clone() });
+    store(hidden, now, token_hash, usage.clone());
     usage
 }
 
@@ -169,7 +182,7 @@ async fn fetch(now: i64) -> Result<(UsageSource, Option<[u8; 32]>, QuotaWindows)
         }
     }
 
-    let token = tokio::task::spawn_blocking(move || read_saved_token(now))
+    let token = tokio::task::spawn_blocking(move || antigravity_login::read_saved_token(now))
         .await
         .map_err(|_| {
             (
@@ -660,13 +673,6 @@ pub(super) fn parse_token_json(text: &str, now_ms: i64) -> Result<Option<String>
         ));
     }
     Ok(Some(token.to_string()))
-}
-
-fn read_saved_token(now_ms: i64) -> Result<String, UsageError> {
-    let Some(dir) = gemini_dir() else {
-        return Err(error(UsageErrorKind::NoCredentials, "User home directory is unknown."));
-    };
-    antigravity_login::saved_token(&dir, now_ms)
 }
 
 fn cloud_client() -> Result<reqwest::Client, UsageError> {

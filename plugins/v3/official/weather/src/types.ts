@@ -88,6 +88,11 @@ export interface CitySearch {
   problem: FetchProblem | null;
 }
 
+export interface CityLocation {
+  place: WeatherPlace | null;
+  problem: FetchProblem | null;
+}
+
 export interface WeatherState {
   config: WeatherConfig;
   activeCityId: string;

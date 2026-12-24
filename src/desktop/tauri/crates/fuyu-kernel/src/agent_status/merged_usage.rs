@@ -21,7 +21,7 @@ pub async fn claude_usage(home_dir: &Path, app_dir: Option<&Path>) -> Result<Opt
             .map_err(|error| format!("Failed to join the usage task: {error}"))?,
     };
     let now_ms = unix_now_ms();
-    let api = crate::claude_usage::fallback_usage(needs_fallback(local.as_ref(), now_ms)).await;
+    let api = crate::claude_usage::fallback_usage(needs_fallback(local.as_ref(), now_ms));
     let merged = merge(local, api);
     let now_ms = unix_now_ms();
     if merged.as_ref().is_some_and(|usage| usage.source == UsageSource::Magpie) || !needs_fallback(merged.as_ref(), now_ms) {

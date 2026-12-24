@@ -116,7 +116,7 @@ pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
 pub type AgentUsage = crate::agent_status::usage::AgentUsage<UsageError>;
 
 pub async fn antigravity_usage(refresh: bool) -> AgentUsage {
-    antigravity::read(refresh).await
+    antigravity::read(refresh, false).await
 }
 
 pub fn cached_antigravity_usage() -> Option<AgentUsage> {
@@ -190,6 +190,7 @@ use std::{
 const MIN_INTERVAL_MINUTES: u64 = 5;
 const MAX_INTERVAL_MINUTES: u64 = 120;
 const MAX_BACKOFF: Duration = Duration::from_secs(60 * 60);
+pub const REFRESH_WAIT: Duration = Duration::from_secs(10);
 const MANUAL_MIN_GAP: Duration = Duration::from_secs(60);
 
 pub(super) fn home_dir() -> Option<PathBuf> {
@@ -471,6 +472,17 @@ pub async fn refresh_claude_usage() -> Result<Option<u64>, String> {
     Ok(seconds_left(wait))
 }
 
+pub async fn refresh_claude_usage_within(limit: Duration) {
+    let (done, finished) = tokio::sync::oneshot::channel();
+    let started = thread::Builder::new().name("claude-usage-refresh".into()).spawn(move || {
+        let _ = block_on(refresh_claude_usage());
+        let _ = done.send(());
+    });
+    if started.is_ok() {
+        let _ = tokio::time::timeout(limit, finished).await;
+    }
+}
+
 fn seconds_left(wait: Duration) -> Option<u64> {
     (!wait.is_zero()).then(|| wait.as_secs_f64().ceil() as u64)
 }
@@ -481,7 +493,7 @@ pub async fn get_plan_usage(provider: String, refresh: bool) -> Result<AgentUsag
 }
 
 pub async fn get_antigravity_usage(refresh: bool) -> Result<AgentUsage, String> {
-    Ok(antigravity::read(refresh).await)
+    Ok(antigravity::read(refresh, true).await)
 }
 
 pub async fn get_cursor_usage(refresh: bool) -> Result<AgentUsage, String> {

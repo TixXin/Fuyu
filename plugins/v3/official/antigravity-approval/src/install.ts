@@ -79,6 +79,11 @@ function quotePosix(path: string): string {
   return `'${path.replace(/'/g, "'\\''")}'`;
 }
 
+export function systemRootOf(env: Record<string, string | undefined>): string | undefined {
+  const name = Object.keys(env).find((key) => key.toLowerCase() === "systemroot");
+  return name === undefined ? undefined : env[name];
+}
+
 function windowsShell(systemRoot: string | undefined): string {
   return systemRoot && /^[A-Za-z]:\\[\w.\\-]+$/.test(systemRoot) ? join(systemRoot, "System32", "cmd.exe") : "cmd.exe";
 }

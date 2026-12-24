@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.4.8
+
+- Windows 上从别的终端启动浮屿时，钩子命令也写全路径。
+
+- On Windows, the hook command also uses the full program path when Fuyu is started from another terminal.
+
 ## 0.4.7
 
 - Windows 上的钩子命令改成写全路径。

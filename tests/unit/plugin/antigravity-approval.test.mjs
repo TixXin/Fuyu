@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { Worker } from "node:worker_threads";
 import { startHost } from "@fuyu/plugin-base/host";
-import { hookCommand, hooksFile, install, installed, layoutOf, uninstall, PLUGIN_DIR_NAME } from "../../../plugins/v3/official/antigravity-approval/src/install.ts";
+import { hookCommand, hooksFile, install, installed, layoutOf, systemRootOf, uninstall, PLUGIN_DIR_NAME } from "../../../plugins/v3/official/antigravity-approval/src/install.ts";
 import { signReply, signRequest } from "../../../plugins/v3/official/antigravity-approval/src/hookAuth.ts";
 import { normalizeConfig, remember, DEFAULT_CONFIG } from "../../../plugins/v3/official/antigravity-approval/src/model.ts";
 import { isHighRisk, parseTriage, screen, triagePrompt } from "../../../plugins/v3/official/antigravity-approval/src/triage.ts";
@@ -163,6 +165,15 @@ test("hook commands exit 0 with empty stdout when the relay or node is gone", ()
     assert.ok(hookCommand("n", "r", "win32", "D:\\My Windows").startsWith("cmd.exe /d /s /c "));
   }
   assert.deepEqual(Object.keys(hooksFile("x")), [PLUGIN_DIR_NAME]);
+});
+
+test("the Windows folder is found however the shell that started Fuyu spells the variable", async () => {
+  for (const name of ["SystemRoot", "SYSTEMROOT", "systemroot"]) {
+    const worker = new Worker("require('node:worker_threads').parentPort.postMessage({ ...process.env })", { eval: true, env: { [name]: "D:\\WINNT" } });
+    const [env] = await once(worker, "message");
+    assert.equal(systemRootOf(env), "D:\\WINNT", name);
+  }
+  assert.equal(systemRootOf({}), undefined);
 });
 
 function runRelay(relay, input) {
