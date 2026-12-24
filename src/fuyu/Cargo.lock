@@ -232,10 +232,18 @@ dependencies = [
 [[package]]
 name = "fuyu-contracts-media"
 version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+]
 
 [[package]]
 name = "fuyu-contracts-messages"
 version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+]
 
 [[package]]
 name = "fuyu-contracts-planner"
