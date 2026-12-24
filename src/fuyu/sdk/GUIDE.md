@@ -710,6 +710,8 @@ fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
 
 自己决定什么时候开，用 `island/v1`（包 `fuyu-contracts-island`）：`open(Open { page })` 填自己的页 id，或 `<插件>/<页>`；`close(())` 收起。只有用户动过手引出来的打开才会抢键盘。测试用 `FakeIsland`，`asked()` 看要过哪些页。
 
+同一个服务还能：`settings(())` 打开设置窗口、停在你自己那一页（只有用户动过手引出来的才开，否则失败）；`close_window(CloseWindow { window })` 关掉自己的弹窗（`plugin-window/v1` 的 id，比如用户在里面点了“复制”之后）。测试用 `settings_asked()`、`closed()` 看。
+
 别的插件有哪些命令，问 `commands/v1`（包 `fuyu-contracts-plugins`）：`list(())` 是所有开着的插件的命令，`plugins(())` 是装着的插件，`run(Run { plugin, id })` 等于按了它的快捷键，变了来 `changed`。测试用 `FakeCommands`。
 
 ### 只在某些程序里生效
@@ -756,7 +758,7 @@ fs.edit(caller, Edit {
 ```
 
 - 用户停用、卸载你的插件时，浮屿照着撤，**不用你在跑**。再打开时要不要重新写，由你自己决定，所以记住「用户要过」这件事。
-- 撤的四种写法：`CutBlock` 删掉两行标记之间的，`CutItems` 删掉列表里提到某个词的那几项，`PutKey` 把一个键改回原来的值，`PutItem` 把换掉的那一项放回去。`words` 要写只有你自己才有的，例如程序的完整路径。
+- 撤的五种写法：`CutBlock` 删掉两行标记之间的，`CutItems` 删掉列表里提到某个词的那几项，`PutKey` 把一个键改回原来的值，`PutItem` 把换掉的那一项放回去，`PutText` 把换掉的那段文字接回末尾（TOML 这类纯文本用，文件里已经有就不加）。`words` 要写只有你自己才有的，例如程序的完整路径。
 - 撤的是那时候的文件，用户中途改的会留下。撤完和原来一样，就一个字节不差地还回去；文件本来没有，就删掉。
 - 照你写的撤不干净、文件读不懂、是个链接，`edit` 都直接报错，什么都不写。
 - 用户在你的页面上点「移除」时，调 `undo`，不用自己写一遍撤的代码。

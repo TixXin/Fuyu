@@ -129,7 +129,7 @@ impl Owed {
             text = match step {
                 Step::CutBlock { begin, end } => block::cut(&text, begin, end)?,
                 Step::CutItems { under, words } => json::cut(&text, &path(under), words)?,
-                Step::PutKey { .. } | Step::PutItem { .. } => text,
+                Step::PutKey { .. } | Step::PutItem { .. } | Step::PutText { .. } => text,
             };
         }
         for Key { at, was, wrote } in &self.keys {
@@ -145,6 +145,9 @@ impl Owed {
         for step in &self.steps {
             if let Step::PutItem { under, item } = step {
                 text = json::add(&text, &path(under), item)?;
+            }
+            if let Step::PutText { text: lines } = step {
+                text = appended(text, lines);
             }
         }
         Ok(text)
@@ -165,4 +168,19 @@ impl Owed {
             _ => After::Write(text),
         })
     }
+}
+
+fn appended(mut text: String, lines: &str) -> String {
+    let plain = |text: &str| text.replace("\r\n", "\n");
+    let wanted = plain(lines);
+    if wanted.trim().is_empty() || plain(&text).contains(wanted.trim()) {
+        return text;
+    }
+    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push_str(newline);
+    }
+    text.push_str(&wanted.trim_end().replace('\n', newline));
+    text.push_str(newline);
+    text
 }

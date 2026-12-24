@@ -140,3 +140,28 @@ fn the_fake_undoes_edits_like_fuyu_does() {
     fs.turned_off("a").unwrap();
     assert_eq!(left(&fs), r#"{"a":1}"#);
 }
+
+#[test]
+fn replaced_lines_of_a_text_file_go_back_to_its_end() {
+    let before = "model = \"x\"\n\n[hooks]\nold = \"one\"\n";
+    let after = "model = \"x\"\n\n# a\nnew = 1\n# b\n";
+    let steps = vec![
+        Step::CutBlock {
+            begin: "# a".into(),
+            end: "# b".into(),
+        },
+        Step::PutText {
+            text: "[hooks]\nold = \"one\"\n".into(),
+        },
+    ];
+    let owed = Owed::after(None, Some(before), false, &edit(after, steps)).unwrap();
+    let After::Write(left) = owed.undo(&after.replace('\n', "\r\n")).unwrap() else {
+        panic!("the file is written back");
+    };
+    assert_eq!(left, before);
+    let again = format!("{after}{}", "[hooks]\nold = \"one\"\n");
+    let After::Write(left) = owed.undo(&again).unwrap() else {
+        panic!("the block is still cut");
+    };
+    assert_eq!(left.matches("old = ").count(), 1, "{left:?}");
+}

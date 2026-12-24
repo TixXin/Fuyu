@@ -45,6 +45,12 @@ pub enum Step {
         /// The item.
         item: Value,
     },
+    /// Put lines back at the end of a plain text file, such as a block the edit replaced in a
+    /// TOML file. Nothing is added when the file already holds them.
+    PutText {
+        /// The lines.
+        text: String,
+    },
 }
 
 /// Write a file that belongs to another program.
