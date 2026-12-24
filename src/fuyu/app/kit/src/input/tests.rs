@@ -148,3 +148,26 @@ fn the_longest_text_can_be_changed_later(cx: &mut TestAppContext) {
     cx.simulate_input("cde");
     assert_eq!(cx.update(|_, cx| input.read(cx).text(cx)), "abcd");
 }
+
+#[gpui::test]
+fn a_shortcut_waits_until_the_word_is_composed(cx: &mut TestAppContext) {
+    use gpui::EntityInputHandler;
+    let pressed = Log::default();
+    let given = pressed.clone();
+    let made: Rc<RefCell<Option<Entity<Input>>>> = Rc::default();
+    let kept = Rc::clone(&made);
+    let cx = show(cx, move |window, cx| {
+        let log = given.clone();
+        let input = kept.borrow_mut().get_or_insert_with(|| cx.new(|cx| Input::new(InputSpec { name: "问".into(), ..InputSpec::default() }, window, cx))).clone();
+        div().child(input).child(Button::new("send", "发送").shortcut("Ctrl+Enter").on_press(move |_, _| log.add(())))
+    });
+    let input = made.borrow().clone().expect("the input was drawn");
+    cx.update(|window, cx| input.update(cx, |input, cx| input.focus(window, cx)));
+    let state = cx.update(|_, cx| input.read(cx).state.clone());
+    cx.update(|window, cx| state.update(cx, |state, cx| state.replace_and_mark_text_in_range(None, "ni'hao", None, window, cx)));
+    cx.keys("ctrl-enter");
+    assert!(pressed.take().is_empty());
+    cx.update(|window, cx| state.update(cx, |state, cx| state.replace_text_in_range(None, "你好", window, cx)));
+    cx.keys("ctrl-enter");
+    assert_eq!(pressed.take().len(), 1);
+}
