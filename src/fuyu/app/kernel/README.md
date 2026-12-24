@@ -20,7 +20,8 @@
 | 列表的几行 | `rows(id, surface, list, from, to)` |
 | 收起条、横幅现在有什么 | `placed(point)`；变了会来 `News::Placed` |
 | 用户点了什么 | `act(id, surface, act)`，不等结果 |
-| 跑清单里的一条命令 | `command(id, command, input)` |
+| 跑清单里的一条命令 | `command(id, command, input)`；清单里写了 `opens_island` 的先来 `News::Open` |
+| 插件要开合岛 | `News::Open { plugin, page, by_user }`、`News::Fold`；`by_user` 是真的才给岛键盘 |
 | 有哪些命令、各用什么快捷键 | `commands()`；变了会来 `News::Commands` |
 | 用户改快捷键 | `set_key(id, command, 键)`；空串是关掉，`None` 是回到清单里的默认 |
 | 两家抢同一个键，用户选了一家 | `prefer_key(id, command)` |

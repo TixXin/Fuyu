@@ -706,7 +706,11 @@ fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
 
 `key` 是默认的全局快捷键，用户能改。除了功能键、`PrintScreen`、`Pause`，必须带修饰键。两个插件要同一个键时归先装的。
 
-现在按快捷键只会调 `command`，**不会**打开岛或某一页。
+要按下就打开岛，加 `opens_island = true`，再用 `view = "<页的 id>"` 说开哪一页，不写就是第一页。岛先打开，`command` 随后照样会被调到。
+
+自己决定什么时候开，用 `island/v1`（包 `fuyu-contracts-island`）：`open(Open { page })` 填自己的页 id，或 `<插件>/<页>`；`close(())` 收起。只有用户动过手引出来的打开才会抢键盘。测试用 `FakeIsland`，`asked()` 看要过哪些页。
+
+别的插件有哪些命令，问 `commands/v1`（包 `fuyu-contracts-plugins`）：`list(())` 是所有开着的插件的命令，`plugins(())` 是装着的插件，`run(Run { plugin, id })` 等于按了它的快捷键，变了来 `changed`。测试用 `FakeCommands`。
 
 ### 只在某些程序里生效
 
@@ -922,6 +926,8 @@ let notice = Notice {
 
 `Notice` 和 `Action` 在 `fuyu_system_base::timer` 里，字段有 `title`、`body`、`actions`（最多 4 个）、`snooze`（多一个“稍后”按钮，5 分钟后再响）、`expires_after_ms`。`sound` 和 `repeat` 现在不起作用。用户点了按钮来 `acted` 事件（`Acted { id, action }`），`cx.watch(TimerV1::acted(), (), Act::Acted)`；点“稍后”时 `action` 是 `snooze`。
 
+只是想等一小会儿，比如等用户停下打字，用 `wait(Wait { millis })`：到点就返回，最多一小时，不写盘，丢掉那次调用就不等了。测试用 `FakeTimer::waits()` 看等过多久。
+
 ### 时区和改时间
 
 `cx.local_ms()` 用的是插件起来那一刻的时区，之后换时区、进出夏令时它**不跟着变**。要紧的话订阅 `clock`（`cx.watch(TimerV1::clock(), (), Act::Clock)`）：系统时间跳变或时区偏移变了会收到 `Now`，拿它的 `utc_offset_minutes` 自己算。只有手上有定时的插件收得到。
@@ -946,9 +952,9 @@ let notice = Notice {
 | 音量和声音 | `sound`（`audio`） | `AudioV1` | `FakeAudio`：`set_output(Volume)`、`playing()` |
 | 显示器、亮度、截图 | `capture`（`screen`） | `ScreenV1` | `FakeScreen`：`set_displays`、`set_reading`、`set_windows`、`set_color`、`captures()` |
 | 摄像头麦克风、大写键 | `machine`（`device`） | `DeviceV1` | `FakeDevice`：`set(InUse, 大写, 数字)` |
-| 睡眠和锁屏 | `machine`（`power`） | `PowerV1` | `FakePower`：`set_locked(bool)` |
+| 睡眠、锁屏、电源 | `machine`（`power`） | `PowerV1` | `FakePower`：`set_locked(bool)`、`set_battery(bool)` |
 | 焦点控件 | `desktop`（`accessibility`） | `AccessibilityV1` | `FakeAccessibility`：`set_focused(…)` |
-| 前台程序 | `desktop`（`apps`） | `AppsV1` | `FakeApps`：`set_front(…)` |
+| 前台程序、已装的程序 | `desktop`（`apps`） | `AppsV1` | `FakeApps`：`set_front(…)`、`set_installed(…)`、`launched()` |
 | 选中的文字 | `input`（`selection`） | `SelectionV1` | `FakeSelections`：`answer(Selection)` |
 | 全局快捷键 | `input`（`hotkey`） | `HotkeyV1` | `FakeHotkey`：`held()`、`set_taken(键)` |
 
@@ -1028,9 +1034,13 @@ async fn titles(db: Arc<dyn Db>) -> Result<Vec<String>, Failure> {
 
 订阅 `in_use()`、`caps_lock()`、`num_lock()`，来的类型同上。
 
-### 睡眠和锁屏 `PowerV1`
+### 睡眠、锁屏和电源 `PowerV1`
 
 `is_locked(())` 返回 `Locked { locked: bool }`。订阅 `sleep()`、`wake()`、`lock()`、`unlock()`，来的是 `()`，动作变体写成 `Act::Woke` 时订阅写 `cx.watch(PowerV1::wake(), (), |()| Act::Woke)`。
+
+`source(())` 返回 `Source { battery: bool }`，订阅 `source()` 在插拔电源时再来一次。
+
+不让电脑睡：订阅 `awake()`，参数 `KeepAwake { display: bool, reason: String }`，来的是 `Awake { held, since_ms, problem }`。订着就是拿着，取消订阅就放开。插件停用、卸载、一直起不来，或者浮屿退出、崩溃，都会放开；插件只是重启时会留着，`start` 里要用同样的参数再订一次。
 
 ### 前台程序和焦点控件 `AppsV1`、`AccessibilityV1`
 
@@ -1040,6 +1050,8 @@ async fn titles(db: Arc<dyn Db>) -> Result<Vec<String>, Failure> {
 | `AccessibilityV1::focused` | `()` | `Focused { kind: Kind, password: bool, own: bool }`，`Kind` 是 `Edit`、`Document`、`Button`、`List`、`Other`；没有焦点时失败 `not-found` |
 
 订阅 `AppsV1::front()` 来 `Option<App>`，`AccessibilityV1::focused()` 来 `Option<Focused>`。
+
+`AppsV1::installed(())` 返回装着的程序 `Vec<Installed>`，要一两秒，所以留着用，先订 `changed()` 再取，来了再取一次。按 `name` 和 `aliases` 找，记住和打开都用 `path`：`launch(Launch { path })`，图标拿它问 `image/v1` 的 `icon_of`。
 
 ### 选中的文字 `SelectionV1`
 
