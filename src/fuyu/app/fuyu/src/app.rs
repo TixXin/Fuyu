@@ -35,7 +35,7 @@ use gpui::{App, AsyncApp, QuitMode, WindowHandle};
 use crate::{
     chime::Chime,
     engine::{Engine, Setup},
-    goodbye::{Ending, Goodbye, ending},
+    goodbye::{Ending, Goodbye, Step, do_not_linger, ending},
     offer::{self, Offers, Told},
     pick::{self, Picking},
     pins,
@@ -78,6 +78,7 @@ pub struct Boot {
     pub asks: Asks,
     pub places: Places,
     pub turn: File,
+    pub shut: Option<Step>,
     pub sandbox: Arc<Sandbox>,
     pub events: UnboundedSender<Event>,
     pub inbox: UnboundedReceiver<Event>,
@@ -100,7 +101,7 @@ struct Front {
     picking: Picking,
     pins: pins::Pins,
     events: UnboundedSender<Event>,
-    _tray: Option<Tray>,
+    tray: RefCell<Option<Tray>>,
 }
 
 fn guard(sandbox: &Sandbox) {
@@ -136,6 +137,7 @@ impl Front {
         if self.leaving.replace(true) {
             return;
         }
+        drop(self.tray.take());
         drop(self.island.update(cx, |island, window, cx| island.show(false, window, cx)));
         let goodbye = Arc::clone(&self.goodbye);
         cx.spawn(async move |cx| {
@@ -252,7 +254,7 @@ fn look_above(island: WindowHandle<Island>, begun: Instant, cx: &mut AsyncApp) -
     island.update(cx, |island, window, cx| island.look_above(begun.elapsed(), window, cx))
 }
 
-fn goodbye(engine: &Running, sandbox: &Arc<Sandbox>, restart: &Arc<AtomicBool>) -> Arc<Goodbye> {
+fn goodbye(shut: Option<Step>, engine: &Running, sandbox: &Arc<Sandbox>, restart: &Arc<AtomicBool>) -> Arc<Goodbye> {
     let guard = Arc::clone(sandbox);
     let on_purpose = move || guard.stand_down();
     let (asked, restart) = (Arc::clone(engine), Arc::clone(restart));
@@ -272,7 +274,8 @@ fn goodbye(engine: &Running, sandbox: &Arc<Sandbox>, restart: &Arc<AtomicBool>) 
         log::info!("said goodbye");
         log::logger().flush();
     };
-    Arc::new(Goodbye::new(vec![Box::new(on_purpose), Box::new(questions), Box::new(plugins), Box::new(guard)]))
+    let steps: [Step; 4] = [Box::new(on_purpose), Box::new(questions), Box::new(plugins), Box::new(guard)];
+    Arc::new(Goodbye::new(shut.into_iter().chain(steps).collect()))
 }
 
 fn say_goodbye(cx: &App, goodbye: &Arc<Goodbye>, restart: &Arc<AtomicBool>) {
@@ -284,6 +287,7 @@ fn say_goodbye(cx: &App, goodbye: &Arc<Goodbye>, restart: &Arc<AtomicBool>) {
         }
         log::info!("closed");
         log::logger().flush();
+        do_not_linger();
         std::future::ready(())
     })
     .detach();
@@ -323,7 +327,7 @@ fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) {
 }
 
 async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Arc<AtomicBool>, cx: &mut AsyncApp) -> Result<(), String> {
-    let Boot { begun, mood, lang, asks, places, turn, sandbox, events, mut inbox } = boot;
+    let Boot { begun, mood, lang, asks, places, turn, sandbox, events, mut inbox, .. } = boot;
     let _turn = turn;
     let (bridge, teller) = Bridge::new(lang == Lang::Zh);
     let chime = Arc::new(Chime::new(places.sounds()));
@@ -393,7 +397,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         picking: Picking::default(),
         pins,
         events,
-        _tray: tray,
+        tray: RefCell::new(tray),
     };
     cx.spawn(async move |cx| {
         loop {
@@ -410,14 +414,14 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     Ok(())
 }
 
-pub fn run(boot: Boot) {
+pub fn run(mut boot: Boot) {
     gpui_platform::application().with_assets(Assets).with_quit_mode(QuitMode::Explicit).run(move |cx: &mut App| {
         app_kit::install(Theme::new(&Spec { lang: boot.lang.kit(), ..Spec::default() }), cx);
         let sandbox = Arc::clone(&boot.sandbox);
         guard(&sandbox);
         let engine = Running::default();
         let restart = Arc::new(AtomicBool::new(false));
-        let goodbye = goodbye(&engine, &sandbox, &restart);
+        let goodbye = goodbye(boot.shut.take(), &engine, &sandbox, &restart);
         say_goodbye(cx, &goodbye, &restart);
         cx.spawn(async move |cx| {
             if let Err(error) = run_desk(boot, engine, goodbye, restart, cx).await {

@@ -2,11 +2,11 @@ use std::{
     fs::{self, File, OpenOptions, TryLockError},
     io::{self, Read, Write},
     path::Path,
-    sync::Arc,
+    sync::{Arc, atomic::{AtomicBool, Ordering}},
     time::{Duration, Instant},
 };
 
-use crate::{places::Places, start::Asks};
+use crate::{goodbye::Step, places::Places, start::Asks};
 
 #[cfg_attr(windows, path = "line/win.rs")]
 #[cfg_attr(target_os = "macos", path = "line/mac.rs")]
@@ -63,11 +63,14 @@ fn hear(caller: impl Read, handed: &Handed) {
     }
 }
 
-pub fn answer_the_door(places: &Places, handed: Handed) -> io::Result<()> {
+pub fn answer_the_door(places: &Places, handed: Handed) -> io::Result<Step> {
     let mut door = line::Door::open(places)?;
+    let shut = Arc::new(AtomicBool::new(false));
+    let is_shut = Arc::clone(&shut);
     std::thread::Builder::new().name("door".into()).spawn(move || {
-        loop {
+        while !is_shut.load(Ordering::SeqCst) {
             match door.next() {
+                Ok(_) if is_shut.load(Ordering::SeqCst) => return,
                 Ok(caller) => {
                     let handed = Arc::clone(&handed);
                     drop(std::thread::Builder::new().name("caller".into()).spawn(move || hear(caller, &handed)));
@@ -79,7 +82,11 @@ pub fn answer_the_door(places: &Places, handed: Handed) -> io::Result<()> {
             }
         }
     })?;
-    Ok(())
+    let places = places.clone();
+    Ok(Box::new(move || {
+        shut.store(true, Ordering::SeqCst);
+        drop(line::call(&places));
+    }))
 }
 
 #[cfg(test)]
@@ -99,11 +106,25 @@ mod tests {
         let mine = take_turn(&places, None, Duration::ZERO).unwrap();
         assert!(matches!(mine, Turn::Mine(_)));
         let (give, take) = mpsc::channel();
-        answer_the_door(&places, Arc::new(move |asks| drop(give.send(asks)))).unwrap();
+        let _shut = answer_the_door(&places, Arc::new(move |asks| drop(give.send(asks)))).unwrap();
         for link in ["fuyu://one", "fuyu://two"] {
             assert!(matches!(take_turn(&places, Some(&asks(link)), Duration::from_secs(5)).unwrap(), Turn::Handed));
             assert_eq!(take.recv_timeout(Duration::from_secs(5)).unwrap(), asks(link));
         }
+    }
+
+    #[test]
+    fn one_that_is_leaving_lets_the_next_one_take_over() {
+        let folder = tempfile::tempdir().unwrap();
+        let places = Places { data: folder.path().to_path_buf(), plugins: None };
+        let mine = take_turn(&places, None, Duration::ZERO).unwrap();
+        let (give, take) = mpsc::channel();
+        let shut = answer_the_door(&places, Arc::new(move |asks| drop(give.send(asks)))).unwrap();
+        shut();
+        take.recv_timeout(Duration::from_secs(5)).unwrap_err();
+        assert!(matches!(take_turn(&places, Some(&asks("fuyu://late")), Duration::ZERO).unwrap(), Turn::Taken));
+        drop(mine);
+        assert!(matches!(take_turn(&places, Some(&asks("fuyu://late")), Duration::ZERO).unwrap(), Turn::Mine(_)));
     }
 
     #[test]

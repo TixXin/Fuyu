@@ -1,8 +1,10 @@
-use std::sync::Once;
+use std::{sync::Once, time::Duration};
 
 use app_shell_native::{Moment, TrayTold};
 
 use crate::{app::Event, tray::Pick};
+
+const LINGER: Duration = Duration::from_secs(1);
 
 pub type Step = Box<dyn Fn() + Send + Sync>;
 
@@ -24,6 +26,32 @@ impl Goodbye {
         if moment == Moment::SessionOver {
             self.say();
         }
+    }
+}
+
+pub fn end() -> ! {
+    log::logger().flush();
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+        drop(TerminateProcess(GetCurrentProcess(), 0));
+    }
+    #[cfg(target_os = "macos")]
+    unsafe {
+        libc::_exit(0)
+    }
+    #[cfg(not(target_os = "macos"))]
+    std::process::exit(0)
+}
+
+pub fn do_not_linger() {
+    let watch = std::thread::Builder::new().name("last-out".into()).spawn(|| {
+        std::thread::sleep(LINGER);
+        log::warn!("still here {LINGER:?} after closing, ending it");
+        end()
+    });
+    if let Err(error) = watch {
+        log::warn!("nobody makes sure it ends: {error}");
     }
 }
 

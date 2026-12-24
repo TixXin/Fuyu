@@ -127,18 +127,15 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
         drop(handed.unbounded_send(Event::Handed(asks)));
         let _ = knock.send(());
     }));
-    if let Err(error) = door {
-        log::error!("a second start will not be heard: {error}");
-    }
+    let shut = door.inspect_err(|error| log::error!("a second start will not be heard: {error}")).ok();
     if !wait.is_zero() {
         log::info!("waiting {wait:?} before it opens again");
         let _ = knocked.recv_timeout(wait);
     }
     log::info!("opening as {mood:?}");
     match sandbox(mood) {
-        Ok(sandbox) => app::run(Boot { begun, mood, lang, asks, places, turn, sandbox, events, inbox }),
+        Ok(sandbox) => app::run(Boot { begun, mood, lang, asks, places, turn, shut, sandbox, events, inbox }),
         Err(error) => log::error!("Fuyu does not know where it is: {error}"),
     }
-    log::logger().flush();
-    ExitCode::SUCCESS
+    goodbye::end()
 }
