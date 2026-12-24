@@ -221,7 +221,7 @@ impl Front {
 }
 
 fn look_above(island: WindowHandle<Island>, begun: Instant, cx: &mut AsyncApp) -> gpui::Result<()> {
-    island.update(cx, |island, _, _| island.hold_top(begun.elapsed()))
+    island.update(cx, |island, window, cx| island.look_above(begun.elapsed(), window, cx))
 }
 
 fn goodbye(engine: &Running, sandbox: &Arc<Sandbox>, restart: &Arc<AtomicBool>) -> Arc<Goodbye> {

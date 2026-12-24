@@ -158,7 +158,7 @@ impl Engine {
             setup.chime.plays_on(audio);
         }
         usable("screens", system::screen_keeping(&kernel, blobs));
-        usable("pasting", system::paste(&kernel, Arc::new(|_| Box::pin(std::future::ready(true)))));
+        usable("pasting", system::paste(&kernel, Arc::new(|_| Box::pin(std::future::ready(false)))));
         usable("the focused field", system::desktop(&kernel));
         let shell = usable("the desktop shell", system::integration(&kernel, root));
         let pressed = pressed(me.clone(), runtime.handle().clone());
