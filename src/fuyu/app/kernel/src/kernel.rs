@@ -69,6 +69,8 @@ pub enum Which {
     Nothing,
 }
 
+const SETTINGS_LIMIT: usize = 512 << 10;
+
 pub struct Kernel(pub(crate) Arc<Shared>);
 
 struct Wired {
@@ -678,6 +680,12 @@ impl Kernel {
                 None => drop(set.remove(key)),
             }
             let bytes = serde_json::to_vec_pretty(&set).map_err(|error| error.to_string())?;
+            if bytes.len() > SETTINGS_LIMIT {
+                return Err(format!(
+                    "its settings would be {} bytes, the limit is {SETTINGS_LIMIT}",
+                    bytes.len()
+                ));
+            }
             files::write(&self.0.kept(plugin, "settings.json"), &bytes)
                 .map_err(|error| error.to_string())?;
             package.settings(&set)

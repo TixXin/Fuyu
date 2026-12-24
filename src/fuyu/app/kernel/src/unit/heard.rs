@@ -7,6 +7,7 @@ use tokio::time::{Duration, Instant};
 use super::{Msg, Phase, Unit, Waiting};
 use crate::{hub::Publish, news::News, shared::Shared};
 
+const STATE_LIMIT: usize = 1 << 20;
 const UNSAID: Duration = Duration::from_secs(30);
 
 impl Unit {
@@ -124,6 +125,13 @@ impl Unit {
     }
 
     pub(super) fn keep_state(&mut self, state: Box<RawValue>) {
+        let size = state.get().len();
+        if size > STATE_LIMIT {
+            let detail = format!(
+                "its state is {size} bytes and was not saved, the limit is {STATE_LIMIT}; the one before is kept"
+            );
+            return self.shared.trouble(Some(&self.id), detail);
+        }
         let path = self.shared.kept(&self.id, "state.json");
         self.shared.store.put(path, state.get().as_bytes().to_vec());
         self.state = Some(state);

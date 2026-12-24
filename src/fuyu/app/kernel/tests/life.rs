@@ -26,6 +26,11 @@ fn counter() -> fake::Act {
                 return crash();
             }
             let now = out.state.as_u64().unwrap_or(0) + 1;
+            if method == "hoard" {
+                out.keep(json!("x".repeat(1 << 20)));
+                out.done(*id, json!(null));
+                return Ok(());
+            }
             out.keep(json!(now));
             out.done(*id, json!(now));
         }
@@ -328,6 +333,9 @@ async fn settings_are_checked_kept_and_told() {
     world
         .until(|world| world.heard("@a/page", "\"settings\":{\"size\":9}") == 1)
         .await;
+    let huge = json!("x".repeat(600 << 10));
+    assert!(world.kernel.set("@a/page", "size", Some(huge)).is_err());
+    assert_eq!(world.kernel.settings("@a/page").unwrap()["size"], 9);
     world.kernel.set("@a/page", "size", None).unwrap();
     assert_eq!(world.kernel.settings("@a/page").unwrap()["size"], 3);
     let path = world.inside("kept/@a/page/settings.json");
@@ -400,4 +408,20 @@ async fn turning_on_and_off_a_thousand_times_leaves_nothing() {
         .metrics()
         .num_alive_tasks();
     assert!(tasks < 8, "{tasks} tasks are left");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_state_that_is_too_large_to_give_back_is_refused_and_the_last_one_is_kept() {
+    let world = World::new();
+    world.fakes.script("count", counter);
+    world
+        .install("@a/count", "count", "provides = [\"count/v1\"]")
+        .await;
+    let next = || world.call("count/v1", "next", json!(null));
+    assert_eq!(next().await.unwrap(), 1);
+    world.call("count/v1", "hoard", json!(null)).await.unwrap();
+    world.until(|world| world.trouble("was not saved")).await;
+    assert!(world.call("count/v1", "crash", json!(null)).await.is_err());
+    world.up("@a/count").await;
+    assert_eq!(next().await.unwrap(), 2);
 }
