@@ -9,6 +9,7 @@ mod engine;
 mod goodbye;
 mod journal;
 mod offer;
+mod pick;
 mod places;
 mod plugins;
 mod revival;

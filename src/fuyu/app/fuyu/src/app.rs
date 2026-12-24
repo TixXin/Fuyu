@@ -33,6 +33,7 @@ use crate::{
     engine::{Engine, Setup},
     goodbye::{Ending, Goodbye, ending},
     offer::{self, Offers, Told},
+    pick::{self, Picking},
     places::Places,
     plugins::Bridge,
     revival::Mood,
@@ -55,6 +56,7 @@ pub enum Event {
     WindowGone,
     Tastes,
     Offer(Told),
+    Pick(app_system_all::Order),
     #[cfg(target_os = "macos")]
     Work(Box<dyn FnOnce() + Send>),
 }
@@ -83,6 +85,7 @@ struct Front {
     engine: Running,
     tastes: Tastes,
     offers: RefCell<Offers>,
+    picking: Picking,
     events: UnboundedSender<Event>,
     _tray: Option<Tray>,
 }
@@ -160,6 +163,7 @@ impl Front {
                 drop(self.island.update(cx, |island, _, cx| island.set_settings(settings, cx)));
             }
             Event::Offer(told) => self.offer(told, cx),
+            Event::Pick(order) => self.picking.hear(order, cx),
             Event::WindowGone => {}
             #[cfg(target_os = "macos")]
             Event::Work(work) => work(),
@@ -304,6 +308,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         teller,
         bells: Arc::new(Bells { events: events.clone(), chime: Arc::clone(&chime) }),
         chime,
+        stage: pick::stage(events.clone()),
         #[cfg(target_os = "macos")]
         main: {
             let works = events.clone();
@@ -347,6 +352,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         engine,
         tastes,
         offers: RefCell::default(),
+        picking: Picking::default(),
         events,
         _tray: tray,
     };

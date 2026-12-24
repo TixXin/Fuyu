@@ -50,6 +50,7 @@ pub struct Setup {
     pub teller: Teller,
     pub bells: Arc<dyn DueSink>,
     pub chime: Arc<Chime>,
+    pub stage: Arc<dyn system::Stage>,
     #[cfg(target_os = "macos")]
     pub main: MainThread,
 }
@@ -157,7 +158,7 @@ impl Engine {
         if let Some(audio) = usable("sound", system::sound(&kernel)) {
             setup.chime.plays_on(audio);
         }
-        usable("screens", system::screen_keeping(&kernel, blobs));
+        let screens = usable("screens", system::screen_keeping(&kernel, blobs.clone()));
         usable("pasting", system::paste(&kernel, Arc::new(|_| Box::pin(std::future::ready(false)))));
         usable("the focused field", system::desktop(&kernel));
         let shell = usable("the desktop shell", system::integration(&kernel, root));
@@ -167,6 +168,10 @@ impl Engine {
         #[cfg(target_os = "macos")]
         let shortcuts = system::input(&kernel, setup.main, pressed, clipboard.clone());
         let shortcuts = usable("shortcuts", shortcuts);
+        if let (Some(screens), Some(blobs)) = (screens, blobs) {
+            let hotkeys = shortcuts.as_ref().map(Shortcuts::hotkeys);
+            usable("picking on the screen", system::screen_pick(&kernel, screens, blobs, setup.stage, hotkeys));
+        }
         let teller = setup.teller.clone();
         let developing = setup.teller.clone();
         std::thread::Builder::new().name("news".into()).spawn({
@@ -314,6 +319,7 @@ mod tests {
             teller: crate::plugins::Bridge::new(false).1,
             bells: Arc::new(Bells { events: futures::channel::mpsc::unbounded().0, chime: Arc::clone(&chime) }),
             chime,
+            stage: crate::pick::stage(futures::channel::mpsc::unbounded().0),
             #[cfg(target_os = "macos")]
             main: Arc::new(|work| work()),
         }
