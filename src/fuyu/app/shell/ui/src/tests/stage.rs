@@ -64,7 +64,7 @@ fn what_does_not_fit_on_the_bar_is_counted(cx: &mut TestAppContext) {
     });
     let shown = KEYS
         .iter()
-        .filter(|key| bench.shows(&format!("trail {key}")))
+        .filter(|key| bench.shows(&format!("trail {key}：some words")))
         .count();
     assert!(shown > 0 && shown < KEYS.len());
     assert!(bench.shows(&format!("还有 {} 项没放下", KEYS.len() - shown)));

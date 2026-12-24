@@ -3,7 +3,7 @@ use app_shell_core::{bar::line::LineSize, motion::shape::Frame, pages::layout::S
 use gpui::{
     AnyElement, AvailableSpace, Context, DragMoveEvent, ExternalPaths, InteractiveElement,
     IntoElement, MouseMoveEvent, ParentElement, Render, Role, StatefulInteractiveElement, Styled,
-    Window, div, prelude::FluentBuilder, px, size,
+    Window, div, prelude::FluentBuilder, px, size, transparent_black,
 };
 
 use super::{Face, Island, files::ring, now};
@@ -51,6 +51,19 @@ impl Island {
             is_read: self.shown.is_read(),
         };
         card.draw(self.host.as_ref(), &theme, window, cx)
+    }
+
+    fn card_or_list(
+        &self,
+        notice: Option<&Notice>,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        match notice {
+            Some(notice) => self.card(notice, width, window, cx),
+            None => self.more_card(width, cx),
+        }
     }
 
     fn panel(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -129,14 +142,14 @@ impl Island {
         self.bare_width = plans.bare_width;
         let notice = self.notice();
         let width = WIDTH.max(self.bare_width) as f32;
-        let card_height = notice.as_ref().map(|notice| {
+        let lists = notice.is_none() && self.lists_more();
+        let card_height = (notice.is_some() || lists).then(|| {
             let room = size(
                 AvailableSpace::Definite(px(width)),
                 AvailableSpace::MaxContent,
             );
-            let drawn = self
-                .card(notice, width, window, cx)
-                .layout_as_root(room, window, cx);
+            let mut card = self.card_or_list(notice.as_ref(), width, window, cx);
+            let drawn = card.layout_as_root(room, window, cx);
             f64::from(f32::from(drawn.height))
         });
         let lengths = Self::theme(cx).motion;
@@ -175,18 +188,19 @@ impl Render for Island {
                 height: self.bar_height(),
                 notch: self.lines.notch(),
                 line: self.draw_line(&theme, window, cx),
+                buttons: &self.aiming.buttons,
             };
             let inside = bar.draw(&theme, cx);
             layer(self.plan.width as f32, frame.collapsed, inside)
         });
         let expanded = (frame.expanded > 0.0)
-            .then(|| match (self.big, notice) {
-                (Face::Card, Some(notice)) => {
+            .then(|| match self.big {
+                Face::Card => {
                     let width = WIDTH.max(self.bare_width) as f32;
-                    let inside = self.card(&notice, width, window, cx);
+                    let inside = self.card_or_list(notice.as_ref(), width, window, cx);
                     Some(layer(width, frame.expanded, inside))
                 }
-                (Face::Panel, _) => {
+                Face::Panel => {
                     let width = self.panel_size().width as f32;
                     let inside = self.panel(window, cx);
                     Some(layer(width, frame.expanded, inside))
@@ -205,12 +219,25 @@ impl Render for Island {
             .h(px(shape.height))
             .overflow_hidden()
             .on_scroll(cx.listener(Self::scrolled))
-            .when(matches!(self.face, Face::Bar | Face::Strip), |made| {
-                made.cursor_pointer()
+            .children(expanded)
+            .children(matches!(self.face, Face::Bar | Face::Strip).then(|| {
+                let ring = theme.colors.focus;
+                div()
+                    .id("open")
+                    .role(Role::Button)
+                    .aria_label(Word::Open.shared(theme.lang))
+                    .aria_expanded(false)
+                    .tab_index(0)
+                    .absolute()
+                    .size_full()
+                    .rounded_b(px(shape.bottom_radius))
+                    .border_1()
+                    .border_color(transparent_black())
+                    .focus_visible(move |style| style.border_color(ring))
+                    .cursor_pointer()
                     .on_click(cx.listener(Self::island_clicked))
                     .on_aux_click(cx.listener(Self::island_aux_clicked))
-            })
-            .children(expanded)
+            }))
             .children(collapsed)
             .when(self.files.is_over(), |made| {
                 made.child(ring(

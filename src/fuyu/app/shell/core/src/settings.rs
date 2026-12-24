@@ -200,6 +200,28 @@ impl IslandSettings {
         }
     }
 
+    pub fn largest_panel(&self) -> PanelSize {
+        let sizes = self.page_sizes.values().chain([&self.panel]);
+        sizes.fold(
+            PanelSize {
+                width: 0.0,
+                height: 0.0,
+            },
+            |most, size| PanelSize {
+                width: most.width.max(size.width),
+                height: most.height.max(size.height),
+            },
+        )
+    }
+
+    pub fn widest_bar(&self, screen_width: f64) -> f64 {
+        match self.bar_mode {
+            WidthMode::Auto => 0.0,
+            WidthMode::Fixed => self.bar_fixed_width,
+            WidthMode::Strip => screen_width,
+        }
+    }
+
     pub fn hover_rules(&self, on_button: bool, closes_on_leave: bool) -> HoverRules {
         HoverRules {
             trigger: self.trigger,

@@ -1,7 +1,10 @@
-use app_shell_core::pages::{
-    keys::{Focus, Held, KeyAction, KeyPress, action, escape_closes},
-    layout::Step,
-    shortcut::{pressed_cycle, pressed_digit},
+use app_shell_core::{
+    open::session::OpenedBy,
+    pages::{
+        keys::{Focus, Held, KeyAction, KeyPress, action, escape_closes},
+        layout::Step,
+        shortcut::{pressed_cycle, pressed_digit},
+    },
 };
 use gpui::{Context, KeyDownEvent, ScrollDelta, ScrollEvent, Window};
 
@@ -29,6 +32,18 @@ impl Island {
             handled: false,
         };
         if !self.is_open() {
+            let focus = match window.focused(cx) {
+                Some(_) => Focus::Pressable,
+                None => Focus::Nothing,
+            };
+            if escape_closes(&press, false) && self.listing {
+                cx.stop_propagation();
+                self.listing = false;
+                self.changed(window, cx);
+            } else if self.settings.arrow_keys && action(&press, false, focus).is_some() {
+                cx.stop_propagation();
+                self.unfold(OpenedBy::Shortcut, window, cx);
+            }
             return;
         }
         if escape_closes(&press, false) {

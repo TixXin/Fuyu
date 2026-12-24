@@ -85,6 +85,21 @@ impl Session {
         });
     }
 
+    pub fn opens_at(&self) -> Option<f64> {
+        let (at, change) = self.due?;
+        (change == Change::Open).then_some(at)
+    }
+
+    pub fn put_off(&mut self, until: f64) {
+        if let Some((at, Change::Open)) = &mut self.due {
+            *at = until;
+        }
+    }
+
+    pub fn stand_down(&mut self) {
+        self.due.take_if(|(_, change)| *change == Change::Open);
+    }
+
     pub fn tick(&mut self, now: f64) -> Option<Change> {
         let (_, change) = self.due.filter(|(at, _)| now >= *at)?;
         match change {

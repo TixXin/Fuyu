@@ -1,3 +1,4 @@
+mod aiming;
 mod away;
 mod events;
 mod files;
@@ -6,8 +7,10 @@ mod headers;
 mod input;
 mod lines;
 mod look;
+mod more;
 mod reading;
 
+pub(crate) use aiming::Buttons;
 pub use files::Taker;
 
 use std::rc::Rc;
@@ -103,6 +106,9 @@ pub struct Island {
     turned: bool,
     pulse: Option<Pulse>,
     away: away::Away,
+    aiming: aiming::Aiming,
+    listing: bool,
+    follows_presses: bool,
     files: files::Files,
     gestures: gestures::Gestures,
     shown: reading::Shown,
@@ -159,6 +165,9 @@ impl Island {
             turned: false,
             pulse: None,
             away: away::Away::default(),
+            aiming: aiming::Aiming::default(),
+            listing: false,
+            follows_presses: false,
             files: files::Files::default(),
             gestures: gestures::Gestures::default(),
             shown: reading::Shown::default(),
@@ -174,7 +183,9 @@ impl Island {
 
     pub fn set_settings(&mut self, settings: IslandSettings, cx: &mut Context<Self>) {
         self.settings = settings.cleaned();
-        self.follow_screens(cx);
+        if self.seat.is_some() {
+            self.sit(cx);
+        }
         cx.notify();
     }
 
@@ -293,7 +304,7 @@ impl Island {
     fn wanted_face(&self) -> Face {
         if self.session.is_open() {
             Face::Panel
-        } else if self.shows_card() {
+        } else if self.shows_card() || self.lists_more() {
             Face::Card
         } else if self.is_tucked() {
             Face::Strip
@@ -383,7 +394,12 @@ impl Island {
 
     pub(crate) fn sit_in(&mut self, seat: Seat, room: Room, cx: &mut Context<Self>) {
         self.seat = Some(seat);
+        self.follows_presses = false;
         self.set_room(room, cx);
+    }
+
+    pub(crate) fn settings(&self) -> &IslandSettings {
+        &self.settings
     }
 
     pub(crate) fn follows(&self) -> MonitorFollow {

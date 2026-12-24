@@ -1,7 +1,10 @@
 use std::{rc::Rc, time::Duration};
 
 use app_shell_core::{
-    arbiter::desk::Desk, open::scenes::Front, place::MonitorFollow, settings::IslandSettings,
+    arbiter::desk::Desk,
+    open::scenes::Front,
+    place::{MonitorFollow, Notch},
+    settings::IslandSettings,
 };
 use app_shell_native::{
     Kind, Panel, Pixels as Area, Point as Spot, Screen, Signals, Told, screens,
@@ -20,6 +23,7 @@ use crate::{
 
 const WIDEST: f32 = 1200.0;
 const TALLEST: f32 = 760.0;
+const MARGIN: f32 = 32.0;
 const FALLBACK: Room = Room {
     width: 1920.0,
     height: 1080.0,
@@ -37,11 +41,24 @@ fn home(follow: &Follow, by: MonitorFollow) -> Option<Screen> {
     follow.home(&screens(), by).cloned()
 }
 
-fn room(screen: Option<&Screen>) -> Room {
-    screen.map_or(FALLBACK, |screen| Room {
-        width: f64::from(screen.area.width() as f32 / screen.scale)
-            .min(f64::from(WIDEST - 2.0 * SHOULDER)),
-        height: f64::from(screen.work.height() as f32 / screen.scale).min(f64::from(TALLEST)),
+fn needed(settings: &IslandSettings, screen: &Screen) -> (f32, f32) {
+    let whole = screen.area.width() as f32 / screen.scale;
+    let tall = screen.work.height() as f32 / screen.scale;
+    let panel = settings.largest_panel();
+    let widest = panel.width.max(settings.widest_bar(f64::from(whole))) as f32;
+    (
+        (widest + MARGIN + 2.0 * SHOULDER).max(WIDEST).min(whole),
+        (panel.height as f32 + MARGIN).max(TALLEST).min(tall),
+    )
+}
+
+fn room(settings: &IslandSettings, screen: Option<&Screen>) -> Room {
+    screen.map_or(FALLBACK, |screen| {
+        let (width, height) = needed(settings, screen);
+        Room {
+            width: f64::from(width - 2.0 * SHOULDER),
+            height: f64::from(height),
+        }
     })
 }
 
@@ -53,10 +70,11 @@ const fn top(screen: &Screen) -> i32 {
     }
 }
 
-fn stage_area(screen: &Screen) -> Area {
+fn stage_area(settings: &IslandSettings, screen: &Screen) -> Area {
     let whole = |length: f32| (length * screen.scale).round() as i32;
-    let width = whole(WIDEST).min(screen.area.width());
-    let height = whole(TALLEST).min(screen.area.height());
+    let (width, height) = needed(settings, screen);
+    let width = whole(width).min(screen.area.width());
+    let height = whole(height).min(screen.area.height());
     let left = screen.area.left + (screen.area.width() - width) / 2;
     Area::new(left, top(screen), width, height)
 }
@@ -89,7 +107,10 @@ pub async fn open(asked: OpenIsland, cx: &mut AsyncApp) -> gpui::Result<WindowHa
                 signals,
                 told,
             } = asked;
-            let room = room(home(&Follow::default(), settings.screen).as_ref());
+            let room = room(
+                &settings,
+                home(&Follow::default(), settings.screen).as_ref(),
+            );
             let panel = Panel::adopt(window, Kind::Island, told).inspect_err(|error| {
                 log::error!("nobody can look after the island window: {error}")
             });
@@ -111,10 +132,16 @@ impl Island {
     pub fn sit(&mut self, cx: &mut Context<Self>) {
         let screen = home(&self.follow, self.follows());
         if let (Some(seat), Some(screen)) = (self.seat(), &screen) {
-            let area = stage_area(screen);
+            let area = stage_area(self.settings(), screen);
             seat.panel.soon(move |panel| panel.place(area));
         }
-        self.set_room(room(screen.as_ref()), cx);
+        let notch = screen.as_ref().and_then(|screen| {
+            let notch = screen.notch.as_ref()?;
+            let side = |length: i32| f64::from(length as f32 / screen.scale);
+            Some(Notch::real(side(notch.width()), side(notch.height())))
+        });
+        self.set_notch(notch, cx);
+        self.set_room(room(self.settings(), screen.as_ref()), cx);
         self.follow_screens(cx);
     }
 

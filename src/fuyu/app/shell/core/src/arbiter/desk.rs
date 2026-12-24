@@ -262,6 +262,15 @@ impl Desk {
         told
     }
 
+    pub fn looked_away(&mut self, now: f64) -> Vec<Told> {
+        let shown = self.banners.shown().filter(|banner| !banner.stays());
+        let Some(banner) = shown else {
+            return Vec::new();
+        };
+        let (plugin, id) = (banner.plugin.clone(), banner.id.clone());
+        self.take(&plugin, &id, Closed::Expired, now)
+    }
+
     pub fn act(&mut self, plugin: &str, id: &str, now: f64) -> Vec<Told> {
         let told = self.take(plugin, id, Closed::Acted, now);
         if !told.is_empty() {

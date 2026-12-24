@@ -175,7 +175,10 @@ impl Island {
     pub(super) fn pressing(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.away.pressing = on;
         self.away.idle.touched(now(cx));
-        if !on {
+        if on {
+            self.session.stand_down();
+        } else {
+            self.pressed_panel(window, cx);
             self.changed(window, cx);
         }
     }

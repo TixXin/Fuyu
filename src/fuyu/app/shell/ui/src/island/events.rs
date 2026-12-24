@@ -8,15 +8,15 @@ use app_shell_core::{
         blank::BlankClick,
         collapse::Leaving,
         focus::{DWELL_MS, FocusMove, Pointer},
-        session::{Change, OpenedBy},
+        session::{Change, HoverRules, OpenedBy},
     },
-    pages::start::Opening,
+    pages::start::{Opening, active_page},
 };
 use app_shell_native::Reason;
 use futures::channel::oneshot;
 use gpui::{Context, Point, ScrollHandle, SharedString, Window, px};
 
-use super::{Island, now};
+use super::{Face, Island, now};
 use crate::{
     host::{Deed, Notice},
     panel::Pulse,
@@ -31,6 +31,10 @@ enum Ask {
 impl Island {
     pub(super) fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let at = now(cx);
+        if self.is_aiming(at) {
+            self.session.put_off(self.looks_again_at(at));
+            return self.schedule(window, cx);
+        }
         if let Some(change) = self.session.tick(at) {
             match change {
                 Change::Open => {
@@ -65,11 +69,35 @@ impl Island {
 
     pub(super) fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.give_way(window, cx);
+        self.follow_presses();
         self.turn_lines(cx);
         self.report_page(cx);
         self.report_keys(cx);
         self.schedule(window, cx);
         cx.notify();
+    }
+
+    fn follow_presses(&mut self) {
+        let passes = self.desk.banners().shown().is_some_and(|one| !one.stays());
+        let wanted = self.is_open() || self.lists_more() || passes;
+        if wanted != self.follows_presses
+            && let Some(seat) = &self.seat
+        {
+            seat.signals.follow_presses(wanted);
+            self.follows_presses = wanted;
+        }
+    }
+
+    fn live_page(&self) -> Option<SharedString> {
+        let line = self.line_page();
+        let plan = &self.plan;
+        let bar = [&plan.center, &plan.left, &plan.right, &plan.more];
+        let shown = bar.into_iter().flatten();
+        let mut live: Vec<_> = shown.filter_map(|at| self.trail.get(*at)).collect();
+        live.sort_by_key(|entry| std::cmp::Reverse(self.desk.lane(&entry.plugin, entry.lane)));
+        let live = live.into_iter().map(|entry| entry.page.as_deref());
+        let page = active_page(&self.book(), [line.as_deref()], live, []);
+        page.map(|page| SharedString::from(page.to_owned()))
     }
 
     pub fn unfold(&mut self, by: OpenedBy, window: &mut Window, cx: &mut Context<Self>) {
@@ -125,13 +153,14 @@ impl Island {
                     .map(|page| page.key.to_string())
             });
         let urgent = urgent.or_else(|| self.line_leads_to());
+        let live = self.live_page();
         let book = self.book();
         let first = book.order().first().copied();
         let chosen = Opening {
             start: self.settings.start,
             home: first,
             fixed: self.settings.fixed_page.as_deref(),
-            active: None,
+            active: live.as_deref(),
             urgent: page.or(urgent.as_deref()),
             last: self.last.as_deref(),
         }
@@ -142,9 +171,7 @@ impl Island {
         self.turned = false;
         self.pulse = None;
         self.scroll = ScrollHandle::new();
-        if let Some(seat) = self.seat() {
-            seat.signals.follow_presses(true);
-        }
+        self.listing = false;
         self.remember(cx);
     }
 
@@ -153,9 +180,6 @@ impl Island {
         self.away.tuck.closed(now(cx));
         self.desk.folded(now(cx));
         self.dwells_since = None;
-        if let Some(seat) = self.seat() {
-            seat.signals.follow_presses(false);
-        }
         self.release_keyboard(window, cx);
     }
 
@@ -241,9 +265,12 @@ impl Island {
         if held != self.linger.held() {
             cx.notify();
         }
+        let at = now(cx);
+        if let Some(spot) = spot.filter(|_| moved && self.face == Face::Bar) {
+            self.aimed(spot, at);
+        }
         self.pointer(inside, window, cx);
         if moved {
-            let at = now(cx);
             self.away.idle.touched(at);
             if inside && self.is_tucked() && self.away.tuck.due_at().is_none() {
                 self.away.tuck.moved(self.reach(), at);
@@ -269,14 +296,21 @@ impl Island {
         let closes = self.collapse_rules().on_leave(leaving);
         let quiet = self.away.yielding.quiet;
         let waits = self.desk.banners().shown().is_some()
+            || self.lists_more()
             || self.line_only_acts()
             || self.away.is_away()
             || quiet;
-        let rules = self.settings.hover_rules(waits, closes);
+        let rules = HoverRules {
+            open_delay_ms: self.opens_after(),
+            ..self.settings.hover_rules(waits, closes)
+        };
+        self.entered(inside, at);
+        self.listing &= inside;
         self.away.tuck.hover(inside, self.reach(), at);
         self.session.hover(inside, rules, at);
         self.desk.hover_banner(inside, at);
-        self.dwells_since = (inside && !quiet).then_some(at);
+        let dwells = inside && !quiet && self.settings.hover_takes_keyboard;
+        self.dwells_since = dwells.then_some(at);
         if !inside {
             self.move_keyboard(Reason::Hover, window, cx);
         }
@@ -286,7 +320,7 @@ impl Island {
     fn move_keyboard(&mut self, why: Reason, window: &mut Window, cx: &mut Context<Self>) {
         let pointer = Pointer {
             expanded: self.is_open(),
-            hovering: self.is_open() && (why == Reason::Asked || self.session.is_hovering()),
+            hovering: self.session.is_hovering() || (self.is_open() && why == Reason::Asked),
             editing: self.keyboard.holds() && !self.session.is_hovering(),
             selecting: false,
             blocked: false,
@@ -345,9 +379,24 @@ impl Island {
     }
 
     pub fn pressed_outside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_open() && self.collapse_rules().on_blur() {
-            self.fold(window, cx);
+        if self.is_open() {
+            if self.collapse_rules().on_blur() {
+                self.fold(window, cx);
+            }
+            return;
         }
+        self.listing = false;
+        let told = self.desk.looked_away(now(cx));
+        self.hear(told, cx);
+        self.changed(window, cx);
+    }
+
+    pub(super) fn pressed_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.defer_in(window, |island, window, cx| {
+            if island.is_open() {
+                island.move_keyboard(Reason::Asked, window, cx);
+            }
+        });
     }
 
     pub(crate) fn bar_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -505,6 +554,7 @@ impl Island {
             let deed = match one {
                 Told::Shown(banner) => {
                     self.leaving = None;
+                    self.listing = false;
                     Deed::BannerShown {
                         plugin: banner.plugin,
                         id: banner.id,

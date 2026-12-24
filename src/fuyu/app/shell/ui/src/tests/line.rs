@@ -97,7 +97,7 @@ fn without_a_notch_the_line_stays_inside_the_bar_beside_the_items(cx: &mut TestA
     let (left, _, right, _) = bench.sides(&label).expect("the line is drawn");
     let middle = 500.0;
     assert!(left >= middle - width / 2.0 && right <= middle + width / 2.0);
-    let first = bench.sides("trail 1").expect("an item is still there");
+    let first = bench.sides("trail 1：some words").expect("an item is still there");
     assert!(right <= first.0, "the line runs into the items");
     let mut ends = Vec::new();
     for node in bench.nodes() {

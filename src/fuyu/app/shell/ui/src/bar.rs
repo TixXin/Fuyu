@@ -1,5 +1,7 @@
+use std::rc::Rc;
+
 use app_kit::{
-    Size, Theme, Tone,
+    Lang, Radius, Size, Theme, Tone,
     badge::{Badge, BadgeKind},
     icon::Icon,
     progress::{Progress, ProgressStyle},
@@ -14,26 +16,43 @@ use app_shell_core::{
         plan::{Measured, Plan, PlanRules, plan},
         room::{BarRoom, WidthMode},
     },
+    open::linger::Bounds,
     place::{NOTCH_DROP_HEIGHT, Notch},
     settings::IslandSettings,
 };
 use gpui::{
-    AnyElement, App, AvailableSpace, Context, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px, size,
+    AnyElement, App, AvailableSpace, BoxShadow, Context, FontWeight, Hsla, InteractiveElement,
+    IntoElement, ParentElement, Pixels, Role, SharedString, StatefulInteractiveElement, Styled,
+    Window, canvas, div, point, prelude::FluentBuilder, px, size,
 };
 
-use crate::{host::TrailEntry, island::Island, letters::lettered, words::hidden_items};
+use crate::{
+    host::TrailEntry,
+    island::{Buttons, Island},
+    letters::lettered,
+    words::{hidden_items, named},
+};
 
 pub const PADDING: f64 = 14.0;
 pub const GAP: f64 = 10.0;
 pub const CHIP: f64 = 30.0;
 const ITEM_HEIGHT: f32 = 26.0;
 
-fn draw(entry: &TrailEntry, theme: &Theme) -> gpui::Div {
+fn outlined(color: Hsla) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color,
+        offset: point(px(0.0), px(0.0)),
+        blur_radius: px(0.0),
+        spread_radius: px(1.0),
+        inset: false,
+    }]
+}
+
+pub(crate) fn contents(entry: &TrailEntry, theme: &Theme) -> gpui::Div {
     let id = |part: &'static str| SharedString::from(format!("{}-{part}", entry.key));
     let tone = entry.tone;
     lettered(theme)
+        .relative()
         .flex()
         .flex_none()
         .items_center()
@@ -77,6 +96,16 @@ fn draw(entry: &TrailEntry, theme: &Theme) -> gpui::Div {
         })
 }
 
+impl TrailEntry {
+    pub(crate) fn label(&self, lang: Lang) -> SharedString {
+        if self.text.is_empty() || self.text == self.name {
+            self.name.clone()
+        } else {
+            named(&self.name, &self.text, lang)
+        }
+    }
+}
+
 pub struct Plans {
     pub with_line: Plan,
     pub bare_width: f64,
@@ -99,7 +128,7 @@ pub fn measured_plan(
                 Side::Right => Zone::Right,
             };
             let room = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
-            let drawn = draw(entry, theme)
+            let drawn = contents(entry, theme)
                 .into_any_element()
                 .layout_as_root(room, window, cx);
             Measured {
@@ -150,6 +179,7 @@ pub struct Bar<'a> {
     pub height: f64,
     pub notch: Option<Notch>,
     pub line: Option<AnyElement>,
+    pub buttons: &'a Buttons,
 }
 
 impl Bar<'_> {
@@ -157,11 +187,16 @@ impl Bar<'_> {
         let item = |index: &usize| {
             let entry = &self.trail[*index];
             let key = entry.key.clone();
-            draw(entry, theme)
+            let ring = theme.colors.focus;
+            contents(entry, theme)
                 .id(entry.key.clone())
                 .role(Role::Button)
-                .aria_label(entry.name.clone())
+                .aria_label(entry.label(theme.lang))
+                .tab_index(0)
+                .rounded(theme.radius(Radius::Small))
+                .focus_visible(move |style| style.shadow(outlined(ring)))
                 .cursor_pointer()
+                .when(entry.page.is_none(), |made| made.child(self.place()))
                 .on_click(cx.listener(move |island, _, window, cx| {
                     cx.stop_propagation();
                     island.trail_pressed(&key, window, cx);
@@ -175,13 +210,37 @@ impl Bar<'_> {
             .children(zone.iter().map(item))
     }
 
-    fn more(&self, theme: &Theme) -> Option<impl IntoElement + use<>> {
+    fn place(&self) -> impl IntoElement + use<> {
+        let buttons = Rc::clone(self.buttons);
+        let note = move |place: gpui::Bounds<Pixels>, _: &mut Window, _: &mut App| {
+            let side = |length: Pixels| f64::from(f32::from(length));
+            buttons.borrow_mut().push(Bounds {
+                left: side(place.left()),
+                top: side(place.top()),
+                right: side(place.right()),
+                bottom: side(place.bottom()),
+            });
+        };
+        canvas(note, |_, _, _, _| {}).absolute().size_full()
+    }
+
+    fn more(&self, theme: &Theme, cx: &mut Context<Island>) -> Option<AnyElement> {
         let count = self.plan.more.len();
+        let ring = theme.colors.focus;
         (count > 0).then(|| {
             div()
                 .id("more")
-                .role(Role::Label)
+                .relative()
+                .role(Role::Button)
                 .aria_label(hidden_items(count, theme.lang))
+                .tab_index(0)
+                .focus_visible(move |style| style.shadow(outlined(ring)))
+                .cursor_pointer()
+                .child(self.place())
+                .on_click(cx.listener(|island, _, window, cx| {
+                    cx.stop_propagation();
+                    island.list_more(window, cx);
+                }))
                 .w(px(CHIP as f32))
                 .h(unit(20.0))
                 .flex()
@@ -193,11 +252,13 @@ impl Bar<'_> {
                 .text_size(theme.text_size(Size::Xs))
                 .text_color(theme.colors.dim)
                 .child(format!("+{count}"))
+                .into_any_element()
         })
     }
 
     pub fn draw(self, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
-        let (more, plan) = (self.more(theme), self.plan);
+        self.buttons.borrow_mut().clear();
+        let (more, plan) = (self.more(theme, cx), self.plan);
         let (on_left, on_right) = if plan.chip_on_left {
             (more, None)
         } else {

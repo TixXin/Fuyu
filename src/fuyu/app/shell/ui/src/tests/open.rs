@@ -116,9 +116,9 @@ fn an_item_on_the_bar_opens_the_page_it_belongs_to(cx: &mut TestAppContext) {
         island.set_trail(vec![trail("x", Some("b")), trail("y", None)], cx);
     });
     bench.wait(500);
-    bench.press("trail y");
+    bench.press("trail y：some words");
     assert_eq!(bench.face(), Face::Bar);
-    bench.press("trail x");
+    bench.press("trail x：some words");
     assert_eq!(bench.active().as_deref(), Some("b"));
     let pressed = |key: &'static str| Deed::TrailPressed { key: key.into() };
     let deeds = bench.deeds();

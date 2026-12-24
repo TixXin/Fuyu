@@ -26,6 +26,8 @@ words! {
     Island: "浮屿", "Fuyu";
     Pages: "页面", "Pages";
     MorePages: "更多页面", "More pages";
+    MoreItems: "没放下的项目", "Items that did not fit";
+    Open: "展开浮屿", "Open Fuyu";
     Fold: "收起", "Close";
     Settings: "设置", "Settings";
     Tuck: "收到屏幕边上", "Hide at the edge";

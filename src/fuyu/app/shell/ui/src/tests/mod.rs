@@ -3,6 +3,7 @@ mod covers;
 mod files;
 mod gestures;
 mod header;
+mod hover;
 mod line;
 mod open;
 mod pages;

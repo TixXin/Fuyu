@@ -248,6 +248,10 @@ impl Island {
         self.line_showing().is_some_and(|line| line.page.is_none())
     }
 
+    pub(super) fn line_page(&self) -> Option<SharedString> {
+        self.lines.front()?.page.clone()
+    }
+
     pub(super) fn line_leads_to(&self) -> Option<String> {
         let front = self.lines.front()?;
         let page = front.page.as_ref()?;
