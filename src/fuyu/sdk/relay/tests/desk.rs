@@ -129,6 +129,22 @@ fn an_unanswered_card_is_handed_back_and_closed() {
 }
 
 #[test]
+fn quitting_hands_every_waiting_request_back_at_once() {
+    let home = Home::new();
+    let endpoint = home.endpoint();
+    let (desk, events) = Desk::open(&endpoint, Duration::from_secs(120)).unwrap();
+    let first = send(&endpoint, &request("ls", true));
+    let waiting = card(&events);
+    let second = send(&endpoint, &request("pwd", true));
+    card(&events);
+    desk.hand_back_all(SOON);
+    assert_eq!(first.recv_timeout(Duration::from_secs(1)).unwrap(), Outcome::HandBack);
+    assert_eq!(second.recv_timeout(Duration::from_secs(1)).unwrap(), Outcome::HandBack);
+    assert_eq!(allow(&desk, &waiting), Err(Refusal::Settled));
+    assert_eq!(send(&endpoint, &request("ls", true)).recv_timeout(SOON).unwrap(), Outcome::HandBack);
+}
+
+#[test]
 fn a_report_reaches_the_app_without_waiting() {
     let home = Home::new();
     let endpoint = home.endpoint();

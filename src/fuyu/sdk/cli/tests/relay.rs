@@ -6,7 +6,7 @@ use std::process::{Command, Output, Stdio};
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-use fuyu_relay::{Decision, Desk, Endpoint, Event, new_id};
+use fuyu_relay::{Decision, Desk, Endpoint, Event, Refusal, new_id};
 
 const SOON: Duration = Duration::from_secs(10);
 
@@ -65,6 +65,19 @@ fn an_approval_prints_the_bytes_the_app_chose() {
     let output = child.wait_with_output().unwrap();
     assert!(quiet(&output));
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "{\"ok\":\"好\"}");
+}
+
+#[test]
+fn an_answer_for_a_relay_that_was_stopped_says_nobody_waits() {
+    let home = Home::new();
+    let (desk, events) = home.open();
+    let mut child = relay(&home.0, &["approval", "codex"], "{}");
+    let Event::Card(card) = events.recv_timeout(SOON).unwrap() else { panic!("no card") };
+    child.kill().unwrap();
+    child.wait().unwrap();
+    std::thread::sleep(Duration::from_millis(600));
+    let decided = desk.decide(&card.request.id, &card.digest, Decision::Answer(b"allow".to_vec()));
+    assert_eq!(decided, Err(Refusal::Away));
 }
 
 #[test]

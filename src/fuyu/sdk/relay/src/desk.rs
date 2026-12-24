@@ -1,8 +1,9 @@
 use std::io::{self, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::endpoint::Endpoint;
 use crate::frame;
@@ -38,13 +39,15 @@ pub enum Decision {
 #[derive(Debug, Clone)]
 pub struct Desk {
     pending: Arc<Mutex<Pending>>,
+    closing: Arc<AtomicBool>,
 }
 
 impl Desk {
     /// Starts listening for the relays of `endpoint`; fails when another program holds the name.
     pub fn open(endpoint: &Endpoint, patience: Duration) -> io::Result<(Desk, Receiver<Event>)> {
         let mut listener = os::Listener::bind(endpoint)?;
-        let desk = Desk { pending: Arc::new(Mutex::new(Pending::new(Some(&endpoint.home), patience))) };
+        let pending = Arc::new(Mutex::new(Pending::new(Some(&endpoint.home), patience)));
+        let desk = Desk { pending, closing: Arc::default() };
         let (events, received) = channel();
         let accepting = desk.clone();
         let accept_events = events.clone();
@@ -83,13 +86,28 @@ impl Desk {
         self.lock().decide(id, shown, answer, now_ms())
     }
 
+    /// Call when the user quits: every waiting request goes back to its terminal at once,
+    /// and later ones are not taken. Returns when they were told, or after `within`.
+    ///
+    /// Do not call it before a restart: the relays reconnect and their cards come back.
+    pub fn hand_back_all(&self, within: Duration) {
+        self.closing.store(true, Ordering::SeqCst);
+        let mut told = self.lock().hand_back_all();
+        let until = Instant::now() + within;
+        while !told.is_empty() && Instant::now() < until {
+            thread::sleep(LOOK / 4);
+            let pending = self.lock();
+            told.retain(|id| pending.unsent(id));
+        }
+    }
+
     fn lock(&self) -> MutexGuard<'_, Pending> {
         self.pending.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn serve(&self, mut stream: Stream, events: &Sender<Event>) {
         let Ok(request) = stream.within(SEND_WITHIN, frame::read_request) else { return };
-        if request.version != VERSION {
+        if request.version != VERSION || (request.wait && self.closing.load(Ordering::SeqCst)) {
             reply(&mut stream, &request.id, None).ok();
             return;
         }

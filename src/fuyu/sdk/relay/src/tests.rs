@@ -36,6 +36,7 @@ fn a_relay_that_stays_away_loses_its_card() {
     let asked = request("ls");
     pending.arrive(&asked, 1_000);
     pending.away(&asked.id, 2_000);
+    assert_eq!(pending.decide(&asked.id, &digest(&asked), None, 3_000), Err(Refusal::Away));
     assert!(pending.lapsed(16_000).is_empty());
     assert_eq!(pending.lapsed(17_000), vec![asked.id.clone()]);
     assert!(matches!(pending.arrive(&asked, 18_000), Arrival::Answered(None)));

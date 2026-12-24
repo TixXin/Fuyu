@@ -28,6 +28,8 @@ pub enum Refusal {
     OtherContent,
     Late,
     Settled,
+    /// Its relay is not connected, so nobody would get the answer.
+    Away,
 }
 
 #[derive(Debug)]
@@ -131,8 +133,10 @@ impl Pending {
         if entry.card.digest != shown {
             return Err(Refusal::OtherContent);
         }
-        if !matches!(entry.state, State::Waiting { .. }) {
-            return Err(Refusal::Settled);
+        match entry.state {
+            State::Waiting { away_since_ms: None } => {}
+            State::Waiting { .. } => return Err(Refusal::Away),
+            _ => return Err(Refusal::Settled),
         }
         if now_ms >= entry.card.deadline_ms {
             return Err(Refusal::Late);
@@ -140,6 +144,24 @@ impl Pending {
         entry.state = State::Answered(answer);
         self.save();
         Ok(())
+    }
+
+    pub fn hand_back_all(&mut self) -> Vec<String> {
+        let mut told = Vec::new();
+        for (id, entry) in &mut self.entries {
+            if let State::Waiting { away_since_ms } = entry.state {
+                entry.state = State::Answered(None);
+                if away_since_ms.is_none() {
+                    told.push(id.clone());
+                }
+            }
+        }
+        self.save();
+        told
+    }
+
+    pub fn unsent(&self, id: &str) -> bool {
+        self.entries.get(id).is_some_and(|entry| matches!(entry.state, State::Answered(_)))
     }
 
     pub fn answer(&self, id: &str) -> Option<Option<Vec<u8>>> {
