@@ -84,6 +84,7 @@ pub enum Selection {
     #[default]
     None,
     Single,
+    Multi,
 }
 
 /// 列表。短的直接把行放进 `rows`；长的只报 `total`，主程序按范围要行。
@@ -103,6 +104,18 @@ pub struct List {
     pub groups: Vec<Group>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub selection: Selection,
+    /// 能不能在组里拖动排序。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub sorts: bool,
+    /// 按 1–9 直接按第几行。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub digits: bool,
+    /// 选中变了：带回来的值是选中的行编号数组。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on_pick: Action,
+    /// 拖动放下：带回来的行是拖的那一行，值是现在排在它前面那一行的编号，排到组尾是 `null`。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on_sort: Action,
     /// `total` 是 0 时显示什么。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empty: Option<Box<Node>>,
@@ -127,6 +140,23 @@ impl List {
 
     pub fn group(mut self, id: impl Into<String>, title: impl Into<String>, count: u32) -> Self {
         self.groups.push(Group { id: id.into(), title: title.into(), count, collapsed: false });
+        self
+    }
+
+    pub fn selection<T: Serialize>(mut self, selection: Selection, on_pick: T) -> Self {
+        self.selection = selection;
+        self.on_pick = Action::of(&on_pick);
+        self
+    }
+
+    pub fn sorts<T: Serialize>(mut self, on_sort: T) -> Self {
+        self.sorts = true;
+        self.on_sort = Action::of(&on_sort);
+        self
+    }
+
+    pub fn digits(mut self) -> Self {
+        self.digits = true;
         self
     }
 
