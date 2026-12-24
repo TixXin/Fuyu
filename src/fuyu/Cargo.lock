@@ -85,15 +85,26 @@ version = "0.1.0"
 dependencies = [
  "fuyu-api",
  "fuyu-view",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
 name = "fuyu-system-base"
 version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "fuyu-system-capture"
 version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+]
 
 [[package]]
 name = "fuyu-system-data"
@@ -102,6 +113,10 @@ version = "0.1.0"
 [[package]]
 name = "fuyu-system-desktop"
 version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+]
 
 [[package]]
 name = "fuyu-system-image"
@@ -110,6 +125,10 @@ version = "0.1.0"
 [[package]]
 name = "fuyu-system-input"
 version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+]
 
 [[package]]
 name = "fuyu-system-integration"
@@ -118,6 +137,10 @@ version = "0.1.0"
 [[package]]
 name = "fuyu-system-machine"
 version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+]
 
 [[package]]
 name = "fuyu-system-net"
@@ -126,6 +149,10 @@ version = "0.1.0"
 [[package]]
 name = "fuyu-system-sound"
 version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+]
 
 [[package]]
 name = "fuyu-view"

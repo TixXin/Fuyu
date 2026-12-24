@@ -32,6 +32,10 @@ license = "AGPL-3.0-only"
 repository = "https://github.com/TixXin/fuyu"
 
 [workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+windows = "0.62"
+libc = "0.2"
 fuyu-api = { path = "../sdk/api", version = "0.1.0" }
 fuyu-view = { path = "../sdk/view", version = "0.1.0" }
 fuyu-system-base = { path = "../sdk/system/base", version = "0.1.0" }
