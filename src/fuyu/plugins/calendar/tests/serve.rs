@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use calendar::serve::{Served, Shared, lock};
+use calendar::serve::{Served, lock};
 use fuyu_contracts_planner::calendar_source::{CalendarSource, Feed, Id, MAX_FEEDS};
 use fuyu_contracts_planner::holidays::{Between, Holidays};
 use fuyu_plugin::api::Caller;
@@ -77,6 +77,11 @@ fn a_plugin_adds_only_its_own_calendars_and_not_without_end() {
     assert_eq!(run(served.put(caller("b"), feed("one-more"))).expect_err("full").code, "busy");
     assert!(!run(served.remove(caller("b"), Id { id: "c0".into() })).expect("not theirs"));
     assert!(run(served.remove(caller("a"), Id { id: "c0".into() })).expect("theirs"));
-    let shared: &Shared = &lock(&served.shared);
-    assert_eq!(shared.feeds.len(), MAX_FEEDS - 1);
+    {
+        let mut shared = lock(&served.shared);
+        assert_eq!(shared.feeds.len(), MAX_FEEDS - 1);
+        shared.keep_only(&|owner| owner != "a");
+        assert_eq!((shared.feeds.len(), shared.inbox.len()), (0, 1));
+    }
+    run(served.put(caller("b"), feed("one-more"))).expect("room again");
 }

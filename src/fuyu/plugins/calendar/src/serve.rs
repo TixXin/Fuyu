@@ -64,6 +64,16 @@ pub struct Served {
     pub clock: Arc<dyn Fn() -> i64 + Send + Sync>,
 }
 
+impl Shared {
+    pub fn keep_only(&mut self, on: &dyn Fn(&str) -> bool) {
+        self.feeds.retain(|(owner, _)| on(owner));
+        self.inbox.retain(|sent| match sent {
+            Sent::Put(owner, _) | Sent::Remove(owner, _) => on(owner),
+            Sent::Year(..) => true,
+        });
+    }
+}
+
 pub fn lock(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
     shared.lock().unwrap_or_else(PoisonError::into_inner)
 }

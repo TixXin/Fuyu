@@ -3,6 +3,7 @@ use std::sync::Arc;
 use calendar::{Act, Calendar};
 use fuyu_plugin::{Point, Surface};
 use fuyu_contracts_planner::todos::{Changed, Listing, Todo, TodosV1};
+use fuyu_contracts_plugins::commands::{CommandsV1, FakeCommands, Plugin as Installed};
 use fuyu_plugin::api::{Caller, UserAct};
 use fuyu_plugin::view::Action;
 use fuyu_plugin::fake::Fake;
@@ -342,6 +343,50 @@ fn a_chosen_number_of_minutes_is_used() {
     world.answer(&standup(NOW + 20 * MINUTE));
     let fake = world.fake().state(source()).setting("remindMinutes", 30).start();
     assert!(fake.trail("meeting").is_some());
+}
+
+fn from_a_plugin() -> Value {
+    let event = json!({ "uid": "s1", "title": "值班交接", "startMs": NOW + 20 * MINUTE, "endMs": NOW + 50 * MINUTE, "meetingLink": MEET, "calendar": "排班" });
+    json!({ "held": { "plugin:@a/shifts/shifts": { "events": [event], "owner": "@a/shifts", "name": "排班" } } })
+}
+
+fn installed(on: bool) -> Vec<Installed> {
+    let plugin = |id: &str, on: bool| Installed { id: id.into(), title: id.into(), on };
+    vec![plugin("@fuyu/calendar", true), plugin("@a/shifts", on)]
+}
+
+#[test]
+fn a_calendar_leaves_with_the_plugin_that_added_it() {
+    let world = World::new();
+    let commands = Arc::new(FakeCommands::default());
+    commands.set_plugins(installed(true));
+    let mut fake = world.fake().serve::<CommandsV1>(commands.clone()).state(from_a_plugin()).setting("remindMinutes", 30).start();
+    assert!(shows(&fake.texts(&page()), "值班交接"));
+    assert!(fake.trail("meeting").is_some());
+
+    commands.set_plugins(installed(false));
+    fake.emit(CommandsV1::changed(), &());
+    assert!(fake.trail("meeting").is_none());
+    assert!(!shows(&fake.texts(&page()), "值班交接"));
+    assert!(!fake.stop().to_string().contains("值班交接"));
+}
+
+#[test]
+fn a_plugin_removed_while_the_calendar_slept_is_noticed_at_start() {
+    let world = World::new();
+    let commands = Arc::new(FakeCommands::default());
+    commands.set_plugins(installed(true)[..1].to_vec());
+    let fake = world.fake().serve::<CommandsV1>(commands).state(from_a_plugin()).setting("remindMinutes", 30).start();
+    assert!(fake.plugin().held.is_empty());
+    assert!(fake.trail("meeting").is_none());
+}
+
+#[test]
+fn an_empty_answer_about_plugins_takes_nothing_away() {
+    let world = World::new();
+    let commands = Arc::new(FakeCommands::default());
+    let fake = world.fake().serve::<CommandsV1>(commands).state(from_a_plugin()).start();
+    assert_eq!(fake.plugin().held.len(), 1);
 }
 
 #[test]

@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use fuyu_contracts_planner::calendar::{CalendarV1, Changed, Event, Events, Problem as Reported, Source as Listed, Sources};
 use fuyu_contracts_planner::calendar_source::CalendarSourceV1;
+use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as Installed};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::{Banner, Clock, IconSource, Level, Trail, button};
 use fuyu_plugin::Cx;
@@ -178,6 +179,24 @@ impl Calendar {
             }
         }
         self.trim(now);
+    }
+
+    pub fn check_plugins(&mut self, cx: &mut Cx<Act>) {
+        let held = self.held.values().any(|held| !held.owner.is_empty());
+        if !held && lock(&self.shared).feeds.is_empty() {
+            return;
+        }
+        let commands = cx.service::<CommandsV1>();
+        cx.run(async move { commands.plugins(Caller::default(), ()).await }, Act::Plugins);
+    }
+
+    pub fn keep_feeds_of(&mut self, installed: &[Installed]) {
+        if installed.is_empty() {
+            return;
+        }
+        let on = |owner: &str| installed.iter().any(|plugin| plugin.on && plugin.id == owner);
+        self.held.retain(|_, held| held.owner.is_empty() || on(&held.owner));
+        lock(&self.shared).keep_only(&on);
     }
 
     pub fn agenda(&self, todo_calendar: &str) -> Vec<Shown> {

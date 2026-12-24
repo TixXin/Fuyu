@@ -19,6 +19,7 @@ use fuyu_contracts_planner::calendar::{CalendarV1, Event};
 use fuyu_contracts_planner::calendar_source::CalendarSourceV1;
 use fuyu_contracts_planner::holidays::HolidaysV1;
 use fuyu_contracts_planner::todos::{Add, Changed, List, Listing, TodosV1};
+use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as Installed};
 use fuyu_plugin::api::{Caller, Failure};
 use fuyu_plugin::{Closed, Cx, Env, Node, Plugin, Surface, Texts};
 use fuyu_system_base::timer::{Due, Now, TimerV1};
@@ -126,6 +127,10 @@ pub enum Act {
     Added(Result<Added, Problem>),
     #[serde(skip)]
     Done(Result<(), Failure>),
+    #[serde(skip)]
+    PluginsChanged,
+    #[serde(skip)]
+    Plugins(Result<Vec<Installed>, Failure>),
 }
 
 fn prefs_of(cx: &Cx<Act>) -> Prefs {
@@ -239,6 +244,8 @@ impl Plugin for Calendar {
         cx.watch(TimerV1::clock(), (), Act::Clock);
         cx.watch(PowerV1::wake(), (), |()| Act::Woke);
         cx.watch(TodosV1::changed(), (), Act::TodosChanged);
+        cx.watch(CommandsV1::changed(), (), |()| Act::PluginsChanged);
+        self.check_plugins(cx);
         self.read_todos(cx);
         self.round(false, cx);
         self.settle(cx);
@@ -312,6 +319,9 @@ impl Plugin for Calendar {
                 self.read_todos(cx);
             }
             Act::TodosChanged(_) => self.read_todos(cx),
+            Act::PluginsChanged => self.check_plugins(cx),
+            Act::Plugins(Ok(installed)) => self.keep_feeds_of(&installed),
+            Act::Plugins(Err(_)) => {}
             Act::Todos(Ok(listing)) => self.todos = listing,
             Act::Todos(Err(_)) => self.todos = Listing::default(),
             Act::Read(source, outcome, secret) => self.read_done(source, outcome, secret, cx),
