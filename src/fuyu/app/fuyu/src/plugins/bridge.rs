@@ -70,6 +70,7 @@ pub struct Bridge {
     pub(super) views: RefCell<HashMap<At, Entity<Page>>>,
     pub(super) failures: RefCell<HashMap<Arc<str>, Entity<Page>>>,
     pub(super) shown: RefCell<HashSet<At>>,
+    read: RefCell<HashSet<At>>,
     pub(super) drawn: RefCell<HashMap<At, u64>>,
     pub(super) presses: RefCell<HashMap<SharedString, (At, Action)>>,
     pub(super) room: Cell<(u32, u32)>,
@@ -86,6 +87,7 @@ impl Bridge {
             messages: RefCell::new(Some(messages)),
             views: RefCell::default(),
             failures: RefCell::default(),
+            read: RefCell::default(),
             shown: RefCell::default(),
             drawn: RefCell::default(),
             presses: RefCell::default(),
@@ -121,8 +123,22 @@ impl Bridge {
         let (inbox, told) = (self.inbox.clone(), at.clone());
         let (assets, pictures) = (assets::following(kernel, at.plugin.clone()), pictures::given(assets::pictures(kernel, at.plugin.clone())));
         let view = cx.new(|_| Page::new(move |event| drop(inbox.unbounded_send(Msg::Told { at: told.clone(), event }))).svgs(assets).pictures(pictures));
+        if at.surface.point == Point::Banner && !self.read.borrow().contains(at) {
+            view.update(cx, |page, cx| page.set_read(false, cx));
+        }
         self.views.borrow_mut().insert(at.clone(), view.clone());
         view
+    }
+
+    fn mark_read(&self, at: At, read: bool, cx: &mut App) {
+        if let Some(view) = self.element(&at) {
+            view.update(cx, |page, cx| page.set_read(read, cx));
+        }
+        if read {
+            self.read.borrow_mut().insert(at);
+        } else {
+            self.read.borrow_mut().remove(&at);
+        }
     }
 
     pub(super) fn element(&self, at: &At) -> Option<Entity<Page>> {
@@ -161,7 +177,11 @@ impl Host for Bridge {
         div().w_full().children(inside).into_any_element()
     }
 
-    fn told(&self, deed: Deed, _: &mut App) {
+    fn banner_read(&self, plugin: &str, id: &str, read: bool, cx: &mut App) {
+        self.mark_read(At::new(plugin, Point::Banner, id), read, cx);
+    }
+
+    fn told(&self, deed: Deed, cx: &mut App) {
         match deed {
             Deed::PageSeen { key, seen } => drop(self.inbox.unbounded_send(Msg::Seen { key, seen })),
             Deed::TrailPressed { key } => {
@@ -176,6 +196,7 @@ impl Host for Bridge {
             }
             Deed::Retry { plugin } => log::info!("plugins: retrying {plugin} is not wired yet"),
             Deed::BannerClosed { plugin, id, why } => {
+                self.mark_read(At::new(&plugin, Point::Banner, &id), false, cx);
                 if let Some(kernel) = self.kernel() {
                     kernel.closed(&plugin, Surface::new(Point::Banner, &id), convert::closed(why));
                 }
