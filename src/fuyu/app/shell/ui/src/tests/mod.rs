@@ -1,4 +1,5 @@
 mod banner;
+mod covers;
 mod open;
 mod pages;
 mod popup;
@@ -6,7 +7,12 @@ mod stage;
 
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
-use app_kit::{Spec, Theme, Tone, icon::IconSource, install};
+use app_kit::{
+    Spec, Theme, Tone,
+    icon::IconSource,
+    input::{Input, InputSpec},
+    install,
+};
 use app_shell_core::{
     arbiter::{
         banner::{Banner, Button},
@@ -17,9 +23,9 @@ use app_shell_core::{
     settings::IslandSettings,
 };
 use gpui::{
-    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, Modifiers, ParentElement,
-    Pixels, Point, Role, ScrollDelta, ScrollEvent, StatefulInteractiveElement, Styled,
-    TestAppContext, VisualTestContext, Window, accesskit, div, point, px, size,
+    AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, Modifiers,
+    ParentElement, Pixels, Point, Role, ScrollDelta, ScrollEvent, StatefulInteractiveElement,
+    Styled, TestAppContext, VisualTestContext, Window, accesskit, div, point, px, size,
 };
 
 use crate::{Deed, Face, Host, Island, Notice, PageEntry, Room, Standing, TrailEntry};
@@ -34,6 +40,7 @@ pub const AWAY: Point<Pixels> = point(px(20.0), px(680.0));
 #[derive(Default)]
 pub struct Told {
     deeds: RefCell<Vec<Deed>>,
+    search: RefCell<Option<Entity<Input>>>,
 }
 
 impl Host for Told {
@@ -41,9 +48,21 @@ impl Host for Told {
         &self,
         page: &PageEntry,
         _: gpui::Size<Pixels>,
-        _: &mut Window,
-        _: &mut App,
+        window: &mut Window,
+        cx: &mut App,
     ) -> AnyElement {
+        if page.key == "box" {
+            let made = || {
+                let spec = InputSpec {
+                    name: "search box".into(),
+                    autofocus: true,
+                    ..InputSpec::default()
+                };
+                cx.new(|cx| Input::new(spec, window, cx))
+            };
+            let mut search = self.search.borrow_mut();
+            return search.get_or_insert_with(made).clone().into_any_element();
+        }
         let height = if page.title == "tall" { 2_000.0 } else { 100.0 };
         div()
             .h(px(height))

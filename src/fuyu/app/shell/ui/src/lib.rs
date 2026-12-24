@@ -1,5 +1,6 @@
 mod banner;
 mod bar;
+mod covers;
 mod host;
 mod island;
 mod letters;
@@ -10,6 +11,7 @@ mod tabs;
 mod window;
 mod words;
 
+pub use covers::{CoverScreen, Covers, CoversEvent};
 pub use host::{Deed, Host, Notice, PageEntry, Standing, TrailEntry};
 pub use island::{Face, Island, Room};
 pub use popup::{Popup, PopupDeed, PopupHost, PopupSpec};

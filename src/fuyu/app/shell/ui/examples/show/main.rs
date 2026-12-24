@@ -1,3 +1,4 @@
+mod covers;
 mod fake;
 mod film;
 mod live;
@@ -33,6 +34,7 @@ fn main() {
                     ("--shoot", Some(folder)) => shoot::all(folder.as_ref(), cx).await,
                     ("--film", Some(folder)) => film::all(folder.as_ref(), spec.lang, cx).await,
                     ("--shoot" | "--film", None) => Err("say where the pictures go".into()),
+                    ("--covers", _) => covers::open(cx).await,
                     ("--popup", _) => popup::open(spec.lang, cx).await,
                     (other, _) if other.starts_with("--") => Err(format!("no {other}").into()),
                     _ => live::open(spec.lang, cx).await,
