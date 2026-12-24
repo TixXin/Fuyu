@@ -1,0 +1,32 @@
+use std::sync::Arc;
+
+use app_system_base::reply::{owner, reply};
+use fuyu_api::{BoxFuture, Caller, Failure};
+use fuyu_system_sound::audio::{Audio as Contract, Mute, Play, SetVolume, Stop, Volume};
+
+use super::Audio;
+
+pub struct AudioService(pub Arc<Audio>);
+
+impl Contract for AudioService {
+    fn play(&self, caller: Caller, request: Play) -> BoxFuture<'_, Result<(), Failure>> {
+        reply(self.0.play(owner(&caller), request))
+    }
+
+    fn stop(&self, caller: Caller, request: Stop) -> BoxFuture<'_, Result<(), Failure>> {
+        self.0.stop(owner(&caller), &request);
+        reply(Ok(()))
+    }
+
+    fn volume(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<Volume, Failure>> {
+        reply(self.0.volume())
+    }
+
+    fn set_volume(&self, _: Caller, request: SetVolume) -> BoxFuture<'_, Result<(), Failure>> {
+        reply(self.0.set_volume(request))
+    }
+
+    fn mute(&self, _: Caller, request: Mute) -> BoxFuture<'_, Result<(), Failure>> {
+        reply(self.0.mute(request))
+    }
+}
