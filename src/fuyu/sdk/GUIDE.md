@@ -1132,6 +1132,7 @@ fake.expire(&page, "delete-a");
 | `memory_mb` | 内存上限，默认 64 |
 | `points`、`commands`、`settings` | 见上面各节 |
 | `listens` | 浮屿一启动就要替插件听着的东西，插件没在跑也记得住。现在只有 `["clipboard"]` |
+| `hooks` | 这个插件要接哪几家 AI 的钩子（审批、提问和状态），例如 `["claudeCode"]`，和 `relay/v1` 的 `agent` 写法一样。几个插件都写了同一家，默认给先装的，用户在设置里能换 |
 
 版本、许可、仓库地址取 `[package]` 的 `version`、`license`、`repository`。
 

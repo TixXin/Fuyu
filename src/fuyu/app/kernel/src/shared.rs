@@ -197,10 +197,6 @@ impl Shared {
             .holder(thing, self.falls_back(thing))
     }
 
-    pub fn deputy(&self) -> Option<Arc<str>> {
-        lock(&self.book).roster.deputy().map(Arc::from)
-    }
-
     pub fn publisher(&self, service: &str) -> Option<Arc<str>> {
         if self.is_system(service) {
             return Some(Arc::from(SYSTEM));

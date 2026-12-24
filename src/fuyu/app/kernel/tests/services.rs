@@ -484,7 +484,10 @@ async fn nobody_answers_for_the_user_until_one_is_chosen() {
     assert_eq!(deputy(&world).as_deref(), Some("@a/two"));
     world.kernel.turn_off("@a/two", Why::User).await.unwrap();
     assert_eq!(deputy(&world), None);
+    assert!(world.kernel.choose_deputy(Some("@a/two")).is_err());
     world.kernel.turn_on("@a/two").await.unwrap();
+    assert_eq!(deputy(&world), None);
+    world.kernel.choose_deputy(Some("@a/two")).unwrap();
     assert_eq!(world.kernel.deputies().now(), world.kernel.deputy());
     assert_eq!(deputy(&world).as_deref(), Some("@a/two"));
     world.kernel.choose_deputy(None).unwrap();
@@ -604,4 +607,44 @@ async fn a_press_of_a_sealed_button_is_handed_on_once_and_only_directly() {
         ]
     );
     assert!(lock(&told).iter().all(|(_, act)| !act.contains("seal\"")));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_first_one_installed_takes_the_hooks_until_the_user_chooses() {
+    let world = World::new();
+    let changes = Arc::new(Mutex::new(0));
+    let heard = Arc::clone(&changes);
+    let start = move |ctx: &mut app_kernel::Ctx| {
+        ctx.holders_changed(move || *lock(&heard) += 1);
+        Ok(())
+    };
+    world.kernel.system("relay", |_| {}, start).unwrap();
+    world.fakes.script("quiet", quiet);
+    const HOOKS: &str = "hooks = [\"claudeCode\"]";
+    world.install("@z/first", "quiet", HOOKS).await;
+    world.install("@a/other", "quiet", "").await;
+    world.install("@a/second", "quiet", HOOKS).await;
+    let taker = |world: &World| {
+        let taker = world.kernel.deputies().taker("claudeCode");
+        taker.map(|id| id.to_string())
+    };
+    assert_eq!(taker(&world).as_deref(), Some("@z/first"));
+    assert_eq!(world.kernel.deputies().taker("codex"), None);
+    let choose = |plugin: &str| world.kernel.choose_hooks("claudeCode", plugin);
+    assert!(choose("@a/other").is_err());
+    let before = *lock(&changes);
+    choose("@a/second").unwrap();
+    assert!(*lock(&changes) > before);
+    let world = world.again().await;
+    assert_eq!(taker(&world).as_deref(), Some("@a/second"));
+    let hooks = world.kernel.hooks();
+    assert_eq!(hooks.len(), 1);
+    let able: Vec<&str> = hooks[0].able.iter().map(|id| &**id).collect();
+    assert_eq!(able, ["@a/second", "@z/first"]);
+    world.kernel.turn_off("@a/second", Why::User).await.unwrap();
+    assert_eq!(taker(&world).as_deref(), Some("@z/first"));
+    world.kernel.turn_on("@a/second").await.unwrap();
+    assert_eq!(taker(&world).as_deref(), Some("@a/second"));
+    world.kernel.uninstall("@a/second", true).await.unwrap();
+    assert_eq!(taker(&world).as_deref(), Some("@z/first"));
 }

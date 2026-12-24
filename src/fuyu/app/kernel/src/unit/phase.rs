@@ -1,6 +1,6 @@
 use std::sync::{Arc, atomic::Ordering};
 
-use fuyu_api::{Failure, Frame, Inbound, PROTOCOL, Point, Ready, Start, Surface};
+use fuyu_api::{Failure, Frame, Inbound, Outbound, PROTOCOL, Point, Ready, Start, Surface};
 use serde_json::value::RawValue;
 use tokio::time::{Duration, Instant};
 
@@ -274,14 +274,29 @@ impl Unit {
     fn settled(&mut self) {
         self.shared.hub.drop_parked(&self.id);
         if std::mem::take(&mut self.crashed) {
-            for surface in self.shared.board.drop_older(&self.id, self.run) {
-                self.shared.tell(News::Placed {
-                    plugin: Arc::clone(&self.id),
-                    surface,
-                });
-            }
+            self.clear_board(self.run, &|_| false);
         }
         self.show(Status::Running);
+    }
+
+    fn clear_board(&self, run: u64, keep: &dyn Fn(&Surface) -> bool) {
+        for surface in self.shared.board.drop_older(&self.id, run, keep) {
+            self.shared.tell(News::Placed {
+                plugin: Arc::clone(&self.id),
+                surface,
+            });
+        }
+    }
+
+    fn shows_it_already(&self, message: &Outbound) -> bool {
+        matches!(message, Outbound::Put { surface, content }
+            if self.shared.board.still(&self.id, surface, content, self.run))
+    }
+
+    fn declared_banners(&self) -> Vec<String> {
+        let points = self.package.iter().flat_map(|now| &now.manifest.points);
+        let banners = points.filter(|entry| entry.kind == Point::Banner);
+        banners.map(|entry| entry.id.clone()).collect()
     }
 
     pub(super) fn trial_passed(&mut self) {
@@ -339,9 +354,7 @@ impl Unit {
         }
         let why = Why::Faults { detail };
         let saved = lock(&self.shared.book).roster.change(|roster| {
-            if let Some(entry) = roster.plugins.get_mut(&*self.id) {
-                entry.off = Some(why.clone());
-            }
+            roster.turn_off(&self.id, why.clone());
         });
         if let Err(error) = saved {
             self.shared.trouble(
@@ -440,12 +453,7 @@ impl Unit {
         for queued in std::mem::take(&mut self.queue) {
             queued.refuse(&not_ready(&self.id, "is off"));
         }
-        for surface in self.shared.board.drop_older(&self.id, u64::MAX) {
-            self.shared.tell(News::Placed {
-                plugin: Arc::clone(&self.id),
-                surface,
-            });
-        }
+        self.clear_board(u64::MAX, &|_| false);
         let failed = lock(&self.shared.systems).release(&self.id);
         for trouble in failed {
             self.shared.trouble(Some(&self.id), trouble);
@@ -572,9 +580,14 @@ impl Unit {
                 self.keep_state(state);
             }
             for message in held {
-                self.obey(message);
+                if !self.shows_it_already(&message) {
+                    self.obey(message);
+                }
             }
-            self.crashed = true;
+            let declared = self.declared_banners();
+            self.clear_board(self.run, &|surface| {
+                surface.point == Point::Banner && declared.contains(&surface.id)
+            });
             self.settled();
             for surface in self.visible.clone() {
                 self.shared.tell(News::Changed {

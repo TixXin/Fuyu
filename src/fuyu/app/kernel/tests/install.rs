@@ -9,7 +9,7 @@ use std::{
 
 use app_kernel::{Ctx, Limits, News, Patience, Status, Which, Why};
 use fake::{Heard, World, crash, files_below, lock, plain, quiet};
-use fuyu_api::{Failure, Inbound, Outbound};
+use fuyu_api::{Failure, Inbound, Outbound, Point, Surface, UserAct};
 use serde_json::json;
 
 const COUNT: &str = "provides = [\"count/v1\"]\ncache = [\"cache/\"]";
@@ -493,4 +493,56 @@ async fn safe_mode_starts_nothing_and_still_lists_everything() {
     );
     next.kernel.uninstall("@a/count", false).await.unwrap();
     assert!(!lock(&next.news).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_version_keeps_its_banners_and_does_not_ring_twice() {
+    let world = World::new();
+    let shows = |at_start: &'static [&'static str]| {
+        move || {
+            plain(&[], move |message, out| {
+                let ids: &[&str] = match message {
+                    Inbound::Start(_) => at_start,
+                    Inbound::Act { .. } => &["told", "gone"],
+                    _ => &[],
+                };
+                for id in ids {
+                    out.said.push(Outbound::Put {
+                        surface: Surface::new(Point::Banner, *id),
+                        content: fuyu_api::raw(id).unwrap(),
+                    });
+                }
+                Ok(())
+            })
+        }
+    };
+    world.fakes.script("old", shows(&["asks"]));
+    world.fakes.script("new", shows(&["asks"]));
+    let points = |ids: &[&str]| {
+        let entry = |id: &&str| {
+            format!(
+                "{{ kind = \"island.banner/v2\", id = \"{id}\", title = {{ zh = \"条\", en = \"B\" }} }}"
+            )
+        };
+        let entries: Vec<String> = ids.iter().map(entry).collect();
+        format!("points = [{}]", entries.join(", "))
+    };
+    let placed = |world: &World| -> Vec<(String, u64)> {
+        let all = world.kernel.placed(Point::Banner).into_iter();
+        all.map(|one| (one.surface.id, one.revision)).collect()
+    };
+    let old = points(&["asks", "told", "gone"]);
+    world.install("@a/count", "old", &old).await;
+    world.up("@a/count").await;
+    let act = UserAct::default();
+    world.kernel.act("@a/count", Surface::page("p"), act);
+    world.until(|world| placed(world).len() == 3).await;
+    let before = placed(&world);
+    update(&world, "2.0.0", "new", &points(&["asks", "told"]))
+        .await
+        .unwrap();
+    let kept: Vec<_> = before.into_iter().filter(|(id, _)| id != "gone").collect();
+    assert_eq!(placed(&world), kept);
+    world.kernel.turn_off("@a/count", Why::User).await.unwrap();
+    assert!(placed(&world).is_empty());
 }

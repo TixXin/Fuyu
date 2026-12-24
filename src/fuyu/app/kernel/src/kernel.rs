@@ -2,7 +2,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
     sync::{
-        Arc, Mutex, Weak,
+        Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
@@ -105,15 +105,6 @@ pub struct Listening {
     shared: Arc<Shared>,
     key: Key,
     number: u64,
-}
-
-#[derive(Clone)]
-pub struct Deputies(Weak<Shared>);
-
-impl Deputies {
-    pub fn now(&self) -> Option<Arc<str>> {
-        self.0.upgrade()?.deputy()
-    }
 }
 
 impl Drop for Listening {
@@ -454,13 +445,9 @@ impl Kernel {
             let unit = shared.unit(&id).ok_or("Fuyu is closing")?;
             let _one_at_a_time = unit.gate.lock_owned().await;
             let undo = Undo::after(Some(&why));
-            let there = lock(&shared.book).roster.change(|roster| {
-                roster
-                    .plugins
-                    .get_mut(&*id)
-                    .map(|entry| entry.off = Some(why.clone()))
-                    .is_some()
-            });
+            let there = lock(&shared.book)
+                .roster
+                .change(|roster| roster.turn_off(&id, why.clone()));
             if !there.map_err(|error| error.to_string())? {
                 return Err(format!("{id} is not installed"));
             }
@@ -475,25 +462,6 @@ impl Kernel {
             Ok(())
         })
         .await
-    }
-
-    pub fn deputy(&self) -> Option<Arc<str>> {
-        self.0.deputy()
-    }
-
-    pub fn deputies(&self) -> Deputies {
-        Deputies(Arc::downgrade(&self.0))
-    }
-
-    pub fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String> {
-        let chosen = lock(&self.0.book)
-            .roster
-            .change(|roster| roster.choose_deputy(plugin));
-        if !chosen.map_err(|error| error.to_string())? {
-            return Err(format!("{} is not installed", plugin.unwrap_or_default()));
-        }
-        self.0.tell(News::Plugins);
-        Ok(())
     }
 
     pub fn holder(&self, thing: &str) -> Holder {

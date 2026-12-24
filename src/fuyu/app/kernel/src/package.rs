@@ -65,8 +65,16 @@ impl Package {
     }
 
     pub fn listens(&self) -> impl Iterator<Item = &str> {
-        let listens = self.manifest.extra.get("listens").and_then(Value::as_array);
-        listens.into_iter().flatten().filter_map(Value::as_str)
+        self.words("listens")
+    }
+
+    pub fn hooks(&self) -> impl Iterator<Item = &str> {
+        self.words("hooks")
+    }
+
+    fn words(&self, key: &str) -> impl Iterator<Item = &str> {
+        let words = self.manifest.extra.get(key).and_then(Value::as_array);
+        words.into_iter().flatten().filter_map(Value::as_str)
     }
 
     pub fn is_cache(&self, inner: &Path) -> bool {

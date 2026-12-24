@@ -109,6 +109,12 @@ impl Roster {
             .is_some_and(|entry| entry.off.is_none() && !self.paused.contains(id))
     }
 
+    pub fn turn_off(&mut self, id: &str, why: Why) -> bool {
+        self.deputy.take_if(|deputy| deputy == id);
+        let entry = self.plugins.get_mut(id);
+        entry.map(|entry| entry.off = Some(why)).is_some()
+    }
+
     pub fn join(&mut self, thing: &str, base: Option<&str>, id: &str) {
         let list = self
             .holders
@@ -126,7 +132,7 @@ impl Roster {
     }
 
     pub fn choose_deputy(&mut self, id: Option<&str>) -> bool {
-        let known = id.is_none_or(|id| self.plugins.contains_key(id));
+        let known = id.is_none_or(|id| self.on(id));
         if known {
             self.deputy = id.map(str::to_owned);
         }

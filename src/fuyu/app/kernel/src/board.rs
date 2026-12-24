@@ -89,14 +89,32 @@ impl Board {
             .is_some()
     }
 
-    pub fn drop_older(&self, plugin: &str, run: u64) -> Vec<Surface> {
+    pub fn still(
+        &self,
+        plugin: &Arc<str>,
+        surface: &Surface,
+        content: &RawValue,
+        run: u64,
+    ) -> bool {
+        let mut table = lock(&self.0);
+        let there = table.all.get_mut(&(Arc::clone(plugin), surface.clone()));
+        let same = there.filter(|stored| stored.content.get() == content.get());
+        same.map(|stored| stored.run = run).is_some()
+    }
+
+    pub fn drop_older(
+        &self,
+        plugin: &str,
+        run: u64,
+        keep: &dyn Fn(&Surface) -> bool,
+    ) -> Vec<Surface> {
         let mut gone = Vec::new();
         lock(&self.0).all.retain(|(owner, surface), stored| {
-            let keep = **owner != *plugin || stored.run >= run;
-            if !keep {
+            let stays = **owner != *plugin || stored.run >= run || keep(surface);
+            if !stays {
                 gone.push(surface.clone());
             }
-            keep
+            stays
         });
         gone
     }

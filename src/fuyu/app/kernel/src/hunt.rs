@@ -148,11 +148,8 @@ impl Shared {
             if let Verdict::Found(id) = &verdict {
                 let detail = "it was found while searching for the plugin that makes trouble";
                 let written = book.roster.change(|roster| {
-                    if let Some(entry) = roster.plugins.get_mut(id) {
-                        entry.off = Some(Why::Faults {
-                            detail: detail.into(),
-                        });
-                    }
+                    let detail = detail.into();
+                    roster.turn_off(id, Why::Faults { detail });
                 });
                 written.map_err(|error| error.to_string())?;
             }

@@ -21,6 +21,7 @@ type Source = Arc<
         + Send
         + Sync,
 >;
+type Heard = Arc<dyn Fn() + Send + Sync>;
 type PerPlugin = Box<dyn Fn(&str) + Send + Sync>;
 type Forget = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
 type Undoes = Arc<dyn Fn(&str, &str, &Value) -> Result<(), String> + Send + Sync>;
@@ -40,6 +41,7 @@ struct Module {
     close_files: Vec<PerPlugin>,
     forget: Vec<Forget>,
     undoes: Option<Undoes>,
+    holders_changed: Vec<Heard>,
 }
 
 #[derive(Default)]
@@ -66,6 +68,7 @@ impl Systems {
             close_files: ctx.close_files,
             forget: ctx.forget,
             undoes: ctx.undoes,
+            holders_changed: ctx.holders_changed,
         };
         Ok(Self {
             wires: ctx.wires,
@@ -107,6 +110,12 @@ impl Systems {
         all.collect()
     }
 
+    pub fn holders_changed(&self) -> Vec<Heard> {
+        let modules = self.modules.iter();
+        let all = modules.flat_map(|module| module.holders_changed.iter().cloned());
+        all.collect()
+    }
+
     pub fn undoes(&self, name: &str) -> Option<Undoes> {
         let module = self.modules.iter().find(|module| module.name == name)?;
         module.undoes.clone()
@@ -138,6 +147,7 @@ pub struct Ctx {
     close_files: Vec<PerPlugin>,
     forget: Vec<Forget>,
     undoes: Option<Undoes>,
+    holders_changed: Vec<Heard>,
 }
 
 impl Ctx {
@@ -165,6 +175,10 @@ impl Ctx {
 
     pub fn forget(&mut self, forget: impl Fn(&str) -> Result<(), String> + Send + Sync + 'static) {
         self.forget.push(Arc::new(forget));
+    }
+
+    pub fn holders_changed(&mut self, hear: impl Fn() + Send + Sync + 'static) {
+        self.holders_changed.push(Arc::new(hear));
     }
 
     pub fn undoes(

@@ -10,6 +10,7 @@ use serde_json::value::RawValue;
 use tokio::sync::oneshot;
 
 use crate::{
+    chosen::hooks_of,
     files,
     ledger::Undo,
     lock,
@@ -124,6 +125,8 @@ impl Shared {
             self.nudge(nudged);
         }
         self.listen_ahead();
+        let hear = lock(&self.systems).holders_changed();
+        hear.iter().for_each(|hear| hear());
         self.tell(News::Commands);
     }
 
@@ -152,6 +155,9 @@ impl Shared {
     fn joined(roster: &mut crate::roster::Roster, package: &Package) {
         for service in &package.manifest.provides {
             roster.join(service, None, &package.id);
+        }
+        for agent in package.hooks() {
+            roster.join(&hooks_of(agent), None, &package.id);
         }
         for entry in &package.manifest.points {
             if let Some(replaced) = &entry.replaces {
