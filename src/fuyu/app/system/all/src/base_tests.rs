@@ -139,3 +139,26 @@ fn a_plugin_reaches_only_what_it_was_allowed() {
     assert!(db.open("@a/b", &open).is_err());
     assert!(kernel.grants().local_network("@a/b"));
 }
+
+#[test]
+fn large_data_files_and_secrets_register_once() {
+    let dir = TestDir::new("system-all-files");
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_time()
+        .build()
+        .expect("a runtime");
+    let kernel = kernel(&dir, &runtime);
+    let root = dir.path().join("data");
+    let folder = root.clone();
+    let data_dir: app_system_base::place::DataDir =
+        Arc::new(move |plugin: &str| folder.join(plugin));
+    let register = || -> Result<(), String> {
+        let blobs = blob(&kernel, root.join("blobs"), data_dir.clone())?;
+        fs(&kernel, data_dir.clone(), blobs)?;
+        secrets(&kernel, &root, "com.tixxin.fuyu-next.test.")?;
+        Ok(())
+    };
+    register().expect("registered");
+    assert!(register().is_err());
+}

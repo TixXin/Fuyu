@@ -1,22 +1,28 @@
+mod blob;
 mod data;
 mod desktop;
+mod fs;
 mod input;
 mod integration;
 mod machine;
 mod net;
 mod screen;
+mod secrets;
 mod sound;
 mod timer;
 mod trace;
 
 pub use app_system_input::hotkey::{OnShortcut, Shortcut, Shortcuts, Unheld};
+pub use blob::blob;
 pub use data::data;
 pub use desktop::desktop;
+pub use fs::fs;
 pub use input::{input, shortcuts};
 pub use integration::integration;
 pub use machine::machine;
 pub use net::net;
 pub use screen::screen;
+pub use secrets::secrets;
 pub use sound::sound;
 pub use timer::timer;
 
