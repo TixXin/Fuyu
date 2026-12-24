@@ -12,8 +12,8 @@ use app_shell_core::{
 };
 use app_shell_ui::{Island, Room};
 use gpui::{
-    AppContext, AsyncApp, Bounds, Context, QuitMode, Window, WindowBounds, WindowHandle,
-    WindowOptions, point, px, size,
+    AppContext, AsyncApp, Bounds, Context, MouseMoveEvent, PlatformInput, QuitMode, Window,
+    WindowBounds, WindowHandle, WindowOptions, point, px, size,
 };
 
 use crate::{Done, fake::Fake};
@@ -48,6 +48,9 @@ const STATES: &[(&str, Set)] = &[
         island.notify_user(fake.question("3"), window, cx);
     }),
     ("panel", |island, _, window, cx| {
+        island.unfold(OpenedBy::Click, window, cx)
+    }),
+    ("panel-pointed", |island, _, window, cx| {
         island.unfold(OpenedBy::Click, window, cx)
     }),
     ("panel-turned", |island, _, window, cx| {
@@ -114,6 +117,17 @@ pub fn picture(island: &WindowHandle<Island>, cx: &mut gpui::App) -> Done<gpui::
     Ok(island.update(cx, |_, window, _| window.render_to_image())??)
 }
 
+fn point_at(island: &WindowHandle<Island>, cx: &mut gpui::App) -> Done<()> {
+    let moved = MouseMoveEvent {
+        position: point(px(842.0), px(190.0)),
+        ..MouseMoveEvent::default()
+    };
+    cx.update_window((*island).into(), |_, window, cx| {
+        window.dispatch_event(PlatformInput::MouseMove(moved), cx);
+    })?;
+    Ok(())
+}
+
 pub fn draw(island: &WindowHandle<Island>, cx: &mut gpui::App) -> Done<()> {
     cx.update_window((*island).into(), |_, window, cx| {
         window.refresh();
@@ -158,7 +172,13 @@ pub async fn all(folder: &Path, cx: &mut AsyncApp) -> Done<()> {
             let rest = cx.update(|cx| Theme::of(cx).motion.fast);
             let island = opening.await?;
             for _ in 0..3 {
-                cx.update(|cx| draw(&island, cx))?;
+                cx.update(|cx| {
+                    draw(&island, cx)?;
+                    if *state == "panel-pointed" {
+                        point_at(&island, cx)?;
+                    }
+                    Done::Ok(())
+                })?;
                 cx.background_executor().timer(rest).await;
             }
             let file = folder.join(format!("{name}-{state}.png"));
