@@ -10,14 +10,14 @@ use std::{
     time::Duration,
 };
 
-use app_kernel::{Kernel, Limits, Listed, News, Options, Package, Patience, Status, Which};
+use app_kernel::{Kernel, Limits, News, Options, Package, Patience, Status, Which};
 use app_sandbox::Sandbox;
 use app_shell_native::{Pixels, covered};
 use app_shell_settings::Proxy;
 use app_system_all::{self as system, Relay, RelaySetup};
 use app_system_base::main_thread::MainThread;
 use app_system_base::timer::{DueSink, Timer};
-use app_system_input::hotkey::{OnShortcut, Shortcut, Shortcuts, Unheld};
+use app_system_input::hotkey::{OnShortcut, Shortcuts, Unheld};
 use app_system_input::{clipboard::Clipboard, paste::Leave};
 use app_system_integration::Shell;
 use app_system_machine::secrets::Secrets;
@@ -132,17 +132,8 @@ fn leaves(events: UnboundedSender<Event>) -> Leave {
     })
 }
 
-fn moved(key: &str, usual: Option<&str>) -> String {
-    if usual == Some(key) && !key.contains("Alt") { format!("Alt+{key}") } else { key.to_owned() }
-}
-
-fn beside_the_installed(mut listed: Listed) -> Listed {
-    listed.key = listed.key.map(|key| moved(&key, listed.command.key.as_deref()));
-    listed
-}
-
-fn keys(commands: Vec<Listed>) -> Vec<Shortcut> {
-    if places::BESIDE_THE_INSTALLED { system::shortcuts(commands.into_iter().map(beside_the_installed).collect()) } else { system::shortcuts(commands) }
+fn moved(key: &str) -> String {
+    if key.contains("Alt") { key.to_owned() } else { format!("Alt+{key}") }
 }
 
 fn pressed(kernel: Weak<Kernel>, runtime: Handle, events: UnboundedSender<Event>) -> OnShortcut {
@@ -177,7 +168,7 @@ fn follow(news: &Receiver<News>, teller: &Teller, kernel: &Weak<Kernel>, shortcu
         let is_change = matches!(news, News::Plugins | News::Commands | News::Status { .. });
         if let Some(shortcuts) = shortcuts.filter(|_| is_change) {
             let Some(commands) = kernel.upgrade().map(|kernel| kernel.commands()) else { return };
-            let unheld = shortcuts.sync(&keys(commands));
+            let unheld = shortcuts.sync(&system::shortcuts(commands));
             for unheld in unheld.iter().filter(|unheld| !taken.contains(*unheld)) {
                 let Unheld { shortcut, error } = unheld;
                 log::warn!("{} for {} of {} is not free: {}", shortcut.key, shortcut.command, shortcut.plugin, error.message);
@@ -210,6 +201,9 @@ impl Engine {
             limits: Limits::default(),
             runtime: runtime.handle().clone(),
         }));
+        if places::BESIDE_THE_INSTALLED {
+            kernel.set_usual_keys(moved);
+        }
         let me = Arc::downgrade(&kernel);
         let root = home.join("data");
         let folder = {
@@ -451,11 +445,9 @@ mod tests {
     }
 
     #[test]
-    fn a_test_copy_moves_only_the_keys_nobody_chose() {
-        assert_eq!(moved("Ctrl+Shift+W", Some("Ctrl+Shift+W")), "Alt+Ctrl+Shift+W");
-        assert_eq!(moved("Ctrl+Alt+W", Some("Ctrl+Alt+W")), "Ctrl+Alt+W");
-        assert_eq!(moved("Ctrl+J", Some("Ctrl+Shift+W")), "Ctrl+J");
-        assert_eq!(moved("Ctrl+J", None), "Ctrl+J");
+    fn a_test_copy_moves_the_keys_the_installed_one_uses() {
+        assert_eq!(moved("Ctrl+Shift+W"), "Alt+Ctrl+Shift+W");
+        assert_eq!(moved("Ctrl+Alt+W"), "Ctrl+Alt+W");
     }
 
     #[test]
