@@ -686,6 +686,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
+name = "translation"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-ai",
+ "fuyu-contracts-island",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-capture",
+ "fuyu-system-desktop",
+ "fuyu-system-image",
+ "fuyu-system-input",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

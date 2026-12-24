@@ -1,0 +1,104 @@
+const PREFIXES: &[&str] = &[
+    "sk-", "sk_live_", "sk_test_", "rk_live_", "pk_live_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_",
+    "glpat-", "xoxb-", "xoxp-", "xoxa-", "xoxs-", "AKIA", "ASIA", "AIza", "hf_", "npm_", "pypi-", "dop_v1_", "shpat_",
+    "SG.", "LTAI", "AKID", "AKLT", "bce-v3/ALTAK-",
+];
+const MIN_TOKEN: usize = 32;
+const MAX_TOKEN: usize = 512;
+
+pub fn looks_like_secret(text: &str) -> bool {
+    let text = text.trim();
+    if text.contains("-----BEGIN") && text.contains("PRIVATE KEY-----") {
+        return true;
+    }
+    is_card_number(text) || is_id_number(text) || looks_like_key(text)
+}
+
+fn in_a_key(c: char) -> bool {
+    c.is_ascii_alphanumeric() || "-_.=/+".contains(c)
+}
+
+fn looks_like_key(text: &str) -> bool {
+    if text.is_empty() || text.len() > MAX_TOKEN || !text.chars().all(in_a_key) {
+        return false;
+    }
+    let prefixed = PREFIXES.iter().any(|prefix| text.starts_with(prefix) && text.len() >= prefix.len() + 16);
+    prefixed || is_jwt(text) || is_dotted_key(text) || is_random(text)
+}
+
+fn is_jwt(text: &str) -> bool {
+    text.starts_with("eyJ") && text.len() >= 40 && text.split('.').count() == 3
+}
+
+fn is_dotted_key(text: &str) -> bool {
+    text.split_once('.').is_some_and(|(id, secret)| {
+        id.len() == 32
+            && secret.len() == 16
+            && id.bytes().all(|b| b.is_ascii_hexdigit())
+            && secret.bytes().all(|b| b.is_ascii_alphanumeric())
+    })
+}
+
+fn is_random(text: &str) -> bool {
+    let count = |test: fn(&u8) -> bool| text.bytes().filter(test).count();
+    text.len() >= MIN_TOKEN
+        && !text.contains("://")
+        && !text.starts_with('/')
+        && !text.contains("..")
+        && count(u8::is_ascii_digit) >= 4
+        && count(u8::is_ascii_alphabetic) >= 8
+        && count(u8::is_ascii_uppercase) >= 2
+        && count(u8::is_ascii_lowercase) >= 2
+}
+
+fn is_card_number(text: &str) -> bool {
+    if !text.chars().all(|c| c.is_ascii_digit() || c == ' ' || c == '-') {
+        return false;
+    }
+    let digits: Vec<u32> = text.chars().filter_map(|c| c.to_digit(10)).collect();
+    if !(13..=19).contains(&digits.len()) || digits.iter().all(|digit| *digit == digits[0]) {
+        return false;
+    }
+    let sum: u32 = digits
+        .iter()
+        .rev()
+        .enumerate()
+        .map(|(place, digit)| match (place % 2, digit * 2) {
+            (0, _) => *digit,
+            (_, doubled) if doubled > 9 => doubled - 9,
+            (_, doubled) => doubled,
+        })
+        .sum();
+    sum.is_multiple_of(10)
+}
+
+fn is_id_number(text: &str) -> bool {
+    const WEIGHTS: [u32; 17] = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
+    const CHECKS: &[u8; 11] = b"10X98765432";
+    let bytes = text.as_bytes();
+    if bytes.len() != 18 || !bytes[..17].iter().all(u8::is_ascii_digit) {
+        return false;
+    }
+    let number = |from: usize, to: usize| bytes[from..to].iter().fold(0u32, |sum, b| sum * 10 + u32::from(b - b'0'));
+    if !(1900..=2100).contains(&number(6, 10)) || !(1..=12).contains(&number(10, 12)) || !(1..=31).contains(&number(12, 14)) {
+        return false;
+    }
+    let sum: u32 = bytes[..17].iter().zip(WEIGHTS).map(|(b, weight)| u32::from(b - b'0') * weight).sum();
+    CHECKS[(sum % 11) as usize] == bytes[17].to_ascii_uppercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_and_numbers_are_told_from_ordinary_text() {
+        let key = format!("sk-{}", "a1B2".repeat(6));
+        for secret in [key.as_str(), "4111 1111 1111 1111", "11010519491231002X", "-----BEGIN RSA PRIVATE KEY-----"] {
+            assert!(looks_like_secret(secret), "{secret}");
+        }
+        for ordinary in ["hello world", "https://example.com/a?b=1", "2026-12-24", "", "a sentence about sk- keys"] {
+            assert!(!looks_like_secret(ordinary), "{ordinary}");
+        }
+    }
+}
