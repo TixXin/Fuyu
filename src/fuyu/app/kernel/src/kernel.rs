@@ -92,6 +92,7 @@ impl Wire for Wired {
             path: caller.path,
             deadline: None,
             by_user: caller.by_user.then(Instant::now),
+            click: caller.click,
         };
         let runtime = self.shared.runtime.clone();
         let _here = runtime.enter();
@@ -689,7 +690,11 @@ impl Kernel {
     }
 
     pub fn act(&self, plugin: &str, surface: Surface, act: UserAct) {
-        self.0.send(plugin, Msg::Act { surface, act });
+        self.press(plugin, surface, act, String::new());
+    }
+
+    pub fn press(&self, plugin: &str, surface: Surface, act: UserAct, seal: String) {
+        self.0.send(plugin, Msg::Act { surface, act, seal });
     }
 
     pub fn visible(&self, plugin: &str, surface: Surface, visible: bool) {

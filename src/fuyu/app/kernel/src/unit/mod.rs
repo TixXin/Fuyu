@@ -86,6 +86,7 @@ pub(crate) enum Msg {
     Act {
         surface: Surface,
         act: UserAct,
+        seal: String,
     },
     Visible {
         surface: Surface,
@@ -152,7 +153,7 @@ pub(crate) enum Msg {
 enum Queued {
     Call(Incoming),
     Ask(Ask),
-    User(Surface, UserAct),
+    User(Surface, UserAct, String),
     Raw(String),
 }
 
@@ -360,9 +361,9 @@ impl Unit {
                 }
                 self.asked(ask);
             }
-            Msg::Act { surface, act } => {
+            Msg::Act { surface, act, seal } => {
                 self.user_at = Some(Instant::now());
-                self.user(surface, act);
+                self.user(surface, act, seal);
             }
             Msg::Visible { surface, visible } => {
                 let changed = if visible {

@@ -103,6 +103,7 @@ impl Bridge {
         let Some(kernel) = self.kernel() else { return };
         match event {
             Event::Act(act) => kernel.act(&at.plugin, at.surface, act),
+            Event::Press { act, seal } => kernel.press(&at.plugin, at.surface, act, seal),
             Event::Rows { list, from, to } => {
                 let inbox = self.inbox.clone();
                 cx.spawn(async move |_, _| {

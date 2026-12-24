@@ -231,10 +231,7 @@ impl Shared {
         Box::pin(async move {
             let work: BoxFuture<'static, Result<Vec<u8>, Failure>> = match provider {
                 Provider::System(wire) => {
-                    let caller = Caller {
-                        by_user: cause.is_by_user(),
-                        path: cause.path,
-                    };
+                    let caller = cause.caller();
                     let named = service.clone();
                     let work = async move { wire.call(caller, &method, body, parts).await };
                     Box::pin(async move {

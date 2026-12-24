@@ -17,7 +17,7 @@ use futures::{
 };
 use gpui::{AnyElement, App, AppContext, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, SharedString, Size, StatefulInteractiveElement, Styled, Window, WindowHandle, div};
 
-use super::{assets, pictures};
+use super::{assets, convert, pictures};
 
 pub enum Msg {
     Ready(Arc<Kernel>),
@@ -129,11 +129,11 @@ impl Bridge {
         self.views.borrow().get(at).cloned()
     }
 
-    fn act(&self, at: &At, action: Action) {
+    fn act(&self, at: &At, action: Action, seal: String) {
         if let Some(kernel) = self.kernel()
             && !action.is_empty()
         {
-            kernel.act(&at.plugin, at.surface.clone(), UserAct { action, ..UserAct::default() });
+            kernel.press(&at.plugin, at.surface.clone(), UserAct { action, ..UserAct::default() }, seal);
         }
     }
 }
@@ -167,10 +167,13 @@ impl Host for Bridge {
             Deed::TrailPressed { key } => {
                 let pressed = self.presses.borrow().get(&key).cloned();
                 if let Some((at, action)) = pressed {
-                    self.act(&at, action);
+                    self.act(&at, action, String::new());
                 }
             }
-            Deed::BannerPressed { plugin, id, action } => self.act(&At::new(&plugin, Point::Banner, &id), Action(action)),
+            Deed::BannerPressed { plugin, id, action } => {
+                let (action, seal) = convert::unpacked(action);
+                self.act(&At::new(&plugin, Point::Banner, &id), action, seal);
+            }
             Deed::Retry { plugin } => log::info!("plugins: retrying {plugin} is not wired yet"),
             Deed::BannerShown { .. } | Deed::BannerClosed { .. } | Deed::LastPage { .. } => {}
         }

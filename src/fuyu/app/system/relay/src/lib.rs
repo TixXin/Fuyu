@@ -107,8 +107,14 @@ impl Relay {
         let Some((channel, agent)) = self.state().of(&respond.id, owner) else {
             return Err(Failure::new(code::UNKNOWN, "nothing of this id is waiting"));
         };
-        let allowed = !matches!(respond.reply, Reply::HandBack | Reply::Deny(_));
-        let clicked = caller.path.len() == 1 && self.0.gate.by_user(caller);
+        let allowed = respond.reply.allows();
+        let direct = caller.path.len() == 1;
+        let clicked = direct
+            && if allowed {
+                caller.click.as_ref().is_some_and(|click| click.take(&respond.seal()))
+            } else {
+                self.0.gate.by_user(caller)
+            };
         let proxied = respond.reply != Reply::HandBack && !clicked;
         if allowed && proxied && self.0.gate.proxy().as_deref() != Some(owner) {
             self.0.gate.note(owner, &Noted::ProxyRefused { channel, agent });

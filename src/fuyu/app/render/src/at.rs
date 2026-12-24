@@ -50,12 +50,23 @@ impl At {
         Self { shared: Rc::clone(shared), row: None }
     }
 
+    fn place(&self) -> (Option<String>, Option<String>) {
+        self.row.as_ref().map(|(list, row)| (list.to_string(), row.to_string())).unzip()
+    }
+
     pub fn act(&self, action: &Action, value: Option<Value>) {
-        let (list, row) = match &self.row {
-            Some((list, row)) => (Some(list.to_string()), Some(row.to_string())),
-            None => (None, None),
-        };
+        let (list, row) = self.place();
         self.tell(action, list, row, value);
+    }
+
+    pub fn press(&self, action: &Action, seal: &str) {
+        if seal.is_empty() || action.is_empty() {
+            return self.act(action, None);
+        }
+        let (list, row) = self.place();
+        self.shared.hand_over();
+        let act = UserAct { action: action.clone(), list, row, value: None };
+        (self.shared.send)(Event::Press { act, seal: seal.to_owned() });
     }
 
     pub fn tell(&self, action: &Action, list: Option<String>, row: Option<String>, value: Option<Value>) {

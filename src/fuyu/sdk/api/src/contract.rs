@@ -1,4 +1,12 @@
-use std::{future::Future, marker::PhantomData, pin::Pin, sync::Arc};
+use std::{
+    future::Future,
+    marker::PhantomData,
+    pin::Pin,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -61,11 +69,35 @@ pub struct Caller {
     pub path: Vec<Arc<str>>,
     /// 用户刚点了、按了什么才引起的这次调用。主程序判的，插件自己说的不算；只告诉系统能力，插件的服务里总是假。
     pub by_user: bool,
+    /// 用户刚按下的那个带印记的按钮（见 `Button::seals`）。主程序给的，插件造不出来；只告诉系统能力，
+    /// 只在按钮所在的插件自己直接调的时候有，10 秒内有效。
+    pub click: Option<Click>,
+}
+
+/// 用户按了一下带印记的按钮，换来的一次性凭据。复制多少份都只能用一次。
+#[derive(Debug, Clone)]
+pub struct Click(Arc<Pressed>);
+
+#[derive(Debug)]
+struct Pressed {
+    seal: String,
+    used: AtomicBool,
+}
+
+impl Click {
+    pub fn new(seal: impl Into<String>) -> Self {
+        Self(Arc::new(Pressed { seal: seal.into(), used: AtomicBool::new(false) }))
+    }
+
+    /// 按的正是 `seal` 这一个，而且还没用过。对了就当场用掉，不对的不算用。
+    pub fn take(&self, seal: &str) -> bool {
+        !seal.is_empty() && self.0.seal == seal && !self.0.used.swap(true, Ordering::AcqRel)
+    }
 }
 
 impl Caller {
     pub fn of(plugin: &Arc<str>) -> Self {
-        Self { path: vec![Arc::clone(plugin)], by_user: false }
+        Self { path: vec![Arc::clone(plugin)], ..Self::default() }
     }
 
     /// 直接调你的那个插件；主程序自己调的是 `None`。

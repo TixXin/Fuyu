@@ -28,6 +28,22 @@ fn each_control_hands_back_the_value_a_plugin_reads(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_sealed_button_hands_on_its_seal_only_once_it_has_been_there_a_while(cx: &mut TestAppContext) {
+    let (page, told, cx) = show(cx, column([button("允许").on("allow").seals("the-seal")]));
+    cx.press(Role::Button, "允许");
+    assert!(told.take().is_empty());
+    cx.wait(600);
+    cx.press(Role::Button, "允许");
+    assert_eq!(told.take(), [json!({ "act": { "action": "\"allow\"" }, "seal": "the-seal" })]);
+    set(&page, cx, column([button("允许").on("allow").seals("the-next")]));
+    cx.press(Role::Button, "允许");
+    assert!(told.take().is_empty());
+    cx.wait(600);
+    cx.press(Role::Button, "允许");
+    assert_eq!(told.take(), [json!({ "act": { "action": "\"allow\"" }, "seal": "the-next" })]);
+}
+
+#[gpui::test]
 fn a_slider_tells_once_it_rests_unless_it_is_live(cx: &mut TestAppContext) {
     let tree = column([slider("音量", 0.0, 100.0, 50.0).on("volume"), slider("亮度", 0.0, 100.0, 20.0).live().on("light")]);
     let (_, told, cx) = show(cx, tree);

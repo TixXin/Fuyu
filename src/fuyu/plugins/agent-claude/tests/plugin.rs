@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use agent_claude::{Claude, HOOKS};
 use fuyu_plugin::{
     Surface, Texts,
-    api::{Point, UserAct},
+    api::Point,
     fake::{Fake, assert_texts},
     view::Banner,
 };
@@ -55,20 +55,7 @@ impl World {
     }
 
     fn press(&mut self, label: &str) {
-        fn find(value: &Value, label: &str) -> Option<Value> {
-            if value["label"] == label && value.get("on").is_some() {
-                return Some(value["on"].clone());
-            }
-            match value {
-                Value::Array(items) => items.iter().find_map(|item| find(item, label)),
-                Value::Object(map) => map.values().find_map(|item| find(item, label)),
-                _ => None,
-            }
-        }
-        let on = find(&serde_json::to_value(self.card()).expect("json"), label).expect("no such button");
-        let on = serde_json::from_value(on).expect("action");
-        let surface = Surface::new(Point::Banner, "approval");
-        self.fake.act(&surface, UserAct { action: on, list: None, row: None, value: None });
+        self.fake.click(&Surface::new(Point::Banner, "approval"), label);
     }
 
     fn texts(&mut self) -> Vec<String> {
@@ -621,7 +608,7 @@ fn an_allow_that_is_not_taken_keeps_the_card() {
     world.ask("1", "approval", tool("s", "PermissionRequest", "Bash", json!({ "command": "ls" })));
     world.relay.refuse(Some(code::NOT_USER));
     world.click("允许");
-    assert!(world.shows("没认出这是你点的"));
+    assert!(world.shows("刚才点的和卡上现在的对不上"));
     assert!(world.shows("想运行 Bash"));
     assert!(world.fake.banner("approval").is_some());
     world.relay.refuse(None);

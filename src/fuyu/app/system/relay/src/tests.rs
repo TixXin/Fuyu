@@ -10,7 +10,7 @@ use std::{
 
 use app_system_base::events::{Emitted, Recorder};
 use fuyu_relay::{Client, Endpoint, Outcome, Request, VERSION, new_id};
-use fuyu_system_base::Caller;
+use fuyu_system_base::{Caller, Click};
 use fuyu_system_relay::{Asked, Listen, Reply, Respond, code};
 
 use super::*;
@@ -77,6 +77,10 @@ fn caller(plugin: &str) -> Caller {
     Caller::of(&Arc::from(plugin))
 }
 
+fn pressed(on: &Respond) -> Caller {
+    Caller { by_user: true, click: Some(Click::new(on.seal())), ..caller("@a/b") }
+}
+
 fn request(channel: &str, agent: &str, wait: bool, body: &str) -> Request {
     Request {
         version: VERSION,
@@ -129,8 +133,8 @@ fn a_request_reaches_its_taker_and_gets_the_answer() {
     let other = Respond { id: asked.id.clone(), digest: asked.digest.clone(), reply: Reply::Answer("x".to_owned()) };
     assert_eq!(relay.respond(&caller("@c/d"), other.clone()).unwrap_err().code, code::UNKNOWN);
     let changed = Respond { digest: "0".to_owned(), ..other.clone() };
-    assert_eq!(relay.respond(&caller("@a/b"), changed).unwrap_err().code, code::CHANGED);
-    relay.respond(&caller("@a/b"), other).unwrap();
+    assert_eq!(relay.respond(&pressed(&changed), changed).unwrap_err().code, code::CHANGED);
+    relay.respond(&pressed(&other), other).unwrap();
     assert_eq!(sent.join().unwrap(), Outcome::Answer(b"x".to_vec()));
     assert!(relay.pending("@a/b").is_empty());
 }
@@ -143,7 +147,8 @@ fn allow_is_written_the_way_the_agent_reads_it() {
     let body = r#"{"session_id":"s","tool_name":"Bash","tool_input":{"command":"ls"}}"#;
     let sent = send(&home.0, &request("approval", "claudeCode", true, body));
     let asked = asked(wait_for(&heard, "asked"));
-    relay.respond(&caller("@a/b"), Respond { id: asked.id, digest: asked.digest, reply: Reply::Allow }).unwrap();
+    let allow = Respond { id: asked.id, digest: asked.digest, reply: Reply::Allow };
+    relay.respond(&pressed(&allow), allow).unwrap();
     let Outcome::Answer(answer) = sent.join().unwrap() else { panic!("no answer") };
     let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
     assert_eq!(answer["hookSpecificOutput"]["decision"]["behavior"], "allow");
@@ -217,6 +222,65 @@ fn a_plugin_cannot_allow_on_its_own() {
     assert!(gate.noted.lock().unwrap().iter().any(proxied));
 }
 
+fn two_waiting(relay: &Relay, heard: &Recorder, home: &Home) -> [(Respond, thread::JoinHandle<Outcome>); 2] {
+    listen(relay, "claudeCode");
+    ["one", "two"].map(|body| {
+        let sent = send(&home.0, &request("approval", "claudeCode", true, body));
+        let asked = asked(wait_for(heard, "asked"));
+        (Respond { id: asked.id, digest: asked.digest, reply: Reply::Answer("y".to_owned()) }, sent)
+    })
+}
+
+#[test]
+fn a_press_of_another_button_lets_nothing_through() {
+    let home = Home::new();
+    let (relay, heard) = home.open(Duration::from_secs(20));
+    let [(first, sent), _second] = two_waiting(&relay, &heard, &home);
+    let unsealed = Caller { by_user: true, ..caller("@a/b") };
+    assert_eq!(relay.respond(&unsealed, first.clone()).unwrap_err().code, code::NOT_USER);
+    let other = Caller { click: Some(Click::new("another button")), ..unsealed };
+    assert_eq!(relay.respond(&other, first.clone()).unwrap_err().code, code::NOT_USER);
+    let refusing = pressed(&Respond { reply: Reply::Deny(None), ..first.clone() });
+    assert_eq!(relay.respond(&refusing, first.clone()).unwrap_err().code, code::NOT_USER);
+    assert_eq!(relay.pending("@a/b").len(), 2);
+    assert!(!sent.is_finished());
+}
+
+#[test]
+fn a_press_for_one_request_does_not_answer_another() {
+    let home = Home::new();
+    let (relay, heard) = home.open(Duration::from_secs(20));
+    let [(first, sent), (second, other)] = two_waiting(&relay, &heard, &home);
+    let click = pressed(&second);
+    assert_eq!(relay.respond(&click, first.clone()).unwrap_err().code, code::NOT_USER);
+    let borrowed = Respond { digest: first.digest.clone(), ..second.clone() };
+    assert_eq!(relay.respond(&click, borrowed).unwrap_err().code, code::NOT_USER);
+    let more = Respond { reply: Reply::Answer("y, always".to_owned()), ..second.clone() };
+    assert_eq!(relay.respond(&click, more).unwrap_err().code, code::NOT_USER);
+    relay.respond(&click, second).unwrap();
+    assert_eq!(other.join().unwrap(), Outcome::Answer(b"y".to_vec()));
+    assert_eq!(relay.respond(&click, first).unwrap_err().code, code::NOT_USER);
+    assert!(!sent.is_finished());
+}
+
+#[test]
+fn a_press_counts_once() {
+    let home = Home::new();
+    let (relay, heard) = home.open(Duration::from_secs(20));
+    let [(first, sent), _second] = two_waiting(&relay, &heard, &home);
+    let click = pressed(&first);
+    let changed = Respond { digest: "0".to_owned(), ..first.clone() };
+    let copy = click.clone();
+    assert!(click.click.as_ref().is_some_and(|click| click.take(&first.seal())));
+    assert_eq!(relay.respond(&click, first.clone()).unwrap_err().code, code::NOT_USER);
+    assert_eq!(relay.respond(&copy, first.clone()).unwrap_err().code, code::NOT_USER);
+    let click = pressed(&changed);
+    assert_eq!(relay.respond(&click, changed.clone()).unwrap_err().code, code::CHANGED);
+    assert_eq!(relay.respond(&click, changed).unwrap_err().code, code::NOT_USER);
+    relay.respond(&pressed(&first), first).unwrap();
+    assert_eq!(sent.join().unwrap(), Outcome::Answer(b"y".to_vec()));
+}
+
 #[test]
 fn a_call_passed_on_by_another_plugin_is_not_the_users_click() {
     let home = Home::new();
@@ -227,7 +291,7 @@ fn a_call_passed_on_by_another_plugin_is_not_the_users_click() {
     let sent = send(&home.0, &request("approval", "claudeCode", true, "{}"));
     let asked = asked(wait_for(&heard, "asked"));
     let allow = Respond { id: asked.id, digest: asked.digest, reply: Reply::Answer("y".to_owned()) };
-    let passed_on = Caller { path: vec![Arc::from("@x/y"), Arc::from("@a/b")], ..Caller::default() };
+    let passed_on = Caller { path: vec![Arc::from("@x/y"), Arc::from("@a/b")], ..pressed(&allow) };
     assert_eq!(relay.respond(&passed_on, allow.clone()).unwrap_err().code, code::NOT_USER);
     assert!(!sent.is_finished());
     *gate.proxy.lock().unwrap() = Some("@a/b".to_owned());

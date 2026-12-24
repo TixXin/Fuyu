@@ -44,7 +44,14 @@ pub struct Button {
     #[serde(default, skip_serializing_if = "is_default")]
     pub name: String,
     pub on: Action,
+    /// 这个按钮替用户答应的是哪一件事，由管这件事的能力给（例如 `relay/v1` 的 `Respond::seal`）。
+    /// 主程序照画上去的这一份认：用户真按了它，因它引起的那次调用才能答应这一件，只能答应一次。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub seal: String,
 }
+
+/// 带印记的按钮出现多久以后才能点，最少这么多毫秒。
+const SEALED_MS: u32 = 500;
 
 pub fn button(label: impl Into<String>) -> Button {
     Button { label: label.into(), ..Button::default() }
@@ -60,6 +67,17 @@ impl Button {
     pub fn on<T: Serialize>(mut self, act: T) -> Self {
         self.on = Action::of(&act);
         self
+    }
+
+    /// 按了它就是替用户答应 `seal` 说的那一件事。
+    pub fn seals(mut self, seal: impl Into<String>) -> Self {
+        self.seal = seal.into();
+        self
+    }
+
+    /// 出现多少毫秒以后才能点。带印记的最少半秒，免得它刚冒出来就被正在点的手按到。
+    pub fn waits_ms(&self) -> u32 {
+        if self.seal.is_empty() { self.delay_ms } else { self.delay_ms.max(SEALED_MS) }
     }
 
     pub fn icon(mut self, name: impl Into<String>) -> Self {

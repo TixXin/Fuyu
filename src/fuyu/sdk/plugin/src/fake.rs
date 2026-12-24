@@ -10,10 +10,10 @@ use std::{
 };
 
 use fuyu_api::{
-    Caller, Contract, Edit, Failure, Frame, Inbound, Outbound, PROTOCOL, Parts, Point, Signal, Start, Surface, UserAct, Wire,
+    Caller, Click, Contract, Edit, Failure, Frame, Inbound, Outbound, PROTOCOL, Parts, Point, Signal, Start, Surface, UserAct, Wire,
     raw, read_batch,
 };
-use fuyu_view::{Action, Banner, Button, List, Node, Row, Rows, SendWhen, Trail, check, check_rows, ROWS_PER_ASK};
+use fuyu_view::{Action, Banner, Button, List, Node, Row, Rows, SendWhen, Trail, check, check_rows, column, ROWS_PER_ASK};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, value::RawValue};
 
@@ -30,6 +30,7 @@ struct Press {
     on: Action,
     label: String,
     name: String,
+    seal: String,
 }
 
 impl Press {
@@ -41,6 +42,7 @@ impl Press {
             on: button.on.clone(),
             label: button.label.clone(),
             name: button.name.clone(),
+            seal: button.seal.clone(),
         }
     }
 }
@@ -71,6 +73,7 @@ pub struct Fake<P: Plugin> {
     system: String,
     utc_offset_min: i32,
     asking: Vec<(Press, u64)>,
+    clicks: BTreeMap<u64, Click>,
     pressed: Option<Press>,
     state: Option<Value>,
     settings: BTreeMap<String, Value>,
@@ -110,6 +113,7 @@ impl<P: Plugin> Fake<P> {
             system: "windows".to_owned(),
             utc_offset_min: 480,
             asking: Vec::new(),
+            clicks: BTreeMap::new(),
             pressed: None,
             state: None,
             settings: BTreeMap::new(),
@@ -232,7 +236,7 @@ impl<P: Plugin> Fake<P> {
             Outbound::Done { id, body } => drop(self.answers.insert(id, Ok(value(&body)))),
             Outbound::Failed { id, failure } => drop(self.answers.insert(id, Err(failure))),
             Outbound::Call { id, service, method, body, during, .. } => match self.services.get(service.as_str()).cloned() {
-                Some(wire) => self.answer(&*wire, id, &method, &body),
+                Some(wire) => self.answer(&*wire, id, &method, &body, during),
                 None => self.calls.push(Call { id, service, method, body: value(&body), during }),
             },
             Outbound::Cancel { id } => self.calls.retain(|call| call.id != id),
@@ -253,11 +257,12 @@ impl<P: Plugin> Fake<P> {
         }
     }
 
-    fn answer(&mut self, wire: &dyn Wire, id: u64, method: &str, body: &RawValue) {
+    fn answer(&mut self, wire: &dyn Wire, id: u64, method: &str, body: &RawValue, during: Option<u64>) {
         let parts = Arc::new(Mutex::new(Vec::new()));
         let keep = Arc::clone(&parts);
         let out = Parts::new(Arc::new(move |part| keep.lock().expect("parts").push(part)));
-        let caller = Caller::of(&Arc::from("test-plugin"));
+        let click = during.and_then(|seq| self.clicks.get(&seq).cloned());
+        let caller = Caller { click, ..Caller::of(&Arc::from("test-plugin")) };
         let mut future = wire.call(caller, method, body.get().as_bytes().to_vec(), out);
         let Poll::Ready(result) = future.as_mut().poll(&mut Context::from_waker(Waker::noop())) else {
             panic!("假实现要当场回答：{method}");
@@ -359,7 +364,14 @@ impl<P: Plugin> Fake<P> {
     }
 
     pub fn act(&mut self, surface: &Surface, act: UserAct) {
+        self.press(surface, act, "");
+    }
+
+    fn press(&mut self, surface: &Surface, act: UserAct, seal: &str) {
         let seq = self.id();
+        if !seal.is_empty() {
+            self.clicks.insert(seq, Click::new(seal));
+        }
         self.send(Inbound::Act { seq, surface: surface.clone(), act });
     }
 
@@ -368,8 +380,16 @@ impl<P: Plugin> Fake<P> {
     /// 带 `.confirm(…)` 的按钮和主程序里一样：第一下只是问，什么都不发生；4 秒内再点它一下
     /// （用原来的字或确认那句话都行）才真的执行。[`Fake::escape`]、藏起这一页、用 [`Fake::pass`]
     /// 过掉 4 秒都算没答应。点别的按钮不会取消它。
+    ///
+    /// 也能点横幅：`Surface::new(Point::Banner, …)`，下面那排按钮和内容里的都找。
     pub fn click(&mut self, surface: &Surface, label: &str) {
-        let tree = self.render(surface);
+        let tree = match self.banner(&surface.id).filter(|_| surface.point == Point::Banner) {
+            Some(banner) => {
+                let content = banner.content.map(|content| *content);
+                column(content.into_iter().chain(banner.buttons.into_iter().map(Node::Button))).into()
+            }
+            None => self.render(surface),
+        };
         let mut buttons = Vec::new();
         walk(&tree, None, &mut |found| {
             if let Found::Button(button, row) = found {
@@ -389,7 +409,8 @@ impl<P: Plugin> Fake<P> {
             self.asking.retain(|(known, _)| known != press);
         }
         let act = UserAct { action: press.on.clone(), list: press.list.clone(), row: press.row.clone(), value: None };
-        self.act(surface, act);
+        let seal = press.seal.clone();
+        self.press(surface, act, &seal);
     }
 
     fn is_asking(&self, press: &Press) -> bool {

@@ -494,3 +494,114 @@ async fn nobody_answers_for_the_user_until_one_is_chosen() {
     world.install("@a/one", "quiet", "").await;
     assert_eq!(deputy(&world), None);
 }
+
+struct Sealed(Arc<Mutex<Vec<(String, bool, bool)>>>);
+
+impl Echo for Sealed {
+    fn say(
+        &self,
+        caller: Caller,
+        said: String,
+    ) -> BoxFuture<'_, Result<serde_json::Value, Failure>> {
+        let there = caller.click.is_some();
+        let took = caller.click.is_some_and(|click| click.take("the-seal"));
+        lock(&self.0).push((said, there, took));
+        Box::pin(async { Ok(json!(null)) })
+    }
+
+    fn count(&self, _: Caller, _: u32, _: Out<u32>) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_press_of_a_sealed_button_is_handed_on_once_and_only_directly() {
+    let world = World::new();
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let sealed = Arc::new(Sealed(Arc::clone(&heard)));
+    let start = |ctx: &mut app_kernel::Ctx| {
+        ctx.provide::<EchoV1>(sealed);
+        Ok(())
+    };
+    world.kernel.system("echo", |_| {}, start).unwrap();
+    world.fakes.script("middle", || {
+        plain(&["middle/v1"], |message, out| {
+            if let Inbound::Call { id, .. } = message {
+                out.call("echo/v1", "say", json!("passed on"), Some(*id));
+                out.done(*id, json!(null));
+            }
+            Ok(())
+        })
+    });
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let acts = Arc::clone(&told);
+    world.fakes.script("asks", move || {
+        let acts = Arc::clone(&acts);
+        plain(&[], move |message, out| {
+            match message {
+                Inbound::Act { seq, act, .. } => {
+                    lock(&acts).push((*seq, serde_json::to_string(act).unwrap()));
+                    match act.value.as_ref().and_then(|value| value.as_str()) {
+                        Some("through") => {
+                            out.call("middle/v1", "pass", json!(null), Some(*seq));
+                        }
+                        Some(name) => {
+                            out.call("echo/v1", "say", json!(name), Some(*seq));
+                            out.call("echo/v1", "say", json!(name), Some(*seq));
+                        }
+                        None => {}
+                    }
+                }
+                Inbound::Visible { .. } => {
+                    let first = lock(&acts).last().map(|(seq, _)| *seq);
+                    out.call("echo/v1", "say", json!("late"), first);
+                }
+                _ => {}
+            }
+            Ok(())
+        })
+    });
+    world
+        .install("@a/middle", "middle", "provides = [\"middle/v1\"]")
+        .await;
+    world.up("@a/middle").await;
+    world.install("@a/asks", "asks", "").await;
+    world.up("@a/asks").await;
+    let page = Surface::page("p");
+    let press = |name: &str, seal: &str| {
+        let act = UserAct {
+            value: Some(json!(name)),
+            ..UserAct::default()
+        };
+        let seal = seal.to_owned();
+        world.kernel.press("@a/asks", page.clone(), act, seal);
+    };
+    press("sealed", "the-seal");
+    world.until(|_| lock(&heard).len() == 2).await;
+    press("other", "another-seal");
+    world.until(|_| lock(&heard).len() == 4).await;
+    press("plain", "");
+    world.until(|_| lock(&heard).len() == 6).await;
+    press("through", "the-seal");
+    world.until(|_| lock(&heard).len() == 7).await;
+    tokio::time::sleep(Duration::from_secs(11)).await;
+    world.kernel.visible("@a/asks", page.clone(), true);
+    world.until(|_| lock(&heard).len() == 8).await;
+    let mut heard = lock(&heard).clone();
+    heard[..2].sort_unstable();
+    let said = |name: &str, there, took| (name.to_owned(), there, took);
+    assert_eq!(
+        heard,
+        [
+            said("sealed", true, false),
+            said("sealed", true, true),
+            said("other", true, false),
+            said("other", true, false),
+            said("plain", false, false),
+            said("plain", false, false),
+            said("passed on", false, false),
+            said("late", false, false),
+        ]
+    );
+    assert!(lock(&told).iter().all(|(_, act)| !act.contains("seal\"")));
+}

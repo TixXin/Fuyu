@@ -5,6 +5,7 @@
 //! a report comes as `told`. Call `pending` at start: what is still waiting comes back.
 
 mod fake;
+mod seal;
 
 use std::collections::BTreeMap;
 
@@ -42,8 +43,8 @@ pub mod code {
     pub const AWAY: &str = "away";
     /// `listen`: another plugin takes these hooks already.
     pub const TAKEN: &str = "taken";
-    /// The reply would allow, the user did not cause this call and this plugin was not chosen
-    /// to answer for them. The request keeps waiting.
+    /// The reply would allow, but the user did not just press the button sealed for exactly this
+    /// answer, and this plugin was not chosen to answer for them. The request keeps waiting.
     pub const NOT_USER: &str = "not-user";
 }
 
@@ -108,7 +109,8 @@ pub struct Gone {
 }
 
 /// What to tell the agent. Everything but `HandBack` and `Deny` counts as allowing, and is taken
-/// only when the user caused the call or the plugin is the one the user chose to answer for them.
+/// only when the user pressed the button that carries [`Respond::seal`] of this very answer, or
+/// when the plugin is the one the user chose to answer for them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Reply {
@@ -121,6 +123,13 @@ pub enum Reply {
     Deny(Option<String>),
     /// What the hook prints, when the plugin writes the agent's reply itself.
     Answer(String),
+}
+
+impl Reply {
+    /// Whether the agent gets a go-ahead.
+    pub fn allows(&self) -> bool {
+        !matches!(self, Self::HandBack | Self::Deny(_))
+    }
 }
 
 /// The answer to one request.

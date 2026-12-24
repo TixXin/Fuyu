@@ -1,4 +1,4 @@
-use fuyu_system_relay::Asked;
+use fuyu_system_relay::{Asked, Reply, Respond};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -71,6 +71,41 @@ impl Card {
             _ => return None,
         };
         Some(Card { asked, body, kind, feedback: String::new(), sending: false })
+    }
+
+    pub fn pick(&mut self, question: usize, option: usize) -> bool {
+        let Kind::Question(questions) = &mut self.kind else { return false };
+        let alone = questions.len() == 1;
+        let Some(one) = questions.get_mut(question) else { return false };
+        one.typed.clear();
+        if !one.multi {
+            one.picked = vec![option];
+        } else if let Some(at) = one.picked.iter().position(|picked| *picked == option) {
+            one.picked.remove(at);
+        } else {
+            one.picked.push(option);
+            one.picked.sort_unstable();
+        }
+        alone && !one.multi
+    }
+
+    pub fn respond(&self, verdict: Verdict) -> Option<Respond> {
+        let reply = match verdict {
+            Verdict::Allow => Reply::Allow,
+            Verdict::Deny => Reply::Deny(Some(self.feedback.trim().to_owned()).filter(|reason| !reason.is_empty())),
+            Verdict::HandBack => Reply::HandBack,
+            Verdict::Always | Verdict::AcceptEdits | Verdict::Answers => Reply::Answer(self.answer(verdict)?),
+        };
+        Some(Respond { id: self.asked.id.clone(), digest: self.asked.digest.clone(), reply })
+    }
+
+    pub fn seal(&self, verdict: Verdict) -> String {
+        self.respond(verdict).filter(|respond| respond.reply.allows()).map(|respond| respond.seal()).unwrap_or_default()
+    }
+
+    pub fn seal_of_pick(&self, question: usize, option: usize) -> String {
+        let mut picked = self.clone();
+        if picked.pick(question, option) { picked.seal(Verdict::Answers) } else { String::new() }
     }
 
     pub fn text(&self) -> String {

@@ -11,6 +11,7 @@ use crate::{at::At, convert};
 
 pub(crate) fn button(made: &view::Button, id: SharedString, at: &At) -> Button {
     let icon = made.icon.as_ref().map(|source| convert::icon(source, at));
+    let id = if made.seal.is_empty() { id } else { format!("{id} {}", made.seal).into() };
     let mut button = match icon {
         Some(icon) if made.label.is_empty() => Button::icon_only(id, icon, made.name.clone()),
         Some(icon) => Button::new(id, made.label.clone()).icon(icon).name(made.name.clone()),
@@ -25,15 +26,15 @@ pub(crate) fn button(made: &view::Button, id: SharedString, at: &At) -> Button {
     .size(convert::size(made.size))
     .busy(made.busy)
     .disabled(made.disabled)
-    .delay(Duration::from_millis(u64::from(made.delay_ms)));
+    .delay(Duration::from_millis(u64::from(made.waits_ms())));
     if at.row.is_none() {
         button = button.shortcut(made.shortcut.clone());
     }
     if !made.confirm.is_empty() {
         button = button.confirm(made.confirm.clone());
     }
-    let (at, on) = (at.clone(), made.on.clone());
-    button.on_press(move |_, _| at.act(&on, None))
+    let (at, on, seal) = (at.clone(), made.on.clone(), made.seal.clone());
+    button.on_press(move |_, _| at.press(&on, &seal))
 }
 
 pub(super) fn toggle(made: &view::Toggle, id: SharedString, at: &At) -> AnyElement {

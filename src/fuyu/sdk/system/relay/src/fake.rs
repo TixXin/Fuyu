@@ -4,7 +4,9 @@ use fuyu_api::{BoxFuture, Caller, Failure};
 
 use crate::{Asked, HookCommand, HookLine, Listen, Program, Relay, Respond, code};
 
-/// A relay for plugin tests: it keeps what was answered and never sends by itself.
+/// A relay for plugin tests: it keeps what was answered and never sends by itself. Like the real
+/// one it lets a reply that allows through only after a press of the button sealed for it, unless
+/// the plugin was [chosen](FakeRelay::choose) to answer for the user.
 #[derive(Default)]
 pub struct FakeRelay {
     listens: Mutex<Vec<Listen>>,
@@ -12,6 +14,7 @@ pub struct FakeRelay {
     waiting: Mutex<Vec<Asked>>,
     refuse: Mutex<Option<&'static str>>,
     held_elsewhere: Mutex<bool>,
+    chosen: Mutex<bool>,
 }
 
 impl FakeRelay {
@@ -35,6 +38,11 @@ impl FakeRelay {
         *lock(&self.held_elsewhere) = true;
     }
 
+    /// The user chose this plugin to answer for them.
+    pub fn choose(&self) {
+        *lock(&self.chosen) = true;
+    }
+
     /// Fail the next answers with this code, such as [`code::AWAY`]; none accepts them again.
     pub fn refuse(&self, code: Option<&'static str>) {
         *lock(&self.refuse) = code;
@@ -53,12 +61,18 @@ impl Relay for FakeRelay {
         Box::pin(async { Ok(waiting) })
     }
 
-    fn respond(&self, _caller: Caller, request: Respond) -> BoxFuture<'_, Result<(), Failure>> {
+    fn respond(&self, caller: Caller, request: Respond) -> BoxFuture<'_, Result<(), Failure>> {
         let refused = *lock(&self.refuse);
         let done = match refused {
             Some(code) => Err(Failure::new(code, "refused by the fake relay")),
             None if lock(&self.answered).iter().any(|answer| answer.id == request.id) => {
                 Err(Failure::new(code::SETTLED, "answered already"))
+            }
+            None if request.reply.allows()
+                && !*lock(&self.chosen)
+                && !caller.click.is_some_and(|click| click.take(&request.seal())) =>
+            {
+                Err(Failure::new(code::NOT_USER, "no press of the button sealed for this answer"))
             }
             None => {
                 lock(&self.answered).push(request);

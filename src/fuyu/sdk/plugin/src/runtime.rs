@@ -163,7 +163,7 @@ impl<P: Plugin> Runtime<P> {
     fn serve(&mut self, id: u64, service: String, method: String, body: Box<RawValue>, caller: Vec<String>) {
         let wire = self.core.served.get(service.as_str()).cloned();
         let link = self.core.link.clone();
-        let caller = Caller { path: caller.into_iter().map(Into::into).collect(), by_user: false };
+        let caller = Caller { path: caller.into_iter().map(Into::into).collect(), ..Caller::default() };
         let parts = Parts::new(std::sync::Arc::new({
             let link = link.clone();
             move |body| link.push(Outbound::Part { id, body: text_of(body) })

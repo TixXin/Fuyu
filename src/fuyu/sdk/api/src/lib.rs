@@ -8,7 +8,7 @@ mod message;
 mod surface;
 
 pub use contract::{
-    BoxFuture, Caller, Contract, Failure, Give, Out, Parts, Shared, Signal, SignalKind, Wire, decode, encode,
+    BoxFuture, Caller, Click, Contract, Failure, Give, Out, Parts, Shared, Signal, SignalKind, Wire, decode, encode,
 };
 pub use manifest::{Command, Manifest, PointEntry, Setting, SettingKind, Words};
 pub use message::{

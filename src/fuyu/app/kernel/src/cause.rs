@@ -1,5 +1,6 @@
 use std::{collections::VecDeque, sync::Arc};
 
+use fuyu_api::{Caller, Click};
 use tokio::time::{Duration, Instant};
 
 const REMEMBERED: usize = 1024;
@@ -10,6 +11,7 @@ pub(crate) struct Cause {
     pub path: Vec<Arc<str>>,
     pub deadline: Option<Instant>,
     pub by_user: Option<Instant>,
+    pub click: Option<Click>,
 }
 
 impl Cause {
@@ -17,6 +19,23 @@ impl Cause {
         Self {
             by_user: Some(Instant::now()),
             ..Self::default()
+        }
+    }
+
+    pub fn by_a_press(seal: String) -> Self {
+        Self {
+            click: (!seal.is_empty()).then(|| Click::new(seal)),
+            ..Self::by_the_user()
+        }
+    }
+
+    pub fn caller(self) -> Caller {
+        let by_user = self.is_by_user();
+        let direct = by_user && self.path.len() == 1;
+        Caller {
+            by_user,
+            click: self.click.filter(|_| direct),
+            path: self.path,
         }
     }
 

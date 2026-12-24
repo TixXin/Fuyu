@@ -34,7 +34,7 @@ timeout = "Timeout set to {ms} ms"
 param = "Passes {key} = {value}"
 expired = "This request is over; look at the terminal"
 refused = "The answer was not sent; use the terminal"
-notUser = "This was not taken as your click, so it was not sent; you can answer in the terminal"
+notUser = "What you pressed no longer matches the card, so it was not sent; press again or answer in the terminal"
 
 [hooks]
 checking = "Looking at Claude Code's hooks…"

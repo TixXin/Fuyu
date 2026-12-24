@@ -13,6 +13,8 @@ use app_shell_ui::{Notice, TrailEntry};
 use fuyu_view as view;
 use gpui::SharedString;
 
+const SEALED: &str = "sealed ";
+
 pub type Assets<'a> = &'a dyn Fn(&str) -> Option<Arc<[u8]>>;
 
 pub fn key(plugin: &str, id: &str) -> SharedString {
@@ -84,8 +86,20 @@ fn cause(banner: &view::Banner, arrival: Arrival) -> Cause {
     }
 }
 
+fn packed(button: &view::Button) -> String {
+    if button.seal.is_empty() { button.on.0.clone() } else { format!("{SEALED}{}\n{}", button.seal, button.on.0) }
+}
+
+pub fn unpacked(action: String) -> (view::Action, String) {
+    let sealed = action.strip_prefix(SEALED).and_then(|rest| rest.split_once('\n'));
+    match sealed {
+        Some((seal, action)) => (view::Action(action.to_owned()), seal.to_owned()),
+        None => (view::Action(action), String::new()),
+    }
+}
+
 pub fn notice(plugin: &str, id: &str, banner: &view::Banner, arrival: Arrival, assets: Assets) -> Notice {
-    let button = |button: &view::Button| Button { action: button.on.0.clone(), label: button.label.clone(), delay_ms: button.delay_ms, danger: button.tone == view::Tone::Danger };
+    let button = |button: &view::Button| Button { action: packed(button), label: button.label.clone(), delay_ms: button.waits_ms(), danger: button.tone == view::Tone::Danger };
     let buttons = banner.buttons.iter().map(button).collect();
     Notice {
         banner: Banner {
@@ -156,6 +170,17 @@ mod tests {
         let made = notice("@a/b", "c", &banner, Arrival { by_user: false, at: 0.0 }, NONE).banner.buttons;
         let kept: Vec<_> = made.iter().map(|button| (button.label.as_str(), button.delay_ms, button.danger)).collect();
         assert_eq!(kept, [("allow", 500, false), ("deny", 0, true)]);
+    }
+
+    #[test]
+    fn a_button_that_answers_for_the_user_carries_its_seal_and_waits() {
+        let plain = view::button("later").on(1);
+        let allow = view::button("allow").on(2).seals("s");
+        let banner = view::Banner { title: "t".into(), buttons: vec![plain, allow], ..view::Banner::default() };
+        let made = notice("@a/b", "c", &banner, Arrival { by_user: false, at: 0.0 }, NONE).banner.buttons;
+        let kept: Vec<_> = made.into_iter().map(|button| (button.delay_ms, unpacked(button.action))).collect();
+        let on = |action: &str, seal: &str| (view::Action(action.into()), seal.to_owned());
+        assert_eq!(kept, [(0, on("1", "")), (500, on("2", "s"))]);
     }
 
     #[test]

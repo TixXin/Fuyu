@@ -324,17 +324,8 @@ impl Claude {
         if card.sending {
             return;
         }
-        let reply = match verdict {
-            Verdict::Allow => Reply::Allow,
-            Verdict::Deny => Reply::Deny(Some(card.feedback.trim().to_owned()).filter(|reason| !reason.is_empty())),
-            Verdict::HandBack => Reply::HandBack,
-            Verdict::Always | Verdict::AcceptEdits | Verdict::Answers => match card.answer(verdict) {
-                Some(answer) => Reply::Answer(answer),
-                None => return,
-            },
-        };
+        let Some(respond) = card.respond(verdict) else { return };
         card.sending = true;
-        let respond = Respond { id: id.to_owned(), digest: card.asked.digest.clone(), reply };
         let (relay, id) = (cx.service::<RelayV1>(), id.to_owned());
         cx.run(async move { relay.respond(Caller::default(), respond).await }, move |done| Act::Decided {
             id,
@@ -370,20 +361,7 @@ impl Claude {
     }
 
     fn pick(&mut self, id: &str, question: usize, option: usize, cx: &mut Cx<Act>) {
-        let Some(card) = self.card(id) else { return };
-        let Kind::Question(questions) = &mut card.kind else { return };
-        let alone = questions.len() == 1;
-        let Some(one) = questions.get_mut(question) else { return };
-        one.typed.clear();
-        if !one.multi {
-            one.picked = vec![option];
-        } else if let Some(at) = one.picked.iter().position(|picked| *picked == option) {
-            one.picked.remove(at);
-        } else {
-            one.picked.push(option);
-            one.picked.sort_unstable();
-        }
-        if alone && !one.multi {
+        if self.card(id).is_some_and(|card| card.pick(question, option)) {
             self.decide(id, Verdict::Answers, cx);
         }
     }

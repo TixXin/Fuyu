@@ -32,6 +32,7 @@ impl Told {
 fn plain(event: Event) -> Value {
     match event {
         Event::Act(act) => serde_json::to_value(act).expect("an act is json"),
+        Event::Press { act, seal } => json!({ "act": act, "seal": seal }),
         Event::Rows { list, from, to } => json!({ "rows": list, "from": from, "to": to }),
         Event::Drive { channel, value } => json!({ "drive": channel, "value": value }),
         Event::Link(url) => json!({ "link": url }),

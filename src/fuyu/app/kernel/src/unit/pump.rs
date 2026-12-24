@@ -54,9 +54,9 @@ impl Unit {
         }
     }
 
-    pub(super) fn user(&mut self, surface: Surface, act: UserAct) {
+    pub(super) fn user(&mut self, surface: Surface, act: UserAct, seal: String) {
         if !matches!(self.phase, Phase::Off) && self.queue.len() < self.shared.limits.queued {
-            self.queue.push_back(Queued::User(surface, act));
+            self.queue.push_back(Queued::User(surface, act, seal));
         }
     }
 
@@ -276,9 +276,9 @@ impl Unit {
     fn unpack(&mut self, queued: Queued) -> Option<String> {
         match queued {
             Queued::Raw(text) => Some(text),
-            Queued::User(surface, act) => {
+            Queued::User(surface, act, seal) => {
                 let seq = self.number();
-                self.causes.remember(seq, Cause::by_the_user());
+                self.causes.remember(seq, Cause::by_a_press(seal));
                 self.text(&Inbound::Act { seq, surface, act })
             }
             Queued::Call(incoming) => {
