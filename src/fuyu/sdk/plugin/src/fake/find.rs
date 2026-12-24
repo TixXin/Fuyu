@@ -1,0 +1,46 @@
+use fuyu_view::{Button, Input, Node, Row, Toggle};
+
+pub(super) enum Found<'a> {
+    Button(&'a Button, Option<(&'a str, &'a str)>),
+    Row(&'a str, &'a Row),
+    Toggle(&'a Toggle),
+    Input(&'a Input),
+    Other(&'a Node),
+}
+
+pub(super) fn walk<'a>(node: &'a Node, row: Option<(&'a str, &'a str)>, see: &mut dyn FnMut(Found<'a>)) {
+    match node {
+        Node::Stack(stack) => {
+            see(Found::Other(node));
+            stack.children.iter().for_each(|child| walk(child, row, see));
+        }
+        Node::Button(button) => see(Found::Button(button, row)),
+        Node::Toggle(toggle) => see(Found::Toggle(toggle)),
+        Node::Input(input) => {
+            see(Found::Input(input));
+            input.before.iter().chain(input.after.iter()).for_each(|child| walk(child, row, see));
+        }
+        Node::Empty(empty) => {
+            see(Found::Other(node));
+            if let Some(button) = &empty.action {
+                see(Found::Button(button, row));
+            }
+        }
+        Node::List(list) => {
+            see(Found::Other(node));
+            list.rows.iter().for_each(|item| walk_row(&list.id, item, see));
+            if list.total == 0 {
+                list.empty.iter().for_each(|child| walk(child, row, see));
+            }
+        }
+        _ => see(Found::Other(node)),
+    }
+}
+
+pub(super) fn walk_row<'a>(list: &'a str, row: &'a Row, see: &mut dyn FnMut(Found<'a>)) {
+    see(Found::Row(list, row));
+    let at = Some((list, row.id.as_str()));
+    let blocks = row.lead.iter().chain(row.extra.iter()).map(Box::as_ref);
+    blocks.chain(&row.meta).chain(&row.trail).chain(&row.children).for_each(|child| walk(child, at, see));
+    row.buttons.iter().for_each(|button| see(Found::Button(button, at)));
+}

@@ -1,6 +1,7 @@
 //! 插件和浮屿之间的约定：服务怎么声明、出错怎么说、两边传什么消息、清单写什么。
 
 mod contract;
+mod inbound;
 mod macros;
 mod manifest;
 mod message;

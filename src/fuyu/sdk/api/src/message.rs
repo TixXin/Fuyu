@@ -11,7 +11,7 @@ use crate::view::Action;
 pub const PROTOCOL: u32 = 1;
 
 /// 插件起来时收到的第一条。
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize)]
 pub struct Start {
     pub id: u64,
     pub protocol: u32,
@@ -29,7 +29,7 @@ pub struct Start {
 }
 
 /// 用户在某一块上做了什么。
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Default, Serialize)]
 pub struct UserAct {
     pub action: Action,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -43,12 +43,12 @@ pub struct UserAct {
 }
 
 /// 主程序发给插件的消息。
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Inbound {
     Start(Box<Start>),
     /// 别人调本插件提供的服务。
-    Call { id: u64, service: String, method: String, body: Box<RawValue>, #[serde(default)] caller: Vec<String> },
+    Call { id: u64, service: String, method: String, body: Box<RawValue>, caller: Vec<String> },
     /// 本插件发出的调用做完了。
     Done { id: u64, body: Box<RawValue> },
     Failed { id: u64, failure: Failure },

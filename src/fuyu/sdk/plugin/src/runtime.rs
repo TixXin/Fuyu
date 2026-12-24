@@ -1,0 +1,237 @@
+use std::task::{Context, Poll, Waker};
+
+use fuyu_api::{
+    Caller, Failure, Inbound, Outbound, PROTOCOL, Parts, Ready, Start, Surface, Unknown, UserAct, raw,
+};
+use fuyu_view::Rows;
+use serde_json::value::RawValue;
+
+use crate::cx::{Core, Cx, Task};
+use crate::link::{bytes_of, text_of};
+use crate::Plugin;
+
+const ROUNDS: usize = 32;
+
+/// 一个插件实例：吃一批消息，吐一批消息，从不等待。
+pub struct Runtime<P: Plugin> {
+    plugin: P,
+    core: Core<P::Act>,
+    saved: Vec<u8>,
+    dirty: bool,
+}
+
+impl<P: Plugin> Default for Runtime<P> {
+    fn default() -> Self {
+        Self { plugin: P::default(), core: Core::default(), saved: Vec::new(), dirty: false }
+    }
+}
+
+impl<P: Plugin> Runtime<P> {
+    /// 固定时间，测试用。
+    pub fn set_clock(&mut self, now_ms: u64) {
+        self.core.env.clock = Some(now_ms);
+    }
+
+    pub fn plugin(&self) -> &P {
+        &self.plugin
+    }
+
+    /// 处理一批消息。
+    pub fn turn(&mut self, batch: Vec<Result<Inbound, Unknown>>) -> Vec<Outbound> {
+        for message in batch {
+            match message {
+                Ok(message) => self.take(message),
+                Err(Unknown { id: Some(id) }) => self.failed(id, Failure::new(Failure::UNSUPPORTED, "unknown message")),
+                Err(Unknown { id: None }) => {}
+            }
+        }
+        self.settle();
+        self.flush()
+    }
+
+    fn cx(&mut self) -> (&mut P, Cx<'_, P::Act>) {
+        (&mut self.plugin, Cx { core: &mut self.core })
+    }
+
+    fn take(&mut self, message: Inbound) {
+        match message {
+            Inbound::Start(start) => self.start(*start),
+            Inbound::Call { id, service, method, body, caller } => self.serve(id, service, method, body, caller),
+            Inbound::Done { id, body } => drop(self.core.link.lock().answers.insert(id, Ok(bytes_of(body)))),
+            Inbound::Failed { id, failure } => drop(self.core.link.lock().answers.insert(id, Err(failure))),
+            Inbound::Part { id, body } => {
+                let listener = self.core.link.lock().listeners.get(&id).cloned();
+                if let Some(listener) = listener {
+                    listener.give(bytes_of(body));
+                }
+            }
+            Inbound::Cancel { id } => {
+                if let Some(at) = self.core.tasks.iter().position(|task| task.serves == Some(id)) {
+                    drop(self.core.tasks.swap_remove(at));
+                }
+            }
+            Inbound::Signal { watch, body, .. } => {
+                if let Some(act) = self.core.watches.get_mut(&watch).and_then(|on| on(&body)) {
+                    self.act(act);
+                }
+            }
+            Inbound::Render { id, surface, frame } => {
+                self.core.env.frame = frame;
+                let node = self.plugin.view(&surface, &self.core.env);
+                self.done(id, &node);
+            }
+            Inbound::Rows { id, surface, list, from, to } => {
+                let rows = self.plugin.rows(&surface, &list, from, to, &self.core.env);
+                self.done(id, &Rows { from, rows });
+            }
+            Inbound::Act { surface, act } => self.user(surface, act),
+            Inbound::Visible { surface, visible } => {
+                if visible {
+                    self.core.env.visible.insert(surface.clone());
+                } else {
+                    self.core.env.visible.remove(&surface);
+                }
+                let (plugin, mut cx) = self.cx();
+                plugin.visible(&surface, visible, &mut cx);
+                self.dirty = true;
+            }
+            Inbound::Settings { values } => {
+                self.core.env.settings = values;
+                let (plugin, mut cx) = self.cx();
+                plugin.settings_changed(&mut cx);
+                self.changed();
+            }
+            Inbound::Stop { id } => {
+                let (plugin, mut cx) = self.cx();
+                plugin.stop(&mut cx);
+                match raw(&self.plugin) {
+                    Ok(body) => self.core.link.push(Outbound::Done { id, body }),
+                    Err(failure) => self.failed(id, failure),
+                }
+            }
+        }
+    }
+
+    fn start(&mut self, start: Start) {
+        if start.protocol != PROTOCOL {
+            return self.failed(start.id, Failure::new(Failure::UNSUPPORTED, format!("protocol {}", start.protocol)));
+        }
+        if let Some(state) = &start.state {
+            match serde_json::from_str(state.get()) {
+                Ok(plugin) => self.plugin = plugin,
+                Err(error) => return self.failed(start.id, Failure::new(Failure::BAD_PARAMS, format!("saved state: {error}"))),
+            }
+        }
+        let env = &mut self.core.env;
+        env.texts = P::TEXT.pick(&start.locale);
+        env.locale = start.locale;
+        env.settings = start.settings;
+        env.utc_offset_min = start.utc_offset_min;
+        env.data_dir = start.data_dir;
+        self.saved = serde_json::to_vec(&self.plugin).unwrap_or_default();
+        let (plugin, mut cx) = self.cx();
+        plugin.start(&mut cx);
+        let serves = self.core.served.keys().map(|name| (*name).to_owned()).collect();
+        self.done(start.id, &Ready { serves });
+        self.dirty = true;
+    }
+
+    fn serve(&mut self, id: u64, service: String, method: String, body: Box<RawValue>, caller: Vec<String>) {
+        let wire = self.core.served.get(service.as_str()).cloned();
+        let link = self.core.link.clone();
+        let caller = Caller { path: caller.into_iter().map(Into::into).collect() };
+        let parts = Parts::new(std::sync::Arc::new({
+            let link = link.clone();
+            move |body| link.push(Outbound::Part { id, body: text_of(body) })
+        }));
+        let future = Box::pin(async move {
+            let result = match wire {
+                Some(wire) => wire.call(caller, &method, bytes_of(body), parts).await,
+                None => Err(Failure::new(Failure::NOT_READY, service)),
+            };
+            link.push(match result {
+                Ok(body) => Outbound::Done { id, body: text_of(body) },
+                Err(failure) => Outbound::Failed { id, failure },
+            });
+            None
+        });
+        self.core.tasks.push(Task { serves: Some(id), during: Some(id), future });
+    }
+
+    fn user(&mut self, surface: Surface, act: UserAct) {
+        let Some(action) = act.action.read::<P::Act>() else {
+            eprintln!("unknown action {}", act.action.0);
+            return;
+        };
+        self.core.user = Some((surface, act));
+        self.act(action);
+        self.core.user = None;
+    }
+
+    fn act(&mut self, act: P::Act) {
+        let (plugin, mut cx) = self.cx();
+        plugin.act(act, &mut cx);
+        self.changed();
+        self.dirty = true;
+    }
+
+    fn settle(&mut self) {
+        let mut context = Context::from_waker(Waker::noop());
+        for _ in 0..ROUNDS {
+            let mut acts = self.core.posted.take();
+            let mut tasks = std::mem::take(&mut self.core.tasks);
+            tasks.retain_mut(|task| {
+                self.core.link.lock().during = task.during;
+                let poll = task.future.as_mut().poll(&mut context);
+                self.core.link.lock().during = None;
+                match poll {
+                    Poll::Ready(act) => {
+                        acts.extend(act);
+                        false
+                    }
+                    Poll::Pending => true,
+                }
+            });
+            self.core.tasks.append(&mut tasks);
+            if acts.is_empty() {
+                return;
+            }
+            for act in acts {
+                self.act(act);
+            }
+        }
+        eprintln!("actions keep posting actions; the rest waits for the next message");
+    }
+
+    fn changed(&mut self) {
+        let mut queue = self.core.link.lock();
+        for surface in &self.core.env.visible {
+            let sent = queue.out.iter().any(|message| matches!(message, Outbound::Changed { surface: known, list: None } if known == surface));
+            if !sent {
+                queue.out.push(Outbound::Changed { surface: surface.clone(), list: None });
+            }
+        }
+    }
+
+    fn done(&mut self, id: u64, value: &impl serde::Serialize) {
+        match raw(value) {
+            Ok(body) => self.core.link.push(Outbound::Done { id, body }),
+            Err(failure) => self.failed(id, failure),
+        }
+    }
+
+    fn failed(&mut self, id: u64, failure: Failure) {
+        self.core.link.push(Outbound::Failed { id, failure });
+    }
+
+    fn flush(&mut self) -> Vec<Outbound> {
+        if std::mem::take(&mut self.dirty) {
+            let now = serde_json::to_vec(&self.plugin).unwrap_or_default();
+            if now != self.saved {
+                self.core.link.push(Outbound::State { body: text_of(now.clone()) });
+                self.saved = now;
+            }
+        }
+        std::mem::take(&mut self.core.link.lock().out)
+    }
+}

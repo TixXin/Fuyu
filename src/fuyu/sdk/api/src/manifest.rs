@@ -76,7 +76,7 @@ pub struct Setting {
     pub key: String,
     pub kind: SettingKind,
     pub title: Words,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Value::is_null")]
     pub default: Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub help: Option<Words>,

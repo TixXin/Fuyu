@@ -1,0 +1,174 @@
+use std::sync::Arc;
+
+use fuyu_plugin::api::{BoxFuture, Caller, Inbound, read_batch};
+use fuyu_plugin::fake::Fake;
+use fuyu_plugin::view::{Trail, button, column, input, text};
+use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts, parse_texts, service};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+service! {
+    pub trait Well as WellV1 = "well/v1" {
+        async fn draw(u32) -> u32;
+        event rained -> u32;
+    }
+}
+
+struct Fixed;
+
+impl Well for Fixed {
+    fn draw(&self, _caller: Caller, request: u32) -> BoxFuture<'_, Result<u32, Failure>> {
+        Box::pin(async move {
+            if request > 5 { Err(Failure::new("dry", "no water")) } else { Ok(request * 2) }
+        })
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Water {
+    cups: u32,
+    #[serde(default)]
+    note: String,
+    #[serde(skip)]
+    last_error: String,
+}
+
+#[derive(Serialize, Deserialize)]
+enum Act {
+    Drink,
+    Twice,
+    Draw(u32),
+    Drawn(Result<u32, Failure>),
+    Rain(u32),
+    Note,
+}
+
+impl Plugin for Water {
+    type Act = Act;
+
+    const TEXT: Texts = Texts { zh: "[w]\ncups = \"{n} 杯\"", en: "[w]\ncups = \"{n} cups\"" };
+
+    fn start(&mut self, cx: &mut Cx<Act>) {
+        cx.watch(WellV1::rained(), (), Act::Rain);
+        self.mark(cx);
+    }
+
+    fn view(&self, _surface: &Surface, env: &Env) -> Node {
+        column([
+            Node::from(text(env.tf("w.cups", &[("n", &self.cups)]))),
+            text(self.last_error.as_str()).into(),
+            button("drink").on(Act::Drink).into(),
+            button("twice").on(Act::Twice).into(),
+            button("draw").on(Act::Draw(2)).into(),
+            button("drain").on(Act::Draw(9)).into(),
+            input("note", "note").submit(Act::Note).into(),
+        ])
+        .into()
+    }
+
+    fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+        match act {
+            Act::Drink => self.cups += 1,
+            Act::Twice => {
+                cx.post(Act::Drink);
+                cx.post(Act::Drink);
+            }
+            Act::Draw(amount) => {
+                let well = cx.service::<WellV1>();
+                cx.run(async move { well.draw(Caller::default(), amount).await }, Act::Drawn);
+            }
+            Act::Drawn(Ok(cups)) => self.cups += cups,
+            Act::Drawn(Err(failure)) => self.last_error = failure.code,
+            Act::Rain(cups) => self.cups += cups,
+            Act::Note => self.note = cx.value().unwrap_or_default(),
+        }
+        self.mark(cx);
+    }
+}
+
+impl Water {
+    fn mark(&self, cx: &mut Cx<Act>) {
+        let count = cx.tf("w.cups", &[("n", &self.cups)]);
+        cx.trail("cups", &Trail { text: count, name: "water".into(), ..Trail::default() });
+    }
+}
+
+fn page() -> Surface {
+    Surface::page("water")
+}
+
+#[test]
+fn acts_change_state_and_the_new_state_is_handed_over() {
+    let mut fake = Fake::<Water>::new().start();
+    assert_eq!(fake.saved(), None);
+    fake.click(&page(), "drink");
+    fake.click(&page(), "twice");
+    fake.submit(&page(), "note", "hot");
+    assert_eq!(fake.saved(), Some(&json!({"cups": 3, "note": "hot"})));
+    assert_eq!(fake.trail("cups").unwrap().text, "3 杯");
+
+    let again = Fake::<Water>::new().state(fake.stop()).locale("en").start();
+    assert_eq!(again.trail("cups").unwrap().text, "3 cups");
+}
+
+#[test]
+fn only_a_visible_surface_is_asked_to_redraw() {
+    let mut fake = Fake::<Water>::new().start();
+    fake.click(&page(), "drink");
+    assert_eq!(fake.take_changed(), []);
+    fake.show(&page());
+    fake.click(&page(), "drink");
+    assert_eq!(fake.take_changed(), [page()]);
+}
+
+#[test]
+fn a_call_comes_back_as_an_act_whether_it_worked_or_not() {
+    let mut fake = Fake::<Water>::new().serve::<WellV1>(Arc::new(Fixed)).start();
+    fake.click(&page(), "draw");
+    assert_eq!(fake.plugin().cups, 4);
+    fake.click(&page(), "drain");
+    assert_eq!(fake.plugin().last_error, "dry");
+}
+
+#[test]
+fn a_call_nobody_answers_waits_and_the_page_still_works() {
+    let mut fake = Fake::<Water>::new().start();
+    fake.click(&page(), "draw");
+    fake.click(&page(), "drink");
+    let call = fake.calls()[0].clone();
+    assert_eq!((call.service.as_str(), call.method.as_str(), &call.body), ("well/v1", "draw", &json!(2)));
+    fake.reply(call.id, &7);
+    assert_eq!(fake.plugin().cups, 8);
+    assert!(fake.calls().is_empty());
+}
+
+#[test]
+fn a_subscription_turns_into_acts() {
+    let mut fake = Fake::<Water>::new().start();
+    assert_eq!(fake.emit(WellV1::rained(), &5), 1);
+    assert_eq!(fake.plugin().cups, 5);
+}
+
+#[test]
+#[should_panic(expected = "插件启动失败")]
+fn state_that_cannot_be_read_stops_the_start_instead_of_being_overwritten() {
+    Fake::<Water>::new().state(json!({"cups": "many"})).start();
+}
+
+#[test]
+fn a_message_from_a_newer_host_is_answered_unsupported() {
+    let mut guest = fuyu_plugin::Runtime::<Water>::default();
+    let out = guest.turn(read_batch::<Inbound>(br#"[{"dance":{"id":9}}]"#));
+    let wire = serde_json::to_value(&out).unwrap();
+    assert_eq!(wire[0]["failed"]["id"], 9);
+    assert_eq!(wire[0]["failed"]["failure"]["code"], "unsupported");
+}
+
+#[test]
+fn texts_read_the_flat_form_and_refuse_anything_else() {
+    let read = parse_texts("# note\n[a]\nx = \"say \\\"hi\\\"\"\ny = 'C:\\path'\n").unwrap();
+    assert_eq!(read["a.x"], "say \"hi\"");
+    assert_eq!(read["a.y"], "C:\\path");
+    assert!(parse_texts("x = 1").is_err());
+    assert!(parse_texts("x = \"a\"\nx = \"b\"").is_err());
+}

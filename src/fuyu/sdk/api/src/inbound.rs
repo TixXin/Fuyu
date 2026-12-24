@@ -1,0 +1,87 @@
+//! 读主程序发来的消息。手写是为了小：派生出来的读法给每个结构体各编一份，插件的 `.wasm` 要多几十 KB。
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Deserializer, de::DeserializeOwned, de::Error};
+use serde_json::value::RawValue;
+
+use crate::message::{Inbound, Start, UserAct};
+use crate::surface::Frame;
+use crate::view::Action;
+
+struct Fields(BTreeMap<String, Box<RawValue>>);
+
+impl Fields {
+    fn of(body: &RawValue) -> Option<Self> {
+        serde_json::from_str(body.get()).ok().map(Self)
+    }
+
+    fn need<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
+        serde_json::from_str(self.0.get(key)?.get()).ok()
+    }
+
+    fn take(&mut self, key: &str) -> Option<Box<RawValue>> {
+        self.0.remove(key)
+    }
+
+    fn or_default<T: DeserializeOwned + Default>(&self, key: &str) -> Option<T> {
+        if self.0.contains_key(key) { self.need(key) } else { Some(T::default()) }
+    }
+}
+
+fn start(mut fields: Fields) -> Option<Start> {
+    Some(Start {
+        id: fields.need("id")?,
+        protocol: fields.need("protocol")?,
+        settings: fields.need("settings")?,
+        state: fields.take("state").filter(|state| state.get() != "null"),
+        locale: fields.need("locale")?,
+        utc_offset_min: fields.need("utc_offset_min")?,
+        data_dir: fields.need("data_dir")?,
+    })
+}
+
+fn user_act(body: &RawValue) -> Option<UserAct> {
+    let fields = Fields::of(body)?;
+    Some(UserAct {
+        action: Action(fields.need("action")?),
+        list: fields.or_default("list")?,
+        row: fields.or_default("row")?,
+        value: fields.or_default("value")?,
+    })
+}
+
+fn frame(body: &RawValue) -> Option<Frame> {
+    let fields = Fields::of(body)?;
+    Some(Frame { width: fields.need("width")?, height: fields.need("height")?, dark: fields.need("dark")? })
+}
+
+fn read(kind: &str, body: &RawValue) -> Option<Inbound> {
+    let mut f = Fields::of(body)?;
+    Some(match kind {
+        "start" => Inbound::Start(Box::new(start(f)?)),
+        "call" => Inbound::Call { id: f.need("id")?, service: f.need("service")?, method: f.need("method")?, body: f.take("body")?, caller: f.or_default("caller")? },
+        "done" => Inbound::Done { id: f.need("id")?, body: f.take("body")? },
+        "failed" => Inbound::Failed { id: f.need("id")?, failure: f.need("failure")? },
+        "part" => Inbound::Part { id: f.need("id")?, body: f.take("body")? },
+        "cancel" => Inbound::Cancel { id: f.need("id")? },
+        "signal" => Inbound::Signal { watch: f.need("watch")?, seq: f.need("seq")?, body: f.take("body")? },
+        "render" => Inbound::Render { id: f.need("id")?, surface: f.need("surface")?, frame: frame(&f.take("frame")?)? },
+        "rows" => Inbound::Rows { id: f.need("id")?, surface: f.need("surface")?, list: f.need("list")?, from: f.need("from")?, to: f.need("to")? },
+        "act" => Inbound::Act { surface: f.need("surface")?, act: user_act(&f.take("act")?)? },
+        "visible" => Inbound::Visible { surface: f.need("surface")?, visible: f.need("visible")? },
+        "settings" => Inbound::Settings { values: f.need("values")? },
+        "stop" => Inbound::Stop { id: f.need("id")? },
+        _ => return None,
+    })
+}
+
+impl<'de> Deserialize<'de> for Inbound {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut outer = BTreeMap::<String, Box<RawValue>>::deserialize(deserializer)?.into_iter();
+        let (Some((kind, body)), None) = (outer.next(), outer.next()) else {
+            return Err(D::Error::custom("not one message"));
+        };
+        read(&kind, &body).ok_or_else(|| D::Error::custom(kind))
+    }
+}

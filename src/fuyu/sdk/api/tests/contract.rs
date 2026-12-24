@@ -73,3 +73,41 @@ fn one_unknown_message_does_not_drop_the_batch() {
     assert!(matches!(read[2], Err(Unknown { id: None })));
     assert!(matches!(read[3], Ok(Inbound::Cancel { id: 2 })));
 }
+
+#[test]
+fn every_kind_of_message_from_the_host_reads_back_as_written() {
+    use fuyu_api::{Frame, Point, Start, Surface, UserAct, raw, view::Action};
+    use serde_json::json;
+
+    let body = raw(&json!({"n": 1})).unwrap();
+    let surface = Surface::new(Point::Collapsed, "a");
+    let frame = Frame { width: 3, height: 4, dark: true };
+    let act = UserAct { action: Action("x".into()), list: Some("l".into()), row: None, value: Some(json!(false)) };
+    let start = Start {
+        id: 1,
+        protocol: 1,
+        settings: [("k".to_owned(), json!([1]))].into(),
+        state: Some(body.clone()),
+        locale: "en".into(),
+        utc_offset_min: -300,
+        data_dir: "C:/d".into(),
+    };
+    let sent = vec![
+        Inbound::Start(Box::new(start)),
+        Inbound::Call { id: 2, service: "s/v1".into(), method: "m".into(), body: body.clone(), caller: vec!["a".into()] },
+        Inbound::Done { id: 3, body: body.clone() },
+        Inbound::Failed { id: 4, failure: Failure::new("timeout", "slow") },
+        Inbound::Part { id: 5, body: body.clone() },
+        Inbound::Cancel { id: 6 },
+        Inbound::Signal { watch: 7, seq: 8, body: body.clone() },
+        Inbound::Render { id: 9, surface: surface.clone(), frame },
+        Inbound::Rows { id: 10, surface: surface.clone(), list: "l".into(), from: 0, to: 60 },
+        Inbound::Act { surface: surface.clone(), act },
+        Inbound::Visible { surface, visible: false },
+        Inbound::Settings { values: [("k".to_owned(), json!(null))].into() },
+        Inbound::Stop { id: 13 },
+    ];
+    let wire = serde_json::to_vec(&sent).unwrap();
+    let read: Vec<Inbound> = read_batch::<Inbound>(&wire).into_iter().map(Result::unwrap).collect();
+    assert_eq!(serde_json::to_value(&read).unwrap(), serde_json::to_value(&sent).unwrap());
+}

@@ -1,0 +1,15 @@
+use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::{Plugin, Surface};
+use {{crate}}::Counter;
+
+#[test]
+fn counts_and_starts_over() {
+    assert_texts(Counter::TEXT);
+    let page = Surface::page("main");
+    let mut fake = Fake::<Counter>::new().start();
+    fake.click(&page, "加一");
+    fake.click(&page, "加一");
+    assert_eq!(fake.plugin().count, 2);
+    fake.click(&page, "清零");
+    assert_eq!(fake.plugin().count, 0);
+}

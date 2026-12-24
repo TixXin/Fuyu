@@ -54,7 +54,7 @@ impl Surface {
 }
 
 /// 要画的这一块有多大，什么主题。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Frame {
     pub width: u32,
     pub height: u32,

@@ -1,0 +1,67 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use fuyu_api::{Frame, Surface};
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+/// 画界面时读得到的东西。
+#[derive(Debug, Default)]
+pub struct Env {
+    pub(crate) settings: BTreeMap<String, Value>,
+    pub(crate) locale: String,
+    pub(crate) utc_offset_min: i32,
+    pub(crate) data_dir: String,
+    pub(crate) texts: BTreeMap<String, String>,
+    pub(crate) frame: Frame,
+    pub(crate) visible: BTreeSet<Surface>,
+    pub(crate) clock: Option<u64>,
+}
+
+impl Env {
+    /// 一条文案。没有这一条就把键显示出来，一眼看得出漏了。
+    pub fn t<'a>(&'a self, key: &'a str) -> &'a str {
+        self.texts.get(key).map_or(key, String::as_str)
+    }
+
+    /// 带占位的文案：`{name}` 换成给的值。
+    pub fn tf(&self, key: &str, values: &[(&str, &dyn std::fmt::Display)]) -> String {
+        values.iter().fold(self.t(key).to_owned(), |text, (name, value)| text.replace(&format!("{{{name}}}"), &value.to_string()))
+    }
+
+    pub fn locale(&self) -> &str {
+        &self.locale
+    }
+
+    /// 设置项现在的值；没有或类型不对时是 `T` 的默认值。
+    pub fn setting<T: DeserializeOwned + Default>(&self, key: &str) -> T {
+        self.settings.get(key).and_then(|value| serde_json::from_value(value.clone()).ok()).unwrap_or_default()
+    }
+
+    /// 现在的毫秒时刻（UTC）。
+    pub fn now_ms(&self) -> u64 {
+        self.clock.unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
+        })
+    }
+
+    /// 本地时间的毫秒数，拿去算今天几号、几点。
+    pub fn local_ms(&self) -> u64 {
+        self.now_ms().saturating_add_signed(i64::from(self.utc_offset_min) * 60_000)
+    }
+
+    /// 插件自己的数据目录。
+    pub fn data_dir(&self) -> &str {
+        &self.data_dir
+    }
+
+    /// 要画的这一块有多大、深色还是浅色。
+    pub fn frame(&self) -> Frame {
+        self.frame
+    }
+
+    pub fn is_visible(&self, surface: &Surface) -> bool {
+        self.visible.contains(surface)
+    }
+}

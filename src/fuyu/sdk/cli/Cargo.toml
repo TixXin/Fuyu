@@ -10,3 +10,15 @@ publish = false
 [[bin]]
 name = "fuyu"
 path = "src/main.rs"
+
+[dependencies]
+fuyu-api.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+toml.workspace = true
