@@ -58,21 +58,10 @@ fn drive(path: &str) -> Option<Result<PathBuf, u32>> {
     }))
 }
 
-#[cfg(windows)]
-fn share(path: &str) -> Result<PathBuf, u32> {
-    let mut halves = path.splitn(3, ['/', '\\']);
-    let (server, name, rest) = (
-        halves.next().unwrap_or(""),
-        halves.next().unwrap_or(""),
-        halves.next().unwrap_or(""),
-    );
-    if walk(server)?.len() != 1 || walk(name)?.len() != 1 {
-        return Err(INVAL);
-    }
-    Ok(PathBuf::from(format!(
-        "\\\\{server}\\{name}\\{}",
-        walk(rest)?.join("\\")
-    )))
+fn is_share(path: &str) -> bool {
+    let mut start = path.chars();
+    let slash = |letter: Option<char>| matches!(letter, Some('/' | '\\'));
+    slash(start.next()) && slash(start.next())
 }
 
 pub fn inside(base: &Path, path: &str) -> Result<PathBuf, u32> {
@@ -85,18 +74,21 @@ pub fn inside(base: &Path, path: &str) -> Result<PathBuf, u32> {
 pub fn resolve(data: &Path, path: &str) -> Result<PathBuf, u32> {
     if let Some(rest) = path.strip_prefix(r"\\?\") {
         return match rest.get(..4) {
-            Some(head) if head.eq_ignore_ascii_case(r"UNC\") => share(&rest[4..]),
+            Some(head) if head.eq_ignore_ascii_case(r"UNC\") => Err(ACCES),
             _ => drive(rest).unwrap_or(Err(INVAL)),
         };
     }
-    if let Some(rest) = path.strip_prefix(r"\\") {
-        return share(rest);
+    if is_share(path) {
+        return Err(ACCES);
     }
     drive(path).unwrap_or_else(|| inside(data, path))
 }
 
 #[cfg(not(windows))]
 pub fn resolve(data: &Path, path: &str) -> Result<PathBuf, u32> {
+    if is_share(path) {
+        return Err(ACCES);
+    }
     let Some(rest) = path.strip_prefix("disk:/") else {
         return inside(data, path);
     };
@@ -111,36 +103,6 @@ pub fn resolve(data: &Path, path: &str) -> Result<PathBuf, u32> {
         }
     }
     Ok(place)
-}
-
-fn folded(path: &Path) -> PathBuf {
-    PathBuf::from(path.to_string_lossy().to_lowercase())
-}
-
-fn holds(place: &Path, data: &Path) -> bool {
-    folded(data).starts_with(folded(place))
-}
-
-pub fn may_change(data: &Path, place: &Path) -> bool {
-    let (Some(parent), Some(name)) = (place.parent(), place.file_name()) else {
-        return false;
-    };
-    if holds(place, data) {
-        return false;
-    }
-    match (data.canonicalize(), parent.canonicalize()) {
-        (Ok(data), Ok(parent)) => {
-            let place = parent.join(name);
-            let is_link = place.symlink_metadata().is_ok_and(|meta| meta.is_symlink());
-            let real = if is_link {
-                None
-            } else {
-                place.canonicalize().ok()
-            };
-            !holds(&place, &data) && !real.is_some_and(|real| holds(&real, &data))
-        }
-        _ => true,
-    }
 }
 
 #[cfg(test)]

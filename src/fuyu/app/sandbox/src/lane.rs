@@ -15,6 +15,7 @@ use std::{
 use app_kernel::{Ending, Fault, Hears};
 
 use crate::{
+    dying::Dying,
     frame::{
         ANSWER, BYE, ENDED, Frame, GONE, HELLO, LOAD, LOG, OPENED, OVERSIZE, PIECE, STOP, TURN,
     },
@@ -40,6 +41,8 @@ pub struct Lane {
     child: Mutex<Option<Child>>,
     touched: Mutex<Instant>,
     dead: AtomicBool,
+    recycled: AtomicBool,
+    dying: Arc<Dying>,
     lost: Lost,
     logs: mpsc::Sender<(Arc<dyn Hears>, String)>,
 }
@@ -85,6 +88,7 @@ impl Lane {
         alone: bool,
         note: Note,
         lost: Lost,
+        dying: Arc<Dying>,
     ) -> Result<Arc<Self>> {
         let mut child = command(program, args).spawn()?;
         let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());
@@ -121,6 +125,8 @@ impl Lane {
             child: Mutex::new(Some(child)),
             touched: Mutex::new(Instant::now()),
             dead: AtomicBool::new(false),
+            recycled: AtomicBool::new(false),
+            dying,
             lost,
             logs,
         });
@@ -237,7 +243,7 @@ impl Lane {
         }
         if let Some(mut child) = lock(&self.child).take() {
             drop(child.kill());
-            drop(thread("sandbox-reap", move || drop(child.wait())));
+            self.dying.see_off(child, false);
         }
         self.bury();
     }
@@ -245,11 +251,14 @@ impl Lane {
     fn bury(&self) {
         let seats: Vec<Seat> = lock(&self.seats).drain().map(|(_, seat)| seat).collect();
         lock(&self.alive).clear();
-        let suspects = seats.iter().filter(|seat| seat.turning);
-        (self.lost)(suspects.map(|seat| Arc::clone(&seat.plugin)).collect());
+        let recycled = self.recycled.load(Ordering::SeqCst);
+        if !recycled {
+            let suspects = seats.iter().filter(|seat| seat.turning);
+            (self.lost)(suspects.map(|seat| Arc::clone(&seat.plugin)).collect());
+        }
         for seat in seats {
             seat.hears.ended(Ending::ProcessLost {
-                running: seat.turning,
+                running: seat.turning && !recycled,
                 alone: self.alone,
             });
         }
@@ -259,13 +268,18 @@ impl Lane {
         self.die();
     }
 
+    pub fn recycle(&self) {
+        self.recycled.store(true, Ordering::SeqCst);
+        self.die();
+    }
+
     pub fn close(&self) {
         self.dead.store(true, Ordering::SeqCst);
         self.send(BYE, 0, Vec::new());
         lock(&self.seats).clear();
         lock(&self.alive).clear();
-        if let Some(mut child) = lock(&self.child).take() {
-            drop(thread("sandbox-reap", move || drop(child.wait())));
+        if let Some(child) = lock(&self.child).take() {
+            self.dying.see_off(child, true);
         }
     }
 }

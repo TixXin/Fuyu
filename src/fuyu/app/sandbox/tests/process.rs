@@ -320,6 +320,8 @@ async fn a_program_that_is_not_there_is_an_error_and_not_a_hang() {
         plugin: "@t/any".into(),
         code: "a.wasm".into(),
         data: "a".into(),
+        home: "home".into(),
+        folders: Vec::new(),
         memory_mb: 1,
         official: true,
         tape: None,
@@ -403,9 +405,12 @@ fn the_main_program_is_reopened_after_a_crash_but_not_after_a_goodbye() {
 }
 
 #[tokio::test]
-async fn a_file_outside_the_data_folder_is_reported_once() {
-    let bench = Bench::new();
-    let place = bench.folder.path().join("elsewhere.txt");
+async fn a_file_outside_the_data_folder_needs_leave_and_is_reported_once() {
+    let mut bench = Bench::new();
+    let folder = bench.folder.path().join("elsewhere");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::create_dir_all(bench.folder.path().join("home")).unwrap();
+    let place = folder.join("x.txt");
     std::fs::write(&place, "x").unwrap();
     let path = place.to_string_lossy().replace('\\', "/");
     let given = if cfg!(windows) {
@@ -413,6 +418,12 @@ async fn a_file_outside_the_data_folder_is_reported_once() {
     } else {
         format!("disk:{path}")
     };
+    let mut refused = bench.run("@a/refused", &plugins::reads(&given)).await;
+    assert_eq!(refused.ask("[]").await, answer("[2]"));
+    let line = refused.lines.recv().await.unwrap();
+    assert!(line.starts_with(&format!("{path} is refused")), "{line}");
+    assert!(refused.lines.try_recv().is_err());
+    bench.folders = vec![folder];
     let mut one = bench.run("@a/reader", &plugins::reads(&given)).await;
     assert_eq!(one.ask("[]").await, answer("[0]"));
     assert_eq!(one.ask("[]").await, answer("[0]"));
@@ -464,4 +475,74 @@ async fn a_recorded_run_is_played_back_exactly() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert!(!clean.exists());
+}
+
+impl One {
+    fn spin(&self) {
+        self.copy.turn(100_000, b"[]".to_vec());
+    }
+
+    async fn stick(&self) {
+        self.spin();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        self.copy.stop();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_stuck_copy_ends_the_process_and_the_others_come_back() {
+    let bench = Bench::new();
+    let mut idle = bench.run("@t/idle", plugins::ECHO).await;
+    assert_eq!(idle.ask("[1]").await, answer("[1]"));
+    bench.run("@t/spin", plugins::SPIN).await.stick().await;
+    let second = bench.run("@t/spin", plugins::SPIN).await;
+    assert_eq!(bench.sandbox.left_behind(), 1);
+    second.stick().await;
+    let began = Instant::now();
+    let mut third = bench.run("@t/spin", plugins::ECHO).await;
+    assert!(began.elapsed() < Duration::from_secs(5));
+    assert_eq!(third.ask("[3]").await, answer("[3]"));
+    assert_eq!(bench.sandbox.left_behind(), 0);
+    let innocent = Ending::ProcessLost {
+        running: false,
+        alone: false,
+    };
+    assert_eq!(idle.next().await, Heard::Ended(innocent));
+    let mut idle = bench.run("@t/idle", plugins::ECHO).await;
+    assert_eq!(idle.ask("[2]").await, answer("[2]"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn many_plugins_stopped_at_once_do_not_pile_up() {
+    let bench = Bench::new();
+    for number in 0..7 {
+        let plugin = format!("@t/first-{number}");
+        bench.run(&plugin, plugins::SPIN).await.stick().await;
+    }
+    let mut all = Vec::new();
+    for number in 0..12 {
+        all.push(bench.run(&format!("@t/{number}"), plugins::SPIN).await);
+    }
+    all.iter().for_each(One::spin);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    all.iter().for_each(|one| one.copy.stop());
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(bench.sandbox.left_behind(), 19);
+    let began = Instant::now();
+    while bench.sandbox.left_behind() > 0 {
+        assert!(began.elapsed() < Duration::from_secs(10));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let mut again = bench.run("@t/1", plugins::ECHO).await;
+    assert_eq!(again.ask("[1]").await, answer("[1]"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn open_files_and_tables_have_a_limit() {
+    let bench = Bench::new();
+    let mut opens = bench.run("@t/opens", plugins::OPENS_300).await;
+    assert_eq!(opens.ask("[]").await, answer("[Q]"));
+    let mut large = bench.run("@t/large", plugins::LARGE_TABLE).await;
+    let heard = large.ask("[]").await;
+    assert_eq!(fault(&heard), Some(Fault::Load), "{heard:?}");
 }

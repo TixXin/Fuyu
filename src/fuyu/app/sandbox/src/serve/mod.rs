@@ -1,3 +1,4 @@
+mod fence;
 mod files;
 #[cfg(not(windows))]
 mod mac;

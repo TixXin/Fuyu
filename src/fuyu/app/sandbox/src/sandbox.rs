@@ -5,16 +5,17 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, Mutex, Weak,
-        atomic::{AtomicBool, AtomicU32, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
 
-use app_kernel::{Hears, Launch, Launching, Refusal, Runner, Running};
+use app_kernel::{Crowded, Hears, Launch, Launching, Refusal, Runner, Running};
 
 use crate::{
+    dying::Dying,
     lane::{Copy, Lane, Note},
-    leftover::{EACH, Leftovers, TOTAL},
+    leftover::{Leftovers, SLOW},
     lock,
     serve::{Hello, Load, Reopen},
 };
@@ -24,6 +25,7 @@ const UNUSED: Duration = Duration::from_secs(60);
 const AGAIN: Duration = Duration::from_millis(50);
 const PATIENT: Duration = Duration::from_secs(60);
 const QUICK_TIMES: usize = 3;
+const SWEEP: Duration = Duration::from_millis(100);
 
 pub struct Options {
     pub program: PathBuf,
@@ -43,7 +45,10 @@ struct Shared {
     options: Options,
     lanes: Mutex<HashMap<Key, Arc<Lane>>>,
     alone: Mutex<HashMap<Arc<str>, Instant>>,
-    leftovers: Leftovers,
+    leftovers: Leftovers<Lane>,
+    dying: Arc<Dying>,
+    stops: AtomicU64,
+    sweeping: AtomicBool,
     next: AtomicU32,
     guarded: AtomicBool,
     losses: Mutex<Vec<Instant>>,
@@ -97,6 +102,7 @@ impl Shared {
             alone,
             note,
             lost,
+            Arc::clone(&self.dying),
         )?;
         lanes.insert(key.clone(), Arc::clone(&lane));
         Ok(lane)
@@ -111,6 +117,55 @@ impl Shared {
         }
         if *key == Key::Official && self.guarded.load(Ordering::SeqCst) {
             self.guard_again();
+        }
+    }
+
+    fn tidy(&self) {
+        for crowd in self.leftovers.crowds() {
+            (self.options.note)(format!(
+                "{} stopped copies do not end, so their process is started again: {}",
+                crowd.plugins.len(),
+                crowd.plugins.join(", ")
+            ));
+            lock(&self.alone).extend(crowd.plugins.into_iter().map(|id| (id, Instant::now())));
+            lock(&self.lanes).retain(|_, lane| !Arc::ptr_eq(lane, &crowd.process));
+            crowd.process.recycle();
+        }
+        if self.guarded.load(Ordering::SeqCst)
+            && let Err(error) = self.lane(&Key::Official)
+        {
+            (self.options.note)(format!("the plugin process does not start: {error}"));
+            self.guard_again();
+        }
+    }
+
+    fn sweep_later(&self) {
+        self.stops.fetch_add(1, Ordering::SeqCst);
+        if self.sweeping.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let me = self.me.clone();
+        let sweep = move || {
+            loop {
+                let Some(seen) = me.upgrade().map(|own| own.stops.load(Ordering::SeqCst)) else {
+                    return;
+                };
+                std::thread::sleep(SLOW + SWEEP);
+                let Some(own) = me.upgrade() else { return };
+                own.tidy();
+                own.sweeping.store(false, Ordering::SeqCst);
+                if own.stops.load(Ordering::SeqCst) == seen
+                    || own.sweeping.swap(true, Ordering::SeqCst)
+                {
+                    return;
+                }
+            }
+        };
+        let started = std::thread::Builder::new()
+            .name("sandbox-sweep".into())
+            .spawn(sweep);
+        if started.is_err() {
+            self.sweeping.store(false, Ordering::SeqCst);
         }
     }
 
@@ -148,7 +203,10 @@ impl Sandbox {
             options,
             lanes: Mutex::default(),
             alone: Mutex::default(),
-            leftovers: Leftovers::new(EACH, TOTAL),
+            leftovers: Leftovers::new(SLOW),
+            dying: Arc::default(),
+            stops: AtomicU64::new(0),
+            sweeping: AtomicBool::new(false),
             next: AtomicU32::new(1),
             guarded: AtomicBool::new(false),
             losses: Mutex::default(),
@@ -190,23 +248,32 @@ impl Runner for Sandbox {
     fn launch(&self, launch: Launch, hears: Arc<dyn Hears>) -> Launching<'_> {
         Box::pin(async move {
             let shared = &self.0;
-            shared.leftovers.room_for(&launch.plugin).await?;
+            let tidy = || shared.tidy();
+            shared.leftovers.room_for(&launch.plugin, tidy).await;
+            if shared.dying.full().await {
+                let why = Crowded::AllPlugins;
+                let room = Box::pin(Arc::clone(&shared.dying).room());
+                return Err(Refusal::Later { why, room });
+            }
             let key = shared.key(&launch);
             let lane = shared.lane(&key).map_err(|error| {
                 Refusal::Failed(format!("the plugin process does not start: {error}"))
             })?;
             let copy = shared.next.fetch_add(1, Ordering::Relaxed);
-            let alive = shared.leftovers.born(&launch.plugin, copy);
+            let alive = shared.leftovers.born(&launch.plugin, copy, &lane);
             let load = Load {
                 code: launch.code,
                 data: launch.data,
+                home: launch.home,
+                folders: launch.folders,
                 memory_mb: launch.memory_mb,
                 tape: launch.tape,
             };
-            let (me, plugin) = (Arc::downgrade(shared), Arc::clone(&launch.plugin));
+            let me = Arc::downgrade(shared);
             let leaving = Box::new(move || {
                 if let Some(shared) = me.upgrade() {
-                    shared.leftovers.leaving(&plugin, copy);
+                    shared.leftovers.leaving(copy);
+                    shared.sweep_later();
                 }
             });
             let running = Arc::new(Copy::new(&lane, copy, leaving));

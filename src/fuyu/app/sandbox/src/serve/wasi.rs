@@ -10,9 +10,11 @@ use std::{
 use wasmi::{Caller, Error, Extern, Linker, errors::LinkerError};
 
 use super::{
+    fence::{Fence, Wish},
     files,
     machine::State,
     os,
+    places::ACCES,
     stop::Stop,
     tape::{Host, Tape},
 };
@@ -30,6 +32,9 @@ const LOG_LINES: usize = 1000;
 const OPENED_LIMIT: usize = 10_000;
 const IO_LIMIT: usize = 1 << 20;
 const PIECES: u32 = 1024;
+const PATH_LIMIT: u32 = 32 << 10;
+const HANDLES: usize = 256;
+const REFUSED: usize = 20;
 
 static BOOT: LazyLock<Instant> = LazyLock::new(Instant::now);
 
@@ -69,18 +74,21 @@ fn clock(id: u32) -> Option<u64> {
     }
 }
 
+pub fn shown(path: &Path) -> String {
+    let path = path.to_string_lossy();
+    if cfg!(windows) {
+        path.trim_start_matches(r"\\?\").replace('\\', "/")
+    } else {
+        path.into_owned()
+    }
+}
+
 pub enum Handle {
     Input,
     Output(Output),
     Root,
-    File {
-        file: std::fs::File,
-        append: bool,
-    },
-    Dir {
-        path: PathBuf,
-        entries: Vec<(u8, String)>,
-    },
+    File { file: std::fs::File, append: bool },
+    Dir(Box<files::Folder>),
 }
 
 pub struct Output {
@@ -140,7 +148,8 @@ impl Output {
 }
 
 pub struct Wasi {
-    pub data: PathBuf,
+    pub fence: Fence,
+    refused: Vec<String>,
     pub handles: HashMap<u32, Handle>,
     pub next: u32,
     pub waiting: Waiting,
@@ -156,7 +165,7 @@ struct Opened {
 }
 
 impl Wasi {
-    pub fn new(data: PathBuf, waiting: Waiting, stop: Arc<Stop>, tape: Tape) -> Self {
+    pub fn new(fence: Fence, waiting: Waiting, stop: Arc<Stop>, tape: Tape) -> Self {
         let handles = HashMap::from([
             (0, Handle::Input),
             (1, Handle::Output(Output::new("stdout"))),
@@ -164,7 +173,8 @@ impl Wasi {
             (3, Handle::Root),
         ]);
         Self {
-            data,
+            fence,
+            refused: Vec::new(),
             handles,
             next: 4,
             waiting,
@@ -174,6 +184,10 @@ impl Wasi {
         }
     }
 
+    pub fn full(&self) -> bool {
+        self.handles.len() >= HANDLES
+    }
+
     pub fn open(&mut self, handle: Handle) -> u32 {
         let fd = self.next;
         self.next += 1;
@@ -181,8 +195,26 @@ impl Wasi {
         fd
     }
 
+    pub fn pass(&mut self, place: &Path, wish: Wish) -> Result<PathBuf, u32> {
+        let passed = self.during("look at", place.display().to_string(), || {
+            self.fence.pass(place, wish)
+        });
+        if let Err(code) = passed {
+            self.refuse(code, &shown(place));
+        }
+        passed
+    }
+
+    pub fn refuse(&mut self, code: u32, path: &str) {
+        if code == ACCES && self.refused.len() < REFUSED {
+            self.refused.push(format!(
+                "{path} is refused: only the plugin's own folder and the folders it was allowed can be reached, and no network share"
+            ));
+        }
+    }
+
     pub fn opens(&self, place: &Path) {
-        if place.starts_with(&self.data) {
+        if self.fence.is_own(place) {
             return;
         }
         let mut told = self.opened.told.borrow_mut();
@@ -199,14 +231,7 @@ impl Wasi {
             .new
             .take()
             .iter()
-            .map(|path| path.to_string_lossy().into_owned())
-            .map(|path| {
-                if cfg!(windows) {
-                    path.replace('\\', "/")
-                } else {
-                    path
-                }
-            })
+            .map(|path| shown(path))
             .collect()
     }
 
@@ -215,13 +240,17 @@ impl Wasi {
     }
 
     pub fn take_lines(&mut self) -> Vec<String> {
-        [1, 2]
+        let printed: Vec<String> = [1, 2]
             .iter()
             .filter_map(|fd| match self.handles.get_mut(fd) {
                 Some(Handle::Output(output)) => Some(output.take_out()),
                 _ => None,
             })
             .flatten()
+            .collect();
+        std::mem::take(&mut self.refused)
+            .into_iter()
+            .chain(printed)
             .collect()
     }
 }
@@ -276,13 +305,8 @@ impl View<'_> {
     }
 
     pub fn text(&self, at: u32, length: u32) -> Option<String> {
-        let at = at as usize;
-        String::from_utf8(
-            self.bytes
-                .get(at..at.checked_add(length as usize)?)?
-                .to_vec(),
-        )
-        .ok()
+        let part = self.part(at, length).filter(|_| length <= PATH_LIMIT)?;
+        String::from_utf8(part.to_vec()).ok()
     }
 
     fn pieces(&self, at: u32, count: u32) -> Option<Vec<(u32, u32)>> {
@@ -644,7 +668,7 @@ fn link_streams(linker: &mut Linker<State>) -> Result<(), LinkerError> {
             with(&mut caller, |view| {
                 let (kind, append) = match view.wasi.handles.get(&fd) {
                     Some(Handle::Input | Handle::Output(_)) => (2, false),
-                    Some(Handle::Root | Handle::Dir { .. }) => (3, false),
+                    Some(Handle::Root | Handle::Dir(_)) => (3, false),
                     Some(Handle::File { append, .. }) => (4, *append),
                     None => return Some(BADF),
                 };

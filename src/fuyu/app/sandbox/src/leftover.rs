@@ -1,128 +1,135 @@
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex},
-    time::Duration,
+    sync::{Arc, Mutex, Weak},
+    time::{Duration, Instant},
 };
 
-use app_kernel::{Crowded, Refusal};
 use tokio::sync::watch;
 
 use crate::{GRACE, lock};
 
 pub const EACH: usize = 1;
 pub const TOTAL: usize = 8;
+pub const SLOW: Duration = Duration::from_secs(3);
 const HANDOVER: Duration = Duration::from_millis(500);
+const LOOK_AGAIN: Duration = Duration::from_millis(100);
 
-pub struct Leftovers {
-    each: usize,
-    total: usize,
-    copies: Mutex<HashMap<Arc<str>, Vec<Trace>>>,
-    ended: watch::Sender<u64>,
+pub struct Leftovers<P> {
+    slow: Duration,
+    copies: Mutex<HashMap<u32, Trace<P>>>,
 }
 
-struct Trace {
+struct Trace<P> {
+    plugin: Arc<str>,
+    process: Weak<P>,
     gone: watch::Receiver<()>,
-    leaving: bool,
-    copy: u32,
+    leaving: Option<Instant>,
 }
 
 pub struct Alive {
     _tell: watch::Sender<()>,
-    ended: watch::Sender<u64>,
 }
 
-impl Drop for Alive {
-    fn drop(&mut self) {
-        let ended = self.ended.clone();
-        ended.send_modify(|count| *count += 1);
-    }
-}
-
-fn over(gone: &watch::Receiver<()>) -> bool {
-    gone.has_changed().is_err()
+pub struct Crowd<P> {
+    pub process: Arc<P>,
+    pub plugins: Vec<Arc<str>>,
 }
 
 async fn wait_over(mut gone: watch::Receiver<()>) {
     while gone.changed().await.is_ok() {}
 }
 
-impl Leftovers {
-    pub fn new(each: usize, total: usize) -> Self {
+impl<P> Trace<P> {
+    fn over(&self) -> bool {
+        self.gone.has_changed().is_err()
+    }
+}
+
+impl<P> Leftovers<P> {
+    pub fn new(slow: Duration) -> Self {
         Self {
-            each,
-            total,
+            slow,
             copies: Mutex::default(),
-            ended: watch::Sender::new(0),
         }
     }
 
-    pub fn born(&self, plugin: &Arc<str>, copy: u32) -> Alive {
+    pub fn born(&self, plugin: &Arc<str>, copy: u32, process: &Arc<P>) -> Alive {
         let (tell, gone) = watch::channel(());
         let trace = Trace {
+            plugin: Arc::clone(plugin),
+            process: Arc::downgrade(process),
             gone,
-            leaving: false,
-            copy,
+            leaving: None,
         };
-        lock(&self.copies)
-            .entry(Arc::clone(plugin))
-            .or_default()
-            .push(trace);
-        Alive {
-            _tell: tell,
-            ended: self.ended.clone(),
+        lock(&self.copies).insert(copy, trace);
+        Alive { _tell: tell }
+    }
+
+    pub fn leaving(&self, copy: u32) {
+        if let Some(trace) = lock(&self.copies).get_mut(&copy) {
+            trace.leaving = Some(Instant::now());
         }
     }
 
-    pub fn leaving(&self, plugin: &str, copy: u32) {
-        if let Some(traces) = lock(&self.copies).get_mut(plugin) {
-            for trace in traces.iter_mut().filter(|trace| trace.copy == copy) {
-                trace.leaving = true;
-            }
-        }
+    pub fn count(&self) -> usize {
+        let mut copies = lock(&self.copies);
+        copies.retain(|_, trace| !trace.over());
+        let leaving = copies.values().filter(|trace| trace.leaving.is_some());
+        leaving.count()
     }
 
     fn of(&self, plugin: &str) -> Vec<watch::Receiver<()>> {
         let mut copies = lock(&self.copies);
-        copies.retain(|_, traces| {
-            traces.retain(|trace| !over(&trace.gone));
-            !traces.is_empty()
-        });
-        copies
-            .get(plugin)
-            .map(|traces| traces.iter().map(|trace| trace.gone.clone()).collect())
-            .unwrap_or_default()
+        copies.retain(|_, trace| !trace.over());
+        let own = copies.values().filter(|trace| *trace.plugin == *plugin);
+        own.map(|trace| trace.gone.clone()).collect()
     }
 
-    pub fn count(&self) -> usize {
-        lock(&self.copies)
+    pub fn crowds(&self) -> Vec<Crowd<P>> {
+        let mut copies = lock(&self.copies);
+        copies.retain(|_, trace| !trace.over());
+        let stuck: Vec<_> = copies
             .values()
-            .flatten()
-            .filter(|trace| trace.leaving && !over(&trace.gone))
-            .count()
+            .filter(|trace| trace.leaving.is_some_and(|at| at.elapsed() >= self.slow))
+            .filter_map(|trace| Some((&trace.plugin, trace.process.upgrade()?)))
+            .collect();
+        let mut processes: Vec<Crowd<P>> = Vec::new();
+        for (plugin, process) in &stuck {
+            let known = processes
+                .iter_mut()
+                .find(|crowd| Arc::ptr_eq(&crowd.process, process));
+            match known {
+                Some(crowd) => crowd.plugins.push(Arc::clone(plugin)),
+                None => processes.push(Crowd {
+                    process: Arc::clone(process),
+                    plugins: vec![Arc::clone(plugin)],
+                }),
+            }
+        }
+        processes.sort_by_key(|crowd| std::cmp::Reverse(crowd.plugins.len()));
+        let mut left = stuck.len();
+        processes.retain(|crowd| {
+            let doubled = crowd
+                .plugins
+                .iter()
+                .any(|plugin| stuck.iter().filter(|(other, _)| *other == plugin).count() > EACH);
+            let full = left > TOTAL;
+            if doubled || full {
+                left -= crowd.plugins.len();
+            }
+            doubled || full
+        });
+        processes
     }
 
-    pub async fn room_for(&self, plugin: &Arc<str>) -> Result<(), Refusal> {
-        let mut any = self.ended.subscribe();
+    pub async fn room_for(&self, plugin: &str, clear: impl Fn()) {
         if let Some(last) = self.of(plugin).pop() {
             drop(tokio::time::timeout(GRACE + HANDOVER, wait_over(last)).await);
         }
-        let mut before = self.of(plugin);
-        if before.len() > self.each {
-            let oldest = before.swap_remove(0);
-            let room = Box::pin(wait_over(oldest));
-            return Err(Refusal::Later {
-                why: Crowded::SamePlugin,
-                room,
-            });
+        while self.of(plugin).len() > EACH {
+            clear();
+            tokio::time::sleep(LOOK_AGAIN).await;
         }
-        if self.count() >= self.total {
-            let room = Box::pin(async move { drop(any.changed().await) });
-            return Err(Refusal::Later {
-                why: Crowded::AllPlugins,
-                room,
-            });
-        }
-        Ok(())
     }
 }
 
@@ -130,56 +137,84 @@ impl Leftovers {
 mod tests {
     use super::*;
 
-    fn stuck(leftovers: &Leftovers, plugin: &Arc<str>, copy: u32) -> Alive {
-        let alive = leftovers.born(plugin, copy);
-        leftovers.leaving(plugin, copy);
-        alive
+    struct Process;
+
+    struct Stage {
+        leftovers: Leftovers<Process>,
+        held: Vec<Alive>,
     }
 
-    fn why(outcome: &Result<(), Refusal>) -> Option<Crowded> {
-        match outcome {
-            Err(Refusal::Later { why, .. }) => Some(*why),
-            _ => None,
+    impl Stage {
+        fn new(slow: Duration) -> Self {
+            Self {
+                leftovers: Leftovers::new(slow),
+                held: Vec::new(),
+            }
+        }
+
+        fn stuck(&mut self, plugin: &str, process: &Arc<Process>) {
+            let copy = self.held.len() as u32;
+            let alive = self.leftovers.born(&plugin.into(), copy, process);
+            self.leftovers.leaving(copy);
+            self.held.push(alive);
+        }
+
+        fn crowds(&self) -> Vec<usize> {
+            let crowds = self.leftovers.crowds();
+            crowds.iter().map(|crowd| crowd.plugins.len()).collect()
         }
     }
 
     #[tokio::test(start_paused = true)]
-    async fn one_stuck_copy_is_left_behind_and_a_second_one_blocks() {
-        let leftovers = Leftovers::new(EACH, TOTAL);
-        let plugin: Arc<str> = "@a/one".into();
-        assert!(leftovers.room_for(&plugin).await.is_ok());
-        let first = stuck(&leftovers, &plugin, 1);
-        assert!(leftovers.room_for(&plugin).await.is_ok());
-        let _second = stuck(&leftovers, &plugin, 2);
-        let refused = leftovers.room_for(&plugin).await;
-        assert_eq!(why(&refused), Some(Crowded::SamePlugin));
-        assert!(leftovers.room_for(&"@a/two".into()).await.is_ok());
-        let Err(Refusal::Later { room, .. }) = refused else {
-            panic!("was let in")
-        };
-        drop(first);
-        room.await;
-        assert!(leftovers.room_for(&plugin).await.is_ok());
+    async fn one_stuck_copy_may_stay_and_the_second_ends_the_process() {
+        let (one, two) = (Arc::new(Process), Arc::new(Process));
+        let mut stage = Stage::new(Duration::ZERO);
+        stage.stuck("@a/one", &one);
+        stage.stuck("@a/two", &two);
+        assert!(stage.crowds().is_empty());
+        let began = tokio::time::Instant::now();
+        stage.leftovers.room_for("@a/one", || unreachable!()).await;
+        assert!(began.elapsed() < Duration::from_secs(2));
+        stage.stuck("@a/one", &one);
+        let crowds = stage.leftovers.crowds();
+        assert!(crowds.len() == 1 && Arc::ptr_eq(&crowds[0].process, &one));
+        let held = Mutex::new(std::mem::take(&mut stage.held));
+        let clear = || lock(&held).clear();
+        stage.leftovers.room_for("@a/one", clear).await;
+        assert_eq!(stage.leftovers.count(), 0);
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn eight_stuck_copies_block_every_plugin_until_one_comes_back() {
-        let leftovers = Leftovers::new(EACH, TOTAL);
-        let mut held: Vec<Alive> = (0..TOTAL as u32)
-            .map(|copy| stuck(&leftovers, &format!("@a/{copy}").into(), copy))
-            .collect();
-        let newcomer: Arc<str> = "@b/new".into();
-        let refused = leftovers.room_for(&newcomer).await;
-        assert_eq!(why(&refused), Some(Crowded::AllPlugins));
-        held.pop();
-        assert!(leftovers.room_for(&newcomer).await.is_ok());
+    #[test]
+    fn stopping_forty_at_once_after_seven_ends_the_fullest_process() {
+        let (one, two) = (Arc::new(Process), Arc::new(Process));
+        let mut stage = Stage::new(Duration::ZERO);
+        for number in 0..7 {
+            stage.stuck(&format!("@a/{number}"), &one);
+        }
+        assert!(stage.crowds().is_empty());
+        for number in 0..40 {
+            stage.stuck(&format!("@b/{number}"), &two);
+        }
+        assert_eq!(stage.crowds(), [40]);
+        stage.held.truncate(7);
+        assert!(stage.crowds().is_empty());
+        for number in 0..4 {
+            stage.stuck(&format!("@c/{number}"), &Arc::clone(&two));
+        }
+        assert_eq!(stage.crowds(), [7]);
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn running_copies_do_not_count_as_left_behind() {
-        let leftovers = Leftovers::new(EACH, 1);
-        let _running = leftovers.born(&"@a/one".into(), 1);
+    #[test]
+    fn running_copies_and_those_just_stopped_do_not_count() {
+        let process = Arc::new(Process);
+        let mut stage = Stage::new(SLOW);
+        for number in 0..40 {
+            stage.stuck(&format!("@a/{number}"), &process);
+        }
+        assert!(stage.crowds().is_empty());
+        assert_eq!(stage.leftovers.count(), 40);
+        let leftovers = Leftovers::new(Duration::ZERO);
+        let _running = leftovers.born(&"@a/one".into(), 1, &process);
         assert_eq!(leftovers.count(), 0);
-        assert!(leftovers.room_for(&"@a/two".into()).await.is_ok());
     }
 }

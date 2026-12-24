@@ -8,6 +8,7 @@ use wasmi::{
 };
 
 use super::{
+    fence::Fence,
     seat::Seat,
     tape::Tape,
     wasi::{self, NOSYS, Wasi},
@@ -15,11 +16,18 @@ use super::{
 use crate::frame::LIMIT;
 
 pub const FUEL_EACH: u64 = 1_000_000_000;
+const CODE_LIMIT: u64 = 64 << 20;
+const TABLES: usize = 8;
+const TABLE_ELEMENTS: usize = 100_000;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Load {
     pub code: PathBuf,
     pub data: PathBuf,
+    #[serde(default)]
+    pub home: PathBuf,
+    #[serde(default)]
+    pub folders: Vec<PathBuf>,
     pub memory_mb: u32,
     #[serde(default)]
     pub tape: Option<PathBuf>,
@@ -132,6 +140,11 @@ fn split(answer: &[u8]) -> Result<Vec<Vec<u8>>, Gone> {
 impl Machine {
     pub fn new(load: &Load, seat: &Seat, tape: Tape) -> Result<Self, Gone> {
         let engine = engine();
+        let size = std::fs::metadata(&load.code).map_or(0, |meta| meta.len());
+        if size > CODE_LIMIT {
+            let detail = format!("its code has {size} bytes, the limit is {CODE_LIMIT}");
+            return Err(Gone::new(Why::Load, detail));
+        }
         let code = std::fs::read(&load.code)
             .map_err(|error| Gone::new(Why::Load, format!("{}: {error}", load.code.display())))?;
         if !tape.plays() {
@@ -142,10 +155,14 @@ impl Machine {
         let linker = link(&engine, &module)?;
         let limits = StoreLimitsBuilder::new()
             .memory_size((load.memory_mb as usize) << 20)
+            .memories(1)
+            .tables(TABLES)
+            .table_elements(TABLE_ELEMENTS)
+            .instances(1)
             .trap_on_grow_failure(true)
             .build();
         let wasi = Wasi::new(
-            load.data.clone(),
+            Fence::new(&load.data, &load.home, &load.folders),
             Arc::clone(&seat.waiting),
             Arc::clone(&seat.stop),
             tape,

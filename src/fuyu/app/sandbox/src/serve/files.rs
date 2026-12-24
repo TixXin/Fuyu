@@ -1,23 +1,27 @@
 use std::{
+    collections::VecDeque,
     fs::{File, FileTimes, Metadata, OpenOptions},
     hash::{DefaultHasher, Hash, Hasher},
     io::{Error as IoError, ErrorKind, Result as IoResult, Seek, SeekFrom},
     path::{Path, PathBuf},
+    sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use wasmi::{Caller, Error, Linker, errors::LinkerError};
 
 use super::{
+    fence::{Fence, Wish},
     machine::State,
     os,
-    places::{ACCES, inside, may_change, resolve},
-    wasi::{BADF, Handle, INVAL, MODULE, OK, View, Wasi, with},
+    places::{ACCES, inside, resolve},
+    wasi::{BADF, Handle, INVAL, MODULE, OK, View, Wasi, during, with},
 };
 
 pub const EIO: u32 = 29;
 const NOTDIR: u32 = 54;
 const LOOP: u32 = 32;
+const MFILE: u32 = 33;
 const CREATE: u32 = 1;
 const DIRECTORY: u32 = 2;
 const EXCLUSIVE: u32 = 4;
@@ -56,26 +60,22 @@ pub fn at_offset<T>(
     done
 }
 
-fn place(wasi: &Wasi, dir: u32, path: &str) -> Result<PathBuf, u32> {
-    match wasi.handles.get(&dir) {
-        Some(Handle::Root) => resolve(&wasi.data, path),
-        Some(Handle::Dir { path: base, .. }) => inside(base, path),
-        Some(_) => Err(NOTDIR),
-        None => Err(BADF),
-    }
+fn place(wasi: &mut Wasi, dir: u32, path: &str, wish: Wish) -> Result<PathBuf, u32> {
+    let place = match wasi.handles.get(&dir) {
+        Some(Handle::Root) => {
+            resolve(wasi.fence.data(), path).inspect_err(|code| wasi.refuse(*code, path))?
+        }
+        Some(Handle::Dir(folder)) => inside(&folder.path, path)?,
+        Some(_) => return Err(NOTDIR),
+        None => return Err(BADF),
+    };
+    wasi.pass(&place, wish)
 }
 
-fn change(wasi: &Wasi, dir: u32, path: &str) -> Result<PathBuf, u32> {
-    let place = place(wasi, dir, path)?;
-    let allowed = wasi.during("look at", place.display().to_string(), || {
-        may_change(&wasi.data, &place)
-    });
-    if allowed {
-        wasi.opens(&place);
-        Ok(place)
-    } else {
-        Err(ACCES)
-    }
+fn change(wasi: &mut Wasi, dir: u32, path: &str) -> Result<PathBuf, u32> {
+    let place = place(wasi, dir, path, Wish::Change)?;
+    wasi.opens(&place);
+    Ok(place)
 }
 
 fn nanos(time: IoResult<SystemTime>) -> u64 {
@@ -125,83 +125,153 @@ struct Opening {
     out: u32,
 }
 
-fn list(place: &Path) -> IoResult<Handle> {
-    let mut entries = vec![(3, ".".to_owned()), (3, "..".to_owned())];
-    for entry in std::fs::read_dir(place)? {
-        let entry = entry?;
-        let type_of = entry.file_type()?;
-        let code = if type_of.is_dir() {
-            3
-        } else if type_of.is_symlink() {
-            7
-        } else {
-            4
-        };
-        entries.push((code, entry.file_name().to_string_lossy().into_owned()));
+pub struct Folder {
+    path: PathBuf,
+    left: Option<std::fs::ReadDir>,
+    next: u64,
+    back: VecDeque<(u64, u8, String)>,
+}
+
+fn code(type_of: std::fs::FileType) -> u8 {
+    if type_of.is_dir() {
+        3
+    } else if type_of.is_symlink() {
+        7
+    } else {
+        4
     }
-    Ok(Handle::Dir {
-        path: place.to_path_buf(),
-        entries,
+}
+
+impl Folder {
+    fn at(place: &Path) -> IoResult<Handle> {
+        let mut folder = Self {
+            path: place.to_owned(),
+            left: None,
+            next: 0,
+            back: VecDeque::new(),
+        };
+        folder.rewind()?;
+        Ok(Handle::Dir(Box::new(folder)))
+    }
+
+    fn rewind(&mut self) -> IoResult<()> {
+        self.left = Some(std::fs::read_dir(&self.path)?);
+        self.back = VecDeque::from([(0, 3, ".".to_owned()), (1, 3, "..".to_owned())]);
+        self.next = 2;
+        Ok(())
+    }
+
+    fn one(&mut self) -> IoResult<Option<(u64, u8, String)>> {
+        if let Some(entry) = self.back.pop_front() {
+            return Ok(Some(entry));
+        }
+        let Some(entry) = self.left.as_mut().and_then(Iterator::next) else {
+            self.left = None;
+            return Ok(None);
+        };
+        let entry = entry?;
+        let at = self.next;
+        self.next += 1;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        Ok(Some((at, code(entry.file_type()?), name)))
+    }
+
+    fn fill(&mut self, cookie: u64, room: &mut [u8]) -> IoResult<usize> {
+        if cookie < self.back.front().map_or(self.next, |(at, ..)| *at) {
+            self.rewind()?;
+        }
+        let mut used = 0;
+        while used < room.len() {
+            let Some((at, code, name)) = self.one()? else {
+                break;
+            };
+            if at < cookie {
+                continue;
+            }
+            let mut bytes = Vec::with_capacity(24 + name.len());
+            bytes.extend_from_slice(&(at + 1).to_le_bytes());
+            bytes.extend_from_slice(&mark(&name).to_le_bytes());
+            bytes.extend_from_slice(&(name.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(&[code, 0, 0, 0]);
+            bytes.extend_from_slice(name.as_bytes());
+            let part = bytes.len().min(room.len() - used);
+            room[used..used + part].copy_from_slice(&bytes[..part]);
+            used += part;
+            if part < bytes.len() {
+                self.back.push_front((at, code, name));
+            }
+        }
+        Ok(used)
+    }
+}
+
+fn open_file(ask: &Opening, place: &Path, fence: &Fence) -> IoResult<Handle> {
+    let (create, exclusive, truncate) = (
+        ask.flags & CREATE != 0,
+        ask.flags & EXCLUSIVE != 0,
+        ask.flags & TRUNCATE != 0,
+    );
+    let write = ask.rights & RIGHT_WRITE != 0 || create || truncate;
+    let mut options = OpenOptions::new();
+    options
+        .read(ask.rights & RIGHT_READ != 0 || !write)
+        .write(write)
+        .create_new(create && exclusive);
+    if create && !exclusive {
+        options.create(true).truncate(false);
+    }
+    let file = options.open(place)?;
+    let opened = os::place_of(&file)?;
+    if fence.pass(&opened, Wish::Follow).is_err() {
+        return Err(ErrorKind::PermissionDenied.into());
+    }
+    if truncate {
+        file.set_len(0)?;
+    }
+    Ok(Handle::File {
+        file,
+        append: ask.fd_flags & 1 == 1,
     })
 }
 
 fn open(view: &mut View<'_>, ask: &Opening) -> Option<u32> {
-    let sweeping = !ask.follow && ask.flags & DIRECTORY != 0;
-    let found = if sweeping {
-        change(view.wasi, ask.dir, &ask.path)
-    } else {
-        place(view.wasi, ask.dir, &ask.path)
+    let wish = match (ask.follow, ask.flags & DIRECTORY != 0) {
+        (true, _) => Wish::Follow,
+        (false, true) => Wish::Change,
+        (false, false) => Wish::Look,
     };
-    let place = match found {
+    let place = match place(view.wasi, ask.dir, &ask.path, wish) {
         Ok(place) => place,
         Err(code) => return Some(code),
     };
-    if !ask.follow
-        && view
-            .wasi
-            .during("path_open", place.display().to_string(), || {
-                std::fs::symlink_metadata(&place).is_ok_and(|meta| meta.is_symlink())
-            })
-    {
-        return Some(LOOP);
+    if view.wasi.full() {
+        return Some(MFILE);
     }
     let result = view
         .wasi
         .during("path_open", place.display().to_string(), || {
-            if ask.flags & DIRECTORY != 0 {
-                return list(&place);
+            let link = std::fs::symlink_metadata(&place).is_ok_and(|meta| meta.is_symlink());
+            if !ask.follow && link {
+                return Ok(None);
             }
-            let (create, exclusive, truncate) = (
-                ask.flags & CREATE != 0,
-                ask.flags & EXCLUSIVE != 0,
-                ask.flags & TRUNCATE != 0,
-            );
-            let write = ask.rights & RIGHT_WRITE != 0 || create || truncate;
-            let opened = OpenOptions::new()
-                .read(ask.rights & RIGHT_READ != 0 || !write)
-                .write(write)
-                .create(create && !exclusive)
-                .create_new(create && exclusive)
-                .truncate(truncate)
-                .open(&place);
-            match opened {
-                Ok(file) => Ok(Handle::File {
-                    file,
-                    append: ask.fd_flags & 1 == 1,
-                }),
+            if ask.flags & DIRECTORY != 0 {
+                return Folder::at(&place).map(Some);
+            }
+            match open_file(ask, &place, &view.wasi.fence) {
                 Err(error) if error.kind() == ErrorKind::PermissionDenied && place.is_dir() => {
-                    list(&place)
+                    Folder::at(&place).map(Some)
                 }
-                Err(error) => Err(error),
+                opened => opened.map(Some),
             }
         });
     match result {
-        Ok(handle) => {
+        Ok(Some(handle)) => {
             view.wasi.opens(&place);
             let fd = view.wasi.open(handle);
             view.put32(ask.out, fd)?;
             Some(OK)
         }
+        Ok(None) => Some(LOOP),
         Err(error) => Some(errno(&error)),
     }
 }
@@ -214,28 +284,21 @@ fn read_dir(
     cookie: u64,
     used: u32,
 ) -> Option<u32> {
-    view.slice(at, length)?;
-    let Some(Handle::Dir { entries, .. }) = view.wasi.handles.get(&fd) else {
+    view.slice(at, 0)?;
+    let mut room = vec![0; (length as usize).min(view.bytes.len())];
+    let waiting = Arc::clone(&view.wasi.waiting);
+    let Some(Handle::Dir(folder)) = view.wasi.handles.get_mut(&fd) else {
         return Some(BADF);
     };
-    let mut out = Vec::new();
-    for (index, (code, name)) in entries
-        .iter()
-        .enumerate()
-        .skip(usize::try_from(cookie).unwrap_or(usize::MAX))
-    {
-        if out.len() >= length as usize {
-            break;
-        }
-        out.extend_from_slice(&(index as u64 + 1).to_le_bytes());
-        out.extend_from_slice(&mark(name).to_le_bytes());
-        out.extend_from_slice(&(name.len() as u32).to_le_bytes());
-        out.extend_from_slice(&[*code, 0, 0, 0]);
-        out.extend_from_slice(name.as_bytes());
-    }
-    out.truncate(length as usize);
-    view.slice(at, out.len() as u32)?.copy_from_slice(&out);
-    view.put32(used, out.len() as u32)?;
+    let filled = during(&waiting, "fd_readdir", String::new(), || {
+        folder.fill(cookie, &mut room)
+    });
+    let size = match filled {
+        Ok(size) => size,
+        Err(error) => return Some(errno(&error)),
+    };
+    view.slice(at, size as u32)?.copy_from_slice(&room[..size]);
+    view.put32(used, size as u32)?;
     Some(OK)
 }
 
@@ -318,7 +381,12 @@ fn link_paths(linker: &mut Linker<State>) -> Result<(), LinkerError> {
         |mut caller: Caller<'_, State>, dir: u32, follow: u32, at: u32, length: u32, out: u32| {
             with(&mut caller, |view| {
                 let path = view.text(at, length)?;
-                let place = match place(view.wasi, dir, &path) {
+                let wish = if follow & 1 == 1 {
+                    Wish::Follow
+                } else {
+                    Wish::Look
+                };
+                let place = match place(view.wasi, dir, &path, wish) {
                     Ok(place) => place,
                     Err(code) => return Some(code),
                 };
@@ -418,8 +486,8 @@ fn link_handles(linker: &mut Linker<State>) -> Result<(), LinkerError> {
                     .wasi
                     .during("fd_filestat_get", String::new(), || match handle {
                         Handle::File { file, .. } => file.metadata().map(Some),
-                        Handle::Dir { path, .. } => std::fs::metadata(path).map(Some),
-                        Handle::Root => std::fs::metadata(&view.wasi.data).map(Some),
+                        Handle::Dir(folder) => std::fs::metadata(&folder.path).map(Some),
+                        Handle::Root => std::fs::metadata(view.wasi.fence.data()).map(Some),
                         Handle::Input | Handle::Output(_) => Ok(None),
                     });
                 match meta {
@@ -495,3 +563,6 @@ pub fn link(linker: &mut Linker<State>) -> Result<(), LinkerError> {
     link_paths(linker)?;
     link_handles(linker)
 }
+
+#[cfg(test)]
+mod tests;

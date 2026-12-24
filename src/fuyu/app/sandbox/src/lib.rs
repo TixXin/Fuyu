@@ -1,3 +1,4 @@
+mod dying;
 mod frame;
 mod lane;
 mod leftover;

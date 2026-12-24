@@ -76,7 +76,8 @@ kernel.system("data", move |plugin| owned.release(plugin), |ctx| {
 - 收回叫 `kernel.forbid(插件, 要收回的)`。收回后插件会重启一次，正开着的连接、文件和监听跟着停，状态不丢。
 - 能力问 `kernel.grants()`，每次用到都现问，不要存下来。`app/system/all` 已经接好，主程序不用自己传。
 - 浮屿自己开的本机接口，一开就叫 `kernel.keeps_port(端口)`：准了 `local_network` 的插件也连不上这些端口。接口自己仍然要验令牌。
-- `folders` 由插件进程拦，名单随 `Launch` 递过去。
+- `folders` 由插件进程拦，名单随 `Launch` 递过去。比的是真实文件，不看路径怎么写；浮屿自己的文件夹除了这个插件的数据都不许；网络共享不许；自己文件夹里的链接不跟出去。被拒的路径写进插件的日志。
+- 每个插件同时最多开 256 个文件和文件夹。
 
 ## 规矩
 

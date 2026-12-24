@@ -173,3 +173,27 @@ pub const MOODY: &str = r#"(module
       (local.set $at (i32.add (local.get $at) (i32.const 1)))
       (br_if $all (i32.lt_u (local.get $at) (i32.const 124))))
     (i64.or (i64.shl (i64.const 100) (i64.const 32)) (i64.const 24))))"#;
+
+pub const OPENS_300: &str = r#"(module
+  (import "wasi_snapshot_preview1" "path_open"
+    (func $open (param i32 i32 i32 i32 i32 i64 i64 i32 i32) (result i32)))
+  (memory (export "memory") 2)
+  (data (i32.const 16) "[0]")
+  (data (i32.const 64) "x.txt")
+  (func (export "fuyu_buffer") (param i32) (result i32) (i32.const 1024))
+  (func (export "fuyu_turn") (param i32) (result i64)
+    (local $left i32)
+    (local.set $left (i32.const 300))
+    (loop $again
+      (i32.store8 (i32.const 17) (i32.add (i32.const 48)
+        (call $open (i32.const 3) (i32.const 1) (i32.const 64) (i32.const 5)
+          (i32.const 1) (i64.const 2) (i64.const 0) (i32.const 0) (i32.const 32))))
+      (local.set $left (i32.sub (local.get $left) (i32.const 1)))
+      (br_if $again (local.get $left)))
+    (i64.or (i64.shl (i64.const 16) (i64.const 32)) (i64.const 3))))"#;
+
+pub const LARGE_TABLE: &str = r#"(module
+  (memory (export "memory") 2)
+  (table 200000 funcref)
+  (func (export "fuyu_buffer") (param i32) (result i32) (i32.const 1024))
+  (func (export "fuyu_turn") (param i32) (result i64) (i64.const 0)))"#;

@@ -1,8 +1,24 @@
-use std::{io::Result as IoResult, os::windows::fs::FileTypeExt, path::Path, ptr};
+use std::{
+    fs::{File, OpenOptions},
+    io::{Error, Result as IoResult},
+    mem,
+    os::windows::{
+        ffi::OsStringExt,
+        fs::{FileTypeExt, OpenOptionsExt},
+        io::AsRawHandle,
+    },
+    path::{Path, PathBuf},
+    ptr,
+};
 
 use windows_sys::Win32::{
     Foundation::{CloseHandle, HANDLE},
     Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom},
+    Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+        FILE_ID_INFO, FileIdInfo, GetFileInformationByHandle, GetFileInformationByHandleEx,
+        GetFinalPathNameByHandleW,
+    },
     System::{
         IO::CancelSynchronousIo,
         Threading::{GetCurrentThreadId, OpenThread, THREAD_TERMINATE},
@@ -52,4 +68,56 @@ pub fn unlink(place: &Path) -> IoResult<()> {
     } else {
         std::fs::remove_file(place)
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Identity {
+    volume: u64,
+    file: [u8; 16],
+}
+
+fn checked(done: i32) -> IoResult<()> {
+    if done == 0 {
+        Err(Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+pub fn identity(place: &Path) -> IoResult<Identity> {
+    let file = OpenOptions::new()
+        .access_mode(0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(place)?;
+    let mut found = FILE_ID_INFO::default();
+    let size = mem::size_of::<FILE_ID_INFO>() as u32;
+    let into = ptr::from_mut(&mut found).cast();
+    let full = checked(unsafe {
+        GetFileInformationByHandleEx(file.as_raw_handle(), FileIdInfo, into, size)
+    });
+    if full.is_ok() {
+        return Ok(Identity {
+            volume: found.VolumeSerialNumber,
+            file: found.FileId.Identifier,
+        });
+    }
+    let mut found = BY_HANDLE_FILE_INFORMATION::default();
+    checked(unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut found) })?;
+    let index = u128::from(found.nFileIndexHigh) << 32 | u128::from(found.nFileIndexLow);
+    Ok(Identity {
+        volume: found.dwVolumeSerialNumber.into(),
+        file: index.to_le_bytes(),
+    })
+}
+
+pub fn place_of(file: &File) -> IoResult<PathBuf> {
+    let mut name = vec![0u16; 32 << 10];
+    let room = name.len() as u32;
+    let length =
+        unsafe { GetFinalPathNameByHandleW(file.as_raw_handle(), name.as_mut_ptr(), room, 0) };
+    if length == 0 || length >= room {
+        return Err(Error::last_os_error());
+    }
+    let name = std::ffi::OsString::from_wide(&name[..length as usize]);
+    Ok(PathBuf::from(name))
 }

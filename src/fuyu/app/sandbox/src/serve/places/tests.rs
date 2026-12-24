@@ -1,26 +1,5 @@
 use super::*;
 
-#[test]
-fn other_names_for_the_plugin_folder_do_not_get_around_the_guard() {
-    let folder = tempfile::tempdir().unwrap();
-    let data = folder.path().join("plugins").join("one");
-    std::fs::create_dir_all(data.join("inner")).unwrap();
-    let alias = folder.path().join("alias");
-    #[cfg(windows)]
-    let linked = std::process::Command::new("cmd")
-        .args(["/c", "mklink", "/J"])
-        .args([&alias, &folder.path().join("plugins")])
-        .output()
-        .is_ok_and(|done| done.status.success());
-    #[cfg(not(windows))]
-    let linked = std::os::unix::fs::symlink(folder.path().join("plugins"), &alias).is_ok();
-    assert!(linked);
-    assert!(!may_change(&data, &alias.join("one")));
-    assert!(!may_change(&data, &alias.join("ONE")));
-    assert!(may_change(&data, &alias.join("one").join("inner")));
-    assert!(may_change(&data, &alias));
-}
-
 #[cfg(windows)]
 mod windows {
     use super::*;
@@ -56,7 +35,6 @@ mod windows {
             ("unc/server/share", r"unc\server\share"),
             ("/c", "c"),
             ("/c/a.txt", r"c\a.txt"),
-            ("//server/share", r"server\share"),
             (r"\c", "c"),
             (r"c\a.txt", r"c\a.txt"),
             ("名字 with space.txt", "名字 with space.txt"),
@@ -80,7 +58,6 @@ mod windows {
             "/..",
             "C:/..",
             "C:/a/../../b",
-            r"\\server\share\..",
         ] {
             assert_eq!(at(path), Err(OUTSIDE), "{path}");
         }
@@ -98,10 +75,6 @@ mod windows {
             (r"C:\x\y", r"C:\x\y"),
             (r"\\?\C:\x", r"C:\x"),
             (r"\\?\C:\", r"C:\"),
-            (r"\\server\share\x", r"\\server\share\x"),
-            (r"\\?\UNC\server\share\x", r"\\server\share\x"),
-            (r"\\server\share", r"\\server\share\"),
-            (r"\\127.0.0.1\C$\x", r"\\127.0.0.1\C$\x"),
         ] {
             assert_eq!(at(path), full(place), "{path}");
         }
@@ -126,13 +99,6 @@ mod windows {
             r"\\?\Volume{1}\x",
             r"\\?\GLOBALROOT\x",
             r"\\?\c",
-            r"\\.\C:\",
-            r"\\.\PhysicalDrive0",
-            r"\\",
-            r"\\server",
-            r"\\server\",
-            r"\\\server\share",
-            r"\\?\UNC\server",
             "...",
             ".. /c",
             "c.",
@@ -149,6 +115,24 @@ mod windows {
     }
 
     #[test]
+    fn network_shares_are_refused_and_never_land_in_the_plugin_folder() {
+        for path in [
+            r"\\server\share\x",
+            "//server/share/x",
+            r"/\server\share",
+            r"\/server/share",
+            r"\\127.0.0.1\C$\x",
+            r"\\?\UNC\server\share\x",
+            r"\\?\unc\server",
+            r"\\.\C:\",
+            r"\\.\PhysicalDrive0",
+            r"\\",
+        ] {
+            assert_eq!(at(path), Err(ACCES), "{path}");
+        }
+    }
+
+    #[test]
     fn names_below_an_open_folder_never_leave_it() {
         let base = Path::new(r"D:\plugins\one\box");
         assert_eq!(inside(base, "c"), Ok(base.join("c")));
@@ -160,40 +144,6 @@ mod windows {
             inside(base, r"\\server\share"),
             Ok(base.join(r"server\share"))
         );
-    }
-
-    #[test]
-    fn roots_are_never_changed() {
-        let change = |path: &str| {
-            resolve(Path::new(DATA), path).map(|place| may_change(Path::new(DATA), &place))
-        };
-        for path in [
-            "C:/",
-            "C:\\",
-            r"\\?\C:\",
-            "D:/",
-            "D:/plugins",
-            "d:/PLUGINS/One",
-            ".",
-            "",
-            "/",
-            "c/..",
-            r"\\server\share",
-            r"\\server\share\",
-            "C:/x/..",
-        ] {
-            assert_eq!(change(path), Ok(false), "{path}");
-        }
-        for path in [
-            "c",
-            "C",
-            "c/a.txt",
-            "C:/x",
-            "D:/plugins/one/c",
-            "D:/plugins/two",
-        ] {
-            assert_eq!(change(path), Ok(true), "{path}");
-        }
     }
 }
 
@@ -215,4 +165,5 @@ fn a_full_path_starts_with_disk() {
         Ok(PathBuf::from("/home/one/Users/a"))
     );
     assert_eq!(resolve(data, "../b"), Err(OUTSIDE));
+    assert_eq!(resolve(data, "//server/share"), Err(ACCES));
 }
