@@ -1,3 +1,4 @@
+use super::lengths::{CALM, timed};
 use crate::motion::{
     bounce::Bounce,
     curve::{Curve, EASE_OUT, OVERSHOOT},
@@ -17,19 +18,19 @@ fn motion(preset: Preset) -> MotionSettings {
 }
 
 fn open(preset: Preset) -> Timing {
-    motion(preset).timing(Direction::Open)
+    timed(motion(preset), Direction::Open)
 }
 
 fn close(preset: Preset) -> Timing {
-    motion(preset).timing(Direction::Close)
+    timed(motion(preset), Direction::Close)
 }
 
 fn reduced(preset: Preset, direction: Direction) -> Timing {
-    MotionSettings {
+    let settings = MotionSettings {
         reduced: true,
         ..motion(preset)
-    }
-    .timing(direction)
+    };
+    timed(settings, direction)
 }
 
 fn points(track: Track) -> Vec<f64> {
@@ -74,7 +75,7 @@ fn tracks(timing: &Timing) -> [Track; 3] {
 fn every_preset_ends_its_height_before_the_native_side_shrinks_the_window() {
     for preset in Preset::ALL {
         for direction in DIRECTIONS {
-            let timing = motion(preset).timing(direction);
+            let timing = timed(motion(preset), direction);
             assert!(
                 timing.height.ms + timing.height.delay <= 560.0,
                 "{preset:?} {direction:?}"
@@ -104,7 +105,7 @@ fn spring_is_the_same_both_ways_while_smooth_and_fast_close_quicker_without_over
 #[test]
 fn bouncy_springs_out_swings_back_and_its_height_never_passes_its_end() {
     for direction in DIRECTIONS {
-        let timing = motion(Preset::Bouncy).timing(direction);
+        let timing = timed(motion(Preset::Bouncy), direction);
         let width = points(timing.width);
         let (at, out) = peak(&width);
         assert!(out > 1.05 && out < 1.2, "{direction:?} {out}");
@@ -129,7 +130,7 @@ fn bouncy_springs_out_swings_back_and_its_height_never_passes_its_end() {
 fn reduce_motion_keeps_a_short_ease_out_without_bounce() {
     for preset in Preset::ALL {
         for direction in DIRECTIONS {
-            let full = motion(preset).timing(direction);
+            let full = timed(motion(preset), direction);
             let calm = reduced(preset, direction);
             for (calm, full) in tracks(&calm).into_iter().zip(tracks(&full)) {
                 assert!(!overshoots(calm.curve), "{preset:?} {direction:?}");
@@ -182,8 +183,8 @@ fn pop_springs_the_width_past_its_end_and_the_height_stays_inside_the_window() {
             bounce,
             ..motion(Preset::Pop)
         };
-        let opening = settings.timing(Direction::Open);
-        let closing = settings.timing(Direction::Close);
+        let opening = timed(settings, Direction::Open);
+        let closing = timed(settings, Direction::Close);
         let (width, height) = (points(opening.width), points(opening.height));
         peaks.push(peak(&width).1);
         assert!(opening.height.delay > 0.0);
@@ -213,13 +214,13 @@ fn bounce_strength_leaves_the_other_presets_and_reduced_motion_alone() {
         for direction in DIRECTIONS {
             if preset != Preset::Pop {
                 assert_eq!(
-                    bouncy(preset, false).timing(direction),
-                    motion(preset).timing(direction)
+                    timed(bouncy(preset, false), direction),
+                    timed(motion(preset), direction)
                 );
             }
         }
     }
-    let calm = bouncy(Preset::Pop, true).timing(Direction::Open);
+    let calm = timed(bouncy(Preset::Pop, true), Direction::Open);
     assert_eq!(calm.width.curve, EASE_OUT);
 }
 
@@ -257,13 +258,13 @@ fn unified_opens_on_a_soft_spring_and_closes_with_a_short_rebound() {
 fn motion_speed_scales_durations_and_delays_and_keeps_the_curves() {
     for preset in Preset::ALL {
         for direction in DIRECTIONS {
-            let base = motion(preset).timing(direction);
+            let base = timed(motion(preset), direction);
             for speed in [0.5, 0.75, 1.5, 2.0] {
-                let scaled = MotionSettings {
+                let settings = MotionSettings {
                     speed,
                     ..motion(preset)
-                }
-                .timing(direction);
+                };
+                let scaled = timed(settings, direction);
                 let ms = |value: f64| round_half_up(value / speed);
                 for (scaled, base) in tracks(&scaled).into_iter().zip(tracks(&base)) {
                     assert_eq!(scaled.curve, base.curve);
@@ -289,7 +290,7 @@ fn reduced_motion_ignores_the_speed() {
                     reduced: true,
                     ..motion(preset)
                 };
-                assert_eq!(settings.timing(direction), reduced(preset, direction));
+                assert_eq!(timed(settings, direction), reduced(preset, direction));
             }
         }
     }
@@ -303,4 +304,22 @@ fn the_speed_is_clamped_and_falls_back_to_one() {
     assert_eq!(clamp_speed(0.2), 0.5);
     assert_eq!(clamp_speed(4.0), 2.0);
     assert_eq!(clamp_speed(f64::NAN), 1.0);
+}
+
+#[test]
+fn a_slide_takes_the_time_it_is_given_and_reduced_motion_caps_it() {
+    let settings = motion(Preset::Unified);
+    let slide = settings.slide(320.0, &CALM);
+    assert_eq!(tracks(&slide).map(|track| track.ms), [320.0; 3]);
+    assert!(slide.enter_delay + slide.enter_ms <= slide.height.ms);
+    let calm = MotionSettings {
+        reduced: true,
+        ..settings
+    };
+    assert_eq!(calm.slide(320.0, &CALM).height.ms, CALM.close_ms);
+    let quick = MotionSettings {
+        speed: 2.0,
+        ..settings
+    };
+    assert_eq!(quick.slide(320.0, &CALM).height.ms, 160.0);
 }

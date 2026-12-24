@@ -73,7 +73,7 @@ impl Island {
                 tallest: (size.height * CARD_SHARE_IN_PANEL) as f32,
                 scroll: &self.shown.scroll,
                 has_more: self.shown.has_more,
-            is_read: self.shown.is_read(),
+                is_read: self.shown.is_read(),
             }),
             shows_fold: self.collapse_rules().shows_button(),
             beside: self.beside(),
@@ -133,7 +133,8 @@ impl Island {
                 .layout_as_root(room, window, cx);
             f64::from(f32::from(drawn.height))
         });
-        let frame = self.aim(card_height, cx.reduce_motion(), now(cx));
+        let lengths = Self::theme(cx).motion;
+        let frame = self.aim(card_height, &lengths, cx.reduce_motion(), now(cx));
         (frame, notice)
     }
 }

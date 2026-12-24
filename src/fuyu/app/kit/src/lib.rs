@@ -49,7 +49,7 @@ pub use assets::{Assets, has_icon, icon_names};
 pub use control::{Choose, Draw, Opt, Press};
 pub use live::{Amount, Live, Pace};
 pub use stage::{install, stage};
-pub use theme::{Look, Motion, Paint, Palette, Radius, Scope, Size, Skin, Spec, Theme, Tone, contrast, hex, legible, over, scope, unit};
+pub use theme::{Look, Motion, Paint, Palette, Radius, Scope, Size, Skin, Spec, Theme, Tone, contrast, hex, legible, openings, over, scope, unit};
 pub use words::{Lang, Word};
 
 #[cfg(test)]

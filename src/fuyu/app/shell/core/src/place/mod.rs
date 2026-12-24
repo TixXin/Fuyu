@@ -49,9 +49,7 @@ pub use screens::{
 };
 pub use side::{EDGE_SNAP_DISTANCE, is_outer};
 pub use size::*;
-pub use slide::{
-    SLIDE_DURATION, Slide, continues_slide, should_slide, slide_position, slide_progress,
-};
+pub use slide::{Slide, continues_slide, should_slide, slide_position, slide_progress};
 pub use state::{Stage, out_at_top_after, placement_inputs_changed, should_place};
 pub use taskbar::{Dock, DockStatus, PanelSpace, Taskbar, is_raised, size_on_bar};
 pub use types::{

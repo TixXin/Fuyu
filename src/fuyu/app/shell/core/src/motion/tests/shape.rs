@@ -3,6 +3,8 @@ use crate::motion::{
     shape::{Frame, Morph, Shape},
 };
 
+use super::lengths::timed;
+
 const SMALL: Shape = Shape {
     width: 240.0,
     height: 36.0,
@@ -16,7 +18,7 @@ const LARGE: Shape = Shape {
 
 fn opened(now: f64) -> Morph {
     let mut morph = Morph::still(Frame::collapsed(SMALL));
-    let timing = MotionSettings::default().timing(Direction::Open);
+    let timing = timed(MotionSettings::default(), Direction::Open);
     morph.turn(Frame::expanded(LARGE), timing, Direction::Open, now);
     morph
 }
@@ -38,7 +40,7 @@ fn opening_starts_at_the_bar_and_lands_on_the_panel() {
 fn turning_back_half_way_carries_on_from_where_it_is() {
     let mut morph = opened(0.0);
     let before = morph.at(90.0);
-    let timing = MotionSettings::default().timing(Direction::Close);
+    let timing = timed(MotionSettings::default(), Direction::Close);
     morph.turn(Frame::collapsed(SMALL), timing, Direction::Close, 90.0);
     assert_eq!(morph.at(90.0), before);
     assert_eq!(morph.at(1_000.0), Frame::collapsed(SMALL));
@@ -47,7 +49,7 @@ fn turning_back_half_way_carries_on_from_where_it_is() {
 #[test]
 fn asking_for_the_same_end_again_does_not_restart() {
     let mut morph = opened(0.0);
-    let timing = MotionSettings::default().timing(Direction::Open);
+    let timing = timed(MotionSettings::default(), Direction::Open);
     morph.turn(Frame::expanded(LARGE), timing, Direction::Open, 300.0);
     assert!(morph.done(560.0));
 }
@@ -55,7 +57,7 @@ fn asking_for_the_same_end_again_does_not_restart() {
 #[test]
 fn a_new_size_on_the_way_carries_on_and_leaves_the_words_alone() {
     let mut morph = opened(0.0);
-    let timing = MotionSettings::default().timing(Direction::Open);
+    let timing = timed(MotionSettings::default(), Direction::Open);
     let before = morph.at(100.0);
     let taller = Shape {
         height: 412.0,
@@ -71,7 +73,7 @@ fn a_new_size_on_the_way_carries_on_and_leaves_the_words_alone() {
 #[test]
 fn other_words_on_an_open_island_fade_in_from_nothing() {
     let mut morph = Morph::still(Frame::expanded(LARGE));
-    let timing = MotionSettings::default().timing(Direction::Open);
+    let timing = timed(MotionSettings::default(), Direction::Open);
     morph.swap_expanded(timing, 0.0);
     assert_eq!(morph.at(0.0).expanded, 0.0);
     assert_eq!(morph.at(0.0).shape, LARGE);
@@ -87,7 +89,7 @@ fn turned_off_motion_jumps_to_the_end() {
     };
     morph.turn(
         Frame::expanded(LARGE),
-        settings.timing(Direction::Open),
+        timed(settings, Direction::Open),
         Direction::Open,
         5.0,
     );

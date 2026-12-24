@@ -2,10 +2,12 @@ use std::time::Duration;
 
 use super::state::Stage;
 
-pub const SLIDE_DURATION: Duration = Duration::from_millis(320);
-
-pub fn slide_progress(elapsed: Duration) -> f64 {
-    (elapsed.as_secs_f64() / SLIDE_DURATION.as_secs_f64()).min(1.0)
+pub fn slide_progress(elapsed: Duration, whole: Duration) -> f64 {
+    if elapsed >= whole {
+        1.0
+    } else {
+        elapsed.as_secs_f64() / whole.as_secs_f64()
+    }
 }
 
 pub fn slide_position(start: (i32, i32), target: (i32, i32), progress: f64) -> (i32, i32) {

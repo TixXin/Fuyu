@@ -1,5 +1,6 @@
 mod color;
 mod motion;
+pub mod openings;
 mod palette;
 mod scale;
 mod scope;

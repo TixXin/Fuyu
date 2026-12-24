@@ -10,7 +10,7 @@ pub use files::Taker;
 
 use std::rc::Rc;
 
-use app_kit::Theme;
+use app_kit::{Motion, Theme};
 use app_shell_core::{
     arbiter::desk::Desk,
     bar::{plan::Plan, room::max_expanded_width},
@@ -41,6 +41,7 @@ use crate::{
     follow::Follow,
     host::{Deed, Host, Notice, PageEntry, TrailEntry},
     panel::Pulse,
+    timing,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -292,7 +293,13 @@ impl Island {
         }
     }
 
-    fn aim(&mut self, card_height: Option<f64>, reduced: bool, now: f64) -> Frame {
+    fn aim(
+        &mut self,
+        card_height: Option<f64>,
+        lengths: &Motion,
+        reduced: bool,
+        now: f64,
+    ) -> Frame {
         let face = self.wanted_face();
         let radius = self.settings.corner_radius;
         let bar = Shape {
@@ -333,16 +340,16 @@ impl Island {
             _ => Direction::Open,
         };
         let timing = if slides || (self.face == face && face == Face::Strip) {
-            motion.slide()
+            timing::slide(&motion, lengths)
         } else {
-            motion.timing(direction)
+            timing::turn(&motion, lengths, direction)
         };
         let morph = self.morph.get_or_insert_with(|| Morph::still(target));
         let big = matches!(face, Face::Card | Face::Panel);
         let shows_other = big && face != self.big && morph.at(now).expanded > 0.0;
         morph.turn(target, timing, direction, now);
         if shows_other {
-            morph.swap_expanded(motion.timing(Direction::Open), now);
+            morph.swap_expanded(timing::turn(&motion, lengths, Direction::Open), now);
         }
         self.face = face;
         if big {

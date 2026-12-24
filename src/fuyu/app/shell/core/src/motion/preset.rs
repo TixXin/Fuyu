@@ -3,16 +3,13 @@ use serde::{Deserialize, Serialize};
 use super::{
     bounce::Bounce,
     curve::{Curve, EASE_OUT},
+    lengths::{Calm, Lengths},
     table,
 };
-use crate::{number::round_half_up, place::SLIDE_DURATION};
+use crate::number::round_half_up;
 
 pub const MIN_SPEED: f64 = 0.5;
 pub const MAX_SPEED: f64 = 2.0;
-const CALM_OPEN_MS: f64 = 240.0;
-const CALM_CLOSE_MS: f64 = 160.0;
-const CALM_FADE_MS: f64 = 160.0;
-const CALM_LEAVE_MS: f64 = 120.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -116,17 +113,16 @@ pub fn clamp_speed(speed: f64) -> f64 {
 }
 
 impl MotionSettings {
-    pub fn timing(&self, direction: Direction) -> Timing {
-        let timing = table::timing(self.preset, self.bounce, direction);
+    pub fn timing(&self, direction: Direction, lengths: &Lengths, calm: &Calm) -> Timing {
+        let timing = table::timing(self.preset, self.bounce, direction, lengths);
         if self.reduced {
-            timing.calmed(direction)
+            timing.calmed(direction, calm)
         } else {
             timing.at_speed(self.speed)
         }
     }
 
-    pub fn slide(&self) -> Timing {
-        let ms = SLIDE_DURATION.as_secs_f64() * 1000.0;
+    pub fn slide(&self, ms: f64, calm: &Calm) -> Timing {
         let track = Track {
             ms,
             delay: 0.0,
@@ -142,7 +138,7 @@ impl MotionSettings {
             bloom_ms: ms,
         };
         if self.reduced {
-            timing.calmed(Direction::Close)
+            timing.calmed(Direction::Close, calm)
         } else {
             timing.at_speed(self.speed)
         }
@@ -169,10 +165,10 @@ impl Timing {
         }
     }
 
-    fn calmed(self, direction: Direction) -> Self {
+    fn calmed(self, direction: Direction, calm: &Calm) -> Self {
         let cap = match direction {
-            Direction::Open => CALM_OPEN_MS,
-            Direction::Close => CALM_CLOSE_MS,
+            Direction::Open => calm.open_ms,
+            Direction::Close => calm.close_ms,
         };
         let track = |track: Track| Track {
             ms: track.ms.min(cap),
@@ -182,11 +178,11 @@ impl Timing {
         let height = track(self.height);
         let (enter_ms, enter_delay) = match direction {
             Direction::Open => {
-                let ms = self.enter_ms.min(CALM_FADE_MS);
+                let ms = self.enter_ms.min(calm.enter_ms);
                 (ms, self.enter_delay.min(height.ms - ms).max(0.0))
             }
             Direction::Close => (
-                self.enter_ms.min(CALM_LEAVE_MS),
+                self.enter_ms.min(calm.leave_ms),
                 self.enter_delay.min(round_half_up(height.ms * 0.6)),
             ),
         };
@@ -196,7 +192,7 @@ impl Timing {
             radius: track(self.radius),
             enter_ms,
             enter_delay,
-            leave_ms: self.leave_ms.min(CALM_LEAVE_MS),
+            leave_ms: self.leave_ms.min(calm.leave_ms),
             bloom_ms: self.bloom_ms.min(height.ms),
         }
     }

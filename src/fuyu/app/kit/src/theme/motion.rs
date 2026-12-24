@@ -2,6 +2,8 @@ use std::time::Duration;
 
 use gpui::{Animation, SpringConfig};
 
+use super::openings::Openings;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Motion {
     pub fast: Duration,
@@ -21,6 +23,7 @@ pub struct Motion {
     pub quiet: Duration,
     pub frame: Duration,
     pub echo: Duration,
+    pub openings: Openings,
 }
 
 impl Motion {
@@ -42,6 +45,7 @@ impl Motion {
         quiet: Duration::from_millis(1000),
         frame: Duration::from_millis(33),
         echo: Duration::from_millis(100),
+        openings: Openings::STANDARD,
     };
 
     pub fn enter(&self) -> Animation {

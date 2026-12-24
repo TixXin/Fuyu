@@ -34,3 +34,13 @@ fn an_update_heading_where_the_slide_ends_lets_it_finish() {
     assert!(!continues_slide(running, 8, (900, 12), false));
     assert!(!continues_slide(None, 7, (900, 12), false));
 }
+
+#[test]
+fn a_slide_ends_when_its_time_is_over_and_no_time_ends_it_at_once() {
+    use std::time::Duration;
+    let whole = Duration::from_millis(400);
+    assert_eq!(slide_progress(Duration::ZERO, whole), 0.0);
+    assert_eq!(slide_progress(whole / 4, whole), 0.25);
+    assert_eq!(slide_progress(whole * 2, whole), 1.0);
+    assert_eq!(slide_progress(Duration::ZERO, Duration::ZERO), 1.0);
+}

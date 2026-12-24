@@ -9,6 +9,7 @@ mod outline;
 mod panel;
 mod popup;
 mod tabs;
+mod timing;
 mod window;
 mod words;
 

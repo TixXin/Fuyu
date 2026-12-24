@@ -6,6 +6,7 @@ mod open;
 mod pages;
 mod popup;
 mod stage;
+mod timing;
 mod tuck;
 
 use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
@@ -27,7 +28,9 @@ use app_shell_core::{
 };
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, Modifiers,
-    ParentElement, Pixels, Point, Role, ScrollDelta, ScrollEvent, SharedString, StatefulInteractiveElement, Styled, TestAppContext, VisualTestContext, Window, accesskit, div, point, px, size,
+    ParentElement, Pixels, Point, Role, ScrollDelta, ScrollEvent, SharedString,
+    StatefulInteractiveElement, Styled, TestAppContext, VisualTestContext, Window, accesskit, div,
+    point, px, size,
 };
 
 use crate::{Deed, Face, Host, Island, Notice, PageEntry, Room, Standing, TrailEntry};

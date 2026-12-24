@@ -1,6 +1,7 @@
 use super::{
     bounce::Bounce,
     curve::{Curve, Dip, EASE_IN_OUT, EASE_OUT, EASE_OUT_EXPO, OVERSHOOT},
+    lengths::{Length, Lengths},
     preset::{Direction, Preset, Timing, Track},
 };
 
@@ -10,6 +11,9 @@ const SNAPPY_DIPS: [Dip; 1] = [dip(0.03, 0.2)];
 
 const UNIFIED_OPEN_OMEGA: f64 = std::f64::consts::TAU / 0.5;
 const UNIFIED_CLOSE_OMEGA: f64 = std::f64::consts::TAU / 0.3;
+const POP_WIDTH_OMEGA: f64 = 19.5;
+const POP_HEIGHT_OMEGA: f64 = 16.5;
+const POP_CLOSE_OMEGA: f64 = 21.5;
 
 const fn dip(depth: f64, length: f64) -> Dip {
     Dip { depth, length }
@@ -19,235 +23,106 @@ const fn spring(damping: f64) -> Curve {
     Curve::Spring { damping }
 }
 
-const fn track(ms: f64, curve: Curve) -> Track {
+const fn landing(reach: f64, dips: &'static [Dip]) -> Curve {
+    Curve::Landing { reach, dips }
+}
+
+fn settling(damping: f64, omega: f64, length: Length) -> Track {
     Track {
-        ms,
-        delay: 0.0,
-        curve,
-    }
-}
-
-const fn delayed(delay: f64, track: Track) -> Track {
-    Track { delay, ..track }
-}
-
-const fn settling(damping: f64, omega: f64, ms: f64) -> Track {
-    track(
-        ms,
-        Curve::Response {
+        ms: length.ms,
+        delay: length.delay,
+        curve: Curve::Response {
             damping,
             omega,
-            seconds: ms / 1000.0,
+            seconds: length.ms / 1000.0,
         },
-    )
-}
-
-const fn build(shape: [Track; 3], enter: (f64, f64), leave_ms: f64, bloom_ms: f64) -> Timing {
-    let [width, height, radius] = shape;
-    Timing {
-        width,
-        height,
-        radius,
-        enter_ms: enter.0,
-        enter_delay: enter.1,
-        leave_ms,
-        bloom_ms,
     }
 }
 
-fn settle_ms(damping: f64, omega: f64, cap: f64) -> f64 {
-    ((620.0 / (damping * omega)).ceil() * 10.0).min(cap)
+fn settled(damping: f64, omega: f64, longest: Length) -> Track {
+    let ms = ((620.0 / (damping * omega)).ceil() * 10.0).min(longest.ms);
+    settling(damping, omega, Length { ms, ..longest })
 }
 
-fn pop(bounce: Bounce, direction: Direction) -> Timing {
+fn pop(bounce: Bounce, direction: Direction, lengths: &Lengths) -> [Track; 3] {
     match direction {
         Direction::Open => {
             let width = bounce.damping(0.6, 0.0);
             let height = bounce.damping(0.66, 0.62);
-            let tall = settling(height, 16.5, settle_ms(height, 16.5, 530.0));
-            build(
-                [
-                    settling(width, 19.5, settle_ms(width, 19.5, 680.0)),
-                    delayed(30.0, tall),
-                    tall,
-                ],
-                (220.0, 20.0),
-                60.0,
-                360.0,
-            )
+            [
+                settled(width, POP_WIDTH_OMEGA, lengths.width),
+                settled(height, POP_HEIGHT_OMEGA, lengths.height),
+                settled(height, POP_HEIGHT_OMEGA, lengths.radius),
+            ]
         }
         Direction::Close => {
-            let damping = bounce.damping(1.0, 0.0);
-            let shell = settling(damping, 21.5, 400.0);
-            let wait = if damping < 1.0 { 260.0 } else { 200.0 };
-            build(
-                [shell, delayed(18.0, shell), shell],
-                (60.0, wait),
-                60.0,
-                300.0,
-            )
+            let damping = pop_close_damping(bounce);
+            [lengths.width, lengths.height, lengths.radius]
+                .map(|length| settling(damping, POP_CLOSE_OMEGA, length))
         }
     }
 }
 
-pub fn timing(preset: Preset, bounce: Bounce, direction: Direction) -> Timing {
+fn pop_close_damping(bounce: Bounce) -> f64 {
+    bounce.damping(1.0, 0.0)
+}
+
+fn rebounds(preset: Preset, bounce: Bounce, direction: Direction) -> bool {
+    preset == Preset::Pop && direction == Direction::Close && pop_close_damping(bounce) < 1.0
+}
+
+fn curves(preset: Preset, direction: Direction) -> [Curve; 3] {
     use Direction::{Close, Open};
-    let all = |ms, curve| [track(ms, curve); 3];
-    let shell = |width, height, radius| [width, height, radius];
     match (preset, direction) {
-        (Preset::Pop, _) => pop(bounce, direction),
-        (Preset::Unified, Open) => {
-            let wide = settling(0.6, UNIFIED_OPEN_OMEGA, 560.0);
-            let tall = settling(0.64, UNIFIED_OPEN_OMEGA, 560.0);
-            build(shell(wide, tall, wide), (300.0, 0.0), 60.0, 360.0)
+        (Preset::Lively, Open) => [spring(0.53), spring(0.75), spring(0.6)],
+        (Preset::Lively, Close) => [spring(0.9), EASE_IN_OUT, EASE_IN_OUT],
+        (Preset::Spring, _) => [OVERSHOOT, EASE_OUT, EASE_OUT],
+        (Preset::Snappy, Open) => [spring(0.7), landing(0.42, &SNAPPY_DIPS), spring(0.75)],
+        (Preset::Snappy, Close) => [spring(0.85), EASE_OUT, EASE_OUT],
+        (Preset::Soft, Open) => [spring(0.8); 3],
+        (Preset::Soft, Close) => [spring(0.85); 3],
+        (Preset::Unfold, Close) => [EASE_OUT, EASE_IN_OUT, EASE_OUT],
+        (Preset::Smooth, _) => [EASE_OUT_EXPO; 3],
+        (Preset::Bouncy, Open) => [spring(0.55), landing(0.5, &OPEN_DIPS), spring(0.5)],
+        (Preset::Bouncy, Close) => [spring(0.64), landing(0.42, &CLOSE_DIPS), spring(0.55)],
+        _ => [EASE_OUT; 3],
+    }
+}
+
+fn tracks(preset: Preset, bounce: Bounce, direction: Direction, lengths: &Lengths) -> [Track; 3] {
+    let shell = [lengths.width, lengths.height, lengths.radius];
+    let unified = |omega, dampings: [f64; 3]| {
+        [0, 1, 2].map(|side| settling(dampings[side], omega, shell[side]))
+    };
+    match (preset, direction) {
+        (Preset::Pop, _) => pop(bounce, direction, lengths),
+        (Preset::Unified, Direction::Open) => unified(UNIFIED_OPEN_OMEGA, [0.6, 0.64, 0.6]),
+        (Preset::Unified, Direction::Close) => unified(UNIFIED_CLOSE_OMEGA, [0.8, 0.9, 0.8]),
+        _ => {
+            let curves = curves(preset, direction);
+            [0, 1, 2].map(|side| Track {
+                ms: shell[side].ms,
+                delay: shell[side].delay,
+                curve: curves[side],
+            })
         }
-        (Preset::Unified, Close) => {
-            let wide = settling(0.8, UNIFIED_CLOSE_OMEGA, 400.0);
-            let tall = settling(0.9, UNIFIED_CLOSE_OMEGA, 400.0);
-            build(shell(wide, tall, wide), (100.0, 200.0), 100.0, 300.0)
-        }
-        (Preset::Lively, Open) => build(
-            shell(
-                track(450.0, spring(0.53)),
-                delayed(30.0, track(480.0, spring(0.75))),
-                track(450.0, spring(0.6)),
-            ),
-            (110.0, 0.0),
-            80.0,
-            360.0,
-        ),
-        (Preset::Lively, Close) => build(
-            shell(
-                track(300.0, spring(0.9)),
-                track(280.0, EASE_IN_OUT),
-                track(280.0, EASE_IN_OUT),
-            ),
-            (120.0, 160.0),
-            120.0,
-            280.0,
-        ),
-        (Preset::Spring, _) => {
-            let shape = shell(
-                track(550.0, OVERSHOOT),
-                track(500.0, EASE_OUT),
-                track(450.0, EASE_OUT),
-            );
-            match direction {
-                Open => build(shape, (250.0, 120.0), 120.0, 440.0),
-                Close => build(shape, (250.0, 220.0), 250.0, 360.0),
-            }
-        }
-        (Preset::Snappy, Open) => build(
-            shell(
-                track(340.0, spring(0.7)),
-                track(
-                    380.0,
-                    Curve::Landing {
-                        reach: 0.42,
-                        dips: &SNAPPY_DIPS,
-                    },
-                ),
-                track(340.0, spring(0.75)),
-            ),
-            (180.0, 60.0),
-            100.0,
-            300.0,
-        ),
-        (Preset::Snappy, Close) => build(
-            shell(
-                track(240.0, spring(0.85)),
-                track(260.0, EASE_OUT),
-                track(240.0, EASE_OUT),
-            ),
-            (100.0, 140.0),
-            100.0,
-            220.0,
-        ),
-        (Preset::Soft, Open) => build(all(480.0, spring(0.8)), (200.0, 140.0), 100.0, 400.0),
-        (Preset::Soft, Close) => build(all(340.0, spring(0.85)), (140.0, 180.0), 140.0, 300.0),
-        (Preset::Unfold, Open) => build(
-            shell(
-                track(300.0, EASE_OUT),
-                delayed(90.0, track(380.0, EASE_OUT)),
-                track(380.0, EASE_OUT),
-            ),
-            (200.0, 170.0),
-            90.0,
-            400.0,
-        ),
-        (Preset::Unfold, Close) => build(
-            shell(
-                delayed(120.0, track(260.0, EASE_OUT)),
-                track(240.0, EASE_IN_OUT),
-                track(260.0, EASE_OUT),
-            ),
-            (140.0, 300.0),
-            140.0,
-            300.0,
-        ),
-        (Preset::Smooth, Open) => build(all(560.0, EASE_OUT_EXPO), (260.0, 160.0), 120.0, 440.0),
-        (Preset::Smooth, Close) => build(
-            shell(
-                track(400.0, EASE_OUT_EXPO),
-                track(380.0, EASE_OUT_EXPO),
-                track(340.0, EASE_OUT_EXPO),
-            ),
-            (120.0, 100.0),
-            120.0,
-            360.0,
-        ),
-        (Preset::Fast, Open) => build(
-            shell(
-                track(280.0, EASE_OUT),
-                track(260.0, EASE_OUT),
-                track(240.0, EASE_OUT),
-            ),
-            (160.0, 40.0),
-            100.0,
-            240.0,
-        ),
-        (Preset::Fast, Close) => build(
-            shell(
-                track(200.0, EASE_OUT),
-                track(200.0, EASE_OUT),
-                track(180.0, EASE_OUT),
-            ),
-            (100.0, 50.0),
-            100.0,
-            200.0,
-        ),
-        (Preset::Bouncy, Open) => build(
-            shell(
-                track(680.0, spring(0.55)),
-                track(
-                    560.0,
-                    Curve::Landing {
-                        reach: 0.5,
-                        dips: &OPEN_DIPS,
-                    },
-                ),
-                track(578.0, spring(0.5)),
-            ),
-            (250.0, 160.0),
-            120.0,
-            440.0,
-        ),
-        (Preset::Bouncy, Close) => build(
-            shell(
-                track(600.0, spring(0.64)),
-                track(
-                    540.0,
-                    Curve::Landing {
-                        reach: 0.42,
-                        dips: &CLOSE_DIPS,
-                    },
-                ),
-                track(510.0, spring(0.55)),
-            ),
-            (200.0, 287.0),
-            200.0,
-            360.0,
-        ),
-        (Preset::Still, _) => build(all(0.0, EASE_OUT), (0.0, 0.0), 0.0, 0.0),
+    }
+}
+
+pub fn timing(preset: Preset, bounce: Bounce, direction: Direction, lengths: &Lengths) -> Timing {
+    let [width, height, radius] = tracks(preset, bounce, direction, lengths);
+    let rebound = if rebounds(preset, bounce, direction) {
+        lengths.rebound_ms
+    } else {
+        0.0
+    };
+    Timing {
+        width,
+        height,
+        radius,
+        enter_ms: lengths.enter.ms,
+        enter_delay: lengths.enter.delay + rebound,
+        leave_ms: lengths.leave_ms,
+        bloom_ms: lengths.bloom_ms,
     }
 }
