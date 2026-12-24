@@ -10,7 +10,7 @@
 
 「允许」只认用户在卡上点的那一下，点哪个按钮就只放行那张卡、那一种答复，一下只放行一个；或者认用户在设置里选中的代答插件。别的情况主程序拒绝，卡片留着。哪个插件接审批由主程序定：清单里写了 `hooks = ["claudeCode"]` 的插件里先装的那个，或者用户在设置里选的；和启动先后无关。轮不到时页面上写明，收不到也答不了；换人时还在等的卡跟着挪过去。
 
-第一版把设计里的 `agent-claude`、`agent-approval`、`agents`、`agent-notices` 做在一个插件里；接第二家代理时再拆。
+设计里的 `agent-claude`、`agent-approval`、`agents`、`agent-notices` 做成一个插件一家代理：Codex 是另一个插件 `agent-codex`，两家共用的部分在 `sdk/libs/agents`。
 
 ## 钩子
 

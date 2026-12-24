@@ -25,13 +25,13 @@ fn find<'a>(sessions: &'a mut Vec<Session>, id: &str, now: u64) -> &'a mut Sessi
     &mut sessions[at]
 }
 
-pub fn apply(sessions: &mut Vec<Session>, body: &Body, now: u64) -> Happened {
+pub fn apply(sessions: &mut Vec<Session>, body: &Body, now: u64, late_results: bool) -> Happened {
     if body.session_id.is_empty() {
         return Happened::Nothing;
     }
     let subagent = body.agent_id.is_some();
     let event = body.hook_event_name.as_str();
-    let late = matches!(event, "SessionEnd" | "PostToolUse" | "PostToolUseFailure" | "PermissionDenied" | "SubagentStop");
+    let late = matches!(event, "SessionEnd" | "Interrupt" | "PostToolUse" | "PostToolUseFailure" | "PermissionDenied" | "SubagentStop");
     if late && !sessions.iter().any(|one| one.id == body.session_id) {
         return Happened::Nothing;
     }
@@ -76,6 +76,13 @@ pub fn apply(sessions: &mut Vec<Session>, body: &Body, now: u64) -> Happened {
         "PreToolUse" => {
             session.status = Status::Working;
             session.detail = detail();
+            Happened::Nothing
+        }
+        "PostToolUse" if late_results && matches!(session.status, Status::Idle | Status::Done | Status::Failed) => Happened::Nothing,
+        "Interrupt" => {
+            if matches!(session.status, Status::Working | Status::Waiting) {
+                session.status = Status::Idle;
+            }
             Happened::Nothing
         }
         "PostToolUse" | "PostToolUseFailure" | "PermissionDenied" | "PreCompact" | "PostCompact" => {

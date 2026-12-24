@@ -35,6 +35,8 @@ pub struct Desk<H> {
     pub(crate) sessions: Vec<Session>,
     wanted: bool,
     config_env: String,
+    kept: Vec<String>,
+    pub(crate) heard: bool,
     #[serde(skip)]
     pub(crate) cards: Vec<Card>,
     #[serde(skip)]
@@ -81,7 +83,7 @@ pub enum Act {
     Checked(Found),
     Refresh,
     Install,
-    Installed(Result<(), String>),
+    Installed(Result<Vec<String>, String>),
     Uninstall,
     Uninstalled(Result<(), String>),
     Decide { id: String, verdict: Verdict },
@@ -150,6 +152,7 @@ impl<H: Harness> Plugin for Desk<H> {
         match act {
             Act::Asked(asked) => {
                 self.taken = false;
+                self.heard = true;
                 self.asked(asked, cx);
             }
             Act::Pending(waiting) => waiting.into_iter().for_each(|asked| self.asked(asked, cx)),
@@ -174,9 +177,12 @@ impl<H: Harness> Plugin for Desk<H> {
             Act::Installed(done) => {
                 self.busy = false;
                 match done {
-                    Ok(()) => {
+                    Ok(taken) => {
                         self.trouble.clear();
                         self.wanted = true;
+                        if !taken.is_empty() {
+                            self.kept = taken;
+                        }
                     }
                     Err(trouble) => self.trouble = cx.tf("hooks.failed", &[("reason", &trouble)]),
                 }
@@ -186,7 +192,10 @@ impl<H: Harness> Plugin for Desk<H> {
             Act::Uninstalled(done) => {
                 self.busy = false;
                 match done {
-                    Ok(()) => self.trouble.clear(),
+                    Ok(()) => {
+                        self.trouble.clear();
+                        self.kept.clear();
+                    }
                     Err(trouble) => self.trouble = cx.tf("hooks.failed", &[("reason", &trouble)]),
                 }
                 self.check(cx);
@@ -243,7 +252,7 @@ impl<H: Harness> Desk<H> {
         }
         self.place.path = self.path(cx);
         let (fs, path, program) = (cx.service::<FsV1>(), self.place.path.clone(), self.place.program.clone());
-        cx.run(H::check(fs, path, program), Act::Checked);
+        cx.run(H::check(fs, cx.service::<RelayV1>(), path, program), Act::Checked);
     }
 
     fn install(&mut self, cx: &mut Cx<Act>) {
@@ -251,6 +260,7 @@ impl<H: Harness> Desk<H> {
             return;
         }
         self.busy = true;
+        self.heard = false;
         let (fs, relay) = (cx.service::<FsV1>(), cx.service::<RelayV1>());
         let work = H::install(fs, relay, self.place.path.clone(), self.place.program.clone());
         cx.run(work, Act::Installed);
@@ -263,7 +273,7 @@ impl<H: Harness> Desk<H> {
         self.busy = true;
         self.wanted = false;
         let fs = cx.service::<FsV1>();
-        let work = H::uninstall(fs, self.place.path.clone(), self.place.program.clone());
+        let work = H::uninstall(fs, self.place.path.clone(), self.place.program.clone(), self.kept.clone());
         cx.run(work, Act::Uninstalled);
     }
 
@@ -271,10 +281,11 @@ impl<H: Harness> Desk<H> {
         if self.card(&asked.id).is_some() {
             return;
         }
-        let Some(card) = Card::read(asked.clone()) else {
+        let Some(mut card) = Card::read(asked.clone()) else {
             self.respond(asked.id, asked.digest, Reply::HandBack, cx);
             return;
         };
+        card.reason = H::SHOWS_REASON;
         let now = cx.now_ms();
         sessions::set(&mut self.sessions, &card.body.session_id, Status::Waiting, now);
         if let Some(session) = self.sessions.iter_mut().find(|one| one.id == card.body.session_id) {
@@ -302,7 +313,11 @@ impl<H: Harness> Desk<H> {
         }
         let Some(body) = Body::read(&told.body) else { return };
         let now = cx.now_ms();
-        let happened = sessions::apply(&mut self.sessions, &body, now);
+        self.heard = true;
+        if H::REWRITES_CONFIG && body.hook_event_name == "SessionStart" {
+            self.check(cx);
+        }
+        let happened = sessions::apply(&mut self.sessions, &body, now, H::LATE_RESULTS);
         self.settle(&body, cx);
         for card in &self.cards {
             sessions::set(&mut self.sessions, &card.body.session_id, Status::Waiting, now);
@@ -324,7 +339,7 @@ impl<H: Harness> Desk<H> {
                         && card.body.tool_name == body.tool_name
                         && (matches!(card.kind, Kind::Question(_) | Kind::Plan) || card.body.tool_input == body.tool_input)
                 }
-                "Stop" | "UserPromptSubmit" | "SessionEnd" => body.agent_id.is_none(),
+                "Stop" | "Interrupt" | "UserPromptSubmit" | "SessionEnd" => body.agent_id.is_none(),
                 "SubagentStop" => body.agent_id.is_some() && card.body.agent_id == body.agent_id,
                 _ => false,
             }

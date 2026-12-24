@@ -24,7 +24,12 @@ impl Harness for ClaudeCode {
         config_file(configured, from_env, home, ".claude", "settings.json")
     }
 
-    fn check(fs: Arc<dyn Fs>, path: String, program: String) -> impl Future<Output = Found> + Movable + 'static {
+    fn check(
+        fs: Arc<dyn Fs>,
+        _relay: Arc<dyn Relay>,
+        path: String,
+        program: String,
+    ) -> impl Future<Output = Found> + Movable + 'static {
         files::check(fs, path, program)
     }
 
@@ -33,11 +38,16 @@ impl Harness for ClaudeCode {
         relay: Arc<dyn Relay>,
         path: String,
         program: String,
-    ) -> impl Future<Output = Result<(), String>> + Movable + 'static {
+    ) -> impl Future<Output = Result<Vec<String>, String>> + Movable + 'static {
         files::install(fs, relay, path, program)
     }
 
-    fn uninstall(fs: Arc<dyn Fs>, path: String, program: String) -> impl Future<Output = Result<(), String>> + Movable + 'static {
+    fn uninstall(
+        fs: Arc<dyn Fs>,
+        path: String,
+        program: String,
+        _kept: Vec<String>,
+    ) -> impl Future<Output = Result<(), String>> + Movable + 'static {
         files::uninstall(fs, path, program)
     }
 }

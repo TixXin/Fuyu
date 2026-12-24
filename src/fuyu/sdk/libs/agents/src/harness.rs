@@ -16,21 +16,40 @@ pub trait Harness: Default + 'static {
     const CONFIG_ENV: &'static str;
     /// The words of the plugin.
     const TEXT: Texts;
+    /// The agent skips hooks until the user trusts them: the page says so until one has called.
+    const TRUST_NOTE: bool = false;
+    /// A tool result can arrive after the turn ended and must not reopen it.
+    const LATE_RESULTS: bool = false;
+    /// A card also shows the reason the agent gives for the request.
+    const SHOWS_REASON: bool = false;
+    /// The agent rewrites the file with the hooks itself: look at it again when a session starts.
+    const REWRITES_CONFIG: bool = false;
 
     /// The file the hooks go into, from the chosen folder, the environment's and the home.
     fn path(configured: &str, from_env: &str, home: &str) -> String;
 
     /// What that file says about the hooks now.
-    fn check(fs: Arc<dyn Fs>, path: String, program: String) -> impl Future<Output = Found> + Movable + 'static;
+    fn check(
+        fs: Arc<dyn Fs>,
+        relay: Arc<dyn Relay>,
+        path: String,
+        program: String,
+    ) -> impl Future<Output = Found> + Movable + 'static;
 
-    /// Writes the hooks.
+    /// Writes the hooks. Returns what it took out that [`Harness::uninstall`] has to give back and
+    /// the undo of `fs/v1` cannot.
     fn install(
         fs: Arc<dyn Fs>,
         relay: Arc<dyn Relay>,
         path: String,
         program: String,
-    ) -> impl Future<Output = Result<(), String>> + Movable + 'static;
+    ) -> impl Future<Output = Result<Vec<String>, String>> + Movable + 'static;
 
-    /// Takes the hooks out again.
-    fn uninstall(fs: Arc<dyn Fs>, path: String, program: String) -> impl Future<Output = Result<(), String>> + Movable + 'static;
+    /// Takes the hooks out again and gives back what [`Harness::install`] returned.
+    fn uninstall(
+        fs: Arc<dyn Fs>,
+        path: String,
+        program: String,
+        kept: Vec<String>,
+    ) -> impl Future<Output = Result<(), String>> + Movable + 'static;
 }

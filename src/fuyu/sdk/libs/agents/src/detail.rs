@@ -102,6 +102,7 @@ pub fn detail(env: &Env, card: &Card) -> (Vec<Node>, bool) {
             head = options(env, &mut room, input);
             room.rows = before;
         }
+        ("apply_patch", Some(patch), _) => nodes.push(code(room.keep(patch, LINES)).language("diff").into()),
         ("Edit", _, Some(path)) => {
             nodes.push(change(&mut room, path, input));
             if input["replace_all"] == true {
@@ -130,6 +131,9 @@ pub fn detail(env: &Env, card: &Card) -> (Vec<Node>, bool) {
                 nodes.push(code(room.keep(&all, LINES)).language("json").into());
             }
         },
+    }
+    if let Some(reason) = field("description").filter(|_| card.reason) {
+        head.push(text(room.keep(reason, LINES)).dim().into());
     }
     if room.rows + head.len() > SCREEN {
         head.insert(0, text(env.tf("card.scroll", &[("count", &room.rows)])).tone(Tone::Warn).bold().into());

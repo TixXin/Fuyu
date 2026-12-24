@@ -19,6 +19,8 @@ pub enum Found {
     Old,
     /// The file cannot be read or understood.
     Broken,
+    /// The file is written in a way the hooks cannot be added to.
+    Refused,
 }
 
 /// `name` in the configuration folder: the chosen one, else the environment's, else `dir` in the home.

@@ -35,7 +35,7 @@ fn cut(words: &str) -> Step {
     Step::CutItems { under: vec!["hooks".to_owned()], words: words.to_owned() }
 }
 
-pub async fn install(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String, program: String) -> Result<(), String> {
+pub async fn install(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String, program: String) -> Result<Vec<String>, String> {
     let commands = commands(&*relay).await?;
     let original = read(&*fs, &path).await?.unwrap_or_default();
     let installed = setup::install(&original, &program, &commands)?;
@@ -44,7 +44,8 @@ pub async fn install(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String, progr
         let item: Value = serde_json::from_str(&one.entry).map_err(|error| error.to_string())?;
         back.push(Step::PutItem { under: vec!["hooks".to_owned(), one.event], item });
     }
-    edit(&*fs, &path, installed.content, back).await
+    edit(&*fs, &path, installed.content, back).await?;
+    Ok(Vec::new())
 }
 
 pub async fn uninstall(fs: Arc<dyn Fs>, path: String, program: String) -> Result<(), String> {

@@ -62,6 +62,7 @@ pub struct Card {
     pub kind: Kind,
     pub feedback: String,
     pub sending: bool,
+    pub reason: bool,
 }
 
 impl Card {
@@ -77,7 +78,7 @@ impl Card {
             "approval" if !question => Kind::Tool,
             _ => return None,
         };
-        Some(Card { asked, body, kind, feedback: String::new(), sending: false })
+        Some(Card { asked, body, kind, feedback: String::new(), sending: false, reason: false })
     }
 
     pub fn pick(&mut self, question: usize, option: usize) -> bool {

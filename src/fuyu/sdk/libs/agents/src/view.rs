@@ -198,10 +198,15 @@ fn setup_view<H: Harness>(desk: &Desk<H>, env: &Env) -> Node {
         Found::Partial => (env.t("hooks.partial"), vec![install("hooks.repair").primary(), uninstall]),
         Found::Old => (env.t("hooks.old"), vec![install("hooks.takeOver").primary().confirm(env.t("hooks.takeOverConfirm"))]),
         Found::Broken => (env.t("hooks.broken"), vec![button(env.t("hooks.again")).on(Act::Refresh)]),
+        Found::Refused => (env.t("hooks.refused"), vec![button(env.t("hooks.again")).on(Act::Refresh)]),
     };
     let mut children: Vec<Node> = vec![text(words).dim().grow().into()];
     children.extend(buttons.into_iter().map(Node::from));
-    row(children).gap(Size::S).wrap().into()
+    let line: Node = row(children).gap(Size::S).wrap().into();
+    if H::TRUST_NOTE && desk.hooks == Found::Ours && !desk.heard {
+        return column([line, text(env.t("hooks.trust")).tone(Tone::Warn).into()]).gap(Size::Xs).into();
+    }
+    line
 }
 
 fn session_row(env: &Env, one: &Session) -> fuyu_plugin::Row {
