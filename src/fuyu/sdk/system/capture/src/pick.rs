@@ -1,0 +1,325 @@
+//! `screen-pick/v1`: let the user pick a part of the frozen screen.
+//!
+//! The main program takes a picture of every display, covers the displays with those pictures
+//! and lets the user drag a rectangle, click a window and draw on it. The plugin only says what
+//! the cover offers and receives the finished picture.
+//!
+//! [`ScreenPick::open`] returns at once. Everything the user then does arrives as a
+//! [`ScreenPickV1::picked`] event that only the plugin which opened the cover receives. After
+//! [`What::Done`] or [`What::Button`] the cover stays until the plugin answers with
+//! [`ScreenPick::finish`] or, for a button, [`ScreenPick::redact`]; until then further button
+//! presses are dropped. `Esc` always closes the cover, also while the plugin has not answered.
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use fuyu_api::{BoxFuture, Caller, Failure, service};
+use serde::{Deserialize, Serialize};
+
+use crate::screen::Rect;
+
+/// The service name.
+pub const SERVICE: &str = "screen-pick/v1";
+
+/// The most buttons one cover can offer.
+pub const MAX_BUTTONS: usize = 8;
+
+/// The most areas one [`Redact`] can cover.
+pub const MAX_REDACTIONS: usize = 512;
+
+/// A drawing tool of the cover.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Tool {
+    /// A rectangle.
+    Rect,
+    /// An ellipse.
+    Ellipse,
+    /// A straight line.
+    Line,
+    /// An arrow.
+    Arrow,
+    /// Freehand.
+    Pen,
+    /// A highlighter.
+    Highlighter,
+    /// Text.
+    Text,
+    /// Pixelation.
+    Mosaic,
+    /// Blur.
+    Blur,
+    /// Darken everything outside a rectangle.
+    Spotlight,
+    /// A magnifying glass.
+    Magnify,
+    /// Numbered circles.
+    Number,
+}
+
+/// How thick a tool draws.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Level {
+    /// Thin.
+    Thin,
+    /// Medium.
+    #[default]
+    Medium,
+    /// Thick.
+    Thick,
+}
+
+/// How rectangles and ellipses are filled.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Fill {
+    /// Outline only.
+    #[default]
+    None,
+    /// A see-through fill.
+    Soft,
+    /// An opaque fill.
+    Solid,
+}
+
+/// What the tools start with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Style {
+    /// The colour as `0xRRGGBB`.
+    pub color: u32,
+    /// The thickness.
+    pub level: Level,
+    /// The fill of shapes.
+    pub fill: Fill,
+    /// Whether text gets a box behind it.
+    pub boxed: bool,
+}
+
+/// A button of the plugin on the cover's toolbar.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Button {
+    /// Comes back in [`What::Button`].
+    pub id: String,
+    /// The name of an icon, as in the plugin's view.
+    pub icon: String,
+    /// What the button is called, already in the user's language.
+    pub name: String,
+    /// A key that presses it, such as `t` or `ctrl-s`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+}
+
+/// What is already selected when the cover opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Chosen {
+    /// A rectangle of the virtual desktop. Ignored if no display holds it.
+    Area(Rect),
+    /// The whole display the pointer is on.
+    PointerDisplay,
+}
+
+/// Cover the screen.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Open {
+    /// Finish as soon as the mouse button is released, without a toolbar.
+    pub quick: bool,
+    /// Only whole windows can be picked.
+    pub windows_only: bool,
+    /// Draw guide lines through the pointer.
+    pub guides: bool,
+    /// Show the list of keys.
+    pub hints: bool,
+    /// The tools of the toolbar.
+    pub tools: Vec<Tool>,
+    /// What the tools start with.
+    pub style: Option<Style>,
+    /// The plugin's buttons, at most [`MAX_BUTTONS`].
+    pub buttons: Vec<Button>,
+    /// What is selected from the start.
+    pub chosen: Option<Chosen>,
+}
+
+/// The cover is on its way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Opened {
+    /// Names this cover in events and answers. Never reused.
+    pub session: u64,
+}
+
+/// The picture the user picked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Shot {
+    /// A PNG with the drawings on it, for `blob/v1`. It belongs to the plugin; release it when
+    /// done.
+    pub blob: u64,
+    /// Where on the virtual desktop it was picked. Its width and height are the picture's.
+    pub area: Rect,
+    /// The display it was picked on, as in `screen/v1`.
+    pub display: String,
+    /// The window it shows, if the rectangle is that window's frame, as in `screen/v1`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<String>,
+}
+
+/// What the user did on the cover.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum What {
+    /// The usual finish: `Enter`, a double click, or the release of a quick pick.
+    Done(Shot),
+    /// One of the plugin's buttons.
+    Button {
+        /// Its [`Button::id`].
+        button: String,
+        /// The picture as it is now.
+        shot: Shot,
+    },
+    /// The colour under the pointer was asked for. The cover stays.
+    Color {
+        /// As `#RRGGBB`.
+        color: String,
+    },
+    /// The list of keys was shown or hidden.
+    Hints {
+        /// Whether it is shown now.
+        shown: bool,
+    },
+    /// The user gave up. The cover is gone.
+    Cancelled,
+    /// No cover could be shown, or the picture could not be kept. The cover is gone unless
+    /// [`What::Failed::open`] says it is still there.
+    Failed {
+        /// Why, for the log.
+        reason: String,
+        /// Whether the user can try again on the same cover.
+        open: bool,
+    },
+}
+
+/// One thing that happened on a cover.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Picked {
+    /// The cover, as in [`Opened::session`].
+    pub session: u64,
+    /// What happened.
+    pub what: What,
+}
+
+/// Pixelate parts of the picture that the latest [`What::Button`] delivered, for instance what
+/// looks like a password. The user sees it and can remove it. The cover stays.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Redact {
+    /// The cover.
+    pub session: u64,
+    /// Rectangles in pixels of that picture, at most [`MAX_REDACTIONS`]. Empty is allowed and
+    /// only says the button press is answered.
+    pub areas: Vec<Rect>,
+}
+
+/// What becomes of the cover.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Then {
+    /// Take it away. No [`What::Cancelled`] follows.
+    Close,
+    /// Keep it for another try.
+    GoOn {
+        /// Said on the cover, already in the user's language. Empty says nothing.
+        notice: String,
+    },
+}
+
+/// The plugin's answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Finish {
+    /// The cover.
+    pub session: u64,
+    /// What becomes of it.
+    pub then: Then,
+}
+
+service! {
+    /// Let the user pick a part of the frozen screen.
+    pub trait ScreenPick as ScreenPickV1 = "screen-pick/v1" {
+        /// Cover the screen. Fails with `busy` while another cover is open.
+        async fn open(Open) -> Opened;
+        /// Pixelate parts of the picked picture.
+        async fn redact(Redact) -> ();
+        /// Close the cover or let the user go on.
+        async fn finish(Finish) -> ();
+        /// What the user does on the cover this plugin opened.
+        event picked -> Picked;
+    }
+}
+
+/// A pick service for plugin tests: it records what the plugin asked for. Events are sent by the
+/// test itself.
+#[derive(Default)]
+pub struct FakeScreenPick {
+    opens: Mutex<Vec<Open>>,
+    redactions: Mutex<Vec<Redact>>,
+    finishes: Mutex<Vec<Finish>>,
+    busy: Mutex<bool>,
+}
+
+impl FakeScreenPick {
+    /// The covers asked for, oldest first. Their sessions count from 1.
+    pub fn opens(&self) -> Vec<Open> {
+        lock(&self.opens).clone()
+    }
+
+    /// The redactions asked for, oldest first.
+    pub fn redactions(&self) -> Vec<Redact> {
+        lock(&self.redactions).clone()
+    }
+
+    /// The answers given, oldest first.
+    pub fn finishes(&self) -> Vec<Finish> {
+        lock(&self.finishes).clone()
+    }
+
+    /// Whether [`ScreenPick::open`] fails with `busy`.
+    pub fn set_busy(&self, busy: bool) {
+        *lock(&self.busy) = busy;
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn done<'a, T: Send + 'a>(result: Result<T, Failure>) -> BoxFuture<'a, Result<T, Failure>> {
+    Box::pin(async move { result })
+}
+
+impl ScreenPick for FakeScreenPick {
+    fn open(&self, _caller: Caller, request: Open) -> BoxFuture<'_, Result<Opened, Failure>> {
+        if *lock(&self.busy) {
+            return done(Err(Failure::new("busy", "the screen is being picked")));
+        }
+        let mut opens = lock(&self.opens);
+        opens.push(request);
+        done(Ok(Opened {
+            session: opens.len() as u64,
+        }))
+    }
+
+    fn redact(&self, _caller: Caller, request: Redact) -> BoxFuture<'_, Result<(), Failure>> {
+        lock(&self.redactions).push(request);
+        done(Ok(()))
+    }
+
+    fn finish(&self, _caller: Caller, request: Finish) -> BoxFuture<'_, Result<(), Failure>> {
+        lock(&self.finishes).push(request);
+        done(Ok(()))
+    }
+}
