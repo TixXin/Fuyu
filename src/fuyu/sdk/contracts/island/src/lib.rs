@@ -33,6 +33,16 @@ pub struct CloseWindow {
     pub window: String,
 }
 
+/// Whether one of your pages is busy.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Hold {
+    /// The id of one of your own pages. Empty is your first page.
+    pub page: String,
+    /// `true` while the page is busy, `false` when it no longer is.
+    pub held: bool,
+}
+
 service! {
     /// Open and fold the island, and the other windows of the main program a plugin may ask for.
     pub trait Island as IslandV1 = "island/v1" {
@@ -48,6 +58,11 @@ service! {
         /// Close a pop-up of your own. Closing one that is not open does nothing; `not-found` when
         /// you have no such window.
         async fn close_window(CloseWindow) -> ();
+        /// Say that a page of your own is busy, such as with a text half written: while it shows,
+        /// the island does not fold when the pointer leaves or another program is used, and the
+        /// user gets a button to fold it. Say `held: false` when the work is done; it also ends
+        /// when your plugin stops. `not-found` when you are off or have no such page.
+        async fn hold(Hold) -> ();
     }
 }
 
@@ -60,6 +75,7 @@ struct Asked {
     pages: Vec<Option<String>>,
     settings: Vec<String>,
     closed: Vec<String>,
+    held: Vec<Hold>,
 }
 
 impl FakeIsland {
@@ -76,6 +92,11 @@ impl FakeIsland {
     /// The windows asked to be closed, in order.
     pub fn closed(&self) -> Vec<String> {
         self.lock().closed.clone()
+    }
+
+    /// What was said about busy pages, in order.
+    pub fn held(&self) -> Vec<Hold> {
+        self.lock().held.clone()
     }
 
     fn lock(&self) -> MutexGuard<'_, Asked> {
@@ -101,6 +122,11 @@ impl Island for FakeIsland {
 
     fn close_window(&self, _caller: Caller, request: CloseWindow) -> BoxFuture<'_, Result<(), Failure>> {
         self.lock().closed.push(request.window);
+        Box::pin(std::future::ready(Ok(())))
+    }
+
+    fn hold(&self, _caller: Caller, request: Hold) -> BoxFuture<'_, Result<(), Failure>> {
+        self.lock().held.push(request);
         Box::pin(std::future::ready(Ok(())))
     }
 }

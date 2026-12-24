@@ -88,6 +88,27 @@ impl Shared {
         self.packages().join(name)
     }
 
+    pub fn read_again(&self, id: &Arc<str>) -> Result<(), String> {
+        let folder = {
+            let book = lock(&self.book);
+            let unread = !book.packages.contains_key(id);
+            let entry = book.roster.plugins.get(&**id).filter(|_| unread);
+            entry.map(|entry| self.folder_of(&entry.folder))
+        };
+        let Some(folder) = folder else {
+            return Ok(());
+        };
+        let package = Package::read(&folder)?;
+        if package.id != *id {
+            return Err(format!("its folder holds {}", package.id));
+        }
+        lock(&self.book)
+            .packages
+            .insert(Arc::clone(id), Arc::new(package));
+        self.tell(News::Plugins);
+        Ok(())
+    }
+
     pub fn wake(&self, id: &Arc<str>) {
         let package = lock(&self.book).packages.get(id).cloned();
         let (Some(package), Some(unit)) = (package, self.unit(id)) else {

@@ -41,7 +41,7 @@ impl Kernel {
         Some((Arc::clone(&package.id), Arc::clone(&package.manifest)))
     }
 
-    pub fn open_page(&self, plugin: &str, page: &str, by_user: bool) -> Result<(), Failure> {
+    fn page_of(&self, plugin: &str, page: &str) -> Result<(Arc<str>, String), Failure> {
         let (plugin, manifest) = self
             .manifest_of(plugin)
             .ok_or_else(|| missing(format!("{plugin} is not there or is off")))?;
@@ -52,11 +52,22 @@ impl Kernel {
         let page = pages
             .find(|point| page.is_empty() || point.id == page)
             .ok_or_else(|| missing(format!("{plugin} has no page {page}")))?;
+        Ok((plugin, page.id.clone()))
+    }
+
+    pub fn open_page(&self, plugin: &str, page: &str, by_user: bool) -> Result<(), Failure> {
+        let (plugin, page) = self.page_of(plugin, page)?;
         self.0.tell(News::Open {
             plugin,
-            page: page.id.clone(),
+            page,
             by_user,
         });
+        Ok(())
+    }
+
+    pub fn hold_page(&self, plugin: &str, page: &str, held: bool) -> Result<(), Failure> {
+        let (plugin, page) = self.page_of(plugin, page)?;
+        self.0.tell(News::Hold { plugin, page, held });
         Ok(())
     }
 

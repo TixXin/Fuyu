@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use app_kernel::{Kernel, KernelRef, Listed, Plugin as Installed, Status};
 use app_system_base::flow::PerPlugin;
-use fuyu_contracts_island::{CloseWindow, Island, IslandV1, Open, Settings};
+use fuyu_contracts_island::{CloseWindow, Hold, Island, IslandV1, Open, Settings};
 use fuyu_contracts_plugins::commands::{Command, Commands, CommandsV1, Plugin, Run};
 use fuyu_system_base::{BoxFuture, Caller, Failure};
 
@@ -126,6 +126,13 @@ impl Island for Desk {
             self.kernel()?.close_window(plugin, &shut.window)
         })
     }
+
+    fn hold(&self, caller: Caller, said: Hold) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let plugin = caller.plugin().unwrap_or_default();
+            self.kernel()?.hold_page(plugin, &said.page, said.held)
+        })
+    }
 }
 
 pub fn plugins(kernel: &Kernel) -> Result<(), String> {
@@ -198,6 +205,7 @@ commands = [{ id = "go", title = { zh = "走", en = "Go" }, key = "Alt+Q" }]
                     News::Fold => "fold".to_owned(),
                     News::Settings { plugin } => format!("settings {plugin}"),
                     News::CloseWindow { plugin, window } => format!("close {plugin}/{window}"),
+                    News::Hold { plugin, page, held } => format!("hold {plugin}/{page} {held}"),
                     _ => return,
                 };
                 hears.lock().unwrap().push(line);
@@ -247,8 +255,12 @@ commands = [{ id = "go", title = { zh = "走", en = "Go" }, key = "Alt+Q" }]
         island.settings(another, of("@a/one")).await.unwrap();
         let shut = |window: &str| CloseWindow { window: window.into() };
         island.close_window(itself.clone(), shut("pop")).await.unwrap();
-        assert!(island.close_window(itself, shut("main")).await.unwrap_err().is(Failure::NOT_FOUND));
-        assert_eq!(*news.lock().unwrap(), ["@a/one/main", "fold", "settings @a/one", "settings @a/one", "close @a/one/pop"]);
+        assert!(island.close_window(itself.clone(), shut("main")).await.unwrap_err().is(Failure::NOT_FOUND));
+        let busy = |page: &str, held: bool| Hold { page: page.into(), held };
+        island.hold(itself.clone(), busy("", true)).await.unwrap();
+        island.hold(itself.clone(), busy("main", false)).await.unwrap();
+        assert!(island.hold(itself, busy("side", true)).await.unwrap_err().is(Failure::NOT_FOUND));
+        assert_eq!(*news.lock().unwrap(), ["@a/one/main", "fold", "settings @a/one", "settings @a/one", "close @a/one/pop", "hold @a/one/main true", "hold @a/one/main false"]);
 
         kernel.turn_off("@a/one", Why::User).await.unwrap();
         assert!(commands.list(nobody(), ()).await.unwrap().is_empty());

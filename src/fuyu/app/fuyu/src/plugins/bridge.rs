@@ -87,6 +87,7 @@ pub struct Bridge {
     pub(super) settings: RefCell<Option<Entity<SettingsPage>>>,
     pub(super) data: RefCell<Option<PathBuf>>,
     pub(super) chinese: bool,
+    pub(super) held: RefCell<HashSet<At>>,
 }
 
 impl Bridge {
@@ -107,6 +108,7 @@ impl Bridge {
             settings: RefCell::default(),
             data: RefCell::default(),
             chinese,
+            held: RefCell::default(),
         };
         (Rc::new(bridge), Teller(inbox))
     }
@@ -219,7 +221,7 @@ impl Host for Bridge {
                 let (action, seal) = convert::unpacked(action);
                 self.act(&At::new(&plugin, Point::Banner, &id), action, seal);
             }
-            Deed::Retry { plugin } => log::info!("plugins: retrying {plugin} is not wired yet"),
+            Deed::Retry { plugin } => self.retry(plugin.to_string(), cx),
             Deed::BannerClosed { plugin, id, why } => {
                 self.mark_read(At::new(&plugin, Point::Banner, &id), false, cx);
                 if let Some(kernel) = self.kernel() {

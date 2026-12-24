@@ -21,6 +21,11 @@ pub enum News {
         plugin: Arc<str>,
         window: String,
     },
+    Hold {
+        plugin: Arc<str>,
+        page: String,
+        held: bool,
+    },
     Status {
         plugin: Arc<str>,
         status: Status,

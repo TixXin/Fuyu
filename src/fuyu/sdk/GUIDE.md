@@ -731,6 +731,8 @@ fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
 
 同一个服务还能：`settings(Settings { plugin })` 打开设置窗口、停在某个插件那一页，空串是你自己，别的插件填编号（比如要用户先去配好 `@fuyu/ai-services`）；只有用户动过手引出来的才开，否则失败；`close_window(CloseWindow { window })` 关掉自己的弹窗（`plugin-window/v1` 的 id，比如用户在里面点了“复制”之后）。测试用 `settings_asked()`（按顺序的插件编号）、`closed()` 看。
 
+页里有事没做完（比如字写到一半）就 `hold(Hold { page, held: true })`：停在这一页时鼠标移开、切去别的程序，岛都不收，页头出一个「收起」给用户自己收；做完 `held: false`，插件停了也自动解除。`page` 填自己的页 id，空串是第一页。测试用 `held()` 看。
+
 别的插件有哪些命令，问 `commands/v1`（包 `fuyu-contracts-plugins`）：`list(())` 是所有开着的插件的命令，`plugins(())` 是装着的插件，`run(Run { plugin, id })` 等于按了它的快捷键，变了来 `changed`。测试用 `FakeCommands`。
 
 ### 只在某些程序里生效

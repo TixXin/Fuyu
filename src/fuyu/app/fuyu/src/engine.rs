@@ -146,7 +146,7 @@ fn write_down(news: &News) {
     match news {
         News::Status { plugin, status: Status::Broken { why } } => log::warn!("{plugin} is broken: {why}"),
         News::Status { plugin, status } => log::info!("{plugin}: {status:?}"),
-        News::Plugins | News::Commands | News::Open { .. } | News::Fold | News::Settings { .. } | News::CloseWindow { .. } | News::Trouble { .. } | News::Changed { .. } | News::Placed { .. } | News::Edit { .. } | News::Log { .. } => {}
+        News::Plugins | News::Commands | News::Open { .. } | News::Fold | News::Settings { .. } | News::CloseWindow { .. } | News::Hold { .. } | News::Trouble { .. } | News::Changed { .. } | News::Placed { .. } | News::Edit { .. } | News::Log { .. } => {}
     }
 }
 

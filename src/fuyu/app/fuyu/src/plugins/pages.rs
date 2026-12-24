@@ -3,7 +3,6 @@ use std::sync::Arc;
 use app_kernel::{Kernel, News, Plugin, Status};
 use app_kit::{Lang, icon::IconSource};
 use app_render::Event;
-use app_shell_core::open::session::OpenedBy;
 use app_shell_settings::{PAGE, SettingsPage, page_entry};
 use app_shell_ui::{Island, PageEntry, Standing};
 use fuyu_api::{Frame, Point};
@@ -89,6 +88,7 @@ impl Bridge {
                     self.in_window(&at, window, cx, |window, cx| _ = view.update(cx, |page, cx| page.edit(&key, edit, window, cx)));
                 }
             }
+            News::Hold { plugin, page, held } => self.hold(At::new(&plugin, Point::IslandPage, &page), held, island, cx),
             News::Plugins => {
                 self.book(island, cx);
                 self.settings_seen(true, window, cx);
@@ -100,12 +100,12 @@ impl Bridge {
                     self.popups_gone(&plugin, cx);
                     island.plugin_stopped(&plugin, window, cx);
                 }
+                if !matches!(status, Status::Running) {
+                    self.release(&plugin, island, cx);
+                }
                 self.book(island, cx);
             }
-            News::Open { plugin, page, by_user } => {
-                let by = if by_user { OpenedBy::Shortcut } else { OpenedBy::Plugin };
-                island.open_at(Some(&convert::key(&plugin, &page)), by, window, cx);
-            }
+            News::Open { plugin, page, by_user } => self.open(&plugin, &page, by_user, island, window, cx),
             News::Fold => island.fold(window, cx),
             News::CloseWindow { plugin, window: id } => self.close_popup(&plugin, &id, cx),
             News::Settings { .. } => {}

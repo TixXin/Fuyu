@@ -1,0 +1,236 @@
+use std::{
+    rc::Rc,
+    time::{Duration, Instant},
+};
+
+use app_kernel::{News, Status, Why};
+use app_kit::{Spec, Theme, install};
+use app_shell_core::{
+    arbiter::desk::{Desk, Wishes},
+    open::session::OpenedBy,
+    settings::IslandSettings,
+};
+use app_shell_ui::{Deed, Host, Island, Room};
+use fuyu_api::{Inbound, Point};
+use gpui::{TestAppContext, VisualTestContext, WindowHandle, px, size};
+use serde_json::json;
+
+use crate::{fake, plugins};
+
+struct Rig {
+    runtime: tokio::runtime::Runtime,
+    world: fake::World,
+    bridge: Rc<plugins::Bridge>,
+    teller: plugins::Teller,
+    island: WindowHandle<Island>,
+    window: VisualTestContext,
+}
+
+fn drawing() -> fake::Act {
+    Box::new(|message, out| {
+        match message {
+            Inbound::Start(start) => out.done(start.id, json!({ "serves": [] })),
+            Inbound::Stop { id } => out.done(*id, json!(null)),
+            Inbound::Render { id, surface, frame } => {
+                let said = format!("drawn:{}:{}", surface.id, frame.height);
+                let tree: fuyu_view::Node = if surface.point == Point::Header { fuyu_view::button(said).on("Pressed").into() } else { fuyu_view::text(said).into() };
+                out.done(*id, serde_json::to_value(tree).expect("a tree"));
+            }
+            _ => {}
+        }
+        Ok(())
+    })
+}
+
+fn point(kind: &str, id: &str, more: &str) -> String {
+    format!(r#"{{ kind = "{kind}", id = "{id}", title = {{ zh = "{id}", en = "{id}" }}{more} }}"#)
+}
+
+impl Rig {
+    fn new(cx: &mut TestAppContext, plugins_of: &[(&str, &[String])]) -> Self {
+        cx.executor().allow_parking();
+        let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("a runtime");
+        let world = {
+            let _inside = runtime.enter();
+            fake::World::new()
+        };
+        world.fakes.script("drawing", drawing);
+        for (id, points) in plugins_of {
+            runtime.block_on(world.install(id, "drawing", &format!("points = [{}]", points.join(", "))));
+        }
+        cx.update(|cx| install(Theme::new(&Spec::default()), cx));
+        let (bridge, teller): (_, plugins::Teller) = plugins::Bridge::new(true);
+        let host = bridge.clone();
+        let island = cx.add_window(move |_, _| Island::new(host, IslandSettings::default(), Desk::new(Wishes::default(), []), Room { width: 1000.0, height: 700.0 }));
+        cx.update(|cx| bridge.feed(island, cx));
+        let mut window = VisualTestContext::from_window(island.into(), cx);
+        window.simulate_resize(size(px(1000.0), px(700.0)));
+        window.simulate_accessibility_activation();
+        Self { runtime, world, bridge, teller, island, window }
+    }
+
+    fn ready(&self, cx: &mut TestAppContext) {
+        self.teller.ready(self.world.kernel.clone());
+        cx.run_until_parked();
+    }
+
+    fn frame(&mut self, cx: &mut TestAppContext) -> String {
+        for news in fake::lock(&self.world.news).drain(..) {
+            self.teller.news(news);
+        }
+        cx.run_until_parked();
+        self.window.executor().advance_clock(Duration::from_millis(16));
+        self.window.update(|window, _| window.refresh());
+        self.window.run_until_parked();
+        self.window.update(|window, _| window.last_a11y_tree_update().map(|tree| format!("{:?}", tree.nodes)).unwrap_or_default())
+    }
+
+    fn see(&mut self, cx: &mut TestAppContext, what: &str, ready: impl Fn(&str, &fake::World) -> bool) -> String {
+        let began = Instant::now();
+        loop {
+            let frame = self.frame(cx);
+            if ready(&frame, &self.world) {
+                return frame;
+            }
+            assert!(began.elapsed() < Duration::from_secs(20), "{what} did not happen: {frame}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn open(&self, cx: &mut TestAppContext, page: &str) {
+        self.island.update(cx, |island, window, cx| island.open_at(Some(page), OpenedBy::Click, window, cx)).expect("the island window is there");
+    }
+
+    fn fold(&self, cx: &mut TestAppContext) {
+        self.island.update(cx, |island, window, cx| island.fold(window, cx)).expect("the island window is there");
+    }
+
+    fn is_open(&self, cx: &mut TestAppContext) -> bool {
+        self.island.update(cx, |island, _, _| island.is_open()).expect("the island window is there")
+    }
+
+    fn told(&self, cx: &mut TestAppContext, news: News) {
+        self.teller.news(news);
+        cx.run_until_parked();
+    }
+
+    fn press(&mut self, cx: &mut TestAppContext, label: &str) {
+        for _ in 0..60 {
+            self.frame(cx);
+        }
+        let (x, y) = self.window.update(|window, _| {
+            let scale = f64::from(window.scale_factor());
+            let tree = window.last_a11y_tree_update().expect("a tree of what is drawn");
+            let bounds = tree.nodes.iter().find(|(_, node)| node.label() == Some(label)).and_then(|(_, node)| node.bounds()).expect("drawn");
+            (((bounds.x0 + bounds.x1) / 2.0 / scale) as f32, ((bounds.y0 + bounds.y1) / 2.0 / scale) as f32)
+        });
+        self.window.simulate_click(gpui::point(px(x), px(y)), gpui::Modifiers::default());
+        self.window.run_until_parked();
+    }
+
+    fn close(mut self, cx: &mut TestAppContext) {
+        self.window.update(|window, _| window.remove_window());
+        cx.run_until_parked();
+        self.runtime.block_on(self.world.kernel.close());
+    }
+}
+
+#[gpui::test]
+fn a_header_of_a_plugin_shows_on_the_pages_it_names_and_goes_with_the_plugin(cx: &mut TestAppContext) {
+    let agents = [point("island.page/v2", "main", "")];
+    let awake = [point("island.header/v2", "button", r#", pages = ["agents"]"#), point("island.page/v2", "own", "")];
+    let always = [point("island.header/v2", "always", "")];
+    let lost = [point("island.header/v2", "lost", r#", pages = ["nobody"]"#)];
+    let mut rig = Rig::new(cx, &[("@a/agents", &agents), ("@a/awake", &awake), ("@a/always", &always), ("@a/lost", &lost)]);
+    rig.ready(cx);
+    let told = |world: &fake::World, plugin: &str, id: &str, visible: bool| world.heard(plugin, &format!(r#""id":"{id}"}},"visible":{visible}"#));
+    let button = |world: &fake::World, visible: bool| told(world, "@a/awake", "button", visible);
+    let always = |world: &fake::World, visible: bool| told(world, "@a/always", "always", visible);
+
+    rig.open(cx, "@a/awake#own");
+    rig.see(cx, "the button for every page", |frame, _| frame.contains("drawn:always:34") && frame.contains("drawn:own"));
+    assert_eq!((always(&rig.world, true), button(&rig.world, true), told(&rig.world, "@a/lost", "lost", true)), (1, 0, 0));
+
+    rig.open(cx, "@a/agents#main");
+    let frame = rig.see(cx, "the button of the named page", |frame, _| frame.contains("drawn:button:34") && frame.contains("drawn:always:34"));
+    assert!(!frame.contains("drawn:lost"));
+    assert_eq!((button(&rig.world, true), button(&rig.world, false)), (1, 0));
+    rig.press(cx, "drawn:button:34");
+    rig.see(cx, "the press reaching the plugin", |_, world| world.heard("@a/awake", "Pressed") == 1);
+
+    rig.open(cx, "@a/awake#own");
+    rig.see(cx, "the named button leaving", |frame, world| !frame.contains("drawn:button") && button(world, false) == 1);
+
+    rig.fold(cx);
+    rig.see(cx, "nothing seen while folded", |_, world| always(world, false) == 1);
+
+    rig.open(cx, "@a/agents#main");
+    rig.see(cx, "both buttons again", |frame, _| frame.contains("drawn:button:34") && frame.contains("drawn:always:34"));
+    rig.runtime.block_on(rig.world.kernel.turn_off("@a/awake", Why::User)).expect("turned off");
+    rig.see(cx, "the button going with its plugin", |frame, _| !frame.contains("drawn:button") && frame.contains("drawn:always") && frame.contains("drawn:main"));
+    rig.close(cx);
+}
+
+#[gpui::test]
+fn a_plugin_that_opens_the_island_by_itself_is_counted_and_the_user_is_not(cx: &mut TestAppContext) {
+    let page = [point("island.page/v2", "main", "")];
+    let rig = Rig::new(cx, &[("@a/one", &page)]);
+    rig.ready(cx);
+    let asks = |by_user: bool| News::Open { plugin: "@a/one".into(), page: "main".into(), by_user };
+    let opened = (0..8)
+        .filter(|_| {
+            rig.told(cx, asks(false));
+            let open = rig.is_open(cx);
+            rig.fold(cx);
+            open
+        })
+        .count();
+    assert!((1..8).contains(&opened), "it opened {opened} times of 8");
+    rig.told(cx, asks(true));
+    assert!(rig.is_open(cx));
+    rig.close(cx);
+}
+
+#[gpui::test]
+fn a_busy_page_gets_a_fold_button_until_it_is_done_or_its_plugin_stops(cx: &mut TestAppContext) {
+    let page = [point("island.page/v2", "main", "")];
+    let mut rig = Rig::new(cx, &[("@a/one", &page)]);
+    rig.ready(cx);
+    let hold = |held: bool| News::Hold { plugin: "@a/one".into(), page: "main".into(), held };
+    let fold = r#"label: "收起""#;
+    rig.open(cx, "@a/one#main");
+    rig.see(cx, "the page", |frame, world| frame.contains("drawn:main") && world.kernel.status("@a/one") == Some(Status::Running));
+    rig.told(cx, hold(true));
+    rig.see(cx, "the fold button", |frame, _| frame.contains(fold));
+    rig.told(cx, hold(false));
+    rig.see(cx, "the fold button leaving", |frame, _| !frame.contains(fold));
+    rig.told(cx, hold(true));
+    rig.see(cx, "the fold button again", |frame, _| frame.contains(fold));
+    rig.told(cx, News::Status { plugin: "@a/one".into(), status: Status::Idle });
+    rig.see(cx, "a plugin that stopped letting go", |frame, _| !frame.contains(fold) && frame.contains("drawn:main"));
+    rig.close(cx);
+}
+
+#[gpui::test]
+fn trying_again_reads_a_plugin_that_could_not_be_read(cx: &mut TestAppContext) {
+    let page = [point("island.page/v2", "main", "")];
+    let mut rig = Rig::new(cx, &[("@a/one", &page)]);
+    let folder = rig.world.kernel.plugins()[0].folder.clone();
+    let manifest = std::fs::read(folder.join("plugin.toml")).expect("a manifest");
+    std::fs::write(folder.join("plugin.toml"), "not a manifest").expect("written");
+    let Rig { runtime, world, bridge, teller, island, window } = rig;
+    let world = runtime.block_on(world.again());
+    rig = Rig { runtime, world, bridge, teller, island, window };
+    assert!(matches!(rig.world.kernel.status("@a/one"), Some(Status::Broken { .. })));
+    rig.ready(cx);
+    std::fs::write(folder.join("plugin.toml"), manifest).expect("written back");
+    let tab = r#"label: "main""#;
+    rig.open(cx, "@a/one#main");
+    let frame = rig.see(cx, "the island without the page", |frame, _| frame.contains(r#"label: "页面""#));
+    assert!(!frame.contains(tab));
+    cx.update(|cx| rig.bridge.told(Deed::Retry { plugin: "@a/one".into() }, cx));
+    rig.see(cx, "the plugin running again with its page", |frame, world| frame.contains(tab) && world.kernel.status("@a/one") == Some(Status::Running));
+    rig.open(cx, "@a/one#main");
+    rig.see(cx, "its page", |frame, _| frame.contains("drawn:main"));
+    rig.close(cx);
+}
