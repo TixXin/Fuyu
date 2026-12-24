@@ -72,3 +72,12 @@ fn a_field_with_a_default_can_be_put_back(cx: &mut TestAppContext) {
     cx.press(Role::Button, "恢复默认 分钟");
     assert_eq!(told.take(), [json!({ "action": "\"changed\"", "row": "length", "value": 25.0 })]);
 }
+
+#[gpui::test]
+fn a_bound_slider_in_a_form_can_be_put_back_too(cx: &mut TestAppContext) {
+    let volume = Control::Slider { value: 20.0, min: 0.0, max: 100.0, step: 10.0, bind: "volume/output".into() };
+    let rows = vec![Field::new("volume", "音量", volume).with_default(50)];
+    let (_, told, cx) = show(cx, column([form([Section { rows, ..Section::default() }]).on("changed")]));
+    cx.press(Role::Button, "恢复默认 音量");
+    assert!(told.take().contains(&json!({ "action": "\"changed\"", "row": "volume", "value": 50.0 })));
+}

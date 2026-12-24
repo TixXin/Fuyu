@@ -8,7 +8,7 @@ use gpui::{AnyElement, App, IntoElement, SharedString, Window, div};
 
 use crate::at::At;
 
-pub(crate) use control::{button, slider_of};
+pub(crate) use control::button;
 pub(crate) use id::{button_names, names};
 
 fn blank() -> AnyElement {

@@ -88,3 +88,17 @@ fn a_list_is_read_out_by_its_name(cx: &mut TestAppContext) {
     cx.redraw();
     cx.need(Role::List, "复制记录");
 }
+
+#[gpui::test]
+fn a_shortcut_on_a_row_button_is_not_bound(cx: &mut TestAppContext) {
+    let mut page_button = button("刷新").on("refresh");
+    page_button.shortcut = "Ctrl+R".into();
+    let mut row_button = button("删掉").on("remove");
+    row_button.shortcut = "Ctrl+D".into();
+    let row = row_item("a", "第一条").button(row_button);
+    let (_, told, cx) = show(cx, column([Node::from(page_button), fuyu_view::List::of("history", [row]).into()]));
+    cx.keys("ctrl-d");
+    assert!(told.take().is_empty());
+    cx.keys("ctrl-r");
+    assert_eq!(told.take(), [json!({ "action": "\"refresh\"" })]);
+}

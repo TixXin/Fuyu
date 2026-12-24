@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use app_kit::{
-    Lang, Theme, button::{Button, ButtonStyle}, choice::Choice, select::Select, slider::Slider, tabs::{Tab, Tabs}, toggle::Toggle,
+    Theme, Word, button::{Button, ButtonStyle}, choice::Choice, select::Select, slider::Slider, tabs::{Tab, Tabs}, toggle::Toggle,
 };
 use fuyu_view as view;
 use gpui::{AnyElement, App, IntoElement, SharedString};
@@ -25,8 +25,10 @@ pub(crate) fn button(made: &view::Button, id: SharedString, at: &At) -> Button {
     .size(convert::size(made.size))
     .busy(made.busy)
     .disabled(made.disabled)
-    .shortcut(made.shortcut.clone())
     .delay(Duration::from_millis(u64::from(made.delay_ms)));
+    if at.row.is_none() {
+        button = button.shortcut(made.shortcut.clone());
+    }
     if !made.confirm.is_empty() {
         button = button.confirm(made.confirm.clone());
     }
@@ -70,7 +72,7 @@ pub(super) fn select(made: &view::Select, id: SharedString, at: &At) -> AnyEleme
         .into_any_element()
 }
 
-pub(crate) fn slider_of(slider: Slider, channel: &str, live: bool, at: &At, tell: impl Fn(f64) + Clone + 'static) -> Slider {
+fn slider_of(slider: Slider, channel: &str, live: bool, at: &At, tell: impl Fn(f64) + Clone + 'static) -> Slider {
     let mut slider = slider;
     if let Some(bound) = at.live(channel) {
         slider = slider.bound(bound);
@@ -103,10 +105,7 @@ fn tabs_name(name: &str, cx: &App) -> SharedString {
     if !name.is_empty() {
         return name.to_owned().into();
     }
-    match Theme::of(cx).lang {
-        Lang::Zh => "标签页".into(),
-        Lang::En => "Tabs".into(),
-    }
+    Word::Tabs.text(Theme::of(cx).lang).into()
 }
 
 pub(super) fn tabs(made: &view::Tabs, id: SharedString, at: &At, cx: &App) -> AnyElement {

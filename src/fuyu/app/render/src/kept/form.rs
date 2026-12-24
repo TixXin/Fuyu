@@ -1,11 +1,11 @@
-use std::{mem::discriminant, rc::Rc};
+use std::{collections::HashMap, mem::discriminant};
 
-use app_kit::{Tone, form::{Control, Field, Form, FormEvent, FormSpec, Section, Value}, input::Limits, slider::Slider};
+use app_kit::{Live, Tone, form::{Control, Field, Form, FormEvent, FormMoved, FormSpec, Section, Value}, input::Limits};
 use fuyu_view as view;
-use gpui::{AppContext, Context, Entity, IntoElement, SharedString, Subscription, Window};
+use gpui::{AppContext, Context, Entity, SharedString, Subscription, Window};
 use serde_json::Value as Json;
 
-use crate::{at::At, convert, draw, page::Page};
+use crate::{at::At, convert, page::Page};
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(crate) struct FormKey {
@@ -18,28 +18,33 @@ pub(crate) struct FormKept {
     entity: Entity<Form>,
     on: view::Action,
     at: At,
-    _heard: Subscription,
+    drives: HashMap<SharedString, String>,
+    _heard: [Subscription; 2],
+}
+
+fn drives(made: &view::Form) -> HashMap<SharedString, String> {
+    let fields = made.sections.iter().flat_map(|section| &section.rows);
+    fields
+        .filter_map(|field| match &field.control {
+            view::Control::Slider { bind, .. } if !bind.is_empty() => Some((SharedString::from(field.key.clone()), bind.clone())),
+            _ => None,
+        })
+        .collect()
 }
 
 fn shared(items: &[String]) -> Vec<SharedString> {
     items.iter().cloned().map(SharedString::from).collect()
 }
 
-fn control(field: &view::Field, on: &view::Action, at: &At) -> Control {
+type Lives = HashMap<String, Entity<Live>>;
+
+fn control(field: &view::Field, at: &At, lives: &Lives) -> Control {
     match &field.control {
         view::Control::Toggle(value) => Control::Toggle(*value),
         view::Control::Number { value, min, max, step } => Control::Number { value: *value, limits: Limits { min: *min, max: *max, step: *step } },
-        view::Control::Slider { value, min, max, step, bind } if bind.is_empty() => {
-            Control::Slider { value: *value, limits: Limits { min: *min, max: *max, step: *step }, unit: SharedString::default(), bound: None }
-        }
         view::Control::Slider { value, min, max, step, bind } => {
-            let (value, min, max, step, channel) = (*value, *min, *max, *step, bind.clone());
-            let (at, on, row, name) = (at.clone(), on.clone(), field.key.clone(), SharedString::from(field.title.clone()));
-            Control::Custom(Rc::new(move |_, _| {
-                let slider = Slider::new("control", name.clone(), min, max, value).step(step).reading(true).wheel(false);
-                let (from, on, row) = (at.clone(), on.clone(), row.clone());
-                draw::slider_of(slider, &channel, false, &at, move |value| from.tell(&on, None, Some(row.clone()), Some(Json::from(value)))).into_any_element()
-            }))
+            let limits = Limits { min: *min, max: *max, step: *step };
+            Control::Slider { value: *value, limits, unit: SharedString::default(), bound: lives.get(bind).cloned() }
         }
         view::Control::Choice { options, value } => Control::Choice { options: convert::options(options, at), value: value.clone().into(), cards: false },
         view::Control::Multi { options, values } => Control::Multi { options: convert::options(options, at), values: shared(values) },
@@ -61,18 +66,18 @@ fn value(json: &Json) -> Option<Value> {
     })
 }
 
-fn field(made: &view::Field, on: &view::Action, at: &At) -> Field {
-    let control = control(made, on, at);
+fn field(made: &view::Field, at: &At, lives: &Lives) -> Field {
+    let control = control(made, at, lives);
     let shape = control.value();
     let default = made.default.as_ref().and_then(value).filter(|default| shape.is_some_and(|shape| discriminant(&shape) == discriminant(default)));
     Field { key: made.key.clone().into(), title: made.title.clone().into(), help: made.help.clone().into(), control, default, blocked: made.disabled.clone().into(), new: made.new }
 }
 
-fn spec(made: &view::Form, at: &At) -> FormSpec {
+fn spec(made: &view::Form, at: &At, lives: &Lives) -> FormSpec {
     let sections = made.sections.iter().map(|section| Section {
         title: section.title.clone().into(),
         hint: section.hint.clone().into(),
-        fields: section.rows.iter().map(|row| field(row, &made.on, at)).collect(),
+        fields: section.rows.iter().map(|row| field(row, at, lives)).collect(),
     });
     let name = made.sections.first().map_or_else(SharedString::default, |section| section.title.clone().into());
     FormSpec { name, sections: sections.collect(), search: false }
@@ -91,20 +96,34 @@ impl Page {
     pub(super) fn keep_form(&mut self, key: FormKey, made: &view::Form, at: &At, new: bool, window: &mut Window, cx: &mut Context<Self>) -> Entity<Form> {
         if let Some(kept) = self.kept.forms.get_mut(&key) {
             if new {
-                let spec = spec(made, at);
+                let spec = spec(made, at, &self.kept.lives);
                 kept.entity.update(cx, |form, cx| form.respec(spec, window, cx));
                 kept.on = made.on.clone();
+                kept.drives = drives(made);
             }
             return kept.entity.clone();
         }
-        let given = spec(made, at);
+        let given = spec(made, at, &self.kept.lives);
         let entity = cx.new(|cx| Form::new(given, cx));
         let heard = {
             let key = key.clone();
             cx.subscribe(&entity, move |page, _, event: &FormEvent, _| page.hear_form(&key, event))
         };
-        self.kept.forms.insert(key, FormKept { entity: entity.clone(), on: made.on.clone(), at: at.clone(), _heard: heard });
+        let moved = {
+            let key = key.clone();
+            cx.subscribe(&entity, move |page, _, event: &FormMoved, _| page.drive_form(&key, event))
+        };
+        let kept = FormKept { entity: entity.clone(), on: made.on.clone(), at: at.clone(), drives: drives(made), _heard: [heard, moved] };
+        self.kept.forms.insert(key, kept);
         entity
+    }
+
+    fn drive_form(&mut self, key: &FormKey, moved: &FormMoved) {
+        if let Some(kept) = self.kept.forms.get(key)
+            && let Some(channel) = kept.drives.get(&moved.key)
+        {
+            kept.at.drive(channel, moved.value);
+        }
     }
 
     fn hear_form(&mut self, key: &FormKey, event: &FormEvent) {
