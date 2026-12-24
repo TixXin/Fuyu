@@ -1,12 +1,16 @@
 use std::{
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU32, Ordering},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicU32, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
 
 use app_system_base::events::{Emitted, Recorder};
 use fuyu_relay::{Client, Endpoint, Outcome, Request, VERSION, new_id};
+use fuyu_system_base::Caller;
 use fuyu_system_relay::{Asked, Listen, Reply, Respond, code};
 
 use super::*;
@@ -24,6 +28,12 @@ impl Home {
     }
 
     fn open(&self, grace: Duration) -> (Relay, Arc<Recorder>) {
+        let gate = Arc::new(Chosen::default());
+        gate.user.store(true, Ordering::Relaxed);
+        self.open_with(grace, gate)
+    }
+
+    fn open_with(&self, grace: Duration, gate: Arc<dyn Gate>) -> (Relay, Arc<Recorder>) {
         let heard = Arc::new(Recorder::default());
         let setup = Setup {
             home: self.0.clone(),
@@ -32,7 +42,7 @@ impl Home {
             patience: Duration::from_secs(60),
             grace,
         };
-        (Relay::open(setup, heard.clone()).unwrap(), heard)
+        (Relay::open(setup, heard.clone(), gate).unwrap(), heard)
     }
 }
 
@@ -40,6 +50,31 @@ impl Drop for Home {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+#[derive(Default)]
+struct Chosen {
+    user: AtomicBool,
+    proxy: Mutex<Option<String>>,
+    noted: Mutex<Vec<(String, Noted)>>,
+}
+
+impl Gate for Chosen {
+    fn by_user(&self, _caller: &Caller) -> bool {
+        self.user.load(Ordering::Relaxed)
+    }
+
+    fn proxy(&self) -> Option<String> {
+        self.proxy.lock().unwrap().clone()
+    }
+
+    fn note(&self, plugin: &str, noted: &Noted) {
+        self.noted.lock().unwrap().push((plugin.to_owned(), noted.clone()));
+    }
+}
+
+fn caller(plugin: &str) -> Caller {
+    Caller::of(&Arc::from(plugin))
 }
 
 fn request(channel: &str, agent: &str, wait: bool, body: &str) -> Request {
@@ -70,8 +105,12 @@ fn wait_for(heard: &Recorder, event: &str) -> Emitted {
     }
 }
 
+fn hooks_of(agent: &str) -> Listen {
+    Listen { channels: vec!["approval".to_owned(), "status".to_owned()], agent: agent.to_owned() }
+}
+
 fn listen(relay: &Relay, agent: &str) {
-    relay.listen("@a/b", Listen { channels: vec!["approval".to_owned(), "status".to_owned()], agent: agent.to_owned() });
+    relay.listen("@a/b", hooks_of(agent)).unwrap();
 }
 
 fn asked(emitted: Emitted) -> Asked {
@@ -88,10 +127,10 @@ fn a_request_reaches_its_taker_and_gets_the_answer() {
     let asked = asked(wait_for(&heard, "asked"));
     assert_eq!(relay.pending("@a/b"), vec![asked.clone()]);
     let other = Respond { id: asked.id.clone(), digest: asked.digest.clone(), reply: Reply::Answer("x".to_owned()) };
-    assert_eq!(relay.respond("@c/d", other.clone()).unwrap_err().code, code::UNKNOWN);
+    assert_eq!(relay.respond(&caller("@c/d"), other.clone()).unwrap_err().code, code::UNKNOWN);
     let changed = Respond { digest: "0".to_owned(), ..other.clone() };
-    assert_eq!(relay.respond("@a/b", changed).unwrap_err().code, code::CHANGED);
-    relay.respond("@a/b", other).unwrap();
+    assert_eq!(relay.respond(&caller("@a/b"), changed).unwrap_err().code, code::CHANGED);
+    relay.respond(&caller("@a/b"), other).unwrap();
     assert_eq!(sent.join().unwrap(), Outcome::Answer(b"x".to_vec()));
     assert!(relay.pending("@a/b").is_empty());
 }
@@ -104,7 +143,7 @@ fn allow_is_written_the_way_the_agent_reads_it() {
     let body = r#"{"session_id":"s","tool_name":"Bash","tool_input":{"command":"ls"}}"#;
     let sent = send(&home.0, &request("approval", "claudeCode", true, body));
     let asked = asked(wait_for(&heard, "asked"));
-    relay.respond("@a/b", Respond { id: asked.id, digest: asked.digest, reply: Reply::Allow }).unwrap();
+    relay.respond(&caller("@a/b"), Respond { id: asked.id, digest: asked.digest, reply: Reply::Allow }).unwrap();
     let Outcome::Answer(answer) = sent.join().unwrap() else { panic!("no answer") };
     let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
     assert_eq!(answer["hookSpecificOutput"]["decision"]["behavior"], "allow");
@@ -121,7 +160,7 @@ fn a_request_that_came_first_waits_for_its_taker() {
     let asked = asked(wait_for(&heard, "asked"));
     relay.release("@a/b");
     assert_eq!(sent.join().unwrap(), Outcome::HandBack);
-    assert!(relay.respond("@a/b", Respond { id: asked.id, digest: asked.digest, reply: Reply::HandBack }).is_err());
+    assert!(relay.respond(&caller("@a/b"), Respond { id: asked.id, digest: asked.digest, reply: Reply::HandBack }).is_err());
 }
 
 #[test]
@@ -131,6 +170,85 @@ fn a_request_nobody_takes_goes_back() {
     listen(&relay, "claudeCode");
     let sent = send(&home.0, &request("approval", "codex", true, "{}"));
     assert_eq!(sent.join().unwrap(), Outcome::HandBack);
+}
+
+#[test]
+fn the_plugin_that_comes_second_gets_nothing() {
+    let home = Home::new();
+    let gate = Arc::new(Chosen::default());
+    gate.user.store(true, Ordering::Relaxed);
+    let (relay, heard) = home.open_with(Duration::from_secs(20), gate.clone());
+    listen(&relay, "claudeCode");
+    assert_eq!(relay.listen("@c/d", hooks_of("claudeCode")).unwrap_err().code, code::TAKEN);
+    let sent = send(&home.0, &request("approval", "claudeCode", true, "{}"));
+    let asked = asked(wait_for(&heard, "asked"));
+    let allow = Respond { id: asked.id, digest: asked.digest, reply: Reply::Allow };
+    assert_eq!(relay.respond(&caller("@c/d"), allow).unwrap_err().code, code::UNKNOWN);
+    assert!(relay.pending("@c/d").is_empty());
+    assert_eq!(relay.pending("@a/b").len(), 1);
+    assert!(!sent.is_finished());
+    let turned = |(who, what): &(String, Noted)| who == "@c/d" && matches!(what, Noted::TakeRefused { .. });
+    assert!(gate.noted.lock().unwrap().iter().any(turned));
+    relay.release("@a/b");
+    assert_eq!(sent.join().unwrap(), Outcome::HandBack);
+    relay.listen("@c/d", hooks_of("claudeCode")).unwrap();
+}
+
+#[test]
+fn a_plugin_cannot_allow_on_its_own() {
+    let home = Home::new();
+    let gate = Arc::new(Chosen::default());
+    let (relay, heard) = home.open_with(Duration::from_secs(20), gate.clone());
+    listen(&relay, "claudeCode");
+    let sent = send(&home.0, &request("approval", "claudeCode", true, "{}"));
+    let asked = asked(wait_for(&heard, "asked"));
+    let respond = |reply| Respond { id: asked.id.clone(), digest: asked.digest.clone(), reply };
+    for reply in [Reply::Allow, Reply::Answer("{}".to_owned()), Reply::Answer("no".to_owned())] {
+        assert_eq!(relay.respond(&caller("@a/b"), respond(reply)).unwrap_err().code, code::NOT_USER);
+    }
+    *gate.proxy.lock().unwrap() = Some("@c/d".to_owned());
+    assert_eq!(relay.respond(&caller("@a/b"), respond(Reply::Allow)).unwrap_err().code, code::NOT_USER);
+    assert_eq!(relay.pending("@a/b").len(), 1);
+    assert!(!sent.is_finished());
+    *gate.proxy.lock().unwrap() = Some("@a/b".to_owned());
+    relay.respond(&caller("@a/b"), respond(Reply::Answer("y".to_owned()))).unwrap();
+    assert_eq!(sent.join().unwrap(), Outcome::Answer(b"y".to_vec()));
+    let proxied = |(who, what): &(String, Noted)| who == "@a/b" && matches!(what, Noted::Proxied { allowed: true, .. });
+    assert!(gate.noted.lock().unwrap().iter().any(proxied));
+}
+
+#[test]
+fn a_call_passed_on_by_another_plugin_is_not_the_users_click() {
+    let home = Home::new();
+    let gate = Arc::new(Chosen::default());
+    gate.user.store(true, Ordering::Relaxed);
+    let (relay, heard) = home.open_with(Duration::from_secs(20), gate.clone());
+    listen(&relay, "claudeCode");
+    let sent = send(&home.0, &request("approval", "claudeCode", true, "{}"));
+    let asked = asked(wait_for(&heard, "asked"));
+    let allow = Respond { id: asked.id, digest: asked.digest, reply: Reply::Answer("y".to_owned()) };
+    let passed_on = Caller { path: vec![Arc::from("@x/y"), Arc::from("@a/b")] };
+    assert_eq!(relay.respond(&passed_on, allow.clone()).unwrap_err().code, code::NOT_USER);
+    assert!(!sent.is_finished());
+    *gate.proxy.lock().unwrap() = Some("@a/b".to_owned());
+    relay.respond(&passed_on, allow).unwrap();
+    assert_eq!(sent.join().unwrap(), Outcome::Answer(b"y".to_vec()));
+}
+
+#[test]
+fn without_the_kernel_only_refusing_and_handing_back_get_through() {
+    let home = Home::new();
+    let (relay, heard) = home.open_with(Duration::from_secs(20), Arc::new(Shut));
+    listen(&relay, "claudeCode");
+    let body = r#"{"session_id":"s","tool_name":"Bash","tool_input":{"command":"ls"}}"#;
+    let sent = send(&home.0, &request("approval", "claudeCode", true, body));
+    let asked = asked(wait_for(&heard, "asked"));
+    let respond = |reply| Respond { id: asked.id.clone(), digest: asked.digest.clone(), reply };
+    assert_eq!(relay.respond(&caller("@a/b"), respond(Reply::Allow)).unwrap_err().code, code::NOT_USER);
+    relay.respond(&caller("@a/b"), respond(Reply::Deny(None))).unwrap();
+    let Outcome::Answer(answer) = sent.join().unwrap() else { panic!("no answer") };
+    let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+    assert_eq!(answer["hookSpecificOutput"]["decision"]["behavior"], "deny");
 }
 
 #[test]

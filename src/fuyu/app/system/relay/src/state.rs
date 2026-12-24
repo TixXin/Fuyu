@@ -31,7 +31,13 @@ impl State {
         self.takers.get(&(channel.to_owned(), agent)).cloned()
     }
 
-    pub fn take(&mut self, owner: &str, listen: &Listen) -> Vec<Asked> {
+    pub fn take(&mut self, owner: &str, listen: &Listen) -> Option<Vec<Asked>> {
+        let held = |channel: &String| {
+            self.takers.get(&(channel.clone(), listen.agent.clone())).is_some_and(|taker| taker != owner)
+        };
+        if listen.channels.iter().any(held) {
+            return None;
+        }
         for channel in &listen.channels {
             self.takers.insert((channel.clone(), listen.agent.clone()), owner.to_owned());
         }
@@ -45,7 +51,7 @@ impl State {
                 adopted.push(held.asked.clone());
             }
         }
-        adopted
+        Some(adopted)
     }
 
     pub fn hold(&mut self, asked: Asked, now: Instant) -> Option<String> {
@@ -61,8 +67,9 @@ impl State {
         owned
     }
 
-    pub fn is_owned(&self, id: &str, owner: &str) -> bool {
-        self.held.get(id).is_some_and(|held| held.owner.as_deref() == Some(owner))
+    pub fn of(&self, id: &str, owner: &str) -> Option<(String, String)> {
+        let held = self.held.get(id).filter(|held| held.owner.as_deref() == Some(owner))?;
+        Some((held.asked.channel.clone(), held.asked.args.first().cloned().unwrap_or_default()))
     }
 
     pub fn remove(&mut self, id: &str) -> Option<Held> {

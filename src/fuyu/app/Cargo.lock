@@ -505,6 +505,7 @@ dependencies = [
  "fuyu-relay",
  "fuyu-system-base",
  "fuyu-system-relay",
+ "log",
  "serde",
  "serde_json",
 ]

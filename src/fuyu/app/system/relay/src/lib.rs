@@ -1,3 +1,4 @@
+mod gate;
 mod program;
 mod service;
 mod state;
@@ -13,10 +14,11 @@ use std::{
 
 use app_system_base::events::Events;
 use fuyu_relay::{Card, Decision, Desk, Endpoint, Event, Refusal, Request, drain};
-use fuyu_system_base::Failure;
+use fuyu_system_base::{Caller, Failure};
 use fuyu_system_relay::{Asked, Gone, Listen, Reply, Respond, SERVICE, Told, code, event};
 use serde_json::Value;
 
+pub use gate::{Gate, Noted, Shut};
 pub use service::RelayService;
 use state::State;
 
@@ -37,13 +39,14 @@ struct Inner {
     home: PathBuf,
     desk: Desk,
     events: Arc<dyn Events>,
+    gate: Arc<dyn Gate>,
     state: Mutex<State>,
     opened: Instant,
     grace: Duration,
 }
 
 impl Relay {
-    pub fn open(setup: Setup, events: Arc<dyn Events>) -> Result<Relay, String> {
+    pub fn open(setup: Setup, events: Arc<dyn Events>, gate: Arc<dyn Gate>) -> Result<Relay, String> {
         let endpoint = Endpoint::new(&setup.home);
         endpoint.record_program(&setup.program).map_err(|error| format!("the relay record was not written: {error}"))?;
         if let Some(bundled) = &setup.bundled {
@@ -55,7 +58,7 @@ impl Relay {
             state.keep_report(told(request, 0));
         }
         let (opened, grace) = (Instant::now(), setup.grace);
-        let relay = Relay(Arc::new(Inner { home: setup.home, desk, events, state: Mutex::new(state), opened, grace }));
+        let relay = Relay(Arc::new(Inner { home: setup.home, desk, events, gate, state: Mutex::new(state), opened, grace }));
         let pumping = relay.clone();
         thread::Builder::new().name("relay-pump".to_owned()).spawn(move || pumping.pump(&received)).map_err(|error| error.to_string())?;
         let sweeping = relay.clone();
@@ -80,21 +83,36 @@ impl Relay {
         }
     }
 
-    pub fn listen(&self, owner: &str, listen: Listen) {
-        let adopted = self.state().take(owner, &listen);
+    pub fn listen(&self, owner: &str, listen: Listen) -> Result<(), Failure> {
+        let taken = self.state().take(owner, &listen);
+        let (agent, channels) = (listen.agent, listen.channels);
+        let Some(adopted) = taken else {
+            self.0.gate.note(owner, &Noted::TakeRefused { agent, channels });
+            return Err(Failure::new(code::TAKEN, "another plugin takes these hooks"));
+        };
+        self.0.gate.note(owner, &Noted::Took { agent, channels });
         for asked in adopted {
             self.emit(owner, event::ASKED, &asked);
         }
         self.flush(owner);
+        Ok(())
     }
 
     pub fn pending(&self, owner: &str) -> Vec<Asked> {
         self.state().owned(owner)
     }
 
-    pub fn respond(&self, owner: &str, respond: Respond) -> Result<(), Failure> {
-        if !self.state().is_owned(&respond.id, owner) {
+    pub fn respond(&self, caller: &Caller, respond: Respond) -> Result<(), Failure> {
+        let owner = caller.plugin().unwrap_or_default();
+        let Some((channel, agent)) = self.state().of(&respond.id, owner) else {
             return Err(Failure::new(code::UNKNOWN, "nothing of this id is waiting"));
+        };
+        let allowed = !matches!(respond.reply, Reply::HandBack | Reply::Deny(_));
+        let clicked = caller.path.len() == 1 && self.0.gate.by_user(caller);
+        let proxied = respond.reply != Reply::HandBack && !clicked;
+        if allowed && proxied && self.0.gate.proxy().as_deref() != Some(owner) {
+            self.0.gate.note(owner, &Noted::ProxyRefused { channel, agent });
+            return Err(Failure::new(code::NOT_USER, "only the user, or the plugin they chose, can allow"));
         }
         let decision = match respond.reply {
             Reply::HandBack => Decision::HandBack,
@@ -105,6 +123,9 @@ impl Relay {
         let (code, over) = match self.0.desk.decide(&respond.id, &respond.digest, decision) {
             Ok(()) => {
                 self.state().remove(&respond.id);
+                if proxied {
+                    self.0.gate.note(owner, &Noted::Proxied { channel, agent, allowed });
+                }
                 return Ok(());
             }
             Err(Refusal::OtherContent) => (code::CHANGED, false),

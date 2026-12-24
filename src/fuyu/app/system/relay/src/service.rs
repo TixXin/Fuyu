@@ -36,8 +36,7 @@ impl RelayService {
 
 impl Contract for RelayService {
     fn listen(&self, caller: Caller, request: Listen) -> BoxFuture<'_, Result<(), Failure>> {
-        self.relay.listen(owner(&caller), request);
-        answer(Ok(()))
+        answer(self.relay.listen(owner(&caller), request))
     }
 
     fn pending(&self, caller: Caller, _request: ()) -> BoxFuture<'_, Result<Vec<Asked>, Failure>> {
@@ -45,7 +44,7 @@ impl Contract for RelayService {
     }
 
     fn respond(&self, caller: Caller, request: Respond) -> BoxFuture<'_, Result<(), Failure>> {
-        answer(self.relay.respond(owner(&caller), request))
+        answer(self.relay.respond(&caller, request))
     }
 
     fn hook_line(&self, _caller: Caller, request: HookLine) -> BoxFuture<'_, Result<HookCommand, Failure>> {
