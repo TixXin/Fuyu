@@ -224,7 +224,10 @@ impl Panel {
             return Err(std::io::Error::last_os_error());
         }
         let panel = Self(Rc::new(Held(inner)));
-        panel.soon(move |_| drop(unsafe { SetWindowPos(window, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED) }));
+        panel.soon(move |_| {
+            drop(unsafe { SetWindowPos(window, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED) });
+            order::set_topmost(window, true);
+        });
         Ok(panel)
     }
 

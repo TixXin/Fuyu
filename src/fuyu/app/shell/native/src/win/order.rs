@@ -17,6 +17,7 @@ use crate::{
 };
 
 const LOOK_ABOVE: usize = 64;
+const AGAIN: usize = 3;
 const STILL: SET_WINDOW_POS_FLAGS = SET_WINDOW_POS_FLAGS(SWP_NOMOVE.0 | SWP_NOSIZE.0 | SWP_NOACTIVATE.0);
 
 pub(super) fn style(window: HWND) -> WINDOW_EX_STYLE {
@@ -42,7 +43,7 @@ pub(super) fn is_topmost(window: HWND) -> bool {
 pub(super) fn set_topmost(window: HWND, on: bool) -> bool {
     let put = |after: HWND| unsafe { SetWindowPos(window, Some(after), 0, 0, 0, 0, STILL) }.is_ok();
     if on {
-        put(HWND_TOPMOST) && (is_topmost(window) || (put(HWND_NOTOPMOST) && put(HWND_TOPMOST) && is_topmost(window)))
+        put(HWND_TOPMOST) && (is_topmost(window) || (0..AGAIN).any(|_| put(HWND_NOTOPMOST) && put(HWND_TOPMOST) && is_topmost(window)))
     } else {
         put(HWND_NOTOPMOST) && put(HWND_BOTTOM)
     }
