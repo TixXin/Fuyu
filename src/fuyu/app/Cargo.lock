@@ -207,6 +207,7 @@ dependencies = [
  "app-system-input",
  "app-system-integration",
  "app-system-machine",
+ "embed-resource",
  "futures",
  "fuyu-api",
  "fuyu-system-base",

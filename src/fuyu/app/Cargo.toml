@@ -98,6 +98,7 @@ gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "b2d6770
 gpui-base = "=1.1.0"
 jiff = "1"
 tempfile = "3"
+embed-resource = "3"
 crc32c = "0.6"
 snap = "1"
 ruzstd = "0.9"

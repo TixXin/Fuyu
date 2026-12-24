@@ -20,7 +20,7 @@ use app_system_input::hotkey::{OnShortcut, Shortcuts, Unheld};
 use app_system_integration::Shell;
 use tokio::runtime::{Handle, Runtime};
 
-use crate::{places::Places, plugins::Teller, start::Asks, words::Lang};
+use crate::{bundled, places::Places, plugins::Teller, start::Asks, words::Lang};
 
 const WORKERS: usize = 2;
 const PARTING: Duration = Duration::from_secs(3);
@@ -146,8 +146,19 @@ impl Engine {
         {
             engine.take_in(&folder);
         }
+        if !setup.safe {
+            engine.unpack(&setup.places);
+        }
         engine.develop(&setup.asks);
         Ok(engine)
+    }
+
+    fn unpack(&self, places: &Places) {
+        let Some(folder) = bundled::beside_the_program() else { return };
+        let (kernel, record) = (Arc::clone(&self.kernel), places.data.join(bundled::RECORD));
+        if let Some(runtime) = &*self.runtime.lock().unwrap_or_else(PoisonError::into_inner) {
+            runtime.spawn(async move { bundled::install(&kernel, &folder, &record).await });
+        }
     }
 
     fn take_in(&self, folder: &std::path::Path) {

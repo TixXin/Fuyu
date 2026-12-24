@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod app;
+mod bundled;
 mod crash;
 mod dialog;
 mod engine;
@@ -16,6 +17,7 @@ mod tray;
 mod words;
 
 use std::{
+    path::Path,
     process::ExitCode,
     sync::{Arc, mpsc as knocks},
     time::{Duration, Instant},
@@ -26,7 +28,7 @@ use futures::channel::mpsc;
 
 use crate::{
     app::{Boot, Event},
-    places::Places,
+    places::{Missing, Places},
     revival::{Mood, Next, Verdict},
     single::Turn,
     start::{Asks, PLUGINS, REVIVED, SAFE, Start, Why},
@@ -64,9 +66,17 @@ fn sandbox(mood: Mood) -> std::io::Result<Arc<Sandbox>> {
 
 fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
     let lang = Lang::of_this_computer();
-    let Some(places) = Places::find(|name| std::env::var_os(name)) else {
-        dialog::tell(Word::Name.text(lang), Word::NoFolder.text(lang));
-        return ExitCode::FAILURE;
+    let program = std::env::current_exe().ok();
+    let places = match Places::find(|name| std::env::var_os(name), program.as_deref().and_then(Path::parent)) {
+        Ok(places) => places,
+        Err(missing) => {
+            let mut said = Word::NoFolder.text(lang).to_owned();
+            if let Missing::Blocked(folder) = missing {
+                said = format!("{said}\n\n{}", folder.display());
+            }
+            dialog::tell(Word::Name.text(lang), &said);
+            return ExitCode::FAILURE;
+        }
     };
     crash::arm(places.log());
     let safe = safe || (why == Why::Asked && app_shell_native::shift_down());
