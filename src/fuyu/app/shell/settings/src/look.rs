@@ -40,7 +40,7 @@ fn shade(shade: Shade, lang: Lang) -> Control {
     Control::Choice {
         options: SHADES.iter().map(named).collect(),
         value: now.map_or("", |(_, (id, ..))| *id).into(),
-        cards: true,
+        cards: false,
     }
 }
 

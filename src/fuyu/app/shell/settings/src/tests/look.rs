@@ -18,15 +18,19 @@ fn text(value: &str) -> Value {
     Value::Text(value.to_owned().into())
 }
 
+fn color(value: u32) -> Value {
+    Value::Text(format!("#{value:06X}").into())
+}
+
 #[test]
 fn every_row_of_the_look_can_be_changed_and_put_back() {
     let mut look = LookSettings::default();
     assert!(!fields(&look, &[]).iter().any(Field::changed));
     let given = [
         ("look/shade", text("system")),
-        ("look/accent", text("#3B82F6")),
-        ("look/base", text("#101214")),
-        ("look/ink", text("#FFFFFF")),
+        ("look/accent", color(0x3B_82F6)),
+        ("look/base", color(0x10_1214)),
+        ("look/ink", color(0xFF_FFFF)),
         ("look/font", text("Consolas")),
         ("look/font_scale", Value::Number(115.0)),
     ];
