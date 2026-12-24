@@ -38,6 +38,14 @@ function listedAppTuck(fullscreen: FullscreenState, settings: GameModeSettings, 
   return fillsItsScreen(app, fullscreen) ? "filled" : "windowed";
 }
 
+export function needsFullscreenState(settings: GameModeSettings): boolean {
+  return settings.gameDoNotDisturb
+    || settings.gameAutoTuck
+    || settings.maximizedAutoTuck === true
+    || settings.browserAutoTuck === true
+    || (settings.gameModeApps ?? []).some((app) => app.action !== "quiet");
+}
+
 export function gameModeTuck(
   fullscreen: FullscreenState,
   settings: GameModeSettings,

@@ -128,8 +128,8 @@ impl BackgroundSettings {
         self.not_fullscreen_apps.iter().map(|app| listed_key(&app.process)).filter(|key| !key.is_empty()).collect()
     }
 
-    pub fn waits_for_filled_windows(&self) -> bool {
-        self.game_mode_apps.iter().any(GameModeApp::waits_until_filled)
+    pub fn tells_filled_windows_apart(&self) -> bool {
+        self.game_mode_apps.iter().any(|app| app.action != GameModeAction::Quiet)
     }
 
     pub fn needs_quiet_watch(&self) -> bool {

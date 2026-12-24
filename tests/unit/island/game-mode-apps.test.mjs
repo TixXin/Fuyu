@@ -5,7 +5,7 @@ import { addNotFullscreenApp, normalizeNotFullscreenApps } from "../../../src/de
 import { DEFAULT_SETTINGS, normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 import { STORAGE_KEY, loadSettings } from "../../../src/desktop/ui/lib/settings/storage.ts";
 import { notifyUnlessGameQuiet } from "../../../src/desktop/ui/features/todos/gameQuiet.ts";
-import { effectiveGameTuckStyle, gameModeEffects, gameModeTuck } from "../../../src/desktop/ui/windows/island/gameMode.ts";
+import { effectiveGameTuckStyle, gameModeEffects, gameModeTuck, needsFullscreenState } from "../../../src/desktop/ui/windows/island/gameMode.ts";
 
 const off = { gameDoNotDisturb: false, gameAutoTuck: false, maximizedAutoTuck: false, browserAutoTuck: false };
 const noFullscreen = { active: false, onIslandMonitor: false };
@@ -325,4 +325,14 @@ test("a hanging foreground read times out and lets the todo notification through
   } finally {
     clearTimeout(guardTimer);
   }
+});
+
+test("full screen is watched as soon as a listed app tucks the island, so a borderless game stays undisturbed", () => {
+  const listed = (action) => ({ ...off, gameModeApps: [{ process: "game.exe", name: "Game", action }] });
+  assert.equal(needsFullscreenState(off), false);
+  assert.equal(needsFullscreenState(listed("quiet")), false);
+  for (const action of ["tuck", "both"]) assert.equal(needsFullscreenState(listed(action)), true, action);
+  for (const key of Object.keys(off)) assert.equal(needsFullscreenState({ ...off, [key]: true }), true, key);
+  const borderless = gameModeEffects({ active: true, onIslandMonitor: true }, listed("tuck"), front("game.exe"));
+  assert.equal(borderless.passthrough, true);
 });

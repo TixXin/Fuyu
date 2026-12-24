@@ -129,11 +129,17 @@ fn an_app_that_waits_until_it_fills_the_screen_is_quiet_only_then() {
     let slides = Some("slides.exe");
     assert!(!read("both").quiets(false, slides, false));
     assert!(read("both").quiets(false, slides, true));
-    assert!(read("both").waits_for_filled_windows());
+    assert!(read("both").tells_filled_windows_apart());
     assert!(!read("tuck").quiets(false, slides, true));
-    assert!(read("tuck").waits_for_filled_windows());
+    assert!(read("tuck").tells_filled_windows_apart());
     assert!(read("quiet").quiets(false, slides, false), "a row without that choice keeps working as before");
-    assert!(!read("quiet").waits_for_filled_windows());
+    assert!(!read("quiet").tells_filled_windows_apart());
+
+    let always: BackgroundSettings = file(json!({
+        "fuyu-settings": json!({ "gameModeApps": [{ "process": "slides.exe", "name": "Slides", "action": "tuck" }] }).to_string()
+    }))
+    .read();
+    assert!(always.tells_filled_windows_apart());
 }
 
 #[test]
