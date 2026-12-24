@@ -6,6 +6,7 @@
 
 mod fake;
 pub mod shelf;
+pub mod snippets;
 
 use fuyu_api::service;
 use serde::{Deserialize, Serialize};
