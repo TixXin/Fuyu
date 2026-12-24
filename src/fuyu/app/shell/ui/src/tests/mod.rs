@@ -107,6 +107,7 @@ pub fn notice(plugin: &str, id: &str) -> Notice {
             buttons: vec![Button {
                 action: "go".to_owned(),
                 label: format!("go {id}"),
+                ..Button::default()
             }],
             ..Banner::default()
         },

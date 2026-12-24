@@ -252,9 +252,11 @@ impl Fake {
     }
 
     pub fn question(&self, id: &str) -> Notice {
-        let answer = |action: &str, label: &str| Answer {
+        let answer = |action: &str, label: &str, danger: bool| Answer {
             action: action.to_owned(),
             label: label.to_owned(),
+            delay_ms: 500,
+            danger,
         };
         Notice {
             banner: Banner {
@@ -265,8 +267,8 @@ impl Fake {
                 title: self.say("要不要关闭这条议题？", "Close this issue?").to_owned(),
                 body: self.say("悬停展开时偶尔闪一下，已经有人提交了修复，合入之后两天没有新的回复。", "The island flickers when it opens on hover. A fix was merged two days ago and nobody has replied since.").to_owned(),
                 buttons: vec![
-                    answer("close", self.say("关闭", "Close it")),
-                    answer("keep", self.say("先留着", "Keep it")),
+                    answer("keep", self.say("先留着", "Keep it"), false),
+                    answer("close", self.say("关闭", "Close it"), true),
                 ],
                 ..Banner::default()
             },

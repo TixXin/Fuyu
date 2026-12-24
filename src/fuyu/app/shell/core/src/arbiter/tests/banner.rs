@@ -154,6 +154,7 @@ fn text_and_buttons_are_cut_and_a_question_without_an_answer_is_a_plain_banner()
     let button = |label: &str| Button {
         action: "go".to_owned(),
         label: label.to_owned(),
+        ..Button::default()
     };
     let cleaned = Banner {
         title: "t".repeat(100),

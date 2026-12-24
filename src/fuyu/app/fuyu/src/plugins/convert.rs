@@ -85,7 +85,8 @@ fn cause(banner: &view::Banner, arrival: Arrival) -> Cause {
 }
 
 pub fn notice(plugin: &str, id: &str, banner: &view::Banner, arrival: Arrival, assets: Assets) -> Notice {
-    let buttons = banner.buttons.iter().map(|button| Button { action: button.on.0.clone(), label: button.label.clone() }).collect();
+    let button = |button: &view::Button| Button { action: button.on.0.clone(), label: button.label.clone(), delay_ms: button.delay_ms, danger: button.tone == view::Tone::Danger };
+    let buttons = banner.buttons.iter().map(button).collect();
     Notice {
         banner: Banner {
             plugin: plugin.to_owned(),
@@ -146,6 +147,15 @@ mod tests {
         assert_eq!(caused(view::Level::Urgent, true, 0), (Lane::NeedsYou, fresh));
         assert_eq!(caused(view::Level::Urgent, false, 0), (Lane::NeedsYou, Cause::Plugin));
         assert_eq!(caused(view::Level::Urgent, false, 1), (Lane::NeedsYou, Cause::NeedsAnswer));
+    }
+
+    #[test]
+    fn a_button_keeps_its_wait_and_its_warning() {
+        let allow = view::Button { delay_ms: 500, ..view::button("allow") };
+        let banner = view::Banner { title: "t".into(), buttons: vec![allow, view::button("deny").danger()], ..view::Banner::default() };
+        let made = notice("@a/b", "c", &banner, Arrival { by_user: false, at: 0.0 }, NONE).banner.buttons;
+        let kept: Vec<_> = made.iter().map(|button| (button.label.as_str(), button.delay_ms, button.danger)).collect();
+        assert_eq!(kept, [("allow", 500, false), ("deny", 0, true)]);
     }
 
     #[test]

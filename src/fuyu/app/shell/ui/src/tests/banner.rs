@@ -123,3 +123,28 @@ fn too_many_banners_are_refused_and_leave_nothing_behind(cx: &mut TestAppContext
     bench.wait(1_000);
     assert_eq!(bench.face(), Face::Bar);
 }
+
+#[gpui::test]
+fn a_button_that_makes_you_wait_waits_again_on_the_next_banner(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    let guarded = |id: &str| {
+        let mut notice = notice("a", id);
+        notice.banner.buttons[0].delay_ms = 500;
+        notice
+    };
+    let presses = |bench: &mut super::Bench| {
+        let pressed = |deed: &Deed| matches!(deed, Deed::BannerPressed { .. });
+        bench.deeds().iter().filter(|deed| pressed(deed)).count()
+    };
+    bench.ask(|island, window, cx| island.notify_user(guarded("1"), window, cx));
+    bench.ask(|island, window, cx| island.notify_user(guarded("2"), window, cx));
+    for name in ["go 1", "go 2"] {
+        bench.wait(100);
+        bench.wait(300);
+        bench.press(name);
+        assert_eq!(presses(&mut bench), 0);
+        bench.wait(250);
+        bench.press(name);
+        assert_eq!(presses(&mut bench), 1);
+    }
+}

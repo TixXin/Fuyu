@@ -26,6 +26,7 @@ pub fn question(plugin: &str, id: &str) -> Banner {
         buttons: vec![Button {
             action: "allow".to_owned(),
             label: "Allow".to_owned(),
+            ..Button::default()
         }],
         ..banner(plugin, id)
     }

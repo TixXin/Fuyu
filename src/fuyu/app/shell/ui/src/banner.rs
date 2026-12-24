@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use app_kit::{
     Radius, Size, Theme, Tone,
     button::{Button, ButtonStyle},
@@ -56,13 +58,21 @@ impl Card<'_> {
                 let island = cx.entity().downgrade();
                 let (plugin, id) = (plugin.clone(), id.clone());
                 let action = button.action.clone();
-                let style = if at == 0 {
+                let style = if at == 0 && !button.danger {
                     ButtonStyle::Primary
                 } else {
                     ButtonStyle::Plain
                 };
-                Button::new(("answer", at), button.label.clone())
+                let tone = if button.danger {
+                    Tone::Danger
+                } else {
+                    Tone::Plain
+                };
+                let name = SharedString::from(format!("answer {plugin} {id}"));
+                Button::new((name, at), button.label.clone())
                     .style(style)
+                    .tone(tone)
+                    .delay(Duration::from_millis(button.delay_ms.into()))
                     .size(Size::S)
                     .on_press(move |window, cx| {
                         drop(island.update(cx, |island, cx| {

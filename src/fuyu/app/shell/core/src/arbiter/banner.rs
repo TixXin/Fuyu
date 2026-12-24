@@ -29,6 +29,8 @@ pub struct Banner {
 pub struct Button {
     pub action: String,
     pub label: String,
+    pub delay_ms: u32,
+    pub danger: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

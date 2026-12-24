@@ -57,8 +57,8 @@ fn read(key: &str) -> Option<(&str, &str)> {
 }
 
 pub fn banner(owner: &str, id: &str, at: i64, notice: &Notice, lang: Lang) -> Shown {
-    let asked = notice.actions.iter().map(|action| Button { action: format!("{PRESSED}{}", action.id), label: action.label.clone() });
-    let later = notice.snooze.then(|| Button { action: LATER.to_owned(), label: Word::Later.text(lang).to_owned() });
+    let asked = notice.actions.iter().map(|action| Button { action: format!("{PRESSED}{}", action.id), label: action.label.clone(), ..Button::default() });
+    let later = notice.snooze.then(|| Button { action: LATER.to_owned(), label: Word::Later.text(lang).to_owned(), ..Button::default() });
     let buttons: Vec<Button> = asked.chain(later).collect();
     let (lane, cause) = if buttons.is_empty() { (Lane::Ongoing, Cause::UserEvent { at: at as f64 }) } else { (Lane::NeedsYou, Cause::NeedsAnswer) };
     let banner = Banner { plugin: FUYU.to_owned(), id: key(owner, id), lane, cause, title: notice.title.clone(), body: notice.body.clone(), buttons, ..Banner::default() };
