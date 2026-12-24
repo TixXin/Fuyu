@@ -9,6 +9,7 @@ use wasmi::{
 
 use super::{
     seat::Seat,
+    tape::Tape,
     wasi::{self, NOSYS, Wasi},
 };
 use crate::frame::LIMIT;
@@ -20,6 +21,8 @@ pub struct Load {
     pub code: PathBuf,
     pub data: PathBuf,
     pub memory_mb: u32,
+    #[serde(default)]
+    pub tape: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,11 +130,13 @@ fn split(answer: &[u8]) -> Result<Vec<Vec<u8>>, Gone> {
 }
 
 impl Machine {
-    pub fn new(load: &Load, seat: &Seat) -> Result<Self, Gone> {
+    pub fn new(load: &Load, seat: &Seat, tape: Tape) -> Result<Self, Gone> {
         let engine = engine();
         let code = std::fs::read(&load.code)
             .map_err(|error| Gone::new(Why::Load, format!("{}: {error}", load.code.display())))?;
-        std::fs::create_dir_all(&load.data).map_err(|error| Gone::while_loading(&error))?;
+        if !tape.plays() {
+            std::fs::create_dir_all(&load.data).map_err(|error| Gone::while_loading(&error))?;
+        }
         let module = Module::new(&engine, &code).map_err(|error| Gone::while_loading(&error))?;
         drop(code);
         let linker = link(&engine, &module)?;
@@ -143,6 +148,7 @@ impl Machine {
             load.data.clone(),
             Arc::clone(&seat.waiting),
             Arc::clone(&seat.stop),
+            tape,
         );
         let mut store = Store::new(&engine, State { limits, wasi });
         store.limiter(|state| &mut state.limits);
@@ -181,7 +187,12 @@ impl Machine {
         })
     }
 
+    pub fn tape(&mut self) -> &mut Tape {
+        &mut self.store.data_mut().wasi.tape
+    }
+
     fn run(&mut self, messages: u32, input: &[u8]) -> Result<Vec<u8>, Gone> {
+        self.tape().turn(messages, input);
         let trap = |error: Error| Gone::while_running(&error);
         let length = u32::try_from(input.len())
             .map_err(|_| Gone::new(Why::Oversize, "the batch is too large"))?;

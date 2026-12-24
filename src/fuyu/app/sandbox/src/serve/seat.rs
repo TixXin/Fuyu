@@ -8,6 +8,7 @@ use tokio::{sync::mpsc, task::JoinHandle};
 use super::{
     machine::{Gone, Load, Machine, Why},
     stop::{Running, Stop},
+    tape::Tape,
     wasi::{self, LINE_LIMIT, Waiting},
 };
 use crate::{
@@ -116,7 +117,12 @@ fn step(
     turn: &Turn,
 ) -> Result<Vec<Vec<u8>>, Gone> {
     if machine.is_none() {
-        *machine = Some(Machine::new(load, seat)?);
+        let tape = load.tape.as_deref().map(|path| Tape::record(path, load));
+        let tape = tape.transpose().unwrap_or_else(|error| {
+            seat.say(format!("this run is not recorded: {error}"));
+            None
+        });
+        *machine = Some(Machine::new(load, seat, tape.unwrap_or_default())?);
     }
     match machine {
         Some(machine) if !seat.stop.leaving() => machine.turn(turn.messages, &turn.batch),
@@ -164,12 +170,16 @@ pub async fn drive(seat: Arc<Seat>, load: Arc<Load>, mut inbox: mpsc::UnboundedR
         match out {
             Ok(pieces) => seat.give(pieces),
             Err(gone) => {
+                if let Some(machine) = &mut machine {
+                    machine.tape().gone(&gone);
+                }
                 fallen = Some((gone, panic));
                 break;
             }
         }
     }
     drop(inbox);
+    let clean = fallen.is_none();
     if let Some((gone, panic)) = fallen {
         seat.fall(gone, panic);
         seat.stop.leave();
@@ -184,6 +194,9 @@ pub async fn drive(seat: Arc<Seat>, load: Arc<Load>, mut inbox: mpsc::UnboundedR
             "everything it had open".to_owned(),
             || drop(machine),
         );
+        if let Some(path) = load.tape.as_ref().filter(|_| clean) {
+            let _ = std::fs::remove_file(path);
+        }
     });
     seat.watch(closing).await;
     seat.stop.finish();

@@ -201,6 +201,7 @@ impl Runner for Sandbox {
                 code: launch.code,
                 data: launch.data,
                 memory_mb: launch.memory_mb,
+                tape: launch.tape,
             };
             let (me, plugin) = (Arc::downgrade(shared), Arc::clone(&launch.plugin));
             let leaving = Box::new(move || {

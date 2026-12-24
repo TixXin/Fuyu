@@ -5,6 +5,7 @@ mod pump;
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
+    path::PathBuf,
     sync::{Arc, Mutex, atomic::AtomicBool},
 };
 
@@ -209,6 +210,7 @@ pub(crate) struct Unit {
     settings: BTreeMap<String, Value>,
     state: State,
     faults: VecDeque<Instant>,
+    tape: Option<PathBuf>,
     failed_launches: u32,
     busy_at: Instant,
     pace: Pace,
@@ -298,6 +300,7 @@ impl Unit {
             settings: BTreeMap::new(),
             state: None,
             faults: VecDeque::new(),
+            tape: None,
             failed_launches: 0,
             busy_at: Instant::now(),
             pace: Pace::new(Instant::now()),

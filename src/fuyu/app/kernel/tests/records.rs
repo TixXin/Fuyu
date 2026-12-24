@@ -59,3 +59,33 @@ async fn the_log_of_a_plugin_tells_why_it_fell_and_goes_with_it() {
     assert_eq!(world.kernel.log("@a/echo").await, "");
     assert_eq!(world.kernel.log("../../roster").await, "");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_plugin_that_fell_is_recorded_from_then_on() {
+    let world = World::new();
+    world.fakes.script("echo", echo);
+    world.install("@a/echo", "echo", ECHO).await;
+    assert!(world.call("echo/v1", "crash", json!(1)).await.is_err());
+    world.up("@a/echo").await;
+    assert!(world.kernel.tapes("@a/echo").is_empty());
+    assert_eq!(files_below(&world.inside("tapes")).len(), 1);
+    assert!(world.call("echo/v1", "crash", json!(1)).await.is_err());
+    world.up("@a/echo").await;
+    assert_eq!(world.kernel.tapes("@a/echo").len(), 1);
+    let world = world.again().await;
+    world.up("@a/echo").await;
+    assert_eq!(files_below(&world.inside("tapes")).len(), 1);
+    world.kernel.record(true);
+    for _ in 0..2 {
+        world
+            .kernel
+            .turn_off("@a/echo", app_kernel::Why::User)
+            .await
+            .unwrap();
+        world.kernel.turn_on("@a/echo").await.unwrap();
+        world.up("@a/echo").await;
+    }
+    assert_eq!(files_below(&world.inside("tapes")).len(), 2);
+    world.kernel.uninstall("@a/echo", false).await.unwrap();
+    assert!(world.kernel.tapes("@a/echo").is_empty());
+}

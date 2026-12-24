@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, atomic::Ordering};
 
 use fuyu_api::{Failure, Frame, Inbound, PROTOCOL, Point, Ready, Start, Surface};
 use serde_json::value::RawValue;
@@ -11,6 +11,7 @@ use crate::{
     package::Package,
     roster::Why,
     runner::{Ending, Launch, Refusal, Running},
+    tapes,
 };
 
 const FIRST_LOOK: Frame = Frame {
@@ -84,7 +85,13 @@ impl Unit {
         if self.trial.is_none() {
             self.show(Status::Starting);
         }
+        let window = self.shared.limits.fault_window;
+        self.faults.retain(|at| at.elapsed() < window);
+        let records = self.shared.records.load(Ordering::Relaxed) || !self.faults.is_empty();
+        let tapes = self.shared.tapes(&self.id);
+        self.tape = records.then(|| tapes::new_run(&tapes));
         let launch = Launch {
+            tape: self.tape.clone(),
             plugin: Arc::clone(&self.id),
             code,
             data: self.shared.data(&self.id),
@@ -105,7 +112,12 @@ impl Unit {
         let runner = Arc::clone(&self.shared.runner);
         tokio::spawn(async move {
             let folder = launch.data.clone();
-            let made = tokio::task::spawn_blocking(move || std::fs::create_dir_all(folder)).await;
+            let own = launch.tape.clone();
+            let made = tokio::task::spawn_blocking(move || {
+                tapes::tidy(&tapes, own.as_deref());
+                std::fs::create_dir_all(folder)
+            })
+            .await;
             let result = match made {
                 Ok(Ok(())) => runner.launch(launch, ears).await,
                 Ok(Err(error)) => Err(Refusal::Failed(format!(
@@ -309,6 +321,9 @@ impl Unit {
 
     pub(super) fn fault(&mut self, detail: String) {
         self.log(format!("stopped: {detail}"));
+        if let Some(tape) = self.tape.take() {
+            tapes::keep(&tape);
+        }
         if self.give_up_trial(&detail) {
             return;
         }

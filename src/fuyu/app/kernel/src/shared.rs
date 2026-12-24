@@ -64,6 +64,7 @@ pub(crate) struct Shared {
     pub board: Board,
     pub store: Arc<Store>,
     pub trail: Trail,
+    pub records: AtomicBool,
     pub systems: Mutex<Systems>,
     pub book: Mutex<Book>,
     pub runtime: Handle,
@@ -130,6 +131,10 @@ impl Shared {
 
     pub fn packages(&self) -> PathBuf {
         self.home.join("packages")
+    }
+
+    pub fn tapes(&self, plugin: &str) -> PathBuf {
+        self.home.join("tapes").join(plugin)
     }
 
     pub fn trash(&self) -> PathBuf {

@@ -9,6 +9,7 @@ pub struct Launch {
     pub data: PathBuf,
     pub memory_mb: u32,
     pub official: bool,
+    pub tape: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

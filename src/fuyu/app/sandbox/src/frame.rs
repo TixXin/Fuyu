@@ -15,6 +15,8 @@ pub const LOG: u8 = 13;
 pub const ENDED: u8 = 14;
 pub const OPENED: u8 = 15;
 
+pub const HOST: u8 = 20;
+
 pub const OVERSIZE: u8 = 255;
 pub const LIMIT: usize = BATCH_LIMIT;
 

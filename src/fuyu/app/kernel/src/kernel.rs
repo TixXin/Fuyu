@@ -3,7 +3,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -134,6 +134,7 @@ impl Kernel {
             board: Board::default(),
             store,
             trail,
+            records: AtomicBool::new(false),
             systems: Mutex::new(Systems::default()),
             book: Mutex::new(Book {
                 roster,
@@ -174,8 +175,10 @@ impl Kernel {
         let trash = self.0.trash();
         let staging = self.0.packages().join(".staging");
         let trail = self.0.home.join("trail");
+        let tapes = self.0.home.join("tapes");
         let _ = tokio::task::spawn_blocking(move || {
             Trail::forget_old(&trail);
+            crate::tapes::tidy_all(&tapes);
             (
                 std::fs::remove_dir_all(trash),
                 std::fs::remove_dir_all(staging),
@@ -308,6 +311,17 @@ impl Kernel {
         let (id, name): (Arc<str>, _) = (plugin.into(), snapshot.to_owned());
         self.steadily(move |shared| async move { shared.go_back_to(&id, &name).await })
             .await
+    }
+
+    pub fn record(&self, always: bool) {
+        self.0.records.store(always, Ordering::Relaxed);
+    }
+
+    pub fn tapes(&self, plugin: &str) -> Vec<PathBuf> {
+        if !crate::is_plugin_id(plugin) {
+            return Vec::new();
+        }
+        crate::tapes::kept(&self.0.tapes(plugin))
     }
 
     pub fn trail(&self) -> Trail {

@@ -185,6 +185,11 @@ impl Runner for FakeRunner {
                 .get(&name)
                 .cloned()
                 .ok_or_else(|| Refusal::Failed(format!("no script {name}")))?;
+            let tape = launch.tape.clone();
+            if let Some(tape) = &tape {
+                std::fs::create_dir_all(tape.parent().unwrap()).unwrap();
+                std::fs::write(tape, &name).unwrap();
+            }
             let (turns, mut batches) = mpsc::unbounded_channel::<Vec<u8>>();
             let copy = Arc::new(Copy {
                 turns,
@@ -202,7 +207,10 @@ impl Runner for FakeRunner {
             tokio::spawn(async move {
                 loop {
                     let batch = tokio::select! {
-                        () = me.gone.notified() => return,
+                        () = me.gone.notified() => {
+                            tape.map(std::fs::remove_file);
+                            return;
+                        }
                         batch = batches.recv() => batch,
                     };
                     let Some(batch) = batch else { return };

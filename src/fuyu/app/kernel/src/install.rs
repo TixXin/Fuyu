@@ -584,7 +584,7 @@ impl Shared {
             }
         }
         self.close_files(id);
-        let mut folders = vec![self.packages().join(&**id)];
+        let mut folders = vec![self.packages().join(&**id), self.tapes(id)];
         if keep_data {
             self.store.flush().await;
         } else {

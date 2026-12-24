@@ -9,7 +9,13 @@ use std::{
 
 use wasmi::{Caller, Error, Extern, Linker, errors::LinkerError};
 
-use super::{files, machine::State, os, stop::Stop};
+use super::{
+    files,
+    machine::State,
+    os,
+    stop::Stop,
+    tape::{Host, Tape},
+};
 
 pub const MODULE: &str = "wasi_snapshot_preview1";
 pub const OK: u32 = 0;
@@ -139,6 +145,7 @@ pub struct Wasi {
     pub next: u32,
     pub waiting: Waiting,
     pub stop: Arc<Stop>,
+    pub tape: Tape,
     opened: Opened,
 }
 
@@ -149,7 +156,7 @@ struct Opened {
 }
 
 impl Wasi {
-    pub fn new(data: PathBuf, waiting: Waiting, stop: Arc<Stop>) -> Self {
+    pub fn new(data: PathBuf, waiting: Waiting, stop: Arc<Stop>, tape: Tape) -> Self {
         let handles = HashMap::from([
             (0, Handle::Input),
             (1, Handle::Output(Output::new("stdout"))),
@@ -162,6 +169,7 @@ impl Wasi {
             next: 4,
             waiting,
             stop,
+            tape,
             opened: Opened::default(),
         }
     }
@@ -221,12 +229,22 @@ impl Wasi {
 pub struct View<'a> {
     pub bytes: &'a mut [u8],
     pub wasi: &'a mut Wasi,
+    touched: Option<Vec<(u32, u32)>>,
 }
 
 impl View<'_> {
     pub fn slice(&mut self, at: u32, length: u32) -> Option<&mut [u8]> {
+        let (from, to) = (at as usize, (at as usize).checked_add(length as usize)?);
+        let slice = self.bytes.get_mut(from..to)?;
+        if let Some(touched) = &mut self.touched {
+            touched.push((at, length));
+        }
+        Some(slice)
+    }
+
+    fn part(&self, at: u32, length: u32) -> Option<&[u8]> {
         let at = at as usize;
-        self.bytes.get_mut(at..at.checked_add(length as usize)?)
+        self.bytes.get(at..at.checked_add(length as usize)?)
     }
 
     pub fn put32(&mut self, at: u32, value: u32) -> Option<()> {
@@ -281,6 +299,14 @@ pub fn with(
     caller: &mut Caller<'_, State>,
     work: impl FnOnce(&mut View<'_>) -> Option<u32>,
 ) -> Result<u32, Error> {
+    through(caller, false, work)
+}
+
+fn through(
+    caller: &mut Caller<'_, State>,
+    live: bool,
+    work: impl FnOnce(&mut View<'_>) -> Option<u32>,
+) -> Result<u32, Error> {
     let Some(memory) = caller.get_export("memory").and_then(Extern::into_memory) else {
         return Ok(FAULT);
     };
@@ -294,13 +320,41 @@ pub fn with(
         }
     };
     halt()?;
-    let code = work(&mut View {
+    let wasi = &mut state.wasi;
+    if wasi.tape.plays() && !live {
+        return play(bytes, &mut wasi.tape)
+            .ok_or_else(|| Error::new("the replay went another way than the recording"));
+    }
+    let recording = wasi.tape.on() && !live;
+    let mut view = View {
         bytes,
-        wasi: &mut state.wasi,
-    })
-    .unwrap_or(FAULT);
+        wasi,
+        touched: recording.then(Vec::new),
+    };
+    let code = work(&mut view).unwrap_or(FAULT);
+    if let Some(touched) = view.touched.take() {
+        let written = |(at, length)| Some((at, view.part(at, length)?.to_vec()));
+        let writes = touched.into_iter().filter_map(written).collect();
+        view.wasi.tape.host(&Host { code, writes });
+    }
     halt()?;
     Ok(code)
+}
+
+fn play(bytes: &mut [u8], tape: &mut Tape) -> Option<u32> {
+    let host = tape.next_host()?;
+    for (at, written) in host.writes {
+        let at = at as usize;
+        bytes
+            .get_mut(at..at.checked_add(written.len())?)?
+            .copy_from_slice(&written);
+    }
+    Some(host.code)
+}
+
+fn prints(caller: &Caller<'_, State>, fd: u32) -> bool {
+    let handle = caller.data().wasi.handles.get(&fd);
+    matches!(handle, Some(Handle::Output(_)))
 }
 
 fn write(
@@ -316,7 +370,7 @@ fn write(
     }
     let mut all = Vec::new();
     for (from, length) in view.pieces(iovs, count)? {
-        let part = view.slice(from, length)?;
+        let part = view.part(from, length)?;
         let room = IO_LIMIT - all.len();
         all.extend_from_slice(&part[..part.len().min(room)]);
         if part.len() > room {
@@ -358,7 +412,7 @@ fn read(
     let pieces = view.pieces(iovs, count)?;
     let mut want = 0;
     for (to, length) in &pieces {
-        want = IO_LIMIT.min(want + view.slice(*to, *length)?.len());
+        want = IO_LIMIT.min(want + view.part(*to, *length)?.len());
     }
     let mut buffer = vec![0; want];
     let waiting = Arc::clone(&view.wasi.waiting);
@@ -393,12 +447,12 @@ fn poll(view: &mut View<'_>, input: u32, output: u32, count: u32, done: u32) -> 
     let mut soonest: Option<(u64, u64)> = None;
     for index in 0..count {
         let at = input.checked_add(index.checked_mul(48)?)?;
-        view.slice(at, 48)?;
-        if view.slice(at + 8, 1)?[0] != 0 {
+        view.part(at, 48)?;
+        if view.part(at + 8, 1)?[0] != 0 {
             return Some(NOSYS);
         }
         let (user, clock, mut left) = (view.get64(at)?, view.get32(at + 16)?, view.get64(at + 24)?);
-        if view.slice(at + 40, 1)?[0] & 1 == 1 {
+        if view.part(at + 40, 1)?[0] & 1 == 1 {
             let Some(now) = self::clock(clock) else {
                 return Some(INVAL);
             };
@@ -501,7 +555,8 @@ fn link_streams(linker: &mut Linker<State>) -> Result<(), LinkerError> {
         MODULE,
         "fd_write",
         |mut caller: Caller<'_, State>, fd: u32, iovs: u32, count: u32, written: u32| {
-            with(&mut caller, |view| {
+            let live = prints(&caller, fd);
+            through(&mut caller, live, |view| {
                 write(view, fd, iovs, count, None, written)
             })
         },
@@ -510,7 +565,8 @@ fn link_streams(linker: &mut Linker<State>) -> Result<(), LinkerError> {
         MODULE,
         "fd_pwrite",
         |mut caller: Caller<'_, State>, fd: u32, iovs: u32, count: u32, at: u64, written: u32| {
-            with(&mut caller, |view| {
+            let live = prints(&caller, fd);
+            through(&mut caller, live, |view| {
                 write(view, fd, iovs, count, Some(at), written)
             })
         },

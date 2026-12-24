@@ -145,3 +145,31 @@ pub fn reads(path: &str) -> String {
         length = path.len()
     )
 }
+
+pub const MOODY: &str = r#"(module
+  (import "wasi_snapshot_preview1" "random_get" (func $random (param i32 i32) (result i32)))
+  (import "wasi_snapshot_preview1" "clock_time_get"
+    (func $time (param i32 i64 i32) (result i32)))
+  (import "wasi_snapshot_preview1" "fd_write"
+    (func $write (param i32 i32 i32 i32) (result i32)))
+  (memory (export "memory") 2)
+  (global $turns (mut i32) (i32.const 0))
+  (data (i32.const 32) "hello\0a")
+  (data (i32.const 48) "\20\00\00\00\06\00\00\00")
+  (func (export "fuyu_buffer") (param i32) (result i32) (i32.const 1024))
+  (func $digit (param $at i32)
+    (i32.store8 (local.get $at)
+      (i32.add (i32.const 65) (i32.and (i32.load8_u (local.get $at)) (i32.const 15)))))
+  (func (export "fuyu_turn") (param i32) (result i64)
+    (local $at i32)
+    (global.set $turns (i32.add (global.get $turns) (i32.const 1)))
+    (drop (call $write (i32.const 1) (i32.const 48) (i32.const 1) (i32.const 56)))
+    (if (i32.eq (global.get $turns) (i32.const 3)) (then unreachable))
+    (drop (call $random (i32.const 100) (i32.const 16)))
+    (drop (call $time (i32.const 1) (i64.const 0) (i32.const 116)))
+    (local.set $at (i32.const 100))
+    (loop $all
+      (call $digit (local.get $at))
+      (local.set $at (i32.add (local.get $at) (i32.const 1)))
+      (br_if $all (i32.lt_u (local.get $at) (i32.const 124))))
+    (i64.or (i64.shl (i64.const 100) (i64.const 32)) (i64.const 24))))"#;

@@ -5,6 +5,7 @@ mod machine;
 mod places;
 mod seat;
 mod stop;
+mod tape;
 mod wasi;
 #[cfg(windows)]
 mod win;
@@ -13,6 +14,8 @@ mod win;
 use mac as os;
 #[cfg(windows)]
 use win as os;
+
+pub use tape::{Replayed, replay};
 
 pub(crate) use machine::{Gone, Load, Why};
 

@@ -10,7 +10,7 @@ use std::{
 };
 
 pub use sandbox::{Options, Sandbox};
-pub use serve::{Reopen, serve};
+pub use serve::{Reopen, Replayed, replay, serve};
 
 pub(crate) const GRACE: Duration = Duration::from_secs(1);
 
