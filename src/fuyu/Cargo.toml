@@ -39,6 +39,7 @@ fuyu-system-integration = { path = "sdk/system/integration", version = "0.1.0" }
 fuyu-system-capture = { path = "sdk/system/capture", version = "0.1.0" }
 fuyu-system-image = { path = "sdk/system/image", version = "0.1.0" }
 fuyu-system-relay = { path = "sdk/system/relay", version = "0.1.0" }
+fuyu-system-legacy = { path = "sdk/system/legacy", version = "0.1.0" }
 fuyu-system-sound = { path = "sdk/system/sound", version = "0.1.0" }
 fuyu-contracts-island = { path = "sdk/contracts/island", version = "0.1.0" }
 fuyu-contracts-plugins = { path = "sdk/contracts/plugins", version = "0.1.0" }

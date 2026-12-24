@@ -400,6 +400,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fuyu-system-legacy"
+version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+]
+
+[[package]]
 name = "fuyu-system-machine"
 version = "0.1.0"
 dependencies = [
