@@ -395,6 +395,58 @@ fn a_plan_says_where_its_links_go() {
     assert!(world.shows("链接：说明 → https://example.com/a"));
 }
 
+fn buttons(value: &Value, found: &mut Vec<(String, bool)>) {
+    match value {
+        Value::Object(map) => {
+            if let (Some(label), true) = (value["label"].as_str(), map.contains_key("on")) {
+                found.push((label.to_owned(), value["after_reading"] == true));
+            }
+            map.values().for_each(|item| buttons(item, found));
+        }
+        Value::Array(items) => items.iter().for_each(|item| buttons(item, found)),
+        _ => {}
+    }
+}
+
+fn waiting_and_not(world: &mut World) -> (String, String) {
+    let mut card = Vec::new();
+    buttons(&serde_json::to_value(world.card()).expect("json"), &mut card);
+    let page = world.page();
+    let mut drawn = Vec::new();
+    buttons(&serde_json::to_value(world.fake.render(&page)).expect("json"), &mut drawn);
+    for one in &card {
+        assert!(drawn.contains(one), "{one:?} is not the same on the page");
+    }
+    let (waits, at_once): (Vec<_>, Vec<_>) = card.into_iter().partition(|(_, waits)| *waits);
+    let names = |list: Vec<(String, bool)>| list.into_iter().map(|(label, _)| label).collect::<Vec<_>>().join(" ");
+    (names(waits), names(at_once))
+}
+
+#[test]
+fn whatever_allows_waits_until_the_card_is_read() {
+    let asked = |channel: &str, event: &str, tool_name: &str, input: Value, suggestions: Value| {
+        let mut world = World::new(None);
+        let mut body = tool("s", event, tool_name, input);
+        body["permission_suggestions"] = suggestions;
+        world.ask("1", channel, body);
+        world
+    };
+    let is = |waits: &str, at_once: &str| (waits.to_owned(), at_once.to_owned());
+    let rules = json!([{ "type": "addRules", "behavior": "allow", "rules": [{ "toolName": "Bash" }] }]);
+    let mut world = asked("approval", "PermissionRequest", "Bash", json!({ "command": "ls" }), rules);
+    assert_eq!(waiting_and_not(&mut world), is("总是允许 允许", "拒绝 回终端处理"));
+    let mut world = asked("approval", "PermissionRequest", "ExitPlanMode", json!({ "plan": "做" }), Value::Null);
+    assert_eq!(waiting_and_not(&mut world), is("批准 批准并自动改文件", "退回修改 回终端处理"));
+    let single = json!({ "questions": [{ "question": "哪个？", "options": [{ "label": "甲" }, { "label": "乙" }] }] });
+    let mut world = asked("ask", "PreToolUse", "AskUserQuestion", single, Value::Null);
+    assert_eq!(waiting_and_not(&mut world), is("甲 乙", "回终端处理"));
+    let multi = json!({ "questions": [{ "question": "哪些？", "multiSelect": true, "options": [{ "label": "甲" }] }] });
+    let mut world = asked("ask", "PreToolUse", "AskUserQuestion", multi, Value::Null);
+    assert_eq!(waiting_and_not(&mut world), is("", "回终端处理 甲"));
+    world.press("甲");
+    assert_eq!(waiting_and_not(&mut world), is("提交回答", "回终端处理 甲"));
+}
+
 #[test]
 fn several_full_cards_still_draw() {
     let mut world = World::new(None);

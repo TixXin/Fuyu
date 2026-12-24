@@ -28,9 +28,14 @@ fn careful(button: Button) -> Button {
     Button { delay_ms: DELAY_MS, ..button }
 }
 
+fn read_first(button: Button, allows: bool) -> Button {
+    if allows { button.after_reading() } else { button }
+}
+
 fn decide(env: &Env, key: &str, card: &Card, verdict: Verdict) -> Button {
     let act = Act::Decide { id: card.asked.id.clone(), verdict };
-    button(env.t(key)).on(act).seals(card.seal(verdict)).disabled(card.sending)
+    let pressed = button(env.t(key)).on(act).seals(card.seal(verdict)).disabled(card.sending);
+    read_first(pressed, !matches!(verdict, Verdict::Deny | Verdict::HandBack))
 }
 
 pub fn working(claude: &Claude, now: u64) -> usize {
@@ -99,7 +104,9 @@ fn question(env: &Env, card: &Card, at: usize, one: &Question) -> Stack {
     for (option, choice) in one.options.iter().enumerate() {
         let pick = Act::Pick { id: id.clone(), question: at, option };
         let seal = card.seal_of_pick(at, option);
+        let answers = !seal.is_empty();
         let mut press = careful(button(choice.label.clone()).on(pick).seals(seal).disabled(card.sending));
+        press = read_first(press, answers);
         if one.picked.contains(&option) && one.typed.trim().is_empty() {
             press = press.primary().icon("check");
         }
