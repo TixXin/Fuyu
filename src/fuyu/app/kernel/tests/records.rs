@@ -89,3 +89,48 @@ async fn a_plugin_that_fell_is_recorded_from_then_on() {
     world.kernel.uninstall("@a/echo", false).await.unwrap();
     assert!(world.kernel.tapes("@a/echo").is_empty());
 }
+
+#[tokio::test(start_paused = true)]
+async fn what_is_copied_for_the_author_names_no_person_and_no_secret() {
+    let world = World::new();
+    world.fakes.script("echo", echo);
+    world.fakes.script("quiet", fake::quiet);
+    world.install("@a/echo", "echo", ECHO).await;
+    world.install("@a/fine", "quiet", "").await;
+    for _ in 0..3 {
+        assert!(world.call("echo/v1", "crash", json!(1)).await.is_err());
+    }
+    world
+        .until(|world| {
+            matches!(
+                world.kernel.status("@a/echo"),
+                Some(app_kernel::Status::Off { .. })
+            )
+        })
+        .await;
+    world.kernel.trail().note("@a/fine", Did::Program, "git");
+    let main = world.inside("fuyu.log");
+    std::fs::write(&main, "old\nopen /Users/alice/x token=abc123 failed\n").unwrap();
+    let about = app_kernel::About {
+        version: "0.5.0",
+        logs: &[&main],
+        touched: false,
+    };
+    let text = world.kernel.diagnostics(about).await;
+    assert!(text.contains("open ~/x token=[REDACTED] failed"), "{text}");
+    assert!(text.contains("@a/echo") && text.contains("boom"));
+    assert!(!text.contains("### @a/fine") && !text.contains("git"));
+    let touched = app_kernel::About {
+        touched: true,
+        ..about
+    };
+    assert!(
+        world
+            .kernel
+            .diagnostics(touched)
+            .await
+            .contains("Program git x1")
+    );
+    std::fs::write(&main, "错".repeat(20_000)).unwrap();
+    assert!(world.kernel.diagnostics(about).await.len() <= 16 << 10);
+}

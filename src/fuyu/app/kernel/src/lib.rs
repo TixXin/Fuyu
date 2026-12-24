@@ -1,6 +1,7 @@
 mod board;
 mod caught;
 mod cause;
+mod diagnostics;
 mod files;
 pub mod home;
 mod hub;
@@ -14,6 +15,7 @@ mod news;
 mod package;
 mod paper;
 mod preferences;
+mod redact;
 mod roster;
 mod runner;
 mod shared;
@@ -27,6 +29,7 @@ mod within;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub use board::{Placed, most};
+pub use diagnostics::About;
 pub use hunt::{Hunt, Verdict};
 pub use install::{Patience, Snapshot};
 pub use kernel::{Kernel, Listening, Options, Plugin, Which};
@@ -36,6 +39,7 @@ pub use names::{is_plugin_id, is_version};
 pub use news::{News, Tells};
 pub use package::{CODE, MANIFEST, Package, problems};
 pub use preferences::Preferences;
+pub use redact::redacted;
 pub use roster::{Holder, Why};
 pub use runner::{
     BATCH_LIMIT, Crowded, Ending, Fault, Hears, Launch, Launching, Refusal, Runner, Running,
