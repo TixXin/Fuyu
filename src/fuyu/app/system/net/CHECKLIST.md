@@ -14,3 +14,18 @@
 - [ ] 真机上各试一次：系统手填代理、PAC、SOCKS
 - [ ] Mac 的代理和 PAC 代码还没编过
 - [ ] `net.download` 和断网订阅不在 M1
+
+## http-server
+
+出处 `docs/architecture/rust-rewrite/system-capabilities.md` 第 3 节第 11 项。勾上的有测试。`from_command` 走 `relay/v1`，不在这里。
+
+- [x] 只听本机地址；请求要带挂载时给的口令
+- [x] 请求由主程序拿着等插件答，每个挂载点写明时限和没人答时回什么
+- [x] 时限到了、插件停用了、路径交回或端口关了，回没人答的那一份
+- [x] 对方断开马上发 `gone`，不轮询
+- [x] 插件换一份实例时不断；没答完的用 `pending` 带原来的编号和到达时间拿回
+- [x] `listen` 的端口别的程序占着时回 `busy`；主程序共用的端口被占时换一个空的
+- [x] 大过 256 KiB 的请求体落成 blob，答完就丢；大过 8 MiB 回 413
+- [ ] 旧钩子和旧命令行的请求接不上，接管旧端口的插件要重装它们
+- [ ] `stream`、`accept_websocket`、`wait_once`、对局域网开：以后
+- [ ] Mac 上没编过

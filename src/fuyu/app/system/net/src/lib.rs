@@ -1,5 +1,6 @@
 mod body;
 mod client;
+pub mod http_server;
 mod proxy;
 mod receive;
 mod service;

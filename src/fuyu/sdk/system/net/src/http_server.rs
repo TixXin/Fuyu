@@ -1,0 +1,298 @@
+//! `http-server/v1`: requests from programs on this computer. The main program holds the ports and
+//! the requests; a plugin hangs a path on one and answers.
+//!
+//! `mount` a path, then watch `request` and answer each with `respond`. Every request has to carry
+//! the token of its mount as `Authorization: Bearer <token>`. A request nobody answers in time, or
+//! whose plugin is turned off, gets the mount's fallback. Call `pending` at start: what is still
+//! waiting comes back with the same id.
+
+use std::{
+    collections::VecDeque,
+    sync::{Mutex, PoisonError},
+};
+
+use fuyu_api::{BoxFuture, Caller, Failure, service};
+use fuyu_system_base::Content;
+use serde::{Deserialize, Serialize};
+
+/// The service name.
+pub const SERVICE: &str = "http-server/v1";
+
+/// The largest request or response body.
+pub const MAX_BODY: usize = 8 * 1024 * 1024;
+/// A larger request body comes as a blob.
+pub const MAX_INLINE: usize = 256 * 1024;
+/// The largest body of a fallback.
+pub const MAX_FALLBACK: usize = 64 * 1024;
+/// The longest a request is held.
+pub const MAX_HOLD_MS: u32 = 11 * 60 * 1000;
+/// [`Mount::hold_ms`] when it is 0.
+pub const HOLD_MS: u32 = 60 * 1000;
+/// The most ports one plugin can listen on.
+pub const MAX_PORTS: usize = 8;
+/// The most paths one plugin can mount.
+pub const MAX_MOUNTS: usize = 32;
+/// The most requests waiting for one plugin; more are turned away.
+pub const MAX_WAITING: usize = 64;
+
+/// Event names.
+pub mod event {
+    /// A request came.
+    pub const REQUEST: &str = "request";
+    /// A request is over before it was answered here.
+    pub const GONE: &str = "gone";
+}
+
+/// Listen on a port of your own.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Listen {
+    /// On the loopback address; 0 takes any free port.
+    pub port: u16,
+}
+
+/// A port that is listened on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Listening {
+    /// The port.
+    pub port: u16,
+}
+
+/// What a request is answered with.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Response {
+    /// 200 to 599.
+    pub status: u16,
+    /// Name and value. The length and the connection headers are the main program's.
+    pub headers: Vec<(String, String)>,
+    /// Nothing when absent.
+    pub body: Option<Content>,
+}
+
+/// Take the requests below one path.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Mount {
+    /// A port you listen on, or 0 for the port the main program keeps for all plugins.
+    #[serde(default)]
+    pub port: u16,
+    /// Such as `/hooks`: it takes `/hooks` and everything below it. `/` takes everything.
+    pub path: String,
+    /// How long a request waits for you, at most [`MAX_HOLD_MS`]; 0 means [`HOLD_MS`].
+    #[serde(default)]
+    pub hold_ms: u32,
+    /// The answer when you give none.
+    pub fallback: Response,
+}
+
+/// A mounted path.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mounted {
+    /// Where to send requests, such as `http://127.0.0.1:39271/hooks`.
+    pub url: String,
+    /// The port.
+    pub port: u16,
+    /// What requests must carry. It is new every time the main program starts; mounting the same
+    /// path again keeps it.
+    pub token: String,
+}
+
+/// Give a path back.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Unmount {
+    /// As in [`Mount::port`].
+    pub port: u16,
+    /// As in [`Mount::path`].
+    pub path: String,
+}
+
+/// Stop listening on a port of your own.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Close {
+    /// The port.
+    pub port: u16,
+}
+
+/// A request that waits for an answer.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Request {
+    /// Answer with this.
+    pub id: u64,
+    /// The port it came to.
+    pub port: u16,
+    /// The mounted path it fell under.
+    pub mount: String,
+    /// Such as `POST`.
+    pub method: String,
+    /// The whole path, as sent.
+    pub path: String,
+    /// What follows `?`, as sent.
+    pub query: String,
+    /// Name in lower case and value, without the token.
+    pub headers: Vec<(String, String)>,
+    /// Text when it is UTF-8 and short. A blob is dropped when the request is over, so read it
+    /// before you answer.
+    pub body: Option<Content>,
+    /// When it came.
+    pub arrived_ms: u64,
+    /// After this it gets the fallback.
+    pub deadline_ms: u64,
+}
+
+/// The answer to one request.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Respond {
+    /// The request.
+    pub id: u64,
+    /// The answer.
+    pub response: Response,
+}
+
+/// Why a request is over.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Why {
+    /// The other end hung up.
+    #[default]
+    Away,
+    /// The time to answer ran out and it got the fallback.
+    Late,
+}
+
+/// Nobody waits for your answer to this request any more.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Gone {
+    /// The request.
+    pub id: u64,
+    /// Why.
+    pub why: Why,
+}
+
+service! {
+    /// Requests from programs on this computer.
+    pub trait HttpServer as HttpServerV1 = "http-server/v1" {
+        /// Listen on a port of your own. Fails with `busy` when another program has it.
+        async fn listen(Listen) -> Listening;
+        /// Take the requests below a path.
+        async fn mount(Mount) -> Mounted;
+        /// Give a path back; what waits under it gets the fallback.
+        async fn unmount(Unmount) -> ();
+        /// Stop listening on a port; what waits there gets the fallback.
+        async fn close(Close) -> ();
+        /// Answer one request. Fails with `gone` when nobody waits for it any more.
+        async fn respond(Respond) -> ();
+        /// The requests still waiting for you.
+        async fn pending(()) -> Vec<Request>;
+        /// A request came.
+        event request -> Request;
+        /// A request is over before you answered it.
+        event gone -> Gone;
+    }
+}
+
+/// A server for plugin tests: it records mounts and answers, and hands out the requests queued by
+/// [`FakeHttpServer::wait_for_answer`] as pending.
+#[derive(Default)]
+pub struct FakeHttpServer {
+    mounted: Mutex<Vec<Mount>>,
+    answered: Mutex<Vec<Respond>>,
+    waiting: Mutex<VecDeque<Request>>,
+}
+
+impl FakeHttpServer {
+    /// Make a request pending until it is answered.
+    pub fn wait_for_answer(&self, request: Request) {
+        self.waiting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(request);
+    }
+
+    /// Every mount made so far.
+    pub fn mounted(&self) -> Vec<Mount> {
+        self.mounted
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Every answer given so far.
+    pub fn answered(&self) -> Vec<Respond> {
+        self.answered
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+fn now<T: Send + 'static>(value: Result<T, Failure>) -> BoxFuture<'static, Result<T, Failure>> {
+    Box::pin(async move { value })
+}
+
+impl HttpServer for FakeHttpServer {
+    fn listen(
+        &self,
+        _caller: Caller,
+        request: Listen,
+    ) -> BoxFuture<'_, Result<Listening, Failure>> {
+        let port = if request.port == 0 {
+            50_000
+        } else {
+            request.port
+        };
+        now(Ok(Listening { port }))
+    }
+
+    fn mount(&self, _caller: Caller, request: Mount) -> BoxFuture<'_, Result<Mounted, Failure>> {
+        let port = if request.port == 0 {
+            39_271
+        } else {
+            request.port
+        };
+        let mounted = Mounted {
+            url: format!("http://127.0.0.1:{port}{}", request.path),
+            port,
+            token: "test-token".to_owned(),
+        };
+        self.mounted
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(request);
+        now(Ok(mounted))
+    }
+
+    fn unmount(&self, _caller: Caller, _request: Unmount) -> BoxFuture<'_, Result<(), Failure>> {
+        now(Ok(()))
+    }
+
+    fn close(&self, _caller: Caller, _request: Close) -> BoxFuture<'_, Result<(), Failure>> {
+        now(Ok(()))
+    }
+
+    fn respond(&self, _caller: Caller, request: Respond) -> BoxFuture<'_, Result<(), Failure>> {
+        let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = waiting.len();
+        waiting.retain(|one| one.id != request.id);
+        if waiting.len() == before {
+            return now(Err(Failure::new("gone", "nobody waits for it")));
+        }
+        self.answered
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(request);
+        now(Ok(()))
+    }
+
+    fn pending(
+        &self,
+        _caller: Caller,
+        _request: (),
+    ) -> BoxFuture<'_, Result<Vec<Request>, Failure>> {
+        let waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        now(Ok(waiting.iter().cloned().collect()))
+    }
+}
