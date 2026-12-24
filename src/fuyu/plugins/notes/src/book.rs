@@ -23,6 +23,7 @@ pub enum Key {
     Day(String),
     Gone(String),
     Starter,
+    Upgraded,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -45,6 +46,7 @@ pub struct Book {
     pub dirty: BTreeSet<Key>,
     pub told: BTreeSet<String>,
     pub stamp: u64,
+    pub imported: bool,
     added: BTreeMap<String, Vec<String>>,
     seq: u64,
 }

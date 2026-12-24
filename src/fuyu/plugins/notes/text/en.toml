@@ -13,6 +13,7 @@ removed = "Note deleted"
 loading = "Reading your notes…"
 unreadable = "The notes file cannot be read. Trying again in a minute; the file is left as it is"
 unsaved = "The last change is not saved yet. Trying again in a minute"
+oldUnread = "The notes of the old version were not read. The old file is left as it is"
 setAside = "The notes file was damaged. It is kept as {file}, and a new one was started"
 
 [editor]

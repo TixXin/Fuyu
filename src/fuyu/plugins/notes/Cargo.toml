@@ -20,6 +20,7 @@ fuyu-plugin.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-data.workspace = true
 fuyu-system-image.workspace = true
+fuyu-system-legacy.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
@@ -31,7 +32,7 @@ icon = "assets/icon.svg"
 categories = ["productivity"]
 keywords = ["notes", "daily", "journal", "笔记", "便签", "日记"]
 provides = ["notes/v1"]
-uses = ["db/v1", "fs/v1", "image/v1", "timer/v1", "search.source/v1", "ai/v1"]
+uses = ["db/v1", "fs/v1", "image/v1", "legacy/v1", "timer/v1", "search.source/v1", "ai/v1"]
 
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "笔记", en = "Notes" }, height = 420 },

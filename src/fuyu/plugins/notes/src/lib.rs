@@ -1,6 +1,7 @@
 pub mod book;
 pub mod day;
 pub mod note;
+pub mod old;
 mod page;
 mod search;
 mod serve;
@@ -59,6 +60,8 @@ pub struct Notes {
     #[serde(skip)]
     pub set_aside: Option<String>,
     #[serde(skip)]
+    pub old_unread: bool,
+    #[serde(skip)]
     opening: bool,
     #[serde(skip)]
     writing: bool,
@@ -112,6 +115,8 @@ pub enum Act {
     Picked(Run),
     #[serde(skip)]
     Listed(Result<Sent, Failure>),
+    #[serde(skip)]
+    OldRead(Result<Option<old::Old>, Failure>),
 }
 
 fn now(cx: &Cx<Act>) -> i64 {
@@ -152,12 +157,14 @@ impl Notes {
                     book.frozen = loaded.frozen;
                     book.gone = loaded.gone;
                     book.starter = loaded.starter;
+                    book.imported = loaded.imported;
                     book.expire_gone(now(cx));
                 }
                 self.tick(cx);
                 self.arm(cx);
                 self.settle(cx);
                 self.list(cx);
+                self.import(cx);
                 if let Some(run) = self.picking.take() {
                     self.picked(run, cx);
                 }
@@ -513,6 +520,7 @@ impl Plugin for Notes {
                 self.arm(cx);
                 self.settle(cx);
             }
+            Act::OldRead(found) => self.old_read(found, cx),
             act => self.user(act, cx),
         }
     }

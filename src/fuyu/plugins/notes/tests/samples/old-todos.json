@@ -1,0 +1,39 @@
+{
+  "version": 2,
+  "date": "2027-01-15",
+  "dailyNote": "示例：今天整理书架\n![截图](<C:/old-shots/sample.png>)",
+  "todos": [],
+  "scheduled": [],
+  "notes": [
+    {
+      "id": "daily-2027-01-15",
+      "content": "示例：今天整理书架\n![截图](<C:/old-shots/sample.png>)",
+      "createdAt": 1799970000000,
+      "modifiedAt": 1799970000000.5,
+      "dailyDate": "2027-01-15",
+      "updatedAt": "1799970000000-0000-sample",
+      "deviceId": "sample-device"
+    },
+    {
+      "id": "sample-pinned",
+      "title": "  常用\n清单 ",
+      "content": "- 示例一\n- 示例二\n![丢了](<D:/gone/missing.png>)",
+      "pinned": true,
+      "createdAt": 1799800000000,
+      "modifiedAt": 1799810000000
+    },
+    {
+      "id": "daily-2027-01-14",
+      "content": "示例：昨天改过的笔记",
+      "createdAt": 1799880000000,
+      "modifiedAt": 1799890000000,
+      "dailyDate": "2027-01-14"
+    }
+  ],
+  "tombstones": [{ "id": "daily-2027-01-12", "deletedAt": "1799700000000-0000-sample", "deviceId": "sample-device" }],
+  "archives": [
+    { "id": "2027-01-14", "date": "2027-01-14", "todos": [], "dailyNote": "示例：昨天归档时的笔记", "savedAt": 1799910000000 },
+    { "id": "2027-01-13", "date": "2027-01-13", "todos": [], "dailyNote": "开头模板\n" },
+    { "id": "2027-01-12", "date": "2027-01-12", "todos": [], "dailyNote": "示例：删掉过的笔记" }
+  ]
+}

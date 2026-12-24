@@ -9,6 +9,7 @@ use crate::book::{Book, Key, Starter};
 use crate::note::Note;
 
 pub const DB_PATH: &str = "notes.db";
+const MOST_BYTES: usize = 1 << 20;
 
 const SCHEMA: [&str; 4] = [
     "CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, body TEXT NOT NULL)",
@@ -25,6 +26,7 @@ pub struct Loaded {
     pub gone: BTreeMap<String, i64>,
     pub starter: Starter,
     pub set_aside: Option<String>,
+    pub imported: bool,
 }
 
 fn plain(sql: &str) -> Statement {
@@ -88,11 +90,10 @@ pub async fn open(db: Arc<dyn Db>) -> Result<Loaded, Failure> {
             _ => None,
         })
         .collect();
-    let starter = texts(pairs(&*db, handle, "SELECT key, value FROM meta").await?)
-        .find(|(key, _)| key == "starter")
-        .and_then(|(_, value)| serde_json::from_str(&value).ok())
-        .unwrap_or_default();
-    Ok(Loaded { db: handle, notes, frozen, gone, starter, set_aside: opened.set_aside })
+    let meta: BTreeMap<String, String> = texts(pairs(&*db, handle, "SELECT key, value FROM meta").await?).collect();
+    let starter = meta.get("starter").and_then(|value| serde_json::from_str(value).ok()).unwrap_or_default();
+    let imported = meta.contains_key("upgraded");
+    Ok(Loaded { db: handle, notes, frozen, gone, starter, set_aside: opened.set_aside, imported })
 }
 
 pub fn statements(book: &Book, keys: &BTreeSet<Key>) -> Vec<Statement> {
@@ -119,11 +120,25 @@ pub fn statements(book: &Book, keys: &BTreeSet<Key>) -> Vec<Statement> {
                 let value = serde_json::to_string(&book.starter).ok()?;
                 Some(with("INSERT OR REPLACE INTO meta (key, value) VALUES ('starter', ?1)", vec![Value::Text(value)]))
             }
+            Key::Upgraded => Some(with("INSERT OR REPLACE INTO meta (key, value) VALUES (?1, '1')", vec![text("upgraded")])),
         })
         .collect()
 }
 
+fn size(statement: &Statement) -> usize {
+    statement.params.iter().map(|value| if let Value::Text(text) = value { text.len() } else { 8 }).sum()
+}
+
 pub async fn write(db: Arc<dyn Db>, handle: u64, statements: Vec<Statement>) -> Result<(), Failure> {
-    db.transaction(Caller::default(), Transaction { db: handle, statements }).await?;
+    let mut rest = statements.into_iter().peekable();
+    while rest.peek().is_some() {
+        let mut room = MOST_BYTES;
+        let mut batch = Vec::new();
+        while let Some(one) = rest.next_if(|one| batch.is_empty() || size(one) <= room) {
+            room = room.saturating_sub(size(&one));
+            batch.push(one);
+        }
+        db.transaction(Caller::default(), Transaction { db: handle, statements: batch }).await?;
+    }
     Ok(())
 }

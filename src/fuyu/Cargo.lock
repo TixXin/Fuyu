@@ -612,6 +612,7 @@ dependencies = [
  "fuyu-system-base",
  "fuyu-system-data",
  "fuyu-system-image",
+ "fuyu-system-legacy",
  "serde",
  "serde_json",
 ]

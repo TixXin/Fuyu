@@ -152,6 +152,9 @@ pub fn page(notes: &Notes, env: &Env) -> Node {
     if let Some(file) = &notes.set_aside {
         parts.push(text(env.tf("page.setAside", &[("file", file)])).dim().into());
     }
+    if notes.old_unread {
+        parts.push(text(env.t("page.oldUnread")).dim().into());
+    }
     if notes.trouble == Some(Trouble::Write) {
         parts.push(text(env.t("page.unsaved")).dim().into());
     }
