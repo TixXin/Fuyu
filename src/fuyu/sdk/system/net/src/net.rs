@@ -40,6 +40,31 @@ pub struct Request {
     pub total_timeout_ms: u32,
     /// Ask for the body only if it changed since these were received.
     pub unless: Validators,
+    /// Headers whose values the main program fills in from the calling plugin's secrets.
+    pub secret_headers: Vec<SecretHeader>,
+}
+
+/// A header the main program fills in with one of the calling plugin's own secrets, so the
+/// value never passes through the plugin's memory.
+///
+/// It is not sent along a redirect to another scheme, host or port, and over plain `http` it
+/// is only sent to this machine (`localhost` or a loopback address): to any other host the
+/// request goes without it. A request with one of these cannot set a `Host` header.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SecretHeader {
+    /// The header, such as `Authorization`. It replaces one of the same name in
+    /// [`Request::headers`].
+    pub name: String,
+    /// The name the value was kept under with `secrets/v1`. When there is none the request
+    /// fails with `not-found`.
+    pub secret: String,
+    /// The only host it may be sent to, such as `api.example.com`; `host:port` pins the port
+    /// too. A request to any other host fails without being sent.
+    pub host: String,
+    /// Put in front of the value, such as `Bearer `.
+    #[serde(default)]
+    pub prefix: String,
 }
 
 /// A piece of a request body.
