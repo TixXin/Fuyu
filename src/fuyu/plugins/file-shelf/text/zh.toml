@@ -23,9 +23,10 @@ pinned = "已置顶"
 
 [empty]
 title = "把文件拖到这里暂存"
-hint = "换个窗口再拖出去、复制或打开。只记路径，不复制文件"
+hint = "要用时再拖出去、复制或打开。文件还在原处，不会挪动"
 search = "没有匹配的文件"
 pinned = "还没有置顶的文件"
+pinnedHint = "点文件右边的「⋯」，选「置顶」"
 
 [action]
 open = "打开"
@@ -46,8 +47,8 @@ clearMissing = "清掉 {n} 个已失效的"
 [notice]
 copied = "已复制"
 already = "已在列表中，移到了最前面"
-notThere = "有 {n} 个没放进来：找不到"
-full = "放满了，最早的 {n} 个没有留下"
+notThere = "有 {n} 个找不到，没放进来"
+full = "放满了，去掉了最早的 {n} 个"
 leftOut = "没处理成：{names}"
 leftOutMore = "没处理成：{names} 等 {n} 个"
 between = "、"

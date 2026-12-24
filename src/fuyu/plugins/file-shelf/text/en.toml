@@ -8,7 +8,7 @@ pinned = "Pinned"
 asList = "Show as list"
 asGrid = "Show as grid"
 picked = "{n} selected"
-removed = "Took out {n}, the files are where they were"
+removed = "Took out {n}. No file was deleted"
 working = "Working"
 packing = "Packing {n}/{of}"
 
@@ -23,9 +23,10 @@ pinned = "Pinned"
 
 [empty]
 title = "Drop files here to keep them at hand"
-hint = "Switch windows, then drag them out, copy or open them. Only paths are kept, files are not copied"
+hint = "Drag them out, copy or open them when you need them. The files stay where they are"
 search = "No matching files"
 pinned = "Nothing pinned yet"
+pinnedHint = "Click ⋯ on a file and choose Pin"
 
 [action]
 open = "Open"
@@ -46,8 +47,8 @@ clearMissing = "Clear {n} missing"
 [notice]
 copied = "Copied"
 already = "Already here, moved to the top"
-notThere = "{n} not added: nothing is there"
-full = "The shelf is full, the oldest {n} were not kept"
+notThere = "{n} could not be found and were not added"
+full = "The shelf is full. The oldest {n} were taken out"
 leftOut = "Not done: {names}"
 leftOutMore = "Not done: {names} and {more} more"
 between = ", "

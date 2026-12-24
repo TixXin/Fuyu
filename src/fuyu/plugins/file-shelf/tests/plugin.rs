@@ -57,7 +57,7 @@ fn what_is_not_there_is_left_out_and_counted() {
     let mut fake = world.holding(&[]);
     drop_in(&mut fake, &["C:/a.txt", "C:/no.txt", "relative.txt"]);
     assert_eq!(titles(&mut fake), ["a.txt"]);
-    says(&mut fake, "有 2 个没放进来");
+    says(&mut fake, "有 2 个找不到");
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn more_than_twenty_come_in_at_once_but_never_more_than_the_cap() {
     drop_in(&mut fake, &files);
     assert_eq!(titles(&mut fake).len(), 30);
     assert_eq!(titles(&mut fake)[0], "0.txt");
-    says(&mut fake, "最早的 200 个没有留下");
+    says(&mut fake, "去掉了最早的 200 个");
 }
 
 #[test]

@@ -1,6 +1,6 @@
 use fuyu_contracts_clipboard::shelf::State;
 use fuyu_plugin::view::{
-    Amount, Button, Clock, Columns, EmptyKind, Icon, IconSource, Look, Radius, Selection, SendWhen, Size, Tab, Tone, badge,
+    Align, Amount, Button, Clock, Columns, EmptyKind, Icon, IconSource, Look, Radius, Selection, SendWhen, Size, Stack, Tab, Tone, badge,
     button, column, empty, icon, image, input, list, progress, row, row_item, tabs, text, time_text, toast,
 };
 use fuyu_plugin::{Env, Node, Row};
@@ -10,10 +10,12 @@ use crate::shelf::Shelf;
 use crate::work::{Trouble, thumb};
 use crate::{Act, FileShelf, LIST, Notice, SEARCH, UNDO_SECONDS, menu};
 
-const ROW_THUMB: u32 = 32;
+const ROW_THUMB: u32 = 28;
 const TILE_THUMB: u32 = 72;
 const TILE_WIDTH: f32 = 112.0;
+const PEEK_WIDTH: u32 = 200;
 const PEEK_TALLEST: u32 = 180;
+const TIGHT: u32 = 400;
 
 fn shown<'a>(state: &FileShelf, shelf: &'a Shelf) -> Vec<&'a Item> {
     let wanted = |item: &&Item| (!state.screen.pinned || item.pinned) && item.matches(&state.screen.query);
@@ -33,7 +35,7 @@ fn symbol(item: &Item) -> Icon {
         Some(ending) => IconSource::FileType(ending),
         None => IconSource::Name("file".to_owned()),
     };
-    let made = Icon::of(source).size(Size::L);
+    let made = Icon::of(source).size(Size::Xl);
     if item.state == State::Present { made } else { made.tone(Tone::Dim) }
 }
 
@@ -56,7 +58,8 @@ fn draw(item: &Item, grid: bool, busy: bool, env: &Env) -> Row {
         }
     }
     if item.pinned {
-        made = made.trail(icon("pin").size(Size::S).tone(Tone::Accent).name(env.t("row.pinned")));
+        let pin = icon("pin").size(Size::S).tone(Tone::Accent).name(env.t("row.pinned"));
+        made = if grid { made.trail(pin) } else { made.meta(pin) };
     }
     if there {
         made = made.files([item.path.clone()]).button(Button::icon_only("external-link", env.t("action.open")).on(Act::Open));
@@ -114,7 +117,7 @@ fn nothing(state: &FileShelf, shelf: &Shelf, env: &Env) -> Node {
         return empty(env.t("empty.title")).hint(env.t("empty.hint")).into();
     }
     if state.screen.query.trim().is_empty() {
-        return empty(env.t("empty.pinned")).into();
+        return empty(env.t("empty.pinned")).hint(env.t("empty.pinnedHint")).into();
     }
     empty(env.t("empty.search")).kind(EmptyKind::NoMatch).into()
 }
@@ -158,43 +161,42 @@ fn working(state: &FileShelf, env: &Env) -> Option<Node> {
 }
 
 fn peek(item: &Item, env: &Env) -> Node {
-    let mut parts: Vec<Node> = Vec::new();
-    if item.thumb == Thumb::Made {
-        parts.push(image(format!("data:{}", thumb(&item.id)), item.title()).contain().tallest(PEEK_TALLEST).into());
-    }
-    parts.push(text(name(&item.path)).into());
-    let path = text(native(&item.path)).tone(Tone::Dim);
-    parts.push(path.into());
+    let mut parts: Vec<Node> = vec![text(name(&item.path)).into()];
+    parts.push(text(native(&item.path)).tone(Tone::Dim).size(Size::S).into());
     if item.state != State::Present {
         let key = if item.state == State::Missing { "notice.missing" } else { "notice.unreachable" };
         parts.push(text(env.t(key)).tone(Tone::Warn).into());
     }
-    column(parts).gap(Size::Xs).card().into()
+    let words = column(parts).gap(Size::Xs);
+    if item.thumb != Thumb::Made {
+        return words.card().into();
+    }
+    let picture = image(format!("data:{}", thumb(&item.id)), item.title()).contain().width(PEEK_WIDTH).tallest(PEEK_TALLEST);
+    Stack { narrow: TIGHT, ..row([Node::from(picture), words.grow().into()]).align(Align::Start).gap(Size::M).card() }.into()
 }
 
 fn picked(state: &FileShelf, env: &Env) -> Option<Node> {
     let picked = state.screen.picked.len();
     let busy = state.screen.busy.is_some();
     (picked > 0).then(|| {
-        row([
-            text(env.tf("page.picked", &[("n", &picked)])).tone(Tone::Dim).grow().into(),
-            Node::from(button(env.t("action.copy")).ghost().on(Act::Copy)),
-            button(env.t("action.pack")).ghost().disabled(busy).on(Act::Pack).into(),
-            button(env.t("action.remove")).ghost().on(Act::Remove).into(),
-        ])
-        .gap(Size::S)
-        .wrap()
-        .into()
+        let count = text(env.tf("page.picked", &[("n", &picked)])).tone(Tone::Dim);
+        let actions = row([
+            button(env.t("action.copy")).on(Act::Copy),
+            button(env.t("action.pack")).disabled(busy).on(Act::Pack),
+            button(env.t("action.remove")).on(Act::Remove),
+        ]);
+        row([Node::from(count), actions.gap(Size::S).wrap().into()]).align(Align::Between).gap(Size::S).wrap().into()
     })
 }
 
-fn tools(shelf: &Shelf, env: &Env) -> Option<Node> {
+fn tools(state: &FileShelf, shelf: &Shelf, env: &Env) -> Option<Node> {
+    let whole = !state.screen.pinned && state.screen.query.trim().is_empty();
     let missing = shelf.items.iter().filter(|item| item.state == State::Missing).count();
     let mut tools: Vec<Node> = Vec::new();
     if missing > 0 {
         tools.push(button(env.tf("action.clearMissing", &[("n", &missing)])).on(Act::ClearMissing).into());
     }
-    if !shelf.items.is_empty() {
+    if whole && !shelf.items.is_empty() {
         tools.push(button(env.t("action.clear")).ghost().confirm(env.t("action.confirmClear")).on(Act::Clear).into());
     }
     (!tools.is_empty()).then(|| row(tools).gap(Size::S).wrap().into())
@@ -231,6 +233,6 @@ pub fn page(state: &FileShelf, env: &Env) -> Node {
         table = table.keys_from(SEARCH);
     }
     blocks.push(table.into());
-    blocks.extend(tools(&shelf, env));
+    blocks.extend(tools(state, &shelf, env));
     column(blocks).gap(Size::S).into()
 }
