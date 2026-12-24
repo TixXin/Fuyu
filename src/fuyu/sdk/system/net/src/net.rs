@@ -2,6 +2,7 @@
 
 use std::{
     collections::VecDeque,
+    fmt,
     sync::{Mutex, PoisonError},
 };
 
@@ -44,6 +45,41 @@ pub struct Request {
     pub unless: Validators,
     /// Headers whose values the main program fills in from the calling plugin's secrets.
     pub secret_headers: Vec<SecretHeader>,
+    /// The proxy this request goes through.
+    pub proxy: ProxyChoice,
+    /// Hand a redirect back as it is, its status and `Location` in [`Chunk::Head`], instead of
+    /// following it.
+    pub no_redirect: bool,
+}
+
+/// Which proxy a request goes through, on every redirect it follows. This machine
+/// (`localhost` and loopback addresses) is always reached directly.
+///
+/// Its `Debug` form leaves the address out.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum ProxyChoice {
+    /// What the user has set, or else what the system says.
+    #[default]
+    User,
+    /// No proxy.
+    Direct,
+    /// This one.
+    Url {
+        /// An `http`, `https` or `socks5` address, with `user:password@` when it needs one;
+        /// `host:port` alone means `http`. A request with anything else fails as `invalid`.
+        url: String,
+    },
+}
+
+impl fmt::Debug for ProxyChoice {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::User => "User",
+            Self::Direct => "Direct",
+            Self::Url { .. } => "Url { .. }",
+        })
+    }
 }
 
 /// A header the main program fills in with one of the calling plugin's own secrets, so the
@@ -170,6 +206,10 @@ service! {
     pub trait Net as NetV1 = "net/v1" {
         /// Send a request, for an hour at most. Dropping the call breaks the connection.
         stream fn request(Request) -> Chunk, within 3600;
+        /// The proxy a request to this `http` or `https` address would take now under
+        /// [`ProxyChoice::User`], as `scheme://host:port` without any user name or password;
+        /// `None` when it would go directly.
+        async fn proxy_for(String) -> Option<String>;
     }
 }
 
@@ -179,6 +219,7 @@ service! {
 pub struct FakeNet {
     asked: Mutex<Vec<Request>>,
     answers: Mutex<VecDeque<Vec<Chunk>>>,
+    proxy: Mutex<Option<String>>,
 }
 
 impl FakeNet {
@@ -188,6 +229,11 @@ impl FakeNet {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push_back(chunks);
+    }
+
+    /// What [`Net::proxy_for`] answers from now on; it starts as `None`.
+    pub fn go_through(&self, proxy: Option<String>) {
+        *self.proxy.lock().unwrap_or_else(PoisonError::into_inner) = proxy;
     }
 
     /// Every request made so far.
@@ -220,6 +266,20 @@ impl Net for FakeNet {
                 return Err(Failure::new("unreachable", "offline"));
             };
             chunks.iter().try_for_each(|chunk| out.send(chunk))
+        })
+    }
+
+    fn proxy_for(
+        &self,
+        _caller: Caller,
+        _url: String,
+    ) -> BoxFuture<'_, Result<Option<String>, Failure>> {
+        Box::pin(async move {
+            Ok(self
+                .proxy
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone())
         })
     }
 }

@@ -1079,7 +1079,7 @@ async fn titles(db: Arc<dyn Db>) -> Result<Vec<String>, Failure> {
 fuyu-system-net = { path = "<sdk>/system/net" }
 ```
 
-`net/v1` 只有一个分段返回的方法 `request`：先来一段 `Head`（状态码、响应头），再是若干 `Text`，最后 `End`。用 `collect` 收齐：
+`net/v1` 发请求用分段返回的方法 `request`：先来一段 `Head`（状态码、响应头），再是若干 `Text`，最后 `End`。用 `collect` 收齐：
 
 ```rust
 use fuyu_plugin::api::Caller;

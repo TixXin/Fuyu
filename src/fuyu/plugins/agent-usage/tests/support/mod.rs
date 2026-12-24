@@ -71,6 +71,14 @@ impl Net for Web {
             out.send(&Chunk::Text { text: body })
         })
     }
+
+    fn proxy_for(
+        &self,
+        _caller: Caller,
+        _url: String,
+    ) -> BoxFuture<'_, Result<Option<String>, Failure>> {
+        Box::pin(async { Ok(None) })
+    }
 }
 
 pub struct Stage {
