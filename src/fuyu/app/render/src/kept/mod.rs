@@ -10,7 +10,7 @@ use gpui::{AppContext, Context, Entity, SharedString, Window};
 use crate::{at::At, page::Page, walk::{Found, walk, walk_row}};
 
 pub(crate) use form::{FormKept, FormKey};
-pub(crate) use input::InputKept;
+pub(crate) use input::{InputKept, Typing};
 pub(crate) use list::ListKept;
 
 #[derive(Default)]
@@ -83,6 +83,7 @@ impl Page {
             }
         }
         self.kept.inputs.retain(|key, _| inputs.contains(key));
+        self.shared.typing.borrow_mut().retain(|key, _| inputs.contains(key));
         self.kept.forms.retain(|key, _| forms.contains(key));
         self.kept.lives.retain(|channel, _| lives.contains(channel));
         let mut drawn = self.shared.drawn.borrow_mut();

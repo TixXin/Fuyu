@@ -1,4 +1,4 @@
-use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
+use std::{cell::RefCell, collections::{BTreeMap, HashMap}, rc::Rc, sync::Arc};
 
 use app_kit::{Live, form::Form, input::Input, list::List};
 use fuyu_api::UserAct;
@@ -6,7 +6,7 @@ use fuyu_view::Action;
 use gpui::{Entity, SharedString};
 use serde_json::Value;
 
-use crate::event::Event;
+use crate::{event::Event, kept::Typing};
 
 type Svgs = Box<dyn Fn(&str) -> Option<Arc<[u8]>>>;
 
@@ -14,6 +14,7 @@ pub(crate) struct Shared {
     pub send: Box<dyn Fn(Event)>,
     pub svgs: RefCell<Option<Svgs>>,
     pub drawn: RefCell<Drawn>,
+    pub typing: RefCell<BTreeMap<String, Typing>>,
 }
 
 #[derive(Default)]
@@ -22,6 +23,14 @@ pub(crate) struct Drawn {
     pub forms: HashMap<usize, Entity<Form>>,
     pub lists: HashMap<String, Entity<List>>,
     pub lives: HashMap<String, Entity<Live>>,
+}
+
+impl Shared {
+    pub fn act(&self, action: &Action, list: Option<String>, row: Option<String>, value: Option<Value>) {
+        if !action.is_empty() {
+            (self.send)(Event::Act(UserAct { action: action.clone(), list, row, value }));
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -45,7 +54,8 @@ impl At {
 
     pub fn tell(&self, action: &Action, list: Option<String>, row: Option<String>, value: Option<Value>) {
         if !action.is_empty() {
-            (self.shared.send)(Event::Act(UserAct { action: action.clone(), list, row, value }));
+            self.shared.hand_over();
+            self.shared.act(action, list, row, value);
         }
     }
 

@@ -18,7 +18,7 @@ pub struct Page {
 
 impl Page {
     pub fn new(send: impl Fn(Event) + 'static) -> Self {
-        let shared = Shared { send: Box::new(send), svgs: RefCell::new(None), drawn: RefCell::new(Drawn::default()) };
+        let shared = Shared { send: Box::new(send), svgs: RefCell::new(None), drawn: RefCell::new(Drawn::default()), typing: RefCell::default() };
         Self { shared: Rc::new(shared), tree: None, kept: Kept::default(), tallest: TALLEST_LIST }
     }
 
@@ -54,15 +54,21 @@ impl Page {
     }
 
     pub fn edit(&mut self, key: &str, edit: Edit, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(kept) = self.kept.inputs.get_mut(key) else {
+        let Some(kept) = self.kept.inputs.get(key) else {
             return false;
         };
-        kept.sent = None;
-        kept.entity.update(cx, |input, cx| match edit {
-            Edit::Clear => input.set_text("", window, cx),
-            Edit::Set(text) => input.set_text(text, window, cx),
-            Edit::Insert(text) => input.insert(text, window, cx),
+        let inserted = matches!(edit, Edit::Insert(_));
+        let text = kept.entity.update(cx, |input, cx| {
+            match edit {
+                Edit::Clear => input.set_text("", window, cx),
+                Edit::Set(text) => input.set_text(text, window, cx),
+                Edit::Insert(text) => input.insert(text, window, cx),
+            }
+            input.text(cx)
         });
+        if let Some(typing) = self.shared.typing.borrow_mut().get_mut(key) {
+            typing.edited(text, inserted);
+        }
         true
     }
 
