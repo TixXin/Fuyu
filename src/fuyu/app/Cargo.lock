@@ -352,7 +352,6 @@ dependencies = [
  "app-kernel",
  "app-kit",
  "app-shell-core",
- "app-shell-ui",
  "fuyu-api",
  "gpui",
  "gpui_platform",

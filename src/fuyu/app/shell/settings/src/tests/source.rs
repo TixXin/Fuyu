@@ -15,6 +15,8 @@ pub enum Said {
     Set(String, String, Option<Value>),
     Key(String, String, Option<String>),
     Act(String, Act),
+    Deputy(Option<String>),
+    Hooks(String, String),
 }
 
 #[derive(Default)]
@@ -129,12 +131,12 @@ impl Source for Told {
         self.note(Said::Set(plugin.into(), key.into(), value))
     }
 
-    fn choose_deputy(&self, _: Option<&str>) -> Result<(), String> {
-        Ok(())
+    fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String> {
+        self.note(Said::Deputy(plugin.map(str::to_owned)))
     }
 
-    fn choose_hooks(&self, _: &str, _: &str) -> Result<(), String> {
-        Ok(())
+    fn choose_hooks(&self, agent: &str, plugin: &str) -> Result<(), String> {
+        self.note(Said::Hooks(agent.into(), plugin.into()))
     }
 
     fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String> {

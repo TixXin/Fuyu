@@ -6,7 +6,7 @@ use fuyu_api::SettingKind;
 use serde_json::json;
 
 use super::{entry, sample, setting};
-use crate::{PAGE, Word, page_entry, spec};
+use crate::{Word, spec};
 
 #[test]
 fn every_word_is_there_in_both_languages() {
@@ -14,14 +14,6 @@ fn every_word_is_there_in_both_languages() {
         assert!(!word.text(Lang::Zh).is_ascii(), "{word:?}");
         assert!(word.text(Lang::En).is_ascii(), "{word:?}");
     }
-}
-
-#[test]
-fn the_page_goes_last_on_the_island() {
-    let entry = page_entry(Lang::En);
-    assert_eq!(entry.key, PAGE);
-    assert_eq!(entry.title, "Plugin settings");
-    assert_eq!(entry.rank, Some(i32::MAX));
 }
 
 #[test]

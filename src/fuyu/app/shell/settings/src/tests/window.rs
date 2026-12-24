@@ -13,7 +13,7 @@ use super::{
     source::{Said, Told, card, facts},
 };
 use crate::{
-    Act, OpenSettings, SettingsWindow, Target, open,
+    Act, Facts, OpenSettings, SettingsWindow, Target, open,
     pages::{CHANGED, OVERVIEW, PLUGIN_SETTINGS, PLUGINS, SHORTCUTS},
 };
 
@@ -22,8 +22,17 @@ fn show(
     target: Target,
     width: f32,
 ) -> (Arc<Told>, Entity<SettingsWindow>, &mut VisualTestContext) {
+    show_with(cx, facts(), target, width)
+}
+
+pub fn show_with(
+    cx: &mut TestAppContext,
+    facts: Facts,
+    target: Target,
+    width: f32,
+) -> (Arc<Told>, Entity<SettingsWindow>, &mut VisualTestContext) {
     let told = Arc::new(Told::default());
-    *lock(&told.facts) = facts();
+    *lock(&told.facts) = facts;
     let spec = Spec {
         lang: Lang::En,
         ..Spec::default()
@@ -38,7 +47,7 @@ fn show(
     (told, shown, cx)
 }
 
-fn nodes(cx: &mut VisualTestContext) -> Vec<accesskit::Node> {
+pub fn nodes(cx: &mut VisualTestContext) -> Vec<accesskit::Node> {
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
     cx.update(|window, _| {
@@ -49,7 +58,7 @@ fn nodes(cx: &mut VisualTestContext) -> Vec<accesskit::Node> {
     })
 }
 
-fn has(cx: &mut VisualTestContext, name: &str) -> bool {
+pub fn has(cx: &mut VisualTestContext, name: &str) -> bool {
     nodes(cx).iter().any(|node| node.label() == Some(name))
 }
 
@@ -141,6 +150,12 @@ fn a_plugin_setting_is_stored_with_its_plugin(cx: &mut TestAppContext) {
         told.take(),
         [Said::Set("first".into(), "sound".into(), None)]
     );
+}
+
+#[gpui::test]
+fn with_nothing_to_set_the_plugin_page_says_so(cx: &mut TestAppContext) {
+    let (_, _, cx) = show_with(cx, Facts::default(), Target::Page(PLUGIN_SETTINGS), 980.0);
+    assert!(has(cx, "Nothing to set up"));
 }
 
 #[gpui::test]

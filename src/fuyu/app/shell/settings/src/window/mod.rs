@@ -57,7 +57,7 @@ pub struct SettingsWindow {
     place: Option<Place>,
     handle: FocusHandle,
     scroll: ScrollHandle,
-    form: Entity<Form>,
+    pub(crate) form: Entity<Form>,
     search: Entity<Input>,
     pub(crate) found: Entity<List>,
     _heard: Vec<Subscription>,

@@ -1,11 +1,16 @@
 use app_kit::{
     Lang,
-    form::{Control, FormEvent, Value},
+    form::{Control, Form, FormEvent, Value},
 };
-use gpui::TestAppContext;
+use gpui::{Entity, TestAppContext, VisualTestContext};
 
-use super::{Fake, lock, page::show_page, words};
-use crate::{Deputy, Hook, deputy};
+use super::{
+    lock,
+    source::{Said, Told},
+    window::{has, show_with},
+    words,
+};
+use crate::{Deputy, Facts, Hook, Target, deputy, pages::PLUGIN_SETTINGS};
 use std::sync::Arc;
 
 fn able() -> Deputy {
@@ -35,43 +40,46 @@ fn the_row_shows_only_when_someone_could_answer() {
     assert!(matches!(section.fields[1].control, Control::Button { .. }));
 }
 
-#[gpui::test]
-fn choosing_and_turning_off_reach_the_store(cx: &mut TestAppContext) {
-    let fake = Arc::new(Fake::default());
-    *lock(&fake.deputy) = able();
-    let (page, cx) = show_page(cx, Arc::clone(&fake));
-    let form = page.read_with(cx, |page, _| page.form.clone());
-    form.update(cx, |_, cx| {
-        cx.emit(FormEvent::Change {
-            key: deputy::KEY.into(),
-            value: Value::Text("@fuyu/phone".into()),
-        });
-    });
+fn show(
+    cx: &mut TestAppContext,
+    deputy: Deputy,
+    hooks: Vec<Hook>,
+) -> (Arc<Told>, Entity<Form>, &mut VisualTestContext) {
+    let facts = Facts {
+        deputy,
+        hooks,
+        ..Facts::default()
+    };
+    let (told, shown, cx) = show_with(cx, facts, Target::Page(PLUGIN_SETTINGS), 980.0);
+    let form = shown.read_with(cx, |shown, _| shown.form.clone());
+    (told, form, cx)
+}
+
+fn choose(cx: &mut VisualTestContext, form: &Entity<Form>, key: &str, chosen: &str) {
+    let value = Value::Text(chosen.to_owned().into());
+    let key = key.to_owned().into();
+    form.update(cx, |_, cx| cx.emit(FormEvent::Change { key, value }));
     cx.run_until_parked();
-    assert_eq!(lock(&fake.deputy).chosen.as_deref(), Some("@fuyu/phone"));
+}
+
+#[gpui::test]
+fn choosing_and_turning_off_reach_the_source(cx: &mut TestAppContext) {
+    let (told, form, cx) = show(cx, able(), Vec::new());
+    choose(cx, &form, deputy::KEY, "@fuyu/phone");
+    assert_eq!(told.take(), [Said::Deputy(Some("@fuyu/phone".into()))]);
     form.update(cx, |_, cx| cx.emit(FormEvent::Press(deputy::OFF.into())));
     cx.run_until_parked();
-    assert_eq!(lock(&fake.deputy).chosen, None);
+    assert_eq!(told.take(), [Said::Deputy(None)]);
 }
 
 #[gpui::test]
 fn a_refused_choice_is_said_and_read_back(cx: &mut TestAppContext) {
-    let fake = Arc::new(Fake::default());
-    *lock(&fake.deputy) = able();
-    *lock(&fake.refuses) = true;
-    let (page, cx) = show_page(cx, Arc::clone(&fake));
-    let form = page.read_with(cx, |page, _| page.form.clone());
-    form.update(cx, |_, cx| {
-        cx.emit(FormEvent::Change {
-            key: deputy::KEY.into(),
-            value: Value::Text("@fuyu/phone".into()),
-        });
-    });
-    cx.run_until_parked();
-    page.read_with(cx, |page, _| {
-        assert!(page.problem.is_some());
-        assert_eq!(page.deputy.chosen, None);
-    });
+    let (told, form, cx) = show(cx, able(), Vec::new());
+    *lock(&told.refuses) = true;
+    choose(cx, &form, deputy::KEY, "@fuyu/phone");
+    assert!(has(cx, "Not saved: disk full"));
+    let kept = form.read_with(cx, |form, _| form.value(deputy::KEY));
+    assert_eq!(kept, Some(Value::Text("".into())));
 }
 
 fn shared(able: usize) -> Hook {
@@ -97,17 +105,8 @@ fn an_agent_is_asked_about_only_when_two_could_take_it() {
 }
 
 #[gpui::test]
-fn choosing_who_takes_an_agent_reaches_the_store(cx: &mut TestAppContext) {
-    let fake = Arc::new(Fake::default());
-    *lock(&fake.hooks) = vec![shared(2)];
-    let (page, cx) = show_page(cx, Arc::clone(&fake));
-    let form = page.read_with(cx, |page, _| page.form.clone());
-    form.update(cx, |_, cx| {
-        cx.emit(FormEvent::Change {
-            key: "hooks:claude".into(),
-            value: Value::Text("@a/two".into()),
-        });
-    });
-    cx.run_until_parked();
-    assert_eq!(lock(&fake.hooks)[0].taker.as_deref(), Some("@a/two"));
+fn choosing_who_takes_an_agent_reaches_the_source(cx: &mut TestAppContext) {
+    let (told, form, cx) = show(cx, Deputy::default(), vec![shared(2)]);
+    choose(cx, &form, "hooks:claude", "@a/two");
+    assert_eq!(told.take(), [Said::Hooks("claude".into(), "@a/two".into())]);
 }

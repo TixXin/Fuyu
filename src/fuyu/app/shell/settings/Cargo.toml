@@ -10,7 +10,6 @@ publish = false
 app-kernel.workspace = true
 app-kit.workspace = true
 app-shell-core.workspace = true
-app-shell-ui.workspace = true
 fuyu-api.workspace = true
 gpui.workspace = true
 serde.workspace = true

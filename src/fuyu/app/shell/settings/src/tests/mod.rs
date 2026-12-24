@@ -1,7 +1,6 @@
 mod deputy;
 mod island;
 mod look;
-mod page;
 mod place;
 mod source;
 mod spec;
@@ -15,7 +14,7 @@ use std::{
 use fuyu_api::{Setting, SettingKind, Words};
 use serde_json::{Value, json};
 
-use crate::{Deputy, Entry, Hook, Store};
+use crate::Entry;
 
 pub fn words(zh: &str, en: &str) -> Words {
     Words {
@@ -62,60 +61,6 @@ pub fn sample() -> Vec<Entry> {
         ),
         entry("second", vec![count]),
     ]
-}
-
-type Written = (String, String, Option<Value>);
-
-#[derive(Default)]
-pub struct Fake {
-    pub entries: Mutex<Vec<Entry>>,
-    pub written: Mutex<Vec<Written>>,
-    pub refuses: Mutex<bool>,
-    pub deputy: Mutex<Deputy>,
-    pub hooks: Mutex<Vec<Hook>>,
-}
-
-impl Store for Fake {
-    fn read(&self) -> Vec<Entry> {
-        lock(&self.entries).clone()
-    }
-
-    fn write(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> {
-        if *lock(&self.refuses) {
-            return Err("disk full".into());
-        }
-        lock(&self.written).push((plugin.into(), key.into(), value));
-        Ok(())
-    }
-
-    fn deputy(&self) -> Deputy {
-        lock(&self.deputy).clone()
-    }
-
-    fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String> {
-        if *lock(&self.refuses) {
-            return Err("disk full".into());
-        }
-        lock(&self.deputy).chosen = plugin.map(str::to_owned);
-        Ok(())
-    }
-
-    fn hooks(&self) -> Vec<Hook> {
-        lock(&self.hooks).clone()
-    }
-
-    fn choose_hooks(&self, agent: &str, plugin: &str) -> Result<(), String> {
-        if *lock(&self.refuses) {
-            return Err("disk full".into());
-        }
-        for hook in lock(&self.hooks)
-            .iter_mut()
-            .filter(|hook| hook.agent == agent)
-        {
-            hook.taker = Some(plugin.to_owned());
-        }
-        Ok(())
-    }
 }
 
 pub fn lock<T>(value: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
