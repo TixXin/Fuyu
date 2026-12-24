@@ -107,6 +107,17 @@ mod tests {
     }
 
     #[test]
+    fn a_caller_who_already_left_is_still_heard() {
+        let folder = tempfile::tempdir().unwrap();
+        let places = Places { data: folder.path().to_path_buf(), plugins: None };
+        let mut door = line::Door::open(&places).unwrap();
+        for word in ["first", "second"] {
+            line::call(&places).unwrap().write_all(word.as_bytes()).unwrap();
+            assert_eq!(io::read_to_string(door.next().unwrap()).unwrap(), word);
+        }
+    }
+
+    #[test]
     fn one_that_was_reopened_waits_and_then_leaves_quietly() {
         let folder = tempfile::tempdir().unwrap();
         let places = Places { data: folder.path().to_path_buf(), plugins: None };

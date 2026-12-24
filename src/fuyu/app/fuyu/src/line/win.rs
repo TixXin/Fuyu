@@ -6,7 +6,7 @@ use std::{
 
 use windows::{
     Win32::{
-        Foundation::{ERROR_PIPE_CONNECTED, HANDLE},
+        Foundation::{ERROR_NO_DATA, ERROR_PIPE_CONNECTED, HANDLE},
         Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_INBOUND, SECURITY_IDENTIFICATION},
         System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT},
         UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow},
@@ -49,9 +49,11 @@ impl Door {
             Some(here) => here,
             None => pipe(&self.name, false)?,
         };
-        match unsafe { ConnectNamedPipe(HANDLE(here.as_raw_handle()), None) } {
-            Err(error) if error.code() != HRESULT::from_win32(ERROR_PIPE_CONNECTED.0) => return Err(error.into()),
-            _ => {}
+        if let Err(error) = unsafe { ConnectNamedPipe(HANDLE(here.as_raw_handle()), None) } {
+            let came = [ERROR_PIPE_CONNECTED, ERROR_NO_DATA].map(|code| HRESULT::from_win32(code.0));
+            if !came.contains(&error.code()) {
+                return Err(error.into());
+            }
         }
         self.next = pipe(&self.name, false).ok();
         Ok(here)
