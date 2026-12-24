@@ -10,6 +10,10 @@ export type SettingsMessageSourcesText = {
   noticePanelHint: string;
   sourcesOn: (count: number) => string;
   mailCount: (count: number) => string;
+  barContent: string;
+  barContentHint: string;
+  barContentHintMac: string;
+  barContentOptions: Record<"auto" | "full" | "icon", string>;
   panelSeconds: string;
   panelSecondsValue: (seconds: number) => string;
   otpCopyLabel: string;
@@ -78,6 +82,10 @@ export const zhCN: SettingsMessageSourcesText = {
   noticePanelHint: "岛自己展开到消息页",
   sourcesOn: (count) => (count === 0 ? "还没有开启的来源" : `已开 ${count} 个来源`),
   mailCount: (count) => (count === 0 ? "还没有添加邮箱" : `${count} 个邮箱`),
+  barContent: "收起时新消息显示",
+  barContentHint: "自动：岛在任务栏上时只显示图标，在别处显示图标和内容。只显示图标时，几个来源的图标并排，点它打开最新的那条；系统和插件的提示照常显示文字。",
+  barContentHintMac: "只显示图标时，几个来源的图标并排，点它打开最新的那条；系统和插件的提示照常显示文字。",
+  barContentOptions: { auto: "自动", full: "图标和内容", icon: "只显示图标" },
   panelSeconds: "面板停留时间",
   panelSecondsValue: (seconds) => `${seconds} 秒`,
   otpCopyLabel: "识别通知中的验证码",
@@ -161,6 +169,10 @@ export const en: SettingsMessageSourcesText = {
   noticePanelHint: "The island opens on Messages by itself",
   sourcesOn: (count) => (count === 0 ? "No sources on yet" : count === 1 ? "1 source on" : `${count} sources on`),
   mailCount: (count) => (count === 0 ? "No mailboxes yet" : count === 1 ? "1 mailbox" : `${count} mailboxes`),
+  barContent: "While collapsed, show",
+  barContentHint: "Automatic: just the icon while the island is on the taskbar, icon and text elsewhere. With icons only, several apps sit side by side and a click opens the latest message; system and plugin notices keep their text.",
+  barContentHintMac: "With icons only, several apps sit side by side and a click opens the latest message; system and plugin notices keep their text.",
+  barContentOptions: { auto: "Automatic", full: "Icon and text", icon: "Icon only" },
   panelSeconds: "Panel stays for",
   panelSecondsValue: (seconds) => `${seconds} s`,
   otpCopyLabel: "Detect verification codes",

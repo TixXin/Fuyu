@@ -1000,6 +1000,7 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 | 键 | 默认 | 取值 | 存在哪 | 同步 |
 |---|---|---|---|---|
 | `messageNotice` | `banner`；旧设置里没有这个字段时按 `line` | `line` 一行预览 / `banner` 横幅 / `panel` 自动展开 | `fuyu-settings` | 默认同步 |
+| `messageBarContent` | `auto` | 收起条上新消息：`auto` 在任务栏上只显示图标、别处图标加内容 / `full` / `icon`（只在 `line` 时显示） | `fuyu-settings` | 默认同步 |
 | `messagePanelSeconds` | 8 | 3、5、8、15、30（只在 `panel` 时显示） | `fuyu-settings` | 默认同步 |
 | `revealOnMessage` | 开 | 贴边收起时来消息滑出来 | `fuyu-settings` | 默认同步 |
 | `autoTuckHoldMessages` | 开 | 有未读就不自动贴边 | `fuyu-settings` | 默认同步 |

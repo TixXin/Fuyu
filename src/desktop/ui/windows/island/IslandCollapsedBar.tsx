@@ -16,6 +16,7 @@ import { useWindowDragGesture } from "./useWindowDragGesture";
 import { hasNotchDrop, MAX_NOTCH_WING, reportNotchTextRow, useIslandNotch } from "./notch";
 import { useNotchText } from "./useNotchText";
 import { notchTextPage } from "./notchText";
+import { CollapsedFit } from "./CollapsedFit";
 import { CollapsedMore } from "./CollapsedMore";
 import { BAR_UNIT, useCollapsedOverflow, type CollapsedOverflowState } from "./useCollapsedOverflow";
 import { usePillOverflow } from "./usePillOverflow";
@@ -128,7 +129,8 @@ export function IslandCollapsedBar({
   ]
     .filter(Boolean)
     .join(" ");
-  const preview = contributed.preview;
+  const iconPreview = contributed.preview?.iconsOnly ? contributed.preview : null;
+  const preview = iconPreview ? null : contributed.preview;
   const activeAlert = useActiveAlert();
   const alertSources = NO_SOURCES;
   const lines = visibleLines(contributed.lines, showCollapsedText);
@@ -255,7 +257,7 @@ export function IslandCollapsedBar({
 
   const stays = (unit: BarUnit) => !overflow.moved.has(unit.key);
   const crossed = (unit: BarUnit) => overflow.moved.has(unit.key);
-  const left = <>{renderUnits([...leftUnits.filter(stays), ...rightUnits.filter(crossed)], overflow)}{more("left")}</>;
+  const left = <>{renderUnits([...leftUnits.filter(stays), ...rightUnits.filter(crossed)], overflow)}{iconPreview && <CollapsedFit id="messages.icons" floor={0}>{lineView(`${iconPreview.item}.icons`)}</CollapsedFit>}{more("left")}</>;
   const handleCenterClick = (event: MouseEvent<HTMLElement>) => {
     const inner = event.target instanceof Element ? event.target.closest(INTERACTIVE_CENTER) : null;
     if (inner !== null) return;
@@ -305,7 +307,7 @@ export function IslandCollapsedBar({
             }
           }}
         >
-          <IslandSummary item={contributed.summary} enabled={!isExpanded && !isTucked} bodyOnly={notch !== null} grow={notch === null}>
+          <IslandSummary item={contributed.summary} enabled={!isExpanded && !isTucked && !iconPreview} bodyOnly={notch !== null} grow={notch === null}>
             {notice ? notice.content : activeAlert ? (
               <AlertPopup alert={activeAlert} sources={alertSources} />
             ) : line?.bare ? lineView(line.item) : <>

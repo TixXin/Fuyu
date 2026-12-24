@@ -98,6 +98,7 @@ last_reviewed: 2026-12-23
 | `islandExpandShortcut` / `islandLayerShortcut` | 空 / 空 | 后者要 `islandLayerShortcutChosen` 为真才有效 | 本机 |
 | `revealOnMessage` | 开 | 开关 | ✓ |
 | `messageNotice` / `messagePanelSeconds` | `banner` / 8 | `line` `banner` `panel` / 3 5 8 15 30 | ✓ |
+| `messageBarContent` | `auto` | `auto` `full` `icon` | ✓ |
 | `idleDim` / `idleDimSeconds` / `idleDimOpacity` | 关 / 30 / 35 | 秒 1–3600，% 5–90 | ✓ |
 | `hoverHaptic` / `hoverHapticStrength`（只在 Mac 显示） | 关 / `light` | 开关 / `light` `medium` `strong`；0.6 秒内不重复震 | ✓ |
 | `powerMode` | `smart` | `normal` / `smart` / `saver` | 本机 |
