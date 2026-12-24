@@ -50,6 +50,7 @@ pub struct Roster {
     pub plugins: BTreeMap<String, Entry>,
     pub paused: BTreeSet<String>,
     holders: BTreeMap<String, Vec<String>>,
+    deputy: Option<String>,
     unread: BTreeMap<String, Value>,
     extra: Map<String, Value>,
 }
@@ -80,16 +81,23 @@ impl Roster {
         all.insert("version".into(), 1.into());
         all.insert("plugins".into(), plugins.into());
         all.insert("holders".into(), serde_json::to_value(&self.holders)?);
+        if let Some(deputy) = &self.deputy {
+            all.insert("deputy".into(), deputy.as_str().into());
+        }
         self.paper.save(&serde_json::to_vec_pretty(&all)?)
     }
 
     pub fn change<T>(&mut self, change: impl FnOnce(&mut Self) -> T) -> io::Result<T> {
-        let before = (self.plugins.clone(), self.holders.clone());
+        let before = (
+            self.plugins.clone(),
+            self.holders.clone(),
+            self.deputy.clone(),
+        );
         let result = change(self);
         match self.save() {
             Ok(()) => Ok(result),
             Err(error) => {
-                (self.plugins, self.holders) = before;
+                (self.plugins, self.holders, self.deputy) = before;
                 Err(error)
             }
         }
@@ -113,7 +121,20 @@ impl Roster {
         }
     }
 
+    pub fn deputy(&self) -> Option<&str> {
+        self.deputy.as_deref().filter(|id| self.on(id))
+    }
+
+    pub fn choose_deputy(&mut self, id: Option<&str>) -> bool {
+        let known = id.is_none_or(|id| self.plugins.contains_key(id));
+        if known {
+            self.deputy = id.map(str::to_owned);
+        }
+        known
+    }
+
     pub fn leave(&mut self, id: &str, falls_back: &dyn Fn(&str) -> bool) {
+        self.deputy.take_if(|deputy| deputy == id);
         for (thing, list) in &mut self.holders {
             if falls_back(thing) || list.first().is_none_or(|first| first != id) {
                 list.retain(|known| known != id);
@@ -168,9 +189,11 @@ fn parse(bytes: &[u8]) -> Option<Roster> {
         return None;
     };
     let holders = all.remove("holders").unwrap_or_default();
+    let deputy = all.remove("deputy");
     all.remove("version");
     let mut roster = Roster {
         extra: all,
+        deputy: deputy.and_then(|deputy| deputy.as_str().map(str::to_owned)),
         ..Roster::default()
     };
     if let Value::Object(holders) = holders {

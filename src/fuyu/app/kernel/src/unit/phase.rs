@@ -651,7 +651,7 @@ impl Queued {
         match self {
             Self::Call(incoming) => drop(incoming.reply.send(Err(failure.clone()))),
             Self::Ask(ask) => drop(ask.reply.send(Err(failure.clone()))),
-            Self::User(_) | Self::Raw(_) => {}
+            Self::User(..) | Self::Raw(_) => {}
         }
     }
 }

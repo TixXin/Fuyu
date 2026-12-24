@@ -33,7 +33,7 @@ pub use board::{Placed, most};
 pub use diagnostics::About;
 pub use hunt::{Hunt, Verdict};
 pub use install::{Patience, Snapshot};
-pub use kernel::{Kernel, Listening, Options, Plugin, Which};
+pub use kernel::{Deputies, Kernel, Listening, Options, Plugin, Which};
 pub use keys::{Listed, same_key};
 pub use limits::Limits;
 pub use names::{is_plugin_id, is_version};

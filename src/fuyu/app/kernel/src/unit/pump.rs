@@ -1,11 +1,11 @@
 use std::sync::{Arc, atomic::Ordering};
 
-use fuyu_api::{Failure, Inbound};
+use fuyu_api::{Failure, Inbound, Surface, UserAct};
 use serde_json::value::RawValue;
 use tokio::time::Instant;
 
 use super::{Ask, Incoming, Phase, Question, Queued, Turn, Unit, Waiting, is_fresh, not_ready};
-use crate::{news::News, runner::BATCH_LIMIT};
+use crate::{cause::Cause, news::News, runner::BATCH_LIMIT};
 
 const MESSAGES: usize = 256;
 const BATCH: usize = 1 << 20;
@@ -54,12 +54,9 @@ impl Unit {
         }
     }
 
-    pub(super) fn user(&mut self, message: Inbound) {
-        if matches!(self.phase, Phase::Off) || self.queue.len() >= self.shared.limits.queued {
-            return;
-        }
-        if let Some(text) = self.text(&message) {
-            self.queue.push_back(Queued::User(text));
+    pub(super) fn user(&mut self, surface: Surface, act: UserAct) {
+        if !matches!(self.phase, Phase::Off) && self.queue.len() < self.shared.limits.queued {
+            self.queue.push_back(Queued::User(surface, act));
         }
     }
 
@@ -147,7 +144,7 @@ impl Unit {
     fn for_the_user(&self) -> bool {
         self.queue
             .iter()
-            .any(|queued| matches!(queued, Queued::User(_) | Queued::Ask(_)))
+            .any(|queued| matches!(queued, Queued::User(..) | Queued::Ask(_)))
     }
 
     pub(super) fn held_back(&self) -> Option<Instant> {
@@ -252,9 +249,9 @@ impl Unit {
             let path = delivery.item.path.clone();
             self.causes.remember(
                 seq,
-                crate::cause::Cause {
+                Cause {
                     path,
-                    deadline: None,
+                    ..Default::default()
                 },
             );
             let body: Box<RawValue> = (*delivery.item.body).to_owned();
@@ -278,7 +275,12 @@ impl Unit {
 
     fn unpack(&mut self, queued: Queued) -> Option<String> {
         match queued {
-            Queued::Raw(text) | Queued::User(text) => Some(text),
+            Queued::Raw(text) => Some(text),
+            Queued::User(surface, act) => {
+                let seq = self.number();
+                self.causes.remember(seq, Cause::by_the_user());
+                self.text(&Inbound::Act { seq, surface, act })
+            }
             Queued::Call(incoming) => {
                 let id = self.number();
                 let size = incoming.body.len();
@@ -318,6 +320,9 @@ impl Unit {
                 }
                 let id = self.number();
                 self.waiting.insert(id, Waiting::Ask(ask.reply));
+                if matches!(ask.question, Question::Command { .. }) {
+                    self.causes.remember(id, Cause::by_the_user());
+                }
                 self.text(&match ask.question {
                     Question::Render { surface, frame } => Inbound::Render { id, surface, frame },
                     Question::Rows {

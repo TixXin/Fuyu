@@ -58,6 +58,7 @@ impl<P: Plugin> Runtime<P> {
             Inbound::Start(start) => Some(start.id),
             Inbound::Command { id, .. } | Inbound::Stop { id } => Some(*id),
             Inbound::Signal { seq, .. } => Some(*seq),
+            Inbound::Act { seq, .. } => (*seq > 0).then_some(*seq),
             _ => None,
         };
         self.core.link.lock().during = cause;
@@ -96,7 +97,7 @@ impl<P: Plugin> Runtime<P> {
                 let rows = self.plugin.rows(&surface, &list, from, to, &self.core.env);
                 self.done(id, &Rows { from, rows });
             }
-            Inbound::Act { surface, act } => self.user(surface, act),
+            Inbound::Act { surface, act, .. } => self.user(surface, act),
             Inbound::Visible { surface, visible } => {
                 if visible {
                     self.core.env.visible.insert(surface.clone());
@@ -162,7 +163,7 @@ impl<P: Plugin> Runtime<P> {
     fn serve(&mut self, id: u64, service: String, method: String, body: Box<RawValue>, caller: Vec<String>) {
         let wire = self.core.served.get(service.as_str()).cloned();
         let link = self.core.link.clone();
-        let caller = Caller { path: caller.into_iter().map(Into::into).collect() };
+        let caller = Caller { path: caller.into_iter().map(Into::into).collect(), by_user: false };
         let parts = Parts::new(std::sync::Arc::new({
             let link = link.clone();
             move |body| link.push(Outbound::Part { id, body: text_of(body) })

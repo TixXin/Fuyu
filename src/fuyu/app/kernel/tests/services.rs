@@ -2,15 +2,17 @@ mod fake;
 
 use std::{
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
     },
     time::Duration,
 };
 
 use app_kernel::{Holder, Status, Which, Why};
-use fake::{World, echo, plain, quiet};
-use fuyu_api::{BoxFuture, Caller, Failure, Inbound, Out, Outbound, raw, service};
+use fake::{World, echo, lock, plain, quiet};
+use fuyu_api::{
+    BoxFuture, Caller, Failure, Inbound, Out, Outbound, Surface, UserAct, raw, service,
+};
 use serde_json::json;
 
 service! {
@@ -387,4 +389,108 @@ async fn one_plugin_cannot_have_too_many_calls_waiting() {
         })
         .await;
     assert!(world.call("echo/v1", "say", json!(1)).await.is_ok());
+}
+
+struct Asker(Arc<Mutex<Vec<bool>>>);
+
+impl Echo for Asker {
+    fn say(&self, caller: Caller, _: String) -> BoxFuture<'_, Result<serde_json::Value, Failure>> {
+        lock(&self.0).push(caller.by_user);
+        Box::pin(async { Ok(json!(null)) })
+    }
+
+    fn count(&self, _: Caller, _: u32, _: Out<u32>) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_capability_knows_whether_the_user_caused_a_call() {
+    let world = World::new();
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let asker = Arc::new(Asker(Arc::clone(&heard)));
+    let start = |ctx: &mut app_kernel::Ctx| {
+        ctx.provide::<EchoV1>(asker);
+        Ok(())
+    };
+    world.kernel.system("echo", |_| {}, start).unwrap();
+    world.fakes.script("middle", || {
+        plain(&["middle/v1"], |message, out| {
+            if let Inbound::Call { id, .. } = message {
+                out.call("echo/v1", "say", json!("on"), Some(*id));
+                out.done(*id, json!(null));
+            }
+            Ok(())
+        })
+    });
+    let kept = Arc::new(Mutex::new(None));
+    world.fakes.script("asks", move || {
+        let kept = Arc::clone(&kept);
+        plain(&[], move |message, out| {
+            match message {
+                Inbound::Start(start) => {
+                    out.call("echo/v1", "say", json!("start"), Some(start.id));
+                }
+                Inbound::Act { seq, .. } => {
+                    *lock(&kept) = Some(*seq);
+                    out.call("echo/v1", "say", json!("clicked"), Some(*seq));
+                    out.call("echo/v1", "say", json!("unsaid"), None);
+                    out.call("middle/v1", "pass", json!(null), Some(*seq));
+                }
+                Inbound::Command { id, .. } => {
+                    out.call("echo/v1", "say", json!("command"), Some(*id));
+                    out.done(*id, json!(null));
+                }
+                Inbound::Visible { .. } => {
+                    out.call("echo/v1", "say", json!("late"), *lock(&kept));
+                }
+                _ => {}
+            }
+            Ok(())
+        })
+    });
+    world
+        .install("@a/middle", "middle", "provides = [\"middle/v1\"]")
+        .await;
+    world.up("@a/middle").await;
+    world.install("@a/asks", "asks", "").await;
+    world.until(|_| lock(&heard).len() == 1).await;
+    let page = Surface::page("p");
+    world
+        .kernel
+        .act("@a/asks", page.clone(), UserAct::default());
+    world.until(|_| lock(&heard).len() == 4).await;
+    world.kernel.command("@a/asks", "go", None).await.unwrap();
+    world.until(|_| lock(&heard).len() == 5).await;
+    tokio::time::sleep(Duration::from_secs(11)).await;
+    world.kernel.visible("@a/asks", page, true);
+    world.until(|_| lock(&heard).len() == 6).await;
+    let mut heard = lock(&heard).clone();
+    heard[1..4].sort_unstable();
+    assert_eq!(heard, [false, false, true, true, true, false]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn nobody_answers_for_the_user_until_one_is_chosen() {
+    let world = World::new();
+    world.fakes.script("quiet", quiet);
+    world.install("@a/one", "quiet", "").await;
+    world.install("@a/two", "quiet", "").await;
+    let deputy = |world: &World| world.kernel.deputy().map(|id| id.to_string());
+    assert_eq!(deputy(&world), None);
+    assert!(world.kernel.choose_deputy(Some("@a/none")).is_err());
+    world.kernel.choose_deputy(Some("@a/two")).unwrap();
+    let world = world.again().await;
+    assert_eq!(deputy(&world).as_deref(), Some("@a/two"));
+    world.kernel.turn_off("@a/two", Why::User).await.unwrap();
+    assert_eq!(deputy(&world), None);
+    world.kernel.turn_on("@a/two").await.unwrap();
+    assert_eq!(world.kernel.deputies().now(), world.kernel.deputy());
+    assert_eq!(deputy(&world).as_deref(), Some("@a/two"));
+    world.kernel.choose_deputy(None).unwrap();
+    assert_eq!(deputy(&world), None);
+    world.kernel.choose_deputy(Some("@a/one")).unwrap();
+    world.kernel.uninstall("@a/one", true).await.unwrap();
+    world.install("@a/one", "quiet", "").await;
+    assert_eq!(deputy(&world), None);
 }

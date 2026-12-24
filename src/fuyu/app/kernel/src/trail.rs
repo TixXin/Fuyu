@@ -23,6 +23,7 @@ pub enum Did {
     OutsideWrite,
     OutsideDelete,
     Domain,
+    Approval,
 }
 
 impl Did {

@@ -36,7 +36,7 @@ impl DueSink for NoNotices {
     fn dismiss(&self, _: &str, _: &str) {}
 }
 
-fn kernel(dir: &TestDir, runtime: &tokio::runtime::Runtime) -> Kernel {
+pub(crate) fn kernel(dir: &TestDir, runtime: &tokio::runtime::Runtime) -> Kernel {
     Kernel::new(Options {
         home: dir.path().join("home"),
         runner: Arc::new(NoPlugins),

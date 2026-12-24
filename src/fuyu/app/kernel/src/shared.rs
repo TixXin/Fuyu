@@ -195,6 +195,10 @@ impl Shared {
             .holder(thing, self.falls_back(thing))
     }
 
+    pub fn deputy(&self) -> Option<Arc<str>> {
+        lock(&self.book).roster.deputy().map(Arc::from)
+    }
+
     pub fn publisher(&self, service: &str) -> Option<Arc<str>> {
         if self.is_system(service) {
             return Some(Arc::from(SYSTEM));
@@ -225,7 +229,10 @@ impl Shared {
         Box::pin(async move {
             let work: BoxFuture<'static, Result<Vec<u8>, Failure>> = match provider {
                 Provider::System(wire) => {
-                    let caller = Caller { path: cause.path };
+                    let caller = Caller {
+                        by_user: cause.is_by_user(),
+                        path: cause.path,
+                    };
                     let named = service.clone();
                     let work = async move { wire.call(caller, &method, body, parts).await };
                     Box::pin(async move {

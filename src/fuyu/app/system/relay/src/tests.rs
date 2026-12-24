@@ -227,7 +227,7 @@ fn a_call_passed_on_by_another_plugin_is_not_the_users_click() {
     let sent = send(&home.0, &request("approval", "claudeCode", true, "{}"));
     let asked = asked(wait_for(&heard, "asked"));
     let allow = Respond { id: asked.id, digest: asked.digest, reply: Reply::Answer("y".to_owned()) };
-    let passed_on = Caller { path: vec![Arc::from("@x/y"), Arc::from("@a/b")] };
+    let passed_on = Caller { path: vec![Arc::from("@x/y"), Arc::from("@a/b")], ..Caller::default() };
     assert_eq!(relay.respond(&passed_on, allow.clone()).unwrap_err().code, code::NOT_USER);
     assert!(!sent.is_finished());
     *gate.proxy.lock().unwrap() = Some("@a/b".to_owned());

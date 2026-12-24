@@ -103,7 +103,7 @@ fn every_kind_of_message_from_the_host_reads_back_as_written() {
         Inbound::Signal { watch: 7, seq: 8, body: body.clone() },
         Inbound::Render { id: 9, surface: surface.clone(), frame },
         Inbound::Rows { id: 10, surface: surface.clone(), list: "l".into(), from: 0, to: 60 },
-        Inbound::Act { surface: surface.clone(), act },
+        Inbound::Act { seq: 11, surface: surface.clone(), act },
         Inbound::Visible { surface, visible: false },
         Inbound::Settings { values: [("k".to_owned(), json!(null))].into() },
         Inbound::Stop { id: 13 },

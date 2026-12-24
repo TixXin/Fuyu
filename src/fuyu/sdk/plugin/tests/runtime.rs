@@ -165,7 +165,8 @@ fn calls_caused_by_an_event_say_so_all_the_way_down_the_chain() {
     assert_eq!(fake.calls()[0].during, first.during);
 
     fake.click(&page(), "draw");
-    assert_eq!(fake.calls().last().unwrap().during, None);
+    let clicked = fake.calls().last().unwrap().during;
+    assert!(clicked.is_some() && clicked != first.during);
 }
 
 #[test]

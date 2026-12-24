@@ -68,7 +68,14 @@ kernel.system("data", move |plugin| owned.release(plugin), |ctx| {
 - `state` 第一次就要发全部的当前值。
 - 用户自己动手引起的信号（调音量、插拔屏幕、大写锁定、按快捷键），登记完接一个 `.by_user()`。插件听到这样的信号，或者用户点了它的按钮、叫了它的命令，1 秒内放上岛的东西带 `Placed.by_user = true`，横幅照这个不计次数。刚订阅时补的当前值不算；插件 1 秒内自己叫过那个服务，也不算。插件自己说的不作数。
 
-插件碰到这几样时，能力要记一笔，**只记不拦**：`kernel.trail().note(插件, Did::…, 名字)`。`OtherSecret` 是读了别人的密钥，`Program` 是起了程序，`Clipboard` 是借用剪贴板、读了标着「别记」的内容，`OutsideRead`、`OutsideWrite`、`OutsideDelete` 是读、写、删了自己文件夹以外的文件（`Did::outside("read 路径")` 分得出是哪种），`Domain` 是连了哪个域名。只写名字，不写内容和密钥的值。插件自己用 `std::fs` 开的文件由插件进程报上来，不用能力管。
+## 是不是用户点的，谁能代答
+
+- 系统能力看 `caller.by_user`：插件正在处理一次点击或一条命令时发出的调用是真，转了几手也算，10 秒内有效。这是内核照消息编号判的，插件在话里怎么说都不算。它只说明「用户刚动过手」，分不出点的是哪个按钮。插件提供的服务收到的总是假。
+- 替用户答「允许」的只有一个，默认没有：`choose_deputy(Some(插件))` 选定，`choose_deputy(None)` 关掉，`deputy()` 是现在有效的那个。它停用、出错被关时不算数，卸载就清掉，再装也要重选。
+
+## 插件动过什么
+
+插件碰到这几样时，能力要记一笔，**只记不拦**：`kernel.trail().note(插件, Did::…, 名字)`。`OtherSecret` 是读了别人的密钥，`Program` 是起了程序，`Clipboard` 是借用剪贴板、读了标着「别记」的内容，`OutsideRead`、`OutsideWrite`、`OutsideDelete` 是读、写、删了自己文件夹以外的文件（`Did::outside("read 路径")` 分得出是哪种），`Domain` 是连了哪个域名，`Approval` 是接了哪家的审批、替用户答了什么（`take`、`allow`、`deny`，被挡的是 `take-refused`、`allow-refused`）。只写名字，不写内容和密钥的值。插件自己用 `std::fs` 开的文件由插件进程报上来，不用能力管。
 
 ## 不设权限
 

@@ -1,16 +1,29 @@
 use std::{collections::VecDeque, sync::Arc};
 
-use tokio::time::Instant;
+use tokio::time::{Duration, Instant};
 
 const REMEMBERED: usize = 1024;
+const BY_USER_FOR: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Cause {
     pub path: Vec<Arc<str>>,
     pub deadline: Option<Instant>,
+    pub by_user: Option<Instant>,
 }
 
 impl Cause {
+    pub fn by_the_user() -> Self {
+        Self {
+            by_user: Some(Instant::now()),
+            ..Self::default()
+        }
+    }
+
+    pub fn is_by_user(&self) -> bool {
+        self.by_user.is_some_and(|at| at.elapsed() <= BY_USER_FOR)
+    }
+
     pub fn by(&self, plugin: &Arc<str>) -> Self {
         let mut next = self.clone();
         next.path.push(Arc::clone(plugin));

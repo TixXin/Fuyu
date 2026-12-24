@@ -359,7 +359,8 @@ impl<P: Plugin> Fake<P> {
     }
 
     pub fn act(&mut self, surface: &Surface, act: UserAct) {
-        self.send(Inbound::Act { surface: surface.clone(), act });
+        let seq = self.id();
+        self.send(Inbound::Act { seq, surface: surface.clone(), act });
     }
 
     /// 点一个按钮，按它的字或读屏名字找。

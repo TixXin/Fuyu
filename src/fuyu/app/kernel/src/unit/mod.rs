@@ -152,7 +152,7 @@ pub(crate) enum Msg {
 enum Queued {
     Call(Incoming),
     Ask(Ask),
-    User(String),
+    User(Surface, UserAct),
     Raw(String),
 }
 
@@ -362,7 +362,7 @@ impl Unit {
             }
             Msg::Act { surface, act } => {
                 self.user_at = Some(Instant::now());
-                self.user(fuyu_api::Inbound::Act { surface, act });
+                self.user(surface, act);
             }
             Msg::Visible { surface, visible } => {
                 let changed = if visible {
@@ -467,7 +467,7 @@ impl Queued {
         match self {
             Self::Call(incoming) => Some(incoming.since),
             Self::Ask(ask) => Some(ask.since),
-            Self::User(_) | Self::Raw(_) => None,
+            Self::User(..) | Self::Raw(_) => None,
         }
     }
 }

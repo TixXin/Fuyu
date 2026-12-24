@@ -59,11 +59,13 @@ impl std::error::Error for Failure {}
 #[derive(Debug, Clone, Default)]
 pub struct Caller {
     pub path: Vec<Arc<str>>,
+    /// 用户刚点了、按了什么才引起的这次调用。主程序判的，插件自己说的不算；只告诉系统能力，插件的服务里总是假。
+    pub by_user: bool,
 }
 
 impl Caller {
     pub fn of(plugin: &Arc<str>) -> Self {
-        Self { path: vec![Arc::clone(plugin)] }
+        Self { path: vec![Arc::clone(plugin)], by_user: false }
     }
 
     /// 直接调你的那个插件；主程序自己调的是 `None`。
