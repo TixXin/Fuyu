@@ -54,3 +54,21 @@ fn a_bound_slider_in_a_form_drives_the_channel_and_names_its_row(cx: &mut TestAp
     cx.wait(1000);
     assert_eq!(told.take(), [json!({ "action": "\"changed\"", "row": "volume", "value": 30.0 })]);
 }
+
+#[gpui::test]
+fn a_field_with_a_default_can_be_put_back(cx: &mut TestAppContext) {
+    let minutes = Control::Number { value: 30.0, min: 1.0, max: 60.0, step: 1.0 };
+    let rows = vec![
+        Field::new("sound", "响一声", Control::Toggle(false)).with_default(true),
+        Field::new("length", "分钟", minutes).with_default(25),
+        Field::new("light", "亮灯", Control::Toggle(true)).with_default(true),
+        Field::new("odd", "闪一下", Control::Toggle(true)).with_default("yes"),
+    ];
+    let (_, told, cx) = show(cx, column([form([Section { rows, ..Section::default() }]).on("changed")]));
+    assert!(cx.node(Role::Button, "恢复默认 亮灯").is_none());
+    assert!(cx.node(Role::Button, "恢复默认 闪一下").is_none());
+    cx.press(Role::Button, "恢复默认 响一声");
+    assert_eq!(told.take(), [json!({ "action": "\"changed\"", "row": "sound", "value": true })]);
+    cx.press(Role::Button, "恢复默认 分钟");
+    assert_eq!(told.take(), [json!({ "action": "\"changed\"", "row": "length", "value": 25.0 })]);
+}

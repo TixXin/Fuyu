@@ -87,3 +87,11 @@ fn a_link_in_the_text_is_handed_to_the_host(cx: &mut TestAppContext) {
     cx.press(Role::Link, "文档");
     assert_eq!(told.take(), [json!({ "link": "https://fuyu.tix.xin" })]);
 }
+
+#[gpui::test]
+fn tabs_are_read_out_by_their_name_or_a_plain_one(cx: &mut TestAppContext) {
+    let items = || [Tab { id: "a".into(), label: "进行中".into(), ..Tab::default() }];
+    let (_, _, cx) = show(cx, column([tabs("a", items()).name("待办范围").on("scope"), tabs("a", items()).on("other")]));
+    cx.need(Role::TabList, "待办范围");
+    cx.need(Role::TabList, "标签页");
+}

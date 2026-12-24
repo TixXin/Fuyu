@@ -1,10 +1,10 @@
 use std::time::Duration;
 
 use app_kit::{
-    button::{Button, ButtonStyle}, choice::Choice, select::Select, slider::Slider, tabs::{Tab, Tabs}, toggle::Toggle,
+    Lang, Theme, button::{Button, ButtonStyle}, choice::Choice, select::Select, slider::Slider, tabs::{Tab, Tabs}, toggle::Toggle,
 };
 use fuyu_view as view;
-use gpui::{AnyElement, IntoElement, SharedString};
+use gpui::{AnyElement, App, IntoElement, SharedString};
 use serde_json::Value;
 
 use crate::{at::At, convert};
@@ -99,10 +99,20 @@ pub(super) fn slider(made: &view::Slider, id: SharedString, at: &At) -> AnyEleme
     slider_of(slider, &made.bind, made.live, at, move |value| from.act(&on, Some(Value::from(value)))).into_any_element()
 }
 
-pub(super) fn tabs(made: &view::Tabs, id: SharedString, at: &At) -> AnyElement {
+fn tabs_name(name: &str, cx: &App) -> SharedString {
+    if !name.is_empty() {
+        return name.to_owned().into();
+    }
+    match Theme::of(cx).lang {
+        Lang::Zh => "标签页".into(),
+        Lang::En => "Tabs".into(),
+    }
+}
+
+pub(super) fn tabs(made: &view::Tabs, id: SharedString, at: &At, cx: &App) -> AnyElement {
     let items = made.items.iter().map(|tab| Tab { id: tab.id.clone().into(), label: tab.label.clone().into(), count: tab.count, dot: tab.dot });
     let (at, on) = (at.clone(), made.on.clone());
-    Tabs::new(id, SharedString::default(), items, made.active.clone())
+    Tabs::new(id, tabs_name(&made.name, cx), items, made.active.clone())
         .on_pick(move |pick, _, _| at.act(&on, Some(Value::String(pick.to_string()))))
         .into_any_element()
 }

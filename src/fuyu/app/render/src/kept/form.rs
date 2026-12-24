@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{mem::discriminant, rc::Rc};
 
 use app_kit::{Tone, form::{Control, Field, Form, FormEvent, FormSpec, Section, Value}, input::Limits, slider::Slider};
 use fuyu_view as view;
@@ -51,23 +51,28 @@ fn control(field: &view::Field, on: &view::Action, at: &At) -> Control {
     }
 }
 
+fn value(json: &Json) -> Option<Value> {
+    Some(match json {
+        Json::Bool(flag) => Value::Flag(*flag),
+        Json::Number(number) => Value::Number(number.as_f64()?),
+        Json::String(text) => Value::Text(text.clone().into()),
+        Json::Array(items) => Value::Many(items.iter().map(|item| item.as_str().map(|item| SharedString::from(item.to_owned()))).collect::<Option<_>>()?),
+        Json::Null | Json::Object(_) => return None,
+    })
+}
+
+fn field(made: &view::Field, on: &view::Action, at: &At) -> Field {
+    let control = control(made, on, at);
+    let shape = control.value();
+    let default = made.default.as_ref().and_then(value).filter(|default| shape.is_some_and(|shape| discriminant(&shape) == discriminant(default)));
+    Field { key: made.key.clone().into(), title: made.title.clone().into(), help: made.help.clone().into(), control, default, blocked: made.disabled.clone().into(), new: made.new }
+}
+
 fn spec(made: &view::Form, at: &At) -> FormSpec {
     let sections = made.sections.iter().map(|section| Section {
         title: section.title.clone().into(),
         hint: section.hint.clone().into(),
-        fields: section
-            .rows
-            .iter()
-            .map(|field| Field {
-                key: field.key.clone().into(),
-                title: field.title.clone().into(),
-                help: field.help.clone().into(),
-                control: control(field, &made.on, at),
-                default: None,
-                blocked: field.disabled.clone().into(),
-                new: field.new,
-            })
-            .collect(),
+        fields: section.rows.iter().map(|row| field(row, &made.on, at)).collect(),
     });
     let name = made.sections.first().map_or_else(SharedString::default, |section| section.title.clone().into());
     FormSpec { name, sections: sections.collect(), search: false }
