@@ -191,6 +191,7 @@ impl Todos {
         let statements = std::mem::take(&mut change.statements);
         cx.run(store::write(cx.service::<DbV1>(), db, statements), move |result| Act::Wrote(result, Some(change)));
         cx.publish(TodosV1::changed(), &Changed { date: today });
+        self.index(cx);
     }
 
     pub(crate) fn settle(&mut self, cx: &mut Cx<Act>, before: Option<&str>) {

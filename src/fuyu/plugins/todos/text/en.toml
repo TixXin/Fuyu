@@ -200,3 +200,9 @@ header_open = "[{clock}] To-do digest: {open} open"
 header_count = "[{clock}] To-do digest: {open} open, {done} done"
 none = "No to-dos today"
 all_done = "All to-dos done for today"
+
+[search]
+title = "Todos"
+due = "Due {date}"
+planned = "Planned for {date}"
+gone = "This to-do is no longer there"

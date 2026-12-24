@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use fuyu_contracts_planner::holidays::{FakeHolidays, HolidaysV1};
 use fuyu_contracts_planner::notes::{FakeNotes, NotesV1};
+use fuyu_contracts_search::source::{FakeSources, Held, Run, SearchSourceV1};
 use fuyu_plugin::api::UserAct;
 use fuyu_plugin::fake::{Fake, assert_texts};
 use fuyu_plugin::view::Action;
@@ -92,6 +93,14 @@ impl World {
     }
 
     fn start(&mut self, at: u64) -> Fake<Todos> {
+        self.fake(at).start()
+    }
+
+    fn searched(&mut self, at: u64, search: &Arc<FakeSources>) -> Fake<Todos> {
+        self.fake(at).serve::<SearchSourceV1>(search.clone()).start()
+    }
+
+    fn fake(&mut self, at: u64) -> Fake<Todos> {
         self.absorb();
         for page in self.kept.pages() {
             self.db.answer(page);
@@ -106,7 +115,7 @@ impl World {
         for (key, value) in &self.settings {
             fake = fake.setting(key, value.clone());
         }
-        fake.start()
+        fake
     }
 }
 
@@ -398,4 +407,68 @@ fn only_strong_stages_ring() {
     let armed: Vec<String> = timers(&fake, "at").iter().filter_map(|body| body["id"].as_str().map(str::to_owned)).collect();
     assert!(armed.iter().any(|id| id.ends_with("#due")), "{armed:?}");
     assert!(!armed.iter().any(|id| id.ends_with("#approaching") || id.ends_with("#overdue")), "{armed:?}");
+}
+
+fn listed(search: &FakeSources) -> Vec<(String, String)> {
+    search.items("todos").into_iter().map(|item| (item.title, item.subtitle)).collect()
+}
+
+#[test]
+fn the_search_gets_the_open_todos_and_then_only_what_changed() {
+    let mut world = World::new();
+    let search = Arc::new(FakeSources::default());
+    let mut fake = world.searched(NOW, &search);
+    assert!(search.sources()[0].asks.is_none());
+    type_in(&mut fake, "交房租 #家里");
+    type_in(&mut fake, "体检 @明天");
+    let expected = [("交房租".to_owned(), "家里".to_owned()), ("体检".to_owned(), "计划于 2027-01-16".to_owned())];
+    assert_eq!(listed(&search), expected);
+    fake.click(&page(), "完成 交房租");
+    assert_eq!(listed(&search), expected[1..]);
+}
+
+#[test]
+fn a_search_that_lost_its_lists_gets_them_again() {
+    let mut world = World::new();
+    let search = Arc::new(FakeSources::default());
+    let mut fake = world.searched(NOW, &search);
+    type_in(&mut fake, "洗车");
+    search.forget();
+    fake.emit(SearchSourceV1::wanted(), &());
+    assert_eq!(listed(&search), [("洗车".to_owned(), String::new())]);
+    search.forget();
+    type_in(&mut fake, "买菜");
+    type_in(&mut fake, "浇花");
+    assert_eq!(listed(&search).len(), 3);
+}
+
+#[test]
+fn picking_a_search_result_shows_its_page() {
+    let mut world = World::new();
+    let search = Arc::new(FakeSources::default());
+    let mut fake = world.searched(NOW, &search);
+    type_in(&mut fake, "体检 @明天");
+    let id = search.items("todos")[0].id.clone();
+    let run =
+        |item: &str| Run { run: 7, plugin: "@fuyu/todos".into(), source: "todos".into(), item: item.into(), ..Run::default() };
+    fake.emit(SearchSourceV1::run(), &run(&id));
+    let ran = search.ran().pop().expect("a report");
+    assert_eq!((ran.run, ran.page.as_str(), ran.problem), (7, "main", None));
+    assert!(fake.row_texts(&page(), "upcoming", 0, 10).join(" ").contains("体检"));
+    fake.emit(SearchSourceV1::run(), &run("gone"));
+    assert_eq!(search.ran().pop().and_then(|ran| ran.problem), Some("这条待办已经不在了".to_owned()));
+}
+
+#[test]
+fn a_restart_with_the_same_list_does_not_hand_it_over_again() {
+    let mut world = World::new();
+    let mut fake = world.start(NOW);
+    type_in(&mut fake, "洗车");
+    let change = fake.calls().iter().rfind(|call| call.method == "change").expect("a change");
+    let mark = change.body["mark"].as_str().expect("mark").to_owned();
+    drop(fake);
+    let mut fake = world.start(NOW + HOUR);
+    let register = fake.calls().iter().find(|call| call.method == "register").expect("registered").id;
+    fake.reply(register, &Held { mark, count: 1 });
+    assert!(!fake.calls().iter().any(|call| call.method == "put"));
 }

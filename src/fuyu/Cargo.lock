@@ -681,6 +681,7 @@ name = "todos"
 version = "0.1.0"
 dependencies = [
  "fuyu-contracts-planner",
+ "fuyu-contracts-search",
  "fuyu-plugin",
  "fuyu-system-base",
  "fuyu-system-data",

@@ -200,3 +200,9 @@ header_open = "[{clock}] 待办摘要：未完成 {open} 条"
 header_count = "[{clock}] 待办摘要：未完成 {open} 条，已完成 {done} 条"
 none = "今天没有待办"
 all_done = "今日待办已全部完成"
+
+[search]
+title = "待办"
+due = "截止 {date}"
+planned = "计划于 {date}"
+gone = "这条待办已经不在了"

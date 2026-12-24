@@ -10,6 +10,7 @@ pub mod item;
 mod page;
 pub mod remind;
 pub mod repeat;
+pub mod search;
 pub mod serve;
 pub mod settings;
 pub mod store;
@@ -23,6 +24,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use fuyu_contracts_planner::holidays::{Days, HolidaysV1};
 use fuyu_contracts_planner::notes::{Ask, Daily, NotesV1};
 use fuyu_contracts_planner::todos::TodosV1;
+use fuyu_contracts_search::source::{Run, SearchSourceV1};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts};
 use fuyu_system_base::timer::{Acted, Due, Now, TimerV1};
 use fuyu_system_data::db::DbV1;
@@ -147,6 +149,8 @@ pub struct Todos {
     asked_holidays: Option<String>,
     #[serde(skip)]
     waiting: Vec<Act>,
+    #[serde(skip)]
+    told: Option<search::Told>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -206,6 +210,12 @@ pub enum Act {
     Digested(Result<(String, bool, usize), Failure>),
     #[serde(skip)]
     Touched,
+    #[serde(skip)]
+    Wanted,
+    #[serde(skip)]
+    Picked(Run),
+    #[serde(skip)]
+    Indexed(Result<(), Failure>),
 }
 
 fn now(env: &Env) -> i64 {
@@ -259,6 +269,7 @@ impl Todos {
             core.ready = true;
         }
         self.roll(cx);
+        self.index(cx);
         for act in std::mem::take(&mut self.waiting) {
             cx.post(act);
         }
@@ -459,6 +470,9 @@ impl Todos {
             Act::Noted(result) => self.noted(result, cx),
             Act::Digested(result) => self.digested(result, cx),
             Act::Touched => {}
+            Act::Wanted => self.reindex(cx),
+            Act::Picked(run) => self.picked(&run, cx),
+            Act::Indexed(result) => self.indexed(result, cx),
         }
     }
 }
@@ -475,12 +489,17 @@ impl Plugin for Todos {
         cx.watch(TimerV1::acted(), (), Act::Acted);
         cx.watch(TimerV1::clock(), (), Act::Clock);
         cx.watch(HolidaysV1::changed(), (), |_| Act::Calendar);
+        cx.watch(SearchSourceV1::wanted(), (), |()| Act::Wanted);
+        cx.watch(SearchSourceV1::run(), (), Act::Picked);
         let server = serve::Server { core: Arc::clone(&self.core), handle: cx.handle() };
         cx.provide::<TodosV1>(Arc::new(server));
         self.open(cx);
     }
 
     fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+        if matches!(&act, Act::Picked(run) if !run.is_for(search::ME, search::SOURCE)) {
+            return;
+        }
         if !self.ready() {
             match act {
                 Act::Loaded(result) => {
@@ -528,6 +547,7 @@ impl Plugin for Todos {
                 self.digest.tried = today;
             }
             self.digest.at = 0;
+            self.reindex(cx);
             cx.post(Act::Touched);
         }
     }
