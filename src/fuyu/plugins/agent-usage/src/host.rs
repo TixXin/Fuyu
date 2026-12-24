@@ -7,7 +7,7 @@ use fuyu_system_machine::process::{Output, Process, Run};
 use fuyu_system_net::net::Net;
 
 const CHUNK: u64 = 4 * 1024 * 1024;
-const KEPT_ENV: [&str; 9] = [
+const KEPT_ENV: [&str; 10] = [
     "HOME",
     "USERPROFILE",
     "APPDATA",
@@ -17,6 +17,7 @@ const KEPT_ENV: [&str; 9] = [
     "CODEX_HOME",
     "HTTPS_PROXY",
     "XDG_CONFIG_HOME",
+    "SystemRoot",
 ];
 
 #[derive(Clone)]

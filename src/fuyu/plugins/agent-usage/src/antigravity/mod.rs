@@ -91,9 +91,9 @@ fn proxy(facts: &Facts, setting: &str) -> Option<String> {
     proxy_url(setting).or_else(|| facts.system_proxy.clone())
 }
 
-async fn running(host: &Host, dir: &str, now: i64) -> (Option<Usage>, bool) {
+async fn running(host: &Host, facts: &Facts, dir: &str, now: i64) -> (Option<Usage>, bool) {
     let mut changed = false;
-    for found in server::discover(host, dir).await {
+    for found in server::discover(host, facts, dir).await {
         match server::query(host, &found, now).await {
             Ok(Some(usage)) => {
                 return (
@@ -114,10 +114,11 @@ async fn running(host: &Host, dir: &str, now: i64) -> (Option<Usage>, bool) {
 
 async fn fetch(
     host: &Host,
+    facts: &Facts,
     dir: &str,
     now: i64,
 ) -> Result<Usage, (Source, Problem)> {
-    let (found, changed) = running(host, dir, now).await;
+    let (found, changed) = running(host, facts, dir, now).await;
     if let Some(found) = found {
         return Ok(found);
     }
@@ -156,7 +157,7 @@ pub async fn read(host: Host, facts: Facts, options: Options, mut state: State) 
         return state;
     }
     let signed_in_to_agy = host.is_file(&join(&dir, login::CLI_TOKEN)).await;
-    let mut fetched = fetch(&host, &dir, options.now).await;
+    let mut fetched = fetch(&host, &facts, &dir, options.now).await;
     if matches!(fetched, Err((_, problem)) if credential_problem(problem)) && signed_in_to_agy {
         if state.agy.due(options.now, options.manual) {
             let answer = login::agy(

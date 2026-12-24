@@ -1,5 +1,6 @@
 mod support;
 
+use agent_usage::antigravity::server::{lsof_owns, netstat_owns};
 use agent_usage::claude::magpie::loopback;
 use agent_usage::codex::account::base_url;
 use agent_usage::codex::local::tail;
@@ -102,6 +103,7 @@ fn a_daemon_file_left_by_a_dead_server_is_ignored() {
     stage
         .process
         .add_process(program(2, "language_server", &[]));
+    stage.process.set_output("netstat", support::listening(4002, 2));
     let world = stage.start();
     assert!(!world.urls().is_empty());
     assert!(
@@ -112,4 +114,18 @@ fn a_daemon_file_left_by_a_dead_server_is_ignored() {
         "{:?}",
         world.urls()
     );
+}
+
+#[test]
+fn only_the_process_of_the_daemon_file_may_listen_on_its_port() {
+    let line = |address: &str, pid: u32| format!("  TCP    {address}     0.0.0.0:0      LISTENING       {pid}\r\n");
+    assert!(netstat_owns(&line("127.0.0.1:4200", 9), 9, 4200));
+    assert!(netstat_owns(&line("0.0.0.0:4200", 9), 9, 4200));
+    assert!(!netstat_owns(&line("[::1]:4200", 9), 9, 4200));
+    assert!(!netstat_owns(&line("127.0.0.1:4200", 5), 9, 4200));
+    assert!(!netstat_owns(&line("127.0.0.1:42000", 9), 9, 4200));
+    assert!(!netstat_owns(&(line("127.0.0.1:4200", 9) + &line("0.0.0.0:4200", 5)), 9, 4200));
+    assert!(lsof_owns("p9\nn127.0.0.1:4200\n", 9, 4200));
+    assert!(!lsof_owns("p9\nn127.0.0.1:4200\np5\nn*:4200\n", 9, 4200));
+    assert!(!lsof_owns("p9\nn[::1]:4200\n", 9, 4200));
 }

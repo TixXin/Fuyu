@@ -1,7 +1,9 @@
 mod support;
 
 use serde_json::json;
-use support::{CREDENTIALS, NOW, Stage, World, credentials, printed, program, usage_body};
+use support::{
+    CREDENTIALS, NOW, Stage, World, credentials, listening, printed, program, usage_body,
+};
 
 const SECRETS: [&str; 5] = [
     "sk-ant-FAKE-claude",
@@ -37,6 +39,7 @@ fn stage() -> Stage {
         .process
         .add_process(program(77, "language_server_windows.exe", &[]));
     stage.process.set_output("agy", printed("{}"));
+    stage.process.set_output("netstat", listening(4100, 77));
     stage
 }
 

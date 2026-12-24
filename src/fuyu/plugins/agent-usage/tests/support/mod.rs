@@ -222,6 +222,12 @@ impl World {
     }
 }
 
+pub fn listening(port: u16, pid: u32) -> Output {
+    printed(&format!(
+        "  TCP    127.0.0.1:{port}     0.0.0.0:0      LISTENING       {pid}\r\n"
+    ))
+}
+
 pub fn printed(stdout: &str) -> Output {
     Output {
         code: Some(0),

@@ -4,7 +4,7 @@ use fuyu_contracts_ai::usage::{AgentUsageV1, Source};
 use fuyu_plugin::fake::assert_texts;
 use fuyu_plugin::{Plugin, view::Tone};
 use serde_json::{Value, json};
-use support::{CREDENTIALS, NOW, Stage, World, credentials, printed, program, rollout, usage_body};
+use support::{CREDENTIALS, NOW, Stage, World, credentials, listening, printed, program, rollout, usage_body};
 
 const MINUTES: u64 = 60_000;
 
@@ -605,6 +605,7 @@ fn a_running_language_server_answers_with_the_plan() {
     stage
         .process
         .add_process(program(9, "language_server.exe", &[]));
+    stage.process.set_output("netstat", listening(4200, 9));
     let mut world = stage.start();
     for words in ["10%", "20%", "Ultra", "来自 Antigravity 本地服务"] {
         assert!(world.shows(words), "{words}: {:?}", world.texts());
@@ -617,4 +618,21 @@ fn a_running_language_server_answers_with_the_plan() {
         "{:?}",
         world.urls()
     );
+}
+
+#[test]
+fn a_daemon_port_that_another_process_holds_gets_no_token() {
+    let daemon = json!({ "pid": 9, "httpPort": 4200, "csrfToken": "FAKE" }).to_string();
+    let taken = "  TCP    127.0.0.1:4200     0.0.0.0:0      LISTENING       5\r\n";
+    let shared = format!("  TCP    0.0.0.0:4200     0.0.0.0:0      LISTENING       9\r\n{taken}");
+    for printing in [taken.to_owned(), shared, String::new()] {
+        let stage = only_antigravity()
+            .file("C:/home/.gemini/antigravity/daemon/live.json", daemon.clone());
+        stage
+            .process
+            .add_process(program(9, "language_server.exe", &[]));
+        stage.process.set_output("netstat", printed(&printing));
+        let world = stage.start();
+        assert!(world.urls().is_empty(), "{printing}: {:?}", world.urls());
+    }
 }

@@ -1,11 +1,12 @@
 use fuyu_contracts_ai::usage::Usage;
 use fuyu_plugin::api::Caller;
 use fuyu_system_data::fs::Kind;
+use fuyu_system_machine::process::Run;
 use serde_json::{Value, json};
 
 use super::parse;
 use crate::{
-    host::{Host, Secret, join},
+    host::{Facts, Host, Secret, join},
     http,
 };
 
@@ -47,7 +48,83 @@ pub fn daemon(text: &str) -> Option<Server> {
     })
 }
 
-pub async fn discover(host: &Host, gemini: &str) -> Vec<Server> {
+pub fn netstat_owns(listing: &str, pid: u32, port: u16) -> bool {
+    let (wanted, port) = (pid.to_string(), port.to_string());
+    let mut owned = false;
+    for line in listing.lines() {
+        let columns: Vec<&str> = line.split_whitespace().collect();
+        if columns.len() < 4
+            || !columns[0].eq_ignore_ascii_case("tcp")
+            || !columns[2].ends_with(":0")
+        {
+            continue;
+        }
+        let reached = columns[1].rsplit_once(':').is_some_and(|(host, at)| {
+            at == port && matches!(host, "127.0.0.1" | "0.0.0.0")
+        });
+        if reached {
+            if columns.last() != Some(&wanted.as_str()) {
+                return false;
+            }
+            owned = true;
+        }
+    }
+    owned
+}
+
+pub fn lsof_owns(listing: &str, pid: u32, port: u16) -> bool {
+    let (wanted, port) = (pid.to_string(), port.to_string());
+    let (mut current, mut owned) = ("", false);
+    for line in listing.lines() {
+        if let Some(found) = line.strip_prefix('p') {
+            current = found.trim();
+            continue;
+        }
+        let reached = line
+            .strip_prefix('n')
+            .and_then(|address| address.rsplit_once(':'))
+            .is_some_and(|(host, at)| at.trim() == port && matches!(host, "127.0.0.1" | "*"));
+        if reached {
+            if current != wanted {
+                return false;
+            }
+            owned = true;
+        }
+    }
+    owned
+}
+
+async fn owns(host: &Host, facts: &Facts, server: &Server) -> bool {
+    let (program, args) = if facts.mac {
+        let port = format!("-iTCP:{}", server.port);
+        let args = ["-nP", &port, "-sTCP:LISTEN", "-Fpn"].map(str::to_owned);
+        ("/usr/sbin/lsof".to_owned(), args.to_vec())
+    } else {
+        let program = facts.var("SystemRoot").map_or_else(
+            || "netstat".to_owned(),
+            |root| join(root, "System32/netstat.exe"),
+        );
+        (program, ["-ano", "-p", "tcp"].map(str::to_owned).to_vec())
+    };
+    let run = Run {
+        program,
+        args,
+        timeout_ms: Some(10_000),
+        ..Run::default()
+    };
+    let printed = host
+        .run(run)
+        .await
+        .map(|output| output.stdout)
+        .unwrap_or_default();
+    if facts.mac {
+        lsof_owns(&printed, server.pid, server.port)
+    } else {
+        netstat_owns(&printed, server.pid, server.port)
+    }
+}
+
+pub async fn discover(host: &Host, facts: &Facts, gemini: &str) -> Vec<Server> {
     let processes = host
         .process
         .list(Caller::default(), ())
@@ -81,7 +158,10 @@ pub async fn discover(host: &Host, gemini: &str) -> Vec<Server> {
         else {
             continue;
         };
-        if live.contains(&server.pid) && !found.iter().any(|known| known.pid == server.pid) {
+        if live.contains(&server.pid)
+            && !found.iter().any(|known| known.pid == server.pid)
+            && owns(host, facts, &server).await
+        {
             found.push(server);
         }
     }
