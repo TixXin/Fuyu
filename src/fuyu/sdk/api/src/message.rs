@@ -125,7 +125,8 @@ pub fn raw<T: Serialize>(value: &T) -> Result<Box<RawValue>, Failure> {
 
 /// 读一批消息。一条认不出来不连累别的；整批不是数组时返回一个没有编号的 `Unknown`。
 pub fn read_batch<T: DeserializeOwned>(bytes: &[u8]) -> Vec<Result<T, Unknown>> {
-    let Ok(items) = serde_json::from_slice::<Vec<&RawValue>>(bytes) else {
+    let text = std::str::from_utf8(bytes).unwrap_or_default();
+    let Ok(items) = serde_json::from_str::<Vec<&RawValue>>(text) else {
         return vec![Err(Unknown { id: None })];
     };
     items.into_iter().map(|item| serde_json::from_str::<T>(item.get()).map_err(|_| Unknown { id: id_of(item) })).collect()

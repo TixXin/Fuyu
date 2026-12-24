@@ -165,5 +165,7 @@ pub fn encode<T: Serialize>(value: &T) -> Result<Vec<u8>, Failure> {
 }
 
 pub fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Failure> {
-    serde_json::from_slice(bytes).map_err(|error| Failure::new(Failure::BAD_PARAMS, error.to_string()))
+    let bad = |why: String| Failure::new(Failure::BAD_PARAMS, why);
+    let text = std::str::from_utf8(bytes).map_err(|error| bad(error.to_string()))?;
+    serde_json::from_str(text).map_err(|error| bad(error.to_string()))
 }
