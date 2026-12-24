@@ -47,7 +47,10 @@ pub struct ManualClock {
 
 impl ManualClock {
     pub fn starting_at(wall_ms: i64) -> Self {
-        Self { wall: AtomicI64::new(wall_ms), ..Self::default() }
+        Self {
+            wall: AtomicI64::new(wall_ms),
+            ..Self::default()
+        }
     }
 
     pub fn pass(&self, ms: i64) {

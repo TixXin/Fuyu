@@ -18,7 +18,11 @@ pub struct Sender<T>(Shared<T>);
 pub struct Receiver<T>(Shared<T>);
 
 pub fn channel<T>() -> (Sender<T>, Receiver<T>) {
-    let shared = Arc::new(Mutex::new(Slot { value: None, waker: None, closed: false }));
+    let shared = Arc::new(Mutex::new(Slot {
+        value: None,
+        waker: None,
+        closed: false,
+    }));
     (Sender(Arc::clone(&shared)), Receiver(shared))
 }
 

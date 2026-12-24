@@ -4,7 +4,9 @@ pub struct Subscription {
 
 impl Subscription {
     pub fn new(end: impl FnOnce() + Send + 'static) -> Self {
-        Self { end: Some(Box::new(end)) }
+        Self {
+            end: Some(Box::new(end)),
+        }
     }
 }
 

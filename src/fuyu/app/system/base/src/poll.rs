@@ -34,12 +34,22 @@ pub struct Poller {
 }
 
 impl Poller {
-    pub fn add(&self, first: Duration, task: impl FnMut() -> Option<Duration> + Send + 'static) -> Subscription {
+    pub fn add(
+        &self,
+        first: Duration,
+        task: impl FnMut() -> Option<Duration> + Send + 'static,
+    ) -> Subscription {
         let id = {
             let mut state = lock(&self.shared);
             state.next += 1;
             let id = state.next;
-            state.tasks.insert(id, Entry { due: Instant::now() + first, task: Some(Box::new(task)) });
+            state.tasks.insert(
+                id,
+                Entry {
+                    due: Instant::now() + first,
+                    task: Some(Box::new(task)),
+                },
+            );
             if !state.running {
                 state.running = true;
                 let shared = Arc::clone(&self.shared);
@@ -67,7 +77,11 @@ impl Poller {
 fn run(shared: &Shared) {
     let mut state = lock(shared);
     loop {
-        let Some((id, due)) = state.tasks.iter().map(|(id, entry)| (*id, entry.due)).min_by_key(|(_, due)| *due)
+        let Some((id, due)) = state
+            .tasks
+            .iter()
+            .map(|(id, entry)| (*id, entry.due))
+            .min_by_key(|(_, due)| *due)
         else {
             state.running = false;
             return;

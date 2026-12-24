@@ -9,13 +9,18 @@ pub struct Owned<T> {
 
 impl<T> Default for Owned<T> {
     fn default() -> Self {
-        Self { all: Mutex::new(HashMap::new()) }
+        Self {
+            all: Mutex::new(HashMap::new()),
+        }
     }
 }
 
 impl<T> Owned<T> {
     pub fn insert(&self, owner: &str, key: &str, value: T) -> Option<T> {
-        self.lock().entry(owner.to_owned()).or_default().insert(key.to_owned(), value)
+        self.lock()
+            .entry(owner.to_owned())
+            .or_default()
+            .insert(key.to_owned(), value)
     }
 
     pub fn remove(&self, owner: &str, key: &str) -> Option<T> {
@@ -30,7 +35,8 @@ impl<T> Owned<T> {
 
     pub fn release(&self, owner: &str) -> Vec<T> {
         let held = self.lock().remove(owner);
-        held.map(|held| held.into_values().collect()).unwrap_or_default()
+        held.map(|held| held.into_values().collect())
+            .unwrap_or_default()
     }
 
     pub fn count(&self, owner: &str) -> usize {

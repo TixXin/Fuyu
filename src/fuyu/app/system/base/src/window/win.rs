@@ -14,10 +14,10 @@ use windows::Win32::{
     Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM},
     System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentThreadId},
     UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GWLP_USERDATA, GetMessageW,
-        GetWindowLongPtrW, MSG, PostMessageW, PostQuitMessage, RegisterClassW, SetWindowLongPtrW,
-        TranslateMessage, WM_APP, WM_CLOSE, WM_DESTROY, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-        WS_POPUP,
+        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GWLP_USERDATA,
+        GetMessageW, GetWindowLongPtrW, MSG, PostMessageW, PostQuitMessage, RegisterClassW,
+        SetWindowLongPtrW, TranslateMessage, WM_APP, WM_CLOSE, WM_DESTROY, WNDCLASSW,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
     },
 };
 use windows::core::{PCWSTR, w};
@@ -55,7 +55,8 @@ struct Core {
 
 impl Drop for Core {
     fn drop(&mut self) {
-        let posted = unsafe { PostMessageW(Some(handle(self.window)), STOP, WPARAM(0), LPARAM(0)) }.is_ok();
+        let posted =
+            unsafe { PostMessageW(Some(handle(self.window)), STOP, WPARAM(0), LPARAM(0)) }.is_ok();
         let own = unsafe { GetCurrentThreadId() } == self.thread;
         if let Some(join) = self.join.take()
             && posted
@@ -97,7 +98,10 @@ impl Window {
         handle(self.core.window)
     }
 
-    pub fn run<R: Send + 'static>(&self, work: impl FnOnce(HWND) -> R + Send + 'static) -> Result<R> {
+    pub fn run<R: Send + 'static>(
+        &self,
+        work: impl FnOnce(HWND) -> R + Send + 'static,
+    ) -> Result<R> {
         let window = self.core.window;
         if unsafe { GetCurrentThreadId() } == self.core.thread {
             return Ok(work(handle(window)));
@@ -109,7 +113,9 @@ impl Window {
         unsafe { PostMessageW(Some(handle(window)), RUN, WPARAM(0), LPARAM(0)) }.os()?;
         take.recv_timeout(PATIENCE).map_err(|error| match error {
             mpsc::RecvTimeoutError::Timeout => Error::timeout("the message thread is stuck"),
-            mpsc::RecvTimeoutError::Disconnected => Error::failed("the work on the message thread panicked"),
+            mpsc::RecvTimeoutError::Disconnected => {
+                Error::failed("the work on the message thread panicked")
+            }
         })
     }
 
@@ -124,7 +130,9 @@ impl Window {
         Subscription::new(move || {
             let removed: Vec<_> = {
                 let mut handlers = lock(&window.core.shared.handlers);
-                let (gone, kept) = std::mem::take(&mut *handlers).into_iter().partition(|entry| entry.0 == key);
+                let (gone, kept) = std::mem::take(&mut *handlers)
+                    .into_iter()
+                    .partition(|entry| entry.0 == key);
                 *handlers = kept;
                 gone
             };
@@ -148,7 +156,12 @@ fn start() -> Result<Core> {
     let (window, thread) = started
         .recv()
         .map_err(|_| Error::failed("the message thread stopped while starting"))??;
-    Ok(Core { window, thread, shared, join: Some(join) })
+    Ok(Core {
+        window,
+        thread,
+        shared,
+        join: Some(join),
+    })
 }
 
 fn create() -> Result<HWND> {
@@ -199,7 +212,12 @@ fn serve(shared: Arc<Shared>, ready: &mpsc::Sender<Result<(isize, u32)>>) {
     drop(unsafe { Box::from_raw(held) });
 }
 
-unsafe extern "system" fn window_proc(window: HWND, id: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn window_proc(
+    window: HWND,
+    id: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     let held = unsafe { GetWindowLongPtrW(window, GWLP_USERDATA) } as *const Arc<Shared>;
     let Some(shared) = (unsafe { held.as_ref() }) else {
         return unsafe { DefWindowProcW(window, id, wparam, lparam) };
@@ -207,7 +225,9 @@ unsafe extern "system" fn window_proc(window: HWND, id: u32, wparam: WPARAM, lpa
     match id {
         RUN => {
             loop {
-                let Some(work) = lock(&shared.work).pop_front() else { break };
+                let Some(work) = lock(&shared.work).pop_front() else {
+                    break;
+                };
                 let _ = catch_unwind(AssertUnwindSafe(work));
             }
             LRESULT(0)
@@ -227,7 +247,12 @@ unsafe extern "system" fn window_proc(window: HWND, id: u32, wparam: WPARAM, lpa
                 .filter(|entry| entry.1 == id)
                 .map(|entry| Arc::clone(&entry.2))
                 .collect();
-            let message = Message { window, id, wparam, lparam };
+            let message = Message {
+                window,
+                id,
+                wparam,
+                lparam,
+            };
             let mut answer = None;
             for handler in handlers {
                 let said = catch_unwind(AssertUnwindSafe(|| handler(&message))).unwrap_or(None);

@@ -23,7 +23,11 @@ pub struct Instant {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 enum Kind {
     At { at_ms: i64 },
     After { since_ms: i64, millis: u64 },
@@ -104,10 +108,15 @@ pub struct Core {
 
 impl Core {
     pub fn load(saved: Saved, now: Instant) -> Self {
-        let mut core = Self { seq: saved.seq, waiting: saved.waiting, ..Self::default() };
+        let mut core = Self {
+            seq: saved.seq,
+            waiting: saved.waiting,
+            ..Self::default()
+        };
         core.merge_slips(saved.timers, now);
         for ringing in saved.ringing {
-            core.ringing.insert((ringing.owner, ringing.id), ringing.notice);
+            core.ringing
+                .insert((ringing.owner, ringing.id), ringing.notice);
         }
         core
     }
@@ -135,7 +144,11 @@ impl Core {
                     now.steady - (now.wall - *since_ms)
                 }
             };
-            let slip = Slip { kind: saved.kind, notice: saved.notice, anchor };
+            let slip = Slip {
+                kind: saved.kind,
+                notice: saved.notice,
+                anchor,
+            };
             self.slips.insert((saved.owner, saved.id), slip);
         }
     }
@@ -175,7 +188,11 @@ impl Core {
         check_notice(at.notice.as_ref())?;
         let key = self.make_room(owner, &at.id)?;
         let replaced = self.forget(&key);
-        let slip = Slip { kind: Kind::At { at_ms: at.at_ms }, notice: at.notice, anchor: 0 };
+        let slip = Slip {
+            kind: Kind::At { at_ms: at.at_ms },
+            notice: at.notice,
+            anchor: 0,
+        };
         self.slips.insert(key, slip);
         Ok(replaced)
     }
@@ -185,20 +202,38 @@ impl Core {
         check_length(after.millis)?;
         let key = self.make_room(owner, &after.id)?;
         let replaced = self.forget(&key);
-        let kind = Kind::After { since_ms: now.wall, millis: after.millis };
-        self.slips.insert(key, Slip { kind, notice: after.notice, anchor: now.steady });
+        let kind = Kind::After {
+            since_ms: now.wall,
+            millis: after.millis,
+        };
+        self.slips.insert(
+            key,
+            Slip {
+                kind,
+                notice: after.notice,
+                anchor: now.steady,
+            },
+        );
         Ok(replaced)
     }
 
     pub fn every(&mut self, owner: &str, every: Every, now: Instant) -> Result<bool> {
         if every.millis < MIN_EVERY_MS {
-            return Err(Error::invalid(format!("the shortest interval is {MIN_EVERY_MS} ms")));
+            return Err(Error::invalid(format!(
+                "the shortest interval is {MIN_EVERY_MS} ms"
+            )));
         }
         check_length(every.millis)?;
         let key = self.make_room(owner, &every.id)?;
         let replaced = self.forget(&key);
         let next = coalesce(now.steady + signed(every.millis), every.millis);
-        self.repeats.insert(key, Repeat { millis: every.millis, next });
+        self.repeats.insert(
+            key,
+            Repeat {
+                millis: every.millis,
+                next,
+            },
+        );
         Ok(replaced)
     }
 
@@ -208,8 +243,12 @@ impl Core {
     }
 
     pub fn release(&mut self, owner: &str) -> Vec<String> {
-        let ringing: Vec<String> =
-            self.ringing.keys().filter(|key| key.0 == owner).map(|key| key.1.clone()).collect();
+        let ringing: Vec<String> = self
+            .ringing
+            .keys()
+            .filter(|key| key.0 == owner)
+            .map(|key| key.1.clone())
+            .collect();
         self.slips.retain(|key, _| key.0 != owner);
         self.repeats.retain(|key, _| key.0 != owner);
         self.ringing.retain(|key, _| key.0 != owner);
@@ -220,13 +259,27 @@ impl Core {
     pub fn snooze(&mut self, owner: &str, id: &str, millis: u64, now: Instant) -> Result<()> {
         check_length(millis)?;
         let key = (owner.to_owned(), id.to_owned());
-        let notice = self.ringing.get(&key).cloned().ok_or_else(|| not_ringing(id))?;
+        let notice = self
+            .ringing
+            .get(&key)
+            .cloned()
+            .ok_or_else(|| not_ringing(id))?;
         if !notice.snooze {
             return Err(Error::invalid("this notice does not offer to ring again"));
         }
         self.ringing.remove(&key);
-        let kind = Kind::After { since_ms: now.wall, millis };
-        self.slips.insert(key, Slip { kind, notice: Some(notice), anchor: now.steady });
+        let kind = Kind::After {
+            since_ms: now.wall,
+            millis,
+        };
+        self.slips.insert(
+            key,
+            Slip {
+                kind,
+                notice: Some(notice),
+                anchor: now.steady,
+            },
+        );
         self.tell_acted(owner, id, "snooze");
         Ok(())
     }
@@ -235,7 +288,9 @@ impl Core {
         let key = (owner.to_owned(), id.to_owned());
         let notice = self.ringing.get(&key).ok_or_else(|| not_ringing(id))?;
         if action != "dismiss" && !notice.actions.iter().any(|known| known.id == action) {
-            return Err(Error::invalid(format!("the notice of {id} has no button {action}")));
+            return Err(Error::invalid(format!(
+                "the notice of {id} has no button {action}"
+            )));
         }
         self.ringing.remove(&key);
         self.tell_acted(owner, id, action);
@@ -245,8 +300,12 @@ impl Core {
     pub fn step(&mut self, now: Instant) -> Step {
         let mut step = Step::default();
         if self.jumped(now) {
-            let owners: BTreeSet<&String> =
-                self.slips.keys().chain(self.repeats.keys()).map(|key| &key.0).collect();
+            let owners: BTreeSet<&String> = self
+                .slips
+                .keys()
+                .chain(self.repeats.keys())
+                .map(|key| &key.0)
+                .collect();
             step.clock_changed = owners.into_iter().cloned().collect();
         }
         self.ring_slips(now, &mut step);
@@ -257,7 +316,8 @@ impl Core {
     fn jumped(&mut self, now: Instant) -> bool {
         let before = self.seen.replace((now.wall, now.steady, now.offset));
         before.is_some_and(|(wall, steady, offset)| {
-            offset != now.offset || ((now.wall - wall) - (now.steady - steady)).abs() > CLOCK_SLACK_MS
+            offset != now.offset
+                || ((now.wall - wall) - (now.steady - steady)).abs() > CLOCK_SLACK_MS
         })
     }
 
@@ -272,7 +332,9 @@ impl Core {
                         *since_ms = steady_since;
                         step.save = true;
                     }
-                    (*since_ms).min(steady_since).saturating_add(signed(*millis))
+                    (*since_ms)
+                        .min(steady_since)
+                        .saturating_add(signed(*millis))
                 }
             };
             if now.wall >= due {
@@ -283,7 +345,9 @@ impl Core {
         }
         due_keys.sort();
         for (due_ms, key) in due_keys {
-            let Some(slip) = self.slips.remove(&key) else { continue };
+            let Some(slip) = self.slips.remove(&key) else {
+                continue;
+            };
             self.seq += 1;
             let late = now.wall.saturating_sub(due_ms);
             let missed = slip
@@ -291,13 +355,24 @@ impl Core {
                 .as_ref()
                 .and_then(|notice| notice.expires_after_ms)
                 .is_some_and(|limit| late > signed(limit));
-            let due = Due { id: key.1.clone(), seq: self.seq, due_ms, fired_ms: now.wall, missed };
+            let due = Due {
+                id: key.1.clone(),
+                seq: self.seq,
+                due_ms,
+                fired_ms: now.wall,
+                missed,
+            };
             let notice = slip.notice.filter(|_| !missed);
             if let Some(notice) = &notice {
                 self.ringing.insert(key.clone(), notice.clone());
             }
             self.wait_to_tell(&key.0, &key.1, event::DUE, &due);
-            step.rings.push(Ring { owner: key.0, due, notice, repeating: false });
+            step.rings.push(Ring {
+                owner: key.0,
+                due,
+                notice,
+                repeating: false,
+            });
             step.save = true;
         }
     }
@@ -313,7 +388,12 @@ impl Core {
                     fired_ms: now.wall,
                     missed: false,
                 };
-                step.rings.push(Ring { owner: key.0.clone(), due, notice: None, repeating: true });
+                step.rings.push(Ring {
+                    owner: key.0.clone(),
+                    due,
+                    notice: None,
+                    repeating: true,
+                });
                 let interval = signed(repeat.millis);
                 let mut next = repeat.next + interval;
                 if next <= now.steady {
@@ -331,9 +411,16 @@ impl Core {
         if self.slips.contains_key(&key) || self.repeats.contains_key(&key) {
             return Ok(key);
         }
-        let held = self.slips.keys().chain(self.repeats.keys()).filter(|held| held.0 == owner).count();
+        let held = self
+            .slips
+            .keys()
+            .chain(self.repeats.keys())
+            .filter(|held| held.0 == owner)
+            .count();
         if held >= MAX_TIMERS {
-            return Err(Error::busy(format!("a plugin can hold {MAX_TIMERS} timers")));
+            return Err(Error::busy(format!(
+                "a plugin can hold {MAX_TIMERS} timers"
+            )));
         }
         Ok(key)
     }
@@ -343,23 +430,40 @@ impl Core {
         let repeat = self.repeats.remove(key).is_some();
         let ringing = self.ringing.remove(key).is_some();
         let before = self.waiting.len();
-        self.waiting.retain(|waiting| waiting.owner != key.0 || waiting.id != key.1);
+        self.waiting
+            .retain(|waiting| waiting.owner != key.0 || waiting.id != key.1);
         slip || repeat || ringing || before != self.waiting.len()
     }
 
     fn tell_acted(&mut self, owner: &str, id: &str, action: &str) {
-        let acted = Acted { id: id.to_owned(), action: action.to_owned() };
+        let acted = Acted {
+            id: id.to_owned(),
+            action: action.to_owned(),
+        };
         self.wait_to_tell(owner, id, event::ACTED, &acted);
     }
 
     fn wait_to_tell(&mut self, owner: &str, id: &str, event: &str, body: &impl Serialize) {
-        let Ok(body) = serde_json::to_value(body) else { return };
-        let waiting =
-            Waiting { owner: owner.to_owned(), id: id.to_owned(), event: event.to_owned(), body };
+        let Ok(body) = serde_json::to_value(body) else {
+            return;
+        };
+        let waiting = Waiting {
+            owner: owner.to_owned(),
+            id: id.to_owned(),
+            event: event.to_owned(),
+            body,
+        };
         self.waiting.push(waiting);
-        let of_owner = self.waiting.iter().filter(|waiting| waiting.owner == owner).count();
+        let of_owner = self
+            .waiting
+            .iter()
+            .filter(|waiting| waiting.owner == owner)
+            .count();
         if of_owner > MAX_WAITING
-            && let Some(oldest) = self.waiting.iter().position(|waiting| waiting.owner == owner)
+            && let Some(oldest) = self
+                .waiting
+                .iter()
+                .position(|waiting| waiting.owner == owner)
         {
             self.waiting.remove(oldest);
         }
@@ -384,9 +488,10 @@ fn check_notice(notice: Option<&Notice>) -> Result<()> {
     let Some(notice) = notice else { return Ok(()) };
     let fits = |text: &str, most: usize| text.chars().count() <= most;
     let actions = notice.actions.len() <= MAX_ACTIONS
-        && notice.actions.iter().all(|action| {
-            !action.id.is_empty() && fits(&action.id, 64) && fits(&action.label, 60)
-        });
+        && notice
+            .actions
+            .iter()
+            .all(|action| !action.id.is_empty() && fits(&action.id, 64) && fits(&action.label, 60));
     let texts = fits(&notice.title, 200) && fits(&notice.body, 2_000);
     let sound = notice.sound.as_deref().is_none_or(|sound| fits(sound, 128));
     if notice.title.is_empty() || !texts || !actions || !sound {

@@ -13,7 +13,11 @@ pub fn to_slash(path: &Path) -> String {
 }
 
 pub fn from_slash(path: &str) -> PathBuf {
-    if cfg!(windows) { PathBuf::from(path.replace('/', r"\")) } else { PathBuf::from(path) }
+    if cfg!(windows) {
+        PathBuf::from(path.replace('/', r"\"))
+    } else {
+        PathBuf::from(path)
+    }
 }
 
 #[cfg(test)]
@@ -23,10 +27,19 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn windows_paths_cross_the_border_with_forward_slashes() {
-        assert_eq!(to_slash(Path::new(r"C:\Users\a b\文件.txt")), "C:/Users/a b/文件.txt");
+        assert_eq!(
+            to_slash(Path::new(r"C:\Users\a b\文件.txt")),
+            "C:/Users/a b/文件.txt"
+        );
         assert_eq!(to_slash(Path::new(r"\\?\C:\a")), "C:/a");
-        assert_eq!(to_slash(Path::new(r"\\?\UNC\server\share\a")), "//server/share/a");
-        assert_eq!(from_slash("//server/share/a"), PathBuf::from(r"\\server\share\a"));
+        assert_eq!(
+            to_slash(Path::new(r"\\?\UNC\server\share\a")),
+            "//server/share/a"
+        );
+        assert_eq!(
+            from_slash("//server/share/a"),
+            PathBuf::from(r"\\server\share\a")
+        );
     }
 
     #[cfg(not(windows))]

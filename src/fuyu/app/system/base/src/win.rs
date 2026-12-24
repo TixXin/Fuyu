@@ -13,7 +13,9 @@ pub fn os_error(error: windows::core::Error) -> Error {
         || code == HRESULT::from_win32(ERROR_PATH_NOT_FOUND.0)
     {
         Code::NotFound
-    } else if code == HRESULT::from_win32(ERROR_TIMEOUT.0) || code == HRESULT::from_win32(WAIT_TIMEOUT.0) {
+    } else if code == HRESULT::from_win32(ERROR_TIMEOUT.0)
+        || code == HRESULT::from_win32(WAIT_TIMEOUT.0)
+    {
         Code::Timeout
     } else {
         Code::Failed

@@ -111,7 +111,10 @@ impl Timer {
 
     pub fn now(&self) -> Now {
         let now = instant(self.inner.setup.clock.as_ref());
-        Now { unix_ms: now.wall, utc_offset_minutes: now.offset }
+        Now {
+            unix_ms: now.wall,
+            utc_offset_minutes: now.offset,
+        }
     }
 
     pub fn problem(&self) -> Option<Problem> {
@@ -127,7 +130,9 @@ impl Timer {
 
     pub fn after(&self, owner: &str, after: After) -> Result<()> {
         let id = after.id.clone();
-        let replaced = self.inner.change(|core, now| core.after(owner, after, now))?;
+        let replaced = self
+            .inner
+            .change(|core, now| core.after(owner, after, now))?;
         self.dismiss_if(replaced, owner, &id);
         Ok(())
     }
@@ -141,13 +146,16 @@ impl Timer {
     }
 
     pub fn cancel(&self, owner: &str, cancel: &Cancel) -> Result<bool> {
-        let removed = self.inner.change(|core, _| core.cancel(owner, &cancel.id))?;
+        let removed = self
+            .inner
+            .change(|core, _| core.cancel(owner, &cancel.id))?;
         self.dismiss_if(removed, owner, &cancel.id);
         Ok(removed)
     }
 
     pub fn snooze(&self, owner: &str, id: &str, millis: u64) -> Result<()> {
-        self.inner.change(|core, now| core.snooze(owner, id, millis, now))?;
+        self.inner
+            .change(|core, now| core.snooze(owner, id, millis, now))?;
         self.inner.setup.due.dismiss(owner, id);
         self.inner.deliver();
         Ok(())
@@ -203,7 +211,10 @@ impl Inner {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn change<R>(self: &Arc<Self>, edit: impl FnOnce(&mut Core, Instant) -> Result<R>) -> Result<R> {
+    fn change<R>(
+        self: &Arc<Self>,
+        edit: impl FnOnce(&mut Core, Instant) -> Result<R>,
+    ) -> Result<R> {
         let now = instant(self.setup.clock.as_ref());
         let mut state = self.lock();
         self.reread(&mut state, now)?;
@@ -242,7 +253,9 @@ impl Inner {
         state.poked = true;
         if self.setup.threaded && !state.running && !state.core.is_idle() {
             let inner = Arc::clone(self);
-            let started = thread::Builder::new().name("fuyu-timer".into()).spawn(move || run(&inner));
+            let started = thread::Builder::new()
+                .name("fuyu-timer".into())
+                .spawn(move || run(&inner));
             state.running = started.is_ok();
         }
         self.wake.notify_all();
@@ -265,10 +278,15 @@ impl Inner {
             step
         };
         if !step.clock_changed.is_empty() {
-            let body = Now { unix_ms: now.wall, utc_offset_minutes: now.offset };
+            let body = Now {
+                unix_ms: now.wall,
+                utc_offset_minutes: now.offset,
+            };
             if let Ok(body) = serde_json::to_value(body) {
                 for owner in &step.clock_changed {
-                    self.setup.events.emit(owner, SERVICE, event::CLOCK, body.clone());
+                    self.setup
+                        .events
+                        .emit(owner, SERVICE, event::CLOCK, body.clone());
                 }
             }
         }
@@ -279,15 +297,21 @@ impl Inner {
             if ring.repeating
                 && let Ok(body) = serde_json::to_value(&ring.due)
             {
-                self.setup.events.emit(&ring.owner, SERVICE, event::DUE, body);
+                self.setup
+                    .events
+                    .emit(&ring.owner, SERVICE, event::DUE, body);
             }
         }
         self.deliver();
-        step.wait_ms.map(|ms| Duration::from_millis(ms.unsigned_abs()))
+        step.wait_ms
+            .map(|ms| Duration::from_millis(ms.unsigned_abs()))
     }
 
     fn deliver(&self) {
-        let _one_at_a_time = self.delivering.lock().unwrap_or_else(PoisonError::into_inner);
+        let _one_at_a_time = self
+            .delivering
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let waiting = self.lock().core.waiting.clone();
         let mut refused = Vec::new();
         let mut told = Vec::new();
@@ -295,7 +319,11 @@ impl Inner {
             if refused.contains(&item.owner) {
                 continue;
             }
-            if self.setup.events.emit(&item.owner, SERVICE, &item.event, item.body.clone()) {
+            if self
+                .setup
+                .events
+                .emit(&item.owner, SERVICE, &item.event, item.body.clone())
+            {
                 told.push(item);
             } else {
                 refused.push(item.owner);
@@ -320,12 +348,20 @@ impl Inner {
 }
 
 fn instant(clock: &dyn Clock) -> Instant {
-    Instant { wall: clock.wall_ms(), steady: clock.steady_ms(), offset: clock.utc_offset_minutes() }
+    Instant {
+        wall: clock.wall_ms(),
+        steady: clock.steady_ms(),
+        offset: clock.utc_offset_minutes(),
+    }
 }
 
 fn run(inner: &Arc<Inner>) {
     let watch = watch(inner);
-    let cap = if watch.is_empty() { BLIND_CAP } else { PATIENT_CAP };
+    let cap = if watch.is_empty() {
+        BLIND_CAP
+    } else {
+        PATIENT_CAP
+    };
     loop {
         let wait = inner.step().map_or(cap, |wait| wait.min(cap));
         let mut state = inner.lock();
@@ -334,7 +370,11 @@ fn run(inner: &Arc<Inner>) {
             break;
         }
         if !state.poked {
-            state = inner.wake.wait_timeout(state, wait).unwrap_or_else(PoisonError::into_inner).0;
+            state = inner
+                .wake
+                .wait_timeout(state, wait)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
         }
         state.poked = false;
     }
@@ -349,7 +389,12 @@ fn watch(inner: &Arc<Inner>) -> Vec<crate::subscription::Subscription> {
 
     use std::sync::Weak;
 
-    let Some(window) = inner.setup.messages.as_ref().and_then(|messages| messages.open().ok()) else {
+    let Some(window) = inner
+        .setup
+        .messages
+        .as_ref()
+        .and_then(|messages| messages.open().ok())
+    else {
         return Vec::new();
     };
     let poke = |inner: Weak<Inner>| {

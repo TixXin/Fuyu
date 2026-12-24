@@ -42,7 +42,8 @@ pub fn load<T: DeserializeOwned>(path: &Path) -> Loaded<T> {
 }
 
 pub fn save<T: Serialize>(path: &Path, value: &T) -> Result<()> {
-    let bytes = serde_json::to_vec_pretty(value).map_err(|error| Error::failed(error.to_string()))?;
+    let bytes =
+        serde_json::to_vec_pretty(value).map_err(|error| Error::failed(error.to_string()))?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| io_error(parent, &error))?;
     }
@@ -66,7 +67,9 @@ enum Fault {
 
 fn read<T: DeserializeOwned>(path: &Path) -> std::result::Result<Option<T>, Fault> {
     match fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|_| Fault::Damaged),
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|_| Fault::Damaged),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(Fault::Io(io_error(path, &error))),
     }
@@ -125,7 +128,12 @@ mod tests {
         let aside = fs::read_dir(dir.path())
             .unwrap()
             .filter_map(|entry| entry.ok())
-            .any(|entry| entry.file_name().to_string_lossy().starts_with("state.json.bad-"));
+            .any(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("state.json.bad-")
+            });
         assert!(aside);
     }
 
