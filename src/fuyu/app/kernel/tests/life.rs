@@ -61,6 +61,12 @@ async fn three_faults_turn_a_plugin_off_and_say_why_and_nobody_else_notices() {
     assert_eq!(world.heard("@a/quiet", "\"start\""), 1);
     let world = world.again().await;
     assert!(off_by_faults(&world, "@a/echo"));
+    assert!(world.trouble("boom"));
+    lock(&world.news).clear();
+    world.kernel.close().await;
+    let closing = format!("{:?}", lock(&world.news));
+    assert!(closing.contains("@a/quiet") && !closing.contains("@a/echo"));
+    let world = world.again().await;
     world.kernel.turn_on("@a/echo").await.unwrap();
     assert!(world.call("echo/v1", "say", json!(1)).await.is_ok());
 }

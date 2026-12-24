@@ -244,7 +244,11 @@ impl Kernel {
                                 why: Some(Why::Paused),
                             };
                         }
-                        off => *lock(&unit.status) = Status::Off { why: off },
+                        off => {
+                            let status = Status::Off { why: off };
+                            lock(&unit.status).clone_from(&status);
+                            self.0.tell(News::Status { plugin: id, status });
+                        }
                     }
                 }
                 Err(why) => {

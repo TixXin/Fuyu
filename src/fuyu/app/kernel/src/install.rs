@@ -16,7 +16,7 @@ use crate::{
     lock,
     news::News,
     package::Package,
-    roster::Entry,
+    roster::{Entry, Why},
     shared::{Shared, UnitHandle},
     system::forget_all,
     unit::{Msg, Status, Unit},
@@ -448,7 +448,8 @@ impl Shared {
                         format!("the update could not be marked as finished: {error}"),
                     );
                 }
-                if matches!(status, Some(Status::NotNeeded | Status::Broken { .. }))
+                let forgiven = self.forgive(id);
+                if (forgiven || matches!(status, Some(Status::NotNeeded | Status::Broken { .. })))
                     && lock(&self.book).roster.on(id)
                 {
                     self.wake(id);
@@ -458,6 +459,25 @@ impl Shared {
             }
             Err(error) => Err(self.give_up(id, before, old_state, trying, error).await),
         }
+    }
+
+    fn forgive(&self, id: &Arc<str>) -> bool {
+        let faulty = |entry: &Entry| matches!(entry.off, Some(Why::Faults { .. }));
+        let mut book = lock(&self.book);
+        if !book.roster.plugins.get(&**id).is_some_and(faulty) {
+            return false;
+        }
+        let written = book.roster.change(|roster| {
+            if let Some(entry) = roster.plugins.get_mut(&**id) {
+                entry.off = None;
+            }
+        });
+        drop(book);
+        if let Err(error) = &written {
+            let error = format!("another version is there, but it could not be turned on: {error}");
+            self.trouble(Some(id), error);
+        }
+        written.is_ok()
     }
 
     async fn give_up(

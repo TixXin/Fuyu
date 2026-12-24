@@ -535,6 +535,10 @@ impl Unit {
         let Some((_, done)) = self.rest.take() else {
             return;
         };
+        if matches!(self.phase, Phase::Off) {
+            let _ = done.send(self.state.clone());
+            return;
+        }
         self.show(Status::Updating);
         if still || cut {
             self.end_run(false);

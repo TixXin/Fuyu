@@ -274,6 +274,25 @@ async fn a_plugin_that_is_off_is_updated_without_starting_it() {
     assert_eq!(add(&world).await, json!(["new", 2]));
 }
 
+#[tokio::test(start_paused = true)]
+async fn another_version_of_a_plugin_that_was_turned_off_for_its_faults_is_tried_again() {
+    let world = world(fake::quick()).await;
+    let faulty = || Why::Faults {
+        detail: "boom".into(),
+    };
+    let off = Some(Status::Off { why: Some(faulty()) });
+    world.kernel.turn_off("@a/count", faulty()).await.unwrap();
+    let broken = world.package("@a/other", "2.0.0", "new", COUNT);
+    fs::write(broken.join("plugin.toml"), "id = 1").unwrap();
+    let refused = world.kernel.install(broken, false, Patience::User).await;
+    assert!(refused.is_err());
+    assert_eq!(world.kernel.status("@a/count"), off);
+    update(&world, "2.0.0", "new", COUNT).await.unwrap();
+    assert_eq!(add(&world).await, json!(["new", 2]));
+    let world = world.again().await;
+    assert_eq!(add(&world).await, json!(["new", 3]));
+}
+
 fn left(folder: &Path) -> Vec<String> {
     files_below(folder)
         .into_iter()
