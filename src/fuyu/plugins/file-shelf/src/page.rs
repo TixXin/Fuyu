@@ -222,6 +222,7 @@ pub fn page(state: &FileShelf, env: &Env) -> Node {
         .name(env.t("page.list"))
         .selection(Selection::Multi, Act::Picked)
         .takes(Act::Dropped)
+        .on_dragged(Act::Dragged)
         .peeks(Act::Peek)
         .empty(nothing(state, &shelf, env));
     table = if state.grid {

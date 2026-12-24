@@ -50,6 +50,7 @@ settings = [
     { value = 7, zh = "7 天后", en = "After 7 days" },
     { value = 30, zh = "30 天后", en = "After 30 days" },
   ], help = { zh = "只从列表里拿掉，不会删你的文件。置顶的不清理", en = "Only the list changes, your files are never deleted. Pinned ones stay" } },
+  { key = "removeAfterDragOut", kind = "toggle", title = { zh = "拖出后从列表移除", en = "Remove after dragging out" }, default = true, help = { zh = "只从列表里拿掉，不会删你的文件。置顶的留着", en = "Only the list changes, your files are never deleted. Pinned ones stay" } },
   { key = "removeMissing", kind = "toggle", title = { zh = "自动拿掉已经不在的文件", en = "Take out files that are gone" }, default = true, help = { zh = "被移走或删除的才算。磁盘连不上的会留着", en = "Only files that were moved or deleted. Those on a disk that does not answer stay" } },
   { key = "maxItems", kind = "number", title = { zh = "最多保留几个", en = "Files to keep" }, default = 100, min = 20, max = 200, help = { zh = "置顶的不算在内", en = "Pinned ones do not count" } },
 ]

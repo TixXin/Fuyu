@@ -307,6 +307,13 @@ impl FileShelf {
                 let taken = self.shelf.lock().take(|item| ids.contains(&item.id));
                 self.remove(taken, cx);
             }
+            Act::Dragged => {
+                let ids = cx.value::<Vec<String>>().unwrap_or_default();
+                if cx.setting::<bool>("removeAfterDragOut") {
+                    let taken = self.shelf.lock().take(|item| !item.pinned && ids.contains(&item.id));
+                    self.remove(taken, cx);
+                }
+            }
             Act::ClearMissing => {
                 let taken = self.shelf.lock().take(|item| item.state == State::Missing);
                 self.remove(taken, cx);

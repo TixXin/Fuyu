@@ -87,6 +87,7 @@ pub enum Act {
     Peek,
     Rename,
     Dropped,
+    Dragged,
     Open,
     Folder,
     Copy,

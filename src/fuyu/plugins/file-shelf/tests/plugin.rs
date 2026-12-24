@@ -1,5 +1,7 @@
 mod support;
 
+use std::collections::BTreeMap;
+
 use file_shelf::shelf::Shared;
 use file_shelf::{COUNT, FileShelf, LIST, serve};
 use fuyu_contracts_clipboard::shelf::{Add, FileShelfV1, MAX_PATHS, State};
@@ -156,6 +158,22 @@ fn removing_can_be_undone_and_the_files_stay() {
     fake.expire(&page(), "removed-2");
     assert!(fake.toast(&page(), "removed-2").is_none());
     assert!(world.fs.file("C:/a.txt").is_some() && world.fs.trashed().is_empty());
+}
+
+#[test]
+fn files_dragged_out_leave_the_list_but_pinned_ones_stay() {
+    let world = World::with(&["C:/a.txt", "C:/b.txt", "C:/c.txt"]);
+    let mut fake = world.holding(&["C:/a.txt", "C:/b.txt", "C:/c.txt"]);
+    choose(&mut fake, &["b.txt"], "置顶");
+    let ids: Vec<String> = ["a.txt", "b.txt"].iter().map(|name| id_of(&fake, name)).collect();
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    fake.drag_out(&page(), LIST, &ids);
+    assert_eq!(titles(&mut fake), ["b.txt", "c.txt"]);
+    assert!(world.fs.file("C:/a.txt").is_some());
+    fake.undo(&page(), "removed-1");
+    fake.change_settings(BTreeMap::from([("removeAfterDragOut".into(), json!(false))]));
+    fake.drag_out(&page(), LIST, &ids);
+    assert_eq!(titles(&mut fake).len(), 3);
 }
 
 #[test]
