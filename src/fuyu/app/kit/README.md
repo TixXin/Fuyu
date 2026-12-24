@@ -29,7 +29,7 @@
 | `slider` | 滑条 | 拖的时候走 `on_move`，松手才走 `on_change`；能滚动的页面里关掉 `wheel`；点过之后方向键能接着调 |
 | `input` | 一行输入：文字、数字、时间、密码 | 拼音没选完不算输入；失焦、停手或回车才发，由 `send` 定 |
 | `form` | 一组设置项，带搜索、改过的标记、恢复默认 | 给了 `default` 才有标记；正在打字的那一格不会被新值盖掉；拖滑条时每一步另发 `FormMoved` |
-| `list` | 长列表，能分组、展开、单选 | 只画看得见的；缺行时发 `ListEvent::Need(范围)`，用 `put_rows` 交回来 |
+| `list` | 长列表，能分组、展开、单选；`set_ways` 打开多选、拖动排序、数字键 | 只画看得见的；缺行时发 `ListEvent::Need(范围)`，用 `put_rows` 交回来。选了哪些、挪到哪由 `ListDone` 报。焦点在搜索框里时，用 `steer` 把方向键和回车转给它 |
 | `tabs` | 标签页 | 放不下的收进「…」，选中的那个总看得见 |
 | `metric` | 一个大数字，带单位、说明、涨跌 | 放不下时单位和涨跌先换行，再放不下才省略 |
 | `progress` | 条、圈、格子 | 不知道多久用 `Amount::Unknown`；按时间走的用 `Amount::Span`，不用一直喂数 |
@@ -58,6 +58,12 @@ pnpm heavy -- cargo run -p app-kit --example gallery -- --shoot <文件夹> butt
 ```
 
 不开看得见的窗口，把组件的各种状态画成图片，四列分别是：深色中文、浅色英文、纯黑窄栏英文、浅色窄栏中文大字。不写组件名就全画。改了组件先看图，再提交。
+
+```powershell
+pnpm heavy -- cargo run -p app-kit --example gallery --release -- --scroll
+```
+
+把 1000 行的列表从头滚到尾，报每一帧花了多久。2026-12-24 在 Windows 上：一半在 1.75 毫秒内，95% 在 2.44 毫秒内，最长 8.54 毫秒。
 
 ## 加一个组件
 

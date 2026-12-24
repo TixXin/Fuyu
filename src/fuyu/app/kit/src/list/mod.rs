@@ -1,11 +1,15 @@
+mod carry;
+mod pick;
 mod rows;
 
 use std::{collections::HashSet, ops::Range, rc::Rc};
 
-use gpui::{AnyElement, App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ListAlignment, ListSizingBehavior, ListState, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
+use gpui::{AnyElement, App, ClickEvent, Context, DragMoveEvent, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, ListAlignment, ListSizingBehavior, ListState, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, Lettered, Ring, plain_key}, empty::{Empty, EmptyKind, bone}, icon::Icon, stack::bar, text::{Span, Text}, theme::{Radius, Size, Theme, Tone, over, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, FADED, Lettered, Ring}, empty::{Empty, EmptyKind, bone}, icon::Icon, stack::bar, text::{Span, Text}, theme::{Radius, Size, Theme, Tone, over, unit}, words::Word};
 
+use carry::{Carried, Carry, Ghost, stroke};
+use pick::{How, Picks};
 use rows::{Held, Item, items};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -58,13 +62,30 @@ pub enum ListEvent {
     Open { id: SharedString, open: bool },
 }
 
+#[derive(Clone, Default)]
+pub struct Ways {
+    pub many: bool,
+    pub sorts: bool,
+    pub digits: Option<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum ListDone {
+    Picks(Vec<SharedString>),
+    Move { id: SharedString, group: SharedString, before: Option<SharedString> },
+}
+
 pub struct List {
     spec: ListSpec,
+    ways: Ways,
     items: Vec<Item>,
     held: Held,
     closed: HashSet<SharedString>,
     opened: HashSet<SharedString>,
     picked: Option<SharedString>,
+    picks: Picks,
+    carry: Option<Carry>,
     at: usize,
     state: ListState,
     handle: FocusHandle,
@@ -73,6 +94,8 @@ pub struct List {
 }
 
 impl EventEmitter<ListEvent> for List {}
+
+impl EventEmitter<ListDone> for List {}
 
 impl Focusable for List {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -87,7 +110,7 @@ impl List {
         let closed = spec.groups.iter().filter(|group| group.collapsed).map(|group| group.id.clone()).collect();
         let items = items(spec.total, &spec.groups, &closed);
         let state = ListState::new(items.len(), ListAlignment::Top, px(SPARE));
-        Self { spec, items, held: Held::default(), closed, opened: HashSet::new(), picked: None, at: 0, state, handle: cx.focus_handle(), keyboard: false, asking: false }
+        Self { spec, ways: Ways::default(), items, held: Held::default(), closed, opened: HashSet::new(), picked: None, picks: Picks::default(), carry: None, at: 0, state, handle: cx.focus_handle(), keyboard: false, asking: false }
     }
 
     pub fn respec(&mut self, spec: ListSpec, cx: &mut Context<Self>) {
@@ -102,11 +125,21 @@ impl List {
         self.arrange(cx);
     }
 
+    pub fn set_ways(&mut self, ways: Ways, cx: &mut Context<Self>) {
+        if !ways.many {
+            self.picks = Picks::default();
+        }
+        self.ways = ways;
+        cx.notify();
+    }
+
     pub fn put_rows(&mut self, from: usize, rows: Vec<Row>, cx: &mut Context<Self>) {
         let end = from + rows.len();
         self.held.put(from, rows, self.spec.total);
         let place = |at: usize| self.items.iter().position(|item| matches!(item, Item::Row(row) if *row >= at)).unwrap_or(self.items.len());
         self.state.remeasure_items(place(from)..place(end));
+        self.sweep(cx);
+        self.drop_gone(cx);
         cx.notify();
     }
 
@@ -125,6 +158,11 @@ impl List {
             self.state.scroll_to_reveal_item(at);
             cx.notify();
         }
+    }
+
+    pub fn top(&self) -> usize {
+        let first = self.state.logical_scroll_top().item_ix;
+        self.items.iter().skip(first).find_map(|item| if let Item::Row(row) = item { Some(*row) } else { None }).unwrap_or(self.spec.total)
     }
 
     fn arrange(&mut self, cx: &mut Context<Self>) {
@@ -164,7 +202,17 @@ impl List {
         }
     }
 
-    fn act(&mut self, item: usize, cx: &mut Context<Self>) {
+    fn digit(&mut self, digit: usize, cx: &mut Context<Self>) -> bool {
+        let Some(row) = self.ways.digits.map(|first| first + digit - 1).filter(|row| self.held.find(*row).is_some()) else {
+            return false;
+        };
+        if let Some(item) = self.items.iter().position(|item| *item == Item::Row(row)) {
+            self.act(item, How::Plain, cx);
+        }
+        true
+    }
+
+    fn act(&mut self, item: usize, how: How, cx: &mut Context<Self>) {
         self.at = item;
         match self.items.get(item).copied() {
             Some(Item::Head(group)) => self.fold(group, cx),
@@ -173,6 +221,10 @@ impl List {
                     return;
                 };
                 let (id, presses, folds) = (row.id.clone(), row.presses, row.inside.is_some());
+                if self.ways.many && (how != How::Plain || !presses) {
+                    self.choose_one(at, how, cx);
+                    return;
+                }
                 if self.spec.picks && self.picked.as_ref() != Some(&id) {
                     self.picked = Some(id.clone());
                     cx.emit(ListEvent::Pick { id: id.clone(), at });
@@ -189,7 +241,23 @@ impl List {
         cx.notify();
     }
 
-    fn key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+    pub fn steer(&mut self, stroke: &Keystroke, cx: &mut Context<Self>) -> bool {
+        let held = stroke.modifiers;
+        let key = stroke.key.as_str();
+        if held.secondary(cx) && !held.shift && !held.alt && key == "a" && self.ways.many {
+            self.choose_all(cx);
+            return true;
+        }
+        if held.alt && !held.control && !held.platform && self.ways.sorts && matches!(key, "up" | "down") {
+            self.nudge(key == "down", cx);
+            return true;
+        }
+        if held.control || held.alt || held.platform || held.function {
+            return false;
+        }
+        if let Some(digit) = key.parse::<usize>().ok().filter(|digit| (1..=9).contains(digit) && !held.shift) {
+            return self.digit(digit, cx);
+        }
         let Some(last) = self.items.len().checked_sub(1) else {
             return false;
         };
@@ -201,8 +269,13 @@ impl List {
             "pageup" => self.at.saturating_sub(10),
             "home" => 0,
             "end" => last,
+            "escape" => return self.choose_none(cx),
+            "space" if self.ways.many && matches!(here, Item::Row(_)) => {
+                self.act(self.at, How::Toggle, cx);
+                return true;
+            }
             "enter" | "space" => {
-                self.act(self.at, cx);
+                self.act(self.at, How::Plain, cx);
                 return true;
             }
             "right" | "left" => {
@@ -217,6 +290,9 @@ impl List {
             _ => return false,
         };
         self.at = next;
+        if held.shift && self.ways.many && let Item::Row(row) = self.items[next] {
+            self.choose_one(row, How::Reach, cx);
+        }
         self.state.scroll_to_reveal_item(next);
         cx.notify();
         true
@@ -249,11 +325,11 @@ impl List {
             .child(Icon::new(if open { "chevron-down" } else { "chevron-right" }).size(Size::Xs).paint(Tone::Dim))
             .child(div().min_w_0().truncate().child(title))
             .child(Badge::new(BadgeKind::Text(count.to_string().into())))
-            .on_click(cx.listener(move |this, _, _, cx| this.act(item, cx)))
+            .on_click(cx.listener(move |this, _, _, cx| this.act(item, How::Plain, cx)))
             .into_any_element()
     }
 
-    fn row(&mut self, item: usize, at: usize, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn row(&mut self, item: usize, at: usize, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme.colors;
         let total = self.spec.total;
         let Some(row) = self.held.row(at).cloned() else {
@@ -268,10 +344,10 @@ impl List {
                 .into_any_element();
         };
         let here = item == self.at;
-        let picked = self.picked.as_ref() == Some(&row.id);
+        let picked = if self.ways.many { self.picks.ids.contains(&row.id) } else { self.picked.as_ref() == Some(&row.id) };
         let open = self.opened.contains(&row.id);
         let folds = row.inside.is_some();
-        let acts = row.presses || folds || self.spec.picks;
+        let acts = row.presses || folds || self.spec.picks || self.ways.many;
         let name = row.name();
         let mut draw = |one: &Draw| one(window, cx);
         let lead = row.lead.as_ref().map(&mut draw);
@@ -282,6 +358,10 @@ impl List {
         let inside = row.inside.as_ref().filter(|_| open).map(&mut draw);
         let ground = over(colors.hover, over(colors.card, colors.base));
         let shown = here && self.keyboard;
+        let tick = self.ways.many.then(|| self.tick(item, picked, &name, theme, cx));
+        let digit = self.ways.digits.and_then(|first| at.checked_sub(first)).filter(|step| *step < 9).map(|step| Badge::new(BadgeKind::Key((step + 1).to_string().into())));
+        let line_at = self.line(at);
+        let faded = self.carried(at);
 
         let middle = div()
             .flex_1()
@@ -300,9 +380,10 @@ impl List {
             .items_center()
             .gap(theme.space(Size::M))
             .p(theme.space(Size::M))
+            .children(tick)
             .children(lead.map(|lead| div().flex_none().child(lead)))
             .child(middle)
-            .when(!trail.is_empty(), |made| made.child(div().flex_none().flex().items_center().gap(theme.space(Size::S)).sized(theme, Size::S).text_color(colors.dim).children(trail)))
+            .when(!trail.is_empty() || digit.is_some(), |made| made.child(div().flex_none().flex().items_center().gap(theme.space(Size::S)).sized(theme, Size::S).text_color(colors.dim).children(trail).children(digit)))
             .when(folds, |made| {
                 let this = cx.entity().downgrade();
                 let word = if open { Word::Less } else { Word::More };
@@ -324,22 +405,29 @@ impl List {
         div()
             .id(SharedString::from(format!("row-{}", row.id)))
             .role(Role::ListItem)
-            .aria_label(name)
+            .aria_label(name.clone())
             .aria_position_in_set(at + 1)
             .aria_size_of_set(total)
-            .when(self.spec.picks, |made| made.aria_selected(picked))
+            .when(self.spec.picks || self.ways.many, |made| made.aria_selected(picked))
             .when(folds, |made| made.aria_expanded(open))
             .when(here, |made| made.aria_active_descendant())
+            .relative()
             .w_full()
             .flex()
             .flex_col()
             .rounded(theme.radius(Radius::Medium))
+            .when(faded, |made| made.opacity(FADED))
+            .when(self.ways.sorts, |made| {
+                let (carried, theme) = (Carried { list: cx.entity_id(), at, name }, Rc::clone(theme));
+                made.on_drag(carried, move |carried, grip, _, cx| Ghost::of(carried, grip, &theme, cx))
+            })
+            .children(line_at.map(|line| stroke(&line, theme)))
             .ring_when(shown, theme)
             .when(picked, |made| made.bg(theme.wash(Tone::Accent)))
             .child(line)
             .children(inside.map(|inside| div().w_full().px(theme.space(Size::M)).pb(theme.space(Size::M)).child(inside)))
             .when(acts, |made| {
-                made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover))).on_click(cx.listener(move |this, _, _, cx| this.act(item, cx)))
+                made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover))).on_click(cx.listener(move |this, event: &ClickEvent, _, cx| this.act(item, How::from(event.modifiers(), cx), cx)))
             })
             .into_any_element()
     }
@@ -365,6 +453,7 @@ impl Render for List {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
         let inner = self.handle.contains_focused(window, cx);
+        self.carry_on(window, cx);
         self.keyboard = inner && window.last_input_was_keyboard();
         let whole = div().id(("list", cx.entity_id())).role(Role::List).aria_label(self.spec.name.clone()).aria_size_of_set(self.spec.total).relative().w_full().min_w_0();
         if self.spec.total == 0 && self.spec.groups.is_empty() {
@@ -394,12 +483,12 @@ impl Render for List {
                 Some(tallest) => made.flex().flex_col().max_h(unit(tallest)).child(rows.with_sizing_behavior(ListSizingBehavior::Infer).w_full().max_h(unit(tallest))),
             })
             .child(bar(&theme, &self.state))
+            .when(self.ways.sorts, |made| {
+                made.on_drag_move(cx.listener(|this, event: &DragMoveEvent<Carried>, _, cx| this.carry_over(event, cx))).on_drop(cx.listener(|this, carried: &Carried, _, cx| this.carry_down(carried, cx)))
+            })
             .track_focus(&self.handle.clone().tab_stop(true))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if this.handle.is_focused(window)
-                    && let Some(key) = plain_key(event)
-                    && this.key(key, cx)
-                {
+                if this.handle.is_focused(window) && this.steer(&event.keystroke, cx) {
                     cx.stop_propagation();
                 }
             }))

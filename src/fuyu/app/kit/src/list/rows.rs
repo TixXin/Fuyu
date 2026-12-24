@@ -40,11 +40,12 @@ pub(crate) struct Held {
 
 impl Held {
     pub fn put(&mut self, from: usize, rows: Vec<Row>, total: usize) {
+        let end = from + rows.len().max(1);
         for (at, row) in rows.into_iter().enumerate().map(|(step, row)| (from + step, row)).filter(|(at, _)| *at < total) {
             self.rows.insert(at, row);
             self.fresh.insert(at);
         }
-        for page in from / PAGE..=from / PAGE + 1 {
+        for page in from / PAGE..end.div_ceil(PAGE) {
             self.asked.remove(&page);
         }
     }
@@ -65,6 +66,33 @@ impl Held {
 
     pub fn find(&self, at: usize) -> Option<&Row> {
         self.rows.get(&at)
+    }
+
+    pub fn place(&self, id: &SharedString) -> Option<usize> {
+        self.rows.iter().find(|(_, row)| row.id == *id).map(|(at, _)| *at)
+    }
+
+    pub fn whole(&self, total: usize) -> bool {
+        self.fresh.len() >= total
+    }
+
+    pub fn ask(&mut self, range: Range<usize>) {
+        for at in range {
+            self.row(at);
+        }
+    }
+
+    pub fn shift(&mut self, from: usize, to: usize) {
+        let Some(moved) = self.rows.remove(&from) else {
+            return;
+        };
+        let steps: Vec<(usize, usize)> = if from < to { (from + 1..=to).map(|at| (at, at - 1)).collect() } else { (to..from).rev().map(|at| (at, at + 1)).collect() };
+        for (old, new) in steps {
+            if let Some(row) = self.rows.remove(&old) {
+                self.rows.insert(new, row);
+            }
+        }
+        self.rows.insert(to, moved);
     }
 
     pub fn lacks(&self) -> bool {

@@ -1,4 +1,5 @@
 mod browse;
+mod pace;
 mod pages;
 mod shoot;
 
@@ -10,6 +11,7 @@ type Done<T> = Result<T, Box<dyn std::error::Error>>;
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let shoot = words.first().is_some_and(|word| word == "--shoot");
+    let scroll = words.first().is_some_and(|word| word == "--scroll");
     if words.iter().any(|word| word == "--list") {
         for page in pages::ALL {
             println!("{}", page.name);
@@ -19,7 +21,7 @@ fn main() {
     Application::with_platform(gpui_platform::current_platform(false)).with_assets(Assets).run(move |cx: &mut App| {
         install(Theme::new(&Spec::default()), cx);
         cx.spawn(async move |cx| {
-            let done = if shoot { shoot::all(&words[1..], cx).await } else { browse::open(words.first().map(String::as_str), cx).await };
+            let done = if scroll { pace::measure(cx).await } else if shoot { shoot::all(&words[1..], cx).await } else { browse::open(words.first().map(String::as_str), cx).await };
             if let Err(error) = done {
                 eprintln!("{error}");
                 std::process::exit(1);

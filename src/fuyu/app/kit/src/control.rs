@@ -1,8 +1,8 @@
 use std::{rc::Rc, time::Duration};
 
-use gpui::{AnyElement, App, Context, Div, FontFeatureTag, FontFeatures, IntoElement, InteractiveElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, transparent_black};
+use gpui::{AnyElement, App, Context, Div, FontFeatureTag, FontFeatures, IntoElement, InteractiveElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, transparent_black};
 
-use crate::{icon::IconSource, theme::{Radius, Size, Theme, unit}};
+use crate::{icon::{Icon, IconSource}, theme::{Radius, Size, Theme, unit}};
 
 pub type Press = Rc<dyn Fn(&mut Window, &mut App)>;
 pub type Choose<T> = Rc<dyn Fn(T, &mut Window, &mut App)>;
@@ -117,6 +117,22 @@ pub(crate) fn frame(theme: &Theme) -> Div {
     style.font_family = Some(theme.font.clone());
     style.font_fallbacks = Some(FontFallbacks::from_fonts(FALLBACKS.iter().map(|name| (*name).to_owned()).collect()));
     made
+}
+
+pub(crate) fn mark(on: bool, multiple: bool, theme: &Theme) -> Div {
+    let colors = theme.colors;
+    div()
+        .flex_none()
+        .size(unit(16.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .map(|mark| if multiple { mark.rounded(unit(4.0)) } else { mark.rounded_full() })
+        .border(unit(1.5))
+        .border_color(if on { colors.accent } else { colors.faint })
+        .when(on, |mark| mark.bg(colors.accent).text_color(colors.on_accent))
+        .when(on && multiple, |mark| mark.child(Icon::new("check").size(Size::Xs)))
+        .when(on && !multiple, |mark| mark.child(div().size(unit(6.0)).rounded_full().bg(colors.on_accent)))
 }
 
 pub(crate) fn even_digits() -> FontFeatures {

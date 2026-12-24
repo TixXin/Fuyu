@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{App, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder, transparent_black};
 
-use crate::{control::{Choose, FADED, Lettered, Opt, Ring, by_keyboard, plain_key, step_index}, icon::Icon, theme::{Radius, Size, Theme, Tone, unit}};
+use crate::{control::{Choose, FADED, Lettered, Opt, Ring, by_keyboard, mark, plain_key, step_index}, icon::Icon, theme::{Radius, Size, Theme, Tone, unit}};
 
 type Picks = Vec<SharedString>;
 
@@ -61,23 +61,6 @@ impl Choice {
         self.on_pick = Some(Rc::new(pick));
         self
     }
-
-    fn mark(&self, on: bool, theme: &Theme) -> gpui::Div {
-        let colors = theme.colors;
-        div()
-            .flex_none()
-            .size(unit(16.0))
-            .mt(unit(1.0))
-            .flex()
-            .items_center()
-            .justify_center()
-            .map(|mark| if self.multiple { mark.rounded(unit(4.0)) } else { mark.rounded_full() })
-            .border(unit(1.5))
-            .border_color(if on { colors.accent } else { colors.faint })
-            .when(on, |mark| mark.bg(colors.accent).text_color(colors.on_accent))
-            .when(on && self.multiple, |mark| mark.child(Icon::new("check").size(Size::Xs)))
-            .when(on && !self.multiple, |mark| mark.child(div().size(unit(6.0)).rounded_full().bg(colors.on_accent)))
-    }
 }
 
 impl RenderOnce for Choice {
@@ -134,7 +117,7 @@ impl RenderOnce for Choice {
                     .p(theme.space(Size::M))
                     .rounded(theme.radius(Radius::Medium))
                     .bg(if on { theme.wash(Tone::Accent) } else { colors.card })
-                    .child(self.mark(on, &theme))
+                    .child(mark(on, self.multiple, &theme).mt(unit(1.0)))
                     .children(opt.icon.clone().map(|icon| Icon::new(icon).size(Size::L)))
                     .child(
                         div()

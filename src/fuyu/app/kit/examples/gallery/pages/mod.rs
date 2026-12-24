@@ -6,6 +6,7 @@ mod form;
 mod icon;
 mod input;
 mod list;
+pub use list::clip;
 mod metric;
 mod progress;
 mod select;

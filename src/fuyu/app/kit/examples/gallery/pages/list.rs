@@ -1,4 +1,4 @@
-use app_kit::{Size, Tone, badge::{Badge, BadgeKind}, button::Button, icon::Icon, input::draw, list::{Group, List, ListEvent, ListSpec, Row}, progress::Progress, text::{Span, Text}, time_text::{Clock, TimeText}, Amount};
+use app_kit::{Size, Tone, badge::{Badge, BadgeKind}, button::Button, icon::Icon, input::draw, list::{Group, List, ListEvent, ListSpec, Row, Ways}, progress::Progress, text::{Span, Text}, time_text::{Clock, TimeText}, Amount};
 use gpui::{App, AppContext, IntoElement, ParentElement, SharedString, Styled, Window, div, px};
 
 use super::{State, now, say, state};
@@ -31,11 +31,34 @@ fn issue(at: usize, start: u64, cx: &App) -> Row {
     }
 }
 
+pub fn clip(at: usize, start: u64, cx: &App) -> Row {
+    let texts = [
+        ("cargo test -p app-kit list::", "cargo test -p app-kit list::", "Terminal"),
+        ("明天下午三点在二楼开会，记得带上合同和上次的报价单，还有那份改过的计划", "Meeting on the second floor at three tomorrow, bring the contract, the last quote and the revised plan", "WeChat"),
+        ("https://github.com/TixXin/fuyu", "https://github.com/TixXin/fuyu", "Chrome"),
+        ("#3B82F6", "#3B82F6", "Figma"),
+    ];
+    let (zh, en, from) = texts[at % texts.len()];
+    let icon = ["terminal", "type", "link", "palette"][at % 4];
+    Row {
+        id: format!("clip-{at}").into(),
+        lead: Some(draw(move |_, _| Icon::new(icon).paint(Tone::Dim).into_any_element())),
+        title: vec![Span::new(say(cx, zh, en))],
+        meta: vec![
+            draw(move |_, _| Text::plain("from", from).into_any_element()),
+            draw(move |_, _| TimeText::new("when", Clock::Ago(start.saturating_sub(at as u64 * 310_000))).into_any_element()),
+        ],
+        extra: (at % 5 == 1).then(|| draw(move |_, _| Text::plain("more", "OCR").size(Size::S).paint(Tone::Dim).into_any_element())),
+        presses: true,
+        ..Row::default()
+    }
+}
+
 pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
     let start = now(cx);
     let group = |id: &'static str, title: SharedString, count: usize, collapsed: bool| Group { id: id.into(), title, count, collapsed };
     let groups = vec![group("open", say(cx, "开着", "Open"), 4, false), group("closed", say(cx, "关了", "Closed"), 2, false), group("old", say(cx, "很早以前", "Long ago"), 3, true)];
-    let grouped = cx.new(|cx| List::new(ListSpec { name: say(cx, "问题", "Issues"), total: 9, groups, picks: true, tallest: Some(520.0), empty: None }, cx));
+    let grouped = cx.new(|cx| List::new(ListSpec { name: say(cx, "问题", "Issues"), total: 9, groups, picks: true, tallest: Some(520.0), ..ListSpec::default() }, cx));
     let rows = (0..9).map(|at| issue(at, start, cx)).collect();
     grouped.update(cx, |list, cx| {
         list.put_rows(0, rows, cx);
@@ -50,7 +73,15 @@ pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
     })
     .detach();
     let waiting = cx.new(|cx| List::new(ListSpec { name: say(cx, "还没到", "Waiting"), total: 3, tallest: Some(160.0), ..ListSpec::default() }, cx));
+    let many = cx.new(|cx| List::new(ListSpec { name: say(cx, "剪贴板", "Clipboard"), total: 4, tallest: Some(300.0), ..ListSpec::default() }, cx));
+    let clips = (0..4).map(|at| clip(at, start, cx)).collect();
+    many.update(cx, |list, cx| {
+        list.set_ways(Ways { many: true, sorts: true, digits: Some(0) }, cx);
+        list.put_rows(0, clips, cx);
+        list.choose(vec!["clip-1".into(), "clip-2".into()], cx);
+    });
     vec![
+        state("many picked, sorted by dragging, digits", move |_, _| many.clone()),
         state("groups, picked, open row", move |_, _| grouped.clone()),
         state("5000 rows", move |_, _| div().h(px(130.0)).child(long.clone())),
         state("rows on their way", move |_, _| waiting.clone()),
