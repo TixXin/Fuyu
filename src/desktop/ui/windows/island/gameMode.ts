@@ -1,4 +1,4 @@
-import { gameModeQuiet, ruleInForce, type GameModeApp } from "../../lib/settings/gameModeApps.ts";
+import { fillsItsScreen, gameModeQuiet, ruleInForce, type GameModeApp } from "../../lib/settings/gameModeApps.ts";
 import type { IslandMode } from "./types.ts";
 
 export type GameModeSettings = {
@@ -31,14 +31,28 @@ export type GameModeEffects = {
   passthrough: boolean;
 };
 
+function listedAppTuck(fullscreen: FullscreenState, settings: GameModeSettings, app: ForegroundAppState | null): "filled" | "windowed" | null {
+  if (settings.appAutoTuck === false || !app?.onIslandMonitor) return null;
+  const rule = ruleInForce(settings.gameModeApps ?? [], app, fullscreen);
+  if (!rule || rule.action === "quiet") return null;
+  return fillsItsScreen(app, fullscreen) ? "filled" : "windowed";
+}
+
 export function gameModeTuck(
   fullscreen: FullscreenState,
   settings: GameModeSettings,
   app: ForegroundAppState | null = null,
 ): boolean {
-  const rule = settings.appAutoTuck === false ? null : ruleInForce(settings.gameModeApps ?? [], app, fullscreen);
   return (fullscreen.active && fullscreen.onIslandMonitor && settings.gameAutoTuck)
-    || (rule !== null && rule.action !== "quiet" && app !== null && app.onIslandMonitor);
+    || listedAppTuck(fullscreen, settings, app) === "filled";
+}
+
+export function tucksForListedWindow(
+  fullscreen: FullscreenState,
+  settings: GameModeSettings,
+  app: ForegroundAppState | null = null,
+): boolean {
+  return listedAppTuck(fullscreen, settings, app) === "windowed";
 }
 
 export function effectiveGameTuckStyle<T extends string>(tuckStyle: T, hideTuckStrip: boolean): T | "hidden" {
@@ -55,14 +69,15 @@ export function gameModeEffects(
   const quiet = gameModeQuiet(fullscreen.active, settings, rule);
   const quietHere = gameModeQuiet(fullscreen.active && fullscreen.onIslandMonitor, settings, app?.onIslandMonitor ? rule : null);
   const gameTuck = gameModeTuck(fullscreen, settings, app);
-  const windowTuck = !context.onTaskbar
-    && !context.previewActive
-    && !fullscreen.active
+  const listedWindow = tucksForListedWindow(fullscreen, settings, app);
+  const windowTuck = !context.previewActive
+    && !(fullscreen.active && fullscreen.onIslandMonitor)
     && app !== null
     && app.onIslandMonitor
-    && ((settings.maximizedAutoTuck === true && app.maximized === true)
-      || (settings.browserAutoTuck === true && app.isBrowser === true));
-  return { quiet, tuck: gameTuck || windowTuck, passthrough: quietHere || gameTuck };
+    && (listedWindow
+      || (settings.browserAutoTuck === true && app.isBrowser === true)
+      || (settings.maximizedAutoTuck === true && app.maximized === true && !context.onTaskbar));
+  return { quiet, tuck: gameTuck || windowTuck, passthrough: gameTuck || (quietHere && !listedWindow) };
 }
 
 export type GameTuckState = {

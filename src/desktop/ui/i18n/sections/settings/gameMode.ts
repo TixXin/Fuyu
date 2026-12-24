@@ -69,7 +69,7 @@ export const zhCN: SettingsGameModeText = {
     browser: "浏览器在前台时自动贴边",
     browserHint: "浏览器窗口位于岛所在屏幕前台时贴到顶部，切离后恢复。",
     apps: "指定的软件在前台时自动贴边",
-    appsHint: "名单里选了贴边的软件在岛所在的屏幕前台时贴到顶部，切离后恢复。",
+    appsHint: "名单里选了贴边的软件在岛所在的屏幕前台时贴边，切离后恢复。它没占满屏幕时，鼠标移到边上岛会滑出来；全屏或最大化时不会。",
   },
   apps: {
     title: "按应用",
@@ -126,7 +126,7 @@ export const en: SettingsGameModeText = {
     browser: "Tuck while a browser is in front",
     browserHint: "Tucks to the top edge while a browser is active on the island's screen, and restores when you switch away.",
     apps: "Tuck while a chosen app is in front",
-    appsHint: "Tucks to the top edge while an app set to tuck on the list is active on the island's screen, and restores when you switch away.",
+    appsHint: "Tucks away while an app set to tuck on the list is active on the island's screen, and restores when you switch away. While the app is in a window, the island slides out when the pointer reaches the edge. It stays hidden while the app is full screen or maximized.",
   },
   apps: {
     title: "By app",
