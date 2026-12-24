@@ -50,9 +50,17 @@ pub struct FakeShellIntegration {
     opened: Mutex<Vec<String>>,
     revealed: Mutex<Vec<Vec<String>>>,
     hidden: Mutex<bool>,
+    refused: Mutex<Vec<String>>,
 }
 
 impl FakeShellIntegration {
+    /// From here on `open` fails with `invalid` for targets with these endings, as the main
+    /// program does for programs.
+    pub fn refuse(&self, endings: &[&str]) {
+        *self.refused.lock().unwrap_or_else(PoisonError::into_inner) =
+            endings.iter().map(|ending| (*ending).to_owned()).collect();
+    }
+
     /// Everything opened so far.
     pub fn opened(&self) -> Vec<String> {
         self.opened
@@ -78,6 +86,14 @@ impl FakeShellIntegration {
 impl ShellIntegration for FakeShellIntegration {
     fn open(&self, _caller: Caller, request: Open) -> BoxFuture<'_, Result<(), Failure>> {
         Box::pin(async move {
+            let refused = self.refused.lock().unwrap_or_else(PoisonError::into_inner);
+            if refused
+                .iter()
+                .any(|ending| request.target.ends_with(ending))
+            {
+                return Err(Failure::new("invalid", "that is a program"));
+            }
+            drop(refused);
             self.opened
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)

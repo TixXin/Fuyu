@@ -7,7 +7,7 @@ use file_search::FileSearch;
 use fuyu_contracts_search::source::{Asked, FakeSources, Look, Run, SearchSourceV1, Stop, Who};
 use fuyu_plugin::fake::Fake;
 use fuyu_system_machine::process::Output;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 const ME: &str = "@fuyu/file-search";
 
@@ -78,7 +78,7 @@ fn a_run_that_takes_too_long_is_said() {
 }
 
 #[test]
-fn a_program_is_shown_in_its_folder_and_not_run() {
+fn a_program_the_shell_will_not_open_is_started_by_the_explorer() {
     let world = World::windows();
     world.file("C:/w/setup.exe");
     world.es(&["C:\\w\\setup.exe"]);
@@ -88,12 +88,9 @@ fn a_program_is_shown_in_its_folder_and_not_run() {
     fake.tap(&page(), "C:/w/setup.exe");
     let open = call_of(&fake, "shell-integration/v1", "open").expect("an open");
     fake.fail(open, "invalid", "it would run a program");
-    let reveal = fake.calls().iter().find(|call| call.method == "reveal").expect("a reveal");
-    assert_eq!(reveal.body, json!({ "paths": ["C:/w/setup.exe"] }));
-    let id = reveal.id;
-    fake.reply(id, &());
-    assert!(fake.texts(&page()).join("\n").contains("浮屿不直接运行它"));
-    assert_eq!(world.process.runs().len(), 1);
+    assert!(!fake.calls().iter().any(|call| call.method == "reveal"));
+    let run = world.process.runs().pop().unwrap();
+    assert_eq!((run.program.as_str(), run.args), ("explorer.exe", vec!["C:\\w\\setup.exe".to_owned()]));
 }
 
 #[test]

@@ -1,8 +1,10 @@
 use fuyu_plugin::Failure;
 use fuyu_plugin::api::Caller;
+use fuyu_system_data::fs::{Stat, State};
 use fuyu_system_integration::shell::{Open, Reveal};
+use fuyu_system_machine::process::Run;
 
-use crate::model::is_full;
+use crate::model::{is_full, native};
 use crate::tools::Services;
 
 const INVALID: &str = "invalid";
@@ -11,7 +13,7 @@ const INVALID: &str = "invalid";
 pub enum Went {
     Opened,
     Revealed,
-    Program,
+    Ask,
     Gone,
     Failed(String),
 }
@@ -27,17 +29,30 @@ pub async fn reveal(services: Services, path: String) -> Went {
     }
 }
 
-pub async fn open(services: Services, path: String) -> Went {
+pub async fn open(services: Services, path: String, windows: bool, allowed: bool) -> Went {
     if !is_full(&path) {
         return Went::Gone;
     }
     match services.shell.open(Caller::default(), Open { target: path.clone() }).await {
         Ok(()) => Went::Opened,
         Err(failure) if failure.code == Failure::NOT_FOUND => Went::Gone,
-        Err(failure) if failure.code == INVALID => match reveal(services, path).await {
-            Went::Revealed => Went::Program,
-            other => other,
-        },
+        Err(failure) if failure.code == INVALID => start(services, path, windows, allowed).await,
+        Err(failure) => Went::Failed(failure.message),
+    }
+}
+
+async fn start(services: Services, path: String, windows: bool, allowed: bool) -> Went {
+    let there = services.fs.stat(Caller::default(), Stat { paths: vec![path.clone()] }).await.unwrap_or_default();
+    if there.first().is_some_and(|status| status.state == State::Missing) {
+        return Went::Gone;
+    }
+    if !allowed {
+        return Went::Ask;
+    }
+    let program = if windows { "explorer.exe" } else { "open" };
+    let request = Run { program: program.to_owned(), args: vec![native(&path, windows)], timeout_ms: Some(10_000), ..Run::default() };
+    match services.process.run(Caller::default(), request).await {
+        Ok(_) => Went::Opened,
         Err(failure) => Went::Failed(failure.message),
     }
 }

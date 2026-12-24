@@ -217,6 +217,41 @@ fn the_mac_searches_the_home_folder_the_three_folders_or_everything() {
 }
 
 #[test]
+fn enter_starts_a_program_at_once() {
+    let world = World::windows();
+    world.shell.refuse(&[".exe"]);
+    world.process.set_output("explorer.exe", printed(&[]));
+    world.file("C:/w/a.exe");
+    world.es(&["C:\\w\\a.exe"]);
+    let mut fake = world.fake().start();
+    fake.show(&page());
+    fake.type_into(&page(), "q", "a");
+    fake.tap(&page(), "C:/w/a.exe");
+    let run = world.process.runs().pop().unwrap();
+    assert_eq!((run.program.as_str(), run.args), ("explorer.exe", vec!["C:\\w\\a.exe".to_owned()]));
+}
+
+#[test]
+fn a_program_on_a_share_is_started_only_when_chosen_again() {
+    let world = World::windows();
+    world.shell.refuse(&[".bat"]);
+    world.process.set_output("explorer.exe", printed(&[]));
+    world.file("//srv/share/a.bat");
+    world.es(&["\\\\srv\\share\\a.bat"]);
+    let mut fake = world.fake().start();
+    fake.show(&page());
+    fake.type_into(&page(), "q", "a");
+    let started = || world.process.runs().iter().filter(|run| run.program == "explorer.exe").count();
+    fake.tap(&page(), "//srv/share/a.bat");
+    assert_eq!(started(), 0);
+    assert!(fake.texts(&page()).join("\n").contains("网络位置上"));
+    fake.tap(&page(), "//srv/share/a.bat");
+    assert_eq!(started(), 1);
+    fake.tap(&page(), "//srv/share/a.bat");
+    assert_eq!(started(), 2);
+}
+
+#[test]
 fn opening_folds_the_island_and_showing_in_the_folder_does_too() {
     for collapse in [true, false] {
         let world = World::windows();

@@ -38,7 +38,7 @@ download = "Open download page"
 retry = "Search again"
 
 [notice]
-program = "This is a program, script or shortcut. Fuyu does not run it; it is selected in its folder."
+network = "This program is on a network share; anyone who can change that folder can replace it. Choose it again if you trust it. You will not be asked again."
 gone = "This file is not there any more."
 failed = "Could not open it: {why}"
 download = "Could not open the download page: {why}"

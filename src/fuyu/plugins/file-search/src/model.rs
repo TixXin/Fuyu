@@ -55,6 +55,15 @@ pub fn is_full(path: &str) -> bool {
     path.starts_with('/') || matches!(path.as_bytes(), [drive, b':', b'/', ..] if drive.is_ascii_alphabetic())
 }
 
+pub fn key(path: &str) -> String {
+    path.replace('\\', "/").to_lowercase()
+}
+
+pub fn on_network(path: &str) -> bool {
+    let path = key(path);
+    path.strip_prefix("//").is_some_and(|rest| rest.strip_prefix("?/").or_else(|| rest.strip_prefix("./")).is_none_or(|device| device.starts_with("unc/")))
+}
+
 pub fn native(path: &str, windows: bool) -> String {
     if windows { path.replace('/', "\\") } else { path.to_owned() }
 }

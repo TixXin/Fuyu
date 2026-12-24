@@ -7,6 +7,8 @@ pub mod source;
 pub mod stop;
 pub mod tools;
 
+use std::collections::BTreeSet;
+
 use fuyu_contracts_island::{IslandV1, Settings as IslandSettings};
 use fuyu_contracts_search::source::{Asked, Look, Ran, Run, SearchSourceV1};
 use fuyu_plugin::api::{Caller, Edit};
@@ -15,7 +17,7 @@ use fuyu_system_integration::shell::{Open, ShellIntegrationV1};
 use serde::{Deserialize, Serialize};
 
 use crate::find::{Ask, Found, Scope, Status, search};
-use crate::model::{Hit, RECENT, item_id, normalize_query};
+use crate::model::{Hit, key, on_network, RECENT, item_id, normalize_query};
 use crate::open::Went;
 use crate::stop::Halt;
 use crate::tools::{Services, Tools, Wanted};
@@ -28,7 +30,7 @@ const DOWNLOAD: &str = "https://www.voidtools.com/downloads/";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Notice {
-    Program,
+    Network,
     Gone,
     Failed(String),
     Download(String),
@@ -39,6 +41,9 @@ pub enum Notice {
 pub struct FileSearch {
     remembered: String,
     opened: Vec<Hit>,
+    network: BTreeSet<String>,
+    #[serde(skip)]
+    confirm: Option<String>,
     long: Vec<(String, String)>,
     #[serde(skip)]
     query: String,
@@ -190,10 +195,18 @@ impl FileSearch {
     }
 
     fn keep_opened(&mut self, path: &str) {
+        if self.confirm.as_deref() == Some(path) {
+            self.confirm = None;
+            self.network.insert(key(path));
+        }
         let hit = self.hit_of(path);
         self.opened.retain(|one| one.path != path);
         self.opened.insert(0, hit);
         self.opened.truncate(RECENT);
+    }
+
+    fn may_start(&self, path: &str) -> bool {
+        !on_network(path) || self.network.contains(&key(path)) || self.confirm.as_deref() == Some(path)
     }
 
     fn forget(&mut self, path: &str) {
@@ -212,7 +225,10 @@ impl FileSearch {
         let then = move |went| Act::Went(of, went);
         match reveal {
             true => cx.run(open::reveal(services, path), then),
-            false => cx.run(open::open(services, path), then),
+            false => {
+                let (windows, allowed) = (cx.system() != "macos", self.may_start(&path));
+                cx.run(open::open(services, path, windows, allowed), then)
+            }
         }
     }
 
@@ -225,7 +241,10 @@ impl FileSearch {
                     cx.send(async move { island.close(Caller::default(), ()).await });
                 }
             }
-            Went::Program => self.notice = Some(Notice::Program),
+            Went::Ask => {
+                self.confirm = Some(path.to_owned());
+                self.notice = Some(Notice::Network);
+            }
             Went::Gone => {
                 self.forget(path);
                 self.notice = Some(Notice::Gone);
@@ -275,14 +294,18 @@ impl FileSearch {
             false => run.item,
         };
         let (id, of) = (run.run, path.clone());
-        cx.run(open::open(Services::of(cx), path), move |went| Act::Ran(id, of, went));
+        let (windows, allowed) = (cx.system() != "macos", self.may_start(&path));
+        cx.run(open::open(Services::of(cx), path, windows, allowed), move |went| Act::Ran(id, of, went));
     }
 
     fn ran(&mut self, run: u64, path: &str, went: Went, cx: &mut Cx<Act>) {
         let mut ran = Ran { run, ..Ran::default() };
         match went {
             Went::Opened | Went::Revealed => self.keep_opened(path),
-            Went::Program => ran.message = cx.t("notice.program").to_owned(),
+            Went::Ask => {
+                self.confirm = Some(path.to_owned());
+                ran.message = cx.t("notice.network").to_owned();
+            }
             Went::Gone => {
                 self.forget(path);
                 ran.problem = Some(cx.t("notice.gone").to_owned());

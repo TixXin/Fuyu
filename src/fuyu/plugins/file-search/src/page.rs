@@ -84,7 +84,7 @@ fn missing(plugin: &FileSearch, status: &Status, env: &Env) -> Node {
 
 fn said(notice: &Notice, env: &Env) -> String {
     match notice {
-        Notice::Program => env.t("notice.program").to_owned(),
+        Notice::Network => env.t("notice.network").to_owned(),
         Notice::Gone => env.t("notice.gone").to_owned(),
         Notice::Failed(why) => env.tf("notice.failed", &[("why", why)]),
         Notice::Download(why) => env.tf("notice.download", &[("why", why)]),
