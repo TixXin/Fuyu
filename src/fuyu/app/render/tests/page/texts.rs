@@ -37,6 +37,17 @@ fn words_in_a_text_area_reach_the_plugin_before_a_button_clicked_at_once(cx: &mu
 }
 
 #[gpui::test]
+fn a_text_area_can_hand_over_as_it_is_typed_and_still_submit_on_enter(cx: &mut TestAppContext) {
+    let area = textarea("say", "原文").send(SendWhen::Every).enter_submits().on("words").submit("send");
+    let (_, told, cx) = show(cx, column([area]));
+    type_in(cx, "原文", "hi");
+    assert_eq!(told.take().last(), Some(&words("hi")));
+    cx.keys("enter");
+    assert_eq!(told.take(), [act("send", "hi")]);
+    assert_eq!(cx.need(Role::MultilineTextInput, "原文").value(), Some("hi"));
+}
+
+#[gpui::test]
 fn a_text_area_submits_and_the_plugin_edits_it(cx: &mut TestAppContext) {
     let area = textarea("say", "回复").send(SendWhen::Enter).on("words").submit("send");
     let (page, told, cx) = show(cx, column([area.clone()]));

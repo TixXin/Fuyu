@@ -352,6 +352,7 @@ textarea("say", "回复").send(SendWhen::Enter).lines(1, 6).history().submit(Act
 - 第一个参数和 `input` 的 key 是同一套，不能重。`.value()` 同样只是初值，要改用 `cx.edit`。
 - `.on(…)` 按 `.send(…)` 交字，和单行框一样，打完立刻点按钮也是字先到。
 - `.submit(…)`：`SendWhen::Enter` 时按回车交（Shift+回车换行），其余时候按 Ctrl+回车交。
+- 又要实时的字又要回车提交（翻译框）：`.send(SendWhen::Every).enter_submits().on(…).submit(…)`。用默认的停手时机时，刚打完就回车只来 `submit`，字以它带来的为准，不会再补一次 `on`。
 - `.lines(最少, 最多)` 默认 2 到 8 行；`.history()`、`.autofocus()`、`.max_chars(…)`、`.disabled(…)`。
 - 现在还不能贴图片、拖图片进来。
 

@@ -27,6 +27,7 @@ fn spec(made: &view::Textarea) -> TextareaSpec {
         autofocus: made.autofocus,
         max_chars: made.max_chars as usize,
         disabled: made.disabled,
+        enter_submits: made.enter_submits,
         ..usual
     }
 }

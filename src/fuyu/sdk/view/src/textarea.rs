@@ -32,10 +32,13 @@ pub struct Textarea {
     pub max_chars: u32,
     #[serde(default, skip_serializing_if = "is_default")]
     pub disabled: bool,
+    /// `send` 不是 [`SendWhen::Enter`] 时也按回车交给 `submit`，Shift+回车换行。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub enter_submits: bool,
     /// 按停手或每次改动交字时用。
     #[serde(default, skip_serializing_if = "is_default")]
     pub on: Action,
-    /// `send` 是 [`SendWhen::Enter`] 时按回车、其余时候按 Ctrl+回车交回的动作。
+    /// `send` 是 [`SendWhen::Enter`] 或开了 `enter_submits` 时按回车、其余时候按 Ctrl+回车交回的动作。
     #[serde(default, skip_serializing_if = "is_default")]
     pub submit: Action,
 }
@@ -83,6 +86,11 @@ impl Textarea {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    pub fn enter_submits(mut self) -> Self {
+        self.enter_submits = true;
         self
     }
 
