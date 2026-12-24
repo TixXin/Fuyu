@@ -149,6 +149,11 @@ impl Kept {
         }
     }
 
+    pub fn get(&self, seq: u64) -> Option<Arc<Entry>> {
+        let found = self.entries.iter().find(|entry| entry.stamp.seq == seq);
+        found.cloned()
+    }
+
     pub fn after(&self, seq: u64) -> Vec<Arc<Entry>> {
         self.entries
             .iter()

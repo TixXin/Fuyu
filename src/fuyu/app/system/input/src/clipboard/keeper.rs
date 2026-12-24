@@ -1,7 +1,8 @@
 use std::sync::{Arc, mpsc};
 
-use app_system_base::contract::Out;
-use fuyu_system_input::clipboard::{Change, Content, Data, INLINE_LIMIT};
+use app_system_base::{Error, contract::Out};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use fuyu_system_input::clipboard::{Change, Content, Data, INLINE_LIMIT, Kind};
 
 use super::{
     Shared,
@@ -114,18 +115,46 @@ fn keep(shared: &Arc<Shared>, entry: &Arc<Entry>, version: u64) {
     shared.expire_later();
 }
 
-fn send(shared: &Shared, sink: &Sink, entry: &Entry) {
-    let hand_over = |text: &String| {
-        if text.len() <= INLINE_LIMIT {
+pub fn hand_over(shared: &Shared, owner: &str, entry: &Entry) -> (Content, Vec<(Kind, Error)>) {
+    let mut missing = Vec::new();
+    let mut put = |kind, bytes: Vec<u8>| match shared.blobs.put(owner, bytes) {
+        Ok(blob) => Some(Data::Blob(blob)),
+        Err(error) => {
+            missing.push((kind, error));
+            None
+        }
+    };
+    let mut text_data = |kind, text: &String| {
+        if entry.private || text.len() <= INLINE_LIMIT {
             return Some(Data::Inline(text.clone()));
         }
-        let blob = shared.blobs.put(&sink.owner, text.clone().into_bytes());
-        blob.ok().map(Data::Blob)
+        put(kind, text.clone().into_bytes())
     };
+    let text = entry
+        .text
+        .as_ref()
+        .and_then(|text| text_data(Kind::Text, text));
+    let html = entry
+        .html
+        .as_ref()
+        .and_then(|html| text_data(Kind::Html, html));
     let image = entry.png.as_ref().and_then(|png| {
-        let blob = shared.blobs.put(&sink.owner, png.clone());
-        blob.ok().map(Data::Blob)
+        if entry.private {
+            return Some(Data::Inline(STANDARD.encode(png)));
+        }
+        put(Kind::Image, png.clone())
     });
+    let content = Content {
+        text,
+        html,
+        image,
+        files: entry.files.clone(),
+    };
+    (content, missing)
+}
+
+fn send(shared: &Shared, sink: &Sink, entry: &Entry) {
+    let (content, missing) = hand_over(shared, &sink.owner, entry);
     let change = Change {
         seq: entry.stamp.seq,
         at_ms: entry.stamp.at_ms,
@@ -134,12 +163,8 @@ fn send(shared: &Shared, sink: &Sink, entry: &Entry) {
         written_by: entry.stamp.written_by.clone(),
         program: entry.stamp.program.clone(),
         kinds: entry.stamp.kinds.clone(),
-        content: Content {
-            text: entry.text.as_ref().and_then(hand_over),
-            html: entry.html.as_ref().and_then(hand_over),
-            image,
-            files: entry.files.clone(),
-        },
+        missing: missing.into_iter().map(|(kind, _)| kind).collect(),
+        content,
     };
     let _ = sink.out.send(&change);
 }

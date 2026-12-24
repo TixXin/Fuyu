@@ -122,6 +122,9 @@ pub struct Read {
     pub kinds: Vec<Kind>,
     /// Also give content marked as not to be recorded. Each such read is logged.
     pub include_private: bool,
+    /// Read the kept change with this [`Change::seq`] instead of what is there now. Fails with
+    /// `not-found` once it is no longer kept; changes marked as not to be recorded never are.
+    pub seq: Option<u64>,
 }
 
 /// What is on the clipboard now.
@@ -231,6 +234,9 @@ pub struct Change {
     pub program: Option<Program>,
     /// The sorts present. Empty when the clipboard was cleared.
     pub kinds: Vec<Kind>,
+    /// Sorts that belong in `content` but were left out because your blobs are full. Release
+    /// some, then ask again with [`Read::seq`].
+    pub missing: Vec<Kind>,
     /// Text and HTML longer than [`INLINE_LIMIT`] and every picture are blobs that you release.
     /// A picture is left out when there is text, and everything but files when there are files.
     #[serde(flatten)]
@@ -297,6 +303,9 @@ fn done<'a, T: Send + 'a>(result: Result<T, Failure>) -> BoxFuture<'a, Result<T,
 
 impl Clipboard for FakeClipboard {
     fn read(&self, _caller: Caller, request: Read) -> BoxFuture<'_, Result<Current, Failure>> {
+        if request.seq.is_some() {
+            return done(Err(Failure::new("not-found", "the fake keeps no changes")));
+        }
         let board = self.lock();
         let wants = |kind| request.kinds.is_empty() || request.kinds.contains(&kind);
         let is_withheld = board.private && !request.include_private;

@@ -44,10 +44,9 @@ use app_system_base::{
     subscription::Subscription,
     trace::{Tracer, What, record},
 };
-use base64::{Engine, engine::general_purpose::STANDARD};
 use fuyu_system_input::clipboard::{
-    Borrow, Borrowed, Change, Content, Current, Data, Formats, INLINE_LIMIT, LOAN_MS, MAX_LOAN_MS,
-    Owner, Read, Watch, Write,
+    Borrow, Borrowed, Change, Content, Current, Data, Formats, Kind, LOAN_MS, MAX_LOAN_MS, Owner,
+    Read, Watch, Write,
 };
 
 pub use board::{Access, Changed, Dialect, Items, Pasteboard, Session};
@@ -58,8 +57,8 @@ use self::{
     budget::{Budget, Charge},
     capture::{Poke, look},
     content::Want,
-    keeper::{Job, png_of},
-    kept::{Kept, State},
+    keeper::{Job, hand_over, png_of},
+    kept::{Entry, Kept, Stamp, State},
     loan::Loaned,
 };
 
@@ -263,6 +262,9 @@ impl Clipboard {
     }
 
     pub fn read(&self, owner: &str, request: &Read) -> Result<Current> {
+        if let Some(seq) = request.seq {
+            return self.read_kept(owner, seq, &request.kinds);
+        }
         let shared = &self.inner.shared;
         let want = Want::Only {
             kinds: &request.kinds,
@@ -273,37 +275,52 @@ impl Clipboard {
             record(&shared.trace, owner, What::OtherSecret, READ_PRIVATE);
         }
         let written_by = lock(&shared.gate).writer_of(seen.version);
-        let private = seen.private;
-        let text_data = |text: String| -> Result<Data> {
-            if private || text.len() <= INLINE_LIMIT {
-                return Ok(Data::Inline(text));
-            }
-            shared.blobs.put(owner, text.into_bytes()).map(Data::Blob)
-        };
-        let image_data = |png: Vec<u8>| -> Result<Data> {
-            if private {
-                return Ok(Data::Inline(STANDARD.encode(png)));
-            }
-            shared.blobs.put(owner, png).map(Data::Blob)
-        };
-        let content = Content {
-            text: seen.held.text.map(text_data).transpose()?,
-            html: seen.held.html.map(text_data).transpose()?,
-            image: seen
-                .held
-                .picture
-                .and_then(png_of)
-                .map(image_data)
-                .transpose()?,
+        let entry = Entry {
+            stamp: Stamp::default(),
+            private: seen.private,
+            text: seen.held.text,
+            html: seen.held.html,
+            png: seen.held.picture.and_then(png_of),
             files: seen.held.files,
         };
         Ok(Current {
             kinds: seen.kinds,
-            private,
+            private: seen.private,
             remote: seen.remote,
             written_by,
             program: seen.program,
-            content,
+            content: content_of(shared, owner, &entry)?,
+        })
+    }
+
+    fn read_kept(&self, owner: &str, seq: u64, kinds: &[Kind]) -> Result<Current> {
+        let shared = &self.inner.shared;
+        let found = {
+            let mut kept = lock(&shared.kept);
+            kept.purge(shared.clock.wall_ms());
+            kept.get(seq)
+        };
+        let entry = found.ok_or_else(|| Error::not_found("that change is no longer kept"))?;
+        let wants = |kind| kinds.is_empty() || kinds.contains(&kind);
+        let chosen = Entry {
+            stamp: entry.stamp.clone(),
+            private: entry.private,
+            text: entry.text.clone().filter(|_| wants(Kind::Text)),
+            html: entry.html.clone().filter(|_| wants(Kind::Html)),
+            png: entry.png.clone().filter(|_| wants(Kind::Image)),
+            files: if wants(Kind::Files) {
+                entry.files.clone()
+            } else {
+                Vec::new()
+            },
+        };
+        Ok(Current {
+            kinds: chosen.stamp.kinds.clone(),
+            private: chosen.private,
+            remote: chosen.stamp.remote,
+            written_by: chosen.stamp.written_by.clone(),
+            program: chosen.stamp.program.clone(),
+            content: content_of(shared, owner, &chosen)?,
         })
     }
 
@@ -432,6 +449,19 @@ impl Clipboard {
         wait.recv_timeout(Duration::from_secs(10))
             .expect("the clipboard threads answer");
     }
+}
+
+fn content_of(shared: &Shared, owner: &str, entry: &Entry) -> Result<Content> {
+    let (content, missing) = hand_over(shared, owner, entry);
+    let Some((_, error)) = missing.into_iter().next() else {
+        return Ok(content);
+    };
+    for data in [content.text, content.html, content.image] {
+        if let Some(Data::Blob(blob)) = data {
+            shared.blobs.remove(owner, blob);
+        }
+    }
+    Err(error)
 }
 
 fn start(shared: &Arc<Shared>) -> Result<Running> {

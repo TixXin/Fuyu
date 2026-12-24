@@ -10,9 +10,10 @@ use app_system_base::{
     test_dir::TestDir,
     trace::{Trace, What},
 };
+use base64::{Engine, engine::general_purpose::STANDARD};
 use fuyu_system_input::clipboard::{
-    BUDGET_MS, BUDGET_WINDOW_MS, Borrowed, Clipboard as Contract, GiveBack, KEEP_CHANGES, KEEP_MS,
-    Kind, LOAN_COST_MS, MAIN_PROGRAM, MAX_LOAN_MS, Program,
+    BUDGET_MS, BUDGET_WINDOW_MS, Borrowed, Clipboard as Contract, GiveBack, INLINE_LIMIT,
+    KEEP_CHANGES, KEEP_MS, Kind, LOAN_COST_MS, MAIN_PROGRAM, MAX_LOAN_MS, Program,
 };
 use serde_json::{Value, json};
 
@@ -388,6 +389,115 @@ fn content_from_another_device_says_so_and_names_no_program() {
     rig.fake.copy_text("here");
     let change = seen.take(&rig.clipboard).remove(0);
     assert_eq!(change["remote"], json!(false));
+}
+
+fn fill_up(blobs: &Blobs, owner: &str) -> Vec<u64> {
+    std::iter::from_fn(|| blobs.put(owner, Vec::new()).ok()).collect()
+}
+
+fn kept_change(seq: u64) -> Read {
+    Read {
+        seq: Some(seq),
+        include_private: true,
+        ..Read::default()
+    }
+}
+
+#[test]
+fn a_change_whose_content_finds_no_room_says_so_and_can_be_asked_again() {
+    let rig = rig();
+    let seen = Seen::of(&rig.clipboard, PLUGIN, None);
+    let filled = fill_up(&rig.blobs, PLUGIN);
+    let long = "x".repeat(INLINE_LIMIT + 1);
+    let png = picture::sample_png(3, 2);
+    rig.fake.copy(&[
+        (WIN_TEXT, &payload::wide_text(&long)),
+        (WIN_HTML, &payload::cf_html("<b>short</b>")),
+    ]);
+    let first = seen.take(&rig.clipboard).remove(0);
+    assert_eq!(first["missing"], json!(["text"]));
+    assert_eq!(first["text"], Value::Null);
+    assert_eq!(first["html"]["inline"], json!("<b>short</b>"));
+    rig.fake.copy(&[(WIN_PNG, &png)]);
+    let second = seen.take(&rig.clipboard).remove(0);
+    assert_eq!(second["missing"], json!(["image"]));
+    assert_eq!(second["image"], Value::Null);
+    let newest = kept_change(seq_of(&second));
+    assert_eq!(code(rig.clipboard.read(PLUGIN, &newest)), Code::Busy);
+    assert_eq!(
+        code(rig.clipboard.read(PLUGIN, &Read::default())),
+        Code::Busy
+    );
+    for id in &filled[..20] {
+        assert!(rig.blobs.remove(PLUGIN, *id));
+    }
+    let again = rig
+        .clipboard
+        .read(PLUGIN, &kept_change(seq_of(&first)))
+        .expect("earlier");
+    let Some(Data::Blob(blob)) = again.content.text else {
+        panic!("no text");
+    };
+    assert_eq!(
+        *rig.blobs.bytes(PLUGIN, blob).expect("text"),
+        long.as_bytes()
+    );
+    assert_eq!(again.kinds, [Kind::Text, Kind::Html]);
+    assert!(rig.blobs.remove(PLUGIN, blob));
+    let later = rig.clipboard.read(PLUGIN, &newest).expect("later");
+    assert!(matches!(later.content.image, Some(Data::Blob(_))));
+}
+
+#[test]
+fn a_read_that_finds_room_for_only_part_keeps_none_of_it() {
+    let rig = rig();
+    let filled = fill_up(&rig.blobs, PLUGIN);
+    for id in &filled[..20] {
+        assert!(rig.blobs.remove(PLUGIN, *id));
+    }
+    let long = "x".repeat(INLINE_LIMIT + 1);
+    rig.fake.copy(&[
+        (WIN_TEXT, &payload::wide_text(&long)),
+        (WIN_HTML, &payload::cf_html(&long)),
+    ]);
+    assert_eq!(
+        code(rig.clipboard.read(PLUGIN, &Read::default())),
+        Code::Busy
+    );
+    let only = Read {
+        kinds: vec![Kind::Text],
+        ..Read::default()
+    };
+    rig.clipboard
+        .read(PLUGIN, &only)
+        .expect("the part that fits");
+}
+
+#[test]
+fn only_a_kept_change_can_be_read_by_its_number() {
+    let rig = rig();
+    let seen = Seen::of(&rig.clipboard, PLUGIN, None);
+    rig.fake.copy_text("public");
+    let public = seq_of(&seen.take(&rig.clipboard)[0]);
+    rig.fake.copy(&[
+        (WIN_TEXT, &payload::wide_text(SECRET)),
+        ("CanIncludeInClipboardHistory", &[0; 4]),
+    ]);
+    let private = seq_of(&seen.take(&rig.clipboard)[0]);
+    let found = rig
+        .clipboard
+        .read(PLUGIN, &kept_change(public))
+        .expect("kept");
+    assert_eq!(found.content.text, Some(Data::Inline("public".into())));
+    assert_eq!(
+        code(rig.clipboard.read(PLUGIN, &kept_change(private))),
+        Code::NotFound
+    );
+    rig.clock.pass(KEEP_MS);
+    assert_eq!(
+        code(rig.clipboard.read(PLUGIN, &kept_change(public))),
+        Code::NotFound
+    );
 }
 
 #[test]
