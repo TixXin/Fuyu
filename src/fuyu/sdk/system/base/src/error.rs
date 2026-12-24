@@ -65,12 +65,19 @@ pub type Result<T> = std::result::Result<T, Error>;
 impl Error {
     /// An error with the given code.
     pub fn new(code: Code, message: impl Into<String>) -> Self {
-        Self { code, message: message.into(), permission: None }
+        Self {
+            code,
+            message: message.into(),
+            permission: None,
+        }
     }
 
     /// A missing operating system permission, naming which one.
     pub fn os_permission(permission: impl Into<String>, message: impl Into<String>) -> Self {
-        Self { permission: Some(permission.into()), ..Self::new(Code::OsPermission, message) }
+        Self {
+            permission: Some(permission.into()),
+            ..Self::new(Code::OsPermission, message)
+        }
     }
 
     /// [`Code::Unsupported`].

@@ -171,7 +171,10 @@ pub struct FakeTimer {
 impl FakeTimer {
     /// The ids that are set, in the order they were set.
     pub fn set_ids(&self) -> Vec<String> {
-        self.set.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.set
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// What `now` answers from here on.
@@ -181,7 +184,10 @@ impl FakeTimer {
 
     fn keep(&self, id: String) -> Result<(), Failure> {
         if id.is_empty() || id.len() > MAX_ID {
-            return Err(Failure::new(Failure::BAD_PARAMS, "a timer id is 1 to 128 bytes"));
+            return Err(Failure::new(
+                Failure::BAD_PARAMS,
+                "a timer id is 1 to 128 bytes",
+            ));
         }
         let mut set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
         set.retain(|known| known != &id);
@@ -215,7 +221,10 @@ impl Timer for FakeTimer {
     fn now(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Now, Failure>> {
         Box::pin(async move {
             let now = *self.now.lock().unwrap_or_else(PoisonError::into_inner);
-            Ok(now.unwrap_or(Now { unix_ms: 0, utc_offset_minutes: 0 }))
+            Ok(now.unwrap_or(Now {
+                unix_ms: 0,
+                utc_offset_minutes: 0,
+            }))
         })
     }
 }

@@ -4,10 +4,12 @@ use windows::{
     Win32::{
         Foundation::{GlobalFree, HGLOBAL},
         Networking::WinHttp::{
-            WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_AUTO_DETECT_TYPE_DHCP, WINHTTP_AUTO_DETECT_TYPE_DNS_A,
-            WINHTTP_AUTOPROXY_AUTO_DETECT, WINHTTP_AUTOPROXY_CONFIG_URL, WINHTTP_AUTOPROXY_OPTIONS,
+            WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_AUTO_DETECT_TYPE_DHCP,
+            WINHTTP_AUTO_DETECT_TYPE_DNS_A, WINHTTP_AUTOPROXY_AUTO_DETECT,
+            WINHTTP_AUTOPROXY_CONFIG_URL, WINHTTP_AUTOPROXY_OPTIONS,
             WINHTTP_CURRENT_USER_IE_PROXY_CONFIG, WINHTTP_PROXY_INFO, WinHttpCloseHandle,
-            WinHttpGetIEProxyConfigForCurrentUser, WinHttpGetProxyForUrl, WinHttpOpen, WinHttpSetTimeouts,
+            WinHttpGetIEProxyConfigForCurrentUser, WinHttpGetProxyForUrl, WinHttpOpen,
+            WinHttpSetTimeouts,
         },
     },
     core::{HSTRING, PCWSTR, PWSTR},
@@ -32,7 +34,8 @@ fn take(value: PWSTR) -> Option<String> {
     }
     let text = unsafe { value.to_string() }.ok();
     let _ = unsafe { GlobalFree(Some(HGLOBAL(value.0.cast::<c_void>()))) };
-    text.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty())
+    text.map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
 }
 
 pub fn detect() -> OsProxy {
@@ -44,17 +47,33 @@ pub fn detect() -> OsProxy {
     if read.is_err() {
         return OsProxy::default();
     }
-    OsProxy { server, bypass, script, auto_detect: config.fAutoDetect.as_bool() }
+    OsProxy {
+        server,
+        bypass,
+        script,
+        auto_detect: config.fAutoDetect.as_bool(),
+    }
 }
 
 pub fn evaluate(agent: &str, source: &PacSource, url: &str) -> Option<String> {
     let agent = HSTRING::from(agent);
-    let handle = unsafe { WinHttpOpen(&agent, WINHTTP_ACCESS_TYPE_NO_PROXY, PCWSTR::null(), PCWSTR::null(), 0) };
+    let handle = unsafe {
+        WinHttpOpen(
+            &agent,
+            WINHTTP_ACCESS_TYPE_NO_PROXY,
+            PCWSTR::null(),
+            PCWSTR::null(),
+            0,
+        )
+    };
     if handle.is_null() {
         return None;
     }
     let session = Session(handle);
-    let mut options = WINHTTP_AUTOPROXY_OPTIONS { fAutoLogonIfChallenged: true.into(), ..Default::default() };
+    let mut options = WINHTTP_AUTOPROXY_OPTIONS {
+        fAutoLogonIfChallenged: true.into(),
+        ..Default::default()
+    };
     let script;
     let millis = match source {
         PacSource::Script(address) => {
@@ -65,7 +84,8 @@ pub fn evaluate(agent: &str, source: &PacSource, url: &str) -> Option<String> {
         }
         PacSource::Discover => {
             options.dwFlags = WINHTTP_AUTOPROXY_AUTO_DETECT;
-            options.dwAutoDetectFlags = WINHTTP_AUTO_DETECT_TYPE_DHCP | WINHTTP_AUTO_DETECT_TYPE_DNS_A;
+            options.dwAutoDetectFlags =
+                WINHTTP_AUTO_DETECT_TYPE_DHCP | WINHTTP_AUTO_DETECT_TYPE_DNS_A;
             DISCOVER_TIMEOUT_MS
         }
     };

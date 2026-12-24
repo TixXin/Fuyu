@@ -10,7 +10,14 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use fuyu_system_net::net::{MAX_BODY, Part};
 
 pub trait Sources: Send + Sync {
-    fn file(&self, owner: &str, path: &str, offset: u64, length: Option<u64>, limit: u64) -> Result<Vec<u8>>;
+    fn file(
+        &self,
+        owner: &str,
+        path: &str,
+        offset: u64,
+        length: Option<u64>,
+        limit: u64,
+    ) -> Result<Vec<u8>>;
     fn blob(&self, owner: &str, id: u64) -> Result<Vec<u8>>;
 }
 
@@ -19,10 +26,23 @@ pub type DataDir = Arc<dyn Fn(&str) -> PathBuf + Send + Sync>;
 pub struct DataFolder(pub DataDir);
 
 impl Sources for DataFolder {
-    fn file(&self, owner: &str, path: &str, offset: u64, length: Option<u64>, limit: u64) -> Result<Vec<u8>> {
+    fn file(
+        &self,
+        owner: &str,
+        path: &str,
+        offset: u64,
+        length: Option<u64>,
+        limit: u64,
+    ) -> Result<Vec<u8>> {
         let relative = from_slash(path);
-        if path.is_empty() || !relative.components().all(|part| matches!(part, Component::Normal(_))) {
-            return Err(Error::invalid("a request body may only read the plugin's own data folder"));
+        if path.is_empty()
+            || !relative
+                .components()
+                .all(|part| matches!(part, Component::Normal(_)))
+        {
+            return Err(Error::invalid(
+                "a request body may only read the plugin's own data folder",
+            ));
         }
         let full = (self.0)(owner).join(relative);
         let failed = |error: std::io::Error| match error.kind() {
@@ -33,7 +53,9 @@ impl Sources for DataFolder {
         file.seek(SeekFrom::Start(offset)).map_err(failed)?;
         let wanted = length.unwrap_or(u64::MAX);
         let mut data = Vec::new();
-        file.take(wanted.min(limit.saturating_add(1))).read_to_end(&mut data).map_err(failed)?;
+        file.take(wanted.min(limit.saturating_add(1)))
+            .read_to_end(&mut data)
+            .map_err(failed)?;
         Ok(data)
     }
 
@@ -48,8 +70,17 @@ pub fn assemble(owner: &str, parts: &[Part], sources: &dyn Sources) -> Result<Ve
         let left = (MAX_BODY - body.len()) as u64;
         match part {
             Part::Text { text } => body.extend_from_slice(text.as_bytes()),
-            Part::File { path, offset, length, base64 } => {
-                append(&mut body, sources.file(owner, path, *offset, *length, left)?, *base64);
+            Part::File {
+                path,
+                offset,
+                length,
+                base64,
+            } => {
+                append(
+                    &mut body,
+                    sources.file(owner, path, *offset, *length, left)?,
+                    *base64,
+                );
             }
             Part::Blob { id, base64 } => append(&mut body, sources.blob(owner, *id)?, *base64),
         }

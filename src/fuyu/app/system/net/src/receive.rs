@@ -9,12 +9,17 @@ pub struct Cutter {
 
 impl Cutter {
     pub fn new(how: Receive) -> Self {
-        Self { how, held: Vec::new() }
+        Self {
+            how,
+            held: Vec::new(),
+        }
     }
 
     pub fn push(&mut self, data: &[u8]) -> Result<Vec<Chunk>> {
         match self.how {
-            Receive::Base64 => Ok(vec![Chunk::Bytes { data: STANDARD.encode(data) }]),
+            Receive::Base64 => Ok(vec![Chunk::Bytes {
+                data: STANDARD.encode(data),
+            }]),
             Receive::Text => {
                 self.held.extend_from_slice(data);
                 let ready = self.held.len() - unfinished(&self.held);
@@ -48,14 +53,18 @@ impl Cutter {
         }
         match self.how {
             Receive::Lines => Some(line(&self.held)),
-            _ => Some(Chunk::Text { text: String::from_utf8_lossy(&self.held).into_owned() }),
+            _ => Some(Chunk::Text {
+                text: String::from_utf8_lossy(&self.held).into_owned(),
+            }),
         }
     }
 }
 
 fn line(bytes: &[u8]) -> Chunk {
     let bytes = bytes.strip_suffix(b"\r").unwrap_or(bytes);
-    Chunk::Line { line: String::from_utf8_lossy(bytes).into_owned() }
+    Chunk::Line {
+        line: String::from_utf8_lossy(bytes).into_owned(),
+    }
 }
 
 fn unfinished(bytes: &[u8]) -> usize {
@@ -102,15 +111,28 @@ mod tests {
         assert_eq!(cutter.finish(), None);
         let mut broken = Cutter::new(Receive::Text);
         assert!(broken.push(&bytes[..2]).unwrap().len() == 1);
-        assert_eq!(broken.finish(), Some(Chunk::Text { text: "\u{fffd}".into() }));
+        assert_eq!(
+            broken.finish(),
+            Some(Chunk::Text {
+                text: "\u{fffd}".into()
+            })
+        );
     }
 
     #[test]
     fn lines_keep_empty_ones_and_the_last_without_an_end() {
         let mut cutter = Cutter::new(Receive::Lines);
         assert!(cutter.push(b"data: 1\r").unwrap().is_empty());
-        assert_eq!(texts(cutter.push(b"\n\ndata: 2\nrest").unwrap()), ["data: 1", "", "data: 2"]);
-        assert_eq!(cutter.finish(), Some(Chunk::Line { line: "rest".into() }));
+        assert_eq!(
+            texts(cutter.push(b"\n\ndata: 2\nrest").unwrap()),
+            ["data: 1", "", "data: 2"]
+        );
+        assert_eq!(
+            cutter.finish(),
+            Some(Chunk::Line {
+                line: "rest".into()
+            })
+        );
         let mut endless = Cutter::new(Receive::Lines);
         assert!(endless.push(&vec![b'x'; MAX_LINE + 1]).is_err());
     }

@@ -62,7 +62,10 @@ unsafe extern "C" {
 }
 
 pub fn detect() -> OsProxy {
-    let output = Command::new("/usr/sbin/scutil").arg("--proxy").stdin(Stdio::null()).output();
+    let output = Command::new("/usr/sbin/scutil")
+        .arg("--proxy")
+        .stdin(Stdio::null())
+        .output();
     let Ok(output) = output else {
         return OsProxy::default();
     };
@@ -75,7 +78,9 @@ pub fn detect() -> OsProxy {
 fn field(text: &str, key: &str) -> Option<String> {
     text.lines().find_map(|line| {
         let (name, value) = line.split_once(':')?;
-        (name.trim() == key).then(|| value.trim().to_owned()).filter(|value| !value.is_empty())
+        (name.trim() == key)
+            .then(|| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
     })
 }
 
@@ -87,7 +92,11 @@ fn parse(text: &str) -> OsProxy {
         }
         let host = field(text, &format!("{prefix}Proxy"))?;
         let port = field(text, &format!("{prefix}Port"))?;
-        let host = if host.contains(':') && !host.starts_with('[') { format!("[{host}]") } else { host };
+        let host = if host.contains(':') && !host.starts_with('[') {
+            format!("[{host}]")
+        } else {
+            host
+        };
         Some(format!("{scheme}://{host}:{port}"))
     };
     let exceptions: Vec<&str> = text
@@ -98,9 +107,13 @@ fn parse(text: &str) -> OsProxy {
         .filter_map(|line| Some(line.split_once(':')?.1.trim()))
         .collect();
     OsProxy {
-        server: server("HTTPS", "http").or_else(|| server("HTTP", "http")).or_else(|| server("SOCKS", "socks5h")),
+        server: server("HTTPS", "http")
+            .or_else(|| server("HTTP", "http"))
+            .or_else(|| server("SOCKS", "socks5h")),
         bypass: (!exceptions.is_empty()).then(|| exceptions.join(",")),
-        script: on("ProxyAutoConfigEnable").then(|| field(text, "ProxyAutoConfigURLString")).flatten(),
+        script: on("ProxyAutoConfigEnable")
+            .then(|| field(text, "ProxyAutoConfigURLString"))
+            .flatten(),
         auto_detect: on("ProxyAutoDiscoveryEnable"),
     }
 }
@@ -119,7 +132,8 @@ fn owned(value: CfType) -> Option<Owned> {
 
 fn cf_url(text: &str) -> Option<Owned> {
     let text = CString::new(text).ok()?;
-    let string = owned(unsafe { CFStringCreateWithCString(std::ptr::null(), text.as_ptr(), UTF8) })?;
+    let string =
+        owned(unsafe { CFStringCreateWithCString(std::ptr::null(), text.as_ptr(), UTF8) })?;
     owned(unsafe { CFURLCreateWithString(std::ptr::null(), string.0, std::ptr::null()) })
 }
 
@@ -134,7 +148,11 @@ extern "C" fn on_result(client: *mut c_void, list: CfType, error: CfType) {
     if !error.is_null() {
         return;
     }
-    outcome.answer = Some(if list.is_null() { "DIRECT".to_owned() } else { describe(list) });
+    outcome.answer = Some(if list.is_null() {
+        "DIRECT".to_owned()
+    } else {
+        describe(list)
+    });
 }
 
 fn describe(list: CfType) -> String {
@@ -165,7 +183,11 @@ fn describe_entry(entry: CfType) -> Option<String> {
     };
     let host = string_of(unsafe { CFDictionaryGetValue(entry, kCFProxyHostNameKey) })?;
     let port = port_of(unsafe { CFDictionaryGetValue(entry, kCFProxyPortNumberKey) })?;
-    let host = if host.contains(':') && !host.starts_with('[') { format!("[{host}]") } else { host };
+    let host = if host.contains(':') && !host.starts_with('[') {
+        format!("[{host}]")
+    } else {
+        host
+    };
     Some(format!("{keyword} {host}:{port}"))
 }
 
@@ -174,12 +196,19 @@ fn string_of(value: CfType) -> Option<String> {
         return None;
     }
     let mut buffer = [0 as c_char; 1024];
-    let read = unsafe { CFStringGetCString(value, buffer.as_mut_ptr(), buffer.len() as CfIndex, UTF8) };
+    let read =
+        unsafe { CFStringGetCString(value, buffer.as_mut_ptr(), buffer.len() as CfIndex, UTF8) };
     if read == 0 {
         return None;
     }
-    let bytes: Vec<u8> = buffer.iter().take_while(|byte| **byte != 0).map(|byte| *byte as u8).collect();
-    String::from_utf8(bytes).ok().filter(|text| !text.is_empty())
+    let bytes: Vec<u8> = buffer
+        .iter()
+        .take_while(|byte| **byte != 0)
+        .map(|byte| *byte as u8)
+        .collect();
+    String::from_utf8(bytes)
+        .ok()
+        .filter(|text| !text.is_empty())
 }
 
 fn port_of(value: CfType) -> Option<u16> {
@@ -188,7 +217,10 @@ fn port_of(value: CfType) -> Option<u16> {
     }
     let mut port: i32 = 0;
     let read = unsafe { CFNumberGetValue(value, NUMBER_SINT32, (&raw mut port).cast::<c_void>()) };
-    (read != 0).then_some(port).and_then(|port| u16::try_from(port).ok()).filter(|port| *port > 0)
+    (read != 0)
+        .then_some(port)
+        .and_then(|port| u16::try_from(port).ok())
+        .filter(|port| *port > 0)
 }
 
 pub fn evaluate(source: &PacSource, url: &str) -> Option<String> {
@@ -201,7 +233,10 @@ pub fn evaluate(source: &PacSource, url: &str) -> Option<String> {
     let mode = owned(unsafe {
         CFStringCreateWithCString(std::ptr::null(), MODE_NAME.as_ptr().cast::<c_char>(), UTF8)
     })?;
-    let mut outcome = Outcome { done: false, answer: None };
+    let mut outcome = Outcome {
+        done: false,
+        answer: None,
+    };
     let mut context = StreamClientContext {
         version: 0,
         info: (&raw mut outcome).cast::<c_void>(),

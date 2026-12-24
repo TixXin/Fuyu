@@ -77,11 +77,17 @@ fn read_request(socket: &mut TcpStream) -> Option<Seen> {
             Ok(read) => data.extend_from_slice(&buffer[..read]),
         }
     }
-    Some(Seen { head, body: data[end..].to_vec() })
+    Some(Seen {
+        head,
+        body: data[end..].to_vec(),
+    })
 }
 
 fn reply(socket: &mut TcpStream, status: &str, headers: &str, body: &[u8]) {
-    let head = format!("HTTP/1.1 {status}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+    let head = format!(
+        "HTTP/1.1 {status}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
     let _ = socket.write_all(head.as_bytes());
     let _ = socket.write_all(body);
 }
@@ -93,7 +99,10 @@ fn net(dir: &TestDir) -> Net {
 }
 
 fn get(url: String) -> Request {
-    Request { url, ..Request::default() }
+    Request {
+        url,
+        ..Request::default()
+    }
 }
 
 fn ask(net: &Net, request: Request) -> (Result<()>, Vec<Chunk>) {
@@ -137,10 +146,24 @@ fn a_request_sends_its_parts_and_gets_head_body_and_end() {
         url: format!("{url}/echo"),
         headers: vec![("X-Kind".into(), "test".into())],
         body: vec![
-            Part::Text { text: "{\"a\":\"".into() },
-            Part::File { path: "data.bin".into(), offset: 2, length: Some(3), base64: false },
-            Part::Text { text: "\",\"b\":\"".into() },
-            Part::File { path: "data.bin".into(), offset: 8, length: None, base64: true },
+            Part::Text {
+                text: "{\"a\":\"".into(),
+            },
+            Part::File {
+                path: "data.bin".into(),
+                offset: 2,
+                length: Some(3),
+                base64: false,
+            },
+            Part::Text {
+                text: "\",\"b\":\"".into(),
+            },
+            Part::File {
+                path: "data.bin".into(),
+                offset: 8,
+                length: None,
+                base64: true,
+            },
             Part::Text { text: "\"}".into() },
         ],
         ..Request::default()
@@ -148,13 +171,22 @@ fn a_request_sends_its_parts_and_gets_head_body_and_end() {
     let net = net(&dir);
     let (result, chunks) = ask(&net, request);
     result.unwrap();
-    let Chunk::Head { status, headers, not_modified, .. } = &chunks[0] else {
+    let Chunk::Head {
+        status,
+        headers,
+        not_modified,
+        ..
+    } = &chunks[0]
+    else {
         panic!("{chunks:?}");
     };
     assert_eq!((*status, *not_modified), (404, false));
     assert!(headers.contains(&("x-seen".into(), "yes".into())));
     assert_eq!(body(&chunks), "{\"a\":\"234\",\"b\":\"ODk=\"}");
-    assert!(matches!(chunks.last(), Some(Chunk::End { bytes: 22 })), "{chunks:?}");
+    assert!(
+        matches!(chunks.last(), Some(Chunk::End { bytes: 22 })),
+        "{chunks:?}"
+    );
     assert_eq!(net.running(), 0);
 }
 
@@ -166,14 +198,21 @@ fn lines_arrive_one_by_one_and_an_unchanged_resource_says_so() {
             reply(socket, "304 Not Modified", "ETag: \"v1\"\r\n", b"");
             return;
         }
-        let _ = socket.write_all(b"HTTP/1.1 200 OK\r\nETag: \"v1\"\r\nConnection: close\r\n\r\ndata: 1\n");
+        let _ = socket
+            .write_all(b"HTTP/1.1 200 OK\r\nETag: \"v1\"\r\nConnection: close\r\n\r\ndata: 1\n");
         thread::sleep(Duration::from_millis(30));
         let _ = socket.write_all(b"\ndata: ");
         thread::sleep(Duration::from_millis(30));
         let _ = socket.write_all(b"2\nlast");
     });
     let net = net(&dir);
-    let (result, chunks) = ask(&net, Request { receive: Receive::Lines, ..get(url.clone()) });
+    let (result, chunks) = ask(
+        &net,
+        Request {
+            receive: Receive::Lines,
+            ..get(url.clone())
+        },
+    );
     result.unwrap();
     let lines: Vec<&str> = chunks
         .iter()
@@ -186,11 +225,30 @@ fn lines_arrive_one_by_one_and_an_unchanged_resource_says_so() {
     let Chunk::Head { validators, .. } = &chunks[0] else {
         panic!("{chunks:?}");
     };
-    let again = Request { unless: validators.clone(), ..get(url) };
-    assert_eq!(again.unless, Validators { etag: Some("\"v1\"".into()), last_modified: None });
+    let again = Request {
+        unless: validators.clone(),
+        ..get(url)
+    };
+    assert_eq!(
+        again.unless,
+        Validators {
+            etag: Some("\"v1\"".into()),
+            last_modified: None
+        }
+    );
     let (result, chunks) = ask(&net, again);
     result.unwrap();
-    assert!(matches!(&chunks[0], Chunk::Head { status: 304, not_modified: true, .. }), "{chunks:?}");
+    assert!(
+        matches!(
+            &chunks[0],
+            Chunk::Head {
+                status: 304,
+                not_modified: true,
+                ..
+            }
+        ),
+        "{chunks:?}"
+    );
     assert_eq!(chunks[1], Chunk::End { bytes: 0 });
 }
 
@@ -206,16 +264,45 @@ fn bad_requests_and_an_unreachable_server_are_told_apart() {
     };
     let closed = format!("http://127.0.0.1:{closed}/");
     assert_eq!(failed(&net, get(closed.clone())), Code::Unreachable);
-    assert_eq!(failed(&net, get("ftp://example.invalid/".into())), Code::Invalid);
+    assert_eq!(
+        failed(&net, get("ftp://example.invalid/".into())),
+        Code::Invalid
+    );
     assert_eq!(failed(&net, get("not an address".into())), Code::Invalid);
-    assert_eq!(failed(&net, Request { method: "a b".into(), ..get(closed.clone()) }), Code::Invalid);
-    let with = |part: Part| Request { body: vec![part], ..get(closed.clone()) };
-    let file = |path: &str| Part::File { path: path.into(), offset: 0, length: None, base64: false };
+    assert_eq!(
+        failed(
+            &net,
+            Request {
+                method: "a b".into(),
+                ..get(closed.clone())
+            }
+        ),
+        Code::Invalid
+    );
+    let with = |part: Part| Request {
+        body: vec![part],
+        ..get(closed.clone())
+    };
+    let file = |path: &str| Part::File {
+        path: path.into(),
+        offset: 0,
+        length: None,
+        base64: false,
+    };
     assert_eq!(failed(&net, with(file("../secret"))), Code::Invalid);
     let absolute = app_system_base::path::to_slash(&dir.path().join("secret"));
     assert_eq!(failed(&net, with(file(&absolute))), Code::Invalid);
     assert_eq!(failed(&net, with(file("missing"))), Code::NotFound);
-    assert_eq!(failed(&net, with(Part::Blob { id: 7, base64: true })), Code::NotFound);
+    assert_eq!(
+        failed(
+            &net,
+            with(Part::Blob {
+                id: 7,
+                base64: true
+            })
+        ),
+        Code::NotFound
+    );
     let token = format!("{closed}?token=hidden");
     let message = ask(&net, get(token)).0.unwrap_err().message;
     assert!(!message.contains("hidden"), "{message}");
@@ -237,11 +324,26 @@ fn silence_and_slowness_end_in_a_timeout() {
     let url = stalling(closed);
     let net = net(&dir);
     let started = Instant::now();
-    let (result, chunks) = ask(&net, Request { idle_timeout_ms: 200, ..get(url.clone()) });
+    let (result, chunks) = ask(
+        &net,
+        Request {
+            idle_timeout_ms: 200,
+            ..get(url.clone())
+        },
+    );
     assert_eq!(result.unwrap_err().code, Code::Timeout);
     assert_eq!(body(&chunks), "first");
     gone.recv_timeout(Duration::from_secs(5)).unwrap();
-    assert_eq!(failed(&net, Request { total_timeout_ms: 200, ..get(url) }), Code::Timeout);
+    assert_eq!(
+        failed(
+            &net,
+            Request {
+                total_timeout_ms: 200,
+                ..get(url)
+            }
+        ),
+        Code::Timeout
+    );
     assert!(started.elapsed() < Duration::from_secs(8));
 }
 
@@ -292,7 +394,10 @@ fn the_proxy_is_used_for_the_outside_and_skipped_for_this_machine() {
     });
     let local = serve(|_, socket| reply(socket, "200 OK", "", b"direct"));
     let net = net(&dir);
-    net.set_proxy(ProxySettings::Manual { url: proxy, bypass: String::new() });
+    net.set_proxy(ProxySettings::Manual {
+        url: proxy,
+        bypass: String::new(),
+    });
     let (result, chunks) = ask(&net, get("http://example.invalid/x".into()));
     result.unwrap();
     assert_eq!(body(&chunks), "get http://example.invalid/x http/1.1");
@@ -301,7 +406,11 @@ fn the_proxy_is_used_for_the_outside_and_skipped_for_this_machine() {
     assert_eq!(body(&chunks), "direct");
     assert_eq!(hits.try_iter().count(), 1);
     net.set_proxy(ProxySettings::Direct);
-    let outside = Request { connect_timeout_ms: 2000, total_timeout_ms: 4000, ..get("http://example.invalid/x".into()) };
+    let outside = Request {
+        connect_timeout_ms: 2000,
+        total_timeout_ms: 4000,
+        ..get("http://example.invalid/x".into())
+    };
     assert!(ask(&net, outside).0.is_err());
     assert_eq!(hits.try_iter().count(), 0);
 }
@@ -316,15 +425,34 @@ fn the_contract_streams_pieces_as_json() {
     let wire = NetV1::serve(Arc::new(NetService(net(&dir))));
     let got = Arc::new(Mutex::new(Vec::new()));
     let keep = Arc::clone(&got);
-    let parts = Parts::new(Arc::new(move |body: Vec<u8>| keep.lock().unwrap().push(String::from_utf8(body).unwrap())));
+    let parts = Parts::new(Arc::new(move |body: Vec<u8>| {
+        keep.lock().unwrap().push(String::from_utf8(body).unwrap())
+    }));
     let request = format!(r#"{{"url":"{url}"}}"#).into_bytes();
     wait(wire.call(Caller::of(&Arc::from("a")), "request", request, parts)).unwrap();
-    let mut call = pin!(wire.call(Caller::default(), "request", br#"{"url":"x"}"#.to_vec(), Parts::default()));
-    let std::task::Poll::Ready(Err(refused)) = call.as_mut().poll(&mut Context::from_waker(Waker::noop())) else {
+    let mut call = pin!(wire.call(
+        Caller::default(),
+        "request",
+        br#"{"url":"x"}"#.to_vec(),
+        Parts::default()
+    ));
+    let std::task::Poll::Ready(Err(refused)) =
+        call.as_mut().poll(&mut Context::from_waker(Waker::noop()))
+    else {
         panic!("not refused at once");
     };
     assert_eq!(refused.code, "bad-params");
     let got = got.lock().unwrap().clone();
-    assert!(got[0].starts_with(r#"{"type":"head","status":200,"#), "{}", got[0]);
-    assert_eq!(got[1..], [r#"{"type":"text","text":"好"}"#.to_owned(), r#"{"type":"end","bytes":3}"#.to_owned()]);
+    assert!(
+        got[0].starts_with(r#"{"type":"head","status":200,"#),
+        "{}",
+        got[0]
+    );
+    assert_eq!(
+        got[1..],
+        [
+            r#"{"type":"text","text":"好"}"#.to_owned(),
+            r#"{"type":"end","bytes":3}"#.to_owned()
+        ]
+    );
 }

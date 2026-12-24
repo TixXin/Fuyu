@@ -20,7 +20,8 @@ use app_system_base::{
     path::{from_slash, to_slash},
 };
 use fuyu_system_data::db::{
-    Changed, Changes, MAX_OPEN, MAX_PAGE_ROWS, Open, Opened, PAGE_ROWS, Page, SERVICE, Statement, TableChange,
+    Changed, Changes, MAX_OPEN, MAX_PAGE_ROWS, Open, Opened, PAGE_ROWS, Page, SERVICE, Statement,
+    TableChange,
 };
 
 pub use service::DbService;
@@ -77,15 +78,30 @@ pub struct Db {
 
 impl Db {
     pub fn new(data_dir: DataDir, events: Arc<dyn Events>) -> Self {
-        let inner = Inner { data_dir, events, table: Mutex::default(), next: AtomicU64::new(1) };
-        Self { inner: Arc::new(inner) }
+        let inner = Inner {
+            data_dir,
+            events,
+            table: Mutex::default(),
+            next: AtomicU64::new(1),
+        };
+        Self {
+            inner: Arc::new(inner),
+        }
     }
 
     pub fn open(&self, owner: &str, open: &Open) -> Result<Opened> {
         let path = self.resolve(owner, &open.path)?;
         let mut table = self.inner.lock();
-        if table.handles.values().filter(|handle| handle.owner == owner).count() >= MAX_OPEN {
-            return Err(Error::busy(format!("a plugin can hold {MAX_OPEN} databases open")));
+        if table
+            .handles
+            .values()
+            .filter(|handle| handle.owner == owner)
+            .count()
+            >= MAX_OPEN
+        {
+            return Err(Error::busy(format!(
+                "a plugin can hold {MAX_OPEN} databases open"
+            )));
         }
         let shared = path.as_ref().and_then(|path| {
             let (key, file) = table.files.get(path)?;
@@ -104,8 +120,18 @@ impl Db {
             }
         };
         let db = self.inner.next.fetch_add(1, Ordering::SeqCst);
-        table.handles.insert(db, Handle { owner: owner.to_owned(), file, key });
-        Ok(Opened { db, set_aside: set_aside.map(|path| to_slash(&path)) })
+        table.handles.insert(
+            db,
+            Handle {
+                owner: owner.to_owned(),
+                file,
+                key,
+            },
+        );
+        Ok(Opened {
+            db,
+            set_aside: set_aside.map(|path| to_slash(&path)),
+        })
     }
 
     pub fn close(&self, owner: &str, db: u64) -> Result<()> {
@@ -121,18 +147,34 @@ impl Db {
     pub fn release(&self, owner: &str) {
         let gone: Vec<Handle> = {
             let mut table = self.inner.lock();
-            let ids: Vec<u64> = table.handles.iter().filter(|(_, held)| held.owner == owner).map(|(id, _)| *id).collect();
-            ids.iter().filter_map(|id| table.handles.remove(id)).collect()
+            let ids: Vec<u64> = table
+                .handles
+                .iter()
+                .filter(|(_, held)| held.owner == owner)
+                .map(|(id, _)| *id)
+                .collect();
+            ids.iter()
+                .filter_map(|id| table.handles.remove(id))
+                .collect()
         };
         drop(gone);
     }
 
     pub async fn execute(&self, owner: &str, db: u64, statement: Statement) -> Result<Changes> {
-        self.ask(owner, db, BUDGET, move |store| store.execute(&statement)).await
+        self.ask(owner, db, BUDGET, move |store| store.execute(&statement))
+            .await
     }
 
-    pub async fn transaction(&self, owner: &str, db: u64, statements: Vec<Statement>) -> Result<Vec<Changes>> {
-        self.ask(owner, db, LONG_BUDGET, move |store| store.transaction(&statements)).await
+    pub async fn transaction(
+        &self,
+        owner: &str,
+        db: u64,
+        statements: Vec<Statement>,
+    ) -> Result<Vec<Changes>> {
+        self.ask(owner, db, LONG_BUDGET, move |store| {
+            store.transaction(&statements)
+        })
+        .await
     }
 
     pub async fn query(
@@ -147,7 +189,10 @@ impl Db {
             0 => PAGE_ROWS,
             wanted => wanted.min(MAX_PAGE_ROWS),
         };
-        self.ask(owner, db, LONG_BUDGET, move |store| store.query(&statement, rows as usize, send)).await
+        self.ask(owner, db, LONG_BUDGET, move |store| {
+            store.query(&statement, rows as usize, send)
+        })
+        .await
     }
 
     async fn ask<T: Send + 'static>(
@@ -166,7 +211,11 @@ impl Db {
             let give = Arc::new(Mutex::new(Some(give)));
             let watched = Arc::clone(&give);
             store.limit(budget, move || {
-                watched.lock().unwrap_or_else(PoisonError::into_inner).as_ref().is_none_or(oneshot::Sender::is_abandoned)
+                watched
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .as_ref()
+                    .is_none_or(oneshot::Sender::is_abandoned)
             });
             let result = work(store);
             let (result, changes) = store.finish(result);
@@ -176,7 +225,10 @@ impl Db {
                 give.send(result);
             }
         });
-        let sent = file.jobs.as_ref().is_some_and(|jobs| jobs.send(job).is_ok());
+        let sent = file
+            .jobs
+            .as_ref()
+            .is_some_and(|jobs| jobs.send(job).is_ok());
         drop(file);
         if !sent {
             return Err(Error::gone("the database thread stopped"));
@@ -218,7 +270,13 @@ impl Db {
                 }
             })
             .map_err(|error| Error::failed(error.to_string()))?;
-        Ok((File { jobs: Some(jobs), thread: Some(thread) }, set_aside))
+        Ok((
+            File {
+                jobs: Some(jobs),
+                thread: Some(thread),
+            },
+            set_aside,
+        ))
     }
 
     fn resolve(&self, owner: &str, path: &str) -> Result<Option<PathBuf>> {
@@ -232,8 +290,13 @@ impl Db {
         if wanted.is_absolute() {
             return Ok(Some(wanted));
         }
-        if !wanted.components().all(|part| matches!(part, Component::Normal(_) | Component::CurDir)) {
-            return Err(Error::invalid("a relative path stays inside the data folder"));
+        if !wanted
+            .components()
+            .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
+        {
+            return Err(Error::invalid(
+                "a relative path stays inside the data folder",
+            ));
         }
         Ok(Some((self.inner.data_dir)(owner).join(wanted)))
     }
@@ -261,7 +324,10 @@ impl Inner {
             .map(|(db, handle)| (*db, handle.owner.clone()))
             .collect();
         for (db, owner) in listeners {
-            let changed = Changed { db, tables: changes.to_vec() };
+            let changed = Changed {
+                db,
+                tables: changes.to_vec(),
+            };
             if let Ok(body) = serde_json::to_value(changed) {
                 self.events.emit(&owner, SERVICE, "changed", body);
             }

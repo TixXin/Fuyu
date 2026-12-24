@@ -74,7 +74,9 @@ impl<'de> Deserialize<'de> for Value {
             }
 
             fn visit_u64<E: de::Error>(self, value: u64) -> Result<Value, E> {
-                i64::try_from(value).map(Value::Integer).map_err(|_| E::custom("the integer is too large"))
+                i64::try_from(value)
+                    .map(Value::Integer)
+                    .map_err(|_| E::custom("the integer is too large"))
             }
 
             fn visit_f64<E>(self, value: f64) -> Result<Value, E> {
@@ -91,10 +93,13 @@ impl<'de> Deserialize<'de> for Value {
 
             fn visit_map<A: de::MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
                 match map.next_entry::<String, String>()? {
-                    Some((key, text)) if key == "base64" => {
-                        STANDARD.decode(text).map(Value::Blob).map_err(de::Error::custom)
-                    }
-                    _ => Err(de::Error::custom("an object value must be {\"base64\": ...}")),
+                    Some((key, text)) if key == "base64" => STANDARD
+                        .decode(text)
+                        .map(Value::Blob)
+                        .map_err(de::Error::custom),
+                    _ => Err(de::Error::custom(
+                        "an object value must be {\"base64\": ...}",
+                    )),
                 }
             }
         }
@@ -248,42 +253,85 @@ pub struct FakeDb {
 impl FakeDb {
     /// Queue the answer of the next query.
     pub fn answer(&self, page: Page) {
-        self.pages.lock().unwrap_or_else(PoisonError::into_inner).push_back(page);
+        self.pages
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(page);
     }
 
     /// Every statement run so far.
     pub fn ran(&self) -> Vec<Statement> {
-        self.ran.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.ran
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     fn record(&self, statement: Statement) -> Changes {
-        self.ran.lock().unwrap_or_else(PoisonError::into_inner).push(statement);
-        Changes { changes: 1, last_insert_rowid: 1 }
+        self.ran
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(statement);
+        Changes {
+            changes: 1,
+            last_insert_rowid: 1,
+        }
     }
 }
 
 impl Db for FakeDb {
     fn open(&self, _caller: Caller, _request: Open) -> BoxFuture<'_, Result<Opened, Failure>> {
-        Box::pin(async move { Ok(Opened { db: 1, set_aside: None }) })
+        Box::pin(async move {
+            Ok(Opened {
+                db: 1,
+                set_aside: None,
+            })
+        })
     }
 
-    fn execute(&self, _caller: Caller, request: Execute) -> BoxFuture<'_, Result<Changes, Failure>> {
+    fn execute(
+        &self,
+        _caller: Caller,
+        request: Execute,
+    ) -> BoxFuture<'_, Result<Changes, Failure>> {
         Box::pin(async move { Ok(self.record(request.statement)) })
     }
 
-    fn transaction(&self, _caller: Caller, request: Transaction) -> BoxFuture<'_, Result<Vec<Changes>, Failure>> {
-        Box::pin(async move { Ok(request.statements.into_iter().map(|one| self.record(one)).collect()) })
+    fn transaction(
+        &self,
+        _caller: Caller,
+        request: Transaction,
+    ) -> BoxFuture<'_, Result<Vec<Changes>, Failure>> {
+        Box::pin(async move {
+            Ok(request
+                .statements
+                .into_iter()
+                .map(|one| self.record(one))
+                .collect())
+        })
     }
 
     fn close(&self, _caller: Caller, _request: Close) -> BoxFuture<'_, Result<(), Failure>> {
         Box::pin(async move { Ok(()) })
     }
 
-    fn query(&self, _caller: Caller, request: Query, out: Out<Page>) -> BoxFuture<'_, Result<(), Failure>> {
+    fn query(
+        &self,
+        _caller: Caller,
+        request: Query,
+        out: Out<Page>,
+    ) -> BoxFuture<'_, Result<(), Failure>> {
         Box::pin(async move {
             self.record(request.statement);
-            let page = self.pages.lock().unwrap_or_else(PoisonError::into_inner).pop_front();
-            out.send(&page.unwrap_or(Page { columns: Vec::new(), rows: Vec::new() }))
+            let page = self
+                .pages
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .pop_front();
+            out.send(&page.unwrap_or(Page {
+                columns: Vec::new(),
+                rows: Vec::new(),
+            }))
         })
     }
 }

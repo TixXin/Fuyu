@@ -157,20 +157,38 @@ pub struct FakeNet {
 impl FakeNet {
     /// Queue the answer of the next request.
     pub fn answer(&self, chunks: Vec<Chunk>) {
-        self.answers.lock().unwrap_or_else(PoisonError::into_inner).push_back(chunks);
+        self.answers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(chunks);
     }
 
     /// Every request made so far.
     pub fn asked(&self) -> Vec<Request> {
-        self.asked.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 }
 
 impl Net for FakeNet {
-    fn request(&self, _caller: Caller, request: Request, out: Out<Chunk>) -> BoxFuture<'_, Result<(), Failure>> {
+    fn request(
+        &self,
+        _caller: Caller,
+        request: Request,
+        out: Out<Chunk>,
+    ) -> BoxFuture<'_, Result<(), Failure>> {
         Box::pin(async move {
-            self.asked.lock().unwrap_or_else(PoisonError::into_inner).push(request);
-            let answer = self.answers.lock().unwrap_or_else(PoisonError::into_inner).pop_front();
+            self.asked
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(request);
+            let answer = self
+                .answers
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .pop_front();
             let Some(chunks) = answer else {
                 return Err(Failure::new("unreachable", "offline"));
             };

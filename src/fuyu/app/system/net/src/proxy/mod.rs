@@ -19,7 +19,10 @@ pub enum ProxySettings {
     #[default]
     System,
     Direct,
-    Manual { url: String, bypass: String },
+    Manual {
+        url: String,
+        bypass: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -48,7 +51,9 @@ pub struct Os {
 
 impl Os {
     pub fn new(agent: &str) -> Self {
-        Self { agent: agent.to_owned() }
+        Self {
+            agent: agent.to_owned(),
+        }
     }
 }
 
@@ -92,7 +97,11 @@ pub struct Proxies {
 
 impl Proxies {
     pub fn new(system: Arc<dyn SystemSource>) -> Self {
-        Self { system, settings: Mutex::default(), answers: Mutex::default() }
+        Self {
+            system,
+            settings: Mutex::default(),
+            answers: Mutex::default(),
+        }
     }
 
     pub fn set(&self, settings: ProxySettings) {
@@ -108,7 +117,9 @@ impl Proxies {
         match settings {
             ProxySettings::Direct => None,
             ProxySettings::Manual { url, bypass } => {
-                (!rules::bypasses(&rules::parse_bypass(&bypass), host)).then(|| rules::normalize(&url)).flatten()
+                (!rules::bypasses(&rules::parse_bypass(&bypass), host))
+                    .then(|| rules::normalize(&url))
+                    .flatten()
             }
             ProxySettings::System => self.system_choice(scheme, host, port),
         }
@@ -116,29 +127,52 @@ impl Proxies {
 
     fn system_choice(&self, scheme: &str, host: &str, port: u16) -> Option<String> {
         let value = |names: &[&str]| {
-            names.iter().filter_map(|name| self.system.environment(name)).find(|value| !value.trim().is_empty())
+            names
+                .iter()
+                .filter_map(|name| self.system.environment(name))
+                .find(|value| !value.trim().is_empty())
         };
-        let from_env = value(&["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"]);
+        let from_env = value(&[
+            "HTTPS_PROXY",
+            "https_proxy",
+            "HTTP_PROXY",
+            "http_proxy",
+            "ALL_PROXY",
+            "all_proxy",
+        ]);
         if let Some(server) = from_env {
-            let skipped = value(&["NO_PROXY", "no_proxy"]).map(|raw| rules::parse_bypass(&raw)).unwrap_or_default();
-            return (!rules::bypasses(&skipped, host)).then(|| rules::normalize(&server)).flatten();
+            let skipped = value(&["NO_PROXY", "no_proxy"])
+                .map(|raw| rules::parse_bypass(&raw))
+                .unwrap_or_default();
+            return (!rules::bypasses(&skipped, host))
+                .then(|| rules::normalize(&server))
+                .flatten();
         }
         let os = self.system.detect();
         let manual = || {
             let server = os.server.as_deref()?;
-            let skipped = os.bypass.as_deref().map(rules::parse_bypass).unwrap_or_default();
-            (!rules::bypasses(&skipped, host)).then(|| rules::normalize(server)).flatten()
+            let skipped = os
+                .bypass
+                .as_deref()
+                .map(rules::parse_bypass)
+                .unwrap_or_default();
+            (!rules::bypasses(&skipped, host))
+                .then(|| rules::normalize(server))
+                .flatten()
         };
         let source = match &os.script {
             Some(script) => PacSource::Script(script.clone()),
             None if os.server.is_none() && os.auto_detect => PacSource::Discover,
             None => return manual(),
         };
-        let target = format!("{scheme}://{}:{port}/", if host.contains(':') && !host.starts_with('[') {
-            format!("[{host}]")
-        } else {
-            host.to_owned()
-        });
+        let target = format!(
+            "{scheme}://{}:{port}/",
+            if host.contains(':') && !host.starts_with('[') {
+                format!("[{host}]")
+            } else {
+                host.to_owned()
+            }
+        );
         match self.answer(source, target) {
             Ok(answer) => rules::first_hop(&answer),
             Err(()) => manual(),
