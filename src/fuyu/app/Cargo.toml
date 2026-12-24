@@ -88,6 +88,9 @@ gpui = { git = "https://github.com/zed-industries/gpui", rev = "b2d677057d67ae3c
 gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "b2d677057d67ae3c649e94a4115e660d85068bf9", default-features = false, features = ["font-kit"] }
 gpui-base = "=1.1.0"
 jiff = "1"
+raw-window-handle = "0.6"
+tray-icon = { version = "0.27", default-features = false }
+windows-numerics = "0.3"
 image = { version = "0.25", default-features = false, features = ["png"] }
 
 [patch.crates-io]

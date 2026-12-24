@@ -1,0 +1,142 @@
+use windows::{
+    Win32::{
+        Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+        Graphics::Gdi::{CreateRectRgn, DeleteObject, GetWindowRgn, PtInRegion},
+    },
+    core::w,
+};
+
+use super::*;
+
+struct Window(HWND);
+
+impl Window {
+    fn open() -> Self {
+        let window = unsafe { CreateWindowExW(WS_EX_APPWINDOW, w!("STATIC"), w!("fuyu-panel-test"), WS_POPUP, -32000, -32000, 200, 100, None, None, None, None) };
+        Self(window.expect("a test window"))
+    }
+
+    fn cut_at(&self, x: i32, y: i32) -> bool {
+        unsafe {
+            let region = CreateRectRgn(0, 0, 0, 0);
+            GetWindowRgn(self.0, region);
+            let inside = PtInRegion(region, x, y).as_bool();
+            _ = DeleteObject(region.into());
+            inside
+        }
+    }
+
+    fn send(&self, message: u32, w: usize) -> LRESULT {
+        unsafe { SendMessageW(self.0, message, Some(WPARAM(w)), Some(LPARAM(0))) }
+    }
+}
+
+impl Drop for Window {
+    fn drop(&mut self) {
+        drop(unsafe { DestroyWindow(self.0) });
+    }
+}
+
+fn heard() -> (Rc<RefCell<Vec<Moment>>>, Told) {
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let ears = Rc::clone(&heard);
+    (heard, Rc::new(move |moment| ears.borrow_mut().push(moment)))
+}
+
+#[test]
+fn an_adopted_window_never_takes_the_front_by_a_click() {
+    let window = Window::open();
+    let panel = Panel::adopt_raw(window.0, Kind::Island, heard().1).unwrap();
+    let style = order::style(window.0);
+    assert!(style.contains(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST));
+    assert!(!style.contains(WS_EX_APPWINDOW));
+    assert_eq!(window.send(WM_MOUSEACTIVATE, 0), LRESULT(MA_NOACTIVATE as isize));
+    assert!(!panel.visible());
+}
+
+#[test]
+fn losing_the_front_puts_the_quiet_style_back() {
+    let window = Window::open();
+    let (heard, told) = heard();
+    let panel = Panel::adopt_raw(window.0, Kind::Island, told).unwrap();
+    panel.0.typing.set(true);
+    order::restyle(window.0, WINDOW_EX_STYLE(0), WS_EX_NOACTIVATE);
+    window.send(WM_ACTIVATE, WA_ACTIVE as usize);
+    assert!(!order::style(window.0).contains(WS_EX_NOACTIVATE));
+    window.send(WM_ACTIVATE, WA_INACTIVE as usize);
+    assert!(order::style(window.0).contains(WS_EX_NOACTIVATE));
+    assert!(!panel.0.typing.get());
+    assert_eq!(*heard.borrow(), [Moment::Activated, Moment::Deactivated]);
+}
+
+#[test]
+fn the_window_is_cut_to_the_outline_and_the_gaps_let_clicks_through() {
+    let window = Window::open();
+    let panel = Panel::adopt_raw(window.0, Kind::Island, heard().1).unwrap();
+    let scale = panel.scale();
+    let bar = Outline { left: 20.0 / scale, width: 100.0 / scale, height: 30.0 / scale, bottom_radius: 15.0 / scale, ..Outline::default() };
+    panel.outline(&[bar, Outline { top: 50.0 / scale, height: 10.0 / scale, bottom_radius: 0.0, ..bar }]);
+    assert!(window.cut_at(21, 0) && window.cut_at(118, 0) && window.cut_at(70, 55));
+    assert!(!window.cut_at(18, 0) && !window.cut_at(21, 28) && !window.cut_at(70, 40));
+    panel.outline(&[]);
+    assert!(!window.cut_at(70, 10));
+}
+
+#[test]
+fn letting_go_of_the_panel_or_the_window_first_is_the_same() {
+    let window = Window::open();
+    let panel = Panel::adopt_raw(window.0, Kind::Popup, heard().1).unwrap();
+    let inner = Rc::downgrade(&panel.0);
+    drop(panel);
+    assert!(inner.upgrade().is_none());
+    assert_ne!(window.send(WM_MOUSEACTIVATE, 0), LRESULT(MA_NOACTIVATE as isize));
+
+    let panel = Panel::adopt_raw(window.0, Kind::Popup, heard().1).unwrap();
+    drop(window);
+    assert!(!panel.alive());
+    assert_eq!(panel.hold_top(false, false, Duration::ZERO), None);
+    let inner = Rc::downgrade(&panel.0);
+    drop(panel);
+    assert!(inner.upgrade().is_none());
+}
+
+#[test]
+fn it_goes_where_it_is_told() {
+    let window = Window::open();
+    let panel = Panel::adopt_raw(window.0, Kind::Island, heard().1).unwrap();
+    panel.place(Pixels::new(-30000, -30000, 320, 44));
+    assert_eq!(panel.frame(), Pixels::new(-30000, -30000, 320, 44));
+    panel.move_to(Point { x: -31000, y: -30500 });
+    assert_eq!(panel.frame(), Pixels::new(-31000, -30500, 320, 44));
+}
+
+#[test]
+fn passing_clicks_through_can_be_turned_off_again() {
+    let window = Window::open();
+    let panel = Panel::adopt_raw(window.0, Kind::Island, heard().1).unwrap();
+    panel.pass_through(true);
+    assert!(order::style(window.0).contains(WS_EX_TRANSPARENT));
+    panel.pass_through(false);
+    assert!(!order::style(window.0).contains(WS_EX_TRANSPARENT));
+}
+
+#[test]
+fn glass_comes_and_goes_with_the_panel() {
+    let window = Window::open();
+    let panel = Panel::adopt_raw(window.0, Kind::Island, heard().1).unwrap();
+    let tint = Tint { red: 10, green: 10, blue: 12, alpha: 120 };
+    if panel.glass(Some(tint)) {
+        assert!(panel.glass(Some(Tint { alpha: 200, ..tint })));
+        assert!(panel.0.glass.borrow().is_some());
+    }
+    assert!(panel.glass(None));
+    assert!(panel.0.glass.borrow().is_none());
+}
+
+#[test]
+fn a_region_can_be_read_back() {
+    let window = Window::open();
+    set_region(window.0, &[Pixels::new(0, 0, 5, 5), Pixels::new(10, 5, 5, 5)]);
+    assert!(window.cut_at(4, 4) && window.cut_at(10, 5));
+    assert!(!window.cut_at(5, 4) && !window.cut_at(4, 5));
+}

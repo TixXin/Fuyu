@@ -1,0 +1,157 @@
+use crate::screen::{Pixels, Point};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Outline {
+    pub left: f32,
+    pub top: f32,
+    pub width: f32,
+    pub height: f32,
+    pub top_radius: f32,
+    pub bottom_radius: f32,
+    pub shoulder: f32,
+}
+
+impl Outline {
+    #[must_use]
+    pub fn scaled(&self, scale: f32) -> Self {
+        Self {
+            left: self.left * scale,
+            top: self.top * scale,
+            width: self.width * scale,
+            height: self.height * scale,
+            top_radius: self.top_radius * scale,
+            bottom_radius: self.bottom_radius * scale,
+            shoulder: self.shoulder * scale,
+        }
+    }
+
+    fn inset(&self, down: f32) -> f32 {
+        let most = (self.width / 2.0).min(self.height / 2.0).max(0.0);
+        let (above, below) = (self.top_radius.clamp(0.0, most), self.bottom_radius.clamp(0.0, most));
+        let curve = |radius: f32, left: f32| radius - (radius * radius - left * left).max(0.0).sqrt();
+        if self.shoulder > 0.0 && down < self.shoulder {
+            -curve(self.shoulder, self.shoulder - down)
+        } else if down < above {
+            curve(above, above - down)
+        } else if down > self.height - below {
+            curve(below, down - (self.height - below))
+        } else {
+            0.0
+        }
+    }
+}
+fn whole(value: f32) -> i32 {
+    value as i32
+}
+fn row_of(outline: &Outline, row: i32) -> Option<(i32, i32)> {
+    let middle = row as f32 + 0.5 - outline.top;
+    if middle < 0.0 || middle > outline.height {
+        return None;
+    }
+    let inset = outline.inset(middle);
+    let (left, right) = (whole((outline.left + inset).floor()), whole((outline.left + outline.width - inset).ceil()));
+    (left < right).then_some((left, right))
+}
+
+fn joined(mut spans: Vec<(i32, i32)>) -> Vec<(i32, i32)> {
+    spans.sort_unstable();
+    let mut out: Vec<(i32, i32)> = Vec::with_capacity(spans.len());
+    for (left, right) in spans {
+        match out.last_mut() {
+            Some(last) if left <= last.1 => last.1 = last.1.max(right),
+            _ => out.push((left, right)),
+        }
+    }
+    out
+}
+
+pub(crate) fn rows(outlines: &[Outline]) -> Vec<Pixels> {
+    let top = outlines.iter().map(|outline| whole(outline.top.floor())).min().unwrap_or(0);
+    let bottom = outlines.iter().map(|outline| whole((outline.top + outline.height).ceil())).max().unwrap_or(0);
+    let mut out: Vec<Pixels> = Vec::new();
+    let mut open: Vec<(i32, i32)> = Vec::new();
+    let mut since = top;
+    for row in top..=bottom {
+        let spans = if row < bottom { joined(outlines.iter().filter_map(|outline| row_of(outline, row)).collect()) } else { Vec::new() };
+        if spans != open {
+            out.extend(open.iter().map(|&(left, right)| Pixels { left, top: since, right, bottom: row }));
+            (open, since) = (spans, row);
+        }
+    }
+    out
+}
+
+#[cfg_attr(all(windows, not(test)), expect(dead_code, reason = "only the Mac follows the pointer to know what is under it"))]
+pub(crate) fn covers(outlines: &[Outline], at: Point) -> bool {
+    outlines.iter().any(|outline| row_of(outline, at.y).is_some_and(|(left, right)| at.x >= left && at.x < right))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hit(rows: &[Pixels], x: i32, y: i32) -> bool {
+        rows.iter().any(|row| row.contains(Point { x, y }))
+    }
+
+    fn pill() -> Outline {
+        Outline { left: 10.0, top: 0.0, width: 100.0, height: 40.0, bottom_radius: 20.0, ..Outline::default() }
+    }
+
+    #[test]
+    fn square_top_and_round_bottom() {
+        let rows = rows(&[pill()]);
+        assert!(hit(&rows, 10, 0));
+        assert!(hit(&rows, 109, 0));
+        assert!(!hit(&rows, 110, 0));
+        assert!(!hit(&rows, 10, 39));
+        assert!(!hit(&rows, 109, 39));
+        assert!(hit(&rows, 60, 39));
+        assert!(!hit(&rows, 60, 40));
+    }
+
+    #[test]
+    fn straight_sides_are_one_rectangle() {
+        let plain = Outline { bottom_radius: 0.0, ..pill() };
+        assert_eq!(rows(&[plain]), vec![Pixels::new(10, 0, 100, 40)]);
+        assert!(rows(&[pill()]).len() < 24);
+    }
+
+    #[test]
+    fn shoulders_flare_out_at_the_top_edge() {
+        let rows = rows(&[Outline { shoulder: 8.0, ..pill() }]);
+        assert!(hit(&rows, 4, 0));
+        assert!(hit(&rows, 115, 0));
+        assert!(!hit(&rows, 4, 6));
+        assert!(!hit(&rows, 9, 8));
+        assert!(hit(&rows, 10, 8));
+    }
+
+    #[test]
+    fn two_shapes_leave_the_gap_between_them_open() {
+        let below = Outline { top: 50.0, height: 20.0, bottom_radius: 0.0, ..pill() };
+        let all = [pill(), below];
+        let rows = rows(&all);
+        assert!(hit(&rows, 60, 10));
+        assert!(!hit(&rows, 60, 45));
+        assert!(hit(&rows, 60, 55));
+        for y in -2..75 {
+            for x in 0..125 {
+                assert_eq!(hit(&rows, x, y), covers(&all, Point { x, y }), "{x},{y}");
+            }
+        }
+    }
+
+    #[test]
+    fn nothing_covers_nothing() {
+        assert!(rows(&[]).is_empty());
+        assert!(rows(&[Outline::default()]).is_empty());
+    }
+
+    #[test]
+    fn a_radius_bigger_than_the_shape_is_cut_to_fit() {
+        let rows = rows(&[Outline { bottom_radius: 500.0, top_radius: 500.0, ..pill() }]);
+        assert!(hit(&rows, 11, 20));
+        assert!(!hit(&rows, 11, 1));
+    }
+}

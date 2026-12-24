@@ -1,0 +1,33 @@
+use std::rc::Rc;
+
+use crate::screen::Point;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Island,
+    Popup,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tint {
+    pub red: u8,
+    pub green: u8,
+    pub blue: u8,
+    pub alpha: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Moment {
+    Activated,
+    Deactivated,
+    Rescaled(f32),
+    ScreensChanged,
+    SessionEnding,
+    SessionStays,
+    Resumed,
+    SpaceChanged,
+    AskedToClose,
+    Pressed(Point),
+}
+
+pub type Told = Rc<dyn Fn(Moment)>;
