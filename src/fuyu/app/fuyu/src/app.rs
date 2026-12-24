@@ -192,6 +192,8 @@ fn look_above(island: WindowHandle<Island>, begun: Instant, cx: &mut AsyncApp) -
 }
 
 fn goodbye(engine: &Running, sandbox: &Arc<Sandbox>, restart: &Arc<AtomicBool>) -> Arc<Goodbye> {
+    let guard = Arc::clone(sandbox);
+    let on_purpose = move || guard.stand_down();
     let (asked, restart) = (Arc::clone(engine), Arc::clone(restart));
     let questions = move || {
         if let Some(engine) = asked.get().filter(|_| !restart.load(Ordering::SeqCst)) {
@@ -209,7 +211,7 @@ fn goodbye(engine: &Running, sandbox: &Arc<Sandbox>, restart: &Arc<AtomicBool>) 
         log::info!("said goodbye");
         log::logger().flush();
     };
-    Arc::new(Goodbye::new(vec![Box::new(questions), Box::new(plugins), Box::new(guard)]))
+    Arc::new(Goodbye::new(vec![Box::new(on_purpose), Box::new(questions), Box::new(plugins), Box::new(guard)]))
 }
 
 fn say_goodbye(cx: &App, goodbye: &Arc<Goodbye>, restart: &Arc<AtomicBool>) {
