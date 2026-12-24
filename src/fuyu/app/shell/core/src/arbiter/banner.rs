@@ -1,7 +1,7 @@
 use super::{
     attention::Cause,
     lane::{Claim, Lane, Tie},
-    limits::{BODY_MAX, BUTTON_MAX, BUTTONS_MAX, TITLE_MAX, cut},
+    limits::{BODY_MAX, BUTTON_MAX, BUTTONS_MAX, REQUEST_BUTTONS_MAX, TITLE_MAX, cut},
 };
 use crate::open::focus::{CARD_HOVER_MAX_MS, card_stays};
 
@@ -31,6 +31,9 @@ pub struct Button {
     pub label: String,
     pub delay_ms: u32,
     pub danger: bool,
+    pub primary: bool,
+    pub after_reading: bool,
+    pub shortcut: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,7 +75,12 @@ impl Banner {
     pub fn cleaned(mut self) -> Self {
         self.title = cut(&self.title, TITLE_MAX);
         self.body = cut(&self.body, BODY_MAX);
-        self.buttons.truncate(BUTTONS_MAX);
+        let is_request = self.lane == Lane::NeedsYou && self.has_view;
+        self.buttons.truncate(if is_request {
+            REQUEST_BUTTONS_MAX
+        } else {
+            BUTTONS_MAX
+        });
         for button in &mut self.buttons {
             button.label = cut(&button.label, BUTTON_MAX);
         }

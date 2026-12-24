@@ -36,8 +36,9 @@ fn main() {
                     ("--shoot" | "--film", None) => Err("say where the pictures go".into()),
                     ("--covers", _) => covers::open(cx).await,
                     ("--popup", _) => popup::open(spec.lang, cx).await,
+                    ("--tour", _) => live::open(spec.lang, true, cx).await,
                     (other, _) if other.starts_with("--") => Err(format!("no {other}").into()),
-                    _ => live::open(spec.lang, cx).await,
+                    _ => live::open(spec.lang, false, cx).await,
                 };
                 if let Err(error) = done {
                     eprintln!("{error}");

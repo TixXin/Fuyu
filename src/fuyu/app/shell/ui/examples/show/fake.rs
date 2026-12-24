@@ -1,7 +1,4 @@
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
+use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
 use app_kit::{
     Amount, Lang, Size, Tone,
@@ -26,7 +23,7 @@ use app_shell_core::{
 };
 use app_shell_ui::{Deed, Host, Notice, PageEntry, Standing, TrailEntry};
 use gpui::{
-    AnyElement, App, AppContext, Entity, IntoElement, ParentElement, Pixels, Styled, Window, div,
+    AnyElement, App, AppContext, Entity, IntoElement, ParentElement, Pixels, SharedString, Styled, Window, div,
 };
 
 pub const MINUTE: u64 = 60_000;
@@ -36,7 +33,6 @@ pub struct Fake {
     pub now: u64,
     pub issues: Entity<List>,
     pub heard: RefCell<Vec<Deed>>,
-    pub read: Cell<bool>,
 }
 
 impl Fake {
@@ -67,7 +63,6 @@ impl Fake {
             now,
             issues,
             heard: RefCell::default(),
-            read: Cell::default(),
         })
     }
 
@@ -263,6 +258,7 @@ impl Fake {
             label: label.to_owned(),
             delay_ms: 500,
             danger,
+            ..Answer::default()
         };
         Notice {
             banner: Banner {
@@ -284,6 +280,15 @@ impl Fake {
     }
 
     pub fn request(&self, id: &str) -> Notice {
+        let answer = |action: &str, label: &str, shortcut: &str| Answer {
+            action: action.to_owned(),
+            label: label.to_owned(),
+            delay_ms: 500,
+            primary: action == "allow",
+            after_reading: action == "allow",
+            shortcut: shortcut.to_owned(),
+            ..Answer::default()
+        };
         Notice {
             banner: Banner {
                 plugin: "agent".to_owned(),
@@ -295,6 +300,11 @@ impl Fake {
                     .to_owned(),
                 body: "E:/Projects/fuyu".to_owned(),
                 has_view: true,
+                buttons: vec![
+                    answer("allow", self.say("允许", "Allow"), "Ctrl+Alt+Y"),
+                    answer("deny", self.say("拒绝", "Deny"), "Ctrl+Alt+N"),
+                    answer("back", self.say("回终端处理", "Answer in the terminal"), "Ctrl+Alt+E"),
+                ],
                 ..Banner::default()
             },
             icon: Some(IconSource::Name("terminal".into())),
@@ -307,26 +317,8 @@ impl Fake {
         let command: Vec<_> = (1..=lines)
             .map(|line| format!("echo {line} && pnpm test:regression page-{line}"))
             .collect();
-        let unread = !self.read.get();
-        let buttons = div()
-            .flex()
-            .flex_wrap()
-            .gap_2()
-            .child(
-                Button::new("allow", self.say("允许", "Allow"))
-                    .style(ButtonStyle::Primary)
-                    .shortcut("Ctrl+Alt+Y")
-                    .disabled(unread),
-            )
-            .child(Button::new("deny", self.say("拒绝", "Deny")).shortcut("Ctrl+Alt+N"))
-            .child(Button::new("back", self.say("回终端处理", "Answer in the terminal")));
-        div()
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(Code::new("command", command.join("\n")).language("sh"))
-            .child(buttons)
+        Code::new("command", command.join("\n"))
+            .language("sh")
             .into_any_element()
     }
 
@@ -382,8 +374,8 @@ impl Host for Fake {
         Progress::new("level", self.say("音量", "Volume"), Amount::Value(0.62)).into_any_element()
     }
 
-    fn banner_read(&self, _: &str, _: &str, read: bool, _: &mut App) {
-        self.read.set(read);
+    fn files_dropped(&self, page: Option<SharedString>, paths: Vec<PathBuf>, _: &mut App) {
+        println!("files {page:?} {paths:?}");
     }
 
     fn told(&self, deed: Deed, _: &mut App) {

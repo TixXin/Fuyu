@@ -6,6 +6,7 @@ const MINUTE: f64 = 60.0 * SECOND;
 pub const TITLE_MAX: usize = 64;
 pub const BODY_MAX: usize = 140;
 pub const BUTTONS_MAX: usize = 2;
+pub const REQUEST_BUTTONS_MAX: usize = 6;
 pub const BUTTON_MAX: usize = 24;
 pub const LINE_MAX: usize = 64;
 pub const LINE_PARTS_MAX: usize = 6;

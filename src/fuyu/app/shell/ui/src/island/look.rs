@@ -48,6 +48,7 @@ impl Island {
             tallest: (self.room.height * CARD_SHARE) as f32,
             scroll: &self.shown.scroll,
             has_more: self.shown.has_more,
+            is_read: self.shown.is_read(),
         };
         card.draw(self.host.as_ref(), &theme, window, cx)
     }
@@ -72,6 +73,7 @@ impl Island {
                 tallest: (size.height * CARD_SHARE_IN_PANEL) as f32,
                 scroll: &self.shown.scroll,
                 has_more: self.shown.has_more,
+            is_read: self.shown.is_read(),
             }),
             shows_fold: self.collapse_rules().shows_button(),
             beside: self.beside(),

@@ -98,6 +98,8 @@ pub trait Host {
 
     fn banner_read(&self, _plugin: &str, _id: &str, _read: bool, _cx: &mut App) {}
 
+    fn card_keys(&self, _keys: &[String], _cx: &mut App) {}
+
     fn bar_gesture(&self, _gesture: &Gesture, _cx: &mut App) {}
 
     fn files_dropped(&self, _page: Option<SharedString>, _paths: Vec<PathBuf>, _cx: &mut App) {}

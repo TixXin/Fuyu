@@ -10,13 +10,41 @@ use app_shell_core::{
     settings::IslandSettings,
 };
 use app_shell_native::{Moment, Signals};
-use app_shell_ui::{Island, OpenIsland, open as open_island};
-use gpui::{AsyncApp, WindowHandle};
+use app_shell_ui::{Island, OpenIsland, Taker, open as open_island};
+use gpui::{AsyncApp, Context, Window, WindowHandle};
 
 use crate::{Done, fake::Fake};
 
 const BETWEEN: Duration = Duration::from_secs(15);
 const NOTICES: u32 = 5;
+
+type Act = fn(&mut Island, &Fake, &mut Window, &mut Context<Island>);
+
+const STEPS: &[(&str, u64, Act)] = &[
+    ("bar", 3, |_, _, _, _| {}),
+    ("tucked", 3, |island, _, window, cx| {
+        island.tuck_away(window, cx)
+    }),
+    ("request", 3, |island, fake, window, cx| {
+        island.notify_user(fake.request("long"), window, cx);
+    }),
+    ("paged", 3, |island, _, window, cx| {
+        for _ in 0..3 {
+            island.press_card_key("Ctrl+Alt+Y", window, cx);
+        }
+    }),
+    ("denied", 3, |island, _, window, cx| {
+        island.press_card_key("Ctrl+Alt+N", window, cx);
+    }),
+    ("out", 3, |island, _, window, cx| {
+        island.bring_out(window, cx)
+    }),
+    ("nobody-takes-files", 7, |_, _, _, _| {}),
+    ("takes-files", 9, |island, _, window, cx| {
+        let page = Some("issues/main".into());
+        island.set_file_taker(Some(Taker { page }), window, cx);
+    }),
+];
 
 fn hear(island: &WindowHandle<Island>, moment: Moment, cx: &mut AsyncApp) {
     drop(island.update(cx, |island, window, cx| match moment {
@@ -26,7 +54,19 @@ fn hear(island: &WindowHandle<Island>, moment: Moment, cx: &mut AsyncApp) {
     }));
 }
 
-pub async fn open(lang: Lang, cx: &mut AsyncApp) -> Done<()> {
+async fn walk(island: &WindowHandle<Island>, fake: &Fake, cx: &mut AsyncApp) -> Done<()> {
+    for (name, seconds, act) in STEPS {
+        println!("step {name}");
+        island.update(cx, |island, window, cx| act(island, fake, window, cx))?;
+        cx.background_executor()
+            .timer(Duration::from_secs(*seconds))
+            .await;
+    }
+    cx.update(|cx| cx.quit());
+    Ok(())
+}
+
+pub async fn open(lang: Lang, tour: bool, cx: &mut AsyncApp) -> Done<()> {
     let now = u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis())?;
     let shown: Rc<RefCell<Option<WindowHandle<Island>>>> = Rc::default();
     let (reached, app) = (Rc::clone(&shown), cx.clone());
@@ -55,6 +95,9 @@ pub async fn open(lang: Lang, cx: &mut AsyncApp) -> Done<()> {
         island.set_pages(fake.pages(), cx);
         island.set_trail(fake.trail(false), cx);
     })?;
+    if tour {
+        return walk(&island, &fake, cx).await;
+    }
     for turn in 1..=NOTICES {
         cx.background_executor().timer(BETWEEN).await;
         let id = turn.to_string();

@@ -43,6 +43,7 @@ pub const AWAY: Point<Pixels> = point(px(20.0), px(680.0));
 pub struct Told {
     deeds: RefCell<Vec<Deed>>,
     pub read: RefCell<Vec<(String, bool)>>,
+    pub keys: RefCell<Vec<Vec<String>>>,
     pub gestures: RefCell<Vec<Gesture>>,
     pub files: RefCell<Vec<(Option<SharedString>, Vec<PathBuf>)>>,
     search: RefCell<Option<Entity<Input>>>,
@@ -87,6 +88,10 @@ impl Host for Told {
 
     fn banner_read(&self, _: &str, id: &str, read: bool, _: &mut App) {
         self.read.borrow_mut().push((id.to_owned(), read));
+    }
+
+    fn card_keys(&self, keys: &[String], _: &mut App) {
+        self.keys.borrow_mut().push(keys.to_vec());
     }
 
     fn bar_gesture(&self, gesture: &Gesture, _: &mut App) {

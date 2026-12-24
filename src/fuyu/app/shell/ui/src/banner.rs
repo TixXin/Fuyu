@@ -28,6 +28,7 @@ pub struct Card<'a> {
     pub tallest: f32,
     pub scroll: &'a ScrollHandle,
     pub has_more: bool,
+    pub is_read: bool,
 }
 
 impl Card<'_> {
@@ -102,6 +103,7 @@ impl Card<'_> {
                     }));
                 })
         };
+        let one_is_primary = banner.buttons.iter().any(|button| button.primary);
         let buttons: Vec<Button> = banner
             .buttons
             .iter()
@@ -110,7 +112,9 @@ impl Card<'_> {
                 let island = cx.entity().downgrade();
                 let (plugin, id) = (plugin.clone(), id.clone());
                 let action = button.action.clone();
-                let style = if at == 0 && !button.danger {
+                let first = !one_is_primary && at == 0 && !button.danger;
+                let locked = button.after_reading && !self.is_read;
+                let style = if button.primary || first {
                     ButtonStyle::Primary
                 } else {
                     ButtonStyle::Plain
@@ -120,10 +124,12 @@ impl Card<'_> {
                 } else {
                     Tone::Plain
                 };
-                let name = SharedString::from(format!("answer {plugin} {id}"));
+                let name = SharedString::from(format!("answer {plugin} {id} {locked}"));
                 Button::new((name, at), button.label.clone())
                     .style(style)
                     .tone(tone)
+                    .shortcut(button.shortcut.clone())
+                    .disabled(locked)
                     .delay(Duration::from_millis(button.delay_ms.into()))
                     .size(Size::S)
                     .on_press(move |window, cx| {

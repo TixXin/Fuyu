@@ -1,7 +1,7 @@
 use app_shell_core::{
     arbiter::{
         attention::{Cause, Refused},
-        banner::{Banner, Closed, USUAL_MS},
+        banner::{Banner, Button, Closed, USUAL_MS},
         desk::Reply,
         lane::Lane,
     },
@@ -9,7 +9,7 @@ use app_shell_core::{
 };
 use gpui::TestAppContext;
 
-use super::{AWAY, BAR, bench, notice};
+use super::{AWAY, BAR, Bench, bench, notice};
 use crate::{Deed, Face, Notice};
 
 fn closed(plugin: &str, id: &str, why: Closed) -> Deed {
@@ -193,4 +193,86 @@ fn a_short_card_is_read_as_soon_as_it_is_drawn_and_each_card_is_read_anew(cx: &m
     assert!(bench.shows("go long"));
     assert_eq!(bench.host.read.take(), []);
     assert!(bench.ask(|island, _, cx| island.page_card(cx)));
+}
+
+const YES: &str = "Ctrl+Alt+Y";
+const NO: &str = "Ctrl+Alt+N";
+
+fn approval(id: &str) -> Notice {
+    let mut approval = asking(id);
+    let button = |label: &str, shortcut: &str, after_reading| Button {
+        action: label.to_owned(),
+        label: label.to_owned(),
+        delay_ms: 500,
+        shortcut: shortcut.to_owned(),
+        after_reading,
+        ..Button::default()
+    };
+    approval.banner.buttons = vec![button("allow", YES, true), button("deny", NO, false)];
+    approval
+}
+
+fn answers(bench: &Bench<'_>) -> Vec<String> {
+    let answer = |deed| match deed {
+        Deed::BannerPressed { action, .. } => Some(action),
+        _ => None,
+    };
+    bench.deeds().into_iter().filter_map(answer).collect()
+}
+
+fn key(bench: &mut Bench<'_>, key: &str) -> bool {
+    let known = bench.ask(|island, window, cx| island.press_card_key(key, window, cx));
+    bench.redraw();
+    known
+}
+
+#[gpui::test]
+fn a_long_request_cannot_be_allowed_before_it_was_read(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.ask(|island, window, cx| island.notify_user(approval("long"), window, cx));
+    bench.wait(1_000);
+    bench.press("allow");
+    bench.wait(1_000);
+    assert_eq!(answers(&bench), [""; 0]);
+    let mut pages = 0;
+    while bench.host.read.take().is_empty() {
+        assert!(key(&mut bench, YES));
+        pages += 1;
+        assert!(pages < 9);
+    }
+    assert!(pages > 1);
+    assert!(key(&mut bench, YES));
+    assert_eq!(answers(&bench), [""; 0]);
+    bench.wait(600);
+    assert!(key(&mut bench, YES));
+    assert_eq!(answers(&bench), ["allow"]);
+    assert!(!key(&mut bench, YES));
+}
+
+#[gpui::test]
+fn a_long_request_can_be_denied_without_reading_it(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.ask(|island, window, cx| island.notify_user(approval("long"), window, cx));
+    assert!(key(&mut bench, NO));
+    assert_eq!(answers(&bench), [""; 0]);
+    bench.wait(600);
+    assert!(key(&mut bench, NO));
+    assert_eq!(answers(&bench), ["deny"]);
+}
+
+#[gpui::test]
+fn the_keys_of_a_card_are_held_only_while_it_shows(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.ask(|island, window, cx| {
+        island.notify_user(approval("one"), window, cx);
+        island.notify_user(approval("two"), window, cx);
+    });
+    bench.wait(1_000);
+    assert_eq!(bench.host.keys.take(), [vec![YES.to_owned(), NO.to_owned()]]);
+    assert!(key(&mut bench, NO));
+    bench.wait(1_000);
+    assert!(bench.host.keys.take().is_empty());
+    assert!(key(&mut bench, NO));
+    bench.wait(1_000);
+    assert_eq!(bench.host.keys.take(), [Vec::<String>::new()]);
 }

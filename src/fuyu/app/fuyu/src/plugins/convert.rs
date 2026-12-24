@@ -109,7 +109,7 @@ pub fn closed(why: Closed) -> fuyu_api::Closed {
 }
 
 pub fn notice(plugin: &str, id: &str, banner: &view::Banner, arrival: Arrival, assets: Assets) -> Notice {
-    let button = |button: &view::Button| Button { action: packed(button), label: button.label.clone(), delay_ms: button.waits_ms(), danger: button.tone == view::Tone::Danger };
+    let button = |button: &view::Button| Button { action: packed(button), label: button.label.clone(), delay_ms: button.waits_ms(), danger: button.tone == view::Tone::Danger, primary: button.style == view::ButtonStyle::Primary, after_reading: button.after_reading, shortcut: button.shortcut.clone() };
     let buttons = banner.buttons.iter().map(button).collect();
     Notice {
         banner: Banner {

@@ -179,3 +179,22 @@ fn text_and_buttons_are_cut_and_a_question_without_an_answer_is_a_plain_banner()
     assert_eq!(not_urgent.cleaned().cause, Cause::Plugin);
     assert_eq!(question("a", "1").cleaned().cause, Cause::NeedsAnswer);
 }
+
+#[test]
+fn a_request_with_its_own_view_keeps_every_way_to_answer() {
+    let button = |label: &str| Button {
+        action: label.to_owned(),
+        label: label.to_owned(),
+        ..Button::default()
+    };
+    let request = |has_view, lane| Banner {
+        lane,
+        has_view,
+        buttons: ["allow", "always", "deny", "back"].map(button).to_vec(),
+        ..question("a", "1")
+    };
+    let kept = |banner: Banner| banner.cleaned().buttons.len();
+    assert_eq!(kept(request(true, Lane::NeedsYou)), 4);
+    assert_eq!(kept(request(false, Lane::NeedsYou)), 2);
+    assert_eq!(kept(request(true, Lane::Ongoing)), 2);
+}

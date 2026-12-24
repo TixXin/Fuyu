@@ -66,6 +66,7 @@ impl Island {
     pub(super) fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.give_way(window, cx);
         self.report_page(cx);
+        self.report_keys(cx);
         self.schedule(window, cx);
         cx.notify();
     }
