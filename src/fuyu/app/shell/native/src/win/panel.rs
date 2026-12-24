@@ -1,5 +1,6 @@
 use std::{
     cell::{Cell, RefCell},
+    collections::VecDeque,
     rc::Rc,
     time::Duration,
 };
@@ -28,6 +29,9 @@ use crate::{
 };
 
 const SUBCLASS: usize = 1;
+const SOON: u32 = WM_APP + 0x46;
+
+type Work = Box<dyn FnOnce()>;
 
 struct Inner {
     window: HWND,
@@ -41,9 +45,13 @@ struct Inner {
     glass: RefCell<Option<Glass>>,
     borrowed: RefCell<Borrowed>,
     guard: RefCell<Guard>,
+    waiting: RefCell<VecDeque<Work>>,
 }
 
-pub struct Panel(Rc<Inner>);
+struct Held(Rc<Inner>);
+
+#[derive(Clone)]
+pub struct Panel(Rc<Held>);
 
 unsafe extern "system" fn watch(window: HWND, message: u32, w: WPARAM, l: LPARAM, _: usize, about: usize) -> LRESULT {
     let about = about as *const Inner;
@@ -53,6 +61,10 @@ unsafe extern "system" fn watch(window: HWND, message: u32, w: WPARAM, l: LPARAM
     };
     if message == WM_MOUSEACTIVATE && !inner.typing.get() {
         return LRESULT(MA_NOACTIVATE as isize);
+    }
+    if message == SOON {
+        inner.catch_up();
+        return LRESULT(0);
     }
     let answer = unsafe { DefSubclassProc(window, message, w, l) };
     match message {
@@ -91,11 +103,20 @@ impl Inner {
 
     fn let_go(&self) {
         if self.alive.replace(false) {
+            drop(self.waiting.take());
             self.glass.replace(None);
             unsafe {
                 _ = RemoveWindowSubclass(self.window, Some(watch), SUBCLASS);
                 Rc::decrement_strong_count(std::ptr::from_ref(self));
             }
+        }
+    }
+
+    fn catch_up(&self) {
+        loop {
+            let work = self.waiting.borrow_mut().pop_front();
+            let Some(work) = work else { return };
+            work();
         }
     }
 
@@ -192,6 +213,7 @@ impl Panel {
             glass: RefCell::default(),
             borrowed: RefCell::default(),
             guard: RefCell::default(),
+            waiting: RefCell::default(),
         });
         order::restyle(window, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, WS_EX_APPWINDOW);
         let about = Rc::into_raw(Rc::clone(&inner));
@@ -200,121 +222,135 @@ impl Panel {
             inner.alive.set(false);
             return Err(std::io::Error::last_os_error());
         }
-        drop(unsafe { SetWindowPos(window, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED) });
-        Ok(Self(inner))
+        let panel = Self(Rc::new(Held(inner)));
+        panel.soon(move |_| drop(unsafe { SetWindowPos(window, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED) }));
+        Ok(panel)
+    }
+
+    pub fn soon(&self, work: impl FnOnce(&Self) + 'static) {
+        if !self.alive() {
+            return;
+        }
+        let me = Rc::downgrade(&self.0);
+        self.0.0.waiting.borrow_mut().push_back(Box::new(move || {
+            if let Some(held) = me.upgrade() {
+                work(&Self(held));
+            }
+        }));
+        drop(unsafe { PostMessageW(Some(self.0.0.window), SOON, WPARAM(0), LPARAM(0)) });
     }
 
     #[must_use]
     pub fn alive(&self) -> bool {
-        self.0.alive.get()
+        self.0.0.alive.get()
     }
 
     #[must_use]
     pub fn scale(&self) -> f32 {
-        self.0.scale()
+        self.0.0.scale()
     }
 
     #[must_use]
     pub fn frame(&self) -> Pixels {
-        order::frame(self.0.window).unwrap_or_default()
+        order::frame(self.0.0.window).unwrap_or_default()
     }
 
     #[must_use]
     pub fn visible(&self) -> bool {
-        self.0.visible()
+        self.0.0.visible()
     }
 
     #[must_use]
     pub fn in_front(&self) -> bool {
-        order::is_front(self.0.window)
+        order::is_front(self.0.0.window)
     }
 
     pub fn show(&self, on: bool) {
-        _ = unsafe { ShowWindow(self.0.window, if on { SW_SHOWNOACTIVATE } else { SW_HIDE }) };
+        _ = unsafe { ShowWindow(self.0.0.window, if on { SW_SHOWNOACTIVATE } else { SW_HIDE }) };
     }
 
     pub fn cloak(&self, on: bool) {
-        order::cloak(self.0.window, on);
+        order::cloak(self.0.0.window, on);
     }
 
     pub fn place(&self, area: Pixels) {
-        drop(unsafe { SetWindowPos(self.0.window, None, area.left, area.top, area.width(), area.height(), SWP_NOZORDER | SWP_NOACTIVATE) });
+        drop(unsafe { SetWindowPos(self.0.0.window, None, area.left, area.top, area.width(), area.height(), SWP_NOZORDER | SWP_NOACTIVATE) });
     }
 
     pub fn move_to(&self, at: Point) {
-        drop(unsafe { SetWindowPos(self.0.window, None, at.x, at.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) });
+        drop(unsafe { SetWindowPos(self.0.0.window, None, at.x, at.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) });
     }
 
     pub fn outline(&self, outlines: &[Outline]) {
-        self.0.outlines.replace(outlines.to_vec());
-        self.0.cut();
+        self.0.0.outlines.replace(outlines.to_vec());
+        self.0.0.cut();
     }
 
     pub fn pass_through(&self, on: bool) {
         let through = WS_EX_TRANSPARENT | WS_EX_LAYERED;
-        if on { order::restyle(self.0.window, through, WINDOW_EX_STYLE(0)) } else { order::restyle(self.0.window, WINDOW_EX_STYLE(0), through) }
+        if on { order::restyle(self.0.0.window, through, WINDOW_EX_STYLE(0)) } else { order::restyle(self.0.0.window, WINDOW_EX_STYLE(0), through) }
     }
 
     pub fn topmost(&self, on: bool) -> bool {
-        self.0.guard.replace(Guard::default());
-        let done = order::set_topmost(self.0.window, on);
-        self.0.glass_follows();
+        self.0.0.guard.replace(Guard::default());
+        let done = order::set_topmost(self.0.0.window, on);
+        self.0.0.glass_follows();
         done
     }
 
     pub fn hold_top(&self, rest: bool, over_top_bar: bool, at: Duration) -> Option<Note> {
-        let rest = rest || self.0.kind != Kind::Island || !self.alive() || !self.visible();
+        let rest = rest || self.0.0.kind != Kind::Island || !self.alive() || !self.visible();
         let (now, cover) = if rest {
             (Now::Rest, None)
         } else {
-            match order::look(self.0.window, over_top_bar) {
+            match order::look(self.0.0.window, over_top_bar) {
                 order::Place::Lost => (Now::Lost, None),
                 order::Place::Kept(cover) => (Now::Kept, cover),
             }
         };
-        let step = self.0.guard.borrow_mut().step(now, cover, at);
+        let step = self.0.0.guard.borrow_mut().step(now, cover, at);
         if step.raise {
-            order::set_topmost(self.0.window, true);
-            self.0.glass_follows();
+            order::set_topmost(self.0.0.window, true);
+            self.0.0.glass_follows();
         }
         step.note
     }
 
     pub fn glass(&self, tint: Option<Tint>) -> bool {
         let Some(tint) = tint else {
-            self.0.glass.replace(None);
+            self.0.0.glass.replace(None);
             return true;
         };
-        if let Some(glass) = self.0.glass.borrow().as_ref() {
+        if let Some(glass) = self.0.0.glass.borrow().as_ref() {
             return glass.paint(tint).is_ok();
         }
         let Ok(glass) = Glass::under(tint) else { return false };
-        self.0.glass.replace(Some(glass));
-        self.0.cut();
-        self.0.glass_follows();
+        self.0.0.glass.replace(Some(glass));
+        self.0.0.cut();
+        self.0.0.glass_follows();
         true
     }
 
     pub fn take_keyboard(&self, why: Reason) -> bool {
-        let window = self.0.window;
+        let window = self.0.0.window;
         if why == Reason::Hover && super::left_button_down() {
             return false;
         }
         let previous = order::front().filter(|front| *front != window);
-        self.0.typing.set(true);
+        self.0.0.typing.set(true);
         order::restyle(window, WINDOW_EX_STYLE(0), WS_EX_NOACTIVATE);
         if !order::bring_forward(window) {
-            self.0.stop_typing();
+            self.0.0.stop_typing();
             return false;
         }
-        self.0.borrowed.borrow_mut().note(why, previous.map(|front| front.0 as isize));
+        self.0.0.borrowed.borrow_mut().note(why, previous.map(|front| front.0 as isize));
         drop(unsafe { SetFocus(Some(window)) });
         true
     }
 
     pub fn give_back_keyboard(&self, why: Reason) {
-        let previous = self.0.borrowed.borrow_mut().take(why);
-        if why == Reason::Hover && self.0.borrowed.borrow().holds() {
+        let previous = self.0.0.borrowed.borrow_mut().take(why);
+        if why == Reason::Hover && self.0.0.borrowed.borrow().holds() {
             return;
         }
         if let Some(previous) = previous
@@ -322,11 +358,11 @@ impl Panel {
         {
             order::give_front_to(HWND(previous as *mut _));
         }
-        self.0.stop_typing();
+        self.0.0.stop_typing();
     }
 }
 
-impl Drop for Panel {
+impl Drop for Held {
     fn drop(&mut self) {
         self.0.let_go();
     }

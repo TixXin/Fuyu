@@ -4,13 +4,14 @@ use std::{
     time::Duration,
 };
 
+use block2::RcBlock;
 use objc2::{MainThreadMarker, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{
     NSApplicationActivationOptions, NSEventMask, NSMainMenuWindowLevel, NSPanel, NSRunningApplication, NSView, NSWindow, NSWindowAnimationBehavior,
     NSWindowCollectionBehavior, NSWindowDidBecomeKeyNotification, NSWindowDidChangeBackingPropertiesNotification, NSWindowDidResignKeyNotification,
     NSWindowStyleMask, NSWindowWillCloseNotification, NSWorkspace,
 };
-use objc2_foundation::{NSNotificationCenter, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSNotificationCenter, NSOperationQueue, NSPoint, NSRect, NSSize};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use super::{
@@ -43,7 +44,10 @@ struct Inner {
     borrowed: RefCell<Borrowed>,
 }
 
-pub struct Panel {
+#[derive(Clone)]
+pub struct Panel(Rc<Held>);
+
+struct Held {
     inner: Rc<Inner>,
     level: isize,
     _watches: Vec<Watch>,
@@ -124,12 +128,25 @@ impl Panel {
         });
         let ears = Ears::open(NSEventMask::MouseMoved | NSEventMask::LeftMouseDragged | NSEventMask::LeftMouseUp, moved);
         inner.follow_pointer();
-        Ok(Self { inner, level, _watches: watches, _ears: ears, space })
+        Ok(Self(Rc::new(Held { inner, level, _watches: watches, _ears: ears, space })))
+    }
+
+    pub fn soon(&self, work: impl FnOnce(&Self) + 'static) {
+        let waiting = Cell::new(Some((Rc::downgrade(&self.0), work)));
+        let block = RcBlock::new(move || {
+            if let Some((held, work)) = waiting.take()
+                && let Some(panel) = held.upgrade().map(Self)
+                && panel.alive()
+            {
+                work(&panel);
+            }
+        });
+        unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&block) };
     }
 
     #[must_use]
     pub fn alive(&self) -> bool {
-        self.inner.alive.get()
+        self.0.inner.alive.get()
     }
 
     #[must_use]
@@ -139,61 +156,61 @@ impl Panel {
 
     #[must_use]
     pub fn frame(&self) -> Pixels {
-        self.inner.frame()
+        self.0.inner.frame()
     }
 
     #[must_use]
     pub fn visible(&self) -> bool {
-        self.inner.window.isVisible()
+        self.0.inner.window.isVisible()
     }
 
     #[must_use]
     pub fn in_front(&self) -> bool {
-        self.inner.window.isKeyWindow()
+        self.0.inner.window.isKeyWindow()
     }
 
     pub fn show(&self, on: bool) {
         if on {
-            self.inner.window.orderFrontRegardless();
-            if let Some(space) = &self.space {
-                space.hold(self.inner.window.windowNumber());
+            self.0.inner.window.orderFrontRegardless();
+            if let Some(space) = &self.0.space {
+                space.hold(self.0.inner.window.windowNumber());
             }
         } else {
-            self.inner.window.orderOut(None);
+            self.0.inner.window.orderOut(None);
         }
     }
 
     pub fn cloak(&self, on: bool) {
-        self.inner.window.setAlphaValue(if on { 0.0 } else { 1.0 });
+        self.0.inner.window.setAlphaValue(if on { 0.0 } else { 1.0 });
     }
 
     pub fn place(&self, area: Pixels) {
-        let from = NSPoint::new(f64::from(area.left), ground(self.inner.marker) - f64::from(area.bottom));
+        let from = NSPoint::new(f64::from(area.left), ground(self.0.inner.marker) - f64::from(area.bottom));
         let size = NSSize::new(f64::from(area.width()), f64::from(area.height()));
-        self.inner.window.setFrame_display(NSRect::new(from, size), true);
-        self.inner.follow_pointer();
+        self.0.inner.window.setFrame_display(NSRect::new(from, size), true);
+        self.0.inner.follow_pointer();
     }
 
     pub fn move_to(&self, at: Point) {
-        self.inner.window.setFrameTopLeftPoint(NSPoint::new(f64::from(at.x), ground(self.inner.marker) - f64::from(at.y)));
-        self.inner.follow_pointer();
+        self.0.inner.window.setFrameTopLeftPoint(NSPoint::new(f64::from(at.x), ground(self.0.inner.marker) - f64::from(at.y)));
+        self.0.inner.follow_pointer();
     }
 
     pub fn outline(&self, outlines: &[Outline]) {
-        self.inner.outlines.replace(outlines.to_vec());
-        if let Some(glass) = self.inner.glass.borrow().as_ref() {
+        self.0.inner.outlines.replace(outlines.to_vec());
+        if let Some(glass) = self.0.inner.glass.borrow().as_ref() {
             glass.follow(outlines.first());
         }
-        self.inner.follow_pointer();
+        self.0.inner.follow_pointer();
     }
 
     pub fn pass_through(&self, on: bool) {
-        self.inner.through.set(on);
-        self.inner.follow_pointer();
+        self.0.inner.through.set(on);
+        self.0.inner.follow_pointer();
     }
 
     pub fn topmost(&self, on: bool) -> bool {
-        self.inner.window.setLevel(if on { self.level } else { 0 });
+        self.0.inner.window.setLevel(if on { self.0.level } else { 0 });
         true
     }
 
@@ -203,16 +220,16 @@ impl Panel {
 
     pub fn glass(&self, tint: Option<Tint>) -> bool {
         let Some(tint) = tint else {
-            self.inner.glass.replace(None);
+            self.0.inner.glass.replace(None);
             return true;
         };
-        if let Some(glass) = self.inner.glass.borrow().as_ref() {
+        if let Some(glass) = self.0.inner.glass.borrow().as_ref() {
             glass.paint(tint);
             return true;
         }
-        let Some(glass) = Glass::under(&self.inner.window, tint, self.inner.marker) else { return false };
-        glass.follow(self.inner.outlines.borrow().first());
-        self.inner.glass.replace(Some(glass));
+        let Some(glass) = Glass::under(&self.0.inner.window, tint, self.0.inner.marker) else { return false };
+        glass.follow(self.0.inner.outlines.borrow().first());
+        self.0.inner.glass.replace(Some(glass));
         true
     }
 
@@ -220,17 +237,17 @@ impl Panel {
         if why == Reason::Hover && left_button_down() {
             return false;
         }
-        self.inner.borrowed.borrow_mut().note(why, front().filter(|_| !self.in_front()));
-        self.inner.window.makeKeyAndOrderFront(None);
+        self.0.inner.borrowed.borrow_mut().note(why, front().filter(|_| !self.in_front()));
+        self.0.inner.window.makeKeyAndOrderFront(None);
         self.in_front()
     }
 
     pub fn give_back_keyboard(&self, why: Reason) {
-        let previous = self.inner.borrowed.borrow_mut().take(why);
-        if why == Reason::Hover && self.inner.borrowed.borrow().holds() || !self.in_front() {
+        let previous = self.0.inner.borrowed.borrow_mut().take(why);
+        if why == Reason::Hover && self.0.inner.borrowed.borrow().holds() || !self.in_front() {
             return;
         }
-        self.inner.window.resignKeyWindow();
+        self.0.inner.window.resignKeyWindow();
         let previous = previous.or_else(front).and_then(|previous| i32::try_from(previous).ok());
         if let Some(previous) = previous.and_then(NSRunningApplication::runningApplicationWithProcessIdentifier) {
             previous.activateWithOptions(NSApplicationActivationOptions::empty());

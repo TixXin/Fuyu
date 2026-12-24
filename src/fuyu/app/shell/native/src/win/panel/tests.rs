@@ -37,6 +37,13 @@ impl Drop for Window {
     }
 }
 
+fn pump() {
+    let mut message = MSG::default();
+    while unsafe { PeekMessageW(&mut message, None, SOON, SOON, PM_REMOVE) }.as_bool() {
+        unsafe { DispatchMessageW(&message) };
+    }
+}
+
 fn heard() -> (Rc<RefCell<Vec<Moment>>>, Told) {
     let heard = Rc::new(RefCell::new(Vec::new()));
     let ears = Rc::clone(&heard);
@@ -47,6 +54,7 @@ fn heard() -> (Rc<RefCell<Vec<Moment>>>, Told) {
 fn an_adopted_window_never_takes_the_front_by_a_click() {
     let window = Window::open();
     let panel = Panel::adopt_raw(window.0, Kind::Island, heard().1).unwrap();
+    pump();
     let style = order::style(window.0);
     assert!(style.contains(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST));
     assert!(!style.contains(WS_EX_APPWINDOW));
@@ -59,13 +67,13 @@ fn losing_the_front_puts_the_quiet_style_back() {
     let window = Window::open();
     let (heard, told) = heard();
     let panel = Panel::adopt_raw(window.0, Kind::Island, told).unwrap();
-    panel.0.typing.set(true);
+    panel.0.0.typing.set(true);
     order::restyle(window.0, WINDOW_EX_STYLE(0), WS_EX_NOACTIVATE);
     window.send(WM_ACTIVATE, WA_ACTIVE as usize);
     assert!(!order::style(window.0).contains(WS_EX_NOACTIVATE));
     window.send(WM_ACTIVATE, WA_INACTIVE as usize);
     assert!(order::style(window.0).contains(WS_EX_NOACTIVATE));
-    assert!(!panel.0.typing.get());
+    assert!(!panel.0.0.typing.get());
     assert_eq!(*heard.borrow(), [Moment::Activated, Moment::Deactivated]);
 }
 
@@ -86,7 +94,7 @@ fn the_window_is_cut_to_the_outline_and_the_gaps_let_clicks_through() {
 fn letting_go_of_the_panel_or_the_window_first_is_the_same() {
     let window = Window::open();
     let panel = Panel::adopt_raw(window.0, Kind::Popup, heard().1).unwrap();
-    let inner = Rc::downgrade(&panel.0);
+    let inner = Rc::downgrade(&panel.0.0);
     drop(panel);
     assert!(inner.upgrade().is_none());
     assert_ne!(window.send(WM_MOUSEACTIVATE, 0), LRESULT(MA_NOACTIVATE as isize));
@@ -95,7 +103,7 @@ fn letting_go_of_the_panel_or_the_window_first_is_the_same() {
     drop(window);
     assert!(!panel.alive());
     assert_eq!(panel.hold_top(false, false, Duration::ZERO), None);
-    let inner = Rc::downgrade(&panel.0);
+    let inner = Rc::downgrade(&panel.0.0);
     drop(panel);
     assert!(inner.upgrade().is_none());
 }
@@ -127,10 +135,10 @@ fn glass_comes_and_goes_with_the_panel() {
     let tint = Tint { red: 10, green: 10, blue: 12, alpha: 120 };
     if panel.glass(Some(tint)) {
         assert!(panel.glass(Some(Tint { alpha: 200, ..tint })));
-        assert!(panel.0.glass.borrow().is_some());
+        assert!(panel.0.0.glass.borrow().is_some());
     }
     assert!(panel.glass(None));
-    assert!(panel.0.glass.borrow().is_none());
+    assert!(panel.0.0.glass.borrow().is_none());
 }
 
 #[test]
@@ -139,4 +147,22 @@ fn a_region_can_be_read_back() {
     set_region(window.0, &[Pixels::new(0, 0, 5, 5), Pixels::new(10, 5, 5, 5)]);
     assert!(window.cut_at(4, 4) && window.cut_at(10, 5));
     assert!(!window.cut_at(5, 4) && !window.cut_at(4, 5));
+}
+
+#[test]
+fn work_for_later_waits_for_the_message_loop_and_keeps_its_order() {
+    let window = Window::open();
+    let panel = Panel::adopt_raw(window.0, Kind::Island, heard().1).unwrap();
+    let before = panel.frame();
+    panel.soon(|panel| panel.place(Pixels::new(-30000, -30000, 320, 44)));
+    panel.soon(|panel| panel.soon(|panel| panel.move_to(Point { x: -31000, y: -30500 })));
+    assert_eq!(panel.frame(), before);
+    pump();
+    assert_eq!(panel.frame(), Pixels::new(-31000, -30500, 320, 44));
+
+    let inner = Rc::downgrade(&panel.0.0);
+    panel.soon(|_| panic!("the window is gone"));
+    drop(panel);
+    drop(window);
+    assert!(inner.upgrade().is_none());
 }

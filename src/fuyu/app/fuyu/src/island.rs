@@ -89,7 +89,7 @@ impl Island {
         island.sit();
         island.cut();
         if let Some(panel) = &island.panel {
-            panel.show(true);
+            panel.soon(|panel| panel.show(true));
         }
         island
     }
@@ -98,19 +98,25 @@ impl Island {
         let screens = screens();
         let screen = screens.iter().find(|screen| screen.primary).or_else(|| screens.first());
         if let (Some(panel), Some(screen)) = (&self.panel, screen) {
-            panel.place(seat(screen));
+            let seat = seat(screen);
+            panel.soon(move |panel| panel.place(seat));
         }
     }
 
     fn cut(&self) {
         if let Some(panel) = &self.panel {
-            panel.outline(&[shape(self.share)]);
+            let outline = shape(self.share);
+            panel.soon(move |panel| panel.outline(&[outline]));
         }
     }
 
     pub fn hold_top(&self, at: Duration) {
-        if let Some(note) = self.panel.as_ref().and_then(|panel| panel.hold_top(false, false, at)) {
-            log::info!("staying on top: {note:?}");
+        if let Some(panel) = &self.panel {
+            panel.soon(move |panel| {
+                if let Some(note) = panel.hold_top(false, false, at) {
+                    log::info!("staying on top: {note:?}");
+                }
+            });
         }
     }
 
@@ -123,7 +129,7 @@ impl Island {
         self.moved = Some(Instant::now());
         self.signals.follow_presses(open);
         if !open && let Some(panel) = &self.panel {
-            panel.give_back_keyboard(Reason::Asked);
+            panel.soon(|panel| panel.give_back_keyboard(Reason::Asked));
             window.blur(cx);
         }
         cx.on_next_frame(window, Self::step);
@@ -151,7 +157,12 @@ impl Island {
     }
 
     fn type_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.panel.as_ref().is_some_and(|panel| panel.take_keyboard(Reason::Asked)) {
+        if let Some(panel) = &self.panel {
+            panel.soon(|panel| {
+                if !panel.take_keyboard(Reason::Asked) {
+                    log::warn!("the system would not hand over the keyboard");
+                }
+            });
             let field = self.typed.focus_handle(cx);
             window.focus(&field, cx);
         }
