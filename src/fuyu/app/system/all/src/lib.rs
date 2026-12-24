@@ -14,6 +14,7 @@ mod screen;
 mod screen_pick;
 mod secrets;
 mod sound;
+mod text;
 mod timer;
 mod trace;
 
@@ -41,6 +42,7 @@ pub use screen::{screen, screen_keeping};
 pub use screen_pick::screen_pick;
 pub use secrets::secrets;
 pub use sound::sound;
+pub use text::text;
 pub use timer::timer;
 
 #[cfg(test)]
