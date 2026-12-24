@@ -1,3 +1,32 @@
 # packaging
 
 安装包：Windows、Mac、商店版。里面没有插件，只有「默认下哪些插件」的名单。
+
+市场还没通之前（M1），`bundled.json` 里列的插件随包带上，放在安装目录的 `bundled/`。
+
+## 出 Windows 包
+
+```powershell
+pnpm heavy -- node src/fuyu/app/packaging/windows/build.mjs
+```
+
+`--identity dev|release` 选身份，默认 `dev`；`--target-dir`、`--out` 改构建和产出位置。`--source` 指到另一份源码（比如用 `git archive` 导出的已提交版本），工作区里别人改到一半时用它。出来两样：安装程序和便携版压缩包，只出包，不安装。
+
+| | `dev` | `release` |
+|---|---|---|
+| 名字 | Fuyu Next | Fuyu |
+| 标识 | `com.tixxin.fuyu-next.dev` | `com.tixxin.fuyu` |
+| 主程序 | `fuyu-next.exe` | `fuyu.exe` |
+| 装的时候清旧的 `plugins-v3\` | 不清 | 清 |
+
+开发版的主程序改名，是因为安装程序按进程名找「正在运行的自己」，同名会碰到装着的浮屿。两种身份的 `bin\fuyu.exe` 都是命令行，`fuyu relay` 用它。
+
+## 安装模板
+
+`windows/installer.nsi` 抄自旧版的 `src/desktop/tauri/windows/installer.nsi`（Tauri CLI 2.12.4 的模板加浮屿的改动），去掉注释，改了两处：快捷方式名可以从外面给；卸载时的 `--uninstall-cleanup` 要定义了 `FUYU_UNINSTALL_CLEANUP` 才跑。`/P` `/UPDATE` `/R` `/ARGS` 没动。
+
+## 正式发版前还缺
+
+- 新版主程序支持 `--uninstall-cleanup`（卸载时清钩子、凭据和家目录），然后打开 `FUYU_UNINSTALL_CLEANUP`。
+- `.fuyu`、`.fuyuaction` 的打开方式和 `fuyu://` 链接。便携版默认不写注册表。
+- 代码签名、MSI。
