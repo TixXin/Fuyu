@@ -585,6 +585,11 @@ impl Kernel {
         book.keys.list(commands)
     }
 
+    pub fn set_usual_keys(&self, usual: fn(&str) -> String) {
+        lock(&self.0.book).keys.usual(usual);
+        self.0.commands_changed();
+    }
+
     pub fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String> {
         if let Some(key) = key.filter(|key| !key.is_empty())
             && same_key(key).is_none()

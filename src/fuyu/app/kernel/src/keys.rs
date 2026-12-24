@@ -45,6 +45,7 @@ fn on_this_system(mut command: Command, mac: bool) -> Command {
 pub(crate) struct Keys {
     paper: Paper,
     set: Set,
+    usual: Option<fn(&str) -> String>,
 }
 
 fn modifier(part: &str) -> Option<usize> {
@@ -77,7 +78,12 @@ pub fn same_key(key: &str) -> Option<String> {
 impl Keys {
     pub fn load(path: PathBuf) -> (Self, Loaded) {
         let (paper, set, loaded) = Paper::open(path);
-        (Self { paper, set }, loaded)
+        let usual = None;
+        (Self { paper, set, usual }, loaded)
+    }
+
+    pub fn usual(&mut self, usual: fn(&str) -> String) {
+        self.usual = Some(usual);
     }
 
     fn change(&mut self, change: impl FnOnce(&mut Set)) -> io::Result<()> {
@@ -121,7 +127,10 @@ impl Keys {
     pub fn list(&self, commands: impl Iterator<Item = (Arc<str>, Command)>) -> Vec<Listed> {
         let mut all: Vec<Listed> = commands
             .map(|(plugin, command)| {
-                let command = on_this_system(command, cfg!(target_os = "macos"));
+                let mut command = on_this_system(command, cfg!(target_os = "macos"));
+                if let Some(usual) = self.usual {
+                    command.key = command.key.as_deref().map(usual);
+                }
                 let own = self.set.keys.get(&*plugin);
                 let set = own.and_then(|own| own.get(&command.id));
                 let key = set.or(command.key.as_ref()).cloned();
@@ -220,6 +229,29 @@ mod tests {
         assert_eq!(
             holds(&keys),
             [on("one", one, true), ("two".into(), None, false), odd]
+        );
+    }
+
+    #[test]
+    fn only_a_usual_key_is_moved() {
+        let home = tempfile::tempdir().unwrap();
+        let (mut keys, _) = Keys::load(home.path().join("keys.json"));
+        keys.usual(|key| format!("Shift+{key}"));
+        keys.set("@a/x", "one", Some("Ctrl+K")).unwrap();
+        let commands = ["one", "two", "three"].map(|id| command(id, "Ctrl+K"));
+        let all = keys.list(commands.into_iter()).into_iter();
+        let all: Vec<_> = all
+            .map(|listed| (listed.key, listed.command.key, listed.holds_key))
+            .collect();
+        let moved = || Some("Shift+Ctrl+K".to_owned());
+        let own = Some("Ctrl+K".to_owned());
+        assert_eq!(
+            all,
+            [
+                (own, moved(), true),
+                (moved(), moved(), true),
+                (moved(), moved(), false)
+            ]
         );
     }
 }
