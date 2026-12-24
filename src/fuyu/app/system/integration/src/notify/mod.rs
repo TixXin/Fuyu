@@ -8,6 +8,9 @@ mod watchers;
 #[cfg(windows)]
 mod win;
 
+#[cfg(target_os = "macos")]
+mod mac;
+
 use std::sync::{Arc, Mutex, TryLockError};
 
 use app_system_base::{
@@ -56,6 +59,11 @@ impl Notifications {
     #[cfg(windows)]
     pub fn system(main: MainThread, tracer: Tracer) -> Self {
         Self::new(Some(Arc::new(win::System::new(main))), None, tracer)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn system(main: MainThread, tracer: Tracer) -> Self {
+        Self::new(None, Some(Arc::new(mac::System::new(main))), tracer)
     }
 
     pub fn access(&self) -> Result<Allowed> {
