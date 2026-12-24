@@ -6,9 +6,9 @@ use app_kit::{
     unit,
 };
 use gpui::{
-    Animation, AnimationExt, AnyElement, Context, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Role, ScrollHandle, SharedString, SpringAnimation, StatefulInteractiveElement,
-    Styled, Window, div, prelude::FluentBuilder, px, relative, size,
+    Animation, AnimationExt, AnyElement, App, Context, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, Role, ScrollHandle, SharedString, SpringAnimation,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative, size,
 };
 
 use crate::{
@@ -41,6 +41,7 @@ pub struct Panel<'a> {
     pub pages: Vec<&'a PageEntry>,
     pub active: Option<&'a PageEntry>,
     pub card: Option<Card<'a>>,
+    pub headers: Vec<AnyElement>,
     pub shows_fold: bool,
     pub beside: Option<[&'a PageEntry; 2]>,
     pub hovered: bool,
@@ -51,7 +52,7 @@ pub struct Panel<'a> {
 
 impl Panel<'_> {
     pub fn draw(
-        self,
+        mut self,
         host: &dyn Host,
         theme: &Theme,
         window: &mut Window,
@@ -142,7 +143,7 @@ impl Panel<'_> {
         Some(faded.into_any_element())
     }
 
-    fn header(&self, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
+    fn header(&mut self, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
         let island = cx.entity().downgrade();
         let fold = self.shows_fold.then(|| {
             let island = island.clone();
@@ -152,6 +153,10 @@ impl Panel<'_> {
                     drop(island.update(cx, |island, cx| island.fold(window, cx)));
                 })
         });
+        let asking = island.clone();
+        let ask = move |_: &mut Window, cx: &mut App| {
+            drop(asking.update(cx, |island, cx| island.ask_settings(cx)));
+        };
         div()
             .w_full()
             .h(unit(HEADER))
@@ -172,6 +177,20 @@ impl Panel<'_> {
                     .on_click(
                         cx.listener(|island, _, window, cx| island.header_clicked(window, cx)),
                     ),
+            )
+            .children(self.headers.drain(..).map(|made| {
+                div()
+                    .max_h(unit(HEADER))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .overflow_hidden()
+                    .child(made)
+            }))
+            .child(
+                Button::icon_only("settings", "settings", Word::Settings.text(theme.lang))
+                    .size(Size::S)
+                    .on_press(ask),
             )
             .child(
                 Button::icon_only("tuck", "arrow-up-to-line", Word::Tuck.text(theme.lang))

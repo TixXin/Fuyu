@@ -210,6 +210,7 @@ pub async fn all(folder: &Path, cx: &mut AsyncApp) -> Done<()> {
                         let mut island =
                             Island::new(fake.clone(), IslandSettings::default(), desk, ROOM);
                         island.set_pages(fake.pages(), cx);
+                        island.set_headers(fake.headers(), cx);
                         island.set_trail(fake.trail(false), cx);
                         set(&mut island, &fake, window, cx);
                         island

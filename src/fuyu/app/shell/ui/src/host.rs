@@ -8,7 +8,7 @@ use app_shell_core::{
     },
     bar::{gestures::Gesture, lanes::Side},
 };
-use gpui::{AnyElement, App, Pixels, SharedString, Size, Window};
+use gpui::{AnyElement, App, IntoElement, Pixels, SharedString, Size, Window, div};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Standing {
@@ -27,6 +27,13 @@ pub struct PageEntry {
     pub rank: Option<i32>,
     pub height: Option<f64>,
     pub standing: Standing,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HeaderEntry {
+    pub key: SharedString,
+    pub plugin: SharedString,
+    pub pages: Vec<SharedString>,
 }
 
 #[derive(Clone, Debug)]
@@ -95,6 +102,14 @@ pub trait Host {
     fn banner(&self, plugin: &str, id: &str, window: &mut Window, cx: &mut App) -> AnyElement;
 
     fn told(&self, deed: Deed, cx: &mut App);
+
+    fn settings_wanted(&self, _cx: &mut App) {}
+
+    fn header(&self, _entry: &HeaderEntry, _window: &mut Window, _cx: &mut App) -> AnyElement {
+        div().into_any_element()
+    }
+
+    fn headers_seen(&self, _keys: &[SharedString], _cx: &mut App) {}
 
     fn banner_read(&self, _plugin: &str, _id: &str, _read: bool, _cx: &mut App) {}
 

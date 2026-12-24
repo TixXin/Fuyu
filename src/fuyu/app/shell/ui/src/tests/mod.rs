@@ -9,7 +9,12 @@ mod stage;
 mod timing;
 mod tuck;
 
-use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    path::PathBuf,
+    rc::Rc,
+    time::Duration,
+};
 
 use app_kit::{
     Spec, Theme, Tone,
@@ -33,7 +38,7 @@ use gpui::{
     point, px, size,
 };
 
-use crate::{Deed, Face, Host, Island, Notice, PageEntry, Room, Standing, TrailEntry};
+use crate::{Deed, Face, HeaderEntry, Host, Island, Notice, PageEntry, Room, Standing, TrailEntry};
 
 pub const ROOM: Room = Room {
     width: 1000.0,
@@ -48,6 +53,8 @@ pub struct Told {
     pub read: RefCell<Vec<(String, bool)>>,
     pub keys: RefCell<Vec<Vec<String>>>,
     pub gestures: RefCell<Vec<Gesture>>,
+    pub headers: RefCell<Vec<Vec<SharedString>>>,
+    pub settings: Cell<usize>,
     pub files: RefCell<Vec<(Option<SharedString>, Vec<PathBuf>)>>,
     search: RefCell<Option<Entity<Input>>>,
 }
@@ -83,6 +90,19 @@ impl Host for Told {
         let view = words(format!("view {plugin} {id}"));
         let height = if id == "long" { 1_500.0 } else { 40.0 };
         div().h(px(height)).child(view).into_any_element()
+    }
+
+    fn settings_wanted(&self, _: &mut App) {
+        self.settings.set(self.settings.get() + 1);
+    }
+
+    fn header(&self, entry: &HeaderEntry, _: &mut Window, _: &mut App) -> AnyElement {
+        let view = words(format!("header {}", entry.key));
+        div().w(px(20.0)).h(px(20.0)).child(view).into_any_element()
+    }
+
+    fn headers_seen(&self, keys: &[SharedString], _: &mut App) {
+        self.headers.borrow_mut().push(keys.to_vec());
     }
 
     fn told(&self, deed: Deed, _: &mut App) {

@@ -75,6 +75,7 @@ impl Island {
                 has_more: self.shown.has_more,
                 is_read: self.shown.is_read(),
             }),
+            headers: self.draw_headers(window, cx),
             shows_fold: self.collapse_rules().shows_button(),
             beside: self.beside(),
             hovered: self.session.is_hovering(),

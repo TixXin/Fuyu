@@ -21,7 +21,7 @@ use app_shell_core::{
     },
     bar::lanes::Side,
 };
-use app_shell_ui::{Deed, Host, Notice, PageEntry, Standing, TrailEntry};
+use app_shell_ui::{Deed, HeaderEntry, Host, Notice, PageEntry, Standing, TrailEntry};
 use gpui::{
     AnyElement, App, AppContext, Entity, IntoElement, ParentElement, Pixels, SharedString, Styled,
     Window, div,
@@ -127,6 +127,14 @@ impl Fake {
                     .reading(true),
             )
             .into_any_element()
+    }
+
+    pub fn headers(&self) -> Vec<HeaderEntry> {
+        vec![HeaderEntry {
+            key: "awake/button".into(),
+            plugin: "awake".into(),
+            pages: vec!["issues/main".into()],
+        }]
     }
 
     pub fn pages(&self) -> Vec<PageEntry> {
@@ -380,6 +388,17 @@ impl Host for Fake {
             return self.approval(id);
         }
         Progress::new("level", self.say("音量", "Volume"), Amount::Value(0.62)).into_any_element()
+    }
+
+    fn header(&self, _: &HeaderEntry, _: &mut Window, _: &mut App) -> AnyElement {
+        Button::icon_only("awake", "coffee", self.say("防休眠", "Keep awake"))
+            .size(Size::S)
+            .on_press(|_, _| println!("header pressed"))
+            .into_any_element()
+    }
+
+    fn settings_wanted(&self, _: &mut App) {
+        println!("settings wanted");
     }
 
     fn files_dropped(&self, page: Option<SharedString>, paths: Vec<PathBuf>, _: &mut App) {

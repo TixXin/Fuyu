@@ -2,10 +2,10 @@ use app_shell_core::{
     arbiter::attention::{Cause, DISMISSALS, Refused},
     open::session::OpenedBy,
 };
-use gpui::{TestAppContext, point, px};
+use gpui::{SharedString, TestAppContext, point, px};
 
 use super::{Bench, bench, page};
-use crate::{Deed, Face, PageEntry, Standing};
+use crate::{Deed, Face, HeaderEntry, PageEntry, Standing};
 
 fn opened(cx: &mut TestAppContext) -> Bench<'_> {
     let mut bench = bench(cx);
@@ -161,4 +161,44 @@ fn one_page_alone_has_nothing_beside_it(cx: &mut TestAppContext) {
     assert!(bench.shows("下一页：page b") && bench.shows("上一页：page c"));
     bench.ask(|island, _, cx| island.set_pages(vec![page("a")], cx));
     assert!(!bench.shows("下一页：page a"));
+}
+
+#[gpui::test]
+fn the_settings_button_is_there_with_and_without_pages(cx: &mut TestAppContext) {
+    let mut bench = opened(cx);
+    bench.press("设置");
+    bench.ask(|island, _, cx| island.set_pages(Vec::new(), cx));
+    bench.wait(1_000);
+    bench.press("设置");
+    assert_eq!(bench.host.settings.get(), 2);
+}
+
+#[gpui::test]
+fn a_header_button_shows_only_on_its_pages_and_the_host_hears_which_ones_show(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = bench(cx);
+    let header = |key: &'static str, pages: &[&'static str]| HeaderEntry {
+        key: key.into(),
+        plugin: key.into(),
+        pages: pages.iter().map(|page| (*page).into()).collect(),
+    };
+    let headers = vec![header("all", &[]), header("only", &["b"])];
+    bench.ask(|island, _, cx| island.set_headers(headers, cx));
+    assert!(bench.host.headers.take().is_empty());
+    bench.ask(|island, window, cx| island.open_at(Some("a"), OpenedBy::Click, window, cx));
+    bench.wait(1_000);
+    assert!(bench.shows("header all") && !bench.shows("header only"));
+    bench.ask(|island, window, cx| island.go("b", window, cx));
+    assert!(bench.shows("header all") && bench.shows("header only"));
+    bench.ask(|island, window, cx| island.plugin_stopped("all", window, cx));
+    assert!(!bench.shows("header all") && bench.shows("header only"));
+    bench.ask(|island, window, cx| island.fold(window, cx));
+    let seen = |keys: &[&'static str]| {
+        keys.iter()
+            .map(|key| SharedString::from(*key))
+            .collect::<Vec<_>>()
+    };
+    let heard = [&["all"][..], &["only", "all"], &["only"], &[]].map(seen);
+    assert_eq!(bench.host.headers.take(), heard);
 }

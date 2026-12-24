@@ -2,6 +2,7 @@ mod away;
 mod events;
 mod files;
 mod gestures;
+mod headers;
 mod input;
 mod look;
 mod reading;
@@ -103,6 +104,7 @@ pub struct Island {
     files: files::Files,
     gestures: gestures::Gestures,
     shown: reading::Shown,
+    headers: headers::Headers,
     pub(crate) scroll: ScrollHandle,
 }
 
@@ -156,6 +158,7 @@ impl Island {
             files: files::Files::default(),
             gestures: gestures::Gestures::default(),
             shown: reading::Shown::default(),
+            headers: headers::Headers::default(),
             scroll: ScrollHandle::new(),
         }
     }
@@ -241,6 +244,7 @@ impl Island {
     }
 
     fn report_page(&mut self, cx: &mut App) {
+        self.report_headers(cx);
         let showing = self
             .active
             .clone()

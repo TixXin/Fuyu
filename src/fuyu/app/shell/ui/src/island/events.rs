@@ -452,6 +452,7 @@ impl Island {
         let told = self.desk.plugin_stopped(plugin, now(cx));
         self.hear(told, cx);
         self.trail.retain(|entry| entry.plugin != plugin);
+        self.drop_headers(plugin);
         self.changed(window, cx);
     }
 

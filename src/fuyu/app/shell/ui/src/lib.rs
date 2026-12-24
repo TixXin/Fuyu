@@ -15,7 +15,7 @@ mod words;
 
 pub use app_shell_core::popup::NotBack;
 pub use covers::{CoverScreen, Covers, CoversEvent};
-pub use host::{Deed, Host, Notice, PageEntry, Standing, TrailEntry};
+pub use host::{Deed, HeaderEntry, Host, Notice, PageEntry, Standing, TrailEntry};
 pub use island::{Face, Island, Room, Taker};
 pub use popup::{Popup, PopupDeed, PopupHost, PopupSpec};
 pub use window::{OpenIsland, open};

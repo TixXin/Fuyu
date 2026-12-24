@@ -93,6 +93,7 @@ pub async fn open(lang: Lang, tour: bool, cx: &mut AsyncApp) -> Done<()> {
     *shown.borrow_mut() = Some(island);
     island.update(cx, |island, _, cx| {
         island.set_pages(fake.pages(), cx);
+        island.set_headers(fake.headers(), cx);
         island.set_trail(fake.trail(false), cx);
     })?;
     if tour {
