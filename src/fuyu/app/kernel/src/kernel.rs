@@ -25,6 +25,7 @@ use crate::{
     hunt::{Hunt, Hunting},
     install::{Patience, Snapshot},
     keys::{Keys, Listed, same_key},
+    ledger::{Ledger, Undo},
     limits::Limits,
     lock,
     news::{News, Tells},
@@ -126,6 +127,7 @@ impl Kernel {
         let (roster, loaded) = Roster::load(options.home.join("roster.json"));
         let (keys, keys_loaded) = Keys::load(options.home.join("keys.json"));
         let (hunting, hunt_loaded) = Hunting::load(options.home.join("hunt.json"));
+        let (ledger, ledger_loaded) = Ledger::load(options.home.join("undo.json"));
         let tells = Arc::clone(&options.tells);
         let complains = Arc::clone(&tells);
         let store = Arc::new(Store::new(
@@ -150,6 +152,7 @@ impl Kernel {
             board: Board::default(),
             store,
             trail,
+            ledger,
             records: AtomicBool::new(false),
             hunting: tokio::sync::Mutex::default(),
             systems: Mutex::new(Systems::default()),
@@ -169,6 +172,7 @@ impl Kernel {
             loaded.trouble("the list of plugins"),
             keys_loaded.trouble("the list of shortcuts"),
             hunt_loaded.trouble("the search for a bad plugin"),
+            ledger_loaded.trouble("the list of what is to be put back"),
         ];
         for detail in troubles.into_iter().flatten() {
             shared.trouble(None, detail);
@@ -192,6 +196,7 @@ impl Kernel {
 
     async fn start_all(&self, which: Which) {
         self.0.finish_interrupted().await;
+        self.0.put_back(None, Undo::UntilStopped).await;
         let trash = self.0.trash();
         let staging = self.0.packages().join(".staging");
         let trail = self.0.home.join("trail");
@@ -297,6 +302,7 @@ impl Kernel {
         for unit in units {
             let _ = unit.tx.send(Msg::Quit);
         }
+        self.0.put_back(None, Undo::UntilStopped).await;
         self.0.store.flush().await;
     }
 
@@ -371,6 +377,14 @@ impl Kernel {
         self.0.trail.clone()
     }
 
+    pub fn ledger(&self) -> Ledger {
+        self.0.ledger.clone()
+    }
+
+    pub async fn put_everything_back(&self) {
+        within(&self.0.runtime, self.0.put_back(None, Undo::Everything)).await;
+    }
+
     pub fn traces(&self, plugin: &str) -> Vec<Trace> {
         self.0.trail.of(plugin)
     }
@@ -438,6 +452,7 @@ impl Kernel {
         self.steadily(move |shared| async move {
             let unit = shared.unit(&id).ok_or("Fuyu is closing")?;
             let _one_at_a_time = unit.gate.lock_owned().await;
+            let undo = Undo::after(Some(&why));
             let there = lock(&shared.book).roster.change(|roster| {
                 roster
                     .plugins
@@ -454,6 +469,7 @@ impl Kernel {
                     done,
                 })
                 .await?;
+            shared.put_back(Some(&id), undo).await;
             shared.holder_changed();
             Ok(())
         })

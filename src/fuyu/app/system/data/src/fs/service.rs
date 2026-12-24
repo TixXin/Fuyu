@@ -7,8 +7,8 @@ use app_system_base::{
 };
 use fuyu_system_base::{BoxFuture, Caller, Failure, Out};
 use fuyu_system_data::fs::{
-    At, Changed, Contents, Fs as Contract, KnownDirs, Listing, Put, Read, Remove, Rename, Stat,
-    Status, Watch,
+    At, Changed, Contents, Edit, Fs as Contract, KnownDirs, Listing, Put, Read, Remove, Rename,
+    Stat, Status, Watch,
 };
 
 use super::Fs;
@@ -41,6 +41,14 @@ impl Contract for FsService {
 
     fn write(&self, caller: Caller, request: Put) -> Answer<'_, ()> {
         self.run(&caller, move |fs, who| fs.write(who, request))
+    }
+
+    fn edit(&self, caller: Caller, request: Edit) -> Answer<'_, ()> {
+        self.run(&caller, move |fs, who| fs.edit(who, &request))
+    }
+
+    fn undo(&self, caller: Caller, request: At) -> Answer<'_, bool> {
+        self.run(&caller, move |fs, who| fs.undo(who, &request.path))
     }
 
     fn append(&self, caller: Caller, request: Put) -> Answer<'_, ()> {

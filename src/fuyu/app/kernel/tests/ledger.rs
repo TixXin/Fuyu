@@ -1,0 +1,126 @@
+mod fake;
+
+use std::sync::{Arc, Mutex};
+
+use app_kernel::{Kernel, Which, Why};
+use fake::{World, crash, lock, plain, quiet};
+use fuyu_api::Inbound;
+use serde_json::json;
+
+type Undone = Arc<Mutex<Vec<String>>>;
+
+fn notes(kernel: &Kernel, undone: &Undone) {
+    let undone = Arc::clone(undone);
+    let system = kernel.system(
+        "notes",
+        |_| {},
+        move |ctx| {
+            ctx.undoes(move |plugin, what, how| {
+                if how == "stuck" {
+                    return Err("it is stuck".into());
+                }
+                lock(&undone).push(format!("{plugin} {what}"));
+                Ok(())
+            });
+            Ok(())
+        },
+    );
+    system.unwrap();
+}
+
+fn owe(world: &World, plugin: &str, what: &str, until_off: bool, how: &str) {
+    let ledger = world.kernel.ledger();
+    ledger
+        .owe(plugin, "notes", what, until_off, json!(how))
+        .unwrap();
+}
+
+fn taken(undone: &Undone) -> Vec<String> {
+    std::mem::take(&mut *lock(undone))
+}
+
+async fn started() -> (World, Undone) {
+    let (world, undone) = (World::new(), Undone::default());
+    notes(&world.kernel, &undone);
+    world.fakes.script("quiet", quiet);
+    world.kernel.start(Which::All).await;
+    for id in ["@a/one", "@a/two"] {
+        world.install(id, "quiet", "").await;
+        owe(&world, id, "hooks", true, "");
+        owe(&world, id, "sound", false, "");
+    }
+    (world, undone)
+}
+
+#[tokio::test]
+async fn turning_a_plugin_off_or_removing_it_puts_everything_back() {
+    let (world, undone) = started().await;
+    world.kernel.turn_off("@a/one", Why::User).await.unwrap();
+    assert_eq!(taken(&undone), ["@a/one sound", "@a/one hooks"]);
+    assert_eq!(world.kernel.ledger().owed("@a/one", "notes", "hooks"), None);
+    world.kernel.uninstall("@a/two", true).await.unwrap();
+    let mut both = taken(&undone);
+    both.sort();
+    assert_eq!(both, ["@a/two hooks", "@a/two sound"]);
+}
+
+#[tokio::test]
+async fn a_pause_puts_back_only_what_was_for_a_moment() {
+    let (world, undone) = started().await;
+    world.kernel.turn_off("@a/one", Why::Paused).await.unwrap();
+    assert_eq!(taken(&undone), ["@a/one sound"]);
+    assert!(
+        world
+            .kernel
+            .ledger()
+            .owed("@a/one", "notes", "hooks")
+            .is_some()
+    );
+    world.kernel.close().await;
+    assert_eq!(taken(&undone), ["@a/two sound"]);
+    world.kernel.put_everything_back().await;
+    assert_eq!(taken(&undone), ["@a/two hooks", "@a/one hooks"]);
+}
+
+#[tokio::test]
+async fn a_plugin_that_keeps_crashing_loses_only_what_was_for_a_moment() {
+    let (world, undone) = started().await;
+    world.fakes.script("bad", || {
+        plain(&[], |message, _| match message {
+            Inbound::Start(_) => crash(),
+            _ => Ok(()),
+        })
+    });
+    owe(&world, "@a/bad", "hooks", true, "");
+    owe(&world, "@a/bad", "sound", false, "");
+    let folder = world.package("@a/bad", "1.0.0", "bad", "");
+    let _ = world
+        .kernel
+        .install(folder, false, app_kernel::Patience::User)
+        .await;
+    world
+        .until(|_| lock(&undone).iter().any(|one| one == "@a/bad sound"))
+        .await;
+    assert!(!taken(&undone).contains(&"@a/bad hooks".to_owned()));
+}
+
+#[tokio::test]
+async fn what_could_not_be_put_back_is_tried_again_at_the_next_start() {
+    let (world, undone) = started().await;
+    owe(&world, "@a/one", "more", true, "stuck");
+    world.kernel.turn_off("@a/one", Why::User).await.unwrap();
+    assert!(world.trouble("it is stuck"));
+    assert_eq!(taken(&undone), ["@a/one sound", "@a/one hooks"]);
+    let ledger = world.kernel.ledger();
+    assert!(ledger.owed("@a/one", "notes", "more").is_some());
+    let file = std::fs::read_to_string(world.inside("undo.json")).unwrap();
+    std::fs::write(world.inside("undo.json"), file.replace("stuck", "free")).unwrap();
+    let world = World::at(
+        Arc::clone(&world.home),
+        Arc::clone(&world.fakes),
+        fake::quick(),
+    );
+    notes(&world.kernel, &undone);
+    world.kernel.start(Which::Nothing).await;
+    assert_eq!(taken(&undone), ["@a/one more", "@a/two sound"]);
+}

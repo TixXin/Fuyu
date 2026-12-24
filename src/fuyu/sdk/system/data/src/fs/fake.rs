@@ -7,8 +7,9 @@ use fuyu_api::{BoxFuture, Caller, Failure};
 use fuyu_system_base::{Bytes, Content, Error};
 
 use super::{
-    At, Contents, Entry, Fs, Kind, KnownDirs, Listing, Put, Read, Remove, Rename, Stat, State,
-    Status,
+    At, Contents, Edit, Entry, Fs, Kind, KnownDirs, Listing, Put, Read, Remove, Rename, Stat,
+    State, Status,
+    owed::{After, Owed},
 };
 
 #[derive(Default)]
@@ -16,6 +17,7 @@ struct Held {
     files: BTreeMap<String, Vec<u8>>,
     dirs: BTreeSet<String>,
     trashed: Vec<String>,
+    owed: BTreeMap<(String, String), Owed>,
     known: KnownDirs,
 }
 
@@ -49,6 +51,16 @@ impl FakeFs {
         self.lock().known = known;
     }
 
+    /// Undo every edit of a plugin, as Fuyu does when the user turns it off.
+    pub fn turned_off(&self, plugin: &str) -> Result<(), Failure> {
+        let mut held = self.lock();
+        let owed: Vec<_> = held.owed.keys().cloned().collect();
+        for (owner, path) in owed.into_iter().filter(|(owner, _)| owner == plugin) {
+            held.undo(owner, path)?;
+        }
+        Ok(())
+    }
+
     fn lock(&self) -> MutexGuard<'_, Held> {
         self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -66,6 +78,10 @@ fn full(caller: &Caller, path: &str) -> String {
     } else {
         format!("{}/{path}", own(caller))
     }
+}
+
+fn broken(path: &str, error: &fuyu_libs_edits::Broken) -> Failure {
+    Error::invalid(format!("{path}: {error}")).into()
 }
 
 fn missing(path: &str) -> Failure {
@@ -94,6 +110,35 @@ impl Held {
         all.filter(|key| *key == path || key.starts_with(&below))
             .cloned()
             .collect()
+    }
+
+    fn text(&self, path: &str) -> Result<Option<String>, Failure> {
+        let text = self.files.get(path).cloned().map(String::from_utf8);
+        let text = text.transpose();
+        text.map_err(|_| Error::invalid(format!("{path} is not UTF-8")).into())
+    }
+
+    fn undo(&mut self, owner: String, path: String) -> Result<bool, Failure> {
+        let Some(owed) = self.owed.get(&(owner.clone(), path.clone())) else {
+            return Ok(false);
+        };
+        if let Some(now) = self.text(&path)? {
+            match owed.undo(&now).map_err(|error| broken(&path, &error))? {
+                After::Leave => {}
+                After::Write(text) => drop(self.files.insert(path.clone(), text.into_bytes())),
+                After::Remove { folder } => {
+                    self.files.remove(&path);
+                    let above = path.rsplit_once('/').map(|(above, _)| above);
+                    if let Some(above) =
+                        above.filter(|above| folder && self.under(above) == [*above])
+                    {
+                        self.dirs.remove(above);
+                    }
+                }
+            }
+        }
+        self.owed.remove(&(owner, path));
+        Ok(true)
     }
 
     fn take(&mut self, path: &str) {
@@ -133,6 +178,33 @@ impl Fs for FakeFs {
             let content = bytes(request.content)?;
             self.lock().files.insert(path, content);
             Ok(())
+        })
+    }
+
+    fn edit(&self, caller: Caller, request: Edit) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let path = full(&caller, &request.path);
+            let owner = caller.plugin().unwrap_or("").to_owned();
+            let mut held = self.lock();
+            let now = held.text(&path)?;
+            let above = path.rsplit_once('/').map_or("", |(above, _)| above);
+            let made = !held.is_dir(above);
+            let key = (owner, path.clone());
+            let earlier = held.owed.get(&key).cloned();
+            let owed = Owed::after(earlier, now.as_deref(), made, &request);
+            held.owed
+                .insert(key, owed.map_err(|error| broken(&path, &error))?);
+            held.dirs.insert(above.to_owned());
+            held.files.insert(path, request.content.into_bytes());
+            Ok(())
+        })
+    }
+
+    fn undo(&self, caller: Caller, request: At) -> Answer<'_, bool> {
+        Box::pin(async move {
+            let path = full(&caller, &request.path);
+            let owner = caller.plugin().unwrap_or("").to_owned();
+            self.lock().undo(owner, path)
         })
     }
 

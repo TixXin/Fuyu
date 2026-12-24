@@ -596,6 +596,29 @@ fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
 
 系统服务给你的完整路径要用 `std::fs` 打开时，先过一遍 `fuyu_plugin::file_path(&path)`。
 
+### 改别的程序的配置
+
+往别人的配置文件里写东西（AI 工具的钩子、MCP 服务），不要用 `std::fs`，用 `fs/v1` 的 `edit`，写的时候把怎么撤一起交上：
+
+```rust
+let content = fuyu_libs_edits::json::add(&now, &["hooks", "Stop"], &entry)?;
+fs.edit(caller, Edit {
+    path,
+    content,
+    undo: vec![Step::CutItems { under: vec!["hooks".into()], words: program.clone() }],
+    lasts: Lasts::UntilOff,
+}).await?;
+```
+
+- 用户停用、卸载你的插件时，浮屿照着撤，**不用你在跑**。再打开时要不要重新写，由你自己决定，所以记住「用户要过」这件事。
+- 撤的四种写法：`CutBlock` 删掉两行标记之间的，`CutItems` 删掉列表里提到某个词的那几项，`PutKey` 把一个键改回原来的值，`PutItem` 把换掉的那一项放回去。`words` 要写只有你自己才有的，例如程序的完整路径。
+- 撤的是那时候的文件，用户中途改的会留下。撤完和原来一样，就一个字节不差地还回去；文件本来没有，就删掉。
+- 照你写的撤不干净、文件读不懂、是个链接，`edit` 都直接报错，什么都不写。
+- 用户在你的页面上点「移除」时，调 `undo`，不用自己写一遍撤的代码。
+- 只改一会儿的用 `Lasts::UntilStopped`：插件一停、浮屿一退就撤。
+- 测试里 `FakeFs` 照同样的规则撤，`turned_off("插件")` 就是停用。
+- 保住注释和排版的算法在 `fuyu-libs-edits`：`json` 认带注释的 JSON，`block` 管 TOML、YAML 这类用标记行圈起来的一段。
+
 ### 设置
 
 写在清单里，浮屿据此画设置页，插件只读：
@@ -1167,6 +1190,5 @@ fake.expire(&page, "delete-a");
 - 右键点一块（不是列表行）弹菜单。
 - 设置页上改密码、颜色、文件、文件夹、快捷键、时间、日期；要让用户给令牌，只能自己在页上放输入框、存进状态。
 - 插件改设置。
-- 剪贴板（`clipboard/v1`）、文件和文件夹（`fs/v1`）、系统钥匙串（`secrets/v1`）、大块数据（`blob/v1`）：开发包里有契约，主程序还没提供，调了是 `not-ready`。插件自己数据目录里的文件用 `std::fs`。
 - 通知、运行程序、选文件这些系统服务。
 - 插件之间互相调用的公开契约。

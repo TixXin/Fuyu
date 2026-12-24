@@ -10,7 +10,9 @@ use serde_json::value::RawValue;
 use tokio::sync::oneshot;
 
 use crate::{
-    files, lock,
+    files,
+    ledger::Undo,
+    lock,
     news::News,
     package::Package,
     roster::Entry,
@@ -603,6 +605,7 @@ impl Shared {
         }
         self.ask_unit(id, |done| Msg::Off { why: None, done })
             .await?;
+        self.put_back(Some(id), Undo::Everything).await;
         {
             let mut book = lock(&self.book);
             let written = book.roster.change(|roster| {

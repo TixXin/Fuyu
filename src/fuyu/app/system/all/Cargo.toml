@@ -28,6 +28,7 @@ fuyu-system-machine.workspace = true
 fuyu-system-net.workspace = true
 fuyu-system-relay.workspace = true
 fuyu-system-sound.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true

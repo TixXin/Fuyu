@@ -6,6 +6,7 @@ use tokio::time::{Duration, Instant};
 
 use super::{After, Ears, Msg, Phase, Queued, Status, Told, Unit, Waiting, not_ready};
 use crate::{
+    ledger::Undo,
     lock,
     news::News,
     package::Package,
@@ -449,6 +450,8 @@ impl Unit {
         for trouble in failed {
             self.shared.trouble(Some(&self.id), trouble);
         }
+        let undo = Undo::after(why.as_ref());
+        self.shared.put_back_soon(&self.id, undo);
         self.show(Status::Off { why });
     }
 

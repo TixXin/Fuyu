@@ -1,0 +1,109 @@
+use std::{fs, io::Write, path::Path};
+
+use app_system_base::{
+    Error, Result,
+    path::{from_slash, to_slash},
+    place, replace,
+    trace::Touch,
+};
+use fuyu_system_data::fs::{
+    Edit, Lasts,
+    owed::{After, Owed},
+};
+use serde_json::Value;
+
+use super::Fs;
+
+const MAX_TEXT: u64 = 16 << 20;
+
+fn broken(path: &Path, error: impl std::fmt::Display) -> Error {
+    Error::invalid(format!("{}: {error}", path.display()))
+}
+
+fn text_of(path: &Path) -> Result<Option<String>> {
+    replace::refuse_link(path)?;
+    let size = match fs::metadata(path) {
+        Ok(found) => found.len(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(place::failed(path, &error)),
+    };
+    if size > MAX_TEXT {
+        return Err(broken(path, "it is too big to edit"));
+    }
+    let bytes =
+        replace::retrying(|| fs::read(path)).map_err(|error| place::failed(path, &error))?;
+    let text = String::from_utf8(bytes).map_err(|_| broken(path, "it is not UTF-8"))?;
+    Ok(Some(text))
+}
+
+fn write(path: &Path, text: &str) -> Result<()> {
+    replace::whole(path, false, |file| file.write_all(text.as_bytes()))
+        .map_err(|error| place::failed(path, &error))
+}
+
+impl Fs {
+    pub fn edit(&self, owner: &str, request: &Edit) -> Result<()> {
+        let path = self.writable(owner, &request.path)?.path;
+        let _one_at_a_time = self.editing();
+        let now = text_of(&path)?;
+        let above = path.parent().filter(|above| !above.is_dir());
+        let what = to_slash(&path);
+        let ledger = &self.inner.ledger;
+        let earlier = ledger.owed(owner, &what);
+        let known = match &earlier {
+            Some(how) => {
+                serde_json::from_value(how.clone()).map_err(|error| broken(&path, error))?
+            }
+            None => None,
+        };
+        let owed = Owed::after(known, now.as_deref(), above.is_some(), request)
+            .map_err(|error| broken(&path, error))?;
+        let until_off = owed.lasts() == Lasts::UntilOff;
+        let how = serde_json::to_value(&owed).map_err(|error| broken(&path, error))?;
+        ledger.owe(owner, &what, until_off, how)?;
+        let made = above.map_or(Ok(()), fs::create_dir_all);
+        let written = made
+            .map_err(|error| place::failed(&path, &error))
+            .and_then(|()| write(&path, &request.content));
+        if written.is_err() {
+            match earlier {
+                Some(how) => ledger.owe(owner, &what, until_off, how)?,
+                None => ledger.settle(owner, &what)?,
+            }
+        }
+        written
+    }
+
+    pub fn undo(&self, owner: &str, path: &str) -> Result<bool> {
+        let places = &self.inner.places;
+        let what = to_slash(&places.reach(owner, path, Touch::Write)?.path);
+        let Some(how) = self.inner.ledger.owed(owner, &what) else {
+            return Ok(false);
+        };
+        self.put_back(&what, &how)?;
+        self.inner.ledger.settle(owner, &what)?;
+        Ok(true)
+    }
+
+    pub fn put_back(&self, what: &str, how: &Value) -> Result<()> {
+        let path = from_slash(what);
+        let owed: Owed =
+            serde_json::from_value(how.clone()).map_err(|error| broken(&path, error))?;
+        let _one_at_a_time = self.editing();
+        let Some(now) = text_of(&path)? else {
+            return Ok(());
+        };
+        match owed.undo(&now).map_err(|error| broken(&path, error))? {
+            After::Leave => Ok(()),
+            After::Write(text) => write(&path, &text),
+            After::Remove { folder } => {
+                replace::retrying(|| fs::remove_file(&path))
+                    .map_err(|error| place::failed(&path, &error))?;
+                if let Some(above) = path.parent().filter(|_| folder) {
+                    let _ = fs::remove_dir(above);
+                }
+                Ok(())
+            }
+        }
+    }
+}

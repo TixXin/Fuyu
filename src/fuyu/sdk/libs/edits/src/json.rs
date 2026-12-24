@@ -74,7 +74,11 @@ impl Text {
     }
 
     fn write(self) -> String {
-        let mark = if self.marked { MARK.to_string() } else { String::new() };
+        let mark = if self.marked {
+            MARK.to_string()
+        } else {
+            String::new()
+        };
         format!("{mark}{}", self.root)
     }
 }
@@ -176,14 +180,22 @@ enum Left {
 
 fn says(node: &CstNode, words: &str) -> bool {
     let said = |node: &CstNode| {
-        let text = node.as_string_lit().and_then(|text| text.decoded_value().ok());
+        let text = node
+            .as_string_lit()
+            .and_then(|text| text.decoded_value().ok());
         text.is_some_and(|text| text.contains(words))
     };
-    said(node) || node.as_array().is_some_and(|list| list.elements().iter().any(said))
+    said(node)
+        || node
+            .as_array()
+            .is_some_and(|list| list.elements().iter().any(said))
 }
 
 fn is_named(object: &CstObject, words: &str) -> bool {
-    let mut values = object.properties().into_iter().filter_map(|prop| prop.value());
+    let mut values = object
+        .properties()
+        .into_iter()
+        .filter_map(|prop| prop.value());
     values.any(|value| says(&value, words))
 }
 
@@ -201,7 +213,9 @@ fn cut_list(list: &CstArray, words: &str) -> Left {
     let mut left = Left::Untouched;
     for item in list.elements() {
         let object = item.as_object();
-        let gone = object.as_ref().is_some_and(|object| is_named(object, words))
+        let gone = object
+            .as_ref()
+            .is_some_and(|object| is_named(object, words))
             || match cut_node(&item, words) {
                 Left::Untouched => continue,
                 Left::Nothing => true,
@@ -219,7 +233,10 @@ fn cut_list(list: &CstArray, words: &str) -> Left {
 }
 
 fn only_labels(object: &CstObject) -> bool {
-    let mut values = object.properties().into_iter().filter_map(|prop| prop.value());
+    let mut values = object
+        .properties()
+        .into_iter()
+        .filter_map(|prop| prop.value());
     values.all(|value| value.as_array().is_none() && value.as_object().is_none())
 }
 

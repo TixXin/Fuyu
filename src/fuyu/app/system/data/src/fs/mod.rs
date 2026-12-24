@@ -1,3 +1,4 @@
+mod edit;
 mod service;
 mod stat;
 mod watch;
@@ -27,6 +28,7 @@ use std::{
 use app_system_base::{
     Error, Result,
     blob::Blobs,
+    ledger::Ledger,
     path::to_slash,
     place::{self, Place, Places},
     replace,
@@ -54,6 +56,8 @@ impl Bin for SystemBin {
 struct Inner {
     places: Places,
     blobs: Blobs,
+    ledger: Arc<dyn Ledger>,
+    editing: Mutex<()>,
     bin: Arc<dyn Bin>,
     disks: stat::Disks,
     stat_wait: Duration,
@@ -67,18 +71,22 @@ pub struct Fs {
 }
 
 impl Fs {
-    pub fn new(places: Places, blobs: Blobs) -> Self {
-        Self::with_bin(places, blobs, Arc::new(SystemBin))
+    pub fn new(places: Places, blobs: Blobs, ledger: Arc<dyn Ledger>) -> Self {
+        Self::build(places, blobs, ledger, Arc::new(SystemBin), stat::WAIT)
     }
 
-    pub fn with_bin(places: Places, blobs: Blobs, bin: Arc<dyn Bin>) -> Self {
-        Self::build(places, blobs, bin, stat::WAIT)
-    }
-
-    fn build(places: Places, blobs: Blobs, bin: Arc<dyn Bin>, stat_wait: Duration) -> Self {
+    fn build(
+        places: Places,
+        blobs: Blobs,
+        ledger: Arc<dyn Ledger>,
+        bin: Arc<dyn Bin>,
+        stat_wait: Duration,
+    ) -> Self {
         let inner = Inner {
             places,
             blobs,
+            ledger,
+            editing: Mutex::new(()),
             bin,
             disks: stat::Disks::default(),
             stat_wait,
@@ -273,6 +281,11 @@ impl Fs {
             Content::Bytes(bytes) => Box::new(io::Cursor::new(bytes.0)),
             Content::Blob(id) => self.inner.blobs.reader(owner, id)?,
         })
+    }
+
+    fn editing(&self) -> MutexGuard<'_, ()> {
+        let editing = &self.inner.editing;
+        editing.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn watches(&self) -> MutexGuard<'_, HashMap<u64, watch::Watching>> {

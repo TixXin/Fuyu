@@ -9,6 +9,7 @@ use app_system_base::{
     Code,
     blob::Blobs,
     flow::{Heard, begin},
+    ledger::InMemory,
     place::Places,
     test_dir::TestDir,
     trace::silent,
@@ -23,7 +24,7 @@ fn files(dir: &TestDir) -> Fs {
     let places = Places::new(Arc::new(move |plugin: &str| data.join(plugin)), silent());
     let blobs = Blobs::new(dir.join("spill"), places.clone());
     fs::create_dir_all(dir.join("data").join("a")).unwrap();
-    Fs::new(places, blobs)
+    Fs::new(places, blobs, Arc::new(InMemory::default()))
 }
 
 fn until(mut done: impl FnMut() -> bool) {

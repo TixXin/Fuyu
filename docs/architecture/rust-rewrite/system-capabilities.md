@@ -98,11 +98,11 @@ last_reviewed: 2026-12-23
 
 **4. `fs` 文件**
 
-- 第 1 批：`read`、`write`（先写临时文件再换名，可以附还原单）、`append`、`list`、`stat`、`create_dir`、`move`、`remove`、`trash`（放进回收站）、`known_dirs`。订阅：`watch`
+- 第 1 批：`read`、`write`（先写临时文件再换名）、`edit`（改别人的文件，附还原单）、`undo`（自己先撤）、`append`、`list`、`stat`、`create_dir`、`move`、`remove`、`trash`（放进回收站）、`known_dirs`。订阅：`watch`
 - 以后：`open`（按位置读写）、`copy`（报进度）、`free_space`、`find`（分段，按名字找，能取消）；大文件的 `move`、`remove` 报进度
 - **删自己文件夹以外的东西，默认进回收站。** `remove` 碰到这种路径就当 `trash` 做，要彻底删得在参数里写明。防的是写坏的插件，不是防人。没有回收站的盘（多数网络盘）回 `unsupported`，由插件去问用户
 - **`watch` 要说出哪个文件变了**，合并通知。系统漏报时主程序自己补列一遍，插件不列目录、不看时间
-- **改别人的配置**：保住注释、加标记块的算法是 `sdk/libs` 里的一个库，小文件插件自己算得动。写的时候把「怎么撤」一起交给 `write`，主程序写文件和记还原单一步做完。遇到软链接拒绝
+- **改别人的配置**：保住注释、加标记块的算法是 `sdk/libs` 里的一个库，小文件插件自己算得动。写的时候把「怎么撤」一起交给 `edit`，主程序写文件和记还原单一步做完。遇到软链接拒绝
 - **`stat` 一次一批**，每个盘最多等 300 毫秒，回「在、没了、连不上」三种，也说这个文件别人能不能改。照 `K/file_shelf/availability.rs` 搬
 - 现有：写文件 186 行、磁盘和目录 112 行照搬。`tree_watch` 200 行重写：现在只说「变了」，不说是哪个；Mac 上改内容还不报。回收站旧代码里没有，新写。在 `B/{fs_write,private_files}.rs`、`P/{win32,macos}/tree_watch.rs`、`P/macos/volume.rs`、`P/win32/{disk_space,drive,known_folder}.rs`
 - 接口：Win `ReadDirectoryChangesW`（新）、`IFileOperation`（新）；Mac FSEvents、`NSFileManager`；`find` 用 Mac 的 Spotlight、Win 的 Everything

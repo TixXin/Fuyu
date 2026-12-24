@@ -77,6 +77,18 @@ kernel.system("data", move |plugin| owned.release(plugin), |ctx| {
 
 插件碰到这几样时，能力要记一笔，**只记不拦**：`kernel.trail().note(插件, Did::…, 名字)`。`OtherSecret` 是读了别人的密钥，`Program` 是起了程序，`Clipboard` 是借用剪贴板、读了标着「别记」的内容，`OutsideRead`、`OutsideWrite`、`OutsideDelete` 是读、写、删了自己文件夹以外的文件（`Did::outside("read 路径")` 分得出是哪种），`Domain` 是连了哪个域名，`Approval` 是接了哪家的审批、替用户答了什么（`take`、`allow`、`deny`，被挡的是 `take-refused`、`allow-refused`）。只写名字，不写内容和密钥的值。插件自己用 `std::fs` 开的文件由插件进程报上来，不用能力管。
 
+## 还原单
+
+插件改了别人的东西，能力当场记一张单：`kernel.ledger().owe(插件, 能力名, 改了什么, 长期, 怎么撤)`；登记能力时用 `ctx.undoes(|插件, 改了什么, 怎么撤| …)` 说怎么照单撤。内核在这些时候叫它，**插件不用在跑**：
+
+| 什么时候 | 撤哪些 |
+|---|---|
+| 用户停用、插件被撤销、卸载（留不留数据都一样） | 全部 |
+| 出错被关、安全模式和二分排查停掉、浮屿退出和下次启动 | 只撤临时的（`长期` 是假） |
+| `put_everything_back()`，给卸载浮屿用，不用先 `start` | 所有插件的全部 |
+
+换新版、崩了重开、闲着收起来都不撤。撤成功才划掉；撤不成记一条 `Trouble`，单子留着，下次启动再试。后记的先撤。`fs/v1` 的 `edit` 已经接上，别的能力（注册表、藏系统音量条）各自还有自己的记录。
+
 ## 不设权限
 
 插件什么都能碰：文件、联网、起程序、别的程序的数据库，不拦也不弹框，只有上面那本流水。所以能力里不要因为「没声明」「没授权」拒绝。拒绝只留给防出错的：
@@ -136,6 +148,7 @@ kernel.system("data", move |plugin| owned.release(plugin), |ctx| {
 |---|---|
 | `roster.json`、`roster.last.json` | 装了哪些、开没开、谁来答哪个服务；后一个是上一份好的 |
 | `keys.json` | 用户改过的快捷键，抢键时选了谁。读写规矩和 `roster.json` 一样 |
+| `undo.json` | 还原单。里面有被改的文件原来的内容（256 KB 以内的），可能带用户的密钥，不要发出去 |
 | `hunt.json` | 二分排查做到哪了 |
 | `packages/<插件>/<版本>-<随机>/` | 解开的插件包 |
 | `data/<插件>/` | 插件自己的数据目录 |

@@ -9,6 +9,7 @@ use fuyu_api::{
     BoxFuture, Caller, Contract, Failure, Out, Parts, Signal, SignalKind, Wire, decode,
 };
 use serde::{Serialize, de::DeserializeOwned};
+use serde_json::Value;
 
 use crate::{
     ahead::{Held, Listener},
@@ -22,6 +23,7 @@ type Source = Arc<
 >;
 type PerPlugin = Box<dyn Fn(&str) + Send + Sync>;
 type Forget = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
+type Undoes = Arc<dyn Fn(&str, &str, &Value) -> Result<(), String> + Send + Sync>;
 
 #[derive(Clone)]
 pub(crate) struct Sourced {
@@ -37,6 +39,7 @@ struct Module {
     release: Option<PerPlugin>,
     close_files: Vec<PerPlugin>,
     forget: Vec<Forget>,
+    undoes: Option<Undoes>,
 }
 
 #[derive(Default)]
@@ -62,6 +65,7 @@ impl Systems {
             release: Some(release),
             close_files: ctx.close_files,
             forget: ctx.forget,
+            undoes: ctx.undoes,
         };
         Ok(Self {
             wires: ctx.wires,
@@ -103,6 +107,11 @@ impl Systems {
         all.collect()
     }
 
+    pub fn undoes(&self, name: &str) -> Option<Undoes> {
+        let module = self.modules.iter().find(|module| module.name == name)?;
+        module.undoes.clone()
+    }
+
     fn each(&self, run: impl Fn(&Module)) -> Vec<String> {
         let failed = self.modules.iter().rev().filter_map(|module| {
             let panic = catch_unwind(AssertUnwindSafe(|| run(module))).err()?;
@@ -128,6 +137,7 @@ pub struct Ctx {
     listeners: HashMap<&'static str, Listener>,
     close_files: Vec<PerPlugin>,
     forget: Vec<Forget>,
+    undoes: Option<Undoes>,
 }
 
 impl Ctx {
@@ -155,6 +165,13 @@ impl Ctx {
 
     pub fn forget(&mut self, forget: impl Fn(&str) -> Result<(), String> + Send + Sync + 'static) {
         self.forget.push(Arc::new(forget));
+    }
+
+    pub fn undoes(
+        &mut self,
+        undoes: impl Fn(&str, &str, &Value) -> Result<(), String> + Send + Sync + 'static,
+    ) {
+        self.undoes = Some(Arc::new(undoes));
     }
 }
 

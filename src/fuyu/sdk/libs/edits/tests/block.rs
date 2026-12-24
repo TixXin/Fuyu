@@ -24,7 +24,11 @@ fn a_block_is_replaced_where_it_is() {
 
 #[test]
 fn half_a_block_is_left_alone() {
-    for text in ["# BEGIN fuyu\nx\n", "x\n# END fuyu\n", "# BEGIN fuyu\n# BEGIN fuyu\n# END fuyu\n"] {
+    for text in [
+        "# BEGIN fuyu\nx\n",
+        "x\n# END fuyu\n",
+        "# BEGIN fuyu\n# BEGIN fuyu\n# END fuyu\n",
+    ] {
         assert!(cut(text, BEGIN, END).is_err() && put(text, BEGIN, END, "y").is_err());
     }
     assert_eq!(cut("nothing\n", BEGIN, END).unwrap(), "nothing\n");

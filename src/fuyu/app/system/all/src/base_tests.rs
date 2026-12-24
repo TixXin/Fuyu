@@ -7,16 +7,21 @@ use std::{
 use app_kernel::{Did, Hears, Kernel, Launch, Launching, Limits, Options, Runner};
 use app_system_base::{
     Code,
+    blob::Blobs,
     path::to_slash,
+    place::{DataDir, Places},
     test_dir::TestDir,
     timer::DueSink,
-    trace::{What, record},
+    trace::{What, record, silent},
 };
 use fuyu_system_base::{
     Caller,
     timer::{After, Due, Notice, TimerV1},
 };
-use fuyu_system_data::db::{DbV1, Open};
+use fuyu_system_data::{
+    db::{DbV1, Open},
+    fs::{Edit, FsV1, Step},
+};
 use fuyu_system_net::net::{NetV1, Request};
 
 use super::*;
@@ -170,4 +175,48 @@ fn large_data_files_secrets_and_clipboard_register_once() {
     };
     register().expect("registered");
     assert!(register().is_err());
+}
+
+#[test]
+fn an_edited_file_is_put_back_without_the_plugin() {
+    let dir = TestDir::new("system-all-undo");
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_time()
+        .build()
+        .expect("a runtime");
+    let root = dir.path().join("data");
+    let start = || {
+        let root = root.clone();
+        let data_dir: DataDir = Arc::new(move |plugin: &str| root.join(plugin));
+        let kernel = kernel(&dir, &runtime);
+        let blobs = Blobs::new(
+            dir.path().join("spill"),
+            Places::new(data_dir.clone(), silent()),
+        );
+        fs(&kernel, data_dir, blobs).expect("registered");
+        kernel
+    };
+    let file = dir.path().join("settings.json");
+    let before = "{ \"mine\": 1 } // yes\n";
+    std::fs::write(&file, before).expect("written");
+    let edit = Edit {
+        path: to_slash(&file),
+        content: "{ \"mine\": 1, \"hooks\": [{ \"run\": \"/h/fuyu x\" }] } // yes\n".into(),
+        undo: vec![Step::CutItems {
+            under: vec!["hooks".into()],
+            words: "/h/fuyu".into(),
+        }],
+        ..Edit::default()
+    };
+    let kernel = start();
+    let files = kernel.service::<FsV1>();
+    let caller = Caller::of(&Arc::from("@a/b"));
+    runtime.block_on(files.edit(caller, edit)).expect("edited");
+    let now = || std::fs::read_to_string(&file).expect("read");
+    runtime.block_on(kernel.close());
+    assert!(now().contains("/h/fuyu"), "quitting leaves it");
+    drop((files, kernel));
+    runtime.block_on(start().put_everything_back());
+    assert_eq!(now().replace(' ', ""), before.replace(' ', ""));
 }

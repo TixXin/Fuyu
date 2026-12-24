@@ -4,9 +4,11 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use app_system_base::{Code, files, oneshot::wait, test_dir::TestDir, trace::Trace};
+use app_system_base::{
+    Code, files, ledger::InMemory, oneshot::wait, test_dir::TestDir, trace::Trace,
+};
 use fuyu_system_base::Caller;
-use fuyu_system_data::fs::{At, Fs as Contract, Stat, State};
+use fuyu_system_data::fs::{At, Edit, Fs as Contract, Lasts, Stat, State, Step};
 
 use super::*;
 
@@ -34,6 +36,7 @@ struct Setup {
     fs: Fs,
     bin: Arc<FakeBin>,
     seen: Arc<Mutex<Vec<String>>>,
+    owed: Arc<InMemory>,
 }
 
 impl Setup {
@@ -52,10 +55,18 @@ impl Setup {
             got: Mutex::default(),
             none: Mutex::default(),
         });
-        let fs = Fs::build(places, blobs, bin.clone(), Duration::from_secs(10));
+        let owed = Arc::new(InMemory::default());
+        let wait = Duration::from_secs(10);
+        let fs = Fs::build(places, blobs, owed.clone(), bin.clone(), wait);
         fs::create_dir_all(dir.join("data").join("a")).unwrap();
         fs::create_dir_all(dir.join("out")).unwrap();
-        Self { dir, fs, bin, seen }
+        Self {
+            dir,
+            fs,
+            bin,
+            seen,
+            owed,
+        }
     }
 
     fn own(&self, name: &str) -> PathBuf {
@@ -462,4 +473,71 @@ fn plugins_call_it_through_the_contract() {
     assert!(wait(service.known_dirs(me(), ())).unwrap().home.is_some());
     let refused = wait(service.read(me(), range("d/g"))).unwrap_err();
     assert_eq!(refused.code, "not-found");
+}
+
+fn hooked(path: &str, content: &str) -> Edit {
+    Edit {
+        path: path.into(),
+        content: content.into(),
+        undo: vec![Step::CutItems {
+            under: vec!["hooks".into()],
+            words: "/h/fuyu".into(),
+        }],
+        lasts: Lasts::UntilOff,
+    }
+}
+
+const OURS: &str = r#"{"a":1,"hooks":{"Stop":[{"command":"/h/fuyu stop"}]}}"#;
+
+#[test]
+fn an_edit_is_owed_until_it_is_undone() {
+    let setup = Setup::new("fs-edit");
+    let fs = &setup.fs;
+    let (path, written) = setup.outside("settings.json");
+    std::fs::write(&path, "{ \"a\": 1 }\r\n").unwrap();
+    fs.edit("a", &hooked(&written, OURS)).unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), OURS);
+    let rows = setup.owed.rows();
+    assert_eq!((rows.len(), &*rows[0].0, rows[0].2), (1, "a", true));
+    fs.edit("a", &hooked(&written, OURS)).unwrap();
+    assert_eq!(setup.owed.rows().len(), 1);
+    assert!(!fs.undo("b", &written).unwrap(), "that is not b's edit");
+    assert!(fs.undo("a", &written).unwrap());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ \"a\": 1 }\r\n");
+    assert!(setup.owed.rows().is_empty() && !fs.undo("a", &written).unwrap());
+}
+
+#[test]
+fn a_file_and_folder_made_for_an_edit_go_away_with_it() {
+    let setup = Setup::new("fs-edit-made");
+    let fs = &setup.fs;
+    let (path, written) = setup.outside("tool/settings.json");
+    let bare = OURS.replace("\"a\":1,", "");
+    fs.edit("a", &hooked(&written, &bare)).unwrap();
+    let row = setup.owed.rows().remove(0);
+    fs.put_back(&row.1, &row.3).unwrap();
+    assert!(!path.parent().unwrap().exists());
+    fs.put_back(&row.1, &row.3).unwrap();
+    fs.edit("a", &hooked(&written, &bare)).unwrap();
+    std::fs::write(path.with_file_name("theirs"), "x").unwrap();
+    assert!(fs.undo("a", &written).unwrap());
+    assert!(!path.exists() && path.with_file_name("theirs").exists());
+}
+
+#[test]
+fn an_edit_that_fails_owes_nothing() {
+    let setup = Setup::new("fs-edit-fails");
+    let fs = &setup.fs;
+    let (path, written) = setup.outside("settings.json");
+    assert_eq!(code(fs.edit("a", &hooked(&written, "{ no"))), Code::Invalid);
+    assert!(!path.exists());
+    std::fs::write(&path, [0xff, 0xfe]).unwrap();
+    assert_eq!(code(fs.edit("a", &hooked(&written, OURS))), Code::Invalid);
+    assert_eq!(std::fs::read(&path).unwrap(), [0xff, 0xfe]);
+    assert!(setup.owed.rows().is_empty());
+    std::fs::write(&path, "{}").unwrap();
+    fs.edit("a", &hooked(&written, OURS)).unwrap();
+    std::fs::write(&path, "{ broken by hand").unwrap();
+    assert_eq!(code(fs.undo("a", &written)), Code::Invalid);
+    assert_eq!(setup.owed.rows().len(), 1, "it is still owed");
 }

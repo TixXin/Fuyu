@@ -52,22 +52,37 @@ fn what_is_added_can_be_cut_again() {
 
 #[test]
 fn a_list_that_was_empty_before_stays() {
-    let text = r#"{ "hooks": { "A": [{ "matcher": "x", "hooks": [] }], "B": [{ "command": "fuyu" }] } }"#;
+    let text =
+        r#"{ "hooks": { "A": [{ "matcher": "x", "hooks": [] }], "B": [{ "command": "fuyu" }] } }"#;
     let left = read(&cut(text, &["hooks"], "fuyu").unwrap()).unwrap();
-    assert_eq!(left["hooks"], json!({ "A": [{ "matcher": "x", "hooks": [] }] }));
+    assert_eq!(
+        left["hooks"],
+        json!({ "A": [{ "matcher": "x", "hooks": [] }] })
+    );
 }
 
 #[test]
 fn a_key_is_set_and_removed_with_the_objects_it_needed() {
     let before = "\u{feff}{\n  \"a\": 1, // one\n}\n";
-    let with = set(before, &["servers", "fuyu"], &json!({ "command": "f", "port": 1.5 })).unwrap();
+    let with = set(
+        before,
+        &["servers", "fuyu"],
+        &json!({ "command": "f", "port": 1.5 }),
+    )
+    .unwrap();
     assert!(with.starts_with('\u{feff}') && with.contains("// one"));
-    assert_eq!(get(&with, &["servers", "fuyu", "port"]).unwrap(), Some(json!(1.5)));
+    assert_eq!(
+        get(&with, &["servers", "fuyu", "port"]).unwrap(),
+        Some(json!(1.5))
+    );
     let changed = set(&with, &["a"], &json!("two")).unwrap();
     assert_eq!(get(&changed, &["a"]).unwrap(), Some(json!("two")));
     let without = remove(&with, &["servers", "fuyu"]).unwrap();
     assert_eq!(read(&without).unwrap(), json!({ "a": 1 }));
-    assert_eq!(read(&set("", &["a"], &json!(null)).unwrap()).unwrap(), json!({ "a": null }));
+    assert_eq!(
+        read(&set("", &["a"], &json!(null)).unwrap()).unwrap(),
+        json!({ "a": null })
+    );
 }
 
 #[test]

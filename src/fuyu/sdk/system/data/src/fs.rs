@@ -3,12 +3,15 @@
 //! A path is relative to the plugin's data folder or a full one, written with forward slashes.
 //! Plugins may touch anything; what lies outside the data folder is written down.
 
+mod edit;
 mod fake;
+pub mod owed;
 
 use fuyu_api::service;
 use fuyu_system_base::Content;
 use serde::{Deserialize, Serialize};
 
+pub use edit::{Edit, Lasts, Step};
 pub use fake::FakeFs;
 
 /// The service name.
@@ -241,6 +244,12 @@ service! {
         async fn read(Read) -> Contents;
         /// Replace a file as a whole, or create it.
         async fn write(Put) -> ();
+        /// Write a file that belongs to another program, with how to undo it. Fuyu undoes it when
+        /// the plugin is turned off or removed, even though the plugin is not running then. The
+        /// folder is created if needed. `invalid` if the steps do not undo it.
+        async fn edit(Edit) -> ();
+        /// Undo now what `edit` did to a file. False if there was nothing to undo.
+        async fn undo(At) -> bool;
         /// Add to the end of a file, creating it if needed.
         async fn append(Put) -> ();
         /// The entries of a folder.
