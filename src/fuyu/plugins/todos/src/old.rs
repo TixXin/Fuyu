@@ -198,8 +198,7 @@ fn carried(keys: &Keys, ring: &Value, digest: &Value) -> Map<String, Value> {
         put("barStyle", &Value::from(if bar["barStyle"] == "left" { "left" } else { "ring" }));
         put("ringScope", &bar["scope"]);
     }
-    let carry = settings["carryOverIncompleteTodos"].as_bool().unwrap_or(true);
-    new.insert("carryOverIncompleteTodos".to_owned(), Value::Bool(carry));
+    new.insert("carryOverIncompleteTodos".to_owned(), Value::Bool(carries(&settings)));
     if let Some(folder) = keys["fuyu-save-directory"].as_str() {
         new.insert("saveDirectory".to_owned(), Value::from(folder));
     }
@@ -286,11 +285,15 @@ fn object(keys: &Keys, key: &str) -> Value {
     keys[key].as_str().and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default()
 }
 
+fn carries(settings: &Value) -> bool {
+    settings["carryOverIncompleteTodos"].as_bool().unwrap_or_else(|| settings.is_object())
+}
+
 pub fn take(book: &mut Book, mut old: Book, keys: &Keys, marks: &Marks) {
     let prefs = object(keys, "fuyu-todo-prefs");
     let settings = object(keys, "fuyu-settings");
     let rules = Rules {
-        carry_over: settings["carryOverIncompleteTodos"].as_bool().unwrap_or(true),
+        carry_over: carries(&settings),
         keep_days: prefs["archiveRetentionDays"]
             .as_i64()
             .filter(|days| KEPT_DAYS.contains(days))

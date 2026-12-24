@@ -36,6 +36,10 @@ fn titles(list: &[Todo]) -> Vec<&str> {
     list.iter().map(|todo| todo.id.as_str()).collect()
 }
 
+fn stored() -> Keys {
+    serde_json::json!({ "fuyu-settings": "{}" })
+}
+
 fn taken(keys: &Keys) -> Book {
     let mut book = today();
     take(&mut book, parse(OLD).expect("sample"), keys, &Marks::default());
@@ -44,7 +48,7 @@ fn taken(keys: &Keys) -> Book {
 
 #[test]
 fn yesterday_is_filed_and_what_was_left_comes_to_today() {
-    let book = taken(&Keys::default());
+    let book = taken(&stored());
     assert!(book.imported);
     assert_eq!(titles(&book.live), ["due-today", "next-flower", "open-one"]);
     assert_eq!(titles(&book.later), ["later-one"]);
@@ -102,7 +106,7 @@ fn what_is_already_here_is_neither_doubled_nor_replaced_nor_brought_back() {
     book.live.push(Todo { id: "due-today".into(), title: "改过的标题".into(), ..Todo::default() });
     book.gone.insert("later-one".into(), TODAY.into());
     for _ in 0..2 {
-        take(&mut book, parse(OLD).expect("sample"), &Keys::default(), &Marks::default());
+        take(&mut book, parse(OLD).expect("sample"), &stored(), &Marks::default());
     }
     assert_eq!(titles(&book.live), [mine.as_str(), "due-today", "next-flower", "open-one"]);
     assert_eq!(book.live[1].title, "改过的标题");
@@ -181,6 +185,7 @@ fn shows(fake: &mut Fake<Todos>, part: &str) -> bool {
 fn the_old_file_is_read_shown_saved_and_left_alone() {
     let world = World::new();
     world.fs.put(FILE, OLD);
+    world.legacy.put("fuyu-settings", "{}");
     world.legacy.put("fuyu-todo-prefs", r#"{"sortBy":"priority","doneDisplay":"hide","expandSubtasksByDefault":true}"#);
     let mut fake = world.start();
     let listed = rows(&mut fake);
@@ -274,13 +279,23 @@ fn old_choices_become_the_new_settings_in_the_new_shape() {
 }
 
 #[test]
-fn a_computer_without_stored_choices_only_keeps_carrying_over() {
+fn a_computer_without_stored_choices_keeps_carrying_over_off_as_a_fresh_install_did() {
     let world = World::new();
     world.fs.put(FILE, OLD);
     let _fake = world.start();
     let told = world.legacy.carried();
     assert_eq!(told.keys().collect::<Vec<_>>(), ["carryOverIncompleteTodos"]);
+    assert_eq!(told["carryOverIncompleteTodos"], false);
     assert!(marked(&world.written()));
+}
+
+#[test]
+fn stored_choices_that_never_named_carrying_over_keep_it_on() {
+    let world = World::new();
+    world.fs.put(FILE, OLD);
+    world.legacy.put("fuyu-settings", r#"{"todoEnabled":true}"#);
+    let _fake = world.start();
+    assert_eq!(world.legacy.carried()["carryOverIncompleteTodos"], true);
 }
 
 #[derive(Default)]
