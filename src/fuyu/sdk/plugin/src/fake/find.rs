@@ -5,7 +5,7 @@ pub(super) enum Found<'a> {
     Row(&'a str, &'a Row),
     Toggle(&'a Toggle),
     Slider(&'a Slider),
-    Input(&'a Input),
+    Input(&'a Input, Option<(&'a str, &'a str)>),
     Other(&'a Node),
 }
 
@@ -19,7 +19,7 @@ pub(super) fn walk<'a>(node: &'a Node, row: Option<(&'a str, &'a str)>, see: &mu
         Node::Toggle(toggle) => see(Found::Toggle(toggle)),
         Node::Slider(slider) => see(Found::Slider(slider)),
         Node::Input(input) => {
-            see(Found::Input(input));
+            see(Found::Input(input, row));
             input.before.iter().chain(input.after.iter()).for_each(|child| walk(child, row, see));
         }
         Node::Empty(empty) => {

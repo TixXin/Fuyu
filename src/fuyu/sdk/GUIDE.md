@@ -25,7 +25,7 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 
 - 一定要带 `--sdk`。不带的话依赖写成 crates.io 上的版本号，拉不到。
 - 文件夹名就是插件名：小写字母开头，只含小写字母、数字、连字符。插件 id 是 `@<author>/<文件夹名>`，定了就别改。
-- `plugin build` 打印包在哪、`plugin.wasm` 多少字节。默认在 `target/fuyu/<名字>/`，可以用 `--out <目录>` 和 `--target-dir <目录>` 改。
+- `plugin build` 打印包在哪、`plugin.wasm` 多少字节。**以打印出来的路径为准**：默认是 `<构建目录>/fuyu/<名字>/`，构建目录不一定是插件里的 `target/`（`--target-dir`、环境变量 `CARGO_TARGET_DIR`、cargo 配置都能改它，`pnpm heavy` 这类包装会设）。`--out <目录>` 直接指定包放哪。
 - 命令要排队或改目录的环境（例如浮屿仓库自己要求 `pnpm heavy -- cargo …`），照那边的规矩包一层就行。
 
 在真的浮屿里看：用 `--out <某目录>/<名字>` 打包，再带环境变量 `FUYU_NEXT_PLUGINS=<某目录>` 启动从源码编的开发版（`src/fuyu/app`，只有调试版认这个变量），启动时会装上里面的每个包。
@@ -109,6 +109,12 @@ impl Plugin for Counter {
 
 `println!` 和 `eprintln!` 打的字进插件日志。
 
+### `start` 里能做什么，什么时候停
+
+- 在 `start` 里改状态会存下来，`cx.post` 也能用（排在 `start` 之后做）。这时没有用户操作，`cx.value()`、`cx.row()`、`cx.surface()` 都是 `None`。
+- 浮屿启动时，开着的插件都会起来。没有页面可见、也没有事在做时，闲 10 分钟会被收起来（状态先存好）；用户打开页面、点它的收起条或横幅、订阅来了东西，再起来，重新走 `start`。
+- 收起来之后订阅和定时照样能叫醒它，前提是 `start` 里登记了订阅。
+
 ### 存不下来和读不回来
 
 - 结构体上写 `#[serde(default)]`。以后加字段才读得回旧状态；读不回时插件启动失败。改一个字段的类型同样读不回，要改就换个字段名。
@@ -180,6 +186,8 @@ Button::icon_only("x", "删除").on(Act::Remove(id))
 
 只有图标的按钮必须给名字（第二个参数），它是读屏名字和悬停提示。
 
+带 `.confirm("确定删掉？")` 的按钮要点两次：第一次只把按钮上的字换成这句话，什么都不发生；4 秒内再点一次才执行。不再点就是取消：过了 4 秒、按 Esc（焦点在它上面时）、页面收起、按钮不见了，都会变回原样。点别的按钮**不会**取消它。不用自己做“确定吗”的状态。
+
 ### 输入和选择
 
 控件带回来的值在 `act` 里用 `cx.value()` 读：
@@ -207,7 +215,11 @@ tabs(self.tab.clone(), [
 .on(Act::Tab)
 ```
 
-- `input` 的两个参数是 `key`（同一棵树里唯一）和读屏名字。`.submit()` 按回车交；`.on()` 停手 300 毫秒交一次，`.send(SendWhen::Every)` 每个字都交。
+- `input` 的两个参数是 `key`（同一棵树里唯一）和读屏名字。`.submit()` 按回车交；`.on()` 停手 300 毫秒交一次，`.send(SendWhen::Every)` 每个字都交，`.send(SendWhen::Enter)` 只在回车时交。
+- `.on()` 和 `.submit()` 可以一起用：打字时走 `on`；按回车只走 `submit`（`cx.value()` 是框里全部的字），不会再为同一段字走一次 `on`。
+- 打完字不等 300 毫秒就点按钮，字不会丢：框先把字交给 `on`，按钮的动作后到。例外是时间、数字框里还没写规整的内容（`1830`、`9.50`），这时按钮可能先到。
+- `.kind(InputKind::…)` 只有 `Text`、`Password`、`Number`、`Time`。**没有日期选择器**，日期用文字框自己解析。
+- 数字、时间框填错时主程序自己显示一行红字，也不交给插件。插件**没法把输入框标红**或挂错误提示，自己校验出的问题在框下面放 `text(…).tone(Tone::Danger)`。
 - 框里的字归主程序，`.value()` 只是初值。要清空用 `cx.edit(&surface, "name", Edit::Clear)`（`Edit` 在 `fuyu_plugin::api` 里）：
 
 ```rust
@@ -220,6 +232,60 @@ Act::Named => {
 ```
 
 - 同一种动作要带上是哪一项时，放进动作里：`toggle(…).on(Act::Done(id))`，值照样用 `cx.value()` 读。
+
+两个框一个按钮：框各自用 `.on()` 把字记进状态，按钮读状态。
+
+```rust
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Days {
+    pub name: String,
+    pub date: String,
+    pub problem: String,
+    pub days: Vec<(String, String)>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Act {
+    Name,
+    Date,
+    Add,
+}
+
+impl Plugin for Days {
+    type Act = Act;
+
+    fn view(&self, _surface: &Surface, _env: &Env) -> Node {
+        let mut page = column([
+            Node::from(input("name", "名字").on(Act::Name)),
+            input("date", "日期").placeholder("2027-01-01").on(Act::Date).into(),
+            button("添加").primary().on(Act::Add).into(),
+        ]);
+        if !self.problem.is_empty() {
+            page = page.push(text(self.problem.as_str()).tone(Tone::Danger));
+        }
+        page.into()
+    }
+
+    fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+        match act {
+            Act::Name => self.name = cx.value().unwrap_or_default(),
+            Act::Date => self.date = cx.value().unwrap_or_default(),
+            Act::Add if self.name.is_empty() || self.date.len() != 10 => self.problem = "名字和日期都要填".into(),
+            Act::Add => {
+                self.problem.clear();
+                self.days.push((std::mem::take(&mut self.name), std::mem::take(&mut self.date)));
+                if let Some(surface) = cx.surface().cloned() {
+                    cx.edit(&surface, "name", Edit::Clear);
+                    cx.edit(&surface, "date", Edit::Clear);
+                }
+            }
+        }
+    }
+}
+```
+
+`cx.edit` 改框里的字不会触发 `on`，状态要自己一起清。
 
 ### 表单
 
@@ -236,6 +302,8 @@ form([Section {
 ```
 
 动作里 `cx.row()` 是改的那一行的 `key`，`cx.value()` 是新值。`Control` 还有 `Slider`、`Choice`、`Multi`、`Select`、`Text`、`List`、`Status`、`Button`。
+
+表单里的文字框和数字框也是停手才交，但**不会**抢在按钮前面：打完立刻点表单外的按钮，按钮的动作可能先到。按钮要用到框里的字时，用上面的 `input`。
 
 只是让用户配置插件的话，不用画表单：写在清单的 `settings` 里就有设置页。
 
@@ -299,6 +367,12 @@ points = [
 
 有两页时，`view` 里看 `surface.id` 分开画。
 
+收起条项目和横幅放上去之后归主程序管：
+
+- 插件闲着被收起来后它们**还在**。文字不会再更新（`time`、`progress` 照走），点它会把插件叫起来。
+- 浮屿重启后就没有了，要在 `start` 里按状态重新放；没东西可放时调 `cx.hide_trail(id)`，免得上一轮放的还挂着。
+- 用户关掉插件时一起撤掉。
+
 ### 收起条项目
 
 ```rust
@@ -341,13 +415,21 @@ cx.banner("remind", &banner);
 ```toml
 commands = [
   { id = "drink", title = { zh = "记一杯", en = "Log a cup" }, key = "Ctrl+Alt+D" },
+  { id = "quote", title = { zh = "摘一句", en = "Quote" }, key = "Ctrl+Alt+Q", takes_selection = true, only_in = ["chrome", "msedge"] },
 ]
 ```
 
 ```rust
+use fuyu_system_input::selection::Selection;
+
 fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
-    if command == "drink" {
-        cx.post(Act::Drank);
+    match command {
+        "drink" => cx.post(Act::Drank),
+        "quote" => match cx.value::<Selection>() {
+            Some(Selection::Text { text, .. }) => self.quotes.push(text),
+            _ => self.problem = "没取到选中的文字".into(),
+        },
+        _ => {}
     }
 }
 ```
@@ -355,6 +437,23 @@ fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
 `key` 是默认的全局快捷键，用户能改。除了功能键、`PrintScreen`、`Pause`，必须带修饰键。两个插件要同一个键时归先装的。
 
 现在按快捷键只会调 `command`，**不会**打开岛或某一页。
+
+### 只在某些程序里生效
+
+`only_in` 写程序名或文件名（`Code`、`code.exe`、`Safari.app`），比较时忽略大小写和 `.exe`、`.app` 后缀。空着就是哪里都生效。别的程序在前台时按这个键什么都不发生；键仍然被浮屿占着。
+
+### 拿选中的文字
+
+`takes_selection = true` 的命令，按快捷键时浮屿先取前台程序里选中的文字，再调 `command`，用 `cx.value::<Selection>()` 读。要加依赖 `fuyu-system-input = { path = "<sdk>/system/input" }`。
+
+| 取到什么 | 收到的值 | JSON |
+|---|---|---|
+| 文字 | `Selection::Text { text, cut }`，超过 10 万字只给前面并置 `cut` | `{"got":"text","text":…,"cut":false}` |
+| 没有选中，或是密码框、密码管理器 | `Selection::Nothing` | `{"got":"nothing"}` |
+| 前台是以管理员身份运行的窗口 | `Selection::Elevated` | `{"got":"elevated"}` |
+| 剪贴板存不下来，所以没去复制 | `Selection::Unsaved` | `{"got":"unsaved"}` |
+
+上一次还没取完时再按，这次什么都不发生。
 
 ## 7. 保存数据和设置
 
@@ -396,7 +495,7 @@ let unit: String = env.setting("unit");
 
 ## 8. 时间和定时
 
-时间用 `cx.now_ms()`，算几点几号用 `cx.local_ms()`（都是 `u64` 毫秒）。别用 `SystemTime::now()`（测试没法拨）和 `chrono::Local`（沙箱里是 UTC）。
+时间用 `cx.now_ms()`（UTC），算几点几号用 `cx.local_ms()`（本地），都是 `u64` 毫秒。别用 `SystemTime::now()`（测试没法拨）和 `chrono::Local`（沙箱里是 UTC）。
 
 页面上走的倒计时用 `time_text`，不需要定时器。要在某个时刻做事，用 `timer/v1`，它在系统服务里：
 
@@ -404,33 +503,133 @@ let unit: String = env.setting("unit");
 fuyu-system-base = { path = "<sdk>/system/base" }
 ```
 
+| 方法 | 参数 | 说明 |
+|---|---|---|
+| `every` | `Every { id: String, millis: u64 }` | 大约每隔这么久，最少 1000 毫秒。不保存，每次 `start` 重新登记 |
+| `after` | `After { id: String, millis: u64, notice: Option<Notice> }` | 过这么久响一次，浮屿重启后还在 |
+| `at` | `At { id: String, at_ms: i64, notice: Option<Notice> }` | 到某个时刻响一次，重启后还在 |
+| `cancel` | `Cancel { id: String }` | 撤掉，返回有没有这一条 |
+| `now` | `()` | `Now { unix_ms: i64, utc_offset_minutes: i32 }` |
+
+`at_ms` 和 `due` 里的时刻是 `i64`，`cx.now_ms()` 是 `u64`，填的时候写 `as i64`。一个插件最多 256 个定时。
+
+- 同一个 `id` 再登记就是换掉。
+- 到点来一个 `due` 事件：`Due { id, seq, due_ms, fired_ms, missed }`，`due_ms` 是该响的时刻，`fired_ms` 是实际响的时刻。插件没在跑时会被叫起来。
+- 电脑睡过了、浮屿没开着：醒来或启动后**补响一次**，`fired_ms` 比 `due_ms` 晚。`every` 睡过去几轮也只补一次。
+- `missed` 只和 `notice` 有关：设了 `expires_after_ms`、晚得超过它时为 `true`，提醒也不弹。没带 `notice` 的永远是 `false`。
+- **别只靠 `due` 做“过点要做的事”**：在 `start` 里用同一个 `id` 重新登记，会把还没送到的那次响一起换掉。起来时自己按日期、时刻核对一遍。
+
+### 例子：每天零点清零
+
 ```rust
 use fuyu_plugin::api::Caller;
-use fuyu_system_base::timer::{Due, Every, TimerV1};
+use fuyu_plugin::view::{Node, button, column, metric};
+use fuyu_plugin::{Cx, Env, Plugin, Surface};
+use fuyu_system_base::timer::{At, Due, TimerV1};
+use serde::{Deserialize, Serialize};
 
-fn start(&mut self, cx: &mut Cx<Act>) {
-    cx.watch(TimerV1::due(), (), Act::Due);
-    let timer = cx.service::<TimerV1>();
-    let every = Every { id: "tick".into(), millis: 30 * 60_000 };
-    cx.send(async move { timer.every(Caller::default(), every).await });
+const DAY_MS: u64 = 86_400_000;
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Water {
+    pub cups: u32,
+    pub day: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Act {
+    Drank,
+    #[serde(skip)]
+    Due(Due),
+}
+
+impl Water {
+    fn today(&mut self, cx: &mut Cx<Act>) {
+        let local = cx.local_ms();
+        if self.day != local / DAY_MS {
+            self.day = local / DAY_MS;
+            self.cups = 0;
+        }
+        let midnight = cx.now_ms() + (DAY_MS - local % DAY_MS);
+        let at = At { id: "midnight".into(), at_ms: midnight as i64, notice: None };
+        let timer = cx.service::<TimerV1>();
+        cx.send(async move { timer.at(Caller::default(), at).await });
+    }
+}
+
+impl Plugin for Water {
+    type Act = Act;
+
+    fn start(&mut self, cx: &mut Cx<Act>) {
+        cx.watch(TimerV1::due(), (), Act::Due);
+        self.today(cx);
+    }
+
+    fn view(&self, _surface: &Surface, _env: &Env) -> Node {
+        column([Node::from(metric(self.cups).unit("杯")), button("记一杯").on(Act::Drank).into()]).into()
+    }
+
+    fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+        match act {
+            Act::Drank => {
+                self.today(cx);
+                self.cups += 1;
+            }
+            Act::Due(due) if due.id == "midnight" => self.today(cx),
+            Act::Due(_) => {}
+        }
+    }
+}
+
+fuyu_plugin::export!(Water);
+```
+
+测试里拨时间再让它响：
+
+```rust
+use std::sync::Arc;
+
+use fuyu_plugin::Surface;
+use fuyu_plugin::api::UserAct;
+use fuyu_plugin::fake::Fake;
+use fuyu_plugin::view::Action;
+use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
+use water::{Act, Water};
+
+#[test]
+fn starts_over_after_midnight() {
+    let timer = Arc::new(FakeTimer::default());
+    let mut fake = Fake::<Water>::new().serve::<TimerV1>(timer.clone()).start();
+    let page = Surface::page("main");
+    fake.act(&page, UserAct { action: Action::of(&Act::Drank), ..UserAct::default() });
+    assert_eq!(fake.plugin().cups, 1);
+    fake.pass(24 * 3_600_000);
+    let due = Due { id: "midnight".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    fake.emit(TimerV1::due(), &due);
+    assert_eq!(fake.plugin().cups, 0);
+    assert!(timer.set_ids().contains(&"midnight".to_owned()));
 }
 ```
 
+### 让主程序替你弹提醒
+
+`notice: Some(Notice { … })` 到点时主程序自己弹一条横幅，插件不用在跑：
+
 ```rust
-Act::Due(due) if due.id == "tick" => self.refresh(cx),
+let notice = Notice {
+    title: cx.t("remind.title").to_owned(),
+    actions: vec![Action { id: "done".into(), label: cx.t("remind.done").to_owned() }],
+    snooze: true,
+    ..Notice::default()
+};
 ```
 
-| 方法 | 参数 | 说明 |
-|---|---|---|
-| `every` | `Every { id, millis }` | 大约每隔这么久，最少 1000 毫秒。不保存，每次 `start` 重新登记 |
-| `after` | `After { id, millis, notice: None }` | 过这么久响一次，浮屿重启后还在 |
-| `at` | `At { id, at_ms, notice: None }` | 到某个时刻响一次 |
-| `cancel` | `Cancel { id }` | 撤掉，返回有没有这一条 |
+`Notice` 和 `Action` 在 `fuyu_system_base::timer` 里，字段有 `title`、`body`、`actions`（最多 4 个）、`snooze`（多一个“稍后”按钮，5 分钟后再响）、`expires_after_ms`。`sound` 和 `repeat` 现在不起作用。用户点了按钮来 `acted` 事件（`Acted { id, action }`），`cx.watch(TimerV1::acted(), (), Act::Acted)`；点“稍后”时 `action` 是 `snooze`。
 
-- 同一个 `id` 再登记就是换掉。
-- 到点来一个 `due` 事件，`due.id` 是登记时的 id。插件没在跑时会被叫起来。
-- `Due` 可以放进普通的动作变体：`#[serde(skip)] Due(Due)`。
-- `notice`（让主程序替你弹和响）现在还没有地方显示，要提醒就在收到 `due` 时自己放横幅。
+### 时区和改时间
+
+`cx.local_ms()` 用的是插件起来那一刻的时区，之后换时区、进出夏令时它**不跟着变**。要紧的话订阅 `clock`（`cx.watch(TimerV1::clock(), (), Act::Clock)`）：系统时间跳变或时区偏移变了会收到 `Now`，拿它的 `utc_offset_minutes` 自己算。只有手上有定时的插件收得到。
 
 ## 9. 系统服务
 
@@ -441,31 +640,129 @@ Act::Due(due) if due.id == "tick" => self.refresh(cx),
 3. 调方法的第一个参数固定是 `Caller::default()`。用 `cx.run`（要结果）或 `cx.send`（不要结果）跑。任务是 `async move`，要用到的数据先拷出来，不能借 `self`。
 4. 订阅在 `start` 里写 `cx.watch(某某V1::信号(), (), Act::某个)`。
 
-调用失败是 `Failure { code, message }`。一次调用最多 30 秒。
+调用失败是 `Failure { code, message }`。一次调用最多 30 秒。主程序没提供的服务，调用失败，`code` 是 `not-ready`。
 
-| 服务 | 组 | 契约 | 方法 | 订阅 | 测试里的假实现 |
-|---|---|---|---|---|---|
-| 定时 | `base`（模块 `timer`） | `TimerV1` | `at` `after` `every` `cancel` `now` | `due` `clock` | `FakeTimer` |
-| 联网 | `net`（`net`） | `NetV1` | `request` | — | `FakeNet` |
-| SQLite | `data`（`db`） | `DbV1` | `open` `execute` `transaction` `query` `close` | `changed`（参数 `Watch { db }`） | `FakeDb` |
-| 打开网址和文件 | `integration`（`shell`） | `ShellIntegrationV1` | `open` `hide_system_osd` | — | `FakeShellIntegration` |
-| 音量和声音 | `sound`（`audio`） | `AudioV1` | `play` `stop` `volume` `set_volume` `mute` | `volume` | `FakeAudio` |
-| 显示器和亮度 | `capture`（`screen`） | `ScreenV1` | `displays` `brightness` `set_brightness` | `displays` `brightness` | `FakeScreen` |
-| 摄像头麦克风、大写键 | `machine`（`device`） | `DeviceV1` | `in_use` `caps_lock` `num_lock` `set_caps_lock` | `in_use` `caps_lock` `num_lock` | `FakeDevice` |
-| 睡眠和锁屏 | `machine`（`power`） | `PowerV1` | `is_locked` | `sleep` `wake` `lock` `unlock` | `FakePower` |
-| 焦点控件 | `desktop`（`accessibility`） | `AccessibilityV1` | `focused` | `focused` | `FakeAccessibility` |
-| 前台程序 | `desktop`（`apps`） | `AppsV1` | `front` | `front` | `FakeApps` |
-| 全局快捷键 | `input`（`hotkey`） | `HotkeyV1` | `register` `unregister` `conflicts` 等 | `pressed` `released` `recorded` | `FakeHotkey` |
+| 服务 | 组 | 契约 | 测试里的假实现 |
+|---|---|---|---|
+| 定时（第 8 节） | `base`（模块 `timer`） | `TimerV1` | `FakeTimer`：`set_ids()`、`set_now(Now)` |
+| 联网（第 10 节） | `net`（`net`） | `NetV1` | `FakeNet`：`answer(段)`、`asked()` |
+| SQLite | `data`（`db`） | `DbV1` | `FakeDb`：`answer(Page)`、`ran()` |
+| 打开网址和文件 | `integration`（`shell`） | `ShellIntegrationV1` | `FakeShellIntegration`：`opened()`、`osd_hidden()` |
+| 音量和声音 | `sound`（`audio`） | `AudioV1` | `FakeAudio`：`set_output(Volume)`、`playing()` |
+| 显示器、亮度、截图 | `capture`（`screen`） | `ScreenV1` | `FakeScreen`：`set_displays`、`set_reading`、`set_windows`、`set_color`、`captures()` |
+| 摄像头麦克风、大写键 | `machine`（`device`） | `DeviceV1` | `FakeDevice`：`set(InUse, 大写, 数字)` |
+| 睡眠和锁屏 | `machine`（`power`） | `PowerV1` | `FakePower`：`set_locked(bool)` |
+| 焦点控件 | `desktop`（`accessibility`） | `AccessibilityV1` | `FakeAccessibility`：`set_focused(…)` |
+| 前台程序 | `desktop`（`apps`） | `AppsV1` | `FakeApps`：`set_front(…)` |
+| 选中的文字 | `input`（`selection`） | `SelectionV1` | `FakeSelections`：`answer(Selection)` |
+| 全局快捷键 | `input`（`hotkey`） | `HotkeyV1` | `FakeHotkey`：`held()`、`set_taken(键)` |
 
-导入路径是 `fuyu_system_<组>::<模块>::…`，例如 `fuyu_system_integration::shell::{Open, ShellIntegrationV1}`。每个方法的参数结构在 `<sdk>/system/<组>/src/<模块>.rs`，带注释。
-打开网址：
+类型都在 `fuyu_system_<组>::<模块>` 里，例如 `fuyu_system_integration::shell::{Open, ShellIntegrationV1}`。下面是每个方法收什么、给什么；`()` 是直接传 `()`。两个 `Open`（打开网址、打开数据库）和联网的 `Request`、定时的 `Notice` 带 `Default`，可以只填要的字段，其余 `..Default::default()`。
+
+### 打开网址和文件 `ShellIntegrationV1`
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `open` | `Open { target: String }`：网址（`https://…`、`mailto:…`）或本机文件、文件夹的绝对路径；会运行程序的文件会被拒 | `()` |
+| `hide_system_osd` | `HideOsd { hidden: bool }`：藏掉系统自己的音量、亮度浮层，只在 Windows | `()` |
 
 ```rust
 let shell = cx.service::<ShellIntegrationV1>();
-cx.send(async move { shell.open(Caller::default(), Open { target: url }).await });
+cx.send(async move { shell.open(Caller::default(), Open { target: url, ..Open::default() }).await });
 ```
 
-数据库：`open` 的 `path` 相对数据目录（或 `:memory:`），返回句柄 `db`，后面的调用都带它；绝对路径只能只读打开。
+### SQLite `DbV1`
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `open` | `Open { path: String, reset_if_damaged: bool, .. }`：`path` 相对数据目录，或 `:memory:` | `Opened { db: u64, set_aside: Option<String> }` |
+| `execute` | `Execute { db, statement: Statement { sql: String, params: Vec<Value> } }` | `Changes { changes: u64, last_insert_rowid: i64 }` |
+| `transaction` | `Transaction { db, statements: Vec<Statement> }`：全成或全不成 | `Vec<Changes>` |
+| `query` | `Query { db, statement, page_rows: u32 }`：每段行数，0 是 200，最多 2000 | 分段的 `Page { columns: Vec<String>, rows: Vec<Vec<Value>> }`，像联网那样用 `collect` 收 |
+| `close` | `Close { db }` | `()` |
+
+`Value` 是 `Null`、`Integer(i64)`、`Real(f64)`、`Text(String)`、`Blob(Vec<u8>)`。最多同时开 16 个库。订阅 `changed()`，订阅参数 `Watch { db }`，来的是 `Changed { db, tables: Vec<TableChange> }`，`TableChange { table: String, rows: Vec<i64>, truncated: bool }`。
+
+```rust
+async fn titles(db: Arc<dyn Db>) -> Result<Vec<String>, Failure> {
+    let open = Open { path: "notes.db".into(), ..Open::default() };
+    let handle = db.open(Caller::default(), open).await?.db;
+    let statement = Statement { sql: "SELECT title FROM notes WHERE day = ?".into(), params: vec![Value::Integer(1)] };
+    let (out, heard) = collect::<Page>();
+    db.query(Caller::default(), Query { db: handle, statement, page_rows: 0 }, out).await?;
+    let rows = heard.take()?.into_iter().flat_map(|page| page.rows);
+    Ok(rows.filter_map(|row| match row.into_iter().next() {
+        Some(Value::Text(title)) => Some(title),
+        _ => None,
+    }).collect())
+}
+```
+
+### 音量和声音 `AudioV1`
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `play` | `Play { id: String, path: String, volume: f32, looping: bool }`：`path` 用正斜杠的完整路径，`volume` 0 到 1；同一个 `id` 再放就是换掉 | `()` |
+| `stop` | `Stop { id: String }` | `()` |
+| `volume` | `()` | `Volume { level: f32, muted: bool }` |
+| `set_volume` | `SetVolume { level: f32, from: Option<f32> }`：`from` 只在拖滑条时填拖之前的值，平时 `None` | `()` |
+| `mute` | `Mute { muted: bool }` | `()` |
+
+订阅 `volume()`，来 `Volume`。最多同时放 8 个，单个文件 32 MiB。插件读不到自己包里的 `assets/` 路径：声音用 `include_bytes!` 编进来，写进数据目录，再传 `format!("{}/ding.wav", cx.data_dir())`。
+
+### 显示器、亮度、截图 `ScreenV1`
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `displays` | `()` | `Displays { displays: Vec<Display> }`，`Display { id: String, bounds: Rect, work_area: Rect, scale: f32, primary: bool }` |
+| `brightness` | `()` | `Brightness { level: f32, settable: bool }` |
+| `set_brightness` | `SetBrightness { level: f32 }`：0 到 1 | `()` |
+| `capture` | `Capture { source: Source, to: Option<String> }`：`Source::Display(id)`、`Region(Rect)`、`Window(id)`；现在**一定要给 `to`**（存 PNG 的完整路径，正斜杠，文件夹要已存在） | `Captured { area: Rect, blob: Option<u64>, path: Option<String> }` |
+| `pixel` | `Point { x: i32, y: i32 }` | `Color { r: u8, g: u8, b: u8 }` |
+| `targets` | `ReadTargets { controls: bool }` | `Targets { windows: Vec<Target> }`，`Target { window: String, bounds: Rect, parts: Vec<Rect> }` |
+
+`Rect { x: i32, y: i32, width: i32, height: i32 }`，物理像素。订阅 `displays()` 来 `Displays`；`brightness()` 来 `BrightnessState { now: Option<Brightness>, problem: Option<String> }`。这里的 `Point` 和界面的 `fuyu_plugin::Point` 重名。
+
+### 摄像头麦克风、大写键 `DeviceV1`
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `in_use` | `()` | `InUse { camera: Vec<String>, microphone: Vec<String> }`：占用它的程序 |
+| `caps_lock`、`num_lock` | `()` | `LockState { on: bool, cause: Option<Cause> }`，`Cause` 是 `Key` 或 `Wake`；Mac 上 `num_lock` 总是关 |
+| `set_caps_lock` | `SetLock { on: bool }` | `()` |
+
+订阅 `in_use()`、`caps_lock()`、`num_lock()`，来的类型同上。
+
+### 睡眠和锁屏 `PowerV1`
+
+`is_locked(())` 返回 `Locked { locked: bool }`。订阅 `sleep()`、`wake()`、`lock()`、`unlock()`，来的是 `()`，动作变体写成 `Act::Woke` 时订阅写 `cx.watch(PowerV1::wake(), (), |()| Act::Woke)`。
+
+### 前台程序和焦点控件 `AppsV1`、`AccessibilityV1`
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `AppsV1::front` | `()` | `Option<App>`，`App { name: String, file: String, path: String, own: bool }`；`app.is_one_of(&[String])` 按名字认 |
+| `AccessibilityV1::focused` | `()` | `Focused { kind: Kind, password: bool, own: bool }`，`Kind` 是 `Edit`、`Document`、`Button`、`List`、`Other`；没有焦点时失败 `not-found` |
+
+订阅 `AppsV1::front()` 来 `Option<App>`，`AccessibilityV1::focused()` 来 `Option<Focused>`。
+
+### 选中的文字 `SelectionV1`
+
+`get(())` 返回 `Selection`（见第 6 节，多一个 `Busy`：上一次还没取完）。
+
+### 全局快捷键 `HotkeyV1`
+
+固定的快捷键写清单的 `commands` 就够。运行时才知道键是什么时用它：
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `register` | `Register { id: String, accelerator: String, force: bool }`：如 `Ctrl+Alt+T`；`force` 抢 `Win+V`、`PrintScreen` | `()` |
+| `unregister` | `Unregister { id: String }` | `()` |
+| `conflicts` | `Check { accelerators: Vec<String> }` | `Conflicts { conflicts: Vec<Conflict> }`，`Conflict { accelerator, reason }`，`reason` 是 `Reason::Invalid` 或 `Taken` |
+| `record`、`stop_recording` | `()`：录用户下一次按的键 | `()` |
+| `grab` | `Grab { id: String }`：暂时占住 `Esc` | `()` |
+
+订阅 `pressed()`、`released()` 来 `Hit { id }`，`recorded()` 来 `Recorded { accelerator: Option<String> }`。
 
 ## 10. 联网
 
@@ -538,6 +835,8 @@ const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str
 
 用 `env.t("page.empty")`、`env.tf("page.total", &[("n", &count)])`。没有这个键时界面上显示键本身。
 
+语言在浮屿启动时按系统语言定（中文或英文，`cx.locale()` 是 `zh-CN` 或 `en`），运行中不会变，也没有通知；改了系统语言要重启浮屿。所以收起条、横幅里放好的字不会停在旧语言。
+
 文件只认这几样：`[段]`、`键 = "文字"` 或 `键 = '文字'`、整行 `#` 注释。双引号里能用 `\n` `\t` `\"` `\\`。不能有行尾注释、多行字符串、数组、重复的键。
 
 清单里的名字不走这两份文件，直接写 `{ zh = "…", en = "…" }`。
@@ -580,8 +879,9 @@ fn refreshes_when_the_timer_rings() {
 ```
 
 - 一定写 `.manifest(CARGO)`：它按清单给设置默认值，并检查往没声明的接入点放东西。
-- 启动前可以接：`.locale("en")`、`.system("macos")`、`.setting("goal", 5)`、`.state(json)`、`.at(毫秒)`、`.serve::<契约>(假实现)`。默认中文、`windows`。
-- 时间是固定的，`fake.pass(毫秒)` 往后拨。定时器不会自己响，要 `fake.emit(TimerV1::due(), &due)`。
+- 启动前可以接：`.locale("en")`、`.system("macos")`、`.setting("goal", 5)`、`.state(json)`、`.at(毫秒)`、`.utc_offset(分钟)`、`.serve::<契约>(假实现)`。默认中文、`windows`。
+- 时间是固定的，只有 `fake.pass(毫秒)` 往后拨，定时器不会自己响，要 `fake.emit(TimerV1::due(), &due)`。
+- `.at(毫秒)` 给的是 **UTC** 时刻，不给是 `1_800_000_000_000`（UTC 2027-01-15 08:00）。本地时间是它加时区偏移，偏移默认东八区（`480`），不跟着跑测试的电脑走；用 `.utc_offset(分钟)` 改，东正西负。
 - `FakeNet` 按 `answer` 排队的顺序回答，没排到的请求失败（`unreachable`）。排队要在请求发出之前：`start` 里就联网的，`answer` 写在 `start()` 之前。
 - 别的订阅也用 `emit`，返回收到的订阅数。
 - 没给假实现的调用留在 `fake.calls()`，用 `fake.reply(id, &值)` 或 `fake.fail(id, "code", "原因")` 回。
@@ -594,10 +894,24 @@ fn refreshes_when_the_timer_rings() {
 | 点列表的一行 | `tap(&page, 行 id)` |
 | 开关 | `toggle(&page, 开关的字, true)` |
 | 滑条 | `slide(&page, 名字, 50.0)` |
+| 输入框打字，不按回车 | `type_into(&page, key, "字")`：走 `.on()` |
 | 输入框打字并回车 | `submit(&page, key, "字")` |
 | 改表单一行 | `fill(&page, 行的 key, 值)` |
-| 命令 | `command("drink")` |
+| 命令 | `command("drink")`；带选中的文字 `command_with("quote", &Selection::text("一句话"))` |
 | 页面显示、隐藏 | `show(&page)`、`hide(&page)` |
+
+带 `confirm` 的按钮和真的一样要点两次。`asking(&page)` 列出正在问的那几句话，`escape()` 给刚点过的按钮按 Esc：
+
+```rust
+fake.click(&page, "删掉 元旦");
+assert_eq!(fake.asking(&page), ["确定删掉？"]);
+assert_eq!(fake.plugin().days.len(), 1);
+fake.pass(4_000);
+assert!(fake.asking(&page).is_empty());
+fake.click(&page, "删掉 元旦");
+fake.click(&page, "确定删掉？");
+assert!(fake.plugin().days.is_empty());
+```
 
 下拉、单选多选、标签条、横幅按钮、收起条点击没有专门的方法，直接发动作：
 
@@ -614,9 +928,11 @@ fake.act(&Surface::new(Point::Banner, "remind"), pressed);
 
 （`Act` 要 `pub`；`Point` 在 `fuyu_plugin` 里。）
 
-读结果：`fake.plugin()`（状态）、`fake.texts(&page)`、`fake.render(&page)`、`fake.row_texts(&page, 列表 id, 0, 60)`、`fake.trail(id)`、`fake.banner(id)`、`fake.saved()`、`fake.take_edits()`、`fake.stop()`（返回存下的状态，可以喂给下一个 `.state()` 模拟重启）。
+读结果：`fake.plugin()`（状态）、`fake.texts(&page)`、`fake.render(&page)`、`fake.rows(&page, 列表 id, 0, 60)`、`fake.row_texts(&page, 列表 id, 0, 60)`、`fake.trail(id)`、`fake.banner(id)`、`fake.saved()`、`fake.take_edits()`、`fake.stop()`（返回存下的状态，可以喂给下一个 `.state()` 模拟重启）。
 
 `texts` 收的是文字、按钮、行标题、开关、滑条名、输入框的值、区块标题、空状态、大数字、文字角标；`time_text`、标签名、表单行标题不在里面。
+
+`rows` 和 `row_texts` 对 `List::of` 和只报总数的 `list` 都管用，取第 `from` 到 `to`（不含）行；列表 id 写错会直接失败并列出这一页有哪些列表。`click` 找不到只由 `rows` 给出的行里的按钮，这种直接发动作。
 
 测试里用 `json!` 的话，在 `[dev-dependencies]` 加 `serde_json = "1"`。
 
@@ -677,6 +993,8 @@ fake.act(&Surface::new(Point::Banner, "remind"), pressed);
 |---|---|
 | `没有按钮 X`、`没有开关 X` | 字对不上：默认是中文，看 `text/zh.toml`；或按钮此时没画出来 |
 | `按钮 X 现在点不了` | 它 `disabled` 或 `busy`，多半是请求还没回来 |
+| 点了删除什么都没变 | 按钮带 `confirm`，要点第二次 |
+| `没有列表 X` | 列表 id 写错，或这时画的是空状态 |
 | `清单的 points 里没有 …` | 把这个接入点和 id 写进 `points` |
 | `界面超过 …`、`两个一样的 id`、`没有读屏名字` | 见第 4 节最后 |
 | `两份文案的键不一样` | 两个 toml 对齐 |
@@ -692,10 +1010,12 @@ fake.act(&Surface::new(Point::Banner, "remind"), pressed);
 - 开发包还没发到 crates.io。
 - `plugin dev` 只重编并打出错误。它的 `--app <主程序>` 用来把新包交给正在跑的浮屿，主程序那头还没接。
 - 桌面组件、页头、独立窗口、托盘、侧边翼、引导页、插件自己画的设置页等接入点：清单能写，主程序还不画。
-- 命令不能打开岛或某一页，也拿不到选中的文字；没有命令列表。
+- 命令不能打开岛或某一页；没有命令列表。
 - 绑活数据（滑条的 `bind`、`Figure::Live`、`Amount::Live`）。
-- 定时器的 `notice`。
+- 提醒的声音（`Notice` 的 `sound`、`repeat`）。
+- 日期选择器；把输入框标红。
 - 设置页上改密码、颜色、文件、文件夹、快捷键、时间、日期；要让用户给令牌，只能自己在页上放输入框、存进状态。
 - 插件改设置。
-- 剪贴板、通知、运行程序、选文件、系统钥匙串这些系统服务（主程序还没提供）。
+- 剪贴板（`clipboard/v1`）、文件和文件夹（`fs/v1`）、系统钥匙串（`secrets/v1`）、大块数据（`blob/v1`）：开发包里有契约，主程序还没提供，调了是 `not-ready`。插件自己数据目录里的文件用 `std::fs`。
+- 通知、运行程序、选文件这些系统服务。
 - 插件之间互相调用的公开契约。

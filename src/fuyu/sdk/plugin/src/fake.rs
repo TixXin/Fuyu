@@ -12,12 +12,37 @@ use fuyu_api::{
     Caller, Contract, Edit, Failure, Frame, Inbound, Outbound, PROTOCOL, Parts, Point, Signal, Start, Surface, UserAct, Wire,
     raw, read_batch,
 };
-use fuyu_view::{Action, Banner, Node, Row, Rows, Trail, check, check_rows, ROWS_PER_ASK};
+use fuyu_view::{Action, Banner, Button, List, Node, Row, Rows, SendWhen, Trail, check, check_rows, ROWS_PER_ASK};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, value::RawValue};
 
 use self::find::{Found, walk, walk_row};
 use crate::{Plugin, Runtime, Texts, parse_texts};
+
+const ASKING_MS: u64 = 4_000;
+
+#[derive(Clone, PartialEq)]
+struct Press {
+    surface: Surface,
+    list: Option<String>,
+    row: Option<String>,
+    on: Action,
+    label: String,
+    name: String,
+}
+
+impl Press {
+    fn of(surface: &Surface, button: &Button, row: Option<(&str, &str)>) -> Self {
+        Self {
+            surface: surface.clone(),
+            list: row.map(|(list, _)| list.to_owned()),
+            row: row.map(|(_, row)| row.to_owned()),
+            on: button.on.clone(),
+            label: button.label.clone(),
+            name: button.name.clone(),
+        }
+    }
+}
 
 /// 一条没有假实现接着的调用。
 #[derive(Debug, Clone)]
@@ -43,6 +68,9 @@ pub struct Fake<P: Plugin> {
     now: u64,
     locale: String,
     system: String,
+    utc_offset_min: i32,
+    asking: Vec<(Press, u64)>,
+    pressed: Option<Press>,
     state: Option<Value>,
     settings: BTreeMap<String, Value>,
     services: BTreeMap<&'static str, Arc<dyn Wire>>,
@@ -71,6 +99,9 @@ impl<P: Plugin> Fake<P> {
             now: 1_800_000_000_000,
             locale: "zh-CN".to_owned(),
             system: "windows".to_owned(),
+            utc_offset_min: 480,
+            asking: Vec::new(),
+            pressed: None,
             state: None,
             settings: BTreeMap::new(),
             services: BTreeMap::new(),
@@ -127,9 +158,17 @@ impl<P: Plugin> Fake<P> {
         self
     }
 
-    /// 现在几点（毫秒）。
+    /// 现在几点：从 1970 年起的毫秒数，按 UTC 算，也就是 `cx.now_ms()` 读到的数。
+    /// 默认 `1_800_000_000_000`（UTC 2027-01-15 08:00）。时间是固定的，只有 [`Fake::pass`] 会往后拨。
+    /// `cx.local_ms()` 是它加上 [`Fake::utc_offset`]，和跑测试的电脑在哪个时区无关。
     pub fn at(mut self, now_ms: u64) -> Self {
         self.now = now_ms;
+        self
+    }
+
+    /// 假装在哪个时区：本地时间比 UTC 快几分钟，默认 `480`（东八区），比 UTC 慢的写负数。
+    pub fn utc_offset(mut self, minutes: i32) -> Self {
+        self.utc_offset_min = minutes;
         self
     }
 
@@ -150,7 +189,7 @@ impl<P: Plugin> Fake<P> {
             settings: self.settings.clone(),
             state,
             locale: self.locale.clone(),
-            utc_offset_min: 480,
+            utc_offset_min: self.utc_offset_min,
             data_dir: String::new(),
             system: self.system.clone(),
         })));
@@ -237,10 +276,47 @@ impl<P: Plugin> Fake<P> {
         if let Err(broken) = check(&node) {
             panic!("{broken}");
         }
+        self.forget_gone(surface, &node);
         node
     }
 
+    fn forget_gone(&mut self, surface: &Surface, tree: &Node) {
+        let mut there = Vec::new();
+        walk(tree, None, &mut |found| {
+            if let Found::Button(button, row) = found {
+                there.push(Press::of(surface, button, row));
+            }
+        });
+        let now = self.now;
+        self.asking.retain(|(press, until)| *until > now && (press.surface != *surface || there.contains(press)));
+    }
+
+    /// 一个列表的第 `from` 到 `to` 行（不含 `to`），直接放在树里的行和插件 `rows` 给的行都算。
+    /// 这一页上没有这个 id 的列表、或者该有行却一行都没给，会 panic。
     pub fn rows(&mut self, surface: &Surface, list: &str, from: u32, to: u32) -> Vec<Row> {
+        let tree = self.render(surface);
+        let mut lists: Vec<&List> = Vec::new();
+        walk(&tree, None, &mut |found| {
+            if let Found::Other(Node::List(list)) = found {
+                lists.push(list);
+            }
+        });
+        let ids: Vec<&str> = lists.iter().map(|list| list.id.as_str()).collect();
+        let found = lists.iter().find(|one| one.id == list);
+        let found = found.unwrap_or_else(|| panic!("没有列表 {list}，这一页上的列表：{ids:?}"));
+        let to = to.min(found.total);
+        let inline = found.rows.len() as u32;
+        let mut rows: Vec<Row> = found.rows.iter().take(to as usize).skip(from as usize).cloned().collect();
+        let from = from.max(inline);
+        if from < to {
+            let asked = self.ask_rows(surface, list, from, to);
+            assert!(!asked.is_empty(), "列表 {list} 报了 {} 行，rows 却没给第 {from} 到 {to} 行", found.total);
+            rows.extend(asked);
+        }
+        rows
+    }
+
+    fn ask_rows(&mut self, surface: &Surface, list: &str, from: u32, to: u32) -> Vec<Row> {
         let rows: Rows = self.ask(|id| Inbound::Rows { id, surface: surface.clone(), list: list.to_owned(), from, to });
         if let Err(broken) = check_rows(&rows.rows) {
             panic!("{broken}");
@@ -250,8 +326,18 @@ impl<P: Plugin> Fake<P> {
 
     /// 按一下清单里的命令。
     pub fn command(&mut self, command: &str) {
+        self.run_command(command, None);
+    }
+
+    /// 带着输入按一下命令：`takes_selection` 的命令，插件用 `cx.value()` 读到它。
+    pub fn command_with(&mut self, command: &str, input: &impl Serialize) {
+        let input = serde_json::to_value(input).unwrap_or_else(|error| panic!("命令的输入写不成 JSON：{error}"));
+        self.run_command(command, Some(input));
+    }
+
+    fn run_command(&mut self, command: &str, input: Option<Value>) {
         let command = command.to_owned();
-        self.ask::<()>(|id| Inbound::Command { id, command, input: None });
+        self.ask::<()>(|id| Inbound::Command { id, command, input });
     }
 
     pub fn show(&mut self, surface: &Surface) {
@@ -259,6 +345,7 @@ impl<P: Plugin> Fake<P> {
     }
 
     pub fn hide(&mut self, surface: &Surface) {
+        self.asking.retain(|(press, _)| press.surface != *surface);
         self.send(Inbound::Visible { surface: surface.clone(), visible: false });
     }
 
@@ -267,25 +354,56 @@ impl<P: Plugin> Fake<P> {
     }
 
     /// 点一个按钮，按它的字或读屏名字找。
+    ///
+    /// 带 `.confirm(…)` 的按钮和主程序里一样：第一下只是问，什么都不发生；4 秒内再点它一下
+    /// （用原来的字或确认那句话都行）才真的执行。[`Fake::escape`]、藏起这一页、用 [`Fake::pass`]
+    /// 过掉 4 秒都算没答应。点别的按钮不会取消它。
     pub fn click(&mut self, surface: &Surface, label: &str) {
         let tree = self.render(surface);
-        let mut hit = None;
+        let mut buttons = Vec::new();
         walk(&tree, None, &mut |found| {
-            if let Found::Button(button, row) = found
-                && hit.is_none()
-                && (button.label == label || button.name == label)
-            {
-                assert!(!button.disabled && !button.busy, "按钮 {label} 现在点不了");
-                hit = Some(UserAct {
-                    action: button.on.clone(),
-                    list: row.map(|(list, _)| list.to_owned()),
-                    row: row.map(|(_, row)| row.to_owned()),
-                    value: None,
-                });
+            if let Found::Button(button, row) = found {
+                buttons.push((button, Press::of(surface, button, row)));
             }
         });
-        let act = hit.unwrap_or_else(|| panic!("没有按钮 {label}"));
+        let asked = buttons.iter().find(|(button, press)| button.confirm == label && self.is_asking(press));
+        let named = || buttons.iter().find(|(button, _)| button.label == label || button.name == label);
+        let (button, press) = asked.or_else(named).unwrap_or_else(|| panic!("没有按钮 {label}"));
+        assert!(!button.disabled && !button.busy, "按钮 {label} 现在点不了");
+        self.pressed = Some(press.clone());
+        if !button.confirm.is_empty() {
+            if !self.is_asking(press) {
+                self.asking.push((press.clone(), self.now + ASKING_MS));
+                return;
+            }
+            self.asking.retain(|(known, _)| known != press);
+        }
+        let act = UserAct { action: press.on.clone(), list: press.list.clone(), row: press.row.clone(), value: None };
         self.act(surface, act);
+    }
+
+    fn is_asking(&self, press: &Press) -> bool {
+        self.asking.iter().any(|(known, until)| known == press && *until > self.now)
+    }
+
+    /// 这一页上哪些按钮正在问「确定吗」：给出它们的确认文字，按点的先后。空的就是没在问。
+    pub fn asking(&mut self, surface: &Surface) -> Vec<String> {
+        let tree = self.render(surface);
+        let mut buttons = Vec::new();
+        walk(&tree, None, &mut |found| {
+            if let Found::Button(button, row) = found {
+                buttons.push((Press::of(surface, button, row), button.confirm.clone()));
+            }
+        });
+        let asked = self.asking.iter();
+        asked.filter_map(|(press, _)| buttons.iter().find(|(there, _)| there == press).map(|(_, confirm)| confirm.clone())).collect()
+    }
+
+    /// 按 Esc：刚点过的那个按钮如果正在问，就不问了。
+    pub fn escape(&mut self) {
+        if let Some(pressed) = &self.pressed {
+            self.asking.retain(|(press, _)| press != pressed);
+        }
     }
 
     /// 点列表的一整行。
@@ -331,7 +449,6 @@ impl<P: Plugin> Fake<P> {
         self.value(surface, action, None, on.into());
     }
 
-    /// 往输入框里打字并按回车。
     /// 把这块界面或横幅上叫 `name` 的滑条拖到 `to`。
     pub fn slide(&mut self, surface: &Surface, name: &str, to: f64) {
         let tree = match self.banner(&surface.id).filter(|_| surface.point == Point::Banner) {
@@ -350,18 +467,33 @@ impl<P: Plugin> Fake<P> {
         self.value(surface, action, None, to.into());
     }
 
+    /// 往输入框里打字并按回车。有 `.submit()` 的只交它，没有的交 `.on()`。
     pub fn submit(&mut self, surface: &Surface, key: &str, text: &str) {
+        let (input, list, row) = self.input(surface, key);
+        let action = if input.submit.is_empty() { input.on } else { input.submit };
+        self.act(surface, UserAct { action, list, row, value: Some(text.into()) });
+    }
+
+    /// 往输入框里打字，不按回车。和主程序停手后做的一样：把整框的字交给 `.on()`。
+    /// 没挂 `.on()` 的、`send(SendWhen::Enter)` 的框这时什么都不交。
+    pub fn type_into(&mut self, surface: &Surface, key: &str, text: &str) {
+        let (input, list, row) = self.input(surface, key);
+        if input.send != SendWhen::Enter && !input.on.is_empty() {
+            self.act(surface, UserAct { action: input.on, list, row, value: Some(text.into()) });
+        }
+    }
+
+    fn input(&mut self, surface: &Surface, key: &str) -> (fuyu_view::Input, Option<String>, Option<String>) {
         let tree = self.render(surface);
         let mut hit = None;
         walk(&tree, None, &mut |found| {
-            if let Found::Input(input) = found
+            if let Found::Input(input, row) = found
                 && input.key == key
             {
-                hit = Some(if input.submit.is_empty() { input.on.clone() } else { input.submit.clone() });
+                hit = Some((input.clone(), row.map(|(list, _)| list.to_owned()), row.map(|(_, row)| row.to_owned())));
             }
         });
-        let action = hit.unwrap_or_else(|| panic!("没有输入框 {key}"));
-        self.value(surface, action, None, text.into());
+        hit.unwrap_or_else(|| panic!("没有输入框 {key}"))
     }
 
     /// 改表单里的一行。
@@ -387,17 +519,25 @@ impl<P: Plugin> Fake<P> {
     pub fn texts(&mut self, surface: &Surface) -> Vec<String> {
         let tree = self.render(surface);
         let mut texts = Vec::new();
-        walk(&tree, None, &mut |found| read(found, &mut texts));
+        walk(&tree, None, &mut |found| self.read(surface, found, &mut texts));
         texts.retain(|text| !text.is_empty());
         texts
     }
 
+    /// 同 [`Fake::texts`]，但只收一个列表第 `from` 到 `to` 行里的字。找行的规矩见 [`Fake::rows`]。
     pub fn row_texts(&mut self, surface: &Surface, list: &str, from: u32, to: u32) -> Vec<String> {
         let rows = self.rows(surface, list, from, to);
         let mut texts = Vec::new();
-        rows.iter().for_each(|row| walk_row(list, row, &mut |found| read(found, &mut texts)));
+        rows.iter().for_each(|row| walk_row(list, row, &mut |found| self.read(surface, found, &mut texts)));
         texts.retain(|text| !text.is_empty());
         texts
+    }
+
+    fn read(&self, surface: &Surface, found: Found<'_>, texts: &mut Vec<String>) {
+        match found {
+            Found::Button(button, row) if self.is_asking(&Press::of(surface, button, row)) => texts.push(button.confirm.clone()),
+            found => read(found, texts),
+        }
     }
 
     /// 让插件订阅的一路东西来一次。返回有几个订阅收到。
@@ -491,7 +631,7 @@ fn read(found: Found<'_>, texts: &mut Vec<String>) {
         Found::Row(_, row) => texts.push(row.title.iter().map(|span| span.text.as_str()).collect()),
         Found::Toggle(toggle) => texts.push(toggle.label.clone()),
         Found::Slider(slider) => texts.push(slider.name.clone()),
-        Found::Input(input) => texts.push(input.value.clone()),
+        Found::Input(input, _) => texts.push(input.value.clone()),
         Found::Other(Node::Text(text)) => texts.push(text.plain()),
         Found::Other(Node::Stack(stack)) => texts.push(stack.title.clone()),
         Found::Other(Node::Empty(empty)) => {
