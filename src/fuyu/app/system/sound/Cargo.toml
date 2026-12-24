@@ -32,9 +32,12 @@ windows = { workspace = true, features = [
 windows-core.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+base64.workspace = true
 objc2.workspace = true
 objc2-core-audio.workspace = true
 objc2-foundation.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
+base64.workspace = true
 serde_json.workspace = true

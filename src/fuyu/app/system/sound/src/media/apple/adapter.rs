@@ -1,0 +1,180 @@
+use std::{
+    io::{BufRead, BufReader},
+    process::{Child, Stdio},
+    result::Result as Answer,
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    thread::{self, JoinHandle},
+    time::{Duration, Instant},
+};
+
+use app_system_base::{Error, clock::wall_ms};
+use fuyu_system_sound::media_session::Repeat;
+
+use super::{
+    super::{Act, Found, Hear, Players, Playing, Signal, Song, Trouble},
+    Apple, Tools, child,
+    front::Front,
+};
+
+pub(super) const COMMAND: Duration = Duration::from_millis(2_500);
+const FIRST_WORD: Duration = Duration::from_secs(2);
+const QUICK_END: Duration = Duration::from_secs(5);
+
+pub(super) struct Adapter {
+    apple: Apple,
+    child: Child,
+    reader: Option<JoinHandle<()>>,
+    ending: Arc<AtomicBool>,
+}
+
+impl Adapter {
+    pub(super) fn open(apple: Apple, hear: Hear) -> Answer<Self, Trouble> {
+        let failed = |apple: &Apple, message: String| {
+            apple.failures.fetch_add(1, Ordering::SeqCst);
+            Trouble::Lost(message)
+        };
+        let started = Instant::now();
+        let mut child = apple
+            .tools
+            .stream()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|error| failed(&apple, error.to_string()))?;
+        let output = child.stdout.take();
+        let ending = Arc::new(AtomicBool::new(false));
+        *lock(&apple.front) = Some(Front::default());
+        let (tell, told) = mpsc::channel();
+        let (theirs, ends) = (apple.clone(), Arc::clone(&ending));
+        let reader = thread::Builder::new()
+            .name("fuyu-media-adapter".into())
+            .spawn(move || {
+                let mut spoke = false;
+                for line in output
+                    .into_iter()
+                    .flat_map(|out| BufReader::new(out).lines())
+                {
+                    let Ok(line) = line else { break };
+                    let signal = lock(&theirs.front).as_mut().and_then(|front| {
+                        let next = || theirs.keys.fetch_add(1, Ordering::SeqCst) + 1;
+                        front.hear(&line, wall_ms(), next)
+                    });
+                    let Some(signal) = signal else { continue };
+                    if spoke {
+                        hear(signal);
+                    } else {
+                        spoke = true;
+                        theirs.failures.store(0, Ordering::SeqCst);
+                        let _ = tell.send(());
+                        hear(Signal::Sessions);
+                    }
+                }
+                if ends.load(Ordering::SeqCst) {
+                    return;
+                }
+                if !spoke && started.elapsed() < QUICK_END {
+                    theirs.failures.fetch_add(1, Ordering::SeqCst);
+                }
+                hear(Signal::Lost);
+            });
+        let mut adapter = Self {
+            apple,
+            child,
+            reader: None,
+            ending,
+        };
+        match reader {
+            Ok(reader) => adapter.reader = Some(reader),
+            Err(error) => return Err(Trouble::Lost(error.to_string())),
+        }
+        match told.recv_timeout(FIRST_WORD) {
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                Err(Trouble::Lost("the media adapter ended".into()))
+            }
+            Ok(()) | Err(mpsc::RecvTimeoutError::Timeout) => Ok(adapter),
+        }
+    }
+
+    fn with<T>(&self, key: u64, read: impl FnOnce(&Front) -> T) -> Answer<T, Trouble> {
+        lock(&self.apple.front)
+            .as_ref()
+            .filter(|front| front.key == key && front.is_there())
+            .map(read)
+            .ok_or_else(|| Trouble::Refused(Error::not_found("the player is gone")))
+    }
+}
+
+impl Drop for Adapter {
+    fn drop(&mut self) {
+        self.ending.store(true, Ordering::SeqCst);
+        drop(self.child.stdin.take());
+        let _ = self.child.wait();
+        if let Some(reader) = self.reader.take() {
+            let _ = reader.join();
+        }
+        *lock(&self.apple.front) = None;
+    }
+}
+
+impl Players for Adapter {
+    fn list(&mut self) -> Answer<Vec<Found>, Trouble> {
+        let front = lock(&self.apple.front);
+        let front = front.as_ref().filter(|front| front.is_there());
+        Ok(front
+            .map(|front| Found {
+                key: front.key,
+                app: front.app(),
+                current: true,
+            })
+            .into_iter()
+            .collect())
+    }
+
+    fn song(&mut self, key: u64) -> Answer<Song, Trouble> {
+        self.with(key, Front::song)
+    }
+
+    fn playing(&mut self, key: u64) -> Answer<Playing, Trouble> {
+        self.with(key, Front::playing)
+    }
+
+    fn picture(&mut self, key: u64) -> Answer<Option<Vec<u8>>, Trouble> {
+        self.with(key, Front::picture)
+    }
+
+    fn act(&mut self, key: u64, act: Act) -> Answer<bool, Trouble> {
+        if !self.with(key, Front::is_known)? {
+            return Ok(false);
+        }
+        send(self.apple.tools.as_ref(), act)
+            .map(|()| true)
+            .map_err(|message| Trouble::Refused(Error::failed(message)))
+    }
+}
+
+pub(super) fn send(tools: &dyn Tools, act: Act) -> Answer<(), String> {
+    let (command, value) = match act {
+        Act::PlayPause => ("send", 2),
+        Act::Next => ("send", 4),
+        Act::Previous => ("send", 5),
+        Act::Seek(to) => ("seek", to.saturating_mul(1_000)),
+        Act::Shuffle(on) => ("shuffle", if on { 3 } else { 1 }),
+        Act::Repeat(Repeat::Off) => ("repeat", 1),
+        Act::Repeat(Repeat::One) => ("repeat", 2),
+        Act::Repeat(Repeat::All) => ("repeat", 3),
+    };
+    child::run(
+        tools.adapter(&[command.to_owned(), value.to_string()]),
+        COMMAND,
+    )
+    .map(drop)
+}
+
+fn lock(front: &Mutex<Option<Front>>) -> MutexGuard<'_, Option<Front>> {
+    front.lock().unwrap_or_else(PoisonError::into_inner)
+}

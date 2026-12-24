@@ -1,3 +1,5 @@
+#[cfg(any(target_os = "macos", test))]
+mod apple;
 mod board;
 mod names;
 #[cfg(any(windows, test))]
@@ -8,14 +10,21 @@ mod sounding;
 mod timeline;
 mod worker;
 
+#[cfg(target_os = "macos")]
+mod mac;
 #[cfg(windows)]
 #[path = "outputs/win.rs"]
+mod outputs;
+#[cfg(target_os = "macos")]
+#[path = "outputs/mac.rs"]
 mod outputs;
 #[cfg(windows)]
 #[path = "sessions/win.rs"]
 mod sessions;
 #[cfg(windows)]
 mod win;
+#[cfg(target_os = "macos")]
+pub use mac::System;
 #[cfg(windows)]
 pub use win::System;
 
