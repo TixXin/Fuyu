@@ -223,6 +223,7 @@ impl<P: Plugin> Runtime<P> {
                 }
             });
             self.core.tasks.append(&mut tasks);
+            acts.extend(self.core.posted.take().into_iter().map(|act| (None, act)));
             if acts.is_empty() {
                 return;
             }
