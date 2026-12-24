@@ -75,6 +75,32 @@ fn enter_sends_or_breaks_the_line(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn enter_can_send_while_every_change_is_told(cx: &mut TestAppContext) {
+    let told = |words: &'static str| TextareaSent::Text(words.into());
+    let (area, log, cx) = area(cx, TextareaSpec { send: SendWhen::Every, enter_submits: true, ..chat() });
+    cx.simulate_input("一");
+    cx.keys("shift-enter");
+    cx.simulate_input("二");
+    assert_eq!(log.take(), [told("一"), told("一\n"), told("一\n二")]);
+    cx.keys("enter");
+    assert_eq!(log.take(), [entered("一\n二", &[])]);
+
+    let respec = |send, enter_submits, cx: &mut VisualTestContext| cx.update(|window, cx| area.update(cx, |area, cx| area.respec(TextareaSpec { send, enter_submits, ..chat() }, window, cx)));
+    respec(SendWhen::Pause, true, cx);
+    cx.simulate_input("三");
+    cx.keys("enter");
+    cx.wait(400);
+    assert_eq!(log.take(), [entered("一\n二三", &[])]);
+    cx.simulate_input("四");
+    cx.wait(400);
+    assert_eq!(log.take(), [told("一\n二三四")]);
+
+    respec(SendWhen::Every, false, cx);
+    cx.keys("enter");
+    assert_eq!(log.take(), [told("一\n二三四\n")]);
+}
+
+#[gpui::test]
 fn nothing_goes_out_while_a_word_is_composed(cx: &mut TestAppContext) {
     let (area, log, cx) = area(cx, TextareaSpec { send: SendWhen::Every, ..chat() });
     let state = cx.update(|_, cx| area.read(cx).state.clone());

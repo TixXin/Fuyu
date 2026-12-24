@@ -17,6 +17,7 @@ pub struct TextareaSpec {
     pub value: SharedString,
     pub placeholder: SharedString,
     pub send: SendWhen,
+    pub enter_submits: bool,
     pub fewest: usize,
     pub most: usize,
     pub pictures: usize,
@@ -34,6 +35,7 @@ impl Default for TextareaSpec {
             value: SharedString::default(),
             placeholder: SharedString::default(),
             send: SendWhen::Pause,
+            enter_submits: false,
             fewest: 2,
             most: 8,
             pictures: 0,
@@ -89,9 +91,13 @@ impl Focusable for Textarea {
 }
 
 impl TextareaSpec {
+    fn enters(&self) -> bool {
+        self.enter_submits || self.send == SendWhen::Enter
+    }
+
     fn applied(&self) -> (bool, bool, usize, usize) {
         let fewest = self.fewest.max(1);
-        (self.disabled, self.send == SendWhen::Enter, fewest, self.most.max(fewest))
+        (self.disabled, self.enters(), fewest, self.most.max(fewest))
     }
 }
 
@@ -203,7 +209,7 @@ impl Textarea {
                 self.changed(window, cx);
             }
             InputEvent::PressEnter { secondary, shift } => {
-                if *secondary || (self.spec.send == SendWhen::Enter && !shift) {
+                if *secondary || (self.spec.enters() && !shift) {
                     self.enter(cx);
                 }
             }
