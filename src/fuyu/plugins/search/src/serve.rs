@@ -18,7 +18,6 @@ use crate::book::{Order, Shared, lock};
 use crate::mine::Place;
 use crate::own::{self, Runners};
 use crate::rank::{rank, read};
-use crate::readings::{others, together};
 
 #[derive(Clone)]
 pub struct Services {
@@ -70,6 +69,21 @@ fn owner(caller: &Caller) -> Result<String, Failure> {
     plugin.ok_or_else(|| Failure::new(Failure::BAD_PARAMS, "only a plugin has sources"))
 }
 
+pub async fn spell(service: &dyn Text, texts: &[String]) -> Option<Vec<Spelling>> {
+    let mut all = Vec::with_capacity(texts.len());
+    for some in texts.chunks(MAX_TEXTS) {
+        match service.pinyin(Caller::default(), Texts { texts: some.to_vec() }).await {
+            Ok(spelled) if spelled.len() == some.len() => all.extend(spelled),
+            Ok(_) => return None,
+            Err(failure) => {
+                eprintln!("the pinyin of a list is missing: {}", failure.code);
+                return None;
+            }
+        }
+    }
+    Some(all)
+}
+
 pub struct Went {
     pub ran: Ran,
     pub opened: bool,
@@ -80,35 +94,8 @@ impl Server {
         poll_fn(|_| if lock(&self.book).loaded { Poll::Ready(()) } else { Poll::Pending }).await;
     }
 
-    async fn spell(&self, texts: &[String]) -> Option<Vec<Spelling>> {
-        let (mut asked, mut ends) = (Vec::with_capacity(texts.len()), Vec::with_capacity(texts.len()));
-        for text in texts {
-            asked.push(text.clone());
-            asked.extend(others(text));
-            ends.push(asked.len());
-        }
-        let all = self.pinyin(&asked).await?;
-        let mut from = 0;
-        Some(ends.into_iter().map(|end| together(&all[std::mem::replace(&mut from, end)..end])).collect())
-    }
-
-    async fn pinyin(&self, texts: &[String]) -> Option<Vec<Spelling>> {
-        let mut all = Vec::with_capacity(texts.len());
-        for some in texts.chunks(MAX_TEXTS) {
-            match self.services.text.pinyin(Caller::default(), Texts { texts: some.to_vec() }).await {
-                Ok(spelled) if spelled.len() == some.len() => all.extend(spelled),
-                Ok(_) => return None,
-                Err(failure) => {
-                    eprintln!("the pinyin of a list is missing: {}", failure.code);
-                    return None;
-                }
-            }
-        }
-        Some(all)
-    }
-
     async fn keep(&self, order: Order) -> Result<Held, Failure> {
-        let spelled = if order.unknown.is_empty() { None } else { self.spell(&order.unknown).await };
+        let spelled = if order.unknown.is_empty() { None } else { spell(&*self.services.text, &order.unknown).await };
         let held = lock(&self.book).fill(order, spelled)?;
         self.handle.post(Act::Listed);
         Ok(held)

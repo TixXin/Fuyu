@@ -28,6 +28,7 @@ struct Spells(Mutex<Vec<String>>);
 impl Text for Spells {
     fn pinyin(&self, _: Caller, request: Texts) -> BoxFuture<'_, Result<Vec<Spelling>, Failure>> {
         let spell = |text: &String| match text.as_str() {
+            "音乐" => Spelling { full: "yinyue".into(), initials: "yy".into() },
             "周报" => Spelling { full: "zhoubao".into(), initials: "zb".into() },
             "打开笔记" => Spelling { full: "dakaibiji".into(), initials: "dkbj".into() },
             _ => Spelling::default(),
@@ -120,6 +121,7 @@ impl World {
             }
         }
         next.db = Arc::default();
+        mine.push(vec![Value::Text("schema".into()), Value::Text(search::store::VERSION.into())]);
         for rows in [mine, sources, items] {
             next.db.answer(Page { columns: Vec::new(), rows });
         }
@@ -332,6 +334,40 @@ fn pins_and_uses_are_there_after_a_restart_without_spelling_again() {
     let run = waits_for_run(&fake);
     world.call(&mut fake, NOTES, "ran", &Ran { run, ..Ran::default() });
     assert_eq!(world.island.asked(), [None]);
+}
+
+#[test]
+fn pinyin_kept_by_an_older_version_is_worked_out_again_once() {
+    let text = |text: &str| Value::Text(text.into());
+    let kept = |version: &str| {
+        let world = World::default();
+        let source = serde_json::to_string(&source("notes", None)).expect("json");
+        let item = r#"{"item":{"id":"m","title":"音乐"},"spelled":[["yinle","yl"]]}"#;
+        let mine = vec![vec![text("schema"), text(version)]];
+        let sources = vec![vec![Value::Integer(7), text(NOTES), text("1"), text(&source)]];
+        for rows in [mine, sources, vec![vec![Value::Integer(7), Value::Integer(0), text(item)]]] {
+            world.db.answer(Page { columns: Vec::new(), rows });
+        }
+        world
+    };
+    let find = |world: &World, wanted: &str| {
+        let mut fake = world.fake();
+        fake.show(&page());
+        fake.type_into(&page(), INPUT, wanted);
+        results(&mut fake)
+    };
+    let old = kept("1");
+    assert_eq!(find(&old, "yinyue"), ["音乐"]);
+    assert_eq!(*old.text.0.lock().expect("asked"), ["音乐"]);
+    let wrote = old.db.ran();
+    let at = |part: &str| wrote.iter().position(|one| format!("{:?}", one.params).contains(part)).expect("written");
+    assert!(at("yinyue") < at("schema"), "the version is written after the pinyin");
+    assert!(!wrote.iter().any(|one| format!("{:?}", one.params).contains("yinle")));
+    assert_eq!(wrote[at("schema")].params, [text("schema"), text(search::store::VERSION)]);
+    assert!(find(&kept("1"), "yinle").is_empty());
+    let new = kept(search::store::VERSION);
+    assert_eq!(find(&new, "yinyue"), Vec::<String>::new());
+    assert!(new.text.0.lock().expect("asked").is_empty());
 }
 
 #[test]

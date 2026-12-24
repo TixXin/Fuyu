@@ -1,26 +1,31 @@
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use fuyu_contracts_search::source::{Item, Source, Who};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Failure, collect};
 use fuyu_system_data::db::{Db, Open, Page, Query, Statement, Transaction, Value};
-use fuyu_system_data::text::Spelling;
+use fuyu_system_data::text::{Spelling, Text};
 use serde::{Deserialize, Serialize};
 
 use crate::book::{Entry, Kept, Shared, lock};
+use crate::matching::is_han;
 use crate::mine::{Fallbacks, Pins, Uses};
+use crate::serve::spell;
 
 pub const DB_PATH: &str = "search.db";
 pub const USES: &str = "uses";
 pub const PINS: &str = "pins";
 pub const FALLBACKS: &str = "fallbacks";
+pub const SCHEMA_KEY: &str = "schema";
+pub const VERSION: &str = "2";
 
 const CHUNK: usize = 500;
 const SCHEMA: [&str; 4] = [
     "CREATE TABLE IF NOT EXISTS mine (key TEXT PRIMARY KEY, body TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS sources (number INTEGER PRIMARY KEY, plugin TEXT NOT NULL, mark TEXT NOT NULL, body TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS items (source INTEGER NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (source, id)) WITHOUT ROWID",
-    "INSERT OR IGNORE INTO mine (key, body) VALUES ('schema', '1')",
+    "INSERT OR IGNORE INTO mine (key, body) VALUES ('schema', '2')",
 ];
 
 #[derive(Serialize)]
@@ -45,6 +50,7 @@ pub struct Loaded {
     pub pins: Pins,
     pub fallbacks: Fallbacks,
     pub set_aside: Option<String>,
+    pub writes: Vec<Vec<Statement>>,
 }
 
 fn plain(sql: &str) -> Statement {
@@ -142,18 +148,37 @@ fn entry(at: i64, body: &str) -> Option<Entry> {
     Some(Entry::new(read.item, at, &spelled))
 }
 
-pub async fn open(db: Arc<dyn Db>) -> Result<Loaded, Failure> {
+async fn respell(loaded: &mut Loaded, service: &dyn Text) {
+    let entries = loaded.sources.iter().flat_map(|kept| &kept.entries);
+    let texts = entries.flat_map(Entry::spelled).map(|(text, _)| text).filter(|text| is_han(text));
+    let texts: Vec<String> = texts.collect::<BTreeSet<&str>>().into_iter().map(str::to_owned).collect();
+    let Some(spelled) = spell(service, &texts).await else { return };
+    let spelled: HashMap<String, Spelling> = texts.into_iter().zip(spelled).collect();
+    for kept in &mut loaded.sources {
+        for entry in &mut kept.entries {
+            let fresh = entry.spelled().map(|(text, _)| spelled.get(text).cloned().unwrap_or_default());
+            let fresh: Vec<Spelling> = fresh.collect();
+            *entry = Entry::new(entry.item.clone(), entry.at, &fresh);
+        }
+        loaded.writes.extend(whole(kept));
+    }
+    loaded.writes.push(mine(SCHEMA_KEY, VERSION.to_owned()));
+}
+
+pub async fn open(db: Arc<dyn Db>, service: Arc<dyn Text>) -> Result<Loaded, Failure> {
     let request = Open { path: DB_PATH.to_owned(), reset_if_damaged: true, ..Open::default() };
     let opened = db.open(Caller::default(), request).await?;
     let schema = Transaction { db: opened.db, statements: SCHEMA.map(plain).into() };
     db.transaction(Caller::default(), schema).await?;
     let mut loaded = Loaded { db: opened.db, set_aside: opened.set_aside, ..Loaded::default() };
+    let mut old = false;
     for row in read(&*db, opened.db, "SELECT key, body FROM mine").await? {
         if let [Value::Text(key), Value::Text(body)] = row.as_slice() {
             match key.as_str() {
                 USES => loaded.uses = Uses::read(body),
                 PINS => loaded.pins = Pins::read(body),
                 FALLBACKS => loaded.fallbacks = Fallbacks::read(body),
+                SCHEMA_KEY => old = body != VERSION,
                 _ => {}
             }
         }
@@ -175,6 +200,9 @@ pub async fn open(db: Arc<dyn Db>) -> Result<Loaded, Failure> {
                 None => kept.mark.clear(),
             }
         }
+    }
+    if old {
+        respell(&mut loaded, &*service).await;
     }
     Ok(loaded)
 }

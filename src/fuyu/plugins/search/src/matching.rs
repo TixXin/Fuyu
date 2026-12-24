@@ -1,7 +1,5 @@
 use fuyu_system_data::text::Spelling;
 
-use crate::readings::begins;
-
 const WORD_BREAKS: &[char] = &['-', '_', '.', '·', '/', '\\', '(', ')', '[', ']'];
 
 pub fn is_han(text: &str) -> bool {
@@ -119,10 +117,10 @@ impl Wanted {
             return 0.8;
         }
         let spelled = self.spells && !word.full.is_empty();
-        if spelled && begins(&word.initials, &self.compact) {
+        if spelled && word.initials.starts_with(&self.compact) {
             return 0.8;
         }
-        if spelled && begins(&word.full, &self.compact) {
+        if spelled && word.full.starts_with(&self.compact) {
             return 0.75;
         }
         if word.lower.contains(&self.lower) {

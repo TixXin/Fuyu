@@ -5,7 +5,6 @@ pub mod mine;
 pub mod own;
 mod page;
 pub mod rank;
-pub mod readings;
 pub mod serve;
 pub mod store;
 
@@ -200,6 +199,7 @@ impl Search {
                     book.uses = loaded.uses;
                     book.pins = loaded.pins;
                     book.fallbacks = loaded.fallbacks;
+                    book.writes.extend(loaded.writes);
                     wanted = book.sources.iter().all(|kept| own::is_own(&kept.who));
                     self.screen.notice = loaded.set_aside.map(|_| Notice::SetAside);
                 }
@@ -209,6 +209,7 @@ impl Search {
         if wanted {
             cx.publish(SearchSourceV1::wanted(), &());
         }
+        self.save(cx);
         self.list_commands(cx);
         Self::list_apps(cx);
         self.look(cx);
@@ -465,7 +466,7 @@ impl Plugin for Search {
         cx.provide::<SearchV1>(server);
         cx.watch(CommandsV1::changed(), (), |()| Act::CommandsChanged);
         cx.watch(AppsV1::changed(), (), |()| Act::AppsChanged);
-        cx.run(store::open(cx.service::<DbV1>()), Act::Loaded);
+        cx.run(store::open(cx.service::<DbV1>(), cx.service::<TextV1>()), Act::Loaded);
     }
 
     fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
