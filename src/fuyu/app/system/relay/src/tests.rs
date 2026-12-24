@@ -415,3 +415,25 @@ fn the_program_is_put_in_place_and_hooks_name_it() {
     assert!(line.command.contains("claudeCode"));
     assert!(program::hook(&home.0, &["a b".to_owned()]).is_err());
 }
+
+#[test]
+fn an_approval_the_island_should_not_ask_about_goes_straight_back() {
+    let home = Home::new();
+    let (relay, heard) = home.open(Duration::from_secs(20));
+    listen(&relay, "codex");
+    let transcript = home.0.join("rollout.jsonl");
+    std::fs::write(&transcript, "{\"type\":\"turn_context\",\"payload\":{\"approval_policy\":\"never\"}}\n").unwrap();
+    let body = serde_json::json!({ "session_id": "s", "tool_name": "Bash", "transcript_path": transcript }).to_string();
+    assert_eq!(send(&home.0, &request("approval", "codex", true, &body)).join().unwrap(), Outcome::HandBack);
+    assert!(relay.pending("@a/b").is_empty());
+    assert!(heard.take().iter().all(|emitted| emitted.event != "asked"));
+}
+
+#[test]
+fn codex_hooks_run_without_git_bash() {
+    let home = Home::new();
+    let line = program::hook(&home.0, &["approval".to_owned(), "codex".to_owned()]).unwrap();
+    assert_eq!(line.bash, !cfg!(windows));
+    assert_eq!(line.command.contains("powershell.exe"), cfg!(windows), "{}", line.command);
+    assert!(line.command.contains("approval codex"), "{}", line.command);
+}

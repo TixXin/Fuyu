@@ -209,6 +209,10 @@ impl Relay {
     }
 
     fn arrived(&self, card: Card) {
+        if card.request.channel == "approval" && !card.show {
+            self.hand_back(&card.request.id, &card.digest);
+            return;
+        }
         let asked = asked(card);
         let _choosing = self.choosing();
         let named = self.name(&agent_of(&asked.args));

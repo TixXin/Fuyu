@@ -42,7 +42,8 @@ pub fn hook(home: &Path, args: &[String]) -> Result<HookCommand, Failure> {
     }
     let program = shown(&path(home));
     let words: Vec<&str> = std::iter::once("relay").chain(args.iter().map(String::as_str)).collect();
-    if !cfg!(windows) || git_bash().is_some() {
+    let default_shell = args.get(1).is_some_and(|agent| agent == "codex");
+    if !cfg!(windows) || (!default_shell && git_bash().is_some()) {
         return Ok(HookCommand { command: bash_hook(&program, &words), bash: true });
     }
     let system = system_directory().ok_or_else(|| Failure::new("io", "the system folder is not known"))?;
