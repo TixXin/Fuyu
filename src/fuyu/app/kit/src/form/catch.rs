@@ -1,6 +1,6 @@
 use gpui::{AnyElement, Context, FocusHandle, InteractiveElement, IntoElement, Keystroke, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder};
 
-use crate::{badge::{Badge, BadgeKind}, button::{Button, ButtonStyle}, control::{FADED, Ring}, shortcut, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, button::{Button, ButtonStyle}, control::{Edged, FADED, Ring}, shortcut, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 use super::{Control, Field, Form, FormListening, Value};
 
@@ -168,6 +168,7 @@ impl Form {
             .border_color(if on { colors.accent } else { colors.line })
             .bg(colors.sunken)
             .ring(theme)
+            .edged(if on { colors.edge_on } else { colors.edge })
             .map(|made| if on || value.is_empty() { made.text_color(if on { colors.accent } else { colors.dim }).child(words) } else { made.child(Badge::new(BadgeKind::Key(value.clone())).paint(Tone::Dim)) })
             .when(off, |made| made.opacity(FADED))
             .when_some(focus, |made, focus| made.track_focus(&focus))

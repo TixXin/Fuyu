@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{AnimationExt, App, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder};
 
-use crate::{control::{Choose, FADED, Lettered, Ring}, theme::{lively, Radius, Size, Theme, unit}};
+use crate::{control::{Choose, FADED, Lettered, Outlined, Ring}, theme::{lively, Radius, Size, Theme, unit}};
 
 const WIDE: f32 = 34.0;
 const HIGH: f32 = 20.0;
@@ -59,6 +59,7 @@ impl RenderOnce for Toggle {
             .h(unit(HIGH))
             .rounded_full()
             .bg(if value { colors.accent } else { colors.track })
+            .when(!value, |made| made.outlined(colors.edge_over))
             .child(
                 div()
                     .absolute()

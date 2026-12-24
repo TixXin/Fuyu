@@ -6,7 +6,7 @@ use std::{collections::HashSet, rc::Rc};
 use gpui::{AnyElement, App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, ListAlignment, ListOffset, ListState, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 use jiff::tz::TimeZone;
 
-use crate::{button::Button, control::{Draw, Lettered, Ring, even_digits}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, live::{now_ms, wake_in}, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, unit}, time_text::clock::{day_name, hour_minute, named}, words::Word};
+use crate::{button::Button, control::{Draw, Edged, Lettered, Outlined, Ring, even_digits}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, live::{now_ms, wake_in}, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, unit}, time_text::clock::{day_name, hour_minute, named}, words::Word};
 
 use keep::Keep;
 use lay::{Item, Stage, lay, stage, wait};
@@ -269,8 +269,9 @@ impl Timeline {
             .rounded(theme.radius(Radius::Medium))
             .ring_when(here && self.keyboard, theme)
             .when(stage == Stage::GoingOn, |made| made.bg(theme.wash(if moment.tone == Tone::Plain { Tone::Accent } else { moment.tone })))
+            .chosen(stage == Stage::GoingOn, theme)
             .when(moment.presses || folds, |made| {
-                made.cursor_pointer().when(stage != Stage::GoingOn, |made| made.hover(move |style| style.bg(colors.hover))).on_click(cx.listener(move |this, _, _, cx| this.act(&id, cx)))
+                made.cursor_pointer().when(stage != Stage::GoingOn, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over))).on_click(cx.listener(move |this, _, _, cx| this.act(&id, cx)))
             })
             .child(
                 div()

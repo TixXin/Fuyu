@@ -13,7 +13,7 @@ struct Browse {
     names: Entity<List>,
 }
 
-pub async fn open(wanted: Option<&str>, cx: &mut AsyncApp) -> Done<()> {
+pub async fn open(wanted: Option<&str>, contrast: bool, cx: &mut AsyncApp) -> Done<()> {
     let page = wanted.and_then(|word| ALL.iter().position(|page| page.name == word)).unwrap_or(0);
     let bounds = cx.update(|cx| Bounds::centered(None, size(px(880.0), px(720.0)), cx));
     let options = WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..WindowOptions::default() };
@@ -22,7 +22,7 @@ pub async fn open(wanted: Option<&str>, cx: &mut AsyncApp) -> Done<()> {
         cx.activate(true);
         cx.open_window(options, move |window, cx| {
             window.set_window_title("Fuyu kit");
-            cx.new(|cx| Browse::new(page, window, cx))
+            cx.new(|cx| Browse::new(page, contrast, window, cx))
         })
     });
     opening.await?;
@@ -30,7 +30,7 @@ pub async fn open(wanted: Option<&str>, cx: &mut AsyncApp) -> Done<()> {
 }
 
 impl Browse {
-    fn new(page: usize, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(page: usize, contrast: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let names = cx.new(|cx| {
             let mut list = List::new(ListSpec { name: "Components".into(), total: ALL.len(), picks: true, ..ListSpec::default() }, cx);
             list.put_rows(0, ALL.iter().map(|page| Row::new(page.name, page.name)).collect(), cx);
@@ -44,7 +44,7 @@ impl Browse {
             }
         })
         .detach();
-        let mut made = Self { spec: Spec::default(), page, width: 380.0, states: Vec::new(), names };
+        let mut made = Self { spec: Spec { contrast, ..Spec::default() }, page, width: 380.0, states: Vec::new(), names };
         made.rebuild(window, cx);
         made
     }
@@ -71,7 +71,7 @@ impl Render for Browse {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
         let spec = self.spec.clone();
-        let (wide, large) = (cx.entity().downgrade(), cx.entity().downgrade());
+        let (wide, large, strong) = (cx.entity().downgrade(), cx.entity().downgrade(), cx.entity().downgrade());
         let controls = Stack::new("controls")
             .across()
             .wrap(true)
@@ -81,6 +81,12 @@ impl Render for Browse {
             .child(div().child(Toggle::new("large", "Larger text", spec.font_scale > 1.0).on_change(move |on, window, cx| {
                 let _ = large.update(cx, |this, cx| {
                     this.spec.font_scale = if on { 1.25 } else { 1.0 };
+                    this.rebuild(window, cx);
+                });
+            })))
+            .child(div().child(Toggle::new("contrast", "High contrast", spec.contrast).on_change(move |on, window, cx| {
+                let _ = strong.update(cx, |this, cx| {
+                    this.spec.contrast = on;
                     this.rebuild(window, cx);
                 });
             })))

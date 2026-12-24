@@ -2,7 +2,7 @@ use std::{collections::HashMap, rc::Rc};
 
 use gpui::{App, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{badge::{Badge, BadgeKind}, control::{Choose, Opt, Ring, by_keyboard, plain_key, step_index}, popup::watch_bounds, select::Select, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, control::{Choose, Edged, Opt, Outlined, Ring, by_keyboard, plain_key, step_index}, popup::watch_bounds, select::Select, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Tab {
@@ -141,9 +141,10 @@ impl RenderOnce for Tabs {
                     .px(unit(10.0))
                     .rounded(theme.radius(Radius::Small))
                     .ring_when(ringed && on, &theme)
+                    .chosen(on, &theme)
                     .whitespace_nowrap()
                     .cursor_pointer()
-                    .map(|made| if on { made.bg(colors.press).font_weight(FontWeight::MEDIUM) } else { made.text_color(colors.dim).hover(move |style| style.bg(colors.hover)) })
+                    .map(|made| if on { made.bg(colors.press).font_weight(FontWeight::MEDIUM) } else { made.text_color(colors.dim).hover(move |style| style.bg(colors.hover).edged(colors.edge_over)) })
                     .child(watch_bounds(move |bounds, cx| {
                         kept.update(cx, |kept, cx| {
                             if kept.widths.insert(mine, bounds.size.width) != Some(bounds.size.width) {

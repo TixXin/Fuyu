@@ -19,8 +19,8 @@ struct Sheet {
     columns: Vec<Column>,
 }
 
-fn columns() -> [(Spec, f32); 4] {
-    let of = |look, skin, lang, width, font_scale| (Spec { look, skin, lang, font_scale, ..Spec::default() }, width);
+fn columns(contrast: bool) -> [(Spec, f32); 4] {
+    let of = |look, skin, lang, width, font_scale| (Spec { look, skin, lang, font_scale, contrast, ..Spec::default() }, width);
     [of(Look::Dark, Skin::Default, Lang::Zh, 380.0, 1.0), of(Look::Light, Skin::Default, Lang::En, 380.0, 1.0), of(Look::Dark, Skin::Onyx, Lang::En, 240.0, 1.0), of(Look::Light, Skin::Onyx, Lang::Zh, 240.0, 1.25)]
 }
 
@@ -46,8 +46,8 @@ impl gpui::RenderOnce for Drawn {
     }
 }
 
-fn open(page: &Page, cx: &mut App) -> Task<gpui::Result<WindowHandle<Sheet>>> {
-    let width: f32 = columns().iter().map(|(_, width)| width + GAP * 2.0).sum();
+fn open(page: &Page, contrast: bool, cx: &mut App) -> Task<gpui::Result<WindowHandle<Sheet>>> {
+    let width: f32 = columns(contrast).iter().map(|(_, width)| width + GAP * 2.0).sum();
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(point(px(0.0), px(0.0)), size(px(width), px(TALL))))),
         titlebar: None,
@@ -57,7 +57,7 @@ fn open(page: &Page, cx: &mut App) -> Task<gpui::Result<WindowHandle<Sheet>>> {
     };
     let states = page.states;
     cx.open_window(options, move |window, cx| {
-        let columns = columns()
+        let columns = columns(contrast)
             .into_iter()
             .map(|(spec, width)| {
                 let theme = Theme::new(&spec);
@@ -94,8 +94,8 @@ fn settle(sheet: &WindowHandle<Sheet>, cx: &mut App) -> Done<()> {
     Ok(())
 }
 
-async fn shoot(page: &Page, file: &Path, cx: &mut AsyncApp) -> Done<()> {
-    let opening = cx.update(|cx| open(page, cx));
+async fn shoot(page: &Page, contrast: bool, file: &Path, cx: &mut AsyncApp) -> Done<()> {
+    let opening = cx.update(|cx| open(page, contrast, cx));
     let sheet = opening.await?;
     for _ in 0..5 {
         cx.update(|cx| settle(&sheet, cx))?;
@@ -115,7 +115,7 @@ async fn shoot(page: &Page, file: &Path, cx: &mut AsyncApp) -> Done<()> {
     })
 }
 
-pub async fn all(words: &[String], cx: &mut AsyncApp) -> Done<()> {
+pub async fn all(words: &[String], contrast: bool, cx: &mut AsyncApp) -> Done<()> {
     let (folder, wanted) = words.split_first().ok_or("say where the pictures go: gallery --shoot <folder> [component…]")?;
     let folder = PathBuf::from(folder);
     std::fs::create_dir_all(&folder)?;
@@ -128,7 +128,7 @@ pub async fn all(words: &[String], cx: &mut AsyncApp) -> Done<()> {
         cx.set_quit_mode(QuitMode::Explicit);
     });
     for page in pages {
-        shoot(page, &folder.join(format!("{}.png", page.name)), cx).await?;
+        shoot(page, contrast, &folder.join(format!("{}.png", page.name)), cx).await?;
         println!("{}", page.name);
     }
     cx.update(|cx| cx.quit());

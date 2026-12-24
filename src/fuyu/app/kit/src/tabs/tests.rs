@@ -52,3 +52,12 @@ fn tabs_without_room_wait_behind_a_menu(cx: &mut TestAppContext) {
     assert_eq!(*active.borrow(), "four");
     cx.need(Role::Tab, "番茄钟");
 }
+
+#[gpui::test]
+fn in_high_contrast_the_open_tab_has_an_edge(cx: &mut TestAppContext) {
+    for (spec, edges) in [(crate::Spec::default(), 0), (crate::testing::strong(), 1)] {
+        let (_, cx) = crate::testing::show_as(cx, &spec, |_, _| Tabs::new("tabs", "页", [Tab::new("a", "甲"), Tab::new("b", "乙")], "a"));
+        assert_eq!(cx.edges(Role::Tab, "甲"), vec![Theme::new(&spec).colors.edge_on; edges]);
+        assert!(cx.edges(Role::Tab, "乙").is_empty());
+    }
+}

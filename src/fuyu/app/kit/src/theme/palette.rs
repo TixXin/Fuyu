@@ -1,6 +1,6 @@
-use gpui::{Hsla, hsla};
+use gpui::{Hsla, hsla, transparent_black};
 
-use super::{Look, Skin, Spec, best_on, hex, legible, over};
+use super::{Look, Skin, Spec, best_on, hex, legible, over, strong};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
@@ -13,6 +13,9 @@ pub struct Palette {
     pub press: Hsla,
     pub line: Hsla,
     pub line_strong: Hsla,
+    pub edge: Hsla,
+    pub edge_over: Hsla,
+    pub edge_on: Hsla,
     pub track: Hsla,
     pub knob: Hsla,
     pub text: Hsla,
@@ -50,6 +53,11 @@ const ONYX_LIGHT: Seeds = Seeds { base: 0xf5_f8ff, ink: 0x18_191d, accent: 0x0b_
 
 impl Palette {
     pub fn new(spec: &Spec) -> Self {
+        let plain = Self::plain(spec);
+        if spec.contrast { strong::palette(&plain, spec) } else { plain }
+    }
+
+    fn plain(spec: &Spec) -> Self {
         let seeds = match (spec.skin, spec.look) {
             (Skin::Default, Look::Dark) => DARK,
             (Skin::Default, Look::Light) => LIGHT,
@@ -76,6 +84,9 @@ impl Palette {
             press: veil(if light_ink { 0.16 } else { 0.12 }),
             line: veil(seeds.line),
             line_strong: veil(seeds.line * 2.2),
+            edge: transparent_black(),
+            edge_over: transparent_black(),
+            edge_on: transparent_black(),
             track: veil(0.18),
             knob: white,
             text: ink,

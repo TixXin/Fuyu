@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{AnimationExt, AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative};
 use gpui_base::{Scrollbar, ScrollbarMode};
 
-use crate::{control::{Choose, Lettered, Ring, Tip}, icon::Icon, popup::watch_bounds, theme::{lively, Radius, Size, Theme, Tone, unit}};
+use crate::{control::{Choose, Edged, Lettered, Ring, Tip}, icon::Icon, popup::watch_bounds, theme::{lively, Radius, Size, Theme, Tone, unit}};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Align {
@@ -166,8 +166,9 @@ impl ParentElement for Stack {
 
 pub(crate) fn bar(theme: &Theme, handle: &(impl gpui_base::ScrollbarHandle + Clone)) -> gpui::Div {
     let colors = theme.colors;
+    let rest = if theme.contrast { colors.line_strong } else { colors.track };
     div().absolute().top_0().right_0().bottom_0().w(unit(10.0)).child(Scrollbar::vertical(handle).id("bar").mode(ScrollbarMode::Hover).styles(move |styles| {
-        styles.thumb(move |thumb| thumb.bg(colors.track)).thumb_hover(move |thumb| thumb.bg(colors.faint)).thumb_active(move |thumb| thumb.bg(colors.faint))
+        styles.thumb(move |thumb| thumb.bg(rest)).thumb_hover(move |thumb| thumb.bg(colors.faint)).thumb_active(move |thumb| thumb.bg(colors.faint))
     }))
 }
 
@@ -303,7 +304,7 @@ impl RenderOnce for Stack {
                     .cursor_pointer()
                     .rounded(theme.radius(Radius::Large))
                     .ring(&theme)
-                    .hover(move |style| style.bg(colors.hover))
+                    .hover(move |style| style.bg(colors.hover).edged(colors.edge_over))
                     .on_click(move |_, window, cx| {
                         cx.stop_propagation();
                         press((), window, cx);

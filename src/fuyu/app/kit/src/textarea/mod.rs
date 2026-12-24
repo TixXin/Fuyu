@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gpui::{App, AppContext, Context, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
 use gpui_base::input::{Enter, InputEvent, MoveDown, MoveUp, Paste, Textarea as Editor, TextareaState};
 
-use crate::{button::Button, control::{Draw, FADED, Lettered, RING}, icon::Icon, image::{Image, Source, Trouble}, input::{Past, SendWhen, keeps_arrows, looks}, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{button::Button, control::{Draw, Edged, FADED, Lettered, ring_width}, icon::Icon, image::{Image, Source, Trouble}, input::{Past, SendWhen, keeps_arrows, looks}, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use pasted::{KeepPicture, Pasted, keep_pictures};
 
@@ -383,7 +383,7 @@ impl Textarea {
                 Kept::Coming { .. } => empty(Icon::new("loader-circle").spin(true).paint(Tone::Dim), Word::Loading),
                 Kept::Failed(_) => empty(Icon::new("image-off").paint(Tone::Danger), Word::NotKept),
             };
-            div().id(("held", number)).relative().flex_none().child(inner).child(div().absolute().top_0().right_0().rounded(theme.radius(Radius::Small)).bg(theme.colors.popup.opacity(0.85)).child(remove))
+            div().id(("held", number)).relative().flex_none().child(inner).child(div().absolute().top_0().right_0().rounded(theme.radius(Radius::Small)).bg(theme.thin(theme.colors.popup, 0.85)).child(remove))
         }).collect();
         div().flex().flex_wrap().gap(theme.space(Size::S)).pb(theme.space(Size::S)).children(shown)
     }
@@ -400,7 +400,8 @@ impl Render for Textarea {
         });
         let off = self.spec.disabled;
         let takes = self.spec.pictures > 0 && !off;
-        let edge = if self.state.focus_handle(cx).is_focused(window) { colors.focus } else { transparent_black() };
+        let focused = self.state.focus_handle(cx).is_focused(window);
+        let edge = if focused { colors.focus } else { transparent_black() };
         let failed = self.pictures.iter().find_map(|held| if let Kept::Failed(trouble) = held.kept { Some(trouble) } else { None });
         let words = failed
             .map(|trouble| SharedString::from(format!("{} · {}", Word::NotKept.text(theme.lang), trouble.word().text(theme.lang))))
@@ -442,8 +443,9 @@ impl Render for Textarea {
                     .flex_col()
                     .p(theme.space(Size::M))
                     .rounded(theme.radius(Radius::Medium))
-                    .border(unit(RING))
+                    .border(ring_width(&theme))
                     .border_color(edge)
+                    .when(!focused, |made| made.edged(colors.edge))
                     .bg(colors.sunken)
                     .when(off, |made| made.opacity(FADED))
                     .when(takes, |made| {

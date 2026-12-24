@@ -5,7 +5,7 @@ use std::{collections::HashMap, rc::Rc, time::Duration};
 use gpui::{AnimationExt, AnyElement, App, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, relative, transparent_black};
 use jiff::tz::TimeZone;
 
-use crate::{button::{Button, ButtonStyle}, control::{Choose, FADED, Lettered, Ring, Tip, by_keyboard, even_digits}, live::{now_ms, wake_in}, theme::{lively, Paint, Radius, Size, Theme, Tone, unit}, words::{Lang, Word}};
+use crate::{button::{Button, ButtonStyle}, control::{Choose, Edged, FADED, Lettered, Ring, Tip, by_keyboard, even_digits}, live::{now_ms, wake_in}, theme::{lively, Paint, Radius, Size, Theme, Tone, unit}, words::{Lang, Word}};
 
 pub use day::{Day, Month, WeekStart};
 
@@ -184,7 +184,7 @@ impl Cell<'_> {
     fn draw(self, theme: &Rc<Theme>, hand: &Hand) -> AnyElement {
         let colors = theme.colors;
         let on = |color: Hsla| if self.selected { colors.on_accent } else { color };
-        let number = if self.today { colors.accent } else if self.day.weekend() { colors.dim } else { colors.text };
+        let number = if self.today { colors.accent } else if theme.contrast && !self.inside { colors.faint } else if self.day.weekend() { colors.dim } else { colors.text };
         let hint = self.hint(theme.lang);
         let corner = self.note.and_then(|note| note.mark).map(|mark| {
             let (word, tone) = match mark {
@@ -206,7 +206,7 @@ impl Cell<'_> {
             .border(unit(1.0))
             .border_color(if self.today && !self.selected { colors.accent } else { transparent_black() })
             .when(self.selected, |made| made.bg(colors.accent))
-            .when(!self.selected && self.open, |made| made.group_hover("day", move |style| style.bg(colors.hover)))
+            .when(!self.selected && self.open, |made| made.group_hover("day", move |style| style.bg(colors.hover).edged(colors.edge_over)))
             .child(div().text_center().sized(theme, Size::M).text_color(on(number)).when(self.today || self.selected, |made| made.font_weight(FontWeight::SEMIBOLD)).child(self.day.day().to_string()))
             .children(text)
             .child(dots)
@@ -225,7 +225,7 @@ impl Cell<'_> {
             .p(unit(1.0))
             .rounded(theme.radius(Radius::Medium))
             .ring_when(self.ringed, theme)
-            .when(!self.inside || !self.open, |made| made.opacity(FADED))
+            .when(!self.open || (!self.inside && !theme.contrast), |made| made.opacity(FADED))
             .child(face)
             .when(self.open, |made| {
                 made.cursor_pointer().on_click(move |_, window, cx| {

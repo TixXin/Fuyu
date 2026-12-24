@@ -428,3 +428,22 @@ fn a_low_list_is_as_tall_as_what_wraps_in_it(cx: &mut TestAppContext) {
     let (more, low) = settle(cx);
     assert!(more == px(0.0) && low + px(20.0) < high, "{low:?} {high:?}");
 }
+
+#[gpui::test]
+fn in_high_contrast_the_picked_row_has_an_edge(cx: &mut TestAppContext) {
+    let look = crate::testing::strong();
+    let kept: Rc<RefCell<Option<Entity<List>>>> = Rc::default();
+    let given = Rc::clone(&kept);
+    let (_, cx) = crate::testing::show_as(cx, &look, move |_, cx| {
+        let list = given.borrow_mut().get_or_insert_with(|| cx.new(|cx| {
+            let mut list = List::new(ListSpec { name: "历史".into(), total: 2, picks: true, ..ListSpec::default() }, cx);
+            list.put_rows(0, numbered(0, 2), cx);
+            list.pick(Some("r1".into()), cx);
+            list
+        })).clone();
+        div().size_full().child(list)
+    });
+    cx.redraw();
+    assert_eq!(cx.edges(Role::ListItem, "第 1 行"), [Theme::new(&look).colors.edge_on]);
+    assert!(cx.edges(Role::ListItem, "第 0 行").is_empty());
+}

@@ -2,7 +2,7 @@ use std::{rc::Rc, time::Duration};
 
 use gpui::{AccessibleAction, App, Bounds, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, RenderOnce, Role, ScrollDelta, SharedString, StatefulInteractiveElement, Styled, Task, Window, canvas, div, prelude::FluentBuilder, relative};
 
-use crate::{control::{Choose, FADED, Lettered, even_digits, plain_key}, input::number_text, live::{FEWEST, Live, MOST, now_ms, wake_in}, popup::watch_bounds, theme::{lively, Size, Theme, unit}, time_text::clock::length};
+use crate::{control::{Choose, FADED, Lettered, Outlined, even_digits, plain_key, ring_width}, input::number_text, live::{FEWEST, Live, MOST, now_ms, wake_in}, popup::watch_bounds, theme::{lively, Size, Theme, unit}, time_text::clock::length};
 
 const THUMB: f32 = 14.0;
 const TRACK: f32 = 5.0;
@@ -298,7 +298,7 @@ impl RenderOnce for Slider {
             .h(unit(THUMB))
             .mx(unit(THUMB / 2.0))
             .child(watch_bounds(move |bounds, cx| watched.update(cx, |state, _| state.track = bounds)))
-            .child(div().absolute().left(unit(-THUMB / 2.0)).right(unit(-THUMB / 2.0)).top(unit((THUMB - TRACK) / 2.0)).h(unit(TRACK)).rounded_full().bg(colors.track))
+            .child(div().absolute().left(unit(-THUMB / 2.0)).right(unit(-THUMB / 2.0)).top(unit((THUMB - TRACK) / 2.0)).h(unit(TRACK)).rounded_full().bg(colors.track).outlined(colors.edge))
             .child(div().absolute().left(unit(-THUMB / 2.0)).right(relative(1.0 - share)).top(unit((THUMB - TRACK) / 2.0)).h(unit(TRACK)).rounded_full().bg(colors.accent))
             .child(thumb)
             .when(dragging && !off, |made| {
@@ -342,7 +342,7 @@ impl RenderOnce for Slider {
             .items_center()
             .gap(theme.space(Size::M))
             .rounded_full()
-            .border(unit(crate::control::RING))
+            .border(ring_width(&theme))
             .border_color(gpui::transparent_black())
             .child(track)
             .when(self.reading, |made| {

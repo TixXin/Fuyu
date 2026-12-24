@@ -105,3 +105,70 @@ fn one_part_of_a_window_can_have_its_own_look(cx: &mut TestAppContext) {
     let _ = cx.add_window_view(|_, _| Two(given));
     assert_eq!(seen.borrow()[..3], [Look::Dark, Look::Light, Look::Dark]);
 }
+
+fn strong() -> Vec<(String, Theme)> {
+    let looks = [Look::Dark, Look::Light].into_iter().flat_map(|look| [Skin::Default, Skin::Onyx].map(|skin| Spec { look, skin, contrast: true, ..Spec::default() }));
+    let picked = [0x00_0000, 0x1e_1e2e, 0x20_4060, 0x80_8080, 0x7a_1f1f, 0xff_ff00, 0x00_00ff, 0xf7_efe0, 0xff_ffff];
+    let accents = [None, Some(0x00_0000), Some(0xff_ffff), Some(0xff_ff00), Some(0x30_3080), Some(0x80_8080)];
+    let own = looks.clone().flat_map(|spec| picked.map(|base| Spec { base: Some(base), ..spec.clone() }));
+    let all: Vec<_> = looks.chain(own).collect();
+    all.into_iter()
+        .flat_map(|spec| accents.map(|accent| Spec { accent, ..spec.clone() }))
+        .flat_map(|spec| [None, Some(0x80_8080)].map(|ink| Spec { ink, ..spec.clone() }))
+        .map(|spec| (format!("{:?} {:?} base {:06x?} accent {:06x?} ink {:06x?}", spec.look, spec.skin, spec.base, spec.accent, spec.ink), Theme::new(&spec)))
+        .collect()
+}
+
+fn strong_grounds(theme: &Theme) -> Vec<Hsla> {
+    let colors = &theme.colors;
+    [colors.base, colors.surface, colors.card, colors.sunken, colors.popup, colors.hover, colors.press, colors.track].into_iter().chain(Tone::ALL.map(|tone| theme.wash(tone))).collect()
+}
+
+#[test]
+fn high_contrast_holds_on_every_ground() {
+    for (name, theme) in strong() {
+        let colors = &theme.colors;
+        for ground in strong_grounds(&theme) {
+            assert_eq!(ground.a, 1.0, "{name}: a ground lets things through");
+            let enough = |what: &str, color: Hsla, wanted: f32| {
+                let found = contrast(color, ground);
+                assert!(found >= wanted, "{name}: {what} {found}");
+            };
+            enough("text", colors.text, 7.0);
+            enough("dim", colors.dim, 7.0);
+            enough("faint", colors.faint, 7.0);
+            for (what, line) in [("line", colors.line), ("line_strong", colors.line_strong), ("edge", colors.edge), ("edge_over", colors.edge_over), ("edge_on", colors.edge_on), ("focus", colors.focus), ("knob", colors.knob)] {
+                enough(what, line, 3.0);
+            }
+            for tone in Tone::ALL {
+                enough(&format!("{tone:?} on {ground:?}"), theme.tone(tone), 4.5);
+            }
+            for picked in [0x00_0000, 0xff_ffff, 0x00_00ff, 0x80_8080] {
+                enough("picked", theme.paint(Paint::Custom(picked)), 4.5);
+            }
+            let found = contrast(colors.text, over(colors.selection, ground)).min(contrast(colors.text, over(colors.mark, ground)));
+            assert!(found >= 4.5, "{name}: words under a highlight {found}");
+        }
+        assert!(contrast(colors.on_accent, colors.accent) >= 4.5, "{name}");
+        assert!(contrast(colors.on_danger, colors.danger) >= 4.5, "{name}");
+    }
+}
+
+#[test]
+fn a_ground_someone_picked_keeps_its_side_and_its_hue() {
+    let base = |base| Theme::new(&Spec { base: Some(base), contrast: true, ..Spec::default() }).colors.base;
+    assert_eq!(base(0x00_0000), hex(0x00_0000));
+    assert_eq!(base(0xff_ffff), hex(0xff_ffff));
+    let blue = base(0x20_4060);
+    assert!((blue.h - hex(0x20_4060).h).abs() < 0.01 && blue.l < 0.3 && blue.s > 0.4);
+}
+
+#[test]
+fn without_high_contrast_there_are_no_edges() {
+    for theme in all() {
+        assert!(!theme.contrast);
+        for edge in [theme.colors.edge, theme.colors.edge_over, theme.colors.edge_on] {
+            assert_eq!(edge.a, 0.0);
+        }
+    }
+}

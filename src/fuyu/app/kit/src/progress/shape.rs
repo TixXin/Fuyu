@@ -68,8 +68,8 @@ pub(super) fn places(shares: &[f32], gap: f32) -> Vec<(f32, f32)> {
         .collect()
 }
 
-pub(super) fn arcs(window: &mut Window, bounds: Bounds<Pixels>, parts: &[(f32, Hsla)], width: f32, track: Hsla) {
-    arc(window, bounds, 0.0, 1.0, width, track);
+pub(super) fn arcs(window: &mut Window, bounds: Bounds<Pixels>, parts: &[(f32, Hsla)], width: f32, (rail, track): (f32, Hsla)) {
+    arc(window, bounds, 0.0, 1.0, rail, track);
     let around = TAU / 2.0 * (f32::from(bounds.size.width) - width);
     let shares: Vec<_> = parts.iter().map(|part| part.0).collect();
     for ((start, share), (_, color)) in places(&shares, (width + 2.0) / around).into_iter().zip(parts) {

@@ -4,6 +4,7 @@ pub mod openings;
 mod palette;
 mod scale;
 mod scope;
+mod strong;
 
 use std::rc::Rc;
 
@@ -79,6 +80,7 @@ pub struct Spec {
     pub font: Option<SharedString>,
     pub font_scale: f32,
     pub zone: Option<SharedString>,
+    pub contrast: bool,
 }
 
 impl Default for Spec {
@@ -93,6 +95,7 @@ impl Default for Spec {
             font: None,
             font_scale: 1.0,
             zone: None,
+            contrast: false,
         }
     }
 }
@@ -108,6 +111,7 @@ pub struct Theme {
     pub mono: SharedString,
     pub font_scale: f32,
     pub zone: Option<SharedString>,
+    pub contrast: bool,
 }
 
 impl Theme {
@@ -122,6 +126,7 @@ impl Theme {
             mono: scale::MONO_FONT.into(),
             font_scale: if spec.font_scale.is_finite() { spec.font_scale.clamp(0.85, 1.25) } else { 1.0 },
             zone: spec.zone.clone(),
+            contrast: spec.contrast,
         }
     }
 
@@ -136,6 +141,7 @@ impl Theme {
     pub fn paint(&self, paint: Paint) -> Hsla {
         match paint {
             Paint::Tone(tone) => self.tone(tone),
+            Paint::Custom(color) if self.contrast => strong::custom(hex(color), &self.colors),
             Paint::Custom(color) => legible(hex(color), self.colors.surface, 4.5),
         }
     }
@@ -163,8 +169,21 @@ impl Theme {
     pub fn wash(&self, tone: Tone) -> Hsla {
         match tone {
             Tone::Plain | Tone::Dim => self.colors.hover,
+            other if self.contrast => strong::tint(self.tone(other), self.colors.surface),
             other => self.tone(other).opacity(if self.look == Look::Dark { 0.16 } else { 0.10 }),
         }
+    }
+
+    pub(crate) fn thin(&self, color: Hsla, share: f32) -> Hsla {
+        if self.contrast { color } else { color.opacity(share) }
+    }
+
+    pub(crate) fn wash_more(&self, tone: Tone, share: f32) -> Hsla {
+        if self.contrast { self.wash(tone) } else { self.tone(tone).opacity(share) }
+    }
+
+    pub(crate) fn rim(&self, color: Hsla) -> Hsla {
+        if self.contrast { color } else { gpui::transparent_black() }
     }
 }
 

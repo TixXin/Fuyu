@@ -6,7 +6,7 @@ use std::{collections::HashSet, rc::Rc};
 
 use gpui::{AnyElement, App, ClickEvent, Context, DragMoveEvent, EventEmitter, ExternalPaths, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment, ListOffset, ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, FADED, Lettered, Ring, mark}, drag_out::leave, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, list::{Group, ListDone, ListEvent, Row, Ways, carry::{Carried, Ghost}, heading, outside, pick::{How, Picks}, rows::Held, takes_files}, popup::watch_width, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, Edged, FADED, Lettered, Outlined, Ring, mark}, drag_out::leave, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, list::{Group, ListDone, ListEvent, Row, Ways, carry::{Carried, Ghost}, heading, outside, pick::{How, Picks}, rows::Held, takes_files}, popup::watch_width, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
 
 use acts::Acts;
 use carry::{Carry, Side};
@@ -403,6 +403,7 @@ impl Grid {
             .ring_when(shown, theme)
             .when(tile, |made| made.bg(colors.card))
             .when(picked, |made| made.bg(theme.wash(Tone::Accent)))
+            .chosen(picked, theme)
             .when(self.ways.sorts || self.ways.files.is_some(), |made| {
                 let (carried, theme) = (Carried { list: cx.entity_id(), at, name }, Rc::clone(theme));
                 let made = made.on_drag(carried, move |carried, grip, _, cx| Ghost::of(carried, grip, &theme, cx));
@@ -437,7 +438,7 @@ impl Grid {
                 if side == Side::Before { line.left(unit(-3.0)) } else { line.right(unit(-3.0)) }
             }))
             .when(acts, |made| {
-                made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover))).on_click(cx.listener(move |this, event: &ClickEvent, _, cx| this.act(Spot::Cell(at), How::from(event.modifiers(), cx), cx)))
+                made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over))).on_click(cx.listener(move |this, event: &ClickEvent, _, cx| this.act(Spot::Cell(at), How::from(event.modifiers(), cx), cx)))
             })
             .into_any_element()
     }
@@ -451,7 +452,7 @@ impl Grid {
                 heading(group, title, count.to_string().into(), !self.closed.contains(&id), theme)
                     .when(here, |made| made.aria_active_descendant())
                     .ring_when(here && self.keyboard, theme)
-                    .when(self.lands_on(group), |made| made.bg(theme.wash(Tone::Accent)))
+                    .when(self.lands_on(group), |made| made.bg(theme.wash(Tone::Accent)).chosen(true, theme))
                     .on_click(cx.listener(move |this, _, _, cx| this.act(Spot::Head(group), How::Plain, cx)))
                     .into_any_element()
             }

@@ -85,7 +85,7 @@ pub(crate) fn lay(spans: &[Span], theme: &Theme) -> Laid {
             color,
             font_weight: span.bold.then_some(FontWeight::SEMIBOLD),
             background_color: span.mark.then_some(theme.colors.mark),
-            underline: link.then(|| UnderlineStyle { thickness: px(1.0), color: color.map(|color| color.opacity(0.5)), wavy: false }),
+            underline: link.then(|| UnderlineStyle { thickness: px(1.0), color: color.map(|color| theme.thin(color, 0.5)), wavy: false }),
             ..HighlightStyle::default()
         };
         if style != HighlightStyle::default() {

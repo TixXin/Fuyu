@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{Anchor, Anchored, AnyElement, App, Bounds, BoxShadow, Deferred, Div, Edges, InteractiveElement, IntoElement, ParentElement, Pixels, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder, px};
 
-use crate::{control::{Choose, Lettered, Opt, frame}, icon::Icon, theme::{Radius, Size, Theme, Tone, area, layer, pressed_layer, scope, unit}};
+use crate::{control::{Choose, Lettered, Opt, Outlined, frame}, icon::Icon, theme::{Radius, Size, Theme, Tone, area, layer, pressed_layer, scope, unit}};
 
 const EDGE: f32 = 8.0;
 const TALLEST: f32 = 280.0;
@@ -94,6 +94,7 @@ pub(crate) fn options(theme: &Theme, given: Options) -> AnyElement {
                 .px(theme.space(Size::M))
                 .py(unit(5.0))
                 .rounded(theme.radius(Radius::Small))
+                .chosen(here, theme)
                 .cursor_pointer()
                 .children(opt.icon.map(|icon| Icon::new(icon).size(Size::S)))
                 .child(

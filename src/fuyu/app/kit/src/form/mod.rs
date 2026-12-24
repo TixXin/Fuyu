@@ -11,7 +11,7 @@ use gpui::{AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, In
 
 pub use spec::{Control, Field, FormSpec, Section, Value};
 
-use crate::{badge::Badge, button::Button, choice::Choice, control::{FADED, Lettered}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::Word};
+use crate::{badge::Badge, button::Button, choice::Choice, control::{FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::Word};
 
 use catch::Listening;
 use items::Items;
@@ -380,7 +380,7 @@ impl Form {
             .w_full()
             .when(self.pointed.as_ref().is_some_and(|pointed| pointed.key == field.key), |made| {
                 let this = cx.entity().downgrade();
-                made.relative().rounded(theme.radius(Radius::Large)).bg(colors.selection).child(watch_bounds(move |row, cx| {
+                made.relative().rounded(theme.radius(Radius::Large)).bg(if theme.contrast { theme.wash(Tone::Accent) } else { colors.selection }).chosen(true, theme).child(watch_bounds(move |row, cx| {
                     let _ = this.update(cx, |this, cx| this.reach(row, cx));
                 }))
             })

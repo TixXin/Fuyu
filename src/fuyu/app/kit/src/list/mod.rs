@@ -11,7 +11,7 @@ use gpui::{AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, EventEmitte
 
 use gpui_base::input::Escape;
 
-use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, FADED, Lettered, Ring, clock}, drag_out::leave, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, icon::Icon, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, Edged, FADED, Lettered, Outlined, Ring, clock}, drag_out::leave, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, icon::Icon, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
 
 use carry::{Carried, Carry, Ghost, stroke};
 use fed::Fed;
@@ -363,7 +363,7 @@ impl List {
         heading(group, title, self.badge(&id, count), !self.closed.contains(&id), theme)
             .when(item == self.at, |made| made.aria_active_descendant())
             .ring_when(self.keyboard && item == self.at, theme)
-            .when(self.lands_on(group), |made| made.bg(theme.wash(Tone::Accent)))
+            .when(self.lands_on(group), |made| made.bg(theme.wash(Tone::Accent)).chosen(true, theme))
             .on_click(cx.listener(move |this, _, _, cx| this.act(item, How::Plain, cx)))
             .into_any_element()
     }
@@ -500,10 +500,11 @@ impl List {
             .children(line_at.map(|line| stroke(&line, theme)))
             .ring_when(shown, theme)
             .when(picked, |made| made.bg(theme.wash(Tone::Accent)))
+            .chosen(picked, theme)
             .child(line)
             .children(inside.map(|inside| div().w_full().px(theme.space(Size::M)).pb(theme.space(Size::M)).child(inside)))
             .when(acts && renaming.is_none(), |made| {
-                made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover))).on_click(cx.listener(move |this, event: &ClickEvent, _, cx| this.act(item, How::from(event.modifiers(), cx), cx)))
+                made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over))).on_click(cx.listener(move |this, event: &ClickEvent, _, cx| this.act(item, How::from(event.modifiers(), cx), cx)))
             })
             .into_any_element()
     }
@@ -543,7 +544,7 @@ pub(crate) fn heading(group: usize, title: SharedString, badge: SharedString, op
         .font_weight(FontWeight::MEDIUM)
         .text_color(colors.dim)
         .cursor_pointer()
-        .hover(move |style| style.text_color(colors.text))
+        .hover(move |style| style.text_color(colors.text).edged(colors.edge_over))
         .child(Icon::new(if open { "chevron-down" } else { "chevron-right" }).size(Size::Xs).paint(Tone::Dim))
         .child(div().min_w_0().truncate().child(title))
         .when(!badge.is_empty(), |made| made.child(Badge::text(badge)))

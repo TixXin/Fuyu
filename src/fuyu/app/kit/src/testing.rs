@@ -1,6 +1,6 @@
 use std::{cell::RefCell, rc::Rc};
 
-use gpui::{AnyElement, App, Context, Entity, IntoElement, KeyUpEvent, Keystroke, Modifiers, Render, Role, TestAppContext, VisualTestContext, Window, accesskit, point, px, size};
+use gpui::{AnyElement, App, Context, Entity, Hsla, IntoElement, KeyUpEvent, Keystroke, Modifiers, Render, Role, TestAppContext, VisualTestContext, Window, accesskit, point, px, size};
 
 use crate::{Spec, Theme, install, stage};
 
@@ -19,6 +19,10 @@ impl Render for Shown {
 
 pub fn show<E: IntoElement>(cx: &mut TestAppContext, draw: impl Fn(&mut Window, &mut App) -> E + 'static) -> &mut VisualTestContext {
     show_as(cx, &Spec::default(), draw).1
+}
+
+pub fn strong() -> Spec {
+    Spec { contrast: true, ..Spec::default() }
 }
 
 pub fn show_as<'a, E: IntoElement>(cx: &'a mut TestAppContext, spec: &Spec, draw: impl Fn(&mut Window, &mut App) -> E + 'static) -> (Entity<Shown>, &'a mut VisualTestContext) {
@@ -62,6 +66,7 @@ pub trait Seen {
     fn press(&mut self, role: Role, label: &str);
     fn wait(&mut self, millis: u64);
     fn keys(&mut self, keys: &'static str);
+    fn edges(&mut self, role: Role, label: &str) -> Vec<Hsla>;
 
     fn need(&mut self, role: Role, label: &str) -> accesskit::Node {
         let there: Vec<_> = self.nodes().iter().map(|node| format!("{:?} {:?}", node.role(), node.label())).collect();
@@ -99,6 +104,23 @@ impl Seen for VisualTestContext {
             self.simulate_event(KeyUpEvent { keystroke });
             self.run_until_parked();
         }
+    }
+
+    fn edges(&mut self, role: Role, label: &str) -> Vec<Hsla> {
+        let there = self.need(role, label).bounds().expect("a drawn node has bounds");
+        let near = |one: f32, other: f64| (f64::from(one) - other).abs() < 8.0;
+        let mut found: Vec<_> = self
+            .update(|window, _| window.painted_quads())
+            .into_iter()
+            .filter(|quad| {
+                let (from, to) = (quad.bounds.origin, quad.bounds.bottom_right());
+                near(from.x.0, there.x0) && near(from.y.0, there.y0) && near(to.x.0, there.x1) && near(to.y.0, there.y1)
+            })
+            .filter(|quad| quad.border_widths.top.0 > 0.0 && quad.border_color.a > 0.0)
+            .map(|quad| quad.border_color)
+            .collect();
+        found.dedup();
+        found
     }
 
     fn wait(&mut self, millis: u64) {

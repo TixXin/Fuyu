@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{App, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder, transparent_black};
 
-use crate::{control::{Choose, FADED, Lettered, Opt, Ring, by_keyboard, mark, plain_key, step_index}, icon::Icon, theme::{lively, Radius, Size, Theme, Tone, unit}};
+use crate::{control::{Choose, Edged, FADED, Lettered, Opt, Outlined, Ring, by_keyboard, mark, plain_key, step_index}, icon::Icon, theme::{lively, Radius, Size, Theme, Tone, unit}};
 
 type Picks = Vec<SharedString>;
 
@@ -100,13 +100,14 @@ impl RenderOnce for Choice {
                 .aria_size_of_set(count)
                 .when(!opt.hint.is_empty(), |made| made.aria_description(opt.hint.clone()))
                 .when(index == at, |made| made.aria_active_descendant())
+                .when(!on, |made| made.edged(colors.edge))
                 .ring_when(ringed && index == at, &theme)
                 .min_w_0()
                 .max_w_full()
                 .flex()
                 .when(!off, |made| {
-                    let over = if on { theme.colors.accent.opacity(0.24) } else { colors.press };
-                    made.cursor_pointer().hover(move |style| style.bg(over)).on_click(move |_, window, cx| {
+                    let over = if on { theme.wash_more(Tone::Accent, 0.24) } else { colors.press };
+                    made.cursor_pointer().hover(move |style| style.bg(over).edged(colors.edge_over)).on_click(move |_, window, cx| {
                         cx.stop_propagation();
                         choose(index, window, cx);
                     })
@@ -116,6 +117,7 @@ impl RenderOnce for Choice {
                     .gap(theme.space(Size::M))
                     .p(theme.space(Size::M))
                     .rounded(theme.radius(Radius::Medium))
+                    .chosen(on, &theme)
                     .bg(if on { theme.wash(Tone::Accent) } else { colors.card })
                     .child(mark(on, self.multiple, &theme).mt(unit(1.0)))
                     .children(opt.icon.clone().map(|icon| Icon::new(icon).size(Size::L)))
@@ -134,6 +136,7 @@ impl RenderOnce for Choice {
                     .h(theme.control_height(Size::M))
                     .px(unit(10.0))
                     .rounded(theme.radius(Radius::Pill))
+                    .chosen(on, &theme)
                     .bg(if on { theme.wash(Tone::Accent) } else { colors.hover })
                     .text_color(if on { colors.accent } else { colors.text })
                     .when(on && self.multiple, |made| made.child(Icon::new("check").size(Size::Xs)))

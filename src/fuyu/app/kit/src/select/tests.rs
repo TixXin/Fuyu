@@ -83,3 +83,12 @@ fn typing_narrows_the_list(cx: &mut TestAppContext) {
     cx.keys("down enter");
     assert_eq!(*value.borrow(), "es");
 }
+
+#[gpui::test]
+fn in_high_contrast_the_row_in_hand_has_an_edge(cx: &mut TestAppContext) {
+    let spec = crate::testing::strong();
+    let (_, cx) = crate::testing::show_as(cx, &spec, |_, _| Select::new("tongue", "语言", tongues()).value("zh"));
+    cx.press(Role::ComboBox, "语言");
+    assert_eq!(cx.edges(Role::ListBoxOption, "中文"), [Theme::new(&spec).colors.edge_on]);
+    assert!(cx.edges(Role::ListBoxOption, "日本語").is_empty());
+}

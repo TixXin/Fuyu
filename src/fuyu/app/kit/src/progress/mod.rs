@@ -2,7 +2,10 @@ mod shape;
 
 use gpui::{AnimationExt, App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder, relative};
 
-use crate::{control::Lettered, live::Amount, theme::{Paint, Size, Theme, Tone, unit}};
+use crate::{control::{Lettered, Outlined}, live::Amount, theme::{Paint, Size, Theme, Tone, unit}};
+
+const THIN: f32 = 8.0;
+const RAIL: f32 = 1.5;
 
 pub use shape::Arc;
 
@@ -98,23 +101,20 @@ impl Progress {
             Size::L => 8.0,
             Size::Xl => 12.0,
         };
-        let track = div().relative().w_full().h(unit(height)).rounded_full().overflow_hidden().bg(theme.colors.track);
+        let height = if theme.contrast { f32::max(height, THIN) } else { height };
+        let track = |part: gpui::AnyElement| div().relative().w_full().h(unit(height)).rounded_full().overflow_hidden().bg(theme.colors.track).child(part).outlined(theme.colors.edge);
         let part = div().absolute().top_0().h_full().rounded_full().bg(color);
         if let Some((from, to)) = self.range {
             let (from, to) = (crate::live::share(from.min(to)) as f32, crate::live::share(from.max(to)) as f32);
             let wide = height + 4.0;
             let mark = value.map(|value| div().absolute().top_0().size(unit(wide)).left(relative(value as f32)).ml(unit(-wide / 2.0)).rounded_full().border(unit(2.0)).border_color(theme.colors.base).bg(theme.colors.text));
-            return div().relative().w_full().h(unit(wide)).flex().items_center().child(track.child(part.left(relative(from)).w(relative(to - from)))).children(mark).into_any_element();
+            return div().relative().w_full().h(unit(wide)).flex().items_center().child(track(part.left(relative(from)).w(relative(to - from)).into_any_element())).children(mark).into_any_element();
         }
         match value {
-            None if still => track.child(part.left(relative(0.35)).w(relative(0.3))).into_any_element(),
-            None => track
-                .child(part.w(relative(0.3)).with_animation("unknown", theme.motion.sweep(), |part, at| part.left(relative(-0.3 + 1.3 * at))))
-                .into_any_element(),
-            Some(value) if matches!(self.amount, Amount::Span { .. }) => track.child(part.left_0().w(relative(value as f32))).into_any_element(),
-            Some(value) => track
-                .child(part.left_0().with_spring("fill", SpringAnimation::new(theme.motion.glide()).to(value as f32), |part, at| part.w(relative(at.clamp(0.0, 1.0)))))
-                .into_any_element(),
+            None if still => track(part.left(relative(0.35)).w(relative(0.3)).into_any_element()).into_any_element(),
+            None => track(part.w(relative(0.3)).with_animation("unknown", theme.motion.sweep(), |part, at| part.left(relative(-0.3 + 1.3 * at))).into_any_element()).into_any_element(),
+            Some(value) if matches!(self.amount, Amount::Span { .. }) => track(part.left_0().w(relative(value as f32)).into_any_element()).into_any_element(),
+            Some(value) => track(part.left_0().with_spring("fill", SpringAnimation::new(theme.motion.glide()).to(value as f32), |part, at| part.w(relative(at.clamp(0.0, 1.0)))).into_any_element()).into_any_element(),
         }
     }
 
@@ -129,7 +129,7 @@ impl Progress {
             Size::Xl => 18.0,
         };
         let row = div().w_full().flex().gap(unit(if cells > 24 { 1.0 } else { 2.0 })).children((0..cells).map(|cell| {
-            div().flex_1().min_w_0().h(unit(height)).rounded(unit(2.0)).bg(if cell < on { color } else { theme.colors.track })
+            div().flex_1().min_w_0().h(unit(height)).rounded(unit(2.0)).bg(if cell < on { color } else { theme.colors.track }).when(cell >= on, |made| made.outlined(theme.colors.edge))
         }));
         if value.is_none() { row.with_animation("unknown", theme.motion.pulse(), |row, at| row.opacity(0.4 + 0.6 * at)).into_any_element() } else { row.into_any_element() }
     }
@@ -142,18 +142,19 @@ impl Progress {
             Size::L => (72.0, 6.0, Size::L),
             Size::Xl => (128.0, 9.0, Size::Xl),
         };
-        let track = theme.colors.track;
+        let (track, thin) = if theme.contrast { (theme.colors.edge, true) } else { (theme.colors.track, false) };
         let many: Vec<_> = self.arcs.iter().map(|arc| (crate::live::share(arc.share) as f32, theme.paint(arc.paint))).collect();
         let draw = move |at: f32, turn: f32, many: Vec<(f32, gpui::Hsla)>| {
             canvas(
                 |_, _, _| {},
                 move |bounds, (), window, _| {
                     let width = thick / side * f32::from(bounds.size.width);
+                    let rail = if thin { RAIL } else { width };
                     if many.is_empty() {
-                        shape::arc(window, bounds, 0.0, 1.0, width, track);
+                        shape::arc(window, bounds, 0.0, 1.0, rail, track);
                         shape::arc(window, bounds, turn, at, width, color);
                     } else {
-                        shape::arcs(window, bounds, &many, width, track);
+                        shape::arcs(window, bounds, &many, width, (rail, track));
                     }
                 },
             )

@@ -91,3 +91,13 @@ fn the_more_button_opens_and_shuts_it(cx: &mut TestAppContext) {
     cx.press(Role::MenuItem, "全部清空");
     assert_eq!(log.take(), ["clear"]);
 }
+
+#[gpui::test]
+fn in_high_contrast_the_row_in_hand_has_an_edge(cx: &mut TestAppContext) {
+    let theme = crate::testing::strong();
+    let (_, cx) = crate::testing::show_as(cx, &theme, |_, _| ContextMenu::new("row", |_, _| spec(false), Button::new("target", "一行").on_press(|_, _| {})));
+    cx.keys("tab shift-f10");
+    assert_eq!(cx.edges(Role::MenuItem, "复制"), [Theme::new(&theme).colors.edge_on]);
+    assert!(cx.edges(Role::MenuItem, "预览大小").is_empty());
+}
+

@@ -5,7 +5,7 @@ use std::{cell::Cell, rc::Rc};
 use gpui::{AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
 use gpui_base::input::{Escape, Input as Editor, InputAccessibility, InputEditorStyle, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{button::Button, control::{Draw, FADED, Lettered, RING, even_digits}, icon::Icon, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{button::Button, control::{Draw, Edged, FADED, Lettered, even_digits, ring_width}, icon::Icon, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use words::{InputKind, Limits, number_text};
 pub(crate) use words::Past;
@@ -372,8 +372,9 @@ impl Render for Input {
                     .gap(theme.space(Size::S))
                     .px(theme.space(Size::M))
                     .rounded(theme.radius(Radius::Medium))
-                    .border(unit(RING))
+                    .border(ring_width(&theme))
                     .border_color(edge)
+                    .when(!bad && !focused, |made| made.edged(colors.edge))
                     .bg(colors.sunken)
                     .when(off, |made| made.opacity(FADED))
                     .when_some(before, |made, before| made.child(div().flex_none().child(before(window, cx))))

@@ -56,3 +56,13 @@ fn several_are_ticked_one_by_one(cx: &mut TestAppContext) {
     cx.press(Role::CheckBox, "甲");
     assert_eq!(*picked.borrow(), ["c"]);
 }
+
+#[gpui::test]
+fn in_high_contrast_the_picked_one_has_an_edge(cx: &mut TestAppContext) {
+    for cards in [false, true] {
+        let spec = crate::testing::strong();
+        let (_, cx) = crate::testing::show_as(cx, &spec, move |_, _| Choice::new("pick", "挑", [Opt::new("a", "甲"), Opt::new("b", "乙")]).cards(cards).picked(["b"]));
+        assert_eq!(cx.edges(Role::RadioButton, "乙"), [Theme::new(&spec).colors.edge_on]);
+        assert!(cx.edges(Role::RadioButton, "甲").is_empty());
+    }
+}

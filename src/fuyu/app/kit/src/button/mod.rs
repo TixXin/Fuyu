@@ -2,7 +2,7 @@ use std::{rc::Rc, time::Duration};
 
 use gpui::{App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Task, WeakEntity, Window, div, prelude::FluentBuilder, relative};
 
-use crate::{badge::{Badge, BadgeKind}, control::{FADED, Lettered, Press, Ring, Tip, clock, plain_key}, icon::{Icon, IconSource}, shortcut::{self, Shortcut}, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, control::{Edged, FADED, Lettered, Press, Ring, Tip, clock, plain_key}, icon::{Icon, IconSource}, shortcut::{self, Shortcut}, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonStyle {
@@ -233,8 +233,10 @@ impl RenderOnce for Button {
             let back = if self.style == ButtonStyle::Ghost { gpui::transparent_black() } else if toned { theme.wash(tone) } else { colors.hover };
             (back, front)
         };
-        let over = if filled { back.opacity(0.88) } else if toned { theme.tone(tone).opacity(0.24) } else { colors.press };
-        let down = if filled { back.opacity(0.76) } else if toned { theme.tone(tone).opacity(0.32) } else { colors.press };
+        let over = if filled { theme.thin(back, 0.88) } else if toned { theme.wash_more(tone, 0.24) } else { colors.press };
+        let down = if filled { theme.thin(back, 0.76) } else if toned { theme.wash_more(tone, 0.32) } else { colors.press };
+        let rest = if filled || self.style == ButtonStyle::Ghost { gpui::transparent_black() } else { colors.edge };
+        let (rim, held) = if filled { (theme.rim(front), theme.rim(front)) } else { (colors.edge_over, colors.edge_on) };
 
         let label = if asking {
             self.confirm.clone().filter(|label| !label.is_empty()).unwrap_or_else(|| Word::Confirm.shared(theme.lang))
@@ -281,6 +283,7 @@ impl RenderOnce for Button {
             .when(self.wide, |made| made.w_full())
             .rounded(theme.radius(Radius::Medium))
             .ring(&theme)
+            .edged(rest)
             .bg(back)
             .text_color(front)
             .sized(&theme, letters)
@@ -297,8 +300,8 @@ impl RenderOnce for Button {
             .when(live, |made| {
                 let calm = state.clone();
                 made.cursor_pointer()
-                    .hover(move |style| style.bg(over))
-                    .active(move |style| style.bg(down))
+                    .hover(move |style| style.bg(over).edged(rim))
+                    .active(move |style| style.bg(down).lined(3.0, held))
                     .on_key_down(move |event, _, cx| {
                         if plain_key(event) == Some("escape") && calm.read(cx).asking.is_some() {
                             cx.stop_propagation();

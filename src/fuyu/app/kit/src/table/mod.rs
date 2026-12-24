@@ -4,7 +4,7 @@ use std::{collections::HashMap, rc::Rc};
 
 use gpui::{AnyElement, App, AppContext, ClickEvent, Context, Div, DragMoveEvent, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, ListAlignment, ListState, ParentElement, Pixels, Render, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px};
 
-use crate::{control::{Draw, Lettered, RING, Ring, even_digits}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, icon::Icon, popup::watch_width, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{control::{Draw, Edged, Lettered, Outlined, Ring, even_digits, ring_width}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, icon::Icon, popup::watch_width, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use cells::{Cell, Column, Key, Line, Side, Sort, Width};
 use cells::{order, starts_down, widths};
@@ -288,7 +288,8 @@ impl Table {
             .rounded(theme.radius(Radius::Small))
             .ring_when(here && self.keyboard, theme)
             .when(picked, |made| made.bg(theme.wash(Tone::Accent)))
-            .when(!picked, |made| made.hover(move |style| style.bg(colors.hover)))
+            .chosen(picked, theme)
+            .when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over)))
             .when(line.presses || self.spec.picks, |made| made.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.act(at, cx))))
             .children(cells)
             .into_any_element()
@@ -308,7 +309,7 @@ impl Render for Table {
         let head: Vec<_> = (0..self.spec.columns.len()).map(|at| self.title(at, wide[at], &theme, cx)).collect();
         let total = (!self.spec.total.is_empty()).then(|| {
             let cells = self.cells(&self.spec.total, &wide, &theme, window, cx);
-            div().id("total").role(Role::Row).px(unit(RING)).flex_none().w_full().flex().items_center().border_t_1().border_color(colors.line_strong).font_weight(FontWeight::MEDIUM).children(cells)
+            div().id("total").role(Role::Row).px(ring_width(&theme)).flex_none().w_full().flex().items_center().border_t_1().border_color(colors.line_strong).font_weight(FontWeight::MEDIUM).children(cells)
         });
         let this = cx.entity().downgrade();
         let (given, columns) = (Rc::clone(&theme), Rc::clone(&wide));

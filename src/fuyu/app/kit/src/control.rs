@@ -1,6 +1,6 @@
 use std::{rc::Rc, time::Duration};
 
-use gpui::{AnyElement, App, Context, Div, FontFeatureTag, FontFeatures, IntoElement, InteractiveElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, transparent_black};
+use gpui::{AbsoluteLength, AnyElement, App, BoxShadow, Context, Div, FontFeatureTag, FontFeatures, Hsla, IntoElement, InteractiveElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black};
 
 use crate::{icon::{Icon, IconSource}, theme::{Radius, Size, Theme, unit}};
 
@@ -10,6 +10,8 @@ pub type Draw = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
 pub(crate) const RING: f32 = 1.5;
 pub(crate) const FADED: f32 = 0.45;
+const STRONG_RING: f32 = 3.0;
+const EDGE: f32 = 1.5;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Opt {
@@ -43,16 +45,50 @@ impl Opt {
 
 pub(crate) trait Ring: InteractiveElement + Styled + Sized {
     fn ring(self, theme: &Theme) -> Self {
-        let focus = theme.colors.focus;
-        self.border(unit(RING)).border_color(transparent_black()).focus_visible(move |style| style.border_color(focus))
+        let (focus, gap) = (theme.colors.focus, theme.rim(theme.colors.base));
+        self.border(ring_width(theme)).border_color(transparent_black()).focus_visible(move |style| style.border_color(focus).lined(STRONG_RING + EDGE, gap))
     }
 
     fn ring_when(self, shown: bool, theme: &Theme) -> Self {
-        self.border(unit(RING)).border_color(if shown { theme.colors.focus } else { transparent_black() })
+        let gap = if shown { theme.rim(theme.colors.base) } else { transparent_black() };
+        self.border(ring_width(theme)).border_color(if shown { theme.colors.focus } else { transparent_black() }).lined(STRONG_RING + EDGE, gap)
     }
 }
 
 impl<E: InteractiveElement + Styled> Ring for E {}
+
+pub(crate) fn ring_width(theme: &Theme) -> AbsoluteLength {
+    if theme.contrast { px(STRONG_RING).into() } else { unit(RING).into() }
+}
+
+pub(crate) trait Edged: Styled + Sized {
+    fn edged(self, edge: Hsla) -> Self {
+        self.lined(EDGE, edge)
+    }
+
+    fn lined(self, width: f32, color: Hsla) -> Self {
+        if color.a == 0.0 { self } else { self.shadow(vec![BoxShadow::new(px(0.0), px(0.0), color).spread_radius(px(width)).inset()]) }
+    }
+}
+
+impl<E: Styled> Edged for E {}
+
+pub(crate) trait Outlined: ParentElement + Styled + Sized {
+    fn outlined(mut self, edge: Hsla) -> Self {
+        if edge.a == 0.0 {
+            return self;
+        }
+        let mut line = div().absolute().inset_0().border(px(EDGE)).border_color(edge);
+        line.style().corner_radii = self.style().corner_radii.clone();
+        self.child(line)
+    }
+
+    fn chosen(self, on: bool, theme: &Theme) -> Self {
+        self.outlined(if on { theme.colors.edge_on } else { transparent_black() })
+    }
+}
+
+impl<E: ParentElement + Styled> Outlined for E {}
 
 pub(crate) fn clock(cx: &App) -> Duration {
     cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default()
@@ -161,6 +197,21 @@ pub(crate) fn step_index(key: &str, at: usize, count: usize) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_edge_is_drawn_only_in_high_contrast() {
+        let made = |contrast| {
+            let theme = Theme::new(&crate::Spec { contrast, ..crate::Spec::default() });
+            let mut style = gpui::StyleRefinement::default().edged(theme.colors.edge_over);
+            (style.style().box_shadow.clone(), ring_width(&theme))
+        };
+        let (plain, thin) = made(false);
+        let (strong, thick) = made(true);
+        assert!(plain.is_none());
+        let line = strong.expect("there is an edge").remove(0);
+        assert!(line.inset && line.spread_radius >= px(1.0) && line.color.a == 1.0);
+        assert!(thick.to_pixels(px(16.0)) >= thin.to_pixels(px(16.0)) * 2.0);
+    }
 
     #[test]
     fn arrows_go_round_and_other_keys_do_nothing() {

@@ -2,7 +2,7 @@ mod compare;
 
 use std::{ops::Range, rc::Rc};
 
-use gpui::{App, ElementId, HighlightStyle, InteractiveElement, IntoElement, ParentElement, Rems, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, combine_highlights, div, prelude::FluentBuilder};
+use gpui::{App, ElementId, HighlightStyle, InteractiveElement, IntoElement, ParentElement, Rems, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, UnderlineStyle, Window, combine_highlights, div, prelude::FluentBuilder, px};
 use gpui_base::SelectableText;
 
 use crate::{code::{fold, highlights}, control::Lettered, theme::{Palette, Radius, Size, Theme, Tone, over}, words::Word};
@@ -108,7 +108,15 @@ impl Made {
                     continue;
                 }
             };
-            let mark = tone.filter(|_| !part.is_empty()).map(|tone| (part, HighlightStyle { background_color: Some(theme.tone(tone).opacity(0.28)), ..HighlightStyle::default() }));
+            let mark = tone.filter(|_| !part.is_empty()).map(|tone| {
+                let color = theme.tone(tone);
+                let style = if theme.contrast {
+                    HighlightStyle { underline: Some(UnderlineStyle { thickness: px(2.0), color: Some(color), wavy: false }), ..HighlightStyle::default() }
+                } else {
+                    HighlightStyle { background_color: Some(color.opacity(0.28)), ..HighlightStyle::default() }
+                };
+                (part, style)
+            });
             let painted = if made.rows.len() < MOST_ROWS { highlights(text, language, &theme.colors) } else { Vec::new() };
             let styles = combine_highlights(painted, mark).collect();
             made.rows.push((row, styles));

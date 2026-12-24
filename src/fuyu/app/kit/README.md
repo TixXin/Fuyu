@@ -9,6 +9,7 @@
 - 颜色、圆角、间距、动效时长只从 `Theme` 拿。别处不写颜色值和毫秒数，`pnpm check` 会查。
 - 图标写 lucide 的名字，全部都在 `app/assets/icons/lucide.tsv` 里；不认识的名字画成虚线框。
 - 收到的回调都在主线程上，里面不做慢活。
+- 高对比度给 `Spec::contrast`，关着时画面一点不变。打开后底色都不透明，淡字至少 7:1，字和图标的颜色至少 4.5:1，线至少 3:1，焦点框更粗；自选的底色不够深或不够浅时会往黑或白挪一点。自己画的块要在悬停、选中时看得出来，就把 `edge_over`、`edge_on` 当边的颜色用（没选中也要有边的用 `edge`），平时它们是透明的，不用另外判断。
 
 `Button`、`Text` 这类每次重画都新建；`Input`、`Form`、`List` 自己记着光标、草稿、滚动位置，用 `cx.new` 建一次，以后只调 `respec`。
 
@@ -72,7 +73,7 @@
 pnpm heavy -- cargo run -p app-kit --example gallery -- button
 ```
 
-开一个窗口，左边选组件，上面换深浅、皮肤、语言、字号和宽度。不写组件名就从第一个开始。
+开一个窗口，左边选组件，上面换深浅、皮肤、语言、字号和宽度。不写组件名就从第一个开始。加 `--contrast` 看高对比度，出图时也能加。
 
 ```powershell
 pnpm heavy -- cargo run -p app-kit --example gallery -- --shoot <文件夹> button form
