@@ -354,3 +354,34 @@ fn colours_and_paths_are_read_and_written() {
     assert_eq!(picks::end_of("C:\\a\\b\\c"), format!("b{}c", std::path::MAIN_SEPARATOR));
     assert_eq!(picks::end_of(""), "");
 }
+
+#[gpui::test]
+fn a_row_pointed_at_is_scrolled_to_and_the_mark_goes_away(cx: &mut TestAppContext) {
+    let made = Rc::new(RefCell::new(None));
+    let kept = Rc::clone(&made);
+    let scroll = gpui::ScrollHandle::new();
+    let given = scroll.clone();
+    let cx = show(cx, move |_, cx| {
+        let form = kept.borrow_mut().get_or_insert_with(|| cx.new(|cx| Form::new(spec(), cx))).clone();
+        div().flex().flex_col().h(gpui::px(200.0)).child(crate::stack::Stack::new("box").scrolls_by(given.clone()).child(form))
+    });
+    cx.run_until_parked();
+    let form: Entity<Form> = made.borrow().clone().expect("the form was drawn");
+    assert_eq!(scroll.offset().y, gpui::px(0.0));
+
+    cx.update(|_, cx| form.update(cx, |form, cx| form.point("sound", Some(scroll.clone()), cx)));
+    cx.run_until_parked();
+    assert_eq!(scroll.offset().y, gpui::px(0.0));
+
+    cx.update(|_, cx| form.update(cx, |form, cx| form.point("clear", Some(scroll.clone()), cx)));
+    cx.run_until_parked();
+    assert!(scroll.offset().y < gpui::px(0.0));
+    let row = cx.need(Role::Button, "清掉").bounds().expect("it is somewhere");
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    assert!(row.y0 >= 0.0 && row.y1 <= 200.0 * scale, "{row:?}");
+    assert!(form.read_with(cx, |form, _| form.pointed.is_some()));
+
+    cx.executor().advance_clock(std::time::Duration::from_secs(2));
+    cx.run_until_parked();
+    assert!(form.read_with(cx, |form, _| form.pointed.is_none()));
+}

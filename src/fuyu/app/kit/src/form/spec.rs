@@ -133,11 +133,11 @@ impl Field {
         self
     }
 
-    pub(crate) fn changed(&self) -> bool {
+    pub fn changed(&self) -> bool {
         self.default.is_some() && self.default != self.control.value()
     }
 
-    fn has(&self, word: &str) -> bool {
+    pub fn has(&self, word: &str) -> bool {
         let there = |text: &SharedString| text.to_lowercase().contains(word);
         there(&self.title) || there(&self.help) || self.control.options().iter().any(|opt| there(&opt.label))
     }

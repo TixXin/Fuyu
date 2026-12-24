@@ -35,6 +35,7 @@ pub struct Stack {
     wrap: bool,
     scrolls: bool,
     narrow: f32,
+    by: Option<ScrollHandle>,
     title: SharedString,
     open: Option<bool>,
     name: SharedString,
@@ -64,6 +65,7 @@ impl Stack {
             wrap: false,
             scrolls: false,
             narrow: 0.0,
+            by: None,
             title: SharedString::default(),
             open: None,
             name: SharedString::default(),
@@ -111,6 +113,12 @@ impl Stack {
 
     pub fn scrolls(mut self, scrolls: bool) -> Self {
         self.scrolls = scrolls;
+        self
+    }
+
+    pub fn scrolls_by(mut self, scroll: ScrollHandle) -> Self {
+        self.scrolls = true;
+        self.by = Some(scroll);
         self
     }
 
@@ -174,7 +182,7 @@ impl RenderOnce for Stack {
                 kept.given = given;
                 kept.open = given;
             }
-            (kept.open, kept.width, kept.scroll.clone())
+            (kept.open, kept.width, self.by.clone().unwrap_or_else(|| kept.scroll.clone()))
         });
         let limit = self.narrow / 16.0 * f32::from(window.rem_size());
         let narrow = self.narrow > 0.0 && width > px(0.0) && f32::from(width) < limit;

@@ -2,6 +2,7 @@ mod catch;
 mod items;
 mod order;
 mod picks;
+mod point;
 mod spec;
 
 use std::{collections::HashMap, rc::Rc};
@@ -10,11 +11,12 @@ use gpui::{AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, In
 
 pub use spec::{Control, Field, FormSpec, Section, Value};
 
-use crate::{badge::Badge, button::Button, choice::Choice, control::{FADED, Lettered}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::Word};
+use crate::{badge::Badge, button::Button, choice::Choice, control::{FADED, Lettered}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::Word};
 
 use catch::Listening;
 use items::Items;
 use order::Switches;
+use point::Pointed;
 use spec::found;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -54,6 +56,7 @@ pub struct Form {
     inputs: HashMap<SharedString, (Entity<Input>, [Subscription; 2])>,
     longs: HashMap<SharedString, (Entity<Textarea>, [Subscription; 2])>,
     listening: Option<Listening>,
+    pointed: Option<Pointed>,
     unsent: HashMap<SharedString, Value>,
 }
 
@@ -69,7 +72,7 @@ impl EventEmitter<FormBrowse> for Form {}
 
 impl Form {
     pub fn new(spec: FormSpec, _: &mut Context<Self>) -> Self {
-        Self { spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), listening: None, unsent: HashMap::new() }
+        Self { spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), listening: None, pointed: None, unsent: HashMap::new() }
     }
 
     pub fn respec(&mut self, spec: FormSpec, window: &mut Window, cx: &mut Context<Self>) {
@@ -375,6 +378,12 @@ impl Form {
         div()
             .id(SharedString::from(format!("field-{}", field.key)))
             .w_full()
+            .when(self.pointed.as_ref().is_some_and(|pointed| pointed.key == field.key), |made| {
+                let this = cx.entity().downgrade();
+                made.relative().rounded(theme.radius(Radius::Large)).bg(colors.selection).child(watch_bounds(move |row, cx| {
+                    let _ = this.update(cx, |this, cx| this.reach(row, cx));
+                }))
+            })
             .px(theme.space(Size::L))
             .py(unit(9.0))
             .when(!first, |made| made.border_t_1().border_color(colors.line))

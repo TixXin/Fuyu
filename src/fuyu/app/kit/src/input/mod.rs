@@ -134,6 +134,10 @@ impl Input {
         self.state.update(cx, |state, cx| state.focus(window, cx));
     }
 
+    pub fn is_focused(&self, window: &Window, cx: &gpui::App) -> bool {
+        self.state.focus_handle(cx).is_focused(window)
+    }
+
     pub(crate) fn take_all(&self, window: &mut Window, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| {
             state.focus(window, cx);
