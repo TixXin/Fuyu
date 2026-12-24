@@ -4,13 +4,14 @@ use std::io;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use app_kernel::{Did, Kernel, Trail};
+use app_kernel::{Did, Kernel, KernelRef, Trail};
 use app_system_base::{Code, Error};
 use app_system_machine::secrets::{Secrets, Vault};
 use fuyu_system_base::{BoxFuture, Caller, Failure};
 use fuyu_system_legacy::{Home, Legacy, LegacyV1, Settings, Wanted};
 use fuyu_system_machine::secrets::name_fits;
 use serde::Deserialize;
+use serde_json::Value;
 
 use crate::keys::kept_in_backup;
 use crate::old::Install;
@@ -48,11 +49,18 @@ struct Desk {
     keys: Option<Keys>,
     trail: Trail,
     moving: Mutex<()>,
+    kernel: KernelRef,
 }
 
 pub fn provide(kernel: &Kernel, install: Install, keys: Option<Keys>) -> Result<(), String> {
     weblocal::clear_leftovers();
-    let desk = Arc::new(Desk { install, keys, trail: kernel.trail(), moving: Mutex::default() });
+    let desk = Arc::new(Desk {
+        install,
+        keys,
+        trail: kernel.trail(),
+        moving: Mutex::default(),
+        kernel: kernel.downgrade(),
+    });
     let service = Arc::new(Service(desk));
     kernel.system(
         "legacy",
@@ -92,6 +100,14 @@ impl Legacy for Service {
     fn adopt_secrets(&self, caller: Caller, (): ()) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
         self.off(move |desk| desk.adopt(caller.plugin().unwrap_or_default()))
     }
+
+    fn adopt_settings(
+        &self,
+        caller: Caller,
+        values: BTreeMap<String, Value>,
+    ) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        self.off(move |desk| desk.carry(caller.plugin().unwrap_or_default(), values))
+    }
 }
 
 fn written(path: &Path) -> String {
@@ -130,6 +146,20 @@ impl Desk {
             .filter_map(|(key, value)| scrub::setting(&key, value).map(|value| (key, value)))
             .collect();
         Settings { values, complete }
+    }
+
+    fn carry(&self, plugin: &str, values: BTreeMap<String, Value>) -> Result<Vec<String>, Failure> {
+        if plugin.is_empty() {
+            return Ok(Vec::new());
+        }
+        let kernel = self.kernel.upgrade().ok_or_else(|| Error::failed("Fuyu is closing"))?;
+        let mut written = Vec::new();
+        for (key, value) in values {
+            if kernel.adopt(plugin, &key, value).map_err(Error::failed)? {
+                written.push(key);
+            }
+        }
+        Ok(written)
     }
 
     fn adopt(&self, plugin: &str) -> Result<Vec<String>, Failure> {
