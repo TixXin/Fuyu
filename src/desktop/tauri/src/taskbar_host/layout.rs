@@ -1,6 +1,9 @@
 use serde::Serialize;
 
+use crate::win32::taskbar_uia::COVER_PERCENT;
+
 const HIDDEN_THICKNESS: i32 = 4;
+const UNKNOWN_TRAY_SHARE: i32 = 5;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Rect {
@@ -50,7 +53,7 @@ pub(crate) struct Span {
 }
 
 impl Span {
-    fn len(self) -> i32 {
+    pub(crate) fn len(self) -> i32 {
         self.end - self.start
     }
 }
@@ -61,7 +64,7 @@ pub(crate) enum PartRole {
     Tray,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Part {
     pub role: PartRole,
     pub rect: Rect,
@@ -90,12 +93,31 @@ pub(crate) fn is_hidden(bar: Rect, monitor: Rect, edge: BarEdge) -> bool {
     visible < HIDDEN_THICKNESS
 }
 
-fn along(rect: Rect, horizontal: bool) -> Span {
+pub(crate) fn along(rect: Rect, horizontal: bool) -> Span {
     if horizontal {
         Span { start: rect.left, end: rect.right }
     } else {
         Span { start: rect.top, end: rect.bottom }
     }
+}
+
+pub(crate) fn covers_bar(rect: Rect, bar: Rect, horizontal: bool) -> bool {
+    let (span, whole) = (along(rect, horizontal), along(bar, horizontal));
+    let shared = span.end.min(whole.end) - span.start.max(whole.start);
+    i64::from(shared) * 100 >= i64::from(whole.len()) * COVER_PERCENT
+}
+
+pub(crate) fn guessed_parts(bar: Rect, tray: Option<Rect>, horizontal: bool) -> Vec<Part> {
+    let whole = along(bar, horizontal);
+    let buttons = Span { start: whole.start, end: whole.start + whole.len() / 2 };
+    let tray = tray
+        .map(|tray| along(tray, horizontal))
+        .filter(|tray| tray.start > buttons.end && tray.start < whole.end)
+        .unwrap_or(Span { start: whole.end - whole.len() / UNKNOWN_TRAY_SHARE, end: whole.end });
+    vec![
+        Part { role: PartRole::Obstacle, rect: place(bar, horizontal, buttons) },
+        Part { role: PartRole::Tray, rect: place(bar, horizontal, tray) },
+    ]
 }
 
 pub(crate) fn tray_start(parts: &[Part], horizontal: bool) -> Option<i32> {
@@ -291,6 +313,30 @@ mod tests {
         let placed = arrange(&free, tray_start(&parts, false), &fixed(&[200]), 0);
         assert_eq!(placed, vec![Some(Span { start: 1600, end: 1800 })]);
         assert_eq!(place(bar, false, Span { start: 1600, end: 1800 }), Rect::new(0, 1600, 80, 1800));
+    }
+
+    #[test]
+    fn only_something_as_long_as_the_bar_counts_as_covering_it() {
+        let covers = |start, end| covers_bar(Rect::new(start, 2100, end, 2160), BAR, true);
+        assert!(covers(0, 3840));
+        assert!(covers(-20, 3860));
+        assert!(covers(100, 3700));
+        assert!(!covers(0, 3000));
+        assert!(!covers(2600, 3270));
+        assert!(!covers(3840, 7680));
+    }
+
+    #[test]
+    fn an_unread_bar_leaves_room_only_next_to_the_tray() {
+        let want = fixed(&[400]);
+        let parts = guessed_parts(BAR, Some(Rect::new(3300, 2100, 3840, 2160)), true);
+        let free = free_spans(BAR, &parts, true, 8);
+        assert_eq!(arrange(&free, tray_start(&parts, true), &want, 8), vec![Some(Span { start: 2892, end: 3292 })]);
+        let parts = guessed_parts(BAR, None, true);
+        let free = free_spans(BAR, &parts, true, 8);
+        assert_eq!(arrange(&free, tray_start(&parts, true), &want, 8), vec![Some(Span { start: 2664, end: 3064 })]);
+        let near_start = [Want { size: 400, prefer: Some(300) }];
+        assert_eq!(arrange(&free, tray_start(&parts, true), &near_start, 8), vec![Some(Span { start: 1928, end: 2328 })]);
     }
 
     #[test]

@@ -16,7 +16,7 @@ export type TaskbarLayout = {
   free: Rect[];
 };
 
-export type DockStatus = "shown" | "barHidden" | "fullscreen" | "noRoom" | "noTaskbar";
+export type DockStatus = "shown" | "barHidden" | "fullscreen" | "noRoom" | "noTaskbar" | "unreadable";
 
 export type DockState = {
   status: DockStatus;
