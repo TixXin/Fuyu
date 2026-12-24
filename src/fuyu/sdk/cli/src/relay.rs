@@ -1,0 +1,89 @@
+use std::collections::BTreeMap;
+use std::io::{Read, Write};
+use std::path::Path;
+
+use fuyu_relay::{
+    Client, Endpoint, MAX_BODY, Outcome, Request, VERSION, ancestors, home_of_program, new_id, store,
+};
+
+use crate::statusline;
+
+const KEPT: [&str; 6] = [
+    "CURSOR_VERSION",
+    "ORCA_AGENT_SESSION_ID",
+    "ORCA_TERMINAL_HANDLE",
+    "WT_SESSION",
+    "TERM_PROGRAM",
+    "CLAUDE_PROJECT_DIR",
+];
+const ASK_YOURSELF: &[u8] = br#"{"permission":"ask"}"#;
+
+pub fn run(args: &[String]) {
+    let Ok(program) = std::env::current_exe() else { return };
+    let Some(home) = home_of_program(&program) else { return };
+    let Some((channel, rest)) = args.split_first() else { return };
+    let agent = rest.first().map(String::as_str);
+    if switched_off() || agent == Some("claudeCode") && set("CURSOR_VERSION") {
+        return;
+    }
+    let mut body = Vec::new();
+    if std::io::stdin().lock().take(MAX_BODY as u64 + 4).read_to_end(&mut body).is_err() {
+        return;
+    }
+    if body.starts_with(b"\xef\xbb\xbf") {
+        body.drain(..3);
+    }
+    if channel == "statusline" {
+        if let Some(kind) = agent {
+            statusline::run(&home, kind, body);
+        }
+        return;
+    }
+    if body.len() > MAX_BODY {
+        return;
+    }
+    let wait = matches!(channel.as_str(), "approval" | "ask") && rest.get(1).is_none_or(|mode| mode != "activity");
+    let Some(request) = request(channel, rest, wait, body) else { return };
+    match Client::new(Endpoint::new(&home)).send(&request) {
+        Outcome::Answer(answer) => emit(&answer),
+        Outcome::NotListening if !wait => {
+            store(&home, &request).ok();
+        }
+        _ if wait && agent == Some("cursor") => emit(ASK_YOURSELF),
+        _ => {}
+    }
+}
+
+pub fn request(channel: &str, args: &[String], wait: bool, body: Vec<u8>) -> Option<Request> {
+    let env: BTreeMap<String, String> =
+        KEPT.iter().filter_map(|name| Some(((*name).to_owned(), std::env::var(name).ok()?))).collect();
+    let cwd = std::env::current_dir().ok().map(|dir| dir.to_string_lossy().into_owned()).unwrap_or_default();
+    Some(Request {
+        version: VERSION,
+        id: new_id().ok()?,
+        channel: channel.to_owned(),
+        args: args.to_vec(),
+        wait,
+        ancestors: ancestors(),
+        cwd,
+        env,
+        body,
+    })
+}
+
+pub fn send_report(home: &Path, request: &Request) {
+    Client::new(Endpoint::new(home)).send(request);
+}
+
+pub fn emit(bytes: &[u8]) {
+    let mut out = std::io::stdout().lock();
+    out.write_all(bytes).and_then(|()| out.flush()).ok();
+}
+
+fn set(name: &str) -> bool {
+    std::env::var_os(name).is_some_and(|value| !value.is_empty())
+}
+
+fn switched_off() -> bool {
+    std::env::var("FUYU_AGENT_STATUS").is_ok_and(|value| value.eq_ignore_ascii_case("off"))
+}

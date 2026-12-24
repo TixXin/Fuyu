@@ -1,0 +1,203 @@
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::message::{Request, hex};
+
+const PERSISTED: &str = "relay-pending.json";
+const REMEMBERED: usize = 4096;
+const AWAY: Duration = Duration::from_secs(15);
+
+/// What the island shows for one request; answering it needs the same `digest`.
+#[derive(Debug, Clone)]
+pub struct Card {
+    pub request: Request,
+    pub digest: String,
+    pub arrived_ms: u64,
+    pub deadline_ms: u64,
+}
+
+/// Why an answer was not given to the agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    Unknown,
+    OtherContent,
+    Late,
+    Settled,
+}
+
+#[derive(Debug)]
+enum State {
+    Waiting { away_since_ms: Option<u64> },
+    Answered(Option<Vec<u8>>),
+    Delivered,
+}
+
+#[derive(Debug)]
+struct Entry {
+    card: Card,
+    state: State,
+}
+
+#[derive(Debug)]
+pub(crate) enum Arrival {
+    New(Card),
+    Again,
+    Answered(Option<Vec<u8>>),
+    Refused,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct Saved {
+    id: String,
+    digest: String,
+    arrived_ms: u64,
+}
+
+#[derive(Debug)]
+pub(crate) struct Pending {
+    entries: HashMap<String, Entry>,
+    order: Vec<String>,
+    earlier: HashMap<String, (String, u64)>,
+    file: Option<PathBuf>,
+    patience: Duration,
+}
+
+/// What an answer is bound to: the channel, its arguments and the exact bytes shown.
+pub fn digest(request: &Request) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(request.channel.as_bytes());
+    for arg in &request.args {
+        hasher.update([0]);
+        hasher.update(arg.as_bytes());
+    }
+    hasher.update([1]);
+    hasher.update(&request.body);
+    hex(hasher.finalize().as_slice())
+}
+
+impl Pending {
+    pub fn new(home: Option<&Path>, patience: Duration) -> Self {
+        let file = home.map(|home| home.join(PERSISTED));
+        let earlier = file
+            .as_deref()
+            .and_then(|file| fs::read(file).ok())
+            .and_then(|bytes| serde_json::from_slice::<Vec<Saved>>(&bytes).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|saved| (saved.id, (saved.digest, saved.arrived_ms)))
+            .collect();
+        Self { entries: HashMap::new(), order: Vec::new(), earlier, file, patience }
+    }
+
+    pub fn arrive(&mut self, request: &Request, now_ms: u64) -> Arrival {
+        let digest = digest(request);
+        if let Some(entry) = self.entries.get_mut(&request.id) {
+            if entry.card.digest != digest {
+                return Arrival::Refused;
+            }
+            return match &mut entry.state {
+                State::Waiting { away_since_ms } => {
+                    *away_since_ms = None;
+                    Arrival::Again
+                }
+                State::Answered(answer) => Arrival::Answered(answer.clone()),
+                State::Delivered => Arrival::Refused,
+            };
+        }
+        let arrived_ms = match self.earlier.remove(&request.id) {
+            Some((before, _)) if before != digest => return Arrival::Refused,
+            Some((_, arrived_ms)) => arrived_ms,
+            None => now_ms,
+        };
+        let deadline_ms = arrived_ms.saturating_add(self.patience.as_millis() as u64);
+        if now_ms >= deadline_ms {
+            return Arrival::Refused;
+        }
+        let card = Card { request: request.clone(), digest, arrived_ms, deadline_ms };
+        self.entries.insert(request.id.clone(), Entry { card: card.clone(), state: State::Waiting { away_since_ms: None } });
+        self.order.push(request.id.clone());
+        self.forget();
+        self.save();
+        Arrival::New(card)
+    }
+
+    pub fn decide(&mut self, id: &str, shown: &str, answer: Option<Vec<u8>>, now_ms: u64) -> Result<(), Refusal> {
+        let entry = self.entries.get_mut(id).ok_or(Refusal::Unknown)?;
+        if entry.card.digest != shown {
+            return Err(Refusal::OtherContent);
+        }
+        if !matches!(entry.state, State::Waiting { .. }) {
+            return Err(Refusal::Settled);
+        }
+        if now_ms >= entry.card.deadline_ms {
+            return Err(Refusal::Late);
+        }
+        entry.state = State::Answered(answer);
+        self.save();
+        Ok(())
+    }
+
+    pub fn answer(&self, id: &str) -> Option<Option<Vec<u8>>> {
+        match &self.entries.get(id)?.state {
+            State::Answered(answer) => Some(answer.clone()),
+            _ => None,
+        }
+    }
+
+    pub fn delivered(&mut self, id: &str) {
+        if let Some(entry) = self.entries.get_mut(id) {
+            entry.state = State::Delivered;
+            self.save();
+        }
+    }
+
+    pub fn away(&mut self, id: &str, now_ms: u64) {
+        if let Some(Entry { state: State::Waiting { away_since_ms }, .. }) = self.entries.get_mut(id) {
+            away_since_ms.get_or_insert(now_ms);
+        }
+    }
+
+    pub fn lapsed(&mut self, now_ms: u64) -> Vec<String> {
+        let away = AWAY.as_millis() as u64;
+        let mut lapsed = Vec::new();
+        for (id, entry) in &mut self.entries {
+            let State::Waiting { away_since_ms } = entry.state else { continue };
+            let gone = away_since_ms.is_some_and(|since| now_ms.saturating_sub(since) >= away);
+            if gone || now_ms >= entry.card.deadline_ms {
+                entry.state = State::Answered(None);
+                lapsed.push(id.clone());
+            }
+        }
+        if !lapsed.is_empty() {
+            self.save();
+        }
+        lapsed
+    }
+
+    fn forget(&mut self) {
+        while self.order.len() > REMEMBERED {
+            let oldest = self.order.remove(0);
+            self.entries.remove(&oldest);
+        }
+    }
+
+    fn save(&self) {
+        let Some(file) = &self.file else { return };
+        let waiting: Vec<Saved> = self
+            .entries
+            .values()
+            .filter(|entry| matches!(entry.state, State::Waiting { .. }))
+            .map(|entry| Saved { id: entry.card.request.id.clone(), digest: entry.card.digest.clone(), arrived_ms: entry.card.arrived_ms })
+            .collect();
+        let Ok(bytes) = serde_json::to_vec(&waiting) else { return };
+        let temporary = file.with_extension("tmp");
+        if fs::write(&temporary, bytes).is_ok() {
+            fs::rename(temporary, file).ok();
+        }
+    }
+}

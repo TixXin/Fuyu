@@ -1,0 +1,89 @@
+#![cfg(windows)]
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::mpsc::Receiver;
+use std::time::Duration;
+
+use fuyu_relay::{Decision, Desk, Endpoint, Event, new_id};
+
+const SOON: Duration = Duration::from_secs(10);
+
+struct Home(PathBuf);
+
+impl Home {
+    fn new() -> Self {
+        let path = std::env::temp_dir().join(format!("fuyu-cli-relay-{}", new_id().unwrap()));
+        std::fs::create_dir_all(path.join("bin")).unwrap();
+        std::fs::copy(env!("CARGO_BIN_EXE_fuyu"), path.join("bin").join("fuyu.exe")).unwrap();
+        Self(path)
+    }
+
+    fn open(&self) -> (Desk, Receiver<Event>) {
+        let endpoint = Endpoint::new(&self.0);
+        endpoint.record_program(&std::env::current_exe().unwrap()).unwrap();
+        Desk::open(&endpoint, Duration::from_secs(120)).unwrap()
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+fn relay(home: &Path, args: &[&str], input: &str) -> std::process::Child {
+    let mut child = Command::new(home.join("bin").join("fuyu.exe"))
+        .arg("relay")
+        .args(args)
+        .env_remove("FUYU_AGENT_STATUS")
+        .env_remove("CURSOR_VERSION")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+    child
+}
+
+fn quiet(output: &Output) -> bool {
+    output.status.success() && output.stderr.is_empty()
+}
+
+#[test]
+fn an_approval_prints_the_bytes_the_app_chose() {
+    let home = Home::new();
+    let (desk, events) = home.open();
+    let child = relay(&home.0, &["approval", "claudeCode"], "\u{feff}{\"tool_name\":\"Bash\"}");
+    let Event::Card(card) = events.recv_timeout(SOON).unwrap() else { panic!("no card") };
+    assert_eq!(card.request.body, b"{\"tool_name\":\"Bash\"}");
+    assert_eq!(card.request.args, ["claudeCode"]);
+    assert!(!card.request.ancestors.is_empty());
+    desk.decide(&card.request.id, &card.digest, Decision::Answer("{\"ok\":\"好\"}".into())).unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(quiet(&output));
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "{\"ok\":\"好\"}");
+}
+
+#[test]
+fn without_the_app_an_approval_prints_nothing_and_a_report_is_kept() {
+    let home = Home::new();
+    let approval = relay(&home.0, &["approval", "codex"], "{}").wait_with_output().unwrap();
+    assert!(quiet(&approval) && approval.stdout.is_empty());
+    let report = relay(&home.0, &["running", "codex", "notification"], "{}").wait_with_output().unwrap();
+    assert!(quiet(&report) && report.stdout.is_empty());
+    let kept = fuyu_relay::drain(&home.0);
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].channel, "running");
+}
+
+#[test]
+fn the_status_line_runs_the_users_own_command() {
+    let home = Home::new();
+    std::fs::write(home.0.join("claude-statusline-next.txt"), "echo mine").unwrap();
+    let output = relay(&home.0, &["statusline", "claude"], "{}").wait_with_output().unwrap();
+    assert!(quiet(&output));
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "mine");
+}

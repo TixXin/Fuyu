@@ -75,6 +75,7 @@ src/fuyu/
 │   ├── contracts/                功能之间的契约，按领域分 12 个包：planner agents media …
 │   ├── plugin/                   开发包本体，作者只引这一个；用到哪组能力就开哪个特性
 │   ├── libs/                     几个插件共用的普通库：农历、解析代理的会话记录 …
+│   ├── relay/                    fuyu relay 和主程序之间的话：本机管道两头、认审批卡、钩子命令的写法
 │   ├── cli/                      命令行，单独一个程序，随安装包发：fuyu plugin、fuyu relay、fuyu mcp
 │   ├── templates/                新建插件的模板，带一份给 AI 看的说明
 │   └── fixtures/                 测试用的插件：一个把每个接口用一遍，一个专发坏消息

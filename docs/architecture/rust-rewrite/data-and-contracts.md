@@ -241,6 +241,7 @@ last_reviewed: 2026-12-23
 | 文件 | 结构 | 坏了 / 能不能删 |
 |---|---|---|
 | `agent-approval.json`（开发版 `agent-approval.lane-<编号>.json`） | `{ port: 47830, token }`；**令牌每次启动换新**（写不进去才沿用旧的），端口沿用，被占时换一个并写回；允许 BOM | 重建；删了钩子要等下次启动才对得上 |
+| `relay.json`、`relay-pending.json`、`relay-inbox/`（新版） | `{ program }`：主程序启动时写下自己的程序路径，`fuyu relay` 只认它；还在等答复的请求的编号、内容摘要和到达时间；浮屿没开时收到的消息，最多 200 条，下次启动补送 | 重建 / 能；删了 `relay.json`，审批一律交回终端，直到主程序再启动 |
 | `local-api.json` | `{ enabled, allowWrite, allowNotify, allowActivities, port: 39271, token }`；只要家目录不是应用数据目录（默认的 `~/.fuyu` 也算），应用数据目录里就另有一模一样的一份给命令行找，每次启动重写 | 当空，读不出、带 BOM 也当空：开关都回到关，换新令牌 / 删了外部工具要重配 |
 | `uninstalled-hooks.json` | `{ hooks, replyMarker }`：卸载浮屿、选了留数据时写，记当时装着钩子、回复标记没有；重装后第一次启动照它**装回去**，再删掉。用户在应用里移除全部钩子时也删掉它 | 坏了删掉，不装回去 / 能，重装后要自己再装一次钩子 |
 | `agent-*`、`fuyu-agent-*`、`claude-statusline*`、`antigravity-statusline*`、`dsh-plugin/`、`remote-sessions/` | 钩子脚本、各家会话状态、用户原来的状态栏命令 | 脚本会重建；**状态栏原命令的记录别删**，删了移除时还不回去 |

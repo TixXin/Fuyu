@@ -1,3 +1,7 @@
+mod relay;
+mod shell;
+mod statusline;
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -6,10 +10,16 @@ use fuyu_command::{Failed, Options, Sdk, build, dev, scaffold};
 const USAGE: &str = "用法 / usage:
   fuyu plugin new <文件夹 dir> [--author <名字 name>] [--sdk <开发包目录 sdk dir>]
   fuyu plugin build [<文件夹 dir>] [--target-dir <dir>] [--out <dir>]
-  fuyu plugin dev [<文件夹 dir>] [--target-dir <dir>] [--out <dir>]";
+  fuyu plugin dev [<文件夹 dir>] [--target-dir <dir>] [--out <dir>]
+  fuyu relay <通道 channel> […]";
 
 fn main() -> ExitCode {
-    match run(std::env::args().skip(1).collect()) {
+    let args: Vec<String> = std::env::args_os().skip(1).map(|arg| arg.to_string_lossy().into_owned()).collect();
+    if args.first().is_some_and(|first| first == "relay") {
+        relay::run(&args[1..]);
+        return ExitCode::SUCCESS;
+    }
+    match run(args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(failed) => {
             eprintln!("{failed}");

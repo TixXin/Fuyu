@@ -1,0 +1,52 @@
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+use crate::message::hex;
+
+const RECORD: &str = "relay.json";
+
+/// Where the relay of one home folder meets the app of that home folder.
+#[derive(Debug, Clone)]
+pub struct Endpoint {
+    pub home: PathBuf,
+}
+
+impl Endpoint {
+    pub fn new(home: impl Into<PathBuf>) -> Self {
+        Self { home: home.into() }
+    }
+
+    /// Written by the app when it starts, so the relay knows which program may answer.
+    pub fn record_program(&self, program: &Path) -> io::Result<()> {
+        fs::create_dir_all(&self.home)?;
+        let text = json!({ "program": program.to_string_lossy() }).to_string();
+        let temporary = self.home.join(format!("{RECORD}.tmp"));
+        fs::write(&temporary, text)?;
+        fs::rename(temporary, self.home.join(RECORD))
+    }
+
+    /// The program the app last recorded.
+    pub fn program(&self) -> Option<PathBuf> {
+        let text = fs::read_to_string(self.home.join(RECORD)).ok()?;
+        let value: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+        value["program"].as_str().map(PathBuf::from).filter(|path| path.is_absolute())
+    }
+
+    pub(crate) fn key(&self, user: &str) -> String {
+        let home = self.home.to_string_lossy().replace('\\', "/");
+        let home = home.trim_end_matches('/').to_lowercase();
+        let digest = Sha256::digest(format!("{user}\n{home}").as_bytes());
+        hex(&digest.as_slice()[..16])
+    }
+}
+
+/// The home folder of a relay copied to `<home>/bin/`; `None` for any other place.
+pub fn home_of_program(program: &Path) -> Option<PathBuf> {
+    let bin = program.parent()?;
+    bin.file_name().filter(|name| name.eq_ignore_ascii_case("bin"))?;
+    bin.parent().map(Path::to_path_buf)
+}
