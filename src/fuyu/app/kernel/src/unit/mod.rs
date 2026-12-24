@@ -92,6 +92,10 @@ pub(crate) enum Msg {
         surface: Surface,
         visible: bool,
     },
+    Closed {
+        surface: Surface,
+        why: fuyu_api::Closed,
+    },
     Settings(BTreeMap<String, Value>),
     Nudge,
     Reply {
@@ -364,6 +368,18 @@ impl Unit {
             Msg::Act { surface, act, seal } => {
                 self.user_at = Some(Instant::now());
                 self.user(surface, act, seal);
+            }
+            Msg::Closed { surface, why } => {
+                let message = fuyu_api::Inbound::Closed { surface, why };
+                match self.phase {
+                    Phase::Off => {}
+                    Phase::Idle if why != fuyu_api::Closed::Dismissed => {}
+                    Phase::Idle => {
+                        self.say(&message);
+                        self.launch();
+                    }
+                    _ => self.say(&message),
+                }
             }
             Msg::Visible { surface, visible } => {
                 let changed = if visible {

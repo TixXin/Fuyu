@@ -23,7 +23,7 @@ pub use runtime::Runtime;
 pub use texts::{Texts, parse_texts};
 
 pub use fuyu_api as api;
-pub use fuyu_api::{Failure, Frame, Point, Surface, service};
+pub use fuyu_api::{Closed, Failure, Frame, Point, Surface, service};
 pub use fuyu_view as view;
 pub use fuyu_view::{Node, Row, Rows};
 
@@ -62,6 +62,9 @@ pub trait Plugin: Default + Serialize + DeserializeOwned + 'static {
 
     /// 某一块开始显示、不再显示。
     fn visible(&mut self, _surface: &Surface, _visible: bool, _cx: &mut Cx<Self::Act>) {}
+
+    /// 一条横幅没了。`id` 是弹它时给的那个，`why` 说是用户点叉、到时间还是别的。
+    fn banner_closed(&mut self, _id: &str, _why: Closed, _cx: &mut Cx<Self::Act>) {}
 
     /// 设置改了。
     fn settings_changed(&mut self, _cx: &mut Cx<Self::Act>) {}

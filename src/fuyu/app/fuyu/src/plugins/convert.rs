@@ -4,7 +4,7 @@ use app_kit::{Amount, Tone, icon::IconSource, time_text::Clock};
 use app_shell_core::{
     arbiter::{
         attention::Cause,
-        banner::{Banner, Button},
+        banner::{Banner, Button, Closed},
         lane::Lane,
     },
     bar::lanes::Side,
@@ -95,6 +95,16 @@ pub fn unpacked(action: String) -> (view::Action, String) {
     match sealed {
         Some((seal, action)) => (view::Action(action.to_owned()), seal.to_owned()),
         None => (view::Action(action), String::new()),
+    }
+}
+
+pub fn closed(why: Closed) -> fuyu_api::Closed {
+    match why {
+        Closed::Dismissed => fuyu_api::Closed::Dismissed,
+        Closed::Expired => fuyu_api::Closed::Expired,
+        Closed::Acted => fuyu_api::Closed::Acted,
+        Closed::Withdrawn => fuyu_api::Closed::Withdrawn,
+        Closed::HandedBack => fuyu_api::Closed::HandedBack,
     }
 }
 

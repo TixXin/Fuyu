@@ -175,7 +175,12 @@ impl Host for Bridge {
                 self.act(&At::new(&plugin, Point::Banner, &id), action, seal);
             }
             Deed::Retry { plugin } => log::info!("plugins: retrying {plugin} is not wired yet"),
-            Deed::BannerShown { .. } | Deed::BannerClosed { .. } | Deed::LastPage { .. } => {}
+            Deed::BannerClosed { plugin, id, why } => {
+                if let Some(kernel) = self.kernel() {
+                    kernel.closed(&plugin, Surface::new(Point::Banner, &id), convert::closed(why));
+                }
+            }
+            Deed::BannerShown { .. } | Deed::LastPage { .. } => {}
         }
     }
 }

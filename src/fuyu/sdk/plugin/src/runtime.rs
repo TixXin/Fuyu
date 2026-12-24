@@ -108,6 +108,12 @@ impl<P: Plugin> Runtime<P> {
                 plugin.visible(&surface, visible, &mut cx);
                 self.dirty = true;
             }
+            Inbound::Closed { surface, why } => {
+                let (plugin, mut cx) = self.cx();
+                plugin.banner_closed(&surface.id, why, &mut cx);
+                self.changed();
+                self.dirty = true;
+            }
             Inbound::Settings { values } => {
                 self.core.env.settings = values;
                 let (plugin, mut cx) = self.cx();

@@ -10,7 +10,7 @@ use std::{
 };
 
 use fuyu_api::{
-    Caller, Click, Contract, Edit, Failure, Frame, Inbound, Outbound, PROTOCOL, Parts, Point, Signal, Start, Surface, UserAct, Wire,
+    Caller, Click, Closed, Contract, Edit, Failure, Frame, Inbound, Outbound, PROTOCOL, Parts, Point, Signal, Start, Surface, UserAct, Wire,
     raw, read_batch,
 };
 use fuyu_view::{Action, Banner, Button, List, Node, Row, Rows, SendWhen, Trail, check, check_rows, column, ROWS_PER_ASK};
@@ -341,6 +341,13 @@ impl<P: Plugin> Fake<P> {
     /// 按一下清单里的命令。
     pub fn command(&mut self, command: &str) {
         self.run_command(command, None);
+    }
+
+    /// 让一条横幅没了：用户点叉（`Closed::Dismissed`）、到时间等。
+    pub fn close_banner(&mut self, id: &str, why: Closed) {
+        let surface = Surface::new(Point::Banner, id);
+        assert!(self.placed.remove(&surface).is_some(), "没有叫 {id} 的横幅");
+        self.send(Inbound::Closed { surface, why });
     }
 
     /// 带着输入按一下命令：`takes_selection` 的命令，插件用 `cx.value()` 读到它。

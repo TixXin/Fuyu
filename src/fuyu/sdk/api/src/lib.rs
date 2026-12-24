@@ -12,7 +12,7 @@ pub use contract::{
 };
 pub use manifest::{Command, Manifest, PointEntry, Setting, SettingKind, Words};
 pub use message::{
-    Edit, Inbound, Outbound, PROTOCOL, Ready, Start, Unknown, UserAct, raw, read_batch,
+    Closed, Edit, Inbound, Outbound, PROTOCOL, Ready, Start, Unknown, UserAct, raw, read_batch,
 };
 pub use surface::{Frame, Point, Surface};
 

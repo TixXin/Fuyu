@@ -45,6 +45,22 @@ pub struct UserAct {
     pub value: Option<Value>,
 }
 
+/// 一条横幅是怎么没的。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Closed {
+    /// 用户点了叉，或把它划掉了。
+    Dismissed,
+    /// 到时间自己收了。
+    Expired,
+    /// 用户按了上面的按钮。按钮的动作另外送到。
+    Acted,
+    /// 插件自己收的，或插件停用了。
+    Withdrawn,
+    /// 要用户回答，可是开着勿扰，浮屿没拦着人，让你交回原处去办。
+    HandedBack,
+}
+
 /// 主程序发给插件的消息。
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -70,6 +86,8 @@ pub enum Inbound {
     Command { id: u64, command: String, #[serde(default, skip_serializing_if = "Option::is_none")] input: Option<Value> },
     /// 某一块开始显示、不再显示。
     Visible { surface: Surface, visible: bool },
+    /// 一条横幅没了。
+    Closed { surface: Surface, why: Closed },
     /// 设置改了，给全部当前值。
     Settings { values: BTreeMap<String, Value> },
     /// 要停了：用 `Done` 回要保存的状态。

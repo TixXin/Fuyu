@@ -4,7 +4,7 @@ use std::{sync::atomic::Ordering, time::Duration};
 
 use app_kernel::{Ending, Limits, News, Refusal, Status, Why};
 use fake::{World, crash, echo, files_below, lock, plain, quiet};
-use fuyu_api::{Failure, Frame, Inbound, Outbound, Point, Surface, UserAct, raw};
+use fuyu_api::{Closed, Failure, Frame, Inbound, Outbound, Point, Surface, UserAct, raw};
 use serde_json::{Value, json};
 
 const ECHO: &str = "provides = [\"echo/v1\"]";
@@ -256,6 +256,24 @@ async fn turning_off_takes_everything_the_plugin_put_up_with_it() {
     assert_eq!(world.kernel.placed(Point::Collapsed).len(), 1);
     world.kernel.turn_off("@a/trail", Why::User).await.unwrap();
     assert!(world.kernel.placed(Point::Collapsed).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dismissed_banner_wakes_an_idle_plugin_and_an_expired_one_does_not() {
+    let world = World::new();
+    world.fakes.script("quiet", quiet);
+    world.install("@a/page", "quiet", PAGE).await;
+    let banner = Surface::new(Point::Banner, "ask");
+    tokio::time::sleep(Duration::from_secs(1800)).await;
+    assert_eq!(world.kernel.status("@a/page"), Some(Status::Idle));
+    world.kernel.closed("@a/page", banner.clone(), Closed::Expired);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(world.kernel.status("@a/page"), Some(Status::Idle));
+    world.kernel.closed("@a/page", banner, Closed::Dismissed);
+    world
+        .until(|world| world.heard("@a/page", "dismissed") == 1)
+        .await;
+    assert_eq!(world.heard("@a/page", "expired"), 0);
 }
 
 #[tokio::test(start_paused = true)]

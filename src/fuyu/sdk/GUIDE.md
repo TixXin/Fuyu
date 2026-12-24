@@ -87,6 +87,7 @@ impl Plugin for Counter {
 | `command(&mut self, id, cx)` | 用户按了清单里的命令 |
 | `rows(&self, surface, list, from, to, env)` | 长列表要行 |
 | `stop(&mut self, cx)` | 要停了 |
+| `banner_closed(&mut self, id, why, cx)` | 一条横幅没了 |
 
 `cx` 能做的事（读的那几样 `env` 也有）：
 
@@ -549,6 +550,7 @@ cx.banner("remind", &banner);
 - 同一个 `id` 再放一次就是改它。`ttl_ms` 是多久后自己收走，0 用默认。用户点了按钮要撤掉就调 `cx.hide_banner(id)`。
 - `content: Some(Box::new(节点))` 可以放一根滑条或进度条；要更新内容就重新 `cx.banner`。
 - 点横幅本身（`on` 字段）主程序还没接，要让用户点就放按钮。
+- 横幅没了会调 `banner_closed(id, why, cx)`。`why` 是 `fuyu_plugin::Closed`：`Dismissed` 用户点了叉，`Expired` 到时间，`Acted` 按了上面的按钮（按钮的动作另外送到），`Withdrawn` 插件自己收的或插件停用，`HandedBack` 要用户回答但开着勿扰。同一个 `id` 再放一次是改它，不算没了。插件正收着的时候，只有用户点叉会把它叫起来。测试里用 `fake.close_banner(id, Closed::Dismissed)`。
 
 ## 6. 命令和快捷键
 

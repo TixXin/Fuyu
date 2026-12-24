@@ -665,6 +665,10 @@ impl Kernel {
         self.0.send(plugin, Msg::Act { surface, act, seal });
     }
 
+    pub fn closed(&self, plugin: &str, surface: Surface, why: fuyu_api::Closed) {
+        self.0.send(plugin, Msg::Closed { surface, why });
+    }
+
     pub fn visible(&self, plugin: &str, surface: Surface, visible: bool) {
         self.0.send(plugin, Msg::Visible { surface, visible });
     }

@@ -71,6 +71,7 @@ fn read(kind: &str, body: &RawValue) -> Option<Inbound> {
         "rows" => Inbound::Rows { id: f.need("id")?, surface: f.need("surface")?, list: f.need("list")?, from: f.need("from")?, to: f.need("to")? },
         "act" => Inbound::Act { seq: f.or_default("seq")?, surface: f.need("surface")?, act: user_act(&f.take("act")?)? },
         "visible" => Inbound::Visible { surface: f.need("surface")?, visible: f.need("visible")? },
+        "closed" => Inbound::Closed { surface: f.need("surface")?, why: f.need("why")? },
         "settings" => Inbound::Settings { values: f.need("values")? },
         "command" => Inbound::Command { id: f.need("id")?, command: f.need("command")?, input: f.or_default("input")? },
         "stop" => Inbound::Stop { id: f.need("id")? },
