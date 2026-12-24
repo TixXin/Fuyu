@@ -1,3 +1,4 @@
+mod desktop;
 mod files;
 mod json;
 mod setup;
@@ -19,6 +20,11 @@ impl Harness for ClaudeCode {
     const CHANNELS: &'static [&'static str] = &["approval", "ask", "status"];
     const CONFIG_ENV: &'static str = "CLAUDE_CONFIG_DIR";
     const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
+    const LINKS: bool = true;
+
+    fn link(fs: Arc<dyn Fs>, session: String, since_ms: u64) -> impl Future<Output = String> + Movable + 'static {
+        desktop::link(fs, session, since_ms)
+    }
 
     fn path(configured: &str, from_env: &str, home: &str) -> String {
         config_file(configured, from_env, home, ".claude", "settings.json")

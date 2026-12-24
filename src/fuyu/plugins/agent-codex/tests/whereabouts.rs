@@ -1,0 +1,68 @@
+mod support;
+
+use std::collections::BTreeMap;
+
+use fuyu_contracts_agents::{Session, Status};
+use fuyu_system_base::timer::{Due, TimerV1};
+use fuyu_system_relay::{Ancestor, RelayV1, Told};
+use serde_json::{Value, json};
+use support::{World, request};
+
+const HOUR_MS: u64 = 3_600_000;
+
+fn hook(world: &mut World, event: &str, extra: Value, env: &[(&str, &str)]) {
+    let mut body = json!({ "session_id": "s", "hook_event_name": event, "cwd": "C:/work/app" });
+    body.as_object_mut().expect("body").extend(extra.as_object().expect("extra").clone());
+    let env: BTreeMap<String, String> = env.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect();
+    let told = Told {
+        channel: "status".to_owned(),
+        args: vec!["codex".to_owned()],
+        body: body.to_string(),
+        arrived_ms: 1,
+        env,
+        ancestors: vec![Ancestor { pid: 7, name: "codex.exe".to_owned(), started: None }],
+        ..Told::default()
+    };
+    assert_eq!(world.fake.emit(RelayV1::told(), &told), 1);
+}
+
+fn session(world: &World) -> Session {
+    let saved = world.fake.saved().expect("state")["sessions"].clone();
+    let sessions: Vec<Session> = serde_json::from_value(saved).expect("sessions");
+    sessions.into_iter().find(|one| one.id == "s").expect("session")
+}
+
+#[test]
+fn a_session_keeps_where_it_runs_and_has_no_link() {
+    let mut world = World::new(None);
+    hook(&mut world, "UserPromptSubmit", json!({ "prompt": "走" }), &[("WEZTERM_PANE", "3"), ("CODEX_HOME", "")]);
+    let found = session(&world);
+    assert_eq!((found.agent.as_str(), found.last_prompt.as_str(), found.link.as_str()), ("codex", "走", ""));
+    assert_eq!(found.host.processes[0].name, "codex.exe");
+    assert_eq!(found.host.env.keys().collect::<Vec<_>>(), ["WEZTERM_PANE"]);
+    assert!(found.turn_ms > 0);
+}
+
+#[test]
+fn a_waiting_card_never_counts_as_left_behind() {
+    let mut world = World::new(None);
+    let orca = [("ORCA_TERMINAL_HANDLE", "h")];
+    hook(&mut world, "UserPromptSubmit", json!({ "prompt": "走" }), &orca);
+    world.ask("1", request("Bash", json!({ "command": "ls" })));
+    hook(&mut world, "PreToolUse", json!({ "tool_name": "Read", "agent_id": "a" }), &orca);
+    world.fake.pass(2 * HOUR_MS);
+    let due = Due { id: "stale".to_owned(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    assert_eq!(world.fake.emit(TimerV1::due(), &due), 1);
+    let waiting = session(&world);
+    assert!(!waiting.stale && waiting.status == Status::Waiting, "{waiting:?}");
+}
+
+#[test]
+fn a_moved_codex_folder_is_read_from_the_hooks() {
+    let mut world = World::new(None);
+    hook(&mut world, "SessionStart", json!({ "source": "startup" }), &[("CODEX_HOME", "D:\\moved")]);
+    world.click("安装钩子");
+    let written = world.fs.file("D:/moved/config.toml").expect("written where Codex looks");
+    assert!(String::from_utf8(written).expect("utf-8").contains("relay approval codex"));
+    assert!(world.fs.file(support::CONFIG).is_none());
+}

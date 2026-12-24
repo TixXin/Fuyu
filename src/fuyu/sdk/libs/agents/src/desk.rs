@@ -4,18 +4,20 @@ use fuyu_plugin::{
     api::Caller,
     view::{Banner, Level, Tone, Trail},
 };
+use fuyu_system_base::timer::{Due, TimerV1};
 use fuyu_system_data::fs::FsV1;
 use fuyu_system_relay::{Asked, Gone, Listen, RelayV1, Reply, Respond, Told, code};
 use serde::{Deserialize, Serialize};
-use std::marker::PhantomData;
+use std::{collections::BTreeSet, marker::PhantomData};
 
 use crate::{
     card::{Card, Kind, Verdict},
     files::Found,
     harness::Harness,
     hook::{Body, first_line, folder_name},
+    host,
     sessions::{self, Happened},
-    view,
+    upkeep, view,
 };
 
 const NOTICE_MS: u64 = 6_000;
@@ -62,6 +64,10 @@ pub struct Desk<H> {
     #[serde(skip)]
     trail: Option<Trail>,
     #[serde(skip)]
+    looking: BTreeSet<String>,
+    #[serde(skip)]
+    pub(crate) alarm: Option<u64>,
+    #[serde(skip)]
     harness: PhantomData<H>,
 }
 
@@ -95,6 +101,8 @@ pub enum Act {
     Trouble(String),
     Taken,
     Listened(bool),
+    Linked { id: String, link: String },
+    Due(Due),
 }
 
 impl<H: Harness> Plugin for Desk<H> {
@@ -110,6 +118,7 @@ impl<H: Harness> Plugin for Desk<H> {
         cx.watch(RelayV1::asked(), (), Act::Asked);
         cx.watch(RelayV1::told(), (), Act::Told);
         cx.watch(RelayV1::gone(), (), Act::Gone);
+        cx.watch(TimerV1::due(), (), Act::Due);
         let relay = cx.service::<RelayV1>();
         cx.run(
             async move {
@@ -218,6 +227,19 @@ impl<H: Harness> Plugin for Desk<H> {
                 }
             }
             Act::Clear => self.sessions.retain(|one| !one.ended),
+            Act::Linked { id, link } => {
+                self.looking.remove(&id);
+                if !link.is_empty()
+                    && let Some(session) = self.sessions.iter_mut().find(|one| one.id == id)
+                {
+                    session.link = link;
+                }
+            }
+            Act::Due(due) => {
+                if due.id == upkeep::ALARM {
+                    self.alarm = None;
+                }
+            }
         }
         self.show(cx);
     }
@@ -295,6 +317,8 @@ impl<H: Harness> Desk<H> {
                 session.folder.clone_from(&card.body.cwd);
             }
         }
+        host::place(&mut self.sessions, &card.body.session_id, &card.asked.ancestors, &card.asked.env);
+        self.find_link(&card.body.session_id, cx);
         self.cards.push(card);
         self.cards.sort_by(|a, b| (a.asked.arrived_ms, &a.asked.id).cmp(&(b.asked.arrived_ms, &b.asked.id)));
     }
@@ -302,6 +326,15 @@ impl<H: Harness> Desk<H> {
     fn respond(&mut self, id: String, digest: String, reply: Reply, cx: &mut Cx<Act>) {
         let relay = cx.service::<RelayV1>();
         cx.send(async move { relay.respond(Caller::default(), Respond { id, digest, reply }).await });
+    }
+
+    fn find_link(&mut self, id: &str, cx: &mut Cx<Act>) {
+        let Some(session) = self.sessions.iter().find(|one| one.id == id) else { return };
+        if !H::LINKS || !session.link.is_empty() || !self.looking.insert(id.to_owned()) {
+            return;
+        }
+        let (fs, since, id) = (cx.service::<FsV1>(), session.started_ms, id.to_owned());
+        cx.run(H::link(fs, id.clone(), since), move |link| Act::Linked { id, link });
     }
 
     fn told(&mut self, told: Told, cx: &mut Cx<Act>) {
@@ -318,6 +351,10 @@ impl<H: Harness> Desk<H> {
             self.check(cx);
         }
         let happened = sessions::apply(&mut self.sessions, &body, now, H::LATE_RESULTS);
+        host::place(&mut self.sessions, &body.session_id, &told.ancestors, &told.env);
+        if matches!(body.hook_event_name.as_str(), "SessionStart" | "UserPromptSubmit" | "Stop") {
+            self.find_link(&body.session_id, cx);
+        }
         self.settle(&body, cx);
         for card in &self.cards {
             sessions::set(&mut self.sessions, &card.body.session_id, Status::Waiting, now);
@@ -432,6 +469,7 @@ impl<H: Harness> Desk<H> {
     }
 
     fn show(&mut self, cx: &mut Cx<Act>) {
+        self.upkeep(cx);
         let trail = view::trail(self, cx);
         if trail != self.trail {
             match &trail {

@@ -4,8 +4,10 @@ mod detail;
 mod files;
 mod harness;
 mod hook;
+mod host;
 mod links;
 mod sessions;
+mod upkeep;
 mod view;
 
 pub use card::Verdict;

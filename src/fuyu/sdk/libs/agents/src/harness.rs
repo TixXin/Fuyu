@@ -24,6 +24,15 @@ pub trait Harness: Default + 'static {
     const SHOWS_REASON: bool = false;
     /// The agent rewrites the file with the hooks itself: look at it again when a session starts.
     const REWRITES_CONFIG: bool = false;
+    /// Its desktop app has a link to a conversation: [`Harness::link`] is asked for it.
+    const LINKS: bool = false;
+
+    /// The address that opens this conversation in the agent's desktop app, looked for in what
+    /// the app wrote since `since_ms`; empty when it is not one of the app's.
+    fn link(fs: Arc<dyn Fs>, session: String, since_ms: u64) -> impl Future<Output = String> + Movable + 'static {
+        drop((fs, session, since_ms));
+        std::future::ready(String::new())
+    }
 
     /// The file the hooks go into, from the chosen folder, the environment's and the home.
     fn path(configured: &str, from_env: &str, home: &str) -> String;

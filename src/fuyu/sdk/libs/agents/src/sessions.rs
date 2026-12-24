@@ -5,6 +5,7 @@ use crate::hook::{Body, first_line, one_line, tool_text, typed};
 const KEPT: usize = 50;
 const TITLE: usize = 60;
 const DETAIL: usize = 100;
+const PROMPT: usize = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Happened {
@@ -14,7 +15,7 @@ pub enum Happened {
     Waiting,
 }
 
-fn find<'a>(sessions: &'a mut Vec<Session>, id: &str, now: u64) -> &'a mut Session {
+pub fn find<'a>(sessions: &'a mut Vec<Session>, id: &str, now: u64) -> &'a mut Session {
     let at = match sessions.iter().position(|one| one.id == id) {
         Some(at) => at,
         None => {
@@ -64,8 +65,10 @@ pub fn apply(sessions: &mut Vec<Session>, body: &Body, now: u64, late_results: b
         }
         "UserPromptSubmit" => {
             session.status = Status::Working;
+            session.turn_ms = now;
             let prompt = typed(&body.prompt);
             if !prompt.trim().is_empty() {
+                session.last_prompt = first_line(&prompt, PROMPT);
                 session.detail = first_line(&prompt, DETAIL);
                 if session.title.is_empty() {
                     session.title = first_line(&prompt, TITLE);

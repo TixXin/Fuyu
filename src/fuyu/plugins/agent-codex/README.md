@@ -9,7 +9,7 @@
 
 ## 钩子
 
-只有点「安装钩子」才写 Codex 的 `config.toml`（设置里的文件夹、`CODEX_HOME` 或 `~/.codex`）。装完要在 Codex 里信任：下次启动看到「Hooks need review」时选「Trust all and continue」，或打开 `/hooks`。收到第一条钩子消息之前页面上一直写着这一步。钩子内容变了（修复、停用后再启用）Codex 会要求重新信任。
+只有点「安装钩子」才写 Codex 的 `config.toml`（设置里的文件夹、`CODEX_HOME` 或 `~/.codex`；`CODEX_HOME` 从钩子带来，收到第一条消息后认）。装完要在 Codex 里信任：下次启动看到「Hooks need review」时选「Trust all and continue」，或打开 `/hooks`。收到第一条钩子消息之前页面上一直写着这一步。钩子内容变了（修复、停用后再启用）Codex 会要求重新信任。
 
 写进去的是 `# BEGIN fuyu next hooks` 和 `# END fuyu next hooks` 之间的一块，放在用户自己的钩子之后、别的表之前。事件：`SessionStart`、`UserPromptSubmit`、`PermissionRequest`、`PostToolUse`、`Stop`、`Interrupt`、`SessionEnd`。`PermissionRequest` 走 `relay approval codex`，其余走 `relay status codex`。
 

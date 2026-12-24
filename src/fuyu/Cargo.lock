@@ -6,9 +6,11 @@ version = 4
 name = "agent-claude"
 version = "0.1.0"
 dependencies = [
+ "fuyu-contracts-agents",
  "fuyu-libs-agents",
  "fuyu-libs-edits",
  "fuyu-plugin",
+ "fuyu-system-base",
  "fuyu-system-data",
  "fuyu-system-relay",
  "serde",
@@ -19,6 +21,7 @@ dependencies = [
 name = "agent-codex"
 version = "0.1.0"
 dependencies = [
+ "fuyu-contracts-agents",
  "fuyu-libs-agents",
  "fuyu-plugin",
  "fuyu-system-base",
