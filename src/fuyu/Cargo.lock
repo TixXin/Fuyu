@@ -260,6 +260,7 @@ name = "fuyu-system-input"
 version = "0.1.0"
 dependencies = [
  "fuyu-api",
+ "fuyu-system-desktop",
  "serde",
  "serde_json",
 ]

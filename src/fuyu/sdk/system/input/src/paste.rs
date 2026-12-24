@@ -11,6 +11,8 @@ use std::{
 use fuyu_api::{BoxFuture, Caller, Failure, service};
 use serde::{Deserialize, Serialize};
 
+pub use fuyu_system_desktop::apps::App;
+
 /// The service name.
 pub const SERVICE: &str = "paste/v1";
 
@@ -41,6 +43,9 @@ service! {
     pub trait Pasting as PasteV1 = "paste/v1" {
         /// Puts the pop-up away and pastes.
         async fn paste(Paste) -> Pasted;
+        /// The program a paste would go to: the one in front, or the one under Fuyu's own windows
+        /// while a pop-up is open. None when it cannot be told.
+        async fn target(()) -> Option<App>;
     }
 }
 
@@ -50,6 +55,7 @@ service! {
 pub struct FakePasting {
     asked: Mutex<Vec<Paste>>,
     answers: Mutex<VecDeque<Pasted>>,
+    target: Mutex<Option<App>>,
 }
 
 impl FakePasting {
@@ -59,6 +65,11 @@ impl FakePasting {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push_back(pasted);
+    }
+
+    /// Sets the program [`Pasting::target`] answers.
+    pub fn aim(&self, app: Option<App>) {
+        *self.target.lock().unwrap_or_else(PoisonError::into_inner) = app;
     }
 
     /// Every paste asked for so far.
@@ -82,6 +93,15 @@ impl Pasting for FakePasting {
             .unwrap_or_else(PoisonError::into_inner)
             .pop_front();
         Box::pin(async move { Ok(next.unwrap_or(Pasted::Sent)) })
+    }
+
+    fn target(&self, _caller: Caller, _: ()) -> BoxFuture<'_, Result<Option<App>, Failure>> {
+        let app = self
+            .target
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        Box::pin(async move { Ok(app) })
     }
 }
 

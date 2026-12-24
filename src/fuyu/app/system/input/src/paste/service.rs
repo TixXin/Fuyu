@@ -4,13 +4,14 @@ use app_system_base::{
     contract::{BoxFuture, Caller, Failure},
     reply::{in_background, owner},
 };
-use fuyu_system_input::paste::{Paste, Pasted, Pasting as Contract};
+use fuyu_system_input::paste::{App, Paste, Pasted, Pasting as Contract};
 
-use super::{Desk, Leave, Paster};
+use super::{Desk, Leave, Paster, Target};
 
 pub struct PasteService<D> {
     pub paster: Arc<Paster<D>>,
     pub leave: Leave,
+    pub target: Target,
 }
 
 impl<D: Desk> Contract for PasteService<D> {
@@ -23,5 +24,10 @@ impl<D: Desk> Contract for PasteService<D> {
             }
             in_background(move || Ok(paster.send(request.enter))).await
         })
+    }
+
+    fn target(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<Option<App>, Failure>> {
+        let target = Arc::clone(&self.target);
+        Box::pin(async move { in_background(move || Ok(target())).await })
     }
 }

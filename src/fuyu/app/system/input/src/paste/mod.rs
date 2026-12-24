@@ -13,7 +13,7 @@ pub use mac::System;
 use std::{sync::Arc, thread, time::Duration};
 
 use app_system_base::contract::BoxFuture;
-use fuyu_system_input::paste::Pasted;
+use fuyu_system_input::paste::{App, Pasted};
 
 pub use service::PasteService;
 
@@ -21,6 +21,8 @@ const SETTLE: Duration = Duration::from_millis(70);
 const REMOTE_SETTLE: Duration = Duration::from_millis(350);
 
 pub type Leave = Arc<dyn Fn(&str) -> BoxFuture<'static, bool> + Send + Sync>;
+
+pub type Target = Arc<dyn Fn() -> Option<App> + Send + Sync>;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Window {

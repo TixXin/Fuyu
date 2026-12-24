@@ -4,7 +4,7 @@ use app_system_base::{
     contract::{Caller, Failure},
     oneshot,
 };
-use fuyu_system_input::paste::{Paste, Pasting};
+use fuyu_system_input::paste::{App, Paste, Pasting};
 
 use super::*;
 
@@ -102,17 +102,39 @@ fn nothing_is_pressed_when_the_window_cannot_take_it() {
     }
 }
 
-fn ask(desk: &Fake, comes_back: bool) -> Result<Pasted, Failure> {
+fn service(desk: &Fake, comes_back: bool) -> PasteService<Fake> {
     let asked = desk.clone();
-    let service = PasteService {
+    PasteService {
         paster: Arc::new(Paster::new(desk.clone())),
         leave: Arc::new(move |plugin| {
             asked.note(format!("leave {plugin}"));
             Box::pin(async move { comes_back })
         }),
-    };
-    let caller = Caller::of(&Arc::from("@a/history"));
-    oneshot::wait(service.paste(caller, Paste { enter: false }))
+        target: Arc::new(|| {
+            Some(App {
+                name: "Code".into(),
+                file: "Code.exe".into(),
+                path: "C:/Code.exe".into(),
+                own: false,
+            })
+        }),
+    }
+}
+
+fn caller() -> Caller {
+    Caller::of(&Arc::from("@a/history"))
+}
+
+fn ask(desk: &Fake, comes_back: bool) -> Result<Pasted, Failure> {
+    oneshot::wait(service(desk, comes_back).paste(caller(), Paste { enter: false }))
+}
+
+#[test]
+fn asking_for_the_target_leaves_the_pop_up_alone() {
+    let desk = Fake::default();
+    let app = oneshot::wait(service(&desk, true).target(caller(), ())).ok();
+    assert_eq!(app.flatten().map(|app| app.name), Some("Code".to_owned()));
+    assert_eq!(desk.done(), Vec::<String>::new());
 }
 
 #[test]

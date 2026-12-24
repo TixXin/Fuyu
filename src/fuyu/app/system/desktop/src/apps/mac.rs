@@ -27,6 +27,12 @@ const PATH_BYTES: usize = 4096;
 #[derive(Default)]
 pub struct System;
 
+impl System {
+    pub fn behind(&self) -> Option<App> {
+        self.front().filter(|app| !app.own)
+    }
+}
+
 impl Programs for System {
     fn front(&self) -> Option<App> {
         let process = front_process()?;
