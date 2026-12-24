@@ -1,4 +1,5 @@
 use fuyu_contracts_agents::{Session, Status};
+use serde::{Deserialize, Serialize};
 
 use crate::hook::{Body, first_line, one_line, tool_text, typed};
 
@@ -7,7 +8,7 @@ const TITLE: usize = 60;
 const DETAIL: usize = 100;
 const PROMPT: usize = 200;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Happened {
     Nothing,
     Done,

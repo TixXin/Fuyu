@@ -125,7 +125,7 @@ pub enum Act {
     Jumped { id: String, banner: bool, asked: bool, landed: Option<Landed> },
     SaidGone,
     Front(Option<u64>),
-    Looked { front: Option<String>, notice: Option<Box<(String, Banner)>> },
+    Looked { front: Option<String>, notice: Option<(String, Happened)> },
 }
 
 impl<H: Harness> Plugin for Desk<H> {
@@ -479,28 +479,34 @@ impl<H: Harness> Desk<H> {
     }
 
     fn notify(&mut self, happened: Happened, session: &str, cx: &mut Cx<Act>) {
-        let (key, setting, tone) = match happened {
+        let setting = match happened {
             Happened::Nothing => return,
-            Happened::Done => ("notice.done", "doneNotice", Tone::Good),
-            Happened::Failed => ("notice.failed", "doneNotice", Tone::Danger),
-            Happened::Waiting => ("notice.waiting", "waitingNotice", Tone::Warn),
+            Happened::Done | Happened::Failed => "doneNotice",
+            Happened::Waiting => "waitingNotice",
         };
-        if !cx.setting::<bool>(setting) || self.cards.iter().any(|card| card.body.session_id == session) {
-            return;
+        if cx.setting::<bool>(setting) && !self.cards.iter().any(|card| card.body.session_id == session) {
+            self.look(Some((session.to_owned(), happened)), cx);
         }
-        let Some(session) = self.sessions.iter().find(|one| one.id == session) else { return };
-        let id = session.id.clone();
+    }
+
+    pub(crate) fn notice(&self, happened: Happened, session: &str, env: &Env) -> Option<Banner> {
+        let (key, tone) = match happened {
+            Happened::Nothing => return None,
+            Happened::Done => ("notice.done", Tone::Good),
+            Happened::Failed => ("notice.failed", Tone::Danger),
+            Happened::Waiting => ("notice.waiting", Tone::Warn),
+        };
+        let session = self.sessions.iter().find(|one| one.id == session)?;
         let body = if session.title.is_empty() { folder_name(&session.folder).to_owned() } else { session.title.clone() };
-        let banner = Banner {
-            title: cx.t(key).to_owned(),
+        Some(Banner {
+            title: env.t(key).to_owned(),
             body,
             icon: fuyu_plugin::view::icon("terminal").source.into(),
             tone,
             level: Level::Active,
             ttl_ms: NOTICE_MS,
             ..Banner::default()
-        };
-        self.look(Some((id, banner)), cx);
+        })
     }
 
     fn give_back_the_shown(&mut self, cx: &mut Cx<Act>) {
