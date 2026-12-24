@@ -7,23 +7,64 @@ use app_system_base::{
 };
 use windows::{
     Win32::{
+        Foundation::HANDLE,
+        System::Power::{
+            GetSystemPowerStatus, PowerCreateRequest, PowerRequestDisplayRequired,
+            PowerRequestSystemRequired, PowerSetRequest, SYSTEM_POWER_STATUS,
+        },
         System::RemoteDesktop::{
             NOTIFY_FOR_THIS_SESSION, WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSFreeMemory,
             WTSINFOEXW, WTSQuerySessionInformationW, WTSRegisterSessionNotification,
             WTSSessionInfoEx, WTSUnRegisterSessionNotification,
         },
+        System::Threading::{
+            POWER_REQUEST_CONTEXT_SIMPLE_STRING, REASON_CONTEXT, REASON_CONTEXT_0,
+        },
         UI::WindowsAndMessaging::{
-            PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, WM_POWERBROADCAST, WM_WTSSESSION_CHANGE,
-            WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+            PBT_APMPOWERSTATUSCHANGE, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, WM_POWERBROADCAST,
+            WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
         },
     },
-    core::PWSTR,
+    core::{Owned, PWSTR},
 };
 
-use super::{Change, Report, Session};
+use super::{Change, Report, Session, Wakefulness};
 
 const INFO_LEVEL: u32 = 1;
 const LOCKED: i32 = 0;
+const UNPLUGGED: u8 = 0;
+const NO_BATTERY: u8 = 128;
+const UNKNOWN: u8 = 255;
+
+pub struct Requests;
+
+struct Request(isize);
+
+impl Drop for Request {
+    fn drop(&mut self) {
+        drop(unsafe { Owned::new(HANDLE(self.0 as *mut _)) });
+    }
+}
+
+impl Wakefulness for Requests {
+    fn keep(&self, display: bool, reason: &str) -> Result<Subscription> {
+        let mut reason: Vec<u16> = reason.encode_utf16().chain([0]).collect();
+        let context = REASON_CONTEXT {
+            Flags: POWER_REQUEST_CONTEXT_SIMPLE_STRING,
+            Reason: REASON_CONTEXT_0 {
+                SimpleReasonString: PWSTR(reason.as_mut_ptr()),
+            },
+            ..Default::default()
+        };
+        let handle = unsafe { PowerCreateRequest(&context) }.os()?;
+        let request = Request(handle.0 as isize);
+        unsafe { PowerSetRequest(handle, PowerRequestSystemRequired) }.os()?;
+        if display {
+            unsafe { PowerSetRequest(handle, PowerRequestDisplayRequired) }.os()?;
+        }
+        Ok(Subscription::new(move || drop(request)))
+    }
+}
 
 pub struct System {
     pub messages: Arc<Messages>,
@@ -59,6 +100,11 @@ fn session_locked() -> Result<bool> {
     locked
 }
 
+fn uses_battery(status: &SYSTEM_POWER_STATUS) -> bool {
+    let without = status.BatteryFlag != UNKNOWN && status.BatteryFlag & NO_BATTERY != 0;
+    status.ACLineStatus == UNPLUGGED && !without
+}
+
 fn session_change(code: u32) -> Option<Change> {
     match code {
         WTS_SESSION_LOCK => Some(Change::Lock),
@@ -71,6 +117,7 @@ fn power_change(code: u32) -> Option<Change> {
     match code {
         PBT_APMSUSPEND => Some(Change::Sleep),
         PBT_APMRESUMEAUTOMATIC => Some(Change::Wake),
+        PBT_APMPOWERSTATUSCHANGE => Some(Change::Source),
         _ => None,
     }
 }
@@ -93,6 +140,12 @@ fn listen(
 impl Session for System {
     fn is_locked(&self) -> Result<bool> {
         session_locked()
+    }
+
+    fn on_battery(&self) -> Result<bool> {
+        let mut status = SYSTEM_POWER_STATUS::default();
+        unsafe { GetSystemPowerStatus(&mut status) }.os()?;
+        Ok(uses_battery(&status))
     }
 
     fn watch(&self, report: Report) -> Result<Subscription> {
@@ -140,6 +193,7 @@ mod tests {
             (WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK),
             (WM_POWERBROADCAST, PBT_APMSUSPEND),
             (WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC),
+            (WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE),
             (WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK),
         ] {
             let handle = window.handle();
@@ -155,10 +209,38 @@ mod tests {
         let seen: Vec<Change> = take.try_iter().collect();
         assert_eq!(
             seen,
-            [Change::Lock, Change::Sleep, Change::Wake, Change::Unlock]
+            [
+                Change::Lock,
+                Change::Sleep,
+                Change::Wake,
+                Change::Source,
+                Change::Unlock
+            ]
         );
         drop(window);
         drop(watch);
         assert!(!messages.is_running());
+    }
+
+    #[test]
+    fn only_a_computer_with_a_battery_and_no_charger_runs_on_it() {
+        let read = |line, flag| {
+            uses_battery(&SYSTEM_POWER_STATUS {
+                ACLineStatus: line,
+                BatteryFlag: flag,
+                ..Default::default()
+            })
+        };
+        assert!(read(0, 1));
+        assert!(read(0, 255));
+        assert!(!read(1, 1));
+        assert!(!read(0, 128));
+        assert!(!read(255, 255));
+    }
+
+    #[test]
+    fn windows_takes_a_request_with_and_without_the_display() {
+        let holds = [false, true].map(|display| Requests.keep(display, "Fuyu test"));
+        assert!(holds.iter().all(Result::is_ok));
     }
 }

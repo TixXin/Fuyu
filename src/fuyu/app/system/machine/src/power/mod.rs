@@ -1,14 +1,15 @@
+mod awake;
 mod service;
 
 #[cfg(windows)]
 mod win;
 #[cfg(windows)]
-pub use win::System;
+pub use win::{Requests, System};
 
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]
-pub use mac::System;
+pub use mac::{Requests, System};
 
 use std::sync::{
     Arc, Mutex, MutexGuard, PoisonError, Weak,
@@ -18,11 +19,12 @@ use std::sync::{
 use app_system_base::{
     Result,
     contract::Out,
-    flow::{Flow, hold},
+    flow::{Flow, Latest, hold},
     subscription::Subscription,
 };
-use fuyu_system_machine::power::Locked;
+use fuyu_system_machine::power::{Locked, Source};
 
+pub use awake::{Awakes, Wakefulness};
 pub use service::PowerService;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,16 +33,19 @@ pub enum Change {
     Wake,
     Lock,
     Unlock,
+    Source,
 }
 
 pub type Report = Box<dyn Fn(Change) + Send + Sync>;
 
 pub trait Session: Send + Sync {
     fn is_locked(&self) -> Result<bool>;
+    fn on_battery(&self) -> Result<bool>;
     fn watch(&self, report: Report) -> Result<Subscription>;
 }
 
-type Listener = (u64, Change, Arc<Out<()>>);
+type Tell = Arc<dyn Fn() + Send + Sync>;
+type Listener = (u64, Change, Tell);
 
 struct Shared {
     session: Arc<dyn Session>,
@@ -66,15 +71,40 @@ impl PowerEvents {
         Ok(Locked { locked })
     }
 
+    pub fn source(&self) -> Result<Source> {
+        source(self.0.session.as_ref())
+    }
+
     pub fn watch(&self, change: Change, out: Out<()>) -> Flow {
         let shared = Arc::clone(&self.0);
-        hold(move || listen(shared, change, out))
+        hold(move || {
+            let tell = move || drop(out.send(&()));
+            listen(shared, change, Arc::new(tell))
+        })
+    }
+
+    pub fn watch_source(&self, out: Out<Source>) -> Flow {
+        let shared = Arc::clone(&self.0);
+        hold(move || {
+            let latest = Latest::new(out);
+            let (session, heard) = (Arc::clone(&shared.session), Arc::clone(&latest));
+            let tell = move || heard.publish_with(|| source(session.as_ref()).ok());
+            let session = Arc::clone(&shared.session);
+            let watch = listen(shared, Change::Source, Arc::new(tell))?;
+            latest.publish_with(|| Some(source(session.as_ref()).unwrap_or_default()));
+            Ok(watch)
+        })
     }
 }
 
-fn listen(shared: Arc<Shared>, change: Change, out: Out<()>) -> Result<Subscription> {
+fn source(session: &dyn Session) -> Result<Source> {
+    let battery = session.on_battery()?;
+    Ok(Source { battery })
+}
+
+fn listen(shared: Arc<Shared>, change: Change, tell: Tell) -> Result<Subscription> {
     let id = shared.next.fetch_add(1, Ordering::SeqCst);
-    lock(&shared.listeners).push((id, change, Arc::new(out)));
+    lock(&shared.listeners).push((id, change, tell));
     let watch = match watch(&shared) {
         Ok(watch) => watch,
         Err(error) => {
@@ -106,13 +136,15 @@ fn watch(shared: &Arc<Shared>) -> Result<Arc<Mutex<Subscription>>> {
 }
 
 fn tell(shared: &Shared, change: Change) {
-    let wanted: Vec<Arc<Out<()>>> = lock(&shared.listeners)
+    let fits =
+        |wanted: Change| wanted == change || (wanted == Change::Source && change == Change::Wake);
+    let wanted: Vec<Tell> = lock(&shared.listeners)
         .iter()
-        .filter(|listener| listener.1 == change)
+        .filter(|listener| fits(listener.1))
         .map(|listener| Arc::clone(&listener.2))
         .collect();
-    for out in wanted {
-        let _ = out.send(&());
+    for tell in wanted {
+        tell();
     }
 }
 

@@ -1,5 +1,5 @@
 use std::{
-    ffi::{CStr, c_char, c_void},
+    ffi::{CStr, CString, c_char, c_void},
     sync::{Arc, mpsc},
     thread,
     time::Duration,
@@ -7,15 +7,18 @@ use std::{
 
 use app_system_base::{Error, Result, poll::Poller, subscription::Subscription};
 
-use super::{Change, Report, Session};
+use super::{Change, Report, Session, Wakefulness};
 
 const LOCK_POLL: Duration = Duration::from_secs(1);
 const UTF8: u32 = 0x0800_0100;
 const CAN_SLEEP: u32 = 0xE000_0270;
 const WILL_SLEEP: u32 = 0xE000_0280;
 const HAS_POWERED_ON: u32 = 0xE000_0300;
+const ASSERTION_ON: u32 = 255;
+const ON_BATTERY: &CStr = c"Battery Power";
 
 type CFTypeRef = *const c_void;
+type SourceCallback = unsafe extern "C" fn(*mut c_void);
 type InterestCallback = unsafe extern "C" fn(*mut c_void, u32, u32, *mut c_void);
 
 #[link(name = "CoreFoundation", kind = "framework")]
@@ -28,9 +31,11 @@ unsafe extern "C" {
     ) -> CFTypeRef;
     fn CFDictionaryGetValue(dictionary: CFTypeRef, key: CFTypeRef) -> CFTypeRef;
     fn CFBooleanGetValue(value: CFTypeRef) -> u8;
+    fn CFEqual(one: CFTypeRef, other: CFTypeRef) -> u8;
     fn CFRelease(value: CFTypeRef);
     fn CFRunLoopGetCurrent() -> CFTypeRef;
     fn CFRunLoopAddSource(run_loop: CFTypeRef, source: CFTypeRef, mode: CFTypeRef);
+    fn CFRunLoopRemoveSource(run_loop: CFTypeRef, source: CFTypeRef, mode: CFTypeRef);
     fn CFRunLoopRun();
     fn CFRunLoopStop(run_loop: CFTypeRef);
 }
@@ -53,6 +58,77 @@ unsafe extern "C" {
     fn IONotificationPortDestroy(port: *mut c_void);
     fn IOAllowPowerChange(connection: u32, notification: isize) -> i32;
     fn IOServiceClose(connection: u32) -> i32;
+    fn IOPSCopyPowerSourcesInfo() -> CFTypeRef;
+    fn IOPSGetProvidingPowerSourceType(snapshot: CFTypeRef) -> CFTypeRef;
+    fn IOPSCreateLimitedPowerNotification(
+        callback: SourceCallback,
+        context: *mut c_void,
+    ) -> CFTypeRef;
+    fn IOPMAssertionCreateWithName(
+        kind: CFTypeRef,
+        level: u32,
+        name: CFTypeRef,
+        assertion: *mut u32,
+    ) -> i32;
+    fn IOPMAssertionRelease(assertion: u32) -> i32;
+}
+
+struct Text(CFTypeRef);
+
+impl Text {
+    fn new(text: &CStr) -> Self {
+        Self(unsafe { CFStringCreateWithCString(std::ptr::null(), text.as_ptr(), UTF8) })
+    }
+}
+
+impl Drop for Text {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe { CFRelease(self.0) };
+        }
+    }
+}
+
+pub struct Requests;
+
+impl Wakefulness for Requests {
+    fn keep(&self, display: bool, reason: &str) -> Result<Subscription> {
+        let kind = Text::new(if display {
+            c"PreventUserIdleDisplaySleep"
+        } else {
+            c"PreventUserIdleSystemSleep"
+        });
+        let name = CString::new(reason).map_err(|error| Error::invalid(error.to_string()))?;
+        let name = Text::new(&name);
+        if kind.0.is_null() || name.0.is_null() {
+            return Err(Error::failed("macOS could not read the reason"));
+        }
+        let mut assertion = 0u32;
+        let status =
+            unsafe { IOPMAssertionCreateWithName(kind.0, ASSERTION_ON, name.0, &mut assertion) };
+        if status != 0 {
+            return Err(Error::failed(format!(
+                "macOS refused to stay awake: {status:#x}"
+            )));
+        }
+        Ok(Subscription::new(move || {
+            unsafe { IOPMAssertionRelease(assertion) };
+        }))
+    }
+}
+
+fn uses_battery() -> bool {
+    let battery = Text::new(ON_BATTERY);
+    unsafe {
+        let snapshot = IOPSCopyPowerSourcesInfo();
+        if snapshot.is_null() {
+            return false;
+        }
+        let now = IOPSGetProvidingPowerSourceType(snapshot);
+        let same = !now.is_null() && !battery.0.is_null() && CFEqual(now, battery.0) != 0;
+        CFRelease(snapshot);
+        same
+    }
 }
 
 fn session_locked() -> bool {
@@ -96,6 +172,12 @@ unsafe extern "C" fn power_changed(
     }
 }
 
+unsafe extern "C" fn source_changed(context: *mut c_void) {
+    if let Some(listener) = unsafe { (context as *const Listener).as_ref() } {
+        (listener.report)(Change::Source);
+    }
+}
+
 struct RunLoop(CFTypeRef);
 
 unsafe impl Send for RunLoop {}
@@ -121,8 +203,16 @@ fn serve(report: Arc<Report>, started: &mpsc::Sender<Option<RunLoop>>) {
                 IONotificationPortGetRunLoopSource(port),
                 kCFRunLoopCommonModes,
             );
+            let charger = IOPSCreateLimitedPowerNotification(source_changed, listener.cast());
+            if !charger.is_null() {
+                CFRunLoopAddSource(run_loop, charger, kCFRunLoopCommonModes);
+            }
             let _ = started.send(Some(RunLoop(run_loop)));
             CFRunLoopRun();
+            if !charger.is_null() {
+                CFRunLoopRemoveSource(run_loop, charger, kCFRunLoopCommonModes);
+                CFRelease(charger);
+            }
             IODeregisterForSystemPower(&mut notifier);
             IOServiceClose(connection);
             IONotificationPortDestroy(port);
@@ -138,6 +228,10 @@ pub struct System {
 impl Session for System {
     fn is_locked(&self) -> Result<bool> {
         Ok(session_locked())
+    }
+
+    fn on_battery(&self) -> Result<bool> {
+        Ok(uses_battery())
     }
 
     fn watch(&self, report: Report) -> Result<Subscription> {

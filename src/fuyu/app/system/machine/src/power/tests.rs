@@ -4,13 +4,14 @@ use app_system_base::{
     Code, Error,
     flow::{Heard, begin},
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::*;
 
 #[derive(Default)]
 struct State {
     locked: Option<bool>,
+    battery: bool,
     report: Option<Report>,
     watches: usize,
 }
@@ -29,6 +30,10 @@ impl Session for Fake {
         self.state()
             .locked
             .ok_or_else(|| Error::unsupported("cannot tell"))
+    }
+
+    fn on_battery(&self) -> Result<bool> {
+        Ok(self.state().battery)
     }
 
     fn watch(&self, report: Report) -> Result<Subscription> {
@@ -85,4 +90,27 @@ fn each_change_reaches_its_own_stream_through_one_watch() {
     assert!(fake.state().report.is_some());
     flows.clear();
     assert!(fake.state().report.is_none());
+}
+
+#[test]
+fn the_charger_is_told_at_first_and_whenever_it_changes() {
+    let fake = Fake::default();
+    fake.state().locked = Some(false);
+    let power = PowerEvents::new(Arc::new(fake.clone()));
+    assert_eq!(power.source(), Ok(Source { battery: false }));
+    let heard = Heard::default();
+    let mut flow = power.watch_source(heard.out());
+    assert!(begin(&mut flow).is_pending());
+    assert_eq!(heard.take(), [json!({ "battery": false })]);
+    let report = fake.state().report.take().expect("watching");
+    report(Change::Source);
+    assert!(heard.take().is_empty());
+    fake.state().battery = true;
+    report(Change::Source);
+    assert_eq!(heard.take(), [json!({ "battery": true })]);
+    fake.state().battery = false;
+    report(Change::Lock);
+    assert!(heard.take().is_empty());
+    report(Change::Wake);
+    assert_eq!(heard.take(), [json!({ "battery": false })]);
 }
