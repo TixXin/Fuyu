@@ -3,12 +3,13 @@ use fuyu_plugin::view::{List, Size, Tone, button, column, input, row, row_item, 
 use fuyu_plugin::{Env, Node};
 
 use crate::item::{Item, head};
-use crate::page::title;
+use crate::page::{picture, title};
 use crate::paste::Ask;
 use crate::{Act, EDIT_INPUT, Editing, NOTE_INPUT, Screen};
 
 const DETAIL_BYTES: usize = 4_000;
 const PEEK_BYTES: usize = 800;
+const PICTURE_TALLEST: u32 = 240;
 
 fn ways(item: &Item, popup: bool, env: &Env) -> Vec<Node> {
     let id = item.id.clone();
@@ -70,7 +71,13 @@ fn contents(item: &Item, limit: usize, env: &Env) -> Vec<Node> {
                 blocks.push(text(env.t("detail.truncated")).tone(Tone::Warn).into());
             }
         }
-        Kind::Image => blocks.push(text(title(item, env)).into()),
+        Kind::Image => {
+            let words = title(item, env);
+            if let Some(shown) = picture(item, &words) {
+                blocks.push(shown.contain().tallest(PICTURE_TALLEST).into());
+            }
+            blocks.push(text(words).into());
+        }
         Kind::Files => {
             let paths = item.files.clone().unwrap_or_default();
             let rows = paths.iter().map(|path| row_item(path.as_str(), path.as_str()));

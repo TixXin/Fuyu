@@ -1,7 +1,7 @@
 use fuyu_contracts_clipboard::{Kind, Only};
 use fuyu_plugin::view::{SendWhen, 
-    Button, Clock, EmptyKind, Icon, IconSource, Size, Tab, Tone, badge, button, column, empty, icon, input, list, row,
-    row_item, tabs, text, time_text, toast,
+    Button, Clock, EmptyKind, Icon, IconSource, Image, Radius, Size, Tab, Tone, badge, button, column, empty, icon,
+    image, input, list, row, row_item, tabs, text, time_text, toast,
 };
 use fuyu_plugin::{Env, Node, Row};
 
@@ -14,6 +14,8 @@ use crate::paste::Ask;
 use crate::{Act, History, LIST, Notice, SEARCH_INPUT, menu};
 
 const TAG_TABS: usize = 3;
+const THUMB_WIDTH: u32 = 44;
+const THUMB_RATIO: f32 = 4.0 / 3.0;
 
 fn now(env: &Env) -> i64 {
     i64::try_from(env.now_ms()).unwrap_or(i64::MAX)
@@ -97,11 +99,24 @@ pub fn title(item: &Item, env: &Env) -> String {
     }
 }
 
+pub fn picture(item: &Item, name: &str) -> Option<Image> {
+    let hidden = item.masked || item.private || item.missing;
+    let held = item.image.as_ref().filter(|_| item.kind == Kind::Image && !hidden)?;
+    let inside = |path: &&String| !path.is_empty() && !path.starts_with(['/', '\\']) && !path.contains(':');
+    let path = [&held.thumbnail_path, &held.original_path].into_iter().find(inside)?;
+    Some(image(format!("data:{path}"), name))
+}
+
 fn draw(item: &Item, popup: bool, data_dir: &str, env: &Env) -> Row {
     let id = item.id.clone();
     let star = if item.favorite { "action.unfavorite" } else { "action.favorite" };
-    let mut row = row_item(id.clone(), title(item, env))
-        .lead(Icon::of(symbol(item)))
+    let words = title(item, env);
+    let lead: Node = match picture(item, &words) {
+        Some(shown) => shown.width(THUMB_WIDTH).ratio(THUMB_RATIO).radius(Radius::Small).into(),
+        None => Icon::of(symbol(item)).into(),
+    };
+    let mut row = row_item(id.clone(), words)
+        .lead(lead)
         .meta(time_text(Clock::Ago(u64::try_from(item.copied_at).unwrap_or_default())).tone(Tone::Dim))
         .on(if popup { Act::Paste(id.clone(), Ask::default()) } else { Act::Copy(id.clone()) });
     if let Some(source) = item.source.as_ref().filter(|source| !source.name.is_empty()) {
@@ -216,7 +231,7 @@ pub fn page(history: &History, popup: bool, env: &Env) -> Node {
         .autofocus()
         .send(SendWhen::Every)
         .on(Act::Search);
-    blocks.push(search.into());
+    blocks.push(if popup { search.escape_leaves() } else { search }.into());
     blocks.push(filters(history, &book, env));
     let paused = book.paused(now(env));
     if !book.rules.enabled {
