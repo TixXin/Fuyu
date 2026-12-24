@@ -1,4 +1,7 @@
 [level]
+volume_name = "Volume"
+brightness_name = "Brightness"
+unknown = "Not available"
 volume = "Volume {percent}%"
 brightness = "Brightness {percent}%"
 muted = "Muted"
@@ -13,3 +16,7 @@ camera = "{apps} using the camera; click for privacy settings"
 camera_unnamed = "Camera in use; click for privacy settings"
 microphone = "{apps} using the microphone; click for privacy settings"
 microphone_unnamed = "Microphone in use; click for privacy settings"
+
+[num]
+on = "Num Lock On"
+off = "Num Lock Off"

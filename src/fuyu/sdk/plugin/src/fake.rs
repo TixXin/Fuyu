@@ -302,6 +302,24 @@ impl<P: Plugin> Fake<P> {
     }
 
     /// 往输入框里打字并按回车。
+    /// 把这块界面或横幅上叫 `name` 的滑条拖到 `to`。
+    pub fn slide(&mut self, surface: &Surface, name: &str, to: f64) {
+        let tree = match self.banner(&surface.id).filter(|_| surface.point == Point::Banner) {
+            Some(banner) => *banner.content.expect("这条横幅没有内容"),
+            None => self.render(surface),
+        };
+        let mut hit = None;
+        walk(&tree, None, &mut |found| {
+            if let Found::Slider(slider) = found
+                && slider.name == name
+            {
+                hit = Some(slider.on.clone());
+            }
+        });
+        let action = hit.unwrap_or_else(|| panic!("没有滑条 {name}"));
+        self.value(surface, action, None, to.into());
+    }
+
     pub fn submit(&mut self, surface: &Surface, key: &str, text: &str) {
         let tree = self.render(surface);
         let mut hit = None;
@@ -441,6 +459,7 @@ fn read(found: Found<'_>, texts: &mut Vec<String>) {
         Found::Button(button, _) => texts.push(button.label.clone()),
         Found::Row(_, row) => texts.push(row.title.iter().map(|span| span.text.as_str()).collect()),
         Found::Toggle(toggle) => texts.push(toggle.label.clone()),
+        Found::Slider(slider) => texts.push(slider.name.clone()),
         Found::Input(input) => texts.push(input.value.clone()),
         Found::Other(Node::Text(text)) => texts.push(text.plain()),
         Found::Other(Node::Stack(stack)) => texts.push(stack.title.clone()),

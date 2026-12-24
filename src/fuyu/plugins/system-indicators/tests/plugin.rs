@@ -1,0 +1,121 @@
+use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::{Plugin, Point, Surface};
+use fuyu_system_capture::screen::{Brightness, BrightnessState, ScreenV1};
+use fuyu_system_machine::device::{Cause, DeviceV1, InUse, LockState};
+use fuyu_system_sound::audio::{AudioV1, Volume};
+use serde_json::Value;
+use system_indicators::{CAPS_BADGE, CAPS_BANNER, DEVICE_USE, Indicators, LEVELS};
+
+const CARGO: &str = include_str!("../Cargo.toml");
+
+fn start() -> Fake<Indicators> {
+    Fake::<Indicators>::new().manifest(CARGO).start()
+}
+
+fn with_caps() -> Fake<Indicators> {
+    Fake::<Indicators>::new().manifest(CARGO).setting("capsLock", true).start()
+}
+
+fn banner() -> Surface {
+    Surface::new(Point::Banner, LEVELS)
+}
+
+fn widget() -> Surface {
+    Surface::new(Point::Widget, LEVELS)
+}
+
+fn volume(level: f32, muted: bool) -> Volume {
+    Volume { level, muted }
+}
+
+fn lock(on: bool, cause: Option<Cause>) -> LockState {
+    LockState { on, cause }
+}
+
+fn asked(fake: &Fake<Indicators>, method: &str) -> Vec<Value> {
+    fake.calls().iter().filter(|call| call.method == method).map(|call| call.body.clone()).collect()
+}
+
+#[test]
+fn a_change_of_volume_pops_up_but_the_first_reading_does_not() {
+    assert_texts(Indicators::TEXT);
+    let mut fake = start();
+    fake.emit(AudioV1::volume(), &volume(0.4, false));
+    assert!(fake.banner(LEVELS).is_none());
+    fake.emit(AudioV1::volume(), &volume(0.55, false));
+    let shown = fake.banner(LEVELS).unwrap();
+    assert_eq!((shown.title.as_str(), shown.ttl_ms), ("音量 55%", 1500));
+    fake.emit(AudioV1::volume(), &volume(0.55, true));
+    assert_eq!(fake.banner(LEVELS).unwrap().title, "已静音");
+}
+
+#[test]
+fn a_dragged_slider_is_not_pulled_back_by_a_late_report() {
+    let mut fake = start();
+    fake.show(&widget());
+    fake.emit(AudioV1::volume(), &volume(0.4, false));
+    fake.slide(&widget(), "音量", 70.0);
+    fake.pass(100);
+    fake.emit(AudioV1::volume(), &volume(0.45, false));
+    fake.slide(&widget(), "音量", 90.0);
+    let sent = asked(&fake, "set_volume");
+    assert_eq!(sent.len(), 2);
+    for (request, level) in sent.iter().zip([0.7, 0.9]) {
+        assert!((request["level"].as_f64().unwrap() - level).abs() < 1e-6);
+        assert!((request["from"].as_f64().unwrap() - 0.4).abs() < 1e-6);
+    }
+    assert!(fake.banner(LEVELS).is_none());
+}
+
+#[test]
+fn dragging_in_the_banner_keeps_it_up_and_brightness_that_cannot_be_set_is_only_shown() {
+    let mut fake = start();
+    let state = |level, settable| BrightnessState { now: Some(Brightness { level, settable }), problem: None };
+    fake.emit(ScreenV1::brightness(), &state(0.5, true));
+    fake.emit(ScreenV1::brightness(), &state(0.6, true));
+    fake.slide(&banner(), "亮度", 80.0);
+    assert_eq!(fake.banner(LEVELS).unwrap().title, "亮度 80%");
+    assert_eq!(asked(&fake, "set_brightness").len(), 1);
+
+    fake.pass(1_000);
+    fake.emit(ScreenV1::brightness(), &state(0.3, false));
+    let shown = fake.banner(LEVELS).unwrap();
+    assert!(matches!(shown.content.as_deref(), Some(fuyu_plugin::view::Node::Progress(_))));
+}
+
+#[test]
+fn only_a_key_press_flashes_caps_lock_while_the_badge_follows_the_state() {
+    let mut fake = with_caps();
+    fake.emit(DeviceV1::caps_lock(), &lock(true, None));
+    assert!(fake.trail(CAPS_BADGE).is_some());
+    assert!(fake.banner(CAPS_BANNER).is_none());
+    fake.emit(DeviceV1::caps_lock(), &lock(false, Some(Cause::Wake)));
+    assert!(fake.trail(CAPS_BADGE).is_none());
+    assert!(fake.banner(CAPS_BANNER).is_none());
+    fake.emit(DeviceV1::caps_lock(), &lock(true, Some(Cause::Key)));
+    assert_eq!(fake.banner(CAPS_BANNER).unwrap().ttl_ms, 1500);
+    fake.emit(DeviceV1::caps_lock(), &lock(false, Some(Cause::Key)));
+    assert_eq!(fake.banner(CAPS_BANNER).unwrap().ttl_ms, 900);
+}
+
+#[test]
+fn caps_lock_is_not_watched_until_it_is_turned_on_and_stops_when_turned_off() {
+    let mut fake = start();
+    assert_eq!(fake.emit(DeviceV1::caps_lock(), &lock(true, Some(Cause::Key))), 0);
+    fake.change_settings([("capsLock".to_owned(), true.into())].into());
+    assert_eq!(fake.emit(DeviceV1::caps_lock(), &lock(true, Some(Cause::Key))), 1);
+    fake.change_settings([("capsLock".to_owned(), false.into())].into());
+    assert!(fake.trail(CAPS_BADGE).is_none() && fake.banner(CAPS_BANNER).is_none());
+    assert_eq!(fake.emit(DeviceV1::caps_lock(), &lock(false, Some(Cause::Key))), 0);
+}
+
+#[test]
+fn a_marker_names_who_holds_the_camera_and_goes_when_they_let_go() {
+    let mut fake = start();
+    let held = InUse { camera: vec!["Zoom".into()], microphone: vec![String::new()] };
+    fake.emit(DeviceV1::in_use(), &held);
+    let name = fake.trail(DEVICE_USE).unwrap().name;
+    assert_eq!(name, "Zoom 正在使用摄像头，点击打开隐私设置 · 麦克风正在使用，点击打开隐私设置");
+    fake.emit(DeviceV1::in_use(), &InUse::default());
+    assert!(fake.trail(DEVICE_USE).is_none());
+}

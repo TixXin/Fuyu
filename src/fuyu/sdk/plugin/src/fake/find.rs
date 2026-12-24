@@ -1,9 +1,10 @@
-use fuyu_view::{Button, Input, Node, Row, Toggle};
+use fuyu_view::{Button, Input, Node, Row, Slider, Toggle};
 
 pub(super) enum Found<'a> {
     Button(&'a Button, Option<(&'a str, &'a str)>),
     Row(&'a str, &'a Row),
     Toggle(&'a Toggle),
+    Slider(&'a Slider),
     Input(&'a Input),
     Other(&'a Node),
 }
@@ -16,6 +17,7 @@ pub(super) fn walk<'a>(node: &'a Node, row: Option<(&'a str, &'a str)>, see: &mu
         }
         Node::Button(button) => see(Found::Button(button, row)),
         Node::Toggle(toggle) => see(Found::Toggle(toggle)),
+        Node::Slider(slider) => see(Found::Slider(slider)),
         Node::Input(input) => {
             see(Found::Input(input));
             input.before.iter().chain(input.after.iter()).for_each(|child| walk(child, row, see));

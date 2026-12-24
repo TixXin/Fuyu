@@ -1,4 +1,7 @@
 [level]
+volume_name = "音量"
+brightness_name = "亮度"
+unknown = "读不到"
 volume = "音量 {percent}%"
 brightness = "亮度 {percent}%"
 muted = "已静音"
@@ -13,3 +16,7 @@ camera = "{apps} 正在使用摄像头，点击打开隐私设置"
 camera_unnamed = "摄像头正在使用，点击打开隐私设置"
 microphone = "{apps} 正在使用麦克风，点击打开隐私设置"
 microphone_unnamed = "麦克风正在使用，点击打开隐私设置"
+
+[num]
+on = "数字锁定已开启"
+off = "数字锁定已关闭"

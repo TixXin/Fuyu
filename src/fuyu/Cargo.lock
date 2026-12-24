@@ -305,6 +305,11 @@ name = "system-indicators"
 version = "0.1.0"
 dependencies = [
  "fuyu-plugin",
+ "fuyu-system-capture",
+ "fuyu-system-machine",
+ "fuyu-system-sound",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
