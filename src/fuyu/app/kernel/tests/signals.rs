@@ -524,3 +524,44 @@ async fn only_what_the_user_just_did_marks_a_banner() {
     }
     assert_eq!(marks, [false, false, false, true, false, true]);
 }
+
+#[tokio::test(start_paused = true)]
+async fn what_a_plugin_holds_is_let_go_when_it_cannot_be_started_again() {
+    let world = World::new();
+    let (held, open): (Outs<u32>, _) = (Arc::default(), Arc::new(AtomicUsize::new(0)));
+    let start = |ctx: &mut app_kernel::Ctx| {
+        ctx.provide::<ClockV1>(Arc::new(Steady))
+            .own(ClockV1::now(), source(&held, &open));
+        Ok(())
+    };
+    world.kernel.system("clock", |_| {}, start).unwrap();
+    world.fakes.script("holder", || {
+        plain(&[], |message, out| {
+            if let Inbound::Start(_) = message {
+                out.watch("clock/v1", "now", SignalKind::State);
+            }
+            Ok(())
+        })
+    });
+    world.install("@a/holder", "holder", "").await;
+    let holds = || open.load(Ordering::SeqCst);
+    world.until(|_| holds() == 1).await;
+
+    let failed = || app_kernel::Refusal::Failed("no process".into());
+    lock(&world.fakes.refuse).extend(std::iter::repeat_with(failed).take(5));
+    let before = world.fakes.launches.load(Ordering::SeqCst);
+    let lost = app_kernel::Ending::ProcessLost {
+        running: false,
+        alone: false,
+    };
+    world.fakes.end("@a/holder", &lost);
+    let tried = |times: usize| before + times;
+    world
+        .until(|world| world.fakes.launches.load(Ordering::SeqCst) == tried(3))
+        .await;
+    assert_eq!(holds(), 1);
+    world.until(|_| holds() == 0).await;
+    assert_eq!(world.fakes.launches.load(Ordering::SeqCst), tried(4));
+    world.up("@a/holder").await;
+    world.until(|_| holds() == 1).await;
+}

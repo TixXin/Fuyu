@@ -34,7 +34,10 @@ impl Kernel {
 
     fn manifest_of(&self, plugin: &str) -> Option<(Arc<str>, Arc<Manifest>)> {
         let book = lock(&self.0.book);
-        let package = book.packages.get(plugin).filter(|_| book.roster.on(plugin))?;
+        let package = book
+            .packages
+            .get(plugin)
+            .filter(|_| book.roster.on(plugin))?;
         Some((Arc::clone(&package.id), Arc::clone(&package.manifest)))
     }
 

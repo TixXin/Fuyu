@@ -188,6 +188,9 @@ impl Unit {
                 let wait =
                     LAUNCH_AGAIN[(self.failed_launches as usize).min(LAUNCH_AGAIN.len() - 1)];
                 self.failed_launches += 1;
+                if self.failed_launches as usize == LAUNCH_AGAIN.len() {
+                    self.shared.hub.let_go(&self.id);
+                }
                 self.phase = Phase::Pausing {
                     until: Some(Instant::now() + wait),
                 };

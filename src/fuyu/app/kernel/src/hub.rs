@@ -427,6 +427,15 @@ impl Hub {
         });
     }
 
+    pub fn let_go(&self, plugin: &str) {
+        lock(&self.tables).topics.retain(|key, topic| {
+            if key.owner.is_some() && topic.kind == SignalKind::State {
+                topic.subs.remove(plugin);
+            }
+            !topic.done()
+        });
+    }
+
     pub fn leave(&self, plugin: &str) {
         self.sweep(|topic| {
             topic.subs.remove(plugin);
