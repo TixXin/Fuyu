@@ -114,6 +114,14 @@ impl Past {
         }
     }
 
+    pub fn walking(&self) -> bool {
+        self.at.is_some()
+    }
+
+    pub fn stay(&mut self) {
+        self.at = None;
+    }
+
     pub fn older(&mut self, now: &str) -> Option<String> {
         let at = match self.at {
             None => {

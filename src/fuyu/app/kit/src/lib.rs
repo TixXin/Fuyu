@@ -18,6 +18,7 @@ pub mod slider;
 pub mod stack;
 pub mod tabs;
 pub mod text;
+pub mod textarea;
 pub mod time_text;
 pub mod toast;
 pub mod toggle;

@@ -2,20 +2,21 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc, time::Duration};
 
 use gpui::{App, FocusHandle, Global, KeyContext, Keystroke, Modifiers, SharedString, Subscription, WeakEntity, Window, WindowId};
 
-use crate::{button::Pressing, control::clock, input::Input};
+use crate::{button::Pressing, control::clock};
 
 pub(crate) const TYPING: &str = "Typing";
 const EDITING: [&str; 13] = ["a", "c", "v", "x", "y", "z", "left", "right", "up", "down", "home", "end", "backspace"];
 const MOVING: [&str; 10] = ["enter", "space", "tab", "escape", "left", "right", "up", "down", "home", "end"];
 const STUCK: Duration = Duration::from_millis(1200);
 
+pub(crate) type Composing = Rc<dyn Fn(&Window, &App) -> Option<bool>>;
 pub(crate) type Shortcut = (SharedString, Keystroke);
 
 #[derive(Default)]
 struct Room {
     floor: Option<FocusHandle>,
     buttons: Vec<WeakEntity<Pressing>>,
-    inputs: Vec<WeakEntity<Input>>,
+    inputs: Vec<Composing>,
     held: Option<(Keystroke, Duration)>,
 }
 
@@ -60,11 +61,8 @@ pub(crate) fn button(state: WeakEntity<Pressing>, window: &Window, cx: &App) {
     });
 }
 
-pub(crate) fn input(state: WeakEntity<Input>, window: &Window, cx: &App) {
-    within(window, cx, |room| {
-        room.inputs.retain(|kept| kept.upgrade().is_some());
-        room.inputs.push(state);
-    });
+pub(crate) fn input(composing: Composing, window: &Window, cx: &App) {
+    within(window, cx, |room| room.inputs.push(composing));
 }
 
 pub(crate) fn lifted(window: &Window, cx: &App) {
@@ -122,7 +120,15 @@ fn hear(pressed: &Keystroke, contexts: &[KeyContext], window: &mut Window, cx: &
         return false;
     };
     let on_floor = floor.is_none_or(|floor| floor.is_focused(window)) || window.focused(cx).is_none();
-    if belongs_elsewhere(pressed, contexts, on_floor) || inputs.iter().filter_map(WeakEntity::upgrade).any(|input| input.read(cx).composing(window, cx)) {
+    let (mut there, mut composing) = (Vec::new(), false);
+    for input in inputs {
+        if let Some(busy) = input(window, cx) {
+            composing |= busy;
+            there.push(input);
+        }
+    }
+    within(window, cx, |room| room.inputs = there);
+    if belongs_elsewhere(pressed, contexts, on_floor) || composing {
         return false;
     }
     let now = clock(cx);

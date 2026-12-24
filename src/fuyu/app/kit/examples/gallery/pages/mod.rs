@@ -19,6 +19,7 @@ mod slider;
 mod stack;
 mod tabs;
 mod text;
+mod textarea;
 mod time_text;
 mod toast;
 mod toggle;
@@ -83,5 +84,6 @@ pub const ALL: &[Page] = &[
     page("popover", popover::states, &["tab"]),
     page("popover_middle", popover::middle, &[]),
     page("toast", toast::states, &[]),
+    page("textarea", textarea::states, &["tab"]),
     page("image_viewer", image_viewer::states, &["tab"]),
 ];

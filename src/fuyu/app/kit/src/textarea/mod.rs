@@ -1,0 +1,452 @@
+mod pasted;
+
+use std::rc::Rc;
+
+use gpui::{App, AppContext, Context, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
+use gpui_base::input::{Enter, InputEvent, MoveDown, MoveUp, Paste, Textarea as Editor, TextareaState};
+
+use crate::{button::Button, control::{Draw, FADED, Lettered, RING}, icon::Icon, image::{Image, Source, Trouble}, input::{Past, SendWhen, looks}, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+
+pub use pasted::{KeepPicture, Pasted, keep_pictures};
+
+const SIDE: f32 = 48.0;
+
+#[derive(Clone)]
+pub struct TextareaSpec {
+    pub name: SharedString,
+    pub value: SharedString,
+    pub placeholder: SharedString,
+    pub send: SendWhen,
+    pub fewest: usize,
+    pub most: usize,
+    pub pictures: usize,
+    pub history: bool,
+    pub autofocus: bool,
+    pub max_chars: usize,
+    pub disabled: bool,
+    pub after: Option<Draw>,
+}
+
+impl Default for TextareaSpec {
+    fn default() -> Self {
+        Self {
+            name: SharedString::default(),
+            value: SharedString::default(),
+            placeholder: SharedString::default(),
+            send: SendWhen::Pause,
+            fewest: 2,
+            most: 8,
+            pictures: 0,
+            history: false,
+            autofocus: false,
+            max_chars: 0,
+            disabled: false,
+            after: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TextareaSent {
+    Text(SharedString),
+    Pictures(Vec<SharedString>),
+    Entered { text: SharedString, pictures: Vec<SharedString> },
+}
+
+enum Kept {
+    Coming { _work: Task<()> },
+    Here(SharedString),
+    Failed(Trouble),
+}
+
+struct Held {
+    number: usize,
+    kept: Kept,
+}
+
+pub struct Textarea {
+    spec: TextareaSpec,
+    state: Entity<TextareaState>,
+    past: Past,
+    sent: SharedString,
+    waiting: Option<Task<()>>,
+    pictures: Vec<Held>,
+    count: usize,
+    eager: bool,
+    full: bool,
+    applied: (bool, bool, usize, usize),
+    good: (SharedString, usize),
+    _heard: Vec<Subscription>,
+}
+
+impl EventEmitter<TextareaSent> for Textarea {}
+
+impl Focusable for Textarea {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.state.focus_handle(cx)
+    }
+}
+
+impl TextareaSpec {
+    fn applied(&self) -> (bool, bool, usize, usize) {
+        let fewest = self.fewest.max(1);
+        (self.disabled, self.send == SendWhen::Enter, fewest, self.most.max(fewest))
+    }
+}
+
+impl Textarea {
+    pub fn new(spec: TextareaSpec, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let me = cx.weak_entity();
+        shortcut::input(Rc::new(move |window, cx| Some(me.upgrade()?.read(cx).composing(window, cx))), window, cx);
+        let applied = spec.applied();
+        let (off, enters, fewest, tallest) = applied;
+        let state = cx.new(|cx| {
+            let mut state = TextareaState::new(window, cx)
+                .placeholder(spec.placeholder.clone())
+                .default_value(spec.value.clone())
+                .auto_grow(fewest, tallest)
+                .submit_on_enter(enters);
+            state.set_disabled(off, cx);
+            state
+        });
+        let heard = vec![
+            cx.subscribe_in(&state, window, |this, _, event: &InputEvent, window, cx| this.hear(event, window, cx)),
+            cx.observe(&state, |_, _, cx| cx.notify()),
+        ];
+        if spec.autofocus {
+            let state = state.clone();
+            window.defer(cx, move |window, cx| state.update(cx, |state, cx| state.focus(window, cx)));
+        }
+        let sent = spec.value.clone();
+        let good = (spec.value.clone(), spec.value.len());
+        Self { spec, state, past: Past::default(), sent, waiting: None, pictures: Vec::new(), count: 0, eager: false, full: false, applied, good, _heard: heard }
+    }
+
+    pub fn text(&self, cx: &App) -> SharedString {
+        self.state.read(cx).value()
+    }
+
+    pub fn pictures(&self) -> Vec<SharedString> {
+        self.pictures.iter().filter_map(|held| if let Kept::Here(key) = &held.kept { Some(key.clone()) } else { None }).collect()
+    }
+
+    pub fn set_text(&mut self, text: impl Into<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
+        let text = text.into();
+        self.waiting = None;
+        self.sent = text.clone();
+        self.good = (text.clone(), text.len());
+        self.state.update(cx, |state, cx| state.set_value(text, window, cx));
+        cx.notify();
+    }
+
+    pub fn set_pictures(&mut self, keys: impl IntoIterator<Item = SharedString>, cx: &mut Context<Self>) {
+        self.eager = false;
+        self.full = false;
+        self.pictures = keys.into_iter().map(|key| Held { number: self.next(), kept: Kept::Here(key) }).collect();
+        cx.notify();
+    }
+
+    pub fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_text("", window, cx);
+        self.set_pictures([], cx);
+    }
+
+    pub fn insert(&mut self, text: impl Into<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
+        let text = text.into();
+        self.state.update(cx, |state, cx| state.insert(text, window, cx));
+    }
+
+    pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| state.focus(window, cx));
+    }
+
+    pub fn respec(&mut self, spec: TextareaSpec, window: &mut Window, cx: &mut Context<Self>) {
+        if spec.placeholder != self.spec.placeholder {
+            let placeholder = spec.placeholder.clone();
+            self.state.update(cx, |state, cx| state.set_placeholder(placeholder, window, cx));
+        }
+        let now = spec.applied();
+        let before = std::mem::replace(&mut self.applied, now);
+        if before != now {
+            let (off, enters, fewest, most) = now;
+            self.state.update(cx, |state, cx| {
+                state.set_disabled(off, cx);
+                state.set_submit_on_enter(enters, cx);
+                state.set_auto_grow(fewest, most, cx);
+            });
+        }
+        self.spec = TextareaSpec { value: self.spec.value.clone(), ..spec };
+        cx.notify();
+    }
+
+    pub(crate) fn composing(&self, window: &Window, cx: &App) -> bool {
+        let state = self.state.read(cx);
+        state.is_composing() && state.focus_handle(cx).is_focused(window)
+    }
+
+    fn next(&mut self) -> usize {
+        self.count += 1;
+        self.count
+    }
+
+    fn hear(&mut self, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            InputEvent::Change => {
+                self.hold_back(window, cx);
+                self.past.stay();
+                self.changed(window, cx);
+            }
+            InputEvent::PressEnter { secondary, shift } => {
+                if *secondary || (self.spec.send == SendWhen::Enter && !shift) {
+                    self.enter(cx);
+                }
+            }
+            InputEvent::Blur => {
+                if self.spec.send != SendWhen::Enter {
+                    self.hand_over(cx);
+                }
+            }
+            InputEvent::Focus => cx.notify(),
+        }
+    }
+
+    fn hold_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let state = self.state.read(cx);
+        if state.is_composing() {
+            return;
+        }
+        let (text, cursor) = (state.value(), state.cursor());
+        if self.spec.max_chars == 0 || text.chars().count() <= self.spec.max_chars {
+            self.good = (text, cursor);
+            return;
+        }
+        let (text, cursor) = self.good.clone();
+        self.state.update(cx, |state, cx| {
+            state.set_value(text, window, cx);
+            state.set_selected_range(cursor..cursor, cx);
+        });
+    }
+
+    fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.waiting = None;
+        self.eager = false;
+        if self.state.read(cx).is_composing() {
+            return;
+        }
+        match self.spec.send {
+            SendWhen::Every => self.hand_over(cx),
+            SendWhen::Pause => {
+                let pause = Theme::of(cx).motion.typing;
+                self.waiting = Some(cx.spawn_in(window, async move |this, cx| {
+                    cx.background_executor().timer(pause).await;
+                    let _ = this.update(cx, |this, cx| {
+                        if !this.state.read(cx).is_composing() {
+                            this.hand_over(cx);
+                        }
+                    });
+                }));
+            }
+            SendWhen::Enter => {}
+        }
+        cx.notify();
+    }
+
+    fn hand_over(&mut self, cx: &mut Context<Self>) {
+        self.waiting = None;
+        let text = self.text(cx);
+        if self.sent != text {
+            self.sent = text.clone();
+            cx.emit(TextareaSent::Text(text));
+        }
+    }
+
+    pub fn enter(&mut self, cx: &mut Context<Self>) {
+        if self.spec.disabled || self.state.read(cx).is_composing() {
+            return;
+        }
+        self.waiting = None;
+        self.eager = self.pictures.iter().any(|held| matches!(held.kept, Kept::Coming { .. }));
+        cx.notify();
+        if self.eager {
+            return;
+        }
+        let (text, pictures) = (self.text(cx), self.pictures());
+        if self.spec.history {
+            self.past.add(&text);
+        }
+        self.sent = text.clone();
+        cx.emit(TextareaSent::Entered { text, pictures });
+    }
+
+    fn walk(&mut self, up: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let state = self.state.read(cx);
+        if !self.spec.history || self.spec.disabled || state.is_composing() {
+            return false;
+        }
+        let (now, line) = (state.value(), state.cursor_position().line as usize);
+        let last = now.matches('\n').count();
+        let found = match up {
+            true if line == 0 && (now.is_empty() || self.past.walking()) => self.past.older(&now),
+            false if line == last && self.past.walking() => self.past.newer(),
+            _ => return false,
+        };
+        if let Some(text) = found {
+            self.state.update(cx, |state, cx| {
+                let end = text.len();
+                state.set_value(text, window, cx);
+                state.set_selected_range(end..end, cx);
+            });
+            self.changed(window, cx);
+        }
+        true
+    }
+
+    fn paste(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.spec.pictures == 0 || self.spec.disabled {
+            return false;
+        }
+        let found = cx.read_from_clipboard().map(|item| pasted::pictures(&item)).unwrap_or_default();
+        self.add(found, cx)
+    }
+
+    fn add(&mut self, found: Vec<Pasted>, cx: &mut Context<Self>) -> bool {
+        if found.is_empty() || self.spec.disabled {
+            return false;
+        }
+        let room = self.spec.pictures.saturating_sub(self.pictures.len());
+        self.full = found.len() > room;
+        for one in found.into_iter().take(room) {
+            let number = self.next();
+            let coming = pasted::keep(one, cx);
+            let work = cx.spawn(async move |this, cx| {
+                let done = coming.await;
+                let _ = this.update(cx, |this, cx| this.kept(number, done, cx));
+            });
+            self.pictures.push(Held { number, kept: Kept::Coming { _work: work } });
+        }
+        cx.notify();
+        true
+    }
+
+    fn kept(&mut self, number: usize, done: Result<SharedString, Trouble>, cx: &mut Context<Self>) {
+        let Some(held) = self.pictures.iter_mut().find(|held| held.number == number) else {
+            return;
+        };
+        let good = done.is_ok();
+        held.kept = match done {
+            Ok(key) => Kept::Here(key),
+            Err(trouble) => Kept::Failed(trouble),
+        };
+        cx.notify();
+        if good {
+            cx.emit(TextareaSent::Pictures(self.pictures()));
+        } else {
+            self.eager = false;
+        }
+        if self.eager {
+            self.enter(cx);
+        }
+    }
+
+    fn drop_picture(&mut self, number: usize, cx: &mut Context<Self>) {
+        self.full = false;
+        let gone = self.pictures.iter().position(|held| held.number == number).map(|at| self.pictures.remove(at));
+        if gone.is_some_and(|held| matches!(held.kept, Kept::Here(_))) {
+            cx.emit(TextareaSent::Pictures(self.pictures()));
+        }
+        cx.notify();
+    }
+
+    fn strip(&self, theme: &Rc<Theme>, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let shown: Vec<_> = self.pictures.iter().enumerate().map(|(at, held)| {
+            let number = held.number;
+            let name: SharedString = format!("{} {}", Word::Picture.text(theme.lang), at + 1).into();
+            let this = cx.entity().downgrade();
+            let remove = Button::icon_only("remove", "x", format!("{} {name}", Word::Remove.text(theme.lang))).size(Size::Xs).disabled(self.spec.disabled).on_press(move |_, cx| {
+                let _ = this.update(cx, |this, cx| this.drop_picture(number, cx));
+            });
+            let empty = |icon: Icon, said: Word| div().id("state").role(Role::Image).aria_label(name.clone()).aria_description(said.shared(theme.lang)).size(unit(SIDE)).rounded(theme.radius(Radius::Small)).bg(theme.colors.hover).flex().items_center().justify_center().child(icon.size(Size::M)).into_any_element();
+            let inner = match &held.kept {
+                Kept::Here(key) => Image::new("picture", Source::Key(key.clone()), name.clone()).width(SIDE).height(SIDE).radius(Radius::Small).into_any_element(),
+                Kept::Coming { .. } => empty(Icon::new("loader-circle").spin(true).paint(Tone::Dim), Word::Loading),
+                Kept::Failed(_) => empty(Icon::new("image-off").paint(Tone::Danger), Word::NotKept),
+            };
+            div().id(("held", number)).relative().flex_none().child(inner).child(div().absolute().top_0().right_0().rounded(theme.radius(Radius::Small)).bg(theme.colors.popup.opacity(0.85)).child(remove))
+        }).collect();
+        div().flex().flex_wrap().gap(theme.space(Size::S)).pb(theme.space(Size::S)).children(shown)
+    }
+}
+
+impl Render for Textarea {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::of(cx);
+        let colors = theme.colors;
+        let (accessibility, style) = looks(&theme, Role::MultilineTextInput, &self.spec.name, &self.spec.placeholder);
+        self.state.update(cx, |state, _| {
+            state.set_accessibility(accessibility);
+            state.set_editor_style(style);
+        });
+        let off = self.spec.disabled;
+        let takes = self.spec.pictures > 0 && !off;
+        let edge = if self.state.focus_handle(cx).is_focused(window) { colors.focus } else { transparent_black() };
+        let failed = self.pictures.iter().find_map(|held| if let Kept::Failed(trouble) = held.kept { Some(trouble) } else { None });
+        let words = failed
+            .map(|trouble| SharedString::from(format!("{} · {}", Word::NotKept.text(theme.lang), trouble.word().text(theme.lang))))
+            .or_else(|| self.full.then(|| Word::PicturesFull.shared(theme.lang)));
+        let after = self.spec.after.clone();
+        div()
+            .id(("textarea", cx.entity_id()))
+            .w_full()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(unit(3.0))
+            .capture_action(cx.listener(|this, _: &MoveUp, window, cx| {
+                if this.walk(true, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
+                if this.walk(false, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &Paste, _, cx| {
+                if this.paste(cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .on_action(|_: &Enter, _, _| ())
+            .child(
+                div()
+                    .id("field")
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .p(theme.space(Size::M))
+                    .rounded(theme.radius(Radius::Medium))
+                    .border(unit(RING))
+                    .border_color(edge)
+                    .bg(colors.sunken)
+                    .when(off, |made| made.opacity(FADED))
+                    .when(takes, |made| {
+                        let over = colors.accent;
+                        made.can_drop(|dragged, _, _| dragged.downcast_ref::<ExternalPaths>().is_some_and(|paths| !pasted::files(paths).is_empty()))
+                            .drag_over::<ExternalPaths>(move |style, _, _, _| style.border_color(over))
+                            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                                this.add(pasted::files(paths), cx);
+                            }))
+                    })
+                    .when(!self.pictures.is_empty(), |made| made.child(self.strip(&theme, cx)))
+                    .child(div().w_full().child(Editor::new(&self.state)))
+                    .when_some(after, |made, after| made.child(div().pt(theme.space(Size::S)).child(after(window, cx)))),
+            )
+            .when_some(words, |made, words| {
+                made.child(div().id("problem").role(Role::Alert).aria_label(words.clone()).px(theme.space(Size::M)).sized(&theme, Size::Xs).text_color(colors.danger).child(words))
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests;

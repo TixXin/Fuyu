@@ -8,7 +8,7 @@ use gpui_base::input::{Input as Editor, InputAccessibility, InputEditorStyle, In
 use crate::{button::Button, control::{Draw, FADED, Lettered, RING, even_digits}, icon::Icon, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use words::{InputKind, Limits, number_text};
-use words::Past;
+pub(crate) use words::Past;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SendWhen {
@@ -61,10 +61,14 @@ impl Focusable for Input {
     }
 }
 
-pub(crate) fn dress(state: &Entity<InputState>, theme: &Theme, name: &SharedString, placeholder: &SharedString, secret: bool, cx: &mut gpui::App) {
+pub(crate) fn looks(theme: &Theme, role: Role, name: &SharedString, placeholder: &SharedString) -> (InputAccessibility, InputEditorStyle) {
     let colors = theme.colors;
-    let accessibility = InputAccessibility::new(Some(if secret { Role::PasswordInput } else { Role::TextInput })).with_label(Some(name.clone())).with_placeholder(Some(placeholder.clone())).with_value_exposed(!secret);
-    let style = InputEditorStyle { foreground: colors.text, muted_foreground: colors.faint, selection: colors.selection, caret: colors.accent, ..InputEditorStyle::default() };
+    let accessibility = InputAccessibility::new(Some(role)).with_label(Some(name.clone())).with_placeholder(Some(placeholder.clone())).with_value_exposed(role != Role::PasswordInput);
+    (accessibility, InputEditorStyle { foreground: colors.text, muted_foreground: colors.faint, selection: colors.selection, caret: colors.accent, ..InputEditorStyle::default() })
+}
+
+pub(crate) fn dress(state: &Entity<InputState>, theme: &Theme, name: &SharedString, placeholder: &SharedString, secret: bool, cx: &mut gpui::App) {
+    let (accessibility, style) = looks(theme, if secret { Role::PasswordInput } else { Role::TextInput }, name, placeholder);
     state.update(cx, |state, _| {
         state.set_accessibility(accessibility);
         state.set_editor_style(style);
@@ -75,7 +79,8 @@ impl Input {
     pub fn new(spec: InputSpec, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let most = Rc::new(Cell::new(spec.max_chars));
         let limit = Rc::clone(&most);
-        shortcut::input(cx.weak_entity(), window, cx);
+        let me = cx.weak_entity();
+        shortcut::input(Rc::new(move |window, cx| Some(me.upgrade()?.read(cx).composing(window, cx))), window, cx);
         let state = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder(spec.placeholder.clone())

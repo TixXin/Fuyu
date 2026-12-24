@@ -39,6 +39,9 @@ words! {
     Rename: "改名", "Rename";
     Back: "返回", "Back";
     Nothing: "这里还没有内容", "Nothing here yet";
+    NotKept: "没存上", "Not saved";
+    Picture: "图片", "Picture";
+    PicturesFull: "图片够多了", "No more pictures fit";
     Search: "搜索", "Search";
     Tabs: "标签页", "Tabs";
     NoMatch: "没有匹配的", "No matches";
