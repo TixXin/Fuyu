@@ -37,6 +37,11 @@ pub fn problems(manifest: &Manifest, dir: &Path) -> Vec<String> {
     if manifest.categories.is_empty() {
         found.push("categories 至少写一个 / categories is empty".to_owned());
     }
+    for scheme in &manifest.open_schemes {
+        if !scheme.starts_with(|c: char| c.is_ascii_lowercase()) || !scheme.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "+-.".contains(c)) {
+            found.push(format!("open_schemes 只写协议名，小写、不带冒号 / open_schemes takes bare lowercase names: {scheme}"));
+        }
+    }
     let mut seen = BTreeSet::new();
     let points = manifest.points.iter().map(|point| (point.kind.name(), point.id.as_str()));
     let commands = manifest.commands.iter().map(|command| ("command", command.id.as_str()));

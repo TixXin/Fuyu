@@ -470,6 +470,7 @@ settings = [
 | `systems` | `windows`、`macos` 里只支持一个的才写 | 两个都支持 |
 | `provides` | 提供哪些服务，例如 `["todos/v1"]` | 不提供 |
 | `uses` | 用到哪些服务和系统能力。构建工具照代码生成，不用手写 | — |
+| `open_schemes` | 除了 `http`、`https`、`mailto`，还要打开哪些协议，例如 `["ms-settings"]`。没写的主程序不放行 | 只开那三种 |
 | `start_if` | 哪个文件夹在才起，例如 `~/.codex`。没装 Codex 的人，不为 Codex 插件花内存 | 有人用到就起 |
 | `memory_mb` | 内存上限，要更多时写，市场会审 | 64 |
 | `listens` | 主程序一启动就要替它听着的，例如 `["clipboard"]`。听到了先存着，插件起来再补 | 不听 |

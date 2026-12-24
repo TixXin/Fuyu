@@ -115,6 +115,10 @@ pub struct Manifest {
     pub provides: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub uses: Vec<String>,
+    /// 除了 `http`、`https`、`mailto`，还要用 `shell-integration/v1` 打开哪些协议，小写、不带冒号。
+    /// 没写在这里的协议主程序不放行。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub open_schemes: Vec<String>,
     #[serde(default = "Manifest::default_memory_mb")]
     pub memory_mb: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

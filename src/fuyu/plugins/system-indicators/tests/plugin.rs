@@ -125,7 +125,10 @@ fn tap_marker(fake: &mut Fake<Indicators>) -> String {
     let marker = fake.trail(DEVICE_USE).unwrap();
     let surface = Surface::new(Point::Collapsed, DEVICE_USE);
     fake.act(&surface, UserAct { action: marker.on, list: None, row: None, value: None });
-    asked(fake, "open").last().unwrap()["target"].as_str().unwrap().to_owned()
+    let target = asked(fake, "open").last().unwrap()["target"].as_str().unwrap().to_owned();
+    let scheme = target.split_once(':').unwrap().0;
+    assert!(CARGO.lines().any(|line| line.starts_with("open_schemes") && line.contains(&format!("\"{scheme}\""))), "清单没声明 {scheme}");
+    target
 }
 
 #[test]

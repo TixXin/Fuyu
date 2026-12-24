@@ -163,16 +163,24 @@ pub struct Tab {
 /// 标签条。交回的 `value` 是点中的标签 id；下面放什么由插件按自己的状态决定。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Tabs {
+    /// 这条标签是干什么的，读屏用。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
     pub items: Vec<Tab>,
     pub active: String,
     pub on: Action,
 }
 
 pub fn tabs(active: impl Into<String>, items: impl IntoIterator<Item = Tab>) -> Tabs {
-    Tabs { active: active.into(), items: items.into_iter().collect(), on: Action::default() }
+    Tabs { name: String::new(), active: active.into(), items: items.into_iter().collect(), on: Action::default() }
 }
 
 impl Tabs {
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.name = name.into();
+        self
+    }
+
     pub fn on<T: Serialize>(mut self, act: T) -> Self {
         self.on = Action::of(&act);
         self

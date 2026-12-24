@@ -48,5 +48,6 @@ fn the_manifest_is_read_back_the_way_it_was_written() {
     bad.id = "water".into();
     bad.icon = "missing.svg".into();
     bad.settings.push(bad.settings[0].clone());
-    assert_eq!(problems(&bad, &dir).len(), 3);
+    bad.open_schemes = vec!["ms-settings".into(), "steam:".into(), "Zoom".into()];
+    assert_eq!(problems(&bad, &dir).len(), 5);
 }

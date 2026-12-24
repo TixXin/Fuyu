@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::base::{Action, Opt, Tone, is_default};
 
@@ -35,11 +36,19 @@ pub struct Field {
     pub disabled: String,
     #[serde(default, skip_serializing_if = "is_default")]
     pub new: bool,
+    /// 默认值，形状和改它时事件里的 `value` 一样。填了才画得出「改过」的标记和「恢复默认」。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<Value>,
 }
 
 impl Field {
     pub fn new(key: impl Into<String>, title: impl Into<String>, control: Control) -> Self {
-        Self { key: key.into(), title: title.into(), help: String::new(), control, disabled: String::new(), new: false }
+        Self { key: key.into(), title: title.into(), help: String::new(), control, disabled: String::new(), new: false, default: None }
+    }
+
+    pub fn with_default(mut self, value: impl Into<Value>) -> Self {
+        self.default = Some(value.into());
+        self
     }
 }
 
