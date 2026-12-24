@@ -150,7 +150,7 @@ fn one_song_or_one_player_is_adjusted_and_remembered() {
     again.web.route("lrclib.net/api/get", 200, json!({ "syncedLyrics": TIMED }));
     again.play(&playing(song("渡口", "阿禾"), 10_500));
     assert_eq!(timed(&mut again).offset, -500);
-    again.fake.click(&page(), "恢复");
+    again.fake.click(&page(), "恢复成不调整");
     assert_eq!(timed(&mut again).offset, 500);
 }
 
@@ -164,7 +164,9 @@ fn a_chinese_song_without_lyrics_points_to_the_chinese_sources() {
     assert_eq!(desk.island.settings_asked(), [""]);
     desk.play(&playing(song("Harbour", "Paper Kites"), 0));
     let texts = desk.texts();
-    assert!(!texts.contains("没查中文歌词来源") && texts.contains("可以把 .lrc 文件放进歌词文件夹"));
+    assert!(!texts.contains("没查中文歌词来源") && texts.contains("可以在设置里选一个歌词文件夹"));
+    desk.set("lyricsFolder", "C:/lyrics");
+    assert!(desk.texts().contains("可以把 .lrc 文件放进歌词文件夹"));
 }
 
 #[test]

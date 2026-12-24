@@ -3,7 +3,7 @@ empty = "没有在放的歌"
 emptyHint = "放一首歌，歌词会出现在这里"
 looking = "正在查找歌词…"
 name = "{song} 的歌词"
-source = "来自{name}"
+source = "来源：{name}"
 pure = "纯音乐，请欣赏"
 
 [bar]
@@ -11,7 +11,8 @@ name = "歌词：{song}"
 
 [missing]
 title = "没有找到歌词"
-hint = "可以把 .lrc 文件放进歌词文件夹，或再查一次"
+hint = "可以把 .lrc 文件放进歌词文件夹，再查一次"
+folder = "可以在设置里选一个歌词文件夹，把 .lrc 文件放进去"
 chinese = "没查中文歌词来源。打开设置里的「也查酷狗、QQ 音乐和网易云」试试"
 nowhere = "还没有歌词来源：在设置里选歌词文件夹，或打开在线查找"
 offline = "歌词文件夹里没有这首歌。在线查找关着，可以在设置里打开"
@@ -26,8 +27,8 @@ again = "重新查找"
 settings = "打开设置"
 
 [align]
-counted = "这个播放器不报进度，歌词按切歌的时间走。拖了进度就点正在唱的那句对齐"
-lost = "没赶上这首歌的开头，歌词可能对不上。点正在唱的那句对齐"
+counted = "这个播放器不报进度。歌词对不上时，点正在唱的那句"
+lost = "没赶上这首歌的开头，歌词可能对不上。点一下正在唱的那句"
 
 [offset]
 scope = "调整哪个"
@@ -38,12 +39,12 @@ behind = "歌词推后 0.5 秒"
 none = "没有调整"
 earlier = "提前 {n} 秒"
 later = "推后 {n} 秒"
-reset = "恢复"
+reset = "恢复成不调整"
 
 [inflink]
-text = "装上 InfLink-rs，网易云就会报准确的进度。它要自己装："
-first = "先装 BetterNCM"
-then = "再装 InfLink-rs"
+text = "想让网易云的歌词对得准，可以自己装："
+first = "BetterNCM"
+then = "InfLink-rs"
 
 [apple]
 title = "Apple Music 令牌"

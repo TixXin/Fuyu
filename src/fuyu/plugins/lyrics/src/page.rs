@@ -15,6 +15,7 @@ pub const TOKEN_ROW: &str = "token";
 pub const FORGET_ROW: &str = "forget";
 
 const ROWS: u8 = 7;
+const ROWS_TRANSLATED: u8 = 5;
 const MAX_TREE_BYTES: usize = 180 * 1024;
 const WORD_BYTES: usize = 48;
 const LINE_BYTES: usize = 72;
@@ -54,9 +55,10 @@ fn lines(lyrics: &Lyrics, playing: &Playing, words: &Words, env: &Env) -> Node {
     let look = wishes::look(env);
     let offset = wishes::offset_ms(env, playing, &lyrics.players, &lyrics.songs);
     let name = env.tf("page.name", &[("song", &playing.name())]);
+    let translated = words.lines.iter().any(|line| !line.translation.is_empty());
     let mut shown = timed_text(name, timed(&words.lines, &look), playing.playhead(env.now_ms()))
         .offset(offset)
-        .rows(ROWS)
+        .rows(if translated { ROWS_TRANSLATED } else { ROWS })
         .fill(look.fill())
         .tone(look.tone());
     if look.even {
@@ -90,12 +92,13 @@ fn missing(playing: &Playing, env: &Env) -> Empty {
         let hint = if wishes.folder.trim().is_empty() { "missing.nowhere" } else { "missing.offline" };
         return shown.hint(env.t(hint)).action(button(env.t("action.settings")).on(Act::Settings));
     }
-    shown.hint(env.t("missing.hint")).action(button(env.t("action.again")).icon("refresh").on(Act::Again))
+    let hint = if wishes.folder.trim().is_empty() { "missing.folder" } else { "missing.hint" };
+    shown.hint(env.t(hint)).action(button(env.t("action.again")).icon("refresh-cw").on(Act::Again))
 }
 
 fn failed(again: bool, env: &Env) -> Empty {
     let hint = env.t(if again { "failed.soon" } else { "failed.hint" });
-    empty(env.t("failed.title")).kind(EmptyKind::Failed).hint(hint).action(button(env.t("action.again")).icon("refresh").on(Act::Again))
+    empty(env.t("failed.title")).kind(EmptyKind::Failed).hint(hint).action(button(env.t("action.again")).icon("refresh-cw").on(Act::Again))
 }
 
 fn source_name(lyrics: &Lyrics, id: &str) -> String {
@@ -124,7 +127,7 @@ fn heading(lyrics: &Lyrics, playing: &Playing, env: &Env) -> Node {
         Outcome::Looking | Outcome::Failed { .. } => false,
     };
     if again {
-        whole = whole.push(fuyu_plugin::view::Button::icon_only("refresh", env.t("action.again")).ghost().on(Act::Again));
+        whole = whole.push(fuyu_plugin::view::Button::icon_only("refresh-cw", env.t("action.again")).ghost().on(Act::Again));
     }
     whole.into()
 }
@@ -143,16 +146,16 @@ fn offset(lyrics: &Lyrics, env: &Env) -> Node {
     let id = if lyrics.scope == Scope::Song { "Song" } else { "Player" };
     let scopes = [Opt::new("Song", env.t("offset.song")), Opt::new("Player", env.t("offset.player"))];
     let icon = |icon: &str, name: &str| fuyu_plugin::view::Button::icon_only(icon, env.t(name)).ghost();
-    row([
-        Node::from(choice(env.t("offset.scope"), scopes).pick(id).on(Act::Scope)),
-        icon("minus", "offset.sooner").on(Act::Shift(false)).into(),
+    let mut steps = row([
+        Node::from(icon("minus", "offset.sooner").on(Act::Shift(false))),
         text(seconds(own, env)).size(Size::S).into(),
         icon("plus", "offset.behind").on(Act::Shift(true)).into(),
-        button(env.t("offset.reset")).ghost().disabled(own == 0).on(Act::Reset).into(),
-    ])
-    .align(Align::Center)
-    .wrap()
-    .into()
+    ]);
+    if own != 0 {
+        steps = steps.push(icon("rotate-ccw", "offset.reset").on(Act::Reset));
+    }
+    let scope = column([choice(env.t("offset.scope"), scopes).pick(id).on(Act::Scope)]);
+    row([scope, steps.gap(Size::Xs)]).align(Align::Center).wrap().into()
 }
 
 fn inflink(playing: &Playing, env: &Env) -> Option<Node> {
@@ -163,7 +166,7 @@ fn inflink(playing: &Playing, env: &Env) -> Option<Node> {
             Span::new(env.t("inflink.text")),
             Span::new(" "),
             Span::new(env.t("inflink.first")).link(BETTER_NCM),
-            Span::new(" "),
+            Span::new(" → "),
             Span::new(env.t("inflink.then")).link(INFLINK),
         ];
         Text::rich(spans).dim().size(Size::S).into()
@@ -190,15 +193,18 @@ pub fn page(lyrics: &Lyrics, env: &Env) -> Node {
     if let Some(playing) = &lyrics.screen.playing {
         whole = whole.push(heading(lyrics, playing, env));
         let here = matches!(lyrics.screen.outcome, Outcome::Here(_));
+        if here && playing.is_counted() {
+            whole = whole.push(note(env.t(if playing.is_lost() { "align.lost" } else { "align.counted" })));
+        }
+        if lyrics.screen.notice == Some(Notice::NotMoved) {
+            whole = whole.push(text(env.t("notice.notMoved")).size(Size::S).tone(Tone::Danger));
+        }
         whole = whole.push(match &lyrics.screen.outcome {
             Outcome::Looking => Node::from(empty(env.t("page.looking")).kind(EmptyKind::Loading)),
             Outcome::Here(words) => lines(lyrics, playing, words, env),
             Outcome::Missing => missing(playing, env).into(),
             Outcome::Failed { again } => failed(*again, env).into(),
         });
-        if here && playing.is_counted() {
-            whole = whole.push(note(env.t(if playing.is_lost() { "align.lost" } else { "align.counted" })));
-        }
         if here {
             whole = whole.push(offset(lyrics, env));
         }
@@ -208,13 +214,13 @@ pub fn page(lyrics: &Lyrics, env: &Env) -> Node {
     } else {
         whole = whole.push(empty(env.t("page.empty")).hint(env.t("page.emptyHint")));
     }
-    if let Some(notice) = lyrics.screen.notice {
-        let (key, tone) = match notice {
-            Notice::NotMoved => ("notice.notMoved", Tone::Danger),
-            Notice::TokenKept => ("notice.tokenKept", Tone::Plain),
-            Notice::TokenGone => ("notice.tokenGone", Tone::Plain),
-            Notice::TokenRefused => ("notice.tokenRefused", Tone::Danger),
-        };
+    let token = match lyrics.screen.notice {
+        Some(Notice::TokenKept) => Some(("notice.tokenKept", Tone::Plain)),
+        Some(Notice::TokenGone) => Some(("notice.tokenGone", Tone::Plain)),
+        Some(Notice::TokenRefused) => Some(("notice.tokenRefused", Tone::Danger)),
+        Some(Notice::NotMoved) | None => None,
+    };
+    if let Some((key, tone)) = token {
         whole = whole.push(text(env.t(key)).size(Size::S).tone(tone));
     }
     if wishes::wishes(env).apple {

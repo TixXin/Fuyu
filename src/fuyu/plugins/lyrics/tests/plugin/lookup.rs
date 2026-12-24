@@ -66,12 +66,12 @@ fn timed_words_win_and_the_first_timed_lines_are_kept_for_later() {
     chinese(&desk, &json!({ "code": 200, "yrc": { "lyric": TIMED } }));
     desk.play(&playing(song("渡口", "阿禾"), 10_500));
     assert_eq!(desk.line().as_deref(), Some("逐字的歌词"));
-    assert!(desk.texts().contains("来自网易云音乐"));
+    assert!(desk.texts().contains("来源：网易云音乐"));
     let mut lines_only = Desk::new(&[]);
     chinese(&lines_only, &json!({ "code": 200 }));
     lines_only.play(&playing(song("渡口", "阿禾"), 10_500));
     assert_eq!(lines_only.line().as_deref(), Some("逐行的歌词"));
-    assert!(lines_only.texts().contains("来自QQ 音乐"));
+    assert!(lines_only.texts().contains("来源：QQ 音乐"));
 }
 
 #[test]
