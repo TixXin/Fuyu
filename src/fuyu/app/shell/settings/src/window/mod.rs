@@ -1,0 +1,402 @@
+mod find;
+mod frame;
+mod hits;
+mod open;
+mod overview;
+mod plugins;
+mod turn;
+
+use std::{collections::HashSet, mem, sync::Arc};
+
+use app_kit::{
+    Lang, Theme,
+    form::{Form, FormBrowse, FormEvent, FormSpec, Value},
+    input::{Input, InputSent, InputSpec},
+    list::{List, ListEvent, ListSpec},
+};
+use app_shell_core::settings::IslandSettings;
+use gpui::{
+    AppContext, Context, Entity, FocusHandle, PathPromptOptions, ScrollHandle, SharedString,
+    Subscription, Task, Window, point, px,
+};
+
+use crate::{
+    Facts, Source, Word, commands, deputy, island,
+    pages::{self, Now, OVERVIEW, PLUGIN_SETTINGS, Page},
+    place::Place,
+    row, spec,
+};
+use hits::Hit;
+pub use open::{OpenSettings, open};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Target {
+    #[default]
+    Overview,
+    Page(&'static str),
+    Plugin(String),
+}
+
+pub struct SettingsWindow {
+    source: Arc<dyn Source>,
+    island: IslandSettings,
+    facts: Facts,
+    loaded: bool,
+    lang: Lang,
+    page: &'static str,
+    first: Option<String>,
+    pub(crate) query: SharedString,
+    hits: Vec<Hit>,
+    problem: Option<SharedString>,
+    opened: Option<String>,
+    busy: HashSet<String>,
+    changes: u64,
+    queue: Task<()>,
+    asking: Task<()>,
+    place: Option<Place>,
+    handle: FocusHandle,
+    scroll: ScrollHandle,
+    form: Entity<Form>,
+    search: Entity<Input>,
+    pub(crate) found: Entity<List>,
+    _heard: Vec<Subscription>,
+}
+
+impl SettingsWindow {
+    pub fn new(
+        source: Arc<dyn Source>,
+        target: Target,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let lang = Theme::of(cx).lang;
+        let form = cx.new(|cx| Form::new(FormSpec::default(), cx));
+        let search = cx.new(|cx| Input::new(looks(lang), window, cx));
+        let found = cx.new(|cx| List::new(ListSpec::default(), cx));
+        let heard = vec![
+            cx.subscribe_in(&form, window, Self::hear),
+            cx.subscribe_in(&form, window, Self::browse),
+            cx.subscribe_in(&search, window, Self::typed),
+            cx.subscribe_in(&found, window, Self::chosen),
+        ];
+        let mut made = Self {
+            source,
+            island: IslandSettings::default(),
+            facts: Facts::default(),
+            loaded: false,
+            lang,
+            page: OVERVIEW,
+            first: None,
+            query: SharedString::default(),
+            hits: Vec::new(),
+            problem: None,
+            opened: None,
+            busy: HashSet::new(),
+            changes: 0,
+            queue: Task::ready(()),
+            asking: Task::ready(()),
+            place: None,
+            handle: cx.focus_handle(),
+            scroll: ScrollHandle::new(),
+            form,
+            search,
+            found,
+            _heard: heard,
+        };
+        made.read_island();
+        made.go(target, window, cx);
+        made
+    }
+
+    pub fn go(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
+        let (page, first) = match target {
+            Target::Overview => (OVERVIEW, None),
+            Target::Page(id) => (pages::find(id).map_or(OVERVIEW, |page| page.id), None),
+            Target::Plugin(id) => (PLUGIN_SETTINGS, Some(id)),
+        };
+        self.turn(page, first, window, cx);
+        self.reload(window, cx);
+    }
+
+    pub fn page(&self) -> &'static str {
+        self.page
+    }
+
+    pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let before = mem::replace(&mut self.queue, Task::ready(()));
+        let source = Arc::clone(&self.source);
+        let asked = self.changes;
+        self.queue = cx.spawn_in(window, async move |this, cx| {
+            before.await;
+            let facts = cx.background_spawn(async move { source.facts() }).await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                if this.changes != asked {
+                    this.reload(window, cx);
+                    return;
+                }
+                this.facts = facts;
+                this.loaded = true;
+                this.read_island();
+                this.rebuild(window, cx);
+            });
+        });
+    }
+
+    fn read_island(&mut self) {
+        match self.source.island() {
+            Ok(settings) => self.island = settings,
+            Err(why) => self.say_problem(Word::NotRead, &why),
+        }
+    }
+
+    fn say_problem(&mut self, what: Word, why: &str) {
+        self.problem = Some(format!("{}: {why}", what.text(self.lang)).into());
+    }
+
+    fn now(&self) -> Now<'_> {
+        Now {
+            island: &self.island,
+            facts: &self.facts,
+            first: self.first.as_deref(),
+            lang: self.lang,
+        }
+    }
+
+    fn shown(&self) -> &'static Page {
+        pages::find(self.page).unwrap_or(&pages::GROUPS[0].pages[0])
+    }
+
+    fn turn(
+        &mut self,
+        page: &'static str,
+        first: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.page = page;
+        self.first = first;
+        self.problem = None;
+        self.scroll.set_offset(point(px(0.0), px(0.0)));
+        if !self.query.is_empty() {
+            self.query = SharedString::default();
+            self.search
+                .update(cx, |search, cx| search.set_text("", window, cx));
+        }
+        self.rebuild(window, cx);
+    }
+
+    fn rebuild(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let made = self.shown().form(&self.now());
+        self.form
+            .update(cx, |form, cx| form.respec(made, window, cx));
+        self.look_up(cx);
+        cx.notify();
+    }
+
+    fn follow_language(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let lang = self.lang;
+        self.search
+            .update(cx, |search, cx| search.respec(looks(lang), window, cx));
+        self.rebuild(window, cx);
+    }
+
+    fn hear(
+        &mut self,
+        _: &Entity<Form>,
+        event: &FormEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            FormEvent::Press(key) if key.as_ref() == deputy::OFF => self.choose(None, window, cx),
+            FormEvent::Press(_) => {}
+            FormEvent::Change { key, value } => self.change(key, value, window, cx),
+        }
+    }
+
+    fn change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) {
+        if key.starts_with(row::PREFIX) {
+            if island::store(&mut self.island, &self.facts, key, value) {
+                let settings = self.island.clone();
+                self.send(window, cx, move |source| source.set_island(&settings));
+            }
+            return;
+        }
+        if key == deputy::KEY {
+            if let Value::Text(chosen) = value {
+                let chosen = Some(chosen.to_string()).filter(|id| !id.is_empty());
+                self.choose(chosen, window, cx);
+            }
+            return;
+        }
+        if let Some(agent) = key.strip_prefix(deputy::HOOKS) {
+            if let Value::Text(chosen) = value {
+                self.take(agent.to_owned(), chosen.to_string(), window, cx);
+            }
+            return;
+        }
+        if let Some((plugin, command)) = commands::parts(key) {
+            if let Value::Text(keys) = value {
+                let (plugin, command) = (plugin.to_owned(), command.to_owned());
+                self.set_keys(plugin, command, keys.to_string(), window, cx);
+            }
+            return;
+        }
+        let Some((plugin, name)) = spec::parts(key) else {
+            return;
+        };
+        let (plugin, name) = (plugin.to_owned(), name.to_owned());
+        let entries = &mut self.facts.entries;
+        let Some(entry) = entries.iter_mut().find(|entry| entry.plugin == plugin) else {
+            return;
+        };
+        let Some(setting) = entry.settings.iter().find(|setting| setting.key == name) else {
+            return;
+        };
+        let Some(value) = spec::stored(setting, value) else {
+            return;
+        };
+        let kept = (!spec::same(&value, &setting.default)).then(|| value.clone());
+        entry.values.insert(name.clone(), value);
+        self.send(window, cx, move |source| source.set(&plugin, &name, kept));
+    }
+
+    fn choose(&mut self, chosen: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.facts.deputy.chosen = chosen.clone();
+        self.send(window, cx, move |source| {
+            source.choose_deputy(chosen.as_deref())
+        });
+    }
+
+    fn take(&mut self, agent: String, chosen: String, window: &mut Window, cx: &mut Context<Self>) {
+        let hooks = &mut self.facts.hooks;
+        if let Some(hook) = hooks.iter_mut().find(|hook| hook.agent == agent) {
+            hook.taker = Some(chosen.clone());
+        }
+        self.send(window, cx, move |source| {
+            source.choose_hooks(&agent, &chosen)
+        });
+    }
+
+    fn set_keys(
+        &mut self,
+        plugin: String,
+        command: String,
+        keys: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let commands = &mut self.facts.commands;
+        let known = commands
+            .iter_mut()
+            .find(|one| one.plugin == plugin && one.id == command);
+        let Some(known) = known else {
+            return;
+        };
+        known.key.clone_from(&keys);
+        let kept = (keys != known.usual).then_some(keys);
+        self.send(window, cx, move |source| {
+            source.set_key(&plugin, &command, kept.as_deref())
+        });
+        self.reload(window, cx);
+    }
+
+    fn browse(
+        &mut self,
+        _: &Entity<Form>,
+        event: &FormBrowse,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let chosen = cx.prompt_for_paths(PathPromptOptions {
+            files: !event.folder,
+            directories: event.folder,
+            multiple: false,
+            prompt: None,
+        });
+        let key = event.key.clone();
+        self.asking = cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = chosen.await else {
+                return;
+            };
+            let Some(path) = paths
+                .first()
+                .map(|path| path.to_string_lossy().into_owned())
+            else {
+                return;
+            };
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.change(&key, &Value::Text(path.into()), window, cx);
+            });
+        });
+    }
+
+    fn send(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        write: impl FnOnce(&dyn Source) -> Result<(), String> + Send + 'static,
+    ) {
+        self.changes += 1;
+        self.problem = None;
+        self.rebuild(window, cx);
+
+        let before = mem::replace(&mut self.queue, Task::ready(()));
+        let source = Arc::clone(&self.source);
+        self.queue = cx.spawn_in(window, async move |this, cx| {
+            before.await;
+            let written = cx
+                .background_spawn(async move { write(source.as_ref()) })
+                .await;
+            if let Err(why) = written {
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.say_problem(Word::NotSaved, &why);
+                    this.reload(window, cx);
+                    cx.notify();
+                });
+            }
+        });
+    }
+
+    fn typed(
+        &mut self,
+        _: &Entity<Input>,
+        event: &InputSent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (InputSent::Text(text) | InputSent::Entered(text)) = event;
+        if *text != self.query {
+            self.query = text.clone();
+            self.look_up(cx);
+            cx.notify();
+        }
+        if matches!(event, InputSent::Entered(_)) {
+            self.follow(0, window, cx);
+        }
+    }
+
+    fn chosen(
+        &mut self,
+        _: &Entity<List>,
+        event: &ListEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let ListEvent::Press { id, .. } = event
+            && let Ok(at) = id.parse()
+        {
+            self.follow(at, window, cx);
+        }
+    }
+}
+
+fn looks(lang: Lang) -> InputSpec {
+    InputSpec {
+        name: Word::Search.shared(lang),
+        placeholder: Word::Search.shared(lang),
+        max_chars: 100,
+        before: Some(frame::glass()),
+        ..InputSpec::default()
+    }
+}

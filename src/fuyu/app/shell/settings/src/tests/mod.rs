@@ -1,6 +1,10 @@
 mod deputy;
+mod island;
 mod page;
+mod place;
+mod source;
 mod spec;
+mod window;
 
 use std::{
     collections::BTreeMap,

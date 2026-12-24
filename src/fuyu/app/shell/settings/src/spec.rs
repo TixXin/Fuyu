@@ -11,6 +11,7 @@ use crate::{Entry, Word};
 
 const SYSTEM: &str = if cfg!(windows) { "windows" } else { "macos" };
 const MOST_ITEMS: usize = 100;
+const LONG_LINES: usize = 4;
 const WHOLE_BELOW: f64 = 9_007_199_254_740_992.0;
 
 pub fn form(entries: &[Entry], first: Option<&str>, lang: Lang) -> FormSpec {
@@ -49,7 +50,7 @@ pub fn same(one: &Json, other: &Json) -> bool {
 
 fn section(entry: &Entry, lang: Lang) -> Section {
     Section {
-        title: say(&entry.title, lang),
+        title: said(&entry.title, lang),
         hint: SharedString::default(),
         fields: entry
             .settings
@@ -64,11 +65,11 @@ fn field(entry: &Entry, setting: &Setting, lang: Lang) -> Field {
     let now = entry.values.get(&setting.key).unwrap_or(&setting.default);
     let mut field = Field::new(
         key(&entry.plugin, &setting.key),
-        say(&setting.title, lang),
+        said(&setting.title, lang),
         control(setting, now, lang),
     );
     if let Some(help) = &setting.help {
-        field = field.help(say(help, lang));
+        field = field.help(said(help, lang));
     }
     let usual = (!setting.default.is_null()).then(|| control(setting, &setting.default, lang));
     if let Some(usual) = usual.and_then(|control| control.value()) {
@@ -126,15 +127,24 @@ fn control(setting: &Setting, now: &Json, lang: Lang) -> Control {
             most: setting.max.map_or(MOST_ITEMS, |most| most as usize),
             placeholder: SharedString::default(),
         },
-        SettingKind::Multiline
-        | SettingKind::Password
-        | SettingKind::Color
-        | SettingKind::File
-        | SettingKind::Folder
-        | SettingKind::Hotkey
-        | SettingKind::Time
-        | SettingKind::Weekday
-        | SettingKind::Date => Control::Status {
+        SettingKind::Multiline => Control::Long {
+            value: text,
+            placeholder: SharedString::default(),
+            lines: LONG_LINES,
+        },
+        SettingKind::Color => Control::Color { value: text },
+        SettingKind::File | SettingKind::Folder => Control::Path {
+            value: text,
+            folder: setting.kind == SettingKind::Folder,
+        },
+        SettingKind::Hotkey => Control::Shortcut {
+            value: text,
+            trouble: SharedString::default(),
+        },
+        SettingKind::Time => Control::Time { value: text },
+        SettingKind::Weekday => Control::weekdays(many(now), lang),
+        SettingKind::Date => Control::Date { value: text },
+        SettingKind::Password => Control::Status {
             text: Word::Later.shared(lang),
             tone: Tone::Dim,
         },
@@ -153,6 +163,11 @@ pub fn stored(setting: &Setting, value: &Value) -> Option<Json> {
             SettingKind::Multi => many
                 .iter()
                 .filter_map(|item| picked(setting, item))
+                .collect(),
+            SettingKind::Weekday => many
+                .iter()
+                .filter_map(|day| day.parse::<u8>().ok())
+                .map(Json::from)
                 .collect(),
             _ => many
                 .iter()
@@ -213,7 +228,7 @@ fn many(value: &Json) -> Vec<SharedString> {
         .unwrap_or_default()
 }
 
-fn say(words: &Words, lang: Lang) -> SharedString {
+pub fn said(words: &Words, lang: Lang) -> SharedString {
     match lang {
         Lang::Zh => words.zh.clone(),
         Lang::En => words.en.clone(),

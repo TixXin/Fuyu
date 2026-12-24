@@ -1,0 +1,137 @@
+use std::sync::Mutex;
+
+use app_kernel::Status;
+use app_shell_core::settings::IslandSettings;
+use fuyu_api::SettingKind;
+use serde_json::{Value, json};
+
+use super::{entry, lock, setting, words};
+use crate::{Act, Card, Command, Doing, Facts, Offer, Place, Source};
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Said {
+    Island(Box<IslandSettings>),
+    Set(String, String, Option<Value>),
+    Key(String, String, Option<String>),
+    Act(String, Act),
+}
+
+#[derive(Default)]
+pub struct Told {
+    pub facts: Mutex<Facts>,
+    pub island: Mutex<IslandSettings>,
+    pub said: Mutex<Vec<Said>>,
+    pub refuses: Mutex<bool>,
+    pub place: Mutex<Option<Place>>,
+}
+
+impl Told {
+    pub fn take(&self) -> Vec<Said> {
+        std::mem::take(&mut lock(&self.said))
+    }
+
+    fn note(&self, said: Said) -> Result<(), String> {
+        if *lock(&self.refuses) {
+            return Err("disk full".into());
+        }
+        lock(&self.said).push(said);
+        Ok(())
+    }
+}
+
+pub fn offer(key: &str) -> Offer {
+    Offer {
+        key: key.into(),
+        title: words(&format!("中{key}"), key),
+        from: words("", ""),
+    }
+}
+
+pub fn card(plugin: &str, status: Status) -> Card {
+    Card {
+        plugin: plugin.into(),
+        title: words(&format!("中{plugin}"), plugin),
+        summary: words("简介", "About it"),
+        version: "1.0.0".into(),
+        icon: None,
+        status,
+        slowed: false,
+        settings: true,
+        traces: Vec::new(),
+    }
+}
+
+pub fn command(id: &str, key: &str) -> Command {
+    Command {
+        plugin: "first".into(),
+        plugin_title: words("中first", "first"),
+        id: id.into(),
+        title: words(&format!("中{id}"), id),
+        key: key.into(),
+        usual: key.into(),
+        held_by: None,
+    }
+}
+
+pub fn facts() -> Facts {
+    Facts {
+        entries: vec![entry(
+            "first",
+            vec![setting("sound", SettingKind::Toggle, json!(true))],
+        )],
+        cards: vec![
+            card("first", Status::Running),
+            card("second", Status::Off { why: None }),
+        ],
+        commands: vec![command("open", "Ctrl+Shift+W")],
+        pages: vec![offer("first#a"), offer("first#b"), offer("second#c")],
+        bar: vec![offer("first#bar")],
+        ..Facts::default()
+    }
+}
+
+impl Source for Told {
+    fn island(&self) -> Result<IslandSettings, String> {
+        Ok(lock(&self.island).clone())
+    }
+
+    fn set_island(&self, settings: &IslandSettings) -> Result<(), String> {
+        self.note(Said::Island(Box::new(settings.clone())))?;
+        *lock(&self.island) = settings.clone();
+        Ok(())
+    }
+
+    fn place(&self) -> Option<Place> {
+        *lock(&self.place)
+    }
+
+    fn set_place(&self, place: Place) {
+        *lock(&self.place) = Some(place);
+    }
+
+    fn facts(&self) -> Facts {
+        lock(&self.facts).clone()
+    }
+
+    fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> {
+        self.note(Said::Set(plugin.into(), key.into(), value))
+    }
+
+    fn choose_deputy(&self, _: Option<&str>) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn choose_hooks(&self, _: &str, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String> {
+        let key = key.map(str::to_owned);
+        self.note(Said::Key(plugin.into(), command.into(), key))
+    }
+
+    fn act(&self, plugin: &str, act: Act) -> Doing {
+        let done = self.note(Said::Act(plugin.into(), act));
+        Box::pin(async move { done })
+    }
+}

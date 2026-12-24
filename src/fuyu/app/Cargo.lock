@@ -341,10 +341,13 @@ version = "0.1.0"
 dependencies = [
  "app-kernel",
  "app-kit",
+ "app-shell-core",
  "app-shell-ui",
  "fuyu-api",
  "gpui",
  "gpui_platform",
+ "image",
+ "serde",
  "serde_json",
 ]
 

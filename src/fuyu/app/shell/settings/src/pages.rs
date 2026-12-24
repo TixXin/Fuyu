@@ -1,0 +1,243 @@
+use app_kit::{
+    Lang,
+    form::{Field, FormSpec, Section},
+};
+use app_shell_core::settings::IslandSettings;
+use gpui::SharedString;
+
+use crate::{
+    Facts, commands, deputy, island,
+    row::{Part, Say, say},
+    spec,
+};
+
+pub const OVERVIEW: &str = "overview";
+pub const CHANGED: &str = "changed";
+pub const PLUGINS: &str = "plugins";
+pub const PLUGIN_SETTINGS: &str = "plugin-settings";
+pub const SHORTCUTS: &str = "shortcuts";
+
+pub struct Page {
+    pub id: &'static str,
+    pub icon: &'static str,
+    title: Say,
+    help: Say,
+    parts: &'static [Part],
+}
+
+pub struct Group {
+    title: Say,
+    pub pages: &'static [Page],
+}
+
+const fn drawn(id: &'static str, icon: &'static str, title: Say, help: Say) -> Page {
+    of(id, icon, title, help, &[])
+}
+
+const fn of(
+    id: &'static str,
+    icon: &'static str,
+    title: Say,
+    help: Say,
+    parts: &'static [Part],
+) -> Page {
+    Page {
+        id,
+        icon,
+        title,
+        help,
+        parts,
+    }
+}
+
+pub const GROUPS: &[Group] = &[
+    Group {
+        title: ("", ""),
+        pages: &[
+            drawn(OVERVIEW, "layout-dashboard", ("概览", "Overview"), ("", "")),
+            drawn(
+                CHANGED,
+                "history",
+                ("我改过的", "Changed by me"),
+                (
+                    "和默认不一样的都在这里，点每一行右边的箭头恢复",
+                    "Everything that differs from the default. Use the arrow on a row to put it back",
+                ),
+            ),
+        ],
+    },
+    Group {
+        title: ("岛", "Island"),
+        pages: &[
+            of(
+                "opening",
+                "mouse-pointer-click",
+                ("展开与收起", "Opening and closing"),
+                ("", ""),
+                island::OPENING,
+            ),
+            of(
+                "motion",
+                "sparkles",
+                ("动画", "Animation"),
+                ("", ""),
+                island::MOTION,
+            ),
+            of(
+                "tuck",
+                "panel-top-close",
+                ("贴边隐藏", "Tucking away"),
+                ("", ""),
+                island::TUCK,
+            ),
+            of(
+                "yielding",
+                "gamepad-2",
+                ("全屏与指定软件", "Full screen and apps"),
+                ("", ""),
+                island::YIELDING,
+            ),
+            of(
+                "bar",
+                "rectangle-horizontal",
+                ("收起的岛", "Closed island"),
+                ("", ""),
+                island::BAR,
+            ),
+            of(
+                "panel",
+                "app-window",
+                ("展开的面板", "Open panel"),
+                ("", ""),
+                island::PANEL,
+            ),
+            of(
+                "keys",
+                "keyboard",
+                ("岛上按键", "Keys on the island"),
+                ("", ""),
+                island::KEYS,
+            ),
+        ],
+    },
+    Group {
+        title: ("插件", "Plugins"),
+        pages: &[
+            drawn(
+                PLUGINS,
+                "puzzle",
+                ("已安装", "Installed"),
+                (
+                    "插件什么都能碰。它碰过什么，点开那一行看流水",
+                    "Plugins can reach everything. Open a row to see what each one has touched",
+                ),
+            ),
+            drawn(
+                PLUGIN_SETTINGS,
+                "sliders-horizontal",
+                ("插件设置", "Plugin settings"),
+                ("", ""),
+            ),
+            drawn(
+                SHORTCUTS,
+                "command",
+                ("快捷键", "Shortcuts"),
+                (
+                    "点一下格子再按新的组合键",
+                    "Click a box, then press the new keys",
+                ),
+            ),
+        ],
+    },
+];
+
+pub fn all() -> impl Iterator<Item = &'static Page> {
+    GROUPS.iter().flat_map(|group| group.pages)
+}
+
+pub fn ids() -> impl Iterator<Item = &'static str> {
+    all().map(|page| page.id)
+}
+
+pub fn find(id: &str) -> Option<&'static Page> {
+    all().find(|page| page.id == id)
+}
+
+impl Group {
+    pub fn title(&self, lang: Lang) -> SharedString {
+        say(self.title, lang)
+    }
+}
+
+pub struct Now<'a> {
+    pub island: &'a IslandSettings,
+    pub facts: &'a Facts,
+    pub first: Option<&'a str>,
+    pub lang: Lang,
+}
+
+impl Page {
+    pub fn title(&self, lang: Lang) -> SharedString {
+        say(self.title, lang)
+    }
+
+    pub fn help(&self, lang: Lang) -> SharedString {
+        say(self.help, lang)
+    }
+
+    pub fn sections(&self, now: &Now) -> Vec<Section> {
+        match self.id {
+            CHANGED => changed(now),
+            PLUGIN_SETTINGS => plugins(now),
+            SHORTCUTS => commands::sections(&now.facts.commands, now.lang),
+            _ => self
+                .parts
+                .iter()
+                .filter_map(|part| made(part, now))
+                .collect(),
+        }
+    }
+
+    pub fn form(&self, now: &Now) -> FormSpec {
+        FormSpec {
+            name: self.title(now.lang),
+            sections: self.sections(now),
+            search: false,
+        }
+    }
+}
+
+fn made(part: &Part, now: &Now) -> Option<Section> {
+    let fields = part.fields(now.island, now.facts, now.lang);
+    (!fields.is_empty()).then(|| Section {
+        title: say(part.title, now.lang),
+        hint: SharedString::default(),
+        fields,
+    })
+}
+
+fn plugins(now: &Now) -> Vec<Section> {
+    let mut sections = spec::form(&now.facts.entries, now.first, now.lang).sections;
+    if let Some(section) = deputy::section(&now.facts.deputy, &now.facts.hooks, now.lang) {
+        let after = usize::from(now.first.is_some()).min(sections.len());
+        sections.insert(after, section);
+    }
+    sections
+}
+
+fn changed(now: &Now) -> Vec<Section> {
+    let pages = all().filter(|page| page.id != CHANGED);
+    let sections = pages.flat_map(|page| {
+        let title = page.title(now.lang);
+        page.sections(now).into_iter().map(move |section| Section {
+            title: format!("{title} · {}", section.title).into(),
+            ..section
+        })
+    });
+    sections
+        .filter_map(|mut section| {
+            section.fields.retain(Field::changed);
+            (!section.fields.is_empty()).then_some(section)
+        })
+        .collect()
+}

@@ -1,0 +1,275 @@
+use std::collections::HashSet;
+
+use app_kit::{
+    Lang,
+    form::{Control, Field, Value},
+};
+use app_shell_core::{
+    bar::items::Zone,
+    open::{collapse::CollapseMode, scenes::When},
+    pages::start::StartPage,
+    place::TuckStyle,
+    settings::IslandSettings,
+};
+
+use super::source::{facts, offer};
+use crate::{
+    Facts, island,
+    pages::{self, Now},
+    row::key,
+};
+
+fn all(settings: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
+    let now = Now {
+        island: settings,
+        facts,
+        first: None,
+        lang,
+    };
+    pages::GROUPS[1]
+        .pages
+        .iter()
+        .flat_map(|page| page.sections(&now))
+        .flat_map(|section| section.fields)
+        .collect()
+}
+
+fn field(settings: &IslandSettings, path: &str) -> Option<Field> {
+    let wanted = key(path);
+    all(settings, &facts(), Lang::En)
+        .into_iter()
+        .find(|field| field.key == wanted)
+}
+
+fn put(settings: &mut IslandSettings, path: &str, value: Value) {
+    assert!(
+        island::store(settings, &facts(), &key(path), &value),
+        "{path}"
+    );
+}
+
+fn text(value: &str) -> Value {
+    Value::Text(value.to_owned().into())
+}
+
+fn variants() -> Vec<IslandSettings> {
+    let mut idle = IslandSettings::default();
+    idle.scenes.choose(When::Idle);
+    idle.start = StartPage::Fixed;
+    idle.tuck.lip_width = 160.0;
+    let mut other = IslandSettings::default();
+    other.motion.preset = app_shell_core::motion::preset::Preset::Pop;
+    other.bar_mode = app_shell_core::bar::room::WidthMode::Fixed;
+    let strip = IslandSettings {
+        bar_mode: app_shell_core::bar::room::WidthMode::Strip,
+        ..IslandSettings::default()
+    };
+    vec![IslandSettings::default(), idle, other, strip]
+}
+
+#[test]
+fn every_row_has_its_words_in_both_languages_and_a_key_of_its_own() {
+    for settings in variants() {
+        let mut keys = HashSet::new();
+        for field in all(&settings, &facts(), Lang::Zh) {
+            assert!(!field.title.is_ascii(), "{}", field.key);
+            assert!(
+                field.help.is_empty() || !field.help.is_ascii(),
+                "{}",
+                field.key
+            );
+            assert!(
+                keys.insert(field.key.clone()),
+                "{} is there twice",
+                field.key
+            );
+        }
+        for field in all(&settings, &facts(), Lang::En) {
+            assert!(field.title.is_ascii(), "{}", field.key);
+            assert!(field.help.is_ascii(), "{}", field.key);
+        }
+    }
+}
+
+#[test]
+fn nothing_counts_as_changed_on_a_new_install() {
+    let changed: Vec<_> = all(&IslandSettings::default(), &facts(), Lang::En)
+        .into_iter()
+        .filter(Field::changed)
+        .map(|field| field.key)
+        .collect();
+    assert!(changed.is_empty(), "{changed:?}");
+}
+
+#[test]
+fn every_choice_can_be_stored_and_reads_back() {
+    for before in variants() {
+        for field in all(&before, &facts(), Lang::En) {
+            let choices = match &field.control {
+                Control::Choice { options, .. } | Control::Select { options, .. } => options
+                    .iter()
+                    .map(|one| Value::Text(one.id.clone()))
+                    .collect(),
+                Control::Multi { options, .. } => {
+                    vec![Value::Many(
+                        options.iter().map(|one| one.id.clone()).collect(),
+                    )]
+                }
+                Control::Slider { limits, .. } => {
+                    vec![Value::Number(limits.min), Value::Number(limits.max)]
+                }
+                Control::Toggle(on) => vec![Value::Flag(!on)],
+                Control::Shortcut { .. } => vec![text("Ctrl+J")],
+                _ => continue,
+            };
+            for choice in choices {
+                let mut settings = before.clone();
+                assert!(
+                    island::store(&mut settings, &facts(), &field.key, &choice),
+                    "{} would not take {choice:?}",
+                    field.key
+                );
+                assert_eq!(settings.clone().cleaned(), settings, "{}", field.key);
+                let after = all(&settings, &facts(), Lang::En);
+                if let Some(after) = after.iter().find(|one| one.key == field.key) {
+                    assert_eq!(after.control.value(), Some(choice), "{}", field.key);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_row_that_has_no_effect_now_is_not_there() {
+    let mut settings = IslandSettings::default();
+    assert!(field(&settings, "open_delay_ms").is_some());
+    put(&mut settings, "trigger", text("click"));
+    assert!(field(&settings, "open_delay_ms").is_none());
+    assert!(field(&settings, "tuck.lip_width").is_none());
+    put(&mut settings, "tuck.narrow", Value::Flag(true));
+    assert!(field(&settings, "tuck.lip_width").is_some());
+}
+
+#[test]
+fn a_key_nobody_knows_and_a_value_of_another_kind_change_nothing() {
+    let mut settings = IslandSettings::default();
+    let known = facts();
+    assert!(!island::store(
+        &mut settings,
+        &known,
+        &key("nope"),
+        &Value::Flag(true)
+    ));
+    assert!(!island::store(
+        &mut settings,
+        &known,
+        "trigger",
+        &text("click")
+    ));
+    assert!(!island::store(
+        &mut settings,
+        &known,
+        &key("trigger"),
+        &text("later")
+    ));
+    assert!(!island::store(
+        &mut settings,
+        &known,
+        &key("arrows"),
+        &text("yes")
+    ));
+    assert_eq!(settings, IslandSettings::default());
+}
+
+#[test]
+fn the_strip_goes_back_to_the_height_of_its_style() {
+    let mut settings = IslandSettings::default();
+    put(&mut settings, "tuck.lip_height", Value::Number(6.0));
+    assert_eq!(settings.tuck.lip_height, 6.0);
+    assert!(field(&settings, "tuck.lip_height").is_some_and(|field| field.changed()));
+    put(&mut settings, "tuck.lip_height", Value::Number(10.0));
+    assert_eq!(settings.tuck.lip_height, 0.0);
+    settings.tuck.style = TuckStyle::Hidden;
+    assert!(field(&settings, "tuck.lip_height").is_none());
+}
+
+#[test]
+fn pages_are_sorted_hidden_and_put_back() {
+    let mut settings = IslandSettings::default();
+    let many = |ids: &[&str]| Value::Many(ids.iter().map(|id| (*id).to_owned().into()).collect());
+    put(
+        &mut settings,
+        "layout.pages",
+        many(&["second#c", "first#a"]),
+    );
+    assert_eq!(settings.layout.order, ["second#c", "first#b", "first#a"]);
+    assert_eq!(settings.layout.hidden, ["first#b"]);
+    let shown = field(&settings, "layout.pages").expect("the row");
+    assert_eq!(shown.control.value(), Some(many(&["second#c", "first#a"])));
+    put(
+        &mut settings,
+        "layout.pages",
+        many(&["first#a", "first#b", "second#c"]),
+    );
+    assert_eq!(settings, IslandSettings::default());
+}
+
+#[test]
+fn a_page_that_is_not_there_now_keeps_what_was_chosen_for_it() {
+    let mut settings = IslandSettings::default();
+    settings.layout.order = vec!["gone#x".into(), "second#c".into()];
+    settings.layout.hidden = vec!["gone#x".into()];
+    let ids = ["first#b", "first#a", "second#c"];
+    let many = Value::Many(ids.map(Into::into).into());
+    put(&mut settings, "layout.pages", many);
+    assert!(settings.layout.is_hidden("gone#x"));
+    assert!(settings.layout.order.contains(&"gone#x".to_owned()));
+}
+
+#[test]
+fn an_item_is_placed_on_the_bar_and_given_back() {
+    let mut settings = IslandSettings::default();
+    put(&mut settings, "bar_items.first#bar", text("left"));
+    assert_eq!(settings.bar_items[0].zone, Zone::Left);
+    put(&mut settings, "bar_items.first#bar", text("hidden"));
+    let placed = &settings.bar_items[0];
+    assert!(placed.hidden && placed.zone == Zone::Left);
+    put(&mut settings, "bar_items.first#bar", text(""));
+    assert!(settings.bar_items.is_empty());
+}
+
+#[test]
+fn an_app_is_added_once_changed_and_removed() {
+    let mut settings = IslandSettings::default();
+    let many = |ids: &[&str]| Value::Many(ids.iter().map(|id| (*id).to_owned().into()).collect());
+    put(&mut settings, "scenes.apps", many(&["C:\\Games\\cs2.exe"]));
+    put(&mut settings, "scenes.apps.action.cs2.exe", text("quiet"));
+    assert!(field(&settings, "scenes.apps.filled.cs2.exe").is_none());
+    put(
+        &mut settings,
+        "scenes.apps",
+        many(&["cs2.exe", "CS2", "code.exe"]),
+    );
+    let kept: Vec<_> = settings
+        .scenes
+        .apps
+        .iter()
+        .map(|app| (app.process.as_str(), app.action.tucks()))
+        .collect();
+    assert_eq!(kept, [("cs2.exe", false), ("code.exe", true)]);
+    put(&mut settings, "scenes.apps", many(&[]));
+    assert!(settings.scenes.apps.is_empty());
+}
+
+#[test]
+fn a_page_closes_its_own_way() {
+    let mut settings = IslandSettings::default();
+    put(&mut settings, "collapse_by_page.first#a", text("manual"));
+    assert_eq!(
+        settings.collapse_by_page.get("first#a"),
+        Some(&CollapseMode::Manual)
+    );
+    put(&mut settings, "collapse_by_page.first#a", text(""));
+    assert!(settings.collapse_by_page.is_empty());
+    assert_eq!(offer("first#a").name(Lang::En), "first#a");
+}

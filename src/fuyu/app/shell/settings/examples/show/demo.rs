@@ -1,0 +1,338 @@
+use std::collections::BTreeMap;
+
+use app_kernel::{Did, Status, Trace, Why};
+use app_kit::{Spec, Theme};
+use app_shell_core::{
+    open::apps::{AppAction, AppRule},
+    settings::IslandSettings,
+};
+use app_shell_settings::{Act, Card, Command, Deputy, Doing, Entry, Facts, Offer, Place, Source};
+use fuyu_api::{Setting, SettingKind, Words};
+use serde_json::{Value, json};
+
+pub struct Demo {
+    pub empty: bool,
+}
+
+fn words(zh: &str, en: &str) -> Words {
+    Words {
+        zh: zh.into(),
+        en: en.into(),
+    }
+}
+
+fn accent() -> String {
+    let color = Theme::new(&Spec::default()).colors.accent.to_rgb();
+    let [red, green, blue] = [color.r, color.g, color.b].map(|part| (part * 255.0).round() as u8);
+    format!("#{red:02x}{green:02x}{blue:02x}")
+}
+
+fn clock() -> Words {
+    words("计时器", "Timer")
+}
+
+fn issues() -> Words {
+    words("GitHub Issues", "GitHub Issues")
+}
+
+fn clipboard() -> Words {
+    words("剪贴板历史", "Clipboard history")
+}
+
+fn card(plugin: &str, title: Words, summary: Words, status: Status) -> Card {
+    Card {
+        plugin: plugin.into(),
+        title,
+        summary,
+        version: "0.3.1".into(),
+        icon: None,
+        settings: !matches!(status, Status::Off { .. }),
+        status,
+        slowed: false,
+        traces: Vec::new(),
+    }
+}
+
+fn trace(did: Did, what: &str, times: u64, last: u64) -> Trace {
+    Trace {
+        did,
+        what: what.into(),
+        times,
+        first: last,
+        last,
+    }
+}
+
+fn cards() -> Vec<Card> {
+    let mut history = card(
+        "demo/clipboard-history",
+        clipboard(),
+        words(
+            "记住复制过的文字、图片和文件，随时找回来",
+            "Remembers the text, pictures and files you copied",
+        ),
+        Status::Running,
+    );
+    history.traces = vec![
+        trace(Did::Clipboard, "text", 248, 1_798_100_000_000),
+        trace(Did::Program, "ffmpeg.exe", 3, 1_798_000_000_000),
+        trace(
+            Did::OutsideWrite,
+            "C:/Users/me/Pictures/Screenshots/a long folder name/**",
+            12,
+            1_797_900_000_000,
+        ),
+        trace(Did::Domain, "api.github.com", 40, 1_797_800_000_000),
+    ];
+    let broken = Status::Broken {
+        why: "main.wasm: unknown import fuyu/net".into(),
+    };
+    let faults = Status::Off {
+        why: Some(Why::Faults {
+            detail: "panicked at src/lib.rs:41: index out of bounds".into(),
+        }),
+    };
+    vec![
+        history,
+        card(
+            "demo/timer",
+            clock(),
+            words(
+                "倒计时、番茄钟和秒表",
+                "Countdowns, focus sessions and a stopwatch",
+            ),
+            Status::Idle,
+        ),
+        card(
+            "demo/github-issues",
+            issues(),
+            words(
+                "盯着几个仓库的 issue",
+                "Watches the issues of a few repositories",
+            ),
+            faults,
+        ),
+        card(
+            "@someone/weather",
+            words("天气", "Weather"),
+            words("今天和明后天的天气", "The weather today and the days after"),
+            broken,
+        ),
+    ]
+}
+
+fn setting(key: &str, kind: SettingKind, title: Words, default: Value) -> Setting {
+    Setting {
+        key: key.into(),
+        kind,
+        title,
+        default,
+        help: None,
+        options: Vec::new(),
+        min: None,
+        max: None,
+        systems: Vec::new(),
+        extra: BTreeMap::new(),
+    }
+}
+
+fn entry(plugin: &str, title: Words, settings: Vec<Setting>) -> Entry {
+    Entry {
+        plugin: plugin.into(),
+        title,
+        values: settings
+            .iter()
+            .map(|setting| (setting.key.clone(), setting.default.clone()))
+            .collect(),
+        settings,
+    }
+}
+
+fn entries() -> Vec<Entry> {
+    let mut keep = setting(
+        "retentionDays",
+        SettingKind::Choice,
+        words("自动清理", "Clean up"),
+        json!(0),
+    );
+    keep.options = vec![
+        json!({ "value": 0, "zh": "不清理", "en": "Never" }),
+        json!({ "value": 7, "zh": "7 天", "en": "7 days" }),
+        json!({ "value": 30, "zh": "30 天", "en": "30 days" }),
+    ];
+    let mut history = entry(
+        "demo/clipboard-history",
+        clipboard(),
+        vec![
+            setting(
+                "enabled",
+                SettingKind::Toggle,
+                words("记录复制的内容", "Record what you copy"),
+                json!(true),
+            ),
+            keep,
+            setting(
+                "excludedApps",
+                SettingKind::List,
+                words(
+                    "不记录这些程序复制的内容",
+                    "Never record from these programs",
+                ),
+                json!([]),
+            ),
+        ],
+    );
+    history.values.insert("retentionDays".into(), json!(7));
+    let folder = setting(
+        "folder",
+        SettingKind::Folder,
+        words("记录存在哪", "Where the log goes"),
+        json!(""),
+    );
+    let at = setting(
+        "at",
+        SettingKind::Time,
+        words("每天提醒", "Remind me at"),
+        json!("09:30"),
+    );
+    let days = setting(
+        "days",
+        SettingKind::Weekday,
+        words("哪几天", "On these days"),
+        json!([1, 2, 3, 4, 5]),
+    );
+    let color = setting(
+        "color",
+        SettingKind::Color,
+        words("圆环颜色", "Ring colour"),
+        json!(accent()),
+    );
+    vec![
+        history,
+        entry("demo/timer", clock(), vec![at, days, color, folder]),
+    ]
+}
+
+fn offer(key: &str, title: Words, from: Words) -> Offer {
+    Offer {
+        key: key.into(),
+        title,
+        from,
+    }
+}
+
+fn command(plugin: &str, of: Words, id: &str, title: Words, key: &str) -> Command {
+    Command {
+        plugin: plugin.into(),
+        plugin_title: of,
+        id: id.into(),
+        title,
+        key: key.into(),
+        usual: key.into(),
+        held_by: None,
+    }
+}
+
+fn commands() -> Vec<Command> {
+    let history = "demo/clipboard-history";
+    let mut taken = command(
+        "demo/timer",
+        clock(),
+        "start",
+        words("开始计时", "Start the timer"),
+        "Ctrl+Shift+W",
+    );
+    taken.held_by = Some(words("打开剪贴板历史", "Open clipboard history"));
+    vec![
+        command(
+            history,
+            clipboard(),
+            "open",
+            words("打开剪贴板历史", "Open clipboard history"),
+            "Ctrl+Shift+W",
+        ),
+        command(
+            history,
+            clipboard(),
+            "pause",
+            words("暂停或继续记录剪贴板", "Pause or resume recording"),
+            "",
+        ),
+        taken,
+    ]
+}
+
+impl Source for Demo {
+    fn island(&self) -> Result<IslandSettings, String> {
+        let mut settings = IslandSettings::default();
+        if self.empty {
+            return Ok(settings);
+        }
+        settings.open_delay_ms = 150.0;
+        settings.scenes.apps = vec![AppRule {
+            process: "cs2.exe".into(),
+            name: "Counter-Strike 2".into(),
+            action: AppAction::Both,
+            only_when_filled: true,
+        }];
+        settings.tuck.lip_width = 160.0;
+        Ok(settings)
+    }
+
+    fn set_island(&self, _: &IslandSettings) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn place(&self) -> Option<Place> {
+        None
+    }
+
+    fn set_place(&self, _: Place) {}
+
+    fn facts(&self) -> Facts {
+        if self.empty {
+            return Facts::default();
+        }
+        let history = "demo/clipboard-history";
+        Facts {
+            entries: entries(),
+            deputy: Deputy::default(),
+            hooks: Vec::new(),
+            cards: cards(),
+            commands: commands(),
+            pages: vec![
+                offer(&format!("{history}#main"), clipboard(), clipboard()),
+                offer("demo/timer#main", clock(), clock()),
+                offer("demo/github-issues#main", issues(), issues()),
+            ],
+            bar: vec![
+                offer(
+                    &format!("{history}#copied"),
+                    words("刚复制的", "Just copied"),
+                    clipboard(),
+                ),
+                offer("demo/timer#left", words("还剩多久", "Time left"), clock()),
+            ],
+        }
+    }
+
+    fn set(&self, _: &str, _: &str, _: Option<Value>) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn choose_deputy(&self, _: Option<&str>) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn choose_hooks(&self, _: &str, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn set_key(&self, _: &str, _: &str, _: Option<&str>) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn act(&self, _: &str, _: Act) -> Doing {
+        Box::pin(async { Ok(()) })
+    }
+}

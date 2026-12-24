@@ -9,11 +9,14 @@ publish = false
 [dependencies]
 app-kernel.workspace = true
 app-kit.workspace = true
+app-shell-core.workspace = true
 app-shell-ui.workspace = true
 fuyu-api.workspace = true
 gpui.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 gpui_platform = { workspace = true, features = ["test-support"] }
+image.workspace = true

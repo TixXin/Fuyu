@@ -1,0 +1,127 @@
+use app_kit::Lang;
+use gpui::SharedString;
+
+use crate::{
+    pages::{self, CHANGED, Now, PLUGINS, Page},
+    spec::said,
+};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hit {
+    pub page: &'static str,
+    pub field: Option<SharedString>,
+    pub plugin: Option<String>,
+    pub title: SharedString,
+    pub help: SharedString,
+}
+
+const MOST: usize = 80;
+
+struct Query(Vec<String>);
+
+impl Query {
+    fn is_in(&self, texts: &[&str]) -> bool {
+        let texts: Vec<String> = texts.iter().map(|text| text.to_lowercase()).collect();
+        self.0
+            .iter()
+            .all(|word| texts.iter().any(|text| text.contains(word)))
+    }
+}
+
+fn other(lang: Lang) -> Lang {
+    match lang {
+        Lang::Zh => Lang::En,
+        Lang::En => Lang::Zh,
+    }
+}
+
+fn plugins(query: &Query, now: &Now) -> Vec<(bool, Hit)> {
+    let hits = now.facts.cards.iter().filter_map(|card| {
+        let (title, about) = (&card.title, &card.summary);
+        let by_title = query.is_in(&[&title.zh, &title.en]);
+        let texts = [
+            &title.zh,
+            &title.en,
+            &about.zh,
+            &about.en,
+            card.plugin.as_str(),
+        ];
+        query.is_in(&texts).then(|| {
+            let hit = Hit {
+                page: PLUGINS,
+                field: None,
+                plugin: Some(card.plugin.clone()),
+                title: said(title, now.lang),
+                help: said(about, now.lang),
+            };
+            (by_title, hit)
+        })
+    });
+    hits.collect()
+}
+
+fn fields(page: &'static Page, query: &Query, now: &Now) -> Vec<(bool, Hit)> {
+    let there = Now {
+        lang: other(now.lang),
+        ..*now
+    };
+    let mut hits = Vec::new();
+    for (section, same) in page.sections(now).iter().zip(page.sections(&there)) {
+        for (field, twin) in section.fields.iter().zip(same.fields) {
+            let has = |word: &String| {
+                field.has(word)
+                    || twin.has(word)
+                    || section.title.to_lowercase().contains(word)
+                    || same.title.to_lowercase().contains(word)
+            };
+            if query.0.iter().all(has) {
+                let hit = Hit {
+                    page: page.id,
+                    field: Some(field.key.clone()),
+                    plugin: None,
+                    title: field.title.clone(),
+                    help: field.help.clone(),
+                };
+                hits.push((query.is_in(&[&field.title, &twin.title]), hit));
+            }
+        }
+    }
+    hits
+}
+
+pub fn look(query: &str, now: &Now) -> Vec<Hit> {
+    let lower = query.to_lowercase();
+    let query = Query(lower.split_whitespace().map(str::to_owned).collect());
+    if query.0.is_empty() {
+        return Vec::new();
+    }
+    let mut found: Vec<(bool, Vec<Hit>)> = Vec::new();
+    for page in pages::all() {
+        let mut hits = Vec::new();
+        if query.is_in(&[&page.title(Lang::Zh), &page.title(Lang::En)]) {
+            let hit = Hit {
+                page: page.id,
+                field: None,
+                plugin: None,
+                title: page.title(now.lang),
+                help: page.help(now.lang),
+            };
+            hits.push((true, hit));
+        }
+        match page.id {
+            PLUGINS => hits.extend(plugins(&query, now)),
+            CHANGED => {}
+            _ => hits.extend(fields(page, &query, now)),
+        }
+        hits.sort_by_key(|(by_title, _)| !by_title);
+        if let Some((best, _)) = hits.first() {
+            found.push((*best, hits.into_iter().map(|(_, hit)| hit).collect()));
+        }
+    }
+    found.sort_by_key(|(best, _)| !best);
+    found
+        .into_iter()
+        .flat_map(|(_, hits)| hits)
+        .take(MOST)
+        .collect()
+}

@@ -1,0 +1,87 @@
+use std::pin::Pin;
+
+use app_kernel::{Status, Trace};
+use app_kit::{Lang, Opt, icon::IconSource};
+use app_shell_core::settings::IslandSettings;
+use fuyu_api::Words;
+use gpui::SharedString;
+use serde_json::Value;
+
+use crate::{Deputy, Entry, Hook, commands::Command, place::Place, spec::said};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Offer {
+    pub key: String,
+    pub title: Words,
+    pub from: Words,
+}
+
+impl Offer {
+    pub fn name(&self, lang: Lang) -> SharedString {
+        let (title, from) = (said(&self.title, lang), said(&self.from, lang));
+        if title == from || from.is_empty() {
+            title
+        } else {
+            format!("{from} · {title}").into()
+        }
+    }
+
+    pub fn option(&self, lang: Lang) -> Opt {
+        Opt::new(self.key.clone(), self.name(lang))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Card {
+    pub plugin: String,
+    pub title: Words,
+    pub summary: Words,
+    pub version: String,
+    pub icon: Option<IconSource>,
+    pub status: Status,
+    pub slowed: bool,
+    pub settings: bool,
+    pub traces: Vec<Trace>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Facts {
+    pub entries: Vec<Entry>,
+    pub deputy: Deputy,
+    pub hooks: Vec<Hook>,
+    pub cards: Vec<Card>,
+    pub commands: Vec<Command>,
+    pub pages: Vec<Offer>,
+    pub bar: Vec<Offer>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Act {
+    TurnOn,
+    TurnOff,
+    Uninstall { keep_data: bool },
+}
+
+pub type Doing = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
+
+pub trait Source: Send + Sync + 'static {
+    fn island(&self) -> Result<IslandSettings, String>;
+
+    fn set_island(&self, settings: &IslandSettings) -> Result<(), String>;
+
+    fn place(&self) -> Option<Place>;
+
+    fn set_place(&self, place: Place);
+
+    fn facts(&self) -> Facts;
+
+    fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String>;
+
+    fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String>;
+
+    fn choose_hooks(&self, agent: &str, plugin: &str) -> Result<(), String>;
+
+    fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String>;
+
+    fn act(&self, plugin: &str, act: Act) -> Doing;
+}

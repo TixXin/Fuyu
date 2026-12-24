@@ -1,0 +1,197 @@
+use std::{
+    path::{Component, Path},
+    sync::{Arc, Mutex, PoisonError},
+};
+
+use app_kernel::{Kernel, Plugin, Preferences, Status, Why};
+use app_kit::{has_icon, icon::IconSource};
+use app_shell_core::settings::IslandSettings;
+use fuyu_api::{Manifest, Point, Words};
+use serde_json::Value;
+
+use crate::{Act, Card, Doing, Facts, Offer, Source, Store, commands::Command, place::Place};
+
+const ISLAND: &str = "island";
+const WINDOW: &str = "settings-window";
+const BIGGEST_ICON: u64 = 1 << 20;
+const NOT_READY: &str = "the plugins are not running";
+
+pub struct Desk {
+    kept: Preferences,
+    kernel: Mutex<Option<Arc<Kernel>>>,
+}
+
+impl Desk {
+    pub fn new(kept: Preferences) -> Self {
+        Self {
+            kept,
+            kernel: Mutex::new(None),
+        }
+    }
+
+    pub fn ready(&self, kernel: Arc<Kernel>) {
+        *self.kernel.lock().unwrap_or_else(PoisonError::into_inner) = Some(kernel);
+    }
+
+    fn kernel(&self) -> Result<Arc<Kernel>, String> {
+        let kernel = self.kernel.lock().unwrap_or_else(PoisonError::into_inner);
+        kernel.clone().ok_or_else(|| NOT_READY.to_owned())
+    }
+}
+
+fn named(id: &str) -> Words {
+    Words {
+        zh: id.to_owned(),
+        en: id.to_owned(),
+    }
+}
+
+fn icon(folder: &Path, manifest: &Manifest) -> Option<IconSource> {
+    if has_icon(&manifest.icon) {
+        return Some(IconSource::Name(manifest.icon.clone().into()));
+    }
+    let relative = Path::new(&manifest.icon);
+    let inside = relative
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)));
+    let file = folder.join(relative);
+    let small =
+        std::fs::metadata(&file).is_ok_and(|meta| meta.is_file() && meta.len() <= BIGGEST_ICON);
+    let is_svg = relative
+        .extension()
+        .is_some_and(|ending| ending.eq_ignore_ascii_case("svg"));
+    (inside && small && is_svg)
+        .then(|| std::fs::read(file).ok())
+        .flatten()
+        .map(|bytes| IconSource::Svg(bytes.into()))
+}
+
+fn card(kernel: &Kernel, plugin: Plugin) -> Card {
+    let manifest = plugin.manifest.as_deref();
+    let is_on = !matches!(plugin.status, Status::Off { .. });
+    Card {
+        title: manifest.map_or_else(|| named(&plugin.id), |manifest| manifest.title.clone()),
+        summary: manifest.map_or_else(Words::default, |manifest| manifest.summary.clone()),
+        icon: manifest.and_then(|manifest| icon(&plugin.folder, manifest)),
+        settings: is_on && manifest.is_some_and(|manifest| !manifest.settings.is_empty()),
+        traces: kernel.traces(&plugin.id),
+        plugin: plugin.id.to_string(),
+        version: plugin.version,
+        status: plugin.status,
+        slowed: plugin.slowed,
+    }
+}
+
+fn offers(plugins: &[Plugin], point: Point) -> Vec<Offer> {
+    let on = plugins
+        .iter()
+        .filter(|plugin| !matches!(plugin.status, Status::Off { .. }));
+    on.filter_map(|plugin| Some((&plugin.id, plugin.manifest.as_ref()?)))
+        .flat_map(|(id, manifest)| {
+            let of_kind = manifest.points.iter().filter(move |one| one.kind == point);
+            of_kind.map(move |one| Offer {
+                key: format!("{id}#{}", one.id),
+                title: one.title.clone(),
+                from: manifest.title.clone(),
+            })
+        })
+        .collect()
+}
+
+fn commands(kernel: &Kernel, plugins: &[Plugin]) -> Vec<Command> {
+    let title = |id: &str| {
+        let manifest = plugins
+            .iter()
+            .find(|plugin| *plugin.id == *id)
+            .and_then(|plugin| plugin.manifest.as_ref());
+        manifest.map_or_else(|| named(id), |manifest| manifest.title.clone())
+    };
+    let all = kernel.commands();
+    let holder = |key: &str| {
+        let same = app_kernel::same_key(key);
+        all.iter()
+            .find(|one| one.holds_key && one.key.as_deref().and_then(app_kernel::same_key) == same)
+            .map(|one| one.command.title.clone())
+    };
+    all.iter()
+        .map(|one| Command {
+            plugin: one.plugin.to_string(),
+            plugin_title: title(&one.plugin),
+            id: one.command.id.clone(),
+            title: one.command.title.clone(),
+            key: one.key.clone().unwrap_or_default(),
+            usual: one.command.key.clone().unwrap_or_default(),
+            held_by: one
+                .key
+                .as_deref()
+                .filter(|_| !one.holds_key)
+                .and_then(holder),
+        })
+        .collect()
+}
+
+impl Source for Desk {
+    fn island(&self) -> Result<IslandSettings, String> {
+        let kept: Option<IslandSettings> = self.kept.get(ISLAND)?;
+        Ok(kept.unwrap_or_default().cleaned())
+    }
+
+    fn set_island(&self, settings: &IslandSettings) -> Result<(), String> {
+        self.kept.set(ISLAND, settings)
+    }
+
+    fn place(&self) -> Option<Place> {
+        self.kept.get(WINDOW).ok().flatten()
+    }
+
+    fn set_place(&self, place: Place) {
+        let _ = self.kept.set(WINDOW, &place);
+    }
+
+    fn facts(&self) -> Facts {
+        let Ok(kernel) = self.kernel() else {
+            return Facts::default();
+        };
+        let plugins = kernel.plugins();
+        Facts {
+            entries: kernel.read(),
+            deputy: Store::deputy(&*kernel),
+            hooks: Store::hooks(&*kernel),
+            commands: commands(&kernel, &plugins),
+            pages: offers(&plugins, Point::IslandPage),
+            bar: offers(&plugins, Point::Collapsed),
+            cards: plugins
+                .into_iter()
+                .map(|plugin| card(&kernel, plugin))
+                .collect(),
+        }
+    }
+
+    fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> {
+        self.kernel()?.set(plugin, key, value)
+    }
+
+    fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String> {
+        Kernel::choose_deputy(&*self.kernel()?, plugin)
+    }
+
+    fn choose_hooks(&self, agent: &str, plugin: &str) -> Result<(), String> {
+        Store::choose_hooks(&*self.kernel()?, agent, plugin)
+    }
+
+    fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String> {
+        self.kernel()?.set_key(plugin, command, key)
+    }
+
+    fn act(&self, plugin: &str, act: Act) -> Doing {
+        let (kernel, plugin) = (self.kernel(), plugin.to_owned());
+        Box::pin(async move {
+            let kernel = kernel?;
+            match act {
+                Act::TurnOn => kernel.turn_on(&plugin).await,
+                Act::TurnOff => kernel.turn_off(&plugin, Why::User).await,
+                Act::Uninstall { keep_data } => kernel.uninstall(&plugin, keep_data).await,
+            }
+        })
+    }
+}
