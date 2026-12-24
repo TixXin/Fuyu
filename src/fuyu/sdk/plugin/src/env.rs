@@ -11,6 +11,7 @@ pub struct Env {
     pub(crate) locale: String,
     pub(crate) utc_offset_min: i32,
     pub(crate) data_dir: String,
+    pub(crate) system: String,
     pub(crate) texts: BTreeMap<String, String>,
     pub(crate) frame: Frame,
     pub(crate) visible: BTreeSet<Surface>,
@@ -54,6 +55,11 @@ impl Env {
     /// 插件自己的数据目录。
     pub fn data_dir(&self) -> &str {
         &self.data_dir
+    }
+
+    /// 跑在什么系统上：`windows` 或 `macos`。
+    pub fn system(&self) -> &str {
+        &self.system
     }
 
     /// 要画的这一块有多大、深色还是浅色。

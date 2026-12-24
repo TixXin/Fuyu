@@ -91,6 +91,7 @@ fn every_kind_of_message_from_the_host_reads_back_as_written() {
         locale: "en".into(),
         utc_offset_min: -300,
         data_dir: "C:/d".into(),
+        system: "windows".into(),
     };
     let sent = vec![
         Inbound::Start(Box::new(start)),

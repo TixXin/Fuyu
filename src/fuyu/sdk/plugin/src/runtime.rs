@@ -150,6 +150,7 @@ impl<P: Plugin> Runtime<P> {
         env.settings = start.settings;
         env.utc_offset_min = start.utc_offset_min;
         env.data_dir = start.data_dir;
+        env.system = start.system;
         self.saved = serde_json::to_vec(&self.plugin).unwrap_or_default();
         let (plugin, mut cx) = self.cx();
         plugin.start(&mut cx);

@@ -42,6 +42,7 @@ pub struct Fake<P: Plugin> {
     next: u64,
     now: u64,
     locale: String,
+    system: String,
     state: Option<Value>,
     settings: BTreeMap<String, Value>,
     services: BTreeMap<&'static str, Arc<dyn Wire>>,
@@ -69,6 +70,7 @@ impl<P: Plugin> Fake<P> {
             next: 0,
             now: 1_800_000_000_000,
             locale: "zh-CN".to_owned(),
+            system: "windows".to_owned(),
             state: None,
             settings: BTreeMap::new(),
             services: BTreeMap::new(),
@@ -108,6 +110,12 @@ impl<P: Plugin> Fake<P> {
         self
     }
 
+    /// 假装跑在哪个系统上，默认 `windows`。
+    pub fn system(mut self, system: &str) -> Self {
+        self.system = system.to_owned();
+        self
+    }
+
     pub fn setting(mut self, key: &str, value: impl Into<Value>) -> Self {
         self.settings.insert(key.to_owned(), value.into());
         self
@@ -144,6 +152,7 @@ impl<P: Plugin> Fake<P> {
             locale: self.locale.clone(),
             utc_offset_min: 480,
             data_dir: String::new(),
+            system: self.system.clone(),
         })));
         let ready = self.answers.remove(&id).expect("插件没回启动").expect("插件启动失败");
         self.served = serde_json::from_value(ready["serves"].clone()).unwrap_or_default();

@@ -26,6 +26,9 @@ pub struct Start {
     pub utc_offset_min: i32,
     /// 插件自己的数据目录。
     pub data_dir: String,
+    /// 跑在什么系统上：`windows` 或 `macos`。
+    #[serde(default)]
+    pub system: String,
 }
 
 /// 用户在某一块上做了什么。

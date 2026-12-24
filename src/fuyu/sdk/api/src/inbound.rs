@@ -38,6 +38,7 @@ fn start(mut fields: Fields) -> Option<Start> {
         locale: fields.need("locale")?,
         utc_offset_min: fields.need("utc_offset_min")?,
         data_dir: fields.need("data_dir")?,
+        system: fields.or_default("system")?,
     })
 }
 
