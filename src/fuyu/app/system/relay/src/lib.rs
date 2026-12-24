@@ -8,8 +8,8 @@ mod tests;
 use std::{
     collections::BTreeSet,
     path::PathBuf,
-    sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc::Receiver},
-    thread,
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, mpsc::Receiver},
+    thread::{self, Thread},
     time::{Duration, Instant},
 };
 
@@ -22,8 +22,6 @@ use serde_json::Value;
 pub use gate::{Gate, Noted};
 pub use service::RelayService;
 use state::{State, agent_of};
-
-const SWEEP: Duration = Duration::from_millis(500);
 
 pub struct Setup {
     pub home: PathBuf,
@@ -45,6 +43,7 @@ struct Inner {
     state: Mutex<State>,
     opened: Instant,
     grace: Duration,
+    sweeper: OnceLock<Thread>,
 }
 
 impl Relay {
@@ -61,17 +60,23 @@ impl Relay {
         }
         let (opened, grace) = (Instant::now(), setup.grace);
         let (choosing, state) = (Mutex::new(()), Mutex::new(state));
-        let relay = Relay(Arc::new(Inner { home: setup.home, desk, events, gate, choosing, state, opened, grace }));
+        let sweeper = OnceLock::new();
+        let relay = Relay(Arc::new(Inner { home: setup.home, desk, events, gate, choosing, state, opened, grace, sweeper }));
         let pumping = relay.clone();
         thread::Builder::new().name("relay-pump".to_owned()).spawn(move || pumping.pump(&received)).map_err(|error| error.to_string())?;
         let sweeping = relay.clone();
-        thread::Builder::new()
+        let sweeper = thread::Builder::new()
             .name("relay-unclaimed".to_owned())
             .spawn(move || loop {
-                thread::sleep(SWEEP);
+                let due = sweeping.state().unclaimed_due(sweeping.0.grace);
+                match due {
+                    Some(at) => thread::park_timeout(at.saturating_duration_since(Instant::now())),
+                    None => thread::park(),
+                }
                 sweeping.drop_unclaimed();
             })
             .map_err(|error| error.to_string())?;
+        let _ = relay.0.sweeper.set(sweeper.thread().clone());
         Ok(relay)
     }
 
@@ -141,6 +146,7 @@ impl Relay {
         for dropped in moves.dropped {
             self.hand_back(&dropped.id, &dropped.digest);
         }
+        self.wake_sweeper();
     }
 
     pub fn pending(&self, owner: &str) -> Vec<Asked> {
@@ -234,7 +240,7 @@ impl Relay {
                 self.state().remove(&asked.id);
                 self.hand_back(&asked.id, &asked.digest);
             }
-            None => {}
+            None => self.wake_sweeper(),
         }
     }
 
@@ -252,6 +258,12 @@ impl Relay {
         let owner = self.state().remove(id).and_then(|held| held.owner);
         if let Some(owner) = owner {
             self.emit(&owner, event::GONE, &Gone { id: id.to_owned() });
+        }
+    }
+
+    fn wake_sweeper(&self) {
+        if let Some(sweeper) = self.0.sweeper.get() {
+            sweeper.unpark();
         }
     }
 

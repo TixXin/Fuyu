@@ -118,14 +118,17 @@ fn an_unanswered_card_is_handed_back_and_closed() {
     let home = Home::new();
     let endpoint = home.endpoint();
     let (desk, events) = Desk::open(&endpoint, Duration::from_millis(700)).unwrap();
-    let outcome = send(&endpoint, &request("ls", true));
-    let waiting = card(&events);
-    assert_eq!(outcome.recv_timeout(SOON).unwrap(), Outcome::HandBack);
-    match events.recv_timeout(SOON).unwrap() {
-        Event::Closed(id) => assert_eq!(id, waiting.request.id),
-        other => panic!("expected the card to close, got {other:?}"),
+    for _ in 0..2 {
+        thread::sleep(Duration::from_millis(300));
+        let outcome = send(&endpoint, &request("ls", true));
+        let waiting = card(&events);
+        assert_eq!(outcome.recv_timeout(SOON).unwrap(), Outcome::HandBack);
+        match events.recv_timeout(SOON).unwrap() {
+            Event::Closed(id) => assert_eq!(id, waiting.request.id),
+            other => panic!("expected the card to close, got {other:?}"),
+        }
+        assert!(allow(&desk, &waiting).is_err());
     }
-    assert!(allow(&desk, &waiting).is_err());
 }
 
 #[test]

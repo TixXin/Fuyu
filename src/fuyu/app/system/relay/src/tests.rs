@@ -190,8 +190,11 @@ fn a_request_nobody_takes_goes_back() {
     let home = Home::new();
     let (relay, _heard) = home.open(Duration::from_millis(200));
     listen(&relay, "claudeCode");
-    let sent = send(&home.0, &request("approval", "codex", true, "{}"));
-    assert_eq!(sent.join().unwrap(), Outcome::HandBack);
+    for _ in 0..2 {
+        thread::sleep(Duration::from_millis(300));
+        let sent = send(&home.0, &request("approval", "codex", true, "{}"));
+        assert_eq!(sent.join().unwrap(), Outcome::HandBack);
+    }
 }
 
 #[test]

@@ -194,6 +194,10 @@ impl Pending {
         }
     }
 
+    pub fn waiting(&self) -> bool {
+        self.entries.values().any(|entry| matches!(entry.state, State::Waiting { .. }))
+    }
+
     pub fn lapsed(&mut self, now_ms: u64) -> Vec<String> {
         let away = AWAY.as_millis() as u64;
         let mut lapsed = Vec::new();

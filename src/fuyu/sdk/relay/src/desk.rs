@@ -1,7 +1,7 @@
 use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -43,6 +43,7 @@ pub enum Decision {
 pub struct Desk {
     pending: Arc<Mutex<Pending>>,
     closing: Arc<AtomicBool>,
+    arrived: Arc<Condvar>,
 }
 
 impl Desk {
@@ -50,7 +51,7 @@ impl Desk {
     pub fn open(endpoint: &Endpoint, patience: Duration) -> io::Result<(Desk, Receiver<Event>)> {
         let mut listener = os::Listener::bind(endpoint)?;
         let pending = Arc::new(Mutex::new(Pending::new(Some(&endpoint.home), patience)));
-        let desk = Desk { pending, closing: Arc::default() };
+        let desk = Desk { pending, closing: Arc::default(), arrived: Arc::default() };
         let (events, received) = channel();
         let accepting = desk.clone();
         let accept_events = events.clone();
@@ -68,6 +69,7 @@ impl Desk {
         let sweeping = desk.clone();
         thread::Builder::new().name("relay-sweep".to_owned()).spawn(move || {
             loop {
+                sweeping.until_something_waits();
                 thread::sleep(LOOK);
                 let lapsed = sweeping.lock().lapsed(now_ms());
                 for id in lapsed {
@@ -104,6 +106,13 @@ impl Desk {
         self.pending.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn until_something_waits(&self) {
+        let mut pending = self.lock();
+        while !pending.waiting() {
+            pending = self.arrived.wait(pending).unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+
     fn serve(&self, mut stream: Stream, events: &Sender<Event>) {
         let Ok(request) = stream.within(SEND_WITHIN, frame::read_request) else { return };
         if request.version != VERSION || (request.wait && self.closing.load(Ordering::SeqCst)) {
@@ -121,6 +130,7 @@ impl Desk {
         let arrival = self.lock().arrive(&request, now_ms());
         match arrival {
             Arrival::New(card) => {
+                self.arrived.notify_all();
                 if events.send(Event::Card(card)).is_err() {
                     return;
                 }

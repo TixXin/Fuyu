@@ -118,6 +118,11 @@ impl State {
         self.held.remove(id)
     }
 
+    pub fn unclaimed_due(&self, grace: Duration) -> Option<Instant> {
+        let waiting = self.held.values().filter(|held| held.owner.is_none());
+        waiting.map(|held| held.since + grace).min()
+    }
+
     pub fn unclaimed(&mut self, now: Instant, grace: Duration) -> Vec<Asked> {
         let gone: Vec<String> = self
             .held
