@@ -1,13 +1,11 @@
-use std::{collections::HashMap, rc::Rc, time::Duration};
+use std::{collections::HashMap, rc::Rc};
 
-use app_kit::{Draw, table::{Cell, Column, Key, Line, Side, Sort, Table, TableEvent, TableSpec, Width}};
+use app_kit::{Draw, Theme, table::{Cell, Column, Key, Line, Side, Sort, Table, TableEvent, TableSpec, Width}};
 use fuyu_view as view;
 use gpui::{AppContext, Context, Entity, SharedString, Subscription, Task};
 use serde_json::json;
 
 use crate::{at::At, convert, draw, page::Page, walk::{Found, pop, walk}};
-
-const SETTLED: Duration = Duration::from_millis(300);
 
 pub(crate) struct TableKept {
     pub entity: Entity<Table>,
@@ -170,8 +168,9 @@ impl Page {
                 }
                 let resized = view::Resized { column: column.to_string(), wide: *wide };
                 let name = name.to_owned();
+                let settled = Theme::of(cx).motion.typing;
                 let task = cx.spawn(async move |page, cx| {
-                    cx.background_executor().timer(SETTLED).await;
+                    cx.background_executor().timer(settled).await;
                     let _ = page.update(cx, |page, _| {
                         if let Some(kept) = page.kept.tables.get(&name) {
                             At::top(&page.shared).tell(&kept.made.on_width, Some(name.clone()), None, serde_json::to_value(resized).ok());
