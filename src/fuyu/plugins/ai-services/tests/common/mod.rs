@@ -49,18 +49,23 @@ fn wire<C: Contract>(api: Arc<C::Api>) -> (String, Arc<dyn Wire>) {
     (C::NAME.to_owned(), C::serve(api))
 }
 
+fn installed(plugins: &[(&str, bool)]) -> Vec<Plugin> {
+    plugins.iter().map(|(id, on)| Plugin { id: (*id).to_owned(), on: *on, ..Plugin::default() }).collect()
+}
+
 impl World {
     pub fn new(choices: Choices) -> Self {
         Self::holding(choices, &["timer/v1"])
     }
 
     pub fn holding(choices: Choices, held: &[&str]) -> Self {
-        Self::starting(json!({ "choices": choices }), held)
+        Self::starting(json!({ "choices": choices }), held, &[])
     }
 
-    pub fn starting(state: Value, held: &[&str]) -> Self {
+    pub fn starting(state: Value, held: &[&str], plugins: &[(&str, bool)]) -> Self {
         let (net, secrets, blobs) = (Arc::<FakeNet>::default(), Arc::<FakeSecrets>::default(), Arc::<FakeBlob>::default());
         let commands = Arc::<FakeCommands>::default();
+        commands.set_plugins(installed(plugins));
         let all = [
             wire::<CommandsV1>(commands.clone()),
             wire::<NetV1>(net.clone()),
@@ -166,8 +171,7 @@ impl World {
     }
 
     pub fn plugins_changed(&mut self, plugins: &[(&str, bool)]) {
-        let plugins = plugins.iter().map(|(id, on)| Plugin { id: (*id).to_owned(), on: *on, ..Plugin::default() });
-        self.commands.set_plugins(plugins.collect());
+        self.commands.set_plugins(installed(plugins));
         let watch = self.watches["commands/v1 changed"];
         self.send(Inbound::Signal { watch, seq: 0, body: raw(&()).unwrap() });
     }

@@ -344,7 +344,7 @@ fn engine_names_belong_to_whoever_took_them_and_survive_a_restart() {
     assert_eq!(code(&mut world, DICTIONARY, "ecdict"), None);
     assert_eq!(world.published.len(), changes, "the same again is no change");
     let state = world.state.clone().unwrap();
-    let mut world = World::starting(state, &["timer/v1"]);
+    let mut world = World::starting(state, &["timer/v1"], &[(DICTIONARY, true)]);
     assert_eq!(world.call(TRANSLATOR, "engines", &()).unwrap()["engines"][7]["id"], json!("ecdict"));
     assert_eq!(world.call_as("@someone/else", ENGINES, "remove", &Id { id: "ecdict".to_owned() }).unwrap(), json!(false));
     assert_eq!(world.call_as(DICTIONARY, ENGINES, "remove", &Id { id: "ecdict".to_owned() }).unwrap(), json!(true));
@@ -394,6 +394,22 @@ fn engines_leave_with_the_plugin_that_is_turned_off_or_removed() {
     }
     let state = world.state.clone().unwrap();
     assert_eq!((&state["engines"], &state["choices"]["provider"]), (&json!([]), &json!("ecdict")), "the choice stays for when it comes back");
+}
+
+#[test]
+fn engines_of_plugins_that_left_while_this_one_slept_are_gone_at_the_start() {
+    let mut world = working(using("ecdict", ""));
+    world.call_as("@someone/two", ENGINES, "put", &second()).unwrap();
+    let state = world.state.clone().unwrap();
+    let start = |held: &[&str], plugins: &[(&str, bool)]| listed(&mut World::starting(state.clone(), held, plugins));
+    assert_eq!(start(&["timer/v1"], &[(DICTIONARY, true), ("@someone/two", true)]), ["ecdict", "second"]);
+    assert_eq!(start(&["timer/v1"], &[(DICTIONARY, true), ("@someone/two", false)]), ["ecdict"]);
+    assert_eq!(start(&["timer/v1"], &[("@someone/two", true)]), ["second"]);
+
+    let mut world = World::starting(state, &["commands/v1", "timer/v1"], &[]);
+    let asked = world.held("commands/v1");
+    world.fail(asked, "unavailable");
+    assert_eq!(listed(&mut world), ["ecdict", "second"], "nobody could say");
 }
 
 #[test]

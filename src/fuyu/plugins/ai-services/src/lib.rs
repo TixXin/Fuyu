@@ -133,6 +133,9 @@ impl Plugin for AiServices {
         cx.provide::<TranslatorEnginesV1>(Arc::new(desk.clone()));
         self.desk = Some(desk);
         cx.watch(CommandsV1::changed(), (), |()| Act::PluginsChanged);
+        if !self.engines.is_empty() {
+            self.ask_for_plugins(cx);
+        }
     }
 
     fn visible(&mut self, surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
