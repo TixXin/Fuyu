@@ -148,3 +148,49 @@ fn a_button_that_makes_you_wait_waits_again_on_the_next_banner(cx: &mut TestAppC
         assert_eq!(presses(&mut bench), 1);
     }
 }
+
+fn asking(id: &str) -> Notice {
+    let mut asking = notice("a", id);
+    asking.banner.lane = Lane::NeedsYou;
+    asking.banner.has_view = true;
+    asking
+}
+
+#[gpui::test]
+fn a_long_card_scrolls_and_counts_as_read_at_its_end(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.ask(|island, window, cx| island.notify_user(asking("long"), window, cx));
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Card);
+    assert!(bench.shows("go long") && bench.shows("往下还有"));
+    assert_eq!(bench.host.read.take(), []);
+    bench.wheel(BAR + gpui::point(gpui::px(0.0), gpui::px(80.0)), -200.0);
+    bench.wait(100);
+    assert_eq!(bench.host.read.take(), []);
+    let mut pages = 0;
+    while bench.ask(|island, _, cx| island.page_card(cx)) {
+        bench.wait(100);
+        pages += 1;
+        assert!(pages < 9);
+    }
+    assert!(pages > 1);
+    assert_eq!(bench.host.read.take(), [("long".to_owned(), true)]);
+    assert!(!bench.shows("往下还有"));
+}
+
+#[gpui::test]
+fn a_short_card_is_read_as_soon_as_it_is_drawn_and_each_card_is_read_anew(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.ask(|island, window, cx| {
+        island.notify_user(asking("short"), window, cx);
+        island.notify_user(asking("long"), window, cx);
+    });
+    bench.wait(1_000);
+    assert_eq!(bench.host.read.take(), [("short".to_owned(), true)]);
+    assert!(!bench.ask(|island, _, cx| island.page_card(cx)));
+    bench.press("go short");
+    bench.wait(1_000);
+    assert!(bench.shows("go long"));
+    assert_eq!(bench.host.read.take(), []);
+    assert!(bench.ask(|island, _, cx| island.page_card(cx)));
+}

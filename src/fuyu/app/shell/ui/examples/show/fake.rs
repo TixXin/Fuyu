@@ -1,8 +1,12 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use app_kit::{
     Amount, Lang, Size, Tone,
     button::{Button, ButtonStyle},
+    code::Code,
     icon::IconSource,
     list::{List, ListSpec, Row},
     progress::{Progress, ProgressStyle},
@@ -32,6 +36,7 @@ pub struct Fake {
     pub now: u64,
     pub issues: Entity<List>,
     pub heard: RefCell<Vec<Deed>>,
+    pub read: Cell<bool>,
 }
 
 impl Fake {
@@ -62,6 +67,7 @@ impl Fake {
             now,
             issues,
             heard: RefCell::default(),
+            read: Cell::default(),
         })
     }
 
@@ -277,6 +283,53 @@ impl Fake {
         }
     }
 
+    pub fn request(&self, id: &str) -> Notice {
+        Notice {
+            banner: Banner {
+                plugin: "agent".to_owned(),
+                id: id.to_owned(),
+                lane: Lane::NeedsYou,
+                cause: Cause::NeedsAnswer,
+                title: self
+                    .say("Claude Code 想运行命令", "Claude Code wants to run a command")
+                    .to_owned(),
+                body: "E:/Projects/fuyu".to_owned(),
+                has_view: true,
+                ..Banner::default()
+            },
+            icon: Some(IconSource::Name("terminal".into())),
+            tone: Tone::Warn,
+        }
+    }
+
+    fn approval(&self, id: &str) -> AnyElement {
+        let lines = if id == "long" { 40 } else { 3 };
+        let command: Vec<_> = (1..=lines)
+            .map(|line| format!("echo {line} && pnpm test:regression page-{line}"))
+            .collect();
+        let unread = !self.read.get();
+        let buttons = div()
+            .flex()
+            .flex_wrap()
+            .gap_2()
+            .child(
+                Button::new("allow", self.say("允许", "Allow"))
+                    .style(ButtonStyle::Primary)
+                    .shortcut("Ctrl+Alt+Y")
+                    .disabled(unread),
+            )
+            .child(Button::new("deny", self.say("拒绝", "Deny")).shortcut("Ctrl+Alt+N"))
+            .child(Button::new("back", self.say("回终端处理", "Answer in the terminal")));
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(Code::new("command", command.join("\n")).language("sh"))
+            .child(buttons)
+            .into_any_element()
+    }
+
     pub fn caps_banner(&self) -> Notice {
         Notice {
             banner: Banner {
@@ -322,8 +375,15 @@ impl Host for Fake {
         }
     }
 
-    fn banner(&self, _: &str, _: &str, _: &mut Window, _: &mut App) -> AnyElement {
+    fn banner(&self, plugin: &str, id: &str, _: &mut Window, _: &mut App) -> AnyElement {
+        if plugin == "agent" {
+            return self.approval(id);
+        }
         Progress::new("level", self.say("音量", "Volume"), Amount::Value(0.62)).into_any_element()
+    }
+
+    fn banner_read(&self, _: &str, _: &str, read: bool, _: &mut App) {
+        self.read.set(read);
     }
 
     fn told(&self, deed: Deed, _: &mut App) {

@@ -1,7 +1,7 @@
 use app_shell_core::{
     arbiter::{banner::USUAL_MS, lane::Lane},
     open::session::OpenedBy,
-    settings::{IslandSettings, TuckSettings, Touched},
+    settings::{IslandSettings, Touched, TuckSettings},
 };
 use app_shell_native::Fullscreen;
 use gpui::{Pixels, Point, TestAppContext, point, px};
@@ -132,7 +132,9 @@ fn with_messages_off_only_what_needs_an_answer_comes_out(cx: &mut TestAppContext
 #[gpui::test]
 fn full_screen_on_its_screen_takes_it_away_whole_and_brings_it_back(cx: &mut TestAppContext) {
     let mut settings = IslandSettings::default();
-    settings.scenes.choose(app_shell_core::open::scenes::When::Scenes);
+    settings
+        .scenes
+        .choose(app_shell_core::open::scenes::When::Scenes);
     let mut bench = bench_with(cx, settings);
     bench.ask(|island, window, cx| island.unfold(OpenedBy::Click, window, cx));
     bench.wait(1_000);
@@ -175,7 +177,9 @@ fn it_goes_away_when_left_alone_unless_a_plugin_has_something_going_on(cx: &mut 
     assert_eq!(bench.face(), Face::Strip);
     bench.ask(|island, window, cx| {
         island.bring_out(window, cx);
-        island.stay_out("a", None, window, cx).expect("the first ask is granted");
+        island
+            .stay_out("a", None, window, cx)
+            .expect("the first ask is granted");
     });
     bench.wait(8_000);
     assert_eq!(bench.face(), Face::Bar);

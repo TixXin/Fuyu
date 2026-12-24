@@ -14,7 +14,7 @@ mod words;
 
 pub use covers::{CoverScreen, Covers, CoversEvent};
 pub use host::{Deed, Host, Notice, PageEntry, Standing, TrailEntry};
-pub use island::{Face, Island, Room};
+pub use island::{Face, Island, Room, Taker};
 pub use popup::{Popup, PopupDeed, PopupHost, PopupSpec};
 pub use window::{OpenIsland, open};
 pub use words::Word;

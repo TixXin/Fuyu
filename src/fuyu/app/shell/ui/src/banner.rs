@@ -7,8 +7,8 @@ use app_kit::{
     unit,
 };
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, Role,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 
 use crate::{
@@ -25,9 +25,61 @@ pub struct Card<'a> {
     pub more: usize,
     pub width: f32,
     pub inside_panel: bool,
+    pub tallest: f32,
+    pub scroll: &'a ScrollHandle,
+    pub has_more: bool,
 }
 
 impl Card<'_> {
+    fn reading(
+        &self,
+        body: Option<Div>,
+        view: Option<AnyElement>,
+        theme: &Theme,
+        cx: &mut Context<Island>,
+    ) -> Div {
+        let banner = &self.notice.banner;
+        let text = SharedString::from(format!("text {} {}", banner.plugin, banner.id));
+        let more = self.has_more.then(|| {
+            let island = cx.entity().downgrade();
+            let down = Button::new("more-below", Word::MoreBelow.text(theme.lang))
+                .icon("chevron-down")
+                .size(Size::S)
+                .on_press(move |_, cx| {
+                    drop(island.update(cx, |island, cx| island.page_card(cx)));
+                });
+            div()
+                .absolute()
+                .bottom_0()
+                .w_full()
+                .flex()
+                .justify_center()
+                .child(
+                    div()
+                        .rounded(theme.radius(Radius::Medium))
+                        .bg(theme.colors.base)
+                        .child(down),
+                )
+        });
+        div()
+            .relative()
+            .w_full()
+            .child(
+                div()
+                    .id(text)
+                    .w_full()
+                    .max_h(px(self.tallest))
+                    .overflow_y_scroll()
+                    .track_scroll(self.scroll)
+                    .flex()
+                    .flex_col()
+                    .gap(unit(2.0))
+                    .children(body)
+                    .children(view.map(|view| div().w_full().flex_none().mt(unit(6.0)).child(view))),
+            )
+            .children(more)
+    }
+
     pub fn draw(
         &self,
         host: &dyn Host,
@@ -92,12 +144,15 @@ impl Card<'_> {
         let body = (!banner.body.is_empty()).then(|| {
             div()
                 .w_full()
+                .flex_none()
                 .text_size(theme.text_size(Size::S))
                 .line_height(theme.line_height(Size::S))
                 .text_color(theme.colors.dim)
                 .line_clamp(3)
                 .child(banner.body.clone())
         });
+        let has_text = body.is_some() || view.is_some();
+        let reading = self.reading(body, view, theme, cx);
         let more = (self.more > 0).then(|| {
             div()
                 .flex_none()
@@ -111,6 +166,7 @@ impl Card<'_> {
                 .w_full()
                 .mt(unit(6.0))
                 .flex()
+                .flex_wrap()
                 .items_center()
                 .gap(theme.space(Size::M))
                 .children(buttons)
@@ -133,7 +189,7 @@ impl Card<'_> {
                 .bg(theme.wash(paint))
                 .child(Icon::new(icon).size(Size::M).paint(paint))
         });
-        let one_line = body.is_none() && view.is_none() && foot.is_none();
+        let one_line = !has_text && foot.is_none();
         lettered(theme)
             .id("banner")
             .role(if banner.stays() {
@@ -170,8 +226,7 @@ impl Card<'_> {
                     .flex_col()
                     .gap(unit(2.0))
                     .child(title)
-                    .children(body)
-                    .children(view.map(|view| div().w_full().mt(unit(6.0)).child(view)))
+                    .when(has_text, |made| made.child(reading))
                     .children(foot),
             )
             .child(close)

@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use app_kit::{Amount, Tone, icon::IconSource, time_text::Clock};
 use app_shell_core::{
     arbiter::{
@@ -93,4 +95,8 @@ pub trait Host {
     fn banner(&self, plugin: &str, id: &str, window: &mut Window, cx: &mut App) -> AnyElement;
 
     fn told(&self, deed: Deed, cx: &mut App);
+
+    fn banner_read(&self, _plugin: &str, _id: &str, _read: bool, _cx: &mut App) {}
+
+    fn files_dropped(&self, _page: Option<SharedString>, _paths: Vec<PathBuf>, _cx: &mut App) {}
 }

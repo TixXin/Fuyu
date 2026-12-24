@@ -1,5 +1,5 @@
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     rc::Rc,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -11,10 +11,11 @@ use app_shell_core::{
     place::TuckStyle,
     settings::IslandSettings,
 };
-use app_shell_ui::{Island, Room};
+use app_shell_ui::{Island, Room, Taker};
 use gpui::{
-    AppContext, AsyncApp, Bounds, Context, MouseMoveEvent, PlatformInput, QuitMode, Window,
-    WindowBounds, WindowHandle, WindowOptions, point, px, size,
+    AnyWindowHandle, App, AppContext, AsyncApp, Bounds, Context, ExternalPaths, FileDropEvent,
+    MouseMoveEvent, PlatformInput, QuitMode, Window, WindowBounds, WindowHandle, WindowOptions,
+    point, px, size,
 };
 
 use crate::{Done, fake::Fake};
@@ -58,11 +59,34 @@ const STATES: &[(&str, Set)] = &[
         island.notify_user(fake.reminder("2"), window, cx);
         island.notify_user(fake.question("3"), window, cx);
     }),
+    ("approval", |island, fake, window, cx| {
+        island.notify_user(fake.request("short"), window, cx);
+        island.notify_user(fake.request("next"), window, cx);
+    }),
+    ("approval-long", |island, fake, window, cx| {
+        island.notify_user(fake.request("long"), window, cx);
+    }),
+    ("approval-read", |island, fake, window, cx| {
+        island.notify_user(fake.request("long"), window, cx);
+    }),
+    ("panel-approval", |island, fake, window, cx| {
+        island.notify_user(fake.request("long"), window, cx);
+        island.open_at(Some("levels/main"), OpenedBy::Click, window, cx);
+    }),
     ("panel", |island, _, window, cx| {
         island.unfold(OpenedBy::Click, window, cx)
     }),
     ("panel-pointed", |island, _, window, cx| {
         island.unfold(OpenedBy::Click, window, cx)
+    }),
+    ("panel-files", |island, _, window, cx| {
+        island.set_file_taker(
+            Some(Taker {
+                page: Some("issues/main".into()),
+            }),
+            window,
+            cx,
+        )
     }),
     ("panel-turned", |island, _, window, cx| {
         island.unfold(OpenedBy::Click, window, cx);
@@ -147,6 +171,18 @@ pub fn draw(island: &WindowHandle<Island>, cx: &mut gpui::App) -> Done<()> {
     Ok(())
 }
 
+fn drag_files(island: &WindowHandle<Island>, cx: &mut App) -> Done<()> {
+    let entered = FileDropEvent::Entered {
+        position: point(px(450.0), px(20.0)),
+        paths: ExternalPaths([PathBuf::from("notes.txt")].into_iter().collect()),
+    };
+    AnyWindowHandle::from(*island).update(cx, |_, window, cx| {
+        window.dispatch_event(PlatformInput::FileDrop(entered), cx);
+        window.draw(cx).clear(cx);
+    })?;
+    Ok(())
+}
+
 pub async fn all(folder: &Path, cx: &mut AsyncApp) -> Done<()> {
     std::fs::create_dir_all(folder)?;
     cx.update(|cx| {
@@ -187,6 +223,16 @@ pub async fn all(folder: &Path, cx: &mut AsyncApp) -> Done<()> {
                     draw(&island, cx)?;
                     if *state == "panel-pointed" {
                         point_at(&island, cx)?;
+                    }
+                    if *state == "approval-read" {
+                        island.update(cx, |island, _, cx| {
+                            for _ in 0..12 {
+                                island.page_card(cx);
+                            }
+                        })?;
+                    }
+                    if *state == "panel-files" {
+                        drag_files(&island, cx)?;
                     }
                     Done::Ok(())
                 })?;

@@ -31,6 +31,7 @@ words! {
     Pin: "固定在桌面上", "Keep open";
     Unpin: "取消固定", "Stop keeping open";
     Dismiss: "知道了", "Dismiss";
+    MoreBelow: "往下还有", "More below";
     Starting: "加载中", "Loading";
     Stuck: "没反应", "Not responding";
     StuckHint: "这个插件停下了，重试会重新启动它", "This plugin has stopped. Retry starts it again.";

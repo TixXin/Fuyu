@@ -102,7 +102,7 @@ impl Island {
         }
     }
 
-    fn tuck_by(
+    pub(super) fn tuck_by(
         &mut self,
         by: TuckedBy,
         back_after: Option<f64>,
@@ -123,9 +123,8 @@ impl Island {
 
     pub(super) fn tuck_tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let at = now(cx);
-        let busy = self.away.pressing
-            || self.keyboard.holds()
-            || self.desk.banners().shown().is_some();
+        let busy =
+            self.away.pressing || self.keyboard.holds() || self.desk.banners().shown().is_some();
         let step = self.away.tuck.tick(self.reach(), busy, at);
         if step == Some(TuckMove::Open) {
             if self.session.open(OpenedBy::Hover) {

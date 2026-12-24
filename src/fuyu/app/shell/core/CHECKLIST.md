@@ -2,8 +2,8 @@
 
 对照的是旧版仓库 `E:/Projects/fuyu`。一共 **966** 条旧用例：网页侧 754 条（110 个文件），Rust 侧 212 条（36 个文件）。
 
-- 搬了 **450** 条，其中 1 条只搬了一部分，28 条是第二遍补上的，43 条是 M2 搬上的
-- 不搬或还没搬 **511** 条，包括别的里程碑、别的包、有意改掉的和新版不适用的
+- 搬了 **451** 条，其中 1 条只搬了一部分，28 条是第二遍补上的，44 条是 M2 搬上的
+- 不搬或还没搬 **510** 条，包括别的里程碑、别的包、有意改掉的和新版不适用的
 - 漏了 **5** 条，都归 `shell/native`
 - 没写目录的 `*.test.mjs` 都在旧版 `tests/unit/island/`，`*.rs` 都在旧版 `src/desktop/tauri/src/island/`
 - 数字由脚本数出来，每条旧用例只算一次；Rust 测试名都核对过存在，有两条在 `app/fuyu`。`shell/core` 和 `shell/ui` 的测试都跑过
@@ -664,11 +664,17 @@
 - `packages/plugin-base/test/island-surface-followup.test.mjs` 第 3–7 条、`packages/plugin-base/test/island-surface-review-fixes.test.mjs` 第 1 条 → `arbiter::tests::hold`
 - 有意改：不占打断的次数；用户给插件开了「有事时别收」就不限时（shell-framework.md 第三节）
 
+### 拖文件进岛
+
+- `drag_passthrough.rs` 第 1 条 → `shell/ui::tests::files::files_do_nothing_while_nobody_takes_them`；第 2 条（从岛里往外拖不穿透）不用搬：新版只在系统报「有文件拖进来」时才让开，不靠鼠标按下的位置猜
+- `tests/unit/plugin/island-drop-gateway.test.mjs` 不在这份对照的 966 条里；「拖进来开页、离开还原、放下交出去、几家都要时先不开页」→ `shell/ui::tests::files`
+
 ### 仍不搬
 
 - `game-mode-apps.test.mjs` 第 6 条：两份名单在新版是两个字段；第 9 条：旧存档的写法；第 19、20 条：归待办插件
 - `tuck-mode.test.mjs` 第 1、7 条，`tuck-lip.test.mjs` 第 5 条：旧设置迁移和坏数据，归 `app/migrate`
 - `island-automation.test.mjs` 第 1、2 条：待办轮换，归待办插件
+- `edge_hover_tests.rs` 10 条不在这份对照里：讲的是岛离屏幕边有一道缝时的悬停。新版的岛现在只贴顶，窗口不动只动形状，没有缝；做「不贴边」的岛时要照它的规则写
 - `tuck-hold.test.mjs` 5 条：按功能名写死的四个开关，有意取消，改成插件自己说
 
 ## M1 不搬的
@@ -738,7 +744,6 @@
 | `window-services-layers.test.mjs` | 2 | 网页的服务代理 | 不适用 |
 | `window-services-map.test.mjs` | 2 | 网页的按需加载 | 不适用 |
 | `drag_follow_macos.rs` | 1 | Mac 上拖动 | M2，`shell/native` |
-| `drag_passthrough.rs` | 2 | 拖文件时的穿透 | M2 |
 | `expand_shortcut.rs` | 1 | 快捷键展开时的键盘焦点 | `shell/native` 和 `shell/ui`，M2 焦点其余部分 |
 | `follow_point_macos.rs` | 2 | 多屏时跟随指针 | M2，`shell/native` |
 | `glass_capture.rs` | 7 | 毛玻璃 | 界面 |

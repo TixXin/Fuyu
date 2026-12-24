@@ -1,12 +1,13 @@
 mod banner;
 mod covers;
+mod files;
 mod open;
 mod pages;
 mod popup;
 mod stage;
 mod tuck;
 
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
 use app_kit::{
     Spec, Theme, Tone,
@@ -25,8 +26,7 @@ use app_shell_core::{
 };
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, Modifiers,
-    ParentElement, Pixels, Point, Role, ScrollDelta, ScrollEvent, StatefulInteractiveElement,
-    Styled, TestAppContext, VisualTestContext, Window, accesskit, div, point, px, size,
+    ParentElement, Pixels, Point, Role, ScrollDelta, ScrollEvent, SharedString, StatefulInteractiveElement, Styled, TestAppContext, VisualTestContext, Window, accesskit, div, point, px, size,
 };
 
 use crate::{Deed, Face, Host, Island, Notice, PageEntry, Room, Standing, TrailEntry};
@@ -41,6 +41,8 @@ pub const AWAY: Point<Pixels> = point(px(20.0), px(680.0));
 #[derive(Default)]
 pub struct Told {
     deeds: RefCell<Vec<Deed>>,
+    pub read: RefCell<Vec<(String, bool)>>,
+    pub files: RefCell<Vec<(Option<SharedString>, Vec<PathBuf>)>>,
     search: RefCell<Option<Entity<Input>>>,
 }
 
@@ -72,11 +74,21 @@ impl Host for Told {
     }
 
     fn banner(&self, plugin: &str, id: &str, _: &mut Window, _: &mut App) -> AnyElement {
-        words(format!("view {plugin} {id}"))
+        let view = words(format!("view {plugin} {id}"));
+        let height = if id == "long" { 1_500.0 } else { 40.0 };
+        div().h(px(height)).child(view).into_any_element()
     }
 
     fn told(&self, deed: Deed, _: &mut App) {
         self.deeds.borrow_mut().push(deed);
+    }
+
+    fn banner_read(&self, _: &str, id: &str, read: bool, _: &mut App) {
+        self.read.borrow_mut().push((id.to_owned(), read));
+    }
+
+    fn files_dropped(&self, page: Option<SharedString>, paths: Vec<PathBuf>, _: &mut App) {
+        self.files.borrow_mut().push((page, paths));
     }
 }
 

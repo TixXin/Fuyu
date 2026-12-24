@@ -1,6 +1,6 @@
 use std::{rc::Rc, time::Duration};
 
-use app_shell_core::{arbiter::desk::Desk, place::MonitorFollow, settings::IslandSettings};
+use app_shell_core::{arbiter::desk::Desk, open::scenes::Front, place::MonitorFollow, settings::IslandSettings};
 use app_shell_native::{
     Kind, Panel, Pixels as Area, Point as Spot, Screen, Signals, Told, screens,
 };
@@ -136,7 +136,18 @@ impl Island {
 
     pub fn look_above(&mut self, at: Duration, window: &mut Window, cx: &mut Context<Self>) {
         self.hold_top(at);
-        self.look_around(None, window, cx);
+        let app = self
+            .seat()
+            .filter(|_| self.watches_front())
+            .and_then(|seat| seat.panel.front_app(self.front_app.clone()));
+        let front = app.clone().map(|app| Front {
+            process: app.process,
+            here: app.here,
+            maximized: app.maximized,
+            browser: app.browser,
+        });
+        self.front_app = app;
+        self.look_around(front.as_ref(), window, cx);
     }
 
     pub fn pressed(&mut self, at: Spot, window: &mut Window, cx: &mut Context<Self>) {

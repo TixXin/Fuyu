@@ -1,12 +1,12 @@
 use app_kit::stage;
 use app_shell_core::{motion::shape::Frame, pages::layout::Step};
 use gpui::{
-    AnyElement, AvailableSpace, Context, InteractiveElement, IntoElement, MouseMoveEvent,
-    ParentElement, Render, Role, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px, size,
+    AnyElement, AvailableSpace, Context, DragMoveEvent, ExternalPaths, InteractiveElement,
+    IntoElement, MouseMoveEvent, ParentElement, Render, Role, StatefulInteractiveElement, Styled,
+    Window, div, prelude::FluentBuilder, px, size,
 };
 
-use super::{Face, Island, now};
+use super::{Face, Island, files::ring, now};
 use crate::{
     banner::{Card, WIDTH},
     bar::{bar, measured_plan},
@@ -15,6 +15,9 @@ use crate::{
     panel::{Panel, SIDE},
     words::Word,
 };
+
+const CARD_SHARE: f64 = 0.6;
+const CARD_SHARE_IN_PANEL: f64 = 0.45;
 
 impl Island {
     fn notice(&self) -> Option<Notice> {
@@ -42,6 +45,9 @@ impl Island {
             more: self.desk.banners().more(),
             width,
             inside_panel: false,
+            tallest: (self.room.height * CARD_SHARE) as f32,
+            scroll: &self.shown.scroll,
+            has_more: self.shown.has_more,
         };
         card.draw(self.host.as_ref(), &theme, window, cx)
     }
@@ -63,6 +69,9 @@ impl Island {
                 more: self.desk.banners().more(),
                 width: size.width as f32 - 2.0 * SIDE,
                 inside_panel: true,
+                tallest: (size.height * CARD_SHARE_IN_PANEL) as f32,
+                scroll: &self.shown.scroll,
+                has_more: self.shown.has_more,
             }),
             shows_fold: self.collapse_rules().shows_button(),
             beside: self.beside(),
@@ -127,9 +136,15 @@ impl Island {
     }
 }
 
+fn spot(event: &MouseMoveEvent) -> (f64, f64) {
+    let at = event.position;
+    (f64::from(f32::from(at.x)), f64::from(f32::from(at.y)))
+}
+
 impl Render for Island {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.watch_window_edge(window, cx);
+        self.turn_to_card(window, cx);
         let theme = Self::theme(cx);
         let (frame, notice) = self.frame(window, cx);
         let stage_width = f32::from(window.viewport_size().width);
@@ -180,7 +195,17 @@ impl Render for Island {
                     .on_click(cx.listener(|island, _, window, cx| island.bar_clicked(window, cx)))
             })
             .children(expanded)
-            .children(collapsed);
+            .children(collapsed)
+            .when(self.files.is_over(), |made| {
+                made.child(ring(
+                    &theme,
+                    (shape.width, shape.height),
+                    shape.bottom_radius,
+                ))
+            })
+            .on_drop(cx.listener(|island, paths: &ExternalPaths, window, cx| {
+                island.files_dropped(paths, window, cx)
+            }));
         let color = theme.colors.base;
         let inside = div()
             .size_full()
@@ -197,10 +222,16 @@ impl Render for Island {
                 cx.listener(|island, _, window, cx| island.pressing(false, window, cx)),
             )
             .on_key_down(cx.listener(Self::key_down))
+            .on_drag_move(cx.listener(
+                |island, moved: &DragMoveEvent<ExternalPaths>, window, cx| {
+                    island.files_moved(spot(&moved.event), window, cx);
+                },
+            ))
+            .on_file_drop_exit(cx.listener(|island, _, window, cx| island.files_left(window, cx)))
             .on_mouse_move(cx.listener(|island, event: &MouseMoveEvent, window, cx| {
-                let at = event.position;
-                let spot = (f64::from(f32::from(at.x)), f64::from(f32::from(at.y)));
-                island.pointer_moved(Some(spot), window, cx);
+                if !island.files.take_seen() {
+                    island.pointer_moved(Some(spot(event)), window, cx);
+                }
             }))
             .child(stage(theme, inside))
     }

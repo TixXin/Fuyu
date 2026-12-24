@@ -4,6 +4,7 @@ mod collapse;
 mod focus;
 mod heading;
 mod linger;
+mod reading;
 mod scenes;
 mod session;
 mod tuck;

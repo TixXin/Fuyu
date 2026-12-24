@@ -1,7 +1,11 @@
 mod away;
 mod events;
+mod files;
 mod input;
 mod look;
+mod reading;
+
+pub use files::Taker;
 
 use std::rc::Rc;
 
@@ -29,7 +33,7 @@ use app_shell_core::{
     place::MonitorFollow,
     settings::IslandSettings,
 };
-use app_shell_native::{Fullscreen, Outline, Panel, Signals};
+use app_shell_native::{FrontApp, Fullscreen, Outline, Panel, Signals};
 use gpui::{App, Context, ScrollHandle, SharedString, Task, Window};
 
 use crate::{
@@ -88,11 +92,14 @@ pub struct Island {
     keyboard: Keyboard,
     pub(crate) fullscreen: Fullscreen,
     pub(crate) follow: Follow,
+    pub(crate) front_app: Option<FrontApp>,
     dwells_since: Option<f64>,
     wake: Option<Task<()>>,
     turned: bool,
     pulse: Option<Pulse>,
     away: away::Away,
+    files: files::Files,
+    shown: reading::Shown,
     pub(crate) scroll: ScrollHandle,
 }
 
@@ -137,11 +144,14 @@ impl Island {
             keyboard: Keyboard::default(),
             fullscreen: Fullscreen::default(),
             follow: Follow::default(),
+            front_app: None,
             dwells_since: None,
             wake: None,
             turned: false,
             pulse: None,
             away: away::Away::default(),
+            files: files::Files::default(),
+            shown: reading::Shown::default(),
             scroll: ScrollHandle::new(),
         }
     }
@@ -426,10 +436,10 @@ impl Island {
         }
         self.cut = Some(outline);
         let through = self.lets_through();
+        if through != self.away.passed && !self.files.stands_aside() {
+            self.pass_clicks(through);
+        }
         if let Some(seat) = &self.seat {
-            if through != self.away.passed {
-                seat.panel.soon(move |panel| panel.pass_through(through));
-            }
             seat.panel.soon(move |panel| panel.outline(&[outline]));
         }
         self.away.passed = through;
