@@ -60,7 +60,7 @@
 - [x] 旧的设置项都在清单里，键名不变；`sortBy`、`doneDisplay`、`expandSubtasksByDefault` 改成页上菜单记在插件状态里
 - [ ] `completionSound`（没有可用的提示音能力）
 - [ ] `todoProjects` 是插件自己的数据，不是设置项
-- [ ] `quickAddShortcut`（命令「快速记一件待办」，用户自己配键；主程序还不会打开页面）
+- [ ] `quickAddShortcut`（命令「快速记一件待办」，用户自己配键；主程序自 341065574 起会打开待办页，焦点是否落到输入框没核实）
 - [ ] `noteTemplate`（归 `notes` 插件）
 
 ## 3.5 里还没做的
