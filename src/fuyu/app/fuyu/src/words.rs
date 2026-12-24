@@ -53,5 +53,18 @@ words! {
     NoFolder: "找不到放数据的文件夹，浮屿打不开。", "Fuyu cannot open because there is no folder for its data.";
     Reopened: "浮屿刚才崩了，已经重新打开", "Fuyu crashed and has reopened";
     Later: "5 分钟后再提醒", "Remind me in 5 minutes";
+    Install: "要装插件「{}」吗？", "Install the plugin “{}”?";
+    Replace: "要换掉已装的「{}」吗？", "Replace the installed “{}”?";
+    Unchecked: "来自文件 {}，没人审过。只装信得过的人给你的。", "From the file {}. Nobody has reviewed it, so only install it if you trust who gave it to you.";
+    InstallIt: "装上", "Install";
+    NotNow: "不装", "Not now";
+    Installed: "「{}」装好了", "“{}” is installed";
+    NotInstalled: "「{}」没装上", "“{}” was not installed";
+    NotAPlugin: "这个文件装不了", "This file cannot be installed";
+    SeeLog: "原因写在日志里。", "The reason is in the log.";
+    Damaged: "它不是插件，或者坏了。", "It is not a plugin, or it is damaged.";
+    TooLarge: "它太大了。", "It is too large.";
+    HasProgram: "里面夹着可以直接运行的程序。", "There is a program inside it.";
+    Unreadable: "文件打不开。", "The file cannot be opened.";
     Safe: "安全模式：插件都停着", "Safe mode: plugins are off";
 }

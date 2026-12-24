@@ -1,5 +1,5 @@
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     fs::File,
     process::{Command, Stdio},
     rc::Rc,
@@ -32,6 +32,7 @@ use crate::{
     chime::Chime,
     engine::{Engine, Setup},
     goodbye::{Ending, Goodbye, ending},
+    offer::{self, Offers, Told},
     places::Places,
     plugins::Bridge,
     revival::Mood,
@@ -53,6 +54,7 @@ pub enum Event {
     Ring(Ring),
     WindowGone,
     Tastes,
+    Offer(Told),
     #[cfg(target_os = "macos")]
     Work(Box<dyn FnOnce() + Send>),
 }
@@ -80,6 +82,8 @@ struct Front {
     restart: Arc<AtomicBool>,
     engine: Running,
     tastes: Tastes,
+    offers: RefCell<Offers>,
+    events: UnboundedSender<Event>,
     _tray: Option<Tray>,
 }
 
@@ -97,9 +101,13 @@ fn open_again() {
     }
 }
 
-fn wanted(asks: &Asks) {
-    if !asks.links.is_empty() || !asks.files.is_empty() {
-        log::info!("asked for {} links and {} files, nobody takes them yet", asks.links.len(), asks.files.len());
+fn wanted(asks: Asks, lang: Lang, engine: &Running, events: &UnboundedSender<Event>) {
+    let (packages, others): (Vec<String>, Vec<String>) = asks.files.into_iter().partition(|file| offer::is_package(file));
+    if !asks.links.is_empty() || !others.is_empty() {
+        log::info!("asked for {} links and {} files, nobody takes them yet", asks.links.len(), others.len());
+    }
+    if !packages.is_empty() {
+        offer::look(packages, lang, Arc::clone(engine), events.clone());
     }
 }
 
@@ -141,18 +149,43 @@ impl Front {
                 }
             }
             Event::Handed(asks) => {
-                wanted(&asks);
-                self.unfold(cx);
+                if asks.files.is_empty() {
+                    self.unfold(cx);
+                }
+                wanted(asks, self.lang, &self.engine, &self.events);
             }
             Event::Ring(ring) => self.ring(ring, cx),
             Event::Tastes => {
                 let settings = self.tastes.island();
                 drop(self.island.update(cx, |island, _, cx| island.set_settings(settings, cx)));
             }
+            Event::Offer(told) => self.offer(told, cx),
             Event::WindowGone => {}
             #[cfg(target_os = "macos")]
             Event::Work(work) => work(),
         }
+    }
+
+    fn offer(&self, told: Told, cx: &mut AsyncApp) {
+        let notice = match told {
+            Told::Read(offer) => {
+                let now = self.engine.get().and_then(|engine| engine.version_of(&offer.id));
+                self.offers.borrow_mut().ask(offer, now.as_deref(), self.lang)
+            }
+            Told::Unread { file, why } => {
+                log::warn!("{file} cannot be installed: {}", why.detail);
+                offer::unread(&file, &why, self.lang)
+            }
+            Told::Pressed { key, action } => {
+                let wanted = self.offers.borrow_mut().answered(&key, &action);
+                if let (Some(offer), Some(engine)) = (wanted, self.engine.get()) {
+                    engine.put_in(offer, self.events.clone());
+                }
+                return;
+            }
+            Told::Installed { title, well } => offer::installed(&title, well, self.lang),
+        };
+        drop(self.island.update(cx, |island, window, cx| log::info!("asked about a package: {:?}", island.notify_user(notice, window, cx))));
     }
 
     fn ring(&self, ring: Ring, cx: &mut AsyncApp) {
@@ -283,7 +316,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         drop(moments.unbounded_send(Event::Moment(moment)));
     });
     let signals = Signals::listen(told.clone()).map_err(|error| format!("system messages: {error}"))?;
-    let asked = OpenIsland { host: Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine) }), settings: tastes.island(), desk: Desk::new(Wishes::default(), []), signals, told };
+    let asked = OpenIsland { host: Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine), events: events.clone() }), settings: tastes.island(), desk: Desk::new(Wishes::default(), []), signals, told };
     let island = app_shell_ui::open(asked, cx).await.map_err(|error| format!("the island window: {error:#}"))?;
     let gone = events.clone();
     cx.update(|cx| {
@@ -303,7 +336,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let tray = cx.update(|_| tray::show(lang, Arc::new(move |told| drop(picks.unbounded_send(Event::Tray(told))))));
     let tray = tray.inspect_err(|error| log::error!("there is no tray icon: {error}")).ok();
     log::info!("the island is up after {} ms", begun.elapsed().as_millis());
-    wanted(&asks);
+    wanted(asks, lang, &engine, &events);
     let front = Front {
         begun,
         island,
@@ -313,6 +346,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         restart,
         engine,
         tastes,
+        offers: RefCell::default(),
+        events,
         _tray: tray,
     };
     cx.spawn(async move |cx| {

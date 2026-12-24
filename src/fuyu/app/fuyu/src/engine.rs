@@ -19,9 +19,19 @@ use app_system_base::timer::{DueSink, Timer};
 use app_system_input::hotkey::{OnShortcut, Shortcuts, Unheld};
 use app_system_input::clipboard::Clipboard;
 use app_system_integration::Shell;
+use futures::channel::mpsc::UnboundedSender;
 use tokio::runtime::{Handle, Runtime};
 
-use crate::{bundled, chime::Chime, places::{self, Places}, plugins::Teller, start::Asks, words::Lang};
+use crate::{
+    app::Event,
+    bundled,
+    chime::Chime,
+    offer::{Offer, Told},
+    places::{self, Places},
+    plugins::Teller,
+    start::Asks,
+    words::Lang,
+};
 
 const WORKERS: usize = 2;
 const APPROVAL: Duration = Duration::from_secs(120);
@@ -233,6 +243,22 @@ impl Engine {
                     }
                 }
             });
+        }
+    }
+
+    pub fn version_of(&self, id: &str) -> Option<String> {
+        self.kernel.plugins().into_iter().find(|plugin| &*plugin.id == id).map(|plugin| plugin.version)
+    }
+
+    pub fn put_in(&self, offer: Offer, events: UnboundedSender<Event>) {
+        let kernel = Arc::clone(&self.kernel);
+        let work = async move {
+            let trouble = kernel.install(offer.folder(), false, Patience::User).await.err();
+            log::info!("{} from a file: {}", offer.id, trouble.as_deref().unwrap_or("installed"));
+            drop(events.unbounded_send(Event::Offer(Told::Installed { title: offer.title.clone(), well: trouble.is_none() })));
+        };
+        if let Some(runtime) = &*self.runtime.lock().unwrap_or_else(PoisonError::into_inner) {
+            runtime.spawn(work);
         }
     }
 

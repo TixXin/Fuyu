@@ -8,6 +8,7 @@ mod dialog;
 mod engine;
 mod goodbye;
 mod journal;
+mod offer;
 mod places;
 mod plugins;
 mod revival;

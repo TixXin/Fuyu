@@ -196,6 +196,7 @@ version = "0.1.0"
 dependencies = [
  "app-kernel",
  "app-kit",
+ "app-market",
  "app-render",
  "app-sandbox",
  "app-shell-core",

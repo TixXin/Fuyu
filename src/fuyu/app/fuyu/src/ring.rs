@@ -14,6 +14,7 @@ use gpui::{AnyElement, App, Pixels, Size, Window};
 use crate::{
     app::{Event, Running},
     chime::Chime,
+    offer::{self, Told},
     words::{Lang, Word},
 };
 
@@ -79,6 +80,7 @@ fn press(timer: &Timer, key: &str, action: &str) {
 pub struct Desktop {
     pub plugins: Rc<dyn Host>,
     pub engine: Running,
+    pub events: UnboundedSender<Event>,
 }
 
 impl Host for Desktop {
@@ -92,6 +94,9 @@ impl Host for Desktop {
 
     fn told(&self, deed: Deed, cx: &mut App) {
         match deed {
+            Deed::BannerPressed { plugin, id, action } if plugin == FUYU && offer::is_key(&id) => {
+                drop(self.events.unbounded_send(Event::Offer(Told::Pressed { key: id, action })));
+            }
             Deed::BannerPressed { plugin, id, action } if plugin == FUYU => {
                 let engine = Arc::clone(&self.engine);
                 let work = async move {
