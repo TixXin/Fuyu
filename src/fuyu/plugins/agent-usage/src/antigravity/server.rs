@@ -14,6 +14,8 @@ const DAEMON_DIRS: [&str; 3] = ["antigravity", "antigravity-ide", "antigravity-c
 const FILE_LIMIT: u64 = 64 * 1024;
 const TIMEOUT_MS: u32 = 2_000;
 
+const MASKED: &str = "***";
+
 pub struct Server {
     pid: u32,
     ports: Vec<u16>,
@@ -75,7 +77,7 @@ pub fn from_args(pid: u32, args: &[String], listening: &[u16]) -> Option<Server>
                 },
             };
             match (name, value) {
-                ("csrf_token", Some(value)) => csrf = Secret::new(value),
+                ("csrf_token", Some(value)) if value != MASKED => csrf = Secret::new(value),
                 (
                     "extension_server_port" | "port" | "https_server_port" | "server_port",
                     Some(value),
