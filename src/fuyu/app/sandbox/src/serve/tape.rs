@@ -58,13 +58,21 @@ impl Host {
     }
 }
 
+fn private(path: &Path) -> Result<File> {
+    let mut options = File::options();
+    options.create(true).write(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)
+}
+
 impl Tape {
     pub fn record(path: &Path, load: &Load) -> Result<Self> {
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder)?;
         }
         let mut tape = Self::Recording {
-            file: File::create(path)?,
+            file: private(path)?,
             length: 0,
         };
         tape.add(LOAD, 0, serde_json::to_vec(load).map_err(Error::other)?);

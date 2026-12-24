@@ -1,5 +1,5 @@
 use std::{
-    fs::{self, File},
+    fs,
     io::{Error, ErrorKind, Result, Write},
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
@@ -35,6 +35,14 @@ fn patiently<T>(mut work: impl FnMut() -> Result<T>) -> Result<T> {
     }
 }
 
+pub fn private() -> fs::OpenOptions {
+    let mut options = fs::OpenOptions::new();
+    options.create(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options
+}
+
 pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
     let folder = path
         .parent()
@@ -44,7 +52,10 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
         .file_name()
         .map(|name| name.to_string_lossy().into_owned());
     let staged = folder.join(format!(".{}.{}", name.unwrap_or_default(), unused_name()));
-    let written = File::create(&staged)
+    let written = private()
+        .write(true)
+        .truncate(true)
+        .open(&staged)
         .and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_all()))
         .and_then(|()| patiently(|| fs::rename(&staged, path)));
     if written.is_err() {

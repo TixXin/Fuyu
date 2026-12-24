@@ -2,6 +2,7 @@ mod board;
 mod caught;
 mod cause;
 mod files;
+pub mod home;
 mod hub;
 mod install;
 mod kernel;

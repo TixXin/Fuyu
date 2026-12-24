@@ -109,10 +109,7 @@ fn append(path: &Path, text: &str) -> io::Result<()> {
     if std::fs::metadata(path).is_ok_and(|meta| meta.len() > LOG_LIMIT) {
         std::fs::rename(path, path.with_extension("old.log"))?;
     }
-    let mut file = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)?;
+    let mut file = files::private().append(true).open(path)?;
     io::Write::write_all(&mut file, text.as_bytes())
 }
 
