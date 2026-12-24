@@ -589,6 +589,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "terminals"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-agents",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-desktop",
+ "fuyu-system-integration",
+ "fuyu-system-machine",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "timer"
 version = "0.1.0"
 dependencies = [
