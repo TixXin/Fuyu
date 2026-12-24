@@ -18,6 +18,7 @@ pnpm heavy -- node src/fuyu/app/packaging/windows/build.mjs
 | 标识 | `com.tixxin.fuyu-next.dev` | `com.tixxin.fuyu` |
 | 主程序 | `fuyu-next.exe` | `fuyu.exe` |
 | 装的时候清旧的 `plugins-v3\` | 不清 | 清 |
+| `.fuyu` | 只进「打开方式」候选，卸载时收回 | 设成默认，沿用旧版的登记名 |
 
 开发版的主程序改名，是因为安装程序按进程名找「正在运行的自己」，同名会碰到装着的浮屿。两种身份的 `bin\fuyu.exe` 都是命令行，`fuyu relay` 用它。
 
@@ -28,5 +29,5 @@ pnpm heavy -- node src/fuyu/app/packaging/windows/build.mjs
 ## 正式发版前还缺
 
 - 新版主程序支持 `--uninstall-cleanup`（卸载时清钩子、凭据和家目录），然后打开 `FUYU_UNINSTALL_CLEANUP`。
-- `.fuyu`、`.fuyuaction` 的打开方式和 `fuyu://` 链接。便携版默认不写注册表。
+- `.fuyuaction` 的打开方式和 `fuyu://` 链接。便携版默认不写注册表。
 - 代码签名、MSI。这两样要用户在场，之前不做。

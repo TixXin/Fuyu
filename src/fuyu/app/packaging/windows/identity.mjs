@@ -17,10 +17,33 @@ export const IDENTITIES = {
   },
 };
 
+const NOTIFY = "  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'";
+
+function candidate(identity) {
+  const prog = `${identity.productName.replaceAll(" ", "")}.Plugin`;
+  const key = `Software\\Classes\\${prog}`;
+  const list = "Software\\Classes\\.fuyu\\OpenWithProgids";
+  return [
+    "!macro NSIS_HOOK_POSTINSTALL",
+    `  WriteRegStr HKCU "${key}" "" "${identity.productName} plugin package"`,
+    `  WriteRegStr HKCU "${key}\\DefaultIcon" "" "$INSTDIR\\${identity.binary}.exe,0"`,
+    `  WriteRegStr HKCU "${key}\\shell\\open\\command" "" '"$INSTDIR\\${identity.binary}.exe" "%1"'`,
+    `  WriteRegStr HKCU "${list}" "${prog}" ""`,
+    NOTIFY,
+    "!macroend",
+    "!macro NSIS_HOOK_PREUNINSTALL",
+    `  DeleteRegValue HKCU "${list}" "${prog}"`,
+    `  DeleteRegKey HKCU "${key}"`,
+    NOTIFY,
+    "!macroend",
+  ];
+}
+
 export function hooks(identity) {
   const lines = [];
   if (identity.shortcut) lines.push(`!define SHORTCUTNAME "${identity.shortcut}"`);
   if (identity.replacesOld) lines.push("!macro NSIS_HOOK_PREINSTALL", '  RMDir /r "$INSTDIR\\plugins-v3"', "!macroend");
+  else lines.push(...candidate(identity));
   return `${lines.join("\r\n")}\r\n`;
 }
 
@@ -36,6 +59,7 @@ export function tauriConfig(identity, version, resources) {
       targets: ["nsis"],
       icon: ["icon.ico"],
       resources,
+      ...(identity.replacesOld ? { fileAssociations: [{ ext: ["fuyu"], name: "Fuyu Plugin Package", description: "Fuyu Plugin Package" }] } : {}),
       windows: {
         webviewInstallMode: { type: "skip" },
         nsis: { template: "installer.nsi", installerHooks: "hooks.nsh", installerIcon: "icon.ico", uninstallerIcon: "icon.ico" },
