@@ -113,25 +113,3 @@ fn a_daemon_file_left_by_a_dead_server_is_ignored() {
         world.urls()
     );
 }
-
-#[test]
-fn a_masked_command_line_token_is_not_sent_anywhere() {
-    let stage = Stage::new()
-        .set("claude", false)
-        .set("codex", false)
-        .file("C:/home/.gemini/x", "");
-    stage.process.add_process(program(
-        9,
-        "language_server.exe",
-        &[
-            "ls.exe",
-            "--app_data_dir",
-            "antigravity",
-            "--csrf_token=***",
-            "--port",
-            "4200",
-        ],
-    ));
-    let world = stage.start();
-    assert!(world.urls().is_empty(), "{:?}", world.urls());
-}

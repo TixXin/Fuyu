@@ -61,7 +61,7 @@ invalidResponse = "无法识别 Anthropic 返回的用量"
 endpointChanged = "接口失效"
 
 [antigravity]
-noCredentials = "Antigravity 未运行，且未找到本机登录凭据"
+noCredentials = "读不到 Antigravity 额度：打开 Antigravity，或用 agy 登录一次就能显示"
 tokenExpired = "Antigravity 登录已过期，打开 Antigravity 或在终端运行一次 agy 后会自动刷新"
 loginRequired = "Antigravity 登录状态已失效，请重新登录"
 forbidden = "当前账号无权读取 Antigravity 配额"

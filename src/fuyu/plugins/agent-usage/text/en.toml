@@ -61,7 +61,7 @@ invalidResponse = "Unrecognized usage answer from Anthropic"
 endpointChanged = "Endpoint unavailable"
 
 [antigravity]
-noCredentials = "Antigravity isn't running and has no saved login token"
+noCredentials = "No Antigravity usage yet: open Antigravity, or sign in once with agy"
 tokenExpired = "Antigravity login expired; open Antigravity or run agy once in a terminal to refresh it"
 loginRequired = "Antigravity login is no longer valid; sign in again"
 forbidden = "This account may not read Antigravity quota"

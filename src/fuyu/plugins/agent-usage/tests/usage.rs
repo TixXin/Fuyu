@@ -357,44 +357,6 @@ fn an_expired_antigravity_login_is_renewed_by_asking_agy_rarely() {
 }
 
 #[test]
-fn a_running_language_server_answers_with_the_plan() {
-    let summary = json!({ "response": { "groups": [{ "buckets": [{ "bucketId": "gemini-5h", "remainingFraction": "0.9" }, { "bucketId": "gemini-weekly", "remainingFraction": 0.8 }] }] } });
-    let status = json!({ "userStatus": { "userTier": { "name": "Ultra" } } });
-    let stage = only_antigravity()
-        .file("C:/home/.gemini/x", "")
-        .answer("RetrieveUserQuotaSummary", 200, &summary.to_string())
-        .answer("GetUserStatus", 200, &status.to_string());
-    stage.process.add_process(program(
-        9,
-        "language_server.exe",
-        &[
-            "ls.exe",
-            "--app_data_dir",
-            "antigravity",
-            "--csrf_token=FAKE",
-            "--port",
-            "4200",
-        ],
-    ));
-    stage.process.set_output(
-        "netstat",
-        printed("  TCP    127.0.0.1:4200     0.0.0.0:0      LISTENING       9\r\n"),
-    );
-    let mut world = stage.start();
-    for words in ["10%", "20%", "Ultra", "来自 Antigravity 本地服务"] {
-        assert!(world.shows(words), "{words}: {:?}", world.texts());
-    }
-    assert!(
-        world
-            .urls()
-            .iter()
-            .all(|url| url.starts_with("http://127.0.0.1:4200/")),
-        "{:?}",
-        world.urls()
-    );
-}
-
-#[test]
 fn an_alert_comes_once_when_a_limit_fills_and_again_when_it_resets() {
     let mut world = only_claude()
         .hud(50.0, 10.0, "2027-01-15T07:59:00Z")
@@ -629,4 +591,30 @@ fn asking_anthropic_directly_keeps_the_chosen_interval() {
     assert_eq!(world.asked().len(), 1);
     world.later(MINUTES);
     assert_eq!(world.asked().len(), 2);
+}
+
+#[test]
+fn a_running_language_server_answers_with_the_plan() {
+    let summary = json!({ "response": { "groups": [{ "buckets": [{ "bucketId": "gemini-5h", "remainingFraction": "0.9" }, { "bucketId": "gemini-weekly", "remainingFraction": 0.8 }] }] } });
+    let status = json!({ "userStatus": { "userTier": { "name": "Ultra" } } });
+    let daemon = json!({ "pid": 9, "httpPort": 4200, "csrfToken": "FAKE" });
+    let stage = only_antigravity()
+        .file("C:/home/.gemini/antigravity/daemon/live.json", daemon.to_string())
+        .answer("RetrieveUserQuotaSummary", 200, &summary.to_string())
+        .answer("GetUserStatus", 200, &status.to_string());
+    stage
+        .process
+        .add_process(program(9, "language_server.exe", &[]));
+    let mut world = stage.start();
+    for words in ["10%", "20%", "Ultra", "来自 Antigravity 本地服务"] {
+        assert!(world.shows(words), "{words}: {:?}", world.texts());
+    }
+    assert!(
+        world
+            .urls()
+            .iter()
+            .all(|url| url.starts_with("http://127.0.0.1:4200/")),
+        "{:?}",
+        world.urls()
+    );
 }
