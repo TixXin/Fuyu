@@ -176,6 +176,8 @@ words! {
     Fewer: "少", "Less";
     Greater: "多", "More";
     NoValue: "没有数", "No value";
+    SoundOn: "有声音", "Sound";
+    SoundOff: "没有声音", "Silent";
     Yesterday: "昨天", "Yesterday";
     Tomorrow: "明天", "Tomorrow";
     AllDay: "全天", "All day";

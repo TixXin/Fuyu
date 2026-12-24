@@ -18,6 +18,8 @@ pub struct Motion {
     pub press_gap: Duration,
     pub hold: Duration,
     pub discard: Duration,
+    pub quiet: Duration,
+    pub frame: Duration,
     pub echo: Duration,
 }
 
@@ -37,6 +39,8 @@ impl Motion {
         press_gap: Duration::from_millis(250),
         hold: Duration::from_millis(350),
         discard: Duration::from_millis(3000),
+        quiet: Duration::from_millis(1000),
+        frame: Duration::from_millis(33),
         echo: Duration::from_millis(100),
     };
 

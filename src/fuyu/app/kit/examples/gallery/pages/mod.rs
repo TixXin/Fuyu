@@ -33,6 +33,7 @@ mod time_text;
 mod timeline;
 mod toast;
 mod toggle;
+mod waveform;
 
 use std::rc::Rc;
 
@@ -107,4 +108,5 @@ pub const ALL: &[Page] = &[
     page("image_viewer", image_viewer::states, &["tab"]),
     page("calendar_month", calendar_month::states, &["tab", "tab", "tab", "right"]),
     page("chart", chart::states, &["tab", "left", "left", "left"]),
+    page("waveform", waveform::states, &[]),
 ];

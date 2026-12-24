@@ -32,6 +32,7 @@ pub mod time_text;
 pub mod timeline;
 pub mod toast;
 pub mod toggle;
+pub mod waveform;
 
 mod assets;
 mod control;
