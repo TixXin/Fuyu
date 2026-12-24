@@ -248,6 +248,8 @@ impl Bar<'_> {
                 .items_center()
                 .justify_center()
                 .rounded_full()
+                .border_1()
+                .border_color(theme.colors.edge)
                 .bg(theme.colors.hover)
                 .text_size(theme.text_size(Size::Xs))
                 .text_color(theme.colors.dim)

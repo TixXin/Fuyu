@@ -109,7 +109,11 @@ impl Panel<'_> {
             }
             None => sign.into_any_element(),
         };
-        let (hover, focus) = (theme.colors.hover, theme.colors.focus);
+        let (hover, focus, over) = (
+            theme.colors.hover,
+            theme.colors.focus,
+            theme.colors.edge_over,
+        );
         let arrow = div()
             .id(id)
             .role(Role::Button)
@@ -135,7 +139,7 @@ impl Panel<'_> {
             .justify_center()
             .rounded(theme.radius(Radius::Medium))
             .cursor_pointer()
-            .hover(move |style| style.opacity(1.0).bg(hover))
+            .hover(move |style| style.opacity(1.0).bg(hover).border_color(over))
             .child(sign)
             .on_click(cx.listener(move |island, _, window, cx| {
                 cx.stop_propagation();

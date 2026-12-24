@@ -54,7 +54,11 @@ fn tab(
     cx: &mut Context<Island>,
 ) -> AnyElement {
     let (key, name) = (page.key.clone(), page.title.clone());
-    let (hover, focus) = (theme.colors.hover, theme.colors.focus);
+    let (hover, focus, over) = (
+        theme.colors.hover,
+        theme.colors.focus,
+        theme.colors.edge_over,
+    );
     let paint = if active { Tone::Accent } else { Tone::Dim };
     let tab = div()
         .id(page.key.clone())
@@ -77,7 +81,9 @@ fn tab(
         .rounded_full()
         .cursor_pointer()
         .child(Icon::new(page.icon.clone()).size(Size::M).paint(paint))
-        .when(!active, |made| made.hover(move |style| style.bg(hover)))
+        .when(!active, |made| {
+            made.hover(move |style| style.bg(hover).border_color(over))
+        })
         .tooltip_show_delay(theme.motion.tooltip)
         .tooltip(move |_, cx| cx.new(|_| Name(name.clone())).into())
         .on_click(cx.listener(move |island, _, window, cx| {
@@ -154,6 +160,8 @@ pub fn tabs(
             .h(unit(HEIGHT))
             .rounded_full()
             .bg(theme.colors.press)
+            .border_1()
+            .border_color(theme.colors.edge_on)
             .debug_selector(|| "pill".to_owned());
         slot(pill)
             .absolute()

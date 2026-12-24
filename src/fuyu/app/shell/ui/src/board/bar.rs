@@ -70,7 +70,7 @@ impl Board {
                 .border_color(gpui::transparent_black())
                 .focus_visible(|style| style.border_color(colors.focus))
                 .cursor_pointer()
-                .hover(|style| style.bg(colors.hover))
+                .hover(|style| style.bg(colors.hover).border_color(colors.edge_over))
                 .child(div().size(px(DOT)).rounded_full().bg(if is_here {
                     colors.text
                 } else {

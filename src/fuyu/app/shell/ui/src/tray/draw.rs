@@ -51,7 +51,11 @@ impl TrayCard {
     ) -> Stateful<Div> {
         let id = id.into();
         let handle = self.walk.handle(&id, cx);
-        let (hover, focus) = (theme.colors.hover, theme.colors.focus);
+        let (hover, focus, over) = (
+            theme.colors.hover,
+            theme.colors.focus,
+            theme.colors.edge_over,
+        );
         div()
             .id(id.clone())
             .role(role)
@@ -65,7 +69,7 @@ impl TrayCard {
             .border_1()
             .border_color(transparent_black())
             .cursor_pointer()
-            .hover(move |style| style.bg(hover))
+            .hover(move |style| style.bg(hover).border_color(over))
             .focus_visible(move |style| style.border_color(focus))
             .child(self.walk.mark(id, handle))
             .on_click(cx.listener(move |card, _, _, cx| {

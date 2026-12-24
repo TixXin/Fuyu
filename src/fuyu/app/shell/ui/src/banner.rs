@@ -7,9 +7,9 @@ use app_kit::{
     unit,
 };
 use gpui::{
-    AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, Role,
-    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, accesskit::Live, div,
-    prelude::FluentBuilder, px,
+    AnyElement, BoxShadow, Context, Div, FontWeight, Hsla, InteractiveElement, IntoElement,
+    ParentElement, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window,
+    accesskit::Live, div, prelude::FluentBuilder, px,
 };
 
 use crate::{
@@ -20,6 +20,11 @@ use crate::{
 };
 
 pub const WIDTH: f64 = 420.0;
+
+fn edged(edge: Hsla) -> Vec<BoxShadow> {
+    let line = BoxShadow::new(px(0.0), px(0.0), edge);
+    vec![line.spread_radius(px(1.0)).inset()]
+}
 
 pub struct Card<'a> {
     pub notice: &'a Notice,
@@ -227,6 +232,7 @@ impl Card<'_> {
                 made.p(theme.space(Size::L))
                     .rounded(theme.radius(Radius::Large))
                     .bg(theme.colors.card)
+                    .shadow(edged(theme.colors.edge))
             })
             .when(!self.inside_panel, |made| {
                 let (above, below) = if one_line { (10.0, 10.0) } else { (12.0, 16.0) };
