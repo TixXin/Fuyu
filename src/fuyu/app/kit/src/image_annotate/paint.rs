@@ -147,6 +147,8 @@ pub fn compose(picture: &Picture, marks: &[Mark], limit: Cut, area: Cut, letters
     let area = area.overlap(picture.whole())?;
     let mut pixels = picture.crop(area);
     let limit = limit.overlap(picture.whole());
+    let covered = covered(picture, marks);
+    let source = covered.as_ref().unwrap_or(picture);
     if let Some((limit, shown)) = limit.and_then(|limit| Some((limit, limit.overlap(area)?))) {
         let region = reached(marks, limit, shown);
         let size = IntSize::from_wh(region.width, region.height)?;
@@ -157,7 +159,7 @@ pub fn compose(picture: &Picture, marks: &[Mark], limit: Cut, area: Cut, letters
                 spotlights(&mut layer, region, marks);
             }
             if Cut::around(mark.bounds().grown(mark.size * 4.0)).overlap(region).is_some() {
-                Brush { layer: &mut layer, region, picture, letters }.draw(mark);
+                Brush { layer: &mut layer, region, picture: source, letters }.draw(mark);
             }
         }
         let row = shown.width as usize * 4;
@@ -168,6 +170,30 @@ pub fn compose(picture: &Picture, marks: &[Mark], limit: Cut, area: Cut, letters
         }
     }
     Some(Picture { width: area.width, height: area.height, pixels, opaque: picture.opaque })
+}
+
+fn covered(picture: &Picture, marks: &[Mark]) -> Option<Picture> {
+    let samples = marks.iter().any(|mark| matches!(mark.kind, Kind::Mosaic { auto: false, .. } | Kind::Blur { .. } | Kind::Magnify { .. }));
+    let hidden: Vec<(Cut, u32)> = marks
+        .iter()
+        .filter_map(|mark| match mark.kind {
+            Kind::Mosaic { from, to, auto: true } => Cut::rounded(Span::between(from, to)).overlap(picture.whole()).map(|area| (area, mark.color)),
+            _ => None,
+        })
+        .collect();
+    if !samples || hidden.is_empty() {
+        return None;
+    }
+    let mut covered = picture.clone();
+    let row = picture.width as usize * 4;
+    for (area, color) in hidden {
+        let [_, red, green, blue] = color.to_be_bytes();
+        for y in area.y as usize..area.y as usize + area.height as usize {
+            let from = y * row + area.x as usize * 4;
+            covered.pixels[from..from + area.width as usize * 4].as_chunks_mut::<4>().0.fill([red, green, blue, 255]);
+        }
+    }
+    Some(covered)
 }
 
 fn spotlights(layer: &mut Pixmap, region: Cut, marks: &[Mark]) {

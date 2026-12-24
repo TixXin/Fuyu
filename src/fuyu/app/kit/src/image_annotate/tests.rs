@@ -135,6 +135,25 @@ fn a_redaction_paints_solid_black_and_keeps_nothing_of_what_it_covers() {
 }
 
 #[test]
+fn nothing_drawn_over_a_redaction_brings_back_what_it_covers() {
+    let picture = writing(12);
+    let (width, height) = (picture.width(), picture.height());
+    let mut blank = picture.rgba().to_vec();
+    for y in 12..72 {
+        for x in 12..212 {
+            blank[((y * width + x) * 4) as usize..][..3].copy_from_slice(&[255, 255, 255]);
+        }
+    }
+    let blank = Picture::new(width, height, blank).unwrap();
+    assert_ne!(picture.rgba(), blank.rgba());
+    let redaction = Mark::redaction(Span { x: 12.0, y: 12.0, width: 200.0, height: 60.0 });
+    for tool in [Tool::Magnify, Tool::Blur, Tool::Mosaic] {
+        let marks = [redaction.clone(), mark(tool, Level::Medium, (20.0, 20.0), (180.0, 90.0))];
+        assert_eq!(drawn(&picture, &marks).rgba(), drawn(&blank, &marks).rgba(), "{tool:?}");
+    }
+}
+
+#[test]
 fn a_cell_is_the_average_of_every_point_in_it() {
     let mut rgba = paper(12, 6);
     for x in 0..12u32 {
