@@ -10,7 +10,7 @@ use std::{
 use fuyu_api::{Setting, SettingKind, Words};
 use serde_json::{Value, json};
 
-use crate::{Deputy, Entry, Store};
+use crate::{Deputy, Entry, Hook, Store};
 
 pub fn words(zh: &str, en: &str) -> Words {
     Words {
@@ -67,6 +67,7 @@ pub struct Fake {
     pub written: Mutex<Vec<Written>>,
     pub refuses: Mutex<bool>,
     pub deputy: Mutex<Deputy>,
+    pub hooks: Mutex<Vec<Hook>>,
 }
 
 impl Store for Fake {
@@ -91,6 +92,23 @@ impl Store for Fake {
             return Err("disk full".into());
         }
         lock(&self.deputy).chosen = plugin.map(str::to_owned);
+        Ok(())
+    }
+
+    fn hooks(&self) -> Vec<Hook> {
+        lock(&self.hooks).clone()
+    }
+
+    fn choose_hooks(&self, agent: &str, plugin: &str) -> Result<(), String> {
+        if *lock(&self.refuses) {
+            return Err("disk full".into());
+        }
+        for hook in lock(&self.hooks)
+            .iter_mut()
+            .filter(|hook| hook.agent == agent)
+        {
+            hook.taker = Some(plugin.to_owned());
+        }
         Ok(())
     }
 }

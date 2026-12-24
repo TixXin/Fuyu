@@ -34,4 +34,5 @@ words! {
     Nobody: "没有人", "Nobody";
     DeputyStop: "一键关掉", "Stop in one press";
     DeputyOff: "关掉代答", "Turn off";
+    HookAsk: "的审批由谁接", "approvals are taken by";
 }

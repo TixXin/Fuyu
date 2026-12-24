@@ -13,7 +13,7 @@ use gpui::{
     prelude::FluentBuilder,
 };
 
-use crate::{Deputy, Entry, Store, Word, deputy, spec};
+use crate::{Deputy, Entry, Hook, Store, Word, deputy, spec};
 
 pub const PAGE: &str = "plugin-settings";
 const HEIGHT: f64 = 412.0;
@@ -34,6 +34,7 @@ pub struct SettingsPage {
     store: Arc<dyn Store>,
     entries: Vec<Entry>,
     pub(crate) deputy: Deputy,
+    pub(crate) hooks: Vec<Hook>,
     pub(crate) form: Entity<Form>,
     first: Option<String>,
     lang: Lang,
@@ -53,6 +54,7 @@ impl SettingsPage {
             store,
             entries: Vec::new(),
             deputy: Deputy::default(),
+            hooks: Vec::new(),
             form,
             first: None,
             lang,
@@ -79,8 +81,8 @@ impl SettingsPage {
         let asked = self.changes;
         self.queue = cx.spawn_in(window, async move |this, cx| {
             before.await;
-            let (entries, deputy) = cx
-                .background_spawn(async move { (store.read(), store.deputy()) })
+            let (entries, deputy, hooks) = cx
+                .background_spawn(async move { (store.read(), store.deputy(), store.hooks()) })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 if this.changes != asked {
@@ -89,6 +91,7 @@ impl SettingsPage {
                 }
                 this.entries = entries;
                 this.deputy = deputy;
+                this.hooks = hooks;
                 this.loaded = true;
                 this.rebuild(window, cx);
             });
@@ -97,7 +100,7 @@ impl SettingsPage {
 
     fn rebuild(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut made = spec::form(&self.entries, self.first.as_deref(), self.lang);
-        if let Some(section) = deputy::section(&self.deputy, self.lang) {
+        if let Some(section) = deputy::section(&self.deputy, &self.hooks, self.lang) {
             let after = usize::from(self.first.is_some()).min(made.sections.len());
             made.sections.insert(after, section);
         }
@@ -129,6 +132,12 @@ impl SettingsPage {
             }
             return;
         }
+        if let Some(agent) = key.strip_prefix(deputy::HOOKS) {
+            if let Value::Text(chosen) = value {
+                self.take(agent.to_owned(), chosen.to_string(), window, cx);
+            }
+            return;
+        }
         let Some((plugin, name)) = spec::parts(key) else {
             return;
         };
@@ -152,6 +161,13 @@ impl SettingsPage {
         self.send(window, cx, move |store| {
             store.choose_deputy(chosen.as_deref())
         });
+    }
+
+    fn take(&mut self, agent: String, chosen: String, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(hook) = self.hooks.iter_mut().find(|hook| hook.agent == agent) {
+            hook.taker = Some(chosen.clone());
+        }
+        self.send(window, cx, move |store| store.choose_hooks(&agent, &chosen));
     }
 
     fn send(
@@ -190,7 +206,7 @@ impl Render for SettingsPage {
             cx.defer_in(window, Self::rebuild);
         }
         let empty = self.loaded
-            && deputy::section(&self.deputy, theme.lang).is_none()
+            && deputy::section(&self.deputy, &self.hooks, theme.lang).is_none()
             && !self
                 .entries
                 .iter()

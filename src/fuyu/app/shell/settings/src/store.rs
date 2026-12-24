@@ -4,7 +4,7 @@ use app_kernel::{Kernel, Status};
 use fuyu_api::{Setting, Words};
 use serde_json::Value;
 
-use crate::Deputy;
+use crate::{Deputy, Hook};
 
 const ANSWERS_THROUGH: &str = "relay/v1";
 
@@ -24,6 +24,10 @@ pub trait Store: Send + Sync + 'static {
     fn deputy(&self) -> Deputy;
 
     fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String>;
+
+    fn hooks(&self) -> Vec<Hook>;
+
+    fn choose_hooks(&self, agent: &str, plugin: &str) -> Result<(), String>;
 }
 
 impl Store for Kernel {
@@ -72,5 +76,32 @@ impl Store for Kernel {
 
     fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String> {
         Kernel::choose_deputy(self, plugin)
+    }
+
+    fn hooks(&self) -> Vec<Hook> {
+        let titles: BTreeMap<String, Words> = self
+            .plugins()
+            .into_iter()
+            .filter_map(|plugin| Some((plugin.id.to_string(), plugin.manifest?.title.clone())))
+            .collect();
+        Kernel::hooks(self)
+            .into_iter()
+            .map(|hooked| Hook {
+                agent: hooked.agent,
+                taker: hooked.taker.map(|id| id.to_string()),
+                able: hooked
+                    .able
+                    .iter()
+                    .filter_map(|id| {
+                        let id = id.to_string();
+                        titles.get(&id).map(|title| (id.clone(), title.clone()))
+                    })
+                    .collect(),
+            })
+            .collect()
+    }
+
+    fn choose_hooks(&self, agent: &str, plugin: &str) -> Result<(), String> {
+        Kernel::choose_hooks(self, agent, plugin)
     }
 }
