@@ -64,6 +64,9 @@ pub struct Place {
     pub rate: f64,
     /// Where this comes from.
     pub clock: Clock,
+    /// Of a [`Clock::Counted`] one: the plugin saw the song begin, or was told the position since.
+    /// While it is false the position may be far off.
+    pub from_start: bool,
 }
 
 impl Place {
@@ -155,6 +158,9 @@ service! {
         async fn previous(Target) -> ();
         /// Jump within the song.
         async fn seek(Seek) -> ();
+        /// Say where the song is, for a player whose place is [`Clock::Counted`]. Nothing is sent
+        /// to the player. Fails with `unsupported` when the player tells its position itself.
+        async fn align(Seek) -> ();
         /// The cover of the song that plays; none when it has none.
         async fn cover(()) -> Option<Cover>;
         /// What is playing, sent again on another song, play, pause and a jump, not as time passes.
