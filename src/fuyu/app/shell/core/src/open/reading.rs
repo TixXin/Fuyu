@@ -26,6 +26,10 @@ impl Reading {
         self.done
     }
 
+    pub fn again(&mut self) {
+        self.seen_to = 0.0;
+    }
+
     pub fn look(&mut self, view: View) -> bool {
         if view.height <= 0.0 {
             return false;

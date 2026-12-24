@@ -41,3 +41,13 @@ fn a_page_down_keeps_a_little_of_the_last_page_and_stops_at_the_end() {
     assert_eq!(at(150.0, 250.0).next_page(), None);
     assert_eq!(at(0.0, 80.0).next_page(), None);
 }
+
+#[test]
+fn a_new_request_on_the_same_card_is_read_again_unless_its_end_is_in_view() {
+    let mut reading = Reading::default();
+    reading.look(at(150.0, 250.0));
+    reading.again();
+    assert!(!reading.look(at(150.0, 250.0)) && reading.is_done());
+    reading.again();
+    assert!(reading.look(at(20.0, 250.0)) && !reading.is_done());
+}

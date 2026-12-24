@@ -127,7 +127,7 @@ impl Card<'_> {
                 } else {
                     Tone::Plain
                 };
-                let name = SharedString::from(format!("answer {plugin} {id} {locked}"));
+                let name = SharedString::from(format!("answer {plugin} {id} {action} {locked}"));
                 Button::new((name, at), button.label.clone())
                     .style(style)
                     .tone(tone)

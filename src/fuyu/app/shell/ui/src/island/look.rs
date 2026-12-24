@@ -104,9 +104,12 @@ impl Island {
 
     fn watch_window_edge(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let inside = window.is_window_hovered();
-        if std::mem::replace(&mut self.pointer_was_in_window, inside) && !inside {
-            cx.defer_in(window, |island, window, cx| {
-                island.pointer_moved(None, window, cx)
+        let turned = std::mem::replace(&mut self.pointer_was_in_window, inside) != inside;
+        if turned && (!inside || cfg!(windows)) {
+            cx.defer_in(window, move |island, window, cx| {
+                let at = window.mouse_position();
+                let at = inside.then(|| (f64::from(f32::from(at.x)), f64::from(f32::from(at.y))));
+                island.pointer_moved(at, window, cx)
             });
         }
     }

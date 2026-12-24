@@ -11,7 +11,7 @@ pub(super) struct Shown {
     of: Option<(String, String)>,
     pub scroll: ScrollHandle,
     reading: Reading,
-    since: f64,
+    since: Vec<(String, f64)>,
     read_at: Option<f64>,
     keys: Vec<String>,
     pub has_more: bool,
@@ -23,12 +23,35 @@ impl Shown {
     }
 
     fn is_ready(&self, button: &Button, at: f64) -> bool {
+        let known = self
+            .since
+            .iter()
+            .find(|(action, _)| *action == button.action);
+        let since = known.map_or(f64::INFINITY, |(_, since)| *since);
         let from = if button.after_reading {
-            self.read_at.unwrap_or(f64::INFINITY)
+            since.max(self.read_at.unwrap_or(f64::INFINITY))
         } else {
-            self.since
+            since
         };
         at >= from + f64::from(button.delay_ms)
+    }
+
+    fn offer(&mut self, buttons: &[Button], at: f64) {
+        let since = |action: &String| {
+            let known = self.since.iter().find(|(known, _)| known == action);
+            known.map_or(at, |(_, since)| *since)
+        };
+        let offered: Vec<_> = buttons
+            .iter()
+            .map(|button| (button.action.clone(), since(&button.action)))
+            .collect();
+        let is_new = |button: &Button| {
+            button.after_reading && !self.since.iter().any(|(known, _)| *known == button.action)
+        };
+        if buttons.iter().any(is_new) {
+            self.reading.again();
+        }
+        self.since = offered;
     }
 
     fn view(&self) -> View {
@@ -107,12 +130,12 @@ impl Island {
         if of != self.shown.of {
             self.shown = Shown {
                 of,
-                since: now(cx),
                 keys: std::mem::take(&mut self.shown.keys),
                 ..Shown::default()
             };
         }
-        if self.shown.of.is_some() {
+        if let Some(banner) = self.desk.banners().shown() {
+            self.shown.offer(&banner.buttons, now(cx));
             cx.defer_in(window, |island, _, cx| island.look_at_card(cx));
         }
     }

@@ -279,3 +279,30 @@ fn the_keys_of_a_card_are_held_only_while_it_shows(cx: &mut TestAppContext) {
     bench.wait(1_000);
     assert_eq!(bench.host.keys.take(), [Vec::<String>::new()]);
 }
+
+#[gpui::test]
+fn another_request_on_the_same_card_waits_again(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    let asked = |request: &str| {
+        let mut asked = approval("one");
+        for button in &mut asked.banner.buttons {
+            button.action = format!("{} {request}", button.label);
+        }
+        asked
+    };
+    let ask = |bench: &mut Bench<'_>, request| {
+        bench.ask(|island, window, cx| island.notify_user(asked(request), window, cx));
+        bench.redraw();
+    };
+    ask(&mut bench, "first");
+    bench.wait(1_000);
+    ask(&mut bench, "second");
+    bench.press("allow");
+    assert!(key(&mut bench, YES) && key(&mut bench, NO));
+    assert_eq!(answers(&bench), [""; 0]);
+    bench.wait(300);
+    ask(&mut bench, "second");
+    bench.wait(300);
+    assert!(key(&mut bench, YES));
+    assert_eq!(answers(&bench), ["allow second"]);
+}
