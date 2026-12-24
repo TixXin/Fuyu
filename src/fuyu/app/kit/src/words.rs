@@ -42,6 +42,15 @@ impl Lang {
     }
 }
 
+impl Lang {
+    pub(crate) fn week_number(self, week: i8) -> SharedString {
+        match self {
+            Self::Zh => format!("第 {week} 周").into(),
+            Self::En => format!("Week {week}").into(),
+        }
+    }
+}
+
 macro_rules! words {
     ($($name:ident: $zh:literal, $en:literal;)*) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,6 +126,14 @@ words! {
     Turn: "向右转", "Rotate right";
     Loading: "加载中", "Loading";
     JustNow: "刚刚", "Just now";
+    Today: "今天", "Today";
+    MonthBefore: "上个月", "Previous month";
+    MonthAfter: "下个月", "Next month";
+    WeekShort: "周", "Wk";
+    DayRest: "放假", "Day off";
+    DayWork: "调班", "Working day";
+    RestShort: "休", "H";
+    WorkShort: "班", "W";
     Yesterday: "昨天", "Yesterday";
     Unread: "有新内容", "New items";
     MarkRect: "矩形", "Rectangle";

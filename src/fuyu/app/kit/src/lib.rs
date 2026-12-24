@@ -1,5 +1,6 @@
 pub mod badge;
 pub mod button;
+pub mod calendar_month;
 pub mod choice;
 pub mod code;
 pub mod context_menu;

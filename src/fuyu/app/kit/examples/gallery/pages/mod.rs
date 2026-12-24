@@ -1,5 +1,6 @@
 mod badge;
 mod button;
+mod calendar_month;
 mod choice;
 mod code;
 mod context_menu;
@@ -96,4 +97,5 @@ pub const ALL: &[Page] = &[
     page("markdown", markdown::states, &[]),
     page("textarea", textarea::states, &["tab"]),
     page("image_viewer", image_viewer::states, &["tab"]),
+    page("calendar_month", calendar_month::states, &["tab", "tab", "tab", "right"]),
 ];
