@@ -1,3 +1,169 @@
+2026-12-24 04:23–04:58Z 跑的最后一版。
+
+== 审批，不碰屏幕的 10 种
+过  点了允许，钩子收到：钩子 0.5 秒后退出，说了「{"decision":"allow"}」
+过  令牌不对的请求不收：卡片「」
+过  钩子先走了，卡马上收，再点说没送出去：之前「a:true」之后「」，「a 已经不等了」，再点「a 已经不等了，没送出去」
+过  答复发出去了，钩子没读就死了，说没送到：点的时候「sent」，随后「a 的答复没送到」
+过  存盘的文件是空的，不当成没有审批，钩子连回来还能答：「上次等着的审批没读出来，等它们自己连回来」，卡片「a:true」，钩子 3.1 秒后退出，说了「{"decision":"allow"}」
+过  岛死了，别的程序占住原来的端口回允许，不算数：问到它 1 次，钩子 1.8 秒后退出，说了「」
+过  一直没人点，120 秒交回去：钩子 120.1 秒后退出，说了「」
+过  等到 60 秒岛崩了又回来，还是第 120 秒交回去：回来后卡片「a:true」，钩子 120.3 秒后退出，说了「」
+过  岛卡死，收了问题不吭声，140 秒交回去：钩子 140.2 秒后退出，说了「」
+过  岛每次收下 1.5 秒就断，反复不停，140 秒交回去：问了 82 次，钩子 140.1 秒后退出，说了「」
+10/10 过
+
+== 各种崩法，每种 10 次。最前面的毫秒数是从动手到屏幕上出现新岛的颜色
+没人碰键鼠 131.843 秒
+== 直接结束进程
+[kill-1] 272 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[kill-2] 219 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[kill-3] 221 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[kill-4] 254 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[kill-5] 253 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[kill-6] 221 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[kill-7] 236 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[kill-8] 219 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[kill-9] 254 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[kill-10] 220 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+== 界面线程崩了
+[panic-1] 253 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[panic-2] 220 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[panic-3] 272 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[panic-4] 268 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[panic-5] 242 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[panic-6] 283 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[panic-7] 221 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[panic-8] 271 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[panic-9] 238 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[panic-10] 251 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+== 显卡一直找不到
+[lost-1] 1516 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[lost-2] 1527 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[lost-3] 1516 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[lost-4] 1544 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[lost-5] 1518 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[lost-6] 1550 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[lost-7] 1527 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[lost-8] 1517 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[lost-9] 1550 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[lost-10] 1559 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+== 写坏内存
+[fault-1] 299 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[fault-2] 249 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[fault-3] 251 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[fault-4] 250 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[fault-5] 228 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[fault-6] 239 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[fault-7] 250 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[fault-8] 279 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[fault-9] 251 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[fault-10] 222 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+== 爆栈
+[overflow-1] 249 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[overflow-2] 280 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[overflow-3] 256 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[overflow-4] 226 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[overflow-5] 254 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[overflow-6] 216 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[overflow-7] 232 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[overflow-8] 253 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[overflow-9] 226 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[overflow-10] 249 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+== abort
+[abort-1] 339 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[abort-2] 302 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[abort-3] 298 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[abort-4] 343 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[abort-5] 300 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[abort-6] 299 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[abort-7] 331 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[abort-8] 318 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[abort-9] 324 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[abort-10] 536 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+
+== 连着崩、正常退出、钩子没了、看门进程没了
+没人碰键鼠 76.515 秒
+== 10 分钟里连着崩
+第 1 次 mode=revived
+第 2 次 mode=revived
+第 3 次 mode=safe
+第 4 次 问了用户，点「是」以后 mode=safe
+第 5 次 问了用户，点「否」以后 5 秒内又开了：False
+== 正常退出，收尾拖 3 秒
+旧的还在：False，又开了：False，看门进程开过 1 个
+== 正常退出时还有审批等着
+钩子 3 秒内退出：True，说了「」
+== 岛崩的时候钩子也没了，卡片自己收走
+刚回来 b1:false
+13 秒后 []
+== 看门进程没了，马上重开；岛再崩照样回来
+mode=revived
+== 看门进程一起来就崩
+开过 6 次，隔了 315、614、1214、2415、4815 毫秒，岛上说「看门的进程起不来，这次崩了不会自己打开」
+
+下面是 12-23 跑的。
+
 == 丢显卡、软件渲染
 == 平常
 pid=165952 hwnd=30739488 mode=fresh at=746.4,0 scale=1.25 front=false renders=1 up_ms=277 gpu=Some(("NVIDIA GeForce RTX 5070", false))
@@ -62,6 +228,8 @@ glass 显卡对软件：一共 1361768 点，差过 2 的 0，差过 24 的 0，
 page 显卡对显卡：一共 1028280 点，差过 2 的 0，差过 24 的 0，最大差 0
 entrance 显卡对显卡：一共 2467872 点，差过 2 的 0，差过 24 的 0，最大差 0
 parts 显卡对显卡：一共 2026152 点，差过 2 的 43012，差过 24 的 13677，最大差 255
+
+下面是第一版的旧输出：钩子还不是第 10 样的真程序，时间只算到窗口建好。只用来看写坏内存和爆栈原来要多久。
 
 == 崩了再回来，没加「马上退出」之前
 == 直接结束进程
@@ -866,24 +1034,3 @@ parts 显卡对显卡：一共 2026152 点，差过 2 的 43012，差过 24 的 
        1036 ms a2 asked again after 408 ms
        2166 ms a2 answer deny
 == abort
-
-== 连崩、正常退出、钩子没了、插件进程没了
-== 10 分钟里崩 3 次
-第 1 次 mode=revived
-第 2 次 mode=revived
-第 3 次 mode=safe
-== 正常退出不再打开
-又开了：False
-== 岛崩的时候钩子也没了，卡片自己收走
-刚回来 b1:false
-13 秒后 []
-== 照旧版那样断了就走的钩子
-      2 ms c1 asked
-    525 ms c1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
-    527 ms c1 gave up at once
-== 插件进程没了
-pid=82492 keeper is 118284
-pid=82492 keeper ended Ok(ExitStatus(ExitStatus(4294967295)))
-pid=82492 keeper is 140780
-== 插件进程刚重开，岛再崩
-mode=revived
