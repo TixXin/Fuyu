@@ -9,13 +9,13 @@ macro_rules! words {
         impl Word {
             pub const ALL: &'static [Self] = &[$(Self::$name),*];
 
-            pub const fn text(self, lang: Lang) -> &'static str {
+            pub const fn text(self, lang: app_kit::Lang) -> &'static str {
                 match (self, lang) {
-                    $((Self::$name, Lang::Zh) => $zh, (Self::$name, Lang::En) => $en,)*
+                    $((Self::$name, app_kit::Lang::Zh) => $zh, (Self::$name, app_kit::Lang::En) => $en,)*
                 }
             }
 
-            pub fn shared(self, lang: Lang) -> SharedString {
+            pub fn shared(self, lang: app_kit::Lang) -> gpui::SharedString {
                 self.text(lang).into()
             }
         }

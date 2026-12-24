@@ -1,5 +1,9 @@
+#[macro_use]
+mod words;
+
 mod banner;
 mod bar;
+pub mod board;
 mod covers;
 mod follow;
 mod host;
@@ -9,9 +13,10 @@ mod outline;
 mod panel;
 mod popup;
 mod tabs;
+pub mod taskbar;
 mod timing;
+pub mod tray;
 mod window;
-mod words;
 
 pub use app_shell_core::popup::NotBack;
 pub use covers::{CoverScreen, Covers, CoversEvent};
