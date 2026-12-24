@@ -4,6 +4,8 @@ mod plugins;
 mod fake;
 #[path = "bridge/asks.rs"]
 mod asks;
+#[path = "bridge/furnished.rs"]
+mod furnished;
 #[path = "bridge/lined.rs"]
 mod lined;
 

@@ -12,9 +12,10 @@ use super::pictures;
 use super::{
     assets, convert, headers,
     bridge::{At, Bridge, Msg},
+    home::HOME,
 };
 
-fn standing(status: &Status) -> Option<Standing> {
+pub(super) fn standing(status: &Status) -> Option<Standing> {
     match status {
         Status::Off { .. } => None,
         Status::NotNeeded | Status::Idle | Status::Running => Some(Standing::Ready),
@@ -27,6 +28,11 @@ pub(super) fn first_page(kernel: &Kernel, plugin: &str) -> Option<SharedString> 
     let plugins = kernel.plugins();
     let manifest = plugins.iter().find(|one| *one.id == *plugin)?.manifest.as_ref()?;
     manifest.points.iter().find(|point| point.kind == Point::IslandPage).map(|point| convert::key(plugin, &point.id))
+}
+
+pub(super) fn pictured(assets: &dyn Fn(&str) -> Option<Arc<[u8]>>, name: &str) -> IconSource {
+    let drawn = name.ends_with(".svg").then(|| assets(name)).flatten();
+    drawn.map_or_else(|| IconSource::Name(SharedString::from(name.to_owned())), IconSource::Svg)
 }
 
 fn opens(url: &str) -> bool {
@@ -51,6 +57,12 @@ impl Bridge {
             Msg::Told { at, event } => self.heard(at, event, cx),
             Msg::Seen { key, seen } => self.seen(&key, seen, cx),
             Msg::Headers { keys } => self.headers_now(&keys, cx),
+            Msg::Kept(kept) => self.kept(*kept, island, window, cx),
+            Msg::Widget { piece, tree } => {
+                self.drew_widget(&piece, *tree, window, cx);
+                cx.notify();
+            }
+            Msg::Editing(editing) => island.hold_page(HOME, editing, cx),
             Msg::Drawn { at, tree } => {
                 self.in_window(&at, window, cx, |window, cx| self.draw(&at, *tree, window, cx));
                 cx.notify();
@@ -62,8 +74,11 @@ impl Bridge {
             Msg::Rows { at, list, rows: Rows { from, rows } } => {
                 if let Err(broken) = check_rows(&rows) {
                     log::warn!("plugins: {} sent wrong rows: {broken}", at.plugin);
-                } else if let Some(view) = self.element(&at) {
-                    self.in_window(&at, window, cx, |window, cx| _ = view.update(cx, |page, cx| page.put_rows(&list, from, rows, window, cx)));
+                } else {
+                    for view in self.faces(&at) {
+                        let rows = rows.clone();
+                        self.in_window(&at, window, cx, |window, cx| _ = view.update(cx, |page, cx| page.put_rows(&list, from, rows, window, cx)));
+                    }
                 }
             }
         }
@@ -74,15 +89,22 @@ impl Bridge {
             News::Placed { plugin, surface } => self.placed(&At { plugin, surface }, island, window, cx),
             News::Changed { plugin, surface, list } => {
                 let at = At { plugin, surface };
-                match (list, self.element(&at)) {
-                    (Some(list), Some(view)) => drop(cx.update_entity(&view, |page, cx| page.rows_changed(&list, cx))),
+                let faces = self.faces(&at);
+                match list {
+                    Some(list) if !faces.is_empty() => {
+                        for view in faces {
+                            cx.update_entity(&view, |page, cx| page.rows_changed(&list, cx));
+                        }
+                    }
+                    _ if at.surface.point == Point::Widget => self.redraw_widgets(&at, cx),
                     _ if self.shown.borrow().contains(&at) => self.render(at, cx),
                     _ => {}
                 }
             }
             News::Edit { plugin, surface, key, edit } => {
                 let at = At { plugin, surface };
-                if let Some(view) = self.element(&at) {
+                for view in self.faces(&at) {
+                    let (key, edit) = (key.clone(), edit.clone());
                     self.in_window(&at, window, cx, |window, cx| _ = view.update(cx, |page, cx| page.edit(&key, edit, window, cx)));
                 }
             }
@@ -92,6 +114,7 @@ impl Bridge {
                 if matches!(status, Status::Off { .. } | Status::Broken { .. }) {
                     self.views.borrow_mut().retain(|at, _| at.plugin != plugin);
                     self.drawn.borrow_mut().retain(|at, _| at.plugin != plugin);
+                    self.faces_gone(&plugin);
                     self.popups_gone(&plugin, cx);
                     island.plugin_stopped(&plugin, window, cx);
                 }
@@ -167,6 +190,9 @@ impl Bridge {
     }
 
     fn seen(&self, key: &str, seen: bool, cx: &mut App) {
+        if key == HOME {
+            return self.home_seen(seen, cx);
+        }
         if let Some(at) = At::of(Point::IslandPage, key) {
             self.surface_seen(&at, seen, cx);
         }
@@ -185,12 +211,8 @@ impl Bridge {
 
     fn entries(&self, kernel: &Kernel, plugin: &Plugin) -> Vec<PageEntry> {
         let (Some(standing), Some(manifest)) = (standing(&plugin.status), &plugin.manifest) else { return Vec::new() };
-        let locale = if self.chinese { "zh-CN" } else { "en-US" };
+        let locale = self.locale();
         let assets = assets::of(kernel, &plugin.id);
-        let picture = |name: &str| {
-            let drawn = name.ends_with(".svg").then(|| assets(name)).flatten();
-            drawn.map_or_else(|| IconSource::Name(SharedString::from(name.to_owned())), IconSource::Svg)
-        };
         let replaced = matches!(plugin.status, Status::Updating | Status::Starting);
         let drawn = |id: &str| self.views.borrow().contains_key(&At::new(&plugin.id, Point::IslandPage, id));
         manifest
@@ -201,7 +223,7 @@ impl Bridge {
                 key: convert::key(&plugin.id, &point.id),
                 plugin: plugin.id.to_string().into(),
                 title: point.title.get(locale).to_owned().into(),
-                icon: picture(point.icon.as_deref().unwrap_or(&manifest.icon)),
+                icon: pictured(&assets, point.icon.as_deref().unwrap_or(&manifest.icon)),
                 rank: None,
                 height: point.extra.get("height").and_then(serde_json::Value::as_f64),
                 standing: if replaced && drawn(&point.id) { Standing::Ready } else { standing },
@@ -209,11 +231,13 @@ impl Bridge {
             .collect()
     }
 
-    fn book(&self, island: &mut Island, cx: &mut Context<Island>) {
+    pub(super) fn book(&self, island: &mut Island, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
         let plugins = kernel.plugins();
-        let pages = plugins.iter().flat_map(|plugin| self.entries(&kernel, plugin)).collect();
+        let mut pages = plugins.iter().flat_map(|plugin| self.entries(&kernel, plugin)).collect();
+        let mut headers = headers::entries(&plugins);
+        self.furnish(&kernel, &plugins, &mut pages, &mut headers, cx);
         island.set_pages(pages, cx);
-        island.set_headers(headers::entries(&plugins), cx);
+        island.set_headers(headers, cx);
     }
 }

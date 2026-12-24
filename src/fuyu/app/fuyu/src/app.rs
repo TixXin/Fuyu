@@ -38,6 +38,7 @@ use crate::{
     engine::{Engine, Setup},
     goodbye::{Ending, Goodbye, Step, do_not_linger, ending},
     offer::{self, Offers, Told},
+    old,
     pick::{self, Picking},
     pins,
     places::Places,
@@ -359,6 +360,9 @@ fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) {
 async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Arc<AtomicBool>, cx: &mut AsyncApp) -> Result<(), String> {
     let Boot { begun, mood, lang, asks, places, sandbox, events, mut inbox, .. } = boot;
     let (bridge, teller) = Bridge::new(lang == Lang::Zh);
+    bridge.keeps_board(places.engine().join("board.json"), old::board);
+    let asked_for = events.clone();
+    bridge.on_settings(move |plugin| drop(asked_for.unbounded_send(Event::Settings(plugin.to_owned()))));
     let chime = Arc::new(Chime::new(places.sounds()));
     let tastes = Tastes::open(places.settings(), events.clone());
     cx.update(|cx| dress(tastes.look(), lang, cx));

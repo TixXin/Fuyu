@@ -11,3 +11,4 @@ pub mod source;
 #[cfg(test)]
 pub(crate) mod tests;
 pub mod weblocal;
+pub mod widgets;

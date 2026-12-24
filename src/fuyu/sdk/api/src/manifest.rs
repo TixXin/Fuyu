@@ -28,7 +28,8 @@ pub struct PointEntry {
     /// 能换掉谁的哪一项，例如 `@fuyu/todos/todos`。装上不自动换。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaces: Option<String>,
-    /// 页的默认高度，以及随接入点不同的其他键。
+    /// 页的默认高度，以及随接入点不同的其他键。组件（`widget/v2`）认两个：`sizes` 是支持的大小
+    /// （`s`、`m`、`l`、`w`，不写是全部），`settings = true` 表示它有设置。
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }

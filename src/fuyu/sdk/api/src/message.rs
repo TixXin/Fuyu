@@ -95,7 +95,7 @@ pub enum Inbound {
 }
 
 /// 插件改输入框里的字。
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Edit {
     Clear,

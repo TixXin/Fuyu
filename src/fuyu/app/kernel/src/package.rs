@@ -155,6 +155,16 @@ pub fn problems(manifest: &Manifest) -> Vec<String> {
             found.push(format!("{} has two entries called {id}", point.name()));
         }
     }
+    for entry in manifest.points.iter().filter(|entry| entry.kind == Point::Widget) {
+        let sized = |size: &Value| matches!(size.as_str(), Some("s" | "m" | "l" | "w"));
+        let sizes = entry.extra.get("sizes");
+        if sizes.is_some_and(|sizes| !sizes.as_array().is_some_and(|sizes| sizes.iter().all(sized))) {
+            found.push(format!("sizes of {} has to be a list of s, m, l and w", entry.id));
+        }
+        if entry.extra.get("settings").is_some_and(|settings| !settings.is_boolean()) {
+            found.push(format!("settings of {} has to be true or false", entry.id));
+        }
+    }
     if let Some(key) = twice(manifest.settings.iter().map(|setting| setting.key.as_str())) {
         found.push(format!("two settings are called {key}"));
     }
@@ -165,4 +175,29 @@ pub fn problems(manifest: &Manifest) -> Vec<String> {
         found.push(format!("{name} is provided twice"));
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn said(points: &str) -> Vec<String> {
+        let text = format!("id = \"@a/b\"\nversion = \"1.0.0\"\nlicense = \"MIT\"\nicon = \"i\"\npoints = [{points}]\n[title]\nzh = \"a\"\nen = \"a\"\n[summary]\nzh = \"a\"\nen = \"a\"\n");
+        problems(&toml::from_str(&text).unwrap())
+    }
+
+    fn widget(id: usize, more: &str) -> String {
+        format!("{{ kind = \"widget/v2\", id = \"w{id}\", title = {{ zh = \"a\", en = \"a\" }}{more} }}")
+    }
+
+    #[test]
+    fn a_widget_names_sizes_the_board_has_and_a_plugin_has_eight_at_most() {
+        assert!(said(&widget(0, ", sizes = [\"s\", \"w\"], settings = true")).is_empty());
+        assert!(said(&widget(0, ", sizes = []")).is_empty());
+        assert_eq!(said(&widget(0, ", sizes = [\"xl\"], settings = 1")).len(), 2);
+        assert_eq!(said(&widget(0, ", sizes = \"s\"")).len(), 1);
+        let many = |count: usize| (0..count).map(|id| widget(id, "")).collect::<Vec<_>>().join(", ");
+        assert!(said(&many(8)).is_empty());
+        assert_eq!(said(&many(9)), ["widget/v2 takes 8 at most"]);
+    }
 }

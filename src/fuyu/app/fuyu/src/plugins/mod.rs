@@ -3,6 +3,7 @@ mod assets;
 mod bridge;
 mod convert;
 mod headers;
+mod home;
 mod pages;
 mod pictures;
 mod placed;

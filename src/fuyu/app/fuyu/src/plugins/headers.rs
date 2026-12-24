@@ -9,13 +9,13 @@ use serde_json::Value;
 use super::{
     bridge::{At, Bridge},
     convert,
+    home::ADJUST,
 };
 
 pub(super) const ROW: u32 = 34;
 
 fn of_header(key: &str) -> Option<At> {
-    let (plugin, id) = key.split_once('#')?;
-    Some(At::new(plugin, Point::Header, id))
+    At::of(Point::Header, key).filter(|_| key != ADJUST)
 }
 
 fn points(plugin: &Plugin, kind: Point) -> impl Iterator<Item = &PointEntry> {

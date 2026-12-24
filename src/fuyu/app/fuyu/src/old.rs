@@ -4,11 +4,12 @@ use std::{
 };
 
 use app_kernel::Kernel;
-use app_migrate::{legacy, old::Install};
+use app_migrate::{legacy, old::Install, settings};
 use app_system_machine::secrets::{RELEASE_SPACE, Secrets};
 
 const OLD: &str = "FUYU_NEXT_OLD";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+const BOARD: &str = "fuyu-custom-panels";
 const RELEASED: bool = option_env!("FUYU_RELEASE_NAME").is_some();
 
 fn beneath(profile: &OsStr, name: &str) -> Option<OsString> {
@@ -28,6 +29,23 @@ fn install(released: bool, read: impl Fn(&str) -> Option<OsString>, program: Opt
     }
     let profile = read(OLD);
     Install::here(|name| beneath(profile.as_deref()?, name), None, VERSION)
+}
+
+fn kept(home: &Path, key: &str) -> Option<String> {
+    match settings::read(home) {
+        Ok(settings::State::Loaded(document)) => document.keys().remove(key),
+        Ok(_) => None,
+        Err(error) => {
+            log::warn!("the settings of the old version were not read: {error}");
+            None
+        }
+    }
+}
+
+pub fn board() -> Option<String> {
+    let program = std::env::current_exe().ok();
+    let install = install(RELEASED, |name| std::env::var_os(name), program.as_deref().and_then(Path::parent));
+    kept(&install.home()?, BOARD)
 }
 
 pub fn serve(kernel: &Kernel, secrets: Option<&Secrets>) -> Result<(), String> {
@@ -53,6 +71,15 @@ mod tests {
         let read = |name: &str| (name != OLD && name != "FUYU_HOME").then(|| mine.path().as_os_str().to_owned());
         assert!(install(false, read, Some(mine.path())).home().is_none());
         assert_eq!(install(true, read, None).home(), Some(mine.path().join(".fuyu")));
+    }
+
+    #[test]
+    fn the_old_board_is_read_out_of_the_old_settings() {
+        let home = tempfile::tempdir().unwrap();
+        assert_eq!(kept(home.path(), BOARD), None);
+        let written = r#"{"app":"fuyu","version":1,"keys":{"fuyu-custom-panels":"{}"}}"#;
+        std::fs::write(home.path().join(settings::FILE), written).unwrap();
+        assert_eq!(kept(home.path(), BOARD).as_deref(), Some("{}"));
     }
 
     #[test]

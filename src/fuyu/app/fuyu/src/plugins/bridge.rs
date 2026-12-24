@@ -2,13 +2,13 @@ use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
     path::PathBuf,
-    rc::Rc,
+    rc::{Rc, Weak},
     sync::Arc,
 };
 
 use app_kernel::{Kernel, News};
 use app_render::{Event, Page};
-use app_shell_ui::{Deed, HeaderEntry, Host, Island, PageEntry};
+use app_shell_ui::{Deed, HeaderEntry, Host, Island, PageEntry, board::Piece};
 use app_system_base::blob::Blobs;
 use fuyu_api::{Closed, Point, Surface, UserAct};
 use fuyu_view::{Action, Node, Rows};
@@ -18,7 +18,14 @@ use futures::{
 };
 use gpui::{AnyElement, App, AppContext, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, SharedString, Size, StatefulInteractiveElement, Styled, Window, WindowHandle, div};
 
-use super::{assets, convert, pictures, popups::Held};
+use super::{
+    assets, convert, home,
+    pictures,
+    popups::Held,
+};
+
+type Keeping = (PathBuf, home::OldLayout);
+type OpenSettings = Box<dyn Fn(&str)>;
 
 pub enum Msg {
     Ready(Arc<Kernel>),
@@ -30,6 +37,9 @@ pub enum Msg {
     Rows { at: At, list: String, rows: Rows },
     Built { plugin: Arc<str>, failure: Option<String> },
     Stores { blobs: Blobs, data: PathBuf },
+    Kept(Box<home::Kept>),
+    Widget { piece: Piece, tree: Box<Node> },
+    Editing(bool),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -88,12 +98,16 @@ pub struct Bridge {
     pub(super) held: RefCell<HashSet<At>>,
     pub(super) widest: RefCell<HashMap<SharedString, String>>,
     lined: RefCell<Option<At>>,
+    pub(super) home: RefCell<Option<home::Home>>,
+    keeping: RefCell<Option<Keeping>>,
+    pub(super) settings: RefCell<Option<OpenSettings>>,
+    pub(super) me: Weak<Bridge>,
 }
 
 impl Bridge {
     pub fn new(chinese: bool) -> (Rc<Self>, Teller) {
         let (inbox, messages) = unbounded();
-        let bridge = Self {
+        let bridge = Rc::new_cyclic(|me| Self {
             kernel: RefCell::default(),
             inbox: inbox.clone(),
             messages: RefCell::new(Some(messages)),
@@ -110,13 +124,28 @@ impl Bridge {
             held: RefCell::default(),
             widest: RefCell::default(),
             lined: RefCell::default(),
-        };
-        (Rc::new(bridge), Teller(inbox))
+            home: RefCell::default(),
+            keeping: RefCell::default(),
+            settings: RefCell::default(),
+            me: me.clone(),
+        });
+        (bridge, Teller(inbox))
+    }
+
+    pub fn keeps_board(&self, file: PathBuf, old: impl FnOnce() -> Option<String> + Send + 'static) {
+        *self.keeping.borrow_mut() = Some((file, Box::new(old)));
+    }
+
+    pub fn on_settings(&self, open: impl Fn(&str) + 'static) {
+        *self.settings.borrow_mut() = Some(Box::new(open));
     }
 
     pub fn feed(self: &Rc<Self>, island: WindowHandle<Island>, cx: &mut App) {
         let Some(mut messages) = self.messages.borrow_mut().take() else { return };
         pictures::serve(cx);
+        if let Some((file, old)) = self.keeping.borrow_mut().take() {
+            home::keep(file, old, self.inbox.clone(), cx);
+        }
         let bridge = self.clone();
         cx.spawn(async move |cx| {
             while let Some(msg) = messages.next().await {
@@ -140,18 +169,21 @@ impl Bridge {
         if let Some(view) = self.element(at) {
             return view;
         }
-        let (inbox, told) = (self.inbox.clone(), at.clone());
-        let (assets, pictures) = (assets::following(kernel, at.plugin.clone()), pictures::given(assets::pictures(kernel, at.plugin.clone(), self.data.borrow().clone())));
-        let tallest = self.tallest_list(at);
-        let view = cx.new(|_| {
-            let page = Page::new(move |event| drop(inbox.unbounded_send(Msg::Told { at: told.clone(), event }))).svgs(assets).pictures(pictures);
-            if let Some(tallest) = tallest { page.list_height(tallest) } else { page }
-        });
+        let view = self.page_for(kernel, at, self.tallest_list(at), cx);
         if at.surface.point == Point::Banner && !self.read.borrow().contains(at) {
             view.update(cx, |page, cx| page.set_read(false, cx));
         }
         self.views.borrow_mut().insert(at.clone(), view.clone());
         view
+    }
+
+    pub(super) fn page_for(&self, kernel: &Arc<Kernel>, at: &At, tallest: Option<f32>, cx: &mut App) -> Entity<Page> {
+        let (inbox, told) = (self.inbox.clone(), at.clone());
+        let (assets, pictures) = (assets::following(kernel, at.plugin.clone()), pictures::given(assets::pictures(kernel, at.plugin.clone(), self.data.borrow().clone())));
+        cx.new(|_| {
+            let page = Page::new(move |event| drop(inbox.unbounded_send(Msg::Told { at: told.clone(), event }))).svgs(assets).pictures(pictures);
+            if let Some(tallest) = tallest { page.list_height(tallest) } else { page }
+        })
     }
 
     fn mark_read(&self, at: At, read: bool, cx: &mut App) {
@@ -193,6 +225,9 @@ impl Bridge {
 
 impl Host for Bridge {
     fn page(&self, page: &PageEntry, size: Size<Pixels>, _: &mut Window, cx: &mut App) -> AnyElement {
+        if page.key == home::HOME {
+            return self.home_page(size, cx);
+        }
         self.room.set((f32::from(size.width).max(0.0) as u32, f32::from(size.height).max(0.0) as u32));
         let at = At::of(Point::IslandPage, &page.key);
         let failure = at.as_ref().and_then(|at| self.failures.borrow().get(&at.plugin).cloned());
@@ -217,6 +252,9 @@ impl Host for Bridge {
     }
 
     fn header(&self, entry: &HeaderEntry, _: &mut Window, _: &mut App) -> AnyElement {
+        if entry.key == home::ADJUST {
+            return self.adjust_button();
+        }
         self.header_view(entry)
     }
 
