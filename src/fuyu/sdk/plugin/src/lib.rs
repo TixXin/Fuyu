@@ -5,6 +5,7 @@ mod env;
 mod guest;
 mod link;
 mod parts;
+mod paths;
 mod runtime;
 mod texts;
 
@@ -17,6 +18,7 @@ pub use cx::{Cx, Handle, Watch};
 pub use env::Env;
 pub use guest::Guest;
 pub use parts::{Collected, collect};
+pub use paths::file_path;
 pub use runtime::Runtime;
 pub use texts::{Texts, parse_texts};
 
