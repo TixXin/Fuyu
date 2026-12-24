@@ -103,6 +103,7 @@ export const PAGES = [
   "settings/settings-search.html",
   "settings/settings-search-index.html?features=all",
   "settings/settings-home.html",
+  "settings/select-menu.html",
   "island/page-switch.html",
   "settings/settings-feature-off.html",
   "settings/settings-desktop-forms.html",
