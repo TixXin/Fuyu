@@ -301,7 +301,11 @@ fn the_history_page_searches_copies_and_deletes() {
     let entries = [entry("a.png", NOW - 1_000, Some("Invoice ４２")), entry("b.png", NOW - DAY_MS, Some("cat"))];
     let mut fake = desk.fake().state(json!({ "history": entries })).start();
 
-    assert_eq!(fake.rows(&page(), "history", 0, 10).len(), 2);
+    let rows = fake.rows(&page(), "history", 0, 10);
+    assert_eq!(rows.len(), 2);
+    let drawn = serde_json::to_string(&rows[0].lead).expect("a picture");
+    assert!(drawn.contains("\"data:history/a.png\""), "{drawn}");
+    assert!(rows[0].files.len() == 1 && rows[0].files[0].ends_with("history/a.png"), "{:?}", rows[0].files);
     fake.type_into(&page(), "search", "invoice42");
     let found: Vec<_> = fake.rows(&page(), "history", 0, 10).into_iter().map(|row| row.id).collect();
     assert_eq!(found, ["a.png"]);

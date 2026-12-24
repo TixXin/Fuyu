@@ -1,12 +1,14 @@
-use fuyu_plugin::view::{Button, Tone, button, column, empty, input, list, row, row_item, text};
+use fuyu_plugin::view::{Button, Columns, Tone, button, column, empty, image, input, list, row, row_item, text};
 use fuyu_plugin::{Env, Node, Row};
 
-use crate::history::{Entry, found};
+use crate::history::{Entry, found, full_path};
 use crate::save::civil;
 use crate::{Act, LIST, SEARCH, Screenshot};
 
 const SNIPPET: usize = 80;
 const DAY_MS: u64 = 86_400_000;
+const CELL: f32 = 148.0;
+const THUMB_RATIO: f32 = 1.6;
 
 fn local(entry: &Entry, env: &Env) -> u64 {
     (entry.at_ms + env.local_ms()).saturating_sub(env.now_ms())
@@ -27,8 +29,12 @@ fn day_title(date: &str, env: &Env) -> String {
 fn draw(entry: &Entry, env: &Env) -> Row {
     let time = civil(local(entry, env)).1.replace('-', ":");
     let name = entry.name.clone();
+    let size = format!("{}×{}", entry.width, entry.height);
+    let thumb = image(format!("data:{}", entry.file()), format!("{time} {size}")).ratio(THUMB_RATIO);
     let mut drawn = row_item(name.clone(), time)
-        .meta(text(format!("{}×{}", entry.width, entry.height)).tone(Tone::Dim))
+        .lead(thumb)
+        .files([full_path(env.data_dir(), &entry.file())])
+        .meta(text(size).tone(Tone::Dim))
         .on(Act::Copy(name.clone()));
     let line = entry.text.as_deref().unwrap_or_default().lines().find(|line| !line.trim().is_empty());
     if let Some(line) = line {
@@ -70,7 +76,7 @@ impl Screenshot {
             blocks.push(row([Node::from(words), forget.into()]).into());
         }
         let shown = found(&self.history, &self.query);
-        let mut entries = list(LIST, u32::try_from(shown.len()).unwrap_or(u32::MAX)).name(env.t("page.list")).empty(self.nothing(env));
+        let mut entries = list(LIST, u32::try_from(shown.len()).unwrap_or(u32::MAX)).name(env.t("page.list")).empty(self.nothing(env)).grid(Columns::Least(CELL));
         let mut groups: Vec<(String, u32)> = Vec::new();
         for entry in shown {
             let date = civil(local(entry, env)).0;
