@@ -1,0 +1,65 @@
+## 06engines
+2026-12-24T11:43:40  engines-1-own  cpu 25%
+1 plugins, data full, engine own, code touched tenth, release after 0 s, 1 in use, 0 s
+  empty process: 1.0 MB private, 4.8 MB working set
+  started in 3.5196ms
+  code only: 1.9 MB private, 6.7 MB working set
+  data in after 35.2791ms
+  code and data: 4.8 MB private, 8.6 MB working set
+  at the end: 4.8 MB private, 8.6 MB working set
+2026-12-24T11:43:42  engines-1-shared  cpu 19%
+1 plugins, data full, engine shared, code touched tenth, release after 0 s, 1 in use, 0 s
+  empty process: 0.9 MB private, 4.8 MB working set
+  started in 3.3987ms
+  code only: 2.0 MB private, 6.8 MB working set
+  data in after 37.2646ms
+  code and data: 5.1 MB private, 8.7 MB working set
+  at the end: 5.1 MB private, 8.7 MB working set
+2026-12-24T11:43:44  engines-10-own  cpu 37%
+10 plugins, data full, engine own, code touched tenth, release after 0 s, 10 in use, 0 s
+  empty process: 0.9 MB private, 4.8 MB working set
+  started in 54.4581ms
+  code only: 15.6 MB private, 20.1 MB working set
+  data in after 671.5796ms
+  code and data: 63.9 MB private, 55.5 MB working set
+  at the end: 63.9 MB private, 55.5 MB working set
+2026-12-24T11:43:47  engines-10-shared  cpu 25%
+10 plugins, data full, engine shared, code touched tenth, release after 0 s, 10 in use, 0 s
+  empty process: 0.9 MB private, 4.8 MB working set
+  started in 56.7464ms
+  code only: 14.4 MB private, 19.0 MB working set
+  data in after 680.0462ms
+  code and data: 61.4 MB private, 53.2 MB working set
+  at the end: 61.4 MB private, 53.2 MB working set
+2026-12-24T11:43:50  engines-20-own  cpu 17%
+20 plugins, data full, engine own, code touched tenth, release after 0 s, 20 in use, 0 s
+  empty process: 0.9 MB private, 4.8 MB working set
+  started in 116.3231ms
+  code only: 32.6 MB private, 36.7 MB working set
+  data in after 1.3960732s
+  code and data: 132.1 MB private, 108.7 MB working set
+  at the end: 132.1 MB private, 108.7 MB working set
+2026-12-24T11:43:54  engines-20-shared  cpu 23%
+20 plugins, data full, engine shared, code touched tenth, release after 0 s, 20 in use, 0 s
+  empty process: 1.0 MB private, 4.8 MB working set
+  started in 112.4562ms
+  code only: 29.8 MB private, 34.2 MB working set
+  data in after 1.3729697s
+  code and data: 128.1 MB private, 105.3 MB working set
+  at the end: 128.1 MB private, 105.3 MB working set
+2026-12-24T11:43:57  engines-40-own  cpu 27%
+40 plugins, data full, engine own, code touched tenth, release after 0 s, 40 in use, 0 s
+  empty process: 1.0 MB private, 4.8 MB working set
+  started in 218.3514ms
+  code only: 62.2 MB private, 66.1 MB working set
+  data in after 2.7457203s
+  code and data: 259.0 MB private, 210.4 MB working set
+  at the end: 259.0 MB private, 210.4 MB working set
+2026-12-24T11:44:02  engines-40-shared  cpu 37%
+40 plugins, data full, engine shared, code touched tenth, release after 0 s, 40 in use, 0 s
+  empty process: 1.0 MB private, 4.8 MB working set
+  started in 222.6109ms
+  code only: 56.7 MB private, 60.8 MB working set
+  data in after 2.7549174s
+  code and data: 253.9 MB private, 205.8 MB working set
+  at the end: 253.9 MB private, 205.8 MB working set
