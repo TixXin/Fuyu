@@ -16,6 +16,7 @@ mod trace;
 
 pub use app_system_input::hotkey::{OnShortcut, Shortcut, Shortcuts, Unheld};
 pub use app_system_relay::{Relay, Setup as RelaySetup};
+pub use app_system_sound::audio::Audio;
 pub use blob::blob;
 pub use clipboard::clipboard;
 pub use data::data;

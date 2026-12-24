@@ -34,7 +34,8 @@ fn every_group_registers_once() {
         runtime: runtime.handle().clone(),
     });
     let keys: Register = |kernel| input(kernel, Arc::new(|_, _, _| {})).map(drop);
-    let groups: [Register; 5] = [sound, screen, machine, keys, desktop];
+    let tones: Register = |kernel| sound(kernel).map(drop);
+    let groups: [Register; 5] = [tones, screen, machine, keys, desktop];
     for register in groups {
         assert_eq!(register(&kernel), Ok(()));
     }
