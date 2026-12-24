@@ -5,10 +5,11 @@ last_reviewed: 2026-12-23
 
 # 重写验收清单：闹钟和番茄钟
 
-范围：官方插件 `@fuyu/alarm`（闹钟，1.2.6）和 `@fuyu/pomodoro`（番茄钟，1.6.2）。以后并进计时插件。
+范围：官方插件 `@fuyu/alarm`（闹钟，1.2.6）和 `@fuyu/pomodoro`（番茄钟，1.6.3）。以后并进计时插件。
 
 - 依据是 `58d5b6f16` 的代码和提交。只写现在是什么样，不写怎么重写。
 - 只读了代码，没有运行过插件，也没有跑测试。「没核实」表示代码或提交里没找到确证。
+- 标了「1.6.3」的条目按旧版仓库主线里修好后的行为写（`7a00f2068`、`98b9cf36a`），它们的代码行号和新测试在那边的 `98b9cf36a`，本仓库的番茄钟还是 1.6.2。其余行号仍是上面那个提交的。
 - 路径缩写：`A/` = `plugins/v3/official/alarm/src/`，`P/` = `plugins/v3/official/pomodoro/src/`，`T/` = `src/desktop/ui/features/timer/`，`unit/` = `tests/unit/`。
 - 规则编号：闹钟 A、番茄钟 P、修过的 bug K。
 
@@ -186,7 +187,7 @@ last_reviewed: 2026-12-23
 
 ### 2.2 数据
 
-`plugins-v3/data/@fuyu/pomodoro/pomodoro.json`（`P/model.ts:64-78`、`P/storage.ts:15-29`）：设置各键，外加 `date`、`rounds`、`streak`、`phase`（focus/short/long/null）、`activeTimerId`、`activeTodoId`、`activeLabel`、`breakDue`（short/long/null）、`lastTodoId`、`timersHidden`、`plannedMs`、`awayPaused`（lock/sleep/null）。倒计时本身在计时插件的 `timers.json`。
+`plugins-v3/data/@fuyu/pomodoro/pomodoro.json`（`P/model.ts:64-78`、`P/storage.ts:15-29`）：设置各键，外加 `date`、`rounds`、`streak`、`phase`（focus/short/long/null）、`activeTimerId`、`activeTodoId`、`activeLabel`、`breakDue`（short/long/null）、`lastTodoId`、`timersHidden`、`plannedMs`、`awayPaused`（lock/sleep/null）。倒计时本身在计时插件的 `timers.json`。1.6.3 起这个文件走 `own-data-file`：先写临时文件再改名，另有 `pomodoro.json.bak`（`P/storage.ts:29-42`）。
 
 - P3 `date` 不是今天：`rounds`、`streak`、`breakDue` 归零；正在走的一轮保留（`P/model.ts:144-164`、`P/host.ts:42-49`）。
 - P4 没有 `activeTimerId` 时，阶段、待办、标题、计划时长、暂停原因都清空；有它但没有合法 `phase`（1.0.0 的数据）按专注（`P/model.ts:153-162`）。
@@ -219,7 +220,7 @@ last_reviewed: 2026-12-23
 - P14 专注完成且选了待办：把这一轮**计划**的分钟数（四舍五入，不足 1 分钟不记）经 `todos.update` 的 `addFocusMinutes` 加到待办；不改标题、不勾选（`P/host.ts:249-253`、`:300`、`:305`）。
 - P15 轮数记在**完成那天**：昨晚开始、今天到点的一轮算今天（`P/host.ts:296`、`:306`）。
 - P16 计时被别处弄没了（列表里找不到）：当作没在走，清掉状态（`P/host.ts:329-335`）。
-- P17 启动和每次计时变化时，删掉属于自己、又不是当前这一个的隐藏计时（正在新建时不删）（`P/host.ts:313-320`）。
+- P17 启动和每次计时变化时，删掉属于自己、又不是当前这一个的隐藏计时（正在新建时不删；1.6.3 起文件还读不出时也不删）（`P/host.ts:315-322`）。
 
 ### 2.5 锁屏、睡眠、关机、改时间
 
@@ -251,8 +252,8 @@ last_reviewed: 2026-12-23
 
 ### 2.8 出错时
 
-- P35 `pomodoro.json` 读不出或坏了：当成全新的（默认值），不留底（`P/storage.ts:7-13`）。
-- P36 改设置时写盘失败：设置不变，页面显示系统原话；别的时候写失败不提示（`P/host.ts:391-397`、`P/storage.ts:31-37`）。
+- P35（1.6.3）`pomodoro.json` 一时读不出：番茄钟照常在内存里用，什么都不写、不删隐藏计时，每 15 秒再读；改设置会被拒并说明原因。读到后设置以文件为准，期间做完的轮数加上去，期间开始的一轮继续走；期间已经休过的长休息不再给一次（`P/storage.ts:7-42`）。内容坏了：坏文件留底，用 `.bak`；没有备份从默认值开始。
+- P36 改设置时写盘失败：设置不变，页面显示系统原话；别的时候写失败不提示（1.6.3：`P/host.ts:393-399`、`P/storage.ts:44-50`）。
 - P37 计时服务报错（比如已有 12 个）：页面底部显示英文原话 "there are already 12 timers, the most there can be"（`T/host/rules.mjs:28`、`P/usePomodoro.ts:28-37`）。通知按钮触发的失败不提示（`P/host.ts:364-366`）。
 
 **中英文**：「专注/短休息/长休息」对 "Focus/Short break/Long break"；「休息 5 分钟」对 "Break 5 min"；「今日 3 轮」对 "Today: 3"；「再来一轮」「休息一下」「继续专注」对 "One more round"、"Take a break"、"Resume"（`P/text.ts:3-117`）。通知按钮两种语言都认（`P/text.ts:137-141`）。
@@ -277,6 +278,8 @@ last_reviewed: 2026-12-23
 | K12 | 锁屏和睡眠的时间不算进专注，睡眠里「到点」的一轮不算完成 | 49dbc8563 |
 | K13 | 一条待办记下的专注时长不超过实际经过的时间（和内置专注倒计时同时开也一样） | 0e6b20b4c |
 | K14 | 换界面语言马上跟着变，换之前发出的通知按钮仍能点 | 0e82db6b2 |
+| K15 | 番茄钟文件读不出或坏了，不能清掉设置和当天轮数，正在走的一轮不能中断 | 7a00f2068 |
+| K16 | 文件读不出期间休过的长休息，读回来后不再给一次 | 98b9cf36a |
 
 ## 4. 能搬的测试
 
@@ -287,6 +290,7 @@ last_reviewed: 2026-12-23
 | `unit/plugin/e66-alarm.test.mjs` | 默认值和旧数据、坏输入、错过判断、时间和星期写法、渐强、分段定时和改时间、夏令时 |
 | `unit/plugin/official-alarm-ringing.test.mjs` | 通知按钮（中英）、兜底提醒、多条贪睡、重启、旧贪睡、关开关、同分钟重开、短睡眠 |
 | `unit/plugin/e66-pomodoro.test.mjs` | 默认值和夹范围、收起条默认、长短休息顺序、命令和通知按钮、侧边翼按钮 |
+| `pomodoro-file.test.mjs`（1.6.3，在旧版仓库） | 坏文件从备份回来、一时读不出不覆盖并补上轮数、走着的一轮不被删、长休息不重给 |
 | `unit/timer/pomodoro-away.test.mjs` | 心跳判睡眠、默认开、锁屏和睡眠整套流程 |
 | `unit/plugin/official-data-services.test.mjs` | `fuyu.pomodoro/v1` 那一条 |
 | `unit/plugin/island-surface-bridge.test.mjs` | 番茄钟岛面显示那一条 |
@@ -310,7 +314,6 @@ last_reviewed: 2026-12-23
 | 通知没显示出来、改推提醒时，中文界面的按钮也是英文 `snooze` | `T/host/index.mjs:213` |
 | 设了 12 小时制，通知正文和「错过的闹钟」仍是 24 小时 | `A/host.ts:86`、`:98`、`A/notices.ts:7-9` |
 | 浮屿关着或睡着时（不暂停的情况）到点的番茄钟，隔多久都照样报「专注完成」、记轮数和分钟；昨天的会记到今天 | `P/host.ts:322-342`、`:283-311` |
-| `pomodoro.json` 读不出时当全新的，下一次保存盖掉设置和今天的轮数（闹钟修过同类问题，番茄钟没有） | `P/storage.ts:7-13` |
 | 睡眠后接着走时，岛面进度环按剩下的时长从头走 | `P/host.ts:211`、`P/surface.ts:55-61` |
 | 新装、还没开始过第一轮时，设置页说「内置计时器也会显示番茄钟倒计时」，收起条开关也是关的；README 写默认开 | `P/settings.tsx:107`、`P/model.ts:171` |
 | 通知过期后（系统通知中心里）点「再来一轮」，会丢掉正在走的一轮重新开始 | `P/host.ts:362-367` |
