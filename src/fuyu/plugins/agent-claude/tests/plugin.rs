@@ -3,7 +3,7 @@ mod support;
 use std::{collections::BTreeMap, sync::Arc};
 
 use support::{CARGO, World, tool};
-use fuyu_plugin::{Surface, Texts};
+use fuyu_plugin::{Closed, Surface, Texts};
 use fuyu_plugin::api::Point;
 use fuyu_plugin::fake::{Fake, assert_texts};
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
@@ -152,6 +152,29 @@ fn the_next_card_takes_the_other_banner_so_its_buttons_wait_again() {
     assert_eq!(shown(&world), (Some("run 3".to_owned()), None));
     world.click("拒绝");
     assert_eq!(shown(&world), (None, None));
+}
+
+#[test]
+fn closing_the_card_on_the_island_hands_it_back_and_brings_the_next() {
+    let mut world = World::new(None);
+    for id in ["1", "2"] {
+        world.ask(id, "approval", tool(id, "PermissionRequest", "Bash", json!({ "command": format!("run {id}") })));
+    }
+    let answered = |world: &World| world.relay.answered().into_iter().map(|one| (one.id, one.reply)).collect::<Vec<_>>();
+    world.fake.close_banner("approval", Closed::Dismissed);
+    assert_eq!(answered(&world), [("1".to_owned(), Reply::HandBack)]);
+    assert_eq!(world.fake.banner("approval-next").map(|banner| banner.body), Some("run 2".to_owned()));
+    world.fake.close_banner("approval-next", Closed::HandedBack);
+    assert_eq!(answered(&world).len(), 2);
+    assert!(world.fake.banner("approval").is_none() && world.fake.banner("approval-next").is_none());
+}
+
+#[test]
+fn a_card_that_leaves_for_another_reason_keeps_waiting() {
+    let mut world = World::new(None);
+    world.ask("1", "approval", tool("1", "PermissionRequest", "Bash", json!({ "command": "run 1" })));
+    world.fake.close_banner("approval", Closed::Withdrawn);
+    assert!(world.relay.answered().is_empty());
 }
 
 #[test]

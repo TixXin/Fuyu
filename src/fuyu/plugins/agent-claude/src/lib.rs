@@ -10,6 +10,7 @@ mod view;
 
 use fuyu_contracts_agents::{Session, Status};
 use fuyu_plugin::{
+    Closed,
     Cx, Env, Failure, Node, Plugin, Surface, Texts,
     api::Caller,
     view::{Banner, Level, Tone, Trail},
@@ -132,6 +133,12 @@ impl Plugin for Claude {
     fn settings_changed(&mut self, cx: &mut Cx<Act>) {
         self.check(cx);
         self.show(cx);
+    }
+
+    fn banner_closed(&mut self, id: &str, why: Closed, cx: &mut Cx<Act>) {
+        if matches!(why, Closed::Dismissed | Closed::HandedBack) && self.banner.is_some() && id == SLOTS[self.slot] {
+            self.give_back_the_shown(cx);
+        }
     }
 
     fn visible(&mut self, _surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
@@ -404,6 +411,15 @@ impl Claude {
             ..Banner::default()
         };
         cx.banner("notice", &banner);
+    }
+
+    fn give_back_the_shown(&mut self, cx: &mut Cx<Act>) {
+        self.banner = None;
+        if let Some(at) = self.cards.iter().position(|card| card.asked.id == self.showing) {
+            let card = self.cards.remove(at);
+            self.respond(card.asked.id, card.asked.digest, Reply::HandBack, cx);
+        }
+        self.show(cx);
     }
 
     fn show(&mut self, cx: &mut Cx<Act>) {
