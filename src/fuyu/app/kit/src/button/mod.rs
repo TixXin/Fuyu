@@ -1,8 +1,8 @@
 use std::{rc::Rc, time::Duration};
 
-use gpui::{App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Task, Window, div, prelude::FluentBuilder, relative};
+use gpui::{App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Task, WeakEntity, Window, div, prelude::FluentBuilder, relative};
 
-use crate::{badge::{Badge, BadgeKind}, control::{FADED, Lettered, Press, Ring, Tip, plain_key}, icon::{Icon, IconSource}, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, control::{FADED, Lettered, Press, Ring, Tip, clock, plain_key}, icon::{Icon, IconSource}, shortcut::{self, Shortcut}, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonStyle {
@@ -34,16 +34,14 @@ pub struct Button {
 }
 
 #[derive(Default)]
-struct Pressing {
+pub(crate) struct Pressing {
+    pub shortcut: Option<Shortcut>,
+    pub press: Option<Press>,
     asking: Option<Task<()>>,
     ready: bool,
     waiting: Option<Task<()>>,
     last: Option<Duration>,
     born: Option<Duration>,
-}
-
-fn clock(cx: &App) -> Duration {
-    cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default()
 }
 
 impl Button {
@@ -143,6 +141,39 @@ impl Button {
         self.on_press = Some(Rc::new(press));
         self
     }
+
+    fn pressed(&self, state: WeakEntity<Pressing>, theme: &Theme) -> Press {
+        let gap = theme.motion.press_gap;
+        let patience = theme.motion.confirm;
+        let (confirm, repeats, press) = (self.confirm.is_some(), self.repeats, self.on_press.clone());
+        Rc::new(move |window, cx| {
+            let now = clock(cx);
+            let act = state.update(cx, |state, cx| {
+                if !repeats && state.last.is_some_and(|last| now.saturating_sub(last) < gap) {
+                    return false;
+                }
+                state.last = Some(now);
+                if confirm && state.asking.is_none() {
+                    state.asking = Some(cx.spawn(async move |state, cx| {
+                        cx.background_executor().timer(patience).await;
+                        let _ = state.update(cx, |state, cx| {
+                            state.asking = None;
+                            cx.notify();
+                        });
+                    }));
+                    cx.notify();
+                    return false;
+                }
+                if state.asking.take().is_some() {
+                    cx.notify();
+                }
+                true
+            });
+            if act.unwrap_or(false) && let Some(press) = &press {
+                press(window, cx);
+            }
+        })
+    }
 }
 
 impl RenderOnce for Button {
@@ -169,6 +200,19 @@ impl RenderOnce for Button {
         let ready = state.read(cx).ready;
         let off = self.disabled || !ready;
         let live = !off && !self.busy;
+
+        let pressed = self.pressed(state.downgrade(), &theme);
+        let fresh = state.update(cx, |state, _| {
+            let fresh = state.shortcut.is_none() && !self.shortcut.is_empty();
+            if state.shortcut.as_ref().map_or("", |(words, _)| words.as_ref()) != self.shortcut.as_ref() {
+                state.shortcut = shortcut::read(&self.shortcut).map(|keys| (self.shortcut.clone(), keys));
+            }
+            state.press = live.then(|| Rc::clone(&pressed));
+            fresh && state.shortcut.is_some()
+        });
+        if fresh {
+            shortcut::button(state.downgrade(), window, cx);
+        }
 
         let colors = theme.colors;
         let tone = if asking { Tone::Danger } else { self.tone };
@@ -244,9 +288,6 @@ impl RenderOnce for Button {
             .when(off, |made| made.opacity(FADED))
             .when(!off, |made| made.focusable().tab_stop(true))
             .when(live, |made| {
-                let gap = theme.motion.press_gap;
-                let patience = theme.motion.confirm;
-                let (confirm, repeats, press) = (self.confirm.is_some(), self.repeats, self.on_press.clone());
                 let calm = state.clone();
                 made.cursor_pointer()
                     .hover(move |style| style.bg(over))
@@ -262,31 +303,7 @@ impl RenderOnce for Button {
                     })
                     .on_click(move |_, window, cx| {
                         cx.stop_propagation();
-                        let now = clock(cx);
-                        let act = state.update(cx, |state, cx| {
-                            if !repeats && state.last.is_some_and(|last| now.saturating_sub(last) < gap) {
-                                return false;
-                            }
-                            state.last = Some(now);
-                            if confirm && state.asking.is_none() {
-                                state.asking = Some(cx.spawn(async move |state, cx| {
-                                    cx.background_executor().timer(patience).await;
-                                    let _ = state.update(cx, |state, cx| {
-                                        state.asking = None;
-                                        cx.notify();
-                                    });
-                                }));
-                                cx.notify();
-                                return false;
-                            }
-                            if state.asking.take().is_some() {
-                                cx.notify();
-                            }
-                            true
-                        });
-                        if act && let Some(press) = &press {
-                            press(window, cx);
-                        }
+                        pressed(window, cx);
                     })
             })
     }

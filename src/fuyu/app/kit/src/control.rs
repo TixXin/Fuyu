@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
 
 use gpui::{AnyElement, App, Context, Div, FontFeatureTag, FontFeatures, IntoElement, InteractiveElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, transparent_black};
 
@@ -53,6 +53,10 @@ pub(crate) trait Ring: InteractiveElement + Styled + Sized {
 }
 
 impl<E: InteractiveElement + Styled> Ring for E {}
+
+pub(crate) fn clock(cx: &App) -> Duration {
+    cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default()
+}
 
 pub(crate) fn by_keyboard(handle: &gpui::FocusHandle, window: &Window) -> bool {
     handle.is_focused(window) && window.last_input_was_keyboard()

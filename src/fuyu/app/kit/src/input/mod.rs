@@ -1,11 +1,11 @@
 mod words;
 
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use gpui::{AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
 use gpui_base::input::{Input as Editor, InputAccessibility, InputEditorStyle, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{button::Button, control::{Draw, FADED, Lettered, RING, even_digits}, icon::Icon, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{button::Button, control::{Draw, FADED, Lettered, RING, even_digits}, icon::Icon, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use words::{InputKind, Limits, number_text};
 use words::Past;
@@ -49,6 +49,7 @@ pub struct Input {
     problem: Option<Word>,
     shown: bool,
     applied: (bool, bool),
+    most: Rc<Cell<usize>>,
     _heard: Vec<Subscription>,
 }
 
@@ -72,13 +73,15 @@ pub(crate) fn dress(state: &Entity<InputState>, theme: &Theme, name: &SharedStri
 
 impl Input {
     pub fn new(spec: InputSpec, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let most = spec.max_chars;
+        let most = Rc::new(Cell::new(spec.max_chars));
+        let limit = Rc::clone(&most);
+        shortcut::input(cx.weak_entity(), window, cx);
         let state = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder(spec.placeholder.clone())
                 .default_value(spec.value.clone())
                 .masked(spec.kind == InputKind::Password)
-                .validate(move |text, _| most == 0 || text.chars().count() <= most)
+                .validate(move |text, _| limit.get() == 0 || text.chars().count() <= limit.get())
         });
         let heard = vec![
             cx.subscribe_in(&state, window, |this, _, event: &InputEvent, window, cx| this.hear(event, window, cx)),
@@ -89,7 +92,7 @@ impl Input {
             window.defer(cx, move |window, cx| state.update(cx, |state, cx| state.focus(window, cx)));
         }
         let (sent, applied) = (spec.value.clone(), (false, spec.kind == InputKind::Password));
-        Self { spec, state, past: Past::default(), sent, waiting: None, problem: None, shown: false, applied, _heard: heard }
+        Self { spec, state, past: Past::default(), sent, waiting: None, problem: None, shown: false, applied, most, _heard: heard }
     }
 
     pub fn text(&self, cx: &gpui::App) -> SharedString {
@@ -119,8 +122,14 @@ impl Input {
             let placeholder = spec.placeholder.clone();
             self.state.update(cx, |state, cx| state.set_placeholder(placeholder, window, cx));
         }
+        self.most.set(spec.max_chars);
         self.spec = InputSpec { value: self.spec.value.clone(), ..spec };
         cx.notify();
+    }
+
+    pub(crate) fn composing(&self, window: &Window, cx: &gpui::App) -> bool {
+        let state = self.state.read(cx);
+        state.is_composing() && state.focus_handle(cx).is_focused(window)
     }
 
     pub fn problem(&self) -> Option<Word> {

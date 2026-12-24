@@ -45,3 +45,9 @@ fn a_block_that_can_be_pressed_is_a_button(cx: &mut TestAppContext) {
     cx.keys("tab enter");
     assert_eq!(log.take().len(), 2);
 }
+
+#[gpui::test]
+fn a_tip_is_read_out_too(cx: &mut TestAppContext) {
+    let cx = show(cx, |_, _| Stack::new("s").name("额度").tip("明天零点重置"));
+    assert_eq!(cx.need(Role::Group, "额度").description(), Some("明天零点重置"));
+}

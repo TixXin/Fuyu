@@ -20,6 +20,7 @@ mod assets;
 mod control;
 mod live;
 mod popup;
+mod shortcut;
 mod stage;
 mod theme;
 mod words;

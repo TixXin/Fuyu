@@ -75,3 +75,14 @@ fn a_bound_slider_follows_the_number(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(cx.need(Role::Slider, "音量").numeric_value(), Some(70.0));
 }
+
+#[gpui::test]
+fn the_arrows_work_after_a_click(cx: &mut TestAppContext) {
+    let (log, cx) = slider(cx, 50.0);
+    cx.press(Role::Slider, "音量");
+    cx.wait(300);
+    log.take();
+    cx.keys("right");
+    cx.wait(300);
+    assert!(matches!(log.take()[..], [Told::Move(_), Told::Change(_)]));
+}

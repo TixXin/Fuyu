@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{AnimationExt, AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative};
 use gpui_base::{Scrollbar, ScrollbarMode};
 
-use crate::{control::{Choose, Lettered, Ring}, icon::Icon, popup::watch_bounds, theme::{Radius, Size, Theme, Tone, unit}};
+use crate::{control::{Choose, Lettered, Ring, Tip}, icon::Icon, popup::watch_bounds, theme::{Radius, Size, Theme, Tone, unit}};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Align {
@@ -38,6 +38,7 @@ pub struct Stack {
     title: SharedString,
     open: Option<bool>,
     name: SharedString,
+    tip: SharedString,
     children: Vec<AnyElement>,
     on_press: Option<Choose<()>>,
     on_open: Option<Choose<bool>>,
@@ -66,6 +67,7 @@ impl Stack {
             title: SharedString::default(),
             open: None,
             name: SharedString::default(),
+            tip: SharedString::default(),
             children: Vec::new(),
             on_press: None,
             on_open: None,
@@ -124,6 +126,11 @@ impl Stack {
 
     pub fn open(mut self, open: bool) -> Self {
         self.open = Some(open);
+        self
+    }
+
+    pub fn tip(mut self, tip: impl Into<SharedString>) -> Self {
+        self.tip = tip.into();
         self
     }
 
@@ -277,6 +284,8 @@ impl RenderOnce for Stack {
             })
             .children(heading)
             .children(body)
+            .when(!self.tip.is_empty(), |made| made.aria_description(self.tip.clone()))
+            .tip(self.tip, &theme)
             .when(named && self.on_press.is_none(), |made| made.role(Role::Group).aria_label(self.name.clone()))
             .when_some(self.on_press, |made, press| {
                 made.role(Role::Button)

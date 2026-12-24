@@ -18,6 +18,12 @@ pub enum FormEvent {
     Press(SharedString),
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct FormMoved {
+    pub key: SharedString,
+    pub value: f64,
+}
+
 pub struct Form {
     spec: FormSpec,
     query: SharedString,
@@ -26,6 +32,8 @@ pub struct Form {
 }
 
 impl EventEmitter<FormEvent> for Form {}
+
+impl EventEmitter<FormMoved> for Form {}
 
 impl Form {
     pub fn new(spec: FormSpec, _: &mut Context<Self>) -> Self {
@@ -58,7 +66,7 @@ impl Form {
 
     fn change(&mut self, key: &SharedString, value: Value, cx: &mut Context<Self>) {
         let field = self.spec.sections.iter_mut().flat_map(|section| &mut section.fields).find(|field| field.key == *key);
-        let Some(field) = field.filter(|field| field.blocked.is_empty() && field.control.value().as_ref() != Some(&value)) else {
+        let Some(field) = field.filter(|field| field.blocked.is_empty() && (field.control.follows() || field.control.value().as_ref() != Some(&value))) else {
             return;
         };
         field.control.set(&value);
@@ -159,6 +167,12 @@ impl Form {
                 .wheel(false)
                 .disabled(off)
                 .when_some(bound.clone(), Slider::bound)
+                .on_move({
+                    let (this, key) = (cx.entity().downgrade(), field.key.clone());
+                    move |value, _, cx| {
+                        let _ = this.update(cx, |_, cx| cx.emit(FormMoved { key: key.clone(), value }));
+                    }
+                })
                 .on_change(move |value, _, cx| tell(Value::Number(value), cx))
                 .into_any_element(),
             Control::Choice { options, value, cards } => Choice::new("control", name, options.clone())
@@ -270,6 +284,9 @@ impl Render for Form {
         let theme = Theme::of(cx);
         let search = self.spec.search.then(|| self.search(&theme, window, cx));
         let query = if self.spec.search { self.query.clone() } else { SharedString::default() };
+        for field in self.spec.sections.iter_mut().flat_map(|section| &mut section.fields) {
+            field.control.follow(cx);
+        }
         let shown = found(&self.spec.sections, &query);
         let nothing = shown.is_empty() && !query.is_empty();
         let mut sections = Vec::with_capacity(shown.len());

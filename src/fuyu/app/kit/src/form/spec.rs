@@ -1,4 +1,4 @@
-use gpui::{Entity, SharedString};
+use gpui::{App, Entity, SharedString};
 
 use crate::{control::{Draw, Opt}, input::Limits, live::Live, theme::Tone};
 
@@ -45,6 +45,18 @@ impl Control {
             (Self::Multi { values, .. }, Value::Many(new)) => *values = new.clone(),
             (Self::Items { items, .. }, Value::Many(new)) => *items = new.clone(),
             _ => {}
+        }
+    }
+
+    pub(crate) fn follows(&self) -> bool {
+        matches!(self, Self::Slider { bound: Some(_), .. })
+    }
+
+    pub(crate) fn follow(&mut self, cx: &App) {
+        if let Self::Slider { value, bound: Some(live), .. } = self
+            && let Some(now) = live.read(cx).value
+        {
+            *value = now;
         }
     }
 

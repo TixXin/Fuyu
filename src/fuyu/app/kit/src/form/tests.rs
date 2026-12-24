@@ -139,3 +139,40 @@ fn searching_hides_the_rest(cx: &mut TestAppContext) {
     assert!(cx.node(Role::Switch, "响一声").is_none());
     cx.need(Role::RadioGroup, "声音");
 }
+
+#[gpui::test]
+fn a_slider_on_a_live_number_tells_its_moves_and_can_be_put_back(cx: &mut TestAppContext) {
+    let (moved, changed) = (Log::default(), Log::default());
+    let (tell_moved, tell_changed) = (moved.clone(), changed.clone());
+    let kept = RefCell::new(None);
+    let live: Rc<RefCell<Option<Entity<crate::Live>>>> = Rc::default();
+    let given = Rc::clone(&live);
+    let cx = show(cx, move |_, cx| {
+        let mut kept = kept.borrow_mut();
+        let form = kept.get_or_insert_with(|| {
+            let number = cx.new(|_| crate::Live::number(40.0));
+            *given.borrow_mut() = Some(number.clone());
+            let control = Control::Slider { value: 0.0, limits: Limits { min: 0.0, max: 100.0, step: 10.0 }, unit: "%".into(), bound: Some(number) };
+            let fields = vec![Field::new("volume", "音量", control).default(Value::Number(40.0))];
+            let form = cx.new(|cx| Form::new(FormSpec { sections: vec![Section { fields, ..Section::default() }], ..FormSpec::default() }, cx));
+            let (moved, changed) = (tell_moved.clone(), tell_changed.clone());
+            cx.subscribe(&form, move |_, event: &FormMoved, _| moved.add(event.value)).detach();
+            cx.subscribe(&form, move |_, event: &FormEvent, _| changed.add(event.clone())).detach();
+            form
+        });
+        div().child(form.clone())
+    });
+    assert!(cx.node(Role::Button, "恢复默认 音量").is_none());
+    cx.keys("tab right");
+    cx.wait(300);
+    assert_eq!(moved.take(), [50.0]);
+    assert_eq!(changed.take(), [change("volume", Value::Number(50.0))]);
+    let live = live.borrow().clone().expect("the number was made");
+    cx.update(|_, cx| live.update(cx, |live, cx| {
+        live.value = Some(70.0);
+        cx.notify();
+    }));
+    cx.redraw();
+    cx.press(Role::Button, "恢复默认 音量");
+    assert_eq!(changed.take(), [change("volume", Value::Number(40.0))]);
+}

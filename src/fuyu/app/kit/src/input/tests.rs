@@ -138,3 +138,13 @@ fn no_more_letters_fit_than_allowed(cx: &mut TestAppContext) {
     cx.simulate_input("一二三四");
     assert_eq!(cx.update(|_, cx| input.read(cx).text(cx)), "一二三");
 }
+
+#[gpui::test]
+fn the_longest_text_can_be_changed_later(cx: &mut TestAppContext) {
+    let (input, _, cx) = field(cx, InputSpec { name: "名字".into(), max_chars: 2, ..InputSpec::default() });
+    cx.simulate_input("abc");
+    assert_eq!(cx.update(|_, cx| input.read(cx).text(cx)), "ab");
+    cx.update(|window, cx| input.update(cx, |input, cx| input.respec(InputSpec { name: "名字".into(), max_chars: 4, ..InputSpec::default() }, window, cx)));
+    cx.simulate_input("cde");
+    assert_eq!(cx.update(|_, cx| input.read(cx).text(cx)), "abcd");
+}

@@ -36,6 +36,7 @@ words! {
     Others: "更多", "More";
     Nothing: "这里还没有内容", "Nothing here yet";
     Search: "搜索", "Search";
+    Tabs: "标签页", "Tabs";
     NoMatch: "没有匹配的", "No matches";
     Choose: "请选择", "Choose";
     Clear: "清空", "Clear";

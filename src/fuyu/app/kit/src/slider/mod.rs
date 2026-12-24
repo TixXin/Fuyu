@@ -231,6 +231,7 @@ impl RenderOnce for Slider {
         let dragging = state.read(cx).dragging;
         let words: SharedString = format!("{}{}", number_text(value), self.unit).into();
         let off = self.disabled;
+        let hold = window.use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle()).read(cx).clone();
 
         let thumb = div()
             .absolute()
@@ -304,12 +305,12 @@ impl RenderOnce for Slider {
             .when(off, |made| made.opacity(FADED))
             .when(!off, |made| {
                 let (down, keys, more, less, wheel) = (hand.clone(), hand.clone(), hand.clone(), hand.clone(), hand);
-                made.focusable()
-                    .tab_stop(true)
+                made.track_focus(&hold.clone().tab_stop(true))
                     .cursor_pointer()
                     .focus_visible(move |style| style.border_color(colors.focus))
                     .on_mouse_down(MouseButton::Left, move |event: &MouseDownEvent, window, cx| {
                         cx.stop_propagation();
+                        window.focus(&hold, cx);
                         down.state.update(cx, |state, _| state.dragging = true);
                         down.follow(event.position.x, window, cx);
                         down.state.update(cx, |_, cx| cx.notify());

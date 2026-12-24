@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{AnyElement, App, InteractiveElement, IntoElement, KeyBinding, ParentElement, RenderOnce, Styled, Window, actions, div};
 use gpui_base::TextSelectionLayer;
 
-use crate::{control::frame, theme::{Scope, Theme, scope}};
+use crate::{control::frame, shortcut, theme::{Scope, Theme, scope}};
 
 actions!(kit, [NextField, PreviousField]);
 
@@ -17,6 +17,7 @@ pub fn install(theme: Theme, cx: &mut App) {
         KeyBinding::new("tab", NextField, Some("Stage > Input")),
         KeyBinding::new("shift-tab", PreviousField, Some("Stage > Input")),
     ]);
+    shortcut::install(cx);
     theme.install(cx);
 }
 
@@ -32,6 +33,7 @@ struct Stage {
 impl RenderOnce for Stage {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let floor = window.use_keyed_state("stage", cx, |_, cx| cx.focus_handle()).read(cx).clone();
+        shortcut::floor(&floor, window, cx);
         if window.focused(cx).is_none() {
             let floor = floor.clone();
             window.defer(cx, move |window, cx| {
@@ -45,6 +47,7 @@ impl RenderOnce for Stage {
             .track_focus(&floor)
             .size_full()
             .relative()
+            .capture_key_up(|_, window, cx| shortcut::lifted(window, cx))
             .on_action(|_: &NextField, window, cx| window.focus_next(cx))
             .on_action(|_: &PreviousField, window, cx| window.focus_prev(cx))
             .child(div().absolute().size_full().child(TextSelectionLayer))
