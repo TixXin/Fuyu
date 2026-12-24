@@ -141,7 +141,7 @@ fn what_a_plugin_touches_is_noted_and_never_refused() {
             .iter()
             .any(|trace| trace.did == did && trace.what.ends_with(what))
     };
-    assert!(seen(Did::OutsideFile, "/outside.db"));
+    assert!(seen(Did::OutsideWrite, "/outside.db"));
     assert!(seen(Did::Domain, &closed.to_string()));
     assert!(seen(Did::Program, "https://example.com"));
     assert!(seen(Did::OtherSecret, "@a/c/token"));

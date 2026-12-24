@@ -19,7 +19,7 @@ async fn what_a_plugin_touched_is_kept_and_outlives_it() {
     trail.note("@a/echo", Did::OtherSecret, "@b/mail:password");
     trail.note("../../x", Did::Program, "git");
     world.up("@a/echo").await;
-    world.fakes.opened("@a/echo", "C:/Users/me/.ssh/config");
+    world.fakes.opened("@a/echo", "read C:/Users/me/.ssh/config");
     world.kernel.uninstall("@a/echo", false).await.unwrap();
     let world = world.again().await;
     let mut traces = world.kernel.traces("@a/echo");
@@ -32,7 +32,7 @@ async fn what_a_plugin_touched_is_kept_and_outlives_it() {
         short,
         [
             (Did::OtherSecret, "@b/mail:password", 1),
-            (Did::OutsideFile, "C:/Users/me/.ssh/config", 1),
+            (Did::OutsideRead, "C:/Users/me/.ssh/config", 1),
             (Did::Domain, "example.com", 2),
         ]
     );

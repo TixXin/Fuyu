@@ -250,7 +250,8 @@ impl Hears for Ears {
     }
 
     fn opened(&self, path: String) {
-        self.trail.note(&self.plugin, Did::OutsideFile, &path);
+        let (did, path) = Did::outside(&path);
+        self.trail.note(&self.plugin, did, path);
     }
 
     fn ended(&self, ending: Ending) {

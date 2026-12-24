@@ -17,9 +17,30 @@ const DAYS_30: u64 = 30 * 24 * 3600 * 1000;
 #[serde(rename_all = "kebab-case")]
 pub enum Did {
     OtherSecret,
+    Clipboard,
     Program,
-    OutsideFile,
+    OutsideRead,
+    OutsideWrite,
+    OutsideDelete,
     Domain,
+}
+
+impl Did {
+    pub fn outside(line: &str) -> (Self, &str) {
+        match line.split_once(' ') {
+            Some(("read", path)) => (Self::OutsideRead, path),
+            Some(("write", path)) => (Self::OutsideWrite, path),
+            Some(("delete", path)) => (Self::OutsideDelete, path),
+            _ => (Self::OutsideWrite, line),
+        }
+    }
+
+    fn is_file(self) -> bool {
+        matches!(
+            self,
+            Self::OutsideRead | Self::OutsideWrite | Self::OutsideDelete
+        )
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,11 +88,10 @@ fn join(seen: &mut Seen, did: Did, what: String, other: &Trace) {
     known.last = known.last.max(other.last);
 }
 
-fn squeeze(seen: &mut Seen) {
-    let of_files = |(did, _): &(Did, String)| *did == Did::OutsideFile;
+fn squeeze(seen: &mut Seen, did: Did) {
     let paths: Vec<String> = seen
         .keys()
-        .filter(|key| of_files(key))
+        .filter(|(known, _)| *known == did)
         .map(|(_, what)| what.clone())
         .collect();
     let deepest = paths.iter().map(|path| parts(path)).max().unwrap_or(1);
@@ -81,8 +101,8 @@ fn squeeze(seen: &mut Seen) {
     };
     let depth = (1..deepest).rev().find(fits).unwrap_or(1);
     for what in paths {
-        if let Some(trace) = seen.remove(&(Did::OutsideFile, what.clone())) {
-            join(seen, Did::OutsideFile, cut(&what, depth), &trace);
+        if let Some(trace) = seen.remove(&(did, what.clone())) {
+            join(seen, did, cut(&what, depth), &trace);
         }
     }
 }
@@ -96,7 +116,7 @@ fn add(seen: &mut Seen, did: Did, what: &str, now: u64) {
         first: now,
         last: now,
     };
-    if did == Did::OutsideFile {
+    if did.is_file() {
         let folder = what
             .match_indices('/')
             .map(|(at, _)| format!("{}/**", &what[..at]))
@@ -105,12 +125,12 @@ fn add(seen: &mut Seen, did: Did, what: &str, now: u64) {
     }
     let new = !seen.contains_key(&(did, what.clone()));
     let full = new && seen.keys().filter(|(known, _)| *known == did).count() >= MOST;
-    if full && did != Did::OutsideFile {
+    if full && !did.is_file() {
         what = REST.to_owned();
     }
     join(seen, did, what.clone(), &once(&what));
-    if full && did == Did::OutsideFile {
-        squeeze(seen);
+    if full && did.is_file() {
+        squeeze(seen, did);
     }
 }
 
@@ -222,20 +242,23 @@ mod tests {
     #[test]
     fn many_files_become_their_folder_and_nothing_can_be_hidden_by_noise() {
         let mut seen = Seen::new();
-        add(&mut seen, Did::OutsideFile, "C:/Users/me/.ssh/id_rsa", 1);
+        add(&mut seen, Did::OutsideRead, "C:/Users/me/.ssh/id_rsa", 1);
+        add(&mut seen, Did::OutsideDelete, "C:/Users/me/logs/7/1.txt", 1);
         for number in 0..5000 {
             let path = format!("C:/Users/me/logs/{}/{number}.txt", number % 40);
-            add(&mut seen, Did::OutsideFile, &path, 2);
+            add(&mut seen, Did::OutsideRead, &path, 2);
             add(&mut seen, Did::Domain, &format!("{number}.com"), 2);
         }
-        let paths = what(&seen, Did::OutsideFile);
+        let paths = what(&seen, Did::OutsideRead);
         assert!(paths.len() <= MOST);
         assert!(
             paths.contains(&"C:/Users/me/.ssh/id_rsa") || paths.contains(&"C:/Users/me/.ssh/**")
         );
         assert!(paths.contains(&"C:/Users/me/logs/7/**"), "{paths:?}");
         let times: u64 = seen.values().map(|trace| trace.times).sum();
-        assert_eq!(times, 10_001);
+        assert_eq!(times, 10_002);
+        let deleted = what(&seen, Did::OutsideDelete);
+        assert_eq!(deleted, ["C:/Users/me/logs/7/1.txt"]);
         assert_eq!(what(&seen, Did::Domain).len(), MOST + 1);
         assert!(what(&seen, Did::Domain).contains(&"0.com"));
     }
