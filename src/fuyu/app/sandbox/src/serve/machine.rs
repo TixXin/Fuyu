@@ -159,10 +159,10 @@ impl Machine {
         }
         Ok(Self {
             buffer: instance
-                .get_typed_func(&store, "buffer")
+                .get_typed_func(&store, "fuyu_buffer")
                 .map_err(|error| Gone::while_loading(&error))?,
             turn: instance
-                .get_typed_func(&store, "turn")
+                .get_typed_func(&store, "fuyu_turn")
                 .map_err(|error| Gone::while_loading(&error))?,
             memory: instance
                 .get_memory(&store, "memory")

@@ -25,6 +25,7 @@ windows-sys = { workspace = true, features = [
 libc.workspace = true
 
 [dev-dependencies]
+fuyu-api.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 wasmi = { workspace = true, features = ["wat"] }
