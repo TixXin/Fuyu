@@ -1,202 +1,19 @@
+mod support;
+
 use std::{collections::BTreeMap, sync::Arc};
 
-use agent_claude::{Claude, HOOKS};
-use fuyu_plugin::{
-    Surface, Texts,
-    api::Point,
-    fake::{Fake, assert_texts},
-    view::Banner,
-};
+use support::{CARGO, World, tool};
+use agent_claude::Claude;
+use fuyu_plugin::{Surface, Texts};
+use fuyu_plugin::api::Point;
+use fuyu_plugin::fake::{Fake, assert_texts};
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
-use fuyu_system_relay::{Asked, FakeRelay, RelayV1, Reply, Told, code};
+use fuyu_system_relay::{FakeRelay, RelayV1, Reply, Told, code};
 use serde_json::{Value, json};
-
-const CARGO: &str = include_str!("../Cargo.toml");
-const SETTINGS: &str = "C:/home/.claude/settings.json";
-
-struct World {
-    fake: Fake<Claude>,
-    relay: Arc<FakeRelay>,
-    fs: Arc<FakeFs>,
-}
-
-impl World {
-    fn new(settings: Option<&str>) -> Self {
-        let relay = Arc::new(FakeRelay::default());
-        let fs = Arc::new(FakeFs::default());
-        fs.set_known(KnownDirs { home: Some("C:\\home".to_owned()), ..KnownDirs::default() });
-        if let Some(settings) = settings {
-            fs.put(SETTINGS, settings);
-        }
-        let fake = Fake::new()
-            .manifest(CARGO)
-            .serve::<RelayV1>(relay.clone())
-            .serve::<FsV1>(fs.clone())
-            .start();
-        Self { fake, relay, fs }
-    }
-
-    fn page(&self) -> Surface {
-        Surface::page("sessions")
-    }
-
-    fn click(&mut self, label: &str) {
-        let page = self.page();
-        self.fake.click(&page, label);
-    }
-
-    fn card(&self) -> Banner {
-        self.fake.banner("approval").expect("banner")
-    }
-
-    fn keys(&self) -> Vec<(String, String)> {
-        let buttons = self.card().buttons.into_iter();
-        buttons.map(|button| (button.label, button.shortcut)).collect()
-    }
-
-    fn press(&mut self, label: &str) {
-        self.fake.click(&Surface::new(Point::Banner, "approval"), label);
-    }
-
-    fn texts(&mut self) -> Vec<String> {
-        let page = self.page();
-        self.fake.texts(&page)
-    }
-
-    fn shows(&mut self, words: &str) -> bool {
-        self.texts().iter().any(|text| text.contains(words))
-    }
-
-    fn told(&mut self, body: Value) {
-        let told = Told {
-            channel: "status".to_owned(),
-            args: vec!["claudeCode".to_owned()],
-            body: body.to_string(),
-            arrived_ms: 1,
-            ..Told::default()
-        };
-        assert_eq!(self.fake.emit(RelayV1::told(), &told), 1);
-    }
-
-    fn ask(&mut self, id: &str, channel: &str, body: Value) {
-        let asked = Asked {
-            id: id.to_owned(),
-            channel: channel.to_owned(),
-            args: vec!["claudeCode".to_owned()],
-            body: body.to_string(),
-            digest: format!("digest-{id}"),
-            ..Asked::default()
-        };
-        assert_eq!(self.fake.emit(RelayV1::asked(), &asked), 1);
-    }
-
-    fn rows(&mut self) -> Vec<String> {
-        let page = self.page();
-        self.fake.row_texts(&page, "sessions", 0, 10)
-    }
-
-    fn says(&mut self, event: &str, extra: Value) {
-        let mut body = json!({ "session_id": "s", "hook_event_name": event, "cwd": "C:/work/app" });
-        body.as_object_mut().expect("body").extend(extra.as_object().expect("extra").clone());
-        self.told(body);
-    }
-
-    fn file(&self) -> String {
-        String::from_utf8(self.fs.file(SETTINGS).expect("settings")).expect("utf-8")
-    }
-
-    fn remove_hooks(&mut self) {
-        self.click("移除钩子");
-        self.click("移除钩子");
-    }
-
-    fn settings(&self) -> Value {
-        serde_json::from_slice(&self.fs.file(SETTINGS).expect("settings")).expect("json")
-    }
-
-    fn answer(&self) -> Value {
-        let answered = self.relay.answered();
-        let Some(Reply::Answer(text)) = answered.last().map(|answer| &answer.reply) else { panic!("{answered:?}") };
-        serde_json::from_str(text).expect("json")
-    }
-}
-
-fn tool(session: &str, event: &str, name: &str, input: Value) -> Value {
-    json!({ "session_id": session, "hook_event_name": event, "cwd": "C:/work/app", "tool_name": name, "tool_input": input })
-}
-
-fn commands(entries: &Value) -> Vec<String> {
-    entries
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(|entry| entry["hooks"].as_array().into_iter().flatten())
-        .filter_map(|hook| hook["command"].as_str().map(str::to_owned))
-        .collect()
-}
 
 #[test]
 fn texts_match() {
     assert_texts(Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") });
-}
-
-#[test]
-fn starting_listens_and_touches_nothing() {
-    let mut world = World::new(None);
-    assert_eq!(world.relay.listens()[0].agent, "claudeCode");
-    assert!(world.fs.file(SETTINGS).is_none());
-    assert!(world.shows("还没接上"));
-}
-
-#[test]
-fn installing_keeps_what_the_user_had_and_removing_takes_only_ours_away() {
-    let mine = r#"{
-  "model": "opus",
-  "hooks": {
-    "Stop": [{ "hooks": [{ "type": "command", "command": "say done" }] }]
-  },
-  "env": { "A": "1" }
-}
-"#;
-    let mut world = World::new(Some(mine));
-    world.click("安装钩子");
-    let settings = world.settings();
-    assert_eq!(commands(&settings["hooks"]["Stop"]), ["say done", "'C:/fuyu-home/bin/fuyu.exe' relay status claudeCode"]);
-    assert_eq!(commands(&settings["hooks"]["PermissionRequest"]), ["'C:/fuyu-home/bin/fuyu.exe' relay approval claudeCode"]);
-    let written = String::from_utf8(world.fs.file(SETTINGS).expect("settings")).expect("utf-8");
-    let at = |key: &str| written.find(key).expect("key");
-    assert!(at("\"model\"") < at("\"hooks\"") && at("\"hooks\"") < at("\"env\""), "{written}");
-    let count: usize = settings["hooks"].as_object().expect("hooks").values().map(|entries| commands(entries).len()).sum();
-    assert_eq!(count, HOOKS + 1);
-    let events = settings["hooks"].as_object().expect("hooks").values();
-    let hooks = events.flat_map(|entries| entries.as_array().expect("entries")).flat_map(|entry| entry["hooks"].as_array().expect("hooks"));
-    for hook in hooks.filter(|hook| hook["command"] != "say done") {
-        assert!(hook.get("args").is_none() && hook["shell"] == "bash", "{hook}");
-    }
-    assert!(world.shows("已接上"));
-    world.click("移除钩子");
-    world.click("移除钩子");
-    assert_eq!(world.settings(), serde_json::from_str::<Value>(mine).expect("json"));
-}
-
-#[test]
-fn taking_over_the_old_fuyu_can_be_given_back() {
-    let old = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"sh C:/x/fuyu-agent-status.sh claudeCode completed"}]}]}}"#;
-    let mut world = World::new(Some(old));
-    assert!(world.shows("旧版"));
-    world.click("接管");
-    world.click("接管");
-    assert!(!world.fs.file(SETTINGS).is_some_and(|bytes| String::from_utf8_lossy(&bytes).contains("fuyu-agent-")));
-    world.click("移除钩子");
-    world.click("移除钩子");
-    assert_eq!(world.settings(), serde_json::from_str::<Value>(old).expect("json"));
-}
-
-#[test]
-fn a_broken_settings_file_is_left_alone() {
-    let mut world = World::new(Some("{ // mine\n}"));
-    assert!(world.shows("读不懂"));
-    assert_eq!(world.fs.file(SETTINGS).expect("settings"), b"{ // mine\n}");
 }
 
 #[test]
@@ -565,23 +382,6 @@ fn what_cannot_be_read_goes_back_to_the_terminal() {
 }
 
 #[test]
-fn settings_can_point_at_another_folder() {
-    let relay = Arc::new(FakeRelay::default());
-    let fs = Arc::new(FakeFs::default());
-    fs.set_known(KnownDirs { home: Some("C:/home".to_owned()), ..KnownDirs::default() });
-    let mut fake: Fake<Claude> = Fake::new()
-        .manifest(CARGO)
-        .setting("configDir", "D:\\claude")
-        .serve::<RelayV1>(relay)
-        .serve::<FsV1>(fs.clone())
-        .start();
-    fake.change_settings(BTreeMap::new());
-    fake.click(&Surface::page("sessions"), "安装钩子");
-    assert!(fs.file("D:/claude/settings.json").is_some());
-    assert!(fs.file(SETTINGS).is_none());
-}
-
-#[test]
 fn a_turn_that_waits_for_its_own_background_task_is_not_done() {
     let mut world = World::new(None);
     world.says("UserPromptSubmit", json!({ "prompt": "跑一下测试" }));
@@ -691,65 +491,4 @@ fn hooks_another_plugin_holds_are_said_out_loud() {
     let mut fake: Fake<Claude> = Fake::new().manifest(CARGO).serve::<RelayV1>(relay).serve::<FsV1>(fs).start();
     let texts = fake.texts(&Surface::page("sessions"));
     assert!(texts.iter().any(|words| words.contains("另一个插件")), "{texts:?}");
-}
-
-#[test]
-fn hooks_left_at_an_old_place_are_replaced_not_doubled() {
-    let old = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"'D:/was/bin/fuyu.exe' relay status claudeCode"}]}]}}"#;
-    let mut world = World::new(Some(old));
-    assert!(world.shows("钩子不全"));
-    world.click("修复钩子");
-    assert!(!world.file().contains("D:/was"));
-    assert_eq!(commands(&world.settings()["hooks"]["Stop"]).len(), 1);
-    assert!(world.shows("已接上"));
-}
-
-#[test]
-fn removing_gives_the_file_back_byte_for_byte() {
-    let mine = "\u{feff}{\r\n    \"model\": \"opus\"\r\n}\r\n";
-    let mut world = World::new(Some(mine));
-    world.click("安装钩子");
-    let installed = world.file();
-    assert_eq!(installed.matches('\n').count(), installed.matches("\r\n").count(), "{installed:?}");
-    world.remove_hooks();
-    assert_eq!(world.file(), mine);
-}
-
-#[test]
-fn a_change_made_after_installing_stays() {
-    let mut world = World::new(Some("{\r\n  \"model\": \"opus\"\r\n}\r\n"));
-    world.click("安装钩子");
-    world.fs.put(SETTINGS, world.file().replace("opus", "sonnet"));
-    world.remove_hooks();
-    assert_eq!(world.file(), "{\r\n  \"model\": \"sonnet\"\r\n}\r\n");
-}
-
-#[test]
-fn a_file_the_install_made_is_gone_after_removing() {
-    let mut world = World::new(None);
-    world.click("安装钩子");
-    world.remove_hooks();
-    assert!(world.fs.file(SETTINGS).is_none());
-}
-
-#[test]
-fn removing_leaves_a_file_without_our_hooks_as_it_is() {
-    let mut world = World::new(None);
-    world.click("安装钩子");
-    world.fs.put(SETTINGS, "{\"model\":\"opus\"}");
-    world.remove_hooks();
-    assert_eq!(world.file(), "{\"model\":\"opus\"}");
-}
-
-#[test]
-fn a_settings_file_in_another_encoding_is_left_alone() {
-    let relay = Arc::new(FakeRelay::default());
-    let fs = Arc::new(FakeFs::default());
-    fs.set_known(KnownDirs { home: Some("C:/home".to_owned()), ..KnownDirs::default() });
-    let utf16: Vec<u8> = "\u{feff}{}".encode_utf16().flat_map(u16::to_le_bytes).collect();
-    fs.put(SETTINGS, utf16.clone());
-    let mut fake: Fake<Claude> = Fake::new().manifest(CARGO).serve::<RelayV1>(relay).serve::<FsV1>(fs.clone()).start();
-    let texts = fake.texts(&Surface::page("sessions"));
-    assert!(texts.iter().any(|words| words.contains("读不懂")), "{texts:?}");
-    assert_eq!(fs.file(SETTINGS).expect("settings"), utf16);
 }

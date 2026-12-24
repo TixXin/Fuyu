@@ -25,7 +25,7 @@ pub enum Found {
     Broken,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Replaced {
     pub event: String,
     pub entry: String,
@@ -218,39 +218,20 @@ pub fn install(content: &str, program: &str, commands: &Commands) -> Result<Inst
     Ok(Installed { content: settings.write()?, replaced })
 }
 
-pub fn uninstall(content: &str, program: &str, restore: &[Replaced]) -> Result<Option<String>, String> {
-    let mut settings = Settings::parse(content)?;
-    let mut changed = false;
+pub fn left(content: &str, program: &str) -> Result<Vec<String>, String> {
+    let settings = Settings::parse(content)?;
+    let mut found: Vec<String> = Vec::new();
     for event in settings.event_names() {
-        let mut kept = Vec::new();
-        let mut taken_here = false;
         for raw in settings.entries(&event)? {
-            let (left, taken) = split(&raw, |hook| mine(hook, program) || moved(hook, program));
-            taken_here |= taken.is_some();
-            kept.extend(left);
-        }
-        if taken_here {
-            settings.set_entries(&event, &kept)?;
-            changed = true;
-        }
-    }
-    for one in restore {
-        let mut entries = settings.entries(&one.event)?;
-        let value: Value = serde_json::from_str(&one.entry).map_err(|error| error.to_string())?;
-        let there = entries.iter().any(|raw| serde_json::from_str::<Value>(raw.get()).is_ok_and(|have| have == value));
-        if !there {
-            entries.push(json::fresh(&value, 3)?);
-            settings.set_entries(&one.event, &entries)?;
-            changed = true;
+            let Ok(entry) = serde_json::from_str::<Value>(raw.get()) else { continue };
+            let hooks = entry["hooks"].as_array().into_iter().flatten();
+            let ours = hooks.filter(|hook| mine(hook, program) || moved(hook, program));
+            for command in ours.filter_map(|hook| hook["command"].as_str()) {
+                if !found.iter().any(|have| have == command) {
+                    found.push(command.to_owned());
+                }
+            }
         }
     }
-    changed.then(|| settings.write()).transpose()
-}
-
-pub fn same(one: &str, other: &str) -> bool {
-    let read = |content: &str| {
-        let content = content.trim_start_matches('\u{feff}');
-        serde_json::from_str::<Value>(if content.trim().is_empty() { "{}" } else { content }).ok()
-    };
-    read(one).zip(read(other)).is_some_and(|(one, other)| one == other)
+    Ok(found)
 }

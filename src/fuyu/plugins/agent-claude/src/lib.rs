@@ -22,7 +22,7 @@ use crate::{
     card::{Card, Kind, Verdict},
     hook::{Body, first_line, folder_name},
     sessions::Happened,
-    setup::{Found, Replaced},
+    setup::Found,
 };
 
 pub use crate::setup::HOOKS;
@@ -41,7 +41,7 @@ pub struct Place {
 #[serde(default)]
 pub struct Claude {
     sessions: Vec<Session>,
-    replaced: Vec<Replaced>,
+    wanted: bool,
     config_env: String,
     #[serde(skip)]
     cards: Vec<Card>,
@@ -53,6 +53,8 @@ pub struct Claude {
     place: Place,
     #[serde(skip)]
     busy: bool,
+    #[serde(skip)]
+    resume: bool,
     #[serde(skip)]
     trouble: String,
     #[serde(skip)]
@@ -77,7 +79,7 @@ pub enum Act {
     Checked(Found),
     Refresh,
     Install,
-    Installed(Result<Vec<Replaced>, String>),
+    Installed(Result<(), String>),
     Uninstall,
     Uninstalled(Result<(), String>),
     Decide { id: String, verdict: Verdict },
@@ -119,6 +121,7 @@ impl Plugin for Claude {
                 Err(failure) => Act::Trouble(failure.to_string()),
             },
         );
+        self.resume = true;
         self.locate(cx);
     }
 
@@ -146,19 +149,20 @@ impl Plugin for Claude {
             }
             Act::Placed(Err(trouble)) | Act::Trouble(trouble) => self.trouble = trouble,
             Act::Taken => self.taken = true,
-            Act::Checked(found) => self.hooks = found,
+            Act::Checked(found) => {
+                self.hooks = found;
+                if std::mem::take(&mut self.resume) && self.wanted && matches!(found, Found::Missing | Found::Old) {
+                    self.install(cx);
+                }
+            }
             Act::Refresh => self.locate(cx),
             Act::Install => self.install(cx),
             Act::Installed(done) => {
                 self.busy = false;
                 match done {
-                    Ok(replaced) => {
+                    Ok(()) => {
                         self.trouble.clear();
-                        for one in replaced {
-                            if !self.replaced.contains(&one) {
-                                self.replaced.push(one);
-                            }
-                        }
+                        self.wanted = true;
                     }
                     Err(trouble) => self.trouble = cx.tf("hooks.failed", &[("reason", &trouble)]),
                 }
@@ -168,10 +172,7 @@ impl Plugin for Claude {
             Act::Uninstalled(done) => {
                 self.busy = false;
                 match done {
-                    Ok(()) => {
-                        self.trouble.clear();
-                        self.replaced.clear();
-                    }
+                    Ok(()) => self.trouble.clear(),
                     Err(trouble) => self.trouble = cx.tf("hooks.failed", &[("reason", &trouble)]),
                 }
                 self.check(cx);
@@ -246,8 +247,9 @@ impl Claude {
             return;
         }
         self.busy = true;
+        self.wanted = false;
         let fs = cx.service::<FsV1>();
-        let work = files::uninstall(fs, self.place.path.clone(), self.place.program.clone(), self.replaced.clone());
+        let work = files::uninstall(fs, self.place.path.clone(), self.place.program.clone());
         cx.run(work, Act::Uninstalled);
     }
 

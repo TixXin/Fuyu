@@ -1,0 +1,194 @@
+mod support;
+
+use std::{collections::BTreeMap, sync::Arc};
+
+use support::{CARGO, SETTINGS, World, commands};
+use agent_claude::{Claude, HOOKS};
+use fuyu_plugin::Surface;
+use fuyu_plugin::fake::Fake;
+use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
+use fuyu_system_relay::{FakeRelay, RelayV1};
+use serde_json::Value;
+
+#[test]
+fn starting_listens_and_touches_nothing() {
+    let mut world = World::new(None);
+    assert_eq!(world.relay.listens()[0].agent, "claudeCode");
+    assert!(world.fs.file(SETTINGS).is_none());
+    assert!(world.shows("还没接上"));
+}
+
+#[test]
+fn installing_keeps_what_the_user_had_and_removing_takes_only_ours_away() {
+    let mine = r#"{
+  "model": "opus",
+  "hooks": {
+    "Stop": [{ "hooks": [{ "type": "command", "command": "say done" }] }]
+  },
+  "env": { "A": "1" }
+}
+"#;
+    let mut world = World::new(Some(mine));
+    world.click("安装钩子");
+    let settings = world.settings();
+    assert_eq!(commands(&settings["hooks"]["Stop"]), ["say done", "'C:/fuyu-home/bin/fuyu.exe' relay status claudeCode"]);
+    assert_eq!(commands(&settings["hooks"]["PermissionRequest"]), ["'C:/fuyu-home/bin/fuyu.exe' relay approval claudeCode"]);
+    let written = String::from_utf8(world.fs.file(SETTINGS).expect("settings")).expect("utf-8");
+    let at = |key: &str| written.find(key).expect("key");
+    assert!(at("\"model\"") < at("\"hooks\"") && at("\"hooks\"") < at("\"env\""), "{written}");
+    let count: usize = settings["hooks"].as_object().expect("hooks").values().map(|entries| commands(entries).len()).sum();
+    assert_eq!(count, HOOKS + 1);
+    let events = settings["hooks"].as_object().expect("hooks").values();
+    let hooks = events.flat_map(|entries| entries.as_array().expect("entries")).flat_map(|entry| entry["hooks"].as_array().expect("hooks"));
+    for hook in hooks.filter(|hook| hook["command"] != "say done") {
+        assert!(hook.get("args").is_none() && hook["shell"] == "bash", "{hook}");
+    }
+    assert!(world.shows("已接上"));
+    world.click("移除钩子");
+    world.click("移除钩子");
+    assert_eq!(world.settings(), serde_json::from_str::<Value>(mine).expect("json"));
+}
+
+#[test]
+fn taking_over_the_old_fuyu_can_be_given_back() {
+    let old = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"sh C:/x/fuyu-agent-status.sh claudeCode completed"}]}]}}"#;
+    let mut world = World::new(Some(old));
+    assert!(world.shows("旧版"));
+    world.click("接管");
+    world.click("接管");
+    assert!(!world.fs.file(SETTINGS).is_some_and(|bytes| String::from_utf8_lossy(&bytes).contains("fuyu-agent-")));
+    world.click("移除钩子");
+    world.click("移除钩子");
+    assert_eq!(world.settings(), serde_json::from_str::<Value>(old).expect("json"));
+}
+
+#[test]
+fn a_broken_settings_file_is_left_alone() {
+    let mut world = World::new(Some("{ // mine\n}"));
+    assert!(world.shows("读不懂"));
+    assert_eq!(world.fs.file(SETTINGS).expect("settings"), b"{ // mine\n}");
+}
+
+#[test]
+fn settings_can_point_at_another_folder() {
+    let relay = Arc::new(FakeRelay::default());
+    let fs = Arc::new(FakeFs::default());
+    fs.set_known(KnownDirs { home: Some("C:/home".to_owned()), ..KnownDirs::default() });
+    let mut fake: Fake<Claude> = Fake::new()
+        .manifest(CARGO)
+        .setting("configDir", "D:\\claude")
+        .serve::<RelayV1>(relay)
+        .serve::<FsV1>(fs.clone())
+        .start();
+    fake.change_settings(BTreeMap::new());
+    fake.click(&Surface::page("sessions"), "安装钩子");
+    assert!(fs.file("D:/claude/settings.json").is_some());
+    assert!(fs.file(SETTINGS).is_none());
+}
+
+#[test]
+fn hooks_left_at_an_old_place_are_replaced_not_doubled() {
+    let old = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"'D:/was/bin/fuyu.exe' relay status claudeCode"}]}]}}"#;
+    let mut world = World::new(Some(old));
+    assert!(world.shows("钩子不全"));
+    world.click("修复钩子");
+    assert!(!world.file().contains("D:/was"));
+    assert_eq!(commands(&world.settings()["hooks"]["Stop"]).len(), 1);
+    assert!(world.shows("已接上"));
+}
+
+#[test]
+fn removing_gives_the_file_back_byte_for_byte() {
+    let mine = "\u{feff}{\r\n    \"model\": \"opus\"\r\n}\r\n";
+    let mut world = World::new(Some(mine));
+    world.click("安装钩子");
+    let installed = world.file();
+    assert_eq!(installed.matches('\n').count(), installed.matches("\r\n").count(), "{installed:?}");
+    world.remove_hooks();
+    assert_eq!(world.file(), mine);
+}
+
+#[test]
+fn a_change_made_after_installing_stays() {
+    let mut world = World::new(Some("{\r\n  \"model\": \"opus\"\r\n}\r\n"));
+    world.click("安装钩子");
+    world.fs.put(SETTINGS, world.file().replace("opus", "sonnet"));
+    world.remove_hooks();
+    assert_eq!(world.file(), "{\r\n  \"model\": \"sonnet\"\r\n}\r\n");
+}
+
+#[test]
+fn a_file_the_install_made_is_gone_after_removing() {
+    let mut world = World::new(None);
+    world.click("安装钩子");
+    world.remove_hooks();
+    assert!(world.fs.file(SETTINGS).is_none());
+}
+
+#[test]
+fn removing_leaves_a_file_without_our_hooks_as_it_is() {
+    let mut world = World::new(None);
+    world.click("安装钩子");
+    world.fs.put(SETTINGS, "{\"model\":\"opus\"}");
+    world.remove_hooks();
+    assert_eq!(world.file(), "{\"model\":\"opus\"}");
+}
+
+fn restart(relay: &Arc<FakeRelay>, fs: &Arc<FakeFs>, state: Value) -> World {
+    let fake = Fake::new()
+        .manifest(CARGO)
+        .state(state)
+        .serve::<RelayV1>(relay.clone())
+        .serve::<FsV1>(fs.clone())
+        .start();
+    World { fake, relay: relay.clone(), fs: fs.clone() }
+}
+
+#[test]
+fn turning_off_takes_the_hooks_out_and_turning_on_puts_them_back() {
+    let old = r#"{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"sh C:/x/fuyu-agent-status.sh claudeCode completed"}]}]}}"#;
+    let mut world = World::new(Some(old));
+    world.click("接管");
+    world.click("接管");
+    let state = world.fake.stop();
+    world.fs.turned_off("test-plugin").expect("undone");
+    assert_eq!(world.file(), old);
+    let mut again = restart(&world.relay, &world.fs, state);
+    assert!(again.file().contains("relay status claudeCode") && !again.file().contains("fuyu-agent-"));
+    assert!(again.shows("已接上"));
+    again.remove_hooks();
+    assert_eq!(again.settings(), serde_json::from_str::<Value>(old).expect("json"));
+    let state = again.fake.stop();
+    let after = restart(&again.relay, &again.fs, state);
+    assert!(!after.file().contains("relay status"));
+}
+
+#[test]
+fn hooks_nobody_remembers_writing_can_still_be_removed() {
+    let ours = r#"{
+  "hooks": {
+    "Stop": [{ "hooks": [{ "type": "command", "command": "'D:/was/bin/fuyu.exe' relay status claudeCode" }, { "type": "command", "command": "say done" }] }]
+  }
+}"#;
+    let mut world = World::new(Some(ours));
+    world.remove_hooks();
+    assert_eq!(commands(&world.settings()["hooks"]["Stop"]), ["say done"]);
+    let state = world.fake.stop();
+    world.fs.turned_off("test-plugin").expect("nothing left to undo");
+    assert_eq!(commands(&world.settings()["hooks"]["Stop"]), ["say done"]);
+    let after = restart(&world.relay, &world.fs, state);
+    assert!(!after.file().contains("relay status"));
+}
+
+#[test]
+fn a_settings_file_in_another_encoding_is_left_alone() {
+    let relay = Arc::new(FakeRelay::default());
+    let fs = Arc::new(FakeFs::default());
+    fs.set_known(KnownDirs { home: Some("C:/home".to_owned()), ..KnownDirs::default() });
+    let utf16: Vec<u8> = "\u{feff}{}".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    fs.put(SETTINGS, utf16.clone());
+    let mut fake: Fake<Claude> = Fake::new().manifest(CARGO).serve::<RelayV1>(relay).serve::<FsV1>(fs.clone()).start();
+    let texts = fake.texts(&Surface::page("sessions"));
+    assert!(texts.iter().any(|words| words.contains("读不懂")), "{texts:?}");
+    assert_eq!(fs.file(SETTINGS).expect("settings"), utf16);
+}

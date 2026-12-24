@@ -1,23 +1,13 @@
 use std::sync::Arc;
 
+use fuyu_libs_edits::json;
 use fuyu_plugin::api::Caller;
 use fuyu_system_base::Content;
-use fuyu_system_data::fs::{At, Fs, Put, Read, Remove, Stat, State};
+use fuyu_system_data::fs::{At, Edit, Fs, Lasts, Read, Stat, State, Step};
 use fuyu_system_relay::{HookLine, Relay};
-use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
-use crate::setup::{self, Commands, Found, Replaced};
-
-const BACKUP: &str = "settings.backup.json";
-const BEFORE: &str = "settings.before.json";
-
-#[derive(Debug, Default, Serialize, Deserialize)]
-#[serde(default)]
-struct Before {
-    path: String,
-    content: Option<String>,
-    folder_made: bool,
-}
+use crate::setup::{self, Commands, Found};
 
 pub fn settings_path(configured: &str, from_env: &str, home: &str) -> String {
     let folder = [configured, from_env].into_iter().find(|folder| !folder.trim().is_empty());
@@ -47,27 +37,12 @@ async fn read(fs: &dyn Fs, path: &str) -> Result<Option<String>, String> {
     String::from_utf8(bytes).map(Some).map_err(|_| format!("{path} is not UTF-8"))
 }
 
-async fn write(fs: &dyn Fs, path: &str, content: String) -> Result<(), String> {
-    let put = Put { path: path.to_owned(), content: Content::Text(content) };
-    fs.write(Caller::default(), put).await.map_err(|failure| failure.to_string())
-}
-
 pub async fn check(fs: Arc<dyn Fs>, path: String, program: String) -> Found {
     match read(&*fs, &path).await {
         Ok(Some(content)) => setup::inspect(&content, &program),
         Ok(None) => Found::Missing,
         Err(_) => Found::Broken,
     }
-}
-
-async fn present(fs: &dyn Fs, path: &str) -> bool {
-    let found = fs.stat(Caller::default(), Stat { paths: vec![path.to_owned()] }).await;
-    found.is_ok_and(|found| found.first().is_some_and(|status| status.state == State::Present))
-}
-
-async fn before(fs: &dyn Fs, path: &str) -> Option<Before> {
-    let text = read(fs, BEFORE).await.ok().flatten()?;
-    serde_json::from_str::<Before>(&text).ok().filter(|before| before.path == path)
 }
 
 async fn commands(relay: &dyn Relay) -> Result<Commands, String> {
@@ -84,56 +59,42 @@ async fn commands(relay: &dyn Relay) -> Result<Commands, String> {
     })
 }
 
-pub async fn install(
-    fs: Arc<dyn Fs>,
-    relay: Arc<dyn Relay>,
-    path: String,
-    program: String,
-) -> Result<Vec<Replaced>, String> {
+fn cut(words: &str) -> Step {
+    Step::CutItems { under: vec!["hooks".to_owned()], words: words.to_owned() }
+}
+
+async fn edit(fs: &dyn Fs, path: &str, content: String, undo: Vec<Step>) -> Result<(), String> {
+    let edit = Edit { path: path.to_owned(), content, undo, lasts: Lasts::UntilOff };
+    fs.edit(Caller::default(), edit).await.map_err(|failure| failure.to_string())
+}
+
+async fn undo(fs: &dyn Fs, path: &str) -> Result<(), String> {
+    let undone = fs.undo(Caller::default(), At { path: path.to_owned() }).await;
+    undone.map(drop).map_err(|failure| failure.to_string())
+}
+
+pub async fn install(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String, program: String) -> Result<(), String> {
     let commands = commands(&*relay).await?;
-    let original = read(&*fs, &path).await?;
-    let installed = setup::install(original.as_deref().unwrap_or_default(), &program, &commands)?;
-    let untouched = original.as_deref().is_none_or(|content| setup::inspect(content, &program) == Found::Missing);
-    let mut folder_made = false;
-    match &original {
-        Some(original) => write(&*fs, BACKUP, original.clone()).await?,
-        None => {
-            if let Some((folder, _)) = path.rsplit_once('/') {
-                folder_made = !present(&*fs, folder).await;
-                let folder = At { path: folder.to_owned() };
-                fs.create_dir(Caller::default(), folder).await.map_err(|failure| failure.to_string())?;
-            }
-        }
+    let original = read(&*fs, &path).await?.unwrap_or_default();
+    let installed = setup::install(&original, &program, &commands)?;
+    let mut back = vec![cut(&program)];
+    for one in installed.replaced {
+        let item: Value = serde_json::from_str(&one.entry).map_err(|error| error.to_string())?;
+        back.push(Step::PutItem { under: vec!["hooks".to_owned(), one.event], item });
     }
-    if untouched {
-        let before = Before { path: path.clone(), content: original, folder_made };
-        write(&*fs, BEFORE, serde_json::to_string(&before).map_err(|error| error.to_string())?).await?;
-    }
-    write(&*fs, &path, installed.content).await?;
-    Ok(installed.replaced)
+    edit(&*fs, &path, installed.content, back).await
 }
 
-pub async fn uninstall(fs: Arc<dyn Fs>, path: String, program: String, restore: Vec<Replaced>) -> Result<(), String> {
-    let Some(original) = read(&*fs, &path).await? else { return Ok(()) };
-    let Some(content) = setup::uninstall(&original, &program, &restore)? else { return Ok(()) };
-    let before = before(&*fs, &path).await;
-    write(&*fs, BACKUP, original).await?;
-    match before {
-        Some(Before { content: None, folder_made, .. }) if setup::same(&content, "{}") => {
-            remove(&*fs, &path).await?;
-            if folder_made
-                && let Some((folder, _)) = path.rsplit_once('/')
-            {
-                let _ = remove(&*fs, folder).await;
-            }
-            Ok(())
-        }
-        Some(Before { content: Some(first), .. }) if setup::same(&content, &first) => write(&*fs, &path, first).await,
-        _ => write(&*fs, &path, content).await,
+pub async fn uninstall(fs: Arc<dyn Fs>, path: String, program: String) -> Result<(), String> {
+    undo(&*fs, &path).await?;
+    let Some(mut content) = read(&*fs, &path).await? else { return Ok(()) };
+    let left = setup::left(&content, &program)?;
+    if left.is_empty() {
+        return Ok(());
     }
-}
-
-async fn remove(fs: &dyn Fs, path: &str) -> Result<(), String> {
-    let gone = Remove { path: path.to_owned(), ..Remove::default() };
-    fs.remove(Caller::default(), gone).await.map_err(|failure| failure.to_string())
+    for command in &left {
+        content = json::cut(&content, &["hooks"], command).map_err(|error| error.to_string())?;
+    }
+    edit(&*fs, &path, content, left.iter().map(|command| cut(command)).collect()).await?;
+    undo(&*fs, &path).await
 }
