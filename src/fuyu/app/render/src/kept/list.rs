@@ -119,7 +119,7 @@ impl Page {
             };
             let total = spec.total;
             let many = made.selection == view::Selection::Multi;
-            let ways = Ways { many, sorts: made.sorts, digits: made.digits.map(|first| first as usize) };
+            let ways = Ways { many, sorts: made.sorts, digits: made.digits.map(|first| first as usize), ..Ways::default() };
             let wants = Wants { many, pick: made.on_pick.clone(), sort: made.on_sort.clone() };
             if let Some(kept) = self.kept.lists.get_mut(&made.id) {
                 kept.spec = spec.clone();
