@@ -87,6 +87,9 @@ dependencies = [
 [[package]]
 name = "fuyu-contracts-agents"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "fuyu-contracts-ai"
