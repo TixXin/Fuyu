@@ -1,0 +1,79 @@
+use std::sync::Arc;
+
+use fuyu_contracts_plugins::commands::{Command, Commands, Run};
+use fuyu_contracts_search::source::{Item, Items, Source, Who};
+use fuyu_plugin::api::Caller;
+use fuyu_plugin::Failure;
+use fuyu_system_desktop::apps::{Apps, Installed, Launch};
+
+use crate::PLUGIN_ID;
+use crate::mine::Place;
+
+pub const COMMANDS: &str = "commands";
+pub const APPS: &str = "apps";
+
+pub fn source(id: &str, title: &str) -> Source {
+    let (icon, order) = if id == APPS { ("app-window", 10) } else { ("zap", 40) };
+    Source { id: id.to_owned(), title: title.to_owned(), icon: icon.to_owned(), order, ..Source::default() }
+}
+
+fn command(command: Command) -> Item {
+    let subtitle = match &command.key {
+        Some(key) => format!("{} · {key}", command.plugin_title),
+        None => command.plugin_title.clone(),
+    };
+    let mut words = vec![command.plugin_title];
+    words.extend(command.words);
+    words.truncate(15);
+    words.push(command.id.clone());
+    Item {
+        id: format!("{}#{}", command.plugin, command.id),
+        title: if command.title.is_empty() { command.id } else { command.title },
+        subtitle,
+        words,
+        ..Item::default()
+    }
+}
+
+pub fn commands(list: Vec<Command>) -> Items {
+    let shown = list.into_iter().filter(|command| command.plugin != PLUGIN_ID && !command.takes_selection);
+    Items { source: COMMANDS.to_owned(), items: shown.map(self::command).collect(), ..Items::default() }
+}
+
+fn app(app: Installed) -> Item {
+    Item {
+        same_as: app.path.to_lowercase(),
+        id: app.path,
+        title: app.name,
+        subtitle: app.folder,
+        words: app.aliases,
+        ..Item::default()
+    }
+}
+
+pub fn apps(list: Vec<Installed>) -> Items {
+    Items { source: APPS.to_owned(), items: list.into_iter().map(app).collect(), ..Items::default() }
+}
+
+#[derive(Clone)]
+pub struct Runners {
+    pub commands: Arc<dyn Commands>,
+    pub apps: Arc<dyn Apps>,
+}
+
+pub fn is_own(who: &Who) -> bool {
+    who.plugin == PLUGIN_ID
+}
+
+pub async fn run(runners: &Runners, place: &Place) -> Result<bool, Failure> {
+    if place.who.source == APPS {
+        runners.apps.launch(Caller::default(), Launch { path: place.id.clone() }).await?;
+        return Ok(false);
+    }
+    let missing = || Failure::new(Failure::NOT_FOUND, "no such command");
+    let (plugin, id) = place.id.split_once('#').ok_or_else(missing)?;
+    let known = runners.commands.list(Caller::default(), ()).await?;
+    let known = known.into_iter().find(|command| command.plugin == plugin && command.id == id).ok_or_else(missing)?;
+    runners.commands.run(Caller::default(), Run { plugin: known.plugin, id: known.id }).await?;
+    Ok(known.opens_island)
+}

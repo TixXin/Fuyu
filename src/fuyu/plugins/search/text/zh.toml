@@ -1,0 +1,49 @@
+[page]
+input = "搜索"
+placeholder = "搜应用、命令、待办、笔记、剪贴板、AI 会话"
+clear = "清空"
+results = "搜索结果"
+recent = "最近用过"
+opening = "正在打开…"
+idle = "输入几个字开始搜，拼音首字母也行"
+looking = "还在找…"
+none = "没有找到「{text}」"
+only = "只搜{source}"
+
+[row]
+menu = "搜索项操作"
+run = "执行"
+
+[pins]
+title = "快捷固定"
+edit = "调整固定的几项"
+pin = "固定到快捷栏"
+unpin = "取消固定"
+left = "左移"
+right = "右移"
+
+[fallback]
+title = "使用以下方式继续"
+empty = "兜底搜索"
+web = "网页搜索「{text}」"
+webHint = "在默认浏览器打开搜索结果"
+with = "使用「{text}」执行"
+add = "加入兜底项"
+remove = "移出兜底项"
+restore = "恢复默认兜底项"
+
+[notice]
+failed = "没能执行：{why}"
+full = "最多固定 9 项，请先取消一项"
+added = "已将「{title}」加入兜底搜索"
+removed = "已将「{title}」移出兜底搜索"
+restored = "已恢复默认兜底搜索项"
+setAside = "搜索的数据文件坏了，固定和用过的从头记起，旧文件留在旁边"
+
+[why]
+timeout = "等了 10 秒没有回应"
+gone = "它已经不在了，或所属的插件关着"
+
+[source]
+apps = "应用"
+commands = "命令"
