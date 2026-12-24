@@ -16,6 +16,7 @@ export type ClaudeUsageText = {
   fromHud: string;
   fromStatusline: string;
   fromApi: string;
+  fromClaudeDesktop: string;
   fromMagpie: string;
   fromCodex: string;
   fromGlm: string;
@@ -140,6 +141,7 @@ export const zhCN: ClaudeUsageText = {
   fromHud: "来自 claude-hud",
   fromStatusline: "来自 Claude Code 状态栏",
   fromApi: "来自 Anthropic",
+  fromClaudeDesktop: "来自 Claude 桌面应用",
   fromMagpie: "来自 magpie",
   fromCodex: "来自 Codex 会话记录",
   fromGlm: "来自智谱开放平台",
@@ -369,6 +371,7 @@ export const en: ClaudeUsageText = {
   fromHud: "via claude-hud",
   fromStatusline: "from the Claude Code status line",
   fromApi: "from Anthropic",
+  fromClaudeDesktop: "from the Claude desktop app",
   fromMagpie: "from magpie",
   fromCodex: "from Codex's session logs",
   fromGlm: "from Zhipu's open platform",

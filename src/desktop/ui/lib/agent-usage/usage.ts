@@ -43,7 +43,7 @@ export function usageSourceLines(usage: AgentUsage, now: number, text: ClaudeUsa
           : usage.source === "cursor"
             ? text.cursorErrors
             : text.errors;
-    lines.push({ text: table[usage.error.kind] });
+    lines.push({ text: table[usage.error.kind], wrap: true });
   }
   if (usage.updatedAt !== null) {
     const kind = usage.source ?? "hud";
@@ -58,12 +58,13 @@ export function usageSourceLines(usage: AgentUsage, now: number, text: ClaudeUsa
       antigravity: text.fromAntigravity,
       antigravityCloud: text.fromAntigravityCloud,
       cursor: text.fromCursor,
+      claudeDesktop: text.fromClaudeDesktop,
     }[kind];
     const ago = formatAge(Math.max(0, now - usage.updatedAt), text.ago);
     if (isStale(usage, now)) {
-      lines.push({ text: text.staleUpdated(ago, source) });
+      lines.push({ text: text.staleUpdated(ago, source), wrap: true });
       const reason = kind === "hud" || kind === "statusline" || kind === "codex" ? text.staleReason[kind] : undefined;
-      if (reason) lines.push({ text: reason, muted: true });
+      if (reason) lines.push({ text: reason, muted: true, wrap: true });
     } else {
       lines.push({ text: text.updated(ago, source), muted: true });
     }

@@ -101,6 +101,27 @@ export async function checkUsageLayouts({ root, sessions, usages, check }: Conte
   const fix = document.querySelector<HTMLButtonElement>(".agent-usage-expired .agent-usage-fix");
   check(fix?.textContent === "修复" && expired?.closest(".island-hover-card__anchor")?.nextElementSibling === fix, `Claude 过期的胶囊旁边有「修复」，点了直接重装钩子：${fix?.textContent}`);
 
+  const signedOut: AgentUsages = {
+    ...usages,
+    claude: usages.claude && { ...usages.claude, source: "claudeDesktop", updatedAt: usages.readAt - 2 * 86_400_000, error: { kind: "noCredentials", message: "" } },
+    cost: { claude: { fiveHour: 12.5, blockStart: null, blockEnd: null, today: 1888, week: 23456, unpriced: [] }, codex: { fiveHour: 0, blockStart: null, blockEnd: null, today: 0, week: 0, unpriced: [] }, dayStart: 0, weekStart: 0, readAt: usages.readAt, pricesUpdatedAt: null },
+  };
+  await show(<AgentSessionsPanel sort="recent" sessions={sessions} hostDisplay="both" showUsage usages={signedOut} usageView={{ ...DEFAULT_USAGE_VIEW, layout: "rings" }} />);
+  const claudeRing = document.querySelector<HTMLElement>(".agent-usage-ring")!.parentElement!;
+  await act(async () => { claudeRing.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, clientX: 10, clientY: 10 })); });
+  await act(async () => { await wait(260); });
+  const cardLines = [...document.querySelectorAll<HTMLElement>(".island-hover-card__line > span:last-child")];
+  const cut = cardLines.filter((line) => line.scrollWidth > line.clientWidth).map((line) => line.textContent);
+  check(
+    cut.length === 0
+      && cardLines.some((line) => line.textContent?.includes("claude auth login"))
+      && cardLines.some((line) => line.textContent?.startsWith("估算花费"))
+      && cardLines.some((line) => line.textContent?.endsWith("来自 Claude 桌面应用")),
+    `Claude 没登录时，悬停卡片里的花费、要运行的命令和来源都写全，不截断：${cut.join("｜") || cardLines.map((line) => line.textContent).join("｜")}`,
+  );
+  await act(async () => { claudeRing.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body })); });
+  await act(async () => { await wait(260); });
+
   const patches: Partial<AgentSettingValues>[] = [];
   await show(panel({ layout: "tiles" }, (patch) => patches.push(patch)));
   await act(async () => {

@@ -85,7 +85,7 @@ export function useLineHover(show: AgentUsageShow = "used") {
       const reset = untilReset(cell.window.resetsAt, now);
       return { text: `${cell.label} ${usagePercentLabel(cell.window.used, show, t.agent.usage)}${reset ? ` · ${t.agent.usage.resetsIn(reset)}` : ""}`, color: LEVEL_COLOR[usageLevel(cell.window.used)] };
     });
-    const cost = line.cost ? [{ text: t.agent.usage.cost({ fiveHour: formatUsd(line.cost.fiveHour), today: formatUsd(line.cost.today), week: formatUsd(line.cost.week) }), muted: true }] : [];
+    const cost = line.cost ? [{ text: t.agent.usage.cost({ fiveHour: formatUsd(line.cost.fiveHour), today: formatUsd(line.cost.today), week: formatUsd(line.cost.week) }), muted: true, wrap: true }] : [];
     return [{ text: name }, ...rows, ...cost, ...usageSourceLines(line.usage, now, t.claudeUsage).map((entry) => ({ ...entry, muted: true }))];
   };
 }

@@ -60,7 +60,7 @@ CodexBar 还有第五条路：在伪终端里跑 `claude` 解析 `/usage` 的输
 | 状态栏 `rate_limits` | 桌面端走 Agent SDK，不跑 `statusLine` | 不更新 |
 | 钥匙串「Claude Code-credentials」 | 桌面端用自己的登录（`CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH=1`），不刷新 CLI 这份令牌；实测已过期 6 小时 | 只用桌面端时拿去调 OAuth 接口也是过期 |
 | `~/.claude.json` 的 `cachedUsageUtilization` | Claude Code 每次调用量接口（`/usage`、SDK 的 `get_usage`、VS Code 的额度条）时写，和接口返回同样的内容，带 `fetchedAtMs`、`accountUuid` | 便宜、带重置时间，但不定期，本机停在 18 小时前；适合当一个「谁新用谁」的本地来源 |
-| 桌面端的 `plan-usage-history.json` | 桌面端后台每 5–15 分钟查一次 `claude.ai/api/organizations/{org}/usage` 并追加，但 24 小时没打开托盘菜单就暂停（日志 `[plan-usage] background poll paused: tray not opened recently`）；只有百分比，没有重置时间 | 不可靠，不用 |
+| 桌面端的 `plan-usage-history.json` | 桌面端后台每 5–15 分钟查一次 `claude.ai/api/organizations/{org}/usage` 并追加，但 24 小时没打开托盘菜单就暂停（日志 `[plan-usage] background poll paused: tray not opened recently`）；只有百分比，没有重置时间 | 不能当主来源；2026-12-23 起作最后兜底（见「只登录了桌面端」） |
 | 会话记录、钩子输入 | 都没有额度；给钩子加 `rate_limits` 的需求是 [#84904](https://github.com/anthropics/claude-code/issues/84904)，还开着 | 不可用 |
 | **让 Claude Code 自己查**：`claude -p --input-format stream-json --output-format stream-json --verbose`，往 stdin 写 `{"type":"control_request","request_id":"…","request":{"subtype":"get_usage","skip_behaviors":true}}` | 回 `control_response`，`response.response.rate_limits` 和 OAuth 接口同样的内容；本机 3–7 秒，令牌过期时 Claude Code 自己刷新并写回钥匙串；不发对话、不花额度、不留会话记录 | **采用**。不加 `--settings '{"disableAllHooks":true}'` 会触发 SessionStart 钩子（实测），所以必须加 |
 
@@ -76,7 +76,7 @@ CodexBar 还有第五条路：在伪终端里跑 `claude` 解析 `/usage` 的输
 
 1. 本地来源多一个 `cachedUsageUtilization`，和状态栏、claude-hud 比谁新（`claude_usage/cached.rs`）。
 2. 都旧了时补查先跑本机 Claude Code 的 `get_usage`（PATH 里的 `claude`，没有就用桌面端 `claude-code/<最新版本>/` 下自带的那份），失败再走原来的 OAuth 接口（`claude_usage/cli.rs`、`fallback.rs`）。岛自己仍不读钥匙串，B94 的「不弹窗」不变。
-3. 不读 `plan-usage-history.json`，不走 `security` 命令。
+3. 不走 `security` 命令。（当时还定了不读 `plan-usage-history.json`，2026-12-23 改成最后兜底。）
 
 ## Windows 商店版桌面端（2026-12-21 补充，B126）
 
@@ -85,7 +85,16 @@ CodexBar 还有第五条路：在伪终端里跑 `claude` 解析 `/usage` 的输
 - **数据目录又换了地方**：`%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc\`，旧的 `Packages\Claude_*\LocalCache\Roaming\Claude` 里只剩一个「已搬走」的标记文件。会话记录和自带的 `claude-code\<版本>\` 都在新目录。
 - **桌面端的登录不能共用**：自带的那份 claude 单独运行时读的也是 `~/.claude` 的登录，没登录命令行就查不到。
 - **`get_usage` 的回答分得开两种情况**（空配置目录和假令牌实测）：没登录订阅账号或用 API key 时 `rate_limits_available` 是 `false`；登录了但连不上 Anthropic 时是 `true`，两种的 `rate_limits` 都是 `null`。
-- **只用桌面端 Code、从不登录命令行，没有合适的来源**：钩子输入和会话记录里没有额度；`~/.claude.json` 的 `cachedUsageUtilization` 桌面端不定期写（一台天天用桌面端的 Mac 上停在 20 小时前），有新的就会用上；`plan-usage-history.json` 仍按上面的结论不用。桌面端自己的令牌和加密存储不读。所以要请用户在终端登录一次 `claude auth login`。
+- **只用桌面端 Code、从不登录命令行，没有合适的来源**：钩子输入和会话记录里没有额度；`~/.claude.json` 的 `cachedUsageUtilization` 桌面端不定期写（一台天天用桌面端的 Mac 上停在 20 小时前），有新的就会用上；`plan-usage-history.json` 当时没用，2026-12-23 起作最后兜底（见下一节）。桌面端自己的令牌和加密存储不读。所以要请用户在终端登录一次 `claude auth login`。
+
+## 只登录了桌面端（2026-12-23 补充）
+
+> 问题：Mac 上命令行没登录、只用桌面端，岛上 Claude 的额度停在 2 天前的 7 天 48%。范围：这台 Mac 上的 `~/.claude.json`、`plan-usage-history.json` 和桌面端日志。
+
+- `claude auth status` 是没登录，补查拿不到；`cachedUsageUtilization` 停在 2 天前。同一时刻 `plan-usage-history.json` 的最新样本是 5 分钟前的（5 小时 2%、7 天 0%），重置前的一个样本是 7 天 100%：岛上写 48%，实际已经用满。
+- 样本格式：`{ "version": 2, "samples": [{ "t": 毫秒, "org": 组织 UUID, "u": { "fh": 5 小时百分比, "sd": 7 天百分比 } }] }`。`org` 和 `~/.claude.json` 的 `oauthAccount.organizationUuid` 相同。
+- 桌面端仍会在 24 小时没打开托盘菜单后停止后台查询，所以这份数据可能隔几小时到两天才有新样本。
+- **改法**：别的来源都旧了、补查也失败时才读它，比手上的新才用。没有重置时间就不写；旧数据里同一个窗口的重置时间还没到就沿用。样本满 5 小时不再用它的 5 小时数字。样本不到 30 分钟时不再显示「没登录」。命令行登录了的人走不到这一步，不受影响。
 
 ## 来源
 
