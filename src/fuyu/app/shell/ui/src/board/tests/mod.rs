@@ -126,6 +126,10 @@ impl Bench<'_> {
 
     pub fn edit(&mut self) {
         self.ask(|board, cx| board.edit(true, cx));
+        self.focus();
+    }
+
+    pub fn focus(&mut self) {
         let focus = self
             .board
             .read_with(self.cx, |board, _| board.focus.clone());

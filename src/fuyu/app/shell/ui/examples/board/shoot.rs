@@ -157,6 +157,20 @@ const STATES: &[State] = &[
         keys: "",
     },
     State {
+        name: "low",
+        room: (760.0, 160.0),
+        set: |_, _| {},
+        drag: &[],
+        keys: "",
+    },
+    State {
+        name: "low-edit",
+        room: (760.0, 190.0),
+        set: |board, cx| board.edit(true, cx),
+        drag: &[],
+        keys: "right right down",
+    },
+    State {
         name: "large",
         room: (1160.0, 560.0),
         set: |_, _| {},

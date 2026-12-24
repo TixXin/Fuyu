@@ -137,3 +137,61 @@ fn every_word_is_there_in_both_languages() {
         assert!(word.text(Lang::En).is_ascii(), "{word:?}");
     }
 }
+
+const TALL_ONES: &[(&str, &str)] = &[("a", "l"), ("b", "l"), ("c", "l"), ("d", "l")];
+
+fn low<'a>(cx: &'a mut TestAppContext) -> Bench<'a> {
+    let mut bench = bench(cx, TALL_ONES);
+    bench.ask(|board, cx| board.set_room(size(560.0, 160.0), cx));
+    assert!(bench.showing().unwrap()[0].scale >= 0.85);
+    bench
+}
+
+fn down(bench: &mut Bench) -> f64 {
+    bench.ask(|board, _| board.down)
+}
+
+#[gpui::test]
+fn a_low_board_scrolls_down_before_it_turns_the_page(cx: &mut TestAppContext) {
+    let mut bench = low(cx);
+    let first = bench.middle("inside 1");
+    bench.wheel(40.0);
+    assert_eq!((bench.page(), down(&mut bench)), (0, 40.0));
+    assert!(bench.middle("inside 1").y < first.y);
+    bench.wheel(400.0);
+    let deepest = down(&mut bench);
+    assert!(bench.page() == 0 && deepest > 40.0);
+    bench.wheel(120.0);
+    assert_eq!((bench.page(), down(&mut bench)), (1, 0.0));
+    bench.wheel(-120.0);
+    assert_eq!((bench.page(), down(&mut bench)), (0, deepest));
+    bench.focus();
+    bench.keys("pageup");
+    assert_eq!((bench.page(), down(&mut bench)), (0, 0.0));
+    bench.ask(|board, cx| board.set_room(size(560.0, 400.0), cx));
+    bench.wheel(40.0);
+    assert_eq!(down(&mut bench), 0.0);
+}
+
+#[gpui::test]
+fn walking_a_low_board_brings_the_widget_into_view(cx: &mut TestAppContext) {
+    let items = [("a", "l"), ("b", "s"), ("c", "s"), ("d", "s")];
+    let mut bench = bench(cx, &items);
+    bench.ask(|board, cx| board.set_room(size(560.0, 190.0), cx));
+    bench.edit();
+    bench.keys("right down");
+    assert_eq!(bench.here().as_deref(), Some("c"));
+    assert!(down(&mut bench) > 0.0);
+    bench.keys("up");
+    assert_eq!(down(&mut bench), 0.0);
+}
+
+#[gpui::test]
+fn the_tools_below_scroll_a_barely_tall_board_instead_of_shrinking_it(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, &[("a", "l"), ("b", "s")]);
+    bench.ask(|board, cx| board.set_room(size(560.0, 222.0), cx));
+    assert_eq!(bench.ask(|board, _| board.deepest()), 0.0);
+    bench.edit();
+    let (scale, deepest) = bench.ask(|board, _| (board.grid().scale, board.deepest()));
+    assert!(scale >= 0.85 && deepest > 0.0, "{scale} {deepest}");
+}

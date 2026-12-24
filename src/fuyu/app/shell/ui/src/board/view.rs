@@ -69,7 +69,7 @@ impl Board {
                 id: id.clone(),
                 index,
                 left: spot.left,
-                top: spot.top,
+                top: spot.top - self.down,
                 width: frame.width * scale,
                 height: frame.height * scale,
             };
@@ -102,7 +102,7 @@ impl Board {
                     id: carry.id.clone(),
                     index: layout.index(&carry.id).unwrap_or(layout.items.len()),
                     left: spot.left,
-                    top: spot.top,
+                    top: spot.top - self.down,
                     width: app_shell_core::board::size::length(cells.columns()) * scale,
                     height: app_shell_core::board::size::length(cells.rows()) * scale,
                 }
@@ -168,7 +168,7 @@ impl Board {
         }
         div()
             .w_full()
-            .h(px((self.room.height - self.below()).max(0.0) as f32))
+            .h(px(self.view_height() as f32))
             .flex()
             .items_center()
             .justify_center()
@@ -184,7 +184,7 @@ impl Board {
             div()
                 .absolute()
                 .left(px((margin + left * grid.scale) as f32))
-                .top(px((top * grid.scale) as f32))
+                .top(px((top * grid.scale - self.down) as f32))
                 .size(px(side))
                 .rounded(theme.radius(Radius::Large))
                 .border_1()
@@ -239,6 +239,21 @@ impl Render for Board {
             .with_animation(("page", self.turned), fade, |page, share| {
                 page.opacity(share)
             });
+        let is_cut = self.deepest() > 0.0;
+        let window_on_page = div()
+            .absolute()
+            .w_full()
+            .h(px(self.view_height() as f32))
+            .when(is_cut, |made| made.overflow_hidden())
+            .children(slots)
+            .children(slot)
+            .map(|made| {
+                if is_empty {
+                    made.child(self.empty(&theme, cx))
+                } else {
+                    made.child(page)
+                }
+            });
         let is_plain = is_walked && !self.is_editing;
         lettered(&theme)
             .id("board")
@@ -263,15 +278,7 @@ impl Render for Board {
                 }),
             )
             .child(self.eyes(cx))
-            .children(slots)
-            .children(slot)
-            .map(|made| {
-                if is_empty {
-                    made.child(self.empty(&theme, cx))
-                } else {
-                    made.child(page)
-                }
-            })
+            .child(window_on_page)
             .children(float)
             .children(self.bar(&scene, &theme, cx))
             .when(is_plain, |made| {

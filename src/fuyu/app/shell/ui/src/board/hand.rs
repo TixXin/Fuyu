@@ -47,7 +47,10 @@ impl Hand {
 impl Board {
     fn within(&self, at: Point<Pixels>) -> (f64, f64) {
         let away = at - self.origin;
-        (f64::from(f32::from(away.x)), f64::from(f32::from(away.y)))
+        (
+            f64::from(f32::from(away.x)),
+            f64::from(f32::from(away.y)) + self.down,
+        )
     }
 
     pub(super) fn margin(&self) -> f64 {
@@ -166,7 +169,7 @@ impl Board {
         self.stand(self.layout.index(&carry.id), cx);
     }
 
-    fn carry_on(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn carry_on(&mut self, cx: &mut Context<Self>) {
         let (grid, page, room, margin) = (self.grid(), self.page, self.room, self.margin());
         let height = grid.height() * grid.scale;
         let Some(carry) = &mut self.hand.carry else {

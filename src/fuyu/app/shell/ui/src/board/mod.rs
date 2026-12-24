@@ -21,7 +21,7 @@ use app_kit::{
 use app_shell_core::{
     board::{
         glide::Glides,
-        grid::{Grid, Room},
+        grid::{Grid, Room, SMALLEST},
         layout::Layout,
         plan::Plan,
         size::WidgetSize,
@@ -58,6 +58,8 @@ pub struct Board {
     is_shown: bool,
     is_editing: bool,
     page: usize,
+    down: f64,
+    rests_until: f64,
     turned: usize,
     at: Option<String>,
     past: Vec<Layout>,
@@ -106,6 +108,8 @@ impl Board {
             is_shown: true,
             is_editing: false,
             page: 0,
+            down: 0.0,
+            rests_until: 0.0,
             turned: 0,
             at: None,
             past: Vec::new(),
@@ -205,6 +209,10 @@ impl Board {
 
     fn show_page(&mut self, page: usize) {
         self.page = page;
+        if let Some(carry) = &mut self.hand.carry {
+            carry.pointer.1 -= self.down;
+        }
+        self.down = 0.0;
         self.turned += 1;
         self.glides.stop();
         self.spots.clear();
@@ -230,7 +238,50 @@ impl Board {
     }
 
     fn grid(&self) -> Grid {
-        self.whole_grid().within(self.room.less(self.below()))
+        let whole = self.whole_grid();
+        let squeezed = whole.within(self.room.less(self.below()));
+        if squeezed.scale < SMALLEST {
+            whole
+        } else {
+            squeezed
+        }
+    }
+
+    fn view_height(&self) -> f64 {
+        (self.room.height - self.below()).max(0.0)
+    }
+
+    fn deepest(&self) -> f64 {
+        let grid = self.grid();
+        let hidden = grid.height() * grid.scale - self.view_height();
+        if hidden > 1.0 { hidden } else { 0.0 }
+    }
+
+    fn scroll_by(&mut self, by: f64, cx: &mut Context<Self>) -> bool {
+        let to = (self.down + by).clamp(0.0, self.deepest());
+        let moved = to - self.down;
+        if moved.abs() < 0.5 {
+            return false;
+        }
+        self.down = to;
+        if let Some(carry) = &mut self.hand.carry {
+            carry.pointer.1 += moved;
+            self.carry_on(cx);
+        }
+        cx.notify();
+        true
+    }
+
+    fn reveal(&mut self, index: usize, cx: &mut Context<Self>) {
+        let (frame, scale) = (self.plan().frame(index), self.grid().scale);
+        let (top, bottom) = (frame.top * scale, (frame.top + frame.height) * scale);
+        let over = (bottom - self.view_height() - self.down).max(0.0);
+        let by = if top < self.down + over {
+            top - self.down
+        } else {
+            over
+        };
+        self.scroll_by(by, cx);
     }
 
     fn plan(&self) -> Plan {
@@ -281,6 +332,7 @@ impl Board {
                 self.show_page(last);
             }
         }
+        self.down = self.down.min(self.deepest());
         let is_here = |id: &String| self.layout.index(id).is_some();
         self.at = self.at.take().filter(|_| self.is_editing).filter(is_here);
         let plan = self.plan();

@@ -148,7 +148,7 @@ last_reviewed: 2026-12-24
 | E20 | 图标按钮停 0.4 秒出名字。岛.md「图标按钮的悬停名称（2026-11-13）」 | 拿不准 | 新版 `src/fuyu/app/kit/src/theme/motion.rs` 的 `tooltip` 是 0.5 秒，没找到为什么 |
 | E21 | 插件还没起来时，先显示加载中。§1b 收起条 | 已一样 | `ui/panel.rs` 的 `body`（`Standing::Starting`）。只说页；收起条上的项目见下面 |
 | E22 | 面板里看不到滚动条，内容在页里滚。面板.md「视觉约束：零原生滚动条」 | 已一样 | `ui/panel.rs` 的 `body` 只滚不画条 |
-| E23 | 面板宽度对首页也生效，组件整体缩放。§1b `d8682ac45` | 已一样 | `ui/board/` 按面板宽度算格子，组件整体缩放；`main/plugins/home.rs` 把它放进首页 |
+| E23 | 面板宽度对首页也生效，组件整体缩放。§1b `d8682ac45` | 已一样 | `ui/board/` 按面板宽度算格子，组件整体缩放；面板太矮时格子不缩到 0.85 以下，列数铺满宽度，滚轮先上下滚、到底再翻页（同旧版 `3acfaf543`），测试 `a_low_board_scrolls_down_before_it_turns_the_page`；`main/plugins/home.rs` 把它放进首页 |
 | E24 | 首页组件的编辑、拖动、出场动效。岛.md「Fuyu 面板的调整布局（2026-11-20）」 | 已一样 | `ui/board/`。出场只有淡入，其余照「有字只淡入淡出」去掉。右键菜单只在岛里展开，放不下就滚动，测试 `a_menu_stays_inside_the_island` |
 
 ## 6. 大小

@@ -27,6 +27,14 @@ impl Board {
         self.tell(BoardDeed::Changed(self.layout.clone()), cx);
         self.follow();
         self.settle(cx);
+        self.reveal_here(cx);
+    }
+
+    fn reveal_here(&mut self, cx: &mut Context<Self>) {
+        let index = self.at.as_ref().and_then(|id| self.layout.index(id));
+        if let Some(index) = index {
+            self.reveal(index, cx);
+        }
     }
 
     fn follow(&mut self) {
@@ -150,6 +158,7 @@ impl Board {
             self.at = Some(item.id.clone());
             self.follow();
             self.settle(cx);
+            self.reveal_here(cx);
         }
     }
 }

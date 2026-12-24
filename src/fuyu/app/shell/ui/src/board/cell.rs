@@ -277,7 +277,7 @@ impl Board {
             .flex()
             .items_center()
             .min_w_0()
-            .occlude()
+            .block_mouse_except_scroll()
             .rounded(theme.radius(Radius::Medium))
             .bg(theme.colors.popup)
             .border_1()

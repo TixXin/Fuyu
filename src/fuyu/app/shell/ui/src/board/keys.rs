@@ -1,6 +1,9 @@
 use app_shell_core::{
     board::plan::Way,
-    pages::{layout::Step, wheel::Scroll},
+    pages::{
+        layout::Step,
+        wheel::{Scroll, Wheel},
+    },
 };
 use gpui::{
     Bounds, Context, KeyDownEvent, Pixels, ScrollDelta, ScrollEvent, Window, point, px, size,
@@ -8,6 +11,8 @@ use gpui::{
 
 use super::Board;
 use crate::island::now;
+
+const REST_MS: f64 = 420.0;
 
 fn way(key: &str) -> Option<Way> {
     Some(match key {
@@ -48,6 +53,12 @@ impl Board {
             let id = self.at.clone();
             self.open_menu(id.as_deref(), place, window, cx);
             return true;
+        }
+        if is_bare && matches!(key, "pageup" | "pagedown") {
+            let far = self.view_height() * if key == "pageup" { -1.0 } else { 1.0 };
+            if self.scroll_by(far, cx) {
+                return true;
+            }
         }
         if is_bare && matches!(key, "pageup" | "pagedown") && self.pages() > 1 {
             let page = if key == "pageup" {
@@ -141,7 +152,7 @@ impl Board {
             let frame = self.plan().cells[index].frame();
             Some((
                 spot.left,
-                spot.top,
+                spot.top - self.down,
                 frame.width * scale,
                 frame.height * scale,
             ))
@@ -161,7 +172,7 @@ impl Board {
         cx: &mut Context<Self>,
     ) {
         let held = event.modifiers;
-        if self.pages() < 2 || held.control || held.alt || held.shift || held.platform {
+        if held.control || held.alt || held.shift || held.platform {
             return;
         }
         let scroll = match event.delta {
@@ -174,10 +185,23 @@ impl Board {
                 y: -f64::from(delta.y),
             },
         };
+        let time = now(cx);
+        if scroll.is_down_or_up() && self.scroll_by(scroll.pixels(), cx) {
+            cx.stop_propagation();
+            self.wheel = Wheel::default();
+            self.rests_until = time + REST_MS;
+            return;
+        }
+        if self.pages() < 2 {
+            return;
+        }
         cx.stop_propagation();
+        if time < self.rests_until {
+            return;
+        }
         let step = self
             .wheel
-            .feed(scroll, f64::from(window.scale_factor()), now(cx));
+            .feed(scroll, f64::from(window.scale_factor()), time);
         let page = match step {
             Some(Step::Back) => self.page.checked_sub(1),
             Some(Step::Forward) => Some(self.page + 1),
@@ -185,7 +209,13 @@ impl Board {
         };
         match page {
             Some(page) if self.hand.carry.is_some() => self.carry_to(page, cx),
-            Some(page) => self.turn_to(page, cx),
+            Some(page) => {
+                let is_back = page < self.page;
+                self.turn_to(page, cx);
+                if is_back {
+                    self.scroll_by(self.deepest(), cx);
+                }
+            }
             None => {}
         }
     }

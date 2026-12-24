@@ -184,3 +184,18 @@ fn a_click_on_a_widget_being_edited_brings_the_keyboard_to_the_board(cx: &mut Te
     bench.keys("delete");
     assert_eq!(bench.order(), "ab");
 }
+
+#[gpui::test]
+fn a_widget_from_the_hidden_row_of_a_low_board_can_be_dragged_up(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, &[("a", "l"), ("b", "s"), ("c", "s"), ("d", "s")]);
+    bench.ask(|board, cx| board.set_room(gpui::size(560.0, 190.0), cx));
+    bench.edit();
+    bench.wheel(400.0);
+    let from = bench.middle("The c, 3 of 4, 1 by 1");
+    bench.down(from);
+    let to = point(from.x - px(20.0), px(40.0));
+    bench.drag_to(to);
+    bench.wheel(-400.0);
+    bench.up(to);
+    assert_eq!(bench.order(), "acbd");
+}
