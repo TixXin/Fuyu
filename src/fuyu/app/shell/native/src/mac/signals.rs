@@ -8,7 +8,7 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSApplicationDidChangeScreenParametersNotification, NSEvent, NSEventMask, NSWorkspace,
-    NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceDidWakeNotification, NSWorkspaceWillPowerOffNotification,
+    NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidWakeNotification, NSWorkspaceWillPowerOffNotification,
 };
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName};
 
@@ -84,6 +84,7 @@ impl Signals {
                 watch(&usual, NSApplicationDidChangeScreenParametersNotification, Moment::ScreensChanged),
                 watch(&shared, NSWorkspaceDidWakeNotification, Moment::Resumed),
                 watch(&shared, NSWorkspaceActiveSpaceDidChangeNotification, Moment::SpaceChanged),
+                watch(&shared, NSWorkspaceDidActivateApplicationNotification, Moment::FrontChanged),
                 watch(&shared, NSWorkspaceWillPowerOffNotification, Moment::SessionEnding),
             ]
         };

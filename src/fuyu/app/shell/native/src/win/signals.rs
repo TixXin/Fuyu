@@ -1,10 +1,11 @@
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, WPARAM},
         System::{LibraryLoader::GetModuleHandleW, Threading::SetProcessShutdownParameters},
         UI::{
+            Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent},
             Input::{GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RID_INPUT, RIDEV_INPUTSINK, RIDEV_REMOVE, RIM_TYPEMOUSE, RegisterRawInputDevices},
             WindowsAndMessaging::*,
         },
@@ -21,8 +22,15 @@ const PAGE_DESKTOP: u16 = 1;
 const USAGE_MOUSE: u16 = 2;
 const PRESSES: u16 = (RI_MOUSE_LEFT_BUTTON_DOWN | RI_MOUSE_RIGHT_BUTTON_DOWN | RI_MOUSE_MIDDLE_BUTTON_DOWN) as u16;
 
+const FRONT_CHANGED: u32 = WM_APP + 1;
+
+thread_local! {
+    static LISTENER: Cell<Option<HWND>> = const { Cell::new(None) };
+}
+
 pub struct Signals {
     window: HWND,
+    front: HWINEVENTHOOK,
     told: *mut Told,
 }
 
@@ -30,6 +38,12 @@ fn pressed(input: LPARAM) -> bool {
     let (mut raw, mut size) = (RAWINPUT::default(), size_of::<RAWINPUT>() as u32);
     let read = unsafe { GetRawInputData(HRAWINPUT(input.0 as *mut _), RID_INPUT, Some((&raw mut raw).cast()), &mut size, size_of::<RAWINPUTHEADER>() as u32) };
     read != u32::MAX && read != 0 && raw.header.dwType == RIM_TYPEMOUSE.0 && unsafe { raw.data.mouse.Anonymous.Anonymous.usButtonFlags } & PRESSES != 0
+}
+
+unsafe extern "system" fn front_changed(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
+    if let Some(window) = LISTENER.get() {
+        drop(unsafe { PostMessageW(Some(window), FRONT_CHANGED, WPARAM(0), LPARAM(0)) });
+    }
 }
 
 fn moment(message: u32, w: WPARAM, l: LPARAM) -> Option<Moment> {
@@ -42,6 +56,7 @@ fn moment(message: u32, w: WPARAM, l: LPARAM) -> Option<Moment> {
         WM_ENDSESSION if l.0 as u32 & ENDSESSION_CLOSEAPP != 0 => Some(Moment::AskedToClose),
         WM_ENDSESSION => Some(Moment::SessionOver),
         WM_CLOSE => Some(Moment::AskedToClose),
+        FRONT_CHANGED => Some(Moment::FrontChanged),
         WM_INPUT if pressed(l) => cursor().map(Moment::Pressed),
         _ => None,
     }
@@ -68,7 +83,9 @@ impl Signals {
             let told = Box::into_raw(Box::new(told));
             SetWindowLongPtrW(window, GWLP_USERDATA, told as isize);
             drop(SetProcessShutdownParameters(LEAVE_EARLY, 0));
-            Ok(Self { window, told })
+            LISTENER.set(Some(window));
+            let front = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(front_changed), 0, 0, WINEVENT_OUTOFCONTEXT);
+            Ok(Self { window, front, told })
         }
     }
 
@@ -82,7 +99,9 @@ impl Signals {
 impl Drop for Signals {
     fn drop(&mut self) {
         self.follow_presses(false);
+        LISTENER.set(None);
         unsafe {
+            _ = UnhookWinEvent(self.front);
             SetWindowLongPtrW(self.window, GWLP_USERDATA, 0);
             drop(DestroyWindow(self.window));
             drop(Box::from_raw(self.told));
@@ -110,7 +129,8 @@ mod tests {
         send(WM_ENDSESSION, 1, ENDSESSION_CLOSEAPP as isize);
         send(WM_ENDSESSION, 1, 0);
         send(WM_CLOSE, 0, 0);
+        send(FRONT_CHANGED, 0, 0);
         assert!(unsafe { IsWindow(Some(signals.window)) }.as_bool());
-        assert_eq!(*heard.borrow(), [Moment::ScreensChanged, Moment::ScreensChanged, Moment::SessionEnding, Moment::SessionStays, Moment::AskedToClose, Moment::SessionOver, Moment::AskedToClose]);
+        assert_eq!(*heard.borrow(), [Moment::ScreensChanged, Moment::ScreensChanged, Moment::SessionEnding, Moment::SessionStays, Moment::AskedToClose, Moment::SessionOver, Moment::AskedToClose, Moment::FrontChanged]);
     }
 }

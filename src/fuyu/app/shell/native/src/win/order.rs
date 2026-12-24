@@ -12,7 +12,10 @@ use windows::{
 };
 
 use crate::{
-    rules::topmost::{Cover, SHELL_CLASSES, is_top_bar},
+    rules::{
+        focus::may_get_it_back,
+        topmost::{Above, Cover, covers, is_lost},
+    },
     screen::Pixels,
 };
 
@@ -82,29 +85,28 @@ pub(super) enum Place {
 
 pub(super) fn look(window: HWND, over_top_bar: bool) -> Place {
     let above = above(window);
-    if !is_topmost(window) || above.iter().any(|other| !is_topmost(*other)) {
+    if is_lost(is_topmost(window), above.iter().map(|other| is_topmost(*other))) {
         return Place::Lost;
     }
     let Some(own) = frame(window) else { return Place::Kept(None) };
     let screen = over_top_bar.then(|| screen_of(window)).flatten();
-    let process = unsafe { GetCurrentProcessId() };
-    let covers = |other: &HWND| {
-        let area = frame(*other)?;
-        let shown = unsafe { IsWindowVisible(*other).as_bool() && !IsIconic(*other).as_bool() };
-        if !shown || area.overlap(&own).is_none() || owner_process(*other) == process || is_cloaked(*other) {
-            return None;
-        }
-        let style = style(*other);
-        if style.contains(WS_EX_TRANSPARENT) {
-            return None;
-        }
-        if (style & (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)).0 != 0 && !screen.is_some_and(|(screen, work)| is_top_bar(&area, &screen, &work)) {
-            return None;
-        }
-        let class = class(*other);
-        (!SHELL_CLASSES.contains(&class.as_str())).then_some(Cover { window: other.0 as isize, class })
+    let covering = |other: &HWND| {
+        let other_window = about(*other)?;
+        covers(&other_window, &own, screen).then_some(Cover { window: other.0 as isize, class: other_window.class })
     };
-    Place::Kept(above.iter().find_map(covers))
+    Place::Kept(above.iter().find_map(covering))
+}
+
+fn about(window: HWND) -> Option<Above> {
+    let style = style(window);
+    Some(Above {
+        area: frame(window)?,
+        seen: unsafe { IsWindowVisible(window).as_bool() && !IsIconic(window).as_bool() } && !is_cloaked(window),
+        own: owner_process(window) == unsafe { GetCurrentProcessId() },
+        lets_clicks_through: style.contains(WS_EX_TRANSPARENT),
+        popup: (style & (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)).0 != 0,
+        class: class(window),
+    })
 }
 
 pub(super) fn is_front(window: HWND) -> bool {
@@ -133,7 +135,7 @@ pub(super) fn bring_forward(window: HWND) -> bool {
 
 pub(super) fn give_front_to(window: HWND) {
     unsafe {
-        if !IsWindow(Some(window)).as_bool() || !IsWindowVisible(window).as_bool() || IsIconic(window).as_bool() {
+        if !may_get_it_back(IsWindow(Some(window)).as_bool(), IsWindowVisible(window).as_bool(), IsIconic(window).as_bool()) {
             return;
         }
         if !SetForegroundWindow(window).as_bool() {

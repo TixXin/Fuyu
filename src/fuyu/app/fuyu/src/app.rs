@@ -39,7 +39,8 @@ use crate::{
 };
 
 const GREETING_MS: f64 = 8_000.0;
-const LOOK_AROUND: Duration = Duration::from_millis(800);
+const LOOK_AROUND: Duration = Duration::from_secs(3);
+const SETTLED: Duration = Duration::from_millis(400);
 
 pub enum Event {
     Moment(Moment),
@@ -66,6 +67,7 @@ pub struct Boot {
 pub type Running = Arc<OnceLock<Engine>>;
 
 struct Front {
+    begun: Instant,
     island: WindowHandle<Island>,
     goodbye: Arc<Goodbye>,
     lang: Lang,
@@ -153,15 +155,30 @@ impl Front {
         }));
     }
 
+    fn look_again(&self, cx: &mut AsyncApp) {
+        let (island, begun) = (self.island, self.begun);
+        drop(look_above(island, begun, cx));
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(SETTLED).await;
+            drop(look_above(island, begun, cx));
+        })
+        .detach();
+    }
+
     fn moment(&self, moment: Moment, cx: &mut AsyncApp) {
         match moment {
             Moment::Rescaled(_) | Moment::ScreensChanged | Moment::Resumed => drop(self.island.update(cx, |island, _, cx| island.sit(cx))),
             Moment::Pressed(at) => drop(self.island.update(cx, |island, window, cx| island.pressed(at, window, cx))),
+            Moment::FrontChanged => self.look_again(cx),
             Moment::SessionEnding => log::info!("the session is about to end"),
             Moment::SessionStays => log::info!("the session goes on"),
             Moment::AskedToClose | Moment::SessionOver | Moment::Activated | Moment::Deactivated | Moment::SpaceChanged => {}
         }
     }
+}
+
+fn look_above(island: WindowHandle<Island>, begun: Instant, cx: &mut AsyncApp) -> gpui::Result<()> {
+    island.update(cx, |island, _, _| island.hold_top(begun.elapsed()))
 }
 
 fn goodbye(engine: &Running, sandbox: &Arc<Sandbox>) -> Arc<Goodbye> {
@@ -267,6 +284,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: R
     log::info!("the island is up after {} ms", begun.elapsed().as_millis());
     wanted(&asks);
     let front = Front {
+        begun,
         island,
         goodbye,
         lang,
@@ -278,7 +296,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: R
     cx.spawn(async move |cx| {
         loop {
             cx.background_executor().timer(LOOK_AROUND).await;
-            if island.update(cx, |island, _, _| island.hold_top(begun.elapsed())).is_err() {
+            if look_above(island, begun, cx).is_err() {
                 return;
             }
         }

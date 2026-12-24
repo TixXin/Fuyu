@@ -29,6 +29,7 @@ pub enum Moment {
     SpaceChanged,
     AskedToClose,
     Pressed(Point),
+    FrontChanged,
 }
 
 pub type Told = Rc<dyn Fn(Moment)>;
