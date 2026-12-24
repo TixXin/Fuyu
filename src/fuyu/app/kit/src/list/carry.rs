@@ -1,22 +1,22 @@
-use std::{ops::Range, rc::Rc};
+use std::rc::Rc;
 
 use gpui::{AppContext, Context, Div, DragMoveEvent, IntoElement, ParentElement, Pixels, Point, Render, SharedString, Styled, Window, div, prelude::FluentBuilder, px};
 
 use crate::{control::frame, theme::{Radius, Size, Theme, unit}};
 
-use super::{List, ListDone, rows::Item};
+use super::{List, rows::{Gap, Item, home, resettle, span}};
 
-const EDGE: f32 = 28.0;
-const PACE: f32 = 9.0;
+pub(crate) const EDGE: f32 = 28.0;
+pub(crate) const PACE: f32 = 9.0;
 
 #[derive(Clone)]
-pub(super) struct Carried {
+pub(crate) struct Carried {
     pub list: gpui::EntityId,
     pub at: usize,
     pub name: SharedString,
 }
 
-pub(super) struct Ghost {
+pub(crate) struct Ghost {
     name: SharedString,
     theme: Rc<Theme>,
     grip: Point<Pixels>,
@@ -48,7 +48,7 @@ impl Ghost {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Carry {
     from: usize,
-    pub gap: Option<usize>,
+    gap: Option<Gap>,
     y: Pixels,
     edge: f32,
 }
@@ -59,18 +59,6 @@ pub(super) enum Line {
 }
 
 impl List {
-    pub(super) fn mates(&self, at: usize) -> (SharedString, Range<usize>) {
-        let mut start = 0;
-        for group in &self.spec.groups {
-            let end = (start + group.count).min(self.spec.total);
-            if (start..end).contains(&at) {
-                return (group.id.clone(), start..end);
-            }
-            start = end;
-        }
-        (SharedString::default(), start..self.spec.total)
-    }
-
     pub(super) fn carry_over(&mut self, event: &DragMoveEvent<Carried>, cx: &mut Context<Self>) {
         let carried = event.drag(cx);
         if carried.list != cx.entity_id() || !self.ways.sorts {
@@ -96,24 +84,40 @@ impl List {
         }
     }
 
-    fn gap(&self, from: usize, y: Pixels) -> Option<usize> {
+    fn gap(&self, from: usize, y: Pixels) -> Option<Gap> {
+        let (groups, total) = (&self.spec.groups, self.spec.total);
         let top = self.state.logical_scroll_top().item_ix;
         let mut last = None;
         for (item, shown) in self.items.iter().enumerate().skip(top) {
             let Some(bounds) = self.state.bounds_for_item(item) else {
                 break;
             };
-            if let Item::Row(row) = shown {
-                last = Some(row + 1);
-                if y < bounds.center().y {
-                    last = Some(*row);
-                    break;
+            match shown {
+                Item::Row(row) => {
+                    let group = home(groups, total, *row);
+                    last = Some(Gap { group, at: row + 1 });
+                    if y < bounds.center().y {
+                        last = Some(Gap { group, at: *row });
+                        break;
+                    }
                 }
+                Item::Head(group) if self.ways.crosses => {
+                    let mates = span(groups, total, Some(*group));
+                    last = Some(Gap { group: Some(*group), at: if self.closed.contains(&groups[*group].id) { mates.end } else { mates.start } });
+                    if y < bounds.bottom() {
+                        break;
+                    }
+                }
+                Item::Head(_) => {}
             }
         }
-        let (_, mates) = self.mates(from);
-        let gap = last?.clamp(mates.start, mates.end);
-        (gap == mates.end || self.held.find(gap).is_some()).then_some(gap)
+        let mut gap = last?;
+        if !self.ways.crosses {
+            let group = home(groups, total, from);
+            let mates = span(groups, total, group);
+            gap = Gap { group, at: gap.at.clamp(mates.start, mates.end) };
+        }
+        (gap.at == span(groups, total, gap.group).end || self.held.find(gap.at).is_some()).then_some(gap)
     }
 
     pub(super) fn carry_on(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -143,40 +147,38 @@ impl List {
         let Some(Item::Row(at)) = self.items.get(self.at).copied() else {
             return;
         };
-        let (_, mates) = self.mates(at);
+        let (groups, total) = (&self.spec.groups, self.spec.total);
+        let group = home(groups, total, at);
+        let mates = span(groups, total, group);
         let gap = if down { at + 2 } else { at.wrapping_sub(1) };
         if gap >= mates.start && gap <= mates.end {
-            self.shift(at, gap, cx);
+            self.shift(at, Gap { group, at: gap }, cx);
+        } else if self.ways.crosses && let Some(next) = group.and_then(|group| if down { Some(group + 1) } else { group.checked_sub(1) }).filter(|next| *next < groups.len()) {
+            let there = span(groups, total, Some(next));
+            self.shift(at, Gap { group: Some(next), at: if down { there.start } else { there.end } }, cx);
         }
     }
 
-    fn shift(&mut self, from: usize, gap: usize, cx: &mut Context<Self>) {
-        if gap == from || gap == from + 1 {
-            return;
-        }
-        let (group, mates) = self.mates(from);
-        let before = if gap < mates.end { self.held.find(gap).map(|row| row.id.clone()) } else { None };
-        if gap < mates.end && before.is_none() {
-            return;
-        }
-        let Some(id) = self.held.find(from).map(|row| row.id.clone()) else {
+    fn shift(&mut self, from: usize, gap: Gap, cx: &mut Context<Self>) {
+        self.remember();
+        let Some((done, to)) = resettle(&mut self.held, &mut self.spec.groups, self.spec.total, from, gap) else {
             return;
         };
-        let to = if gap > from { gap - 1 } else { gap };
-        self.remember();
-        self.held.shift(from, to);
+        self.arrange(cx);
         let place = |row: usize| self.items.iter().position(|item| *item == Item::Row(row));
+        let placed = place(to);
         if let (Some(first), Some(last)) = (place(from.min(to)), place(from.max(to))) {
             self.state.remeasure_items(first..last + 1);
         }
-        let placed = place(to);
         self.settle(cx);
         if let Some(item) = placed {
             self.at = item;
             self.state.scroll_to_reveal_item(item);
         }
-        self.glide.forget(&id);
-        cx.emit(ListDone::Move { id, group, before });
+        if let super::ListDone::Move { id, .. } = &done {
+            self.glide.forget(id);
+        }
+        cx.emit(done);
         cx.notify();
     }
 
@@ -186,11 +188,22 @@ impl List {
 
     pub(super) fn line(&self, at: usize) -> Option<Line> {
         let carry = self.carry?;
-        let gap = carry.gap.filter(|gap| *gap != carry.from && *gap != carry.from + 1)?;
-        if gap == at {
+        let gap = carry.gap?;
+        let (groups, total) = (&self.spec.groups, self.spec.total);
+        if home(groups, total, at) != gap.group || (gap.group == home(groups, total, carry.from) && (gap.at == carry.from || gap.at == carry.from + 1)) {
+            return None;
+        }
+        if gap.at == at {
             return Some(Line::Above);
         }
-        (gap == at + 1 && self.mates(at).1.end == gap).then_some(Line::Below)
+        (gap.at == at + 1 && span(groups, total, gap.group).end == gap.at).then_some(Line::Below)
+    }
+
+    pub(super) fn lands_on(&self, group: usize) -> bool {
+        let Some(gap) = self.carry.and_then(|carry| carry.gap) else {
+            return false;
+        };
+        gap.group == Some(group) && (self.closed.contains(&self.spec.groups[group].id) || span(&self.spec.groups, self.spec.total, Some(group)).is_empty())
     }
 }
 

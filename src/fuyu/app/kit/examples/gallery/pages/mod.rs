@@ -6,6 +6,7 @@ mod context_menu;
 mod diff;
 mod empty;
 mod form;
+mod grid;
 mod icon;
 mod image;
 mod image_annotate;
@@ -79,6 +80,7 @@ pub const ALL: &[Page] = &[
     page("input", input::states, &["tab"]),
     page("form", form::states, &[]),
     page("list", list::states, &["tab", "down", "f2"]),
+    page("grid", grid::states, &["tab", "right"]),
     page("tabs", tabs::states, &["tab"]),
     page("metric", metric::states, &[]),
     page("progress", progress::states, &[]),

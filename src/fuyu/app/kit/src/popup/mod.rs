@@ -11,6 +11,10 @@ pub(crate) fn watch_bounds(tell: impl FnOnce(Bounds<Pixels>, &mut App) + 'static
     canvas(move |bounds, _, cx| tell(bounds, cx), |_, (), _, _| {}).absolute().top_0().left_0().size_full()
 }
 
+pub(crate) fn watch_width(tell: impl FnOnce(Pixels, &Window, &mut App) + 'static) -> impl IntoElement {
+    canvas(move |bounds, window, cx| tell(bounds.size.width, window, cx), |_, (), _, _| {}).absolute().top_0().left_0().size_full()
+}
+
 fn below(target: Bounds<Pixels>, area: Bounds<Pixels>, scale: f32) -> (bool, Pixels) {
     let gap = px(EDGE + 4.0);
     let (under, over) = (area.bottom() - target.bottom() - gap, target.top() - area.top() - gap);

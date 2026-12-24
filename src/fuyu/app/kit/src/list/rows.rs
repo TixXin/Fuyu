@@ -2,7 +2,7 @@ use std::{collections::{HashMap, HashSet}, ops::Range};
 
 use gpui::SharedString;
 
-use super::{Group, Row};
+use super::{Group, ListDone, Row};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Item {
@@ -26,6 +26,43 @@ pub(crate) fn items(total: usize, groups: &[Group], closed: &HashSet<SharedStrin
     }
     made.extend((start..total).map(Item::Row));
     made
+}
+
+pub(crate) fn home(groups: &[Group], total: usize, at: usize) -> Option<usize> {
+    (0..groups.len()).find(|group| span(groups, total, Some(*group)).contains(&at))
+}
+
+pub(crate) fn span(groups: &[Group], total: usize, group: Option<usize>) -> Range<usize> {
+    let before = &groups[..group.unwrap_or(groups.len())];
+    let start = before.iter().map(|group| group.count).sum::<usize>().min(total);
+    start..group.map_or(total, |group| (start + groups[group].count).min(total))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Gap {
+    pub group: Option<usize>,
+    pub at: usize,
+}
+
+pub(crate) fn resettle(held: &mut Held, groups: &mut [Group], total: usize, from: usize, gap: Gap) -> Option<(ListDone, usize)> {
+    let old = home(groups, total, from);
+    if old == gap.group && (gap.at == from || gap.at == from + 1) {
+        return None;
+    }
+    let before = if gap.at < span(groups, total, gap.group).end { Some(held.find(gap.at)?.id.clone()) } else { None };
+    let id = held.find(from)?.id.clone();
+    let to = if gap.at > from { gap.at - 1 } else { gap.at };
+    held.shift(from, to);
+    if old != gap.group {
+        if let Some(old) = old {
+            groups[old].count -= 1;
+        }
+        if let Some(new) = gap.group {
+            groups[new].count += 1;
+        }
+    }
+    let group = gap.group.map(|group| groups[group].id.clone()).unwrap_or_default();
+    Some((ListDone::Move { id, group, before }, to))
 }
 
 pub(crate) const PAGE: usize = 40;

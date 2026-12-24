@@ -234,6 +234,39 @@ fn a_row_is_dragged_to_a_new_place(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [moved("r1", "", None)]);
 }
 
+#[gpui::test]
+fn a_row_goes_into_another_group_when_allowed(cx: &mut TestAppContext) {
+    let spec = ListSpec { name: "待办".into(), total: 5, groups: vec![group("a", 2), group("b", 3)], ..ListSpec::default() };
+    let (list, log, cx) = filled(cx, spec, Ways { sorts: true, crosses: true, ..Ways::default() }, 5);
+    cx.keys("down down alt-down");
+    assert_eq!(log.take(), [moved("r1", "b", Some("r2"))]);
+    let counts = |cx: &mut VisualTestContext| cx.update(|_, cx| list.read(cx).spec.groups.iter().map(|group| group.count).collect::<Vec<_>>());
+    assert_eq!(counts(cx), [1, 4]);
+    cx.keys("alt-up");
+    assert_eq!(log.take(), [moved("r1", "a", None)]);
+    assert_eq!(counts(cx), [2, 3]);
+    cx.wait(400);
+    cx.redraw();
+    let middle = |cx: &mut VisualTestContext, at: usize| cx.update(|_, cx| list.read(cx).state.bounds_for_item(at).expect("on screen").center());
+    let none = Modifiers::default();
+    let (from, to) = (middle(cx, 1), middle(cx, 3));
+    cx.simulate_mouse_down(from, MouseButton::Left, none);
+    cx.simulate_mouse_move(from + point(px(0.0), px(8.0)), MouseButton::Left, none);
+    cx.simulate_mouse_move(to, MouseButton::Left, none);
+    cx.simulate_mouse_up(to, MouseButton::Left, none);
+    assert_eq!(log.take(), [moved("r0", "b", Some("r2"))]);
+}
+
+#[gpui::test]
+fn files_dropped_on_the_list_are_told(cx: &mut TestAppContext) {
+    let (_, log, cx) = filled(cx, ListSpec { name: "中转".into(), total: 2, ..ListSpec::default() }, Ways { takes: true, ..Ways::default() }, 2);
+    let (at, file) = (point(px(40.0), px(30.0)), std::path::PathBuf::from("a.png"));
+    cx.simulate_event(gpui::FileDropEvent::Entered { position: at, paths: gpui::ExternalPaths(vec![file.clone()].into()) });
+    cx.simulate_event(gpui::FileDropEvent::Pending { position: at });
+    cx.simulate_event(gpui::FileDropEvent::Submit { position: at });
+    assert_eq!(log.take(), [Told::Done(ListDone::Files(vec![file]))]);
+}
+
 fn order(list: &Entity<List>, cx: &mut VisualTestContext) -> Vec<SharedString> {
     cx.update(|_, cx| {
         let list = list.read(cx);

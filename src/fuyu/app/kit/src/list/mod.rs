@@ -1,12 +1,12 @@
-mod carry;
+pub(crate) mod carry;
 mod glide;
-mod pick;
+pub(crate) mod pick;
 mod row_acts;
-mod rows;
+pub(crate) mod rows;
 
 use std::{collections::{HashMap, HashSet}, ops::Range, rc::Rc};
 
-use gpui::{AnyElement, App, ClickEvent, Context, DragMoveEvent, EventEmitter, ExternalDragPayload, FileDragPaths, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment, ListSizingBehavior, ListState, MouseButton, MouseDownEvent, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
+use gpui::{AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, EventEmitter, ExternalDragPayload, ExternalPaths, FileDragPaths, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment, ListSizingBehavior, ListState, MouseButton, MouseDownEvent, ParentElement, Render, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
 use gpui_base::input::Escape;
 
@@ -45,7 +45,7 @@ impl Row {
         Self { id: id.into(), title: vec![Span::new(title)], ..Self::default() }
     }
 
-    fn name(&self) -> SharedString {
+    pub(crate) fn name(&self) -> SharedString {
         self.title.iter().map(|span| span.text.as_ref()).collect::<String>().into()
     }
 }
@@ -78,6 +78,8 @@ pub struct Ways {
     pub peeks: bool,
     pub menu: Option<RowMenu>,
     pub files: Option<RowFiles>,
+    pub crosses: bool,
+    pub takes: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -88,6 +90,7 @@ pub enum ListDone {
     Menu { rows: Vec<SharedString>, item: SharedString },
     Rename { id: SharedString, name: SharedString },
     Peek { id: SharedString, on: bool },
+    Files(Vec<std::path::PathBuf>),
 }
 
 pub struct List {
@@ -180,8 +183,7 @@ impl List {
         let place = |at: usize| self.items.iter().position(|item| matches!(item, Item::Row(row) if *row >= at)).unwrap_or(self.items.len());
         self.state.remeasure_items(place(from)..place(end));
         self.settle(cx);
-        self.sweep(cx);
-        self.drop_gone(cx);
+        self.finish_picks(cx);
         cx.notify();
     }
 
@@ -352,33 +354,11 @@ impl List {
     }
 
     fn heading(&self, item: usize, group: usize, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let colors = theme.colors;
         let Group { id, title, count, .. } = self.spec.groups[group].clone();
-        let badge = self.badge(&id, count);
-        let open = !self.closed.contains(&id);
-        let here = self.keyboard && item == self.at;
-        div()
-            .id(("head", group))
-            .role(Role::Button)
-            .aria_label(title.clone())
-            .aria_expanded(open)
+        heading(group, title, self.badge(&id, count), !self.closed.contains(&id), theme)
             .when(item == self.at, |made| made.aria_active_descendant())
-            .w_full()
-            .flex()
-            .items_center()
-            .gap(theme.space(Size::S))
-            .px(theme.space(Size::S))
-            .py(theme.space(Size::Xs))
-            .rounded(theme.radius(Radius::Small))
-            .ring_when(here, theme)
-            .sized(theme, Size::S)
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(colors.dim)
-            .cursor_pointer()
-            .hover(move |style| style.text_color(colors.text))
-            .child(Icon::new(if open { "chevron-down" } else { "chevron-right" }).size(Size::Xs).paint(Tone::Dim))
-            .child(div().min_w_0().truncate().child(title))
-            .when(!badge.is_empty(), |made| made.child(Badge::text(badge)))
+            .ring_when(self.keyboard && item == self.at, theme)
+            .when(self.lands_on(group), |made| made.bg(theme.wash(Tone::Accent)))
             .on_click(cx.listener(move |this, _, _, cx| this.act(item, How::Plain, cx)))
             .into_any_element()
     }
@@ -532,7 +512,36 @@ impl List {
     }
 }
 
-fn outside(paths: Vec<std::path::PathBuf>) -> Option<ExternalDragPayload> {
+pub(crate) fn heading(group: usize, title: SharedString, badge: SharedString, open: bool, theme: &Theme) -> Stateful<Div> {
+    let colors = theme.colors;
+    div()
+        .id(("head", group))
+        .role(Role::Button)
+        .aria_label(title.clone())
+        .aria_expanded(open)
+        .w_full()
+        .flex()
+        .items_center()
+        .gap(theme.space(Size::S))
+        .px(theme.space(Size::S))
+        .py(theme.space(Size::Xs))
+        .rounded(theme.radius(Radius::Small))
+        .sized(theme, Size::S)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(colors.dim)
+        .cursor_pointer()
+        .hover(move |style| style.text_color(colors.text))
+        .child(Icon::new(if open { "chevron-down" } else { "chevron-right" }).size(Size::Xs).paint(Tone::Dim))
+        .child(div().min_w_0().truncate().child(title))
+        .when(!badge.is_empty(), |made| made.child(Badge::text(badge)))
+}
+
+pub(crate) fn takes_files(made: Stateful<Div>, theme: &Theme, take: impl Fn(&ExternalPaths, &mut Window, &mut App) + 'static) -> Stateful<Div> {
+    let over = theme.colors.accent;
+    made.border(unit(1.5)).border_color(gpui::transparent_black()).rounded(theme.radius(Radius::Medium)).drag_over::<ExternalPaths>(move |style, _, _, _| style.border_color(over)).on_drop(take)
+}
+
+pub(crate) fn outside(paths: Vec<std::path::PathBuf>) -> Option<ExternalDragPayload> {
     let there: Vec<_> = paths.into_iter().filter_map(|path| path.metadata().ok().map(|about| (path, about.is_dir()))).collect();
     (!there.is_empty()).then(|| ExternalDragPayload::Files(FileDragPaths::new(there)))
 }
@@ -547,7 +556,7 @@ impl Render for List {
             self.space_gone(cx);
         }
         self.keyboard = inner && window.last_input_was_keyboard();
-        let whole = div().id(("list", cx.entity_id())).role(Role::List).aria_label(self.spec.name.clone()).aria_size_of_set(self.spec.total).relative().w_full().min_w_0();
+        let whole = div().id(("list", cx.entity_id())).role(Role::List).aria_label(self.spec.name.clone()).aria_size_of_set(self.spec.total).relative().w_full().min_w_0().when(self.ways.takes, |made| takes_files(made, &theme, cx.listener(|_, paths: &ExternalPaths, _, cx| cx.emit(ListDone::Files(paths.paths().to_vec())))));
         if self.spec.total == 0 && self.spec.groups.is_empty() {
             let empty = match &self.spec.empty {
                 Some(empty) => empty(window, cx),
