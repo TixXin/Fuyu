@@ -136,13 +136,13 @@ impl Engine {
         }
         usable("passwords", system::secrets(&kernel, &home, &places::passwords()));
         let relay = usable("agent hooks", relay_setup(&setup.places).and_then(|setup| system::relay(&kernel, setup)));
-        let clipboard = blobs.and_then(|blobs| usable("the clipboard", system::clipboard(&kernel, home.join("clipboard"), blobs)));
+        let clipboard = blobs.clone().and_then(|blobs| usable("the clipboard", system::clipboard(&kernel, home.join("clipboard"), blobs)));
         usable("the network", system::net(&kernel, AGENT, folder));
         usable("the machine", system::machine(&kernel));
         if let Some(audio) = usable("sound", system::sound(&kernel)) {
             setup.chime.plays_on(audio);
         }
-        usable("screens", system::screen(&kernel));
+        usable("screens", system::screen_keeping(&kernel, blobs));
         usable("the focused field", system::desktop(&kernel));
         let shell = usable("the desktop shell", system::integration(&kernel, root));
         let pressed = pressed(me.clone(), runtime.handle().clone());

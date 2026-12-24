@@ -1,12 +1,17 @@
 use std::sync::Arc;
 
 use app_kernel::Kernel;
+use app_system_base::blob::Blobs;
 use app_system_capture::screen::{ScreenService, Screens, System};
 use fuyu_system_capture::screen::ScreenV1;
 
 use crate::trace::tracer;
 
 pub fn screen(kernel: &Kernel) -> Result<(), String> {
+    screen_keeping(kernel, None)
+}
+
+pub fn screen_keeping(kernel: &Kernel, blobs: Option<Blobs>) -> Result<(), String> {
     #[cfg(windows)]
     let system = System {
         messages: Default::default(),
@@ -16,7 +21,10 @@ pub fn screen(kernel: &Kernel) -> Result<(), String> {
         poller: Default::default(),
     };
     let system = Arc::new(system);
-    let screens = Screens::new(Arc::clone(&system) as _, system).traced(tracer(kernel));
+    let mut screens = Screens::new(Arc::clone(&system) as _, system).traced(tracer(kernel));
+    if let Some(blobs) = blobs {
+        screens = screens.keeping(blobs);
+    }
     let screens = Arc::new(screens);
     kernel.system(
         "screen",

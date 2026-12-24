@@ -30,7 +30,7 @@ pub use machine::machine;
 pub use net::net;
 pub use paste::paste;
 pub use relay::relay;
-pub use screen::screen;
+pub use screen::{screen, screen_keeping};
 pub use secrets::secrets;
 pub use sound::sound;
 pub use timer::timer;
