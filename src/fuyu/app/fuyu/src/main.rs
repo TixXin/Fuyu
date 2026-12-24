@@ -2,9 +2,11 @@
 
 mod app;
 mod bundled;
+mod card_keys;
 mod chime;
 mod crash;
 mod dialog;
+mod dress;
 mod engine;
 mod goodbye;
 mod journal;

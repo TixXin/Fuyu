@@ -1,20 +1,25 @@
-use std::{rc::Rc, sync::Arc};
+use std::{path::PathBuf, rc::Rc, sync::Arc};
 
-use app_shell_core::arbiter::{
-    attention::Cause,
-    banner::{Banner, Button},
-    lane::Lane,
+use app_shell_core::{
+    arbiter::{
+        attention::Cause,
+        banner::{Banner, Button},
+        lane::Lane,
+    },
+    bar::gestures::Gesture,
 };
-use app_shell_ui::{Deed, Host, Notice as Shown, PageEntry};
+use app_shell_ui::{Deed, HeaderEntry, Host, Notice as Shown, PageEntry};
 use app_system_base::timer::{DueSink, Timer};
 use fuyu_system_base::timer::{Due, Notice};
 use futures::channel::mpsc::UnboundedSender;
-use gpui::{AnyElement, App, Pixels, Size, Window};
+use gpui::{AnyElement, App, Pixels, SharedString, Size, Window};
 
 use crate::{
     app::{Event, Running},
+    card_keys::CardKeys,
     chime::Chime,
     offer::{self, Told},
+    tastes::LastPage,
     words::{Lang, Word},
 };
 
@@ -81,6 +86,8 @@ pub struct Desktop {
     pub plugins: Rc<dyn Host>,
     pub engine: Running,
     pub events: UnboundedSender<Event>,
+    pub card_keys: Arc<CardKeys>,
+    pub last_page: LastPage,
 }
 
 impl Host for Desktop {
@@ -92,8 +99,62 @@ impl Host for Desktop {
         self.plugins.banner(plugin, id, window, cx)
     }
 
+    fn settings_wanted(&self, _: &mut App) {
+        drop(self.events.unbounded_send(Event::Overview));
+    }
+
+    fn header(&self, entry: &HeaderEntry, window: &mut Window, cx: &mut App) -> AnyElement {
+        self.plugins.header(entry, window, cx)
+    }
+
+    fn headers_seen(&self, keys: &[SharedString], cx: &mut App) {
+        self.plugins.headers_seen(keys, cx);
+    }
+
+    fn line(&self, key: &SharedString, centered: bool, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+        self.plugins.line(key, centered, window, cx)
+    }
+
+    fn line_seen(&self, key: Option<&SharedString>, cx: &mut App) {
+        self.plugins.line_seen(key, cx);
+    }
+
+    fn line_pressed(&self, key: &SharedString, cx: &mut App) {
+        self.plugins.line_pressed(key, cx);
+    }
+
+    fn line_over(&self, key: &SharedString, revision: u64, cx: &mut App) {
+        self.plugins.line_over(key, revision, cx);
+    }
+
+    fn banner_read(&self, plugin: &str, id: &str, read: bool, cx: &mut App) {
+        self.plugins.banner_read(plugin, id, read, cx);
+    }
+
+    fn card_keys(&self, keys: &[String], cx: &mut App) {
+        self.card_keys.want(keys);
+        let card_keys = Arc::clone(&self.card_keys);
+        cx.background_executor().spawn(async move { card_keys.hold() }).detach();
+    }
+
+    fn bar_gesture(&self, gesture: &Gesture, _: &mut App) {
+        match (gesture, self.engine.get()) {
+            (Gesture::Command { plugin, command }, Some(engine)) => engine.press(plugin, command),
+            _ => log::info!("nothing answers the gesture {gesture:?}"),
+        }
+    }
+
+    fn files_dropped(&self, page: Option<SharedString>, paths: Vec<PathBuf>, cx: &mut App) {
+        self.plugins.files_dropped(page, paths, cx);
+    }
+
     fn told(&self, deed: Deed, cx: &mut App) {
         match deed {
+            Deed::LastPage { key } => {
+                self.last_page.note(&key);
+                let last_page = self.last_page.clone();
+                cx.background_executor().spawn(async move { last_page.save() }).detach();
+            }
             Deed::BannerPressed { plugin, id, action } if plugin == FUYU && offer::is_key(&id) => {
                 drop(self.events.unbounded_send(Event::Offer(Told::Pressed { key: id, action })));
             }

@@ -14,7 +14,6 @@ use app_kernel::{Kernel, Limits, Listed, News, Options, Package, Patience, Statu
 use app_sandbox::Sandbox;
 use app_shell_native::{Pixels, covered};
 use app_system_all::{self as system, Relay, RelaySetup};
-#[cfg(target_os = "macos")]
 use app_system_base::main_thread::MainThread;
 use app_system_base::timer::{DueSink, Timer};
 use app_system_input::hotkey::{OnShortcut, Shortcut, Shortcuts, Unheld};
@@ -27,6 +26,7 @@ use tokio::runtime::{Handle, Runtime};
 use crate::{
     app::Event,
     bundled,
+    card_keys::CardKeys,
     chime::Chime,
     offer::{Offer, Told},
     old,
@@ -55,11 +55,11 @@ pub struct Setup {
     pub teller: Teller,
     pub bells: Arc<dyn DueSink>,
     pub chime: Arc<Chime>,
+    pub card_keys: Arc<CardKeys>,
     pub stage: Arc<dyn system::Stage>,
     pub pins: pins::Pins,
     pub changed: Arc<dyn Fn() + Send + Sync>,
     pub events: UnboundedSender<Event>,
-    #[cfg(target_os = "macos")]
     pub main: MainThread,
 }
 
@@ -70,6 +70,7 @@ pub struct Engine {
     relay: Option<Relay>,
     clipboard: Option<Clipboard>,
     passing: PathBuf,
+    press: OnShortcut,
     runtime: Mutex<Option<Runtime>>,
     closed: AtomicBool,
     teller: Teller,
@@ -78,6 +79,17 @@ pub struct Engine {
 
 fn utc_offset() -> i32 {
     jiff::ZonedDateTime::now().offset().seconds() / 60
+}
+
+#[cfg(windows)]
+fn frameworks() -> Option<PathBuf> {
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn frameworks() -> Option<PathBuf> {
+    let program = std::env::current_exe().ok()?;
+    Some(program.parent()?.parent()?.join("Frameworks")).filter(|folder| folder.is_dir())
 }
 
 fn usable<T>(name: &str, made: Result<T, String>) -> Option<T> {
@@ -198,6 +210,8 @@ impl Engine {
             Arc::new(move |plugin: &str| root.join(plugin))
         };
         let timer = usable("timers", system::timer(&kernel, home.join("timers.json"), setup.bells));
+        usable("archives", system::archive(&kernel, folder.clone()));
+        usable("notifications", system::notify(&kernel, Arc::clone(&setup.main)));
         usable("databases", system::data(&kernel, folder.clone()));
         let passing = home.join("blobs");
         let blobs = usable("blobs", system::blob(&kernel, passing.clone(), folder.clone()));
@@ -210,6 +224,7 @@ impl Engine {
             usable("files", system::fs(&kernel, folder.clone(), blobs.clone()));
             usable("looking through folders", system::scan(&kernel, folder.clone(), blobs.clone()));
             usable("pictures", system::image(&kernel, folder.clone(), blobs.clone()));
+            usable("what is playing", system::media(&kernel, blobs.clone(), frameworks()));
             usable("the local server", system::http_server(&kernel, blobs.clone(), SERVER_PORT));
         }
         let secrets = usable("passwords", system::secrets(&kernel, &home, &places::passwords()));
@@ -231,11 +246,15 @@ impl Engine {
         usable("windows and programs", system::desktop_with(&kernel, Some(covering)));
         let shell = usable("the desktop shell", system::integration(&kernel, root));
         let pressed = pressed(me.clone(), runtime.handle().clone(), setup.events.clone());
+        let press = Arc::clone(&pressed);
         #[cfg(windows)]
         let shortcuts = system::input(&kernel, pressed, clipboard.clone());
         #[cfg(target_os = "macos")]
         let shortcuts = system::input(&kernel, setup.main, pressed, clipboard.clone());
         let shortcuts = usable("shortcuts", shortcuts);
+        if let Some(shortcuts) = &shortcuts {
+            setup.card_keys.held_by(shortcuts.hotkeys());
+        }
         if let (Some(screens), Some(blobs)) = (screens, blobs) {
             let hotkeys = shortcuts.as_ref().map(Shortcuts::hotkeys);
             usable("picking on the screen", system::screen_pick(&kernel, screens, blobs, setup.stage, hotkeys));
@@ -250,7 +269,7 @@ impl Engine {
         runtime.block_on(kernel.start(which));
         log::info!("{} plugins are installed, starting {which:?}", kernel.plugins().len());
         teller.ready(Arc::clone(&kernel));
-        let engine = Self { kernel, shell, timer, relay, clipboard, passing, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe };
+        let engine = Self { kernel, shell, timer, relay, clipboard, passing, press, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe };
         if !setup.safe
             && let Some(folder) = setup.places.fresh_plugins()
         {
@@ -345,6 +364,10 @@ impl Engine {
         }
     }
 
+    pub fn press(&self, plugin: &str, command: &str) {
+        (self.press)(plugin, command, None);
+    }
+
     pub fn hand_back(&self) {
         if let Some(relay) = &self.relay {
             relay.hand_back_all(HANDING_BACK);
@@ -391,11 +414,11 @@ mod tests {
             teller: crate::plugins::Bridge::new(false).1,
             bells: Arc::new(Bells { events: futures::channel::mpsc::unbounded().0, chime: Arc::clone(&chime) }),
             chime,
+            card_keys: Arc::new(CardKeys::new(futures::channel::mpsc::unbounded().0)),
             stage: crate::pick::stage(futures::channel::mpsc::unbounded().0),
             pins: crate::pins::wire().0,
             changed: Arc::new(|| {}),
             events: futures::channel::mpsc::unbounded().0,
-            #[cfg(target_os = "macos")]
             main: Arc::new(|work| work()),
         }
     }

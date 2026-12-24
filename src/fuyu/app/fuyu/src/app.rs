@@ -32,7 +32,9 @@ use futures::{
 use gpui::{App, AsyncApp, QuitMode, WindowHandle};
 
 use crate::{
+    card_keys::CardKeys,
     chime::Chime,
+    dress::dress,
     engine::{Engine, Setup},
     goodbye::{Ending, Goodbye, Step, do_not_linger, ending},
     offer::{self, Offers, Told},
@@ -50,7 +52,8 @@ use crate::{
 };
 
 const GREETING_MS: f64 = 8_000.0;
-const LOOK_AROUND: Duration = Duration::from_secs(3);
+const LOOK_AROUND: Duration = Duration::from_millis(800);
+const SIT_AGAIN: [Duration; 2] = [Duration::from_millis(400), Duration::from_secs(2)];
 const SETTLED: Duration = Duration::from_millis(400);
 
 pub enum Event {
@@ -60,13 +63,15 @@ pub enum Event {
     Ring(Ring),
     WindowGone,
     Tastes,
+    Look,
     Offer(Told),
     Pick(app_system_all::Order),
     Plugins,
     Settings(String),
+    Overview,
+    CardKey(String),
     Popup { plugin: String, id: String },
     Leave { plugin: String, answer: oneshot::Sender<bool> },
-    #[cfg(target_os = "macos")]
     Work(Box<dyn FnOnce() + Send>),
 }
 
@@ -100,6 +105,7 @@ struct Front {
     pins: pins::Pins,
     events: UnboundedSender<Event>,
     tray: RefCell<Option<Tray>>,
+    moved: Rc<Cell<u32>>,
 }
 
 fn guard(sandbox: &Sandbox) {
@@ -176,17 +182,22 @@ impl Front {
                 let settings = self.tastes.island();
                 drop(self.island.update(cx, |island, _, cx| island.set_settings(settings, cx)));
             }
+            Event::Look => cx.update(|cx| dress(self.tastes.look(), self.lang, cx)),
             Event::Offer(told) => self.offer(told, cx),
             Event::Pick(order) => self.picking.hear(order, cx),
             Event::Plugins => cx.update(|cx| self.settings.reload(cx)),
             Event::Settings(plugin) => cx.update(|cx| self.settings.show(Target::Plugin(plugin), cx)),
+            Event::Overview => cx.update(|cx| self.settings.show(Target::Overview, cx)),
+            Event::CardKey(key) => {
+                let known = self.island.update(cx, |island, window, cx| island.press_card_key(&key, window, cx));
+                log::info!("{key} was pressed for the card: {known:?}");
+            }
             Event::Popup { plugin, id } => cx.update(|cx| self.plugins.press_popup(&plugin, &id, cx)),
             Event::Leave { plugin, answer } => {
                 let left = cx.update(|cx| self.plugins.leave(&plugin, cx));
                 cx.spawn(async move |_| _ = answer.send(left.await)).detach();
             }
             Event::WindowGone => {}
-            #[cfg(target_os = "macos")]
             Event::Work(work) => work(),
         }
     }
@@ -233,12 +244,33 @@ impl Front {
         .detach();
     }
 
+    fn sit_again(&self, cx: &mut AsyncApp) {
+        let (island, moved) = (self.island, Rc::clone(&self.moved));
+        let turn = moved.get().wrapping_add(1);
+        moved.set(turn);
+        cx.spawn(async move |cx| {
+            let mut waited = Duration::ZERO;
+            for due in SIT_AGAIN {
+                cx.background_executor().timer(due - waited).await;
+                waited = due;
+                if moved.get() != turn {
+                    return;
+                }
+                drop(island.update(cx, |island, _, cx| island.sit(cx)));
+            }
+        })
+        .detach();
+    }
+
     fn moment(&self, moment: Moment, cx: &mut AsyncApp) {
         if matches!(moment, Moment::ScreensChanged | Moment::Resumed) {
             self.pins.screens_changed();
         }
         match moment {
-            Moment::Rescaled(_) | Moment::ScreensChanged | Moment::Resumed => drop(self.island.update(cx, |island, _, cx| island.sit(cx))),
+            Moment::Rescaled(_) | Moment::ScreensChanged | Moment::Resumed => {
+                drop(self.island.update(cx, |island, _, cx| island.sit(cx)));
+                self.sit_again(cx);
+            }
             Moment::Pressed(at) => drop(self.island.update(cx, |island, window, cx| island.pressed(at, window, cx))),
             Moment::FrontChanged => self.look_again(cx),
             Moment::SessionEnding => log::info!("the session is about to end"),
@@ -329,8 +361,12 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let (bridge, teller) = Bridge::new(lang == Lang::Zh);
     let chime = Arc::new(Chime::new(places.sounds()));
     let tastes = Tastes::open(places.settings(), events.clone());
+    cx.update(|cx| dress(tastes.look(), lang, cx));
     let settings = cx.update(|cx| Settings::new(tastes.kept(), cx));
     let changes = events.clone();
+    let card_keys = Arc::new(CardKeys::new(events.clone()));
+    let last_page = tastes.last_page();
+    let begins_at = last_page.read();
     let (pins, pinned) = pins::wire();
     cx.update(|cx| pins::run(pinned, cx));
     let setup = Setup {
@@ -342,11 +378,11 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         teller,
         bells: Arc::new(Bells { events: events.clone(), chime: Arc::clone(&chime) }),
         chime,
+        card_keys: Arc::clone(&card_keys),
         stage: pick::stage(events.clone()),
         pins: pins.clone(),
         changed: Arc::new(move || drop(changes.unbounded_send(Event::Plugins))),
         events: events.clone(),
-        #[cfg(target_os = "macos")]
         main: {
             let works = events.clone();
             Arc::new(move |work| drop(works.unbounded_send(Event::Work(work))))
@@ -358,9 +394,9 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         drop(moments.unbounded_send(Event::Moment(moment)));
     });
     let signals = Signals::listen(told.clone()).map_err(|error| format!("system messages: {error}"))?;
-    let asked = OpenIsland { host: Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine), events: events.clone() }), settings: tastes.island(), desk: Desk::new(Wishes::default(), []), signals, told };
+    let asked = OpenIsland { host: Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine), events: events.clone(), card_keys, last_page }), settings: tastes.island(), desk: Desk::new(Wishes::default(), []), signals, told };
     let island = app_shell_ui::open(asked, cx).await.map_err(|error| format!("the island window: {error:#}"))?;
-    let gone = events.clone();
+    let (gone, shaded) = (events.clone(), events.clone());
     cx.update(|cx| {
         cx.on_window_closed(move |_, id| {
             if id == island.window_id() {
@@ -369,6 +405,10 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         })
         .detach();
         bridge.feed(island, cx);
+        drop(island.update(cx, |island, window, _| {
+            window.observe_window_appearance(move |_, _| drop(shaded.unbounded_send(Event::Look))).detach();
+            island.remember_last_page(begins_at.map(Into::into));
+        }));
     });
     start_engine(&engine, setup, settings.desk());
     if let Some(notice) = greeting(mood, lang, app_system_base::clock::wall_ms() as f64) {
@@ -395,6 +435,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         pins,
         events,
         tray: RefCell::new(tray),
+        moved: Rc::default(),
     };
     cx.spawn(async move |cx| {
         loop {
