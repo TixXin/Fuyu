@@ -1,0 +1,58 @@
+[tab]
+phrases = "常用语"
+links = "书签"
+
+[page]
+tabs = "常用语和书签"
+loading = "正在读取"
+
+[phrase]
+search = "搜索常用语"
+add = "新建常用语"
+editing = "修改常用语"
+edit = "修改「{name}」"
+remove = "删除「{name}」"
+titleName = "名字"
+titlePlaceholder = "名字（不填就用第一行）"
+textName = "内容"
+textPlaceholder = "内容，比如：{date} 周报"
+hint = "复制时会填好这些变量：{date} 日期、{time} 时间、{datetime} 日期和时间、{weekday} 星期、{clipboard} 剪贴板里现在的文字。"
+save = "保存"
+cancel = "取消"
+empty = "还没有保存常用语。"
+noMatch = "没有匹配的常用语"
+
+[link]
+empty = "还没有书签"
+emptyHint = "复制链接后，点岛上弹出的「收藏」。"
+remove = "删除书签「{name}」"
+import = "导入书签"
+importHint = "读浮屿导出的 JSON，或每行一个网址的文本文件；已有的网址跳过。也可以把文件拖到列表上。"
+export = "导出书签"
+exported = "已导出书签：{path}"
+showFolder = "打开所在文件夹"
+
+[offer]
+title = "复制了链接"
+save = "收藏"
+saved = "已加入书签"
+known = "已在书签里"
+failed = "书签没能保存"
+
+[notice]
+copied = "已复制"
+notCopied = "没能复制"
+tooLong = "填好变量后太长了，没有复制"
+blank = "常用语要写点内容"
+fullPhrases = "最多 100 条常用语"
+fullLinks = "最多 1000 个书签"
+notRead = "短语和书签没能读出来，现在不能改"
+notWritten = "没能存进文件，稍后会再试"
+notOpened = "没能打开"
+oldUnread = "旧版的短语或书签没读全，下次启动再试"
+setAside = "数据文件损坏，已另存为 {file}"
+imported = "导入了 {n} 个书签"
+nothingNew = "没有新的书签"
+noAddresses = "这个文件里没有找到网址"
+notImported = "没能导入"
+notExported = "没能导出"

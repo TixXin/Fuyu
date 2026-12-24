@@ -764,6 +764,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "snippets"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-clipboard",
+ "fuyu-contracts-search",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-input",
+ "fuyu-system-integration",
+ "fuyu-system-legacy",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "syn"
 version = "3.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
