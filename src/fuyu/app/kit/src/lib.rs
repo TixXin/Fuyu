@@ -18,6 +18,7 @@ pub mod list;
 pub mod markdown;
 pub mod metric;
 pub mod popover;
+pub mod preview;
 pub mod progress;
 pub mod screen_pick;
 pub mod select;

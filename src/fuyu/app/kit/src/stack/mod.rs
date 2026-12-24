@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{AnimationExt, AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative};
 use gpui_base::{Scrollbar, ScrollbarMode};
 
-use crate::{control::{Choose, Lettered, Ring, Tip}, icon::Icon, popup::watch_bounds, theme::{Radius, Size, Theme, Tone, unit}};
+use crate::{control::{Choose, Lettered, Ring, Tip}, icon::Icon, popup::watch_bounds, theme::{lively, Radius, Size, Theme, Tone, unit}};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Align {
@@ -231,7 +231,7 @@ impl RenderOnce for Stack {
                 .aria_label(self.title.clone())
                 .aria_expanded(open)
                 .focusable()
-                .tab_stop(true)
+                .tab_stop(lively(cx))
                 .cursor_pointer()
                 .ring(&theme)
                 .hover(move |style| style.text_color(colors.text))
@@ -291,7 +291,7 @@ impl RenderOnce for Stack {
                 made.role(Role::Button)
                     .aria_label(if named { self.name } else { self.title })
                     .focusable()
-                    .tab_stop(true)
+                    .tab_stop(lively(cx))
                     .cursor_pointer()
                     .rounded(theme.radius(Radius::Large))
                     .ring(&theme)

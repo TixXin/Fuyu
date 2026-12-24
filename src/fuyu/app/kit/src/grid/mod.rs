@@ -6,7 +6,7 @@ use std::{collections::HashSet, rc::Rc};
 
 use gpui::{AnyElement, App, ClickEvent, Context, DragMoveEvent, EventEmitter, ExternalPaths, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment, ListOffset, ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, FADED, Lettered, Ring, mark}, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, list::{Group, ListDone, ListEvent, Row, Ways, carry::{Carried, Ghost}, heading, outside, pick::{How, Picks}, rows::Held, takes_files}, popup::watch_width, stack::bar, text::Text, theme::{Radius, Size, Theme, Tone, over, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, FADED, Lettered, Ring, mark}, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, list::{Group, ListDone, ListEvent, Row, Ways, carry::{Carried, Ghost}, heading, outside, pick::{How, Picks}, rows::Held, takes_files}, popup::watch_width, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
 
 use acts::Acts;
 use carry::{Carry, Side};
@@ -515,7 +515,7 @@ impl Render for Grid {
                 }
             }))
             .when(self.ways.sorts, |made| made.on_drag_move(cx.listener(|this, event: &DragMoveEvent<Carried>, _, cx| this.carry_over(event, cx))).on_drop(cx.listener(|this, carried: &Carried, _, cx| this.carry_down(carried, cx))))
-            .track_focus(&self.handle.clone().tab_stop(true))
+            .track_focus(&self.handle.clone().tab_stop(lively(cx)))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if this.handle.is_focused(window) && this.steer(&event.keystroke, window, cx) {
                     cx.stop_propagation();

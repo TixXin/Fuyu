@@ -5,7 +5,7 @@ use std::{collections::HashMap, rc::Rc, time::Duration};
 use gpui::{AnimationExt, AnyElement, App, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, relative, transparent_black};
 use jiff::tz::TimeZone;
 
-use crate::{button::{Button, ButtonStyle}, control::{Choose, FADED, Lettered, Ring, Tip, by_keyboard, even_digits}, live::{now_ms, wake_in}, theme::{Paint, Radius, Size, Theme, Tone, unit}, words::{Lang, Word}};
+use crate::{button::{Button, ButtonStyle}, control::{Choose, FADED, Lettered, Ring, Tip, by_keyboard, even_digits}, live::{now_ms, wake_in}, theme::{lively, Paint, Radius, Size, Theme, Tone, unit}, words::{Lang, Word}};
 
 pub use day::{Day, Month, WeekStart};
 
@@ -412,7 +412,7 @@ impl RenderOnce for CalendarMonth {
             .aria_label(self.name)
             .aria_row_count(6)
             .aria_column_count(7)
-            .track_focus(&focus.tab_stop(true))
+            .track_focus(&focus.tab_stop(lively(cx)))
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 let mods = event.keystroke.modifiers;
                 if !held.is_focused(window) || mods.control || mods.alt || mods.platform {

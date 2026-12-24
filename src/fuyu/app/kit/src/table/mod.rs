@@ -4,7 +4,7 @@ use std::{collections::HashMap, rc::Rc};
 
 use gpui::{AnyElement, App, AppContext, ClickEvent, Context, Div, DragMoveEvent, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, ListAlignment, ListState, ParentElement, Pixels, Render, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px};
 
-use crate::{control::{Draw, Lettered, RING, Ring, even_digits}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, icon::Icon, popup::watch_width, stack::bar, text::Text, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{control::{Draw, Lettered, RING, Ring, even_digits}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, icon::Icon, popup::watch_width, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use cells::{Cell, Column, Key, Line, Side, Sort, Width};
 use cells::{order, starts_down, widths};
@@ -238,7 +238,7 @@ impl Table {
             .gap(theme.space(Size::Xs))
             .rounded(theme.radius(Radius::Small))
             .ring(theme)
-            .when(column.sorts, |made| made.tab_index(0).cursor_pointer().hover(move |style| style.text_color(colors.text)).on_click(cx.listener(move |this, _, _, cx| this.sort(&id, cx))))
+            .when(column.sorts, |made| made.tab_index(0).tab_stop(lively(cx)).cursor_pointer().hover(move |style| style.text_color(colors.text)).on_click(cx.listener(move |this, _, _, cx| this.sort(&id, cx))))
             .when(sorted.is_some(), |made| made.text_color(colors.text))
             .map(|made| if column.side == Side::End { made.children(arrow).child(words) } else { made.child(words).children(arrow) })
             .child(edge)
@@ -356,7 +356,7 @@ impl Render for Table {
             .children(empty)
             .child(bar(&theme, &self.state))
             .on_drag_move(cx.listener(move |this, event: &DragMoveEvent<Pulled>, _, cx| this.pull(event, scale, cx)))
-            .track_focus(&self.handle.clone().tab_stop(true))
+            .track_focus(&self.handle.clone().tab_stop(lively(cx)))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if this.handle.is_focused(window) && this.steer(&event.keystroke, cx) {
                     cx.stop_propagation();

@@ -19,6 +19,7 @@ pub use list::clip;
 mod markdown;
 mod metric;
 mod popover;
+mod preview;
 mod progress;
 mod screen_pick;
 mod select;
@@ -89,6 +90,8 @@ pub const ALL: &[Page] = &[
     page("timeline", timeline::states, &["tab", "down"]),
     page("tabs", tabs::states, &["tab"]),
     page("metric", metric::states, &[]),
+    page("preview", preview::states, &[]),
+    page("form_picks", form::picks, &["tab"]),
     page("progress", progress::states, &[]),
     page("image", image::states, &[]),
     page("image_annotate", image_annotate::states, &["r"]),

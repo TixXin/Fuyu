@@ -35,6 +35,10 @@ fn spec() -> FormSpec {
 }
 
 fn form(cx: &mut TestAppContext) -> (Entity<Form>, Log<FormEvent>, &mut VisualTestContext) {
+    form_of(cx, spec)
+}
+
+fn form_of(cx: &mut TestAppContext, spec: fn() -> FormSpec) -> (Entity<Form>, Log<FormEvent>, &mut VisualTestContext) {
     let log = Log::default();
     let given = log.clone();
     let made = Rc::new(RefCell::new(None));
@@ -262,4 +266,91 @@ fn words_not_yet_told_are_known_at_once(cx: &mut TestAppContext) {
     cx.wait(400);
     assert_eq!(log.take(), [change("length", Value::Number(26.0))]);
     assert_eq!(typed.take(), [told(None)]);
+}
+
+fn picking() -> FormSpec {
+    let shown = |id: &'static str, label: &'static str| Opt::new(id, label);
+    let options = vec![shown("time", "时间"), shown("music", "歌"), shown("power", "电量")];
+    let fields = vec![
+        Field::new("bar", "显示哪些", Control::Switches { options, on: vec!["music".into(), "time".into()], least: 1 }),
+        Field::new("color", "强调色", Control::Color { value: "#3b82f6".into() }).default(Value::Text("".into())),
+        Field::new("until", "到哪天", Control::Date { value: "2027-01-15".into() }),
+        Field::new("token", "令牌", Control::Secret { kept: true, placeholder: "".into() }),
+        Field::new("folder", "保存到", Control::Path { value: "/pictures/shots".into(), folder: true }),
+        Field::new("days", "哪几天", Control::weekdays(vec!["1".into()], crate::Lang::Zh)),
+    ];
+    FormSpec { name: "挑东西".into(), search: false, sections: vec![Section { title: "".into(), hint: "".into(), fields }] }
+}
+
+fn list(items: &[&'static str]) -> Value {
+    Value::Many(items.iter().map(|item| SharedString::from(*item)).collect())
+}
+
+#[gpui::test]
+fn switches_keep_what_is_on_in_the_order_shown(cx: &mut TestAppContext) {
+    let (_, log, cx) = form_of(cx, picking);
+    cx.press(Role::Switch, "电量");
+    let first = log.take();
+    assert_eq!(first, [change("bar", list(&["time", "music", "power"]))]);
+    cx.press(Role::Button, "上移 电量");
+    assert_eq!(log.take(), [change("bar", list(&["time", "power", "music"]))]);
+}
+
+#[gpui::test]
+fn the_last_switch_cannot_be_turned_off(cx: &mut TestAppContext) {
+    let (_, log, cx) = form_of(cx, picking);
+    cx.press(Role::Switch, "歌");
+    assert_eq!(log.take(), [change("bar", list(&["time"]))]);
+    cx.press(Role::Switch, "时间");
+    assert!(log.take().is_empty());
+}
+
+#[gpui::test]
+fn a_colour_and_a_day_are_picked_and_cleared(cx: &mut TestAppContext) {
+    let (_, log, cx) = form_of(cx, picking);
+    cx.press(Role::Button, "强调色 #3b82f6");
+    cx.press(Role::Button, "#22C55E");
+    assert_eq!(log.take(), [change("color", Value::Text("#22C55E".into()))]);
+    cx.keys("escape");
+    cx.press(Role::Button, "清空 强调色");
+    assert_eq!(log.take(), [change("color", Value::Text("".into()))]);
+    cx.press(Role::Button, "清空 到哪天");
+    assert_eq!(log.take(), [change("until", Value::Text("".into()))]);
+}
+
+#[gpui::test]
+fn a_secret_is_never_shown_only_replaced(cx: &mut TestAppContext) {
+    let (form, log, cx) = form_of(cx, picking);
+    assert_eq!(cx.update(|_, cx| form.read(cx).value("token")), None);
+    cx.press(Role::PasswordInput, "令牌");
+    cx.simulate_input("new-one");
+    cx.wait(600);
+    assert!(log.take().is_empty());
+    cx.keys("enter");
+    assert_eq!(log.take(), [change("token", Value::Text("new-one".into()))]);
+    assert!(cx.nodes().iter().all(|node| node.value() != Some("new-one")));
+    cx.press(Role::Button, "清空 令牌");
+    assert_eq!(log.take(), [change("token", Value::Text("".into()))]);
+}
+
+#[gpui::test]
+fn choosing_a_folder_is_asked_of_whoever_shows_the_form(cx: &mut TestAppContext) {
+    let (form, log, cx) = form_of(cx, picking);
+    let asked = Log::default();
+    let told = asked.clone();
+    cx.update(|_, cx| cx.subscribe(&form, move |_, event: &FormBrowse, _| told.add(event.clone())).detach());
+    cx.press(Role::Button, "选择… 保存到");
+    assert_eq!(asked.take(), [FormBrowse { key: "folder".into(), folder: true }]);
+    assert!(log.take().is_empty());
+    cx.press(Role::CheckBox, "周二");
+    assert_eq!(log.take(), [change("days", list(&["1", "2"]))]);
+}
+
+#[test]
+fn colours_and_paths_are_read_and_written() {
+    assert_eq!(picks::parse("#3B82F6").map(picks::write), Some("#3B82F6".into()));
+    assert!(picks::parse("#3B82").is_none() && picks::parse("blue").is_none() && picks::parse("").is_none());
+    assert_eq!(picks::end_of("shots"), "shots");
+    assert_eq!(picks::end_of("C:\\a\\b\\c"), format!("b{}c", std::path::MAIN_SEPARATOR));
+    assert_eq!(picks::end_of(""), "");
 }

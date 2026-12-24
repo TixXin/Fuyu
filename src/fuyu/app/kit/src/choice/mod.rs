@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{App, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder, transparent_black};
 
-use crate::{control::{Choose, FADED, Lettered, Opt, Ring, by_keyboard, mark, plain_key, step_index}, icon::Icon, theme::{Radius, Size, Theme, Tone, unit}};
+use crate::{control::{Choose, FADED, Lettered, Opt, Ring, by_keyboard, mark, plain_key, step_index}, icon::Icon, theme::{lively, Radius, Size, Theme, Tone, unit}};
 
 type Picks = Vec<SharedString>;
 
@@ -157,7 +157,7 @@ impl RenderOnce for Choice {
             .bg(transparent_black())
             .when(off, |made| made.opacity(FADED))
             .when(!off && count > 0, |made| {
-                made.track_focus(&handle.clone().tab_stop(true)).on_key_down(move |event: &KeyDownEvent, window, cx| {
+                made.track_focus(&handle.clone().tab_stop(lively(cx))).on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let Some(key) = plain_key(event).filter(|_| handle.is_focused(window)) else {
                         return;
                     };

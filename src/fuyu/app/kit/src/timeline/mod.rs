@@ -5,7 +5,7 @@ use std::{collections::HashSet, rc::Rc};
 use gpui::{AnyElement, App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, ListAlignment, ListOffset, ListState, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 use jiff::tz::TimeZone;
 
-use crate::{button::Button, control::{Draw, Lettered, Ring, even_digits}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, live::{now_ms, wake_in}, stack::bar, text::{Span, Text}, theme::{Radius, Size, Theme, Tone, unit}, time_text::clock::{day_name, hour_minute, named}, words::Word};
+use crate::{button::Button, control::{Draw, Lettered, Ring, even_digits}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, live::{now_ms, wake_in}, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, unit}, time_text::clock::{day_name, hour_minute, named}, words::Word};
 
 use lay::{Item, Stage, lay, stage, wait};
 
@@ -386,7 +386,7 @@ impl Render for Timeline {
                 Some(tallest) => made.child(fitted(&self.state, rows, tallest, &self.tall)),
             })
             .child(bar(&theme, &self.state))
-            .track_focus(&self.handle.clone().tab_stop(true))
+            .track_focus(&self.handle.clone().tab_stop(lively(cx)))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if this.handle.is_focused(window) && this.steer(&event.keystroke, cx) {
                     cx.stop_propagation();

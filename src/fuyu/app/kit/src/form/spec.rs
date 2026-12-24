@@ -1,6 +1,8 @@
 use gpui::{App, Entity, SharedString};
 
-use crate::{control::{Draw, Opt}, input::Limits, live::Live, theme::Tone};
+use crate::{control::{Draw, Opt}, input::Limits, live::Live, theme::Tone, words::Lang};
+
+use super::order::ordered;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
@@ -21,6 +23,12 @@ pub enum Control {
     Text { value: SharedString, placeholder: SharedString },
     Long { value: SharedString, placeholder: SharedString, lines: usize },
     Shortcut { value: SharedString, trouble: SharedString },
+    Secret { kept: bool, placeholder: SharedString },
+    Time { value: SharedString },
+    Date { value: SharedString },
+    Color { value: SharedString },
+    Path { value: SharedString, folder: bool },
+    Switches { options: Vec<Opt>, on: Vec<SharedString>, least: usize },
     Items { items: Vec<SharedString>, most: usize, placeholder: SharedString },
     Status { text: SharedString, tone: Tone },
     Button { label: SharedString, tone: Tone, confirm: Option<SharedString> },
@@ -28,14 +36,20 @@ pub enum Control {
 }
 
 impl Control {
+    pub fn weekdays(values: Vec<SharedString>, lang: Lang) -> Self {
+        let options = (0..7_usize).map(|at| Opt::new((at + 1).to_string(), lang.weekday(at))).collect();
+        Self::Multi { options, values }
+    }
+
     pub fn value(&self) -> Option<Value> {
         Some(match self {
             Self::Toggle(value) => Value::Flag(*value),
             Self::Number { value, .. } | Self::Slider { value, .. } => Value::Number(*value),
-            Self::Choice { value, .. } | Self::Select { value, .. } | Self::Text { value, .. } | Self::Long { value, .. } | Self::Shortcut { value, .. } => Value::Text(value.clone()),
+            Self::Choice { value, .. } | Self::Select { value, .. } | Self::Text { value, .. } | Self::Long { value, .. } | Self::Shortcut { value, .. } | Self::Time { value } | Self::Date { value } | Self::Color { value } | Self::Path { value, .. } => Value::Text(value.clone()),
             Self::Multi { values, .. } => Value::Many(values.clone()),
             Self::Items { items, .. } => Value::Many(items.clone()),
-            Self::Status { .. } | Self::Button { .. } | Self::Custom(_) => return None,
+            Self::Switches { on, .. } => Value::Many(on.clone()),
+            Self::Secret { .. } | Self::Status { .. } | Self::Button { .. } | Self::Custom(_) => return None,
         })
     }
 
@@ -43,10 +57,15 @@ impl Control {
         match (self, new) {
             (Self::Toggle(value), Value::Flag(new)) => *value = *new,
             (Self::Number { value, .. } | Self::Slider { value, .. }, Value::Number(new)) => *value = *new,
-            (Self::Choice { value, .. } | Self::Select { value, .. } | Self::Text { value, .. } | Self::Long { value, .. }, Value::Text(new)) => *value = new.clone(),
+            (Self::Choice { value, .. } | Self::Select { value, .. } | Self::Text { value, .. } | Self::Long { value, .. } | Self::Time { value } | Self::Date { value } | Self::Color { value } | Self::Path { value, .. }, Value::Text(new)) => *value = new.clone(),
             (Self::Shortcut { value, trouble }, Value::Text(new)) => {
                 *value = new.clone();
                 *trouble = SharedString::default();
+            }
+            (Self::Secret { kept, .. }, Value::Text(new)) => *kept = !new.is_empty(),
+            (Self::Switches { options, on, .. }, Value::Many(new)) => {
+                *on = new.clone();
+                ordered(options, on);
             }
             (Self::Multi { values, .. }, Value::Many(new)) => *values = new.clone(),
             (Self::Items { items, .. }, Value::Many(new)) => *items = new.clone(),
@@ -67,12 +86,12 @@ impl Control {
     }
 
     pub(crate) fn below(&self) -> bool {
-        matches!(self, Self::Choice { .. } | Self::Multi { .. } | Self::Items { .. } | Self::Long { .. } | Self::Custom(_))
+        matches!(self, Self::Choice { .. } | Self::Multi { .. } | Self::Items { .. } | Self::Long { .. } | Self::Path { .. } | Self::Switches { .. } | Self::Custom(_))
     }
 
     fn options(&self) -> &[Opt] {
         match self {
-            Self::Choice { options, .. } | Self::Multi { options, .. } | Self::Select { options, .. } => options,
+            Self::Choice { options, .. } | Self::Multi { options, .. } | Self::Select { options, .. } | Self::Switches { options, .. } => options,
             _ => &[],
         }
     }

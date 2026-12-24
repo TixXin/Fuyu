@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{App, AppContext, Bounds, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseDownEvent, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 use gpui_base::input::{Enter, Escape, Input as Editor, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{control::{Choose, FADED, Opt, RING, Ring, by_keyboard, plain_key, step_index}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, popup::{Options, options, popup, room, watch_bounds}, shortcut::TYPING, stage::{NextField, PreviousField}, theme::{Radius, Size, Theme, unit}, words::Word};
+use crate::{control::{Choose, FADED, Opt, RING, Ring, by_keyboard, plain_key, step_index}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, popup::{Options, options, popup, room, watch_bounds}, shortcut::TYPING, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, unit}, words::Word};
 
 #[derive(IntoElement)]
 pub struct Select {
@@ -350,7 +350,7 @@ impl RenderOnce for Select {
         let (up, down, enter, escape) = (act(up, "up"), act(down, "down"), act(enter, "enter"), act(escape, "escape"));
         whole
             .key_context(TYPING)
-            .track_focus(&handle.clone().tab_stop(true))
+            .track_focus(&handle.clone().tab_stop(lively(cx)))
             .capture_action(move |_: &MoveUp, window, cx| up(window, cx))
             .capture_action(move |_: &MoveDown, window, cx| down(window, cx))
             .capture_action(move |_: &Enter, window, cx| enter(window, cx))

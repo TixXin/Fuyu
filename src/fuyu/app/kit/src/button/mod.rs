@@ -2,7 +2,7 @@ use std::{rc::Rc, time::Duration};
 
 use gpui::{App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Task, WeakEntity, Window, div, prelude::FluentBuilder, relative};
 
-use crate::{badge::{Badge, BadgeKind}, control::{FADED, Lettered, Press, Ring, Tip, clock, plain_key}, icon::{Icon, IconSource}, shortcut::{self, Shortcut}, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, control::{FADED, Lettered, Press, Ring, Tip, clock, plain_key}, icon::{Icon, IconSource}, shortcut::{self, Shortcut}, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonStyle {
@@ -293,7 +293,7 @@ impl RenderOnce for Button {
             }).solid() } else { keys })))
             .tip(tip, &theme)
             .when(off, |made| made.opacity(FADED))
-            .when(!off, |made| made.focusable().tab_stop(true))
+            .when(!off, |made| made.focusable().tab_stop(lively(cx)))
             .when(live, |made| {
                 let calm = state.clone();
                 made.cursor_pointer()

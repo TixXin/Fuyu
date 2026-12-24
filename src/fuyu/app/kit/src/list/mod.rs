@@ -10,7 +10,7 @@ use gpui::{AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, EventEmitte
 
 use gpui_base::input::Escape;
 
-use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, FADED, Lettered, Ring, clock}, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, icon::Icon, stack::bar, text::{Span, Text}, theme::{Radius, Size, Theme, Tone, over, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, FADED, Lettered, Ring, clock}, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, icon::Icon, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
 
 use carry::{Carried, Carry, Ghost, stroke};
 use glide::{Glide, Rest};
@@ -602,7 +602,7 @@ impl Render for List {
             .when(self.ways.sorts, |made| {
                 made.on_drag_move(cx.listener(|this, event: &DragMoveEvent<Carried>, _, cx| this.carry_over(event, cx))).on_drop(cx.listener(|this, carried: &Carried, _, cx| this.carry_down(carried, cx)))
             })
-            .track_focus(&self.handle.clone().tab_stop(true))
+            .track_focus(&self.handle.clone().tab_stop(lively(cx)))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if this.handle.is_focused(window) && this.steer(&event.keystroke, window, cx) {
                     this.rest.acted = Some(clock(cx));

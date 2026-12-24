@@ -3,7 +3,7 @@ use std::{rc::Rc, time::Duration};
 use gpui::{AnyElement, App, Bounds, Context, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, anchored, div, prelude::FluentBuilder};
 use gpui_base::input::Escape;
 
-use crate::{button::Button, control::{Choose, Draw, Ring, plain_key}, popup::{popup, raise, sheet, watch_bounds}, theme::{Radius, Size, Theme, area, layer, pressed_layer, unit}};
+use crate::{button::Button, control::{Choose, Draw, Ring, plain_key}, popup::{popup, raise, sheet, watch_bounds}, theme::{lively, Radius, Size, Theme, area, layer, pressed_layer, unit}};
 
 const WIDE: f32 = 320.0;
 
@@ -280,7 +280,7 @@ impl RenderOnce for Popover {
             .id("trigger")
             .aria_label(self.name)
             .aria_expanded(open)
-            .track_focus(&outside.clone().tab_stop(true))
+            .track_focus(&outside.clone().tab_stop(lively(cx)))
             .rounded(theme.radius(Radius::Small))
             .ring(&theme)
             .child(trigger);

@@ -1,6 +1,6 @@
 use gpui::{AnyElement, Context, FocusHandle, InteractiveElement, IntoElement, Keystroke, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder};
 
-use crate::{badge::{Badge, BadgeKind}, button::{Button, ButtonStyle}, control::{FADED, Ring}, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, button::{Button, ButtonStyle}, control::{FADED, Ring}, shortcut, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 use super::{Control, Field, Form, FormListening, Value};
 
@@ -172,7 +172,7 @@ impl Form {
             .when(off, |made| made.opacity(FADED))
             .when_some(focus, |made, focus| made.track_focus(&focus))
             .when(!off && !on, |made| {
-                made.focusable().tab_stop(true).cursor_pointer().hover(move |style| style.border_color(colors.line_strong)).on_click(move |_, window, cx| {
+                made.focusable().tab_stop(lively(cx)).cursor_pointer().hover(move |style| style.border_color(colors.line_strong)).on_click(move |_, window, cx| {
                     let _ = this.update(cx, |this, cx| this.listen(key.clone(), window, cx));
                 })
             });

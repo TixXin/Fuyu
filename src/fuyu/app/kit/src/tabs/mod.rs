@@ -2,7 +2,7 @@ use std::{collections::HashMap, rc::Rc};
 
 use gpui::{App, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{badge::{Badge, BadgeKind}, control::{Choose, Opt, Ring, by_keyboard, plain_key, step_index}, popup::watch_bounds, select::Select, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, control::{Choose, Opt, Ring, by_keyboard, plain_key, step_index}, popup::watch_bounds, select::Select, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Tab {
@@ -184,7 +184,7 @@ impl RenderOnce for Tabs {
             .items_center()
             .gap(unit(GAP))
             .children(tabs)
-            .track_focus(&handle.clone().tab_stop(true))
+            .track_focus(&handle.clone().tab_stop(lively(cx)))
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 if handle.is_focused(window)
                     && let Some(key) = plain_key(event).filter(|key| !matches!(*key, "up" | "down"))

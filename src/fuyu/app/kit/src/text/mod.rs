@@ -3,7 +3,7 @@ use std::{ops::Range, rc::Rc};
 use gpui::{App, FontWeight, HighlightStyle, InteractiveElement, InteractiveText, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, StyledText, UnderlineStyle, Window, canvas, div, prelude::FluentBuilder, px};
 use gpui_base::SelectableText;
 
-use crate::{control::{Choose, Lettered, Ring}, theme::{Paint, Size, Theme, Tone, over, unit}, words::Word};
+use crate::{control::{Choose, Lettered, Ring}, theme::{lively, Paint, Size, Theme, Tone, over, unit}, words::Word};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Span {
@@ -233,7 +233,7 @@ impl RenderOnce for Text {
                         .role(Role::Link)
                         .aria_label(label.clone())
                         .focusable()
-                        .tab_stop(true)
+                        .tab_stop(lively(cx))
                         .absolute()
                         .top_full()
                         .left_0()
@@ -260,7 +260,7 @@ impl RenderOnce for Text {
                 .aria_label(if open { Word::Less } else { Word::More }.shared(theme.lang))
                 .aria_expanded(open)
                 .focusable()
-                .tab_stop(true)
+                .tab_stop(lively(cx))
                 .cursor_pointer()
                 .self_start()
                 .rounded(unit(4.0))

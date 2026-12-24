@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{AccessibleAction, App, Bounds, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, RenderOnce, Role, ScrollDelta, SharedString, StatefulInteractiveElement, Styled, Task, Window, canvas, div, prelude::FluentBuilder, relative};
 
-use crate::{control::{Choose, FADED, Lettered, even_digits, plain_key}, input::number_text, live::Live, popup::watch_bounds, theme::{Size, Theme, unit}};
+use crate::{control::{Choose, FADED, Lettered, even_digits, plain_key}, input::number_text, live::Live, popup::watch_bounds, theme::{lively, Size, Theme, unit}};
 
 const THUMB: f32 = 14.0;
 const TRACK: f32 = 5.0;
@@ -305,7 +305,7 @@ impl RenderOnce for Slider {
             .when(off, |made| made.opacity(FADED))
             .when(!off, |made| {
                 let (down, keys, more, less, wheel) = (hand.clone(), hand.clone(), hand.clone(), hand.clone(), hand);
-                made.track_focus(&hold.clone().tab_stop(true))
+                made.track_focus(&hold.clone().tab_stop(lively(cx)))
                     .cursor_pointer()
                     .focus_visible(move |style| style.border_color(colors.focus))
                     .on_mouse_down(MouseButton::Left, move |event: &MouseDownEvent, window, cx| {

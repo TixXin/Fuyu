@@ -4,7 +4,7 @@ use std::{rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{App, Bounds, Context, Corners, DevicePixels, ElementId, Entity, InteractiveElement, IntoElement, ObjectFit, ParentElement, Pixels, RenderImage, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Task, Window, canvas, div, prelude::FluentBuilder, size};
 
-use crate::{control::{Press, Ring, Tip, clock}, icon::Icon, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{control::{Press, Ring, Tip, clock}, icon::Icon, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use store::{Decoded, Frame, LoadPicture, Shown, Trouble, Wanted, serve_pictures};
 pub(crate) use store::{Got, any_size, left, picture};
@@ -229,7 +229,7 @@ impl RenderOnce for Image {
             .child(drawing)
             .when(trouble.is_some(), |made| made.child(div().absolute().inset_0().flex().items_center().justify_center().child(Icon::new("image-off").size(Size::M).paint(Tone::Dim))))
             .when_some(trouble_words, |made, words| made.tip(words, &theme))
-            .when_some(self.on_press, |made, press| made.tab_index(0).ring(&theme).cursor_pointer().on_click(move |_, window, cx| press(window, cx)))
+            .when_some(self.on_press, |made, press| made.tab_index(0).tab_stop(lively(cx)).ring(&theme).cursor_pointer().on_click(move |_, window, cx| press(window, cx)))
     }
 }
 

@@ -1,8 +1,10 @@
 mod catch;
 mod items;
+mod order;
+mod picks;
 mod spec;
 
-use std::collections::HashMap;
+use std::{collections::HashMap, rc::Rc};
 
 use gpui::{AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder};
 
@@ -12,6 +14,7 @@ use crate::{badge::Badge, button::Button, choice::Choice, control::{FADED, Lette
 
 use catch::Listening;
 use items::Items;
+use order::Switches;
 use spec::found;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -38,6 +41,12 @@ pub struct FormTyped {
     pub value: Option<Value>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct FormBrowse {
+    pub key: SharedString,
+    pub folder: bool,
+}
+
 pub struct Form {
     spec: FormSpec,
     query: SharedString,
@@ -55,6 +64,8 @@ impl EventEmitter<FormMoved> for Form {}
 impl EventEmitter<FormListening> for Form {}
 
 impl EventEmitter<FormTyped> for Form {}
+
+impl EventEmitter<FormBrowse> for Form {}
 
 impl Form {
     pub fn new(spec: FormSpec, _: &mut Context<Self>) -> Self {
@@ -116,7 +127,7 @@ impl Form {
     fn note(&mut self, key: &SharedString, text: Option<SharedString>, cx: &mut Context<Self>) {
         let value = text.and_then(|text| match self.field(key)?.control {
             Control::Number { .. } => text.parse().ok().map(Value::Number),
-            Control::Text { .. } | Control::Long { .. } => Some(Value::Text(text)),
+            Control::Text { .. } | Control::Long { .. } | Control::Time { .. } => Some(Value::Text(text)),
             _ => None,
         });
         if self.unsent.get(key) == value.as_ref() {
@@ -169,6 +180,12 @@ impl Form {
                 spec.limits = *limits;
             }
             Control::Text { placeholder, .. } => spec.placeholder = placeholder.clone(),
+            Control::Time { .. } => spec.kind = InputKind::Time,
+            Control::Secret { kept, placeholder } => {
+                spec.kind = InputKind::Password;
+                spec.send = SendWhen::Enter;
+                spec.placeholder = if *kept { Word::Kept.shared(Theme::of(cx).lang) } else { placeholder.clone() };
+            }
             Control::Items { placeholder, .. } => {
                 let add = Word::Add.shared(Theme::of(cx).lang);
                 spec.name = format!("{add} {}", field.title).into();
@@ -195,7 +212,11 @@ impl Form {
                         this.change(&key, Value::Number(value), cx);
                     }
                 }
-                Some(Control::Text { .. }) => this.change(&key, Value::Text(text), cx),
+                Some(Control::Text { .. } | Control::Time { .. }) => this.change(&key, Value::Text(text), cx),
+                Some(Control::Secret { .. }) if entered && !text.is_empty() => {
+                    this.change(&key, Value::Text(text), cx);
+                    input.update(cx, |input, cx| input.set_text("", window, cx));
+                }
                 Some(Control::Items { items, .. }) if entered => {
                     let text = text.trim().to_owned();
                     let mut items = items.clone();
@@ -229,7 +250,7 @@ impl Form {
         input.clone()
     }
 
-    fn control(&mut self, field: &Field, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn control(&mut self, field: &Field, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let off = !field.blocked.is_empty();
         let (key, name) = (field.key.clone(), field.title.clone());
         let this = cx.entity().downgrade();
@@ -238,7 +259,16 @@ impl Form {
         };
         match &field.control {
             Control::Toggle(value) => Toggle::new("control", name, *value).bare().hint(field.help.clone()).disabled(off).on_change(move |value, _, cx| tell(Value::Flag(value), cx)).into_any_element(),
-            Control::Number { .. } | Control::Text { .. } => self.input(field, window, cx).into_any_element(),
+            Control::Number { .. } | Control::Text { .. } | Control::Time { .. } => self.input(field, window, cx).into_any_element(),
+            Control::Secret { kept, .. } => {
+                let input = self.input(field, window, cx);
+                let clear = (*kept && !off).then(|| Self::clear(field, theme, cx));
+                div().w_full().flex().items_center().gap(theme.space(Size::Xs)).children(clear).child(div().flex_1().min_w_0().child(input)).into_any_element()
+            }
+            Control::Color { value } => Self::color(field, value, theme, cx),
+            Control::Date { value } => Self::date(field, value, theme, cx),
+            Control::Path { value, folder } => Self::path(field, value, *folder, theme, cx),
+            Control::Switches { options, on, least } => Self::switches(field, &Switches { options, on, least: *least }, theme, cx),
             Control::Long { placeholder, lines, .. } => self.long(field, placeholder, *lines, window, cx).into_any_element(),
             Control::Shortcut { value, .. } => self.shortcut(field, value, theme, cx),
             Control::Slider { value, limits, unit, bound } => Slider::new("control", name, limits.min, limits.max, *value)
@@ -301,7 +331,7 @@ impl Form {
         }
     }
 
-    fn row(&mut self, field: &Field, first: bool, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn row(&mut self, field: &Field, first: bool, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme.colors;
         let off = !field.blocked.is_empty();
         let changed = field.changed() && !off;
@@ -333,8 +363,9 @@ impl Form {
             .children(note(&self.trouble(field, theme), colors.danger));
         let wide = match &field.control {
             Control::Slider { .. } => Some(200.0),
+            Control::Secret { .. } => Some(220.0),
             Control::Text { .. } | Control::Select { .. } => Some(180.0),
-            Control::Number { .. } => Some(132.0),
+            Control::Number { .. } | Control::Time { .. } => Some(132.0),
             _ => None,
         };
         let holder = div().max_w_full().map(|made| match wide {
@@ -356,7 +387,7 @@ impl Form {
 fn typed(control: &Control) -> Option<SharedString> {
     match control {
         Control::Number { value, .. } => Some(number_text(*value).into()),
-        Control::Text { value, .. } | Control::Long { value, .. } => Some(value.clone()),
+        Control::Text { value, .. } | Control::Long { value, .. } | Control::Time { value } => Some(value.clone()),
         _ => None,
     }
 }

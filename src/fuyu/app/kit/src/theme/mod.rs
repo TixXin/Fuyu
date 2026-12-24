@@ -15,7 +15,7 @@ pub(crate) use motion::ease_out;
 pub use palette::Palette;
 pub use scale::{Radius, Size, unit};
 pub use scope::{Scope, scope};
-pub(crate) use scope::{Area, area, layer, pressed_layer};
+pub(crate) use scope::{Area, area, layer, lively, pressed_layer};
 
 use crate::words::Lang;
 

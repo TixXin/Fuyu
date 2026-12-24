@@ -26,6 +26,15 @@ impl Lang {
 }
 
 impl Lang {
+    pub(crate) fn weekday(self, from_monday: usize) -> SharedString {
+        let at = from_monday.min(6);
+        match self {
+            Self::Zh => ["周一", "周二", "周三", "周四", "周五", "周六", "周日"][at],
+            Self::En => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][at],
+        }
+        .into()
+    }
+
     pub(crate) fn same_lines(self, count: usize) -> SharedString {
         match self {
             Self::Zh => format!("{count} 行没有变").into(),
@@ -116,6 +125,11 @@ words! {
     LineEnds: "行尾的换行变了", "Line endings changed";
     NoChange: "没有改动", "No changes";
     PressKeys: "按下新的快捷键", "Press the new keys";
+    Kept: "已填，再填会换掉", "Set. Type to replace";
+    Browse: "选择…", "Choose...";
+    Hue: "色相", "Hue";
+    Strength: "鲜艳", "Strength";
+    Light: "明暗", "Lightness";
     NotSet: "没有设", "Not set";
     NeedsMore: "要和 Ctrl、Alt 这类键一起按", "Press it together with Ctrl or Alt";
     NotThisKey: "这个键不能用", "This key cannot be used";

@@ -1,4 +1,4 @@
-use app_kit::{Opt, Tone, form::{Control, Field, Form, FormSpec, Section, Value}, input::Limits};
+use app_kit::{Opt, Theme, Tone, form::{Control, Field, Form, FormSpec, Section, Value}, input::Limits};
 use gpui::{App, AppContext, Window};
 
 use super::{State, say, state};
@@ -45,4 +45,30 @@ fn spec(cx: &App) -> FormSpec {
 pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
     let form = cx.new(|cx| Form::new(spec(cx), cx));
     vec![state("settings", move |_, _| form.clone())]
+}
+
+pub fn picks(_: &mut Window, cx: &mut App) -> Vec<State> {
+    let shown = |id: &'static str, icon: &'static str, zh, en| Opt::new(id, say(cx, zh, en)).icon(icon.into());
+    let bar = vec![shown("time", "clock", "时间", "Time"), shown("agents", "bot", "AI 会话", "AI sessions"), shown("music", "music", "正在放的歌", "Now playing"), shown("battery", "battery-medium", "电量", "Battery")];
+    let spec = FormSpec {
+        name: say(cx, "收起的岛", "Collapsed island"),
+        search: false,
+        sections: vec![Section {
+            title: say(cx, "收起的岛", "Collapsed island"),
+            hint: "".into(),
+            fields: vec![
+                Field::new("bar", say(cx, "显示哪些", "What it shows"), Control::Switches { options: bar, on: vec!["time".into(), "agents".into(), "music".into()], least: 1 }).default(Value::Many(vec!["time".into()])),
+                Field::new("accent", say(cx, "强调色", "Accent colour"), Control::Color { value: "#3B82F6".into() }).default(Value::Text("".into())),
+                Field::new("ink", say(cx, "文字颜色", "Text colour"), Control::Color { value: "".into() }),
+                Field::new("from", say(cx, "安静时段从", "Quiet from"), Control::Time { value: "22:30".into() }),
+                Field::new("week", say(cx, "哪几天", "On these days"), Control::weekdays(vec!["1".into(), "2".into(), "3".into(), "4".into(), "5".into()], Theme::of(cx).lang)),
+                Field::new("until", say(cx, "到哪天为止", "Until"), Control::Date { value: "2027-01-15".into() }),
+                Field::new("token", say(cx, "访问令牌", "Access token"), Control::Secret { kept: true, placeholder: "".into() }).help(say(cx, "只存在这台电脑上", "Kept on this computer only")),
+                Field::new("folder", say(cx, "保存位置", "Save to"), Control::Path { value: "D:\\Pictures\\Screenshots\\Fuyu".into(), folder: true }),
+                Field::new("sound", say(cx, "自己的声音", "Your own sound"), Control::Path { value: "".into(), folder: false }),
+            ],
+        }],
+    };
+    let form = cx.new(|cx| Form::new(spec, cx));
+    vec![state("rows that pick something", move |_, _| form.clone())]
 }

@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{AnimationExt, App, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder};
 
-use crate::{control::{Choose, FADED, Lettered, Ring}, theme::{Radius, Size, Theme, unit}};
+use crate::{control::{Choose, FADED, Lettered, Ring}, theme::{lively, Radius, Size, Theme, unit}};
 
 const WIDE: f32 = 34.0;
 const HIGH: f32 = 20.0;
@@ -94,7 +94,7 @@ impl RenderOnce for Toggle {
             .when(self.disabled, |made| made.opacity(FADED))
             .when(!self.disabled, |made| {
                 made.focusable()
-                    .tab_stop(true)
+                    .tab_stop(lively(cx))
                     .cursor_pointer()
                     .on_click(move |_, window, cx| {
                         cx.stop_propagation();
