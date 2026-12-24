@@ -72,6 +72,9 @@ service! {
         state front -> Option<Window>;
         /// Sent again when a screen becomes covered or uncovered.
         state covered -> Vec<Bounds>;
+        /// The taskbar button of a window flashes: its program wants to be looked at. At most once
+        /// a second for one window. Windows only; the watch ends with `unsupported` on macOS.
+        event flashed -> Window;
     }
 }
 
