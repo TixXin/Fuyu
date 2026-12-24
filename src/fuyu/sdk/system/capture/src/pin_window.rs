@@ -53,7 +53,8 @@ pub struct MenuEntry {
     pub id: String,
     /// What it says.
     pub label: String,
-    /// Keys that choose it, written as for `hotkey/v1`: `Escape`, `Space`, `1`, `Ctrl+C`.
+    /// Keys that choose it, written as for `hotkey/v1`: `Escape`, `Space`, `1`, `Ctrl+C`. `Ctrl`
+    /// is Command on a Mac.
     pub keys: Vec<String>,
     /// Shown greyed out.
     pub disabled: bool,
@@ -162,6 +163,8 @@ pub struct Shown {
     pub opacity: f32,
     /// Folded to a small square.
     pub folded: bool,
+    /// Physical pixels per logical pixel of the display it is on.
+    pub scale: f32,
 }
 
 /// Your windows.
@@ -177,7 +180,7 @@ pub struct Listed {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PinEvent {
-    /// Moved, zoomed, faded, folded or unfolded by hand.
+    /// Moved, zoomed, faded, folded or unfolded by hand, or brought back onto a display.
     Changed(Shown),
     /// A menu entry was chosen or its key pressed.
     Chosen {
@@ -203,7 +206,8 @@ pub enum PinEvent {
 service! {
     /// Small windows that keep a picture on top.
     pub trait PinWindows as PinWindowV1 = "pin-window/v1" {
-        /// Open a window, or change the one with this id. `busy` past [`MAX_WINDOWS`].
+        /// Open a window, or change the one with this id. `not-found` if the picture is not
+        /// there, `busy` past [`MAX_WINDOWS`].
         async fn show(Show) -> Shown;
         /// Change one. `not-found` if it is not up.
         async fn update(Update) -> Shown;
@@ -312,6 +316,7 @@ impl PinWindows for FakePinWindows {
             zoom: request.zoom,
             opacity: request.opacity,
             folded: request.folded,
+            scale: 1.0,
         };
         let pin = FakePin {
             shown: shown.clone(),
