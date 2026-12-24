@@ -146,10 +146,10 @@ last_reviewed: 2026-12-23
 
 **9. `text` 文字**
 
-- 第 1 批：`pinyin`（剪贴板按拼音搜，入库时多存一列）
-- 以后：`to_simplified`、`to_traditional`、`detect_encoding`、`decode`。都是一次一批
+- 第 1 批：`pinyin`（剪贴板按拼音搜，入库时多存一列）、`simplify`（繁转简，歌词和歌名匹配用）
+- 以后：`to_traditional`、`detect_encoding`、`decode`。都是一次一批
 - 现有：Win 简繁 28 行照搬，Mac 那半在 `pasteboard.rs`；拼音现在是 JS 库 `pinyin-pro`；编码识别在歌词里。新写。在 `P/win32/chinese.rs`、`P/macos/pasteboard.rs`、`K/lyrics/local.rs`
-- 接口：Win `LCMapStringEx`；Mac `stringByApplyingTransform`
+- 接口：繁转简用 crate `hanconv`（OpenCC 词表，两个系统同一份结果）；简转繁到时候再定
 - 谁用：剪贴板、搜索、启动台、歌词、动作
 - 三问：简繁是系统接口；拼音和编码是为了字典只装一份，这半条理由弱一些
 

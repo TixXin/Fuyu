@@ -439,6 +439,7 @@ dependencies = [
  "app-system-base",
  "fuyu-system-base",
  "fuyu-system-data",
+ "hanconv",
  "jiff",
  "objc2-foundation 0.3.2",
  "pinyin_pro",
@@ -3026,6 +3027,12 @@ dependencies = [
  "num-traits",
  "zerocopy",
 ]
+
+[[package]]
+name = "hanconv"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ea5aef8625ba6ce42df2dd8de6c629cc230a5d192aebc074af5fe8c779ea5dbc"
 
 [[package]]
 name = "harfrust"

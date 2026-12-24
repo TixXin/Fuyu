@@ -10,6 +10,7 @@ publish = false
 app-system-base.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-data.workspace = true
+hanconv.workspace = true
 jiff.workspace = true
 pinyin_pro.workspace = true
 rusqlite.workspace = true

@@ -1,4 +1,5 @@
 mod service;
+mod simplify;
 
 use app_system_base::{Error, Result};
 use fuyu_system_data::text::{MAX_CHARS, MAX_TEXTS, Spelling};
@@ -8,14 +9,26 @@ use pinyin_pro::{
 };
 
 pub use service::TextService;
+use simplify::Simplifier;
 
 pub fn spell_all(texts: &[String]) -> Result<Vec<Spelling>> {
+    within_a_batch(texts)?;
+    Ok(texts.iter().map(|text| spell(text)).collect())
+}
+
+pub fn simplify_all(texts: &[String]) -> Result<Vec<String>> {
+    within_a_batch(texts)?;
+    let simplifier = Simplifier::new();
+    Ok(texts.iter().map(|text| simplifier.simplify(text)).collect())
+}
+
+fn within_a_batch(texts: &[String]) -> Result<()> {
     if texts.len() > MAX_TEXTS {
         return Err(Error::invalid(format!(
-            "one call spells at most {MAX_TEXTS} texts"
+            "one call takes at most {MAX_TEXTS} texts"
         )));
     }
-    Ok(texts.iter().map(|text| spell(text)).collect())
+    Ok(())
 }
 
 fn spell(text: &str) -> Spelling {
@@ -82,6 +95,28 @@ mod tests {
         assert_eq!(spelled("QQ音乐 v2"), pair("yinyue", "yy"));
         assert_eq!(spelled("快乐长度"), pair("kuailechangdu", "klcd"));
         assert_eq!(spelled("我的行李好重"), pair("wodexinglihaozhong", "wdxlhz"));
+    }
+
+    #[test]
+    fn a_song_is_simplified_line_by_line_in_one_call() {
+        let lines: Vec<String> = (0..MAX_TEXTS)
+            .map(|at| match at % 4 {
+                0 => format!("{at} 聽風"),
+                1 => format!("{at} wind"),
+                2 => String::new(),
+                _ => format!("{at} 听风"),
+            })
+            .collect();
+        let found = simplify_all(&lines).expect("simplified");
+        assert_eq!(found.len(), lines.len());
+        for (at, (line, plain)) in lines.iter().zip(&found).enumerate() {
+            assert_eq!(*plain, line.replace('聽', "听").replace('風', "风"), "{at}");
+            assert_eq!(plain.chars().count(), line.chars().count(), "{at}");
+        }
+        assert!(simplify_all(&vec![String::new(); MAX_TEXTS + 1]).is_err());
+        let long = "聽".repeat(MAX_CHARS + 10);
+        let whole = simplify_all(&[long]).expect("simplified");
+        assert_eq!(whole, ["听".repeat(MAX_CHARS + 10)]);
     }
 
     #[test]
