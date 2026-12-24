@@ -157,7 +157,7 @@ export function IslandApp() {
   const baseCollapsedHeight = notch || onTaskbar.docked ? COLLAPSED_ISLAND_HEIGHT : COLLAPSED_HEIGHT_PX[settings.collapsedHeightPreset];
   const fullTopStrip = !notch && !onTaskbar.docked && side === null && settings.collapsedWidthMode === "strip" && settings.collapsedStripPercent >= 99 && islandMarginY(settings, autoForm) === 0;
   const naturalBarWidth = useTaskbarBarWidth(notchFittedWidth(textWidth, notch, settings.collapsedScale, alerts.size > 0, activeNotchWing), barStays && mode === "expanded");
-  const barFit = useTaskbarFit(onTaskbar, naturalBarWidth, settings.collapsedScale, barCap);
+  const barFit = useTaskbarFit(onTaskbar, naturalBarWidth, settings.collapsedScale, barCap, barStays && mode === "expanded");
   const collapsedIslandWidth = barFit.width;
   const collapsedIslandHeight = grownCollapsedHeight(Math.max(baseCollapsedHeight, (barFit.iconOnly ? null : grow?.height) ?? baseCollapsedHeight), baseCollapsedHeight);
   useIslandTucking({ settings, navigation });

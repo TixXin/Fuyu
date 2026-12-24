@@ -5,7 +5,7 @@ import "./IslandTaskbarHandle.css";
 
 export type TaskbarHandleShow = "hover" | "modifier";
 
-export function IslandTaskbarHandle({ show }: { show: TaskbarHandleShow }) {
+export function IslandTaskbarHandle({ show, slim = false }: { show: TaskbarHandleShow; slim?: boolean }) {
   const t = useTranslation();
   const [modifier, setModifier] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -42,7 +42,7 @@ export function IslandTaskbarHandle({ show }: { show: TaskbarHandleShow }) {
 
   return (
     <span
-      className={`island-taskbar-handle${armed ? " island-taskbar-handle--armed" : ""}${dragging ? " island-taskbar-handle--dragging" : ""}`}
+      className={`island-taskbar-handle${armed ? " island-taskbar-handle--armed" : ""}${dragging ? " island-taskbar-handle--dragging" : ""}${slim ? " island-taskbar-handle--slim" : ""}`}
       role="separator"
       aria-label={t.island.taskbarHandle}
       onPointerDown={begin}

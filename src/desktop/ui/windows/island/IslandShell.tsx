@@ -316,7 +316,7 @@ export function IslandShell({
               onWindowDragStart={onWindowDragStart}
             />
           )}
-          {taskbarHandle && !isExpanded && part !== "panel" && <IslandTaskbarHandle show={taskbarHandle} />}
+          {taskbarHandle && !isExpanded && part !== "panel" && <IslandTaskbarHandle show={taskbarHandle} slim={iconOnly} />}
           {part !== "panel" && <IslandCollapsedBar
             slots={collapsedSlots} replaced={side !== null}
             page={page}

@@ -341,12 +341,19 @@ export function IslandCollapsedBar({
         )}
     </>
   );
-  if (iconOnly) return <IslandTaskbarIcon mark={statusLight} label={collapsedLabel} isExpanded={isExpanded} onOpen={() => onOpenPage(openTarget)} />;
+  const openIcon = (event: MouseEvent<HTMLElement>) => {
+    if (event.detail !== 0 && didDragRef.current) return;
+    if (contributed.preview) {
+      if (contributed.preview.action) runIslandAction(contributed.preview.action);
+    } else if (peekLine && !notice && !activeAlert) openPeek();
+    else onOpenPage(openTarget);
+  };
   return (
     <div
       ref={barRef}
       className="island__collapsed"
-      data-coexist={resolved.coexist && showCenter ? "" : undefined}
+      data-icon-only={iconOnly ? "" : undefined}
+      data-coexist={!iconOnly && resolved.coexist && showCenter ? "" : undefined}
       data-hiding={hasStrongInterrupt ? "all" : centerItems.length > 0 && !resolved.centerShownAsBar ? "center" : undefined}
       aria-hidden={isExpanded}
       inert={isExpanded}
@@ -354,14 +361,16 @@ export function IslandCollapsedBar({
       onDoubleClick={barGestures.onDoubleClick}
       onMouseDown={barGestures.onMouseDown}
       onAuxClick={barGestures.onAuxClick}
-      onClick={(event) => {
+      onClick={iconOnly ? undefined : (event) => {
         if (event.target === event.currentTarget || (event.target instanceof Element && event.target.hasAttribute(OPENS_BAR))) {
           if (peekLine && !preview) openPeek();
           else onOpenPage(openTarget);
         }
       }}
     >
-      {notch ? (
+      {iconOnly ? (
+        <IslandTaskbarIcon light={statusLight} label={collapsedLabel} isExpanded={isExpanded} preview={contributed.preview} previewIcon={contributed.preview && lineView(`${contributed.preview.item}.leading`)} notice={notice?.content} alert={activeAlert} peek={peekLine} onPointerDown={prepareWindowDrag} onPointerEnd={cancelWindowDrag} onOpen={openIcon} />
+      ) : notch ? (
         <>
           <div className="island__notch-row" data-wing-align={wings === "idle" || wings === "dropped" ? notchWingAlign : undefined}>
             <div key={`left:${wings}`} ref={leftWingRef} className="island__notch-wing island__notch-wing--left" {...{ [OPENS_BAR]: "" }}>{alerted && activeAlert ? <NotchAlertLeading alert={activeAlert} sources={alertSources} /> : messaged && preview ? lineView(`${preview.item}.leading`) : left}</div>
