@@ -2,8 +2,8 @@
 
 对照的是旧版仓库 `E:/Projects/fuyu`。一共 **966** 条旧用例：网页侧 754 条（110 个文件），Rust 侧 212 条（36 个文件）。
 
-- 搬了 **407** 条，其中 1 条只搬了一部分，28 条是第二遍补上的
-- M1 不搬 **554** 条，包括别的里程碑、别的包、有意改掉的和新版不适用的
+- 搬了 **450** 条，其中 1 条只搬了一部分，28 条是第二遍补上的，43 条是 M2 搬上的
+- 不搬或还没搬 **511** 条，包括别的里程碑、别的包、有意改掉的和新版不适用的
 - 漏了 **5** 条，都归 `shell/native`
 - 没写目录的 `*.test.mjs` 都在旧版 `tests/unit/island/`，`*.rs` 都在旧版 `src/desktop/tauri/src/island/`
 - 数字由脚本数出来，每条旧用例只算一次；Rust 测试名都核对过存在，有两条在 `app/fuyu`。`shell/core` 和 `shell/ui` 的测试都跑过
@@ -217,7 +217,7 @@
 - 5. the row keeps its minimum width even when only the more button is left in it → `pages::tests::header::the_row_keeps_its_minimum_width_when_only_the_more_button_is_left`
 - 6. an unmeasured header shows every tab → `pages::tests::header::an_unmeasured_header_shows_every_tab`
 
-#### `hover-focus.test.mjs`（14 条：搬 11，不搬 3）
+#### `hover-focus.test.mjs`（14 条：搬 13，不搬 1）
 
 - 1. the expanded panel under the cursor takes the focus → `open::tests::focus::the_panel_and_the_bar_under_the_pointer_take_the_focus`
 - 2. the collapsed island under the cursor takes the focus so the down arrow can… → `open::tests::focus::the_panel_and_the_bar_under_the_pointer_take_the_focus`
@@ -420,7 +420,7 @@
 - 6. N1 host: alternating setStatus and clear cannot bypass the 10s status cooldown → `arbiter::tests::gate::a_quick_clear_and_set_keeps_what_is_shown`、`arbiter::tests::gate::deferred_changes_merge_to_the_last_value`
 - 7. N1 host: a clear inside the cooldown is cancelled by a later set and counts… → `arbiter::tests::gate::going_back_to_the_shown_value_cancels_the_pending_change`
 
-#### `packages/plugin-base/test/island-surface-review-fixes.test.mjs`（5 条：搬 3，不搬 2）
+#### `packages/plugin-base/test/island-surface-review-fixes.test.mjs`（5 条：搬 4，不搬 1）
 
 - 3. M2 & L5: restorePlugin rejects stale setPolicy re-demotion and setPolicy… → `arbiter::tests::attention::three_dismissals_in_a_row_demote_and_restoring_starts_clean`、`arbiter::tests::desk::a_demotion_survives_a_restart`
 - 4. M4 & N6: DND blocks setGlow while preserving setLine drop/always on host for… → `arbiter::tests::desk::quiet_refuses_interrupts_keeps_reminders_and_sends_questions_elsewhere`；主行那半 M3
@@ -647,6 +647,30 @@
 - 10. `never_restores_or_raises_when_behind_fullscreen_hidden_or_taskbar_owned` → shell/native 的 `rules::topmost::tests::a_fullscreen_program_or_a_hidden_island_clears_everything`
 - 11. `logs_cover_raise_on_state_changes_and_logs_give_up_once_after_five_attempts` → shell/native 的 `rules::topmost::tests::a_window_that_keeps_coming_on_top_wins_after_five_raises`
 
+## M2 搬上的
+
+### 贴边和全屏避让（规则）
+
+- `game-mode-apps.test.mjs` 第 1–5、7、8、10–18 条（20 条里 16 条）→ `open::tests::apps`、`open::tests::scenes`
+- `game-mode-tuck.test.mjs` 7 条 → `open::tests::scenes`：`an_island_opened_and_closed_in_full_screen_goes_away_again_and_returns_at_the_end`、`an_island_the_user_tucked_stays_tucked_unless_they_used_it_in_full_screen`、`a_peek_does_not_make_it_forget_and_what_the_user_does_is_left_alone`
+- `hover-focus.test.mjs` 第 9、10 条 → `open::tests::scenes::an_app_on_another_screen_keeps_the_island_quiet_but_where_it_is`
+- `tuck-mode.test.mjs` 第 2–6 条 → `open::tests::scenes`：`each_way_can_be_picked_from_any_settings_and_leaves_the_list_alone`、`coming_back_from_never_brings_back_the_scenes_chosen_before`、`switching_off_the_last_scene_by_hand_is_remembered_like_picking_never`、`remembered_scenes_with_nothing_left_to_tuck_for_fall_back_to_full_screen`
+- `tuck-lip.test.mjs` 第 1–4 条 → `settings::tuck::tests`
+- `island-automation.test.mjs` 第 3–5 条 → `open::tests::tuck`：`idle_tucking_is_opt_in_and_doing_anything_starts_the_wait_again`、`while_the_user_is_busy_the_wait_starts_over_and_goes_on_afterwards`；按着鼠标、正在拼音输入由界面不让它计时
+- `useTuckedHoverOpen.ts`、`useTuckPeek.ts` 旧版没有测试，规则照搬并补了 → `open::tests::tuck`
+
+### 「有事，别收」
+
+- `packages/plugin-base/test/island-surface-followup.test.mjs` 第 3–7 条、`packages/plugin-base/test/island-surface-review-fixes.test.mjs` 第 1 条 → `arbiter::tests::hold`
+- 有意改：不占打断的次数；用户给插件开了「有事时别收」就不限时（shell-framework.md 第三节）
+
+### 仍不搬
+
+- `game-mode-apps.test.mjs` 第 6 条：两份名单在新版是两个字段；第 9 条：旧存档的写法；第 19、20 条：归待办插件
+- `tuck-mode.test.mjs` 第 1、7 条，`tuck-lip.test.mjs` 第 5 条：旧设置迁移和坏数据，归 `app/migrate`
+- `island-automation.test.mjs` 第 1、2 条：待办轮换，归待办插件
+- `tuck-hold.test.mjs` 5 条：按功能名写死的四个开关，有意取消，改成插件自己说
+
 ## M1 不搬的
 
 ### 整份不搬
@@ -662,8 +686,6 @@
 | `custom-panels.test.mjs` | 17 | 主页看板 | M3 |
 | `empty-island.test.mjs` | 6 | 首页空态和打招呼；插件宿主的状态已取消 | M3 首页，拿不准 |
 | `first-hints.test.mjs` | 8 | 小贴士 | `shell/ui`，里程碑没写 |
-| `game-mode-apps.test.mjs` | 20 | 全屏避让 | M2；待办通知那两条归待办插件 |
-| `game-mode-tuck.test.mjs` | 7 | 全屏避让和贴边 | M2 |
 | `glass-backdrop-migration.test.mjs` | 6 | 旧设置迁移 | `app/migrate` |
 | `glass-capture-hub.test.mjs` | 4 | 毛玻璃 | 界面 |
 | `glass-frame.test.mjs` | 10 | 毛玻璃 | 界面 |
@@ -671,7 +693,6 @@
 | `hover-card-placement.test.mjs` | 6 | 悬停卡的位置 | M2 |
 | `hover-preview.test.mjs` | 7 | 悬停卡 | M2 |
 | `idle-dim.test.mjs` | 4 | 闲置变淡；两条是设置默认值 | `shell/ui` 和 kernel，里程碑没写 |
-| `island-automation.test.mjs` | 5 | 三条闲置贴边，两条待办轮换 | M2；轮换归待办插件 |
 | `island-core-copy.test.mjs` | 3 | 网页文案的打包 | 不适用 |
 | `island-entry.test.mjs` | 5 | 后端给网页窗口发事件的入口 | 不适用 |
 | `island-form-migration.test.mjs` | 5 | 旧设置迁移；第 5 条「自动形态先按顶部排」和 `place::tests::notch::auto_form_fits_the_notch_only_on_a_screen_with_one` 相近 | `app/migrate` |
@@ -713,9 +734,6 @@
 | `taskbar-bar.test.mjs` | 3 | 任务栏岛的界面；抬高的规则已在 `place::tests::taskbar::only_an_open_island_on_the_bar_stays_raised` | M4 任务栏岛 |
 | `tray-mark.test.mjs` | 2 | 托盘图标的画法 | `app/fuyu` 的托盘 |
 | `tray-menu.test.mjs` | 13 | 托盘卡 | M3 |
-| `tuck-hold.test.mjs` | 5 | 按功能名写死的四个「别收」开关，有意取消，改成插件自己说 | M2 贴边 |
-| `tuck-lip.test.mjs` | 5 | 贴边露出的一条 | M2 |
-| `tuck-mode.test.mjs` | 7 | 贴边的三种时机 | M2 |
 | `widget-entrance.test.mjs` | 5 | 组件的进场动画 | M3 |
 | `window-services-layers.test.mjs` | 2 | 网页的服务代理 | 不适用 |
 | `window-services-map.test.mjs` | 2 | 网页的按需加载 | 不适用 |
@@ -761,10 +779,8 @@
 
 - 8. scrollable collapsed message previews are covered by action zone selectors：CSS 选择器，不适用
 
-#### `hover-focus.test.mjs`（14 条：搬 11，不搬 3）
+#### `hover-focus.test.mjs`（14 条：搬 13，不搬 1）
 
-- 9. game mode only acts while a full-screen app is in front：全屏避让：M2
-- 10. a game on another monitor keeps the island quiet but neither tucks it nor…：全屏避让：M2
 - 14. openIslandPageWithFocus opens the page, shows a hidden island, and takes…：先开页再拿键盘：归 `shell/ui`（`Island::open_at` 是这个次序，还没有测试）
 
 #### `island-contributions.test.mjs`（12 条：搬 6，不搬 6）
@@ -820,14 +836,9 @@
 
 - 3. M2: setBadge stages pending badges before island syncs a plugin's pages and…：角标等页面同步，不适用：页写在清单里
 
-#### `packages/plugin-base/test/island-surface-followup.test.mjs`（7 条：搬 1，不搬 6）
+#### `packages/plugin-base/test/island-surface-followup.test.mjs`（7 条：搬 6，不搬 1）
 
 - 2. N2: setHoverCard urgent without island:surface-elevated degrades silently…：悬停卡加急的授权：有意取消
-- 3. N3: after a hold reaches the 5-minute cap, the next hold waits for a real…：「别收」连着最多 5 分钟：M2 贴边（现在只有单次上限，没有累计）
-- 4. N3: without an idle tuck the run restarts once the gap reaches the idle-tuck…：「别收」连着最多 5 分钟：M2 贴边（现在只有单次上限，没有累计）
-- 5. N3: clearing at 4:59 and reopening immediately does not restart the 5-minute…：「别收」连着最多 5 分钟：M2 贴边（现在只有单次上限，没有累计）
-- 6. N3: the gap that restarts a hold run follows the idle-tuck duration from the…：「别收」连着最多 5 分钟：M2 贴边（现在只有单次上限，没有累计）
-- 7. N3: an idle tuck that happened before the cap does not release the cooldown：「别收」连着最多 5 分钟：M2 贴边（现在只有单次上限，没有累计）
 
 #### `packages/plugin-base/test/island-surface-guardrails.test.mjs`（4 条：搬 2，不搬 2）
 
@@ -844,9 +855,8 @@
 - 3. M3 host: showBanner and flashWings reject built-in system/notification icon…：有意改：没有内置功能，不存在冒充内置图标
 - 4. M4 & M5 host: requestPage stages before plugin page sync, reconciles after…：页面同步前先记着，不适用：页写在清单里
 
-#### `packages/plugin-base/test/island-surface-review-fixes.test.mjs`（5 条：搬 3，不搬 2）
+#### `packages/plugin-base/test/island-surface-review-fixes.test.mjs`（5 条：搬 4，不搬 1）
 
-- 1. S1: setHold enforces DND, attention quota, cooldown across clear/restart, and…：「别收」：M2 贴边
 - 2. S2 & L4: hoverCard rejects built-in categories, gates urgent by elevated…：悬停卡：M2
 
 #### `tests/unit/plugin/island-surface-ambient-bridge.test.mjs`（3 条：搬 0，不搬 3）

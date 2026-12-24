@@ -1,7 +1,9 @@
+mod apps;
 mod blank;
 mod collapse;
 mod focus;
 mod heading;
 mod linger;
+mod scenes;
 mod session;
 mod tuck;

@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use super::size::{COLLAPSED_HEIGHT, STAGE_HEIGHT};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -128,7 +130,8 @@ impl Mode {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum MonitorFollow {
     #[default]
     Primary,
@@ -147,7 +150,8 @@ impl MonitorFollow {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum TuckStyle {
     #[default]
     Edge,

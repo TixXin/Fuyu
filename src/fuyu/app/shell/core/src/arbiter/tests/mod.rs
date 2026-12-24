@@ -2,6 +2,7 @@ mod attention;
 mod banner;
 mod desk;
 mod gate;
+mod hold;
 mod slot;
 
 use super::{

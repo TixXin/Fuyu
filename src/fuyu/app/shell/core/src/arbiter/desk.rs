@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{
     attention::{Attention, Cause, Demotion, EXPAND_MAX_MS, FLASH_MAX_MS, Interrupt, Refused},
     banner::{Banner, Closed, PER_PLUGIN, Queue, Told},
+    hold::Stays,
     lane::Lane,
 };
 
@@ -18,7 +19,7 @@ impl Default for Switches {
         Self {
             interrupts: true,
             lights: true,
-            holds: true,
+            holds: false,
         }
     }
 }
@@ -55,6 +56,7 @@ pub struct Desk {
     banners: Queue,
     has_island: bool,
     pulled: Option<Pulled>,
+    stays: Stays,
 }
 
 impl Desk {
@@ -68,6 +70,7 @@ impl Desk {
             banners: Queue::default(),
             has_island: true,
             pulled: None,
+            stays: Stays::default(),
         }
     }
 
@@ -181,6 +184,30 @@ impl Desk {
         self.attention_of(plugin).ask(kind, &cause, now)
     }
 
+    pub fn stay(&mut self, plugin: &str, asked_ms: Option<f64>, now: f64) -> Result<f64, Refused> {
+        if self.is_quiet() {
+            return Err(Refused::Quiet);
+        }
+        let unlimited = self.switches(plugin).holds;
+        self.stays.ask(plugin, asked_ms, unlimited, now)
+    }
+
+    pub fn let_go(&mut self, plugin: &str, now: f64) {
+        self.stays.let_go(plugin, now);
+    }
+
+    pub fn stays_out(&self, now: f64) -> bool {
+        self.stays.holds(now)
+    }
+
+    pub fn idle_tucked(&mut self, now: f64) {
+        self.stays.idle_tucked(now);
+    }
+
+    pub fn set_idle_tuck(&mut self, after_ms: Option<f64>) {
+        self.stays.set_rest(after_ms);
+    }
+
     pub fn banner(&mut self, banner: Banner, now: f64) -> (Reply, Vec<Told>) {
         let mut banner = banner.cleaned();
         let refused = |reason| (Reply::Refused(reason), Vec::new());
@@ -274,6 +301,7 @@ impl Desk {
 
     pub fn plugin_stopped(&mut self, plugin: &str, now: f64) -> Vec<Told> {
         self.pulled.take_if(|pulled| pulled.plugin == plugin);
+        self.stays.let_go(plugin, now);
         self.banners.clear(plugin, &self.wishes.order, now)
     }
 
@@ -286,10 +314,14 @@ impl Desk {
     }
 
     pub fn due_at(&self) -> Option<f64> {
-        self.banners.due_at()
+        [self.banners.due_at(), self.stays.due_at()]
+            .into_iter()
+            .flatten()
+            .min_by(f64::total_cmp)
     }
 
     pub fn tick(&mut self, now: f64) -> Vec<Told> {
+        self.stays.tick(now);
         self.banners.tick(&self.wishes.order, now)
     }
 }

@@ -1,3 +1,5 @@
+mod tuck;
+
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -10,6 +12,7 @@ use crate::{
     motion::preset::MotionSettings,
     open::{
         collapse::{CollapseMode, Trigger},
+        scenes::SceneSettings,
         session::HoverRules,
     },
     pages::{
@@ -19,7 +22,10 @@ use crate::{
         start::StartPage,
         wheel::WheelModifier,
     },
+    place::MonitorFollow,
 };
+
+pub use tuck::{Touched, TuckSettings};
 
 pub const MIN_PANEL_HEIGHT: f64 = 320.0;
 pub const MAX_CORNER_RADIUS: f64 = 60.0;
@@ -60,6 +66,9 @@ pub struct IslandSettings {
     pub digits: String,
     pub next: String,
     pub previous: String,
+    pub tuck: TuckSettings,
+    pub scenes: SceneSettings,
+    pub screen: MonitorFollow,
 }
 
 impl Default for IslandSettings {
@@ -98,6 +107,9 @@ impl Default for IslandSettings {
             digits: DIGIT_MODIFIERS.to_owned(),
             next: NEXT.to_owned(),
             previous: PREVIOUS.to_owned(),
+            tuck: TuckSettings::default(),
+            scenes: SceneSettings::default(),
+            screen: MonitorFollow::Primary,
         }
     }
 }
@@ -152,6 +164,8 @@ impl IslandSettings {
                 MIN_STRIP_PERCENT,
                 MAX_STRIP_PERCENT,
             ),
+            tuck: self.tuck.cleaned(),
+            scenes: self.scenes.cleaned(),
             layout: self.layout.cleaned(),
             hover_switch_delay_ms: within(
                 self.hover_switch_delay_ms,
