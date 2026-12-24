@@ -455,6 +455,7 @@ version = "0.1.0"
 dependencies = [
  "app-system-base",
  "fuyu-system-machine",
+ "security-framework",
  "serde_json",
  "windows",
 ]
