@@ -1,0 +1,427 @@
+pub mod book;
+pub mod day;
+pub mod note;
+mod page;
+mod serve;
+pub mod store;
+
+use std::sync::Arc;
+
+use fuyu_contracts_planner::notes::{Changed, NotesV1};
+use fuyu_plugin::api::Caller;
+use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Row, Surface, Texts};
+use fuyu_system_base::timer::{After, At, Due, Now, TimerV1};
+use fuyu_system_data::db::DbV1;
+use fuyu_system_data::fs::{At as Place, FsV1};
+use fuyu_system_image::image::ImageV1;
+use serde::{Deserialize, Serialize};
+
+use crate::book::{Key, Shared, lock};
+use crate::note::{Note, TEMPLATE_CHARS, image_paths};
+use crate::serve::Server;
+use crate::store::Loaded;
+
+const DAY_TIMER: &str = "day";
+const TOLD_TIMER: &str = "told";
+const RETRY_TIMER: &str = "retry";
+const QUIET_MS: u64 = 1_500;
+const RETRY_MS: u64 = 60_000;
+const MINUTE_MS: i64 = 60_000;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Open {
+    pub id: String,
+    pub daily: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    Read,
+    Write,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Notes {
+    pub open: Option<Open>,
+    #[serde(skip)]
+    pub book: Shared,
+    #[serde(skip)]
+    pub removed: Option<Note>,
+    #[serde(skip)]
+    pub trouble: Option<Trouble>,
+    #[serde(skip)]
+    pub set_aside: Option<String>,
+    #[serde(skip)]
+    opening: bool,
+    #[serde(skip)]
+    writing: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Act {
+    Today,
+    New,
+    Open(String),
+    Back,
+    Pin(String),
+    Delete(String),
+    Restore,
+    Forget,
+    Title { id: String, daily: Option<String> },
+    Body { id: String, daily: Option<String>, seen: usize },
+    RemovePicture { id: String, path: String },
+    #[serde(skip)]
+    Loaded(Result<Loaded, Failure>),
+    #[serde(skip)]
+    Wrote(Result<(), Failure>, Vec<Key>),
+    #[serde(skip)]
+    Due(Due),
+    #[serde(skip)]
+    Clock(Now),
+    #[serde(skip)]
+    Outside,
+}
+
+fn now(cx: &Cx<Act>) -> i64 {
+    i64::try_from(cx.now_ms()).unwrap_or(0)
+}
+
+fn timer_after(cx: &mut Cx<Act>, id: &str, millis: u64) {
+    let timer = cx.service::<TimerV1>();
+    let request = After { id: id.to_owned(), millis, notice: None };
+    cx.send(async move { timer.after(Caller::default(), request).await });
+}
+
+impl Notes {
+    fn configure(&mut self, cx: &Cx<Act>) {
+        let mut book = lock(&self.book);
+        book.template = cx.setting::<String>("noteTemplate").chars().take(TEMPLATE_CHARS).collect();
+        book.clock.start_hour = cx.setting::<u8>("dayStartHour").min(6);
+        cx.data_dir().clone_into(&mut book.data_dir);
+    }
+
+    fn load(&mut self, cx: &mut Cx<Act>) {
+        if !self.opening && lock(&self.book).db.is_none() {
+            self.opening = true;
+            cx.run(store::open(cx.service::<DbV1>()), Act::Loaded);
+        }
+    }
+
+    fn loaded(&mut self, loaded: Result<Loaded, Failure>, cx: &mut Cx<Act>) {
+        self.opening = false;
+        match loaded {
+            Ok(loaded) => {
+                self.trouble = None;
+                self.set_aside = loaded.set_aside;
+                {
+                    let mut book = lock(&self.book);
+                    book.db = Some(loaded.db);
+                    book.notes = loaded.notes;
+                    book.frozen = loaded.frozen;
+                    book.gone = loaded.gone;
+                    book.starter = loaded.starter;
+                    book.expire_gone(now(cx));
+                }
+                self.tick(cx);
+                self.arm(cx);
+                self.settle(cx);
+            }
+            Err(failure) => {
+                eprintln!("the notes file could not be opened: {failure}");
+                self.trouble = Some(Trouble::Read);
+                timer_after(cx, RETRY_TIMER, RETRY_MS);
+            }
+        }
+    }
+
+    fn arm(&self, cx: &mut Cx<Act>) {
+        let at = now(cx);
+        let next = lock(&self.book).clock.next_day_ms(at);
+        let timer = cx.service::<TimerV1>();
+        let request = At { id: DAY_TIMER.to_owned(), at_ms: next, notice: None };
+        cx.send(async move { timer.at(Caller::default(), request).await });
+    }
+
+    fn tick(&mut self, cx: &mut Cx<Act>) {
+        let at = now(cx);
+        let changed = {
+            let mut book = lock(&self.book);
+            if book.db.is_none() {
+                return;
+            }
+            let changed = book.roll(at);
+            if let Some(open) = &mut self.open {
+                let today = book.today(at);
+                let stale = open.daily.as_ref().is_some_and(|date| *date != today) && book.find(&open.id).is_none();
+                if stale {
+                    *open = Open { id: book.daily_id(&today), daily: Some(today) };
+                }
+            }
+            changed
+        };
+        if changed {
+            self.arm(cx);
+        }
+    }
+
+    fn flush(&mut self, cx: &mut Cx<Act>) {
+        if self.writing {
+            return;
+        }
+        let (db, keys, statements) = {
+            let mut book = lock(&self.book);
+            let Some(db) = book.db else {
+                return;
+            };
+            if book.dirty.is_empty() {
+                return;
+            }
+            let keys = std::mem::take(&mut book.dirty);
+            let statements = store::statements(&book, &keys);
+            (db, keys, statements)
+        };
+        self.writing = true;
+        let keys: Vec<Key> = keys.into_iter().collect();
+        cx.run(store::write(cx.service::<DbV1>(), db, statements), move |result| Act::Wrote(result, keys));
+    }
+
+    fn settle(&mut self, cx: &mut Cx<Act>) {
+        if !lock(&self.book).told.is_empty() {
+            timer_after(cx, TOLD_TIMER, QUIET_MS);
+        }
+        self.flush(cx);
+    }
+
+    fn leave(&mut self, cx: &Cx<Act>) {
+        if let Some(open) = self.open.take() {
+            let mut book = lock(&self.book);
+            let existed = book.find(&open.id).is_some();
+            book.settle(&open.id, now(cx));
+            if existed && book.find(&open.id).is_none() {
+                book.gone.remove(&open.id);
+            }
+        }
+    }
+
+    fn today(&mut self, cx: &Cx<Act>) {
+        self.leave(cx);
+        let book = lock(&self.book);
+        let today = book.today(now(cx));
+        self.open = Some(Open { id: book.daily_id(&today), daily: Some(today) });
+    }
+
+    fn trash(&self, paths: &[String], cx: &mut Cx<Act>) {
+        let unused = lock(&self.book).unused_images(paths, self.removed.as_ref());
+        for path in unused {
+            let fs = cx.service::<FsV1>();
+            cx.send(async move { fs.trash(Caller::default(), Place { path }).await });
+        }
+    }
+
+    fn forget(&mut self, cx: &mut Cx<Act>) {
+        if let Some(removed) = self.removed.take() {
+            self.trash(&image_paths(&removed.content), cx);
+        }
+    }
+
+    fn delete(&mut self, id: &str, cx: &mut Cx<Act>) {
+        if self.open.as_ref().is_some_and(|open| open.id == id) {
+            self.open = None;
+        }
+        let at = now(cx);
+        let note = lock(&self.book).delete(id, at);
+        if let Some(note) = note
+            && let Some(before) = self.removed.replace(note)
+        {
+            self.trash(&image_paths(&before.content), cx);
+        }
+    }
+
+    fn due(&mut self, id: &str, cx: &mut Cx<Act>) {
+        match id {
+            DAY_TIMER => {
+                self.tick(cx);
+                self.arm(cx);
+                self.settle(cx);
+            }
+            TOLD_TIMER => {
+                let dates: Vec<String> = std::mem::take(&mut lock(&self.book).told).into_iter().collect();
+                if !dates.is_empty() {
+                    cx.publish(NotesV1::changed(), &Changed { dates });
+                }
+            }
+            RETRY_TIMER => {
+                self.load(cx);
+                self.flush(cx);
+            }
+            _ => {}
+        }
+    }
+
+    fn user(&mut self, act: Act, cx: &mut Cx<Act>) {
+        if lock(&self.book).db.is_none() {
+            return;
+        }
+        self.tick(cx);
+        let at = now(cx);
+        match act {
+            Act::Today => self.today(cx),
+            Act::New => {
+                self.leave(cx);
+                let id = lock(&self.book).new_id(at);
+                self.open = Some(Open { id, daily: None });
+            }
+            Act::Open(id) => {
+                self.leave(cx);
+                let daily = lock(&self.book).find(&id).map(|note| note.daily_date.clone());
+                if let Some(daily) = daily {
+                    self.open = Some(Open { id, daily });
+                }
+            }
+            Act::Back => self.leave(cx),
+            Act::Pin(id) => lock(&self.book).pin(&id),
+            Act::Delete(id) => self.delete(&id, cx),
+            Act::Restore => {
+                if let Some(note) = self.removed.take() {
+                    lock(&self.book).restore(note);
+                }
+            }
+            Act::Forget => self.forget(cx),
+            Act::Title { id, daily } => {
+                let value = cx.value::<String>().unwrap_or_default();
+                match self.removed.as_mut().filter(|note| note.id == id) {
+                    Some(note) => note.title = (!value.trim().is_empty()).then_some(value),
+                    None => lock(&self.book).edit_title(&id, daily.as_deref(), &value, at),
+                }
+            }
+            Act::Body { id, daily, seen } => {
+                let Some(value) = cx.value::<String>() else {
+                    return;
+                };
+                match self.removed.as_mut().filter(|note| note.id == id) {
+                    Some(note) => note.content = value,
+                    None => lock(&self.book).edit_body(&id, daily.as_deref(), seen, &value, at),
+                }
+            }
+            Act::RemovePicture { id, path } => {
+                lock(&self.book).remove_picture(&id, &path, at);
+                self.trash(&[path], cx);
+            }
+            _ => {}
+        }
+        self.settle(cx);
+    }
+}
+
+impl Plugin for Notes {
+    type Act = Act;
+
+    const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
+
+    fn view(&self, _surface: &Surface, env: &Env) -> Node {
+        page::page(self, env)
+    }
+
+    fn rows(&self, _surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+        if list == page::LIST { page::rows(self, env, from, to) } else { Vec::new() }
+    }
+
+    fn start(&mut self, cx: &mut Cx<Act>) {
+        self.configure(cx);
+        let local = i64::try_from(cx.local_ms()).unwrap_or(0);
+        lock(&self.book).clock.offset_minutes = i32::try_from((local - now(cx)) / MINUTE_MS).unwrap_or(0);
+        let server = Server {
+            book: Arc::clone(&self.book),
+            timer: cx.service::<TimerV1>(),
+            image: cx.service::<ImageV1>(),
+            fs: cx.service::<FsV1>(),
+            handle: cx.handle(),
+        };
+        cx.provide::<NotesV1>(Arc::new(server));
+        cx.watch(TimerV1::due(), (), Act::Due);
+        cx.watch(TimerV1::clock(), (), Act::Clock);
+        self.load(cx);
+    }
+
+    fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+        match act {
+            Act::Loaded(loaded) => self.loaded(loaded, cx),
+            Act::Wrote(result, keys) => {
+                self.writing = false;
+                match result {
+                    Ok(()) => {
+                        self.trouble = None;
+                        self.flush(cx);
+                    }
+                    Err(failure) => {
+                        eprintln!("the notes file could not be written: {failure}");
+                        lock(&self.book).dirty.extend(keys);
+                        self.trouble = Some(Trouble::Write);
+                        timer_after(cx, RETRY_TIMER, RETRY_MS);
+                    }
+                }
+            }
+            Act::Due(due) => self.due(&due.id, cx),
+            Act::Clock(clock) => {
+                lock(&self.book).clock.offset_minutes = clock.utc_offset_minutes;
+                self.tick(cx);
+                self.arm(cx);
+                self.settle(cx);
+            }
+            Act::Outside => {
+                self.arm(cx);
+                self.settle(cx);
+            }
+            act => self.user(act, cx),
+        }
+    }
+
+    fn visible(&mut self, _surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
+        if lock(&self.book).db.is_none() {
+            return;
+        }
+        self.tick(cx);
+        if !visible {
+            let blank = self.open.as_ref().is_some_and(|open| {
+                let book = lock(&self.book);
+                match book.find(&open.id) {
+                    Some(note) => note.title.is_none() && note.content.trim().is_empty(),
+                    None => open.daily.is_none(),
+                }
+            });
+            if blank {
+                self.leave(cx);
+            }
+        }
+        self.settle(cx);
+    }
+
+    fn settings_changed(&mut self, cx: &mut Cx<Act>) {
+        self.configure(cx);
+        self.tick(cx);
+        self.arm(cx);
+        self.settle(cx);
+    }
+
+    fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
+        match command {
+            "open" => {
+                if lock(&self.book).db.is_some() {
+                    self.leave(cx);
+                    self.settle(cx);
+                }
+            }
+            "today" => self.user(Act::Today, cx),
+            _ => {}
+        }
+    }
+
+    fn stop(&mut self, cx: &mut Cx<Act>) {
+        self.writing = false;
+        self.flush(cx);
+    }
+}
+
+fuyu_plugin::export!(Notes);

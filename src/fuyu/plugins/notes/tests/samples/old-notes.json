@@ -1,0 +1,19 @@
+[
+  {
+    "id": "daily-2027-01-14",
+    "content": "示例：整理书架\n![截图](<images/sample.png>)",
+    "createdAt": 1799900000000,
+    "modifiedAt": 1799900000000,
+    "dailyDate": "2027-01-14",
+    "updatedAt": "1799900000000-0000-sample",
+    "deviceId": "sample-device"
+  },
+  {
+    "id": "sample-pinned",
+    "title": "常用清单",
+    "content": "- 示例一\n- 示例二",
+    "pinned": true,
+    "createdAt": 1799800000000,
+    "modifiedAt": 1799810000000
+  }
+]
