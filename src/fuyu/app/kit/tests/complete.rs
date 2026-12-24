@@ -46,7 +46,7 @@ fn every_component_has_a_type_a_drawing_a_preview_tests_and_a_description() {
 
 #[test]
 fn nothing_that_was_here_is_gone() {
-    let wanted = ["badge", "button", "calendar_month", "chart", "choice", "code", "context_menu", "diff", "empty", "form", "grid", "icon", "image", "image_viewer", "input", "list", "markdown", "metric", "popover", "preview", "progress", "select", "slider", "stack", "table", "tabs", "text", "textarea", "time_text", "timeline", "toast", "toggle", "waveform"];
+    let wanted = ["badge", "button", "calendar_month", "chart", "choice", "code", "context_menu", "diff", "empty", "form", "grid", "icon", "image", "image_viewer", "input", "list", "markdown", "metric", "popover", "preview", "progress", "select", "slider", "stack", "table", "tabs", "text", "textarea", "time_text", "timed_text", "timeline", "toast", "toggle", "waveform"];
     let there = components();
     assert!(wanted.iter().all(|name| there.iter().any(|one| one == name)), "{there:?}");
 }

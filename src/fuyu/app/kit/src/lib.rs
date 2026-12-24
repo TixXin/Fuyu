@@ -29,6 +29,7 @@ pub mod tabs;
 pub mod text;
 pub mod textarea;
 pub mod time_text;
+pub mod timed_text;
 pub mod timeline;
 pub mod toast;
 pub mod toggle;
@@ -46,7 +47,7 @@ mod words;
 
 pub use assets::{Assets, has_icon, icon_names};
 pub use control::{Choose, Draw, Opt, Press};
-pub use live::{Amount, Live};
+pub use live::{Amount, Live, Pace};
 pub use stage::{install, stage};
 pub use theme::{Look, Motion, Paint, Palette, Radius, Scope, Size, Skin, Spec, Theme, Tone, contrast, hex, legible, over, scope, unit};
 pub use words::{Lang, Word};

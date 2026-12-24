@@ -30,6 +30,7 @@ mod tabs;
 mod text;
 mod textarea;
 mod time_text;
+mod timed_text;
 mod timeline;
 mod toast;
 mod toggle;
@@ -109,4 +110,5 @@ pub const ALL: &[Page] = &[
     page("calendar_month", calendar_month::states, &["tab", "tab", "tab", "right"]),
     page("chart", chart::states, &["tab", "left", "left", "left"]),
     page("waveform", waveform::states, &[]),
+    page("timed_text", timed_text::states, &[]),
 ];

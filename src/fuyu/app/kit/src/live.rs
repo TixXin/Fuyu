@@ -2,19 +2,35 @@ use std::time::Duration;
 
 use gpui::{App, Entity, SharedString, Window};
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pace {
+    pub at: u64,
+    pub rate: f64,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Live {
     pub value: Option<f64>,
     pub text: SharedString,
+    pub pace: Option<Pace>,
 }
 
 impl Live {
     pub fn number(value: f64) -> Self {
-        Self { value: Some(value), text: SharedString::default() }
+        Self { value: Some(value), ..Self::default() }
     }
 
     pub fn words(text: impl Into<SharedString>) -> Self {
-        Self { value: None, text: text.into() }
+        Self { text: text.into(), ..Self::default() }
+    }
+
+    pub fn walking(millis: f64, at: u64, rate: f64) -> Self {
+        Self { value: Some(millis), pace: (rate.is_finite() && rate > 0.0).then_some(Pace { at, rate }), ..Self::default() }
+    }
+
+    pub fn at(&self, now: u64) -> Option<f64> {
+        let value = self.value.filter(|value| value.is_finite())?;
+        Some(self.pace.map_or(value, |pace| value + (now as f64 - pace.at as f64).max(0.0) * pace.rate))
     }
 }
 
