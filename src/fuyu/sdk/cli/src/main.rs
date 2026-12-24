@@ -10,7 +10,7 @@ use fuyu_command::{Failed, Options, Sdk, build, dev, scaffold};
 const USAGE: &str = "用法 / usage:
   fuyu plugin new <文件夹 dir> [--author <名字 name>] [--sdk <开发包目录 sdk dir>]
   fuyu plugin build [<文件夹 dir>] [--target-dir <dir>] [--out <dir>]
-  fuyu plugin dev [<文件夹 dir>] [--target-dir <dir>] [--out <dir>]
+  fuyu plugin dev [<文件夹 dir>] [--app <主程序 app exe>] [--target-dir <dir>] [--out <dir>]
   fuyu relay <通道 channel> […]";
 
 fn main() -> ExitCode {
@@ -39,6 +39,7 @@ fn run(mut args: Vec<String>) -> Result<(), Failed> {
     let sdk = flag(&mut args, "--sdk")?;
     let target_dir = flag(&mut args, "--target-dir")?.map(PathBuf::from);
     let out = flag(&mut args, "--out")?.map(PathBuf::from);
+    let app = flag(&mut args, "--app")?.map(PathBuf::from).or_else(|| std::env::var_os("FUYU_APP").map(PathBuf::from));
     if args.len() > 1 || args.first().is_some_and(|arg| arg.starts_with('-')) {
         return Err(usage());
     }
@@ -68,7 +69,7 @@ fn run(mut args: Vec<String>) -> Result<(), Failed> {
             println!("编好了 / built: {}（{} 字节 / bytes）", done.folder.display(), done.wasm_bytes);
             Ok(())
         }
-        "dev" => dev(&options),
+        "dev" => dev(&options, app.as_deref()),
         _ => Err(usage()),
     }
 }

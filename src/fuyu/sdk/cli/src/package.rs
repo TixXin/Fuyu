@@ -1,11 +1,14 @@
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use serde_json::Value;
 
 use crate::{Failed, manifest_of, problems, to_toml};
 
 pub const STACK_BYTES: u32 = 128 * 1024;
+const SAID_LINES: usize = 40;
+const SAID_CHARS: usize = 4000;
 const TARGET: &str = "wasm32-wasip1";
 const PROFILE: [&str; 5] = [
     "profile.release.opt-level=\"z\"",
@@ -52,7 +55,33 @@ fn described(manifest_path: &Path) -> Result<(Value, PathBuf), Failed> {
     Ok((package.clone(), PathBuf::from(target)))
 }
 
+pub(crate) fn excerpt(lines: impl IntoIterator<Item = String>) -> String {
+    let from_the_error = lines.into_iter().skip_while(|line| !line.starts_with("error"));
+    let said = from_the_error.take(SAID_LINES).collect::<Vec<_>>().join("\n");
+    said.chars().take(SAID_CHARS).collect()
+}
+
+fn compile(command: &mut Command, said: Option<&mut String>) -> Result<bool, Failed> {
+    let Some(said) = said else { return Ok(command.status()?.success()) };
+    let mut child = command.stderr(Stdio::piped()).spawn()?;
+    let lines = child.stderr.take().map(|stderr| BufReader::new(stderr).lines().map_while(Result::ok).inspect(|line| eprintln!("{line}")).collect::<Vec<_>>());
+    let good = child.wait()?.success();
+    if !good {
+        *said = excerpt(lines.unwrap_or_default());
+    }
+    Ok(good)
+}
+
+pub(crate) fn id_of(options: &Options) -> Option<String> {
+    let (package, _) = described(&options.dir.join("Cargo.toml")).ok()?;
+    manifest_of(&package).ok().map(|manifest| manifest.id)
+}
+
 pub fn build(options: &Options) -> Result<Built, Failed> {
+    attempt(options, None)
+}
+
+pub(crate) fn attempt(options: &Options, said: Option<&mut String>) -> Result<Built, Failed> {
     let manifest_path = options.dir.join("Cargo.toml");
     let (package, default_target) = described(&manifest_path)?;
     let name = package["name"].as_str().unwrap_or_default().to_owned();
@@ -72,7 +101,7 @@ pub fn build(options: &Options) -> Result<Built, Failed> {
     let mut flags = std::env::var("RUSTFLAGS").unwrap_or_default();
     flags.push_str(&format!(" -C link-arg=-zstack-size={STACK_BYTES}"));
     command.env("RUSTFLAGS", flags.trim()).env_remove("CARGO_ENCODED_RUSTFLAGS");
-    if !command.status()?.success() {
+    if !compile(&mut command, said)? {
         return Err(Failed(format!("{name}: 编译没过 / build failed")));
     }
 
