@@ -27,7 +27,7 @@ const NO_PASSWORDS: &str = "there is nowhere to keep a password";
 pub struct Desk {
     kept: Preferences,
     kernel: Mutex<Option<Arc<Kernel>>>,
-    password: Option<Arc<dyn ProxyPassword>>,
+    password: Mutex<Option<Arc<dyn ProxyPassword>>>,
 }
 
 impl Desk {
@@ -35,13 +35,17 @@ impl Desk {
         Self {
             kept,
             kernel: Mutex::new(None),
-            password: None,
+            password: Mutex::new(None),
         }
     }
 
-    pub fn with_proxy_password(mut self, password: Arc<dyn ProxyPassword>) -> Self {
-        self.password = Some(password);
-        self
+    pub fn passwords_ready(&self, password: Arc<dyn ProxyPassword>) {
+        *self.password.lock().unwrap_or_else(PoisonError::into_inner) = Some(password);
+    }
+
+    fn password(&self) -> Option<Arc<dyn ProxyPassword>> {
+        let password = self.password.lock().unwrap_or_else(PoisonError::into_inner);
+        password.clone()
     }
 
     pub fn ready(&self, kernel: Arc<Kernel>) {
@@ -173,7 +177,7 @@ impl Source for Desk {
     }
 
     fn set_proxy_password(&self, password: Option<&str>) -> Result<(), String> {
-        self.password.as_ref().ok_or(NO_PASSWORDS)?.keep(password)
+        self.password().ok_or(NO_PASSWORDS)?.keep(password)
     }
 
     fn place(&self) -> Option<Place> {
@@ -185,7 +189,7 @@ impl Source for Desk {
     }
 
     fn facts(&self) -> Facts {
-        let proxy_password = self.password.as_ref().map(|password| password.is_kept());
+        let proxy_password = self.password().map(|password| password.is_kept());
         let Ok(kernel) = self.kernel() else {
             return Facts {
                 proxy_password,

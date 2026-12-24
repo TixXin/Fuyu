@@ -143,11 +143,11 @@ fn the_password_never_reaches_the_file_and_the_old_shape_is_read() {
     .unwrap();
     let (kept, trouble) = Preferences::open(path.clone());
     assert!(trouble.is_none());
-    let bare = Desk::new(kept.clone());
-    assert_eq!(bare.facts().proxy_password, None);
-    assert!(bare.set_proxy_password(Some("hunter2")).is_err());
+    let desk = Desk::new(kept);
+    assert_eq!(desk.facts().proxy_password, None);
+    assert!(desk.set_proxy_password(Some("hunter2")).is_err());
     let password = Arc::new(Kept::default());
-    let desk = Desk::new(kept).with_proxy_password(password.clone());
+    desk.passwords_ready(password);
     let old = Proxy {
         username: "u".into(),
         ..server("a", 1, ProxyScheme::Socks5)
