@@ -48,23 +48,23 @@ pub struct Put {
     pub pasted: Option<Result<Pasted, Failure>>,
 }
 
-pub struct Target {
-    pub terminal: bool,
-    pub now: i64,
-}
-
 pub async fn put(
     book: Shared,
     services: Services,
     paste: Arc<dyn Pasting>,
     id: String,
     ask: Ask,
-    target: Target,
+    now: i64,
 ) -> Result<Put, Failure> {
+    let asks = {
+        let rules = &lock(&book).rules;
+        rules.auto_paste && (rules.terminal_image_path || rules.flatten_commands)
+    };
+    let into_terminal = asks
+        && paste.target(Caller::default(), ()).await.ok().flatten().is_some_and(|app| is_terminal(&app.file));
     let (form, join, auto) = {
         let book = lock(&book);
         let rules = &book.rules;
-        let into_terminal = target.terminal && rules.auto_paste;
         let is_text = book.find(&id).is_none_or(|item| item.kind == Kind::Text);
         let form = if into_terminal && rules.terminal_image_path && !is_text {
             Form::Path
@@ -75,7 +75,7 @@ pub async fn put(
         };
         (form, into_terminal && rules.flatten_commands, rules.auto_paste)
     };
-    copy_out(book, services, id.clone(), form, join, target.now).await?;
+    copy_out(book, services, id.clone(), form, join, now).await?;
     let pasted = match auto {
         true => Some(paste.paste(Caller::default(), Paste { enter: ask.enter }).await),
         false => None,

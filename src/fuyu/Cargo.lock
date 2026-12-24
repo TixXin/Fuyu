@@ -44,7 +44,6 @@ dependencies = [
  "fuyu-plugin",
  "fuyu-system-base",
  "fuyu-system-data",
- "fuyu-system-desktop",
  "fuyu-system-input",
  "serde",
  "serde_json",

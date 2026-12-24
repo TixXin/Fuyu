@@ -22,14 +22,13 @@ use fuyu_system_base::blob::BlobV1;
 use fuyu_system_base::timer::{After, At, Due, TimerV1};
 use fuyu_system_data::db::DbV1;
 use fuyu_system_data::fs::{Fs, FsV1, Stat, State};
-use fuyu_system_desktop::apps::{App, AppsV1};
 use fuyu_system_input::clipboard::{Change, ClipboardV1, Content, Watch};
 use fuyu_system_input::paste::PasteV1;
 use serde::{Deserialize, Serialize};
 
 use crate::book::{Incoming, Shared, UNDO_MS, lock};
 use crate::item::Source;
-use crate::paste::{Ask, Put, Target, is_terminal, put};
+use crate::paste::{Ask, Put, put};
 use crate::rules::Rules;
 use crate::serve::{Form, Server, Services, copy_out, whole};
 use crate::store::Loaded;
@@ -82,7 +81,6 @@ pub enum Notice {
 #[serde(default)]
 pub struct History {
     pub seen: u64,
-    pub terminal: bool,
     #[serde(skip)]
     pub book: Shared,
     #[serde(skip)]
@@ -97,8 +95,6 @@ pub struct History {
     opening: bool,
     #[serde(skip)]
     watching: bool,
-    #[serde(skip)]
-    following: bool,
     #[serde(skip)]
     armed: Option<i64>,
 }
@@ -139,8 +135,6 @@ pub enum Act {
     Due(Due),
     #[serde(skip)]
     Put(Result<Put, Failure>),
-    #[serde(skip)]
-    Front(Option<App>),
     #[serde(skip)]
     Wrote(Result<(), Failure>),
     #[serde(skip)]
@@ -200,17 +194,6 @@ impl History {
         if !self.watching {
             self.watching = true;
             cx.watch(ClipboardV1::watch(), Watch { after: Some(self.seen) }, Act::Changed);
-        }
-    }
-
-    fn follow(&mut self, cx: &mut Cx<Act>) {
-        let wanted = {
-            let rules = &lock(&self.book).rules;
-            rules.auto_paste && (rules.terminal_image_path || rules.flatten_commands)
-        };
-        if wanted && !self.following {
-            self.following = true;
-            cx.watch(AppsV1::front(), (), Act::Front);
         }
     }
 
@@ -370,9 +353,9 @@ impl History {
     }
 
     fn paste(&mut self, id: String, ask: Ask, cx: &mut Cx<Act>) {
-        let target = Target { terminal: self.terminal, now: now(cx) };
+        let at = now(cx);
         let paste = cx.service::<PasteV1>();
-        cx.run(put(Arc::clone(&self.book), services(cx), paste, id, ask, target), Act::Put);
+        cx.run(put(Arc::clone(&self.book), services(cx), paste, id, ask, at), Act::Put);
     }
 
     fn copied(&mut self, done: Result<Put, Failure>, cx: &mut Cx<Act>) {
@@ -519,7 +502,6 @@ impl Plugin for History {
         let server = Server { book: Arc::clone(&self.book), services: services(cx), handle: cx.handle() };
         cx.provide::<HistoryV1>(Arc::new(server));
         cx.watch(TimerV1::due(), (), Act::Due);
-        self.follow(cx);
         self.open(cx);
     }
 
@@ -587,11 +569,6 @@ impl Plugin for History {
             Act::Taken(taken) => self.taken(*taken, cx),
             Act::Due(due) => self.due(&due.id, cx),
             Act::Put(done) => self.copied(done, cx),
-            Act::Front(front) => {
-                if let Some(app) = front.filter(|app| !app.own) {
-                    self.terminal = is_terminal(&app.file);
-                }
-            }
             Act::Wrote(Ok(())) => {
                 if self.screen.notice == Some(Notice::NotWritten) {
                     self.screen.notice = None;
@@ -648,7 +625,6 @@ impl Plugin for History {
 
     fn settings_changed(&mut self, cx: &mut Cx<Act>) {
         self.configure(cx);
-        self.follow(cx);
         let (enabled, loaded) = {
             let mut book = lock(&self.book);
             if book.loaded {

@@ -9,9 +9,8 @@ use fuyu_system_base::blob::{BlobV1, FakeBlob};
 use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
 use fuyu_system_data::db::{DbV1, FakeDb, Page, Value};
 use fuyu_system_data::fs::{FakeFs, FsV1};
-use fuyu_system_desktop::apps::{App, AppsV1, FakeApps};
 use fuyu_system_input::clipboard::{Change, ClipboardV1, Content, Current, Data, FakeClipboard, Kind, Program};
-use fuyu_system_input::paste::{FakePasting, Paste, PasteV1, Pasted};
+use fuyu_system_input::paste::{App, FakePasting, Paste, PasteV1, Pasted};
 use serde_json::json;
 
 const MANIFEST: &str = include_str!("../Cargo.toml");
@@ -26,7 +25,6 @@ struct World {
     db: Arc<FakeDb>,
     timer: Arc<FakeTimer>,
     paste: Arc<FakePasting>,
-    apps: Arc<FakeApps>,
     seq: u64,
 }
 
@@ -48,7 +46,6 @@ impl World {
             .serve::<DbV1>(self.db.clone())
             .serve::<TimerV1>(self.timer.clone())
             .serve::<PasteV1>(self.paste.clone())
-            .serve::<AppsV1>(self.apps.clone())
     }
 
     fn copy(&mut self, fake: &mut Fake<History>, change: Change) {
@@ -513,9 +510,8 @@ fn card(fake: &Fake<History>) -> String {
     fake.trail("copied").map(|trail| trail.text).unwrap_or_default()
 }
 
-fn front(fake: &mut Fake<History>, file: &str, own: bool) {
-    let app = App { name: file.to_owned(), file: file.to_owned(), path: format!("C:/{file}"), own };
-    fake.emit(AppsV1::front(), &Some(app));
+fn aimed(file: &str) -> Option<App> {
+    Some(App { name: file.to_owned(), file: file.to_owned(), path: format!("C:/{file}"), own: false })
 }
 
 #[test]
@@ -607,14 +603,13 @@ fn a_terminal_gets_a_path_for_a_picture_and_one_line_for_a_split_command() {
     let both = ids(&mut fake);
     let saved = world.blob.saved()[0].path.clone();
 
-    front(&mut fake, "Code.exe", false);
+    world.paste.aim(aimed("Code.exe"));
     fake.tap(&popup(), &both[0]);
     assert_eq!(world.clipboard.content().image, Some(Data::Path(saved.clone())));
     fake.tap(&popup(), &both[1]);
     assert_eq!(world.clipboard.content(), Content::text(split));
 
-    front(&mut fake, "WindowsTerminal.exe", false);
-    front(&mut fake, "fuyu.exe", true);
+    world.paste.aim(aimed("WindowsTerminal.exe"));
     fake.tap(&popup(), &both[0]);
     assert_eq!(world.clipboard.content(), Content::text(format!("\"{saved}\"")));
     assert!(world.clipboard_private(), "a path written for a paste is not a new entry");
