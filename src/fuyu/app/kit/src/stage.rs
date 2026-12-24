@@ -1,0 +1,53 @@
+use std::rc::Rc;
+
+use gpui::{AnyElement, App, InteractiveElement, IntoElement, KeyBinding, ParentElement, RenderOnce, Styled, Window, actions, div};
+use gpui_base::TextSelectionLayer;
+
+use crate::{control::frame, theme::{Scope, Theme, scope}};
+
+actions!(kit, [NextField, PreviousField]);
+
+const CONTEXT: &str = "Stage";
+
+pub fn install(theme: Theme, cx: &mut App) {
+    gpui_base::init(cx);
+    cx.bind_keys([
+        KeyBinding::new("tab", NextField, Some(CONTEXT)),
+        KeyBinding::new("shift-tab", PreviousField, Some(CONTEXT)),
+        KeyBinding::new("tab", NextField, Some("Stage > Input")),
+        KeyBinding::new("shift-tab", PreviousField, Some("Stage > Input")),
+    ]);
+    theme.install(cx);
+}
+
+pub fn stage(theme: Rc<Theme>, child: impl IntoElement) -> Scope {
+    scope(theme, Stage { child: child.into_any_element() })
+}
+
+#[derive(IntoElement)]
+struct Stage {
+    child: AnyElement,
+}
+
+impl RenderOnce for Stage {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let floor = window.use_keyed_state("stage", cx, |_, cx| cx.focus_handle()).read(cx).clone();
+        if window.focused(cx).is_none() {
+            let floor = floor.clone();
+            window.defer(cx, move |window, cx| {
+                if window.focused(cx).is_none() {
+                    window.focus(&floor, cx);
+                }
+            });
+        }
+        frame(&Theme::of(cx))
+            .key_context(CONTEXT)
+            .track_focus(&floor)
+            .size_full()
+            .relative()
+            .on_action(|_: &NextField, window, cx| window.focus_next(cx))
+            .on_action(|_: &PreviousField, window, cx| window.focus_prev(cx))
+            .child(div().absolute().size_full().child(TextSelectionLayer))
+            .child(self.child)
+    }
+}

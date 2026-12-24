@@ -1,0 +1,154 @@
+use std::rc::Rc;
+
+use gpui::{AnyElement, App, Context, Div, FontFeatureTag, FontFeatures, IntoElement, InteractiveElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, transparent_black};
+
+use crate::{icon::IconSource, theme::{Radius, Size, Theme, unit}};
+
+pub type Press = Rc<dyn Fn(&mut Window, &mut App)>;
+pub type Choose<T> = Rc<dyn Fn(T, &mut Window, &mut App)>;
+pub type Draw = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
+
+pub(crate) const RING: f32 = 1.5;
+pub(crate) const FADED: f32 = 0.45;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Opt {
+    pub id: SharedString,
+    pub label: SharedString,
+    pub hint: SharedString,
+    pub icon: Option<IconSource>,
+    pub group: SharedString,
+}
+
+impl Opt {
+    pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
+        Self { id: id.into(), label: label.into(), ..Self::default() }
+    }
+
+    pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
+        self.hint = hint.into();
+        self
+    }
+
+    pub fn icon(mut self, icon: IconSource) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    pub fn group(mut self, group: impl Into<SharedString>) -> Self {
+        self.group = group.into();
+        self
+    }
+}
+
+pub(crate) trait Ring: InteractiveElement + Styled + Sized {
+    fn ring(self, theme: &Theme) -> Self {
+        let focus = theme.colors.focus;
+        self.border(unit(RING)).border_color(transparent_black()).focus_visible(move |style| style.border_color(focus))
+    }
+
+    fn ring_when(self, shown: bool, theme: &Theme) -> Self {
+        self.border(unit(RING)).border_color(if shown { theme.colors.focus } else { transparent_black() })
+    }
+}
+
+impl<E: InteractiveElement + Styled> Ring for E {}
+
+pub(crate) fn by_keyboard(handle: &gpui::FocusHandle, window: &Window) -> bool {
+    handle.is_focused(window) && window.last_input_was_keyboard()
+}
+
+pub(crate) trait Tip: StatefulInteractiveElement + Sized {
+    fn tip(self, words: SharedString, theme: &Rc<Theme>) -> Self {
+        if words.is_empty() {
+            return self;
+        }
+        let theme = Rc::clone(theme);
+        let delay = theme.motion.tooltip;
+        self.tooltip_show_delay(delay).tooltip(move |_, cx| {
+            use gpui::AppContext;
+            cx.new(|_| Bubble { words: words.clone(), theme: Rc::clone(&theme) }).into()
+        })
+    }
+}
+
+impl<E: StatefulInteractiveElement> Tip for E {}
+
+struct Bubble {
+    words: SharedString,
+    theme: Rc<Theme>,
+}
+
+impl Render for Bubble {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        frame(&self.theme)
+            .max_w(unit(280.0))
+            .px(self.theme.space(Size::M))
+            .py(self.theme.space(Size::Xs))
+            .rounded(self.theme.radius(Radius::Small))
+            .bg(self.theme.colors.popup)
+            .border_1()
+            .border_color(self.theme.colors.line)
+            .sized(&self.theme, Size::S)
+            .child(self.words.clone())
+    }
+}
+
+pub(crate) trait Lettered: Styled + Sized {
+    fn sized(self, theme: &Theme, size: Size) -> Self {
+        self.text_size(theme.text_size(size)).line_height(theme.line_height(size))
+    }
+}
+
+impl<E: Styled> Lettered for E {}
+
+pub(crate) fn frame(theme: &Theme) -> Div {
+    use gpui::FontFallbacks;
+    #[cfg(target_os = "macos")]
+    const FALLBACKS: &[&str] = &["PingFang SC", "Apple Color Emoji"];
+    #[cfg(not(target_os = "macos"))]
+    const FALLBACKS: &[&str] = &["Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI Emoji"];
+    let mut made = div().sized(theme, Size::M).text_color(theme.colors.text);
+    let style = made.text_style();
+    style.font_family = Some(theme.font.clone());
+    style.font_fallbacks = Some(FontFallbacks::from_fonts(FALLBACKS.iter().map(|name| (*name).to_owned()).collect()));
+    made
+}
+
+pub(crate) fn even_digits() -> FontFeatures {
+    FontFeatures::new("tnum".parse::<FontFeatureTag>().ok().map(|tag| (tag, 1)))
+}
+
+pub(crate) fn plain_key(event: &gpui::KeyDownEvent) -> Option<&str> {
+    let held = event.keystroke.modifiers;
+    (!held.control && !held.alt && !held.platform && !held.function).then_some(event.keystroke.key.as_str())
+}
+
+pub(crate) fn step_index(key: &str, at: usize, count: usize) -> Option<usize> {
+    if count == 0 {
+        return None;
+    }
+    let last = count - 1;
+    Some(match key {
+        "left" | "up" => at.checked_sub(1).unwrap_or(last),
+        "right" | "down" => if at >= last { 0 } else { at + 1 },
+        "home" => 0,
+        "end" => last,
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arrows_go_round_and_other_keys_do_nothing() {
+        assert_eq!(step_index("right", 2, 3), Some(0));
+        assert_eq!(step_index("left", 0, 3), Some(2));
+        assert_eq!(step_index("end", 0, 3), Some(2));
+        assert_eq!(step_index("home", 2, 3), Some(0));
+        assert_eq!(step_index("a", 0, 3), None);
+        assert_eq!(step_index("right", 0, 0), None);
+    }
+}

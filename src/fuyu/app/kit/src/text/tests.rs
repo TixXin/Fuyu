@@ -1,0 +1,44 @@
+use gpui::TestAppContext;
+
+use super::*;
+use crate::{Spec, testing::{Log, Seen, show}};
+
+#[test]
+fn pieces_become_one_run_of_text_with_their_styles() {
+    let theme = Theme::new(&Spec::default());
+    let laid = lay(&[Span::new("找"), Span::new("到").mark(), Span::new(""), Span::new("这里").link("https://example.com")], &theme);
+    assert_eq!(laid.text, "找到这里");
+    assert_eq!(laid.styles.len(), 2);
+    assert_eq!(laid.styles[0].0, 3..6);
+    assert_eq!(laid.links, [(6..12, SharedString::from("https://example.com"))]);
+}
+
+#[gpui::test]
+fn a_link_can_be_opened_without_a_mouse(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let given = log.clone();
+    let cx = show(cx, move |_, _| {
+        let log = given.clone();
+        Text::new("note", [Span::new("见"), Span::new("说明").link("doc:1")]).on_link(move |link, _, _| log.add(link))
+    });
+    cx.need(Role::Label, "见说明");
+    cx.need(Role::Link, "说明");
+    cx.keys("tab enter");
+    assert_eq!(log.take(), ["doc:1"]);
+}
+
+#[gpui::test]
+fn long_text_can_be_opened_and_closed(cx: &mut TestAppContext) {
+    let long = "很长的一段话 ".repeat(80);
+    let cx = show(cx, move |_, _| div().w(px(200.0)).child(Text::plain("long", long.clone()).lines(2)));
+    cx.press(Role::Button, "展开");
+    cx.need(Role::Button, "收起");
+    cx.keys("tab enter");
+    cx.need(Role::Button, "展开");
+}
+
+#[gpui::test]
+fn text_that_fits_has_nothing_to_open(cx: &mut TestAppContext) {
+    let cx = show(cx, |_, _| div().w(px(300.0)).child(Text::plain("short", "短").lines(2)));
+    assert!(cx.node(Role::Button, "展开").is_none());
+}

@@ -1,0 +1,140 @@
+use std::{cell::RefCell, rc::Rc};
+
+use gpui::{TestAppContext, VisualTestContext};
+
+use super::*;
+use crate::testing::{Log, Seen, show};
+
+fn field(cx: &mut TestAppContext, spec: InputSpec) -> (Entity<Input>, Log<InputSent>, &mut VisualTestContext) {
+    let made: Rc<RefCell<Option<Entity<Input>>>> = Rc::default();
+    let given = Rc::clone(&made);
+    let cx = show(cx, move |window, cx| {
+        let input = given.borrow_mut().get_or_insert_with(|| cx.new(|cx| Input::new(spec.clone(), window, cx))).clone();
+        div().child(input)
+    });
+    let input = made.borrow().clone().expect("the input was drawn");
+    let log = Log::default();
+    let given = log.clone();
+    cx.update(|_, cx| cx.subscribe(&input, move |_, sent: &InputSent, _| given.add(sent.clone())).detach());
+    cx.update(|window, cx| input.update(cx, |input, cx| input.focus(window, cx)));
+    cx.run_until_parked();
+    (input, log, cx)
+}
+
+fn text(words: &str) -> InputSent {
+    InputSent::Text(words.to_owned().into())
+}
+
+#[test]
+fn times_are_read_the_ways_people_write_them() {
+    for (written, minutes) in [("8:30", Some(510)), ("08：30", Some(510)), ("830", Some(510)), ("2359", Some(1439)), ("24:00", None), ("8:3", None), ("abc", None), ("", None), ("12:60", None), ("早上", None)] {
+        assert_eq!(super::words::minutes(written), minutes, "{written}");
+    }
+}
+
+#[test]
+fn numbers_are_checked_and_tidied() {
+    let limits = Limits { min: 0.0, max: 100.0, step: 0.1 };
+    let tidy = |text| InputKind::Number.tidy(text, &limits);
+    assert_eq!(tidy(" ４２ ").as_deref(), Ok("42"));
+    assert_eq!(tidy("1.50").as_deref(), Ok("1.5"));
+    assert_eq!(tidy("").as_deref(), Ok(""));
+    assert_eq!(tidy("x"), Err(Word::NotNumber));
+    assert_eq!(tidy("-1"), Err(Word::TooSmall));
+    assert_eq!(tidy("101"), Err(Word::TooBig));
+    assert_eq!(InputKind::Number.stepped("0.2", &limits, 1.0).as_deref(), Some("0.3"));
+    assert_eq!(InputKind::Number.stepped("100", &limits, 1.0).as_deref(), Some("100"));
+    assert_eq!(InputKind::Time.stepped("00:00", &limits, -1.0).as_deref(), Some("23:59"));
+}
+
+#[test]
+fn the_past_can_be_walked_there_and_back() {
+    let mut past = Past::default();
+    past.add("one");
+    past.add("two");
+    past.add("two");
+    assert_eq!(past.older("draft").as_deref(), Some("two"));
+    assert_eq!(past.older("two").as_deref(), Some("one"));
+    assert_eq!(past.older("one"), None);
+    assert_eq!(past.newer().as_deref(), Some("two"));
+    assert_eq!(past.newer().as_deref(), Some("draft"));
+    assert_eq!(past.newer(), None);
+}
+
+#[gpui::test]
+fn text_is_handed_over_once_typing_rests(cx: &mut TestAppContext) {
+    let (_, log, cx) = field(cx, InputSpec { name: "名字".into(), ..InputSpec::default() });
+    cx.simulate_input("a");
+    cx.wait(200);
+    cx.simulate_input("b");
+    cx.wait(200);
+    assert!(log.take().is_empty());
+    cx.wait(150);
+    assert_eq!(log.take(), [text("ab")]);
+    cx.keys("enter");
+    assert_eq!(log.take(), [InputSent::Entered("ab".into())]);
+}
+
+#[gpui::test]
+fn a_search_hands_over_every_letter_and_a_command_only_on_enter(cx: &mut TestAppContext) {
+    let (_, log, cx) = field(cx, InputSpec { name: "搜索".into(), send: SendWhen::Every, ..InputSpec::default() });
+    cx.simulate_input("ab");
+    assert_eq!(log.take(), [text("a"), text("ab")]);
+}
+
+#[gpui::test]
+fn enter_only_means_enter_only(cx: &mut TestAppContext) {
+    let (input, log, cx) = field(cx, InputSpec { name: "命令".into(), send: SendWhen::Enter, history: true, ..InputSpec::default() });
+    cx.simulate_input("go");
+    cx.wait(1000);
+    assert!(log.take().is_empty());
+    cx.keys("enter");
+    assert_eq!(log.take(), [InputSent::Entered("go".into())]);
+    cx.update(|window, cx| input.update(cx, |input, cx| input.set_text("", window, cx)));
+    cx.keys("up");
+    assert_eq!(cx.update(|_, cx| input.read(cx).text(cx)), "go");
+    cx.keys("down");
+    assert_eq!(cx.update(|_, cx| input.read(cx).text(cx)), "");
+}
+
+#[gpui::test]
+fn a_wrong_number_is_said_and_not_handed_over(cx: &mut TestAppContext) {
+    let (input, log, cx) = field(cx, InputSpec { name: "分钟".into(), kind: InputKind::Number, limits: Limits { min: 1.0, max: 60.0, step: 5.0 }, ..InputSpec::default() });
+    cx.simulate_input("99");
+    cx.wait(400);
+    assert!(log.take().is_empty());
+    cx.need(Role::Alert, "太大了");
+    cx.update(|window, cx| input.update(cx, |input, cx| input.set_text("10", window, cx)));
+    cx.keys("up");
+    cx.wait(400);
+    assert_eq!(log.take(), [text("15")]);
+    cx.press(Role::Button, "减 分钟");
+    cx.wait(400);
+    assert_eq!(log.take(), [text("10")]);
+}
+
+#[gpui::test]
+fn a_password_is_never_read_out(cx: &mut TestAppContext) {
+    let (_, _, cx) = field(cx, InputSpec { name: "口令".into(), kind: InputKind::Password, ..InputSpec::default() });
+    cx.simulate_input("hunter2");
+    assert!(cx.nodes().iter().all(|node| !node.value().is_some_and(|value| value.contains("hunter"))));
+    cx.simulate_capslock_change(true);
+    cx.need(Role::Status, "大写锁定开着");
+    cx.press(Role::Button, "显示密码");
+    cx.need(Role::Button, "隐藏密码");
+}
+
+#[gpui::test]
+fn tab_leaves_the_field_instead_of_typing_a_tab(cx: &mut TestAppContext) {
+    let (input, _, cx) = field(cx, InputSpec { name: "分钟".into(), kind: InputKind::Number, ..InputSpec::default() });
+    cx.keys("tab");
+    assert!(!cx.update(|window, cx| input.focus_handle(cx).is_focused(window)));
+    assert_eq!(cx.update(|_, cx| input.read(cx).text(cx)), "");
+}
+
+#[gpui::test]
+fn no_more_letters_fit_than_allowed(cx: &mut TestAppContext) {
+    let (input, _, cx) = field(cx, InputSpec { name: "短".into(), max_chars: 3, ..InputSpec::default() });
+    cx.simulate_input("一二三四");
+    assert_eq!(cx.update(|_, cx| input.read(cx).text(cx)), "一二三");
+}

@@ -1,0 +1,67 @@
+mod clock;
+
+use gpui::{App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
+use jiff::tz::TimeZone;
+
+pub use clock::Clock;
+
+use crate::{control::{Lettered, even_digits}, live::{now_ms, wake_in}, theme::{Paint, Size, Theme}};
+
+#[derive(IntoElement)]
+pub struct TimeText {
+    id: gpui::ElementId,
+    clock: Clock,
+    size: Option<Size>,
+    paint: Option<Paint>,
+    bold: bool,
+}
+
+impl TimeText {
+    pub fn new(id: impl Into<gpui::ElementId>, clock: Clock) -> Self {
+        Self { id: id.into(), clock, size: None, paint: None, bold: false }
+    }
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = Some(size);
+        self
+    }
+
+    pub fn paint(mut self, paint: impl Into<Paint>) -> Self {
+        self.paint = Some(paint.into());
+        self
+    }
+
+    pub fn bold(mut self, bold: bool) -> Self {
+        self.bold = bold;
+        self
+    }
+}
+
+pub(crate) fn read(id: impl Into<gpui::ElementId>, clock: &Clock, theme: &Theme, window: &mut Window, cx: &mut App) -> SharedString {
+    let local = window.use_keyed_state("zone", cx, |_, _| TimeZone::system()).read(cx).clone();
+    let zone = clock::named(theme.zone.as_deref(), &local);
+    let reading = clock.read(now_ms(cx), theme.lang, &zone);
+    wake_in(id, reading.next.map(clock::capped), window, cx);
+    reading.text.into()
+}
+
+impl RenderOnce for TimeText {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = Theme::of(cx);
+        let text = read((self.id.clone(), "wake"), &self.clock, &theme, window, cx);
+        div()
+            .id(self.id)
+            .role(Role::Time)
+            .aria_label(text.clone())
+            .flex_none()
+            .whitespace_nowrap()
+            .font_features(even_digits())
+            .when_some(self.size, |made, size| made.sized(&theme, size))
+            .when_some(self.paint, |made, paint| made.text_color(theme.paint(paint)))
+            .when(self.bold, |made| made.font_weight(FontWeight::SEMIBOLD))
+            .child(text)
+    }
+}
+
+#[cfg(test)]
+mod tests;

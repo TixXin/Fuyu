@@ -1,0 +1,335 @@
+mod words;
+
+use std::rc::Rc;
+
+use gpui::{AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
+use gpui_base::input::{Input as Editor, InputAccessibility, InputEditorStyle, InputEvent, InputState, MoveDown, MoveUp};
+
+use crate::{button::Button, control::{Draw, FADED, Lettered, RING, even_digits}, icon::Icon, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+
+pub use words::{InputKind, Limits, number_text};
+use words::Past;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SendWhen {
+    #[default]
+    Pause,
+    Every,
+    Enter,
+}
+
+#[derive(Clone, Default)]
+pub struct InputSpec {
+    pub name: SharedString,
+    pub value: SharedString,
+    pub placeholder: SharedString,
+    pub kind: InputKind,
+    pub limits: Limits,
+    pub send: SendWhen,
+    pub history: bool,
+    pub autofocus: bool,
+    pub max_chars: usize,
+    pub disabled: bool,
+    pub before: Option<Draw>,
+    pub after: Option<Draw>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum InputSent {
+    Text(SharedString),
+    Entered(SharedString),
+}
+
+pub struct Input {
+    spec: InputSpec,
+    state: Entity<InputState>,
+    past: Past,
+    sent: SharedString,
+    waiting: Option<Task<()>>,
+    problem: Option<Word>,
+    shown: bool,
+    applied: (bool, bool),
+    _heard: Vec<Subscription>,
+}
+
+impl EventEmitter<InputSent> for Input {}
+
+impl Focusable for Input {
+    fn focus_handle(&self, cx: &gpui::App) -> FocusHandle {
+        self.state.focus_handle(cx)
+    }
+}
+
+pub(crate) fn dress(state: &Entity<InputState>, theme: &Theme, name: &SharedString, placeholder: &SharedString, secret: bool, cx: &mut gpui::App) {
+    let colors = theme.colors;
+    let accessibility = InputAccessibility::new(Some(if secret { Role::PasswordInput } else { Role::TextInput })).with_label(Some(name.clone())).with_placeholder(Some(placeholder.clone())).with_value_exposed(!secret);
+    let style = InputEditorStyle { foreground: colors.text, muted_foreground: colors.faint, selection: colors.selection, caret: colors.accent, ..InputEditorStyle::default() };
+    state.update(cx, |state, _| {
+        state.set_accessibility(accessibility);
+        state.set_editor_style(style);
+    });
+}
+
+impl Input {
+    pub fn new(spec: InputSpec, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let most = spec.max_chars;
+        let state = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(spec.placeholder.clone())
+                .default_value(spec.value.clone())
+                .masked(spec.kind == InputKind::Password)
+                .validate(move |text, _| most == 0 || text.chars().count() <= most)
+        });
+        let heard = vec![
+            cx.subscribe_in(&state, window, |this, _, event: &InputEvent, window, cx| this.hear(event, window, cx)),
+            cx.observe(&state, |_, _, cx| cx.notify()),
+        ];
+        if spec.autofocus {
+            let state = state.clone();
+            window.defer(cx, move |window, cx| state.update(cx, |state, cx| state.focus(window, cx)));
+        }
+        let (sent, applied) = (spec.value.clone(), (false, spec.kind == InputKind::Password));
+        Self { spec, state, past: Past::default(), sent, waiting: None, problem: None, shown: false, applied, _heard: heard }
+    }
+
+    pub fn text(&self, cx: &gpui::App) -> SharedString {
+        self.state.read(cx).value()
+    }
+
+    pub fn set_text(&mut self, text: impl Into<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
+        let text = text.into();
+        self.waiting = None;
+        self.problem = None;
+        self.sent = text.clone();
+        self.state.update(cx, |state, cx| state.set_value(text, window, cx));
+        cx.notify();
+    }
+
+    pub fn insert(&mut self, text: impl Into<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
+        let text = text.into();
+        self.state.update(cx, |state, cx| state.insert(text, window, cx));
+    }
+
+    pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| state.focus(window, cx));
+    }
+
+    pub fn respec(&mut self, spec: InputSpec, window: &mut Window, cx: &mut Context<Self>) {
+        if spec.placeholder != self.spec.placeholder {
+            let placeholder = spec.placeholder.clone();
+            self.state.update(cx, |state, cx| state.set_placeholder(placeholder, window, cx));
+        }
+        self.spec = InputSpec { value: self.spec.value.clone(), ..spec };
+        cx.notify();
+    }
+
+    pub fn problem(&self) -> Option<Word> {
+        self.problem
+    }
+
+    fn hear(&mut self, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            InputEvent::Change => self.changed(window, cx),
+            InputEvent::PressEnter { .. } => self.enter(window, cx),
+            InputEvent::Blur => {
+                if self.spec.send != SendWhen::Enter {
+                    self.hand_over(cx);
+                }
+                self.tidy(window, cx);
+            }
+            InputEvent::Focus => cx.notify(),
+        }
+    }
+
+    fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.problem = None;
+        self.waiting = None;
+        if self.state.read(cx).is_composing() {
+            return;
+        }
+        match self.spec.send {
+            SendWhen::Every => self.hand_over(cx),
+            SendWhen::Pause => {
+                let pause = Theme::of(cx).motion.typing;
+                self.waiting = Some(cx.spawn_in(window, async move |this, cx| {
+                    cx.background_executor().timer(pause).await;
+                    let _ = this.update(cx, |this, cx| {
+                        if !this.state.read(cx).is_composing() {
+                            this.hand_over(cx);
+                        }
+                    });
+                }));
+            }
+            SendWhen::Enter => {}
+        }
+        cx.notify();
+    }
+
+    fn hand_over(&mut self, cx: &mut Context<Self>) {
+        self.waiting = None;
+        match self.spec.kind.tidy(&self.text(cx), &self.spec.limits) {
+            Ok(text) => {
+                self.problem = None;
+                if self.sent != text.as_str() {
+                    self.sent = text.into();
+                    cx.emit(InputSent::Text(self.sent.clone()));
+                }
+            }
+            Err(problem) => self.problem = Some(problem),
+        }
+        cx.notify();
+    }
+
+    fn enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.waiting = None;
+        match self.spec.kind.tidy(&self.text(cx), &self.spec.limits) {
+            Ok(text) => {
+                if self.spec.history && self.spec.kind != InputKind::Password {
+                    self.past.add(&text);
+                }
+                self.sent = text.clone().into();
+                cx.emit(InputSent::Entered(text.into()));
+                self.tidy(window, cx);
+            }
+            Err(problem) => self.problem = Some(problem),
+        }
+        cx.notify();
+    }
+
+    fn tidy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let now = self.text(cx);
+        if let Ok(text) = self.spec.kind.tidy(&now, &self.spec.limits)
+            && text != now.as_str()
+        {
+            self.put(text, window, cx);
+        }
+    }
+
+    fn put(&self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| state.set_value(text, window, cx));
+    }
+
+    fn walk(&mut self, up: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.spec.disabled || self.state.read(cx).is_composing() {
+            return false;
+        }
+        let now = self.text(cx);
+        if let Some(text) = self.spec.kind.stepped(&now, &self.spec.limits, if up { 1.0 } else { -1.0 }) {
+            self.put(text, window, cx);
+            self.changed(window, cx);
+            return true;
+        }
+        if !self.spec.history {
+            return false;
+        }
+        let found = if up { self.past.older(&now) } else { self.past.newer() };
+        if let Some(text) = found {
+            self.put(text, window, cx);
+            self.changed(window, cx);
+        }
+        true
+    }
+
+    fn steppers(&self, theme: &Theme, cx: &mut Context<Self>) -> gpui::Div {
+        let this = cx.entity().downgrade();
+        let one = move |id: &'static str, icon: &'static str, word: Word, up: bool| {
+            let this = this.clone();
+            let name: SharedString = format!("{} {}", word.text(theme.lang), self.spec.name).into();
+            Button::icon_only(id, icon, name).size(Size::Xs).repeats().disabled(self.spec.disabled).on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| this.walk(up, window, cx));
+            })
+        };
+        div().flex().flex_none().child(one("less", "minus", Word::Decrease, false)).child(one("more", "plus", Word::Increase, true))
+    }
+}
+
+impl Render for Input {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::of(cx);
+        let colors = theme.colors;
+        let secret = self.spec.kind == InputKind::Password;
+        dress(&self.state, &theme, &self.spec.name, &self.spec.placeholder, secret, cx);
+        let off = self.spec.disabled;
+        let masked = secret && !self.shown;
+        if std::mem::replace(&mut self.applied, (off, masked)) != (off, masked) {
+            self.state.update(cx, |state, cx| {
+                state.set_disabled(off, cx);
+                state.set_masked(masked, window, cx);
+            });
+        }
+        let focused = self.state.focus_handle(cx).is_focused(window);
+        let bad = self.problem.is_some();
+        let edge = if bad { colors.danger } else if focused { colors.focus } else { transparent_black() };
+        let caps = secret && focused && window.capslock().on;
+        let words = self.problem.map(|word| word.shared(theme.lang)).or_else(|| caps.then(|| Word::CapsLock.shared(theme.lang)));
+        let numeric = matches!(self.spec.kind, InputKind::Number | InputKind::Time);
+        let (before, after) = (self.spec.before.clone(), self.spec.after.clone());
+        let eye = secret.then(|| {
+            let this = cx.entity().downgrade();
+            let (icon, word) = if self.shown { ("eye-off", Word::HidePassword) } else { ("eye", Word::ShowPassword) };
+            Button::icon_only("eye", icon, word.shared(theme.lang)).size(Size::Xs).disabled(off).on_press(move |_, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    this.shown = !this.shown;
+                    cx.notify();
+                });
+            })
+        });
+
+        div()
+            .id(("input", cx.entity_id()))
+            .w_full()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(unit(3.0))
+            .capture_action(cx.listener(|this, _: &MoveUp, window, cx| {
+                if this.walk(true, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
+                if this.walk(false, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .child(
+                div()
+                    .w_full()
+                    .h(theme.control_height(Size::M))
+                    .flex()
+                    .items_center()
+                    .gap(theme.space(Size::S))
+                    .px(theme.space(Size::M))
+                    .rounded(theme.radius(Radius::Medium))
+                    .border(unit(RING))
+                    .border_color(edge)
+                    .bg(colors.sunken)
+                    .when(off, |made| made.opacity(FADED))
+                    .when_some(before, |made, before| made.child(div().flex_none().child(before(window, cx))))
+                    .child(div().flex_1().min_w_0().when(numeric, |made| made.font_features(even_digits())).child(Editor::new(&self.state)))
+                    .when(caps, |made| made.child(Icon::new("arrow-big-up").size(Size::S).paint(Tone::Warn)))
+                    .children(eye)
+                    .when(self.spec.kind == InputKind::Number, |made| made.child(self.steppers(&theme, cx)))
+                    .when_some(after, |made, after| made.child(div().flex_none().child(after(window, cx)))),
+            )
+            .when_some(words, |made, words| {
+                made.child(
+                    div()
+                        .id("problem")
+                        .role(if bad { Role::Alert } else { Role::Status })
+                        .aria_label(words.clone())
+                        .px(theme.space(Size::M))
+                        .sized(&theme, Size::Xs)
+                        .text_color(if bad { colors.danger } else { colors.warn })
+                        .child(words),
+                )
+            })
+    }
+}
+
+pub fn draw(made: impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyElement + 'static) -> Draw {
+    Rc::new(made)
+}
+
+#[cfg(test)]
+mod tests;

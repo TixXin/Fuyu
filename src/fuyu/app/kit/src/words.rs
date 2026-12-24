@@ -1,0 +1,76 @@
+use gpui::SharedString;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Lang {
+    #[default]
+    Zh,
+    En,
+}
+
+macro_rules! words {
+    ($($name:ident: $zh:literal, $en:literal;)*) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Word { $($name),* }
+
+        impl Word {
+            pub const ALL: &'static [Self] = &[$(Self::$name),*];
+
+            pub const fn text(self, lang: Lang) -> &'static str {
+                match (self, lang) {
+                    $((Self::$name, Lang::Zh) => $zh, (Self::$name, Lang::En) => $en,)*
+                }
+            }
+
+            pub fn shared(self, lang: Lang) -> SharedString {
+                self.text(lang).into()
+            }
+        }
+    };
+}
+
+words! {
+    Confirm: "确定？", "Sure?";
+    Busy: "正在处理", "Working";
+    More: "展开", "Show more";
+    Less: "收起", "Show less";
+    Others: "更多", "More";
+    Search: "搜索", "Search";
+    NoMatch: "没有匹配的", "No matches";
+    Choose: "请选择", "Choose";
+    Clear: "清空", "Clear";
+    ShowPassword: "显示密码", "Show password";
+    HidePassword: "隐藏密码", "Hide password";
+    CapsLock: "大写锁定开着", "Caps Lock is on";
+    NotNumber: "要填数字", "Enter a number";
+    NotTime: "时间写成 08:30 这样", "Use a time like 08:30";
+    TooSmall: "太小了", "Too small";
+    TooBig: "太大了", "Too large";
+    Increase: "加", "Increase";
+    Decrease: "减", "Decrease";
+    Add: "添加", "Add";
+    Remove: "删除", "Remove";
+    MoveUp: "上移", "Move up";
+    MoveDown: "下移", "Move down";
+    Reset: "恢复默认", "Reset";
+    Changed: "改过", "Changed";
+    New: "新", "New";
+    Loading: "加载中", "Loading";
+    JustNow: "刚刚", "Just now";
+    Yesterday: "昨天", "Yesterday";
+    Unread: "有新内容", "New items";
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_word_is_there_in_both_languages() {
+        for word in Word::ALL {
+            let (zh, en) = (word.text(Lang::Zh), word.text(Lang::En));
+            assert!(!zh.is_empty() && !en.is_empty(), "{word:?}");
+            assert!(en.is_ascii(), "{word:?}");
+            assert!(!zh.is_ascii(), "{word:?}");
+        }
+    }
+}
