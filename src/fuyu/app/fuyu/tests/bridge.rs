@@ -123,6 +123,35 @@ fn a_failed_build_shows_on_that_plugins_page_until_one_succeeds(cx: &mut TestApp
 }
 
 #[gpui::test]
+fn without_an_open_pop_up_nothing_leaves_and_nothing_opens(cx: &mut TestAppContext) {
+    cx.update(|cx| install(Theme::new(&Spec::default()), cx));
+    let home = tempfile::tempdir().expect("a folder");
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
+    let kernel = Arc::new(Kernel::new(Options {
+        home: home.path().join("plugins"),
+        runner: Arc::new(Sandbox::new(app_sandbox::Options { program: "no-such-program".into(), args: Vec::new(), reopen: None, note: Arc::new(|_| {}) })),
+        tells: Arc::new(|_| {}),
+        locale: "zh-CN".into(),
+        utc_offset_min: Box::new(|| 480),
+        fallback: BTreeSet::new(),
+        limits: Limits::default(),
+        runtime: runtime.handle().clone(),
+    }));
+    assert_eq!(plugins::popup_of(&kernel, "@me/gone", "open"), None);
+    let (bridge, teller): (_, plugins::Teller) = plugins::Bridge::new(true);
+    let host = bridge.clone();
+    let island = cx.add_window(move |_, _| Island::new(host, IslandSettings::default(), Desk::new(Wishes::default(), []), Room { width: 1000.0, height: 700.0 }));
+    cx.update(|cx| bridge.feed(island, cx));
+    teller.ready(kernel);
+    cx.run_until_parked();
+    cx.update(|cx| bridge.press_popup("@me/gone", "popup", cx));
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), 1);
+    let left = cx.update(|cx| bridge.leave("@me/gone", cx));
+    assert!(!cx.foreground_executor().block_test(left));
+}
+
+#[gpui::test]
 #[ignore = "needs FUYU_TEST_PLUGINS, a folder holding a packaged system-indicators"]
 fn caps_lock_reaches_the_island_and_the_badge_turns_it_off(cx: &mut TestAppContext) {
     let built = PathBuf::from(std::env::var_os("FUYU_TEST_PLUGINS").expect("FUYU_TEST_PLUGINS is set")).join("system-indicators");

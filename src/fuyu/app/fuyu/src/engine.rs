@@ -10,16 +10,16 @@ use std::{
     time::Duration,
 };
 
-use app_kernel::{Kernel, Limits, News, Options, Package, Patience, Status, Which};
+use app_kernel::{Kernel, Limits, Listed, News, Options, Package, Patience, Status, Which};
 use app_sandbox::Sandbox;
 use app_system_all::{self as system, Relay, RelaySetup};
 #[cfg(target_os = "macos")]
 use app_system_base::main_thread::MainThread;
 use app_system_base::timer::{DueSink, Timer};
-use app_system_input::hotkey::{OnShortcut, Shortcuts, Unheld};
-use app_system_input::clipboard::Clipboard;
+use app_system_input::hotkey::{OnShortcut, Shortcut, Shortcuts, Unheld};
+use app_system_input::{clipboard::Clipboard, paste::Leave};
 use app_system_integration::Shell;
-use futures::channel::mpsc::UnboundedSender;
+use futures::channel::{mpsc::UnboundedSender, oneshot};
 use tokio::runtime::{Handle, Runtime};
 
 use crate::{
@@ -28,7 +28,7 @@ use crate::{
     chime::Chime,
     offer::{Offer, Told},
     places::{self, Places},
-    plugins::Teller,
+    plugins::{Teller, popup_of},
     start::Asks,
     words::Lang,
 };
@@ -52,6 +52,7 @@ pub struct Setup {
     pub chime: Arc<Chime>,
     pub stage: Arc<dyn system::Stage>,
     pub changed: Arc<dyn Fn() + Send + Sync>,
+    pub events: UnboundedSender<Event>,
     #[cfg(target_os = "macos")]
     pub main: MainThread,
 }
@@ -84,8 +85,32 @@ fn relay_setup(places: &Places, safe: bool) -> Result<RelaySetup, String> {
     Ok(RelaySetup { home: places.data.clone(), program, bundled, patience: APPROVAL, grace })
 }
 
-fn pressed(kernel: Weak<Kernel>, runtime: Handle) -> OnShortcut {
+fn leaves(events: UnboundedSender<Event>) -> Leave {
+    Arc::new(move |plugin| {
+        let (answer, left) = oneshot::channel();
+        drop(events.unbounded_send(Event::Leave { plugin: plugin.to_owned(), answer }));
+        Box::pin(async move { left.await.unwrap_or(false) })
+    })
+}
+
+fn moved(key: &str, usual: Option<&str>) -> String {
+    if usual == Some(key) && !key.contains("Alt") { format!("Alt+{key}") } else { key.to_owned() }
+}
+
+fn beside_the_installed(mut listed: Listed) -> Listed {
+    listed.key = listed.key.map(|key| moved(&key, listed.command.key.as_deref()));
+    listed
+}
+
+fn keys(commands: Vec<Listed>) -> Vec<Shortcut> {
+    if cfg!(debug_assertions) { system::shortcuts(commands.into_iter().map(beside_the_installed).collect()) } else { system::shortcuts(commands) }
+}
+
+fn pressed(kernel: Weak<Kernel>, runtime: Handle, events: UnboundedSender<Event>) -> OnShortcut {
     Arc::new(move |plugin, command, input| {
+        if let Some(id) = kernel.upgrade().and_then(|kernel| popup_of(&kernel, plugin, command)) {
+            return drop(events.unbounded_send(Event::Popup { plugin: plugin.to_owned(), id }));
+        }
         let (kernel, plugin, command) = (kernel.clone(), plugin.to_owned(), command.to_owned());
         runtime.spawn(async move {
             if let Some(kernel) = kernel.upgrade()
@@ -112,7 +137,7 @@ fn follow(news: &Receiver<News>, teller: &Teller, kernel: &Weak<Kernel>, shortcu
         let is_change = matches!(news, News::Plugins | News::Commands | News::Status { .. });
         if let Some(shortcuts) = shortcuts.filter(|_| is_change) {
             let Some(commands) = kernel.upgrade().map(|kernel| kernel.commands()) else { return };
-            let unheld = shortcuts.sync(&system::shortcuts(commands));
+            let unheld = shortcuts.sync(&keys(commands));
             for unheld in unheld.iter().filter(|unheld| !taken.contains(*unheld)) {
                 let Unheld { shortcut, error } = unheld;
                 log::warn!("{} for {} of {} is not free: {}", shortcut.key, shortcut.command, shortcut.plugin, error.message);
@@ -159,16 +184,16 @@ impl Engine {
         let relay = usable("agent hooks", relay_setup(&setup.places, setup.safe).and_then(|setup| system::relay(&kernel, setup)));
         let clipboard = blobs.clone().and_then(|blobs| usable("the clipboard", system::clipboard(&kernel, home.join("clipboard"), blobs)));
         usable("commands", system::plugins(&kernel));
-        usable("the network", system::net(&kernel, AGENT, folder, secrets));
+        usable("the network", system::net(&kernel, AGENT, folder, blobs.clone(), secrets));
         usable("the machine", system::machine(&kernel));
         if let Some(audio) = usable("sound", system::sound(&kernel)) {
             setup.chime.plays_on(audio);
         }
         let screens = usable("screens", system::screen_keeping(&kernel, blobs.clone()));
-        usable("pasting", system::paste(&kernel, Arc::new(|_| Box::pin(std::future::ready(false)))));
+        usable("pasting", system::paste(&kernel, leaves(setup.events.clone())));
         usable("the focused field", system::desktop(&kernel));
         let shell = usable("the desktop shell", system::integration(&kernel, root));
-        let pressed = pressed(me.clone(), runtime.handle().clone());
+        let pressed = pressed(me.clone(), runtime.handle().clone(), setup.events);
         #[cfg(windows)]
         let shortcuts = system::input(&kernel, pressed, clipboard.clone());
         #[cfg(target_os = "macos")]
@@ -331,9 +356,18 @@ mod tests {
             chime,
             stage: crate::pick::stage(futures::channel::mpsc::unbounded().0),
             changed: Arc::new(|| {}),
+            events: futures::channel::mpsc::unbounded().0,
             #[cfg(target_os = "macos")]
             main: Arc::new(|work| work()),
         }
+    }
+
+    #[test]
+    fn a_test_copy_moves_only_the_keys_nobody_chose() {
+        assert_eq!(moved("Ctrl+Shift+W", Some("Ctrl+Shift+W")), "Alt+Ctrl+Shift+W");
+        assert_eq!(moved("Ctrl+Alt+W", Some("Ctrl+Alt+W")), "Ctrl+Alt+W");
+        assert_eq!(moved("Ctrl+J", Some("Ctrl+Shift+W")), "Ctrl+J");
+        assert_eq!(moved("Ctrl+J", None), "Ctrl+J");
     }
 
     #[test]

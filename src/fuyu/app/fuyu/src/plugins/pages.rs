@@ -8,7 +8,7 @@ use app_shell_settings::{PAGE, SettingsPage, page_entry};
 use app_shell_ui::{Island, PageEntry, Standing};
 use fuyu_api::{Frame, Point};
 use fuyu_view::{Node, Rows, Tone, check_rows};
-use gpui::{AppContext, Context, SharedString, Window};
+use gpui::{App, AppContext, Context, SharedString, Window};
 
 use super::{
     assets, convert,
@@ -49,7 +49,7 @@ impl Bridge {
             Msg::Seen { key, seen } if key == PAGE => self.settings_seen(seen, window, cx),
             Msg::Seen { key, seen } => self.seen(&key, seen, cx),
             Msg::Drawn { at, tree } => {
-                self.draw(&at, *tree, window, cx);
+                self.in_window(&at, window, cx, |window, cx| self.draw(&at, *tree, window, cx));
                 cx.notify();
             }
             Msg::Built { plugin, failure } => {
@@ -60,7 +60,7 @@ impl Bridge {
                 if let Err(broken) = check_rows(&rows) {
                     log::warn!("plugins: {} sent wrong rows: {broken}", at.plugin);
                 } else if let Some(view) = self.element(&at) {
-                    cx.update_entity(&view, |page, cx| page.put_rows(&list, from, rows, window, cx));
+                    self.in_window(&at, window, cx, |window, cx| _ = view.update(cx, |page, cx| page.put_rows(&list, from, rows, window, cx)));
                 }
             }
         }
@@ -78,8 +78,9 @@ impl Bridge {
                 }
             }
             News::Edit { plugin, surface, key, edit } => {
-                if let Some(view) = self.element(&At { plugin, surface }) {
-                    cx.update_entity(&view, |page, cx| page.edit(&key, edit, window, cx));
+                let at = At { plugin, surface };
+                if let Some(view) = self.element(&at) {
+                    self.in_window(&at, window, cx, |window, cx| _ = view.update(cx, |page, cx| page.edit(&key, edit, window, cx)));
                 }
             }
             News::Plugins => {
@@ -90,6 +91,7 @@ impl Bridge {
                 if matches!(status, Status::Off { .. } | Status::Broken { .. }) {
                     self.views.borrow_mut().retain(|at, _| at.plugin != plugin);
                     self.drawn.borrow_mut().retain(|at, _| at.plugin != plugin);
+                    self.popups_gone(&plugin, cx);
                     island.plugin_stopped(&plugin, window, cx);
                 }
                 self.book(island, cx);
@@ -105,14 +107,14 @@ impl Bridge {
         }
     }
 
-    fn heard(&self, at: At, event: Event, cx: &mut Context<Island>) {
+    fn heard(&self, at: At, event: Event, cx: &mut App) {
         let Some(kernel) = self.kernel() else { return };
         match event {
             Event::Act(act) => kernel.act(&at.plugin, at.surface, act),
             Event::Press { act, seal } => kernel.press(&at.plugin, at.surface, act, seal),
             Event::Rows { list, from, to } => {
                 let inbox = self.inbox.clone();
-                cx.spawn(async move |_, _| {
+                cx.spawn(async move |_| {
                     let answer = kernel.rows(&at.plugin, at.surface.clone(), list.clone(), from, to).await;
                     match answer.map(|bytes| serde_json::from_slice(&bytes)) {
                         Ok(Ok(rows)) => drop(inbox.unbounded_send(Msg::Rows { at, list, rows })),
@@ -127,12 +129,12 @@ impl Bridge {
         }
     }
 
-    fn render(&self, at: At, cx: &mut Context<Island>) {
+    fn render(&self, at: At, cx: &mut App) {
         let Some(kernel) = self.kernel() else { return };
         let inbox = self.inbox.clone();
-        let (width, height) = self.room.get();
+        let (width, height) = self.popup_room(&at).unwrap_or_else(|| self.room.get());
         let frame = Frame { width, height, dark: true };
-        cx.spawn(async move |_, _| {
+        cx.spawn(async move |_| {
             let answer = kernel.render(&at.plugin, at.surface.clone(), frame).await;
             match answer.map(|bytes| serde_json::from_slice::<Node>(&bytes)) {
                 Ok(Ok(tree)) => drop(inbox.unbounded_send(Msg::Drawn { at, tree: Box::new(tree) })),
@@ -162,14 +164,20 @@ impl Bridge {
         }
     }
 
-    fn seen(&self, key: &str, seen: bool, cx: &mut Context<Island>) {
-        let (Some(at), Some(kernel)) = (At::of_page(key), self.kernel()) else { return };
+    fn seen(&self, key: &str, seen: bool, cx: &mut App) {
+        if let Some(at) = At::of_page(key) {
+            self.surface_seen(&at, seen, cx);
+        }
+    }
+
+    pub(super) fn surface_seen(&self, at: &At, seen: bool, cx: &mut App) {
+        let Some(kernel) = self.kernel() else { return };
         kernel.visible(&at.plugin, at.surface.clone(), seen);
         if seen {
             self.shown.borrow_mut().insert(at.clone());
-            self.render(at, cx);
+            self.render(at.clone(), cx);
         } else {
-            self.shown.borrow_mut().remove(&at);
+            self.shown.borrow_mut().remove(at);
         }
     }
 

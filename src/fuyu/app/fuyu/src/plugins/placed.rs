@@ -2,7 +2,7 @@ use app_kernel::Placed;
 use app_shell_ui::Island;
 use fuyu_api::Point;
 use fuyu_view::{Banner, Node, Trail, check};
-use gpui::{AppContext, Context, Window};
+use gpui::{App, Context, Window};
 
 use super::{
     assets, convert,
@@ -58,14 +58,14 @@ impl Bridge {
         log::debug!("plugins: banner {} of {}: {reply:?}", at.surface.id, at.plugin);
     }
 
-    pub(super) fn draw(&self, at: &At, tree: Node, window: &mut Window, cx: &mut Context<Island>) {
+    pub(super) fn draw(&self, at: &At, tree: Node, window: &mut Window, cx: &mut App) {
         if let Err(broken) = check(&tree) {
             log::warn!("plugins: {} drew {} wrongly: {broken}", at.plugin, at.surface.id);
             return;
         }
         let Some(kernel) = self.kernel() else { return };
         let view = self.view(&kernel, at, cx);
-        cx.update_entity(&view, |page, cx| page.set(tree, window, cx));
+        view.update(cx, |page, cx| page.set(tree, window, cx));
     }
 
     pub(super) fn trails(&self, island: &mut Island, cx: &mut Context<Island>) {

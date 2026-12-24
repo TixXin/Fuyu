@@ -25,7 +25,10 @@ use app_shell_settings::{Desk as SettingsDesk, Target};
 use app_shell_ui::{Island, Notice, OpenIsland};
 use futures::{
     StreamExt,
-    channel::mpsc::{UnboundedReceiver, UnboundedSender},
+    channel::{
+        mpsc::{UnboundedReceiver, UnboundedSender},
+        oneshot,
+    },
 };
 use gpui::{App, AsyncApp, QuitMode, WindowHandle};
 
@@ -60,6 +63,8 @@ pub enum Event {
     Offer(Told),
     Pick(app_system_all::Order),
     Plugins,
+    Popup { plugin: String, id: String },
+    Leave { plugin: String, answer: oneshot::Sender<bool> },
     #[cfg(target_os = "macos")]
     Work(Box<dyn FnOnce() + Send>),
 }
@@ -88,6 +93,7 @@ struct Front {
     engine: Running,
     tastes: Tastes,
     settings: Settings,
+    plugins: Rc<Bridge>,
     offers: RefCell<Offers>,
     picking: Picking,
     events: UnboundedSender<Event>,
@@ -170,6 +176,11 @@ impl Front {
             Event::Offer(told) => self.offer(told, cx),
             Event::Pick(order) => self.picking.hear(order, cx),
             Event::Plugins => cx.update(|cx| self.settings.reload(cx)),
+            Event::Popup { plugin, id } => cx.update(|cx| self.plugins.press_popup(&plugin, &id, cx)),
+            Event::Leave { plugin, answer } => {
+                let left = cx.update(|cx| self.plugins.leave(&plugin, cx));
+                cx.spawn(async move |_| _ = answer.send(left.await)).detach();
+            }
             Event::WindowGone => {}
             #[cfg(target_os = "macos")]
             Event::Work(work) => work(),
@@ -323,6 +334,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         chime,
         stage: pick::stage(events.clone()),
         changed: Arc::new(move || drop(changes.unbounded_send(Event::Plugins))),
+        events: events.clone(),
         #[cfg(target_os = "macos")]
         main: {
             let works = events.clone();
@@ -366,6 +378,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         engine,
         tastes,
         settings,
+        plugins: bridge,
         offers: RefCell::default(),
         picking: Picking::default(),
         events,

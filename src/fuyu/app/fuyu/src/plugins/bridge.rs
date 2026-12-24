@@ -17,7 +17,7 @@ use futures::{
 };
 use gpui::{AnyElement, App, AppContext, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, SharedString, Size, StatefulInteractiveElement, Styled, Window, WindowHandle, div};
 
-use super::{assets, convert, pictures};
+use super::{assets, convert, pictures, popups::Held};
 
 pub enum Msg {
     Ready(Arc<Kernel>),
@@ -74,6 +74,7 @@ pub struct Bridge {
     pub(super) drawn: RefCell<HashMap<At, u64>>,
     pub(super) presses: RefCell<HashMap<SharedString, (At, Action)>>,
     pub(super) room: Cell<(u32, u32)>,
+    pub(super) popups: RefCell<HashMap<At, Held>>,
     pub(super) settings: RefCell<Option<Entity<SettingsPage>>>,
     pub(super) chinese: bool,
 }
@@ -92,6 +93,7 @@ impl Bridge {
             drawn: RefCell::default(),
             presses: RefCell::default(),
             room: Cell::new((640, 360)),
+            popups: RefCell::default(),
             settings: RefCell::default(),
             chinese,
         };
@@ -122,7 +124,11 @@ impl Bridge {
         }
         let (inbox, told) = (self.inbox.clone(), at.clone());
         let (assets, pictures) = (assets::following(kernel, at.plugin.clone()), pictures::given(assets::pictures(kernel, at.plugin.clone())));
-        let view = cx.new(|_| Page::new(move |event| drop(inbox.unbounded_send(Msg::Told { at: told.clone(), event }))).svgs(assets).pictures(pictures));
+        let tallest = self.tallest_list(at);
+        let view = cx.new(|_| {
+            let page = Page::new(move |event| drop(inbox.unbounded_send(Msg::Told { at: told.clone(), event }))).svgs(assets).pictures(pictures);
+            if let Some(tallest) = tallest { page.list_height(tallest) } else { page }
+        });
         if at.surface.point == Point::Banner && !self.read.borrow().contains(at) {
             view.update(cx, |page, cx| page.set_read(false, cx));
         }
