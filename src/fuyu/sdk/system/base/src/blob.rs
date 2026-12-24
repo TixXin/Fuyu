@@ -24,6 +24,13 @@ pub const MAX_HELD: u64 = 512 * 1024 * 1024;
 /// The most bytes all blobs together hold, counted the same way.
 pub const MAX_HELD_BY_ALL: u64 = 1024 * 1024 * 1024;
 
+/// The longest one [`Lend`] can last, in seconds.
+pub const MAX_LEND_SECONDS: u32 = 3600;
+
+/// How many plugins one blob can be lent to at a time. Past it, lending answers
+/// [`Code::Busy`](crate::Code::Busy).
+pub const MAX_BORROWERS: usize = 16;
+
 /// One blob.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Id {
@@ -60,17 +67,36 @@ pub struct Saved {
     pub path: String,
 }
 
+/// Lend a blob to another plugin.
+///
+/// The borrower can [`read`](Blob::read) it, ask its [`size`](Blob::size) and put it in the
+/// body of its own `net/v1` requests. It cannot save, release or lend it, and no other
+/// capability takes it from the borrower. The loan ends after `seconds` or when the blob is
+/// released, whichever comes first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Lend {
+    /// A blob of your own.
+    pub id: u64,
+    /// The full id of the plugin that may read it.
+    pub plugin: String,
+    /// For how long, from 1 to [`MAX_LEND_SECONDS`].
+    pub seconds: u32,
+}
+
 service! {
     /// Large data held by the main program.
     pub trait Blob as BlobV1 = "blob/v1" {
-        /// Read a range.
+        /// Read a range of a blob of your own or one lent to you.
         async fn read(Read) -> Bytes;
-        /// The size in bytes.
+        /// The size in bytes of a blob of your own or one lent to you.
         async fn size(Id) -> u64;
         /// Write it to a file, replacing what was there.
         async fn save(Save) -> Saved;
         /// Let it go; answers whether it was there.
         async fn release(Id) -> bool;
+        /// Lend it to another plugin for a while; lending again to the same plugin replaces
+        /// the time. Answers `not-found` for a blob that is not your own.
+        async fn lend(Lend) -> ();
     }
 }
 
@@ -78,6 +104,7 @@ service! {
 struct Held {
     next: u64,
     blobs: HashMap<u64, (String, Vec<u8>)>,
+    lent: HashMap<(u64, String), u32>,
     saved: Vec<Save>,
 }
 
@@ -95,6 +122,14 @@ impl FakeBlob {
         let id = held.next;
         held.blobs.insert(id, (plugin.to_owned(), bytes));
         id
+    }
+
+    /// Let `seconds` go by, so that loans run out.
+    pub fn pass(&self, seconds: u32) {
+        self.lock().lent.retain(|_, left| {
+            *left = left.saturating_sub(seconds);
+            *left > 0
+        });
     }
 
     /// Every `save` asked for so far.
@@ -115,15 +150,61 @@ impl FakeBlob {
         let owner = caller.plugin().unwrap_or("");
         match self.lock().blobs.get(&id) {
             Some((held_by, bytes)) if held_by == owner => Ok(use_it(bytes)),
-            _ => Err(Error::not_found(format!("there is no blob {id}")).into()),
+            _ => Err(missing(id)),
         }
     }
+
+    fn seen<T>(
+        &self,
+        caller: &Caller,
+        id: u64,
+        use_it: impl FnOnce(&[u8]) -> T,
+    ) -> Result<T, Failure> {
+        let who = caller.plugin().unwrap_or("");
+        let held = self.lock();
+        let lent = held.lent.contains_key(&(id, who.to_owned()));
+        match held.blobs.get(&id) {
+            Some((held_by, bytes)) if held_by == who || lent => Ok(use_it(bytes)),
+            _ => Err(missing(id)),
+        }
+    }
+
+    fn keep_lent(&self, caller: &Caller, request: Lend) -> Result<(), Failure> {
+        let owner = caller.plugin().unwrap_or("");
+        let Lend {
+            id,
+            plugin,
+            seconds,
+        } = request;
+        if plugin.is_empty() || plugin == owner {
+            return Err(Error::invalid("lend to another plugin").into());
+        }
+        if !(1..=MAX_LEND_SECONDS).contains(&seconds) {
+            return Err(Error::invalid(format!(
+                "a loan lasts 1 to {MAX_LEND_SECONDS} seconds"
+            ))
+            .into());
+        }
+        self.with(caller, id, |_| ())?;
+        let mut held = self.lock();
+        let loan = (id, plugin);
+        let borrowers = held.lent.keys().filter(|(lent, _)| *lent == id).count();
+        if !held.lent.contains_key(&loan) && borrowers >= MAX_BORROWERS {
+            return Err(Error::busy("lent to too many plugins").into());
+        }
+        held.lent.insert(loan, seconds);
+        Ok(())
+    }
+}
+
+fn missing(id: u64) -> Failure {
+    Error::not_found(format!("there is no blob {id}")).into()
 }
 
 impl Blob for FakeBlob {
     fn read(&self, caller: Caller, request: Read) -> BoxFuture<'_, Result<Bytes, Failure>> {
         Box::pin(async move {
-            self.with(&caller, request.id, |bytes| {
+            self.seen(&caller, request.id, |bytes| {
                 let start = bytes
                     .len()
                     .min(request.offset.try_into().unwrap_or(usize::MAX));
@@ -137,7 +218,7 @@ impl Blob for FakeBlob {
     }
 
     fn size(&self, caller: Caller, request: Id) -> BoxFuture<'_, Result<u64, Failure>> {
-        Box::pin(async move { self.with(&caller, request.id, |bytes| bytes.len() as u64) })
+        Box::pin(async move { self.seen(&caller, request.id, |bytes| bytes.len() as u64) })
     }
 
     fn save(&self, caller: Caller, request: Save) -> BoxFuture<'_, Result<Saved, Failure>> {
@@ -153,9 +234,63 @@ impl Blob for FakeBlob {
         Box::pin(async move {
             let there = self.with(&caller, request.id, |_| ()).is_ok();
             if there {
-                self.lock().blobs.remove(&request.id);
+                let mut held = self.lock();
+                held.blobs.remove(&request.id);
+                held.lent.retain(|(id, _), _| *id != request.id);
             }
             Ok(there)
         })
+    }
+
+    fn lend(&self, caller: Caller, request: Lend) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async move { self.keep_lent(&caller, request) })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        future::Future,
+        pin::pin,
+        sync::Arc,
+        task::{Context, Poll, Waker},
+    };
+
+    use super::*;
+
+    fn now<T>(future: impl Future<Output = T>) -> T {
+        match pin!(future).poll(&mut Context::from_waker(Waker::noop())) {
+            Poll::Ready(value) => value,
+            Poll::Pending => panic!("the fake answers at once"),
+        }
+    }
+
+    #[test]
+    fn a_loan_lets_another_plugin_look_until_it_runs_out() {
+        let fake = FakeBlob::default();
+        let caller = |plugin: &str| Caller::of(&Arc::from(plugin));
+        let id = fake.put("a", b"picture".to_vec());
+        let lend = |plugin: &str, seconds| Lend {
+            id,
+            plugin: plugin.into(),
+            seconds,
+        };
+        let size = |plugin: &str| now(fake.size(caller(plugin), Id { id }));
+        assert!(size("b").is_err());
+        assert!(now(fake.lend(caller("b"), lend("c", 10))).is_err());
+        assert!(now(fake.lend(caller("a"), lend("a", 10))).is_err());
+        assert!(now(fake.lend(caller("a"), lend("b", 0))).is_err());
+        assert!(now(fake.lend(caller("a"), lend("b", MAX_LEND_SECONDS + 1))).is_err());
+        now(fake.lend(caller("a"), lend("b", 10))).unwrap();
+        assert_eq!(size("b"), Ok(7));
+        assert!(now(fake.lend(caller("b"), lend("c", 10))).is_err());
+        assert_eq!(now(fake.release(caller("b"), Id { id })), Ok(false));
+        fake.pass(9);
+        assert_eq!(size("b"), Ok(7));
+        fake.pass(1);
+        assert!(size("b").is_err());
+        now(fake.lend(caller("a"), lend("b", 10))).unwrap();
+        assert_eq!(now(fake.release(caller("a"), Id { id })), Ok(true));
+        assert!(size("b").is_err());
     }
 }
