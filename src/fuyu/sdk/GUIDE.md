@@ -659,6 +659,7 @@ fuyu-system-base = { path = "<sdk>/system/base" }
 |---|---|---|
 | `every` | `Every { id: String, millis: u64 }` | 大约每隔这么久，最少 1000 毫秒。不保存，每次 `start` 重新登记 |
 | `after` | `After { id: String, millis: u64, notice: Option<Notice> }` | 过这么久响一次，浮屿重启后还在 |
+| `ensure` | 同 `after` 的 `After` | 这个 `id` 还在就不动，回 `false`；没有才设。插件起来时重新登记用它 |
 | `at` | `At { id: String, at_ms: i64, notice: Option<Notice> }` | 到某个时刻响一次，重启后还在 |
 | `cancel` | `Cancel { id: String }` | 撤掉，返回有没有这一条 |
 | `now` | `()` | `Now { unix_ms: i64, utc_offset_minutes: i32 }` |
