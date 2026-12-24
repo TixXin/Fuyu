@@ -210,20 +210,35 @@ fn attaching_another_file_is_refused_however_it_is_written() {
 }
 
 #[test]
+fn nothing_a_statement_says_reaches_outside_the_database() {
+    let rig = rig("db-reach");
+    let db = rig.table();
+    for sql in [
+        "SELECT load_extension('anything')",
+        "PRAGMA temp_store_directory = 'x'",
+        "PRAGMA data_store_directory = 'x'",
+    ] {
+        assert!(rig.run(db, sql, vec![]).is_err(), "{sql}");
+    }
+    rig.run(db, "  vacuum", vec![]).unwrap();
+    assert!(rig.run(db, "ATTACH '' AS x", vec![]).is_err());
+}
+
+#[test]
 fn handles_on_one_file_share_it_and_only_their_owner_can_use_them() {
     let rig = rig("db-owners");
     let db = rig.table();
-    let path = app_system_base::path::to_slash(&rig.dir.path().join("a").join("notes.db"));
-    let other = rig.open("b", &path);
+    let second = rig.open("a", "./notes.db");
+    let theirs = rig.open("b", "notes.db");
     rig.run(db, ADD, vec![text("seen"), Value::Null]).unwrap();
-    let mut owners: Vec<String> = rig
+    let mut told: Vec<(String, u64)> = rig
         .events
         .take()
         .into_iter()
-        .map(|seen| seen.owner)
+        .map(|seen| (seen.owner, seen.body["db"].as_u64().unwrap()))
         .collect();
-    owners.sort();
-    assert_eq!(owners, ["a", "b"]);
+    told.sort_by_key(|(_, db)| *db);
+    assert_eq!(told, [("a".into(), db), ("a".into(), second)]);
     assert_eq!(
         wait(rig.db.execute("b", db, statement("SELECT 1", vec![])))
             .unwrap_err()
@@ -237,8 +252,82 @@ fn handles_on_one_file_share_it_and_only_their_owner_can_use_them() {
         Code::NotFound
     );
     rig.db.release("b");
-    assert_eq!(rig.db.close("b", other).unwrap_err().code, Code::NotFound);
+    assert_eq!(rig.db.close("b", theirs).unwrap_err().code, Code::NotFound);
+    rig.db.release("a");
     fs::remove_file(rig.dir.path().join("a").join("notes.db")).unwrap();
+}
+
+#[test]
+fn a_file_outside_the_data_folder_needs_to_be_granted_and_stays_read_only() {
+    let outside = TestDir::new("db-outside");
+    let shared = outside.path().join("shared.db");
+    let secret = outside.path().join("secret.db");
+    for path in [&shared, &secret] {
+        let made = rusqlite::Connection::open(path).unwrap();
+        made.execute_batch("CREATE TABLE seen(x); INSERT INTO seen VALUES (7)")
+            .unwrap();
+    }
+    let dir = TestDir::new("db-granted");
+    let root = dir.path().to_owned();
+    let granted = shared.clone();
+    let db = Db::with_readable(
+        Arc::new(move |owner: &str| root.join(owner)),
+        Arc::new(Recorder::default()),
+        Arc::new(move |owner: &str| match owner {
+            "a" => vec![granted.clone()],
+            _ => Vec::new(),
+        }),
+    );
+    let open = |owner: &str, path: &std::path::Path| {
+        db.open(
+            owner,
+            &Open {
+                path: app_system_base::path::to_slash(path),
+                reset_if_damaged: true,
+            },
+        )
+    };
+    let code = |owner: &str, path: &std::path::Path| open(owner, path).unwrap_err().code;
+    assert_eq!(code("a", &secret), Code::Invalid);
+    assert_eq!(code("b", &shared), Code::Invalid);
+    assert_eq!(code("a", &outside.path().join("new.db")), Code::Invalid);
+    assert!(!outside.path().join("new.db").exists());
+
+    let handle = open("a", &shared).unwrap().db;
+    let run = |sql: &str| wait(db.execute("a", handle, statement(sql, vec![])));
+    run("SELECT x FROM seen").unwrap();
+    for sql in [
+        "INSERT INTO seen VALUES (8)",
+        "CREATE TABLE more(x)",
+        "DROP TABLE seen",
+    ] {
+        assert_eq!(run(sql).unwrap_err().code, Code::Invalid, "{sql}");
+    }
+}
+
+#[test]
+fn a_link_in_the_data_folder_cannot_reach_another_file() {
+    let rig = rig("db-links");
+    let other = rig.dir.path().join("other.db");
+    rusqlite::Connection::open(&other)
+        .unwrap()
+        .execute_batch("CREATE TABLE seen(x)")
+        .unwrap();
+    let root = rig.dir.path().join("a");
+    fs::create_dir_all(&root).unwrap();
+    fs::hard_link(&other, root.join("linked.db")).unwrap();
+    fs::write(root.join("own.db"), "").unwrap();
+    fs::hard_link(&other, root.join("own.db-journal")).unwrap();
+    for path in ["linked.db", "own.db"] {
+        let refused = rig.db.open(
+            "a",
+            &Open {
+                path: path.into(),
+                reset_if_damaged: false,
+            },
+        );
+        assert_eq!(refused.unwrap_err().code, Code::Invalid, "{path}");
+    }
 }
 
 #[test]

@@ -3,7 +3,7 @@ mod service;
 
 use std::{
     collections::HashMap,
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError, Weak,
         atomic::{AtomicU64, Ordering},
@@ -16,7 +16,7 @@ use std::{
 use app_system_base::{
     Error, Result,
     events::Events,
-    oneshot,
+    files, oneshot,
     path::{from_slash, to_slash},
 };
 use fuyu_system_data::db::{
@@ -33,6 +33,13 @@ const LONG_BUDGET: Duration = Duration::from_secs(30);
 const MEMORY: &str = ":memory:";
 
 pub type DataDir = Arc<dyn Fn(&str) -> PathBuf + Send + Sync>;
+pub type Readable = Arc<dyn Fn(&str) -> Vec<PathBuf> + Send + Sync>;
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Place {
+    path: PathBuf,
+    read_only: bool,
+}
 
 type Job = Box<dyn FnOnce(&mut Store, &dyn Fn(&[TableChange])) + Send>;
 
@@ -61,11 +68,12 @@ struct Handle {
 #[derive(Default)]
 struct Table {
     handles: HashMap<u64, Handle>,
-    files: HashMap<PathBuf, (u64, Weak<File>)>,
+    files: HashMap<Place, (u64, Weak<File>)>,
 }
 
 struct Inner {
     data_dir: DataDir,
+    readable: Readable,
     events: Arc<dyn Events>,
     table: Mutex<Table>,
     next: AtomicU64,
@@ -78,8 +86,13 @@ pub struct Db {
 
 impl Db {
     pub fn new(data_dir: DataDir, events: Arc<dyn Events>) -> Self {
+        Self::with_readable(data_dir, events, Arc::new(|_| Vec::new()))
+    }
+
+    pub fn with_readable(data_dir: DataDir, events: Arc<dyn Events>, readable: Readable) -> Self {
         let inner = Inner {
             data_dir,
+            readable,
             events,
             table: Mutex::default(),
             next: AtomicU64::new(1),
@@ -90,7 +103,7 @@ impl Db {
     }
 
     pub fn open(&self, owner: &str, open: &Open) -> Result<Opened> {
-        let path = self.resolve(owner, &open.path)?;
+        let place = self.resolve(owner, &open.path)?;
         let mut table = self.inner.lock();
         if table
             .handles
@@ -103,18 +116,18 @@ impl Db {
                 "a plugin can hold {MAX_OPEN} databases open"
             )));
         }
-        let shared = path.as_ref().and_then(|path| {
-            let (key, file) = table.files.get(path)?;
+        let shared = place.as_ref().and_then(|place| {
+            let (key, file) = table.files.get(place)?;
             Some((*key, file.upgrade()?))
         });
         let (key, file, set_aside) = match shared {
             Some((key, file)) => (key, file, None),
             None => {
                 let key = self.inner.next.fetch_add(1, Ordering::SeqCst);
-                let (file, set_aside) = self.start(key, path.as_deref(), open.reset_if_damaged)?;
+                let (file, set_aside) = self.start(key, place.as_ref(), open.reset_if_damaged)?;
                 let file = Arc::new(file);
-                if let Some(path) = path {
-                    table.files.insert(path, (key, Arc::downgrade(&file)));
+                if let Some(place) = place {
+                    table.files.insert(place, (key, Arc::downgrade(&file)));
                 }
                 (key, file, set_aside)
             }
@@ -239,17 +252,23 @@ impl Db {
         }
     }
 
-    fn start(&self, key: u64, path: Option<&Path>, reset: bool) -> Result<(File, Option<PathBuf>)> {
-        if let Some(parent) = path.and_then(Path::parent) {
-            std::fs::create_dir_all(parent)
-                .map_err(|error| Error::failed(format!("{}: {error}", parent.display())))?;
+    fn start(
+        &self,
+        key: u64,
+        place: Option<&Place>,
+        reset: bool,
+    ) -> Result<(File, Option<PathBuf>)> {
+        let path = place.map(|place| place.path.as_path());
+        let read_only = place.is_some_and(|place| place.read_only);
+        if let Some(parent) = path.and_then(Path::parent).filter(|_| !read_only) {
+            create(parent)?;
         }
         let mut set_aside = None;
-        let mut store = match connection::open(path) {
-            Err(error) if reset && error.code == app_system_base::Code::Damaged => {
+        let mut store = match connection::open(path, read_only) {
+            Err(error) if reset && !read_only && error.code == app_system_base::Code::Damaged => {
                 let Some(path) = path else { return Err(error) };
                 set_aside = Some(connection::set_aside(path)?);
-                connection::open(Some(path))?
+                connection::open(Some(path), false)?
             }
             opened => opened?,
         };
@@ -279,7 +298,7 @@ impl Db {
         ))
     }
 
-    fn resolve(&self, owner: &str, path: &str) -> Result<Option<PathBuf>> {
+    fn resolve(&self, owner: &str, path: &str) -> Result<Option<Place>> {
         if path == MEMORY {
             return Ok(None);
         }
@@ -288,18 +307,39 @@ impl Db {
         }
         let wanted = from_slash(path);
         if wanted.is_absolute() {
-            return Ok(Some(wanted));
+            return self.granted(owner, &wanted).map(Some);
         }
-        if !wanted
-            .components()
-            .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
-        {
-            return Err(Error::invalid(
-                "a relative path stays inside the data folder",
-            ));
+        let root = (self.inner.data_dir)(owner);
+        create(&root)?;
+        let path = files::within(&root, &wanted)?;
+        for side in ["-wal", "-shm", "-journal"] {
+            let mut name = wanted.clone().into_os_string();
+            name.push(side);
+            files::within(&root, Path::new(&name))?;
         }
-        Ok(Some((self.inner.data_dir)(owner).join(wanted)))
+        Ok(Some(Place {
+            path,
+            read_only: false,
+        }))
     }
+
+    fn granted(&self, owner: &str, wanted: &Path) -> Result<Place> {
+        let refused = || Error::invalid("a database stays in the data folder");
+        let asked = files::identity(wanted).map_err(|_| refused())?;
+        let path = (self.inner.readable)(owner)
+            .into_iter()
+            .find(|path| files::identity(path).is_ok_and(|known| known.is_same_file(&asked)))
+            .ok_or_else(refused)?;
+        Ok(Place {
+            path,
+            read_only: true,
+        })
+    }
+}
+
+fn create(folder: &Path) -> Result<()> {
+    std::fs::create_dir_all(folder)
+        .map_err(|error| Error::failed(format!("{}: {error}", folder.display())))
 }
 
 impl Inner {

@@ -111,7 +111,8 @@ impl<'de> Deserialize<'de> for Value {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Open {
-    /// Relative to the plugin's data folder, or absolute; `:memory:` for a private one in memory.
+    /// Relative to the plugin's data folder, or `:memory:` for a private one in memory. An absolute
+    /// path is accepted only for a file the main program lets this plugin read, and opens read-only.
     pub path: String,
     /// When the file is damaged, move it aside and start an empty one instead of failing.
     pub reset_if_damaged: bool,

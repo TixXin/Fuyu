@@ -1,5 +1,6 @@
 pub mod clock;
 pub mod events;
+pub mod files;
 pub mod fanout;
 pub mod main_thread;
 pub mod oneshot;

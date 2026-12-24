@@ -12,8 +12,11 @@ use std::{
 use app_system_base::{Error, Result, clock};
 use fuyu_system_data::db::{Changes, Page, Statement, TableChange, Value};
 use rusqlite::{
-    Connection, ErrorCode, OpenFlags, ffi,
+    Connection, ErrorCode, OpenFlags,
+    config::DbConfig,
+    ffi,
     hooks::{AuthAction, Authorization},
+    limits::Limit as Cap,
     params_from_iter,
     types::{Value as Sql, ValueRef},
 };
@@ -43,31 +46,44 @@ pub struct Store {
     expired: Arc<AtomicBool>,
 }
 
-pub fn open(path: Option<&Path>) -> Result<Store> {
+pub fn open(path: Option<&Path>, read_only: bool) -> Result<Store> {
     let connection = match path {
         Some(path) => {
-            let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
-                | OpenFlags::SQLITE_OPEN_CREATE
-                | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+            let access = if read_only {
+                OpenFlags::SQLITE_OPEN_READ_ONLY
+            } else {
+                OpenFlags::SQLITE_OPEN_READ_WRITE
+                    | OpenFlags::SQLITE_OPEN_CREATE
+                    | OpenFlags::SQLITE_OPEN_NOFOLLOW
+            };
+            let flags = access | OpenFlags::SQLITE_OPEN_NO_MUTEX;
             Connection::open_with_flags(path, flags).map_err(sql_error)?
         }
         None => Connection::open_in_memory().map_err(sql_error)?,
     };
-    prepare(connection)
+    prepare(connection, read_only)
 }
 
-fn prepare(mut connection: Connection) -> Result<Store> {
+fn prepare(mut connection: Connection, read_only: bool) -> Result<Store> {
+    connection
+        .set_limit(Cap::SQLITE_LIMIT_ATTACHED, 0)
+        .map_err(sql_error)?;
+    connection
+        .set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)
+        .map_err(sql_error)?;
     connection.busy_timeout(BUSY_WAIT).map_err(sql_error)?;
     connection
         .query_row("SELECT count(*) FROM sqlite_schema", [], |row| {
             row.get::<_, i64>(0)
         })
         .map_err(sql_error)?;
-    connection
-        .execute_batch(
-            "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;",
-        )
-        .map_err(sql_error)?;
+    if !read_only {
+        connection
+            .execute_batch(
+                "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;",
+            )
+            .map_err(sql_error)?;
+    }
 
     let pending = Arc::new(Mutex::new(Pending::default()));
     let changed = Arc::clone(&pending);
@@ -214,6 +230,25 @@ impl Store {
 
 fn run(connection: &Connection, statement: &Statement) -> Result<Changes> {
     check_length(&statement.sql)?;
+    let vacuum = statement
+        .sql
+        .trim_start()
+        .get(..6)
+        .is_some_and(|word| word.eq_ignore_ascii_case("vacuum"));
+    if !vacuum {
+        return step(connection, statement);
+    }
+    connection
+        .set_limit(Cap::SQLITE_LIMIT_ATTACHED, 1)
+        .map_err(sql_error)?;
+    let done = step(connection, statement);
+    connection
+        .set_limit(Cap::SQLITE_LIMIT_ATTACHED, 0)
+        .map_err(sql_error)?;
+    done
+}
+
+fn step(connection: &Connection, statement: &Statement) -> Result<Changes> {
     let mut prepared = connection.prepare(&statement.sql).map_err(sql_error)?;
     let params = params_from_iter(statement.params.iter().map(to_sql));
     let changes = if prepared.column_count() == 0 {
@@ -234,6 +269,9 @@ fn guard(dropping: &mut Option<String>, action: AuthAction<'_>) -> Authorization
         AuthAction::Attach { filename: "" } => Authorization::Allow,
         AuthAction::Attach { .. } | AuthAction::Detach { .. } => Authorization::Deny,
         AuthAction::Unknown { code, .. } if code == ffi::SQLITE_ATTACH => Authorization::Deny,
+        AuthAction::Pragma { pragma_name, .. } if pragma_name.ends_with("_store_directory") => {
+            Authorization::Deny
+        }
         AuthAction::DropTable { table_name }
         | AuthAction::DropTempTable { table_name }
         | AuthAction::DropVtable { table_name, .. }
@@ -316,6 +354,7 @@ pub fn sql_error(error: rusqlite::Error) -> Error {
     match error.sqlite_error_code() {
         Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt) => Error::damaged(message),
         Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => Error::busy(message),
+        Some(ErrorCode::ReadOnly) => Error::invalid(message),
         Some(ErrorCode::OperationInterrupted) => Error::timeout(message),
         Some(ErrorCode::AuthorizationForStatementDenied) => Error::invalid(message),
         Some(_) if matches!(error, rusqlite::Error::SqlInputError { .. }) => {
