@@ -14,7 +14,11 @@ use fuyu_api::{
 };
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, value::RawValue};
-use tokio::{runtime::Handle, sync::oneshot, time::Instant};
+use tokio::{
+    runtime::Handle,
+    sync::oneshot::{self, error::TryRecvError},
+    time::Instant,
+};
 
 use crate::{
     ahead::Ahead,
@@ -39,6 +43,22 @@ use crate::{
     unit::{Ask, Msg, Question, Status},
     within::within,
 };
+
+const SLOW: Duration = Duration::from_millis(500);
+
+fn slow(what: &str) -> String {
+    format!(
+        "Fuyu is closing and {what} takes longer than {} ms",
+        SLOW.as_millis()
+    )
+}
+
+async fn all_of<T>(resting: &mut Vec<(Arc<str>, oneshot::Receiver<T>)>) {
+    while let Some((_, rested)) = resting.last_mut() {
+        let _ = rested.await;
+        resting.pop();
+    }
+}
 
 pub struct Options {
     pub home: PathBuf,
@@ -274,32 +294,41 @@ impl Kernel {
     }
 
     async fn close_all(&self) {
-        let units: Vec<_> = lock(&self.0.book).units.values().cloned().collect();
+        let units = lock(&self.0.book).units.clone();
         let mut resting = Vec::new();
-        for unit in &units {
+        for (id, unit) in &units {
             let (done, rested) = oneshot::channel();
-            if unit
-                .tx
-                .send(Msg::Rest {
-                    patience: Some(Duration::ZERO),
-                    done,
-                })
-                .is_ok()
-            {
-                resting.push(rested);
+            if unit.tx.send(Msg::Close { done }).is_ok() {
+                resting.push((Arc::clone(id), rested));
             }
         }
-        let all = async {
-            for rested in resting {
-                let _ = rested.await;
+        if tokio::time::timeout(SLOW, all_of(&mut resting))
+            .await
+            .is_err()
+        {
+            for (id, rested) in &mut resting {
+                if matches!(rested.try_recv(), Err(TryRecvError::Empty)) {
+                    self.0.trouble(Some(id), slow("its stop"));
+                }
             }
-        };
-        let _ = tokio::time::timeout(self.0.limits.stop + Duration::from_millis(500), all).await;
-        for unit in units {
+            let _ = tokio::time::timeout(self.0.limits.stop, all_of(&mut resting)).await;
+        }
+        for unit in units.values() {
             let _ = unit.tx.send(Msg::Quit);
         }
-        self.0.put_back(None, Undo::UntilStopped).await;
-        self.0.store.flush().await;
+        let put_back = self.0.put_back(None, Undo::UntilStopped);
+        self.watched("putting back what plugins changed", put_back)
+            .await;
+        self.watched("writing down what plugins keep", self.0.store.flush())
+            .await;
+    }
+
+    async fn watched(&self, what: &str, work: impl Future<Output = ()>) {
+        let mut work = std::pin::pin!(work);
+        if tokio::time::timeout(SLOW, &mut work).await.is_err() {
+            self.0.trouble(None, slow(what));
+            work.await;
+        }
     }
 
     pub fn plugins(&self) -> Vec<Plugin> {

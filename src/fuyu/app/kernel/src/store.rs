@@ -2,7 +2,10 @@ use std::{
     collections::HashMap,
     io,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
     time::Duration,
 };
 
@@ -13,6 +16,8 @@ use crate::{files, lock};
 const AFTER_FAILURE: Duration = Duration::from_secs(30);
 
 const LOG_LIMIT: u64 = 128 << 10;
+
+const AT_ONCE: usize = 8;
 
 type Complains = Arc<dyn Fn(&Path, &io::Error) + Send + Sync>;
 type Late = Arc<dyn Fn() -> Option<Vec<u8>> + Send + Sync>;
@@ -136,24 +141,40 @@ async fn flush(inner: &Arc<Inner>) -> bool {
                 (inner.complains)(&path, &error);
             }
         }
-        let mut whole = true;
-        for (path, bytes) in all {
-            if let Err(error) = files::write(&path, &bytes) {
-                (inner.complains)(&path, &error);
-                whole = false;
-                continue;
-            }
-            let mut pending = lock(&inner.pending);
-            if pending
-                .get(&path)
-                .is_some_and(|now| Arc::ptr_eq(now, &bytes))
-            {
-                pending.remove(&path);
-            }
-        }
-        whole
+        write_all(&inner, &all)
     });
     work.await.unwrap_or(false)
+}
+
+fn write_all(inner: &Inner, all: &[(PathBuf, Arc<Vec<u8>>)]) -> bool {
+    let (next, whole) = (AtomicUsize::new(0), AtomicBool::new(true));
+    let work = || {
+        while let Some((path, bytes)) = all.get(next.fetch_add(1, Ordering::Relaxed)) {
+            if !write_one(inner, path, bytes) {
+                whole.store(false, Ordering::Relaxed);
+            }
+        }
+    };
+    std::thread::scope(|scope| {
+        for _ in 1..all.len().min(AT_ONCE) {
+            let _ = std::thread::Builder::new().spawn_scoped(scope, work);
+        }
+        work();
+    });
+    whole.into_inner()
+}
+
+fn write_one(inner: &Inner, path: &Path, bytes: &Arc<Vec<u8>>) -> bool {
+    let there = files::read(path).is_ok_and(|now| now.as_ref() == Some(&**bytes));
+    if !there && let Err(error) = files::write(path, bytes) {
+        (inner.complains)(path, &error);
+        return false;
+    }
+    let mut pending = lock(&inner.pending);
+    if pending.get(path).is_some_and(|now| Arc::ptr_eq(now, bytes)) {
+        pending.remove(path);
+    }
+    true
 }
 
 #[cfg(test)]
@@ -194,6 +215,30 @@ mod tests {
         assert_eq!(std::fs::read(&log).unwrap(), b"new\n");
         assert!(home.path().join("logs/a.old.log").exists());
         store.forget(home.path()).await;
+        assert!(lock(&store.inner.pending).is_empty());
+    }
+
+    #[tokio::test]
+    async fn many_files_are_all_written_and_what_did_not_change_is_left_alone() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(Duration::from_secs(60), Arc::new(|_, _| {}));
+        let path = |at: usize| home.path().join(format!("{at}/state.json"));
+        let put = |changed: usize| {
+            for at in 0..40 {
+                let text = if at == changed { "new" } else { "same" };
+                store.put(path(at), text.as_bytes().to_vec());
+            }
+        };
+        let written = |at: usize| std::fs::metadata(path(at)).unwrap().modified().unwrap();
+        put(40);
+        store.flush().await;
+        assert!((0..40).all(|at| std::fs::read(path(at)).unwrap() == b"same"));
+        let before: Vec<_> = (0..40).map(written).collect();
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        put(7);
+        store.flush().await;
+        assert_eq!(std::fs::read(path(7)).unwrap(), b"new");
+        assert!((0..40).all(|at| (written(at) == before[at]) == (at != 7)));
         assert!(lock(&store.inner.pending).is_empty());
     }
 }

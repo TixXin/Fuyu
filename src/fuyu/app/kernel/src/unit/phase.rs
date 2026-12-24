@@ -539,7 +539,9 @@ impl Unit {
             let _ = done.send(self.state.clone());
             return;
         }
-        self.show(Status::Updating);
+        if !self.closing {
+            self.show(Status::Updating);
+        }
         if still || cut {
             self.end_run(false);
             self.phase = Phase::Resting;

@@ -62,10 +62,12 @@ async fn three_faults_turn_a_plugin_off_and_say_why_and_nobody_else_notices() {
     let world = world.again().await;
     assert!(off_by_faults(&world, "@a/echo"));
     assert!(world.trouble("boom"));
+    world.up("@a/quiet").await;
     lock(&world.news).clear();
     world.kernel.close().await;
-    let closing = format!("{:?}", lock(&world.news));
-    assert!(closing.contains("@a/quiet") && !closing.contains("@a/echo"));
+    for news in lock(&world.news).iter() {
+        assert!(!matches!(news, News::Status { .. }), "{news:?}");
+    }
     let world = world.again().await;
     world.kernel.turn_on("@a/echo").await.unwrap();
     assert!(world.call("echo/v1", "say", json!(1)).await.is_ok());
@@ -213,6 +215,18 @@ async fn a_plugin_that_will_not_stop_is_cut_after_two_seconds() {
         })
     });
     world.install("@a/stubborn", "stubborn", "").await;
+    world.up("@a/stubborn").await;
+    let closing = world.again().await;
+    closing.up("@a/stubborn").await;
+    let line =
+        r#"Trouble { plugin: Some("@a/stubborn"), detail: "Fuyu is closing and its stop takes"#;
+    assert!(!closing.trouble(line));
+    let news = std::sync::Arc::clone(&closing.news);
+    let before = tokio::time::Instant::now();
+    let world = closing.again().await;
+    let said = |news: &News| format!("{news:?}").contains(line);
+    assert_eq!(lock(&news).iter().filter(|news| said(news)).count(), 1);
+    assert!(before.elapsed() < Duration::from_millis(2600));
     world.up("@a/stubborn").await;
     let before = tokio::time::Instant::now();
     world

@@ -138,6 +138,9 @@ pub(crate) enum Msg {
         patience: Option<Duration>,
         done: Told<State>,
     },
+    Close {
+        done: Told<State>,
+    },
     Try {
         package: Arc<Package>,
         state: State,
@@ -221,6 +224,7 @@ pub(crate) struct Unit {
     pace: Pace,
     slowed: Arc<AtomicBool>,
     rest: Option<(Option<Instant>, Told<State>)>,
+    closing: bool,
     trial: Option<Told<Result<(), String>>>,
     held: Option<Vec<Outbound>>,
     crashed: bool,
@@ -320,6 +324,7 @@ impl Unit {
             pace: Pace::new(Instant::now()),
             slowed: Arc::clone(&seed.slowed),
             rest: None,
+            closing: false,
             trial: None,
             held: None,
             crashed: false,
@@ -423,6 +428,10 @@ impl Unit {
             Msg::On { package, start } => self.turn_on(package, start),
             Msg::Off { why, done } => self.turn_off(why, done),
             Msg::Rest { patience, done } => self.rest(patience, done),
+            Msg::Close { done } => {
+                self.closing = true;
+                self.rest(Some(Duration::ZERO), done);
+            }
             Msg::Try {
                 package,
                 state,
