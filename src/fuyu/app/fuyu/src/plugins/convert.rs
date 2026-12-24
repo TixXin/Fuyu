@@ -75,9 +75,10 @@ pub struct Arrival {
     pub at: f64,
 }
 
-fn cause(level: view::Level, arrival: Arrival) -> Cause {
-    match level {
-        view::Level::Urgent => Cause::NeedsAnswer,
+fn cause(banner: &view::Banner, arrival: Arrival) -> Cause {
+    let answerable = !banner.buttons.is_empty() || banner.content.is_some();
+    match banner.level {
+        view::Level::Urgent if answerable => Cause::NeedsAnswer,
         _ if arrival.official => Cause::UserEvent { at: arrival.at },
         _ => Cause::Plugin,
     }
@@ -90,7 +91,7 @@ pub fn notice(plugin: &str, id: &str, banner: &view::Banner, arrival: Arrival, a
             plugin: plugin.to_owned(),
             id: id.to_owned(),
             lane: lane(banner.level),
-            cause: cause(banner.level, arrival),
+            cause: cause(banner, arrival),
             stack: None,
             title: banner.title.clone(),
             body: banner.body.clone(),
@@ -130,17 +131,21 @@ mod tests {
 
     const NONE: Assets<'static> = &|_| None;
 
-    fn caused(level: view::Level, official: bool) -> (Lane, Cause) {
-        let banner = view::Banner { title: "t".into(), level, ..view::Banner::default() };
+    fn caused(level: view::Level, official: bool, buttons: usize) -> (Lane, Cause) {
+        let buttons = vec![view::button("ok"); buttons];
+        let banner = view::Banner { title: "t".into(), level, buttons, ..view::Banner::default() };
         let notice = notice("@a/b", "c", &banner, Arrival { official, at: 5.0 }, NONE);
         (notice.banner.lane, notice.banner.cause)
     }
 
     #[test]
-    fn only_official_plugins_and_urgent_banners_skip_the_quota() {
-        assert_eq!(caused(view::Level::Active, true), (Lane::Ongoing, Cause::UserEvent { at: 5.0 }));
-        assert_eq!(caused(view::Level::Active, false), (Lane::Ongoing, Cause::Plugin));
-        assert_eq!(caused(view::Level::Urgent, false), (Lane::NeedsYou, Cause::NeedsAnswer));
+    fn only_a_banner_that_can_be_answered_waits_for_an_answer() {
+        let fresh = Cause::UserEvent { at: 5.0 };
+        assert_eq!(caused(view::Level::Active, true, 0), (Lane::Ongoing, fresh.clone()));
+        assert_eq!(caused(view::Level::Active, false, 1), (Lane::Ongoing, Cause::Plugin));
+        assert_eq!(caused(view::Level::Urgent, true, 0), (Lane::NeedsYou, fresh));
+        assert_eq!(caused(view::Level::Urgent, false, 0), (Lane::NeedsYou, Cause::Plugin));
+        assert_eq!(caused(view::Level::Urgent, false, 1), (Lane::NeedsYou, Cause::NeedsAnswer));
     }
 
     #[test]
