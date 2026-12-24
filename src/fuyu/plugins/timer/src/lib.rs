@@ -4,7 +4,7 @@ mod page;
 use fuyu_plugin::api::{Caller, Edit};
 use fuyu_plugin::view::{Amount, Clock, IconSource, Level, Tone, Trail};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts};
-use fuyu_system_base::timer::{Acted, After, Cancel, Due, Notice, TimerV1};
+use fuyu_system_base::timer::{Acted, After, Cancel, Due, Notice, Now, TimerV1};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{Kind, MAX_TIMERS, Timer, clock_text, parse_duration, remember, shown};
@@ -42,6 +42,8 @@ pub enum Act {
     Acted(Acted),
     #[serde(skip)]
     Set(Result<(), Failure>),
+    #[serde(skip)]
+    Settled(Result<Now, Failure>),
 }
 
 impl Plugin for Timers {
@@ -56,13 +58,9 @@ impl Plugin for Timers {
     fn start(&mut self, cx: &mut Cx<Act>) {
         cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(TimerV1::acted(), (), Act::Acted);
-        let now = cx.now_ms();
-        for timer in &mut self.timers {
-            if timer.kind == Kind::Countdown && timer.running_since.is_some() && timer.remaining(now) == 0 {
-                timer.ring();
-            }
-        }
-        self.arm_all(cx);
+        self.ring_the_late(cx.now_ms());
+        let service = cx.service::<TimerV1>();
+        cx.run(async move { service.now(Caller::default(), ()).await }, Act::Settled);
         self.refresh_bar(cx);
     }
 
@@ -99,6 +97,10 @@ impl Plugin for Timers {
             Act::Acted(_) => {}
             Act::Set(Ok(())) => self.problem.clear(),
             Act::Set(Err(failure)) => self.problem = cx.tf("problem.unset", &[("why", &failure.message)]),
+            Act::Settled(_) => {
+                self.ring_the_late(now);
+                self.arm_all(cx);
+            }
         }
         self.refresh_bar(cx);
     }
@@ -157,6 +159,14 @@ impl Timers {
         if let Some(at) = self.timers.iter().position(|timer| timer.id == id) {
             let timer = self.timers.remove(at);
             disarm(timer.kind, timer.id, cx);
+        }
+    }
+
+    fn ring_the_late(&mut self, now: u64) {
+        for timer in &mut self.timers {
+            if timer.kind == Kind::Countdown && timer.running_since.is_some() && timer.remaining(now) == 0 {
+                timer.ring();
+            }
         }
     }
 

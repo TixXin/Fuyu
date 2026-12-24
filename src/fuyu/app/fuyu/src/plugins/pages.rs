@@ -174,6 +174,8 @@ impl Bridge {
             let drawn = name.ends_with(".svg").then(|| assets(name)).flatten();
             drawn.map_or_else(|| IconSource::Name(SharedString::from(name.to_owned())), IconSource::Svg)
         };
+        let replaced = matches!(plugin.status, Status::Updating | Status::Starting);
+        let drawn = |id: &str| self.views.borrow().contains_key(&At::new(&plugin.id, Point::IslandPage, id));
         manifest
             .points
             .iter()
@@ -185,7 +187,7 @@ impl Bridge {
                 icon: picture(point.icon.as_deref().unwrap_or(&manifest.icon)),
                 rank: None,
                 height: point.extra.get("height").and_then(serde_json::Value::as_f64),
-                standing,
+                standing: if replaced && drawn(&point.id) { Standing::Ready } else { standing },
             })
             .collect()
     }
