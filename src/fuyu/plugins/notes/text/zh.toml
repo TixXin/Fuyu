@@ -16,6 +16,10 @@ unsaved = "刚才的改动还没存上，一分钟后再试"
 setAside = "笔记文件损坏，原文件留在 {file}，已重新开始记"
 
 [editor]
+aiTitle = "用 AI 生成标题"
+aiBusy = "正在生成标题…"
+aiUnavailable = "请先在「设置 → AI 服务」里配置服务或本地模型"
+aiFailed = "没能生成标题，稍后再试"
 back = "返回笔记列表"
 pin = "置顶笔记"
 unpin = "取消置顶"

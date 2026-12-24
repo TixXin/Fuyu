@@ -5,9 +5,11 @@ mod page;
 mod search;
 mod serve;
 pub mod store;
+pub mod title;
 
 use std::sync::Arc;
 
+use fuyu_contracts_ai::ai::AiV1;
 use fuyu_contracts_planner::notes::{Changed, NotesV1};
 use fuyu_contracts_search::source::{Ran, Run, SearchSourceV1, Source};
 use fuyu_plugin::api::Caller;
@@ -19,7 +21,7 @@ use fuyu_system_image::image::ImageV1;
 use serde::{Deserialize, Serialize};
 
 use crate::book::{Key, Shared, lock};
-use crate::note::{Note, TEMPLATE_CHARS, image_paths};
+use crate::note::{Note, TEMPLATE_CHARS, image_paths, without_images};
 use crate::search::{Names, Sent};
 use crate::serve::Server;
 use crate::store::Loaded;
@@ -61,6 +63,12 @@ pub struct Notes {
     #[serde(skip)]
     writing: bool,
     #[serde(skip)]
+    pub titling: Option<String>,
+    #[serde(skip)]
+    pub title_problem: Option<(String, &'static str)>,
+    #[serde(skip)]
+    pub titled: u32,
+    #[serde(skip)]
     picking: Option<Run>,
     #[serde(skip)]
     listed: Option<Sent>,
@@ -85,6 +93,9 @@ pub enum Act {
     Title { id: String, daily: Option<String> },
     Body { id: String, daily: Option<String>, seen: usize },
     RemovePicture { id: String, path: String },
+    Suggest(String),
+    #[serde(skip)]
+    Titled(String, Result<String, Failure>),
     #[serde(skip)]
     Loaded(Result<Loaded, Failure>),
     #[serde(skip)]
@@ -271,7 +282,37 @@ impl Notes {
         cx.send(async move { service.ran(Caller::default(), ran).await.map(drop) });
     }
 
+    fn suggest(&mut self, id: String, cx: &mut Cx<Act>) {
+        if self.titling.is_some() {
+            return;
+        }
+        let body = lock(&self.book).find(&id).map(|note| without_images(&note.content)).unwrap_or_default();
+        if body.is_empty() {
+            return;
+        }
+        self.titling = Some(id.clone());
+        self.title_problem = None;
+        cx.run(title::suggest(cx.service::<AiV1>(), body), move |result| Act::Titled(id, result));
+    }
+
+    fn suggested(&mut self, id: String, result: Result<String, Failure>, cx: &mut Cx<Act>) {
+        self.titling = None;
+        match result {
+            Ok(title) => {
+                let at = now(cx);
+                let mut book = lock(&self.book);
+                if !title.is_empty() && book.find(&id).is_some() {
+                    book.edit_title(&id, None, &title, at);
+                    self.titled += 1;
+                }
+            }
+            Err(failure) => self.title_problem = Some((id, title::problem(&failure))),
+        }
+        self.settle(cx);
+    }
+
     fn leave(&mut self, cx: &Cx<Act>) {
+        self.title_problem = None;
         if let Some(open) = self.open.take() {
             let mut book = lock(&self.book);
             let existed = book.find(&open.id).is_some();
@@ -383,6 +424,7 @@ impl Notes {
                     None => lock(&self.book).edit_body(&id, daily.as_deref(), seen, &value, at),
                 }
             }
+            Act::Suggest(id) => self.suggest(id, cx),
             Act::RemovePicture { id, path } => {
                 lock(&self.book).remove_picture(&id, &path, at);
                 self.trash(&[path], cx);
@@ -450,6 +492,7 @@ impl Plugin for Notes {
                 self.arm(cx);
                 self.settle(cx);
             }
+            Act::Titled(id, result) => self.suggested(id, result, cx),
             Act::Wanted => {
                 self.listed = None;
                 self.list(cx);

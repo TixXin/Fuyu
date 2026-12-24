@@ -145,7 +145,7 @@ fn spaced(rest: &str) -> Option<&str> {
     rest.starts_with(char::is_whitespace).then(|| rest.trim())
 }
 
-fn without_marker(line: &str) -> &str {
+pub fn without_marker(line: &str) -> &str {
         let hashes = line.len() - line.trim_start_matches('#').len();
     if (1..=6).contains(&hashes)
         && let Some(rest) = spaced(&line[hashes..])

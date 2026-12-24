@@ -1,6 +1,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use fuyu_contracts_ai::ai::AiV1;
+use fuyu_contracts_ai::fake::FakeAi;
 use fuyu_contracts_planner::notes::NotesV1;
 use fuyu_contracts_search::source::{Asked, FakeSources, Look, Run, SearchSourceV1};
 use fuyu_plugin::api::{BoxFuture, Caller, Contract, Failure, Inbound, Out, raw};
@@ -62,6 +64,7 @@ struct World {
     fs: Arc<FakeFs>,
     image: Arc<FakeImage>,
     search: Arc<FakeSources>,
+    ai: Arc<FakeAi>,
 }
 
 impl World {
@@ -73,6 +76,7 @@ impl World {
             .serve::<FsV1>(self.fs.clone())
             .serve::<ImageV1>(self.image.clone())
             .serve::<SearchSourceV1>(self.search.clone())
+            .serve::<AiV1>(self.ai.clone())
     }
 
     fn start(&self) -> Fake<Notes> {
@@ -159,7 +163,7 @@ fn a_new_note_left_blank_is_not_kept_and_a_title_is_tidied() {
     assert!(contents(&fake).is_empty());
     fake.click(&page(), "新建笔记");
     let id = fake.plugin().open.as_ref().unwrap().id.clone();
-    fake.type_into(&page(), &format!("title-{id}"), "  周末   计划 ");
+    fake.type_into(&page(), &format!("title-{id}-0"), "  周末   计划 ");
     fake.hide(&page());
     assert!(fake.plugin().open.is_some(), "a note with a title stays open");
     fake.show(&page());
@@ -375,4 +379,20 @@ fn picking_a_result_opens_that_note() {
     assert_eq!(world.search.ran().last().map(|ran| (ran.run, ran.page.as_str())), Some((7, "main")));
     fake.emit(SearchSourceV1::run(), &Run { run: 8, item: "no-such-note".to_owned(), ..run });
     assert_eq!(world.search.ran().last().and_then(|ran| ran.problem.clone()).as_deref(), Some("这篇笔记已经删了"));
+}
+
+#[test]
+fn a_title_can_be_asked_for_once_there_is_text() {
+    let world = World::default();
+    let mut fake = world.start();
+    fake.click(&page(), "新建笔记");
+    type_body(&mut fake, "![图](<images/a.png>)");
+    assert!(!fake.texts(&page()).iter().any(|text| text.contains("生成标题")));
+    type_body(&mut fake, "周末去公园野餐");
+    fake.click(&page(), "用 AI 生成标题");
+    assert!(fake.texts(&page()).iter().any(|text| text.starts_with("请先在")));
+    world.ai.answer(&["「# 写作风格与 ", "AI 交互。」\n多余解释"]);
+    fake.click(&page(), "用 AI 生成标题");
+    assert_eq!(lock(&fake.plugin().book).notes[0].title.as_deref(), Some("写作风格与 AI 交互"));
+    assert_eq!(world.ai.asked().last().map(|ask| ask.messages[0].text.as_str()), Some("周末去公园野餐"));
 }

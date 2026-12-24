@@ -5,7 +5,7 @@ use fuyu_plugin::view::{
 };
 
 use crate::book::{Book, MAX_CHARS, lock};
-use crate::note::{Note, image_paths, sort, summary};
+use crate::note::{Note, image_paths, sort, summary, without_images};
 use crate::{Act, Notes, Open, Trouble};
 
 pub const LIST: &str = "notes";
@@ -71,7 +71,26 @@ fn table(env: &Env, book: &Book) -> List {
     table
 }
 
-fn editor(env: &Env, book: &Book, open: &Open, now: i64) -> Vec<Node> {
+fn title_box(env: &Env, notes: &Notes, open: &Open, note: Option<&Note>, daily: Option<&str>) -> Vec<Node> {
+    let mut field = input(format!("title-{}-{}", open.id, notes.titled), env.t("editor.title"))
+        .value(note.and_then(|note| note.title.clone()).unwrap_or_default())
+        .placeholder(env.t("editor.title"))
+        .on(Act::Title { id: open.id.clone(), daily: daily.map(str::to_owned) });
+    if note.is_some_and(|note| !without_images(&note.content).is_empty()) {
+        let busy = notes.titling.as_ref() == Some(&open.id);
+        let name = env.t(if busy { "editor.aiBusy" } else { "editor.aiTitle" });
+        field = field.after(Button::icon_only("sparkles", name).busy(busy).on(Act::Suggest(open.id.clone())));
+    }
+    let mut parts: Vec<Node> = vec![field.into()];
+    if let Some((id, problem)) = &notes.title_problem
+        && *id == open.id
+    {
+        parts.push(text(env.t(problem)).dim().into());
+    }
+    parts
+}
+
+fn editor(env: &Env, notes: &Notes, book: &Book, open: &Open, now: i64) -> Vec<Node> {
     let note = book.find(&open.id);
     let daily = note.map_or(open.daily.as_deref(), |note| note.daily_date.as_deref());
     let content = match (note, daily) {
@@ -79,7 +98,6 @@ fn editor(env: &Env, book: &Book, open: &Open, now: i64) -> Vec<Node> {
         (None, Some(date)) => book.starter_text(date).to_owned(),
         (None, None) => String::new(),
     };
-    let title = note.and_then(|note| note.title.clone()).unwrap_or_default();
     let header = match daily {
         Some(date) if date == book.today(now) => format!("{} · {date}", env.t("page.dayToday")),
         Some(date) => date.to_owned(),
@@ -101,13 +119,7 @@ fn editor(env: &Env, book: &Book, open: &Open, now: i64) -> Vec<Node> {
         parts.push(text(start).into());
         return parts;
     }
-    parts.push(
-        input(format!("title-{}", open.id), env.t("editor.title"))
-            .value(title)
-            .placeholder(env.t("editor.title"))
-            .on(Act::Title { id: open.id.clone(), daily: daily.map(str::to_owned) })
-            .into(),
-    );
+    parts.extend(title_box(env, notes, open, note, daily));
     let seen = book.revision(&open.id);
     let hint = if daily.is_some() { "editor.placeholder" } else { "editor.plainPlaceholder" };
     parts.push(
@@ -144,7 +156,7 @@ pub fn page(notes: &Notes, env: &Env) -> Node {
         parts.push(text(env.t("page.unsaved")).dim().into());
     }
     match &notes.open {
-        Some(open) => parts.extend(editor(env, &book, open, now)),
+        Some(open) => parts.extend(editor(env, notes, &book, open, now)),
         None => {
             let today = button(env.t("page.today")).icon("calendar-days").primary().on(Act::Today);
             let new = button(env.t("page.new")).icon("plus").on(Act::New);

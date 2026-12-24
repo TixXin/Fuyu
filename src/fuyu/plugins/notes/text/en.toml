@@ -16,6 +16,10 @@ unsaved = "The last change is not saved yet. Trying again in a minute"
 setAside = "The notes file was damaged. It is kept as {file}, and a new one was started"
 
 [editor]
+aiTitle = "Generate title with AI"
+aiBusy = "Generating title…"
+aiUnavailable = "Configure a service or local model in Settings → AI services first"
+aiFailed = "No title came back. Try again later"
 back = "Back to notes"
 pin = "Pin note"
 unpin = "Unpin note"
