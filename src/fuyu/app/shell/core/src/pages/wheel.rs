@@ -52,6 +52,12 @@ impl Scroll {
         }
     }
 
+    pub fn is_down_or_up(self) -> bool {
+        match self {
+            Self::Pixels { x, y } | Self::Lines { x, y } => y.abs() > x.abs(),
+        }
+    }
+
     fn is_notch(self, scale: f64) -> bool {
         let size = self.pixels().abs();
         if size < THRESHOLD_PX {

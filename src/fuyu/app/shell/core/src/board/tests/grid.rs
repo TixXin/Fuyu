@@ -53,11 +53,33 @@ fn cells_stay_between_the_smallest_and_the_largest_when_another_column_or_row_wo
 }
 
 #[test]
-fn a_room_too_low_for_a_two_row_widget_shrinks_it_rather_than_cutting_it() {
-    let grid = planned(&many(&["l", "s"]), Room::new(760.0, 160.0)).grid;
-    assert_eq!(grid.rows, 2);
-    assert!(grid.scale < SMALLEST);
-    assert!((grid.scale - 160.0 / (length(2) + 2.0)).abs() < 1e-9);
+fn a_room_too_low_for_a_two_row_widget_keeps_it_readable_across_the_whole_width() {
+    for width in [
+        440.0, 520.0, 680.0, 760.0, 920.0, 1160.0, 1560.0, 3000.0, 7640.0,
+    ] {
+        let room = Room::new(width, 160.0);
+        let grid = planned(&many(&["s", "s", "l", "s", "s"]), room).grid;
+        assert_eq!(grid.rows, 2);
+        assert!(
+            (SMALLEST..=LARGEST).contains(&grid.scale),
+            "{width} {grid:?}"
+        );
+        assert!(
+            (grid.width() * grid.scale - width).abs() < 1e-6,
+            "{width} {grid:?}"
+        );
+        assert!(grid.overflows(room), "{width} {grid:?}");
+    }
+    assert!(!planned(&many(&["l"]), USUAL).grid.overflows(USUAL));
+}
+
+#[test]
+fn a_very_wide_room_gets_enough_columns_to_fill_it() {
+    for width in [2600.0, 4000.0, 7640.0] {
+        let grid = planned(&many(&["l"; 48]), Room::new(width, 242.0)).grid;
+        let left = width - grid.width() * grid.scale;
+        assert!(left < STEP * grid.scale, "{width} {grid:?}");
+    }
 }
 
 #[test]

@@ -2,11 +2,12 @@ use super::{
     layout::Layout,
     size::{GAP, STEP, length},
 };
+use crate::pages::size::MAX_WIDTH;
 
 pub const SMALLEST: f64 = 0.85;
 pub const LARGEST: f64 = 1.2;
 const ROOF: f64 = 2.0;
-const COLUMNS_MOST: usize = 16;
+const COLUMNS_MOST: usize = holding(MAX_WIDTH);
 const ROWS_MOST: usize = 39;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -20,6 +21,10 @@ pub struct Grid {
     pub columns: usize,
     pub rows: usize,
     pub scale: f64,
+}
+
+const fn holding(width: f64) -> usize {
+    ((width / SMALLEST + GAP) / STEP) as usize
 }
 
 fn tall(rows: usize) -> f64 {
@@ -82,12 +87,30 @@ impl Grid {
                 }
             }
         }
+        if room.scale(best.0, best.1) < SMALLEST {
+            best = (
+                holding(room.width).clamp(least_columns, COLUMNS_MOST.max(least_columns)),
+                least_rows,
+            );
+        }
         let made = Self {
             columns: best.0,
             rows: best.1,
             scale: 1.0,
         };
-        made.within(room)
+        let across = made.within(Room {
+            height: f64::INFINITY,
+            ..room
+        });
+        if across.overflows(room) && room.scale(best.0, best.1) < SMALLEST {
+            across
+        } else {
+            made.within(room)
+        }
+    }
+
+    pub fn overflows(&self, room: Room) -> bool {
+        tall(self.rows) * self.scale > room.height + 1.0
     }
 
     pub fn within(self, room: Room) -> Self {
