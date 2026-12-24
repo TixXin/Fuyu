@@ -488,6 +488,7 @@ name = "keep-awake"
 version = "0.1.0"
 dependencies = [
  "fuyu-contracts-agents",
+ "fuyu-contracts-plugins",
  "fuyu-plugin",
  "fuyu-system-base",
  "fuyu-system-machine",

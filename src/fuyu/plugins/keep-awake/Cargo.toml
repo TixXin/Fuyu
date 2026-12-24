@@ -14,6 +14,7 @@ workspace = true
 
 [dependencies]
 fuyu-contracts-agents.workspace = true
+fuyu-contracts-plugins.workspace = true
 fuyu-plugin.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-machine.workspace = true
@@ -30,7 +31,7 @@ icon = "assets/icon.svg"
 categories = ["system", "ai"]
 keywords = ["keep awake", "sleep", "caffeine", "防休眠", "防睡眠", "不睡", "息屏"]
 provides = ["keep-awake/v1"]
-uses = ["power/v1", "timer/v1", "agents/v1"]
+uses = ["power/v1", "timer/v1", "agents/v1", "commands/v1"]
 points = [
   { kind = "island.header/v2", id = "button", title = { zh = "防休眠", en = "Keep awake" }, pages = ["agents"] },
   { kind = "settings.page/v2", id = "timer", title = { zh = "手动限时防休眠", en = "Manual keep awake timer" } },

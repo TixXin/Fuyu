@@ -25,8 +25,9 @@ pub struct Service {
 }
 
 impl KeepAwake for Service {
-    fn phone(&self, _: Caller, phone: Phone) -> BoxFuture<'_, Result<(), Failure>> {
-        self.handle.post(Act::Phone(phone));
+    fn phone(&self, caller: Caller, phone: Phone) -> BoxFuture<'_, Result<(), Failure>> {
+        let from = caller.plugin().unwrap_or_default().to_owned();
+        self.handle.post(Act::Phone(from, phone));
         Box::pin(async { Ok(()) })
     }
 

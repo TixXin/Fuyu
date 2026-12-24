@@ -4,6 +4,7 @@ use std::sync::Arc;
 use fuyu_contracts_agents::agents::AgentsV1;
 use fuyu_contracts_agents::keep_awake::{PHONE_LEASE_MS, Phone};
 use fuyu_contracts_agents::{Session, Status};
+use fuyu_contracts_plugins::commands::{CommandsV1, FakeCommands, Plugin as Installed};
 use fuyu_plugin::api::{Inbound, UserAct};
 use fuyu_plugin::fake::{Fake, assert_texts};
 use fuyu_plugin::view::Action;
@@ -15,6 +16,7 @@ use serde_json::{Value, json};
 
 const CARGO: &str = include_str!("../Cargo.toml");
 const MINUTE: u64 = 60_000;
+const BRIDGE: &str = "@fuyu/mobile-bridge";
 
 fn new() -> Fake<KeepAwake> {
     Fake::new().manifest(CARGO).serve::<TimerV1>(Arc::new(FakeTimer::default()))
@@ -40,7 +42,7 @@ fn pick(fake: &mut Fake<KeepAwake>, preset: &str) {
 fn phone(fake: &mut Fake<KeepAwake>, connected: bool, keep_awake: bool) {
     let body = serde_json::value::to_raw_value(&Phone { connected, keep_awake }).unwrap();
     let (service, method) = ("keep-awake/v1".to_owned(), "phone".to_owned());
-    fake.send(Inbound::Call { id: 900_000, service, method, body, caller: vec!["@fuyu/mobile-bridge".to_owned()] });
+    fake.send(Inbound::Call { id: 900_000, service, method, body, caller: vec![BRIDGE.to_owned()] });
 }
 
 fn session(status: Status, updated_ms: u64) -> Session {
@@ -151,6 +153,50 @@ fn a_connected_phone_can_ask_alone_and_is_gone_when_it_stops_telling() {
     assert_eq!(grant(&mut fake, 1), 0);
 }
 
+fn bridge(commands: &FakeCommands, on: bool) {
+    commands.set_plugins(vec![Installed { id: BRIDGE.into(), on, ..Installed::default() }]);
+}
+
+#[test]
+fn a_phone_is_gone_with_the_plugin_that_told_of_it() {
+    let commands = Arc::new(FakeCommands::default());
+    bridge(&commands, true);
+    let mut fake = new().serve::<CommandsV1>(commands.clone()).start();
+    pick(&mut fake, "always");
+    phone(&mut fake, true, true);
+    answer(&mut fake, Status::Working);
+    fake.emit(CommandsV1::changed(), &());
+    answer(&mut fake, Status::Working);
+    assert_eq!(grant(&mut fake, 1), 3);
+    bridge(&commands, false);
+    fake.emit(CommandsV1::changed(), &());
+    answer(&mut fake, Status::Working);
+    assert_eq!(grant(&mut fake, 1), 1);
+    phone(&mut fake, true, true);
+    answer(&mut fake, Status::Working);
+    assert_eq!(grant(&mut fake, 1), 1);
+    bridge(&commands, true);
+    phone(&mut fake, true, true);
+    assert_eq!(grant(&mut fake, 1), 2);
+    commands.set_plugins(Vec::new());
+    fake.emit(CommandsV1::changed(), &());
+    no_agents(&mut fake);
+    assert_eq!(grant(&mut fake, 1), 1);
+}
+
+#[test]
+fn an_old_list_of_plugins_does_not_end_a_phone_told_of_later() {
+    let mut fake = new().start();
+    phone(&mut fake, true, true);
+    let old = fake.calls().iter().find(|call| call.method == "plugins").unwrap().id;
+    phone(&mut fake, true, true);
+    fake.reply(old, &Vec::<Installed>::new());
+    assert_eq!(grant(&mut fake, 1), 1);
+    let last = fake.calls().iter().find(|call| call.method == "plugins").unwrap().id;
+    fake.fail(last, "not-ready", "Fuyu is closing");
+    assert_eq!(grant(&mut fake, 1), 1);
+}
+
 #[test]
 fn the_battery_drops_only_the_agents_share() {
     let mut fake = always();
@@ -178,6 +224,20 @@ fn turning_the_agents_off_drops_their_share_and_late_news_cannot_bring_it_back()
     fake.emit(AgentsV1::sessions(), &vec![session(Status::Working, u64::MAX)]);
     no_agents(&mut fake);
     assert_eq!(grant(&mut fake, 1), 1);
+}
+
+#[test]
+fn switching_the_sessions_plugin_off_lets_the_computer_sleep_at_once() {
+    let mut fake = always();
+    answer(&mut fake, Status::Working);
+    answer(&mut fake, Status::Working);
+    pick(&mut fake, "always");
+    assert_eq!(grant(&mut fake, 1), 2);
+    fake.emit(CommandsV1::changed(), &());
+    assert_eq!(asked(&fake).len(), 1);
+    no_agents(&mut fake);
+    assert_eq!(grant(&mut fake, 1), 1);
+    assert_eq!(line(&mut fake), "手动防休眠中（持续）");
 }
 
 #[test]

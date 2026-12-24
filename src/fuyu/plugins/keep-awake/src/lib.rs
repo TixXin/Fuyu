@@ -7,6 +7,7 @@ use std::sync::Arc;
 use fuyu_contracts_agents::Session;
 use fuyu_contracts_agents::agents::AgentsV1;
 use fuyu_contracts_agents::keep_awake::{KeepAwakeV1, PHONE_LEASE_MS, Phone, Status};
+use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as Installed};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::{Banner, IconSource, Tone};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts, Watch};
@@ -41,6 +42,7 @@ pub struct KeepAwake {
     manual: Option<Manual>,
     phone: Phone,
     phone_until_ms: u64,
+    phone_from: String,
     agent: bool,
     battery: bool,
     #[serde(skip)]
@@ -51,6 +53,8 @@ pub struct KeepAwake {
     asking: bool,
     #[serde(skip)]
     again: bool,
+    #[serde(skip)]
+    phone_news: u64,
     #[serde(skip)]
     retry_ms: u64,
     #[serde(skip)]
@@ -75,7 +79,11 @@ pub enum Act {
     #[serde(skip)]
     Sessions(Result<Vec<Session>, Failure>),
     #[serde(skip)]
-    Phone(Phone),
+    Phone(String, Phone),
+    #[serde(skip)]
+    Changed,
+    #[serde(skip)]
+    Installed(u64, Result<Vec<Installed>, Failure>),
     #[serde(skip)]
     Due(Due),
 }
@@ -232,8 +240,10 @@ impl KeepAwake {
         }
     }
 
-    fn told_of_phone(&mut self, phone: Phone, cx: &mut Cx<Act>) {
+    fn told_of_phone(&mut self, from: String, phone: Phone, cx: &mut Cx<Act>) {
         self.phone = phone;
+        self.phone_from = from;
+        self.phone_news += 1;
         self.phone_until_ms = cx.now_ms() + PHONE_LEASE_MS;
         if phone.connected {
             ring_at(PHONE, self.phone_until_ms, cx);
@@ -242,6 +252,24 @@ impl KeepAwake {
         }
         self.follow_phone(cx);
         self.follow_agents(cx);
+        self.check_teller(cx);
+    }
+
+    fn check_teller(&self, cx: &mut Cx<Act>) {
+        if !self.phone.connected || self.phone_from.is_empty() {
+            return;
+        }
+        let news = self.phone_news;
+        let service = cx.service::<CommandsV1>();
+        cx.run(async move { service.plugins(Caller::default(), ()).await }, move |found| Act::Installed(news, found));
+    }
+
+    fn told_of_plugins(&mut self, news: u64, found: Result<Vec<Installed>, Failure>, cx: &mut Cx<Act>) {
+        let Ok(plugins) = found else { return };
+        let there = plugins.iter().any(|plugin| plugin.on && plugin.id == self.phone_from);
+        if news == self.phone_news && self.phone.connected && !there {
+            self.told_of_phone(String::new(), Phone::default(), cx);
+        }
     }
 
     fn agents_may(&self, env: &Env) -> bool {
@@ -330,6 +358,7 @@ impl Plugin for KeepAwake {
         cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(PowerV1::source(), (), Act::Source);
         cx.watch(AgentsV1::sessions(), (), |_| Act::Nudge);
+        cx.watch(CommandsV1::changed(), (), |()| Act::Changed);
         self.manual = self.manual.filter(|manual| !manual.over(cx.now_ms()));
         self.resumed = self.manual.is_some();
         if self.resumed {
@@ -340,6 +369,7 @@ impl Plugin for KeepAwake {
         }
         self.follow_phone(cx);
         self.follow_agents(cx);
+        self.check_teller(cx);
         self.settle(cx);
     }
 
@@ -388,7 +418,12 @@ impl Plugin for KeepAwake {
             }
             Act::Nudge => self.follow_agents(cx),
             Act::Sessions(sessions) => self.told_of_agents(sessions, cx),
-            Act::Phone(phone) => self.told_of_phone(phone, cx),
+            Act::Phone(from, phone) => self.told_of_phone(from, phone, cx),
+            Act::Changed => {
+                self.follow_agents(cx);
+                self.check_teller(cx);
+            }
+            Act::Installed(news, found) => self.told_of_plugins(news, found, cx),
             Act::Due(due) => {
                 if self.manual.is_some_and(|manual| manual.over(cx.now_ms())) {
                     self.end_manual(cx);
