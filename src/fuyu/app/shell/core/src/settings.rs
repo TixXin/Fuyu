@@ -1,0 +1,220 @@
+use std::collections::BTreeMap;
+
+use crate::{
+    bar::{
+        items::Placement,
+        room::{BAR_HEIGHT, MAX_STRIP_PERCENT, MIN_FIXED_WIDTH, MIN_STRIP_PERCENT, WidthMode},
+    },
+    motion::preset::MotionSettings,
+    open::{
+        collapse::{CollapseMode, Trigger},
+        session::HoverRules,
+    },
+    pages::{
+        layout::PageLayout,
+        shortcut::{DIGIT_MODIFIERS, NEXT, PREVIOUS},
+        size::{BASE_HEIGHT, PanelSize, clean},
+        start::StartPage,
+        wheel::WheelModifier,
+    },
+};
+
+pub const MIN_PANEL_HEIGHT: f64 = 320.0;
+pub const MAX_CORNER_RADIUS: f64 = 60.0;
+pub const MAX_OPEN_DELAY_MS: f64 = 1_000.0;
+pub const MAX_CLOSE_DELAY_MS: f64 = 2_000.0;
+pub const MAX_SWITCH_DELAY_MS: f64 = 1_000.0;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct IslandSettings {
+    pub trigger: Trigger,
+    pub open_delay_ms: f64,
+    pub close_delay_ms: f64,
+    pub collapse: CollapseMode,
+    pub collapse_by_page: BTreeMap<String, CollapseMode>,
+    pub panel: PanelSize,
+    pub page_sizes: BTreeMap<String, PanelSize>,
+    pub same_size_everywhere: bool,
+    pub corner_radius: f64,
+    pub bar_height: f64,
+    pub bar_mode: WidthMode,
+    pub bar_width_extra: f64,
+    pub bar_fixed_width: f64,
+    pub bar_strip_percent: f64,
+    pub bar_items: Vec<Placement>,
+    pub shows_more: bool,
+    pub motion: MotionSettings,
+    pub start: StartPage,
+    pub fixed_page: Option<String>,
+    pub layout: PageLayout,
+    pub hover_switch: bool,
+    pub hover_switch_delay_ms: f64,
+    pub wheel_switch: bool,
+    pub wheel_modifier: WheelModifier,
+    pub arrows: bool,
+    pub arrow_keys: bool,
+    pub swipe: bool,
+    pub digits: String,
+    pub next: String,
+    pub previous: String,
+}
+
+impl Default for IslandSettings {
+    fn default() -> Self {
+        Self {
+            trigger: Trigger::Hover,
+            open_delay_ms: 0.0,
+            close_delay_ms: 0.0,
+            collapse: CollapseMode::Leave,
+            collapse_by_page: BTreeMap::new(),
+            panel: PanelSize {
+                width: 800.0,
+                height: BASE_HEIGHT,
+            },
+            page_sizes: BTreeMap::new(),
+            same_size_everywhere: false,
+            corner_radius: 24.0,
+            bar_height: BAR_HEIGHT,
+            bar_mode: WidthMode::Auto,
+            bar_width_extra: 0.0,
+            bar_fixed_width: 480.0,
+            bar_strip_percent: 85.0,
+            bar_items: Vec::new(),
+            shows_more: true,
+            motion: MotionSettings::default(),
+            start: StartPage::Last,
+            fixed_page: None,
+            layout: PageLayout::default(),
+            hover_switch: false,
+            hover_switch_delay_ms: 0.0,
+            wheel_switch: false,
+            wheel_modifier: WheelModifier::Off,
+            arrows: true,
+            arrow_keys: true,
+            swipe: true,
+            digits: DIGIT_MODIFIERS.to_owned(),
+            next: NEXT.to_owned(),
+            previous: PREVIOUS.to_owned(),
+        }
+    }
+}
+
+fn within(value: f64, usual: f64, least: f64, most: f64) -> f64 {
+    if value.is_finite() {
+        value.clamp(least, most)
+    } else {
+        usual
+    }
+}
+
+impl IslandSettings {
+    pub fn cleaned(self) -> Self {
+        let usual = Self::default();
+        let panel = self.panel.clamped().unwrap_or(usual.panel);
+        Self {
+            open_delay_ms: within(
+                self.open_delay_ms,
+                usual.open_delay_ms,
+                0.0,
+                MAX_OPEN_DELAY_MS,
+            ),
+            close_delay_ms: within(
+                self.close_delay_ms,
+                usual.close_delay_ms,
+                0.0,
+                MAX_CLOSE_DELAY_MS,
+            ),
+            panel: PanelSize {
+                height: panel.height.max(MIN_PANEL_HEIGHT),
+                ..panel
+            },
+            page_sizes: clean(self.page_sizes),
+            corner_radius: within(
+                self.corner_radius,
+                usual.corner_radius,
+                0.0,
+                MAX_CORNER_RADIUS,
+            ),
+            bar_height: within(self.bar_height, usual.bar_height, 30.0, 44.0),
+            bar_width_extra: within(self.bar_width_extra, 0.0, -60.0, 7_340.0),
+            bar_fixed_width: within(
+                self.bar_fixed_width,
+                usual.bar_fixed_width,
+                MIN_FIXED_WIDTH,
+                7_680.0,
+            ),
+            bar_strip_percent: within(
+                self.bar_strip_percent,
+                usual.bar_strip_percent,
+                MIN_STRIP_PERCENT,
+                MAX_STRIP_PERCENT,
+            ),
+            layout: self.layout.cleaned(),
+            hover_switch_delay_ms: within(
+                self.hover_switch_delay_ms,
+                0.0,
+                0.0,
+                MAX_SWITCH_DELAY_MS,
+            ),
+            ..self
+        }
+    }
+
+    pub fn hover_rules(&self, on_button: bool, closes_on_leave: bool) -> HoverRules {
+        HoverRules {
+            trigger: self.trigger,
+            open_delay_ms: self.open_delay_ms,
+            close_delay_ms: self.close_delay_ms,
+            on_button,
+            closes_on_leave,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_install_opens_on_hover_with_the_documented_sizes() {
+        let settings = IslandSettings::default();
+        assert_eq!(settings.trigger, Trigger::Hover);
+        assert_eq!(settings.collapse, CollapseMode::Leave);
+        assert_eq!(
+            (settings.panel.width, settings.panel.height),
+            (800.0, 320.0)
+        );
+        assert_eq!((settings.corner_radius, settings.bar_height), (24.0, 38.0));
+        assert_eq!(settings.clone().cleaned(), settings);
+    }
+
+    #[test]
+    fn values_out_of_range_are_brought_back() {
+        let settings = IslandSettings {
+            open_delay_ms: -5.0,
+            close_delay_ms: f64::NAN,
+            corner_radius: 900.0,
+            bar_height: 4.0,
+            bar_strip_percent: 10.0,
+            panel: PanelSize {
+                width: 100.0,
+                height: 100.0,
+            },
+            ..IslandSettings::default()
+        }
+        .cleaned();
+        assert_eq!(
+            (settings.open_delay_ms, settings.close_delay_ms),
+            (0.0, 0.0)
+        );
+        assert_eq!(settings.corner_radius, MAX_CORNER_RADIUS);
+        assert_eq!(
+            (settings.bar_height, settings.bar_strip_percent),
+            (30.0, 50.0)
+        );
+        assert_eq!(
+            (settings.panel.width, settings.panel.height),
+            (480.0, 320.0)
+        );
+    }
+}
