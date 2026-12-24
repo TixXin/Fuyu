@@ -130,6 +130,9 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std"] 
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std"] }
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
+rqrr = { version = "0.11", default-features = false }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std"] }
+objc2-vision = { version = "0.3", default-features = false, features = ["std"] }
 
 [patch.crates-io]
 gpui = { git = "https://github.com/zed-industries/gpui", rev = "b2d677057d67ae3c649e94a4115e660d85068bf9" }

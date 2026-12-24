@@ -1,0 +1,299 @@
+mod canvas;
+mod effects;
+mod encode;
+mod icon;
+mod scroll;
+mod service;
+mod stitch;
+
+use std::{
+    collections::HashMap,
+    io::Write,
+    sync::{Arc, Mutex, PoisonError},
+};
+
+use app_system_base::{
+    Error, Result,
+    path::to_slash,
+    place::{self},
+    replace,
+    trace::Touch,
+};
+use fuyu_system_image::{
+    Bytes, Source,
+    image::{
+        Format, IconOf, Info, MAX_ICON_SIDE, MAX_INLINE, MAX_STEPS, MAX_THUMBNAIL_SIDE, Made,
+        Output, Probe, Run, Step, Thumbnail,
+    },
+};
+use image::{RgbaImage, imageops};
+
+use crate::load::{self, Loader, Stamp};
+
+pub use service::ImageService;
+
+pub(crate) use canvas::{crop, within};
+
+const CACHED: usize = 256;
+const CACHED_BYTES: usize = 16 * 1024 * 1024;
+const APPS: &str = "shell:";
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Key {
+    name: String,
+    stamp: Option<(u64, std::time::SystemTime)>,
+    side: u32,
+    icon: bool,
+}
+
+#[derive(Clone)]
+struct Small {
+    width: u32,
+    height: u32,
+    png: Arc<Vec<u8>>,
+}
+
+#[derive(Default)]
+struct Cache {
+    held: HashMap<Key, Small>,
+    bytes: usize,
+}
+
+impl Cache {
+    fn keep(&mut self, key: Key, small: Small) {
+        if small.png.len() > CACHED_BYTES {
+            return;
+        }
+        if self.held.len() >= CACHED || self.bytes + small.png.len() > CACHED_BYTES {
+            self.held.clear();
+            self.bytes = 0;
+        }
+        self.bytes += small.png.len();
+        if let Some(before) = self.held.insert(key, small) {
+            self.bytes -= before.png.len();
+        }
+    }
+}
+
+pub struct Pictures {
+    loader: Loader,
+    cache: Mutex<Cache>,
+}
+
+impl Pictures {
+    pub fn new(loader: Loader) -> Self {
+        Self {
+            loader,
+            cache: Mutex::default(),
+        }
+    }
+
+    pub fn info(&self, owner: &str, request: Probe) -> Result<Info> {
+        let ((width, height, format), size) = match &request.source {
+            Source::Path(path) => {
+                let file = self.loader.file(owner, path)?;
+                (load::probe_file(&file)?, file.size)
+            }
+            source => {
+                let bytes = self.loader.bytes(owner, source)?;
+                let size = bytes.len() as u64;
+                (load::probe_bytes(bytes)?, size)
+            }
+        };
+        Ok(Info {
+            width,
+            height,
+            format,
+            size,
+        })
+    }
+
+    pub fn run(&self, owner: &str, request: Run) -> Result<Made> {
+        if request.steps.len() > MAX_STEPS {
+            return Err(Error::invalid(format!("at most {MAX_STEPS} steps at once")));
+        }
+        let format = encode::chosen(request.format, &request.output)?;
+        let mut picture = self.loader.picture(owner, &request.source)?;
+        for step in &request.steps {
+            picture = self.apply(owner, picture, step)?;
+        }
+        let (width, height) = picture.dimensions();
+        let data = encode::encode(&picture, format, request.quality)?;
+        drop(picture);
+        self.store(owner, (width, height), format, data, &request.output)
+    }
+
+    fn apply(&self, owner: &str, mut picture: RgbaImage, step: &Step) -> Result<RgbaImage> {
+        Ok(match step {
+            Step::Crop(rect) => canvas::crop(&picture, *rect)?,
+            Step::Resize(wanted) => canvas::resize(picture, *wanted)?,
+            Step::Rotate(turn) => canvas::turn(&picture, *turn),
+            Step::Flip(axis) => canvas::flip(&picture, *axis),
+            Step::Mosaic(wanted) => {
+                effects::mosaic(&mut picture, *wanted)?;
+                picture
+            }
+            Step::Blur(wanted) => {
+                effects::blur(&mut picture, *wanted)?;
+                picture
+            }
+            Step::Round(radius) => {
+                effects::round(&mut picture, *radius);
+                picture
+            }
+            Step::Padding(padding) => canvas::pad(picture, *padding)?,
+            Step::Shadow(layers) => {
+                effects::shadow(&mut picture, layers)?;
+                picture
+            }
+            Step::Background(fill) => canvas::background(picture, *fill),
+            Step::Stitch(wanted) => stitch::stitch(picture, wanted, &mut |source| {
+                self.loader.picture(owner, source)
+            })?,
+        })
+    }
+
+    pub fn thumbnail(&self, owner: &str, request: Thumbnail) -> Result<Made> {
+        let side = request.side;
+        if side == 0 || side > MAX_THUMBNAIL_SIDE {
+            return Err(Error::invalid(format!(
+                "a thumbnail is 1 to {MAX_THUMBNAIL_SIDE} pixels"
+            )));
+        }
+        let small = match &request.source {
+            Source::Path(path) => {
+                let file = self.loader.file(owner, path)?;
+                let key = key_of(&file, side, false);
+                self.cached(key, || {
+                    let bytes = Arc::new(load::read(&file)?);
+                    shrink(&load::decode(&bytes)?, side)
+                })?
+            }
+            source => shrink(&self.loader.picture(owner, source)?, side)?,
+        };
+        self.hand_over(owner, small, &request.output)
+    }
+
+    pub fn icon_of(&self, owner: &str, request: IconOf) -> Result<Made> {
+        let side = request.side;
+        if side == 0 || side > MAX_ICON_SIDE {
+            return Err(Error::invalid(format!(
+                "an icon is 1 to {MAX_ICON_SIDE} pixels"
+            )));
+        }
+        let key = if request.path.starts_with(APPS) {
+            Key {
+                name: request.path,
+                stamp: None,
+                side,
+                icon: true,
+            }
+        } else {
+            let path = self
+                .loader
+                .places()
+                .follow(owner, &request.path, Touch::Read)?
+                .path;
+            let found = std::fs::metadata(&path).map_err(|error| place::failed(&path, &error))?;
+            Key {
+                name: path.to_string_lossy().into_owned(),
+                stamp: found.modified().ok().map(|modified| (found.len(), modified)),
+                side,
+                icon: true,
+            }
+        };
+        let name = key.name.clone();
+        let small = self.cached(key, || {
+            let picture = icon::of(&name, side)?;
+            let (width, height) = picture.dimensions();
+            Ok(Small {
+                width,
+                height,
+                png: Arc::new(encode::encode(&picture, Format::Png, None)?),
+            })
+        })?;
+        self.hand_over(owner, small, &request.output)
+    }
+
+    fn cached(&self, key: Key, make: impl FnOnce() -> Result<Small>) -> Result<Small> {
+        let lock = || self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(small) = lock().held.get(&key) {
+            return Ok(small.clone());
+        }
+        let small = make()?;
+        lock().keep(key, small.clone());
+        Ok(small)
+    }
+
+    fn hand_over(&self, owner: &str, small: Small, output: &Output) -> Result<Made> {
+        let data = Arc::unwrap_or_clone(small.png);
+        self.store(owner, (small.width, small.height), Format::Png, data, output)
+    }
+
+    fn store(
+        &self,
+        owner: &str,
+        (width, height): (u32, u32),
+        format: Format,
+        data: Vec<u8>,
+        output: &Output,
+    ) -> Result<Made> {
+        let mut made = Made {
+            width,
+            height,
+            format,
+            size: data.len() as u64,
+            ..Made::default()
+        };
+        match output {
+            Output::Blob => made.blob = Some(self.loader.blobs().put(owner, data)?),
+            Output::File(written) => {
+                let place = self.loader.places().reach(owner, written, Touch::Write)?;
+                replace::refuse_link(&place.path)?;
+                replace::whole(&place.path, !place.outside, |file| file.write_all(&data))
+                    .map_err(|error| place::failed(&place.path, &error))?;
+                made.path = Some(to_slash(&place.path));
+            }
+            Output::Inline => {
+                if made.size > MAX_INLINE {
+                    return Err(Error::invalid(format!(
+                        "{} bytes are too many to hand over; ask for a blob or a file",
+                        made.size
+                    )));
+                }
+                made.bytes = Some(Bytes(data));
+            }
+        }
+        Ok(made)
+    }
+}
+
+fn key_of(file: &Stamp, side: u32, icon: bool) -> Key {
+    Key {
+        name: file.path.to_string_lossy().into_owned(),
+        stamp: file.modified.map(|modified| (file.size, modified)),
+        side,
+        icon,
+    }
+}
+
+fn shrink(picture: &RgbaImage, side: u32) -> Result<Small> {
+    let (width, height) = picture.dimensions();
+    let scale = (f64::from(side) / f64::from(width.max(height))).min(1.0);
+    let scaled = |length: u32| ((f64::from(length) * scale).round() as u32).max(1);
+    let (width, height) = (scaled(width), scaled(height));
+    let png = if (width, height) == picture.dimensions() {
+        encode::encode(picture, Format::Png, None)?
+    } else {
+        let small = imageops::thumbnail(picture, width, height);
+        encode::encode(&small, Format::Png, None)?
+    };
+    Ok(Small {
+        width,
+        height,
+        png: Arc::new(png),
+    })
+}
+
+#[cfg(test)]
+mod tests;
