@@ -13,7 +13,11 @@ use gpui::{
     prelude::FluentBuilder,
 };
 
-use crate::{Entry, Store, Word, spec};
+use crate::{
+    Entry, Store, Word,
+    permit::{self, Press},
+    spec,
+};
 
 pub const PAGE: &str = "plugin-settings";
 const HEIGHT: f64 = 412.0;
@@ -104,8 +108,9 @@ impl SettingsPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let FormEvent::Change { key, value } = event else {
-            return;
+        let (key, value) = match event {
+            FormEvent::Change { key, value } => (key, value),
+            FormEvent::Press(key) => return self.press(key, window, cx),
         };
         let Some((plugin, name)) = spec::parts(key) else {
             return;
@@ -142,6 +147,48 @@ impl SettingsPage {
             }
         });
     }
+
+    fn press(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(press) = permit::pressed(key) else {
+            return;
+        };
+        let (plugin, more, less) = match press {
+            Press::Allow(plugin) => {
+                let Some(entry) = self.entries.iter().find(|entry| entry.plugin == plugin) else {
+                    return;
+                };
+                let asks = entry.asks.clone();
+                (plugin, Some(asks), None)
+            }
+            Press::Forbid(plugin, less) => (plugin, None, Some(less)),
+        };
+        self.changes += 1;
+        self.problem = None;
+
+        let before = mem::replace(&mut self.queue, Task::ready(()));
+        let store = Arc::clone(&self.store);
+        self.queue = cx.spawn_in(window, async move |this, cx| {
+            before.await;
+            let done = cx
+                .background_spawn(async move {
+                    if let Some(more) = more {
+                        store.allow(&plugin, more).await?;
+                    }
+                    if let Some(less) = less {
+                        store.forbid(&plugin, less).await?;
+                    }
+                    Ok::<(), String>(())
+                })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                if let Err(why) = done {
+                    let said = Word::NotSaved.text(this.lang);
+                    this.problem = Some(format!("{said}: {why}").into());
+                }
+                this.reload(window, cx);
+            });
+        });
+    }
 }
 
 impl Render for SettingsPage {
@@ -151,11 +198,7 @@ impl Render for SettingsPage {
             self.lang = theme.lang;
             cx.defer_in(window, Self::rebuild);
         }
-        let empty = self.loaded
-            && !self
-                .entries
-                .iter()
-                .any(|entry| entry.settings.iter().any(spec::shown));
+        let empty = self.loaded && !self.entries.iter().any(spec::has_content);
         div()
             .id(PAGE)
             .role(Role::Group)

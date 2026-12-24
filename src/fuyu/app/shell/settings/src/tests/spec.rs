@@ -1,3 +1,4 @@
+use app_kernel::Allowed;
 use app_kit::{
     Lang,
     form::{Control, Value},
@@ -6,7 +7,11 @@ use fuyu_api::SettingKind;
 use serde_json::json;
 
 use super::{entry, sample, setting};
-use crate::{PAGE, Word, page_entry, spec};
+use crate::{
+    PAGE, Word, page_entry,
+    permit::{self, Kind, Press},
+    spec,
+};
 
 #[test]
 fn every_word_is_there_in_both_languages() {
@@ -88,4 +93,60 @@ fn a_setting_for_another_system_is_left_out() {
     other.systems = vec!["plan9".into()];
     let made = spec::form(&[entry("p", vec![other])], None, Lang::En);
     assert!(made.sections.is_empty());
+}
+
+#[test]
+fn a_plugin_that_asks_for_more_comes_up_even_without_settings() {
+    let mut entries = sample();
+    let mut quiet = entry("third", Vec::new());
+    quiet.asks = Allowed {
+        hosts: ["*".to_owned()].into(),
+        folders: ["~/My Notes".to_owned()].into(),
+        ..Allowed::default()
+    };
+    entries.push(quiet);
+    let made = spec::form(&entries, None, Lang::En);
+    assert_eq!(made.sections[0].title, "third");
+    assert!(!made.sections[0].hint.is_empty());
+    let titles: Vec<String> = made.sections[0]
+        .fields
+        .iter()
+        .map(|field| field.title.to_string())
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            "Reach any public website",
+            "Read and write the folder ~/My Notes",
+            "The new access above",
+        ]
+    );
+    assert_eq!(made.sections[0].fields[2].key, "allow third");
+}
+
+#[test]
+fn what_can_be_taken_back_is_named_one_by_one() {
+    let allowed = Allowed {
+        folders: ["~/My Notes".to_owned()].into(),
+        local_network: true,
+        ..Allowed::default()
+    };
+    let keys: Vec<String> = permit::given("p", &allowed, Lang::En)
+        .iter()
+        .map(|field| field.key.to_string())
+        .collect();
+    assert_eq!(keys, ["forbid p local ", "forbid p folder ~/My Notes"]);
+    let folder = Allowed {
+        folders: ["~/My Notes".to_owned()].into(),
+        ..Allowed::default()
+    };
+    assert_eq!(
+        permit::pressed(&keys[1]),
+        Some(Press::Forbid("p".into(), folder))
+    );
+    assert_eq!(permit::pressed("p sound"), None);
+    assert_eq!(
+        permit::what(Kind::Host, "a\u{202E}b\n", Lang::En),
+        "Reach a\u{FFFD}b\u{FFFD}"
+    );
 }

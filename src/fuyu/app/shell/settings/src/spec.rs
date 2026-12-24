@@ -7,7 +7,7 @@ use fuyu_api::{Setting, SettingKind, Words};
 use gpui::SharedString;
 use serde_json::{Number, Value as Json};
 
-use crate::{Entry, Word};
+use crate::{Entry, Word, permit};
 
 const SYSTEM: &str = if cfg!(windows) { "windows" } else { "macos" };
 const MOST_ITEMS: usize = 100;
@@ -15,7 +15,12 @@ const WHOLE_BELOW: f64 = 9_007_199_254_740_992.0;
 
 pub fn form(entries: &[Entry], first: Option<&str>, lang: Lang) -> FormSpec {
     let mut order: Vec<&Entry> = entries.iter().collect();
-    order.sort_by_key(|entry| Some(entry.plugin.as_str()) != first);
+    order.sort_by_key(|entry| {
+        (
+            Some(entry.plugin.as_str()) != first,
+            entry.asks.is_nothing(),
+        )
+    });
     FormSpec {
         name: Word::PluginSettings.shared(lang),
         sections: order
@@ -47,16 +52,28 @@ pub fn same(one: &Json, other: &Json) -> bool {
             .is_some_and(|(a, b)| a == b)
 }
 
+pub fn has_content(entry: &Entry) -> bool {
+    entry.settings.iter().any(shown) || !entry.asks.is_nothing() || !entry.allowed.is_nothing()
+}
+
 fn section(entry: &Entry, lang: Lang) -> Section {
-    Section {
-        title: say(&entry.title, lang),
-        hint: SharedString::default(),
-        fields: entry
+    let mut fields = permit::asked(&entry.plugin, &entry.asks, lang);
+    fields.extend(
+        entry
             .settings
             .iter()
             .filter(|setting| shown(setting))
-            .map(|setting| field(entry, setting, lang))
-            .collect(),
+            .map(|setting| field(entry, setting, lang)),
+    );
+    fields.extend(permit::given(&entry.plugin, &entry.allowed, lang));
+    Section {
+        title: say(&entry.title, lang),
+        hint: if entry.asks.is_nothing() {
+            SharedString::default()
+        } else {
+            Word::AsksMore.shared(lang)
+        },
+        fields,
     }
 }
 

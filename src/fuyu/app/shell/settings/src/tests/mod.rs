@@ -6,10 +6,11 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
+use app_kernel::Allowed;
 use fuyu_api::{Setting, SettingKind, Words};
 use serde_json::{Value, json};
 
-use crate::{Entry, Store};
+use crate::{Done, Entry, Store};
 
 pub fn words(zh: &str, en: &str) -> Words {
     Words {
@@ -43,6 +44,8 @@ pub fn entry(plugin: &str, settings: Vec<Setting>) -> Entry {
         title: words(&format!("中{plugin}"), plugin),
         settings,
         values,
+        allowed: Allowed::default(),
+        asks: Allowed::default(),
     }
 }
 
@@ -64,6 +67,7 @@ type Written = (String, String, Option<Value>);
 pub struct Fake {
     pub entries: Mutex<Vec<Entry>>,
     pub written: Mutex<Vec<Written>>,
+    pub granted: Mutex<Vec<(&'static str, String, Allowed)>>,
     pub refuses: Mutex<bool>,
 }
 
@@ -78,6 +82,26 @@ impl Store for Fake {
         }
         lock(&self.written).push((plugin.into(), key.into(), value));
         Ok(())
+    }
+
+    fn allow<'a>(&'a self, plugin: &'a str, more: Allowed) -> Done<'a> {
+        self.grant("allow", plugin, more)
+    }
+
+    fn forbid<'a>(&'a self, plugin: &'a str, less: Allowed) -> Done<'a> {
+        self.grant("forbid", plugin, less)
+    }
+}
+
+impl Fake {
+    fn grant(&self, what: &'static str, plugin: &str, how: Allowed) -> Done<'_> {
+        let done = if *lock(&self.refuses) {
+            Err("disk full".into())
+        } else {
+            lock(&self.granted).push((what, plugin.into(), how));
+            Ok(())
+        };
+        Box::pin(std::future::ready(done))
     }
 }
 
