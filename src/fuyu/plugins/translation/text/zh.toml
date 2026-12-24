@@ -17,6 +17,7 @@ copied = "已复制"
 retry = "重试"
 
 [setup]
+open = "去设置"
 title = "还没有配置{name}的密钥"
 where = "在「设置 → AI 服务」里填好密钥就能翻译"
 windows = "密钥保存在 Windows 凭据管理器里，只用来请求翻译。"
@@ -42,6 +43,7 @@ off = "AI 服务当前不可用"
 offForScreen = "AI 服务当前不可用，暂时无法翻译截图"
 slow = "等了太久还没有译文，请稍后再试"
 failed = "没翻成，请再试一次"
+noSettings = "打不开设置，请从托盘打开「设置 → AI 服务」"
 copyFailed = "无法复制译文。"
 
 [language]

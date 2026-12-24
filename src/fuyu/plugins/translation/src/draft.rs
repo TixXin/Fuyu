@@ -11,6 +11,7 @@ use crate::{Act, Answer, Running, Service, Translation, Trouble, surface};
 
 pub const SOURCE: &str = "source";
 const PAUSE_MS: u64 = 200;
+const KEPT_MS: u64 = 3_600_000;
 const MAX_FILLED: usize = 20_000;
 
 #[derive(Default)]
@@ -24,6 +25,7 @@ pub struct Draft {
     filling: u64,
     copying: u64,
     pause: Option<Running>,
+    kept: Option<Running>,
 }
 
 impl Draft {
@@ -44,6 +46,7 @@ pub(crate) fn halt(running: &mut Option<Running>) {
 
 impl Translation {
     pub(crate) fn opened(&mut self, cx: &mut Cx<Act>) {
+        halt(&mut self.draft.kept);
         Self::look_at_services(cx);
         if self.draft.is_empty() && self.peek.shown && self.peek.has_text() {
             return self.take(cx);
@@ -124,13 +127,37 @@ impl Translation {
 
     pub(crate) fn service_changed(&mut self, before: &Service, cx: &mut Cx<Act>) {
         if matches!(self.service, Service::Ready(_)) && *before != Service::Unknown {
-            if matches!(self.draft.trouble, Some(Trouble::NotSetUp | Trouble::Text("off"))) {
+            if matches!(self.draft.trouble, Some(Trouble::NotSetUp | Trouble::Refused(_) | Trouble::Text("off" | "noSettings"))) {
                 self.draft.trouble = None;
             }
             self.draft.halt();
             self.draft.translated = None;
         }
         self.wait_for_a_pause(cx);
+    }
+
+    pub(crate) fn keep_draft(&mut self, cx: &mut Cx<Act>) {
+        halt(&mut self.draft.kept);
+        if self.draft.is_empty() {
+            return;
+        }
+        let kept = Running::default();
+        let timer = cx.service::<TimerV1>();
+        let wait = kept.stop.until(async move { timer.wait(Caller::default(), Wait { millis: KEPT_MS }).await });
+        cx.run(wait, |_| Act::Kept);
+        self.draft.kept = Some(kept);
+    }
+
+    pub(crate) fn settings_stayed_shut(&mut self, failure: &Failure) {
+        eprintln!("the settings did not open: {}", failure.code);
+        halt(&mut self.draft.kept);
+        self.draft.trouble = Some(Trouble::Text("noSettings"));
+    }
+
+    pub(crate) fn retry(&mut self, cx: &mut Cx<Act>) {
+        self.service = Service::Unknown;
+        Self::look_at_services(cx);
+        self.translate(cx);
     }
 
     pub(crate) fn wait_for_a_pause(&mut self, cx: &mut Cx<Act>) {

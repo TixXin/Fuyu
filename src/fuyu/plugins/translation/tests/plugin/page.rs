@@ -148,6 +148,73 @@ fn without_a_key_it_says_where_to_add_one_and_sends_nothing() {
 }
 
 #[test]
+fn the_way_to_the_key_and_back_keeps_the_text() {
+    let desk = Desk::new();
+    desk.translator.set_engines(engines(false));
+    let mut fake = desk.start();
+    fake.show(&surface());
+    fake.click(&surface(), "去设置");
+    assert_eq!(desk.island.settings_asked(), ["@fuyu/ai-services"]);
+    assert!(desk.timer.waits().is_empty(), "nothing to keep");
+
+    fake.submit(&surface(), "source", "hi");
+    fake.click(&surface(), "去设置");
+    assert_eq!(desk.timer.waits(), [3_600_000]);
+    fake.hide(&surface());
+    desk.translator.set_engines(engines(true));
+    fake.click(&surface(), "重试");
+    assert!(has(&mut fake, "[auto]hi"), "even when nobody told that the key is there");
+    assert!(!has(&mut fake, "去设置"));
+
+    desk.translator.fail(Failure::new(codes::KEY_REJECTED, "DeepSeek 没有接受 API 密钥"));
+    fake.click(&surface(), "翻译");
+    assert!(has(&mut fake, "DeepSeek 没有接受 API 密钥") && has(&mut fake, "去设置"));
+    fake.show(&surface());
+    assert!(has(&mut fake, "hi"));
+    fake.click(&surface(), "重试");
+    assert!(has(&mut fake, "[auto]hi"));
+}
+
+#[test]
+fn retrying_without_a_key_says_so_again() {
+    let desk = Desk::new();
+    desk.translator.set_engines(engines(false));
+    let mut fake = desk.start();
+    fake.submit(&surface(), "source", "hi");
+    desk.translator.fail(Failure::new(codes::NO_KEY, "no key"));
+    fake.click(&surface(), "重试");
+    assert!(has(&mut fake, "还没有配置深度求索的密钥") && has(&mut fake, "重试") && has(&mut fake, "hi"));
+}
+
+#[test]
+fn the_text_is_kept_while_the_settings_are_open_and_let_go_on_return() {
+    let desk = Desk::new();
+    desk.translator.set_engines(engines(false));
+    let mut fake = Fake::<Translation>::new()
+        .serve::<TranslatorV1>(desk.translator.clone())
+        .serve::<fuyu_contracts_island::IslandV1>(desk.island.clone())
+        .start();
+    fake.submit(&surface(), "source", "hi");
+    fake.click(&surface(), "去设置");
+    assert_eq!(fake.calls().iter().map(|call| call.method.as_str()).collect::<Vec<_>>(), ["wait"]);
+    fake.show(&surface());
+    assert!(fake.calls().is_empty() && has(&mut fake, "hi"));
+}
+
+#[test]
+fn settings_that_stay_shut_are_mentioned() {
+    let desk = Desk::new();
+    desk.translator.set_engines(engines(false));
+    let mut fake = Fake::<Translation>::new().serve::<TranslatorV1>(desk.translator.clone()).start();
+    fake.submit(&surface(), "source", "hi");
+    fake.click(&surface(), "去设置");
+    let opening = fake.calls().iter().find(|call| call.method == "settings").map(|call| call.id).unwrap_or_default();
+    fake.fail(opening, "not-found", "off");
+    assert!(has(&mut fake, "打不开设置，请从托盘打开「设置 → AI 服务」"));
+    assert!(fake.calls().is_empty() && has(&mut fake, "hi"));
+}
+
+#[test]
 fn it_translates_after_a_pause_only_when_asked_to() {
     let desk = Desk::new();
     let mut fake = desk.fake().setting("autoTranslate", true).start();

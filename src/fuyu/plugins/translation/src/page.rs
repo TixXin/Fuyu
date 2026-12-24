@@ -11,6 +11,10 @@ fn languages(env: &Env, auto: &str, chosen: &str, name: &str, act: &Act) -> Sele
     select(env.t(name), std::iter::once(first).chain(all)).value(chosen).on(act)
 }
 
+fn to_settings(env: &Env) -> Button {
+    button(env.t("setup.open")).icon("settings").primary().on(Act::Settings)
+}
+
 impl Translation {
     fn bar(&self, env: &Env) -> Node {
         let (source, target) = languages_of(&self.direction).unwrap_or((AUTO, AUTO));
@@ -67,14 +71,22 @@ impl Translation {
             parts.push(row([button(env.t(label)).icon(icon).ghost().on(Act::Copy)]).into());
         }
         match &draft.trouble {
-            Some(Trouble::NotSetUp) => parts.extend(self.how_to_set_up(env)),
             Some(trouble) => {
-                parts.push(text(trouble.say(env)).tone(Tone::Danger).into());
+                if *trouble == Trouble::NotSetUp {
+                    parts.extend(self.how_to_set_up(env));
+                } else {
+                    parts.push(text(trouble.say(env)).tone(Tone::Danger).into());
+                }
+                let settings = trouble.needs_the_settings().then(|| to_settings(env));
+                let retry = trouble.may_pass().then(|| button(env.t("page.retry")).icon("rotate-cw").on(Act::Retry));
                 if trouble.may_pass() {
-                    parts.push(row([button(env.t("page.retry")).icon("rotate-cw").on(Act::Translate)]).into());
+                    parts.push(row(settings.into_iter().chain(retry)).gap(Size::S).into());
                 }
             }
-            None if parts.is_empty() && self.not_set_up() => parts.extend(self.how_to_set_up(env)),
+            None if parts.is_empty() && self.not_set_up() => {
+                parts.extend(self.how_to_set_up(env));
+                parts.push(row([to_settings(env)]).into());
+            }
             None if parts.is_empty() => parts.push(text(env.t("page.empty")).dim().into()),
             None => {}
         }

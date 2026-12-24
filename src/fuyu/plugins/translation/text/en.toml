@@ -17,6 +17,7 @@ copied = "Copied"
 retry = "Retry"
 
 [setup]
+open = "Open settings"
 title = "No key for {name} yet"
 where = "Add the key in Settings → AI services to translate"
 windows = "The key is kept in Windows Credential Manager and only used for translation requests."
@@ -42,6 +43,7 @@ off = "AI services is unavailable right now"
 offForScreen = "AI services is unavailable, so screenshots can't be translated right now"
 slow = "No translation after a long wait. Try again later"
 failed = "The translation failed. Try again"
+noSettings = "The settings did not open. Open Settings → AI services from the tray"
 copyFailed = "Could not copy the translation."
 
 [language]

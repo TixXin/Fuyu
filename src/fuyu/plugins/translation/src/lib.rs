@@ -14,7 +14,7 @@ use fuyu_contracts_ai::codes;
 use fuyu_contracts_ai::direction::{AUTO, normalize, swapped, with_source, with_target};
 use fuyu_contracts_ai::translation::{Show, TranslationV1};
 use fuyu_contracts_ai::translator::{Engine, Engines, Translate, Translated, TranslatorV1};
-use fuyu_contracts_island::{IslandV1, Open};
+use fuyu_contracts_island::{IslandV1, Open, Settings};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::column;
 use fuyu_plugin::{Closed, Cx, Env, Failure, Node, Plugin, Surface, Texts};
@@ -33,6 +33,7 @@ use crate::stop::Stop;
 
 pub const PAGE: &str = "main";
 pub const PEEK: &str = "peek";
+const SERVICES: &str = "@fuyu/ai-services";
 
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
@@ -77,6 +78,7 @@ enum Trouble {
     Text(&'static str),
     Said(String),
     NotSetUp,
+    Refused(String),
 }
 
 impl Trouble {
@@ -86,20 +88,25 @@ impl Trouble {
             codes::EMPTY => Self::Text("nothing"),
             codes::TOO_LONG => Self::Text("tooLong"),
             Failure::NOT_READY => Self::Text("off"),
+            code if codes::kind(code) == codes::Kind::Setup && !failure.message.is_empty() => Self::Refused(failure.message),
             code if (code.starts_with("translation.") || code.starts_with("net.")) && !failure.message.is_empty() => Self::Said(failure.message),
             Failure::TIMEOUT => Self::Text("slow"),
             _ => Self::Text("failed"),
         }
     }
 
+    fn needs_the_settings(&self) -> bool {
+        matches!(self, Self::NotSetUp | Self::Refused(_))
+    }
+
     fn may_pass(&self) -> bool {
-        matches!(self, Self::Said(_) | Self::Text("off" | "slow" | "failed"))
+        matches!(self, Self::Said(_) | Self::NotSetUp | Self::Refused(_) | Self::Text("off" | "slow" | "failed" | "noSettings"))
     }
 
     fn say(&self, env: &Env) -> String {
         match self {
             Self::Text(key) => env.t(&format!("say.{key}")).to_owned(),
-            Self::Said(message) => message.clone(),
+            Self::Said(message) | Self::Refused(message) => message.clone(),
             Self::NotSetUp => env.t("say.notSetUp").to_owned(),
         }
     }
@@ -125,6 +132,8 @@ pub enum Act {
     Copy,
     Clear,
     Take,
+    Settings,
+    Retry,
     #[serde(skip)]
     Filled(u64, bool, Found),
     #[serde(skip)]
@@ -147,6 +156,10 @@ pub enum Act {
     Picked(Picked),
     #[serde(skip)]
     Shown(Show),
+    #[serde(skip)]
+    SettingsOpened(Result<(), Failure>),
+    #[serde(skip)]
+    Kept,
 }
 
 pub fn surface() -> Surface {
@@ -195,6 +208,13 @@ impl Translation {
             let before = std::mem::replace(&mut self.service, service);
             self.service_changed(&before, cx);
         }
+    }
+
+    fn open_settings(&mut self, cx: &mut Cx<Act>) {
+        self.keep_draft(cx);
+        let island = cx.service::<IslandV1>();
+        let whose = Settings { plugin: SERVICES.to_owned() };
+        cx.run(async move { island.settings(Caller::default(), whose).await }, Act::SettingsOpened);
     }
 
     fn not_set_up(&self) -> bool {
@@ -265,6 +285,8 @@ impl Plugin for Translation {
                 let island = cx.service::<IslandV1>();
                 cx.send(async move { island.open(Caller::default(), Open { page: PAGE.to_owned() }).await });
             }
+            Act::Settings => self.open_settings(cx),
+            Act::Retry => self.retry(cx),
             Act::Filled(id, by_hand, found) => self.filled(id, by_hand, found, cx),
             Act::Answered(id, answer) => self.answered(id, answer),
             Act::Copied(id, result) => self.copied(id, &result),
@@ -276,6 +298,8 @@ impl Plugin for Translation {
             Act::Opened(opened) => self.covered(opened, cx),
             Act::Picked(picked) => self.picked(picked, cx),
             Act::Shown(show) => self.show_for_others(show, cx),
+            Act::SettingsOpened(Ok(())) | Act::Kept => {}
+            Act::SettingsOpened(Err(failure)) => self.settings_stayed_shut(&failure),
         }
     }
 }

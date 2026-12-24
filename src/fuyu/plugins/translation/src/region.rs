@@ -69,7 +69,7 @@ impl Translation {
                 }
             }
             What::Cancelled => self.region.session = self.region.session.filter(|current| *current != session),
-            What::Color { .. } | What::Hints { .. } => {
+            What::Color { .. } | What::Hints { .. } | What::Styled { .. } => {
                 if ours {
                     self.region.session = Some(session);
                 }
