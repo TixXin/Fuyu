@@ -43,6 +43,13 @@ pub struct Setup {
     pub letters: Option<Rc<dyn Letters>>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Framed {
+    pub picture: gpui::Size<Pixels>,
+    pub above: bool,
+    pub leftward: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Annotated {
     Changed,
@@ -80,6 +87,7 @@ pub struct ImageAnnotate {
     placed: Placed,
     writing: Option<Writing>,
     asking: Option<Task<()>>,
+    framed: Option<Framed>,
     _released: Subscription,
 }
 
@@ -120,6 +128,7 @@ impl ImageAnnotate {
             placed: Placed::default(),
             writing: None,
             asking: None,
+            framed: None,
             _released: released,
         }
     }
@@ -134,6 +143,11 @@ impl ImageAnnotate {
 
     pub fn dirty(&self) -> bool {
         self.editor.dirty()
+    }
+
+    pub fn show_at(&mut self, framed: Framed, cx: &mut Context<Self>) {
+        self.framed = Some(framed);
+        cx.notify();
     }
 
     pub fn add(&mut self, marks: Vec<Mark>, cx: &mut Context<Self>) {
@@ -379,12 +393,14 @@ impl ImageAnnotate {
         let over = self.layers.over.as_ref().map(|held| (held.2.span(), Arc::clone(&held.3)));
         let picked = self.editor.picked().map(|mark| (mark.bounds(), if self.editor.tool().is_none() { mark.handles() } else { Vec::new() }));
         let busy = self.editor.busy();
+        let framed = self.framed.is_some();
         let colors = theme.colors;
         canvas(
             move |bounds, window, cx| {
                 let pixel = window.scale_factor().max(0.1);
                 let (natural_wide, natural_tall) = (wide / pixel, tall / pixel);
-                let fit = (f32::from(bounds.size.width) / natural_wide).min(f32::from(bounds.size.height) / natural_tall).clamp(0.0, 1.0);
+                let filled = f32::from(bounds.size.width) / natural_wide;
+                let fit = if framed { filled } else { filled.min(f32::from(bounds.size.height) / natural_tall).clamp(0.0, 1.0) };
                 let shown = size(px(natural_wide * fit), px(natural_tall * fit));
                 let offset = point((bounds.size.width - shown.width) / 2.0, (bounds.size.height - shown.height) / 2.0);
                 let placed = Bounds::new(point(bounds.origin.x + offset.x, bounds.origin.y + offset.y), shown);
@@ -477,9 +493,10 @@ impl Render for ImageAnnotate {
             .role(Role::Image)
             .aria_label(words::picture(lang))
             .relative()
-            .flex_1()
-            .min_h(unit(80.0))
-            .w_full()
+            .map(|made| match self.framed {
+                Some(framed) => made.flex_none().w(framed.picture.width).h(framed.picture.height),
+                None => made.flex_1().min_h(unit(80.0)).w_full(),
+            })
             .overflow_hidden()
             .when(self.editor.tool().is_some(), |made| made.cursor_crosshair())
             .on_mouse_down(MouseButton::Left, cx.listener(Self::press))
@@ -492,8 +509,13 @@ impl Render for ImageAnnotate {
             .on_key_down(cx.listener(Self::key))
             .size_full()
             .flex()
-            .flex_col()
-            .items_center()
+            .map(|made| match self.framed {
+                Some(framed) => {
+                    let made = if framed.above { made.flex_col_reverse() } else { made.flex_col() };
+                    if framed.leftward { made.items_end() } else { made.items_start() }
+                }
+                None => made.flex_col().items_center(),
+            })
             .gap(theme.space(Size::S))
             .min_w_0()
             .child(surface)
