@@ -45,6 +45,9 @@ pub struct Command {
     pub opens_island: bool,
     #[serde(default)]
     pub takes_selection: bool,
+    /// 快捷键只在这些程序在前台时生效；写程序名（`Code`、`code.exe`、`Safari.app`），比较时忽略大小写和后缀。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub only_in: Vec<String>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
