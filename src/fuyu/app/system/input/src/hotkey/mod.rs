@@ -1,0 +1,314 @@
+mod parse;
+mod rule;
+mod service;
+
+#[cfg(windows)]
+#[path = "hook/win.rs"]
+mod hook;
+#[cfg(windows)]
+mod win;
+#[cfg(windows)]
+pub use win::System;
+
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg(target_os = "macos")]
+pub use mac::System;
+
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Duration,
+};
+
+use app_system_base::{
+    Code, Error, Result, events::Events, poll::Poller, subscription::Subscription,
+};
+use fuyu_system_input::hotkey::{
+    Check, Conflict, Conflicts, Grab, Hit, MAX_HOTKEYS, MAX_ID, RECORD_LIMIT_MS, Reason, Recorded,
+    Register, SERVICE, Unregister,
+};
+
+pub use parse::Accelerator;
+pub use service::HotkeyService;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Press {
+    Down,
+    Up,
+}
+
+pub type OnPress = Arc<dyn Fn(Press) + Send + Sync>;
+pub type OnRecorded = Arc<dyn Fn(Option<Accelerator>) + Send + Sync>;
+
+pub trait Keyboard: Send + Sync {
+    fn claim(&self, accelerator: Accelerator, force: bool, on: OnPress) -> Result<Subscription>;
+    fn record(&self, done: OnRecorded) -> Result<Subscription>;
+}
+
+struct Held {
+    accelerator: Accelerator,
+    force: bool,
+    _claim: Subscription,
+}
+
+struct Recording {
+    session: u64,
+    owner: String,
+    parts: Vec<Subscription>,
+}
+
+#[derive(Default)]
+struct Recorder {
+    last: u64,
+    now: Option<Recording>,
+}
+
+type Id = (String, String);
+
+pub struct Hotkeys {
+    keyboard: Arc<dyn Keyboard>,
+    events: Arc<dyn Events>,
+    poller: Poller,
+    held: Mutex<HashMap<Id, Held>>,
+    recorder: Arc<Mutex<Recorder>>,
+    record_limit: Duration,
+}
+
+impl Hotkeys {
+    pub fn new(keyboard: Arc<dyn Keyboard>, events: Arc<dyn Events>, poller: Poller) -> Self {
+        Self {
+            keyboard,
+            events,
+            poller,
+            held: Mutex::default(),
+            recorder: Arc::default(),
+            record_limit: Duration::from_millis(RECORD_LIMIT_MS),
+        }
+    }
+
+    pub fn register(&self, owner: &str, request: Register) -> Result<()> {
+        check_id(&request.id)?;
+        let accelerator = Accelerator::parse(&request.accelerator)
+            .ok_or_else(|| Error::invalid("that is not a shortcut"))?;
+        let force = request.force && rule::can_force(accelerator);
+        self.hold(owner, &request.id, accelerator, force)
+    }
+
+    pub fn grab(&self, owner: &str, request: Grab) -> Result<()> {
+        check_id(&request.id)?;
+        self.hold(owner, &request.id, Accelerator::ESCAPE, false)
+    }
+
+    pub fn unregister(&self, owner: &str, request: Unregister) -> Result<()> {
+        check_id(&request.id)?;
+        let removed = lock(&self.held).remove(&(owner.to_owned(), request.id));
+        drop(removed);
+        Ok(())
+    }
+
+    pub fn conflicts(&self, owner: &str, request: Check) -> Result<Conflicts> {
+        if request.accelerators.len() > MAX_HOTKEYS {
+            return Err(Error::invalid("too many shortcuts to check at once"));
+        }
+        let held = lock(&self.held);
+        let mut conflicts = Vec::new();
+        for text in request.accelerators {
+            let reason = match Accelerator::parse(&text) {
+                None => Some(Reason::Invalid),
+                Some(accelerator) => {
+                    let holder = held
+                        .iter()
+                        .find(|(_, held)| held.accelerator == accelerator);
+                    match holder {
+                        Some(((holder, _), _)) => (holder != owner).then_some(Reason::Taken),
+                        None => self.probe(accelerator)?,
+                    }
+                }
+            };
+            if let Some(reason) = reason {
+                conflicts.push(Conflict {
+                    accelerator: text,
+                    reason,
+                });
+            }
+        }
+        Ok(Conflicts { conflicts })
+    }
+
+    pub fn record(&self, owner: &str) -> Result<()> {
+        let (session, previous) = {
+            let mut recorder = lock(&self.recorder);
+            if recorder.now.as_ref().is_some_and(|now| now.owner == owner) {
+                return Ok(());
+            }
+            recorder.last += 1;
+            let session = recorder.last;
+            let previous = recorder.now.replace(Recording {
+                session,
+                owner: owner.to_owned(),
+                parts: Vec::new(),
+            });
+            (session, previous)
+        };
+        if let Some(previous) = previous {
+            tell(self.events.as_ref(), &previous.owner, None);
+            drop(previous);
+        }
+        let recorder = Arc::downgrade(&self.recorder);
+        let events = Arc::clone(&self.events);
+        let done: OnRecorded = Arc::new(move |accelerator| {
+            if let Some(recorder) = recorder.upgrade() {
+                finish(&recorder, events.as_ref(), session, accelerator);
+            }
+        });
+        let hook = match self.keyboard.record(Arc::clone(&done)) {
+            Ok(hook) => hook,
+            Err(error) => {
+                let failed = take(&self.recorder, |now| now.session == session);
+                drop(failed);
+                return Err(error);
+            }
+        };
+        let limit = self.poller.add(self.record_limit, move || {
+            done(None);
+            None
+        });
+        let mut recorder = lock(&self.recorder);
+        match recorder.now.as_mut() {
+            Some(now) if now.session == session => now.parts = vec![hook, limit],
+            _ => {
+                drop(recorder);
+                drop((hook, limit));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn stop_recording(&self, owner: &str) -> Result<()> {
+        let stopped = take(&self.recorder, |now| now.owner == owner);
+        if let Some(stopped) = stopped {
+            tell(self.events.as_ref(), &stopped.owner, None);
+        }
+        Ok(())
+    }
+
+    pub fn release(&self, owner: &str) {
+        let recording = take(&self.recorder, |now| now.owner == owner);
+        drop(recording);
+        let released: Vec<Held> = {
+            let mut held = lock(&self.held);
+            let ids: Vec<Id> = held.keys().filter(|id| id.0 == owner).cloned().collect();
+            ids.iter().filter_map(|id| held.remove(id)).collect()
+        };
+        drop(released);
+    }
+
+    fn hold(&self, owner: &str, id: &str, accelerator: Accelerator, force: bool) -> Result<()> {
+        let key = (owner.to_owned(), id.to_owned());
+        let mut held = lock(&self.held);
+        let same_keys = match held.get(&key) {
+            Some(old) if old.accelerator == accelerator && old.force == force => return Ok(()),
+            Some(old) => old.accelerator == accelerator,
+            None => {
+                let count = held.keys().filter(|held| held.0 == owner).count();
+                if count >= MAX_HOTKEYS {
+                    return Err(Error::busy("too many shortcuts are held"));
+                }
+                false
+            }
+        };
+        let elsewhere = held
+            .iter()
+            .any(|(other, held)| other != &key && held.accelerator == accelerator);
+        if elsewhere {
+            return Err(Error::busy("that shortcut is already in use"));
+        }
+        if same_keys {
+            drop(held.remove(&key));
+        }
+        let claim = self
+            .keyboard
+            .claim(accelerator, force, self.press(owner, id))?;
+        held.insert(
+            key,
+            Held {
+                accelerator,
+                force,
+                _claim: claim,
+            },
+        );
+        Ok(())
+    }
+
+    fn press(&self, owner: &str, id: &str) -> OnPress {
+        let events = Arc::clone(&self.events);
+        let owner = owner.to_owned();
+        let hit = Hit { id: id.to_owned() };
+        Arc::new(move |press| {
+            let event = match press {
+                Press::Down => "pressed",
+                Press::Up => "released",
+            };
+            if let Ok(body) = serde_json::to_value(&hit) {
+                events.emit(&owner, SERVICE, event, body);
+            }
+        })
+    }
+
+    fn probe(&self, accelerator: Accelerator) -> Result<Option<Reason>> {
+        match self.keyboard.claim(accelerator, false, Arc::new(|_| {})) {
+            Ok(claim) => {
+                drop(claim);
+                Ok(None)
+            }
+            Err(error) if error.code == Code::Busy => Ok(Some(Reason::Taken)),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+fn check_id(id: &str) -> Result<()> {
+    if id.is_empty() || id.len() > MAX_ID {
+        return Err(Error::invalid("the id is empty or too long"));
+    }
+    Ok(())
+}
+
+fn take(recorder: &Mutex<Recorder>, wanted: impl FnOnce(&Recording) -> bool) -> Option<Recording> {
+    let mut recorder = lock(recorder);
+    if recorder.now.as_ref().is_some_and(wanted) {
+        recorder.now.take()
+    } else {
+        None
+    }
+}
+
+fn finish(
+    recorder: &Mutex<Recorder>,
+    events: &dyn Events,
+    session: u64,
+    accelerator: Option<Accelerator>,
+) {
+    let done = take(recorder, |now| now.session == session);
+    if let Some(done) = done {
+        tell(events, &done.owner, accelerator);
+        drop(done.parts);
+    }
+}
+
+fn tell(events: &dyn Events, owner: &str, accelerator: Option<Accelerator>) {
+    let recorded = Recorded {
+        accelerator: accelerator.map(|accelerator| accelerator.label()),
+    };
+    if let Ok(body) = serde_json::to_value(recorded) {
+        events.emit(owner, SERVICE, "recorded", body);
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests;
