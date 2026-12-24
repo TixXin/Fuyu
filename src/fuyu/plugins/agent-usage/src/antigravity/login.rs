@@ -155,6 +155,7 @@ pub async fn agy(host: &Host, facts: &Facts, proxy: Option<String>, now: i64) ->
             .to_vec(),
         cwd: Some(facts.temp.clone()).filter(|temp| !temp.is_empty()),
         env,
+        env_remove: Vec::new(),
         stdin: Some(String::new()),
         timeout_ms: Some(AGY_TIMEOUT_MS),
         max_output: Some(256 * 1024),

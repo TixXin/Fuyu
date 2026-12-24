@@ -163,6 +163,7 @@ async fn ask(
             .collect(),
         cwd: Some(facts.temp.clone()),
         env,
+        env_remove: Vec::new(),
         stdin: Some(request()),
         timeout_ms: Some(TIMEOUT_MS),
         max_output: Some(4 * 1024 * 1024),

@@ -51,7 +51,11 @@ pub(super) fn execute(
         .ok_or_else(|| Error::not_found("there is no such program"))?;
     let mut command = Command::new(&program);
     command
-        .args(&run.args)
+        .args(&run.args);
+    for name in &run.env_remove {
+        command.env_remove(name);
+    }
+    command
         .envs(&run.env)
         .stdin(if run.stdin.is_some() {
             Stdio::piped()

@@ -44,6 +44,7 @@ fn helper() {
             eprintln!("complaint");
             std::process::exit(3);
         }
+        "look" => println!("path[{}]", std::env::var_os("PATH").is_some()),
         "flood" => println!("{}", "浮".repeat(100_000)),
         "sleep" => {
             if let Ok(file) = std::env::var(PID_FILE) {
@@ -163,6 +164,20 @@ fn a_run_takes_input_and_gives_back_both_streams_and_the_code() {
     );
     assert_eq!(trail[0].detail, own_program());
     assert_eq!(processes.going.count("a"), 0);
+}
+
+#[test]
+fn a_run_can_leave_out_variables_it_would_inherit() {
+    let (processes, _, _) = processes();
+    let seen = |run: Run| answer(&processes, run).unwrap().stdout;
+    assert!(seen(acting("look")).contains("path[true]"));
+    let without = Run {
+        env_remove: vec!["PATH".into()],
+        ..acting("look")
+    };
+    if cfg!(windows) {
+        assert!(seen(without).contains("path[false]"));
+    }
 }
 
 #[test]

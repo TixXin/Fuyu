@@ -40,6 +40,9 @@ pub struct Run {
     /// Variables added to, or replacing, those of Fuyu.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// Variables of Fuyu the program does not get. `env` is applied afterwards.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub env_remove: Vec<String>,
     /// Text written to the program's input, as UTF-8. The input is closed after it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stdin: Option<String>,
