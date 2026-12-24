@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Trigger {
@@ -46,6 +46,25 @@ impl CollapseMode {
         } else {
             self
         }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Holds {
+    pages: BTreeSet<String>,
+}
+
+impl Holds {
+    pub fn set(&mut self, page: &str, held: bool) -> bool {
+        if held {
+            self.pages.insert(page.to_owned())
+        } else {
+            self.pages.remove(page)
+        }
+    }
+
+    pub fn holds(&self, page: Option<&str>) -> bool {
+        page.is_some_and(|page| self.pages.contains(page))
     }
 }
 

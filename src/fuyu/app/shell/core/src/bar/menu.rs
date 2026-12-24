@@ -23,11 +23,16 @@ pub fn item_name(item: &MenuItem, items: &[MenuItem]) -> String {
     if let Some(label) = item.label.as_deref().filter(|label| !label.is_empty()) {
         return label.to_owned();
     }
+    let owner = if item.owner_name.is_empty() {
+        &item.owner
+    } else {
+        &item.owner_name
+    };
     let siblings = items.iter().filter(|other| other.owner == item.owner);
     if siblings.count() > 1 {
-        format!("{} · {}", item.owner_name, item.offered.id)
+        format!("{} · {}", owner, item.offered.id)
     } else {
-        item.owner_name.clone()
+        owner.clone()
     }
 }
 

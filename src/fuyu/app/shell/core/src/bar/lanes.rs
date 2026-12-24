@@ -1,4 +1,4 @@
-use super::pill::ChipRules;
+use super::{pill::ChipRules, room::AUTO_WING_MAX};
 
 pub const LEAST_PER_WING: usize = 2;
 
@@ -323,4 +323,13 @@ pub fn fit_wings(wings: &Pair<Wing>, rules: ChipRules, least: usize) -> WingFit 
     } else {
         best.finish(Some(preferred), rules)
     }
+}
+
+pub fn auto_wing(wings: &Pair<Wing>, reserved: Pair<f64>, rules: ChipRules, set: f64) -> f64 {
+    if set >= AUTO_WING_MAX {
+        return set;
+    }
+    let widths = |wing: &Wing| wing.items.iter().map(|item| item.width).collect::<Vec<_>>();
+    let lanes = balanced_lanes(&widths(&wings.left), &widths(&wings.right), LEAST_PER_WING);
+    least_wing(&lanes, reserved, rules, usize::MAX).clamp(set, AUTO_WING_MAX)
 }

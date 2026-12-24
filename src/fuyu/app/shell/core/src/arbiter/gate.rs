@@ -2,6 +2,7 @@ pub const GAP_MS: f64 = 5_000.0;
 pub const WRITES_WINDOW_MS: f64 = 10_000.0;
 pub const WRITES_MAX: usize = 30;
 pub const MERGE_MS: f64 = 250.0;
+pub const TINT_GAP_MS: f64 = 30_000.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gate<T> {
@@ -65,5 +66,24 @@ impl Writes {
         }
         self.at.push(now);
         Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Merge {
+    due: Option<f64>,
+}
+
+impl Merge {
+    pub fn changed(&mut self, now: f64) {
+        self.due.get_or_insert(now + MERGE_MS);
+    }
+
+    pub fn due_at(&self) -> Option<f64> {
+        self.due
+    }
+
+    pub fn tick(&mut self, now: f64) -> bool {
+        self.due.take_if(|due| now >= *due).is_some()
     }
 }

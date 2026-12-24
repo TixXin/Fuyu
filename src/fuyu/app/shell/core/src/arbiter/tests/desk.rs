@@ -2,7 +2,7 @@ use super::{banner, question, said};
 use crate::arbiter::{
     attention::{Cause, DISMISSALS, PER_WINDOW, Refused},
     banner::{Banner, PER_PLUGIN},
-    desk::{Desk, Reply, Switches, Wishes},
+    desk::{Desk, PULLED_MS, Reply, Switches, Wishes},
     lane::Lane,
 };
 
@@ -190,4 +190,60 @@ fn one_plugin_cannot_fill_the_queue() {
         send(&mut desk, question("b", "other")),
         Reply::Queued { .. }
     ));
+}
+
+fn pulled(desk: &mut Desk, now: f64) {
+    assert_eq!(desk.own_page("a", Cause::Plugin, now), Ok(()));
+    desk.pulled_out("a", Cause::Plugin, now);
+}
+
+#[test]
+fn folding_what_a_plugin_pulled_out_counts_once_and_three_times_demotes_it() {
+    let mut desk = desk();
+    for turn in 1..=DISMISSALS {
+        let now = f64::from(turn) * 1_000.0;
+        assert!(desk.demotion("a").is_none());
+        pulled(&mut desk, now);
+        assert_eq!(desk.folded(now + 500.0).as_deref(), Some("a"));
+        assert_eq!(desk.folded(now + 600.0), None);
+    }
+    assert!(desk.demotion("a").is_some());
+}
+
+#[test]
+fn a_fold_counts_for_a_while_after_the_pull_and_not_forever() {
+    let mut desk = desk();
+    pulled(&mut desk, 0.0);
+    assert_eq!(desk.folded(PULLED_MS).as_deref(), Some("a"));
+    pulled(&mut desk, 0.0);
+    assert_eq!(desk.folded(PULLED_MS + 1.0), None);
+}
+
+#[test]
+fn a_fold_counts_for_nobody_when_the_user_opened_it_or_the_plugin_is_gone() {
+    let mut desk = desk();
+    assert_eq!(desk.own_page("a", Cause::Plugin, 0.0), Ok(()));
+    assert_eq!(desk.folded(100.0), None);
+    pulled(&mut desk, 1_000.0);
+    desk.plugin_stopped("a", 1_100.0);
+    assert_eq!(desk.folded(1_200.0), None);
+    pulled(&mut desk, 2_000.0);
+    desk.plugin_stopped("b", 2_100.0);
+    assert_eq!(desk.folded(2_200.0).as_deref(), Some("a"));
+}
+
+#[test]
+fn only_a_press_in_what_the_plugin_pulled_out_gives_the_interruption_back() {
+    let mut desk = desk();
+    for turn in 0..PER_WINDOW {
+        pulled(&mut desk, turn as f64);
+    }
+    let refused = |desk: &mut Desk| desk.own_page("a", Cause::Plugin, 10.0).is_err();
+    assert!(!desk.pressed_inside("b", 5.0));
+    assert!(refused(&mut desk));
+    assert!(desk.pressed_inside("a", 5.0));
+    assert!(!desk.pressed_inside("a", 6.0));
+    assert!(!refused(&mut desk));
+    assert!(refused(&mut desk));
+    assert_eq!(desk.folded(20.0), None);
 }

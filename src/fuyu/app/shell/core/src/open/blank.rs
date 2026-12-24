@@ -36,8 +36,12 @@ impl Presses {
         }
     }
 
-    pub fn blank_click(&mut self, step_back: impl FnOnce() -> bool) -> BlankClick {
-        let over_overlay = std::mem::take(&mut self.armed) && self.over_overlay;
+    pub fn blank_click(
+        &mut self,
+        by_pointer: bool,
+        step_back: impl FnOnce() -> bool,
+    ) -> BlankClick {
+        let over_overlay = std::mem::take(&mut self.armed) && by_pointer && self.over_overlay;
         self.over_overlay = false;
         let confirms_open = std::mem::take(&mut self.confirms_open);
         if over_overlay {
@@ -49,5 +53,31 @@ impl Presses {
         } else {
             BlankClick::Collapses
         }
+    }
+}
+
+type StepBack = Box<dyn FnMut() -> bool>;
+
+#[derive(Default)]
+pub struct Layers {
+    given: u64,
+    layers: Vec<(u64, u32, StepBack)>,
+}
+
+impl Layers {
+    pub fn add(&mut self, depth: u32, step_back: impl FnMut() -> bool + 'static) -> u64 {
+        self.given += 1;
+        self.layers.push((self.given, depth, Box::new(step_back)));
+        self.layers
+            .sort_by_key(|(given, depth, _)| std::cmp::Reverse((*depth, *given)));
+        self.given
+    }
+
+    pub fn remove(&mut self, layer: u64) {
+        self.layers.retain(|(given, ..)| *given != layer);
+    }
+
+    pub fn step_back(&mut self) -> bool {
+        self.layers.iter_mut().any(|(_, _, step_back)| step_back())
     }
 }

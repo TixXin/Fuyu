@@ -39,12 +39,22 @@ pub enum Reply {
     Refused(Refused),
 }
 
+pub const PULLED_MS: f64 = 30_000.0;
+
+#[derive(Clone, Debug, PartialEq)]
+struct Pulled {
+    plugin: String,
+    cause: Cause,
+    at: f64,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Desk {
     wishes: Wishes,
     attention: BTreeMap<String, Attention>,
     banners: Queue,
     has_island: bool,
+    pulled: Option<Pulled>,
 }
 
 impl Desk {
@@ -57,6 +67,7 @@ impl Desk {
                 .collect(),
             banners: Queue::default(),
             has_island: true,
+            pulled: None,
         }
     }
 
@@ -232,7 +243,37 @@ impl Desk {
         self.banners.take(plugin, id, why, &self.wishes.order, now)
     }
 
+    pub fn pulled_out(&mut self, plugin: &str, cause: Cause, now: f64) {
+        self.pulled = Some(Pulled {
+            plugin: plugin.to_owned(),
+            cause,
+            at: now,
+        });
+    }
+
+    pub fn folded(&mut self, now: f64) -> Option<String> {
+        let pulled = self
+            .pulled
+            .take()
+            .filter(|pulled| now - pulled.at <= PULLED_MS)?;
+        self.attention_of(&pulled.plugin)
+            .dismissed(&pulled.cause, now);
+        Some(pulled.plugin)
+    }
+
+    pub fn pressed_inside(&mut self, plugin: &str, now: f64) -> bool {
+        let used = self
+            .pulled
+            .take_if(|pulled| pulled.plugin == plugin)
+            .is_some();
+        if used {
+            self.attention_of(plugin).acted(now);
+        }
+        used
+    }
+
     pub fn plugin_stopped(&mut self, plugin: &str, now: f64) -> Vec<Told> {
+        self.pulled.take_if(|pulled| pulled.plugin == plugin);
         self.banners.clear(plugin, &self.wishes.order, now)
     }
 

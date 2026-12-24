@@ -125,3 +125,17 @@ fn a_page_that_is_gone_falls_back_to_the_first_one_that_can_be_shown() {
     assert_eq!(view.resolve("gone"), Some("todo"));
     assert_eq!(book(&[], &empty).resolve("todo"), None);
 }
+
+#[test]
+fn pages_without_a_rank_stand_in_the_same_order_however_they_load() {
+    let mut list = ["c/x", "a/y", "a/x"].map(|id| Page::new(id, None));
+    let empty = PageLayout::default();
+    assert_eq!(book(&list, &empty).order(), ["a/x", "a/y", "c/x"]);
+    list.reverse();
+    assert_eq!(book(&list, &empty).order(), ["a/x", "a/y", "c/x"]);
+    let own = PageLayout {
+        order: ["c/x", "a/x"].map(str::to_owned).to_vec(),
+        ..PageLayout::default()
+    };
+    assert_eq!(book(&list, &own).order()[0], "c/x");
+}

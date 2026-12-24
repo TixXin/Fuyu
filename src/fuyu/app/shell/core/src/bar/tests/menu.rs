@@ -61,3 +61,9 @@ fn toggling_hides_a_shown_item_and_shows_it_again() {
     assert!(back.iter().all(|item| !item.hidden));
     assert_eq!(toggle(&items(), &hidden, "nope"), hidden);
 }
+
+#[test]
+fn a_plugin_without_a_name_goes_by_its_id() {
+    let rows = menu_rows(&[item("rates", "stocks", "", None)], &[]);
+    assert_eq!(rows[0].name, "stocks");
+}

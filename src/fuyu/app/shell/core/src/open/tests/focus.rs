@@ -1,5 +1,6 @@
 use crate::open::focus::{
-    CARD_HOVER_MAX_MS, CLICK_WINDOW_MS, FocusMove, Pointer, card_stays, opened_by_click,
+    CARD_HOVER_MAX_MS, CLICK_WINDOW_MS, FocusMove, Pointer, RETRIES, RETRY_MS, Retry, card_stays,
+    opened_by_click,
 };
 
 const INSIDE: Pointer = Pointer {
@@ -77,4 +78,29 @@ fn hovering_holds_a_card_that_opened_by_itself_for_a_limited_time() {
     assert!(!card_stays(false, 1_000.0, 2_000.0));
     assert!(card_stays(true, 0.0, CARD_HOVER_MAX_MS - 1.0));
     assert!(!card_stays(true, 0.0, CARD_HOVER_MAX_MS));
+}
+
+#[test]
+fn the_keyboard_is_asked_for_again_until_it_comes_or_the_tries_run_out() {
+    let mut retry = Retry::default();
+    retry.start(0.0);
+    retry.tick(RETRY_MS - 1.0, || panic!("too early"));
+    retry.tick(RETRY_MS, || false);
+    assert_eq!(retry.due_at(), Some(2.0 * RETRY_MS));
+    retry.tick(2.0 * RETRY_MS, || true);
+    assert_eq!(retry.due_at(), None);
+
+    retry.start(0.0);
+    let mut tries = 0;
+    while let Some(due) = retry.due_at() {
+        retry.tick(due, || {
+            tries += 1;
+            false
+        });
+    }
+    assert_eq!(tries, RETRIES);
+
+    retry.start(0.0);
+    retry.stop();
+    retry.tick(RETRY_MS, || panic!("it was called off"));
 }

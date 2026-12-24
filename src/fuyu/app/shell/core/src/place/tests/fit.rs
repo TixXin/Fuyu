@@ -531,3 +531,35 @@ fn tucked_island_on_any_edge_remains_assigned_to_its_display_across_multi_monito
         );
     }
 }
+
+#[test]
+fn an_island_beside_an_edge_never_crosses_it_at_any_width_on_the_way_open() {
+    for display in standard_displays() {
+        let work = display.screen.work;
+        let stage = Stage {
+            mode: Mode::Expanded,
+            attached_edge: Some(Edge::Top),
+            ..base_stage(810.0, 200.0, 1.0)
+        };
+        let half = COLLAPSED_WIDTH * display.screen.scale / 2.0;
+        let window = stage_width_for(&stage) * display.screen.scale;
+        for center in [f64::from(work.left) + half, f64::from(work.right()) - half] {
+            let left = (center - window / 2.0).round() as i32;
+            let shown = display.show(&Stage {
+                position: Some(Position::at(left, work.top)),
+                ..stage
+            });
+            for width in (340..=810).step_by(10) {
+                let passing = Stage {
+                    expanded_width: f64::from(width),
+                    ..shown.stage
+                };
+                let island = island_area(shown.window.into(), &passing);
+                let context = format!("{} at {width}", display.name);
+                assert_inside_work(island, work, &context);
+                let drawn = island.width / display.screen.scale;
+                assert!((drawn - f64::from(width)).abs() < 0.5, "{context}: {drawn}");
+            }
+        }
+    }
+}

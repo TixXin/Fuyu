@@ -1,5 +1,5 @@
 use crate::arbiter::{
-    gate::{GAP_MS, Gate, WRITES_MAX, WRITES_WINDOW_MS, Writes},
+    gate::{GAP_MS, Gate, MERGE_MS, Merge, TINT_GAP_MS, WRITES_MAX, WRITES_WINDOW_MS, Writes},
     lane::Lane,
     limits::{Part, cut},
 };
@@ -100,4 +100,31 @@ fn long_text_is_cut_with_a_mark() {
     assert_eq!(cut("  one\n two  ", 64), "one two");
     assert_eq!(cut("一二三四五", 5), "一二三四五");
     assert_eq!(cut("一二三四五六", 5), "一二三四…");
+}
+
+#[test]
+fn changes_that_come_close_together_are_told_once() {
+    let mut merge = Merge::default();
+    for now in [0.0, 100.0, 249.0] {
+        merge.changed(now);
+        assert!(!merge.tick(now));
+    }
+    assert_eq!(merge.due_at(), Some(MERGE_MS));
+    assert!(merge.tick(MERGE_MS));
+    assert!(!merge.tick(MERGE_MS * 2.0));
+    merge.changed(1_000.0);
+    assert!(merge.tick(1_000.0 + MERGE_MS));
+}
+
+#[test]
+fn a_plugin_tints_the_island_at_most_once_in_thirty_seconds_even_after_taking_it_back() {
+    let mut tint = Gate::new(TINT_GAP_MS);
+    assert!(tint.ask(Some("red"), false, 0.0));
+    assert!(!tint.ask(Some("black"), false, 1_000.0));
+    assert!(!tint.ask(Some("red"), false, 1_000.0));
+    assert_eq!((tint.shown(), tint.due_at()), (Some(&"red"), None));
+    assert!(!tint.ask(None, false, 2_000.0));
+    assert!(!tint.ask(Some("blue"), false, 3_000.0));
+    assert!(tint.tick(false, TINT_GAP_MS));
+    assert_eq!(tint.shown(), Some(&"blue"));
 }

@@ -266,3 +266,13 @@ fn an_item_can_only_open_a_page_of_its_own_plugin() {
         Err(OpensError::NotAPageId)
     );
 }
+
+#[test]
+fn items_of_the_same_rank_stand_in_the_same_order_however_they_arrive() {
+    let mut offered = ["a", "b", "c"].map(|id| Offered::new(id, Zone::Right, 5));
+    let expected = arrange(&offered, &[]);
+    offered.reverse();
+    assert_eq!(arrange(&offered, &[]), expected);
+    offered.rotate_left(1);
+    assert_eq!(arrange(&offered, &[]), expected);
+}

@@ -29,7 +29,7 @@ pub struct Book<'a> {
 impl<'a> Book<'a> {
     pub fn listed(&self) -> Vec<&'a str> {
         let mut pages: Vec<_> = self.pages.iter().collect();
-        pages.sort_by_key(|page| page.rank.unwrap_or(i32::MAX));
+        pages.sort_by_key(|page| (page.rank.unwrap_or(i32::MAX), page.id.as_str()));
         pages.into_iter().map(|page| page.id.as_str()).collect()
     }
 

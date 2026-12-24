@@ -74,7 +74,9 @@ pub fn arrange(offered: &[Offered], saved: &[Placement]) -> Vec<Placement> {
             .map_or(u32::MAX, |item| item.rank)
     };
     let mut placements = saved.to_vec();
-    for item in offered {
+    let mut arriving: Vec<_> = offered.iter().collect();
+    arriving.sort_by_key(|item| (item.rank, item.id.as_str()));
+    for item in arriving {
         if placements.iter().any(|placement| placement.id == item.id) {
             continue;
         }

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::open::collapse::{
     CollapseMode::{self, Leave, Manual, Outside},
-    CollapseRules, Leaving,
+    CollapseRules, Holds, Leaving,
     Trigger::{self, Click, Hover, Preview},
 };
 
@@ -152,4 +152,16 @@ fn a_new_install_opens_on_hover_and_closes_on_leave() {
     assert_eq!(Trigger::from_name("preview"), Preview);
     assert_eq!(CollapseMode::from_name("outside"), Some(Outside));
     assert_eq!(CollapseMode::from_name("auto"), None);
+}
+
+#[test]
+fn a_page_that_stays_open_does_not_hold_the_others_and_says_when_it_changed() {
+    let mut holds = Holds::default();
+    assert!(holds.set("translation", true));
+    assert!(!holds.set("translation", true));
+    assert!(holds.holds(Some("translation")));
+    assert!(!holds.holds(Some("todos")) && !holds.holds(None));
+    assert!(!holds.set("todos", false));
+    assert!(holds.set("translation", false));
+    assert!(!holds.holds(Some("translation")));
 }

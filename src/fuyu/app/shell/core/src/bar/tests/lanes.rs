@@ -1,9 +1,10 @@
 use crate::bar::{
     lanes::{
-        Entry, LEAST_PER_WING, Pair, Side, Wing, WingFit, WingItem, balanced_lanes, fit_wings,
-        is_unbalanced, least_wing,
+        Entry, LEAST_PER_WING, Pair, Side, Wing, WingFit, WingItem, auto_wing, balanced_lanes,
+        fit_wings, is_unbalanced, least_wing,
     },
     pill::ChipRules,
+    room::AUTO_WING_MAX,
 };
 
 const GAP: f64 = 8.0;
@@ -231,4 +232,29 @@ fn a_forced_chip_gets_room_of_its_own_beside_the_first_item() {
     let fit = fit_wings(&wings, forced(), 2);
     assert_eq!(fit.away, Pair::new(vec![false], vec![false, false]));
     assert_eq!(fit.chip, Some(Side::Left));
+}
+
+#[test]
+fn a_wing_grows_by_itself_to_a_limit_and_a_width_set_by_hand_is_kept() {
+    const PADDING: f64 = 20.0;
+    let wings = |wing: f64| {
+        let side = |widths: [f64; 2]| Wing {
+            items: widths.map(WingItem::movable).to_vec(),
+            capacity: wing - PADDING,
+        };
+        Pair::new(side([114.0, 46.0]), side([110.0, 50.0]))
+    };
+    let reserved = Pair::new(PADDING, PADDING);
+    let grown = |set: f64| auto_wing(&wings(set), reserved, rules(), set);
+    let away = |wing: f64| {
+        let fit = fit_wings(&wings(wing), rules(), 1);
+        let hidden = |side: &[bool]| side.iter().filter(|away| **away).count();
+        hidden(&fit.away.left) + hidden(&fit.away.right)
+    };
+    assert_eq!(grown(100.0), AUTO_WING_MAX);
+    assert!(away(grown(100.0)) > 0);
+    for by_hand in [220.0, 500.0] {
+        assert_eq!(grown(by_hand), by_hand);
+        assert_eq!(away(by_hand), 0);
+    }
 }

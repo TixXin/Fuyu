@@ -36,6 +36,7 @@ pub enum Refused {
     SwitchedOff,
     Quiet,
     TooMany,
+    NotItsPage,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
