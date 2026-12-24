@@ -7,8 +7,6 @@ working = "Claude working {count}"
 tool = "{tool} · {folder}"
 plan = "Plan to approve · {folder}"
 question = "Claude asks · {folder}"
-long = "Too long for here: open the Claude mark on the island"
-open = "Open the Claude mark on the island to answer"
 more = "{count} more"
 
 [card]

@@ -3,7 +3,9 @@ use std::{collections::BTreeMap, sync::Arc};
 use agent_claude::{Claude, HOOKS};
 use fuyu_plugin::{
     Surface, Texts,
+    api::{Point, UserAct},
     fake::{Fake, assert_texts},
+    view::Banner,
 };
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
 use fuyu_system_relay::{Asked, FakeRelay, RelayV1, Reply, Told, code};
@@ -41,6 +43,32 @@ impl World {
     fn click(&mut self, label: &str) {
         let page = self.page();
         self.fake.click(&page, label);
+    }
+
+    fn card(&self) -> Banner {
+        self.fake.banner("approval").expect("banner")
+    }
+
+    fn keys(&self) -> Vec<(String, String)> {
+        let buttons = self.card().buttons.into_iter();
+        buttons.map(|button| (button.label, button.shortcut)).collect()
+    }
+
+    fn press(&mut self, label: &str) {
+        fn find(value: &Value, label: &str) -> Option<Value> {
+            if value["label"] == label && value.get("on").is_some() {
+                return Some(value["on"].clone());
+            }
+            match value {
+                Value::Array(items) => items.iter().find_map(|item| find(item, label)),
+                Value::Object(map) => map.values().find_map(|item| find(item, label)),
+                _ => None,
+            }
+        }
+        let on = find(&serde_json::to_value(self.card()).expect("json"), label).expect("no such button");
+        let on = serde_json::from_value(on).expect("action");
+        let surface = Surface::new(Point::Banner, "approval");
+        self.fake.act(&surface, UserAct { action: on, list: None, row: None, value: None });
     }
 
     fn texts(&mut self) -> Vec<String> {
@@ -203,7 +231,8 @@ fn an_approval_shows_a_card_and_allow_goes_back() {
     world.ask("1", "approval", tool("s", "PermissionRequest", "Bash", json!({ "command": "cargo test" })));
     let banner = world.fake.banner("approval").expect("banner");
     assert_eq!(banner.body, "cargo test");
-    assert!(banner.buttons.iter().all(|button| button.delay_ms == 500));
+    let answering = banner.buttons.iter().filter(|button| button.label != "回终端处理");
+    assert!(answering.map(|button| button.delay_ms).eq([500, 500]));
     assert!(world.shows("想运行 Bash"));
     world.click("允许");
     assert_eq!(world.relay.answered()[0].reply, Reply::Allow);
@@ -235,16 +264,101 @@ fn a_command_is_shown_as_code_an_edit_as_a_diff_and_a_plan_as_markdown() {
     let page = shows("ExitPlanMode", json!({ "plan": "## 步骤" }));
     has(&page, r###""source":"## 步骤""###);
     has(&page, "markdown");
-    let page = shows("Bash", json!({ "command": "x".repeat(7_000) }));
-    has(&page, "内容太长");
+    let page = shows("WebFetch", json!({ "url": "https://example.com", "prompt": "read it all" }));
+    has(&page, "read it all");
 }
 
 #[test]
-fn a_long_command_cannot_be_allowed_from_the_banner() {
+fn what_is_cut_cannot_be_allowed() {
+    let edits: Vec<Value> = (0..11).map(|_| json!({ "old_string": "a", "new_string": "b" })).collect();
+    let cut = [
+        ("Bash", json!({ "command": "x".repeat(17_000) })),
+        ("Bash", json!({ "command": format!("{}rm -rf /", "ls\n".repeat(400)) })),
+        ("MultiEdit", json!({ "file_path": "a.ts", "edits": edits })),
+        ("Edit", json!({ "file_path": "a.ts", "old_string": "a", "new_string": "b\n".repeat(201) })),
+        ("ExitPlanMode", json!({ "plan": "做\n".repeat(401) })),
+    ];
+    for (tool_name, input) in cut {
+        let mut world = World::new(None);
+        world.ask("1", "approval", tool("s", "PermissionRequest", tool_name, input));
+        let labels: Vec<String> = world.keys().into_iter().map(|(label, _)| label).collect();
+        assert!(labels.iter().all(|label| !label.contains("允许") && !label.contains("批准")), "{tool_name}: {labels:?}");
+        assert!(world.shows("内容太长"), "{tool_name}");
+        assert!(serde_json::to_string(&world.card().content).expect("json").contains("内容太长"));
+        assert!(!world.shows("批准"));
+    }
+}
+
+#[test]
+fn the_card_on_the_island_holds_everything_and_takes_keys() {
     let mut world = World::new(None);
-    world.ask("1", "approval", tool("s", "PermissionRequest", "Bash", json!({ "command": "a\nb\nc\nd" })));
-    let banner = world.fake.banner("approval").expect("banner");
-    assert!(banner.buttons.iter().all(|button| button.label != "允许"));
+    let mut body = tool("s", "PermissionRequest", "Bash", json!({ "command": "cd app\ncargo test\n\n\n\n" }));
+    body["permission_suggestions"] = json!([
+        { "type": "addRules", "behavior": "allow", "rules": [{ "toolName": "Bash", "ruleContent": "cargo test:*" }] },
+    ]);
+    world.ask("1", "approval", body);
+    assert_eq!(world.card().body, "cd app");
+    let content = serde_json::to_string(&world.card().content).expect("json");
+    assert!(content.contains("cargo test\\n"), "{content}");
+    assert!(content.contains("Bash(cargo test:*)"), "{content}");
+    let keys = world.keys();
+    let keys: Vec<(&str, &str)> = keys.iter().map(|(label, key)| (label.as_str(), key.as_str())).collect();
+    assert_eq!(
+        keys,
+        [("拒绝", "Ctrl+Alt+N"), ("总是允许", ""), ("允许", "Ctrl+Alt+Y"), ("回终端处理", "Ctrl+Alt+E")]
+    );
+    world.press("允许");
+    assert_eq!(world.relay.answered()[0].reply, Reply::Allow);
+}
+
+#[test]
+fn a_plan_and_a_question_can_be_answered_on_the_island() {
+    let mut world = World::new(None);
+    world.ask("1", "approval", tool("s", "PermissionRequest", "ExitPlanMode", json!({ "plan": "做事" })));
+    let keys: Vec<String> = world.keys().into_iter().map(|(_, key)| key).collect();
+    assert_eq!(keys, ["Ctrl+Alt+Y", "", "Ctrl+Alt+N", "Ctrl+Alt+E"]);
+    let surface = Surface::new(Point::Banner, "approval");
+    world.fake.submit(&surface, "feedback-1", "先写测试");
+    world.press("退回修改");
+    assert_eq!(world.relay.answered()[0].reply, Reply::Deny(Some("先写测试".to_owned())));
+
+    let mut world = World::new(None);
+    let input = json!({ "questions": [{ "question": "用哪个？", "options": [{ "label": "甲" }, { "label": "乙" }] }] });
+    world.ask("1", "ask", tool("s", "PreToolUse", "AskUserQuestion", input));
+    let keys = world.keys();
+    assert_eq!(keys, [("回终端处理".to_owned(), "Ctrl+Alt+E".to_owned())]);
+    world.press("乙");
+    let Reply::Answer(answer) = &world.relay.answered()[0].reply else { panic!("not an answer") };
+    assert!(answer.contains("乙"));
+}
+
+#[test]
+fn the_next_card_takes_the_other_banner_so_its_buttons_wait_again() {
+    let mut world = World::new(None);
+    for id in ["1", "2", "3"] {
+        world.ask(id, "approval", tool(id, "PermissionRequest", "Bash", json!({ "command": format!("run {id}") })));
+    }
+    let shown = |world: &World| {
+        let body = |slot: &str| world.fake.banner(slot).map(|banner| banner.body);
+        (body("approval"), body("approval-next"))
+    };
+    assert_eq!(shown(&world), (Some("run 1 · 还有 2 个".to_owned()), None));
+    world.click("拒绝");
+    assert_eq!(shown(&world), (None, Some("run 2 · 还有 1 个".to_owned())));
+    world.click("拒绝");
+    assert_eq!(shown(&world), (Some("run 3".to_owned()), None));
+    world.click("拒绝");
+    assert_eq!(shown(&world), (None, None));
+}
+
+#[test]
+fn several_full_cards_still_draw() {
+    let mut world = World::new(None);
+    for id in ["1", "2", "3", "4", "5"] {
+        let input = json!({ "file_path": "a.md", "content": "字".repeat(16_000) });
+        world.ask(id, "approval", tool(id, "PermissionRequest", "Write", input));
+    }
+    assert!(world.shows("还有 2 个"));
 }
 
 #[test]

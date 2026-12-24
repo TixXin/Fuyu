@@ -17,10 +17,12 @@ use crate::{
 };
 
 const DELAY_MS: u32 = 500;
-const CARDS: usize = 5;
-const BANNER_LINES: usize = 2;
-const BANNER_CHARS: usize = 120;
+const CARDS: usize = 3;
+const SUMMARY: usize = 80;
 const STALE_MS: u64 = 30 * 60_000;
+const ALLOW_KEYS: &str = "Ctrl+Alt+Y";
+const DENY_KEYS: &str = "Ctrl+Alt+N";
+const BACK_KEYS: &str = "Ctrl+Alt+E";
 
 fn careful(button: Button) -> Button {
     Button { delay_ms: DELAY_MS, ..button }
@@ -52,51 +54,36 @@ pub fn trail(claude: &Claude, env: &Env) -> Option<Trail> {
     Some(Trail { icon: icon("terminal").source.into(), name: text.clone(), text, tone, level, ..Trail::default() })
 }
 
-pub fn banner(claude: &Claude, env: &Env) -> Option<Banner> {
+pub fn banner(claude: &Claude, env: &Env) -> Option<(String, Banner)> {
     let card = claude.cards.first()?;
     let folder = folder_name(&card.body.cwd);
-    let more = claude.cards.len() - 1;
-    let text = card.text();
-    let fits = text.lines().count() <= BANNER_LINES && text.chars().count() <= BANNER_CHARS;
-    let (title, mut body, mut buttons) = match &card.kind {
+    let (title, mut summary) = match &card.kind {
         Kind::Tool => {
             let title = env.tf("banner.tool", &[("tool", &card.body.tool_name), ("folder", &folder)]);
-            let mut buttons = vec![careful(decide(env, "card.deny", card, Verdict::Deny).danger())];
-            if fits {
-                if card.has_rules() {
-                    buttons.push(careful(decide(env, "card.always", card, Verdict::Always)));
-                }
-                buttons.push(careful(decide(env, "card.allow", card, Verdict::Allow).primary()));
-                (title, text, buttons)
-            } else {
-                buttons.push(decide(env, "card.handBack", card, Verdict::HandBack));
-                (title, format!("{}\n{}", first_line(&text, 60), env.t("banner.long")), buttons)
-            }
+            (title, first_line(&card.text(), SUMMARY))
         }
-        Kind::Plan => (
-            env.tf("banner.plan", &[("folder", &folder)]),
-            format!("{}\n{}", first_line(&text, 60), env.t("banner.open")),
-            vec![decide(env, "card.handBack", card, Verdict::HandBack)],
-        ),
-        Kind::Question(questions) => (
-            env.tf("banner.question", &[("folder", &folder)]),
-            format!("{}\n{}", first_line(&questions[0].question, 80), env.t("banner.open")),
-            vec![decide(env, "card.handBack", card, Verdict::HandBack)],
-        ),
+        Kind::Plan => (env.tf("banner.plan", &[("folder", &folder)]), first_line(&card.text(), SUMMARY)),
+        Kind::Question(questions) => {
+            (env.tf("banner.question", &[("folder", &folder)]), first_line(&questions[0].question, SUMMARY))
+        }
     };
+    let more = claude.cards.len() - 1;
     if more > 0 {
-        body = format!("{body}\n{}", env.tf("banner.more", &[("count", &more)]));
+        summary = format!("{summary} · {}", env.tf("banner.more", &[("count", &more)]));
     }
+    let (_, lines, mut buttons) = body(env, card, true);
     buttons.retain(|button| !button.disabled);
-    Some(Banner {
+    let banner = Banner {
         title,
-        body,
+        body: summary,
         icon: icon("terminal").source.into(),
         tone: Tone::Warn,
         level: Level::Urgent,
         buttons,
+        content: Some(Box::new(column(lines).gap(Size::Xs).into())),
         ..Banner::default()
-    })
+    };
+    Some((card.asked.id.clone(), banner))
 }
 
 fn question(env: &Env, card: &Card, at: usize, one: &Question) -> Stack {
@@ -111,7 +98,7 @@ fn question(env: &Env, card: &Card, at: usize, one: &Question) -> Stack {
     }
     for (option, choice) in one.options.iter().enumerate() {
         let pick = Act::Pick { id: id.clone(), question: at, option };
-        let mut press = button(choice.label.clone()).on(pick).disabled(card.sending);
+        let mut press = careful(button(choice.label.clone()).on(pick).disabled(card.sending));
         if one.picked.contains(&option) && one.typed.trim().is_empty() {
             press = press.primary().icon("check");
         }
@@ -128,38 +115,45 @@ fn question(env: &Env, card: &Card, at: usize, one: &Question) -> Stack {
     column(lines).gap(Size::Xs)
 }
 
-fn body(env: &Env, card: &Card) -> (String, Vec<Node>, Vec<Button>) {
-    let back = decide(env, "card.handBack", card, Verdict::HandBack).ghost();
+fn body(env: &Env, card: &Card, keys: bool) -> (String, Vec<Node>, Vec<Button>) {
+    let key = |button: Button, combination: &str| if keys { button.shortcut(combination) } else { button };
+    let back = key(decide(env, "card.handBack", card, Verdict::HandBack).ghost(), BACK_KEYS);
     match &card.kind {
         Kind::Tool => {
-            let mut lines = detail(env, card);
-            let mut buttons = vec![careful(decide(env, "card.allow", card, Verdict::Allow).primary())];
-            if card.has_rules() {
-                let rules = card.rules().into_iter().map(|(tool, content)| {
-                    if content.is_empty() { tool } else { format!("{tool}({content})") }
-                });
-                let rules = rules.collect::<Vec<_>>().join(", ");
-                lines.push(text(env.tf("card.rules", &[("rules", &rules)])).dim().size(Size::S).into());
-                buttons.push(careful(decide(env, "card.always", card, Verdict::Always)));
+            let (mut lines, cut) = detail(env, card);
+            let deny = decide(env, "card.deny", card, Verdict::Deny).danger();
+            let mut buttons = vec![careful(key(deny, DENY_KEYS))];
+            if !cut {
+                if card.has_rules() {
+                    let rules = card.rules().into_iter().map(|(tool, content)| {
+                        if content.is_empty() { tool } else { format!("{tool}({content})") }
+                    });
+                    let rules = rules.collect::<Vec<_>>().join(", ");
+                    lines.push(text(env.tf("card.rules", &[("rules", &rules)])).dim().size(Size::S).into());
+                    buttons.push(careful(decide(env, "card.always", card, Verdict::Always)));
+                }
+                let allow = decide(env, "card.allow", card, Verdict::Allow).primary();
+                buttons.push(careful(key(allow, ALLOW_KEYS)));
             }
-            buttons.push(careful(decide(env, "card.deny", card, Verdict::Deny).danger()));
             buttons.push(back);
             (env.tf("card.tool", &[("tool", &card.body.tool_name)]), lines, buttons)
         }
         Kind::Plan => {
-            let mut lines = detail(env, card);
+            let (mut lines, cut) = detail(env, card);
             let id = card.asked.id.clone();
             let feedback = input(format!("feedback-{id}"), env.t("card.feedback"))
                 .placeholder(env.t("card.feedback"))
                 .value(card.feedback.clone())
                 .on(Act::Feedback { id });
             lines.push(feedback.into());
-            let buttons = vec![
-                careful(decide(env, "card.approve", card, Verdict::Allow).primary()),
-                careful(decide(env, "card.approveEdits", card, Verdict::AcceptEdits)),
-                careful(decide(env, "card.revise", card, Verdict::Deny)),
-                back,
-            ];
+            let mut buttons = Vec::new();
+            if !cut {
+                let approve = decide(env, "card.approve", card, Verdict::Allow).primary();
+                buttons.push(careful(key(approve, ALLOW_KEYS)));
+                buttons.push(careful(decide(env, "card.approveEdits", card, Verdict::AcceptEdits)));
+            }
+            buttons.push(careful(key(decide(env, "card.revise", card, Verdict::Deny), DENY_KEYS)));
+            buttons.push(back);
             (env.t("card.plan").to_owned(), lines, buttons)
         }
         Kind::Question(questions) => {
@@ -172,7 +166,7 @@ fn body(env: &Env, card: &Card) -> (String, Vec<Node>, Vec<Button>) {
 }
 
 fn card_view(env: &Env, card: &Card) -> Node {
-    let (title, lines, buttons) = body(env, card);
+    let (title, lines, buttons) = body(env, card, false);
     let head = row([
         Node::from(text(title).bold().grow()),
         text(folder_name(&card.body.cwd)).dim().size(Size::S).into(),

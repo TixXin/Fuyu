@@ -28,6 +28,7 @@ pub use crate::setup::HOOKS;
 
 const AGENT: &str = "claudeCode";
 const NOTICE_MS: u64 = 6_000;
+const SLOTS: [&str; 2] = ["approval", "approval-next"];
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Place {
@@ -57,6 +58,10 @@ pub struct Claude {
     taken: bool,
     #[serde(skip)]
     banner: Option<Banner>,
+    #[serde(skip)]
+    showing: String,
+    #[serde(skip)]
+    slot: usize,
     #[serde(skip)]
     trail: Option<Trail>,
 }
@@ -416,13 +421,24 @@ impl Claude {
             }
             self.trail = trail;
         }
-        let banner = view::banner(self, cx);
-        if banner != self.banner {
-            match &banner {
-                Some(banner) => cx.banner("approval", banner),
-                None => cx.hide_banner("approval"),
+        let Some((card, banner)) = view::banner(self, cx) else {
+            if self.banner.take().is_some() {
+                cx.hide_banner(SLOTS[self.slot]);
             }
-            self.banner = banner;
+            return;
+        };
+        if card != self.showing {
+            if !self.showing.is_empty() {
+                if self.banner.take().is_some() {
+                    cx.hide_banner(SLOTS[self.slot]);
+                }
+                self.slot = 1 - self.slot;
+            }
+            self.showing = card;
+        }
+        if self.banner.as_ref() != Some(&banner) {
+            cx.banner(SLOTS[self.slot], &banner);
+            self.banner = Some(banner);
         }
     }
 }

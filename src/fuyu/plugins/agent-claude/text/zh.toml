@@ -7,8 +7,6 @@ working = "Claude 工作中 {count}"
 tool = "{tool} · {folder}"
 plan = "计划待批 · {folder}"
 question = "Claude 在提问 · {folder}"
-long = "内容太长，点岛上的 Claude 标记看全再决定"
-open = "点岛上的 Claude 标记去回答"
 more = "还有 {count} 个"
 
 [card]

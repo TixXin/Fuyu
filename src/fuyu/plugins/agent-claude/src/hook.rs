@@ -1,7 +1,6 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-const TEXT_LIMIT: usize = 6_000;
 const LONG_SPACES: &str = "        ";
 const INJECTED: [&str; 4] = ["task-notification", "system-reminder", "side-sessions-event", "ci-monitor-event"];
 
@@ -144,8 +143,4 @@ pub fn tool_text(tool: &str, input: &Value) -> String {
     };
     let text = main.unwrap_or_else(|| if input.is_null() { String::new() } else { input.to_string() });
     shown(&text)
-}
-
-pub fn card_text(text: &str) -> (String, bool) {
-    cut(text, TEXT_LIMIT)
 }

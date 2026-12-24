@@ -34,6 +34,7 @@ points = [
   { kind = "island.page/v2", id = "sessions", title = { zh = "Claude Code", en = "Claude Code" } },
   { kind = "island.collapsed/v2", id = "status", title = { zh = "Claude Code 状态", en = "Claude Code status" } },
   { kind = "island.banner/v2", id = "approval", title = { zh = "审批和提问", en = "Approvals and questions" } },
+  { kind = "island.banner/v2", id = "approval-next", title = { zh = "下一张审批和提问", en = "Next approval or question" } },
   { kind = "island.banner/v2", id = "notice", title = { zh = "完成提醒", en = "Done notices" } },
 ]
 
