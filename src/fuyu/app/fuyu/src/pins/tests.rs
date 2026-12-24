@@ -25,6 +25,8 @@ use super::{
     file, wire,
 };
 
+mod lifetime;
+
 fn block_on<F: Future>(work: F) -> F::Output {
     tokio::runtime::Builder::new_current_thread()
         .build()
