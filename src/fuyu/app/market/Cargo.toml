@@ -5,3 +5,12 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
+
+[dependencies]
+app-kernel.workspace = true
+flate2.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+
+[lints.rust]
+unsafe_code = "deny"

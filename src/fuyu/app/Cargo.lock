@@ -237,6 +237,12 @@ dependencies = [
 [[package]]
 name = "app-market"
 version = "0.1.0"
+dependencies = [
+ "app-kernel",
+ "flate2",
+ "tempfile",
+ "tokio",
+]
 
 [[package]]
 name = "app-migrate"
