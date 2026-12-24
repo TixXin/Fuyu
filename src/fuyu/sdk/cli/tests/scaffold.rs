@@ -51,3 +51,26 @@ fn the_manifest_is_read_back_the_way_it_was_written() {
     bad.open_schemes = vec!["ms-settings".into(), "steam:".into(), "Zoom".into()];
     assert_eq!(problems(&bad, &dir).len(), 5);
 }
+
+#[test]
+fn what_a_plugin_reaches_for_is_declared_plainly() {
+    let dir = scratch("reach");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("icon.svg"), "<svg/>").unwrap();
+    let package = json!({ "name": "reach", "version": "0.1.0", "license": "MIT", "metadata": { "fuyu": {
+        "id": "@me/reach", "title": { "zh": "连", "en": "Reach" }, "summary": { "zh": "连", "en": "Reach" }, "icon": "icon.svg", "categories": ["system"]
+    } } });
+    let mut manifest = manifest_of(&package).unwrap();
+    assert_eq!(problems(&manifest, &dir), Vec::<String>::new());
+    manifest.uses.push("net/v1".into());
+    assert_eq!(problems(&manifest, &dir).len(), 1);
+    manifest.local_network = true;
+    assert_eq!(problems(&manifest, &dir), Vec::<String>::new());
+    manifest.local_network = false;
+    manifest.hosts = vec!["*".into(), "*.example.com".into(), "api.github.com".into()];
+    manifest.folders = vec!["~/Documents/notes".into(), "{config}/Code".into(), "D:/data".into(), "/var/log".into()];
+    assert_eq!(problems(&manifest, &dir), Vec::<String>::new());
+    manifest.hosts = ["https://a.com", "a.com/path", "a.com:8080", "localhost", "*.", "A.com"].map(String::from).to_vec();
+    manifest.databases = ["state.db", "~/../x", "C:\\data\\x.db", "~/", "%APPDATA%/x"].map(String::from).to_vec();
+    assert_eq!(problems(&manifest, &dir).len(), 11);
+}
