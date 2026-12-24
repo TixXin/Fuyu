@@ -1,0 +1,151 @@
+第 11 样原始记录：每一步快照和装之前（pre）对比。只有条数和文件名，没有内容。
+
+== after-install
+same      localData
+same      installed
+same      agentOwnLines
+same      editorExtensions
+same      shortcuts
+same      registry
+same      credentials
+same      dataHome
+same      dataRoaming
+same      oldTodo
+same      agentFiles
+same      oldTodoContent
+same      agentContent
+info      localStorageFiles 8 -> 8
+info      testCredentials after=0 testLeftovers after=17
+
+== first-launch
+same      localData
+same      installed
+same      agentOwnLines
+same      editorExtensions
+same      shortcuts
+same      registry
+same      credentials
+changed   dataHome removed=0 added=6
+same      dataRoaming
+same      oldTodo
+same      agentFiles
+same      oldTodoContent
+changed   agentContent
+  ~ .claude.json
+  ~ .claude\.last-cleanup
+info      localStorageFiles 8 -> 8
+info      testCredentials after=0 testLeftovers after=26
+
+== after-upgrade
+same      localData
+same      installed
+same      agentOwnLines
+same      editorExtensions
+same      shortcuts
+same      registry
+same      credentials
+changed   dataHome removed=0 added=13
+same      dataRoaming
+same      oldTodo
+same      agentFiles
+same      oldTodoContent
+changed   agentContent
+  ~ .claude.json
+  ~ .claude\.last-cleanup
+info      localStorageFiles 8 -> 8
+info      testCredentials after=0 testLeftovers after=27
+
+== after-rollback
+same      localData
+same      installed
+same      agentOwnLines
+same      editorExtensions
+same      shortcuts
+same      registry
+same      credentials
+changed   dataHome removed=0 added=15
+same      dataRoaming
+same      oldTodo
+same      agentFiles
+same      oldTodoContent
+changed   agentContent
+  ~ .claude.json
+  ~ .claude\.last-cleanup
+info      localStorageFiles 8 -> 8
+info      testCredentials after=0 testLeftovers after=27
+
+== after-reupgrade
+same      localData
+same      installed
+same      agentOwnLines
+same      editorExtensions
+same      shortcuts
+same      registry
+same      credentials
+changed   dataHome removed=0 added=58
+same      dataRoaming
+same      oldTodo
+same      agentFiles
+same      oldTodoContent
+changed   agentContent
+  ~ .claude.json
+  ~ .claude\.last-cleanup
+info      localStorageFiles 8 -> 8
+info      testCredentials after=0 testLeftovers after=27
+
+== after-synthetic
+same      localData
+same      installed
+same      agentOwnLines
+same      editorExtensions
+same      shortcuts
+same      registry
+same      credentials
+changed   dataHome removed=0 added=69
+same      dataRoaming
+same      oldTodo
+same      agentFiles
+same      oldTodoContent
+changed   agentContent
+  ~ .claude.json
+  ~ .claude\.last-cleanup
+info      localStorageFiles 8 -> 8
+info      testCredentials after=0 testLeftovers after=27
+
+== after-uninstall
+same      localData
+same      installed
+same      agentOwnLines
+same      editorExtensions
+same      shortcuts
+same      registry
+same      credentials
+changed   dataHome removed=0 added=72
+same      dataRoaming
+same      oldTodo
+same      agentFiles
+same      oldTodoContent
+changed   agentContent
+  ~ .claude.json
+  ~ .claude\.last-cleanup
+info      localStorageFiles 8 -> 8
+info      testCredentials after=0 testLeftovers after=12
+
+== after-cleanup
+same      localData
+same      installed
+same      agentOwnLines
+same      editorExtensions
+same      shortcuts
+same      registry
+same      credentials
+changed   dataHome removed=0 added=74
+same      dataRoaming
+same      oldTodo
+same      agentFiles
+same      oldTodoContent
+changed   agentContent
+  ~ .claude.json
+  ~ .claude\.last-cleanup
+info      localStorageFiles 8 -> 8
+info      testCredentials after=0 testLeftovers after=0

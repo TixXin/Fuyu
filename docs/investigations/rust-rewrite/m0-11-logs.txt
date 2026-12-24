@@ -1,0 +1,163 @@
+== 插件下到一半断网：更新服务看到的请求
+04:10:31.791Z GET /plugins/index.json mode=cut:7
+04:10:31.795Z GET /plugins/p01 mode=cut:7
+04:10:32.101Z GET /plugins/p02 mode=cut:7
+04:10:32.408Z GET /plugins/p03 mode=cut:7
+04:10:32.718Z GET /plugins/p04 mode=cut:7
+04:10:33.025Z GET /plugins/p05 mode=cut:7
+04:10:33.331Z GET /plugins/p06 mode=cut:7
+04:10:33.636Z GET /plugins/p07 mode=cut:7
+04:10:33.944Z GET /plugins/p08 mode=cut:7
+04:10:36.946Z GET /plugins/index.json mode=cut:7
+04:10:36.951Z GET /plugins/p08 mode=cut:7
+04:10:39.953Z GET /plugins/index.json mode=cut:7
+04:10:39.957Z GET /plugins/p08 mode=cut:7
+04:10:42.959Z GET /plugins/index.json mode=cut:7
+04:10:42.965Z GET /plugins/p08 mode=cut:7
+04:10:45.967Z GET /plugins/index.json mode=offline
+04:10:45.969Z GET /plugins/p08 mode=offline
+04:10:48.970Z GET /plugins/index.json mode=offline
+04:10:48.972Z GET /plugins/p08 mode=offline
+04:10:50.553Z GET /plugins/index.json mode=offline
+04:10:50.557Z GET /plugins/p08 mode=offline
+04:10:53.558Z GET /plugins/index.json mode=offline
+04:10:53.560Z GET /plugins/p08 mode=offline
+04:10:56.562Z GET /plugins/index.json mode=offline
+04:10:56.564Z GET /plugins/p08 mode=offline
+04:10:59.565Z GET /plugins/index.json mode=offline
+04:10:59.567Z GET /plugins/p08 mode=offline
+04:11:02.568Z GET /plugins/index.json mode=offline
+04:11:02.570Z GET /plugins/p08 mode=offline
+04:11:05.572Z GET /plugins/index.json mode=ok
+04:11:05.575Z GET /plugins/p08 mode=ok
+04:11:05.883Z GET /plugins/p09 mode=ok
+04:11:06.201Z GET /plugins/p10 mode=ok
+04:11:06.506Z GET /plugins/p11 mode=ok
+04:11:06.814Z GET /plugins/p12 mode=ok
+04:11:07.124Z GET /plugins/p13 mode=ok
+04:11:07.435Z GET /plugins/p14 mode=ok
+04:11:07.751Z GET /plugins/p15 mode=ok
+04:11:08.059Z GET /plugins/p16 mode=ok
+04:11:08.367Z GET /plugins/p17 mode=ok
+04:11:08.673Z GET /plugins/p18 mode=ok
+04:11:08.979Z GET /plugins/p19 mode=ok
+04:11:09.288Z GET /plugins/p20 mode=ok
+04:11:09.598Z GET /plugins/p21 mode=ok
+04:11:09.902Z GET /plugins/p22 mode=ok
+04:11:10.209Z GET /plugins/p23 mode=ok
+
+== 同一遍，新版自己的日志
+1798085431761 [0.5.0] start, portable=false
+1798085431762 [0.5.0] carry: old file unchanged, keeping new data
+1798085431790 [0.5.0] backup: wrote pre-update-0.4.2-beta.2-1798085431766 (start)
+1798085432001 [0.5.0] island shown
+1798085432100 [0.5.0] plugins: got p01
+1798085432407 [0.5.0] plugins: got p02
+1798085432718 [0.5.0] plugins: got p03
+1798085433025 [0.5.0] plugins: got p04
+1798085433330 [0.5.0] plugins: got p05
+1798085433636 [0.5.0] plugins: got p06
+1798085433944 [0.5.0] plugins: got p07
+1798085433945 [0.5.0] plugins: p08 failed, 16 left
+1798085436952 [0.5.0] plugins: p08 failed, 16 left
+1798085439958 [0.5.0] plugins: p08 failed, 16 left
+1798085442966 [0.5.0] plugins: p08 failed, 16 left
+1798085445970 [0.5.0] plugins: p08 failed, 16 left
+1798085448973 [0.5.0] plugins: p08 failed, 16 left
+1798085450522 [0.5.0] start, portable=false
+1798085450523 [0.5.0] carry: old file unchanged, keeping new data
+1798085450551 [0.5.0] backup: wrote pre-update-0.4.2-beta.2-1798085450528 (start)
+1798085450557 [0.5.0] plugins: p08 failed, 16 left
+1798085450767 [0.5.0] island shown
+1798085453561 [0.5.0] plugins: p08 failed, 16 left
+1798085456564 [0.5.0] plugins: p08 failed, 16 left
+1798085459567 [0.5.0] plugins: p08 failed, 16 left
+1798085462571 [0.5.0] plugins: p08 failed, 16 left
+1798085465883 [0.5.0] plugins: got p08
+1798085466201 [0.5.0] plugins: got p09
+1798085466505 [0.5.0] plugins: got p10
+1798085466814 [0.5.0] plugins: got p11
+1798085467123 [0.5.0] plugins: got p12
+1798085467435 [0.5.0] plugins: got p13
+1798085467750 [0.5.0] plugins: got p14
+1798085468059 [0.5.0] plugins: got p15
+1798085468366 [0.5.0] plugins: got p16
+1798085468673 [0.5.0] plugins: got p17
+1798085468979 [0.5.0] plugins: got p18
+1798085469287 [0.5.0] plugins: got p19
+1798085469597 [0.5.0] plugins: got p20
+1798085469901 [0.5.0] plugins: got p21
+1798085470208 [0.5.0] plugins: got p22
+1798085470514 [0.5.0] plugins: got p23
+1798085470515 [0.5.0] plugins: all present
+
+== 第二遍（造的数据）装好的新版日志
+1798093145456 [0.5.0] start, portable=false
+1798093145458 [0.5.0] carry: first import
+1798093145486 [0.5.0] backup: wrote pre-update-0.4.2-beta.2-1798093145463 (start)
+1798093145721 [0.5.0] island shown
+1798093145819 [0.5.0] plugins: got p01
+1798093146131 [0.5.0] plugins: got p02
+1798093146436 [0.5.0] plugins: got p03
+1798093146742 [0.5.0] plugins: got p04
+1798093147057 [0.5.0] plugins: got p05
+1798093147363 [0.5.0] plugins: got p06
+1798093147682 [0.5.0] plugins: got p07
+1798093147996 [0.5.0] plugins: got p08
+1798093148308 [0.5.0] plugins: got p09
+1798093148617 [0.5.0] plugins: got p10
+1798093148925 [0.5.0] plugins: got p11
+1798093149235 [0.5.0] plugins: got p12
+1798093149540 [0.5.0] plugins: got p13
+1798093149860 [0.5.0] plugins: got p14
+1798093150181 [0.5.0] plugins: got p15
+1798093150505 [0.5.0] plugins: got p16
+1798093150819 [0.5.0] plugins: got p17
+1798093151124 [0.5.0] plugins: got p18
+1798093151430 [0.5.0] plugins: got p19
+1798093151749 [0.5.0] plugins: got p20
+1798093152070 [0.5.0] plugins: got p21
+1798093152377 [0.5.0] plugins: got p22
+1798093152695 [0.5.0] plugins: got p23
+1798093152695 [0.5.0] plugins: all present
+1798093201569 [0.5.0] edit: added one todo, one note, changed the daily note
+1798093205137 [0.5.0] rollback: old installer downloaded and signature checked
+1798093205170 [0.5.0] backup: wrote pre-update-0.4.2-beta.2-1798093205149 (rollback)
+1798093205558 [0.5.0] rollback: old installer started, leaving
+1798093327438 [0.5.0] start, portable=false
+1798093327440 [0.5.0] carry: old file changed, imported again, kept the previous copy
+1798093327475 [0.5.0] backup: wrote pre-update-0.4.2-beta.2-1798093327445 (start)
+1798093327500 [0.5.0] plugins: all present
+1798093327726 [0.5.0] island shown
+
+== 便携版那一遍的新版日志
+1798093564968 [0.5.0] start, portable=true
+1798093564971 [0.5.0] carry: first import
+1798093565009 [0.5.0] backup: wrote pre-update-0.4.2-beta.2-1798093564975 (start)
+1798093565324 [0.5.0] plugins: got p01
+1798093565345 [0.5.0] island shown
+1798093565633 [0.5.0] plugins: got p02
+1798093565938 [0.5.0] plugins: got p03
+1798093566243 [0.5.0] plugins: got p04
+1798093566547 [0.5.0] plugins: got p05
+1798093566852 [0.5.0] plugins: got p06
+1798093567161 [0.5.0] plugins: got p07
+1798093567478 [0.5.0] plugins: got p08
+1798093567786 [0.5.0] plugins: got p09
+1798093568092 [0.5.0] plugins: got p10
+1798093568397 [0.5.0] plugins: got p11
+1798093568716 [0.5.0] plugins: got p12
+1798093569024 [0.5.0] plugins: got p13
+1798093569345 [0.5.0] plugins: got p14
+1798093569660 [0.5.0] plugins: got p15
+1798093569968 [0.5.0] plugins: got p16
+1798093570279 [0.5.0] plugins: got p17
+1798093570587 [0.5.0] plugins: got p18
+1798093570896 [0.5.0] plugins: got p19
+1798093571216 [0.5.0] plugins: got p20
+1798093571535 [0.5.0] plugins: got p21
+1798093571863 [0.5.0] plugins: got p22
+1798093572174 [0.5.0] plugins: got p23
+1798093572174 [0.5.0] plugins: all present
+1798093589541 [0.5.0] edit: added one todo, one note, changed the daily note
+1798093592565 [0.5.0] backup: wrote pre-update-0.4.2-beta.2-1798093592544 (rollback, portable)
