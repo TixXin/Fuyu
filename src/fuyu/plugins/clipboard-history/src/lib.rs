@@ -6,6 +6,7 @@ pub mod find;
 pub mod intake;
 pub mod item;
 mod menu;
+mod old;
 mod page;
 pub mod paste;
 pub mod rules;
@@ -30,7 +31,7 @@ use fuyu_system_input::paste::PasteV1;
 use serde::{Deserialize, Serialize};
 
 use crate::book::{Incoming, Shared, UNDO_MS, lock};
-use crate::item::Source;
+use crate::item::{Item, Source};
 use crate::paste::{Ask, Put, put};
 use crate::rules::Rules;
 use crate::serve::{Form, Server, Services, copy_out, whole};
@@ -79,6 +80,7 @@ pub enum Notice {
     TooLong,
     Blank,
     SetAside(String),
+    OldUnread,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -141,6 +143,8 @@ pub enum Act {
     Resume,
     #[serde(skip)]
     Loaded(Result<Loaded, Failure>),
+    #[serde(skip)]
+    OldRead(Result<Option<Vec<Item>>, Failure>),
     #[serde(skip)]
     Changed(Change),
     #[serde(skip)]
@@ -345,6 +349,7 @@ impl History {
                 {
                     let mut book = lock(&self.book);
                     book.db = Some(loaded.db);
+                    book.imported = loaded.imported;
                     book.load(loaded.items, loaded.paused_until);
                     book.expire(now(cx));
                 }
@@ -360,10 +365,11 @@ impl History {
                 let days = lock(&self.book).rules.retention_days;
                 let old = store::drop_old_copies(cx.service::<FsV1>(), days, now(cx));
                 cx.run(old, |_| Act::Checked(Vec::new()));
-                if complete {
+                if complete && loaded.imported {
                     let sweep = store::sweep(Arc::clone(&self.book), cx.service::<FsV1>(), now(cx));
                     cx.run(sweep, |_| Act::Checked(Vec::new()));
                 }
+                self.import(cx);
             }
             Err(failure) => {
                 eprintln!("the history file could not be opened: {}", failure.code);
@@ -644,6 +650,7 @@ impl Plugin for History {
             Act::Pause => self.pause(true, cx),
             Act::Resume => self.pause(false, cx),
             Act::Loaded(loaded) => self.loaded(loaded, cx),
+            Act::OldRead(found) => self.old_read(found, cx),
             Act::Changed(change) => {
                 self.queue.push_back(change);
                 self.advance(cx);

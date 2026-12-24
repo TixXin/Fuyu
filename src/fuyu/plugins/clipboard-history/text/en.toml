@@ -73,6 +73,7 @@ notOpened = "The history file cannot be opened right now; new copies stay in mem
 notWritten = "The history could not be saved yet; it will be tried again"
 tooLong = "This one is too long to edit here"
 blank = "There is nothing to save"
+oldUnread = "The clipboard history of the old version was not read. The old files are left as they are"
 setAside = "The history file was damaged; it was moved to {file} and a new one started"
 
 [source]

@@ -10,6 +10,8 @@ use crate::intake::IMAGE_FOLDER;
 use crate::item::{Item, file_name};
 
 pub const DB_PATH: &str = "clipboard-history.db";
+const MOST_BYTES: usize = 1 << 20;
+const UPGRADED: &str = "upgraded";
 
 const SCHEMA: [&str; 6] = [
     "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
@@ -27,6 +29,7 @@ pub struct Loaded {
     pub paused_until: Option<i64>,
     pub set_aside: Option<String>,
     pub complete: bool,
+    pub imported: bool,
 }
 
 fn plain(sql: &str) -> Statement {
@@ -52,7 +55,7 @@ pub async fn rows(db: &dyn Db, handle: u64, statement: Statement) -> Result<Vec<
     Ok(collected.take()?.into_iter().flat_map(|page| page.rows).collect())
 }
 
-fn first_text(row: Vec<Value>) -> Option<String> {
+pub fn first_text(row: Vec<Value>) -> Option<String> {
     match row.into_iter().next()? {
         Value::Text(text) => Some(text),
         _ => None,
@@ -80,10 +83,12 @@ pub async fn open(db: Arc<dyn Db>) -> Result<Loaded, Failure> {
             }
         })
         .collect();
-    let paused = rows(&*db, handle, plain("SELECT value FROM meta WHERE key = 'pausedUntil'")).await?;
-    let paused_until = paused.into_iter().filter_map(first_text).find_map(|value| value.parse().ok());
+    let meta = plain("SELECT value FROM meta WHERE key IN ('pausedUntil', 'upgraded')");
+    let meta: Vec<String> = rows(&*db, handle, meta).await?.into_iter().filter_map(first_text).collect();
+    let paused_until = meta.iter().find_map(|value| value.parse().ok());
+    let imported = meta.iter().any(|value| value == UPGRADED);
     let complete = opened.set_aside.is_none() && !items.is_empty() && items.len() == stored;
-    Ok(Loaded { db: handle, items, paused_until, set_aside: opened.set_aside, complete })
+    Ok(Loaded { db: handle, items, paused_until, set_aside: opened.set_aside, complete, imported })
 }
 
 pub fn statements(writes: &Writes, items: &[Item], paused_until: Option<i64>) -> Vec<Statement> {
@@ -95,6 +100,12 @@ pub fn statements(writes: &Writes, items: &[Item], paused_until: Option<i64>) ->
     for id in writes.side_gone.iter().filter(|id| !there(id).is_some_and(|item| item.long)) {
         all.push(with("DELETE FROM texts WHERE id = ?1", vec![text(id)]));
     }
+    for (id, (full, html)) in &writes.side {
+        all.push(with(
+            "INSERT OR REPLACE INTO texts (id, text, html) VALUES (?1, ?2, ?3)",
+            vec![text(id), maybe(full.clone()), maybe(html.clone())],
+        ));
+    }
     for item in items.iter().filter(|item| writes.items.contains(&item.id)) {
         let Ok(body) = serde_json::to_string(item) else {
             continue;
@@ -102,12 +113,6 @@ pub fn statements(writes: &Writes, items: &[Item], paused_until: Option<i64>) ->
         all.push(with(
             "INSERT OR REPLACE INTO items (id, hash, copied_at, body) VALUES (?1, ?2, ?3, ?4)",
             vec![text(&item.id), text(&item.hash), Value::Integer(item.copied_at), Value::Text(body)],
-        ));
-    }
-    for (id, (full, html)) in &writes.side {
-        all.push(with(
-            "INSERT OR REPLACE INTO texts (id, text, html) VALUES (?1, ?2, ?3)",
-            vec![text(id), maybe(full.clone()), maybe(html.clone())],
         ));
     }
     if writes.pause {
@@ -119,13 +124,21 @@ pub fn statements(writes: &Writes, items: &[Item], paused_until: Option<i64>) ->
             None => plain("DELETE FROM meta WHERE key = 'pausedUntil'"),
         });
     }
+    if writes.upgraded {
+        all.push(with("INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?1)", vec![text(UPGRADED)]));
+    }
     all
+}
+
+fn size(statement: &Statement) -> usize {
+    statement.params.iter().map(|value| if let Value::Text(text) = value { text.len() } else { 8 }).sum()
 }
 
 fn put_back(book: &Shared, writes: Writes) {
     let mut book = lock(book);
     let waiting = &mut book.writes;
     waiting.pause |= writes.pause;
+    waiting.upgraded |= writes.upgraded;
     waiting.files.extend(writes.files);
     waiting.gone.extend(writes.gone);
     waiting.side_gone.extend(writes.side_gone);
@@ -149,11 +162,18 @@ pub async fn flush(book: Shared, db: Arc<dyn Db>, fs: Arc<dyn Fs>) -> Result<(),
         (handle, writes, statements)
     };
     let removed = !writes.gone.is_empty() || !writes.side_gone.is_empty();
-    if !statements.is_empty()
-        && let Err(failure) = db.transaction(Caller::default(), Transaction { db: handle, statements }).await
-    {
-        put_back(&book, writes);
-        return Err(failure);
+    let mut rest = statements.into_iter().peekable();
+    while rest.peek().is_some() {
+        let mut room = MOST_BYTES;
+        let mut batch = Vec::new();
+        while let Some(one) = rest.next_if(|one| batch.is_empty() || size(one) <= room) {
+            room = room.saturating_sub(size(&one));
+            batch.push(one);
+        }
+        if let Err(failure) = db.transaction(Caller::default(), Transaction { db: handle, statements: batch }).await {
+            put_back(&book, writes);
+            return Err(failure);
+        }
     }
     if removed {
         let purge = Execute { db: handle, statement: plain("PRAGMA wal_checkpoint(TRUNCATE)") };

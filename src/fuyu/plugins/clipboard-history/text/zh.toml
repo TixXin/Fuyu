@@ -73,6 +73,7 @@ notOpened = "历史文件暂时打不开，新复制的内容先记在内存里"
 notWritten = "历史没能写进文件，稍后会再写"
 tooLong = "这条太长，不能在这里改"
 blank = "没有可保存的内容"
+oldUnread = "旧版的剪贴板历史没读进来，旧文件没有动"
 setAside = "历史数据损坏，原文件留在 {file}，已重新开始记录"
 
 [source]

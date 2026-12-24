@@ -178,6 +178,7 @@ fn notice(notice: &Notice, env: &Env) -> Node {
         Notice::NotWritten => (env.t("notice.notWritten").to_owned(), Tone::Warn),
         Notice::TooLong => (env.t("notice.tooLong").to_owned(), Tone::Warn),
         Notice::Blank => (env.t("notice.blank").to_owned(), Tone::Warn),
+        Notice::OldUnread => (env.t("notice.oldUnread").to_owned(), Tone::Warn),
         Notice::SetAside(file) => (env.tf("notice.setAside", &[("file", file)]), Tone::Warn),
     };
     text(words).tone(tone).into()

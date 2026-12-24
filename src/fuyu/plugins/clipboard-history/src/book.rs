@@ -35,6 +35,7 @@ pub struct Writes {
     pub side_gone: BTreeSet<String>,
     pub files: Vec<String>,
     pub pause: bool,
+    pub upgraded: bool,
 }
 
 impl Writes {
@@ -45,6 +46,7 @@ impl Writes {
             && self.side_gone.is_empty()
             && self.files.is_empty()
             && !self.pause
+            && !self.upgraded
     }
 }
 
@@ -56,6 +58,7 @@ pub struct Book {
     pub data_dir: String,
     pub db: Option<u64>,
     pub loaded: bool,
+    pub imported: bool,
     pub paused_until: Option<i64>,
     pub last_hash: Option<String>,
     pub undo: Option<(i64, Vec<Item>)>,

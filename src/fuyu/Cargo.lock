@@ -123,6 +123,7 @@ dependencies = [
  "fuyu-system-base",
  "fuyu-system-data",
  "fuyu-system-input",
+ "fuyu-system-legacy",
  "serde",
  "serde_json",
  "sha2",

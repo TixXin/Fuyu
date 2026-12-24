@@ -1,0 +1,205 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use clipboard_history::History;
+use fuyu_plugin::api::{BoxFuture, Caller, Failure, Out};
+use fuyu_plugin::fake::Fake;
+use fuyu_system_data::db::{
+    Changes, Close, Db, DbV1, Execute, FakeDb, Open, Opened, Page, Query, Statement, Transaction, Value,
+};
+use fuyu_system_legacy::{FakeLegacy, LegacyV1};
+use serde_json::{Value as Json, json};
+
+#[allow(dead_code)]
+mod support;
+use support::*;
+
+const OLD: &str = include_str!("samples/old-items.json");
+const DATABASE: &str = "C:/old-home/clipboard-history.db";
+const FILE: &str = "C:/old-home/clipboard-history.json";
+
+fn legacy() -> Arc<FakeLegacy> {
+    let legacy = Arc::new(FakeLegacy::default());
+    legacy.set_home("C:\\old-home");
+    legacy
+}
+
+fn page_of(cells: impl IntoIterator<Item = String>) -> Page {
+    let rows = cells.into_iter().map(|cell| vec![Value::Text(cell)]).collect();
+    Page { columns: vec!["value".to_owned()], rows }
+}
+
+fn old_items() -> Vec<Json> {
+    let mut items: Vec<Json> = serde_json::from_str(OLD).unwrap();
+    for (id, hash, name) in [("1780000000000-eeeeeeeeeeee", "eeee", "e"), ("1779000000000-ffffffffffff", "ffff", "gone")] {
+        let at: i64 = id[..13].parse().unwrap();
+        items.push(json!({
+            "id": id, "kind": "image", "hash": hash, "createdAt": at, "copiedAt": at, "preview": "10 x 10",
+            "text": null, "fileImage": null,
+            "image": {
+                "width": 10, "height": 10, "byteSize": 7, "thumbnailDataUrl": null,
+                "originalPath": format!("C:\\old-home\\clipboard-images\\{name}.png"),
+                "thumbnailPath": format!("C:\\old-home\\clipboard-images\\{name}-thumb.png"),
+            },
+        }));
+    }
+    items.push(json!({
+        "id": "1778000000000-999999999999", "kind": "text", "hash": "9999", "createdAt": 1_778_000_000_000_i64,
+        "copiedAt": 1_778_000_000_000_i64, "preview": "sk-***", "text": "sample-masked-value", "masked": true,
+    }));
+    items
+}
+
+fn with_database(world: &World, held: &[Json], schema: &str, items: &[Json]) {
+    world.fs.put(DATABASE, b"sqlite".to_vec());
+    world.db.answer(page_of(held.iter().map(Json::to_string)));
+    world.db.answer(page_of([]));
+    world.db.answer(page_of([schema.to_owned()]));
+    world.db.answer(page_of(items.iter().map(Json::to_string)));
+}
+
+fn start(world: &World, legacy: Arc<FakeLegacy>) -> Fake<History> {
+    world.fake().setting("maxItems", 500).serve::<LegacyV1>(legacy).start()
+}
+
+fn inserted(world: &World) -> Vec<Statement> {
+    world.db.ran().into_iter().filter(|one| one.sql.starts_with("INSERT OR REPLACE")).collect()
+}
+
+fn marked(world: &World) -> bool {
+    inserted(world).iter().any(|one| one.params == [Value::Text("upgraded".to_owned())])
+}
+
+fn shows(fake: &mut Fake<History>, part: &str) -> bool {
+    fake.texts(&page()).iter().any(|text| text.contains(part))
+}
+
+#[test]
+fn the_old_database_is_read_pictures_move_over_and_private_entries_stay_behind() {
+    let world = World::new();
+    world.fs.put("C:/old-home/clipboard-images/e.png", b"picture".to_vec());
+    world.fs.put("C:/old-home/clipboard-images/e-thumb.png", b"thumb".to_vec());
+    with_database(&world, &[], "1", &old_items());
+    let mut fake = start(&world, legacy());
+    assert_eq!(titles(&mut fake), ["old favorite", "old rich", "report.pdf", "图片 10×10", "sk-***"]);
+    let stored = world.stored();
+    assert!(stored.contains("\"originalPath\":\"images/e.png\"") && stored.contains("images/e-thumb.png"), "{stored}");
+    assert!(stored.contains("<b>old rich</b>") && stored.contains("kept as written"));
+    assert!(!stored.contains("old private words") && !stored.contains("fileImage"));
+    assert_eq!(world.fs.file("data/test-plugin/images/e.png").as_deref(), Some(&b"picture"[..]));
+    assert_eq!(world.fs.file("data/test-plugin/images/e-thumb.png").as_deref(), Some(&b"thumb"[..]));
+    assert_eq!(world.fs.file("C:/old-home/clipboard-images/e.png").as_deref(), Some(&b"picture"[..]));
+    assert_eq!(world.fs.file(DATABASE).as_deref(), Some(&b"sqlite"[..]));
+    assert_eq!(inserted(&world).last().map(|one| one.params.clone()), Some(vec![Value::Text("upgraded".to_owned())]));
+}
+
+#[test]
+fn entries_already_here_are_not_doubled_and_secrets_stay_out_when_they_are_not_recorded() {
+    let world = World::new();
+    let held = json!({
+        "id": "1800000000000-aaaaaaaaaaaa", "kind": "text", "hash": "aaaa", "createdAt": 1_800_000_000_000_i64,
+        "copiedAt": 1_800_000_000_000_i64, "preview": "old favorite", "text": "old favorite",
+    });
+    with_database(&world, &[held], "1", &old_items());
+    let mut fake = world.fake().setting("maxItems", 500).setting("secrets", "skip").serve::<LegacyV1>(legacy()).start();
+    let listed = titles(&mut fake);
+    assert_eq!(listed.iter().filter(|title| *title == "old favorite").count(), 1);
+    assert!(!listed.contains(&"sk-***".to_owned()) && !world.stored().contains("sample-masked-value"));
+    assert!(ids(&mut fake).contains(&"1800000000000-aaaaaaaaaaaa".to_owned()));
+}
+
+#[test]
+fn without_a_database_the_json_file_is_read() {
+    let world = World::new();
+    let file = json!({ "version": 3, "settings": {}, "items": old_items() }).to_string();
+    world.fs.put(FILE, file.as_str());
+    let mut fake = start(&world, legacy());
+    assert_eq!(titles(&mut fake), ["old favorite", "old rich", "report.pdf", "sk-***"]);
+    assert!(marked(&world));
+    assert_eq!(world.fs.file(FILE).as_deref(), Some(file.as_bytes()));
+}
+
+#[test]
+fn once_marked_nothing_is_read_again() {
+    let world = World::new();
+    world.fs.put(FILE, json!({ "version": 3, "items": old_items() }).to_string().as_str());
+    world.db.answer(page_of([]));
+    world.db.answer(page_of(["upgraded".to_owned()]));
+    let mut fake = start(&world, legacy());
+    assert!(titles(&mut fake).is_empty() && !marked(&world));
+}
+
+#[test]
+fn an_unknown_or_damaged_history_marks_nothing_and_says_so() {
+    for (schema, bodies) in [("2", "{}"), ("1", "{broken")] {
+        let world = World::new();
+        world.fs.put(DATABASE, b"sqlite".to_vec());
+        for cells in [vec![], vec![], vec![schema.to_owned()], vec![bodies.to_owned()]] {
+            world.db.answer(page_of(cells));
+        }
+        let mut fake = start(&world, legacy());
+        assert!(shows(&mut fake, "旧版的剪贴板历史没读进来") && !marked(&world), "{schema} {bodies}");
+    }
+    for file in [r#"{"version":4,"items":[]}"#, r#"{"version":3}"#, "[1"] {
+        let world = World::new();
+        world.fs.put(FILE, file);
+        let mut fake = start(&world, legacy());
+        assert!(shows(&mut fake, "旧版的剪贴板历史没读进来") && !marked(&world), "{file}");
+        assert_eq!(world.fs.file(FILE).as_deref(), Some(file.as_bytes()));
+    }
+}
+
+#[test]
+fn with_nothing_old_the_plugin_says_nothing() {
+    let world = World::new();
+    let mut fake = start(&world, legacy());
+    assert!(!marked(&world) && !shows(&mut fake, "旧版"));
+    let world = World::new();
+    let mut fake = start(&world, Arc::default());
+    assert!(!marked(&world) && !shows(&mut fake, "旧版"));
+}
+
+#[derive(Default)]
+struct Counting {
+    inner: Arc<FakeDb>,
+    largest: AtomicUsize,
+}
+
+impl Db for Counting {
+    fn open(&self, caller: Caller, request: Open) -> BoxFuture<'_, Result<Opened, Failure>> {
+        self.inner.open(caller, request)
+    }
+
+    fn execute(&self, caller: Caller, request: Execute) -> BoxFuture<'_, Result<Changes, Failure>> {
+        self.inner.execute(caller, request)
+    }
+
+    fn transaction(&self, caller: Caller, request: Transaction) -> BoxFuture<'_, Result<Vec<Changes>, Failure>> {
+        let size = serde_json::to_string(&request).map_or(0, |text| text.len());
+        self.largest.fetch_max(size, Ordering::SeqCst);
+        self.inner.transaction(caller, request)
+    }
+
+    fn close(&self, caller: Caller, request: Close) -> BoxFuture<'_, Result<(), Failure>> {
+        self.inner.close(caller, request)
+    }
+
+    fn query(&self, caller: Caller, request: Query, out: Out<Page>) -> BoxFuture<'_, Result<(), Failure>> {
+        self.inner.query(caller, request, out)
+    }
+}
+
+#[test]
+fn a_long_history_is_saved_in_pieces() {
+    let world = World::new();
+    let db = Arc::new(Counting::default());
+    let body = "word ".repeat(100_000);
+    let items: Vec<Json> = (0..12)
+        .map(|at| json!({ "id": format!("n{at}"), "kind": "text", "hash": format!("h{at}"), "copiedAt": at, "text": body }))
+        .collect();
+    world.fs.put(FILE, json!({ "version": 3, "items": items }).to_string().as_str());
+    let _fake = world.fake().setting("maxItems", 500).serve::<DbV1>(db.clone()).serve::<LegacyV1>(legacy()).start();
+    let largest = db.largest.load(Ordering::SeqCst);
+    assert!(largest > 0 && largest < 2 << 20, "{largest}");
+    assert!(db.inner.ran().iter().any(|one| one.params == [Value::Text("upgraded".to_owned())]));
+}
