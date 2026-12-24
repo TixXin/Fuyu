@@ -48,3 +48,23 @@ school : 8 种不同画面 / 8 张
 5 秒里用 CPU 640.625 毫秒
 jelly still : 1 种不同画面 / 8 张
 5 秒里用 CPU 0 毫秒
+
+== 系统缩放改成 100% 和 150%
+现在 125%，最小 100% 推荐 150% 最大 350%，14 个看得见的窗，没人碰键鼠 18268 秒
+2026-12-24 04:04:47Z 开始
+改成 100%，读回 100%
+100% hwnd=5509532 rect=1023,0,1697,527 visible=true topmost=true foreground=false under_middle=5509532 | scale=1 refresh=Some(6.944444ms)
+开窗后前台没变：True
+玻璃 hwnd=52104114 rect=1031,0,1689,519 visible=true topmost=true foreground=false under_middle=5509532
+弹窗 rect=1323,470,1477,597
+看完这些前台没变：True
+打进去的 plain="fuyu " base="fuyu "
+改成 150%，读回 150%
+150% hwnd=39193362 rect=576,0,1584,789 visible=true topmost=true foreground=false under_middle=39193362 | scale=1.5 refresh=Some(6.944444ms)
+开窗后前台没变：True
+玻璃 hwnd=33622914 rect=587,0,1573,778 visible=true topmost=true foreground=false under_middle=39193362
+弹窗 rect=1026,705,1254,894
+看完这些前台没变：True
+打进去的 plain="fuyu " base="fuyu "
+缩放读回 125%
+2026-12-24 04:05:13Z 结束
