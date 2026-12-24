@@ -86,6 +86,25 @@ fn the_old_calendars_their_secrets_and_what_was_chosen_come_over_once() {
 }
 
 #[test]
+fn old_choices_become_settings_with_the_types_the_manifest_has() {
+    let world = World::new();
+    let prefs = json!({
+        "countdownScope": "meetingsOnly", "countdownFormat": "clock", "holdMinutes": -1, "bannerMinutes": 2,
+        "bannerEnabled": false, "weekStartsOn": "monday", "customMeetingDomain": "meet.example.com",
+        "pauseMediaOnJoin": true,
+    });
+    world.legacy.put("fuyu-calendar-prefs", &prefs.to_string());
+    world.legacy.put("fuyu-settings", r#"{"calendarRemindMinutes":30,"calendarShowTitle":false,"opacity":90}"#);
+    let _fake = world.fake().start();
+    let told = serde_json::to_value(world.legacy.carried()).unwrap();
+    let expected = json!({
+        "countdownScope": "meetingsOnly", "holdMinutes": -1, "bannerEnabled": false, "weekStartsOn": "monday",
+        "customMeetingDomain": "meet.example.com", "remindMinutes": 30, "showTitle": false,
+    });
+    assert_eq!(told, expected);
+}
+
+#[test]
 fn what_was_already_added_or_chosen_here_stays() {
     let world = World::new();
     world.fs.put(SOURCES, OLD);
