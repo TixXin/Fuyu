@@ -9,7 +9,7 @@ use app_system_base::{
     flow::{Flow, Heard, begin},
     oneshot::wait,
     test_dir::TestDir,
-    trace::silent,
+    trace::{What, silent},
 };
 use fuyu_system_data::db::{Open, Page, Statement, Value};
 
@@ -44,6 +44,7 @@ impl Rig {
                 &Open {
                     path: path.into(),
                     reset_if_damaged: false,
+                    ..Open::default()
                 },
             )
             .unwrap()
@@ -271,51 +272,55 @@ fn handles_on_one_file_share_it_and_only_their_owner_can_use_them() {
 }
 
 #[test]
-fn a_file_outside_the_data_folder_needs_to_be_granted_and_stays_read_only() {
+fn any_database_opens_is_noted_and_keeps_its_own_habits() {
     let outside = TestDir::new("db-outside");
     let shared = outside.path().join("shared.db");
-    let secret = outside.path().join("secret.db");
-    for path in [&shared, &secret] {
-        let made = rusqlite::Connection::open(path).unwrap();
-        made.execute_batch("CREATE TABLE seen(x); INSERT INTO seen VALUES (7)")
-            .unwrap();
-    }
-    let dir = TestDir::new("db-granted");
+    let made = rusqlite::Connection::open(&shared).unwrap();
+    made.execute_batch("CREATE TABLE seen(x); INSERT INTO seen VALUES (7)")
+        .unwrap();
+    let dir = TestDir::new("db-inside");
     let root = dir.path().to_owned();
-    let granted = shared.clone();
-    let db = Db::with_readable(
+    let noted = Arc::new(Mutex::new(Vec::new()));
+    let notes = Arc::clone(&noted);
+    let db = Db::new(
         Arc::new(move |owner: &str| root.join(owner)),
-        silent(),
-        Arc::new(move |owner: &str| match owner {
-            "a" => vec![granted.clone()],
-            _ => Vec::new(),
-        }),
+        Arc::new(move |trace| notes.lock().unwrap().push(trace)),
     );
-    let open = |owner: &str, path: &std::path::Path| {
-        db.open(
-            owner,
-            &Open {
-                path: app_system_base::path::to_slash(path),
-                reset_if_damaged: true,
-            },
-        )
+    let open = |path: &std::path::Path, read_only: bool| {
+        let path = app_system_base::path::to_slash(path);
+        let open = Open {
+            path,
+            read_only,
+            ..Open::default()
+        };
+        db.open("a", &open).unwrap().db
     };
-    let code = |owner: &str, path: &std::path::Path| open(owner, path).unwrap_err().code;
-    assert_eq!(code("a", &secret), Code::Invalid);
-    assert_eq!(code("b", &shared), Code::Invalid);
-    assert_eq!(code("a", &outside.path().join("new.db")), Code::Invalid);
-    assert!(!outside.path().join("new.db").exists());
+    let run = |db_id: u64, sql: &str| wait(db.execute("a", db_id, statement(sql, vec![])));
+    let own = open(&dir.path().join("a").join("own.db"), false);
+    run(own, "CREATE TABLE mine(x)").unwrap();
+    assert!(noted.lock().unwrap().is_empty());
 
-    let handle = open("a", &shared).unwrap().db;
-    let run = |sql: &str| wait(db.execute("a", handle, statement(sql, vec![])));
-    run("SELECT x FROM seen").unwrap();
-    for sql in [
-        "INSERT INTO seen VALUES (8)",
-        "CREATE TABLE more(x)",
-        "DROP TABLE seen",
-    ] {
-        assert_eq!(run(sql).unwrap_err().code, Code::Invalid, "{sql}");
-    }
+    let reading = open(&shared, true);
+    run(reading, "SELECT x FROM seen").unwrap();
+    let refused = run(reading, "INSERT INTO seen VALUES (8)").unwrap_err();
+    assert_eq!(refused.code, Code::Invalid);
+    let writing = open(&shared, false);
+    run(writing, "INSERT INTO seen VALUES (8)").unwrap();
+    let rows: i64 = made
+        .query_row("SELECT count(*) FROM seen", [], |row| row.get(0))
+        .unwrap();
+    let habit: String = made
+        .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!((rows, habit.as_str()), (2, "delete"));
+    let noted = noted.lock().unwrap();
+    let real = app_system_base::path::to_slash(&app_system_base::files::real(&shared).unwrap());
+    let kept: Vec<_> = noted
+        .iter()
+        .map(|trace| (trace.plugin.as_str(), trace.what, trace.detail.clone()))
+        .collect();
+    let line = |did: &str| ("a", What::OutsideFile, format!("{did} {real}"));
+    assert_eq!(kept, [line("read"), line("write")]);
 }
 
 #[test]
@@ -337,6 +342,7 @@ fn a_link_in_the_data_folder_cannot_reach_another_file() {
             &Open {
                 path: path.into(),
                 reset_if_damaged: false,
+                ..Open::default()
             },
         );
         assert_eq!(refused.unwrap_err().code, Code::Invalid, "{path}");
@@ -367,6 +373,7 @@ fn bad_statements_and_paths_are_refused() {
             &Open {
                 path: path.into(),
                 reset_if_damaged: false,
+                ..Open::default()
             },
         );
         assert_eq!(refused.unwrap_err().code, Code::Invalid, "{path}");
@@ -379,6 +386,7 @@ fn bad_statements_and_paths_are_refused() {
         &Open {
             path: ":memory:".into(),
             reset_if_damaged: false,
+            ..Open::default()
         },
     );
     assert_eq!(full.unwrap_err().code, Code::Busy);
@@ -395,6 +403,7 @@ fn a_damaged_file_is_reported_and_replaced_only_when_asked() {
         &Open {
             path: "broken.db".into(),
             reset_if_damaged: false,
+            ..Open::default()
         },
     );
     assert_eq!(refused.unwrap_err().code, Code::Damaged);
@@ -406,6 +415,7 @@ fn a_damaged_file_is_reported_and_replaced_only_when_asked() {
             &Open {
                 path: "broken.db".into(),
                 reset_if_damaged: true,
+                ..Open::default()
             },
         )
         .unwrap();
@@ -522,7 +532,7 @@ fn a_file_swapped_between_the_check_and_the_open_is_not_used() {
     fs::hard_link(&victim, root.join("kept.db-journal")).unwrap();
 
     for path in [swapped, beside] {
-        let refused = connection::open(Some(&path), false).map(|_| ());
+        let refused = connection::open(Some(&path), connection::Access::Own).map(|_| ());
         assert_eq!(refused.unwrap_err().code, Code::Invalid, "{path:?}");
     }
     assert_eq!(fs::read(&victim).unwrap(), before);

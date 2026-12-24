@@ -3,7 +3,6 @@ mod caught;
 mod cause;
 mod diagnostics;
 mod files;
-mod grants;
 pub mod home;
 mod hub;
 mod hunt;
@@ -31,7 +30,6 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub use board::{Placed, most};
 pub use diagnostics::About;
-pub use grants::{Allowed, Grants};
 pub use hunt::{Hunt, Verdict};
 pub use install::{Patience, Snapshot};
 pub use kernel::{Kernel, Listening, Options, Plugin, Which};

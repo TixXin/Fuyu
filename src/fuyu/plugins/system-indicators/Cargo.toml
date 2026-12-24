@@ -32,7 +32,6 @@ icon = "assets/icon.svg"
 categories = ["system"]
 keywords = ["volume", "brightness", "caps lock", "camera", "microphone", "音量", "亮度", "大写"]
 uses = ["audio/v1", "screen/v1", "device/v1", "accessibility/v1", "shell-integration/v1"]
-open_schemes = ["ms-settings", "x-apple.systempreferences"]
 
 points = [
   { kind = "island.collapsed/v2", id = "caps-badge", title = { zh = "大写锁定角标", en = "Caps Lock badge" } },

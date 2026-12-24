@@ -37,12 +37,6 @@ pub fn problems(manifest: &Manifest, dir: &Path) -> Vec<String> {
     if manifest.categories.is_empty() {
         found.push("categories 至少写一个 / categories is empty".to_owned());
     }
-    for scheme in &manifest.open_schemes {
-        if !scheme.starts_with(|c: char| c.is_ascii_lowercase()) || !scheme.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "+-.".contains(c)) {
-            found.push(format!("open_schemes 只写协议名，小写、不带冒号 / open_schemes takes bare lowercase names: {scheme}"));
-        }
-    }
-    reach(manifest, &mut found);
     let mut seen = BTreeSet::new();
     let points = manifest.points.iter().map(|point| (point.kind.name(), point.id.as_str()));
     let commands = manifest.commands.iter().map(|command| ("command", command.id.as_str()));
@@ -53,34 +47,6 @@ pub fn problems(manifest: &Manifest, dir: &Path) -> Vec<String> {
         }
     }
     found
-}
-
-fn reach(manifest: &Manifest, found: &mut Vec<String>) {
-    if manifest.uses.iter().any(|used| used == "net/v1") && manifest.hosts.is_empty() && !manifest.local_network {
-        found.push("用了 net/v1：在 [package.metadata.fuyu] 里写 hosts = [\"api.example.com\"]，连本机或内网写 local_network = true / net/v1 needs hosts or local_network".to_owned());
-    }
-    for host in manifest.hosts.iter().filter(|host| *host != "*") {
-        if !domain(host.strip_prefix("*.").unwrap_or(host)) {
-            found.push(format!("hosts 只写域名，小写、不带协议、端口和路径 / hosts takes bare domain names: {host}"));
-        }
-    }
-    for (key, paths) in [("folders", &manifest.folders), ("databases", &manifest.databases)] {
-        for path in paths.iter().filter(|path| !rooted(path)) {
-            found.push(format!("{key} 要从 ~/、{{config}}/ 或盘的根写起，用正斜杠、不带 .. / {key} takes rooted paths without ..: {path}"));
-        }
-    }
-}
-
-fn domain(host: &str) -> bool {
-    host.contains('.') && host.split('.').all(slug)
-}
-
-fn rooted(path: &str) -> bool {
-    let bytes = path.as_bytes();
-    let drive = bytes.len() > 2 && bytes[0].is_ascii_alphabetic() && &bytes[1..3] == b":/";
-    let rest = ["~/", "{config}/", "/"].iter().find_map(|start| path.strip_prefix(start));
-    let rest = rest.or_else(|| drive.then(|| &path[3..]));
-    rest.is_some_and(|rest| !path.contains('\\') && rest.split('/').all(|part| !part.is_empty() && part != "." && part != ".."))
 }
 
 fn slug(part: &str) -> bool {

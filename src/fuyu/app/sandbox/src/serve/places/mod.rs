@@ -58,10 +58,25 @@ fn drive(path: &str) -> Option<Result<PathBuf, u32>> {
     }))
 }
 
-fn is_share(path: &str) -> bool {
-    let mut start = path.chars();
-    let slash = |letter: Option<char>| matches!(letter, Some('/' | '\\'));
-    slash(start.next()) && slash(start.next())
+fn after_slashes(path: &str) -> Option<&str> {
+    let slash = ['/', '\\'];
+    path.strip_prefix(slash)?.strip_prefix(slash)
+}
+
+#[cfg(windows)]
+fn share(rest: &str) -> Result<PathBuf, u32> {
+    let mut parts = rest.splitn(3, ['/', '\\']);
+    let mut name = || {
+        let part = parts.next().unwrap_or_default();
+        match walk(part)?.as_slice() {
+            [name] => Ok((*name).to_owned()),
+            _ => Err(INVAL),
+        }
+    };
+    let (server, folder) = (name()?, name()?);
+    let mut place = PathBuf::from(format!(r"\\{server}\{folder}\"));
+    place.extend(walk(parts.next().unwrap_or_default())?);
+    Ok(place)
 }
 
 pub fn inside(base: &Path, path: &str) -> Result<PathBuf, u32> {
@@ -74,20 +89,20 @@ pub fn inside(base: &Path, path: &str) -> Result<PathBuf, u32> {
 pub fn resolve(data: &Path, path: &str) -> Result<PathBuf, u32> {
     if let Some(rest) = path.strip_prefix(r"\\?\") {
         return match rest.get(..4) {
-            Some(head) if head.eq_ignore_ascii_case(r"UNC\") => Err(ACCES),
+            Some(head) if head.eq_ignore_ascii_case(r"UNC\") => share(&rest[4..]),
             _ => drive(rest).unwrap_or(Err(INVAL)),
         };
     }
-    if is_share(path) {
-        return Err(ACCES);
+    if let Some(rest) = after_slashes(path) {
+        return share(rest);
     }
     drive(path).unwrap_or_else(|| inside(data, path))
 }
 
 #[cfg(not(windows))]
 pub fn resolve(data: &Path, path: &str) -> Result<PathBuf, u32> {
-    if is_share(path) {
-        return Err(ACCES);
+    if after_slashes(path).is_some() {
+        return Err(INVAL);
     }
     let Some(rest) = path.strip_prefix("disk:/") else {
         return inside(data, path);

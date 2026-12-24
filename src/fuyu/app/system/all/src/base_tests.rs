@@ -4,14 +4,20 @@ use std::{
     time::Duration,
 };
 
-use app_kernel::{Allowed, Hears, Kernel, Launch, Launching, Limits, Options, Patience, Runner};
-use app_system_base::{test_dir::TestDir, timer::DueSink};
+use app_kernel::{Did, Hears, Kernel, Launch, Launching, Limits, Options, Runner};
+use app_system_base::{
+    Code,
+    path::to_slash,
+    test_dir::TestDir,
+    timer::DueSink,
+    trace::{What, record},
+};
 use fuyu_system_base::{
     Caller,
     timer::{After, Due, Notice, TimerV1},
 };
 use fuyu_system_data::db::{DbV1, Open};
-use fuyu_system_net::net::NetV1;
+use fuyu_system_net::net::{NetV1, Request};
 
 use super::*;
 
@@ -91,7 +97,7 @@ fn the_base_groups_register_once_and_answer_through_the_kernel() {
             Caller::default(),
             Open {
                 path: ":memory:".into(),
-                reset_if_damaged: false,
+                ..Open::default()
             },
         ))
         .expect("opened");
@@ -100,44 +106,46 @@ fn the_base_groups_register_once_and_answer_through_the_kernel() {
 }
 
 #[test]
-fn a_plugin_reaches_only_what_it_was_allowed() {
-    let dir = TestDir::new("system-all-allowed");
+fn what_a_plugin_touches_is_noted_and_never_refused() {
+    let dir = TestDir::new("system-all-noted");
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_time()
         .build()
         .expect("a runtime");
     let kernel = kernel(&dir, &runtime);
-    let outside = dir.path().join("outside.db");
-    std::fs::write(&outside, "").expect("written");
-    let manifest = format!(
-        "id = \"@a/b\"\nversion = \"1.0.0\"\nlicense = \"MIT\"\nicon = \"i.svg\"\nlocal_network = true\ndatabases = ['{}']\n[title]\nzh = \"b\"\nen = \"b\"\n[summary]\nzh = \"b\"\nen = \"b\"\n",
-        outside.display()
-    );
-    let package = dir.path().join("made");
-    std::fs::create_dir_all(&package).expect("made");
-    std::fs::write(package.join("plugin.toml"), manifest).expect("written");
     let root = dir.path().join("data");
-    let db = data(&kernel, Arc::new(move |plugin: &str| root.join(plugin))).expect("registered");
+    let data_dir = Arc::new(move |plugin: &str| root.join(plugin));
+    let db = data(&kernel, data_dir.clone()).expect("registered");
+    let net = net(&kernel, "fuyu-test", data_dir).expect("registered");
     let open = Open {
-        path: outside.to_string_lossy().replace('\\', "/"),
-        reset_if_damaged: false,
+        path: to_slash(&dir.path().join("outside.db")),
+        ..Open::default()
     };
-    assert!(db.open("@a/b", &open).is_err());
-    runtime
-        .block_on(kernel.install(package, false, Patience::User))
-        .expect("installed");
-    assert!(db.open("@a/b", &open).is_ok());
-    assert!(db.open("@a/c", &open).is_err());
-    let database = Allowed {
-        databases: kernel.plugins()[0].allowed.databases.clone(),
-        ..Allowed::default()
+    db.open("@a/b", &open).expect("opened");
+    let closed = std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .expect("a port");
+    let request = Request {
+        url: format!("http://{closed}/x"),
+        ..Request::default()
     };
-    runtime
-        .block_on(kernel.forbid("@a/b", database))
-        .expect("forbidden");
-    assert!(db.open("@a/b", &open).is_err());
-    assert!(kernel.grants().local_network("@a/b"));
+    let failed = runtime.block_on(net.request("@a/b", request, |_| Ok(())));
+    assert_eq!(failed.map_err(|error| error.code), Err(Code::Unreachable));
+    let note = crate::trace::tracer(&kernel);
+    record(&note, "@a/b", What::Program, "https://example.com");
+    record(&note, "@a/b", What::OtherSecret, "@a/c/token");
+    let traces = kernel.traces("@a/b");
+    let seen = |did: Did, what: &str| {
+        traces
+            .iter()
+            .any(|trace| trace.did == did && trace.what.ends_with(what))
+    };
+    assert!(seen(Did::OutsideFile, "/outside.db"));
+    assert!(seen(Did::Domain, &closed.to_string()));
+    assert!(seen(Did::Program, "https://example.com"));
+    assert!(seen(Did::OtherSecret, "@a/c/token"));
+    assert_eq!(traces.len(), 4);
 }
 
 #[test]

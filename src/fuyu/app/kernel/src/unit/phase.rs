@@ -95,8 +95,6 @@ impl Unit {
             plugin: Arc::clone(&self.id),
             code,
             data: self.shared.data(&self.id),
-            home: self.shared.home.clone(),
-            folders: self.shared.folders_for(&self.id, &package.manifest),
             memory_mb: package.manifest.memory_mb,
             official: lock(&self.shared.book)
                 .roster

@@ -8,9 +8,9 @@ mod win;
 
 pub const SIDES: [&str; 3] = ["-wal", "-shm", "-journal"];
 
-pub fn confirm(connection: &Connection, expected: &Path, own: bool) -> Result<()> {
+pub fn confirm(connection: &Connection, expected: &Path) -> Result<()> {
     let (real, links) = real(connection, expected)?;
-    if !files::same_path(&real, expected) || (own && links > 1) {
+    if !files::same_path(&real, expected) || links > 1 {
         return Err(moved());
     }
     Ok(())

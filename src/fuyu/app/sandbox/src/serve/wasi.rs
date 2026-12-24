@@ -77,7 +77,11 @@ fn clock(id: u32) -> Option<u64> {
 pub fn shown(path: &Path) -> String {
     let path = path.to_string_lossy();
     if cfg!(windows) {
-        path.trim_start_matches(r"\\?\").replace('\\', "/")
+        let path = match path.strip_prefix(r"\\?\UNC\") {
+            Some(share) => format!(r"\\{share}"),
+            None => path.trim_start_matches(r"\\?\").to_owned(),
+        };
+        path.replace('\\', "/")
     } else {
         path.into_owned()
     }
@@ -160,8 +164,8 @@ pub struct Wasi {
 
 #[derive(Default)]
 struct Opened {
-    told: RefCell<HashSet<PathBuf>>,
-    new: RefCell<Vec<PathBuf>>,
+    told: RefCell<HashSet<String>>,
+    new: RefCell<Vec<String>>,
 }
 
 impl Wasi {
@@ -208,31 +212,27 @@ impl Wasi {
     pub fn refuse(&mut self, code: u32, path: &str) {
         if code == ACCES && self.refused.len() < REFUSED {
             self.refused.push(format!(
-                "{path} is refused: only the plugin's own folder and the folders it was allowed can be reached, and no network share"
+                "{path} is refused: links in the plugin's own folder are not followed out of it, and its folder and everything above it stay where they are"
             ));
         }
     }
 
-    pub fn opens(&self, place: &Path) {
+    pub fn touches(&self, did: &str, place: &Path) {
         if self.fence.is_own(place) {
             return;
         }
+        let touched = format!("{did} {}", shown(place));
         let mut told = self.opened.told.borrow_mut();
         if told.len() >= OPENED_LIMIT {
             told.clear();
         }
-        if told.insert(place.to_owned()) {
-            self.opened.new.borrow_mut().push(place.to_owned());
+        if told.insert(touched.clone()) {
+            self.opened.new.borrow_mut().push(touched);
         }
     }
 
     pub fn take_opened(&mut self) -> Vec<String> {
-        self.opened
-            .new
-            .take()
-            .iter()
-            .map(|path| shown(path))
-            .collect()
+        self.opened.new.take()
     }
 
     pub fn during<T>(&self, call: &'static str, what: String, work: impl FnOnce() -> T) -> T {

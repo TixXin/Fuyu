@@ -7,8 +7,6 @@ pub struct Launch {
     pub plugin: Arc<str>,
     pub code: PathBuf,
     pub data: PathBuf,
-    pub home: PathBuf,
-    pub folders: Vec<PathBuf>,
     pub memory_mb: u32,
     pub official: bool,
     pub tape: Option<PathBuf>,

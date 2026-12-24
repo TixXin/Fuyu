@@ -5,8 +5,12 @@ use std::{
 };
 
 use app_system_base::{
-    Code, Error, Result, oneshot::wait, path::to_slash, subscription::Subscription,
-    test_dir::TestDir, trace::silent,
+    Code, Error, Result,
+    oneshot::wait,
+    path::to_slash,
+    subscription::Subscription,
+    test_dir::TestDir,
+    trace::{What, silent},
 };
 
 use super::*;
@@ -88,16 +92,11 @@ fn flyout(hwnd: isize) -> Candidate {
     }
 }
 
-fn nothing_declared() -> Schemes {
-    Arc::new(|_| Vec::new())
-}
-
 fn shell(dir: &TestDir, osd: Arc<FakeOsd>) -> Shell {
     let data_dir = dir.path().to_owned();
     Shell::new(Setup {
         data_dir,
         launcher: Arc::new(Opened::default()),
-        schemes: nothing_declared(),
         trace: silent(),
         osd: Some(osd),
     })
@@ -200,7 +199,6 @@ fn a_damaged_slip_still_sweeps_and_failures_leave_nothing_hidden() {
     let without = Shell::new(Setup {
         data_dir: dir.path().into(),
         launcher: Arc::new(Opened::default()),
-        schemes: nothing_declared(),
         trace: silent(),
         osd: None,
     });
@@ -221,19 +219,18 @@ fn addresses_and_documents_open_and_programs_do_not() {
         to_slash(&path)
     };
     let opened = Arc::new(Opened::default());
+    let noted = Arc::new(Mutex::new(Vec::new()));
+    let notes = Arc::clone(&noted);
     let shell = Shell::new(Setup {
         data_dir: dir.path().into(),
         launcher: opened.clone(),
-        schemes: Arc::new(|owner: &str| match owner {
-            "a" => vec!["MS-Settings".to_owned(), "javascript".to_owned()],
-            _ => Vec::new(),
-        }),
-        trace: silent(),
+        trace: Arc::new(move |trace| notes.lock().unwrap().push(trace)),
         osd: None,
     });
     let good = [
-        "https://example.com/a?b=1",
+        "https://me:secret@example.com/a?b=1",
         "mailto:a@example.com",
+        "steam://run/1",
         "ms-settings:sound",
     ];
     for target in good
@@ -245,27 +242,12 @@ fn addresses_and_documents_open_and_programs_do_not() {
             .open("a", &target)
             .unwrap_or_else(|error| panic!("{target}: {error}"));
     }
-    assert_eq!(opened.0.lock().unwrap().len(), 5);
+    assert_eq!(opened.0.lock().unwrap().len(), 6);
     let refused = |target: &str| shell.open("a", target).unwrap_err().code;
-    for target in ["ms-settings:sound", "ftp://example.com"] {
-        let code = shell.open("b", target).unwrap_err().code;
-        assert_eq!(code, Code::Invalid, "{target}");
-    }
-    #[cfg(windows)]
-    for target in [
-        r"\\server\share\a.txt",
-        "//server/share/a.txt",
-        r"\\?\UNC\server\share\a.txt",
-        r"\\.\pipe\x",
-    ] {
-        assert_eq!(refused(target), Code::Invalid, "{target}");
-    }
     for target in [
         "",
         "relative/a.txt",
         "javascript:alert(1)",
-        "ftp://example.com",
-        "steam://run/1",
         "FILE:///c:/x",
         "search-ms:query=x",
         "https://a\nb",
@@ -296,7 +278,24 @@ fn addresses_and_documents_open_and_programs_do_not() {
         refused(&to_slash(&dir.path().join("missing.txt"))),
         Code::NotFound
     );
-    assert_eq!(opened.0.lock().unwrap().len(), 5);
+    assert_eq!(opened.0.lock().unwrap().len(), 6);
+    let noted = noted.lock().unwrap();
+    assert!(
+        noted
+            .iter()
+            .all(|trace| trace.plugin == "a" && trace.what == What::Program)
+    );
+    let names: Vec<&str> = noted.iter().map(|trace| trace.detail.as_str()).collect();
+    assert_eq!(
+        names[..4],
+        [
+            "https://example.com",
+            "mailto:",
+            "steam://run",
+            "ms-settings:"
+        ]
+    );
+    assert!(names[4].ends_with("/读书笔记.pdf") && names.len() == 6);
 }
 
 #[test]

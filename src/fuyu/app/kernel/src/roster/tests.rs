@@ -9,7 +9,6 @@ fn entry(version: &str) -> Entry {
         off: None,
         since: 0,
         updating: None,
-        allowed: Allowed::default(),
         extra: BTreeMap::new(),
     }
 }

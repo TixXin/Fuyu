@@ -264,8 +264,6 @@ impl Runner for Sandbox {
             let load = Load {
                 code: launch.code,
                 data: launch.data,
-                home: launch.home,
-                folders: launch.folders,
                 memory_mb: launch.memory_mb,
                 tape: launch.tape,
             };

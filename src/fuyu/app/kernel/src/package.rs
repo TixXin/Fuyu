@@ -93,7 +93,7 @@ fn configs() -> Option<PathBuf> {
     }
 }
 
-pub(crate) fn rooted(path: &str) -> Option<PathBuf> {
+fn rooted(path: &str) -> Option<PathBuf> {
     let (base, rest) = if let Some(rest) = path.strip_prefix("~/") {
         (std::env::home_dir()?, rest)
     } else if let Some(rest) = path.strip_prefix("{config}/") {

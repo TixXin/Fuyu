@@ -12,16 +12,13 @@ use app_system_base::{
 };
 
 use crate::{
-    open::{Launcher, parse},
+    open::{Launcher, name_of, parse},
     osd::{Candidate, Osd, Record, STATE_FILE, Slip, record_of},
 };
-
-pub type Schemes = Arc<dyn Fn(&str) -> Vec<String> + Send + Sync>;
 
 pub struct Setup {
     pub data_dir: PathBuf,
     pub launcher: Arc<dyn Launcher>,
-    pub schemes: Schemes,
     pub trace: Tracer,
     pub osd: Option<Arc<dyn Osd>>,
 }
@@ -35,7 +32,6 @@ struct State {
 struct Inner {
     file: PathBuf,
     launcher: Arc<dyn Launcher>,
-    schemes: Schemes,
     trace: Tracer,
     osd: Option<Arc<dyn Osd>>,
     watch: Mutex<Option<Subscription>>,
@@ -52,7 +48,6 @@ impl Shell {
         let inner = Inner {
             file: setup.data_dir.join(STATE_FILE),
             launcher: setup.launcher,
-            schemes: setup.schemes,
             trace: setup.trace,
             osd: setup.osd,
             watch: Mutex::default(),
@@ -67,13 +62,11 @@ impl Shell {
     #[cfg(windows)]
     pub fn system(
         data_dir: PathBuf,
-        schemes: Schemes,
         trace: Tracer,
         messages: Arc<app_system_base::window::Messages>,
     ) -> Self {
         Self::new(Setup {
             data_dir,
-            schemes,
             trace,
             launcher: Arc::new(crate::open::System),
             osd: Some(Arc::new(crate::osd::win::Flyouts::new(messages))),
@@ -81,10 +74,9 @@ impl Shell {
     }
 
     #[cfg(not(windows))]
-    pub fn system(data_dir: PathBuf, schemes: Schemes, trace: Tracer) -> Self {
+    pub fn system(data_dir: PathBuf, trace: Tracer) -> Self {
         Self::new(Setup {
             data_dir,
-            schemes,
             trace,
             launcher: Arc::new(crate::open::System),
             osd: None,
@@ -92,10 +84,9 @@ impl Shell {
     }
 
     pub fn open(&self, owner: &str, target: &str) -> Result<()> {
-        let declared = (self.inner.schemes)(owner);
-        let parsed = parse(target, &declared)?;
+        let parsed = parse(target)?;
         self.inner.launcher.launch(&parsed)?;
-        record(&self.inner.trace, owner, What::Program, target);
+        record(&self.inner.trace, owner, What::Program, name_of(&parsed));
         Ok(())
     }
 

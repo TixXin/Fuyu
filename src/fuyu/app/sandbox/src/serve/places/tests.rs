@@ -115,20 +115,31 @@ mod windows {
     }
 
     #[test]
-    fn network_shares_are_refused_and_never_land_in_the_plugin_folder() {
+    fn network_shares_are_named_in_full_and_never_land_in_the_plugin_folder() {
+        for (path, place) in [
+            (r"\\server\share\x", r"\\server\share\x"),
+            ("//server/share/x/", r"\\server\share\x"),
+            (r"/\server\share", r"\\server\share\"),
+            (r"\\127.0.0.1\C$\a\..\x", r"\\127.0.0.1\C$\x"),
+            (r"\\?\UNC\server\share\x", r"\\server\share\x"),
+            (r"\\?\unc\server\share", r"\\server\share\"),
+        ] {
+            assert_eq!(at(path), full(place), "{path}");
+        }
+        for path in [r"\\server\share\..\x", r"\\server\..\x"] {
+            assert_eq!(at(path), Err(OUTSIDE), "{path}");
+        }
         for path in [
-            r"\\server\share\x",
-            "//server/share/x",
-            r"/\server\share",
-            r"\/server/share",
-            r"\\127.0.0.1\C$\x",
-            r"\\?\UNC\server\share\x",
+            r"\\",
+            r"\\server",
+            r"\\server\",
+            r"\\server\\x",
             r"\\?\unc\server",
             r"\\.\C:\",
+            r"\\.\pipe\x",
             r"\\.\PhysicalDrive0",
-            r"\\",
         ] {
-            assert_eq!(at(path), Err(ACCES), "{path}");
+            assert_eq!(at(path), Err(INVAL), "{path}");
         }
     }
 
@@ -165,5 +176,5 @@ fn a_full_path_starts_with_disk() {
         Ok(PathBuf::from("/home/one/Users/a"))
     );
     assert_eq!(resolve(data, "../b"), Err(OUTSIDE));
-    assert_eq!(resolve(data, "//server/share"), Err(ACCES));
+    assert_eq!(resolve(data, "//server/share"), Err(INVAL));
 }

@@ -7,7 +7,7 @@ use std::{
     },
 };
 
-use fuyu_api::{BoxFuture, Caller, Failure, Parts, SignalKind, Surface, Wire};
+use fuyu_api::{BoxFuture, Caller, Failure, Parts, SignalKind, Wire};
 use serde_json::{Value, value::RawValue};
 use tokio::{
     runtime::Handle,
@@ -67,8 +67,6 @@ pub(crate) struct Shared {
     pub store: Arc<Store>,
     pub trail: Trail,
     pub records: AtomicBool,
-    pub ports: Mutex<BTreeSet<u16>>,
-    pub shown: Mutex<BTreeSet<(Arc<str>, Surface)>>,
     pub hunting: tokio::sync::Mutex<()>,
     pub systems: Mutex<Systems>,
     pub book: Mutex<Book>,

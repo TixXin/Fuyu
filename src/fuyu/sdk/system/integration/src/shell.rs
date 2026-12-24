@@ -11,9 +11,8 @@ pub const SERVICE: &str = "shell-integration/v1";
 /// Open an address or a file with whatever the user set up for it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Open {
-    /// An `http`, `https` or `mailto` address, an address of another scheme the plugin declares, or
-    /// the absolute path of a local file or folder. Network paths and files that would run a program
-    /// are refused.
+    /// An address such as `https://…` or `ms-settings:…`, or the absolute path of a file or folder.
+    /// Files that would run a program are refused.
     pub target: String,
 }
 

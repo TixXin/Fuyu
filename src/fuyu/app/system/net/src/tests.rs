@@ -10,7 +10,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-use app_system_base::{Code, Result, oneshot::wait, test_dir::TestDir, trace::silent};
+use app_system_base::{
+    Code, Result,
+    oneshot::wait,
+    test_dir::TestDir,
+    trace::{Tracer, What, silent},
+};
 use fuyu_system_net::net::{Chunk, MAX_RUNNING, Part, Receive, Request, Validators};
 
 use super::*;
@@ -95,26 +100,7 @@ fn reply(socket: &mut TcpStream, status: &str, headers: &str, body: &[u8]) {
 fn net(dir: &TestDir) -> Net {
     let root = dir.path().to_owned();
     let sources = Arc::new(DataFolder(Arc::new(move |owner: &str| root.join(owner))));
-    let net = Net::with_system("fuyu-test", sources, silent(), Arc::new(Untouched));
-    net.set_reach(local_allowed(Vec::new()));
-    net
-}
-
-fn any_public() -> Reach {
-    Reach {
-        hosts: Some(Arc::new(|_| vec!["*".into()])),
-        local: None,
-    }
-}
-
-fn local_allowed(own: Vec<u16>) -> Reach {
-    Reach {
-        local: Some(Local {
-            allows: Arc::new(|_| true),
-            own_ports: Arc::new(move || own.clone()),
-        }),
-        ..any_public()
-    }
+    Net::with_system("fuyu-test", sources, silent(), Arc::new(Untouched))
 }
 
 fn get(url: String) -> Request {
@@ -486,68 +472,6 @@ fn counted(status: &'static str, headers: String) -> (String, Arc<Mutex<Vec<Stri
     (address, heads)
 }
 
-fn port_of(address: &str) -> u16 {
-    address.rsplit_once(':').unwrap().1.parse().unwrap()
-}
-
-#[test]
-fn this_computer_and_the_local_network_are_refused_unless_granted() {
-    let dir = TestDir::new("net-local");
-    let net = net(&dir);
-    net.set_reach(any_public());
-    let (server, heads) = counted("200 OK", String::new());
-    let port = port_of(&server);
-    for host in [
-        "127.0.0.1",
-        "localhost",
-        "localhost.",
-        "app.localhost",
-        "2130706433",
-        "0.0.0.0",
-        "[::1]",
-        "[::ffff:127.0.0.1]",
-        "10.0.0.1",
-        "192.168.1.1",
-        "169.254.169.254",
-        "nas",
-        "printer.local",
-    ] {
-        let (result, chunks) = ask(&net, get(format!("http://{host}:{port}/")));
-        assert_eq!(result.unwrap_err().code, Code::Invalid, "{host}");
-        assert!(chunks.is_empty(), "{host}");
-    }
-    assert!(heads.lock().unwrap().is_empty());
-}
-
-#[test]
-fn a_public_address_still_goes_through_a_local_proxy() {
-    let dir = TestDir::new("net-proxy-local");
-    let net = net(&dir);
-    net.set_reach(any_public());
-    let (proxy, heads) = counted("200 OK", String::new());
-    net.set_proxy(ProxySettings::Manual {
-        url: proxy.replace("127.0.0.1", "localhost"),
-        bypass: String::new(),
-    });
-    ask(&net, get("http://198.51.100.7/a".into())).0.unwrap();
-    assert_eq!(heads.lock().unwrap().len(), 1);
-}
-
-#[test]
-fn every_redirect_is_judged_again() {
-    let dir = TestDir::new("net-redirect-own");
-    let net = net(&dir);
-    let (inside, reached) = counted("200 OK", String::new());
-    let (outside, _) = counted("302 Found", format!("Location: {inside}/private\r\n"));
-    let own = port_of(&inside);
-    net.set_reach(local_allowed(vec![own]));
-    for url in [format!("{inside}/private"), format!("{outside}/start")] {
-        let (result, _) = ask(&net, get(url));
-        assert_eq!(result.unwrap_err().code, Code::Invalid);
-    }
-    assert!(reached.lock().unwrap().is_empty());
-}
-
 #[test]
 fn redirects_are_followed_without_carrying_secrets_elsewhere() {
     let dir = TestDir::new("net-redirect");
@@ -600,87 +524,28 @@ fn redirects_are_followed_without_carrying_secrets_elsewhere() {
 }
 
 #[test]
-fn addresses_are_told_apart_by_where_they_lead() {
-    let local = [
-        "127.1.2.3",
-        "10.1.1.1",
-        "172.31.0.1",
-        "192.168.0.1",
-        "169.254.1.1",
-        "100.100.0.1",
-        "224.0.0.1",
-        "255.255.255.255",
-        "::",
-        "::1",
-        "fe80::1",
-        "fec0::1",
-        "fd12::1",
-        "ff02::1",
-        "::ffff:10.0.0.1",
-        "64:ff9b::7f00:1",
-        "2002:c0a8:101::1",
-    ];
-    for address in local {
-        assert!(guard::is_local(address.parse().unwrap()), "{address}");
-    }
-    let public = [
-        "1.1.1.1",
-        "172.32.0.1",
-        "100.128.0.1",
-        "198.18.0.5",
-        "2606:4700::1111",
-        "::ffff:1.1.1.1",
-        "2002:101:101::1",
-    ];
-    for address in public {
-        assert!(!guard::is_local(address.parse().unwrap()), "{address}");
-    }
-}
-
-#[test]
-fn a_plugin_reaches_only_the_hosts_it_lists() {
-    let listed = |entries: &[&str], url: &str| {
-        let entries: Vec<String> = entries.iter().map(ToString::to_string).collect();
-        let reach = Reach {
-            hosts: Some(Arc::new(move |_| entries.clone())),
-            local: None,
-        };
-        reach
-            .listed("@a/b", &reqwest::Url::parse(url).unwrap(), false)
-            .is_ok()
-    };
-    assert!(listed(&["api.github.com"], "https://API.github.com./x"));
-    assert!(!listed(&["api.github.com"], "https://github.com/x"));
-    assert!(!listed(
-        &["api.github.com"],
-        "https://api.github.com.evil.example/x"
-    ));
-    assert!(listed(&["*.example.com"], "https://example.com/"));
-    assert!(listed(&["*.example.com"], "https://a.b.example.com/"));
-    assert!(!listed(&["*.example.com"], "https://badexample.com/"));
-    assert!(!listed(&["*.51.7"], "https://198.51.51.7/"));
-    assert!(listed(&["198.51.100.7"], "http://198.51.100.7/"));
-    assert!(listed(&["*"], "https://anywhere.example/"));
-    assert!(!listed(&[], "https://anywhere.example/"));
-}
-
-#[test]
-fn without_a_host_list_nothing_is_requested_and_a_redirect_cannot_leave_it() {
-    let dir = TestDir::new("net-hosts");
-    let net = net(&dir);
-    net.set_reach(Reach::default());
-    let (result, _) = ask(&net, get("http://198.51.100.7/a".into()));
-    assert_eq!(result.unwrap_err().code, Code::Invalid);
-
-    let (server, heads) = counted(
-        "302 Found",
-        "Location: http://198.51.100.7/elsewhere\r\n".into(),
+fn every_host_a_request_reaches_is_noted_once_a_hop() {
+    let dir = TestDir::new("net-noted");
+    let root = dir.path().to_owned();
+    let sources = Arc::new(DataFolder(Arc::new(move |owner: &str| root.join(owner))));
+    let noted = Arc::new(Mutex::new(Vec::new()));
+    let notes = Arc::clone(&noted);
+    let trace: Tracer = Arc::new(move |trace| notes.lock().unwrap().push(trace));
+    let net = Net::with_system("fuyu-test", sources, trace, Arc::new(Untouched));
+    let (last, _) = counted("200 OK", String::new());
+    let (first, _) = counted("302 Found", format!("Location: {last}/b?secret=1\r\n"));
+    ask(&net, get(format!("{first}/a"))).0.unwrap();
+    let noted = noted.lock().unwrap();
+    let hosts: Vec<_> = noted
+        .iter()
+        .map(|trace| (trace.what, trace.detail.as_str()))
+        .collect();
+    let bare = |address: &str| address.trim_start_matches("http://").to_owned();
+    assert_eq!(
+        hosts,
+        [
+            (What::Domain, bare(&first).as_str()),
+            (What::Domain, bare(&last).as_str())
+        ]
     );
-    net.set_reach(Reach {
-        hosts: None,
-        ..local_allowed(Vec::new())
-    });
-    let (result, _) = ask(&net, get(format!("{server}/start")));
-    assert!(result.unwrap_err().message.contains("list"));
-    assert_eq!(heads.lock().unwrap().len(), 1);
 }

@@ -20,7 +20,7 @@ use app_system_base::{
     oneshot,
     path::{from_slash, to_slash},
     subscription::Subscription,
-    trace::{Tracer, What, record},
+    trace::{Touch, Tracer, record_file},
 };
 use fuyu_system_base::Out;
 use fuyu_system_data::db::{
@@ -30,19 +30,18 @@ use fuyu_system_data::db::{
 
 pub use service::DbService;
 
-use self::connection::Store;
+use self::connection::{Access, Store};
 
 const BUDGET: Duration = Duration::from_secs(10);
 const LONG_BUDGET: Duration = Duration::from_secs(30);
 const MEMORY: &str = ":memory:";
 
 pub type DataDir = Arc<dyn Fn(&str) -> PathBuf + Send + Sync>;
-pub type Readable = Arc<dyn Fn(&str) -> Vec<PathBuf> + Send + Sync>;
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Place {
     path: PathBuf,
-    read_only: bool,
+    access: Access,
 }
 
 type Job = Box<dyn FnOnce(&mut Store, &dyn Fn(&[TableChange])) + Send>;
@@ -78,7 +77,6 @@ struct Table {
 
 struct Inner {
     data_dir: DataDir,
-    readable: Readable,
     trace: Tracer,
     table: Mutex<Table>,
     next: AtomicU64,
@@ -91,13 +89,8 @@ pub struct Db {
 
 impl Db {
     pub fn new(data_dir: DataDir, trace: Tracer) -> Self {
-        Self::with_readable(data_dir, trace, Arc::new(|_| Vec::new()))
-    }
-
-    pub fn with_readable(data_dir: DataDir, trace: Tracer, readable: Readable) -> Self {
         let inner = Inner {
             data_dir,
-            readable,
             trace,
             table: Mutex::default(),
             next: AtomicU64::new(1),
@@ -108,7 +101,7 @@ impl Db {
     }
 
     pub fn open(&self, owner: &str, open: &Open) -> Result<Opened> {
-        let place = self.resolve(owner, &open.path)?;
+        let place = self.resolve(owner, open)?;
         let mut table = self.inner.lock();
         if table
             .handles
@@ -288,16 +281,17 @@ impl Db {
         reset: bool,
     ) -> Result<(File, Option<PathBuf>)> {
         let path = place.map(|place| place.path.as_path());
-        let read_only = place.is_some_and(|place| place.read_only);
+        let access = place.map_or(Access::Own, |place| place.access);
+        let read_only = access == Access::ReadOnly;
         if let Some(parent) = path.and_then(Path::parent).filter(|_| !read_only) {
             create(parent)?;
         }
         let mut set_aside = None;
-        let mut store = match connection::open(path, read_only) {
+        let mut store = match connection::open(path, access) {
             Err(error) if reset && !read_only && error.code == app_system_base::Code::Damaged => {
                 let Some(path) = path else { return Err(error) };
                 set_aside = Some(connection::set_aside(path)?);
-                connection::open(Some(path), false)?
+                connection::open(Some(path), access)?
             }
             opened => opened?,
         };
@@ -327,45 +321,59 @@ impl Db {
         ))
     }
 
-    fn resolve(&self, owner: &str, path: &str) -> Result<Option<Place>> {
-        if path == MEMORY {
+    fn resolve(&self, owner: &str, open: &Open) -> Result<Option<Place>> {
+        if open.path == MEMORY {
             return Ok(None);
         }
-        if path.is_empty() {
+        if open.path.is_empty() {
             return Err(Error::invalid("a database needs a path"));
         }
-        let wanted = from_slash(path);
-        if wanted.is_absolute() {
-            return self.granted(owner, &wanted).map(Some);
-        }
+        let place = |path: PathBuf, access: Access| {
+            let access = if open.read_only {
+                Access::ReadOnly
+            } else {
+                access
+            };
+            Ok(Some(Place { path, access }))
+        };
+        let mut wanted = from_slash(&open.path);
         let root = (self.inner.data_dir)(owner);
         create(&root)?;
+        if wanted.is_absolute() {
+            let path = real_place(&wanted);
+            let inner = files::real(&root)
+                .ok()
+                .and_then(|root| Some(path.strip_prefix(root).ok()?.to_owned()));
+            let Some(inner) = inner else {
+                let touch = if open.read_only {
+                    Touch::Read
+                } else {
+                    Touch::Write
+                };
+                record_file(&self.inner.trace, owner, touch, &to_slash(&path));
+                return place(path, Access::Outside);
+            };
+            wanted = inner;
+        }
         let path = files::within(&root, &wanted)?;
         for side in opened::SIDES {
             let mut name = wanted.clone().into_os_string();
             name.push(side);
             files::within(&root, Path::new(&name))?;
         }
-        Ok(Some(Place {
-            path,
-            read_only: false,
-        }))
+        place(path, Access::Own)
     }
+}
 
-    fn granted(&self, owner: &str, wanted: &Path) -> Result<Place> {
-        let refused = || Error::invalid("a database stays in the data folder");
-        let asked = files::identity(wanted).map_err(|_| refused())?;
-        let path = (self.inner.readable)(owner)
-            .into_iter()
-            .find(|path| files::identity(path).is_ok_and(|known| known.is_same_file(&asked)))
-            .ok_or_else(refused)?;
-        let path = files::real(&path).map_err(|_| refused())?;
-        record(&self.inner.trace, owner, What::OutsideFile, to_slash(&path));
-        Ok(Place {
-            path,
-            read_only: true,
-        })
-    }
+fn real_place(path: &Path) -> PathBuf {
+    let beside = || {
+        let folder = files::real(path.parent()?).ok()?;
+        Some(folder.join(path.file_name()?))
+    };
+    files::real(path)
+        .ok()
+        .or_else(beside)
+        .unwrap_or_else(|| path.to_owned())
 }
 
 fn create(folder: &Path) -> Result<()> {

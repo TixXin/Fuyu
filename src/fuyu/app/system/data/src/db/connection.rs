@@ -47,31 +47,40 @@ pub struct Store {
     expired: Arc<AtomicBool>,
 }
 
-pub fn open(path: Option<&Path>, read_only: bool) -> Result<Store> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Access {
+    Own,
+    Outside,
+    ReadOnly,
+}
+
+pub fn open(path: Option<&Path>, access: Access) -> Result<Store> {
     let Some(path) = path else {
-        return prepare(Connection::open_in_memory().map_err(sql_error)?, read_only);
+        return prepare(Connection::open_in_memory().map_err(sql_error)?, access);
     };
-    let access = if read_only {
-        OpenFlags::SQLITE_OPEN_READ_ONLY
+    let own = access == Access::Own;
+    let mut flags = OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    if access == Access::ReadOnly {
+        flags |= OpenFlags::SQLITE_OPEN_READ_ONLY;
     } else {
-        OpenFlags::SQLITE_OPEN_READ_WRITE
-            | OpenFlags::SQLITE_OPEN_CREATE
-            | OpenFlags::SQLITE_OPEN_NOFOLLOW
-    };
-    let flags = access | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        flags |= OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE;
+    }
+    if own {
+        flags |= OpenFlags::SQLITE_OPEN_NOFOLLOW;
+    }
     let connection = Connection::open_with_flags(path, flags).map_err(sql_error)?;
-    opened::confirm(&connection, path, !read_only)?;
-    if !read_only {
+    if own {
+        opened::confirm(&connection, path)?;
         opened::confirm_sides(path)?;
     }
-    let store = prepare(connection, read_only)?;
-    if !read_only {
+    let store = prepare(connection, access)?;
+    if own {
         opened::confirm_sides(path)?;
     }
     Ok(store)
 }
 
-fn prepare(mut connection: Connection, read_only: bool) -> Result<Store> {
+fn prepare(mut connection: Connection, access: Access) -> Result<Store> {
     connection
         .set_limit(Cap::SQLITE_LIMIT_ATTACHED, 0)
         .map_err(sql_error)?;
@@ -84,13 +93,14 @@ fn prepare(mut connection: Connection, read_only: bool) -> Result<Store> {
             row.get::<_, i64>(0)
         })
         .map_err(sql_error)?;
-    if !read_only {
-        connection
-            .execute_batch(
-                "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;",
-            )
-            .map_err(sql_error)?;
-    }
+    let habits = match access {
+        Access::Own => {
+            "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;"
+        }
+        Access::Outside => "PRAGMA foreign_keys=ON;",
+        Access::ReadOnly => "",
+    };
+    connection.execute_batch(habits).map_err(sql_error)?;
 
     let pending = Arc::new(Mutex::new(Pending::default()));
     let changed = Arc::clone(&pending);

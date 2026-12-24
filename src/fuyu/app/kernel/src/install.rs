@@ -9,9 +9,7 @@ use serde_json::value::RawValue;
 use tokio::sync::oneshot;
 
 use crate::{
-    files,
-    grants::Allowed,
-    lock,
+    files, lock,
     news::News,
     package::Package,
     roster::Entry,
@@ -191,7 +189,6 @@ impl Shared {
             off: None,
             since: files::now_ms(),
             updating: None,
-            allowed: Allowed::asked_by(&package.manifest),
             extra: Default::default(),
         };
         let mut book = lock(&self.book);

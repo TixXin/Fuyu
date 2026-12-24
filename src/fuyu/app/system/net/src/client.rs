@@ -18,7 +18,6 @@ use tokio::{runtime::Runtime, task::AbortHandle, time::timeout};
 
 use crate::{
     body::{Sources, assemble},
-    guard::{self, Reach, Resolver},
     proxy::{Os, Proxies, ProxySettings, SystemSource},
     receive::Cutter,
 };
@@ -37,7 +36,7 @@ impl Drop for Threads {
     }
 }
 
-type Clients = HashMap<(Duration, Option<String>, bool), reqwest::Client>;
+type Clients = HashMap<(Duration, Option<String>), reqwest::Client>;
 
 #[derive(Default)]
 struct Running {
@@ -48,7 +47,6 @@ struct Inner {
     agent: String,
     sources: Arc<dyn Sources>,
     proxies: Arc<Proxies>,
-    reach: Mutex<Reach>,
     trace: Tracer,
     clients: Mutex<Clients>,
     running: Mutex<Running>,
@@ -89,7 +87,6 @@ impl Net {
             agent: agent.to_owned(),
             sources,
             proxies: Arc::new(Proxies::new(system)),
-            reach: Mutex::default(),
             trace,
             clients: Mutex::default(),
             running: Mutex::default(),
@@ -99,10 +96,6 @@ impl Net {
         Self {
             inner: Arc::new(inner),
         }
-    }
-
-    pub fn set_reach(&self, reach: Reach) {
-        *lock(&self.inner.reach) = reach;
     }
 
     pub fn set_proxy(&self, settings: ProxySettings) {
@@ -208,12 +201,6 @@ impl Net {
 
 impl Inner {
     fn route(&self, owner: &str, url: &Url, connect: Duration) -> Result<reqwest::Client> {
-        let reach = lock(&self.reach).clone();
-        let may_be_local = reach.may_be_local(owner, url);
-        reach.listed(owner, url, may_be_local)?;
-        if !may_be_local {
-            guard::check(url)?;
-        }
         if let Some((host, port)) = url.host_str().zip(url.port_or_known_default()) {
             record(&self.trace, owner, What::Domain, format!("{host}:{port}"));
         }
@@ -221,33 +208,19 @@ impl Inner {
             .host_str()
             .zip(url.port_or_known_default())
             .and_then(|(host, port)| self.proxies.choose(url.scheme(), host, port));
-        self.client(connect, via, may_be_local)
+        self.client(connect, via)
     }
 
-    fn client(
-        &self,
-        connect: Duration,
-        via: Option<String>,
-        may_be_local: bool,
-    ) -> Result<reqwest::Client> {
-        let key = (connect, via, may_be_local);
+    fn client(&self, connect: Duration, via: Option<String>) -> Result<reqwest::Client> {
+        let key = (connect, via);
         let mut clients = lock(&self.clients);
         if let Some(client) = clients.get(&key) {
             return Ok(client.clone());
         }
-        let proxy = key
-            .1
-            .as_deref()
-            .and_then(|via| Url::parse(via).ok())
-            .and_then(|via| via.host_str().map(str::to_owned));
         let builder = reqwest::Client::builder()
             .user_agent(&self.agent)
             .connect_timeout(connect)
-            .redirect(redirect::Policy::none())
-            .dns_resolver(Arc::new(Resolver {
-                may_be_local,
-                proxy,
-            }));
+            .redirect(redirect::Policy::none());
         let builder = match key.1.as_deref() {
             Some(via) => builder.proxy(Proxy::all(via).map_err(failure)?),
             None => builder.no_proxy(),

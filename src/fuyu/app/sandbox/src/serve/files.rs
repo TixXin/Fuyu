@@ -62,9 +62,7 @@ pub fn at_offset<T>(
 
 fn place(wasi: &mut Wasi, dir: u32, path: &str, wish: Wish) -> Result<PathBuf, u32> {
     let place = match wasi.handles.get(&dir) {
-        Some(Handle::Root) => {
-            resolve(wasi.fence.data(), path).inspect_err(|code| wasi.refuse(*code, path))?
-        }
+        Some(Handle::Root) => resolve(wasi.fence.data(), path)?,
         Some(Handle::Dir(folder)) => inside(&folder.path, path)?,
         Some(_) => return Err(NOTDIR),
         None => return Err(BADF),
@@ -72,9 +70,9 @@ fn place(wasi: &mut Wasi, dir: u32, path: &str, wish: Wish) -> Result<PathBuf, u
     wasi.pass(&place, wish)
 }
 
-fn change(wasi: &mut Wasi, dir: u32, path: &str) -> Result<PathBuf, u32> {
+fn change(wasi: &mut Wasi, did: &str, dir: u32, path: &str) -> Result<PathBuf, u32> {
     let place = place(wasi, dir, path, Wish::Change)?;
-    wasi.opens(&place);
+    wasi.touches(did, &place);
     Ok(place)
 }
 
@@ -205,13 +203,19 @@ impl Folder {
     }
 }
 
+impl Opening {
+    fn writes(&self) -> bool {
+        self.rights & RIGHT_WRITE != 0 || self.flags & (CREATE | TRUNCATE) != 0
+    }
+}
+
 fn open_file(ask: &Opening, place: &Path, fence: &Fence) -> IoResult<Handle> {
     let (create, exclusive, truncate) = (
         ask.flags & CREATE != 0,
         ask.flags & EXCLUSIVE != 0,
         ask.flags & TRUNCATE != 0,
     );
-    let write = ask.rights & RIGHT_WRITE != 0 || create || truncate;
+    let write = ask.writes();
     let mut options = OpenOptions::new();
     options
         .read(ask.rights & RIGHT_READ != 0 || !write)
@@ -221,8 +225,7 @@ fn open_file(ask: &Opening, place: &Path, fence: &Fence) -> IoResult<Handle> {
         options.create(true).truncate(false);
     }
     let file = options.open(place)?;
-    let opened = os::place_of(&file)?;
-    if fence.pass(&opened, Wish::Follow).is_err() {
+    if fence.is_own(place) && !fence.is_own(&os::place_of(&file)?) {
         return Err(ErrorKind::PermissionDenied.into());
     }
     if truncate {
@@ -266,7 +269,8 @@ fn open(view: &mut View<'_>, ask: &Opening) -> Option<u32> {
         });
     match result {
         Ok(Some(handle)) => {
-            view.wasi.opens(&place);
+            view.wasi
+                .touches(if ask.writes() { "write" } else { "read" }, &place);
             let fd = view.wasi.open(handle);
             view.put32(ask.out, fd)?;
             Some(OK)
@@ -304,7 +308,7 @@ fn read_dir(
 
 fn on_path(
     caller: &mut Caller<'_, State>,
-    call: &'static str,
+    (call, did): (&'static str, &'static str),
     dir: u32,
     at: u32,
     length: u32,
@@ -312,7 +316,7 @@ fn on_path(
 ) -> Result<u32, Error> {
     with(caller, |view| {
         let path = view.text(at, length)?;
-        let place = match change(view.wasi, dir, &path) {
+        let place = match change(view.wasi, did, dir, &path) {
             Ok(place) => place,
             Err(code) => return Some(code),
         };
@@ -412,7 +416,7 @@ fn link_paths(linker: &mut Linker<State>) -> Result<(), LinkerError> {
         |mut caller: Caller<'_, State>, dir: u32, at: u32, length: u32| {
             on_path(
                 &mut caller,
-                "path_create_directory",
+                ("path_create_directory", "write"),
                 dir,
                 at,
                 length,
@@ -426,7 +430,7 @@ fn link_paths(linker: &mut Linker<State>) -> Result<(), LinkerError> {
         |mut caller: Caller<'_, State>, dir: u32, at: u32, length: u32| {
             on_path(
                 &mut caller,
-                "path_remove_directory",
+                ("path_remove_directory", "delete"),
                 dir,
                 at,
                 length,
@@ -438,7 +442,14 @@ fn link_paths(linker: &mut Linker<State>) -> Result<(), LinkerError> {
         MODULE,
         "path_unlink_file",
         |mut caller: Caller<'_, State>, dir: u32, at: u32, length: u32| {
-            on_path(&mut caller, "path_unlink_file", dir, at, length, os::unlink)
+            on_path(
+                &mut caller,
+                ("path_unlink_file", "delete"),
+                dir,
+                at,
+                length,
+                os::unlink,
+            )
         },
     )?;
     linker.func_wrap(
@@ -454,7 +465,7 @@ fn link_paths(linker: &mut Linker<State>) -> Result<(), LinkerError> {
             let target = std::cell::RefCell::new(None);
             let code = with(&mut caller, |view| {
                 let path = view.text(to, to_length)?;
-                match change(view.wasi, to_dir, &path) {
+                match change(view.wasi, "write", to_dir, &path) {
                     Ok(place) => {
                         target.replace(Some(place));
                         Some(OK)
@@ -465,9 +476,14 @@ fn link_paths(linker: &mut Linker<State>) -> Result<(), LinkerError> {
             let Some(target) = target.into_inner() else {
                 return Ok(code);
             };
-            on_path(&mut caller, "path_rename", dir, at, length, |place| {
-                std::fs::rename(place, target)
-            })
+            on_path(
+                &mut caller,
+                ("path_rename", "delete"),
+                dir,
+                at,
+                length,
+                |place| std::fs::rename(place, target),
+            )
         },
     )?;
     Ok(())

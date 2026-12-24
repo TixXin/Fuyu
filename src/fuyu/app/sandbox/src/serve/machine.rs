@@ -24,10 +24,6 @@ const TABLE_ELEMENTS: usize = 100_000;
 pub struct Load {
     pub code: PathBuf,
     pub data: PathBuf,
-    #[serde(default)]
-    pub home: PathBuf,
-    #[serde(default)]
-    pub folders: Vec<PathBuf>,
     pub memory_mb: u32,
     #[serde(default)]
     pub tape: Option<PathBuf>,
@@ -162,7 +158,7 @@ impl Machine {
             .trap_on_grow_failure(true)
             .build();
         let wasi = Wasi::new(
-            Fence::new(&load.data, &load.home, &load.folders),
+            Fence::new(&load.data),
             Arc::clone(&seat.waiting),
             Arc::clone(&seat.stop),
             tape,

@@ -118,23 +118,6 @@ pub struct Manifest {
     pub provides: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub uses: Vec<String>,
-    /// 除了 `http`、`https`、`mailto`，还要用 `shell-integration/v1` 打开哪些协议，小写、不带冒号。
-    /// 没写在这里的协议主程序不放行。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub open_schemes: Vec<String>,
-    /// `net/v1` 能连的域名，例如 `api.github.com`。`*.example.com` 连同子域名一起，单独一个 `*` 是任何公网域名。
-    /// 没写在这里的主程序不放行。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub hosts: Vec<String>,
-    /// 要连本机或内网的地址时写 `true`。
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub local_network: bool,
-    /// 自己数据文件夹以外要读写的文件夹。`~/` 是用户的家目录，`{config}/` 是系统放程序配置的地方。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub folders: Vec<String>,
-    /// 别的程序的 SQLite 文件，只读打开。写法同 `folders`。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub databases: Vec<String>,
     #[serde(default = "Manifest::default_memory_mb")]
     pub memory_mb: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
