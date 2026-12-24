@@ -94,6 +94,17 @@ pub struct Pid {
     pub pid: u32,
 }
 
+/// One process to ask about, together with some of its environment variables.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Named {
+    /// Its number.
+    pub pid: u32,
+    /// The names of the variables wanted.
+    #[serde(default)]
+    pub env: Vec<String>,
+}
+
 /// What is known of one process. A part the system does not tell, for instance about a process of
 /// another user, is empty.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,9 +118,11 @@ pub struct Info {
     pub name: String,
     /// The full path of its program.
     pub path: Option<String>,
-    /// Its arguments, the program itself first.
+    /// Its arguments, the program itself first. Values that look like secrets, such as the one
+    /// after `--token` or in `key=…`, are replaced with `***`.
     pub args: Vec<String>,
-    /// Its environment variables.
+    /// The environment variables asked for with [`Process::info_env`]; empty from
+    /// [`Process::info`].
     pub env: BTreeMap<String, String>,
     /// The terminal it is attached to, such as `/dev/ttys003`; always empty on Windows.
     pub tty: Option<String>,
@@ -156,6 +169,9 @@ service! {
         async fn list(()) -> Vec<Entry>;
         /// One process. Fails with `not-found` when it is not running.
         async fn info(Pid) -> Info;
+        /// [`Process::info`] with the named environment variables filled in. A name containing
+        /// KEY, TOKEN, SECRET, PASSWORD or PASSWD is never given.
+        async fn info_env(Named) -> Info;
         /// A process ended; sent once. A process that is not running counts as ended.
         event exit(Watch) -> Exit;
     }
@@ -242,7 +258,24 @@ impl Process for FakeProcess {
     }
 
     fn info(&self, _caller: Caller, request: Pid) -> BoxFuture<'_, Result<Info, Failure>> {
-        let info = self.lock().running.get(&request.pid).cloned();
+        let info = self.lock().running.get(&request.pid).cloned().map(|mut info| {
+            info.env.clear();
+            info
+        });
+        answer(info.ok_or_else(|| Failure::new(Failure::NOT_FOUND, "not running")))
+    }
+
+    fn info_env(&self, _caller: Caller, request: Named) -> BoxFuture<'_, Result<Info, Failure>> {
+        let info = self.lock().running.get(&request.pid).cloned().map(|mut info| {
+            info.env.retain(|name, _| {
+                let upper = name.to_ascii_uppercase();
+                let secret = ["KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD"]
+                    .iter()
+                    .any(|mark| upper.contains(mark));
+                !secret && request.env.iter().any(|wanted| wanted == name)
+            });
+            info
+        });
         answer(info.ok_or_else(|| Failure::new(Failure::NOT_FOUND, "not running")))
     }
 }

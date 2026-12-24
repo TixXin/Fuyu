@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use fuyu_contracts_agents::jump::{ENV, Host};
 use fuyu_plugin::api::Caller;
-use fuyu_system_machine::process::{Info, Pid, Process};
+use fuyu_system_machine::process::{Info, Named, Process};
 
 use crate::matching::NOT_SESSION_HOSTS;
 
@@ -129,7 +129,8 @@ fn program(name: &str) -> String {
 }
 
 async fn info(process: &dyn Process, pid: u32) -> Option<Info> {
-    process.info(Caller::default(), Pid { pid }).await.ok()
+    let env = ENV.iter().map(|name| name.to_string()).collect();
+    process.info_env(Caller::default(), Named { pid, env }).await.ok()
 }
 
 pub async fn alive(process: &dyn Process, pid: u32, started: Option<u64>) -> Option<Info> {

@@ -16,7 +16,7 @@ use app_system_base::{
     test_dir::TestDir,
     trace::{Trace, Tracer, What},
 };
-use fuyu_system_machine::process::{Pid, Process as Contract, Which};
+use fuyu_system_machine::process::{Named, Pid, Process as Contract, Which};
 use serde_json::json;
 
 use super::*;
@@ -330,7 +330,11 @@ fn a_running_process_is_listed_and_described() {
     let entry = all.iter().find(|entry| entry.pid == pid).expect("listed");
     assert_eq!(entry.parent, std::process::id());
     let info = until(|| {
-        let info = oneshot::wait(service.info(Caller::default(), Pid { pid })).unwrap();
+        let asked = Named {
+            pid,
+            env: vec![ACT.to_owned(), "FUYU_PROCESS_WORD".to_owned()],
+        };
+        let info = oneshot::wait(service.info_env(Caller::default(), asked)).unwrap();
         (!info.args.is_empty() && info.env.contains_key(ACT)).then_some(info)
     })
     .expect("described");
@@ -339,6 +343,9 @@ fn a_running_process_is_listed_and_described() {
     assert_eq!(info.path, Some(own_program()));
     assert_eq!(&info.args[1..], HELPER);
     assert_eq!(info.env["FUYU_PROCESS_WORD"], "浮屿 = x");
+    assert_eq!(info.env.len(), 2);
+    let plain = oneshot::wait(service.info(Caller::default(), Pid { pid })).unwrap();
+    assert!(plain.env.is_empty());
     assert!(info.started.is_some());
     child.kill().unwrap();
     child.wait().unwrap();

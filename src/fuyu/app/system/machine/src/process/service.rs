@@ -4,7 +4,9 @@ use app_system_base::{
     contract::{BoxFuture, Caller, Failure},
     reply::owner,
 };
-use fuyu_system_machine::process::{Entry, Info, Output, Pid, Process as Contract, Run, Which};
+use fuyu_system_machine::process::{
+    Entry, Info, Named, Output, Pid, Process as Contract, Run, Which,
+};
 
 use super::Processes;
 
@@ -31,5 +33,9 @@ impl Contract for ProcessService {
 
     fn info(&self, _: Caller, request: Pid) -> Answer<'_, Info> {
         self.0.info(request.pid)
+    }
+
+    fn info_env(&self, caller: Caller, request: Named) -> Answer<'_, Info> {
+        self.0.info_env(owner(&caller), request)
     }
 }

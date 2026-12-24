@@ -13,7 +13,7 @@ use fuyu_system_data::fs::{FakeFs, KnownDirs};
 use fuyu_system_desktop::apps::App;
 use fuyu_system_desktop::windows::{Bounds, Focus, Window, Windows};
 use fuyu_system_integration::shell::{HideOsd, Open, ShellIntegration};
-use fuyu_system_machine::process::{Entry, Info, Output, Pid, Process, Run, Which};
+use fuyu_system_machine::process::{Entry, Info, Named, Output, Pid, Process, Run, Which};
 use terminals::missing::{ConsoleTab, Element, Pids, Press, Reach, Wake, Within};
 use terminals::serve::Jumper;
 
@@ -117,6 +117,10 @@ impl Process for Machine {
     }
 
     fn info(&self, _: Caller, request: Pid) -> Answer<'_, Info> {
+        now(lock(&self.alive).get(&request.pid).cloned().ok_or_else(|| no(Failure::NOT_FOUND)))
+    }
+
+    fn info_env(&self, _: Caller, request: Named) -> Answer<'_, Info> {
         now(lock(&self.alive).get(&request.pid).cloned().ok_or_else(|| no(Failure::NOT_FOUND)))
     }
 }

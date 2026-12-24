@@ -1,3 +1,4 @@
+mod redact;
 mod run;
 mod service;
 mod which;
@@ -30,7 +31,7 @@ use app_system_base::{
     subscription::Subscription,
     trace::{Tracer, What, record},
 };
-use fuyu_system_machine::process::{Entry, Exit, Info, Output, Run, Watch};
+use fuyu_system_machine::process::{Entry, Exit, Info, Named, Output, Run, Watch};
 
 pub use service::ProcessService;
 
@@ -129,7 +130,20 @@ impl Processes {
     }
 
     pub fn info(&self, pid: u32) -> Answer<'static, Info> {
-        in_background(move || system::details(pid))
+        in_background(move || described(pid, &[]))
+    }
+
+    pub fn info_env(&self, plugin: &str, asked: Named) -> Answer<'static, Info> {
+        let tracer = Arc::clone(&self.tracer);
+        let owner = plugin.to_owned();
+        in_background(move || {
+            let info = described(asked.pid, &asked.env)?;
+            if !asked.env.is_empty() {
+                let detail = format!("env of {}: {}", info.name, asked.env.join(", "));
+                record(&tracer, &owner, What::OtherSecret, detail);
+            }
+            Ok(info)
+        })
     }
 
     pub fn watch_exit(&self, watch: Watch, out: Out<Exit>) -> Flow {
@@ -147,6 +161,13 @@ impl Processes {
             Ok(poller.add(Duration::ZERO, check))
         })
     }
+}
+
+fn described(pid: u32, names: &[String]) -> Result<Info> {
+    let mut info = system::details(pid)?;
+    info.env = redact::named(&info.env, names);
+    info.args = redact::arguments(info.args);
+    Ok(info)
 }
 
 fn path_of(env: &BTreeMap<String, String>) -> Option<&str> {
