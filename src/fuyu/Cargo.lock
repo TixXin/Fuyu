@@ -126,6 +126,11 @@ version = "0.1.0"
 [[package]]
 name = "fuyu-contracts-capture"
 version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "fuyu-system-capture",
+ "serde",
+]
 
 [[package]]
 name = "fuyu-contracts-clipboard"
