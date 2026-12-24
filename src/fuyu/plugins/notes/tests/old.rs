@@ -220,6 +220,30 @@ fn with_no_old_data_or_half_read_settings_nothing_is_marked() {
 }
 
 #[test]
+fn the_old_template_and_day_start_become_settings_unless_chosen_here() {
+    let world = World::new();
+    world.fs.put(FILE, OLD);
+    world.legacy.put("fuyu-todo-prefs", r#"{"noteTemplate":"开头模板","dayStartHour":4,"sortBy":"priority"}"#);
+    let fake = world.start();
+    let told = world.legacy.carried();
+    assert_eq!(told["noteTemplate"], serde_json::json!("开头模板"));
+    assert_eq!(told["dayStartHour"], serde_json::json!(4));
+    assert_eq!(told.len(), 2);
+    let book = lock(&fake.plugin().book);
+    assert_eq!((book.template.as_str(), book.clock.start_hour), ("开头模板", 4));
+    drop(book);
+
+    let world = World::new();
+    world.fs.put(FILE, OLD);
+    world.legacy.put("fuyu-todo-prefs", r#"{"noteTemplate":"开头模板","dayStartHour":9}"#);
+    world.legacy.choose("noteTemplate");
+    let fake = world.start();
+    assert!(world.legacy.carried().is_empty());
+    let book = lock(&fake.plugin().book);
+    assert_eq!((book.template.as_str(), book.clock.start_hour), ("", 0));
+}
+
+#[test]
 fn a_long_history_and_a_large_picture_go_in_pieces() {
     let world = World::new();
     let body = "长".repeat(50_000);

@@ -17,6 +17,7 @@ const FILES: [&str; 2] = ["todos.json", "todos.json.bak"];
 const PIECE: u64 = 1 << 20;
 const PREFS: &str = "fuyu-todo-prefs";
 const SEEDED: &str = "fuyu-notes-seeded-v1";
+const START_HOURS: [u64; 6] = [0, 2, 3, 4, 5, 6];
 
 pub type Keys = BTreeMap<String, String>;
 
@@ -24,6 +25,7 @@ pub type Keys = BTreeMap<String, String>;
 pub struct Old {
     pub notes: Vec<Note>,
     pub days: BTreeMap<String, String>,
+    pub carried: BTreeMap<String, Value>,
 }
 
 fn unreadable() -> Failure {
@@ -69,9 +71,24 @@ fn written_note(value: &Value, place: usize, fallback: i64) -> Option<Note> {
     })
 }
 
+fn prefs(keys: &Keys) -> Value {
+    keys.get(PREFS).and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default()
+}
+
 fn template(keys: &Keys) -> String {
-    let prefs: Value = keys.get(PREFS).and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default();
-    prefs["noteTemplate"].as_str().unwrap_or_default().chars().take(TEMPLATE_CHARS).collect()
+    prefs(keys)["noteTemplate"].as_str().unwrap_or_default().chars().take(TEMPLATE_CHARS).collect()
+}
+
+fn choices(keys: &Keys) -> BTreeMap<String, Value> {
+    let prefs = prefs(keys);
+    let mut choices = BTreeMap::new();
+    if prefs["noteTemplate"].is_string() {
+        choices.insert("noteTemplate".to_owned(), Value::from(template(keys)));
+    }
+    if let Some(hour) = prefs["dayStartHour"].as_u64().filter(|hour| START_HOURS.contains(hour)) {
+        choices.insert("dayStartHour".to_owned(), Value::from(hour));
+    }
+    choices
 }
 
 pub fn parse(text: &str, keys: &Keys) -> Option<Old> {
@@ -277,6 +294,13 @@ async fn fetch(legacy: Arc<dyn Legacy>, fs: Arc<dyn Fs>, folder: String) -> Resu
     };
     let mut old = parse(&text, &keys).ok_or_else(unreadable)?;
     keep_pictures(&*fs, &mut old, &folder).await?;
+    let mut choices = choices(&keys);
+    let written = legacy.adopt_settings(Caller::default(), choices.clone()).await;
+    let Ok(written) = written.inspect_err(|failure| eprintln!("the old settings were not carried over: {}", failure.code)) else {
+        return Ok(None);
+    };
+    choices.retain(|key, _| written.contains(key));
+    old.carried = choices;
     Ok(Some(old))
 }
 
@@ -297,6 +321,12 @@ impl Notes {
             Ok(Some(old)) => {
                 let mut book = lock(&self.book);
                 if book.db.is_some() && !book.imported {
+                    if let Some(text) = old.carried.get("noteTemplate").and_then(Value::as_str) {
+                        text.clone_into(&mut book.template);
+                    }
+                    if let Some(hour) = old.carried.get("dayStartHour").and_then(Value::as_u64) {
+                        book.clock.start_hour = u8::try_from(hour).unwrap_or_default();
+                    }
                     take(&mut book, old, crate::now(cx));
                 }
             }
