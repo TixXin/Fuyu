@@ -9,7 +9,7 @@ use gpui::{
     Animation, AnimationExt, AnyElement, App, Context, InteractiveElement, IntoElement,
     MouseButton, ParentElement, Role, ScrollHandle, SharedString, SpringAnimation,
     StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder, px, relative,
-    size,
+    size, transparent_black,
 };
 
 use crate::{
@@ -109,11 +109,15 @@ impl Panel<'_> {
             }
             None => sign.into_any_element(),
         };
-        let hover = theme.colors.hover;
+        let (hover, focus) = (theme.colors.hover, theme.colors.focus);
         let arrow = div()
             .id(id)
             .role(Role::Button)
             .aria_label(turn_to(forward, &page.title, theme.lang))
+            .tab_index(0)
+            .border_1()
+            .border_color(transparent_black())
+            .focus_visible(move |style| style.opacity(1.0).border_color(focus))
             .absolute()
             .top(relative(0.5))
             .mt(px(-ARROW.height / 2.0))

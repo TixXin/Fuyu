@@ -6,9 +6,11 @@ use app_shell_core::{
         shortcut::{pressed_cycle, pressed_digit},
     },
 };
-use gpui::{Context, KeyDownEvent, ScrollDelta, ScrollEvent, Window};
+use gpui::{Context, KeyDownEvent, ScrollDelta, ScrollEvent, Window, point, px};
 
 use super::{Island, now};
+
+const LEAF: f32 = 0.85;
 
 impl Island {
     pub(super) fn key_down(
@@ -77,7 +79,23 @@ impl Island {
         if let Some(step) = cycled.or(turned) {
             cx.stop_propagation();
             self.step(step == Step::Forward, window, cx);
+        } else if !modifiers.modified() && self.leaf(press.key, cx) {
+            cx.stop_propagation();
         }
+    }
+
+    fn leaf(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+        let share = match key {
+            "pagedown" => -LEAF,
+            "pageup" => LEAF,
+            _ => return false,
+        };
+        let (at, most) = (self.scroll.offset(), self.scroll.max_offset().y);
+        let down = at.y + self.scroll.bounds().size.height * share;
+        self.scroll
+            .set_offset(point(at.x, down.clamp(-most, px(0.0))));
+        cx.notify();
+        true
     }
 
     pub(super) fn scrolled(

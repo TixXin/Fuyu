@@ -12,6 +12,7 @@ mod popup;
 mod stage;
 mod timing;
 mod tuck;
+mod walk;
 
 use std::{
     cell::{Cell, RefCell},
