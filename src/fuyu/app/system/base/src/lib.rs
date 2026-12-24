@@ -1,9 +1,11 @@
 pub mod clock;
 pub mod events;
+pub mod fanout;
 pub mod main_thread;
 pub mod owned;
 pub mod path;
 pub mod poll;
+pub mod reply;
 pub mod store;
 pub mod subscription;
 pub mod test_dir;
