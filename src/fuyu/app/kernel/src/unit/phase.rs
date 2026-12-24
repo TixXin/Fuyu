@@ -336,6 +336,7 @@ impl Unit {
         self.end_run(true);
         let then = std::mem::replace(&mut self.phase, Phase::Off);
         self.off(Some(why));
+        self.shared.holder_changed();
         if let Phase::Stopping { then, .. } = then {
             self.after_off(then);
         }

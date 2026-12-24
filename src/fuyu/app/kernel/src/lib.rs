@@ -5,10 +5,13 @@ mod files;
 mod hub;
 mod install;
 mod kernel;
+mod keys;
 mod limits;
 mod names;
 mod news;
 mod package;
+mod paper;
+mod preferences;
 mod roster;
 mod runner;
 mod shared;
@@ -23,10 +26,12 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 pub use board::{Placed, most};
 pub use install::{Patience, Snapshot};
 pub use kernel::{Kernel, Listening, Options, Plugin, Which};
+pub use keys::{Listed, same_key};
 pub use limits::Limits;
 pub use names::{is_plugin_id, is_version};
 pub use news::{News, Tells};
 pub use package::{CODE, MANIFEST, Package, problems};
+pub use preferences::Preferences;
 pub use roster::{Holder, Why};
 pub use runner::{
     BATCH_LIMIT, Crowded, Ending, Fault, Hears, Launch, Launching, Refusal, Runner, Running,

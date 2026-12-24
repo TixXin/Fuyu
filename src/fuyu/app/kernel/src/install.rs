@@ -85,6 +85,7 @@ impl Shared {
         };
         if !package.wanted_here() {
             *lock(&unit.status) = Status::NotNeeded;
+            self.holder_changed();
             return;
         }
         let _ = unit.tx.send(Msg::On {
@@ -112,6 +113,7 @@ impl Shared {
                 .provider_changed(&|name| name == service, now.as_deref());
             self.nudge(nudged);
         }
+        self.tell(News::Commands);
     }
 
     async fn staged(&self, from: PathBuf) -> Result<(Package, PathBuf), String> {
@@ -586,6 +588,10 @@ impl Shared {
         if keep_data {
             self.store.flush().await;
         } else {
+            let forgotten = lock(&self.book).keys.forget(id);
+            if let Err(error) = forgotten {
+                self.trouble(Some(id), format!("its shortcuts were left behind: {error}"));
+            }
             self.store.forget(&self.kept(id, "")).await;
             folders.extend([self.data(id), self.kept(id, ""), self.snapshots(id)]);
             let log = self.log_of(id);

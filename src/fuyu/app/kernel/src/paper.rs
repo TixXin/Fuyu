@@ -1,0 +1,105 @@
+use std::{
+    io,
+    path::{Path, PathBuf},
+};
+
+use crate::files;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Loaded {
+    Fresh,
+    Whole,
+    Partly { skipped: Vec<String> },
+    Remembered { broken: String },
+    Unreadable { error: String },
+}
+
+#[derive(Debug, Default)]
+pub struct Paper {
+    path: PathBuf,
+    frozen: bool,
+}
+
+pub trait Written: Default {
+    fn parse(bytes: &[u8]) -> Option<Self>;
+
+    fn skipped(&self) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+fn last(path: &Path) -> PathBuf {
+    path.with_extension("last.json")
+}
+
+impl Paper {
+    pub fn open<T: Written>(path: PathBuf) -> (Self, T, Loaded) {
+        let before = || files::read(&last(&path)).ok().flatten();
+        let remembered = || before().and_then(|bytes| T::parse(&bytes));
+        let mut frozen = false;
+        let (written, loaded) = match files::read(&path) {
+            Ok(None) => match remembered() {
+                Some(written) => {
+                    let broken = "missing".into();
+                    (written, Loaded::Remembered { broken })
+                }
+                None => (T::default(), Loaded::Fresh),
+            },
+            Ok(Some(bytes)) => match T::parse(&bytes) {
+                Some(written) => match written.skipped() {
+                    skipped if skipped.is_empty() => {
+                        let _ = files::write(&last(&path), &bytes);
+                        (written, Loaded::Whole)
+                    }
+                    skipped => (written, Loaded::Partly { skipped }),
+                },
+                None => {
+                    let aside = path.with_extension(format!("broken-{}.json", files::now_ms()));
+                    let _ = files::write(&aside, &bytes);
+                    let broken = aside.display().to_string();
+                    (
+                        remembered().unwrap_or_default(),
+                        Loaded::Remembered { broken },
+                    )
+                }
+            },
+            Err(error) => {
+                frozen = true;
+                let error = error.to_string();
+                (
+                    remembered().unwrap_or_default(),
+                    Loaded::Unreadable { error },
+                )
+            }
+        };
+        (Self { path, frozen }, written, loaded)
+    }
+
+    pub fn save(&self, bytes: &[u8]) -> io::Result<()> {
+        if self.frozen {
+            let name = self.path.file_name().unwrap_or_default().to_string_lossy();
+            return Err(io::Error::other(format!(
+                "{name} could not be read, so it is not overwritten"
+            )));
+        }
+        files::write(&self.path, bytes)
+    }
+}
+
+impl Loaded {
+    pub fn trouble(&self, what: &str) -> Option<String> {
+        match self {
+            Self::Fresh | Self::Whole => None,
+            Self::Partly { skipped } => Some(format!(
+                "some of {what} could not be understood: {}",
+                skipped.join(", ")
+            )),
+            Self::Remembered { broken } => Some(format!(
+                "{what} was damaged ({broken}), so the last good one is used"
+            )),
+            Self::Unreadable { error } => Some(format!(
+                "{what} cannot be read, so nothing in it can be changed: {error}"
+            )),
+        }
+    }
+}

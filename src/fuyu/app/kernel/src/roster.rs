@@ -3,7 +3,10 @@ use std::{collections::BTreeMap, io, path::PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::{files, names};
+use crate::{
+    names,
+    paper::{Loaded, Paper, Written},
+};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -38,82 +41,31 @@ pub enum Holder {
 
 #[derive(Debug, Default)]
 pub struct Roster {
-    path: PathBuf,
+    paper: Paper,
     pub plugins: BTreeMap<String, Entry>,
     holders: BTreeMap<String, Vec<String>>,
     unread: BTreeMap<String, Value>,
     extra: Map<String, Value>,
-    frozen: bool,
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub enum Loaded {
-    Fresh,
-    Whole,
-    Partly { skipped: Vec<String> },
-    Remembered { broken: String },
-    Unreadable { error: String },
-}
+impl Written for Roster {
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        parse(bytes)
+    }
 
-fn backup(path: &std::path::Path) -> PathBuf {
-    path.with_extension("last.json")
+    fn skipped(&self) -> Vec<String> {
+        self.unread.keys().cloned().collect()
+    }
 }
 
 impl Roster {
     pub fn load(path: PathBuf) -> (Self, Loaded) {
-        let last = || {
-            files::read(&backup(&path))
-                .ok()
-                .flatten()
-                .and_then(|bytes| parse(&bytes))
-        };
-        let (mut roster, loaded) = match files::read(&path) {
-            Ok(None) => match last() {
-                Some(roster) => (
-                    roster,
-                    Loaded::Remembered {
-                        broken: "missing".into(),
-                    },
-                ),
-                None => (Self::default(), Loaded::Fresh),
-            },
-            Ok(Some(bytes)) => match parse(&bytes) {
-                Some(roster) if roster.unread.is_empty() => {
-                    let _ = files::write(&backup(&path), &bytes);
-                    (roster, Loaded::Whole)
-                }
-                Some(roster) => {
-                    let skipped = roster.unread.keys().cloned().collect();
-                    (roster, Loaded::Partly { skipped })
-                }
-                None => {
-                    let aside = path.with_extension(format!("broken-{}.json", files::now_ms()));
-                    let _ = files::write(&aside, &bytes);
-                    let broken = aside.display().to_string();
-                    (last().unwrap_or_default(), Loaded::Remembered { broken })
-                }
-            },
-            Err(error) => {
-                let mut roster = last().unwrap_or_default();
-                roster.frozen = true;
-                (
-                    roster,
-                    Loaded::Unreadable {
-                        error: error.to_string(),
-                    },
-                )
-            }
-        };
-        roster.path = path;
+        let (paper, mut roster, loaded) = Paper::open::<Self>(path);
+        roster.paper = paper;
         (roster, loaded)
     }
 
     pub fn save(&self) -> io::Result<()> {
-        if self.frozen {
-            return Err(io::Error::other(
-                "the list of plugins could not be read, so it is not overwritten",
-            ));
-        }
         let mut plugins: Map<String, Value> = self.unread.clone().into_iter().collect();
         for (id, entry) in &self.plugins {
             plugins.insert(id.clone(), serde_json::to_value(entry)?);
@@ -122,7 +74,7 @@ impl Roster {
         all.insert("version".into(), 1.into());
         all.insert("plugins".into(), plugins.into());
         all.insert("holders".into(), serde_json::to_value(&self.holders)?);
-        files::write(&self.path, &serde_json::to_vec_pretty(&all)?)
+        self.paper.save(&serde_json::to_vec_pretty(&all)?)
     }
 
     pub fn change<T>(&mut self, change: impl FnOnce(&mut Self) -> T) -> io::Result<T> {

@@ -7,6 +7,7 @@ use crate::Status;
 #[derive(Debug)]
 pub enum News {
     Plugins,
+    Commands,
     Status {
         plugin: Arc<str>,
         status: Status,

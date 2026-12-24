@@ -21,6 +21,7 @@ use crate::{
     caught::caught,
     cause::Cause,
     hub::{Hub, Key, Publish},
+    keys::Keys,
     limits::Limits,
     lock, names,
     news::News,
@@ -38,6 +39,7 @@ pub(crate) const SYSTEM: &str = "";
 #[derive(Default)]
 pub(crate) struct Book {
     pub roster: Roster,
+    pub keys: Keys,
     pub packages: HashMap<Arc<str>, Arc<Package>>,
     pub units: HashMap<Arc<str>, UnitHandle>,
 }

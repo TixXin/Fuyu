@@ -22,11 +22,12 @@ use crate::{
     files,
     hub::{Hub, Key},
     install::{Patience, Snapshot},
+    keys::{Keys, Listed, same_key},
     limits::Limits,
     lock,
     news::{News, Tells},
     package::Package,
-    roster::{Holder, Loaded, Roster, Why},
+    roster::{Holder, Roster, Why},
     runner::Runner,
     shared::{Book, Shared},
     store::Store,
@@ -108,6 +109,7 @@ impl Kernel {
     pub fn new(options: Options) -> Self {
         let _here = options.runtime.enter();
         let (roster, loaded) = Roster::load(options.home.join("roster.json"));
+        let (keys, keys_loaded) = Keys::load(options.home.join("keys.json"));
         let tells = Arc::clone(&options.tells);
         let complains = Arc::clone(&tells);
         let store = Arc::new(Store::new(
@@ -135,6 +137,7 @@ impl Kernel {
             systems: Mutex::new(Systems::default()),
             book: Mutex::new(Book {
                 roster,
+                keys,
                 ..Book::default()
             }),
             runtime: options.runtime.clone(),
@@ -142,23 +145,12 @@ impl Kernel {
             tickets: AtomicU64::new(1),
             me: me.clone(),
         });
-        match loaded {
-            Loaded::Fresh | Loaded::Whole => {}
-            Loaded::Partly { skipped } => shared.trouble(
-                None,
-                format!(
-                    "some plugins in the list could not be understood: {}",
-                    skipped.join(", ")
-                ),
-            ),
-            Loaded::Remembered { broken } => shared.trouble(
-                None,
-                format!("the list of plugins was damaged ({broken}), so the last good one is used"),
-            ),
-            Loaded::Unreadable { error } => shared.trouble(
-                None,
-                format!("the list of plugins cannot be read, so nothing can be changed: {error}"),
-            ),
+        let troubles = [
+            loaded.trouble("the list of plugins"),
+            keys_loaded.trouble("the list of shortcuts"),
+        ];
+        for detail in troubles.into_iter().flatten() {
+            shared.trouble(None, detail);
         }
         Self(shared)
     }
@@ -467,6 +459,52 @@ impl Kernel {
             key,
             number,
         })
+    }
+
+    pub fn commands(&self) -> Vec<Listed> {
+        let book = lock(&self.0.book);
+        let mut on: Vec<_> = book
+            .roster
+            .plugins
+            .iter()
+            .filter(|(_, entry)| entry.off.is_none())
+            .filter_map(|(id, entry)| Some((entry.since, book.packages.get_key_value(&**id)?)))
+            .filter(|(_, (id, _))| {
+                let unit = book.units.get(*id);
+                !unit.is_some_and(|unit| matches!(*lock(&unit.status), Status::NotNeeded))
+            })
+            .collect();
+        on.sort_by_key(|(since, (id, _))| (*since, Arc::clone(id)));
+        let commands = on.into_iter().flat_map(|(_, (id, package))| {
+            let commands = package.manifest.commands.iter().cloned();
+            commands.map(|command| (Arc::clone(id), command))
+        });
+        book.keys.list(commands)
+    }
+
+    pub fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String> {
+        if let Some(key) = key.filter(|key| !key.is_empty())
+            && same_key(key).is_none()
+        {
+            return Err(format!("{key} is not a shortcut"));
+        }
+        let set = lock(&self.0.book).keys.set(plugin, command, key);
+        set.map_err(|error| error.to_string())?;
+        self.0.tell(News::Commands);
+        Ok(())
+    }
+
+    pub fn prefer_key(&self, plugin: &str, command: &str) -> Result<(), String> {
+        let all = self.commands();
+        let of = |listed: &&Listed| &*listed.plugin == plugin && listed.command.id == command;
+        let key = all.iter().find(of).and_then(|listed| listed.key.as_deref());
+        let key = key
+            .and_then(same_key)
+            .ok_or_else(|| format!("{plugin} {command} has no shortcut"))?;
+        let chosen = lock(&self.0.book).keys.choose(key, plugin, command);
+        chosen.map_err(|error| error.to_string())?;
+        self.0.tell(News::Commands);
+        Ok(())
     }
 
     pub fn placed(&self, point: Point) -> Vec<Placed> {

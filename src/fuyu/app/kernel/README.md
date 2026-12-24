@@ -21,12 +21,21 @@
 | 收起条、横幅现在有什么 | `placed(point)`；变了会来 `News::Placed` |
 | 用户点了什么 | `act(id, surface, act)`，不等结果 |
 | 跑清单里的一条命令 | `command(id, command, input)` |
+| 有哪些命令、各用什么快捷键 | `commands()`；变了会来 `News::Commands` |
+| 用户改快捷键 | `set_key(id, command, 键)`；空串是关掉，`None` 是回到清单里的默认 |
+| 两家抢同一个键，用户选了一家 | `prefer_key(id, command)` |
 | 某一块开始显示、不显示了 | `visible(id, surface, 是否)`。显示着的插件不会因为闲着被收起来，所以关掉时一定要说一声 |
 | 设置 | `settings(id)`、`set(id, key, 值)`；`None` 是回到默认 |
+
+`commands()` 里 `holds_key` 是真的才去登记系统快捷键：同一个键只有一条是真，默认归先装的插件。`Ctrl+Alt+K` 和 `alt+ctrl+k` 算同一个键（`same_key`）。每次都拿整份去对，别只加不减。
 
 `log(id)` 是这个插件最近的日志，`traces(id)` 是它动过什么。
 
 `News::Changed` 是「该重画了」，`list` 有值时只是那个列表的行变了。插件崩了重开后，内核会替它的每一页发一次 `Changed`，外壳照常重画就行。
+
+## 主程序自己的设置
+
+`Preferences::open(路径)` 开一个文件，按名字分成几块，各管各的：`get::<IslandSettings>("island")`、`set("island", &值)`。`set` 当场写完才返回，写不进回错误、内存里也不改；别人改了哪一块，`on_change` 会说。不认识的块原样留着。文件坏了用上一份好的，坏的那份另存；读不出（被占着、没权限）时只读，绝不拿默认值盖掉。它不依赖 `Kernel`，可以先开。
 
 ## 系统能力登记自己
 
@@ -64,6 +73,7 @@ kernel.system("data", move |plugin| owned.release(plugin), |ctx| {
 | 位置 | 是什么 |
 |---|---|
 | `roster.json`、`roster.last.json` | 装了哪些、开没开、谁来答哪个服务；后一个是上一份好的 |
+| `keys.json` | 用户改过的快捷键，抢键时选了谁。读写规矩和 `roster.json` 一样 |
 | `packages/<插件>/<版本>-<随机>/` | 解开的插件包 |
 | `data/<插件>/` | 插件自己的数据目录 |
 | `kept/<插件>/settings.json`、`state.json` | 设置，插件交出来的状态 |
