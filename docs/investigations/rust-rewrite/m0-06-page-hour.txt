@@ -1,0 +1,49 @@
+# 只留一页，10 分钟收掉闲着的 32 个，留 8 个在用，一小时
+
+== plain
+40 plugins, data page, engine own, code touched tenth, release after 600 s, 8 in use, 3600 s
+  empty process: 0.9 MB private, 4.7 MB working set
+  started in 274.4596ms
+  code only: 62.3 MB private, 66.2 MB working set
+  data in after 63.8629ms
+  code and data: 65.6 MB private, 69.1 MB working set
+  after letting the idle ones go: 22.6 MB private, 23.9 MB working set
+  360 samples: highest 68.6 MB; first sixth 68.19 MB, last sixth 23.10 MB; idle CPU 0.000% of one core on average
+  at the end: 23.1 MB private, 23.7 MB working set
+  one that was let go: running after 9.317ms, showed 20 rows after 10.81ms
+
+== exact
+40 plugins, data page, engine own, code touched tenth, release after 600 s, 8 in use, 3600 s
+  empty process: 1.0 MB private, 4.8 MB working set
+  started in 318.7713ms
+  code only: 62.5 MB private, 66.1 MB working set
+  data in after 39.6719ms
+  code and data: 65.7 MB private, 69.0 MB working set
+  after letting the idle ones go: 22.1 MB private, 23.5 MB working set
+  360 samples: highest 67.7 MB; first sixth 67.44 MB, last sixth 22.10 MB; idle CPU 0.000% of one core on average
+  at the end: 22.2 MB private, 23.5 MB working set
+  one that was let go: running after 8.7372ms, showed 20 rows after 11.0087ms
+
+== big
+40 plugins, data page, engine own, code touched tenth, release after 600 s, 8 in use, 3600 s
+  empty process: 0.9 MB private, 4.8 MB working set
+  started in 298.1685ms
+  code only: 62.1 MB private, 58.6 MB working set
+  data in after 49.4748ms
+  code and data: 65.4 MB private, 62.4 MB working set
+  after letting the idle ones go: 22.3 MB private, 23.3 MB working set
+  360 samples: highest 67.0 MB; first sixth 66.77 MB, last sixth 22.92 MB; idle CPU 0.000% of one core on average
+  at the end: 23.0 MB private, 23.3 MB working set
+  one that was let go: running after 8.5086ms, showed 20 rows after 10.0361ms
+
+== both
+40 plugins, data page, engine own, code touched tenth, release after 600 s, 8 in use, 3600 s
+  empty process: 0.9 MB private, 4.8 MB working set
+  started in 339.0179ms
+  code only: 61.8 MB private, 58.5 MB working set
+  data in after 38.408ms
+  code and data: 65.1 MB private, 62.3 MB working set
+  after letting the idle ones go: 19.3 MB private, 23.1 MB working set
+  360 samples: highest 65.8 MB; first sixth 65.60 MB, last sixth 19.89 MB; idle CPU 0.000% of one core on average
+  at the end: 19.9 MB private, 23.2 MB working set
+  one that was let go: running after 8.425ms, showed 20 rows after 10.2643ms
