@@ -4,13 +4,15 @@ mod rules;
 #[cfg(windows)]
 mod win;
 
-pub use rules::bare as bare_host;
+pub use rules::{bare as bare_host, explicit, without_account};
 
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
+
+use fuyu_system_net::net::ProxyChoice;
 
 const ANSWER_TTL: Duration = Duration::from_secs(300);
 const SCRIPT_FAILURE_TTL: Duration = Duration::from_secs(30);
@@ -109,6 +111,20 @@ impl Proxies {
     pub fn set(&self, settings: ProxySettings) {
         *lock(&self.settings) = settings;
         lock(&self.answers).clear();
+    }
+
+    pub fn through(
+        &self,
+        choice: &ProxyChoice,
+        scheme: &str,
+        host: &str,
+        port: u16,
+    ) -> Option<String> {
+        match choice {
+            ProxyChoice::User => self.choose(scheme, host, port),
+            ProxyChoice::Direct => None,
+            ProxyChoice::Url { url } => (!rules::is_loopback(host)).then(|| url.clone()),
+        }
     }
 
     pub fn choose(&self, scheme: &str, host: &str, port: u16) -> Option<String> {

@@ -1,5 +1,7 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+use reqwest::Url;
+
 pub fn is_loopback(host: &str) -> bool {
     let host = bare(host);
     host == "localhost"
@@ -148,6 +150,38 @@ pub fn normalize(raw: &str) -> Option<String> {
         None => format!("{scheme}://{server}"),
     };
     Some(url)
+}
+
+pub fn explicit(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    if raw.contains(char::is_whitespace) {
+        return None;
+    }
+    let (scheme, rest) = raw.split_once("://").unwrap_or(("http", raw));
+    let scheme = match scheme.to_ascii_lowercase().as_str() {
+        "http" => "http",
+        "https" => "https",
+        "socks" | "socks5" | "socks5h" => "socks5h",
+        _ => return None,
+    };
+    let url = Url::parse(&format!("{scheme}://{rest}")).ok()?;
+    let usable = url.host_str().is_some_and(|host| !host.is_empty())
+        && matches!(url.path(), "" | "/")
+        && url.query().is_none()
+        && url.fragment().is_none();
+    usable.then(|| url.as_str().trim_end_matches('/').to_owned())
+}
+
+pub fn without_account(proxy: &str) -> String {
+    let (scheme, rest) = match proxy.split_once("://") {
+        Some((scheme, rest)) => (Some(scheme), rest),
+        None => (None, proxy),
+    };
+    let server = rest.rsplit_once('@').map_or(rest, |(_, server)| server);
+    match scheme {
+        Some(scheme) => format!("{scheme}://{server}"),
+        None => server.to_owned(),
+    }
 }
 
 pub fn first_hop(answer: &str) -> Option<String> {

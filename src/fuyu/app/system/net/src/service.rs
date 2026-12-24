@@ -22,4 +22,12 @@ impl Contract for NetService {
             Ok(self.0.request(&owner, request, send).await?)
         })
     }
+
+    fn proxy_for(
+        &self,
+        _caller: Caller,
+        url: String,
+    ) -> BoxFuture<'_, Result<Option<String>, Failure>> {
+        Box::pin(async move { Ok(self.0.proxy_for(&url).await?) })
+    }
 }

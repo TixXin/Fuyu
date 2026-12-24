@@ -19,7 +19,7 @@ use app_system_base::{
     trace::{Tracer, What, silent},
 };
 use fuyu_system_net::net::{
-    Chunk, MAX_BODY, MAX_RUNNING, Part, Receive, Request, SecretHeader, Validators,
+    Chunk, MAX_BODY, MAX_RUNNING, Part, ProxyChoice, Receive, Request, SecretHeader, Validators,
 };
 
 use super::*;
@@ -686,13 +686,20 @@ fn a_secret_of_the_caller_is_put_in_the_header_for_its_host_only() {
     assert_eq!(failed(&net, request), Code::Invalid);
     let mut as_host = bearer("key", "127.0.0.1");
     as_host.name = "host".into();
-    assert_eq!(failed(&net, with_secret(url.clone(), as_host)), Code::Invalid);
+    assert_eq!(
+        failed(&net, with_secret(url.clone(), as_host)),
+        Code::Invalid
+    );
 
     for name in ["missing", "theirs"] {
         let request = with_secret(url.clone(), bearer(name, "127.0.0.1"));
         assert_eq!(failed(&net, request), Code::NotFound, "{name}");
     }
-    let broken = ask(&net, with_secret(url.clone(), bearer("broken", "127.0.0.1"))).0;
+    let broken = ask(
+        &net,
+        with_secret(url.clone(), bearer("broken", "127.0.0.1")),
+    )
+    .0;
     let broken = broken.unwrap_err();
     assert_eq!(broken.code, Code::Invalid);
     assert!(!broken.message.contains(VALUE), "{broken}");
@@ -733,9 +740,21 @@ fn a_secret_stays_behind_when_a_redirect_leads_elsewhere() {
         }
     });
     ask(&net, with_secret(format!("{same}/a"), own)).0.unwrap();
-    assert!(turns.lock().unwrap().iter().all(|head| head.contains(VALUE)));
+    assert!(
+        turns
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|head| head.contains(VALUE))
+    );
     assert_eq!(turns.lock().unwrap().len(), 2);
-    assert!(noted.lock().unwrap().iter().all(|line| !line.contains(VALUE)));
+    assert!(
+        noted
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|line| !line.contains(VALUE))
+    );
 }
 
 #[test]
@@ -753,7 +772,10 @@ fn plain_http_carries_a_secret_only_to_this_machine() {
     );
     ask(&net, request).0.unwrap();
     let head = heads.lock().unwrap().pop().unwrap();
-    assert!(!head.contains("authorization") && !head.contains(VALUE), "{head}");
+    assert!(
+        !head.contains("authorization") && !head.contains(VALUE),
+        "{head}"
+    );
 
     let carried = |url: &str| crate::secret::may_carry(&reqwest::Url::parse(url).unwrap());
     for url in [
@@ -813,9 +835,207 @@ fn a_request_body_takes_a_blob_of_ones_own_or_one_lent() {
     assert_eq!(failed(&net, with(large, false)), Code::Invalid);
 }
 
+fn through(url: &str, proxy: &str) -> Request {
+    Request {
+        proxy: ProxyChoice::Url { url: proxy.into() },
+        connect_timeout_ms: 2000,
+        total_timeout_ms: 4000,
+        ..get(url.into())
+    }
+}
+
+fn server_of(address: &str) -> &str {
+    address.trim_start_matches("http://")
+}
+
+const OUTSIDE: &str = "http://example.invalid/x";
+
+#[test]
+fn a_request_can_name_its_proxy_or_go_directly() {
+    let dir = TestDir::new("net-choice");
+    let net = net(&dir);
+    let (users, at_users) = counted("200 OK", String::new());
+    let (named, at_named) = counted("200 OK", String::new());
+    let local = serve(|_, socket| reply(socket, "200 OK", "", b"here"));
+    net.set_proxy(ProxySettings::Manual {
+        url: users,
+        bypass: "example.invalid".into(),
+    });
+    for proxy in [named.as_str(), server_of(&named)] {
+        ask(&net, through(OUTSIDE, proxy)).0.unwrap();
+    }
+    assert_eq!(at_named.lock().unwrap().len(), 2);
+    assert!(at_named.lock().unwrap()[0].starts_with("get http://example.invalid/x "));
+    let (result, chunks) = ask(&net, through(&local, &named));
+    result.unwrap();
+    assert_eq!(body(&chunks), "here");
+    assert_eq!(at_named.lock().unwrap().len(), 2);
+
+    let other = "http://other.invalid/y";
+    ask(&net, get(other.into())).0.unwrap();
+    assert_eq!(at_users.lock().unwrap().len(), 1);
+    let direct = Request {
+        proxy: ProxyChoice::Direct,
+        ..through(other, &named)
+    };
+    assert!(ask(&net, direct).0.is_err());
+    assert_eq!(at_users.lock().unwrap().len(), 1);
+    assert_eq!(at_named.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn the_account_of_a_named_proxy_is_used_and_never_shown() {
+    let dir = TestDir::new("net-account");
+    let noted = Arc::new(Mutex::new(Vec::new()));
+    let notes = Arc::clone(&noted);
+    let trace: Tracer = Arc::new(move |trace| notes.lock().unwrap().push(trace.detail));
+    let net = keeping(&dir, trace);
+    let (proxy, heads) = counted("200 OK", String::new());
+    let server = server_of(&proxy);
+    let request = through(OUTSIDE, &format!("http://someone:hunter2@{server}"));
+    assert!(!format!("{request:?}").contains("hunter2"));
+    ask(&net, request).0.unwrap();
+    let head = heads.lock().unwrap()[0].clone();
+    assert!(
+        head.contains("proxy-authorization: basic c29tzw9uztpodw50zxiy"),
+        "{head}"
+    );
+    assert_eq!(*noted.lock().unwrap(), ["example.invalid:80", server]);
+
+    let closed = {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap().port()
+    };
+    let dead = format!("http://someone:hunter2@127.0.0.1:{closed}");
+    for url in [OUTSIDE, "https://example.invalid/x"] {
+        let refused = ask(&net, through(url, &dead)).0.unwrap_err();
+        assert_eq!(refused.code, Code::Unreachable);
+        assert!(!refused.message.contains("hunter2"), "{refused}");
+    }
+    for bad in [
+        "ftp://someone:hunter2@127.0.0.1:1",
+        "http://someone:hunter2@",
+        "http://someone:hunter2@127.0.0.1:1/path",
+        "someone:hunter2@ 127.0.0.1:1",
+        "",
+    ] {
+        let refused = ask(&net, through(OUTSIDE, bad)).0.unwrap_err();
+        assert_eq!(refused.code, Code::Invalid, "{bad}");
+        assert!(!refused.message.contains("hunter2"), "{refused}");
+    }
+    assert!(
+        noted
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|line| !line.contains("hunter2"))
+    );
+}
+
+#[test]
+fn the_proxy_an_address_would_take_is_told_without_its_account() {
+    let dir = TestDir::new("net-proxy-for");
+    let net = net(&dir);
+    let told = |url: &str| wait(net.proxy_for(url));
+    assert_eq!(told(OUTSIDE).unwrap(), None);
+    net.set_proxy(ProxySettings::Manual {
+        url: "socks5://someone:p@ss@10.0.0.9:1080".into(),
+        bypass: "skip.invalid".into(),
+    });
+    assert_eq!(
+        told("https://example.invalid/x").unwrap().as_deref(),
+        Some("socks5h://10.0.0.9:1080")
+    );
+    for direct in [
+        "http://skip.invalid/",
+        "http://127.0.0.1:1/",
+        "http://[::1]/",
+    ] {
+        assert_eq!(told(direct).unwrap(), None, "{direct}");
+    }
+    for bad in ["ftp://example.invalid/", "not an address"] {
+        assert_eq!(told(bad).unwrap_err().code, Code::Invalid, "{bad}");
+    }
+    net.set_proxy(ProxySettings::Direct);
+    assert_eq!(told(OUTSIDE).unwrap(), None);
+}
+
+#[test]
+fn the_choice_and_the_question_cross_the_wire() {
+    use fuyu_system_base::{Caller, Contract, Parts};
+    use fuyu_system_net::net::NetV1;
+
+    let dir = TestDir::new("net-wire-proxy");
+    let net = net(&dir);
+    net.set_proxy(ProxySettings::Manual {
+        url: "10.0.0.9:3128".into(),
+        bypass: String::new(),
+    });
+    let wire = NetV1::serve(Arc::new(NetService(net)));
+    let answer = wait(wire.call(
+        Caller::default(),
+        "proxy_for",
+        format!("\"{OUTSIDE}\"").into_bytes(),
+        Parts::default(),
+    ))
+    .unwrap();
+    assert_eq!(answer, br#""http://10.0.0.9:3128""#);
+    let read: Request =
+        serde_json::from_str(r#"{"url":"x","proxy":{"type":"url","url":"h:1"},"noRedirect":true}"#)
+            .unwrap();
+    assert_eq!(read.proxy, ProxyChoice::Url { url: "h:1".into() });
+    assert!(read.no_redirect);
+    let plain: Request = serde_json::from_str(r#"{"url":"x"}"#).unwrap();
+    assert_eq!((plain.proxy, plain.no_redirect), (ProxyChoice::User, false));
+}
+
+#[test]
+fn a_redirect_is_handed_back_when_asked_not_to_follow() {
+    let dir = TestDir::new("net-no-redirect");
+    let net = net(&dir);
+    let (other, there) = counted("200 OK", String::new());
+    for (status, location) in [
+        ("301 Moved Permanently", format!("{other}/a")),
+        ("302 Found", "app://back?code=1".to_owned()),
+        ("303 See Other", "/next".to_owned()),
+        ("307 Temporary Redirect", format!("{other}/b")),
+        ("308 Permanent Redirect", format!("{other}/c")),
+    ] {
+        let (first, here) = counted(status, format!("Location: {location}\r\n"));
+        let request = Request {
+            method: "POST".into(),
+            no_redirect: true,
+            body: vec![Part::Text {
+                text: "payload".into(),
+            }],
+            ..get(format!("{first}/start"))
+        };
+        let (result, chunks) = ask(&net, request);
+        result.unwrap();
+        let Chunk::Head {
+            status: seen,
+            url,
+            headers,
+            ..
+        } = &chunks[0]
+        else {
+            panic!("{chunks:?}");
+        };
+        assert!(status.starts_with(&seen.to_string()), "{status} {seen}");
+        assert_eq!(url, &format!("{first}/start"));
+        assert!(headers.contains(&("location".into(), location)));
+        assert_eq!(body(&chunks), "ok");
+        assert_eq!(here.lock().unwrap().len(), 1);
+    }
+    assert!(there.lock().unwrap().is_empty());
+}
+
 #[test]
 fn a_connection_that_times_out_is_one_that_could_not_be_made() {
     let code = |connect, timeout| crate::client::kind(connect, timeout, false)(String::new()).code;
-    assert_eq!(code(true, true), app_system_base::Error::unreachable("").code);
+    assert_eq!(
+        code(true, true),
+        app_system_base::Error::unreachable("").code
+    );
     assert_eq!(code(false, true), app_system_base::Error::timeout("").code);
 }

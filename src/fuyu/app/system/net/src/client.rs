@@ -12,13 +12,13 @@ use app_system_base::{
     trace::{Tracer, What, record},
 };
 use bytes::Bytes;
-use fuyu_system_net::net::{Chunk, MAX_RUNNING, Request, Validators};
+use fuyu_system_net::net::{Chunk, MAX_RUNNING, ProxyChoice, Request, Validators};
 use reqwest::{Method, Proxy, Url, header, redirect};
 use tokio::{runtime::Runtime, task::AbortHandle, time::timeout};
 
 use crate::{
     body::{Sources, assemble},
-    proxy::{Os, Proxies, ProxySettings, SystemSource},
+    proxy::{Os, Proxies, ProxySettings, SystemSource, explicit, without_account},
     receive::Cutter,
     secret,
 };
@@ -26,6 +26,7 @@ use crate::{
 const CONNECT: Duration = Duration::from_secs(15);
 const IDLE: Duration = Duration::from_secs(60);
 const MAX_REDIRECTS: usize = 10;
+const MAX_CLIENTS: usize = 32;
 
 struct Threads(Option<Runtime>);
 
@@ -121,6 +122,19 @@ impl Net {
         }
     }
 
+    pub async fn proxy_for(&self, address: &str) -> Result<Option<String>> {
+        let url = address_of(address)?;
+        let inner = Arc::clone(&self.inner);
+        let chosen = self.runtime()?.spawn_blocking(move || {
+            let (host, port) = url.host_str().zip(url.port_or_known_default())?;
+            inner.proxies.choose(url.scheme(), host, port)
+        });
+        let chosen = chosen
+            .await
+            .map_err(|error| Error::failed(error.to_string()))?;
+        Ok(chosen.map(|via| without_account(&via)))
+    }
+
     pub async fn request(
         &self,
         owner: &str,
@@ -137,16 +151,14 @@ impl Net {
     fn start(
         &self,
         owner: &str,
-        request: Request,
+        mut request: Request,
         give: oneshot::Sender<Result<()>>,
         send: impl FnMut(Chunk) -> Result<()> + Send + 'static,
     ) -> Result<Ticket> {
-        let url = Url::parse(&request.url)
-            .map_err(|error| Error::invalid(format!("not an address: {error}")))?;
-        if !matches!(url.scheme(), "http" | "https") {
-            return Err(Error::invalid(
-                "only http and https addresses can be requested",
-            ));
+        let url = address_of(&request.url)?;
+        if let ProxyChoice::Url { url } = &mut request.proxy {
+            *url = explicit(url)
+                .ok_or_else(|| Error::invalid("not a proxy address that can be used"))?;
         }
         secret::check(&url, &request.secret_headers, &request.headers)?;
         let method = match request.method.as_str() {
@@ -202,15 +214,31 @@ impl Net {
 }
 
 impl Inner {
-    fn route(&self, owner: &str, url: &Url, connect: Duration) -> Result<reqwest::Client> {
-        if let Some((host, port)) = url.host_str().zip(url.port_or_known_default()) {
+    fn route(
+        &self,
+        owner: &str,
+        url: &Url,
+        connect: Duration,
+        choice: &ProxyChoice,
+    ) -> Result<reqwest::Client> {
+        let target = url.host_str().zip(url.port_or_known_default());
+        if let Some((host, port)) = target {
             record(&self.trace, owner, What::Domain, format!("{host}:{port}"));
         }
-        let via = url
-            .host_str()
-            .zip(url.port_or_known_default())
-            .and_then(|(host, port)| self.proxies.choose(url.scheme(), host, port));
+        let via =
+            target.and_then(|(host, port)| self.proxies.through(choice, url.scheme(), host, port));
+        if let (ProxyChoice::Url { .. }, Some(via)) = (choice, &via) {
+            self.note_proxy(owner, via);
+        }
         self.client(connect, via)
+    }
+
+    fn note_proxy(&self, owner: &str, via: &str) {
+        let Ok(via) = Url::parse(via) else { return };
+        if let Some(host) = via.host_str() {
+            let port = via.port_or_known_default().unwrap_or(1080);
+            record(&self.trace, owner, What::Domain, format!("{host}:{port}"));
+        }
     }
 
     fn client(&self, connect: Duration, via: Option<String>) -> Result<reqwest::Client> {
@@ -224,10 +252,15 @@ impl Inner {
             .connect_timeout(connect)
             .redirect(redirect::Policy::none());
         let builder = match key.1.as_deref() {
-            Some(via) => builder.proxy(Proxy::all(via).map_err(failure)?),
+            Some(via) => builder.proxy(
+                Proxy::all(via).map_err(|_| Error::invalid("the proxy address cannot be used"))?,
+            ),
             None => builder.no_proxy(),
         };
         let client = builder.build().map_err(failure)?;
+        if clients.len() >= MAX_CLIENTS {
+            clients.clear();
+        }
         clients.insert(key, client.clone());
         Ok(client)
     }
@@ -286,6 +319,17 @@ impl Outgoing {
     }
 }
 
+fn address_of(address: &str) -> Result<Url> {
+    let url =
+        Url::parse(address).map_err(|error| Error::invalid(format!("not an address: {error}")))?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(Error::invalid(
+            "only http and https addresses can be requested",
+        ));
+    }
+    Ok(url)
+}
+
 fn headers_of(request: &Request) -> Result<header::HeaderMap> {
     let mut headers = header::HeaderMap::new();
     let conditions = [
@@ -338,7 +382,7 @@ async fn run(
 
     let work = async {
         let headers = headers_of(&request)?;
-        let secrets =if request.secret_headers.is_empty() || !secret::may_carry(&url) {
+        let secrets = if request.secret_headers.is_empty() || !secret::may_carry(&url) {
             header::HeaderMap::new()
         } else {
             let prepare = Arc::clone(&inner);
@@ -368,9 +412,11 @@ async fn run(
         let mut response = loop {
             let prepare = Arc::clone(&inner);
             let (who, target) = (owner.clone(), outgoing.url.clone());
-            let client = tokio::task::spawn_blocking(move || prepare.route(&who, &target, connect))
-                .await
-                .map_err(|error| Error::failed(error.to_string()))??;
+            let choice = request.proxy.clone();
+            let client =
+                tokio::task::spawn_blocking(move || prepare.route(&who, &target, connect, &choice))
+                    .await
+                    .map_err(|error| Error::failed(error.to_string()))??;
             let mut builder = client
                 .request(outgoing.method.clone(), outgoing.url.clone())
                 .headers(outgoing.sent_headers());
@@ -381,6 +427,9 @@ async fn run(
                 .await
                 .map_err(|_| silent())?
                 .map_err(failure)?;
+            if request.no_redirect {
+                break response;
+            }
             let Some(to) = redirected(&response, &outgoing.url)? else {
                 break response;
             };
