@@ -44,6 +44,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ai-services"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-ai",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-machine",
+ "fuyu-system-net",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "base64"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
