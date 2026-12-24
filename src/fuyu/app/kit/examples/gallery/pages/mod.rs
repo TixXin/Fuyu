@@ -14,6 +14,7 @@ pub use list::clip;
 mod metric;
 mod popover;
 mod progress;
+mod screen_pick;
 mod select;
 mod slider;
 mod stack;
@@ -80,6 +81,7 @@ pub const ALL: &[Page] = &[
     page("progress", progress::states, &[]),
     page("image", image::states, &[]),
     page("image_annotate", image_annotate::states, &["r"]),
+    page("screen_pick", screen_pick::states, &[]),
     page("context_menu", context_menu::states, &["tab", "shift-f10", "down", "down"]),
     page("popover", popover::states, &["tab"]),
     page("popover_middle", popover::middle, &[]),

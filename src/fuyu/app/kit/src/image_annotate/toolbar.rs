@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use gpui::{App, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, transparent_black};
+use gpui::{AnyElement, App, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, transparent_black};
 
 use super::{
     editor::Editor,
@@ -75,7 +75,7 @@ fn chip(theme: &Rc<Theme>, id: (&'static str, usize), name: String, on: bool, ac
         .child(inside)
 }
 
-pub fn toolbar(theme: &Rc<Theme>, editor: &Editor, extra: &[Extra], told: &Choose<Act>) -> impl IntoElement {
+pub fn toolbar(theme: &Rc<Theme>, editor: &Editor, extra: &[Extra], more: Option<AnyElement>, told: &Choose<Act>) -> impl IntoElement {
     let lang = theme.lang;
     let picked = editor.picked();
     let shaped = picked.map(|mark| mark.tool()).or_else(|| editor.tool());
@@ -100,6 +100,7 @@ pub fn toolbar(theme: &Rc<Theme>, editor: &Editor, extra: &[Extra], told: &Choos
         .child(tool_button("redo", "redo-2", words::redo(lang), false, Act::Redo, told).repeats().disabled(!editor.can_redo()))
         .child(gap(theme))
         .children(extra.iter().enumerate().map(|(at, extra)| tool_button(("extra", at), IconSource::Name(extra.icon.clone()), extra.name.clone(), false, Act::Extra(extra.id.clone()), told)))
+        .children(more)
         .child(tool_button("cancel", "x", words::cancel(lang), false, Act::Cancel, told))
         .child(tool_button("done", "check", words::done(lang), true, Act::Done, told));
 

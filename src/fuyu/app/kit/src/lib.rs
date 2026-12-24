@@ -13,6 +13,7 @@ pub mod list;
 pub mod metric;
 pub mod popover;
 pub mod progress;
+pub mod screen_pick;
 pub mod select;
 pub mod slider;
 pub mod stack;

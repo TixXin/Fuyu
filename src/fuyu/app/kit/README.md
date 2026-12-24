@@ -37,6 +37,7 @@
 | `progress` | 条、圈、格子 | 不知道多久用 `Amount::Unknown`；按时间走的用 `Amount::Span`，不用一直喂数 |
 | `image` | 图片：编号或现成的画面，比例、圆角、铺满还是放全 | 按画多大去要多大的缩略图，同一张只要一次，动图自己走。先用 `serve_pictures` 交进来取图的办法和缓存上限；没人画的图过 20 秒放掉，超了上限马上放 |
 | `image_annotate` | 在图上画标注：12 种工具、选中和改动、撤销重做、额外按钮、出图 | `ImageAnnotate::new(Picture, Setup)` 建一次；改动、按钮、完成、离开由 `Annotated` 报，`export` 出图。预览和出图走同一份 CPU 画法。打码的格子不小于框里字高的一半；`Mark::redaction` 给自动打码用。有没保存的标注时 Esc 要按两次 |
+| `screen_pick` | 冻住的屏幕上选一块或点一个窗口：拖框、改大小、放大镜、量距离、取色、画标注 | 每块屏一个 `ScreenPick`，共用一个 `PickSession`；完成、按钮、取消、取色从会话发出（`PickEvent`），完成时带着裁好画好的 `Picture`。窗口和控件的框由外面给（`PickWindow`，屏幕像素，最上面的排前）。Esc 是热键时外面调 `PickSession::escape`；做失败了调 `retry` 和 `notice` |
 | `context_menu` | 菜单：分组、勾选、危险、停用、快捷键、子页、搜索 | `ContextMenu` 包住一块，管右键、Shift+F10 和里面的快捷键；`MenuButton` 是「更多」按钮；`Menu` 给自己定位置的用 |
 | `popover` | 弹层：点开、鼠标停一会儿开、按住才开，挂在旁边或放在正中 | 开关自己管，要从外面管就给 `open`，关掉的时候走 `on_open(false)`。点外面、按 Esc 都会关，焦点回原处；停和按住开的不抢焦点 |
 | `toast` | 底下冒出来的一句话，可以带「撤销」 | `cx.new(Toasts::new)` 建一个放在岛里，用 `push` 加；同时最多三条，其余排队；鼠标停在上面不计时；Ctrl+Z 撤最新的一条。结果由 `ToastEvent` 报，`Gone` 之后才真的删 |

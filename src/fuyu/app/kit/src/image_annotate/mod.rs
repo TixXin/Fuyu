@@ -27,6 +27,7 @@ pub use letters::{Letters, Mask, system as system_letters};
 pub use mark::{Change, Dot, Fill, Handle, INKS, Kind, Level, Mark, Span, Style, Tool, mark_at};
 pub use paint::{Cut, Picture, compose};
 pub use toolbar::{Act, Extra, toolbar};
+pub(crate) use words::{again as again_prompt, typing as typing_name};
 
 const HANDLE: f32 = 8.0;
 const FIELD: f32 = 220.0;
@@ -89,7 +90,7 @@ impl Focusable for ImageAnnotate {
     }
 }
 
-fn texture(picture: &Picture) -> Option<Arc<RenderImage>> {
+pub(crate) fn texture(picture: &Picture) -> Option<Arc<RenderImage>> {
     let mut pixels = picture.rgba();
     pixels.as_chunks_mut::<4>().0.iter_mut().for_each(|pixel| pixel.swap(0, 2));
     let frame = ImageFrame::from_bgra(picture.width(), picture.height(), pixels, Duration::ZERO).ok()?;
@@ -496,6 +497,6 @@ impl Render for ImageAnnotate {
             .min_w_0()
             .child(surface)
             .when(self.editor.asking(), |made| made.child(div().flex_none().sized(&theme, Size::S).text_color(theme.colors.warn).child(words::again(lang))))
-            .child(toolbar(&theme, &self.editor, &self.extra, &told))
+            .child(toolbar(&theme, &self.editor, &self.extra, None, &told))
     }
 }
