@@ -64,6 +64,9 @@ words! {
     PictureBroken: "图片打不开", "This picture cannot be opened";
     PictureTooBig: "图片太大", "This picture is too large";
     PictureBlocked: "没有加载远程图片", "Remote picture not loaded";
+    ZoomIn: "放大", "Zoom in";
+    ZoomOut: "缩小", "Zoom out";
+    Turn: "向右转", "Rotate right";
     Loading: "加载中", "Loading";
     JustNow: "刚刚", "Just now";
     Yesterday: "昨天", "Yesterday";

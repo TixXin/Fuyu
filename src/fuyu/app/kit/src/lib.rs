@@ -7,6 +7,7 @@ pub mod form;
 pub mod icon;
 pub mod image;
 pub mod image_annotate;
+pub mod image_viewer;
 pub mod input;
 pub mod list;
 pub mod metric;

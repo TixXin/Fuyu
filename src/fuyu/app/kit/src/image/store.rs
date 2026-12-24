@@ -158,6 +158,13 @@ pub(crate) fn picture(wanted: &Wanted, token: &Rc<()>, reader: EntityId, cx: &mu
     Got::Coming
 }
 
+pub(crate) fn any_size(key: &SharedString, token: &Rc<()>, cx: &mut App) -> Option<Shown> {
+    let kept = cx.global_mut::<Pictures>().kept.iter_mut().filter(|(wanted, _)| wanted.key == *key);
+    let (kept, shown) = kept.filter_map(|(_, kept)| if let Got::Here(shown) = &kept.got { let shown = shown.clone(); Some((kept, shown)) } else { None }).max_by_key(|(_, shown)| shown.image.size(0).width.0)?;
+    kept.hold(token);
+    Some(shown)
+}
+
 pub(crate) fn left(cx: &mut App) {
     if !cx.has_global::<Pictures>() {
         return;

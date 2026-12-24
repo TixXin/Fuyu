@@ -7,6 +7,7 @@ mod form;
 mod icon;
 mod image;
 mod image_annotate;
+mod image_viewer;
 mod input;
 mod list;
 pub use list::clip;
@@ -82,4 +83,5 @@ pub const ALL: &[Page] = &[
     page("popover", popover::states, &["tab"]),
     page("popover_middle", popover::middle, &[]),
     page("toast", toast::states, &[]),
+    page("image_viewer", image_viewer::states, &["tab"]),
 ];

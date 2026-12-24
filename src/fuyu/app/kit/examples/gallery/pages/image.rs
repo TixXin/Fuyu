@@ -31,8 +31,12 @@ pub fn load(wanted: &Wanted) -> Result<Decoded, Trouble> {
     Ok(Decoded { width, height, frames })
 }
 
-pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
+pub fn serve(cx: &mut App) {
     serve_pictures(Rc::new(|wanted, _| if wanted.key == "never" { Task::ready(Err(Trouble::Broken)) } else { Task::ready(load(&wanted)) }), 64 << 20, cx);
+}
+
+pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
+    serve(cx);
     let (wide, long, gone) = (say(cx, "桌面截图", "Screenshot"), say(cx, "长图", "Tall picture"), say(cx, "删掉的图", "Deleted picture"));
     let of = |id: &'static str, key: &'static str, name: &gpui::SharedString| Image::new(id, Source::Key(key.into()), name.clone());
     let (a, b, c) = (wide.clone(), wide.clone(), gone);
