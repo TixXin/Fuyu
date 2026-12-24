@@ -1,0 +1,25 @@
+[page]
+none = "The page of the session list is not built yet"
+
+[status]
+idle = "Idle"
+working = "Working"
+waiting = "Waiting for you"
+done = "Done"
+failed = "Failed"
+ended = "Closed"
+
+[search]
+title = "AI sessions"
+
+[jump]
+window = "Switched to the window; pick the session there"
+behind = "Found the window, but the system kept it behind"
+nowhere = "No window found"
+ended = "No window found; the session was probably closed"
+notRunning = "No window found: the app is not running"
+hidden = "No window found: the app is in the tray and could not be brought out"
+refused = "No window found: the system would not bring it forward"
+extension = "Install the Fuyu extension to reach that terminal in {app}"
+gone = "This session is gone"
+noTerminals = "The Terminals and editors plugin is off, so there is no way there"

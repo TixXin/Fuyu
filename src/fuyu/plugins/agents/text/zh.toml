@@ -1,0 +1,25 @@
+[page]
+none = "会话列表的页面还没做"
+
+[status]
+idle = "空闲"
+working = "工作中"
+waiting = "等你"
+done = "做完了"
+failed = "出错了"
+ended = "已关闭"
+
+[search]
+title = "AI 会话"
+
+[jump]
+window = "已切到窗口，请选会话"
+behind = "找到了窗口，但系统没让它到前面"
+nowhere = "没找到窗口"
+ended = "没找到窗口，会话大概已经关了"
+notRunning = "没找到窗口：程序没开"
+hidden = "没找到窗口：程序收在托盘里，叫不出来"
+refused = "没找到窗口：系统不让它到前面"
+extension = "装上浮屿扩展才能切到 {app} 里的那个终端"
+gone = "这个会话不在了"
+noTerminals = "「终端和编辑器」插件没开，跳不过去"

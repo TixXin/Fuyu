@@ -44,6 +44,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "agents"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-agents",
+ "fuyu-contracts-plugins",
+ "fuyu-contracts-search",
+ "fuyu-plugin",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ai-services"
 version = "0.1.0"
 dependencies = [

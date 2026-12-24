@@ -1,0 +1,162 @@
+pub mod book;
+pub mod jump;
+pub mod rules;
+mod search;
+mod serve;
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use fuyu_contracts_agents::{
+    Session,
+    agents::{AgentsV1, Key},
+    harness::HarnessV1,
+    jump::{Landed, TerminalsV1},
+};
+use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as Installed};
+use fuyu_contracts_search::source::{Run, SearchSourceV1};
+use fuyu_plugin::api::Caller;
+use fuyu_plugin::view::text;
+use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts};
+use serde::{Deserialize, Serialize};
+
+use crate::book::Book;
+use crate::rules::Rules;
+use crate::search::Index;
+use crate::serve::{Server, Shared, lock};
+
+pub use crate::search::{SOURCE, label};
+
+pub const PLUGIN_ID: &str = "@fuyu/agents";
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Agents {
+    pub book: Book,
+    #[serde(skip)]
+    shared: Shared,
+    #[serde(skip)]
+    sent: Option<Vec<Session>>,
+    #[serde(skip)]
+    listed: Vec<Session>,
+    #[serde(skip)]
+    index: Index,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Act {
+    Archive(Key),
+    Restore(Key),
+    #[serde(skip)]
+    Put(String, Vec<Session>),
+    #[serde(skip)]
+    Seen(Key),
+    #[serde(skip)]
+    PluginsChanged,
+    #[serde(skip)]
+    Plugins(u64, Vec<Installed>),
+    #[serde(skip)]
+    Wanted,
+    #[serde(skip)]
+    Run(Run),
+    #[serde(skip)]
+    Landed(u64, Result<Landed, Failure>),
+    #[serde(skip)]
+    Indexed(Result<(), Failure>),
+}
+
+impl Agents {
+    fn refresh(&mut self, cx: &mut Cx<Act>) {
+        self.listed = self.book.listed(&Rules::read(cx), cx.now_ms());
+        let known: Vec<Session> = self
+            .book
+            .merged()
+            .into_iter()
+            .map(|kept| kept.session.clone())
+            .collect();
+        if self.sent.as_ref() != Some(&known) {
+            lock(&self.shared).clone_from(&known);
+            cx.publish(AgentsV1::sessions(), &known);
+            self.sent = Some(known);
+        }
+        self.index(cx);
+    }
+
+    fn ask_plugins(&self, cx: &mut Cx<Act>) {
+        let asked = self.book.asking();
+        let commands = cx.service::<CommandsV1>();
+        cx.run(
+            async move { commands.plugins(Caller::default(), ()).await },
+            move |found| Act::Plugins(asked, found.unwrap_or_default()),
+        );
+    }
+}
+
+impl Plugin for Agents {
+    type Act = Act;
+
+    const TEXT: Texts = Texts {
+        zh: include_str!("../text/zh.toml"),
+        en: include_str!("../text/en.toml"),
+    };
+
+    fn view(&self, _surface: &Surface, env: &Env) -> Node {
+        text(env.t("page.none")).into()
+    }
+
+    fn start(&mut self, cx: &mut Cx<Act>) {
+        self.book.start(cx.now_ms());
+        let server = Arc::new(Server {
+            shared: self.shared.clone(),
+            terminals: cx.service::<TerminalsV1>(),
+            handle: cx.handle(),
+        });
+        cx.provide::<HarnessV1>(server.clone());
+        cx.provide::<AgentsV1>(server);
+        cx.watch(CommandsV1::changed(), (), |()| Act::PluginsChanged);
+        cx.watch(SearchSourceV1::wanted(), (), |()| Act::Wanted);
+        cx.watch(SearchSourceV1::run(), (), Act::Run);
+        self.ask_plugins(cx);
+        self.refresh(cx);
+    }
+
+    fn settings_changed(&mut self, cx: &mut Cx<Act>) {
+        self.refresh(cx);
+    }
+
+    fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+        match act {
+            Act::Archive(key) => {
+                self.book.archive(&key);
+                self.refresh(cx);
+            }
+            Act::Restore(key) => {
+                self.book.restore(&key);
+                self.refresh(cx);
+            }
+            Act::Put(plugin, sessions) => {
+                self.book.put(&plugin, sessions);
+                self.refresh(cx);
+            }
+            Act::Seen(key) => self.book.see(&key),
+            Act::PluginsChanged => self.ask_plugins(cx),
+            Act::Plugins(asked, plugins) if !plugins.is_empty() => {
+                let on: BTreeSet<String> = plugins
+                    .into_iter()
+                    .filter(|plugin| plugin.on)
+                    .map(|plugin| plugin.id)
+                    .collect();
+                self.book.keep_only(&on, asked);
+                self.refresh(cx);
+            }
+            Act::Plugins(..) => {}
+            Act::Wanted => self.reindex(cx),
+            Act::Run(run) if run.is_for(PLUGIN_ID, SOURCE) => self.picked(&run, cx),
+            Act::Run(_) => {}
+            Act::Landed(run, landed) => Self::landed(run, landed, cx),
+            Act::Indexed(result) => self.indexed(result, cx),
+        }
+    }
+}
+
+fuyu_plugin::export!(Agents);
