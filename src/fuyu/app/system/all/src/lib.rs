@@ -1,3 +1,4 @@
+mod archive;
 mod blob;
 mod clipboard;
 mod data;
@@ -27,6 +28,7 @@ pub use app_system_input::hotkey::{OnShortcut, Shortcut, Shortcuts, Unheld};
 pub use app_system_input::paste::Leave;
 pub use app_system_relay::{Relay, Setup as RelaySetup};
 pub use app_system_sound::audio::Audio;
+pub use archive::archive;
 pub use blob::blob;
 pub use clipboard::clipboard;
 pub use data::data;
