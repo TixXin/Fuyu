@@ -107,9 +107,9 @@ pub struct List {
     /// 能不能在组里拖动排序。
     #[serde(default, skip_serializing_if = "is_default")]
     pub sorts: bool,
-    /// 按 1–9 直接按第几行。
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub digits: bool,
+    /// 按 1–9 直接按行：填 1 对应的是从头数第几行（从 0 起），前面有固定的行要跳过时填大于 0 的数。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digits: Option<u32>,
     /// 选中变了：带回来的值是选中的行编号数组。
     #[serde(default, skip_serializing_if = "is_default")]
     pub on_pick: Action,
@@ -155,8 +155,8 @@ impl List {
         self
     }
 
-    pub fn digits(mut self) -> Self {
-        self.digits = true;
+    pub fn digits(mut self, first: u32) -> Self {
+        self.digits = Some(first);
         self
     }
 
