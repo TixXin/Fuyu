@@ -9,13 +9,13 @@ use std::{
     thread,
 };
 
-use app_system_base::{Error, OsResultExt, Result, os_error, path::to_slash};
+use app_system_base::{Error, Result, path::to_slash};
 use fuyu_system_desktop::apps::Source;
 use windows::{
     ApplicationModel::PackageCatalog,
     Foundation::TypedEventHandler,
     Win32::{
-        Foundation::{ERROR_NOT_FOUND, HANDLE, LPARAM},
+        Foundation::{HANDLE, LPARAM},
         Globalization::{
             LCMAP_SORTKEY, LCMapStringEx, LINGUISTIC_IGNORECASE, SORT_DIGITSASNUMBERS,
         },
@@ -29,34 +29,29 @@ use windows::{
         },
         System::{
             Com::{
-                CLSCTX_ALL, CLSCTX_INPROC_SERVER, COINIT, COINIT_APARTMENTTHREADED,
-                COINIT_DISABLE_OLE1DDE, COINIT_MULTITHREADED, CoAllowSetForegroundWindow,
-                CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IPersistFile,
-                STGM_READ, StructuredStorage::PropVariantToStringAlloc,
+                CLSCTX_INPROC_SERVER, COINIT, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+                COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
+                CoUninitialize, IPersistFile, STGM_READ,
+                StructuredStorage::PropVariantToStringAlloc,
             },
             Threading::{
                 CloseThreadpoolWait, CreateThreadpoolWait, PTP_CALLBACK_INSTANCE, PTP_WAIT,
                 SetThreadpoolWait, WaitForThreadpoolWaitCallbacks,
             },
         },
-        UI::{
-            Shell::{
-                AO_NONE, ApplicationActivationManager, BHID_EnumItems, FOLDERID_AppsFolder,
-                FOLDERID_CommonPrograms, FOLDERID_Programs, IApplicationActivationManager,
-                IEnumShellItems, IShellItem, IShellLinkW, KF_FLAG_DEFAULT,
-                PropertiesSystem::IPropertyStore, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC,
-                SHCreateItemFromParsingName, SHELLEXECUTEINFOW, SHGetKnownFolderItem,
-                SHGetKnownFolderPath, SHGetNameFromIDList, SIGDN, SIGDN_DESKTOPABSOLUTEPARSING,
-                SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, ShellExecuteExW, ShellLink,
-            },
-            WindowsAndMessaging::SW_SHOWNORMAL,
+        UI::Shell::{
+            BHID_EnumItems, FOLDERID_AppsFolder, FOLDERID_CommonPrograms, FOLDERID_Programs,
+            IEnumShellItems, IShellItem, IShellLinkW, KF_FLAG_DEFAULT,
+            PropertiesSystem::IPropertyStore, SHCreateItemFromParsingName, SHGetKnownFolderItem,
+            SHGetKnownFolderPath, SHGetNameFromIDList, SIGDN, SIGDN_DESKTOPABSOLUTEPARSING,
+            SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, ShellLink,
         },
     },
-    core::{GUID, HRESULT, HSTRING, Interface, PCWSTR, PWSTR, RuntimeType},
+    core::{GUID, HSTRING, Interface, PCWSTR, PWSTR, RuntimeType},
 };
 
 use super::{
-    Found, Ring, STORE, Shelf, Target,
+    Found, Ring, STORE, Shelf, Target, start,
     tidy::{Walked, extension_of, walk},
 };
 use crate::apps::System;
@@ -95,16 +90,7 @@ impl Shelf for System {
     }
 
     fn launch(&self, target: &Target) -> Result<()> {
-        apart(|| match target {
-            Target::App(id) if is_packaged(id) => activate(id),
-            Target::App(id) => execute(&HSTRING::from(format!("{STORE}{id}")), None),
-            Target::File(path) => {
-                let name = path.to_string_lossy();
-                let bare = extension_of(&name, &["exe"]).is_some();
-                let folder = path.parent().filter(|_| bare);
-                execute(&HSTRING::from(path.as_os_str()), folder)
-            }
-        })
+        apart(|| start::start(&start::System, target))
     }
 
     fn watch(&self, ring: Ring) -> Box<dyn Any> {
@@ -308,7 +294,7 @@ fn in_apps_folder(text: &str) -> &str {
         .unwrap_or(text)
 }
 
-fn is_packaged(id: &str) -> bool {
+pub(super) fn is_packaged(id: &str) -> bool {
     package_of(id).is_some()
 }
 
@@ -333,36 +319,6 @@ fn taken(text: PWSTR) -> String {
     let owned = String::from_utf16_lossy(unsafe { text.as_wide() });
     unsafe { CoTaskMemFree(Some(text.0.cast())) };
     owned
-}
-
-fn activate(id: &str) -> Result<()> {
-    let manager: IApplicationActivationManager =
-        unsafe { CoCreateInstance(&ApplicationActivationManager, None, CLSCTX_ALL) }.os()?;
-    let _ = unsafe { CoAllowSetForegroundWindow(&manager, None) };
-    let started =
-        unsafe { manager.ActivateApplication(&HSTRING::from(id), PCWSTR::null(), AO_NONE) };
-    started.map(drop).map_err(|error| {
-        if error.code() == HRESULT::from_win32(ERROR_NOT_FOUND.0) {
-            Error::not_found(format!("{id} is not installed"))
-        } else {
-            os_error(error)
-        }
-    })
-}
-
-fn execute(what: &HSTRING, folder: Option<&Path>) -> Result<()> {
-    let folder = folder.map(|folder| HSTRING::from(folder.as_os_str()));
-    let mut info = SHELLEXECUTEINFOW {
-        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
-        lpFile: PCWSTR(what.as_ptr()),
-        lpDirectory: folder
-            .as_ref()
-            .map_or(PCWSTR::null(), |folder| PCWSTR(folder.as_ptr())),
-        nShow: SW_SHOWNORMAL.0,
-        ..Default::default()
-    };
-    unsafe { ShellExecuteExW(&mut info) }.os()
 }
 
 fn told<A: RuntimeType + 'static>(ring: &Ring) -> TypedEventHandler<PackageCatalog, A> {

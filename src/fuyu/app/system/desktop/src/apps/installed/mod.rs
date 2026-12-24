@@ -1,5 +1,7 @@
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(windows)]
+mod start;
 mod tidy;
 #[cfg(windows)]
 mod win;

@@ -100,9 +100,10 @@ service! {
         /// Every program that is installed, sorted by name, each one once. Uninstallers, help and
         /// licence files are left out. Takes a second or two; keep the answer and ask again after `changed`.
         async fn installed(()) -> Vec<Installed>;
-        /// Start a program as the user would. Answers once the system has taken it over, not when
-        /// its window is there. Fails with `not-found` when it is no longer there, `bad-params` when
-        /// the path does not name a program, and `failed` when the system or the user refuses.
+        /// Start a program as the user would, never handing on the administrator rights Fuyu may
+        /// run with. Answers once the system has taken it over, not when its window is there.
+        /// Fails with `not-found` when it is no longer there, `bad-params` when the path does not
+        /// name a program, and `failed` when the system or the user refuses.
         async fn launch(Launch) -> ();
         /// Sent again when another program comes to the front.
         state front -> Option<App>;
