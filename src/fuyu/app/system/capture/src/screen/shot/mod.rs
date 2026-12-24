@@ -1,0 +1,196 @@
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+
+use app_system_base::{
+    Error, Result,
+    path::{from_slash, to_slash},
+    place,
+    replace,
+    trace::{What, record},
+};
+use fuyu_system_capture::screen::{
+    Capture, Captured, Color, Display, Point, ReadTargets, Rect, Source, Target, Targets,
+};
+use image::{
+    ExtendedColorType, ImageEncoder,
+    codecs::png::{CompressionType, FilterType, PngEncoder},
+};
+
+use super::Screens;
+
+pub const MAX_SIDE: i32 = 32_767;
+pub const MAX_PIXELS: i64 = 1 << 26;
+const WINDOWS_WITH_CONTROLS: usize = 8;
+const CONTROLS_PER_WINDOW: usize = 4000;
+const CONTROLS_BUDGET: Duration = Duration::from_millis(2500);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Picture {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+pub trait Camera: Send + Sync {
+    fn region(&self, area: Rect) -> Result<Picture>;
+    fn display(&self, display: &Display) -> Result<Picture>;
+    fn window(&self, window: &str) -> Result<(Rect, Picture)>;
+    fn windows(&self) -> Result<Vec<(String, Rect)>>;
+    fn parts(&self, window: &str, limit: usize) -> Vec<Rect>;
+}
+
+pub fn overlap(first: Rect, second: Rect) -> Option<Rect> {
+    let end = |start: i32, length: i32| i64::from(start) + i64::from(length.max(0));
+    let left = first.x.max(second.x);
+    let top = first.y.max(second.y);
+    let right = end(first.x, first.width).min(end(second.x, second.width));
+    let bottom = end(first.y, first.height).min(end(second.y, second.height));
+    let width = i32::try_from(right - i64::from(left)).ok()?;
+    let height = i32::try_from(bottom - i64::from(top)).ok()?;
+    (width > 0 && height > 0).then_some(Rect {
+        x: left,
+        y: top,
+        width,
+        height,
+    })
+}
+
+impl Screens {
+    pub fn capture(&self, plugin: &str, request: Capture) -> Result<Captured> {
+        let to = request.to.as_deref();
+        let file = match (&self.blobs, to) {
+            (Some(_), _) => None,
+            (None, Some(to)) => Some(destination(to)?),
+            (None, None) => return Err(Error::unsupported("name a file to save the picture to")),
+        };
+        let (area, picture) = self.take(&request.source)?;
+        let png = encode(&picture)?;
+        let (blob, path) = match &self.blobs {
+            Some(blobs) => {
+                let id = blobs.put(plugin, png)?;
+                let saved = to.map(|to| blobs.save(plugin, id, to)).transpose();
+                if saved.is_err() {
+                    blobs.remove(plugin, id);
+                }
+                (Some(id), saved?)
+            }
+            None => (None, file.map(|file| self.write(plugin, &file, &png)).transpose()?),
+        };
+        Ok(Captured { area, blob, path })
+    }
+
+    fn write(&self, plugin: &str, to: &Path, png: &[u8]) -> Result<String> {
+        replace::refuse_link(to)?;
+        replace::whole(to, false, |file| file.write_all(png))
+            .map_err(|error| place::failed(to, &error))?;
+        record(&self.trace, plugin, What::OutsideFile, to_slash(to));
+        Ok(to_slash(to))
+    }
+
+    pub fn pixel(&self, at: Point) -> Result<Color> {
+        let dot = Rect {
+            x: at.x,
+            y: at.y,
+            width: 1,
+            height: 1,
+        };
+        let (_, picture) = self.take(&Source::Region(dot))?;
+        match picture.rgba[..] {
+            [r, g, b, ..] => Ok(Color { r, g, b }),
+            _ => Err(Error::failed("the screen gave no pixel")),
+        }
+    }
+
+    pub fn targets(&self, request: ReadTargets) -> Result<Targets> {
+        let started = Instant::now();
+        let windows = self.camera.windows()?;
+        let targets = windows.into_iter().enumerate().map(|(index, (window, bounds))| {
+            let wanted = request.controls
+                && index < WINDOWS_WITH_CONTROLS
+                && started.elapsed() <= CONTROLS_BUDGET;
+            let parts = if wanted {
+                let found = self.camera.parts(&window, CONTROLS_PER_WINDOW);
+                found
+                    .into_iter()
+                    .filter_map(|part| overlap(part, bounds))
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            Target {
+                window,
+                bounds,
+                parts,
+            }
+        });
+        Ok(Targets {
+            windows: targets.collect(),
+        })
+    }
+
+    fn take(&self, source: &Source) -> Result<(Rect, Picture)> {
+        match source {
+            Source::Display(id) => {
+                let displays = self.monitors.displays()?;
+                let display = displays
+                    .iter()
+                    .find(|display| display.id == *id)
+                    .ok_or_else(|| Error::not_found("no such display"))?;
+                Ok((display.bounds, self.camera.display(display)?))
+            }
+            Source::Region(area) => {
+                self.check(*area)?;
+                Ok((*area, self.camera.region(*area)?))
+            }
+            Source::Window(window) => self.camera.window(window),
+        }
+    }
+
+    fn check(&self, area: Rect) -> Result<()> {
+        if area.width <= 0 || area.height <= 0 {
+            return Err(Error::invalid("the rectangle is empty"));
+        }
+        let pixels = i64::from(area.width) * i64::from(area.height);
+        if area.width > MAX_SIDE || area.height > MAX_SIDE || pixels > MAX_PIXELS {
+            return Err(Error::invalid("the rectangle is too large"));
+        }
+        let displays = self.monitors.displays()?;
+        if !displays.iter().any(|one| overlap(area, one.bounds).is_some()) {
+            return Err(Error::not_found("the rectangle is outside every display"));
+        }
+        Ok(())
+    }
+}
+
+fn destination(to: &str) -> Result<PathBuf> {
+    let path = from_slash(to);
+    if !path.is_absolute() {
+        return Err(Error::invalid("give a full path to save to"));
+    }
+    if !path.parent().is_some_and(Path::is_dir) {
+        return Err(Error::not_found("the folder to save into does not exist"));
+    }
+    if path.is_dir() {
+        return Err(Error::invalid("the path to save to is a folder"));
+    }
+    Ok(path)
+}
+
+fn encode(picture: &Picture) -> Result<Vec<u8>> {
+    let mut png = Vec::new();
+    PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Adaptive)
+        .write_image(
+            &picture.rgba,
+            picture.width,
+            picture.height,
+            ExtendedColorType::Rgba8,
+        )
+        .map_err(|error| Error::failed(format!("the picture cannot be encoded: {error}")))?;
+    Ok(png)
+}
+
+#[cfg(test)]
+pub(super) mod tests;

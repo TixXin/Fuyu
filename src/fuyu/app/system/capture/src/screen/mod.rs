@@ -1,5 +1,24 @@
+#[cfg(any(windows, test))]
+mod hdr;
 mod rule;
 mod service;
+mod shot;
+
+#[cfg(windows)]
+#[path = "color/win.rs"]
+mod color;
+#[cfg(windows)]
+#[path = "controls/win.rs"]
+mod controls;
+#[cfg(windows)]
+#[path = "gdi/win.rs"]
+mod gdi;
+#[cfg(windows)]
+#[path = "shown/win.rs"]
+mod shown;
+#[cfg(windows)]
+#[path = "wgc/win.rs"]
+mod wgc;
 
 #[cfg(windows)]
 #[path = "brightness/win.rs"]
@@ -12,6 +31,9 @@ mod win;
 #[cfg(windows)]
 pub use win::System;
 
+#[cfg(target_os = "macos")]
+#[path = "camera/mac.rs"]
+mod camera;
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]
@@ -28,13 +50,16 @@ use std::{
 
 use app_system_base::{
     Error, Result,
+    blob::Blobs,
     contract::Out,
     flow::{Flow, Latest, hold},
     subscription::Subscription,
+    trace::{Tracer, silent},
 };
 use fuyu_system_capture::screen::{Brightness, BrightnessState, Display, Displays, SetBrightness};
 
 pub use service::ScreenService;
+pub use shot::{Camera, MAX_PIXELS, MAX_SIDE, Picture};
 
 pub type Reader = Box<dyn FnMut() -> Result<Brightness>>;
 pub type Changed = Box<dyn Fn() + Send + Sync>;
@@ -48,15 +73,31 @@ pub trait Monitors: Send + Sync {
 
 pub struct Screens {
     monitors: Arc<dyn Monitors>,
+    camera: Arc<dyn Camera>,
     setting: Mutex<()>,
+    blobs: Option<Blobs>,
+    trace: Tracer,
 }
 
 impl Screens {
-    pub fn new(monitors: Arc<dyn Monitors>) -> Self {
+    pub fn new(monitors: Arc<dyn Monitors>, camera: Arc<dyn Camera>) -> Self {
         Self {
             monitors,
+            camera,
             setting: Mutex::new(()),
+            blobs: None,
+            trace: silent(),
         }
+    }
+
+    pub fn keeping(mut self, blobs: Blobs) -> Self {
+        self.blobs = Some(blobs);
+        self
+    }
+
+    pub fn traced(mut self, trace: Tracer) -> Self {
+        self.trace = trace;
+        self
     }
 
     pub fn displays(&self) -> Result<Displays> {

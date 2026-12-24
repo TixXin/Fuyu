@@ -21,11 +21,15 @@ struct State {
 }
 
 #[derive(Default, Clone)]
-struct Fake(Arc<Mutex<State>>);
+pub struct Fake(Arc<Mutex<State>>);
 
 impl Fake {
     fn state(&self) -> MutexGuard<'_, State> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn set_displays(&self, displays: Vec<Display>) {
+        self.state().displays = displays;
     }
 }
 
@@ -67,7 +71,8 @@ impl Monitors for Fake {
 }
 
 fn screens(fake: &Fake) -> Screens {
-    Screens::new(Arc::new(fake.clone()))
+    let camera = shot::tests::FakeCamera::default();
+    Screens::new(Arc::new(fake.clone()), Arc::new(camera))
 }
 
 fn display(width: i32) -> Display {

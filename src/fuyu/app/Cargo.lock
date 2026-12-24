@@ -396,6 +396,7 @@ version = "0.1.0"
 dependencies = [
  "app-system-base",
  "fuyu-system-capture",
+ "image",
  "libc",
  "serde_json",
  "windows",

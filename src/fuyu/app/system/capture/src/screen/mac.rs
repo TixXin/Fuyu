@@ -76,7 +76,7 @@ fn describe(display: u32) -> Display {
     }
 }
 
-fn displays() -> Vec<Display> {
+pub fn displays() -> Vec<Display> {
     active().into_iter().map(describe).collect()
 }
 
