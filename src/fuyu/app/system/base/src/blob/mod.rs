@@ -87,12 +87,24 @@ impl Data {
 struct Book {
     held: HashMap<u64, (String, Data)>,
     used: Used,
+    in_memory: u64,
 }
 
 impl Book {
+    fn make_room(&mut self, size: u64, limit: u64) -> bool {
+        let fits = size <= limit.saturating_sub(self.in_memory);
+        if fits {
+            self.in_memory += size;
+        }
+        fits
+    }
+
     fn take_out(&mut self, id: u64) -> Option<Data> {
         let (owner, data) = self.held.remove(&id)?;
         self.used.give_back(&owner, charge(data.size()));
+        if let Data::Memory(_) = data {
+            self.in_memory -= data.size();
+        }
         Some(data)
     }
 }
@@ -163,11 +175,14 @@ impl Blobs {
         }
     }
 
-    pub fn put(&self, owner: &str, bytes: Vec<u8>) -> Result<u64> {
+    pub fn put(&self, owner: &str, mut bytes: Vec<u8>) -> Result<u64> {
+        let size = bytes.len() as u64;
         let mut claim = self.claim(owner);
-        claim.cover(bytes.len() as u64)?;
+        claim.cover(size)?;
         let id = self.number();
-        let data = if bytes.len() <= SPILL {
+        let limit = self.inner.limits.memory;
+        let data = if bytes.len() <= SPILL && self.lock().make_room(size, limit) {
+            bytes.shrink_to_fit();
             Data::Memory(Arc::new(bytes))
         } else {
             self.spill(&mut claim, id, &bytes, &mut io::empty())?

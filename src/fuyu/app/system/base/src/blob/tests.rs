@@ -190,7 +190,12 @@ fn plugins_call_it_through_the_contract() {
 fn bounded(dir: &TestDir, owner: u64, all: u64) -> Blobs {
     let (blobs, _) = blobs(dir);
     let places = blobs.inner.places.clone();
-    Blobs::build(dir.join("spill"), places, Limits { owner, all })
+    let limits = Limits {
+        owner,
+        all,
+        ..Limits::default()
+    };
+    Blobs::build(dir.join("spill"), places, limits)
 }
 
 #[test]
@@ -251,4 +256,36 @@ fn data_that_does_not_fit_or_breaks_off_leaves_nothing_behind() {
     assert_eq!(blobs.put("b", Vec::new()).unwrap_err().code, Code::Busy);
     assert!(blobs.remove("a", id));
     blobs.put("b", bytes).unwrap();
+}
+
+#[test]
+fn memory_holds_only_so_much_and_the_rest_goes_to_files() {
+    let dir = TestDir::new("blob-memory");
+    let places = blobs(&dir).0.inner.places.clone();
+    let limits = Limits {
+        memory: 10,
+        ..Limits::default()
+    };
+    let blobs = Blobs::build(dir.join("spill"), places, limits);
+    let first = blobs.put("a", b"first.".to_vec()).unwrap();
+    assert_eq!(spilled(&dir), 0);
+    let second = blobs.put("b", b"second".to_vec()).unwrap();
+    assert_eq!(spilled(&dir), 1);
+    blobs.put_from("a", &mut &b"four"[..]).unwrap();
+    assert_eq!(spilled(&dir), 1);
+    blobs.put_from("a", &mut &b"x"[..]).unwrap();
+    assert_eq!(spilled(&dir), 2);
+    assert_eq!(*blobs.bytes("b", second).unwrap(), b"second");
+    assert_eq!(blobs.read("b", second, 3, Some(2)).unwrap(), b"on");
+
+    assert!(blobs.remove("a", first));
+    blobs.put("a", b"again.".to_vec()).unwrap();
+    assert_eq!(spilled(&dir), 2);
+    assert!(blobs.remove("b", second));
+    assert_eq!(spilled(&dir), 1);
+
+    blobs.release("a");
+    assert_eq!(spilled(&dir), 0);
+    blobs.put("a", b"ten bytes!".to_vec()).unwrap();
+    assert_eq!(spilled(&dir), 0);
 }

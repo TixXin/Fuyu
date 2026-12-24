@@ -5,11 +5,13 @@ use fuyu_system_base::blob::{MAX_HELD, MAX_HELD_BY_ALL};
 use crate::{Error, Result};
 
 pub(super) const LEAST: u64 = 4096;
+const MEMORY: u64 = 64 * 1024 * 1024;
 
 #[derive(Clone, Copy)]
 pub(super) struct Limits {
     pub owner: u64,
     pub all: u64,
+    pub memory: u64,
 }
 
 impl Default for Limits {
@@ -17,6 +19,7 @@ impl Default for Limits {
         Self {
             owner: MAX_HELD,
             all: MAX_HELD_BY_ALL,
+            memory: MEMORY,
         }
     }
 }
