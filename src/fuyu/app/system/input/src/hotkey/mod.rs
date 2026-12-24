@@ -147,6 +147,16 @@ impl Hotkeys {
         self.hold(owner, &request.id, Accelerator::ESCAPE, false, on)
     }
 
+    pub fn hold_escape(&self, owner: &str, id: &str, pressed: impl Fn() + Send + Sync + 'static) -> Result<()> {
+        check_id(id)?;
+        let on: OnPress = Arc::new(move |press| {
+            if press == Press::Down {
+                pressed();
+            }
+        });
+        self.hold(owner, id, Accelerator::ESCAPE, false, on)
+    }
+
     pub fn unregister(&self, owner: &str, request: Unregister) -> Result<()> {
         check_id(&request.id)?;
         let removed = lock(&self.held).remove(&(owner.to_owned(), request.id));

@@ -8,10 +8,10 @@ use fuyu_system_capture::screen::ScreenV1;
 use crate::trace::tracer;
 
 pub fn screen(kernel: &Kernel) -> Result<(), String> {
-    screen_keeping(kernel, None)
+    screen_keeping(kernel, None).map(drop)
 }
 
-pub fn screen_keeping(kernel: &Kernel, blobs: Option<Blobs>) -> Result<(), String> {
+pub fn screen_keeping(kernel: &Kernel, blobs: Option<Blobs>) -> Result<Arc<Screens>, String> {
     #[cfg(windows)]
     let system = System {
         messages: Default::default(),
@@ -26,6 +26,7 @@ pub fn screen_keeping(kernel: &Kernel, blobs: Option<Blobs>) -> Result<(), Strin
         screens = screens.keeping(blobs);
     }
     let screens = Arc::new(screens);
+    let kept = Arc::clone(&screens);
     kernel.system(
         "screen",
         |_| {},
@@ -42,5 +43,6 @@ pub fn screen_keeping(kernel: &Kernel, blobs: Option<Blobs>) -> Result<(), Strin
                 .by_user();
             Ok(())
         },
-    )
+    )?;
+    Ok(kept)
 }

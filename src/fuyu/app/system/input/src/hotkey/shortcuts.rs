@@ -40,6 +40,10 @@ impl Shortcuts {
         }
     }
 
+    pub fn hotkeys(&self) -> Arc<Hotkeys> {
+        Arc::clone(&self.hotkeys)
+    }
+
     pub fn sync(&self, wanted: &[Shortcut]) -> Vec<Unheld> {
         let mut bound = self.bound.lock().unwrap_or_else(PoisonError::into_inner);
         bound.retain(|(plugin, command), held| {
