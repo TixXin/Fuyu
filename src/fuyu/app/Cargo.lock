@@ -372,6 +372,7 @@ dependencies = [
  "app-system-integration",
  "app-system-machine",
  "app-system-net",
+ "app-system-relay",
  "app-system-sound",
  "fuyu-system-base",
  "fuyu-system-capture",
@@ -381,6 +382,7 @@ dependencies = [
  "fuyu-system-integration",
  "fuyu-system-machine",
  "fuyu-system-net",
+ "fuyu-system-relay",
  "fuyu-system-sound",
  "tokio",
 ]
@@ -491,6 +493,18 @@ dependencies = [
  "serde_json",
  "tokio",
  "windows",
+]
+
+[[package]]
+name = "app-system-relay"
+version = "0.1.0"
+dependencies = [
+ "app-system-base",
+ "fuyu-relay",
+ "fuyu-system-base",
+ "fuyu-system-relay",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2117,6 +2131,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "fuyu-relay"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
+ "sha2",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "fuyu-system-base"
 version = "0.1.0"
 dependencies = [
@@ -2179,6 +2204,14 @@ dependencies = [
 
 [[package]]
 name = "fuyu-system-net"
+version = "0.1.0"
+dependencies = [
+ "fuyu-api",
+ "serde",
+]
+
+[[package]]
+name = "fuyu-system-relay"
 version = "0.1.0"
 dependencies = [
  "fuyu-api",

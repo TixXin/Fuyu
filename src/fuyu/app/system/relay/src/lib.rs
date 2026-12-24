@@ -1,0 +1,215 @@
+mod program;
+mod service;
+mod state;
+#[cfg(test)]
+mod tests;
+
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc::Receiver},
+    thread,
+    time::{Duration, Instant},
+};
+
+use app_system_base::events::Events;
+use fuyu_relay::{Card, Decision, Desk, Endpoint, Event, Refusal, Request, drain};
+use fuyu_system_base::Failure;
+use fuyu_system_relay::{Asked, Gone, Listen, Reply, Respond, SERVICE, Told, code, event};
+use serde_json::Value;
+
+pub use service::RelayService;
+use state::State;
+
+const SWEEP: Duration = Duration::from_millis(500);
+
+pub struct Setup {
+    pub home: PathBuf,
+    pub program: PathBuf,
+    pub bundled: Option<PathBuf>,
+    pub patience: Duration,
+    pub grace: Duration,
+}
+
+#[derive(Clone)]
+pub struct Relay(Arc<Inner>);
+
+struct Inner {
+    home: PathBuf,
+    desk: Desk,
+    events: Arc<dyn Events>,
+    state: Mutex<State>,
+}
+
+impl Relay {
+    pub fn open(setup: Setup, events: Arc<dyn Events>) -> Result<Relay, String> {
+        let endpoint = Endpoint::new(&setup.home);
+        endpoint.record_program(&setup.program).map_err(|error| format!("the relay record was not written: {error}"))?;
+        if let Some(bundled) = &setup.bundled {
+            program::place(bundled, &program::path(&setup.home)).map_err(|error| format!("the relay was not put in place: {error}"))?;
+        }
+        let (desk, received) = Desk::open(&endpoint, setup.patience).map_err(|error| format!("the relay pipe was not opened: {error}"))?;
+        let mut state = State::default();
+        for request in drain(&setup.home) {
+            state.keep_report(told(request));
+        }
+        let relay = Relay(Arc::new(Inner { home: setup.home, desk, events, state: Mutex::new(state) }));
+        let pumping = relay.clone();
+        thread::Builder::new().name("relay-pump".to_owned()).spawn(move || pumping.pump(&received)).map_err(|error| error.to_string())?;
+        let sweeping = relay.clone();
+        let grace = setup.grace;
+        thread::Builder::new()
+            .name("relay-unclaimed".to_owned())
+            .spawn(move || loop {
+                thread::sleep(SWEEP);
+                sweeping.drop_unclaimed(grace);
+            })
+            .map_err(|error| error.to_string())?;
+        Ok(relay)
+    }
+
+    pub fn hand_back_all(&self, within: Duration) {
+        self.0.desk.hand_back_all(within);
+    }
+
+    pub fn release(&self, owner: &str) {
+        let dropped = self.state().release(owner);
+        for held in dropped {
+            self.hand_back(&held.id, &held.digest);
+        }
+    }
+
+    pub fn listen(&self, owner: &str, listen: Listen) {
+        let adopted = self.state().take(owner, &listen);
+        for asked in adopted {
+            self.emit(owner, event::ASKED, &asked);
+        }
+        self.flush(owner);
+    }
+
+    pub fn pending(&self, owner: &str) -> Vec<Asked> {
+        self.state().owned(owner)
+    }
+
+    pub fn respond(&self, owner: &str, respond: Respond) -> Result<(), Failure> {
+        if !self.state().is_owned(&respond.id, owner) {
+            return Err(Failure::new(code::UNKNOWN, "nothing of this id is waiting"));
+        }
+        let decision = match respond.reply {
+            Reply::HandBack => Decision::HandBack,
+            Reply::Allow => Decision::Allow,
+            Reply::Deny(reason) => Decision::Deny(reason),
+            Reply::Answer(answer) => Decision::Answer(answer.into_bytes()),
+        };
+        let (code, over) = match self.0.desk.decide(&respond.id, &respond.digest, decision) {
+            Ok(()) => {
+                self.state().remove(&respond.id);
+                return Ok(());
+            }
+            Err(Refusal::OtherContent) => (code::CHANGED, false),
+            Err(Refusal::Away) => (code::AWAY, false),
+            Err(Refusal::Late) => (code::LATE, true),
+            Err(Refusal::Unsupported) => (code::UNSUPPORTED, false),
+            Err(Refusal::Settled) => (code::SETTLED, true),
+            Err(Refusal::Unknown) => (code::UNKNOWN, true),
+        };
+        if over {
+            self.state().remove(&respond.id);
+        }
+        Err(Failure::new(code, "the answer was not given to the agent"))
+    }
+
+    pub(crate) fn flush(&self, owner: &str) {
+        let reports = self.state().reports_for(owner);
+        for report in reports {
+            if !self.emit(owner, event::TOLD, &report) {
+                self.state().keep_report(report);
+            }
+        }
+    }
+
+    pub(crate) fn home(&self) -> &std::path::Path {
+        &self.0.home
+    }
+
+    fn pump(&self, received: &Receiver<Event>) {
+        for event in received {
+            match event {
+                Event::Card(card) => self.arrived(*card),
+                Event::Note(request) => self.reported(told(*request)),
+                Event::Closed(id) => self.closed(&id),
+            }
+        }
+    }
+
+    fn arrived(&self, card: Card) {
+        let asked = asked(card);
+        let owner = self.state().hold(asked.clone(), Instant::now());
+        if let Some(owner) = owner {
+            self.emit(&owner, event::ASKED, &asked);
+        }
+    }
+
+    fn reported(&self, told: Told) {
+        let owner = self.state().taker(&told.channel, &told.args);
+        match owner {
+            Some(owner) if self.emit(&owner, event::TOLD, &told) => {}
+            _ => self.state().keep_report(told),
+        }
+    }
+
+    fn closed(&self, id: &str) {
+        let owner = self.state().remove(id).and_then(|held| held.owner);
+        if let Some(owner) = owner {
+            self.emit(&owner, event::GONE, &Gone { id: id.to_owned() });
+        }
+    }
+
+    fn drop_unclaimed(&self, grace: Duration) {
+        let unclaimed = self.state().unclaimed(Instant::now(), grace);
+        for asked in unclaimed {
+            self.hand_back(&asked.id, &asked.digest);
+        }
+    }
+
+    fn hand_back(&self, id: &str, digest: &str) {
+        let _ = self.0.desk.decide(id, digest, Decision::HandBack);
+    }
+
+    fn emit<T: serde::Serialize>(&self, owner: &str, event: &str, body: &T) -> bool {
+        let body = serde_json::to_value(body).unwrap_or(Value::Null);
+        self.0.events.emit(owner, SERVICE, event, body)
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn asked(card: Card) -> Asked {
+    let Request { id, channel, args, body, cwd, env, .. } = card.request;
+    Asked {
+        id,
+        channel,
+        args,
+        body: String::from_utf8_lossy(&body).into_owned(),
+        cwd,
+        env,
+        arrived_ms: card.arrived_ms,
+        deadline_ms: card.deadline_ms,
+        digest: card.digest,
+    }
+}
+
+fn told(request: Request) -> Told {
+    let arrived_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as u64);
+    Told {
+        channel: request.channel,
+        args: request.args,
+        body: String::from_utf8_lossy(&request.body).into_owned(),
+        cwd: request.cwd,
+        env: request.env,
+        arrived_ms,
+    }
+}

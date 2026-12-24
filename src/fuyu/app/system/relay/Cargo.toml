@@ -1,0 +1,15 @@
+[package]
+name = "app-system-relay"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+app-system-base.workspace = true
+fuyu-relay.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-relay.workspace = true
+serde.workspace = true
+serde_json.workspace = true

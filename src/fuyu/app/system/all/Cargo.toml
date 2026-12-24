@@ -16,6 +16,7 @@ app-system-input.workspace = true
 app-system-integration.workspace = true
 app-system-machine.workspace = true
 app-system-net.workspace = true
+app-system-relay.workspace = true
 app-system-sound.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-capture.workspace = true
@@ -25,6 +26,7 @@ fuyu-system-input.workspace = true
 fuyu-system-integration.workspace = true
 fuyu-system-machine.workspace = true
 fuyu-system-net.workspace = true
+fuyu-system-relay.workspace = true
 fuyu-system-sound.workspace = true
 
 [dev-dependencies]

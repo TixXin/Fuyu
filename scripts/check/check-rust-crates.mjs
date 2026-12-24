@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { nextPackages, packageField, readManifest, readPackages } from "./cargo-manifest.mjs";
 import { APP_DIR, NEXT_DIR, RUST_WORKSPACES } from "./rust-roots.mjs";
 
-const SYSTEM_RANK = { base: 0, data: 1, net: 1, machine: 1, desktop: 2, input: 3, integration: 3, image: 3, sound: 3, capture: 4 };
+const SYSTEM_RANK = { base: 0, data: 1, net: 1, machine: 1, desktop: 2, input: 3, integration: 3, image: 3, sound: 3, capture: 4, relay: 1 };
 const GPUI_ALLOWED = ["app/kit", "app/render", "app/shell/ui", "app/shell/settings", "app/fuyu"];
 const UI_WITHOUT_LITERALS = ["app/render", "app/shell/ui", "app/shell/settings"];
 const PLUGIN_NAMES_ALLOWED = ["app/packaging/", "app/migrate/", "app/tests/"];
