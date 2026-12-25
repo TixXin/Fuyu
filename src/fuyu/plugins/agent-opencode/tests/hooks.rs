@@ -86,3 +86,12 @@ fn the_folders_come_from_the_settings_and_from_what_a_hook_reports() {
     assert!(world.text("D:/xdg/opencode/plugin/fuyu-relay.js").is_some(), "{:?}", world.texts());
     assert!(world.text("D:/mimo/plugin/fuyu-relay.js").is_some() && world.text(PLUGIN).is_none());
 }
+
+#[test]
+fn a_file_that_appeared_after_the_page_was_shown_is_not_overwritten() {
+    let mut world = World::new();
+    assert!(world.shows("还没接上"), "{:?}", world.texts());
+    world.fs.put(PLUGIN, "export default {};\n");
+    world.click("安装插件");
+    assert_eq!(world.text(PLUGIN).as_deref(), Some("export default {};\n"));
+}
