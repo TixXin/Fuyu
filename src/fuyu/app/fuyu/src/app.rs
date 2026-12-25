@@ -33,6 +33,7 @@ use futures::{
 use gpui::{App, AsyncApp, QuitMode, WindowHandle};
 
 use crate::{
+    autostart,
     card_keys::CardKeys,
     chime::Chime,
     dress::dress,
@@ -42,7 +43,7 @@ use crate::{
     old,
     pick::{self, Picking},
     pins,
-    places::Places,
+    places::{self, Places},
     plugins::Bridge,
     proxy::Password,
     revival::Mood,
@@ -480,6 +481,9 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
             island.remember_last_page(begins_at.map(Into::into));
         }));
     });
+    if let Some(item) = autostart::offered(places::BESIDE_THE_INSTALLED) {
+        settings.desk().login_ready(item);
+    }
     start_engine(&engine, setup, settings.desk());
     if let Some(notice) = greeting(mood, lang, app_system_base::clock::wall_ms() as f64) {
         drop(island.update(cx, |island, window, cx| island.notify_user(notice, window, cx)));

@@ -550,3 +550,43 @@ fn windows_real_registry_roundtrip_under_isolated_test_key() {
     win::WindowsRegistry::delete_tree(&root);
     result.unwrap();
 }
+
+#[test]
+fn only_a_program_the_user_opened_looks_after_the_login_item_and_never_one_being_developed() {
+    assert!(is_looked_after(Why::Asked, false) && is_looked_after(Why::Restarted, false));
+    for (why, developing) in [(Why::Autostart, false), (Why::Revived, false), (Why::Asked, true)] {
+        assert!(!is_looked_after(why, developing), "{why:?} {developing}");
+    }
+}
+
+#[test]
+fn the_switch_in_the_settings_tells_and_changes_what_the_system_has() {
+    let (ours, other) = (r"C:\Fuyu\fuyu.exe", r"D:\Other\fuyu.exe");
+    let store = FakeRegistry::default();
+    let auto = win_autostart(ours, RELEASE_NAME, store.clone(), &[ours, other], &[]);
+    let item: &dyn LoginItem = &auto;
+    assert_eq!(item.now(), Some(AtLogin::Off));
+    item.set(true).unwrap();
+    assert_eq!(item.now(), Some(AtLogin::On));
+    store.data.lock().unwrap().approved.insert(RELEASE_VALUE.to_owned(), vec![3]);
+    assert_eq!(item.now(), Some(AtLogin::Blocked));
+    item.set(true).unwrap();
+    assert_eq!(item.now(), Some(AtLogin::On));
+    store.set_run(RELEASE_VALUE, r#""D:\Other\fuyu.exe" --autostart"#);
+    assert_eq!(item.now(), Some(AtLogin::Elsewhere));
+    item.set(true).unwrap();
+    assert_eq!(item.now(), Some(AtLogin::On));
+    item.set(false).unwrap();
+    assert_eq!((item.now(), store.run_value(RELEASE_VALUE)), (Some(AtLogin::Off), None));
+    store.data.lock().unwrap().drop_writes = true;
+    assert!(item.set(true).is_err());
+    store.data.lock().unwrap().drop_writes = false;
+    item.set(true).unwrap();
+    store.data.lock().unwrap().drop_deletes = true;
+    assert!(item.set(false).is_err());
+}
+
+#[test]
+fn a_copy_beside_the_installed_one_offers_nothing() {
+    assert!(offered(true).is_none());
+}

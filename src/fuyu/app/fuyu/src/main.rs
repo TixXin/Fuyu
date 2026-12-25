@@ -1,7 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod app;
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 mod autostart;
 mod bundled;
 mod card_keys;
@@ -111,6 +111,9 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
         journal::last_words(&places.log(), &format!("no journal: {error}"));
     }
     log::info!("starting, {why:?}, safe {safe}");
+    if autostart::is_looked_after(why, places::BESIDE_THE_INSTALLED) {
+        autostart::mend_later();
+    }
     let mut mood = if safe { Mood::Safe } else { Mood::Usual };
     let mut wait = Duration::ZERO;
     if why == Why::Revived {

@@ -26,6 +26,7 @@ pub(crate) struct PlistEntry {
 }
 
 impl MacAutostart {
+    #[cfg_attr(windows, allow(dead_code))]
     pub(super) fn new(exe: PathBuf, identity: &str, dir: PathBuf, exists: PathCheck) -> Self {
         Self {
             exe,

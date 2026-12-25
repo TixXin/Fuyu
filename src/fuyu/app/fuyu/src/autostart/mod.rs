@@ -1,9 +1,15 @@
 use std::{
     io,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
-use crate::{places, start::AUTOSTART};
+use app_shell_settings::{AtLogin, LoginItem};
+
+use crate::{
+    places,
+    start::{AUTOSTART, Why},
+};
 
 mod plist;
 
@@ -52,6 +58,7 @@ pub struct Autostart {
 
 enum Backend {
     Windows(WinAutostart),
+    #[cfg_attr(windows, allow(dead_code))]
     LaunchAgent(MacAutostart),
 }
 
@@ -67,6 +74,58 @@ struct WinAutostart {
 pub(crate) struct RunCommand {
     pub exe: PathBuf,
     pub autostart: bool,
+}
+
+pub fn is_looked_after(why: Why, beside_the_installed: bool) -> bool {
+    matches!(why, Why::Asked | Why::Restarted) && !beside_the_installed
+}
+
+pub fn mend_later() {
+    let mend = || match Autostart::system().and_then(|autostart| autostart.repair()) {
+        Ok(true) => log::info!("opening at login points at this program again"),
+        Ok(false) => {}
+        Err(error) => log::warn!("opening at login could not be looked after: {error}"),
+    };
+    if let Err(error) = std::thread::Builder::new().name("login item".into()).spawn(mend) {
+        log::warn!("opening at login is not looked after: {error}");
+    }
+}
+
+pub fn offered(beside_the_installed: bool) -> Option<Arc<dyn LoginItem>> {
+    if beside_the_installed {
+        return None;
+    }
+    match Autostart::system() {
+        Ok(autostart) => Some(Arc::new(autostart)),
+        Err(error) => {
+            log::warn!("opening at login cannot be offered: {error}");
+            None
+        }
+    }
+}
+
+impl LoginItem for Autostart {
+    fn now(&self) -> Option<AtLogin> {
+        match self.standing() {
+            Ok(Standing::Off) => Some(AtLogin::Off),
+            Ok(Standing::On) => Some(AtLogin::On),
+            Ok(Standing::Blocked) => Some(AtLogin::Blocked),
+            Ok(Standing::Elsewhere(_)) => Some(AtLogin::Elsewhere),
+            Err(error) => {
+                log::warn!("whether Fuyu opens at login is not known: {error}");
+                None
+            }
+        }
+    }
+
+    fn set(&self, on: bool) -> Result<(), String> {
+        let standing = Self::set(self, on).map_err(|error| error.to_string())?;
+        let is_kept = if on { standing == Standing::On } else { !matches!(standing, Standing::On | Standing::Blocked) };
+        if !is_kept {
+            return Err(format!("the system did not keep it: {standing:?}"));
+        }
+        Ok(())
+    }
 }
 
 impl Autostart {
@@ -123,10 +182,12 @@ impl Autostart {
         }
     }
 
+    #[cfg_attr(windows, allow(dead_code))]
     pub(crate) fn launch_agent(exe: PathBuf, identity: &str, dir: PathBuf) -> Self {
         Self::launch_agent_with(exe, identity, dir, Box::new(Path::exists))
     }
 
+    #[cfg_attr(windows, allow(dead_code))]
     pub(crate) fn launch_agent_with(
         exe: PathBuf,
         identity: &str,
