@@ -26,9 +26,9 @@
 - [x] 停用插件时撤掉钩子
 - [x] 读不懂的文件不改
 - [x] 接管旧版浮屿的钩子，先另存原文件；移除时放回
-- [x] 设置里选的配置文件夹优先
-- [ ] `GROK_HOME` 指到别处时自动认：`fuyu relay` 不带回这个变量（`sdk/cli/src/relay.rs` 的 `KEPT`）
-- [ ] Windows 上命令能在 Grok 用的外壳里跑：`hook_line` 现在装了 Git Bash 时给 bash 写法，PowerShell 执行不了（主程序在改）
+- [x] 设置里选的配置文件夹优先，其次是钩子带回的 `GROK_HOME`
+- [ ] `fuyu relay` 带回 `GROK_HOME`：主程序已改（`e-next` 的 `e8e500d8f`），还没进主线
+- [ ] Windows 上命令能在 Grok 用的外壳里跑：插件直接用 `hook_line`，它按代理给写法的改动（`e-next` 的 `2d8812d59`）还没进主线
 - [ ] Grok 也会跑 `~/.claude/settings.json` 里的钩子：装了 Claude Code 插件时，Grok 的会话可能同时出现在 Claude Code 里
 - [ ] 旧版建的空 `rules` 文件夹移除后清掉
 - [ ] 自动连接、自动更新旧版连接
