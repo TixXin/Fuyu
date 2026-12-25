@@ -7,6 +7,7 @@ pub mod package;
 pub mod rollback;
 mod scrub;
 pub mod settings;
+pub mod shortcuts;
 pub mod source;
 #[cfg(test)]
 pub(crate) mod tests;

@@ -151,6 +151,38 @@ impl Legacy for Service {
     }
 }
 
+pub(crate) fn stored(install: &Install, wanted: &[String]) -> Settings {
+    let nothing = Settings { values: BTreeMap::new(), complete: true };
+    let home = install.home();
+    if home.is_none() && install.self_contained() {
+        return nothing;
+    }
+    let Some(base) = home.or_else(|| install.app_data.clone()) else { return nothing };
+    let mut complete = true;
+    let mut values = match source::read_old(&base, &install.stores(), OLD_ORIGIN, &install.version) {
+        Ok(Old::Found { keys, .. }) => keys,
+        Ok(Old::NeverRan) => BTreeMap::new(),
+        Err(Trouble::EmptyButSynced) if !install.web_data.as_deref().is_some_and(Path::exists) => {
+            BTreeMap::new()
+        }
+        Err(_) => {
+            complete = false;
+            BTreeMap::new()
+        }
+    };
+    match settings::read(&base) {
+        Ok(settings::State::Loaded(document)) => values.extend(document.keys()),
+        Ok(_) => {}
+        Err(_) => complete = false,
+    }
+    let values = values
+        .into_iter()
+        .filter(|(key, _)| kept_in_backup(key) && (wanted.is_empty() || wanted.contains(key)))
+        .filter_map(|(key, value)| scrub::setting(&key, value).map(|value| (key, value)))
+        .collect();
+    Settings { values, complete }
+}
+
 fn written(path: &Path) -> String {
     let text = path.to_string_lossy();
     if cfg!(windows) { text.replace('\\', "/") } else { text.into_owned() }
@@ -158,35 +190,7 @@ fn written(path: &Path) -> String {
 
 impl Desk {
     fn settings(&self, wanted: &[String]) -> Settings {
-        let nothing = Settings { values: BTreeMap::new(), complete: true };
-        let home = self.install.home();
-        if home.is_none() && self.install.self_contained() {
-            return nothing;
-        }
-        let Some(base) = home.or_else(|| self.install.app_data.clone()) else { return nothing };
-        let mut complete = true;
-        let mut values = match source::read_old(&base, &self.install.stores(), OLD_ORIGIN, &self.install.version) {
-            Ok(Old::Found { keys, .. }) => keys,
-            Ok(Old::NeverRan) => BTreeMap::new(),
-            Err(Trouble::EmptyButSynced) if !self.install.web_data.as_deref().is_some_and(Path::exists) => {
-                BTreeMap::new()
-            }
-            Err(_) => {
-                complete = false;
-                BTreeMap::new()
-            }
-        };
-        match settings::read(&base) {
-            Ok(settings::State::Loaded(document)) => values.extend(document.keys()),
-            Ok(_) => {}
-            Err(_) => complete = false,
-        }
-        let values = values
-            .into_iter()
-            .filter(|(key, _)| kept_in_backup(key) && (wanted.is_empty() || wanted.contains(key)))
-            .filter_map(|(key, value)| scrub::setting(&key, value).map(|value| (key, value)))
-            .collect();
-        Settings { values, complete }
+        stored(&self.install, wanted)
     }
 
     fn carry(&self, plugin: &str, values: BTreeMap<String, Value>) -> Result<Vec<String>, Failure> {

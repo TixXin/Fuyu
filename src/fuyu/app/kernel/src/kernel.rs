@@ -27,7 +27,7 @@ use crate::{
     hub::{Hub, Key},
     hunt::{Hunt, Hunting},
     install::{Patience, Snapshot},
-    keys::{Keys, Listed, same_key},
+    keys::{Brought, Keys, Listed, same_key},
     ledger::{Ledger, Undo},
     limits::Limits,
     lock,
@@ -607,6 +607,17 @@ impl Kernel {
         set.map_err(|error| error.to_string())?;
         self.0.commands_changed();
         Ok(())
+    }
+
+    pub fn keys_brought(&self) -> bool {
+        lock(&self.0.book).keys.brought()
+    }
+
+    pub fn bring_keys(&self, old: &[Brought]) -> Result<usize, String> {
+        let moved = lock(&self.0.book).keys.bring(old);
+        let moved = moved.map_err(|error| error.to_string())?;
+        self.0.commands_changed();
+        Ok(moved)
     }
 
     pub fn prefer_key(&self, plugin: &str, command: &str) -> Result<(), String> {

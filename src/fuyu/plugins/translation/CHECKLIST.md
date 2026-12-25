@@ -26,6 +26,8 @@
 - [ ] 独立翻译窗口、`translationTarget`、窗口里的剪贴板预览和 Tab 粘贴（主程序与 SDK 还没有独立窗口、动态切换打开目标和空框 Tab 粘贴）
 - [x] 岛内小组件、岛顶栏按钮、托盘「翻译」（`widget::*`、`page::header_button_opens_the_page_and_marks_when_open`、`page::open_command_is_listed_in_the_tray`；注：旧版首页布局里的 `"translate"` 小组件映射归 `app/migrate/src/widgets.rs`）
 - [x] 旧设置搬过来：`fuyu-translation-settings` 的方向和三个开关（`pasteClipboardOnOpen`、`autoTranslate`、`keepOpenWithContent`）经 `legacy/v1` 搬入且不盖新版选择（假实现有测试 `old::*`；`shortcut`、`selectionShortcut`、`fuyu-settings.translationEnabled`、`fuyu-settings.translationTarget` 归主程序/未做独立窗口，未搬）
+- [x] 旧版改过的快捷键（打开、划词、框选）由主程序搬过来，默认键不搬（`app/migrate/src/shortcuts/tests.rs`）
+- 旧版的翻译开关 `translationEnabled` 和打开目标 `translationTarget` 在新版没有对应设置
 - [ ] 旧设置搬迁在真主程序和真旧数据上跑过（没核实：只用假的 `legacy/v1` 跑过）
 
 ## 选中文字

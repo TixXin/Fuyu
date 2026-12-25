@@ -4,7 +4,7 @@ use std::{
 };
 
 use app_kernel::Kernel;
-use app_migrate::{legacy, old::Install, settings};
+use app_migrate::{legacy, old::Install, settings, shortcuts};
 use app_system_machine::secrets::{RELEASE_SPACE, Secrets};
 
 const OLD: &str = "FUYU_NEXT_OLD";
@@ -51,7 +51,21 @@ pub fn board() -> Option<String> {
 pub fn serve(kernel: &Kernel, secrets: Option<&Secrets>) -> Result<(), String> {
     let program = std::env::current_exe().ok();
     let keys = secrets.filter(|_| RELEASED).map(|new| legacy::Keys::system(new.clone(), RELEASE_SPACE));
-    legacy::provide(kernel, install(RELEASED, |name| std::env::var_os(name), program.as_deref().and_then(Path::parent)), keys)
+    let install = install(RELEASED, |name| std::env::var_os(name), program.as_deref().and_then(Path::parent));
+    bring_shortcuts(kernel, install.clone());
+    legacy::provide(kernel, install, keys)
+}
+
+fn bring_shortcuts(kernel: &Kernel, install: Install) {
+    let kernel = kernel.downgrade();
+    std::thread::spawn(move || {
+        let Some(kernel) = kernel.upgrade() else { return };
+        match shortcuts::bring(&kernel, &install) {
+            Ok(0) => {}
+            Ok(moved) => log::info!("{moved} shortcuts came over from the old version"),
+            Err(error) => log::warn!("{error}"),
+        }
+    });
 }
 
 #[cfg(test)]

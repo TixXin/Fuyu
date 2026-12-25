@@ -288,6 +288,7 @@ dependencies = [
  "fuyu-system-base",
  "fuyu-system-legacy",
  "fuyu-system-machine",
+ "log",
  "minisign-verify",
  "rusqlite",
  "ruzstd",

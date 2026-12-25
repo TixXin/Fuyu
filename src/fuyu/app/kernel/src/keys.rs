@@ -19,12 +19,21 @@ pub struct Listed {
     pub holds_key: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Brought {
+    pub plugin: &'static str,
+    pub command: &'static str,
+    pub key: String,
+}
+
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 struct Set {
     #[serde(default)]
     keys: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default)]
     chosen: BTreeMap<String, (String, String)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    brought: Option<bool>,
     #[serde(flatten)]
     extra: Map<String, Value>,
 }
@@ -103,6 +112,28 @@ impl Keys {
             }
             set.keys.retain(|_, of| !of.is_empty());
         })
+    }
+
+    pub fn brought(&self) -> bool {
+        self.set.brought == Some(true)
+    }
+
+    pub fn bring(&mut self, old: &[Brought]) -> io::Result<usize> {
+        if self.brought() {
+            return Ok(0);
+        }
+        let mut moved = 0;
+        self.change(|set| {
+            for key in old {
+                let of = set.keys.entry(key.plugin.to_owned()).or_default();
+                if !of.contains_key(key.command) {
+                    of.insert(key.command.to_owned(), key.key.clone());
+                    moved += 1;
+                }
+            }
+            set.brought = Some(true);
+        })?;
+        Ok(moved)
     }
 
     pub fn forget(&mut self, plugin: &str) -> io::Result<()> {
