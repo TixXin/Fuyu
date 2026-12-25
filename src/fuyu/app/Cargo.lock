@@ -455,6 +455,7 @@ dependencies = [
  "fuyu-system-data",
  "hanconv",
  "jiff",
+ "libc",
  "objc2-foundation 0.3.2",
  "pinyin_pro",
  "rusqlite",

@@ -35,4 +35,5 @@ windows = { workspace = true, features = [
 windows-core.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-foundation = { workspace = true, features = ["NSError", "NSFileManager", "NSURL"] }
+libc.workspace = true
+objc2-foundation = { workspace = true, features = ["NSError", "NSFileManager", "NSString", "NSURL"] }
