@@ -364,7 +364,7 @@ impl Front {
                 let next = self.tastes.mac();
                 let before = self.mac.replace(next);
                 apply_mac(self.island, next, cx);
-                if next.hover_haptic && (!before.hover_haptic || before.hover_haptic_strength != next.hover_haptic_strength) {
+                if self.settings.is_open() && next.hover_haptic && (!before.hover_haptic || before.hover_haptic_strength != next.hover_haptic_strength) {
                     cx.update(|_| tap_trackpad(next.hover_haptic_strength));
                 }
             }
