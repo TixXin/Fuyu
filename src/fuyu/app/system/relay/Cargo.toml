@@ -8,7 +8,6 @@ publish = false
 
 [dependencies]
 app-system-base.workspace = true
-fuyu-api.workspace = true
 fuyu-relay.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-relay.workspace = true

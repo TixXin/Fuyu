@@ -16,9 +16,8 @@ use std::{
 };
 
 use app_system_base::events::Events;
-use fuyu_api::MESSAGE_LIMIT;
 use fuyu_relay::{Card, Decision, Desk, Endpoint, Event, Refusal, Request, drain};
-use fuyu_system_base::{Caller, Failure};
+use fuyu_system_base::{MESSAGE_LIMIT, Caller, Failure};
 use fuyu_system_relay::{Ancestor, Asked, Gone, Listen, Reply, Respond, SERVICE, Told, Vouch, code, event};
 use serde_json::Value;
 

@@ -582,7 +582,6 @@ name = "app-system-relay"
 version = "0.1.0"
 dependencies = [
  "app-system-base",
- "fuyu-api",
  "fuyu-relay",
  "fuyu-system-base",
  "fuyu-system-relay",

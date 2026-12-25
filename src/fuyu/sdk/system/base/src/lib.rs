@@ -7,5 +7,5 @@ pub mod timer;
 pub use content::{Bytes, Content};
 pub use error::{Code, Error, Result};
 pub use fuyu_api::{
-    BoxFuture, Caller, Click, Contract, Failure, Out, Parts, Signal, SignalKind, Wire, decode,
+    BoxFuture, Caller, Click, Contract, Failure, MESSAGE_LIMIT, Out, Parts, Signal, SignalKind, Wire, decode,
 };
