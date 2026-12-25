@@ -197,6 +197,7 @@ pub(crate) struct FocusContext {
     pub(crate) is_key: bool,
     pub(crate) app_active: bool,
     pub(crate) other_fuyu_key: bool,
+    pub(crate) own_window_waits: bool,
     pub(crate) still_holds_asked: bool,
     pub(crate) why: Reason,
     pub(crate) front_pid: Option<isize>,
@@ -209,6 +210,7 @@ pub(crate) struct FocusContext {
 pub(crate) enum FocusReturn {
     Keep,
     ResignOnly,
+    OwnWindow,
     Activate { pid: i32, resign: bool },
     DeactivateSelf { resign: bool },
 }
@@ -225,6 +227,9 @@ pub(crate) fn plan_focus_return(context: FocusContext) -> FocusReturn {
     }
     if context.front_pid.is_some() && context.front_pid != context.target_pid {
         return if context.is_key { FocusReturn::ResignOnly } else { FocusReturn::Keep };
+    }
+    if context.own_window_waits && context.app_active {
+        return FocusReturn::OwnWindow;
     }
     let pid = context.target_pid.and_then(|pid| i32::try_from(pid).ok()).filter(|&pid| pid > 0);
     if let Some(pid) = pid

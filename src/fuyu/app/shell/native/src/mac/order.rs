@@ -1,9 +1,15 @@
-use objc2::{MainThreadMarker, msg_send, runtime::AnyObject, sel};
+use block2::RcBlock;
+use objc2::{
+    MainThreadMarker, msg_send,
+    rc::{Retained, Weak},
+    runtime::AnyObject,
+    sel,
+};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationOptions, NSFloatingWindowLevel, NSMainMenuWindowLevel, NSPanel, NSRunningApplication, NSView, NSWindow,
     NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowStyleMask,
 };
-use objc2_foundation::{NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSOperationQueue, NSPoint, NSRect, NSSize};
 
 use super::space;
 use crate::{
@@ -86,18 +92,37 @@ pub(super) fn external_front() -> Option<isize> {
     (u32::try_from(pid).ok() != Some(std::process::id())).then_some(pid as isize)
 }
 
-pub(super) fn give_back(
-    window: &NSWindow,
-    marker: MainThreadMarker,
-    still_holds_asked: bool,
-    why: Reason,
-    previous: Option<isize>,
-) {
+pub(super) struct Previous {
+    pub(super) process: Option<isize>,
+    pub(super) window: Option<Weak<NSWindow>>,
+}
+
+pub(super) fn own_key_window(window: &NSWindow, marker: MainThreadMarker) -> Option<Weak<NSWindow>> {
+    let app = NSApplication::sharedApplication(marker);
+    let key = app.keyWindow().filter(|key| app.isActive() && !std::ptr::eq(&**key, window))?;
+    Some(Weak::from_retained(&key))
+}
+
+fn may_type_again(window: &NSWindow) -> bool {
+    window.isVisible() && window.canBecomeKeyWindow()
+}
+
+fn type_again_in(window: Retained<NSWindow>) {
+    let block = RcBlock::new(move || {
+        if may_type_again(&window) {
+            window.makeKeyWindow();
+        }
+    });
+    unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&block) };
+}
+
+pub(super) fn give_back(window: &NSWindow, marker: MainThreadMarker, still_holds_asked: bool, why: Reason, previous: Previous) {
     let app = NSApplication::sharedApplication(marker);
     let is_key = window.isKeyWindow();
     let other_fuyu_key = app.keyWindow().is_some_and(|key| !std::ptr::eq(&*key, window));
     let front_pid = external_front();
-    let target_pid = previous.or(front_pid);
+    let target_pid = previous.process.or(front_pid);
+    let own_window = previous.window.and_then(|own| own.load()).filter(|own| may_type_again(own));
     let target = target_pid
         .and_then(|pid| i32::try_from(pid).ok())
         .and_then(NSRunningApplication::runningApplicationWithProcessIdentifier);
@@ -106,6 +131,7 @@ pub(super) fn give_back(
         is_key,
         app_active: app.isActive(),
         other_fuyu_key,
+        own_window_waits: own_window.is_some(),
         still_holds_asked,
         why,
         front_pid,
@@ -116,6 +142,11 @@ pub(super) fn give_back(
     match plan {
         FocusReturn::Keep => {}
         FocusReturn::ResignOnly => window.resignKeyWindow(),
+        FocusReturn::OwnWindow => {
+            if let Some(own) = own_window {
+                type_again_in(own);
+            }
+        }
         FocusReturn::DeactivateSelf { resign } => {
             if resign {
                 window.resignKeyWindow();

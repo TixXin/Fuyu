@@ -193,6 +193,7 @@ fn holding_the_keyboard_of(pid: isize) -> FocusContext {
         is_key: true,
         app_active: false,
         other_fuyu_key: false,
+        own_window_waits: false,
         still_holds_asked: false,
         why: Reason::Asked,
         front_pid: Some(pid),
@@ -216,6 +217,16 @@ fn giving_back_keyboard_goes_to_the_program_it_came_from() {
     assert_eq!(plan_focus_return(FocusContext { target_visible: false, ..base }), FocusReturn::ResignOnly);
     let settings = FocusContext { is_key: false, app_active: true, other_fuyu_key: true, front_pid: None, ..base };
     assert_eq!(plan_focus_return(settings), FocusReturn::Keep);
+}
+
+#[test]
+fn giving_back_keyboard_goes_to_the_fuyu_window_that_had_it() {
+    let over_settings = FocusContext { app_active: true, own_window_waits: true, front_pid: None, target_pid: None, target_alive: false, ..holding_the_keyboard_of(420) };
+    assert_eq!(plan_focus_return(over_settings), FocusReturn::OwnWindow);
+    assert_eq!(plan_focus_return(FocusContext { own_window_waits: false, ..over_settings }), FocusReturn::DeactivateSelf { resign: true });
+    assert_eq!(plan_focus_return(FocusContext { why: Reason::Hover, still_holds_asked: true, ..over_settings }), FocusReturn::Keep);
+    let went_away = FocusContext { app_active: false, front_pid: Some(77), target_pid: Some(77), target_alive: true, ..over_settings };
+    assert_eq!(plan_focus_return(went_away), FocusReturn::Activate { pid: 77, resign: true });
 }
 
 #[test]
