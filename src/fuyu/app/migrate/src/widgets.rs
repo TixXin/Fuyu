@@ -6,6 +6,7 @@ pub fn owner(old: &str) -> Option<(&'static str, &'static str)> {
         "lyrics" => Some(("@fuyu/lyrics", "lines")),
         "music" => Some(("@fuyu/music", "now")),
         "shelf" => Some(("@fuyu/file-shelf", "shelf")),
+        "translate" => Some(("@fuyu/translation", "translate")),
         "unread" => Some(("@fuyu/messages", "unread")),
         "levels" => Some(("@fuyu/system-indicators", "levels")),
         _ => None,
