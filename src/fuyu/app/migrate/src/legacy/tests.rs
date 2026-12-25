@@ -8,7 +8,7 @@ use app_kernel::{Hears, Kernel, Launch, Launching, Limits, Options, Runner};
 use app_system_base::{Error, Result};
 use app_system_machine::secrets::{MemoryVault, Secrets, Vault};
 use fuyu_system_base::Caller;
-use fuyu_system_legacy::{LegacyV1, Wanted};
+use fuyu_system_legacy::{LegacyV1, Wanted, secret_name};
 use tempfile::TempDir;
 
 use super::{Keys, provide};
@@ -777,4 +777,37 @@ async fn the_usage_keys_come_over_from_both_old_services() {
     let noted: Vec<String> = kernel.trail().of(USAGE).into_iter().map(|trace| trace.what).collect();
     assert_eq!(noted.len(), 4);
     assert!(noted.iter().all(|what| !what.contains("FAKE") && !what.contains("example")), "{noted:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_mail_passwords_come_over_under_names_that_do_not_show_the_address() {
+    const MAIL: &str = "@fuyu/mail";
+    let several = r#"{"accounts":[{"email":" One@Example.com ","enabled":true},{"email":"gone@example.com"}]}"#;
+    for (lists, single) in [(true, false), (false, false), (false, true)] {
+        let computer = Computer::new();
+        let stored = if single { r#"{"email":"one@example.com","enabled":true}"# } else { several };
+        computer.settings("me/.fuyu", &[("fuyu-qq-mail-settings", stored)]);
+        let old = Arc::new(MemoryVault::new(2560, lists));
+        let service = format!("{SPACE}qq-mail");
+        old.write(&service, "one@example.com", "FAKE-SECRET-ONE").unwrap();
+        old.write(&service, "listed@example.com", "FAKE-SECRET-LISTED").unwrap();
+        let (keys, new) = keys(&computer, Arc::clone(&old));
+        let kernel = computer.kernel();
+        provide(&kernel, computer.install(), Some(keys)).unwrap();
+        let legacy = kernel.service::<LegacyV1>();
+
+        let mut expected = vec![secret_name("one@example.com")];
+        if lists {
+            expected.push(secret_name("listed@example.com"));
+        }
+        let moved: BTreeSet<String> = legacy.adopt_secrets(caller(MAIL), ()).await.unwrap().into_iter().collect();
+        assert_eq!(moved, expected.iter().cloned().collect());
+        assert_eq!(new.get(MAIL, None, &expected[0]).unwrap(), "FAKE-SECRET-ONE");
+        new.remove(MAIL, &expected[0]).unwrap();
+        assert!(legacy.adopt_secrets(caller(MAIL), ()).await.unwrap().is_empty());
+        assert!(new.get(MAIL, None, &expected[0]).is_err());
+        assert_eq!(old.entries().len(), 2);
+        let noted = kernel.trail().of(MAIL);
+        assert!(!noted.is_empty() && noted.iter().all(|trace| !trace.what.contains('@') && !trace.what.contains("FAKE")));
+    }
 }

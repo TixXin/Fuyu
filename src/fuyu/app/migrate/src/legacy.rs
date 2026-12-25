@@ -8,7 +8,7 @@ use app_kernel::{Did, Kernel, KernelRef, Trail};
 use app_system_base::{Code, Error};
 use app_system_machine::secrets::{Secrets, Vault, read_whole};
 use fuyu_system_base::{BoxFuture, Caller, Failure};
-use fuyu_system_legacy::{Home, Legacy, LegacyV1, Settings, Wanted};
+use fuyu_system_legacy::{Home, Legacy, LegacyV1, Settings, Wanted, secret_name};
 use fuyu_system_machine::secrets::name_fits;
 use serde::Deserialize;
 use serde_json::Value;
@@ -47,6 +47,7 @@ enum Source {
     Listed(&'static str),
     Fixed(&'static [Named<'static>]),
     Indexed(&'static str),
+    Mailboxes(&'static str),
 }
 
 struct Adoptable {
@@ -73,13 +74,14 @@ const PLAN_SECRETS: [Named<'static>; 2] = [Named::same("glm"), Named::same("kimi
 
 const RELAY_SECRETS: [Named<'static>; 3] = [Named::same("openrouter"), Named::same("newapi"), Named::same("sub2api")];
 
-const ADOPTABLE: [Adoptable; 6] = [
+const ADOPTABLE: [Adoptable; 7] = [
     Adoptable { plugin: "@fuyu/actions", service: "plugin.actions", source: Source::Indexed("actions") },
     Adoptable { plugin: "@fuyu/calendar", service: "calendar", source: Source::Listed("calendar-sources.json") },
     Adoptable { plugin: "@fuyu/ai-services", service: "translation", source: Source::Fixed(&AI_SECRETS) },
     Adoptable { plugin: "@fuyu/lyrics", service: "apple-music", source: Source::Fixed(&LYRICS_SECRETS) },
     Adoptable { plugin: "@fuyu/agent-usage", service: "plan-usage", source: Source::Fixed(&PLAN_SECRETS) },
     Adoptable { plugin: "@fuyu/agent-usage", service: "relay-balance", source: Source::Fixed(&RELAY_SECRETS) },
+    Adoptable { plugin: "@fuyu/mail", service: "qq-mail", source: Source::Mailboxes("fuyu-qq-mail-settings") },
 ];
 
 pub struct Keys {
@@ -274,6 +276,14 @@ impl Desk {
                 names.extend(held.into_iter().flatten().filter(|name| name_fits(name) && !name.contains(':')));
                 Ok(names.into_iter().collect())
             }
+            (Source::Mailboxes(key), _) => {
+                let mut names = self.settings(&[(*key).to_owned()]).values.get(*key).map(|text| mailboxes(text)).unwrap_or_default();
+                if let Some(keys) = &self.keys {
+                    names.extend(keys.old.accounts(&format!("{}{}", keys.space, wanted.service))?.into_iter().flatten());
+                }
+                names.retain(|name| name.contains('@') && !name.contains(':'));
+                Ok(names.into_iter().collect())
+            }
             _ => Ok(Vec::new()),
         }
     }
@@ -285,7 +295,8 @@ impl Desk {
         }
         let mut sets = Vec::new();
         for wanted in ADOPTABLE.iter().filter(|wanted| wanted.plugin == plugin) {
-            sets.push((wanted, self.names(wanted, home.as_deref())?));
+            let names = self.names(wanted, home.as_deref())?;
+            sets.push((wanted, names.into_iter().map(|name| (secret_name(&name), name)).collect::<Vec<_>>()));
         }
         let mut entries: Vec<(&str, Named<'_>)> = Vec::new();
         for (wanted, names) in &sets {
@@ -293,7 +304,7 @@ impl Desk {
                 Source::Fixed(fixed) if self.may_hold_secrets(home.as_deref()) => {
                     entries.extend(fixed.iter().map(|entry| (wanted.service, *entry)));
                 }
-                _ => entries.extend(names.iter().map(|name| (wanted.service, Named::same(name)))),
+                _ => entries.extend(names.iter().map(|(to, from)| (wanted.service, Named::rename(from, to)))),
             }
         }
         if entries.is_empty() {
@@ -308,7 +319,7 @@ impl Desk {
             match move_one(keys, plugin, service, entry) {
                 Ok(done) => {
                     for (from, to) in done {
-                        self.trail.note(plugin, Did::OtherSecret, &format!("{old}/{from}"));
+                        self.trail.note(plugin, Did::OtherSecret, &format!("{old}/{}", secret_name(from)));
                         moved.push(to.to_owned());
                     }
                 }
@@ -338,7 +349,8 @@ fn read_old<'a>(keys: &Keys, old: &str, name: &'a str) -> Result<Option<(&'a str
 }
 
 fn move_one<'a>(keys: &Keys, plugin: &str, service: &str, entry: Named<'a>) -> Result<Vec<(&'a str, &'a str)>, Error> {
-    if keys.new.was_carried(plugin, service, entry.from)? {
+    let mark = secret_name(entry.from);
+    if keys.new.was_carried(plugin, service, &mark)? {
         return Ok(Vec::new());
     }
     let done = copy_one(keys, plugin, &format!("{}{service}", keys.space), entry)?;
@@ -347,7 +359,7 @@ fn move_one<'a>(keys: &Keys, plugin: &str, service: &str, entry: Named<'a>) -> R
         None => false,
     };
     if companion || exists_in_new(keys, plugin, entry.to)? {
-        keys.new.mark_carried(plugin, service, entry.from)?;
+        keys.new.mark_carried(plugin, service, &mark)?;
     }
     Ok(done)
 }
@@ -376,6 +388,16 @@ fn copy_one<'a>(keys: &Keys, plugin: &str, old: &str, entry: Named<'a>) -> Resul
         done.push((comp_from, comp_to));
     }
     Ok(done)
+}
+
+fn mailboxes(text: &str) -> BTreeSet<String> {
+    let Ok(old) = serde_json::from_str::<Value>(text) else { return BTreeSet::new() };
+    let several = old.get("accounts").and_then(Value::as_array).into_iter().flatten();
+    several
+        .chain([&old])
+        .filter_map(|one| one.get("email").and_then(Value::as_str))
+        .map(|email| email.trim().to_ascii_lowercase())
+        .collect()
 }
 
 fn listed(file: &Path) -> Result<Vec<String>, Failure> {
