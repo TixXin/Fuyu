@@ -22,7 +22,7 @@ mod url;
 mod state;
 mod zip;
 
-
+use fuyu_contracts_island::Handed;
 use fuyu_contracts_search::source::{Asked, Run};
 use fuyu_plugin::api::{Point, Surface};
 use fuyu_plugin::view::Row;
@@ -78,6 +78,7 @@ pub enum Act {
     Save,
     Preview,
     Accept,
+    OpenWaiting,
     Dropped,
     Export(String),
     CopyLink(String),
@@ -137,6 +138,7 @@ pub struct Actions {
     library: Library,
     #[serde(skip_serializing_if = "Screen::too_big_to_keep")]
     screen: Screen,
+    waiting: Vec<String>,
     old_done: bool,
     keys_owed: bool,
     key_tries: u8,
@@ -214,8 +216,14 @@ impl Plugin for Actions {
     }
 
     fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
-        if command == "new" {
-            self.apply(Act::New, cx);
+        match command {
+            "new" => self.apply(Act::New, cx),
+            "import" => match cx.value::<Handed>() {
+                Some(handed) => self.handed(handed, cx),
+                None if !self.is_busy() => self.apply(Act::Import, cx),
+                None => {}
+            },
+            _ => {}
         }
     }
 }

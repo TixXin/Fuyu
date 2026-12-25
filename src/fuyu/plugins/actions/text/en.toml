@@ -228,6 +228,10 @@ replaces = "Replaces {title}, which has the same id"
 accept = "Import"
 bad_link = "The link cannot be read"
 wrong_file = "Only .fuyuaction and .fuyu-action.json files"
+waiting = "An action is waiting to be imported"
+waiting_edit = "An action is waiting to be imported. Save or close the draft first"
+review = "Review import"
+full = "Too many actions are waiting to be imported, so the latest was left out"
 
 [export]
 saved = "Exported to {path}"

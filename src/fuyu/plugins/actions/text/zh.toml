@@ -228,6 +228,10 @@ replaces = "会替换掉同名的「{title}」"
 accept = "导入"
 bad_link = "链接读不出来"
 wrong_file = "只认 .fuyuaction 和 .fuyu-action.json 文件"
+waiting = "有一个动作等着导入"
+waiting_edit = "有一个动作等着导入，存好或关掉草稿后再看"
+review = "查看导入"
+full = "等着导入的太多了，后来的没有收下"
 
 [export]
 saved = "已导出到 {path}"

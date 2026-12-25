@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use fuyu_contracts_island::Settings as IslandSettings;
+use fuyu_contracts_island::{Handed, Settings as IslandSettings};
 use fuyu_contracts_planner::todos::Add;
 use fuyu_contracts_search::source::Asked;
 use fuyu_plugin::api::Caller;
@@ -25,6 +25,7 @@ use crate::{Act, Actions, Field, MOST_PINNED};
 use crate::services::{ClipboardV1, Fs, FsV1, IslandV1, PasteV1, SecretsV1, TodosV1};
 
 const DROPPED: [&str; 2] = [".fuyuaction", ".fuyu-action.json"];
+const MOST_WAITING: usize = 8;
 
 fn told<T>(cx: &mut Cx<Act>, work: impl Future<Output = Result<T, String>> + Movable + 'static, done: String)
 where
@@ -152,16 +153,58 @@ impl Actions {
 
     fn preview(&mut self, text: String, cx: &mut Cx<Act>) {
         let trimmed = js_trim(&text);
-        let decoded = if trimmed.starts_with("fuyu://") { share::from_link(trimmed) } else { Some(text.clone()) };
-        let mut arriving = Arriving { text, ..Arriving::default() };
-        match decoded.ok_or(Refused::NotJson(cx.t("import.bad_link").to_owned())).and_then(|text| read_action(&text).map(|doc| (text, doc))) {
+        let is_link = trimmed.get(..7).is_some_and(|head| head.eq_ignore_ascii_case("fuyu://"));
+        let mut arriving = Arriving { text: text.clone(), ..Arriving::default() };
+        let parsed = if is_link {
+            match share::from_link(trimmed) {
+                Some(decoded) => read_action(&decoded).map(|doc| (decoded, doc)).map_err(|why| self.refused(why, cx)),
+                None => Err(vec![cx.t("import.bad_link").to_owned()]),
+            }
+        } else {
+            read_action(&text).map(|doc| (text, doc)).map_err(|why| self.refused(why, cx))
+        };
+        match parsed {
             Ok((text, doc)) => {
                 arriving.action = doc.get("id").and_then(Value::as_str).map(str::to_owned);
                 arriving.text = text;
             }
-            Err(why) => arriving.problems = self.refused(why, cx),
+            Err(problems) => arriving.problems = problems,
         }
         self.screen = Screen::Import(arriving);
+    }
+
+    pub(crate) fn handed(&mut self, handed: Handed, cx: &mut Cx<Act>) {
+        let text = match handed {
+            Handed::Link { link } => link,
+            Handed::File { text, .. } => text,
+        };
+        if !self.is_busy() {
+            self.preview(text, cx);
+        } else if self.waiting.len() < MOST_WAITING {
+            self.waiting.push(text);
+        } else {
+            self.live.note = Some(cx.t("import.full").to_owned());
+        }
+    }
+
+    pub(crate) fn is_busy(&self) -> bool {
+        matches!(self.screen, Screen::Edit(_) | Screen::Ask(_)) || self.undecided().is_some()
+    }
+
+    fn undecided(&self) -> Option<String> {
+        match &self.screen {
+            Screen::Import(arriving) if arriving.problems.is_empty() && !js_trim(&arriving.text).is_empty() => Some(arriving.text.clone()),
+            _ => None,
+        }
+    }
+
+    fn open_waiting(&mut self, cx: &mut Cx<Act>) {
+        if matches!(self.screen, Screen::Edit(_)) || self.waiting.is_empty() {
+            return;
+        }
+        let text = self.waiting.remove(0);
+        self.waiting.extend(self.undecided());
+        self.preview(text, cx);
     }
 
     fn accept(&mut self, cx: &mut Cx<Act>) {
@@ -362,6 +405,7 @@ impl Actions {
                 }
             }
             Act::Accept => self.accept(cx),
+            Act::OpenWaiting => self.open_waiting(cx),
             Act::Dropped => {
                 let paths = cx.value::<Vec<String>>().unwrap_or_default();
                 let Some(path) = paths.into_iter().find(|path| DROPPED.iter().any(|suffix| path.to_lowercase().ends_with(suffix))) else {

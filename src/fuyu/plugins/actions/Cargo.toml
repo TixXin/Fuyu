@@ -65,4 +65,5 @@ points = [
 ]
 commands = [
   { id = "new", title = { zh = "新建动作", en = "New action" }, opens_island = true, view = "main" },
+  { id = "import", title = { zh = "导入动作", en = "Import action" }, opens_island = true, view = "main", opens_links = ["action/import"], opens_files = [".fuyuaction", ".fuyu-action.json"] },
 ]

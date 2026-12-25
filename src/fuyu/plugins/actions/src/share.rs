@@ -39,10 +39,16 @@ pub fn link(doc: &str) -> Option<String> {
 }
 
 pub fn from_link(link: &str) -> Option<String> {
-    let query = js_trim(link).strip_prefix("fuyu://action/import?")?;
+    let trimmed = js_trim(link);
+    let rest = trimmed.get(..7).filter(|head| head.eq_ignore_ascii_case("fuyu://")).map(|_| &trimmed[7..])?;
+    let rest = rest.split_once('#').map_or(rest, |(before, _)| before);
+    let (path, query) = rest.split_once('?')?;
+    if !path.trim_end_matches('/').eq_ignore_ascii_case("action/import") {
+        return None;
+    }
     let mut found = query.split('&').filter_map(|pair| pair.strip_prefix("d="));
     let data = found.next()?;
-    if found.next().is_some() || data.len() > MOST_BYTES * 2 {
+    if data.is_empty() || found.next().is_some() || data.len() > MOST_BYTES * 2 {
         return None;
     }
     let bytes = URL_SAFE_NO_PAD.decode(data.trim_end_matches('=')).ok()?;

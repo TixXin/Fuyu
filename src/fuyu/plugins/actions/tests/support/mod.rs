@@ -101,6 +101,10 @@ impl Desk {
         Self::with(Services::default(), None)
     }
 
+    pub fn spoken(locale: &str) -> Self {
+        Self::built(Services::default(), None, locale, None)
+    }
+
     pub fn with(services: Services, state: Option<Value>) -> Self {
         Self::built(services, state, "zh-CN", None)
     }

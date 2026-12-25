@@ -124,6 +124,15 @@ fn card_view(env: &Env, card: &Card) -> Node {
 
 fn top(actions: &Actions, env: &Env) -> Vec<Node> {
     let mut nodes = Vec::new();
+    if !actions.waiting.is_empty() {
+        let is_editing = matches!(actions.screen, Screen::Edit(_));
+        let told = env.t(if is_editing { "import.waiting_edit" } else { "import.waiting" });
+        let mut row = vec![text(told).tone(Tone::Info).into()];
+        if !is_editing {
+            row.push(button(env.t("import.review")).on(Act::OpenWaiting).into());
+        }
+        nodes.push(line(row));
+    }
     if let Some(note) = &actions.live.note {
         nodes.push(line(vec![text(note.as_str()).tone(Tone::Warn).into(), Button::icon_only("x", env.t("result.close")).ghost().on(Act::Dismiss).into()]));
     }
