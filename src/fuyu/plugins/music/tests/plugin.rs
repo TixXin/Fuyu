@@ -507,6 +507,7 @@ fn a_mac_player_in_front_is_known_by_its_app() {
         ("com.netease.163music", "NeteaseMusic.app"),
         ("com.google.Chrome", "Google Chrome.app"),
         ("com.tencent.QQMusicMac", "QQMusic.app"),
+        ("com.kugou.mac.Music", "酷狗音乐.app"),
     ];
     let told: Vec<_> = same.iter().filter(|(player, front)| told_on_mac(&quiet, player, front)).collect();
     assert!(told.is_empty(), "announced over its own window: {told:?}");
@@ -528,6 +529,9 @@ fn the_list_of_players_takes_the_names_a_mac_has() {
     assert!(listed("Music.app", "com.apple.Music"));
     assert!(!listed("Music.app", "com.spotify.client"));
     assert!(listed("NeteaseMusic.app", "com.netease.163music"));
+    let missed: Vec<_> = ["Music", "音乐", "Apple Music"].into_iter().filter(|entry| !listed(entry, "com.apple.Music")).collect();
+    assert!(missed.is_empty(), "not taken for the Music app: {missed:?}");
+    assert!(!listed("Music", "com.spotify.client") && !listed("音乐", "com.tencent.QQMusicMac"));
 }
 
 #[test]

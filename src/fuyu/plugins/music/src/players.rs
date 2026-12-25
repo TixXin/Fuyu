@@ -126,6 +126,7 @@ pub const KNOWN: &[Known] = &[
 
 const BROWSER_WORDS: &[&str] = &["chromium", "browser", "thebrowser"];
 const GENERIC: &[&str] = &["app", "application", "main", "client", "desktop", "player", "music", "windows"];
+const APPLE_MUSIC_ON_A_MAC: &[&str] = &["music", "音乐"];
 const LOOSE_CHARS: usize = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -238,10 +239,11 @@ pub fn is_apple_music(id: &str) -> bool {
 }
 
 pub fn same_player(id: &str, program: &str) -> bool {
-    if is_apple_music(id) && file_name(program).eq_ignore_ascii_case("Music.app") {
-        return true;
-    }
-    find(id).zip(find(program)).is_some_and(|(one, other)| one == other)
+    let Some(known) = find(id) else { return false };
+    let program_name = stem(program);
+    let shown = known.names.iter().chain(known.titles).any(|name| name.eq_ignore_ascii_case(&program_name));
+    let own = is_apple_music(id) && APPLE_MUSIC_ON_A_MAC.contains(&program_name.as_str());
+    shown || own || find(program) == Some(known)
 }
 
 fn last_word(text: &str) -> Option<String> {
