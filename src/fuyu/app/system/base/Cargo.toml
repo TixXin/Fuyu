@@ -28,4 +28,5 @@ block2.workspace = true
 libc.workspace = true
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = ["NSRunningApplication", "NSWorkspace", "libc"] }
-objc2-foundation = { workspace = true, features = ["NSArray", "NSDictionary", "NSEnumerator", "NSNotification", "NSOperation", "NSString", "block2"] }
+objc2-core-foundation = { workspace = true, features = ["CFArray", "CFString", "CFURL"] }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSDictionary", "NSEnumerator", "NSNotification", "NSOperation", "NSString", "NSURL", "block2"] }

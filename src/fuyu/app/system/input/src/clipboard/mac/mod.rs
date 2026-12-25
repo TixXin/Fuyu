@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use app_system_base::{Error, Result, subscription::Subscription};
+use app_system_base::{Error, Result, apps, subscription::Subscription};
 use fuyu_system_input::clipboard::Program;
 use objc2::{
     ClassType, msg_send,
@@ -163,27 +163,6 @@ fn app_path(app: &AnyObject) -> Option<String> {
     url_path(executable)
 }
 
-fn bundle_path_for_id(id: &str) -> Option<String> {
-    let ns_id = NSString::from_str(id);
-    if let Some(class) = AnyClass::get(c"NSRunningApplication") {
-        let running: Option<Retained<NSArray<AnyObject>>> =
-            unsafe { msg_send![class, runningApplicationsWithBundleIdentifier: &*ns_id] };
-        if let Some(path) = running
-            .map(|apps| apps.to_vec())
-            .unwrap_or_default()
-            .iter()
-            .find_map(|app| app_path(app))
-        {
-            return Some(path);
-        }
-    }
-    let class = AnyClass::get(c"NSWorkspace")?;
-    let workspace: Option<Retained<AnyObject>> = unsafe { msg_send![class, sharedWorkspace] };
-    let url: Option<Retained<AnyObject>> =
-        unsafe { msg_send![&*workspace?, URLForApplicationWithBundleIdentifier: &*ns_id] };
-    url_path(url)
-}
-
 fn front_program() -> Option<Program> {
     let class = AnyClass::get(c"NSWorkspace")?;
     let workspace: Option<Retained<AnyObject>> = unsafe { msg_send![class, sharedWorkspace] };
@@ -284,7 +263,7 @@ impl Session for MacSession {
         let source = trimmed_text(self.board.stringForType(&NSString::from_str(SOURCE)));
         match source {
             Some(name) => Some(Program {
-                path: bundle_path_for_id(&name).unwrap_or_default(),
+                path: apps::path_for_bundle_id(&name).unwrap_or_default(),
                 name,
                 guessed: false,
             }),

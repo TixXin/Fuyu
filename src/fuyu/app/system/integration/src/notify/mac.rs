@@ -1,7 +1,7 @@
 use std::{ptr::NonNull, time::Duration};
 
 use app_system_base::{
-    Result,
+    Result, apps,
     main_thread::{MainThread, on_main},
 };
 use fuyu_system_integration::notify::Access;
@@ -33,14 +33,6 @@ unsafe extern "C" {
     ) -> i32;
 }
 
-#[link(name = "CoreServices", kind = "framework")]
-unsafe extern "C" {
-    fn LSCopyApplicationURLsForBundleIdentifier(
-        bundle_id: *const CFString,
-        error: *mut *mut CFType,
-    ) -> *mut CFArray;
-}
-
 pub(super) struct System {
     main: MainThread,
 }
@@ -69,17 +61,7 @@ impl Dock for System {
     }
 
     fn path(&self, app: &str) -> Option<String> {
-        autoreleasepool(|_| {
-            let ns_app = NSString::from_str(app);
-            let running = NSRunningApplication::runningApplicationsWithBundleIdentifier(&ns_app);
-            if let Some(path) = running.iter().find_map(|running| {
-                let url = running.bundleURL().or_else(|| running.executableURL())?;
-                Some(url.path()?.to_string())
-            }) {
-                return Some(path);
-            }
-            installed_path(app)
-        })
+        apps::path_for_bundle_id(app)
     }
 
     fn is_running(&self, app: &str) -> bool {
@@ -111,17 +93,6 @@ impl Dock for System {
             saw_any.then_some(icons)
         })
     }
-}
-
-fn installed_path(app: &str) -> Option<String> {
-    let cf_id = CFString::from_str(app);
-    let raw = unsafe { LSCopyApplicationURLsForBundleIdentifier(&*cf_id, std::ptr::null_mut()) };
-    let urls = unsafe { CFRetained::from_raw(NonNull::new(raw)?) };
-    let urls: CFRetained<CFArray<CFType>> = unsafe { CFRetained::cast_unchecked(urls) };
-    let first = urls.iter().next()?;
-    let url: *const CFURL = first.downcast_ref::<CFURL>()?;
-    let url = unsafe { &*url.cast::<NSURL>() };
-    Some(url.path()?.to_string())
 }
 
 fn access_of(trusted: u8) -> Access {

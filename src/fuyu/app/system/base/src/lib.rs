@@ -1,3 +1,6 @@
+#[cfg(target_os = "macos")]
+#[path = "apps/mac.rs"]
+pub mod apps;
 pub mod blob;
 pub mod clock;
 pub mod confine;
