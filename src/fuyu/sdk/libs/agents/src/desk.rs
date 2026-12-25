@@ -464,12 +464,12 @@ impl<H: Harness> Desk<H> {
         }
         match self.approve {
             None if H::APPROVES => return self.early.push(asked),
-            Some(false) => return self.respond(asked.id, asked.digest, Reply::HandBack, cx),
+            Some(false) => return self.respond(asked.id, asked.digest, Reply::Silent, cx),
             _ => {}
         }
         let read = Card::read(asked.clone(), H::body).filter(|_| !borrowed(H::AGENT, &asked.body, &asked.ancestors));
         let Some(mut card) = read else {
-            self.respond(asked.id, asked.digest, Reply::HandBack, cx);
+            self.respond(asked.id, asked.digest, Reply::Silent, cx);
             return;
         };
         card.reason = H::SHOWS_REASON;

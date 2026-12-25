@@ -38,7 +38,7 @@ fn on_island(world: &mut World) -> bool {
 }
 
 #[test]
-fn switching_off_hands_back_the_shown_card_and_every_later_request_and_touches_no_hook() {
+fn switching_off_hands_back_the_shown_card_says_nothing_later_and_touches_no_hook() {
     let mut world = World::new(None);
     world.click("安装钩子");
     let installed = world.file();
@@ -49,8 +49,8 @@ fn switching_off_hands_back_the_shown_card_and_every_later_request_and_touches_n
     assert!(world.fake.banner("approval").is_none());
     world.ask("2", request());
     let replies: Vec<Reply> = world.relay.answered().into_iter().map(|answer| answer.reply).collect();
-    assert_eq!(replies, [Reply::HandBack, Reply::HandBack]);
-    assert!(world.fake.banner("approval").is_none() && world.shows("自动放行时本来不问的也会问"), "{:?}", world.texts());
+    assert_eq!(replies, [Reply::HandBack, Reply::Silent]);
+    assert!(world.fake.banner("approval").is_none() && world.shows("和没装钩子一样"), "{:?}", world.texts());
     assert_eq!(world.file(), installed);
 
     let mut again = World::on(Arc::new(Default::default()), world.fs.clone(), Fake::new());

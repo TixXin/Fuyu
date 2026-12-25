@@ -32,9 +32,9 @@ fn arguments_written_as_text_and_other_names_are_read_and_deny_goes_back() {
 }
 
 #[test]
-fn a_request_that_cannot_be_drawn_is_handed_back() {
+fn a_request_that_cannot_be_drawn_gets_no_word() {
     let mut world = World::new(None);
     world.ask("1", request("AskUserQuestion", json!({})));
-    assert_eq!(world.relay.answered()[0].reply, Reply::HandBack);
+    assert_eq!(world.relay.answered()[0].reply, Reply::Silent);
     assert!(world.fake.banner("approval").is_none());
 }

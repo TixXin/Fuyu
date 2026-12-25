@@ -416,12 +416,12 @@ fn nothing_but_the_answering_buttons_ever_allows() {
 }
 
 #[test]
-fn what_cannot_be_read_goes_back_to_the_terminal() {
+fn what_cannot_be_read_gets_no_word() {
     let mut world = World::new(None);
     world.ask("1", "approval", tool("s", "PermissionRequest", "AskUserQuestion", json!({})));
     world.ask("2", "approval", json!({ "nothing": true }));
     let replies: Vec<Reply> = world.relay.answered().into_iter().map(|answer| answer.reply).collect();
-    assert_eq!(replies, [Reply::HandBack, Reply::HandBack]);
+    assert_eq!(replies, [Reply::Silent, Reply::Silent]);
     assert!(world.fake.banner("approval").is_none());
 }
 

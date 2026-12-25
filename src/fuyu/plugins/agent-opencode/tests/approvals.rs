@@ -61,13 +61,13 @@ fn always_is_offered_only_when_the_card_lists_every_rule() {
 }
 
 #[test]
-fn with_the_switch_off_approvals_and_questions_go_straight_back() {
+fn with_the_switch_off_approvals_and_questions_get_no_word() {
     let mut world = World::new();
     let page = world.page();
     world.fake.toggle(&page, "在岛上批准", false);
     world.ask("approval", "1", request(json!({})));
     world.ask("ask", "2", request(json!({ "tool_name": "AskUserQuestion" })));
     let replies: Vec<Reply> = world.relay.answered().into_iter().map(|answer| answer.reply).collect();
-    assert_eq!(replies, [Reply::HandBack, Reply::HandBack]);
+    assert_eq!(replies, [Reply::Silent, Reply::Silent]);
     assert!(world.fake.banner("approval").is_none());
 }
