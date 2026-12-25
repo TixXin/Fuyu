@@ -2,6 +2,8 @@
 #[cfg_attr(target_os = "macos", path = "backup/mac.rs")]
 mod os;
 
+pub use os::room;
+
 use app_market::backup::{Backups, Opening, Stuck, Trouble};
 
 use crate::{places::Places, words::Word};

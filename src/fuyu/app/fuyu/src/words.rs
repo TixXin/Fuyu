@@ -88,6 +88,11 @@ words! {
     BackupIsDamaged: "那份备份坏了，或者不完整。", "That backup is damaged or incomplete.";
     DiskIsFull: "磁盘空间不够。", "There is not enough room on the disk.";
     HalfRestored: "上次恢复备份停在了一半，有文件换不动，浮屿先不打开。\n\n关掉正在用这些文件的程序，再打开浮屿，它会接着做完。", "Restoring the backup stopped halfway because some files could not be moved, so Fuyu stays closed.\n\nClose the programs that use these files and open Fuyu again. It will finish the job.";
+    Moved: "数据文件夹已经换到新位置", "Your data is in its new folder";
+    NotMoved: "数据文件夹没换成，还在原来的位置", "Your data was not moved. It is where it was";
+    FolderInUse: "新文件夹正被另一个浮屿用着。", "Another Fuyu is using the new folder.";
+    FolderWillNotDo: "新文件夹现在不能用了，请重新选一个。", "The new folder cannot be used any more. Choose another one.";
+    OpenByHand: "数据已经搬到新文件夹。请再打开一次浮屿。", "Your data is in its new folder. Please open Fuyu again.";
     SeeLog: "原因写在日志里。", "The reason is in the log.";
     Damaged: "它不是插件，或者坏了。", "It is not a plugin, or it is damaged.";
     TooLarge: "它太大了。", "It is too large.";

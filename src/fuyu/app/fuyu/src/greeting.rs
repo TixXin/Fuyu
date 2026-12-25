@@ -103,8 +103,8 @@ mod tests {
     #[test]
     fn what_is_said_about_a_backup_fits_on_the_card() {
         for lang in [Lang::Zh, Lang::En] {
-            for title in [Word::Restored, Word::NotRestored, Word::NotBackedUp] {
-                let banner = about_backup(Said { title, body: Some(Word::BackupIsDamaged) }, lang, 0.0).banner;
+            for title in [Word::Restored, Word::NotRestored, Word::NotBackedUp, Word::Moved, Word::NotMoved] {
+                let banner = about_backup(Said { title, body: Some(Word::FolderWillNotDo) }, lang, 0.0).banner;
                 assert!(banner.title.chars().count() <= TITLE_MAX && banner.body.chars().count() <= BODY_MAX);
                 assert!(pressed(&banner.id, USUAL).is_none());
             }

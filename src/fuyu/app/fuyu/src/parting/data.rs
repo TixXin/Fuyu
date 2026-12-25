@@ -10,7 +10,7 @@ use app_system_base::{confine::USER_HOME, replace};
 
 use crate::{bundled, chime, places::Places};
 
-const ROOT_NOTES: &[&str] = &["bundled", "crashes", "relay", "relay-pending"];
+const ROOT_NOTES: &[&str] = &["bundled", "crashes", "relay", "relay-pending", "moved", "moving"];
 const ENGINE_NOTES: &[&str] = &[
     "roster",
     "keys",

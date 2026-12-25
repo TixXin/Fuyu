@@ -39,15 +39,8 @@ impl Places {
 
     pub fn locate(read: impl Fn(&str) -> Option<OsString>, beside: Option<&Path>) -> Result<Located, Missing> {
         let folder = |name: &str| read(name).map(PathBuf::from).filter(|path| path.is_absolute());
-        let usual = || {
-            if cfg!(windows) {
-                folder("APPDATA")
-            } else {
-                folder("HOME").map(|home| home.join("Library").join("Application Support"))
-            }
-        };
         let asked = folder(HOME);
-        let (data, source) = match usual().map(|usual| usual.join(NAME)) {
+        let (data, source) = match Self::usual(&read) {
             None => (asked.ok_or(Missing::Unknown)?, Source::Asked),
             Some(usual) => {
                 let asked = asked.as_ref().and_then(|path| path.to_str());
@@ -62,6 +55,16 @@ impl Places {
             places: Self { data, plugins: folder(PLUGINS) },
             source,
         })
+    }
+
+    pub fn usual(read: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+        let folder = |name: &str| read(name).map(PathBuf::from).filter(|path| path.is_absolute());
+        let above = if cfg!(windows) {
+            folder("APPDATA")
+        } else {
+            folder("HOME").map(|home| home.join("Library").join("Application Support"))
+        };
+        above.map(|above| above.join(NAME))
     }
 
     pub fn log(&self) -> PathBuf {

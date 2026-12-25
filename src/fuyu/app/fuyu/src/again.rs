@@ -30,6 +30,12 @@ pub fn open(safe: Option<Level>, asks: &Asks) {
     }
 }
 
+pub fn once_more() -> bool {
+    let opened = std::env::current_exe()
+        .and_then(|program| Command::new(program).args(std::env::args_os().skip(1)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn());
+    opened.inspect_err(|error| log::error!("Fuyu could not start again: {error}")).is_ok()
+}
+
 impl Again {
     fn kept(&self) -> MutexGuard<'_, Option<Reopen>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
