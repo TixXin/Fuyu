@@ -19,6 +19,9 @@ use crate::summary::{Risk, Summary, summarize};
 use crate::{Act, Actions, Field};
 
 const AI_PLUGIN: &str = "@fuyu/ai-services";
+const MOST_INLINE: usize = 40;
+const SCHEDULES_A_PAGE: usize = 20;
+const MOST_SHOWN_BYTES: usize = 96 * 1024;
 
 fn sentence(env: &Env, key: &str, args: &[(&'static str, String)]) -> String {
     args.iter().fold(env.t(key).to_owned(), |text, (name, value)| text.replace(&format!("{{{name}}}"), value))
@@ -77,8 +80,17 @@ pub fn result_banner(env: &Env, card: &Card) -> Banner {
 
 fn card_view(env: &Env, card: &Card) -> Node {
     let mut nodes: Vec<Node> = vec![text(card.title.as_str()).bold().into()];
+    let mut room = MOST_SHOWN_BYTES;
     for (at, shown) in card.shown.iter().enumerate() {
-        nodes.push(text(shown.text.as_str()).into());
+        let mut fits = shown.text.len().min(room);
+        while !shown.text.is_char_boundary(fits) {
+            fits -= 1;
+        }
+        room -= fits;
+        nodes.push(text(&shown.text[..fits]).into());
+        if fits < shown.text.len() {
+            nodes.push(text(env.t("result.clipped")).dim().into());
+        }
         let buttons = shown.actions.iter().filter_map(|action| {
             let (key, act) = match action.as_str() {
                 "copy" => ("result.copy", Act::CopyShown(at)),
@@ -93,6 +105,7 @@ fn card_view(env: &Env, card: &Card) -> Node {
     if let Some(local) = card.ai_local {
         nodes.push(text(env.t(if local { "result.ai_local" } else { "result.ai_cloud" })).dim().into());
     }
+    let mut last: Vec<Node> = Vec::new();
     if let Some(stopped) = &card.stopped {
         nodes.push(text(reason(env, stopped)).tone(Tone::Warn).into());
         let fix = match stopped.error.code.as_str() {
@@ -101,10 +114,11 @@ fn card_view(env: &Env, card: &Card) -> Node {
             _ => None,
         };
         if let Some((key, plugin)) = fix.filter(|(_, plugin)| plugin.starts_with('@')) {
-            nodes.push(button(env.t(key)).on(Act::Settings(plugin)).into());
+            last.push(button(env.t(key)).on(Act::Settings(plugin)).into());
         }
     }
-    nodes.push(button(env.t("result.close")).ghost().on(Act::Dismiss).into());
+    last.push(button(env.t("result.close")).ghost().on(Act::Dismiss).into());
+    nodes.push(line(last));
     stack(nodes).card().into()
 }
 
@@ -123,33 +137,47 @@ fn top(actions: &Actions, env: &Env) -> Vec<Node> {
     nodes
 }
 
-fn list(actions: &Actions, env: &Env) -> Vec<Node> {
+fn ordered<'a>(actions: &'a Actions, env: &Env) -> Vec<(String, &'a String, &'a Entry)> {
     let zh = Actions::zh(env);
     let mut found: Vec<(String, &String, &Entry)> = actions.library.actions.iter().map(|(id, entry)| (actions.library.title(id, zh), id, entry)).collect();
     crate::map::sort_by(&mut found, |a, b| a.0.to_lowercase() < b.0.to_lowercase());
-    let rows = found.into_iter().map(|(title, id, entry)| {
-        let doc = entry.doc();
-        let summary = summarize(&doc);
-        let mut item = row_item(id.as_str(), title.as_str()).on(Act::Open(id.clone()));
-        if let Some(mark) = risk_badge(env, summary.risk) {
-            item = item.meta(mark);
-        }
-        if entry.origin != Origin::Here {
-            item = item.meta(badge(env.t("list.unreviewed")));
-        }
-        if entry.off {
-            item = item.meta(badge(env.t("list.off")));
-        } else if entry.revoked {
-            item = item.meta(badge(env.t("list.revoked")).tone(Tone::Danger));
-        } else if needs_click(entry, &doc, &summary) {
-            item = item.meta(badge(env.t("list.unconfirmed")).tone(Tone::Warn));
-        }
-        let run = Button::icon_only("play", env.tf("list.run", &[("title", &title)]));
-        item.trail(run.disabled(entry.off || entry.revoked).on(Act::Start { id: id.clone(), trial: false }))
-    });
+    found
+}
+
+fn action_row(env: &Env, (title, id, entry): (String, &String, &Entry)) -> fuyu_plugin::view::Row {
+    let doc = entry.doc();
+    let summary = summarize(&doc);
+    let mut item = row_item(id.as_str(), title.as_str()).on(Act::Open(id.clone()));
+    if let Some(mark) = risk_badge(env, summary.risk) {
+        item = item.meta(mark);
+    }
+    if entry.origin != Origin::Here {
+        item = item.meta(badge(env.t("list.unreviewed")));
+    }
+    if entry.off {
+        item = item.meta(badge(env.t("list.off")));
+    } else if entry.revoked {
+        item = item.meta(badge(env.t("list.revoked")).tone(Tone::Danger));
+    } else if needs_click(entry, &doc, &summary) {
+        item = item.meta(badge(env.t("list.unconfirmed")).tone(Tone::Warn));
+    }
+    let run = Button::icon_only("play", env.tf("list.run", &[("title", &title)]));
+    item.trail(run.disabled(entry.off || entry.revoked).on(Act::Start { id: id.clone(), trial: false }))
+}
+
+pub(crate) fn rows(actions: &Actions, env: &Env, from: u32, to: u32) -> Vec<fuyu_plugin::view::Row> {
+    let found = ordered(actions, env).into_iter().skip(from as usize).take(to.saturating_sub(from) as usize);
+    found.map(|one| action_row(env, one)).collect()
+}
+
+fn list(actions: &Actions, env: &Env) -> Vec<Node> {
+    let total = actions.library.actions.len();
+    let shown = if total > MOST_INLINE { 0 } else { total };
+    let mut all = List::of("actions", rows(actions, env, 0, shown as u32)).empty(empty(env.t("list.empty")).hint(env.t("list.empty_hint"))).takes(Act::Dropped);
+    all.total = u32::try_from(total).unwrap_or(u32::MAX);
     vec![
         line(vec![button(env.t("list.new")).icon("plus").on(Act::New).into(), button(env.t("list.import")).icon("download").on(Act::Import).into()]),
-        List::of("actions", rows.collect::<Vec<_>>()).empty(empty(env.t("list.empty")).hint(env.t("list.empty_hint"))).takes(Act::Dropped).into(),
+        all.into(),
     ]
 }
 
@@ -205,7 +233,19 @@ fn schedule_view(env: &Env, schedule: &Schedule, usable: bool) -> Node {
 
 fn schedules(actions: &Actions, env: &Env, id: &str, usable: bool) -> Vec<Node> {
     let mut nodes: Vec<Node> = vec![text(env.t("schedule.title")).bold().into()];
-    nodes.extend(actions.library.schedules.iter().filter(|schedule| schedule.action_id == id).map(|schedule| schedule_view(env, schedule, usable)));
+    let mine: Vec<&Schedule> = actions.library.schedules.iter().filter(|schedule| schedule.action_id == id).collect();
+    let last = mine.len().saturating_sub(1) / SCHEDULES_A_PAGE;
+    let page = actions.live.schedule_page.min(last);
+    nodes.extend(mine.iter().skip(page * SCHEDULES_A_PAGE).take(SCHEDULES_A_PAGE).map(|schedule| schedule_view(env, schedule, usable)));
+    if last > 0 {
+        let from = page * SCHEDULES_A_PAGE + 1;
+        let to = mine.len().min((page + 1) * SCHEDULES_A_PAGE);
+        nodes.push(line(vec![
+            button(env.t("schedule.earlier")).ghost().disabled(page == 0).on(Act::SchedulePage(page.saturating_sub(1))).into(),
+            text(env.tf("schedule.shown", &[("from", &from), ("to", &to), ("total", &mine.len())])).dim().into(),
+            button(env.t("schedule.later")).ghost().disabled(page == last).on(Act::SchedulePage(page + 1)).into(),
+        ]));
+    }
     let kind = match actions.live.schedule_kind.as_str() {
         "" => "once",
         other => other,
@@ -316,7 +356,9 @@ fn ask(actions: &Actions, env: &Env, asking: &Asking) -> Vec<Node> {
         nodes.extend(sentences(env, &summary));
         nodes.push(code(share::file_text(&doc.get("steps").cloned().unwrap_or_default().to_string())).into());
     }
-    if input_of(&doc) != "none" {
+    if input_of(&doc) != "none" && asking.text.len() > MOST_SHOWN_BYTES {
+        nodes.push(text(env.tf("ask.input_long", &[("n", &asking.text.chars().count())])).dim().into());
+    } else if input_of(&doc) != "none" {
         let field = textarea(format!("input-{}", asking.ticket), env.t("ask.input")).value(asking.text.as_str()).lines(3, 8);
         nodes.push(field.on(Act::Typed(Field::Input)).into());
     }
@@ -379,7 +421,7 @@ fn import(actions: &Actions, env: &Env, arriving: &Arriving) -> Vec<Node> {
 }
 
 fn back(env: &Env) -> Node {
-    button(env.t("back")).icon("arrow-left").ghost().on(Act::Home).into()
+    line(vec![button(env.t("back")).icon("arrow-left").ghost().on(Act::Home).into()])
 }
 
 fn widget(actions: &Actions, env: &Env) -> Node {

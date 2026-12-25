@@ -8,6 +8,7 @@ use crate::schedule::Schedule;
 use crate::map::{Map, Set};
 
 pub const MOST_TOTAL: usize = 640 * 1024;
+pub const MOST_REMEMBERED: usize = 4 * 1024;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -21,6 +22,11 @@ pub struct Entry {
 }
 
 impl Entry {
+    pub fn forget_long_values(&mut self) {
+        self.remembered
+            .retain(|_, value| value.to_string().len() <= MOST_REMEMBERED);
+    }
+
     pub fn doc(&self) -> Value {
         serde_json::from_str(&self.text).unwrap_or_default()
     }
@@ -87,8 +93,9 @@ impl Library {
         let text = text.trim_start_matches('\u{feff}');
         let doc = read_action(text)?;
         let id = doc.get("id").and_then(Value::as_str).unwrap_or_default().to_owned();
-        let others: usize = self.actions.iter().filter(|(other, _)| **other != id).map(|(_, entry)| entry.text.len()).sum();
-        if others + text.len() > MOST_TOTAL {
+        let stored = |text: &str| serde_json::to_string(text).map_or(text.len(), |written| written.len());
+        let others: usize = self.actions.iter().filter(|(other, _)| **other != id).map(|(_, entry)| stored(&entry.text)).sum();
+        if others + stored(text) > MOST_TOTAL {
             return Err(Refused::Full);
         }
         let before = self.actions.remove(&id);

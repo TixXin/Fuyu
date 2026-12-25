@@ -92,6 +92,14 @@ fn read_input(kind: &str, text: &str) -> Result<Json, &'static str> {
     })
 }
 
+pub(crate) fn unfit(kind: &str, text: &str) -> Option<&'static str> {
+    match kind {
+        "none" => None,
+        "text" | "url" if js_trim(text).is_empty() => Some("refused.no_input"),
+        kind => read_input(kind, text).err(),
+    }
+}
+
 fn host(cx: &Cx<Act>) -> Host {
     Host {
         net: cx.service::<NetV1>(),
@@ -152,6 +160,7 @@ impl Actions {
         };
         if let Some(entry) = self.library.actions.get_mut(&request.id) {
             entry.remembered.extend(params.keep);
+            entry.forget_long_values();
             if approved {
                 entry.trust = Some(trust_of(&summary, request.always, entry.trust.as_ref(), &print));
                 self.changed(cx);

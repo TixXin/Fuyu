@@ -32,6 +32,7 @@ pin_full = "The widget holds at most 12"
 secret_saved = "Secret saved"
 
 [ask]
+input_long = "The text to work on has {n} characters, too long to show here"
 secrets = "Secrets"
 secret_hint = "Press Enter when done"
 input = "Text to work on"
@@ -112,6 +113,8 @@ bad-url = "the address points somewhere else than written"
 unsupported = "this version cannot run this step yet"
 
 [result]
+clipped = "Too long to show in full here"
+did_not = "Did not work: {error}"
 failed = "Step {step} ({kind}): {reason}"
 copy = "Copy"
 paste = "Paste"
@@ -154,6 +157,9 @@ secrets = "A secret is missing, so the scheduled run did not happen"
 params = "A value is missing, so the scheduled run did not happen"
 
 [schedule]
+earlier = "Previous"
+later = "Next page"
+shown = "{from}–{to} of {total}"
 title = "Schedules"
 once_at = "Once: {time}"
 every = "Every {n} minutes"
@@ -209,6 +215,7 @@ same_id = "The id cannot change while editing"
 taken = "Another action has this id"
 
 [import]
+unreadable = "This file cannot be read: {error}"
 title = "Import an action"
 paste = "Action or share link"
 hint = "Paste the content of a .fuyuaction file, or a fuyu://action/import link"
@@ -225,6 +232,8 @@ failed = "Export failed: {error}"
 too_long = "Too long for a link; use export"
 
 [old]
+marks_lost = "The file that noted which actions were off or revoked cannot be read, so all brought-over actions start turned off"
+schedules_lost = "The old schedule file cannot be read, so no schedules came over"
 failed = "The old actions were not read; the old files were not touched and it is tried again at the next start"
 unread = "These old actions cannot be understood and were not carried over: {files}"
 

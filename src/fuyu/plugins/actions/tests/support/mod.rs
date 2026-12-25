@@ -101,9 +101,19 @@ impl Desk {
     }
 
     pub fn with(services: Services, state: Option<Value>) -> Self {
+        Self::built(services, state, "zh-CN", None)
+    }
+
+    pub fn built(
+        services: Services,
+        state: Option<Value>,
+        locale: &str,
+        now_ms: Option<u64>,
+    ) -> Self {
         let s = services.clone();
         let mut fake = Fake::<Actions>::new()
             .manifest(include_str!("../../Cargo.toml"))
+            .locale(locale)
             .serve::<ClipboardV1>(s.clipboard)
             .serve::<PasteV1>(s.paste)
             .serve::<NetV1>(s.net)
@@ -122,6 +132,9 @@ impl Desk {
         if !s.hold_commands {
             fake = fake.serve::<CommandsV1>(s.commands);
         }
+        if let Some(now_ms) = now_ms {
+            fake = fake.at(now_ms);
+        }
         if let Some(state) = state {
             fake = fake.state(state);
         }
@@ -137,8 +150,13 @@ impl Desk {
     }
 
     pub fn home(&mut self) {
-        if self.fake.texts(&page()).iter().any(|text| text == "返回") {
-            self.click("返回");
+        if let Some(back) = self
+            .fake
+            .texts(&page())
+            .into_iter()
+            .find(|text| text == "返回" || text == "Back")
+        {
+            self.click(&back);
         }
     }
 
@@ -169,6 +187,21 @@ impl Desk {
         let action = found(&tree, "onFiles").or_else(|| found(&tree, "on_files")).expect("nothing takes files");
         let action = serde_json::from_value(action).expect("action");
         self.fake.act(&page(), UserAct { action, list: Some("drop".into()), row: None, value: Some(serde_json::json!(paths)) });
+    }
+
+    pub fn choose(&mut self, name: &str, value: &str) {
+        let tree = serde_json::to_value(self.fake.render(&page())).unwrap_or_default();
+        let action = select(&tree, name).expect("no such dropdown");
+        let action = serde_json::from_value(action).expect("action");
+        self.fake.act(
+            &page(),
+            UserAct {
+                action,
+                list: None,
+                row: None,
+                value: Some(Value::from(value)),
+            },
+        );
     }
 
     pub fn forget_clipboard(&self) {
@@ -203,6 +236,19 @@ impl Desk {
             Some(fuyu_system_input::clipboard::Data::Inline(text)) => Some(text),
             _ => None,
         }
+    }
+}
+
+fn select(tree: &Value, name: &str) -> Option<Value> {
+    match tree {
+        Value::Object(entries)
+            if entries.get("options").is_some() && entries.values().any(|value| value == name) =>
+        {
+            entries.get("on").cloned()
+        }
+        Value::Object(entries) => entries.values().find_map(|value| select(value, name)),
+        Value::Array(items) => items.iter().find_map(|value| select(value, name)),
+        _ => None,
     }
 }
 

@@ -32,6 +32,7 @@ pin_full = "面板组件最多放 12 个"
 secret_saved = "密钥已保存"
 
 [ask]
+input_long = "要处理的文字有 {n} 个字，太长，这里不显示"
 secrets = "密钥"
 secret_hint = "填完按回车"
 input = "要处理的内容"
@@ -112,6 +113,8 @@ bad-url = "网址和写好的不是同一个地方"
 unsupported = "新版还不支持这一步"
 
 [result]
+clipped = "太长了，这里只显示开头"
+did_not = "没做成：{error}"
 failed = "第 {step} 步（{kind}）：{reason}"
 copy = "复制"
 paste = "粘贴"
@@ -154,6 +157,9 @@ secrets = "缺密钥，定时运行没有执行"
 params = "缺参数，定时运行没有执行"
 
 [schedule]
+earlier = "上一页"
+later = "下一页"
+shown = "第 {from}–{to} 个，共 {total} 个"
 title = "定时"
 once_at = "一次：{time}"
 every = "每 {n} 分钟"
@@ -209,6 +215,7 @@ same_id = "编辑时不能改 id"
 taken = "这个 id 已经被别的动作用了"
 
 [import]
+unreadable = "读不了这个文件：{error}"
 title = "导入动作"
 paste = "动作内容或分享链接"
 hint = "粘贴 .fuyuaction 的内容，或 fuyu://action/import 链接"
@@ -225,6 +232,8 @@ failed = "导出失败：{error}"
 too_long = "内容太长，做不成链接，用导出"
 
 [old]
+marks_lost = "旧版记停用和撤回的文件读不了，搬来的动作都先关着，看过再打开"
+schedules_lost = "旧版的定时文件读不了，定时没有搬过来"
 failed = "旧版的动作没读进来，旧文件没有动，下次启动再试"
 unread = "这些旧动作读不懂，没有搬过来：{files}"
 

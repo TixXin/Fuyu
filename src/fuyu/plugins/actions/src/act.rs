@@ -14,7 +14,7 @@ use serde_json::Value;
 use crate::check::{MOST_BYTES, input_of};
 use crate::clock::read_date;
 use crate::gate::{Origin, digest};
-use crate::launch::{BANNER, Request, Via, secret_prefix};
+use crate::launch::{BANNER, Request, Via, secret_prefix, unfit};
 use crate::library::{Refused, read_action};
 use crate::schedule::{MOST, OffBy, Schedule, Trigger, problem, state_after_save};
 use crate::state::{Arriving, Draft, Screen};
@@ -30,7 +30,8 @@ fn told<T>(cx: &mut Cx<Act>, work: impl Future<Output = Result<T, String>> + Mov
 where
     T: 'static,
 {
-    cx.run(work, move |result| Act::Told(Some(result.map_or_else(|error| error, |_| done))));
+    let failed = cx.t("result.did_not").to_owned();
+    cx.run(work, move |result| Act::Told(Some(result.map_or_else(|error| failed.replace("{error}", &error), |_| done))));
 }
 
 async fn export(files: Arc<dyn Fs>, name: String, text: String) -> Result<String, Failure> {
@@ -84,7 +85,13 @@ impl Actions {
             };
             fill.push(Set { name: format!("{prefix}.{name}"), value: value.clone() });
         }
-        let takes = self.library.actions.get(&asking.request.id).is_some_and(|entry| input_of(&entry.doc()) != "none");
+        let doc = self.library.actions.get(&asking.request.id).map(|entry| entry.doc());
+        let kind = doc.as_ref().map_or("none", |doc| input_of(doc));
+        if let Some(key) = unfit(kind, &asking.text) {
+            self.live.note = Some(cx.t(key).to_owned());
+            return;
+        }
+        let takes = kind != "none";
         let mut request = asking.request.clone();
         request.text = takes.then(|| asking.text.clone());
         request.params = Some(asking.params.clone());
@@ -256,6 +263,7 @@ impl Actions {
         let id = format!("sch_{}", &digest(&format!("{now}/{}", self.library.made))[..12]);
         self.library.schedules.push(Schedule { id, action_id: action.into(), trigger, created_at: now, updated_at: now, ..Schedule::default() });
         self.live.schedule_value.clear();
+        self.live.schedule_page = usize::MAX;
         self.live.note = None;
         self.changed(cx);
     }
@@ -289,6 +297,7 @@ impl Actions {
                 self.live.note = None;
                 self.live.secret_drafts.clear();
                 self.live.schedule_value.clear();
+                self.live.schedule_page = 0;
             }
             Act::New => {
                 let id = self.library.fresh_id(Actions::now(cx));
@@ -307,6 +316,10 @@ impl Actions {
             }
             Act::Typed(field) => {
                 let Some(value) = cx.value::<String>() else { return };
+                if matches!(field, Field::Draft | Field::Paste) && value.len() > 2 * MOST_BYTES {
+                    self.live.note = Some(cx.t("refused.too_big").to_owned());
+                    return;
+                }
                 match (field, &mut self.screen) {
                     (Field::Input, Screen::Ask(asking)) => asking.text = value,
                     (Field::Draft, Screen::Edit(draft)) => draft.text = value,
@@ -360,17 +373,25 @@ impl Actions {
                 let work = async move {
                     let request = Read { path, offset: 0, length: Some(most), blob: false };
                     let Contents { content, .. } = files.read(Caller::default(), request).await?;
-                    let text = match content {
-                        Content::Bytes(Bytes(bytes)) => String::from_utf8(bytes).ok(),
-                        Content::Text(text) => Some(text),
-                        Content::Blob(_) => None,
+                    let bytes = match content {
+                        Content::Bytes(Bytes(bytes)) => bytes,
+                        Content::Text(text) => text.into_bytes(),
+                        Content::Blob(_) => return Err(Failure::new(Failure::TOO_LARGE, "")),
                     };
-                    text.ok_or_else(|| Failure::new(Failure::BAD_PARAMS, "not text"))
+                    if bytes.len() > MOST_BYTES {
+                        return Err(Failure::new(Failure::TOO_LARGE, ""));
+                    }
+                    String::from_utf8(bytes).map_err(|_| Failure::new(Failure::BAD_PARAMS, "UTF-8"))
                 };
                 cx.run(work, Act::FromFile);
             }
             Act::FromFile(Ok(text)) => self.preview(text, cx),
-            Act::FromFile(Err(failure)) => self.live.note = Some(failure.message),
+            Act::FromFile(Err(failure)) => {
+                self.live.note = Some(match failure.code.as_str() {
+                    Failure::TOO_LARGE => cx.t("refused.too_big").to_owned(),
+                    _ => cx.tf("import.unreadable", &[("error", &failure.message)]),
+                });
+            }
             Act::Export(id) => {
                 let Some(entry) = self.library.actions.get(&id) else { return };
                 let name = share::file_name(&self.library.title(&id, Actions::zh(cx)), &id);
@@ -413,8 +434,8 @@ impl Actions {
                 let Some(text) = self.shown(at) else { return };
                 let (clipboard, pasting) = (cx.service::<ClipboardV1>(), cx.service::<PasteV1>());
                 let (done, failed) = (cx.t("result.pasted").to_owned(), cx.t("result.paste_failed").to_owned());
-                let work = async move { type_into(&*clipboard, &*pasting, text, false).await.map_err(|_| failed) };
-                told(cx, work, done);
+                let work = async move { type_into(&*clipboard, &*pasting, text, false).await };
+                cx.run(work, move |result| Act::Told(Some(result.map_or(failed, |()| done))));
             }
             Act::TodoShown(at) => {
                 let Some(text) = self.shown(at) else { return };
@@ -429,7 +450,10 @@ impl Actions {
                 cx.send(async move { island.settings(Caller::default(), IslandSettings { plugin }).await });
             }
             Act::SaveSecret { id, name } => {
-                let Some(value) = self.live.secret_drafts.remove(&name).filter(|value| !value.is_empty()) else { return };
+                let Some(value) = self.live.secret_drafts.remove(&name).filter(|value| !value.is_empty()) else {
+                    self.live.note = Some(cx.tf("ask.fill_secret", &[("name", &name)]));
+                    return;
+                };
                 let secrets = cx.service::<SecretsV1>();
                 let set = Set { name: format!("{}.{name}", secret_prefix(&id)), value };
                 let done = cx.t("detail.secret_saved").to_owned();
@@ -449,6 +473,7 @@ impl Actions {
                     }
                 }
             }
+            Act::SchedulePage(page) => self.live.schedule_page = page,
             Act::AddSchedule(action) => {
                 if let Some(value) = cx.value::<String>() {
                     self.live.schedule_value = value;

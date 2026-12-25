@@ -25,6 +25,7 @@ mod zip;
 
 use fuyu_contracts_search::source::{Asked, Run};
 use fuyu_plugin::api::{Point, Surface};
+use fuyu_plugin::view::Row;
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Texts};
 use fuyu_system_base::timer::Due;
 use fuyu_system_input::hotkey::Hit;
@@ -88,6 +89,7 @@ pub enum Act {
     Settings(String),
     SaveSecret { id: String, name: String },
     ScheduleKind(String),
+    SchedulePage(usize),
     ScheduleOption(String),
     AddSchedule(String),
     ScheduleSwitch(String),
@@ -131,6 +133,7 @@ pub enum Act {
 #[serde(default)]
 pub struct Actions {
     library: Library,
+    #[serde(skip_serializing_if = "Screen::too_big_to_keep")]
     screen: Screen,
     old_done: bool,
     ticket: u64,
@@ -168,6 +171,14 @@ impl Plugin for Actions {
 
     fn view(&self, surface: &Surface, env: &Env) -> Node {
         page::view(self, surface, env)
+    }
+
+    fn rows(&self, _surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+        if list == "actions" {
+            page::rows(self, env, from, to)
+        } else {
+            Vec::new()
+        }
     }
 
     fn start(&mut self, cx: &mut Cx<Act>) {

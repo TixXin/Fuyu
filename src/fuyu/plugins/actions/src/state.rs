@@ -34,6 +34,8 @@ pub struct Arriving {
     pub problems: Vec<String>,
 }
 
+const MOST_SCREEN: usize = 96 * 1024;
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub enum Screen {
     #[default]
@@ -42,6 +44,26 @@ pub enum Screen {
     Ask(Box<Asking>),
     Edit(Draft),
     Import(Arriving),
+}
+
+impl Screen {
+    pub fn too_big_to_keep(&self) -> bool {
+        let size = match self {
+            Screen::Ask(asking) => {
+                asking.text.len()
+                    + asking.request.text.as_ref().map_or(0, String::len)
+                    + asking
+                        .params
+                        .values()
+                        .map(|value| value.to_string().len())
+                        .sum::<usize>()
+            }
+            Screen::Edit(draft) => draft.text.len(),
+            Screen::Import(arriving) => arriving.text.len(),
+            Screen::List | Screen::Detail(_) => 0,
+        };
+        size > MOST_SCREEN
+    }
 }
 
 pub struct Running {
@@ -72,5 +94,6 @@ pub struct Live {
     pub indexed: Option<String>,
     pub secret_drafts: Map<String, String>,
     pub schedule_kind: String,
+    pub schedule_page: usize,
     pub schedule_value: String,
 }

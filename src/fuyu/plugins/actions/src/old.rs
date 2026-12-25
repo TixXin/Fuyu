@@ -21,16 +21,18 @@ pub struct Found {
     pub actions: Vec<(String, Option<String>)>,
     pub state: Value,
     pub schedules: Value,
+    pub marks_lost: bool,
+    pub schedules_lost: bool,
 }
 
-async fn text(files: &dyn Fs, path: String, most: u64) -> Result<Option<String>, Failure> {
+async fn text(files: &dyn Fs, path: String, most: u64) -> Result<Option<Option<String>>, Failure> {
     let request = Read { path, offset: 0, length: Some(most + 1), blob: false };
     match files.read(Caller::default(), request).await {
-        Ok(found) => Ok(match found.content {
+        Ok(found) => Ok(Some(match found.content {
             Content::Bytes(Bytes(bytes)) if found.size <= most => String::from_utf8(bytes).ok(),
             Content::Text(text) if found.size <= most => Some(text),
             _ => None,
-        }),
+        })),
         Err(failure) if failure.code == Failure::NOT_FOUND => Ok(None),
         Err(failure) => Err(failure),
     }
@@ -48,12 +50,18 @@ async fn fetch(legacy: Arc<dyn Legacy>, files: Arc<dyn Fs>) -> Result<Option<Fou
     for entry in listing.entries {
         if entry.kind == Kind::File && entry.name.to_lowercase().ends_with(SUFFIX) {
             let read = text(&*files, format!("{base}/actions/{}", entry.name), MOST_BYTES as u64).await?;
-            found.actions.push((entry.name, read));
+            found.actions.push((entry.name, read.flatten()));
         }
     }
-    let parsed = |read: Option<String>| read.and_then(|read| serde_json::from_str(&read).ok()).unwrap_or_default();
-    found.state = parsed(text(&*files, format!("{base}/state.json"), MOST_STATE).await?);
-    found.schedules = parsed(text(&*files, format!("{base}/schedules.json"), MOST_STATE).await?);
+    let parsed = |read: Option<Option<String>>| match read {
+        None => (Value::Null, false),
+        Some(read) => match read.and_then(|read| serde_json::from_str::<Value>(read.trim_start_matches('\u{feff}')).ok()) {
+            Some(value) if value.is_object() => (value, false),
+            _ => (Value::Null, true),
+        },
+    };
+    (found.state, found.marks_lost) = parsed(text(&*files, format!("{base}/state.json"), MOST_STATE).await?);
+    (found.schedules, found.schedules_lost) = parsed(text(&*files, format!("{base}/schedules.json"), MOST_STATE).await?);
     legacy.adopt_secrets(Caller::default(), ()).await?;
     Ok(Some(found))
 }
@@ -91,8 +99,9 @@ impl Actions {
                 let Some(entry) = self.library.actions.get_mut(&id) else { continue };
                 if let Some(params) = found.state.pointer("/params").and_then(|params| params.get(&id)).and_then(Value::as_object) {
                     entry.remembered = params.iter().map(|(key, value)| (key.clone(), value.clone())).collect();
+                    entry.forget_long_values();
                 }
-                entry.off = marked(&found.state, "disabled", &id);
+                entry.off = found.marks_lost || marked(&found.state, "disabled", &id);
                 entry.revoked = marked(&found.state, "revoked", &id);
             }
             for raw in found.schedules.get("schedules").and_then(Value::as_array).into_iter().flatten() {
@@ -106,8 +115,18 @@ impl Actions {
             if self.library.last_tick.is_none() {
                 self.library.last_tick = found.schedules.get("lastTickAt").and_then(Value::as_i64);
             }
+            let mut notes = Vec::new();
             if !unread.is_empty() {
-                self.live.note = Some(cx.tf("old.unread", &[("files", &unread.join(", "))]));
+                notes.push(cx.tf("old.unread", &[("files", &unread.join(", "))]));
+            }
+            if found.marks_lost && !self.library.actions.is_empty() {
+                notes.push(cx.t("old.marks_lost").to_owned());
+            }
+            if found.schedules_lost {
+                notes.push(cx.t("old.schedules_lost").to_owned());
+            }
+            if !notes.is_empty() {
+                self.live.note = Some(notes.join("\n"));
             }
         }
         self.changed(cx);

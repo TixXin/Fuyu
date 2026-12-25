@@ -28,6 +28,6 @@
 
 ## 包大小
 
-打包后 961,380 字节，在插件的 1 MB 硬上限以内。超过了普通插件的 600 KB，CI 的体积检查要等它登记为大插件（`scripts/check/check-rust-crates.mjs` 的 `BIG_PLUGINS`）才会过。
+打包后 967,726 字节，在插件的 1 MB 硬上限以内。超过了普通插件的 600 KB，CI 的体积检查要等它登记为大插件（`scripts/check/check-rust-crates.mjs` 的 `BIG_PLUGINS`）才会过。
 
 能力接口不整套接：`src/services.rs` 按原来的服务名只列用到的方法，没列的回包解析不会编进包里。要调新的方法，先在那里加一行，测试会核对它和原接口对得上。
