@@ -2,7 +2,8 @@
 //! folder.
 
 use fuyu_plugin::api::Caller;
-use fuyu_system_data::fs::{Content, Fs, Put};
+use fuyu_system_base::Content;
+use fuyu_system_data::fs::{Fs, Put};
 use fuyu_system_legacy::{Legacy, Wanted};
 use serde_json::{Value, json};
 
