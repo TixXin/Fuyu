@@ -9,6 +9,7 @@ use gpui::{
 };
 
 use super::{Pin, PinDeed, Room, rules};
+use crate::window::closes_a_window;
 
 const MENU: (f32, f32) = (300.0, 300.0);
 const NOTCH: f32 = 40.0;
@@ -221,6 +222,12 @@ impl Pin {
         if stroke.key == "escape" && !stroke.modifiers.modified() && self.menu.read(cx).is_open() {
             cx.stop_propagation();
             self.shut_menu(window, cx);
+        }
+        if closes_a_window(stroke) && !self.resting() {
+            cx.stop_propagation();
+            if !event.is_held {
+                cx.emit(PinDeed::Closed);
+            }
         }
     }
 

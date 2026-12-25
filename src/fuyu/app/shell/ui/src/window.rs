@@ -8,8 +8,9 @@ use app_shell_core::{
 };
 use app_shell_native::{Kind, Panel, Point as Spot, Screen, Signals, Told};
 use gpui::{
-    AppContext, AsyncApp, Bounds, Context, Window, WindowBackgroundAppearance, WindowBounds,
-    WindowHandle, WindowKind, WindowOptions, point, px, size,
+    AppContext, AsyncApp, Bounds, Context, Keystroke, Modifiers, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, point, px,
+    size,
 };
 
 use crate::{
@@ -54,6 +55,10 @@ fn room(settings: &IslandSettings, screen: Option<&Screen>) -> Room {
             height: f64::from(height),
         }
     })
+}
+
+pub(crate) fn closes_a_window(stroke: &Keystroke) -> bool {
+    cfg!(target_os = "macos") && stroke.key == "w" && stroke.modifiers == Modifiers::command()
 }
 
 fn options() -> WindowOptions {

@@ -279,6 +279,18 @@ fn entry_keys_choose_and_greyed_ones_do_not(cx: &mut TestAppContext) {
     assert_eq!(bench.told(), chosen);
 }
 
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn command_w_closes_it_but_not_while_it_is_marked_up(cx: &mut TestAppContext) {
+    let mut bench = open(|_| {}, cx);
+    bench.keys("cmd-w");
+    assert_eq!(bench.told(), [PinDeed::Closed]);
+    assert!(bench.does(Pin::annotate));
+    bench.keys("cmd-w");
+    assert!(bench.read(Pin::annotating));
+    assert!(!bench.told().contains(&PinDeed::Closed));
+}
+
 #[gpui::test]
 fn the_right_button_opens_the_menu_in_a_window_grown_to_hold_it(cx: &mut TestAppContext) {
     let mut bench = open(|_| {}, cx);

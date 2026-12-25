@@ -86,6 +86,7 @@ fn options(area: Rect, cx: &App) -> Option<WindowOptions> {
         is_resizable: false,
         is_minimizable: false,
         window_background: WindowBackgroundAppearance::Opaque,
+        inactive_frame_interval: None,
         ..WindowOptions::default()
     })
 }

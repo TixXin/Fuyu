@@ -2,13 +2,13 @@ use std::rc::Rc;
 
 use app_kit::{Radius, Size, Theme, button::Button, stage};
 use gpui::{
-    Context, InteractiveElement, IntoElement, KeyDownEvent, Modifiers, MouseButton, ParentElement, Render,
+    Context, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Render,
     Role, SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, WindowControlArea,
     div, px,
 };
 
 use super::{Popup, PopupHost};
-use crate::{letters::lettered, words::Word};
+use crate::{letters::lettered, window::closes_a_window, words::Word};
 
 pub const BAR: f32 = 32.0;
 
@@ -55,9 +55,7 @@ impl Sheet {
 
     fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let stroke = &event.keystroke;
-        let closes_a_window = cfg!(target_os = "macos")
-            && stroke.key == "w"
-            && stroke.modifiers == Modifiers::command();
+        let closes_a_window = closes_a_window(stroke);
         if closes_a_window && event.is_held {
             cx.stop_propagation();
         } else if closes_a_window || stroke.key == "escape" && !stroke.modifiers.modified() {
