@@ -2,7 +2,7 @@ mod world;
 
 use std::collections::BTreeMap;
 
-use fuyu_plugin::api::{Frame, Inbound, Outbound, PROTOCOL, Point, Start, raw};
+use fuyu_plugin::api::{Contract, Frame, Inbound, Outbound, PROTOCOL, Point, Start, raw};
 use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::{Button, IconSource, Size};
 use fuyu_plugin::{Node, Plugin, Runtime, Surface};
@@ -414,4 +414,50 @@ fn every_state_reads_well_in_both_languages_and_in_a_narrow_window() {
             }
         }
     }
+}
+
+#[test]
+fn a_kept_tile_from_a_temporary_folder_is_not_opened() {
+    let world = World::with(Vec::new());
+    let quick = json!([{ "path": "C:/Users/me/AppData/Local/Temp/setup.exe", "name": "Setup" }]);
+    let mut fake = world.fake().state(json!({ "imported": true, "quick": quick })).start();
+    fake.show(&on_card());
+    fake.click(&on_card(), "Setup");
+    assert!(world.desk.launched().is_empty());
+    assert!(shows(&mut fake, &on_card(), "临时文件夹里的程序不能放进快捷启动。"));
+}
+
+#[test]
+fn letters_that_turn_a_path_around_are_left_out_of_the_question() {
+    let mut share = app("Tool", "");
+    share.path = "//server/share/Tool\u{202e}txt.exe".into();
+    let world = World::with(vec![share]);
+    let mut fake = world.open();
+    fake.submit(&page(), "search", "tool");
+    assert!(fake.texts(&page()).contains(&"//server/share/Tooltxt.exe".to_owned()));
+}
+
+#[test]
+fn only_the_newest_list_of_apps_counts() {
+    let world = World::with(Vec::new());
+    let mut fake = world.without_apps().setting("emptyView", "all").start();
+    fake.show(&page());
+    fake.emit(AppsV1::changed(), &());
+    let asked: Vec<u64> = fake.calls().iter().filter(|call| call.service == AppsV1::NAME).map(|call| call.id).collect();
+    let [older, newer] = asked[..] else { panic!("{asked:?}") };
+    fake.reply(newer, &vec![app("New", "")]);
+    fake.reply(older, &vec![app("Old", "")]);
+    assert_eq!(titles(&mut fake, LIST), ["New"]);
+}
+
+#[test]
+fn two_hundred_apps_can_be_hidden() {
+    let hidden: Vec<String> = (0..200).map(|at| path(&format!("App {at}"))).collect();
+    let world = World::with(vec![app("Paint", "")]);
+    let state = json!({ "imported": true, "excluded": hidden });
+    let mut fake = world.fake().state(state).setting("emptyView", "all").start();
+    fake.show(&page());
+    fake.pick_row(&page(), LIST, &[&path("Paint")], "在启动台里隐藏");
+    assert_eq!(titles(&mut fake, LIST), ["Paint"]);
+    assert!(shows(&mut fake, &page(), "最多排除 200 个应用，请先在设置里恢复一些。"));
 }

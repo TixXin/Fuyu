@@ -46,6 +46,7 @@ pub enum Notice {
     Rescanned(usize),
     NoFolder,
     Full,
+    ManyHidden,
     NotProgram,
     Temporary,
     Added(String),
@@ -271,7 +272,11 @@ impl Launcher {
     }
 
     fn exclude(&mut self, path: String, cx: &mut Cx<Act>) {
-        if self.excluded_keys().contains(&key(&path)) || self.excluded.len() >= MAX_EXCLUDED {
+        if self.excluded_keys().contains(&key(&path)) {
+            return;
+        }
+        if self.excluded.len() >= MAX_EXCLUDED {
+            self.screen.notice = Some(Notice::ManyHidden);
             return;
         }
         self.excluded.push(path.clone());

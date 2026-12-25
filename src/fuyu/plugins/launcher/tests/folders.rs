@@ -137,3 +137,19 @@ fn with_no_added_folder_nothing_is_offered_to_search() {
     let _fake = world.open();
     assert!(world.search.sources().is_empty());
 }
+
+#[test]
+fn a_folder_that_is_taken_away_is_not_watched_any_more_and_twenty_are_the_most() {
+    let world = World::with(Vec::new());
+    put(&world, "Tools/One.exe");
+    let mut fake = with_folder(&world, "~/Tools");
+    fake.fill(&settings(), "folders", json!([]));
+    let changed = Changed { path: format!("{HOME}/Tools"), changes: Vec::new(), gone: false };
+    assert_eq!(fake.emit(FsV1::changed(), &changed), 0);
+    let many: Vec<String> = (0..25).map(|at| format!("~/F{at:02}")).collect();
+    for at in 0..25 {
+        put(&world, &format!("F{at:02}/Tool {at:02}.exe"));
+    }
+    fake.fill(&settings(), "folders", json!(many));
+    assert_eq!(titles(&mut fake, LIST).len(), 20);
+}

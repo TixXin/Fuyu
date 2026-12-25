@@ -119,9 +119,12 @@ impl World {
     }
 
     pub fn fake(&self) -> Fake<Launcher> {
+        self.without_apps().serve::<AppsV1>(self.desk.clone())
+    }
+
+    pub fn without_apps(&self) -> Fake<Launcher> {
         Fake::new()
             .manifest(MANIFEST)
-            .serve::<AppsV1>(self.desk.clone())
             .serve::<FsV1>(self.fs.clone())
             .serve::<TextV1>(self.text.clone())
             .serve::<IslandV1>(self.island.clone())
