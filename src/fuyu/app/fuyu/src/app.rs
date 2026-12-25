@@ -161,7 +161,7 @@ impl Front {
         if self.said_who.replace(true) {
             return;
         }
-        let toast = Toast::new("in-use", Word::NewInUse.text(self.lang)).icon("info").stay(SAYS_WHO);
+        let toast = Toast::new("in-use", Word::NewInUse.text(self.lang.get())).icon("info").stay(SAYS_WHO);
         drop(self.island.update(cx, |island, window, cx| island.say(toast, window, cx)));
     }
 
@@ -287,7 +287,7 @@ impl Front {
             Event::OldCalled(asks) => {
                 self.step(IslandStep::Show { focused: true }, cx);
                 self.say_who_is_in_use(cx);
-                wanted(asks, self.lang, &self.engine, &self.events);
+                wanted(asks, self.lang.get(), &self.engine, &self.events);
             }
             Event::Ring(ring) => self.ring(ring, cx),
             Event::Tastes => {
