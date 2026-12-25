@@ -113,6 +113,10 @@ impl Held {
         self.fresh.iter().copied().find(|at| self.rows.get(at).is_some_and(|row| row.id == *id))
     }
 
+    pub fn same(&self, from: usize, rows: &[Row]) -> bool {
+        rows.iter().enumerate().all(|(step, row)| self.rows.get(&(from + step)).is_none_or(|old| old.id == row.id))
+    }
+
     pub fn renew(&mut self, row: &Row) {
         if let Some(at) = self.place(&row.id) {
             self.rows.insert(at, row.clone());

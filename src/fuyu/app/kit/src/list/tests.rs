@@ -472,3 +472,74 @@ fn a_tick_says_whether_it_is_on(cx: &mut TestAppContext) {
     cx.press(Role::CheckBox, "第 1 行");
     assert_eq!(cx.need(Role::CheckBox, "第 1 行").toggled(), Some(gpui::Toggled::True));
 }
+
+fn dragging(from: gpui::Point<gpui::Pixels>, to: gpui::Point<gpui::Pixels>, cx: &mut VisualTestContext) {
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(from + point(px(0.0), px(8.0)), MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+}
+
+#[gpui::test]
+fn a_row_dropped_where_its_group_just_went_away_stays(cx: &mut TestAppContext) {
+    let spec = ListSpec { name: "待办".into(), total: 4, groups: vec![group("a", 2), group("b", 2)], ..ListSpec::default() };
+    let (list, log, cx) = filled(cx, spec.clone(), Ways { sorts: true, crosses: true, ..Ways::default() }, 4);
+    let (from, to) = (row_middle(&list, 1, cx), row_middle(&list, 4, cx));
+    dragging(from, to, cx);
+    cx.update(|_, cx| {
+        list.update(cx, |list, cx| {
+            list.respec(ListSpec { total: 2, groups: vec![group("a", 2)], ..spec }, cx);
+            list.put_rows(0, numbered(0, 2), cx);
+        });
+    });
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    assert_eq!(log.take(), [moved("r0", "a", None)]);
+}
+
+#[gpui::test]
+fn the_row_that_was_taken_is_the_one_that_moves(cx: &mut TestAppContext) {
+    let (list, log, cx) = filled(cx, ListSpec { name: "收藏".into(), total: 5, ..ListSpec::default() }, Ways { sorts: true, ..Ways::default() }, 5);
+    let (from, to) = (row_middle(&list, 2, cx), row_middle(&list, 0, cx) - point(px(0.0), px(4.0)));
+    dragging(from, to, cx);
+    give(&list, &[9, 0, 1, 2, 3, 4], cx);
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    assert_eq!(log.take(), [moved("r2", "", Some("r9"))]);
+    dragging(row_middle(&list, 1, cx), to, cx);
+    give(&list, &[0, 1, 2], cx);
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    assert_eq!(log.take(), []);
+}
+
+#[gpui::test]
+fn shift_picks_from_where_the_cursor_last_stood(cx: &mut TestAppContext) {
+    let (list, log, cx) = filled(cx, ListSpec { name: "历史".into(), total: 8, ..ListSpec::default() }, Ways { many: true, ..Ways::default() }, 8);
+    cx.keys("down down down shift-down");
+    assert_eq!(log.take(), [picks([3, 4])]);
+    cx.keys("shift-down");
+    assert_eq!(log.take(), [picks([3, 4, 5])]);
+    give(&list, &[9, 0, 1, 2, 3, 4, 5, 6, 7], cx);
+    cx.wait(400);
+    log.take();
+    cx.keys("shift-down");
+    assert_eq!(log.take(), [picks([3, 4, 5, 6])]);
+}
+
+#[gpui::test]
+fn the_cursor_stays_on_its_row_when_rows_come_and_go(cx: &mut TestAppContext) {
+    let (list, log, cx) = filled(cx, ListSpec { name: "历史".into(), total: 5, ..ListSpec::default() }, Ways::default(), 5);
+    cx.keys("end");
+    give(&list, &[1, 2, 3, 4], cx);
+    cx.keys("enter");
+    assert_eq!(log.take(), [Told::Event(ListEvent::Press { id: "r4".into(), at: 3 })]);
+    cx.keys("up");
+    cx.wait(400);
+    cx.update(|_, cx| {
+        list.update(cx, |list, cx| {
+            for rows in [vec![9, 1, 2, 3, 4], vec![8, 9, 1, 2, 3, 4]] {
+                list.respec(ListSpec { name: "历史".into(), total: rows.len(), ..ListSpec::default() }, cx);
+                list.put_rows(0, rows.iter().flat_map(|at| numbered(*at, 1)).collect(), cx);
+            }
+        });
+    });
+    cx.keys("enter");
+    assert_eq!(log.take(), [Told::Event(ListEvent::Press { id: "r3".into(), at: 4 })]);
+}

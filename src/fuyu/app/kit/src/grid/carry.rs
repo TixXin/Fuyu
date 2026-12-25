@@ -24,7 +24,10 @@ impl Grid {
         if carried.list != cx.entity_id() {
             return;
         }
-        let from = carried.at;
+        let Some(from) = self.held.place(&carried.id) else {
+            self.carry = None;
+            return;
+        };
         let (bounds, point) = (event.bounds, event.event.position);
         let gap = bounds.contains(&point).then(|| self.gap(from, point)).flatten();
         let edge = if !bounds.contains(&point) {
@@ -72,6 +75,7 @@ impl Grid {
     }
 
     pub(super) fn carry_on(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.here = None;
         let Some(carry) = self.carry else {
             return;
         };
@@ -84,12 +88,15 @@ impl Grid {
         }
     }
 
-    pub(super) fn carry_down(&mut self, carried: &Carried, cx: &mut Context<Self>) {
+    pub(super) fn carry_down(&mut self, carried: &Carried, at: Point<Pixels>, cx: &mut Context<Self>) {
         if carried.list != cx.entity_id() {
             return;
         }
-        if let Some(gap) = self.carry.take().and_then(|carry| carry.gap) {
-            self.shift(carried.at, gap, cx);
+        self.carry = None;
+        if let Some(from) = self.held.place(&carried.id)
+            && let Some(gap) = self.gap(from, at)
+        {
+            self.shift(from, gap, cx);
         }
         cx.notify();
     }

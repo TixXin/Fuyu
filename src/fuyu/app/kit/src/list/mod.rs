@@ -155,6 +155,9 @@ impl List {
                 if group.collapsed { self.closed.insert(group.id.clone()) } else { self.closed.remove(&group.id) };
             }
         }
+        if spec.total != self.spec.total || spec.groups != self.spec.groups {
+            self.carry = None;
+        }
         self.held.stale(spec.total);
         self.spec = spec;
         self.arrange(cx);
@@ -184,6 +187,9 @@ impl List {
     fn take_rows(&mut self, from: usize, rows: Vec<Row>, cx: &mut Context<Self>) {
         self.remember();
         let end = from + rows.len();
+        if !self.held.same(from, &rows) {
+            self.carry = None;
+        }
         self.held.put(from, rows, self.spec.total);
         let place = |at: usize| self.items.iter().position(|item| matches!(item, Item::Row(row) if *row >= at)).unwrap_or(self.items.len());
         self.state.remeasure_items(place(from)..place(end));
@@ -204,6 +210,7 @@ impl List {
     pub fn show(&mut self, row: usize, cx: &mut Context<Self>) {
         if let Some(at) = self.items.iter().position(|item| *item == Item::Row(row)) {
             self.at = at;
+            self.stand(at);
             self.state.scroll_to_reveal_item(at);
             cx.notify();
         }
@@ -266,6 +273,9 @@ impl List {
     fn act(&mut self, item: usize, how: How, cx: &mut Context<Self>) {
         self.at = item;
         self.glide.moved = true;
+        if how != How::Reach {
+            self.stand(item);
+        }
         match self.items.get(item).copied() {
             Some(Item::Head(group)) => self.fold(group, cx),
             Some(Item::Row(at)) => {
@@ -350,7 +360,9 @@ impl List {
         };
         self.at = next;
         self.glide.moved = true;
-        if held.shift && self.ways.many && let Item::Row(row) = self.items[next] {
+        if !held.shift {
+            self.stand(next);
+        } else if self.ways.many && let Item::Row(row) = self.items[next] {
             self.choose_one(row, How::Reach, cx);
         }
         self.state.scroll_to_reveal_item(next);
@@ -479,7 +491,7 @@ impl List {
             .when(faded, |made| made.opacity(FADED))
             .when(off != px(0.0), |made| made.top(off))
             .when(renaming.is_none() && (self.ways.sorts || self.ways.files.is_some()), |made| {
-                let (carried, theme) = (Carried { list: cx.entity_id(), at, name }, Rc::clone(theme));
+                let (carried, theme) = (Carried { list: cx.entity_id(), id: row.id.clone(), name }, Rc::clone(theme));
                 let made = made.on_drag(carried, move |carried, grip, _, cx| Ghost::of(carried, grip, &theme, cx));
                 match self.ways.files.clone() {
                     Some(files) => {
@@ -624,7 +636,7 @@ impl Render for List {
                 }
             }))
             .when(self.ways.sorts, |made| {
-                made.on_drag_move(cx.listener(|this, event: &DragMoveEvent<Carried>, _, cx| this.carry_over(event, cx))).on_drop(cx.listener(|this, carried: &Carried, _, cx| this.carry_down(carried, cx)))
+                made.on_drag_move(cx.listener(|this, event: &DragMoveEvent<Carried>, _, cx| this.carry_over(event, cx))).on_drop(cx.listener(|this, carried: &Carried, window, cx| this.carry_down(carried, window.mouse_position(), cx)))
             })
             .when(self.fed.is_none(), |made| made.track_focus(&self.handle.clone().tab_stop(lively(cx))))
             .when(self.fed.is_some(), |made| made.on_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, window, cx| this.keep_box(window, cx))))

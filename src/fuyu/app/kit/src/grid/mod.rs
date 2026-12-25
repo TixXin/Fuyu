@@ -59,6 +59,7 @@ pub struct Grid {
     carry: Option<Carry>,
     acts: Acts,
     at: Spot,
+    here: Option<(Spot, SharedString)>,
     column: usize,
     state: ListState,
     tall: Tall,
@@ -86,7 +87,7 @@ impl Grid {
         let lines = if columns == 0 { Vec::new() } else { lines(spec.total, &spec.groups, &closed, columns) };
         let state = ListState::new(lines.len(), ListAlignment::Top, px(SPARE));
         let at = first_spot(&lines);
-        Self { spec, ways: Ways::default(), lines, columns, width: px(0.0), held: Held::default(), closed, picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), at, column: 0, state, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, asking: false }
+        Self { spec, ways: Ways::default(), lines, columns, width: px(0.0), held: Held::default(), closed, picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), at, here: None, column: 0, state, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, asking: false }
     }
 
     pub fn respec(&mut self, spec: GridSpec, cx: &mut Context<Self>) {
@@ -95,6 +96,10 @@ impl Grid {
             if before.is_none_or(|old| old.collapsed != group.collapsed) {
                 if group.collapsed { self.closed.insert(group.id.clone()) } else { self.closed.remove(&group.id) };
             }
+        }
+        self.remember();
+        if spec.total != self.spec.total || spec.groups != self.spec.groups {
+            self.carry = None;
         }
         self.held.stale(spec.total);
         self.spec = spec;
@@ -111,7 +116,12 @@ impl Grid {
 
     pub fn put_rows(&mut self, from: usize, rows: Vec<Row>, cx: &mut Context<Self>) {
         let end = from + rows.len();
+        self.remember();
+        if !self.held.same(from, &rows) {
+            self.carry = None;
+        }
         self.held.put(from, rows, self.spec.total);
+        self.follow();
         for (at, line) in self.lines.iter().enumerate() {
             if matches!(line, Line::Cells(range) if range.start < end && range.end > from) {
                 self.state.remeasure_items(at..at + 1);
@@ -120,6 +130,25 @@ impl Grid {
         let swept = self.picks.finish(&self.held, self.spec.total);
         let dropped = self.picks.drop_gone(&self.held, self.spec.total);
         self.tell_picks(swept || dropped, cx);
+    }
+
+    fn remember(&mut self) {
+        if self.here.is_none()
+            && let Spot::Cell(at @ 1..) = self.at
+        {
+            self.here = self.held.find(at).map(|row| (self.at, row.id.clone()));
+        }
+    }
+
+    fn follow(&mut self) {
+        let Some((spot, id)) = self.here.as_mut().filter(|(spot, _)| *spot == self.at) else {
+            return;
+        };
+        if let Some(at) = self.held.place(id).map(Spot::Cell).filter(|at| line_of(&self.lines, *at).is_some()) {
+            *spot = at;
+            self.at = at;
+            self.column = column_of(&self.lines, at).unwrap_or(self.column);
+        }
     }
 
     pub fn pick(&mut self, id: Option<SharedString>, cx: &mut Context<Self>) {
@@ -142,6 +171,7 @@ impl Grid {
 
     pub fn show(&mut self, row: usize, cx: &mut Context<Self>) {
         self.go(Spot::Cell(row), true, cx);
+        self.picks.stand(row, &self.held);
     }
 
     fn go(&mut self, spot: Spot, settles: bool, cx: &mut Context<Self>) {
@@ -167,10 +197,14 @@ impl Grid {
         self.state.splice(same..self.lines.len(), new.len() - same);
         self.lines = new;
         if line_of(&self.lines, self.at).is_none() {
-            self.at = match self.at {
+            let at = match self.at {
                 Spot::Cell(at) if at >= self.spec.total && self.spec.total > 0 && line_of(&self.lines, Spot::Cell(self.spec.total - 1)).is_some() => Spot::Cell(self.spec.total - 1),
                 _ => first_spot(&self.lines),
             };
+            if let Some((spot, _)) = self.here.as_mut().filter(|(spot, _)| *spot == self.at) {
+                *spot = at;
+            }
+            self.at = at;
         }
         cx.notify();
     }
@@ -223,6 +257,9 @@ impl Grid {
             Spot::Head(group) => return self.fold(group, cx),
             Spot::Cell(at) => at,
         };
+        if how != How::Reach {
+            self.picks.stand(at, &self.held);
+        }
         cx.notify();
         let Some((id, presses)) = self.held.find(at).map(|row| (row.id.clone(), row.presses)) else {
             return;
@@ -318,8 +355,12 @@ impl Grid {
             return true;
         };
         self.go(next, !matches!(way, Way::Up(_) | Way::Down(_)), cx);
-        if held.shift && self.ways.many && let Spot::Cell(at) = next {
-            self.choose_one(at, How::Reach, cx);
+        if let Spot::Cell(at) = next {
+            if !held.shift {
+                self.picks.stand(at, &self.held);
+            } else if self.ways.many {
+                self.choose_one(at, How::Reach, cx);
+            }
         }
         true
     }
@@ -413,7 +454,7 @@ impl Grid {
             .when(picked, |made| made.bg(theme.wash(Tone::Accent)))
             .chosen(picked, theme)
             .when(still && (self.ways.sorts || self.ways.files.is_some()), |made| {
-                let (carried, theme) = (Carried { list: cx.entity_id(), at, name }, Rc::clone(theme));
+                let (carried, theme) = (Carried { list: cx.entity_id(), id: row.id.clone(), name }, Rc::clone(theme));
                 let made = made.on_drag(carried, move |carried, grip, _, cx| Ghost::of(carried, grip, &theme, cx));
                 match self.ways.files.clone() {
                     Some(files) => {
@@ -537,7 +578,7 @@ impl Render for Grid {
                     this.space_up(cx);
                 }
             }))
-            .when(self.ways.sorts, |made| made.on_drag_move(cx.listener(|this, event: &DragMoveEvent<Carried>, _, cx| this.carry_over(event, cx))).on_drop(cx.listener(|this, carried: &Carried, _, cx| this.carry_down(carried, cx))))
+            .when(self.ways.sorts, |made| made.on_drag_move(cx.listener(|this, event: &DragMoveEvent<Carried>, _, cx| this.carry_over(event, cx))).on_drop(cx.listener(|this, carried: &Carried, window, cx| this.carry_down(carried, window.mouse_position(), cx))))
             .track_focus(&self.handle.clone().tab_stop(lively(cx)))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if this.handle.is_focused(window) && this.steer(&event.keystroke, window, cx) {

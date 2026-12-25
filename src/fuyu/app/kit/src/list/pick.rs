@@ -10,6 +10,7 @@ use super::{List, ListDone, rows::{Held, Item}};
 pub(crate) struct Picks {
     pub ids: Vec<SharedString>,
     anchor: usize,
+    root: Option<SharedString>,
     sweep: Option<Range<usize>>,
 }
 
@@ -44,11 +45,16 @@ impl Picks {
         any
     }
 
+    pub fn stand(&mut self, at: usize, held: &Held) {
+        self.anchor = at;
+        self.root = held.find(at).map(|row| row.id.clone());
+    }
+
     pub fn toggle(&mut self, at: usize, held: &Held) -> bool {
         let Some(id) = held.find(at).map(|row| row.id.clone()) else {
             return false;
         };
-        self.anchor = at;
+        self.stand(at, held);
         self.sweep = None;
         match self.ids.iter().position(|old| *old == id) {
             Some(place) => drop(self.ids.remove(place)),
@@ -59,7 +65,7 @@ impl Picks {
     }
 
     pub fn reach(&mut self, at: usize, held: &mut Held, total: usize) -> bool {
-        let from = self.anchor.min(total.saturating_sub(1));
+        let from = self.root.as_ref().and_then(|id| held.place(id)).unwrap_or(self.anchor).min(total.saturating_sub(1));
         self.span(from.min(at)..from.max(at) + 1, held, total)
     }
 
@@ -109,6 +115,12 @@ impl List {
     pub fn choose(&mut self, ids: Vec<SharedString>, cx: &mut Context<Self>) {
         self.picks.set(ids);
         cx.notify();
+    }
+
+    pub(super) fn stand(&mut self, item: usize) {
+        if let Some(at) = self.items.iter().skip(item).find_map(|item| if let Item::Row(at) = item { Some(*at) } else { None }) {
+            self.picks.stand(at, &self.held);
+        }
     }
 
     pub(super) fn choose_all(&mut self, cx: &mut Context<Self>) {

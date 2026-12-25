@@ -12,7 +12,7 @@ pub(crate) const PACE: f32 = 9.0;
 #[derive(Clone)]
 pub(crate) struct Carried {
     pub list: gpui::EntityId,
-    pub at: usize,
+    pub id: SharedString,
     pub name: SharedString,
 }
 
@@ -64,7 +64,10 @@ impl List {
         if carried.list != cx.entity_id() || !self.ways.sorts {
             return;
         }
-        let from = carried.at;
+        let Some(from) = self.held.place(&carried.id) else {
+            self.carry = None;
+            return;
+        };
         let (bounds, point) = (event.bounds, event.event.position);
         let y = point.y;
         let gap = bounds.contains(&point).then(|| self.gap(from, y)).flatten();
@@ -133,12 +136,15 @@ impl List {
         }
     }
 
-    pub(super) fn carry_down(&mut self, carried: &Carried, cx: &mut Context<Self>) {
+    pub(super) fn carry_down(&mut self, carried: &Carried, at: Point<Pixels>, cx: &mut Context<Self>) {
         if carried.list != cx.entity_id() {
             return;
         }
-        if let Some(gap) = self.carry.take().and_then(|carry| carry.gap) {
-            self.shift(carried.at, gap, cx);
+        self.carry = None;
+        if let Some(from) = self.held.place(&carried.id)
+            && let Some(gap) = self.gap(from, at.y)
+        {
+            self.shift(from, gap, cx);
         }
         cx.notify();
     }

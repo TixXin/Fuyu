@@ -266,3 +266,53 @@ fn a_menu_stays_inside_a_low_stage(cx: &mut TestAppContext) {
     let scale = cx.update(|window, _| f64::from(window.scale_factor()));
     assert!(menu.y0 >= 0.0 && menu.y1 / scale <= 252.0, "{menu:?} at {scale}");
 }
+
+fn give(grid: &Entity<Grid>, groups: Vec<Group>, cells: &[usize], cx: &mut VisualTestContext) {
+    cx.update(|_, cx| {
+        grid.update(cx, |grid, cx| {
+            grid.respec(GridSpec { groups, ..by(3, cells.len()) }, cx);
+            grid.put_rows(0, cells.iter().flat_map(|at| numbered(*at, 1)).collect(), cx);
+        });
+    });
+    cx.redraw();
+}
+
+fn dragging(from: gpui::Point<Pixels>, to: gpui::Point<Pixels>, cx: &mut VisualTestContext) {
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(from + point(px(12.0), px(4.0)), MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+}
+
+#[gpui::test]
+fn a_cell_dropped_where_its_group_just_went_away_stays(cx: &mut TestAppContext) {
+    let spec = GridSpec { groups: vec![group("a", 3), group("b", 3)], ..by(3, 6) };
+    let (grid, log, cx) = drawn(cx, spec, Ways { sorts: true, crosses: true, ..Ways::default() }, 330.0);
+    let (from, to) = (inside(cx, "第 0 张", 0.5), inside(cx, "第 5 张", 0.8));
+    dragging(from, to, cx);
+    give(&grid, vec![group("a", 3)], &[0, 1, 2], cx);
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    assert_eq!(log.take(), [moved("c0", "a", None)]);
+}
+
+#[gpui::test]
+fn the_cell_that_was_taken_is_the_one_that_moves(cx: &mut TestAppContext) {
+    let (grid, log, cx) = drawn(cx, by(3, 5), Ways { sorts: true, ..Ways::default() }, 330.0);
+    let (from, to) = (inside(cx, "第 2 张", 0.5), inside(cx, "第 0 张", 0.1));
+    dragging(from, to, cx);
+    give(&grid, Vec::new(), &[9, 0, 1, 2, 3, 4], cx);
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    assert_eq!(log.take(), [moved("c2", "", Some("c9"))]);
+}
+
+#[gpui::test]
+fn shift_and_the_cursor_follow_the_cell_not_its_place(cx: &mut TestAppContext) {
+    let (grid, log, cx) = drawn(cx, by(3, 8), Ways { many: true, ..Ways::default() }, 330.0);
+    cx.keys("right right right shift-right");
+    assert_eq!(log.take(), [picks(&["c3", "c4"])]);
+    give(&grid, Vec::new(), &[9, 0, 1, 2, 3, 4, 5, 6, 7], cx);
+    log.take();
+    cx.keys("shift-right");
+    assert_eq!(log.take(), [picks(&["c3", "c4", "c5"])]);
+    cx.keys("enter");
+    assert_eq!(log.take(), [Told::Event(ListEvent::Press { id: "c5".into(), at: 6 })]);
+}
