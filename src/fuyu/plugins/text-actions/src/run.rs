@@ -11,7 +11,7 @@ use fuyu_system_input::clipboard::{ClipboardV1, Content, Write};
 use fuyu_system_input::selection::Selection;
 
 use crate::actions::{
-    AiAction, Availability, BuiltInAction, MAX_ANSWER_CHARS, MAX_QUESTION_CHARS, MAX_SNAPSHOT_ANSWER, MAX_SNAPSHOT_SELECTION,
+    AiAction, Availability, BuiltInAction, MAX_ANSWER_CHARS, MAX_QUESTION_CHARS,
     MAX_STORED_TEXT, MAX_TRANSLATE_TEXT, Problem, ResultAction, ai_request, custom_question_request, default_action_from_setting,
     problem_of, search_query_of, take_safe, todo_of,
 };
@@ -484,26 +484,4 @@ impl TextActions {
         }
     }
 
-    pub(crate) fn trim_for_snapshot(&mut self) {
-        let (sel, sel_cut) = take_safe(&self.selection, MAX_SNAPSHOT_SELECTION);
-        if sel_cut {
-            self.selection = sel.to_owned();
-            self.selection_cut = true;
-        }
-        if let Some(result) = self.result.as_mut() {
-            if result.state == RunState::Running {
-                if result.text.is_empty() {
-                    self.result = None;
-                    return;
-                }
-                result.state = RunState::Failed;
-                result.problem = Some(Problem::CutOff);
-            }
-            let (ans, ans_cut) = take_safe(&result.text, MAX_SNAPSHOT_ANSWER);
-            if ans_cut {
-                result.text = ans.to_owned();
-                result.answer_cut = true;
-            }
-        }
-    }
 }

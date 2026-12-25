@@ -97,9 +97,13 @@ pub(crate) struct ActiveRun {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TextActions {
+    #[serde(skip)]
     pub selection: String,
+    #[serde(skip)]
     pub selection_cut: bool,
+    #[serde(skip)]
     pub issue: CaptureIssue,
+    #[serde(skip)]
     pub result: Option<ResultView>,
     #[serde(skip)]
     pub question_draft: String,
@@ -167,7 +171,6 @@ impl Plugin for TextActions {
     const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
 
     fn start(&mut self, cx: &mut Cx<Act>) {
-        self.trim_for_snapshot();
         cx.watch(AiV1::changed(), (), |()| Act::ServicesChanged);
         cx.watch(TranslatorV1::changed(), (), |()| Act::ServicesChanged);
         cx.watch(CommandsV1::changed(), (), |()| Act::PluginsChanged);
@@ -200,7 +203,6 @@ impl Plugin for TextActions {
 
     fn stop(&mut self, cx: &mut Cx<Act>) {
         self.cancel_run(cx);
-        self.trim_for_snapshot();
     }
 
     fn act(&mut self, act: Act, cx: &mut Cx<Act>) {

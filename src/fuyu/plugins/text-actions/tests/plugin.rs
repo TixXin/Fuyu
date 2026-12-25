@@ -6,12 +6,12 @@ use fuyu_contracts_island::Hold;
 use fuyu_contracts_plugins::commands::Plugin as InstalledPlugin;
 use fuyu_contracts_search::search::Open as SearchOpen;
 use fuyu_plugin::api::{Edit, Frame, Inbound, raw};
-use fuyu_plugin::fake::assert_texts;
+use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::{BYTE_LIMIT, Columns, Node, check};
 use fuyu_plugin::{Failure, Plugin};
 use fuyu_system_input::clipboard::Content;
 use fuyu_system_input::selection::Selection;
-use text_actions::actions::{MAX_QUESTION_CHARS, MAX_SENT_TEXT, MAX_SNAPSHOT_ANSWER, MAX_SNAPSHOT_SELECTION, MAX_STORED_TEXT, MAX_TRANSLATE_TEXT};
+use text_actions::actions::{MAX_QUESTION_CHARS, MAX_SENT_TEXT, MAX_STORED_TEXT, MAX_TRANSLATE_TEXT};
 use text_actions::page::{ACTIONS_LIST, QUESTION_INPUT};
 use text_actions::{CaptureIssue, PAGE, RunState, TextActions};
 use world::{World, page, shows};
@@ -302,23 +302,116 @@ fn todo_and_search_actions_call_services_and_handle_unavailable_todos() {
 }
 
 #[test]
-fn stop_trims_snapshot_and_restores_cleanly_after_restart() {
+fn neither_the_selected_text_nor_the_answer_is_written_to_the_saved_state() {
     let world = World::ready_ai();
-    let long_answer = "答".repeat(MAX_SNAPSHOT_ANSWER + 500);
-    world.ai.answer(&[long_answer.as_str()]);
+    world.ai.answer(&["private-answer"]);
     let mut fake = world.fake().start();
-    fake.command_with("open", &Selection::text("选".repeat(MAX_SNAPSHOT_SELECTION + 500)));
-    fake.tap(&page(), "explain");
+    fake.command_with("open", &Selection::text("private-selection"));
+    fake.submit(&page(), QUESTION_INPUT, "private-question");
+    assert!(shows(&mut fake, "private-answer"));
 
     let saved = fake.stop();
+    let written = saved.to_string();
+    for secret in ["private-selection", "private-question", "private-answer"] {
+        assert!(!written.contains(secret), "{written}");
+    }
+
     let mut restored = world.fake().state(saved).start();
-    assert_eq!(restored.plugin().selection.chars().count(), MAX_SNAPSHOT_SELECTION);
-    assert!(restored.plugin().selection_cut);
-    let result = restored.plugin().result.as_ref().expect("restored result");
-    assert_eq!(result.state, RunState::Done);
-    assert_eq!(result.text.chars().count(), MAX_SNAPSHOT_ANSWER);
-    assert!(result.answer_cut);
-    assert!(shows(&mut restored, "复制"));
+    assert!(restored.plugin().selection.is_empty());
+    assert!(restored.plugin().result.is_none());
+    assert!(shows(&mut restored, "还没有选中的文字"));
+}
+
+#[test]
+fn a_busy_capture_leaves_the_running_request_and_the_finished_answer() {
+    let world = World::default();
+    let mut fake = world.fake_without_ai().start();
+    ready(&mut fake);
+    fake.command_with("open", &Selection::text("first selection"));
+    ready(&mut fake);
+    fake.tap(&page(), "explain");
+    let ask = asking(&fake);
+
+    fake.command_with("open", &Selection::Busy);
+    assert_eq!(asking(&fake), ask);
+    assert_eq!(world.island.held().last(), Some(&held(true)));
+    fake.send(Inbound::Part { id: ask, body: raw(&Piece::Text { text: "still coming".into() }).expect("raw") });
+    assert!(shows(&mut fake, "still coming"));
+
+    fake.reply(ask, &());
+    fake.command_with("open", &Selection::Busy);
+    assert_eq!(fake.plugin().selection, "first selection");
+    assert_eq!(fake.plugin().result.as_ref().expect("result").state, RunState::Done);
+    assert!(shows(&mut fake, "still coming"));
+}
+
+#[test]
+fn the_island_is_let_go_when_an_answer_ends_on_its_own() {
+    let world = World::ready_ai();
+    world.ai.answer(&["answer"]);
+    world.translator.answer(&["译文"]);
+    world.ai.fail(&[], Failure::new(codes::ASK_CUT_OFF, "cut off"));
+    let mut fake = world.fake().start();
+    fake.command_with("open", &Selection::text("release"));
+
+    fake.tap(&page(), "explain");
+    assert_eq!(world.island.held(), [held(true), held(false)]);
+    fake.tap(&page(), "translate");
+    assert_eq!(world.island.held(), [held(true), held(false), held(true), held(false)]);
+    fake.tap(&page(), "summarize");
+    assert_eq!(world.island.held().len(), 6);
+    assert_eq!(world.island.held().last(), Some(&held(false)));
+}
+
+#[test]
+fn retrying_a_question_asks_the_same_question_again() {
+    let world = World::ready_ai();
+    world.ai.fail(&[], Failure::new(codes::ASK_CUT_OFF, "cut off"));
+    world.ai.answer(&["second try"]);
+    let mut fake = world.fake().start();
+    fake.command_with("open", &Selection::text("lifetimes"));
+    fake.submit(&page(), QUESTION_INPUT, "why do they exist");
+    assert_eq!(fake.plugin().result.as_ref().expect("result").state, RunState::Failed);
+
+    fake.click(&page(), "重试");
+    let asked = world.ai.asked();
+    assert_eq!(asked.len(), 2);
+    assert!(asked[1].messages[0].text.contains("why do they exist"));
+    assert_eq!(asked[1].messages[0].text, asked[0].messages[0].text);
+    assert!(shows(&mut fake, "second try"));
+}
+
+#[test]
+fn every_state_of_the_page_passes_the_shared_checks() {
+    for locale in LOCALES {
+        let world = World::default();
+        let mut bare = world.fake().locale(locale).start();
+        bare.audit(&page());
+        for capture in [Selection::Nothing, Selection::Elevated, Selection::Unsaved, Selection::text("needs a model")] {
+            bare.command_with("open", &capture);
+            bare.audit(&page());
+        }
+        bare.command_with("explain", &Selection::text("needs a model"));
+        bare.audit(&page());
+
+        let world = World::ready_ai();
+        world.ai.answer(&["Short explanation"]);
+        let mut fake = world.fake().locale(locale).start();
+        fake.command_with("open", &Selection::text("borrow checker"));
+        fake.audit(&page());
+        fake.tap(&page(), "explain");
+        fake.audit(&page());
+        fake.tap(&page(), "todo");
+        fake.audit(&page());
+
+        let world = World::default();
+        let mut running = world.fake_without_ai().locale(locale).start();
+        ready(&mut running);
+        running.command_with("open", &Selection::text("borrow checker"));
+        ready(&mut running);
+        running.tap(&page(), "explain");
+        running.audit(&page());
+    }
 }
 
 #[test]
@@ -364,4 +457,19 @@ fn large_selection_stays_bounded_and_within_view_byte_limit() {
     check(&tree).expect("valid tree");
     let json = serde_json::to_vec(&tree).expect("json");
     assert!(json.len() < BYTE_LIMIT);
+}
+
+fn ready(fake: &mut Fake<TextActions>) {
+    let asked: Vec<u64> = fake.calls().iter().filter(|call| call.service == "ai/v1" && call.method == "status").map(|call| call.id).collect();
+    for id in asked {
+        fake.reply(id, &Status { engine: "local".into(), ready: true, local: true, ..Status::default() });
+    }
+}
+
+fn asking(fake: &Fake<TextActions>) -> u64 {
+    fake.calls().iter().find(|call| call.service == "ai/v1" && call.method == "ask").expect("ask").id
+}
+
+fn held(held: bool) -> Hold {
+    Hold { page: PAGE.into(), held }
 }
