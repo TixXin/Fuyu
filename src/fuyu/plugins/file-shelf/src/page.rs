@@ -64,7 +64,7 @@ fn draw(item: &Item, grid: bool, busy: bool, env: &Env) -> Row {
     if there {
         made = made.files([item.path.clone()]).button(Button::icon_only("external-link", env.t("action.open")).on(Act::Open));
     }
-    made.button(Button::icon_only("x", env.t("action.remove")).on(Act::Remove)).menu(menu::row(item, !grid, busy, env))
+    made.button(Button::icon_only("x", env.t("action.remove")).on(Act::Remove)).menu(menu::row(item, busy, env))
 }
 
 pub fn rows(state: &FileShelf, env: &Env, from: u32, to: u32) -> Vec<Row> {
@@ -224,12 +224,11 @@ pub fn page(state: &FileShelf, env: &Env) -> Node {
         .takes(Act::Dropped)
         .on_dragged(Act::Dragged)
         .peeks(Act::Peek)
+        .renames(Act::Rename)
         .empty(nothing(state, &shelf, env));
-    table = if state.grid {
-        table.grid(Columns::Least(TILE_WIDTH)).look(Look::Tile)
-    } else {
-        table.renames(Act::Rename)
-    };
+    if state.grid {
+        table = table.grid(Columns::Least(TILE_WIDTH)).look(Look::Tile);
+    }
     if !state.grid && !shelf.items.is_empty() {
         table = table.keys_from(SEARCH);
     }

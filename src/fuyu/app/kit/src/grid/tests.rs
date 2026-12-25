@@ -215,3 +215,54 @@ fn a_tick_says_whether_it_is_on(cx: &mut TestAppContext) {
     assert_eq!(cx.need(Role::CheckBox, "第 1 张").toggled(), Some(gpui::Toggled::True));
     assert_eq!(cx.need(Role::GridCell, "第 1 张").is_selected(), Some(true));
 }
+
+#[gpui::test]
+fn a_cell_is_renamed_in_its_place(cx: &mut TestAppContext) {
+    let (_, log, cx) = drawn(cx, by(3, 5), Ways { renames: true, ..Ways::default() }, 600.0);
+    cx.keys("right f2");
+    cx.redraw();
+    let there = inside(cx, "第 1 张", 0.5);
+    cx.simulate_click(there, Modifiers::default());
+    cx.redraw();
+    assert!(log.take().iter().all(|told| *told != pressed(1)), "a click while typing does not open the cell");
+    cx.keys("ctrl-a");
+    cx.simulate_input("新名字");
+    cx.keys("enter");
+    assert_eq!(log.take(), [Told::Done(ListDone::Rename { id: "c1".into(), name: "新名字".into() })]);
+    cx.keys("f2");
+    cx.redraw();
+    cx.simulate_input("算了");
+    cx.keys("escape");
+    cx.redraw();
+    assert!(log.take().is_empty());
+    assert!(cx.node(Role::TextInput, "改名 第 1 张").is_none());
+    cx.keys("enter");
+    assert_eq!(log.take(), [pressed(1)], "the keys are back on the grid");
+}
+
+#[gpui::test]
+fn a_menu_stays_inside_a_low_stage(cx: &mut TestAppContext) {
+    let made = Rc::new(RefCell::new(None));
+    let kept = Rc::clone(&made);
+    let cx = show(cx, move |_, cx| {
+        let grid = kept.borrow_mut().get_or_insert_with(|| cx.new(|cx| Grid::new(by(2, 4), cx))).clone();
+        div().w_full().h(px(260.0)).child(crate::stage(crate::Theme::of(cx), div().size_full().child(grid)))
+    });
+    let grid: Entity<Grid> = made.borrow().clone().expect("the grid was drawn");
+    cx.update(|_, cx| {
+        grid.update(cx, |grid, cx| {
+            let items = || (0..7).map(|at| crate::context_menu::MenuItem::new(format!("{at}"), format!("第 {at} 项"))).collect();
+            let menu: crate::list::RowMenu = Rc::new(move |_, _, _| crate::context_menu::MenuSpec::new("条目", vec![crate::context_menu::MenuGroup::new(items())]));
+            grid.set_ways(Ways { menu: Some(menu), ..Ways::default() }, cx);
+            grid.put_rows(0, numbered(0, 4), cx);
+        });
+    });
+    cx.redraw();
+    let at = inside(cx, "第 0 张", 0.5);
+    let at = point(at.x, px(120.0));
+    cx.update(|window, cx| grid.update(cx, |grid, cx| grid.open_menu_at(0, at, window, cx)));
+    cx.redraw();
+    let menu = cx.need(Role::Menu, "条目").bounds().expect("it has a place");
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    assert!(menu.y0 >= 0.0 && menu.y1 / scale <= 252.0, "{menu:?} at {scale}");
+}

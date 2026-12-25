@@ -100,6 +100,17 @@ fn files() -> List {
 }
 
 #[gpui::test]
+fn a_cell_of_a_grid_is_renamed_from_its_menu(cx: &mut TestAppContext) {
+    let (_, told, cx) = show(cx, column([files().grid(fuyu_view::Columns::Count(2))]));
+    right_click(cx, Role::GridCell, "第二条");
+    cx.press(Role::MenuItem, "重命名");
+    cx.redraw();
+    cx.simulate_input("新名字");
+    cx.keys("enter");
+    assert_eq!(told.take(), [json!({ "action": "\"renamed\"", "list": "files", "row": "b", "value": "新名字" })]);
+}
+
+#[gpui::test]
 fn a_row_menu_tells_which_rows_and_which_item(cx: &mut TestAppContext) {
     let (_, told, cx) = show(cx, column([files()]));
     let pin = |rows: &[&str]| json!({ "action": "\"pin\"", "list": "files", "row": rows[0], "value": rows });

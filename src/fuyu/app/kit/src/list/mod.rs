@@ -2,7 +2,7 @@ pub(crate) mod carry;
 mod fed;
 mod glide;
 pub(crate) mod pick;
-mod row_acts;
+pub(crate) mod row_acts;
 pub(crate) mod rows;
 
 use std::{collections::{HashMap, HashSet}, ops::Range, rc::Rc};

@@ -16,6 +16,13 @@ pub(super) struct Renaming {
     _heard: [Subscription; 2],
 }
 
+pub(crate) fn name_field(old: &SharedString, window: &mut Window, cx: &mut App) -> Entity<Input> {
+    let name = SharedString::from(format!("{} {old}", Word::Rename.text(Theme::of(cx).lang)));
+    let input = cx.new(|cx| Input::new(InputSpec { name, value: old.clone(), send: SendWhen::Enter, ..InputSpec::default() }, window, cx));
+    input.update(cx, |input, cx| input.take_all(window, cx));
+    input
+}
+
 #[derive(Default)]
 pub(super) struct Acts {
     menu: Option<(Entity<Menu>, Subscription)>,
@@ -115,9 +122,7 @@ impl List {
         let Some(old) = self.held.find(at).map(super::Row::name) else {
             return;
         };
-        let name = SharedString::from(format!("{} {old}", Word::Rename.text(Theme::of(cx).lang)));
-        let input = cx.new(|cx| Input::new(InputSpec { name, value: old.clone(), send: SendWhen::Enter, ..InputSpec::default() }, window, cx));
-        input.update(cx, |input, cx| input.take_all(window, cx));
+        let input = name_field(&old, window, cx);
         let field = input.focus_handle(cx);
         let heard = [
             cx.subscribe_in(&input, window, |this, _, event: &InputSent, window, cx| {

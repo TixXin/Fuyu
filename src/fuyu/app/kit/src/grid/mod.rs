@@ -8,6 +8,8 @@ use gpui::{AnyElement, App, ClickEvent, Context, DragMoveEvent, EventEmitter, Ex
 
 use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, Edged, FADED, Lettered, Outlined, Ring, mark}, drag_out::leave, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, list::{Group, ListDone, ListEvent, Row, Ways, carry::{Carried, Ghost}, heading, outside, pick::{How, Picks}, rows::Held, takes_files}, popup::{notify_later, watch_width}, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
 
+use gpui_base::input::Escape;
+
 use acts::Acts;
 use carry::{Carry, Side};
 use places::{Line, Spot, Way, column_of, first_spot, line_of, lines, step};
@@ -370,7 +372,12 @@ impl Grid {
             let place = div().absolute().top(theme.space(Size::S)).right(theme.space(Size::S)).child(div().flex().items_center().gap(unit(2.0)).p(unit(2.0)).rounded(theme.radius(Radius::Medium)).bg(ground).children(buttons).children(more));
             if shown { place } else { place.invisible().group_hover("cell", |style| style.visible()) }
         });
-        let title = (!name.is_empty()).then(|| div().max_w_full().min_w_0().child(Text::new("title", row.title.clone()).lines(if tile { 2 } else { 1 }).expands(false)));
+        let field = self.field_of(&row.id);
+        let still = field.is_none();
+        let title = match field {
+            Some(field) => Some(div().w_full().min_w_0().child(field)),
+            None => (!name.is_empty()).then(|| div().max_w_full().min_w_0().child(Text::new("title", row.title.clone()).lines(if tile { 2 } else { 1 }).expands(false))),
+        };
         let inside = div()
             .w_full()
             .min_w_0()
@@ -405,7 +412,7 @@ impl Grid {
             .when(tile, |made| made.bg(colors.card))
             .when(picked, |made| made.bg(theme.wash(Tone::Accent)))
             .chosen(picked, theme)
-            .when(self.ways.sorts || self.ways.files.is_some(), |made| {
+            .when(still && (self.ways.sorts || self.ways.files.is_some()), |made| {
                 let (carried, theme) = (Carried { list: cx.entity_id(), at, name }, Rc::clone(theme));
                 let made = made.on_drag(carried, move |carried, grip, _, cx| Ghost::of(carried, grip, &theme, cx));
                 match self.ways.files.clone() {
@@ -438,7 +445,7 @@ impl Grid {
                 let line = div().absolute().top_0().bottom_0().w(unit(2.0)).rounded_full().bg(colors.accent);
                 if side == Side::Before { line.left(unit(-3.0)) } else { line.right(unit(-3.0)) }
             }))
-            .when(acts, |made| {
+            .when(acts && still, |made| {
                 made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over))).on_click(cx.listener(move |this, event: &ClickEvent, _, cx| this.act(Spot::Cell(at), How::from(event.modifiers(), cx), cx)))
             })
             .into_any_element()
@@ -519,6 +526,12 @@ impl Render for Grid {
             }))
             .child(bar(&theme, &self.state))
             .children(self.menu())
+            .capture_action(cx.listener(|this, _: &Escape, window, cx| {
+                if this.is_renaming() {
+                    cx.stop_propagation();
+                    this.renamed(false, window, cx);
+                }
+            }))
             .on_key_up(cx.listener(|this, event: &KeyUpEvent, _, cx| {
                 if event.keystroke.key == "space" {
                     this.space_up(cx);

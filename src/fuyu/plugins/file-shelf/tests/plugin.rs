@@ -82,6 +82,10 @@ fn the_shelf_outlives_a_restart() {
     choose(&mut fake, &["a.txt"], "置顶");
     let id = id_of(&fake, "a.txt");
     fake.rename(&page(), LIST, &id, " 合同 ");
+    fake.click(&page(), "改成网格");
+    fake.rename(&page(), LIST, &id, "旧合同");
+    assert_eq!(titles(&mut fake)[0], "旧合同", "a tile can be renamed too");
+    fake.rename(&page(), LIST, &id, "合同");
     let saved = fake.stop();
     let mut again = world.fake().state(saved).start();
     again.show(&page());

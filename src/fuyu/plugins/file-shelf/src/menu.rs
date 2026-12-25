@@ -6,7 +6,7 @@ use fuyu_contracts_clipboard::shelf::State;
 use crate::Act;
 use crate::item::{Item, Target};
 
-pub fn row(item: &Item, renames: bool, busy: bool, env: &Env) -> Menu {
+pub fn row(item: &Item, busy: bool, env: &Env) -> Menu {
     let there = item.state == State::Present;
     let entry = |key: &str, act: Act| menu_item(key, env.t(&format!("action.{key}"))).on(act);
     let mut make: Vec<MenuItem> = Vec::new();
@@ -20,14 +20,8 @@ pub fn row(item: &Item, renames: bool, busy: bool, env: &Env) -> Menu {
         .collect();
     make.extend(targets);
     make.push(entry("pack", Act::Pack).icon("archive").disabled(busy || !there));
-    let mut own = vec![if item.pinned {
-        entry("unpin", Act::Pin(false)).icon("pin-off")
-    } else {
-        entry("pin", Act::Pin(true)).icon("pin")
-    }];
-    if renames {
-        own.push(menu_item("rename", env.t("action.rename")).icon("pencil").renames());
-    }
+    let pin = if item.pinned { entry("unpin", Act::Pin(false)).icon("pin-off") } else { entry("pin", Act::Pin(true)).icon("pin") };
+    let own = [pin, menu_item("rename", env.t("action.rename")).icon("pencil").renames()];
     menu(
         "",
         [

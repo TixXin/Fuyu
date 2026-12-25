@@ -1,15 +1,23 @@
 use std::time::Duration;
 
-use gpui::{AppContext, Bounds, Context, Entity, Keystroke, Pixels, Point, SharedString, Subscription, Task, Window};
+use gpui::{AppContext, Bounds, Context, Entity, Focusable, Keystroke, Pixels, Point, SharedString, Subscription, Task, Window};
 
-use crate::{context_menu::{Menu, MenuPicked, asks_for_menu}, list::{ListDone, pick::How}};
+use crate::{context_menu::{Menu, MenuPicked, asks_for_menu}, input::{Input, InputSent}, list::{ListDone, pick::How, row_acts::name_field}};
 
 use super::{Grid, places::Spot};
+
+struct Renaming {
+    id: SharedString,
+    input: Entity<Input>,
+    old: SharedString,
+    _heard: [Subscription; 2],
+}
 
 #[derive(Default)]
 pub(super) struct Acts {
     menu: Option<(Entity<Menu>, Subscription)>,
     about: Vec<SharedString>,
+    renaming: Option<Renaming>,
     peek: Peek,
 }
 
@@ -62,7 +70,16 @@ impl Grid {
     }
 
     pub(super) fn cell_key(&mut self, stroke: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let (Spot::Cell(at), Some(made)) = (self.at, self.ways.menu.clone()) else {
+        let Spot::Cell(at) = self.at else {
+            return false;
+        };
+        if self.ways.renames && stroke.key == "f2" && !stroke.modifiers.modified() {
+            if let Some(id) = self.held.find(at).map(|row| row.id.clone()) {
+                self.rename(&id, window, cx);
+            }
+            return true;
+        }
+        let Some(made) = self.ways.menu.clone() else {
             return false;
         };
         if asks_for_menu(stroke) {
@@ -83,6 +100,54 @@ impl Grid {
         };
         cx.emit(ListDone::Menu { rows: about, item });
         true
+    }
+
+    pub fn rename(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(old) = self.held.place(id).and_then(|at| self.held.find(at)).map(crate::list::Row::name) else {
+            return;
+        };
+        let input = name_field(&old, window, cx);
+        let field = input.focus_handle(cx);
+        let heard = [
+            cx.subscribe_in(&input, window, |this, _, event: &InputSent, window, cx| {
+                if matches!(event, InputSent::Entered(_)) {
+                    this.renamed(true, window, cx);
+                }
+            }),
+            cx.on_blur(&field, window, |this, window, cx| this.renamed(true, window, cx)),
+        ];
+        self.measure(id);
+        self.acts.renaming = Some(Renaming { id: id.clone(), input, old, _heard: heard });
+        cx.notify();
+    }
+
+    pub(super) fn renamed(&mut self, keep: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(renaming) = self.acts.renaming.take() else {
+            return;
+        };
+        if renaming.input.focus_handle(cx).is_focused(window) {
+            window.focus(&self.handle, cx);
+        }
+        self.measure(&renaming.id);
+        let name = SharedString::from(renaming.input.read(cx).text(cx).trim().to_owned());
+        if keep && !name.is_empty() && name != renaming.old {
+            cx.emit(ListDone::Rename { id: renaming.id, name });
+        }
+        cx.notify();
+    }
+
+    pub(super) fn is_renaming(&self) -> bool {
+        self.acts.renaming.is_some()
+    }
+
+    pub(super) fn field_of(&self, id: &SharedString) -> Option<Entity<Input>> {
+        self.acts.renaming.as_ref().filter(|renaming| renaming.id == *id).map(|renaming| renaming.input.clone())
+    }
+
+    fn measure(&self, id: &SharedString) {
+        if let Some(line) = self.held.place(id).and_then(|at| super::line_of(&self.lines, Spot::Cell(at))) {
+            self.state.remeasure_items(line..line + 1);
+        }
     }
 
     fn cell_bounds(&self, at: usize) -> Option<Bounds<Pixels>> {

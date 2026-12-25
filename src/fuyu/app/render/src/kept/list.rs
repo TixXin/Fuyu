@@ -372,8 +372,9 @@ impl Page {
                 let Some(item) = row.menu.as_ref().and_then(|menu| menu.find(|one| one.id == item.as_ref())) else { return };
                 if item.renames {
                     let id = SharedString::from(row.id.clone());
-                    if let Some(entity) = kept.entity.list() {
-                        entity.update(cx, |entity, cx| entity.rename(&id, window, cx));
+                    match &kept.entity {
+                        Shown::List(list) => list.update(cx, |list, cx| list.rename(&id, window, cx)),
+                        Shown::Grid(grid) => grid.update(cx, |grid, cx| grid.rename(&id, window, cx)),
                     }
                 } else {
                     at.tell(&item.on, list, rows.first().map(ToString::to_string), picked(rows));
