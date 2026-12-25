@@ -2,14 +2,14 @@
 #![cfg(target_os = "macos")]
 
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     ffi::c_void,
     panic::{AssertUnwindSafe, catch_unwind},
     ptr::NonNull,
     rc::Rc,
 };
 
-use app_shell_native::{Kind, Panel, Pixels, Point, Reason, screens};
+use app_shell_native::{Kind, Moment, Panel, Pixels, Point, Reason, Signals, screens};
 use objc2::{
     MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::Retained,
@@ -17,7 +17,7 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSPanel, NSPopUpMenuWindowLevel, NSResponder, NSScreen, NSView, NSWindow,
-    NSWindowStyleMask,
+    NSWindowStyleMask, NSWorkspace, NSWorkspaceWillPowerOffNotification,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use raw_window_handle::{AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
@@ -157,13 +157,24 @@ fn a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen() {
     }
 }
 
+fn a_log_out_that_was_only_asked_for_ends_nothing() {
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let ears = Rc::clone(&heard);
+    let signals = Signals::listen(Rc::new(move |moment| ears.borrow_mut().push(moment))).expect("this is the main thread");
+    let center = NSWorkspace::sharedWorkspace().notificationCenter();
+    unsafe { center.postNotificationName_object(NSWorkspaceWillPowerOffNotification, None) };
+    drop(signals);
+    assert_eq!(*heard.borrow(), [Moment::SessionEnding]);
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn main() -> i32 {
     NSApplication::sharedApplication(main_thread()).setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
-    let tests: [(&str, fn()); 3] = [
+    let tests: [(&str, fn()); 4] = [
         ("pop_ups_and_pins_stay_on_their_own_level", pop_ups_and_pins_stay_on_their_own_level),
         ("a_panel_beside_the_menu_bar_is_not_pushed_below_it", a_panel_beside_the_menu_bar_is_not_pushed_below_it),
         ("a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen", a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen),
+        ("a_log_out_that_was_only_asked_for_ends_nothing", a_log_out_that_was_only_asked_for_ends_nothing),
     ];
     println!("\nrunning {} tests", tests.len());
     let failed = Cell::new(0);

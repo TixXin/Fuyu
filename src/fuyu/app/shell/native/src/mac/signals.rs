@@ -95,7 +95,6 @@ impl Signals {
             Watch::on(center, name, None, move || told(moment))
         };
         let space_told = Rc::clone(&told);
-        let power_told = Rc::clone(&told);
         let watches = unsafe {
             vec![
                 watch(&usual, NSApplicationDidChangeScreenParametersNotification, Moment::ScreensChanged),
@@ -107,10 +106,7 @@ impl Signals {
                 }),
                 watch(&shared, NSWorkspaceDidActivateApplicationNotification, Moment::FrontChanged),
                 watch(&shared, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification, Moment::ComfortChanged),
-                Watch::on(&shared, NSWorkspaceWillPowerOffNotification, None, move || {
-                    power_told(Moment::SessionEnding);
-                    power_told(Moment::SessionOver);
-                }),
+                watch(&shared, NSWorkspaceWillPowerOffNotification, Moment::SessionEnding),
             ]
         };
         Ok(Self { told, presses: RefCell::default(), _watches: watches })
