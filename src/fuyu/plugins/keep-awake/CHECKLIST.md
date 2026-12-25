@@ -18,11 +18,12 @@
 - [x] 退出浮屿、插件停用后手动那份没了；插件自己歇下、换版、崩了重起时还在（有测试）
 - [x] 一条命令开关 1 小时，开成了或没开成都弹一条横幅（有测试）
 - [x] 设置和设置页里写明手机远控来之前默认只有手动限时管用
+- [x] 页头和设置页在中英两种语言下过界面通用检查（`every_surface_passes_the_ui_checks_in_both_languages`）
 - [x] 三份都经 `power/v1` 拿着，归插件所有，浮屿被强行结束系统也会收回
-- [ ] 页头按钮只在 AI 会话那一页出现：清单里写了 `pages = ["agents"]`，主程序还不画页头，也不认 `pages`
+- [ ] 页头按钮只在 AI 会话那一页出现：清单里写了 `pages = ["agents"]`，主程序已经按它画页头（`app/fuyu/src/plugins/headers.rs`），这一条没有测试、没上屏看过
 - [ ] 设置页里的手动限时：清单里写了 `settings.page/v2`，主程序还不画
-- [ ] `agents/v1` 有了契约，还没有插件提供；等 AI 会话插件写好，两个一起跑一遍
-- [ ] 有审批没处理也算忙：要给会话的插件在等审批时把会话标成 `Waiting`
+- [ ] `agents/v1` 由 `@fuyu/agents` 提供了，这个插件还没和它一起跑过（测试里用的是假的会话单子）
+- [x] 有审批没处理也算忙：会话插件在等审批时标 `Waiting`（`plugins/agent-claude/tests/report.rs`），`Waiting` 算忙（有测试）
 - [ ] 真机：开着浮屿按一次命令，`powercfg /requests`（要管理员）里有「Fuyu @fuyu/keep-awake manual timer」，再按一次没了
 - [ ] 真机：笔记本拔电源，代理那份放开，手动那份还在
 

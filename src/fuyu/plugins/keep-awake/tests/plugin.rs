@@ -6,7 +6,7 @@ use fuyu_contracts_agents::keep_awake::{PHONE_LEASE_MS, Phone};
 use fuyu_contracts_agents::{Session, Status};
 use fuyu_contracts_plugins::commands::{CommandsV1, FakeCommands, Plugin as Installed};
 use fuyu_plugin::api::{Inbound, UserAct};
-use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::Action;
 use fuyu_plugin::{Plugin, Point, Surface};
 use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
@@ -355,4 +355,27 @@ fn the_header_button_is_named_after_the_state() {
     grant(&mut fake, 1);
     let tree = serde_json::to_string(&fake.render(&header())).unwrap();
     assert!(tree.contains("防休眠 · 手动防休眠 · 剩余 1 小时"), "{tree}");
+}
+
+#[test]
+fn every_surface_passes_the_ui_checks_in_both_languages() {
+    for locale in LOCALES {
+        let mut fake = new().setting("agentKeepAwakeScope", "always").locale(locale).start();
+        let surfaces = [header(), Surface::new(Point::Settings, PAGE)];
+        for surface in &surfaces {
+            fake.audit(surface);
+        }
+        pick(&mut fake, "two");
+        grant(&mut fake, 1);
+        fake.emit(AgentsV1::sessions(), &vec![session(Status::Working, 0)]);
+        answer(&mut fake, Status::Working);
+        grant(&mut fake, 1);
+        for surface in &surfaces {
+            fake.audit(surface);
+        }
+        fake.emit(PowerV1::awake(), &Awake { held: false, since_ms: 2, problem: Some("x".repeat(400)) });
+        for surface in &surfaces {
+            fake.audit(surface);
+        }
+    }
 }
