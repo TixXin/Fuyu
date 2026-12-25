@@ -139,6 +139,7 @@ pub struct Actions {
     screen: Screen,
     old_done: bool,
     keys_owed: bool,
+    key_tries: u8,
     ticket: u64,
     #[serde(skip)]
     live: Live,

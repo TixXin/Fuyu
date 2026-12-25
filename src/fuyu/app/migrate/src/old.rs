@@ -24,6 +24,7 @@ pub struct Install {
     pub app_data: Option<PathBuf>,
     pub web_data: Option<PathBuf>,
     pub program: Option<PathBuf>,
+    pub knows_portable: bool,
     pub version: String,
 }
 
@@ -49,6 +50,7 @@ impl Install {
             app_data,
             web_data,
             program: program.map(Path::to_path_buf),
+            knows_portable: cfg!(windows),
             version: version.to_owned(),
         }
     }
@@ -87,6 +89,9 @@ impl Install {
     }
 
     fn portable(&self) -> Option<PathBuf> {
+        if !self.knows_portable {
+            return None;
+        }
         let program = self.program.as_deref().filter(|folder| folder.is_absolute())?;
         let folder = program.join(BESIDE);
         (package::of(program) == Package::Portable && !folder.is_file()).then_some(folder)

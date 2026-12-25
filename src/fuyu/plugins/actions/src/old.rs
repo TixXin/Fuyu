@@ -15,6 +15,7 @@ use crate::services::{Fs, FsV1, Legacy, LegacyV1};
 const BASE: &str = "plugins-v3/data/actions";
 const SUFFIX: &str = ".fuyu-action.json";
 const MOST_STATE: u64 = 1 << 20;
+const KEY_TRIES: u8 = 3;
 
 #[derive(Debug, Clone, Default)]
 pub struct Found {
@@ -87,6 +88,11 @@ impl Actions {
         cx.run(async move { owed(&*legacy).await }, Act::KeysOwed);
     }
 
+    pub(crate) fn keys_asked(&mut self, owed: bool) {
+        self.key_tries = self.key_tries.saturating_add(1);
+        self.keys_owed = owed && self.key_tries < KEY_TRIES;
+    }
+
     pub(crate) fn carried(&mut self, result: Result<Option<Found>, Failure>, cx: &mut Cx<Act>) {
         let Ok(found) = result else {
             self.live.note = Some(cx.t("old.failed").to_owned());
@@ -127,6 +133,9 @@ impl Actions {
                 self.library.last_tick = found.schedules.get("lastTickAt").and_then(Value::as_i64);
             }
             let mut notes = Vec::new();
+            if found.keys_owed {
+                notes.push(cx.t("old.keys_owed").to_owned());
+            }
             if !unread.is_empty() {
                 notes.push(cx.tf("old.unread", &[("files", &unread.join(", "))]));
             }

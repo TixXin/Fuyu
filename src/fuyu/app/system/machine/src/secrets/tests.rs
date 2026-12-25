@@ -428,3 +428,18 @@ fn the_contract_answers_each_method_and_keeps_the_error_codes() {
         assert!(!failure.message.contains("hunter2"));
     }
 }
+
+#[test]
+fn what_was_carried_is_kept_apart_by_the_place_it_came_from() {
+    let bench = bench();
+    let secrets = &bench.secrets;
+    secrets.mark_carried(MAIL, "mcp", "token").unwrap();
+    assert!(secrets.was_carried(MAIL, "mcp", "token").unwrap());
+    assert!(!secrets.was_carried(MAIL, "sync", "token").unwrap());
+    secrets.mark_carried(MAIL, "sync", "token").unwrap();
+    assert!(secrets.was_carried(MAIL, "mcp", "token").unwrap());
+    assert!(secrets.was_carried(MAIL, "sync", "token").unwrap());
+    assert_eq!(code(secrets.mark_carried(MAIL, "a/b", "token")), Code::Invalid);
+    secrets.purge(MAIL).unwrap();
+    assert!(!secrets.was_carried(MAIL, "mcp", "token").unwrap());
+}

@@ -69,11 +69,17 @@ const LYRICS_SECRETS: [Named<'static>; 1] = [Named::rename("media-user-token", "
 
 const INDEX: &str = "plugin-secrets.json";
 
-const ADOPTABLE: [Adoptable; 4] = [
+const PLAN_SECRETS: [Named<'static>; 2] = [Named::same("glm"), Named::same("kimi")];
+
+const RELAY_SECRETS: [Named<'static>; 3] = [Named::same("openrouter"), Named::same("newapi"), Named::same("sub2api")];
+
+const ADOPTABLE: [Adoptable; 6] = [
     Adoptable { plugin: "@fuyu/actions", service: "plugin.actions", source: Source::Indexed("actions") },
     Adoptable { plugin: "@fuyu/calendar", service: "calendar", source: Source::Listed("calendar-sources.json") },
     Adoptable { plugin: "@fuyu/ai-services", service: "translation", source: Source::Fixed(&AI_SECRETS) },
     Adoptable { plugin: "@fuyu/lyrics", service: "apple-music", source: Source::Fixed(&LYRICS_SECRETS) },
+    Adoptable { plugin: "@fuyu/agent-usage", service: "plan-usage", source: Source::Fixed(&PLAN_SECRETS) },
+    Adoptable { plugin: "@fuyu/agent-usage", service: "relay-balance", source: Source::Fixed(&RELAY_SECRETS) },
 ];
 
 pub struct Keys {
@@ -129,6 +135,10 @@ fn indexed(home: &Path) -> BTreeMap<String, Vec<String>> {
             (plugin, names.filter(|name| name_fits(name)).map(str::to_owned).collect())
         })
         .collect()
+}
+
+fn index_is_damaged(home: &Path) -> bool {
+    fs::read(home.join(INDEX)).is_ok_and(|bytes| serde_json::from_slice::<BTreeMap<String, Value>>(&bytes).is_err())
 }
 
 fn inherit(install: &Install, keys: &Keys) {
@@ -243,47 +253,59 @@ impl Desk {
         Ok(written)
     }
 
+    fn may_hold_secrets(&self, home: Option<&Path>) -> bool {
+        let stores = self.install.stores();
+        self.keys.is_some() || home.is_some() || stores.leveldb.is_some() || stores.sqlite.is_some()
+    }
+
+    fn names(&self, wanted: &Adoptable, home: Option<&Path>) -> Result<Vec<String>, Failure> {
+        match (&wanted.source, home) {
+            (Source::Listed(list), Some(home)) => listed(&home.join(list)),
+            (Source::Indexed(old), Some(home)) => {
+                let service = |keys: &Keys| format!("{}{}", keys.space, wanted.service);
+                let held = match &self.keys {
+                    Some(keys) => keys.old.accounts(&service(keys))?,
+                    None => None,
+                };
+                if held.is_none() && index_is_damaged(home) {
+                    return Err(Error::new(Code::Damaged, "the old list is damaged").into());
+                }
+                let mut names: BTreeSet<String> = indexed(home).remove(*old).unwrap_or_default().into_iter().collect();
+                names.extend(held.into_iter().flatten().filter(|name| name_fits(name) && !name.contains(':')));
+                Ok(names.into_iter().collect())
+            }
+            _ => Ok(Vec::new()),
+        }
+    }
+
     fn adopt(&self, plugin: &str) -> Result<Vec<String>, Failure> {
-        let Some(wanted) = ADOPTABLE.iter().find(|wanted| wanted.plugin == plugin) else { return Ok(Vec::new()) };
         let home = self.install.home();
         if home.is_none() && self.install.self_contained() {
             return Ok(Vec::new());
         }
-        let owned: Vec<String>;
-        let entries: Vec<Named<'_>> = match wanted.source {
-            Source::Listed(list) => {
-                let Some(home) = home else { return Ok(Vec::new()) };
-                owned = listed(&home.join(list))?;
-                owned.iter().map(|name| Named::same(name)).collect()
-            }
-            Source::Indexed(old) => {
-                let Some(home) = home else { return Ok(Vec::new()) };
-                let mut names: BTreeSet<String> = indexed(&home).remove(old).unwrap_or_default().into_iter().collect();
-                if let Some(keys) = &self.keys {
-                    let held = keys.old.accounts(&format!("{}{}", keys.space, wanted.service))?;
-                    names.extend(held.into_iter().flatten().filter(|name| name_fits(name) && !name.contains(':')));
+        let mut sets = Vec::new();
+        for wanted in ADOPTABLE.iter().filter(|wanted| wanted.plugin == plugin) {
+            sets.push((wanted, self.names(wanted, home.as_deref())?));
+        }
+        let mut entries: Vec<(&str, Named<'_>)> = Vec::new();
+        for (wanted, names) in &sets {
+            match wanted.source {
+                Source::Fixed(fixed) if self.may_hold_secrets(home.as_deref()) => {
+                    entries.extend(fixed.iter().map(|entry| (wanted.service, *entry)));
                 }
-                owned = names.into_iter().collect();
-                owned.iter().map(|name| Named::same(name)).collect()
+                _ => entries.extend(names.iter().map(|name| (wanted.service, Named::same(name)))),
             }
-            Source::Fixed(fixed) => {
-                let stores = self.install.stores();
-                if self.keys.is_none() && home.is_none() && stores.leveldb.is_none() && stores.sqlite.is_none() {
-                    return Ok(Vec::new());
-                }
-                fixed.to_vec()
-            }
-        };
+        }
         if entries.is_empty() {
             return Ok(Vec::new());
         }
         let keys = self.keys.as_ref().ok_or_else(|| Error::failed("the credential store is not available"))?;
-        let old = format!("{}{}", keys.space, wanted.service);
         let _turn = self.moving.lock().unwrap_or_else(PoisonError::into_inner);
         let mut moved = Vec::new();
         let mut failed = Vec::new();
-        for entry in entries {
-            match move_one(keys, plugin, &old, entry) {
+        for (service, entry) in entries {
+            let old = format!("{}{service}", keys.space);
+            match move_one(keys, plugin, service, entry) {
                 Ok(done) => {
                     for (from, to) in done {
                         self.trail.note(plugin, Did::OtherSecret, &format!("{old}/{from}"));
@@ -315,17 +337,17 @@ fn read_old<'a>(keys: &Keys, old: &str, name: &'a str) -> Result<Option<(&'a str
     Ok(read_whole(&*keys.old, old, name)?.filter(|value| !value.is_empty()).map(|value| (name, value)))
 }
 
-fn move_one<'a>(keys: &Keys, plugin: &str, old: &str, entry: Named<'a>) -> Result<Vec<(&'a str, &'a str)>, Error> {
-    if keys.new.was_carried(plugin, entry.to)? {
+fn move_one<'a>(keys: &Keys, plugin: &str, service: &str, entry: Named<'a>) -> Result<Vec<(&'a str, &'a str)>, Error> {
+    if keys.new.was_carried(plugin, service, entry.from)? {
         return Ok(Vec::new());
     }
-    let done = copy_one(keys, plugin, old, entry)?;
+    let done = copy_one(keys, plugin, &format!("{}{service}", keys.space), entry)?;
     let companion = match entry.with {
         Some((_, name)) => exists_in_new(keys, plugin, name)?,
         None => false,
     };
     if companion || exists_in_new(keys, plugin, entry.to)? {
-        keys.new.mark_carried(plugin, entry.to)?;
+        keys.new.mark_carried(plugin, service, entry.from)?;
     }
     Ok(done)
 }

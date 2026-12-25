@@ -514,7 +514,7 @@ impl Actions {
             }
             Act::Told(message) => self.live.note = message,
             Act::Old(found) => self.carried(found, cx),
-            Act::KeysOwed(owed) => self.keys_owed = owed,
+            Act::KeysOwed(owed) => self.keys_asked(owed),
             Act::Timer(due) => self.rang(&due.id, cx),
             Act::Clock => {
                 self.live.armed = None;

@@ -153,17 +153,18 @@ impl Secrets {
         Ok(())
     }
 
-    pub fn was_carried(&self, plugin: &str, name: &str) -> Result<bool> {
+    pub fn was_carried(&self, plugin: &str, place: &str, name: &str) -> Result<bool> {
         check_plugin(plugin)?;
         let _turn = self.turn();
-        Ok(self.inner.carried.names(plugin)?.contains(name))
+        Ok(self.inner.carried.names(plugin)?.contains(&format!("{place}/{name}")))
     }
 
-    pub fn mark_carried(&self, plugin: &str, name: &str) -> Result<()> {
+    pub fn mark_carried(&self, plugin: &str, place: &str, name: &str) -> Result<()> {
         check_plugin(plugin)?;
+        check_name(place)?;
         check_name(name)?;
         let _turn = self.turn();
-        self.inner.carried.add(plugin, name).map(drop)
+        self.inner.carried.add(plugin, &format!("{place}/{name}")).map(drop)
     }
 
     pub fn inherit(&self, plugin: &str, name: &str) -> Result<()> {

@@ -22,6 +22,7 @@ const SPACE: &str = "test.old.";
 const CALENDAR: &str = "@fuyu/calendar";
 const AI_SERVICES: &str = "@fuyu/ai-services";
 const LYRICS: &str = "@fuyu/lyrics";
+const USAGE: &str = "@fuyu/agent-usage";
 
 struct NeverUp;
 
@@ -57,6 +58,7 @@ impl Computer {
             app_data: Some(self.at("roaming")),
             web_data: Some(self.at("webview")),
             program: Some(self.at("program")),
+            knows_portable: true,
             version: "0.5.0".into(),
         }
     }
@@ -166,6 +168,19 @@ fn a_portable_copy_never_takes_what_the_computer_has() {
 }
 
 #[test]
+fn a_system_without_portable_copies_pays_the_marker_no_mind() {
+    let computer = Computer::new();
+    computer.write("me/.fuyu/todos.json", "{}");
+    computer.write("program/fuyu-portable.txt", "");
+    computer.write("program/data/todos.json", "{}");
+    let install = Install { knows_portable: false, ..computer.install() };
+    assert_eq!(install.home(), Some(computer.at("me/.fuyu")));
+    assert!(!install.self_contained());
+    let here = Install::here(|_| None, None, "1.2.3");
+    assert_eq!(here.knows_portable, cfg!(windows));
+}
+
+#[test]
 fn the_places_come_from_the_environment() {
     let root = tempfile::tempdir().unwrap();
     let here = root.path().as_os_str().to_owned();
@@ -232,6 +247,8 @@ async fn a_clean_computer_answers_with_nothing() {
     assert!(legacy.adopt_secrets(caller(CALENDAR), ()).await.unwrap().is_empty());
     assert!(legacy.adopt_secrets(caller(AI_SERVICES), ()).await.unwrap().is_empty());
     assert!(legacy.adopt_secrets(caller(LYRICS), ()).await.unwrap().is_empty());
+    assert!(legacy.adopt_secrets(caller(ACTIONS), ()).await.unwrap().is_empty());
+    assert!(legacy.adopt_secrets(caller(USAGE), ()).await.unwrap().is_empty());
 }
 
 struct Locked(Arc<MemoryVault>);
@@ -680,4 +697,84 @@ async fn names_the_old_index_held_are_known_where_the_store_cannot_list_them() {
     new.remove(same, "token").unwrap();
     let (_second, new) = start();
     assert!(new.list(same, None).unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_damaged_list_is_said_where_the_store_cannot_name_what_it_holds() {
+    let computer = Computer::new();
+    computer.write("me/.fuyu/home-migration.json", "{}");
+    computer.write("me/.fuyu/plugin-secrets.json", "{");
+    for (lists, expected) in [(true, Ok(0)), (false, Err("damaged".to_owned()))] {
+        let (keys, _) = keys(&computer, Arc::new(MemoryVault::new(2560, lists)));
+        let kernel = computer.kernel();
+        provide(&kernel, computer.install(), Some(keys)).unwrap();
+        let asked = kernel.service::<LegacyV1>().adopt_secrets(caller(ACTIONS), ()).await;
+        assert_eq!(asked.map(|moved| moved.len()).map_err(|failure| failure.code), expected);
+    }
+}
+
+#[test]
+fn no_two_old_places_give_one_plugin_the_same_name() {
+    let mut taken = std::collections::BTreeSet::new();
+    for one in &super::ADOPTABLE {
+        let super::Source::Fixed(names) = one.source else { continue };
+        for name in names {
+            let companion = name.with.map(|(_, to)| to);
+            for to in [Some(name.to), companion].into_iter().flatten() {
+                assert!(taken.insert((one.plugin, to)), "{} gets {to} twice", one.plugin);
+            }
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_usage_keys_come_over_from_both_old_services() {
+    let computer = Computer::new();
+    let old = Arc::new(MemoryVault::default());
+    let plan = format!("{SPACE}plan-usage");
+    let relay = format!("{SPACE}relay-balance");
+    let openrouter = r#"{"key":"FAKE-SECRET-OR"}"#;
+    let newapi = r#"{"key":"FAKE-SECRET-NA","url":"https://relay.example.invalid"}"#;
+    for (service, name, value) in [
+        (&plan, "glm", "FAKE-SECRET-GLM"),
+        (&plan, "kimi", "FAKE-SECRET-KIMI"),
+        (&plan, "unlisted", "FAKE-SECRET-UNLISTED"),
+        (&relay, "openrouter", openrouter),
+        (&relay, "newapi", newapi),
+        (&relay, "sub2api", r#"{"__fuyu_chunked__":1,"chunks":3}"#),
+        (&relay, "sub2api:chunk-0", r#"{"key":"FAKE-SE"#),
+        (&relay, "sub2api:chunk-1", r#"CRET-SUB","refresh_token":"FAKE-SE"#),
+        (&relay, "sub2api:chunk-2", r#"CRET-REFRESH"}"#),
+    ] {
+        old.write(service, name, value).unwrap();
+    }
+    computer.write("me/.fuyu/home-migration.json", "{}");
+    let (keys, new) = keys(&computer, Arc::clone(&old));
+    new.set(USAGE, "kimi", "MINE-KIMI").unwrap();
+    let kernel = computer.kernel();
+    provide(&kernel, computer.install(), Some(keys)).unwrap();
+    let legacy = kernel.service::<LegacyV1>();
+
+    for stranger in ["@fuyu/mail", "@someone/agent-usage"] {
+        assert!(legacy.adopt_secrets(caller(stranger), ()).await.unwrap().is_empty(), "{stranger}");
+        assert!(new.list(stranger, None).unwrap().is_empty(), "{stranger}");
+    }
+    let moved = legacy.adopt_secrets(caller(USAGE), ()).await.unwrap();
+    assert_eq!(moved, ["glm", "openrouter", "newapi", "sub2api"]);
+    assert_eq!(new.get(USAGE, None, "glm").unwrap(), "FAKE-SECRET-GLM");
+    assert_eq!(new.get(USAGE, None, "kimi").unwrap(), "MINE-KIMI");
+    assert_eq!(new.get(USAGE, None, "openrouter").unwrap(), openrouter);
+    assert_eq!(new.get(USAGE, None, "newapi").unwrap(), newapi);
+    assert_eq!(new.get(USAGE, None, "sub2api").unwrap(), r#"{"key":"FAKE-SECRET-SUB","refresh_token":"FAKE-SECRET-REFRESH"}"#);
+    assert!(new.get(USAGE, None, "unlisted").is_err());
+    assert!(legacy.adopt_secrets(caller(USAGE), ()).await.unwrap().is_empty());
+    for name in ["glm", "openrouter"] {
+        new.remove(USAGE, name).unwrap();
+    }
+    assert!(legacy.adopt_secrets(caller(USAGE), ()).await.unwrap().is_empty());
+    assert!(["glm", "openrouter"].iter().all(|name| new.get(USAGE, None, name).is_err()));
+    assert_eq!(old.entries().len(), 9);
+    let noted: Vec<String> = kernel.trail().of(USAGE).into_iter().map(|trace| trace.what).collect();
+    assert_eq!(noted.len(), 4);
+    assert!(noted.iter().all(|what| !what.contains("FAKE") && !what.contains("example")), "{noted:?}");
 }

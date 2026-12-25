@@ -77,3 +77,20 @@ fn a_secret_that_cannot_be_moved_does_not_hold_the_actions_back() {
     let after = Desk::with(old_data(), state);
     assert_eq!(after.services.legacy.asked(), 0);
 }
+
+#[test]
+fn it_says_that_secrets_are_missing_and_gives_up_after_three_more_tries() {
+    let refusing = || {
+        let services = old_data();
+        services.legacy.set_refusing(true);
+        services
+    };
+    let mut desk = Desk::with(refusing(), None);
+    assert!(desk.texts().contains("旧动作存的密钥没有全搬过来"));
+    for asked in [1, 1, 1, 0, 0] {
+        let state = desk.fake.saved().cloned();
+        desk = Desk::with(refusing(), state);
+        assert_eq!(desk.services.legacy.asked(), asked);
+        assert!(!desk.texts().contains("旧动作存的密钥"));
+    }
+}

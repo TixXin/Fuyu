@@ -239,6 +239,7 @@ marks_lost = "The file that noted which actions were off or revoked cannot be re
 schedules_lost = "The old schedule file cannot be read, so no schedules came over"
 failed = "The old actions were not read; the old files were not touched and it is tried again at the next start"
 unread = "These old actions cannot be understood and were not carried over: {files}"
+keys_owed = "Not all secrets of the old actions came over; it is tried again at the next start, or enter them again in the action"
 
 [search]
 title = "Actions"
