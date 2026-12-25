@@ -6,6 +6,7 @@ mod relay;
 mod shell;
 mod statusline;
 
+use std::ffi::OsString;
 use std::io::BufReader;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -25,16 +26,33 @@ Usage:
 
 Switch the local API on in Fuyu > Settings > Local API first.";
 const WRONG_USAGE: u8 = 2;
+const NOT_TEXT: u8 = 101;
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args_os().skip(1).map(|arg| arg.to_string_lossy().into_owned()).collect();
-    let (first, rest) = args.split_first().map_or(("help", &[][..]), |(first, rest)| (first.as_str(), rest));
-    match first {
-        "relay" => {
-            relay::run(rest);
+    let given: Vec<OsString> = std::env::args_os().skip(1).collect();
+    match given.split_first() {
+        Some((first, rest)) if first == "relay" => {
+            relay::run(&as_text(rest));
             ExitCode::SUCCESS
         }
-        "plugin" => plugin::run(rest),
+        Some((first, rest)) if first == "plugin" => plugin::run(&as_text(rest)),
+        _ => match given.into_iter().map(OsString::into_string).collect::<Result<Vec<_>, _>>() {
+            Ok(args) => obey(&args),
+            Err(cut) => {
+                eprintln!("fuyu: the argument {cut:?} is not valid text");
+                ExitCode::from(NOT_TEXT)
+            }
+        },
+    }
+}
+
+fn as_text(args: &[OsString]) -> Vec<String> {
+    args.iter().map(|arg| arg.to_string_lossy().into_owned()).collect()
+}
+
+fn obey(args: &[String]) -> ExitCode {
+    let (first, rest) = args.split_first().map_or(("help", &[][..]), |(first, rest)| (first.as_str(), rest));
+    match first {
         "activity" => activity(rest),
         "mcp" => with_settings(rest, serve),
         "health" => with_settings(rest, health),
