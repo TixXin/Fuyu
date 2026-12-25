@@ -111,13 +111,14 @@ impl World {
             is_fixed: false,
             not_these: &[],
             not_inside: &[],
+            disk: &|_| Disk::Fixed,
             room: &plenty,
             beat: &silent,
         })
     }
 
     fn ask(&self, to: &Path) -> Result<(), Trouble> {
-        self.with(|moves| moves.ask(to, false))
+        self.with(|moves| moves.ask(to, Agreed::default()))
     }
 
     fn open(&self) -> Option<Result<Turned, Trouble>> {
@@ -234,7 +235,7 @@ fn without_room_it_stays_where_it_is() {
             room: &little,
             ..moves
         }
-        .ask(&to, false)
+        .ask(&to, Agreed::default())
     });
     assert!(matches!(asked, Err(Trouble::NoRoom { short }) if short > 0));
     assert!(!world.is_noted());
@@ -278,7 +279,7 @@ fn folders_that_will_not_do_are_refused() {
             not_inside: &theirs,
             ..moves
         }
-        .ask(&to, false)
+        .ask(&to, Agreed::default())
     });
     assert_eq!(inside, Err(Trouble::System));
     let deep = [home.join("users/me")];
@@ -287,7 +288,7 @@ fn folders_that_will_not_do_are_refused() {
             not_these: &deep,
             ..moves
         }
-        .ask(&home.join("users"), false)
+        .ask(&home.join("users"), Agreed::default())
     });
     assert_eq!(above, Err(Trouble::System));
     let fixed = world.with(|moves| {
@@ -295,7 +296,7 @@ fn folders_that_will_not_do_are_refused() {
             is_fixed: true,
             ..moves
         }
-        .ask(&world.new_place(), false)
+        .ask(&world.new_place(), Agreed::default())
     });
     assert_eq!(fixed, Err(Trouble::Fixed));
     assert!(!world.is_noted());
@@ -309,7 +310,7 @@ fn data_that_is_there_is_used_only_when_that_was_asked() {
         &there,
         &[("engine/settings.json", "theirs"), (RECORD, "{}")],
     );
-    world.with(|moves| moves.ask(&there, true)).unwrap();
+    world.with(|moves| moves.ask(&there, Agreed { use_data: true, ..Agreed::default() })).unwrap();
     assert_eq!(world.open(), Some(Ok(Turned::OpenAgain)));
     assert_eq!(world.data(), there);
     let kept = fs::read_to_string(there.join("engine/settings.json")).unwrap();
@@ -417,4 +418,25 @@ fn a_link_in_the_new_folder_is_not_written_through() {
     assert_eq!(world.open_with(&plant), Some(Err(Trouble::Linked)));
     assert!(tree(&outside).is_empty());
     assert_eq!(world.data(), world.old());
+}
+
+#[test]
+fn a_network_folder_is_refused_and_a_disk_that_unplugs_needs_a_yes() {
+    let world = World::new();
+    let to = world.new_place();
+    let on = |disk: Disk, agreed: Agreed| world.with(|moves| Moves { disk: &|_| disk, ..moves }.ask(&to, agreed));
+    let yes = Agreed {
+        may_be_unplugged: true,
+        ..Agreed::default()
+    };
+    assert_eq!(on(Disk::Network, yes), Err(Trouble::Network));
+    assert_eq!(on(Disk::Removable, Agreed::default()), Err(Trouble::Removable));
+    assert!(!world.is_noted() && !to.exists());
+    assert_eq!(on(Disk::Removable, yes), Ok(()));
+    let turned = world.with(|moves| Moves { disk: &|_| Disk::Network, ..moves }.before_opening());
+    assert_eq!(turned, Some(Err(Trouble::Network)));
+    assert!(!world.is_noted() && !to.exists());
+    assert_eq!(on(Disk::Removable, yes), Ok(()));
+    let turned = world.with(|moves| Moves { disk: &|_| Disk::Removable, ..moves }.before_opening());
+    assert_eq!(turned, Some(Ok(Turned::OpenAgain)));
 }

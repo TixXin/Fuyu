@@ -92,6 +92,9 @@ words! {
     NotMoved: "数据文件夹没换成，还在原来的位置", "Your data was not moved. It is where it was";
     FolderInUse: "新文件夹正被另一个浮屿用着。", "Another Fuyu is using the new folder.";
     FolderWillNotDo: "新文件夹现在不能用了，请重新选一个。", "The new folder cannot be used any more. Choose another one.";
+    OnTheNetwork: "它在网络位置上。网络一断数据就读不到，也可能写坏，请选这台电脑上的文件夹。", "It is on the network. Your data could not be read, and could be damaged, when the network drops. Choose a folder on this computer.";
+    FolderIsGone: "找不到数据文件夹。它所在的磁盘可能没插上，或者文件夹被移走了。\n\n接好磁盘再重试。浮屿不会另建一份空的数据。", "Your data folder cannot be found. Its disk may be unplugged, or the folder was moved.\n\nConnect the disk and try again. Fuyu will not start with empty data instead.";
+    NoteIsBroken: "记着数据文件夹在哪的文件读不出来，浮屿先不打开，免得用错数据。\n\n过一会儿再重试。", "The file that says where your data folder is cannot be read, so Fuyu stays closed rather than use the wrong data.\n\nTry again in a moment.";
     OpenByHand: "数据已经搬到新文件夹。请再打开一次浮屿。", "Your data is in its new folder. Please open Fuyu again.";
     SeeLog: "原因写在日志里。", "The reason is in the log.";
     Damaged: "它不是插件，或者坏了。", "It is not a plugin, or it is damaged.";

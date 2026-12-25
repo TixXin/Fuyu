@@ -10,6 +10,7 @@ mod card_keys;
 mod chime;
 mod crash;
 mod dialog;
+mod disk;
 mod dress;
 mod engine;
 mod goodbye;
@@ -17,6 +18,7 @@ mod greeting;
 mod handed;
 mod helper;
 mod journal;
+mod lost;
 #[cfg(target_os = "macos")]
 #[path = "menu/mac/mod.rs"]
 mod menu;
@@ -54,6 +56,7 @@ use futures::channel::mpsc;
 
 use crate::{
     app::{Boot, Event},
+    lost::Lost,
     places::{Missing, Places},
     revival::{Mood, Next},
     single::{Old, Turn},
@@ -63,6 +66,7 @@ use crate::{
 };
 
 const PATIENCE: Duration = Duration::from_secs(5);
+const DISKS_COME_UP: Duration = Duration::from_secs(20);
 
 fn main() -> ExitCode {
     let begun = Instant::now();
@@ -86,8 +90,18 @@ fn sandbox(mood: Mood) -> std::io::Result<Arc<Sandbox>> {
 fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks) -> ExitCode {
     let lang = Lang::of_this_computer();
     let program = std::env::current_exe().ok();
-    let places = match Places::find(|name| std::env::var_os(name), program.as_deref().and_then(Path::parent)) {
-        Ok(places) => places,
+    let look = || Places::locate(|name| std::env::var_os(name), program.as_deref().and_then(Path::parent));
+    let patience = if why == Why::Autostart { DISKS_COME_UP } else { Duration::ZERO };
+    let ask_again = |lost: &Lost| {
+        let (word, at) = match lost {
+            Lost::Folder(at) => (Word::FolderIsGone, at),
+            Lost::Note(at) => (Word::NoteIsBroken, at),
+        };
+        dialog::retry(Word::Name.text(lang), &format!("{}\n\n{}", word.text(lang), at.display()), lang)
+    };
+    let places = match lost::find(look, patience, ask_again) {
+        Ok(Some(places)) => places,
+        Ok(None) => return ExitCode::SUCCESS,
         Err(missing) => {
             let mut said = Word::NoFolder.text(lang).to_owned();
             if let Missing::Blocked(folder) = missing {

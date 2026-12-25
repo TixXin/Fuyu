@@ -110,6 +110,14 @@ pub fn ask(title: &str, text: &str, lang: Lang) -> bool {
     show(title, text, yes, Some(no))
 }
 
+pub fn retry(title: &str, text: &str, lang: Lang) -> bool {
+    let (again, leave) = match lang {
+        Lang::Zh => ("重试", "退出"),
+        Lang::En => ("Try again", "Quit"),
+    };
+    show(title, text, again, Some(leave))
+}
+
 pub fn tell(title: &str, text: &str, lang: Lang) {
     let ok = ok_button(lang);
     let _ = show(title, text, ok, None);

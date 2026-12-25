@@ -33,6 +33,7 @@ pub enum Missing {
 }
 
 impl Places {
+    #[cfg(test)]
     pub fn find(read: impl Fn(&str) -> Option<OsString>, beside: Option<&Path>) -> Result<Self, Missing> {
         Self::locate(read, beside).map(|located| located.places)
     }

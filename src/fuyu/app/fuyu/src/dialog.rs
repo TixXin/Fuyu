@@ -2,4 +2,4 @@
 #[cfg_attr(target_os = "macos", path = "dialog/mac.rs")]
 mod os;
 
-pub use os::{ask, tell};
+pub use os::{ask, retry, tell};

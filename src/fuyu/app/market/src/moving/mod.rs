@@ -29,6 +29,8 @@ const MOST_TRIES: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Trouble {
+    Network,
+    Removable,
     Fixed,
     NotAbsolute,
     Overlaps,
@@ -81,12 +83,26 @@ struct Pointer {
     home: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Disk {
+    Fixed,
+    Network,
+    Removable,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Agreed {
+    pub use_data: bool,
+    pub may_be_unplugged: bool,
+}
+
 pub struct Moves<'a> {
     pub data: &'a Path,
     pub notes: &'a Path,
     pub is_fixed: bool,
     pub not_these: &'a [PathBuf],
     pub not_inside: &'a [PathBuf],
+    pub disk: &'a dyn Fn(&Path) -> Disk,
     pub room: &'a dyn Fn(&Path) -> io::Result<u64>,
     pub beat: &'a dyn Fn(&'static str),
 }
@@ -94,6 +110,8 @@ pub struct Moves<'a> {
 impl fmt::Display for Trouble {
     fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
         let said = match self {
+            Self::Network => "the folder is on the network",
+            Self::Removable => "the disk can be unplugged",
             Self::Fixed => "this copy of Fuyu is told where its data is",
             Self::NotAbsolute => "it is not a full path",
             Self::Overlaps => "one folder is inside the other",
@@ -143,8 +161,13 @@ fn drop_empty<'a>(root: &Path, paths: impl Iterator<Item = &'a String>) {
 }
 
 impl Moves<'_> {
-    pub fn ask(&self, to: &Path, use_data: bool) -> Result<(), Trouble> {
-        if self.check(to, use_data)? == Ready::Empty {
+    pub fn ask(&self, to: &Path, agreed: Agreed) -> Result<(), Trouble> {
+        let use_data = agreed.use_data;
+        let ready = self.check(to, use_data)?;
+        if (self.disk)(to) == Disk::Removable && !agreed.may_be_unplugged {
+            return Err(Trouble::Removable);
+        }
+        if ready == Ready::Empty {
             let scene = scan_for(self.data, &takes).map_err(at(self.data))?;
             self.needs(to, &scene)?;
         }
@@ -223,6 +246,9 @@ impl Moves<'_> {
             || self.not_inside.iter().any(is_theirs)
         {
             return Err(Trouble::System);
+        }
+        if (self.disk)(to) == Disk::Network {
+            return Err(Trouble::Network);
         }
         let inside = match fs::symlink_metadata(to) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Ready::Empty),

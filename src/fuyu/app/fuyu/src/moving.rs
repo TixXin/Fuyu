@@ -6,12 +6,13 @@ use std::{
 use app_kernel::home::Source;
 use app_market::moving::{Moves, Trouble, Turned};
 
-use crate::{backup::{self, Said}, parting, places::Places, words::Word};
+use crate::{backup::{self, Said}, disk, parting, places::Places, words::Word};
 
 fn why(trouble: &Trouble) -> Word {
     match trouble {
         Trouble::NoRoom { .. } => Word::DiskIsFull,
         Trouble::InUse => Word::FolderInUse,
+        Trouble::Network => Word::OnTheNetwork,
         Trouble::Failed(_) => Word::SeeLog,
         _ => Word::FolderWillNotDo,
     }
@@ -35,6 +36,7 @@ fn turn(places: &Places, read: impl Fn(&str) -> Option<OsString>, beside: Option
         is_fixed: matches!(located.source, Source::Asked | Source::Portable),
         not_these: &parting::collect_protected_roots(&read, beside),
         not_inside: &theirs(&read, beside),
+        disk: &disk::kind,
         room: &backup::room,
         beat: &|_| {},
     };
@@ -68,6 +70,7 @@ pub fn before_opening(places: &Places, beside: Option<&Path>) -> Opening {
 #[cfg(test)]
 mod tests {
     use app_kernel::home::POINTER;
+    use app_market::moving::Agreed;
 
     use super::*;
     use crate::places::HOME;
@@ -84,8 +87,8 @@ mod tests {
         std::fs::create_dir_all(usual.engine()).unwrap();
         std::fs::write(usual.settings(), "{}").unwrap();
         assert_eq!(turn(&usual, read, None), None);
-        let moves = Moves { data: &usual.data, notes: &usual.data, is_fixed: false, not_these: &[], not_inside: &[], room: &backup::room, beat: &|_| {} };
-        moves.ask(&chosen, false).unwrap();
+        let moves = Moves { data: &usual.data, notes: &usual.data, is_fixed: false, not_these: &[], not_inside: &[], disk: &disk::kind, room: &backup::room, beat: &|_| {} };
+        moves.ask(&chosen, Agreed { may_be_unplugged: true, ..Agreed::default() }).unwrap();
         assert_eq!(turn(&usual, read, None), Some(Ok(Turned::OpenAgain)));
         assert!(usual.data.join(POINTER).is_file() && usual.settings().is_file());
         let now = find();
@@ -108,8 +111,8 @@ mod tests {
         };
         let places = Places::find(read, None).unwrap();
         let notes = Places::usual(read).unwrap();
-        let moves = Moves { data: &places.data, notes: &notes, is_fixed: false, not_these: &[], not_inside: &[], room: &backup::room, beat: &|_| {} };
-        moves.ask(&home.path().join("chosen"), false).unwrap();
+        let moves = Moves { data: &places.data, notes: &notes, is_fixed: false, not_these: &[], not_inside: &[], disk: &disk::kind, room: &backup::room, beat: &|_| {} };
+        moves.ask(&home.path().join("chosen"), Agreed { may_be_unplugged: true, ..Agreed::default() }).unwrap();
         assert_eq!(turn(&places, read, None), Some(Err(Trouble::Fixed)));
         assert!(!home.path().join("chosen").exists());
     }
