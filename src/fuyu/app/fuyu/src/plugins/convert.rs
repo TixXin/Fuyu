@@ -5,7 +5,7 @@ use app_kit::{
     icon::IconSource,
     text::Span,
     time_text::Clock,
-    timed_text::{Fill, Sung, TimedLine, TimedWord},
+    timed_text::{Fill, Sung, SungLook, TimedLine, TimedWord},
 };
 use app_shell_core::{
     arbiter::{
@@ -142,7 +142,7 @@ pub fn notice(plugin: &str, id: &str, banner: &view::Banner, arrival: Arrival, a
     }
 }
 
-fn sung(sung: &view::Sung, fallback: &str) -> Sung {
+fn sung(sung: &view::Sung, fallback: &str, assets: Assets) -> Sung {
     let mut line = TimedLine {
         from: sung.line.from,
         until: sung.line.until,
@@ -168,11 +168,14 @@ fn sung(sung: &view::Sung, fallback: &str) -> Sung {
         view::TimedFill::Words => Fill::Words,
         view::TimedFill::Whole => Fill::Whole,
     };
-    Sung { line, playhead, fill }
+    let look = &sung.look;
+    let cover = (!look.cover.is_empty()).then(|| (assets.picture)(&look.cover)).flatten().unwrap_or_default();
+    let look = SungLook { color: look.color, cover, dim: look.dim, glow: look.glow, no_follow: look.no_follow };
+    Sung { line, playhead, fill, look }
 }
 
 pub fn entry(plugin: &str, id: &str, trail: &view::Trail, rank: u32, page: Option<SharedString>, assets: Assets) -> TrailEntry {
-    let sung = trail.sung.as_ref().map(|item| sung(item, &trail.text));
+    let sung = trail.sung.as_ref().map(|item| sung(item, &trail.text, assets));
     let text = if !trail.text.is_empty() {
         trail.text.clone().into()
     } else {
@@ -193,6 +196,7 @@ pub fn entry(plugin: &str, id: &str, trail: &view::Trail, rank: u32, page: Optio
             view::Side::Left => Side::Left,
             view::Side::Right => Side::Right,
         },
+        center: trail.center,
         rank,
         page: page.filter(|_| trail.on.is_empty()),
     }
@@ -289,7 +293,7 @@ mod tests {
             let trail = view::Trail {
                 name: "lyrics".into(),
                 text: "hi all".into(),
-                sung: Some(view::Sung { line: line.clone(), playhead, fill }),
+                sung: Some(view::Sung { line: line.clone(), playhead, fill, look: Default::default() }),
                 ..view::Trail::default()
             };
             entry("@a/b", "c", &trail, 0, None, NONE).sung.expect("sung")

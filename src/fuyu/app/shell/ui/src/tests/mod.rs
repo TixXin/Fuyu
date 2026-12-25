@@ -238,6 +238,7 @@ pub fn trail(key: &'static str, page: Option<&'static str>) -> TrailEntry {
         tone: Tone::Plain,
         lane: Lane::Ongoing,
         side: Side::Right,
+        center: false,
         rank: 0,
         page: page.map(Into::into),
     }

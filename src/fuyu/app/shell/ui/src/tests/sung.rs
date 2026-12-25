@@ -5,10 +5,15 @@ use app_kit::{
     icon::IconSource,
     timed_text::{Fill, Sung, TimedLine, TimedWord},
 };
-use app_shell_core::{arbiter::lane::Lane, bar::lanes::Side, open::session::OpenedBy};
+use app_shell_core::{
+    arbiter::lane::Lane,
+    bar::{lanes::Side, room::WidthMode},
+    open::session::OpenedBy,
+    settings::IslandSettings,
+};
 use gpui::TestAppContext;
 
-use super::{AWAY, Bench, bench, trail};
+use super::{AWAY, Bench, bench, bench_with, trail};
 use crate::{Face, TrailEntry};
 
 pub fn now_ms(bench: &mut Bench<'_>) -> u64 {
@@ -49,12 +54,14 @@ fn sung_entry(
             line,
             playhead,
             fill,
+            look: Default::default(),
         }),
         time: None,
         progress: None,
         tone: Tone::Plain,
         lane: Lane::Ongoing,
         side,
+        center: false,
         rank: 0,
         page: None,
     }
@@ -211,4 +218,26 @@ fn sung_trail_respects_reduce_motion(cx: &mut TestAppContext) {
     bench.ask(|island, _, cx| island.set_trail(vec![entry], cx));
     bench.wait(100);
     assert!(step_draws(&mut bench, 2_000) <= 6);
+}
+
+#[gpui::test]
+fn a_centered_item_sits_further_in_than_a_left_one(cx: &mut TestAppContext) {
+    let settings = IslandSettings {
+        bar_mode: WidthMode::Fixed,
+        bar_fixed_width: 420.0,
+        ..IslandSettings::default()
+    };
+    let mut bench = bench_with(cx, settings);
+    let item = |center| TrailEntry {
+        side: Side::Left,
+        center,
+        ..trail("song", None)
+    };
+    bench.ask(|island, _, cx| island.set_trail(vec![item(false)], cx));
+    bench.wait(1_000);
+    let at_the_left = bench.label_left("trail song：some words").unwrap();
+    bench.ask(|island, _, cx| island.set_trail(vec![item(true)], cx));
+    bench.wait(1_000);
+    let in_the_middle = bench.label_left("trail song：some words").unwrap();
+    assert!(in_the_middle > at_the_left + 50.0, "{at_the_left} {in_the_middle}");
 }

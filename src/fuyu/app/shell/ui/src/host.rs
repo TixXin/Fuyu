@@ -58,6 +58,7 @@ pub struct TrailEntry {
     pub tone: Tone,
     pub lane: Lane,
     pub side: Side,
+    pub center: bool,
     pub rank: u32,
     pub page: Option<SharedString>,
 }

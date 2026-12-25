@@ -84,6 +84,7 @@ impl Fake {
             tone: Tone::Plain,
             lane: Lane::Ongoing,
             side,
+            center: false,
             rank: 0,
             page: Some(key.into()),
         };

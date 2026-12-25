@@ -145,6 +145,7 @@ pub fn measured_plan(
         .iter()
         .map(|entry| {
             let zone = match entry.side {
+                _ if entry.center => Zone::Center,
                 Side::Left => Zone::Left,
                 Side::Right => Zone::Right,
             };

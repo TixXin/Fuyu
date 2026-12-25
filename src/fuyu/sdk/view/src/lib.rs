@@ -51,7 +51,7 @@ pub use stack::{Align, Fill, Stack, column, row};
 pub use table::{ColumnSide, ColumnWidth, Resized, Sort, Table, TableCell, TableColumn, TableRow, table, table_cell, table_column, table_row};
 pub use text::{Clock, Span, Text, TimeText, text, time_text};
 pub use textarea::{Textarea, textarea};
-pub use timed::{Playhead, TimedFill, TimedLine, TimedNow, TimedText, TimedWord, timed_line, timed_text, timed_word};
+pub use timed::{Playhead, SungLook, TimedFill, TimedLine, TimedNow, TimedText, TimedWord, sung_look, timed_line, timed_text, timed_word};
 pub use timeline::{Moment, Timeline, moment, timeline};
 pub use toast::{Toast, toast};
 pub use viewer::{Overlay, Viewer, viewer};

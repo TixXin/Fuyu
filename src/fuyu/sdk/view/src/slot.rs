@@ -6,7 +6,7 @@ use crate::button::Button;
 use crate::data::Amount;
 use crate::look::IconSource;
 use crate::text::{Clock, Span};
-use crate::timed::{Playhead, TimedFill, TimedLine};
+use crate::timed::{Playhead, SungLook, TimedFill, TimedLine};
 
 /// 打断的档位，决定几家抢同一个地方时谁在前。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -38,6 +38,8 @@ pub struct Sung {
     pub playhead: Playhead,
     #[serde(default, skip_serializing_if = "is_default")]
     pub fill: TimedFill,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub look: SungLook,
 }
 
 /// 收起条上的一项。
@@ -60,6 +62,9 @@ pub struct Trail {
     pub level: Level,
     #[serde(default, skip_serializing_if = "is_default")]
     pub side: Side,
+    /// 默认放到收起条中间，`side` 不认。用户自己摆过位置的照用户的。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub center: bool,
     /// 空着时，点它打开插件的页。
     #[serde(default, skip_serializing_if = "is_default")]
     pub on: Action,

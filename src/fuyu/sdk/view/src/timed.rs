@@ -81,6 +81,59 @@ pub enum TimedFill {
     Whole,
 }
 
+/// 走字自己的样子。页面上的走字（[`TimedText::look`]）和收起条上的那一句
+/// （[`Sung::look`](crate::Sung::look)）都认它，别的字不认。全是默认值时照主题画。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SungLook {
+    /// 唱过的字的颜色，`0xRRGGBB`。和底色太近时主程序保住色相、调深浅，深浅底都看得清。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<u32>,
+    /// 从这张图里取唱过的字的颜色，写法同 [`IconSource::Asset`](crate::IconSource::Asset) 的位图。
+    /// `color` 填了听 `color` 的；图没有鲜艳的颜色或读不出时照 `tone`。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub cover: String,
+    /// 没唱到的字按正文颜色的百分之几画，15 到 80，超出的收到两头。0 是默认的淡色。高对比度下不认。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub dim: u8,
+    /// 唱过的字带一圈柔光。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub glow: bool,
+    /// 一行放不下时不跟着唱到的地方滚。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub no_follow: bool,
+}
+
+pub fn sung_look() -> SungLook {
+    SungLook::default()
+}
+
+impl SungLook {
+    pub fn color(mut self, color: u32) -> Self {
+        self.color = Some(color);
+        self
+    }
+
+    pub fn cover(mut self, picture: impl Into<String>) -> Self {
+        self.cover = picture.into();
+        self
+    }
+
+    pub fn dim(mut self, percent: u8) -> Self {
+        self.dim = percent;
+        self
+    }
+
+    pub fn glow(mut self, glow: bool) -> Self {
+        self.glow = glow;
+        self
+    }
+
+    pub fn follow(mut self, follow: bool) -> Self {
+        self.no_follow = !follow;
+        self
+    }
+}
+
 /// 现在是哪一段，[`TimedText::on_now`] 带回来的值。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -120,6 +173,9 @@ pub struct TimedText {
     pub tone: Tone,
     #[serde(default, skip_serializing_if = "is_default")]
     pub center: bool,
+    /// 颜色、暗度、发光、跟不跟着滚。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub look: SungLook,
     /// 不画译文。
     #[serde(default, skip_serializing_if = "is_default")]
     pub untranslated: bool,
@@ -146,6 +202,7 @@ pub fn timed_text(name: impl Into<String>, lines: impl IntoIterator<Item = Timed
         size: Size::default(),
         tone: Tone::default(),
         center: false,
+        look: SungLook::default(),
         untranslated: false,
         lead: String::new(),
         on_now: Action::default(),
@@ -187,6 +244,11 @@ impl TimedText {
 
     pub fn center(mut self) -> Self {
         self.center = true;
+        self
+    }
+
+    pub fn look(mut self, look: SungLook) -> Self {
+        self.look = look;
         self
     }
 

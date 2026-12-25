@@ -5,7 +5,7 @@ use app_kit::{
     calendar_month::{CalendarMonth, Day, DayMark, DayNote, Month},
     chart::{Chart, ChartKind, RefLine, Series},
     preview::Preview,
-    timed_text::{Fill, TimedLine, TimedLines, TimedStyle, TimedText, TimedWord},
+    timed_text::{Fill, SungLook, TimedLine, TimedLines, TimedStyle, TimedText, TimedWord},
     waveform::{WaveStyle, Waveform},
 };
 use fuyu_view as view;
@@ -166,7 +166,14 @@ pub(super) fn timed_text(made: &view::TimedText, id: SharedString, at: &At, wind
         .size(convert::size(made.size))
         .center(made.center)
         .translated(!made.untranslated)
-        .lead(made.lead.clone());
+        .lead(made.lead.clone())
+        .look(SungLook {
+            color: made.look.color,
+            cover: at.picture(&made.look.cover).filter(|_| !made.look.cover.is_empty()).unwrap_or_default(),
+            dim: made.look.dim,
+            glow: made.look.glow,
+            no_follow: made.look.no_follow,
+        });
     if made.rows > 0 {
         text = text.style(TimedStyle::Rows(made.rows));
     }

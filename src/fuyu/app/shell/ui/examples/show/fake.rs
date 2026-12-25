@@ -206,6 +206,7 @@ impl Fake {
             tone: Tone::Plain,
             lane: Lane::Ongoing,
             side: Side::Right,
+            center: false,
             rank,
             page: None,
         };
@@ -219,6 +220,7 @@ impl Fake {
                     until,
                 }),
                 side: Side::Left,
+                center: false,
                 page: Some("timer/main".into()),
                 ..entry("timer/trail", "timer", 0)
             },
@@ -308,6 +310,7 @@ impl Fake {
                 tone: Tone::Plain,
                 lane: Lane::Ongoing,
                 side: Side::Left,
+                center: false,
                 rank: 0,
                 page: None,
             },
@@ -323,6 +326,7 @@ impl Fake {
                 tone: Tone::Accent,
                 lane: Lane::Ongoing,
                 side: Side::Right,
+                center: false,
                 rank: 1,
                 page: None,
             },

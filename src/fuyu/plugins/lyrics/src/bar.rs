@@ -73,7 +73,7 @@ fn sung(line: &Line, next: Option<u64>, playhead: Playhead, look: &Look) -> Sung
         line.until = Some(next.map_or(about, |next| next.min(about)));
     }
     let fill = if line.words.is_empty() && !look.even { TimedFill::Whole } else { look.fill() };
-    Sung { line, playhead, fill }
+    Sung { line, playhead, fill, look: Default::default() }
 }
 
 fn clipped(text: &str) -> String {

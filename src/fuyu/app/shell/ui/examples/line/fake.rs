@@ -56,6 +56,7 @@ impl Fake {
             tone: app_kit::Tone::Plain,
             lane: Lane::Ongoing,
             side,
+            center: false,
             rank: 0,
             page: None,
         };

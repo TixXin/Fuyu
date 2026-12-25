@@ -16,7 +16,7 @@ fn song() -> Hover {
 
 fn singing() -> Trail {
     let line = timed_line(1_000, "la la").until(3_000);
-    let sung = Sung { line, playhead: Playhead::Walking { millis: 1_200, at: 5, rate: 1.5 }, fill: TimedFill::Words };
+    let sung = Sung { line, playhead: Playhead::Walking { millis: 1_200, at: 5, rate: 1.5 }, fill: TimedFill::Words, look: Default::default() };
     Trail { text: "la la".into(), name: "lyrics".into(), sung: Some(sung), ..Trail::default() }
 }
 

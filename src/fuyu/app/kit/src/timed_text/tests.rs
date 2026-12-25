@@ -1,9 +1,17 @@
-use std::cell::Cell;
+use std::{cell::Cell, rc::Rc};
 
-use gpui::{AppContext, TestAppContext, VisualTestContext, point};
+use gpui::{AppContext, Task, TestAppContext, VisualTestContext, point};
 
-use super::{draw::shift, *};
-use crate::testing::{Log, Seen, show};
+use super::{
+    draw::shift,
+    look::{Cover, readable},
+    *,
+};
+use crate::{
+    Spec, contrast, hex,
+    image::{Decoded, Frame, LoadPicture, Trouble, Wanted, serve_pictures},
+    testing::{Log, Seen, show},
+};
 
 fn word(text: &'static str, from: u64, until: u64) -> TimedWord {
     TimedWord::new(text, from, until)
@@ -424,4 +432,126 @@ fn times_too_large_to_tell_apart_find_a_line() {
     let lines = TimedLines::new([TimedLine::new(from, "很晚")]);
     assert_eq!(lines.at((1_u64 << 53) as f64).now, TimedNow::Before);
     assert_eq!(TimedLines::new([TimedLine::new(u64::MAX, "最晚")]).at(f64::MAX).now, TimedNow::Over);
+}
+
+fn long_line() -> TimedLine {
+    TimedLine::of_words([
+        word("沿途的灯火", 0, 1_600),
+        word("慢慢在夜色里", 1_600, 3_200),
+        word("亮起来远处的", 3_200, 4_800),
+        word("潮声轻轻拍打", 4_800, 6_400),
+        word("着那一道堤岸", 6_400, 8_000),
+    ])
+}
+
+fn short_line() -> TimedLine {
+    TimedLine::of_words([word("晚风", 0, 1_000), word("吹过", 1_000, 2_000)])
+}
+
+fn pixels(colors: &[[u8; 4]]) -> Vec<u8> {
+    colors.iter().flat_map(|[red, green, blue, alpha]| [*blue, *green, *red, *alpha]).collect()
+}
+
+#[test]
+fn a_cover_gives_its_strongest_hue_or_nothing() {
+    let mostly_grey = [[[128, 128, 128, 255]; 60].as_slice(), &[[220, 40, 40, 255]; 30], &[[40, 40, 220, 255]; 10]].concat();
+    assert_eq!(cover_color(&pixels(&mostly_grey)), Some(0xdc_2828));
+    for dull in [[128, 128, 128, 255], [250, 250, 250, 255], [10, 10, 10, 255], [220, 40, 40, 0]] {
+        assert_eq!(cover_color(&pixels(&[dull; 64])), None, "{dull:?}");
+    }
+    let one_speck = [[[128, 128, 128, 255]; 999].as_slice(), &[[220, 40, 40, 255]]].concat();
+    assert_eq!(cover_color(&pixels(&one_speck)), None);
+    assert_eq!(cover_color(&[]), None);
+}
+
+#[test]
+fn unsung_words_take_a_share_of_the_text_colour() {
+    let theme = Theme::new(&Spec::default());
+    let faint = |dim| SungLook { dim, ..SungLook::default() }.faint(&theme);
+    assert_eq!(faint(0), theme.colors.faint);
+    for (dim, alpha) in [(45, 0.45), (1, 0.15), (200, 0.80)] {
+        assert!((faint(dim).a - alpha).abs() < 0.001, "{dim}");
+    }
+}
+
+#[test]
+fn a_colour_close_to_the_background_is_moved_until_it_reads() {
+    let theme = Theme::new(&Spec::default());
+    for color in [0x00_0000, 0xff_ffff, 0x10_1010, 0x20_2060] {
+        assert!(contrast(readable(color, &theme), theme.colors.surface) >= 3.0, "{color:06x}");
+    }
+    let fine = 0xff_8fab;
+    if contrast(hex(fine), theme.colors.surface) >= 3.0 {
+        assert_eq!(readable(fine, &theme), hex(fine));
+    }
+}
+
+#[gpui::test]
+fn the_colour_comes_from_the_cover_once_it_is_read(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        let load: LoadPicture = Rc::new(|wanted: Wanted, _: &mut App| {
+            let frame = Frame { width: 4, height: 4, bgra: pixels(&[[220, 40, 40, 255]; 16]), delay: Duration::ZERO };
+            let made = if wanted.key.as_ref() == "red" { Ok(Decoded { width: 4, height: 4, frames: vec![frame] }) } else { Err(Trouble::Missing) };
+            Task::ready(made)
+        });
+        serve_pictures(load, 1 << 20, cx);
+    });
+    let theme = Theme::new(&Spec::default());
+    let reader = cx.new(|_| ()).entity_id();
+    let mut cover = Cover::default();
+    let look = |key: &'static str| SungLook { cover: key.into(), ..SungLook::default() };
+    let plain = theme.paint(Tone::Plain.into());
+    let mut ask = |look: SungLook, cx: &mut TestAppContext| {
+        let lit = cx.update(|cx| look.bright(Tone::Plain.into(), &theme, &mut cover, reader, cx));
+        cx.run_until_parked();
+        lit
+    };
+    assert_eq!(ask(look("red"), cx), plain);
+    assert_eq!(ask(look("red"), cx), readable(0xdc_2828, &theme));
+    assert_eq!(ask(SungLook { color: Some(0x3a_e489), ..look("red") }, cx), readable(0x3a_e489, &theme));
+    ask(look("gone"), cx);
+    assert_eq!(ask(look("gone"), cx), plain);
+    assert_eq!(ask(SungLook::default(), cx), plain);
+    assert_eq!(ask(look("red"), cx), readable(0xdc_2828, &theme));
+}
+
+#[gpui::test]
+fn a_line_told_not_to_follow_does_not_slide(cx: &mut TestAppContext) {
+    let drawn = |no_follow: bool, cx: &mut TestAppContext| {
+        let model = cx.new(|cx| Sung::new(long_line(), Live::walking(0.0, now_ms(cx), 1.0)).fill(Fill::Words).look(SungLook { no_follow, ..SungLook::default() }));
+        let count = Rc::new(Cell::new(0_usize));
+        let (held, counted) = (model.clone(), Rc::clone(&count));
+        let (_, shown) = crate::testing::show_as(cx, &Spec::default(), move |_, cx| {
+            counted.set(counted.get() + 1);
+            div().w(px(80.0)).child(SungText::new("held", held.read(cx).clone()).max_width(unit(80.0)))
+        });
+        let before = count.get();
+        for _ in 0..900 {
+            shown.executor().advance_clock(Duration::from_millis(10));
+            shown.run_until_parked();
+        }
+        count.get() - before
+    };
+    let held = drawn(true, cx);
+    assert!(held <= 14, "{held}");
+    assert!(drawn(false, cx) > held);
+}
+
+#[gpui::test]
+fn glow_and_colour_add_no_drawing_while_paused(cx: &mut TestAppContext) {
+    let look = SungLook { color: Some(0xff_8fab), cover: "missing".into(), dim: 45, glow: true, no_follow: false };
+    let model = cx.new(|_| Sung::new(short_line(), Live::number(1_500.0)).look(look));
+    let count = Rc::new(Cell::new(0_usize));
+    let (held, counted) = (model.clone(), Rc::clone(&count));
+    let cx = show(cx, move |_, cx| {
+        counted.set(counted.get() + 1);
+        SungText::new("glow", held.read(cx).clone()).name("歌词").max_width(unit(200.0))
+    });
+    assert!(cx.need(Role::Label, "歌词").value().is_some());
+    let before = count.get();
+    for _ in 0..200 {
+        cx.executor().advance_clock(Duration::from_millis(10));
+        cx.run_until_parked();
+    }
+    assert_eq!(count.get() - before, 0);
 }

@@ -614,6 +614,17 @@ timed_text("歌词", self.lines.iter().map(|line| timed_line(line.from_ms, line.
 - 逐字高亮用 `TimedLine::of_words([timed_word("一", 0, 300), …])`，`.translation(…)` 是译文。
 - `.rows(n)` 是显示几行的滚动版，不写是单行。`.offset(毫秒)`、`.fill(TimedFill::Words)`、`.even()`、`.center()`、`.untranslated()`、`.lead("♪")`。
 - `on_pick` 的 `cx.value::<u64>()` 是那一句开始的毫秒；`on_now` 在换句时给 `TimedNow`（`Before`、`Line(第几句)`、`Gap`、`Over`）。
+- 唱过的字怎么画另给一份 `.look(…)`，页面上的走字和收起条上的那一句共用：
+
+```rust
+sung_look().color(0xff8fab).cover(format!("blob:{}", self.cover)).dim(45).glow(true).follow(false)
+```
+
+  - `color` 是 `0xRRGGBB`；`cover` 是一张位图（写法同图标里的图片），主程序从里面挑最鲜艳的色相。两样都填听 `color`；图里没有鲜艳的颜色、读不出时照 `tone`。和底色太近时主程序保住色相、调深浅。换图的空当沿用上一张的颜色。
+  - `dim` 是没唱到的字按正文颜色的百分之几画（15 到 80），0 是默认。高对比度下不认。
+  - `glow` 给唱过的字一圈柔光，不增加重画。
+  - `follow(false)`：一行放不下时不跟着滚。开了“减少动画”本来就不滚。
+  - 旧的插件包没有这几项，照原样画。
 
 ### 缩小预览
 
@@ -676,7 +687,8 @@ cx.trail("cups", &trail);
 - `level`：`Ambient`（天气一类）、`Active`（正在进行，默认）、`Urgent`（等用户处理）。
 - `on` 空着时点它打开插件的第一页；填 `Action::of(&Act::X)` 就交回这个动作。
 - 要撤掉用 `cx.hide_trail(id)`。
-- 歌词一类跟着进度走的一句，另填 `sung: Some(Sung { line, playhead, fill })`：主程序自己逐字点亮、长句自己滚。只在换句、暂停、拖动、换速度时再放一次。`text` 照旧填同一句。
+- 歌词一类跟着进度走的一句，另填 `sung: Some(Sung { line, playhead, fill, look: SungLook::default() })`：主程序自己逐字点亮、长句自己滚。只在换句、暂停、拖动、换速度时再放一次。`text` 照旧填同一句。`look` 见第 4 节“带时间的文字”。
+- `center: true` 让这一项默认待在收起条中间（`side` 不认）。用户自己摆过位置的照用户的。
 
 ### 悬停卡
 

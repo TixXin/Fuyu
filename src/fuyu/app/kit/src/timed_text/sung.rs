@@ -8,8 +8,9 @@ use crate::{
 };
 
 use super::{
-    Fill,
-    draw::{Lit, paint_split},
+    Fill, SungLook,
+    draw::{Lit, glow_of, paint_split},
+    look::Cover,
     script::{self, TimedLine, normalize, sung, sweep},
 };
 
@@ -21,15 +22,21 @@ pub struct Sung {
     pub line: TimedLine,
     pub playhead: Live,
     pub fill: Fill,
+    pub look: SungLook,
 }
 
 impl Sung {
     pub fn new(line: TimedLine, playhead: Live) -> Self {
-        Self { line, playhead, fill: Fill::Smooth }
+        Self { line, playhead, fill: Fill::Smooth, look: SungLook::default() }
     }
 
     pub fn fill(mut self, fill: Fill) -> Self {
         self.fill = fill;
+        self
+    }
+
+    pub fn look(mut self, look: SungLook) -> Self {
+        self.look = look;
         self
     }
 
@@ -84,8 +91,8 @@ impl Default for State {
 }
 
 enum Prepared {
-    Full { bright: ShapedLine, dim: ShapedLine, scroll: Option<(f64, f64)> },
-    Truncated { bright: ShapedLine, dim: ShapedLine, cut: usize },
+    Full { bright: ShapedLine, dim: ShapedLine, glow: Option<ShapedLine>, scroll: Option<(f64, f64)> },
+    Truncated { bright: ShapedLine, dim: ShapedLine, glow: Option<ShapedLine>, cut: usize },
 }
 
 pub(super) fn effective_lit(fill: Fill, reduce_motion: bool) -> Lit {
@@ -271,8 +278,13 @@ impl RenderOnce for SungText {
         let wait = next_wait(line_from, &words, position, rate, lit, scroll, seen, still, theme.motion.frame);
         wake_in((self.id.clone(), "wake"), wait, window, cx);
 
-        let bright_color = theme.paint(self.paint);
-        let dim_color = theme.colors.faint;
+        let look = self.sung.look;
+        let cover = window.use_keyed_state((self.id.clone(), "cover"), cx, |_, _| Cover::default());
+        let reader = window.current_view();
+        let bright_color = cover.update(cx, |cover, cx| look.bright(self.paint, &theme, cover, reader, cx));
+        let dim_color = look.faint(&theme);
+        let glow_color = look.glow.then(|| glow_of(bright_color));
+        let follow = !look.no_follow;
         let prepaint_text = text.clone();
         let paint_text = text.clone();
         let prepaint_words = Rc::clone(&words);
@@ -291,7 +303,7 @@ impl RenderOnce for SungText {
                 let whole = f32::from(bright.width());
                 let room = f32::from(bounds.size.width);
                 let margin = f32::from(unit(FOLLOW_MARGIN).to_pixels(window.rem_size()));
-                let scroll_now = if still { None } else { scroll_window(&prepaint_words, whole, room, margin, |at| f32::from(bright.x_for_index(at))) };
+                let scroll_now = if still || !follow { None } else { scroll_window(&prepaint_words, whole, room, margin, |at| f32::from(bright.x_for_index(at))) };
                 let changed = state.update(cx, |state, _| {
                     let woke = shown && !state.seen;
                     let moved = state.scroll != scroll_now;
@@ -303,7 +315,7 @@ impl RenderOnce for SungText {
                     let state = state.clone();
                     cx.defer(move |cx| state.update(cx, |_, cx| cx.notify()));
                 }
-                if still && whole > room + 1.0 {
+                if (still || !follow) && whole > room + 1.0 {
                     let dots = shape(SharedString::from(DOTS), bright_color, window);
                     let limit = (room - f32::from(dots.width())).max(0.0);
                     let mut cut = truncate_cut(&prepaint_text, limit, |at| f32::from(bright.x_for_index(at)));
@@ -314,15 +326,17 @@ impl RenderOnce for SungText {
                         short = format!("{}{DOTS}", &prepaint_text[..cut]).into();
                         bright_short = shape(short.clone(), bright_color, window);
                     }
+                    let glow = glow_color.map(|color| shape(short.clone(), color, window));
                     let dim_short = shape(short, dim_color, window);
-                    Prepared::Truncated { bright: bright_short, dim: dim_short, cut }
+                    Prepared::Truncated { bright: bright_short, dim: dim_short, glow, cut }
                 } else {
                     let dim = shape(prepaint_text.clone(), dim_color, window);
-                    Prepared::Full { bright, dim, scroll: scroll_now }
+                    let glow = glow_color.map(|color| shape(prepaint_text.clone(), color, window));
+                    Prepared::Full { bright, dim, glow, scroll: scroll_now }
                 }
             },
             move |bounds, prepared, window, cx| match prepared {
-                Prepared::Truncated { bright, dim, cut } => {
+                Prepared::Truncated { bright, dim, glow, cut } => {
                     let bytes = lit_bytes(line_from, &paint_words, position, lit, paint_text.len());
                     let border = if bytes == 0 {
                         0.0
@@ -331,15 +345,15 @@ impl RenderOnce for SungText {
                     } else {
                         f32::from(bright.width())
                     };
-                    paint_split(bounds, 0.0, border, &bright, &dim, window, cx);
+                    paint_split(bounds, 0.0, border, (&bright, &dim, glow.as_ref()), window, cx);
                 }
-                Prepared::Full { bright, dim, scroll } => {
+                Prepared::Full { bright, dim, glow, scroll } => {
                     let whole = f32::from(bright.width());
                     let room = f32::from(bounds.size.width);
                     let until = lit_at(line_from, &paint_words, position, lit, whole, |at| f32::from(bright.x_for_index(at)));
                     let shift = scroll_shift(scroll, position, whole, room, still);
                     let left = -shift;
-                    paint_split(bounds, left, left + until, &bright, &dim, window, cx);
+                    paint_split(bounds, left, left + until, (&bright, &dim, glow.as_ref()), window, cx);
                 }
             },
         )

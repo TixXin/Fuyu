@@ -108,6 +108,7 @@ impl Plugin for AuditFixture {
             line: timed_line(1_000, "la la").until(3_000),
             playhead: Playhead::At(1_500),
             fill: TimedFill::Words,
+            look: Default::default(),
         };
         cx.trail(
             "clean-bar",
@@ -123,6 +124,7 @@ impl Plugin for AuditFixture {
             line: timed_line(0, bad_words.clone()).until(2_000),
             playhead: Playhead::At(500),
             fill: TimedFill::Smooth,
+            look: Default::default(),
         };
         cx.trail(
             "dup-sung-bar",

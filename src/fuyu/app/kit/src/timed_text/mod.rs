@@ -1,14 +1,17 @@
 mod draw;
+mod look;
 mod script;
 mod sung;
 
 use std::{rc::Rc, time::Duration};
 
-use gpui::{AnyElement, App, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, ScrollDelta, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder, px};
+use gpui::{AnyElement, App, Entity, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, ScrollDelta, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder, px};
 
 use crate::{control::{Choose, Edged, Lettered, Outlined, Ring, by_keyboard, plain_key}, live::{Live, now_ms, wake_in}, theme::{Paint, Radius, Size, Theme, Tone, ease_out, lively, unit}, words::Word};
 
 use draw::{Lit, Singing, singing};
+use look::Cover;
+pub use look::{SungLook, cover_color};
 pub use script::{Sight, TimedLine, TimedLines, TimedNow, TimedWord};
 use script::{sung, sweep};
 pub use sung::{Sung, SungText};
@@ -44,6 +47,7 @@ pub struct TimedText {
     even: bool,
     size: Size,
     paint: Paint,
+    look: SungLook,
     center: bool,
     translated: bool,
     lead: SharedString,
@@ -101,6 +105,7 @@ impl TimedText {
             even: false,
             size: Size::M,
             paint: Tone::Plain.into(),
+            look: SungLook::default(),
             center: false,
             translated: true,
             lead: SharedString::default(),
@@ -139,6 +144,11 @@ impl TimedText {
         self
     }
 
+    pub fn look(mut self, look: SungLook) -> Self {
+        self.look = look;
+        self
+    }
+
     pub fn center(mut self, center: bool) -> Self {
         self.center = center;
         self
@@ -164,7 +174,7 @@ impl TimedText {
         self
     }
 
-    fn sung(&self, at: usize, position: f64, still: bool, theme: &Theme) -> Option<Singing> {
+    fn sung(&self, at: usize, position: f64, still: bool, lit_paint: Hsla, theme: &Theme) -> Option<Singing> {
         let line = self.lines.get(at)?;
         let words: Rc<[_]> = sung(line, self.lines.get(at + 1).map(|next| next.from)).into();
         let lit = match self.fill {
@@ -174,7 +184,7 @@ impl TimedText {
             _ if line.words.is_empty() => Lit::Whole,
             _ => Lit::Words,
         };
-        Some(Singing { text: line.text.replace(['\n', '\r'], " ").into(), sweep: sweep(&words, position), words, lit, steps: still, bright: theme.paint(self.paint), dim: theme.colors.faint, center: self.center })
+        Some(Singing { text: line.text.replace(['\n', '\r'], " ").into(), sweep: sweep(&words, position), words, lit, steps: still, bright: lit_paint, dim: self.look.faint(theme), center: self.center, glow: self.look.glow, follow: !self.look.no_follow })
     }
 
     fn notes(&self, on: u64, theme: &Theme) -> AnyElement {
@@ -243,6 +253,9 @@ impl RenderOnce for TimedText {
         let still = cx.reduce_motion();
         let now = now_ms(cx);
         let state = window.use_keyed_state((self.id.clone(), "motion"), cx, |_, _| Motion::default());
+        let cover = window.use_keyed_state((self.id.clone(), "cover"), cx, |_, _| Cover::default());
+        let reader = window.current_view();
+        let lit_paint = cover.update(cx, |cover, cx| self.look.bright(self.paint, &theme, cover, reader, cx));
         let (value, rate) = {
             let live = self.live.read(cx);
             (live.at(now), live.pace.map_or(0.0, |pace| pace.rate))
@@ -260,7 +273,7 @@ impl RenderOnce for TimedText {
             TimedNow::Line(at) => Some(at),
             _ => None,
         };
-        let current = singing_at.and_then(|at| self.sung(at, place, still, &theme));
+        let current = singing_at.and_then(|at| self.sung(at, place, still, lit_paint, &theme));
 
         let quiet = !sight.now.has_words();
         let (on, note_next) = match sight.next.filter(|next| quiet && *next > sight.since) {
