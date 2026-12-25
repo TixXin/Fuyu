@@ -34,7 +34,7 @@ use crate::{
     chime::Chime,
     dress::{dress, see_through},
     engine::{Engine, Setup},
-    goodbye::{Ending, Goodbye, Step, do_not_linger, ending, say_and_see_it_end},
+    goodbye::{Ending, Goodbye, Step, ending, say_and_see_it_end},
     greeting::{about_backup, greeting},
     handed::{self, Hander},
     helper::Help,
@@ -56,7 +56,10 @@ use crate::{
     words::{Lang, Word},
 };
 
+mod leaving;
 mod tray;
+
+use leaving::{goodbye, say_goodbye};
 
 const SAYS_WHO: Duration = Duration::from_secs(8);
 const LOOK_AROUND: Duration = Duration::from_millis(800);
@@ -532,45 +535,6 @@ impl Front {
 
 fn look_above(island: WindowHandle<Island>, begun: Instant, cx: &mut AsyncApp) -> gpui::Result<()> {
     island.update(cx, |island, window, cx| island.look_above(begun.elapsed(), window, cx))
-}
-
-fn goodbye(shut: Option<Step>, engine: &Running, sandbox: &Arc<Sandbox>, restart: &Arc<Again>, slips: &Arc<Slips>) -> Arc<Goodbye> {
-    let guard = Arc::clone(sandbox);
-    let on_purpose = move || guard.stand_down();
-    let (asked, restart) = (Arc::clone(engine), Arc::clone(restart));
-    let questions = move || {
-        if let Some(engine) = asked.get().filter(|_| !restart.is_wanted()) {
-            engine.hand_back();
-        }
-    };
-    let (engine, sandbox) = (Arc::clone(engine), Arc::clone(sandbox));
-    let plugins = move || {
-        if let Some(engine) = engine.get() {
-            engine.close();
-        }
-    };
-    let slips = Arc::clone(slips);
-    let notifications = move || slips.finish();
-    let guard = move || {
-        sandbox.close();
-        log::info!("said goodbye");
-        log::logger().flush();
-    };
-    let steps: [Step; 5] = [Box::new(on_purpose), Box::new(questions), Box::new(plugins), Box::new(notifications), Box::new(guard)];
-    Arc::new(Goodbye::new(shut.into_iter().chain(steps).collect()))
-}
-
-fn say_goodbye(cx: &App, goodbye: &Arc<Goodbye>, restart: &Arc<Again>) {
-    let (goodbye, restart) = (Arc::clone(goodbye), Arc::clone(restart));
-    cx.on_app_quit(move |_| {
-        goodbye.say();
-        restart.open_if_wanted();
-        log::info!("closed");
-        log::logger().flush();
-        do_not_linger();
-        std::future::ready(())
-    })
-    .detach();
 }
 
 fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) {
