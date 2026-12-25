@@ -65,6 +65,7 @@ impl Relay {
         if let Err(error) = endpoint.record_program(&setup.program)
             && endpoint.program().as_ref() != Some(&setup.program)
         {
+            desk.hand_back_all(Duration::ZERO);
             return Err(format!("the relay record was not written: {error}"));
         }
         let mut state = State::default();
