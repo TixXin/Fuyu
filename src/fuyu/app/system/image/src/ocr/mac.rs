@@ -68,8 +68,20 @@ fn word_box(text: &VNRecognizedText, start: usize, length: usize) -> Option<CGRe
         .map(|observation| unsafe { observation.boundingBox() })
 }
 
+fn on_white(rgba: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(rgba.len());
+    for pixel in rgba.as_chunks::<4>().0 {
+        let alpha = u32::from(pixel[3]);
+        let rest = 255 - alpha;
+        let blend = |channel: u8| ((u32::from(channel) * alpha + 255 * rest + 127) / 255) as u8;
+        out.extend_from_slice(&[blend(pixel[0]), blend(pixel[1]), blend(pixel[2]), 255]);
+    }
+    out
+}
+
 fn to_image(picture: &RgbaImage) -> Option<CFRetained<CGImage>> {
-    let data = CFData::from_bytes(picture.as_raw());
+    let flat = on_white(picture.as_raw());
+    let data = CFData::from_bytes(&flat);
     let provider = CGDataProvider::with_cf_data(Some(&data))?;
     let space = CGColorSpace::new_device_rgb()?;
     let width = picture.width() as usize;
@@ -140,6 +152,9 @@ fn lines(picture: &RgbaImage) -> Result<Vec<Line>> {
 
 pub(crate) fn read(picture: &RgbaImage) -> Result<Reading> {
     let (width, height) = picture.dimensions();
+    if width == 0 || height == 0 {
+        return Ok(Reading::default());
+    }
     if width > MAX_SIDE || height > MAX_SIDE {
         return Err(Error::invalid(format!(
             "text is read from pictures of at most {MAX_SIDE} pixels a side"
@@ -166,4 +181,48 @@ pub(crate) fn read(picture: &RgbaImage) -> Result<Reading> {
             latin_missing: false,
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use objc2_core_foundation::{CGPoint, CGSize};
+
+    use super::*;
+
+    #[test]
+    fn chinese_characters_are_words_of_their_own_and_surrogates_count_utf16() {
+        let spans = word_spans("打开 Fuyu 设置");
+        let words: Vec<&str> = spans.iter().map(|(text, _, _)| text.as_str()).collect();
+        assert_eq!(words, ["打", "开", "Fuyu", "设", "置"]);
+        assert_eq!(spans[2].1, 3);
+        assert_eq!(spans[2].2, 4);
+        assert_eq!(
+            word_spans("😀 ok"),
+            vec![("😀".to_string(), 0, 2), ("ok".to_string(), 3, 2)]
+        );
+    }
+
+    #[test]
+    fn vision_boxes_flip_to_top_left_pixel_coordinates() {
+        let rect = CGRect::new(CGPoint::new(0.1, 0.7), CGSize::new(0.25, 0.1));
+        let word = to_pixels("hi".into(), rect, (800.0, 200.0));
+        assert_eq!(word.x, 80.0);
+        assert!((word.y - 40.0).abs() < 0.01);
+        assert_eq!(word.width, 200.0);
+        assert!((word.height - 20.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn transparent_pixels_flatten_onto_white() {
+        let rgba = [0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 128];
+        assert_eq!(
+            on_white(&rgba),
+            [255, 255, 255, 255, 0, 0, 0, 255, 127, 127, 127, 255]
+        );
+    }
+
+    #[test]
+    fn empty_or_oversized_images_are_handled_without_calling_vision() {
+        assert_eq!(read(&RgbaImage::new(0, 0)).unwrap(), Reading::default());
+    }
 }

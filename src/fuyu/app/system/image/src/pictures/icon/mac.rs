@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use app_system_base::{Error, Result};
 use image::{ImageFormat, RgbaImage, imageops};
 use objc2::{AllocAnyThread, rc::autoreleasepool};
@@ -5,6 +7,12 @@ use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSWorkspace};
 use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
 
 pub(crate) fn of(name: &str, side: u32) -> Result<RgbaImage> {
+    if name.starts_with("shell:") {
+        return Err(Error::unsupported("shell: paths are Windows only"));
+    }
+    if !Path::new(name).exists() {
+        return Err(Error::not_found(format!("{name} does not exist")));
+    }
     let png = autoreleasepool(|_| {
         let icon = NSWorkspace::sharedWorkspace().iconForFile(&NSString::from_str(name));
         let points = f64::from(side);
@@ -28,4 +36,33 @@ pub(crate) fn of(name: &str, side: u32) -> Result<RgbaImage> {
     } else {
         imageops::resize(&picture, side, side, imageops::FilterType::Lanczos3)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use app_system_base::Code;
+
+    use super::*;
+
+    #[test]
+    fn windows_shell_paths_and_missing_files_are_refused() {
+        assert_eq!(
+            of(r"shell:AppsFolder\Calc_1!App", 48).unwrap_err().code,
+            Code::Unsupported
+        );
+        assert_eq!(
+            of("/nonexistent/fuyu-missing-app.app", 48)
+                .unwrap_err()
+                .code,
+            Code::NotFound
+        );
+    }
+
+    #[test]
+    #[ignore = "reads a real macOS system application icon via AppKit"]
+    fn a_mac_app_has_a_square_icon_of_the_asked_size() {
+        let icon = of("/System/Applications/Calculator.app", 48).unwrap();
+        assert_eq!(icon.dimensions(), (48, 48));
+        assert!(icon.pixels().any(|pixel| pixel[3] == 255));
+    }
 }

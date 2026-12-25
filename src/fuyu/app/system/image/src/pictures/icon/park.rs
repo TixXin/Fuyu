@@ -1,5 +1,11 @@
 use std::thread;
 
+pub(crate) struct Home;
+
+impl Drop for Home {
+    fn drop(&mut self) {}
+}
+
 pub(crate) struct Bell(thread::Thread);
 
 impl Bell {
@@ -8,8 +14,8 @@ impl Bell {
     }
 }
 
-pub(crate) fn settle() -> ((), Bell) {
-    ((), Bell(thread::current()))
+pub(crate) fn settle() -> (Home, Bell) {
+    (Home, Bell(thread::current()))
 }
 
 pub(crate) fn sleep() {
