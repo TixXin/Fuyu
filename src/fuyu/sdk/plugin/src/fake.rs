@@ -1,8 +1,11 @@
 //! 测试用的假主程序：消息照真的走一遍 JSON，别人的服务用假实现顶上。
 
+mod audit;
 mod data;
 mod find;
 mod widgets;
+
+pub use audit::LOCALES;
 
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},

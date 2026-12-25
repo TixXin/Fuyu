@@ -1348,6 +1348,23 @@ fake.expire(&page, "delete-a");
 
 测试里用 `json!` 的话，在 `[dev-dependencies]` 加 `serde_json = "1"`。
 
+界面通用检查用 `fake.audit(&surface)`，配合 `fuyu_plugin::fake::LOCALES` 在中英两种语言下各跑一遍，把这一块界面上的四类问题一次收齐报出：
+
+```rust
+use fuyu_plugin::fake::{Fake, LOCALES};
+use fuyu_plugin::Surface;
+
+for locale in LOCALES {
+    let mut app = Fake::<Water>::new().manifest(CARGO).locale(locale).start();
+    app.audit(&Surface::page("main"));
+}
+```
+
+- 查四类：漏翻的 `段.键`、没填上的 `{占位}` 和英文界面残留的汉字；缺读屏名字的图标按钮、标签页、选项、下拉项、菜单项；悬停或按住才打开的弹层里放了能点的东西；不换行横排（`row` 未开 `.wrap()`）在 440 像素窄内容区下的溢出。
+- 拖入、拖出文件和悬停卡上的按钮当作快捷方式，这里不查；同一件事能不能只用键盘做完，要自己写测试。
+- 虚拟列表会自动通过 `rows` 取前 50 行一并查；收起条、横幅、浮条、悬停卡也可传入对应的 `Surface` 检查。
+- **测试数据请用英文**（例如标题、文件名、接口返回的假数据），否则 `en` 语言检查会把测试数据里的汉字当作漏翻报错。窄窗口宽度按字符数和固定内边距估算，不是真实字体排版宽度。
+
 ## 13. 清单
 
 `[package.metadata.fuyu]` 里：
