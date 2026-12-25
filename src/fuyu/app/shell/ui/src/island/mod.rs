@@ -398,6 +398,12 @@ impl Island {
         morph.at(now)
     }
 
+    pub(crate) fn end_at_rest(&mut self) {
+        if matches!(self.face, Face::Card | Face::Panel) {
+            self.morph = None;
+        }
+    }
+
     fn moving(&self, now: f64) -> bool {
         self.lines.is_fading() || self.morph.as_ref().is_some_and(|morph| !morph.done(now))
     }

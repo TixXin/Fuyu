@@ -200,3 +200,18 @@ fn a_click_on_the_word_does_not_answer_the_card_below(cx: &mut TestAppContext) {
     let pressed = |deed: &Deed| matches!(deed, Deed::BannerPressed { .. });
     assert!(bench.deeds().iter().any(pressed));
 }
+
+#[gpui::test]
+fn a_hidden_island_that_is_shown_again_has_forgotten_the_word(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.ask(|island, window, cx| island.show(false, window, cx));
+    say(&mut bench);
+    bench.wait(500);
+    assert!(hears(&mut bench));
+    bench.ask(|island, window, cx| {
+        island.unsay(window, cx);
+        island.show(true, window, cx);
+    });
+    assert!(!hears(&mut bench));
+    assert_eq!(bench.face(), Face::Bar);
+}

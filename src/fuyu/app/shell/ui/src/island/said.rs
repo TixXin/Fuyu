@@ -26,7 +26,7 @@ impl Island {
         self.changed(window, cx);
     }
 
-    pub(super) fn unsay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn unsay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let card = self.said_as_a_card();
         if self.said.take().is_none() {
             return;

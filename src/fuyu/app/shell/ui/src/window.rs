@@ -160,6 +160,7 @@ impl Island {
             self.put_down(window, cx);
             self.follow.stop();
             self.pointer_moved(None, window, cx);
+            self.end_at_rest();
         }
         if let Some(seat) = self.seat() {
             seat.panel.soon(move |panel| panel.show(on));
