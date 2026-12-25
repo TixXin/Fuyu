@@ -3,7 +3,7 @@ use windows::{
         Foundation::{CloseHandle, HWND, LPARAM},
         System::Threading::{GetCurrentProcessId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW},
         UI::{
-            Shell::{QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState},
+            Shell::{QUNS_BUSY, QUNS_NOT_PRESENT, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState},
             WindowsAndMessaging::*,
         },
     },
@@ -14,7 +14,7 @@ use super::{order, screens::screens};
 use crate::{
     rules::fullscreen::{
         Fullscreen,
-        windows::{Look, Report, is_listed, judge},
+        windows::{Look, Report, is_listed, judge, unless_away},
     },
     screen::Pixels,
 };
@@ -28,6 +28,7 @@ unsafe extern "system" fn keep(window: HWND, list: LPARAM) -> BOOL {
 
 fn report() -> Report {
     match unsafe { SHQueryUserNotificationState() } {
+        Ok(QUNS_NOT_PRESENT) => Report::Away,
         Ok(QUNS_BUSY) => Report::Busy,
         Ok(QUNS_RUNNING_D3D_FULL_SCREEN) => Report::Exclusive,
         Ok(QUNS_PRESENTATION_MODE) => Report::Presenting,
@@ -81,6 +82,10 @@ fn all(never: &[String]) -> Vec<Look> {
 
 pub(super) fn look(island: HWND, never: &[String], before: Fullscreen) -> Fullscreen {
     let report = report();
+    unless_away(report, before, || judged(report, island, never, before))
+}
+
+fn judged(report: Report, island: HWND, never: &[String], before: Fullscreen) -> Fullscreen {
     let never = if report == Report::Exclusive { &[] } else { never };
     let front = order::front().and_then(|front| read(front, never));
     if front.as_ref().is_some_and(|front| front.own && front.fills()) {

@@ -7,6 +7,7 @@ const STORE_APP: &str = "ApplicationFrameWindow";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Report {
     Nothing,
+    Away,
     Busy,
     Exclusive,
     Presenting,
@@ -99,9 +100,13 @@ pub(crate) fn is_listed(names: &[String], path: &str) -> bool {
     !program.is_empty() && names.iter().any(|name| plain(name) == program)
 }
 
+pub(crate) fn unless_away(report: Report, before: Fullscreen, look: impl FnOnce() -> Fullscreen) -> Fullscreen {
+    if report == Report::Away { before } else { look() }
+}
+
 pub(crate) fn judge(report: Report, island: Pixels, front: Option<&Look>, all: impl FnOnce() -> Vec<Look>) -> Fullscreen {
     let plain_to_see = front.is_some_and(|front| front.state() == State::Full);
-    if report == Report::Nothing && !plain_to_see {
+    if matches!(report, Report::Nothing | Report::Away) && !plain_to_see {
         return Fullscreen::default();
     }
     let mut all = all();

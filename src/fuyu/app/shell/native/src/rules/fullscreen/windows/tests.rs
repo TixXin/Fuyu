@@ -89,6 +89,16 @@ fn a_full_screen_window_is_told_from_the_ones_that_only_look_like_it() {
 }
 
 #[test]
+fn a_locked_screen_or_a_screen_saver_keeps_what_was_known() {
+    for before in [HIDES, ONLY_QUIET, NOTHING] {
+        assert_eq!(unless_away(Report::Away, before, || panic!("nothing can be seen now")), before);
+    }
+    assert_eq!(unless_away(Report::Nothing, HIDES, || see(Report::Nothing, &[small(BROWSER)])), NOTHING);
+    assert_eq!(unless_away(Report::Busy, NOTHING, || see(Report::Busy, &[full(GAME)])), HIDES);
+    assert_eq!(see(Report::Away, &[]), NOTHING);
+}
+
+#[test]
 fn full_screen_on_another_screen_only_keeps_things_quiet() {
     for report in REPORTS {
         assert_eq!(see(report, &[full(GAME)]), HIDES);
