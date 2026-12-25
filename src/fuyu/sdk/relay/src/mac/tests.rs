@@ -48,6 +48,10 @@ impl Home {
         socket_places(&fs::canonicalize(&self.home).unwrap(), current_uid()).remove(0)
     }
 
+    fn listen_in(&self, folder: &Path) -> Listener {
+        Listener::bind_at(&fs::canonicalize(&self.home).unwrap(), folder, &folder.join("s"), current_uid()).unwrap()
+    }
+
     fn ask(&self) -> Outcome {
         let client = Client { endpoint: self.endpoint(), wait: Duration::from_millis(900), reconnect: Duration::from_millis(400) };
         client.send(&approval())
@@ -79,6 +83,17 @@ fn approval() -> Request {
 
 fn mode(path: &Path) -> u32 {
     fs::symlink_metadata(path).unwrap().mode() & 0o777
+}
+
+fn soon(happens: impl Fn() -> bool) -> bool {
+    let until = Instant::now() + SOON;
+    while !happens() {
+        if Instant::now() >= until {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    true
 }
 
 fn reply(id: &str, answered: bool, body: &[u8]) -> Vec<u8> {
@@ -439,7 +454,7 @@ fn a_place_that_did_not_work_is_left_as_it_was() {
     let (folder, _) = home.place();
     let (dir, sock) = (folder.join("x"), folder.join("x").join("s".repeat(200)));
     prepare_private_dir(&folder, current_uid()).unwrap();
-    assert!(Listener::bind_at(&dir, &sock, current_uid()).is_err());
+    assert!(Listener::bind_at(&home.home, &dir, &sock, current_uid()).is_err());
     fs::remove_dir_all(&dir).unwrap();
     assert_eq!(home.ask(), Outcome::NotListening);
 }
@@ -557,6 +572,57 @@ fn a_hook_that_looks_for_the_app_is_never_in_its_way() {
     looking.into_iter().for_each(|one| one.join().unwrap());
     assert!(taken > 0 && refused == 0, "{taken} taken, {refused} refused");
     assert!(!listener_holds_lock(&socket));
+}
+
+#[test]
+fn what_is_cleaned_away_outside_the_home_comes_back() {
+    let home = Home::new();
+    let folder = home.root.join("elsewhere");
+    let (socket, lock) = (folder.join("s"), lock_path(&folder.join("s")));
+    serve(home.listen_in(&folder), allows);
+    let works = || UnixStream::connect(&socket).is_ok() && listener_holds_lock(&socket);
+    assert!(works());
+    let clean = |what: &str| match what {
+        "the lock" => fs::remove_file(&lock),
+        "the socket" => fs::remove_file(&socket),
+        "both" => fs::remove_file(&lock).and_then(|()| fs::remove_file(&socket)),
+        _ => fs::remove_dir_all(&folder),
+    };
+    for what in ["the lock", "the socket", "both", "the folder", "the lock"] {
+        clean(what).unwrap();
+        assert!(soon(works), "{what}");
+        assert_eq!((mode(&folder), mode(&socket), mode(&lock)), (0o700, 0o600, 0o600), "{what}");
+    }
+}
+
+#[test]
+fn a_socket_that_is_removed_comes_back_but_a_home_can_still_be_deleted() {
+    let home = Home::new();
+    serve(Listener::bind(&home.recorded()).unwrap(), allows);
+    let (folder, socket) = home.place();
+    fs::remove_file(&socket).unwrap();
+    assert_eq!(home.ask(), Outcome::Answer(ALLOW.to_vec()));
+    fs::remove_dir_all(&folder).unwrap();
+    thread::sleep(Duration::from_millis(400));
+    assert!(!folder.exists());
+    assert_eq!(home.ask(), Outcome::NotListening);
+    fs::remove_dir_all(&home.home).unwrap();
+    thread::sleep(Duration::from_millis(400));
+    assert!(!home.home.exists());
+}
+
+#[test]
+fn what_stood_in_the_way_for_a_moment_does_not_silence_the_app_for_good() {
+    let home = Home::new();
+    serve(Listener::bind(&home.recorded()).unwrap(), allows);
+    let (folder, _) = home.place();
+    fs::rename(&folder, home.root.join("aside")).unwrap();
+    fs::write(&folder, "a file").unwrap();
+    thread::sleep(Duration::from_millis(400));
+    assert_eq!(home.ask(), Outcome::NotListening);
+    fs::remove_file(&folder).unwrap();
+    fs::create_dir(&folder).unwrap();
+    assert!(soon(|| home.ask() == Outcome::Answer(ALLOW.to_vec())));
 }
 
 #[test]

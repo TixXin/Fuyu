@@ -1,5 +1,8 @@
 #![allow(unsafe_code)]
 
+#[path = "mac/watch.rs"]
+mod watch;
+
 use std::ffi::{OsStr, c_char, c_int, c_short, c_uint, c_void};
 use std::fs::{self, DirBuilder, File, Metadata, OpenOptions, Permissions};
 use std::io::{self, Read, Write};
@@ -14,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use crate::endpoint::Endpoint;
 use crate::message::Ancestor;
+use watch::Watch;
 
 const SUN_PATH_LIMIT: usize = 103;
 const SOL_SOCKET: c_int = 0xffff;
@@ -41,6 +45,8 @@ const MAX_ANCESTORS: usize = 12;
 const WRITE_LIMIT: Duration = Duration::from_secs(5);
 const BUSY_FOR: Duration = Duration::from_secs(2);
 const RETRY_PAUSE: Duration = Duration::from_millis(10);
+const SETTLE: Duration = Duration::from_millis(100);
+const LOOK_AGAIN: Duration = Duration::from_secs(2);
 
 #[repr(C)]
 struct PollFd {
@@ -189,10 +195,13 @@ type FileId = (u64, u64);
 
 pub(crate) struct Listener {
     inner: UnixListener,
+    home: (PathBuf, FileId),
+    dir: PathBuf,
     sock: PathBuf,
     id: FileId,
     uid: u32,
-    _lock: File,
+    lock: File,
+    watch: Option<Watch>,
 }
 
 impl Listener {
@@ -202,7 +211,7 @@ impl Listener {
         let uid = current_uid();
         let mut refused = None;
         for (dir, sock) in socket_places(&real_home, uid) {
-            match Self::bind_at(&dir, &sock, uid) {
+            match Self::bind_at(&real_home, &dir, &sock, uid) {
                 Err(err) if err.kind() != io::ErrorKind::AddrInUse => {
                     fs::remove_dir(&dir).ok();
                     refused.get_or_insert(err);
@@ -213,25 +222,67 @@ impl Listener {
         Err(refused.unwrap_or_else(|| io::ErrorKind::NotFound.into()))
     }
 
-    fn bind_at(dir: &Path, sock: &Path, uid: u32) -> io::Result<Listener> {
+    fn bind_at(home: &Path, dir: &Path, sock: &Path, uid: u32) -> io::Result<Listener> {
+        let home = (home.to_owned(), file_id(&fs::metadata(home)?));
         prepare_private_dir(dir, uid)?;
         let lock_file = lock_path(sock);
         let lock = acquire_lock(&lock_file, uid)?;
-        let inner = bind_socket(sock, uid).inspect_err(|err| {
+        let (inner, id, watch) = listen_at(dir, sock, uid).inspect_err(|err| {
             if err.kind() != io::ErrorKind::AddrInUse && holds(&lock, &lock_file) {
                 fs::remove_file(&lock_file).ok();
             }
         })?;
-        let id = file_id(&fs::symlink_metadata(sock)?);
-        Ok(Listener { inner, sock: sock.to_owned(), id, uid, _lock: lock })
+        Ok(Listener { inner, home, dir: dir.to_owned(), sock: sock.to_owned(), id, uid, lock, watch })
     }
 
     pub fn accept(&mut self) -> io::Result<Stream> {
-        let (stream, _) = self.inner.accept()?;
+        let stream = loop {
+            match self.inner.accept() {
+                Ok((stream, _)) => break stream,
+                Err(err) if err.kind() == io::ErrorKind::WouldBlock => self.wait()?,
+                Err(err) => return Err(err),
+            }
+        };
         if !uid_matches(peer_uid(stream.as_raw_fd()), self.uid) {
             return Err(io::Error::new(io::ErrorKind::PermissionDenied, "relay client belongs to another user"));
         }
         Ok(Stream::new(limited(stream)))
+    }
+
+    fn wait(&mut self) -> io::Result<()> {
+        if !self.is_whole() {
+            sleep(SETTLE);
+            if !self.is_whole() && self.may_put_back() {
+                self.put_back().ok();
+            }
+        }
+        let limit = (!self.is_whole()).then_some(LOOK_AGAIN);
+        if self.watch.as_ref().is_some_and(|watch| watch.wait(limit).is_ok()) {
+            return Ok(());
+        }
+        self.watch = None;
+        self.inner.set_nonblocking(false)
+    }
+
+    fn is_whole(&self) -> bool {
+        is_at(&self.sock, self.id) && holds(&self.lock, &lock_path(&self.sock))
+    }
+
+    fn may_put_back(&self) -> bool {
+        let (home, id) = &self.home;
+        is_at(home, *id) && (self.dir.exists() || !self.dir.starts_with(home))
+    }
+
+    fn put_back(&mut self) -> io::Result<()> {
+        prepare_private_dir(&self.dir, self.uid)?;
+        let lock_file = lock_path(&self.sock);
+        if !holds(&self.lock, &lock_file) {
+            self.lock = acquire_lock(&lock_file, self.uid)?;
+        }
+        if !is_at(&self.sock, self.id) {
+            (self.inner, self.id, self.watch) = listen_at(&self.dir, &self.sock, self.uid)?;
+        }
+        Ok(())
     }
 }
 
@@ -413,6 +464,14 @@ fn listener_holds_lock(sock: &Path) -> bool {
     asked == 0 && held.kind != F_UNLCK
 }
 
+fn listen_at(dir: &Path, sock: &Path, uid: u32) -> io::Result<(UnixListener, FileId, Option<Watch>)> {
+    let inner = bind_socket(sock, uid)?;
+    let id = file_id(&fs::symlink_metadata(sock)?);
+    let watch = Watch::open(inner.as_raw_fd(), dir);
+    inner.set_nonblocking(watch.is_some())?;
+    Ok((inner, id, watch))
+}
+
 fn bind_socket(sock: &Path, uid: u32) -> io::Result<UnixListener> {
     match UnixListener::bind(sock) {
         Ok(listener) => {
@@ -467,6 +526,7 @@ fn limited(stream: UnixStream) -> UnixStream {
     let one: c_int = 1;
     let size = size_of::<c_int>() as c_uint;
     unsafe { setsockopt(stream.as_raw_fd(), SOL_SOCKET, SO_NOSIGPIPE, (&raw const one).cast::<c_void>(), size) };
+    stream.set_nonblocking(false).ok();
     stream.set_write_timeout(Some(WRITE_LIMIT)).ok();
     stream
 }
