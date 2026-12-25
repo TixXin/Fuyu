@@ -328,11 +328,12 @@ fn under(home: &Path) -> KnownDirs {
         let path = parts.iter().fold(home.to_owned(), |path, part| path.join(part));
         Some(to_slash(&path))
     };
-    let (config, local_data, temp) = if cfg!(target_os = "macos") {
+    let (videos, config, local_data, temp) = if cfg!(target_os = "macos") {
         let support = ["Library", "Application Support"];
-        (at(&support), at(&support), at(&["tmp"]))
+        (at(&["Movies"]), at(&support), at(&support), at(&["tmp"]))
     } else {
         (
+            at(&["Videos"]),
             at(&["AppData", "Roaming"]),
             at(&["AppData", "Local"]),
             at(&["AppData", "Local", "Temp"]),
@@ -345,7 +346,7 @@ fn under(home: &Path) -> KnownDirs {
         downloads: at(&["Downloads"]),
         pictures: at(&["Pictures"]),
         music: at(&["Music"]),
-        videos: at(&["Videos"]),
+        videos,
         config,
         local_data,
         temp,

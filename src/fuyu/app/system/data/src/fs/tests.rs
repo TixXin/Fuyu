@@ -434,6 +434,18 @@ fn trash_keeps_the_file_where_there_is_no_bin() {
 }
 
 #[test]
+fn the_folders_below_a_given_home_have_the_names_of_the_system() {
+    let known = under(Path::new("/home/me"));
+    let videos = if cfg!(target_os = "macos") {
+        "/home/me/Movies"
+    } else {
+        "/home/me/Videos"
+    };
+    assert_eq!(known.videos.as_deref(), Some(videos));
+    assert_eq!(known.pictures.as_deref(), Some("/home/me/Pictures"));
+}
+
+#[test]
 fn known_folders_are_full_paths_and_the_data_folder_is_the_callers() {
     let setup = Setup::new("fs-known");
     let known = setup.fs.known_dirs("a").unwrap();
