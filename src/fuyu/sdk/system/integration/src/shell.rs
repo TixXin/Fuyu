@@ -54,7 +54,7 @@ pub struct FakeShellIntegration {
 }
 
 impl FakeShellIntegration {
-    /// From here on `open` fails with `invalid` for targets with these endings, as the main
+    /// From here on `open` fails with `bad-params` for targets with these endings, as the main
     /// program does for programs.
     pub fn refuse(&self, endings: &[&str]) {
         *self.refused.lock().unwrap_or_else(PoisonError::into_inner) =
@@ -91,7 +91,7 @@ impl ShellIntegration for FakeShellIntegration {
                 .iter()
                 .any(|ending| request.target.ends_with(ending))
             {
-                return Err(Failure::new("invalid", "that is a program"));
+                return Err(Failure::new(Failure::BAD_PARAMS, "that is a program"));
             }
             drop(refused);
             self.opened
