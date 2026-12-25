@@ -373,3 +373,17 @@ fn an_app_whose_files_were_replaced_is_still_known_by_the_list_of_running_apps()
     });
     assert_eq!(read.as_deref(), Some("/Applications/A.app"));
 }
+
+#[link(name = "ApplicationServices", kind = "framework")]
+unsafe extern "C" {
+    fn AXUIElementCreateApplication(process: c_int) -> *const c_void;
+}
+
+#[test]
+fn an_element_of_this_program_is_told_from_one_of_another() {
+    let element = |process: u32| {
+        Held(unsafe { AXUIElementCreateApplication(c_int::try_from(process).unwrap()) })
+    };
+    assert!(is_ours(&element(std::process::id())));
+    assert!(!is_ours(&element(std::os::unix::process::parent_id())));
+}

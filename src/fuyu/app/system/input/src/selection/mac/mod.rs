@@ -50,6 +50,7 @@ unsafe extern "C" {}
 unsafe extern "C" {
     fn AXIsProcessTrusted() -> u8;
     fn AXUIElementCreateSystemWide() -> *const c_void;
+    fn AXUIElementGetPid(element: *const c_void, process: *mut c_int) -> i32;
     fn AXUIElementSetMessagingTimeout(element: *const c_void, seconds: f32) -> i32;
     fn AXUIElementCopyAttributeValue(
         element: *const c_void,
@@ -299,6 +300,12 @@ fn text_of(value: &Held) -> Option<String> {
     Some(text.to_string())
 }
 
+fn is_ours(element: &Held) -> bool {
+    let mut process = 0;
+    let error = unsafe { AXUIElementGetPid(element.0, &mut process) };
+    error == 0 && u32::try_from(process) == Ok(std::process::id())
+}
+
 fn read_focused() -> Accessible {
     if unsafe { AXIsProcessTrusted() } == 0 {
         return Accessible::Missing;
@@ -309,7 +316,14 @@ fn read_focused() -> Accessible {
     }
     let system = Held(system);
     unsafe { AXUIElementSetMessagingTimeout(system.0, AX_TIMEOUT) };
-    let Some(focused) = attribute(&system, "AXFocusedUIElement") else {
+    let Some(front) = attribute(&system, "AXFocusedApplication").filter(|front| !is_ours(front))
+    else {
+        return Accessible::Missing;
+    };
+    unsafe { AXUIElementSetMessagingTimeout(front.0, AX_TIMEOUT) };
+    let Some(focused) =
+        attribute(&front, "AXFocusedUIElement").filter(|focused| !is_ours(focused))
+    else {
         return Accessible::Missing;
     };
     unsafe { AXUIElementSetMessagingTimeout(focused.0, AX_TIMEOUT) };
