@@ -168,8 +168,8 @@ fn narrow_and_wide_frames_pass_checks_in_both_locales() {
     let (mut fake, _, _, _) = start_default();
     fake.emit(PowerV1::source(), &Source { battery: false });
     for locale in ["zh-CN", "en"] {
-        let narrow = render_in(fake.plugin(), locale, 260, 320, true);
-        let wide = render_in(fake.plugin(), locale, 640, 360, false);
+        render_in(fake.plugin(), locale, 260, 320, true);
+        render_in(fake.plugin(), locale, 640, 360, false);
     }
 }
 
