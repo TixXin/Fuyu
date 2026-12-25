@@ -1,8 +1,17 @@
-use std::path::Path;
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{lock, roster::Entry, shared::Shared};
+use crate::{
+    install::Patience,
+    kernel::Kernel,
+    lock,
+    roster::{Entry, Why},
+    shared::Shared,
+};
 
 const OURS: &str = "@fuyu/";
 
@@ -61,5 +70,35 @@ impl Entry {
             Source::Official | Source::File => None,
         };
         same
+    }
+}
+
+impl Kernel {
+    pub async fn install(
+        &self,
+        folder: PathBuf,
+        official: bool,
+        patience: Patience,
+    ) -> Result<Arc<str>, String> {
+        let source = if official { Source::Official } else { Source::File };
+        self.steadily(move |shared| async move { shared.install(folder, source, patience, None).await })
+            .await
+    }
+
+    pub async fn install_off(
+        &self,
+        folder: PathBuf,
+        official: bool,
+        patience: Patience,
+    ) -> Result<Arc<str>, String> {
+        let source = if official { Source::Official } else { Source::File };
+        self.steadily(move |shared| async move { shared.install(folder, source, patience, Some(Why::User)).await })
+            .await
+    }
+
+    pub async fn develop(&self, folder: PathBuf) -> Result<Arc<str>, String> {
+        let source = Source::developer(&folder);
+        self.steadily(move |shared| async move { shared.install(folder, source, Patience::User, None).await })
+            .await
     }
 }

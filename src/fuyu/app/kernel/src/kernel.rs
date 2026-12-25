@@ -26,7 +26,7 @@ use crate::{
     cause::Cause,
     hub::{Hub, Key},
     hunt::{Hunt, Hunting},
-    install::{Patience, Snapshot},
+    install::Snapshot,
     keys::{Brought, Keys, Listed, same_key},
     ledger::{Ledger, Undo},
     limits::Limits,
@@ -36,7 +36,6 @@ use crate::{
     roster::{Holder, Roster, Why},
     runner::Runner,
     shared::{Book, Shared},
-    source::Source,
     store::Store,
     system::{Ctx, Systems},
     trail::{Trace, Trail},
@@ -368,34 +367,6 @@ impl Kernel {
 
     pub fn status(&self, plugin: &str) -> Option<Status> {
         self.0.status(plugin)
-    }
-
-    pub async fn install(
-        &self,
-        folder: PathBuf,
-        official: bool,
-        patience: Patience,
-    ) -> Result<Arc<str>, String> {
-        let source = if official { Source::Official } else { Source::File };
-        self.steadily(move |shared| async move { shared.install(folder, source, patience, None).await })
-            .await
-    }
-
-    pub async fn install_off(
-        &self,
-        folder: PathBuf,
-        official: bool,
-        patience: Patience,
-    ) -> Result<Arc<str>, String> {
-        let source = if official { Source::Official } else { Source::File };
-        self.steadily(move |shared| async move { shared.install(folder, source, patience, Some(Why::User)).await })
-            .await
-    }
-
-    pub async fn develop(&self, folder: PathBuf) -> Result<Arc<str>, String> {
-        let source = Source::developer(&folder);
-        self.steadily(move |shared| async move { shared.install(folder, source, Patience::User, None).await })
-            .await
     }
 
     pub async fn uninstall(&self, plugin: &str, keep_data: bool) -> Result<(), String> {

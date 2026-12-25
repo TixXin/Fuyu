@@ -416,6 +416,24 @@ impl Shared {
         self.hub.sourced(key, task.abort_handle());
     }
 
+    pub fn wake(&self, id: &Arc<str>) {
+        let package = lock(&self.book).packages.get(id).cloned();
+        let (Some(package), Some(unit)) = (package, self.unit(id)) else {
+            return;
+        };
+        if !package.wanted_here() {
+            *lock(&unit.status) = Status::NotNeeded;
+            self.holder_changed();
+            return;
+        }
+        self.listen_ahead();
+        let _ = unit.tx.send(Msg::On {
+            package,
+            start: true,
+        });
+        self.holder_changed();
+    }
+
     pub fn settings_of(&self, plugin: &str) -> io::Result<BTreeMap<String, Value>> {
         let _one_at_a_time = lock(&self.setting);
         self.settings_paper(plugin).map(|(_, set)| set)
