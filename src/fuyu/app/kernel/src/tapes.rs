@@ -1,4 +1,5 @@
 use std::{
+    cmp::Reverse,
     fs,
     path::{Path, PathBuf},
 };
@@ -16,9 +17,14 @@ fn below(folder: &Path, ending: &str) -> Vec<PathBuf> {
         .map(|entry| entry.path())
         .filter(|path| path.extension().is_some_and(|found| found == ending))
         .collect();
-    paths.sort_unstable();
-    paths.reverse();
+    paths.sort_unstable_by_key(|path| Reverse(age(path)));
     paths
+}
+
+fn age(path: &Path) -> (Vec<u64>, PathBuf) {
+    let name = path.file_stem().unwrap_or_default().to_string_lossy();
+    let numbers = name.split('-').map(|part| part.parse().unwrap_or(0));
+    (numbers.collect(), path.to_owned())
 }
 
 pub fn new_run(folder: &Path) -> PathBuf {
@@ -52,5 +58,24 @@ pub fn tidy_all(folder: &Path) {
     };
     for plugin in folders(folder).iter().flat_map(|author| folders(author)) {
         tidy(&plugin, None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tapes_of_one_moment_go_by_their_number_and_not_by_their_letters() {
+        let folder = tempfile::tempdir().unwrap();
+        let tape = |name: &str| folder.path().join(format!("{name}.{KEPT}"));
+        for name in ["1700-7-8", "1700-7-9", "1700-7-10", "1700-7-11", "999-7-12"] {
+            fs::write(tape(name), "tape").unwrap();
+        }
+        tidy(folder.path(), None);
+        assert_eq!(
+            kept(folder.path()),
+            [tape("1700-7-11"), tape("1700-7-10"), tape("1700-7-9")]
+        );
     }
 }

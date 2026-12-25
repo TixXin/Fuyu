@@ -136,6 +136,10 @@ impl Ledger {
         self.change(|set| set.debts.retain(|debt| !debt.is(plugin, system, what)))
     }
 
+    fn paid(&self, paid: &Debt) -> io::Result<()> {
+        self.change(|set| set.debts.retain(|debt| debt != paid))
+    }
+
     pub(crate) fn call_in(&self, plugin: Option<&str>, undo: Undo) -> io::Result<bool> {
         let mut any = false;
         self.change(|set| {
@@ -175,7 +179,7 @@ impl Shared {
                 None => Err(format!("nothing here can undo {}", debt.system)),
             };
             let settled = done.and_then(|()| {
-                let settled = self.ledger.settle(&debt.plugin, &debt.system, &debt.what);
+                let settled = self.ledger.paid(&debt);
                 settled.map_err(|error| error.to_string())
             });
             let plugin: Arc<str> = debt.plugin.as_str().into();

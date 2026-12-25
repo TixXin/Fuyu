@@ -162,3 +162,49 @@ async fn what_could_not_be_put_back_is_tried_again_at_the_next_start() {
     world.kernel.start(Which::Nothing).await;
     assert_eq!(taken(&undone), ["@a/one more", "@a/two sound"]);
 }
+
+#[tokio::test]
+async fn owing_again_while_an_old_debt_is_being_undone_keeps_the_new_debt() {
+    let world = World::new();
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    let (proceed_tx, proceed_rx) = std::sync::mpsc::channel();
+    let entered = Mutex::new(Some(entered_tx));
+    let proceed = Mutex::new(Some(proceed_rx));
+    world
+        .kernel
+        .system(
+            "notes",
+            |_| {},
+            move |ctx| {
+                ctx.undoes(move |_, what, _| {
+                    if what == "hooks"
+                        && let Some(tx) = lock(&entered).take()
+                    {
+                        let _ = tx.send(());
+                        if let Some(rx) = lock(&proceed).take() {
+                            let _ = rx.recv_timeout(std::time::Duration::from_secs(2));
+                        }
+                    }
+                    Ok(())
+                });
+                Ok(())
+            },
+        )
+        .unwrap();
+    world.fakes.script("quiet", quiet);
+    world.kernel.start(Which::All).await;
+    world.install("@a/one", "quiet", "").await;
+    owe(&world, "@a/one", "hooks", true, "old");
+    let kernel = Arc::clone(&world.kernel);
+    let turning_off = tokio::spawn(async move { kernel.turn_off("@a/one", Why::User).await });
+    tokio::task::spawn_blocking(move || entered_rx.recv().unwrap())
+        .await
+        .unwrap();
+    owe(&world, "@a/one", "hooks", true, "new");
+    let _ = proceed_tx.send(());
+    turning_off.await.unwrap().unwrap();
+    assert_eq!(
+        world.kernel.ledger().owed("@a/one", "notes", "hooks"),
+        Some(json!("new"))
+    );
+}

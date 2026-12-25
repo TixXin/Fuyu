@@ -22,11 +22,16 @@ pub fn unused_name() -> String {
     format!("{}-{}-{number}", now_ms(), std::process::id())
 }
 
+fn is_held(error: &Error) -> bool {
+    let held_by_another = cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33));
+    held_by_another || error.kind() == ErrorKind::PermissionDenied
+}
+
 fn patiently<T>(mut work: impl FnMut() -> Result<T>) -> Result<T> {
     let mut left = TRIES;
     loop {
         match work() {
-            Err(error) if left > 1 && error.kind() == ErrorKind::PermissionDenied => {
+            Err(error) if left > 1 && is_held(&error) => {
                 left -= 1;
                 std::thread::sleep(PAUSE);
             }
@@ -144,5 +149,34 @@ mod tests {
         discard(&from, &trash).unwrap();
         assert!(!from.exists());
         assert_eq!(fs::read_dir(trash).unwrap().count(), 0);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_held_briefly_by_another_handle_is_still_read_and_replaced() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("roster.json");
+        write(&path, b"one").unwrap();
+        let hold = |path: &Path| {
+            let held = fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(path)
+                .unwrap();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(60));
+                drop(held);
+            })
+        };
+        let release = hold(&path);
+        assert_eq!(read(&path).unwrap().unwrap(), b"one");
+        release.join().unwrap();
+
+        let release = hold(&path);
+        write(&path, b"two").unwrap();
+        release.join().unwrap();
+        assert_eq!(read(&path).unwrap().unwrap(), b"two");
     }
 }

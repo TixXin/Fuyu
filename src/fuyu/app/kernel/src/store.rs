@@ -86,9 +86,10 @@ impl Store {
     pub fn append(&self, path: PathBuf, line: &str) {
         let mut lines = lock(&self.inner.lines);
         let waiting = lines.entry(path).or_default();
-        if waiting.len() as u64 <= LOG_LIMIT {
-            waiting.push_str(line);
-            waiting.push('\n');
+        waiting.push_str(line);
+        waiting.push('\n');
+        if waiting.len() as u64 > LOG_LIMIT {
+            keep_the_end(waiting, LOG_LIMIT as usize / 2);
         }
         self.inner.bell.notify_one();
     }
@@ -118,11 +119,18 @@ impl Store {
     }
 }
 
+fn keep_the_end(text: &mut String, most: usize) {
+    let cut = text.ceil_char_boundary(text.len() - most);
+    let line = text[cut..].find('\n').map(|at| cut + at + 1);
+    let from = line.filter(|from| *from < text.len()).unwrap_or(cut);
+    text.drain(..from);
+}
+
 fn append(path: &Path, text: &str) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)?;
     }
-    if std::fs::metadata(path).is_ok_and(|meta| meta.len() > LOG_LIMIT) {
+    if std::fs::metadata(path).is_ok_and(|meta| meta.len() + text.len() as u64 > LOG_LIMIT) {
         std::fs::rename(path, path.with_extension("old.log"))?;
     }
     let mut file = files::private().append(true).open(path)?;
@@ -291,5 +299,38 @@ mod tests {
         assert_eq!(std::fs::read(path(7)).unwrap(), b"new");
         assert!((0..40).all(|at| (written(at) == before[at]) == (at != 7)));
         assert!(lock(&store.inner.pending).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_burst_of_logs_keeps_the_newest_lines_and_caps_each_file() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::new(
+            Duration::from_secs(60),
+            Arc::new(|_, _| {}),
+            Arc::new(|_, _| {}),
+        );
+        let log = home.path().join("logs/burst.log");
+        let chunk = "x".repeat(1000);
+        for number in 0..200 {
+            store.append(log.clone(), &format!("{number} {chunk}"));
+        }
+        store.append(log.clone(), "stopped: final crash reason");
+        store.flush().await;
+        let current = std::fs::read(&log).unwrap();
+        let old = std::fs::read(log.with_extension("old.log")).unwrap_or_default();
+        assert!(current.len() as u64 <= LOG_LIMIT, "{}", current.len());
+        assert!(old.len() as u64 <= LOG_LIMIT, "{}", old.len());
+        let combined = format!(
+            "{}{}",
+            String::from_utf8_lossy(&old),
+            String::from_utf8_lossy(&current)
+        );
+        assert!(combined.contains("stopped: final crash reason"));
+
+        let huge_log = home.path().join("logs/huge.log");
+        store.append(huge_log.clone(), &"y".repeat(LOG_LIMIT as usize * 2));
+        store.flush().await;
+        let written = std::fs::read(&huge_log).unwrap();
+        assert!(written.len() as u64 <= LOG_LIMIT, "{}", written.len());
     }
 }

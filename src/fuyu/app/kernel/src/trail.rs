@@ -138,7 +138,7 @@ fn add(seen: &mut Seen, did: Did, what: &str, now: u64) {
 }
 
 fn fresh(seen: &mut Seen, now: u64) {
-    seen.retain(|_, trace| trace.last + DAYS_30 > now);
+    seen.retain(|_, trace| trace.last.saturating_add(DAYS_30) > now);
 }
 
 impl Trail {
@@ -264,5 +264,40 @@ mod tests {
         assert_eq!(deleted, ["C:/Users/me/logs/7/1.txt"]);
         assert_eq!(what(&seen, Did::Domain).len(), MOST + 1);
         assert!(what(&seen, Did::Domain).contains(&"0.com"));
+    }
+
+    #[test]
+    fn a_time_far_ahead_is_still_a_time() {
+        let mut seen = Seen::new();
+        add(&mut seen, Did::Domain, "future.com", u64::MAX);
+        fresh(&mut seen, DAYS_30 + 10);
+        assert_eq!(what(&seen, Did::Domain), ["future.com"]);
+    }
+
+    #[tokio::test]
+    async fn old_trail_files_are_forgotten_at_startup() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Arc::new(Store::new(
+            std::time::Duration::from_secs(60),
+            Arc::new(|_, _| {}),
+            Arc::new(|_, _| {}),
+        ));
+        let folder = home.path().join("trail");
+        let trail = Trail::new(folder.clone(), Arc::clone(&store));
+        trail.note("@a/fresh", Did::Program, "git");
+        store.flush().await;
+        let stale = folder.join("@a/stale.json");
+        files::write(&stale, b"[]").unwrap();
+        let past = std::time::SystemTime::now()
+            - std::time::Duration::from_millis(DAYS_30 + 60_000);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&stale)
+            .unwrap()
+            .set_modified(past)
+            .unwrap();
+        Trail::forget_old(&folder);
+        assert!(!stale.exists());
+        assert!(folder.join("@a/fresh.json").exists());
     }
 }
