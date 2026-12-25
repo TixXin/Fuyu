@@ -37,7 +37,9 @@ const LISTED: AgentSessionSummary[] = [{
   provider: "claudeCode", sessionId: "real", cwd: "/Users/me/projects/Fuyu", title: "真的会话", model: null, effort: null,
   phase: "waiting", lastMessage: null, updatedAt: 0, host: null, turnStartedAt: null,
 }];
-const USAGES = { credits: { workbuddy: { editions: ["cn"] } } } as unknown as AgentUsages;
+const balanceOf = (remaining: number, updatedAt: number) => ({ state: "ready", remaining, total: 4000, used: 4000 - remaining, unlimited: false, parts: null, plan: null, updatedAt });
+const USAGES = { credits: { workbuddy: { editions: ["cn"], balance: balanceOf(100, 1000) } } } as unknown as AgentUsages;
+const shownCredits: (number | null | undefined)[] = [];
 const asked = () => calls.filter((command) => command === "get_workbuddy_balance").length;
 const NO_UNSEEN = new Set<string>();
 const never = async () => () => {};
@@ -51,6 +53,7 @@ mockIPC(
     const payload = (args ?? {}) as Record<string, unknown>;
     calls.push(command);
     if (command === "agent_approval_decide") decisions.push(`${String(payload.id)}:${String(payload.decision)}`);
+    if (command === "get_workbuddy_balance") return balanceOf(3394, 2000);
     if (command === "agent_sessions_in_front" || command === "agent_approval_pending") return [];
     return null;
   },
@@ -84,7 +87,8 @@ function Harness() {
   const collapseIsland = useCallback(() => changeIsland((current) => ({ ...current, mode: "collapsed" })), []);
   const shown = useIslandAgentAlerts({ sessions: LISTED, unseen: NO_UNSEEN, settings: SETTINGS, enabled, mode: state.mode, page: state.page, openIslandPage, collapseIsland, host });
   live.alerts = shown;
-  useWorkbuddyBalance(USAGES, SETTINGS, { mode: state.mode, page: state.page, alertPopup: shown.alertPopup });
+  const usages = useWorkbuddyBalance(USAGES, SETTINGS, { mode: state.mode, page: state.page, alertPopup: shown.alertPopup });
+  shownCredits.push(usages.credits.workbuddy?.balance?.remaining);
   if (state.mode !== "expanded" || state.page !== "agents") return null;
   return (
     <AgentSessionsPanel
@@ -185,6 +189,16 @@ try {
   await until(() => island.mode === "collapsed");
   await wait(700);
   check(asked() === 1, "审批处理完、岛收起时也不查");
+
+  await act(async () => setIsland({ mode: "collapsed", page: "todo" }));
+  await act(async () => setIsland({ mode: "expanded", page: "agents" }));
+  check(await until(() => shownCredits[shownCredits.length - 1] === 3394), "查到后换成新的可用积分");
+  const before = asked();
+  shownCredits.length = 0;
+  await act(async () => setIsland({ mode: "expanded", page: "todo" }));
+  await act(async () => setIsland({ mode: "expanded", page: "agents" }));
+  check((await until(() => asked() === before + 1)) && shownCredits.length > 0 && shownCredits.every((credits) => credits === 3394), `离开再回来一直是上次查到的数，不先跳回旧的（${[...new Set(shownCredits)].join(" → ")}，FB-199）`);
+  await act(async () => setIsland({ mode: "collapsed", page: "todo" }));
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";

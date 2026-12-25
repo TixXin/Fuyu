@@ -14,8 +14,13 @@ export function mayHaveBalance(usage: HoverUsage | undefined): boolean {
   return usage?.editions?.includes("cn") === true;
 }
 
+function newerBalance(asked: WorkbuddyBalance | null, listed: WorkbuddyBalance | undefined): WorkbuddyBalance | undefined {
+  if (!asked || !listed) return asked ?? listed;
+  return (listed.updatedAt ?? 0) > (asked.updatedAt ?? Infinity) ? listed : asked;
+}
+
 export function withBalance(usage: HoverUsage, allowed: boolean, asked: WorkbuddyBalance | null = null): HoverUsage {
-  const balance = allowed ? asked ?? usage.balance : undefined;
+  const balance = allowed ? newerBalance(asked, usage.balance) : undefined;
   if (balance === usage.balance) return usage;
   const { balance: _dropped, ...rest } = usage;
   return balance ? { ...rest, balance } : rest;

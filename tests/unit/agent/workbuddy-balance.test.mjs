@@ -20,6 +20,10 @@ test("the credits left are on until the user turns them off, and only the Chines
   assert.equal(withBalance({ ...usage, balance: ready }, false, ready).balance, undefined, "a number read before the switch went off is not shown");
   assert.equal(withBalance({ ...usage, balance: nothing }, true, ready).balance, ready);
   assert.equal(withBalance({ ...usage, balance: ready }, true).balance, ready);
+  const later = { ...ready, remaining: 3000, updatedAt: ready.updatedAt + 60_000 };
+  assert.equal(withBalance({ ...usage, balance: ready }, true, later).balance, later, "the number just read wins over the older one in the list");
+  assert.equal(withBalance({ ...usage, balance: later }, true, ready).balance, later, "a number kept from an earlier visit gives way to a newer one");
+  assert.equal(withBalance({ ...usage, balance: ready }, true, { ...nothing, state: "signedOut" }).balance.state, "signedOut", "the reason nothing could be read is still shown");
 });
 
 test("an unknown balance is a reason in words, never a zero", () => {
