@@ -121,6 +121,15 @@ impl Outlet {
         }
     }
 
+    pub(crate) fn never_shown(&mut self, plugin: &str, id: &str) {
+        let key = (plugin.to_owned(), id.to_owned());
+        let had_no_card = self.taken_back.get(&key) == Some(&false);
+        if had_no_card && matches!(self.sent.get(&key), Some(Sent::Handed(_))) {
+            self.taken_back.remove(&key);
+            self.sent.remove(&key);
+        }
+    }
+
     pub(crate) fn due_at(&self, queue: &Queue) -> Option<f64> {
         if queue.is_quiet() || queue.room() == Room::Open {
             return None;

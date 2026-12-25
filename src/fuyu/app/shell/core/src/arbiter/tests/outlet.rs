@@ -697,3 +697,24 @@ fn going_back_and_forth_reminds_nobody_twice_of_words_that_were_up() {
     desk.set_quiet(false, 9.0);
     assert_eq!(desk.errands(9.0), [a, Errand::Show(changed)]);
 }
+
+#[test]
+fn what_the_system_never_got_to_show_goes_out_the_next_time_unless_its_card_was_up() {
+    let mut desk = desk();
+    desk.set_room(Room::Gone, 0.0);
+    for id in ["a", "b", "c"] {
+        desk.banner(question("todos", id), 0.0);
+    }
+    assert_eq!(desk.errands(0.0).len(), 3);
+    desk.toast_shown("todos", "c");
+    desk.toast_never_shown("todos", "b");
+    assert!(desk.errands(1.0).is_empty());
+
+    assert_eq!(said(&desk.set_room(Room::Open, 2.0)), ["shown a"]);
+    assert_eq!(desk.errands(2.0).len(), 3);
+    for id in ["a", "b", "c"] {
+        desk.toast_never_shown("todos", id);
+    }
+    desk.set_room(Room::Gone, 3.0);
+    assert_eq!(desk.errands(3.0), [Errand::Show(question("todos", "b"))]);
+}

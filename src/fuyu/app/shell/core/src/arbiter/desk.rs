@@ -379,6 +379,10 @@ impl Desk {
         self.outlet.shown(plugin, id);
     }
 
+    pub fn toast_never_shown(&mut self, plugin: &str, id: &str) {
+        self.outlet.never_shown(plugin, id);
+    }
+
     pub fn toast_unseen(&self, plugin: &str, id: &str) -> bool {
         let banner = self.banners.banner(plugin, id);
         banner.is_some_and(|banner| banner.travels() && !self.outlet.was_seen(banner))

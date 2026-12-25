@@ -305,6 +305,7 @@ impl Front {
                 self.slips.refused();
                 drop(self.island.update(cx, |island, _, _| island.toast_refused(&plugin, &id)));
             }
+            Slip::NeverShown { plugin, id } => drop(self.island.update(cx, |island, window, cx| island.toast_never_shown(&plugin, &id, window, cx))),
             Slip::More => self.step(IslandStep::Show { focused: true }, cx),
             Slip::Opened { plugin, id } => self.open_for(plugin, &id, cx),
         }

@@ -32,6 +32,7 @@ pub enum Slip {
     Pressed { plugin: String, id: String, action: Option<String> },
     Shown { plugin: String, id: String },
     Refused { plugin: String, id: String },
+    NeverShown { plugin: String, id: String },
     More,
     Opened { plugin: String, id: String },
     Unread { plugin: String, id: String },
@@ -104,6 +105,7 @@ pub fn heard(told: ToastTold) -> Option<Slip> {
         ToastTold::Pressed { id, action } => unpacked(&id).map(|(plugin, id)| Slip::Pressed { plugin, id, action }),
         ToastTold::Shown { id } => unpacked(&id).map(|(plugin, id)| Slip::Shown { plugin, id }),
         ToastTold::Refused { id } => unpacked(&id).map(|(plugin, id)| Slip::Refused { plugin, id }),
+        ToastTold::NeverShown { id } => unpacked(&id).map(|(plugin, id)| Slip::NeverShown { plugin, id }),
     }
 }
 

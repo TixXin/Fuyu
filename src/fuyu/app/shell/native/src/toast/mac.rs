@@ -114,11 +114,12 @@ impl Waiting {
         evicted
     }
 
-    fn close(&mut self, tag: &str) {
+    fn close(&mut self, tag: &str) -> bool {
+        let before = self.queue.len();
         self.queue.retain(|item| item.tag != tag);
-        if let Some(going) = self.going.as_mut().filter(|going| going.tag == tag) {
-            going.is_closed = true;
-        }
+        let going = self.going.as_mut().filter(|going| going.tag == tag);
+        let was_going = going.map(|going| going.is_closed = true).is_some();
+        was_going || self.queue.len() < before
     }
 
     fn clear(&mut self) {
@@ -377,11 +378,13 @@ impl ToastBackend for MacBackend {
         })
     }
 
-    fn close(&mut self, tag: &str) {
-        if let PendingAuth::Asking(waiting) = &mut *lock(&self.shared.pending) {
-            waiting.close(tag);
-        }
+    fn close(&mut self, tag: &str) -> bool {
+        let has_waited = match &mut *lock(&self.shared.pending) {
+            PendingAuth::Asking(waiting) => waiting.close(tag),
+            PendingAuth::Idle => false,
+        };
         autoreleasepool(|_| current_center().iter().for_each(|center| take_back(center, tag)));
+        has_waited
     }
 
     fn clear(&mut self) {
@@ -448,7 +451,7 @@ mod tests {
 
     #[test]
     fn what_is_closed_while_it_goes_out_is_taken_back_and_not_told() {
-        for close in [|waiting: &mut Waiting| waiting.close("one"), Waiting::clear] {
+        for close in [|waiting: &mut Waiting| assert!(waiting.close("one")), Waiting::clear] {
             for answer in [Answer::Shown, Answer::Refused] {
                 let (shared, told) = waiting(&["one"]);
                 let back = RefCell::new(Vec::new());
@@ -488,7 +491,7 @@ mod tests {
             sent.borrow_mut().push(toast.tag.clone());
             if toast.tag == "one" {
                 asking(&shared, |waiting| {
-                    waiting.close("two");
+                    assert!(waiting.close("two") && !waiting.close("two"));
                     waiting.queue.push_back(self::toast("late"));
                 });
             }

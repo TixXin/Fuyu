@@ -77,6 +77,7 @@ fn a_press_finds_its_way_back_whatever_the_name_is() {
     assert_eq!(pressed, Some(Slip::Pressed { plugin: FUYU.into(), id: id.clone(), action: Some("press done".into()) }));
     assert_eq!(heard(ToastTold::Shown { id: shown.id.clone() }), Some(Slip::Shown { plugin: FUYU.into(), id: id.clone() }));
     assert_eq!(heard(ToastTold::Refused { id: shown.id.clone() }), Some(Slip::Refused { plugin: FUYU.into(), id: id.clone() }));
+    assert_eq!(heard(ToastTold::NeverShown { id: shown.id.clone() }), Some(Slip::NeverShown { plugin: FUYU.into(), id: id.clone() }));
     assert_eq!(heard(ToastTold::Refused { id: "something else".into() }), None);
     slips.send(Errand::Close { plugin: FUYU.into(), id });
     assert_eq!(*sent.1.lock().unwrap(), [shown.id]);

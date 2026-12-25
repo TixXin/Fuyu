@@ -189,6 +189,7 @@ struct FakeRecord {
     cleared: AtomicUsize,
     sink: Mutex<Option<EventSink>>,
     answer_next: Mutex<Option<Answer>>,
+    waiting: Mutex<Vec<String>>,
     show_notify: (Mutex<usize>, Condvar),
     close_notify: (Mutex<usize>, Condvar),
     clear_notify: (Mutex<usize>, Condvar),
@@ -243,11 +244,12 @@ impl ToastBackend for FakeBackend {
         answer.unwrap_or(Answer::Shown)
     }
 
-    fn close(&mut self, tag: &str) {
+    fn close(&mut self, tag: &str) -> bool {
         lock(&self.record.closed).push(tag.to_owned());
         let (count, cvar) = &self.record.close_notify;
         *lock(count) += 1;
         cvar.notify_all();
+        lock(&self.record.waiting).iter().any(|waiting| waiting == tag)
     }
 
     fn clear(&mut self) {
@@ -379,6 +381,24 @@ fn what_waits_is_told_when_it_is_up_and_never_after_it_was_taken_back() {
     toasts.close("taken back");
     record.wait_closed(1);
     record.emit(up("taken back", 2));
+    assert!(rx.recv_timeout(Duration::from_millis(50)).is_err());
+    toasts.finish(Duration::from_secs(1));
+}
+
+#[test]
+fn what_is_closed_before_it_was_ever_up_is_told() {
+    let record = Arc::new(FakeRecord::default());
+    let (tx, rx) = mpsc::channel();
+    let toasts = Toasts::open_with(sample_identity(), Arc::new(move |event| { let _ = tx.send(event); }), fake_factory(Arc::clone(&record)));
+    lock(&record.waiting).push(tag_of("waits"));
+    *lock(&record.answer_next) = Some(Answer::Waiting);
+    for (count, id) in [(1, "waits"), (2, "is up")] {
+        toasts.show(sample_toast(id, "标题", ""));
+        toasts.close(id);
+        record.wait_closed(count);
+    }
+    assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), ToastTold::NeverShown { id: "waits".to_owned() });
+    assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), ToastTold::Shown { id: "is up".to_owned() });
     assert!(rx.recv_timeout(Duration::from_millis(50)).is_err());
     toasts.finish(Duration::from_secs(1));
 }

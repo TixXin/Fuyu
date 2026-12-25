@@ -56,6 +56,7 @@ pub enum ToastTold {
     Pressed { id: String, action: Option<String> },
     Shown { id: String },
     Refused { id: String },
+    NeverShown { id: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -85,7 +86,7 @@ impl Answer {
 
 pub(crate) trait ToastBackend {
     fn show(&mut self, toast: PreparedToast) -> Answer;
-    fn close(&mut self, tag: &str);
+    fn close(&mut self, tag: &str) -> bool;
     fn clear(&mut self);
 }
 
@@ -166,6 +167,7 @@ fn run_worker(
 ) {
     let _done = DoneGuard(done);
     let table_for_events = Arc::clone(&table);
+    let told_for_close = Arc::clone(&told);
     let emit: EventSink = Arc::new(move |event| match event {
         BackendEvent::Pressed { tag, action } => {
             let id = lock(&table_for_events).lookup(&tag);
@@ -205,7 +207,9 @@ fn run_worker(
             Command::Close(id) => {
                 let tag = tag_of(&id);
                 lock(&table).forget(&tag);
-                backend.close(&tag);
+                if backend.close(&tag) {
+                    told_for_close(ToastTold::NeverShown { id });
+                }
             }
             Command::Clear => {
                 lock(&table).clear();

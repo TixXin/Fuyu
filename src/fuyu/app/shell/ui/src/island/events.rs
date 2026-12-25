@@ -599,6 +599,17 @@ impl Island {
         self.desk.toast_shown(plugin, id);
     }
 
+    pub fn toast_never_shown(
+        &mut self,
+        plugin: &str,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.desk.toast_never_shown(plugin, id);
+        self.changed(window, cx);
+    }
+
     pub fn toast_refused(&mut self, plugin: &str, id: &str) {
         self.desk.toast_refused(plugin, id);
     }

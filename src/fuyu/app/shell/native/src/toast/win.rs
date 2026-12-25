@@ -213,11 +213,12 @@ impl ToastBackend for WinBackend {
         self.try_show(toast).unwrap_or(Answer::Refused)
     }
 
-    fn close(&mut self, tag: &str) {
+    fn close(&mut self, tag: &str) -> bool {
         self.kept.retain(|(kept, _)| kept != tag);
         if let Ok(history) = ToastNotificationManager::History() {
             let _ = history.RemoveGroupedTagWithId(&HSTRING::from(tag), &HSTRING::from(GROUP), &HSTRING::from(&self.identity.id));
         }
+        false
     }
 
     fn clear(&mut self) {
