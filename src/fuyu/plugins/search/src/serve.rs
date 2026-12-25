@@ -10,14 +10,15 @@ use fuyu_contracts_search::source::{
 };
 use fuyu_plugin::api::{BoxFuture, Caller};
 use fuyu_plugin::{Failure, Handle};
-use fuyu_system_base::timer::{Timer, Wait};
-use fuyu_system_data::text::{MAX_TEXTS, Spelling, Text, Texts};
+use fuyu_system_base::timer::Wait;
+use fuyu_system_data::text::{MAX_TEXTS, Spelling, Texts};
 
 use crate::Act;
 use crate::book::{Order, Shared, lock};
 use crate::mine::Place;
 use crate::own::{self, Runners};
 use crate::rank::{rank, read};
+use crate::services::{Text, Timer};
 
 #[derive(Clone)]
 pub struct Services {

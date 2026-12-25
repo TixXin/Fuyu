@@ -1,15 +1,14 @@
 use std::sync::Arc;
 
-use fuyu_contracts_island::{IslandV1, Open, Settings};
-use fuyu_contracts_search::source::{Ran, SearchSourceV1};
+use fuyu_contracts_island::{Open, Settings};
+use fuyu_contracts_search::source::Ran;
 use fuyu_plugin::api::{Caller, Edit};
 use fuyu_plugin::{Cx, Failure};
-use fuyu_system_data::fs::{Fs, FsV1};
-use fuyu_system_desktop::apps::{Apps, AppsV1, Launch};
-use fuyu_system_integration::shell::{ShellIntegration, ShellIntegrationV1};
+use fuyu_system_desktop::apps::Launch;
 
 use crate::model::{in_temp, key, note, on_network};
 use crate::quick::{Item, Target, Way, ways};
+use crate::services::{Apps, AppsV1, Fs, FsV1, IslandV1, SearchSourceV1, ShellIntegration, ShellIntegrationV1};
 use crate::{Act, INPUT, Launcher, Notice, PAGE, WIDGET};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

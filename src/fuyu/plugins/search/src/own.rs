@@ -1,13 +1,14 @@
 use std::sync::Arc;
 
-use fuyu_contracts_plugins::commands::{Command, Commands, Run};
+use fuyu_contracts_plugins::commands::{Command, Run};
 use fuyu_contracts_search::source::{Item, Items, Source, Who};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::Failure;
-use fuyu_system_desktop::apps::{Apps, Installed, Launch};
+use fuyu_system_desktop::apps::{Installed, Launch};
 
 use crate::PLUGIN_ID;
 use crate::mine::Place;
+use crate::services::{Apps, Commands};
 
 pub const COMMANDS: &str = "commands";
 pub const APPS: &str = "apps";

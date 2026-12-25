@@ -2,12 +2,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Failure};
-use fuyu_system_data::fs::{FsV1, Stat, State, Watch as Folder};
-use fuyu_system_data::text::{MAX_TEXTS, Spelling, TextV1, Texts};
-use fuyu_system_desktop::apps::{AppsV1, Installed};
+use fuyu_system_data::fs::{Stat, State, Watch as Folder};
+use fuyu_system_data::text::{MAX_TEXTS, Spelling, Texts};
+use fuyu_system_desktop::apps::Installed;
 
 use crate::model::{Entry, MAX_FOLDERS, full_folder, key, stem, typed_folder};
 use crate::scan::scan;
+use crate::services::{AppsV1, FsV1, TextV1};
 use crate::{Act, Launcher, Notice};
 
 #[derive(Default)]

@@ -4,14 +4,15 @@ use std::sync::Arc;
 use fuyu_contracts_search::source::{Item, Source, Who};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Failure, collect};
-use fuyu_system_data::db::{Db, Open, Page, Query, Statement, Transaction, Value};
-use fuyu_system_data::text::{Spelling, Text};
+use fuyu_system_data::db::{Open, Page, Query, Statement, Transaction, Value};
+use fuyu_system_data::text::Spelling;
 use serde::{Deserialize, Serialize};
 
 use crate::book::{Entry, Kept, Shared, lock};
 use crate::matching::is_han;
 use crate::mine::{Fallbacks, Pins, Uses};
 use crate::serve::spell;
+use crate::services::{Db, Text};
 
 pub const DB_PATH: &str = "search.db";
 pub const USES: &str = "uses";

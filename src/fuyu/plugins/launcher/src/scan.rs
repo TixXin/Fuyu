@@ -2,9 +2,10 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use fuyu_plugin::api::Caller;
-use fuyu_system_data::fs::{At, Fs, Kind};
+use fuyu_system_data::fs::{At, Kind};
 
 use crate::model::{Entry, MAX_EXTRA, full_folder, key};
+use crate::services::Fs;
 
 const MAX_DEPTH: usize = 3;
 

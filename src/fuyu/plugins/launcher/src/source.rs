@@ -1,10 +1,11 @@
-use fuyu_contracts_search::source::{Id, Item, Items, MAX_ITEMS, Ran, Run, SearchSourceV1, Source};
+use fuyu_contracts_search::source::{Id, Item, Items, MAX_ITEMS, Ran, Run, Source};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::Cx;
 
 use crate::launch::{Origin, Start};
 use crate::model::{Entry, key};
 use crate::quick::is_program;
+use crate::services::SearchSourceV1;
 use crate::{Act, Launcher, PAGE, PLUGIN_ID};
 
 pub const SOURCE: &str = "folders";

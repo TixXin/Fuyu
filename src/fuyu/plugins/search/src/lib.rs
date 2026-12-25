@@ -6,23 +6,22 @@ pub mod own;
 mod page;
 pub mod rank;
 pub mod serve;
+pub mod services;
 pub mod store;
 
 use std::sync::Arc;
 
-use fuyu_contracts_island::{IslandV1, Open};
-use fuyu_contracts_plugins::commands::{Command, CommandsV1, Plugin as Installed};
+use fuyu_contracts_island::Open;
+use fuyu_contracts_plugins::commands::{Command, Plugin as Installed};
 use fuyu_contracts_search::search::{SHOWN, SearchV1};
 use fuyu_contracts_search::source::{Asked, Look, Run, SearchSourceV1, Stop};
 use fuyu_plugin::api::{Caller, Edit};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts};
 use fuyu_system_base::blob::Id;
-use fuyu_system_base::timer::{TimerV1, Wait};
-use fuyu_system_data::db::DbV1;
-use fuyu_system_data::text::TextV1;
-use fuyu_system_desktop::apps::{AppsV1, Installed as App};
+use fuyu_system_base::timer::Wait;
+use fuyu_system_desktop::apps::Installed as App;
 use fuyu_system_image::image::{IconOf, Output};
-use fuyu_system_integration::shell::{Open as Address, ShellIntegrationV1};
+use fuyu_system_integration::shell::Open as Address;
 use serde::{Deserialize, Serialize};
 
 use crate::book::{Book, Shared, lock};
@@ -31,6 +30,7 @@ use crate::mine::{Fallback, Pin, Place};
 use crate::own::Runners;
 use crate::rank::{Input, Shown, rank, read};
 use crate::serve::{Server, Services, Went, short};
+use crate::services::{AppsV1, CommandsV1, DbV1, IslandV1, ShellIntegrationV1, TextV1, TimerV1};
 use crate::store::Loaded;
 
 pub const PLUGIN_ID: &str = "@fuyu/search";

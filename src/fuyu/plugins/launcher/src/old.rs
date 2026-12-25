@@ -4,12 +4,13 @@ use std::sync::Arc;
 use fuyu_plugin::Failure;
 use fuyu_plugin::api::Caller;
 use fuyu_system_base::Content;
-use fuyu_system_data::fs::{Fs, Read};
-use fuyu_system_legacy::{Legacy, Wanted};
+use fuyu_system_data::fs::Read;
+use fuyu_system_legacy::Wanted;
 use serde_json::Value;
 
 use crate::model::{MAX_EXCLUDED, MAX_FOLDERS, Usage, Use, key, typed_folder};
 use crate::quick::{Item, read_old};
+use crate::services::{Fs, Legacy};
 
 pub const QUICK_KEY: &str = "fuyu-quick-launch";
 const FILE: &str = "plugins-v3/data/@fuyu/launcher/launcher.json";

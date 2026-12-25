@@ -8,18 +8,17 @@ mod old;
 mod page;
 pub mod quick;
 pub mod scan;
+mod services;
 mod source;
 pub mod widget;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use fuyu_contracts_search::source::{Run, SearchSourceV1};
+use fuyu_contracts_search::source::Run;
 use fuyu_plugin::api::{Caller, Edit};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts, Watch};
-use fuyu_system_data::fs::FsV1;
 use fuyu_system_data::text::Spelling;
-use fuyu_system_desktop::apps::{AppsV1, Installed};
-use fuyu_system_legacy::LegacyV1;
+use fuyu_system_desktop::apps::Installed;
 use serde::{Deserialize, Serialize};
 
 pub use crate::catalog::Catalog;
@@ -28,6 +27,7 @@ pub use crate::launch::{Asking, Origin, Start};
 use crate::model::{Entry, MAX_EXCLUDED, MAX_HISTORY, Ranked, Usage, in_temp, key, rank, trim};
 use crate::old::Old;
 use crate::quick::{Item, MOST, TARGETS, Target, defaults, is_program, tidy, title};
+use crate::services::{AppsV1, FsV1, LegacyV1, SearchSourceV1};
 
 pub const PLUGIN_ID: &str = "@fuyu/launcher";
 pub const PAGE: &str = "main";
