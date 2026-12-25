@@ -64,7 +64,7 @@ fn read(mut reader: impl BufRead) -> Result<Reply, String> {
         if name.eq_ignore_ascii_case("content-length") {
             length = value.parse::<u64>().ok();
         } else if name.eq_ignore_ascii_case("transfer-encoding") {
-            in_pieces = value.to_ascii_lowercase().contains("chunked");
+            in_pieces |= value.to_ascii_lowercase().contains("chunked");
         }
     }
     let mut body = Vec::new();
