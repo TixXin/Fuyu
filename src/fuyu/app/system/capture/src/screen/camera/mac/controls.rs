@@ -6,7 +6,7 @@ use std::{
 
 use fuyu_system_capture::screen::Rect;
 
-use super::{INCLUDING_WINDOW, Owned, Ref, window_entries};
+use super::{INCLUDING_WINDOW, Owned, Ref, WindowEntry, window_entries};
 use crate::screen::mac::{CGRect, rect_from_cg};
 
 const UTF8: u32 = 0x0800_0100;
@@ -218,20 +218,22 @@ pub(super) fn answers_elsewhere(pid: i32) -> bool {
     pid > 0 && u32::try_from(pid) != Ok(std::process::id())
 }
 
+fn entry_elsewhere(window: &str) -> Option<WindowEntry> {
+    let id = window.parse::<u32>().ok().filter(|id| *id != 0)?;
+    window_entries(INCLUDING_WINDOW, id)
+        .into_iter()
+        .find(|entry| entry.id == id && answers_elsewhere(entry.pid))
+}
+
+pub(super) fn has_parts(window: &str) -> bool {
+    entry_elsewhere(window).is_some()
+}
+
 pub(super) fn parts(window: &str, limit: usize) -> Vec<Rect> {
     if limit == 0 || unsafe { AXIsProcessTrusted() } == 0 {
         return Vec::new();
     }
-    let Ok(window_id) = window.parse::<u32>() else {
-        return Vec::new();
-    };
-    if window_id == 0 {
-        return Vec::new();
-    }
-    let Some(entry) = window_entries(INCLUDING_WINDOW, window_id)
-        .into_iter()
-        .find(|entry| entry.id == window_id && answers_elsewhere(entry.pid))
-    else {
+    let Some(entry) = entry_elsewhere(window) else {
         return Vec::new();
     };
     let app = Owned(unsafe { AXUIElementCreateApplication(entry.pid) });
@@ -240,7 +242,7 @@ pub(super) fn parts(window: &str, limit: usize) -> Vec<Rect> {
     }
     set_timeout(app.0);
     let deadline = Instant::now() + WINDOW_BUDGET;
-    let Some(root) = find_root(app.0, window_id, entry.area, deadline) else {
+    let Some(root) = find_root(app.0, entry.id, entry.area, deadline) else {
         return Vec::new();
     };
     let max_visited = limit

@@ -589,6 +589,7 @@ fn invalid_and_missing_window_ids_return_contract_errors_without_prompting() {
     assert_eq!(system.window("x").unwrap_err().code, Code::Invalid);
     assert_eq!(system.window("-1").unwrap_err().code, Code::Invalid);
     assert_eq!(system.window("0").unwrap_err().code, Code::Gone);
+    assert!(!system.has_parts("-1") && !system.has_parts("0") && !system.has_parts("4294967295"));
     assert_eq!(system.window("4294967295").unwrap_err().code, Code::Gone);
     let listed = system.windows().unwrap();
     for (id, bounds) in listed {

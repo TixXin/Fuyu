@@ -392,4 +392,8 @@ impl Camera for System {
     fn parts(&self, window: &str, limit: usize) -> Vec<Rect> {
         controls::parts(window, limit)
     }
+
+    fn has_parts(&self, window: &str) -> bool {
+        controls::has_parts(window)
+    }
 }

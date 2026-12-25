@@ -17,6 +17,7 @@ use crate::screen::tests::Fake as FakeMonitors;
 pub struct State {
     pub windows: Vec<(String, Rect)>,
     pub parts: Vec<Rect>,
+    pub without_parts: Vec<String>,
     pub asked: Vec<String>,
     pub broken: bool,
 }
@@ -76,6 +77,10 @@ impl Camera for FakeCamera {
         let mut state = self.state();
         state.asked.push(format!("parts {window}"));
         state.parts.clone()
+    }
+
+    fn has_parts(&self, window: &str) -> bool {
+        !self.state().without_parts.iter().any(|one| one == window)
     }
 }
 
@@ -316,6 +321,28 @@ fn controls_are_read_only_when_asked_and_only_for_the_front_windows() {
     rig.camera.state().broken = true;
     let none = rig.screens.targets(ReadTargets::default());
     assert_eq!(none.unwrap_err().code, Code::Failed);
+}
+
+#[test]
+fn a_window_whose_controls_cannot_be_read_takes_no_place_from_the_others() {
+    let rig = rig(false);
+    let many: Vec<_> = (0..12)
+        .map(|n| (n.to_string(), rect(0, 0, 10, 10)))
+        .collect();
+    let mut state = rig.camera.state();
+    state.windows = many;
+    state.parts = vec![rect(1, 1, 2, 2)];
+    state.without_parts = vec!["0".into(), "1".into(), "4".into()];
+    drop(state);
+    let read = rig.screens.targets(ReadTargets { controls: true }).unwrap();
+    let with_parts: Vec<_> = read
+        .windows
+        .iter()
+        .filter(|target| !target.parts.is_empty())
+        .map(|target| target.window.as_str())
+        .collect();
+    assert_eq!(with_parts, ["2", "3", "5", "6", "7", "8", "9", "10"]);
+    assert_eq!(rig.camera.state().asked.len(), WINDOWS_WITH_CONTROLS);
 }
 
 #[test]

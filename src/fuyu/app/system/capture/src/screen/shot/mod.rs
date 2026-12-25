@@ -39,6 +39,9 @@ pub trait Camera: Send + Sync {
     fn window(&self, window: &str) -> Result<(Rect, Picture)>;
     fn windows(&self) -> Result<Vec<(String, Rect)>>;
     fn parts(&self, window: &str, limit: usize) -> Vec<Rect>;
+    fn has_parts(&self, _window: &str) -> bool {
+        true
+    }
 }
 
 pub fn overlap(first: Rect, second: Rect) -> Option<Rect> {
@@ -131,13 +134,17 @@ impl Screens {
 
     pub(crate) fn controls(&self, windows: &[(String, Rect)]) -> Vec<Vec<Rect>> {
         let started = Instant::now();
+        let mut asked = 0;
         let read = windows
             .iter()
-            .enumerate()
-            .map(|(index, (window, bounds))| {
-                if index >= WINDOWS_WITH_CONTROLS || started.elapsed() > CONTROLS_BUDGET {
+            .map(|(window, bounds)| {
+                if asked >= WINDOWS_WITH_CONTROLS
+                    || started.elapsed() > CONTROLS_BUDGET
+                    || !self.camera.has_parts(window)
+                {
                     return Vec::new();
                 }
+                asked += 1;
                 let found = self.camera.parts(window, CONTROLS_PER_WINDOW);
                 found
                     .into_iter()
