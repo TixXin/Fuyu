@@ -31,7 +31,7 @@ use futures::{
     },
 };
 #[cfg(target_os = "macos")]
-use gpui::Application;
+use gpui::{Application, WindowingRequest};
 use gpui::{App, AsyncApp, QuitMode, WindowHandle};
 
 use crate::{
@@ -561,6 +561,8 @@ fn hear_the_system(application: &Application, events: &UnboundedSender<Event>) {
 
 pub fn run(mut boot: Boot) {
     let application = gpui_platform::application().with_assets(Assets).with_quit_mode(QuitMode::Explicit);
+    #[cfg(target_os = "macos")]
+    let application = application.with_windowing(WindowingRequest::Headless);
     #[cfg(target_os = "macos")]
     hear_the_system(&application, &boot.events);
     application.run(move |cx: &mut App| {
