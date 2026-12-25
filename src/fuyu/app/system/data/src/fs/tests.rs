@@ -252,6 +252,9 @@ fn stat_answers_a_batch_and_notes_what_is_outside() {
     assert_eq!((found[0].kind, found[0].size), (Some(Kind::File), 3));
     assert!(found[0].others_can_write.is_some());
     assert_eq!((found[3].kind, found[3].link), (Some(Kind::Dir), true));
+    let led = found[3].real.as_deref();
+    assert!(led.is_some_and(|real| real.ends_with("/out")), "{led:?}");
+    assert!(found.iter().all(|status| !status.remote));
     let noted = setup.noted();
     assert_eq!(noted.len(), 1, "the link itself is inside: {noted:?}");
     let many = vec![String::from("x"); 1_001];

@@ -24,6 +24,10 @@ fn present() -> Look {
     Arc::new(|_| unknown(State::Present))
 }
 
+fn nowhere() -> Follow {
+    Arc::new(|_| Leads::default())
+}
+
 #[test]
 fn a_disk_that_hangs_costs_the_wait_once_and_is_then_left_alone() {
     let disks = Disks::default();
@@ -47,6 +51,7 @@ fn a_disk_that_hangs_costs_the_wait_once_and_is_then_left_alone() {
             Duration::from_millis(300),
             present(),
             Arc::clone(&alive),
+            nowhere(),
         );
         assert_eq!(
             (found[0].state, found[1].state),
@@ -63,12 +68,86 @@ fn a_disk_pulled_out_is_unreachable_not_missing() {
     let calls = AtomicUsize::new(0);
     let alive: Alive = Arc::new(move |_| calls.fetch_add(1, Ordering::SeqCst) == 0);
     let look: Look = Arc::new(|_| unknown(State::Missing));
-    let found = disks.ask(&paths()[..1], LONG, look, alive);
+    let found = disks.ask(&paths()[..1], LONG, look, alive, nowhere());
     assert_eq!(found[0].state, State::Unreachable);
     let dead: Alive = Arc::new(|_| false);
     assert_eq!(
-        disks.ask(&paths()[..1], LONG, present(), dead)[0].state,
+        disks.ask(&paths()[..1], LONG, present(), dead, nowhere())[0].state,
         State::Unreachable
+    );
+}
+
+#[test]
+fn a_network_place_is_told_also_when_it_does_not_answer() {
+    let disks = Disks::default();
+    let (release, held) = mpsc::channel::<()>();
+    let held = Mutex::new(held);
+    let [_, there] = paths();
+    let hung = volume_root(&there);
+    let alive: Alive = Arc::new(move |root| {
+        if root == hung {
+            let _ = held.lock().unwrap().recv();
+        }
+        true
+    });
+    let follow: Follow = Arc::new(|path| Leads {
+        remote: true,
+        real: Some(path.to_path_buf()),
+    });
+    for _ in 0..2 {
+        let found = disks.ask(
+            std::slice::from_ref(&there),
+            Duration::from_millis(300),
+            present(),
+            Arc::clone(&alive),
+            Arc::clone(&follow),
+        );
+        assert_eq!(
+            (found[0].state, found[0].remote, found[0].real.clone()),
+            (State::Unreachable, true, Some(to_slash(&there)))
+        );
+    }
+    drop(release);
+}
+
+#[test]
+fn links_are_followed_one_step_at_a_time_and_a_network_place_is_never_read() {
+    let base = if cfg!(windows) { "C:/" } else { "/" };
+    let at = |rest: &str| PathBuf::from(format!("{base}{rest}"));
+    let links = [
+        ("tools", at("share")),
+        ("near", PathBuf::from("apps")),
+        ("loop", at("loop")),
+        ("apps/up", PathBuf::from("../share/x")),
+        ("desk/tool", at("tmp/tool")),
+    ]
+    .map(|(from, to)| (at(from), to));
+    let read = Mutex::new(Vec::new());
+    let link = |path: &Path| {
+        read.lock().unwrap().push(path.to_path_buf());
+        links
+            .iter()
+            .find(|(from, _)| from == path)
+            .map(|(_, to)| to.clone())
+    };
+    let share = at("share");
+    let remote = |path: &Path| path.starts_with(&share);
+    for (path, far, real) in [
+        ("share/tool", true, None),
+        ("tools/tool", true, Some("share/tool")),
+        ("apps/up/tool", true, Some("share/x/tool")),
+        ("near/up/tool", true, Some("share/x/tool")),
+        ("near/own", false, Some("apps/own")),
+        ("desk/tool", false, Some("tmp/tool")),
+        ("apps/own", false, None),
+        ("loop/tool", false, None),
+    ] {
+        let led = leads(&at(path), &remote, &link);
+        assert_eq!((led.remote, led.real), (far, real.map(at)), "{path}");
+    }
+    assert!(
+        !read.lock().unwrap().iter().any(|path| remote(path)),
+        "nothing on the share is read"
     );
 }
 

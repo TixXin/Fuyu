@@ -14,9 +14,93 @@ use super::{Fs, kind, modified_ms, size, system};
 
 pub(super) const WAIT: Duration = Duration::from_millis(300);
 const BACKOFF: Duration = Duration::from_secs(30);
+const MAX_LINKS: usize = 40;
 
 type Look = Arc<dyn Fn(&Path) -> Status + Send + Sync>;
 type Alive = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
+type Follow = Arc<dyn Fn(&Path) -> Leads + Send + Sync>;
+
+#[derive(Clone, Default)]
+struct Leads {
+    remote: bool,
+    real: Option<PathBuf>,
+}
+
+enum Step {
+    Link(PathBuf),
+    Network(PathBuf),
+    End(PathBuf),
+}
+
+enum Told {
+    Led(usize, Leads),
+    Reached(PathBuf),
+    Looked(PathBuf, usize, Status),
+}
+
+fn leads(
+    path: &Path,
+    remote: &dyn Fn(&Path) -> bool,
+    link: &dyn Fn(&Path) -> Option<PathBuf>,
+) -> Leads {
+    let mut path = path.to_path_buf();
+    let mut followed = false;
+    for _ in 0..MAX_LINKS {
+        let (end, far) = match step(&path, remote, link) {
+            Step::Link(next) => {
+                path = next;
+                followed = true;
+                continue;
+            }
+            Step::Network(end) => (end, true),
+            Step::End(end) => (end, false),
+        };
+        return Leads {
+            remote: far,
+            real: followed.then_some(end),
+        };
+    }
+    Leads::default()
+}
+
+fn step(
+    path: &Path,
+    remote: &dyn Fn(&Path) -> bool,
+    link: &dyn Fn(&Path) -> Option<PathBuf>,
+) -> Step {
+    let mut at = PathBuf::new();
+    let mut parts = path.components();
+    while let Some(part) = parts.next() {
+        match part {
+            Component::CurDir => continue,
+            Component::ParentDir => {
+                at.pop();
+                continue;
+            }
+            Component::Prefix(_) => {
+                at.push(part);
+                continue;
+            }
+            Component::RootDir | Component::Normal(_) => at.push(part),
+        }
+        if remote(&at) {
+            return Step::Network(joined(at, parts.as_path()));
+        }
+        if let Some(target) = link(&at) {
+            at.pop();
+            return Step::Link(joined(at.join(target), parts.as_path()));
+        }
+    }
+    Step::End(at)
+}
+
+fn joined(base: PathBuf, rest: &Path) -> PathBuf {
+    if rest.as_os_str().is_empty() {
+        base
+    } else {
+        base.join(rest)
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Disks {
@@ -43,38 +127,64 @@ impl Fs {
                 },
             );
         let alive: Alive = Arc::new(|root| fs::metadata(root).is_ok());
+        let network = system::network_places();
+        let follow: Follow =
+            Arc::new(move |path| leads(path, &network, &|place| fs::read_link(place).ok()));
         Ok(self
             .inner
             .disks
-            .ask(&full, self.inner.stat_wait, look, alive))
+            .ask(&full, self.inner.stat_wait, look, alive, follow))
     }
 }
 
 impl Disks {
-    fn ask(&self, paths: &[PathBuf], wait: Duration, look: Look, alive: Alive) -> Vec<Status> {
+    fn ask(
+        &self,
+        paths: &[PathBuf],
+        wait: Duration,
+        look: Look,
+        alive: Alive,
+        follow: Follow,
+    ) -> Vec<Status> {
         let mut answers = vec![unknown(State::Unreachable); paths.len()];
-        let mut disks: HashMap<PathBuf, Vec<(usize, PathBuf)>> = HashMap::new();
+        let mut led = vec![Leads::default(); paths.len()];
+        let mut disks: HashMap<PathBuf, (bool, Vec<(usize, PathBuf)>)> = HashMap::new();
         {
             let now = Instant::now();
             let mut stuck = self.stuck();
             stuck.retain(|_, until| *until > now);
             for (index, path) in paths.iter().enumerate() {
                 let root = volume_root(path);
-                if !stuck.contains_key(&root) {
-                    disks.entry(root).or_default().push((index, path.clone()));
-                }
+                let left_alone = stuck.contains_key(&root);
+                let disk = disks
+                    .entry(root)
+                    .or_insert_with(|| (left_alone, Vec::new()));
+                disk.1.push((index, path.clone()));
             }
         }
-        let (send, receive) = mpsc::channel::<(PathBuf, Option<(usize, Status)>)>();
-        let mut silent: HashSet<PathBuf> = disks.keys().cloned().collect();
+        let (send, receive) = mpsc::channel::<Told>();
+        let mut silent: HashSet<PathBuf> = disks
+            .iter()
+            .filter(|(_, (left_alone, _))| !left_alone)
+            .map(|(root, _)| root.clone())
+            .collect();
         let deadline = Instant::now() + wait;
-        for (root, wanted) in disks {
-            let (send, look, alive) = (send.clone(), Arc::clone(&look), Arc::clone(&alive));
+        for (root, (left_alone, wanted)) in disks {
+            let (send, look) = (send.clone(), Arc::clone(&look));
+            let (alive, follow) = (Arc::clone(&alive), Arc::clone(&follow));
             let _ = thread::Builder::new()
                 .name("fuyu-stat".into())
                 .spawn(move || {
+                    for (index, path) in &wanted {
+                        if send.send(Told::Led(*index, follow(path))).is_err() {
+                            return;
+                        }
+                    }
+                    if left_alone {
+                        return;
+                    }
                     let there = alive(&root);
-                    if send.send((root.clone(), None)).is_err() || !there {
+                    if send.send(Told::Reached(root.clone())).is_err() || !there {
                         return;
                     }
                     for (index, path) in wanted {
@@ -82,7 +192,8 @@ impl Disks {
                         if status.state == State::Missing && !alive(&root) {
                             return;
                         }
-                        if send.send((root.clone(), Some((index, status)))).is_err() {
+                        let told = Told::Looked(root.clone(), index, status);
+                        if send.send(told).is_err() {
                             return;
                         }
                     }
@@ -90,17 +201,27 @@ impl Disks {
         }
         drop(send);
         while let Some(left) = deadline.checked_duration_since(Instant::now()) {
-            let Ok((root, answer)) = receive.recv_timeout(left) else {
+            let Ok(told) = receive.recv_timeout(left) else {
                 break;
             };
-            silent.remove(&root);
-            if let Some((index, status)) = answer {
-                answers[index] = status;
+            match told {
+                Told::Led(index, leads) => led[index] = leads,
+                Told::Reached(root) => {
+                    silent.remove(&root);
+                }
+                Told::Looked(root, index, status) => {
+                    silent.remove(&root);
+                    answers[index] = status;
+                }
             }
         }
         let until = Instant::now() + BACKOFF;
         self.stuck()
             .extend(silent.into_iter().map(|root| (root, until)));
+        for (answer, leads) in answers.iter_mut().zip(led) {
+            answer.remote = leads.remote;
+            answer.real = leads.real.map(|real| to_slash(&real));
+        }
         answers
     }
 
