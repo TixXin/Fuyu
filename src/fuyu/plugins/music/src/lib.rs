@@ -92,6 +92,8 @@ pub struct Music {
     #[serde(skip)]
     waiting: Option<(Command, u64)>,
     #[serde(skip)]
+    showing: Option<u64>,
+    #[serde(skip)]
     problem: Option<String>,
     #[serde(skip)]
     choosing: bool,
@@ -188,7 +190,7 @@ impl Plugin for Music {
             "play-pause" => self.ask(Command::PlayPause, cx),
             "next" => self.ask(Command::Next, cx),
             "previous" => self.ask(Command::Previous, cx),
-            "show" => cx.banner(SONG, &notice::banner(&self.now, self.covers.current(), cx)),
+            "show" => self.show(cx),
             _ => {}
         }
         self.update(false, cx);

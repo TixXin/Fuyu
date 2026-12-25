@@ -580,6 +580,21 @@ fn the_commands_work_also_before_the_players_are_known() {
 }
 
 #[test]
+fn the_song_is_shown_once_the_players_are_known() {
+    let world = World::default();
+    let mut fake = world.builder().start();
+    fake.command("show");
+    assert!(fake.banner(SONG).is_none());
+    world.play(&mut fake, vec![session(A, "雨伞", true)]);
+    assert_eq!(fake.banner(SONG).unwrap().title, "雨伞");
+    let mut late = world.builder().start();
+    late.command("show");
+    late.pass(5_000);
+    world.play(&mut late, vec![session(A, "雨伞", true)]);
+    assert!(late.banner(SONG).is_none());
+}
+
+#[test]
 fn a_command_from_long_ago_is_dropped() {
     let world = World::default();
     let mut fake = world.builder().start();

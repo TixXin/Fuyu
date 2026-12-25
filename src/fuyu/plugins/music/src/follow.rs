@@ -63,6 +63,7 @@ impl Music {
             self.clocks.clear();
             self.was_playing.clear();
             (self.intent, self.waiting, self.picked, self.problem) = (None, None, None, None);
+            self.showing = None;
             self.notice.forget();
             cx.hide_banner(crate::SONG);
         }
@@ -172,6 +173,17 @@ impl Music {
         {
             self.press(command, cx);
             self.look_again(false, cx);
+        }
+        if self.showing.take_if(|_| self.known).is_some_and(|until_ms| cx.now_ms() < until_ms) {
+            self.show(cx);
+        }
+    }
+
+    pub(crate) fn show(&mut self, cx: &mut Cx<Act>) {
+        if self.watch.is_some() && !self.known {
+            self.showing = Some(cx.now_ms() + WAITING_MS);
+        } else {
+            cx.banner(crate::SONG, &notice::banner(&self.now, self.covers.current(), cx));
         }
     }
 
