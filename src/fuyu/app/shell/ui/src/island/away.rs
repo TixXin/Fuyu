@@ -218,6 +218,9 @@ impl Island {
         } else {
             if !DragOut::is_on(cx) {
                 self.put_out(window, cx);
+                if self.is_open() {
+                    self.pointer_moved(self.spot, window, cx);
+                }
             }
             self.pressed_panel(window, cx);
             self.changed(window, cx);

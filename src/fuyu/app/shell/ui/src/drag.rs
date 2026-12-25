@@ -7,8 +7,8 @@ use app_shell_core::place::{
 };
 use app_shell_native::{Panel, Pixels as Area, Point as Spot, Screen, cursor, screens};
 use gpui::{
-    Context, DispatchPhase, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Pixels, Point, Styled, Task, Window, canvas,
+    Bounds, Context, DispatchPhase, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, Pixels, Point, Styled, Task, Window, canvas,
 };
 
 use crate::island::{Face, Island};
@@ -175,19 +175,33 @@ fn carry_to(panel: &Panel, window: Rect) {
     }
 }
 
+pub(crate) fn is_beyond(at: Point<Pixels>, window: &Window) -> bool {
+    !Bounds::new(Point::default(), window.viewport_size()).contains(&at)
+}
+
 pub(crate) fn hand(cx: &Context<Island>) -> impl IntoElement + use<> {
     let (moving, letting_go) = (cx.weak_entity(), cx.weak_entity());
     canvas(
         |_, _, _| (),
         move |_, (), window: &mut Window, _| {
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                 if phase == DispatchPhase::Capture {
-                    drop(moving.update(cx, |island, cx| island.hand_moved(event, cx)));
+                    drop(moving.update(cx, |island, cx| {
+                        island.hand_moved(event, cx);
+                        let held = event.pressed_button.is_some();
+                        island.heard(event.position, held, window, cx);
+                    }));
                 }
             });
-            window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                    drop(letting_go.update(cx, |island, cx| island.set_down(cx)));
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                if phase == DispatchPhase::Capture {
+                    drop(letting_go.update(cx, |island, cx| {
+                        if event.button == MouseButton::Left {
+                            island.set_down(cx);
+                        }
+                        let within = !is_beyond(event.position, window);
+                        island.heard(event.position, within, window, cx);
+                    }));
                 }
             });
         },

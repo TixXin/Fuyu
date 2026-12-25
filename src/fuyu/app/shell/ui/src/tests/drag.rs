@@ -346,6 +346,28 @@ fn an_item_that_acts_is_no_handle_and_one_that_opens_a_page_is(cx: &mut TestAppC
 }
 
 #[gpui::test]
+fn an_open_island_stays_while_a_button_is_down_and_closes_when_it_is_let_go_outside(cx: &mut TestAppContext) {
+    let mut desktop = desktop(cx);
+    desktop.move_to((960, 10));
+    desktop.bench.wait(1_000);
+    assert_eq!(desktop.bench.face(), Face::Panel);
+    let (left, _) = desktop.window();
+    let beyond = (left as i32 - 40, 30);
+    for out in [beyond, (left as i32 + 20, 700)] {
+        desktop.move_to((960, 10));
+        desktop.bench.wait(1_000);
+        desktop.down((960, 300));
+        desktop.carry(out);
+        desktop.bench.wait(1_000);
+        assert_eq!(desktop.bench.face(), Face::Panel, "held at {out:?}");
+        desktop.up();
+        desktop.bench.wait(1_000);
+        desktop.bench.wait(1_000);
+        assert_eq!(desktop.bench.face(), Face::Bar, "let go at {out:?}");
+    }
+}
+
+#[gpui::test]
 fn a_release_nobody_heard_ends_the_drag_at_the_next_move(cx: &mut TestAppContext) {
     let mut desktop = desktop(cx);
     desktop.down((960, 10));

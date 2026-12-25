@@ -15,10 +15,11 @@ use app_shell_core::{
 };
 use app_shell_native::Reason;
 use futures::channel::oneshot;
-use gpui::{Context, MouseDownEvent, Point, ScrollHandle, SharedString, Window, px};
+use gpui::{Context, MouseDownEvent, Pixels, Point, ScrollHandle, SharedString, Window, px};
 
 use super::{Face, Island, now};
 use crate::{
+    drag::is_beyond,
     host::{Deed, Notice},
     panel::Pulse,
 };
@@ -291,6 +292,23 @@ impl Island {
         self.pointer_moved(spot, window, cx);
     }
 
+    pub(crate) fn heard(
+        &mut self,
+        at: Point<Pixels>,
+        held: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let beyond = is_beyond(at, window);
+        if beyond {
+            let spot = (f64::from(f32::from(at.x)), f64::from(f32::from(at.y)));
+            self.pointer_seen(Some(spot), window, cx);
+        }
+        if self.away.pressing && !held && (beyond || !cx.has_active_drag()) {
+            self.pressing(false, window, cx);
+        }
+    }
+
     pub(super) fn put_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.away.carrying) {
             cx.defer_in(window, |island, window, cx| {
@@ -307,6 +325,10 @@ impl Island {
         cx: &mut Context<Self>,
     ) {
         if self.put.is_dragging() {
+            return;
+        }
+        if self.away.pressing && self.is_open() && spot.is_some() {
+            self.spot = spot;
             return;
         }
         let moved = spot.is_some() && spot != self.spot;
