@@ -446,6 +446,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     bridge.on_wanted(move || drop(wanted_by.unbounded_send(Event::Wanted)));
     let chime = Arc::new(Chime::new(places.sounds()));
     let tastes = Tastes::open(places.settings(), events.clone());
+    old::bring_page_keys(tastes.kept());
     cx.update(|cx| dress(tastes.look(), lang, cx));
     let settings = cx.update(|cx| Settings::new(tastes.kept(), cx));
     let changes = events.clone();

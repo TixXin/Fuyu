@@ -609,8 +609,8 @@ impl Kernel {
         Ok(())
     }
 
-    pub fn keys_brought(&self) -> bool {
-        lock(&self.0.book).keys.brought()
+    pub fn key_brought(&self, plugin: &str, command: &str) -> bool {
+        lock(&self.0.book).keys.brought(plugin, command)
     }
 
     pub fn bring_keys(&self, old: &[Brought]) -> Result<usize, String> {

@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     io,
     path::PathBuf,
     sync::Arc,
@@ -23,7 +23,7 @@ pub struct Listed {
 pub struct Brought {
     pub plugin: &'static str,
     pub command: &'static str,
-    pub key: String,
+    pub key: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -32,8 +32,8 @@ struct Set {
     keys: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default)]
     chosen: BTreeMap<String, (String, String)>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    brought: Option<bool>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    moved: BTreeSet<String>,
     #[serde(flatten)]
     extra: Map<String, Value>,
 }
@@ -42,6 +42,10 @@ impl Written for Set {
     fn parse(bytes: &[u8]) -> Option<Self> {
         serde_json::from_slice(bytes).ok()
     }
+}
+
+fn mark(plugin: &str, command: &str) -> String {
+    format!("{plugin} {command}")
 }
 
 fn on_this_system(mut command: Command, mac: bool) -> Command {
@@ -114,24 +118,26 @@ impl Keys {
         })
     }
 
-    pub fn brought(&self) -> bool {
-        self.set.brought == Some(true)
+    pub fn brought(&self, plugin: &str, command: &str) -> bool {
+        self.set.moved.contains(&mark(plugin, command))
     }
 
     pub fn bring(&mut self, old: &[Brought]) -> io::Result<usize> {
-        if self.brought() {
+        let new: Vec<&Brought> = old.iter().filter(|one| !self.brought(one.plugin, one.command)).collect();
+        if new.is_empty() {
             return Ok(0);
         }
         let mut moved = 0;
         self.change(|set| {
-            for key in old {
-                let of = set.keys.entry(key.plugin.to_owned()).or_default();
-                if !of.contains_key(key.command) {
-                    of.insert(key.command.to_owned(), key.key.clone());
+            for one in &new {
+                let Some(key) = &one.key else { continue };
+                let of = set.keys.entry(one.plugin.to_owned()).or_default();
+                if !of.contains_key(one.command) {
+                    of.insert(one.command.to_owned(), key.clone());
                     moved += 1;
                 }
             }
-            set.brought = Some(true);
+            set.moved.extend(new.iter().map(|one| mark(one.plugin, one.command)));
         })?;
         Ok(moved)
     }

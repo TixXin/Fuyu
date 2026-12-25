@@ -20,6 +20,7 @@ const LIST: &str = "plugins.yml";
 const OVERRIDES: &str = "keybindings.json";
 const DATABASE: &str = "clipboard-history.db";
 const HISTORY: &str = "clipboard-history.json";
+const SETTINGS: &str = "fuyu-settings";
 const LONGEST: usize = 64;
 
 #[derive(Clone, Copy)]
@@ -45,7 +46,7 @@ const fn shot(pointer: &'static str, command: &'static str, usual: &'static [&'s
     row(At::Stored(SCREENSHOT, pointer), "@fuyu/screenshot", command, usual)
 }
 
-const TABLE: [Row; 17] = [
+const TABLE: [Row; 19] = [
     row(At::Stored(TRANSLATION, "/shortcut"), "@fuyu/translation", "open", &["Ctrl+Shift+F", "Alt+Space", "Alt+C"]),
     row(At::Stored(TRANSLATION, "/selectionShortcut"), "@fuyu/translation", "selection", &["Ctrl+Alt+T"]),
     row(At::Stored(SCREENSHOT, "/shortcuts/translate"), "@fuyu/translation", "region", &["Ctrl+Shift+4"]),
@@ -63,6 +64,8 @@ const TABLE: [Row; 17] = [
     row(At::Override(&["search"], "open"), "@fuyu/search", "open", &["Ctrl+Alt+Space", "Ctrl+Alt+Win+Space"]),
     row(At::Override(&["@fuyu/file-search", "file-search"], "open"), "@fuyu/file-search", "open", &["Ctrl+Alt+F"]),
     row(At::Override(&["github-issues", "@fuyu/github-issues"], "refresh"), "@fuyu/github-issues", "refresh", &[""]),
+    row(At::Override(&["text-actions", "@fuyu/text-actions"], "open"), "@fuyu/text-actions", "open", &["Alt+Shift+S"]),
+    row(At::Override(&["@fuyu/selection-ask", "selection-ask"], "ask"), "@fuyu/text-actions", "explain", &["Ctrl+Alt+D"]),
 ];
 
 #[derive(Debug, Default)]
@@ -74,7 +77,7 @@ struct Sources {
 }
 
 fn chosen(sources: &Sources) -> Vec<Brought> {
-    TABLE.iter().filter_map(|row| Some(Brought { plugin: row.plugin, command: row.command, key: changed(row, sources)? })).collect()
+    TABLE.iter().map(|row| Brought { plugin: row.plugin, command: row.command, key: changed(row, sources) }).collect()
 }
 
 fn changed(row: &Row, sources: &Sources) -> Option<String> {
@@ -182,7 +185,7 @@ fn read(install: &Install) -> io::Result<Option<Sources>> {
 }
 
 pub fn bring(kernel: &Kernel, install: &Install) -> Result<usize, String> {
-    if kernel.keys_brought() {
+    if TABLE.iter().all(|row| kernel.key_brought(row.plugin, row.command)) {
         return Ok(0);
     }
     match read(install) {
@@ -190,4 +193,33 @@ pub fn bring(kernel: &Kernel, install: &Install) -> Result<usize, String> {
         Ok(None) => Ok(0),
         Err(error) => Err(format!("the old shortcuts were not read: {}", error.kind())),
     }
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct PageKeys {
+    pub next: Option<String>,
+    pub previous: Option<String>,
+    pub digits: Option<String>,
+}
+
+fn other_than(value: &Value, usual: &str) -> Option<String> {
+    let value = value.as_str()?.trim();
+    let same = same_key(value).map_or_else(|| value.eq_ignore_ascii_case(usual), |same| same_key(usual) == Some(same));
+    (!value.is_empty() && value.len() <= LONGEST && !same).then(|| value.to_owned())
+}
+
+pub fn page_keys(install: &Install) -> io::Result<Option<PageKeys>> {
+    if install.home().is_none() {
+        return Ok(None);
+    }
+    let found = legacy::stored(install, &[SETTINGS.to_owned()]);
+    if !found.complete {
+        return Err(io::Error::other("the old settings"));
+    }
+    let old = found.values.get(SETTINGS).map_or(Value::Null, |text| parsed(text));
+    Ok(Some(PageKeys {
+        next: other_than(&old["pageNextShortcut"], "Ctrl+Tab"),
+        previous: other_than(&old["pagePreviousShortcut"], "Ctrl+Shift+Tab"),
+        digits: other_than(&old["pageDigitModifiers"], "Alt"),
+    }))
 }

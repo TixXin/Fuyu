@@ -7,7 +7,7 @@ use app_kernel::{Hears, Kernel, Launch, Launching, Limits, Options, Runner};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::bring;
+use super::{PageKeys, bring, page_keys};
 use crate::old::Install;
 use crate::tests::sqlite_store;
 use crate::weblocal::storage::OLD_ORIGIN;
@@ -121,7 +121,9 @@ fn everything_changed(computer: &Computer) {
     let overrides = json!({
         "search": { "open": "Alt+Space" },
         "@fuyu/file-search": { "open": "Ctrl+Alt+G" },
-        "github-issues": { "refresh": "Ctrl+Alt+H" }
+        "github-issues": { "refresh": "Ctrl+Alt+H" },
+        "text-actions": { "open": "Ctrl+Alt+W" },
+        "@fuyu/selection-ask": { "ask": "Ctrl+Alt+X" }
     });
     computer.write("me/.fuyu/plugins-v3/keybindings.json", &overrides.to_string());
 }
@@ -132,7 +134,7 @@ async fn every_changed_shortcut_reaches_its_plugin_once_and_old_files_stay() {
     everything_changed(&computer);
     let before = computer.old_files();
     let kernel = computer.kernel();
-    assert_eq!(bring(&kernel, &computer.install()), Ok(17));
+    assert_eq!(bring(&kernel, &computer.install()), Ok(19));
     let expected = json!({
         "@fuyu/translation": { "open": "Ctrl+Alt+Y", "selection": "Alt+Q", "region": "Ctrl+Alt+4" },
         "@fuyu/screenshot": {
@@ -146,7 +148,8 @@ async fn every_changed_shortcut_reaches_its_plugin_once_and_old_files_stay() {
         "@fuyu/calendar": { "join": "Alt+Shift+J" },
         "@fuyu/search": { "open": "Alt+Space" },
         "@fuyu/file-search": { "open": "Ctrl+Alt+G" },
-        "@fuyu/github-issues": { "refresh": "Ctrl+Alt+H" }
+        "@fuyu/github-issues": { "refresh": "Ctrl+Alt+H" },
+        "@fuyu/text-actions": { "open": "Ctrl+Alt+W", "explain": "Ctrl+Alt+X" }
     });
     assert_eq!(computer.keys(), expected);
     assert_eq!(computer.old_files(), before);
@@ -168,7 +171,7 @@ async fn the_usual_keys_and_the_older_usual_keys_stay_behind() {
     let kernel = computer.kernel();
     assert_eq!(bring(&kernel, &computer.install()), Ok(0));
     assert_eq!(computer.keys(), json!({}));
-    assert!(kernel.keys_brought());
+    assert!(kernel.key_brought("@fuyu/timer", "open"));
 }
 
 #[tokio::test]
@@ -197,7 +200,7 @@ async fn what_cannot_be_read_now_is_tried_again() {
     fs::create_dir_all(&list).unwrap();
     let kernel = computer.kernel();
     assert!(bring(&kernel, &computer.install()).is_err());
-    assert!(!kernel.keys_brought());
+    assert!(!kernel.key_brought("@fuyu/timer", "open"));
     assert_eq!(computer.keys(), Value::Null);
 
     fs::remove_dir(&list).unwrap();
@@ -212,7 +215,7 @@ async fn damaged_files_move_nothing_from_themselves_and_the_rest_comes_over() {
     computer.write("me/.fuyu/plugins-v3/plugins.yml", &plugin_list(&[("timer", "shortcut", "Ctrl+Alt+M")]));
     let kernel = computer.kernel();
     assert_eq!(bring(&kernel, &computer.install()), Ok(1));
-    assert!(kernel.keys_brought());
+    assert!(kernel.key_brought("@fuyu/timer", "open"));
 }
 
 #[tokio::test]
@@ -228,6 +231,33 @@ async fn a_computer_without_the_old_version_marks_nothing() {
     let computer = Computer::new();
     let kernel = computer.kernel();
     assert_eq!(bring(&kernel, &computer.install()), Ok(0));
-    assert!(!kernel.keys_brought());
+    assert!(!kernel.key_brought("@fuyu/timer", "open"));
     assert!(!Path::new(&computer.at("new/kernel/keys.json")).exists());
+}
+
+#[tokio::test]
+async fn a_row_added_later_still_comes_over_to_someone_already_moved() {
+    let computer = Computer::new();
+    computer.database(&json!({ "shortcut": "Ctrl+Alt+V" }).to_string());
+    let kernel = computer.kernel();
+    assert_eq!(bring(&kernel, &computer.install()), Ok(1));
+    let file = computer.at("new/kernel/keys.json");
+    let mut set: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+    set["moved"].as_array_mut().unwrap().retain(|mark| mark != "@fuyu/timer open");
+    fs::write(&file, set.to_string()).unwrap();
+    computer.write("me/.fuyu/plugins-v3/plugins.yml", &plugin_list(&[("timer", "shortcut", "Ctrl+Alt+M")]));
+    assert_eq!(bring(&computer.kernel(), &computer.install()), Ok(1));
+    assert_eq!(computer.keys()["@fuyu/timer"]["open"], "Ctrl+Alt+M");
+}
+
+#[test]
+fn changed_page_keys_are_read_and_usual_ones_are_not() {
+    let computer = Computer::new();
+    assert_eq!(page_keys(&computer.install()).unwrap(), None);
+    computer.write("me/.fuyu/todos.json", "{}");
+    fs::create_dir_all(computer.at("webview/Default")).unwrap();
+    let settings = json!({ "pageNextShortcut": "Ctrl+PageDown", "pagePreviousShortcut": "ctrl+shift+tab", "pageDigitModifiers": "Ctrl" });
+    sqlite_store(&computer.at("webview/Default/LocalStorage"), OLD_ORIGIN, &[("fuyu-settings", &settings.to_string())]);
+    let found = page_keys(&computer.install()).unwrap().unwrap();
+    assert_eq!(found, PageKeys { next: Some("Ctrl+PageDown".into()), previous: None, digits: Some("Ctrl".into()) });
 }
