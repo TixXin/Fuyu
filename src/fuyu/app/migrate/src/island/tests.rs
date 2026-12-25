@@ -76,3 +76,16 @@ fn see_through_and_dimming_come_over_as_shares() {
         })
     );
 }
+
+#[test]
+fn the_trackpad_tap_and_the_desktop_switch_come_over_only_where_they_were_changed() {
+    let old = json!({ "hoverHaptic": true, "hoverHapticStrength": "strong", "notchRingSpaceSwitch": false, "notchRingSpaceNumber": false });
+    assert_eq!(
+        Value::Object(changed(&old, &Value::Null).mac),
+        json!({ "hover_haptic": true, "hover_haptic_strength": "strong", "space_sweep": false, "space_number": false })
+    );
+    let usual = json!({ "hoverHaptic": false, "hoverHapticStrength": "light", "notchRingSpaceSwitch": true, "notchRingSpaceNumber": true });
+    assert_eq!(changed(&usual, &Value::Null), Island::default());
+    let odd = json!({ "hoverHaptic": "yes", "hoverHapticStrength": "heavy", "notchRingSpaceSwitch": 0, "notchRingSpaceNumber": null });
+    assert_eq!(changed(&odd, &Value::Null), Island::default());
+}

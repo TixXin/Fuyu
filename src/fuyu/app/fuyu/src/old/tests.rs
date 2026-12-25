@@ -268,6 +268,30 @@ fn a_whole_old_island_comes_over_once_and_leaves_what_was_chosen_here() {
     );
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn the_trackpad_tap_and_the_desktop_switch_come_over_from_the_old_settings() {
+    use app_shell_core::open::haptic::Strength;
+    use app_shell_settings::MacSettings;
+    let computer = profile();
+    let old = serde_json::json!({
+        "hoverHaptic": true, "hoverHapticStrength": "strong",
+        "notchRingSpaceSwitch": false, "notchRingSpaceNumber": false,
+    });
+    let written = serde_json::json!({ "app": "fuyu", "version": 1, "keys": { "fuyu-settings": old.to_string() } });
+    std::fs::write(computer.path().join(".fuyu").join(settings::FILE), written.to_string()).unwrap();
+    let read = |name: &str| (name == OLD).then(|| computer.path().as_os_str().to_owned());
+    let folder = tempfile::tempdir().unwrap();
+    let (kept, _) = Preferences::open(folder.path().join("settings.json"));
+
+    bring_from(&kept, &install(false, read, None));
+
+    assert_eq!(
+        kept.get::<MacSettings>(MAC).unwrap(),
+        Some(MacSettings { hover_haptic: true, hover_haptic_strength: Strength::Strong, space_sweep: false, space_number: false })
+    );
+}
+
 #[test]
 fn the_language_chosen_here_stays_and_none_is_written_for_one_never_chosen() {
     let folder = tempfile::tempdir().unwrap();

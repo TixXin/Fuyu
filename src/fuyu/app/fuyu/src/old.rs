@@ -15,6 +15,8 @@ use app_system_machine::secrets::{RELEASE_SPACE, Secrets};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
+#[cfg(target_os = "macos")]
+use crate::tastes::MAC;
 use crate::{
     proxy::{NAME, OWNER},
     tastes::{ISLAND, LANGUAGE, LOOK, PROXY},
@@ -240,6 +242,8 @@ fn keep_island(kept: &Preferences, old: &Island) -> Result<(), String> {
     keep_language(kept, old.language)?;
     fill::<IslandSettings>(kept, ISLAND, &old.island)?;
     fill::<LookSettings>(kept, LOOK, &old.look)?;
+    #[cfg(target_os = "macos")]
+    fill::<app_shell_settings::MacSettings>(kept, MAC, &old.mac)?;
     kept.set(ISLAND_SETTINGS, &true)
 }
 

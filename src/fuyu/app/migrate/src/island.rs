@@ -38,6 +38,7 @@ const PAGE_OF: [(&str, &str); 9] = [
 pub struct Island {
     pub island: Map<String, Value>,
     pub look: Map<String, Value>,
+    pub mac: Map<String, Value>,
     pub language: Option<&'static str>,
 }
 
@@ -230,6 +231,15 @@ fn look(old: &Value) -> Map<String, Value> {
     ])
 }
 
+fn mac(old: &Value) -> Map<String, Value> {
+    kept([
+        ("hover_haptic", flag(old, "hoverHaptic", false)),
+        ("hover_haptic_strength", choice(old, "hoverHapticStrength", "light", &same(["light", "medium", "strong"]))),
+        ("space_sweep", flag(old, "notchRingSpaceSwitch", true)),
+        ("space_number", flag(old, "notchRingSpaceNumber", true)),
+    ])
+}
+
 fn language(chosen: Option<&str>) -> Option<&'static str> {
     match chosen? {
         "zh-CN" => Some("chinese"),
@@ -239,7 +249,7 @@ fn language(chosen: Option<&str>) -> Option<&'static str> {
 }
 
 pub fn changed(old: &Value, pages: &Value) -> Island {
-    Island { island: island(old, pages), look: look(old), language: None }
+    Island { island: island(old, pages), look: look(old), mac: mac(old), language: None }
 }
 
 #[cfg(test)]
