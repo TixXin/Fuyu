@@ -4,10 +4,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use fuyu_contracts_clipboard::shelf::{self, Add, Added, Entry, MAX_PATHS, State};
 use fuyu_plugin::api::{BoxFuture, Caller};
 use fuyu_plugin::{Failure, Handle};
-use fuyu_system_data::fs::Fs;
 
 use crate::Act;
 use crate::item::{Item, tidy};
+use crate::services::Fs;
 use crate::shelf::Shared;
 use crate::work::look;
 

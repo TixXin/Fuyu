@@ -61,6 +61,13 @@ stopped = "已停下"
 failed = "没做成，请再试一次"
 
 [widget]
+one = "1 个文件"
 count = "{n} 个文件"
 more = "还有 {n} 个"
 empty = "把文件拖到这里"
+
+[shot]
+action = "放进文件中转"
+done = "已放进文件中转"
+missing = "找不到这张截图"
+failed = "没放进文件中转，请再试一次"

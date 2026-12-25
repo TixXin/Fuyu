@@ -69,10 +69,11 @@ fn draw(item: &Item, grid: bool, busy: bool, env: &Env) -> Row {
 
 pub fn rows(state: &FileShelf, env: &Env, from: u32, to: u32) -> Vec<Row> {
     let shelf = state.shelf.lock();
+    let limit = to.saturating_sub(from).min(fuyu_plugin::view::ROWS_PER_ASK) as usize;
     shown(state, &shelf)
         .into_iter()
         .skip(from as usize)
-        .take(to.saturating_sub(from) as usize)
+        .take(limit)
         .map(|item| draw(item, state.grid, state.screen.busy.is_some(), env))
         .collect()
 }

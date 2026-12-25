@@ -8,15 +8,17 @@ use fuyu_contracts_clipboard::shelf::State;
 use fuyu_plugin::api::{Caller, Out, Parts, decode};
 use fuyu_plugin::{Failure, Handle};
 use fuyu_system_data::archive::{Archive, Create, MAX_NAMED, Progress};
-use fuyu_system_data::fs::{At, Fs, MAX_STAT, Remove, Rename, Stat};
+use fuyu_system_data::fs::{At, MAX_STAT, Remove, Rename, Stat};
 use fuyu_system_image::Source;
-use fuyu_system_image::image::{Image, Output, Run, Thumbnail};
-use fuyu_system_input::clipboard::{Clipboard, Content, Write};
-use fuyu_system_integration::shell::{Open, Reveal, ShellIntegration};
+use fuyu_system_image::image::{Output, Run, Thumbnail};
+use fuyu_system_input::clipboard::{Content, Write};
+use fuyu_system_integration::shell::{Open, Reveal};
 
 use crate::Act;
 use crate::item::{Item, MAX_IMAGE, Target, name, numbered, parent, stem, within};
+use crate::services::{Clipboard, Fs, Image, ShellIntegration};
 use crate::shelf::Found;
+use crate::shots::SHOTS;
 
 pub const THUMBS: &str = "thumbs";
 pub const WORK: &str = "work";
@@ -53,7 +55,13 @@ pub struct Seen<T> {
 
 fn failed(what: &str, failure: &Failure) -> Trouble {
     eprintln!("{what}: {}", failure.code);
-    if failure.is(Failure::NOT_FOUND) { Trouble::Missing } else { Trouble::Failed }
+    if failure.is(Failure::NOT_FOUND) || failure.is("gone") {
+        Trouble::Missing
+    } else if failure.is("unreachable") {
+        Trouble::Unreachable
+    } else {
+        Trouble::Failed
+    }
 }
 
 pub async fn look(fs: &dyn Fs, paths: Vec<String>) -> Result<Vec<Found>, Failure> {
@@ -104,7 +112,7 @@ pub async fn open(fs: Arc<dyn Fs>, shell: Arc<dyn ShellIntegration>, items: Vec<
     let mut done = Ok(());
     for item in ready.into_iter().take(MAX_OPENED) {
         if let Err(failure) = shell.open(Caller::default(), Open { target: item.path }).await {
-            let program = failure.is(Failure::BAD_PARAMS);
+            let program = failure.is(Failure::BAD_PARAMS) || failure.is("invalid");
             done = Err(if program { Trouble::Program } else { failed("a file could not be opened", &failure) });
         }
     }
@@ -298,18 +306,24 @@ pub async fn shrink(image: Arc<dyn Image>, id: String, path: String) -> (String,
     (id, made.is_ok())
 }
 
-pub async fn sweep(fs: Arc<dyn Fs>, kept: Vec<String>) -> Vec<String> {
+pub async fn sweep(fs: Arc<dyn Fs>, kept_thumbs: Vec<String>, kept_shots: Vec<String>) -> Vec<String> {
     let mut made = Vec::new();
-    for folder in [THUMBS, WORK] {
+    for folder in [THUMBS, WORK, SHOTS] {
         if let Err(failure) = fs.create_dir(Caller::default(), At { path: folder.to_owned() }).await {
             eprintln!("a folder of its own could not be made: {}", failure.code);
         }
         let listed = fs.list(Caller::default(), At { path: folder.to_owned() }).await.unwrap_or_default();
         for entry in listed.entries {
-            match entry.name.strip_suffix(".png").filter(|id| folder == THUMBS && kept.iter().any(|kept| kept == id)) {
-                Some(id) => made.push(id.to_owned()),
-                None => remove(&*fs, within(folder, &entry.name)).await,
+            if folder == THUMBS
+                && let Some(id) = entry.name.strip_suffix(".png").filter(|id| kept_thumbs.iter().any(|kept| kept == id))
+            {
+                made.push(id.to_owned());
+                continue;
             }
+            if folder == SHOTS && kept_shots.iter().any(|kept| kept.eq_ignore_ascii_case(&entry.name)) {
+                continue;
+            }
+            remove(&*fs, within(folder, &entry.name)).await;
         }
     }
     made

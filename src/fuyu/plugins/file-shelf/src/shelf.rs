@@ -8,6 +8,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
 use crate::item::{Item, Thumb, key};
+use crate::old::OldItem;
 
 pub const MIN_ITEMS: usize = 20;
 pub const MAX_ITEMS: usize = 200;
@@ -208,6 +209,32 @@ impl Shelf {
     pub fn set_thumb(&mut self, id: &str, thumb: Thumb) -> bool {
         let found = self.items.iter_mut().find(|item| item.id == id);
         found.map(|item| item.thumb = thumb).is_some()
+    }
+
+    pub fn set_origin(&mut self, id: &str, origin: String) {
+        if let Some(item) = self.items.iter_mut().find(|item| item.id == id) {
+            item.origin = origin;
+            item.thumb = Thumb::Unasked;
+        }
+    }
+
+    pub fn adopt_old(&mut self, old: Vec<OldItem>, skip: &[Item]) -> usize {
+        let mut added = 0;
+        for one in old {
+            let own = key(&one.path);
+            let known = self.items.iter().chain(skip).any(|item| key(&item.path) == own);
+            if known {
+                continue;
+            }
+            let id = format!("f{}", self.next);
+            self.next += 1;
+            self.items.push(one.into_item(id));
+            added += 1;
+        }
+        if added > 0 {
+            self.order();
+        }
+        added
     }
 }
 

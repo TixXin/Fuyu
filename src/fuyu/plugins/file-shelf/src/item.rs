@@ -3,6 +3,7 @@ use fuyu_system_image::image::Format;
 use serde::{Deserialize, Serialize};
 
 pub const MAX_IMAGE: u64 = 50 * 1024 * 1024;
+pub const MAX_PATH: usize = 3072;
 
 const PICTURES: [&str; 6] = ["png", "jpg", "jpeg", "webp", "bmp", "gif"];
 const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
@@ -25,6 +26,8 @@ pub struct Item {
     pub size: u64,
     pub added_ms: i64,
     pub pinned: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub origin: String,
     #[serde(skip)]
     pub state: State,
     #[serde(skip)]
@@ -60,7 +63,7 @@ impl Item {
 
     pub fn matches(&self, query: &str) -> bool {
         let query = key(query.trim());
-        query.is_empty() || key(&self.path).contains(&query) || self.label.to_lowercase().contains(&query)
+        query.is_empty() || key(&self.path).contains(&query) || key(&self.label).contains(&query)
     }
 }
 
@@ -114,6 +117,9 @@ fn is_windows(path: &str) -> bool {
 }
 
 pub fn tidy(path: &str) -> Option<String> {
+    if path.len() > MAX_PATH || path.bytes().any(|byte| matches!(byte, b'\0' | b'\n' | b'\r')) {
+        return None;
+    }
     let path = if is_windows(path) { path.replace('\\', "/") } else { path.to_owned() };
     let drive = path.as_bytes().first().is_some_and(u8::is_ascii_alphabetic) && path.get(1..3) == Some(":/");
     if !drive && !path.starts_with('/') {

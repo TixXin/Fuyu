@@ -61,6 +61,13 @@ stopped = "Stopped"
 failed = "That did not work, please try again"
 
 [widget]
-count = "Files: {n}"
+one = "1 file"
+count = "{n} files"
 more = "{n} more"
 empty = "Drop files here"
+
+[shot]
+action = "Put on the shelf"
+done = "Put on the shelf"
+missing = "The screenshot could not be found"
+failed = "Could not put it on the shelf, please try again"

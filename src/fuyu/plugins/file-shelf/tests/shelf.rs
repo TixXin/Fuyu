@@ -141,3 +141,24 @@ fn a_picture_turns_into_every_format_but_its_own() {
     assert!(targets("C:/a.svg", false).is_empty());
     assert!(targets("C:/a.png", true).is_empty());
 }
+
+#[test]
+fn renaming_trims_resets_own_name_caps_at_two_hundred_and_matches_search() {
+    let mut shelf = shelf(&["C:/docs/report.pdf"]);
+    let id = shelf.items[0].id.clone();
+    shelf.call(&id, "  Project\\Alpha  ");
+    assert_eq!(shelf.items[0].title(), "Project\\Alpha");
+    assert!(shelf.items[0].matches("project/alpha"));
+    assert!(shelf.items[0].matches("REPORT.PDF"));
+
+    let huge = "x".repeat(260);
+    shelf.call(&id, &huge);
+    assert_eq!(shelf.items[0].label.chars().count(), 200);
+
+    shelf.call(&id, "report.pdf");
+    assert!(shelf.items[0].label.is_empty());
+
+    assert!(tidy(&format!("C:/{}", "a".repeat(3100))).is_none());
+    assert!(tidy("C:/bad\npath.txt").is_none());
+    assert!(tidy("C:/bad\0path.txt").is_none());
+}

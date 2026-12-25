@@ -3,18 +3,19 @@ mod support;
 use std::collections::BTreeMap;
 
 use file_shelf::shelf::Shared;
-use file_shelf::{COUNT, FileShelf, LIST, serve};
-use fuyu_contracts_clipboard::shelf::{Add, FileShelfV1, MAX_PATHS, State};
-use fuyu_plugin::api::{Contract, Inbound, raw};
-use fuyu_plugin::fake::{Fake, assert_texts};
-use fuyu_plugin::view::{Node, Tone};
-use fuyu_plugin::{Failure, Plugin, Row};
+use file_shelf::{Act, COUNT, FileShelf, LIST, SEARCH, serve};
+use fuyu_contracts_clipboard::shelf::{Add, Entry, FileShelfV1, MAX_PATHS, State};
+use fuyu_plugin::api::{Contract, Inbound, UserAct, raw};
+use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
+use fuyu_plugin::view::{Action, IconSource, Node, Tone};
+use fuyu_plugin::{Failure, Plugin, Point, Row, Surface};
+use fuyu_system_base::timer::{Due, TimerV1};
 use fuyu_system_data::fs::{self, FsV1, Kind, Stat, Status};
-use fuyu_system_image::image::{Format, Output};
+use fuyu_system_image::image::{Format, Info, Output};
 use fuyu_system_input::clipboard::Data;
 use serde_json::json;
 
-use support::{START, World, drop_in, id_of, page, says, titles};
+use support::{START, World, all_rows, drop_in, id_of, page, says, titles};
 
 const DAY: u64 = 24 * 60 * 60 * 1_000;
 
@@ -26,7 +27,7 @@ fn the_page_says_it_takes_files_dragged_onto_the_island() {
 
 fn row_of(fake: &mut Fake<FileShelf>, name: &str) -> Row {
     let id = id_of(fake, name);
-    fake.rows(&page(), LIST, 0, 300).into_iter().find(|row| row.id == id).unwrap()
+    all_rows(fake).into_iter().find(|row| row.id == id).unwrap()
 }
 
 fn choose(fake: &mut Fake<FileShelf>, names: &[&str], item: &str) {
@@ -382,4 +383,240 @@ fn an_add_answers_with_ids_and_what_it_refused_and_takes_twenty_at_most() {
     assert_eq!((entry.path.as_str(), entry.name.as_str(), entry.size, entry.state), ("C:/a.txt", "a.txt", 5, State::Present));
     let many = vec!["C:/a.txt".to_owned(); MAX_PATHS + 1];
     assert_eq!(now(serve::put(&shelf, &*world.fs, many)).unwrap_err().code, Failure::BAD_PARAMS);
+}
+
+#[test]
+fn files_dropped_when_closed_or_in_grid_or_with_duplicates_land_cleanly() {
+    let world = World::with(&["C:/first.txt", "C:/second.txt"]);
+    let mut fake = world.fake().start();
+    fake.drop_files(&page(), LIST, &["C:/first.txt"]);
+    fake.show(&page());
+    assert_eq!(titles(&mut fake), ["first.txt"]);
+    assert_eq!(fake.trail(COUNT).unwrap().text, "1");
+
+    fake.click(&page(), "改成网格");
+    let dupes: Vec<&str> = vec!["C:/second.txt"; 210];
+    drop_in(&mut fake, &dupes);
+    assert_eq!(titles(&mut fake), ["second.txt", "first.txt"]);
+    assert!(!fake.texts(&page()).iter().any(|t| t.contains("放满了")));
+}
+
+#[test]
+fn a_five_thousand_file_drop_and_hundred_long_names_keep_within_limits() {
+    let long_stem = "very_long_filename_segment_".repeat(8);
+    let many_paths: Vec<String> = (0..5_000)
+        .map(|at| {
+            if at < 120 {
+                format!("C:/deep/{long_stem}_{at:03}.txt")
+            } else {
+                format!("C:/bulk/item_{at:04}.txt")
+            }
+        })
+        .collect();
+    let present: Vec<&str> = many_paths[..120].iter().map(String::as_str).collect();
+    let world = World::with(&present);
+    let mut fake = world.fake().setting("maxItems", 100).start();
+    fake.show(&page());
+    let all_refs: Vec<&str> = many_paths.iter().map(String::as_str).collect();
+    drop_in(&mut fake, &all_refs);
+    assert_eq!(titles(&mut fake).len(), 100);
+    let tree = fake.render(&page());
+    assert!(serde_json::to_vec(&tree).unwrap().len() < 256 * 1024);
+    assert!(serde_json::to_vec(fake.saved().unwrap()).unwrap().len() < 1024 * 1024);
+}
+
+#[test]
+fn pictures_over_fifty_mb_are_refused_for_conversion_and_skipped_for_thumbnails() {
+    let world = World::default();
+    world.fs.put("C:/huge.png", vec![1_u8; 8]);
+    let mut fake = world.without_fs().start();
+    fake.show(&page());
+    drop_in(&mut fake, &["C:/huge.png"]);
+    let call = fake.calls().iter().rev().find(|c| c.service == FsV1::NAME && c.method == "stat").unwrap().id;
+    let big_status = Status {
+        state: fs::State::Present,
+        kind: Some(Kind::File),
+        link: false,
+        size: 51 * 1024 * 1024,
+        modified_ms: None,
+        others_can_write: None,
+        real: None,
+        remote: false,
+    };
+    fake.reply(call, &vec![big_status.clone()]);
+    let look_call = fake.calls().iter().rev().find(|c| c.service == FsV1::NAME && c.method == "stat").unwrap().id;
+    fake.reply(look_call, &vec![big_status.clone()]);
+
+    assert!(world.image.thumbnails().is_empty(), "51 MB picture does not ask for a thumbnail");
+    choose(&mut fake, &["huge.png"], "转成 JPG");
+    let convert_stat = fake.calls().iter().rev().find(|c| c.service == FsV1::NAME && c.method == "stat").unwrap().id;
+    fake.reply(convert_stat, &vec![big_status]);
+    assert!(world.image.runs().is_empty());
+    says(&mut fake, "超过 50 MB");
+}
+
+#[test]
+fn programs_are_refused_on_open_and_at_most_ten_files_open_at_once() {
+    let mut files: Vec<String> = (0..12).map(|at| format!("C:/docs/{at}.txt")).collect();
+    files.push("C:/bin/tool.exe".to_owned());
+    let refs: Vec<&str> = files.iter().map(String::as_str).collect();
+    let world = World::with(&refs);
+    world.shell.refuse(&[".exe"]);
+    let mut fake = world.holding(&refs);
+
+    choose(&mut fake, &["tool.exe"], "打开");
+    says(&mut fake, "程序不能从这里打开");
+
+    let doc_names: Vec<String> = (0..12).map(|at| format!("{at}.txt")).collect();
+    let doc_refs: Vec<&str> = doc_names.iter().map(String::as_str).collect();
+    choose(&mut fake, &doc_refs, "打开");
+    assert_eq!(world.shell.opened().len(), 10);
+}
+
+#[test]
+fn service_list_and_clean_timer_and_filter_tabs_and_peek_thumbnail_work() {
+    let world = World::with(&["C:/pic.png", "C:/doc.pdf", "C:/folder/sub.txt"]);
+    world.image.set_info(Info { width: 200, height: 150, format: Format::Png, size: 1024 });
+    let mut fake = world.fake().setting("autoCleanupDays", 1).start();
+    fake.show(&page());
+    drop_in(&mut fake, &["C:/pic.png", "C:/doc.pdf", "C:/folder"]);
+
+    assert!(matches!(
+        row_of(&mut fake, "doc.pdf").lead.map(|n| *n),
+        Some(Node::Icon(ref icon)) if icon.source == IconSource::FileType("pdf".to_owned())
+    ));
+    assert!(matches!(
+        row_of(&mut fake, "folder").lead.map(|n| *n),
+        Some(Node::Icon(ref icon)) if icon.source == IconSource::Name("folder".to_owned())
+    ));
+
+    let pic_id = id_of(&fake, "pic.png");
+    fake.peek(&page(), LIST, &pic_id, true);
+    let tree_json = serde_json::to_string(&fake.render(&page())).unwrap();
+    assert!(tree_json.contains(&format!("data:thumbs/{pic_id}.png")));
+    fake.peek(&page(), LIST, &pic_id, false);
+
+    fake.act(&page(), UserAct { action: Action::of(&Act::Filter), value: Some(json!("pinned")), ..UserAct::default() });
+    says(&mut fake, "还没有置顶的文件");
+
+    fake.act(&page(), UserAct { action: Action::of(&Act::Filter), value: Some(json!("all")), ..UserAct::default() });
+    let doc_id = id_of(&fake, "doc.pdf");
+    fake.act(&page(), UserAct { action: Action::of(&Act::Picked), value: Some(json!([pic_id.clone(), doc_id.clone()])), ..UserAct::default() });
+    choose(&mut fake, &["pic.png"], "置顶");
+    fake.act(&page(), UserAct { action: Action::of(&Act::Filter), value: Some(json!("pinned")), ..UserAct::default() });
+    assert_eq!(titles(&mut fake), ["pic.png"]);
+    assert_eq!(fake.plugin().screen.picked, [pic_id]);
+
+    fake.type_into(&page(), SEARCH, "no-such-file");
+    says(&mut fake, "没有匹配的文件");
+    fake.type_into(&page(), SEARCH, "");
+    fake.act(&page(), UserAct { action: Action::of(&Act::Filter), value: Some(json!("all")), ..UserAct::default() });
+
+    fake.send(Inbound::Call {
+        id: 9_100,
+        service: FileShelfV1::NAME.to_owned(),
+        method: "list".to_owned(),
+        body: raw(&()).unwrap(),
+        caller: vec!["@someone/else".to_owned()],
+    });
+    let listed: Vec<Entry> = fake.plugin().shelf.lock().items.iter().map(|i| i.entry()).collect();
+    assert_eq!(listed.len(), 3);
+
+    fake.pass(DAY + 10);
+    fake.emit(TimerV1::due(), &Due { id: "clean".to_owned(), seq: 1, due_ms: 0, fired_ms: 0, missed: false });
+    assert_eq!(titles(&mut fake), ["pic.png"]);
+}
+
+#[test]
+fn unreachable_disk_during_pack_says_unreachable_and_pinned_missing_stays_greyed() {
+    let world = World::default();
+    let mut fake = world.without_fs().start();
+    fake.show(&page());
+    drop_in(&mut fake, &["//nas/share/doc.txt"]);
+    answer(&mut fake, fs::State::Present);
+    answer(&mut fake, fs::State::Present);
+
+    choose(&mut fake, &["doc.txt"], "打包成 ZIP");
+    let present_stat = fake.calls().iter().rev().find(|c| c.service == FsV1::NAME && c.method == "stat").unwrap().id;
+    let ok = Status { state: fs::State::Present, kind: Some(Kind::File), link: false, size: 9, modified_ms: None, others_can_write: None, real: None, remote: false };
+    fake.reply(present_stat, &vec![ok]);
+    answer(&mut fake, fs::State::Unreachable);
+    says(&mut fake, "暂时连不上");
+
+    let world2 = World::with(&["C:/stay.txt"]);
+    let mut fake2 = world2
+        .fake()
+        .state(json!({
+            "imported": true,
+            "shelf": {
+                "items": [
+                    {"id": "f0", "path": "C:/stay.txt", "pinned": true},
+                    {"id": "f1", "path": "C:/gone-pin.txt", "pinned": true},
+                    {"id": "f2", "path": "C:/gone-plain.txt", "pinned": false}
+                ]
+            }
+        }))
+        .start();
+    fake2.show(&page());
+    assert_eq!(titles(&mut fake2), ["stay.txt", "gone-pin.txt"]);
+    assert_eq!(row_of(&mut fake2, "gone-pin.txt").title[0].tone, Tone::Dim);
+}
+
+#[test]
+fn page_and_collapsed_bar_pass_shared_surface_audit_in_both_languages() {
+    let bar = Surface::new(Point::Collapsed, COUNT);
+    for locale in LOCALES {
+        let empty_world = World::default();
+        let mut empty_fake = empty_world.fake().locale(locale).start();
+        empty_fake.show(&page());
+        empty_fake.audit(&page());
+
+        let world = World::with(&["C:/docs/report.pdf", "C:/docs/photo.png", "C:/docs/archive.zip"]);
+        world.archive.leave_out(&["alpha.txt", "beta.txt", "gamma.txt", "delta.txt"]);
+        let mut fake = world
+            .fake()
+            .locale(locale)
+            .setting("removeMissing", false)
+            .state(json!({
+                "imported": true,
+                "shelf": {
+                    "items": [
+                        {"id": "f0", "path": "C:/docs/report.pdf", "label": "Contract", "addedMs": 30, "pinned": true},
+                        {"id": "f1", "path": "C:/docs/photo.png", "addedMs": 20, "pinned": false},
+                        {"id": "f2", "path": "C:/docs/vanished.txt", "addedMs": 10, "pinned": false}
+                    ],
+                    "next": 3
+                }
+            }))
+            .start();
+        fake.show(&page());
+        fake.audit(&page());
+        fake.audit(&bar);
+
+        fake.act(&page(), UserAct { action: Action::of(&Act::Picked), value: Some(json!(["f0", "f1"])), ..UserAct::default() });
+        fake.audit(&page());
+
+        fake.peek(&page(), LIST, "f1", true);
+        fake.audit(&page());
+        fake.peek(&page(), LIST, "f1", false);
+
+        let clear_missing = if locale == "en" { "Clear 1 missing" } else { "清掉 1 个已失效的" };
+        fake.click(&page(), clear_missing);
+        fake.audit(&page());
+        fake.undo(&page(), "removed-1");
+
+        let pack_label = if locale == "en" { "Pack as ZIP" } else { "打包成 ZIP" };
+        fake.click(&page(), pack_label);
+        fake.audit(&page());
+
+        fake.act(&page(), UserAct { action: Action::of(&Act::Filter), value: Some(json!("pinned")), ..UserAct::default() });
+        fake.type_into(&page(), SEARCH, "zz-no-match");
+        fake.audit(&page());
+
+        let grid_label = if locale == "en" { "Show as grid" } else { "改成网格" };
+        fake.type_into(&page(), SEARCH, "");
+        fake.act(&page(), UserAct { action: Action::of(&Act::Filter), value: Some(json!("all")), ..UserAct::default() });
+        fake.click(&page(), grid_label);
+        fake.audit(&page());
+    }
 }
