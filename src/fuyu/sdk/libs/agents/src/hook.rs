@@ -148,16 +148,24 @@ pub fn folder_name(path: &str) -> &str {
     path.rsplit(['/', '\\']).find(|part| !part.is_empty()).unwrap_or(path)
 }
 
+/// The input of an edit names the texts in Claude Code's words; with other names all of it is shown.
+pub fn replaces(input: &Value) -> bool {
+    input["old_string"].is_string() || input["new_string"].is_string()
+}
+
 pub fn tool_text(tool: &str, input: &Value) -> String {
     let field = |key: &str| input[key].as_str().filter(|text| !text.is_empty());
     let main = match tool {
         "Bash" | "PowerShell" => field("command").map(str::to_owned),
         "ExitPlanMode" => field("plan").map(str::to_owned),
-        "Edit" => field("file_path").map(|path| {
+        "Edit" => field("file_path").filter(|_| replaces(input)).map(|path| {
             let (before, after) = (field("old_string").unwrap_or_default(), field("new_string").unwrap_or_default());
             format!("{path}\n- {before}\n+ {after}")
         }),
-        "Write" => field("file_path").map(|path| format!("{path}\n{}", field("content").unwrap_or_default())),
+        "Write" => {
+            let written = field("file_path").filter(|_| input["content"].is_string());
+            written.map(|path| format!("{path}\n{}", field("content").unwrap_or_default()))
+        }
         _ => ["command", "file_path", "path", "url", "query", "pattern"].iter().find_map(|key| field(key)).map(str::to_owned),
     };
     let text = main.unwrap_or_else(|| if input.is_null() { String::new() } else { input.to_string() });

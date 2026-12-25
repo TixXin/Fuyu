@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::{
     card::Card,
-    hook::{cut, shown},
+    hook::{cut, replaces, shown},
     links::links,
 };
 
@@ -136,7 +136,7 @@ pub fn detail(env: &Env, card: &Card) -> (Vec<Node>, bool) {
             room.rows = before;
         }
         ("apply_patch", Some(patch), _) => nodes.push(code(room.keep(patch, LINES)).language("diff").into()),
-        ("Edit", _, Some(path)) => {
+        ("Edit", _, Some(path)) if replaces(input) => {
             nodes.push(change(&mut room, path, input));
             if input["replace_all"] == true {
                 head.push(text(env.t("card.replaceAll")).tone(Tone::Warn).into());
@@ -147,7 +147,7 @@ pub fn detail(env: &Env, card: &Card) -> (Vec<Node>, bool) {
             room.cut |= input["edits"].as_array().is_some_and(|edits| edits.len() > EDITS);
             nodes.extend(edits.take(EDITS).map(|edit| change(&mut room, path, edit)));
         }
-        ("Write", _, Some(path)) => {
+        ("Write", _, Some(path)) if input["content"].is_string() => {
             nodes.push(text(shown(path)).bold().into());
             let content = room.keep(field("content").unwrap_or_default(), LINES);
             nodes.push(code(content).language(language(path)).into());
