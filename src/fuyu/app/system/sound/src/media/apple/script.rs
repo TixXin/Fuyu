@@ -127,14 +127,20 @@ impl Scripts {
 impl Players for Scripts {
     fn list(&mut self) -> Answer<Vec<Found>, Trouble> {
         self.told.clear();
+        let mut denied = None;
         for player in Player::ALL {
             match child::run(self.tools.script(&player.question()), ANSWER) {
                 Ok(answer) => self.told.extend(parse(player, &answer, wall_ms())),
                 Err(message) if message.contains(NOT_ALLOWED) => {
-                    return Err(Trouble::Lost(message));
+                    denied.get_or_insert(message);
                 }
                 Err(_) => {}
             }
+        }
+        if self.told.is_empty()
+            && let Some(message) = denied
+        {
+            return Err(Trouble::Lost(message));
         }
         let playing = self.told.iter().position(|told| told.playing).unwrap_or(0);
         let found = self.told.iter().enumerate().map(|(index, told)| Found {
@@ -194,7 +200,13 @@ impl Players for Scripts {
             .script(&format!("tell application \"{name}\" to {verb}"));
         child::run(told, ANSWER)
             .map(|_| true)
-            .map_err(|message| Trouble::Refused(Error::failed(message)))
+            .map_err(|message| {
+                if message.contains(NOT_ALLOWED) {
+                    Trouble::Refused(Error::os_permission("automation", message))
+                } else {
+                    Trouble::Refused(Error::failed(message))
+                }
+            })
     }
 
     fn silent(&self) -> bool {

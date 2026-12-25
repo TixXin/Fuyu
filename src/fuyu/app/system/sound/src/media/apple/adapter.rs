@@ -23,6 +23,7 @@ use super::{
 pub(super) const COMMAND: Duration = Duration::from_millis(2_500);
 const FIRST_WORD: Duration = Duration::from_secs(2);
 const QUICK_END: Duration = Duration::from_secs(5);
+const STOP_WAIT: Duration = Duration::from_secs(1);
 
 pub(super) struct Adapter {
     apple: Apple,
@@ -38,12 +39,17 @@ impl Adapter {
             Trouble::Lost(message)
         };
         let started = Instant::now();
-        let mut child = apple
-            .tools
-            .stream()
+        let mut command = apple.tools.stream();
+        command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::null());
+        #[cfg(target_os = "macos")]
+        {
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
+        }
+        let mut child = command
             .spawn()
             .map_err(|error| failed(&apple, error.to_string()))?;
         let output = child.stdout.take();
@@ -113,7 +119,7 @@ impl Drop for Adapter {
     fn drop(&mut self) {
         self.ending.store(true, Ordering::SeqCst);
         drop(self.child.stdin.take());
-        let _ = self.child.wait();
+        child::finish(&mut self.child, STOP_WAIT);
         if let Some(reader) = self.reader.take() {
             let _ = reader.join();
         }
@@ -140,7 +146,17 @@ impl Players for Adapter {
     }
 
     fn playing(&mut self, key: u64) -> Answer<Playing, Trouble> {
-        self.with(key, Front::playing)
+        let (reports_playing, pid, app, bundle) = self.with(key, |front| {
+            (
+                front.reports_playing(),
+                front.pid(),
+                front.app(),
+                front.bundle_id(),
+            )
+        })?;
+        let force_playing =
+            !reports_playing && self.apple.tools.is_sounding(pid, &app, &bundle);
+        self.with(key, |front| front.playing(force_playing))
     }
 
     fn picture(&mut self, key: u64) -> Answer<Option<Vec<u8>>, Trouble> {
@@ -154,6 +170,12 @@ impl Players for Adapter {
         send(self.apple.tools.as_ref(), act)
             .map(|()| true)
             .map_err(|message| Trouble::Refused(Error::failed(message)))
+    }
+
+    fn silent(&self) -> bool {
+        lock(&self.apple.front)
+            .as_ref()
+            .is_some_and(|front| front.is_there() && !front.reports_playing())
     }
 }
 

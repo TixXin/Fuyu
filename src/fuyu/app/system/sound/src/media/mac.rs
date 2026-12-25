@@ -9,6 +9,22 @@ use super::{
     outputs,
 };
 
+unsafe extern "C" {
+    fn kill(pid: i32, sig: i32) -> i32;
+}
+
+const SIGKILL: i32 = 9;
+
+pub(super) fn kill_group(pid: u32) {
+    if let Ok(pgid) = i32::try_from(pid)
+        && pgid > 1
+    {
+        unsafe {
+            kill(-pgid, SIGKILL);
+        }
+    }
+}
+
 pub struct System(Apple);
 
 impl System {

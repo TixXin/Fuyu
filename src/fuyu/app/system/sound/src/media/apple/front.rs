@@ -58,6 +58,8 @@ impl Front {
         if self.key == 0 || among(&WHO) || was_there != self.is_there() {
             self.key = next_key();
             Some(Signal::Sessions)
+        } else if !self.is_there() {
+            None
         } else if among(&SONG) {
             Some(Signal::Song(self.key))
         } else {
@@ -111,6 +113,20 @@ impl Front {
         }
     }
 
+    pub(super) fn bundle_id(&self) -> String {
+        self.text("bundleIdentifier")
+    }
+
+    pub(super) fn pid(&self) -> Option<i32> {
+        self.number("processIdentifier")
+            .filter(|pid| *pid > 0.0 && *pid <= f64::from(i32::MAX))
+            .map(|pid| pid as i32)
+    }
+
+    pub(super) fn reports_playing(&self) -> bool {
+        self.flag("playing") && self.number("playbackRate") != Some(0.0)
+    }
+
     pub(super) fn song(&self) -> Song {
         Song {
             track: Track {
@@ -129,9 +145,9 @@ impl Front {
         STANDARD.decode(clean).ok()
     }
 
-    pub(super) fn playing(&self) -> Playing {
+    pub(super) fn playing(&self, force_playing: bool) -> Playing {
         let rate = self.number("playbackRate");
-        let moves = self.flag("playing") && rate != Some(0.0);
+        let moves = force_playing || self.reports_playing();
         let duration_ms = self.ms("duration");
         let position_ms = self.ms("elapsedTime");
         let shuffle = self.number("shuffleMode");
@@ -158,12 +174,16 @@ impl Front {
                 3 => Some(Repeat::All),
                 _ => None,
             }),
-            rate: rate.unwrap_or(1.0),
+            rate: match rate {
+                Some(rate) if rate > 0.0 => rate,
+                _ => 1.0,
+            },
             timeline: (duration_ms > 0 || position_ms > 0).then(|| Reported {
                 position_ms,
                 duration_ms,
                 at_ms: Some(
                     self.number("timestampEpochMicros")
+                        .filter(|micros| *micros > 0.0)
                         .map_or(self.received_ms, |micros| (micros / 1000.0) as i64),
                 ),
             }),

@@ -30,7 +30,7 @@ fn what_the_system_plays_is_read_from_the_adapter() {
     assert_eq!(song.track.title, "Made up");
     assert!(song.artwork);
     assert_eq!(front.picture(), Some(vec![1, 2, 3]));
-    let playing = front.playing();
+    let playing = front.playing(false);
     assert_eq!(playing.playback, Playback::Playing);
     assert_eq!(
         (playing.shuffle, playing.repeat),
@@ -71,7 +71,7 @@ fn a_player_the_system_does_not_name_takes_no_button() {
     at_ms(&mut front, SONG, 0);
     at_ms(&mut front, &diff(r#"{"bundleIdentifier":null}"#), 1);
     assert!(front.is_there() && !front.is_known());
-    assert_eq!(front.playing().can, Can::default());
+    assert_eq!(front.playing(false).can, Can::default());
     let parent = diff(r#"{"parentApplicationBundleIdentifier":"com.example.browser"}"#);
     at_ms(&mut front, &parent, 2);
     assert_eq!(front.app(), "com.example.browser");
@@ -89,13 +89,13 @@ fn a_position_without_a_time_counts_from_when_it_came() {
     let bare = r#"{"type":"data","diff":false,"payload":{"title":"A","playing":true,"elapsedTime":3.5,"playbackRate":0}}"#;
     at_ms(&mut front, bare, 42);
     at_ms(&mut front, &diff(r#"{"prohibitsSkip":true}"#), 99);
-    let playing = front.playing();
+    let playing = front.playing(false);
     assert_eq!(playing.playback, Playback::Paused);
     let timeline = playing.timeline.expect("a timeline");
     assert_eq!((timeline.position_ms, timeline.at_ms), (3_500, Some(42)));
     at_ms(&mut front, &diff(r#"{"elapsedTime":9}"#), 100);
     assert_eq!(
-        front.playing().timeline.and_then(|told| told.at_ms),
+        front.playing(false).timeline.and_then(|told| told.at_ms),
         Some(100)
     );
 }
@@ -144,6 +144,8 @@ struct Pretend {
     folder: PathBuf,
     asked: Mutex<Vec<String>>,
     streams: AtomicU32,
+    sounding: Mutex<Option<String>>,
+    sounding_checks: AtomicU32,
 }
 
 fn shell(text: &str) -> Command {
@@ -164,6 +166,8 @@ impl Pretend {
             folder: dir.path().into(),
             asked: Mutex::default(),
             streams: AtomicU32::new(0),
+            sounding: Mutex::default(),
+            sounding_checks: AtomicU32::new(0),
         })
     }
 
@@ -231,9 +235,28 @@ impl Tools for Pretend {
             self.note(text.to_owned());
             "answer"
         };
-        let mut command = shell(&self.print(told));
+        let deny = self.folder.join(format!("{told}.deny"));
+        let cmd = if deny.exists() {
+            if cfg!(windows) {
+                "echo execution error: Not authorized (-1743) 1>&2 && exit 1".to_owned()
+            } else {
+                "echo 'execution error: Not authorized (-1743)' >&2; exit 1".to_owned()
+            }
+        } else {
+            self.print(told)
+        };
+        let mut command = shell(&cmd);
         command.current_dir(&self.folder);
         command
+    }
+
+    fn is_sounding(&self, _: Option<i32>, app: &str, bundle_id: &str) -> bool {
+        self.sounding_checks.fetch_add(1, Ordering::SeqCst);
+        self.sounding
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_deref()
+            .is_some_and(|name| name == app || name == bundle_id)
     }
 }
 
@@ -361,4 +384,118 @@ fn a_program_that_hangs_is_stopped() {
     assert!(child::run(shell("exit 3"), Duration::from_secs(10)).is_err());
     let said = child::run(shell("echo hello"), Duration::from_secs(10));
     assert_eq!(said.as_deref().map(str::trim), Ok("hello"));
+}
+
+#[test]
+fn a_paused_player_that_makes_sound_counts_as_playing_until_it_stops() {
+    let dir = app_system_base::test_dir::TestDir::new("media-paused-sounding");
+    let tools = Pretend::new(&dir);
+    let paused = r#"{"type":"data","diff":false,"payload":{"bundleIdentifier":"com.soda.music","processIdentifier":321,"title":"Sunny","artist":"Jay","playing":false,"playbackRate":0,"durationMicros":200000000,"elapsedTimeMicros":10000000,"artworkData":"AQID"}}"#;
+    tools.write("stream", &format!("{paused}\n"));
+    tools.write("answer", "");
+    *tools.sounding.lock().unwrap() = Some("com.soda.music".into());
+
+    let tools_dyn: Arc<dyn Tools> = Arc::<Pretend>::clone(&tools);
+    let mut pace = quick();
+    pace.check = Duration::from_millis(40);
+    pace.linger = Duration::from_secs(2);
+    let player = Media::with_pace(Arc::new(Pretended(Apple::new(tools_dyn))), pace);
+    let ear = Ear::on(&player);
+    let first = ear.wait(1)[0].clone();
+    assert_eq!(first.sessions[0].app, "com.soda.music");
+    assert_eq!(first.sessions[0].track.title, "Sunny");
+    assert_eq!(first.sessions[0].playback, Playback::Playing);
+    assert!(first.sessions[0].artwork);
+    assert!(first.sessions[0].can.play_pause);
+
+    *tools.sounding.lock().unwrap() = Some("com.other.app".into());
+    let second = ear.wait(2)[1].clone();
+    assert_eq!(second.sessions[0].playback, Playback::Paused);
+    ear.leave();
+    until("the adapter is stopped", || !player.is_working());
+
+    let dir2 = app_system_base::test_dir::TestDir::new("media-playing-skips-check");
+    let tools2 = Pretend::new(&dir2);
+    tools2.write("stream", &format!("{SONG}\n"));
+    let media2 = media(&tools2);
+    let ear2 = Ear::on(&media2);
+    assert_eq!(ear2.wait(1)[0].sessions[0].playback, Playback::Playing);
+    assert_eq!(tools2.sounding_checks.load(Ordering::SeqCst), 0);
+    ear2.leave();
+    until("the second adapter is stopped", || !media2.is_working());
+}
+
+#[test]
+fn automation_denial_reports_os_permission_and_keeps_an_allowed_player() {
+    let dir = app_system_base::test_dir::TestDir::new("media-automation-deny");
+    let tools = Pretend::new(&dir);
+    tools.write("music", "playing\tMade up\tSomeone\tRecord\t200\t3\n");
+    tools.write("spotify.deny", "");
+    tools.write("answer.deny", "");
+    let mut scripts = Scripts::new(Arc::<Pretend>::clone(&tools));
+    let found = scripts.list().expect("music still works");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].app, "com.apple.Music");
+    let denied = scripts.act(found[0].key, Act::PlayPause).unwrap_err();
+    match denied {
+        Trouble::Refused(error) => {
+            assert_eq!(error.code, app_system_base::Code::OsPermission);
+            assert_eq!(error.permission.as_deref(), Some("automation"));
+        }
+        Trouble::Lost(message) => panic!("expected os-permission, got lost: {message}"),
+    }
+
+    tools.write("music.deny", "");
+    assert!(matches!(scripts.list(), Err(Trouble::Lost(_))));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_stream_wrapper_stops_its_child_even_when_it_ignores_term() {
+    use std::{
+        io::{BufRead, BufReader},
+        os::unix::process::CommandExt,
+        process::Stdio,
+    };
+
+    let alive = |pid: &str| {
+        Command::new("/bin/kill")
+            .args(["-0", pid])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    };
+
+    for script in [
+        "echo $$; exec /bin/sleep 30",
+        "trap '' TERM; echo $$; while true; do /bin/sleep 1; done",
+    ] {
+        let mut command = Command::new("/bin/sh");
+        command
+            .args([
+                "-c",
+                END_WITH_US,
+                "fuyu-media-adapter",
+                "/bin/sh",
+                "-c",
+                script,
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .process_group(0);
+        let mut child = command.spawn().expect("spawn wrapper");
+        let stdout = child.stdout.take().expect("stdout");
+        let mut line = String::new();
+        BufReader::new(stdout)
+            .read_line(&mut line)
+            .expect("read pid");
+        let pid = line.trim().to_owned();
+        assert!(!pid.is_empty() && alive(&pid), "child should be alive: {pid}");
+
+        drop(child.stdin.take());
+        child::finish(&mut child, Duration::from_millis(200));
+        assert!(!alive(&pid), "child {pid} survived cleanup for `{script}`");
+    }
 }

@@ -1,6 +1,6 @@
 use std::{
     io::Read,
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
@@ -42,5 +42,22 @@ pub(super) fn run(mut command: Command, limit: Duration) -> Result<String, Strin
         Ok(said)
     } else {
         Err(complained.join().unwrap_or_default())
+    }
+}
+
+pub(super) fn finish(child: &mut Child, limit: Duration) {
+    let deadline = Instant::now() + limit;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return,
+            Ok(None) if Instant::now() < deadline => thread::sleep(LOOK_AGAIN),
+            Ok(None) | Err(_) => {
+                #[cfg(target_os = "macos")]
+                super::super::mac::kill_group(child.id());
+                let _ = child.kill();
+                let _ = child.wait();
+                return;
+            }
+        }
     }
 }

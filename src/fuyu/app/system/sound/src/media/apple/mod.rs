@@ -24,7 +24,7 @@ use script::Scripts;
 const FRAMEWORK: &str = "MediaRemoteAdapter.framework";
 const SCRIPT: &str = "Resources/mediaremote-adapter.pl";
 const END_WITH_US: &str =
-    r#""$@" & child=$!; exec >/dev/null; read -r _; kill "$child" 2>/dev/null"#;
+    r#""$@" & child=$!; exec >/dev/null; read -r _; kill "$child" 2>/dev/null; wait "$child" 2>/dev/null"#;
 const GIVE_UP_AFTER: u32 = 3;
 
 pub(super) trait Tools: Send + Sync {
@@ -32,6 +32,10 @@ pub(super) trait Tools: Send + Sync {
     fn stream(&self) -> Command;
     fn adapter(&self, args: &[String]) -> Command;
     fn script(&self, text: &str) -> Command;
+    fn is_sounding(&self, pid: Option<i32>, app: &str, bundle_id: &str) -> bool {
+        let _ = (pid, app, bundle_id);
+        false
+    }
 }
 
 pub(super) struct Bundled {
@@ -77,6 +81,18 @@ impl Tools for Bundled {
         let mut command = Command::new("/usr/bin/osascript");
         command.arg("-e").arg(text);
         command
+    }
+
+    fn is_sounding(&self, pid: Option<i32>, app: &str, bundle_id: &str) -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            super::outputs::is_app_sounding(pid, app, bundle_id)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (pid, app, bundle_id);
+            false
+        }
     }
 }
 
