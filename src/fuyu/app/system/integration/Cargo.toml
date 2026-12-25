@@ -39,4 +39,4 @@ objc2-core-foundation = { workspace = true, features = [
     "CFString",
     "CFURL",
 ] }
-objc2-foundation = { workspace = true, features = ["NSArray", "NSString", "NSURL"] }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSEnumerator", "NSString", "NSURL"] }

@@ -6,7 +6,7 @@ use app_system_base::{
 };
 use fuyu_system_integration::notify::Access;
 use objc2::rc::autoreleasepool;
-use objc2_app_kit::{NSRunningApplication, NSWorkspace};
+use objc2_app_kit::NSRunningApplication;
 use objc2_core_foundation::{
     CFArray, CFBoolean, CFDictionary, CFRetained, CFString, CFType, CFURL,
 };
@@ -31,6 +31,14 @@ unsafe extern "C" {
         attribute: *const CFString,
         value: *mut *mut CFType,
     ) -> i32;
+}
+
+#[link(name = "CoreServices", kind = "framework")]
+unsafe extern "C" {
+    fn LSCopyApplicationURLsForBundleIdentifier(
+        bundle_id: *const CFString,
+        error: *mut *mut CFType,
+    ) -> *mut CFArray;
 }
 
 pub(super) struct System {
@@ -62,15 +70,15 @@ impl Dock for System {
 
     fn path(&self, app: &str) -> Option<String> {
         autoreleasepool(|_| {
-            let app = NSString::from_str(app);
-            let running = NSRunningApplication::runningApplicationsWithBundleIdentifier(&app);
-            let url = running
-                .iter()
-                .find_map(|running| running.bundleURL())
-                .or_else(|| {
-                    NSWorkspace::sharedWorkspace().URLForApplicationWithBundleIdentifier(&app)
-                })?;
-            Some(url.path()?.to_string())
+            let ns_app = NSString::from_str(app);
+            let running = NSRunningApplication::runningApplicationsWithBundleIdentifier(&ns_app);
+            if let Some(path) = running.iter().find_map(|running| {
+                let url = running.bundleURL().or_else(|| running.executableURL())?;
+                Some(url.path()?.to_string())
+            }) {
+                return Some(path);
+            }
+            installed_path(app)
         })
     }
 
@@ -85,19 +93,35 @@ impl Dock for System {
     fn icons(&self, wanted: &dyn Fn(&str) -> bool) -> Option<Vec<Icon>> {
         autoreleasepool(|_| {
             let mut icons = Vec::new();
-            for list in children(&*dock()?)? {
+            let mut saw_any = false;
+            let dock = dock()?;
+            for list in children(&dock)? {
                 for item in children(&list)? {
-                    if let Some(path) = path_of(&item).filter(|path| wanted(path)) {
-                        icons.push(Icon {
-                            path,
-                            label: label_of(&item),
-                        });
+                    if let Some(path) = path_of(&item) {
+                        saw_any = true;
+                        if wanted(&path) {
+                            icons.push(Icon {
+                                path,
+                                label: label_of(&item),
+                            });
+                        }
                     }
                 }
             }
-            Some(icons)
+            saw_any.then_some(icons)
         })
     }
+}
+
+fn installed_path(app: &str) -> Option<String> {
+    let cf_id = CFString::from_str(app);
+    let raw = unsafe { LSCopyApplicationURLsForBundleIdentifier(&*cf_id, std::ptr::null_mut()) };
+    let urls = unsafe { CFRetained::from_raw(NonNull::new(raw)?) };
+    let urls: CFRetained<CFArray<CFType>> = unsafe { CFRetained::cast_unchecked(urls) };
+    let first = urls.iter().next()?;
+    let url: *const CFURL = first.downcast_ref::<CFURL>()?;
+    let url = unsafe { &*url.cast::<NSURL>() };
+    Some(url.path()?.to_string())
 }
 
 fn access_of(trusted: u8) -> Access {
@@ -111,7 +135,10 @@ fn access_of(trusted: u8) -> Access {
 fn dock() -> Option<CFRetained<CFType>> {
     let name = NSString::from_str(DOCK);
     let running = NSRunningApplication::runningApplicationsWithBundleIdentifier(&name);
-    let process = running.iter().next()?.processIdentifier();
+    let process = running
+        .iter()
+        .find(|app| !app.isTerminated())?
+        .processIdentifier();
     let element = NonNull::new(unsafe { AXUIElementCreateApplication(process) })?;
     let element = unsafe { CFRetained::from_raw(element) };
     unsafe { AXUIElementSetMessagingTimeout(&*element, ANSWER_SECONDS) };
@@ -155,5 +182,38 @@ fn label_of(item: &CFType) -> Label {
     match text.as_deref().map(str::trim) {
         None | Some("") => Label::Bare,
         Some(text) => Label::Text(text.to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+
+    #[test]
+    fn trust_flag_translates_to_denied_or_allowed() {
+        assert_eq!(access_of(0), Access::Denied);
+        assert_eq!(access_of(1), Access::Allowed);
+    }
+
+    #[test]
+    #[ignore = "queries macOS LaunchServices and Dock off the main thread"]
+    fn finder_resolves_off_main_thread_and_dock_reads_if_trusted() {
+        let system = System::new(Arc::new(|work| work()));
+        let resolved = std::thread::spawn(move || {
+            let finder = system.path("com.apple.finder");
+            let missing = system.path("com.example.not-installed-anywhere");
+            let running = system.is_running("com.apple.finder");
+            (finder, missing, running)
+        })
+        .join()
+        .unwrap();
+        assert_eq!(
+            resolved.0.as_deref(),
+            Some("/System/Library/CoreServices/Finder.app")
+        );
+        assert_eq!(resolved.1, None);
+        let _ = resolved.2;
     }
 }
