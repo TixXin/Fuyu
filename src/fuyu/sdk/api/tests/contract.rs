@@ -94,6 +94,7 @@ fn every_kind_of_message_from_the_host_reads_back_as_written() {
         protocol: 1,
         settings: [("k".to_owned(), json!([1]))].into(),
         state: Some(body.clone()),
+        memory: Some(body.clone()),
         locale: "en".into(),
         utc_offset_min: -300,
         data_dir: "C:/d".into(),
@@ -114,6 +115,7 @@ fn every_kind_of_message_from_the_host_reads_back_as_written() {
         Inbound::Closed { surface, why: fuyu_api::Closed::HandedBack },
         Inbound::Settings { values: [("k".to_owned(), json!(null))].into() },
         Inbound::Stop { id: 13 },
+        Inbound::Saved { saved: false },
     ];
     let wire = serde_json::to_vec(&sent).unwrap();
     let read: Vec<Inbound> = read_batch::<Inbound>(&wire).into_iter().map(Result::unwrap).collect();

@@ -17,12 +17,13 @@ pub struct Runtime<P: Plugin> {
     plugin: P,
     core: Core<P::Act>,
     saved: Vec<u8>,
+    kept: Vec<u8>,
     dirty: bool,
 }
 
 impl<P: Plugin> Default for Runtime<P> {
     fn default() -> Self {
-        Self { plugin: P::default(), core: Core::default(), saved: Vec::new(), dirty: false }
+        Self { plugin: P::default(), core: Core::default(), saved: Vec::new(), kept: Vec::new(), dirty: false }
     }
 }
 
@@ -133,10 +134,17 @@ impl<P: Plugin> Runtime<P> {
             Inbound::Stop { id } => {
                 let (plugin, mut cx) = self.cx();
                 plugin.stop(&mut cx);
+                self.keep();
                 match raw(&self.plugin) {
                     Ok(body) => self.core.link.push(Outbound::Done { id, body }),
                     Err(failure) => self.failed(id, failure),
                 }
+            }
+            Inbound::Saved { saved } => {
+                let (plugin, mut cx) = self.cx();
+                plugin.state_saved(saved, &mut cx);
+                self.changed();
+                self.dirty = true;
             }
         }
     }
@@ -149,6 +157,12 @@ impl<P: Plugin> Runtime<P> {
             match serde_json::from_str(state.get()) {
                 Ok(plugin) => self.plugin = plugin,
                 Err(error) => return self.failed(start.id, Failure::new(Failure::BAD_PARAMS, format!("saved state: {error}"))),
+            }
+        }
+        if let Some(memory) = start.memory {
+            self.kept = bytes_of(memory);
+            if let Ok(kept) = serde_json::from_slice(&self.kept) {
+                self.plugin.bring_back(kept);
             }
         }
         let env = &mut self.core.env;
@@ -257,6 +271,15 @@ impl<P: Plugin> Runtime<P> {
         self.core.link.push(Outbound::Failed { id, failure });
     }
 
+    fn keep(&mut self) {
+        let now = self.plugin.in_memory().and_then(|kept| serde_json::to_vec(&kept).ok()).unwrap_or_default();
+        if now != self.kept {
+            let body = if now.is_empty() { b"null".to_vec() } else { now.clone() };
+            self.core.link.push(Outbound::Memory { body: text_of(body) });
+            self.kept = now;
+        }
+    }
+
     fn flush(&mut self) -> Vec<Outbound> {
         if std::mem::take(&mut self.dirty) {
             let now = serde_json::to_vec(&self.plugin).unwrap_or_default();
@@ -264,6 +287,7 @@ impl<P: Plugin> Runtime<P> {
                 self.core.link.push(Outbound::State { body: text_of(now.clone()) });
                 self.saved = now;
             }
+            self.keep();
         }
         self.core.link.lock().take()
     }

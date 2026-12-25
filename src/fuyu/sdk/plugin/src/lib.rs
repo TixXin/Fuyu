@@ -73,6 +73,20 @@ pub trait Plugin: Default + Serialize + DeserializeOwned + 'static {
     /// 用户按了清单里的一条命令。带了选中的文字时用 [`Cx::value`] 取。
     fn command(&mut self, _command: &str, _cx: &mut Cx<Self::Act>) {}
 
+    /// 只留在内存里、不许写进磁盘的那一份，例如用户选中的原文。每次动作之后自动交给主程序拿着，
+    /// 插件闲置停掉、出错重开后用 [`Plugin::bring_back`] 还回来；浮屿退出、插件停用、移除或换了来源就没了。
+    /// 和状态一样最多 1 MB。没有要留的就回 `None`。
+    fn in_memory(&self) -> Option<serde_json::Value> {
+        None
+    }
+
+    /// 还回来 [`Plugin::in_memory`] 上次交出去的那一份，在 `start` 之前调。
+    /// 可能是上一个版本交的，读不懂就当没有。
+    fn bring_back(&mut self, _kept: serde_json::Value) {}
+
+    /// 状态没存进磁盘时叫一次，`saved` 是假；后来存进去了再叫一次，`saved` 是真。
+    fn state_saved(&mut self, _saved: bool, _cx: &mut Cx<Self::Act>) {}
+
     /// 要停了。
     fn stop(&mut self, _cx: &mut Cx<Self::Act>) {}
 }

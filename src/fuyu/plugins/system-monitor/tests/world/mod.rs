@@ -580,6 +580,7 @@ pub fn render_at_frame(
         protocol: PROTOCOL,
         settings,
         state: Some(state),
+        memory: None,
         locale: locale.to_owned(),
         utc_offset_min: 480,
         data_dir: String::new(),

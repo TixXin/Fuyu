@@ -129,6 +129,7 @@ impl World {
         world.send(Inbound::Start(Box::new(Start {
             id: 1,
             protocol: PROTOCOL,
+            memory: None,
             locale: "zh-CN".to_owned(),
             settings: set.settings,
             state: set.state.map(|state| raw(&state).unwrap()),

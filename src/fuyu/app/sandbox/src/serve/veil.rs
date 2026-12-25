@@ -140,7 +140,8 @@ mod tests {
     fn a_batch_keeps_who_and_what_and_loses_every_content() {
         let real = json!([
             { "start": { "id": 1, "locale": "zh-CN", "data_dir": SECRET,
-                "settings": { "token": SECRET, "size": 420 }, "state": { SECRET: [SECRET, 1.25, true] } } },
+                "settings": { "token": SECRET, "size": 420 }, "state": { SECRET: [SECRET, 1.25, true] }, "memory": SECRET } },
+            { "memory": { "body": { "text": SECRET } } },
             { "done": { "id": 4207, "body": { "status": 200, "body": SECRET, "none": null } } },
             { "failed": { "id": 9, "failure": { "code": "denied", "message": SECRET } } },
             { "call": { "id": 3, "service": "@a/b:todos/v1", "method": "add", "caller": ["@a/c"], "body": SECRET } },
@@ -156,7 +157,8 @@ mod tests {
             serde_json::from_slice::<Value>(&kept).unwrap(),
             json!([
                 { "start": { "id": 1, "locale": "zh-CN", "data_dir": gone,
-                    "settings": { "token": gone, "size": 111 }, "state": { gone.clone(): [gone, 0.5, true] } } },
+                    "settings": { "token": gone, "size": 111 }, "state": { gone.clone(): [gone, 0.5, true] }, "memory": gone } },
+                { "memory": { "body": { "text": gone } } },
                 { "done": { "id": 4207, "body": { "status": 111, "body": gone, "none": null } } },
                 { "failed": { "id": 9, "failure": { "code": "denied", "message": gone } } },
                 { "call": { "id": 3, "service": "@a/b:todos/v1", "method": "add", "caller": ["@a/c"], "body": gone } },

@@ -1,9 +1,9 @@
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, Weak,
+        Arc, Mutex, OnceLock, Weak,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
@@ -33,13 +33,14 @@ use crate::{
     paper::{Loaded, Paper},
     roster::{Holder, Roster},
     runner::Runner,
-    store::Store,
+    store::{Store, Turns},
     system::{Sourced, Systems},
     trail::Trail,
     unit::{Incoming, Msg},
 };
 
 pub(crate) const SYSTEM: &str = "";
+pub(crate) const STATE: &str = "state.json";
 
 #[derive(Default)]
 pub(crate) struct Book {
@@ -133,6 +134,28 @@ impl Shared {
 
     pub fn kept(&self, plugin: &str, file: &str) -> PathBuf {
         self.home.join("kept").join(plugin).join(file)
+    }
+
+    pub fn hears_of_writes() -> (Arc<OnceLock<Weak<Self>>>, Turns) {
+        let later: Arc<OnceLock<Weak<Self>>> = Arc::default();
+        let hears = Arc::clone(&later);
+        let turns = move |path: &Path, saved| {
+            if let Some(shared) = hears.get().and_then(Weak::upgrade) {
+                shared.state_saved(path, saved);
+            }
+        };
+        (later, Arc::new(turns))
+    }
+
+    fn state_saved(&self, path: &Path, saved: bool) {
+        let book = lock(&self.book);
+        let unit = book
+            .units
+            .iter()
+            .find(|(id, _)| self.kept(id, STATE) == path);
+        if let Some((_, unit)) = unit {
+            let _ = unit.tx.send(Msg::Saved(saved));
+        }
     }
 
     pub fn data(&self, plugin: &str) -> PathBuf {

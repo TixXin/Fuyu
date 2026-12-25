@@ -4,6 +4,7 @@ mod audit;
 mod data;
 mod escape;
 mod find;
+mod kept;
 mod widgets;
 
 pub use audit::LOCALES;
@@ -86,6 +87,7 @@ pub struct Fake<P: Plugin> {
     clicks: BTreeMap<u64, Click>,
     pressed: Option<Press>,
     state: Option<Value>,
+    memory: Option<Value>,
     settings: BTreeMap<String, Value>,
     services: BTreeMap<&'static str, Arc<dyn Wire>>,
     inbox: VecDeque<Inbound>,
@@ -127,6 +129,7 @@ impl<P: Plugin> Fake<P> {
             clicks: BTreeMap::new(),
             pressed: None,
             state: None,
+            memory: None,
             settings: BTreeMap::new(),
             services: BTreeMap::new(),
             inbox: VecDeque::new(),
@@ -207,12 +210,14 @@ impl<P: Plugin> Fake<P> {
     pub fn start(mut self) -> Self {
         let id = self.id();
         let state = self.state.as_ref().map(|state| raw(state).expect("state"));
+        let memory = self.memory.as_ref().map(|memory| raw(memory).expect("memory"));
         self.runtime.set_clock(self.now);
         self.send(Inbound::Start(Box::new(Start {
             id,
             protocol: PROTOCOL,
             settings: self.settings.clone(),
             state,
+            memory,
             locale: self.locale.clone(),
             utc_offset_min: self.utc_offset_min,
             data_dir: String::new(),
@@ -275,6 +280,7 @@ impl<P: Plugin> Fake<P> {
             Outbound::Changed { surface, .. } => self.changed.push(surface),
             Outbound::Edit { surface, key, edit } => self.edits.push((surface, key, edit)),
             Outbound::State { body } => self.state = Some(value(&body)),
+            Outbound::Memory { body } => self.memory = Some(value(&body)).filter(|kept| !kept.is_null()),
             Outbound::Afresh { wanted } => self.afresh = wanted,
             Outbound::Part { .. } | Outbound::Publish { .. } => {}
         }

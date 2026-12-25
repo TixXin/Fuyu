@@ -142,6 +142,7 @@ impl Kernel {
         let (ledger, ledger_loaded) = Ledger::load(options.home.join("undo.json"));
         let tells = Arc::clone(&options.tells);
         let complains = Arc::clone(&tells);
+        let (later, turns) = Shared::hears_of_writes();
         let store = Arc::new(Store::new(
             options.limits.save_after,
             Arc::new(move |path, error| {
@@ -150,6 +151,7 @@ impl Kernel {
                     detail: format!("{} could not be written: {error}", path.display()),
                 })
             }),
+            turns,
         ));
         let trail = Trail::new(options.home.join("trail"), Arc::clone(&store));
         let shared = Arc::new_cyclic(|me| Shared {
@@ -180,6 +182,7 @@ impl Kernel {
             tickets: AtomicU64::new(1),
             me: me.clone(),
         });
+        let _ = later.set(Arc::downgrade(&shared));
         let troubles = [
             loaded.trouble("the list of plugins"),
             keys_loaded.trouble("the list of shortcuts"),

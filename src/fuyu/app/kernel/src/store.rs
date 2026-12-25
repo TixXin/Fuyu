@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     io,
     path::{Path, PathBuf},
     sync::{
@@ -20,6 +20,7 @@ const LOG_LIMIT: u64 = 128 << 10;
 const AT_ONCE: usize = 8;
 
 type Complains = Arc<dyn Fn(&Path, &io::Error) + Send + Sync>;
+pub(crate) type Turns = Arc<dyn Fn(&Path, bool) + Send + Sync>;
 type Late = Arc<dyn Fn() -> Option<Vec<u8>> + Send + Sync>;
 
 struct Inner {
@@ -28,7 +29,9 @@ struct Inner {
     lines: Mutex<HashMap<PathBuf, String>>,
     bell: Notify,
     writing: tokio::sync::Mutex<()>,
+    failing: Mutex<HashSet<PathBuf>>,
     complains: Complains,
+    turns: Turns,
 }
 
 pub(crate) struct Store {
@@ -43,14 +46,16 @@ impl Drop for Store {
 }
 
 impl Store {
-    pub fn new(after: Duration, complains: Complains) -> Self {
+    pub fn new(after: Duration, complains: Complains, turns: Turns) -> Self {
         let inner = Arc::new(Inner {
             pending: Mutex::default(),
             late: Mutex::default(),
             lines: Mutex::default(),
             bell: Notify::new(),
             writing: tokio::sync::Mutex::new(()),
+            failing: Mutex::default(),
             complains,
+            turns,
         });
         let writes = Arc::clone(&inner);
         let writer = tokio::spawn(async move {
@@ -104,6 +109,12 @@ impl Store {
         lock(&self.inner.pending).retain(|path, _| !path.starts_with(folder));
         lock(&self.inner.late).retain(|path, _| !path.starts_with(folder));
         lock(&self.inner.lines).retain(|path, _| !path.starts_with(folder));
+        let failing: Vec<PathBuf> = lock(&self.inner.failing)
+            .extract_if(|path| path.starts_with(folder))
+            .collect();
+        for path in failing {
+            (self.inner.turns)(&path, true);
+        }
     }
 }
 
@@ -168,7 +179,13 @@ fn write_one(inner: &Inner, path: &Path, bytes: &Arc<Vec<u8>>) -> bool {
     let there = files::read(path).is_ok_and(|now| now.as_ref() == Some(&**bytes));
     if !there && let Err(error) = files::write(path, bytes) {
         (inner.complains)(path, &error);
+        if lock(&inner.failing).insert(path.to_owned()) {
+            (inner.turns)(path, false);
+        }
         return false;
+    }
+    if lock(&inner.failing).remove(path) {
+        (inner.turns)(path, true);
     }
     let mut pending = lock(&inner.pending);
     if pending.get(path).is_some_and(|now| Arc::ptr_eq(now, bytes)) {
@@ -189,6 +206,7 @@ mod tests {
         let store = Store::new(
             Duration::from_millis(20),
             Arc::new(move |_, _| *lock(&count) += 1),
+            Arc::new(|_, _| {}),
         );
         let path = home.path().join("a/state.json");
         store.put(path.clone(), b"1".to_vec());
@@ -219,9 +237,42 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_file_that_fails_is_told_once_and_again_when_it_is_written() {
+        let home = tempfile::tempdir().unwrap();
+        let told: Arc<Mutex<Vec<bool>>> = Arc::default();
+        let tells = Arc::clone(&told);
+        let store = Store::new(
+            Duration::from_secs(60),
+            Arc::new(|_, _| {}),
+            Arc::new(move |_, saved| lock(&tells).push(saved)),
+        );
+        let path = home.path().join("a/state.json");
+        std::fs::create_dir_all(&path).unwrap();
+        store.put(path.clone(), b"1".to_vec());
+        store.flush().await;
+        store.flush().await;
+        assert_eq!(*lock(&told), [false]);
+        std::fs::remove_dir(&path).unwrap();
+        store.flush().await;
+        store.put(path.clone(), b"2".to_vec());
+        store.flush().await;
+        assert_eq!(*lock(&told), [false, true]);
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        store.put(path, b"3".to_vec());
+        store.flush().await;
+        store.forget(home.path()).await;
+        assert_eq!(*lock(&told), [false, true, false, true]);
+    }
+
+    #[tokio::test]
     async fn many_files_are_all_written_and_what_did_not_change_is_left_alone() {
         let home = tempfile::tempdir().unwrap();
-        let store = Store::new(Duration::from_secs(60), Arc::new(|_, _| {}));
+        let store = Store::new(
+            Duration::from_secs(60),
+            Arc::new(|_, _| {}),
+            Arc::new(|_, _| {}),
+        );
         let path = |at: usize| home.path().join(format!("{at}/state.json"));
         let put = |changed: usize| {
             for at in 0..40 {

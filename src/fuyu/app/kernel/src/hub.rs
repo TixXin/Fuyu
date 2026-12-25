@@ -104,6 +104,7 @@ impl Topic {
 struct Left {
     states: usize,
     bytes: usize,
+    memory: usize,
     refused: bool,
 }
 
@@ -142,7 +143,7 @@ impl Tables {
             return None;
         }
         let now = self.left.get(publish.provider);
-        let (states, bytes) = now.map_or((0, 0), |now| (now.states, now.bytes));
+        let (states, bytes) = now.map_or((0, 0), |now| (now.states, now.bytes + now.memory));
         let topic = self.topics.get(key);
         let old = topic.and_then(|topic| topic.last.get(publish.provider));
         let after = bytes - old.map_or(0, |old| old.body.get().len()) + size;
@@ -511,6 +512,20 @@ impl Hub {
                 topic.subs.remove(plugin);
             }
         });
+    }
+
+    pub fn room_for_memory(&self, plugin: &Arc<str>, size: usize) -> bool {
+        let tables = lock(&self.tables);
+        let (bytes, memory) = tables
+            .left
+            .get(plugin)
+            .map_or((0, 0), |now| (now.bytes, now.memory));
+        size <= memory || bytes + size <= self.limits.state_bytes
+    }
+
+    pub fn holds_memory(&self, plugin: &Arc<str>, size: usize) {
+        let mut tables = lock(&self.tables);
+        tables.left.entry(Arc::clone(plugin)).or_default().memory = size;
     }
 
     pub fn leave(&self, plugin: &str) {

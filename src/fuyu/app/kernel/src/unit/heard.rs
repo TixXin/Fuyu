@@ -5,7 +5,11 @@ use serde_json::value::RawValue;
 use tokio::time::{Duration, Instant};
 
 use super::{Afresh, Msg, Phase, Unit, Waiting, is_fresh};
-use crate::{hub::Publish, news::News, shared::Shared};
+use crate::{
+    hub::Publish,
+    news::News,
+    shared::{STATE, Shared},
+};
 
 const STATE_LIMIT: usize = 1 << 20;
 const UNSAID: Duration = Duration::from_secs(30);
@@ -122,6 +126,7 @@ impl Unit {
                 });
             }
             Outbound::State { body } => self.keep_state(body),
+            Outbound::Memory { body } => self.keep_memory(body),
             Outbound::Afresh { wanted } => {
                 self.afresh = match (self.afresh, wanted) {
                     (Afresh::Done, _) => Afresh::Done,
@@ -138,11 +143,43 @@ impl Unit {
             let detail = format!(
                 "its state is {size} bytes and was not saved, the limit is {STATE_LIMIT}; the one before is kept"
             );
-            return self.shared.trouble(Some(&self.id), detail);
+            self.shared.trouble(Some(&self.id), detail);
+            self.unsaved.too_large = true;
+            return self.tell_saved();
         }
-        let path = self.shared.kept(&self.id, "state.json");
+        let path = self.shared.kept(&self.id, STATE);
         self.shared.store.put(path, state.get().as_bytes().to_vec());
         self.state = Some(state);
+        self.unsaved.too_large = false;
+        self.tell_saved();
+    }
+
+    fn keep_memory(&mut self, memory: Box<RawValue>) {
+        let is_empty = memory.get() == "null";
+        let size = if is_empty { 0 } else { memory.get().len() };
+        if size > STATE_LIMIT || !self.shared.hub.room_for_memory(&self.id, size) {
+            let detail = format!(
+                "what it keeps in memory is {size} bytes and was not taken: the limit is {STATE_LIMIT}, and {} together with its published states; the one before is kept",
+                self.shared.limits.state_bytes
+            );
+            return self.shared.trouble(Some(&self.id), detail);
+        }
+        self.remember((!is_empty).then_some(memory));
+    }
+
+    pub(super) fn remember(&mut self, memory: Option<Box<RawValue>>) {
+        let size = memory.as_ref().map_or(0, |memory| memory.get().len());
+        self.shared.hub.holds_memory(&self.id, size);
+        self.memory = memory;
+    }
+
+    pub(super) fn tell_saved(&mut self) {
+        let saved = !(self.unsaved.too_large || self.unsaved.on_disk);
+        if self.unsaved.told == saved && matches!(self.phase, Phase::Running) && self.held.is_none()
+        {
+            self.unsaved.told = !saved;
+            self.say(&Inbound::Saved { saved });
+        }
     }
 
     fn answered(&mut self, id: u64, result: Result<Box<RawValue>, Failure>) {

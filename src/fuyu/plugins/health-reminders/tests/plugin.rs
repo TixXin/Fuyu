@@ -360,6 +360,7 @@ fn collapsed_bar_widget_narrow_layout_and_error_states_render_cleanly() {
         protocol: fuyu_plugin::api::PROTOCOL,
         settings: BTreeMap::new(),
         state: None,
+        memory: None,
         locale: "zh-CN".into(),
         utc_offset_min: 480,
         data_dir: String::new(),

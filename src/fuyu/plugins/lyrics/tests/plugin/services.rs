@@ -67,6 +67,7 @@ impl World {
         world.send(Inbound::Start(Box::new(Start {
             id: 1,
             protocol: PROTOCOL,
+            memory: None,
             locale: "zh-CN".into(),
             settings: serde_json::from_value(settings).unwrap(),
             state: state.map(|state| raw(state).unwrap()),

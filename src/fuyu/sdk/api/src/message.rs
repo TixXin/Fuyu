@@ -21,6 +21,9 @@ pub struct Start {
     /// 上次交出来的状态。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<Box<RawValue>>,
+    /// 上次交出来的、只留在内存里的那一份。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<Box<RawValue>>,
     /// 例如 `zh-CN`。
     pub locale: String,
     /// 本地时间比 UTC 快多少分钟。沙箱里的标准库拿不到时区。
@@ -93,6 +96,8 @@ pub enum Inbound {
     Settings { values: BTreeMap<String, Value> },
     /// 要停了：用 `Done` 回要保存的状态。
     Stop { id: u64 },
+    /// 状态没存进盘时说一次，后来存进去了再说一次。
+    Saved { saved: bool },
 }
 
 /// 插件改输入框里的字。
@@ -128,6 +133,8 @@ pub enum Outbound {
     Edit { surface: Surface, key: String, edit: Edit },
     /// 要保存的状态，重启和崩溃后在 `Start` 里交回。
     State { body: Box<RawValue> },
+    /// 只留在内存里的那一份，不写盘，在下一次的 `Start` 里交回。`null` 是不用留了。
+    Memory { body: Box<RawValue> },
     /// 请主程序等没有画面开着、手上也没事时，把本插件停一次马上再开，好还掉撑大的内存。`wanted` 是假就是收回。主程序每次打开只照做一次。
     Afresh { wanted: bool },
 }

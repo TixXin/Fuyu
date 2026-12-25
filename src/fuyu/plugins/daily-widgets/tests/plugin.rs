@@ -61,6 +61,7 @@ fn render_at_frame(plugin: &DailyWidgets, locale: &str, id: &str, width: u32, he
         protocol: fuyu_plugin::api::PROTOCOL,
         settings: Default::default(),
         state: Some(state),
+        memory: None,
         locale: locale.to_owned(),
         utc_offset_min: 480,
         data_dir: String::new(),

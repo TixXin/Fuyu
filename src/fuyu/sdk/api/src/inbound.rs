@@ -34,6 +34,7 @@ fn start(mut fields: Fields) -> Option<Start> {
         protocol: fields.need("protocol")?,
         settings: fields.need("settings")?,
         state: fields.take("state").filter(|state| state.get() != "null"),
+        memory: fields.take("memory").filter(|memory| memory.get() != "null"),
         locale: fields.need("locale")?,
         utc_offset_min: fields.need("utc_offset_min")?,
         data_dir: fields.need("data_dir")?,
@@ -74,6 +75,7 @@ fn read(kind: &str, body: &RawValue) -> Option<Inbound> {
         "settings" => Inbound::Settings { values: f.need("values")? },
         "command" => Inbound::Command { id: f.need("id")?, command: f.need("command")?, input: f.or_default("input")? },
         "stop" => Inbound::Stop { id: f.need("id")? },
+        "saved" => Inbound::Saved { saved: f.need("saved")? },
         _ => return None,
     })
 }

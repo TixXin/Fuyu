@@ -106,6 +106,7 @@ impl World {
         world.send(Inbound::Start(Box::new(Start {
             id: 1,
             protocol: PROTOCOL,
+            memory: None,
             locale: "zh-CN".to_owned(),
             settings: BTreeMap::new(),
             state: state.as_ref().map(|state| raw(state).unwrap()),

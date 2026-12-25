@@ -2,7 +2,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::roster::Entry;
+use crate::{lock, roster::Entry, shared::Shared};
 
 const OURS: &str = "@fuyu/";
 
@@ -30,6 +30,16 @@ impl Source {
 
     fn vouches_for(&self, other: &Self) -> bool {
         *self != Self::File && self == other
+    }
+}
+
+impl Shared {
+    pub fn is_elsewhere(&self, id: &str, source: Option<&Source>) -> bool {
+        let book = lock(&self.book);
+        let now = book.roster.plugins.get(id).map(Entry::source);
+        !source
+            .zip(now)
+            .is_some_and(|(new, now)| new.vouches_for(&now))
     }
 }
 

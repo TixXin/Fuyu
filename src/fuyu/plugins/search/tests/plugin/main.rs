@@ -586,6 +586,7 @@ fn begin() -> Start {
         protocol: PROTOCOL,
         settings: BTreeMap::new(),
         state: None,
+        memory: None,
         locale: "zh-CN".into(),
         utc_offset_min: 0,
         data_dir: String::new(),

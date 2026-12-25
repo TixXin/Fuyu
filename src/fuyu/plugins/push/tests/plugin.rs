@@ -116,6 +116,7 @@ fn render_with_frame(plugin_locale: &str, enabled: bool, frame: Frame, surface: 
         protocol: fuyu_plugin::api::PROTOCOL,
         settings,
         state: None,
+        memory: None,
         locale: plugin_locale.to_owned(),
         utc_offset_min: 480,
         data_dir: String::new(),

@@ -145,6 +145,7 @@ pub(crate) enum Msg {
     Try {
         package: Arc<Package>,
         state: State,
+        forgets: bool,
         done: Told<Result<(), String>>,
     },
     Accept {
@@ -155,6 +156,7 @@ pub(crate) enum Msg {
         state: State,
         done: Told<()>,
     },
+    Saved(bool),
     Quit,
 }
 
@@ -219,6 +221,9 @@ pub(crate) struct Unit {
     visible: BTreeSet<Surface>,
     settings: BTreeMap<String, Value>,
     state: State,
+    memory: State,
+    memory_before: Option<State>,
+    unsaved: Unsaved,
     faults: VecDeque<Instant>,
     tape: Option<PathBuf>,
     failed_launches: usize,
@@ -236,6 +241,13 @@ pub(crate) struct Unit {
     afresh: Afresh,
     language: String,
     reword: Option<Instant>,
+}
+
+#[derive(Default)]
+struct Unsaved {
+    too_large: bool,
+    on_disk: bool,
+    told: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -330,6 +342,9 @@ impl Unit {
             visible: BTreeSet::new(),
             settings: BTreeMap::new(),
             state: None,
+            memory: None,
+            memory_before: None,
+            unsaved: Unsaved::default(),
             faults: VecDeque::new(),
             tape: None,
             failed_launches: 0,
@@ -453,14 +468,19 @@ impl Unit {
             Msg::Try {
                 package,
                 state,
+                forgets,
                 done,
-            } => self.try_out(package, state, done),
+            } => self.try_out(package, state, forgets, done),
             Msg::Accept { done } => self.accept(done),
             Msg::Back {
                 package,
                 state,
                 done,
             } => self.go_back(package, state, done),
+            Msg::Saved(saved) => {
+                self.unsaved.on_disk = !saved;
+                self.tell_saved();
+            }
             Msg::Quit => {}
         }
     }

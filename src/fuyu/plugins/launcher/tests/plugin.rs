@@ -388,6 +388,7 @@ fn drawn(count: usize, width: u32, height: u32) -> Vec<Button> {
         protocol: PROTOCOL,
         settings: BTreeMap::new(),
         state: Some(raw(&json!({ "imported": true, "quick": quick })).expect("json")),
+        memory: None,
         locale: "zh-CN".into(),
         utc_offset_min: 0,
         data_dir: String::new(),

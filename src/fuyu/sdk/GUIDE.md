@@ -123,7 +123,21 @@ impl Plugin for Counter {
 
 - 结构体上写 `#[serde(default)]`。以后加字段才读得回旧状态；读不回时插件启动失败。改一个字段的类型同样读不回，要改就换个字段名。
 - 能重新取到的东西（缓存、订阅号、正在加载的标记）标 `#[serde(skip)]`。注意插件闲 10 分钟会被收起来，下次起来这些字段是空的。
+- 不能写进磁盘、收起来以后又想留着的东西（用户选中的原文、没发出去的问题），字段照样标 `#[serde(skip)]`，再实现 `in_memory` 交给主程序拿着，`bring_back` 在 `start` 之前还回来：
+
+  ```rust
+  fn in_memory(&self) -> Option<serde_json::Value> {
+      (!self.words.is_empty()).then(|| json!(self.words))
+  }
+
+  fn bring_back(&mut self, kept: serde_json::Value) {
+      self.words = kept.as_str().unwrap_or_default().to_owned();
+  }
+  ```
+
+  它只在主程序的内存里，不进状态文件、日志、流水和录像。插件闲置停掉、出错重开、更新后都还在；浮屿退出、插件停用、移除或换了来源就没了。最多 1 MB，和发布的状态一起算在 16 MB 里，超了留着上一份。还在一段段到的东西等到齐了再交，每次变了都会整份重发。测试用 `Fake::memory` 和 `Fake::in_memory`。
 - 状态最多 1 MB，超了主程序不存。大数据放数据文件或 `db/v1`。
+- 状态没存进磁盘（盘满、文件被占用、太大）时，主程序叫一次 `state_saved(false)`，存进去了再叫一次 `state_saved(true)`；写盘失败它自己会重试。存着用户亲手写的东西的插件要在页面上说「没存上」。这个标记标 `#[serde(skip)]`。测试用 `Fake::state_saved`。
 
 ### 一条消息装多少
 

@@ -45,6 +45,7 @@ impl Desk {
         desk.send(Inbound::Start(Box::new(Start {
             id: 1,
             protocol: PROTOCOL,
+            memory: None,
             locale: "zh-CN".to_owned(),
             settings: BTreeMap::from([("musicEnabled".to_owned(), json!(true))]),
             state: None,

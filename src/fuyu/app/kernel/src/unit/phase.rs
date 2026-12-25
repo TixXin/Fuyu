@@ -14,6 +14,7 @@ use crate::{
     paper,
     roster::Why,
     runner::{Ending, Launch, Refusal, Running},
+    shared::STATE,
     tapes,
 };
 
@@ -58,7 +59,7 @@ impl Unit {
 
     fn stored_state(&self) -> Option<Box<RawValue>> {
         let store = &self.shared.store;
-        let path = self.shared.kept(&self.id, "state.json");
+        let path = self.shared.kept(&self.id, STATE);
         let last = paper::last(&path);
         let (broken, error) = match store.read(&path) {
             Ok(None) => return None,
@@ -102,6 +103,8 @@ impl Unit {
             return;
         };
         self.run += 1;
+        self.unsaved.told = false;
+        self.unsaved.too_large = false;
         self.phase = Phase::Launching;
         if self.trial.is_none() {
             self.show(Status::Starting);
@@ -179,6 +182,7 @@ impl Unit {
                     system: std::env::consts::OS.into(),
                     settings: self.settings.clone(),
                     state: self.state.clone(),
+                    memory: self.memory.clone(),
                     locale: self.language.clone(),
                     utc_offset_min: (self.shared.utc_offset_min)(),
                     data_dir: self
@@ -310,6 +314,7 @@ impl Unit {
             self.clear_board(self.run, &|_| false);
         }
         self.show(Status::Running);
+        self.tell_saved();
     }
 
     fn clear_board(&self, run: u64, keep: &dyn Fn(&Surface) -> bool) {
@@ -491,6 +496,8 @@ impl Unit {
     fn off(&mut self, why: Option<Why>) {
         self.phase = Phase::Off;
         self.shared.hub.leave(&self.id);
+        self.memory = None;
+        self.memory_before = None;
         self.visible.clear();
         for queued in std::mem::take(&mut self.queue) {
             queued.refuse(&not_ready(&self.id, "is off"));
@@ -610,6 +617,7 @@ impl Unit {
         &mut self,
         package: Arc<Package>,
         state: Option<Box<RawValue>>,
+        forgets: bool,
         done: Told<Result<(), String>>,
     ) {
         if !matches!(self.phase, Phase::Resting) {
@@ -620,6 +628,10 @@ impl Unit {
         let runs = package.code.is_some();
         self.package = Some(package);
         self.state = state;
+        self.memory_before = Some(self.memory.clone());
+        if forgets {
+            self.remember(None);
+        }
         if !runs {
             self.held = Some(Vec::new());
             let _ = done.send(Ok(()));
@@ -635,6 +647,7 @@ impl Unit {
             let _ = done.send(false);
             return;
         };
+        self.memory_before = None;
         self.faults.clear();
         if self.copy.is_none() {
             self.phase = Phase::Idle;
@@ -660,6 +673,7 @@ impl Unit {
                     list: None,
                 });
             }
+            self.tell_saved();
         }
         let _ = done.send(true);
     }
@@ -675,6 +689,9 @@ impl Unit {
         self.settings = package.settings(&self.stored_settings());
         self.package = Some(package);
         self.state = state;
+        if let Some(memory) = self.memory_before.take() {
+            self.remember(memory);
+        }
         self.phase = Phase::Idle;
         self.launch();
         let _ = done.send(());

@@ -175,6 +175,77 @@ fn state_that_cannot_be_read_stops_the_start_instead_of_being_overwritten() {
     Fake::<Water>::new().state(json!({"cups": "many"})).start();
 }
 
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Secretive {
+    cups: u32,
+    #[serde(skip)]
+    words: String,
+    #[serde(skip)]
+    told: Vec<bool>,
+}
+
+#[derive(Serialize, Deserialize)]
+enum Say {
+    Words(String),
+}
+
+impl Plugin for Secretive {
+    type Act = Say;
+
+    fn view(&self, _surface: &Surface, _env: &Env) -> Node {
+        text(self.words.as_str()).into()
+    }
+
+    fn act(&mut self, Say::Words(words): Say, _cx: &mut Cx<Say>) {
+        self.words = words;
+    }
+
+    fn in_memory(&self) -> Option<serde_json::Value> {
+        (!self.words.is_empty()).then(|| json!(self.words))
+    }
+
+    fn bring_back(&mut self, kept: serde_json::Value) {
+        self.words = kept.as_str().unwrap_or_default().to_owned();
+    }
+
+    fn state_saved(&mut self, saved: bool, _cx: &mut Cx<Say>) {
+        self.told.push(saved);
+    }
+
+    fn stop(&mut self, _cx: &mut Cx<Say>) {
+        self.words.push('.');
+    }
+}
+
+fn say(fake: &mut Fake<Secretive>, words: &str) {
+    let act = fuyu_plugin::api::UserAct { action: fuyu_plugin::view::Action::of(&Say::Words(words.to_owned())), ..Default::default() };
+    fake.act(&page(), act);
+}
+
+#[test]
+fn what_stays_in_memory_is_handed_over_apart_from_the_state_and_comes_back() {
+    let mut fake = Fake::<Secretive>::new().start();
+    assert_eq!(fake.in_memory(), None);
+    say(&mut fake, "private");
+    assert_eq!(fake.in_memory(), Some(&json!("private")));
+    let state = fake.stop();
+    assert!(!state.to_string().contains("private"));
+    let kept = fake.in_memory().cloned().unwrap();
+    assert_eq!(kept, json!("private."));
+
+    let mut fake = Fake::<Secretive>::new().state(state).memory(kept).start();
+    assert_eq!(fake.plugin().words, "private.");
+    say(&mut fake, "");
+    assert_eq!(fake.in_memory(), None);
+    fake.state_saved(false);
+    fake.state_saved(true);
+    assert_eq!(fake.plugin().told, [false, true]);
+
+    let fake = Fake::<Secretive>::new().memory(json!({ "of": "another version" })).start();
+    assert_eq!((fake.plugin().words.as_str(), fake.in_memory()), ("", None));
+}
+
 #[test]
 fn a_message_from_a_newer_host_is_answered_unsupported() {
     let mut guest = fuyu_plugin::Runtime::<Water>::default();

@@ -78,6 +78,7 @@ fn render_with_runtime(at_ms: u64, locale: &str, settings: BTreeMap<String, Valu
         protocol: PROTOCOL,
         settings,
         state: None,
+        memory: None,
         locale: locale.to_owned(),
         utc_offset_min: OFFSET_CN,
         data_dir: String::new(),

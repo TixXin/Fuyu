@@ -422,9 +422,11 @@ impl Shared {
                     target.state.clone()
                 };
                 let package = Arc::clone(&target.package);
+                let forgets = self.is_elsewhere(id, target.source.as_ref());
                 self.ask_unit(id, |done| Msg::Try {
                     package,
                     state,
+                    forgets,
                     done,
                 })
                 .await??;

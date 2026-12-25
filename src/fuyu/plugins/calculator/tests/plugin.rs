@@ -232,6 +232,7 @@ fn all_twenty_one_panels_render_in_zh_en_narrow_empty_and_error_states() {
             protocol: PROTOCOL,
             settings: Default::default(),
             state: None,
+            memory: None,
             locale: locale.to_owned(),
             utc_offset_min: 480,
             data_dir: String::new(),
