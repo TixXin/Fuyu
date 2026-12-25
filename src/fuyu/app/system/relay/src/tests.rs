@@ -497,12 +497,45 @@ fn an_approval_the_island_should_not_ask_about_goes_straight_back() {
 }
 
 #[test]
-fn codex_hooks_run_without_git_bash() {
+fn hooks_run_without_git_bash_in_every_agent_that_may_use_another_shell() {
     let home = Home::new();
-    let line = program::hook(&home.0, &["approval".to_owned(), "codex".to_owned()]).unwrap();
-    assert_eq!(line.bash, !cfg!(windows));
-    assert_eq!(line.command.contains("powershell.exe"), cfg!(windows), "{}", line.command);
-    assert!(line.command.contains("approval codex"), "{}", line.command);
+    let others = fuyu_relay::HOOK_SHELLS.iter().filter(|(_, shell)| *shell == fuyu_relay::Shell::Any).map(|(agent, _)| *agent);
+    for agent in others.chain(["another"]) {
+        let line = program::hook(&home.0, &["approval".to_owned(), agent.to_owned()]).unwrap();
+        assert_eq!(line.bash, !cfg!(windows), "{agent}");
+        assert_eq!(line.command.contains("powershell.exe"), cfg!(windows), "{}", line.command);
+        assert!(line.command.contains(&format!("approval {agent}")), "{}", line.command);
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn claude_code_gets_the_hook_it_always_had() {
+    let home = Home::new();
+    let line = program::hook(&home.0, &["approval".to_owned(), "claudeCode".to_owned()]).unwrap();
+    let program = program::shown(&program::path(&home.0));
+    let words = ["relay", "approval", "claudeCode"];
+    let bash = fuyu_relay::git_bash().is_some();
+    let system = fuyu_relay::system_directory().unwrap();
+    let expected = if bash { fuyu_relay::bash_hook(&program, &words) } else { fuyu_relay::plain_hook(&system, &program, &words) };
+    assert_eq!((line.command, line.bash), (expected, bash));
+}
+
+#[cfg(windows)]
+#[test]
+fn qwen_code_gets_a_hook_without_quotes_when_the_path_allows_it() {
+    let home = Home::new();
+    let args = ["approval".to_owned(), "qwen".to_owned()];
+    let line = program::hook(&home.0, &args).unwrap();
+    assert_eq!(line.command, format!("{} relay approval qwen", program::shown(&program::path(&home.0))));
+    let spaced = home.0.join("a b");
+    let there = program::path(&spaced);
+    std::fs::create_dir_all(there.parent().unwrap()).unwrap();
+    std::fs::write(&there, b"x").unwrap();
+    let line = program::hook(&spaced, &args).unwrap();
+    assert!(!line.bash && line.command.contains("relay approval qwen"), "{}", line.command);
+    let short = fuyu_relay::short_path(&there).is_some_and(|short| !short.contains(' '));
+    assert_eq!(line.command.contains('"'), !short, "{}", line.command);
 }
 
 #[test]

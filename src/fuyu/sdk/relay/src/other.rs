@@ -80,6 +80,10 @@ pub fn system_directory() -> Option<String> {
     None
 }
 
+pub fn short_path(_path: &std::path::Path) -> Option<String> {
+    None
+}
+
 fn unsupported() -> io::Error {
     io::Error::new(io::ErrorKind::Unsupported, "fuyu relay is only written for Windows so far")
 }

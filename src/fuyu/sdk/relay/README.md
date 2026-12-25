@@ -39,9 +39,35 @@
 
 还没做、接代理插件时补：提问和计划作答、「总是允许」「本会话允许」、别家代理读了 Claude 的钩子配置时认出来并交回。
 
+## 钩子命令怎么写（Windows）
+
+代理用哪种 shell 跑钩子，命令就得能在那里跑。表在 `src/command.rs` 的 `HOOK_SHELLS`，`relay/v1` 的 `hook_line` 按第二个参数（代理 id）查。Mac 上都由 `sh` 跑，用同一种写法。
+
+| 写法 | 样子 | 哪些 shell 能跑 |
+|---|---|---|
+| `Bash` | `[ -f '…' ] && '…' …; exit 0` | 只有 Git Bash。机器上没有 Git Bash 就改用 `Any` |
+| `Any` | `…/powershell.exe … -Command "if (Test-Path …) { … }; exit 0"` | cmd、Windows PowerShell、PowerShell 7、Git Bash。比 `Bash` 慢，因为要先开 PowerShell |
+| `Unquoted` | `C:/…/fuyu.exe relay …`，不带引号；路径有空格或符号就用短名，没有短名退回 `Any` | 同上，还能过会改引号的那一层 |
+
+| 代理 | 它用什么跑钩子 | 写法 | 依据 |
+|---|---|---|---|
+| `claudeCode` | 钩子里能写明 `"shell": "bash"` | `Bash` | Windows 实测过 |
+| `codex` | PowerShell 7，没有就 Windows PowerShell，都没有才 cmd | `Any` | 旧版 798f2a787，查过 0.128.0 到 0.180.0 |
+| `cursor` | PowerShell | `Any` | 旧版 182b02213，3.32.25 的程序文件 |
+| `codebuddy`、`workbuddy` | Git Bash，没有就 PowerShell | `Any` | 旧版 2dc824d7b，2.191.6 实跑过；WorkBuddy 是同一份执行代码 |
+| `qoder` | Git Bash | `Any` | 旧版 2dc824d7b，1.2.4 |
+| `grok` | PowerShell 或 Git Bash，找到哪个用哪个 | `Any` | 旧版 2dc824d7b，1.0.116 实跑过 |
+| `trae`、`traeCn` | PowerShell | `Any` | 官方钩子文档，没实跑 |
+| `qwen` | 跟着启动它的终端走；走 cmd 时会改双引号 | `Unquoted` | 旧版 2dc824d7b、73d90c7b4，0.31.0 实跑过 |
+| `copilot` | 配置里 `powershell` 那一栏由 PowerShell 跑 | `Any` | 官方格式，没实跑 |
+| `kimiCode` | cmd（Node 的 `spawn(…, { shell: true })`） | `Any` | 上游 `runHook.ts` |
+| `droid`、`zcode`、`antigravity` | cmd | `Any` | 旧版一直按 cmd 写；ZCode 没核实过，三家的新写法都没实跑 |
+
+不在表里的代理一律用 `Any`。opencode、MiMo Code、pi、DeepSeek Harness 用自己的插件报信，Hermes 和豆包没有钩子，都不需要命令。
+
 ## 请求里有什么
 
-`Request`：`id`（relay 启动时随机生成）、`channel`、`args`、`wait`、`body`（钩子的标准输入，原样）、`ancestors`（父进程链和启动时间）、`cwd`、`env`（只带点名的几个）。
+`Request`：`id`（relay 启动时随机生成）、`channel`、`args`、`wait`、`body`（钩子的标准输入，原样）、`ancestors`（父进程链和启动时间）、`cwd`、`env`（只带点名的几个：在哪个终端里跑，以及各家的配置目录变量，如 `CODEX_HOME`、`KIMI_CODE_HOME`；名字像密钥、令牌的不带）。
 
 ## 认卡做到了哪一步
 

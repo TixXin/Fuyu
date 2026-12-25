@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::io::{self, Read, Write};
+use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 use std::thread::sleep;
@@ -20,7 +21,7 @@ use windows_sys::Win32::Security::{
     TOKEN_USER, TokenUser,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, OPEN_EXISTING, PIPE_ACCESS_DUPLEX, ReadFile, SECURITY_IDENTIFICATION,
+    CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, GetShortPathNameW, OPEN_EXISTING, PIPE_ACCESS_DUPLEX, ReadFile, SECURITY_IDENTIFICATION,
     SECURITY_SQOS_PRESENT, WriteFile,
 };
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
@@ -367,5 +368,14 @@ fn git() -> Option<PathBuf> {
 pub fn system_directory() -> Option<String> {
     let mut text = vec![0u16; 1024];
     let size = unsafe { GetSystemDirectoryW(text.as_mut_ptr(), text.len() as u32) } as usize;
+    (size > 0 && size < text.len()).then(|| String::from_utf16_lossy(&text[..size]))
+}
+
+/// The path in short names, such as `C:\AB~1\fuyu.exe`; `None` when it is not there. A disk that
+/// keeps no short names gives the long ones back.
+pub fn short_path(path: &Path) -> Option<String> {
+    let path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let mut text = vec![0u16; 1024];
+    let size = unsafe { GetShortPathNameW(path.as_ptr(), text.as_mut_ptr(), text.len() as u32) } as usize;
     (size > 0 && size < text.len()).then(|| String::from_utf16_lossy(&text[..size]))
 }

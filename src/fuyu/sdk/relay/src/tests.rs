@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use crate::message::{ReplyHead, Request, VERSION, new_id};
 use crate::pending::{Arrival, Card, Pending, Refusal, digest};
-use crate::{Buttons, Client, Decision, Endpoint, Outcome, Summary, bash_hook, frame, home_of_program, os, plain_hook, qwen_hook, statusline_bash_hook};
+use crate::{Buttons, Client, Decision, Endpoint, Outcome, Summary, HOOK_SHELLS, Shell, bash_hook, frame, home_of_program, os, plain_hook, statusline_bash_hook, unquoted_hook};
 use serde_json::{Value, json};
 
 const LONG: Duration = Duration::from_secs(120);
@@ -115,22 +115,36 @@ fn a_hook_names_every_program_in_full_and_quotes_the_path() {
 }
 
 #[test]
-fn qwen_gets_quotes_only_when_the_short_name_needs_them() {
+fn a_hook_without_quotes_is_only_made_when_nothing_needs_them() {
     let args = ["relay", "approval", "qwen"];
-    assert_eq!(qwen_hook(r"C:\a b\fuyu.exe", r"C:\AB~1\fuyu.exe", &args), "C:/AB~1/fuyu.exe relay approval qwen");
-    assert_eq!(qwen_hook(r"C:\R&D\fuyu.exe", r"C:\R&D\fuyu.exe", &args), "\"C:/R&D/fuyu.exe\" relay approval qwen");
+    assert_eq!(unquoted_hook(r"C:\AB~1\fuyu.exe", &args).as_deref(), Some("C:/AB~1/fuyu.exe relay approval qwen"));
+    for program in [r"C:\a b\fuyu.exe", r"C:\R&D\fuyu.exe", "D:/$(x)/bin/fuyu.exe", "C:/a%TEMP%/fuyu.exe", ""] {
+        assert_eq!(unquoted_hook(program, &args), None, "{program}");
+    }
+    assert_eq!(unquoted_hook("C:/a/fuyu.exe", &["relay", "a b"]), None);
+}
+
+#[test]
+fn only_an_agent_known_to_take_bash_gets_a_hook_for_bash() {
+    let written = |shell: Shell| HOOK_SHELLS.iter().filter(|(_, one)| *one == shell).map(|(id, _)| *id).collect::<Vec<_>>();
+    assert_eq!(written(Shell::Bash), ["claudeCode"]);
+    assert_eq!(written(Shell::Unquoted), ["qwen"]);
+    for agent in ["codex", "cursor", "kimiCode", "droid", "zcode", "antigravity", "trae", "traeCn", "copilot", "grok", "@me/own"] {
+        assert_eq!(Shell::of(agent), Shell::Any, "{agent}");
+    }
+    let mut ids: Vec<&str> = HOOK_SHELLS.iter().map(|(id, _)| *id).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), HOOK_SHELLS.len());
 }
 
 #[test]
 fn words_a_shell_would_read_are_quoted() {
     let args = ["a b", "$(x)", "it's"];
-    for line in [bash_hook("C:/a/fuyu.exe", &args), qwen_hook("C:/a b/fuyu.exe", "C:/a b/fuyu.exe", &args)] {
-        assert!(line.contains(r"'a b' '$(x)' 'it'\''s'"), "{line}");
-    }
+    let line = bash_hook("C:/a/fuyu.exe", &args);
+    assert!(line.contains(r"'a b' '$(x)' 'it'\''s'"), "{line}");
     let line = statusline_bash_hook("C:/a/fuyu.exe", "C:/a/next.txt", "a;b");
     assert!(line.contains("relay statusline 'a;b' "), "{line}");
-    let line = qwen_hook("D:/$(x)/bin/fuyu.exe", "D:/$(x)/bin/fuyu.exe", &["relay"]);
-    assert_eq!(line, "'D:/$(x)/bin/fuyu.exe' relay");
 }
 
 #[test]

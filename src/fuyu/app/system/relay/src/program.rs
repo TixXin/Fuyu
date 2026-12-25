@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use fuyu_relay::{bash_hook, git_bash, plain_hook, system_directory};
+use fuyu_relay::{Shell, bash_hook, git_bash, plain_hook, short_path, system_directory, unquoted_hook};
 use fuyu_system_base::Failure;
 use fuyu_system_relay::HookCommand;
 
@@ -44,11 +44,18 @@ pub fn hook(home: &Path, args: &[String]) -> Result<HookCommand, Failure> {
     if args.is_empty() || !args.iter().all(plain) {
         return Err(Failure::new(Failure::BAD_PARAMS, "hook arguments are plain words"));
     }
-    let program = shown(&path(home));
+    let place = path(home);
+    let program = shown(&place);
     let words: Vec<&str> = std::iter::once("relay").chain(args.iter().map(String::as_str)).collect();
-    let default_shell = args.get(1).is_some_and(|agent| agent == "codex");
-    if !cfg!(windows) || (!default_shell && git_bash().is_some()) {
+    let shell = args.get(1).map_or(Shell::Any, |agent| Shell::of(agent));
+    if !cfg!(windows) || (shell == Shell::Bash && git_bash().is_some()) {
         return Ok(HookCommand { command: bash_hook(&program, &words), bash: true });
+    }
+    if shell == Shell::Unquoted {
+        let short = || unquoted_hook(&short_path(&place)?, &words);
+        if let Some(command) = unquoted_hook(&program, &words).or_else(short) {
+            return Ok(HookCommand { command, bash: false });
+        }
     }
     let system = system_directory().ok_or_else(|| Failure::new("io", "the system folder is not known"))?;
     Ok(HookCommand { command: plain_hook(&system, &program, &words), bash: false })

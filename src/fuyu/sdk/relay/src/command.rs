@@ -1,10 +1,39 @@
-/// How an agent runs its hook commands on Windows.
+/// How the hook of an agent has to be written on Windows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shell {
-    /// Git Bash.
+    /// For Git Bash: the hook itself can say that it wants bash.
     Bash,
-    /// Anything else: cmd, Windows PowerShell, PowerShell 7, or unknown.
+    /// For whatever starts it: cmd, Windows PowerShell, PowerShell 7 or Git Bash.
     Any,
+    /// Like [`Shell::Any`], but without quotes: the agent changes them before cmd sees them.
+    Unquoted,
+}
+
+/// The agents whose hooks are commands, and how each one is written on Windows. Where each entry
+/// comes from is in the README.
+pub const HOOK_SHELLS: [(&str, Shell); 15] = [
+    ("claudeCode", Shell::Bash),
+    ("codex", Shell::Any),
+    ("cursor", Shell::Any),
+    ("codebuddy", Shell::Any),
+    ("workbuddy", Shell::Any),
+    ("qoder", Shell::Any),
+    ("qwen", Shell::Unquoted),
+    ("grok", Shell::Any),
+    ("trae", Shell::Any),
+    ("traeCn", Shell::Any),
+    ("copilot", Shell::Any),
+    ("droid", Shell::Any),
+    ("zcode", Shell::Any),
+    ("kimiCode", Shell::Any),
+    ("antigravity", Shell::Any),
+];
+
+impl Shell {
+    /// How the hook of `agent` is written on Windows; one that is not known gets [`Shell::Any`].
+    pub fn of(agent: &str) -> Self {
+        HOOK_SHELLS.iter().find(|(id, _)| *id == agent).map_or(Self::Any, |(_, shell)| *shell)
+    }
 }
 
 /// The hook of an agent that runs it with Git Bash: silent when the program is gone or broken.
@@ -33,17 +62,11 @@ pub fn plain_hook(system: &str, program: &str, args: &[&str]) -> String {
     )
 }
 
-/// Qwen Code turns quotes into `\"`, so it gets no quotes when `short` needs none.
-pub fn qwen_hook(program: &str, short: &str, args: &[&str]) -> String {
-    let short = forward(short);
-    let args = args.iter().map(|arg| word(arg)).collect::<Vec<_>>().join(" ");
-    if plain(&short) {
-        return format!("{short} {args}");
-    }
-    let program = forward(program);
-    let expands = program.contains(['$', '`', '"']);
-    let program = if expands { single_quoted(&program) } else { format!("\"{program}\"") };
-    format!("{program} {args}")
+/// A hook without any quotes, the same in every shell; `None` when the path or an argument needs
+/// them. The agent says so itself when the program is gone.
+pub fn unquoted_hook(program: &str, args: &[&str]) -> Option<String> {
+    let words: Vec<String> = std::iter::once(program).chain(args.iter().copied()).map(forward).collect();
+    words.iter().all(|word| !word.is_empty() && plain(word)).then(|| words.join(" "))
 }
 
 fn forward(path: &str) -> String {

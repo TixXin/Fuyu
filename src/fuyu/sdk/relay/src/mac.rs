@@ -539,6 +539,11 @@ pub fn system_directory() -> Option<String> {
     None
 }
 
+/// The path in short names; `None` on macOS.
+pub fn short_path(_path: &Path) -> Option<String> {
+    None
+}
+
 #[cfg(test)]
 #[path = "mac/tests.rs"]
 mod tests;
