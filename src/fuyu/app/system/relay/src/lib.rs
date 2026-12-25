@@ -173,6 +173,10 @@ impl Relay {
         };
         let allowed = respond.reply.allows();
         let direct = caller.path.len() == 1;
+        let answering = if direct { &caller.path[..] } else { &caller.path[..caller.path.len() - 1] };
+        let from = answering.first().map_or(owner, AsRef::as_ref);
+        let proxy = self.0.gate.proxy();
+        let chosen = answering.iter().all(|one| proxy.as_deref() == Some(one.as_ref()));
         let clicked = direct
             && if allowed {
                 caller.click.as_ref().is_some_and(|click| click.take(&respond.seal()))
@@ -180,8 +184,8 @@ impl Relay {
                 self.0.gate.by_user(caller)
             };
         let proxied = respond.reply != Reply::HandBack && !clicked;
-        if allowed && proxied && self.0.gate.proxy().as_deref() != Some(owner) {
-            self.0.gate.note(owner, &Noted::ProxyRefused { channel, agent });
+        if allowed && proxied && !chosen {
+            self.0.gate.note(from, &Noted::ProxyRefused { channel, agent });
             return Err(Failure::new(code::NOT_USER, "only the user, or the plugin they chose, can allow"));
         }
         let decision = match respond.reply {
@@ -194,7 +198,7 @@ impl Relay {
             Ok(()) => {
                 self.state().remove(&respond.id);
                 if proxied {
-                    self.0.gate.note(owner, &Noted::Proxied { channel, agent, allowed });
+                    self.0.gate.note(from, &Noted::Proxied { channel, agent, allowed });
                 }
                 return Ok(());
             }
@@ -235,7 +239,8 @@ impl Relay {
     }
 
     fn arrived(&self, card: Card) {
-        if card.request.channel == "approval" && !card.show {
+        let unreadable = std::str::from_utf8(&card.request.body).is_err();
+        if unreadable || card.request.channel == "approval" && !card.show {
             self.hand_back(&card.request.id, &card.digest);
             return;
         }

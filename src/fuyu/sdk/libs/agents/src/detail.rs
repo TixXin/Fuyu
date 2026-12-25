@@ -15,6 +15,7 @@ const LETTERS: usize = 16_000;
 const LINES: usize = 400;
 const SCREEN: usize = 10;
 const COLUMNS: usize = 40;
+const GRANTS: usize = 20;
 
 fn rows(text: &str) -> usize {
     let width = |line: &str| line.chars().map(|ch| if ch.is_ascii() { 1 } else { 2 }).sum::<usize>();
@@ -70,15 +71,47 @@ fn options(env: &Env, room: &mut Room, input: &Value) -> Vec<Node> {
             ("dangerouslyDisableSandbox", Value::Bool(true)) => (env.t("card.noSandbox").to_owned(), Tone::Danger),
             ("run_in_background", Value::Bool(true)) => (env.t("card.background").to_owned(), Tone::Warn),
             ("timeout", Value::Number(ms)) => (env.tf("card.timeout", &[("ms", ms)]), Tone::Warn),
-            _ => {
-                let value = value.as_str().map_or_else(|| value.to_string(), str::to_owned);
-                let (key, value) = (cut(&shown(key), 40).0, room.keep(&value, 3));
-                (env.tf("card.param", &[("key", &key), ("value", &value)]), Tone::Warn)
-            }
+            _ => (param(env, room, key, value), Tone::Warn),
         };
         lines.push(text(words).tone(tone).into());
     }
     lines
+}
+
+fn param(env: &Env, room: &mut Room, key: &str, value: &Value) -> String {
+    let value = value.as_str().map_or_else(|| value.to_string(), str::to_owned);
+    let (key, value) = (cut(&shown(key), 40).0, room.keep(&value, 3));
+    env.tf("card.param", &[("key", &key), ("value", &value)])
+}
+
+fn granted(value: &Value) -> Option<Vec<(&str, &str)>> {
+    let pair = |one: &Value| one.as_object().is_some_and(|fields| fields.len() == 2);
+    value
+        .as_array()?
+        .iter()
+        .map(|one| pair(one).then(|| Some((one["tool"].as_str()?, one["prompt"].as_str()?))).flatten())
+        .collect()
+}
+
+fn grants(env: &Env, room: &mut Room, input: &Value) -> Vec<Node> {
+    let mut lines: Vec<String> = Vec::new();
+    for (key, value) in input.as_object().into_iter().flatten() {
+        let nothing = matches!(value, Value::Null | Value::Bool(false)) || value.as_array().is_some_and(Vec::is_empty);
+        if matches!(key.as_str(), "plan" | "planFilePath") || nothing {
+            continue;
+        }
+        match granted(value).filter(|_| key == "allowedPrompts") {
+            Some(granted) => {
+                room.cut |= granted.len() > GRANTS;
+                for (tool, prompt) in granted.into_iter().take(GRANTS) {
+                    let (tool, prompt) = (cut(&shown(tool), 40).0, room.keep(prompt, 3));
+                    lines.push(env.tf("card.granted", &[("tool", &tool), ("prompt", &prompt)]));
+                }
+            }
+            None => lines.push(param(env, room, key, value)),
+        }
+    }
+    lines.into_iter().map(|line| text(line).tone(Tone::Warn).into()).collect()
 }
 
 fn change(room: &mut Room, path: &str, edit: &Value) -> Node {
@@ -120,11 +153,16 @@ pub fn detail(env: &Env, card: &Card) -> (Vec<Node>, bool) {
             nodes.push(code(content).language(language(path)).into());
         }
         _ => match field("plan").filter(|_| tool == "ExitPlanMode") {
-            Some(plan) if plan.contains("]:") => nodes.push(code(room.keep(plan, LINES)).language("markdown").into()),
             Some(plan) => {
-                nodes.push(markdown(room.keep(plan, LINES)).into());
-                head.extend(targets(env, &mut room, plan, true));
-                nodes.extend(targets(env, &mut room, plan, false));
+                head = grants(env, &mut room, input);
+                room.rows = 0;
+                if plan.contains("]:") {
+                    nodes.push(code(room.keep(plan, LINES)).language("markdown").into());
+                } else {
+                    nodes.push(markdown(room.keep(plan, LINES)).into());
+                    head.extend(targets(env, &mut room, plan, true));
+                    nodes.extend(targets(env, &mut room, plan, false));
+                }
             }
             None => {
                 let all = serde_json::to_string_pretty(input).unwrap_or_default();

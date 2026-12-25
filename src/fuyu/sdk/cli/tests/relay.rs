@@ -39,7 +39,13 @@ fn relay(home: &Path, args: &[&str], input: &str) -> std::process::Child {
 }
 
 fn relay_in(home: &Path, args: &[&str], input: &str, env: &[(&str, &str)]) -> std::process::Child {
-    let mut child = Command::new(home.join("bin").join(PROGRAM))
+    let mut child = relay_fed(home, args, env);
+    child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+    child
+}
+
+fn relay_fed(home: &Path, args: &[&str], env: &[(&str, &str)]) -> std::process::Child {
+    Command::new(home.join("bin").join(PROGRAM))
         .arg("relay")
         .args(args)
         .env_remove("FUYU_AGENT_STATUS")
@@ -49,9 +55,7 @@ fn relay_in(home: &Path, args: &[&str], input: &str, env: &[(&str, &str)]) -> st
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .unwrap();
-    child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
-    child
+        .unwrap()
 }
 
 fn quiet(output: &Output) -> bool {
@@ -126,6 +130,22 @@ fn claude_code_hooks_say_nothing_when_cursor_runs_them_or_they_are_switched_off(
     }
     assert!(events.recv_timeout(Duration::from_millis(300)).is_err());
     assert!(fuyu_relay::drain(&home.0).is_empty());
+}
+
+#[test]
+fn cursor_is_always_told_to_ask_when_there_is_no_answer() {
+    let home = Home::new();
+    let (_desk, _events) = home.open();
+    let huge = format!("{{\"command\":\"{}\"}}", "x".repeat(fuyu_relay::MAX_BODY));
+    let off: &[(&str, &str)] = &[("FUYU_AGENT_STATUS", "off")];
+    for (input, env) in [(huge.as_str(), &[][..]), ("{}", off)] {
+        let mut child = relay_fed(&home.0, &["approval", "cursor"], env);
+        let mut feed = child.stdin.take().unwrap();
+        feed.write_all(input.as_bytes()).ok();
+        drop(feed);
+        let output = child.wait_with_output().unwrap();
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), r#"{"permission":"ask"}"#, "{env:?}");
+    }
 }
 
 #[test]

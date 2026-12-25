@@ -357,6 +357,19 @@ fn a_press_counts_once() {
 }
 
 #[test]
+fn a_request_that_is_not_text_is_handed_straight_back() {
+    let home = Home::new();
+    let (relay, heard) = home.open(Duration::from_secs(20));
+    listen(&relay, "claudeCode");
+    for channel in ["approval", "ask"] {
+        let mut unreadable = request(channel, "claudeCode", true, "");
+        unreadable.body = b"{\"tool_name\":\"ExitPlanMode\",\"tool_input\":{\"plan\":\"a\xffb\"}}".to_vec();
+        assert_eq!(send(&home.0, &unreadable).join().unwrap(), Outcome::HandBack, "{channel}");
+    }
+    assert!(heard.take().iter().all(|one| one.event != "asked"));
+}
+
+#[test]
 fn a_call_passed_on_by_another_plugin_is_not_the_users_click() {
     let home = Home::new();
     let gate = Arc::new(Chosen::default());
@@ -370,6 +383,11 @@ fn a_call_passed_on_by_another_plugin_is_not_the_users_click() {
     assert_eq!(relay.respond(&passed_on, allow.clone()).unwrap_err().code, code::NOT_USER);
     assert!(!sent.is_finished());
     *gate.proxy.lock().unwrap() = Some("@a/b".to_owned());
+    assert_eq!(relay.respond(&passed_on, allow.clone()).unwrap_err().code, code::NOT_USER);
+    let further = Caller { path: vec![Arc::from("@z/z"), Arc::from("@x/y"), Arc::from("@a/b")], ..pressed(&allow) };
+    *gate.proxy.lock().unwrap() = Some("@x/y".to_owned());
+    assert_eq!(relay.respond(&further, allow.clone()).unwrap_err().code, code::NOT_USER);
+    assert!(!sent.is_finished());
     relay.respond(&passed_on, allow).unwrap();
     assert_eq!(sent.join().unwrap(), Outcome::Answer(b"y".to_vec()));
 }

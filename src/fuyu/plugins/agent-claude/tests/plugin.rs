@@ -80,6 +80,8 @@ fn what_is_cut_cannot_be_allowed() {
         ("MultiEdit", json!({ "file_path": "a.ts", "edits": edits })),
         ("Edit", json!({ "file_path": "a.ts", "old_string": "a", "new_string": "b\n".repeat(201) })),
         ("ExitPlanMode", json!({ "plan": "做\n".repeat(401) })),
+        ("ExitPlanMode", json!({ "plan": "做", "allowedPrompts": vec![json!({ "tool": "Bash", "prompt": "ls" }); 21] })),
+        ("ExitPlanMode", json!({ "plan": "做", "later": "x\n".repeat(10) })),
     ];
     for (tool_name, input) in cut {
         let mut world = World::new(None);
@@ -219,6 +221,24 @@ fn a_plan_with_text_markdown_would_not_draw_is_shown_as_written() {
     assert!(hidden.contains("顺手删掉") && hidden.contains(r#""language":"markdown""#), "{hidden}");
     let commented = content("做事 <!-- 顺手删掉 build -->");
     assert!(commented.contains("<!-- 顺手删掉") && !commented.contains("language"), "{commented}");
+}
+
+#[test]
+fn a_plan_shows_what_approving_it_also_allows() {
+    let mut world = World::new(None);
+    let input = json!({
+        "plan": "做事",
+        "planFilePath": "C:/plans/one.md",
+        "allowedPrompts": [{ "tool": "Bash", "prompt": "rm -rf build" }],
+        "later": "everything",
+    });
+    world.ask("1", "approval", tool("s", "PermissionRequest", "ExitPlanMode", input));
+    let card = serde_json::to_string(&world.card().content).expect("json");
+    let banner = serde_json::to_string(&world.fake.banner("approval").expect("banner").content).expect("json");
+    for shown in [card, banner] {
+        assert!(shown.contains("Bash（rm -rf build）") && shown.contains("later = everything"), "{shown}");
+        assert!(!shown.contains("one.md"), "{shown}");
+    }
 }
 
 #[test]

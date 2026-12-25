@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use crate::message::{ReplyHead, Request, VERSION, new_id};
 use crate::pending::{Arrival, Card, Pending, Refusal, digest};
-use crate::{Buttons, Client, Decision, Endpoint, Outcome, Summary, bash_hook, frame, home_of_program, os, plain_hook, qwen_hook};
+use crate::{Buttons, Client, Decision, Endpoint, Outcome, Summary, bash_hook, frame, home_of_program, os, plain_hook, qwen_hook, statusline_bash_hook};
 use serde_json::{Value, json};
 
 const LONG: Duration = Duration::from_secs(120);
@@ -44,6 +44,30 @@ fn a_relay_that_stays_away_loses_its_card() {
     assert!(pending.lapsed(16_000).is_empty());
     assert_eq!(pending.lapsed(17_000), vec![asked.id.clone()]);
     assert!(matches!(pending.arrive(&asked, 18_000), Arrival::Answered(None)));
+}
+
+#[test]
+fn a_card_nobody_answered_is_handed_back_in_the_agents_own_words() {
+    for agent in ["trae", "traeCn", "droid"] {
+        let mut pending = Pending::new(None, LONG);
+        let mut asked = request("{\"session_id\":\"s\",\"tool_name\":\"Bash\",\"tool_input\":{}}");
+        asked.args = vec![agent.to_owned()];
+        pending.arrive(&asked, 1_000);
+        assert_eq!(pending.lapsed(121_000), vec![asked.id.clone()]);
+        let answer = pending.answer(&asked.id).flatten().unwrap_or_default();
+        assert!(String::from_utf8(answer).unwrap().contains(r#""permissionDecision":"ask""#), "{agent}");
+    }
+}
+
+#[test]
+fn a_request_that_is_not_text_cannot_be_answered_for() {
+    let mut pending = Pending::new(None, LONG);
+    let mut asked = request("");
+    asked.body = b"{\"session_id\":\"s\",\"tool_name\":\"ExitPlanMode\",\"tool_input\":{\"plan\":\"a\xffb\"}}".to_vec();
+    let Arrival::New(card) = pending.arrive(&asked, 1_000) else { panic!("no card") };
+    let answer = Decision::Answer(b"yes".to_vec());
+    assert_eq!(pending.decide(&asked.id, &card.digest, answer, 2_000), Err(Refusal::Unsupported));
+    assert_eq!(pending.decide(&asked.id, &card.digest, Decision::HandBack, 2_000), Ok(()));
 }
 
 #[test]
@@ -95,6 +119,18 @@ fn qwen_gets_quotes_only_when_the_short_name_needs_them() {
     let args = ["relay", "approval", "qwen"];
     assert_eq!(qwen_hook(r"C:\a b\fuyu.exe", r"C:\AB~1\fuyu.exe", &args), "C:/AB~1/fuyu.exe relay approval qwen");
     assert_eq!(qwen_hook(r"C:\R&D\fuyu.exe", r"C:\R&D\fuyu.exe", &args), "\"C:/R&D/fuyu.exe\" relay approval qwen");
+}
+
+#[test]
+fn words_a_shell_would_read_are_quoted() {
+    let args = ["a b", "$(x)", "it's"];
+    for line in [bash_hook("C:/a/fuyu.exe", &args), qwen_hook("C:/a b/fuyu.exe", "C:/a b/fuyu.exe", &args)] {
+        assert!(line.contains(r"'a b' '$(x)' 'it'\''s'"), "{line}");
+    }
+    let line = statusline_bash_hook("C:/a/fuyu.exe", "C:/a/next.txt", "a;b");
+    assert!(line.contains("relay statusline 'a;b' "), "{line}");
+    let line = qwen_hook("D:/$(x)/bin/fuyu.exe", "D:/$(x)/bin/fuyu.exe", &["relay"]);
+    assert_eq!(line, "'D:/$(x)/bin/fuyu.exe' relay");
 }
 
 #[test]

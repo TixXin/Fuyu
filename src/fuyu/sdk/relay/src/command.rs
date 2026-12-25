@@ -10,13 +10,15 @@ pub enum Shell {
 /// The hook of an agent that runs it with Git Bash: silent when the program is gone or broken.
 pub fn bash_hook(program: &str, args: &[&str]) -> String {
     let program = single_quoted(program);
-    format!("[ -f {program} ] && {program} {} 2>/dev/null; exit 0", args.join(" "))
+    let args = args.iter().map(|arg| word(arg)).collect::<Vec<_>>().join(" ");
+    format!("[ -f {program} ] && {program} {args} 2>/dev/null; exit 0")
 }
 
 /// The status line hook under Git Bash; the user's own command still runs when the program is gone.
 pub fn statusline_bash_hook(program: &str, saved: &str, kind: &str) -> String {
     let program = single_quoted(program);
     let saved = single_quoted(saved);
+    let kind = word(kind);
     format!("[ -f {program} ] && {program} relay statusline {kind} 2>/dev/null || {{ [ -f {saved} ] && eval \"$(cat {saved})\"; }}; exit 0")
 }
 
@@ -34,8 +36,14 @@ pub fn plain_hook(system: &str, program: &str, args: &[&str]) -> String {
 /// Qwen Code turns quotes into `\"`, so it gets no quotes when `short` needs none.
 pub fn qwen_hook(program: &str, short: &str, args: &[&str]) -> String {
     let short = forward(short);
-    let args = args.join(" ");
-    if plain(&short) { format!("{short} {args}") } else { format!("\"{}\" {args}", forward(program)) }
+    let args = args.iter().map(|arg| word(arg)).collect::<Vec<_>>().join(" ");
+    if plain(&short) {
+        return format!("{short} {args}");
+    }
+    let program = forward(program);
+    let expands = program.contains(['$', '`', '"']);
+    let program = if expands { single_quoted(&program) } else { format!("\"{program}\"") };
+    format!("{program} {args}")
 }
 
 fn forward(path: &str) -> String {
@@ -48,6 +56,11 @@ fn plain(text: &str) -> bool {
 
 fn single_quoted(text: &str) -> String {
     format!("'{}'", forward(text).replace('\'', "'\\''"))
+}
+
+fn word(text: &str) -> String {
+    let bare = !text.is_empty() && text.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c));
+    if bare { text.to_owned() } else { format!("'{}'", text.replace('\'', "'\\''")) }
 }
 
 fn powershell_quoted(text: &str) -> String {

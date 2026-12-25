@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
@@ -30,16 +31,31 @@ const ANSWER_LIMIT: Duration = Duration::from_secs(145);
 const ASK_YOURSELF: &[u8] = br#"{"permission":"ask"}"#;
 
 pub fn run(args: &[String]) {
+    let Some((channel, rest)) = args.split_first() else { return };
+    let wait = matches!(channel.as_str(), "approval" | "ask") && rest.get(1).is_none_or(|mode| mode != "activity");
+    let fallback = (wait && rest.first().is_some_and(|agent| agent == "cursor")).then_some(ASK_YOURSELF);
+    hook(channel, rest, wait, fallback);
+    if let Some(bytes) = fallback {
+        answer(bytes);
+    }
+}
+
+fn answer(bytes: &[u8]) {
+    static GIVEN: AtomicBool = AtomicBool::new(false);
+    if !GIVEN.swap(true, Ordering::SeqCst) {
+        emit(bytes);
+    }
+}
+
+fn hook(channel: &str, rest: &[String], wait: bool, fallback: Option<&'static [u8]>) {
     let Ok(program) = std::env::current_exe() else { return };
     let Some(home) = home_of_program(&program) else { return };
-    let Some((channel, rest)) = args.split_first() else { return };
     let agent = rest.first().map(String::as_str);
     if switched_off() || agent == Some("claudeCode") && set("CURSOR_VERSION") {
         return;
     }
-    let wait = matches!(channel.as_str(), "approval" | "ask") && rest.get(1).is_none_or(|mode| mode != "activity");
     if channel != "statusline" {
-        leave_after(if wait { ANSWER_LIMIT } else { LIMIT });
+        leave_after(if wait { ANSWER_LIMIT } else { LIMIT }, fallback);
     }
     let mut body = Vec::new();
     if std::io::stdin().lock().take(MAX_BODY as u64 + 4).read_to_end(&mut body).is_err() {
@@ -59,11 +75,10 @@ pub fn run(args: &[String]) {
     }
     let Some(request) = request(channel, rest, wait, body) else { return };
     match Client::new(Endpoint::new(&home)).send(&request) {
-        Outcome::Answer(answer) => emit(&answer),
+        Outcome::Answer(bytes) => answer(&bytes),
         Outcome::NotListening | Outcome::Stranger if !wait => {
             store(&home, &request).ok();
         }
-        _ if wait && agent == Some("cursor") => emit(ASK_YOURSELF),
         _ => {}
     }
 }
@@ -94,10 +109,13 @@ pub fn emit(bytes: &[u8]) {
     out.write_all(bytes).and_then(|()| out.flush()).ok();
 }
 
-fn leave_after(limit: Duration) {
+fn leave_after(limit: Duration, fallback: Option<&'static [u8]>) {
     thread::Builder::new()
         .spawn(move || {
             thread::sleep(limit);
+            if let Some(bytes) = fallback {
+                answer(bytes);
+            }
             std::process::exit(0);
         })
         .ok();

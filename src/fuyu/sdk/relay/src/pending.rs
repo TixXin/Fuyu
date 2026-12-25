@@ -205,7 +205,7 @@ impl Pending {
             let State::Waiting { away_since_ms } = entry.state else { continue };
             let gone = away_since_ms.is_some_and(|since| now_ms.saturating_sub(since) >= away);
             if gone || now_ms >= entry.card.deadline_ms {
-                entry.state = State::Answered(None);
+                entry.state = State::Answered(answer(&entry.card, Decision::HandBack).ok().flatten());
                 lapsed.push(id.clone());
             }
         }
@@ -246,7 +246,7 @@ fn answer(card: &Card, decision: Decision) -> Result<Option<Vec<u8>>, Refusal> {
     match decision {
         Decision::Allow => offered(card.buttons.allow, agents::allow(&card.request)),
         Decision::Deny(reason) => offered(card.buttons.deny, agents::deny(&card.request, reason.as_deref())),
-        Decision::Answer(bytes) => Ok(Some(bytes)),
+        Decision::Answer(bytes) => offered(std::str::from_utf8(&card.request.body).is_ok(), Some(bytes)),
         Decision::HandBack => Ok(agents::hand_back(&card.request).filter(|_| card.show)),
     }
 }
