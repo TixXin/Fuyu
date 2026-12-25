@@ -212,34 +212,18 @@ struct World {
 }
 
 impl World {
-    fn windows() -> Self {
+    fn at(known: KnownDirs) -> Self {
         let fs = Arc::new(TestFs::default());
-        fs.set_known(KnownDirs {
-            home: Some("C:/Users/demo".into()),
-            local_data: Some("C:/Users/demo/AppData/Local".into()),
-            ..KnownDirs::default()
-        });
-        Self {
-            fs,
-            shell: Arc::default(),
-            clipboard: Arc::default(),
-            timer: Arc::default(),
-            island: Arc::default(),
-            sources: Arc::default(),
-        }
+        fs.set_known(known);
+        Self { fs, shell: Arc::default(), clipboard: Arc::default(), timer: Arc::default(), island: Arc::default(), sources: Arc::default() }
+    }
+
+    fn windows() -> Self {
+        Self::at(KnownDirs { home: Some("C:/Users/demo".into()), local_data: Some("C:/Users/demo/AppData/Local".into()), ..KnownDirs::default() })
     }
 
     fn mac() -> Self {
-        let fs = Arc::new(TestFs::default());
-        fs.set_known(KnownDirs { home: Some("/Users/demo".into()), ..KnownDirs::default() });
-        Self {
-            fs,
-            shell: Arc::default(),
-            clipboard: Arc::default(),
-            timer: Arc::default(),
-            island: Arc::default(),
-            sources: Arc::default(),
-        }
+        Self::at(KnownDirs { home: Some("/Users/demo".into()), ..KnownDirs::default() })
     }
 
     fn build(&self, system: &str, locale: &str) -> Fake<Bookmarks> {
