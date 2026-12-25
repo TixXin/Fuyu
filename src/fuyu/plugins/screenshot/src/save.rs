@@ -101,7 +101,7 @@ async fn folder(fs: &dyn Fs, wanted: &Wanted) -> Result<String, Failure> {
     if !is_full_folder(&folder) {
         return Err(Failure::new(BAD_FOLDER, "the folder is not a full path"));
     }
-    Ok(folder.trim_end_matches(['/', '\\']).to_owned())
+    Ok(folder.replace('\\', "/").trim_end_matches('/').to_owned())
 }
 
 async fn free_path(fs: &dyn Fs, folder: &str, stem: &str, extension: &str) -> Result<String, Failure> {

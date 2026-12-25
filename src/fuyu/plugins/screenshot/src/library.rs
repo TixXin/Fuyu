@@ -1,4 +1,3 @@
-use fuyu_contracts_capture::pins::{Pin, PinsV1};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Failure};
 use fuyu_system_data::fs::{FsV1, Remove, Stat, State};
@@ -8,6 +7,7 @@ use fuyu_system_input::clipboard::{ClipboardV1, Content, Data, Write};
 use fuyu_system_integration::shell::{Open, ShellIntegrationV1};
 
 use crate::history::{Entry, FOLDER, MAX_TEXT, expired, full_path};
+use crate::save::Origin;
 use crate::{Act, Screenshot};
 
 impl Screenshot {
@@ -45,23 +45,20 @@ impl Screenshot {
 
     pub(crate) fn copied(&mut self, name: &str, copied: Result<bool, Failure>, cx: &mut Cx<Act>) {
         match copied {
-            Ok(true) => self.card("card.copied", String::new(), None, None, cx),
+            Ok(true) => {
+                if let Some(entry) = self.entry(name).cloned() {
+                    let full = full_path(cx.data_dir(), &entry.file());
+                    let origin = Origin { app: entry.app, title: entry.title };
+                    self.card("card.copied", String::new(), Some(full), Some(entry.name), None, entry.width, entry.height, origin, cx);
+                } else {
+                    self.card("card.copied", String::new(), None, None, None, 0, 0, Origin::default(), cx);
+                }
+            }
             Ok(false) => {
                 self.history.retain(|entry| entry.name != name);
                 self.notice("notice.gone", cx);
             }
             Err(failure) => self.failed("notice.notCopied", &failure, cx),
-        }
-    }
-
-    pub(crate) fn pin_file(path: String, cx: &mut Cx<Act>) {
-        let pins = cx.service::<PinsV1>();
-        cx.run(async move { pins.pin(Caller::default(), Pin { path, at: None }).await.map(drop) }, Act::Pinned);
-    }
-
-    pub(crate) fn pin_entry(&self, name: &str, cx: &mut Cx<Act>) {
-        if let Some(entry) = self.entry(name) {
-            Self::pin_file(full_path(cx.data_dir(), &entry.file()), cx);
         }
     }
 

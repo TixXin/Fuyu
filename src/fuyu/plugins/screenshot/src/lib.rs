@@ -1,19 +1,21 @@
+pub mod actions;
 mod deliver;
 pub mod history;
 mod library;
-mod notice;
+pub mod notice;
 pub mod old;
 mod page;
 pub mod redact;
+mod run_action;
 pub mod save;
 mod shoot;
 mod trigger;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use fuyu_contracts_plugins::commands::{Command, CommandsV1};
+use fuyu_contracts_plugins::commands::{Command, CommandsV1, Plugin as Installed};
 use fuyu_plugin::api::Point as Place;
-use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Row, Surface, Texts};
+use fuyu_plugin::{Closed, Cx, Env, Failure, Node, Plugin, Row, Surface, Texts};
 use fuyu_system_base::timer::{Due, TimerV1};
 use fuyu_system_capture::pick::{Open, Picked, ScreenPickV1, Style};
 use fuyu_system_capture::screen::Rect;
@@ -24,8 +26,10 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::actions::{PreparedRun, RunSlot, SharedBook};
 use crate::deliver::Delivered;
 use crate::history::Entry;
+use crate::notice::CardInfo;
 use crate::shoot::{Mode, Want};
 
 const LIST: &str = "history";
@@ -52,6 +56,8 @@ pub struct Screenshot {
     old_queue: VecDeque<old::Candidate>,
     #[serde(skip)]
     brought: bool,
+    #[serde(default, skip_serializing_if = "SharedBook::is_empty")]
+    actions: SharedBook,
     #[serde(skip)]
     opening: Option<Want>,
     #[serde(skip)]
@@ -70,6 +76,12 @@ pub struct Screenshot {
     print_screen: bool,
     #[serde(skip)]
     region_key: Option<String>,
+    #[serde(skip)]
+    asked_wanted: bool,
+    #[serde(skip)]
+    preparing: BTreeSet<(String, String, String)>,
+    #[serde(skip)]
+    card: Option<CardInfo>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -77,10 +89,10 @@ pub enum Act {
     Shoot,
     Search,
     Copy(String),
-    PinEntry(String),
+    HistoryAction(String, String, String),
     Delete(String),
     Forget,
-    PinFile(String),
+    CardAction(String, String),
     OpenFolder(String),
     CancelDelay,
     #[serde(skip)]
@@ -90,15 +102,13 @@ pub enum Act {
     #[serde(skip)]
     Picked(Picked),
     #[serde(skip)]
-    Delivered(Delivered),
+    Delivered(Box<Delivered>),
     #[serde(skip)]
     Redacted(u64, Result<Vec<Rect>, Failure>),
     #[serde(skip)]
     Colored(u64, String, Result<(), Failure>),
     #[serde(skip)]
     Copied(String, Result<bool, Failure>),
-    #[serde(skip)]
-    Pinned(Result<(), Failure>),
     #[serde(skip)]
     Removed(String, Result<(), Failure>),
     #[serde(skip)]
@@ -117,6 +127,14 @@ pub enum Act {
     KeysChanged,
     #[serde(skip)]
     Commands(Result<Vec<Command>, Failure>),
+    #[serde(skip)]
+    Plugins(u64, Result<Vec<Installed>, Failure>),
+    #[serde(skip)]
+    ActionsChanged,
+    #[serde(skip)]
+    PreparedRun(Box<PreparedRun>),
+    #[serde(skip)]
+    ActionRan(Box<RunSlot>, Option<String>, String),
     #[serde(skip)]
     OldPlanned(Result<old::Planned, Failure>),
     #[serde(skip)]
@@ -157,7 +175,8 @@ impl Plugin for Screenshot {
         cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(HotkeyV1::pressed(), (), Act::Pressed);
         cx.watch(CommandsV1::changed(), (), |()| Act::KeysChanged);
-        Self::ask_key(cx);
+        self.start_actions(cx);
+        self.ask_commands(cx);
         self.hints_setting = self.setting(cx, "shortcutPanel");
         self.follow_style(cx);
         self.claim_print_screen(cx);
@@ -166,6 +185,12 @@ impl Plugin for Screenshot {
             self.read_next(cx);
         }
         self.import(cx);
+    }
+
+    fn banner_closed(&mut self, id: &str, why: Closed, _cx: &mut Cx<Act>) {
+        if id == notice::ID && why != Closed::Acted {
+            self.card = None;
+        }
     }
 
     fn settings_changed(&mut self, cx: &mut Cx<Act>) {
@@ -200,16 +225,16 @@ impl Plugin for Screenshot {
             Act::Shoot => self.shoot(Mode::Region, cx),
             Act::Search => self.query = cx.value().unwrap_or_default(),
             Act::Copy(name) => self.copy_entry(name, cx),
-            Act::PinEntry(name) => self.pin_entry(&name, cx),
+            Act::HistoryAction(name, plugin, action) => self.run_history_action(name, plugin, action, cx),
             Act::Delete(name) => self.delete(name, cx),
             Act::Forget => self.forget(cx),
-            Act::PinFile(path) => Self::pin_file(path, cx),
+            Act::CardAction(plugin, action) => self.run_card_action(plugin, action, cx),
             Act::OpenFolder(path) => Self::open_folder(path, cx),
             Act::CancelDelay => self.cancel_delay(cx),
             Act::Front(open, front) => self.front(*open, front, cx),
             Act::Opened(opened) => self.opened(opened, cx),
             Act::Picked(picked) => self.picked(picked, cx),
-            Act::Delivered(delivered) => self.delivered(delivered, cx),
+            Act::Delivered(delivered) => self.delivered(*delivered, cx),
             Act::Redacted(session, areas) => self.redacted(session, areas, cx),
             Act::Colored(session, color, Ok(())) => {
                 let notice = cx.tf("cover.colorCopied", &[("color", &color)]);
@@ -221,8 +246,6 @@ impl Plugin for Screenshot {
                 self.go_on(session, notice, cx);
             }
             Act::Copied(name, copied) => self.copied(&name, copied, cx),
-            Act::Pinned(Ok(())) => {}
-            Act::Pinned(Err(failure)) => self.failed("notice.notPinned", &failure, cx),
             Act::Removed(name, removed) => self.removed(&name, removed, cx),
             Act::Forgot(removed) => self.forgot(removed, cx),
             Act::Read(name, text) => self.read(&name, text, cx),
@@ -234,10 +257,14 @@ impl Plugin for Screenshot {
                 }
             }
             Act::Claimed(claimed) => self.claimed(claimed, cx),
-            Act::KeysChanged => Self::ask_key(cx),
+            Act::KeysChanged => self.ask_commands(cx),
             Act::Commands(commands) => self.told_key(commands),
             Act::OldPlanned(planned) => self.old_planned(planned, cx),
             Act::OldBatch(batch) => self.old_batch(batch, cx),
+            Act::Plugins(stamp, plugins) => self.told_plugins(stamp, plugins, cx),
+            Act::ActionsChanged => self.refresh_card_buttons(cx),
+            Act::PreparedRun(prepared) => self.prepared_run(*prepared, cx),
+            Act::ActionRan(slot, problem, message) => self.action_ran(*slot, problem, message, cx),
         }
     }
 }

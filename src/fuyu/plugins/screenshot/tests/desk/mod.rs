@@ -1,8 +1,9 @@
 #![allow(dead_code)]
 
+pub mod world;
+
 use std::sync::Arc;
 
-use fuyu_contracts_capture::pins::{FakePins, PinsV1};
 use fuyu_contracts_plugins::commands::{CommandsV1, FakeCommands};
 use fuyu_plugin::api::{Surface, UserAct};
 use fuyu_plugin::fake::Fake;
@@ -25,8 +26,7 @@ use serde_json::{Value, json};
 pub const PICTURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 pub const DAY_MS: u64 = 86_400_000;
 pub const NOW: u64 = 1_800_000_000_000;
-
-const CARGO: &str = include_str!("../../Cargo.toml");
+pub const CARGO: &str = include_str!("../../Cargo.toml");
 
 #[derive(Default)]
 pub struct Desk {
@@ -38,7 +38,6 @@ pub struct Desk {
     pub ocr: Arc<FakeOcr>,
     pub timer: Arc<FakeTimer>,
     pub hotkey: Arc<FakeHotkey>,
-    pub pins: Arc<FakePins>,
     pub shell: Arc<FakeShellIntegration>,
     pub windows: Arc<FakeWindows>,
     pub commands: Arc<FakeCommands>,
@@ -88,7 +87,6 @@ impl Desk {
             .serve::<OcrV1>(self.ocr.clone())
             .serve::<TimerV1>(self.timer.clone())
             .serve::<HotkeyV1>(self.hotkey.clone())
-            .serve::<PinsV1>(self.pins.clone())
             .serve::<ShellIntegrationV1>(self.shell.clone())
             .serve::<WindowsV1>(self.windows.clone())
             .serve::<CommandsV1>(self.commands.clone())

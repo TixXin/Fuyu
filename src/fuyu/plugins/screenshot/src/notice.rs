@@ -1,48 +1,136 @@
-use fuyu_plugin::view::{Banner, Button, Level, button};
+use fuyu_contracts_capture::actions::Place;
+use fuyu_plugin::view::{Banner, Button, Level, Tone, button};
 use fuyu_plugin::{Cx, Failure};
 
 use crate::deliver::{Delivered, Job, Success};
+use crate::history::full_path;
 use crate::{Act, Screenshot, save};
 
-const ID: &str = "card";
+pub(crate) const ID: &str = "card";
 const READ_MS: u64 = 8_000;
 const ERROR_MS: u64 = 8_000;
 const UNKNOWN_CARD_SECONDS: u64 = 3;
+
+#[derive(Clone, Debug)]
+pub struct CardInfo {
+    pub title: String,
+    pub body: String,
+    pub file: Option<String>,
+    pub history_name: Option<String>,
+    pub folder: Option<String>,
+    pub width: u32,
+    pub height: u32,
+    pub origin: save::Origin,
+    pub tone: Tone,
+    pub ttl_ms: u64,
+}
 
 fn parent(path: &str) -> String {
     path.rsplit_once('/').map_or(path, |(folder, _)| folder).to_owned()
 }
 
 impl Screenshot {
-    fn show(&self, title: String, body: String, buttons: Vec<Button>, ttl_ms: u64, level: Level, cx: &mut Cx<Act>) {
-        cx.banner(ID, &Banner { title, body, buttons, ttl_ms, level, ..Banner::default() });
+    fn show(&self, title: String, body: String, buttons: Vec<Button>, ttl_ms: u64, tone: Tone, cx: &mut Cx<Act>) {
+        cx.banner(ID, &Banner { title, body, buttons, ttl_ms, tone, level: Level::default(), ..Banner::default() });
     }
 
-    pub(crate) fn notice(&self, key: &str, cx: &mut Cx<Act>) {
+    pub(crate) fn notice(&mut self, key: &str, cx: &mut Cx<Act>) {
+        self.card = None;
         let title = cx.t(key).to_owned();
-        self.show(title, String::new(), Vec::new(), ERROR_MS, Level::default(), cx);
+        self.show(title, String::new(), Vec::new(), ERROR_MS, Tone::Plain, cx);
     }
 
-    pub(crate) fn no_permission(&self, cx: &mut Cx<Act>) {
+    pub(crate) fn no_permission(&mut self, cx: &mut Cx<Act>) {
         let (title, body) = (cx.t("notice.noPermission").to_owned(), cx.t("notice.howToAllow").to_owned());
-        self.show(title, body, Vec::new(), ERROR_MS, Level::default(), cx);
+        self.card = None;
+        self.show(title, body, Vec::new(), ERROR_MS, Tone::Plain, cx);
     }
 
-    pub(crate) fn card(&self, key: &str, body: String, file: Option<String>, folder: Option<String>, cx: &mut Cx<Act>) {
+    pub(crate) fn hide_card(&mut self, cx: &mut Cx<Act>) {
+        self.card = None;
+        cx.hide_banner(ID);
+    }
+
+    fn card_ttl_ms(&self, cx: &Cx<Act>) -> Option<u64> {
         let seconds: Option<u64> = self.setting(cx, "cardSeconds");
         let seconds = seconds.unwrap_or(UNKNOWN_CARD_SECONDS);
-        if seconds == 0 {
-            return;
-        }
+        (seconds > 0).then_some(seconds * 1000)
+    }
+
+    fn card_buttons(&self, card: &CardInfo, cx: &Cx<Act>) -> Vec<Button> {
         let mut buttons = Vec::new();
-        if let Some(file) = file {
-            buttons.push(button(cx.t("card.pin")).on(Act::PinFile(file)));
+        if card.file.is_some() {
+            for offered in self.actions.lock().for_place(Place::Card) {
+                let mut made = button(&offered.action.title);
+                if !offered.action.icon.is_empty() {
+                    made = made.icon(&offered.action.icon);
+                }
+                buttons.push(made.on(Act::CardAction(offered.plugin, offered.action.id)));
+            }
         }
-        if let Some(folder) = folder {
-            buttons.push(button(cx.t("card.folder")).on(Act::OpenFolder(folder)));
+        if let Some(folder) = &card.folder {
+            buttons.push(button(cx.t("card.folder")).on(Act::OpenFolder(folder.clone())));
         }
+        buttons
+    }
+
+    fn draw_card(&mut self, card: CardInfo, cx: &mut Cx<Act>) {
+        let buttons = self.card_buttons(&card, cx);
+        self.show(card.title.clone(), card.body.clone(), buttons, card.ttl_ms, card.tone, cx);
+        self.card = Some(card);
+    }
+
+    pub(crate) fn refresh_card_buttons(&mut self, cx: &mut Cx<Act>) {
+        if let Some(card) = self.card.clone() {
+            self.draw_card(card, cx);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn card(
+        &mut self,
+        key: &str,
+        body: String,
+        file: Option<String>,
+        history_name: Option<String>,
+        folder: Option<String>,
+        width: u32,
+        height: u32,
+        origin: save::Origin,
+        cx: &mut Cx<Act>,
+    ) {
+        let Some(ttl_ms) = self.card_ttl_ms(cx) else {
+            self.card = None;
+            return;
+        };
         let title = cx.t(key).to_owned();
-        self.show(title, body, buttons, seconds * 1000, Level::default(), cx);
+        let card = CardInfo { title, body, file, history_name, folder, width, height, origin, tone: Tone::Plain, ttl_ms };
+        self.draw_card(card, cx);
+    }
+
+    pub(crate) fn show_action_message(&mut self, message: String, fallback: Option<CardInfo>, cx: &mut Cx<Act>) {
+        let ttl_ms = self.card_ttl_ms(cx).unwrap_or(READ_MS);
+        if let Some(mut card) = self.card.clone().or(fallback) {
+            card.title = message;
+            card.tone = Tone::Plain;
+            card.ttl_ms = ttl_ms;
+            self.draw_card(card, cx);
+        } else {
+            self.card = None;
+            self.show(message, String::new(), Vec::new(), ttl_ms, Tone::Plain, cx);
+        }
+    }
+
+    pub(crate) fn show_action_problem(&mut self, problem: String, fallback: Option<CardInfo>, cx: &mut Cx<Act>) {
+        if let Some(mut card) = self.card.clone().or(fallback) {
+            card.title = problem;
+            card.tone = Tone::Warn;
+            card.ttl_ms = ERROR_MS;
+            self.draw_card(card, cx);
+        } else {
+            self.card = None;
+            self.show(problem, String::new(), Vec::new(), ERROR_MS, Tone::Warn, cx);
+        }
     }
 
     fn save_failed(&mut self, session: u64, failure: &Failure, cx: &mut Cx<Act>) {
@@ -57,7 +145,8 @@ impl Screenshot {
     }
 
     pub(crate) fn delivered(&mut self, delivered: Delivered, cx: &mut Cx<Act>) {
-        let Delivered { session, job, entry, result } = delivered;
+        let Delivered { session, job, entry, width, height, origin, result } = delivered;
+        let history_name = entry.as_ref().map(|item| item.name.clone());
         if let Some(entry) = entry {
             self.history.retain(|known| known.name != entry.name);
             self.history.insert(0, entry);
@@ -67,31 +156,30 @@ impl Screenshot {
         match result {
             Ok(Success::Copied { file }) => {
                 if let Some(file) = file {
-                    self.card("card.copied", String::new(), Some(file), None, cx);
+                    self.card("card.copied", String::new(), Some(file), history_name, None, width, height, origin, cx);
                 }
             }
             Ok(Success::Saved { path, file, copied }) => {
                 self.close(session, cx);
                 let key = if copied == Some(false) { "card.savedOnly" } else { "card.saved" };
                 let folder = parent(&path);
-                let pin = file.or_else(|| path.ends_with(".png").then(|| path.clone()));
-                self.card(key, path, pin, Some(folder), cx);
+                let chosen = file.or_else(|| Some(full_path(cx.data_dir(), &path)));
+                self.card(key, path, chosen, history_name, Some(folder), width, height, origin, cx);
             }
-            Ok(Success::Pinned) => {}
             Ok(Success::Text { line: None, .. }) => self.notice("notice.noText", cx),
             Ok(Success::Text { line: Some(line), latin_missing }) => {
+                self.card = None;
                 let title = cx.t("notice.textCopied").to_owned();
                 let mut body = line;
                 if latin_missing && !self.told_latin {
                     self.told_latin = true;
                     body = format!("{body}\n{}", cx.t("notice.latinMissing"));
                 }
-                self.show(title, body, Vec::new(), READ_MS, Level::default(), cx);
+                self.show(title, body, Vec::new(), READ_MS, Tone::Plain, cx);
             }
             Err(failure) => match job {
                 Job::Save { .. } => self.save_failed(session, &failure, cx),
                 Job::Copy => self.failed("notice.notCopied", &failure, cx),
-                Job::Pin => self.failed("notice.notPinned", &failure, cx),
                 Job::Text if failure.code == Failure::UNSUPPORTED => self.failed("notice.noLanguage", &failure, cx),
                 Job::Text if failure.code == "text-not-copied" => self.failed("notice.textNotCopied", &failure, cx),
                 Job::Text => self.failed("notice.notRead", &failure, cx),
@@ -99,7 +187,7 @@ impl Screenshot {
         }
     }
 
-    pub(crate) fn failed(&self, key: &str, failure: &Failure, cx: &mut Cx<Act>) {
+    pub(crate) fn failed(&mut self, key: &str, failure: &Failure, cx: &mut Cx<Act>) {
         eprintln!("{key}: {failure}");
         self.notice(key, cx);
     }

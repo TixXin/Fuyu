@@ -68,8 +68,8 @@ fn origin(window: Window) -> Origin {
     Origin { app, title }
 }
 
-fn buttons(env: &Env) -> Vec<Button> {
-    [("save", "download", Some("ctrl-s")), ("pin", "pin", Some("t")), ("text", "scan-text", None), ("redact", "eye-off", None)]
+fn built_in_buttons(env: &Env) -> Vec<Button> {
+    [("save", "download", Some("ctrl-s")), ("text", "scan-text", None), ("redact", "eye-off", None)]
         .into_iter()
         .map(|(id, icon, key)| Button {
             id: id.to_owned(),
@@ -99,6 +99,13 @@ impl Screenshot {
             },
             boxed: self.setting(env, "boxed"),
         }
+    }
+
+    fn toolbar_buttons(&self, env: &Env) -> Vec<Button> {
+        let mut buttons = built_in_buttons(env);
+        let extras = self.toolbar_extras(buttons.len());
+        buttons.extend(extras);
+        buttons
     }
 
     pub(crate) fn follow_style(&mut self, env: &Env) {
@@ -142,12 +149,15 @@ impl Screenshot {
             hints: self.hints.unwrap_or_else(|| self.setting(cx, "shortcutPanel")),
             tools: if toolbar { TOOLS.to_vec() } else { Vec::new() },
             style: Some(self.style.unwrap_or_else(|| self.configured_style(cx))),
-            buttons: if toolbar { buttons(cx) } else { Vec::new() },
+            buttons: if toolbar { self.toolbar_buttons(cx) } else { Vec::new() },
             chosen,
         };
         self.opening = Some(want);
         let template: String = self.setting(cx, "fileName");
-        if template.contains("{app}") || template.contains("{title}") {
+        let needs_origin = template.contains("{app}")
+            || template.contains("{title}")
+            || (mode != Mode::Text && self.actions.lock().has_any_live());
+        if needs_origin {
             let windows = cx.service::<WindowsV1>();
             cx.run(async move { windows.front(Caller::default(), ()).await }, move |front| Act::Front(Box::new(open), front));
         } else {
@@ -227,13 +237,15 @@ impl Screenshot {
             What::Done(shot) => self.take(session, want.done, shot, want.origin, cx),
             What::Button { button, shot } => match button.as_str() {
                 "save" => self.take(session, Job::Save { copy: false }, shot, want.origin, cx),
-                "pin" => self.take(session, Job::Pin, shot, want.origin, cx),
                 "text" => self.take(session, Job::Text, shot, want.origin, cx),
                 "redact" => self.redact(session, shot, cx),
-                _ => {
-                    self.release(shot.blob, cx);
-                    self.go_on(session, String::new(), cx);
-                }
+                other => match other.rsplit_once('/') {
+                    Some((plugin, action)) => self.run_toolbar_action(session, plugin, action, shot, want.origin, cx),
+                    None => {
+                        self.release(shot.blob, cx);
+                        self.go_on(session, String::new(), cx);
+                    }
+                },
             },
             What::Color { color } => self.color(session, color, cx),
             What::Hints { shown } => self.hints = Some(shown),

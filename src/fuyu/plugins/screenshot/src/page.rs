@@ -1,6 +1,8 @@
+use fuyu_contracts_capture::actions::Place;
 use fuyu_plugin::view::{Button, Columns, Tone, button, column, empty, image, input, list, row, row_item, text};
 use fuyu_plugin::{Env, Node, Row};
 
+use crate::actions::Offered;
 use crate::history::{Entry, found, full_path};
 use crate::save::civil;
 use crate::{Act, LIST, SEARCH, Screenshot};
@@ -26,7 +28,7 @@ fn day_title(date: &str, env: &Env) -> String {
     }
 }
 
-fn draw(entry: &Entry, env: &Env) -> Row {
+fn draw(entry: &Entry, actions: &[Offered], env: &Env) -> Row {
     let time = civil(local(entry, env)).1.replace('-', ":");
     let name = entry.name.clone();
     let size = format!("{}×{}", entry.width, entry.height);
@@ -40,19 +42,27 @@ fn draw(entry: &Entry, env: &Env) -> Row {
     if let Some(line) = line {
         drawn = drawn.meta(text(line.trim().chars().take(SNIPPET).collect::<String>()).lines(1));
     }
-    drawn
-        .button(Button::icon_only("copy", env.t("page.copy")).on(Act::Copy(name.clone())))
-        .button(Button::icon_only("pin", env.t("page.pin")).on(Act::PinEntry(name.clone())))
-        .button(Button::icon_only("trash-2", env.t("page.delete")).on(Act::Delete(name)))
+    drawn = drawn.button(Button::icon_only("copy", env.t("page.copy")).on(Act::Copy(name.clone())));
+    for offered in actions {
+        let act = Act::HistoryAction(name.clone(), offered.plugin.clone(), offered.action.id.clone());
+        let extra = if offered.action.icon.is_empty() {
+            button(&offered.action.title).on(act)
+        } else {
+            Button::icon_only(&offered.action.icon, &offered.action.title).on(act)
+        };
+        drawn = drawn.button(extra);
+    }
+    drawn.button(Button::icon_only("trash-2", env.t("page.delete")).on(Act::Delete(name)))
 }
 
 impl Screenshot {
     pub(crate) fn history_rows(&self, env: &Env, from: u32, to: u32) -> Vec<Row> {
+        let actions = self.actions.lock().for_place(Place::History);
         found(&self.history, &self.query)
             .into_iter()
             .skip(from as usize)
             .take(to.saturating_sub(from) as usize)
-            .map(|entry| draw(entry, env))
+            .map(|entry| draw(entry, &actions, env))
             .collect()
     }
 

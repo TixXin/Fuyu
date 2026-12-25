@@ -1,27 +1,23 @@
 use std::sync::Arc;
 
-use fuyu_contracts_capture::pins::{Pin, Pins, PinsV1};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Failure};
 use fuyu_system_base::blob::{Blob, BlobV1, Id, Save};
 use fuyu_system_capture::pick::{Redact, ScreenPickV1, Shot};
-use fuyu_system_capture::screen::{Point, Rect};
-use fuyu_system_data::fs::{At, Fs, FsV1, Remove};
+use fuyu_system_capture::screen::Rect;
+use fuyu_system_data::fs::{At, Fs, FsV1};
 use fuyu_system_image::Source;
 use fuyu_system_image::image::{Image, ImageV1, Probe};
 use fuyu_system_image::ocr::{Codes, Look, Ocr, OcrV1, Recognized};
 use fuyu_system_input::clipboard::{Clipboard, ClipboardV1, Content, Data, Write};
 
-use crate::history::{Entry, FOLDER, numbered_name};
+use crate::history::{Entry, FOLDER, full_path, numbered_name};
 use crate::{Act, Screenshot, redact, save};
-
-const PIN_FOLDER: &str = "tmp";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Job {
     Copy,
     Save { copy: bool },
-    Pin,
     Text,
 }
 
@@ -29,7 +25,6 @@ pub enum Job {
 pub enum Success {
     Copied { file: Option<String> },
     Saved { path: String, file: Option<String>, copied: Option<bool> },
-    Pinned,
     Text { line: Option<String>, latin_missing: bool },
 }
 
@@ -38,6 +33,9 @@ pub struct Delivered {
     pub session: u64,
     pub job: Job,
     pub entry: Option<Entry>,
+    pub width: u32,
+    pub height: u32,
+    pub origin: save::Origin,
     pub result: Result<Success, Failure>,
 }
 
@@ -47,7 +45,6 @@ struct Services {
     clipboard: Arc<dyn Clipboard>,
     image: Arc<dyn Image>,
     ocr: Arc<dyn Ocr>,
-    pins: Arc<dyn Pins>,
 }
 
 struct Plan {
@@ -57,6 +54,7 @@ struct Plan {
     area: Rect,
     entry: Option<Entry>,
     wanted: save::Wanted,
+    data_dir: String,
 }
 
 fn picture(path: Data, file: Option<String>) -> Write {
@@ -64,13 +62,17 @@ fn picture(path: Data, file: Option<String>) -> Write {
     Write { content, unrecorded: false }
 }
 
-async fn keep(services: &Services, blob: u64, entry: &Entry) -> Option<String> {
+async fn keep(services: &Services, blob: u64, entry: &Entry, data_dir: &str) -> Option<String> {
     let folder = At { path: FOLDER.to_owned() };
+    let rel = entry.file();
     let saved = match services.fs.create_dir(Caller::default(), folder).await {
-        Ok(()) => services.blobs.save(Caller::default(), Save { id: blob, path: entry.file() }).await,
+        Ok(()) => services.blobs.save(Caller::default(), Save { id: blob, path: rel.clone() }).await,
         Err(failure) => Err(failure),
     };
-    saved.inspect_err(|failure| eprintln!("the screenshot was not kept in the history: {failure}")).ok().map(|saved| saved.path)
+    saved
+        .inspect_err(|failure| eprintln!("the screenshot was not kept in the history: {failure}"))
+        .ok()
+        .map(|saved| full_path(data_dir, &saved.path))
 }
 
 async fn measured(services: &Services, mut entry: Entry, path: String) -> Entry {
@@ -79,22 +81,6 @@ async fn measured(services: &Services, mut entry: Entry, path: String) -> Entry 
         Err(failure) => eprintln!("the size of a screenshot could not be told: {failure}"),
     }
     entry
-}
-
-async fn pin(services: &Services, plan: &Plan, file: Option<&str>) -> Result<(), Failure> {
-    let at = Some(Point { x: plan.area.x, y: plan.area.y });
-    if let Some(path) = file {
-        return services.pins.pin(Caller::default(), Pin { path: path.to_owned(), at }).await.map(drop);
-    }
-    services.fs.create_dir(Caller::default(), At { path: PIN_FOLDER.to_owned() }).await?;
-    let temporary = format!("{PIN_FOLDER}/pin-{}.png", plan.session);
-    let saved = services.blobs.save(Caller::default(), Save { id: plan.blob, path: temporary.clone() }).await?;
-    let pinned = services.pins.pin(Caller::default(), Pin { path: saved.path, at }).await.map(drop);
-    let remove = Remove { path: temporary, recursive: false, permanent: true };
-    if let Err(failure) = services.fs.remove(Caller::default(), remove).await {
-        eprintln!("a temporary picture was not removed: {failure}");
-    }
-    pinned
 }
 
 async fn read_text(services: &Services, blob: u64) -> Result<Success, Failure> {
@@ -112,12 +98,14 @@ async fn run(services: Services, mut plan: Plan) -> Delivered {
     let entry = plan.entry.take();
     let blob = plan.blob;
     let mut kept = None;
+    let side = |length: i32| u32::try_from(length).unwrap_or(0);
+    let (width, height) = (side(plan.area.width), side(plan.area.height));
     let result = match plan.job {
         Job::Text => read_text(&services, blob).await,
         Job::Save { copy } => match save::to_folder(&*services.fs, &*services.image, &*services.blobs, blob, &plan.wanted).await {
             Ok(path) => {
                 if let Some(wanted) = &entry {
-                    kept = keep(&services, blob, wanted).await;
+                    kept = keep(&services, blob, wanted, &plan.data_dir).await;
                 }
                 let copied = if copy {
                     let write = picture(Data::Blob(blob), kept.clone());
@@ -132,16 +120,10 @@ async fn run(services: Services, mut plan: Plan) -> Delivered {
         },
         Job::Copy => {
             if let Some(wanted) = &entry {
-                kept = keep(&services, blob, wanted).await;
+                kept = keep(&services, blob, wanted, &plan.data_dir).await;
             }
             let write = picture(Data::Blob(blob), kept.clone());
             services.clipboard.write(Caller::default(), write).await.map(|()| Success::Copied { file: kept.clone() })
-        }
-        Job::Pin => {
-            if let Some(wanted) = &entry {
-                kept = keep(&services, blob, wanted).await;
-            }
-            pin(&services, &plan, kept.as_deref()).await.map(|()| Success::Pinned)
         }
     };
     if let Err(failure) = services.blobs.release(Caller::default(), Id { id: blob }).await {
@@ -151,17 +133,27 @@ async fn run(services: Services, mut plan: Plan) -> Delivered {
         Some((entry, path)) => Some(measured(&services, entry, path).await),
         None => None,
     };
-    Delivered { session: plan.session, job: plan.job, entry, result }
+    let (width, height) = entry.as_ref().map_or((width, height), |entry| (entry.width, entry.height));
+    Delivered { session: plan.session, job: plan.job, entry, width, height, origin: plan.wanted.origin, result }
 }
 
 impl Screenshot {
-    fn new_entry(&self, area: Rect, wanted: &save::Wanted, cx: &Cx<Act>) -> Option<Entry> {
+    pub(crate) fn new_entry(&self, area: Rect, wanted: &save::Wanted, cx: &Cx<Act>) -> Option<Entry> {
         let days: u32 = self.setting(cx, "historyDays");
         (days > 0).then(|| {
             let stem = save::stem(&wanted.template, wanted.local_ms, &wanted.origin);
             let name = numbered_name(&self.history, &stem);
             let side = |length: i32| u32::try_from(length).unwrap_or(0);
-            Entry { name, at_ms: cx.now_ms(), width: side(area.width), height: side(area.height), text: None, kept: false }
+            Entry {
+                name,
+                at_ms: cx.now_ms(),
+                width: side(area.width),
+                height: side(area.height),
+                text: None,
+                kept: false,
+                app: wanted.origin.app.clone(),
+                title: wanted.origin.title.clone(),
+            }
         })
     }
 
@@ -180,11 +172,11 @@ impl Screenshot {
             clipboard: cx.service::<ClipboardV1>(),
             image: cx.service::<ImageV1>(),
             ocr: cx.service::<OcrV1>(),
-            pins: cx.service::<PinsV1>(),
         };
         let entry = if job == Job::Text { None } else { self.new_entry(shot.area, &wanted, cx) };
-        let plan = Plan { session, job, blob: shot.blob, area: shot.area, entry, wanted };
-        cx.run(run(services, plan), Act::Delivered);
+        let data_dir = cx.data_dir().to_owned();
+        let plan = Plan { session, job, blob: shot.blob, area: shot.area, entry, wanted, data_dir };
+        cx.run(run(services, plan), |delivered| Act::Delivered(Box::new(delivered)));
     }
 
     pub(crate) fn release(&self, blob: u64, cx: &mut Cx<Act>) {

@@ -15,6 +15,10 @@ pub struct Entry {
     pub text: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub kept: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub app: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
 }
 
 impl Entry {
@@ -24,8 +28,9 @@ impl Entry {
 }
 
 pub fn full_path(data_dir: &str, path: &str) -> String {
-    if data_dir.is_empty() {
-        return path.to_owned();
+    let path = path.replace('\\', "/");
+    if data_dir.is_empty() || path.starts_with('/') || path.as_bytes().get(1..3) == Some(b":/") {
+        return path;
     }
     format!("{}/{path}", data_dir.replace('\\', "/").trim_end_matches('/'))
 }

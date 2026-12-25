@@ -10,14 +10,17 @@ use crate::{Act, Screenshot};
 
 pub const DELAY: &str = "delay";
 pub const PRINT_SCREEN: &str = "printscreen";
+pub const PLUGIN: &str = "@fuyu/screenshot";
 const DELAYS: [u64; 3] = [3, 5, 10];
-const PLUGIN: &str = "@fuyu/screenshot";
 const REGION: &str = "region";
 
 impl Screenshot {
-    pub(crate) fn ask_key(cx: &mut Cx<Act>) {
+    pub(crate) fn ask_commands(&self, cx: &mut Cx<Act>) {
         let commands = cx.service::<CommandsV1>();
         cx.run(async move { commands.list(Caller::default(), ()).await }, Act::Commands);
+        let stamp = self.actions.lock().next_stamp();
+        let commands = cx.service::<CommandsV1>();
+        cx.run(async move { commands.plugins(Caller::default(), ()).await }, move |plugins| Act::Plugins(stamp, plugins));
     }
 
     pub(crate) fn told_key(&mut self, commands: Result<Vec<Command>, Failure>) {
@@ -73,6 +76,8 @@ impl Screenshot {
         if id == DELAY && self.delay.take().is_some() {
             cx.hide_trail(DELAY);
             self.shoot(Mode::Region, cx);
+        } else if let Some(run) = crate::actions::run_from_timer(id) {
+            self.run_timed_out(run, cx);
         }
     }
 

@@ -71,7 +71,7 @@ fn a_region_opens_the_cover_with_tools_buttons_and_the_set_style() {
     let style = open.style.expect("style");
     assert_eq!((style.color, style.level, style.fill), (0x0000_7aff, Level::Thick, Fill::Soft));
     let buttons: Vec<_> = open.buttons.iter().map(|button| (button.id.as_str(), button.key.as_deref())).collect();
-    assert_eq!(buttons, [("save", Some("ctrl-s")), ("pin", Some("t")), ("text", None), ("redact", None)]);
+    assert_eq!(buttons, [("save", Some("ctrl-s")), ("text", None), ("redact", None)]);
     assert_eq!(open.chosen, None);
 }
 
@@ -259,19 +259,6 @@ fn hiding_secrets_covers_the_words_or_says_there_are_none() {
     desk.press(&mut fake, "redact");
     assert_eq!(desk.pick.redactions().len(), 1);
     assert_eq!(notices(&desk), ["没有找到要打码的内容"]);
-}
-
-#[test]
-fn pinning_uses_the_kept_picture_where_it_was_taken() {
-    let desk = Desk::new();
-    let mut fake = desk.start();
-    fake.command("region");
-    desk.press(&mut fake, "pin");
-
-    let pinned = desk.pins.pinned().remove(0);
-    assert!(pinned.path.starts_with("history/"));
-    assert_eq!(pinned.at.map(|at| (at.x, at.y)), Some((100, 50)));
-    assert!(closed(&desk));
 }
 
 #[test]
