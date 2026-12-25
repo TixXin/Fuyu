@@ -190,16 +190,11 @@ async fn settings_come_from_the_file_first_without_secrets_and_nothing_is_touche
     assert!(home.ends_with("me/.fuyu") && !home.contains('\\'), "{home}");
     let all = legacy.settings(caller("@a/one"), Wanted::default()).await.unwrap();
     assert!(all.complete);
-    let pairs: Vec<(&str, &str)> = all.values.iter().map(|(key, value)| (key.as_str(), value.as_str())).collect();
-    assert_eq!(
-        pairs,
-        [
-            ("fuyu-actions", r#"[{"doc":{"name":"n"},"id":"a"}]"#),
-            ("fuyu-daily-widgets", "[1]"),
-            ("fuyu-locale", "en"),
-            ("fuyu-save-directory", "D:/notes"),
-        ]
-    );
+    let actions: serde_json::Value = serde_json::from_str(&all.values["fuyu-actions"]).unwrap();
+    assert_eq!(actions, serde_json::json!([{ "id": "a", "doc": { "name": "n" } }]));
+    let others: Vec<(&str, &str)> =
+        all.values.iter().filter(|(key, _)| *key != "fuyu-actions").map(|(key, value)| (key.as_str(), value.as_str())).collect();
+    assert_eq!(others, [("fuyu-daily-widgets", "[1]"), ("fuyu-locale", "en"), ("fuyu-save-directory", "D:/notes")]);
     let some = legacy.settings(caller("@a/one"), wanted(&["fuyu-locale", "fuyu-no"])).await.unwrap();
     assert_eq!(some.values.into_keys().collect::<Vec<_>>(), ["fuyu-locale"]);
     assert_eq!(computer.everything(), before);
